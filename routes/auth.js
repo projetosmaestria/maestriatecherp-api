@@ -2,8 +2,6 @@ var express = require('express');
 var router = express.Router();
 var jwt = require('jsonwebtoken');
 
-//var db_publico = require('../databases/publico');
-
 router.post('/', async (req, res) => {
     if (req.body.usuario === 'test' && req.body.senha === '123') {
         const id = 1; //esse id viria do banco de dados

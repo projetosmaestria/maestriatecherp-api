@@ -7,6 +7,9 @@
     const bodyParser = require('body-parser')
     app.use(bodyParser.json());
 
+    var cors = require('cors');
+    app.use(cors({ origin: '*' }));
+
     var indexRouter = require('./routes/index');
     var authRouter = require('./routes/auth');
     var pedidoRouter = require('./routes/pedido');

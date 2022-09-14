@@ -2,65 +2,59 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../middlewares/verificarjwt");
 
-var db_publico = require('../databases/publico');
 const Grupo = require('../models/grupo');
 const Subgrupo = require('../models/subgrupo');
 const Op = require('Sequelize').Op;
 
 /* GET grupos */
 router.get('/', verificarjwt, async (req, res) => {
-
+	console.log(req.query)
 	if (typeof req.query.offset === 'undefined') {
 		var offset = 0;
 	} else {
 		var offset = parseInt(req.query.offset);
-    }
+	}
 	if (typeof req.query.limit === 'undefined') {
 		var limit = 100;
 	} else {
 		var limit = parseInt(req.query.limit);
 	}
 
-	var req_ordem = JSON.parse(req.query.ordem);
-	if (typeof req_ordem[0].campo === 'undefined') {
-		var campo = "codigo";
-	} else {
-		var campo = req_ordem[0].campo;
+	var campo = "codigo";
+	var ordem = "desc";
+	if (typeof req.query.ordem !== 'undefined') {
+		var req_ordem = JSON.parse(req.query.ordem);
+		if (typeof req_ordem[0].campo !== 'undefined') {
+			campo = req_ordem[0].campo;
+		}
+		if (typeof req_ordem[0].ordem !== 'undefined') {
+			var ordem = req_ordem[0].ordem;
+		}
 	}
-	if (typeof req_ordem[0].ordem === 'undefined') {
-		var ordem = "desc";
-	} else {
-		var ordem = req_ordem[0].ordem;
+
+	var where = [];
+	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
+	}
+	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
+		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
+			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } } });
+		}
+		if (typeof req.query.data_final !== 'undefined' && req.query.data_final != '') {
+			where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } } });
+		}
+	}
+	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
+		where.push({ ativo: `${req.query.ativo}` });
 	}
 
 	let grupos = null;
-	var where = [];
 	if (limit == -1)
-		grupos = await Grupo.findAll({ order: [[campo, ordem]] });
-	else {
-		if (typeof req.query.texto !== 'undefined') {
-			where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
-		}
-		if (typeof req.query.data_inicial !== 'undefined' || typeof req.query.data_final !== 'undefined') {
-			if (typeof req.query.data_inicial !== 'undefined') {
-				where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } } });
-			}
-			if (typeof req.query.data_final !== 'undefined') {
-				where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } } });
-			}
-		}
-		if (typeof req.query.ativo !== 'undefined') {
-			where.push( { ativo: `${req.query.ativo}` } );
-		}
-		grupos = await Grupo.findAll({
-			where: where,
-			offset: offset,
-			limit: limit,
-			order: [[campo, ordem]]
-		});
-	}
-	const grupos_count = await Grupo.count({ where });
+		grupos = await Grupo.findAll({ where: where, order: [[campo, ordem]] });
+	else
+		grupos = await Grupo.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
 
+	const grupos_count = await Grupo.count({ where });
 	res.json({ "total": grupos_count, "data": grupos });
 	
 });
@@ -123,6 +117,8 @@ router.put('/:id', verificarjwt, async (req, res) => {
 
 /* POST grupo */
 router.post('/', verificarjwt, async (req, res) => {
+	let data_cadastro = new Date();
+	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
 	const grupo = await Grupo.create(req.body);
 	res.json(grupo);
 });
