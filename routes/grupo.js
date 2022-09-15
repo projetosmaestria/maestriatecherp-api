@@ -94,7 +94,7 @@ router.put('/:id', verificarjwt, async (req, res) => {
 	const id = req.params.id;
 	
 	await Grupo.update(req.body, {
-		where: { CODIGO: id }, logging: console.log
+		where: { codigo: id }, logging: console.log
 	})
 	.then(num => {
 		if (num == 1) {
@@ -121,6 +121,28 @@ router.post('/', verificarjwt, async (req, res) => {
 	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
 	const grupo = await Grupo.create(req.body);
 	res.json(grupo);
+});
+
+/* DELETE grupo */
+router.delete('/:id', verificarjwt, async (req, res) => {
+	const id = req.params.id;
+	await Grupo.destroy({ where: { codigo: { [Op.in]: id.split(',') } }})
+	.then(num => {
+		if (num > 0) {
+			res.send({
+				message: `Grupo(s) ${id} removido(s).`
+			});
+		} else {
+			res.send({
+				message: `Grupo(s) ${id} não encontrado(s)!`
+			});
+		}
+	})
+	.catch(err => {
+		res.status(500).send({
+			message: "Erro na remoção do(s) grupo(s) " + id
+		});
+	});
 });
 
 module.exports = router;
