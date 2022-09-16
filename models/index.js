@@ -1,7 +1,7 @@
 const Pedido = require('./pedido');
 const PedidoItem = require('./pedido_item');
 const PedidoStatus = require('./pedido_status');
-const Grupo = require('./grupo');
+const Grupo = require('./general/grupo');
 const Subgrupo = require('./subgrupo');
 
 Grupo.hasMany(Subgrupo, {

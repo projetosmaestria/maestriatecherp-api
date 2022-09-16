@@ -4,7 +4,6 @@ var verificarjwt = require("../middlewares/verificarjwt");
 
 const { Pedido, PedidoItem, PedidoStatus } = require('../models/index');
 var db_principal = require('../databases/principal');
-var db_publico = require('../databases/publico');
 
 /* GET pedidos. */
 router.get('/', function (req, res, next) {

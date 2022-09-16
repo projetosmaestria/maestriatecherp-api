@@ -1,5 +1,5 @@
 const Sequelize = require('sequelize');
-const database = require('../databases/sq_publico');
+const database = require('../../databases/sq_publico');
 
 const Grupo = database.define('cad_pgru', {
     codigo: {

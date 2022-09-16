@@ -12,16 +12,14 @@
 
     var indexRouter = require('./routes/index');
     var authRouter = require('./routes/auth');
-    var pedidoRouter = require('./routes/pedido');
+    //var pedidoRouter = require('./routes/pedido');
     var grupoRouter = require('./routes/grupo');
     var subgrupoRouter = require('./routes/subgrupo');
     app.use('/', indexRouter);
     app.use('/auth', authRouter);
-    app.use('/pedido', pedidoRouter);
+    //app.use('/pedido', pedidoRouter);
     app.use('/grupo', grupoRouter);
     app.use('/subgrupo', subgrupoRouter);
-
-    require("./models/index");
 
     app.listen(port, () => {
         console.log(`Api rodando em http://localhost:${port}`);

@@ -1,10 +1,10 @@
 const mysql = require('mysql2');
 
 var connection = mysql.createConnection({
-    host: '192.168.100.241',
-    user: 'xkey',     
-    password: 'Alfa7410147',
-    database : 'trilar_principal' 
+    host: process.env.DB_HOST,
+    user: process.env.DB_USER,     
+    password: process.env.DB_PASSWORD,
+    database : process.env.DB_PREFIX+'_principal' 
 });
 
 connection.connect(function (error) {

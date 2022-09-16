@@ -1,29 +1,34 @@
 const Sequelize = require('sequelize');
-const database = require('../databases/sq_publico');
+const database = require('../../databases/sq_publico');
 
 const Subgrupo = database.define('subgrupos', {
-    ID: {
+    id: {
         type: Sequelize.INTEGER,
         autoIncrement: true,
         allowNull: false,
-        primaryKey: true
+        primaryKey: true,
+        field: 'ID'
     },
-    CODIGO: {
+    codigo: {
         type: Sequelize.INTEGER,
-        allowNull: false
+        allowNull: false,
+        field: 'CODIGO'
     },
-    COD_GRUPO: {
+    cod_grupo: {
         type: Sequelize.INTEGER,
-        allowNull: false
+        allowNull: false,
+        field: 'COD_GRUPO'
     },
-    DESCRICAO: {
+    descricao: {
         type: Sequelize.STRING,
-        allowNull: false
+        allowNull: false,
+        field: 'DESCRICAO'
     },
-    ATIVO: {
+    ativo: {
         type: Sequelize.ENUM(['S', 'N']),
         allowNull: false,
-        defaultValue: 'S'
+        defaultValue: 'S',
+        field: 'ATIVO'
     }
 });
 
