@@ -12,14 +12,23 @@
 
     var indexRouter = require('./routes/index');
     var authRouter = require('./routes/auth');
-    //var pedidoRouter = require('./routes/pedido');
-    var grupoRouter = require('./routes/grupo');
-    var subgrupoRouter = require('./routes/subgrupo');
     app.use('/', indexRouter);
     app.use('/auth', authRouter);
-    //app.use('/pedido', pedidoRouter);
+
+    //general
+    var grupoRouter = require('./routes/general/grupo');
+    var subgrupoRouter = require('./routes/general/subgrupo');
+    var marcaRouter = require('./routes/general/marca');
+    var categoriaRouter = require('./routes/general/categoria');
+    var clienteRouter = require('./routes/general/cliente');
     app.use('/grupo', grupoRouter);
     app.use('/subgrupo', subgrupoRouter);
+    app.use('/marca', marcaRouter);
+    app.use('/categoria', categoriaRouter);
+    app.use('/cliente', clienteRouter);
+
+    //var pedidoRouter = require('./routes/pedido');
+    //app.use('/pedido', pedidoRouter);
 
     app.listen(port, () => {
         console.log(`Api rodando em http://localhost:${port}`);

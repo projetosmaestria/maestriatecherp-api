@@ -1,31 +1,31 @@
 var express = require('express');
 var router = express.Router();
-var verificarjwt = require("../middlewares/verificarjwt");
-var grupo = require("../controllers/general/grupo");
+var verificarjwt = require("../../middlewares/verificarjwt");
+var marca = require("../../controllers/general/marca");
 
-/* GET grupos */
+/* GET marcas */
 router.get('/', verificarjwt, (req, res) => {
-	grupo.index(req, res);
+	marca.index(req, res);
 });
 
-/* GET grupo */
+/* GET marca */
 router.get('/:id', verificarjwt, (req, res) => {
-	grupo.read(req, res);
+	marca.read(req, res);
 });
 
-/* PUT grupo */
+/* PUT marca */
 router.put('/:id', verificarjwt, (req, res) => {
-	grupo.uplate(req, res);
+	marca.update(req, res);
 });
 
-/* POST grupo */
+/* POST marca */
 router.post('/', verificarjwt, (req, res) => {
-	grupo.create(req, res);
+	marca.create(req, res);
 });
 
-/* DELETE grupo */
+/* DELETE marca */
 router.delete('/:id', verificarjwt, async (req, res) => {
-	grupo.delete(req, res);
+	marca.delete(req, res);
 });
 
 module.exports = router;
