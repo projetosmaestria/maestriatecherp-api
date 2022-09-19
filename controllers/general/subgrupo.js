@@ -1,5 +1,6 @@
 const Op = require('Sequelize').Op;
 const Subgrupo = require('../../models/general/subgrupo');
+require('../../models/general/subgrupo_assoc');
 
 module.exports.index = async (req, res) => {
 

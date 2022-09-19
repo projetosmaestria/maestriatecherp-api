@@ -1,0 +1,115 @@
+const Sequelize = require('sequelize');
+const database = require('../../databases/sq_publico');
+
+const Cliente = database.define('cad_clie', {
+    codigo: {
+        type: Sequelize.INTEGER,
+        autoIncrement: true,
+        allowNull: false,
+        primaryKey: true,
+        field: 'CODIGO'
+    },
+    tipo: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'FIS_JUR'
+    },
+    nome: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'NOME'
+    },
+    doc: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'CPF'
+    },
+    ativo: {
+        type: Sequelize.ENUM(['S', 'N']),
+        allowNull: false,
+        defaultValue: 'S',
+        field: 'ATIVO'
+    },
+    endereco: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'ENDERECO'
+    },
+    numero: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'NUMERO'
+    },
+    complemento: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'COMPLEMENTO'
+    },
+    bairro: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'BAIRRO'
+    },
+    cep: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'CEP'
+    },
+    cidade: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'CIDADE'
+    },
+    estado: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'ESTADO'
+    },
+    pais: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'PAIS'
+    },
+    telefone: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'TELEFONE_COM'
+    },
+    observacoes: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'OBSERVACOES'
+    },
+    obs_bancaria: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'OBS_BANCARIA'
+    },
+    obs_comercial1: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'OBS_COMERCIAL1'
+    },
+    obs_comercial2: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'OBS_COMERCIAL2'
+    },
+    obs_comercial3: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'OBS_COMERCIAL3'
+    },
+    obs_pessoal: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'OBS_PESSOAL'
+    },
+    data_cadastro: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        field: 'DATA_CADASTRO'
+    }
+})
+
+module.exports = Cliente;
