@@ -1,5 +1,7 @@
 const Op = require('Sequelize').Op;
+//const Grupo = require('../../models/general/grupo');
 const Subgrupo = require('../../models/general/subgrupo');
+const db_principal = require('../../databases/principal');
 
 module.exports.index = async (req, res) => {
 
@@ -14,7 +16,7 @@ module.exports.index = async (req, res) => {
 		var limit = parseInt(req.query.limit);
 	}
 
-	var campo = "codigo";
+	var campo = "s.codigo";
 	var ordem = "desc";
 	if (typeof req.query.ordem !== 'undefined') {
 		var req_ordem = JSON.parse(req.query.ordem);
@@ -27,24 +29,61 @@ module.exports.index = async (req, res) => {
 	}
 
 	var where = [];
+	let sql_where = '';
+	let sql_param = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
+		sql_where += "AND (s.codigo LIKE '%?%' OR s.descricao LIKE '%?%')";
+		sql_param.push(req.query.texto);
+		sql_param.push(req.query.texto);
+
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
 	}
 	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
+		sql_where += "AND s.ativo = '?'";
+		sql_param.push(req.query.ativo);
+
 		where.push({ ativo: `${req.query.ativo}` });
 	}
 
-	let subgrupos = null;
-	if (limit == -1)
-		subgrupos = await Subgrupo.findAll({ where: where, order: [[campo, ordem]] });
-	else
-		subgrupos = await Subgrupo.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
+	let sql  = "SELECT s.id, s.codigo, g.nome grupo, s.descricao nome, s.ativo ";
+		sql += "FROM zangraf_xkey_publico.subgrupos s JOIN zangraf_xkey_publico.cad_pgru g ON g.codigo = s.cod_grupo ";
+		sql += "WHERE 1=1 "+sql_where+" ";
+		if (limit != -1){
+			sql += "LIMIT "+offset+","+limit+" ";
+		}
+		sql += "ORDER BY "+campo+" "+ordem
+	
+	console.log(sql);
 
-	//const subgrupos = await Subgrupo.findAll({ offset: offset, limit: limit });
+	db_principal.query(sql, sql_param, async (error, data) => {
+		if(error){
+			console.log(error);
+			res.status(500);
+		}
+			
+
+		const subgrupos_count = await Subgrupo.count({ where });
+		res.json({ "total": subgrupos_count, "data": data });
+	});
+
+	// let subgrupos = null;
+	// if (limit == -1){
+	// 	subgrupos = await Subgrupo.findAll({ where: where, order: [[campo, ordem]] }, { include: Grupo });
+	// }else{
+	// 	subgrupos = await Subgrupo.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] }, { include: Grupo });
+	// }
+
+	// // for(let i = 0; i , subgrupos.length; i++){
+	// // 	if(subgrupos[i] != undefined){
+	// // 		const g = await Grupo.findByPk(subgrupos[i].dataValues.cod_grupo);
+	// // 		subgrupos[i].dataValues.nome_grupo = g.dataValues.nome;
+	// // 	}
+	// // }
+	// //const subgrupos = await Subgrupo.findAll({ offset: offset, limit: limit });
 	
 
-	const subgrupos_count = await Subgrupo.count({ where });
-	res.json({ "total": subgrupos_count, "data": subgrupos });
+	// const subgrupos_count = await Subgrupo.count({ where });
+	// res.json({ "total": subgrupos_count, "data": subgrupos });
 };
 
 module.exports.read = async (req, res) => {
