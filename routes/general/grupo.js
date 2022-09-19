@@ -15,7 +15,7 @@ router.get('/:id', verificarjwt, (req, res) => {
 
 /* PUT grupo */
 router.put('/:id', verificarjwt, (req, res) => {
-	grupo.uplate(req, res);
+	grupo.update(req, res);
 });
 
 /* POST grupo */
