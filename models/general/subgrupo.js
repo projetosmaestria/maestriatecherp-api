@@ -29,13 +29,12 @@ const Subgrupo = database.define('subgrupos', {
         allowNull: false,
         defaultValue: 'S',
         field: 'ATIVO'
+    },
+    data_cadastro: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        field: 'DATA_CADASTRO'
     }
 });
-
-/*Subgrupo.associate = (model) => {
-    Subgrupo.belongsTo(model.Grupo, {
-        foreignKey: 'COD_GRUPO'
-    });
-};*/
 
 module.exports = Subgrupo;

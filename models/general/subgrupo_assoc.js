@@ -1,9 +1,9 @@
 const Grupo = require('./grupo');
 const Subgrupo = require('./subgrupo');
 
-Subgrupo.belongsToMany(Grupo, {
-    through: "SubgrupoHasGrupo",
-    foreignKey: "COD_GRUPO"
+Subgrupo.belongsTo(Grupo, {
+    as: 'grupo',
+    foreignKey: "cod_grupo"
 });
 
 module.exports = {

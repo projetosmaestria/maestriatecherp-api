@@ -1,5 +1,6 @@
 const Op = require('Sequelize').Op;
 const Subgrupo = require('../../models/general/subgrupo');
+const Grupo = require('../../models/general/grupo');
 require('../../models/general/subgrupo_assoc');
 
 module.exports.index = async (req, res) => {
@@ -28,8 +29,9 @@ module.exports.index = async (req, res) => {
 	}
 
 	var where = [];
+	var where_include = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, descricao: { [Op.like]: `%${req.query.texto}%` }, "$grupo.nome$": { [Op.like]: `%${req.query.texto}%` } } });
 	}
 	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
 		where.push({ ativo: `${req.query.ativo}` });
@@ -37,19 +39,19 @@ module.exports.index = async (req, res) => {
 
 	let subgrupos = null;
 	if (limit == -1)
-		subgrupos = await Subgrupo.findAll({ where: where, order: [[campo, ordem]] });
+		subgrupos = await Subgrupo.findAll({ where: where, order: [[campo, ordem]], include: [{ model: Grupo, as: 'grupo' }] });
 	else
-		subgrupos = await Subgrupo.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
+		subgrupos = await Subgrupo.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]], include: [{ model: Grupo, as: 'grupo' }] });
 
 	//const subgrupos = await Subgrupo.findAll({ offset: offset, limit: limit });
-	
 
-	const subgrupos_count = await Subgrupo.count({ where });
+
+	const subgrupos_count = await Subgrupo.count({ where, include: [{ model: Grupo, as: 'grupo' }] });
 	res.json({ "total": subgrupos_count, "data": subgrupos });
 };
 
 module.exports.read = async (req, res) => {
-	const subgrupo = await Subgrupo.findByPk(req.params.id);
+	const subgrupo = await Subgrupo.findByPk(req.params.id, { include: [{ model: Grupo, as: 'grupo' }] });
 	res.json(subgrupo);
 };
 
@@ -79,33 +81,43 @@ module.exports.update = async (req, res) => {
 };
 
 module.exports.create = async (req, res) => {
-	const subgrupo = await Subgrupo.create(req.body)
+	const last_subgrupo = await Subgrupo.findOne({ where: { "cod_grupo": req.body.cod_grupo }, order: [["codigo", "desc"]] });
+
+	if (last_subgrupo)
+		req.body.codigo = last_subgrupo.codigo + 1;
+	else
+		req.body.codigo = 1;
+
+	let data_cadastro = new Date();
+	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
+
+	await Subgrupo.create(req.body)
 		.then(function (item) {
 			res.json(item);
 		})
 		.catch(function (err) {
+			console.log(err)
 			res.status(400).json({ message: err.message });
 		});
-	
 };
 
 module.exports.delete = async (req, res) => {
 	const id = req.params.id;
-	await Subgrupo.destroy({ where: { codigo: { [Op.in]: id.split(',') } }})
-	.then(num => {
-		if (num > 0) {
-			res.send({
-				message: `Subgrupo(s) ${id} removido(s).`
+	await Subgrupo.destroy({ where: { id: { [Op.in]: id.split(',') } } })
+		.then(num => {
+			if (num > 0) {
+				res.send({
+					message: `Subgrupo(s) ${id} removido(s).`
+				});
+			} else {
+				res.send({
+					message: `Subgrupo(s) ${id} não encontrado(s)!`
+				});
+			}
+		})
+		.catch(err => {
+			res.status(500).send({
+				message: "Erro na remoção do(s) subgrupo(s) " + id
 			});
-		} else {
-			res.send({
-				message: `Subgrupo(s) ${id} não encontrado(s)!`
-			});
-		}
-	})
-	.catch(err => {
-		res.status(500).send({
-			message: "Erro na remoção do(s) subgrupo(s) " + id
 		});
-	});
 };
