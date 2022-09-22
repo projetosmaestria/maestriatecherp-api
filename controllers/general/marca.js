@@ -27,7 +27,7 @@ module.exports.index = async function (req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
 	}
 	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
 		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {

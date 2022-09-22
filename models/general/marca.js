@@ -9,7 +9,7 @@ const Marca = database.define('cad_pmar', {
         primaryKey: true,
         field: 'CODIGO'
     },
-    nome: {
+    descricao: {
         type: Sequelize.STRING,
         allowNull: false,
         field: 'DESCRICAO'

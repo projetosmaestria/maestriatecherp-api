@@ -9,7 +9,7 @@ const Categoria = database.define('cad_categ', {
         primaryKey: true,
         field: 'CODIGO'
     },
-    nome: {
+    descricao: {
         type: Sequelize.STRING,
         allowNull: false,
         field: 'DESCRICAO'
