@@ -1,6 +1,5 @@
 const Op = require('Sequelize').Op;
-const Categoria = require('../../models/general/categoria');
-const Hashids = require("hashids/cjs");
+const Cliente = require('../../models/geral/cliente');
 
 module.exports.index = async function (req, res) {
 	if (typeof req.query.offset === 'undefined') {
@@ -28,7 +27,7 @@ module.exports.index = async function (req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
 	}
 	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
 		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
@@ -42,72 +41,75 @@ module.exports.index = async function (req, res) {
 		where.push({ ativo: `${req.query.ativo}` });
 	}
 
-	let categorias = null;
+	let clientes = null;
 	if (limit == -1)
-		categorias = await Categoria.findAll({ where: where, order: [[campo, ordem]] });
+		clientes = await Cliente.findAll({ where: where, order: [[campo, ordem]] });
 	else
-		categorias = await Categoria.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
+		clientes = await Cliente.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
 
-	const categorias_count = await Categoria.count({ where });
-	res.json({ "total": categorias_count, "data": categorias });
+	const clientes_count = await Cliente.count({ where });
+	res.json({ "total": clientes_count, "data": clientes });
 }
 
 module.exports.read = async function (req, res) {
-	//const categoria = await Categoria.findByPk(req.params.id);
-	var hashids = new Hashids(process.env.SECRET, 30);
-	const categoria = await Categoria.findOne({ where: { codigo: hashids.decode(req.params.id) } });
-	res.json(categoria);
+	const cliente = await Cliente.findByPk(req.params.id);
+	res.json(cliente);
 }
 
 module.exports.create = async function (req, res) {
 	let data_cadastro = new Date();
 	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
-	const categoria = await Categoria.create(req.body);
-	res.json(categoria);
+	req.body.observacoes = (req.body.observacoes) ? req.body.observacoes : '';
+	req.body.obs_bancaria = (req.body.obs_bancaria) ? req.body.obs_bancaria : '';
+	req.body.obs_comercial1 = (req.body.obs_comercial1) ? req.body.obs_comercial1 : '';
+	req.body.obs_comercial2 = (req.body.obs_comercial2) ? req.body.obs_comercial2 : '';
+	req.body.obs_comercial3 = (req.body.obs_comercial3) ? req.body.obs_comercial3 : '';
+	req.body.obs_pessoal = (req.body.obs_pessoal) ? req.body.obs_pessoal : '';
+	const cliente = await Cliente.create(req.body);
+	res.json(cliente);
 }
 
 module.exports.update = async function (req, res) {
-	var hashids = new Hashids(process.env.SECRET, 30);
 	const id = req.params.id;
 
-	await Categoria.update(req.body, {
-		where: { codigo: hashids.decode(id) }, logging: console.log
+	await Cliente.update(req.body, {
+		where: { codigo: id }, logging: console.log
 	})
 		.then(num => {
 			if (num == 1) {
 				res.send({
-					message: `Categoria ${id} atualizada.`
+					message: `Cliente ${id} atualizado.`
 				});
 			} else {
 				res.send({
-					message: `Categoria ${id} não foi encontrada ou algum dado não pôde ser alterada!`
+					message: `Cliente ${id} não foi encontrado ou algum dado não pôde ser alterado!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na atualização da categoria " + id
+				message: "Erro na atualização do cliente " + id
 			});
 		});
 }
 
 module.exports.delete = async function (req, res) {
 	const id = req.params.id;
-	await Categoria.destroy({ where: { codigo: { [Op.in]: id.split(',') } } })
+	await Cliente.destroy({ where: { codigo: { [Op.in]: id.split(',') } } })
 		.then(num => {
 			if (num > 0) {
 				res.send({
-					message: `Categoria(s) ${id} removida(s).`
+					message: `Cliente(s) ${id} removido(s).`
 				});
 			} else {
 				res.send({
-					message: `Categoria(s) ${id} não encontrada(s)!`
+					message: `Cliente(s) ${id} nãoo encontrado(s)!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na remoção da(s) categoria(s) " + id
+				message: "Erro na remoção do(s) cliente(s) " + id
 			});
 		});
 }

@@ -1,31 +1,31 @@
 var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
-var categoria = require("../../controllers/general/categoria");
+var centro_custo = require("../../controllers/financeiro/centro_custo");
 
-/* GET categorias */
+/* GET centro de custos */
 router.get('/', verificarjwt, (req, res) => {
-	categoria.index(req, res);
+	centro_custo.index(req, res);
 });
 
-/* GET categoria */
+/* GET centro de custo */
 router.get('/:id', verificarjwt, (req, res) => {
-	categoria.read(req, res);
+	centro_custo.read(req, res);
 });
 
-/* PUT categoria */
+/* PUT centro de custo */
 router.put('/:id', verificarjwt, (req, res) => {
-	categoria.update(req, res);
+	centro_custo.update(req, res);
 });
 
-/* POST categoria */
+/* POST centro de custo */
 router.post('/', verificarjwt, (req, res) => {
-	categoria.create(req, res);
+	centro_custo.create(req, res);
 });
 
-/* DELETE categoria */
+/* DELETE centro de custo */
 router.delete('/:id', verificarjwt, async (req, res) => {
-	categoria.delete(req, res);
+	centro_custo.delete(req, res);
 });
 
 module.exports = router;
