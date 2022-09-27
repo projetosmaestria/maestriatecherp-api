@@ -1,31 +1,31 @@
 var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
-var cliente = require("../../controllers/general/cliente");
+var categoria = require("../../controllers/geral/categoria");
 
-/* GET clientes */
+/* GET categorias */
 router.get('/', verificarjwt, (req, res) => {
-	cliente.index(req, res);
+	categoria.index(req, res);
 });
 
-/* GET cliente */
+/* GET categoria */
 router.get('/:id', verificarjwt, (req, res) => {
-	cliente.read(req, res);
+	categoria.read(req, res);
 });
 
-/* PUT cliente */
+/* PUT categoria */
 router.put('/:id', verificarjwt, (req, res) => {
-	cliente.update(req, res);
+	categoria.update(req, res);
 });
 
-/* POST cliente */
+/* POST categoria */
 router.post('/', verificarjwt, (req, res) => {
-	cliente.create(req, res);
+	categoria.create(req, res);
 });
 
-/* DELETE cliente */
+/* DELETE categoria */
 router.delete('/:id', verificarjwt, async (req, res) => {
-	cliente.delete(req, res);
+	categoria.delete(req, res);
 });
 
 module.exports = router;

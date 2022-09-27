@@ -1,5 +1,5 @@
 const Op = require('sequelize').Op;
-const Marca = require('../../models/general/marca');
+const Marca = require('../../models/geral/marca');
 
 module.exports.index = async function (req, res) {
 	if (typeof req.query.offset === 'undefined') {

@@ -1,5 +1,7 @@
-const Op = require('sequelize').Op;
-const Categoria = require('../../models/general/categoria');
+const Op = require('Sequelize').Op;
+const CentroCusto = require('../../models/financeiro/centro_custo');
+const Hashids = require("hashids/cjs");
+const hashids = new Hashids(process.env.SECRET, 30);
 
 module.exports.index = async function (req, res) {
 	if (typeof req.query.offset === 'undefined') {
@@ -27,7 +29,7 @@ module.exports.index = async function (req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${hashids.decode(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
 	}
 	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
 		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
@@ -41,69 +43,74 @@ module.exports.index = async function (req, res) {
 		where.push({ ativo: `${req.query.ativo}` });
 	}
 
-	let categorias = null;
+	let centro_custos = null;
 	if (limit == -1)
-		categorias = await Categoria.findAll({ where: where, order: [[campo, ordem]] });
+		centro_custos = await CentroCusto.findAll({ where: where, order: [[campo, ordem]] });
 	else
-		categorias = await Categoria.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
+		centro_custos = await CentroCusto.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
 
-	const categorias_count = await Categoria.count({ where });
-	res.json({ "total": categorias_count, "data": categorias });
+	const centro_custos_count = await CentroCusto.count({ where });
+	res.json({ "total": centro_custos_count, "data": centro_custos });
 }
 
 module.exports.read = async function (req, res) {
-	const categoria = await Categoria.findByPk(req.params.id);
-	res.json(categoria);
+	const centro_custo = await CentroCusto.findOne({ where: { codigo: hashids.decode(req.params.id) } });
+	res.json(centro_custo);
 }
 
 module.exports.create = async function (req, res) {
 	let data_cadastro = new Date();
 	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
-	const categoria = await Categoria.create(req.body);
-	res.json(categoria);
+	const centro_custo = await CentroCusto.create(req.body);
+	res.json(centro_custo);
 }
 
 module.exports.update = async function (req, res) {
 	const id = req.params.id;
 
-	await Categoria.update(req.body, {
-		where: { codigo: id }, logging: console.log
+	await CentroCusto.update(req.body, {
+		where: { codigo: hashids.decode(id) }, logging: console.log
 	})
 		.then(num => {
 			if (num == 1) {
 				res.send({
-					message: `Categoria ${id} atualizada.`
+					message: `Centro de custo ${id} atualizado.`
 				});
 			} else {
 				res.send({
-					message: `Categoria ${id} nï¿½o foi encontrada ou algum dado nï¿½o pï¿½de ser alterada!`
+					message: `Centro de custo ${id} não foi encontrado ou algum dado não pôde ser alterado!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na atualizaï¿½ï¿½o da categoria " + id
+				message: "Erro na atualização do centro de custo " + id
 			});
 		});
 }
 
 module.exports.delete = async function (req, res) {
 	const id = req.params.id;
-	await Categoria.destroy({ where: { codigo: { [Op.in]: id.split(',') } } })
+	var list_ids = [];
+
+	id.split(',').forEach(function (value) {
+		list_ids.push(hashids.decode(value));
+	});
+	await CentroCusto.destroy({ where: { codigo: { [Op.in]: list_ids } } })
 		.then(num => {
 			if (num > 0) {
 				res.send({
-					message: `Categoria(s) ${id} removida(s).`
+					message: `Centro de custo(s) ${id} removido(s).`
 				});
 			} else {
 				res.send({
-					message: `Categoria(s) ${id} nï¿½o encontrada(s)!`
+					message: `Centro de custo(s) ${id} não encontrado(s)!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na remoï¿½ï¿½o da(s) categoria(s) " + id
+				message: "Erro na remoção do(s) centro de custo(s) " + id
 			});
 		});
 }
