@@ -31,6 +31,9 @@
     var centroCustoRouter = require('./routes/financeiro/centro_custo');
     app.use('/centro_custo', centroCustoRouter);
 
+    //parâmetro
+    var empresaRouter = require('./routes/parametro/empresa');
+    app.use('/empresa', empresaRouter);
 
     //var pedidoRouter = require('./routes/pedido');
     //app.use('/pedido', pedidoRouter);
