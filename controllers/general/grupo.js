@@ -1,4 +1,4 @@
-const Op = require('Sequelize').Op;
+const Op = require('sequelize').Op;
 const Grupo = require('../../models/general/grupo');
 const Subgrupo = require('../../models/general/subgrupo');
 require('../../models/general/grupo_assoc');

@@ -1,4 +1,4 @@
-const Op = require('Sequelize').Op;
+const Op = require('sequelize').Op;
 const Marca = require('../../models/general/marca');
 
 module.exports.index = async function (req, res) {
@@ -76,13 +76,13 @@ module.exports.update = async function (req, res) {
 				});
 			} else {
 				res.send({
-					message: `Marca ${id} não foi encontrada ou algum dado não pôde ser alterada!`
+					message: `Marca ${id} nï¿½o foi encontrada ou algum dado nï¿½o pï¿½de ser alterada!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na atualização da marca " + id
+				message: "Erro na atualizaï¿½ï¿½o da marca " + id
 			});
 		});
 }
@@ -97,13 +97,13 @@ module.exports.delete = async function (req, res) {
 				});
 			} else {
 				res.send({
-					message: `Marca(s) ${id} não encontrada(s)!`
+					message: `Marca(s) ${id} nï¿½o encontrada(s)!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na remoção da(s) marca(s) " + id
+				message: "Erro na remoï¿½ï¿½o da(s) marca(s) " + id
 			});
 		});
 }

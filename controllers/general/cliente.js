@@ -1,4 +1,4 @@
-const Op = require('Sequelize').Op;
+const Op = require('sequelize').Op;
 const Cliente = require('../../models/general/cliente');
 
 module.exports.index = async function (req, res) {
@@ -82,13 +82,13 @@ module.exports.update = async function (req, res) {
 				});
 			} else {
 				res.send({
-					message: `Cliente ${id} não foi encontrado ou algum dado não pôde ser alterado!`
+					message: `Cliente ${id} nï¿½o foi encontrado ou algum dado nï¿½o pï¿½de ser alterado!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na atualização do cliente " + id
+				message: "Erro na atualizaï¿½ï¿½o do cliente " + id
 			});
 		});
 }
@@ -103,13 +103,13 @@ module.exports.delete = async function (req, res) {
 				});
 			} else {
 				res.send({
-					message: `Cliente(s) ${id} nãoo encontrado(s)!`
+					message: `Cliente(s) ${id} nï¿½oo encontrado(s)!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na remoção do(s) cliente(s) " + id
+				message: "Erro na remoï¿½ï¿½o do(s) cliente(s) " + id
 			});
 		});
 }

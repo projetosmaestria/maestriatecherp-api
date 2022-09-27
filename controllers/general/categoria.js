@@ -1,4 +1,4 @@
-const Op = require('Sequelize').Op;
+const Op = require('sequelize').Op;
 const Categoria = require('../../models/general/categoria');
 
 module.exports.index = async function (req, res) {
@@ -76,13 +76,13 @@ module.exports.update = async function (req, res) {
 				});
 			} else {
 				res.send({
-					message: `Categoria ${id} não foi encontrada ou algum dado não pôde ser alterada!`
+					message: `Categoria ${id} nï¿½o foi encontrada ou algum dado nï¿½o pï¿½de ser alterada!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na atualização da categoria " + id
+				message: "Erro na atualizaï¿½ï¿½o da categoria " + id
 			});
 		});
 }
@@ -97,13 +97,13 @@ module.exports.delete = async function (req, res) {
 				});
 			} else {
 				res.send({
-					message: `Categoria(s) ${id} não encontrada(s)!`
+					message: `Categoria(s) ${id} nï¿½o encontrada(s)!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na remoção da(s) categoria(s) " + id
+				message: "Erro na remoï¿½ï¿½o da(s) categoria(s) " + id
 			});
 		});
 }
