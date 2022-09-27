@@ -1,4 +1,4 @@
-const Op = require('Sequelize').Op;
+const Op = require('sequelize').Op;
 const Categoria = require('../../models/geral/categoria');
 const Hashids = require("hashids/cjs");
 const hashids = new Hashids(process.env.SECRET, 30);
@@ -54,7 +54,6 @@ module.exports.index = async function (req, res) {
 }
 
 module.exports.read = async function (req, res) {
-	//const categoria = await Categoria.findByPk(req.params.id);
 	const categoria = await Categoria.findOne({ where: { codigo: hashids.decode(req.params.id) } });
 	res.json(categoria);
 }
@@ -69,11 +68,15 @@ module.exports.create = async function (req, res) {
 module.exports.update = async function (req, res) {
 	const id = req.params.id;
 
-	await Categoria.update(req.body, {
-		where: { codigo: hashids.decode(id) }, logging: console.log
-	})
+	const foundItem = await Categoria.findOne({ where: { codigo: hashids.decode(id) } });
+	if (!foundItem) {
+		res.send({
+			message: `Categoria ${id} não encontrada.`
+		});
+	}
+	await foundItem.update(req.body)
 		.then(num => {
-			if (num == 1) {
+			if (num) {
 				res.send({
 					message: `Categoria ${id} atualizada.`
 				});

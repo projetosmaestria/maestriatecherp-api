@@ -1,7 +1,9 @@
-const Op = require('Sequelize').Op;
+const Op = require('sequelize').Op;
 const Grupo = require('../../models/geral/grupo');
 const Subgrupo = require('../../models/geral/subgrupo');
 require('../../models/geral/grupo_assoc');
+const Hashids = require("hashids/cjs");
+const hashids = new Hashids(process.env.SECRET, 30);
 
 module.exports.index = async function(req, res) {
 	if (typeof req.query.offset === 'undefined') {
@@ -29,7 +31,7 @@ module.exports.index = async function(req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${hashids.decode(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
 	}
 	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
 		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
@@ -54,7 +56,7 @@ module.exports.index = async function(req, res) {
 }
 
 module.exports.read = async function(req, res) {
-    const grupo = await Grupo.findByPk(req.params.id, { include: Subgrupo });
+	const grupo = await Grupo.findOne({ where: { codigo: hashids.decode(req.params.id) }, include: Subgrupo, subQuery: false });
 	res.json(grupo);
 }
 
@@ -67,26 +69,30 @@ module.exports.create = async function(req, res) {
 
 module.exports.update = async function(req, res) {
     const id = req.params.id;
-	
-	await Grupo.update(req.body, {
-		where: { codigo: id }, logging: console.log
-	})
-	.then(num => {
-		if (num == 1) {
-			res.send({
-				message: `Grupo ${id} atualizado.`
-			});
-		} else {
-			res.send({
-				message: `Grupo ${id} não foi encontrado ou algum dado não pôde ser alterado!`
-			});
-		}
-	})
-	.catch(err => {
-		res.status(500).send({
-			message: "Erro na atualiza��o do grupo " + id
+
+	const foundItem = await Grupo.findOne({ where: { codigo: hashids.decode(id) } });
+	if (!foundItem) {
+		res.send({
+			message: `Grupo ${id} não encontrado.`
 		});
-	});
+	}
+	await foundItem.update(req.body)
+		.then(num => {
+			if (num) {
+				res.send({
+					message: `Grupo ${id} atualizado.`
+				});
+			} else {
+				res.send({
+					message: `Grupo ${id} não foi encontrado ou algum dado não pôde ser alterado!`
+				});
+			}
+		})
+		.catch(err => {
+			res.status(500).send({
+				message: "Erro na atualização do grupo " + id
+			});
+		});
 }
 
 module.exports.delete = async function(req, res) {

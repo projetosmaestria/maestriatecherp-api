@@ -1,5 +1,6 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
+const Hashids = require("hashids/cjs");
 
 const Subgrupo = database.define('subgrupos', {
     id: {
@@ -7,7 +8,12 @@ const Subgrupo = database.define('subgrupos', {
         autoIncrement: true,
         allowNull: false,
         primaryKey: true,
-        field: 'ID'
+        field: 'ID',
+        get: function () {
+            var codigo = this.getDataValue('id');
+            var hashids = new Hashids(process.env.SECRET, 30);
+            return hashids.encode(codigo);
+        }
     },
     codigo: {
         type: Sequelize.INTEGER,
@@ -17,7 +23,12 @@ const Subgrupo = database.define('subgrupos', {
     cod_grupo: {
         type: Sequelize.INTEGER,
         allowNull: false,
-        field: 'COD_GRUPO'
+        field: 'COD_GRUPO',
+        get: function () {
+            var cod_grupo = this.getDataValue('cod_grupo');
+            var hashids = new Hashids(process.env.SECRET, 30);
+            return hashids.encode(cod_grupo);
+        }
     },
     descricao: {
         type: Sequelize.STRING,

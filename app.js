@@ -21,11 +21,13 @@
     var marcaRouter = require('./routes/geral/marca');
     var categoriaRouter = require('./routes/geral/categoria');
     var clienteRouter = require('./routes/geral/cliente');
+    var tipoPedidoRouter = require('./routes/geral/tipo_pedido');
     app.use('/grupo', grupoRouter);
     app.use('/subgrupo', subgrupoRouter);
     app.use('/marca', marcaRouter);
     app.use('/categoria', categoriaRouter);
     app.use('/cliente', clienteRouter);
+    app.use('/tipo_pedido', tipoPedidoRouter);
 
     //financeiro
     var centroCustoRouter = require('./routes/financeiro/centro_custo');

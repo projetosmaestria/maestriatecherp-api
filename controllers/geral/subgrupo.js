@@ -1,7 +1,9 @@
-const Op = require('Sequelize').Op;
+const Op = require('sequelize').Op;
 const Subgrupo = require('../../models/geral/subgrupo');
 const Grupo = require('../../models/geral/grupo');
 require('../../models/geral/subgrupo_assoc');
+const Hashids = require("hashids/cjs");
+const hashids = new Hashids(process.env.SECRET, 30);
 
 module.exports.index = async (req, res) => {
 
@@ -31,7 +33,7 @@ module.exports.index = async (req, res) => {
 	var where = [];
 	var where_include = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, descricao: { [Op.like]: `%${req.query.texto}%` }, "$grupo.nome$": { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${hashids.decode(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` }, "$grupo.nome$": { [Op.like]: `%${req.query.texto}%` } } });
 	}
 	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
 		where.push({ ativo: `${req.query.ativo}` });
@@ -43,26 +45,61 @@ module.exports.index = async (req, res) => {
 	else
 		subgrupos = await Subgrupo.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]], include: [{ model: Grupo, as: 'grupo' }] });
 
-	//const subgrupos = await Subgrupo.findAll({ offset: offset, limit: limit });
-
-
 	const subgrupos_count = await Subgrupo.count({ where, include: [{ model: Grupo, as: 'grupo' }] });
 	res.json({ "total": subgrupos_count, "data": subgrupos });
 };
 
 module.exports.read = async (req, res) => {
-	const subgrupo = await Subgrupo.findByPk(req.params.id, { include: [{ model: Grupo, as: 'grupo' }] });
+	const subgrupo = await Subgrupo.findOne({ where: { id: hashids.decode(req.params.id) }, include: [{ model: Grupo, as: 'grupo' }] });
 	res.json(subgrupo);
+};
+
+module.exports.create = async (req, res) => {
+	const last_subgrupo = await Subgrupo.findOne({ where: { "cod_grupo": hashids.decode(req.body.cod_grupo) }, order: [["codigo", "desc"]] });
+
+	if (last_subgrupo)
+		req.body.codigo = last_subgrupo.codigo + 1;
+	else
+		req.body.codigo = 1;
+
+	let data_cadastro = new Date();
+	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
+
+	req.body.cod_grupo = hashids.decode(req.body.cod_grupo);
+
+	await Subgrupo.create(req.body)
+		.then(function (item) {
+			res.json(item);
+		})
+		.catch(function (err) {
+			console.log(err)
+			res.status(400).json({ message: err.message });
+		});
 };
 
 module.exports.update = async (req, res) => {
 	const id = req.params.id;
 
-	await Subgrupo.update(req.body, {
-		where: { ID: id }
-	})
+	const foundItem = await Subgrupo.findOne({ where: { id: hashids.decode(id) } });
+	if (!foundItem) {
+		res.send({
+			message: `Subgrupo ${id} não encontrado.`
+		});
+	}
+
+	req.body.codigo = 1;
+	if (foundItem.cod_grupo != hashids.decode(req.body.cod_grupo)) {
+		const last_subgrupo = await Subgrupo.findOne({ where: { "cod_grupo": hashids.decode(req.body.cod_grupo) }, order: [["codigo", "desc"]] });
+
+		if (last_subgrupo) {
+			req.body.codigo = last_subgrupo.codigo + 1;
+			req.body.cod_grupo = hashids.decode(req.body.cod_grupo);
+        }
+    }
+
+	await foundItem.update(req.body)
 		.then(num => {
-			if (num == 1) {
+			if (num) {
 				res.send({
 					message: `Subgrupo ${id} atualizado.`
 				});
@@ -80,30 +117,15 @@ module.exports.update = async (req, res) => {
 
 };
 
-module.exports.create = async (req, res) => {
-	const last_subgrupo = await Subgrupo.findOne({ where: { "cod_grupo": req.body.cod_grupo }, order: [["codigo", "desc"]] });
-
-	if (last_subgrupo)
-		req.body.codigo = last_subgrupo.codigo + 1;
-	else
-		req.body.codigo = 1;
-
-	let data_cadastro = new Date();
-	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
-
-	await Subgrupo.create(req.body)
-		.then(function (item) {
-			res.json(item);
-		})
-		.catch(function (err) {
-			console.log(err)
-			res.status(400).json({ message: err.message });
-		});
-};
-
 module.exports.delete = async (req, res) => {
 	const id = req.params.id;
-	await Subgrupo.destroy({ where: { id: { [Op.in]: id.split(',') } } })
+	var list_ids = [];
+
+	id.split(',').forEach(function (value) {
+		list_ids.push(hashids.decode(value));
+	});
+
+	await Subgrupo.destroy({ where: { id: { [Op.in]: list_ids } } })
 		.then(num => {
 			if (num > 0) {
 				res.send({
