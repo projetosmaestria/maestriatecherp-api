@@ -115,7 +115,7 @@ module.exports.delete = async function (req, res) {
 				});
 			} else {
 				res.send({
-					message: `Cliente(s) ${id} nãoo encontrado(s)!`
+					message: `Cliente(s) ${id} não encontrado(s)!`
 				});
 			}
 		})

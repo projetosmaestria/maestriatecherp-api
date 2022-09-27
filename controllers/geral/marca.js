@@ -1,4 +1,4 @@
-const Op = require('Sequelize').Op;
+const Op = require('sequelize').Op;
 const Marca = require('../../models/geral/marca');
 const Hashids = require("hashids/cjs");
 const hashids = new Hashids(process.env.SECRET, 30);
