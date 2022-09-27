@@ -30,6 +30,11 @@ const Empresa = database.define('empresas', {
         allowNull: false,
         field: 'CNPJ'
     },
+    inscricao: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'INSCRICAO'
+    },
     situacao: {
         type: Sequelize.ENUM(['A', 'I']),
         allowNull: false,
@@ -40,6 +45,56 @@ const Empresa = database.define('empresas', {
         type: Sequelize.DATE,
         allowNull: false,
         field: 'DATA_CADASTRO'
+    },
+    endereco: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'ENDERECO'
+    },
+    numero: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'NUMERO'
+    },
+    complemento: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'COMPLEMENTO'
+    },
+    bairro: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'BAIRRO'
+    },
+    cep: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'CEP'
+    },
+    cidade: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'CIDADE'
+    },
+    estado: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'ESTADO'
+    },
+    pais: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'PAIS'
+    },
+    telefone: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'TELEFONE'
+    },
+    email: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'EMAIL'
     }
 })
 
