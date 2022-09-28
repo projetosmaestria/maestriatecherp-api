@@ -43,6 +43,13 @@ const Departamento = database.define('departamento', {
                 return 'S';
             else
                 return 'N';
+        },
+        set: function (value) {
+            let ativo = 0;
+            if(value == 'N')
+                ativo = -1;
+            
+            this.setDataValue('ativo', ativo);
         }
     }
 })
