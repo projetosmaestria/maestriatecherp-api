@@ -23,7 +23,6 @@
     var clienteRouter = require('./routes/geral/cliente');
     var tipoPedidoRouter = require('./routes/geral/tipo_pedido');
     var grupoUsuarioRouter = require('./routes/geral/grupo_usuario');
-    var departamentoRouter = require('./routes/geral/departamento');
     app.use('/grupo', grupoRouter);
     app.use('/subgrupo', subgrupoRouter);
     app.use('/marca', marcaRouter);
@@ -31,7 +30,6 @@
     app.use('/cliente', clienteRouter);
     app.use('/tipo_pedido', tipoPedidoRouter);
     app.use('/grupo_usuario', grupoUsuarioRouter);
-    app.use('/departamento', departamentoRouter);
 
     //financeiro
     var centroCustoRouter = require('./routes/financeiro/centro_custo');
@@ -40,6 +38,12 @@
     //parâmetro
     var empresaRouter = require('./routes/parametro/empresa');
     app.use('/empresa', empresaRouter);
+
+    //compra
+    var departamentoRouter = require('./routes/compra/departamento');
+    var setorRouter = require('./routes/compra/setor');
+    app.use('/departamento', departamentoRouter);
+    app.use('/setor', setorRouter);
 
     //var pedidoRouter = require('./routes/pedido');
     //app.use('/pedido', pedidoRouter);

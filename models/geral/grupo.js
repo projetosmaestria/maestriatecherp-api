@@ -1,6 +1,7 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
 const Hashids = require("hashids/cjs");
+const Subgrupo = require("./subgrupo");
 
 const Grupo = database.define('cad_pgru', {
     codigo: {
@@ -33,8 +34,11 @@ const Grupo = database.define('cad_pgru', {
     }
 })
 
-/*Grupo.associate = (model) => {
-    Grupo.hasMany(model.Subgrupo, { foreignKey: 'COD_GRUPO' });
-};*/
+Grupo.hasMany(Subgrupo, {foreignKey: "cod_grupo"});
+
+Subgrupo.belongsTo(Grupo, {
+    foreignKey: "cod_grupo",
+    as: "grupo",
+});
 
 module.exports = Grupo;

@@ -1,7 +1,7 @@
 const Op = require('sequelize').Op;
 const Grupo = require('../../models/geral/grupo');
 const Subgrupo = require('../../models/geral/subgrupo');
-require('../../models/geral/grupo_assoc');
+//require('../../models/geral/grupo_assoc');
 const Hashids = require("hashids/cjs");
 const hashids = new Hashids(process.env.SECRET, 30);
 

@@ -1,6 +1,7 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
 const Hashids = require("hashids/cjs");
+const Grupo = require('./grupo');
 
 const Subgrupo = database.define('subgrupos', {
     id: {

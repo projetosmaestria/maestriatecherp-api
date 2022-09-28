@@ -1,7 +1,7 @@
 const Op = require('sequelize').Op;
 const Subgrupo = require('../../models/geral/subgrupo');
 const Grupo = require('../../models/geral/grupo');
-require('../../models/geral/subgrupo_assoc');
+//require('../../models/geral/subgrupo_assoc');
 const Hashids = require("hashids/cjs");
 const hashids = new Hashids(process.env.SECRET, 30);
 
@@ -41,11 +41,13 @@ module.exports.index = async (req, res) => {
 
 	let subgrupos = null;
 	if (limit == -1)
-		subgrupos = await Subgrupo.findAll({ where: where, order: [[campo, ordem]], include: [{ model: Grupo, as: 'grupo' }] });
+		//subgrupos = await Subgrupo.findAll({ where: where, order: [[campo, ordem]], include: [{ model: Grupo, as: 'cad_pgru' }] });
+		subgrupos = await Subgrupo.findAll({ where: where, order: [[campo, ordem]] });
 	else
-		subgrupos = await Subgrupo.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]], include: [{ model: Grupo, as: 'grupo' }] });
+		//subgrupos = await Subgrupo.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]], include: [{ model: Grupo, as: 'cad_pgru' }] });
+		subgrupos = await Subgrupo.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
 
-	const subgrupos_count = await Subgrupo.count({ where, include: [{ model: Grupo, as: 'grupo' }] });
+	const subgrupos_count = await Subgrupo.count({ where });
 	res.json({ "total": subgrupos_count, "data": subgrupos });
 };
 

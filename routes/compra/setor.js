@@ -1,7 +1,7 @@
 var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
-var grupo = require("../../controllers/geral/departamento");
+var grupo = require("../../controllers/compra/setor");
 
 /* GET grupos */
 router.get('/', verificarjwt, (req, res) => {

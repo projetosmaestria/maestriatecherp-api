@@ -1,5 +1,5 @@
 const Op = require('sequelize').Op;
-const Departamento = require('../../models/geral/departamento');
+const Departamento = require('../../models/compra/departamento');
 const Hashids = require("hashids/cjs");
 const hashids = new Hashids(process.env.SECRET, 30);
 
@@ -71,7 +71,7 @@ module.exports.update = async function(req, res) {
 	const foundItem = await Departamento.findOne({ where: { codigo: hashids.decode(id) } });
 	if (!foundItem) {
 		res.send({
-			message: `Grupo ${id} não encontrado.`
+			message: `Departamento ${id} não encontrado.`
 		});
 	}
 	await foundItem.update(req.body)
