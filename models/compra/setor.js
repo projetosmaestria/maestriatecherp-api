@@ -65,10 +65,10 @@ const Setor = database.define('setores', {
     }
 })
 
-Empresa.hasMany(Setor, { as: "setores" });
+Empresa.hasMany(Setor, { foreignKey: "filial" });
+
 Setor.belongsTo(Empresa, {
-  foreignKey: "filial",
-  as: "empresas",
+    foreignKey: "filial",
 });
 
 module.exports = Setor;

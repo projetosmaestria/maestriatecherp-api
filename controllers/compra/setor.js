@@ -2,6 +2,9 @@ const Op = require('sequelize').Op;
 const Setor = require('../../models/compra/setor');
 const Empresa = require('../../models/parametro/empresa');
 const Hashids = require("hashids/cjs");
+const Produto = require('../../models/compra/produto');
+const ProdutoSetor = require('../../models/compra/produto_setor');
+const UnidadeProduto = require('../../models/compra/unidade_produto');
 const hashids = new Hashids(process.env.SECRET, 30);
 
 module.exports.index = async function(req, res) {
@@ -46,16 +49,16 @@ module.exports.index = async function(req, res) {
 
 	let setores = null;
 	if (limit == -1)
-        setores = await Setor.findAll({ where: where, order: [[campo, ordem]] });
+        setores = await Setor.findAll({ where: where, order: [[campo, ordem]], include: Empresa });
 	else
-        setores = await Setor.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
+        setores = await Setor.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]], include: Empresa});
 
 	const setores_count = await Setor.count({ where });
 	res.json({ "total": setores_count, "data": setores });
 }
 
 module.exports.read = async function(req, res) {
-	const setor = await Setor.findOne({ where: { codigo: hashids.decode(req.params.id) }, include: Empresa, subQuery: false });
+	const setor = await Setor.findOne({ where: { codigo: hashids.decode(req.params.id) }, include: Empresa });
 	res.json(setor);
 }
 
@@ -63,6 +66,23 @@ module.exports.create = async function(req, res) {
     let data_cadastro = new Date();
 	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
 	const setor = await Setor.create(req.body);
+
+	const produtos = await Produto.findAll();
+	produtos.forEach(async produto => {
+		const unidProd = await UnidadeProduto.findOne({where: {produto: hashids.decode(produto.codigo), padr_ent: 'S'}});
+		if(unidProd != null){
+			produtoSetor = await ProdutoSetor.create({
+				produto: hashids.decode(produto.codigo),
+				setor: hashids.decode(setor.codigo),
+				id_unid_prod: unidProd.codigo,
+				fator_qtde: unidProd.fator_qtde,
+				estoque: 0,
+				local_produto: '',
+				estoque_minimo: 0
+			});
+		}
+	});
+	
 	res.json(setor);
 }
 
