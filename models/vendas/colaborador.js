@@ -1,0 +1,191 @@
+const Sequelize = require('sequelize');
+const database = require('../../databases/sq_publico');
+const Hashids = require("hashids/cjs");
+
+const Colaborador = database.define('cad_vend', {
+    codigo: {
+        type: Sequelize.INTEGER,
+        autoIncrement: true,
+        allowNull: false,
+        primaryKey: true,
+        field: 'CODIGO',
+        get: function () {
+            var codigo = this.getDataValue('codigo');
+            var hashids = new Hashids(process.env.SECRET, 30);
+            return hashids.encode(codigo);
+        }
+    },
+    tipo: {
+        type: Sequelize.CHAR,
+        allowNull: false,
+        default: 'V',
+        field: 'TIPO'
+    },
+    nome: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'NOME'
+    },
+    apelido: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'APELIDO'
+    },
+    data_nasc: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        field: 'DATA_NASC'
+    },
+    endereco: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'ENDERECO'
+    },
+    numero: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'NUMERO'
+    },
+    complemento: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'COMPLEMENTO'
+    },
+    bairro: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'BAIRRO'
+    },
+    cidade: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'CIDADE'
+    },
+    estado: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'ESTADO'
+    },
+    cep: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'CEP'
+    },
+    telefone: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'TELEFONE'
+    },
+    celular: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'CELULAR'
+    },
+    email: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'EMAIL'
+    },
+    cpf: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'CPF'
+    },
+    rg: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'RG'
+    },
+    cod_cidade_ibge: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        default: 0,
+        field: 'COD_CIDADE_IBGE'
+    },
+    cod_pais_ibge: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '1058',
+        field: 'COD_PAIS_IBGE'
+    },
+    senha: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'SENHA'
+    },
+    ativo: {
+        type: Sequelize.CHAR,
+        allowNull: false,
+        defaultValue: 'S',
+        field: 'ATIVO'
+    },
+    acesso: {
+        type: Sequelize.CHAR,
+        allowNull: false,
+        defaultValue: 'N',
+        field: 'ACESSO'
+    },
+    supervisor: {
+        type: Sequelize.CHAR,
+        allowNull: false,
+        defaultValue: 'N',
+        field: 'SUPERVISOR'
+    },
+    comissionado: {
+        type: Sequelize.CHAR,
+        allowNull: false,
+        defaultValue: 'S',
+        field: 'COMISSIONADO'
+    },
+    data_cadastro: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        field: 'DATA_CADASTRO'
+    },
+    data_ativacao: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        field: 'DATA_ATIVACAO'
+    },
+    idioma_sistema: {
+        type: Sequelize.ENUM(['PORTUGUES_BRASIL','ESPANHOL_CASTELHANO']),
+        allowNull: true,
+        default: 'PORTUGUES_BRASIL',
+        field: 'IDIOMA_SISTEMA'
+    },
+    centro_custo: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'DEPART'
+    },
+    setor: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'SETOR'
+    },
+    tipo_pedido: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'TIPO_PEDIDO'
+    },
+    grupo_usuario_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'GRUPO_USUARIO_ID'
+    },
+    departamento_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'DEPARTAMENTO_ID'
+    },
+    observacoes: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'OBSERVACOES'
+    }
+})
+
+
+module.exports = Colaborador;

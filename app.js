@@ -45,6 +45,10 @@
     app.use('/departamento', departamentoRouter);
     app.use('/setor', setorRouter);
 
+    //vendas
+    var colaboradorRouter = require('./routes/vendas/colaborador');
+    app.use('/colaborador', colaboradorRouter);
+
     //var pedidoRouter = require('./routes/pedido');
     //app.use('/pedido', pedidoRouter);
 
