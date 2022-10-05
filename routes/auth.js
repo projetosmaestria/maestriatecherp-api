@@ -1,10 +1,25 @@
 var express = require('express');
 var router = express.Router();
-
+var verificarjwt = require("../middlewares/verificarjwt");
 var auth = require("../controllers/auth");
 
 router.post('/', async (req, res) => {
     auth.auth(req, res)
 });
+
+/* GET permisoes */
+router.get('/', verificarjwt, (req, res) => {
+	auth.permisoes(req, res);
+});
+
+/* GET modulos */
+router.get('/modulos', verificarjwt, (req, res) => {
+	auth.modulos(req, res);
+});
+
+// /* GET itens */
+// router.get('/itens', verificarjwt, (req, res) => {
+// 	auth.itens(req, res);
+// });
 
 module.exports = router;

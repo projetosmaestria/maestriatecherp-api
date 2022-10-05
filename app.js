@@ -47,7 +47,9 @@
 
     //vendas
     var colaboradorRouter = require('./routes/vendas/colaborador');
+    var permissoesRouter = require('./routes/vendas/permissoes');
     app.use('/colaborador', colaboradorRouter);
+    app.use('/permissoes', permissoesRouter);
 
     //var pedidoRouter = require('./routes/pedido');
     //app.use('/pedido', pedidoRouter);

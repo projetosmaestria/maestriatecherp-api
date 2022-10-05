@@ -1,8 +1,11 @@
 var jwt = require('jsonwebtoken');
+const Permissoes = require('../models/vendas/permissoes');
+const Modulos = require('../models/vendas/permissoes_modulo');
+const Itens = require('../models/vendas/permissoes_item');
 
 module.exports.auth = function(req, res) {
     if (req.body.usuario === 'test' && req.body.senha === '123') {
-        const id = 1; //esse id viria do banco de dados
+        const id = 6; //esse id viria do banco de dados
         const token = jwt.sign({ id }, process.env.SECRET, {
             //expiresIn: 300 // expires in 5min
         });
@@ -40,3 +43,40 @@ module.exports.validaSenha = senha => {
 
     return false;
 }
+
+module.exports.permisoes = async (req, res)=>{
+    const permissoes = await Permissoes.findAll({where: {colaborador: req.userId}});
+
+    let lista = []
+    for(let i = 0; i < permissoes.length; i++){
+        lista.push(permissoes[i].operacoes);
+    }
+
+    res.json(lista);
+}
+
+module.exports.modulos = async (req, res)=>{
+    const permissoes = await Permissoes.findAll({where: {colaborador: req.userId}});
+    
+    let lista = []
+    for(let i = 0; i < permissoes.length; i++){
+        lista.push(permissoes[i].operacoes);
+    }
+    
+    const modulos = await Modulos.findAll({
+        include: [{
+            model: Itens, 
+            required: true,
+            where: {
+                opcao: lista
+            }
+        }]
+    });
+    
+    res.json(modulos);
+}
+
+// module.exports.itens = async (req, res)=>{
+//     const itens = await Itens.findAll();
+//     res.json(itens);
+// }

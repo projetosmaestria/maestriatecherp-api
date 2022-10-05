@@ -66,6 +66,12 @@ module.exports.create = async function(req, res) {
 
 	if(auth.validaSenha(req.body.senha)){
 		req.body.senha = createHash('sha256').update(req.body.senha).digest('hex');
+		
+		// let senha_sha256 = createHash('sha256').update(req.body.senha).digest('hex');
+		// let senha_md5 = createHash('md5').update(senha_sha256).digest('hex');
+
+		// const senha_hid = new Hashids(senha_md5);
+		// req.body.senha = senha_hid.encode(senha_sha256);
 	}else{
 		return res.status(500).send({message:'Senha fora do padrão aceito'});
 	}
