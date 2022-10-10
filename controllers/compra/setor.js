@@ -33,7 +33,7 @@ module.exports.index = async function(req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${hashids.decode(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${hashids.decode(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
 	}
 	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
 		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
@@ -48,10 +48,15 @@ module.exports.index = async function(req, res) {
 	}
 
 	let setores = null;
+	let order_obj = [[campo, ordem]];
+	if (campo.includes("empresa.")) {
+		campo = campo.split(".")[1];
+		order_obj = [[Empresa, campo, ordem]];
+    }
 	if (limit == -1)
-        setores = await Setor.findAll({ where: where, order: [[campo, ordem]], include: Empresa });
+		setores = await Setor.findAll({ where: where, order: order_obj, include: Empresa });
 	else
-        setores = await Setor.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]], include: Empresa});
+		setores = await Setor.findAll({ where: where, offset: offset, limit: limit, order: order_obj, include: Empresa});
 
 	const setores_count = await Setor.count({ where });
 	res.json({ "total": setores_count, "data": setores });
@@ -65,9 +70,12 @@ module.exports.read = async function(req, res) {
 module.exports.create = async function(req, res) {
     let data_cadastro = new Date();
 	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
+	req.body.padrao_producao = (typeof req.body.padrao_producao === 'undefined') ? "" : req.body.padrao_producao;
+	req.body.padrao_venda = (typeof req.body.padrao_producao === 'undefined') ? "" : req.body.padrao_producao;
+	req.body.padrao_compra = (typeof req.body.padrao_producao === 'undefined') ? "" : req.body.padrao_producao;
 	const setor = await Setor.create(req.body);
 
-	const produtos = await Produto.findAll();
+	const produtos = await Produto.findAll({ where: { ativo: "S" } });
 	produtos.forEach(async produto => {
 		const unidProd = await UnidadeProduto.findOne({where: {produto: hashids.decode(produto.codigo), padr_ent: 'S'}});
 		if(unidProd != null){

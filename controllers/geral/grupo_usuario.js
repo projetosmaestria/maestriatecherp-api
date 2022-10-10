@@ -41,12 +41,9 @@ module.exports.index = async function (req, res) {
 	}
 	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
 		if (req.query.ativo == "S")
-			req.query.ativo = 1;
+			req.query.ativo = -1;
 		else if (req.query.ativo == "N")
 			req.query.ativo = 0;
-		where.push({ ativo: `${req.query.ativo}` });
-	}
-	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
 		where.push({ ativo: `${req.query.ativo}` });
 	}
 
@@ -69,7 +66,7 @@ module.exports.create = async function (req, res) {
 	let data_cadastro = new Date();
 	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
 	if (req.body.ativo == "S")
-		req.body.ativo = 1;
+		req.body.ativo = -1;
 	else if (req.body.ativo == "N")
 		req.body.ativo = 0;
 	const grupo_usuario = await GrupoUsuario.create(req.body);

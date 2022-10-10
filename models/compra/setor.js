@@ -20,6 +20,15 @@ const Setor = database.define('setores', {
         type: Sequelize.INTEGER,
         allowNull: false,
         field: 'FILIAL',
+        get: function () {
+            var filial = this.getDataValue('filial');
+            var hashids = new Hashids(process.env.SECRET, 30);
+            return hashids.encode(filial);
+        },
+        set: function (value) {
+            var hashids = new Hashids(process.env.SECRET, 30);
+            this.setDataValue('filial', hashids.decode(value));
+        }
     },
     nome: {
         type: Sequelize.STRING,
@@ -44,7 +53,14 @@ const Setor = database.define('setores', {
     est_atual: {
         type: Sequelize.CHAR,
         allowNull: false,
-        field: 'EST_ATUAL'
+        field: 'EST_ATUAL',
+        get: function () {
+            var est_atual = this.getDataValue('est_atual');
+            return (est_atual == "X") ? "S" : "N";
+        },
+        set: function (value) {
+            this.setDataValue('est_atual', (value == "S") ? "X" : "");
+        }
     },
     data_cadastro: {
         type: Sequelize.DATE,
@@ -56,6 +72,12 @@ const Setor = database.define('setores', {
         allowNull: false,
         defaultValue: 'S',
         field: 'ESTOQUE_REAL_VENDAS'
+    },
+    considerar_necessidade_compra: {
+        type: Sequelize.ENUM(['S', 'N']),
+        allowNull: false,
+        defaultValue: 'S',
+        field: 'CONSIDERAR_NECESSIDADE_COMPRA'
     },
     ativo: {
         type: Sequelize.ENUM(['S','N']),

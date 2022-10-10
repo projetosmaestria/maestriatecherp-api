@@ -21,12 +21,23 @@ const GrupoUsuario = database.define('grupo_usuario', {
         field: 'DESCRICAO'
     },
     ativo: {
-        type: Sequelize.ENUM(['1', '0']),
+        type: Sequelize.INTEGER,
         allowNull: false,
-        defaultValue: '1',
+        defaultValue: -1,
         field: 'ATIVO',
         get: function () {
-            return (this.getDataValue('ativo') == -1) ? 'S' : 'N';
+            let ativo = this.getDataValue('ativo');
+            if (ativo == 0)
+                return 'N';
+            else
+                return 'S';
+        },
+        set: function (value) {
+            let ativo = 0;
+            if (value == 'S')
+                ativo = -1;
+
+            this.setDataValue('ativo', ativo);
         }
     },
     data_cadastro: {

@@ -40,13 +40,13 @@ const Departamento = database.define('departamento', {
         get: function () {
             let ativo = this.getDataValue('ativo');
             if(ativo == 0)
-                return 'S';
-            else
                 return 'N';
+            else
+                return 'S';
         },
         set: function (value) {
             let ativo = 0;
-            if(value == 'N')
+            if(value == 'S')
                 ativo = -1;
             
             this.setDataValue('ativo', ativo);

@@ -34,7 +34,7 @@ const Grupo = database.define('cad_pgru', {
     }
 })
 
-Grupo.hasMany(Subgrupo, {foreignKey: "cod_grupo"});
+Grupo.hasMany(Subgrupo, { foreignKey: "cod_grupo" });
 
 Subgrupo.belongsTo(Grupo, {
     foreignKey: "cod_grupo",
