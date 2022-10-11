@@ -23,6 +23,7 @@
     var clienteRouter = require('./routes/geral/cliente');
     var tipoPedidoRouter = require('./routes/geral/tipo_pedido');
     var grupoUsuarioRouter = require('./routes/geral/grupo_usuario');
+    var redeGrupoRouter = require('./routes/geral/rede_grupo');
     app.use('/grupo', grupoRouter);
     app.use('/subgrupo', subgrupoRouter);
     app.use('/marca', marcaRouter);
@@ -30,6 +31,7 @@
     app.use('/cliente', clienteRouter);
     app.use('/tipo_pedido', tipoPedidoRouter);
     app.use('/grupo_usuario', grupoUsuarioRouter);
+    app.use('/rede_grupo', redeGrupoRouter);
 
     //financeiro
     var centroCustoRouter = require('./routes/financeiro/centro_custo');
