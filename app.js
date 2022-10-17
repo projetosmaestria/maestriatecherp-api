@@ -37,9 +37,13 @@
     var centroCustoRouter = require('./routes/financeiro/centro_custo');
     var bancoRouter = require('./routes/financeiro/banco');
     var planoFinancRouter = require('./routes/financeiro/plano_financeiro');
+    var formaPgtoRouter = require('./routes/financeiro/forma_pagamento');
+    var tipoRecebRouter = require('./routes/financeiro/tipo_recebimento');
     app.use('/centro_custo', centroCustoRouter);
     app.use('/banco', bancoRouter);
     app.use('/plano_financeiro', planoFinancRouter);
+    app.use('/forma_pagamento', formaPgtoRouter);
+    app.use('/tipo_recebimento', tipoRecebRouter);
 
     //parâmetro
     var empresaRouter = require('./routes/parametro/empresa');

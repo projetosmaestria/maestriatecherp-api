@@ -1,0 +1,48 @@
+const Op = require('Sequelize').Op;
+const TipoReceb = require('../../models/financeiro/tipo_recebimento');
+const Hashids = require("hashids/cjs");
+const hashids = new Hashids(process.env.SECRET, 30);
+
+module.exports.index = async function (req, res) {
+	if (typeof req.query.offset === 'undefined') {
+		var offset = 0;
+	} else {
+		var offset = parseInt(req.query.offset);
+	}
+	if (typeof req.query.limit === 'undefined') {
+		var limit = 100;
+	} else {
+		var limit = parseInt(req.query.limit);
+	}
+
+	var campo = "codigo";
+	var ordem = "desc";
+	if (typeof req.query.ordem !== 'undefined') {
+		var req_ordem = JSON.parse(req.query.ordem);
+		if (typeof req_ordem[0].campo !== 'undefined') {
+			campo = req_ordem[0].campo;
+		}
+		if (typeof req_ordem[0].ordem !== 'undefined') {
+			var ordem = req_ordem[0].ordem;
+		}
+	}
+
+	var where = [];
+	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
+	}
+
+	let tipos_receb = null;
+	if (limit == -1)
+		tipos_receb = await TipoReceb.findAll({ where: where, order: [[campo, ordem]] });
+	else
+		tipos_receb = await TipoReceb.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
+
+	const tipos_receb_count = await TipoReceb.count({ where });
+	res.json({ "total": tipos_receb_count, "data": tipos_receb });
+}
+
+module.exports.read = async function (req, res) {
+	const tipo_receb = await TipoReceb.findOne({ where: { codigo: hashids.decode(req.params.id) } });
+	res.json(tipo_receb);
+}
