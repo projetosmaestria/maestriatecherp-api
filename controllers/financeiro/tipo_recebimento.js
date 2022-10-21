@@ -1,7 +1,6 @@
 const Op = require('Sequelize').Op;
 const TipoReceb = require('../../models/financeiro/tipo_recebimento');
-const Hashids = require("hashids/cjs");
-const hashids = new Hashids(process.env.SECRET, 30);
+const helper = require('../../utils/helper.util');
 
 module.exports.index = async function (req, res) {
 	if (typeof req.query.offset === 'undefined') {
@@ -29,7 +28,7 @@ module.exports.index = async function (req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
 	}
 
 	let tipos_receb = null;
@@ -43,6 +42,6 @@ module.exports.index = async function (req, res) {
 }
 
 module.exports.read = async function (req, res) {
-	const tipo_receb = await TipoReceb.findOne({ where: { codigo: hashids.decode(req.params.id) } });
+	const tipo_receb = await TipoReceb.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) } });
 	res.json(tipo_receb);
 }

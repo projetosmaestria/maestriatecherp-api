@@ -1,6 +1,6 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
-const Hashids = require("hashids/cjs");
+const helper = require('../../utils/helper.util');
 const Subgrupo = require("./subgrupo");
 
 const Grupo = database.define('cad_pgru', {
@@ -12,8 +12,7 @@ const Grupo = database.define('cad_pgru', {
         field: 'CODIGO',
         get: function () {
             var codigo = this.getDataValue('codigo');
-            var hashids = new Hashids(process.env.SECRET, 30);
-            return hashids.encode(codigo);
+            return helper.verificarCodificarPk(codigo);
         }
     },
     nome: {

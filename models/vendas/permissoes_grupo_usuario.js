@@ -1,6 +1,6 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_principal');
-const Hashids = require("hashids/cjs");
+const helper = require('../../utils/helper.util');
 
 const PermissoesGrupoUsuario = database.define('permissoes_grupo_usuario', {
     codigo: {
@@ -11,8 +11,7 @@ const PermissoesGrupoUsuario = database.define('permissoes_grupo_usuario', {
         field: 'CODIGO',
         get: function () {
             var codigo = this.getDataValue('codigo');
-            var hashids = new Hashids(process.env.SECRET, 30);
-            return hashids.encode(codigo);
+            return helper.verificarCodificarPk(codigo);
         }
     },
     operacoes: {

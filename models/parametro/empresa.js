@@ -1,6 +1,6 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_principal');
-const Hashids = require("hashids/cjs");
+const helper = require('../../utils/helper.util');
 
 const Empresa = database.define('empresas', {
     codigo: {
@@ -11,8 +11,7 @@ const Empresa = database.define('empresas', {
         field: 'FILIAL',
         get: function () {
             var codigo = this.getDataValue('codigo');
-            var hashids = new Hashids(process.env.SECRET, 30);
-            return hashids.encode(codigo);
+            return helper.verificarCodificarPk(codigo);
         }
     },
     razao_social: {

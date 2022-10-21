@@ -1,6 +1,6 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_principal');
-const Hashids = require("hashids/cjs");
+const helper = require('../../utils/helper.util');
 const PermissoesItens = require("./permissoes_item");
 
 const PermissoesModulo = database.define('permissoes_modulo', {
@@ -11,8 +11,7 @@ const PermissoesModulo = database.define('permissoes_modulo', {
         primaryKey: true,
         get: function () {
             var id = this.getDataValue('id');
-            var hashids = new Hashids(process.env.SECRET, 30);
-            return hashids.encode(id);
+            return helper.verificarCodificarPk(id);
         }
     },
     nome: {

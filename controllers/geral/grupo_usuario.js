@@ -1,7 +1,6 @@
 const Op = require('Sequelize').Op;
 const GrupoUsuario = require('../../models/geral/grupo_usuario');
-const Hashids = require("hashids/cjs");
-const hashids = new Hashids(process.env.SECRET, 30);
+const helper = require('../../utils/helper.util');
 
 module.exports.index = async function (req, res) {
 	if (typeof req.query.offset === 'undefined') {
@@ -29,7 +28,7 @@ module.exports.index = async function (req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${hashids.decode(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
 	}
 	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
 		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
@@ -58,7 +57,7 @@ module.exports.index = async function (req, res) {
 }
 
 module.exports.read = async function (req, res) {
-	const grupo_usuario = await GrupoUsuario.findOne({ where: { codigo: hashids.decode(req.params.id) } });
+	const grupo_usuario = await GrupoUsuario.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) } });
 	res.json(grupo_usuario);
 }
 
@@ -80,7 +79,7 @@ module.exports.update = async function (req, res) {
 	else if (req.body.ativo == "N")
 		req.body.ativo = 0;
 
-	const foundItem = await GrupoUsuario.findOne({ where: { codigo: hashids.decode(id) } });
+	const foundItem = await GrupoUsuario.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
 	if (!foundItem) {
 		res.send({
 			message: `Grupo de usuário ${id} não encontrado.`
@@ -111,7 +110,7 @@ module.exports.delete = async function (req, res) {
 	var list_ids = [];
 
 	id.split(',').forEach(function (value) {
-		list_ids.push(hashids.decode(value));
+		list_ids.push(helper.verificarDecodificarPk(value));
 	});
 
 	await GrupoUsuario.destroy({ where: { codigo: { [Op.in]: list_ids } } })

@@ -1,9 +1,7 @@
 const Op = require('sequelize').Op;
 const Grupo = require('../../models/geral/grupo');
 const Subgrupo = require('../../models/geral/subgrupo');
-//require('../../models/geral/subgrupo_assoc');
-const Hashids = require("hashids/cjs");
-const hashids = new Hashids(process.env.SECRET, 30);
+const helper = require('../../utils/helper.util');
 
 module.exports.index = async (req, res) => {
 
@@ -33,7 +31,7 @@ module.exports.index = async (req, res) => {
 	var where = [];
 	var where_include = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${hashids.decode(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` }, "$grupo.nome$": { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` }, "$grupo.nome$": { [Op.like]: `%${req.query.texto}%` } } });
 	}
 	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
 		where.push({ ativo: `${req.query.ativo}` });
@@ -58,12 +56,12 @@ module.exports.index = async (req, res) => {
 };
 
 module.exports.read = async (req, res) => {
-	const subgrupo = await Subgrupo.findOne({ where: { id: hashids.decode(req.params.id) }, include: [{ model: Grupo, as: 'grupo' }] });
+	const subgrupo = await Subgrupo.findOne({ where: { id: helper.verificarDecodificarPk(req.params.id) }, include: [{ model: Grupo, as: 'grupo' }] });
 	res.json(subgrupo);
 };
 
 module.exports.create = async (req, res) => {
-	const last_subgrupo = await Subgrupo.findOne({ where: { "cod_grupo": hashids.decode(req.body.cod_grupo) }, order: [["codigo", "desc"]] });
+	const last_subgrupo = await Subgrupo.findOne({ where: { "cod_grupo": helper.verificarDecodificarPk(req.body.cod_grupo) }, order: [["codigo", "desc"]] });
 
 	if (last_subgrupo)
 		req.body.codigo = last_subgrupo.codigo + 1;
@@ -73,7 +71,7 @@ module.exports.create = async (req, res) => {
 	let data_cadastro = new Date();
 	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
 
-	req.body.cod_grupo = hashids.decode(req.body.cod_grupo);
+	req.body.cod_grupo = helper.verificarDecodificarPk(req.body.cod_grupo);
 
 	await Subgrupo.create(req.body)
 		.then(function (item) {
@@ -88,7 +86,7 @@ module.exports.create = async (req, res) => {
 module.exports.update = async (req, res) => {
 	const id = req.params.id;
 
-	const foundItem = await Subgrupo.findOne({ where: { id: hashids.decode(id) } });
+	const foundItem = await Subgrupo.findOne({ where: { id: helper.verificarDecodificarPk(id) } });
 	if (!foundItem) {
 		res.send({
 			message: `Subgrupo ${id} não encontrado.`
@@ -96,12 +94,12 @@ module.exports.update = async (req, res) => {
 	}
 
 	req.body.codigo = 1;
-	if (foundItem.cod_grupo != hashids.decode(req.body.cod_grupo)) {
-		const last_subgrupo = await Subgrupo.findOne({ where: { "cod_grupo": hashids.decode(req.body.cod_grupo) }, order: [["codigo", "desc"]] });
+	if (foundItem.cod_grupo != helper.verificarDecodificarPk(req.body.cod_grupo)) {
+		const last_subgrupo = await Subgrupo.findOne({ where: { "cod_grupo": helper.verificarDecodificarPk(req.body.cod_grupo) }, order: [["codigo", "desc"]] });
 
 		if (last_subgrupo) {
 			req.body.codigo = last_subgrupo.codigo + 1;
-			req.body.cod_grupo = hashids.decode(req.body.cod_grupo);
+			req.body.cod_grupo = helper.verificarDecodificarPk(req.body.cod_grupo);
         }
     }
 
@@ -130,7 +128,7 @@ module.exports.delete = async (req, res) => {
 	var list_ids = [];
 
 	id.split(',').forEach(function (value) {
-		list_ids.push(hashids.decode(value));
+		list_ids.push(helper.verificarDecodificarPk(value));
 	});
 
 	await Subgrupo.destroy({ where: { id: { [Op.in]: list_ids } } })

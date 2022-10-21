@@ -1,13 +1,12 @@
 const Permissoes = require('../../models/vendas/permissoes');
 const Colaborador = require('../../models/vendas/colaborador');
 const PermissoesGrupoUsuario = require('../../models/vendas/permissoes_grupo_usuario');
-const Hashids = require("hashids/cjs");
-const hashids = new Hashids(process.env.SECRET, 30);
+const helper = require('../../utils/helper.util');
 
 module.exports.index = async (req, res)=>{
-    const colaborador = await Colaborador.findOne({where: {id: hashids.decode(req.params.id)}});
+    const colaborador = await Colaborador.findOne({ where: { id: helper.verificarDecodificarPk(req.params.id)}});
     if(colaborador){
-        const permissoes = await Permissoes.findAll({where: {colaborador: hashids.decode(colaborador.codigo)}});
+        const permissoes = await Permissoes.findAll({where: {colaborador: helper.verificarDecodificarPk(colaborador.codigo)}});
         res.json(permissoes);
     }else{
         res.status(401).send('Colaborador não encontrado');
@@ -15,15 +14,15 @@ module.exports.index = async (req, res)=>{
 }
 
 module.exports.importar = async (req, res) => {
-    const colaborador = await Colaborador.findOne({where: {id: hashids.decode(req.params.id)}});
+    const colaborador = await Colaborador.findOne({where: {id: helper.verificarDecodificarPk(req.params.id)}});
     const perm_grupo = await PermissoesGrupoUsuario.findAll({where: {grupo_usuario_id: colaborador.grupo_usuario_id}});
 
-    await Permissoes.destroy({where: {vendedor: hashids.decode(colaborador.codigo)}})
+    await Permissoes.destroy({where: {vendedor: helper.verificarDecodificarPk(colaborador.codigo)}})
 
     if(colaborador){
         perm_grupo.map(perm=>{
             Permissoes.create({
-                colaborador: hashids.decode(colaborador.codigo),
+                colaborador: helper.verificarDecodificarPk(colaborador.codigo),
                 operacoes: perm.operacoes
             });
         });
@@ -41,7 +40,12 @@ module.exports.create = async (req, res) => {
 
 module.exports.delete = async (req, res) => {
     const id = req.params.id;
-	await Permissoes.destroy({ where: { codigo: { [Op.in]: id.split(',') } }})
+    var list_ids = [];
+
+    id.split(',').forEach(function (value) {
+        list_ids.push(helper.verificarDecodificarPk(value));
+    });
+    await Permissoes.destroy({ where: { codigo: { [Op.in]: list_ids } }})
 	.then(num => {
 		if (num > 0) {
 			res.send({
@@ -49,7 +53,7 @@ module.exports.delete = async (req, res) => {
 			});
 		} else {
 			res.send({
-				message: `Permissão(ões) ${id} nãoo encontrada(s)!`
+				message: `Permissão(ões) ${id} não encontrada(s)!`
 			});
 		}
 	})

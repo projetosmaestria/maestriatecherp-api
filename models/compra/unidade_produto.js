@@ -1,6 +1,5 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
-const Hashids = require("hashids/cjs");
 
 const UnidadeProduto = database.define('unid_prod', {
     codigo: {

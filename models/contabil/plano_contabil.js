@@ -1,7 +1,7 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_principal');
-const Hashids = require("hashids/cjs");
 const PlanoFinanc = require("../financeiro/plano_financeiro");
+const helper = require('../../utils/helper.util');
 
 const PlanoContabil = database.define('plano_contabil', {
     id_plano: {
@@ -9,12 +9,20 @@ const PlanoContabil = database.define('plano_contabil', {
         autoIncrement: true,
         allowNull: false,
         primaryKey: true,
-        field: 'ID_PLANO'
+        field: 'ID_PLANO',
+        get: function () {
+            var id_plano = this.getDataValue('id_plano');
+            return helper.verificarCodificarPk(id_plano);
+        }
     },
     codigo: {
         type: Sequelize.INTEGER,
         allowNull: false,
-        field: 'CODIGO'
+        field: 'CODIGO',
+        get: function () {
+            var codigo = this.getDataValue('codigo');
+            return helper.verificarCodificarPk(codigo);
+        }
     },
     nome: {
         type: Sequelize.STRING,
@@ -59,7 +67,11 @@ const PlanoContabil = database.define('plano_contabil', {
         type: Sequelize.INTEGER,
         allowNull: true,
         defaultValue: null,
-        field: 'ID_CONTA_TITULAR'
+        field: 'ID_CONTA_TITULAR',
+        get: function () {
+            var id_conta_titular = this.getDataValue('id_conta_titular');
+            return helper.verificarCodificarPk(id_conta_titular);
+        }
     }
 });
 

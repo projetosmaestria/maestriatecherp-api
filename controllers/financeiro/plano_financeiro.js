@@ -2,8 +2,7 @@ const Op = require('Sequelize').Op;
 const PlanoFinanc = require('../../models/financeiro/plano_financeiro');
 const PlanoContabil = require('../../models/contabil/plano_contabil');
 const PlanoContabilRec = require('../../models/contabil/plano_contabil_receita');
-const Hashids = require("hashids/cjs");
-const hashids = new Hashids(process.env.SECRET, 30);
+const helper = require('../../utils/helper.util');
 
 module.exports.index = async function (req, res) {
 	if (typeof req.query.offset === 'undefined') {
@@ -31,7 +30,7 @@ module.exports.index = async function (req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${req.query.texto}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
 	}
 
 	let planos = null;
@@ -45,6 +44,6 @@ module.exports.index = async function (req, res) {
 }
 
 module.exports.read = async function (req, res) {
-	const plano = await PlanoFinanc.findOne({ where: { codigo: hashids.decode(req.params.id) }, include: [{ model: PlanoContabil }, { model: PlanoContabilRec, as: 'plano_contabil_receita' }] });
+	const plano = await PlanoFinanc.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }, include: [{ model: PlanoContabil }, { model: PlanoContabilRec, as: 'plano_contabil_receita' }] });
 	res.json(plano);
 }

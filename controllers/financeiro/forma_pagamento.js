@@ -1,8 +1,7 @@
 const Op = require('Sequelize').Op;
 const FormaPgto = require('../../models/financeiro/forma_pagamento');
 const TiporecFpgto = require('../../models/financeiro/tiporec_fpgto');
-const Hashids = require("hashids/cjs");
-const hashids = new Hashids(process.env.SECRET, 30);
+const helper = require('../../utils/helper.util');
 const db_principal = require('../../databases/principal');
 
 module.exports.index = async function (req, res) {
@@ -31,7 +30,7 @@ module.exports.index = async function (req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${hashids.decode(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
 	}
 	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
 		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
@@ -57,9 +56,9 @@ module.exports.index = async function (req, res) {
 
 module.exports.read = async function (req, res) {
 
-	if (hashids.decode(req.params.id) != "") {
+	if (helper.verificarDecodificarPk(req.params.id) != "") {
 
-		var codigo = hashids.decode(req.params.id);
+		var codigo = helper.verificarDecodificarPk(req.params.id);
 		var query = "SELECT CODIGO AS codigo, DESCRICAO AS descricao, DESCONTO AS desconto, ACRESCIMO AS acrescimo, DESC_MAXIMO AS desc_maximo, NUM_PARCELAS AS num_parcelas, INTERVALO AS intervalo, DIAS_ENTRADA as dias_entrada, PRAZO_MEDIO AS prazo_medio, ATIVO AS ativo, DATE_FORMAT(DATA_CADASTRO, '%Y-%m-%d') AS data_cadastro FROM " + process.env.DB_PREFIX + "_publico.cad_fpgt WHERE CODIGO = '" + codigo + "' LIMIT 1";
 
 		db_principal.query(query, async function (error, data_fpgto) {
@@ -72,7 +71,7 @@ module.exports.read = async function (req, res) {
 					res.json(null);
 				}
 
-				data_fpgto[0].codigo = hashids.encode(codigo);
+				data_fpgto[0].codigo = helper.verificarCodificarPk(codigo);
 
 				var taxas = [];
 				var query_taxa = "SELECT rec_fpgto.TIPO_REC AS tipo_receb, rec_fpgto.TAXA AS taxa, rec.NOME AS nome_receb, emp.FILIAL AS cod_filial, emp.NOME_REDUZ AS nome_filial FROM " + process.env.DB_PREFIX + "_publico.tiporec_fpgto AS rec_fpgto " +
@@ -86,8 +85,8 @@ module.exports.read = async function (req, res) {
 					else {
 						for (var i = 0; i < data_taxa.length; i++) {
 							var taxa = data_taxa[i];
-							taxa.tipo_receb = hashids.encode(taxa.tipo_receb);
-							taxa.cod_filial = hashids.encode(taxa.cod_filial);
+							taxa.tipo_receb = helper.verificarCodificarPk(taxa.tipo_receb);
+							taxa.cod_filial = helper.verificarCodificarPk(taxa.cod_filial);
 							taxas.push(taxa);
 						}
 						data_fpgto[0].taxas = taxas;
@@ -122,8 +121,8 @@ module.exports.create = async function (req, res) {
 	if (forma_pgto != null) {
 		for (var i = 0; i < taxas.length; i++) {
 			var taxa = taxas[i];
-			taxa.tipo_rec = hashids.decode(taxa.tipo_rec);
-			taxa.forma_pgto = hashids.decode(forma_pgto.codigo);
+			taxa.tipo_rec = helper.verificarDecodificarPk(taxa.tipo_rec);
+			taxa.forma_pgto = helper.verificarDecodificarPk(forma_pgto.codigo);
 			await TiporecFpgto.create(taxa);
 		}
 		res.json(forma_pgto);
@@ -136,7 +135,7 @@ module.exports.update = async function (req, res) {
 
 	const { taxas, ...data } = req.body;
 
-	const foundItem = await FormaPgto.findOne({ where: { codigo: hashids.decode(id) } });
+	const foundItem = await FormaPgto.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
 	if (!foundItem) {
 		res.send({
 			message: `Forma de pagamento ${id} não encontrada.`
@@ -159,12 +158,12 @@ module.exports.update = async function (req, res) {
 			});
 		});
 
-	await TiporecFpgto.destroy({ where: { forma_pgto: hashids.decode(id) } });
+	await TiporecFpgto.destroy({ where: { forma_pgto: helper.verificarDecodificarPk(id) } });
 
 	if (forma_pgto) {
 		for (var i = 0; i < taxas.length; i++) {
 			var taxa = taxas[i];
-			taxa.tipo_rec = hashids.decode(taxa.tipo_rec);
+			taxa.tipo_rec = helper.verificarDecodificarPk(taxa.tipo_rec);
 			taxa.forma_pgto = hashids.decode(id);
 			console.log(taxa)
 			await TiporecFpgto.create(taxa);
@@ -178,7 +177,7 @@ module.exports.delete = async function (req, res) {
 	var list_ids = [];
 
 	id.split(',').forEach(function (value) {
-		list_ids.push(hashids.decode(value));
+		list_ids.push(helper.verificarDecodificarPk(value));
 	});
 	await FormaPgto.destroy({ where: { codigo: { [Op.in]: list_ids } } })
 		.then(num => {

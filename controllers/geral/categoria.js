@@ -1,7 +1,6 @@
 const Op = require('sequelize').Op;
 const Categoria = require('../../models/geral/categoria');
-const Hashids = require("hashids/cjs");
-const hashids = new Hashids(process.env.SECRET, 30);
+const helper = require('../../utils/helper.util');
 
 module.exports.index = async function (req, res) {
 	if (typeof req.query.offset === 'undefined') {
@@ -29,7 +28,7 @@ module.exports.index = async function (req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${hashids.decode(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
 	}
 	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
 		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
@@ -54,7 +53,7 @@ module.exports.index = async function (req, res) {
 }
 
 module.exports.read = async function (req, res) {
-	const categoria = await Categoria.findOne({ where: { codigo: hashids.decode(req.params.id) } });
+	const categoria = await Categoria.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) } });
 	res.json(categoria);
 }
 
@@ -68,7 +67,7 @@ module.exports.create = async function (req, res) {
 module.exports.update = async function (req, res) {
 	const id = req.params.id;
 
-	const foundItem = await Categoria.findOne({ where: { codigo: hashids.decode(id) } });
+	const foundItem = await Categoria.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
 	if (!foundItem) {
 		res.send({
 			message: `Categoria ${id} não encontrada.`
@@ -98,7 +97,7 @@ module.exports.delete = async function (req, res) {
 	var list_ids = [];
 
 	id.split(',').forEach(function (value) {
-		list_ids.push(hashids.decode(value));
+		list_ids.push(helper.verificarDecodificarPk(value));
 	});
 	
 	await Categoria.destroy({ where: { codigo: { [Op.in]: list_ids } } })

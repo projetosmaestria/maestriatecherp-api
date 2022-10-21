@@ -1,7 +1,6 @@
 const Op = require('Sequelize').Op;
 const Empresa = require('../../models/parametro/empresa');
-const Hashids = require("hashids/cjs");
-const hashids = new Hashids(process.env.SECRET, 30);
+const helper = require('../../utils/helper.util');
 
 module.exports.index = async function (req, res) {
 	if (typeof req.query.offset === 'undefined') {
@@ -29,7 +28,7 @@ module.exports.index = async function (req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { 'FILIAL': { [Op.like]: `%${hashids.decode(req.query.texto)}%` }, razao_social: { [Op.like]: `%${req.query.texto}%` }, nome_fantasia: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { 'FILIAL': { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, razao_social: { [Op.like]: `%${req.query.texto}%` }, nome_fantasia: { [Op.like]: `%${req.query.texto}%` } } });
 	}
 	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
 		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
@@ -54,6 +53,6 @@ module.exports.index = async function (req, res) {
 }
 
 module.exports.read = async function (req, res) {
-	const empresa = await Empresa.findOne({ where: { codigo: hashids.decode(req.params.id) } });
+	const empresa = await Empresa.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) } });
 	res.json(empresa);
 }

@@ -1,7 +1,6 @@
 const Op = require('sequelize').Op;
 const RedeGrupo = require('../../models/geral/rede_grupo');
-const Hashids = require("hashids/cjs");
-const hashids = new Hashids(process.env.SECRET, 30);
+const helper = require('../../utils/helper.util');
 
 module.exports.index = async function (req, res) {
 	if (typeof req.query.offset === 'undefined') {
@@ -29,7 +28,7 @@ module.exports.index = async function (req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${hashids.decode(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
 	}
 
 	let redes_grupo = null;
@@ -43,7 +42,7 @@ module.exports.index = async function (req, res) {
 }
 
 module.exports.read = async function (req, res) {
-	const rede_grupo = await RedeGrupo.findOne({ where: { codigo: hashids.decode(req.params.id) } });
+	const rede_grupo = await RedeGrupo.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) } });
 	res.json(rede_grupo);
 }
 
@@ -55,7 +54,7 @@ module.exports.create = async function (req, res) {
 module.exports.update = async function (req, res) {
 	const id = req.params.id;
 
-	const foundItem = await RedeGrupo.findOne({ where: { codigo: hashids.decode(id) } });
+	const foundItem = await RedeGrupo.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
 	if (!foundItem) {
 		res.send({
 			message: `Rede grupo ${id} não encontrado.`
@@ -85,7 +84,7 @@ module.exports.delete = async function (req, res) {
 	var list_ids = [];
 
 	id.split(',').forEach(function (value) {
-		list_ids.push(hashids.decode(value));
+		list_ids.push(helper.verificarDecodificarPk(value));
 	});
 
 	await RedeGrupo.destroy({ where: { codigo: { [Op.in]: list_ids } } })

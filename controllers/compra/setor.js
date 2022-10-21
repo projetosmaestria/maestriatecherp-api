@@ -1,11 +1,10 @@
 const Op = require('sequelize').Op;
 const Setor = require('../../models/compra/setor');
 const Empresa = require('../../models/parametro/empresa');
-const Hashids = require("hashids/cjs");
+const helper = require('../../utils/helper.util');
 const Produto = require('../../models/compra/produto');
 const ProdutoSetor = require('../../models/compra/produto_setor');
 const UnidadeProduto = require('../../models/compra/unidade_produto');
-const hashids = new Hashids(process.env.SECRET, 30);
 
 module.exports.index = async function(req, res) {
 	if (typeof req.query.offset === 'undefined') {
@@ -33,7 +32,7 @@ module.exports.index = async function(req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${hashids.decode(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
 	}
 	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
 		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
@@ -63,7 +62,7 @@ module.exports.index = async function(req, res) {
 }
 
 module.exports.read = async function(req, res) {
-	const setor = await Setor.findOne({ where: { codigo: hashids.decode(req.params.id) }, include: Empresa });
+	const setor = await Setor.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }, include: Empresa });
 	res.json(setor);
 }
 
@@ -77,11 +76,11 @@ module.exports.create = async function(req, res) {
 
 	const produtos = await Produto.findAll({ where: { ativo: "S" } });
 	produtos.forEach(async produto => {
-		const unidProd = await UnidadeProduto.findOne({where: {produto: hashids.decode(produto.codigo), padr_ent: 'S'}});
+		const unidProd = await UnidadeProduto.findOne({where: {produto: helper.verificarDecodificarPk(produto.codigo), padr_ent: 'S'}});
 		if(unidProd != null){
 			produtoSetor = await ProdutoSetor.create({
-				produto: hashids.decode(produto.codigo),
-				setor: hashids.decode(setor.codigo),
+				produto: helper.verificarDecodificarPk(produto.codigo),
+				setor: helper.verificarDecodificarPk(setor.codigo),
 				id_unid_prod: unidProd.codigo,
 				fator_qtde: unidProd.fator_qtde,
 				estoque: 0,
@@ -97,7 +96,7 @@ module.exports.create = async function(req, res) {
 module.exports.update = async function(req, res) {
     const id = req.params.id;
 
-	const foundItem = await Setor.findOne({ where: { codigo: hashids.decode(id) } });
+	const foundItem = await Setor.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
 	if (!foundItem) {
 		res.send({
 			message: `Setor ${id} não encontrado.`
@@ -123,8 +122,12 @@ module.exports.update = async function(req, res) {
 }
 
 module.exports.delete = async function(req, res) {
-    const id = req.params.id;
-	await Setor.destroy({ where: { codigo: { [Op.in]: id.split(',') } }})
+	const id = req.params.id;
+	var list_ids = [];
+	id.split(',').forEach(function (value) {
+		list_ids.push(helper.verificarDecodificarPk(value));
+	});
+	await Setor.destroy({ where: { codigo: { [Op.in]: list_ids } }})
 	.then(num => {
 		if (num > 0) {
 			res.send({

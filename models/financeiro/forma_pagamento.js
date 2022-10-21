@@ -1,6 +1,6 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
-const Hashids = require("hashids/cjs");
+const helper = require('../../utils/helper.util');
 const TipoReceb = require('./tipo_recebimento');
 const TiporecFpgto = require('./tiporec_fpgto');
 
@@ -13,8 +13,7 @@ const FormaPgto = database.define('cad_fpgt', {
         field: 'CODIGO',
         get: function () {
             var codigo = this.getDataValue('codigo');
-            var hashids = new Hashids(process.env.SECRET, 30);
-            return hashids.encode(codigo);
+            return helper.verificarCodificarPk(codigo);
         }
     },
     descricao: {

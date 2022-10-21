@@ -1,7 +1,6 @@
 const Op = require('sequelize').Op;
 const Colaborador = require('../../models/vendas/colaborador');
-const Hashids = require("hashids/cjs");
-const hashids = new Hashids(process.env.SECRET, 30);
+const helper = require('../../utils/helper.util');
 const auth = require('../auth');
 const { createHash } = require('crypto');
 
@@ -31,7 +30,7 @@ module.exports.index = async function(req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${hashids.decode(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` }, apelido: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` }, apelido: { [Op.like]: `%${req.query.texto}%` } } });
 	}
 	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
 		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
@@ -56,7 +55,7 @@ module.exports.index = async function(req, res) {
 }
 
 module.exports.read = async function(req, res) {
-	const colaborador = await Colaborador.findOne({ where: { codigo: hashids.decode(req.params.id) }});
+	const colaborador = await Colaborador.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }});
 	res.json(colaborador);
 }
 
@@ -83,7 +82,7 @@ module.exports.create = async function(req, res) {
 module.exports.update = async function(req, res) {
     const id = req.params.id;
 
-	const foundItem = await Colaborador.findOne({ where: { codigo: hashids.decode(id) } });
+	const foundItem = await Colaborador.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
 	if (!foundItem) {
 		res.send({
 			message: `Colaborador ${id} não encontrado.`
@@ -120,8 +119,13 @@ module.exports.update = async function(req, res) {
 }
 
 module.exports.delete = async function(req, res) {
-    const id = req.params.id;
-	await Colaborador.destroy({ where: { codigo: { [Op.in]: id.split(',') } }})
+	const id = req.params.id;
+	var list_ids = [];
+
+	id.split(',').forEach(function (value) {
+		list_ids.push(helper.verificarDecodificarPk(value));
+	});
+	await Colaborador.destroy({ where: { codigo: { [Op.in]: list_ids } }})
 	.then(num => {
 		if (num > 0) {
 			res.send({
