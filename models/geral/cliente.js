@@ -111,7 +111,7 @@ const Cliente = database.define('cad_clie', {
         field: 'OBS_PESSOAL'
     },
     data_cadastro: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
     }

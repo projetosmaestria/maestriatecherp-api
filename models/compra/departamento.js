@@ -27,7 +27,7 @@ const Departamento = database.define('departamento', {
         field: 'SINCRONIZADO'
     },
     data_cadastro: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
     },

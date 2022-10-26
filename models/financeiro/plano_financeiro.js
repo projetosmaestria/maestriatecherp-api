@@ -61,7 +61,7 @@ const PlanoFinanc = database.define('plano_financeiro', {
         field: 'ATIVO'
     },
     data_cadastro: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
     },

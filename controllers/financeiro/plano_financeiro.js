@@ -1,4 +1,4 @@
-const Op = require('Sequelize').Op;
+const Op = require('sequelize').Op;
 const PlanoFinanc = require('../../models/financeiro/plano_financeiro');
 const PlanoContabil = require('../../models/contabil/plano_contabil');
 const PlanoContabilRec = require('../../models/contabil/plano_contabil_receita');
@@ -31,6 +31,17 @@ module.exports.index = async function (req, res) {
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
 		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
+	}
+	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
+		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
+			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } } });
+		}
+		if (typeof req.query.data_final !== 'undefined' && req.query.data_final != '') {
+			where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } } });
+		}
+	}
+	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
+		where.push({ ativo: `${req.query.ativo}` });
 	}
 
 	let planos = null;

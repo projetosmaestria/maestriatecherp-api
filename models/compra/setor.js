@@ -60,7 +60,7 @@ const Setor = database.define('setores', {
         }
     },
     data_cadastro: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
     },

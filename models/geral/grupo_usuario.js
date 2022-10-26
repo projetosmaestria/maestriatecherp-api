@@ -40,7 +40,7 @@ const GrupoUsuario = database.define('grupo_usuario', {
         }
     },
     data_cadastro: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
     }

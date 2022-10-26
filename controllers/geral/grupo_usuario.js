@@ -1,4 +1,4 @@
-const Op = require('Sequelize').Op;
+const Op = require('sequelize').Op;
 const GrupoUsuario = require('../../models/geral/grupo_usuario');
 const helper = require('../../utils/helper.util');
 

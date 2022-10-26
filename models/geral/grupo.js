@@ -27,7 +27,7 @@ const Grupo = database.define('cad_pgru', {
         field: 'ATIVO'
     },
     data_cadastro: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
     }

@@ -1,4 +1,4 @@
-const Op = require('Sequelize').Op;
+const Op = require('sequelize').Op;
 const CentroCusto = require('../../models/financeiro/centro_custo');
 const helper = require('../../utils/helper.util');
 

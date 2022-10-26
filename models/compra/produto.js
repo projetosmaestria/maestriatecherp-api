@@ -69,13 +69,13 @@ const Produto = database.define('cad_prod', {
         field: 'ULT_FATUR'
     },
     ult_compra: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         default: '0000-00-00',
         field: 'ULT_COMPRA'
     },
     ult_recalc: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         default: '0000-00-00',
         field: 'ULT_RECALC'
@@ -93,17 +93,17 @@ const Produto = database.define('cad_prod', {
         field: 'CUSTO_MEDIO'
     },
     data_cadastro: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
     },
     data_recad: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_RECAD'
     },
     data_lancamento: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_LANCAMENTO'
     },

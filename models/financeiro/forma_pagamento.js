@@ -70,7 +70,7 @@ const FormaPgto = database.define('cad_fpgt', {
         field: 'ATIVO'
     },
     data_cadastro: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
     }

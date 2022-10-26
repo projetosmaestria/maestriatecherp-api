@@ -26,7 +26,7 @@ const CentroCusto = database.define('centro_custo', {
         field: 'ATIVO'
     },
     data_cadastro: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
     }

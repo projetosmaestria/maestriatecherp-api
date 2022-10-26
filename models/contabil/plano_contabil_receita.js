@@ -55,7 +55,7 @@ const PlanoContabilRec = database.define('plano_contabil_receita', {
         field: 'ORIENTACOES'
     },
     data_cadastro: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
     }

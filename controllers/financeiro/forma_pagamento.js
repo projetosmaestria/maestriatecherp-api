@@ -1,4 +1,4 @@
-const Op = require('Sequelize').Op;
+const Op = require('sequelize').Op;
 const FormaPgto = require('../../models/financeiro/forma_pagamento');
 const TiporecFpgto = require('../../models/financeiro/tiporec_fpgto');
 const helper = require('../../utils/helper.util');

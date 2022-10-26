@@ -31,7 +31,7 @@ const Colaborador = database.define('cad_vend', {
         field: 'APELIDO'
     },
     data_nasc: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_NASC'
     },
@@ -137,12 +137,12 @@ const Colaborador = database.define('cad_vend', {
         field: 'COMISSIONADO'
     },
     data_cadastro: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
     },
     data_ativacao: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_ATIVACAO'
     },

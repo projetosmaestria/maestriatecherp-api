@@ -1,4 +1,4 @@
-const Op = require('Sequelize').Op;
+const Op = require('sequelize').Op;
 const TipoReceb = require('../../models/financeiro/tipo_recebimento');
 const helper = require('../../utils/helper.util');
 
@@ -29,6 +29,9 @@ module.exports.index = async function (req, res) {
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
 		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
+	}
+	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
+		where.push({ ativo: `${req.query.ativo}` });
 	}
 
 	let tipos_receb = null;
