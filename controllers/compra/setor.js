@@ -74,23 +74,34 @@ module.exports.create = async function(req, res) {
 	req.body.padrao_compra = (typeof req.body.padrao_producao === 'undefined') ? "" : req.body.padrao_producao;
 	const setor = await Setor.create(req.body);
 
-	const produtos = await Produto.findAll({ where: { ativo: "S" } });
+	const produtos = await Produto.findAll({ where: { ativo: "S" }, include: [{ model: UnidadeProduto, as: 'unidade_produto' }] });
+	const bulk_produtos = [];
 	produtos.forEach(async produto => {
-		const unidProd = await UnidadeProduto.findOne({where: {produto: helper.verificarDecodificarPk(produto.codigo), padr_ent: 'S'}});
-		if(unidProd != null){
-			produtoSetor = await ProdutoSetor.create({
-				produto: helper.verificarDecodificarPk(produto.codigo),
-				setor: helper.verificarDecodificarPk(setor.codigo),
-				id_unid_prod: unidProd.codigo,
-				fator_qtde: unidProd.fator_qtde,
-				estoque: 0,
-				local_produto: '',
-				estoque_minimo: 0
+		//const unidProd = await UnidadeProduto.findOne({where: {produto: helper.verificarDecodificarPk(produto.codigo), padr_ent: 'S'}});
+		//if(unidProd != null){
+			bulk_produtos.push({
+					produto: helper.verificarDecodificarPk(produto.codigo),
+					setor: helper.verificarDecodificarPk(setor.codigo),
+					id_unid_prod: produto.unidade_produto.codigo,
+					fator_qtde: produto.unidade_produto.fator_qtde,
+					estoque: 0,
+					local_produto: '',
+					estoque_minimo: 0
 			});
-		}
+		//}
 	});
+
+	ProdutoSetor.bulkCreate(bulk_produtos)
+		.then(function (response) {
+			res.json(setor);
+		})
+		.catch(function (error) {
+			console.log(error);
+			res.status(500).send({
+				message: "Erro no cadastro do setor."
+			});
+		});
 	
-	res.json(setor);
 }
 
 module.exports.update = async function(req, res) {
@@ -127,21 +138,26 @@ module.exports.delete = async function(req, res) {
 	id.split(',').forEach(function (value) {
 		list_ids.push(helper.verificarDecodificarPk(value));
 	});
-	await Setor.destroy({ where: { codigo: { [Op.in]: list_ids } }})
-	.then(num => {
-		if (num > 0) {
-			res.send({
-				message: `Setor(s) ${id} removido(s).`
+
+	await ProdutoSetor.destroy({ where: { setor: { [Op.in]: list_ids } } })
+		.then(num => {
+			Setor.destroy({ where: { codigo: { [Op.in]: list_ids } } });
+
+			if (num > 0) {
+				res.send({
+					message: `Setor(s) ${id} removido(s).`
+				});
+			} else {
+				res.send({
+					message: `Setor(s) ${id} não encontrado(s)!`
+				});
+			}
+
+		})
+		.catch(err => {
+			res.status(500).send({
+				message: "Erro na remoção do(s) Setor(s) " + id
 			});
-		} else {
-			res.send({
-				message: `Setor(s) ${id} nãoo encontrado(s)!`
-			});
-		}
-	})
-	.catch(err => {
-		res.status(500).send({
-			message: "Erro na remoção do(s) Setor(s) " + id
 		});
-	});
+
 }

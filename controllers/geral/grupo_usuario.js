@@ -64,20 +64,12 @@ module.exports.read = async function (req, res) {
 module.exports.create = async function (req, res) {
 	let data_cadastro = new Date();
 	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
-	if (req.body.ativo == "S")
-		req.body.ativo = -1;
-	else if (req.body.ativo == "N")
-		req.body.ativo = 0;
 	const grupo_usuario = await GrupoUsuario.create(req.body);
 	res.json(grupo_usuario);
 }
 
 module.exports.update = async function (req, res) {
 	const id = req.params.id;
-	if (req.body.ativo == "S")
-		req.body.ativo = -1;
-	else if (req.body.ativo == "N")
-		req.body.ativo = 0;
 
 	const foundItem = await GrupoUsuario.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
 	if (!foundItem) {

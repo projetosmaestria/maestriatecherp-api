@@ -1,6 +1,7 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
+const UnidadeProduto = require("./unidade_produto");
 
 const Produto = database.define('cad_prod', {    
     codigo: {
@@ -114,5 +115,11 @@ const Produto = database.define('cad_prod', {
         field: 'ATIVO'
     }
 })
+
+Produto.hasMany(UnidadeProduto, { foreignKey: "produto", as: "unidade_produto" });
+
+UnidadeProduto.belongsTo(Produto, {
+    foreignKey: "produto"
+});
 
 module.exports = Produto;
