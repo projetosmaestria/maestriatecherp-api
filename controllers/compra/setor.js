@@ -74,7 +74,7 @@ module.exports.create = async function(req, res) {
 	req.body.padrao_compra = (typeof req.body.padrao_producao === 'undefined') ? "" : req.body.padrao_producao;
 	const setor = await Setor.create(req.body);
 
-	const produtos = await Produto.findAll({ where: { ativo: "S" }, include: [{ model: UnidadeProduto, as: 'unidade_produto' }] });
+	const produtos = await Produto.findAll({ where: { ativo: "S" }, include: [{ model: UnidadeProduto, as: 'unidade_produto', where: { padr_ent: 'S' } }] });
 	const bulk_produtos = [];
 	produtos.forEach(async produto => {
 		//const unidProd = await UnidadeProduto.findOne({where: {produto: helper.verificarDecodificarPk(produto.codigo), padr_ent: 'S'}});
