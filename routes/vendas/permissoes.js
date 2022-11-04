@@ -4,7 +4,7 @@ var verificarjwt = require("../../middlewares/verificarjwt");
 var permissoes = require("../../controllers/vendas/permissoes");
 
 /* GET permisoes */
-router.get('/', verificarjwt, (req, res) => {
+router.get('/:id', verificarjwt, (req, res) => {
 	permissoes.index(req, res);
 });
 

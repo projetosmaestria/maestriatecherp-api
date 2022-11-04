@@ -5,6 +5,7 @@ const auth = require('../auth');
 const { createHash } = require('crypto');
 
 module.exports.index = async function(req, res) {
+	console.log(req.query)
 	if (typeof req.query.offset === 'undefined') {
 		var offset = 0;
 	} else {
@@ -43,7 +44,7 @@ module.exports.index = async function(req, res) {
 	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
 		where.push({ ativo: `${req.query.ativo}` });
 	}
-
+	
 	let colaboradores = null;
 	if (limit == -1)
     colaboradores = await Colaborador.findAll({ where: where, order: [[campo, ordem]] });

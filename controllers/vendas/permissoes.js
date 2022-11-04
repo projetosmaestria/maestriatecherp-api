@@ -4,7 +4,8 @@ const PermissoesGrupoUsuario = require('../../models/vendas/permissoes_grupo_usu
 const helper = require('../../utils/helper.util');
 
 module.exports.index = async (req, res)=>{
-    const colaborador = await Colaborador.findOne({ where: { id: helper.verificarDecodificarPk(req.params.id)}});
+    const colaborador = await Colaborador.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id)}});
+    
     if(colaborador){
         const permissoes = await Permissoes.findAll({where: {colaborador: helper.verificarDecodificarPk(colaborador.codigo)}});
         res.json(permissoes);
@@ -14,18 +15,26 @@ module.exports.index = async (req, res)=>{
 }
 
 module.exports.importar = async (req, res) => {
-    const colaborador = await Colaborador.findOne({where: {id: helper.verificarDecodificarPk(req.params.id)}});
+    const colaborador = await Colaborador.findOne({where: {codigo: helper.verificarDecodificarPk(req.params.id)}});
     const perm_grupo = await PermissoesGrupoUsuario.findAll({where: {grupo_usuario_id: colaborador.grupo_usuario_id}});
-
+    
     await Permissoes.destroy({where: {vendedor: helper.verificarDecodificarPk(colaborador.codigo)}})
 
     if(colaborador){
+        let bulk_permissoes = [];
+        let cod_colab = helper.verificarDecodificarPk(colaborador.codigo)
         perm_grupo.map(perm=>{
-            Permissoes.create({
-                colaborador: helper.verificarDecodificarPk(colaborador.codigo),
+            bulk_permissoes.push({
+                colaborador: cod_colab,
                 operacoes: perm.operacoes
             });
+            // Permissoes.create({
+            //     colaborador: helper.verificarDecodificarPk(colaborador.codigo),
+            //     operacoes: perm.operacoes
+            // });
         });
+
+        Permissoes.bulkCreate(bulk_permissoes);
 
         res.send('Permissões importadas com sucesso');
     }else{
