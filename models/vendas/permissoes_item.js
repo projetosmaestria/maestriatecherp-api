@@ -38,6 +38,10 @@ const PermissoesItem = database.define('permissoes_item', {
         type: Sequelize.STRING,
         allowNull: false,
     },
+    metodo_frontend: {
+        type: Sequelize.STRING,
+        allowNull: false,
+    },
     icone: {
         type: Sequelize.STRING,
         allowNull: true,

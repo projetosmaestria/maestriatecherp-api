@@ -1,3 +1,5 @@
+const Principal = require('../../databases/sq_principal');
+const { QueryTypes } = require('sequelize');
 const Permissoes = require('../../models/vendas/permissoes');
 const Colaborador = require('../../models/vendas/colaborador');
 const PermissoesGrupoUsuario = require('../../models/vendas/permissoes_grupo_usuario');
@@ -71,4 +73,24 @@ module.exports.delete = async (req, res) => {
 			message: "Erro na remoção da(s) permissão(ões) " + id
 		});
 	});
+}
+
+module.exports.modulos = async (req, res) => {
+    const sql = `SELECT m.* FROM permissoes p
+                JOIN permissoes_item i ON (i.opcao = p.opcoes AND i.tipo != 'menu') OR (p.opcoes LIKE concat(i.opcao, '%') AND i.tipo = 'menu')
+                JOIN permissoes_modulo m ON m.id = i.modulo_id
+                WHERE p.vendedor = :usuario GROUP BY m.id`;
+    const result = await Principal.query(sql, { replacements: { usuario: req.userId }, type: QueryTypes.SELECT });
+
+    res.json(result);
+}
+
+module.exports.itens = async (req, res) => {
+    const sql = `SELECT i.* FROM permissoes p
+                JOIN permissoes_item i ON (i.opcao = p.opcoes AND i.tipo != 'menu') OR (p.opcoes LIKE concat(i.opcao, '%') AND i.tipo = 'menu')
+                WHERE p.vendedor = :usuario AND i.modulo_id = :modulo
+                GROUP BY i.id`;
+    const result = await Principal.query(sql, { replacements: { usuario: req.userId, modulo: req.params.modulo }, type: QueryTypes.SELECT });
+
+    res.json(result);
 }
