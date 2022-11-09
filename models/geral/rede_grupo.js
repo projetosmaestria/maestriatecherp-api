@@ -18,6 +18,17 @@ const RedeGrupo = database.define('redes_grupos', {
         type: Sequelize.STRING,
         allowNull: false,
         field: 'NOME'
+    },
+    ativo: {
+        type: Sequelize.ENUM(['S', 'N']),
+        allowNull: false,
+        defaultValue: 'S',
+        field: 'ATIVO'
+    },
+    data_cadastro: {
+        type: Sequelize.DATEONLY,
+        allowNull: false,
+        field: 'DATA_CADASTRO'
     }
 })
 
