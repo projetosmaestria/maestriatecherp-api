@@ -1,7 +1,9 @@
+const Principal = require('../databases/sq_principal');
+const { QueryTypes } = require('sequelize');
 var jwt = require('jsonwebtoken');
 const Permissoes = require('../models/vendas/permissoes');
-const Modulos = require('../models/vendas/permissoes_modulo');
-const Itens = require('../models/vendas/permissoes_item');
+const Colaborador = require('../models/vendas/colaborador');
+const { createHash } = require('crypto');
 
 module.exports.auth = function(req, res) {
     if (req.body.usuario === 'test' && req.body.senha === '123') {
@@ -55,28 +57,58 @@ module.exports.permisoes = async (req, res)=>{
     res.json(lista);
 }
 
-module.exports.modulos = async (req, res)=>{
-    const permissoes = await Permissoes.findAll({where: {colaborador: req.userId}});
-    
-    let lista = []
-    for(let i = 0; i < permissoes.length; i++){
-        lista.push(permissoes[i].operacoes);
-    }
-    
-    const modulos = await Modulos.findAll({
-        include: [{
-            model: Itens, 
-            required: true,
-            where: {
-                opcao: lista
-            }
-        }]
-    });
-    
-    res.json(modulos);
+module.exports.modulos = async (req, res) => {
+    const sql = `SELECT m.* FROM permissoes p
+                JOIN permissoes_item i ON (i.opcao = p.opcoes AND i.tipo != 'menu') OR (p.opcoes LIKE concat(i.opcao, '%') AND i.tipo = 'menu')
+                JOIN permissoes_modulo m ON m.id = i.modulo_id
+                WHERE p.vendedor = :usuario GROUP BY m.id`;
+    const result = await Principal.query(sql, { replacements: { usuario: req.userId }, type: QueryTypes.SELECT });
+
+    res.json(result);
 }
 
-// module.exports.itens = async (req, res)=>{
-//     const itens = await Itens.findAll();
-//     res.json(itens);
-// }
+module.exports.itens = async (req, res) => {
+    const sql = `SELECT i.* FROM permissoes p
+                JOIN permissoes_item i ON (i.opcao = p.opcoes AND i.tipo != 'menu') OR (p.opcoes LIKE concat(i.opcao, '%') AND i.tipo = 'menu')
+                WHERE p.vendedor = :usuario AND i.modulo_id = :modulo
+                GROUP BY i.id`;
+    const result = await Principal.query(sql, { replacements: { usuario: req.userId, modulo: req.params.modulo }, type: QueryTypes.SELECT });
+
+    res.json(result);
+}
+
+module.exports.altSenha = async (req, res) => {
+    let senha = req.body.senha;
+    if(this.validaSenha(senha)){
+        const usuario = await Colaborador.findOne({where: {codigo: req.userId}});
+        if (!usuario) {
+            res.send({
+                message: `Usuário ${id} não encontrado.`
+            });
+        }
+
+        usuario.senha = createHash('sha256').update(senha).digest('hex');
+        
+        await usuario.update(usuario.dataValues)
+            .then(num => {
+                if (num) {
+                    res.send({
+                        message: `Senha alterada com sucesso.`,
+                        user: json_obj
+                    });
+                } else {
+                    res.send({
+                        message: `Erro ao alterar a senha!`
+                    });
+                }
+            })
+            .catch(err => {
+                res.status(500).send({
+                    message: "Erro na atualização do usuário "
+                });
+            });
+    }else{
+        res.status(501).json({ message: 'Senha inválida!' });
+    }
+    
+}

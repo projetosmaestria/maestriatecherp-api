@@ -17,9 +17,14 @@ router.get('/modulos', verificarjwt, (req, res) => {
 	auth.modulos(req, res);
 });
 
-// /* GET itens */
-// router.get('/itens', verificarjwt, (req, res) => {
-// 	auth.itens(req, res);
-// });
+/* GET itens */
+router.get('/itens/:modulo', verificarjwt, (req, res) => {
+	auth.itens(req, res);
+});
+
+/* POST alterar senha */
+router.post('/alt_senha', verificarjwt, (req, res) => {
+	auth.altSenha(req, res);
+});
 
 module.exports = router;
