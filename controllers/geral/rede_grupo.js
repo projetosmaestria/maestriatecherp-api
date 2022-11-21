@@ -30,6 +30,17 @@ module.exports.index = async function (req, res) {
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
 		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
 	}
+	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
+		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
+			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } } });
+		}
+		if (typeof req.query.data_final !== 'undefined' && req.query.data_final != '') {
+			where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } } });
+		}
+	}
+	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
+		where.push({ ativo: `${req.query.ativo}` });
+	}
 
 	let redes_grupo = null;
 	if (limit == -1)
@@ -47,6 +58,8 @@ module.exports.read = async function (req, res) {
 }
 
 module.exports.create = async function (req, res) {
+	let data_cadastro = new Date();
+	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
 	const rede_grupo = await RedeGrupo.create(req.body);
 	res.json(rede_grupo);
 }
