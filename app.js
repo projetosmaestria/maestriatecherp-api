@@ -54,17 +54,16 @@
     //compra
     var departamentoRouter = require('./routes/compra/departamento');
     var setorRouter = require('./routes/compra/setor');
+    var unidadeMedidaRouter = require('./routes/compra/unidade_medida');
     app.use('/departamento', departamentoRouter);
     app.use('/setor', setorRouter);
+    app.use('/unidade_medida', unidadeMedidaRouter);
 
     //vendas
     var colaboradorRouter = require('./routes/vendas/colaborador');
     var permissoesRouter = require('./routes/vendas/permissoes');
     app.use('/colaborador', colaboradorRouter);
     app.use('/permissoes', permissoesRouter);
-
-    //var pedidoRouter = require('./routes/pedido');
-    //app.use('/pedido', pedidoRouter);
 
     app.listen(port, () => {
         console.log(`Api rodando em http://localhost:${port}`);

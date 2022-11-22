@@ -94,7 +94,6 @@ module.exports.altSenha = async (req, res) => {
                 if (num) {
                     res.send({
                         message: `Senha alterada com sucesso.`,
-                        user: json_obj
                     });
                 } else {
                     res.send({
@@ -103,6 +102,7 @@ module.exports.altSenha = async (req, res) => {
                 }
             })
             .catch(err => {
+                console.log(err)
                 res.status(500).send({
                     message: "Erro na atualização do usuário "
                 });
