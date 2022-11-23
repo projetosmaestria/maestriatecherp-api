@@ -55,9 +55,11 @@
     var departamentoRouter = require('./routes/compra/departamento');
     var setorRouter = require('./routes/compra/setor');
     var unidadeMedidaRouter = require('./routes/compra/unidade_medida');
+    var fornecedorRouter = require('./routes/compra/fornecedor');
     app.use('/departamento', departamentoRouter);
     app.use('/setor', setorRouter);
     app.use('/unidade_medida', unidadeMedidaRouter);
+    app.use('/fornecedor', fornecedorRouter);
 
     //vendas
     var colaboradorRouter = require('./routes/vendas/colaborador');
