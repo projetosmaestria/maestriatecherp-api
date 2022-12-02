@@ -52,34 +52,11 @@ const Produto = database.define('cad_prod', {
         allowNull: true,
         field: 'OUTRO_COD'
     },
-    local_produto: {
-        type: Sequelize.STRING,
-        allowNull: false,
-        field: 'LOCAL_PRODUTO'
-    },
     ult_fornecedor: {
         type: Sequelize.INTEGER,
         allowNull: false,
         default: 0,
         field: 'ULT_FORNECEDOR'
-    },
-    ult_fatur: {
-        type: Sequelize.INTEGER,
-        allowNull: false,
-        default: 0,
-        field: 'ULT_FATUR'
-    },
-    ult_compra: {
-        type: Sequelize.DATEONLY,
-        allowNull: false,
-        default: '0000-00-00',
-        field: 'ULT_COMPRA'
-    },
-    ult_recalc: {
-        type: Sequelize.DATEONLY,
-        allowNull: false,
-        default: '0000-00-00',
-        field: 'ULT_RECALC'
     },
     ult_custo: {
         type: Sequelize.FLOAT,
@@ -107,6 +84,140 @@ const Produto = database.define('cad_prod', {
         type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_LANCAMENTO'
+    },
+    aplicacao: {
+        type: Sequelize.BLOB,
+        allowNull: false,
+        field: 'APLICACAO'
+    },
+    indexado: {
+        type: Sequelize.CHAR(1),
+        allowNull: false,
+        defalut: 'N',
+        field: 'INDEXADO'
+    },
+    peso: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        field: 'PESO'
+    },
+    destacar: {
+        type: Sequelize.ENUM(['S','N']),
+        allowNull: false,
+        defalut: 'N',
+        field: 'DESTACAR'
+    },
+    categoria: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'CATEGORIA'
+    },
+    estoque_min: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'ESTOQUE_MIN'
+    },
+    garantia: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'GARANTIA'
+    },
+    volumes: {
+        type: Sequelize.DECIMAL,
+        allowNull: true,
+        field: 'VOLUMES'
+    },
+    tipo: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'TIPO'
+    },
+    lote_economico: {
+        type: Sequelize.DECIMAL,
+        allowNull: true,
+        field: 'LOTE_ECONOMICO'
+    },
+    descricao_ecommerce: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'DESCRICAO_ECOMMERCE'
+    },
+    informacao_html: {
+        type: Sequelize.BLOB,
+        allowNull: true,
+        field: 'INFORMACAO_HTML'
+    },
+    observacoes1: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'OBSERVACOES1'
+    },
+    observacoes2: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'OBSERVACOES2'
+    },
+    observacoes3: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'OBSERVACOES3'
+    },
+    origem: {
+        type: Sequelize.CHAR(1),
+        allowNull: false,
+        default: '0',
+        field: 'ORIGEM'
+    },
+    produto_sem_gtin: {
+        type: Sequelize.ENUM(['S','N']),
+        allowNull: false,
+        default: 'S',
+        field: 'PRODUTO_SEM_GTIN'
+    },
+    contr_lote_serie: {
+        type: Sequelize.ENUM(['S','N']),
+        allowNull: false,
+        default: 'N',
+        field: 'CONTR_LOTE_SERIE'
+    },
+    genero_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'GENERO_ID'
+    },
+    ativar_recursos_wms: {
+        type: Sequelize.ENUM(['S','N']),
+        allowNull: true,
+        default: 'N',
+        field: 'ATIVAR_RECURSOS_WMS'
+    },
+    class_fiscal: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'CLASS_FISCAL'
+    },
+    marca: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'MARCA'
+    },
+    subgrupo: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'SUBGRUPO'
+    },
+    ativar_dropship: {
+        type: Sequelize.ENUM(['S','N']),
+        allowNull: false,
+        defaultValue: 'N',
+        field: 'ATIVAR_DROPSHIP'
     },
     ativo: {
         type: Sequelize.ENUM(['S','N']),

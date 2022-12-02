@@ -28,7 +28,11 @@ module.exports.index = async function(req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { id: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { 
+			id: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, 
+			descricao: { [Op.like]: `%${req.query.texto}%` } ,
+			sigla: { [Op.like]: `%${req.query.texto}%` } ,
+		}});
 	}
 	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
 		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
