@@ -8,6 +8,11 @@ router.get('/', verificarjwt, (req, res) => {
 	produto.index(req, res);
 });
 
+/* GET foto */
+router.get('/foto/:id', verificarjwt, (req, res) => {
+	produto.foto_download(req, res);
+});
+
 /* GET produto */
 router.get('/:id', verificarjwt, (req, res) => {
 	produto.read(req, res);
@@ -21,6 +26,11 @@ router.put('/:id', verificarjwt, (req, res) => {
 /* POST produto */
 router.post('/', verificarjwt, (req, res) => {
 	produto.create(req, res);
+});
+
+/* POST foto */
+router.post('/foto/:id_produto', verificarjwt, (req, res) => {
+	produto.foto_upload(req, res);
 });
 
 /* DELETE produto */

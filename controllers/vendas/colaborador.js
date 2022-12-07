@@ -5,7 +5,6 @@ const auth = require('../auth');
 const { createHash } = require('crypto');
 
 module.exports.index = async function(req, res) {
-	console.log(req.query)
 	if (typeof req.query.offset === 'undefined') {
 		var offset = 0;
 	} else {

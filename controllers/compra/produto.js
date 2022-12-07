@@ -1,6 +1,10 @@
 const Op = require('sequelize').Op;
 const Produto = require('../../models/compra/produto');
+const Parametros = require('../../models/geral/parametros');
+const FotoProduto = require('../../models/compra/foto_produto');
 const helper = require('../../utils/helper.util');
+const formidable = require('formidable');
+const fs = require('fs'); 
 
 module.exports.index = async function(req, res) {
 	if (typeof req.query.offset === 'undefined') {
@@ -61,7 +65,7 @@ module.exports.index = async function(req, res) {
 }
 
 module.exports.read = async function(req, res) {
-	const produto = await Produto.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }});
+	const produto = await Produto.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }, include: FotoProduto, subQuery: false });
 	res.json(produto);
 }
 
@@ -123,4 +127,58 @@ module.exports.delete = async function(req, res) {
 			message: "Erro na remoção do(s) Produto(s) " + id
 		});
 	});
+}
+
+module.exports.foto_download = async (req, res) => {
+	const parametros = await Parametros.findOne();
+	const foto = await FotoProduto.findOne({where: { codigo: helper.verificarDecodificarPk(req.params.id) }});
+	
+	if(foto != null){
+		const filePath = parametros.fotos.toString() + foto.foto.toString()
+		
+		res.writeHead(200, {"Content-Type": "image/jpeg" });
+		fs.readFile(filePath, (err, content) => {
+			// Serving the image
+			res.end(content);
+		});
+	}
+}
+
+module.exports.foto_upload = async (req, res) => {
+	const parametros = await Parametros.findOne();
+	const produto = await Produto.findOne({where: {codigo: helper.verificarDecodificarPk(req.params.id_produto) }})
+
+	if(produto != null){
+		const id_produto = helper.verificarDecodificarPk(produto.codigo)
+
+		//Create an instance of the form object
+		const form = new formidable.IncomingForm();
+
+		//Process the file upload in Node
+		form.parse(req, function (error, fields, file) {
+			const filepath = file.foto.filepath;
+			const strct = file.foto.originalFilename.split('.')
+			const ext = strct[strct.length-1].toLowerCase()
+			const filename = id_produto+'_'+file.foto.newFilename+'.'+ext
+			
+			const path = parametros.fotos.toString()+filename;
+			
+			//Copy the uploaded file to a custom folder
+			fs.rename(filepath, path, function () {
+				//save file info in database
+				console.log(FotoProduto.create({
+					produto: id_produto,
+					descricao: filename,
+					foto: filename
+				}))
+
+				//Send a NodeJS file upload confirmation message
+				res.json({filename});
+			});
+		});
+	}else{
+		res.status(404).json({
+			message: "Produto não encontrado"
+		});
+	}
 }

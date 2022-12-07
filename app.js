@@ -69,7 +69,7 @@
     app.use('/colaborador', colaboradorRouter);
     app.use('/permissoes', permissoesRouter);
 
-    app.listen(port, () => {
+    app.listen(port, "0.0.0.0", () => {
         console.log(`Api rodando em http://localhost:${port}`);
     });
 

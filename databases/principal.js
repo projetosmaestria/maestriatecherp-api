@@ -10,8 +10,8 @@ var connection = mysql.createConnection({
 connection.connect(function (error) {
     if (error)
         throw error;
-    else
-        console.log('Mysql principal conectada!');
+    // else
+    //     console.log('Mysql principal conectada!');
 });
 
 module.exports = connection;
