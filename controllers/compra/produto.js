@@ -1,6 +1,6 @@
 const Op = require('sequelize').Op;
 const Produto = require('../../models/compra/produto');
-const Parametros = require('../../models/geral/parametros');
+const Parametros = require('../../models/parametro/parametros');
 const FotoProduto = require('../../models/compra/foto_produto');
 const helper = require('../../utils/helper.util');
 const formidable = require('formidable');
@@ -166,11 +166,11 @@ module.exports.foto_upload = async (req, res) => {
 			//Copy the uploaded file to a custom folder
 			fs.rename(filepath, path, function () {
 				//save file info in database
-				console.log(FotoProduto.create({
+				FotoProduto.create({
 					produto: id_produto,
 					descricao: filename,
 					foto: filename
-				}))
+				})
 
 				//Send a NodeJS file upload confirmation message
 				res.json({filename});

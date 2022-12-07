@@ -49,7 +49,9 @@
 
     //parâmetro
     var empresaRouter = require('./routes/parametro/empresa');
+    var espacoUsadoRouter = require('./routes/parametro/espaco_usado');
     app.use('/empresa', empresaRouter);
+    app.use('/espaco_usado', espacoUsadoRouter);
 
     //compra
     var departamentoRouter = require('./routes/compra/departamento');
