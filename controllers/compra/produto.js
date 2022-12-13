@@ -47,10 +47,6 @@ module.exports.index = async function(req, res) {
 		}
 	}
 	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
-		if (req.query.ativo == "S")
-			req.query.ativo = -1;
-		else if (req.query.ativo == "N")
-			req.query.ativo = 0;
 		where.push({ ativo: `${req.query.ativo}` });
 	}
 
