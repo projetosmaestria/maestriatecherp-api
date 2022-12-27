@@ -1,5 +1,5 @@
 const Sequelize = require('sequelize');
-const database = require('../../databases/sq_principal');
+const database = require('../../databases/sq_principal').default;
 
 const ParamNFe = database.define('param_nfe', {
     codigo: {

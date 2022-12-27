@@ -1,5 +1,5 @@
 const Sequelize = require('sequelize');
-const database = require('../../databases/sq_principal');
+const database = require('../../databases/sq_principal').default;
 const helper = require('../../utils/helper.util');
 
 const ProdutoSetor = database.define('prod_setor', {

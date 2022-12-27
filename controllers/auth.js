@@ -1,4 +1,4 @@
-const Principal = require('../databases/sq_principal');
+const Principal = require('../databases/sq_principal').default;
 const { QueryTypes } = require('sequelize');
 var jwt = require('jsonwebtoken');
 const Permissoes = require('../models/vendas/permissoes');

@@ -28,7 +28,10 @@ module.exports.index = async function (req, res) {
 
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
+		where.push({ [Op.or]: { 
+			ID: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, 
+			descricao: { [Op.like]: `%${req.query.texto}%` } 
+		} });
 	}
 	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
 		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
@@ -74,7 +77,7 @@ module.exports.update = async function (req, res) {
 	const foundItem = await GrupoUsuario.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
 	if (!foundItem) {
 		res.send({
-			message: `Grupo de usuário ${id} não encontrado.`
+			message: `Grupo de usuï¿½rio ${id} nï¿½o encontrado.`
 		});
 	}
 
@@ -82,17 +85,17 @@ module.exports.update = async function (req, res) {
 		.then(num => {
 			if (num) {
 				res.send({
-					message: `Grupo de usuário ${id} atualizado.`
+					message: `Grupo de usuï¿½rio ${id} atualizado.`
 				});
 			} else {
 				res.send({
-					message: `Grupo de usuário ${id} não foi encontrado ou algum dado não pôde ser alterado!`
+					message: `Grupo de usuï¿½rio ${id} nï¿½o foi encontrado ou algum dado nï¿½o pï¿½de ser alterado!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na atualização do grupo de usuário " + id
+				message: "Erro na atualizaï¿½ï¿½o do grupo de usuï¿½rio " + id
 			});
 		});
 }
@@ -109,17 +112,17 @@ module.exports.delete = async function (req, res) {
 		.then(num => {
 			if (num > 0) {
 				res.send({
-					message: `Grupo(s) de usuário ${id} removido(s).`
+					message: `Grupo(s) de usuï¿½rio ${id} removido(s).`
 				});
 			} else {
 				res.send({
-					message: `Grupo(s) de usuário ${id} não encontrado(s)!`
+					message: `Grupo(s) de usuï¿½rio ${id} nï¿½o encontrado(s)!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na remoção do(s) grupo(s) de usuário " + id
+				message: "Erro na remoï¿½ï¿½o do(s) grupo(s) de usuï¿½rio " + id
 			});
 		});
 }

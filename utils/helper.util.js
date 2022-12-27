@@ -16,13 +16,17 @@ function verificarCodificarPk(codigo) {
 
 function verificarDecodificarPk(codigo) {
     if (process.env.COD_HASHED == 1) {
-        var hashids = new Hashids(process.env.SECRET, 30);
-        var codigo_decoded = hashids.decode(codigo);
+        try{
+            var hashids = new Hashids(process.env.SECRET, 30);
+            var codigo_decoded = hashids.decode(codigo);
 
-        if (codigo_decoded == "") {
-            return codigo;
-        } else {
-            return codigo_decoded;
+            if (codigo_decoded == "") {
+                return codigo;
+            } else {
+                return codigo_decoded;
+            }
+        }catch{
+            return ''
         }
     }
     return codigo;

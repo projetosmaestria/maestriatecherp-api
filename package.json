@@ -4,7 +4,8 @@
   "description": "",
   "main": "app.js",
   "scripts": {
-    "start": "nodemon app.js"
+    "start": "nodemon app.js",
+    "test": "jest"
   },
   "author": "",
   "license": "ISC",
@@ -20,6 +21,10 @@
     "knex": "^2.3.0",
     "mysql2": "^2.3.3",
     "nodemon": "^2.0.19",
-    "sequelize": "^5.22.5"
+    "sequelize": "^5.22.5",
+    "supertest": "^6.3.3"
+  },
+  "devDependencies": {
+    "@types/jest": "^29.2.4"
   }
 }

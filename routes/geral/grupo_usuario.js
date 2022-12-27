@@ -3,27 +3,27 @@ var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var grupo_usuario = require("../../controllers/geral/grupo_usuario");
 
-/* GET grupos de usuário */
+/* GET grupos de usuï¿½rio */
 router.get('/', verificarjwt, (req, res) => {
 	grupo_usuario.index(req, res);
 });
 
-/* GET grupo de usuário */
+/* GET grupo de usuï¿½rio */
 router.get('/:id', verificarjwt, (req, res) => {
 	grupo_usuario.read(req, res);
 });
 
-/* PUT grupo de usuário */
+/* PUT grupo de usuï¿½rio */
 router.put('/:id', verificarjwt, (req, res) => {
 	grupo_usuario.update(req, res);
 });
 
-/* POST grupo de usuário */
+/* POST grupo de usuï¿½rio */
 router.post('/', verificarjwt, (req, res) => {
 	grupo_usuario.create(req, res);
 });
 
-/* DELETE grupo de usuário */
+/* DELETE grupo de usuï¿½rio */
 router.delete('/:id', verificarjwt, async (req, res) => {
 	grupo_usuario.delete(req, res);
 });
