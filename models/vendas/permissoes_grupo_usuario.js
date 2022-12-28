@@ -1,5 +1,5 @@
 const Sequelize = require('sequelize');
-const database = require('../../databases/sq_principal').default;
+const database = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 
 const PermissoesGrupoUsuario = database.define('permissoes_grupo_usuario', {

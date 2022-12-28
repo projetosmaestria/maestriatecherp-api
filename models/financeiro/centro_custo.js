@@ -1,5 +1,5 @@
 const Sequelize = require('sequelize');
-const database = require('../../databases/sq_principal').default;
+const database = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 
 const CentroCusto = database.define('centro_custo', {
