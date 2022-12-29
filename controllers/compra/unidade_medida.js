@@ -26,10 +26,11 @@ module.exports.index = async function(req, res) {
 		}
 	}
 
+	console.log(req.query.texto)
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
 		where.push({ [Op.or]: { 
-			id: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, 
+			codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, 
 			descricao: { [Op.like]: `%${req.query.texto}%` } ,
 			sigla: { [Op.like]: `%${req.query.texto}%` } ,
 		}});
