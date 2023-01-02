@@ -1,6 +1,7 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
+const PermissoesGrupoUsuario = require('../vendas/permissoes_grupo_usuario');
 
 const GrupoUsuario = database.define('grupo_usuario', {
     codigo: {
@@ -45,5 +46,12 @@ const GrupoUsuario = database.define('grupo_usuario', {
         field: 'DATA_CADASTRO'
     }
 })
+
+GrupoUsuario.hasMany(PermissoesGrupoUsuario, { foreignKey: "grupo_usuario_id" });
+
+PermissoesGrupoUsuario.belongsTo(GrupoUsuario, {
+    foreignKey: "grupo_usuario_id",
+    as: "grupo_usuario",
+});
 
 module.exports = GrupoUsuario;

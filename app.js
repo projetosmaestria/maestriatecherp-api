@@ -68,8 +68,10 @@
     //vendas
     var colaboradorRouter = require('./routes/vendas/colaborador');
     var permissoesRouter = require('./routes/vendas/permissoes');
+    var permissoesModuloRouter = require('./routes/vendas/permissoes_modulo');
     app.use('/colaborador', colaboradorRouter);
     app.use('/permissoes', permissoesRouter);
+    app.use('/permissoes_modulo', permissoesModuloRouter);
 
     app.listen(port, "0.0.0.0", () => {
         console.log(`Api rodando em http://localhost:${port}`);

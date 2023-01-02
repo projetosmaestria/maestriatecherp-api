@@ -1,5 +1,6 @@
 const Op = require('sequelize').Op;
 const GrupoUsuario = require('../../models/geral/grupo_usuario');
+const PermissoesGrupoUsuario = require('../../models/vendas/permissoes_grupo_usuario');
 const helper = require('../../utils/helper.util');
 
 module.exports.index = async function (req, res) {
@@ -60,7 +61,7 @@ module.exports.index = async function (req, res) {
 }
 
 module.exports.read = async function (req, res) {
-	const grupo_usuario = await GrupoUsuario.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) } });
+	const grupo_usuario = await GrupoUsuario.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }, include: PermissoesGrupoUsuario, subQuery: true });
 	res.json(grupo_usuario);
 }
 

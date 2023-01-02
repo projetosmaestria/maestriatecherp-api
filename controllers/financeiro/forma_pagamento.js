@@ -132,35 +132,35 @@ module.exports.create = async function (req, res) {
 
 module.exports.update = async function (req, res) {
 	const id = req.params.id;
-
+	
 	const { taxas, ...data } = req.body;
-
+	
 	const foundItem = await FormaPgto.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
 	if (!foundItem) {
 		res.send({
-			message: `Forma de pagamento ${id} não encontrada.`
+			message: `Forma de pagamento ${id} nÃ£o encontrada.`
 		});
 	}
 
-	const forma_pgto = await foundItem.update(data)
+	const forma_pgto = await foundItem.update(req.body) //data
 		.then(num => {
 			if (num) {
 				return num;
 			} else {
 				res.send({
-					message: `Forma de pagamento ${id} não foi encontrada ou algum dado não pôde ser alterado!`
+					message: `Forma de pagamento ${id} nÃ£o foi encontrada ou algum dado nï¿½o pï¿½de ser alterado!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na atualização da forma de pagamento " + id
+				message: "Erro na atualizaï¿½ï¿½o da forma de pagamento " + id
 			});
 		});
 
 	await TiporecFpgto.destroy({ where: { forma_pgto: helper.verificarDecodificarPk(id) } });
 
-	if (forma_pgto) {
+	if (forma_pgto && taxas !== undefined) {
 		for (var i = 0; i < taxas.length; i++) {
 			var taxa = taxas[i];
 			taxa.tipo_rec = helper.verificarDecodificarPk(taxa.tipo_rec);
@@ -187,13 +187,13 @@ module.exports.delete = async function (req, res) {
 				});
 			} else {
 				res.send({
-					message: `Forma(s) de pagamento ${id} não encontrado(s)!`
+					message: `Forma(s) de pagamento ${id} nï¿½o encontrado(s)!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na remoção da(s) forma(s) de pagamento " + id
+				message: "Erro na remoï¿½ï¿½o da(s) forma(s) de pagamento " + id
 			});
 		});
 
