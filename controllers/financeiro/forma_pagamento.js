@@ -108,7 +108,7 @@ module.exports.create = async function (req, res) {
 
 	const { taxas, ...data } = req.body;
 
-	const forma_pgto = await FormaPgto.create(data)
+	const forma_pgto = await FormaPgto.create(req.body)
 		.then(result => {
 			return result;
 		})
@@ -118,7 +118,7 @@ module.exports.create = async function (req, res) {
 			});
 		});
 
-	if (forma_pgto != null) {
+	if (forma_pgto != null && taxas !== undefined) {
 		for (var i = 0; i < taxas.length; i++) {
 			var taxa = taxas[i];
 			taxa.tipo_rec = helper.verificarDecodificarPk(taxa.tipo_rec);
