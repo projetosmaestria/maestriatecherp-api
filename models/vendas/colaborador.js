@@ -1,4 +1,5 @@
 const Sequelize = require('sequelize');
+//const Permissoes = require('./permissoes')
 const database = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 
@@ -186,5 +187,11 @@ const Colaborador = database.define('cad_vend', {
     }
 })
 
+// Colaborador.hasMany(Permissoes, { foreignKey: "colaborador" });
+
+// Permissoes.belongsTo(Colaborador, {
+//     foreignKey: "colaborador",
+//     as: "permissoes",
+// });
 
 module.exports = Colaborador;

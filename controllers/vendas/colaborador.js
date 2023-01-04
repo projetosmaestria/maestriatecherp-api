@@ -1,5 +1,6 @@
 const Op = require('sequelize').Op;
 const Colaborador = require('../../models/vendas/colaborador');
+const Permissoes = require('../../models/vendas/permissoes')
 const helper = require('../../utils/helper.util');
 const auth = require('../auth');
 const { createHash } = require('crypto');
@@ -55,7 +56,14 @@ module.exports.index = async function(req, res) {
 }
 
 module.exports.read = async function(req, res) {
-	const colaborador = await Colaborador.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }});
+	const colaborador = await Colaborador.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }/*, include: Permissoes, subQuery: true */});
+	const permissoes = await Permissoes.findAll({where: {colaborador: colaborador.codigo}})
+
+	colaborador.dataValues.permissoes = []
+	for(let i = 0; i < permissoes.length; i++){
+		colaborador.dataValues.permissoes.push(permissoes[i].dataValues)
+	}
+	
 	res.json(colaborador);
 }
 
@@ -76,6 +84,15 @@ module.exports.create = async function(req, res) {
 	}
 	
 	const colaborador = await Colaborador.create(req.body);
+
+	// Permissões
+	for(let i = 0; i < req.body.permissoes.length; i++){
+		Permissoes.create({
+			operacoes: req.body.permissoes[i],
+			colaborador: helper.verificarDecodificarPk(colaborador.codigo)
+		})
+	}
+
 	res.json(colaborador);
 }
 
@@ -98,6 +115,23 @@ module.exports.update = async function(req, res) {
 			return res.status(500).send({message:'Senha fora do padrão aceito'});
 		}
 	}
+
+
+	// Permissões
+	Permissoes.destroy({
+		where: {
+			operacoes: { [Op.in]: req.body.permissoes },
+			colaborador: helper.verificarDecodificarPk(foundItem.codigo)
+		} 
+	})
+
+	for(let i = 0; i < req.body.permissoes.length; i++){
+		Permissoes.create({
+			operacoes: req.body.permissoes[i],
+			colaborador: helper.verificarDecodificarPk(colaborador.codigo)
+		})
+	}
+
     
 	await foundItem.update(req.body)
 		.then(num => {

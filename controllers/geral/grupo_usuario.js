@@ -69,6 +69,14 @@ module.exports.create = async function (req, res) {
 	let data_cadastro = new Date();
 	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
 	const grupo_usuario = await GrupoUsuario.create(req.body);
+
+	for(let i = 0; i < req.body.permissoes.length; i++){
+		PermissoesGrupoUsuario.create({
+			operacoes: req.body.permissoes[i],
+			grupo_usuario_id: helper.verificarDecodificarPk(grupo_usuario.codigo)
+		})
+	}
+
 	res.json(grupo_usuario);
 }
 
@@ -82,7 +90,6 @@ module.exports.update = async function (req, res) {
 		});
 	}
 
-	console.log(req.body.permissoes)
 	PermissoesGrupoUsuario.destroy({
 		where: {
 			operacoes: { [Op.in]: req.body.permissoes },
