@@ -78,25 +78,41 @@ module.exports.update = async function (req, res) {
 	const foundItem = await GrupoUsuario.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
 	if (!foundItem) {
 		res.send({
-			message: `Grupo de usu�rio ${id} n�o encontrado.`
+			message: `Grupo de usuário ${id} não encontrado.`
 		});
 	}
+
+	console.log(req.body.permissoes)
+	PermissoesGrupoUsuario.destroy({
+		where: {
+			operacoes: { [Op.in]: req.body.permissoes },
+			grupo_usuario_id: helper.verificarDecodificarPk(foundItem.codigo)
+		} 
+	})
+
+	for(let i = 0; i < req.body.permissoes.length; i++){
+		PermissoesGrupoUsuario.create({
+			operacoes: req.body.permissoes[i],
+			grupo_usuario_id: helper.verificarDecodificarPk(foundItem.codigo)
+		})
+	}
+
 
 	await foundItem.update(req.body)
 		.then(num => {
 			if (num) {
 				res.send({
-					message: `Grupo de usu�rio ${id} atualizado.`
+					message: `Grupo de usuário ${id} atualizado.`
 				});
 			} else {
 				res.send({
-					message: `Grupo de usu�rio ${id} n�o foi encontrado ou algum dado n�o p�de ser alterado!`
+					message: `Grupo de usuário ${id} não foi encontrado ou algum dado n�o p�de ser alterado!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na atualiza��o do grupo de usu�rio " + id
+				message: "Erro na atualização do grupo de usuário " + id
 			});
 		});
 }
@@ -113,17 +129,17 @@ module.exports.delete = async function (req, res) {
 		.then(num => {
 			if (num > 0) {
 				res.send({
-					message: `Grupo(s) de usu�rio ${id} removido(s).`
+					message: `Grupo(s) de usuário ${id} removido(s).`
 				});
 			} else {
 				res.send({
-					message: `Grupo(s) de usu�rio ${id} n�o encontrado(s)!`
+					message: `Grupo(s) de usuário ${id} não encontrado(s)!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na remo��o do(s) grupo(s) de usu�rio " + id
+				message: "Erro na remoção do(s) grupo(s) de usuário " + id
 			});
 		});
 }
