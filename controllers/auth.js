@@ -5,10 +5,18 @@ const Permissoes = require('../models/vendas/permissoes');
 const Colaborador = require('../models/vendas/colaborador');
 const { createHash } = require('crypto');
 
-module.exports.auth = function(req, res) {
-    if (req.body.usuario === 'test' && req.body.senha === '123') {
-        const id = 6; //esse id viria do banco de dados
-        const token = jwt.sign({ id }, process.env.SECRET, {
+module.exports.auth = async function(req, res) {
+    const usuario = await Colaborador.findOne({
+        where: {
+            apelido: req.body.usuario, 
+            senha: createHash('sha256').update(req.body.senha).digest('hex'),
+            acesso: 'S',
+            ativo: 'S'
+        }
+    });
+    if (usuario) {
+        console.log(usuario)
+        const token = jwt.sign(usuario.dataValues, process.env.SECRET, {
             //expiresIn: 300 // expires in 5min
         });
         return res.json({ auth: true, token: token });
@@ -80,35 +88,52 @@ module.exports.itens = async (req, res) => {
 module.exports.altSenha = async (req, res) => {
     let senha = req.body.senha;
     if(this.validaSenha(senha)){
-        const usuario = await Colaborador.findOne({where: {codigo: req.userId}});
+        console.log('Senha: ',createHash('sha256').update(req.body.senha_antiga).digest('hex'))
+        const usuario = await Colaborador.findOne({
+            where: {
+                codigo: req.userId, 
+                senha: createHash('sha256').update(req.body.senha_antiga).digest('hex')
+            }
+        });
+        
         if (!usuario) {
             res.send({
-                message: `Usuário ${id} não encontrado.`
+                success: false,
+                field: 'a',
+                message: `A senha antiga não confere`
             });
-        }
-
-        usuario.senha = createHash('sha256').update(senha).digest('hex');
+        }else{
+            usuario.senha = createHash('sha256').update(senha).digest('hex');
         
-        await usuario.update(usuario.dataValues)
-            .then(num => {
-                if (num) {
+            await usuario.update(usuario.dataValues)
+                .then(num => {
+                    if (num) {
+                        res.send({
+                            success: true,
+                            message: `Senha alterada com sucesso.`,
+                        });
+                    } else {
+                        res.send({
+                            success: false,
+                            message: `Erro ao alterar a senha!`
+                        });
+                    }
+                })
+                .catch(err => {
+                    console.log(err)
                     res.send({
-                        message: `Senha alterada com sucesso.`,
+                        success: false,
+                        field: 'a',
+                        message: "Erro na atualização do usuário "
                     });
-                } else {
-                    res.send({
-                        message: `Erro ao alterar a senha!`
-                    });
-                }
-            })
-            .catch(err => {
-                console.log(err)
-                res.status(500).send({
-                    message: "Erro na atualização do usuário "
                 });
-            });
+        }
     }else{
-        res.status(501).json({ message: 'Senha inválida!' });
+        res.send({ 
+            success: false, 
+            field: 'n',
+            message: 'A senha deve ter no mínimo 8 caracteres, Uma letra maiúscula, uma letra minúscula, um número e um caractere especial.' 
+        });
     }
     
 }
