@@ -1,0 +1,3568 @@
+FORMAT: 1A
+HOST: http://localhost:3000
+
+# SaxWeb 3.0
+
+Polls is a simple API allowing consumers to view polls and vote in them.
+
+## Autenticação [/auth]
+
+### Login [POST]
+
++ Request (application/json)
+
+        {
+            "usuario":"login",
+            "senha":"senha"
+        }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "auth": true,
+                "token": "{jwt}"
+            }
+
+
+### Permissões [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            [
+                "{código da permissão}"
+            ]
+
+
+
+## Módulos [/auth/modulo]
+
+### Listar[GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            [
+                {
+                    "id": "1", 
+                    "nome": "name", 
+                    "controlador_frontend": "controller_name", 
+                    "icone": "icon class", 
+                    "icone_hover": "icon class",  
+                    "created_at": "2022-12-01 00:00:00", 
+                    "updated_at": "2022-12-01 00:00:00", 
+                }
+            ]
+
+## Itens [/auth/itens/{id_modulo}]
+
++ Parameters
+
+    + id_modulo: "G57bkwAEovK9rnO6oYN1MJeOgWaLxR" (string) - Identificação do módulo.
+    
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            [
+                {
+                    "id": "1", 
+                    "modulo_id": ", 
+                    "nome": "name", 
+                    "descricao": "descricao", 
+                    "opcao": "opcao", 
+                    "tipo": "tipo", 
+                    "controlador_frontend": "controller_name", 
+                    "metodo_frontend": "metodo_frontend", 
+                    "icone": "icon class", 
+                    "created_at": "2022-12-01 00:00:00", 
+                    "updated_at": "2022-12-01 00:00:00", 
+                }
+            ]
+
+## Alterar senha [/auth/alt_senha]
+
+### Alterar [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "senha":"senha",
+                "senha_antiga":"senha_antiga"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "success": true,
+                "message": "Senha alterada com sucesso."
+            }
+
+
+
+## Grupo [/grupo/{?id}]
+
++ Parameters
+
+    + id: "G57bkwAEovK9rnO6oYN1MJeOgWaLxR" (string) - Identificação do grupo.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "G57bkwAEovK9rnO6oYN1MJeOgWaLxR",
+                        "nome": "Notebook",
+                        "ativo": "N",
+                        "data_cadastro": "1899-12-30"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "G57bkwAEovK9rnO6oYN1MJeOgWaLxR",
+                "nome": "Notebook",
+                "ativo": "N",
+                "data_cadastro": "1899-12-30",
+                "subgrupos": [
+                    {
+                        "id": "Qr1eLd7M8NZqD34kAn9mJjE2pgwy0A",
+                        "cod_grupo": "G57bkwAEovK9rnO6oYN1MJeOgWaLxR",
+                        "codigo": 1,
+                        "descricao": "Notebook",
+                        "ativo": "N",
+                        "data_cadastro": "1899-12-30"
+                    }
+                ]
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "codigo": "G57bkwAEovK9rnO6oYN1MJeOgWaLxR",
+                "nome": "Notebook",
+                "ativo": "N",
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Grupo G57bkwAEovK9rnO6oYN1MJeOgWaLxR atualizado."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "nome": "Notebook 2",
+                "ativo": "N",
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "payK5PqzdOej1YEmQYDLBJwZGokmM7",
+                "nome": "Notebook 2",
+                "ativo": "N",
+                "data_cadastro": "2023-01-18"
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Grupo(s) payK5PqzdOej1YEmQYDLBJwZGokmM7 removido(s)."
+            }
+
+
+## Subgrupo [/subgrupo/{?id}]
+
++ Parameters
+
+    + id: "rOxQdGwP15JzenpZbXjEA0vbMpRLql" (string) - Identificação do subgrupo.
+
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "id": "rOxQdGwP15JzenpZbXjEA0vbMpRLql",
+                        "cod_grupo": "AK4GMovpEgPQ8XKypn2ZW7b0ydx96N",
+                        "codigo": 32,
+                        "descricao": "Cozinha Completa",
+                        "ativo": "N",
+                        "data_cadastro": "1899-12-30",
+                        "grupo": {
+                            "codigo": "AK4GMovpEgPQ8XKypn2ZW7b0ydx96N",
+                            "nome": "COZINHA",
+                            "ativo": "S",
+                            "data_cadastro": "0000-00-00"
+                        }
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "id": "rOxQdGwP15JzenpZbXjEA0vbMpRLql",
+                "cod_grupo": "AK4GMovpEgPQ8XKypn2ZW7b0ydx96N",
+                "codigo": 32,
+                "descricao": "Cozinha Completa",
+                "ativo": "N",
+                "data_cadastro": "1899-12-30",
+                "grupo": {
+                    "codigo": "AK4GMovpEgPQ8XKypn2ZW7b0ydx96N",
+                    "nome": "COZINHA",
+                    "ativo": "S",
+                    "data_cadastro": "0000-00-00"
+                }
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "cod_grupo": "AK4GMovpEgPQ8XKypn2ZW7b0ydx96N",
+                "codigo": 32,
+                "descricao": "Cozinha Completa",
+                "ativo": "N"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Subgrupo rOxQdGwP15JzenpZbXjEA0vbMpRLql atualizado."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "cod_grupo": "AK4GMovpEgPQ8XKypn2ZW7b0ydx96N",
+                "codigo": 32,
+                "descricao": "Cozinha Completa",
+                "ativo": "N"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "id": "GzlV6Mg8wyBKj3DEQXaE4QkdDrmxP9",
+                "cod_grupo": "AK4GMovpEgPQ8XKypn2ZW7b0ydx96N",
+                "codigo": 34,
+                "descricao": "Cozinha Completa",
+                "ativo": "N",
+                "data_cadastro": "2023-01-19"
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Subgrupo(s) GzlV6Mg8wyBKj3DEQXaE4QkdDrmxP9 removido(s)."
+            }
+
+
+
+## Marcas [/marca/{?id}]
+
++ Parameters
+
+    + id: "rOxQdGwP15JzenpVGXjEA0vbMpRLql" (string) - Identificação da marca.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "NoZ76x9JA5P4w32xvYlLD0GWdBKOqp",
+                        "descricao": "GURGEL",
+                        "ativo": "S",
+                        "data_cadastro": "2022-09-16"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "NoZ76x9JA5P4w32xvYlLD0GWdBKOqp",
+                "descricao": "GURGEL",
+                "ativo": "S",
+                "data_cadastro": "2022-09-16"
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "descricao": "GURGEL",
+                "ativo": "S"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Marca NoZ76x9JA5P4w32xvYlLD0GWdBKOqp atualizada."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "descricao": "GURGEL",
+                "ativo": "S"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "rOxQdGwP15JzenpVGXjEA0vbMpRLql",
+                "descricao": "GURGEL",
+                "ativo": "S",
+                "data_cadastro": "2023-01-19"
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Marca(s) rOxQdGwP15JzenpVGXjEA0vbMpRLql removida(s)."
+            }
+
+
+## Categorias [/categoria/{?id}]
+
++ Parameters
+
+    + id: "OjAoaWwxyq1RpXAaDXde6B5K0vbrk2" (string) - Identificação da categoria.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "Dw65zjB0mPqV9YGaO3ZEK4RNrv1dMe",
+                        "descricao": "Informática",
+                        "ativo": "N",
+                        "data_cadastro": "1899-12-30"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "Dw65zjB0mPqV9YGaO3ZEK4RNrv1dMe",
+                "descricao": "Informática",
+                "ativo": "N",
+                "data_cadastro": "1899-12-30"
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "descricao": "Informática",
+                "ativo": "N"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Categoria Dw65zjB0mPqV9YGaO3ZEK4RNrv1dMe atualizada."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "descricao": "Informática",
+                "ativo": "N"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "OjAoaWwxyq1RpXAaDXde6B5K0vbrk2",
+                "descricao": "Informática",
+                "ativo": "N",
+                "data_cadastro": "2023-01-19"
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Categoria(s) OjAoaWwxyq1RpXAaDXde6B5K0vbrk2 removida(s)."
+            }
+
+
+## Clientes [/cliente/{?id}]
+
++ Parameters
+
+    + id: "daQGmLrJ5VqO3oAEaqY0DwylKjM4xW" (string) - Identificação do cliente.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "JMj6W5zqGDvbXQbL5DYgkyml21Rao4",
+                        "tipo": "J",
+                        "nome": "EVG TECNOLOGIA IOT LTDA",
+                        "doc": "26.126.214/0001-00",
+                        "ativo": "S",
+                        "endereco": "RUA SÃO MATEUS",
+                        "numero": "150",
+                        "complemento": "",
+                        "bairro": "PARQUE URUPÊS",
+                        "cep": "37062-580",
+                        "cidade": "VARGINHA",
+                        "estado": "MG",
+                        "pais": "1058",
+                        "telefone": "(35)98437-2006",
+                        "observacoes": {
+                            "type": "Buffer",
+                            "data": []
+                        },
+                        "obs_bancaria": {
+                            "type": "Buffer",
+                            "data": []
+                        },
+                        "obs_comercial1": {
+                            "type": "Buffer",
+                            "data": []
+                        },
+                        "obs_comercial2": {
+                            "type": "Buffer",
+                            "data": []
+                        },
+                        "obs_comercial3": {
+                            "type": "Buffer",
+                            "data": []
+                        },
+                        "obs_pessoal": {
+                            "type": "Buffer",
+                            "data": []
+                        },
+                        "data_cadastro": "2022-11-03"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "JMj6W5zqGDvbXQbL5DYgkyml21Rao4",
+                "tipo": "J",
+                "nome": "EVG TECNOLOGIA IOT LTDA",
+                "doc": "26.126.214/0001-00",
+                "ativo": "S",
+                "endereco": "RUA SÃO MATEUS",
+                "numero": "150",
+                "complemento": "",
+                "bairro": "PARQUE URUPÊS",
+                "cep": "37062-580",
+                "cidade": "VARGINHA",
+                "estado": "MG",
+                "pais": "1058",
+                "telefone": "(35)98437-2006",
+                "observacoes": {
+                    "type": "Buffer",
+                    "data": []
+                },
+                "obs_bancaria": {
+                    "type": "Buffer",
+                    "data": []
+                },
+                "obs_comercial1": {
+                    "type": "Buffer",
+                    "data": []
+                },
+                "obs_comercial2": {
+                    "type": "Buffer",
+                    "data": []
+                },
+                "obs_comercial3": {
+                    "type": "Buffer",
+                    "data": []
+                },
+                "obs_pessoal": {
+                    "type": "Buffer",
+                    "data": []
+                },
+                "data_cadastro": "2022-11-03"
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "tipo": "J",
+                "nome": "EVG TECNOLOGIA IOT LTDA",
+                "doc": "26.126.214/0001-00",
+                "ativo": "S",
+                "endereco": "RUA SÃO MATEUS",
+                "numero": "150",
+                "complemento": "",
+                "bairro": "PARQUE URUPÊS",
+                "cep": "37062-580",
+                "cidade": "VARGINHA",
+                "estado": "MG",
+                "pais": "1058",
+                "telefone": "(35)98437-2006",
+                "observacoes": "",
+                "obs_bancaria": "",
+                "obs_comercial1": "",
+                "obs_comercial2": "",
+                "obs_comercial3": "",
+                "obs_pessoal": ""
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Cliente Dw65zjB0mPqV9YGaO3ZEK4RNrv1dMe atualizado."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "tipo": "J",
+                "nome": "EVG TECNOLOGIA IOT LTDA",
+                "doc": "26.126.214/0001-00",
+                "ativo": "S",
+                "endereco": "RUA SÃO MATEUS",
+                "numero": "150",
+                "complemento": "",
+                "bairro": "PARQUE URUPÊS",
+                "cep": "37062-580",
+                "cidade": "VARGINHA",
+                "estado": "MG",
+                "pais": "1058",
+                "telefone": "(35)98437-2006",
+                "observacoes": "",
+                "obs_bancaria": "",
+                "obs_comercial1": "",
+                "obs_comercial2": "",
+                "obs_comercial3": "",
+                "obs_pessoal": ""
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "daQGmLrJ5VqO3oAEaqY0DwylKjM4xW",
+                "tipo": "J",
+                "nome": "EVG TECNOLOGIA IOT LTDA",
+                "doc": "26.126.214/0001-00",
+                "ativo": "S",
+                "endereco": "RUA SÃO MATEUS",
+                "numero": "150",
+                "complemento": "",
+                "bairro": "PARQUE URUPÊS",
+                "cep": "37062-580",
+                "cidade": "VARGINHA",
+                "estado": "MG",
+                "pais": "1058",
+                "telefone": "(35)98437-2006",
+                "observacoes": "",
+                "obs_bancaria": "",
+                "obs_comercial1": "",
+                "obs_comercial2": "",
+                "obs_comercial3": "",
+                "obs_pessoal": "",
+                "data_cadastro": "2023-01-19"
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Cliente(s) daQGmLrJ5VqO3oAEaqY0DwylKjM4xW removido(s)."
+            }
+
+
+## Tipos de pedidos [/tipo_pedido/{?id}]
+
++ Parameters
+
+    + id: "8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA" (string) - Identificação do tipo de pedido.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "OjAoaWwxyq1RpXA43de6B5K0vbrk2N",
+                        "ativo": "S",
+                        "data_cadastro": "2022-06-09",
+                        "descricao": "NEGOCIAÇÃO ESPECIAL",
+                        "compras": "S",
+                        "vendas": "N",
+                        "dias_parcela_faturamento": 0
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "OjAoaWwxyq1RpXA43de6B5K0vbrk2N",
+                "ativo": "S",
+                "data_cadastro": "2022-06-09",
+                "descricao": "NEGOCIAÇÃO ESPECIAL",
+                "compras": "S",
+                "vendas": "N",
+                "dias_parcela_faturamento": 0
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "ativo": "S",
+                "descricao": "NEGOCIAÇÃO ESPECIAL",
+                "compras": "S",
+                "vendas": "N",
+                "dias_parcela_faturamento": 0
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Tipo de pedido OjAoaWwxyq1RpXA43de6B5K0vbrk2N atualizado."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "ativo": "S",
+                "descricao": "NEGOCIAÇÃO ESPECIAL",
+                "compras": "S",
+                "vendas": "N",
+                "dias_parcela_faturamento": 0
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA",
+                "ativo": "S",
+                "data_cadastro": "2023-01-19",
+                "descricao": "NEGOCIAÇÃO ESPECIAL",
+                "compras": "S",
+                "vendas": "N",
+                "dias_parcela_faturamento": 0
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Tipo(s) de pedido 8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA removido(s)."
+            }
+
+
+## Grupo de usuários [/grupo_usuario/{?id}]
+
++ Parameters
+
+    + id: "AK4GMovpEgPQ8XKLY2ZW7b0ydx96NR" (string) - Identificação do grupo de usuário.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA",
+                        "ativo": "S",
+                        "descricao": "Teste permissões",
+                        "data_cadastro": "2023-01-04"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA",
+                "ativo": "S",
+                "descricao": "Teste permissões",
+                "data_cadastro": "2023-01-04",
+                "permissoes_grupo_usuarios": [
+                    {
+                        "codigo": "DGrjNvl7W24b038KOnoyO9qA1JV5eg",
+                        "operacoes": "001.01",
+                        "grupo_usuario_id": 5
+                    },
+                    {
+                        "codigo": "qPBjW1l6aLp80nzz1nwDzb47GZNV9m",
+                        "operacoes": "351.01",
+                        "grupo_usuario_id": 5
+                    }
+                ]
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "ativo": "S",
+                "descricao": "Teste permissões",
+                "permissoes": [
+                    "001.01",
+                    "001.02"
+                ]
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Grupo de usuário 8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA atualizado."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "ativo": "S",
+                "descricao": "Teste permissões",
+                "permissoes": [
+                    "001.01",
+                    "001.02"
+                ]
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "AK4GMovpEgPQ8XKLY2ZW7b0ydx96NR",
+                "ativo": "S",
+                "descricao": "Teste permissões",
+                "data_cadastro": "2023-01-19"
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Grupo(s) de usuário AK4GMovpEgPQ8XKLY2ZW7b0ydx96NR removido(s)."
+            }
+
+
+## Redes e grupo [/rede_grupo/{?id}]
+
++ Parameters
+
+    + id: "8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA" (string) - Identificação de rede e grupo.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "OjAoaWwxyq1RpXA43de6B5K0vbrk2N",
+                        "nome": "Teste 1",
+                        "ativo": "S",
+                        "data_cadastro": "2023-01-09"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "OjAoaWwxyq1RpXA43de6B5K0vbrk2N",
+                "nome": "Teste 1",
+                "ativo": "S",
+                "data_cadastro": "2023-01-09"
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "nome": "Teste 1",
+                "ativo": "S"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Rede de grupo OjAoaWwxyq1RpXA43de6B5K0vbrk2N atualizado."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "nome": "Teste 1",
+                "ativo": "S"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA",
+                "nome": "Teste 1",
+                "ativo": "S",
+                "data_cadastro": "2023-01-19"
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Rede(s) de grupo 8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA removido(s)."
+            }
+
+
+## Classificação fiscal [/class_fiscal/{?id}]
+
++ Parameters
+
+    + id: "7bmK8dqROx2gXr5pk3GjD1N9BlkvyW" (string) - Identificação de classificação fiscal.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "7bmK8dqROx2gXr5pk3GjD1N9BlkvyW",
+                        "ncm": "9403.20.90",
+                        "ex": "00",
+                        "descricao": "OUTROS MÓVEIS DE METAL"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "7bmK8dqROx2gXr5pk3GjD1N9BlkvyW",
+                "ncm": "9403.20.90",
+                "ex": "00",
+                "descricao": "OUTROS MÓVEIS DE METAL"
+            }
+
+
+## Centro de custo [/centro_custo/{?id}]
+
++ Parameters
+
+    + id: "Dw65zjB0mPqV9YG0nZEK4RNrv1dMeA" (string) - Identificação do centro de custo.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "Kv7WpdANL2RbP3ZB34gG8mxzZqk1Mr",
+                        "nome": "Novo teste",
+                        "ativo": "S",
+                        "data_cadastro": "2022-11-27"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "Kv7WpdANL2RbP3ZB34gG8mxzZqk1Mr",
+                "nome": "Novo teste",
+                "ativo": "S",
+                "data_cadastro": "2022-11-27"
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "nome": "Novo teste",
+                "ativo": "S"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Centro de custo Kv7WpdANL2RbP3ZB34gG8mxzZqk1Mr atualizado."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "nome": "Teste 1",
+                "ativo": "S"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "Dw65zjB0mPqV9YG0nZEK4RNrv1dMeA",
+                "nome": "Novo teste",
+                "ativo": "S",
+                "data_cadastro": "2023-01-19"
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Centro de custo(s) Dw65zjB0mPqV9YG0nZEK4RNrv1dMeA removido(s)."
+            }
+
+
+## Bancos [/banco/{?id}]
+
++ Parameters
+
+    + id: "M41-5" (string) - Identificação do banco.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "M41-5",
+                        "nome": "BANCO HONDA S.A.",
+                        "ativo": "S",
+                        "data_cadastro": "0000-00-00"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "M41-5",
+                "nome": "BANCO HONDA S.A.",
+                "ativo": "S",
+                "data_cadastro": "0000-00-00"
+            }
+
+
+## Plano Financeiro [/plano_financeiro/{?id}]
+
++ Parameters
+
+    + id: "xw4OoaydARVMJnd5K3EZjKvg092b7Q" (string) - Identificação do plano financeiro.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "xw4OoaydARVMJnd5K3EZjKvg092b7Q",
+                        "nome": "CREDITOS A IDENTIFICAR DOTZ (STELO)",
+                        "plano_contas": "P",
+                        "tipo": "O",
+                        "superior": 3,
+                        "cod_contabil": "10.01.006.024",
+                        "tipo_conta": "A",
+                        "receita_despesa": "",
+                        "ativo": "S",
+                        "data_cadastro": "2022-08-03",
+                        "id_codigo_contabil": 655,
+                        "receita_id": 61
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "xw4OoaydARVMJnd5K3EZjKvg092b7Q",
+                "nome": "CREDITOS A IDENTIFICAR DOTZ (STELO)",
+                "plano_contas": "P",
+                "tipo": "O",
+                "superior": 3,
+                "cod_contabil": "10.01.006.024",
+                "tipo_conta": "A",
+                "receita_despesa": "",
+                "ativo": "S",
+                "data_cadastro": "2022-08-03",
+                "id_codigo_contabil": 655,
+                "receita_id": 61,
+                "plano_contabil": {
+                    "id_plano": "GzlV6Mg8wyBKj3DNgYaE4QkdDrmxP9",
+                    "codigo": "xw4OoaydARVMJnd5K3EZjKvg092b7Q",
+                    "id_conta_titular": "8dBq19PrmoveKYj1pXM62yJQAbzGp5",
+                    "nome": "CREDITOS A IDENTIFICAR DOTZ (STELO)",
+                    "ana_sin": "A",
+                    "nivel": 3,
+                    "cod_contabil": "10.01.006.024",
+                    "tipo_conta": "A",
+                    "ativo": "S",
+                    "data_cadastro": "2022-08-03"
+                },
+                "plano_contabil_receita": {
+                    "id": "payK5PqzdOej1YEJenDLBJwZGokmM7",
+                    "codigo": "1.01.02.09.10",
+                    "descricao": "Demais Créditos a Receber - Circulante",
+                    "tipo": "A",
+                    "conta_superior": "1.01.02.09",
+                    "nivel": 5,
+                    "natureza": 1,
+                    "orientacoes": "Contas que registram os demais créditos a receber, que não possuem conta específica neste plano de contas. Este conta não deve ser utilizada sem esgotamento de outras possibilidades.",
+                    "data_cadastro": "2021-09-29"
+                }
+            }
+
+
+## Formas de Pagamento [/forma_pagamento/{?id}]
+
++ Parameters
+
+    + id: "eMoaBNOR5pVbKXeRYz0qlmDkQ8j2AJ" (string) - Identificação da forma de pagamento.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "9EPp4RyGJkg723NEnOL5qmavZ16DBN",
+                        "descricao": "10/40 DIAS",
+                        "desconto": "10.00",
+                        "acrescimo": "5.00",
+                        "desc_maximo": "30.00",
+                        "num_parcelas": 2,
+                        "intervalo": 30,
+                        "dias_entrada": 10,
+                        "prazo_medio": "25.00",
+                        "ativo": "S",
+                        "data_cadastro": "2023-01-03"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "9EPp4RyGJkg723NEnOL5qmavZ16DBN",
+                "descricao": "10/40 DIAS",
+                "desconto": "10.00",
+                "acrescimo": "5.00",
+                "desc_maximo": "30.00",
+                "num_parcelas": 2,
+                "intervalo": 30,
+                "dias_entrada": 10,
+                "prazo_medio": "25.00",
+                "ativo": "S",
+                "data_cadastro": "2023-01-03",
+                "taxas": []
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "descricao": "10/40 DIAS",
+                "desconto": "10.00",
+                "acrescimo": "5.00",
+                "desc_maximo": "30.00",
+                "num_parcelas": 2,
+                "intervalo": 30,
+                "dias_entrada": 10,
+                "prazo_medio": "25.00",
+                "ativo": "S",
+                "taxas": [
+                    {
+                        "tipo_rec": "5LrGMKE08a6OeYxAznjvZVWQ9b1gz2",
+                        "taxa": 0.1
+                    }
+                ]
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Forma de pagamento 9EPp4RyGJkg723NEnOL5qmavZ16DBN atualizada."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "descricao": "10/40 DIAS",
+                "desconto": "10.00",
+                "acrescimo": "5.00",
+                "desc_maximo": "30.00",
+                "num_parcelas": 2,
+                "intervalo": 30,
+                "dias_entrada": 10,
+                "prazo_medio": "25.00",
+                "ativo": "S",
+                "taxas": [
+                    {
+                        "tipo_rec": "5LrGMKE08a6OeYxAznjvZVWQ9b1gz2",
+                        "taxa": 0.1
+                    }
+                ]
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "eMoaBNOR5pVbKXeRYz0qlmDkQ8j2AJ",
+                "descricao": "10/40 DIAS",
+                "desconto": "10.00",
+                "acrescimo": "5.00",
+                "desc_maximo": "30.00",
+                "num_parcelas": 2,
+                "intervalo": 30,
+                "dias_entrada": 10,
+                "prazo_medio": "25.00",
+                "ativo": "S",
+                "data_cadastro": "2023-01-19"
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Forma(s) de pagamento eMoaBNOR5pVbKXeRYz0qlmDkQ8j2AJ removido(s)."
+            }
+
+
+## Tipos de Recebimento [/tipo_recebimento/{?id}]
+
++ Parameters
+
+    + id: "5LrGMKE08a6OeYxAznjvZVWQ9b1gz2" (string) - Identificação do tipo de recebimento.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "5LrGMKE08a6OeYxAznjvZVWQ9b1gz2",
+                        "filial": "xw4OoaydARVMJnde3EZjKvg092b7QG",
+                        "nome": "NEW DINHEIRO",
+                        "tipo_juros": "S",
+                        "juros": "0.0000",
+                        "multa": "0.0000",
+                        "dinheiro": "N",
+                        "cobranca": "S",
+                        "conta": 1,
+                        "ativo": "S",
+                        "data_cadastro": "0000-00-00"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "5LrGMKE08a6OeYxAznjvZVWQ9b1gz2",
+                "filial": "xw4OoaydARVMJnde3EZjKvg092b7QG",
+                "nome": "NEW DINHEIRO",
+                "tipo_juros": "S",
+                "juros": "0.0000",
+                "multa": "0.0000",
+                "dinheiro": "N",
+                "cobranca": "S",
+                "conta": 1,
+                "ativo": "S",
+                "data_cadastro": "0000-00-00"
+            }
+
+
+## Empresa [/empresa/{?id}]
+
++ Parameters
+
+    + id: "xw4OoaydARVMJnde3EZjKvg092b7QG" (string) - Identificação da empresa.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "xw4OoaydARVMJnde3EZjKvg092b7QG",
+                        "razao_social": "NEW DISTRIBUIDORA DE UTILIDADES LTDA",
+                        "nome_fantasia": "NEW DISTRIBUIDORA DE UTILIDADES LTDA",
+                        "cnpj": "18.726.353/0006-43",
+                        "inscricao": "720104777117",
+                        "situacao": "A",
+                        "ativo": "S",
+                        "data_cadastro": "0000-00-00",
+                        "endereco": "RUA CRISTOVAM DE VITA",
+                        "numero": "260",
+                        "complemento": "SALA 20 GALPAO12",
+                        "bairro": "VL CAMARGO",
+                        "cep": "6730-0000",
+                        "cidade": "VARGEM GRANDE PAULISTA",
+                        "estado": "SP",
+                        "pais": "1058",
+                        "telefone": "(43)03172-3250",
+                        "email": "sac@trilar.com.br"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "xw4OoaydARVMJnde3EZjKvg092b7QG",
+                "razao_social": "NEW DISTRIBUIDORA DE UTILIDADES LTDA",
+                "nome_fantasia": "NEW DISTRIBUIDORA DE UTILIDADES LTDA",
+                "cnpj": "18.726.353/0006-43",
+                "inscricao": "720104777117",
+                "situacao": "A",
+                "ativo": "S",
+                "data_cadastro": "0000-00-00",
+                "endereco": "RUA CRISTOVAM DE VITA",
+                "numero": "260",
+                "complemento": "SALA 20 GALPAO12",
+                "bairro": "VL CAMARGO",
+                "cep": "6730-0000",
+                "cidade": "VARGEM GRANDE PAULISTA",
+                "estado": "SP",
+                "pais": "1058",
+                "telefone": "(43)03172-3250",
+                "email": "sac@trilar.com.br"
+            }
+
+
+## Espaço Usado [/espaco_usado]
+
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "cte": 0,
+                "mfde": 0,
+                "nfe": 0,
+                "nfse": 0,
+                "fotos": 0,
+                "total": 0
+            }
+
+
+
+## Departamento [/departamento/{?id}]
+
++ Parameters
+
+    + id: "Dw65zjB0mPqV9YG0nZEK4RNrv1dMeA" (string) - Identificação do departamento.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "Kv7WpdANL2RbP3ZB34gG8mxzZqk1Mr",
+                        "ativo": "S",
+                        "descricao": "testedata",
+                        "sincronizado": 0,
+                        "data_cadastro": "2022-11-23"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "Kv7WpdANL2RbP3ZB34gG8mxzZqk1Mr",
+                "ativo": "S",
+                "descricao": "testedata",
+                "sincronizado": 0,
+                "data_cadastro": "2022-11-23"
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "ativo": "S",
+                "descricao": "testedata",
+                "sincronizado": 0
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Departamento Kv7WpdANL2RbP3ZB34gG8mxzZqk1Mr atualizado."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "ativo": "S",
+                "descricao": "testedata",
+                "sincronizado": 0
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "Dw65zjB0mPqV9YG0nZEK4RNrv1dMeA",
+                "ativo": "S",
+                "descricao": "testedata",
+                "sincronizado": 0,
+                "data_cadastro": "2023-01-19"
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Departamento(s) Dw65zjB0mPqV9YG0nZEK4RNrv1dMeA removido(s)."
+            }
+
+
+## Setor [/setor/{?id}]
+
++ Parameters
+
+    + id: "RBg5eryM0Qdp4XWB3Oj1E2qJkWZwNv" (string) - Identificação do setor.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "ELGx45ZavNVDJY9DXzBRO9MgjwmAK0",
+                        "filial": "AK4GMovpEgPQ8XKLY2ZW7b0ydx96NR",
+                        "est_atual": "S",
+                        "nome": "teste 33",
+                        "padrao_venda": "",
+                        "padrao_compra": "",
+                        "padrao_producao": "",
+                        "data_cadastro": "2022-11-27",
+                        "estoque_real_vendas": "N",
+                        "considerar_necessidade_compra": "S",
+                        "ativo": "S",
+                        "empresa": {
+                            "codigo": "AK4GMovpEgPQ8XKLY2ZW7b0ydx96NR",
+                            "razao_social": "NEW DISTRIBUIDORA DE UTILIDADES LTDA",
+                            "nome_fantasia": "NEW DISTRIBUIDORA DE UTILIDADES LTDA",
+                            "cnpj": "18.726.353/0002-10",
+                            "inscricao": "083.036.77-6",
+                            "situacao": "A",
+                            "ativo": "S",
+                            "data_cadastro": "2020-03-17",
+                            "endereco": "RODOVIA GOVERNADOR MARIO COVAS",
+                            "numero": "S/N",
+                            "complemento": "KM 9.5 - SALA 58",
+                            "bairro": "PRIMAVERA",
+                            "cep": "29135160",
+                            "cidade": "VIANA",
+                            "estado": "ES",
+                            "pais": "1058",
+                            "telefone": "(43)03172-3250",
+                            "email": "sac@trilar.com.br"
+                        }
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "ELGx45ZavNVDJY9DXzBRO9MgjwmAK0",
+                "filial": "AK4GMovpEgPQ8XKLY2ZW7b0ydx96NR",
+                "est_atual": "S",
+                "nome": "teste 33",
+                "padrao_venda": "",
+                "padrao_compra": "",
+                "padrao_producao": "",
+                "data_cadastro": "2022-11-27",
+                "estoque_real_vendas": "N",
+                "considerar_necessidade_compra": "S",
+                "ativo": "S",
+                "empresa": {
+                    "codigo": "AK4GMovpEgPQ8XKLY2ZW7b0ydx96NR",
+                    "razao_social": "NEW DISTRIBUIDORA DE UTILIDADES LTDA",
+                    "nome_fantasia": "NEW DISTRIBUIDORA DE UTILIDADES LTDA",
+                    "cnpj": "18.726.353/0002-10",
+                    "inscricao": "083.036.77-6",
+                    "situacao": "A",
+                    "ativo": "S",
+                    "data_cadastro": "2020-03-17",
+                    "endereco": "RODOVIA GOVERNADOR MARIO COVAS",
+                    "numero": "S/N",
+                    "complemento": "KM 9.5 - SALA 58",
+                    "bairro": "PRIMAVERA",
+                    "cep": "29135160",
+                    "cidade": "VIANA",
+                    "estado": "ES",
+                    "pais": "1058",
+                    "telefone": "(43)03172-3250",
+                    "email": "sac@trilar.com.br"
+                }
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "filial": "AK4GMovpEgPQ8XKLY2ZW7b0ydx96NR",
+                "est_atual": "S",
+                "nome": "teste 33",
+                "padrao_venda": "",
+                "padrao_compra": "",
+                "padrao_producao": "",
+                "estoque_real_vendas": "N",
+                "considerar_necessidade_compra": "S",
+                "ativo": "S"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Setor ELGx45ZavNVDJY9DXzBRO9MgjwmAK0 atualizado."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "filial": "AK4GMovpEgPQ8XKLY2ZW7b0ydx96NR",
+                "est_atual": "S",
+                "nome": "teste 33",
+                "padrao_venda": "",
+                "padrao_compra": "",
+                "padrao_producao": "",
+                "estoque_real_vendas": "N",
+                "considerar_necessidade_compra": "S",
+                "ativo": "S"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "RBg5eryM0Qdp4XWB3Oj1E2qJkWZwNv",
+                "filial": "AK4GMovpEgPQ8XKLY2ZW7b0ydx96NR",
+                "est_atual": "S",
+                "nome": "teste 33",
+                "padrao_venda": "",
+                "padrao_compra": "",
+                "padrao_producao": "",
+                "estoque_real_vendas": "N",
+                "considerar_necessidade_compra": "S",
+                "ativo": "S",
+                "data_cadastro": "2023-01-19"
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Setor(s) RBg5eryM0Qdp4XWB3Oj1E2qJkWZwNv removido(s)."
+            }
+
+
+## Unidade de Medida [/unidade_medida/{?id}]
+
++ Parameters
+
+    + id: "Poev4VjMGJ0a53wK32x1dBEbZLzkqR" (string) - Identificação da unidade de medida.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "eMoaBNOR5pVbKXeRYz0qlmDkQ8j2AJ",
+                        "sigla": "MT",
+                        "descricao": "Metros",
+                        "sigla_unidade_tributaria": "KG",
+                        "descricao_unidade_tributaria": "Kilos",
+                        "tipo_medida": "METRO QUADRADP",
+                        "ativo": "S",
+                        "data_cadastro": "2023-01-03"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "eMoaBNOR5pVbKXeRYz0qlmDkQ8j2AJ",
+                "sigla": "MT",
+                "descricao": "Metros",
+                "sigla_unidade_tributaria": "KG",
+                "descricao_unidade_tributaria": "Kilos",
+                "tipo_medida": "METRO QUADRADP",
+                "ativo": "S",
+                "data_cadastro": "2023-01-03"
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "sigla": "MT",
+                "descricao": "Metros",
+                "sigla_unidade_tributaria": "KG",
+                "descricao_unidade_tributaria": "Kilos",
+                "tipo_medida": "METRO QUADRADP",
+                "ativo": "S"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Unidade de Medida eMoaBNOR5pVbKXeRYz0qlmDkQ8j2AJ atualizada."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "sigla": "MT",
+                "descricao": "Metros",
+                "sigla_unidade_tributaria": "KG",
+                "descricao_unidade_tributaria": "Kilos",
+                "tipo_medida": "METRO QUADRADP",
+                "ativo": "S"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "Poev4VjMGJ0a53wK32x1dBEbZLzkqR",
+                "sigla": "MT",
+                "descricao": "Metros",
+                "sigla_unidade_tributaria": "KG",
+                "descricao_unidade_tributaria": "Kilos",
+                "tipo_medida": "METRO QUADRADP",
+                "ativo": "S",
+                "data_cadastro": "2023-01-19"
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Unidade(s) de Medida Poev4VjMGJ0a53wK32x1dBEbZLzkqR removida(s)."
+            }
+
+
+## Fornecedor [/fornecedor/{?id}]
+
++ Parameters
+
+    + id: "NP9xq56ojryLQnkgdn0zvW2JpADVkG" (string) - Identificação do fornecedor.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "lZoPW5bKBwjV73MAr3M2r0eDvAQEL6",
+                        "razao_social": "LIBERALESSO COMERCIO DE CARNES EIRELI",
+                        "nome_fantasia": "PORCO E CIA",
+                        "fis_jur": "J",
+                        "cnpj": "33.011.314/0001-49",
+                        "regime_tribut": "S",
+                        "ativ_empr": "D",
+                        "data_cadastro": "2022-11-01",
+                        "ativo": "S",
+                        "contrib": "N",
+                        "inscricao": "ISENTO",
+                        "suframa": "",
+                        "telefone": "(43)03274-0242",
+                        "fax": "",
+                        "toll_free": "",
+                        "email": null,
+                        "celular": "",
+                        "para_consumo": "N",
+                        "endereco": "Rua Pavão",
+                        "numero": "",
+                        "complemento": "- de 910/911 a 1299/1300",
+                        "bairro": "Jardim Panorama",
+                        "cidade": "Arapongas",
+                        "estado": "PR",
+                        "pais": "1058",
+                        "cep": "86708-010",
+                        "cod_cidade_ibge": 4101507,
+                        "observacoes": "",
+                        "observacoes2": "",
+                        "atividade": 0,
+                        "centro_custo": 0,
+                        "rede_grupo": null,
+                        "qtde_copia_imprimir_faturamento": 0,
+                        "prazo_previsao_entrega_dias": 0,
+                        "cliente_copia_id": null,
+                        "email_compra_automatica": null,
+                        "prev_entrega_compra_automatica": 0,
+                        "forma_pgto_compra_automatica_id": null,
+                        "tipo_pgto_compra_automatica_id": null,
+                        "taf": 0,
+                        "regestadual": 0
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "lZoPW5bKBwjV73MAr3M2r0eDvAQEL6",
+                "razao_social": "LIBERALESSO COMERCIO DE CARNES EIRELI",
+                "nome_fantasia": "PORCO E CIA",
+                "fis_jur": "J",
+                "cnpj": "33.011.314/0001-49",
+                "regime_tribut": "S",
+                "ativ_empr": "D",
+                "data_cadastro": "2022-11-01",
+                "ativo": "S",
+                "contrib": "N",
+                "inscricao": "ISENTO",
+                "suframa": "",
+                "telefone": "(43)03274-0242",
+                "fax": "",
+                "toll_free": "",
+                "email": null,
+                "celular": "",
+                "para_consumo": "N",
+                "endereco": "Rua Pavão",
+                "numero": "",
+                "complemento": "- de 910/911 a 1299/1300",
+                "bairro": "Jardim Panorama",
+                "cidade": "Arapongas",
+                "estado": "PR",
+                "pais": "1058",
+                "cep": "86708-010",
+                "cod_cidade_ibge": 4101507,
+                "observacoes": "",
+                "observacoes2": "",
+                "atividade": 0,
+                "centro_custo": 0,
+                "rede_grupo": null,
+                "qtde_copia_imprimir_faturamento": 0,
+                "prazo_previsao_entrega_dias": 0,
+                "cliente_copia_id": null,
+                "email_compra_automatica": null,
+                "prev_entrega_compra_automatica": 0,
+                "forma_pgto_compra_automatica_id": null,
+                "tipo_pgto_compra_automatica_id": null,
+                "taf": 0,
+                "regestadual": 0
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "razao_social": "LIBERALESSO COMERCIO DE CARNES EIRELI",
+                "nome_fantasia": "PORCO E CIA",
+                "fis_jur": "J",
+                "cnpj": "33.011.314/0001-49",
+                "regime_tribut": "S",
+                "ativ_empr": "D",
+                "ativo": "S",
+                "contrib": "N",
+                "inscricao": "ISENTO",
+                "suframa": "",
+                "telefone": "(43)03274-0242",
+                "fax": "",
+                "toll_free": "",
+                "email": null,
+                "celular": "",
+                "para_consumo": "N",
+                "endereco": "Rua Pavão",
+                "numero": "",
+                "complemento": "- de 910/911 a 1299/1300",
+                "bairro": "Jardim Panorama",
+                "cidade": "Arapongas",
+                "estado": "PR",
+                "pais": "1058",
+                "cep": "86708-010",
+                "cod_cidade_ibge": 4101507,
+                "observacoes": "",
+                "observacoes2": "",
+                "atividade": 0,
+                "centro_custo": 0,
+                "rede_grupo": null,
+                "qtde_copia_imprimir_faturamento": 0,
+                "prazo_previsao_entrega_dias": 0,
+                "cliente_copia_id": null,
+                "email_compra_automatica": null,
+                "prev_entrega_compra_automatica": 0,
+                "forma_pgto_compra_automatica_id": null,
+                "tipo_pgto_compra_automatica_id": null,
+                "taf": 0,
+                "regestadual": 0
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Fornecedor lZoPW5bKBwjV73MAr3M2r0eDvAQEL6 atualizado."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "razao_social": "LIBERALESSO COMERCIO DE CARNES EIRELI",
+                "nome_fantasia": "PORCO E CIA",
+                "fis_jur": "J",
+                "cnpj": "33.011.314/0001-49",
+                "regime_tribut": "S",
+                "ativ_empr": "D",
+                "ativo": "S",
+                "contrib": "N",
+                "inscricao": "ISENTO",
+                "suframa": "",
+                "telefone": "(43)03274-0242",
+                "fax": "",
+                "toll_free": "",
+                "email": null,
+                "celular": "",
+                "para_consumo": "N",
+                "endereco": "Rua Pavão",
+                "numero": "",
+                "complemento": "- de 910/911 a 1299/1300",
+                "bairro": "Jardim Panorama",
+                "cidade": "Arapongas",
+                "estado": "PR",
+                "pais": "1058",
+                "cep": "86708-010",
+                "cod_cidade_ibge": 4101507,
+                "observacoes": "",
+                "observacoes2": "",
+                "atividade": 0,
+                "centro_custo": 0,
+                "rede_grupo": null,
+                "qtde_copia_imprimir_faturamento": 0,
+                "prazo_previsao_entrega_dias": 0,
+                "cliente_copia_id": null,
+                "email_compra_automatica": null,
+                "prev_entrega_compra_automatica": 0,
+                "forma_pgto_compra_automatica_id": null,
+                "tipo_pgto_compra_automatica_id": null,
+                "taf": 0,
+                "regestadual": 0
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "NP9xq56ojryLQnkgdn0zvW2JpADVkG",
+                "razao_social": "LIBERALESSO COMERCIO DE CARNES EIRELI",
+                "nome_fantasia": "PORCO E CIA",
+                "fis_jur": "J",
+                "cnpj": "33.011.314/0001-49",
+                "regime_tribut": "S",
+                "ativ_empr": "D",
+                "ativo": "S",
+                "contrib": "N",
+                "inscricao": "ISENTO",
+                "suframa": "",
+                "telefone": "(43)03274-0242",
+                "fax": "",
+                "toll_free": "",
+                "email": null,
+                "celular": "",
+                "para_consumo": "N",
+                "endereco": "Rua Pavão",
+                "numero": "",
+                "complemento": "- de 910/911 a 1299/1300",
+                "bairro": "Jardim Panorama",
+                "cidade": "Arapongas",
+                "estado": "PR",
+                "pais": "1058",
+                "cep": "86708-010",
+                "cod_cidade_ibge": 4101507,
+                "observacoes": "",
+                "observacoes2": "",
+                "atividade": 0,
+                "centro_custo": 0,
+                "rede_grupo": null,
+                "qtde_copia_imprimir_faturamento": 0,
+                "prazo_previsao_entrega_dias": 0,
+                "cliente_copia_id": null,
+                "email_compra_automatica": null,
+                "prev_entrega_compra_automatica": 0,
+                "forma_pgto_compra_automatica_id": null,
+                "tipo_pgto_compra_automatica_id": null,
+                "taf": 0,
+                "regestadual": 0,
+                "data_cadastro": "2023-01-19T00:00:00.000Z"
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Fornecedor(es) NP9xq56ojryLQnkgdn0zvW2JpADVkG removido(s)."
+            }
+
+
+## Produto [/produto/{?id}]
+
++ Parameters
+
+    + id: "r1eLd7M8NZqD345M1X9mJjE2pgwy0A" (string) - Identificação do produto.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "xgLWBRrV64bAnl9W23e8jkyPwJ5OoD",
+                        "grade": 0,
+                        "grupo": 4,
+                        "descricao": "WQRWQRWQRWQ",
+                        "descr_reduz": "RWQRWQRWQ",
+                        "num_fabricante": "RQWRWQRWQR",
+                        "num_original": "",
+                        "outro_cod": "RQRWRWQRWRWQ",
+                        "ult_fornecedor": 211,
+                        "ult_custo": "0.0000000",
+                        "custo_medio": "0.0000000",
+                        "data_cadastro": "2022-12-13",
+                        "data_recad": "2022-12-13",
+                        "data_lancamento": "1899-12-30",
+                        "aplicacao": {
+                            "type": "Buffer",
+                            "data": []
+                        },
+                        "indexado": "N",
+                        "peso": "4.0000",
+                        "destacar": "N",
+                        "categoria": 3,
+                        "estoque_min": "0.0000000",
+                        "garantia": 1,
+                        "volumes": "0.00",
+                        "tipo": 8,
+                        "lote_economico": "0.0000",
+                        "descricao_ecommerce": "RWQRWQRWQ",
+                        "informacao_html": {
+                            "type": "Buffer",
+                            "data": []
+                        },
+                        "observacoes1": "",
+                        "observacoes2": "",
+                        "observacoes3": "",
+                        "origem": "0",
+                        "produto_sem_gtin": "N",
+                        "contr_lote_serie": "N",
+                        "genero_id": null,
+                        "ativar_recursos_wms": "N",
+                        "class_fiscal": 1,
+                        "marca": 54,
+                        "subgrupo": 0,
+                        "ativar_dropship": "N",
+                        "ativo": "N"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "xgLWBRrV64bAnl9W23e8jkyPwJ5OoD",
+                "grade": 0,
+                "grupo": 4,
+                "descricao": "WQRWQRWQRWQ",
+                "descr_reduz": "RWQRWQRWQ",
+                "num_fabricante": "RQWRWQRWQR",
+                "num_original": "",
+                "outro_cod": "RQRWRWQRWRWQ",
+                "ult_fornecedor": 211,
+                "ult_custo": "0.0000000",
+                "custo_medio": "0.0000000",
+                "data_cadastro": "2022-12-13",
+                "data_recad": "2022-12-13",
+                "data_lancamento": "1899-12-30",
+                "aplicacao": {
+                    "type": "Buffer",
+                    "data": []
+                },
+                "indexado": "N",
+                "peso": "4.0000",
+                "destacar": "N",
+                "categoria": 3,
+                "estoque_min": "0.0000000",
+                "garantia": 1,
+                "volumes": "0.00",
+                "tipo": 8,
+                "lote_economico": "0.0000",
+                "descricao_ecommerce": "RWQRWQRWQ",
+                "informacao_html": {
+                    "type": "Buffer",
+                    "data": []
+                },
+                "observacoes1": "",
+                "observacoes2": "",
+                "observacoes3": "",
+                "origem": "0",
+                "produto_sem_gtin": "N",
+                "contr_lote_serie": "N",
+                "genero_id": null,
+                "ativar_recursos_wms": "N",
+                "class_fiscal": 1,
+                "marca": 54,
+                "subgrupo": 0,
+                "ativar_dropship": "N",
+                "ativo": "N",
+                "fotos_prods": []
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "grade": 0,
+                "grupo": 4,
+                "descricao": "WQRWQRWQRWQ",
+                "descr_reduz": "RWQRWQRWQ",
+                "num_fabricante": "RQWRWQRWQR",
+                "num_original": "",
+                "outro_cod": "RQRWRWQRWRWQ",
+                "ult_fornecedor": 211,
+                "ult_custo": "0.0000000",
+                "custo_medio": "0.0000000",
+                "data_recad": "2022-12-13",
+                "data_lancamento": "1899-12-30",
+                "aplicacao": "",
+                "indexado": "N",
+                "peso": "4.0000",
+                "destacar": "N",
+                "categoria": 3,
+                "estoque_min": "0.0000000",
+                "garantia": 1,
+                "volumes": "0.00",
+                "tipo": 8,
+                "lote_economico": "0.0000",
+                "descricao_ecommerce": "RWQRWQRWQ",
+                "informacao_html": "",
+                "observacoes1": "",
+                "observacoes2": "",
+                "observacoes3": "",
+                "origem": "0",
+                "produto_sem_gtin": "N",
+                "contr_lote_serie": "N",
+                "genero_id": null,
+                "ativar_recursos_wms": "N",
+                "class_fiscal": 1,
+                "marca": 54,
+                "subgrupo": 0,
+                "ativar_dropship": "N",
+                "ativo": "N"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Produto xgLWBRrV64bAnl9W23e8jkyPwJ5OoD atualizado."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "grade": 0,
+                "grupo": 4,
+                "descricao": "WQRWQRWQRWQ",
+                "descr_reduz": "RWQRWQRWQ",
+                "num_fabricante": "RQWRWQRWQR",
+                "num_original": "",
+                "outro_cod": "RQRWRWQRWRWQ",
+                "ult_fornecedor": 211,
+                "ult_custo": "0.0000000",
+                "custo_medio": "0.0000000",
+                "data_recad": "2022-12-13",
+                "data_lancamento": "1899-12-30",
+                "aplicacao": "",
+                "indexado": "N",
+                "peso": "4.0000",
+                "destacar": "N",
+                "categoria": 3,
+                "estoque_min": "0.0000000",
+                "garantia": 1,
+                "volumes": "0.00",
+                "tipo": 8,
+                "lote_economico": "0.0000",
+                "descricao_ecommerce": "RWQRWQRWQ",
+                "informacao_html": "",
+                "observacoes1": "",
+                "observacoes2": "",
+                "observacoes3": "",
+                "origem": "0",
+                "produto_sem_gtin": "N",
+                "contr_lote_serie": "N",
+                "genero_id": null,
+                "ativar_recursos_wms": "N",
+                "class_fiscal": 1,
+                "marca": 54,
+                "subgrupo": 0,
+                "ativar_dropship": "N",
+                "ativo": "N"
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "r1eLd7M8NZqD345M1X9mJjE2pgwy0A",
+                "grade": 0,
+                "grupo": 4,
+                "descricao": "WQRWQRWQRWQ",
+                "descr_reduz": "RWQRWQRWQ",
+                "num_fabricante": "RQWRWQRWQR",
+                "num_original": "",
+                "outro_cod": "RQRWRWQRWRWQ",
+                "ult_fornecedor": 211,
+                "ult_custo": "0.0000000",
+                "custo_medio": "0.0000000",
+                "data_recad": "2022-12-13",
+                "data_lancamento": "1899-12-30",
+                "aplicacao": "",
+                "indexado": "N",
+                "peso": "4.0000",
+                "destacar": "N",
+                "categoria": 3,
+                "estoque_min": "0.0000000",
+                "garantia": 1,
+                "volumes": "0.00",
+                "tipo": 8,
+                "lote_economico": "0.0000",
+                "descricao_ecommerce": "RWQRWQRWQ",
+                "informacao_html": "",
+                "observacoes1": "",
+                "observacoes2": "",
+                "observacoes3": "",
+                "origem": "0",
+                "produto_sem_gtin": "N",
+                "contr_lote_serie": "N",
+                "genero_id": null,
+                "ativar_recursos_wms": "N",
+                "class_fiscal": 1,
+                "marca": 54,
+                "subgrupo": 0,
+                "ativar_dropship": "N",
+                "ativo": "N",
+                "data_cadastro": "2023-01-19"
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Produto(s) r1eLd7M8NZqD345M1X9mJjE2pgwy0A removido(s)."
+            }
+
+
+## Produto Fotos [/produto/foto/{?id}]
+
++ Parameters
+
+    + id: "r1eLd7M8NZqD345M1X9mJjE2pgwy0A" (string) - Identificação do produto.
+    
+
+### Download [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (image/jpeg)
+
+
+### Upload [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+            Content-Disposition: form-data; name="image"
+
+    + Body 
+
+            data
+    
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "filename"
+            }
+
+
+## Colaborador [/colaborador/{?id}]
+
++ Parameters
+
+    + id: "ekRbEJ160Ax7jnRyAYVaZlQ28gNMd4" (string) - Identificação do colaborador.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "codigo": "8dBq19PrmoveKYj6QYM62yJQAbzGp5",
+                        "tipo": "F",
+                        "nome": "FLAVIA CAMILA GRUBISICH SCHIMIDT FREZZE",
+                        "apelido": "FLAVIA",
+                        "data_nasc": "1987-06-30",
+                        "endereco": "RUA POMBA VERDADEIRA",
+                        "numero": "512",
+                        "complemento": "",
+                        "bairro": "JARDIM PARANÁ",
+                        "cidade": "ARAPONGAS",
+                        "estado": "PR",
+                        "cep": "86702-845",
+                        "telefone": "(43)98493-9542",
+                        "celular": "(  )     -    ",
+                        "email": "",
+                        "cpf": "066.622.279-78",
+                        "rg": "ISENTO",
+                        "cod_cidade_ibge": 0,
+                        "cod_pais_ibge": "1058",
+                        "senha": "5a9e8e4bb84b8d79a250c259a7a7b132450d353b9a5b8a4ca72628b81cdbbc73",
+                        "ativo": "S",
+                        "acesso": "S",
+                        "supervisor": "N",
+                        "comissionado": "S",
+                        "data_cadastro": "2022-10-24",
+                        "data_ativacao": "2022-10-24",
+                        "idioma_sistema": "PORTUGUES_BRASIL",
+                        "centro_custo": 0,
+                        "setor": 0,
+                        "tipo_pedido": 0,
+                        "grupo_usuario_id": null,
+                        "departamento_id": null,
+                        "observacoes": {
+                            "type": "Buffer",
+                            "data": []
+                        }
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "8dBq19PrmoveKYj6QYM62yJQAbzGp5",
+                "tipo": "F",
+                "nome": "FLAVIA CAMILA GRUBISICH SCHIMIDT FREZZE",
+                "apelido": "FLAVIA",
+                "data_nasc": "1987-06-30",
+                "endereco": "RUA POMBA VERDADEIRA",
+                "numero": "512",
+                "complemento": "",
+                "bairro": "JARDIM PARANÁ",
+                "cidade": "ARAPONGAS",
+                "estado": "PR",
+                "cep": "86702-845",
+                "telefone": "(43)98493-9542",
+                "celular": "(  )     -    ",
+                "email": "",
+                "cpf": "066.622.279-78",
+                "rg": "ISENTO",
+                "cod_cidade_ibge": 0,
+                "cod_pais_ibge": "1058",
+                "senha": "5a9e8e4bb84b8d79a250c259a7a7b132450d353b9a5b8a4ca72628b81cdbbc73",
+                "ativo": "S",
+                "acesso": "S",
+                "supervisor": "N",
+                "comissionado": "S",
+                "data_cadastro": "2022-10-24",
+                "data_ativacao": "2022-10-24",
+                "idioma_sistema": "PORTUGUES_BRASIL",
+                "centro_custo": 0,
+                "setor": 0,
+                "tipo_pedido": 0,
+                "grupo_usuario_id": null,
+                "departamento_id": null,
+                "observacoes": {
+                    "type": "Buffer",
+                    "data": []
+                },
+                "permissoes": [
+                    {
+                        "codigo": 2388,
+                        "operacoes": "009.01",
+                        "colaborador": 8
+                    },
+                    {
+                        "codigo": 6024,
+                        "operacoes": "018.01",
+                        "colaborador": 8
+                    },
+                    {
+                        "codigo": 2390,
+                        "operacoes": "057.01",
+                        "colaborador": 8
+                    },
+                    {
+                        "codigo": 6022,
+                        "operacoes": "086.01",
+                        "colaborador": 8
+                    },
+                    {
+                        "codigo": 6023,
+                        "operacoes": "112.01",
+                        "colaborador": 8
+                    },
+                    {
+                        "codigo": 2389,
+                        "operacoes": "300.01",
+                        "colaborador": 8
+                    },
+                    {
+                        "codigo": 6026,
+                        "operacoes": "322.01",
+                        "colaborador": 8
+                    },
+                    {
+                        "codigo": 6025,
+                        "operacoes": "349.01",
+                        "colaborador": 8
+                    },
+                    {
+                        "codigo": 34973,
+                        "operacoes": "395.05",
+                        "colaborador": 8
+                    }
+                ]
+            }
+
+
+### Atualizar [PUT]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "tipo": "F",
+                "nome": "FLAVIA CAMILA GRUBISICH SCHIMIDT FREZZE",
+                "apelido": "FLAVIA",
+                "data_nasc": "1987-06-30",
+                "endereco": "RUA POMBA VERDADEIRA",
+                "numero": "512",
+                "complemento": "",
+                "bairro": "JARDIM PARANÁ",
+                "cidade": "ARAPONGAS",
+                "estado": "PR",
+                "cep": "86702-845",
+                "telefone": "(43)98493-9542",
+                "celular": "(  )     -    ",
+                "email": "",
+                "cpf": "066.622.279-78",
+                "rg": "ISENTO",
+                "cod_cidade_ibge": 0,
+                "cod_pais_ibge": "1058",
+                "senha": "Abc123!@#",
+                "ativo": "S",
+                "acesso": "S",
+                "supervisor": "N",
+                "comissionado": "S",
+                "data_ativacao": "2022-10-24",
+                "idioma_sistema": "PORTUGUES_BRASIL",
+                "centro_custo": 0,
+                "setor": 0,
+                "tipo_pedido": 0,
+                "grupo_usuario_id": null,
+                "departamento_id": null,
+                "observacoes": "ABC",
+                "permissoes": [
+                    {
+                        "operacoes": "002.01"
+                    },
+                    {
+                        "operacoes": "002.02"
+                    }
+                ]
+            }
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Colaborador 8dBq19PrmoveKYj6QYM62yJQAbzGp5 atualizado."
+            }
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "tipo": "F",
+                "nome": "FLAVIA CAMILA GRUBISICH SCHIMIDT FREZZE",
+                "apelido": "FLAVIA",
+                "data_nasc": "1987-06-30",
+                "endereco": "RUA POMBA VERDADEIRA",
+                "numero": "512",
+                "complemento": "",
+                "bairro": "JARDIM PARANÁ",
+                "cidade": "ARAPONGAS",
+                "estado": "PR",
+                "cep": "86702-845",
+                "telefone": "(43)98493-9542",
+                "celular": "(  )     -    ",
+                "email": "",
+                "cpf": "066.622.279-78",
+                "rg": "ISENTO",
+                "cod_cidade_ibge": 0,
+                "cod_pais_ibge": "1058",
+                "senha": "Abc123!@#",
+                "ativo": "S",
+                "acesso": "S",
+                "supervisor": "N",
+                "comissionado": "S",
+                "data_ativacao": "2022-10-24",
+                "idioma_sistema": "PORTUGUES_BRASIL",
+                "centro_custo": 0,
+                "setor": 0,
+                "tipo_pedido": 0,
+                "grupo_usuario_id": null,
+                "departamento_id": null,
+                "observacoes": "ABC",
+                "permissoes": [
+                    {
+                        "operacoes": "002.01"
+                    },
+                    {
+                        "operacoes": "002.02"
+                    }
+                ]
+            }
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "ekRbEJ160Ax7jnRyAYVaZlQ28gNMd4",
+                "tipo": "F",
+                "nome": "FLAVIA CAMILA GRUBISICH SCHIMIDT FREZZE",
+                "apelido": "FLAVIA",
+                "data_nasc": "1987-06-30",
+                "endereco": "RUA POMBA VERDADEIRA",
+                "numero": "512",
+                "complemento": "",
+                "bairro": "JARDIM PARANÁ",
+                "cidade": "ARAPONGAS",
+                "estado": "PR",
+                "cep": "86702-845",
+                "telefone": "(43)98493-9542",
+                "celular": "(  )     -    ",
+                "email": "",
+                "cpf": "066.622.279-78",
+                "rg": "ISENTO",
+                "cod_cidade_ibge": 0,
+                "cod_pais_ibge": "1058",
+                "senha": "e969fff7a9d795ae4fd4120b8547d29512e76d50764fd0c87178cdd0fd6dd42d",
+                "ativo": "S",
+                "acesso": "S",
+                "supervisor": "N",
+                "comissionado": "S",
+                "data_ativacao": "2022-10-24",
+                "idioma_sistema": "PORTUGUES_BRASIL",
+                "centro_custo": 0,
+                "setor": 0,
+                "tipo_pedido": 0,
+                "grupo_usuario_id": null,
+                "departamento_id": null,
+                "observacoes": "ABC",
+                "data_cadastro": "2023-01-19"
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Colaborador(s) ekRbEJ160Ax7jnRyAYVaZlQ28gNMd4 removido(s)."
+            }
+
+
+## Permissões [/permissoes/{?id}]
+
++ Parameters
+
+    + id: "Poev4VjMGJ0a53wK32x1dBEbZLzkqR" (string) - Identificação do colaborador ou, em caso de exclusão, da permissão.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            [
+                {
+                    "codigo": "zlV6Mg8wyBKj3DzVKYaE4QkdDrmxP9",
+                    "operacoes": "009.01",
+                    "colaborador": 8
+                }
+            ]
+
+
+### Inserir [POST]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+    + Body
+
+            {
+                "operacoes": "001.01",
+                "colaborador": 8
+            }
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "codigo": "oZ76x9JA5P4w32DOGYlLD0GWdBKOqp",
+                "operacoes": "001.01",
+                "colaborador": 8
+            }
+
+
+### Excluir [DELETE]
+
+ID obrigatório
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "message": "Permissão(ões) oZ76x9JA5P4w32DOGYlLD0GWdBKOqp removida(s)."
+            }
+
+
+## Permissões Módulo [/permissoes_modulo/{?id}]
+
++ Parameters
+
+    + id: "BKdlWNzRpo04j37vnZ75wMLQk98Vbm" (string) - Identificação do módulo.
+    
+
+### Listar [GET]
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "total": 123,
+                "data": [
+                    {
+                        "id": "BKdlWNzRpo04j37vnZ75wMLQk98Vbm",
+                        "nome": "Venda e FAturamento",
+                        "controlador_frontend": "/sales",
+                        "icone": "/login2/images/icons/icone1-50x50-branco.png",
+                        "icone_hover": "/login2/images/icons/icone1-50x50-azul.png"
+                    }
+                ]
+            }
+
+
++ Request JSON Message
+
+    + Headers
+
+            x-access-token: {jwt}
+
++ Response 201 (application/json)
+
+    + Body
+
+            {
+                "id": "BKdlWNzRpo04j37vnZ75wMLQk98Vbm",
+                "nome": "Venda e FAturamento",
+                "controlador_frontend": "/sales",
+                "icone": "/login2/images/icons/icone1-50x50-branco.png",
+                "icone_hover": "/login2/images/icons/icone1-50x50-azul.png",
+                "permissoes_items": [
+                    {
+                        "id": "BKdlWNzRpo04j37vnZ75wMLQk98Vbm",
+                        "modulo_id": 1,
+                        "nome": "Clientes",
+                        "descricao": "Clientes",
+                        "opcao": "001",
+                        "tipo": "menu",
+                        "controlador_frontend": "General/Clients",
+                        "metodo_frontend": "",
+                        "icone": "fa-user-plus",
+                        "created_at": "2022-11-08T14:13:54.000Z",
+                        "updated_at": null
+                    }
+                ]
+            }
+
+

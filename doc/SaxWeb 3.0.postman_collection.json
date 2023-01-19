@@ -1,0 +1,2755 @@
+{
+	"info": {
+		"_postman_id": "46f40388-8f92-4f1a-a8a8-20f55007b490",
+		"name": "SaxWeb 3.0",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Geral",
+			"item": [
+				{
+					"name": "Grupo",
+					"item": [
+						{
+							"name": "Grupo",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/grupo/G57bkwAEovK9rnO6oYN1MJeOgWaLxR",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"grupo",
+										"G57bkwAEovK9rnO6oYN1MJeOgWaLxR"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Grupo Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "\r\n    {\r\n        \"codigo\": \"G57bkwAEovK9rnO6oYN1MJeOgWaLxR\",\r\n        \"nome\": \"Notebook\",\r\n        \"ativo\": \"N\",\r\n        \"data_cadastro\": \"1899-12-30\"\r\n    }\r\n",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/grupo/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"grupo",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Grupo Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "\r\n    {\r\n        \"nome\": \"Notebook 2\",\r\n        \"ativo\": \"N\",\r\n        \"data_cadastro\": \"1899-12-30\"\r\n    }\r\n",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/grupo/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"grupo",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Grupo Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/grupo/payK5PqzdOej1YEmQYDLBJwZGokmM7",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"grupo",
+										"payK5PqzdOej1YEmQYDLBJwZGokmM7"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Redes e Grupos",
+					"item": [
+						{
+							"name": "Redes e Grupos Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"nome\": \"Teste 1\",\r\n    \"ativo\": \"S\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/rede_grupo/OjAoaWwxyq1RpXA43de6B5K0vbrk2N",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"rede_grupo",
+										"OjAoaWwxyq1RpXA43de6B5K0vbrk2N"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Redes e Grupos Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"nome\": \"Teste 1\",\r\n    \"ativo\": \"S\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/rede_grupo/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"rede_grupo",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Redes e Grupos Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/rede_grupo/8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"rede_grupo",
+										"8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Rede Grupo",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/rede_grupo/OjAoaWwxyq1RpXA43de6B5K0vbrk2N",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"rede_grupo",
+										"OjAoaWwxyq1RpXA43de6B5K0vbrk2N"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Classificação Fiscal",
+					"item": [
+						{
+							"name": "Classificação Fiscal",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/class_fiscal/7bmK8dqROx2gXr5pk3GjD1N9BlkvyW",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"class_fiscal",
+										"7bmK8dqROx2gXr5pk3GjD1N9BlkvyW"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Grupo de Usuário",
+					"item": [
+						{
+							"name": "Grupos de Usuários",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/grupo_usuario/8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"grupo_usuario",
+										"8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Grupos de Usuários Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"ativo\": \"S\",\r\n    \"descricao\": \"Teste permissões\",\r\n    \"permissoes\": [\r\n        \"001.01\",\r\n        \"001.02\"\r\n    ]\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/grupo_usuario/8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"grupo_usuario",
+										"8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Grupos de Usuários Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"ativo\": \"S\",\r\n    \"descricao\": \"Teste permissões\",\r\n    \"permissoes\": [\r\n        \"001.01\",\r\n        \"001.02\"\r\n    ]\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/grupo_usuario/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"grupo_usuario",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Grupos de Usuários Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/grupo_usuario/AK4GMovpEgPQ8XKLY2ZW7b0ydx96NR",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"grupo_usuario",
+										"AK4GMovpEgPQ8XKLY2ZW7b0ydx96NR"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Subgrupo",
+					"item": [
+						{
+							"name": "Subgrupo",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/subgrupo/rOxQdGwP15JzenpZbXjEA0vbMpRLql",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"subgrupo",
+										"rOxQdGwP15JzenpZbXjEA0vbMpRLql"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Subgrupo Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"cod_grupo\": \"AK4GMovpEgPQ8XKypn2ZW7b0ydx96N\",\r\n    \"codigo\": 32,\r\n    \"descricao\": \"Cozinha Completa\",\r\n    \"ativo\": \"N\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/subgrupo/rOxQdGwP15JzenpZbXjEA0vbMpRLql",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"subgrupo",
+										"rOxQdGwP15JzenpZbXjEA0vbMpRLql"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Subgrupo Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"cod_grupo\": \"AK4GMovpEgPQ8XKypn2ZW7b0ydx96N\",\r\n    \"codigo\": 32,\r\n    \"descricao\": \"Cozinha Completa\",\r\n    \"ativo\": \"N\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/subgrupo/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"subgrupo",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Subgrupo Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/subgrupo/GzlV6Mg8wyBKj3DEQXaE4QkdDrmxP9",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"subgrupo",
+										"GzlV6Mg8wyBKj3DEQXaE4QkdDrmxP9"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Marca",
+					"item": [
+						{
+							"name": "Marca",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/marca/NoZ76x9JA5P4w32xvYlLD0GWdBKOqp",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"marca",
+										"NoZ76x9JA5P4w32xvYlLD0GWdBKOqp"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Marca Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"descricao\": \"GURGEL\",\r\n    \"ativo\": \"S\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/marca/NoZ76x9JA5P4w32xvYlLD0GWdBKOqp",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"marca",
+										"NoZ76x9JA5P4w32xvYlLD0GWdBKOqp"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Marca Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"descricao\": \"GURGEL\",\r\n    \"ativo\": \"S\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/marca/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"marca",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Marca Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/marca/rOxQdGwP15JzenpVGXjEA0vbMpRLql",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"marca",
+										"rOxQdGwP15JzenpVGXjEA0vbMpRLql"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Categoria",
+					"item": [
+						{
+							"name": "Categoria Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"descricao\": \"Informática\",\r\n    \"ativo\": \"N\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/categoria/Dw65zjB0mPqV9YGaO3ZEK4RNrv1dMe",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"categoria",
+										"Dw65zjB0mPqV9YGaO3ZEK4RNrv1dMe"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Categoria Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"descricao\": \"Informática\",\r\n    \"ativo\": \"N\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/categoria/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"categoria",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Categoria Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/categoria/OjAoaWwxyq1RpXAaDXde6B5K0vbrk2",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"categoria",
+										"OjAoaWwxyq1RpXAaDXde6B5K0vbrk2"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Categoria",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/categoria/Dw65zjB0mPqV9YGaO3ZEK4RNrv1dMe",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"categoria",
+										"Dw65zjB0mPqV9YGaO3ZEK4RNrv1dMe"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Cliente",
+					"item": [
+						{
+							"name": "Cliente Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"tipo\": \"J\",\r\n    \"nome\": \"EVG TECNOLOGIA IOT LTDA\",\r\n    \"doc\": \"26.126.214/0001-00\",\r\n    \"ativo\": \"S\",\r\n    \"endereco\": \"RUA SÃO MATEUS\",\r\n    \"numero\": \"150\",\r\n    \"complemento\": \"\",\r\n    \"bairro\": \"PARQUE URUPÊS\",\r\n    \"cep\": \"37062-580\",\r\n    \"cidade\": \"VARGINHA\",\r\n    \"estado\": \"MG\",\r\n    \"pais\": \"1058\",\r\n    \"telefone\": \"(35)98437-2006\",\r\n    \"observacoes\": \"\",\r\n    \"obs_bancaria\": \"\",\r\n    \"obs_comercial1\": \"\",\r\n    \"obs_comercial2\": \"\",\r\n    \"obs_comercial3\": \"\",\r\n    \"obs_pessoal\": \"\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/cliente/Dw65zjB0mPqV9YGaO3ZEK4RNrv1dMe",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"cliente",
+										"Dw65zjB0mPqV9YGaO3ZEK4RNrv1dMe"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Cliente Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"tipo\": \"J\",\r\n    \"nome\": \"EVG TECNOLOGIA IOT LTDA\",\r\n    \"doc\": \"26.126.214/0001-00\",\r\n    \"ativo\": \"S\",\r\n    \"endereco\": \"RUA SÃO MATEUS\",\r\n    \"numero\": \"150\",\r\n    \"complemento\": \"\",\r\n    \"bairro\": \"PARQUE URUPÊS\",\r\n    \"cep\": \"37062-580\",\r\n    \"cidade\": \"VARGINHA\",\r\n    \"estado\": \"MG\",\r\n    \"pais\": \"1058\",\r\n    \"telefone\": \"(35)98437-2006\",\r\n    \"observacoes\": \"\",\r\n    \"obs_bancaria\": \"\",\r\n    \"obs_comercial1\": \"\",\r\n    \"obs_comercial2\": \"\",\r\n    \"obs_comercial3\": \"\",\r\n    \"obs_pessoal\": \"\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/cliente/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"cliente",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Cliente Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/cliente/daQGmLrJ5VqO3oAEaqY0DwylKjM4xW",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"cliente",
+										"daQGmLrJ5VqO3oAEaqY0DwylKjM4xW"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Cliente",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/cliente/JMj6W5zqGDvbXQbL5DYgkyml21Rao4",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"cliente",
+										"JMj6W5zqGDvbXQbL5DYgkyml21Rao4"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Tipo Pedido",
+					"item": [
+						{
+							"name": "Tipo Pedido Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"ativo\": \"S\",\r\n    \"descricao\": \"NEGOCIAÇÃO ESPECIAL\",\r\n    \"compras\": \"S\",\r\n    \"vendas\": \"N\",\r\n    \"dias_parcela_faturamento\": 0\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/tipo_pedido/OjAoaWwxyq1RpXA43de6B5K0vbrk2N",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"tipo_pedido",
+										"OjAoaWwxyq1RpXA43de6B5K0vbrk2N"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Tipo Pedido Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"ativo\": \"S\",\r\n    \"descricao\": \"NEGOCIAÇÃO ESPECIAL\",\r\n    \"compras\": \"S\",\r\n    \"vendas\": \"N\",\r\n    \"dias_parcela_faturamento\": 0\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/tipo_pedido/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"tipo_pedido",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Tipo Pedido Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/tipo_pedido/8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"tipo_pedido",
+										"8Wr9PbaJVkp0dn6VnMqOzGBo4EgmlA"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Tipo Pedido",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/tipo_pedido/OjAoaWwxyq1RpXA43de6B5K0vbrk2N",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"tipo_pedido",
+										"OjAoaWwxyq1RpXA43de6B5K0vbrk2N"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "Financeiro",
+			"item": [
+				{
+					"name": "Centro de Custo",
+					"item": [
+						{
+							"name": "Centro de Custo Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"nome\": \"Novo teste\",\r\n    \"ativo\": \"S\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/centro_custo/Kv7WpdANL2RbP3ZB34gG8mxzZqk1Mr",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"centro_custo",
+										"Kv7WpdANL2RbP3ZB34gG8mxzZqk1Mr"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Centro de Custo Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"nome\": \"Novo teste\",\r\n    \"ativo\": \"S\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/centro_custo/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"centro_custo",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Centro de Custo Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/centro_custo/Dw65zjB0mPqV9YG0nZEK4RNrv1dMeA",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"centro_custo",
+										"Dw65zjB0mPqV9YG0nZEK4RNrv1dMeA"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Centro de Custo",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/centro_custo/Kv7WpdANL2RbP3ZB34gG8mxzZqk1Mr",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"centro_custo",
+										"Kv7WpdANL2RbP3ZB34gG8mxzZqk1Mr"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Formas de Pagamento",
+					"item": [
+						{
+							"name": "Formas de Pagamento Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"descricao\": \"10/40 DIAS\",\r\n    \"desconto\": \"10.00\",\r\n    \"acrescimo\": \"5.00\",\r\n    \"desc_maximo\": \"30.00\",\r\n    \"num_parcelas\": 2,\r\n    \"intervalo\": 30,\r\n    \"dias_entrada\": 10,\r\n    \"prazo_medio\": \"25.00\",\r\n    \"ativo\": \"S\",\r\n    \"taxas\": [\r\n        {\r\n            \"tipo_rec\": 0,\r\n            \"taxa\": 0.1\r\n        }\r\n    ]\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/forma_pagamento/9EPp4RyGJkg723NEnOL5qmavZ16DBN",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"forma_pagamento",
+										"9EPp4RyGJkg723NEnOL5qmavZ16DBN"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Formas de Pagamento Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"descricao\": \"10/40 DIAS\",\r\n    \"desconto\": \"10.00\",\r\n    \"acrescimo\": \"5.00\",\r\n    \"desc_maximo\": \"30.00\",\r\n    \"num_parcelas\": 2,\r\n    \"intervalo\": 30,\r\n    \"dias_entrada\": 10,\r\n    \"prazo_medio\": \"25.00\",\r\n    \"ativo\": \"S\",\r\n    \"taxas\": [\r\n        {\r\n            \"tipo_rec\": \"5LrGMKE08a6OeYxAznjvZVWQ9b1gz2\",\r\n            \"taxa\": 0.1\r\n        }\r\n    ]\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/forma_pagamento/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"forma_pagamento",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Formas de Pagamento Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/centro_custo/Dw65zjB0mPqV9YG0nZEK4RNrv1dMeA",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"centro_custo",
+										"Dw65zjB0mPqV9YG0nZEK4RNrv1dMeA"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Formas de Pagamento",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/forma_pagamento/9EPp4RyGJkg723NEnOL5qmavZ16DBN",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"forma_pagamento",
+										"9EPp4RyGJkg723NEnOL5qmavZ16DBN"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Banco",
+					"item": [
+						{
+							"name": "Banco",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/banco/M41-5",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"banco",
+										"M41-5"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Plano Financeiro",
+					"item": [
+						{
+							"name": "Plano Financeiro",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/plano_financeiro/xw4OoaydARVMJnd5K3EZjKvg092b7Q",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"plano_financeiro",
+										"xw4OoaydARVMJnd5K3EZjKvg092b7Q"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Tipos de Recebimento",
+					"item": [
+						{
+							"name": "Tipo de Recebimento",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/tipo_recebimento/5LrGMKE08a6OeYxAznjvZVWQ9b1gz2",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"tipo_recebimento",
+										"5LrGMKE08a6OeYxAznjvZVWQ9b1gz2"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "Parâmero",
+			"item": [
+				{
+					"name": "Espaço usado",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "x-access-token",
+								"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+								"type": "default"
+							}
+						],
+						"url": {
+							"raw": "http://localhost:3000/espaco_usado/",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"espaco_usado",
+								""
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Empresa",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "x-access-token",
+								"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+								"type": "default"
+							}
+						],
+						"url": {
+							"raw": "http://localhost:3000/empresa/xw4OoaydARVMJnde3EZjKvg092b7QG",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"empresa",
+								"xw4OoaydARVMJnde3EZjKvg092b7QG"
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Compra",
+			"item": [
+				{
+					"name": "Departamento",
+					"item": [
+						{
+							"name": "Departamento Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"ativo\": \"S\",\r\n    \"descricao\": \"testedata\",\r\n    \"sincronizado\": 0\r\n}\r\n",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/departamento/Kv7WpdANL2RbP3ZB34gG8mxzZqk1Mr",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"departamento",
+										"Kv7WpdANL2RbP3ZB34gG8mxzZqk1Mr"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Departamento Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"ativo\": \"S\",\r\n    \"descricao\": \"testedata\",\r\n    \"sincronizado\": 0\r\n}\r\n",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/departamento/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"departamento",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Departamento Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/departamento/Dw65zjB0mPqV9YG0nZEK4RNrv1dMeA",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"departamento",
+										"Dw65zjB0mPqV9YG0nZEK4RNrv1dMeA"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Departamento",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/departamento/Kv7WpdANL2RbP3ZB34gG8mxzZqk1Mr",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"departamento",
+										"Kv7WpdANL2RbP3ZB34gG8mxzZqk1Mr"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Setor",
+					"item": [
+						{
+							"name": "Setor Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"filial\": \"AK4GMovpEgPQ8XKLY2ZW7b0ydx96NR\",\r\n    \"est_atual\": \"S\",\r\n    \"nome\": \"teste 33\",\r\n    \"padrao_venda\": \"\",\r\n    \"padrao_compra\": \"\",\r\n    \"padrao_producao\": \"\",\r\n    \"estoque_real_vendas\": \"N\",\r\n    \"considerar_necessidade_compra\": \"S\",\r\n    \"ativo\": \"S\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/setor/ELGx45ZavNVDJY9DXzBRO9MgjwmAK0",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"setor",
+										"ELGx45ZavNVDJY9DXzBRO9MgjwmAK0"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Setor Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"filial\": \"AK4GMovpEgPQ8XKLY2ZW7b0ydx96NR\",\r\n    \"est_atual\": \"S\",\r\n    \"nome\": \"teste 33\",\r\n    \"padrao_venda\": \"\",\r\n    \"padrao_compra\": \"\",\r\n    \"padrao_producao\": \"\",\r\n    \"estoque_real_vendas\": \"N\",\r\n    \"considerar_necessidade_compra\": \"S\",\r\n    \"ativo\": \"S\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/setor/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"setor",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Setor Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/setor/RBg5eryM0Qdp4XWB3Oj1E2qJkWZwNv",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"setor",
+										"RBg5eryM0Qdp4XWB3Oj1E2qJkWZwNv"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Setor",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/setor/ELGx45ZavNVDJY9DXzBRO9MgjwmAK0",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"setor",
+										"ELGx45ZavNVDJY9DXzBRO9MgjwmAK0"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Produto",
+					"item": [
+						{
+							"name": "Produto Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"grade\": 0,\r\n    \"grupo\": 4,\r\n    \"descricao\": \"WQRWQRWQRWQ\",\r\n    \"descr_reduz\": \"RWQRWQRWQ\",\r\n    \"num_fabricante\": \"RQWRWQRWQR\",\r\n    \"num_original\": \"\",\r\n    \"outro_cod\": \"RQRWRWQRWRWQ\",\r\n    \"ult_fornecedor\": 211,\r\n    \"ult_custo\": \"0.0000000\",\r\n    \"custo_medio\": \"0.0000000\",\r\n    \"data_recad\": \"2022-12-13\",\r\n    \"data_lancamento\": \"1899-12-30\",\r\n    \"aplicacao\": \"\",\r\n    \"indexado\": \"N\",\r\n    \"peso\": \"4.0000\",\r\n    \"destacar\": \"N\",\r\n    \"categoria\": 3,\r\n    \"estoque_min\": \"0.0000000\",\r\n    \"garantia\": 1,\r\n    \"volumes\": \"0.00\",\r\n    \"tipo\": 8,\r\n    \"lote_economico\": \"0.0000\",\r\n    \"descricao_ecommerce\": \"RWQRWQRWQ\",\r\n    \"informacao_html\": \"\",\r\n    \"observacoes1\": \"\",\r\n    \"observacoes2\": \"\",\r\n    \"observacoes3\": \"\",\r\n    \"origem\": \"0\",\r\n    \"produto_sem_gtin\": \"N\",\r\n    \"contr_lote_serie\": \"N\",\r\n    \"genero_id\": null,\r\n    \"ativar_recursos_wms\": \"N\",\r\n    \"class_fiscal\": 1,\r\n    \"marca\": 54,\r\n    \"subgrupo\": 0,\r\n    \"ativar_dropship\": \"N\",\r\n    \"ativo\": \"N\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/produto/xgLWBRrV64bAnl9W23e8jkyPwJ5OoD",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"produto",
+										"xgLWBRrV64bAnl9W23e8jkyPwJ5OoD"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Produto Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"grade\": 0,\r\n    \"grupo\": 4,\r\n    \"descricao\": \"WQRWQRWQRWQ\",\r\n    \"descr_reduz\": \"RWQRWQRWQ\",\r\n    \"num_fabricante\": \"RQWRWQRWQR\",\r\n    \"num_original\": \"\",\r\n    \"outro_cod\": \"RQRWRWQRWRWQ\",\r\n    \"ult_fornecedor\": 211,\r\n    \"ult_custo\": \"0.0000000\",\r\n    \"custo_medio\": \"0.0000000\",\r\n    \"data_recad\": \"2022-12-13\",\r\n    \"data_lancamento\": \"1899-12-30\",\r\n    \"aplicacao\": \"\",\r\n    \"indexado\": \"N\",\r\n    \"peso\": \"4.0000\",\r\n    \"destacar\": \"N\",\r\n    \"categoria\": 3,\r\n    \"estoque_min\": \"0.0000000\",\r\n    \"garantia\": 1,\r\n    \"volumes\": \"0.00\",\r\n    \"tipo\": 8,\r\n    \"lote_economico\": \"0.0000\",\r\n    \"descricao_ecommerce\": \"RWQRWQRWQ\",\r\n    \"informacao_html\": \"\",\r\n    \"observacoes1\": \"\",\r\n    \"observacoes2\": \"\",\r\n    \"observacoes3\": \"\",\r\n    \"origem\": \"0\",\r\n    \"produto_sem_gtin\": \"N\",\r\n    \"contr_lote_serie\": \"N\",\r\n    \"genero_id\": null,\r\n    \"ativar_recursos_wms\": \"N\",\r\n    \"class_fiscal\": 1,\r\n    \"marca\": 54,\r\n    \"subgrupo\": 0,\r\n    \"ativar_dropship\": \"N\",\r\n    \"ativo\": \"N\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/produto/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"produto",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Produto Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/produto/r1eLd7M8NZqD345M1X9mJjE2pgwy0A",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"produto",
+										"r1eLd7M8NZqD345M1X9mJjE2pgwy0A"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Produto",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/produto/xgLWBRrV64bAnl9W23e8jkyPwJ5OoD",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"produto",
+										"xgLWBRrV64bAnl9W23e8jkyPwJ5OoD"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Produto Foto",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/produto/foto/xgLWBRrV64bAnl9W23e8jkyPwJ5OoD",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"produto",
+										"foto",
+										"xgLWBRrV64bAnl9W23e8jkyPwJ5OoD"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Fornecedor",
+					"item": [
+						{
+							"name": "Fornecedor Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"razao_social\": \"LIBERALESSO COMERCIO DE CARNES EIRELI\",\r\n    \"nome_fantasia\": \"PORCO E CIA\",\r\n    \"fis_jur\": \"J\",\r\n    \"cnpj\": \"33.011.314/0001-49\",\r\n    \"regime_tribut\": \"S\",\r\n    \"ativ_empr\": \"D\",\r\n    \"ativo\": \"S\",\r\n    \"contrib\": \"N\",\r\n    \"inscricao\": \"ISENTO\",\r\n    \"suframa\": \"\",\r\n    \"telefone\": \"(43)03274-0242\",\r\n    \"fax\": \"\",\r\n    \"toll_free\": \"\",\r\n    \"email\": null,\r\n    \"celular\": \"\",\r\n    \"para_consumo\": \"N\",\r\n    \"endereco\": \"Rua Pavão\",\r\n    \"numero\": \"\",\r\n    \"complemento\": \"- de 910/911 a 1299/1300\",\r\n    \"bairro\": \"Jardim Panorama\",\r\n    \"cidade\": \"Arapongas\",\r\n    \"estado\": \"PR\",\r\n    \"pais\": \"1058\",\r\n    \"cep\": \"86708-010\",\r\n    \"cod_cidade_ibge\": 4101507,\r\n    \"observacoes\": \"\",\r\n    \"observacoes2\": \"\",\r\n    \"atividade\": 0,\r\n    \"centro_custo\": 0,\r\n    \"rede_grupo\": null,\r\n    \"qtde_copia_imprimir_faturamento\": 0,\r\n    \"prazo_previsao_entrega_dias\": 0,\r\n    \"cliente_copia_id\": null,\r\n    \"email_compra_automatica\": null,\r\n    \"prev_entrega_compra_automatica\": 0,\r\n    \"forma_pgto_compra_automatica_id\": null,\r\n    \"tipo_pgto_compra_automatica_id\": null,\r\n    \"taf\": 0,\r\n    \"regestadual\": 0\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/fornecedor/lZoPW5bKBwjV73MAr3M2r0eDvAQEL6",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"fornecedor",
+										"lZoPW5bKBwjV73MAr3M2r0eDvAQEL6"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Fornecedor Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"razao_social\": \"LIBERALESSO COMERCIO DE CARNES EIRELI\",\r\n    \"nome_fantasia\": \"PORCO E CIA\",\r\n    \"fis_jur\": \"J\",\r\n    \"cnpj\": \"33.011.314/0001-49\",\r\n    \"regime_tribut\": \"S\",\r\n    \"ativ_empr\": \"D\",\r\n    \"ativo\": \"S\",\r\n    \"contrib\": \"N\",\r\n    \"inscricao\": \"ISENTO\",\r\n    \"suframa\": \"\",\r\n    \"telefone\": \"(43)03274-0242\",\r\n    \"fax\": \"\",\r\n    \"toll_free\": \"\",\r\n    \"email\": null,\r\n    \"celular\": \"\",\r\n    \"para_consumo\": \"N\",\r\n    \"endereco\": \"Rua Pavão\",\r\n    \"numero\": \"\",\r\n    \"complemento\": \"- de 910/911 a 1299/1300\",\r\n    \"bairro\": \"Jardim Panorama\",\r\n    \"cidade\": \"Arapongas\",\r\n    \"estado\": \"PR\",\r\n    \"pais\": \"1058\",\r\n    \"cep\": \"86708-010\",\r\n    \"cod_cidade_ibge\": 4101507,\r\n    \"observacoes\": \"\",\r\n    \"observacoes2\": \"\",\r\n    \"atividade\": 0,\r\n    \"centro_custo\": 0,\r\n    \"rede_grupo\": null,\r\n    \"qtde_copia_imprimir_faturamento\": 0,\r\n    \"prazo_previsao_entrega_dias\": 0,\r\n    \"cliente_copia_id\": null,\r\n    \"email_compra_automatica\": null,\r\n    \"prev_entrega_compra_automatica\": 0,\r\n    \"forma_pgto_compra_automatica_id\": null,\r\n    \"tipo_pgto_compra_automatica_id\": null,\r\n    \"taf\": 0,\r\n    \"regestadual\": 0\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/fornecedor/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"fornecedor",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Fornecedor Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/fornecedor/NP9xq56ojryLQnkgdn0zvW2JpADVkG",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"fornecedor",
+										"NP9xq56ojryLQnkgdn0zvW2JpADVkG"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Fornecedor",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/fornecedor/lZoPW5bKBwjV73MAr3M2r0eDvAQEL6",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"fornecedor",
+										"lZoPW5bKBwjV73MAr3M2r0eDvAQEL6"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Unidade de Medida",
+					"item": [
+						{
+							"name": "Uidade de medida Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"sigla\": \"MT\",\r\n    \"descricao\": \"Metros\",\r\n    \"sigla_unidade_tributaria\": \"KG\",\r\n    \"descricao_unidade_tributaria\": \"Kilos\",\r\n    \"tipo_medida\": \"METRO QUADRADP\",\r\n    \"ativo\": \"S\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/unidade_medida/eMoaBNOR5pVbKXeRYz0qlmDkQ8j2AJ",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"unidade_medida",
+										"eMoaBNOR5pVbKXeRYz0qlmDkQ8j2AJ"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Uidade de medida Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"sigla\": \"MT\",\r\n    \"descricao\": \"Metros\",\r\n    \"sigla_unidade_tributaria\": \"KG\",\r\n    \"descricao_unidade_tributaria\": \"Kilos\",\r\n    \"tipo_medida\": \"METRO QUADRADP\",\r\n    \"ativo\": \"S\"\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/unidade_medida/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"unidade_medida",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Uidade de medida Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/unidade_medida/Poev4VjMGJ0a53wK32x1dBEbZLzkqR",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"unidade_medida",
+										"Poev4VjMGJ0a53wK32x1dBEbZLzkqR"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Uidade de medida",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/unidade_medida/eMoaBNOR5pVbKXeRYz0qlmDkQ8j2AJ",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"unidade_medida",
+										"eMoaBNOR5pVbKXeRYz0qlmDkQ8j2AJ"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "Venda",
+			"item": [
+				{
+					"name": "Colaborador",
+					"item": [
+						{
+							"name": "Colaborador Atualizar",
+							"request": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"tipo\": \"F\",\r\n    \"nome\": \"FLAVIA CAMILA GRUBISICH SCHIMIDT FREZZE\",\r\n    \"apelido\": \"FLAVIA\",\r\n    \"data_nasc\": \"1987-06-30\",\r\n    \"endereco\": \"RUA POMBA VERDADEIRA\",\r\n    \"numero\": \"512\",\r\n    \"complemento\": \"\",\r\n    \"bairro\": \"JARDIM PARANÁ\",\r\n    \"cidade\": \"ARAPONGAS\",\r\n    \"estado\": \"PR\",\r\n    \"cep\": \"86702-845\",\r\n    \"telefone\": \"(43)98493-9542\",\r\n    \"celular\": \"(  )     -    \",\r\n    \"email\": \"\",\r\n    \"cpf\": \"066.622.279-78\",\r\n    \"rg\": \"ISENTO\",\r\n    \"cod_cidade_ibge\": 0,\r\n    \"cod_pais_ibge\": \"1058\",\r\n    \"senha\": \"Abc123!@#\",\r\n    \"ativo\": \"S\",\r\n    \"acesso\": \"S\",\r\n    \"supervisor\": \"N\",\r\n    \"comissionado\": \"S\",\r\n    \"data_ativacao\": \"2022-10-24\",\r\n    \"idioma_sistema\": \"PORTUGUES_BRASIL\",\r\n    \"centro_custo\": 0,\r\n    \"setor\": 0,\r\n    \"tipo_pedido\": 0,\r\n    \"grupo_usuario_id\": null,\r\n    \"departamento_id\": null,\r\n    \"observacoes\": \"ABC\",\r\n    \"permissoes\": [\r\n        {\r\n            \"operacoes\": \"002.01\"\r\n        },\r\n        {\r\n            \"operacoes\": \"002.02\"\r\n        }\r\n    ]\r\n}\r\n",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/colaborador/8dBq19PrmoveKYj6QYM62yJQAbzGp5",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"colaborador",
+										"8dBq19PrmoveKYj6QYM62yJQAbzGp5"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Colaborador Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"tipo\": \"F\",\r\n    \"nome\": \"FLAVIA CAMILA GRUBISICH SCHIMIDT FREZZE\",\r\n    \"apelido\": \"FLAVIA\",\r\n    \"data_nasc\": \"1987-06-30\",\r\n    \"endereco\": \"RUA POMBA VERDADEIRA\",\r\n    \"numero\": \"512\",\r\n    \"complemento\": \"\",\r\n    \"bairro\": \"JARDIM PARANÁ\",\r\n    \"cidade\": \"ARAPONGAS\",\r\n    \"estado\": \"PR\",\r\n    \"cep\": \"86702-845\",\r\n    \"telefone\": \"(43)98493-9542\",\r\n    \"celular\": \"(  )     -    \",\r\n    \"email\": \"\",\r\n    \"cpf\": \"066.622.279-78\",\r\n    \"rg\": \"ISENTO\",\r\n    \"cod_cidade_ibge\": 0,\r\n    \"cod_pais_ibge\": \"1058\",\r\n    \"senha\": \"Abc123!@#\",\r\n    \"ativo\": \"S\",\r\n    \"acesso\": \"S\",\r\n    \"supervisor\": \"N\",\r\n    \"comissionado\": \"S\",\r\n    \"data_ativacao\": \"2022-10-24\",\r\n    \"idioma_sistema\": \"PORTUGUES_BRASIL\",\r\n    \"centro_custo\": 0,\r\n    \"setor\": 0,\r\n    \"tipo_pedido\": 0,\r\n    \"grupo_usuario_id\": null,\r\n    \"departamento_id\": null,\r\n    \"observacoes\": \"ABC\",\r\n    \"permissoes\": [\r\n        {\r\n            \"operacoes\": \"002.01\"\r\n        },\r\n        {\r\n            \"operacoes\": \"002.02\"\r\n        }\r\n    ]\r\n}\r\n",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/colaborador/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"colaborador",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Colaborador Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/colaborador/ekRbEJ160Ax7jnRyAYVaZlQ28gNMd4",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"colaborador",
+										"ekRbEJ160Ax7jnRyAYVaZlQ28gNMd4"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Colaborador",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/colaborador/8dBq19PrmoveKYj6QYM62yJQAbzGp5",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"colaborador",
+										"8dBq19PrmoveKYj6QYM62yJQAbzGp5"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Permissões",
+					"item": [
+						{
+							"name": "Permissões Inserir",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"operacoes\": \"001.01\",\r\n    \"colaborador\": 8\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/permissoes/",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"permissoes",
+										""
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Permissões Excluir",
+							"request": {
+								"method": "DELETE",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+										"type": "default"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/permissoes/oZ76x9JA5P4w32DOGYlLD0GWdBKOqp",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"permissoes",
+										"oZ76x9JA5P4w32DOGYlLD0GWdBKOqp"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Colaborador",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/colaborador/8dBq19PrmoveKYj6QYM62yJQAbzGp5",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"colaborador",
+										"8dBq19PrmoveKYj6QYM62yJQAbzGp5"
+									]
+								}
+							},
+							"response": []
+						},
+						{
+							"name": "Permissões",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/permissoes/8dBq19PrmoveKYj6QYM62yJQAbzGp5",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"permissoes",
+										"8dBq19PrmoveKYj6QYM62yJQAbzGp5"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				},
+				{
+					"name": "Permissões Módulo",
+					"item": [
+						{
+							"name": "Permissões Módulo",
+							"request": {
+								"method": "GET",
+								"header": [
+									{
+										"key": "x-access-token",
+										"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0",
+										"type": "default"
+									}
+								],
+								"url": {
+									"raw": "http://localhost:3000/permissoes_modulo/BKdlWNzRpo04j37vnZ75wMLQk98Vbm",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"permissoes_modulo",
+										"BKdlWNzRpo04j37vnZ75wMLQk98Vbm"
+									]
+								}
+							},
+							"response": []
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "Alterar Senha",
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "x-access-token",
+						"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzQwNjE0MzZ9.RmPZaO6MBjnDpg6ZMBACexdx7kxPnEDc2KJ7MZGNewU",
+						"type": "default"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\r\n    \"senha\":\"$Person!#@$56\",\r\n    \"senha_antiga\": \"1234\"\r\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "http://localhost:3000/auth/alt_senha",
+					"protocol": "http",
+					"host": [
+						"localhost"
+					],
+					"port": "3000",
+					"path": [
+						"auth",
+						"alt_senha"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Autenticar",
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "x-access-token",
+						"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwiaWF0IjoxNjYzMzUwMDAwfQ.NcQFqL7YiCIpqW2t6pBYTkIag97DYWa1c2GLgHGVlLE",
+						"type": "default",
+						"disabled": true
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\r\n    \"usuario\":\"DEISE\",\r\n    \"senha\":\"Person!#@$56\"\r\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "http://localhost:3000/auth",
+					"protocol": "http",
+					"host": [
+						"localhost"
+					],
+					"port": "3000",
+					"path": [
+						"auth"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Permissões do usuário",
+			"protocolProfileBehavior": {
+				"disableBodyPruning": true
+			},
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "x-access-token",
+						"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzQwNjE0MzZ9.RmPZaO6MBjnDpg6ZMBACexdx7kxPnEDc2KJ7MZGNewU",
+						"type": "default"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\r\n    \"usuario\":\"DEISE\",\r\n    \"senha\":\"123456\"\r\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "http://localhost:3000/auth",
+					"protocol": "http",
+					"host": [
+						"localhost"
+					],
+					"port": "3000",
+					"path": [
+						"auth"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Módulos d usuário",
+			"protocolProfileBehavior": {
+				"disableBodyPruning": true
+			},
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "x-access-token",
+						"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzQwNjE0MzZ9.RmPZaO6MBjnDpg6ZMBACexdx7kxPnEDc2KJ7MZGNewU",
+						"type": "default"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "http://localhost:3000/auth/modulos",
+					"protocol": "http",
+					"host": [
+						"localhost"
+					],
+					"port": "3000",
+					"path": [
+						"auth",
+						"modulos"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Itens do usuário",
+			"protocolProfileBehavior": {
+				"disableBodyPruning": true
+			},
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "x-access-token",
+						"value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzQwNjE0MzZ9.RmPZaO6MBjnDpg6ZMBACexdx7kxPnEDc2KJ7MZGNewU",
+						"type": "default"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\r\n    \"usuario\":\"DEISE\",\r\n    \"senha\":\"123456\"\r\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "http://localhost:3000/auth/itens/asd",
+					"protocol": "http",
+					"host": [
+						"localhost"
+					],
+					"port": "3000",
+					"path": [
+						"auth",
+						"itens",
+						"asd"
+					]
+				}
+			},
+			"response": []
+		}
+	]
+}

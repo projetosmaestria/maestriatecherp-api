@@ -4,6 +4,16 @@ const TiporecFpgto = require('../../models/financeiro/tiporec_fpgto');
 const helper = require('../../utils/helper.util');
 const db_principal = require('../../databases/principal');
 
+function PrazoMedio(dias_entrada, parcelas, intervalo_parcelas){
+    let dias = []
+    dias.push(dias_entrada)
+    for(let i = 0; i < parcelas-1; i++){
+        dias.push(dias[dias.length-1]+intervalo_parcelas)
+    }
+
+    return dias.reduce((a,b) => a + b) / parcelas
+}
+
 module.exports.index = async function (req, res) {
 	if (typeof req.query.offset === 'undefined') {
 		var offset = 0;
@@ -107,8 +117,8 @@ module.exports.create = async function (req, res) {
 	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
 
 	const { taxas, ...data } = req.body;
-
-	const forma_pgto = await FormaPgto.create(req.body)
+	
+	const forma_pgto = await FormaPgto.create(data)
 		.then(result => {
 			return result;
 		})
@@ -117,7 +127,7 @@ module.exports.create = async function (req, res) {
 				message: err.message
 			});
 		});
-
+	
 	if (forma_pgto != null && taxas !== undefined) {
 		for (var i = 0; i < taxas.length; i++) {
 			var taxa = taxas[i];
@@ -142,33 +152,40 @@ module.exports.update = async function (req, res) {
 		});
 	}
 
-	const forma_pgto = await foundItem.update(req.body) //data
-		.then(num => {
-			if (num) {
-				return num;
-			} else {
-				res.send({
-					message: `Forma de pagamento ${id} não foi encontrada ou algum dado n�o p�de ser alterado!`
+	if(PrazoMedio(data.dias_entrada, data.num_parcelas, data.intervalo)){
+		const forma_pgto = await foundItem.update(data)
+			.then(num => {
+				if (num) {
+					res.send({
+						message: `Forma de pagamento ${id} atualizada.`
+					});
+				} else {
+					res.send({
+						message: `Forma de pagamento ${id} não foi encontrada ou algum dado não pôde ser alterado!`
+					});
+				}
+			})
+			.catch(err => {
+				res.status(500).send({
+					message: "Erro na atualização da forma de pagamento " + id
 				});
-			}
-		})
-		.catch(err => {
-			res.status(500).send({
-				message: "Erro na atualiza��o da forma de pagamento " + id
 			});
-		});
 
-	await TiporecFpgto.destroy({ where: { forma_pgto: helper.verificarDecodificarPk(id) } });
+		await TiporecFpgto.destroy({ where: { forma_pgto: helper.verificarDecodificarPk(id) } });
 
-	if (forma_pgto && taxas !== undefined) {
-		for (var i = 0; i < taxas.length; i++) {
-			var taxa = taxas[i];
-			taxa.tipo_rec = helper.verificarDecodificarPk(taxa.tipo_rec);
-			taxa.forma_pgto = hashids.decode(id);
-			console.log(taxa)
-			await TiporecFpgto.create(taxa);
+		if (forma_pgto && taxas !== undefined) {
+			for (var i = 0; i < taxas.length; i++) {
+				var taxa = taxas[i];
+				taxa.tipo_rec = helper.verificarDecodificarPk(taxa.tipo_rec);
+				taxa.forma_pgto = hashids.decode(id);
+				await TiporecFpgto.create(taxa);
+			}
+			res.json(forma_pgto);
 		}
-		res.json(forma_pgto);
+	}else{
+		res.send({
+			message: `Prazo Médio inválido`
+		});
 	}
 }
 

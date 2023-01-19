@@ -90,7 +90,7 @@ module.exports.create = async function(req, res) {
 			});
 		//}
 	});
-
+	
 	ProdutoSetor.bulkCreate(bulk_produtos)
 		.then(function (response) {
 			res.json(setor);

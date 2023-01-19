@@ -228,11 +228,11 @@ const Produto = database.define('cad_prod', {
     }
 })
 
-// Produto.hasMany(UnidadeProduto, { foreignKey: "produto", as: "unidade_produto" });
+Produto.hasMany(UnidadeProduto, { foreignKey: "produto", as: "unidade_produto" });
 
-// UnidadeProduto.belongsTo(Produto, {
-//     foreignKey: "produto"
-// });
+UnidadeProduto.belongsTo(Produto, {
+    foreignKey: "produto"
+});
 
 Produto.hasMany(FotoProduto, { foreignKey: "produto" });
 

@@ -69,7 +69,12 @@ const TipoReceb = database.define('tip_rece', {
         allowNull: false,
         defaultValue: 'S',
         field: 'ATIVO'
-    }
+    },
+    data_cadastro: {
+        type: Sequelize.DATEONLY,
+        allowNull: false,
+        field: 'DATA_CADASTRO'
+    },
 })
 
 module.exports = TipoReceb;

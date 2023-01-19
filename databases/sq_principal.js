@@ -5,16 +5,17 @@ const sequelize = new Sequelize(
     process.env.DB_PASSWORD, 
     { 
         dialect: 'mysql', 
+        logging: false,
         host: process.env.DB_HOST, 
         define: { 
             timestamps: false, 
             freezeTableName: true 
         }, 
-        dialectOptions: { 
-            options: { 
-                requestTimeout: 3000 
-            } 
-        }, 
+        // dialectOptions: { 
+        //     options: { 
+        //         requestTimeout: 3000 
+        //     } 
+        // }, 
         pool: { 
             max: 3, 
             min: 0, 

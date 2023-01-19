@@ -26,5 +26,4 @@ const Permissoes = database.define('permissoes', {
     }
 })
 
-
 module.exports = Permissoes;

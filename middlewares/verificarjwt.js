@@ -7,7 +7,6 @@ module.exports = function (req, res, next) {
         if (err) return res.status(500).json({ auth: false, message: 'Falha na autenticação do token.' });
 
         // se tudo estiver ok, salva no request para uso posterior
-        console.log(decoded.codigo)
         req.userId = decoded.codigo;
         next();
     });

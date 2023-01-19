@@ -5,21 +5,24 @@ const ParamNFe = require('../../models/parametro/param_nfe');
 const ParamNFSe = require('../../models/parametro/param_nfse');
 const Parametros = require('../../models/parametro/parametros');
 
-const getAllFiles = function(dirPath, arrayOfFiles, recursive) {
-    files = fs.readdirSync(dirPath)
-  
-    arrayOfFiles = arrayOfFiles
+const getAllFiles = (dirPath, aof, recursive) => {
     
-    if(files.length > 0){
-        files.forEach(function(file) {
-            if (fs.statSync(dirPath + "/" + file).isDirectory()) {
-                if(recursive){
-                    arrayOfFiles = getAllFiles(dirPath + "/" + file, arrayOfFiles, recursive)
+    arrayOfFiles = aof
+    
+    if(fs.existsSync(dirPath)){
+        files = fs.readdirSync(dirPath)
+
+        if(files.length > 0){
+            files.forEach(function(file) {
+                if (fs.statSync(dirPath + "/" + file).isDirectory()) {
+                    if(recursive){
+                        arrayOfFiles = getAllFiles(dirPath + "/" + file, aof, recursive)
+                    }
+                } else {
+                    arrayOfFiles.push(path.join(__dirname, dirPath, file))
                 }
-            } else {
-                arrayOfFiles.push(path.join(__dirname, dirPath, file))
-            }
-        })
+            })
+        }
     }
     
     return arrayOfFiles
@@ -44,7 +47,7 @@ async function GetSize(obj, default_folder, recursive = true){
             folders.push(process.env.PASTA_SAX + '/' + default_folder[i])
         }
     }
-    
+
     for(let i = 0; i < folders.length; i++){
         const arrayOfFiles = getAllFiles(folders[i], [], recursive)
         if(arrayOfFiles.length > 0){

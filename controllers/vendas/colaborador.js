@@ -73,12 +73,6 @@ module.exports.create = async function(req, res) {
 
 	if(auth.validaSenha(req.body.senha)){
 		req.body.senha = createHash('sha256').update(req.body.senha).digest('hex');
-		
-		// let senha_sha256 = createHash('sha256').update(req.body.senha).digest('hex');
-		// let senha_md5 = createHash('md5').update(senha_sha256).digest('hex');
-
-		// const senha_hid = new Hashids(senha_md5);
-		// req.body.senha = senha_hid.encode(senha_sha256);
 	}else{
 		return res.status(500).send({message:'Senha fora do padrão aceito'});
 	}
@@ -86,11 +80,13 @@ module.exports.create = async function(req, res) {
 	const colaborador = await Colaborador.create(req.body);
 
 	// Permissões
-	for(let i = 0; i < req.body.permissoes.length; i++){
-		Permissoes.create({
-			operacoes: req.body.permissoes[i],
-			colaborador: helper.verificarDecodificarPk(colaborador.codigo)
-		})
+	if(req.body.permissoes != undefined){
+		for(let i = 0; i < req.body.permissoes.length; i++){
+			Permissoes.create({
+				operacoes: req.body.permissoes[i],
+				colaborador: helper.verificarDecodificarPk(colaborador.codigo)
+			})
+		}
 	}
 
 	res.json(colaborador);
@@ -118,18 +114,20 @@ module.exports.update = async function(req, res) {
 
 
 	// Permissões
-	Permissoes.destroy({
-		where: {
-			operacoes: { [Op.in]: req.body.permissoes },
-			colaborador: helper.verificarDecodificarPk(foundItem.codigo)
-		} 
-	})
-
-	for(let i = 0; i < req.body.permissoes.length; i++){
-		Permissoes.create({
-			operacoes: req.body.permissoes[i],
-			colaborador: helper.verificarDecodificarPk(colaborador.codigo)
+	if(req.body.permissoes != undefined){
+		Permissoes.destroy({
+			where: {
+				operacoes: { [Op.in]: req.body.permissoes },
+				colaborador: helper.verificarDecodificarPk(foundItem.codigo)
+			} 
 		})
+
+		for(let i = 0; i < req.body.permissoes.length; i++){
+			Permissoes.create({
+				operacoes: req.body.permissoes[i],
+				colaborador: helper.verificarDecodificarPk(foundItem.codigo)
+			})
+		}
 	}
 
     

@@ -73,9 +73,11 @@
     app.use('/permissoes', permissoesRouter);
     app.use('/permissoes_modulo', permissoesModuloRouter);
 
-    app.listen(port, "0.0.0.0", () => {
-        console.log(`Api rodando em http://localhost:${port}`);
-    });
+    if (process.env.NODE_ENV !== 'test') {
+        app.listen(port, "0.0.0.0", () => {
+            console.log(`Api rodando em http://localhost:${port}`);
+        });
+    }
 
     module.exports = app;
 })();

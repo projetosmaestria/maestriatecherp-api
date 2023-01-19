@@ -1,3 +1,4 @@
+const Op = require('sequelize').Op;
 const Permissoes = require('../../models/vendas/permissoes');
 const Colaborador = require('../../models/vendas/colaborador');
 const PermissoesGrupoUsuario = require('../../models/vendas/permissoes_grupo_usuario');
@@ -7,7 +8,7 @@ module.exports.index = async (req, res)=>{
     const colaborador = await Colaborador.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id)}});
     
     if(colaborador){
-        const permissoes = await Permissoes.findAll({where: {colaborador: helper.verificarDecodificarPk(colaborador.codigo)}});
+        const permissoes = await Permissoes.findAll({where: {colaborador: colaborador.codigo}});
         res.json(permissoes);
     }else{
         res.status(401).send('Colaborador não encontrado');
@@ -28,10 +29,6 @@ module.exports.importar = async (req, res) => {
                 colaborador: cod_colab,
                 operacoes: perm.operacoes
             });
-            // Permissoes.create({
-            //     colaborador: helper.verificarDecodificarPk(colaborador.codigo),
-            //     operacoes: perm.operacoes
-            // });
         });
 
         Permissoes.bulkCreate(bulk_permissoes);

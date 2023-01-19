@@ -67,23 +67,28 @@ module.exports.create = async function (req, res) {
 module.exports.update = async function (req, res) {
 	const id = req.params.id;
 
-	await CentroCusto.update(req.body, {
-		where: { codigo: helper.verificarDecodificarPk(id) }, logging: console.log
-	})
+	const foundItem = await CentroCusto.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
+	if (!foundItem) {
+		res.send({
+			message: `Centro de Custo ${id} nÃ£o encontrado.`
+		});
+	}
+
+	await foundItem.update(req.body)
 		.then(num => {
-			if (num == 1) {
+			if (num) {
 				res.send({
 					message: `Centro de custo ${id} atualizado.`
 				});
 			} else {
 				res.send({
-					message: `Centro de custo ${id} não foi encontrado ou algum dado não pôde ser alterado!`
+					message: `Centro de custo ${id} nï¿½o foi encontrado ou algum dado nï¿½o pï¿½de ser alterado!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na atualização do centro de custo " + id
+				message: "Erro na atualizaï¿½ï¿½o do centro de custo " + id
 			});
 		});
 }
@@ -93,7 +98,7 @@ module.exports.delete = async function (req, res) {
 	var list_ids = [];
 
 	id.split(',').forEach(function (value) {
-		list_ids.push(verificarDecodificarPk(value));
+		list_ids.push(helper.verificarDecodificarPk(value));
 	});
 	await CentroCusto.destroy({ where: { codigo: { [Op.in]: list_ids } } })
 		.then(num => {
@@ -103,13 +108,13 @@ module.exports.delete = async function (req, res) {
 				});
 			} else {
 				res.send({
-					message: `Centro de custo(s) ${id} não encontrado(s)!`
+					message: `Centro de custo(s) ${id} nÃ£o encontrado(s)!`
 				});
 			}
 		})
 		.catch(err => {
 			res.status(500).send({
-				message: "Erro na remoção do(s) centro de custo(s) " + id
+				message: "Erro na remoï¿½ï¿½o do(s) centro de custo(s) " + id
 			});
 		});
 }

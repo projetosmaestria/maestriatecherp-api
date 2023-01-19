@@ -1,4 +1,4 @@
-const Principal = require('../databases/sq_principal').default;
+const Principal = require('../databases/principal');
 const { QueryTypes } = require('sequelize');
 var jwt = require('jsonwebtoken');
 const Permissoes = require('../models/vendas/permissoes');
@@ -70,9 +70,11 @@ module.exports.modulos = async (req, res) => {
                 JOIN permissoes_item i ON (i.opcao = p.opcoes AND i.tipo != 'menu') OR (p.opcoes LIKE concat(i.opcao, '%') AND i.tipo = 'menu')
                 JOIN permissoes_modulo m ON m.id = i.modulo_id
                 WHERE p.vendedor = :usuario GROUP BY m.id`;
-    const result = await Principal.query(sql, { replacements: { usuario: req.userId }, type: QueryTypes.SELECT });
-
-    res.json(result);
+                
+    // const result = await Principal.query(sql, { replacements: { usuario: req.userId }, type: QueryTypes.SELECT });
+    Principal.query() (sql, {usuario: req.userId}, (err, value)=>{
+        res.json(value);
+    })
 }
 
 module.exports.itens = async (req, res) => {
@@ -80,7 +82,10 @@ module.exports.itens = async (req, res) => {
                 JOIN permissoes_item i ON (i.opcao = p.opcoes AND i.tipo != 'menu') OR (p.opcoes LIKE concat(i.opcao, '%') AND i.tipo = 'menu')
                 WHERE p.vendedor = :usuario AND i.modulo_id = :modulo
                 GROUP BY i.id`;
-    const result = await Principal.query(sql, { replacements: { usuario: req.userId, modulo: req.params.modulo }, type: QueryTypes.SELECT });
+    // const result = await Principal.query(sql, { replacements: { usuario: req.userId, modulo: req.params.modulo }, type: QueryTypes.SELECT });
+    Principal.query() (sql, {usuario: req.userId, modulo: req.params.modulo}, (err, value)=>{
+        res.json(value);
+    })
 
     res.json(result);
 }
@@ -88,7 +93,6 @@ module.exports.itens = async (req, res) => {
 module.exports.altSenha = async (req, res) => {
     let senha = req.body.senha;
     if(this.validaSenha(senha)){
-        console.log('Senha: ',createHash('sha256').update(req.body.senha_antiga).digest('hex'))
         const usuario = await Colaborador.findOne({
             where: {
                 codigo: req.userId, 

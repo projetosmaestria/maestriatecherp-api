@@ -26,7 +26,6 @@ module.exports.index = async function(req, res) {
 		}
 	}
 
-	console.log(req.query.texto)
 	var where = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
 		where.push({ [Op.or]: { 
@@ -67,8 +66,8 @@ module.exports.read = async function(req, res) {
 }
 
 module.exports.create = async function(req, res) {
-    //let data_cadastro = new Date();
-	//req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
+    let data_cadastro = new Date();
+	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
 	const unid_medida = await UnidadeMedida.create(req.body);
 	res.json(unid_medida);
 }

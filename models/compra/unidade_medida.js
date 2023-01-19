@@ -39,6 +39,17 @@ const UnidadeMedida = database.define('cad_unid', {
         allowNull: false,
         field: 'TIPO_MEDIDA'
     },
+    ativo: {
+        type: Sequelize.ENUM(['S', 'N']),
+        allowNull: false,
+        defaultValue: 'S',
+        field: 'ATIVO'
+    },
+    data_cadastro: {
+        type: Sequelize.DATEONLY,
+        allowNull: false,
+        field: 'DATA_CADASTRO'
+    },
 })
 
 module.exports = UnidadeMedida;

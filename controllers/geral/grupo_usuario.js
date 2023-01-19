@@ -90,18 +90,20 @@ module.exports.update = async function (req, res) {
 		});
 	}
 
-	PermissoesGrupoUsuario.destroy({
-		where: {
-			operacoes: { [Op.in]: req.body.permissoes },
-			grupo_usuario_id: helper.verificarDecodificarPk(foundItem.codigo)
-		} 
-	})
-
-	for(let i = 0; i < req.body.permissoes.length; i++){
-		PermissoesGrupoUsuario.create({
-			operacoes: req.body.permissoes[i],
-			grupo_usuario_id: helper.verificarDecodificarPk(foundItem.codigo)
+	if(req.body.permissoes != undefined){
+		PermissoesGrupoUsuario.destroy({
+			where: {
+				operacoes: { [Op.in]: req.body.permissoes },
+				grupo_usuario_id: helper.verificarDecodificarPk(foundItem.codigo)
+			} 
 		})
+	
+		for(let i = 0; i < req.body.permissoes.length; i++){
+			PermissoesGrupoUsuario.create({
+				operacoes: req.body.permissoes[i],
+				grupo_usuario_id: helper.verificarDecodificarPk(foundItem.codigo)
+			})
+		}
 	}
 
 

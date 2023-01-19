@@ -40,6 +40,12 @@ const Empresa = database.define('empresas', {
         defaultValue: 'A',
         field: 'SITUACAO'
     },
+    ativo: {
+        type: Sequelize.ENUM(['S', 'N']),
+        allowNull: false,
+        defaultValue: 'S',
+        field: 'ATIVO'
+    },
     data_cadastro: {
         type: Sequelize.DATEONLY,
         allowNull: false,
