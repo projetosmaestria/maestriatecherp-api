@@ -1,6 +1,7 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
+const TabelaPrecoCliente = require('../compra/tabela_precos_clientes')
 
 const Cliente = database.define('cad_clie', {
     codigo: {
@@ -116,5 +117,8 @@ const Cliente = database.define('cad_clie', {
         field: 'DATA_CADASTRO'
     }
 })
+
+Cliente.hasMany(TabelaPrecoCliente, { foreignKey: "cliente" });
+TabelaPrecoCliente.belongsTo(Cliente, { foreignKey: "cliente" });
 
 module.exports = Cliente;

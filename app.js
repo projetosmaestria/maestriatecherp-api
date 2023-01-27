@@ -59,11 +59,15 @@
     var unidadeMedidaRouter = require('./routes/compra/unidade_medida');
     var fornecedorRouter = require('./routes/compra/fornecedor');
     var produtoRouter = require('./routes/compra/produto');
+    var tabPrecosRouter = require('./routes/compra/tabela_precos');
+    var tabPrecoClienteRouter = require('./routes/compra/tabela_preco_cliente');
     app.use('/departamento', departamentoRouter);
     app.use('/setor', setorRouter);
     app.use('/unidade_medida', unidadeMedidaRouter);
     app.use('/fornecedor', fornecedorRouter);
     app.use('/produto', produtoRouter);
+    app.use('/tab_precos', tabPrecosRouter);
+    app.use('/tab_preco_cliente', tabPrecoClienteRouter);
 
     //vendas
     var colaboradorRouter = require('./routes/vendas/colaborador');
