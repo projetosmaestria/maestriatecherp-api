@@ -1,10 +1,52 @@
+const Op = require('sequelize').Op;
 const jwt = require('jsonwebtoken');
+const Colaborador = require('../models/vendas/colaborador')
+const Permissoes = require('../models/vendas/permissoes')
+const Item = require('../models/vendas/permissoes_item')
+const helper = require('../utils/helper.util');
+
 module.exports = function (req, res, next) {
     const token = req.headers['x-access-token'];
     if (!token) return res.status(401).json({ auth: false, message: 'Nenhum token enviado.' });
 
-    jwt.verify(token, process.env.SECRET, function (err, decoded) {
+    jwt.verify(token, process.env.SECRET, async function (err, decoded) {
         if (err) return res.status(500).json({ auth: false, message: 'Falha na autenticação do token.' });
+        
+        // verifica as permissões do usuário
+        const colaborador = await Colaborador.findOne({ where: { codigo: decoded.codigo }/*, include: Permissoes, subQuery: true */});
+	    const permissoes = await Permissoes.findAll({where: {colaborador: helper.verificarDecodificarPk(colaborador.codigo)}})
+
+        let url = req.originalUrl.split('/')
+        url = [url[0],url[1]].join('/')
+
+        let itens = [{
+            id: 0, 
+            modulo_id: 0, 
+            nome: 'Alterar senha', 
+            descricao: '', 
+            opcao: '', 
+            tipo: '', 
+            controlador_frontend: '', 
+            metodo_frontend: '', 
+            icone: '', 
+            url_requisicao: '/auth/alt_senha/', 
+            metodo_requisicao: 'POST'
+        }];
+
+        for(let i = 0; i < permissoes.length; i++){
+            let itm = await Item.findOne({where: [
+                {opcao: permissoes[i].dataValues.operacoes},
+                {[Op.and]: {url_requisicao: url}},
+                {[Op.and]: {metodo_requisicao: req.method}},
+            ]})
+            if(itm != null){
+                itens.push(itm.dataValues)
+            }
+        }
+
+        if(itens.length == 0){
+            return res.status(200).json({ auth: false, message: 'Acesso negado.' });
+        }
 
         // se tudo estiver ok, salva no request para uso posterior
         req.userId = decoded.codigo;

@@ -46,6 +46,14 @@ const PermissoesItem = database.define('permissoes_item', {
         type: Sequelize.STRING,
         allowNull: true,
     },
+    url_requisicao: {
+        type: Sequelize.STRING,
+        allowNull: true,
+    },
+    metodo_requisicao: {
+        type: Sequelize.STRING,
+        allowNull: true,
+    },
     created_at: {
         type: Sequelize.DATE,
         allowNull: true,
