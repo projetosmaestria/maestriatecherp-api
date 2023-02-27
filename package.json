@@ -21,6 +21,7 @@
     "jsonwebtoken": "^9.0.0",
     "knex": "^2.3.0",
     "mysql2": "^2.3.3",
+    "node-fetch": "^2.6.0",
     "nodemon": "^2.0.19",
     "sequelize": "^5.22.5",
     "supertest": "^6.3.3"

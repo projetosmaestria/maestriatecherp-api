@@ -1,4 +1,5 @@
 const Hashids = require("hashids/cjs");
+const Op = require('sequelize').Op;
 
 function verificarCodificarPk(codigo) {
     if (process.env.COD_HASHED == 1) {
@@ -28,7 +29,51 @@ function verificarDecodificarPk(codigo) {
     return codigo;
 }
 
+function criaCondicaoLista(params, where = []){
+    if ((typeof params.data_inicial !== 'undefined' && params.data_inicial != '') || (typeof params.data_final !== 'undefined' && params.data_final != '')) {
+		if (typeof params.data_inicial !== 'undefined' && params.data_inicial != '') {
+			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${params.data_inicial}` } } });
+		}
+		if (typeof params.data_final !== 'undefined' && params.data_final != '') {
+			where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${params.data_final}` } } });
+		}
+	}
+	if (typeof params.ativo !== 'undefined' && params.ativo != '') {
+		where.push({ ativo: `${params.ativo}` });
+	}
+
+	if (typeof params.offset === 'undefined') {
+		var offset = 0;
+	} else {
+		var offset = parseInt(params.offset);
+	}
+	if (typeof params.limit === 'undefined') {
+		var limit = 100;
+	} else {
+		var limit = parseInt(params.limit);
+	}
+
+	var campo = "codigo";
+	var ordem = "desc";
+	if (typeof params.ordem !== 'undefined') {
+		var req_ordem = JSON.parse(params.ordem);
+		if (typeof req_ordem[0].campo !== 'undefined') {
+			campo = req_ordem[0].campo;
+		}
+		if (typeof req_ordem[0].ordem !== 'undefined') {
+			var ordem = req_ordem[0].ordem;
+		}
+	}
+
+    if (limit == -1){
+        return { where: where, order: [[campo, ordem]] }
+	}else{
+		return { where: where, offset: offset, limit: limit, order: [[campo, ordem]] }
+	}
+}
+
 module.exports = {
     verificarCodificarPk,
-    verificarDecodificarPk
+    verificarDecodificarPk,
+    criaCondicaoLista
 }

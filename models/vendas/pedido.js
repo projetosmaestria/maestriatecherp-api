@@ -1,0 +1,345 @@
+const Sequelize = require('sequelize');
+const database = require('../../databases/sq_principal');
+const helper = require('../../utils/helper.util');
+
+const Pedido = database.define('cad_orca', {
+    codigo: {
+        type: Sequelize.INTEGER,
+        autoIncrement: true,
+        allowNull: false,
+        primaryKey: true,
+        field: 'CODIGO',
+        // get: function () {
+        //     var codigo = this.getDataValue('codigo');
+        //     return helper.verificarCodificarPk(codigo);
+        // }
+    },
+    id_interna: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'ID_INTERNA',
+    },
+    cod_externo: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'COD_EXTERNO',
+    },
+    cliente: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'CLIENTE',
+    },
+    logradouro: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'ENDERECO_CLI',
+    },
+    numero: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'NUMERO_CLI',
+    },
+    complemento: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'COMPLEMENTO_CLI',
+    },
+    bairro: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'BAIRRO_CLI',
+    },
+    cidade: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'CIDADE_CLI',
+    },
+    estado: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'ESTADO_CLI',
+    },
+    cep: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'CEP_CLI',
+    },
+    situacao: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: 'EA',
+        field: 'SITUACAO',
+    },
+    data_cancelamento: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        default: '000-00-00',
+        field: 'DATA_CANCELAMENTO',
+    },
+    contato: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'CONTATO',
+    },
+    frete: {
+        type: Sequelize.ENUM('C','F','T','R','D','S'),
+        allowNull: false,
+        default: 'S',
+        field: 'FRETE',
+    },
+    tabela: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'TABELA',
+    },
+    destacar: {
+        type: Sequelize.CHAR,
+        allowNull: false,
+        default: 'N',
+        field: 'DESTACAR',
+    },
+    data_inicio_separacao: {
+        type: Sequelize.DATE,
+        allowNull: true,
+        field: 'DATA_INICIO_SEPARACAO',
+    },
+    tipo_pedido: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'TIPO_PEDIDO',
+    },
+    status: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        default: 0,
+        field: 'STATUS',
+    },
+    filial: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'FILIAL',
+    },
+    vendedor: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'VENDEDOR',
+    },
+    transportadora: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'TRANSPORTADORA',
+    },
+    forma_pagamento: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'FORMA_PAGAMENTO',
+    },
+    setor: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'SETOR',
+    },
+    total_servico: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'TOTAL_SERVICOS',
+    },
+    per_desconto_servico: {
+        type: Sequelize.DECIMAL,
+        allowNull: true,
+        field: 'PER_DESCONTO_SERVICO',
+    },
+    total_produtos: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'TOTAL_PRODUTOS',
+    },
+    per_desconto_produto: {
+        type: Sequelize.DECIMAL,
+        allowNull: true,
+        field: 'PER_DESCONTO_PRODUTO',
+    },
+    valor_frete: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'VALOR_FRETE',
+    },
+    outras_despesas: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'OUTRAS_DESPESAS',
+    },
+    total_geral: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'TOTAL_GERAL',
+    },
+    peso_bruto: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'PESO_BRUTO',
+    },
+    peso_liquido: {
+        type: Sequelize.DECIMAL,
+        allowNull: true,
+        field: 'PESO_LIQUIDO',
+    },
+    quantidade: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'QUANTIDADE',
+    },
+    pis_dest: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'PIS_DEST',
+    },
+    pis_subtr: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'PIS_SUBTR',
+    },
+    confins_dest: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'COFINS_DEST',
+    },
+    confins_subtr: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'COFINS_SUBTR',
+    },
+    valor_fcp: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'VALOR_FCP',
+    },
+    valor_icms_rec: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'VALOR_ICMS_REC',
+    },
+    valor_icms_sub: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'VALOR_ICMS_SUB',
+    },
+    base_icms_sub: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'BASE_ICMS_SUB',
+    },
+    base_fcp: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'BASE_FCP',
+    },
+    tributos: {
+        type: Sequelize.ENUM('N','S'),
+        allowNull: false,
+        default: 'S',
+        field: 'TRIBUTOS',
+    },
+    data_cadastro: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        default: '0000-00-00',
+        field: 'DATA_CADASTRO',
+    },
+    hora_cadastro: {
+        type: Sequelize.TIME,
+        allowNull: false,
+        default: '00:00:00',
+        field: 'HORA_CADASTRO',
+    },
+    data_pedido: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        default: '0000-00-00',
+        field: 'DATA_PEDIDO',
+    },
+    hora_pedido: {
+        type: Sequelize.TIME,
+        allowNull: false,
+        default: '00:00:00',
+        field: 'HORA_PEDIDO',
+    },
+    data_aprov: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        default: '0000-00-00',
+        field: 'DATA_APROV',
+    },
+    hora_aprov: {
+        type: Sequelize.TIME,
+        allowNull: false,
+        default: '00:00:00',
+        field: 'HORA_APROV',
+    },
+    previsao_entrega: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        default: '0000-00-00',
+        field: 'PREVISAO_ENTREGA',
+    },
+    data_prazo_faturamento: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        default: '0000-00-00',
+        field: 'DATA_PRAZO_FATURAMENTO',
+    },
+    ultima_atualizacao: {
+        type: Sequelize.DATE,
+        allowNull: true,
+        default: Date(),
+        field: 'ULTIMA_ATUALIZACAO',
+    },
+    data_atualizacao_integracao: {
+        type: Sequelize.DATE,
+        allowNull: true,
+        field: 'DATA_ATUALIZACAO_INTEGRACAO',
+    },
+    lig_id_usuario: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'LIG_ID_USUARIO',
+    },
+    observacoes: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'OBSERVACOES',
+    },
+    observacoes2: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'OBSERVACOES2',
+    },
+})
+
+module.exports = Pedido;

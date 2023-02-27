@@ -73,9 +73,14 @@
     var colaboradorRouter = require('./routes/vendas/colaborador');
     var permissoesRouter = require('./routes/vendas/permissoes');
     var permissoesModuloRouter = require('./routes/vendas/permissoes_modulo');
+    var pedidoRouter = require('./routes/vendas/pedido');
     app.use('/colaborador', colaboradorRouter);
     app.use('/permissoes', permissoesRouter);
     app.use('/permissoes_modulo', permissoesModuloRouter);
+    app.use('/pedido', require('./routes/vendas/pedido'));
+
+    // Integração
+    app.use('/webcontinental', require('./routes/integracao/webcontinental'));
 
     if (process.env.NODE_ENV !== 'test') {
         app.listen(port, "0.0.0.0", () => {
