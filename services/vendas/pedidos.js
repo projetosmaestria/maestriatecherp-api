@@ -4,6 +4,35 @@ const PedidoItem = require('../../models/vendas/pedido_item');
 const Cliente = require('../../models/geral/cliente')
 const helper = require('../../utils/helper.util');
 
+async function pedidoItem(pedido){
+	if(pedido.produtos != null){
+		let item_ids = []
+		for(let i = 0; i < pedido.produtos.length; i++){
+			let itemSalvo = null
+			if(pedido.produtos[i].codigo){
+				itemSalvo = await PedidoItem.update(pedido.produtos[i])
+			}else{
+				itemSalvo = await PedidoItem.create(pedido.produtos[i])
+			}
+			item_ids.push(itemSalvo.codigo)
+		}
+
+		const itens = await PedidoItem.findAll({where: {orcamento: pedido.codigo }})
+		for(let i = 0; i < itens.length; i++){
+			let achou = false
+			for(let x = 0; x < item_ids.length; x++){
+				achou = itens[i].codigo == item_ids[x]
+			}
+
+			if(!achou){
+				await PedidoItem.destroy(itens[i])
+			}
+		}
+	}
+
+	return itemSalvo
+}
+
 module.exports.list = async function(params) {
 	var where = [];
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
@@ -42,7 +71,6 @@ module.exports.details = async function(params) {
 
 module.exports.create = async function(pedido) {
 	try{
-		let erro = []
     	let datetime = new Date().toISOString().split('T')
 		let data = datetime[0];
 		let hora = datetime[1].split('.')[0];
@@ -53,41 +81,53 @@ module.exports.create = async function(pedido) {
 		if(pedido.data_cancelamento == null){ pedido.data_cancelamento = '0001-01-01' }
 		if(pedido.lig_id_usuario == null){ throw 'lig_id_usuario iválido' }
 
-		return await this.details( await Pedido.create(pedido));
+		const pedidoSalvo = await Pedido.create(pedido)
+		pedido.codigo = pedidoSalvo.codigo
+
+		pedidoItem(pedido)
+
+		return await this.details(pedidoSalvo);
 	}catch(erro){
 		throw erro
 	}
 }
 
 module.exports.update = async function(pedido) {
-	const foundItem = await Pedido.findOne({ where: { codigo: helper.verificarDecodificarPk(pedido.codigo) } });
-	if (!foundItem) {
-		res.send({
-			message: `Pedido ${id} não encontrado.`
-		});
-	}
+	try{
+		const foundItem = await Pedido.findOne({ where: { codigo: pedido.codigo } });
+		
+		if (!foundItem) {
+			throw `Pedido ${id} não encontrado.`
+		}
+		
+		pedido.cliente = helper.verificarDecodificarPk(pedido.cliente)
+		if(pedido.data_cancelamento == null){ pedido.data_cancelamento = '0001-01-01' }
+		if(pedido.lig_id_usuario == null){ throw 'lig_id_usuario iválido' }
+		
+		return await foundItem.update(pedido)
+			.then(async result => {
+				pedidoItem(pedido)
 
-	await foundItem.update(pedido)
-		.then(result => {
-			return result
-		})
-		.catch(err => {
-			throw err
-		});
+				return await result.dataValues;
+			})
+			.catch(err => {
+				throw err
+			});
+	}catch(erro){
+		throw erro
+	}
 }
 
 module.exports.delete = async function(ids) {
-	var list_ids = [];
-
-	ids.forEach(function (value) {
-		list_ids.push(helper.verificarDecodificarPk(value));
-	});
-
-	await Pedido.destroy({ where: { codigo: { [Op.in]: list_ids } }})
+	try{
+	await Pedido.destroy({ where: { codigo: { [Op.in]: ids } }})
         .then(result => {
             return result
         })
         .catch(err => {
             throw err
         })
+	}catch(erro){
+		throw erro
+	}
 }

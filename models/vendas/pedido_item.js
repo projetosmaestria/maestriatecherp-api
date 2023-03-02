@@ -1,6 +1,5 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_principal');
-//const Pedido = require('./pedido')
 
 const PedidoItem = database.define('pro_orca', {
     codigo: {
@@ -102,12 +101,5 @@ const PedidoItem = database.define('pro_orca', {
         field: 'PESO',
     },
 })
-
-// Pedido.hasMany(PedidoItem, { foreignKey: "orcamento" });
-
-// PedidoItem.belongsTo(Pedido, {
-//     foreignKey: "orcamento",
-//     as: "pedido",
-// });
 
 module.exports = PedidoItem;

@@ -105,39 +105,24 @@ module.exports.create = async function(req, res) {
 }
 
 module.exports.update = async function(req, res) {
-    const id = req.params.id;
+	try{
+		const pReq = req.body;
+		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
 
-	const foundItem = await Pedido.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
-	if (!foundItem) {
-		res.send({
-			message: `Pedido ${id} não encontrado.`
-		});
-	}
-
-    let data = new Date().toISOString().split('T')[0];
-    let hora = new Date().toISOString().split('T')[1];
-    
-    let pedido = PedidoBody(req.body)
-    pedido.data_cancelamento = req.body.cancelado ? data : null
-    pedido.data_inicio_separacao = req.body.situacao_separacao == 'S' ? data : null
-
-	await foundItem.update(pedido)
-		.then(num => {
-			if (num) {
-				res.send({
-					message: `Pedido ${id} atualizado.`
-				});
-			} else {
-				res.send({
-					message: `Pedido ${id} não foi encontrado ou algum dado não pôde ser alterado!`
-				});
+		let pedido = await PedidoService.update(pReq)
+		
+		pedido.codigo = helper.verificarCodificarPk(pedido.codigo)
+		pedido.cliente.codigo = helper.verificarCodificarPk(pedido.cliente.codigo)
+		if(pedido.produtos != undefined){
+			for(let i = 0; i < pedido.produtos.length; i++){
+				pedido.produtos[i].codigo = helper.verificarCodificarPk(pedido.produtos[i].codigo)
 			}
-		})
-		.catch(err => {
-			res.status(500).send({
-				message: "Erro na atualização do pedido " + id
-			});
-		});
+		}
+		
+		res.json(pedido);
+	}catch(erro){
+		res.status(500).send(erro)
+	}
 }
 
 module.exports.delete = async function(req, res) {
@@ -147,21 +132,12 @@ module.exports.delete = async function(req, res) {
 	id.split(',').forEach(function (value) {
 		list_ids.push(helper.verificarDecodificarPk(value));
 	});
-	await Pedido.destroy({ where: { codigo: { [Op.in]: list_ids } }})
-	.then(num => {
-		if (num > 0) {
-			res.send({
-				message: `Pedido(s) ${id} removido(s).`
-			});
-		} else {
-			res.send({
-				message: `Pedido(s) ${id} não encontrado(s)!`
-			});
-		}
-	})
-	.catch(err => {
-		res.status(500).send({
-			message: "Erro na remoção do(s) pedido(s) " + id
-		});
-	});
+
+	try{
+		const pedido = await PedidoService.delete(list_ids);
+		console.log(pedido)
+		res.json(pedido);
+	}catch(erro){
+		res.status(500).send(erro)
+	}
 }

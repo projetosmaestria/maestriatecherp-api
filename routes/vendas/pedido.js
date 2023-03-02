@@ -14,7 +14,7 @@ router.get('/:id', verificarjwt, (req, res) => {
 });
 
 /* PUT pedido */
-router.put('/:id', verificarjwt, (req, res) => {
+router.put('/', verificarjwt, (req, res) => {
 	pedido.update(req, res);
 });
 
