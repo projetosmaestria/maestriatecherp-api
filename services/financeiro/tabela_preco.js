@@ -1,0 +1,144 @@
+const Op = require('sequelize').Op;
+const TabelaPreco = require('../../models/financeiro/tabela_preco');
+const TabelaPrecoCliente = require('../../models/financeiro/tabela_preco_cliente');
+const TabelaPrecoProduto = require('../../models/compra/tabela_precos_produtos');
+const helper = require('../../utils/helper.util');
+
+function AtualizaCliente(clientes, codigo){
+    clientes.forEach(async c=>{
+        const tabClie = await TabelaPrecoCliente.findOne({where: {codigo: c.cofigo}})
+        if(tabClie != null){
+            tabClie.update(c)
+        }else{
+            c.tabela = codigo
+            TabelaPrecoCliente.create(c)
+        }
+    })
+}
+
+function AtualizaProduto(produtos, codigo){
+    produtos.forEach(async p=>{
+        const tabProd = await TabelaPrecoProduto.findOne({where: {codigo: p.cofigo}})
+        if(tabProd != null){
+            tabProd.update(p)
+        }else{
+            p.tabela = codigo
+            TabelaPrecoProduto.create(p)
+        }
+    })
+}
+
+module.exports.list = async function(params) {
+	var where = [];
+	if (typeof params.texto !== 'undefined' && params.texto != '') {
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, descricao: { [Op.like]: `%${params.texto}%` } } });
+	}
+
+    let tabelas = await TabelaPreco.findAll(helper.criaCondicaoLista(params, where));
+	
+	let lista_tabelas = []
+	for(let i = 0; i < tabelas.length; i++){
+		lista_tabelas.push(tabelas[i].dataValues)
+	}
+
+	return lista_tabelas
+}
+
+module.exports.details = async function(params) {
+	let tabela = await TabelaPreco.findOne({ where: { codigo: params.codigo } });
+	tabela = tabela.dataValues
+    
+    const tab_clientes = await TabelaPrecoCliente.findAll({ where: {tabela: tabela.codigo}})
+    tabela.clientes = []
+    tab_clientes.forEach(t=>{
+        tabela.clientes.push(t.dataValues)
+    })
+
+    const tab_produtos = await TabelaPrecoProduto.findAll({ where: {tabela: tabela.codigo}})
+    tabela.produtos = []
+    tab_produtos.forEach(t=>{
+        tabela.produtos.push(t.dataValues)
+    })
+    
+	return tabela
+}
+
+module.exports.customer = async (cliente)=>{
+    const tabelas = await this.list({})
+
+    let lista_tabelas = []
+    for(let i = 0; i < tabelas.length; i++){
+        const tabCliente = await TabelaPrecoCliente.findAll({where: {
+            tabela: tabelas[i].codigo, 
+            cliente: cliente
+        }})
+        
+        if(tabCliente.length > 0){
+            lista_tabelas.push(tabelas[i])
+        }
+    }
+    return lista_tabelas
+}
+
+module.exports.create = async function(tabela) {
+	try{
+    	let datetime = new Date().toISOString().split('T')
+		let data = datetime[0];
+		let hora = datetime[1].split('.')[0];
+		
+		tabela.data_cadastro = data
+		const tabelaSalva = await TabelaPreco.create(tabela)
+            .then(async result => {
+                AtualizaCliente(tabela.clientes, result.dataValues.codigo)
+                AtualizaProduto(tabela.produtos, result.dataValues.codigo)
+
+                return await result.dataValues;
+            })
+            .catch(err => {
+                throw err
+            });
+		
+		return await this.details(tabelaSalva);
+	}catch(erro){
+		throw erro
+	}
+}
+
+module.exports.update = async function(tabela) {
+	try{
+		const foundItem = await TabelaPreco.findOne({ where: { codigo: tabela.codigo } });
+		
+		if (!foundItem) {
+			throw `Tabela de preços ${id} não encontrada.`
+		}
+		
+        delete tabela.data_cadastro
+
+		return await foundItem.update(tabela)
+			.then(async result => {
+                AtualizaCliente(tabela.clientes, result.dataValues.codigo)
+                AtualizaProduto(tabela.produtos, result.dataValues.codigo)
+
+				return await result.dataValues;
+			})
+			.catch(err => {
+				throw err
+			});
+	}catch(erro){
+		throw erro
+	}
+}
+
+module.exports.delete = async function(ids) {
+	try{
+	await TabelaPreco.destroy({ where: { codigo: { [Op.in]: ids } }})
+        .then(result => {
+            return result
+        })
+        .catch(err => {
+            throw err
+        })
+	}catch(erro){
+		throw erro
+	}
+}

@@ -46,6 +46,7 @@
     app.use('/plano_financeiro', planoFinancRouter);
     app.use('/forma_pagamento', formaPgtoRouter);
     app.use('/tipo_recebimento', tipoRecebRouter);
+    app.use('/tabela_precos', require('./routes/financeiro/tabela_preco'));
 
     //parâmetro
     var empresaRouter = require('./routes/parametro/empresa');
