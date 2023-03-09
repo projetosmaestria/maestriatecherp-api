@@ -25,7 +25,7 @@ const Pedido = database.define('cad_orca', {
         default: 0,
         field: 'COD_EXTERNO',
     },
-    cliente: {
+    cliente_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
         field: 'CLIENTE',
@@ -89,11 +89,17 @@ const Pedido = database.define('cad_orca', {
         default: 'S',
         field: 'FRETE',
     },
-    tabela: {
+    tabela_id: {
         type: Sequelize.STRING,
         allowNull: false,
         default: '',
         field: 'TABELA',
+    },
+    centro_custo_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'DEPART',
     },
     destacar: {
         type: Sequelize.CHAR,
@@ -106,7 +112,7 @@ const Pedido = database.define('cad_orca', {
         allowNull: true,
         field: 'DATA_INICIO_SEPARACAO',
     },
-    tipo_pedido: {
+    tipo_pedido_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
         default: 0,
@@ -118,13 +124,13 @@ const Pedido = database.define('cad_orca', {
         default: 0,
         field: 'STATUS',
     },
-    filial: {
+    filial_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
         default: 0,
         field: 'FILIAL',
     },
-    vendedor: {
+    vendedor_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
         default: 0,
@@ -142,7 +148,7 @@ const Pedido = database.define('cad_orca', {
         default: 0,
         field: 'FORMA_PAGAMENTO',
     },
-    setor: {
+    setor_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
         default: 0,

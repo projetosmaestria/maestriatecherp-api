@@ -8,10 +8,6 @@ const PedidoItem = database.define('pro_orca', {
         allowNull: false,
         primaryKey: true,
         field: 'CODIGO',
-        get: function () {
-            var codigo = this.getDataValue('codigo');
-            return helper.verificarCodificarPk(codigo);
-        }
     },
     orcamento: {
         type: Sequelize.INTEGER,

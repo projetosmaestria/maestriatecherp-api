@@ -1,5 +1,4 @@
 const Principal = require('../databases/principal');
-const { QueryTypes } = require('sequelize');
 var jwt = require('jsonwebtoken');
 const Permissoes = require('../models/vendas/permissoes');
 const Colaborador = require('../models/vendas/colaborador');
@@ -15,14 +14,13 @@ module.exports.auth = async function(req, res) {
         }
     });
     if (usuario) {
-        console.log(usuario)
         const token = jwt.sign(usuario.dataValues, process.env.SECRET, {
             //expiresIn: 300 // expires in 5min
-        });
+        })
         return res.json({ auth: true, token: token });
     }
 
-    res.status(500).json({ message: 'Login inválido!' });
+    res.status(401).json({ message: 'Login inválido!' });
 }
 
 module.exports.validaSenha = senha => {

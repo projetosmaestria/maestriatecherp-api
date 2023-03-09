@@ -2,12 +2,21 @@ const Op = require('sequelize').Op;
 const Pedido = require('../../models/vendas/pedido');
 const PedidoItem = require('../../models/vendas/pedido_item');
 const Cliente = require('../../models/geral/cliente')
+const Vendedor = require('../../models/vendas/colaborador')
+const Empresa = require('../../models/parametro/empresa')
+const TabPrecos = require('../../models/financeiro/tabela_preco')
+const Setor = require('../../models/compra/setor')
+const Produto = require('../../models/compra/produto')
+const CentroCusto = require('../../models/financeiro/centro_custo')
+const TipoPedido = require('../../models/vendas/tipo_pedido');
 const helper = require('../../utils/helper.util');
 
 async function pedidoItem(pedido){
 	if(pedido.produtos != null){
 		let item_ids = []
 		for(let i = 0; i < pedido.produtos.length; i++){
+			pedido.produtos[i].orcamento = pedido.codigo
+
 			let itemSalvo = null
 			if(pedido.produtos[i].codigo){
 				itemSalvo = await PedidoItem.update(pedido.produtos[i])
@@ -29,8 +38,6 @@ async function pedidoItem(pedido){
 			}
 		}
 	}
-
-	return itemSalvo
 }
 
 module.exports.list = async function(params) {
@@ -43,21 +50,35 @@ module.exports.list = async function(params) {
 	
 	let lista_pedidos = []
 	for(let i = 0; i < pedidos.length; i++){
-		lista_pedidos.push(pedidos[i].dataValues)
+		let pedido = pedidos[i].dataValues
+		pedido.cliente = await Cliente.findOne({ where: { codigo: pedido.cliente_id }})
+		lista_pedidos.push(pedido)
 	}
 
 	return lista_pedidos
 }
 
 module.exports.details = async function(params) {
-	let pedido = await Pedido.findOne({ where: { codigo: params.codigo }/*, include: PedidoItem, subQuery: true */});
+	let pedido = await Pedido.findOne({ where: { codigo: params.codigo }});
 	pedido = pedido.dataValues
+
+	pedido.cliente = await Cliente.findOne({ where: { codigo: pedido.cliente_id, ativo: 'S' }})
+	pedido.filial = await Empresa.findOne({ where: { codigo: pedido.filial_id, ativo: 'S' }})
+	pedido.vendedor = await Vendedor.findOne({ where: { codigo: pedido.vendedor_id, ativo: 'S' }})
+	pedido.tabela = await TabPrecos.findOne({ where: { codigo: pedido.tabela_id, ativo: 'S' }})
+	pedido.setor = await Setor.findOne({ where: { codigo: pedido.setor_id, ativo: 'S' }})
+	pedido.centro_custo = await CentroCusto.findOne({ where: { codigo: pedido.centro_custo_id, ativo: 'S' }})
+	pedido.tipo_pedido = await TipoPedido.findOne({ where: { codigo: pedido.tipo_pedido_id, ativo: 'S' }})
     const pedidoItens = await PedidoItem.findAll({ where: {orcamento: pedido.codigo}})
     
     if(pedidoItens != null){
         pedido.produtos = []
         for(let i = 0; i < pedidoItens.length; i++){
-            pedido.produtos.push(pedidoItens[i].dataValues)
+			let prod = pedidoItens[i].dataValues
+			prod.produto = await Produto.findOne({ where: { codigo: pedidoItens[i].produto, ativo: 'S' }})
+			if(prod.produto){
+				pedido.produtos.push(prod)
+			}
         }
     }
 
@@ -75,15 +96,17 @@ module.exports.create = async function(pedido) {
 		let data = datetime[0];
 		let hora = datetime[1].split('.')[0];
 		
-		pedido.cliente = helper.verificarDecodificarPk(pedido.cliente)
 		pedido.data_cadastro = data
 		pedido.hora_cadastro = hora
-		if(pedido.data_cancelamento == null){ pedido.data_cancelamento = '0001-01-01' }
-		if(pedido.lig_id_usuario == null){ throw 'lig_id_usuario iválido' }
+		if(pedido.data_cancelamento == undefined){ pedido.data_cancelamento = '0001-01-01' }
+		if(pedido.lig_id_usuario == undefined){ throw new Error('lig_id_usuario iválido') }
 
-		const pedidoSalvo = await Pedido.create(pedido)
+		const pedidoSalvo = await Pedido.create(pedido).catch(erro=>{
+			console.log(erro)
+		})
+		
 		pedido.codigo = pedidoSalvo.codigo
-
+		
 		pedidoItem(pedido)
 
 		return await this.details(pedidoSalvo);

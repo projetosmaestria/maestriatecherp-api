@@ -30,6 +30,12 @@ const Cliente = database.define('cad_clie', {
         allowNull: false,
         field: 'CPF'
     },
+    vendedor_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'VENDEDOR'
+    },
     ativo: {
         type: Sequelize.ENUM(['S', 'N']),
         allowNull: false,

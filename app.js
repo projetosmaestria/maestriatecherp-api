@@ -79,6 +79,7 @@
     app.use('/permissoes', permissoesRouter);
     app.use('/permissoes_modulo', permissoesModuloRouter);
     app.use('/pedido', require('./routes/vendas/pedido'));
+    app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
 
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));
