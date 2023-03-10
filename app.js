@@ -67,8 +67,8 @@
     app.use('/unidade_medida', unidadeMedidaRouter);
     app.use('/fornecedor', fornecedorRouter);
     app.use('/produto', produtoRouter);
-    app.use('/tab_precos', tabPrecosRouter);
-    app.use('/tab_preco_cliente', tabPrecoClienteRouter);
+    app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
+    app.use('/tab_preco_cliente', require('./routes/compra/tabela_preco_cliente'));
 
     //vendas
     var colaboradorRouter = require('./routes/vendas/colaborador');

@@ -17,11 +17,13 @@ async function pedidoItem(pedido){
 		for(let i = 0; i < pedido.produtos.length; i++){
 			pedido.produtos[i].orcamento = pedido.codigo
 
-			let itemSalvo = null
-			if(pedido.produtos[i].codigo){
-				itemSalvo = await PedidoItem.update(pedido.produtos[i])
-			}else{
-				itemSalvo = await PedidoItem.create(pedido.produtos[i])
+			let itemSalvo = await PedidoItem.findOne({where: {orcamento: pedido.codigo, produto: pedido.produtos[i].produto}})
+			if(itemSalvo == null){
+				if(pedido.produtos[i].codigo){
+					itemSalvo = await PedidoItem.update(pedido.produtos[i])
+				}else{
+					itemSalvo = await PedidoItem.create(pedido.produtos[i])
+				}
 			}
 			item_ids.push(itemSalvo.codigo)
 		}
@@ -34,7 +36,7 @@ async function pedidoItem(pedido){
 			}
 
 			if(!achou){
-				await PedidoItem.destroy(itens[i])
+				PedidoItem.destroy({ where: {codigo: itens[i].dataValues.codigo }})
 			}
 		}
 	}
@@ -65,7 +67,10 @@ module.exports.details = async function(params) {
 	pedido.cliente = await Cliente.findOne({ where: { codigo: pedido.cliente_id, ativo: 'S' }})
 	pedido.filial = await Empresa.findOne({ where: { codigo: pedido.filial_id, ativo: 'S' }})
 	pedido.vendedor = await Vendedor.findOne({ where: { codigo: pedido.vendedor_id, ativo: 'S' }})
-	pedido.tabela = await TabPrecos.findOne({ where: { codigo: pedido.tabela_id, ativo: 'S' }})
+
+	let tab = await TabPrecos.findOne({ where: { codigo: pedido.tabela_id, ativo: 'S' }})
+	pedido.tabela = tab.dataValues
+	
 	pedido.setor = await Setor.findOne({ where: { codigo: pedido.setor_id, ativo: 'S' }})
 	pedido.centro_custo = await CentroCusto.findOne({ where: { codigo: pedido.centro_custo_id, ativo: 'S' }})
 	pedido.tipo_pedido = await TipoPedido.findOne({ where: { codigo: pedido.tipo_pedido_id, ativo: 'S' }})
@@ -75,6 +80,7 @@ module.exports.details = async function(params) {
         pedido.produtos = []
         for(let i = 0; i < pedidoItens.length; i++){
 			let prod = pedidoItens[i].dataValues
+			delete prod.orcamento
 			prod.produto = await Produto.findOne({ where: { codigo: pedidoItens[i].produto, ativo: 'S' }})
 			if(prod.produto){
 				pedido.produtos.push(prod)
@@ -120,10 +126,9 @@ module.exports.update = async function(pedido) {
 		const foundItem = await Pedido.findOne({ where: { codigo: pedido.codigo } });
 		
 		if (!foundItem) {
-			throw `Pedido ${id} não encontrado.`
+			throw `Pedido não encontrado.`
 		}
 		
-		pedido.cliente = helper.verificarDecodificarPk(pedido.cliente)
 		if(pedido.data_cancelamento == null){ pedido.data_cancelamento = '0001-01-01' }
 		if(pedido.lig_id_usuario == null){ throw 'lig_id_usuario iválido' }
 		

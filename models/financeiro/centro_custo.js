@@ -9,10 +9,10 @@ const CentroCusto = database.define('centro_custo', {
         allowNull: false,
         primaryKey: true,
         field: 'CODIGO',
-        get: function () {
-            var codigo = this.getDataValue('codigo');
-            return helper.verificarCodificarPk(codigo);
-        }
+        // get: function () {
+        //     var codigo = this.getDataValue('codigo');
+        //     return helper.verificarCodificarPk(codigo);
+        // }
     },
     nome: {
         type: Sequelize.STRING,

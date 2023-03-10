@@ -22,7 +22,7 @@ module.exports.index = async function(req, res) {
 	var ordem = "desc";
 	if (typeof req.query.ordem !== 'undefined') {
 		var req_ordem = JSON.parse(req.query.ordem);
-		if (typeof req_ordem[0].campo !== 'undefined') {
+		if (typeof req_ordem[0].campo !== 'undefined' && req_ordem[0].campo != '') {
 			campo = req_ordem[0].campo;
 		}
 		if (typeof req_ordem[0].ordem !== 'undefined') {

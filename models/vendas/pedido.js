@@ -100,6 +100,11 @@ const Pedido = database.define('cad_orca', {
         allowNull: false,
         default: 0,
         field: 'DEPART',
+        set: (value) =>{
+            if(value == ''){
+                centro_custo_id = 0
+            }
+        }
     },
     destacar: {
         type: Sequelize.CHAR,
@@ -117,6 +122,11 @@ const Pedido = database.define('cad_orca', {
         allowNull: false,
         default: 0,
         field: 'TIPO_PEDIDO',
+        set: (value) =>{
+            if(value == ''){
+                tipo_pedido_id = 0
+            }
+        }
     },
     status: {
         type: Sequelize.INTEGER,

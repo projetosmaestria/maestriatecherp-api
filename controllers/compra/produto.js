@@ -1,4 +1,4 @@
-const Op = require('sequelize').Op;
+const ProdutoService = require('../../services/compras/produto')
 const Produto = require('../../models/compra/produto');
 const Parametros = require('../../models/parametro/parametros');
 const FotoProduto = require('../../models/compra/foto_produto');
@@ -7,122 +7,77 @@ const formidable = require('formidable');
 const fs = require('fs'); 
 
 module.exports.index = async function(req, res) {
-	if (typeof req.query.offset === 'undefined') {
-		var offset = 0;
-	} else {
-		var offset = parseInt(req.query.offset);
-	}
-	if (typeof req.query.limit === 'undefined') {
-		var limit = 100;
-	} else {
-		var limit = parseInt(req.query.limit);
-	}
-
-	var campo = "codigo";
-	var ordem = "desc";
-	if (typeof req.query.ordem !== 'undefined') {
-		var req_ordem = JSON.parse(req.query.ordem);
-		if (typeof req_ordem[0].campo !== 'undefined') {
-			campo = req_ordem[0].campo;
+	try{
+		let params = req.query
+		const produtos = await ProdutoService.list(params)
+		for(let i = 0; i < produtos.length; i++){
+			produtos[i].codigo = helper.verificarCodificarPk(produtos[i].codigo)
+			if(produtos[i].tabela != undefined){
+				produtos[i].tabela.codigo = helper.verificarCodificarPk(produtos[i].tabela.codigo)
+			}
 		}
-		if (typeof req_ordem[0].ordem !== 'undefined') {
-			var ordem = req_ordem[0].ordem;
-		}
+		res.json({ "total": produtos.length, "data": produtos })
+	}catch(erro){
+		res.status(500).send({erro})
 	}
-
-	var where = [];
-	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { 
-            codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, 
-            descricao: { [Op.like]: `%${req.query.texto}%` }, 
-            descr_reduz: { [Op.like]: `%${req.query.texto}%` },
-        }});
-	}
-	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
-		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } } });
-		}
-		if (typeof req.query.data_final !== 'undefined' && req.query.data_final != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } } });
-		}
-	}
-	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
-		where.push({ ativo: `${req.query.ativo}` });
-	}
-
-	let produtos = null;
-	if (limit == -1)
-        produtos = await Produto.findAll({ where: where, order: [[campo, ordem]] });
-	else
-		produtos = await Produto.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
-
-	const produtos_count = await Produto.count({ where });
-	res.json({ "total": produtos_count, "data": produtos });
 }
 
 module.exports.read = async function(req, res) {
-	const produto = await Produto.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }, include: FotoProduto, subQuery: false });
-	res.json(produto);
+	try{
+		let tabela = null
+		if(req.body.tabela != undefined){
+			tabela = helper.verificarDecodificarPk(req.body.tabela)
+		}
+
+		const produto = await ProdutoService.details({ codigo: helper.verificarDecodificarPk(req.params.id), tabela })
+		produto.codigo = helper.verificarCodificarPk(produto.codigo)
+		produto.tabela.codigo = helper.verificarCodificarPk(produto.tabela.codigo)
+		
+		res.json(produto)
+	}catch(erro){
+		res.status(500).send({erro})
+	}
 }
 
 module.exports.create = async function(req, res) {
-    let data_cadastro = new Date();
-	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
-	const produto = await Produto.create(req.body);
-	res.json(produto);
+	try{
+		req.body.codigo = helper.verificarDecodificarPk(req.body.codigo)
+		const produto = await ProdutoService.create(req.body);
+		res.json(produto);
+	}catch(erro){
+		res.status(500).send(erro)
+	}
 }
 
 module.exports.update = async function(req, res) {
-    const id = req.params.id;
+	try{
+		const pReq = req.body;
+		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
 
-	const foundItem = await Produto.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
-	if (!foundItem) {
-		res.send({
-			message: `Produto ${id} não encontrado.`
-		});
+		let produto = await ProdutoService.update(pReq)
+		
+		produto.codigo = helper.verificarCodificarPk(produto.codigo)
+		
+		res.json(produto);
+	}catch(erro){
+		res.status(500).send(erro)
 	}
-	await foundItem.update(req.body)
-		.then(num => {
-			if (num) {
-				res.send({
-					message: `Produto ${id} atualizado.`
-				});
-			} else {
-				res.send({
-					message: `Produto ${id} não foi encontrado ou algum dado não pôde ser alterado!`
-				});
-			}
-		})
-		.catch(err => {
-			res.status(500).send({
-				message: "Erro na atualização do Produto " + id
-			});
-		});
 }
 
 module.exports.delete = async function(req, res) {
 	const id = req.params.id;
 	var list_ids = [];
+
 	id.split(',').forEach(function (value) {
 		list_ids.push(helper.verificarDecodificarPk(value));
 	});
-	await Produto.destroy({ where: { codigo: { [Op.in]: list_ids } }})
-	.then(num => {
-		if (num > 0) {
-			res.send({
-				message: `Produto(s) ${id} removido(s).`
-			});
-		} else {
-			res.send({
-				message: `Produto(s) ${id} nãoo encontrado(s)!`
-			});
-		}
-	})
-	.catch(err => {
-		res.status(500).send({
-			message: "Erro na remoção do(s) Produto(s) " + id
-		});
-	});
+
+	try{
+		const produto = await ProdutoService.delete(list_ids);
+		res.json(produto);
+	}catch(erro){
+		res.status(500).send(erro)
+	}
 }
 
 module.exports.foto_download = async (req, res) => {
