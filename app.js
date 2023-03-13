@@ -10,77 +10,43 @@
     var cors = require('cors');
     app.use(cors({ origin: '*' }));
 
-    var indexRouter = require('./routes/index');
-    var authRouter = require('./routes/auth');
-    app.use('/', indexRouter);
-    app.use('/auth', authRouter);
-
+    //Auth
+    app.use('/', require('./routes/index'));
+    app.use('/auth', require('./routes/auth'));
     //geral
-    var grupoRouter = require('./routes/geral/grupo');
-    var subgrupoRouter = require('./routes/geral/subgrupo');
-    var marcaRouter = require('./routes/geral/marca');
-    var categoriaRouter = require('./routes/geral/categoria');
-    var clienteRouter = require('./routes/geral/cliente');
-    var tipoPedidoRouter = require('./routes/geral/tipo_pedido');
-    var grupoUsuarioRouter = require('./routes/geral/grupo_usuario');
-    var redeGrupoRouter = require('./routes/geral/rede_grupo');
-    var classFiscalRouter = require('./routes/geral/class_fiscal');
-    app.use('/grupo', grupoRouter);
-    app.use('/subgrupo', subgrupoRouter);
-    app.use('/marca', marcaRouter);
-    app.use('/categoria', categoriaRouter);
-    app.use('/cliente', clienteRouter);
-    app.use('/tipo_pedido', tipoPedidoRouter);
-    app.use('/grupo_usuario', grupoUsuarioRouter);
-    app.use('/rede_grupo', redeGrupoRouter);
-    app.use('/class_fiscal', classFiscalRouter);
-
+    app.use('/grupo', require('./routes/geral/grupo'));
+    app.use('/subgrupo', require('./routes/geral/subgrupo'));
+    app.use('/marca', require('./routes/geral/marca'));
+    app.use('/categoria', require('./routes/geral/categoria'));
+    app.use('/cliente', require('./routes/geral/cliente'));
+    app.use('/tipo_pedido', require('./routes/geral/tipo_pedido'));
+    app.use('/grupo_usuario', require('./routes/geral/grupo_usuario'));
+    app.use('/rede_grupo', require('./routes/geral/rede_grupo'));
+    app.use('/class_fiscal', require('./routes/geral/class_fiscal'));
     //financeiro
-    var centroCustoRouter = require('./routes/financeiro/centro_custo');
-    var bancoRouter = require('./routes/financeiro/banco');
-    var planoFinancRouter = require('./routes/financeiro/plano_financeiro');
-    var formaPgtoRouter = require('./routes/financeiro/forma_pagamento');
-    var tipoRecebRouter = require('./routes/financeiro/tipo_recebimento');
-    app.use('/centro_custo', centroCustoRouter);
-    app.use('/banco', bancoRouter);
-    app.use('/plano_financeiro', planoFinancRouter);
-    app.use('/forma_pagamento', formaPgtoRouter);
-    app.use('/tipo_recebimento', tipoRecebRouter);
+    app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
+    app.use('/banco', require('./routes/financeiro/banco'));
+    app.use('/plano_financeiro', require('./routes/financeiro/plano_financeiro'));
+    app.use('/forma_pagamento', require('./routes/financeiro/forma_pagamento'));
+    app.use('/tipo_recebimento', require('./routes/financeiro/tipo_recebimento'));
     app.use('/tabela_precos', require('./routes/financeiro/tabela_preco'));
-
     //parâmetro
-    var empresaRouter = require('./routes/parametro/empresa');
-    var espacoUsadoRouter = require('./routes/parametro/espaco_usado');
-    app.use('/empresa', empresaRouter);
-    app.use('/espaco_usado', espacoUsadoRouter);
-
+    app.use('/empresa', require('./routes/parametro/empresa'));
+    app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
     //compra
-    var departamentoRouter = require('./routes/compra/departamento');
-    var setorRouter = require('./routes/compra/setor');
-    var unidadeMedidaRouter = require('./routes/compra/unidade_medida');
-    var fornecedorRouter = require('./routes/compra/fornecedor');
-    var produtoRouter = require('./routes/compra/produto');
-    var tabPrecosRouter = require('./routes/compra/tabela_precos');
-    var tabPrecoClienteRouter = require('./routes/compra/tabela_preco_cliente');
-    app.use('/departamento', departamentoRouter);
-    app.use('/setor', setorRouter);
-    app.use('/unidade_medida', unidadeMedidaRouter);
-    app.use('/fornecedor', fornecedorRouter);
-    app.use('/produto', produtoRouter);
+    app.use('/departamento', require('./routes/compra/departamento'));
+    app.use('/setor', require('./routes/compra/setor'));
+    app.use('/unidade_medida', require('./routes/compra/unidade_medida'));
+    app.use('/fornecedor', require('./routes/compra/fornecedor'));
+    app.use('/produto', require('./routes/compra/produto'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tab_preco_cliente', require('./routes/compra/tabela_preco_cliente'));
-
     //vendas
-    var colaboradorRouter = require('./routes/vendas/colaborador');
-    var permissoesRouter = require('./routes/vendas/permissoes');
-    var permissoesModuloRouter = require('./routes/vendas/permissoes_modulo');
-    var pedidoRouter = require('./routes/vendas/pedido');
-    app.use('/colaborador', colaboradorRouter);
-    app.use('/permissoes', permissoesRouter);
-    app.use('/permissoes_modulo', permissoesModuloRouter);
+    app.use('/colaborador', require('./routes/vendas/colaborador'));
+    app.use('/permissoes', require('./routes/vendas/permissoes'));
+    app.use('/permissoes_modulo', require('./routes/vendas/permissoes_modulo'));
     app.use('/pedido', require('./routes/vendas/pedido'));
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
-
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));
 
@@ -89,6 +55,13 @@
             console.log(`Api rodando em http://localhost:${port}`);
         });
     }
+
+    
+    const swaggerUi = require('swagger-ui-express')
+    const swaggerFile = require('./swagger_output.json')
+
+    app.use('/doc', swaggerUi.serve, swaggerUi.setup(swaggerFile))
+    require('./endpoints')(app)
 
     module.exports = app;
 })();

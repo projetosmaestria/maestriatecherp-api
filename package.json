@@ -5,7 +5,8 @@
   "main": "app.js",
   "scripts": {
     "start": "nodemon app.js",
-    "test": "jest"
+    "test": "jest",
+    "swagger-autogen": "node swagger.js"
   },
   "author": "",
   "license": "ISC",
@@ -24,7 +25,9 @@
     "node-fetch": "^2.6.0",
     "nodemon": "^2.0.19",
     "sequelize": "^5.22.5",
-    "supertest": "^6.3.3"
+    "supertest": "^6.3.3",
+    "swagger-autogen": "^2.23.1",
+    "swagger-ui-express": "^4.1.4"
   },
   "devDependencies": {
     "@types/jest": "^29.2.4"
