@@ -13,10 +13,10 @@ const PedidoItem = database.define('pro_orca', {
         type: Sequelize.INTEGER,
         allowNull: false,
         field: 'ORCAMENTO',
-        get: function () {
-            var orcamento = this.getDataValue('orcamento');
-            return helper.verificarCodificarPk(orcamento);
-        }
+        // get: function () {
+        //     var orcamento = this.getDataValue('orcamento');
+        //     return helper.verificarCodificarPk(orcamento);
+        // }
     },
     sequencia: {
         type: Sequelize.INTEGER,

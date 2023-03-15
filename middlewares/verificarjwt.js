@@ -7,6 +7,7 @@ const helper = require('../utils/helper.util');
 
 module.exports = function (req, res, next) {
     const token = req.headers['x-access-token'];
+    
     if (!token) return res.status(401).json({ auth: false, message: 'Nenhum token enviado.' });
 
     jwt.verify(token, process.env.SECRET, async function (err, decoded) {
