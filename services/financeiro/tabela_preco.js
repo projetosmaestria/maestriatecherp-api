@@ -1,6 +1,7 @@
 const Op = require('sequelize').Op;
 const TabelaPreco = require('../../models/financeiro/tabela_preco');
 const TabelaPrecoCliente = require('../../models/financeiro/tabela_preco_cliente');
+const TabelaPrecoVendedor = require('../../models/financeiro/tabela_preco_vendedor');
 const TabelaPrecoProduto = require('../../models/compra/tabela_precos_produtos');
 const helper = require('../../utils/helper.util');
 
@@ -63,21 +64,32 @@ module.exports.details = async function(params) {
 	return tabela
 }
 
-module.exports.customer = async (cliente)=>{
+module.exports.produto = async (param)=>{
     const tabelas = await this.list({})
 
-    let lista_tabelas = []
+    let lista = []
+
+    // Cliente
     for(let i = 0; i < tabelas.length; i++){
-        const tabCliente = await TabelaPrecoCliente.findAll({where: {
-            tabela: tabelas[i].codigo, 
-            cliente: cliente
-        }})
+        const tabCliente = await TabelaPrecoCliente.findAll({where: { tabela: tabelas[i].codigo, cliente: param.cliente }})
         
         if(tabCliente.length > 0){
-            lista_tabelas.push(tabelas[i])
+            lista.push(tabelas[i])
         }
     }
-    return lista_tabelas
+
+    // Vendedor
+    if(lista.length == 0){
+        for(let i = 0; i < tabelas.length; i++){
+            const tabVend = await TabelaPrecoVendedor.findAll({where: { tabela: tabelas[i].codigo, vendedor: param.vendedor }})
+            
+            if(tabVend.length > 0){
+                lista.push(tabelas[i])
+            }
+        }
+    }
+
+    return lista
 }
 
 module.exports.create = async function(tabela) {

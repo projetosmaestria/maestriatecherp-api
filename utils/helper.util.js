@@ -33,10 +33,12 @@ function verificarDecodificarPk(codigo) {
 function criaCondicaoLista(params, where = []){
     if ((typeof params.data_inicial !== 'undefined' && params.data_inicial != '') || (typeof params.data_final !== 'undefined' && params.data_final != '')) {
 		if (typeof params.data_inicial !== 'undefined' && params.data_inicial != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${params.data_inicial}` } } });
+			let data = new Date(params.data_inicial)
+			data.setDate(data.getDate()-1)
+			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: data.toISOString().split('T')[0] }}});
 		}
 		if (typeof params.data_final !== 'undefined' && params.data_final != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${params.data_final}` } } });
+			where.push({ [Op.and]: { data_cadastro: { [Op.lte]: params.data_final }}});
 		}
 	}
 	if (typeof params.ativo !== 'undefined' && params.ativo != '') {

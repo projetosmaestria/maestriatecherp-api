@@ -9,8 +9,8 @@ router.get('/', verificarjwt, (req, res) => {
 });
 
 /* GET tabela de preços de clientes */
-router.get('/cliente/:id', verificarjwt, (req, res) => {
-	tabela_preco.customer(req, res);
+router.get('/produto/:id', verificarjwt, (req, res) => {
+	tabela_preco.produto(req, res);
 });
 
 /* GET tabela de preços */

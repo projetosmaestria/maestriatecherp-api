@@ -15,8 +15,8 @@ module.exports.index = async function(req, res) {
 	}
 }
 
-module.exports.customer = async (req, res)=>{
-    const tabelas = await TabelaPrecoService.customer(helper.verificarDecodificarPk(req.params.id))
+module.exports.produto = async (req, res)=>{
+    const tabelas = await TabelaPrecoService.produto(helper.verificarDecodificarPk(req.params))
     for(let i = 0; i < tabelas.length; i++){
         tabelas[i].codigo = helper.verificarCodificarPk(tabelas[i].codigo)
     }

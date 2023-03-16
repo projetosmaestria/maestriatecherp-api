@@ -18,14 +18,16 @@ async function pedidoItem(pedido){
 			pedido.produtos[i].orcamento = pedido.codigo
 
 			let itemSalvo = await PedidoItem.findOne({where: {orcamento: pedido.codigo, produto: pedido.produtos[i].produto}})
-			if(itemSalvo == null){
+			
+			if(itemSalvo != null){
 				if(pedido.produtos[i].codigo){
 					itemSalvo = await PedidoItem.update(pedido.produtos[i])
 				}else{
 					itemSalvo = await PedidoItem.create(pedido.produtos[i])
 				}
+				
+				item_ids.push(itemSalvo.codigo)
 			}
-			item_ids.push(itemSalvo.codigo)
 		}
 
 		const itens = await PedidoItem.findAll({where: {orcamento: pedido.codigo }})
@@ -104,13 +106,12 @@ module.exports.create = async function(pedido) {
 		
 		pedido.data_cadastro = data
 		pedido.hora_cadastro = hora
+
+		delete pedido.codigo
 		if(pedido.data_cancelamento == undefined){ pedido.data_cancelamento = '0001-01-01' }
 		if(pedido.lig_id_usuario == undefined){ throw new Error('lig_id_usuario iválido') }
 
-		const pedidoSalvo = await Pedido.create(pedido).catch(erro=>{
-			console.log(erro)
-		})
-		
+		const pedidoSalvo = await Pedido.create(pedido)
 		pedido.codigo = pedidoSalvo.codigo
 		
 		pedidoItem(pedido)
@@ -130,12 +131,13 @@ module.exports.update = async function(pedido) {
 		}
 		
 		if(pedido.data_cancelamento == null){ pedido.data_cancelamento = '0001-01-01' }
+		if(pedido.tipo_pedido_id == undefined){ pedido.tipo_pedido_id = 0 }
 		if(pedido.lig_id_usuario == null){ throw 'lig_id_usuario iválido' }
 		
 		return await foundItem.update(pedido)
 			.then(async result => {
 				pedidoItem(pedido)
-
+				
 				return await result.dataValues;
 			})
 			.catch(err => {

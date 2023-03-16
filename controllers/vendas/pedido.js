@@ -80,14 +80,9 @@ module.exports.read = async function(req, res) {
 
 module.exports.create = async function(req, res) {
 	try{
-		DecodificaCampos(pedido)
-		//req.body.lig_id_usuario = helper.verificarDecodificarPk(req.body.lig_id_usuario)
-
-		const pedido = await PedidoService.create(req.body);
-		
-		pedido = CodificaCampos(pedido)
-
-		res.json(pedido);
+		const reqPedido = DecodificaCampos(req.body)
+		const pedido = await PedidoService.create(reqPedido);
+		res.json(CodificaCampos(pedido));
 	}catch(erro){
 		res.status(500).send(erro)
 	}
@@ -95,13 +90,9 @@ module.exports.create = async function(req, res) {
 
 module.exports.update = async function(req, res) {
 	try{
-		let pReq = DecodificaCampos(req.body)
-
-		let pedido = await PedidoService.update(pReq)
-		
-		pedido = CodificaCampos(pedido)
-		
-		res.json(pedido);
+		const pReq = DecodificaCampos(req.body)
+		const pedido = await PedidoService.update(pReq)
+		res.json(CodificaCampos(pedido));
 	}catch(erro){
 		res.status(500).send(erro)
 	}
