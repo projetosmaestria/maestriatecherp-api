@@ -18,16 +18,12 @@ async function pedidoItem(pedido){
 			pedido.produtos[i].orcamento = pedido.codigo
 
 			let itemSalvo = await PedidoItem.findOne({where: {orcamento: pedido.codigo, produto: pedido.produtos[i].produto}})
-			
-			if(itemSalvo != null){
-				if(pedido.produtos[i].codigo){
-					itemSalvo = await PedidoItem.update(pedido.produtos[i])
-				}else{
-					itemSalvo = await PedidoItem.create(pedido.produtos[i])
-				}
-				
-				item_ids.push(itemSalvo.codigo)
+			if(itemSalvo == null){
+				itemSalvo = await PedidoItem.create(pedido.produtos[i])
+			}else{
+				itemSalvo = await PedidoItem.update(pedido.produtos[i])
 			}
+			item_ids.push(itemSalvo.codigo)
 		}
 
 		const itens = await PedidoItem.findAll({where: {orcamento: pedido.codigo }})
@@ -75,7 +71,9 @@ module.exports.details = async function(params) {
 	
 	pedido.setor = await Setor.findOne({ where: { codigo: pedido.setor_id, ativo: 'S' }})
 	pedido.centro_custo = await CentroCusto.findOne({ where: { codigo: pedido.centro_custo_id, ativo: 'S' }})
-	pedido.tipo_pedido = await TipoPedido.findOne({ where: { codigo: pedido.tipo_pedido_id, ativo: 'S' }})
+	let tipo = await TipoPedido.findOne({ where: { codigo: pedido.tipo_pedido_id, ativo: 1 }})
+	pedido.tipo_pedido = tipo.dataValues
+
     const pedidoItens = await PedidoItem.findAll({ where: {orcamento: pedido.codigo}})
     
     if(pedidoItens != null){
