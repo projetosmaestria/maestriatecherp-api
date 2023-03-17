@@ -3,9 +3,19 @@ const jwt = require('jsonwebtoken');
 const Colaborador = require('../models/vendas/colaborador')
 const Permissoes = require('../models/vendas/permissoes')
 const Item = require('../models/vendas/permissoes_item')
+const APISax = require('../models/geral/api_sax')
 const helper = require('../utils/helper.util');
 
-module.exports = function (req, res, next) {
+module.exports = async function (req, res, next) {
+    // Verifica se a API SAX está ativa
+    const token_api = req.headers['token-api-sax']
+    if (!token_api) return res.status(401).json({ auth: false, message: 'Nenhum token de API enviado.' });
+
+    const token_api_obj = await APISax.findOne({ where: { token: token_api, ativo: 'S' }})
+    if(!token_api_obj) return res.status(401).json({ auth: false, message: 'Aplicação não autorizada' })
+
+
+    // JWT
     const token = req.headers['x-access-token'];
     
     if (!token) return res.status(401).json({ auth: false, message: 'Nenhum token enviado.' });
