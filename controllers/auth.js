@@ -17,7 +17,9 @@ module.exports.auth = async function(req, res) {
         const token = jwt.sign(usuario.dataValues, process.env.SECRET, {
             //expiresIn: 300 // expires in 5min
         })
-        return res.json({ auth: true, token: token });
+        
+        delete usuario.senha
+        return res.json({ auth: true, token: token, usuario: usuario });
     }
 
     res.status(401).json({ message: 'Login inválido!' });
