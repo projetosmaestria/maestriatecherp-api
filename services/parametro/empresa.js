@@ -3,12 +3,33 @@ const Empresa = require('../../models/parametro/empresa');
 const helper = require('../../utils/helper.util');
 
 module.exports.list = async function(params) {
-	var where = [];
-	if (typeof params.texto !== 'undefined' && params.texto != '') {
-		where.push({ [Op.or]: { 'FILIAL': { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, razao_social: { [Op.like]: `%${params.texto}%` }, nome_fantasia: { [Op.like]: `%${params.texto}%` } } });
-	}
+	try{
+		let encontrou = false
+		var where = [];
+		if (typeof params.texto !== 'undefined' && params.texto != '') {
+			where.push({ [Op.or]: { 'FILIAL': { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, razao_social: { [Op.like]: `%${params.texto}%` }, nome_fantasia: { [Op.like]: `%${params.texto}%` } } });
+		}
+		
+		let empresas = await Empresa.findAll(helper.criaCondicaoLista(params, where));
 
-    return await Empresa.findAll(helper.criaCondicaoLista(params, where));
+		let lista_empresas = []
+		if(params.token_api.permitir_todas_empresas == 'N'){
+			encontrou = false
+			for(let x = 0; x < empresas; x++){
+				for(let i = 0; i < params.token_api.empresas; i++){
+					if(empresas[x].codigo == params.token_api.empresas[i].empresa_id){
+						lista_empresas.push(empresas[x])
+					}
+				}
+			}
+			
+			return lista_empresas
+		}else{
+			return empresas
+		}
+	}catch(error){
+		throw error
+	}
 }
 
 module.exports.details = async function(params) {
@@ -16,7 +37,9 @@ module.exports.details = async function(params) {
 
 	if(params.token_api.permitir_todas_empresas == 'N'){
         for(let i = 0; i < params.token_api.empresas; i++){
-
+			if(empresa.codigo == params.token_api.empresas[i].empresa_id){
+				return empresa
+			}
         }
     }
 

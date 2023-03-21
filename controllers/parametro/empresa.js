@@ -4,6 +4,8 @@ const helper = require('../../utils/helper.util');
 module.exports.index = async function (req, res) {
 	try{
 		let params = req.query
+		params.token_api = req.token_api
+		
 		const empresas = await EmpresaService.list(params)
 		for(let i = 0; i < empresas.length; i++){
 			empresas[i].codigo = helper.verificarCodificarPk(empresas[i].codigo)
@@ -13,7 +15,8 @@ module.exports.index = async function (req, res) {
 		}
 		res.json({ "total": empresas.length, "data": empresas })
 	}catch(erro){
-		res.status(500).send({erro})
+		console.log(erro)
+		res.status(500).send(erro)
 	}
 }
 
