@@ -1,123 +1,73 @@
 const Op = require('sequelize').Op;
-const Fornecedor = require('../../models/compra/fornecedor');
+const FornecedorService = require('../../services/compras/fornecedor');
 const helper = require('../../utils/helper.util');
 
 module.exports.index = async function(req, res) {
-	if (typeof req.query.offset === 'undefined') {
-		var offset = 0;
-	} else {
-		var offset = parseInt(req.query.offset);
-	}
-	if (typeof req.query.limit === 'undefined') {
-		var limit = 100;
-	} else {
-		var limit = parseInt(req.query.limit);
-	}
-
-	var campo = "codigo";
-	var ordem = "desc";
-	if (typeof req.query.ordem !== 'undefined') {
-		var req_ordem = JSON.parse(req.query.ordem);
-		if (typeof req_ordem[0].campo !== 'undefined') {
-			campo = req_ordem[0].campo;
+	try{
+		let params = req.query
+		params.token_api = req.token_api
+		
+		const fornecedores = await FornecedorService.list(params)
+		for(let i = 0; i < fornecedores.length; i++){
+			fornecedores[i].codigo = helper.verificarCodificarPk(fornecedores[i].codigo)
 		}
-		if (typeof req_ordem[0].ordem !== 'undefined') {
-			var ordem = req_ordem[0].ordem;
-		}
+		res.json({ "total": fornecedores.length, "data": fornecedores })
+	}catch(erro){
+		console.log(erro)
+		res.status(500).send(erro)
 	}
-
-	var where = [];
-	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { 
-            id: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, 
-            razao_social: { [Op.like]: `%${req.query.texto}%` }, 
-            nome_fantasia: { [Op.like]: `%${req.query.texto}%` },
-            cnpj: { [Op.like]: `%${req.query.texto}%` },
-        }});
-	}
-	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
-		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } } });
-		}
-		if (typeof req.query.data_final !== 'undefined' && req.query.data_final != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } } });
-		}
-	}
-	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
-		where.push({ ativo: `${req.query.ativo}` });
-	}
-
-	let fornecedores = null;
-	if (limit == -1)
-        fornecedores = await Fornecedor.findAll({ where: where, order: [[campo, ordem]] });
-	else
-		fornecedores = await Fornecedor.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
-
-	const fornecedores_count = await Fornecedor.count({ where });
-	res.json({ "total": fornecedores_count, "data": fornecedores });
 }
 
 module.exports.read = async function(req, res) {
-	const fornecedor = await Fornecedor.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }});
-	res.json(fornecedor);
+	try{
+		const fornecedor = await FornecedorService.details({ codigo: helper.verificarDecodificarPk(req.params.id), token_api: req.token_api })
+		fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
+		res.json(fornecedor)
+	}catch(erro){
+		console.log(erro)
+		res.status(500).send({erro})
+	}
 }
 
 module.exports.create = async function(req, res) {
-    let data_cadastro = new Date();
-	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
-	const fornecedor = await Fornecedor.create(req.body);
-	res.json(fornecedor);
+	try{
+		req.body.codigo = helper.verificarDecodificarPk(req.body.codigo)
+		const fornecedor = await FornecedorService.create(req.body);
+		res.json(fornecedor);
+	}catch(erro){
+		console.log(erro)
+		res.status(500).send(erro)
+	}
 }
 
 module.exports.update = async function(req, res) {
-    const id = req.params.id;
+	try{
+		const pReq = req.body;
+		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
 
-	const foundItem = await Fornecedor.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
-	if (!foundItem) {
-		res.send({
-			message: `Fornecedor ${id} não encontrado.`
-		});
+		let fornecedor = await FornecedorService.update(pReq)
+		
+		fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
+		
+		res.json(fornecedor);
+	}catch(erro){
+		res.status(500).send(erro)
 	}
-	await foundItem.update(req.body)
-		.then(num => {
-			if (num) {
-				res.send({
-					message: `Fornecedor ${id} atualizado.`
-				});
-			} else {
-				res.send({
-					message: `Fornecedor ${id} não foi encontrado ou algum dado não pôde ser alterado!`
-				});
-			}
-		})
-		.catch(err => {
-			res.status(500).send({
-				message: "Erro na atualização do Fornecedor " + id
-			});
-		});
 }
 
 module.exports.delete = async function(req, res) {
 	const id = req.params.id;
-	var list_ids = [];
+	const list_ids = [];
+
 	id.split(',').forEach(function (value) {
 		list_ids.push(helper.verificarDecodificarPk(value));
 	});
-	await Fornecedor.destroy({ where: { codigo: { [Op.in]: list_ids } }})
-	.then(num => {
-		if (num > 0) {
-			res.send({
-				message: `Fornecedor(es) ${id} removido(s).`
-			});
-		} else {
-			res.send({
-				message: `Fornecedor(es) ${id} nãoo encontrado(s)!`
-			});
-		}
-	})
-	.catch(err => {
-		res.status(500).send({
-			message: "Erro na remoção do(s) fornecedor(es) " + id
-		});
-	});
+
+	try{
+		const fornecedor = await FornecedorService.delete(list_ids);
+		res.json(fornecedor);
+	}catch(erro){
+		console.log(erro)
+		res.status(500).send(erro)
+	}
 }

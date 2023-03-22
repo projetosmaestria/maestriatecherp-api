@@ -10,10 +10,10 @@ const Fornecedor = database.define('cad_forn', {
         allowNull: false,
         primaryKey: true,
         field: 'CODIGO',
-        get: function () {
-            var codigo = this.getDataValue('codigo');
-            return helper.verificarCodificarPk(codigo);
-        }
+        // get: function () {
+        //     var codigo = this.getDataValue('codigo');
+        //     return helper.verificarCodificarPk(codigo);
+        // }
     },
     razao_social: {
         type: Sequelize.STRING,

@@ -5,13 +5,10 @@ module.exports.index = async function (req, res) {
 	try{
 		let params = req.query
 		params.token_api = req.token_api
-		
+
 		const empresas = await EmpresaService.list(params)
 		for(let i = 0; i < empresas.length; i++){
 			empresas[i].codigo = helper.verificarCodificarPk(empresas[i].codigo)
-			if(empresas[i].tabela != undefined){
-				empresas[i].tabela.codigo = helper.verificarCodificarPk(empresas[i].tabela.codigo)
-			}
 		}
 		res.json({ "total": empresas.length, "data": empresas })
 	}catch(erro){
