@@ -15,7 +15,6 @@ module.exports.list = async function(params) {
         
         let lista_setores = []
         if(params.token_api.permitir_todos_setores == 'N'){
-            encontrou = false
             for(let x = 0; x < setores; x++){
                 for(let i = 0; i < params.token_api.setores; i++){
                     if(setores[x].codigo == params.token_api.setores[i].setor_id){

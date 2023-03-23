@@ -9,7 +9,7 @@ router.get('/', verificarjwt, (req, res) => {
 });
 
 /* GET tabela de preços de clientes */
-router.get('/produto/:id', verificarjwt, (req, res) => {
+router.get('/produto/:opc/:id', verificarjwt, (req, res) => {
 	tabela_preco.produto(req, res);
 });
 

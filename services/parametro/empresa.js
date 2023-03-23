@@ -1,23 +1,28 @@
 const Op = require('sequelize').Op;
 const Empresa = require('../../models/parametro/empresa');
+const Colaborador = require('../../models/vendas/colaborador');
+const UsuarioFilial = require('../../models/vendas/usuario_filial');
 const helper = require('../../utils/helper.util');
 
 module.exports.list = async function(params) {
 	try{
-		let encontrou = false
 		var where = [];
 		if (typeof params.texto !== 'undefined' && params.texto != '') {
 			where.push({ [Op.or]: { 'FILIAL': { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, razao_social: { [Op.like]: `%${params.texto}%` }, nome_fantasia: { [Op.like]: `%${params.texto}%` } } });
 		}
+		if (typeof params.situacao !== 'undefined' && params.situacao != '') {
+			where.push({ [Op.or]: {situacao: params.situacao} })
+		}
 		
 		let empresas = await Empresa.findAll(helper.criaCondicaoLista(params, where));
+		const usuario = await Colaborador.findOne({ where: {codigo: params.userId } })
 
 		let lista_empresas = []
 		if(params.token_api.permitir_todas_empresas == 'N'){
-			encontrou = false
 			for(let x = 0; x < empresas; x++){
 				for(let i = 0; i < params.token_api.empresas; i++){
-					if(empresas[x].codigo == params.token_api.empresas[i].empresa_id){
+					const usuarioFilial = await UsuarioFilial.findOne({ where: {id_usuario: params.userId, id_filial: empresas[x].codigo}})
+					if(empresas[x].codigo == params.token_api.empresas[i].empresa_id && (usuarioFilial != null || usuario.supervisor == 'S')){
 						lista_empresas.push(empresas[x])
 					}
 				}

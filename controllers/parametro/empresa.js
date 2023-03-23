@@ -5,6 +5,7 @@ module.exports.index = async function (req, res) {
 	try{
 		let params = req.query
 		params.token_api = req.token_api
+		params.userId = req.userId
 
 		const empresas = await EmpresaService.list(params)
 		for(let i = 0; i < empresas.length; i++){

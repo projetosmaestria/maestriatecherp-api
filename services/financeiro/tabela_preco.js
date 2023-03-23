@@ -71,7 +71,12 @@ module.exports.produto = async (param)=>{
 
     // Cliente
     for(let i = 0; i < tabelas.length; i++){
-        const tabCliente = await TabelaPrecoCliente.findAll({where: { tabela: tabelas[i].codigo, cliente: param.cliente }})
+        let tabCliente;
+        if(param.opc == 'cliente'){
+            tabCliente = await TabelaPrecoCliente.findAll({where: { tabela: tabelas[i].codigo, cliente: param.id }})
+        }else{
+            tabCliente = await TabelaPrecoCliente.findAll({where: { tabela: tabelas[i].codigo, vendedor: param.id }})
+        }
         
         if(tabCliente.length > 0){
             lista.push(tabelas[i])
