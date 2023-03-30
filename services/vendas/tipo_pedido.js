@@ -1,28 +1,35 @@
 const Op = require('sequelize').Op;
 const TipoPedido = require('../../models/vendas/tipo_pedido');
+const helper = require('../../utils/helper.util');
 
 module.exports.list = async function(params) {
-	var where = [];
-	if (typeof params.texto !== 'undefined' && params.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, id_interna: { [Op.like]: `%${params.texto}%` }, cod_externo: { [Op.like]: `%${params.texto}%` } } });
-	}
-	
-    let tipos = await TipoPedido.findAll(helper.criaCondicaoLista(params, where));
-	
-	let lista_tipos = []
-	for(let i = 0; i < tipos.length; i++){
-		let tipos = tipos[i].dataValues
-		lista_tipos.push(tipos)
-	}
+	try{
+		var where = [];
+		if (typeof params.texto !== 'undefined' && params.texto != '') {
+			where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, id_interna: { [Op.like]: `%${params.texto}%` }, cod_externo: { [Op.like]: `%${params.texto}%` } } });
+		}
+		
+		let tipos = await TipoPedido.findAll(helper.criaCondicaoLista(params, where));
+		
+		for(let i = 0; i < tipos.length; i++){
+			tipos[i] = tipos[i].dataValues
+		}
 
-	return lista_tipos
+		return tipos
+	}catch(erro){
+		throw erro
+	}
 }
 
 module.exports.details = async function(params) {
-	let tipo = await TipoPedido.findOne({ where: { codigo: params.codigo }});
-	tipo = pedido.dataValues
+	try{
+		let tipo = await TipoPedido.findOne({ where: { codigo: params.codigo }});
+		tipo = tipo.dataValues
 
-	return tipo
+		return tipo
+	}catch(erro){
+		throw erro
+	}
 }
 
 module.exports.create = async function(tipo) {

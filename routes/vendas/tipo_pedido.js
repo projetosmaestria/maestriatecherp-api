@@ -10,6 +10,7 @@ router.get('/', verificarjwt, (req, res) => {
 
 /* GET tipo_pedido */
 router.get('/:id', verificarjwt, (req, res) => {
+	console.log(req.params.id)
 	tipo_pedido.read(req, res);
 });
 

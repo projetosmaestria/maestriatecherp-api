@@ -18,14 +18,13 @@ module.exports = async function (req, res, next) {
 
     // JWT
     const token = req.headers['x-access-token'];
-    
     if (!token) return res.status(401).json({ auth: false, message: 'Nenhum token enviado.' });
 
     jwt.verify(token, process.env.SECRET, async function (err, decoded) {
         if (err) return res.status(500).json({ auth: false, message: 'Falha na autenticação do token.' });
         
         // verifica as permissões do usuário
-        const colaborador = await Colaborador.findOne({ where: { codigo: decoded.codigo }/*, include: Permissoes, subQuery: true */});
+        const colaborador = await Colaborador.findOne({ where: { codigo: decoded.codigo }});
 	    const permissoes = await Permissoes.findAll({where: {colaborador: helper.verificarDecodificarPk(colaborador.codigo)}})
 
         let url = req.originalUrl.split('/')
