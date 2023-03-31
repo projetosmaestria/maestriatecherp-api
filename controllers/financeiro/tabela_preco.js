@@ -1,4 +1,3 @@
-const Op = require('sequelize').Op;
 const TabelaPrecoService = require('../../services/financeiro/tabela_preco');
 const helper = require('../../utils/helper.util');
 
@@ -27,18 +26,27 @@ module.exports.produto = async (req, res)=>{
 
 module.exports.read = async function(req, res) {
 	try{
-		const tabela = await TabelaPrecoService.details({ codigo: helper.verificarDecodificarPk(req.params.id) })
-		tabela.codigo = helper.verificarCodificarPk(tabela.codigo)
-        for(let i = 0; i < tabela.clientes.length; i++){
-            tabela.clientes[i].codigo = helper.verificarCodificarPk(tabela.clientes[i].codigo)
-            tabela.clientes[i].tabela = helper.verificarCodificarPk(tabela.clientes[i].tabela)
-            tabela.clientes[i].cliente = helper.verificarCodificarPk(tabela.clientes[i].cliente)
-        }
-        for(let i = 0; i < tabela.produtos.length; i++){
-            tabela.produtos[i].codigo = helper.verificarCodificarPk(tabela.produtos[i].codigo)
-            tabela.produtos[i].tabela = helper.verificarCodificarPk(tabela.produtos[i].tabela)
-            tabela.produtos[i].cliente = helper.verificarCodificarPk(tabela.produtos[i].cliente)
-        }
+		const params = {
+			codigo: helper.verificarDecodificarPk(req.params.id),
+			cliente: req.query.cliente,
+			vendedor: req.query.vendedor,
+			produto: req.query.produto,
+		}
+
+		const tabela = await TabelaPrecoService.details(params)
+		if(tabela != null){
+			tabela.codigo = helper.verificarCodificarPk(tabela.codigo)
+			for(let i = 0; i < tabela.clientes.length; i++){
+				tabela.clientes[i].codigo = helper.verificarCodificarPk(tabela.clientes[i].codigo)
+				tabela.clientes[i].tabela = helper.verificarCodificarPk(tabela.clientes[i].tabela)
+				tabela.clientes[i].cliente = helper.verificarCodificarPk(tabela.clientes[i].cliente)
+			}
+			for(let i = 0; i < tabela.produtos.length; i++){
+				tabela.produtos[i].codigo = helper.verificarCodificarPk(tabela.produtos[i].codigo)
+				tabela.produtos[i].tabela = helper.verificarCodificarPk(tabela.produtos[i].tabela)
+				tabela.produtos[i].cliente = helper.verificarCodificarPk(tabela.produtos[i].cliente)
+			}
+		}
 
 		res.json(tabela)
 	}catch(erro){
@@ -58,7 +66,7 @@ module.exports.create = async function(req, res) {
 }
 
 module.exports.update = async function(req, res) {
-	// try{
+	try{
 		const pReq = req.body;
 		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
         
@@ -82,9 +90,9 @@ module.exports.update = async function(req, res) {
 		tabela.codigo = helper.verificarCodificarPk(tabela.codigo)
 		
 		res.json(tabela);
-	// }catch(erro){
-	// 	res.status(500).send(erro)
-	// }
+	}catch(erro){
+		res.status(500).send(erro)
+	}
 }
 
 module.exports.delete = async function(req, res) {

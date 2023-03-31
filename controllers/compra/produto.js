@@ -25,7 +25,7 @@ module.exports.index = async function(req, res) {
 module.exports.read = async function(req, res) {
 	try{
 		let tabela = null
-		if(req.body.tabela != undefined){
+		if(req.query.tabela != undefined){
 			tabela = helper.verificarDecodificarPk(req.body.tabela)
 		}
 

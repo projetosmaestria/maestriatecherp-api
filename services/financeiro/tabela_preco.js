@@ -47,20 +47,50 @@ module.exports.list = async function(params) {
 
 module.exports.details = async function(params) {
 	let tabela = await TabelaPreco.findOne({ where: { codigo: params.codigo } });
-	tabela = tabela.dataValues
-    
-    const tab_clientes = await TabelaPrecoCliente.findAll({ where: {tabela: tabela.codigo}})
-    tabela.clientes = []
-    tab_clientes.forEach(t=>{
-        tabela.clientes.push(t.dataValues)
-    })
+    if(tabela != null){
+        tabela = tabela.dataValues
+        
+        const tab_clientes = await TabelaPrecoCliente.findAll({ where: {tabela: tabela.codigo}})
+        tabela.clientes = []
+        tab_clientes.forEach(t=>{
+            tabela.clientes.push(t.dataValues)
+        })
 
-    const tab_produtos = await TabelaPrecoProduto.findAll({ where: {tabela: tabela.codigo}})
-    tabela.produtos = []
-    tab_produtos.forEach(t=>{
-        tabela.produtos.push(t.dataValues)
-    })
-    
+        const tab_vendedores = await TabelaPrecoVendedor.findAll({ where: {tabela: tabela.codigo}})
+        tabela.vendedores = []
+        tab_vendedores.forEach(t=>{
+            tabela.vendedores.push(t.dataValues)
+        })
+
+        const tab_produtos = await TabelaPrecoProduto.findAll({ where: {tabela: tabela.codigo}})
+        tabela.produtos = []
+        tab_produtos.forEach(t=>{
+            tabela.produtos.push(t.dataValues)
+        })
+        
+        if(tabela.padrao != 'S'){
+            let tmp = null;
+            if(params.cliente != undefined){
+                for(let x = 0; x < tabela.clientes.length; x++){
+                    if(tabela.clientes[x].codigo == params.cliente){
+                        tmp = tabela
+                    }
+                    console.log(tmp)
+                }
+            }else
+            if(params.vendedor != undefined){
+                for(let x = 0; x < tabela.vendedores.length; x++){
+                    if(tabela.vendedores[x].codigo == params.vendedor){
+                        tmp = tabela
+                    }
+                }
+            }
+
+            if(params.cliente != undefined || params.vendedor != undefined){
+                tabela = tmp
+            }
+        }
+    }
 	return tabela
 }
 
