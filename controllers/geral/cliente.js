@@ -18,10 +18,11 @@ module.exports.index = async function (req, res) {
 module.exports.read = async function (req, res) {
 	try{
 		const cliente = await ClienteService.details({ codigo: helper.verificarDecodificarPk(req.params.id) })
-		cliente.codigo = helper.verificarCodificarPk(cliente.codigo)
-		cliente.vendedor_id = helper.verificarCodificarPk(cliente.vendedor_id)
-		cliente.vendedor.codigo = helper.verificarCodificarPk(cliente.vendedor.codigo)
-		
+		if(cliente != null){
+			cliente.codigo = helper.verificarCodificarPk(cliente.codigo)
+			cliente.vendedor_id = helper.verificarCodificarPk(cliente.vendedor_id)
+			cliente.vendedor.codigo = helper.verificarCodificarPk(cliente.vendedor.codigo)
+		}
 		res.json(cliente)
 	}catch(erro){
 		res.status(500).send({erro})

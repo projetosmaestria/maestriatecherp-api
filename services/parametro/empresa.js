@@ -38,17 +38,23 @@ module.exports.list = async function(params) {
 }
 
 module.exports.details = async function(params) {
-	let empresa = await Empresa.findOne({ where: { codigo: params.codigo }});
+	try{
+		let empresa = await Empresa.findOne({ where: { codigo: params.codigo }});
 
-	if(params.token_api.permitir_todas_empresas == 'N'){
-        for(let i = 0; i < params.token_api.empresas; i++){
-			if(empresa.codigo == params.token_api.empresas[i].empresa_id){
-				return empresa
+		if(empresa != null){
+			if(params.token_api.permitir_todas_empresas == 'N'){
+				for(let i = 0; i < params.token_api.empresas; i++){
+					if(empresa.codigo == params.token_api.empresas[i].empresa_id){
+						return empresa
+					}
+				}
 			}
-        }
-    }
+		}
 
-	return empresa
+		return empresa
+	}catch(erro){
+		throw erro
+	}
 }
 
 module.exports.create = async function(empresa) {

@@ -17,7 +17,8 @@ module.exports.index = async function(req, res) {
 module.exports.read = async function(req, res) {
 	try{
 		const tipo = await TipoPedidoService.details({ codigo: helper.verificarDecodificarPk(req.params.id) })
-		tipo.codigo = helper.verificarCodificarPk(tipo.codigo)
+		if(tipo != null)
+			tipo.codigo = helper.verificarCodificarPk(tipo.codigo)
 		
 		res.json(tipo)
 	}catch(erro){

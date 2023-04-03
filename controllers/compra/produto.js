@@ -30,9 +30,10 @@ module.exports.read = async function(req, res) {
 		}
 
 		const produto = await ProdutoService.details({ codigo: helper.verificarDecodificarPk(req.params.id), tabela })
-		produto.codigo = helper.verificarCodificarPk(produto.codigo)
-		produto.tabela.codigo = helper.verificarCodificarPk(produto.tabela.codigo)
-		
+		if(produto != null){
+			produto.codigo = helper.verificarCodificarPk(produto.codigo)
+			produto.tabela.codigo = helper.verificarCodificarPk(produto.tabela.codigo)
+		}
 		res.json(produto)
 	}catch(erro){
 		res.status(500).send({erro})

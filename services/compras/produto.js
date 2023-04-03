@@ -45,10 +45,15 @@ module.exports.list = async function(params) {
 }
 
 module.exports.details = async function(params) {
-	let produto = await Produto.findOne({ where: { codigo: params.codigo }});
-	produto = AddTabela(produto.dataValues)
+	try{
+		let produto = await Produto.findOne({ where: { codigo: params.codigo }});
+		if(produto != null)
+			produto = AddTabela(produto.dataValues)
 
-	return produto
+		return produto
+	}catch(erro){
+		throw erro
+	}
 }
 
 module.exports.create = async function(produto) {

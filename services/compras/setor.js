@@ -35,11 +35,13 @@ module.exports.list = async function(params) {
 module.exports.details = async function(params) {
 	const setor = await Setor.findOne({ where: { codigo: params.codigo }});
 
-	if(params.token_api.permitir_todos_setores == 'N'){
-        for(let i = 0; i < params.token_api.setores; i++){
-			if(setor.codigo == params.token_api.setores[i].setor_id){
-				return setor
-			}
+    if(setor != null){
+        if(params.token_api.permitir_todos_setores == 'N'){
+            for(let i = 0; i < params.token_api.setores; i++){
+                if(setor.codigo == params.token_api.setores[i].setor_id){
+                    return setor
+                }
+            }
         }
     }
 

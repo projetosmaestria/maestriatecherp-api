@@ -20,7 +20,9 @@ module.exports.index = async function(req, res) {
 module.exports.read = async function(req, res) {
 	try{
 		const setor = await SetorService.details({ codigo: helper.verificarDecodificarPk(req.params.id), token_api: req.token_api })
-		setor.codigo = helper.verificarCodificarPk(setor.codigo)
+		if(setor != null)
+			setor.codigo = helper.verificarCodificarPk(setor.codigo)
+			
 		res.json(setor)
 	}catch(erro){
 		console.log(erro)

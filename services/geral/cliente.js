@@ -20,11 +20,16 @@ module.exports.list = async function(params) {
 }
 
 module.exports.details = async function(params) {
-	let cliente = await Cliente.findOne({ where: { codigo: params.codigo }});
-	cliente = cliente.dataValues
-    cliente.vendedor = await Vendedor.findOne({ where: {codigo: cliente.vendedor_id}})
-    
-	return cliente
+	try{
+		let cliente = await Cliente.findOne({ where: { codigo: params.codigo }});
+		if(cliente != null){
+			cliente = cliente.dataValues
+			cliente.vendedor = await Vendedor.findOne({ where: {codigo: cliente.vendedor_id}})
+		}
+		return cliente
+	}catch(erro){
+		throw erro
+	}
 }
 
 module.exports.create = async function(cliente) {

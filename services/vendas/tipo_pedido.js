@@ -24,7 +24,8 @@ module.exports.list = async function(params) {
 module.exports.details = async function(params) {
 	try{
 		let tipo = await TipoPedido.findOne({ where: { codigo: params.codigo }});
-		tipo = tipo.dataValues
+		if(tipo != null)
+			tipo = tipo.dataValues
 
 		return tipo
 	}catch(erro){

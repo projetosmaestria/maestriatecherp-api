@@ -57,13 +57,14 @@ module.exports.index = async function(req, res) {
 
 module.exports.read = async function(req, res) {
 	const colaborador = await Colaborador.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }/*, include: Permissoes, subQuery: true */});
-	const permissoes = await Permissoes.findAll({where: {colaborador: colaborador.codigo}})
+	if(colaborador != null){
+		const permissoes = await Permissoes.findAll({where: {colaborador: colaborador.codigo}})
 
-	colaborador.dataValues.permissoes = []
-	for(let i = 0; i < permissoes.length; i++){
-		colaborador.dataValues.permissoes.push(permissoes[i].dataValues)
+		colaborador.dataValues.permissoes = []
+		for(let i = 0; i < permissoes.length; i++){
+			colaborador.dataValues.permissoes.push(permissoes[i].dataValues)
+		}
 	}
-	
 	res.json(colaborador);
 }
 
