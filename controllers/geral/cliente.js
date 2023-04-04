@@ -21,7 +21,8 @@ module.exports.read = async function (req, res) {
 		if(cliente != null){
 			cliente.codigo = helper.verificarCodificarPk(cliente.codigo)
 			cliente.vendedor_id = helper.verificarCodificarPk(cliente.vendedor_id)
-			cliente.vendedor.codigo = helper.verificarCodificarPk(cliente.vendedor.codigo)
+			if(cliente.vendedor != null)
+				cliente.vendedor.codigo = helper.verificarCodificarPk(cliente.vendedor.codigo)
 		}
 		res.json(cliente)
 	}catch(erro){

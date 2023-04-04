@@ -40,7 +40,7 @@ module.exports.list = async function(params) {
 module.exports.details = async function(params) {
 	try{
 		let empresa = await Empresa.findOne({ where: { codigo: params.codigo }});
-
+		console.log(params.codigo, empresa)
 		if(empresa != null){
 			if(params.token_api.permitir_todas_empresas == 'N'){
 				for(let i = 0; i < params.token_api.empresas; i++){

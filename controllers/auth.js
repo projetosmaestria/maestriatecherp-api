@@ -22,7 +22,8 @@ module.exports.auth = async function(req, res) {
         return res.json({ auth: true, token: token, usuario: usuario });
     }
 
-    res.status(401).json({ message: 'Login inválido!' });
+    return res.json({ auth: false, mensagem: 'Login inválido!' });
+    //res.status(401).json({ message: 'Login inválido!' });
 }
 
 module.exports.validaSenha = senha => {
