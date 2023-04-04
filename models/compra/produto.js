@@ -38,6 +38,10 @@ const Produto = database.define('cad_prod', {
         allowNull: true,
         field: 'DESCR_REDUZ'
     },
+    descricao_ecommerce: {
+        type: Sequelize.STRING,
+        field: 'DESCRICAO_ECOMMERCE'
+    },
     num_fabricante: {
         type: Sequelize.STRING,
         allowNull: false,
@@ -202,7 +206,7 @@ const Produto = database.define('cad_prod', {
         default: 0,
         field: 'CLASS_FISCAL'
     },
-    marca: {
+    marca_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
         default: 0,
@@ -213,6 +217,10 @@ const Produto = database.define('cad_prod', {
         allowNull: false,
         default: 0,
         field: 'SUBGRUPO'
+    },
+    url_video: {
+        type: Sequelize.STRING,
+        field: 'URL_VIDEO'
     },
     ativar_dropship: {
         type: Sequelize.ENUM(['S','N']),

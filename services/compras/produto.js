@@ -1,5 +1,6 @@
 const Op = require('sequelize').Op;
 const Produto = require('../../models/compra/produto');
+const Marca = require('../../models/compra/marca');
 const TabPreco = require('../../models/financeiro/tabela_preco')
 const TabPrecoProduto = require('../../models/financeiro/tabela_preco_produto')
 const helper = require('../../utils/helper.util');
@@ -47,8 +48,10 @@ module.exports.list = async function(params) {
 module.exports.details = async function(params) {
 	try{
 		let produto = await Produto.findOne({ where: { codigo: params.codigo }});
-		if(produto != null)
-			produto = AddTabela(produto.dataValues)
+		if(produto != null){
+			produto = await AddTabela(produto.dataValues)
+			produto.marca = await Marca.findOne({ where: {codigo: produto.marca_id}})
+		}
 
 		return produto
 	}catch(erro){
