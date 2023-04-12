@@ -13,24 +13,34 @@ const helper = require('../../utils/helper.util');
 
 async function pedidoItem(pedido){
 	if(pedido.produtos != null){
+		
 		let item_ids = []
 		for(let i = 0; i < pedido.produtos.length; i++){
 			pedido.produtos[i].orcamento = pedido.codigo
 
-			let itemSalvo = await PedidoItem.findOne({where: {orcamento: pedido.codigo, produto: pedido.produtos[i].produto}})
-			if(itemSalvo == null){
+			let item = await PedidoItem.findOne({
+				where: {
+					orcamento: pedido.produtos[i].orcamento, 
+					sequencia: pedido.produtos[i].sequencia,
+				}
+			})
+			
+			if(item == null){
 				itemSalvo = await PedidoItem.create(pedido.produtos[i])
 			}else{
-				itemSalvo = await PedidoItem.update(pedido.produtos[i])
+				itemSalvo = await item.update(pedido.produtos[i])
 			}
 			item_ids.push(itemSalvo.codigo)
 		}
 
 		const itens = await PedidoItem.findAll({where: {orcamento: pedido.codigo }})
+		
 		for(let i = 0; i < itens.length; i++){
 			let achou = false
 			for(let x = 0; x < item_ids.length; x++){
-				achou = itens[i].codigo == item_ids[x]
+				if(!achou && itens[i].codigo == item_ids[x]){
+					achou = true
+				}
 			}
 
 			if(!achou){
@@ -121,7 +131,7 @@ module.exports.create = async function(pedido) {
 }
 
 module.exports.update = async function(pedido) {
-	try{
+	// try{
 		const foundItem = await Pedido.findOne({ where: { codigo: pedido.codigo } });
 		
 		if (!foundItem) {
@@ -141,9 +151,9 @@ module.exports.update = async function(pedido) {
 			.catch(err => {
 				throw err
 			});
-	}catch(erro){
-		throw erro
-	}
+	// }catch(erro){
+	// 	throw erro
+	// }
 }
 
 module.exports.delete = async function(ids) {

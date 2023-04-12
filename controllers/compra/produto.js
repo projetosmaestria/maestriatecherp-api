@@ -4,6 +4,7 @@ const Parametros = require('../../models/parametro/parametros');
 const FotoProduto = require('../../models/compra/foto_produto');
 const helper = require('../../utils/helper.util');
 const formidable = require('formidable');
+const { dirname } = require('path');
 const fs = require('fs'); 
 
 module.exports.index = async function(req, res) {
@@ -51,7 +52,7 @@ module.exports.create = async function(req, res) {
 }
 
 module.exports.update = async function(req, res) {
-	try{
+	// try{
 		const pReq = req.body;
 		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
 
@@ -60,9 +61,9 @@ module.exports.update = async function(req, res) {
 		produto.codigo = helper.verificarCodificarPk(produto.codigo)
 		
 		res.json(produto);
-	}catch(erro){
-		res.status(500).send(erro)
-	}
+	// }catch(erro){
+	// 	res.status(500).send(erro)
+	// }
 }
 
 module.exports.delete = async function(req, res) {
@@ -83,17 +84,24 @@ module.exports.delete = async function(req, res) {
 
 module.exports.foto_download = async (req, res) => {
 	const parametros = await Parametros.findOne();
-	const foto = await FotoProduto.findOne({where: { codigo: helper.verificarDecodificarPk(req.params.id) }});
+
+	// D:/SISTEMAXKEY/IMAGENSPRODUTOS/
+	parametros.dataValues.fotos = "/dados/xkey/sax/fotos/"
 	
-	if(foto != null){
-		const filePath = parametros.fotos.toString() + foto.foto.toString()
-		
-		res.writeHead(200, {"Content-Type": "image/jpeg" });
-		fs.readFile(filePath, (err, content) => {
-			// Serving the image
-			res.end(content);
-		});
+	
+	// const fotos = await FotoProduto.findAll({where: { produto: helper.verificarDecodificarPk(req.params.id) }});
+	const foto = await FotoProduto.findOne({where: { produto: helper.verificarDecodificarPk(req.params.id), seq: 1 }});
+	
+	const appDir = dirname(require.main.filename);
+
+	if(foto != null && fs.existsSync(parametros.fotos.toString() + foto.dataValues.descricao)){
+		fileToLoad = fs.readFileSync(parametros.fotos.toString() + foto.dataValues.descricao);
+	}else{
+		fileToLoad = fs.readFileSync(appDir + '/no_image.jpg');
 	}
+	
+	res.writeHead(200, {'Content-Type':  'image/jpeg' });
+	res.end(fileToLoad, 'binary');
 }
 
 module.exports.foto_upload = async (req, res) => {

@@ -9,7 +9,7 @@ router.get('/', verificarjwt, (req, res) => {
 });
 
 /* GET foto */
-router.get('/foto/:id', verificarjwt, (req, res) => {
+router.get('/foto/:id', (req, res) => {
 	produto.foto_download(req, res);
 });
 
