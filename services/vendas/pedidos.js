@@ -1,6 +1,8 @@
 const Op = require('sequelize').Op;
 const Pedido = require('../../models/vendas/pedido');
 const PedidoItem = require('../../models/vendas/pedido_item');
+const PedidoItemServico = require('../../models/vendas/pedido_item_servico');
+const Servico = require('../../models/compra/servico');
 const Cliente = require('../../models/geral/cliente')
 const Vendedor = require('../../models/vendas/colaborador')
 const Empresa = require('../../models/parametro/empresa')
@@ -10,6 +12,8 @@ const Produto = require('../../models/compra/produto')
 const CentroCusto = require('../../models/financeiro/centro_custo')
 const TipoPedido = require('../../models/vendas/tipo_pedido');
 const helper = require('../../utils/helper.util');
+const Fornecedor = require('../../models/compra/fornecedor');
+const Serie = require('../../models/vendas/serie');
 
 async function pedidoItem(pedido){
 	if(pedido.produtos != null){
@@ -50,6 +54,45 @@ async function pedidoItem(pedido){
 	}
 }
 
+async function pedidoItemServico(pedido){
+	if(pedido.servicos != null){
+		
+		let item_ids = []
+		for(let i = 0; i < pedido.servicos.length; i++){
+			pedido.servicos[i].orcamento = pedido.codigo
+
+			let item = await PedidoItemServico.findOne({
+				where: {
+					orcamento: pedido.servicos[i].orcamento, 
+					sequencia: pedido.servicos[i].sequencia,
+				}
+			})
+			
+			if(item == null){
+				itemSalvo = await PedidoItemServico.create(pedido.servicos[i])
+			}else{
+				itemSalvo = await item.update(pedido.servicos[i])
+			}
+			item_ids.push(itemSalvo.codigo)
+		}
+
+		const itens = await PedidoItemServico.findAll({where: {orcamento: pedido.codigo }})
+		
+		for(let i = 0; i < itens.length; i++){
+			let achou = false
+			for(let x = 0; x < item_ids.length; x++){
+				if(!achou && itens[i].codigo == item_ids[x]){
+					achou = true
+				}
+			}
+
+			if(!achou){
+				PedidoItemServico.destroy({ where: {codigo: itens[i].dataValues.codigo }})
+			}
+		}
+	}
+}
+
 module.exports.list = async function(params) {
 	var where = [];
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
@@ -75,6 +118,10 @@ module.exports.details = async function(params) {
 	pedido.cliente = await Cliente.findOne({ where: { codigo: pedido.cliente_id, ativo: 'S' }})
 	pedido.filial = await Empresa.findOne({ where: { codigo: pedido.filial_id, ativo: 'S' }})
 	pedido.vendedor = await Vendedor.findOne({ where: { codigo: pedido.vendedor_id, ativo: 'S' }})
+	pedido.serie = await Serie.findOne({ where: { codigo: pedido.serie_id }})
+	pedido.intermediador_marketplace = await Fornecedor.findOne({ where: { codigo: pedido.intermediador_marketplace_id, ativo: 'S' }})
+	pedido.intermediador_pagamento = await Fornecedor.findOne({ where: { codigo: pedido.intermediador_pagamento_id, ativo: 'S' }})
+	
 
 	let tab = await TabPrecos.findOne({ where: { codigo: pedido.tabela_id, ativo: 'S' }})
 	pedido.tabela = tab.dataValues
@@ -94,6 +141,23 @@ module.exports.details = async function(params) {
 			prod.produto = await Produto.findOne({ where: { codigo: pedidoItens[i].produto, ativo: 'S' }})
 			if(prod.produto){
 				pedido.produtos.push(prod)
+			}
+        }
+    }
+
+	const pedidoItemServicos = await PedidoItemServico.findAll({ where: {orcamento: pedido.codigo}})
+    
+    if(pedidoItemServicos != null){
+        pedido.servicos = []
+        for(let i = 0; i < pedidoItemServicos.length; i++){
+			let serv = pedidoItemServicos[i].dataValues
+			
+			delete serv.orcamento
+			serv.servico = await Servico.findOne({ where: { codigo: pedidoItemServicos[i].servico, ativo: 'S' }})
+			
+			if(serv.servico){
+				//pedido.servicos = pedido.servicos.dataValues
+				pedido.servicos.push(serv)
 			}
         }
     }
@@ -123,6 +187,7 @@ module.exports.create = async function(pedido) {
 		pedido.codigo = pedidoSalvo.codigo
 		
 		pedidoItem(pedido)
+		pedidoItemServico(pedido)
 
 		return await this.details(pedidoSalvo);
 	}catch(erro){
@@ -145,6 +210,7 @@ module.exports.update = async function(pedido) {
 		return await foundItem.update(pedido)
 			.then(async result => {
 				pedidoItem(pedido)
+				pedidoItemServico(pedido)
 				
 				return await result.dataValues;
 			})

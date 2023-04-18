@@ -39,6 +39,7 @@
     app.use('/unidade_medida', require('./routes/compra/unidade_medida'));
     app.use('/fornecedor', require('./routes/compra/fornecedor'));
     app.use('/produto', require('./routes/compra/produto'));
+    app.use('/servico', require('./routes/compra/servico'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tab_preco_cliente', require('./routes/compra/tabela_preco_cliente'));
     //vendas
@@ -47,6 +48,7 @@
     app.use('/permissoes_modulo', require('./routes/vendas/permissoes_modulo'));
     app.use('/pedido', require('./routes/vendas/pedido'));
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
+    app.use('/serie', require('./routes/vendas/serie'));
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));
 

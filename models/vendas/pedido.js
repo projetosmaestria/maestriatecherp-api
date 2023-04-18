@@ -346,6 +346,32 @@ const Pedido = database.define('cad_orca', {
         allowNull: false,
         field: 'OBSERVACOES2',
     },
+    complemento: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'COMPLEMENTO'
+    },
+    serie_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'SERIE',
+    },
+    indicador_presenca: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 1,
+        field: 'INDICADOR_PRESENCA',
+    },
+    intermediador_marketplace_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'MARKETPLACE_INTERMEDIADOR_ID',
+    },
+    intermediador_pagamento_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'INTERMEDIADOR_PAGAMENTO_ID',
+    },
 })
 
 module.exports = Pedido;
