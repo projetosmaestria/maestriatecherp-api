@@ -100,6 +100,12 @@ const Empresa = database.define('empresas', {
         type: Sequelize.STRING,
         allowNull: false,
         field: 'EMAIL'
+    },
+    indicador_presenca: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: -1,
+        field: 'INDICADOR_PRESENCA'
     }
 })
 

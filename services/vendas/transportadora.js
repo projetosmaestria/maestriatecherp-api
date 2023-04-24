@@ -1,0 +1,71 @@
+const Op = require('sequelize').Op;
+const Transportadora = require('../../models/vendas/transportadora');
+const helper = require('../../utils/helper.util');
+
+module.exports.list = async function(params) {
+    try{
+        var where = [];
+        if (typeof params.texto !== 'undefined' && params.texto != '') {
+            where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, nome: { [Op.like]: `%${params.texto}%` } } });
+        }
+
+        if (typeof params.filial !== 'undefined' && params.filial != '') {
+            where.push({ [Op.and]: { filial: params.filial } });
+        }
+        
+        let transportadoras = await Transportadora.findAll(helper.criaCondicaoLista(params, where));
+         return transportadoras
+        
+    }catch(erro){
+        throw erro
+    }
+}
+
+module.exports.details = async function(params) {
+	const transportadora = await Transportadora.findOne({ where: { codigo: params.codigo }});
+    // Carregar fornecedor
+    return transportadora
+}
+
+module.exports.create = async function(transportadora) {
+	try{
+    	let datetime = new Date().toISOString().split('T')
+		let data = datetime[0];
+		
+		const transportadorasSalvo = await transportadora.create(transportadora)
+		
+        return await this.details(transportadorasSalvo);
+    }catch(erro){
+        throw erro
+    }
+}
+
+module.exports.update = async function(transportadora) {
+	try{
+		const foundItem = await Transportadora.findOne({ where: { codigo: transportadora.codigo } });
+		
+		if (!foundItem) {
+			throw `Transportadora ${id} não encontrada.`
+		}
+
+		delete transportadora.data_cadastro
+
+		return await foundItem.update(transportadora)
+			.then(async result => {
+				return await result.dataValues;
+			})
+			.catch(err => {
+				throw err
+			});
+	}catch(erro){
+		throw erro
+	}
+}
+
+module.exports.delete = async function(ids) {
+	try{
+	    await Transportadora.destroy({ where: { codigo: { [Op.in]: ids } }})
+	}catch(erro){
+		throw erro
+	}
+}

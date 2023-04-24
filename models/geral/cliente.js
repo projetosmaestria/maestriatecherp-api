@@ -121,6 +121,12 @@ const Cliente = database.define('cad_clie', {
         type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
+    },
+    indicador_presenca: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: -1,
+        field: 'INDICADOR_PRESENCA'
     }
 })
 

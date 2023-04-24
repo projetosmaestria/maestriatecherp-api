@@ -142,6 +142,12 @@ const Pedido = database.define('cad_orca', {
         default: 0,
         field: 'TRANSPORTADORA',
     },
+    valor_seguro: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'VALOR_SEGURO',
+    },
     forma_pagamento: {
         type: Sequelize.INTEGER,
         allowNull: false,
@@ -211,6 +217,81 @@ const Pedido = database.define('cad_orca', {
         default: 0,
         field: 'QUANTIDADE',
     },
+    quantidade_fiscal: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'QUANTIDADE_FISCAL',
+    },
+    especie: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'ESPECIE',
+    },
+    marca: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'MARCA',
+    },
+    numero: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'NUMERO',
+    },
+
+    veiculo: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'VEICULO',
+    },
+    placa_veiculo: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'PLACA_VEICULO',
+    },
+    estado_veiculo: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'ESTADO_VEICULO',
+    },
+    rntc_veiculo: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'RNTC_VEICULO',
+    },
+
+    placa_reboque_1: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'PLACA_REBOQUE_1',
+    },
+    estado_reboque_1: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'ESTADO_REBOQUE_1',
+    },
+    rntc_reboque_1: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'RNTC_REBOQUE_1',
+    },
+    placa_reboque_2: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'PLACA_REBOQUE_2',
+    },
+    estado_reboque_2: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'ESTADO_REBOQUE_2',
+    },
+    rntc_reboque_2: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'RNTC_REBOQUE_2',
+    },
+
     pis_dest: {
         type: Sequelize.DECIMAL,
         allowNull: false,
