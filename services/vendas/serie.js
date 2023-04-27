@@ -14,7 +14,7 @@ module.exports.list = async function(params) {
         }
         
         let series = await Serie.findAll(helper.criaCondicaoLista(params, where));
-         return series
+        return series
         
     }catch(erro){
         throw erro

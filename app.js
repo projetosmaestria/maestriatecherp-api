@@ -49,6 +49,7 @@
     app.use('/pedido', require('./routes/vendas/pedido'));
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
     app.use('/serie', require('./routes/vendas/serie'));
+    app.use('/transportadora', require('./routes/vendas/transportadora'));
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));
 

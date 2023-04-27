@@ -9,10 +9,6 @@ const Pedido = database.define('cad_orca', {
         allowNull: false,
         primaryKey: true,
         field: 'CODIGO',
-        // get: function () {
-        //     var codigo = this.getDataValue('codigo');
-        //     return helper.verificarCodificarPk(codigo);
-        // }
     },
     id_interna: {
         type: Sequelize.STRING,
@@ -136,7 +132,7 @@ const Pedido = database.define('cad_orca', {
         default: 0,
         field: 'VENDEDOR',
     },
-    transportadora: {
+    transportadora_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
         default: 0,

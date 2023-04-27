@@ -106,7 +106,43 @@ const Empresa = database.define('empresas', {
         allowNull: false,
         default: -1,
         field: 'INDICADOR_PRESENCA'
-    }
+    },
+    decimal_prod_unit: {
+        type: Sequelize.DECIMAL,
+        allowNull: true,
+        default: 2,
+        field: 'DECIMAL_PROD_UNIT'
+    },
+    decimal_prod_qtde: {
+        type: Sequelize.DECIMAL,
+        allowNull: true,
+        default: 1,
+        field: 'DECIMAL_PROD_QTDE'
+    },
+    decimal_prod_unit_compras: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 2,
+        field: 'DECIMAL_PROD_UNIT_COMPRAS'
+    },
+    decimal_prod_qtde_compras: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 1,
+        field: 'DECIMAL_PROD_QTDE_COMPRAS'
+    },
+    decimal_prod_unit_vendas: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 2,
+        field: 'DECIMAL_PROD_UNIT_VENDAS'
+    },
+    decimal_prod_qtde_vendas: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 1,
+        field: 'DECIMAL_PROD_QTDE_VENDAS'
+    },
 })
 
 module.exports = Empresa;

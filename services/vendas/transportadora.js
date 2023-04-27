@@ -1,5 +1,6 @@
 const Op = require('sequelize').Op;
 const Transportadora = require('../../models/vendas/transportadora');
+const Fornecedor = require('../../models/compra/fornecedor');
 const helper = require('../../utils/helper.util');
 
 module.exports.list = async function(params) {
@@ -10,11 +11,17 @@ module.exports.list = async function(params) {
         }
 
         if (typeof params.filial !== 'undefined' && params.filial != '') {
-            where.push({ [Op.and]: { filial: params.filial } });
+            where.push({ [Op.and]: { empresa_id: params.filial } });
         }
         
         let transportadoras = await Transportadora.findAll(helper.criaCondicaoLista(params, where));
-         return transportadoras
+		let lista = []
+		for(let i = 0; i < transportadoras.length; i++){
+			let t = transportadoras[i].dataValues;
+			t.fornecedor = await Fornecedor.findOne({ where: { codigo: t.fornecedor_id, ativo: 'S' }});
+			lista.push(t)
+		}
+        return lista
         
     }catch(erro){
         throw erro
@@ -22,8 +29,11 @@ module.exports.list = async function(params) {
 }
 
 module.exports.details = async function(params) {
-	const transportadora = await Transportadora.findOne({ where: { codigo: params.codigo }});
-    // Carregar fornecedor
+	let transportadora = await Transportadora.findOne({ where: { codigo: params.codigo }});
+	if(transportadora != null){
+		transportadora = transportadora.dataValues
+		transportadora.fornecedor = await Fornecedor.findOne({ where: { codigo: transportadora.fornecedor_id }});
+	}
     return transportadora
 }
 

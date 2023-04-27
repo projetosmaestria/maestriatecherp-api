@@ -121,6 +121,7 @@ module.exports.details = async function(params) {
 	pedido.serie = await Serie.findOne({ where: { codigo: pedido.serie_id }})
 	pedido.intermediador_marketplace = await Fornecedor.findOne({ where: { codigo: pedido.intermediador_marketplace_id, ativo: 'S' }})
 	pedido.intermediador_pagamento = await Fornecedor.findOne({ where: { codigo: pedido.intermediador_pagamento_id, ativo: 'S' }})
+	pedido.transportadora = await Fornecedor.findOne({ where: { codigo: pedido.transportadora_id }})
 	
 
 	let tab = await TabPrecos.findOne({ where: { codigo: pedido.tabela_id, ativo: 'S' }})
@@ -206,6 +207,9 @@ module.exports.update = async function(pedido) {
 		if(pedido.data_cancelamento == null){ pedido.data_cancelamento = '0001-01-01' }
 		if(pedido.tipo_pedido_id == undefined){ pedido.tipo_pedido_id = 0 }
 		if(pedido.lig_id_usuario == null){ throw 'lig_id_usuario iválido' }
+		if(pedido.intermediador_marketplace_id == ''){ pedido.intermediador_marketplace_id = 0 }
+		if(pedido.intermediador_pagamento_id == ''){ pedido.intermediador_pagamento_id = 0 }
+		if(pedido.transportadora_id == ''){ pedido.transportadora_id = 0 }
 		
 		return await foundItem.update(pedido)
 			.then(async result => {
