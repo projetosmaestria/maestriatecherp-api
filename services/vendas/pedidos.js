@@ -67,7 +67,6 @@ async function pedidoItemServico(pedido){
 					sequencia: pedido.servicos[i].sequencia,
 				}
 			})
-			
 			if(item == null){
 				itemSalvo = await PedidoItemServico.create(pedido.servicos[i])
 			}else{
@@ -172,7 +171,7 @@ module.exports.details = async function(params) {
 }
 
 module.exports.create = async function(pedido) {
-	try{
+	//try{
     	let datetime = new Date().toISOString().split('T')
 		let data = datetime[0];
 		let hora = datetime[1].split('.')[0];
@@ -182,7 +181,28 @@ module.exports.create = async function(pedido) {
 
 		delete pedido.codigo
 		if(pedido.data_cancelamento == undefined){ pedido.data_cancelamento = '0001-01-01' }
+		if(pedido.tipo_pedido_id == undefined){ pedido.tipo_pedido_id = 0 }
 		if(pedido.lig_id_usuario == undefined){ throw new Error('lig_id_usuario iválido') }
+		if(pedido.centro_custo_id == ''){ pedido.centro_custo_id = 0 }
+		if(pedido.intermediador_marketplace_id == ''){ pedido.intermediador_marketplace_id = 0 }
+		if(pedido.intermediador_pagamento_id == ''){ pedido.intermediador_pagamento_id = 0 }
+		if(pedido.transportadora_id == ''){ pedido.transportadora_id = 0 }
+		if(pedido.serie_id == undefined){ pedido.serie_id = 0 }
+		if(pedido.quantidade == ''){ pedido.quantidade = 0 }
+		if(pedido.quantidade_fiscal == ''){ pedido.quantidade_fiscal = 0 }
+		if(pedido.valor_frete == ''){ pedido.valor_frete = 0 }
+		if(pedido.valor_seguro == ''){ pedido.valor_seguro = 0 }
+		if(pedido.placa_veiculo != ''){
+			pedido.veiculo = 1
+		}else{
+			pedido.veiculo = 0
+		}
+
+		pedido.logradouro = "MARQUES DE SAO VICENTE"
+		pedido.bairro = "VARZEA DA BARRA FUNDA"
+		pedido.cidade = "SAO PAULO"
+		pedido.estado = "SP"
+		pedido.cep = '01139-003'
 
 		const pedidoSalvo = await Pedido.create(pedido)
 		pedido.codigo = pedidoSalvo.codigo
@@ -191,13 +211,13 @@ module.exports.create = async function(pedido) {
 		pedidoItemServico(pedido)
 
 		return await this.details(pedidoSalvo);
-	}catch(erro){
-		throw erro
-	}
+	// }catch(erro){
+	// 	throw erro
+	// }
 }
 
 module.exports.update = async function(pedido) {
-	// try{
+	//try{
 		const foundItem = await Pedido.findOne({ where: { codigo: pedido.codigo } });
 		
 		if (!foundItem) {
@@ -207,10 +227,27 @@ module.exports.update = async function(pedido) {
 		if(pedido.data_cancelamento == null){ pedido.data_cancelamento = '0001-01-01' }
 		if(pedido.tipo_pedido_id == undefined){ pedido.tipo_pedido_id = 0 }
 		if(pedido.lig_id_usuario == null){ throw 'lig_id_usuario iválido' }
+		if(pedido.centro_custo_id == ''){ pedido.centro_custo_id = 0 }
 		if(pedido.intermediador_marketplace_id == ''){ pedido.intermediador_marketplace_id = 0 }
 		if(pedido.intermediador_pagamento_id == ''){ pedido.intermediador_pagamento_id = 0 }
 		if(pedido.transportadora_id == ''){ pedido.transportadora_id = 0 }
+		if(pedido.serie_id == undefined){ pedido.serie_id = 0 }
+		if(pedido.quantidade == ''){ pedido.quantidade = 0 }
+		if(pedido.quantidade_fiscal == ''){ pedido.quantidade_fiscal = 0 }
+		if(pedido.valor_frete == ''){ pedido.valor_frete = 0 }
+		if(pedido.valor_seguro == ''){ pedido.valor_seguro = 0 }
+		if(pedido.placa_veiculo != ''){
+			pedido.veiculo = 1
+		}else{
+			pedido.veiculo = 0
+		}
 		
+		pedido.logradouro = "MARQUES DE SAO VICENTE"
+		pedido.bairro = "VARZEA DA BARRA FUNDA"
+		pedido.cidade = "SAO PAULO"
+		pedido.estado = "SP"
+		pedido.cep = '01139-003'
+
 		return await foundItem.update(pedido)
 			.then(async result => {
 				pedidoItem(pedido)
