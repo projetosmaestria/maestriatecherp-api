@@ -167,6 +167,11 @@ const Pedido = database.define('cad_orca', {
         allowNull: true,
         field: 'PER_DESCONTO_SERVICO',
     },
+    desconto_servico: {
+        type: Sequelize.DECIMAL,
+        allowNull: true,
+        field: 'DESC_SERV',
+    },
     total_produtos: {
         type: Sequelize.DECIMAL,
         allowNull: false,
@@ -177,6 +182,11 @@ const Pedido = database.define('cad_orca', {
         type: Sequelize.DECIMAL,
         allowNull: true,
         field: 'PER_DESCONTO_PRODUTO',
+    },
+    desconto_produto: {
+        type: Sequelize.DECIMAL,
+        allowNull: true,
+        field: 'DESC_PROD',
     },
     valor_frete: {
         type: Sequelize.DECIMAL,
@@ -288,6 +298,54 @@ const Pedido = database.define('cad_orca', {
         field: 'RNTC_REBOQUE_2',
     },
 
+    base_ipi: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'BASE_IPI',
+    },
+    total_ipi: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'TOTAL_IPI',
+    },
+    subtr_irff: {
+        type: Sequelize.ENUM('S','N'),
+        allowNull: false,
+        default: 'N',
+        field: 'SUBTR_IRRF',
+    },
+    irrf: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'IRRF',
+    },
+    subtr_inss: {
+        type: Sequelize.ENUM('S','N'),
+        allowNull: false,
+        default: 'N',
+        field: 'SUBTR_INSS',
+    },
+    inss: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'INSS',
+    },
+    valor_icms_sub: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'VALOR_ICMS_SUB',
+    },
+    base_icms_sub: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'BASE_ICMS_SUB',
+    },
     pis_dest: {
         type: Sequelize.DECIMAL,
         allowNull: false,
@@ -311,6 +369,12 @@ const Pedido = database.define('cad_orca', {
         allowNull: false,
         default: 0,
         field: 'COFINS_SUBTR',
+    },
+    csll_dest: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'CSLL_DEST',
     },
     valor_fcp: {
         type: Sequelize.DECIMAL,
@@ -341,6 +405,30 @@ const Pedido = database.define('cad_orca', {
         allowNull: false,
         default: 0,
         field: 'BASE_FCP',
+    },
+    base_issqn: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'BASE_FCP',
+    },
+    issqn: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'BASE_FCP',
+    },
+    issqn_retido: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'BASE_FCP',
+    },
+    adic_financeiro: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'ADIC_FINANCEIRO',
     },
     tributos: {
         type: Sequelize.ENUM('N','S'),

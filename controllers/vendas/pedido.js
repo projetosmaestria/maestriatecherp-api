@@ -79,23 +79,23 @@ module.exports.read = async function(req, res) {
 }
 
 module.exports.create = async function(req, res) {
-	// try{
+	try{
 		const reqPedido = DecodificaCampos(req.body)
 		const pedido = await PedidoService.create(reqPedido);
 		res.json(CodificaCampos(pedido));
-	// }catch(erro){
-	// 	res.status(500).send(erro)
-	// }
+	}catch(erro){
+		res.status(500).send(erro)
+	}
 }
 
 module.exports.update = async function(req, res) {
-	// try{
+	try{
 		const pReq = DecodificaCampos(req.body)
 		const pedido = await PedidoService.update(pReq)
 		res.json(CodificaCampos(pedido));
-	// }catch(erro){
-	// 	res.status(500).send(erro)
-	// }
+	}catch(erro){
+		res.status(500).send(erro)
+	}
 }
 
 module.exports.delete = async function(req, res) {

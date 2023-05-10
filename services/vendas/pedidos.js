@@ -171,7 +171,7 @@ module.exports.details = async function(params) {
 }
 
 module.exports.create = async function(pedido) {
-	//try{
+	try{
     	let datetime = new Date().toISOString().split('T')
 		let data = datetime[0];
 		let hora = datetime[1].split('.')[0];
@@ -211,13 +211,13 @@ module.exports.create = async function(pedido) {
 		pedidoItemServico(pedido)
 
 		return await this.details(pedidoSalvo);
-	// }catch(erro){
-	// 	throw erro
-	// }
+	}catch(erro){
+		throw erro
+	}
 }
 
 module.exports.update = async function(pedido) {
-	//try{
+	try{
 		const foundItem = await Pedido.findOne({ where: { codigo: pedido.codigo } });
 		
 		if (!foundItem) {
@@ -258,9 +258,9 @@ module.exports.update = async function(pedido) {
 			.catch(err => {
 				throw err
 			});
-	// }catch(erro){
-	// 	throw erro
-	// }
+	}catch(erro){
+		throw erro
+	}
 }
 
 module.exports.delete = async function(ids) {
