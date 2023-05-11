@@ -1,19 +1,13 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
-const helper = require('../../utils/helper.util');
 
 const Fornecedor = database.define('cad_forn', {
-    // GERAL
     codigo: {
         type: Sequelize.INTEGER,
         autoIncrement: true,
         allowNull: false,
         primaryKey: true,
         field: 'CODIGO',
-        // get: function () {
-        //     var codigo = this.getDataValue('codigo');
-        //     return helper.verificarCodificarPk(codigo);
-        // }
     },
     razao_social: {
         type: Sequelize.STRING,

@@ -13,6 +13,10 @@ module.exports.list = async function(params) {
                 cnpj: { [Op.like]: `%${params.texto}%` },
             }});
         }
+
+        if (typeof params.ativ_empr !== 'undefined' && params.ativ_empr != '') {
+            where.push({ ativ_empr: `${params.ativ_empr}` });
+        }
         
         let fornecedores = await Fornecedor.findAll(helper.criaCondicaoLista(params, where));
         
