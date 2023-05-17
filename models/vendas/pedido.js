@@ -1,6 +1,5 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_principal');
-const helper = require('../../utils/helper.util');
 
 const Pedido = database.define('cad_orca', {
     codigo: {
@@ -333,18 +332,6 @@ const Pedido = database.define('cad_orca', {
         allowNull: false,
         default: 0,
         field: 'INSS',
-    },
-    valor_icms_sub: {
-        type: Sequelize.DECIMAL,
-        allowNull: false,
-        default: 0,
-        field: 'VALOR_ICMS_SUB',
-    },
-    base_icms_sub: {
-        type: Sequelize.DECIMAL,
-        allowNull: false,
-        default: 0,
-        field: 'BASE_ICMS_SUB',
     },
     pis_dest: {
         type: Sequelize.DECIMAL,

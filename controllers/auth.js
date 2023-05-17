@@ -14,11 +14,10 @@ module.exports.auth = async function(req, res) {
         }
     });
     if (usuario) {
+        delete usuario.senha
         const token = jwt.sign(usuario.dataValues, process.env.SECRET, {
             //expiresIn: 300 // expires in 5min
         })
-        
-        delete usuario.senha
         return res.json({ auth: true, token: token, usuario: usuario });
     }
 

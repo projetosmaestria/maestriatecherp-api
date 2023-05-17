@@ -6,6 +6,7 @@ const APISaxSetorEstoque = require('../../models/geral/api_sax_setor_estoque')
 
 module.exports.token = async function(token) {
     let token_api = await APISax.findOne({ where: { token: token, ativo: 'S' }})
+    
     if(token_api.permitir_todas_empresas == 'N'){
         token_api.empresas = await APISaxEmpresa.findOne({ where: { paramentro_api_sax_id: token_api.id }})
     }

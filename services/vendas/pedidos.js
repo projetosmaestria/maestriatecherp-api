@@ -124,13 +124,17 @@ module.exports.details = async function(params) {
 	
 
 	let tab = await TabPrecos.findOne({ where: { codigo: pedido.tabela_id, ativo: 'S' }})
-	pedido.tabela = tab.dataValues
+	if(tab != null){
+		pedido.tabela = tab.dataValues
+	}
 	
 	pedido.setor = await Setor.findOne({ where: { codigo: pedido.setor_id, ativo: 'S' }})
 	pedido.centro_custo = await CentroCusto.findOne({ where: { codigo: pedido.centro_custo_id, ativo: 'S' }})
 	let tipo = await TipoPedido.findOne({ where: { codigo: pedido.tipo_pedido_id, ativo: 1 }})
-	pedido.tipo_pedido = tipo.dataValues
-
+	if(tipo != null){
+		pedido.tipo_pedido = tipo.dataValues
+	}
+	
     const pedidoItens = await PedidoItem.findAll({ where: {orcamento: pedido.codigo}})
     
     if(pedidoItens != null){
@@ -192,6 +196,10 @@ module.exports.create = async function(pedido) {
 		if(pedido.quantidade_fiscal == ''){ pedido.quantidade_fiscal = 0 }
 		if(pedido.valor_frete == ''){ pedido.valor_frete = 0 }
 		if(pedido.valor_seguro == ''){ pedido.valor_seguro = 0 }
+		if(pedido.total_servico == null){ pedido.total_servico = 0 }
+		if(pedido.pis_subtr == null){ pedido.pis_subtr = 0 }
+		if(pedido.confins_subtr == null){ pedido.confins_subtr = 0 }
+
 		if(pedido.placa_veiculo != ''){
 			pedido.veiculo = 1
 		}else{

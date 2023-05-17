@@ -23,6 +23,11 @@ router.post('/', verificarjwt, (req, res) => {
 	pedido.create(req, res);
 });
 
+/* POST pedido/imposto */
+router.post('/imposto', verificarjwt, (req, res) => {
+	pedido.imposto(req, res);
+});
+
 /* DELETE pedido */
 router.delete('/:id', verificarjwt, async (req, res) => {
 	pedido.delete(req, res);
