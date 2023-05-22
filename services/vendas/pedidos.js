@@ -14,6 +14,9 @@ const TipoPedido = require('../../models/vendas/tipo_pedido');
 const helper = require('../../utils/helper.util');
 const Fornecedor = require('../../models/compra/fornecedor');
 const Serie = require('../../models/vendas/serie');
+const Parcela = require('../../models/vendas/parcela');
+const FormaPagamento = require('../../models/financeiro/forma_pagamento');
+
 
 async function pedidoItem(pedido){
 	if(pedido.produtos != null){
@@ -92,6 +95,34 @@ async function pedidoItemServico(pedido){
 	}
 }
 
+async function pedidoParcela(pedido){
+	if(pedido.parcelas != null){
+		
+		let max_parcela = 0
+		for(let i = 0; i < pedido.parcelas.length; i++){
+			pedido.parcelas[i].orcamento = pedido.codigo
+			
+			let item = await Parcela.findOne({
+				where: {
+					orcamento: pedido.parcelas[i].orcamento, 
+					parcela: pedido.parcelas[i].parcela,
+				}
+			})
+			if(item == null){
+				itemSalvo = await Parcela.create(pedido.parcelas[i])
+			}else{
+				itemSalvo = await item.update(pedido.parcelas[i])
+			}
+			
+			if(max_parcela < itemSalvo.parcela){
+				max_parcela = itemSalvo.parcela
+			}
+		}
+
+		await Parcela.destroy({ where: {orcamento: pedido.codigo, parcela: {[Op.gt]: max_parcela}}})
+	}
+}
+
 module.exports.list = async function(params) {
 	var where = [];
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
@@ -113,7 +144,7 @@ module.exports.list = async function(params) {
 module.exports.details = async function(params) {
 	let pedido = await Pedido.findOne({ where: { codigo: params.codigo }});
 	pedido = pedido.dataValues
-
+	
 	pedido.cliente = await Cliente.findOne({ where: { codigo: pedido.cliente_id, ativo: 'S' }})
 	pedido.filial = await Empresa.findOne({ where: { codigo: pedido.filial_id, ativo: 'S' }})
 	pedido.vendedor = await Vendedor.findOne({ where: { codigo: pedido.vendedor_id, ativo: 'S' }})
@@ -121,6 +152,8 @@ module.exports.details = async function(params) {
 	pedido.intermediador_marketplace = await Fornecedor.findOne({ where: { codigo: pedido.intermediador_marketplace_id, ativo: 'S' }})
 	pedido.intermediador_pagamento = await Fornecedor.findOne({ where: { codigo: pedido.intermediador_pagamento_id, ativo: 'S' }})
 	pedido.transportadora = await Fornecedor.findOne({ where: { codigo: pedido.transportadora_id }})
+	pedido.forma_pagamento = await FormaPagamento.findOne({ where: { codigo: pedido.forma_pagamento_id }})
+	pedido.parcelas = await Parcela.findAll({ where: { orcamento: pedido.codigo }})
 	
 
 	let tab = await TabPrecos.findOne({ where: { codigo: pedido.tabela_id, ativo: 'S' }})
@@ -160,7 +193,6 @@ module.exports.details = async function(params) {
 			serv.servico = await Servico.findOne({ where: { codigo: pedidoItemServicos[i].servico, ativo: 'S' }})
 			
 			if(serv.servico){
-				//pedido.servicos = pedido.servicos.dataValues
 				pedido.servicos.push(serv)
 			}
         }
@@ -217,6 +249,7 @@ module.exports.create = async function(pedido) {
 		
 		pedidoItem(pedido)
 		pedidoItemServico(pedido)
+		pedidoParcela(pedido)
 
 		return await this.details(pedidoSalvo);
 	}catch(erro){
@@ -260,6 +293,7 @@ module.exports.update = async function(pedido) {
 			.then(async result => {
 				pedidoItem(pedido)
 				pedidoItemServico(pedido)
+				pedidoParcela(pedido)
 				
 				return await result.dataValues;
 			})

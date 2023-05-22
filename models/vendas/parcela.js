@@ -53,25 +53,25 @@ const Parcela = database.define('par_orca', {
     },
     valordescontopontualidade: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         default: 0,
         field: 'VALORDESCONTOPONTUALIDADE'
     },
     carenciadescontopontualidade: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         default: 0,
         field: 'CARENCIADESCONTOPONTUALIDADE'
     },
     tipovalordescontopontualidade: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         default: 0,
         field: 'TIPOVALORDESCONTOPONTUALIDADE'
     },
     tipo_condicao_id: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         default: 0,
         field: 'TIPO_CONDICAO_ID'
     },

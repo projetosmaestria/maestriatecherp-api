@@ -143,7 +143,7 @@ const Pedido = database.define('cad_orca', {
         default: 0,
         field: 'VALOR_SEGURO',
     },
-    forma_pagamento: {
+    forma_pagamento_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
         default: 0,
