@@ -129,6 +129,10 @@ module.exports.list = async function(params) {
 		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, id_interna: { [Op.like]: `%${params.texto}%` }, cod_externo: { [Op.like]: `%${params.texto}%` } } });
 	}
 	
+	if (typeof params.cliente !== 'undefined' && params.cliente != '') {
+		where.push({ [Op.and]: { cliente: params.cliente }});
+	}
+
     let pedidos = await Pedido.findAll(helper.criaCondicaoLista(params, where));
 	
 	let lista_pedidos = []
@@ -307,14 +311,169 @@ module.exports.update = async function(pedido) {
 
 module.exports.delete = async function(ids) {
 	try{
-	await Pedido.destroy({ where: { codigo: { [Op.in]: ids } }})
-        .then(result => {
-            return result
-        })
-        .catch(err => {
-            throw err
-        })
+		await Pedido.destroy({ where: { codigo: { [Op.in]: ids } }})
+			.then(result => {
+				return result
+			})
+			.catch(err => {
+				throw err
+			})
 	}catch(erro){
 		throw erro
 	}
+}
+
+module.exports.produtosCliente = async function(cliente) {
+	try{
+		return await listaProdutos([cliente])
+	}catch(erro){
+		res.status(500).send({erro})
+	}
+}
+
+module.exports.produtosRede = async function(cliente) {
+	try{
+		const clie = await Cliente.findOne({ where: { codigo: cliente }})
+		let id_clientes = []
+		const clientes = await Cliente.findAll({ where: { rede_grupo: clie.rede_grupo }})
+		for(let i = 0; i < clientes.length; i++){
+			id_clientes.push(clientes[i].codigo)
+		}
+
+		return await listaProdutos(id_clientes)
+	}catch(erro){
+		res.status(500).send({erro})
+	}
+}
+
+module.exports.servicosCliente = async function(cliente){
+	let id_pedidos = []
+	const pedidos = await Pedido.findAll({ where: { cliente }})
+	for(let i = 0; i < pedidos.length; i++){
+		pedidos[i] = {
+			codigo: pedidos[i].dataValues.codigo,
+			data_cadastro: pedidos[i].dataValues.data_cadastro
+		}
+		id_pedidos.push(pedidos[i].codigo)
+	}
+
+	let id_servicos = []
+	let itens = await PedidoItemServico.findAll({ where: { orcamento: { [Op.in]: id_pedidos } }})
+	for(let i = 0; i < itens.length; i++){
+		itens[i] = {
+			orcamento: itens[i].orcamento,
+			servico: itens[i].servico,
+			quantidade: itens[i].quantidade,
+		}
+
+		if(!id_servicos.includes(itens[i].servico)){
+			id_servicos.push(itens[i].servico)
+		}
+	}
+
+	let servicos = await Servico.findAll({ where: { codigo: { [Op.in]: id_servicos } }})
+	for(let i = 0; i < servicos.length; i++){
+		servicos[i] = {
+			codigo: servicos[i].codigo,
+			descricao: servicos[i].descricao,
+			data_cadastro: servicos[i].data_cadastro,
+			ativo: servicos[i].ativo,
+		}
+	}
+
+	let lista = []
+	for(let p = 0; p < pedidos.length; p++){
+		for(let i = 0; i < itens.length; i++){
+			if(pedidos[p].codigo == itens[i].orcamento){
+				for(let s = 0; s < servicos.length; s++){
+					if(itens[i].servico == servicos[s].codigo){
+						if(!InList(servicos[r].codigo, lista)){
+							lista.push({
+								codigo: servicos[s].codigo,
+								descricao: servicos[s].aplicacao,
+								pedido: pedidos[p].codigo,
+								data: pedidos[p].data_cadastro,
+								quantidade: itens[i].quantidade
+							})
+							break
+						}
+					}
+				}
+				break
+			}
+		}
+	}
+
+	return lista
+}
+
+function InList(value, list){
+	for(let i = 0; i < list.length; i++){
+		if(list[i].codigo == value){
+			return true
+		}
+	}
+
+	return false
+}
+
+async function listaProdutos(id_clientes){
+	let id_pedidos = []
+	const pedidos = await Pedido.findAll({ where: { cliente: {[Op.in]: id_clientes }}})
+	for(let i = 0; i < pedidos.length; i++){
+		pedidos[i] = {
+			codigo: pedidos[i].dataValues.codigo,
+			data_cadastro: pedidos[i].dataValues.data_cadastro
+		}
+		id_pedidos.push(pedidos[i].codigo)
+	}
+
+	let id_produtos = []
+	let itens = await PedidoItem.findAll({ where: { orcamento: { [Op.in]: id_pedidos } }})
+	for(let i = 0; i < itens.length; i++){
+		itens[i] = {
+			orcamento: itens[i].orcamento,
+			produto: itens[i].produto,
+			quantidade: itens[i].quantidade,
+		}
+
+		if(!id_produtos.includes(itens[i].produto)){
+			id_produtos.push(itens[i].produto)
+		}
+	}
+
+	let produtos = await Produto.findAll({ where: { codigo: { [Op.in]: id_produtos } }})
+	for(let i = 0; i < produtos.length; i++){
+		produtos[i] = {
+			codigo: produtos[i].codigo,
+			descricao: produtos[i].descricao,
+			data_cadastro: produtos[i].data_cadastro,
+			ativo: produtos[i].ativo,
+		}
+	}
+
+	let lista = []
+	for(let p = 0; p < pedidos.length; p++){
+		for(let i = 0; i < itens.length; i++){
+			if(pedidos[p].codigo == itens[i].orcamento){
+				for(let r = 0; r < produtos.length; r++){
+					if(itens[i].produto == produtos[r].codigo){
+						if(!InList(produtos[r].codigo, lista)){
+							lista.push({
+								codigo: produtos[r].codigo,
+								descricao: produtos[r].descricao,
+								pedido: pedidos[p].codigo,
+								data: pedidos[p].data_cadastro,
+								quantidade: itens[i].quantidade
+							})
+						}
+						break
+					}
+				}
+				break
+			}
+		}
+	}
+
+	return lista
 }

@@ -8,6 +8,23 @@ router.get('/', verificarjwt, (req, res) => {
 	pedido.index(req, res);
 });
 
+/* GET produtosCliente  */
+router.get('/produtoscliente', verificarjwt, (req, res) => {
+	pedido.produtosCliente(req, res);
+});
+
+/* GET servicosCliente  */
+router.get('/servicoscliente', verificarjwt, (req, res) => {
+	pedido.servicosCliente(req, res);
+});
+
+/* GET produtosRede  */
+router.get('/produtosrede', verificarjwt, (req, res) => {
+	pedido.produtosRede(req, res);
+});
+
+
+
 /* GET pedido */
 router.get('/:id', verificarjwt, (req, res) => {
 	pedido.read(req, res);

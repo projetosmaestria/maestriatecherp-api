@@ -39,6 +39,7 @@
     app.use('/unidade_medida', require('./routes/compra/unidade_medida'));
     app.use('/fornecedor', require('./routes/compra/fornecedor'));
     app.use('/produto', require('./routes/compra/produto'));
+    app.use('/padronizado', require('./routes/compra/padronizado'));
     app.use('/servico', require('./routes/compra/servico'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tab_preco_cliente', require('./routes/compra/tabela_preco_cliente'));

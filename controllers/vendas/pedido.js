@@ -131,7 +131,7 @@ module.exports.imposto = async function(req, res) {
 		};
 	
 		// Set up the request
-		let result = http.request(options, response=>{
+		let request = http.request(options, response=>{
 			response.setEncoding('utf8');
 
 			let data = ''
@@ -143,11 +143,42 @@ module.exports.imposto = async function(req, res) {
 				res.json( JSON.parse(data.replace("\\","/")) );
 			});
 		});
+
+		request.on('error', function (e) {
+			console.log('Problem with request: ' + e.message);
+		});
 	
 		// post the data
-		result.write(JSON.stringify(req.body));
-		result.end();
+		request.write(JSON.stringify(req.body));
+		request.end();
 	}catch(error){
 		res.json( JSON.parse({erro: true}) );
+	}
+}
+
+module.exports.produtosCliente = async function(req, res) {
+	try{
+		let produtos = await PedidoService.produtosCliente(helper.verificarDecodificarPk(req.query.cliente))
+		res.json({ "total": produtos.length, "data": produtos })
+	}catch(erro){
+		res.status(500).send({erro})
+	}
+}
+
+module.exports.servicosCliente = async function(req, res) {
+	try{
+		let servicos = await PedidoService.servicosCliente(helper.verificarDecodificarPk(req.query.cliente))
+		res.json({ "total": servicos.length, "data": servicos })
+	}catch(erro){
+		res.status(500).send({erro})
+	}
+}
+
+module.exports.produtosRede = async function(req, res) {
+	try{
+		let produtos = await PedidoService.produtosRede(helper.verificarDecodificarPk(req.query.cliente))
+		res.json({ "total": produtos.length, "data": produtos })
+	}catch(erro){
+		res.status(500).send({erro})
 	}
 }
