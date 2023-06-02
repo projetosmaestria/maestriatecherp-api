@@ -348,38 +348,33 @@ module.exports.produtosRede = async function(cliente) {
 
 module.exports.servicosCliente = async function(cliente){
 	let id_pedidos = []
-	const pedidos = await Pedido.findAll({ where: { cliente }})
+	const pedidos = await Pedido.findAll({ 
+		where: { cliente },
+		order: [['data_cadastro', 'DESC']],
+		attributes: ['codigo', 'data_cadastro']
+	})
 	for(let i = 0; i < pedidos.length; i++){
-		pedidos[i] = {
-			codigo: pedidos[i].dataValues.codigo,
-			data_cadastro: pedidos[i].dataValues.data_cadastro
-		}
 		id_pedidos.push(pedidos[i].codigo)
 	}
 
 	let id_servicos = []
-	let itens = await PedidoItemServico.findAll({ where: { orcamento: { [Op.in]: id_pedidos } }})
+	let itens = await PedidoItemServico.findAll({ 
+		where: { orcamento: id_pedidos },
+		order: [['orcamento', 'DESC']],
+		attributes: ['orcamento', 'servico','quantidade']
+	})
 	for(let i = 0; i < itens.length; i++){
-		itens[i] = {
-			orcamento: itens[i].orcamento,
-			servico: itens[i].servico,
-			quantidade: itens[i].quantidade,
-		}
-
 		if(!id_servicos.includes(itens[i].servico)){
 			id_servicos.push(itens[i].servico)
 		}
 	}
 
-	let servicos = await Servico.findAll({ where: { codigo: { [Op.in]: id_servicos } }})
-	for(let i = 0; i < servicos.length; i++){
-		servicos[i] = {
-			codigo: servicos[i].codigo,
-			descricao: servicos[i].descricao,
-			data_cadastro: servicos[i].data_cadastro,
-			ativo: servicos[i].ativo,
-		}
-	}
+	let servicos = await Servico.findAll({ 
+		where: { codigo: id_servicos },
+		order: [['codigo', 'DESC']],
+		attributes: ['codigo', 'descricao','data_cadastro','ativo']
+	})
+
 
 	let lista = []
 	for(let p = 0; p < pedidos.length; p++){
@@ -419,38 +414,38 @@ function InList(value, list){
 
 async function listaProdutos(id_clientes){
 	let id_pedidos = []
-	const pedidos = await Pedido.findAll({ where: { cliente: {[Op.in]: id_clientes }}})
+	const pedidos = await Pedido.findAll({ 
+		where: { cliente: {[Op.in]: id_clientes }},
+		order: [['data_cadastro', 'DESC']],
+		attributes: ['codigo', 'data_cadastro', 'vendedor_id']
+	})
 	for(let i = 0; i < pedidos.length; i++){
-		pedidos[i] = {
-			codigo: pedidos[i].dataValues.codigo,
-			data_cadastro: pedidos[i].dataValues.data_cadastro
-		}
+		pedidos[i].vendedor = await Vendedor.findOne({
+			where: { codigo: pedidos[i].vendedor_id},
+			attributes: ['codigo', 'nome']
+		})
 		id_pedidos.push(pedidos[i].codigo)
 	}
 
 	let id_produtos = []
-	let itens = await PedidoItem.findAll({ where: { orcamento: { [Op.in]: id_pedidos } }})
+	let itens = await PedidoItem.findAll({ 
+		where: { orcamento: id_pedidos },
+		order: [['orcamento', 'DESC']],
+		attributes: ['orcamento', 'produto', 'quantidade']
+	})
+	
 	for(let i = 0; i < itens.length; i++){
-		itens[i] = {
-			orcamento: itens[i].orcamento,
-			produto: itens[i].produto,
-			quantidade: itens[i].quantidade,
-		}
-
 		if(!id_produtos.includes(itens[i].produto)){
 			id_produtos.push(itens[i].produto)
 		}
 	}
 
-	let produtos = await Produto.findAll({ where: { codigo: { [Op.in]: id_produtos } }})
-	for(let i = 0; i < produtos.length; i++){
-		produtos[i] = {
-			codigo: produtos[i].codigo,
-			descricao: produtos[i].descricao,
-			data_cadastro: produtos[i].data_cadastro,
-			ativo: produtos[i].ativo,
-		}
-	}
+	let produtos = await Produto.findAll({ where: 
+		{ codigo: id_produtos },
+		order: [['codigo', 'DESC']],
+		attributes: ['codigo', 'descricao', 'data_cadastro','ativo']
+	})
+
 
 	let lista = []
 	for(let p = 0; p < pedidos.length; p++){
@@ -464,7 +459,8 @@ async function listaProdutos(id_clientes){
 								descricao: produtos[r].descricao,
 								pedido: pedidos[p].codigo,
 								data: pedidos[p].data_cadastro,
-								quantidade: itens[i].quantidade
+								quantidade: itens[i].quantidade,
+								vendedor: pedidos[p].vendedor,
 							})
 						}
 						break

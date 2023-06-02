@@ -22,11 +22,17 @@ const Produto = database.define('cad_prod', {
         default: 0,
         field: 'GRADE',
     },
-    grupo: {
+    grupo_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
         default: 0,
         field: 'GRUPO',
+    },
+    subgrupo_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'SUBGRUPO'
     },
     descricao: {
         type: Sequelize.STRING,
@@ -57,7 +63,7 @@ const Produto = database.define('cad_prod', {
         allowNull: true,
         field: 'OUTRO_COD'
     },
-    ult_fornecedor: {
+    ult_fornecedor_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
         default: 0,
@@ -211,12 +217,6 @@ const Produto = database.define('cad_prod', {
         allowNull: false,
         default: 0,
         field: 'MARCA'
-    },
-    subgrupo: {
-        type: Sequelize.INTEGER,
-        allowNull: false,
-        default: 0,
-        field: 'SUBGRUPO'
     },
     url_video: {
         type: Sequelize.STRING,

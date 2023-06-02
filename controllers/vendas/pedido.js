@@ -157,12 +157,12 @@ module.exports.imposto = async function(req, res) {
 }
 
 module.exports.produtosCliente = async function(req, res) {
-	try{
+	// try{
 		let produtos = await PedidoService.produtosCliente(helper.verificarDecodificarPk(req.query.cliente))
 		res.json({ "total": produtos.length, "data": produtos })
-	}catch(erro){
-		res.status(500).send({erro})
-	}
+	// }catch(erro){
+	// 	res.status(500).send({erro})
+	// }
 }
 
 module.exports.servicosCliente = async function(req, res) {

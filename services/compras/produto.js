@@ -1,9 +1,12 @@
 const Op = require('sequelize').Op;
 const Produto = require('../../models/compra/produto');
+const ProdutoGrupo = require('../../models/compra/produto_grupo');
+const ProdutoSubgrupo = require('../../models/compra/produto_subgrupo');
 const Marca = require('../../models/compra/marca');
 const TabPreco = require('../../models/financeiro/tabela_preco')
 const TabPrecoProduto = require('../../models/financeiro/tabela_preco_produto')
 const helper = require('../../utils/helper.util');
+const Fornecedor = require('../../models/compra/fornecedor');
 
 async function AddTabela(produto, params){
     let tabela = null
@@ -51,6 +54,9 @@ module.exports.details = async function(params) {
 		if(produto != null){
 			produto = await AddTabela(produto.dataValues)
 			produto.marca = await Marca.findOne({ where: {codigo: produto.marca_id}})
+			produto.ult_fornecedor = await Fornecedor.findOne({ where: {codigo: produto.ult_fornecedor_id}})
+			produto.grupo = await ProdutoGrupo.findOne({ where: {codigo: produto.grupo_id}})
+			produto.subgrupo = await ProdutoSubgrupo.findOne({ where: {codigo: produto.subgrupo_id}})
 		}
 
 		return produto
