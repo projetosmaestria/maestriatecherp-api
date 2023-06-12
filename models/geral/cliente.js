@@ -128,7 +128,7 @@ const Cliente = database.define('cad_clie', {
         default: -1,
         field: 'INDICADOR_PRESENCA'
     },
-    rede_grupo: {
+    rede_grupo_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
         default: 0,

@@ -7,6 +7,11 @@ const TabPreco = require('../../models/financeiro/tabela_preco')
 const TabPrecoProduto = require('../../models/financeiro/tabela_preco_produto')
 const helper = require('../../utils/helper.util');
 const Fornecedor = require('../../models/compra/fornecedor');
+const Categoria = require('../../models/geral/categoria');
+const Pedido = require('../../models/vendas/pedido');
+const PedidoItem = require('../../models/vendas/pedido_item');
+const Setor = require('../../models/compra/setor');
+const ProdutoSetor = require('../../models/compra/produto_setor');
 
 async function AddTabela(produto, params){
     let tabela = null
@@ -31,6 +36,44 @@ async function AddTabela(produto, params){
     }
     return produto
 }
+
+async function Tabelas(codigo){
+	let lista = []
+	let tabelas = await TabPreco.findAll({ where: { ativo: 'S' }})
+	for(let i = 0; i < tabelas.length; i++){
+		tabelas[i] = tabelas[i].dataValues
+		let tab = await TabPrecoProduto.findOne({ where: { tabela: tabelas[i].codigo, produto: codigo }})
+		if(tab != null){
+			tabelas[i].tab_prod = tab.dataValues
+			lista.push(tabelas[i])
+		}
+	}
+
+	return lista
+}
+
+async function UltimaCompra(codigo){
+	const ult_compra = await PedidoItem.findAll({where: { produto: codigo}, order: [['codigo', 'desc']], limit: 1})
+	if(ult_compra.length > 0){
+		return await Pedido.findOne({ where: { codigo: ult_compra[0].dataValues.orcamento }})
+	}
+	return null
+}
+
+async function SetorEstoque(codigo){
+	let lista = []
+	let setores = await Setor.findAll({ where: { ativo: 'S' }})
+	for(let i = 0; i < setores.length; i++){
+		setores[i] =  setores[i].dataValues
+		let item = await ProdutoSetor.findOne({ where: {setor: setores[i].codigo, produto: codigo}})
+		if(item != null){
+			setores[i].item = item.dataValues
+			lista.push(setores[i])
+		}
+	}
+	return lista
+}
+
 
 module.exports.list = async function(params) {
 	var where = [];
@@ -57,6 +100,11 @@ module.exports.details = async function(params) {
 			produto.ult_fornecedor = await Fornecedor.findOne({ where: {codigo: produto.ult_fornecedor_id}})
 			produto.grupo = await ProdutoGrupo.findOne({ where: {codigo: produto.grupo_id}})
 			produto.subgrupo = await ProdutoSubgrupo.findOne({ where: {codigo: produto.subgrupo_id}})
+			produto.categoria = await Categoria.findOne({ where: {codigo: produto.categoria_id}})
+
+			produto.tabelas = await Tabelas(produto.codigo)
+			produto.ult_compra = await UltimaCompra(produto.codigo)
+			produto.estoque = await SetorEstoque(produto.codigo)
 		}
 
 		return produto

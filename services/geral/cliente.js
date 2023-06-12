@@ -1,5 +1,6 @@
 const Op = require('sequelize').Op;
 const Cliente = require('../../models/geral/cliente');
+const RedeGrupo = require('../../models/geral/rede_grupo');
 const Vendedor = require('../../models/vendas/colaborador');
 const helper = require('../../utils/helper.util');
 
@@ -25,6 +26,7 @@ module.exports.details = async function(params) {
 		if(cliente != null){
 			cliente = cliente.dataValues
 			cliente.vendedor = await Vendedor.findOne({ where: {codigo: cliente.vendedor_id}})
+			cliente.rede_grupo = await RedeGrupo.findOne({ where: {codigo: cliente.rede_grupo_id}})
 		}
 		return cliente
 	}catch(erro){

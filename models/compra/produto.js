@@ -118,7 +118,7 @@ const Produto = database.define('cad_prod', {
         defalut: 'N',
         field: 'DESTACAR'
     },
-    categoria: {
+    categoria_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
         default: 0,
@@ -227,6 +227,12 @@ const Produto = database.define('cad_prod', {
         allowNull: false,
         defaultValue: 'N',
         field: 'ATIVAR_DROPSHIP'
+    },
+    cest: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        defaultValue: '0',
+        field: 'CEST'
     },
     ativo: {
         type: Sequelize.ENUM(['S','N']),
