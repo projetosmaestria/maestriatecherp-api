@@ -5,6 +5,7 @@ const ProdutoSubgrupo = require('../../models/compra/produto_subgrupo');
 const Marca = require('../../models/compra/marca');
 const TabPreco = require('../../models/financeiro/tabela_preco')
 const TabPrecoProduto = require('../../models/financeiro/tabela_preco_produto')
+const TabelaService = require('../../services/financeiro/tabela_preco')
 const helper = require('../../utils/helper.util');
 const Fornecedor = require('../../models/compra/fornecedor');
 const Categoria = require('../../models/geral/categoria');
@@ -12,6 +13,7 @@ const Pedido = require('../../models/vendas/pedido');
 const PedidoItem = require('../../models/vendas/pedido_item');
 const Setor = require('../../models/compra/setor');
 const ProdutoSetor = require('../../models/compra/produto_setor');
+const TabelaPrecoCliente = require('../../models/financeiro/tabela_preco_cliente');
 
 async function AddTabela(produto, params){
     let tabela = null
@@ -39,12 +41,13 @@ async function AddTabela(produto, params){
 
 async function Tabelas(codigo){
 	let lista = []
-	let tabelas = await TabPreco.findAll({ where: { ativo: 'S' }})
+	let tabelas = await TabelaService.list({ where: { ativo: 'S' }, ordem: { campo: 'codigo', ordem: 'asc' }})
 	for(let i = 0; i < tabelas.length; i++){
-		tabelas[i] = tabelas[i].dataValues
 		let tab = await TabPrecoProduto.findOne({ where: { tabela: tabelas[i].codigo, produto: codigo }})
 		if(tab != null){
 			tabelas[i].tab_prod = tab.dataValues
+			tabelas[i].clientes = await TabelaPrecoCliente.findAll({ where: { tabela: tabelas[i].codigo }})
+
 			lista.push(tabelas[i])
 		}
 	}
@@ -92,7 +95,7 @@ module.exports.list = async function(params) {
 }
 
 module.exports.details = async function(params) {
-	try{
+	// try{
 		let produto = await Produto.findOne({ where: { codigo: params.codigo }});
 		if(produto != null){
 			produto = await AddTabela(produto.dataValues)
@@ -108,9 +111,9 @@ module.exports.details = async function(params) {
 		}
 
 		return produto
-	}catch(erro){
-		throw erro
-	}
+	// }catch(erro){
+	// 	throw erro
+	// }
 }
 
 module.exports.create = async function(produto) {

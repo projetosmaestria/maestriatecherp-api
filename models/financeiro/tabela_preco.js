@@ -33,6 +33,18 @@ const TabelaPreco = database.define('tab_precos', {
         default: 'S',
         field: 'ATIVO',
     },
+    consulta1: {
+        type: Sequelize.ENUM('S','N'),
+        allowNull: false,
+        default: 'S',
+        field: 'CONSULTA1',
+    },
+    consulta2: {
+        type: Sequelize.ENUM('S','N'),
+        allowNull: false,
+        default: 'S',
+        field: 'CONSULTA2',
+    },
 })
 
 module.exports = TabelaPreco;

@@ -58,13 +58,14 @@ function criaCondicaoLista(params, where = []){
 
 	var campo = "codigo";
 	var ordem = "desc";
+	
 	if (typeof params.ordem !== 'undefined') {
-		var req_ordem = JSON.parse(params.ordem);
-		if (typeof req_ordem[0].campo !== 'undefined') {
-			campo = req_ordem[0].campo;
+		//var req_ordem = JSON.parse(params.ordem);
+		if (typeof params.ordem.campo !== 'undefined') {
+			campo = params.ordem.campo;
 		}
-		if (typeof req_ordem[0].ordem !== 'undefined') {
-			var ordem = req_ordem[0].ordem;
+		if (typeof params.ordem.ordem !== 'undefined') {
+			var ordem = params.ordem.ordem;
 		}
 	}
 
