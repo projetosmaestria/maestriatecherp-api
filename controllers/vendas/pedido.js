@@ -1,6 +1,7 @@
 const PedidoService = require('../../services/vendas/pedidos');
 const helper = require('../../utils/helper.util');
 const http = require('http')
+const Hashids = require("hashids/cjs");
 
 function CodificaCampos(pedido){
 	if(!['', undefined, null].includes(pedido.codigo)) pedido.codigo = helper.verificarCodificarPk(pedido.codigo)
@@ -157,12 +158,12 @@ module.exports.imposto = async function(req, res) {
 }
 
 module.exports.produtosCliente = async function(req, res) {
-	// try{
+	try{
 		let produtos = await PedidoService.produtosCliente(helper.verificarDecodificarPk(req.query.cliente))
 		res.json({ "total": produtos.length, "data": produtos })
-	// }catch(erro){
-	// 	res.status(500).send({erro})
-	// }
+	}catch(erro){
+		res.status(500).send({erro})
+	}
 }
 
 module.exports.servicosCliente = async function(req, res) {
@@ -178,6 +179,21 @@ module.exports.produtosRede = async function(req, res) {
 	try{
 		let produtos = await PedidoService.produtosRede(helper.verificarDecodificarPk(req.query.cliente))
 		res.json({ "total": produtos.length, "data": produtos })
+	}catch(erro){
+		res.status(500).send({erro})
+	}
+}
+
+module.exports.view = async function(req, res) {
+	try{
+		var hashids = new Hashids(process.env.SECRET, 30);
+		var codigo_decoded = hashids.decode(req.params.id.replace(' ',''))[0];
+
+		let pedido = await PedidoService.details({ codigo: codigo_decoded })
+		
+		pedido = CodificaCampos(pedido)
+
+		res.json(pedido)
 	}catch(erro){
 		res.status(500).send({erro})
 	}

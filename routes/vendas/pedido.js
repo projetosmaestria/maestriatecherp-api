@@ -25,6 +25,11 @@ router.get('/produtosrede', verificarjwt, (req, res) => {
 
 
 
+
+router.get('/view/:id', (req, res) => {
+	pedido.view(req, res);
+});
+
 /* GET pedido */
 router.get('/:id', verificarjwt, (req, res) => {
 	pedido.read(req, res);

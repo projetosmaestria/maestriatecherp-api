@@ -16,6 +16,7 @@ const Fornecedor = require('../../models/compra/fornecedor');
 const Serie = require('../../models/vendas/serie');
 const Parcela = require('../../models/vendas/parcela');
 const FormaPagamento = require('../../models/financeiro/forma_pagamento');
+const TipoReceb = require('../../models/financeiro/tipo_recebimento');
 
 
 async function pedidoItem(pedido){
@@ -157,8 +158,16 @@ module.exports.details = async function(params) {
 	pedido.intermediador_pagamento = await Fornecedor.findOne({ where: { codigo: pedido.intermediador_pagamento_id, ativo: 'S' }})
 	pedido.transportadora = await Fornecedor.findOne({ where: { codigo: pedido.transportadora_id }})
 	pedido.forma_pagamento = await FormaPagamento.findOne({ where: { codigo: pedido.forma_pagamento_id }})
-	pedido.parcelas = await Parcela.findAll({ where: { orcamento: pedido.codigo }})
 	
+	let parcelas = await Parcela.findAll({ where: { orcamento: pedido.codigo }})
+	for(let i = 0; i < parcelas.length; i++){
+		parcelas[i] = parcelas[i].dataValues
+		let tipo_receb = await TipoReceb.findOne({ where: {codigo: parcelas[i].tipo_receb}})
+		if(tipo_receb != null){
+			parcelas[i].tipo_receb = tipo_receb.dataValues
+		}
+	}
+	pedido.parcelas = parcelas
 
 	let tab = await TabPrecos.findOne({ where: { codigo: pedido.tabela_id, ativo: 'S' }})
 	if(tab != null){
