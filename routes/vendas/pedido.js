@@ -23,6 +23,10 @@ router.get('/produtosrede', verificarjwt, (req, res) => {
 	pedido.produtosRede(req, res);
 });
 
+router.get('/foto/:url', (req, res) => {
+	pedido.foto(req, res);
+});
+
 
 
 

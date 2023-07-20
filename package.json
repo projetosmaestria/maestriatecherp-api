@@ -22,7 +22,7 @@
     "jsonwebtoken": "^9.0.0",
     "knex": "^2.3.0",
     "mysql2": "^2.3.3",
-    "node-fetch": "^2.6.0",
+    "node-fetch": "^2.6.12",
     "nodemon": "^2.0.19",
     "request": "^2.88.2",
     "sequelize": "^5.22.5",

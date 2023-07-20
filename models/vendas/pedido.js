@@ -20,6 +20,12 @@ const Pedido = database.define('cad_orca', {
         default: 0,
         field: 'COD_EXTERNO',
     },
+    cod_prod_os: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'COD_PROD_OS',
+    },
     cliente_id: {
         type: Sequelize.INTEGER,
         allowNull: false,

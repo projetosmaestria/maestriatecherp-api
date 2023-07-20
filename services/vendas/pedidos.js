@@ -17,6 +17,10 @@ const Serie = require('../../models/vendas/serie');
 const Parcela = require('../../models/vendas/parcela');
 const FormaPagamento = require('../../models/financeiro/forma_pagamento');
 const TipoReceb = require('../../models/financeiro/tipo_recebimento');
+const ProdutoCliente = require('../../models/vendas/produto_cliente');
+const FotoLaudo = require('../../models/vendas/foto_laudo');
+const Marca = require('../../models/geral/marca');
+const Status = require('../../models/vendas/status');
 
 
 async function pedidoItem(pedido){
@@ -180,7 +184,32 @@ module.exports.details = async function(params) {
 	if(tipo != null){
 		pedido.tipo_pedido = tipo.dataValues
 	}
+
+	let produto_cliente = await ProdutoCliente.findOne({ where: {codigo: pedido.cod_prod_os}})
+	if(produto_cliente != null){
+		pedido.produto_cliente = produto_cliente.dataValues
+		if(pedido.produto_cliente != null){
+			pedido.produto_cliente.marca = null
+			let marca = await Marca.findOne({ where: {codigo: pedido.produto_cliente.marca_id}})
+			if(marca != null){
+				pedido.produto_cliente.marca = marca.dataValues
+			}
+		}
+	}
 	
+	
+	const Parametros = require('../../models/parametro/parametros');
+	const param = await Parametros.findOne()
+
+	pedido.foto_laudo = await FotoLaudo.findAll({ where: {laudo: pedido.codigo}})
+	for(let i = 0; i < pedido.foto_laudo.length; i++){
+		pedido.foto_laudo[i] = pedido.foto_laudo[i].dataValues
+		pedido.foto_laudo[i].foto = Buffer.from(pedido.foto_laudo[i].foto, 'base64').toString('ascii').replace('\\','')
+		//pedido.foto_laudo[i].foto = pedido.foto_laudo[i].foto.replaceAll('/','\\')
+	}
+	
+	pedido.lista_status = await Status.findAll({ where: {situacao:'True',visivel_cliente_online:'S'}, order: [['ordem', 'asc']]})
+
     const pedidoItens = await PedidoItem.findAll({ where: {orcamento: pedido.codigo}})
     
     if(pedidoItens != null){
@@ -215,9 +244,38 @@ module.exports.details = async function(params) {
     if(cliente != null){
         pedido.cliente = cliente.dataValues
     }
+
+	if(pedido.per_desconto_produto==null){pedido.per_desconto_produto=0}
+	if(pedido.per_desconto_servico==null){pedido.per_desconto_servico=0}
     
 	return pedido
 }
+
+// module.exports.foto = async params=>{
+// 	const param = await Parametros.findOne()
+// 	url = Buffer.from(param.dataValues.fotos, 'base64').toString('ascii') + params.url
+
+// 	// var remoteFile = spawn(
+// 	// 	'smbget', 
+// 	// 	['--stdout', pedido.foto_laudo[i].foto], 
+// 	// 	{shell: process.platform == 'win32'}
+// 	// );
+// 	// remoteFile.stdout.on('data', function(chunk) {
+// 	// 	//handle chunk of data
+// 	// });
+// 	// remoteFile.on('exit', function(dados) {
+// 	// 	//file loaded completely, continue doing stuff
+// 	// 	console.log(remoteFile)
+// 	// });
+
+// 	var request = require('request');
+// 	request.get(url, function (error, response, body) {
+// 		if (!error && response.statusCode == 200) {
+// 			console.log(body)
+// 			// Continue with your processing here.
+// 		}
+// 	});
+// }
 
 module.exports.create = async function(pedido) {
 	try{

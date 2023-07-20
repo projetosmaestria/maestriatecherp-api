@@ -2,6 +2,8 @@ const PedidoService = require('../../services/vendas/pedidos');
 const helper = require('../../utils/helper.util');
 const http = require('http')
 const Hashids = require("hashids/cjs");
+const Parametros = require('../../models/parametro/parametros');
+const fs = require('fs'); 
 
 function CodificaCampos(pedido){
 	if(!['', undefined, null].includes(pedido.codigo)) pedido.codigo = helper.verificarCodificarPk(pedido.codigo)
@@ -76,6 +78,20 @@ module.exports.read = async function(req, res) {
 		res.json(pedido)
 	}catch(erro){
 		res.status(500).send({erro})
+	}
+}
+
+module.exports.foto = async function(req, res) {
+	const param = await Parametros.findOne()
+	url = Buffer.from(param.dataValues.fotos, 'base64').toString('ascii') + req.params.url
+	url = url.replaceAll('/','\\')
+
+	if(fs.existsSync(url)){
+		fileToLoad = fs.readFileSync(url)
+		res.writeHead(200, {'Content-Type':  'image/jpeg' });
+		res.end(fileToLoad, 'binary');
+	}else{
+		res.status(404).send('Image not found')
 	}
 }
 
@@ -187,6 +203,7 @@ module.exports.produtosRede = async function(req, res) {
 module.exports.view = async function(req, res) {
 	try{
 		var hashids = new Hashids(process.env.SECRET, 30);
+		//console.log(hashids.encode(req.params.id.replace(' ','')))
 		var codigo_decoded = hashids.decode(req.params.id.replace(' ',''))[0];
 
 		let pedido = await PedidoService.details({ codigo: codigo_decoded })

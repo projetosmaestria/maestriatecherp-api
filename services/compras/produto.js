@@ -95,7 +95,7 @@ module.exports.list = async function(params) {
 }
 
 module.exports.details = async function(params) {
-	// try{
+	try{
 		let produto = await Produto.findOne({ where: { codigo: params.codigo }});
 		if(produto != null){
 			produto = await AddTabela(produto.dataValues)
@@ -111,9 +111,9 @@ module.exports.details = async function(params) {
 		}
 
 		return produto
-	// }catch(erro){
-	// 	throw erro
-	// }
+	}catch(erro){
+		throw erro
+	}
 }
 
 module.exports.create = async function(produto) {
