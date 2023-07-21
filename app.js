@@ -52,6 +52,7 @@
     app.use('/serie', require('./routes/vendas/serie'));
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));
+    app.use('/chavenco', require('./routes/integracao/chavenco'));
 
     if (process.env.NODE_ENV !== 'test') {
         app.listen(port, "0.0.0.0", () => {
