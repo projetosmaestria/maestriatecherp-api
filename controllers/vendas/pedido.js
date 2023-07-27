@@ -84,7 +84,12 @@ module.exports.read = async function(req, res) {
 module.exports.foto = async function(req, res) {
 	const param = await Parametros.findOne()
 	url = Buffer.from(param.dataValues.fotos, 'base64').toString('ascii') + req.params.url
-	url = url.replaceAll('/','\\')
+	//url = url.replaceAll('/','\\')
+	url = url.replace('//','/')
+
+	let strct = url.split('/')
+	strct[1] = 'mnt'
+	url = strct.join('/')
 
 	if(fs.existsSync(url)){
 		fileToLoad = fs.readFileSync(url)

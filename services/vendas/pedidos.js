@@ -21,6 +21,7 @@ const ProdutoCliente = require('../../models/vendas/produto_cliente');
 const FotoLaudo = require('../../models/vendas/foto_laudo');
 const Marca = require('../../models/geral/marca');
 const Status = require('../../models/vendas/status');
+const LogStatus = require('../../models/vendas/log_status');
 
 
 async function pedidoItem(pedido){
@@ -244,38 +245,20 @@ module.exports.details = async function(params) {
     if(cliente != null){
         pedido.cliente = cliente.dataValues
     }
+	
+	const logStatus = await LogStatus.findAll({ where: { orcamento: pedido.codigo }, order: [['codigo', 'desc']]})
+	if(logStatus != null){
+		pedido.logStatus = []
+        for(let i = 0; i < logStatus.length; i++){
+			pedido.logStatus.push(logStatus[i].dataValues)
+		}
+	}
 
 	if(pedido.per_desconto_produto==null){pedido.per_desconto_produto=0}
 	if(pedido.per_desconto_servico==null){pedido.per_desconto_servico=0}
     
 	return pedido
 }
-
-// module.exports.foto = async params=>{
-// 	const param = await Parametros.findOne()
-// 	url = Buffer.from(param.dataValues.fotos, 'base64').toString('ascii') + params.url
-
-// 	// var remoteFile = spawn(
-// 	// 	'smbget', 
-// 	// 	['--stdout', pedido.foto_laudo[i].foto], 
-// 	// 	{shell: process.platform == 'win32'}
-// 	// );
-// 	// remoteFile.stdout.on('data', function(chunk) {
-// 	// 	//handle chunk of data
-// 	// });
-// 	// remoteFile.on('exit', function(dados) {
-// 	// 	//file loaded completely, continue doing stuff
-// 	// 	console.log(remoteFile)
-// 	// });
-
-// 	var request = require('request');
-// 	request.get(url, function (error, response, body) {
-// 		if (!error && response.statusCode == 200) {
-// 			console.log(body)
-// 			// Continue with your processing here.
-// 		}
-// 	});
-// }
 
 module.exports.create = async function(pedido) {
 	try{
