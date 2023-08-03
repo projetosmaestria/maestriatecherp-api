@@ -250,7 +250,9 @@ module.exports.details = async function(params) {
 	if(logStatus != null){
 		pedido.logStatus = []
         for(let i = 0; i < logStatus.length; i++){
-			pedido.logStatus.push(logStatus[i].dataValues)
+			let st = logStatus[i].dataValues
+			st.status = await Status.findOne({ where: { codigo: st.id_status }})
+			pedido.logStatus.push(st)
 		}
 	}
 

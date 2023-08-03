@@ -26,6 +26,10 @@ const Status = database.define('cad_status', {
         default: 'True',
         field: 'SITUACAO'
     },
+    ordem: {
+        type: Sequelize.INTEGER,
+        field: 'ORDEM'
+    },
     visivel_cliente_online: {
         type: Sequelize.ENUM('S','N'),
         allowNull: true,

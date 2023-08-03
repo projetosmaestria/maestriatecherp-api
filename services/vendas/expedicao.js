@@ -1,0 +1,41 @@
+const Expedicao = require("../../models/vendas/expdicao")
+const ExpedicaoFatur = require("../../models/vendas/expedicao_fatur")
+const NotaFiscal = require("../../models/vendas/nota_fiscal")
+
+module.exports.list = async params => {
+    let expedicoes = await Expedicao.findAll({ where: { responsavel: params.userId }})
+    
+    for(let i = 0; i < expedicoes.length; i++){
+        expedicoes[i] = expedicoes[i].dataValues
+        let fatur = await ExpedicaoFatur.findAll({ where: { expedicao: expedicoes[i].codigo }, order: [['sequencia', 'asc']]})
+        
+        expedicoes[i].notas = []
+        for(let x = 0; x < fatur.length; x++){
+            fatur[x] = fatur[x].dataValues
+            let nota = await NotaFiscal.findOne({ where: {codigo: fatur[x].faturamento}})
+            if(nota != null){
+                expedicoes[i].notas.push(nota)
+            }
+        }
+    }
+
+    return expedicoes
+}
+
+module.exports.details = async params => {
+    let expedicao = await Expedicao.findOne({ where: { codigo: params.codigo, responsavel: params.userId }})
+    expedicao = expedicao.dataValues
+    
+    let fatur = await ExpedicaoFatur.findAll({ where: { expedicao: expedicao.codigo }, order: [['sequencia', 'asc']]})
+    
+    expedicao.notas = []
+    for(let x = 0; x < fatur.length; x++){
+        fatur[x] = fatur[x].dataValues
+        let nota = await NotaFiscal.findOne({ where: {codigo: fatur[x].faturamento}})
+        if(nota != null){
+            expedicao.notas.push(nota)
+        }
+    }
+
+    return expedicao
+}

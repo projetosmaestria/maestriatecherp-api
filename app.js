@@ -13,6 +13,7 @@
     //Auth
     app.use('/', require('./routes/index'));
     app.use('/auth', require('./routes/auth'));
+    
     //geral
     app.use('/grupo', require('./routes/geral/grupo'));
     app.use('/subgrupo', require('./routes/geral/subgrupo'));
@@ -23,6 +24,7 @@
     app.use('/grupo_usuario', require('./routes/geral/grupo_usuario'));
     app.use('/rede_grupo', require('./routes/geral/rede_grupo'));
     app.use('/class_fiscal', require('./routes/geral/class_fiscal'));
+    
     //financeiro
     app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
     app.use('/banco', require('./routes/financeiro/banco'));
@@ -30,9 +32,11 @@
     app.use('/forma_pagamento', require('./routes/financeiro/forma_pagamento'));
     app.use('/tipo_recebimento', require('./routes/financeiro/tipo_recebimento'));
     app.use('/tabela_precos', require('./routes/financeiro/tabela_preco'));
+    
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));
     app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
+    
     //compra
     app.use('/departamento', require('./routes/compra/departamento'));
     app.use('/setor', require('./routes/compra/setor'));
@@ -43,6 +47,7 @@
     app.use('/servico', require('./routes/compra/servico'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tab_preco_cliente', require('./routes/compra/tabela_preco_cliente'));
+    
     //vendas
     app.use('/colaborador', require('./routes/vendas/colaborador'));
     app.use('/permissoes', require('./routes/vendas/permissoes'));
@@ -50,6 +55,8 @@
     app.use('/pedido', require('./routes/vendas/pedido'));
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
     app.use('/serie', require('./routes/vendas/serie'));
+    app.use('/expedicao', require('./routes/vendas/expedicao'));
+
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));
     app.use('/chavenco', require('./routes/integracao/chavenco'));
