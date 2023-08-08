@@ -12,4 +12,8 @@ router.get('/:id', verificarjwt, (req, res) => {
 	expedicao.read(req, res);
 });
 
+router.post('/nf/:id', verificarjwt, (req, res) => {
+	expedicao.nf_entregue(req, res);
+});
+
 module.exports = router;

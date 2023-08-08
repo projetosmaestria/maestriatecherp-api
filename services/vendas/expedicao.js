@@ -1,3 +1,4 @@
+const CodRastreamento = require("../../models/vendas/codigo_rastreamento")
 const Expedicao = require("../../models/vendas/expdicao")
 const ExpedicaoFatur = require("../../models/vendas/expedicao_fatur")
 const NotaFiscal = require("../../models/vendas/nota_fiscal")
@@ -33,9 +34,44 @@ module.exports.details = async params => {
         fatur[x] = fatur[x].dataValues
         let nota = await NotaFiscal.findOne({ where: {codigo: fatur[x].faturamento}})
         if(nota != null){
+            nota = nota.dataValues
+            nota.codRastreamento = null
+            let codRastreamento = await CodRastreamento.findOne({where: {cod_nf: nota.codigo}})
+            if(codRastreamento != null){
+                codRastreamento = codRastreamento.dataValues
+                nota.codRastreamento = codRastreamento
+            }
+            
             expedicao.notas.push(nota)
         }
     }
 
     return expedicao
+}
+
+module.exports.nf_entregue = async params => {
+    let codRastreamento = await CodRastreamento.findOne({where: {cod_nf: params.cod_nf}})
+    if(codRastreamento == null){
+
+		//codRastreamento.data_cadastro = new Date().toISOString().split('T')[0]
+        let codRastreamento = {
+            codigo: null,
+            cod_orcamento: 0,
+            cod_nf: params.cod_nf,
+            cod_rastreio: 0,
+            data_coleta: new Date().toISOString().split('T')[0],
+            data_previsao_entrega: new Date().toISOString().split('T')[0],
+            data_entrega: new Date().toISOString().split('T')[0],
+            data_cadastro: new Date().toISOString().split('T')[0],
+            observacoes: '',
+            valor_declarado: 0,
+        }
+        
+        response = await CodRastreamento.create(codRastreamento)
+    }else{
+        codRastreamento.data_entrega = new Date().toISOString().split('T')[0]
+        response = await CodRastreamento.update(codRastreamento)
+    }
+    
+    return response
 }

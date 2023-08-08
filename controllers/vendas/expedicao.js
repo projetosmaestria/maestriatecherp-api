@@ -14,10 +14,15 @@ module.exports.index = async function(req, res) {
 }
 
 module.exports.read = async function(req, res) {
-	// try{
+	try{
 		const expedicao = await ExpedicaoService.details({ codigo: helper.verificarDecodificarPk(req.params.id), userId: req.userId})
 		res.json(expedicao)
-	// }catch(erro){
-	// 	res.status(500).send({erro})
-	// }
+	}catch(erro){
+		res.status(500).send({erro})
+	}
+}
+
+module.exports.nf_entregue = async (req, res) => {
+	const expedicao = await ExpedicaoService.nf_entregue({ cod_nf: helper.verificarDecodificarPk(req.params.id), userId: req.userId })
+	res.json(expedicao)
 }
