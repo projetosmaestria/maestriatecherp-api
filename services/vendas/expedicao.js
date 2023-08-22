@@ -2,6 +2,7 @@ const CodRastreamento = require("../../models/vendas/codigo_rastreamento")
 const Expedicao = require("../../models/vendas/expdicao")
 const ExpedicaoFatur = require("../../models/vendas/expedicao_fatur")
 const NotaFiscal = require("../../models/vendas/nota_fiscal")
+const Empresa = require('../../models/parametro/empresa')
 
 module.exports.list = async params => {
     let expedicoes = await Expedicao.findAll({ where: { responsavel: params.userId }})
@@ -26,7 +27,20 @@ module.exports.list = async params => {
 module.exports.details = async params => {
     let expedicao = await Expedicao.findOne({ where: { codigo: params.codigo, responsavel: params.userId }})
     expedicao = expedicao.dataValues
-    
+
+    let empresa = await Empresa.findAll()
+    empresa = empresa[0].dataValues
+
+    expedicao.origem = [
+        empresa.endereco,
+        empresa.numero,
+        empresa.complemento,
+        empresa.bairro,
+        empresa.cidade,
+        empresa.estado,
+        empresa.cep
+    ].join(', ')
+
     let fatur = await ExpedicaoFatur.findAll({ where: { expedicao: expedicao.codigo }, order: [['sequencia', 'asc']]})
     
     expedicao.notas = []
