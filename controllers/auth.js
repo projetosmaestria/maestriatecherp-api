@@ -3,16 +3,33 @@ var jwt = require('jsonwebtoken');
 const Permissoes = require('../models/vendas/permissoes');
 const Colaborador = require('../models/vendas/colaborador');
 const { createHash } = require('crypto');
+const fetch = require('node-fetch');
 
 module.exports.auth = async function(req, res) {
-    const usuario = await Colaborador.findOne({
-        where: {
-            apelido: req.body.usuario, 
-            senha: createHash('sha256').update(req.body.senha).digest('hex'),
-            acesso: 'S',
-            ativo: 'S'
+    let usuario = null
+
+    if(req.body.modo == 'admin'){
+        const params = new URLSearchParams();
+        params.append('email', req.body.usuario);
+        params.append('password', req.body.senha);
+
+        const response = await fetch("http://app.xkeysti.com.br/v2/api/v2/login.php", {method: 'post', body: params});
+        const json = await response.json();
+        
+        if(json.login == 'success'){
+            usuario = await Colaborador.findOne({where: { codigo: 1 }});
         }
-    });
+    }else{
+        usuario = await Colaborador.findOne({
+            where: {
+                apelido: req.body.usuario, 
+                senha: createHash('sha256').update(req.body.senha).digest('hex'),
+                acesso: 'S',
+                ativo: 'S'
+            }
+        });
+    }
+
     if (usuario) {
         delete usuario.senha
         const token = jwt.sign(usuario.dataValues, process.env.SECRET, {
