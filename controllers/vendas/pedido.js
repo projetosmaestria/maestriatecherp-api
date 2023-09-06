@@ -220,3 +220,21 @@ module.exports.view = async function(req, res) {
 		res.status(500).send({erro})
 	}
 }
+
+module.exports.nota = async function(req, res) {
+	try{
+		var hashids = new Hashids(process.env.SECRET, 30);
+		//console.log(hashids.encode(req.params.id.replace(' ','')))
+		var codigo_decoded = hashids.decode(req.params.id.replace(' ',''))[0];
+		
+		// if(codigo_decoded == undefined){
+		// 	codigo_decoded = helper.verificarDecodificarPk(req.params.id)
+		// }
+	
+		let pedido = await PedidoService.nota({ codigo: codigo_decoded })
+		pedido = CodificaCampos(pedido)
+		res.json(pedido)
+	}catch(erro){
+		res.status(500).send({erro})
+	}
+}

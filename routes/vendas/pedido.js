@@ -23,6 +23,11 @@ router.get('/produtosrede', verificarjwt, (req, res) => {
 	pedido.produtosRede(req, res);
 });
 
+/* GET nota fiscal  */
+router.get('/nota/:id', (req, res) => {
+	pedido.nota(req, res);
+});
+
 router.get('/foto/:url', (req, res) => {
 	pedido.foto(req, res);
 });

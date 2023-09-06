@@ -22,6 +22,8 @@ const FotoLaudo = require('../../models/vendas/foto_laudo');
 const Marca = require('../../models/geral/marca');
 const Status = require('../../models/vendas/status');
 const LogStatus = require('../../models/vendas/log_status');
+const NotaFiscal = require("../../models/vendas/nota_fiscal");
+const ContasReceber = require('../../models/financeiro/contas_receber');
 
 
 async function pedidoItem(pedido){
@@ -373,6 +375,45 @@ module.exports.delete = async function(ids) {
 	}catch(erro){
 		throw erro
 	}
+}
+
+module.exports.nota = async function(params) {
+	let pedido = await Pedido.findOne({ where: { codigo: params.codigo }});
+	pedido = pedido.dataValues
+
+	pedido.filial = await Empresa.findOne({ where: { codigo: pedido.filial_id, ativo: 'S' }})
+	
+	let notas = await NotaFiscal.findAll({ where: {pedido: pedido.codigo}})
+	for(let i = 0; i < notas.length; i++){
+		notas[i] = notas[i].dataValues
+	}
+	pedido.notas = notas
+
+	let parcelas = await Parcela.findAll({where: {orcamento: pedido.codigo}, order: [['parcela', 'asc']]})
+	for(let i = 0; i < parcelas.length; i++){
+		parcelas[i] = parcelas[i].dataValues
+
+		let ct_receb = await ContasReceber.findOne({where: {parcela_id: parcelas[i].codigo}})
+		if(ct_receb != null){
+			ct_receb = ct_receb.dataValues
+
+			parcelas[i].desconto = ct_receb.desconto
+			parcelas[i].juros = ct_receb.juros
+			parcelas[i].acrescimo = ct_receb.acrescimo
+			parcelas[i].valor_pago = ct_receb.valor_pago
+			parcelas[i].pagamento = ct_receb.data_pagamento
+		}else{
+			parcelas[i].desconto = 0
+			parcelas[i].juros = 0
+			parcelas[i].acrescimo = 0
+			parcelas[i].valor_pago = 0
+			parcelas[i].pagamento = ''
+		}
+	}
+	pedido.parcelas = parcelas
+
+	
+	return pedido
 }
 
 module.exports.produtosCliente = async function(cliente) {
