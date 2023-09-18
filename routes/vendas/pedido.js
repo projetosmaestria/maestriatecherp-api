@@ -39,6 +39,16 @@ router.get('/view/:id', (req, res) => {
 	pedido.view(req, res);
 });
 
+/* GET encontrar pedido  */
+router.post('/find', (req, res) => {
+	pedido.find(req, res);
+});
+
+/* POST pedido/imposto */
+router.post('/imposto', verificarjwt, (req, res) => {
+	pedido.imposto(req, res);
+});
+
 /* GET pedido */
 router.get('/:id', verificarjwt, (req, res) => {
 	pedido.read(req, res);
@@ -52,11 +62,6 @@ router.put('/', verificarjwt, (req, res) => {
 /* POST pedido */
 router.post('/', verificarjwt, (req, res) => {
 	pedido.create(req, res);
-});
-
-/* POST pedido/imposto */
-router.post('/imposto', verificarjwt, (req, res) => {
-	pedido.imposto(req, res);
 });
 
 /* DELETE pedido */

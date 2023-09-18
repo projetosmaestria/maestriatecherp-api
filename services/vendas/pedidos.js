@@ -24,6 +24,7 @@ const Status = require('../../models/vendas/status');
 const LogStatus = require('../../models/vendas/log_status');
 const NotaFiscal = require("../../models/vendas/nota_fiscal");
 const ContasReceber = require('../../models/financeiro/contas_receber');
+const Hashids = require("hashids/cjs");
 
 
 async function pedidoItem(pedido){
@@ -493,6 +494,23 @@ module.exports.servicosCliente = async function(cliente){
 	}
 
 	return lista
+}
+
+module.exports.find = async (params) => {
+	let pedido = await Pedido.findOne({where: {codigo: params.id}})
+	if(pedido != null){
+		pedido = pedido.dataValues
+		pedido.cliente = await Cliente.findOne({where: {codigo: pedido.cliente_id}})
+		
+		pedido.cliente = pedido.cliente.dataValues
+		if(pedido.cliente.doc == params.doc){
+			var hashids = new Hashids(process.env.SECRET, 30);
+			let hash = hashids.encode(params.id)
+			return {success: true, id: hash}
+		}
+	}
+
+	return {success: false, message: "Pedido não encontrado"}
 }
 
 function InList(value, list){

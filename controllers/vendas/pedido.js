@@ -238,3 +238,8 @@ module.exports.nota = async function(req, res) {
 		res.status(500).send({erro})
 	}
 }
+
+module.exports.find = async (req, res) => {
+	let result = await PedidoService.find({id: req.body.id, doc: req.body.doc})
+	res.json(result)
+}
