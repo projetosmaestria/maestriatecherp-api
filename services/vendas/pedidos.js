@@ -503,7 +503,7 @@ module.exports.find = async (params) => {
 		pedido.cliente = await Cliente.findOne({where: {codigo: pedido.cliente_id}})
 		
 		pedido.cliente = pedido.cliente.dataValues
-		if(pedido.cliente.doc == params.doc){
+		if(pedido.cliente.doc.replaceAll('.','').replaceAll('-','').replaceAll('/','') == params.doc.replaceAll('.','').replaceAll('-','').replaceAll('/','')){
 			var hashids = new Hashids(process.env.SECRET, 30);
 			let hash = hashids.encode(params.id)
 			return {success: true, id: hash}
