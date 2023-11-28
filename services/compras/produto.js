@@ -84,12 +84,13 @@ module.exports.list = async function(params) {
 		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, descricao: { [Op.like]: `%${params.texto}%` }, descr_reduz: { [Op.like]: `%${params.texto}%` } } });
 	}
 	
-    let produtos = await Produto.findAll(helper.criaCondicaoLista(params, where));
+	let produtos = await Produto.findAll(helper.criaCondicaoLista(params, where));
 	
 	let lista_produtos = []
 	for(let i = 0; i < produtos.length; i++){
 		lista_produtos.push(await AddTabela(produtos[i].dataValues))
 	}
+	lista_produtos.total = await Produto.count({ where });
 
 	return lista_produtos
 }

@@ -44,6 +44,9 @@ module.exports.index = async (req, res) => {
 	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
 		where.push({ ativo: `${req.query.ativo}` });
 	}
+	if (typeof req.query.cod_grupo !== 'undefined' && req.query.cod_grupo != '') {
+		where.push({ cod_grupo: `${req.query.cod_grupo}` });
+	}
 
 	let subgrupos = null;
 	let order_obj = [[campo, ordem]];

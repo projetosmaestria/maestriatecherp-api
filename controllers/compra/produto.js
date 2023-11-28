@@ -17,7 +17,7 @@ module.exports.index = async function(req, res) {
 				produtos[i].tabela.codigo = helper.verificarCodificarPk(produtos[i].tabela.codigo)
 			}
 		}
-		res.json({ "total": produtos.length, "data": produtos })
+		res.json({ "total": produtos.total, "data": produtos })
 	}catch(erro){
 		res.status(500).send({erro})
 	}
