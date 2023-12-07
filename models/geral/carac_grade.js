@@ -1,6 +1,7 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
+const ItensCarac = require('../geral/itens_carac');
 
 const CaracGrade = database.define('carac_grade', {
     codigo: {
@@ -41,5 +42,8 @@ const CaracGrade = database.define('carac_grade', {
         field: 'CARACTERISTICA_WAPSTORE_ID'
     }
 })
+
+CaracGrade.hasMany(ItensCarac, { foreignKey: "carac" });
+
 
 module.exports = CaracGrade;

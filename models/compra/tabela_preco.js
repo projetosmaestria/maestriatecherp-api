@@ -2,7 +2,8 @@ const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const TabelaPrecoProduto = require('./tabela_precos_produtos')
-const TabelaPrecoCliente = require('./tabela_precos_clientes')
+const TabelaPrecoCliente = require('./tabela_precos_clientes');
+const TabelaPrecoVendedor = require('../vendas/tabela_preco_vendedor');
 
 const TabelaPreco = database.define('tab_precos', {
     id: {
@@ -97,5 +98,6 @@ TabelaPrecoProduto.belongsTo(TabelaPreco, { foreignKey: "tabela" });
 
 TabelaPreco.hasMany(TabelaPrecoCliente, { foreignKey: "cod_tabela" });
 TabelaPrecoCliente.belongsTo(TabelaPreco, { foreignKey: "cod_tabela" });
+TabelaPrecoVendedor.belongsTo(TabelaPreco, { foreignKey: "cod_tabela" });
 
 module.exports = TabelaPreco;

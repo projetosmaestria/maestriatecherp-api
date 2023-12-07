@@ -1,7 +1,7 @@
 const Op = require('sequelize').Op;
 const TabelaPreco = require('../../models/financeiro/tabela_preco');
 const TabelaPrecoCliente = require('../../models/financeiro/tabela_preco_cliente');
-const TabelaPrecoVendedor = require('../../models/financeiro/tabela_preco_vendedor');
+const TabelaPrecoVendedor = require('../../models/vendas/tabela_preco_vendedor');
 const TabelaPrecoProduto = require('../../models/compra/tabela_precos_produtos');
 const helper = require('../../utils/helper.util');
 

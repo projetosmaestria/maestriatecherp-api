@@ -24,6 +24,8 @@
     app.use('/grupo_usuario', require('./routes/geral/grupo_usuario'));
     app.use('/rede_grupo', require('./routes/geral/rede_grupo'));
     app.use('/class_fiscal', require('./routes/geral/class_fiscal'));
+    app.use('/carac_grade', require('./routes/geral/carac_grade'));
+    app.use('/caracteristica', require('./routes/geral/caracteristica'));
     
     //financeiro
     app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
@@ -56,6 +58,7 @@
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
     app.use('/serie', require('./routes/vendas/serie'));
     app.use('/expedicao', require('./routes/vendas/expedicao'));
+    app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
 
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));

@@ -1,6 +1,7 @@
 const Op = require('sequelize').Op;
 const CaracGrade = require('../../models/geral/carac_grade');
 const helper = require('../../utils/helper.util');
+const ItensCarac = require('../../models/geral/itens_carac');
 
 module.exports.list = async function (params) {
 	var where = [];
@@ -13,7 +14,26 @@ module.exports.list = async function (params) {
 		});
 	}
 
-	return await CaracGrade.findAll(helper.criaCondicaoLista(params, where));
+	if (typeof params.id !== 'undefined' && params.id != '') {
+		const id = params.id;
+		var list_ids = [];
+
+		id.split(',').forEach(function (value) {
+			list_ids.push(helper.verificarDecodificarPk(value));
+		});
+
+		where.push({
+			[Op.or]: {
+				codigo: { [Op.in]: list_ids }
+			}
+		});
+	}
+
+	const where_rdy = helper.criaCondicaoLista(params, where);
+	where_rdy.include = ItensCarac;
+	where_rdy.subQuery = false;
+
+	return await CaracGrade.findAll(where_rdy);
 }
 
 module.exports.details = async function (params) {
