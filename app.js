@@ -26,6 +26,7 @@
     app.use('/class_fiscal', require('./routes/geral/class_fiscal'));
     app.use('/carac_grade', require('./routes/geral/carac_grade'));
     app.use('/caracteristica', require('./routes/geral/caracteristica'));
+    app.use('/grade', require('./routes/geral/grade'));
     
     //financeiro
     app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
