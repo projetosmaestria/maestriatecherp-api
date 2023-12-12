@@ -39,11 +39,6 @@ const TipoPedido = database.define('tipos_pedidos', {
         default: 'N',
         field: 'SITE',
     },
-    mercos_id: {
-        type: Sequelize.INTEGER,
-        allowNull: true,
-        field: 'MERCOS_ID',
-    },
     codigo_externo: {
         type: Sequelize.INTEGER,
         allowNull: true,

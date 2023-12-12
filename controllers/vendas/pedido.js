@@ -212,8 +212,9 @@ module.exports.view = async function(req, res) {
 		var codigo_decoded = hashids.decode(req.params.id.replace(' ',''))[0];
 
 		let pedido = await PedidoService.details({ codigo: codigo_decoded })
-		
-		pedido = CodificaCampos(pedido)
+		if(pedido != null){
+			pedido = CodificaCampos(pedido)
+		}
 
 		res.json(pedido)
 	}catch(erro){

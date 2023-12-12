@@ -156,112 +156,113 @@ module.exports.list = async function(params) {
 
 module.exports.details = async function(params) {
 	let pedido = await Pedido.findOne({ where: { codigo: params.codigo }});
-	pedido = pedido.dataValues
-	
-	pedido.cliente = await Cliente.findOne({ where: { codigo: pedido.cliente_id, ativo: 'S' }})
-	pedido.filial = await Empresa.findOne({ where: { codigo: pedido.filial_id, ativo: 'S' }})
-	pedido.vendedor = await Vendedor.findOne({ where: { codigo: pedido.vendedor_id, ativo: 'S' }})
-	pedido.serie = await Serie.findOne({ where: { codigo: pedido.serie_id }})
-	pedido.intermediador_marketplace = await Fornecedor.findOne({ where: { codigo: pedido.intermediador_marketplace_id, ativo: 'S' }})
-	pedido.intermediador_pagamento = await Fornecedor.findOne({ where: { codigo: pedido.intermediador_pagamento_id, ativo: 'S' }})
-	pedido.transportadora = await Fornecedor.findOne({ where: { codigo: pedido.transportadora_id }})
-	pedido.forma_pagamento = await FormaPagamento.findOne({ where: { codigo: pedido.forma_pagamento_id }})
-	
-	let parcelas = await Parcela.findAll({ where: { orcamento: pedido.codigo }})
-	for(let i = 0; i < parcelas.length; i++){
-		parcelas[i] = parcelas[i].dataValues
-		let tipo_receb = await TipoReceb.findOne({ where: {codigo: parcelas[i].tipo_receb}})
-		if(tipo_receb != null){
-			parcelas[i].tipo_receb = tipo_receb.dataValues
-		}
-	}
-	pedido.parcelas = parcelas
-
-	let tab = await TabPrecos.findOne({ where: { codigo: pedido.tabela_id, ativo: 'S' }})
-	if(tab != null){
-		pedido.tabela = tab.dataValues
-	}
-	
-	pedido.setor = await Setor.findOne({ where: { codigo: pedido.setor_id, ativo: 'S' }})
-	pedido.centro_custo = await CentroCusto.findOne({ where: { codigo: pedido.centro_custo_id, ativo: 'S' }})
-	let tipo = await TipoPedido.findOne({ where: { codigo: pedido.tipo_pedido_id, ativo: 1 }})
-	if(tipo != null){
-		pedido.tipo_pedido = tipo.dataValues
-	}
-
-	let produto_cliente = await ProdutoCliente.findOne({ where: {codigo: pedido.cod_prod_os}})
-	if(produto_cliente != null){
-		pedido.produto_cliente = produto_cliente.dataValues
-		if(pedido.produto_cliente != null){
-			pedido.produto_cliente.marca = null
-			let marca = await Marca.findOne({ where: {codigo: pedido.produto_cliente.marca_id}})
-			if(marca != null){
-				pedido.produto_cliente.marca = marca.dataValues
+	if(pedido != null){
+		pedido = pedido.dataValues
+		
+		pedido.cliente = await Cliente.findOne({ where: { codigo: pedido.cliente_id, ativo: 'S' }})
+		pedido.filial = await Empresa.findOne({ where: { codigo: pedido.filial_id, ativo: 'S' }})
+		pedido.vendedor = await Vendedor.findOne({ where: { codigo: pedido.vendedor_id, ativo: 'S' }})
+		pedido.serie = await Serie.findOne({ where: { codigo: pedido.serie_id }})
+		pedido.intermediador_marketplace = await Fornecedor.findOne({ where: { codigo: pedido.intermediador_marketplace_id, ativo: 'S' }})
+		pedido.intermediador_pagamento = await Fornecedor.findOne({ where: { codigo: pedido.intermediador_pagamento_id, ativo: 'S' }})
+		pedido.transportadora = await Fornecedor.findOne({ where: { codigo: pedido.transportadora_id }})
+		pedido.forma_pagamento = await FormaPagamento.findOne({ where: { codigo: pedido.forma_pagamento_id }})
+		
+		let parcelas = await Parcela.findAll({ where: { orcamento: pedido.codigo }})
+		for(let i = 0; i < parcelas.length; i++){
+			parcelas[i] = parcelas[i].dataValues
+			let tipo_receb = await TipoReceb.findOne({ where: {codigo: parcelas[i].tipo_receb}})
+			if(tipo_receb != null){
+				parcelas[i].tipo_receb = tipo_receb.dataValues
 			}
 		}
-	}
-	
-	
-	const Parametros = require('../../models/parametro/parametros');
-	const param = await Parametros.findOne()
+		pedido.parcelas = parcelas
 
-	pedido.foto_laudo = await FotoLaudo.findAll({ where: {laudo: pedido.codigo}})
-	for(let i = 0; i < pedido.foto_laudo.length; i++){
-		pedido.foto_laudo[i] = pedido.foto_laudo[i].dataValues
-		pedido.foto_laudo[i].foto = Buffer.from(pedido.foto_laudo[i].foto, 'base64').toString('ascii').replace('\\','')
-		//pedido.foto_laudo[i].foto = pedido.foto_laudo[i].foto.replaceAll('/','\\')
-	}
-	
-	pedido.lista_status = await Status.findAll({ where: {situacao:'True',visivel_cliente_online:'S'}, order: [['ordem', 'asc']]})
-
-    const pedidoItens = await PedidoItem.findAll({ where: {orcamento: pedido.codigo}})
-    
-    if(pedidoItens != null){
-        pedido.produtos = []
-        for(let i = 0; i < pedidoItens.length; i++){
-			let prod = pedidoItens[i].dataValues
-			delete prod.orcamento
-			prod.produto = await Produto.findOne({ where: { codigo: pedidoItens[i].produto, ativo: 'S' }})
-			if(prod.produto){
-				pedido.produtos.push(prod)
-			}
-        }
-    }
-
-	const pedidoItemServicos = await PedidoItemServico.findAll({ where: {orcamento: pedido.codigo}})
-    
-    if(pedidoItemServicos != null){
-        pedido.servicos = []
-        for(let i = 0; i < pedidoItemServicos.length; i++){
-			let serv = pedidoItemServicos[i].dataValues
-			
-			delete serv.orcamento
-			serv.servico = await Servico.findOne({ where: { codigo: pedidoItemServicos[i].servico, ativo: 'S' }})
-			
-			if(serv.servico){
-				pedido.servicos.push(serv)
-			}
-        }
-    }
-
-    const cliente = await Cliente.findOne({ where: {codigo: pedido.cliente}})
-    if(cliente != null){
-        pedido.cliente = cliente.dataValues
-    }
-	
-	const logStatus = await LogStatus.findAll({ where: { orcamento: pedido.codigo }, order: [['codigo', 'desc']]})
-	if(logStatus != null){
-		pedido.logStatus = []
-        for(let i = 0; i < logStatus.length; i++){
-			let st = logStatus[i].dataValues
-			st.status = await Status.findOne({ where: { codigo: st.id_status }})
-			pedido.logStatus.push(st)
+		let tab = await TabPrecos.findOne({ where: { codigo: pedido.tabela_id, ativo: 'S' }})
+		if(tab != null){
+			pedido.tabela = tab.dataValues
 		}
-	}
+		
+		pedido.setor = await Setor.findOne({ where: { codigo: pedido.setor_id, ativo: 'S' }})
+		pedido.centro_custo = await CentroCusto.findOne({ where: { codigo: pedido.centro_custo_id, ativo: 'S' }})
+		let tipo = await TipoPedido.findOne({ where: { codigo: pedido.tipo_pedido_id, ativo: 1 }})
+		if(tipo != null){
+			pedido.tipo_pedido = tipo.dataValues
+		}
 
-	if(pedido.per_desconto_produto==null){pedido.per_desconto_produto=0}
-	if(pedido.per_desconto_servico==null){pedido.per_desconto_servico=0}
-    
+		let produto_cliente = await ProdutoCliente.findOne({ where: {codigo: pedido.cod_prod_os}})
+		if(produto_cliente != null){
+			pedido.produto_cliente = produto_cliente.dataValues
+			if(pedido.produto_cliente != null){
+				pedido.produto_cliente.marca = null
+				let marca = await Marca.findOne({ where: {codigo: pedido.produto_cliente.marca_id}})
+				if(marca != null){
+					pedido.produto_cliente.marca = marca.dataValues
+				}
+			}
+		}
+		
+		
+		const Parametros = require('../../models/parametro/parametros');
+		const param = await Parametros.findOne()
+
+		pedido.foto_laudo = await FotoLaudo.findAll({ where: {laudo: pedido.codigo}})
+		for(let i = 0; i < pedido.foto_laudo.length; i++){
+			pedido.foto_laudo[i] = pedido.foto_laudo[i].dataValues
+			pedido.foto_laudo[i].foto = Buffer.from(pedido.foto_laudo[i].foto, 'base64').toString('ascii').replace('\\','')
+			//pedido.foto_laudo[i].foto = pedido.foto_laudo[i].foto.replaceAll('/','\\')
+		}
+		
+		pedido.lista_status = await Status.findAll({ where: {situacao:'True',visivel_cliente_online:'S'}, order: [['ordem', 'asc']]})
+
+		const pedidoItens = await PedidoItem.findAll({ where: {orcamento: pedido.codigo}})
+		
+		if(pedidoItens != null){
+			pedido.produtos = []
+			for(let i = 0; i < pedidoItens.length; i++){
+				let prod = pedidoItens[i].dataValues
+				delete prod.orcamento
+				prod.produto = await Produto.findOne({ where: { codigo: pedidoItens[i].produto, ativo: 'S' }})
+				if(prod.produto){
+					pedido.produtos.push(prod)
+				}
+			}
+		}
+
+		const pedidoItemServicos = await PedidoItemServico.findAll({ where: {orcamento: pedido.codigo}})
+		
+		if(pedidoItemServicos != null){
+			pedido.servicos = []
+			for(let i = 0; i < pedidoItemServicos.length; i++){
+				let serv = pedidoItemServicos[i].dataValues
+				
+				delete serv.orcamento
+				serv.servico = await Servico.findOne({ where: { codigo: pedidoItemServicos[i].servico, ativo: 'S' }})
+				
+				if(serv.servico){
+					pedido.servicos.push(serv)
+				}
+			}
+		}
+
+		const cliente = await Cliente.findOne({ where: {codigo: pedido.cliente}})
+		if(cliente != null){
+			pedido.cliente = cliente.dataValues
+		}
+		
+		const logStatus = await LogStatus.findAll({ where: { orcamento: pedido.codigo }, order: [['codigo', 'desc']]})
+		if(logStatus != null){
+			pedido.logStatus = []
+			for(let i = 0; i < logStatus.length; i++){
+				let st = logStatus[i].dataValues
+				st.status = await Status.findOne({ where: { codigo: st.id_status }})
+				pedido.logStatus.push(st)
+			}
+		}
+
+		if(pedido.per_desconto_produto==null){pedido.per_desconto_produto=0}
+		if(pedido.per_desconto_servico==null){pedido.per_desconto_servico=0}
+	}
 	return pedido
 }
 
