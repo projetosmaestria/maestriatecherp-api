@@ -160,8 +160,17 @@ module.exports.details = async function(params) {
 		pedido = pedido.dataValues
 		
 		pedido.cliente = await Cliente.findOne({ where: { codigo: pedido.cliente_id, ativo: 'S' }})
+		if(pedido.cliente != null){
+			pedido.cliente = pedido.cliente.dataValues
+		}
 		pedido.filial = await Empresa.findOne({ where: { codigo: pedido.filial_id, ativo: 'S' }})
+		if(pedido.filial != null){
+			pedido.filial = pedido.filial.dataValues
+		}
 		pedido.vendedor = await Vendedor.findOne({ where: { codigo: pedido.vendedor_id, ativo: 'S' }})
+		if(pedido.vendedor != null){
+			pedido.vendedor = pedido.vendedor.dataValues
+		}
 		pedido.serie = await Serie.findOne({ where: { codigo: pedido.serie_id }})
 		pedido.intermediador_marketplace = await Fornecedor.findOne({ where: { codigo: pedido.intermediador_marketplace_id, ativo: 'S' }})
 		pedido.intermediador_pagamento = await Fornecedor.findOne({ where: { codigo: pedido.intermediador_pagamento_id, ativo: 'S' }})
@@ -184,7 +193,13 @@ module.exports.details = async function(params) {
 		}
 		
 		pedido.setor = await Setor.findOne({ where: { codigo: pedido.setor_id, ativo: 'S' }})
+		if(pedido.setor != null){
+			pedido.setor = pedido.setor.dataValues
+		}
 		pedido.centro_custo = await CentroCusto.findOne({ where: { codigo: pedido.centro_custo_id, ativo: 'S' }})
+		if(pedido.centro_custo != null){
+			pedido.centro_custo = pedido.centro_custo.dataValues
+		}
 		let tipo = await TipoPedido.findOne({ where: { codigo: pedido.tipo_pedido_id, ativo: 1 }})
 		if(tipo != null){
 			pedido.tipo_pedido = tipo.dataValues

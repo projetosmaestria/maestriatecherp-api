@@ -216,6 +216,17 @@ module.exports.view = async function(req, res) {
 			pedido = CodificaCampos(pedido)
 		}
 
+		if(pedido != null){
+			let data_cadastro = new Date(pedido.data_cadastro + ' ' + pedido.hora_cadastro)
+			let data_cadastro_90 = data_cadastro.getTime() + 7776000
+			
+			// if(pedido.situacao == 'FI'){
+			// 	pedido.expirado = "Ordem já finalizada!"
+			// }else if(data_cadastro.getTime() < data_cadastro_90){
+			// 	pedido.expirado = "Acesso expirado! Favor entrar em contato com a equipe da Chavenco! - (fone)"
+			// }
+		}
+
 		res.json(pedido)
 	}catch(erro){
 		res.status(500).send({erro})
