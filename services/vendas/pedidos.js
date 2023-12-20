@@ -2,6 +2,7 @@ const Op = require('sequelize').Op;
 const Pedido = require('../../models/vendas/pedido');
 const PedidoItem = require('../../models/vendas/pedido_item');
 const PedidoItemServico = require('../../models/vendas/pedido_item_servico');
+const PedidoSaxWeb = require('../../models/vendas/pedido_saxweb');
 const Servico = require('../../models/compra/servico');
 const Cliente = require('../../models/geral/cliente')
 const Vendedor = require('../../models/vendas/colaborador')
@@ -155,7 +156,17 @@ module.exports.list = async function(params) {
 }
 
 module.exports.details = async function(params) {
-	let pedido = await Pedido.findOne({ where: { codigo: params.codigo }});
+	let pedido = null
+
+	if( params.codigo != undefined ){
+		pedido = await Pedido.findOne({ where: { codigo: params.codigo }});
+	}else if(params.token){
+		const saxweb = await PedidoSaxWeb.findOne({ where: { hash: params.token }})
+		if(saxweb != null){
+			pedido = await Pedido.findOne({ where: { codigo: saxweb.dataValues.pedido_id }});
+		}
+	}
+
 	if(pedido != null){
 		pedido = pedido.dataValues
 		

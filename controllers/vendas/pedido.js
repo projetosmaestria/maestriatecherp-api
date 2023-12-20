@@ -207,11 +207,11 @@ module.exports.produtosRede = async function(req, res) {
 
 module.exports.view = async function(req, res) {
 	try{
-		var hashids = new Hashids(process.env.SECRET, 30);
-		//console.log(hashids.encode(req.params.id.replace(' ','')))
-		var codigo_decoded = hashids.decode(req.params.id.replace(' ',''))[0];
+		// var hashids = new Hashids(process.env.SECRET, 30);
+		// //console.log(hashids.encode(req.params.id.replace(' ','')))
+		// var codigo_decoded = hashids.decode(req.params.id.replace(' ',''))[0];
 
-		let pedido = await PedidoService.details({ codigo: codigo_decoded })
+		let pedido = await PedidoService.details({ token: req.params.id })
 		if(pedido != null){
 			pedido = CodificaCampos(pedido)
 		}
@@ -220,11 +220,11 @@ module.exports.view = async function(req, res) {
 			let data_cadastro = new Date(pedido.data_cadastro + ' ' + pedido.hora_cadastro)
 			let data_cadastro_90 = data_cadastro.getTime() + 7776000
 			
-			// if(pedido.situacao == 'FI'){
-			// 	pedido.expirado = "Ordem já finalizada!"
-			// }else if(data_cadastro.getTime() < data_cadastro_90){
-			// 	pedido.expirado = "Acesso expirado! Favor entrar em contato com a equipe da Chavenco! - (fone)"
-			// }
+			if(pedido.situacao == 'FI'){
+				pedido.expirado = "Ordem já finalizada!"
+			}else if(data_cadastro.getTime() >= data_cadastro_90){
+				pedido.expirado = "Acesso expirado! Favor entrar em contato com a equipe da Chavenco! - (fone)"
+			}
 		}
 
 		res.json(pedido)
