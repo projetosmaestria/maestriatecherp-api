@@ -143,12 +143,22 @@ module.exports.list = async function(params) {
 		where.push({ [Op.and]: { cliente: params.cliente }});
 	}
 
+	if (typeof params.situacao !== 'undefined' && params.situacao != '') {
+		let sit = params.situacao.split(',')
+		where.push({ [Op.and]: { situacao: {[Op.in]: sit} }});
+	}
+
+	if (typeof params.status !== 'undefined' && params.status != '') {
+		where.push({ [Op.and]: { status: params.status }});
+	}
+
     let pedidos = await Pedido.findAll(helper.criaCondicaoLista(params, where));
 	
 	let lista_pedidos = []
 	for(let i = 0; i < pedidos.length; i++){
 		let pedido = pedidos[i].dataValues
 		pedido.cliente = await Cliente.findOne({ where: { codigo: pedido.cliente_id }})
+		pedido.token = await PedidoSaxWeb.findOne({ where: { pedido_id: pedido.codigo }})
 		lista_pedidos.push(pedido)
 	}
 
@@ -531,9 +541,11 @@ module.exports.find = async (params) => {
 		
 		pedido.cliente = pedido.cliente.dataValues
 		if(pedido.cliente.doc.replaceAll('.','').replaceAll('-','').replaceAll('/','') == params.doc.replaceAll('.','').replaceAll('-','').replaceAll('/','')){
-			var hashids = new Hashids(process.env.SECRET, 30);
-			let hash = hashids.encode(params.id)
-			return {success: true, id: hash}
+			let token = await PedidoSaxWeb.findOne({ where: {pedido_id: pedido.codigo }})
+			if(token != null){
+				token = token.dataValues
+				return {success: true, id: token.hash}
+			}
 		}
 	}
 

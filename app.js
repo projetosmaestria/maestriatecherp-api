@@ -5,6 +5,9 @@
     const app = express();
     const port = 3000;
     const bodyParser = require('body-parser')
+
+    const { exec } = require("child_process");
+
     app.use(bodyParser.json());
 
     var cors = require('cors');
@@ -60,6 +63,7 @@
     app.use('/serie', require('./routes/vendas/serie'));
     app.use('/expedicao', require('./routes/vendas/expedicao'));
     app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
+    app.use('/status', require('./routes/vendas/status'));
 
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));
@@ -69,6 +73,8 @@
         app.listen(port, "0.0.0.0", () => {
             console.log(`Api rodando em http://localhost:${port}`);
         });
+
+        //exec("mount -t cifs //192.168.15.150/SISTEMAXKEY /mnt/SISTEMAXKEY/ -o username='xkey',password='Alf@7410147'")
     }
 
     const swaggerUi = require('swagger-ui-express')

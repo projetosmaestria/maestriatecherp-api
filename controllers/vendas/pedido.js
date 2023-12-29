@@ -54,7 +54,7 @@ function DecodificaCampos(pedido){
 }
 
 module.exports.index = async function(req, res) {
-	try{
+	//try{
 		let params = req.query
 		const pedidos = await PedidoService.list(params)
 		for(let i = 0; i < pedidos.length; i++){
@@ -63,10 +63,11 @@ module.exports.index = async function(req, res) {
 			pedidos[i].cliente.codigo = helper.verificarCodificarPk(pedidos[i].cliente.codigo)
 			pedidos[i].vendedor = helper.verificarCodificarPk(pedidos[i].vendedor)
 		}
+		
 		res.json({ "total": pedidos.length, "data": pedidos })
-	}catch(erro){
-		res.status(500).send({erro})
-	}
+	// }catch(erro){
+	// 	res.status(500).send({erro})
+	// }
 }
 
 module.exports.read = async function(req, res) {
