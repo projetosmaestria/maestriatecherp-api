@@ -3,7 +3,7 @@
     require("dotenv-safe").config();
 
     const app = express();
-    const port = 3000;
+    const port = process.env.PORT;
     const bodyParser = require('body-parser')
 
     const { exec } = require("child_process");
@@ -64,17 +64,18 @@
     app.use('/expedicao', require('./routes/vendas/expedicao'));
     app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
     app.use('/status', require('./routes/vendas/status'));
+    app.use('/nfe', require('./routes/vendas/nfe'));
 
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));
     app.use('/chavenco', require('./routes/integracao/chavenco'));
 
     if (process.env.NODE_ENV !== 'test') {
-        app.listen(port, "0.0.0.0", () => {
-            console.log(`Api rodando em http://localhost:${port}`);
+        app.listen(process.env.PORT, "0.0.0.0", () => {
+            console.log(`Api rodando em http://localhost:${process.env.PORT}`);
         });
 
-        //exec("mount -t cifs //192.168.15.150/SISTEMAXKEY /mnt/SISTEMAXKEY/ -o username='xkey',password='Alf@7410147'")
+        //exec("mount -t cifs //192.168.15.150/SISTEMAXKEY " + process.env.PASTA_SAX + " -o username='xkey',password='Alf@7410147'")
     }
 
     const swaggerUi = require('swagger-ui-express')
