@@ -19,7 +19,7 @@ module.exports = async function (req, res, next) {
     // JWT
     const token = req.headers['x-access-token'];
     if (!token) return res.status(401).json({ auth: false, message: 'Nenhum token enviado.' });
-
+    
     jwt.verify(token, process.env.SECRET, async function (err, decoded) {
         if (err) return res.status(500).json({ auth: false, message: 'Falha na autenticação do token.' });
         
@@ -54,7 +54,7 @@ module.exports = async function (req, res, next) {
                 itens.push(itm.dataValues)
             }
         }
-
+        
         if(itens.length == 0){
             return res.status(200).json({ auth: false, message: 'Acesso negado.' });
         }

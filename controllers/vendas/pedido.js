@@ -54,7 +54,7 @@ function DecodificaCampos(pedido){
 }
 
 module.exports.index = async function(req, res) {
-	try{
+	//try{
 		let params = req.query
 		const pedidos = await PedidoService.list(params)
 		for(let i = 0; i < pedidos.length; i++){
@@ -63,10 +63,11 @@ module.exports.index = async function(req, res) {
 			pedidos[i].cliente.codigo = helper.verificarCodificarPk(pedidos[i].cliente.codigo)
 			pedidos[i].vendedor = helper.verificarCodificarPk(pedidos[i].vendedor)
 		}
+		
 		res.json({ "total": pedidos.length, "data": pedidos })
-	}catch(erro){
-		res.status(500).send({erro})
-	}
+	// }catch(erro){
+	// 	res.status(500).send({erro})
+	// }
 }
 
 module.exports.read = async function(req, res) {
@@ -207,13 +208,25 @@ module.exports.produtosRede = async function(req, res) {
 
 module.exports.view = async function(req, res) {
 	try{
-		var hashids = new Hashids(process.env.SECRET, 30);
-		//console.log(hashids.encode(req.params.id.replace(' ','')))
-		var codigo_decoded = hashids.decode(req.params.id.replace(' ',''))[0];
+		// var hashids = new Hashids(process.env.SECRET, 30);
+		// //console.log(hashids.encode(req.params.id.replace(' ','')))
+		// var codigo_decoded = hashids.decode(req.params.id.replace(' ',''))[0];
 
-		let pedido = await PedidoService.details({ codigo: codigo_decoded })
-		
-		pedido = CodificaCampos(pedido)
+		let pedido = await PedidoService.details({ token: req.params.id })
+		if(pedido != null){
+			pedido = CodificaCampos(pedido)
+		}
+
+		if(pedido != null){
+			let data_cadastro = new Date(pedido.data_cadastro + ' ' + pedido.hora_cadastro)
+			let data_cadastro_90 = data_cadastro.getTime() + 7776000
+			
+			if(pedido.situacao == 'FI'){
+				pedido.expirado = "Ordem já finalizada!"
+			}else if(data_cadastro.getTime() >= data_cadastro_90){
+				pedido.expirado = "Acesso expirado! Favor entrar em contato com a equipe da Chavenco! - (fone)"
+			}
+		}
 
 		res.json(pedido)
 	}catch(erro){
