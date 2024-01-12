@@ -1,5 +1,6 @@
 const Op = require('sequelize').Op;
 const Grade = require('../../models/geral/grade');
+const Produto = require('../../models/compra/produto');
 const helper = require('../../utils/helper.util');
 
 module.exports.details = async function (params) {
@@ -30,9 +31,23 @@ module.exports.create = async function (grade) {
 
 		console.log(grade)
 
-		const gradeSalvo = await Grade.create(grade)
+		const gradeSalvo = await Grade.create(grade);
 
-		grade.codigo = grade.codigo
+		var produto = grade;
+
+		grade.itens_grade.forEach(async c => {
+			console.log(c)
+
+			const produtoSalvo = await Produto.create(produto)
+				.then(async result => {
+
+					return await result.dataValues;
+				})
+				.catch(err => {
+					throw err
+				});
+		})
+		return false;
 
 		return await this.details(gradeSalvo);
 	} catch (erro) {
