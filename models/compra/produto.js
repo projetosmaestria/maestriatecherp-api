@@ -18,7 +18,7 @@ const Produto = database.define('cad_prod', {
     },
     grade: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         default: 0,
         field: 'GRADE',
     },
@@ -65,7 +65,7 @@ const Produto = database.define('cad_prod', {
     },
     ult_fornecedor_id: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         default: 0,
         field: 'ULT_FORNECEDOR'
     },
@@ -103,7 +103,7 @@ const Produto = database.define('cad_prod', {
     },
     indexado: {
         type: Sequelize.CHAR(1),
-        allowNull: false,
+        allowNull: true,
         defalut: 'N',
         field: 'INDEXADO'
     },
@@ -114,7 +114,7 @@ const Produto = database.define('cad_prod', {
     },
     destacar: {
         type: Sequelize.ENUM(['S','N']),
-        allowNull: false,
+        allowNull: true,
         defalut: 'N',
         field: 'DESTACAR'
     },
@@ -126,13 +126,13 @@ const Produto = database.define('cad_prod', {
     },
     estoque_min: {
         type: Sequelize.DECIMAL,
-        allowNull: false,
+        allowNull: true,
         default: 0,
         field: 'ESTOQUE_MIN'
     },
     garantia: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         default: 0,
         field: 'GARANTIA'
     },
@@ -179,19 +179,19 @@ const Produto = database.define('cad_prod', {
     },
     origem: {
         type: Sequelize.CHAR(1),
-        allowNull: false,
+        allowNull: true,
         default: '0',
         field: 'ORIGEM'
     },
     produto_sem_gtin: {
         type: Sequelize.ENUM(['S','N']),
-        allowNull: false,
+        allowNull: true,
         default: 'S',
         field: 'PRODUTO_SEM_GTIN'
     },
     contr_lote_serie: {
         type: Sequelize.ENUM(['S','N']),
-        allowNull: false,
+        allowNull: true,
         default: 'N',
         field: 'CONTR_LOTE_SERIE'
     },
