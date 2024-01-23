@@ -19,8 +19,8 @@ const TabelaPrecoProduto = database.define('prod_tabprecos', {
         allowNull: false,
         field: 'TABELA',
         get: function () {
-            var codigo = this.getDataValue('codigo');
-            return helper.verificarCodificarPk(codigo);
+            var tabela = this.getDataValue('tabela');
+            return helper.verificarCodificarPk(tabela);
         }
     },
     produto: {
@@ -28,18 +28,20 @@ const TabelaPrecoProduto = database.define('prod_tabprecos', {
         allowNull: false,
         field: 'PRODUTO',
         get: function () {
-            var codigo = this.getDataValue('codigo');
-            return helper.verificarCodificarPk(codigo);
+            var produto = this.getDataValue('produto');
+            return helper.verificarCodificarPk(produto);
         }
     },
     lbv: {
         type: Sequelize.DECIMAL,
         allowNull: false,
+        defaultValue: 0,
         field: 'LBV',
     },
     lbc: {
         type: Sequelize.DECIMAL,
         allowNull: false,
+        defaultValue: 0,
         field: 'LBC',
     },
     preco: {
@@ -50,21 +52,25 @@ const TabelaPrecoProduto = database.define('prod_tabprecos', {
     promocao: {
         type: Sequelize.DECIMAL,
         allowNull: false,
+        defaultValue: 0,
         field: 'PROMOCAO',
     },
     valid_prom: {
         type: Sequelize.DATE,
         allowNull: false,
+        defaultValue: Sequelize.NOW,
         field: 'VALID_PROM',
     },
     perc_lbv_promocao: {
         type: Sequelize.DECIMAL,
         allowNull: false,
+        defaultValue: 0,
         field: 'PERC_LBV_PROMOCAO',
     },
     perc_lbc_promocao: {
         type: Sequelize.DECIMAL,
         allowNull: false,
+        defaultValue: 0,
         field: 'PERC_LBC_PROMOCAO',
     },
     validade_preco_normal: {

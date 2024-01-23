@@ -1,6 +1,7 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
+const Produto = require('../compra/produto');
 
 const ItensGrade = database.define('itens_grade', {
     codigo: {
@@ -35,5 +36,11 @@ const ItensGrade = database.define('itens_grade', {
         field: 'CARAC'
     }
 })
+
+Produto.hasMany(ItensGrade, { foreignKey: "produto", as: "cad_prod" });
+ItensGrade.belongsTo(Produto, {
+    foreignKey: "produto",
+    as: "cad_prod",
+});
 
 module.exports = ItensGrade;

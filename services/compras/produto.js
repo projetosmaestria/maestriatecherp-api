@@ -25,7 +25,7 @@ async function AddTabela(produto, params){
 
     if(tabela != null){
         tabela = tabela.dataValues
-        let t_prod = await TabPrecoProduto.findOne({ where: { tabela: tabela.codigo, produto: produto.codigo }})
+		let t_prod = await TabPrecoProduto.findOne({ where: { tabela: tabela.codigo, produto: produto.codigo } })
         if(t_prod != null){
             tabela.produto = t_prod.dataValues
             
@@ -91,14 +91,14 @@ module.exports.list = async function(params) {
 		lista_produtos.push(await AddTabela(produtos[i].dataValues))
 	}
 	lista_produtos.total = await Produto.count({ where });
-
+	
 	return lista_produtos
 }
 
 module.exports.details = async function(params) {
 	try{
 		let produto = await Produto.findOne({ where: { codigo: params.codigo }});
-		if(produto != null){
+		if (produto != null) {
 			produto = await AddTabela(produto.dataValues)
 			produto.marca = await Marca.findOne({ where: {codigo: produto.marca_id}})
 			produto.ult_fornecedor = await Fornecedor.findOne({ where: {codigo: produto.ult_fornecedor_id}})
@@ -141,8 +141,6 @@ module.exports.update = async function(produto) {
 		if (!foundItem) {
 			throw `Produto ${id} não encontrado.`
 		}
-
-		delete produto.data_cadastro
 
 		return await foundItem.update(produto)
 			.then(async result => {

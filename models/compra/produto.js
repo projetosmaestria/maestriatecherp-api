@@ -239,6 +239,12 @@ const Produto = database.define('cad_prod', {
         allowNull: false,
         defaultValue: 'S',
         field: 'ATIVO'
+    },
+    integrar_wapstore: {
+        type: Sequelize.ENUM(['S','N']),
+        allowNull: false,
+        defaultValue: 'N',
+        field: 'INTEGRAR_WAPSTORE'
     }
 })
 

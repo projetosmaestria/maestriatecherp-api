@@ -1,8 +1,19 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
-//const UnidadeProduto = require("./unidade_produto");
+const UnidadeMedida = require("../compra/unidade_medida");
 //const FotoProduto = require("./foto_produto");
+const Grupo = require("./grupo");
+const Subgrupo = require("./subgrupo");
+const Marca = require("./marca");
+const Categoria = require("./categoria");
+const UnidGrade = require("./unid_grade");
+const TabelaPreco = require('../financeiro/tabela_preco');
+const TabelaPrecoGrade = require('../compra/tabela_preco_grades');
+const ClassFiscal = require('../geral/class_fiscal');
+const Caracteristica = require('./caracteristica');
+const CaracteristicasGrade = require('./caracteristicas_grade');
+const ItensGrade = require('./itens_grade');
 
 const Grade = database.define('grades', {
     codigo: {
@@ -201,19 +212,99 @@ const Grade = database.define('grades', {
         allowNull: false,
         defaultValue: 'S',
         field: 'ATIVO'
+    },
+    integrar_wapstore: {
+        type: Sequelize.ENUM(['S', 'N']),
+        allowNull: false,
+        defaultValue: 'N',
+        field: 'INTEGRAR_WAPSTORE'
     }
 })
 
-/*Produto.hasMany(UnidadeProduto, { foreignKey: "produto", as: "unidade_produto" });
-
-UnidadeProduto.belongsTo(Produto, {
-    foreignKey: "produto"
-});
-
+/*
 Produto.hasMany(FotoProduto, { foreignKey: "produto" });
-
 FotoProduto.belongsTo(Produto, {
     foreignKey: "produto",
+});*/
+
+Grupo.hasMany(Grade, { foreignKey: "grupo_id" });
+Grade.belongsTo(Grupo, {
+    foreignKey: "grupo_id",
+    as: "grupo",
+});
+
+Subgrupo.hasMany(Grade, { foreignKey: "subgrupo_id" });
+Grade.belongsTo(Subgrupo, {
+    foreignKey: "subgrupo_id",
+    as: "subgrupo",
+});
+
+Marca.hasMany(Grade, { foreignKey: "marca_id" });
+Grade.belongsTo(Marca, {
+    foreignKey: "marca_id",
+    as: "marca",
+});
+
+Categoria.hasMany(Grade, { foreignKey: "categoria_id" });
+Grade.belongsTo(Categoria, {
+    foreignKey: "categoria_id",
+    as: "categoria",
+});
+
+Grade.belongsToMany(UnidadeMedida, {
+    through: UnidGrade,
+    as: 'unidades',
+    foreignKey: "grade",
+});
+UnidadeMedida.belongsToMany(Grade, {
+    through: UnidGrade,
+    as: 'unidades',
+    foreignKey: "codunid",
+});
+
+Grade.belongsToMany(TabelaPreco, {
+    through: TabelaPrecoGrade,
+    as: 'tabelas',
+    foreignKey: "grade",
+});
+TabelaPreco.belongsToMany(Grade, {
+    through: TabelaPrecoGrade,
+    as: 'tabelas',
+    foreignKey: "tabela",
+});
+
+ClassFiscal.hasMany(Grade, { foreignKey: "class_fiscal_id" });
+Grade.belongsTo(ClassFiscal, {
+    foreignKey: "class_fiscal_id",
+    as: "class_fiscal",
+});
+
+Grade.belongsToMany(Caracteristica, {
+    through: CaracteristicasGrade,
+    as: 'caracteristicas',
+    foreignKey: "grade_id",
+});
+Caracteristica.belongsToMany(Grade, {
+    through: CaracteristicasGrade,
+    as: 'caracteristicas',
+    foreignKey: "carac",
+});
+
+Grade.hasMany(ItensGrade, { foreignKey: "grade", as: "itens_grade" });
+ItensGrade.belongsTo(Grade, {
+    foreignKey: "grade",
+    as: "itens_grade",
+});
+
+/*Grade.belongsToMany(CaracGrade, {
+    through: ItensGrade,
+    as: 'carac_grade',
+    foreignKey: "grade",
+});
+CaracGrade.belongsToMany(Grade, {
+    through: ItensGrade,
+    as: 'carac_grade',
+    foreignKey: "carac",
 });*/
 
 module.exports = Grade;

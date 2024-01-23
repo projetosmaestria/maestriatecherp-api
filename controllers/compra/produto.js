@@ -1,4 +1,5 @@
-const ProdutoService = require('../../services/compras/produto')
+const ProdutoService = require('../../services/compras/produto');
+const WapstoreService = require('../../services/integracao/wapstore')
 const Produto = require('../../models/compra/produto');
 const Parametros = require('../../models/parametro/parametros');
 const FotoProduto = require('../../models/compra/foto_produto');
@@ -6,6 +7,7 @@ const helper = require('../../utils/helper.util');
 const formidable = require('formidable');
 const { dirname } = require('path');
 const fs = require('fs'); 
+const Pendencia = require('../../models/integracao/pendencias');
 
 module.exports.index = async function(req, res) {
 	try{
@@ -43,8 +45,12 @@ module.exports.read = async function(req, res) {
 
 module.exports.create = async function(req, res) {
 	try{
-		req.body.codigo = helper.verificarDecodificarPk(req.body.codigo)
 		const produto = await ProdutoService.create(req.body);
+
+		if (produto.integrar_wapstore == "S") {
+			await CriarPendenciaWapstore(produto);
+		}
+
 		res.json(produto);
 	}catch(erro){
 		res.status(500).send(erro)
@@ -54,15 +60,44 @@ module.exports.create = async function(req, res) {
 module.exports.update = async function(req, res) {
 	try{
 		const pReq = req.body;
-		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
+		pReq.codigo = helper.verificarDecodificarPk(req.params.id)
 
-		let produto = await ProdutoService.update(pReq)
-		
-		produto.codigo = helper.verificarCodificarPk(produto.codigo)
+		let produto = await ProdutoService.update(pReq);
+		produto.codigo = helper.verificarCodificarPk(produto.codigo);
+
+		if (produto.integrar_wapstore == "S") {
+			await CriarPendenciaWapstore(produto);
+		}
 		
 		res.json(produto);
 	}catch(erro){
 		res.status(500).send(erro)
+	}
+}
+
+async function CriarPendenciaWapstore(produto) {
+	let integracao_wapstore = await WapstoreService.list({ ativo: 'S' });
+	for (let i = 0; i < integracao_wapstore.length; i++) {
+
+		if (integracao_wapstore[i].dataValues.integrar_grade == "S" || integracao_wapstore[i].dataValues.integrar_produto == "S") {
+			var pendencia = {
+				api: 'WAPSTORE',
+				prioridade: 5,
+				empresa_id: integracao_wapstore[i].dataValues.empresa_id,
+				tabela_preco_id: 0
+			};
+
+			if (integracao_wapstore[i].dataValues.integrar_grade == "S" && produto.grade != 0) {
+				pendencia.objeto = 'GRADE';
+				pendencia.id_objeto = produto.grade;
+				await Pendencia.create(pendencia);
+			} else {
+				pendencia.objeto = 'PRODUTO';
+				pendencia.id_objeto = produto.codigo;
+				await Pendencia.create(pendencia);
+			}
+
+		}
 	}
 }
 

@@ -1,13 +1,23 @@
 const GradeService = require('../../services/geral/grade');
 const helper = require('../../utils/helper.util');
 
+module.exports.index = async function (req, res) {
+	try {
+		let params = req.query
+		const grades = await GradeService.list(params)
+		res.json({ "total": grades.total, "data": grades })
+	} catch (erro) {
+		res.status(500).send({ erro })
+	}
+}
+
 module.exports.read = async function (req, res) {
 	try {
-		const caracteristica = await CaracteristicaService.details({ codigo: helper.verificarDecodificarPk(req.params.id), token_api: req.token_api })
-		if (caracteristica != null)
-			caracteristica.codigo = helper.verificarCodificarPk(caracteristica.codigo)
+		const grade = await GradeService.details({ codigo: helper.verificarDecodificarPk(req.params.id) })
+		if (grade != null)
+			grade.codigo = helper.verificarCodificarPk(grade.codigo)
 
-		res.json(caracteristica)
+		res.json(grade)
 	} catch (erro) {
 		console.log(erro)
 		res.status(500).send({ erro })
@@ -16,7 +26,6 @@ module.exports.read = async function (req, res) {
 
 module.exports.create = async function (req, res) {
 	try {
-		req.body.codigo = helper.verificarDecodificarPk(req.body.codigo)
 		const grade = await GradeService.create(req.body);
 		res.json(grade);
 	} catch (erro) {
@@ -28,13 +37,13 @@ module.exports.create = async function (req, res) {
 module.exports.update = async function (req, res) {
 	try {
 		const pReq = req.body;
-		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
+		pReq.codigo = helper.verificarDecodificarPk(req.params.id)
 
-		let caracteristica = await CaracteristicaService.update(pReq)
+		let grade = await GradeService.update(pReq)
 
-		caracteristica.codigo = helper.verificarCodificarPk(caracteristica.codigo)
+		grade.codigo = helper.verificarCodificarPk(grade.codigo)
 
-		res.json(caracteristica);
+		res.json(grade);
 	} catch (erro) {
 		res.status(500).send(erro)
 	}
