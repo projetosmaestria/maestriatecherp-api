@@ -81,7 +81,14 @@ async function SetorEstoque(codigo){
 module.exports.list = async function(params) {
 	var where = [];
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, descricao: { [Op.like]: `%${params.texto}%` }, descr_reduz: { [Op.like]: `%${params.texto}%` } } });
+		where.push({ 
+			[Op.or]: { 
+				codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, 
+				descricao: { [Op.like]: `%${params.texto}%` }, 
+				descr_reduz: { [Op.like]: `%${params.texto}%` },
+				num_original: { [Op.like]: `%${params.texto}%` },
+			} 
+		});
 	}
 	
 	let produtos = await Produto.findAll(helper.criaCondicaoLista(params, where));

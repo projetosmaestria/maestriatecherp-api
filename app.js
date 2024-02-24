@@ -1,4 +1,6 @@
 (async () => {
+    const fs = require('fs')
+    const https = require('https')
     const express = require("express");
     require("dotenv-safe").config();
 
@@ -70,7 +72,17 @@
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));
     app.use('/chavenco', require('./routes/integracao/chavenco'));
 
+
     if (process.env.NODE_ENV !== 'test') {
+        // var options = {
+        //     key: fs.readFileSync('./ssl/privkey.pem'),
+        //     cert: fs.readFileSync('./ssl/cert.pem'),
+        // };
+
+        // https.createServer(options, app).listen(port, function(){
+        //     console.log(`Api rodando em https://localhost:${process.env.PORT}`);
+        // });
+
         app.listen(process.env.PORT, "0.0.0.0", () => {
             console.log(`Api rodando em http://localhost:${process.env.PORT}`);
         });

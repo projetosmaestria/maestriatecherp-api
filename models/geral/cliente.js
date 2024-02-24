@@ -133,6 +133,12 @@ const Cliente = database.define('cad_clie', {
         allowNull: false,
         default: 0,
         field: 'REDE_GRUPO'
+    },
+    transportadora_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'TRANSPORTADORA'
     }
 })
 

@@ -2,14 +2,44 @@ const Op = require('sequelize').Op;
 const Cliente = require('../../models/geral/cliente');
 const RedeGrupo = require('../../models/geral/rede_grupo');
 const Vendedor = require('../../models/vendas/colaborador');
+const TabelaPreco = require('../../models/financeiro/tabela_preco');
+const TabelaPrecoCliente = require('../../models/financeiro/tabela_preco_cliente');
+const Fornecedor = require("../../models/compra/fornecedor")
 const helper = require('../../utils/helper.util');
+
+async function TabelaPrecos(codigo){
+	let ids = []
+	let tClie = []
+	const tabsClie = await TabelaPrecoCliente.findAll({where: {cliente: codigo}})
+	for(let i = 0; i < tabsClie.length; i++){
+		let t = tabsClie[i].dataValues
+		tClie.push(t)
+		ids.push(t.tabela)
+	}
+
+	let tabelas = []
+	if(ids.length > 0){
+		tabelas = await TabelaPreco.findAll({ where: { codigo: { [Op.in]: ids }, ativo: 'S' }});
+		for(let x = 0; x < tabelas.length; x++){
+			for(let y = 0; y < tClie.length; y++){
+				if(tabelas[x].codigo == tClie[y].tabela){
+					tabelas[x].padrao = tClie[y].padrao
+					break
+				}
+			}
+		}
+	}
+
+	return tabelas
+}
 
 module.exports.list = async function(params) {
 	var where = [];
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, id_interna: { [Op.like]: `%${params.texto}%` }, cod_externo: { [Op.like]: `%${params.texto}%` } } });
+		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` } } });
 	}
 	
+	let count = await Cliente.findAll();
     let clientes = await Cliente.findAll(helper.criaCondicaoLista(params, where));
 	
 	let lista_clientes = []
@@ -17,7 +47,7 @@ module.exports.list = async function(params) {
 		lista_clientes.push(clientes[i].dataValues)
 	}
 
-	return lista_clientes
+	return {count, data: lista_clientes}
 }
 
 module.exports.details = async function(params) {
@@ -27,6 +57,8 @@ module.exports.details = async function(params) {
 			cliente = cliente.dataValues
 			cliente.vendedor = await Vendedor.findOne({ where: {codigo: cliente.vendedor_id}})
 			cliente.rede_grupo = await RedeGrupo.findOne({ where: {codigo: cliente.rede_grupo_id}})
+			cliente.tabelas = await TabelaPrecos(cliente.codigo)
+			cliente.transportadora = await Fornecedor.findOne({ where: { codigo: cliente.transportadora_id, ativo: 'S' }})
 		}
 		return cliente
 	}catch(erro){

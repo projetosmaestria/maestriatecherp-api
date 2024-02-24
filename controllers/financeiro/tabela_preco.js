@@ -4,13 +4,13 @@ const helper = require('../../utils/helper.util');
 module.exports.index = async function(req, res) {
 	try{
 		let params = req.query
-		const tabelas = await TabelaPrecoService.list(params)
-		
+		const result = await TabelaPrecoService.list(params)
+		const tabelas = result.data
 		for(let i = 0; i < tabelas.length; i++){
 			tabelas[i].codigo = helper.verificarCodificarPk(tabelas[i].codigo)
 		}
 		
-		res.json({ "total": tabelas.length, "data": tabelas })
+		res.json({ "total": result.count, "data": tabelas })
 	}catch(erro){
 		res.status(500).send({erro})
 	}

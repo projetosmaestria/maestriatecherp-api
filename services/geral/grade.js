@@ -23,7 +23,14 @@ const Pendencia = require('../../models/integracao/pendencias');
 module.exports.list = async function (params) {
 	var where = [];
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, descricao: { [Op.like]: `%${params.texto}%` }, descr_reduz: { [Op.like]: `%${params.texto}%` } } });
+		where.push({ 
+			[Op.or]: { 
+				codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, 
+				descricao: { [Op.like]: `%${params.texto}%` }, 
+				descr_reduz: { [Op.like]: `%${params.texto}%` },
+				num_original: { [Op.like]: `%${params.texto}%` }
+			} 
+	});
 	}
 
 	let grades = await Grade.findAll(helper.criaCondicaoLista(params, where));
@@ -242,7 +249,7 @@ module.exports.update = async function (grade) {
 		const foundItem = await Grade.findOne({ where: { codigo: grade.codigo } });
 
 		if (!foundItem) {
-			throw `Grade ${id} não encontrada.`
+			throw `Grade ${id} nï¿½o encontrada.`
 		}
 
 		console.log(grade);

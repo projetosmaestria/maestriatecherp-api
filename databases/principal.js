@@ -14,4 +14,4 @@ connection.connect(function (error) {
     //     console.log('Mysql principal conectada!');
 });
 
-module.exports = connection;
+//module.exports = connection;

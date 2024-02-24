@@ -7,7 +7,7 @@ const helper = require('../../utils/helper.util');
 
 function AtualizaCliente(clientes, codigo){
     clientes.forEach(async c=>{
-        const tabClie = await TabelaPrecoCliente.findOne({where: {codigo: c.cofigo}})
+        const tabClie = await TabelaPrecoCliente.findOne({where: {cliente: c.cofigo}})
         if(tabClie != null){
             tabClie.update(c)
         }else{
@@ -35,6 +35,37 @@ module.exports.list = async function(params) {
 		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, descricao: { [Op.like]: `%${params.texto}%` } } });
 	}
 
+    
+    let ids = []
+    // Tabelas de preço do cliente
+    if (typeof params.cliente !== 'undefined' && params.cliente != '') {
+        const tabsClie = await TabelaPrecoCliente.findAll({where: {cliente: params.cliente}})
+
+        for(let i = 0; i < tabsClie.length; i++){
+            let t = tabsClie[i].dataValues
+            ids.push(t.tabela)
+        }
+        
+        where.push({ [Op.or]: { codigo: { [Op.in]: ids }}})
+    }
+
+    // Tabelas de preço do vendedr
+    if (typeof params.vendedor !== 'undefined' && params.vendedor != '') {
+        const tabsVend = await TabelaPrecoVendedor.findAll({where: {vendedor: params.vendedor}})
+
+        for(let i = 0; i < tabsVend.length; i++){
+            let t = tabsVend[i].dataValues
+            ids.push(t.tabela)
+        }
+        
+    }
+
+    if(ids.length > 0){
+        where.push({ [Op.or]: { codigo: { [Op.in]: ids }}})
+    }
+
+
+    let count = await TabelaPreco.findAll();
     let tabelas = await TabelaPreco.findAll(helper.criaCondicaoLista(params, where));
 	
 	let lista_tabelas = []
@@ -42,7 +73,7 @@ module.exports.list = async function(params) {
 		lista_tabelas.push(tabelas[i].dataValues)
 	}
 
-	return lista_tabelas
+	return {count, data: lista_tabelas}
 }
 
 module.exports.details = async function(params) {
