@@ -67,6 +67,7 @@
     app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
     app.use('/status', require('./routes/vendas/status'));
     app.use('/nfe', require('./routes/vendas/nfe'));
+    app.use('/parametros', require('./routes/parametro/parametros'));
 
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));
@@ -74,19 +75,21 @@
 
 
     if (process.env.NODE_ENV !== 'test') {
-        // var options = {
-        //     key: fs.readFileSync('./ssl/privkey.pem'),
-        //     cert: fs.readFileSync('./ssl/cert.pem'),
-        // };
+        if(process.env.MODE == 'HTTPS'){
+            var options = {
+                key: fs.readFileSync('./ssl/privkey.pem'),
+                cert: fs.readFileSync('./ssl/cert.pem'),
+            };
 
-        // https.createServer(options, app).listen(port, function(){
-        //     console.log(`Api rodando em https://localhost:${process.env.PORT}`);
-        // });
-
-        app.listen(process.env.PORT, "0.0.0.0", () => {
-            console.log(`Api rodando em http://localhost:${process.env.PORT}`);
-        });
-
+            https.createServer(options, app).listen(port, function(){
+                console.log(`Api rodando em https://localhost:${process.env.PORT}`);
+            });
+        }else{
+            app.listen(process.env.PORT, "0.0.0.0", () => {
+                console.log(`Api rodando em http://localhost:${process.env.PORT}`);
+            });
+        }
+        
         //exec("mount -t cifs //192.168.15.150/SISTEMAXKEY " + process.env.PASTA_SAX + " -o username='xkey',password='Alf@7410147'")
     }
 

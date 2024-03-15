@@ -2,9 +2,12 @@ const Op = require('sequelize').Op;
 const Cliente = require('../../models/geral/cliente');
 const RedeGrupo = require('../../models/geral/rede_grupo');
 const Vendedor = require('../../models/vendas/colaborador');
+const Setor = require('../../models/compra/setor');
 const TabelaPreco = require('../../models/financeiro/tabela_preco');
 const TabelaPrecoCliente = require('../../models/financeiro/tabela_preco_cliente');
 const Fornecedor = require("../../models/compra/fornecedor")
+const FormaPagamento = require("../../models/financeiro/forma_pagamento")
+const TipoRecebimento = require("../../models/financeiro/tipo_recebimento")
 const helper = require('../../utils/helper.util');
 
 async function TabelaPrecos(codigo){
@@ -36,10 +39,15 @@ async function TabelaPrecos(codigo){
 module.exports.list = async function(params) {
 	var where = [];
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` } } });
+		where.push({ [Op.or]: [
+			{ codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` } },
+			{ nome: { [Op.like]: `%${params.texto}%` } },
+			{ apelido: { [Op.like]: `%${params.texto}%` } },
+			{ cpf: { [Op.like]: `%${params.texto}%` } }
+		] });
 	}
 	
-	let count = await Cliente.findAll();
+	let count = await Cliente.count();
     let clientes = await Cliente.findAll(helper.criaCondicaoLista(params, where));
 	
 	let lista_clientes = []
@@ -55,10 +63,16 @@ module.exports.details = async function(params) {
 		let cliente = await Cliente.findOne({ where: { codigo: params.codigo }});
 		if(cliente != null){
 			cliente = cliente.dataValues
-			cliente.vendedor = await Vendedor.findOne({ where: {codigo: cliente.vendedor_id}})
 			cliente.rede_grupo = await RedeGrupo.findOne({ where: {codigo: cliente.rede_grupo_id}})
 			cliente.tabelas = await TabelaPrecos(cliente.codigo)
 			cliente.transportadora = await Fornecedor.findOne({ where: { codigo: cliente.transportadora_id, ativo: 'S' }})
+			cliente.vendedor = await Vendedor.findOne({ where: {codigo: cliente.vendedor_id, ativo: 'S'}})
+			cliente.forma_pagamento = await FormaPagamento.findOne({ where: {codigo: cliente.forma_pagamento_id, ativo: 'S'}})
+			cliente.tipo_recebimento = await TipoRecebimento.findOne({ where: {codigo: cliente.tipo_recebimento_id, ativo: 'S'}})
+			if(cliente.vendedor != null){
+				cliente.vendedor = cliente.vendedor.dataValues
+				cliente.vendedor.setor_obj = await Setor.findOne({ where: {codigo: cliente.vendedor.setor, ativo: 'S'} })
+			}
 		}
 		return cliente
 	}catch(erro){

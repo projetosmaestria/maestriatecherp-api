@@ -32,42 +32,51 @@ function AtualizaProduto(produtos, codigo){
 module.exports.list = async function(params) {
 	var where = [];
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, descricao: { [Op.like]: `%${params.texto}%` } } });
+		where.push({ [Op.or]: [
+            { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` } }, 
+            { descricao: { [Op.like]: `%${params.texto}%` } }
+        ]});
 	}
 
     
     let ids = []
+    
     // Tabelas de preço do cliente
     if (typeof params.cliente !== 'undefined' && params.cliente != '') {
         const tabsClie = await TabelaPrecoCliente.findAll({where: {cliente: params.cliente}})
-
+        
         for(let i = 0; i < tabsClie.length; i++){
             let t = tabsClie[i].dataValues
             ids.push(t.tabela)
         }
-        
-        where.push({ [Op.or]: { codigo: { [Op.in]: ids }}})
     }
-
+    
     // Tabelas de preço do vendedr
-    if (typeof params.vendedor !== 'undefined' && params.vendedor != '') {
+    if (ids.length == 0 && typeof params.vendedor !== 'undefined' && params.vendedor != '') {
         const tabsVend = await TabelaPrecoVendedor.findAll({where: {vendedor: params.vendedor}})
 
         for(let i = 0; i < tabsVend.length; i++){
             let t = tabsVend[i].dataValues
             ids.push(t.tabela)
         }
-        
     }
-
+    
     if(ids.length > 0){
         where.push({ [Op.or]: { codigo: { [Op.in]: ids }}})
     }
 
+    if (typeof params.padrao !== 'undefined' && params.padrao != '') {
+        where.push({ [Op.and]: { padrao: params.padrao}})
+    }
+    
 
-    let count = await TabelaPreco.findAll();
+    let count = await TabelaPreco.count({ where: { codigo: { [Op.in]: ids }}});
     let tabelas = await TabelaPreco.findAll(helper.criaCondicaoLista(params, where));
 	
+    if(tabelas.length == 0){
+        tabelas = await TabelaPreco.findAll({ where: { ativo: 'S', padrao: 'S'}});
+    }
+
 	let lista_tabelas = []
 	for(let i = 0; i < tabelas.length; i++){
 		lista_tabelas.push(tabelas[i].dataValues)
@@ -106,7 +115,6 @@ module.exports.details = async function(params) {
                     if(tabela.clientes[x].codigo == params.cliente){
                         tmp = tabela
                     }
-                    console.log(tmp)
                 }
             }else
             if(params.vendedor != undefined){

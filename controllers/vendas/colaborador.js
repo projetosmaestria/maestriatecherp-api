@@ -5,67 +5,28 @@ const helper = require('../../utils/helper.util');
 const auth = require('../auth');
 const { createHash } = require('crypto');
 
+const ColaboradoresService = require('../../services/vendas/colaboradores')
+
 module.exports.index = async function(req, res) {
-	if (typeof req.query.offset === 'undefined') {
-		var offset = 0;
-	} else {
-		var offset = parseInt(req.query.offset);
+	try{
+		let params = req.query
+		params.userId = req.userId
+		
+		const colab = await ColaboradoresService.list(params)
+		res.json(colab)
+	}catch(erro){
+		res.status(500).send({erro})
 	}
-	if (typeof req.query.limit === 'undefined') {
-		var limit = 100;
-	} else {
-		var limit = parseInt(req.query.limit);
-	}
-
-	var campo = "codigo";
-	var ordem = "desc";
-	if (typeof req.query.ordem !== 'undefined') {
-		var req_ordem = JSON.parse(req.query.ordem);
-		if (typeof req_ordem[0].campo !== 'undefined') {
-			campo = req_ordem[0].campo;
-		}
-		if (typeof req_ordem[0].ordem !== 'undefined') {
-			var ordem = req_ordem[0].ordem;
-		}
-	}
-
-	var where = [];
-	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` }, apelido: { [Op.like]: `%${req.query.texto}%` } } });
-	}
-	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
-		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } } });
-		}
-		if (typeof req.query.data_final !== 'undefined' && req.query.data_final != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } } });
-		}
-	}
-	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
-		where.push({ ativo: `${req.query.ativo}` });
-	}
-	
-	let colaboradores = null;
-	if (limit == -1)
-    colaboradores = await Colaborador.findAll({ where: where, order: [[campo, ordem]] });
-	else
-    colaboradores = await Colaborador.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
-
-	const colab_count = await Colaborador.count({ where });
-	res.json({ "total": colab_count, "data": colaboradores });
 }
 
 module.exports.read = async function(req, res) {
-	const colaborador = await Colaborador.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }/*, include: Permissoes, subQuery: true */});
-	if(colaborador != null){
-		const permissoes = await Permissoes.findAll({where: {colaborador: colaborador.codigo}})
-
-		colaborador.dataValues.permissoes = []
-		for(let i = 0; i < permissoes.length; i++){
-			colaborador.dataValues.permissoes.push(permissoes[i].dataValues)
-		}
+	try{
+		let colab = await ColaboradoresService.details({ codigo: helper.verificarDecodificarPk(req.params.id) })
+		//colab = CodificaCampos(colab)
+		res.json(colab)
+	}catch(erro){
+		res.status(500).send({erro})
 	}
-	res.json(colaborador);
 }
 
 module.exports.create = async function(req, res) {

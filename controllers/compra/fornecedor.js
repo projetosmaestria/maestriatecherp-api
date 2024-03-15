@@ -8,10 +8,10 @@ module.exports.index = async function(req, res) {
 		params.token_api = req.token_api
 		
 		const fornecedores = await FornecedorService.list(params)
-		for(let i = 0; i < fornecedores.length; i++){
-			fornecedores[i].codigo = helper.verificarCodificarPk(fornecedores[i].codigo)
+		for(let i = 0; i < fornecedores.data.length; i++){
+			fornecedores.data[i].codigo = helper.verificarCodificarPk(fornecedores.data[i].codigo)
 		}
-		res.json({ "total": fornecedores.length, "data": fornecedores })
+		res.json({ "total": fornecedores.count, "data": fornecedores.data })
 	}catch(erro){
 		console.log(erro)
 		res.status(500).send(erro)

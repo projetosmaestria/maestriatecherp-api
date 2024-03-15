@@ -454,7 +454,7 @@ const Pedido = database.define('cad_orca', {
         field: 'HORA_PEDIDO',
     },
     data_aprov: {
-        type: Sequelize.DATE,
+        type: Sequelize.STRING,
         allowNull: false,
         default: '0000-00-00',
         field: 'DATA_APROV',

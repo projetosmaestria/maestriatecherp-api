@@ -35,6 +35,21 @@ async function pedidoItem(pedido){
 		for(let i = 0; i < pedido.produtos.length; i++){
 			pedido.produtos[i].orcamento = pedido.codigo
 
+			if(pedido.produtos[i].regra_pis_cofins == null) pedido.produtos[i].regra_pis_cofins = 0
+			if(pedido.produtos[i].aliquota_pis == null) pedido.produtos[i].aliquota_pis = 0
+			if(pedido.produtos[i].cst_pis == null) pedido.produtos[i].cst_pis = 0
+			if(pedido.produtos[i].aliquota_cofins == null) pedido.produtos[i].aliquota_cofins = 0
+			if(pedido.produtos[i].cst_cofins == null) pedido.produtos[i].cst_cofins = 0
+			if(pedido.produtos[i].regra_icms == null) pedido.produtos[i].regra_icms = 0
+			if(pedido.produtos[i].aliquota_icms == null) pedido.produtos[i].aliquota_icms = 0
+			if(pedido.produtos[i].incidencia_icms == null) pedido.produtos[i].incidencia_icms = 0
+			if(pedido.produtos[i].base_icms == null) pedido.produtos[i].base_icms = 0
+			if(pedido.produtos[i].valor_icms == null) pedido.produtos[i].valor_icms = 0
+			if(pedido.produtos[i].regra_ipi == null) pedido.produtos[i].regra_ipi = 0
+			if(pedido.produtos[i].cst_ipi == null) pedido.produtos[i].cst_ipi = 0
+			if(pedido.produtos[i].regra_fcp == null) pedido.produtos[i].regra_fcp = 0
+			if(pedido.produtos[i].aliquota_fcp == null) pedido.produtos[i].aliquota_fcp = 0
+
 			let item = await PedidoItem.findOne({
 				where: {
 					orcamento: pedido.produtos[i].orcamento, 
@@ -299,6 +314,7 @@ module.exports.details = async function(params) {
 		if(pedido.per_desconto_produto==null){pedido.per_desconto_produto=0}
 		if(pedido.per_desconto_servico==null){pedido.per_desconto_servico=0}
 	}
+	
 	return pedido
 }
 
@@ -311,8 +327,10 @@ module.exports.create = async function(pedido) {
 		pedido.data_cadastro = data
 		pedido.hora_cadastro = hora
 
+		
 		delete pedido.codigo
 		if(pedido.data_cancelamento == undefined){ pedido.data_cancelamento = '0001-01-01' }
+		if(pedido.previsao_entrega == ''){ pedido.previsao_entrega = '0001-01-01' }
 		if(pedido.tipo_pedido_id == undefined){ pedido.tipo_pedido_id = 0 }
 		if(pedido.lig_id_usuario == undefined){ throw new Error('lig_id_usuario iválido') }
 		if(pedido.centro_custo_id == ''){ pedido.centro_custo_id = 0 }
@@ -327,7 +345,7 @@ module.exports.create = async function(pedido) {
 		if(pedido.total_servico == null){ pedido.total_servico = 0 }
 		if(pedido.pis_subtr == null){ pedido.pis_subtr = 0 }
 		if(pedido.confins_subtr == null){ pedido.confins_subtr = 0 }
-
+		
 		if(pedido.placa_veiculo != ''){
 			pedido.veiculo = 1
 		}else{
@@ -339,6 +357,7 @@ module.exports.create = async function(pedido) {
 		pedido.cidade = "SAO PAULO"
 		pedido.estado = "SP"
 		pedido.cep = '01139-003'
+		pedido.cod_prod_os = 0
 
 		const pedidoSalvo = await Pedido.create(pedido)
 		pedido.codigo = pedidoSalvo.codigo

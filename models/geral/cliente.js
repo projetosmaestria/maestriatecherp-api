@@ -25,6 +25,11 @@ const Cliente = database.define('cad_clie', {
         allowNull: false,
         field: 'NOME'
     },
+    apelido: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'APELIDO'
+    },
     doc: {
         type: Sequelize.STRING,
         allowNull: false,
@@ -139,6 +144,24 @@ const Cliente = database.define('cad_clie', {
         allowNull: false,
         default: 0,
         field: 'TRANSPORTADORA'
+    },
+    frete: {
+        type: Sequelize.ENUM('S','F','C','T'),
+        allowNull: true,
+        default: 'S',
+        field: 'FRETE'
+    },
+    forma_pagamento_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'FORMA_PAGAMENTO_PADRAO_ID'
+    },
+    tipo_recebimento_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'TIPO_RECEBIMENTO_PADRAO_ID'
     }
 })
 

@@ -102,13 +102,13 @@ module.exports.foto = async function(req, res) {
 }
 
 module.exports.create = async function(req, res) {
-	try{
+	// try{
 		const reqPedido = DecodificaCampos(req.body)
 		const pedido = await PedidoService.create(reqPedido);
 		res.json(CodificaCampos(pedido));
-	}catch(erro){
-		res.status(500).send(erro)
-	}
+	// }catch(erro){
+	// 	res.status(500).send(erro)
+	// }
 }
 
 module.exports.update = async function(req, res) {
@@ -138,10 +138,25 @@ module.exports.delete = async function(req, res) {
 }
 
 module.exports.imposto = async function(req, res) {
+	/*
 	try{
+		// let options = {
+		// 	host: '168.205.190.10',
+		// 	port: '8081',
+		// 	path: '/sax/imposto',
+		// 	method: 'POST',
+		// 	headers: {
+		// 		'Accept': 'application/json',
+		// 		'Content-Type': 'application/json',
+		// 		'Access-Control-Allow-Origin': '*',
+		// 		'Access-Control-Allow-Headers': "Origin, X-Request-Width, Content-Type, Accept",
+		// 		'token': "gEXnkNZ8PeF1V6xZkbaQZDLKz.kSEze1WkcvJitimNhDuJ4uadu"
+		// 	}
+		// };
+		
 		let options = {
-			host: '168.205.190.10',
-			port: '8081',
+			host: 'dbnew.xkeysti.com.br',
+			port: '8080',
 			path: '/sax/imposto',
 			method: 'POST',
 			headers: {
@@ -149,7 +164,7 @@ module.exports.imposto = async function(req, res) {
 				'Content-Type': 'application/json',
 				'Access-Control-Allow-Origin': '*',
 				'Access-Control-Allow-Headers': "Origin, X-Request-Width, Content-Type, Accept",
-				'token': "gEXnkNZ8PeF1V6xZkbaQZDLKz.kSEze1WkcvJitimNhDuJ4uadu"
+				'token': "gt0W04sF5JqnroR4phCIcNImR.iUClM0xXbh3yZV3dMNcOqoaGn"
 			}
 		};
 	
@@ -177,6 +192,7 @@ module.exports.imposto = async function(req, res) {
 	}catch(error){
 		res.json( JSON.parse({erro: true}) );
 	}
+	*/
 }
 
 module.exports.produtosCliente = async function(req, res) {

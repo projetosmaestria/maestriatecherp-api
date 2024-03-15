@@ -18,10 +18,12 @@ module.exports.list = async function(params) {
             where.push({ ativ_empr: `${params.ativ_empr}` });
         }
         
+        let count = await Fornecedor.count({where: { ativ_empr: params.ativ_empr }});
         let fornecedores = await Fornecedor.findAll(helper.criaCondicaoLista(params, where));
         
         let lista_fornecedores = []
         if(params.token_api.permitir_todos_fornecedores == 'N'){
+            count = await Fornecedor.count({where: { ativ_empr: params.ativ_empr }});
             encontrou = false
             for(let x = 0; x < fornecedores; x++){
                 for(let i = 0; i < params.token_api.fornecedores; i++){
@@ -30,11 +32,9 @@ module.exports.list = async function(params) {
                     }
                 }
             }
-            
-            return lista_fornecedores
-        }else{
-            return fornecedores
         }
+        
+        return {count, data: fornecedores}
     }catch(erro){
         throw erro
     }

@@ -2,6 +2,7 @@ const Op = require('sequelize').Op;
 const Setor = require('../../models/compra/setor');
 const Produto = require('../../models/compra/produto');
 const ProdutoSetor = require('../../models/compra/produto_setor');
+const SetorVendedor = require('../../models/compra/setores_vendedor');
 const helper = require('../../utils/helper.util');
 
 module.exports.list = async function(params) {
@@ -11,6 +12,19 @@ module.exports.list = async function(params) {
             where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, nome: { [Op.like]: `%${params.texto}%` } } });
         }
         
+        if (typeof params.vendedor !== 'undefined' && params.vendedor != '') {
+            let setVend = await SetorVendedor.findAll({ where: {vendedor: params.vendedor }})
+            
+            let ids = []
+            for(let i = 0; i < setVend.length; i++){
+                ids.push(setVend[i].dataValues.setor)
+            }
+
+            if(ids.length > 0){
+                where.push({ [Op.and]: { codigo: { [Op.in]: ids }}})
+            }
+        }
+
         let setores = await Setor.findAll(helper.criaCondicaoLista(params, where));
         
         let lista_setores = []
