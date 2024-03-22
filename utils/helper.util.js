@@ -59,13 +59,29 @@ function criaCondicaoLista(params, where = []){
 	var campo = "codigo";
 	var ordem = "desc";
 	
-	if (typeof params.ordem !== 'undefined') {
-		//var req_ordem = JSON.parse(params.ordem);
-		if (typeof params.ordem.campo !== 'undefined') {
-			campo = params.ordem.campo;
+	// if (typeof params.ordem !== 'undefined') {
+	// 	//var req_ordem = JSON.parse(params.ordem);
+	// 	if (typeof params.ordem.campo !== 'undefined') {
+	// 		campo = params.ordem.campo;
+	// 	}
+	// 	if (typeof params.ordem.ordem !== 'undefined') {
+	// 		var ordem = params.ordem.ordem;
+	// 	}
+	// }
+	
+	if(params.ordem){
+		if(typeof params.ordem == 'string'){
+			params.ordem = JSON.parse(params.ordem)
 		}
-		if (typeof params.ordem.ordem !== 'undefined') {
-			var ordem = params.ordem.ordem;
+		if(typeof params.ordem == 'object'){
+			params.ordem = [params.ordem]
+		}
+		
+		if(params.ordem[0].campo){
+			campo = params.ordem[0].campo
+		}
+		if(params.ordem[0].ordem){
+			camordempo = params.ordem[0].ordem
 		}
 	}
 

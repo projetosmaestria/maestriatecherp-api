@@ -32,6 +32,8 @@
     app.use('/carac_grade', require('./routes/geral/carac_grade'));
     app.use('/caracteristica', require('./routes/geral/caracteristica'));
     app.use('/grade', require('./routes/geral/grade'));
+    app.use('/projeto', require('./routes/geral/projeto'));
+    app.use('/projeto_atividade', require('./routes/geral/projeto_atividade'));
     
     //financeiro
     app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
@@ -44,6 +46,7 @@
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));
     app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
+    app.use('/campos', require('./routes/parametro/parametro_web_campos'));
     
     //compra
     app.use('/departamento', require('./routes/compra/departamento'));

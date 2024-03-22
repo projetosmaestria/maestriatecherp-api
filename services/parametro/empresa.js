@@ -2,6 +2,7 @@ const Op = require('sequelize').Op;
 const Empresa = require('../../models/parametro/empresa');
 const Colaborador = require('../../models/vendas/colaborador');
 const UsuarioFilial = require('../../models/vendas/usuario_filial');
+const ParametroCampos = require('../../models/parametro/parametro_web_campos')
 const helper = require('../../utils/helper.util');
 
 module.exports.list = async function(params) {
@@ -40,8 +41,11 @@ module.exports.list = async function(params) {
 module.exports.details = async function(params) {
 	try{
 		let empresa = await Empresa.findOne({ where: { codigo: params.codigo }});
-		
-		if(empresa != null){
+
+		if(empresa != null){	
+			empresa = empresa.dataValues
+			empresa.parametro_campos = await ParametroCampos.findAll({ where: {id_empresa: empresa.codigo }, order: [['modulo', 'asc'], ['id', 'asc']]})
+
 			if(params.token_api.permitir_todas_empresas == 'N'){
 				for(let i = 0; i < params.token_api.empresas; i++){
 					if(empresa.codigo == params.token_api.empresas[i].empresa_id){

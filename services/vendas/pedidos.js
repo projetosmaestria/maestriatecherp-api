@@ -167,6 +167,10 @@ module.exports.list = async function(params) {
 		where.push({ [Op.and]: { status: params.status }});
 	}
 
+	if(params.user.supervisor == 'N'){
+		where.push({ [Op.and]: { vendedor: params.user.id }})
+	}
+
     let pedidos = await Pedido.findAll(helper.criaCondicaoLista(params, where));
 	
 	let lista_pedidos = []

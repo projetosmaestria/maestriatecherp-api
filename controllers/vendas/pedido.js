@@ -54,8 +54,10 @@ function DecodificaCampos(pedido){
 }
 
 module.exports.index = async function(req, res) {
-	//try{
+	try{
 		let params = req.query
+		params.user = {id:req.userId,supervisor:req.supervisor}
+
 		const pedidos = await PedidoService.list(params)
 		for(let i = 0; i < pedidos.length; i++){
 			pedidos[i].codigo = helper.verificarCodificarPk(pedidos[i].codigo)
@@ -65,9 +67,9 @@ module.exports.index = async function(req, res) {
 		}
 		
 		res.json({ "total": pedidos.length, "data": pedidos })
-	// }catch(erro){
-	// 	res.status(500).send({erro})
-	// }
+	}catch(erro){
+		res.status(500).send({erro})
+	}
 }
 
 module.exports.read = async function(req, res) {
@@ -102,13 +104,13 @@ module.exports.foto = async function(req, res) {
 }
 
 module.exports.create = async function(req, res) {
-	// try{
+	try{
 		const reqPedido = DecodificaCampos(req.body)
 		const pedido = await PedidoService.create(reqPedido);
 		res.json(CodificaCampos(pedido));
-	// }catch(erro){
-	// 	res.status(500).send(erro)
-	// }
+	}catch(erro){
+		res.status(500).send(erro)
+	}
 }
 
 module.exports.update = async function(req, res) {
@@ -138,7 +140,6 @@ module.exports.delete = async function(req, res) {
 }
 
 module.exports.imposto = async function(req, res) {
-	/*
 	try{
 		// let options = {
 		// 	host: '168.205.190.10',
@@ -157,14 +158,13 @@ module.exports.imposto = async function(req, res) {
 		let options = {
 			host: 'dbnew.xkeysti.com.br',
 			port: '8080',
-			path: '/sax/imposto',
+			path: '/sax/imposto?token=gt0W04sF5JqnroR4phCIcNImR.iUClM0xXbh3yZV3dMNcOqoaGn',
 			method: 'POST',
 			headers: {
 				'Accept': 'application/json',
 				'Content-Type': 'application/json',
 				'Access-Control-Allow-Origin': '*',
 				'Access-Control-Allow-Headers': "Origin, X-Request-Width, Content-Type, Accept",
-				'token': "gt0W04sF5JqnroR4phCIcNImR.iUClM0xXbh3yZV3dMNcOqoaGn"
 			}
 		};
 	
@@ -192,7 +192,6 @@ module.exports.imposto = async function(req, res) {
 	}catch(error){
 		res.json( JSON.parse({erro: true}) );
 	}
-	*/
 }
 
 module.exports.produtosCliente = async function(req, res) {

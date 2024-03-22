@@ -19,6 +19,8 @@ const Caracteristicas = require('../../models/geral/caracteristica');
 const helper = require('../../utils/helper.util');
 const WapstoreService = require('../../services/integracao/wapstore')
 const Pendencia = require('../../models/integracao/pendencias');
+const Projeto = require('../../models/geral/projeto');
+const ProjetosAtividade = require('../../models/geral/projetos_atividade');
 
 module.exports.list = async function (params) {
 	var where = [];
@@ -55,12 +57,13 @@ module.exports.details = async function (params) {
 				{
 					model: ItensGrade, as: 'itens_grade',
 					include: [{ model: Produto, as: 'cad_prod', order: [['produto', 'asc']]}]
-				}
+				},
+				{ model: Projeto, as: 'projeto' },
+				{ model: ProjetosAtividade, as: 'projeto_atividade' }
 				//{ model: CaracGrade, as: 'carac_grade' }
 			]
 		});
 
-		console.log(grade)
 		return grade
 	} catch (erro) {
 		throw erro
@@ -80,7 +83,6 @@ module.exports.create = async function (grade) {
 		grade.data_recad = data;
 		grade.data_lancamento = data;
 
-		console.log(grade)
 		var custo_medio = (grade.custo_medio != "") ? grade.custo_medio.replace('.', '') : '0';
 		grade.custo_medio = parseFloat(custo_medio.replace(',', '.'));
 		var peso = (grade.peso != "") ? grade.peso.replace('.', '') : '0';
@@ -93,12 +95,16 @@ module.exports.create = async function (grade) {
 		var produto = grade;
 		produto.class_fiscal = grade.class_fiscal_id;
 		produto.grade = gradeSalvo.codigo;
-
+		
 		if (grade.hasOwnProperty('produtos')) {
 			grade.produtos.forEach(async p => {
 
 				produto.num_fabricante = p.cod_barras;
-				var prod_peso = (p.peso != "") ? p.peso.replace('.', '') : '0';
+				if(!produto.num_fabricante){
+					produto.num_fabricante = produto.num_original
+				}
+
+				var prod_peso = (p.peso != "" && p.peso != undefined) ? p.peso.replace('.', '') : '0';
 				produto.peso = parseFloat(prod_peso.replace(',', '.'));
 
 				const produtoSalvo = await Produto.create(produto)
@@ -237,22 +243,20 @@ module.exports.create = async function (grade) {
 			});
 		}
 
-		return await this.details(gradeSalvo);
+		return gradeSalvo
+		//return await this.details(gradeSalvo);
 	} catch (erro) {
 		throw erro
 	}
 }
 
 module.exports.update = async function (grade) {
-	console.log(grade);
 	try {
 		const foundItem = await Grade.findOne({ where: { codigo: grade.codigo } });
 
 		if (!foundItem) {
-			throw `Grade ${id} n�o encontrada.`
+			throw `Grade ${id} não encontrada.`
 		}
-
-		console.log(grade);
 
 		if (typeof grade.custo_medio !== 'undefined') {
 			var custo_medio = (grade.custo_medio != "") ? grade.custo_medio.replace('.', '') : '0';
@@ -264,6 +268,11 @@ module.exports.update = async function (grade) {
 			grade.ult_custo = parseFloat(ult_custo.replace(',', '.'));
 		}
 
+		if(!grade.subgrupo_id) grade.subgrupo_id = 0
+		if(!grade.marca_id) grade.marca_id = 0
+		if(!grade.categoria_id) grade.categoria_id = 0
+
+		console.log(grade)
 		return await foundItem.update(grade)
 			.then(async result => {
 
@@ -272,6 +281,9 @@ module.exports.update = async function (grade) {
 
 						var produto = {};
 						produto.num_fabricante = p.cod_barras;
+						if(produto.num_fabricante){
+							produto.num_fabricante = produto.num_original
+						}
 						var prod_peso = (p.peso != "") ? p.peso.replace('.', '') : '0';
 						produto.peso = parseFloat(prod_peso.replace(',', '.'));
 

@@ -14,6 +14,8 @@ const ClassFiscal = require('../geral/class_fiscal');
 const Caracteristica = require('./caracteristica');
 const CaracteristicasGrade = require('./caracteristicas_grade');
 const ItensGrade = require('./itens_grade');
+const Projeto = require('./projeto');
+const ProjetosAtividade = require('./projetos_atividade');
 
 const Grade = database.define('grades', {
     codigo: {
@@ -115,7 +117,7 @@ const Grade = database.define('grades', {
     peso: {
         type: Sequelize.DECIMAL,
         allowNull: false,
-        field: 'PESO'
+        field: 'peso'
     },
     /*destacar: {
         type: Sequelize.ENUM(['S', 'N']),
@@ -206,6 +208,16 @@ const Grade = database.define('grades', {
         allowNull: false,
         default: 0,
         field: 'MARCA'
+    },
+    id_projeto: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'ID_PROJETO'
+    },
+    id_atividade: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'ID_ATIVIDADE'
     },
     ativo: {
         type: Sequelize.ENUM(['S', 'N']),
@@ -306,5 +318,16 @@ CaracGrade.belongsToMany(Grade, {
     as: 'carac_grade',
     foreignKey: "carac",
 });*/
+
+Projeto.hasMany(Grade, { foreignKey: "id_projeto" });
+Grade.belongsTo(Projeto, {
+    foreignKey: "id_projeto",
+    as: "projeto",
+});
+ProjetosAtividade.hasMany(Grade, { foreignKey: "id_atividade" });
+Grade.belongsTo(ProjetosAtividade, {
+    foreignKey: "id_atividade",
+    as: "projeto_atividade",
+});
 
 module.exports = Grade;

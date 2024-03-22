@@ -61,6 +61,8 @@ module.exports = async function (req, res, next) {
 
         // se tudo estiver ok, salva no request para uso posterior
         req.userId = decoded.codigo;
+        req.supervisor = decoded.supervisor;
+        
         next();
     });
 }

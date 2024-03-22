@@ -1,0 +1,25 @@
+const Op = require('sequelize').Op;
+const Atividade = require('../../models/geral/projetos_atividade');
+const helper = require('../../utils/helper.util');
+
+module.exports.list = async function (params) {
+	var where = [];
+	if (typeof params.codigo !== 'undefined' && params.codigo != '') {
+		where.push({ [Op.and]: { id_atividade: { [Op.like]: `%${params.codigo}%` } } });
+	}
+	if (typeof params.texto !== 'undefined' && params.texto != '') {
+		where.push({ [Op.and]: { descricao: { [Op.like]: `%${params.texto}%` } } });
+	}
+	if (typeof params.id_projeto !== 'undefined' && params.id_projeto != '') {
+		where.push({ [Op.and]: { lig_id_projeto: { [Op.like]: `%${params.id_projeto}%` } } });
+	}
+
+	if (!params.ordem) {
+		params.ordem = { campo: 'id_atividade', ordem: 'desc' }
+	}
+	
+	let data = await Atividade.findAll(helper.criaCondicaoLista(params, where));
+	let total = await Atividade.count();
+
+	return {total, data}
+}

@@ -25,17 +25,17 @@ module.exports.read = async function (req, res) {
 }
 
 module.exports.create = async function (req, res) {
-	try {
+	// try {
 		const grade = await GradeService.create(req.body);
 		res.json(grade);
-	} catch (erro) {
-		console.log(erro)
-		res.status(500).send(erro)
-	}
+	// } catch (erro) {
+	// 	console.log(erro)
+	// 	res.status(500).send(erro)
+	// }
 }
 
 module.exports.update = async function (req, res) {
-	try {
+	// try {
 		const pReq = req.body;
 		pReq.codigo = helper.verificarDecodificarPk(req.params.id)
 
@@ -44,9 +44,9 @@ module.exports.update = async function (req, res) {
 		grade.codigo = helper.verificarCodificarPk(grade.codigo)
 
 		res.json(grade);
-	} catch (erro) {
-		res.status(500).send(erro)
-	}
+	// } catch (erro) {
+	// 	res.status(500).send(erro)
+	// }
 }
 
 module.exports.delete = async function (req, res) {

@@ -26,7 +26,7 @@ module.exports.index = async function(req, res) {
 }
 
 module.exports.read = async function(req, res) {
-	try{
+	// try{
 		let tabela = null
 		if(req.query.tabela != undefined){
 			tabela = helper.verificarDecodificarPk(req.body.tabela)
@@ -38,9 +38,9 @@ module.exports.read = async function(req, res) {
 			produto.tabela.codigo = helper.verificarCodificarPk(produto.tabela.codigo)
 		}
 		res.json(produto)
-	}catch(erro){
-		res.status(500).send({erro})
-	}
+	// }catch(erro){
+	// 	res.status(500).send({erro})
+	// }
 }
 
 module.exports.create = async function(req, res) {

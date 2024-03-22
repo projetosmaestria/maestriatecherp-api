@@ -42,13 +42,15 @@ async function AddTabela(produto, params){
 async function Tabelas(codigo){
 	let lista = []
 	let tabelas = await TabelaService.list({ where: { ativo: 'S' }, ordem: { campo: 'codigo', ordem: 'asc' }})
-	for(let i = 0; i < tabelas.length; i++){
-		let tab = await TabPrecoProduto.findOne({ where: { tabela: tabelas[i].codigo, produto: codigo }})
+	
+	for(let i = 0; i < tabelas.data.length; i++){
+		let tab = await TabPrecoProduto.findOne({ where: { tabela: tabelas.data[i].codigo, produto: codigo }})
+		
 		if(tab != null){
-			tabelas[i].tab_prod = tab.dataValues
-			tabelas[i].clientes = await TabelaPrecoCliente.findAll({ where: { tabela: tabelas[i].codigo }})
+			tabelas.data[i].tab_prod = tab.dataValues
+			tabelas.data[i].clientes = await TabelaPrecoCliente.findAll({ where: { tabela: tabelas.data[i].codigo }})
 
-			lista.push(tabelas[i])
+			lista.push(tabelas.data[i])
 		}
 	}
 
@@ -89,6 +91,16 @@ module.exports.list = async function(params) {
 				num_original: { [Op.like]: `%${params.texto}%` },
 			} 
 		});
+	}
+
+	if (typeof params.tabela !== 'undefined' && params.tabela != '') {
+		let ids = []
+		let tabs = await TabPrecoProduto.findAll({ where: { tabela: params.tabela }})
+		for(let i = 0; i < tabs.length; i++){
+			ids.push(tabs[i].dataValues.produto)
+		}
+
+		where.push({ [Op.and]: { codigo: {[Op.in]: ids}}})
 	}
 	
 	let produtos = await Produto.findAll(helper.criaCondicaoLista(params, where));
