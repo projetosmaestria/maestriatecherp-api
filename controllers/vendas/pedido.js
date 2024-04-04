@@ -178,7 +178,7 @@ module.exports.imposto = async function(req, res) {
 			});
 
 			response.on('close', () => {
-				res.json( JSON.parse(data.replace("\\","/")) );
+				res.json( JSON.parse(data!=''?data.replace("\\","/"):'') );
 			});
 		});
 

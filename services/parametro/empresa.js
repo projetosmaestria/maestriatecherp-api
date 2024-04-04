@@ -9,7 +9,13 @@ module.exports.list = async function(params) {
 	try{
 		var where = [];
 		if (typeof params.texto !== 'undefined' && params.texto != '') {
-			where.push({ [Op.or]: { 'FILIAL': { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, razao_social: { [Op.like]: `%${params.texto}%` }, nome_fantasia: { [Op.like]: `%${params.texto}%` } } });
+			let txt = params.texto
+			if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
+				where.push({ [Op.and]: { filial: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
+			}else{
+				where = helper.buscaTexto(txt, ['razao_social', 'nome_fantasia'])
+			}
+			//where.push({ [Op.or]: { 'FILIAL': { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, razao_social: { [Op.like]: `%${params.texto}%` }, nome_fantasia: { [Op.like]: `%${params.texto}%` } } });
 		}
 		if (typeof params.situacao !== 'undefined' && params.situacao != '') {
 			where.push({ [Op.or]: {situacao: params.situacao} })

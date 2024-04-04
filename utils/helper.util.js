@@ -30,6 +30,37 @@ function verificarDecodificarPk(codigo) {
     return codigo;
 }
 
+/**
+ * Incrementa considções a partir do texto de busca
+ * 
+ * @param {string} txt // texto de busca
+ * @param {array} campos // campos para a busca 
+ * @param {array} where // condições pré definidas
+ * @returns @array
+ */
+function buscaTexto(txt, campos, where = []){
+	let start = txt.indexOf('"')
+	let end = start+1 + txt.substring(start+1,txt.length).indexOf('"')
+	
+	if(start >= 0 && end > start){
+		let subtxt = txt.substring(start+1,end)
+		txt = txt.replace(subtxt, '')
+		
+		let cmp = {}
+		for(let i = 0; i < campos.length; i++){ cmp[campos[i]] = { [Op.like]: `%${subtxt}%` }}
+
+		where.push({ [Op.or]: cmp });
+	}
+	txt.replaceAll('"', '').split(' ').map(t=>{
+		let cmp = {}
+		for(let i = 0; i < campos.length; i++){ cmp[campos[i]] = { [Op.like]: `%${t}%` }}
+		
+		where.push({ [Op.or]: cmp });
+	})
+
+	return where
+}
+
 function criaCondicaoLista(params, where = []){
     if ((typeof params.data_inicial !== 'undefined' && params.data_inicial != '') || (typeof params.data_final !== 'undefined' && params.data_final != '')) {
 		if (typeof params.data_inicial !== 'undefined' && params.data_inicial != '') {
@@ -95,5 +126,6 @@ function criaCondicaoLista(params, where = []){
 module.exports = {
     verificarCodificarPk,
     verificarDecodificarPk,
-    criaCondicaoLista
+    criaCondicaoLista,
+	buscaTexto
 }

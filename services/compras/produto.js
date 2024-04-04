@@ -2,6 +2,7 @@ const Op = require('sequelize').Op;
 const Produto = require('../../models/compra/produto');
 const ProdutoGrupo = require('../../models/compra/produto_grupo');
 const ProdutoSubgrupo = require('../../models/compra/produto_subgrupo');
+const UnidadeProduto = require('../../models/compra/unidade_produto');
 const Marca = require('../../models/compra/marca');
 const TabPreco = require('../../models/financeiro/tabela_preco')
 const TabPrecoProduto = require('../../models/financeiro/tabela_preco_produto')
@@ -83,14 +84,12 @@ async function SetorEstoque(codigo){
 module.exports.list = async function(params) {
 	var where = [];
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
-		where.push({ 
-			[Op.or]: { 
-				codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, 
-				descricao: { [Op.like]: `%${params.texto}%` }, 
-				descr_reduz: { [Op.like]: `%${params.texto}%` },
-				num_original: { [Op.like]: `%${params.texto}%` },
-			} 
-		});
+		let txt = params.texto
+		if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
+			where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
+		}else{
+			where = helper.buscaTexto(txt, ['descricao', 'descr_reduz', 'num_original'])
+		}
 	}
 
 	if (typeof params.tabela !== 'undefined' && params.tabela != '') {
@@ -103,11 +102,13 @@ module.exports.list = async function(params) {
 		where.push({ [Op.and]: { codigo: {[Op.in]: ids}}})
 	}
 	
-	let produtos = await Produto.findAll(helper.criaCondicaoLista(params, where));
+	let produtos = await Produto.findAll(helper.criaCondicaoLista(params, where), {include: [{ model: UnidadeProduto }]});
 	
 	let lista_produtos = []
 	for(let i = 0; i < produtos.length; i++){
-		lista_produtos.push(await AddTabela(produtos[i].dataValues))
+		let produto = await AddTabela(produtos[i].dataValues)
+		produto.unid_prod = await UnidadeProduto.findOne({ where: { produto: produto.codigo }})
+		lista_produtos.push(produto)
 	}
 	lista_produtos.total = await Produto.count({ where });
 	
@@ -129,7 +130,7 @@ module.exports.details = async function(params) {
 			produto.ult_compra = await UltimaCompra(produto.codigo)
 			produto.estoque = await SetorEstoque(produto.codigo)
 		}
-
+		
 		return produto
 	}catch(erro){
 		throw erro

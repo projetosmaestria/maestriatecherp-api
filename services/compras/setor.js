@@ -9,6 +9,12 @@ module.exports.list = async function(params) {
     try{
         var where = [];
         if (typeof params.texto !== 'undefined' && params.texto != '') {
+            let txt = params.texto
+            if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
+                where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
+            }else{
+                where = helper.buscaTexto(txt, ['nome'])
+            }
             where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, nome: { [Op.like]: `%${params.texto}%` } } });
         }
         

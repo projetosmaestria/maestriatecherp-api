@@ -15,6 +15,12 @@ const UnidadeProduto = database.define('unid_prod', {
         default: 0,
         field: 'PRODUTO',
     },
+    fracionavel: {
+        type: Sequelize.ENUM('S','N'),
+        allowNull: false,
+        default: 'S',
+        field: 'FRACIONAVEL'
+    },
     fator_val: {
         type: Sequelize.DECIMAL,
         allowNull: false,

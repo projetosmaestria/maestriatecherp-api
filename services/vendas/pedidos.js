@@ -177,6 +177,7 @@ module.exports.list = async function(params) {
 	for(let i = 0; i < pedidos.length; i++){
 		let pedido = pedidos[i].dataValues
 		pedido.cliente = await Cliente.findOne({ where: { codigo: pedido.cliente_id }})
+		pedido.vendedor = await Vendedor.findOne({ where: { codigo: pedido.vendedor_id }})
 		pedido.token = await PedidoSaxWeb.findOne({ where: { pedido_id: pedido.codigo }})
 		lista_pedidos.push(pedido)
 	}

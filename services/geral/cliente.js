@@ -39,12 +39,12 @@ async function TabelaPrecos(codigo){
 module.exports.list = async function(params) {
 	var where = [];
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
-		where.push({ [Op.or]: [
-			{ codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` } },
-			{ nome: { [Op.like]: `%${params.texto}%` } },
-			{ apelido: { [Op.like]: `%${params.texto}%` } },
-			{ cpf: { [Op.like]: `%${params.texto}%` } }
-		] });
+		let txt = params.texto
+		if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
+			where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
+		}else{
+			where = helper.buscaTexto(txt, ['nome', 'apelido', 'cpf'])
+		}
 	}
 	
 	let count = await Cliente.count();
