@@ -205,6 +205,18 @@ const PedidoItem = database.define('pro_orca', {
         default: "",
         field: 'CST_IPI',
     }, 
+    tipo_tributo_ipi: {
+        type: Sequelize.ENUM('A','V'),
+        allowNull: false,
+        default: 'A',
+        field: 'TIPO_TRIBUT_IPI',
+    }, 
+    aliq_val_ipi: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'ALIQ_VAL_IPI',
+    }, 
     regra_fcp: {
         type: Sequelize.INTEGER,
         allowNull: false,

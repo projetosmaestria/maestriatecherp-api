@@ -44,7 +44,9 @@ module.exports = async function (req, res, next) {
             metodo_requisicao: 'POST'
         }];
 
+        operacoes = []
         for(let i = 0; i < permissoes.length; i++){
+            operacoes.push(permissoes[i].dataValues.operacoes)
             let itm = await Item.findOne({where: [
                 {opcao: permissoes[i].dataValues.operacoes},
                 {[Op.and]: {url_requisicao: url}},
@@ -62,6 +64,7 @@ module.exports = async function (req, res, next) {
         // se tudo estiver ok, salva no request para uso posterior
         req.userId = decoded.codigo;
         req.supervisor = decoded.supervisor;
+        req.operacoes = operacoes
         
         next();
     });

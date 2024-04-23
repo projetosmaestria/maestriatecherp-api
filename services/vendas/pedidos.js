@@ -167,7 +167,8 @@ module.exports.list = async function(params) {
 		where.push({ [Op.and]: { status: params.status }});
 	}
 
-	if(params.user.supervisor == 'N'){
+	//if(params.user.supervisor == 'N'){
+	if(params.user.supervisor == 'N' && !params.user.operacoes.includes('017.13')){
 		where.push({ [Op.and]: { vendedor: params.user.id }})
 	}
 
@@ -187,16 +188,22 @@ module.exports.list = async function(params) {
 
 module.exports.details = async function(params) {
 	let pedido = null
+	
+
+	where = { codigo: params.codigo }
+	if(params.supervisor == 'N' && !params.operacoes.includes('017.13')){
+		where.vendedor = params.userId
+	}
 
 	if( params.codigo != undefined ){
-		pedido = await Pedido.findOne({ where: { codigo: params.codigo }});
+		pedido = await Pedido.findOne({ where });
 	}else if(params.token){
 		const saxweb = await PedidoSaxWeb.findOne({ where: { hash: params.token }})
 		if(saxweb != null){
 			pedido = await Pedido.findOne({ where: { codigo: saxweb.dataValues.pedido_id }});
 		}
 	}
-
+	
 	if(pedido != null){
 		pedido = pedido.dataValues
 		
@@ -212,6 +219,7 @@ module.exports.details = async function(params) {
 		if(pedido.vendedor != null){
 			pedido.vendedor = pedido.vendedor.dataValues
 		}
+		
 		pedido.serie = await Serie.findOne({ where: { codigo: pedido.serie_id }})
 		pedido.intermediador_marketplace = await Fornecedor.findOne({ where: { codigo: pedido.intermediador_marketplace_id, ativo: 'S' }})
 		pedido.intermediador_pagamento = await Fornecedor.findOne({ where: { codigo: pedido.intermediador_pagamento_id, ativo: 'S' }})
@@ -227,7 +235,7 @@ module.exports.details = async function(params) {
 			}
 		}
 		pedido.parcelas = parcelas
-
+		
 		let tab = await TabPrecos.findOne({ where: { codigo: pedido.tabela_id, ativo: 'S' }})
 		if(tab != null){
 			pedido.tabela = tab.dataValues
@@ -245,7 +253,7 @@ module.exports.details = async function(params) {
 		if(tipo != null){
 			pedido.tipo_pedido = tipo.dataValues
 		}
-
+		
 		let produto_cliente = await ProdutoCliente.findOne({ where: {codigo: pedido.cod_prod_os}})
 		if(produto_cliente != null){
 			pedido.produto_cliente = produto_cliente.dataValues
@@ -315,9 +323,11 @@ module.exports.details = async function(params) {
 				pedido.logStatus.push(st)
 			}
 		}
-
+		
 		if(pedido.per_desconto_produto==null){pedido.per_desconto_produto=0}
 		if(pedido.per_desconto_servico==null){pedido.per_desconto_servico=0}
+	}else{
+		pedido = Pedido.build()
 	}
 	
 	return pedido

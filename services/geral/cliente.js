@@ -9,6 +9,7 @@ const Fornecedor = require("../../models/compra/fornecedor")
 const FormaPagamento = require("../../models/financeiro/forma_pagamento")
 const TipoRecebimento = require("../../models/financeiro/tipo_recebimento")
 const helper = require('../../utils/helper.util');
+const ClienteFormaPagamento = require('../../models/geral/cliente_formas_pagamento');
 
 async function TabelaPrecos(codigo){
 	let ids = []
@@ -67,11 +68,15 @@ module.exports.details = async function(params) {
 			cliente.tabelas = await TabelaPrecos(cliente.codigo)
 			cliente.transportadora = await Fornecedor.findOne({ where: { codigo: cliente.transportadora_id, ativo: 'S' }})
 			cliente.vendedor = await Vendedor.findOne({ where: {codigo: cliente.vendedor_id, ativo: 'S'}})
-			cliente.forma_pagamento = await FormaPagamento.findOne({ where: {codigo: cliente.forma_pagamento_id, ativo: 'S'}})
 			cliente.tipo_recebimento = await TipoRecebimento.findOne({ where: {codigo: cliente.tipo_recebimento_id, ativo: 'S'}})
 			if(cliente.vendedor != null){
 				cliente.vendedor = cliente.vendedor.dataValues
 				cliente.vendedor.setor_obj = await Setor.findOne({ where: {codigo: cliente.vendedor.setor, ativo: 'S'} })
+			}
+
+			let cfp = await ClienteFormaPagamento.findOne({ where: { cliente_id: cliente.codigo }})
+			if(cfp){
+				cliente.forma_pagamento = await FormaPagamento.findOne({ where: {codigo: cfp.forma_pagamento_id, ativo: 'S'}})
 			}
 		}
 		return cliente

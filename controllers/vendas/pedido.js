@@ -56,7 +56,11 @@ function DecodificaCampos(pedido){
 module.exports.index = async function(req, res) {
 	try{
 		let params = req.query
-		params.user = {id:req.userId,supervisor:req.supervisor}
+		params.user = {
+			id: req.userId,
+			supervisor: req.supervisor,
+			operacoes: req.operacoes,
+		}
 
 		const pedidos = await PedidoService.list(params)
 		for(let i = 0; i < pedidos.length; i++){
@@ -74,7 +78,13 @@ module.exports.index = async function(req, res) {
 
 module.exports.read = async function(req, res) {
 	try{
-		let pedido = await PedidoService.details({ codigo: helper.verificarDecodificarPk(req.params.id) })
+		let params = {
+			codigo:  helper.verificarDecodificarPk(req.params.id),
+			operacoes: req.operacoes,
+			supervisor: req.supervisor,
+			userId: req.userId
+		}
+		let pedido = await PedidoService.details(params)
 		
 		pedido = CodificaCampos(pedido)
 

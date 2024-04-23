@@ -112,7 +112,7 @@ function criaCondicaoLista(params, where = []){
 			campo = params.ordem[0].campo
 		}
 		if(params.ordem[0].ordem){
-			camordempo = params.ordem[0].ordem
+			ordem = params.ordem[0].ordem
 		}
 	}
 

@@ -79,6 +79,8 @@ module.exports.create = async function (grade) {
 		grade.subgrupo_id = (grade.subgrupo_id != "") ? grade.subgrupo_id : 0;
 		grade.categoria_id = (grade.categoria_id != "") ? grade.categoria_id : 0;
 		grade.marca_id = (grade.marca_id != "") ? grade.marca_id : 0;
+		grade.id_projeto = (grade.id_projeto != "") ? grade.id_projeto : 0;
+		grade.id_atividade = (grade.id_atividade != "") ? grade.id_atividade : 0;
 		grade.data_cadastro = data;
 		grade.data_recad = data;
 		grade.data_lancamento = data;
