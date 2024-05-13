@@ -108,6 +108,7 @@ module.exports.create = async function (grade) {
 
 				var prod_peso = (p.peso != "" && p.peso != undefined) ? p.peso.replace('.', '') : '0';
 				produto.peso = parseFloat(prod_peso.replace(',', '.'));
+				produto.descricao = grade.num_original + ' - ' + p.itens_grade[0].valor
 
 				const produtoSalvo = await Produto.create(produto)
 					.then(async result => {

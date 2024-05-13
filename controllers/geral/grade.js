@@ -25,13 +25,13 @@ module.exports.read = async function (req, res) {
 }
 
 module.exports.create = async function (req, res) {
-	// try {
+	try {
 		const grade = await GradeService.create(req.body);
 		res.json(grade);
-	// } catch (erro) {
-	// 	console.log(erro)
-	// 	res.status(500).send(erro)
-	// }
+	} catch (erro) {
+		console.log(erro)
+		res.status(500).send(erro)
+	}
 }
 
 module.exports.update = async function (req, res) {

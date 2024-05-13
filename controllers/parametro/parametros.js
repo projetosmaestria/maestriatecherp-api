@@ -12,7 +12,7 @@ module.exports.index = async function(req, res) {
     
 
     let bloq = await BloqueioVendas.findAll({ limit: 1 })
-    if(bloq != null){
+    if(bloq.length > 0){
         parametros.desconto_maximo = bloq[0].dataValues.desconto_maximo
     }
     res.json(bloq);

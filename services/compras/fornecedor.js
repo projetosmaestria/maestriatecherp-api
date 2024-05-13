@@ -12,19 +12,15 @@ module.exports.list = async function(params) {
             }else{
                 where = helper.buscaTexto(txt, ['razao_social', 'nome_fantasia', 'cnpj'])
             }
-            // where.push({ [Op.or]: { 
-            //     codigo: { [Op.like]: `%${params.texto}%` }, 
-            //     razao_social: { [Op.like]: `%${params.texto}%` }, 
-            //     nome_fantasia: { [Op.like]: `%${params.texto}%` },
-            //     cnpj: { [Op.like]: `%${params.texto}%` },
-            // }});
         }
 
+        where_cnt = []
         if (typeof params.ativ_empr !== 'undefined' && params.ativ_empr != '') {
             where.push({ ativ_empr: `${params.ativ_empr}` });
+            where_cnt.push({ ativ_empr: `${params.ativ_empr}` });
         }
         
-        let count = await Fornecedor.count({where: { ativ_empr: params.ativ_empr }});
+        let count = await Fornecedor.count({where: where_cnt});
         let fornecedores = await Fornecedor.findAll(helper.criaCondicaoLista(params, where));
         
         let lista_fornecedores = []
