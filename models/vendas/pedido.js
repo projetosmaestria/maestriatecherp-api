@@ -530,6 +530,16 @@ const Pedido = database.define('cad_orca', {
         allowNull: true,
         field: 'INTERMEDIADOR_PAGAMENTO_ID',
     },
+    tecnico_orcamento_os_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'TECNICO_ORCAMENTO_OS_ID',
+    },
+    tecnico_execucao_os_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'TECNICO_EXECUCAO_OS_ID',
+    },
 })
 
 module.exports = Pedido;

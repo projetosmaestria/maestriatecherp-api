@@ -26,9 +26,18 @@ const LogStatus = require('../../models/vendas/log_status');
 const NotaFiscal = require("../../models/vendas/nota_fiscal");
 const ContasReceber = require('../../models/financeiro/contas_receber');
 const Hashids = require("hashids/cjs");
+const PedidoItemHistorico = require('../../models/vendas/pedido_item_historico');
+const PedidoItemServicoHistorico = require('../../models/vendas/pedido_item_servico_historico');
 
 
-async function pedidoItem(pedido){
+async function pedidoItem(pedido) {
+	if (pedido.itens_historico == true) {
+		const itens = await PedidoItem.findAll({ where: { orcamento: pedido.codigo } })
+		for (let i = 0; i < itens.length; i++) {
+			itemHistorico = await PedidoItemHistorico.create(itens[i].dataValues)
+		}
+	}
+
 	if(pedido.produtos != null){
 		
 		let item_ids = []
@@ -82,7 +91,14 @@ async function pedidoItem(pedido){
 	}
 }
 
-async function pedidoItemServico(pedido){
+async function pedidoItemServico(pedido) {
+	if (pedido.itens_historico == true) {
+		const itens = await PedidoItemServico.findAll({ where: { orcamento: pedido.codigo } })
+		for (let i = 0; i < itens.length; i++) {
+			itemHistorico = await PedidoItemServicoHistorico.create(itens[i].dataValues)
+		}
+	}
+
 	if(pedido.servicos != null){
 		
 		let item_ids = []
@@ -163,11 +179,45 @@ module.exports.list = async function(params) {
 		where.push({ [Op.and]: { situacao: {[Op.in]: sit} }});
 	}
 
+	if (typeof params.tipo !== 'undefined' && params.tipo != '') {
+		let tip = params.tipo.split(',')
+		where.push({ [Op.and]: { tipo: { [Op.in]: tip } } });
+	}
+
 	if (typeof params.status !== 'undefined' && params.status != '') {
 		where.push({ [Op.and]: { status: params.status }});
 	}
 
-	//if(params.user.supervisor == 'N'){
+	//begin regras para dashboard tecnico
+	if (typeof params.tecnico_orcamento !== 'undefined' && params.tecnico_orcamento != '' && typeof params.tecnico_execucao == 'undefined' && params.tecnico_execucao == '') {
+		let tec = params.tecnico_orcamento.split(',')
+
+		var where_tec = [];
+		where_tec.push({ tecnico_orcamento_os_id: { [Op.in]: tec } });
+		if (tec.includes('0')) {
+			where_tec.push({ tecnico_orcamento_os_id: { [Op.eq]: null } });
+		}
+		where.push({ [Op.or]: where_tec });
+	}
+
+	if (typeof params.tecnico_execucao !== 'undefined' && params.tecnico_execucao != '') {
+		let tec = params.tecnico_execucao.split(',')
+
+		var where_tec = [];
+		where_tec.push({
+			[Op.or]: [
+				{
+					[Op.and]:
+						{ tecnico_orcamento_os_id: { [Op.in]: tec }, tecnico_execucao_os_id: { [Op.eq]: null } }
+				},
+				{ tecnico_execucao_os_id: { [Op.in]: tec } }
+			]
+		});
+
+		where.push({ [Op.or]: where_tec });
+	}
+	//end regras para dashboard tecnico
+
 	if(params.user.supervisor == 'N' && !params.user.operacoes.includes('017.13')){
 		where.push({ [Op.and]: { vendedor: params.user.id }})
 	}
@@ -178,11 +228,17 @@ module.exports.list = async function(params) {
 	for(let i = 0; i < pedidos.length; i++){
 		let pedido = pedidos[i].dataValues
 		pedido.cliente = await Cliente.findOne({ where: { codigo: pedido.cliente_id }})
-		pedido.vendedor = await Vendedor.findOne({ where: { codigo: pedido.vendedor_id }})
+		pedido.vendedor = await Vendedor.findOne({ where: { codigo: pedido.vendedor_id } })
+		//pedido.tipo = await TipoPedido.findOne({ where: { codigo: pedido.tipo_pedido_id } })
+		let tipo = await TipoPedido.findOne({ where: { codigo: pedido.tipo_pedido_id } })
+		if (tipo != null) {
+			pedido.tipo_pedido = tipo.dataValues
+		}
 		pedido.token = await PedidoSaxWeb.findOne({ where: { pedido_id: pedido.codigo }})
 		lista_pedidos.push(pedido)
 	}
-
+	lista_pedidos.total = await Pedido.count({ where });
+	
 	return lista_pedidos
 }
 
@@ -218,6 +274,17 @@ module.exports.details = async function(params) {
 		pedido.vendedor = await Vendedor.findOne({ where: { codigo: pedido.vendedor_id, ativo: 'S' }})
 		if(pedido.vendedor != null){
 			pedido.vendedor = pedido.vendedor.dataValues
+		}
+
+		if (pedido.tecnico_orcamento_os_id != null) {
+			pedido.tecnico_orcamento = await Vendedor.findOne({ where: { codigo: pedido.tecnico_orcamento_os_id } })
+			if (pedido.tecnico_orcamento != null)
+				pedido.tecnico_orcamento = pedido.tecnico_orcamento.dataValues
+		}
+		if (pedido.tecnico_execucao_os_id != null) {
+			pedido.tecnico_execucao = await Vendedor.findOne({ where: { codigo: pedido.tecnico_execucao_os_id } })
+			if (pedido.tecnico_execucao != null)
+				pedido.tecnico_execucao = pedido.tecnico_execucao.dataValues
 		}
 		
 		pedido.serie = await Serie.findOne({ where: { codigo: pedido.serie_id }})
@@ -396,7 +463,7 @@ module.exports.update = async function(pedido) {
 		}
 		
 		if(pedido.data_cancelamento == null){ pedido.data_cancelamento = '0001-01-01' }
-		if(pedido.tipo_pedido_id == undefined){ pedido.tipo_pedido_id = 0 }
+		//if(pedido.tipo_pedido_id == undefined){ pedido.tipo_pedido_id = 0 }
 		if(pedido.lig_id_usuario == null){ throw 'lig_id_usuario iválido' }
 		if(pedido.centro_custo_id == ''){ pedido.centro_custo_id = 0 }
 		if(pedido.intermediador_marketplace_id == ''){ pedido.intermediador_marketplace_id = 0 }
@@ -418,7 +485,7 @@ module.exports.update = async function(pedido) {
 		pedido.cidade = "SAO PAULO"
 		pedido.estado = "SP"
 		pedido.cep = '01139-003'
-
+		
 		return await foundItem.update(pedido)
 			.then(async result => {
 				pedidoItem(pedido)
@@ -498,13 +565,17 @@ module.exports.produtosCliente = async function(cliente) {
 
 module.exports.produtosRede = async function(cliente) {
 	try{
-		const clie = await Cliente.findOne({ where: { codigo: cliente }})
+		const clie = await Cliente.findOne({ where: { codigo: cliente } })
+		if (clie.rede_grupo_id == 0) {
+			return false;
+        }
 		let id_clientes = []
-		const clientes = await Cliente.findAll({ where: { rede_grupo: clie.rede_grupo }})
+		
+		const clientes = await Cliente.findAll({ where: { rede_grupo: clie.rede_grupo_id } })
+		
 		for(let i = 0; i < clientes.length; i++){
 			id_clientes.push(clientes[i].codigo)
 		}
-
 		return await listaProdutos(id_clientes)
 	}catch(erro){
 		res.status(500).send({erro})
@@ -537,17 +608,17 @@ module.exports.servicosCliente = async function(cliente){
 	let servicos = await Servico.findAll({ 
 		where: { codigo: id_servicos },
 		order: [['codigo', 'DESC']],
-		attributes: ['codigo', 'descricao','data_cadastro','ativo']
+		attributes: ['codigo', 'aplicacao', 'data_cadastro', 'ativo']
 	})
 
-
 	let lista = []
-	for(let p = 0; p < pedidos.length; p++){
-		for(let i = 0; i < itens.length; i++){
-			if(pedidos[p].codigo == itens[i].orcamento){
+	for (let p = 0; p < pedidos.length; p++){
+		for (let i = 0; i < itens.length; i++){
+			if (pedidos[p].codigo == itens[i].orcamento) {
+
 				for(let s = 0; s < servicos.length; s++){
-					if(itens[i].servico == servicos[s].codigo){
-						if(!InList(servicos[r].codigo, lista)){
+					if (itens[i].servico == servicos[s].codigo) {
+						if (!InList(servicos[s].codigo, lista)) {
 							lista.push({
 								codigo: servicos[s].codigo,
 								descricao: servicos[s].aplicacao,
@@ -563,7 +634,7 @@ module.exports.servicosCliente = async function(cliente){
 			}
 		}
 	}
-
+	
 	return lista
 }
 

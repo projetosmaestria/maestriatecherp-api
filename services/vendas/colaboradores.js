@@ -18,7 +18,7 @@ module.exports.list = async function(params) {
 		//where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, id_interna: { [Op.like]: `%${params.texto}%` }, cod_externo: { [Op.like]: `%${params.texto}%` } } });
 	}
 	
-    let total = await Colaborador.count({ where: {ativo: 'S'}})
+	let total = await Colaborador.count({ where: { ativo: 'S' } })
     let colaboradores = await Colaborador.findAll(helper.criaCondicaoLista(params, where));
 	
 	return {total, data: colaboradores}

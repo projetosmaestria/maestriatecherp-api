@@ -70,7 +70,7 @@ module.exports.index = async function(req, res) {
 			pedidos[i].vendedor = helper.verificarCodificarPk(pedidos[i].vendedor)
 		}
 		
-		res.json({ "total": pedidos.length, "data": pedidos })
+		res.json({ "total": pedidos.total, "data": pedidos })
 	}catch(erro){
 		res.status(500).send({erro})
 	}
@@ -166,9 +166,9 @@ module.exports.imposto = async function(req, res) {
 		// };
 		
 		let options = {
-			host: 'dbnew.xkeysti.com.br',
-			port: '8080',
-			path: '/sax/imposto?token=gt0W04sF5JqnroR4phCIcNImR.iUClM0xXbh3yZV3dMNcOqoaGn',
+			host: process.env.API_HOST,
+			port: process.env.API_PORT,
+			path: '/sax/imposto?token=' + process.env.API_TOKEN,
 			method: 'POST',
 			headers: {
 				'Accept': 'application/json',
@@ -188,9 +188,10 @@ module.exports.imposto = async function(req, res) {
 			});
 
 			response.on('close', () => {
-				try{
+				try {
 					res.json( JSON.parse(data!=''?data.replace("\\","/"):'') );
-				}catch{
+				} catch (erro) {
+					console.log(erro)
 					res.json('')
 				}
 			});

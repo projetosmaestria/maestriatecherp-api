@@ -245,6 +245,18 @@ const Produto = database.define('cad_prod', {
         allowNull: false,
         defaultValue: 'N',
         field: 'INTEGRAR_WAPSTORE'
+    },
+    projeto: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        default: null,
+        field: 'projeto'
+    },
+    atividade: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        default: null,
+        field: 'atividade'
     }
 })
 

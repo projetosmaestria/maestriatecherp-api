@@ -99,12 +99,12 @@ function criaCondicaoLista(params, where = []){
 	// 		var ordem = params.ordem.ordem;
 	// 	}
 	// }
-	
+
 	if(params.ordem){
-		if(typeof params.ordem == 'string'){
+		if (typeof params.ordem == 'string') {
 			params.ordem = JSON.parse(params.ordem)
 		}
-		if(typeof params.ordem == 'object'){
+		else if (typeof params.ordem == 'object') {
 			params.ordem = [params.ordem]
 		}
 		
@@ -115,10 +115,9 @@ function criaCondicaoLista(params, where = []){
 			ordem = params.ordem[0].ordem
 		}
 	}
-
-    if (limit == -1){
+	if (limit == -1) {
         return { where: where, order: [[campo, ordem]] }
-	}else{
+	} else {
 		return { where: where, offset: offset, limit: limit, order: [[campo, ordem]] }
 	}
 }

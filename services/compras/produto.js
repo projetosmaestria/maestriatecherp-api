@@ -94,24 +94,23 @@ module.exports.list = async function(params) {
 
 	if (typeof params.tabela !== 'undefined' && params.tabela != '') {
 		let ids = []
-		let tabs = await TabPrecoProduto.findAll({ where: { tabela: params.tabela }})
-		for(let i = 0; i < tabs.length; i++){
+		let tabs = await TabPrecoProduto.findAll({ where: { tabela: params.tabela } })
+
+		for (let i = 0; i < tabs.length; i++){
 			ids.push(tabs[i].dataValues.produto)
 		}
-
-		where.push({ [Op.and]: { codigo: {[Op.in]: ids}}})
+		where.push({ [Op.and]: { codigo: { [Op.in]: ids } } })
 	}
-	
 	let produtos = await Produto.findAll(helper.criaCondicaoLista(params, where), {include: [{ model: UnidadeProduto }]});
 	
 	let lista_produtos = []
 	for(let i = 0; i < produtos.length; i++){
-		let produto = await AddTabela(produtos[i].dataValues)
+		let produto = await AddTabela(produtos[i].dataValues, params)
 		produto.unid_prod = await UnidadeProduto.findOne({ where: { produto: produto.codigo }})
 		lista_produtos.push(produto)
 	}
 	lista_produtos.total = await Produto.count({ where });
-	
+
 	return lista_produtos
 }
 
@@ -143,6 +142,14 @@ module.exports.create = async function(produto) {
 		let data = datetime[0];
 		
 		produto.data_cadastro = data
+		produto.data_recad = data
+		produto.data_lancamento = data
+		produto.aplicacao = (produto.informacao_html != "") ? produto.informacao_html : "";
+		produto.subgrupo_id = (produto.subgrupo_id != "") ? produto.subgrupo_id : 0;
+		produto.categoria_id = (produto.categoria_id != "") ? produto.categoria_id : 0;
+		produto.marca_id = (produto.marca_id != "") ? produto.marca_id : 0;
+		produto.projeto = (produto.id_projeto != "") ? produto.id_projeto : 0;
+		produto.atividade = (produto.id_atividade != "") ? produto.id_atividade : 0;
 
 		const produtoSalvo = await Produto.create(produto)
 		
