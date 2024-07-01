@@ -3,6 +3,8 @@ const database = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const TipoReceb = require('./tipo_recebimento');
 const TiporecFpgto = require('./tiporec_fpgto');
+const Cliente = require('../geral/cliente');
+const ClienteFormaPagamento = require('../geral/cliente_formas_pagamento');
 
 const FormaPgto = database.define('cad_fpgt', {
     codigo: {
@@ -78,5 +80,8 @@ const FormaPgto = database.define('cad_fpgt', {
 
 TipoReceb.belongsToMany(FormaPgto, { through: { model: TiporecFpgto }, as: 'forma_pagamento', foreignKey: "tipo_rec" });
 FormaPgto.belongsToMany(TipoReceb, { through: { model: TiporecFpgto }, as: 'tipo_recebimento', foreignKey: "forma_pgto" });
+
+Cliente.belongsToMany(FormaPgto, { through: { model: ClienteFormaPagamento }, as: 'forma_pagamento', foreignKey: "cliente_id" });
+FormaPgto.belongsToMany(Cliente, { through: { model: ClienteFormaPagamento }, as: 'cliente', foreignKey: "forma_pagamento_id" });
 
 module.exports = FormaPgto;

@@ -73,11 +73,13 @@ module.exports.details = async function(params) {
 				cliente.vendedor = cliente.vendedor.dataValues
 				cliente.vendedor.setor_obj = await Setor.findOne({ where: {codigo: cliente.vendedor.setor, ativo: 'S'} })
 			}
-
-			let cfp = await ClienteFormaPagamento.findOne({ where: { cliente_id: cliente.codigo }})
-			if(cfp){
-				cliente.forma_pagamento = await FormaPagamento.findOne({ where: {codigo: cfp.forma_pagamento_id, ativo: 'S'}})
+			if (cliente.forma_pagamento_id != null) {
+				cliente.forma_pagamento_padrao = await FormaPagamento.findOne({ where: { codigo: cliente.forma_pagamento_id, ativo: 'S' } })
 			}
+			cliente.forma_pagamento = await ClienteFormaPagamento.findAll({ where: { cliente_id: cliente.codigo } })
+			/*if (cfp) {
+				cliente.forma_pagamento = await FormaPagamento.findOne({ where: { codigo: cfp.forma_pagamento_id, ativo: 'S' } })
+			}*/
 		}
 		return cliente
 	}catch(erro){
