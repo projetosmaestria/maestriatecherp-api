@@ -286,3 +286,96 @@ module.exports.find = async (req, res) => {
 	let result = await PedidoService.find({id: req.body.id, doc: req.body.doc})
 	res.json(result)
 }
+
+module.exports.configuracao_impressao = async function (req, res) {
+	
+	try {
+		let options = {
+			host: process.env.API_HOST,
+			port: process.env.API_PORT,
+			path: '/sax/configuracaoImpressao?token=' + process.env.API_TOKEN + '&offset=0&limit=100',
+			method: 'GET',
+			headers: {
+				'Accept': 'application/json',
+				'Content-Type': 'application/json',
+				'Access-Control-Allow-Origin': '*',
+				'Access-Control-Allow-Headers': "Origin, X-Request-Width, Content-Type, Accept",
+			}
+		};
+		
+		// Set up the request
+		let request = http.request(options, response => {
+			response.setEncoding('utf8');
+
+			let data = ''
+			response.on('data', (chunk) => {
+				data += chunk;
+			});
+
+			response.on('close', () => {
+				try {
+					res.json(JSON.parse(data != '' ? data.replace("\\", "/") : ''));
+				} catch (erro) {
+					console.log(erro)
+					res.json('')
+				}
+			});
+		});
+
+		request.on('error', function (e) {
+			console.log('Problem with request: ' + e.message);
+		});
+
+		// post the data
+		request.write(JSON.stringify(req.body));
+		request.end();
+	} catch (error) {
+		res.json(JSON.parse({ erro: true }));
+	}
+}
+
+module.exports.imprimir = async function (req, res) {
+	try {
+		let options = {
+			host: process.env.API_HOST,
+			port: process.env.API_PORT,
+			path: '/sax/imprimirPedido?token=' + process.env.API_TOKEN + '&id=' + req.params.id + '&configuracao_impressao_id=' + req.params.config,
+			method: 'GET',
+			/*headers: {
+				'Content-Type': 'text/html',
+				'Access-Control-Allow-Origin': '*',
+				'Access-Control-Allow-Headers': "Origin, X-Request-Width, Content-Type, Accept",
+			}*/
+		};
+
+		// Set up the request
+		let request = http.request(options, response => {
+			response.setEncoding('utf8');
+
+			let data = '';
+			response.on('data', function (chunk) {
+				data += chunk;
+			});
+
+			response.on('close', () => {
+				try {
+					//res.json(JSON.parse(data != '' ? data.replace("\\", "/") : ''));
+					res.json(data);
+				} catch (erro) {
+					console.log(erro)
+					res.json('')
+				}
+			});
+		});
+
+		request.on('error', function (e) {
+			console.log('Problem with request: ' + e.message);
+		});
+
+		// post the data
+		request.write(JSON.stringify(req.body));
+		request.end();
+	} catch (error) {
+		res.json(JSON.parse({ erro: true }));
+	}
+}

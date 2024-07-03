@@ -69,4 +69,14 @@ router.delete('/:id', verificarjwt, async (req, res) => {
 	pedido.delete(req, res);
 });
 
+/* GET pedido/imprimir/configuracao */
+router.get('/imprimir/configuracao', verificarjwt, (req, res) => {
+	pedido.configuracao_impressao(req, res);
+});
+
+/* GET pedido/imprimir */
+router.get('/imprimir/:id/:config', verificarjwt, (req, res) => {
+	pedido.imprimir(req, res);
+});
+
 module.exports = router;
