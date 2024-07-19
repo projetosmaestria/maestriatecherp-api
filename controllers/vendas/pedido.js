@@ -339,7 +339,7 @@ module.exports.imprimir = async function (req, res) {
 		let options = {
 			host: process.env.API_HOST,
 			port: process.env.API_PORT,
-			path: '/sax/imprimirPedido?token=' + process.env.API_TOKEN + '&id=' + req.params.id + '&configuracao_impressao_id=' + req.params.config,
+			path: '/sax/imprimirPedido?token=' + process.env.API_TOKEN + '&id=' + req.params.id + '&configuracao_impressao_id=' + req.params.config + '&imprimir_totais=True',
 			method: 'GET',
 			/*headers: {
 				'Content-Type': 'text/html',

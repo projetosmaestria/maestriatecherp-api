@@ -37,13 +37,15 @@ module.exports.index = async function (req, res) {
 	if (typeof req.query.cliente !== 'undefined' && req.query.cliente != '') {
 		let recebs_cliente = await ClienteTiposRecebimento.findAll({ where: {cliente_id: req.query.cliente }});
 
-		let list_ids = [];
-		for (let i = 0; i < recebs_cliente.length; i++) {
-			let r = recebs_cliente[i].dataValues
-			list_ids.push(r.tipo_recebimento_id)
-		}
+		if (recebs_cliente.length > 0) {
+			let list_ids = [];
+			for (let i = 0; i < recebs_cliente.length; i++) {
+				let r = recebs_cliente[i].dataValues
+				list_ids.push(r.tipo_recebimento_id)
+			}
 
-		where.push({ codigo: { [Op.in]: list_ids } });
+			where.push({ codigo: { [Op.in]: list_ids } });
+		}
 	}
 
 	let tipos_receb = null;

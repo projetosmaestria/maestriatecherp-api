@@ -402,13 +402,24 @@ module.exports.details = async function(params) {
 
 module.exports.create = async function(pedido) {
 	try{
-    	let datetime = new Date().toISOString().split('T')
-		let data = datetime[0];
-		let hora = datetime[1].split('.')[0];
+		let datetime = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }).split(' ')
+
+		let data = helper.dateBRToUS(datetime[0]);
+		let hora = datetime[1];
 		
 		pedido.data_cadastro = data
 		pedido.hora_cadastro = hora
+		pedido.data_pedido = '0000-00-00'
+		pedido.hora_pedido = '00:00:00'
+		pedido.data_aprov = '0000-00-00'
+		pedido.hora_aprov = '00:00:00'
 
+		if (pedido.situacao == "AI") {
+			pedido.data_pedido = data
+			pedido.hora_pedido = hora
+			pedido.data_aprov = data
+			pedido.hora_aprov = hora
+        }
 		
 		delete pedido.codigo
 		if(pedido.data_cancelamento == undefined){ pedido.data_cancelamento = '0001-01-01' }

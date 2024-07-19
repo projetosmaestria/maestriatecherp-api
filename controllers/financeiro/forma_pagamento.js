@@ -4,6 +4,7 @@ const TiporecFpgto = require('../../models/financeiro/tiporec_fpgto');
 const helper = require('../../utils/helper.util');
 const db_principal = require('../../databases/principal');
 const Cliente = require('../../models/geral/cliente');
+const ClienteFormaPagamento = require('../../models/geral/cliente_formas_pagamento');
 
 function PrazoMedio(dias_entrada, parcelas, intervalo_parcelas){
     let dias = []
@@ -56,7 +57,9 @@ module.exports.index = async function (req, res) {
 		where.push({ ativo: `${req.query.ativo}` });
 	}
 	if (typeof req.query.cliente !== 'undefined' && req.query.cliente != '') {
-		include.push({ model: Cliente, as: 'cliente', where: { codigo: req.query.cliente } });
+		let formas_pagamento_check = await ClienteFormaPagamento.findAll({ where: { cliente_id: req.query.cliente } })
+		if (formas_pagamento_check.length > 0)
+			include.push({ model: Cliente, as: 'cliente', where: { codigo: req.query.cliente } });
 	}
 
 	let forma_pgtos = null;
