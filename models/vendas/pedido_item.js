@@ -232,6 +232,18 @@ const PedidoItem = database.define('pro_orca', {
     // base_fcp
     // valor_fcp
     // valor_recolhimento
+    cst: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '090',
+        field: 'CST',
+    },
+    difer: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'DIFER',
+    },
 })
 
 module.exports = PedidoItem;
