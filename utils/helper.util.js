@@ -100,21 +100,24 @@ function criaCondicaoLista(params, where = []){
 	// 	}
 	// }
 
-	if(params.ordem){
-		if (typeof params.ordem == 'string') {
-			params.ordem = JSON.parse(params.ordem)
+	try {
+		if(params.ordem){
+			if (typeof params.ordem == 'string') {
+				params.ordem = JSON.parse(params.ordem)
+			}
+			else if (typeof params.ordem == 'object') {
+				params.ordem = [params.ordem]
+			}
+			
+			if(params.ordem[0].campo){
+				campo = params.ordem[0].campo
+			}
+			if(params.ordem[0].ordem){
+				ordem = params.ordem[0].ordem
+			}
 		}
-		else if (typeof params.ordem == 'object') {
-			params.ordem = [params.ordem]
-		}
-		
-		if(params.ordem[0].campo){
-			campo = params.ordem[0].campo
-		}
-		if(params.ordem[0].ordem){
-			ordem = params.ordem[0].ordem
-		}
-	}
+	}catch{}
+
 	if (limit == -1) {
         return { where: where, order: [[campo, ordem]] }
 	} else {

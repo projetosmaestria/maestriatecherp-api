@@ -2,7 +2,7 @@ const TabelaPrecoService = require('../../services/financeiro/tabela_preco');
 const helper = require('../../utils/helper.util');
 
 module.exports.index = async function(req, res) {
-	try{
+	// try{
 		let params = req.query
 		const result = await TabelaPrecoService.list(params)
 		const tabelas = result.data
@@ -11,9 +11,9 @@ module.exports.index = async function(req, res) {
 		}
 		
 		res.json({ "total": result.count, "data": tabelas })
-	}catch(erro){
-		res.status(500).send({erro})
-	}
+	// }catch(erro){
+	// 	res.status(500).send({erro})
+	// }
 }
 
 module.exports.produto = async (req, res)=>{

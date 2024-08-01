@@ -413,6 +413,10 @@ module.exports.create = async function(pedido) {
 		delete pedido.codigo
 		if(pedido.data_cancelamento == undefined){ pedido.data_cancelamento = '0001-01-01' }
 		if(pedido.previsao_entrega == ''){ pedido.previsao_entrega = '0001-01-01' }
+		if(pedido.data_pedido == null){ pedido.data_pedido = '0001-01-01' }
+		if(pedido.hora_pedido == null){ pedido.hora_pedido = '00:00:00' }
+		if(pedido.data_aprov == null){ pedido.data_aprov = '0001-01-01' }
+		if(pedido.hora_aprov == null){ pedido.hora_aprov = '00:00:00' }
 		if(pedido.tipo_pedido_id == undefined){ pedido.tipo_pedido_id = 0 }
 		if(pedido.lig_id_usuario == undefined){ throw new Error('lig_id_usuario iválido') }
 		if(pedido.centro_custo_id == ''){ pedido.centro_custo_id = 0 }

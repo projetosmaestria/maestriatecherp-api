@@ -15,7 +15,6 @@ module.exports.list = async function(params) {
             }else{
                 where = helper.buscaTexto(txt, ['nome'])
             }
-            where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, nome: { [Op.like]: `%${params.texto}%` } } });
         }
         
         if (typeof params.vendedor !== 'undefined' && params.vendedor != '') {

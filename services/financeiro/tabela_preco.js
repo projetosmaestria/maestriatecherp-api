@@ -39,7 +39,7 @@ module.exports.list = async function(params) {
 			where = helper.buscaTexto(txt, ['descricao'])
 		}
 	}
-
+    
     
     let ids = []
     
