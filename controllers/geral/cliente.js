@@ -4,15 +4,20 @@ const helper = require('../../utils/helper.util');
 module.exports.index = async function (req, res) {
 	try{
 		let params = req.query
-		const result = await ClienteService.list(params)
-		const clientes = result.data
+		params.user = {
+			id: req.userId,
+			supervisor: req.supervisor,
+			operacoes: req.operacoes,
+		}
+
+		const clientes = await ClienteService.list(params)
 
 		for(let i = 0; i < clientes.length; i++){
 			clientes[i].codigo = helper.verificarCodificarPk(clientes[i].codigo)
 			clientes[i].vendedor_id = helper.verificarCodificarPk(clientes[i].vendedor_id)
 		}
 
-		res.json({ "total": result.count, "data": clientes })
+		res.json({ "total": clientes.total, "data": clientes })
 	}catch(erro){
 		res.status(500).send({erro})
 	}

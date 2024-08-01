@@ -80,8 +80,8 @@
     if (process.env.NODE_ENV !== 'test') {
         if(process.env.MODE == 'HTTPS'){
             var options = {
-                key: fs.readFileSync('./ssl/privkey.pem'),
-                cert: fs.readFileSync('./ssl/cert.pem'),
+                key: fs.readFileSync(process.env.SSL_KEY),
+                cert: fs.readFileSync(process.env.SSL_CERT),
             };
 
             https.createServer(options, app).listen(port, function(){

@@ -125,9 +125,16 @@ function criaCondicaoLista(params, where = []){
 	}
 }
 
+function dateBRToUS(date) {
+	let aux = date.split('/');
+	aux = aux[2] + '-' + aux[1] + '-' + aux[0];
+	return aux;
+}
+
 module.exports = {
     verificarCodificarPk,
     verificarDecodificarPk,
     criaCondicaoLista,
-	buscaTexto
+	buscaTexto,
+	dateBRToUS
 }

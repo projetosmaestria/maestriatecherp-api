@@ -3,6 +3,8 @@ const FormaPgto = require('../../models/financeiro/forma_pagamento');
 const TiporecFpgto = require('../../models/financeiro/tiporec_fpgto');
 const helper = require('../../utils/helper.util');
 const db_principal = require('../../databases/principal');
+const Cliente = require('../../models/geral/cliente');
+const ClienteFormaPagamento = require('../../models/geral/cliente_formas_pagamento');
 
 function PrazoMedio(dias_entrada, parcelas, intervalo_parcelas){
     let dias = []
@@ -39,6 +41,7 @@ module.exports.index = async function (req, res) {
 	}
 
 	var where = [];
+	var include = [];
 	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
 		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
 	}
@@ -53,14 +56,19 @@ module.exports.index = async function (req, res) {
 	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
 		where.push({ ativo: `${req.query.ativo}` });
 	}
+	if (typeof req.query.cliente !== 'undefined' && req.query.cliente != '') {
+		let formas_pagamento_check = await ClienteFormaPagamento.findAll({ where: { cliente_id: req.query.cliente } })
+		if (formas_pagamento_check.length > 0)
+			include.push({ model: Cliente, as: 'cliente', where: { codigo: req.query.cliente } });
+	}
 
 	let forma_pgtos = null;
 	if (limit == -1)
-		forma_pgtos = await FormaPgto.findAll({ where: where, order: [[campo, ordem]] });
+		forma_pgtos = await FormaPgto.findAll({ where: where, include: include, subQuery: false, order: [[campo, ordem]] });
 	else
-		forma_pgtos = await FormaPgto.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
-
-	const forma_pgtos_count = await FormaPgto.count({ where });
+		forma_pgtos = await FormaPgto.findAll({ where: where, include: include, subQuery: false, offset: offset, limit: limit, order: [[campo, ordem]] });
+	
+	const forma_pgtos_count = await FormaPgto.count({ where: where, include: include });
 	res.json({ "total": forma_pgtos_count, "data": forma_pgtos });
 }
 

@@ -1,6 +1,7 @@
 const Op = require('sequelize').Op;
 const TipoReceb = require('../../models/financeiro/tipo_recebimento');
 const helper = require('../../utils/helper.util');
+const ClienteTiposRecebimento = require('../../models/geral/cliente_tipos_recebimento');
 
 module.exports.index = async function (req, res) {
 	if (typeof req.query.offset === 'undefined') {
@@ -33,6 +34,19 @@ module.exports.index = async function (req, res) {
 	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
 		where.push({ ativo: `${req.query.ativo}` });
 	}
+	if (typeof req.query.cliente !== 'undefined' && req.query.cliente != '') {
+		let recebs_cliente = await ClienteTiposRecebimento.findAll({ where: {cliente_id: req.query.cliente }});
+
+		if (recebs_cliente.length > 0) {
+			let list_ids = [];
+			for (let i = 0; i < recebs_cliente.length; i++) {
+				let r = recebs_cliente[i].dataValues
+				list_ids.push(r.tipo_recebimento_id)
+			}
+
+			where.push({ codigo: { [Op.in]: list_ids } });
+		}
+	}
 
 	let tipos_receb = null;
 	if (limit == -1)
@@ -40,7 +54,7 @@ module.exports.index = async function (req, res) {
 	else
 		tipos_receb = await TipoReceb.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
 
-	const tipos_receb_count = await TipoReceb.count({ where });
+	const tipos_receb_count = await TipoReceb.count({ where: where });
 	res.json({ "total": tipos_receb_count, "data": tipos_receb });
 }
 
