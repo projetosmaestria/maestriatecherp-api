@@ -77,7 +77,7 @@ module.exports.index = async function(req, res) {
 }
 
 module.exports.read = async function(req, res) {
-	try{
+	// try{
 		let params = {
 			codigo:  helper.verificarDecodificarPk(req.params.id),
 			operacoes: req.operacoes,
@@ -89,9 +89,9 @@ module.exports.read = async function(req, res) {
 		pedido = CodificaCampos(pedido)
 
 		res.json(pedido)
-	}catch(erro){
-		res.status(500).send({erro})
-	}
+	// }catch(erro){
+	// 	res.status(500).send({erro})
+	// }
 }
 
 module.exports.foto = async function(req, res) {
@@ -378,4 +378,10 @@ module.exports.imprimir = async function (req, res) {
 	} catch (error) {
 		res.json(JSON.parse({ erro: true }));
 	}
+}
+
+module.exports.enviar_email = async function (req, res) {
+	res.json(
+		await PedidoService.enviar_email(req.body)
+	)
 }

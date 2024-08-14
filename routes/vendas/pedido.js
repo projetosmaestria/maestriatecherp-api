@@ -32,6 +32,11 @@ router.get('/foto/:url', (req, res) => {
 	pedido.foto(req, res);
 });
 
+/* POST Envio de email */
+router.post('/enviar_email', (req, res) => {
+	pedido.enviar_email(req, res);
+});
+
 
 
 
@@ -39,7 +44,7 @@ router.get('/view/:id', (req, res) => {
 	pedido.view(req, res);
 });
 
-/* GET encontrar pedido  */
+/* POST encontrar pedido  */
 router.post('/find', (req, res) => {
 	pedido.find(req, res);
 });

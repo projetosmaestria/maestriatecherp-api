@@ -1,4 +1,5 @@
 const Op = require('sequelize').Op;
+const nodemailer = require('nodemailer'); 
 const Pedido = require('../../models/vendas/pedido');
 const PedidoItem = require('../../models/vendas/pedido_item');
 const PedidoItemServico = require('../../models/vendas/pedido_item_servico');
@@ -28,6 +29,7 @@ const ContasReceber = require('../../models/financeiro/contas_receber');
 const Hashids = require("hashids/cjs");
 const PedidoItemHistorico = require('../../models/vendas/pedido_item_historico');
 const PedidoItemServicoHistorico = require('../../models/vendas/pedido_item_servico_historico');
+const TemplateEmails = require('../../templates/emailsTemplate')
 
 
 async function pedidoItem(pedido) {
@@ -670,6 +672,52 @@ module.exports.find = async (params) => {
 	}
 
 	return {success: false, message: "Pedido não encontrado"}
+}
+
+
+module.exports.enviar_email = async function (params) {
+	// Buscar pedido
+	params.codigo = 85443
+
+	const pedido = await this.details(params)
+	
+	if (pedido)
+	{
+		if (!params.email || params.email == '') {
+			params.email = pedido.cliente.email
+		}
+
+		// Enviar email
+		const transporter = nodemailer.createTransport({
+			host: process.env.MAIL_HOST,
+			port: process.env.MAIL_PORT,
+			secure: process.env.MAIL_SECURE,
+			auth: {
+				user: process.env.MAIL_USER,
+				pass: process.env.MAIL_PASS,
+			}
+		});
+		
+		var mailOptions = {
+			from: process.env.MAIL_FROM,
+			to: params.email,
+			subject: 'Detalhes do pedido ' + pedido.codigo,
+			//text: 'That was easy!'
+			html: TemplateEmails.pedido_detalhes(pedido, process.env.MAIL_STORE)
+		};
+		
+		transporter.sendMail(mailOptions, function(error, info){
+			if (error) {
+				return error;
+			} else {
+				return info.response;
+			}
+		}); 
+	}
+	else
+	{
+		return null
+	}
 }
 
 function InList(value, list){
