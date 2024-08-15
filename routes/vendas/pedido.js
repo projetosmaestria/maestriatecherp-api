@@ -23,6 +23,11 @@ router.get('/produtosrede', verificarjwt, (req, res) => {
 	pedido.produtosRede(req, res);
 });
 
+/* POST Envio de email */
+router.post('/enviar_email', verificarjwt, (req, res) => {
+	pedido.enviar_email(req, res);
+});
+
 /* GET nota fiscal  */
 router.get('/nota/:id', (req, res) => {
 	pedido.nota(req, res);
@@ -30,11 +35,6 @@ router.get('/nota/:id', (req, res) => {
 
 router.get('/foto/:url', (req, res) => {
 	pedido.foto(req, res);
-});
-
-/* POST Envio de email */
-router.post('/enviar_email', (req, res) => {
-	pedido.enviar_email(req, res);
 });
 
 

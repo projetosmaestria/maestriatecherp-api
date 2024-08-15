@@ -674,7 +674,6 @@ module.exports.find = async (params) => {
 	return {success: false, message: "Pedido não encontrado"}
 }
 
-
 module.exports.enviar_email = async function (params) {
 	// Buscar pedido
 	params.codigo = 85443
@@ -708,15 +707,17 @@ module.exports.enviar_email = async function (params) {
 		
 		transporter.sendMail(mailOptions, function(error, info){
 			if (error) {
-				return error;
+				return { status: false, mensagem: error };
 			} else {
-				return info.response;
+				return { status: true, mensagem: info.response };
 			}
 		}); 
+
+		return { status: true, mensagem: 'E-mail enviado com sucesso' };
 	}
 	else
 	{
-		return null
+		return { status: false, mensagem: 'Pedido não encontrado' };
 	}
 }
 
