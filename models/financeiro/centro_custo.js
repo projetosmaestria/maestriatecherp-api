@@ -1,6 +1,6 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_principal');
-const helper = require('../../utils/helper.util');
+const Fornecedor = require('../compra/fornecedor');
 
 const CentroCusto = database.define('centro_custo', {
     codigo: {
@@ -9,10 +9,6 @@ const CentroCusto = database.define('centro_custo', {
         allowNull: false,
         primaryKey: true,
         field: 'CODIGO',
-        // get: function () {
-        //     var codigo = this.getDataValue('codigo');
-        //     return helper.verificarCodificarPk(codigo);
-        // }
     },
     nome: {
         type: Sequelize.STRING,
@@ -31,5 +27,8 @@ const CentroCusto = database.define('centro_custo', {
         field: 'DATA_CADASTRO'
     }
 })
+
+// CentroCusto.hasMany(Fornecedor, { as: 'fornecedores', foreignKey: "centro_custo" });
+// Fornecedor.belongsTo(CentroCusto, { foreignKey: "centro_custo" });
 
 module.exports = CentroCusto;

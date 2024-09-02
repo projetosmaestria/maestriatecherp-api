@@ -45,13 +45,14 @@ module.exports.list = async function(params) {
 module.exports.details = async function(params) {
 	const fornecedor = await Fornecedor.findOne({ where: { codigo: params.codigo }});
 
-	if(params.token_api.permitir_todos_fornecedores == 'N'){
-        for(let i = 0; i < params.token_api.fornecedores; i++){
-			if(fornecedor.codigo == params.token_api.fornecedores[i].fornecedor_id){
-				return fornecedor
-			}
+    if(params.token_api != undefined)
+        if(params.token_api.permitir_todos_fornecedores == 'N'){
+            for(let i = 0; i < params.token_api.fornecedores; i++){
+                if(fornecedor.codigo == params.token_api.fornecedores[i].fornecedor_id){
+                    return fornecedor
+                }
+            }
         }
-    }
 
     return fornecedor
 }
@@ -62,6 +63,15 @@ module.exports.create = async function(fornecedor) {
 		let data = datetime[0];
 		
 		fornecedor.data_cadastro = data
+
+        if (fornecedor.fax == undefined) fornecedor.fax = ''
+        if (fornecedor.toll_free == undefined) fornecedor.toll_free = ''
+        if (fornecedor.celular == undefined) fornecedor.celular = ''
+        if (fornecedor.observacoes == undefined) fornecedor.observacoes = ''
+        if (fornecedor.observacoes2 == undefined) fornecedor.observacoes2 = ''
+        if (fornecedor.atividade == undefined) fornecedor.atividade = 0
+        if (fornecedor.centro_custo == undefined) fornecedor.centro_custo = 0
+
 		const fornecedoresSalvo = await Fornecedor.create(fornecedor)
 		
         return await this.details(fornecedoresSalvo);

@@ -1,5 +1,6 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
+const CentroCusto = require('../financeiro/centro_custo');
 
 const Fornecedor = database.define('cad_forn', {
     codigo: {
@@ -180,7 +181,11 @@ const Fornecedor = database.define('cad_forn', {
         type: Sequelize.INTEGER,
         allowNull: false,
         field: 'CENTRO_CUSTO',
-        default: 0
+        default: 0,
+        // references: {
+        //     model: CentroCusto, // 'Movies' would also work
+        //     key: 'codigo',
+        // },
     },
     rede_grupo: {
         type: Sequelize.INTEGER,
