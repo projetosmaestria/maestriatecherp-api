@@ -4,7 +4,7 @@
     const express = require("express");
     require("dotenv-safe").config();
 
-    const app = express();
+    let app = express();
     const port = process.env.PORT;
     const bodyParser = require('body-parser')
 
@@ -15,6 +15,11 @@
     var cors = require('cors');
     app.use(cors({ origin: '*' }));
 
+    const endpoints = require('./endpoints')
+
+    app = endpoints(app)
+
+    /*
     //Auth
     app.use('/', require('./routes/index'));
     app.use('/auth', require('./routes/auth'));
@@ -71,12 +76,13 @@
     app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
     app.use('/status', require('./routes/vendas/status'));
     app.use('/nfe', require('./routes/vendas/nfe'));
+    app.use('/microregiao', require('./routes/vendas/vend_microrregiao'));
     app.use('/parametros', require('./routes/parametro/parametros'));
 
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));
     app.use('/chavenco', require('./routes/integracao/chavenco'));
-
+    */
 
     if (process.env.NODE_ENV !== 'test') {
         if(process.env.MODE == 'HTTPS'){

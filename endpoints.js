@@ -56,7 +56,12 @@ module.exports = function (app) {
     app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
     app.use('/status', require('./routes/vendas/status'));
     app.use('/nfe', require('./routes/vendas/nfe'));
+    app.use('/microrregiao', require('./routes/vendas/vend_microrregiao'));
     app.use('/parametros', require('./routes/parametro/parametros'));
-
     
+    // Integração
+    app.use('/webcontinental', require('./routes/integracao/webcontinental'));
+    app.use('/chavenco', require('./routes/integracao/chavenco'));
+    
+    return app
 }
