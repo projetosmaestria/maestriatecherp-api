@@ -47,6 +47,7 @@
     app.use('/empresa', require('./routes/parametro/empresa'));
     app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
     app.use('/campos', require('./routes/parametro/parametro_web_campos'));
+    app.use('/atividade', require('./routes/parametro/atividade'));
     
     //compra
     app.use('/departamento', require('./routes/compra/departamento'));

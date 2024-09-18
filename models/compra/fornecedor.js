@@ -171,23 +171,43 @@ const Fornecedor = database.define('cad_forn', {
         field: 'OBSERVACOES2',
         default: ''
     },
-    atividade: {
+    transportadora_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'TRANSPORTADORA',
+        default: 0
+    },
+    projeto_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'PROJETO_ID',
+        default: 0
+    },
+    cnae: {
         type: Sequelize.INTEGER,
         allowNull: false,
         field: 'ATIVIDADE',
         default: 0
     },
-    centro_custo: {
+    atividade_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'ATIVIDADE_ID',
+        default: 0
+    },
+    centro_custo_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
         field: 'CENTRO_CUSTO',
-        default: 0,
-        // references: {
-        //     model: CentroCusto, // 'Movies' would also work
-        //     key: 'codigo',
-        // },
+        default: 0
     },
-    rede_grupo: {
+    depart_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'DEPART',
+        default: 0
+    },
+    rede_grupo_id: {
         type: Sequelize.INTEGER,
         allowNull: true,
         field: 'REDE_GRUPO',
@@ -228,6 +248,36 @@ const Fornecedor = database.define('cad_forn', {
         type: Sequelize.INTEGER,
         allowNull: true,
         field: 'TIPO_PGTO_COMPRA_AUTOMATICA_ID',
+    },
+
+    // Banco
+    banco: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '000-0',
+        field: 'BANCO',
+    },
+    agencia: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'AGENCIA',
+    },
+    conta: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'CONTA',
+    },
+    titular: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'NOME_TITULAR_CONTA',
+    },
+    chave_pix: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'CHAVE_PIX',
     },
     
     // CT-e

@@ -1,153 +1,62 @@
 module.exports = function (app) {
-    app.get('/pedido', (req, res) => {	 
-        /*
-        #swagger.tags = ['Pedido']
-        #swagger.description = 'Lista de pedidos.' 
-        #swagger.security = [{
-            "apiKeyAuth": ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0'],
-            "tokenApiSax": "4HYoeuqMI2HVuSseV6qxOf46l.ZLcnaifZaJNbjYMuPrGeN6u2R"
-        }]
+    
+    //Auth
+    app.use('/', require('./routes/index'));
+    app.use('/auth', require('./routes/auth'));
+    
+    //geral
+    app.use('/grupo', require('./routes/geral/grupo'));
+    app.use('/subgrupo', require('./routes/geral/subgrupo'));
+    app.use('/marca', require('./routes/geral/marca'));
+    app.use('/categoria', require('./routes/geral/categoria'));
+    app.use('/cliente', require('./routes/geral/cliente'));
+    //app.use('/tipo_pedido', require('./routes/geral/tipo_pedido'));
+    app.use('/grupo_usuario', require('./routes/geral/grupo_usuario'));
+    app.use('/rede_grupo', require('./routes/geral/rede_grupo'));
+    app.use('/class_fiscal', require('./routes/geral/class_fiscal'));
+    app.use('/carac_grade', require('./routes/geral/carac_grade'));
+    app.use('/caracteristica', require('./routes/geral/caracteristica'));
+    app.use('/grade', require('./routes/geral/grade'));
+    app.use('/projeto', require('./routes/geral/projeto'));
+    app.use('/projeto_atividade', require('./routes/geral/projeto_atividade'));
+    
+    //financeiro
+    app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
+    app.use('/banco', require('./routes/financeiro/banco'));
+    app.use('/plano_financeiro', require('./routes/financeiro/plano_financeiro'));
+    app.use('/forma_pagamento', require('./routes/financeiro/forma_pagamento'));
+    app.use('/tipo_recebimento', require('./routes/financeiro/tipo_recebimento'));
+    app.use('/tabela_precos', require('./routes/financeiro/tabela_preco'));
+    
+    //parâmetro
+    app.use('/empresa', require('./routes/parametro/empresa'));
+    app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
+    app.use('/campos', require('./routes/parametro/parametro_web_campos'));
+    app.use('/atividade', require('./routes/parametro/atividade'));
+    
+    //compra
+    app.use('/departamento', require('./routes/compra/departamento'));
+    app.use('/setor', require('./routes/compra/setor'));
+    app.use('/unidade_medida', require('./routes/compra/unidade_medida'));
+    app.use('/fornecedor', require('./routes/compra/fornecedor'));
+    app.use('/produto', require('./routes/compra/produto'));
+    app.use('/padronizado', require('./routes/compra/padronizado'));
+    app.use('/servico', require('./routes/compra/servico'));
+    app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
+    app.use('/tab_preco_cliente', require('./routes/compra/tabela_preco_cliente'));
+    
+    //vendas
+    app.use('/colaborador', require('./routes/vendas/colaborador'));
+    app.use('/permissoes', require('./routes/vendas/permissoes'));
+    app.use('/permissoes_modulo', require('./routes/vendas/permissoes_modulo'));
+    app.use('/pedido', require('./routes/vendas/pedido'));
+    app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
+    app.use('/serie', require('./routes/vendas/serie'));
+    app.use('/expedicao', require('./routes/vendas/expedicao'));
+    app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
+    app.use('/status', require('./routes/vendas/status'));
+    app.use('/nfe', require('./routes/vendas/nfe'));
+    app.use('/parametros', require('./routes/parametro/parametros'));
 
-        #swagger.parameters['texto'] = {
-            in: 'query',
-                description: 'Texto para busca',
-                type: 'Texto'
-        }
-        #swagger.parameters['data_inicial'] = {
-            in: 'query',
-                description: 'Data inicial para o filtro em data de cadastro',
-                type: 'Data'
-        }
-        #swagger.parameters['data_final'] = {
-            in: 'query',
-                description: 'Data final para o filtro em data de cadastro',
-                type: 'Data'
-        }
-        #swagger.parameters['ativo'] = {
-            in: 'query',
-                description: 'Indica se o pedido deve ser ativo',
-                type: 'enum(S,N)'
-        }
-        #swagger.parameters['offset'] = {
-            in: 'query',
-                description: 'Posição da lista de arquivos onde deve começar a busca',
-                type: 'Inteiro'
-        }
-        #swagger.parameters['limit'] = {
-            in: 'query',
-                description: 'Tamanho da lista de busca',
-                type: 'Inteiro'
-        }
-        */
-
-	    const texto = req.query.texto
-        const data_inicial = req.query.data_inicial
-        const data_final = req.query.data_final
-        const ativo = req.query.ativo
-        const offset = req.query.offset
-        const limit = req.query.limit
-
-        if(false)
-            return res.status(404).send(false)
-
-        return res.status(200).send(data)
-    })
-    app.get('/pedido/:id', (req, res) => {
-        /*
-        #swagger.tags = ['Pedido']
-        #swagger.description = 'Endpoint para obter um pedido.'
-        #swagger.parameters['id'] = { description: 'ID do pedido.' }
-        #swagger.security = [{
-            "apiKeyAuth": ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0'],
-            "tokenApiSax": "4HYoeuqMI2HVuSseV6qxOf46l.ZLcnaifZaJNbjYMuPrGeN6u2R"
-        }]
-
-        #swagger.parameters['texto'] = {
-            in: 'query',
-                description: 'Texto para busca',
-                type: 'Texto'
-        }
-        #swagger.parameters['data_inicial'] = {
-            in: 'query',
-                description: 'Data inicial para o filtro em data de cadastro',
-                type: 'Data'
-        }
-        #swagger.parameters['data_final'] = {
-            in: 'query',
-                description: 'Data final para o filtro em data de cadastro',
-                type: 'Data'
-        }
-        #swagger.parameters['ativo'] = {
-            in: 'query',
-                description: 'Indica se o pedido deve ser ativo',
-                type: 'enum(S,N)'
-        }
-        #swagger.parameters['offset'] = {
-            in: 'query',
-                description: 'Posição da lista de arquivos onde deve começar a busca',
-                type: 'Inteiro'
-        }
-        #swagger.parameters['limit'] = {
-            in: 'query',
-                description: 'Tamanho da lista de busca',
-                type: 'Inteiro'
-        }
-        */
-
-	    const texto = req.query.texto
-        const data_inicial = req.query.data_inicial
-        const data_final = req.query.data_final
-        const ativo = req.query.ativo
-        const offset = req.query.offset
-        const limit = req.query.limit
-
-        return res.status(200).send(false)
-    })
-    app.put('/pedido', (req, res) => {
-        /*
-        #swagger.tags = ['Pedido']
-        #swagger.description = 'Endpoint para atualizar um pedido.'
-        #swagger.security = [{
-            "apiKeyAuth": ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0'],
-            "tokenApiSax": "4HYoeuqMI2HVuSseV6qxOf46l.ZLcnaifZaJNbjYMuPrGeN6u2R"
-        }]
-        #swagger.parameters['body] = {
-            in: 'body',
-                description: 'Json com dados para alteração',
-                type: 'JSON'
-        }
-        */
-	    
-        return res.status(200).send(false)
-    })
-    app.post('/pedido', (req, res) => {
-        /*
-        #swagger.tags = ['Pedido']
-        #swagger.description = 'Endpoint para inserir um pedido.'
-        #swagger.security = [{
-            "apiKeyAuth": ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0'],
-            "tokenApiSax": "4HYoeuqMI2HVuSseV6qxOf46l.ZLcnaifZaJNbjYMuPrGeN6u2R"
-        }]
-        #swagger.parameters['body] = {
-            in: 'body',
-                description: 'Json com dados para inserção',
-                type: 'JSON'
-        }
-        */
-	    
-        return res.status(200).send(false)
-    })
-    app.delete('/pedido/:id', (req, res) => {	    
-        /*
-        #swagger.tags = ['Pedido']
-        #swagger.description = 'Endpoint para deletar um pedido.'
-        #swagger.parameters['id'] = { description: 'ID do pedido.' }
-        #swagger.security = [{
-            "apiKeyAuth": ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjb2RpZ28iOjYsInRpcG8iOiJGIiwibm9tZSI6IkRFSVNFIFJFTkFUQSBNQVJUSU5TIiwiYXBlbGlkbyI6IkRFSVNFIiwiZGF0YV9uYXNjIjoiMTk4Ni0wOS0yNiIsImVuZGVyZWNvIjoiUlVBIEJFTS1URS1WSS1BU1NPQklBRE9SIiwibnVtZXJvIjoiOTEiLCJjb21wbGVtZW50byI6IkNBU0EiLCJiYWlycm8iOiJDT05KVU5UTyBOT1ZPIENFTlRBVVJPIiwiY2lkYWRlIjoiQVJBUE9OR0FTIiwiZXN0YWRvIjoiUFIiLCJjZXAiOiI4NjcwOS01MzgiLCJ0ZWxlZm9uZSI6IigwMCkwMDAwMC0wMDAwIiwiY2VsdWxhciI6Iig0Myk5OTYxNS0xMjk4IiwiZW1haWwiOiIiLCJjcGYiOiIwNTYuNTY3LjkwOS0wOCIsInJnIjoiOTc2NjM4OTAiLCJjb2RfY2lkYWRlX2liZ2UiOjAsImNvZF9wYWlzX2liZ2UiOiIxMDU4Iiwic2VuaGEiOiIwZDhkOGRjNWIxYWJlMDJmMzFhZDc4YjczNWFhYjQxOTFkMGRjYWQ1YzUyYjc1NGNiNWIxYjE4ZjA2YjA0MGM4IiwiYXRpdm8iOiJTIiwiYWNlc3NvIjoiUyIsInN1cGVydmlzb3IiOiJTIiwiY29taXNzaW9uYWRvIjoiTiIsImRhdGFfY2FkYXN0cm8iOiIyMDE5LTAxLTMwIiwiZGF0YV9hdGl2YWNhbyI6IjIwMTktMDEtMzAiLCJpZGlvbWFfc2lzdGVtYSI6IlBPUlRVR1VFU19CUkFTSUwiLCJjZW50cm9fY3VzdG8iOjAsInNldG9yIjowLCJ0aXBvX3BlZGlkbyI6bnVsbCwiZ3J1cG9fdXN1YXJpb19pZCI6bnVsbCwiZGVwYXJ0YW1lbnRvX2lkIjpudWxsLCJvYnNlcnZhY29lcyI6eyJ0eXBlIjoiQnVmZmVyIiwiZGF0YSI6W119LCJpYXQiOjE2NzMyODQyNjh9.V2lxB9WoaGqQjM0vxMFHAqBT52WDItLYrGVmEGpuxr0'],
-            "tokenApiSax": "4HYoeuqMI2HVuSseV6qxOf46l.ZLcnaifZaJNbjYMuPrGeN6u2R"
-        }]
-        */
-	    
-        return res.status(200).send(false)
-    })
+    
 }

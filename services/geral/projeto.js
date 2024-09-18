@@ -20,3 +20,13 @@ module.exports.list = async function (params) {
 
 	return {total, data}
 }
+
+module.exports.details = async function (params) {
+	try {
+		if(params.codigo != undefined)
+			return await Projeto.findOne({ where: { id_projeto: params.codigo }});
+		return null
+	} catch (erro) {
+		throw erro
+	}
+}

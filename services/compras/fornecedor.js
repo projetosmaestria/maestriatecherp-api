@@ -1,6 +1,54 @@
 const Op = require('sequelize').Op;
 const Fornecedor = require('../../models/compra/fornecedor');
+const FornecedorPrazoEstado = require('../../models/compra/fornecedor_prazo_estado');
 const helper = require('../../utils/helper.util');
+
+async function SalvaPrazoEstado(fornecedor) {
+    let prazos = await FornecedorPrazoEstado.findAll({ where: { id_fornecedor: fornecedor.codigo }})
+
+    // remove prazos antigos
+    for(let x = 0; x < prazos.length; x++)
+    {
+        let prazo = prazos[x].dataValues
+        let encontrou = false
+        for(let y = 0; y < fornecedor.prazo_entrega_estado.length; y++)
+        {
+            let prazo_forn = fornecedor.prazo_entrega_estado[y]
+
+            if(
+                prazo.estado == prazo_forn.estado &&
+                prazo.prazo == prazo_forn.prazo &&
+                prazo.capital_interior == prazo_forn.capital_interior
+            )
+            {
+                encontrou = true
+                break;
+            }
+        }
+
+        if(!encontrou)
+            await FornecedorPrazoEstado.destroy({ where: { id: prazo.id } })
+        
+    }
+
+    // insere novos
+    if(fornecedor.prazo_entrega_estado)
+        for(let i = 0; i < fornecedor.prazo_entrega_estado.length; i++)
+        {
+            let prazo_forn = fornecedor.prazo_entrega_estado[i]
+            prazo_forn.id_fornecedor = fornecedor.codigo
+            console.log(prazo_forn)
+            if(! await FornecedorPrazoEstado.findOne({ where: {
+                id_fornecedor: prazo_forn.id_fornecedor,
+                estado: prazo_forn.estado,
+                prazo: prazo_forn.prazo,
+                capital_interior: prazo_forn.capital_interior
+            }}))
+            {
+                await FornecedorPrazoEstado.create(prazo_forn)
+            }
+        }
+}
 
 module.exports.list = async function(params) {
     try{
@@ -43,7 +91,12 @@ module.exports.list = async function(params) {
 }
 
 module.exports.details = async function(params) {
-	const fornecedor = await Fornecedor.findOne({ where: { codigo: params.codigo }});
+	let fornecedor = await Fornecedor.findOne({ where: { codigo: params.codigo }});
+    if(fornecedor)
+    {
+        fornecedor = fornecedor.dataValues
+        fornecedor.prazo_entrega_estado = await FornecedorPrazoEstado.findAll({ where: { id_fornecedor: fornecedor.codigo }})
+    }
 
     if(params.token_api != undefined)
         if(params.token_api.permitir_todos_fornecedores == 'N'){
@@ -71,9 +124,24 @@ module.exports.create = async function(fornecedor) {
         if (fornecedor.observacoes2 == undefined) fornecedor.observacoes2 = ''
         if (fornecedor.atividade == undefined) fornecedor.atividade = 0
         if (fornecedor.centro_custo == undefined) fornecedor.centro_custo = 0
+        if(fornecedor.cnae == '') fornecedor.cnae = 0
+        if(fornecedor.cliente_copia_id == '') fornecedor.cliente_copia_id = 0
+        if(fornecedor.transportadora_id == '') fornecedor.transportadora_id = 0
+        if(fornecedor.rede_grupo_id == '') fornecedor.rede_grupo_id = 0
+        if(fornecedor.depart_id == '') fornecedor.depart_id = 0
+        if(fornecedor.centro_custo_id == '') fornecedor.centro_custo_id = 0
+        if(fornecedor.projeto_id == '') fornecedor.projeto_id = 0
+        if(fornecedor.atividade_id == '') fornecedor.atividade_id = 0
+        if(fornecedor.forma_pgto_compra_automatica_id == '') fornecedor.forma_pgto_compra_automatica_id = 0
+        if(fornecedor.tipo_pgto_compra_automatica_id == '') fornecedor.tipo_pgto_compra_automatica_id = 0
+        if(fornecedor.prev_entrega_compra_automatica == '') fornecedor.prev_entrega_compra_automatica = 0
+        if(fornecedor.taf == '') fornecedor.taf = 0
+        if(fornecedor.regestadual == '') fornecedor.regestadual = 0
 
 		const fornecedoresSalvo = await Fornecedor.create(fornecedor)
-		
+        fornecedor.codigo = fornecedoresSalvo.dataValues.codigo
+        await SalvaPrazoEstado(fornecedor)
+
         return await this.details(fornecedoresSalvo);
     }catch(erro){
 		throw erro
@@ -88,8 +156,24 @@ module.exports.update = async function(fornecedor) {
 			throw `fornecedor ${id} não encontrado.`
 		}
 
-		delete fornecedor.data_cadastro
+        await SalvaPrazoEstado(fornecedor)
 
+		delete fornecedor.data_cadastro
+        if(fornecedor.cnae == '') fornecedor.cnae = 0
+        if(fornecedor.cliente_copia_id == '') fornecedor.cliente_copia_id = 0
+        if(fornecedor.transportadora_id == '') fornecedor.transportadora_id = 0
+        if(fornecedor.rede_grupo_id == '') fornecedor.rede_grupo_id = 0
+        if(fornecedor.depart_id == '') fornecedor.depart_id = 0
+        if(fornecedor.centro_custo_id == '') fornecedor.centro_custo_id = 0
+        if(fornecedor.projeto_id == '') fornecedor.projeto_id = 0
+        if(fornecedor.atividade_id == '') fornecedor.atividade_id = 0
+        if(fornecedor.forma_pgto_compra_automatica_id == '') fornecedor.forma_pgto_compra_automatica_id = 0
+        if(fornecedor.tipo_pgto_compra_automatica_id == '') fornecedor.tipo_pgto_compra_automatica_id = 0
+        if(fornecedor.prev_entrega_compra_automatica == '') fornecedor.prev_entrega_compra_automatica = 0
+        if(fornecedor.taf == '') fornecedor.taf = 0
+        if(fornecedor.regestadual == '') fornecedor.regestadual = 0
+        
+        
 		return await foundItem.update(fornecedor)
 			.then(async result => {
 				return await result.dataValues;

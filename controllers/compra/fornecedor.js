@@ -21,7 +21,7 @@ module.exports.index = async function(req, res) {
 module.exports.read = async function(req, res) {
 	try{
 		const fornecedor = await FornecedorService.details({ codigo: helper.verificarDecodificarPk(req.params.id), token_api: req.token_api })
-		fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
+		if(fornecedor) fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
 		res.json(fornecedor)
 	}catch(erro){
 		console.log(erro)
@@ -41,7 +41,7 @@ module.exports.create = async function(req, res) {
 }
 
 module.exports.update = async function(req, res) {
-	try{
+	// try{
 		const pReq = req.body;
 		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
 
@@ -50,9 +50,9 @@ module.exports.update = async function(req, res) {
 		fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
 		
 		res.json(fornecedor);
-	}catch(erro){
-		res.status(500).send(erro)
-	}
+	// }catch(erro){
+	// 	res.status(500).send(erro)
+	// }
 }
 
 module.exports.delete = async function(req, res) {

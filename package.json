@@ -28,7 +28,8 @@
     "request": "^2.88.2",
     "sequelize": "^5.22.5",
     "supertest": "^6.3.3",
-    "swagger-autogen": "^2.23.1",
+    "swagger": "^0.7.5",
+    "swagger-autogen": "^2.23.7",
     "swagger-ui-express": "^4.1.4"
   },
   "devDependencies": {

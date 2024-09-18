@@ -2,7 +2,7 @@ const Op = require('sequelize').Op;
 const FormaPgto = require('../../models/financeiro/forma_pagamento');
 const TiporecFpgto = require('../../models/financeiro/tiporec_fpgto');
 const helper = require('../../utils/helper.util');
-const db_principal = require('../../databases/principal');
+const db_principal = require('../../databases/sq_principal');
 const Cliente = require('../../models/geral/cliente');
 const ClienteFormaPagamento = require('../../models/geral/cliente_formas_pagamento');
 
@@ -73,46 +73,36 @@ module.exports.index = async function (req, res) {
 }
 
 module.exports.read = async function (req, res) {
-
 	if (helper.verificarDecodificarPk(req.params.id) != "") {
 
 		var codigo = helper.verificarDecodificarPk(req.params.id);
 		var query = "SELECT CODIGO AS codigo, DESCRICAO AS descricao, DESCONTO AS desconto, ACRESCIMO AS acrescimo, DESC_MAXIMO AS desc_maximo, NUM_PARCELAS AS num_parcelas, INTERVALO AS intervalo, DIAS_ENTRADA as dias_entrada, PRAZO_MEDIO AS prazo_medio, ATIVO AS ativo, DATE_FORMAT(DATA_CADASTRO, '%Y-%m-%d') AS data_cadastro FROM " + process.env.DB_PREFIX + "_publico.cad_fpgt WHERE CODIGO = '" + codigo + "' LIMIT 1";
+		let data_fpgto = await db_principal.query(query)
+		
+		data_fpgto = data_fpgto[0]
+		if (data_fpgto.length == 0) {
+			res.json(null);
+			return null;
+		}
 
-		db_principal.query(query, async function (error, data_fpgto) {
-			if (error) {
-				throw error;
-			}
-			else {
+		data_fpgto[0].codigo = helper.verificarCodificarPk(codigo);
 
-				if (data_fpgto.length == 0) {
-					res.json(null);
-				}
-
-				data_fpgto[0].codigo = helper.verificarCodificarPk(codigo);
-
-				var taxas = [];
-				var query_taxa = "SELECT rec_fpgto.TIPO_REC AS tipo_receb, rec_fpgto.TAXA AS taxa, rec.NOME AS nome_receb, emp.FILIAL AS cod_filial, emp.NOME_REDUZ AS nome_filial FROM " + process.env.DB_PREFIX + "_publico.tiporec_fpgto AS rec_fpgto " +
-					"INNER JOIN " + process.env.DB_PREFIX + "_financeiro.tip_rece AS rec ON rec.CODIGO = rec_fpgto.TIPO_REC " +
-					"INNER JOIN " + process.env.DB_PREFIX + "_principal.empresas AS emp ON emp.FILIAL = rec.FILIAL " +
-					"WHERE rec_fpgto.FORMA_PGTO = '" + codigo + "'";
-				db_principal.query(query_taxa, async function (error, data_taxa) {
-					if (error) {
-						throw error;
-					}
-					else {
-						for (var i = 0; i < data_taxa.length; i++) {
-							var taxa = data_taxa[i];
-							taxa.tipo_receb = helper.verificarCodificarPk(taxa.tipo_receb);
-							taxa.cod_filial = helper.verificarCodificarPk(taxa.cod_filial);
-							taxas.push(taxa);
-						}
-						data_fpgto[0].taxas = taxas;
-						res.json(data_fpgto[0]);
-					}
-				});
-			}
-		});
+		var taxas = [];
+		var query_taxa = "SELECT rec_fpgto.TIPO_REC AS tipo_receb, rec_fpgto.TAXA AS taxa, rec.NOME AS nome_receb, emp.FILIAL AS cod_filial, emp.NOME_REDUZ AS nome_filial FROM " + process.env.DB_PREFIX + "_publico.tiporec_fpgto AS rec_fpgto " +
+			"INNER JOIN " + process.env.DB_PREFIX + "_financeiro.tip_rece AS rec ON rec.CODIGO = rec_fpgto.TIPO_REC " +
+			"INNER JOIN " + process.env.DB_PREFIX + "_principal.empresas AS emp ON emp.FILIAL = rec.FILIAL " +
+			"WHERE rec_fpgto.FORMA_PGTO = '" + codigo + "'";
+		let data_taxa = await db_principal.query(query_taxa)
+		data_taxa = data_taxa[0]
+		
+		for (var i = 0; i < data_taxa.length; i++) {
+			var taxa = data_taxa[i];
+			taxa.tipo_receb = helper.verificarCodificarPk(taxa.tipo_receb);
+			taxa.cod_filial = helper.verificarCodificarPk(taxa.cod_filial);
+			taxas.push(taxa);
+		}
+		data_fpgto[0].taxas = taxas;
+		res.json(data_fpgto[0]);
 
 	} else {
 		res.json(null);
