@@ -30,7 +30,8 @@
     "supertest": "^6.3.3",
     "swagger": "^0.7.5",
     "swagger-autogen": "^2.23.7",
-    "swagger-ui-express": "^4.1.4"
+    "swagger-ui-express": "^4.1.4",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/jest": "^29.2.4"
