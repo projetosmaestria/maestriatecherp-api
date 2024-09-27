@@ -5,21 +5,26 @@ const Colaborador = require('../../models/vendas/colaborador');
 
 module.exports.list = async function(params) {
 	var where = [];
+	
+	console.log(params.usuario.supervisor)
+
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
 		let txt = params.texto
 		
 		if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
 			where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
 		}else{
-			where = helper.buscaTexto(txt, ['nome', 'apelido'])
+			where = helper.buscaTexto(txt, ['descricao', 'cidade', 'uf', 'cep_inicial', 'cep_final'])
 		}
 	}
 	
+	if (params.usuario.supervisor != 'S')
+		where.push({ [Op.and]: { vendedor_id: params.usuario.id }});
+
 	let total = await VendMicrorregiao.count({ where: { ativo: 'S' } })
     let microrregioes = await VendMicrorregiao.findAll(helper.criaCondicaoLista(params, where));
     //let microrregioes = await VendMicrorregiao.findAll();
 
-	console.log(microrregioes)
 	for(let i = 0; i < microrregioes.length; i++)
     {
         microrregioes[i] = microrregioes[i].dataValues

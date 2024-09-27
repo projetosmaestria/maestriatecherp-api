@@ -25,7 +25,15 @@ const Planilha = database.define('tagliari_planilha', {
     bairro: { type: Sequelize.STRING },
     cidade: { type: Sequelize.STRING },
     estado: { type: Sequelize.STRING },
-    cep: { type: Sequelize.STRING },
+    cep: {
+        type: Sequelize.STRING,
+        set(value) {
+            if (value.length == 8)
+                value = value.substring(0,5) + '-' + value.substring(5)
+            
+            this.setDataValue('cep', value);
+        }
+    },
     cel_1: { type: Sequelize.STRING },
     cel_2: { type: Sequelize.STRING },
     cel_3: { type: Sequelize.STRING },

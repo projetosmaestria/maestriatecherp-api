@@ -1,9 +1,12 @@
+const Sequelize = require('sequelize');
 const Op = require('sequelize').Op;
 const http = require('http')
 const formidable = require('formidable');
 const XLSX = require('xlsx')
 const fs = require('fs');
-const Planilha = require("../../models/geral/tagliari_planilha")
+const Planilha = require("../../models/geral/tagliari_planilha");
+const VendMicrorregiao = require('../../models/vendas/vend_microrregiao');
+
 
 module.exports.index = async function (req, res) {
 	if (typeof req.query.offset === 'undefined') {
@@ -43,6 +46,35 @@ module.exports.index = async function (req, res) {
             mes_emplacamentos: { [Op.like]: `%${mes}%` },
         }});
 	}
+
+    if (req.supervisor == 'S')
+    {
+        if (req.query.microrregiao) {
+            const microrregiao = await VendMicrorregiao.findOne({ where: { id: req.query.microrregiao }})
+            if(microrregiao) {
+                where.push({ [Op.and]: { cep: { [Op.gte]: microrregiao.dataValues.cep_inicial.replaceAll('-','') }}});
+                where.push({ [Op.and]: { cep: { [Op.lte]: microrregiao.dataValues.cep_final.replaceAll('-','') }}});
+            }
+        }
+    }
+    else
+    {
+        let where_mr = { vendedor_id: req.userId }
+        if (req.query.microrregiao) where_mr.id = req.query.microrregiao
+        
+        const microrregioes = await VendMicrorregiao.findAll({ where: where_mr})
+        if (microrregioes.length > 0)
+        
+            await microrregioes.map(r=>{
+                where.push({ [Op.or]: [
+                    { [Op.and]: { cep: { [Op.gte]: r.dataValues.cep_inicial.replaceAll('-','') }}},
+                    { [Op.and]: { cep: { [Op.lte]: r.dataValues.cep_final.replaceAll('-','') }}}
+                ]})
+            })
+        
+        else return res.json({ "total": 0, "data": [] });
+        
+    }
 
 	let query = null;
 	if (limit == -1)
@@ -220,4 +252,20 @@ module.exports.download = async (req, res) => {
 
     const stream = fs.createReadStream(filename);         // create read stream
     stream.pipe(res);                                     // send to client
+}
+
+module.exports.meses = async function (req, res) {
+	let result = await Planilha.findAll({
+        attributes: [Sequelize.fn('DISTINCT', Sequelize.col('mes_emplacamentos')) ,'mes_emplacamentos'],
+        order: [['mes_emplacamentos', 'desc']]
+    })
+    
+    let meses = []
+    await result.map(r=>{
+        meses.push(
+            r.dataValues.mes_emplacamentos
+        )
+    })
+    
+	res.json(meses);
 }

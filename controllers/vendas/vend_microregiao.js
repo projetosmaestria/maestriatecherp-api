@@ -5,12 +5,16 @@ module.exports.index = async function(req, res) {
 	try{
 		let params = req.query
 		params.token_api = req.token_api
+		params.usuario = {
+			id: req.userId,
+			supervisor: req.supervisor
+		}
 		
 		const microrregioes = await MicrorregiaoService.list(params)
 		for(let i = 0; i < microrregioes.length; i++){
 			microrregioes[i].codigo = helper.verificarCodificarPk(microrregioes[i].codigo)
 		}
-		res.json({ "total": microrregioes.length, "data": microrregioes })
+		res.json(microrregioes)
 	}catch(erro){
 		console.log(erro)
 		res.status(500).send(erro)
