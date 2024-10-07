@@ -13,7 +13,7 @@ module.exports.list = async function (params) {
 	if (typeof params.id_projeto !== 'undefined' && params.id_projeto != '') {
 		where.push({ [Op.and]: { lig_id_projeto: { [Op.like]: `%${params.id_projeto}%` } } });
 	}
-
+	
 	if (!params.ordem) {
 		params.ordem = { campo: 'id_atividade', ordem: 'desc' }
 	}
@@ -22,4 +22,14 @@ module.exports.list = async function (params) {
 	let total = await Atividade.count();
 
 	return {total, data}
+}
+
+module.exports.details = async function (params) {
+	try {
+		if(params.codigo != undefined)
+			return await Atividade.findOne({ where: { id_atividade: params.codigo }});
+		return null
+	} catch (erro) {
+		throw erro
+	}
 }

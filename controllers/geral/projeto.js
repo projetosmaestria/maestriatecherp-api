@@ -15,7 +15,7 @@ module.exports.index = async function(req, res) {
 module.exports.read = async function (req, res) {
 	try{
 		res.json(
-			await ProjetoService.details({ where: { codigo: helper.verificarDecodificarPk(req.params.id) } })
+			await ProjetoService.details({ codigo: helper.verificarDecodificarPk(req.params.id) })
 		);
 	}catch(erro){
 		res.status(500).send({erro})

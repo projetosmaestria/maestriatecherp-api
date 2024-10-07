@@ -1,6 +1,5 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
-const CentroCusto = require('../financeiro/centro_custo');
 
 const Fornecedor = database.define('cad_forn', {
     codigo: {
@@ -290,6 +289,45 @@ const Fornecedor = database.define('cad_forn', {
         type: Sequelize.INTEGER,
         allowNull: true,
         field: 'REGESTADUAL',
+    },
+    
+
+    // Integração - Banco do Brasil
+    percentual_split: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'PERCENTUAL_SPLIT',
+    },
+    tipo_pagamento_split_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'TIPO_PAGAMENTO_SPLIT_ID',
+    },
+    plano_financeiro_split_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'PLANO_FINANCEIRO_SPLIT_ID',
+    },
+    centro_custo_split_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'CENTRO_CUSTO_SPLIT_ID',
+    },
+    projetoatividade_ct_receb_split: {
+        type: Sequelize.ENUM('S','N'),
+        allowNull: false,
+        default: 'N',
+        field: 'PROJETOATIVIDADE_CT_RECEB_SPLIT',
+    },
+    projeto_split_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'PROJETO_SPLIT_ID',
+    },
+    atividade_split_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'ATIVIDADE_SPLIT_ID',
     },
     
 })

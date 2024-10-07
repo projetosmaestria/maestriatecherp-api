@@ -1,6 +1,8 @@
 const Op = require('sequelize').Op;
 const Fornecedor = require('../../models/compra/fornecedor');
 const FornecedorPrazoEstado = require('../../models/compra/fornecedor_prazo_estado');
+const Marketplace = require('../../models/compra/fornecedor_marketplaces_ids');
+const Mercos = require('../../models/compra/transportadora_mercos');
 const helper = require('../../utils/helper.util');
 
 async function SalvaPrazoEstado(fornecedor) {
@@ -37,7 +39,7 @@ async function SalvaPrazoEstado(fornecedor) {
         {
             let prazo_forn = fornecedor.prazo_entrega_estado[i]
             prazo_forn.id_fornecedor = fornecedor.codigo
-            console.log(prazo_forn)
+            
             if(! await FornecedorPrazoEstado.findOne({ where: {
                 id_fornecedor: prazo_forn.id_fornecedor,
                 estado: prazo_forn.estado,
@@ -46,6 +48,100 @@ async function SalvaPrazoEstado(fornecedor) {
             }}))
             {
                 await FornecedorPrazoEstado.create(prazo_forn)
+            }
+        }
+}
+
+async function SalvaMarketplace(fornecedor){
+    console.log(fornecedor.marketplace)
+    let marketplaces = await Marketplace.findAll({ where: { id_fornecedor: fornecedor.codigo }})
+
+    // remove marketplaces antigos
+    for(let x = 0; x < marketplaces.length; x++)
+    {
+        let marketplace = marketplaces[x].dataValues
+        let encontrou = false
+        for(let y = 0; y < fornecedor.marketplace.length; y++)
+        {
+            let marketplace_forn = fornecedor.marketplace[y]
+
+            if(
+                marketplace.fornecedor_id == marketplace_forn.fornecedor_id &&
+                marketplace.marketplace_id == marketplace_forn.marketplace_id &&
+                marketplace.marketplace == marketplace_forn.marketplace
+            )
+            {
+                encontrou = true
+                break;
+            }
+        }
+
+        if(!encontrou)
+            await Marketplace.destroy({ where: { id: marketplace.id } })
+        
+    }
+
+    // insere novos
+    if(fornecedor.marketplaces)
+        for(let i = 0; i < fornecedor.marketplaces.length; i++)
+        {
+            let marketplace_forn = fornecedor.marketplaces[i]
+            marketplace_forn.id_fornecedor = fornecedor.codigo
+            
+            if(! await Marketplace.findOne({ where: {
+                fornecedor_id: marketplace_forn.fornecedor_id,
+                marketplace_id: marketplace_forn.marketplace_id,
+                marketplace: marketplace_forn.marketplace
+            }}))
+            {
+                await Marketplace.create(marketplace_forn)
+            }
+        }
+}
+
+async function SalvaMercos(fornecedor){
+    console.log(fornecedor.transportadora_mercos)
+    let mercos = await Mercos.findAll({ where: { id_fornecedor: fornecedor.codigo }})
+
+    // remove mercos antigos
+    for(let x = 0; x < mercos.length; x++)
+    {
+        let merc = mercos[x].dataValues
+        let encontrou = false
+        for(let y = 0; y < fornecedor.transportadora_mercos.length; y++)
+        {
+            let mercos_forn = fornecedor.transportadora_mercos[y]
+
+            if(
+                merc.filial == mercos_forn.filial &&
+                merc.fornecedor_id == mercos_forn.fornecedor_id &&
+                merc.mercos_id == mercos_forn.mercos_id
+            )
+            {
+                encontrou = true
+                break;
+            }
+        }
+
+        if(!encontrou)
+            await Mercos.destroy({ where: { id: merc.id } })
+        
+    }
+
+    // insere novos
+    if(fornecedor.transportadora_mercos)
+        for(let i = 0; i < fornecedor.transportadora_mercos.length; i++)
+        {
+            let mercos_forn = fornecedor.transportadora_mercos[i]
+            mercos_forn.id_fornecedor = fornecedor.codigo
+            
+            if(! await Marketplace.findOne({ where: {
+                filial: mercos_forn.filial,
+                fornecedor_id: mercos_forn.fornecedor_id,
+                mercos_id: mercos_forn.mercos_id
+            }}))
+            {
+                await Marketplace.create(mercos_forn)
             }
         }
 }
@@ -141,6 +237,8 @@ module.exports.create = async function(fornecedor) {
 		const fornecedoresSalvo = await Fornecedor.create(fornecedor)
         fornecedor.codigo = fornecedoresSalvo.dataValues.codigo
         await SalvaPrazoEstado(fornecedor)
+        // await SalvaMarketplace(fornecedor)
+        // await SalvaMercos(fornecedor)
 
         return await this.details(fornecedoresSalvo);
     }catch(erro){
@@ -157,6 +255,8 @@ module.exports.update = async function(fornecedor) {
 		}
 
         await SalvaPrazoEstado(fornecedor)
+        // await SalvaMarketplace(fornecedor)
+        // await SalvaMercos(fornecedor)
 
 		delete fornecedor.data_cadastro
         if(fornecedor.cnae == '') fornecedor.cnae = 0
@@ -172,6 +272,13 @@ module.exports.update = async function(fornecedor) {
         if(fornecedor.prev_entrega_compra_automatica == '') fornecedor.prev_entrega_compra_automatica = 0
         if(fornecedor.taf == '') fornecedor.taf = 0
         if(fornecedor.regestadual == '') fornecedor.regestadual = 0
+
+        if(fornecedor.percentual_split == '') fornecedor.percentual_split = 0
+        if(fornecedor.tipo_pagamento_split_id == '') fornecedor.tipo_pagamento_split_id = 0
+        if(fornecedor.plano_financeiro_split_id == '') fornecedor.plano_financeiro_split_id = 0
+        if(fornecedor.centro_custo_split_id == '') fornecedor.centro_custo_split_id = 0
+        if(fornecedor.projeto_split_id == '') fornecedor.projeto_split_id = 0
+        if(fornecedor.atividade_split_id == '') fornecedor.atividade_split_id = 0
         
         
 		return await foundItem.update(fornecedor)

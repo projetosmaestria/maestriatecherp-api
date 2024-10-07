@@ -6,8 +6,6 @@ const Colaborador = require('../../models/vendas/colaborador');
 module.exports.list = async function(params) {
 	var where = [];
 	
-	console.log(params.usuario.supervisor)
-
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
 		let txt = params.texto
 		
@@ -24,14 +22,14 @@ module.exports.list = async function(params) {
 	let total = await VendMicrorregiao.count({ where: { ativo: 'S' } })
     let microrregioes = await VendMicrorregiao.findAll(helper.criaCondicaoLista(params, where));
     //let microrregioes = await VendMicrorregiao.findAll();
-
+	
 	for(let i = 0; i < microrregioes.length; i++)
     {
         microrregioes[i] = microrregioes[i].dataValues
         const vendedor = await Colaborador.findOne({ where: { codigo: microrregioes[i].vendedor_id }})
 		if(vendedor) microrregioes[i].vendedor = vendedor.dataValues
     }
-
+	
 	return {total, data: microrregioes}
 }
 
