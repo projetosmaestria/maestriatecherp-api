@@ -45,8 +45,8 @@ module.exports = function (app) {
     app.use('/servico', require('./routes/compra/servico'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tab_preco_cliente', require('./routes/compra/tabela_preco_cliente'));
-    app.use('/transportadora_mercos', require('./routes/compra/transportadora_mercos'));
-    app.use('/fornecedor_marketplaces_ids', require('./routes/compra/fornecedor_marketplaces_ids'));
+    // app.use('/transportadora_mercos', require('./routes/compra/transportadora_mercos'));
+    // app.use('/fornecedor_marketplaces_ids', require('./routes/compra/fornecedor_marketplaces_ids'));
     
     //vendas
     app.use('/colaborador', require('./routes/vendas/colaborador'));

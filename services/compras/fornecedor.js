@@ -53,8 +53,7 @@ async function SalvaPrazoEstado(fornecedor) {
 }
 
 async function SalvaMarketplace(fornecedor){
-    console.log(fornecedor.marketplace)
-    let marketplaces = await Marketplace.findAll({ where: { id_fornecedor: fornecedor.codigo }})
+    let marketplaces = await Marketplace.findAll({ where: { fornecedor_id: fornecedor.codigo }})
 
     // remove marketplaces antigos
     for(let x = 0; x < marketplaces.length; x++)
@@ -86,7 +85,7 @@ async function SalvaMarketplace(fornecedor){
         for(let i = 0; i < fornecedor.marketplaces.length; i++)
         {
             let marketplace_forn = fornecedor.marketplaces[i]
-            marketplace_forn.id_fornecedor = fornecedor.codigo
+            marketplace_forn.fornecedor_id = fornecedor.codigo
             
             if(! await Marketplace.findOne({ where: {
                 fornecedor_id: marketplace_forn.fornecedor_id,
@@ -100,9 +99,8 @@ async function SalvaMarketplace(fornecedor){
 }
 
 async function SalvaMercos(fornecedor){
-    console.log(fornecedor.transportadora_mercos)
-    let mercos = await Mercos.findAll({ where: { id_fornecedor: fornecedor.codigo }})
-
+    let mercos = await Mercos.findAll({ where: { fornecedor_id: fornecedor.codigo }})
+    
     // remove mercos antigos
     for(let x = 0; x < mercos.length; x++)
     {
@@ -127,21 +125,21 @@ async function SalvaMercos(fornecedor){
             await Mercos.destroy({ where: { id: merc.id } })
         
     }
-
+    
     // insere novos
     if(fornecedor.transportadora_mercos)
         for(let i = 0; i < fornecedor.transportadora_mercos.length; i++)
         {
             let mercos_forn = fornecedor.transportadora_mercos[i]
-            mercos_forn.id_fornecedor = fornecedor.codigo
+            mercos_forn.fornecedor_id = fornecedor.codigo
             
-            if(! await Marketplace.findOne({ where: {
+            if(! await Mercos.findOne({ where: {
                 filial: mercos_forn.filial,
                 fornecedor_id: mercos_forn.fornecedor_id,
                 mercos_id: mercos_forn.mercos_id
             }}))
             {
-                await Marketplace.create(mercos_forn)
+                await Mercos.create(mercos_forn)
             }
         }
 }
@@ -192,6 +190,8 @@ module.exports.details = async function(params) {
     {
         fornecedor = fornecedor.dataValues
         fornecedor.prazo_entrega_estado = await FornecedorPrazoEstado.findAll({ where: { id_fornecedor: fornecedor.codigo }})
+        fornecedor.marketplace = await Marketplace.findAll({ where: { fornecedor_id: fornecedor.codigo }})
+        fornecedor.transportadora_mercos = await Mercos.findAll({ where: { fornecedor_id: fornecedor.codigo }})
     }
 
     if(params.token_api != undefined)
@@ -233,12 +233,20 @@ module.exports.create = async function(fornecedor) {
         if(fornecedor.prev_entrega_compra_automatica == '') fornecedor.prev_entrega_compra_automatica = 0
         if(fornecedor.taf == '') fornecedor.taf = 0
         if(fornecedor.regestadual == '') fornecedor.regestadual = 0
-
+        if(fornecedor.percentual_split == '') fornecedor.percentual_split = 0
+        if(fornecedor.tipo_pagamento_split_id == '') fornecedor.tipo_pagamento_split_id = 0
+        if(fornecedor.plano_financeiro_split_id == '') fornecedor.plano_financeiro_split_id = 0
+        if(fornecedor.centro_custo_split_id == '') fornecedor.centro_custo_split_id = 0
+        if(fornecedor.projetoatividade_ct_receb_split == '') fornecedor.projetoatividade_ct_receb_split = 0
+        if(fornecedor.projeto_split_id == '') fornecedor.projeto_split_id = 0
+        if(fornecedor.atividade_split_id == '') fornecedor.atividade_split_id = 0
+        
 		const fornecedoresSalvo = await Fornecedor.create(fornecedor)
         fornecedor.codigo = fornecedoresSalvo.dataValues.codigo
+
         await SalvaPrazoEstado(fornecedor)
-        // await SalvaMarketplace(fornecedor)
-        // await SalvaMercos(fornecedor)
+        await SalvaMarketplace(fornecedor)
+        await SalvaMercos(fornecedor)
 
         return await this.details(fornecedoresSalvo);
     }catch(erro){
@@ -255,8 +263,8 @@ module.exports.update = async function(fornecedor) {
 		}
 
         await SalvaPrazoEstado(fornecedor)
-        // await SalvaMarketplace(fornecedor)
-        // await SalvaMercos(fornecedor)
+        await SalvaMarketplace(fornecedor)
+        await SalvaMercos(fornecedor)
 
 		delete fornecedor.data_cadastro
         if(fornecedor.cnae == '') fornecedor.cnae = 0

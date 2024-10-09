@@ -50,7 +50,9 @@ module.exports.details = async function(params) {
 
 		if(empresa != null){	
 			empresa = empresa.dataValues
-			empresa.parametro_campos = await ParametroCampos.findAll({ where: {id_empresa: empresa.codigo }, order: [['modulo', 'asc'], ['id', 'asc']]})
+			try {
+				empresa.parametro_campos = await ParametroCampos.findAll({ where: {id_empresa: empresa.codigo }, order: [['modulo', 'asc'], ['id', 'asc']]})
+			}catch{}
 
 			if(params.token_api.permitir_todas_empresas == 'N'){
 				for(let i = 0; i < params.token_api.empresas; i++){
