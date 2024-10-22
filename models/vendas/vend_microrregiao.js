@@ -19,26 +19,26 @@ const VendMicrorregiao = database.define('vend_microrregiao', {
         allowNull: false,
         field: 'DESCRICAO'
     },
-    cidade: {
-        type: Sequelize.STRING,
-        allowNull: false,
-        field: 'CIDADE'
-    },
-    estado: {
-        type: Sequelize.STRING,
-        allowNull: false,
-        field: 'UF'
-    },
-    cep_inicial: {
-        type: Sequelize.STRING,
-        allowNull: false,
-        field: 'CEP_INICIAL'
-    },
-    cep_final: {
-        type: Sequelize.STRING,
-        allowNull: false,
-        field: 'CEP_FINAL'
-    },
+    // cidade: {
+    //     type: Sequelize.STRING,
+    //     allowNull: false,
+    //     field: 'CIDADE'
+    // },
+    // estado: {
+    //     type: Sequelize.STRING,
+    //     allowNull: false,
+    //     field: 'UF'
+    // },
+    // cep_inicial: {
+    //     type: Sequelize.STRING,
+    //     allowNull: false,
+    //     field: 'CEP_INICIAL'
+    // },
+    // cep_final: {
+    //     type: Sequelize.STRING,
+    //     allowNull: false,
+    //     field: 'CEP_FINAL'
+    // },
     data_cadastro: {
         type: Sequelize.DATEONLY,
         allowNull: false,

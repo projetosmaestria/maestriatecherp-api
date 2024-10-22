@@ -40,15 +40,7 @@ module.exports.read = async function (req, res) {
 
 module.exports.create = async function (req, res) {
 	try{
-		req.body.vendedor_id = helper.verificarDecodificarPk(req.body.vendedor_id)
-
-		const cliente = await ClienteService.create(req.body);
-		
-		cliente.codigo = helper.verificarCodificarPk(cliente.codigo)
-		cliente.vendedor.codigo = helper.verificarCodificarPk(cliente.vendedor.codigo)
-		cliente.vendedor_id = helper.verificarCodificarPk(cliente.vendedor_id)
-		
-		res.json(cliente);
+		res.json(await ClienteService.create(req.body));
 	}catch(erro){
 		res.status(500).send(erro)
 	}
@@ -62,7 +54,7 @@ module.exports.update = async function (req, res) {
 		let cliente = await ClienteService.update(pReq)
 		
 		cliente.codigo = helper.verificarCodificarPk(cliente.codigo)
-		cliente.vendedor.codigo = helper.verificarCodificarPk(cliente.vendedor.codigo)
+		//cliente.vendedor.codigo = helper.verificarCodificarPk(cliente.vendedor.codigo)
 		cliente.vendedor_id = helper.verificarCodificarPk(cliente.vendedor_id)
 		
 		res.json(cliente);

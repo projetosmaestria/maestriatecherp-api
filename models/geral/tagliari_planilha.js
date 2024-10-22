@@ -26,6 +26,8 @@ const Planilha = database.define('tagliari_planilha', {
     cidade: { type: Sequelize.STRING },
     estado: { type: Sequelize.STRING },
     situacao: { type: Sequelize.INTEGER },
+    subgrupo_id: { type: Sequelize.INTEGER },
+    subregiao_id: { type: Sequelize.INTEGER },
     cep: {
         type: Sequelize.STRING,
         set(value) {

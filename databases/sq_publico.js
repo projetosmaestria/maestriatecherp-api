@@ -7,6 +7,7 @@ const sequelize = new Sequelize(
         dialect: 'mysql', 
         logging: false,
         host: process.env.DB_HOST, 
+        port: process.env.DB_PORT,
         define: { 
             timestamps: false, 
             freezeTableName: true 

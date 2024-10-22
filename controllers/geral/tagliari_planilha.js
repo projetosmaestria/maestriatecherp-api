@@ -1,200 +1,44 @@
 const Sequelize = require('sequelize');
-const Op = require('sequelize').Op;
 const http = require('http')
 const formidable = require('formidable');
 const XLSX = require('xlsx')
 const fs = require('fs');
 const Planilha = require("../../models/geral/tagliari_planilha");
-const VendMicrorregiao = require('../../models/vendas/vend_microrregiao');
+
+const TaglariPlanilhaService = require('../../services/geral/tagliari_planilha')
 
 
 module.exports.index = async function (req, res) {
-	if (typeof req.query.offset === 'undefined') {
-		var offset = 0;
-	} else {
-		var offset = parseInt(req.query.offset);
-	}
-	if (typeof req.query.limit === 'undefined') {
-		var limit = 100;
-	} else {
-		var limit = parseInt(req.query.limit);
-	}
+    let params = req.query
+    params.supervisor = req.supervisor
 
-	var campo = "mes_emplacamentos";
-	var ordem = "desc";
-	if (typeof req.query.ordem !== 'undefined') {
-		var req_ordem = JSON.parse(req.query.ordem);
-		if (typeof req_ordem[0].campo !== 'undefined') {
-			campo = req_ordem[0].campo;
-		}
-		if (typeof req_ordem[0].ordem !== 'undefined') {
-			var ordem = req_ordem[0].ordem;
-		}
-	}
-
-	var where = [];
-	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-        let mes = req.query.texto.split('/')
-        mes = mes[1] + '-' + mes[0] + '-01'
-		where.push({ [Op.or]: {
-            chassi: { [Op.like]: `%${req.query.texto}%` },
-            placa: { [Op.like]: `%${req.query.texto}%` },
-            produto: { [Op.like]: `%${req.query.texto}%` },
-            proprietario: { [Op.like]: `%${req.query.texto}%` },
-            cidade: { [Op.like]: `%${req.query.texto}%` },
-            estado: { [Op.like]: `%${req.query.texto}%` },
-            mes_emplacamentos: { [Op.like]: `%${mes}%` },
-        }});
-	}
-
-    if (req.supervisor == 'S')
-    {
-        if (req.query.microrregiao) {
-            const microrregiao = await VendMicrorregiao.findOne({ where: { id: req.query.microrregiao }})
-            if(microrregiao) {
-                where.push({ [Op.and]: { cep: { [Op.gte]: microrregiao.dataValues.cep_inicial.replaceAll('-','') }}});
-                where.push({ [Op.and]: { cep: { [Op.lte]: microrregiao.dataValues.cep_final.replaceAll('-','') }}});
-            }
-        }
-    }
-    else
-    {
-        let where_mr = { vendedor_id: req.userId }
-        if (req.query.microrregiao) where_mr.id = req.query.microrregiao
-        
-        const microrregioes = await VendMicrorregiao.findAll({ where: where_mr})
-        if (microrregioes.length > 0)
-        
-            await microrregioes.map(r=>{
-                where.push({ [Op.or]: [
-                    { [Op.and]: { cep: { [Op.gte]: r.dataValues.cep_inicial.replaceAll('-','') }}},
-                    { [Op.and]: { cep: { [Op.lte]: r.dataValues.cep_final.replaceAll('-','') }}}
-                ]})
-            })
-        
-        else return res.json({ "total": 0, "data": [] });
-        
-    }
-
-	let query = null;
-	if (limit == -1)
-		query = { where: where, order: [[campo, ordem]] }
-	else
-		query = { where: where, offset: offset, limit: limit, order: [[campo, ordem]] }
-
-	res.json({ 
-        "total": await Planilha.count({ where }),
-        "data": await Planilha.findAll(query)
-    });
+	res.json(await TaglariPlanilhaService.list(params));
 }
 
 module.exports.read = async function (req, res) {
 	res.json(
-        await Planilha.findOne({ where: { chassi: req.params.id } })
+        await TaglariPlanilhaService.detail(req.params.id)
     );
 }
 
 module.exports.update = async (req, res) => {
-	const id = req.params.id;
-
-	const foundItem = await Planilha.findOne({ where: { chassi: id } });
-	if (!foundItem) {
-		res.send({
-			message: `Planilha ${id} não encontrada.`
-		});
-	}
-
-	await foundItem.update(req.body)
-		.then(num => {
-			if (num) {
-				res.send({
-					message: `Planilha ${id} atualizada.`
-				});
-			} else {
-				res.send({
-					message: `Planilha ${id} não foi encontrado ou algum dado não pôde ser alterada!`
-				});
-			}
-		})
-		.catch(err => {
-			res.status(500).send({
-				message: "Erro na atualização da planilha " + id
-			});
-		});
-
+    try {
+        res.json(await TaglariPlanilhaService.update(req.body))
+    }
+    catch(err) {
+        res.status(500).send({
+            message: err.message
+        });
+    }
 };
 
 module.exports.upload = async (req, res) => {
-    var form = new formidable.IncomingForm();
-    form.parse(req, async (err, fields, files) => {
-        var workbook = XLSX.readFile(files.planilha.filepath);
-        var sheet_name_list = workbook.SheetNames;
-        var xlData = XLSX.utils.sheet_to_json(workbook.Sheets[sheet_name_list[1]]);
-
-        let lista = []
-        for(let i = 0; i < xlData.length; i++)
-        {
-            let item = xlData[i]
-
-            var utc_days  = Math.floor(item['MÊS EMPLACAMENTOS'] - 25569);
-            var utc_value = utc_days * 86400;                                        
-            var date_info = new Date(utc_value * 1000);
-            let mes_emplacamentos = date_info.toJSON().split('T')[0]
-            
-            const plan = await Planilha.findOne({ where: { chassi: item.CHASSI }})
-            if (!plan) {
-
-                lista.push({
-                    codigo_municipio: item['CODIGO MUNICIPIO'],
-                    mes_emplacamentos,
-                    regiao: item.REGIAO,
-                    regiao_estado: item.ESTADO,
-                    municipio: item.MUNICIPIO,
-                    fabricante: item.FABRICANTE,
-                    produto: item.PRODUTO,
-                    familia_produtos: item['FAMÍLIA DE PRODUTOS'],
-                    tipo_veiculo: item['TIPO VEICULO'],
-                    chassi: item.CHASSI,
-                    placa: item.PLACA,
-                    quant: item.QUANT,
-                    distribuidores: item.DISTRIBUIDORES,
-                    marca_modelo: item['MARCA/MODELO'],
-                    documento: item['DOCUMENTO '],
-                    proprietario: item['PROPRIETÁRIO'],
-                    motivo_vendas_perdidas: item['MOTIVO VENDAS PERDIDAS'],
-                    observacoes: item['OBSERVAÇÕES'],
-                    atividade_economica: item['Atividade Economica'],
-                    endereco: item['ENDEREÇO'],
-                    bairro: item.BAIRRO,
-                    cidade: item.CIDADE,
-                    estado: item.ESTADO,
-                    cep: item.CEP,
-                    cel_1: item['CEL 1'],
-                    cel_2: item['CEL 2'],
-                    cel_3: item['CEL 3'],
-                    email_1: item['EMAIL 1'],
-                    email_2: item['EMAIL 2'],
-                    tel_1: item['TEL 1'],
-                    tel_2: item['TEL 2'],
-                    tel_3: item['TEL 3'],
-                    tel_4: item['TEL 4'],
-                    tel_5: item['TEL 5'],
-                })
-            }
-        }
-
-        await Planilha.bulkCreate(lista)
-            .then(function (result) {
-                res.json({
-                    message: "Arquivo processado com sucesso"
-                })
-            })
-            .catch(function (err) {
-                console.log(err)
-                res.status(400).json({ message: err.message });
-            });
-        
-    })
+    try {
+        res.json(await TaglariPlanilhaService.upload(req));
+    }
+    catch(err) {
+        res.status(500).json({ message: err.message });
+    }
 }
 
 module.exports.download = async (req, res) => {

@@ -1,5 +1,9 @@
 const Op = require('sequelize').Op;
 const Cliente = require('../../models/geral/cliente');
+const ClienteTiposRecebimento = require('../../models/geral/cliente_tipos_recebimento');
+const ClienteFormaPagamento = require('../../models/geral/cliente_formas_pagamento');
+const ClienteSubregiao = require('../../models/geral/cliente_subregiao');
+const ClienteContato = require('../../models/geral/cliente_contato');
 const RedeGrupo = require('../../models/geral/rede_grupo');
 const Vendedor = require('../../models/vendas/colaborador');
 const Setor = require('../../models/compra/setor');
@@ -9,8 +13,6 @@ const Fornecedor = require("../../models/compra/fornecedor")
 const FormaPagamento = require("../../models/financeiro/forma_pagamento")
 const TipoRecebimento = require("../../models/financeiro/tipo_recebimento")
 const helper = require('../../utils/helper.util');
-const ClienteTiposRecebimento = require('../../models/geral/cliente_tipos_recebimento');
-const ClienteFormaPagamento = require('../../models/geral/cliente_formas_pagamento');
 
 async function TabelaPrecos(codigo){
 	let ids = []
@@ -36,6 +38,105 @@ async function TabelaPrecos(codigo){
 	}
 
 	return tabelas
+}
+
+async function Subregioes(cliente) {
+	let subregioes = await ClienteSubregiao.findAll({ where: { cliente_id: cliente.codigo }})
+	
+	// remove subregiões antigas
+	if (subregioes)
+	{
+		for(let x = 0; x < subregioes.length; x++)
+		{
+			let subregiao = subregioes[x].dataValues
+			let encontrou = false
+			for(let y = 0; y < cliente.subregioes.length; y++)
+			{
+				let subregiao_forn = cliente.subregioes[y]
+
+				if( subregiao.subregiao_id == subregiao_forn.subregiao_id )
+				{
+					encontrou = true
+					break;
+				}
+			}
+
+			if(!encontrou)
+				await ClienteSubregiao.destroy({ where: { codigo: subregiao.codigo } })
+			
+		}
+	}
+	
+	// insere novas
+	if(cliente.subregioes)
+		for(let i = 0; i < cliente.subregioes.length; i++)
+		{
+			let subregiao_forn = cliente.subregioes[i]
+			subregiao_forn.cliente_id = cliente.codigo
+			
+			if(! await ClienteSubregiao.findOne({ where: {
+				cliente_id: subregiao_forn.cliente_id,
+				subregiao_id: subregiao_forn.subregiao_id
+			}}))
+			{
+				await ClienteSubregiao.create(subregiao_forn)
+			}
+		}
+}
+
+async function Contato(cliente) {
+	let contatos = await ClienteContato.findAll({ where: { cliente_id: cliente.codigo }})
+	
+	// remove contatos antigas
+	if (contatos)
+	{
+		for(let x = 0; x < contatos.length; x++)
+		{
+			let contato = contatos[x].dataValues
+			let encontrou = false
+			for(let y = 0; y < cliente.contatos.length; y++)
+			{
+				let contato_forn = cliente.contatos[y]
+
+				if( contato.codigo == contato_forn.codigo )
+				{
+					encontrou = true
+					break;
+				}
+			}
+
+			if(!encontrou)
+				await ClienteContato.destroy({ where: { codigo: contato.codigo } })
+			
+		}
+	}
+	
+	// insere novas
+	if(cliente.contatos)
+		for(let i = 0; i < cliente.contatos.length; i++)
+		{
+			let contato_forn = cliente.contatos[i]
+			contato_forn.cliente_id = cliente.codigo
+			
+			let contato = await ClienteContato.findOne({ where: {
+				cliente_id: contato_forn.cliente_id,
+				codigo: contato_forn.codigo
+			}})
+			
+			if(contato)
+			{
+				if (
+					contato.nome != contato_forn.nome ||
+					contato.telefone != contato_forn.telefone ||
+					contato.email != contato_forn.email ||
+					contato.observacoes != contato_forn.observacoes
+				)
+					await contato.update(contato_forn)
+			}
+			else
+				await ClienteContato.create(contato_forn)
+
+		}
 }
 
 module.exports.list = async function(params) {
@@ -76,7 +177,7 @@ module.exports.list = async function(params) {
 }
 
 module.exports.details = async function(params) {
-	try{
+	// try{
 		let cliente = await Cliente.findOne({ where: { codigo: params.codigo }});
 		if(cliente != null){
 			cliente = cliente.dataValues
@@ -112,40 +213,49 @@ module.exports.details = async function(params) {
 			/*if (cfp) {
 				cliente.forma_pagamento = await FormaPagamento.findOne({ where: { codigo: cfp.forma_pagamento_id, ativo: 'S' } })
 			}*/
+
+			cliente.subregioes = await ClienteSubregiao.findAll({ where: {cliente_id: cliente.codigo}})
+			cliente.contatos = await ClienteContato.findAll({ where: {cliente_id: cliente.codigo}})
 		}
 		return cliente
-	}catch(erro){
-		throw erro
-	}
+	// }catch(erro){
+	// 	throw erro
+	// }
 }
 
 module.exports.create = async function(cliente) {
-	try{
+	// try{
     	let datetime = new Date().toISOString().split('T')
 		let data = datetime[0];
 		let hora = datetime[1].split('.')[0];
 		
 		cliente.data_cadastro = data
 		cliente.hora_cadastro = hora
-
+		
 		const clienteSalvo = await Cliente.create(cliente)
 		
 		cliente.codigo = clienteSalvo.codigo
 		
+		await Subregioes(cliente)
+		await Contato(cliente)
+
 		return await this.details(clienteSalvo);
-	}catch(erro){
-		throw erro
-	}
+	// }catch(erro){
+	// 	throw erro
+	// }
 }
 
 module.exports.update = async function(cliente) {
-	try{
+	// try{
 		const foundItem = await Cliente.findOne({ where: { codigo: cliente.codigo } });
 		
 		if (!foundItem) {
 			throw `Cliente ${id} não encontrado.`
 		}
 		
+		await Subregioes(cliente)
+		await Contato(cliente)
+
 		return await foundItem.update(cliente)
 			.then(async result => {
 				return await result.dataValues;
@@ -153,9 +263,9 @@ module.exports.update = async function(cliente) {
 			.catch(err => {
 				throw err
 			});
-	}catch(erro){
-		throw erro
-	}
+	// }catch(erro){
+	// 	throw erro
+	// }
 }
 
 module.exports.delete = async function(ids) {

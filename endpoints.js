@@ -19,6 +19,8 @@ module.exports = function (app) {
     app.use('/grade', require('./routes/geral/grade'));
     app.use('/projeto', require('./routes/geral/projeto'));
     app.use('/projeto_atividade', require('./routes/geral/projeto_atividade'));
+    app.use('/regiao', require('./routes/geral/regiao'));
+    app.use('/subregiao', require('./routes/geral/subregiao'));
     app.use('/tagliari_planilha', require('./routes/geral/tagliari_planilha'));
     
     //financeiro

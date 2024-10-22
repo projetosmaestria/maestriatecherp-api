@@ -116,7 +116,9 @@ function criaCondicaoLista(params, where = []){
 				ordem = params.ordem[0].ordem
 			}
 		}
-	}catch{}
+	}catch(err){
+		throw err
+	}
 
 	if (limit == -1) {
         return { where: where, order: [[campo, ordem]] }

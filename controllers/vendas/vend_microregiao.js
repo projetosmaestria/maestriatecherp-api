@@ -46,7 +46,7 @@ module.exports.create = async function(req, res) {
 }
 
 module.exports.update = async function(req, res) {
-	try{
+	// try{
 		const pReq = req.body;
 		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
 
@@ -55,9 +55,9 @@ module.exports.update = async function(req, res) {
 		microrregiao.codigo = helper.verificarCodificarPk(microrregiao.codigo)
 		
 		res.json(microrregiao);
-	}catch(erro){
-		res.status(500).send(erro)
-	}
+	// }catch(erro){
+	// 	res.status(500).send(erro)
+	// }
 }
 
 module.exports.delete = async function(req, res) {

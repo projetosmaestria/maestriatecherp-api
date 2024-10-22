@@ -35,6 +35,11 @@ const Cliente = database.define('cad_clie', {
         allowNull: false,
         field: 'CPF'
     },
+    rg: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'RG'
+    },
     email: {
         type: Sequelize.STRING,
         allowNull: false,

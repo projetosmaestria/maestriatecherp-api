@@ -1,7 +1,52 @@
 const Op = require('sequelize').Op;
 const helper = require('../../utils/helper.util');
 const VendMicrorregiao = require('../../models/vendas/vend_microrregiao');
+const VendMicrorregiaoCidade = require('../../models/vendas/vend_microrregiao_cidade');
 const Colaborador = require('../../models/vendas/colaborador');
+
+async function Cidades(microrregiao) {
+	let cidades = await VendMicrorregiaoCidade.findAll({ where: { vend_microrregiao_id: microrregiao.codigo }})
+	console.log(cidades)
+	// remove cidades antigas
+	if (cidades)
+	{
+		for(let x = 0; x < cidades.length; x++)
+		{
+			let cidade = cidades[x].dataValues
+			let encontrou = false
+			for(let y = 0; y < microrregiao.cidades.length; y++)
+			{
+				let cidade_forn = microrregiao.cidades[y]
+
+				if( cidade.ibge == cidade_forn.ibge )
+				{
+					encontrou = true
+					break;
+				}
+			}
+
+			if(!encontrou)
+				await VendMicrorregiaoCidade.destroy({ where: { id: cidade.id } })
+			
+		}
+	}
+	
+	// insere novas
+	if(microrregiao.cidades)
+		for(let i = 0; i < microrregiao.cidades.length; i++)
+		{
+			let cidade_forn = microrregiao.cidades[i]
+			cidade_forn.vend_microrregiao_id = microrregiao.codigo
+			
+			if(! await VendMicrorregiaoCidade.findOne({ where: {
+				vend_microrregiao_id: cidade_forn.vend_microrregiao_id,
+				ibge: cidade_forn.ibge
+			}}))
+			{
+				await VendMicrorregiaoCidade.create(cidade_forn)
+			}
+		}
+}
 
 module.exports.list = async function(params) {
 	var where = [];
@@ -26,8 +71,11 @@ module.exports.list = async function(params) {
 	for(let i = 0; i < microrregioes.length; i++)
     {
         microrregioes[i] = microrregioes[i].dataValues
+
         const vendedor = await Colaborador.findOne({ where: { codigo: microrregioes[i].vendedor_id }})
 		if(vendedor) microrregioes[i].vendedor = vendedor.dataValues
+		
+        microrregioes[i].cidades = await VendMicrorregiaoCidade.findAll({ where: { vend_microrregiao_id: microrregioes[i].codigo }})
     }
 	
 	return {total, data: microrregioes}
@@ -40,8 +88,9 @@ module.exports.details = async function(params) {
     {
         microrregiao = microrregiao.dataValues
         microrregiao.vendedor = await Colaborador.findOne({ where: { codigo: microrregiao.vendedor_id }})
+		microrregiao.cidades = await VendMicrorregiaoCidade.findAll({ where: { vend_microrregiao_id: microrregiao.codigo }})
     }
-
+	
     return microrregiao
 }
 
@@ -53,7 +102,10 @@ module.exports.create = async function(microrregiao) {
 		microrregiao.data_cadastro = data
 
 		const microrregiaoSalvo = await VendMicrorregiao.create(microrregiao)
-		
+		microrregiao.codigo = microrregiaoSalvo.codigo
+
+		await Cidades(microrregiao)
+
         return await this.details(microrregiaoSalvo);
     }catch(erro){
         throw erro
@@ -61,7 +113,7 @@ module.exports.create = async function(microrregiao) {
 }
 
 module.exports.update = async function(microrregiao) {
-	try{
+	// try{
 		const foundItem = await VendMicrorregiao.findOne({ where: { codigo: microrregiao.codigo } });
 		
 		if (!foundItem) {
@@ -69,7 +121,9 @@ module.exports.update = async function(microrregiao) {
 		}
 
 		delete microrregiao.data_cadastro
-
+		
+		await Cidades(microrregiao)
+		
 		return await foundItem.update(microrregiao)
 			.then(async result => {
 				return await result.dataValues;
@@ -77,13 +131,18 @@ module.exports.update = async function(microrregiao) {
 			.catch(err => {
 				throw err
 			});
-	}catch(erro){
-		throw erro
-	}
+	// }catch(erro){
+	// 	throw erro
+	// }
 }
 
 module.exports.delete = async function(ids) {
 	try{
+		let cidades = await VendMicrorregiaoCidade.findOne({ where: { vend_microrregiao_id: microrregiao.codigo }})
+		await cidades.map(c=>{
+			VendMicrorregiaoCidade.destroy(c.dataValues.id)
+		})
+
 	    await VendMicrorregiao.destroy({ where: { codigo: { [Op.in]: ids } }})
 	}catch(erro){
 		throw erro
