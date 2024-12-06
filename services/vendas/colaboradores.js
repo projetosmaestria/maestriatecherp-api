@@ -4,6 +4,8 @@ const Colaborador = require('../../models/vendas/colaborador');
 const Permissoes = require('../../models/vendas/permissoes')
 const Setor = require('../../models/compra/setor');
 const SetorVendedor = require('../../models/compra/setores_vendedor');
+const TipoPedido = require('../../models/vendas/tipo_pedido');
+const CentroCusto = require('../../models/financeiro/centro_custo');
 
 module.exports.list = async function(params) {
 	var where = [];
@@ -43,7 +45,17 @@ module.exports.details = async function(params) {
 			setor = setor.dataValues
 			setor.padrao = setVend[i].dataValues.padrao
 			colaborador.setores.push(setor)
-        }
+		}
+
+		if (colaborador.tipo_pedido != 0) {
+			let tipo_pedido = await TipoPedido.findOne({ where: { codigo: colaborador.tipo_pedido } })
+			colaborador.tipo_pedido_model = tipo_pedido.dataValues;
+		}
+
+		if (colaborador.centro_custo != 0) {
+			let centro_custo = await CentroCusto.findOne({ where: { codigo: colaborador.centro_custo } })
+			colaborador.centro_custo_model = centro_custo.dataValues;
+		}
 	}
 	
 	return colaborador
