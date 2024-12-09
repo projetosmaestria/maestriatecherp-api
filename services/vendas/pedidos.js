@@ -59,7 +59,9 @@ async function pedidoItem(pedido) {
 			if(pedido.produtos[i].regra_ipi == null) pedido.produtos[i].regra_ipi = 0
 			if(pedido.produtos[i].cst_ipi == null) pedido.produtos[i].cst_ipi = 0
 			if(pedido.produtos[i].regra_fcp == null) pedido.produtos[i].regra_fcp = 0
-			if(pedido.produtos[i].aliquota_fcp == null) pedido.produtos[i].aliquota_fcp = 0
+			if (pedido.produtos[i].aliquota_fcp == null) pedido.produtos[i].aliquota_fcp = 0
+			if (pedido.produtos[i].cst == null) pedido.produtos[i].cst = '090'
+			if (pedido.produtos[i].difer == null) pedido.produtos[i].difer = 0
 
 			let item = await PedidoItem.findOne({
 				where: {
