@@ -1,5 +1,6 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_publico');
+const helper = require('../../utils/helper.util');
 
 const Status = database.define('cad_status', {
     codigo: {
@@ -8,6 +9,10 @@ const Status = database.define('cad_status', {
         allowNull: false,
         primaryKey: true,
         field: 'CODIGO',
+        get: function () {
+            var codigo = this.getDataValue('codigo');
+            return helper.verificarCodificarPk(codigo);
+        }
     },
     descricao: {
         type: Sequelize.STRING,

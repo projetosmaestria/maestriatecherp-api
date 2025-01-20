@@ -1,5 +1,7 @@
 const Status = require('../../models/vendas/status');
 const Pedido = require('../../models/vendas/pedido');
+const Marca = require('../../models/geral/marca');
+const helper = require('../../utils/helper.util');
 
 module.exports.index = async function(req, res) {
 	try{
@@ -55,4 +57,71 @@ module.exports.update_os = async function(req, res) {
 		console.log(erro)
 		res.status(500).send(erro)
 	}
+}
+
+module.exports.read = async function (req, res) {
+	const status = await Status.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) } });
+	res.json(status);
+}
+
+module.exports.create = async function (req, res) {
+	let data_cadastro = new Date();
+	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
+	const status = await Status.create(req.body);
+	res.json(status);
+}
+
+module.exports.update = async function (req, res) {
+	const id = req.params.id;
+
+	const foundItem = await Status.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
+	if (!foundItem) {
+		res.send({
+			message: `status ${id} n�o encontrada.`
+		});
+	}
+	await foundItem.update(req.body)
+		.then(num => {
+			if (num) {
+				res.send({
+					message: `status ${id} atualizada.`
+				});
+			} else {
+				res.send({
+					message: `status ${id} n�o foi encontrada ou algum dado n�o p�de ser alterada!`
+				});
+			}
+		})
+		.catch(err => {
+			res.status(500).send({
+				message: "Erro na atualiza��o da status " + id
+			});
+		});
+}
+
+module.exports.delete = async function (req, res) {
+	const id = req.params.id;
+	var list_ids = [];
+
+	id.split(',').forEach(function (value) {
+		list_ids.push(helper.verificarDecodificarPk(value));
+	});
+
+	await Status.destroy({ where: { codigo: { [Op.in]: list_ids } } })
+		.then(num => {
+			if (num > 0) {
+				res.send({
+					message: `Status(s) ${id} removida(s).`
+				});
+			} else {
+				res.send({
+					message: `Status(s) ${id} n�o encontrada(s)!`
+				});
+			}
+		})
+		.catch(err => {
+			res.status(500).send({
+				message: "Erro na remo��o do(s) Status(s) " + id
+			});
+		});
 }
