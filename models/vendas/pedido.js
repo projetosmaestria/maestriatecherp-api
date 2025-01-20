@@ -113,6 +113,12 @@ const Pedido = database.define('cad_orca', {
         allowNull: true,
         field: 'DATA_INICIO_SEPARACAO',
     },
+    tipo:{
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        default: 0,
+        field: 'TIPO',
+    },
     tipo_pedido_id: {
         type: Sequelize.INTEGER,
         allowNull: true,
