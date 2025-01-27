@@ -1,6 +1,5 @@
 const Status = require('../../models/vendas/status');
 const Pedido = require('../../models/vendas/pedido');
-const Marca = require('../../models/geral/marca');
 const helper = require('../../utils/helper.util');
 
 module.exports.index = async function(req, res) {

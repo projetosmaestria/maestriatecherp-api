@@ -546,6 +546,11 @@ const Pedido = database.define('cad_orca', {
         allowNull: true,
         field: 'TECNICO_EXECUCAO_OS_ID',
     },
+    tipo_os: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        fiel: 'TIPOS_OS',
+    }
 })
 
 module.exports = Pedido;

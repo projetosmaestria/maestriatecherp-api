@@ -233,7 +233,12 @@ module.exports.list = async function(params) {
 		let pedido = pedidos[i].dataValues
 		pedido.cliente = await Cliente.findOne({ where: { codigo: pedido.cliente_id }})
 		pedido.vendedor = await Vendedor.findOne({ where: { codigo: pedido.vendedor_id } })
+		// pedido.status = await Status.findOne({ where: { codigo: pedido.status } })
 		//pedido.tipo = await TipoPedido.findOne({ where: { codigo: pedido.tipo_pedido_id } })
+		let status = await Status.findOne({ where: { codigo: pedido.status } })
+		if (status != null) {
+			pedido.status = status ? status.dataValues : {};
+		}
 		let tipo = await TipoPedido.findOne({ where: { codigo: pedido.tipo_pedido_id } })
 		if (tipo != null) {
 			pedido.tipo_pedido = tipo.dataValues
@@ -278,6 +283,10 @@ module.exports.details = async function(params) {
 		pedido.vendedor = await Vendedor.findOne({ where: { codigo: pedido.vendedor_id, ativo: 'S' }})
 		if(pedido.vendedor != null){
 			pedido.vendedor = pedido.vendedor.dataValues
+		}
+		pedido.status = await Status.findOne({ where: { codigo: pedido.status, situacao: 'True' }})
+		if(pedido.status != null){
+			pedido.status = pedido.status.dataValues
 		}
 
 		if (pedido.tecnico_orcamento_os_id != null) {
@@ -406,11 +415,11 @@ module.exports.details = async function(params) {
 
 module.exports.create = async function(pedido) {
 	try{
-		let datetime = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }).split(' ')
+		let datetime = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }).replace(',', ' ').split(' ');
 
 		let data = helper.dateBRToUS(datetime[0]);
 		let hora = datetime[1];
-		
+
 		pedido.data_cadastro = data
 		pedido.hora_cadastro = hora
 		pedido.data_pedido = '0000-00-00'
@@ -459,7 +468,7 @@ module.exports.create = async function(pedido) {
 		pedido.estado = "SP"
 		pedido.cep = '01139-003'
 		pedido.cod_prod_os = 0
-
+		
 		const pedidoSalvo = await Pedido.create(pedido)
 		pedido.codigo = pedidoSalvo.codigo
 		
