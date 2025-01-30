@@ -550,6 +550,11 @@ const Pedido = database.define('cad_orca', {
         type: Sequelize.INTEGER,
         allowNull: true,
         fiel: 'TIPOS_OS',
+    },
+    caminho_fotos: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        fied: 'CAMINHO_FOTOS',
     }
 })
 

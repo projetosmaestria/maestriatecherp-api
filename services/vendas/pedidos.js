@@ -12,6 +12,7 @@ const TabPrecos = require('../../models/financeiro/tabela_preco')
 const Setor = require('../../models/compra/setor')
 const Produto = require('../../models/compra/produto')
 const CentroCusto = require('../../models/financeiro/centro_custo')
+const TipoOS = require('../../models/vendas/tipo_os');
 const TipoPedido = require('../../models/vendas/tipo_pedido');
 const helper = require('../../utils/helper.util');
 const Fornecedor = require('../../models/compra/fornecedor');
@@ -243,6 +244,7 @@ module.exports.list = async function(params) {
 		if (tipo != null) {
 			pedido.tipo_pedido = tipo.dataValues
 		}
+		
 		pedido.token = await PedidoSaxWeb.findOne({ where: { pedido_id: pedido.codigo }})
 		lista_pedidos.push(pedido)
 	}
