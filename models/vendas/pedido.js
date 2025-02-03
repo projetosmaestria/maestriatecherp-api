@@ -552,9 +552,16 @@ const Pedido = database.define('cad_orca', {
         fiel: 'TIPOS_OS',
     },
     caminho_fotos: {
-        type: Sequelize.STRING,
+        type: Sequelize.TEXT,
         allowNull: true,
-        fied: 'CAMINHO_FOTOS',
+        field: 'CAMINHO_FOTOS',
+        get() {
+            const value = this.getDataValue('caminho_fotos');
+            return value ? JSON.parse(value) : []; // Retorna como array
+        },
+        set(value) {
+            this.setDataValue('caminho_fotos', JSON.stringify(value)); // Salva como string JSON
+        }
     }
 })
 

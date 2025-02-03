@@ -64,6 +64,7 @@ module.exports = function (app) {
     app.use('/microrregiao', require('./routes/vendas/vend_microrregiao'));
     app.use('/parametros', require('./routes/parametro/parametros'));
     app.use('/tipo_os', require('./routes/vendas/tipo_os'));
+    app.use('/prod_clie', require('./routes/vendas/prod_clie'));
     
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));
