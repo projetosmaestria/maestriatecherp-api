@@ -33,11 +33,11 @@ module.exports.read = async function(req, res) {
 }
 
 module.exports.create = async function(req, res) {
-    try{
+    try {
+        req.body.codigo = helper.verificarDecodificarPk(req.body.codigo)
         const prod_clie = await ProdClieService.create(req.body);
-        prod_clie.id = helper.verificarCodificarPk(prod_clie.id)
-        res.json(tipo);
-    }catch(erro){
+        res.json(prod_clie);
+    } catch (erro) {
         res.status(500).send(erro)
     }
 }

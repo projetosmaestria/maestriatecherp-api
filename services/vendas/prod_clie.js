@@ -60,23 +60,30 @@ module.exports.details = async function (params) {
 
 module.exports.create = async function (prod_clie) {
   try {
-    var query =
-      "SELECT `AUTO_INCREMENT` FROM  INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = '" +
-      process.env.DB_PREFIX +
-      "_publico" +
-      "' AND TABLE_NAME = 'prod_clie'";
-    let pc = await db_publico.query(query);
+        var query =
+            "SELECT `AUTO_INCREMENT` FROM  INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = '" +
+            process.env.DB_PREFIX +
+            "_publico" +
+            "' AND TABLE_NAME = 'prod_clie'";
+        let pc = await db_publico.query(query);
 
-    pc = pc[0];
+        pc = pc[0];
 
-	prod_clie.codigo = pc[0].AUTO_INCREMENT
-	prod_clie.sincronizado = 0
-
-    const pedidoSalvo =  await ProdClie.create(prod_clie);
-	
-    return await this.details(pedidoSalvo);
+        prod_clie.codigo = pc[0].AUTO_INCREMENT;
+        prod_clie.sincronizado = 0;
+      
+      const prodClieSalvo = await ProdClie.create(prod_clie)
+          .then(async result => {
+              return await result.dataValues;
+          })
+          .catch(err => {
+              console.log(err)
+              throw err
+          });
+      
+        return await this.details(prodClieSalvo);
   } catch (erro) {
-    throw erro;
+        throw erro;
   }
 };
 
