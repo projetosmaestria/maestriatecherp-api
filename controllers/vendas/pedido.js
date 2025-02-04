@@ -124,11 +124,13 @@ module.exports.create = async function(req, res) {
 }
 
 module.exports.update = async function(req, res) {
-	try{
-		const pReq = DecodificaCampos(req.body)
-		const pedido = await PedidoService.update(pReq)
-		res.json(CodificaCampos(pedido));
-	}catch(erro){
+	try {
+		const pReq = req.body;
+		pReq.codigo = helper.verificarDecodificarPk(req.params.id)
+		let pedido = await PedidoService.update(pReq)
+
+		res.json(pedido);
+	} catch (erro) {
 		res.status(500).send(erro)
 	}
 }

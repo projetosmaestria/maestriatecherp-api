@@ -492,39 +492,40 @@ module.exports.update = async function(pedido) {
 			throw `Pedido não encontrado.`
 		}
 
-		if (pedido.situacao == "AI") {
-			let datetime = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }).split(' ')
-			let data = helper.dateBRToUS(datetime[0]);
-			let hora = datetime[1];
-			pedido.data_pedido = data
-			pedido.hora_pedido = hora
-			pedido.data_aprov = data
-			pedido.hora_aprov = hora
-		}
+		// if (pedido.situacao == "AI") {
+		// 	let datetime = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }).split(' ')
+		// 	let data = helper.dateBRToUS(datetime[0]);
+		// 	let hora = datetime[1];
+		// 	pedido.data_pedido = data
+		// 	pedido.hora_pedido = hora
+		// 	pedido.data_aprov = data
+		// 	pedido.hora_aprov = hora
+		// }
 		
-		if(pedido.data_cancelamento == null){ pedido.data_cancelamento = '0001-01-01' }
-		//if(pedido.tipo_pedido_id == undefined){ pedido.tipo_pedido_id = 0 }
-		if(pedido.lig_id_usuario == null){ throw 'lig_id_usuario iválido' }
-		if(pedido.centro_custo_id == ''){ pedido.centro_custo_id = 0 }
-		if(pedido.intermediador_marketplace_id == ''){ pedido.intermediador_marketplace_id = 0 }
-		if(pedido.intermediador_pagamento_id == ''){ pedido.intermediador_pagamento_id = 0 }
-		if(pedido.transportadora_id == ''){ pedido.transportadora_id = 0 }
-		if(pedido.serie_id == undefined){ pedido.serie_id = 0 }
-		if(pedido.quantidade == ''){ pedido.quantidade = 0 }
-		if(pedido.quantidade_fiscal == ''){ pedido.quantidade_fiscal = 0 }
-		if(pedido.valor_frete == ''){ pedido.valor_frete = 0 }
-		if(pedido.valor_seguro == ''){ pedido.valor_seguro = 0 }
-		if(pedido.placa_veiculo != ''){
-			pedido.veiculo = 1
-		}else{
-			pedido.veiculo = 0
-		}
+		// if(pedido.data_cancelamento == null){ pedido.data_cancelamento = '0001-01-01' }
+		// //if(pedido.tipo_pedido_id == undefined){ pedido.tipo_pedido_id = 0 }
+		// if(pedido.lig_id_usuario == null){ throw 'lig_id_usuario iválido' }
+		// if(pedido.centro_custo_id == ''){ pedido.centro_custo_id = 0 }
+		// if(pedido.intermediador_marketplace_id == ''){ pedido.intermediador_marketplace_id = 0 }
+		// if(pedido.intermediador_pagamento_id == ''){ pedido.intermediador_pagamento_id = 0 }
+		// if(pedido.transportadora_id == ''){ pedido.transportadora_id = 0 }
+		// if(pedido.serie_id == undefined){ pedido.serie_id = 0 }
+		// if(pedido.quantidade == ''){ pedido.quantidade = 0 }
+		// if(pedido.quantidade_fiscal == ''){ pedido.quantidade_fiscal = 0 }
+		// if(pedido.valor_frete == ''){ pedido.valor_frete = 0 }
+		// if(pedido.valor_seguro == ''){ pedido.valor_seguro = 0 }
+		// if(pedido.placa_veiculo != ''){
+		// 	pedido.veiculo = 1
+		// }else{
+		// 	pedido.veiculo = 0
+		// }
+		if(pedido.status == ''){ pedido.status = 0 }
 		
-		pedido.logradouro = "MARQUES DE SAO VICENTE"
-		pedido.bairro = "VARZEA DA BARRA FUNDA"
-		pedido.cidade = "SAO PAULO"
-		pedido.estado = "SP"
-		pedido.cep = '01139-003'
+		// pedido.logradouro = "MARQUES DE SAO VICENTE"
+		// pedido.bairro = "VARZEA DA BARRA FUNDA"
+		// pedido.cidade = "SAO PAULO"
+		// pedido.estado = "SP"
+		// pedido.cep = '01139-003'
 		
 		return await foundItem.update(pedido)
 			.then(async result => {

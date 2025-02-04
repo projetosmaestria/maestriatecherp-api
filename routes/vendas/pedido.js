@@ -84,4 +84,9 @@ router.get('/imprimir/:id/:config', verificarjwt, (req, res) => {
 	pedido.imprimir(req, res);
 });
 
+// / PUT pedido /
+router.put('/:id', verificarjwt, (req, res) => {
+	pedido.update(req, res);
+});
+
 module.exports = router;
