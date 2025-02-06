@@ -80,6 +80,11 @@ const ProdClie = database.define('prod_clie', {
         allowNull: true,
         field: 'DEFEITO',
     },
+    marca: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'MARCA_ID',
+    }
 })
 
 module.exports = ProdClie;
