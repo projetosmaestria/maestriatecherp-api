@@ -252,7 +252,9 @@ module.exports.update = async function(cliente) {
 		if (!foundItem) {
 			throw `Cliente ${id} não encontrado.`
 		}
-		
+
+		if(cliente.telefone == ''){ cliente.telefone = '' }
+
 		await Subregioes(cliente)
 		await Contato(cliente)
 

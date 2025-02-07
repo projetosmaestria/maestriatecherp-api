@@ -50,7 +50,6 @@ module.exports.update = async function (req, res) {
 	try{
 		const pReq = req.body;
 		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
-
 		let cliente = await ClienteService.update(pReq)
 		
 		cliente.codigo = helper.verificarCodificarPk(cliente.codigo)

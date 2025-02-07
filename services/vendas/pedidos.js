@@ -192,6 +192,9 @@ module.exports.list = async function(params) {
 	if (typeof params.status !== 'undefined' && params.status != '') {
 		where.push({ [Op.and]: { status: params.status }});
 	}
+	if (typeof params.caminho_fotos !== 'undefined' && params.caminho_fotos != '') {
+		where.push({ [Op.and]: { caminho_fotos: params.caminho_fotos }});
+	}
 
 	//begin regras para dashboard tecnico
 	if (typeof params.tecnico_orcamento !== 'undefined' && params.tecnico_orcamento != '' && typeof params.tecnico_execucao == 'undefined' && params.tecnico_execucao == '') {
@@ -255,7 +258,6 @@ module.exports.list = async function(params) {
 
 module.exports.details = async function(params) {
 	let pedido = null
-	
 
 	where = { codigo: params.codigo }
 	if(params.supervisor == 'N' && !params.operacoes.includes('017.13')){
@@ -405,6 +407,15 @@ module.exports.details = async function(params) {
 				pedido.logStatus.push(st)
 			}
 		}
+
+        if (pedido.caminho_fotos) {
+            try {
+                pedido.caminho_fotos = JSON.parse(pedido.caminho_fotos);
+            } catch (error) {
+                console.error("Erro ao converter caminho_fotos:", error);
+                pedido.caminho_fotos = [];
+            }
+        }
 		
 		if(pedido.per_desconto_produto==null){pedido.per_desconto_produto=0}
 		if(pedido.per_desconto_servico==null){pedido.per_desconto_servico=0}
@@ -521,11 +532,11 @@ module.exports.update = async function(pedido) {
 		// }
 		if(pedido.status == ''){ pedido.status = 0 }
 		
-		// pedido.logradouro = "MARQUES DE SAO VICENTE"
-		// pedido.bairro = "VARZEA DA BARRA FUNDA"
-		// pedido.cidade = "SAO PAULO"
-		// pedido.estado = "SP"
-		// pedido.cep = '01139-003'
+		pedido.logradouro = "MARQUES DE SAO VICENTE"
+		pedido.bairro = "VARZEA DA BARRA FUNDA"
+		pedido.cidade = "SAO PAULO"
+		pedido.estado = "SP"
+		pedido.cep = '01139-003'
 		
 		return await foundItem.update(pedido)
 			.then(async result => {

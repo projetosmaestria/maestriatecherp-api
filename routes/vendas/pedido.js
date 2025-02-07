@@ -37,9 +37,6 @@ router.get('/foto/:url', (req, res) => {
 	pedido.foto(req, res);
 });
 
-
-
-
 router.get('/view/:id', (req, res) => {
 	pedido.view(req, res);
 });
