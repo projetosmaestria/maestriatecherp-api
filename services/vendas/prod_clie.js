@@ -94,7 +94,7 @@ module.exports.update = async function (prod_clie) {
     });
 
     if (!foundItem) {
-      throw `Tipo de Orçamento ${id} não encontrado.`;
+      throw `Tipo de Ordem de Serviço ${id} não encontrado.`;
     }
 
     return await foundItem

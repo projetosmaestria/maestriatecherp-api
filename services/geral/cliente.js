@@ -246,14 +246,28 @@ module.exports.create = async function(cliente) {
 }
 
 module.exports.update = async function(cliente) {
-	// try{
+	console.log(cliente)
+	try{
 		const foundItem = await Cliente.findOne({ where: { codigo: cliente.codigo } });
 		
 		if (!foundItem) {
 			throw `Cliente ${id} não encontrado.`
 		}
 
-		if(cliente.telefone == ''){ cliente.telefone = '' }
+		if(cliente.tipo == ''){ cliente.tipo = 'F' }
+		if(cliente.ativo == ''){ cliente.ativo = 'S' }
+		if(cliente.doc == ''){ cliente.doc = '999.999.999-99' }
+		if(cliente.nome == ''){ cliente.nome = '' }
+		if(cliente.apelido == ''){ cliente.apelido = '' }
+		if(cliente.email == ''){ cliente.email = '' }
+		if(cliente.rg == ''){ cliente.rg = '' }
+		if(cliente.cep == ''){ cliente.cep = '' }
+		if(cliente.endereco == ''){ cliente.endereco = '' }
+		if(cliente.numero == ''){ cliente.numero = '' }
+		if(cliente.complemento == ''){ cliente.complemento = '' }
+		if(cliente.bairro == ''){ cliente.bairro = '' }
+		if(cliente.cidade == ''){ cliente.cidade = '' }
+		if(cliente.estado == ''){ cliente.estado = '' }
 
 		await Subregioes(cliente)
 		await Contato(cliente)
@@ -265,9 +279,9 @@ module.exports.update = async function(cliente) {
 			.catch(err => {
 				throw err
 			});
-	// }catch(erro){
-	// 	throw erro
-	// }
+	 }catch(erro){
+	 	throw erro
+	 }
 }
 
 module.exports.delete = async function(ids) {
