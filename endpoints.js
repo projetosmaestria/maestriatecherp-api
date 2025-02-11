@@ -69,6 +69,8 @@ module.exports = function (app) {
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));
     app.use('/chavenco', require('./routes/integracao/chavenco'));
-    
+
+    // upload de fotos
+    app.use('/uploadsFotos', require('./routes/upload/uploadFotos'));
     return app
 }
