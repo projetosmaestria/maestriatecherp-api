@@ -428,13 +428,15 @@ module.exports.details = async function(params) {
 
 module.exports.create = async function(pedido) {
 	try{
-		let datetime = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }).replace(',', ' ').split(' ');
+		let data = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+		let hora = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
-		let data = helper.dateBRToUS(datetime[0]);
-		let hora = datetime[1];
+		let dataUS = helper.dateBRToUS(data);
 
-		pedido.data_cadastro = data
-		pedido.hora_cadastro = hora
+		pedido.data_cadastro = dataUS;
+		pedido.hora_cadastro = hora;
+		pedido.data_inicio = dataUS;
+		pedido.hora_inicio = hora;
 		pedido.data_pedido = '0000-00-00'
 		pedido.hora_pedido = '00:00:00'
 		pedido.data_aprov = '0000-00-00'
@@ -473,13 +475,15 @@ module.exports.create = async function(pedido) {
 		}else{
 			pedido.veiculo = 0
 		}
+		if(pedido.data_termino == ''){ pedido.data_termino = '0001-01-01' }
+		if(pedido.hora_termino == ''){ pedido.hora_termino = '00:00:00' }
+		if(pedido.cod_prod_os == ''){ pedido.cod_prod_os = 0}
 
 		pedido.logradouro = pedido.logradouro ?? "";
 		pedido.bairro = pedido.bairro ?? "";
 		pedido.cidade = pedido.cidade ?? "";
 		pedido.estado = pedido.estado ?? "";
 		pedido.cep = pedido.cep ?? "";
-		pedido.cod_prod_os = 0
 		
 		const pedidoSalvo = await Pedido.create(pedido)
 		pedido.codigo = pedidoSalvo.codigo

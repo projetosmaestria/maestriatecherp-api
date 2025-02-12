@@ -447,6 +447,27 @@ const Pedido = database.define('cad_orca', {
         default: '00:00:00',
         field: 'HORA_CADASTRO',
     },
+    data_inicio: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        field: 'DATA_INICIO'
+    },
+    hora_inicio: {
+        type: Sequelize.TIME,
+        allowNull: false,
+        default: '00:00:00',
+        field: 'HORA_INICIO',
+    },
+    data_termino: {
+        type: Sequelize.DATE,
+        allowNull: true,
+        field: 'DATA_TERMINO'
+    },
+    hora_termino: {
+        type: Sequelize.TIME,
+        allowNull: true,
+        field: 'HORA_TERMINO'
+    },
     data_pedido: {
         type: Sequelize.STRING,
         allowNull: false,
