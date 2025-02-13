@@ -72,5 +72,6 @@ module.exports = function (app) {
 
     // upload de fotos
     app.use('/uploadsFotos', require('./routes/upload/uploadFotos'));
+    app.use('/searchFotos', require('./routes/upload/searchFotos'));
     return app
 }
