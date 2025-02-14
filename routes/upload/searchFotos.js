@@ -22,8 +22,6 @@ router.get("/", async (req, res) => {
             return res.status(400).json({ status: "error", message: "Nenhum arquivo especificado." });
         }
 
-        console.log("Arquivos recebidos:", fileNames);
-
         // Se fileNames for uma string JSON, converter para array
         try {
             fileNames = JSON.parse(fileNames);

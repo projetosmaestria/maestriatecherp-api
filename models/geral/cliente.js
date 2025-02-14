@@ -93,6 +93,11 @@ const Cliente = database.define('cad_clie', {
         allowNull: false,
         field: 'ESTADO'
     },
+    codigo_ibge: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'COD_CIDADE_IBGE'
+    },
     pais: {
         type: Sequelize.STRING,
         allowNull: false,

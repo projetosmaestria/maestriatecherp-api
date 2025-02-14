@@ -66,6 +66,11 @@ const Pedido = database.define('cad_orca', {
         allowNull: false,
         field: 'CEP_CLI',
     },
+    codigo_ibge: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'CODIGO_IBGE_CLI',
+    },
     situacao: {
         type: Sequelize.STRING,
         allowNull: false,

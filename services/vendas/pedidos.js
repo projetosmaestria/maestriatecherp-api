@@ -480,10 +480,13 @@ module.exports.create = async function(pedido) {
 		if(pedido.cod_prod_os == ''){ pedido.cod_prod_os = 0}
 
 		pedido.logradouro = pedido.logradouro ?? "";
+		pedido.numero = pedido.numero ?? "";
+		pedido.complemento = pedido.complemento ?? "";
 		pedido.bairro = pedido.bairro ?? "";
 		pedido.cidade = pedido.cidade ?? "";
 		pedido.estado = pedido.estado ?? "";
 		pedido.cep = pedido.cep ?? "";
+		pedido.codigo_ibge = pedido.codigo_ibge ?? "";
 		
 		const pedidoSalvo = await Pedido.create(pedido)
 		pedido.codigo = pedidoSalvo.codigo
@@ -534,12 +537,6 @@ module.exports.update = async function(pedido) {
 		// 	pedido.veiculo = 0
 		// }
 		if(pedido.status == ''){ pedido.status = 0 }
-		
-		pedido.logradouro = "MARQUES DE SAO VICENTE"
-		pedido.bairro = "VARZEA DA BARRA FUNDA"
-		pedido.cidade = "SAO PAULO"
-		pedido.estado = "SP"
-		pedido.cep = '01139-003'
 		
 		return await foundItem.update(pedido)
 			.then(async result => {
