@@ -126,7 +126,7 @@ module.exports.create = async function(req, res) {
 module.exports.update = async function(req, res) {
 	try {
 		const pReq = req.body;
-		pReq.codigo = helper.verificarDecodificarPk(req.params.id)
+		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
 		let pedido = await PedidoService.update(pReq)
 
 		res.json(pedido);
