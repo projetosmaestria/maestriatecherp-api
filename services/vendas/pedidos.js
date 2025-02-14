@@ -477,7 +477,7 @@ module.exports.create = async function(pedido) {
 		}
 		if(pedido.data_termino == ''){ pedido.data_termino = '0001-01-01' }
 		if(pedido.hora_termino == ''){ pedido.hora_termino = '00:00:00' }
-		if(pedido.cod_prod_os == ''){ pedido.cod_prod_os = 0}
+		if (pedido.cod_prod_os === '' || pedido.cod_prod_os === null || pedido.cod_prod_os === undefined){ pedido.cod_prod_os = 0}
 
 		pedido.logradouro = pedido.logradouro ?? "";
 		pedido.numero = pedido.numero ?? "";
