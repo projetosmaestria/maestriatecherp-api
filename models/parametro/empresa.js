@@ -143,6 +143,12 @@ const Empresa = database.define('empresas', {
         default: 1,
         field: 'DECIMAL_PROD_QTDE_VENDAS'
     },
+    cobranca_frete: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        default: null,
+        field: 'COBRANCA_FRETE'
+    },
 })
 
 module.exports = Empresa;

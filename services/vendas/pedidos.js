@@ -521,7 +521,7 @@ module.exports.update = async function(pedido) {
 		
 		if(pedido.data_cancelamento == null){ pedido.data_cancelamento = '0001-01-01' }
 		if(pedido.tipo_pedido_id == undefined){ pedido.tipo_pedido_id = 0 }
-		if(pedido.lig_id_usuario == null){ throw 'lig_id_usuario iválido' }
+		//if(pedido.lig_id_usuario == null){ throw 'lig_id_usuario iválido' }
 		if(pedido.centro_custo_id == ''){ pedido.centro_custo_id = 0 }
 		if(pedido.intermediador_marketplace_id == ''){ pedido.intermediador_marketplace_id = 0 }
 		if(pedido.intermediador_pagamento_id == ''){ pedido.intermediador_pagamento_id = 0 }
