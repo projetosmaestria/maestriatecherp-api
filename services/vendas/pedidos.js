@@ -443,10 +443,10 @@ module.exports.create = async function(pedido) {
 		pedido.hora_aprov = '00:00:00'
 
 		if (pedido.situacao == "AI") {
-			pedido.data_pedido = data
-			pedido.hora_pedido = hora
-			pedido.data_aprov = data
-			pedido.hora_aprov = hora
+			pedido.data_pedido = dataUS;
+			pedido.hora_pedido = hora;
+			pedido.data_aprov = dataUS;
+			pedido.hora_aprov = hora;
         }
 		
 		delete pedido.codigo
