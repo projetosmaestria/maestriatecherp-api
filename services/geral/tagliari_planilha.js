@@ -124,17 +124,37 @@ module.exports.upload = async req => {
         form.parse(req, async (err, fields, files) => {
             var workbook = XLSX.readFile(files.planilha.filepath);
             var sheet_name_list = workbook.SheetNames;
-            var xlData = XLSX.utils.sheet_to_json(workbook.Sheets[sheet_name_list[1]]);
+            var xlData = XLSX.utils.sheet_to_json(workbook.Sheets[sheet_name_list[0]]);
 
             let lista = []
             for(let i = 0; i < xlData.length; i++)
             {
                 let item = xlData[i]
 
-                var utc_days  = Math.floor(item['MÊS EMPLACAMENTOS'] - 25569);
-                var utc_value = utc_days * 86400;                                        
-                var date_info = new Date(utc_value * 1000);
-                let mes_emplacamentos = date_info.toJSON().split('T')[0]
+                const mesKey = Object.keys(item).find(key => key.toLowerCase().includes("mês"));
+
+                if (mesKey && item[mesKey]) {
+                    let dateValue = item[mesKey];
+
+                    // Se o valor já for uma data, usa diretamente
+                    if (dateValue instanceof Date && !isNaN(dateValue)) {
+                        mes_emplacamentos = dateValue.toISOString().split('T')[0];
+                    } else {
+                        // Tenta converter o número do Excel em data
+                        var utc_days  = Math.floor(dateValue - 25569);
+                        var utc_value = utc_days * 86400;
+                        var date_info = new Date(utc_value * 1000);
+
+                        // Verifica se a conversão funcionou
+                        if (!isNaN(date_info.getTime())) {
+                            mes_emplacamentos = date_info.toISOString().split('T')[0];
+                        } else {
+                            mes_emplacamentos = null; // Ou um valor padrão
+                        }
+                    }
+                } else {
+                    mes_emplacamentos = null; // Ou um valor padrão
+                }
                 
                 const plan = await Planilha.findOne({ where: { chassi: item.CHASSI }})
                 if (!plan) {

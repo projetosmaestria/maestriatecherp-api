@@ -509,15 +509,15 @@ module.exports.update = async function(pedido) {
 			throw `Pedido não encontrado.`
 		}
 
-		// if (pedido.situacao == "AI") {
-		// 	let datetime = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }).split(' ')
-		// 	let data = helper.dateBRToUS(datetime[0]);
-		// 	let hora = datetime[1];
-		// 	pedido.data_pedido = data
-		// 	pedido.hora_pedido = hora
-		// 	pedido.data_aprov = data
-		// 	pedido.hora_aprov = hora
-		// }
+		if (pedido.situacao == "AI") {
+		 	let datetime = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }).split(' ')
+		 	let data = helper.dateBRToUS(datetime[0]);
+		 	let hora = datetime[1];
+		 	pedido.data_pedido = data
+		 	pedido.hora_pedido = hora
+		 	pedido.data_aprov = data
+		 	pedido.hora_aprov = hora
+		}
 		
 		if(pedido.data_cancelamento == null){ pedido.data_cancelamento = '0001-01-01' }
 		if(pedido.tipo_pedido_id == undefined){ pedido.tipo_pedido_id = 0 }
