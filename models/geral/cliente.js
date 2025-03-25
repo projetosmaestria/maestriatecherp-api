@@ -178,6 +178,12 @@ const Cliente = database.define('cad_clie', {
         allowNull: false,
         default: 0,
         field: 'TIPO_RECEBIMENTO_PADRAO_ID'
+    },
+    id_empresa_dest: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        default: 0,
+        field: 'ID_EMPRESA_DEST'
     }
 })
 

@@ -45,30 +45,33 @@ module.exports.list = async function(params) {
 }
 
 module.exports.details = async function(params) {
-	try{
-		let empresa = await Empresa.findOne({ where: { codigo: params.codigo }});
+    try {
+        let empresa = await Empresa.findOne({ where: { codigo: params.codigo }});
 
-		if(empresa != null){	
-			empresa = empresa.dataValues
-			try {
-				empresa.parametro_campos = await ParametroCampos.findAll({ where: {id_empresa: empresa.codigo }, order: [['modulo', 'asc'], ['id', 'asc']]})
-			}catch(err){
-				throw err
-			}
+        if (empresa != null) {    
+            empresa = empresa.dataValues;
+            try {
+                empresa.parametro_campos = await ParametroCampos.findAll({ 
+                    where: { id_empresa: empresa.codigo }, 
+                    order: [['modulo', 'asc'], ['id', 'asc']]
+                });
+            } catch (err) {
+                throw err;
+            }
 
-			if(params.token_api.permitir_todas_empresas == 'N'){
-				for(let i = 0; i < params.token_api.empresas; i++){
-					if(empresa.codigo == params.token_api.empresas[i].empresa_id){
-						return empresa
-					}
-				}
-			}
-		}
+            if (params.token_api && params.token_api.permitir_todas_empresas == 'N' && Array.isArray(params.token_api.empresas)) {
+                for (let i = 0; i < params.token_api.empresas.length; i++) {
+                    if (empresa.codigo == params.token_api.empresas[i].empresa_id) {
+                        return empresa;
+                    }
+                }
+            }
+        }
 
-		return empresa
-	}catch(erro){
-		throw erro
-	}
+        return empresa;
+    } catch (erro) {
+        throw erro;
+    }
 }
 
 module.exports.create = async function(empresa) {
@@ -79,9 +82,10 @@ module.exports.create = async function(empresa) {
 		empresa.data_cadastro = data
 
 		const empresaSalvo = await Empresa.create(empresa)
-		
 		return await this.details(empresaSalvo);
+		
 	}catch(erro){
+		console.log(erro);
 		throw erro
 	}
 }

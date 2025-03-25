@@ -246,7 +246,6 @@ module.exports.create = async function(cliente) {
 }
 
 module.exports.update = async function(cliente) {
-	console.log(cliente)
 	try{
 		const foundItem = await Cliente.findOne({ where: { codigo: cliente.codigo } });
 		
@@ -268,9 +267,13 @@ module.exports.update = async function(cliente) {
 		if(cliente.bairro == ''){ cliente.bairro = '' }
 		if(cliente.cidade == ''){ cliente.cidade = '' }
 		if(cliente.estado == ''){ cliente.estado = '' }
+		if(cliente.id_empresa_dest == ''){ cliente.id_empresa_dest = null}
 
-		await Subregioes(cliente)
-		await Contato(cliente)
+		if(cliente.id_empresa_des != null){
+			await Subregioes(cliente)
+			await Contato(cliente)
+		}
+		
 
 		return await foundItem.update(cliente)
 			.then(async result => {

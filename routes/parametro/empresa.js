@@ -13,4 +13,19 @@ router.get('/:id', verificarjwt, (req, res) => {
 	empresa.read(req, res);
 });
 
+/* PUT empresa */
+router.put('/:id', verificarjwt, (req, res) => {
+	empresa.update(req, res);
+});
+
+/* POST empresa */
+router.post('/', verificarjwt, (req, res) => {
+	empresa.create(req, res);
+});
+
+/* DELETE empresa */
+router.delete('/:id', verificarjwt, async (req, res) => {
+	empresa.delete(req, res);
+});
+
 module.exports = router;

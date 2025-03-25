@@ -149,6 +149,108 @@ const Empresa = database.define('empresas', {
         default: null,
         field: 'COBRANCA_FRETE'
     },
+    config_recibo: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'CONFIG_RECIBO'
+    },
+    config_holerite: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'CONFIG_HOLERITE'
+    },
+    config_cabec: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'CONFIG_CABEC'
+    },
+    assinatura_email: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'ASSINATURA_EMAIL'
+    },
+    local_arq_fin: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'LOCAL_ARQ_FIN'
+    },
+    local_remessa_tef: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'LOCAL_REMESSA_TEF'
+    },
+    local_retorno_tef: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'LOCAL_RETORNO_TEF'
+    },
+    host_email_finan: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'HOST_EMAIL_FINAN'
+    },
+    usuario_email_finan: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'USUARIO_EMAIL_FINAN'
+    },
+    senha_email_finan: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'SENHA_EMAIL_FINAN'
+    },
+    correio_numero_contrato: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'CORREIO_NUMERO_CONTRATO'
+    },
+    correio_numero_cartao_postagem: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'CORREIO_NUMERO_CARTAO_POSTAGEM'
+    },
+    correio_codigo_adm: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'CORREIO_CODIGO_ADM'
+    },
+    correio_senha: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'CORREIO_SENHA'
+    },
+    correio_login: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'CORREIO_LOGIN'
+    },
+    ASSINATURA_EMAIL_BOLETO: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '',
+        field: 'ASSINATURA_EMAIL_BOLETO'
+    },
+    id_cliente_origem: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        defalt: '0',
+        field: 'ID_CLIENTE_ORIGEM'
+    }
 })
 
 module.exports = Empresa;

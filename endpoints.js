@@ -22,6 +22,11 @@ module.exports = function (app) {
     app.use('/regiao', require('./routes/geral/regiao'));
     app.use('/subregiao', require('./routes/geral/subregiao'));
     app.use('/tagliari_planilha', require('./routes/geral/tagliari_planilha'));
+    app.use('/veiculos', require('./routes/geral/veiculos'));
+    app.use('/marca_veic', require('./routes/geral/marca_veic'));
+    app.use('/modelo_veic', require('./routes/geral/modelo_veic'));
+    app.use('/tipo_veiculos', require('./routes/geral/tipo_veiculo'));
+    app.use('/device', require('./routes/geral/device'));
     
     //financeiro
     app.use('/centro_custo', require('./routes/financeiro/centro_custo'));

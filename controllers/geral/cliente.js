@@ -49,12 +49,13 @@ module.exports.create = async function (req, res) {
 module.exports.update = async function (req, res) {
 	try{
 		const pReq = req.body;
-		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
+		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)		
 		let cliente = await ClienteService.update(pReq)
 		
 		cliente.codigo = helper.verificarCodificarPk(cliente.codigo)
 		//cliente.vendedor.codigo = helper.verificarCodificarPk(cliente.vendedor.codigo)
 		cliente.vendedor_id = helper.verificarCodificarPk(cliente.vendedor_id)
+		
 		
 		res.json(cliente);
 	}catch(erro){
