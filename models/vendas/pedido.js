@@ -99,7 +99,7 @@ const Pedido = database.define('cad_orca', {
         type: Sequelize.STRING,
         allowNull: false,
         default: '',
-        field: 'TABELA',
+        field: 'TABELA_PRECO_ID',
     },
     centro_custo_id: {
         type: Sequelize.INTEGER,

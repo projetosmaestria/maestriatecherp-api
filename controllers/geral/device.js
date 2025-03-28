@@ -72,7 +72,6 @@ module.exports.read = async function (req, res) {
             device.cliente = null;
         }
 
-        console.log(device);
         res.json(device);
     } catch (error) {
         console.error('Erro ao buscar dispositivo:', error);
