@@ -16,28 +16,32 @@ const Setor = require('../../models/compra/setor');
 const ProdutoSetor = require('../../models/compra/produto_setor');
 const TabelaPrecoCliente = require('../../models/financeiro/tabela_preco_cliente');
 
-async function AddTabela(produto, params){
-    let tabela = null
-    if( params == undefined || params.tabela == null ){
-        tabela = await TabPreco.findOne({ where: { ativo: 'S', padrao: 'S' }})
-    }else{
-        tabela = await TabPreco.findOne({ where: { codigo: params.tabela, ativo: 'S' }})
-    }
+async function AddTabela(produto, params) {
+    // Se não houver tabela especificada, usa a padrão
+    let tabela_codigo = params?.tabela || null;
+    
+    let tabela = tabela_codigo 
+        ? await TabPreco.findOne({ where: { codigo: tabela_codigo, ativo: 'S' } })
+        : await TabPreco.findOne({ where: { ativo: 'S', padrao: 'S' } });
 
-    if(tabela != null){
-        tabela = tabela.dataValues
-		let t_prod = await TabPrecoProduto.findOne({ where: { tabela: tabela.codigo, produto: produto.codigo } })
-        if(t_prod != null){
-            tabela.produto = t_prod.dataValues
-            
-            delete tabela.produto.codigo
-            delete tabela.produto.tabela
-            delete tabela.produto.produto
+    if (tabela) {
+        tabela = tabela.dataValues;
+        let t_prod = await TabPrecoProduto.findOne({ 
+            where: { 
+                tabela: tabela.codigo, 
+                produto: produto.codigo 
+            } 
+        });
 
-            produto.tabela = tabela
+        if (t_prod) {
+            tabela.produto = t_prod.dataValues;
+            delete tabela.produto.codigo;
+            delete tabela.produto.tabela;
+            delete tabela.produto.produto;
+            produto.tabela = tabela;
         }
     }
-    return produto
+    return produto;
 }
 
 async function Tabelas(codigo){
