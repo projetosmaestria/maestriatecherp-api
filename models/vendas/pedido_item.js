@@ -96,8 +96,12 @@ const PedidoItem = database.define('pro_orca', {
         default: 0,
         field: 'PESO',
     },
-
-
+    tabela_preco: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        default: 0,
+        field: 'TABELA'
+    },
     regra_pis_cofins: {
         type: Sequelize.INTEGER,
         allowNull: false,

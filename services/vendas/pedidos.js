@@ -63,6 +63,7 @@ async function pedidoItem(pedido) {
 			if (pedido.produtos[i].aliquota_fcp == null) pedido.produtos[i].aliquota_fcp = 0
 			if (pedido.produtos[i].cst == null) pedido.produtos[i].cst = '090'
 			if (pedido.produtos[i].difer == null) pedido.produtos[i].difer = 0
+			if (pedido.produtos[i].tabela_preco == null) pedido.produtos[i].tabela_preco = 0
 
 			let item = await PedidoItem.findOne({
 				where: {
