@@ -200,7 +200,7 @@ module.exports.imposto = async function(req, res) {
 		});
 
 		request.on('error', function (e) {
-			console.log('Problem with request: ' + e.message);
+			console.log('IMPOSTO: ' + e.message);
 		});
 	
 		// post the data
