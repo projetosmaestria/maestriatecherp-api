@@ -50,6 +50,44 @@ const Departamento = database.define('departamento', {
             
             this.setDataValue('ativo', ativo);
         }
+    },
+    cor: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'COR',
+        get() {
+            const decimalValue = this.getDataValue('cor');
+            if (decimalValue === null) return null;
+            let hexBGR = decimalValue.toString(16).toUpperCase().padStart(6, '0');
+            
+            let hexRGB = 
+                hexBGR.substring(4, 6) +
+                hexBGR.substring(2, 4) +
+                hexBGR.substring(0, 2);
+    
+            return `#${hexRGB}`;
+        },
+        set(value) {
+            if (value === null || value === undefined) {
+                this.setDataValue('cor', null);
+                return;
+            }
+    
+            let hexValue = typeof value === 'string' 
+                ? value.replace(/^#/, '').padStart(6, '0') 
+                : value.toString(16).padStart(6, '0');
+    
+            if (/^[0-9A-Fa-f]{6}$/i.test(hexValue)) {
+                let hexBGR = 
+                    hexValue.substring(4, 6) +
+                    hexValue.substring(2, 4) + 
+                    hexValue.substring(0, 2); 
+    
+                this.setDataValue('cor', parseInt(hexBGR, 16));
+            } else {
+                this.setDataValue('cor', parseInt(value, 10));
+            }
+        }
     }
 })
 

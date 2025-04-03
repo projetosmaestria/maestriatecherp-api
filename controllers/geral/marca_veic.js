@@ -100,7 +100,7 @@ module.exports.delete = async function (req, res) {
 		list_ids.push(helper.verificarDecodificarPk(value));
 	});
 
-	await Marca.destroy({ where: { codigo: { [Op.in]: list_ids } } })
+	await Marca_Veiculo.destroy({ where: { codigo: { [Op.in]: list_ids } } })
 		.then(num => {
 			if (num > 0) {
 				res.send({

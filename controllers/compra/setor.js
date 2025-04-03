@@ -1,4 +1,6 @@
 const SetorService = require('../../services/compras/setor');
+const Empresa = require('../../models/parametro/empresa');
+const Setor = require('../../models/compra/setor');
 const helper = require('../../utils/helper.util');
 
 module.exports.index = async function(req, res) {
@@ -8,7 +10,14 @@ module.exports.index = async function(req, res) {
 		
 		const setores = await SetorService.list(params)
 		for(let i = 0; i < setores.length; i++){
-			setores[i].codigo = helper.verificarCodificarPk(setores[i].codigo)
+			if (setores[i].filial) {
+				let filial = await Empresa.findOne({ where: { codigo: setores[i].filial} });
+				if (filial) {
+					setores[i].dataValues.filial = filial.dataValues;
+				}
+			}
+
+			setores[i].codigo = helper.verificarCodificarPk(setores[i].codigo);
 		}
 		res.json({ "total": setores.length, "data": setores })
 	}catch(erro){
@@ -19,11 +28,27 @@ module.exports.index = async function(req, res) {
 
 module.exports.read = async function(req, res) {
 	try{
-		const setor = await SetorService.details({ codigo: helper.verificarDecodificarPk(req.params.id), token_api: req.token_api })
-		if(setor != null)
-			setor.codigo = helper.verificarCodificarPk(setor.codigo)
-			
-		res.json(setor)
+		
+		const setor = await Setor.findOne({ 
+            where: { codigo: helper.verificarDecodificarPk(req.params.id) } 
+        });
+
+        if (!setor) {
+            return res.status(404).json({ message: "Setor não encontrado." });
+        }
+
+		let filial = null
+        if (setor.filial) {
+            filial = await Empresa.findOne({ where: { codigo: setor.filial } });
+        }
+		
+		const setorCompleto = {
+            ...setor.dataValues,
+            filial: filial ? filial.dataValues : null,
+        };
+
+
+		res.json(setorCompleto);
 	}catch(erro){
 		console.log(erro)
 		res.status(500).send({erro})

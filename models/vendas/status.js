@@ -23,7 +23,7 @@ const Status = database.define('cad_status', {
         type: Sequelize.INTEGER,
         allowNull: false,
         defaultValue: 0,
-        field: 'COR'
+        field: 'COR',
     },
     situacao: {
         type: Sequelize.STRING,
