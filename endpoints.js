@@ -27,6 +27,7 @@ module.exports = function (app) {
     app.use('/modelo_veic', require('./routes/geral/modelo_veic'));
     app.use('/tipo_veiculos', require('./routes/geral/tipo_veiculo'));
     app.use('/device', require('./routes/geral/device'));
+    app.use('/dispositivo_model', require('./routes/geral/dispositivo_model'));
     app.use('/motorista', require('./routes/geral/motorista'));
     app.use('/motorista_veiculo', require('./routes/geral/motorista_veiculo'));
     

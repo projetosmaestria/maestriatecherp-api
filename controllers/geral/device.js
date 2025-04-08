@@ -2,6 +2,7 @@ const Op = require('sequelize').Op;
 const Device = require('../../models/geral/device');
 const helper = require('../../utils/helper.util');
 const Cliente = require('../../models/geral/cliente');
+const Dispositivo_model = require('../../models/geral/dispositivo_model');
 
 module.exports.index = async function (req, res) {
 	if (typeof req.query.offset === 'undefined') {
@@ -70,6 +71,17 @@ module.exports.read = async function (req, res) {
             device.cliente = cliente || null;
         } else {
             device.cliente = null;
+        }
+
+		if (device.modelo_id){
+			const modelo_disp = await Dispositivo_model.findOne({
+				where: { id: device.modelo_id},
+				raw: true
+			});
+
+			device.modelo_disp = modelo_disp || null;
+		} else {
+            device.modelo_disp = null;
         }
 
         res.json(device);
