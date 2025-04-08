@@ -22,7 +22,7 @@ const Marca_Veiculo = database.define('cad_marc', {
     sincronizado: {
         type: Sequelize.INTEGER,
         allowNull: true,
-        defaultValue: 'S',
+        defaultValue: '0',
         field: 'SINCRONIZADO'
     },
 })
