@@ -27,7 +27,7 @@ const Modelo_Veiculo = database.define('cad_mode', {
     sincronizado: {
         type: Sequelize.INTEGER,
         allowNull: true,
-        defaultValue: 'S',
+        defaultValue: '0',
         field: 'SINCRONIZADO'
     },
 })

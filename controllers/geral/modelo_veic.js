@@ -1,60 +1,105 @@
 const Op = require('sequelize').Op;
 const Modelo_Veiculo = require('../../models/geral/modelo_veic');
+const Marca_Veiculo = require('../../models/geral/marca_veic');
 const helper = require('../../utils/helper.util');
 
 module.exports.index = async function (req, res) {
-	if (typeof req.query.offset === 'undefined') {
-		var offset = 0;
-	} else {
-		var offset = parseInt(req.query.offset);
-	}
-	if (typeof req.query.limit === 'undefined') {
-		var limit = 100;
-	} else {
-		var limit = parseInt(req.query.limit);
-	}
+    try {
+        // Configuração inicial (offset, limit, ordenação)
+        const offset = typeof req.query.offset === 'undefined' ? 0 : parseInt(req.query.offset);
+        const limit = typeof req.query.limit === 'undefined' ? 100 : parseInt(req.query.limit);
 
-	var campo = "codigo";
-	var ordem = "desc";
-	if (typeof req.query.ordem !== 'undefined') {
-		var req_ordem = JSON.parse(req.query.ordem);
-		if (typeof req_ordem[0].campo !== 'undefined') {
-			campo = req_ordem[0].campo;
-		}
-		if (typeof req_ordem[0].ordem !== 'undefined') {
-			var ordem = req_ordem[0].ordem;
-		}
-	}
+        let campo = "codigo";
+        let ordem = "desc";
+        
+        if (typeof req.query.ordem !== 'undefined') {
+            const req_ordem = JSON.parse(req.query.ordem);
+            if (req_ordem[0].campo) campo = req_ordem[0].campo;
+            if (req_ordem[0].ordem) ordem = req_ordem[0].ordem;
+        }
 
-	var where = [];
-	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
-	}
-	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
-		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } } });
-		}
-		if (typeof req.query.data_final !== 'undefined' && req.query.data_final != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } } });
-		}
-	}
-	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
-		where.push({ ativo: `${req.query.ativo}` });
-	}
+        // Construção do WHERE para Modelo_Veiculo
+        const where = [];
+        if (typeof req.query.texto !== 'undefined' && req.query.texto !== '') {
+            where.push({
+                [Op.or]: [
+                    { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` } },
+                    { descricao: { [Op.like]: `%${req.query.texto}%` } }
+                ]
+            });
+        }
 
-	let modelo_veiculo = null;
-	if (limit == -1)
-		modelo_veiculo = await Modelo_Veiculo.findAll({ where: where, order: [[campo, ordem]] });
-	else
-		modelo_veiculo = await Modelo_Veiculo.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
+        if (typeof req.query.ativo !== 'undefined' && req.query.ativo !== '') {
+            where.push({ ativo: req.query.ativo });
+        }
 
-	const modelo_veiculo_count = await Modelo_Veiculo.count({ where });
-	res.json({ "total": modelo_veiculo_count, "data": modelo_veiculo });
+        // Busca os modelos de veículo
+        const modelos = limit === -1
+            ? await Modelo_Veiculo.findAll({ where: where, order: [[campo, ordem]] })
+            : await Modelo_Veiculo.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
+
+        // Coleta os códigos de marcas únicos dos modelos
+        const codigosMarcas = [...new Set(modelos.map(m => m.marca).filter(codigo => codigo))];
+
+        // Busca as marcas correspondentes na tabela Marca_Veiculo
+        const marcas = await Marca_Veiculo.findAll({
+            where: { codigo: { [Op.in]: codigosMarcas } }
+        });
+
+        // Cria um mapa de marcas para acesso rápido
+        const mapaMarcas = new Map(marcas.map(marca => [marca.codigo, marca]));
+
+        // Adiciona as informações da marca a cada modelo
+        const modelosComMarcas = modelos.map(modelo => ({
+            ...modelo.get({ plain: true }),
+            marca: modelo.marca ? mapaMarcas.get(modelo.marca)?.get({ plain: true }) || null : null
+        }));
+
+        const total = await Modelo_Veiculo.count({ where });
+        
+        res.json({
+            success: true,
+            total: total,
+            data: modelosComMarcas
+        });
+
+    } catch (error) {
+        console.error("Erro ao buscar modelos de veículo:", error);
+        res.status(500).json({
+            success: false,
+            error: "Erro interno no servidor",
+            message: error.message
+        });
+    }
 }
 
 module.exports.read = async function (req, res) {
-	const modelo = await Modelo_Veiculo.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) } });
-	res.json(modelo);
+    try {
+        const modelo_veiculo = await Modelo_Veiculo.findOne({ 
+            where: { codigo: helper.verificarDecodificarPk(req.params.id) } 
+        });
+
+        if (!modelo_veiculo) {
+            return res.status(404).json({ message: "Modelo de Veículo não encontrado." });
+        }
+
+        let marca = null;
+        if (modelo_veiculo.marca) {
+            marca = await Marca_Veiculo.findOne({ 
+                where: { codigo: modelo_veiculo.marca } 
+            });
+        }
+
+        const modelo = {
+            ...modelo_veiculo.dataValues,
+            marca: marca ? marca.dataValues : null,
+        };
+
+        res.json(modelo);
+    } catch (error) {
+        console.error("Erro ao buscar modelo:", error);
+        res.status(500).json({ error: "Erro interno no servidor" });
+    }
 }
 
 module.exports.create = async function (req, res) {

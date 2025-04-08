@@ -49,7 +49,6 @@ module.exports.index = async function (req, res) {
             ? await Veiculos.findAll({ where, order: [[campo, ordem]] })
             : await Veiculos.findAll({ where, offset, limit, order: [[campo, ordem]] });
 
-        // Adiciona os dados do cliente a cada veículo
         if (veiculos.length > 0) {
             for (let i = 0; i < veiculos.length; i++) {
                 if (veiculos[i].cliente) {
