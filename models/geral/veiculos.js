@@ -56,7 +56,8 @@ const Veiculos = database.define('cad_veic', {
     },
     frota: {
         type: Sequelize.STRING,
-        allowNull: false,
+        allowNull: true,
+        defaultValue: null, 
         field: 'FROTA'
     },
     cor: {
