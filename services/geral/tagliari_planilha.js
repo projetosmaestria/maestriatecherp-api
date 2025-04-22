@@ -120,122 +120,136 @@ module.exports.detail = async id => {
 
 module.exports.upload = async req => {
     var form = new formidable.IncomingForm();
-    let result = await new Promise((resolve, reject)=>{
+    let result = await new Promise((resolve, reject) => {
         form.parse(req, async (err, fields, files) => {
-            var workbook = XLSX.readFile(files.planilha.filepath);
-            var sheet_name_list = workbook.SheetNames;
-            var xlData = XLSX.utils.sheet_to_json(workbook.Sheets[sheet_name_list[0]]);
+            try {
+                var workbook = XLSX.readFile(files.planilha.filepath);
+                var sheet_name_list = workbook.SheetNames;
+                var xlData = XLSX.utils.sheet_to_json(workbook.Sheets[sheet_name_list[0]]);
 
-            let lista = []
-            for(let i = 0; i < xlData.length; i++)
-            {
-                let item = xlData[i]
+                let lista = []
+                for (let i = 0; i < xlData.length; i++) {
+                    let item = xlData[i]
 
-                const mesKey = Object.keys(item).find(key => key.toLowerCase().includes("mês"));
-
-                if (mesKey && item[mesKey]) {
-                    let dateValue = item[mesKey];
-
-                    // Se o valor já for uma data, usa diretamente
-                    if (dateValue instanceof Date && !isNaN(dateValue)) {
-                        mes_emplacamentos = dateValue.toISOString().split('T')[0];
-                    } else {
-                        // Tenta converter o número do Excel em data
-                        var utc_days  = Math.floor(dateValue - 25569);
-                        var utc_value = utc_days * 86400;
-                        var date_info = new Date(utc_value * 1000);
-
-                        // Verifica se a conversão funcionou
-                        if (!isNaN(date_info.getTime())) {
-                            mes_emplacamentos = date_info.toISOString().split('T')[0];
+                    // Processamento da data
+                    let mes_emplacamentos = null;
+                    const mesKey = Object.keys(item).find(key => key.trim() === "Mês");
+                    if (mesKey && item[mesKey]) {
+                        let dateValue = item[mesKey];
+                        if (dateValue instanceof Date && !isNaN(dateValue)) {
+                            mes_emplacamentos = dateValue.toISOString().split('T')[0];
                         } else {
-                            mes_emplacamentos = null; // Ou um valor padrão
+                            var utc_days = Math.floor(dateValue - 25569);
+                            var utc_value = utc_days * 86400;
+                            var date_info = new Date(utc_value * 1000);
+                            if (!isNaN(date_info.getTime())) {
+                                mes_emplacamentos = date_info.toISOString().split('T')[0];
+                            }
                         }
                     }
-                } else {
-                    mes_emplacamentos = null; // Ou um valor padrão
+
+                    // Busca pelo chassi
+                    const chassiValue = item["Chassi"];
+
+                    if (chassiValue) {
+                        const plan = await Planilha.findOne({ where: { chassi: chassiValue } })
+                        if (!plan) {
+                            let subregiao_id = null;
+                            let subgrupo_id = null;
+
+                            // Busca cliente pelo proprietário
+                            const proprietarioValue = item["Proprietário"];
+                            if (proprietarioValue) {
+                                const cliente = await Cliente.findOne({ 
+                                    where: { nome: proprietarioValue }
+                                });
+                                if (cliente) {
+                                    const cli_sub = await ClienteSubregiao.findOne({ 
+                                        where: { cliente_id: cliente.dataValues.codigo } 
+                                    });
+                                    if (cli_sub) {
+                                        subregiao_id = cli_sub.dataValues.subregiao_id;
+                                    }
+                                }
+                            }
+
+                            // Busca subregiao_cidade pelo cod. ibge
+                            const codigoMunicipioValue = item["Codigo Municipio"];
+                            if (!subregiao_id && codigoMunicipioValue) {
+                                const cidade = await SubregiaoCidade.findOne({ 
+                                    where: { ibge: codigoMunicipioValue } 
+                                });
+                                if (cidade) {
+                                    subregiao_id = cidade.dataValues.subregiao_id;
+                                }
+                            }
+
+                            // Busca subgrupo de produtos
+                            const produtoValue = item["Produto"];
+                            if (produtoValue) {
+                                const subgrupo = await Subgrupo.findOne({ 
+                                    where: { descricao: produtoValue, ativo: 'S' } 
+                                });
+                                if (subgrupo) {
+                                    subgrupo_id = subgrupo.dataValues.codigo;
+                                }
+                            }
+
+                            // Mapeamento dos campos conforme o cabeçalho da planilha
+                            lista.push({
+                                codigo_municipio: codigoMunicipioValue,
+                                mes_emplacamentos,
+                                regiao: item["Região"],
+                                regiao_estado: item["UF"],
+                                municipio: item["Municipio"],
+                                fabricante: item["Fabricante"],
+                                produto: produtoValue,
+                                familia_produtos: item["família"],
+                                tipo_veiculo: item["Tipo Veículo"],
+                                chassi: chassiValue,
+                                placa: item["Placa"],
+                                quant: item["Quantidade"],
+                                distribuidores: item["Distribuidor"],
+                                marca_modelo: item["Modelo"],
+                                documento: item["Documento"],
+                                proprietario: proprietarioValue,
+                                motivo_vendas_perdidas: null, // Não está na planilha
+                                observacoes: null, // Não está na planilha
+                                atividade_economica: item["Atividade"],
+                                endereco: item["Endereço"],
+                                bairro: item["Bairro"],
+                                cidade: item["Cidade"],
+                                estado: item["Estado"],
+                                cep: item["CEP"],
+                                cel_1: item["TEL-1"],
+                                cel_2: item["TEL-2"],
+                                cel_3: item["TEL-3"],
+                                email_1: item["E-MAIL-1"],
+                                email_2: item["E-MAIL-2"],
+                                tel_1: item["TEL-1"],
+                                tel_2: item["TEL-2"],
+                                tel_3: item["TEL-3"],
+                                tel_4: null, // Não está na planilha
+                                tel_5: null, // Não está na planilha
+                                subgrupo_id,
+                                subregiao_id
+                            })
+                        }
+                    }
                 }
                 
-                const plan = await Planilha.findOne({ where: { chassi: item.CHASSI }})
-                if (!plan) {
-                    // subregião
-                    let subregiao_id = null
-
-                    // Busca cliente pela razao_social
-                    const cliente = await Cliente.findOne({ where: {nome: item['PROPRIETÁRIO']}})
-                    if (cliente)
-                    {
-                        const cli_sub = await ClienteSubregiao.findOne({ where: {cliente_id: cliente.dataValues.codigo}})
-                        if (cli_sub)
-                            subregiao_id = cli_sub.dataValues.subregiao_id
-
-                    }
-                    
-                    // busca subregiao_cidade pelo cod. ibge
-                    if (!subregiao_id)
-                    {
-                        const cidade = await SubregiaoCidade.findOne({ where: {ibge: item['CODIGO MUNICIPIO']}})
-                        if (cidade && !subregiao_id)
-                            subregiao_id = cidade.dataValues.subregiao_id
-
-                    }
-                    
-
-                    // subgrupo de produtos
-                    let subgrupo_id = null
-                    const subgrupo = await Subgrupo.findOne({ where: { descricao: item.PRODUTO, ativo: 'S' }})
-                    if (subgrupo)
-                        subgrupo_id = subgrupo.dataValues.codigo
-                    
-
-
-                    lista.push({
-                        codigo_municipio: item['CODIGO MUNICIPIO'],
-                        mes_emplacamentos,
-                        regiao: item.REGIAO,
-                        regiao_estado: item.ESTADO,
-                        municipio: item.MUNICIPIO,
-                        fabricante: item.FABRICANTE,
-                        produto: item.PRODUTO,
-                        familia_produtos: item['FAMÍLIA DE PRODUTOS'],
-                        tipo_veiculo: item['TIPO VEICULO'],
-                        chassi: item.CHASSI,
-                        placa: item.PLACA,
-                        quant: item.QUANT,
-                        distribuidores: item.DISTRIBUIDORES,
-                        marca_modelo: item['MARCA/MODELO'],
-                        documento: item['DOCUMENTO '],
-                        proprietario: item['PROPRIETÁRIO'],
-                        motivo_vendas_perdidas: item['MOTIVO VENDAS PERDIDAS'],
-                        observacoes: item['OBSERVAÇÕES'],
-                        atividade_economica: item['Atividade Economica'],
-                        endereco: item['ENDEREÇO'],
-                        bairro: item.BAIRRO,
-                        cidade: item.CIDADE,
-                        estado: item.ESTADO,
-                        cep: item.CEP,
-                        cel_1: item['CEL 1'],
-                        cel_2: item['CEL 2'],
-                        cel_3: item['CEL 3'],
-                        email_1: item['EMAIL 1'],
-                        email_2: item['EMAIL 2'],
-                        tel_1: item['TEL 1'],
-                        tel_2: item['TEL 2'],
-                        tel_3: item['TEL 3'],
-                        tel_4: item['TEL 4'],
-                        tel_5: item['TEL 5'],
-                        subgrupo_id,
-                        subregiao_id
-                    })
+                if (lista.length > 0) {
+                    await Planilha.bulkCreate(lista);
                 }
+                resolve({ success: true, message: `Planilha processada com sucesso. ${lista.length} registros inseridos.` });
+            } catch (error) {
+                console.error("Erro ao processar planilha:", error);
+                reject(error);
             }
-            
-            await Planilha.bulkCreate(lista)
-            resolve(fields);
         })
     })
 
-    return true
+    return true;
 }
 
 module.exports.update = async params => {
