@@ -47,7 +47,7 @@ module.exports.details = async function(params) {
 			colaborador.setores.push(setor)
 		}
 
-		if (colaborador.tipo_pedido != 0) {
+		if (colaborador.tipo_pedido != 0 && colaborador.tipo_pedido != null) {
 			let tipo_pedido = await TipoPedido.findOne({ where: { codigo: colaborador.tipo_pedido } })
 			colaborador.tipo_pedido_model = tipo_pedido.dataValues;
 		}
