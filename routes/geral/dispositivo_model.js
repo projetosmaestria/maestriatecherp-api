@@ -1,7 +1,7 @@
 var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
-var dispositivo_model = require("../../controllers/geral/Dispositivo_model");
+var dispositivo_model = require("../../controllers/geral/dispositivo_model");
 
 /* GET dispositivo_models */
 router.get('/', verificarjwt, (req, res) => {
