@@ -3,7 +3,9 @@ const helper = require('../../utils/helper.util');
 const http = require('http')
 const Hashids = require("hashids/cjs");
 const Parametros = require('../../models/parametro/parametros');
-const fs = require('fs'); 
+const fs = require('fs');
+const PlugzapiService = require("../../services/integracao/plugzapi");
+const { send } = require('process');
 
 function CodificaCampos(pedido){
 	if(!['', undefined, null].includes(pedido.codigo)) pedido.codigo = helper.verificarCodificarPk(pedido.codigo)
@@ -374,10 +376,20 @@ module.exports.imprimir = async function (req, res) {
 			console.log('Problem with request: ' + e.message);
 		});
 
+		if (process.env.AMBIENT == "prod") {
+			const sendText = PlugzapiService.sendText({
+				phone: '5544998813395',
+				message: 'teste 123',
+			});
+			console.log(sendText);
+		}
+
 		// post the data
 		request.write(JSON.stringify(req.body));
 		request.end();
+
 	} catch (error) {
+		console.log(error.message)
 		res.json(JSON.parse({ erro: true }));
 	}
 }
