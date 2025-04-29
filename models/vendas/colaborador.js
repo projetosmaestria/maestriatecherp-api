@@ -184,6 +184,11 @@ const Colaborador = database.define('cad_vend', {
         type: Sequelize.STRING,
         allowNull: false,
         field: 'OBSERVACOES'
+    },
+    foto_perfil: {
+        type: Sequelize.TEXT('long'),
+        allownull: true,
+        field: 'FOTO_PERFIL'
     }
 })
 
