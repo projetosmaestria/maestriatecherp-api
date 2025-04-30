@@ -148,30 +148,65 @@ module.exports.create = async function (req, res) {
 
 module.exports.update = async function (req, res) {
     const id = req.params.id;
+    const { veiculos, ...motoristaData } = req.body;
 
-    const foundItem = await Motorista.findOne({ where: { id: helper.verificarDecodificarPk(id) } });
-    if (!foundItem) {
-        res.send({
-            message: `Motorista ${id} n�o encontrado.`
-        });
-    }
-    await foundItem.update(req.body)
-        .then(num => {
-            if (num) {
-                res.send({
-                    message: `Motorista de Veículo ${id} atualizada.`
-                });
-            } else {
-                res.send({
-                    message: `Motorista de Veículo ${id} n�o foi encontrado ou algum dado n�o p�de ser alterado!`
+    try {
+        const foundItem = await Motorista.findOne({ where: { id: helper.verificarDecodificarPk(id) } });
+        if (!foundItem) {
+            return res.status(404).send({
+                message: `Motorista ${id} não encontrado.`
+            });
+        }
+
+        // Atualiza os dados básicos do motorista
+        await foundItem.update(motoristaData);
+
+        // Gerenciamento dos veículos vinculados
+        if (veiculos) {
+            // Obter veículos atualmente vinculados
+            const vinculosAtuais = await Motorista_Veiculo.findAll({
+                where: { motorista_id: foundItem.id }
+            });
+
+            const veiculosAtuais = vinculosAtuais.map(v => v.veiculo_id);
+            const veiculosNovos = veiculos.map(v => parseInt(v));
+
+            // Determinar quais adicionar e quais remover
+            const veiculosParaAdicionar = veiculosNovos.filter(id => !veiculosAtuais.includes(id));
+            const veiculosParaRemover = veiculosAtuais.filter(id => !veiculosNovos.includes(id));
+
+            // Remover os que não estão mais na lista
+            if (veiculosParaRemover.length > 0) {
+                await Motorista_Veiculo.destroy({
+                    where: {
+                        motorista_id: foundItem.id,
+                        veiculo_id: veiculosParaRemover
+                    }
                 });
             }
-        })
-        .catch(err => {
-            res.status(500).send({
-                message: "Erro na atualiza��o da motorista " + id
-            });
+
+            // Adicionar os novos
+            if (veiculosParaAdicionar.length > 0) {
+                const novosVinculos = veiculosParaAdicionar.map(veiculoId => ({
+                    motorista_id: foundItem.id,
+                    veiculo_id: veiculoId
+                }));
+
+                await Motorista_Veiculo.bulkCreate(novosVinculos);
+            }
+        }
+
+        res.send({
+            message: `Motorista ${id} e seus veículos foram atualizados com sucesso.`,
+            veiculosAdicionados: veiculosParaAdicionar?.length || 0,
+            veiculosRemovidos: veiculosParaRemover?.length || 0
         });
+    } catch (err) {
+        console.error("Erro na atualização:", err);
+        res.status(500).send({
+            message: `Erro na atualização do motorista ${id}: ${err.message}`
+        });
+    }
 }
 
 module.exports.delete = async function (req, res) {
