@@ -340,6 +340,17 @@ module.exports.configuracao_impressao = async function (req, res) {
 
 module.exports.imprimir = async function (req, res) {
 	try {
+		var enviar_documento = "";
+		if (process.env.PLUGZAPI_INSTANCIA != "" && process.env.PLUGZAPI_TEST == "") {
+			let pedido = await PedidoService.details({ codigo: req.params.id })
+			if (pedido.cliente != null) {
+				enviar_documento = pedido.cliente.telefone.trim();
+				enviar_documento = enviar_documento.replace("(", "");
+				enviar_documento = enviar_documento.replace(")", "");
+				enviar_documento = enviar_documento.replace("-", "");
+			}
+		}
+
 		let options = {
 			host: process.env.API_HOST,
 			port: process.env.API_PORT,
@@ -365,9 +376,43 @@ module.exports.imprimir = async function (req, res) {
 				try {
 					//res.json(JSON.parse(data != '' ? data.replace("\\", "/") : ''));
 					res.json(data);
+
+					if (process.env.PLUGZAPI_INSTANCIA != "" && (process.env.PLUGZAPI_TEST != "" || enviar_documento != "")) {
+						var pdf = require('html-pdf');
+						var options = { format: 'A4' };
+						pdf.create(data, options).toFile('./print-' + req.params.id +'.pdf', function (err, res) {
+							if (err) return console.log('erro gerar pdf '+err);
+							//console.log(res);
+
+							const fs = require('fs');
+							const fileData  = fs.readFileSync(res.filename);
+							const base64String = fileData .toString('base64');
+							const contents = `data:application/pdf;base64,${base64String}`;
+							
+							var phone = "";
+							if (process.env.PLUGZAPI_TEST != "") {
+								phone = process.env.PLUGZAPI_TEST;
+							} else {
+								phone = "55" + enviar_documento;
+                            }
+							
+							const sendDocument = PlugzapiService.sendDocument({
+								"phone": phone,
+								"document": contents,
+								"fileName": "Impressão nº " + req.params.id
+							});
+
+							fs.unlink(res.filename, (err) => {
+								if (err) throw err;
+								//console.log('doc was deleted');
+							})
+						});
+					}
+
 				} catch (erro) {
 					console.log(erro)
 					res.json('')
+					return_data = '';
 				}
 			});
 		});
@@ -376,15 +421,6 @@ module.exports.imprimir = async function (req, res) {
 			console.log('Problem with request: ' + e.message);
 		});
 
-		if (process.env.AMBIENT == "prod") {
-			const sendText = PlugzapiService.sendText({
-				phone: '5544998813395',
-				message: 'teste 123',
-			});
-			console.log(sendText);
-		}
-
-		// post the data
 		request.write(JSON.stringify(req.body));
 		request.end();
 
