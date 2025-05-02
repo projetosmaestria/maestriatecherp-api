@@ -465,6 +465,7 @@ module.exports.create = async function(pedido) {
 		if(pedido.transportadora_id == ''){ pedido.transportadora_id = 0 }
 		if(pedido.serie_id == undefined){ pedido.serie_id = 0 }
 		if(pedido.quantidade == ''){ pedido.quantidade = 0 }
+		if(pedido.tabela_id == ''){ pedido.tabela_id = null }
 		if(pedido.quantidade_fiscal == ''){ pedido.quantidade_fiscal = 0 }
 		if(pedido.valor_frete == ''){ pedido.valor_frete = 0 }
 		if(pedido.valor_seguro == ''){ pedido.valor_seguro = 0 }
