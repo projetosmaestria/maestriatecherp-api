@@ -1,0 +1,212 @@
+const Op = require("sequelize").Op;
+const Faturamento = require("../../models/financeiro/faturamentos");
+const Serie = require("../../models/geral/series");
+const Cliente = require("../../models/geral/cliente");
+const Fornecedor = require("../../models/compra/fornecedor");
+const helper = require("../../utils/helper.util");
+
+module.exports.index = async function (req, res) {
+  if (typeof req.query.offset === "undefined") {
+    var offset = 0;
+  } else {
+    var offset = parseInt(req.query.offset);
+  }
+  if (typeof req.query.limit === "undefined") {
+    var limit = 100;
+  } else {
+    var limit = parseInt(req.query.limit);
+  }
+
+  var campo = "codigo";
+  var ordem = "desc";
+  if (typeof req.query.ordem !== "undefined") {
+    var req_ordem = JSON.parse(req.query.ordem);
+    if (typeof req_ordem[0].campo !== "undefined") {
+      campo = req_ordem[0].campo;
+    }
+    if (typeof req_ordem[0].ordem !== "undefined") {
+      var ordem = req_ordem[0].ordem;
+    }
+  }
+
+  var where = [];
+  if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
+    let txt = req.query.texto;
+    if (
+      ['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1)) &&
+      !isNaN(parseInt(txt))
+    ) {
+      where.push({
+        [Op.and]: {
+          codigo: helper.verificarDecodificarPk(
+            txt.substring(0, txt.length - 1)
+          ),
+        },
+      });
+    } else {
+      where = helper.buscaTexto(txt, ["nome"]);
+    }
+  }
+  if (
+    (typeof req.query.data_inicial !== "undefined" &&
+      req.query.data_inicial != "") ||
+    (typeof req.query.data_final !== "undefined" && req.query.data_final != "")
+  ) {
+    if (
+      typeof req.query.data_inicial !== "undefined" &&
+      req.query.data_inicial != ""
+    ) {
+      where.push({
+        [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } },
+      });
+    }
+    if (
+      typeof req.query.data_final !== "undefined" &&
+      req.query.data_final != ""
+    ) {
+      where.push({
+        [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } },
+      });
+    }
+  }
+
+  let faturamentos = null;
+  if (limit == -1)
+    faturamentos = await Faturamento.findAll({
+      where: where,
+      order: [[campo, ordem]],
+    });
+  else
+    faturamentos = await Faturamento.findAll({
+      where: where,
+      offset: offset,
+      limit: limit,
+      order: [[campo, ordem]],
+    });
+
+  if (faturamentos.length > 0) {
+    for (let i = 0; i < faturamentos.length; i++) {
+      if (faturamentos[i].serie) {
+        let serie = await Serie.findOne({
+          where: { codigo: faturamentos[i].serie },
+        });
+        if (serie) {
+          faturamentos[i].dataValues.serie = serie.dataValues;
+        }
+      }
+      if (faturamentos[i].codigo_cli_for) {
+        if (faturamentos[i].cli_for === "C") {
+          let cliente = await Cliente.findOne({
+            where: { codigo: faturamentos[i].codigo_cli_for },
+          });
+          if (cliente) {
+            faturamentos[i].dataValues.cliente = cliente.dataValues;
+          }
+        } else if (faturamentos[i].cli_for === "F") {
+          let fornecedor = await Fornecedor.findOne({
+            where: { codigo: faturamentos[i].codigo_cli_for },
+          });
+          if (fornecedor) {
+            faturamentos[i].dataValues.fornecedor = fornecedor.dataValues;
+          }
+        }
+      }
+    }
+  }
+
+  const faturamentos_count = await Faturamento.count({ where });
+  res.json({ total: faturamentos_count, data: faturamentos });
+};
+
+module.exports.read = async function (req, res) {
+  console.log(req);
+  try {
+    const faturamento = await Faturamento.findOne({
+      where: { codigo: helper.verificarDecodificarPk(req.params.id) },
+    });
+
+    if (!faturamento) {
+      return res.status(404).json({ message: "Faturamento não encontrado." });
+    }
+
+    let serie = null;
+    if (faturamento.serie) {
+      serie = await Serie.findOne({ where: { codigo: faturamento.serie } });
+    }
+
+    const faturamentoCompleto = {
+      ...faturamento.dataValues,
+      serie: serie ? serie.dataValues : null,
+    };
+
+    res.json(faturamentoCompleto);
+  } catch (error) {
+    console.error("Erro ao buscar Faturamento:", error);
+    res.status(500).json({ error: "Erro interno no servidor" });
+  }
+};
+
+module.exports.create = async function (req, res) {
+  let data_cadastro = new Date();
+  req.body.data_cadastro = data_cadastro.toISOString().split("T")[0];
+  const faturamento = await Faturamento.create(req.body);
+  res.json(faturamento);
+};
+
+module.exports.update = async function (req, res) {
+  const id = req.params.id;
+
+  const foundItem = await Faturamento.findOne({
+    where: { codigo: helper.verificarDecodificarPk(id) },
+  });
+  if (!foundItem) {
+    res.send({
+      message: `Faturamento ${id} não encontrado.`,
+    });
+  }
+
+  await foundItem
+    .update(req.body)
+    .then((num) => {
+      if (num) {
+        res.send({
+          message: `Faturamento ${id} atualizado.`,
+        });
+      } else {
+        res.send({
+          message: `Faturamento ${id} n�o foi encontrado ou algum dado n�o p�de ser alterado!`,
+        });
+      }
+    })
+    .catch((err) => {
+      res.status(500).send({
+        message: "Erro na atualiza��o do Faturamento " + id,
+      });
+    });
+};
+
+module.exports.delete = async function (req, res) {
+  const id = req.params.id;
+  var list_ids = [];
+
+  id.split(",").forEach(function (value) {
+    list_ids.push(helper.verificarDecodificarPk(value));
+  });
+  await Faturamento.destroy({ where: { codigo: { [Op.in]: list_ids } } })
+    .then((num) => {
+      if (num > 0) {
+        res.send({
+          message: `Faturamento(s) ${id} removido(s).`,
+        });
+      } else {
+        res.send({
+          message: `Faturamento(s) ${id} não encontrado(s)!`,
+        });
+      }
+    })
+    .catch((err) => {
+      res.status(500).send({
+        message: "Erro na remo��o do(s) Faturamento(s) " + id,
+      });
+    });
+};

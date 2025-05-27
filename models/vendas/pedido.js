@@ -142,6 +142,12 @@ const Pedido = database.define('cad_orca', {
         default: 0,
         field: 'FILIAL',
     },
+    id_projeto: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'ID_PROJETO',
+    },
     vendedor_id: {
         type: Sequelize.INTEGER,
         allowNull: true,
@@ -478,6 +484,12 @@ const Pedido = database.define('cad_orca', {
         allowNull: false,
         default: '0000-00-00',
         field: 'DATA_PEDIDO',
+    },
+    data_entrega: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        default: '0000-00-00',
+        field: 'DATA_ENTREGA',
     },
     hora_pedido: {
         type: Sequelize.TIME,

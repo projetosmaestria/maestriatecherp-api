@@ -429,3 +429,26 @@ module.exports.enviar_email = async function (req, res) {
 		await PedidoService.enviar_email(req.body)
 	)
 }
+
+module.exports.controlePedidos = async function(req, res) {
+	try{
+		let params = req.query
+		params.user = {
+			id: req.userId,
+			supervisor: req.supervisor,
+			operacoes: req.operacoes,
+		}
+
+		const pedidos = await PedidoService.controlePedidos(params)
+		for(let i = 0; i < pedidos.length; i++){
+			pedidos[i].codigo = helper.verificarCodificarPk(pedidos[i].codigo)
+			pedidos[i].cliente_id = helper.verificarCodificarPk(pedidos[i].cliente_id)
+			pedidos[i].cliente.codigo = helper.verificarCodificarPk(pedidos[i].cliente.codigo)
+			pedidos[i].vendedor = helper.verificarCodificarPk(pedidos[i].vendedor)
+		}
+		
+		res.json({ "total": pedidos.total, "data": pedidos })
+	}catch(erro){
+		res.status(500).send({erro})
+	}
+}

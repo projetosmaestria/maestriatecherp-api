@@ -27,6 +27,7 @@ module.exports.index = async function(req, res) {
 }
 
 module.exports.read = async function(req, res) {
+	console.log(res);
 	try{
 		
 		const setor = await Setor.findOne({ 

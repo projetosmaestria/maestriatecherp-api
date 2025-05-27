@@ -24,6 +24,11 @@ const Empresa = database.define('empresas', {
         allowNull: false,
         field: 'NOME_FANTASIA'
     },
+    nome_reduz: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'NOME_REDUZ'
+    },
     cnpj: {
         type: Sequelize.STRING,
         allowNull: false,

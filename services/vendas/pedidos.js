@@ -13,6 +13,7 @@ const Setor = require('../../models/compra/setor')
 const Produto = require('../../models/compra/produto')
 const CentroCusto = require('../../models/financeiro/centro_custo')
 const TipoOS = require('../../models/vendas/tipo_os');
+const Projeto = require('../../models/geral/projeto');
 const TipoPedido = require('../../models/vendas/tipo_pedido');
 const helper = require('../../utils/helper.util');
 const Fornecedor = require('../../models/compra/fornecedor');
@@ -29,6 +30,7 @@ const NotaFiscal = require("../../models/vendas/nota_fiscal");
 const ContasReceber = require('../../models/financeiro/contas_receber');
 const Hashids = require("hashids/cjs");
 const PedidoItemHistorico = require('../../models/vendas/pedido_item_historico');
+const Rastreamento = require('../../models/geral/rastreamento');
 const PedidoItemServicoHistorico = require('../../models/vendas/pedido_item_servico_historico');
 const TemplateEmails = require('../../templates/emailsTemplate')
 
@@ -236,6 +238,7 @@ module.exports.list = async function(params) {
 	let lista_pedidos = []
 	for(let i = 0; i < pedidos.length; i++){
 		let pedido = pedidos[i].dataValues
+		pedido.filial_id = await Empresa.findOne({ where: { codigo: pedido.filial_id } })
 		pedido.cliente = await Cliente.findOne({ where: { codigo: pedido.cliente_id }})
 		pedido.vendedor = await Vendedor.findOne({ where: { codigo: pedido.vendedor_id } })
 		// pedido.status = await Status.findOne({ where: { codigo: pedido.status } })
@@ -248,6 +251,7 @@ module.exports.list = async function(params) {
 		if (tipo != null) {
 			pedido.tipo_pedido = tipo.dataValues
 		}
+		
 		
 		pedido.token = await PedidoSaxWeb.findOne({ where: { pedido_id: pedido.codigo }})
 		lista_pedidos.push(pedido)
@@ -578,7 +582,10 @@ module.exports.nota = async function(params) {
 	
 	let notas = await NotaFiscal.findAll({ where: {pedido: pedido.codigo}})
 	for(let i = 0; i < notas.length; i++){
-		notas[i] = notas[i].dataValues
+		let nota = notas[i].dataValues
+		let rastreamento = await Rastreamento.findAll({ where: {cod_nf: nota.codigo}})
+		nota.rastreamento = rastreamento
+		notas[i] = nota
 	}
 	pedido.notas = notas
 
@@ -828,4 +835,91 @@ async function listaProdutos(id_clientes){
 	}
 
 	return lista
+}
+
+module.exports.controlePedidos = async function(params) {
+    var where = [];
+
+    const parseDate = (str, endOfDay = false) => {
+        if (!str) return null;
+        let date = new Date(str);
+        if (endOfDay) {
+            date.setHours(23, 59, 59, 999);
+        } else {
+            date.setHours(0, 0, 0, 0);
+        }
+        return date;
+    };
+
+    if(params.user.supervisor == 'N' && !params.user.operacoes.includes('017.13')){
+        where.push({ [Op.and]: { vendedor: params.user.id }});
+    }
+
+    // Filtra por data
+    const dataInicio = parseDate(params.data_inicio);
+    const dataFim = parseDate(params.data_fim, true);
+
+    if (dataInicio && dataFim) {
+        where.push({
+            data_cadastro: {
+                [Op.between]: [dataInicio, dataFim]
+            }
+        });
+    } else if (dataInicio) {
+        where.push({
+            data_cadastro: {
+                [Op.gte]: dataInicio
+            }
+        });
+    } else if (dataFim) {
+        where.push({
+            data_cadastro: {
+                [Op.lte]: dataFim
+            }
+        });
+    }
+
+    // Filtra por filial_id, se existir
+    if (params.filial_id) {
+        where.push({ FILIAL: params.filial_id });
+    }
+
+    // Filtra por id_projeto, se existir
+    if (params.id_projeto) {
+        where.push({ id_projeto: params.id_projeto });
+    }
+
+    // Busca pedidos com os filtros aplicados
+    const pedidos = await Pedido.findAll(helper.criaCondicaoLista(params, where));
+
+    let lista_pedidos = [];
+
+    for (let i = 0; i < pedidos.length; i++) {
+        let pedido = pedidos[i].dataValues;
+
+        pedido.filial_id = await Empresa.findOne({ where: { codigo: pedido.filial_id } });
+        pedido.cliente = await Cliente.findOne({ where: { codigo: pedido.cliente_id } });
+        pedido.vendedor = await Vendedor.findOne({ where: { codigo: pedido.vendedor_id } });
+
+        const id_projeto = await Projeto.findOne({ where: { id_projeto: pedido.id_projeto } });
+        if (id_projeto) {
+            pedido.id_projeto = id_projeto.dataValues;
+        }
+
+        const notas = await NotaFiscal.findAll({ where: { pedido: pedido.codigo } });
+        for (let j = 0; j < notas.length; j++) {
+            let nota = notas[j].dataValues;
+            let rastreamento = await Rastreamento.findAll({ where: { cod_nf: nota.codigo } });
+            nota.rastreamento = rastreamento;
+            notas[j] = nota;
+        }
+        pedido.notas = notas;
+
+        pedido.token = await PedidoSaxWeb.findOne({ where: { pedido_id: pedido.codigo } });
+        lista_pedidos.push(pedido);
+    }
+
+    lista_pedidos.total = await Pedido.count(helper.criaCondicaoLista(params, where));
+
+    return lista_pedidos;
 }

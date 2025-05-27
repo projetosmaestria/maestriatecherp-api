@@ -8,6 +8,11 @@ router.get('/', verificarjwt, (req, res) => {
 	pedido.index(req, res);
 });
 
+/* GET pedidos */
+router.get('/controlePedidos', verificarjwt, (req, res) => {
+	pedido.controlePedidos(req, res);
+});
+
 /* GET produtosCliente  */
 router.get('/produtoscliente', verificarjwt, (req, res) => {
 	pedido.produtosCliente(req, res);

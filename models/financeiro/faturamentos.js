@@ -1,0 +1,106 @@
+const Sequelize = require('sequelize');
+const database = require('../../databases/sq_principal');
+
+const Faturamento = database.define('cad_nf', {
+    filial: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'FILIAL',
+    },
+    codigo: {
+        type: Sequelize.INTEGER,
+        autoIncrement: true,
+        allowNull: false,
+        primaryKey: true,
+        field: 'CODIGO',
+    },
+    serie: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'SERIE'
+    },
+    numero_nf: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'NUMERO_NF'
+    },
+    cli_for: {
+        type: Sequelize.CHAR,
+        allowNull: false,
+        field: 'CLI_FOR'
+    },
+    codigo_cli_for: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'CODIGO_CLI_FOR'
+    },
+    dt_saida_entrada: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        field: 'DATA_SAIDA_ENTRADA'
+    },
+    total_produtos: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+        field: 'TOTAL_PRODUTOS'
+    },
+    total_servicos: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+        field: 'TOTAL_SERVICOS'
+    },
+    desc_prod: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+        field: 'DESC_PROD'
+    },
+    desc_serv: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+        field: 'DESC_SERV'
+    },
+    total_nf: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+        field: 'TOTAL_NF'
+    }
+}, {
+    tableName: 'cad_nf',
+    timestamps: false
+});
+
+// Método para associar os relacionamentos
+Faturamento.associate = (models) => {
+    Faturamento.belongsTo(models.Serie, {
+        foreignKey: 'serie',
+        targetKey: 'codigo',
+        as: 'serie_info'
+    });
+    
+    Faturamento.belongsTo(models.Cliente, {
+        foreignKey: 'codigo_cli_for',
+        targetKey: 'codigo',
+        as: 'cliente_info',
+        constraints: false,
+        scope: {
+            cli_for: 'C'
+        }
+    });
+    
+    Faturamento.belongsTo(models.Fornecedor, {
+        foreignKey: 'codigo_cli_for',
+        targetKey: 'codigo',
+        as: 'fornecedor_info',
+        constraints: false,
+        scope: {
+            cli_for: 'F'
+        }
+    });
+};
+
+module.exports = Faturamento;
