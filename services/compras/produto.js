@@ -198,3 +198,25 @@ module.exports.delete = async function(ids) {
 		throw erro
 	}
 }
+
+module.exports.detailsCodbarras = async function (params) {
+	try {
+		let produto = await Produto.findOne({ where: { num_fabricante: params.codigo } });
+		if (produto != null) {
+			produto = await AddTabela(produto.dataValues)
+			produto.marca = await Marca.findOne({ where: { codigo: produto.marca_id } })
+			produto.ult_fornecedor = await Fornecedor.findOne({ where: { codigo: produto.ult_fornecedor_id } })
+			produto.grupo = await ProdutoGrupo.findOne({ where: { codigo: produto.grupo_id } })
+			produto.subgrupo = await ProdutoSubgrupo.findOne({ where: { codigo: produto.subgrupo_id } })
+			produto.categoria = await Categoria.findOne({ where: { codigo: produto.categoria_id } })
+
+			produto.tabelas = await Tabelas(produto.codigo)
+			produto.ult_compra = await UltimaCompra(produto.codigo)
+			produto.estoque = await SetorEstoque(produto.codigo)
+		}
+
+		return produto
+	} catch (erro) {
+		throw erro
+	}
+}

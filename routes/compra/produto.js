@@ -38,4 +38,9 @@ router.delete('/:id', verificarjwt, async (req, res) => {
 	produto.delete(req, res);
 });
 
+/* GET produto by codbarras */
+router.get('/get_by_codbarras/:id', verificarjwt, (req, res) => {
+	produto.read_by_codbarras(req, res);
+});
+
 module.exports = router;

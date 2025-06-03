@@ -177,3 +177,21 @@ module.exports.foto_upload = async (req, res) => {
 		});
 	}
 }
+
+module.exports.read_by_codbarras = async function (req, res) {
+	try {
+		let tabela = null
+		if (req.query.tabela != undefined) {
+			tabela = helper.verificarDecodificarPk(req.body.tabela)
+		}
+
+		const produto = await ProdutoService.detailsCodbarras({ codigo: helper.verificarDecodificarPk(req.params.id), tabela })
+		if (produto != null) {
+			produto.codigo = helper.verificarCodificarPk(produto.codigo)
+			produto.tabela.codigo = helper.verificarCodificarPk(produto.tabela.codigo)
+		}
+		res.json(produto)
+	} catch (erro) {
+		res.status(500).send({ erro })
+	}
+}
