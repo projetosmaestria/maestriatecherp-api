@@ -38,15 +38,22 @@ module.exports = function (app) {
     app.use('/forma_pagamento', require('./routes/financeiro/forma_pagamento'));
     app.use('/tipo_recebimento', require('./routes/financeiro/tipo_recebimento'));
     app.use('/tabela_precos', require('./routes/financeiro/tabela_preco'));
+    app.use('/faturamentos', require('./routes/financeiro/faturamentos.js'));
+    app.use('/contas_receber', require('./routes/financeiro/contas_receber.js'));
+    app.use('/contas_pagar', require('./routes/financeiro/contas_pagar.js'));
+    app.use('/contas_movimento', require('./routes/financeiro/contas_movimento.js'));
+    app.use('/mv_conta', require('./routes/financeiro/mv_conta.js'));
     
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));
     app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
     app.use('/campos', require('./routes/parametro/parametro_web_campos'));
     app.use('/atividade', require('./routes/parametro/atividade'));
+    app.use('/transacao', require('./routes/parametro/transacao'));
     
     //compra
     app.use('/departamento', require('./routes/compra/departamento'));
+    app.use('/lote_montagem', require('./routes/compra/lote_montagem'));
     app.use('/setor', require('./routes/compra/setor'));
     app.use('/unidade_medida', require('./routes/compra/unidade_medida'));
     app.use('/fornecedor', require('./routes/compra/fornecedor'));

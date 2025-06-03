@@ -9,6 +9,16 @@ const UnidadeProduto = database.define('unid_prod', {
         primaryKey: true,
         field: 'CODIGO'
     },
+    descricao: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'DESCRICAO'
+    },
+    sigla: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'SIGLA'
+    },
     produto: {
         type: Sequelize.INTEGER,
         allowNull: false,

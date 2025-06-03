@@ -22,22 +22,22 @@ const Lote_montagem = database.define('cad_lote', {
     },
     data_fechamento: {
         type: Sequelize.DATE,
-        allowNull: false,
+        allowNull: true,
         field: 'DATA_FECHAMENTO'
     },
     hora_fechamento: {
         type: Sequelize.TIME,
-        allowNull: false,
+        allowNull: true,
         field: 'HORA_FECHAMENTO'
     },
     fatur_entrada: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         field: 'FATUR_ENTRADA'
     },
     fatur_saida: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         field: 'FATUR_SAIDA'
     },
     usuario: {
@@ -47,12 +47,12 @@ const Lote_montagem = database.define('cad_lote', {
     },
     situacao: {
         type: Sequelize.STRING,
-        allowNull: false,
+        allowNull: true,
         field: 'SITUACAO'
     },
     origem: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         field: 'ORIGEM'
     },
 })

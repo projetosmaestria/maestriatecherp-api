@@ -105,8 +105,7 @@ module.exports.read = async function (req, res) {
 };
 
 module.exports.create = async function (req, res) {
-  let data_cadastro = new Date();
-  req.body.data_cadastro = data_cadastro.toISOString().split("T")[0];
+  
   const lote_montagem = await Lote_montagem.create(req.body);
   res.json(lote_montagem);
 };
