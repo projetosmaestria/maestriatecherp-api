@@ -15,6 +15,7 @@ const PedidoItem = require('../../models/vendas/pedido_item');
 const Setor = require('../../models/compra/setor');
 const ProdutoSetor = require('../../models/compra/produto_setor');
 const TabelaPrecoCliente = require('../../models/financeiro/tabela_preco_cliente');
+const SetorService = require('../../services/compras/setor');
 
 async function AddTabela(produto, params) {
     // Se não houver tabela especificada, usa a padrão
@@ -84,7 +85,6 @@ async function SetorEstoque(codigo){
 	return lista
 }
 
-
 module.exports.list = async function(params) {
 	var where = [];
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
@@ -105,12 +105,21 @@ module.exports.list = async function(params) {
 		}
 		where.push({ [Op.and]: { codigo: { [Op.in]: ids } } })
 	}
+
 	let produtos = await Produto.findAll(helper.criaCondicaoLista(params, where), {include: [{ model: UnidadeProduto }]});
 	
 	let lista_produtos = []
 	for(let i = 0; i < produtos.length; i++){
 		let produto = await AddTabela(produtos[i].dataValues, params)
-		produto.unid_prod = await UnidadeProduto.findOne({ where: { produto: produto.codigo }})
+		produto.unid_prod = await UnidadeProduto.findOne({ where: { produto: produto.codigo } })
+
+		if ((typeof params.setor !== 'undefined' && params.setor != '') &&
+			(typeof params.empresa !== 'undefined' && params.empresa != '')) {
+			produto.estoque_real = await SetorService.getEstoqueReal(produto.codigo, params.setor, params.empresa);
+		} else {
+			produto.estoque_real = "-";
+        }
+
 		lista_produtos.push(produto)
 	}
 	lista_produtos.total = await Produto.count({ where });
