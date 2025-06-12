@@ -80,6 +80,8 @@ module.exports = function (app) {
     app.use('/parametros', require('./routes/parametro/parametros'));
     app.use('/tipo_os', require('./routes/vendas/tipo_os'));
     app.use('/prod_clie', require('./routes/vendas/prod_clie'));
+    app.use('/prod_notas', require('./routes/vendas/prod_notas'));
+    
     
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));

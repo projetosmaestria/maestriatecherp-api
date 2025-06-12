@@ -272,29 +272,47 @@ module.exports.delete = async function (req, res) {
 
 module.exports.getSeriesByTransacao = async function(req, res) {
     try {
+        const filial = req.query.filial; // Agora recebendo a filial como query param
+        
+        if (!filial) {
+            return res.status(400).json({
+                success: false,
+                message: 'O parâmetro filial é obrigatório'
+            });
+        }
+
+        // Busca a transação específica (código + filial)
         const transacao = await Transacao.findOne({
-            where: { codigo: helper.verificarDecodificarPk(req.params.id) },
-            attributes: ['serie1', 'serie2', 'serie3', 'serie4', 'serie5']
+            where: { 
+                codigo: helper.verificarDecodificarPk(req.params.id),
+                filial: filial
+            },
+            attributes: ['serie1', 'serie2', 'serie3', 'serie4', 'serie5', 'filial']
         });
 
         if (!transacao) {
             return res.status(404).json({
                 success: false,
-                message: 'Transação não encontrada'
+                message: 'Transação não encontrada para a filial especificada'
             });
         }
 
-        // Busca os detalhes de cada série
+        // Restante do código permanece igual...
         const seriesIds = [
             transacao.serie1,
             transacao.serie2, 
             transacao.serie3,
             transacao.serie4,
             transacao.serie5
-        ].filter(Boolean); // Remove valores nulos
+        ].filter(Boolean);
 
         const series = await Serie.findAll({
-            where: { codigo: { [Op.in]: seriesIds } },
+            where: { 
+                [Op.and]: [
+                    { codigo: { [Op.in]: seriesIds } },
+                    { filial: transacao.filial }
+                ]
+            },
             attributes: ['codigo', 'nome']
         });
 

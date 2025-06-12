@@ -20,7 +20,7 @@ const Faturamento = database.define('cad_nf', {
         field: 'SERIE'
     },
     numero_nf: {
-        type: Sequelize.INTEGER,
+        type: Sequelize.BIGINT,
         allowNull: false,
         field: 'NUMERO_NF'
     },
@@ -47,7 +47,7 @@ const Faturamento = database.define('cad_nf', {
     },
     total_servicos: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         defaultValue: 0,
         field: 'TOTAL_SERVICOS'
     },
@@ -59,9 +59,15 @@ const Faturamento = database.define('cad_nf', {
     },
     desc_serv: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         defaultValue: 0,
         field: 'DESC_SERV'
+    },
+    vendedor_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'VEND1'
     },
     total_nf: {
         type: Sequelize.INTEGER,

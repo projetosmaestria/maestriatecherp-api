@@ -29,6 +29,12 @@ const Series = database.define('series', {
         allowNull: false,
         field: 'MODELO'
     },
+    ult_nf: {
+            type: Sequelize.INTEGER,
+            allowNull: false,
+            default: 0,
+            field: 'ULT_NF'
+        },
 })
 
 module.exports = Series;
