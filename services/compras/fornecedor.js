@@ -152,7 +152,7 @@ module.exports.list = async function(params) {
             if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
                 where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
             }else{
-                where = helper.buscaTexto(txt, ['razao_social', 'nome_fantasia', 'cnpj'])
+                where = helper.buscaTexto(txt, ['codigo', 'razao_social', 'nome_fantasia', 'cnpj'])
             }
         }
 

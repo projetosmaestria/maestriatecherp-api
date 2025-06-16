@@ -50,6 +50,11 @@ const Prod_notas = database.define('mvto_produtos', {
         allowNull: false,
         field: 'TOTAL',
     },
+    setor: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'SETOR',
+    },
    
 })
 
