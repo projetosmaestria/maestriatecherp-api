@@ -54,6 +54,10 @@ module.exports.index = async function (req, res) {
             }
         }
 
+        if (typeof req.query.ent_sai !== 'undefined' && req.query.ent_sai !== '') {
+            where.push({ [Op.and]: { ent_sai: req.query.ent_sai } });
+        }
+
         // Combinação dos filtros
         const finalWhere = where.length > 0 ? { [Op.and]: where } : {};
 

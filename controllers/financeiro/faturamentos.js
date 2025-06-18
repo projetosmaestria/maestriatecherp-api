@@ -3,6 +3,8 @@ const Faturamento = require("../../models/financeiro/faturamentos");
 const Serie = require("../../models/geral/series");
 const Cliente = require("../../models/geral/cliente");
 const Fornecedor = require("../../models/compra/fornecedor");
+const ContasPagar = require("../../models/financeiro/contas_pagar");
+const VendNf = require("../../models/financeiro/vend_nf");
 const helper = require("../../utils/helper.util");
 
 module.exports.index = async function (req, res) {
@@ -162,6 +164,9 @@ module.exports.create = async function (req, res) {
         req.body.numero_nf = novoNumero;
         
         const faturamento = await Faturamento.create(req.body);
+        faturamento.contas_pagar = req.body.contas_pagar;
+        contasPagar(faturamento);
+        vendNf(faturamento);
         
         // Atualiza a série com o novo número
         await Serie.update(
@@ -255,3 +260,46 @@ module.exports.delete = async function (req, res) {
       });
     });
 };
+
+async function contasPagar(faturamento) {
+    if (faturamento.contas_pagar != null) {
+
+        let max_parcela = 0
+        for (let i = 0; i < faturamento.contas_pagar.length; i++) {
+            faturamento.contas_pagar[i].chave_mvto = faturamento.codigo;
+            faturamento.contas_pagar[i].documento = faturamento.contas_pagar[i].documento + faturamento.numero_nf + "/" + ("00" + (i + 1)).slice(-2) + "-" + ("00" + faturamento.contas_pagar.length).slice(-2);
+            if (faturamento.contas_pagar[i].juros == undefined) { faturamento.contas_pagar[i].juros = 0 }
+            if (faturamento.contas_pagar[i].desconto == undefined) { faturamento.contas_pagar[i].desconto = 0 }
+            if (faturamento.contas_pagar[i].parcial == undefined) { faturamento.contas_pagar[i].parcial = "N" }
+
+            let item = await ContasPagar.findOne({
+                where: {
+                    chave_mvto: faturamento.contas_pagar[i].chave_mvto,
+                    parcela: faturamento.contas_pagar[i].parcela,
+                }
+            })
+            if (item == null) {
+                itemSalvo = await ContasPagar.create(faturamento.contas_pagar[i])
+            } else {
+                itemSalvo = await item.update(faturamento.contas_pagar[i])
+            }
+
+            if (max_parcela < itemSalvo.parcela) {
+                max_parcela = itemSalvo.parcela
+            }
+        }
+
+        await ContasPagar.destroy({ where: { chave_mvto: faturamento.codigo, parcela: { [Op.gt]: max_parcela } } })
+    }
+}
+
+async function vendNf(faturamento) {
+    if (faturamento.vendedor_id != null) {
+        let vend_nf = {
+            cod_nf: faturamento.codigo,
+            vendedor: faturamento.vendedor_id,
+            seq: 1
+        }
+        await VendNf.create(vend_nf);
+    }
+}

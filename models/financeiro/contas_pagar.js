@@ -9,6 +9,11 @@ const ContasPagar = database.define('ct_pagar', {
         primaryKey: true,
         field: 'CODIGO'
     },
+    chave_mvto: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'CHAVE_MVTO'
+    },
     filial: {
         type: Sequelize.INTEGER,
         allowNull: false,
@@ -24,7 +29,7 @@ const ContasPagar = database.define('ct_pagar', {
         allowNull: false,
         field: 'FORNECEDOR'
     },
-    comparador: {
+    comprador: {
         type: Sequelize.INTEGER,
         allowNull: false,
         field: 'COMPRADOR'
@@ -41,7 +46,8 @@ const ContasPagar = database.define('ct_pagar', {
     },
     historico: {
         type: Sequelize.STRING,
-        allowNull: false,
+        allowNull: true,
+        default: '',
         field: 'HISTORICO'
     },
     centro_custo: {
@@ -54,10 +60,15 @@ const ContasPagar = database.define('ct_pagar', {
         allowNull: false,
         field: 'SERIE'
     },
+    parcela: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'PARCELA'
+    },
     depart: {
         type: Sequelize.INTEGER,
         allowNull: false,
-        field: 'SERIE'
+        field: 'DEPART'
     },
     valor_pago: {
         type: Sequelize.DECIMAL,
@@ -93,11 +104,13 @@ const ContasPagar = database.define('ct_pagar', {
     desconto: {
         type: Sequelize.DECIMAL,
         allowNull: false,
+        default: '0',
         field: 'DESCONTO'
     },
     juros: {
         type: Sequelize.DECIMAL,
         allowNull: false,
+        default: '0',
         field: 'JUROS'
     },
     tipo_pagamento: {

@@ -32,6 +32,10 @@ module.exports.list = async function(params) {
                 where.push({ [Op.and]: { codigo: { [Op.in]: ids }}})
             }
         }
+        
+        if (typeof params.filial !== 'undefined' && params.filial != '') {
+            where.push({ [Op.and]: { filial: params.filial } })
+        }
 
         let setores = await Setor.findAll(helper.criaCondicaoLista(params, where));
         
