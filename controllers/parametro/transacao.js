@@ -1,5 +1,6 @@
 const Op = require('sequelize').Op;
 const Transacao = require('../../models/parametro/transacao');
+const TransacaoVendedor = require('../../models/parametro/transacao_vendedor');
 const Serie = require('../../models/geral/series');
 const helper = require('../../utils/helper.util');
 const PlanoFinanc = require('../../models/financeiro/plano_financeiro');
@@ -58,6 +59,22 @@ module.exports.index = async function (req, res) {
             where.push({ [Op.and]: { ent_sai: req.query.ent_sai } });
         }
 
+        if (req.supervisor == "N" && (typeof req.query.filial !== 'undefined' && req.query.filial !== '')) {
+            //queryOptions.include = { model: TransacaoVendedor, as: 'transacao_vendedor', where: { vendedor: req.userId } };
+            //queryOptions.subQuery = false;
+
+            let transacaoVend = await TransacaoVendedor.findAll({ where: { vendedor: req.userId, empresa: req.query.filial } })
+
+            let ids = []
+            for (let i = 0; i < transacaoVend.length; i++) {
+                ids.push(transacaoVend[i].dataValues.cod_transacao)
+            }
+
+            if (ids.length > 0) {
+                where.push({ [Op.and]: { codigo: { [Op.in]: ids } } })
+            }
+        }
+
         // Combinação dos filtros
         const finalWhere = where.length > 0 ? { [Op.and]: where } : {};
 
@@ -80,7 +97,7 @@ module.exports.index = async function (req, res) {
         }
 
         const transacoes = await Transacao.findAll(queryOptions);
-        const transacao_count = await Transacao.count({ where: finalWhere });
+        const transacao_count = await Transacao.count(queryOptions);
 
         if (transacoes.length > 0) {
             for (let i = 0; i < transacoes.length; i++) {

@@ -146,7 +146,6 @@ module.exports.list = async function(params) {
     }
     lista_produtos.total = await Produto.count({ where });
     
-	console.log(lista_produtos);
     return lista_produtos
 }
 

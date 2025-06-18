@@ -7,6 +7,7 @@ module.exports.index = async function(req, res) {
 	try{
 		let params = req.query
 		params.token_api = req.token_api
+		params.userId = req.userId
 		
 		const setores = await SetorService.list(params)
 		for(let i = 0; i < setores.length; i++){
@@ -27,7 +28,6 @@ module.exports.index = async function(req, res) {
 }
 
 module.exports.read = async function(req, res) {
-	console.log(res);
 	try{
 		
 		const setor = await Setor.findOne({ 

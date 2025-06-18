@@ -1,6 +1,7 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
+const TransacaoVendedor = require('./transacao_vendedor');
 
 const Transacao = database.define('transacoes', {
 
@@ -133,5 +134,10 @@ const Transacao = database.define('transacoes', {
     },
 
 })
+
+Transacao.hasMany(TransacaoVendedor, { foreignKey: "cod_transacao", as: "transacao_vendedor" });
+TransacaoVendedor.belongsTo(Transacao, {
+    foreignKey: "cod_transacao"
+});
 
 module.exports = Transacao;

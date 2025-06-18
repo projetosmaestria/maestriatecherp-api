@@ -20,23 +20,26 @@ module.exports.list = async function(params) {
 		if (typeof params.situacao !== 'undefined' && params.situacao != '') {
 			where.push({ [Op.or]: {situacao: params.situacao} })
 		}
-		
-		let empresas = await Empresa.findAll(helper.criaCondicaoLista(params, where));
-		const usuario = await Colaborador.findOne({ where: {codigo: params.userId } })
+
+		let where_empresas = helper.criaCondicaoLista(params, where);
+
+		const usuario = await Colaborador.findOne({ where: { codigo: params.userId } });
+		if (usuario.supervisor == 'N')
+			where_empresas.include = { model: UsuarioFilial, as: 'usuario_filial', where: { id_usuario: params.userId } };
+
+		let empresas = await Empresa.findAll(where_empresas);
 
 		let lista_empresas = []
 		if(params.token_api.permitir_todas_empresas == 'N'){
 			for(let x = 0; x < empresas; x++){
 				for(let i = 0; i < params.token_api.empresas; i++){
-					const usuarioFilial = await UsuarioFilial.findOne({ where: {id_usuario: params.userId, id_filial: empresas[x].codigo}})
-					if(empresas[x].codigo == params.token_api.empresas[i].empresa_id && (usuarioFilial != null || usuario.supervisor == 'S')){
+					if(empresas[x].codigo == params.token_api.empresas[i].empresa_id){
 						lista_empresas.push(empresas[x])
 					}
 				}
 			}
-			
 			return lista_empresas
-		}else{
+		} else {
 			return empresas
 		}
 	}catch(error){

@@ -7,9 +7,12 @@ const helper = require('../../utils/helper.util');
 const Parametros = require('../../models/parametro/parametros');
 const db_principal = require('../../databases/sq_principal');
 const db_producao = require('../../databases/sq_producao');
+const Colaborador = require('../../models/vendas/colaborador');
 
 module.exports.list = async function(params) {
-    try{
+    try {
+        const usuario = await Colaborador.findOne({ where: { codigo: params.userId } });
+
         var where = [];
         if (typeof params.texto !== 'undefined' && params.texto != '') {
             let txt = params.texto
@@ -20,7 +23,11 @@ module.exports.list = async function(params) {
             }
         }
         
-        if (typeof params.vendedor !== 'undefined' && params.vendedor != '') {
+        if ((typeof params.vendedor !== 'undefined' && params.vendedor != '') || usuario.supervisor == 'N') {
+            if (typeof params.vendedor === 'undefined' || params.vendedor == '') {
+                params.vendedor = params.userId;
+            } 
+
             let setVend = await SetorVendedor.findAll({ where: {vendedor: params.vendedor }})
             
             let ids = []
@@ -37,7 +44,8 @@ module.exports.list = async function(params) {
             where.push({ [Op.and]: { filial: params.filial } })
         }
 
-        let setores = await Setor.findAll(helper.criaCondicaoLista(params, where));
+        let where_setores = helper.criaCondicaoLista(params, where);
+        let setores = await Setor.findAll(where_setores);
         
         let lista_setores = []
         if(params.token_api.permitir_todos_setores == 'N'){
