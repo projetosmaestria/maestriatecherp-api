@@ -153,7 +153,7 @@ module.exports.delete = async function(req, res) {
 	}
 }
 
-module.exports.imposto = async function(req, res) {
+/*module.exports.imposto = async function(req, res) {
 	try{
 		// let options = {
 		// 	host: '168.205.190.10',
@@ -193,6 +193,7 @@ module.exports.imposto = async function(req, res) {
 
 			response.on('close', () => {
 				try {
+					console.log(data)
 					res.json(JSON.parse(data!=''?data.replaceAll("\\","/"):'') );
 				} catch (erro) {
 					console.log(erro)
@@ -211,7 +212,17 @@ module.exports.imposto = async function(req, res) {
 	}catch(error){
 		res.json( JSON.parse({erro: true}) );
 	}
-}
+} */
+
+ module.exports.imposto = async function (req, res) {
+	try {
+		let imposto = await PedidoService.imposto(req.body);
+
+		res.json(imposto);
+	} catch (erro) {
+		res.status(500).send(erro)
+	}
+ } 
 
 module.exports.produtosCliente = async function(req, res) {
 	try{

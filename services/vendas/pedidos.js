@@ -33,7 +33,8 @@ const PedidoItemHistorico = require('../../models/vendas/pedido_item_historico')
 const Rastreamento = require('../../models/geral/rastreamento');
 const PedidoItemServicoHistorico = require('../../models/vendas/pedido_item_servico_historico');
 const TemplateEmails = require('../../templates/emailsTemplate')
-
+const http = require('http')
+const fetch = require("node-fetch");
 
 async function pedidoItem(pedido) {
 	if (pedido.itens_historico == true) {
@@ -922,4 +923,31 @@ module.exports.controlePedidos = async function(params) {
     lista_pedidos.total = await Pedido.count(helper.criaCondicaoLista(params, where));
 
     return lista_pedidos;
+}
+
+module.exports.imposto = async function (params) {
+	const url = "http://" + process.env.API_HOST + ":" + process.env.API_PORT + '/sax/imposto?token=' + process.env.API_TOKEN;
+	const dataToSend = params;
+
+	try {
+		const response = await fetch(url, {
+			method: 'POST', 
+			headers: {
+				'Accept': 'application/json',
+				'Content-Type': 'application/json',
+				'Access-Control-Allow-Origin': '*',
+				'Access-Control-Allow-Headers': "Origin, X-Request-Width, Content-Type, Accept",
+			},
+			body: JSON.stringify(dataToSend) 
+		});
+
+		if (!response.ok) {
+			throw new Error(`HTTP error! status: ${response.status}`);
+		}
+
+		const responseData = await response.json(); 
+		return responseData;
+	} catch (error) {
+		console.error('Error during POST request:', error);
+	}
 }
