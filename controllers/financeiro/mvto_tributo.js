@@ -36,6 +36,8 @@ module.exports.create = async function (req, res) {
                     valor_cofins: imposto.valor_cofins,
                     base_pis: imposto.base_pis,
                     base_cofins: imposto.base_cofins,
+                    base_iss: 0,
+                    valor_iss: 0
                 };
 
                 data = { ...data, ...data_imposto };

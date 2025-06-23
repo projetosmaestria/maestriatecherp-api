@@ -1,4 +1,4 @@
-const mysql = require('mysql2');
+/*const mysql = require('mysql2');
 
 var connection = mysql.createConnection({
     host: process.env.DB_HOST,
@@ -13,6 +13,6 @@ connection.connect(function (error) {
         throw error;
     // else
     //     console.log('Mysql principal conectada!');
-});
+});*/
 
 //module.exports = connection;
