@@ -132,7 +132,31 @@ const Transacao = database.define('transacoes', {
         allowNull: true,
         field: 'TAB_PRECOS',
     },
-
+    projeto_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'PROJETO_ID',
+    },
+    atividade_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'ATIVIDADE_ID',
+    },
+    tipos_prod: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'TIPOS_PROD'
+    },
+    mov_estoque: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'MOV_ESTOQUE'
+    },
+    mov_saldo: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'MOV_SALDO'
+    },
 })
 
 Transacao.hasMany(TransacaoVendedor, { foreignKey: "cod_transacao", as: "transacao_vendedor" });

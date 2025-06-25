@@ -1,5 +1,6 @@
 const Prod_notas = require('../../models/vendas/prod_notas');
 const helper = require('../../utils/helper.util');
+const ProdNotasService = require('../../services/vendas/prod_notas');
 
 module.exports.index = async function(req, res) {
     try{
@@ -21,22 +22,19 @@ module.exports.index = async function(req, res) {
 }
 
 module.exports.read = async function(req, res) {
-    try{
-        const prod_notas = await Prod_notas.details({ codigo: helper.verificarDecodificarPk(req.params.id) })
-        if(prod_notas != null)
-            prod_notas.codigo = helper.verificarCodificarPk(prod_notas.codigo)
-        
+    try {
+        let prod_notas = await ProdNotasService.details({ codigo: helper.verificarDecodificarPk(req.params.id) })
         res.json(prod_notas)
-    }catch(erro){
-        res.status(500).send({erro})
+    } catch (erro) {
+        res.status(500).send({ erro })
     }
 }
 
-module.exports.create = async function(req, res) {
+module.exports.create = async function (req, res) {
     try {
         req.body.codigo = helper.verificarDecodificarPk(req.body.codigo)
-        const prod_notas = await Prod_notas.create(req.body);
-        res.json(prod_notas);
+        const prod_nota = await ProdNotasService.create(req.body);
+        res.json(prod_nota);
     } catch (erro) {
         res.status(500).send(erro)
     }

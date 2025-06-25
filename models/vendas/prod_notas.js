@@ -55,7 +55,12 @@ const Prod_notas = database.define('mvto_produtos', {
         allowNull: false,
         field: 'SETOR',
     },
-   
+    mov_saldo: {
+        type: Sequelize.ENUM(['S', 'N']),
+        allowNull: false,
+        defaultValue: 'N',
+        field: 'MOV_SALDO'
+    },
 })
 
 module.exports = Prod_notas;

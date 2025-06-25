@@ -257,7 +257,13 @@ const Produto = database.define('cad_prod', {
         allowNull: true,
         default: null,
         field: 'atividade'
-    }
+    },
+    mov_saldo: {
+        type: Sequelize.ENUM(['S', 'N']),
+        allowNull: false,
+        defaultValue: 'N',
+        field: 'MOV_SALDO'
+    },
 })
 
 Produto.hasMany(UnidadeProduto, { foreignKey: "produto", as: "unidade_produto" });

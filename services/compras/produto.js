@@ -114,7 +114,12 @@ module.exports.list = async function(params) {
             id.push(setores[i].dataValues.produto)
         }
         where.push({ [Op.and]: { codigo: { [Op.in]: id}}})
-    }
+	}
+
+	if (typeof params.tipos_prod !== 'undefined' && params.tipos_prod != '') {
+		let tipos_prod = params.tipos_prod.split(",");
+		where.push({ [Op.and]: { tipo: { [Op.in]: tipos_prod } } })
+	}
     
     let produtos = await Produto.findAll(helper.criaCondicaoLista(params, where), {include: [{ model: UnidadeProduto }]});
     
