@@ -1,5 +1,6 @@
 const PedidoService = require('../../services/vendas/pedidos');
 const Mvto_tributo = require('../../models/financeiro/mvto_tributo');
+const Faturamento = require("../../models/financeiro/faturamentos");
 const helper = require('../../utils/helper.util');
 
 module.exports.create = async function (req, res) {
@@ -45,6 +46,39 @@ module.exports.create = async function (req, res) {
 
             //console.log(data)
             mvto_tributos.push(await Mvto_tributo.create(data));
+        }
+
+        var base_icms_total = 0;
+        var valor_icms_total = 0;
+        
+        for (let i = 0; i < mvto_tributos.length; i++) {
+            var prod_trib = mvto_tributos[i].dataValues;
+            base_icms_total += parseFloat(prod_trib.base_icms);
+            valor_icms_total += parseFloat(prod_trib.valor_icms);
+        }
+
+        if (base_icms_total > 0 || valor_icms_total > 0) {
+            try {
+                const foundItem = await Faturamento.findOne({ where: { codigo: req.body.chave_mvto } });
+                if (!foundItem) {
+                    throw `Faturamento ${req.body.chave_mvto} não encontrado.`
+                }
+
+                let data = {
+                    base_icms: parseFloat(foundItem.dataValues.base_icms) + base_icms_total,
+                    valor_icms: parseFloat(foundItem.dataValues.valor_icms) + valor_icms_total
+                };
+
+                return await foundItem.update(data)
+                    .then(async result => {
+                        //console.log(result)
+                    })
+                    .catch(err => {
+                        throw err
+                    });
+            } catch (erro) {
+                throw erro
+            }
         }
 
         res.json(mvto_tributos);

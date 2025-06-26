@@ -49,10 +49,51 @@ const Faturamento = database.define('cad_nf', {
         allowNull: false,
         field: 'CODIGO_CLI_FOR'
     },
+    endereco_cli_for: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'ENDERECO_CLI_FOR',
+    },
+    numero_cli_for: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'NUMERO_CLI_FOR',
+    },
+    complemento_cli_for: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'COMPLEMENTO_CLI_FOR',
+    },
+    bairro_cli_for: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'BAIRRO_CLI_FOR',
+    },
+    cidade_cli_for: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'CIDADE_CLI_FOR',
+    },
+    estado_cli_for: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'ESTADO_CLI_FOR',
+    },
+    cep_cli_for: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'CEP_CLI_FOR',
+    },
     dt_saida_entrada: {
         type: Sequelize.DATE,
         allowNull: false,
         field: 'DATA_SAIDA_ENTRADA'
+    },
+    hora_saida_entrada: {
+        type: Sequelize.TIME,
+        allowNull: false,
+        default: '00:00:00',
+        field: 'HORA_SAIDA_ENTRADA',
     },
     total_produtos: {
         type: Sequelize.INTEGER,
@@ -101,7 +142,32 @@ const Faturamento = database.define('cad_nf', {
         allowNull: true,
         defaultValue: '',
         field: 'OBSERVACOES'
-    }
+    },
+    data_cadastro: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        field: 'DATA_CADASTRO'
+    },
+    data_emissao: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        field: 'DATA_EMISSAO'
+    },
+    val_prod_manip: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        field: 'VAL_PROD_MANIP',
+    },
+    base_icms: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        field: 'BASE_ICMS',
+    },
+    valor_icms: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        field: 'VALOR_ICMS',
+    },
 }, {
     tableName: 'cad_nf',
     timestamps: false

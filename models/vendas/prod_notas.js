@@ -14,6 +14,11 @@ const Prod_notas = database.define('mvto_produtos', {
         allowNull: false,
         field: 'CHAVE_MVTO',
     },
+    item: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'ITEM',
+    },
     tipo: {
         type: Sequelize.ENUM('A','B','E','F','P','PU','PP','PSD','PST','PED','R','C','Q','T','J','I','ORIGEM'),
         allowNull: false,
@@ -29,6 +34,16 @@ const Prod_notas = database.define('mvto_produtos', {
         type: Sequelize.INTEGER,
         allowNull: false,
         field: 'PRODUTO',
+    },
+    unidade: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'UNIDADE',
+    },
+    cfop: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'CFOP',
     },
     quantidade: {
         type: Sequelize.DECIMAL,

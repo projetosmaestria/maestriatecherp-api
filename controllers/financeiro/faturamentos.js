@@ -150,9 +150,33 @@ module.exports.read = async function (req, res) {
 
 module.exports.create = async function (req, res) {
   try {
-    let data_cadastro = new Date();
-    req.body.data_cadastro = data_cadastro.toISOString().split("T")[0];
-    
+      let data_hora_atual = new Date();
+      let data = data_hora_atual.toISOString().split("T")[0];
+      let hora = data[1].split('.')[0];
+      req.body.data_cadastro = data;
+      req.body.data_emissao = data;
+      req.body.hora_saida_entrada = hora;
+
+      if (req.body.base_icms == null) req.body.base_icms = 0
+      if (req.body.valor_icms == null) req.body.valor_icms = 0
+     
+    if (req.body.cli_for == "F") {
+        if (typeof req.body.codigo_cli_for !== 'undefined' && req.body.codigo_cli_for != '') {
+            let fornecedor = await Fornecedor.findOne({
+                where: { codigo: req.body.codigo_cli_for },
+            });
+            if (fornecedor) {
+                req.body.endereco_cli_for = fornecedor.dataValues.endereco;
+                req.body.numero_cli_for = fornecedor.dataValues.numero;
+                req.body.bairro_cli_for = fornecedor.dataValues.bairro;
+                req.body.complemento_cli_for = fornecedor.dataValues.complemento;
+                req.body.cidade_cli_for = fornecedor.dataValues.cidade;
+                req.body.estado_cli_for = fornecedor.dataValues.estado;
+                req.body.cep_cli_for = fornecedor.dataValues.cep;
+            }
+        }
+    }
+
     if (req.body.serie) {
       const serie = await Serie.findOne({ where: { codigo: req.body.serie } });
       
