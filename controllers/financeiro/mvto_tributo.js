@@ -69,13 +69,7 @@ module.exports.create = async function (req, res) {
                     valor_icms: parseFloat(foundItem.dataValues.valor_icms) + valor_icms_total
                 };
 
-                return await foundItem.update(data)
-                    .then(async result => {
-                        //console.log(result)
-                    })
-                    .catch(err => {
-                        throw err
-                    });
+                await foundItem.update(data);
             } catch (erro) {
                 throw erro
             }

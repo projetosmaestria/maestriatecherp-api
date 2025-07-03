@@ -168,6 +168,12 @@ const Faturamento = database.define('cad_nf', {
         allowNull: false,
         field: 'VALOR_ICMS',
     },
+    situacao_nfe: {
+        type: Sequelize.ENUM('N', 'T', 'R', 'P', 'A', 'D', 'C'),
+        allowNull: false,
+        default: 'N',
+        field: 'SITUACAO_NFE',
+    },
 }, {
     tableName: 'cad_nf',
     timestamps: false

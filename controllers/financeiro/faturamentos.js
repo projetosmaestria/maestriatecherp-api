@@ -6,6 +6,7 @@ const Fornecedor = require("../../models/compra/fornecedor");
 const ContasPagar = require("../../models/financeiro/contas_pagar");
 const VendNf = require("../../models/financeiro/vend_nf");
 const helper = require("../../utils/helper.util");
+const FaturamentoService = require("../../services/financeiro/faturamento");
 
 module.exports.index = async function (req, res) {
   if (typeof req.query.offset === "undefined") {
@@ -31,59 +32,59 @@ module.exports.index = async function (req, res) {
     }
   }
 
-  var where = [];
-  if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
-    let txt = req.query.texto;
-    if (
-      ['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1)) &&
-      !isNaN(parseInt(txt))
-    ) {
-      where.push({
-        [Op.and]: {
-          codigo: helper.verificarDecodificarPk(
-            txt.substring(0, txt.length - 1)
-          ),
-        },
-      });
-    } else {
-      where = helper.buscaTexto(txt, ["nome"]);
-    }
-  }
-  if (
-    (typeof req.query.data_inicial !== "undefined" &&
-      req.query.data_inicial != "") ||
-    (typeof req.query.data_final !== "undefined" && req.query.data_final != "")
-  ) {
-    if (
-      typeof req.query.data_inicial !== "undefined" &&
-      req.query.data_inicial != ""
-    ) {
-      where.push({
-        [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } },
-      });
+    var where = [];
+    if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
+        let txt = req.query.texto;
+        if (
+            ['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1)) &&
+            !isNaN(parseInt(txt))
+        ) {
+            where.push({
+                [Op.and]: {
+                    codigo: helper.verificarDecodificarPk(
+                    txt.substring(0, txt.length - 1)
+                    ),
+                },
+            });
+        } else {
+            where = helper.buscaTexto(txt, ["filial", "serie", "numero_nf", "data_saida_entrada"]);
+        }
     }
     if (
-      typeof req.query.data_final !== "undefined" &&
-      req.query.data_final != ""
-    ) {
-      where.push({
-        [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } },
-      });
+        (typeof req.query.data_inicial !== "undefined" &&
+            req.query.data_inicial != "") ||
+            (typeof req.query.data_final !== "undefined" && req.query.data_final != "")
+        ) {
+        if (
+            typeof req.query.data_inicial !== "undefined" &&
+            req.query.data_inicial != ""
+        ) {
+            where.push({
+                [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } },
+            });
+        }
+        if (
+            typeof req.query.data_final !== "undefined" &&
+            req.query.data_final != ""
+        ) {
+            where.push({
+                [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } },
+            });
+        }
     }
-  }
-
+    
   let faturamentos = null;
   if (limit == -1)
     faturamentos = await Faturamento.findAll({
-      where: where,
-      order: [[campo, ordem]],
+        where: where,
+        order: [[campo, ordem]],
     });
   else
     faturamentos = await Faturamento.findAll({
-      where: where,
-      offset: offset,
-      limit: limit,
-      order: [[campo, ordem]],
+        where: where,
+        offset: offset,
+        limit: limit,
+        order: [[campo, ordem]],
     });
 
   if (faturamentos.length > 0) {
@@ -98,26 +99,33 @@ module.exports.index = async function (req, res) {
       }
       if (faturamentos[i].codigo_cli_for) {
         if (faturamentos[i].cli_for === "C") {
-          let cliente = await Cliente.findOne({
-            where: { codigo: faturamentos[i].codigo_cli_for },
-          });
-          if (cliente) {
-            faturamentos[i].dataValues.cliente = cliente.dataValues;
-          }
+            let cliente = await Cliente.findOne({
+                where: { codigo: faturamentos[i].codigo_cli_for },
+            });
+            if (cliente) {
+                faturamentos[i].dataValues.cliente = cliente.dataValues;
+            }
         } else if (faturamentos[i].cli_for === "F") {
-          let fornecedor = await Fornecedor.findOne({
-            where: { codigo: faturamentos[i].codigo_cli_for },
-          });
-          if (fornecedor) {
-            faturamentos[i].dataValues.fornecedor = fornecedor.dataValues;
-          }
+            let fornecedor = await Fornecedor.findOne({
+                where: { codigo: faturamentos[i].codigo_cli_for },
+            });
+            if (fornecedor) {
+                //if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
+                   // if (!fornecedor.dataValues.razao_social.includes(txt))
+                       // continue;
+              //  }
+                faturamentos[i].dataValues.fornecedor = fornecedor.dataValues;
+            }
         }
       }
     }
   }
 
-  const faturamentos_count = await Faturamento.count({ where });
-  res.json({ total: faturamentos_count, data: faturamentos });
+    const faturamentos_count = await Faturamento.count({ where });
+    res.json({ total: faturamentos_count, data: faturamentos });
+
+    //const faturamentos_count = faturamentos.length;
+    //res.json({ total: faturamentos_count, data: faturamentos });
 };
 
 module.exports.read = async function (req, res) {
@@ -156,6 +164,7 @@ module.exports.create = async function (req, res) {
       req.body.data_cadastro = data;
       req.body.data_emissao = data;
       req.body.hora_saida_entrada = hora;
+      req.body.situacao_nfe = 'N';
 
       if (req.body.base_icms == null) req.body.base_icms = 0
       if (req.body.valor_icms == null) req.body.valor_icms = 0
@@ -327,3 +336,13 @@ async function vendNf(faturamento) {
         await VendNf.create(vend_nf);
     }
 }
+
+module.exports.transmitir = async function (req, res) {
+    try {
+        const transmitir = await FaturamentoService.transmitir(req.body);
+        res.json(transmitir);
+    } catch (error) {
+        console.error("Erro ao transmitir nota:", error);
+        res.status(500).json({ error: "Erro interno do servidor" });
+    }
+};

@@ -28,4 +28,9 @@ router.delete('/:id', verificarjwt, async (req, res) => {
     faturamentos.delete(req, res);
 });
 
+/* POST Transmitir */
+router.post('/transmitir', verificarjwt, (req, res) => {
+    faturamentos.transmitir(req, res);
+});
+
 module.exports = router;
