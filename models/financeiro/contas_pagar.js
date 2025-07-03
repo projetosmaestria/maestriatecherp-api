@@ -40,7 +40,7 @@ const ContasPagar = database.define('ct_pagar', {
         field: 'VALOR'
     },
     vencimento: {
-        type: Sequelize.DATEONLY,
+        type: Sequelize.DATE,
         allowNull: false,
         field: 'VENCIMENTO'
     },

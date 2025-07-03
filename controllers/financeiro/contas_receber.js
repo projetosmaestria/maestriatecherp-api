@@ -7,92 +7,64 @@ const helper = require("../../utils/helper.util");
 
 module.exports.index = async function (req, res) {
   try {
-    if (typeof req.query.offset === "undefined") {
-      var offset = 0;
-    } else {
-      var offset = parseInt(req.query.offset);
-    }
-    if (typeof req.query.limit === "undefined") {
-      var limit = 100;
-    } else {
-      var limit = parseInt(req.query.limit);
-    }
+    const offset = typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);
+    const limit = typeof req.query.limit === "undefined" ? 100 : parseInt(req.query.limit);
 
-    var campo = "codigo";
-    var ordem = "desc";
+    let campo = "codigo";
+    let ordem = "desc";
     if (typeof req.query.ordem !== "undefined") {
-      var req_ordem = JSON.parse(req.query.ordem);
-      if (typeof req_ordem[0].campo !== "undefined") {
-        campo = req_ordem[0].campo;
+      const req_ordem = JSON.parse(req.query.ordem);
+      if (req_ordem[0].campo) campo = req_ordem[0].campo;
+      if (req_ordem[0].ordem) ordem = req_ordem[0].ordem;
+    }
+    const where = {};
+
+    // Filtro por filial
+    if (req.query.filial && req.query.filial !== "") {
+      where.filial = req.query.filial;
+    }
+
+    // Filtro por período de vencimento
+    if (req.query.data_inicial || req.query.data_final) {
+      where.vencimento = {};
+      
+      if (req.query.data_inicial && req.query.data_inicial !== "") {
+        where.vencimento[Op.gte] = req.query.data_inicial;
       }
-      if (typeof req_ordem[0].ordem !== "undefined") {
-        var ordem = req_ordem[0].ordem;
+
+      if (req.query.data_final && req.query.data_final !== "") {
+        where.vencimento[Op.lte] = req.query.data_final;
       }
     }
 
-    var where = [];
+    // Filtro por texto
     if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
       let txt = req.query.texto;
-      if (
-        ['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1)) &&
-        !isNaN(parseInt(txt))
-      ) {
-        where.push({
-          [Op.and]: {
-            codigo: helper.verificarDecodificarPk(
-              txt.substring(0, txt.length - 1)
-            ),
-          },
-        });
+      if (['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))) {
+        where.codigo = helper.verificarDecodificarPk(txt.substring(0, txt.length - 1));
       } else {
-        where = helper.buscaTexto(txt, ["nome"]);
-      }
-    }
-    if (
-      (typeof req.query.data_inicial !== "undefined" &&
-        req.query.data_inicial != "") ||
-      (typeof req.query.data_final !== "undefined" && req.query.data_final != "")
-    ) {
-      if (
-        typeof req.query.data_inicial !== "undefined" &&
-        req.query.data_inicial != ""
-      ) {
-        where.push({
-          [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } },
-        });
-      }
-      if (
-        typeof req.query.data_final !== "undefined" &&
-        req.query.data_final != ""
-      ) {
-        where.push({
-          [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } },
-        });
+        Object.assign(where, helper.buscaTexto(txt, ["nome"]));
       }
     }
 
     // Consulta principal
-    let contas_receber = null;
-    if (limit == -1) {
-      contas_receber = await ContasReceber.findAll({
-        where: where,
-        order: [[campo, ordem]],
-      });
-    } else {
-      contas_receber = await ContasReceber.findAll({
-        where: where,
-        offset: offset,
-        limit: limit,
-        order: [[campo, ordem]],
-      });
+    const queryOptions = {
+      where: where,
+      order: [[campo, ordem]]
+    };
+
+    if (limit !== -1) {
+      queryOptions.offset = offset;
+      queryOptions.limit = limit;
     }
+
+    const contas_receber = await ContasReceber.findAll(queryOptions);
 
     // Processamento dos relacionamentos
     if (contas_receber.length > 0) {
       for (let i = 0; i < contas_receber.length; i++) {
         const conta = contas_receber[i];
-        
-        // Série
+
         if (conta.serie) {
           let serie = await Serie.findOne({
             where: { codigo: conta.serie },
@@ -101,8 +73,7 @@ module.exports.index = async function (req, res) {
             conta.dataValues.serie = serie.toJSON();
           }
         }
-        
-        // Cliente (substituindo a lógica de fornecedor)
+
         if (conta.cliente) {
           let cliente = await Cliente.findOne({
             where: { codigo: conta.cliente },
@@ -115,11 +86,11 @@ module.exports.index = async function (req, res) {
     }
 
     const contas_receber_count = await ContasReceber.count({ where });
-    res.json({ 
-      total: contas_receber_count, 
-      data: contas_receber 
-    });
     
+    res.json({
+      total: contas_receber_count,
+      data: contas_receber,
+    });
   } catch (error) {
     console.error("Erro ao buscar Contas a Receber:", error);
     res.status(500).json({ error: "Erro interno no servidor" });
@@ -134,7 +105,9 @@ module.exports.read = async function (req, res) {
     });
 
     if (!contas_receber) {
-      return res.status(404).json({ message: "Contas a Receber não encontrado." });
+      return res
+        .status(404)
+        .json({ message: "Contas a Receber não encontrado." });
     }
 
     let serie = null;
