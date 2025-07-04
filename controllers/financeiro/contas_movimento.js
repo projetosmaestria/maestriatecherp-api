@@ -170,9 +170,7 @@ module.exports.index = async function (req, res) {
         }
 
         // Construção do where
-         const where = {
-            tipo_conta: { [Op.ne]: 'C' }
-        };
+         const where = {};
 
         if (req.query.filial && req.query.filial !== "") {
             where.filial = req.query.filial;
