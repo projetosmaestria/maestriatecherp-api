@@ -4,34 +4,59 @@ const mvConta = require("../../models/financeiro/mv_conta");
 const helper = require("../../utils/helper.util");
 const { Sequelize } = require("sequelize");
 
-async function getSaldosAgrupados(contasIds, dataInicial, tipoConsulta) {
+async function getSaldosAgrupados(contasIds, dataInicial) {
     if (!dataInicial || !contasIds.length) {
         return {};
     }
 
     const dataAnterior = new Date(dataInicial);
     dataAnterior.setDate(dataAnterior.getDate() - 1);
+    const dataAnteriorStr = dataAnterior.toISOString().split('T')[0];
 
-    // Consulta única para todos os saldos anteriores
-    const whereSaldoAnterior = {
-        conta: contasIds,
-        data_mvto: { [Op.lte]: dataAnterior }
-    };
+    const contasValidas = await contasMovimento.findAll({
+        attributes: ['codigo'],
+        where: {
+            codigo: contasIds,
+            tipo_conta: { [Op.ne]: 'C' }
+        },
+        raw: true
+    });
 
-    if (tipoConsulta === 'conciliado') {
-        whereSaldoAnterior.data_conciliacao = {
-            [Op.not]: null,
-            [Op.lte]: dataAnterior
-        };
+    const contasIdsFiltradas = contasValidas.map(conta => conta.codigo);
+
+    if (!contasIdsFiltradas.length) {
+        const resultados = {};
+        contasIds.forEach(id => {
+            resultados[id] = { saldo: 0, movimentos: [] };
+        });
+        return resultados;
     }
 
     const saldosAnteriores = await mvConta.findAll({
         attributes: [
             'conta',
-            [Sequelize.literal(`SUM(CASE WHEN credito_debito = 'C' THEN valor ELSE 0 END)`), 'total_creditos'],
-            [Sequelize.literal(`SUM(CASE WHEN credito_debito = 'D' THEN valor ELSE 0 END)`), 'total_debitos']
+            [Sequelize.literal(`
+                SUM(CASE WHEN credito_debito = 'C' AND 
+                    data_conciliacao IS NOT NULL AND 
+                    data_conciliacao != '0000-00-00' AND 
+                    data_conciliacao != '1899-12-30' 
+                THEN valor ELSE 0 END)`), 'total_creditos'],
+            [Sequelize.literal(`
+                SUM(CASE WHEN credito_debito = 'D' AND 
+                    data_conciliacao IS NOT NULL AND 
+                    data_conciliacao != '0000-00-00' AND 
+                    data_conciliacao != '1899-12-30' 
+                THEN valor ELSE 0 END)`), 'total_debitos']
         ],
-        where: whereSaldoAnterior,
+        where: {
+            conta: contasIdsFiltradas,
+            data_mvto: { [Op.lt]: dataAnteriorStr },
+            data_conciliacao: { 
+                [Op.lt]: dataAnteriorStr,
+                [Op.ne]: null,
+                [Op.notIn]: ['0000-00-00', '1899-12-30']
+            }
+        },
         group: ['conta'],
         raw: true
     });
@@ -39,12 +64,11 @@ async function getSaldosAgrupados(contasIds, dataInicial, tipoConsulta) {
     const resultados = {};
     saldosAnteriores.forEach(item => {
         resultados[item.conta] = {
-            saldo: (parseFloat(item.total_creditos || 0) - (parseFloat(item.total_debitos || 0))),
+            saldo: (parseFloat(item.total_creditos || 0) - parseFloat(item.total_debitos || 0)),
             movimentos: []
         };
     });
 
-    // Preencher contas sem movimento com saldo zero
     contasIds.forEach(id => {
         if (!resultados[id]) {
             resultados[id] = { saldo: 0, movimentos: [] };
@@ -54,36 +78,62 @@ async function getSaldosAgrupados(contasIds, dataInicial, tipoConsulta) {
     return resultados;
 }
 
-async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal, tipoConsulta) {
+async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal) {
     if (!contasIds.length) return {};
 
-    const whereMovimentos = {
-        conta: contasIds,
-        data_mvto: {
-            [Op.between]: [
-                new Date(dataInicial || "1970-01-01"),
-                new Date(dataFinal || new Date())
-            ]
-        }
-    };
+    // Primeiro filtramos as contas válidas
+    const contasValidas = await contasMovimento.findAll({
+        attributes: ['codigo'],
+        where: {
+            codigo: contasIds,
+            tipo_conta: { [Op.ne]: 'C' }
+        },
+        raw: true
+    });
 
-    if (tipoConsulta === 'conciliado') {
-        whereMovimentos.data_conciliacao = {
-            [Op.not]: null,
-            [Op.between]: [
-                new Date(dataInicial || "1970-01-01"),
-                new Date(dataFinal || new Date())
-            ]
-        };
+    const contasIdsFiltradas = contasValidas.map(conta => conta.codigo);
+
+    if (!contasIdsFiltradas.length) {
+        const resultados = {};
+        contasIds.forEach(id => {
+            resultados[id] = { entradas: 0, saidas: 0 };
+        });
+        return resultados;
     }
 
     const movimentos = await mvConta.findAll({
         attributes: [
             'conta',
-            [Sequelize.literal(`SUM(CASE WHEN credito_debito = 'C' THEN valor ELSE 0 END)`), 'entradas'],
-            [Sequelize.literal(`SUM(CASE WHEN credito_debito = 'D' THEN valor ELSE 0 END)`), 'saidas']
+            [Sequelize.literal(`
+                SUM(CASE WHEN credito_debito = 'C' AND 
+                    data_conciliacao IS NOT NULL AND 
+                    data_conciliacao != '0000-00-00' AND 
+                    data_conciliacao != '1899-12-30' 
+                THEN valor ELSE 0 END)`), 'entradas'],
+            [Sequelize.literal(`
+                SUM(CASE WHEN credito_debito = 'D' AND 
+                    data_conciliacao IS NOT NULL AND 
+                    data_conciliacao != '0000-00-00' AND 
+                    data_conciliacao != '1899-12-30' 
+                THEN valor ELSE 0 END)`), 'saidas']
         ],
-        where: whereMovimentos,
+        where: {
+            conta: contasIdsFiltradas,  // Usamos apenas as contas filtradas
+            data_mvto: {
+                [Op.between]: [
+                    new Date(dataInicial || "1970-01-01"),
+                    new Date(dataFinal || new Date())
+                ]
+            },
+            data_conciliacao: {
+                [Op.between]: [
+                    new Date(dataInicial || "1970-01-01"),
+                    new Date(dataFinal || new Date())
+                ],
+                [Op.ne]: null,
+                [Op.notIn]: ['0000-00-00', '1899-12-30']
+            }
+        },
         group: ['conta'],
         raw: true
     });
@@ -108,7 +158,6 @@ async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal, tipoConsu
 
 module.exports.index = async function (req, res) {
     try {
-        const tipoConsulta = req.query.tipo_consulta || 'normal';
         const offset = typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);
         const limit = typeof req.query.limit === "undefined" ? 100 : parseInt(req.query.limit);
 
@@ -121,15 +170,14 @@ module.exports.index = async function (req, res) {
         }
 
         // Construção do where
-        const where = {};
+         const where = {
+            tipo_conta: { [Op.ne]: 'C' }
+        };
 
         if (req.query.filial && req.query.filial !== "") {
             where.filial = req.query.filial;
         }
         
-        if (req.query.tipo_conta && req.query.tipo_conta !== "") {
-            where.tipo_conta = req.query.tipo_conta;
-        }
         if (req.query.ativa && req.query.ativa !== "") {
             where.ativa = req.query.ativa;
         }
@@ -164,8 +212,8 @@ module.exports.index = async function (req, res) {
 
         // Obter todos os dados em consultas paralelas agrupadas
         const [saldosAnteriores, movimentosPeriodo] = await Promise.all([
-            getSaldosAgrupados(contasIds, req.query.data_inicial, tipoConsulta),
-            getMovimentosPeriodo(contasIds, req.query.data_inicial, req.query.data_final, tipoConsulta)
+            getSaldosAgrupados(contasIds, req.query.data_inicial),
+            getMovimentosPeriodo(contasIds, req.query.data_inicial, req.query.data_final)
         ]);
 
         // Montar resposta
@@ -184,11 +232,7 @@ module.exports.index = async function (req, res) {
                 saldo_anterior: saldoAnterior
             };
 
-            if (tipoConsulta === 'conciliado') {
-                contaJson.saldo_conciliado = saldoAtual;
-            } else {
-                contaJson.saldo_sistema = saldoAtual;
-            }
+            contaJson.saldo_conciliado = saldoAtual;
 
             return contaJson;
         });
