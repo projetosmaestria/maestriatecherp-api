@@ -2,52 +2,113 @@ const Op = require("sequelize").Op;
 const contasMovimento = require("../../models/financeiro/contas_movimento");
 const mvConta = require("../../models/financeiro/mv_conta");
 const helper = require("../../utils/helper.util");
+const { Sequelize } = require("sequelize");
 
-async function getSaldoAnterior(contaId, dataInicial, tipoConsulta) {
-    if (!dataInicial) {
-        return { saldo: 0, movimentos: [] };
+async function getSaldosAgrupados(contasIds, dataInicial, tipoConsulta) {
+    if (!dataInicial || !contasIds.length) {
+        return {};
     }
 
     const dataAnterior = new Date(dataInicial);
     dataAnterior.setDate(dataAnterior.getDate() - 1);
 
-    const where = { 
-        conta: contaId,
-        data_mvto: {
-            [Op.lte]: dataAnterior
-        }
+    // Consulta única para todos os saldos anteriores
+    const whereSaldoAnterior = {
+        conta: contasIds,
+        data_mvto: { [Op.lte]: dataAnterior }
     };
 
-    // Filtro adicional APENAS se tipoConsulta for 'conciliado'
     if (tipoConsulta === 'conciliado') {
-        where.data_conciliacao = {
+        whereSaldoAnterior.data_conciliacao = {
             [Op.not]: null,
             [Op.lte]: dataAnterior
         };
     }
 
+    const saldosAnteriores = await mvConta.findAll({
+        attributes: [
+            'conta',
+            [Sequelize.literal(`SUM(CASE WHEN credito_debito = 'C' THEN valor ELSE 0 END)`), 'total_creditos'],
+            [Sequelize.literal(`SUM(CASE WHEN credito_debito = 'D' THEN valor ELSE 0 END)`), 'total_debitos']
+        ],
+        where: whereSaldoAnterior,
+        group: ['conta'],
+        raw: true
+    });
+
+    const resultados = {};
+    saldosAnteriores.forEach(item => {
+        resultados[item.conta] = {
+            saldo: (parseFloat(item.total_creditos || 0) - (parseFloat(item.total_debitos || 0))),
+            movimentos: []
+        };
+    });
+
+    // Preencher contas sem movimento com saldo zero
+    contasIds.forEach(id => {
+        if (!resultados[id]) {
+            resultados[id] = { saldo: 0, movimentos: [] };
+        }
+    });
+
+    return resultados;
+}
+
+async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal, tipoConsulta) {
+    if (!contasIds.length) return {};
+
+    const whereMovimentos = {
+        conta: contasIds,
+        data_mvto: {
+            [Op.between]: [
+                new Date(dataInicial || "1970-01-01"),
+                new Date(dataFinal || new Date())
+            ]
+        }
+    };
+
+    if (tipoConsulta === 'conciliado') {
+        whereMovimentos.data_conciliacao = {
+            [Op.not]: null,
+            [Op.between]: [
+                new Date(dataInicial || "1970-01-01"),
+                new Date(dataFinal || new Date())
+            ]
+        };
+    }
+
     const movimentos = await mvConta.findAll({
-        where: where,
-        order: [['data_mvto', 'ASC']]
+        attributes: [
+            'conta',
+            [Sequelize.literal(`SUM(CASE WHEN credito_debito = 'C' THEN valor ELSE 0 END)`), 'entradas'],
+            [Sequelize.literal(`SUM(CASE WHEN credito_debito = 'D' THEN valor ELSE 0 END)`), 'saidas']
+        ],
+        where: whereMovimentos,
+        group: ['conta'],
+        raw: true
     });
 
-    let saldo = 0;
-    movimentos.forEach(mov => {
-        if (mov.credito_debito === 'C') saldo += parseFloat(mov.valor) || 0;
-        if (mov.credito_debito === 'D') saldo -= parseFloat(mov.valor) || 0;
+    const resultados = {};
+    movimentos.forEach(item => {
+        resultados[item.conta] = {
+            entradas: parseFloat(item.entradas || 0),
+            saidas: parseFloat(item.saidas || 0)
+        };
     });
 
-    return { saldo, movimentos };
+    // Preencher contas sem movimento no período
+    contasIds.forEach(id => {
+        if (!resultados[id]) {
+            resultados[id] = { entradas: 0, saidas: 0 };
+        }
+    });
+
+    return resultados;
 }
 
 module.exports.index = async function (req, res) {
     try {
-        console.log('Endpoint /contas_movimento chamado com query params:', req.query);
-        
-        // Verifica se é uma consulta conciliada
         const tipoConsulta = req.query.tipo_consulta || 'normal';
-        
-        // Configuração inicial
         const offset = typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);
         const limit = typeof req.query.limit === "undefined" ? 100 : parseInt(req.query.limit);
 
@@ -62,12 +123,10 @@ module.exports.index = async function (req, res) {
         // Construção do where
         const where = {};
 
-        // Filtro por filial
         if (req.query.filial && req.query.filial !== "") {
             where.filial = req.query.filial;
         }
         
-        // Filtros adicionais
         if (req.query.tipo_conta && req.query.tipo_conta !== "") {
             where.tipo_conta = req.query.tipo_conta;
         }
@@ -75,7 +134,6 @@ module.exports.index = async function (req, res) {
             where.ativa = req.query.ativa;
         }
 
-        // Filtro por texto
         if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
             let txt = req.query.texto;
             if (['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))) {
@@ -96,85 +154,44 @@ module.exports.index = async function (req, res) {
             queryOptions.limit = limit;
         }
 
-        // Obter a contagem total ANTES de buscar os dados
-        const contas_movimento_count = await contasMovimento.count({ where });
+        // Obter contas e contagem em paralelo
+        const [contas_movimento_count, contas_movimento] = await Promise.all([
+            contasMovimento.count({ where }),
+            contasMovimento.findAll(queryOptions)
+        ]);
 
-        // Agora buscar os dados com paginação
-        const contas_movimento = await contasMovimento.findAll(queryOptions);
+        const contasIds = contas_movimento.map(conta => conta.codigo);
 
-        // Processamento dos movimentos
-        const contasCompleto = await Promise.all(
-            contas_movimento.map(async (conta) => {
-                const contaJson = conta.toJSON();
+        // Obter todos os dados em consultas paralelas agrupadas
+        const [saldosAnteriores, movimentosPeriodo] = await Promise.all([
+            getSaldosAgrupados(contasIds, req.query.data_inicial, tipoConsulta),
+            getMovimentosPeriodo(contasIds, req.query.data_inicial, req.query.data_final, tipoConsulta)
+        ]);
 
-                // Obtém saldo anterior considerando conciliação
-                const { saldo: saldoAnterior } = await getSaldoAnterior(
-                    conta.codigo, 
-                    req.query.data_inicial,
-                    tipoConsulta
-                );
+        // Montar resposta
+        const contasCompleto = contas_movimento.map(conta => {
+            const contaJson = conta.toJSON();
+            const contaId = conta.codigo;
+            
+            const saldoAnterior = saldosAnteriores[contaId]?.saldo || 0;
+            const { entradas = 0, saidas = 0 } = movimentosPeriodo[contaId] || {};
+            const saldoAtual = saldoAnterior + entradas - saidas;
 
-                // Configura os filtros básicos
-                const filtroMovimentos = {
-                    conta: conta.codigo,
-                    data_mvto: {
-                        [Op.between]: [
-                            new Date(req.query.data_inicial || "1970-01-01"),
-                            new Date(req.query.data_final || new Date())
-                        ]
-                    }
-                };
+            contaJson.movimentos = {
+                entradas,
+                saidas,
+                saldo: saldoAtual,
+                saldo_anterior: saldoAnterior
+            };
 
-                // Adiciona filtro de conciliação se necessário
-                if (tipoConsulta === 'conciliado') {
-                    filtroMovimentos.data_conciliacao = {
-                        [Op.not]: null,
-                        [Op.between]: [
-                            new Date(req.query.data_inicial || "1970-01-01"),
-                            new Date(req.query.data_final || new Date())
-                        ]
-                    };
-                }
+            if (tipoConsulta === 'conciliado') {
+                contaJson.saldo_conciliado = saldoAtual;
+            } else {
+                contaJson.saldo_sistema = saldoAtual;
+            }
 
-                // Busca movimentos do período filtrado
-                const movimentosPeriodo = await mvConta.findAll({
-                    where: filtroMovimentos,
-                    order: [['data_mvto', 'ASC']]
-                });
-
-                // Calcula entradas e saídas do período
-                let totalEntradas = 0;
-                let totalSaidas = 0;
-
-                movimentosPeriodo.forEach((mov) => {
-                    if (mov.credito_debito === "C") {
-                        totalEntradas += parseFloat(mov.valor) || 0;
-                    } else if (mov.credito_debito === "D") {
-                        totalSaidas += parseFloat(mov.valor) || 0;
-                    }
-                });
-
-                // Calcula saldo atual (saldo anterior + entradas - saídas)
-                const saldoAtual = saldoAnterior + totalEntradas - totalSaidas;
-
-                // Prepara os dados de retorno
-                contaJson.movimentos = {
-                    entradas: totalEntradas,
-                    saidas: totalSaidas,
-                    saldo: saldoAtual,
-                    saldo_anterior: saldoAnterior,
-                };
-
-                // Adiciona o saldo específico para o tipo de consulta
-                if (tipoConsulta === 'conciliado') {
-                    contaJson.saldo_conciliado = saldoAtual;
-                } else {
-                    contaJson.saldo_sistema = saldoAtual;
-                }
-
-                return contaJson;
-            })
-        );
+            return contaJson;
+        });
 
         res.json({
             total: contas_movimento_count,
