@@ -6,8 +6,10 @@ const helper = require("../../utils/helper.util");
 
 module.exports.index = async function (req, res) {
   try {
-    const offset = typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);
-    const limit = typeof req.query.limit === "undefined" ? 100 : parseInt(req.query.limit);
+    const offset =
+      typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);
+    const limit =
+      typeof req.query.limit === "undefined" ? 100 : parseInt(req.query.limit);
 
     let campo = "codigo";
     let ordem = "desc";
@@ -19,10 +21,15 @@ module.exports.index = async function (req, res) {
 
     const where = {};
 
-    if (req.query.data_pgto){
-      where.data_pgto = req.query.data_pgto;
+    if (req.query.data_pgto) {
+      const datas = req.query.data_pgto.split(",").map((d) => d.trim());
+      if (datas.length > 1) {
+        where.data_pgto = { [Op.in]: datas };
+      } else {
+        where.data_pgto = datas[0];
+      }
     }
-    if (req.query.valor_pago){
+    if (req.query.valor_pago) {
       where.valor_pago = req.query.valor_pago;
     }
 
@@ -54,8 +61,12 @@ module.exports.index = async function (req, res) {
 
     if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
       let txt = req.query.texto;
-      if (['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))) {
-        where.codigo = helper.verificarDecodificarPk(txt.substring(0, txt.length - 1));
+      if (
+        ['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))
+      ) {
+        where.codigo = helper.verificarDecodificarPk(
+          txt.substring(0, txt.length - 1)
+        );
       } else {
         Object.assign(where, helper.buscaTexto(txt, ["nome"]));
       }
@@ -63,7 +74,7 @@ module.exports.index = async function (req, res) {
 
     const queryOptions = {
       where: where,
-      order: [[campo, ordem]]
+      order: [[campo, ordem]],
     };
 
     if (limit !== -1) {
