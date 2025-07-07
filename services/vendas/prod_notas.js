@@ -41,7 +41,7 @@ module.exports.create = async function (prod_nota) {
             prod_nota.unidade = "UN";
         }
         if (typeof prod_nota.cfop === 'undefined' || prod_nota.cfop == '') {
-            prod_nota.cfop = "1102";
+            prod_nota.cfop = "1.102";
         }
 
         const prodNotaSalvo = await Prod_notas.create(prod_nota)

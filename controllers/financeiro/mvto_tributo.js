@@ -2,6 +2,7 @@ const PedidoService = require('../../services/vendas/pedidos');
 const Mvto_tributo = require('../../models/financeiro/mvto_tributo');
 const Faturamento = require("../../models/financeiro/faturamentos");
 const helper = require('../../utils/helper.util');
+const Prod_notas = require('../../models/vendas/prod_notas');
 
 module.exports.create = async function (req, res) {
     try {
@@ -42,6 +43,15 @@ module.exports.create = async function (req, res) {
                 };
 
                 data = { ...data, ...data_imposto };
+
+                //alterando cfop do mvto_produtos
+                const foundItem = await Prod_notas.findOne({ where: { produto: produto.produto_id, chave_mvto: req.body.chave_mvto} });
+                if (foundItem) {
+                    let data = {
+                        cfop: imposto.cfop
+                    };
+                    await foundItem.update(data);
+                }
             }
 
             //console.log(data)
