@@ -17,7 +17,8 @@ async function getSaldosAgrupados(contasIds, dataInicial) {
         attributes: ['codigo'],
         where: {
             codigo: contasIds,
-            tipo_conta: { [Op.ne]: 'C' }
+            tipo_conta: { [Op.ne]: 'C' },
+            ativa: 'S'
         },
         raw: true
     });
@@ -35,26 +36,18 @@ async function getSaldosAgrupados(contasIds, dataInicial) {
     const saldosAnteriores = await mvConta.findAll({
         attributes: [
             'conta',
-            [Sequelize.literal(`
-                SUM(CASE WHEN credito_debito = 'C' AND 
-                    data_conciliacao IS NOT NULL AND 
-                    data_conciliacao != '0000-00-00' AND 
-                    data_conciliacao != '1899-12-30' 
-                THEN valor ELSE 0 END)`), 'total_creditos'],
-            [Sequelize.literal(`
-                SUM(CASE WHEN credito_debito = 'D' AND 
-                    data_conciliacao IS NOT NULL AND 
-                    data_conciliacao != '0000-00-00' AND 
-                    data_conciliacao != '1899-12-30' 
-                THEN valor ELSE 0 END)`), 'total_debitos']
+            [Sequelize.literal(` SUM(if(mv_conta.credito_debito = "C",round(mv_conta.valor,2),0))`), 'total_creditos'],
+            [Sequelize.literal(` SUM(if(mv_conta.credito_debito = "D",round(mv_conta.valor,2),0))`), 'total_debitos']
         ],
         where: {
             conta: contasIdsFiltradas,
-            data_mvto: { [Op.lt]: dataAnteriorStr },
+            codigo: {
+                [Op.ne]: 0
+            },
+            conciliado: 'S',
             data_conciliacao: { 
                 [Op.lt]: dataAnteriorStr,
                 [Op.ne]: null,
-                [Op.notIn]: ['0000-00-00', '1899-12-30']
             }
         },
         group: ['conta'],
@@ -118,13 +111,7 @@ async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal) {
                 THEN valor ELSE 0 END)`), 'saidas']
         ],
         where: {
-            conta: contasIdsFiltradas,  // Usamos apenas as contas filtradas
-            data_mvto: {
-                [Op.between]: [
-                    new Date(dataInicial || "1970-01-01"),
-                    new Date(dataFinal || new Date())
-                ]
-            },
+            conta: contasIdsFiltradas,
             data_conciliacao: {
                 [Op.between]: [
                     new Date(dataInicial || "1970-01-01"),
@@ -170,7 +157,9 @@ module.exports.index = async function (req, res) {
         }
 
         // Construção do where
-         const where = {};
+         const where = {
+            tipo_conta: { [Op.ne]: 'C' },    
+        };
 
         if (req.query.filial && req.query.filial !== "") {
             where.filial = req.query.filial;
@@ -233,6 +222,7 @@ module.exports.index = async function (req, res) {
             contaJson.saldo_conciliado = saldoAtual;
 
             return contaJson;
+
         });
 
         res.json({
