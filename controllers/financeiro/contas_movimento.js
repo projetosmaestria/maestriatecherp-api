@@ -79,7 +79,8 @@ async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal) {
         attributes: ['codigo'],
         where: {
             codigo: contasIds,
-            tipo_conta: { [Op.ne]: 'C' }
+            tipo_conta: { [Op.ne]: 'C' },
+            ativa: 'S'
         },
         raw: true
     });
@@ -98,20 +99,21 @@ async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal) {
         attributes: [
             'conta',
             [Sequelize.literal(`
-                SUM(CASE WHEN credito_debito = 'C' AND 
-                    data_conciliacao IS NOT NULL AND 
-                    data_conciliacao != '0000-00-00' AND 
-                    data_conciliacao != '1899-12-30' 
+                SUM(CASE WHEN credito_debito = 'C' AND
+                    data_conciliacao IS NOT NULL AND
+                    data_conciliacao != '0000-00-00' AND
+                    data_conciliacao != '1899-12-30'
                 THEN valor ELSE 0 END)`), 'entradas'],
             [Sequelize.literal(`
-                SUM(CASE WHEN credito_debito = 'D' AND 
-                    data_conciliacao IS NOT NULL AND 
-                    data_conciliacao != '0000-00-00' AND 
-                    data_conciliacao != '1899-12-30' 
+                SUM(CASE WHEN credito_debito = 'D' AND
+                    data_conciliacao IS NOT NULL AND
+                    data_conciliacao != '0000-00-00' AND
+                    data_conciliacao != '1899-12-30'
                 THEN valor ELSE 0 END)`), 'saidas']
         ],
         where: {
             conta: contasIdsFiltradas,
+            conciliado: { [Op.ne]: null },
             data_conciliacao: {
                 [Op.between]: [
                     new Date(dataInicial || "1970-01-01"),

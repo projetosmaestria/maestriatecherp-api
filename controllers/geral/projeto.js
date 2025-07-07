@@ -2,14 +2,18 @@ const ProjetoService = require('../../services/geral/projeto');
 const helper = require('../../utils/helper.util');
 
 module.exports.index = async function(req, res) {
-	try{
-		let params = req.query
-		const projetos = await ProjetoService.list(params)
-		
-		res.json({ "total": projetos.total, "data": projetos.data })
-	}catch(erro){
-		res.status(500).send({erro})
-	}
+    try {
+        let params = req.query
+        
+        params.orderBy = 'codigo'
+        params.orderDirection = 'asc'
+        
+        const projetos = await ProjetoService.list(params)
+        
+        res.json({ "total": projetos.total, "data": projetos.data })
+    } catch(erro) {
+        res.status(500).send({erro})
+    }
 }
 
 module.exports.read = async function (req, res) {

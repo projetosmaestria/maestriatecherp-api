@@ -19,9 +19,24 @@ module.exports.index = async function (req, res) {
 
     const where = {};
 
+    if (req.query.data_pgto){
+      where.data_pgto = req.query.data_pgto;
+    }
+    if (req.query.valor_pago){
+      where.valor_pago = req.query.valor_pago;
+    }
+
     // Filtro por filial
     if (req.query.filial && req.query.filial !== "") {
       where.filial = req.query.filial;
+    }
+
+    if (req.query.projeto && req.query.projeto !== "") {
+      where.id_projeto = req.query.projeto;
+    }
+
+    if (req.query.agrup_destino && req.query.agrup_destino !== "") {
+      where.agrup_destino = req.query.agrup_destino;
     }
 
     // Filtro por período de vencimento

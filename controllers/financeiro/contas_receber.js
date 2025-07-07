@@ -9,25 +9,50 @@ module.exports.index = async function (req, res) {
   try {
     const offset = typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);
     const limit = typeof req.query.limit === "undefined" ? 100 : parseInt(req.query.limit);
-
     let campo = "codigo";
     let ordem = "desc";
+
     if (typeof req.query.ordem !== "undefined") {
       const req_ordem = JSON.parse(req.query.ordem);
       if (req_ordem[0].campo) campo = req_ordem[0].campo;
       if (req_ordem[0].ordem) ordem = req_ordem[0].ordem;
     }
+
     const where = {};
+
+    if (req.query.data_pgto) {
+      where.data_pgto = req.query.data_pgto;
+    }
+
+    if (req.query.valor_pago) {
+      where.valor_pago = req.query.valor_pago;
+    }
 
     // Filtro por filial
     if (req.query.filial && req.query.filial !== "") {
       where.filial = req.query.filial;
     }
 
+    if (req.query.projeto && req.query.projeto !== "") {
+      where.id_projeto = req.query.projeto;
+    }
+
+    if (req.query.agrup_destino && req.query.agrup_destino !== "") {
+      where.agrup_destino = req.query.agrup_destino;
+    }
+
+    if (req.query.cartorio && req.query.cartorio !== "") {
+      where.cartorio = req.query.cartorio;
+    }
+
+    if (req.query.caucao && req.query.caucao !== "") {
+      where.caucao = req.query.caucao;
+    }
+
     // Filtro por período de vencimento
     if (req.query.data_inicial || req.query.data_final) {
       where.vencimento = {};
-      
+
       if (req.query.data_inicial && req.query.data_inicial !== "") {
         where.vencimento[Op.gte] = req.query.data_inicial;
       }
@@ -47,7 +72,7 @@ module.exports.index = async function (req, res) {
       }
     }
 
-    // Consulta principal
+    // Consulta principal com limite
     const queryOptions = {
       where: where,
       order: [[campo, ordem]]
@@ -69,6 +94,7 @@ module.exports.index = async function (req, res) {
           let serie = await Serie.findOne({
             where: { codigo: conta.serie },
           });
+
           if (serie) {
             conta.dataValues.serie = serie.toJSON();
           }
@@ -78,6 +104,7 @@ module.exports.index = async function (req, res) {
           let cliente = await Cliente.findOne({
             where: { codigo: conta.cliente },
           });
+
           if (cliente) {
             conta.dataValues.cliente = cliente.toJSON();
           }
@@ -85,8 +112,9 @@ module.exports.index = async function (req, res) {
       }
     }
 
+    // Consulta para obter o total sem limite
     const contas_receber_count = await ContasReceber.count({ where });
-    
+
     res.json({
       total: contas_receber_count,
       data: contas_receber,
@@ -97,8 +125,8 @@ module.exports.index = async function (req, res) {
   }
 };
 
+
 module.exports.read = async function (req, res) {
-  console.log(req);
   try {
     const contas_receber = await ContasReceber.findOne({
       where: { codigo: helper.verificarDecodificarPk(req.params.id) },
