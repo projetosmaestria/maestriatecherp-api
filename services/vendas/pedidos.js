@@ -494,6 +494,9 @@ module.exports.create = async function(pedido) {
 		pedido.estado = pedido.estado ?? "";
 		pedido.cep = pedido.cep ?? "";
 		pedido.codigo_ibge = pedido.codigo_ibge ?? "";
+
+		if (pedido.id_projeto == null) { pedido.id_projeto = 0 }
+		if (pedido.data_entrega == null) { pedido.data_entrega = "0000-00-00" }
 		
 		const pedidoSalvo = await Pedido.create(pedido)
 		pedido.codigo = pedidoSalvo.codigo
@@ -940,7 +943,7 @@ module.exports.imposto = async function (params) {
 			},
 			body: JSON.stringify(dataToSend) 
 		});
-
+		
 		if (!response.ok) {
 			throw new Error(`HTTP error! status: ${response.status}`);
 		}

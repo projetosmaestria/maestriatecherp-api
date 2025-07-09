@@ -128,24 +128,12 @@ module.exports.list = async function(params) {
         let produto = await AddTabela(produtos[i].dataValues, params)
         produto.unid_prod = await UnidadeProduto.findOne({ where: { produto: produto.codigo } })
         
-        if (params.setor) {
-            const produtoSetor = await ProdutoSetor.findOne({
-                where: {
-                    produto: produto.codigo,
-                    setor: params.setor
-                },
-                raw: true
-            });
-            
-            if (produtoSetor) {
-                produto.produto_setor = produtoSetor;
-                
-                produto.prod_estoque = produtoSetor.estoque;
-            } else {
-                produto.produto_setor = null;
-                produto.prod_estoque = "0.0000000000000000";
-            }
-        }
+		if ((typeof params.setor !== 'undefined' && params.setor != '') &&
+			(typeof params.empresa !== 'undefined' && params.empresa != '')) {
+			produto.estoque_real = await SetorService.getEstoqueReal(produto.codigo, params.setor, params.empresa);
+		} else {
+			produto.estoque_real = "-";
+		}
         
         lista_produtos.push(produto)
     }
