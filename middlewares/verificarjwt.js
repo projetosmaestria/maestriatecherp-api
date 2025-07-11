@@ -45,7 +45,7 @@ module.exports = async function (req, res, next) {
         }];
 
         operacoes = []
-        for(let i = 0; i < permissoes.length; i++){
+        /*for(let i = 0; i < permissoes.length; i++){
             operacoes.push(permissoes[i].dataValues.operacoes)
             let itm = await Item.findOne({where: [
                 {opcao: permissoes[i].dataValues.operacoes},
@@ -55,7 +55,7 @@ module.exports = async function (req, res, next) {
             if(itm != null){
                 itens.push(itm.dataValues)
             }
-        }
+        }*/
         
         if(itens.length == 0){
             return res.status(200).json({ auth: false, message: 'Acesso negado.' });
