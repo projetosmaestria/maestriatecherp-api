@@ -25,7 +25,6 @@ const upload = multer({ storage: storage });
 
 router.post('/', upload.single('image'), (req, res) => {
     const imagePath = req.file.path;
-    console.log(imagePath)
 
     // Caminho para o JAR do ZXing
     const jarPath = path.join(__dirname, 'libs/*');
@@ -34,7 +33,6 @@ router.post('/', upload.single('image'), (req, res) => {
     //const cmd = `java -cp ${jarPath} com.google.zxing.client.j2se.CommandLineRunner ${imagePath}`;
     //const cmd = `java -cp "../../;../../libs/*" DecodeBarcode ${imagePath}`;
     const cmd = `java -cp ".;libs/*" DecodeBarcode ${imagePath}`;
-    console.log(cmd)
 
     exec(cmd, (error, stdout, stderr) => {
         fs.unlinkSync(imagePath); // remove imagem temporária
@@ -47,9 +45,9 @@ router.post('/', upload.single('image'), (req, res) => {
         const match = stdout.match(/detectado:\s*(.+)/);
         
         if (match) {
-            return res.json({ code: match[1] });
+            return res.json({ error: false, code: match[1] });
         } else {
-            return res.status(404).json({ error: 'Código não detectado.' });
+            return res.status(200).json({ error: true, msg: 'Código não detectado.' });
         }
     });
 });
