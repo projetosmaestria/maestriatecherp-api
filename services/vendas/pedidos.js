@@ -230,7 +230,8 @@ module.exports.list = async function(params) {
 	}
 	//end regras para dashboard tecnico
 
-	if(params.user.supervisor == 'N' && !params.user.operacoes.includes('017.13')){
+	const permissao = await helper.verificarPermissao('017.13', params.user.id);
+	if (params.user.supervisor == 'N' && !permissao){
 		where.push({ [Op.and]: { vendedor: params.user.id }})
 	}
 
@@ -266,7 +267,8 @@ module.exports.details = async function(params) {
 	let pedido = null
 
 	where = { codigo: params.codigo }
-	if(params.supervisor == 'N' && !params.operacoes.includes('017.13')){
+	const permissao = await helper.verificarPermissao('017.13', params.userId);
+	if (params.supervisor == 'N' && !permissao){
 		where.vendedor = params.userId
 	}
 
@@ -855,7 +857,8 @@ module.exports.controlePedidos = async function(params) {
         return date;
     };
 
-    if(params.user.supervisor == 'N' && !params.user.operacoes.includes('017.13')){
+	const permissao = await helper.verificarPermissao('017.13', params.user.id);
+	if (params.user.supervisor == 'N' && !permissao){
         where.push({ [Op.and]: { vendedor: params.user.id }});
     }
 

@@ -143,7 +143,10 @@ module.exports.list = async function(params) {
 	var where = [];
 
 	if (params.user.supervisor == 'N') {
-		if (!params.user.operacoes.includes('001.01')) {
+
+		const permissao = await helper.verificarPermissao('001.01', params.user.id);
+
+		if (!permissao) {
 			let lista_clientes = []
 			lista_clientes.total = 0
 			return lista_clientes
@@ -160,7 +163,8 @@ module.exports.list = async function(params) {
 	}
 
 	if (params.user.supervisor == 'N') {
-		if (!params.user.operacoes.includes('001.18')) {
+		const permissao = await helper.verificarPermissao('001.18', params.user.id);
+		if (!permissao) {
 			where.push({ vendedor: { [Op.in]: [0, params.user.id] } });
 		}
 	}

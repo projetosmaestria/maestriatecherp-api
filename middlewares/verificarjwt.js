@@ -25,7 +25,7 @@ module.exports = async function (req, res, next) {
         
         // verifica as permissões do usuário
         const colaborador = await Colaborador.findOne({ where: { codigo: decoded.codigo }});
-	    const permissoes = await Permissoes.findAll({where: {colaborador: helper.verificarDecodificarPk(colaborador.codigo)}})
+	    //const permissoes = await Permissoes.findAll({where: {colaborador: helper.verificarDecodificarPk(colaborador.codigo)}})
 
         let url = req.originalUrl.split('/')
         url = [url[0],url[1]].join('/')

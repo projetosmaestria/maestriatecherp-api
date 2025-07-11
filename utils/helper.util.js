@@ -1,5 +1,6 @@
 const Hashids = require("hashids/cjs");
 const Op = require('sequelize').Op;
+const Permissoes = require('../models/vendas/permissoes')
 
 function verificarCodificarPk(codigo) {
     if (process.env.COD_HASHED == 1) {
@@ -133,10 +134,24 @@ function dateBRToUS(date) {
 	return aux;
 }
 
+async function verificarPermissao(permissao, userId) {
+	let perm = await Permissoes.findOne({
+		where: [
+			{ opcoes: permissao },
+			{ vendedor: userId },
+		]
+	})
+	if (perm != null) {
+		return true;
+	}
+	return false;
+}
+
 module.exports = {
     verificarCodificarPk,
     verificarDecodificarPk,
     criaCondicaoLista,
 	buscaTexto,
-	dateBRToUS
+	dateBRToUS,
+	verificarPermissao
 }
