@@ -1,18 +1,15 @@
 const Op = require("sequelize").Op;
 const ContasPagar = require("../../models/financeiro/contas_pagar");
-const Serie = require("../../models/geral/series");
 const Fornecedor = require("../../models/compra/fornecedor");
 const helper = require("../../utils/helper.util");
 
 module.exports.index = async function (req, res) {
   try {
-    const offset =
-      typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);
-    const limit =
-      typeof req.query.limit === "undefined" ? 100 : parseInt(req.query.limit);
-
+    const offset = typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);
+    const limit = typeof req.query.limit === "undefined" ? 100 : parseInt(req.query.limit);
     let campo = "codigo";
     let ordem = "desc";
+
     if (typeof req.query.ordem !== "undefined") {
       const req_ordem = JSON.parse(req.query.ordem);
       if (req_ordem[0].campo) campo = req_ordem[0].campo;
@@ -29,11 +26,11 @@ module.exports.index = async function (req, res) {
         where.data_pgto = datas[0];
       }
     }
+
     if (req.query.valor_pago) {
       where.valor_pago = req.query.valor_pago;
     }
 
-    // Filtro por filial
     if (req.query.filial && req.query.filial !== "") {
       where.filial = req.query.filial;
     }
@@ -46,14 +43,11 @@ module.exports.index = async function (req, res) {
       where.agrup_destino = req.query.agrup_destino;
     }
 
-    // Filtro por período de vencimento
     if (req.query.data_inicial || req.query.data_final) {
       where.vencimento = {};
-
       if (req.query.data_inicial && req.query.data_inicial !== "") {
         where.vencimento[Op.gte] = req.query.data_inicial;
       }
-
       if (req.query.data_final && req.query.data_final !== "") {
         where.vencimento[Op.lte] = req.query.data_final;
       }
@@ -61,12 +55,8 @@ module.exports.index = async function (req, res) {
 
     if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
       let txt = req.query.texto;
-      if (
-        ['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))
-      ) {
-        where.codigo = helper.verificarDecodificarPk(
-          txt.substring(0, txt.length - 1)
-        );
+      if (['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))) {
+        where.codigo = helper.verificarDecodificarPk(txt.substring(0, txt.length - 1));
       } else {
         Object.assign(where, helper.buscaTexto(txt, ["nome"]));
       }
@@ -84,25 +74,38 @@ module.exports.index = async function (req, res) {
 
     const contas_pagar = await ContasPagar.findAll(queryOptions);
 
-    const contasComFornecedores = await Promise.all(
-      contas_pagar.map(async (conta) => {
+    if (contas_pagar.length > 0) {
+      // Buscar todos os fornecedores de uma vez
+      const fornecedoresCodigos = [...new Set(contas_pagar.map(conta => conta.fornecedor).filter(codigo => codigo))];
+      const fornecedores = await Fornecedor.findAll({ where: { codigo: fornecedoresCodigos } });
+
+      // Criar mapa para fornecedores
+      const fornecedoresMap = fornecedores.reduce((map, fornecedor) => {
+        map[fornecedor.codigo] = fornecedor.toJSON();
+        return map;
+      }, {});
+
+      // Associar fornecedores às contas
+      const contasComFornecedores = contas_pagar.map(conta => {
         const contaJson = conta.toJSON();
         if (conta.fornecedor) {
-          const fornecedor = await Fornecedor.findOne({
-            where: { codigo: conta.fornecedor },
-          });
-          contaJson.fornecedor = fornecedor ? fornecedor.toJSON() : null;
+          contaJson.fornecedor = fornecedoresMap[conta.fornecedor];
         }
         return contaJson;
-      })
-    );
+      });
 
-    const contas_pagar_count = await ContasPagar.count({ where });
+      const contas_pagar_count = await ContasPagar.count({ where });
 
-    res.json({
-      total: contas_pagar_count,
-      data: contasComFornecedores,
-    });
+      res.json({
+        total: contas_pagar_count,
+        data: contasComFornecedores,
+      });
+    } else {
+      res.json({
+        total: 0,
+        data: [],
+      });
+    }
   } catch (error) {
     console.error("Erro ao buscar Contas Pagar:", error);
     res.status(500).json({ error: "Erro interno no servidor" });
@@ -124,7 +127,7 @@ module.exports.read = async function (req, res) {
 
     // 2. Busca o fornecedor separadamente
     const fornecedor = await Fornecedor.findOne({
-      where: { codigo: contas_pagar.fornecedor }, // Ajuste o nome do campo conforme sua model
+      where: { codigo: contas_pagar.fornecedor },
     });
 
     // 3. Combina os resultados

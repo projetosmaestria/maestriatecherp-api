@@ -2,7 +2,6 @@ const Op = require("sequelize").Op;
 const ContasReceber = require("../../models/financeiro/contas_receber");
 const Serie = require("../../models/geral/series");
 const Cliente = require("../../models/geral/cliente");
-const Fornecedor = require("../../models/compra/fornecedor");
 const helper = require("../../utils/helper.util");
 
 module.exports.index = async function (req, res) {
@@ -19,50 +18,36 @@ module.exports.index = async function (req, res) {
     }
 
     const where = {};
-
     if (req.query.data_pgto) {
       where.data_pgto = req.query.data_pgto;
     }
-
     if (req.query.valor_pago) {
       where.valor_pago = req.query.valor_pago;
     }
-
-    // Filtro por filial
     if (req.query.filial && req.query.filial !== "") {
       where.filial = req.query.filial;
     }
-
     if (req.query.projeto && req.query.projeto !== "") {
       where.id_projeto = req.query.projeto;
     }
-
     if (req.query.agrup_destino && req.query.agrup_destino !== "") {
       where.agrup_destino = req.query.agrup_destino;
     }
-
     if (req.query.cartorio && req.query.cartorio !== "") {
       where.cartorio = req.query.cartorio;
     }
-
     if (req.query.caucao && req.query.caucao !== "") {
       where.caucao = req.query.caucao;
     }
-
-    // Filtro por período de vencimento
     if (req.query.data_inicial || req.query.data_final) {
       where.vencimento = {};
-
       if (req.query.data_inicial && req.query.data_inicial !== "") {
         where.vencimento[Op.gte] = req.query.data_inicial;
       }
-
       if (req.query.data_final && req.query.data_final !== "") {
         where.vencimento[Op.lte] = req.query.data_final;
       }
     }
-
-    // Filtro por texto
     if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
       let txt = req.query.texto;
       if (['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))) {
@@ -72,7 +57,6 @@ module.exports.index = async function (req, res) {
       }
     }
 
-    // Consulta principal com limite
     const queryOptions = {
       where: where,
       order: [[campo, ordem]]
@@ -85,34 +69,38 @@ module.exports.index = async function (req, res) {
 
     const contas_receber = await ContasReceber.findAll(queryOptions);
 
-    // Processamento dos relacionamentos
     if (contas_receber.length > 0) {
-      for (let i = 0; i < contas_receber.length; i++) {
-        const conta = contas_receber[i];
+      // Buscar todos os clientes e séries de uma vez
+      const clientesCodigos = [...new Set(contas_receber.map(conta => conta.cliente).filter(codigo => codigo))];
+      const seriesCodigos = [...new Set(contas_receber.map(conta => conta.serie).filter(codigo => codigo))];
 
-        if (conta.serie) {
-          let serie = await Serie.findOne({
-            where: { codigo: conta.serie },
-          });
+      const [clientes, series] = await Promise.all([
+        Cliente.findAll({ where: { codigo: clientesCodigos } }),
+        Serie.findAll({ where: { codigo: seriesCodigos } })
+      ]);
 
-          if (serie) {
-            conta.dataValues.serie = serie.toJSON();
-          }
-        }
+      // Criar mapas para clientes e séries
+      const clientesMap = clientes.reduce((map, cliente) => {
+        map[cliente.codigo] = cliente.toJSON();
+        return map;
+      }, {});
 
+      const seriesMap = series.reduce((map, serie) => {
+        map[serie.codigo] = serie.toJSON();
+        return map;
+      }, {});
+
+      // Associar clientes e séries às contas
+      contas_receber.forEach(conta => {
         if (conta.cliente) {
-          let cliente = await Cliente.findOne({
-            where: { codigo: conta.cliente },
-          });
-
-          if (cliente) {
-            conta.dataValues.cliente = cliente.toJSON();
-          }
+          conta.dataValues.cliente = clientesMap[conta.cliente];
         }
-      }
+        if (conta.serie) {
+          conta.dataValues.serie = seriesMap[conta.serie];
+        }
+      });
     }
 
-    // Consulta para obter o total sem limite
     const contas_receber_count = await ContasReceber.count({ where });
 
     res.json({
@@ -124,6 +112,7 @@ module.exports.index = async function (req, res) {
     res.status(500).json({ error: "Erro interno no servidor" });
   }
 };
+
 
 
 module.exports.read = async function (req, res) {

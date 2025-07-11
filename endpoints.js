@@ -41,6 +41,10 @@ module.exports = function (app) {
     app.use('/faturamentos', require('./routes/financeiro/faturamentos.js'));
     app.use('/contas_receber', require('./routes/financeiro/contas_receber.js'));
     app.use('/contas_pagar', require('./routes/financeiro/contas_pagar.js'));
+    app.use('/cheque_pagar', require('./routes/financeiro/cheque_pagar.js'));
+    app.use('/cheque_receber', require('./routes/financeiro/cheque_receber.js'));
+    app.use('/cartao_receber', require('./routes/financeiro/cartao_receber.js'));
+    app.use('/cartoes', require('./routes/financeiro/cartoes.js'));
     app.use('/contas_movimento', require('./routes/financeiro/contas_movimento.js'));
     app.use('/mv_conta', require('./routes/financeiro/mv_conta.js'));
     app.use('/mvto_tributo', require('./routes/financeiro/mvto_tributo.js'));
