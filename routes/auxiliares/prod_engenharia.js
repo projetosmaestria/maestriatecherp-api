@@ -1,0 +1,32 @@
+var express = require('express');
+var router = express.Router();
+var verificarjwt = require("../../middlewares/verificarjwt");
+var prod_engenharia = require("../../controllers/auxiliares/prod_engenharia");
+
+/* GET prod_engenharia */
+router.get('/', verificarjwt, (req, res) => {
+    prod_engenharia.index(req, res);
+});
+
+/* GET prod_engenharia */
+router.get('/:id', verificarjwt, (req, res) => {
+    prod_engenharia.read(req, res);
+});
+
+/* PUT prod_engenharia */
+router.put('/:id', verificarjwt, (req, res) => {
+    prod_engenharia.update(req, res);
+});
+
+/* POST prod_engenharia */
+router.post('/', verificarjwt, (req, res) => {
+    prod_engenharia.create(req, res);
+});
+
+/* DELETE prod_engenharia */
+router.delete('/:id', verificarjwt, async (req, res) => {
+    prod_engenharia.delete(req, res);
+});
+
+
+module.exports = router;

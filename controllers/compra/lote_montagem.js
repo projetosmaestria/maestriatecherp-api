@@ -1,5 +1,6 @@
 const Op = require("sequelize").Op;
 const Lote_montagem = require("../../models/compra/lote_montagem");
+const SetorEstoque = require("../../models/compra/setor");
 const Colaborador = require("../../models/vendas/colaborador");
 const helper = require("../../utils/helper.util");
 
@@ -90,19 +91,51 @@ module.exports.index = async function (req, res) {
           lote_montagem[i].dataValues.usuario = usuario.dataValues;
         }
       }
+      if (lote_montagem[i].origem) {
+        let setor_estoque = await SetorEstoque.findOne({ 
+          where: { codigo: lote_montagem[i].origem } 
+        });
+        if (setor_estoque) {
+          lote_montagem[i].dataValues.setor_estoque = setor_estoque.dataValues;
+        }
+      }
     }
   }
+
+  
 
   const lote_montagem_count = await Lote_montagem.count({ where });
   res.json({ total: lote_montagem_count, data: lote_montagem });
 };
 
-module.exports.read = async function (req, res) {
-  const lote_montagem = await Lote_montagem.findOne({
-    where: { codigo: helper.verificarDecodificarPk(req.params.id) },
-  });
-  res.json(lote_montagem);
-};
+module.exports.read = async function(req, res) {
+	try{
+		
+		const lote_montagem = await Lote_montagem.findOne({ 
+            where: { codigo: helper.verificarDecodificarPk(req.params.id) } 
+        });
+
+        if (!lote_montagem) {
+            return res.status(404).json({ message: "Lote de Montagem não encontrado." });
+        }
+
+		let setor_estoque = null
+        if (lote_montagem.origem) {
+            setor_estoque = await SetorEstoque.findOne({ where: { codigo: lote_montagem.origem } });
+        }
+		
+		const LoteMontagemCompleto = {
+            ...lote_montagem.dataValues,
+            setor_estoque: setor_estoque ? setor_estoque.dataValues : null,
+        };
+
+
+		res.json(LoteMontagemCompleto);
+	}catch(erro){
+		console.log(erro)
+		res.status(500).send({erro})
+	}
+}
 
 module.exports.create = async function (req, res) {
   
@@ -111,57 +144,85 @@ module.exports.create = async function (req, res) {
 };
 
 module.exports.update = async function (req, res) {
-  const id = req.params.id;
+  // Extrai o ID corretamente (considerando que pode vir com o JSON concatenado)
+  const fullParam = req.params.id;
+  let id;
+  let updateData;
 
-  const foundItem = await Lote_montagem.findOne({
-    where: { codigo: helper.verificarDecodificarPk(id) },
-  });
-  if (!foundItem) {
-    res.send({
-      message: `Lote de Montagem ${id} não encontrado.`,
+  // Verifica se o parâmetro contém JSON
+  const jsonStart = fullParam.indexOf('{');
+  if (jsonStart > -1) {
+    // Separa o ID do JSON
+    id = fullParam.substring(0, jsonStart);
+    try {
+      updateData = JSON.parse(fullParam.substring(jsonStart));
+    } catch (err) {
+      return res.status(400).json({
+        message: 'Formato de dados inválido',
+        error: err.message
+      });
+    }
+  } else {
+    // Caso normal (sem JSON no ID)
+    id = fullParam;
+    updateData = req.body;
+  }
+
+  try {
+    const foundItem = await Lote_montagem.findOne({
+      where: { codigo: helper.verificarDecodificarPk(id) },
+    });
+
+    if (!foundItem) {
+      return res.status(404).json({
+        message: `Lote de Montagem ${id} não encontrado.`,
+      });
+    }
+
+    // Atualiza apenas os campos relevantes
+    const updates = {};
+    if (updateData.data_fechamento) updates.data_fechamento = updateData.data_fechamento;
+    if (updateData.hora_fechamento) updates.hora_fechamento = updateData.hora_fechamento;
+    if (updateData.situacao) updates.situacao = updateData.situacao;
+
+    await foundItem.update(updates);
+
+    return res.status(200).json({
+      success: true,
+      message: `Lote de Montagem ${id} atualizado com sucesso.`,
+      data: updates
+    });
+
+  } catch (err) {
+    console.error('Erro ao atualizar lote:', err);
+    return res.status(500).json({
+      success: false,
+      message: `Erro na atualização do Lote de Montagem ${id}`,
+      error: err.message
     });
   }
-  await foundItem
-    .update(req.body)
-    .then((num) => {
-      if (num) {
-        res.send({
-          message: `Lote de Montagem ${id} atualizado.`,
-        });
-      } else {
-        res.send({
-          message: `Lote de Montagem ${id} não foi encontrado ou algum dado não pôde ser alterado!`,
-        });
-      }
-    })
-    .catch((err) => {
-      res.status(500).send({
-        message: "Erro na atualização do Lote de Montagem " + id,
-      });
-    });
 };
 
-module.exports.delete = async function (req, res) {
+module.exports.delete = async function(req, res) {
   const id = req.params.id;
-  var list_ids = [];
-  id.split(",").forEach(function (value) {
-    list_ids.push(helper.verificarDecodificarPk(value));
-  });
-  await Lote_montagem.destroy({ where: { codigo: { [Op.in]: list_ids } } })
-    .then((num) => {
-      if (num > 0) {
-        res.send({
-          message: `Lote de Montagen(s) ${id} removido(s).`,
-        });
-      } else {
-        res.send({
-          message: `Lote de Montagen(s) ${id} nãoo encontrado(s)!`,
-        });
-      }
-    })
-    .catch((err) => {
-      res.status(500).send({
-        message: "Erro na remoção do(s) Lote de Montagen(s) " + id,
+  
+  await Lote_montagem.destroy({ 
+    where: { codigo: helper.verificarDecodificarPk(id) } 
+  })
+  .then(num => {
+    if (num > 0) {
+      res.send({
+        message: `Lote de Montagem ${id} removido.`
       });
+    } else {
+      res.send({
+        message: `Lote de Montagem ${id} não encontrado!`
+      });
+    }
+  })
+  .catch(err => {
+    res.status(500).send({
+      message: "Erro na remoção do Lote de Montagem " + id
     });
-};
+  });
+}

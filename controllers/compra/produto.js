@@ -9,20 +9,31 @@ const { dirname } = require('path');
 const fs = require('fs'); 
 const Pendencia = require('../../models/integracao/pendencias');
 
+// Atualize o método index no controller para usar a nova função quando houver setor
 module.exports.index = async function(req, res) {
-	try{
-		let params = req.query
-		const produtos = await ProdutoService.list(params)
-		for(let i = 0; i < produtos.length; i++){
-			produtos[i].codigo = helper.verificarCodificarPk(produtos[i].codigo)
-			if(produtos[i].tabela != undefined){
-				produtos[i].tabela.codigo = helper.verificarCodificarPk(produtos[i].tabela.codigo)
-			}
-		}
-		res.json({ "total": produtos.total, "data": produtos })
-	}catch(erro){
-		res.status(500).send({erro})
-	}
+    try {
+        let params = req.query;
+        
+        // Decide qual função do service usar
+        const produtos = params.setor ? 
+            await ProdutoService.listWithStock(params) :
+            await ProdutoService.list(params);
+        
+        // Processa os resultados
+        for(let i = 0; i < produtos.length; i++){
+            produtos[i].codigo = helper.verificarCodificarPk(produtos[i].codigo);
+            if(produtos[i].tabela != undefined){
+                produtos[i].tabela.codigo = helper.verificarCodificarPk(produtos[i].tabela.codigo);
+            }
+        }
+        
+        res.json({ 
+            total: produtos.total, 
+            data: produtos 
+        });
+    } catch(erro) {
+        res.status(500).send({erro});
+    }
 }
 
 module.exports.read = async function(req, res) {

@@ -16,6 +16,44 @@ const Setor = require('../../models/compra/setor');
 const ProdutoSetor = require('../../models/compra/produto_setor');
 const TabelaPrecoCliente = require('../../models/financeiro/tabela_preco_cliente');
 const SetorService = require('../../services/compras/setor');
+const ProdSetor = require('../../models/compra/produto_setor');
+
+// Adicione esta nova função no ProdutoService
+module.exports.listWithStock = async function(params) {
+    // Extrai os parâmetros específicos
+    const { setor, ...otherParams } = params;
+    
+    // Primeiro busca os produtos normalmente
+    let produtos = await this.list(otherParams);
+    
+    // Se foi especificado um setor, busca os estoques
+    if (setor) {
+        // Obtém os IDs dos produtos
+        const produtoIds = produtos.map(p => p.codigo);
+        
+        // Busca todos os estoques de uma vez
+        const estoques = await ProdSetor.findAll({
+            where: {
+                produto: { [Op.in]: produtoIds },
+                setor: setor
+            }
+        });
+        
+        // Cria um mapa de estoque por produto
+        const estoqueMap = new Map();
+        estoques.forEach(e => {
+            estoqueMap.set(e.produto, e.estoque);
+        });
+        
+        // Adiciona a informação de estoque a cada produto
+        produtos.forEach(p => {
+            p.estoque = estoqueMap.get(p.codigo) || 0;
+            p.produto_setor = estoques.find(e => e.produto === p.codigo) || null;
+        });
+    }
+    
+    return produtos;
+};
 
 async function AddTabela(produto, params) {
     // Se não houver tabela especificada, usa a padrão
