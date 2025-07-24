@@ -39,7 +39,7 @@ router.post('/', upload.single('image'), (req, res) => {
 
         if (error) {
             console.error(stderr);
-            return res.status(500).json({ error: 'Falha na leitura do código.' });
+            return res.status(200).json({ error: true, msg: 'Falha na leitura do código.' });
         }
 
         const match = stdout.match(/detectado:\s*(.+)/);

@@ -76,6 +76,18 @@ const Prod_notas = database.define('mvto_produtos', {
         defaultValue: 'N',
         field: 'MOV_SALDO'
     },
+    data_mvto: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        default: '0000-00-00',
+        field: 'DATA_MVTO',
+    },
+    hora_mvto: {
+        type: Sequelize.TIME,
+        allowNull: false,
+        default: '00:00:00',
+        field: 'HORA_MVTO',
+    },
 })
 
 module.exports = Prod_notas;

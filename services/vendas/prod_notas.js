@@ -2,6 +2,7 @@ const Op = require('sequelize').Op;
 const Prod_notas = require('../../models/vendas/prod_notas');
 const Transacao = require('../../models/parametro/transacao');
 const Produto = require('../../models/compra/produto');
+const ProdutoSetor = require('../../models/compra/produto_setor');
 
 module.exports.create = async function (prod_nota) {
     try {
@@ -32,6 +33,21 @@ module.exports.create = async function (prod_nota) {
                 if (transacao != null) {
                     if (transacao.mov_saldo != "N" && produto.mov_saldo == "S") {
                         prod_nota.mov_saldo = "S";
+                    }
+                }
+                
+                if (produto.mov_saldo == "S") {
+                    var produtoSetor = await ProdutoSetor.findOne({ where: { produto: prod_nota.produto_id, setor: prod_nota.setor } });
+                    
+                    if (produtoSetor) {
+                        //somar prod_setor
+                        if (prod_nota.ent_sai == "E") {
+                            await produtoSetor.update({ estoque: parseFloat(produtoSetor.estoque) + parseFloat(prod_nota.quantidade) })
+                        }
+                        //subtrair prod_setor
+                        else if (prod_nota.ent_sai == "S") {
+                            await produtoSetor.update({ estoque: parseFloat(produtoSetor.estoque) - parseFloat(prod_nota.quantidade) })
+                        }
                     }
                 }
             }

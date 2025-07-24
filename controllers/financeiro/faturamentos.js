@@ -157,83 +157,84 @@ module.exports.read = async function (req, res) {
 };
 
 module.exports.create = async function (req, res) {
-  try {
-      let data_hora_atual = new Date();
-      let data = data_hora_atual.toISOString().split("T")[0];
-      let hora = data[1].split('.')[0];
-      req.body.data_cadastro = data;
-      req.body.data_emissao = data;
-      req.body.hora_saida_entrada = hora;
-      req.body.situacao_nfe = 'N';
+    try {
+        let data = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+        let hora = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" });
+        let dataUS = helper.dateBRToUS(data);
 
-      if (req.body.base_icms == null) req.body.base_icms = 0
-      if (req.body.valor_icms == null) req.body.valor_icms = 0
+        req.body.data_cadastro = dataUS;
+        req.body.data_emissao = dataUS;
+        req.body.hora_saida_entrada = hora;
+        req.body.situacao_nfe = 'N';
+
+        if (req.body.base_icms == null) req.body.base_icms = 0
+        if (req.body.valor_icms == null) req.body.valor_icms = 0
      
-    if (req.body.cli_for == "F") {
-        if (typeof req.body.codigo_cli_for !== 'undefined' && req.body.codigo_cli_for != '') {
-            let fornecedor = await Fornecedor.findOne({
-                where: { codigo: req.body.codigo_cli_for },
-            });
-            if (fornecedor) {
-                req.body.endereco_cli_for = fornecedor.dataValues.endereco;
-                req.body.numero_cli_for = fornecedor.dataValues.numero;
-                req.body.bairro_cli_for = fornecedor.dataValues.bairro;
-                req.body.complemento_cli_for = fornecedor.dataValues.complemento;
-                req.body.cidade_cli_for = fornecedor.dataValues.cidade;
-                req.body.estado_cli_for = fornecedor.dataValues.estado;
-                req.body.cep_cli_for = fornecedor.dataValues.cep;
+        if (req.body.cli_for == "F") {
+            if (typeof req.body.codigo_cli_for !== 'undefined' && req.body.codigo_cli_for != '') {
+                let fornecedor = await Fornecedor.findOne({
+                    where: { codigo: req.body.codigo_cli_for },
+                });
+                if (fornecedor) {
+                    req.body.endereco_cli_for = fornecedor.dataValues.endereco;
+                    req.body.numero_cli_for = fornecedor.dataValues.numero;
+                    req.body.bairro_cli_for = fornecedor.dataValues.bairro;
+                    req.body.complemento_cli_for = fornecedor.dataValues.complemento;
+                    req.body.cidade_cli_for = fornecedor.dataValues.cidade;
+                    req.body.estado_cli_for = fornecedor.dataValues.estado;
+                    req.body.cep_cli_for = fornecedor.dataValues.cep;
+                }
             }
         }
-    }
 
-    if (req.body.serie) {
-      const serie = await Serie.findOne({ where: { codigo: req.body.serie } });
+        if (req.body.serie) {
+          const serie = await Serie.findOne({ where: { codigo: req.body.serie } });
       
-      if (serie) {
-        const ultNumero = serie.ult_nf ? parseInt(serie.ult_nf) : 0;
-        const novoNumero = ultNumero + 1;
+          if (serie) {
+            const ultNumero = serie.ult_nf ? parseInt(serie.ult_nf) : 0;
+            const novoNumero = ultNumero + 1;
         
-        // Armazena como BigInt no banco de dados, mas trata como número para operações
-        req.body.numero_nf = novoNumero;
+            // Armazena como BigInt no banco de dados, mas trata como número para operações
+            req.body.numero_nf = novoNumero;
         
-        const faturamento = await Faturamento.create(req.body);
-        faturamento.contas_pagar = req.body.contas_pagar;
-        contasPagar(faturamento);
-        vendNf(faturamento);
+            const faturamento = await Faturamento.create(req.body);
+            faturamento.contas_pagar = req.body.contas_pagar;
+            contasPagar(faturamento);
+            vendNf(faturamento);
         
-        // Atualiza a série com o novo número
-        await Serie.update(
-          { ult_nf: novoNumero },
-          { where: { codigo: req.body.serie } }
-        );
+            // Atualiza a série com o novo número
+            await Serie.update(
+              { ult_nf: novoNumero },
+              { where: { codigo: req.body.serie } }
+            );
         
-        // Converte o objeto faturamento para um objeto simples, tratando BigInt
-        const faturamentoResponse = {
-          ...faturamento.get({ plain: true }),
-          numero_nf: faturamento.numero_nf.toString() // Converte BigInt para string
-        };
+            // Converte o objeto faturamento para um objeto simples, tratando BigInt
+            const faturamentoResponse = {
+              ...faturamento.get({ plain: true }),
+              numero_nf: faturamento.numero_nf.toString() // Converte BigInt para string
+            };
         
-        return res.json(faturamentoResponse);
-      }
-    }
-    
-    // Caso não tenha série ou não encontre a série
-    const faturamento = await Faturamento.create(req.body);
-    
-    // Verifica se precisa converter numero_nf mesmo sem série
-    const faturamentoResponse = faturamento.numero_nf 
-      ? {
-          ...faturamento.get({ plain: true }),
-          numero_nf: faturamento.numero_nf.toString()
+            return res.json(faturamentoResponse);
+          }
         }
-      : faturamento;
     
-    res.json(faturamentoResponse);
+        // Caso não tenha série ou não encontre a série
+        const faturamento = await Faturamento.create(req.body);
     
-  } catch (error) {
-    console.error("Erro ao criar faturamento:", error);
-    res.status(500).json({ error: "Erro interno do servidor" });
-  }
+        // Verifica se precisa converter numero_nf mesmo sem série
+        const faturamentoResponse = faturamento.numero_nf 
+          ? {
+              ...faturamento.get({ plain: true }),
+              numero_nf: faturamento.numero_nf.toString()
+            }
+          : faturamento;
+    
+        res.json(faturamentoResponse);
+    
+    } catch (error) {
+        console.error("Erro ao criar faturamento:", error);
+        res.status(500).json({ error: "Erro interno do servidor" });
+    }
 };
 
 module.exports.update = async function (req, res) {

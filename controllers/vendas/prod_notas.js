@@ -32,7 +32,14 @@ module.exports.read = async function(req, res) {
 
 module.exports.create = async function (req, res) {
     try {
-        req.body.codigo = helper.verificarDecodificarPk(req.body.codigo)
+        req.body.codigo = helper.verificarDecodificarPk(req.body.codigo);
+
+        let data = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+        let hora = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" });
+        let dataUS = helper.dateBRToUS(data);
+        req.body.data_mvto = dataUS;
+        req.body.hora_mvto = hora;
+
         const prod_nota = await ProdNotasService.create(req.body);
         res.json(prod_nota);
     } catch (erro) {
