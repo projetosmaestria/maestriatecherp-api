@@ -3,6 +3,53 @@ const ProdLote = require('../../models/auxiliares/prod_lote');
 const DescProd = require('../../models/compra/produto');
 const helper = require('../../utils/helper.util');
 
+module.exports.findByProduto = async function(req, res) {
+    try {
+        const { produto } = req.params;
+
+        if (!produto) {
+            return res.status(400).json({ 
+                success: false,
+                message: "Parâmetro 'produto' é obrigatório",
+                data: []
+            });
+        }
+
+        const registrosProduto = await ProdLote.findAll({
+            where: {
+                produto: parseInt(produto),
+            },
+            raw: true
+        });
+
+        if (!registrosProduto || registrosProduto.length === 0) {
+            return res.status(404).json({ 
+                success: false,
+                message: "Nenhum lote encontrado para este produto",
+                data: []
+            });
+        }
+
+        // Obter apenas os códigos dos lotes únicos
+        const lotesIds = [...new Set(registrosProduto.map(item => item.lote))];
+
+        res.json({
+            success: true,
+            message: "Lotes encontrados para o produto",
+            data: lotesIds
+        });
+
+    } catch (error) {
+        console.error("Erro ao buscar lotes por produto:", error);
+        res.status(500).json({
+            success: false,
+            message: "Erro no servidor",
+            error: error.message,
+            data: []
+        });
+    }
+};
+
 module.exports.findByLote = async function(req, res) {
     try {
         const { lote } = req.params;

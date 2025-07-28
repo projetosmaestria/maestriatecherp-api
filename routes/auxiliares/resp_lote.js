@@ -18,6 +18,10 @@ router.get('/find/:lote', verificarjwt, (req, res) => {
     resp_lote.findByLote(req, res);
 });
 
+router.get('/responsavel/:responsavel', verificarjwt, (req, res) => {
+    resp_lote.findByResponsavel(req, res);
+});
+
 /* PUT resp_lote */
 router.put('/:id', verificarjwt, (req, res) => {
     resp_lote.update(req, res);

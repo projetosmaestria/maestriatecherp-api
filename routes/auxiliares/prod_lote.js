@@ -18,6 +18,11 @@ router.get('/find/:lote', verificarjwt, (req, res) => {
     prod_lote.findByLote(req, res);
 });
 
+/* GET prod_lote específico por produto */
+router.get('/produto/:produto', verificarjwt, (req, res) => {
+    prod_lote.findByProduto(req, res);
+});
+
 /* PUT prod_lote */
 router.put('/:id', verificarjwt, (req, res) => {
     prod_lote.update(req, res);

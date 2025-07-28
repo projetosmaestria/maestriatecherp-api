@@ -29,6 +29,66 @@ module.exports.index = async function (req, res) {
   }
 
   var where = [];
+
+  if (req.query.lotes_ids && req.query.lotes_ids !== "") {
+    const lotesIds = JSON.parse(req.query.lotes_ids);
+    where.push({
+        codigo: {
+            [Op.in]: lotesIds
+        }
+    });
+  }
+
+  // Filtro por Setor de Estoque
+  if (req.query.setor_estoque && req.query.setor_estoque !== "") {
+    where.push({ origem: req.query.setor_estoque });
+  }
+
+  // Filtro por Responsável
+  if (req.query.responsavel && req.query.responsavel !== "") {
+    where.push({ responsavel: req.query.responsavel });
+  }
+
+  // Filtro por Produto (ajuste conforme sua estrutura)
+  if (req.query.produto && req.query.produto !== "") {
+    where.push({ produto_id: req.query.produto });
+  }
+
+  // Filtro por Data de Abertura
+  if (
+    req.query.data_abertura_inicial &&
+    req.query.data_abertura_inicial !== ""
+  ) {
+    where.push({
+      data_abertura: { [Op.gte]: req.query.data_abertura_inicial },
+    });
+  }
+  if (req.query.data_abertura_final && req.query.data_abertura_final !== "") {
+    where.push({ data_abertura: { [Op.lte]: req.query.data_abertura_final } });
+  }
+
+  // Filtro por Data de Fechamento
+  if (
+    req.query.data_fechamento_inicial &&
+    req.query.data_fechamento_inicial !== ""
+  ) {
+    where.push({
+      data_fechamento: { [Op.gte]: req.query.data_fechamento_inicial },
+    });
+  }
+  if (
+    req.query.data_fechamento_final &&
+    req.query.data_fechamento_final !== ""
+  ) {
+    where.push({
+      data_fechamento: { [Op.lte]: req.query.data_fechamento_final },
+    });
+  }
+
+  if (typeof req.query.situacao !== "undefined" && req.query.situacao !== "") {
+    where.push({ situacao: req.query.situacao });
+  }
+
   if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
     where.push({
       [Op.or]: {
@@ -92,8 +152,8 @@ module.exports.index = async function (req, res) {
         }
       }
       if (lote_montagem[i].origem) {
-        let setor_estoque = await SetorEstoque.findOne({ 
-          where: { codigo: lote_montagem[i].origem } 
+        let setor_estoque = await SetorEstoque.findOne({
+          where: { codigo: lote_montagem[i].origem },
         });
         if (setor_estoque) {
           lote_montagem[i].dataValues.setor_estoque = setor_estoque.dataValues;
@@ -102,43 +162,42 @@ module.exports.index = async function (req, res) {
     }
   }
 
-  
-
   const lote_montagem_count = await Lote_montagem.count({ where });
   res.json({ total: lote_montagem_count, data: lote_montagem });
 };
 
-module.exports.read = async function(req, res) {
-	try{
-		
-		const lote_montagem = await Lote_montagem.findOne({ 
-            where: { codigo: helper.verificarDecodificarPk(req.params.id) } 
-        });
+module.exports.read = async function (req, res) {
+  try {
+    const lote_montagem = await Lote_montagem.findOne({
+      where: { codigo: helper.verificarDecodificarPk(req.params.id) },
+    });
 
-        if (!lote_montagem) {
-            return res.status(404).json({ message: "Lote de Montagem não encontrado." });
-        }
+    if (!lote_montagem) {
+      return res
+        .status(404)
+        .json({ message: "Lote de Montagem não encontrado." });
+    }
 
-		let setor_estoque = null
-        if (lote_montagem.origem) {
-            setor_estoque = await SetorEstoque.findOne({ where: { codigo: lote_montagem.origem } });
-        }
-		
-		const LoteMontagemCompleto = {
-            ...lote_montagem.dataValues,
-            setor_estoque: setor_estoque ? setor_estoque.dataValues : null,
-        };
+    let setor_estoque = null;
+    if (lote_montagem.origem) {
+      setor_estoque = await SetorEstoque.findOne({
+        where: { codigo: lote_montagem.origem },
+      });
+    }
 
+    const LoteMontagemCompleto = {
+      ...lote_montagem.dataValues,
+      setor_estoque: setor_estoque ? setor_estoque.dataValues : null,
+    };
 
-		res.json(LoteMontagemCompleto);
-	}catch(erro){
-		console.log(erro)
-		res.status(500).send({erro})
-	}
-}
+    res.json(LoteMontagemCompleto);
+  } catch (erro) {
+    console.log(erro);
+    res.status(500).send({ erro });
+  }
+};
 
 module.exports.create = async function (req, res) {
-  
   const lote_montagem = await Lote_montagem.create(req.body);
   res.json(lote_montagem);
 };
@@ -150,7 +209,7 @@ module.exports.update = async function (req, res) {
   let updateData;
 
   // Verifica se o parâmetro contém JSON
-  const jsonStart = fullParam.indexOf('{');
+  const jsonStart = fullParam.indexOf("{");
   if (jsonStart > -1) {
     // Separa o ID do JSON
     id = fullParam.substring(0, jsonStart);
@@ -158,8 +217,8 @@ module.exports.update = async function (req, res) {
       updateData = JSON.parse(fullParam.substring(jsonStart));
     } catch (err) {
       return res.status(400).json({
-        message: 'Formato de dados inválido',
-        error: err.message
+        message: "Formato de dados inválido",
+        error: err.message,
       });
     }
   } else {
@@ -181,8 +240,10 @@ module.exports.update = async function (req, res) {
 
     // Atualiza apenas os campos relevantes
     const updates = {};
-    if (updateData.data_fechamento) updates.data_fechamento = updateData.data_fechamento;
-    if (updateData.hora_fechamento) updates.hora_fechamento = updateData.hora_fechamento;
+    if (updateData.data_fechamento)
+      updates.data_fechamento = updateData.data_fechamento;
+    if (updateData.hora_fechamento)
+      updates.hora_fechamento = updateData.hora_fechamento;
     if (updateData.situacao) updates.situacao = updateData.situacao;
 
     await foundItem.update(updates);
@@ -190,39 +251,38 @@ module.exports.update = async function (req, res) {
     return res.status(200).json({
       success: true,
       message: `Lote de Montagem ${id} atualizado com sucesso.`,
-      data: updates
+      data: updates,
     });
-
   } catch (err) {
-    console.error('Erro ao atualizar lote:', err);
+    console.error("Erro ao atualizar lote:", err);
     return res.status(500).json({
       success: false,
       message: `Erro na atualização do Lote de Montagem ${id}`,
-      error: err.message
+      error: err.message,
     });
   }
 };
 
-module.exports.delete = async function(req, res) {
+module.exports.delete = async function (req, res) {
   const id = req.params.id;
-  
-  await Lote_montagem.destroy({ 
-    where: { codigo: helper.verificarDecodificarPk(id) } 
+
+  await Lote_montagem.destroy({
+    where: { codigo: helper.verificarDecodificarPk(id) },
   })
-  .then(num => {
-    if (num > 0) {
-      res.send({
-        message: `Lote de Montagem ${id} removido.`
+    .then((num) => {
+      if (num > 0) {
+        res.send({
+          message: `Lote de Montagem ${id} removido.`,
+        });
+      } else {
+        res.send({
+          message: `Lote de Montagem ${id} não encontrado!`,
+        });
+      }
+    })
+    .catch((err) => {
+      res.status(500).send({
+        message: "Erro na remoção do Lote de Montagem " + id,
       });
-    } else {
-      res.send({
-        message: `Lote de Montagem ${id} não encontrado!`
-      });
-    }
-  })
-  .catch(err => {
-    res.status(500).send({
-      message: "Erro na remoção do Lote de Montagem " + id
     });
-  });
-}
+};

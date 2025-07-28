@@ -6,8 +6,6 @@ module.exports.findByProdutoSetor = async function(req, res) {
     try {
         const { produto, setor } = req.params; 
 
-        console.log('Parâmetros recebidos:', { produto, setor });
-
         if (!produto || !setor) {
             return res.status(400).json({ 
                 success: false,
@@ -22,8 +20,6 @@ module.exports.findByProdutoSetor = async function(req, res) {
             },
             raw: true
         });
-
-        console.log('Registro encontrado:', registro);
 
         if (!registro) {
             return res.status(404).json({ 

@@ -3,6 +3,53 @@ const RespLote = require('../../models/auxiliares/resp_lote');
 const colaboradorLote = require('../../models/vendas/colaborador');
 const helper = require('../../utils/helper.util');
 
+module.exports.findByResponsavel = async function(req, res) {
+    try {
+        const { responsavel } = req.params;
+
+        if (!responsavel) {
+            return res.status(400).json({ 
+                success: false,
+                message: "Parâmetro 'responsavel' é obrigatório",
+                data: []
+            });
+        }
+
+        const registrosResponsavel = await RespLote.findAll({
+            where: {
+                id_responsavel: parseInt(responsavel),
+            },
+            raw: true
+        });
+
+        if (!registrosResponsavel || registrosResponsavel.length === 0) {
+            return res.status(404).json({ 
+                success: false,
+                message: "Nenhum lote encontrado para este responsável",
+                data: []
+            });
+        }
+
+        // Obter apenas os códigos dos lotes únicos
+        const lotesIds = [...new Set(registrosResponsavel.map(item => item.lote))];
+
+        res.json({
+            success: true,
+            message: "Lotes encontrados para o responsável",
+            data: lotesIds
+        });
+
+    } catch (error) {
+        console.error("Erro ao buscar lotes por responsável:", error);
+        res.status(500).json({
+            success: false,
+            message: "Erro no servidor",
+            error: error.message,
+            data: []
+        });
+    }
+};
+
 module.exports.findByLote = async function(req, res) {
     try {
         const { lote } = req.params;

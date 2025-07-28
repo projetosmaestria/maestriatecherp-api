@@ -1,56 +1,94 @@
 const Op = require('sequelize').Op;
 const ProdEngenharia = require('../../models/auxiliares/prod_engenharia.js');
+const Produto = require('../../models/compra/produto.js');
 const helper = require('../../utils/helper.util');
 
 module.exports.index = async function(req, res) {
-	if (typeof req.query.offset === 'undefined') {
-		var offset = 0;
-	} else {
-		var offset = parseInt(req.query.offset);
-	}
-	if (typeof req.query.limit === 'undefined') {
-		var limit = 100;
-	} else {
-		var limit = parseInt(req.query.limit);
-	}
-
-	var campo = "codigo";
-	var ordem = "desc";
-	if (typeof req.query.ordem !== 'undefined') {
-		var req_ordem = JSON.parse(req.query.ordem);
-		if (typeof req_ordem[0].campo !== 'undefined') {
-			campo = req_ordem[0].campo;
-		}
-		if (typeof req_ordem[0].ordem !== 'undefined') {
-			var ordem = req_ordem[0].ordem;
-		}
-	}
-
-	var where = [];
-
-    if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-        where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
+    if (typeof req.query.offset === 'undefined') {
+        var offset = 0;
+    } else {
+        var offset = parseInt(req.query.offset);
+    }
+    if (typeof req.query.limit === 'undefined') {
+        var limit = 100;
+    } else {
+        var limit = parseInt(req.query.limit);
     }
 
-    // Adicione esta condição para filtrar por produto
+    var campo = "codigo";
+    var ordem = "desc";
+    if (typeof req.query.ordem !== 'undefined') {
+        var req_ordem = JSON.parse(req.query.ordem);
+        if (typeof req_ordem[0].campo !== 'undefined') {
+            campo = req_ordem[0].campo;
+        }
+        if (typeof req_ordem[0].ordem !== 'undefined') {
+            var ordem = req_ordem[0].ordem;
+        }
+    }
+
+    var where = [];
+
+    if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
+        where.push({ 
+            [Op.or]: { 
+                codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, 
+                nome: { [Op.like]: `%${req.query.texto}%` } 
+            } 
+        });
+    }
+
     if (typeof req.query.produto !== 'undefined' && req.query.produto != '') {
         where.push({ produto: req.query.produto });
     }
 
+    let prod_engenharia = null;
+    let order_obj = [[campo, ordem]];
 
-	let prod_engenharia = null;
-	let order_obj = [[campo, ordem]];
-	if (campo.includes("empresa.")) {
-		campo = campo.split(".")[1];
-		order_obj = [[Empresa, campo, ordem]];
+    if (limit == -1) {
+        prod_engenharia = await ProdEngenharia.findAll({ 
+            where: where, 
+            order: order_obj,
+            raw: true
+        });
+    } else {
+        prod_engenharia = await ProdEngenharia.findAll({ 
+            where: where, 
+            offset: offset, 
+            limit: limit, 
+            order: order_obj,
+            raw: true
+        });
     }
-	if (limit == -1)
-		prod_engenharia = await ProdEngenharia.findAll({ where: where, order: order_obj });
-	else
-    prod_engenharia = await ProdEngenharia.findAll({ where: where, offset: offset, limit: limit, order: order_obj});
 
-	const prod_engenharia_count = await ProdEngenharia.count({ where });
-	res.json({ "total": prod_engenharia_count, "data": prod_engenharia });
+    if (prod_engenharia.length > 0) {
+        // Extrai todos os códigos de produtos distintos
+        const produtosIds = [...new Set(prod_engenharia.map(item => item.subproduto))];
+        
+        // Busca todos os produtos de uma vez
+        const produtos = await Produto.findAll({
+            where: {
+                codigo: { [Op.in]: produtosIds }
+            },
+            raw: true
+        });
+
+        const produtosMap = {};
+        produtos.forEach(produto => {
+            produtosMap[produto.codigo] = produto;
+        });
+
+        // Adiciona as informações do produto a cada item de prod_engenharia
+        prod_engenharia = prod_engenharia.map(item => {
+            return {
+                ...item,
+                produto_info: produtosMap[item.subproduto] || null
+            };
+        });
+    }
+
+    const prod_engenharia_count = await ProdEngenharia.count({ where });
+    res.json({ "total": prod_engenharia_count, "data": prod_engenharia });
 }
 
 module.exports.read = async function(req, res) {
@@ -84,7 +122,6 @@ module.exports.create = async function(req, res) {
 
 module.exports.update = async function(req, res) {
   try {
-    console.log("Received request body:", req.body);
 
     if (!Array.isArray(req.body)) {
       return res.status(400).json({
