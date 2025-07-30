@@ -127,6 +127,11 @@ const ContasPagar = database.define("ct_pagar", {
     type: Sequelize.INTEGER,
     allownull: false,
     field: "AGRUP_DESTINO",
+  },
+  competencia: {
+    type: Sequelize.STRING,
+    allowNull: false,
+    field: "COMPETENCIA"
   }
 });
 
