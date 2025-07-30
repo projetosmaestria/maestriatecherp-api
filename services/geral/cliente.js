@@ -142,6 +142,10 @@ async function Contato(cliente) {
 module.exports.list = async function(params) {
 	var where = [];
 
+	if (params.vendedor_id) {
+    	where.push({ vendedor: params.vendedor_id });
+	}
+
 	if (params.user.supervisor == 'N') {
 
 		const permissao = await helper.verificarPermissao('001.01', params.user.id);
