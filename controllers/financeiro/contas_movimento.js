@@ -4,7 +4,7 @@ const mvConta = require("../../models/financeiro/mv_conta");
 const helper = require("../../utils/helper.util");
 const { Sequelize } = require("sequelize");
 
-async function getSaldosAgrupados(contasIds, dataInicial) {
+async function getSaldosAgrupados(contasIds, dataInicial, tipoContaNin) {
     if (!dataInicial || !contasIds.length) {
         return {};
     }
@@ -13,13 +13,21 @@ async function getSaldosAgrupados(contasIds, dataInicial) {
     dataAnterior.setDate(dataAnterior.getDate() - 1);
     const dataAnteriorStr = dataAnterior.toISOString().split('T')[0];
 
+    const whereContas = {
+        codigo: contasIds,
+        ativa: 'S'
+    };
+
+    if (tipoContaNin) {
+        if (typeof tipoContaNin === 'string') {
+            tipoContaNin = tipoContaNin.split(',');
+        }
+        whereContas.tipo_conta = { [Op.notIn]: tipoContaNin };
+    }
+
     const contasValidas = await contasMovimento.findAll({
         attributes: ['codigo'],
-        where: {
-            codigo: contasIds,
-            tipo_conta: { [Op.ne]: 'C' },
-            ativa: 'S'
-        },
+        where: whereContas,
         raw: true
     });
 
@@ -36,16 +44,14 @@ async function getSaldosAgrupados(contasIds, dataInicial) {
     const saldosAnteriores = await mvConta.findAll({
         attributes: [
             'conta',
-            [Sequelize.literal(` SUM(if(mv_conta.credito_debito = "C",round(mv_conta.valor,2),0))`), 'total_creditos'],
-            [Sequelize.literal(` SUM(if(mv_conta.credito_debito = "D",round(mv_conta.valor,2),0))`), 'total_debitos']
+            [Sequelize.literal(`SUM(if(mv_conta.credito_debito = "C", round(mv_conta.valor, 2), 0))`), 'total_creditos'],
+            [Sequelize.literal(`SUM(if(mv_conta.credito_debito = "D", round(mv_conta.valor, 2), 0))`), 'total_debitos']
         ],
         where: {
             conta: contasIdsFiltradas,
-            codigo: {
-                [Op.ne]: 0
-            },
+            codigo: { [Op.ne]: 0 },
             conciliado: 'S',
-            data_conciliacao: { 
+            data_conciliacao: {
                 [Op.lt]: dataAnteriorStr,
                 [Op.ne]: null,
             }
@@ -71,17 +77,24 @@ async function getSaldosAgrupados(contasIds, dataInicial) {
     return resultados;
 }
 
-async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal) {
+async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal, tipoContaNin) {
     if (!contasIds.length) return {};
 
-    // Primeiro filtramos as contas válidas
+    const whereContas = {
+        codigo: contasIds,
+        ativa: 'S'
+    };
+
+    if (tipoContaNin) {
+        if (typeof tipoContaNin === 'string') {
+            tipoContaNin = tipoContaNin.split(',');
+        }
+        whereContas.tipo_conta = { [Op.notIn]: tipoContaNin };
+    }
+
     const contasValidas = await contasMovimento.findAll({
         attributes: ['codigo'],
-        where: {
-            codigo: contasIds,
-            tipo_conta: { [Op.ne]: 'C' },
-            ativa: 'S'
-        },
+        where: whereContas,
         raw: true
     });
 
@@ -98,18 +111,8 @@ async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal) {
     const movimentos = await mvConta.findAll({
         attributes: [
             'conta',
-            [Sequelize.literal(`
-                SUM(CASE WHEN credito_debito = 'C' AND
-                    data_conciliacao IS NOT NULL AND
-                    data_conciliacao != '0000-00-00' AND
-                    data_conciliacao != '1899-12-30'
-                THEN valor ELSE 0 END)`), 'entradas'],
-            [Sequelize.literal(`
-                SUM(CASE WHEN credito_debito = 'D' AND
-                    data_conciliacao IS NOT NULL AND
-                    data_conciliacao != '0000-00-00' AND
-                    data_conciliacao != '1899-12-30'
-                THEN valor ELSE 0 END)`), 'saidas']
+            [Sequelize.literal(`SUM(CASE WHEN credito_debito = 'C' AND data_conciliacao IS NOT NULL AND data_conciliacao != '0000-00-00' AND data_conciliacao != '1899-12-30' THEN valor ELSE 0 END)`), 'entradas'],
+            [Sequelize.literal(`SUM(CASE WHEN credito_debito = 'D' AND data_conciliacao IS NOT NULL AND data_conciliacao != '0000-00-00' AND data_conciliacao != '1899-12-30' THEN valor ELSE 0 END)`), 'saidas']
         ],
         where: {
             conta: contasIdsFiltradas,
@@ -135,7 +138,6 @@ async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal) {
         };
     });
 
-    // Preencher contas sem movimento no período
     contasIds.forEach(id => {
         if (!resultados[id]) {
             resultados[id] = { entradas: 0, saidas: 0 };
@@ -145,33 +147,42 @@ async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal) {
     return resultados;
 }
 
+
 module.exports.index = async function (req, res) {
     try {
         const offset = typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);
         const limit = typeof req.query.limit === "undefined" ? 100 : parseInt(req.query.limit);
-
         let campo = "codigo";
         let ordem = "desc";
+
         if (typeof req.query.ordem !== "undefined") {
-            const req_ordem = JSON.parse(req.query.ordem);
-            if (req_ordem[0].campo) campo = req_ordem[0].campo;
-            if (req_ordem[0].ordem) ordem = req_ordem[0].ordem;
+            const reqOrdem = JSON.parse(req.query.ordem);
+            if (reqOrdem[0].campo) campo = reqOrdem[0].campo;
+            if (reqOrdem[0].ordem) ordem = reqOrdem[0].ordem;
         }
 
-        // Construção do where
-         const where = {
-            tipo_conta: { [Op.ne]: 'C' },    
-        };
+        // Construção do where dinamicamente
+        const where = {};
 
         if (req.query.filial && req.query.filial !== "") {
             where.filial = req.query.filial;
         }
-        
+
         if (req.query.ativa && req.query.ativa !== "") {
             where.ativa = req.query.ativa;
         }
 
-        if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
+        // Interpretação do parâmetro tipo_conta__nin
+        if (req.query.tipo_conta__nin) {
+            let tipoContaNin = req.query.tipo_conta__nin;
+            // Garantir que tipoContaNin seja um array
+            if (typeof tipoContaNin === 'string') {
+                tipoContaNin = tipoContaNin.split(',');
+            }
+            where.tipo_conta = { [Op.notIn]: tipoContaNin };
+        }
+
+        if (typeof req.query.texto !== "undefined" && req.query.texto !== "") {
             let txt = req.query.texto;
             if (['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))) {
                 where.codigo = helper.verificarDecodificarPk(txt.substring(0, txt.length - 1));
@@ -192,43 +203,39 @@ module.exports.index = async function (req, res) {
         }
 
         // Obter contas e contagem em paralelo
-        const [contas_movimento_count, contas_movimento] = await Promise.all([
+        const [contasMovimentoCount, contas] = await Promise.all([
             contasMovimento.count({ where }),
             contasMovimento.findAll(queryOptions)
         ]);
 
-        const contasIds = contas_movimento.map(conta => conta.codigo);
+        const contasIds = contas.map(conta => conta.codigo);
 
         // Obter todos os dados em consultas paralelas agrupadas
         const [saldosAnteriores, movimentosPeriodo] = await Promise.all([
-            getSaldosAgrupados(contasIds, req.query.data_inicial),
-            getMovimentosPeriodo(contasIds, req.query.data_inicial, req.query.data_final)
+            getSaldosAgrupados(contasIds, req.query.data_inicial, req.query.tipo_conta__nin),
+            getMovimentosPeriodo(contasIds, req.query.data_inicial, req.query.data_final, req.query.tipo_conta__nin)
         ]);
 
         // Montar resposta
-        const contasCompleto = contas_movimento.map(conta => {
+        const contasCompleto = contas.map(conta => {
             const contaJson = conta.toJSON();
             const contaId = conta.codigo;
-            
+
             const saldoAnterior = saldosAnteriores[contaId]?.saldo || 0;
             const { entradas = 0, saidas = 0 } = movimentosPeriodo[contaId] || {};
             const saldoAtual = saldoAnterior + entradas - saidas;
-
             contaJson.movimentos = {
                 entradas,
                 saidas,
                 saldo: saldoAtual,
                 saldo_anterior: saldoAnterior
             };
-
             contaJson.saldo_conciliado = saldoAtual;
-
             return contaJson;
-
         });
 
         res.json({
-            total: contas_movimento_count,
+            total: contasMovimentoCount,
             data: contasCompleto,
         });
     } catch (error) {
@@ -236,6 +243,7 @@ module.exports.index = async function (req, res) {
         res.status(500).json({ error: "Erro interno no servidor" });
     }
 };
+
 
 module.exports.read = async function (req, res) {
     try {
