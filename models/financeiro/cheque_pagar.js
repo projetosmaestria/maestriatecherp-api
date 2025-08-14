@@ -49,6 +49,11 @@ const ChequePagar = database.define('che_emit', {
         allowNull: false,
         field: 'SITUACAO'
     },
+    data_baixa: {
+        type: Sequelize.DATE,
+        allowNull: false,
+        field: 'DATA_BAIXA'
+    }
 })
 
 module.exports = ChequePagar;
