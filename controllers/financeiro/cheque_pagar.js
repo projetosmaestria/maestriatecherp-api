@@ -6,21 +6,9 @@ const helper = require("../../utils/helper.util");
 
 module.exports.index = async function (req, res) {
   try {
-    const offset =
-      typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);
-    const limit =
-      typeof req.query.limit === "undefined" ? 100 : parseInt(req.query.limit);
-    let campo = "codigo";
-    let ordem = "desc";
-
-    if (typeof req.query.ordem !== "undefined") {
-      const req_ordem = JSON.parse(req.query.ordem);
-      if (req_ordem[0].campo) campo = req_ordem[0].campo;
-      if (req_ordem[0].ordem) ordem = req_ordem[0].ordem;
-    }
-
     const where = {};
 
+    // Filtros de data_pgto
     if (req.query.data_pgto) {
       const datas = req.query.data_pgto.split(",").map((d) => d.trim());
       if (datas.length > 1) {
@@ -30,76 +18,65 @@ module.exports.index = async function (req, res) {
       }
     }
 
+    // Filtros de valor_pago
     if (req.query.valor_pago) {
       where.valor_pago = req.query.valor_pago;
     }
 
+    // Filtros de filial
     if (req.query.filial && req.query.filial !== "") {
       where.filial = req.query.filial;
     }
 
+    // Filtros de projeto
     if (req.query.projeto && req.query.projeto !== "") {
       where.id_projeto = req.query.projeto;
     }
 
+    // Filtros de agrup_destino
     if (req.query.agrup_destino && req.query.agrup_destino !== "") {
       where.agrup_destino = req.query.agrup_destino;
     }
 
+    // Filtros de vencimento
     if (req.query.data_inicial || req.query.data_final || req.query.vencimento__ne) {
       const vencimentoConditions = [];
-
-      // Adiciona data_inicial (Op.gte) se existir
       if (req.query.data_inicial && req.query.data_inicial !== "") {
         vencimentoConditions.push({ [Op.gte]: req.query.data_inicial });
       }
-
-      // Adiciona data_final (Op.lte) se existir
       if (req.query.data_final && req.query.data_final !== "") {
         vencimentoConditions.push({ [Op.lte]: req.query.data_final });
       }
-
-      // Adiciona vencimento__ne (Op.notIn) se existir
       if (req.query.vencimento__ne) {
         const datas = req.query.vencimento__ne.split(",").map((d) => d.trim());
         vencimentoConditions.push({ [Op.notIn]: datas });
       }
-
-      // Se houver condições, aplica todas com Op.and
       if (vencimentoConditions.length > 0) {
         where.vencimento = { [Op.and]: vencimentoConditions };
       }
     }
 
+    // Filtros de data_baixa
     if (req.query.data_baixa) {
       const datas = req.query.data_baixa.split(",").map((d) => d.trim());
       where.data_baixa = { [Op.in]: datas };
     }
 
+    // Filtros de texto
     if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
       let txt = req.query.texto;
-      if (
-        ['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))
-      ) {
-        where.codigo = helper.verificarDecodificarPk(
-          txt.substring(0, txt.length - 1)
-        );
+      if (['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))) {
+        where.codigo = helper.verificarDecodificarPk(txt.substring(0, txt.length - 1));
       } else {
         Object.assign(where, helper.buscaTexto(txt, ["nome"]));
       }
     }
 
-    const queryOptions = {
+    // Busca todos os cheques sem limite ou ordenação personalizada
+    const cheque_pagar = await ChequePagar.findAll({
       where: where,
-      order: [[campo, ordem]],
-    };
-
-    if (limit !== -1) {
-      queryOptions.offset = offset;
-      queryOptions.limit = limit;
-    }
-
-    const cheque_pagar = await ChequePagar.findAll(queryOptions);
+      order: [["vencimento", "ASC"]], // Ordenação padrão para garantir consistência
+    });
 
     if (cheque_pagar.length > 0) {
       // Buscar todos os fornecedores de uma vez
@@ -113,6 +90,7 @@ module.exports.index = async function (req, res) {
       const fornecedores = await Fornecedor.findAll({
         where: { codigo: fornecedoresCodigos },
       });
+
       // Buscar todas as contas de uma vez
       const contasCodigos = [
         ...new Set(
@@ -137,15 +115,12 @@ module.exports.index = async function (req, res) {
       // Associar fornecedores e contas aos cheques
       const chequesComRelacionamentos = cheque_pagar.map((cheque) => {
         const chequeJson = cheque.toJSON();
-
         if (cheque.fornecedor && fornecedoresMap[cheque.fornecedor]) {
           chequeJson.fornecedor = fornecedoresMap[cheque.fornecedor];
         }
-
         if (cheque.conta && contasMap[cheque.conta]) {
           chequeJson.conta_detalhes = contasMap[cheque.conta];
         }
-
         return chequeJson;
       });
 

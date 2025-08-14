@@ -36,6 +36,7 @@ module.exports.list = async params => {
 	}
 
 	var where = [];
+
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
         let mes = params.texto.split('/')
         mes = mes[1] + '-' + mes[0] + '-01'
@@ -50,33 +51,49 @@ module.exports.list = async params => {
         }});
 	}
 
-    if (params.supervisor == 'S')
-    {
+    if (params.dataInicial && params.dataFinal) {
+        where.push({
+            mes_emplacamentos: {
+                [Op.gte]: params.dataInicial,
+                [Op.lte]: params.dataFinal
+            }
+        });
+    }
+
+    if (params.supervisor == 'S') {
         if (params.microrregiao) {
-            const microrregiao = await VendMicrorregiao.findOne({ where: { id: params.microrregiao }})
+            const microrregiao = await VendMicrorregiao.findOne({ where: { id: params.microrregiao }});
             if(microrregiao) {
-                where.push({ [Op.and]: { cep: { [Op.gte]: microrregiao.dataValues.cep_inicial.replaceAll('-','') }}});
-                where.push({ [Op.and]: { cep: { [Op.lte]: microrregiao.dataValues.cep_final.replaceAll('-','') }}});
+                where.push({ 
+                    cep: { 
+                        [Op.and]: [
+                            { [Op.gte]: microrregiao.dataValues.cep_inicial.replaceAll('-','') },
+                            { [Op.lte]: microrregiao.dataValues.cep_final.replaceAll('-','') }
+                        ]
+                    }
+                });
             }
         }
     }
-    else
-    {
-        let where_mr = { vendedor_id: req.userId }
-        if (params.microrregiao) where_mr.id = params.microrregiao
+    else {
+        let where_mr = { vendedor_id: req.userId };
+        if (params.microrregiao) where_mr.id = params.microrregiao;
         
-        const microrregioes = await VendMicrorregiao.findAll({ where: where_mr})
-        if (microrregioes.length > 0)
-        
-            await microrregioes.map(r=>{
-                where.push({ [Op.or]: [
-                    { [Op.and]: { cep: { [Op.gte]: r.dataValues.cep_inicial.replaceAll('-','') }}},
-                    { [Op.and]: { cep: { [Op.lte]: r.dataValues.cep_final.replaceAll('-','') }}}
-                ]})
-            })
-        
-        else return { "total": 0, "data": [] };
-        
+        const microrregioes = await VendMicrorregiao.findAll({ where: where_mr });
+        if (microrregioes.length > 0) {
+            const cepConditions = microrregioes.map(r => ({
+                cep: {
+                    [Op.and]: [
+                        { [Op.gte]: r.dataValues.cep_inicial.replaceAll('-','') },
+                        { [Op.lte]: r.dataValues.cep_final.replaceAll('-','') }
+                    ]
+                }
+            }));
+            
+            where.push({ [Op.or]: cepConditions });
+        } else {
+            return { "total": 0, "data": [] };
+        }
     }
 
 	let query = null;

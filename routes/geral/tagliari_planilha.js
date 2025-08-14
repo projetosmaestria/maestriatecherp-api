@@ -8,6 +8,11 @@ router.get('/planilha/:filename', /*verificarjwt,*/ (req, res) => {
 	planilha.download(req, res);
 });
 
+/* GET tagliari_planilha/planilha/:filename/:subregiao_id? */
+router.get('/planilha/:filename/:subregiao_id?', /*verificarjwt,*/ (req, res) => {
+    planilha.download(req, res);
+});
+
 /* POST tagliari_planilha */
 router.post('/planilha', verificarjwt, (req, res) => {
 	planilha.upload(req, res);

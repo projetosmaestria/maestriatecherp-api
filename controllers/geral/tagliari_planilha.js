@@ -41,14 +41,21 @@ module.exports.upload = async (req, res) => {
     }
 }
 
-module.exports.download = async (req, res) => {
-    const filename = req.params.filename;
+module.exports.download = async function (req, res) {
+    const filenameBase = req.params.filename;
+    const subregiao_id = req.params.subregiao_id;
 
-    let data = []
-    let itens = await Planilha.findAll({ where: { mes_emplacamentos: filename.split('.')[0] }})
+    const mesAno = filenameBase.replace('.xlsx', '');
 
-    for(let i = 0; i < itens.length; i++)
-    {
+    let where = { mes_emplacamentos: mesAno };
+    if (subregiao_id) {
+        where.subregiao_id = subregiao_id;
+    }
+
+    let itens = await Planilha.findAll({ where });
+    let data = [];
+
+    for (let i = 0; i < itens.length; i++) {
         data.push({
             'CODIGO MUNICIPIO': itens[i].dataValues.codigo_municipio,
             'MÊS EMPLACAMENTOS': itens[i].dataValues.mes_emplacamentos,
@@ -84,19 +91,29 @@ module.exports.download = async (req, res) => {
             'TEL 3': itens[i].dataValues.tel_3,
             'TEL 4': itens[i].dataValues.tel_4,
             'TEL 5': itens[i].dataValues.tel_5,
-        })
+        });
     }
 
-    const wb = XLSX.utils.book_new();                     // create workbook
-    const ws = XLSX.utils.json_to_sheet(data);            // convert data to sheet
-    XLSX.utils.book_append_sheet(wb, ws, 'users_sheet');  // add sheet to workbook
+    // Constrói o nome do arquivo final
+    let finalFilename = subregiao_id
+        ? `${mesAno}_subregiao_${subregiao_id}.xlsx`
+        : `${mesAno}.xlsx`;
 
-    const wb_opts = {bookType: 'xlsx', type: 'binary'};   // workbook options
-    XLSX.writeFile(wb, filename, wb_opts);                // write workbook file
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(data);
+    XLSX.utils.book_append_sheet(wb, ws, 'users_sheet');
+    const wb_opts = { bookType: 'xlsx', type: 'binary' };
+    XLSX.writeFile(wb, finalFilename);
 
-    const stream = fs.createReadStream(filename);         // create read stream
-    stream.pipe(res);                                     // send to client
-}
+    // Envia o arquivo para download
+    res.download(finalFilename, finalFilename, (err) => {
+        if (err) {
+            console.error("Erro ao fazer download:", err);
+        }
+        // Remove o arquivo após o download
+        fs.unlinkSync(finalFilename);
+    });
+};
 
 module.exports.meses = async function (req, res) {
 	let result = await Planilha.findAll({
