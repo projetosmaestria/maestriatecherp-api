@@ -233,6 +233,7 @@ module.exports.upload = async req => {
                                 email_1: item["E-MAIL-1"],
                                 email_2: item["E-MAIL-2"],
                                 observacoes: item['Observações'],
+                                situacao: item['Situação'],
                                 subgrupo_id
                             })
                         }

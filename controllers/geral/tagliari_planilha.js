@@ -86,7 +86,8 @@ module.exports.download = async function (req, res) {
             'TEL 3': itens[i].dataValues.tel_3,
             'EMAIL 1': itens[i].dataValues.email_1,
             'EMAIL 2': itens[i].dataValues.email_2,
-            'OBSERVAÇÕES': itens[i].dataValues.observacoes
+            'OBSERVAÇÕES': itens[i].dataValues.observacoes,
+            'SITUAÇÃO': item[i].dataValues.situacao
         });
     }
 
