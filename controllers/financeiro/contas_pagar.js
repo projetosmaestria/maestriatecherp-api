@@ -81,7 +81,7 @@ module.exports.index = async function (req, res) {
 
     let contas_pagar = await ContasPagar.findAll(queryOptions);
 
-    // Filtrar por centro_custo.total_result = 'N', a menos que incluir_transferencias seja 'S'
+    // Filtrar por centro_custo.total_result = 'S', se incluir_transferencias estiver ativo irá desconsiderar total_result
     if (req.query.incluir_transferencias !== "S") {
       const contasFiltradas = [];
       for (const conta of contas_pagar) {
@@ -89,8 +89,8 @@ module.exports.index = async function (req, res) {
           const plano = await PlanoFinanceiro.findOne({
             where: { codigo: conta.centro_custo },
           });
-          // Incluir apenas se total_result for 'N' ou se não houver plano associado
-          if (!plano || plano.total_result === "N") {
+          // Incluir apenas se total_result for 'S' ou se não houver plano associado
+          if (!plano || plano.total_result === "S") {
             contasFiltradas.push(conta);
           }
         } else {

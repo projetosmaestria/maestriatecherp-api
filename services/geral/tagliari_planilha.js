@@ -190,17 +190,6 @@ module.exports.upload = async req => {
                                 }
                             }
 
-                            // Busca subregiao_cidade pelo cod. ibge
-                            const codigoMunicipioValue = item["Codigo Municipio"];
-                            if (!subregiao_id && codigoMunicipioValue) {
-                                const cidade = await SubregiaoCidade.findOne({ 
-                                    where: { ibge: codigoMunicipioValue } 
-                                });
-                                if (cidade) {
-                                    subregiao_id = cidade.dataValues.subregiao_id;
-                                }
-                            }
-
                             // Busca subgrupo de produtos
                             const produtoValue = item["Produto"];
                             if (produtoValue) {
@@ -219,6 +208,7 @@ module.exports.upload = async req => {
                                 regiao: item["Região"],
                                 regiao_estado: item["UF"],
                                 municipio: item["Municipio"],
+                                subregiao_id: item["SubRegião"],
                                 fabricante: item["Fabricante"],
                                 produto: produtoValue,
                                 familia_produtos: item["família"],
@@ -229,27 +219,21 @@ module.exports.upload = async req => {
                                 distribuidores: item["Distribuidor"],
                                 marca_modelo: item["Modelo"],
                                 documento: item["Documento"],
+                                motivo_vendas_perdidas: item["Motivo Vendas Perdidas"],
                                 proprietario: proprietarioValue,
-                                motivo_vendas_perdidas: null, // Não está na planilha
-                                observacoes: null, // Não está na planilha
                                 atividade_economica: item["Atividade"],
                                 endereco: item["Endereço"],
                                 bairro: item["Bairro"],
                                 cidade: item["Cidade"],
                                 estado: item["Estado"],
                                 cep: item["CEP"],
-                                cel_1: item["TEL-1"],
-                                cel_2: item["TEL-2"],
-                                cel_3: item["TEL-3"],
-                                email_1: item["E-MAIL-1"],
-                                email_2: item["E-MAIL-2"],
                                 tel_1: item["TEL-1"],
                                 tel_2: item["TEL-2"],
                                 tel_3: item["TEL-3"],
-                                tel_4: null, // Não está na planilha
-                                tel_5: null, // Não está na planilha
-                                subgrupo_id,
-                                subregiao_id
+                                email_1: item["E-MAIL-1"],
+                                email_2: item["E-MAIL-2"],
+                                observacoes: item['Observações'],
+                                subgrupo_id
                             })
                         }
                     }
