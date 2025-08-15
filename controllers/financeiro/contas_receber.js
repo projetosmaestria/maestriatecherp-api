@@ -75,14 +75,16 @@ module.exports.index = async function (req, res) {
                     const plano = await PlanoFinanceiro.findOne({
                         where: { codigo: conta.centro_custo }
                     });
-                    if (plano && plano.total_result === 'N') {
+                    // Incluir apenas se total_result for 'N' ou se não houver plano associado
+                    if (!plano || plano.total_result === 'N') {
                         contasFiltradas.push(conta);
                     }
                 } else {
+                    // Incluir contas sem centro_custo definido
                     contasFiltradas.push(conta);
                 }
             }
-            contas_receber = contasFiltradas; // Reatribuição permitida com let
+            contas_receber = contasFiltradas;
         }
 
         if (contas_receber.length > 0) {

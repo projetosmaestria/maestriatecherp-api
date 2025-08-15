@@ -1,12 +1,15 @@
 const Op = require("sequelize").Op;
 const ContasPagar = require("../../models/financeiro/contas_pagar");
+const PlanoFinanceiro = require("../../models/financeiro/plano_financeiro");
 const Fornecedor = require("../../models/compra/fornecedor");
 const helper = require("../../utils/helper.util");
 
 module.exports.index = async function (req, res) {
   try {
-    const offset = typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);
-    const limit = typeof req.query.limit === "undefined" ? 100 : parseInt(req.query.limit);
+    const offset =
+      typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);
+    const limit =
+      typeof req.query.limit === "undefined" ? 100 : parseInt(req.query.limit);
     let campo = "codigo";
     let ordem = "desc";
 
@@ -55,8 +58,12 @@ module.exports.index = async function (req, res) {
 
     if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
       let txt = req.query.texto;
-      if (['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))) {
-        where.codigo = helper.verificarDecodificarPk(txt.substring(0, txt.length - 1));
+      if (
+        ['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))
+      ) {
+        where.codigo = helper.verificarDecodificarPk(
+          txt.substring(0, txt.length - 1)
+        );
       } else {
         Object.assign(where, helper.buscaTexto(txt, ["nome"]));
       }
@@ -72,12 +79,40 @@ module.exports.index = async function (req, res) {
       queryOptions.limit = limit;
     }
 
-    const contas_pagar = await ContasPagar.findAll(queryOptions);
+    let contas_pagar = await ContasPagar.findAll(queryOptions);
+
+    // Filtrar por centro_custo.total_result = 'N', a menos que incluir_transferencias seja 'S'
+    if (req.query.incluir_transferencias !== "S") {
+      const contasFiltradas = [];
+      for (const conta of contas_pagar) {
+        if (conta.centro_custo) {
+          const plano = await PlanoFinanceiro.findOne({
+            where: { codigo: conta.centro_custo },
+          });
+          // Incluir apenas se total_result for 'N' ou se não houver plano associado
+          if (!plano || plano.total_result === "N") {
+            contasFiltradas.push(conta);
+          }
+        } else {
+          // Incluir contas sem centro_custo definido
+          contasFiltradas.push(conta);
+        }
+      }
+      contas_pagar = contasFiltradas;
+    }
 
     if (contas_pagar.length > 0) {
       // Buscar todos os fornecedores de uma vez
-      const fornecedoresCodigos = [...new Set(contas_pagar.map(conta => conta.fornecedor).filter(codigo => codigo))];
-      const fornecedores = await Fornecedor.findAll({ where: { codigo: fornecedoresCodigos } });
+      const fornecedoresCodigos = [
+        ...new Set(
+          contas_pagar
+            .map((conta) => conta.fornecedor)
+            .filter((codigo) => codigo)
+        ),
+      ];
+      const fornecedores = await Fornecedor.findAll({
+        where: { codigo: fornecedoresCodigos },
+      });
 
       // Criar mapa para fornecedores
       const fornecedoresMap = fornecedores.reduce((map, fornecedor) => {
@@ -86,7 +121,7 @@ module.exports.index = async function (req, res) {
       }, {});
 
       // Associar fornecedores às contas
-      const contasComFornecedores = contas_pagar.map(conta => {
+      const contasComFornecedores = contas_pagar.map((conta) => {
         const contaJson = conta.toJSON();
         if (conta.fornecedor) {
           contaJson.fornecedor = fornecedoresMap[conta.fornecedor];

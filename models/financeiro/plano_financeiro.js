@@ -76,6 +76,11 @@ const PlanoFinanc = database.define('plano_financeiro', {
         allowNull: true,
         defaultValue: null,
         field: 'RECEITA_ID'
+    },
+    total_result: {
+        type: Sequelize.ENUM(['S', 'N']),
+        allowNull: false,
+        field:  'TOTAL_RESULT'
     }
 });
 
