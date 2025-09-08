@@ -32,18 +32,29 @@ module.exports.read = async function(req, res) {
 
 module.exports.create = async function (req, res) {
     try {
+        //console.log('Recebendo requisição em prod_notas.create');
+        //console.log('Body recebido:', req.body);
+        
         req.body.codigo = helper.verificarDecodificarPk(req.body.codigo);
+        //console.log('Código após decodificação:', req.body.codigo);
 
         let data = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
         let hora = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" });
         let dataUS = helper.dateBRToUS(data);
+        
         req.body.data_mvto = dataUS;
         req.body.hora_mvto = hora;
+        
+        //console.log('Dados antes de criar:', req.body);
 
         const prod_nota = await ProdNotasService.create(req.body);
+        //console.log('Registro criado com sucesso:', prod_nota);
+        
         res.json(prod_nota);
     } catch (erro) {
-        res.status(500).send(erro)
+        //console.error('Erro em prod_notas.create:', erro);
+        //console.error('Stack trace:', erro.stack);
+        res.status(500).send(erro.message || 'Erro interno do servidor');
     }
 }
 
