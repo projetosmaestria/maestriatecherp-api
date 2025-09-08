@@ -80,7 +80,6 @@ module.exports.index = async function (req, res) {
                         contasFiltradas.push(conta);
                     }
                 } else {
-                    // Incluir contas sem centro_custo definido
                     contasFiltradas.push(conta);
                 }
             }

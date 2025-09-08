@@ -102,7 +102,6 @@ module.exports.index = async function (req, res) {
     }
 
     if (contas_pagar.length > 0) {
-      // Buscar todos os fornecedores de uma vez
       const fornecedoresCodigos = [
         ...new Set(
           contas_pagar
