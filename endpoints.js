@@ -9,6 +9,7 @@ module.exports = function (app) {
     app.use('/prod_lote', require('./routes/auxiliares/prod_lote.js'));
     app.use('/resp_lote', require('./routes/auxiliares/resp_lote.js'));
     app.use('/prod_engenharia', require('./routes/auxiliares/prod_engenharia.js'));
+    app.use('/dashboard_competence', require('./routes/financeiro/dashboard_competence.js'));
 
     //geral
     app.use('/grupo', require('./routes/geral/grupo'));
