@@ -93,7 +93,7 @@ module.exports.index = async function (req, res) {
                 IF(ra.PLANO_ID > 0, ra.PLANO_ID, P.CENTRO_CUSTO) as plano_id,
                 SUM(COALESCE(ra.VALOR, P.VALOR)) as total
             FROM ct_receb P 
-            LEFT OUTER JOIN ct_rateio ra ON ra.RECEBER_ID = P.CODIGO 
+            LEFT OUTER JOIN ct_rateio ra ON ra.PAGAR_ID = P.CODIGO 
             LEFT OUTER JOIN mv_conta_rateio mv ON mv.RATEIO_ID = ra.ID 
             WHERE P.CODIGO <> 0 
             AND ((P.AGRUP_DESTINO IS NULL) OR (P.AGRUP_DESTINO = 0))  
