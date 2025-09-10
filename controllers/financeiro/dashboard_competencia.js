@@ -131,29 +131,6 @@ module.exports.index = async function (req, res) {
             db_financeiro.query(receberQuery, receberParams)
         ]);
         
-        // LOG ESPECÍFICO PARA PLANO 436
-        console.log('=== DEBUG PLANO 436 ===');
-        console.log('Competência:', competencia);
-        console.log('Filial:', filial || 'Todas');
-        console.log('Projeto:', projeto || 'Todos');
-        
-        // Log para contas a pagar do plano 436
-        const despesa436 = despesasResult.find(item => parseInt(item.plano_id) === 436);
-        console.log('Contas a Pagar - Plano 436:', despesa436 ? parseFloat(despesa436.total) : 0);
-        
-        // Log para contas a receber do plano 436
-        const receita436 = receitasResult.find(item => parseInt(item.plano_id) === 436);
-        console.log('Contas a Receber - Plano 436:', receita436 ? parseFloat(receita436.total) : 0);
-        
-        // Log detalhado de todos os resultados
-        console.log('Total registros contas a pagar:', despesasResult.length);
-        console.log('Total registros contas a receber:', receitasResult.length);
-        
-        // Log dos primeiros 5 registros de cada para verificação
-        console.log('Primeiros 5 registros contas a pagar:', despesasResult.slice(0, 5));
-        console.log('Primeiros 5 registros contas a receber:', receitasResult.slice(0, 5));
-        console.log('========================');
-        
         const despesasMap = new Map();
         despesasResult.forEach(item => {
             despesasMap.set(parseInt(item.plano_id), parseFloat(item.total) || 0);
@@ -187,20 +164,41 @@ module.exports.index = async function (req, res) {
             planoMap.set(plano.CODIGO, planoComSaldo);
         }
         
+        // FILTRO: Remover planos operacionais (TIPO 'O') que não possuem saldo
+        const planosFiltrados = planosComSaldos.filter(plano => {
+            // Manter todos os planos titulares (TIPO 'T')
+            if (plano.TIPO === 'T') {
+                return true;
+            }
+            
+            // Para planos operacionais (TIPO 'O'), verificar se possuem saldo
+            if (plano.TIPO === 'O') {
+                return Math.abs(plano.saldo) > 0.01; // Considera valores acima de 1 centavo
+            }
+            
+            return false;
+        });
+        
+        console.log('Planos filtrados:', {
+            totalPlanos: planos.length,
+            planosComSaldo: planosFiltrados.length,
+            planosOcultos: planos.length - planosFiltrados.length
+        });
+        
+        // Determinar nível de cada plano
+        planosFiltrados.forEach(plano => {
+            plano.nivel = determinarNivel(plano.COD_CONTABIL);
+        });
+        
         // Função para determinar o nível hierárquico baseado no código contábil
         function determinarNivel(codContabil) {
             const partes = codContabil.split('.');
             return partes.length;
         }
         
-        // Determinar nível de cada plano
-        planosComSaldos.forEach(plano => {
-            plano.nivel = determinarNivel(plano.COD_CONTABIL);
-        });
-        
         // Função para encontrar todos os planos "filhos" de um plano "pai"
         function encontrarFilhos(codContabilPai) {
-            return planosComSaldos.filter(plano => {
+            return planosFiltrados.filter(plano => {
                 return plano.COD_CONTABIL.startsWith(codContabilPai + '.') && 
                        plano.nivel === determinarNivel(codContabilPai) + 1;
             });
@@ -208,7 +206,7 @@ module.exports.index = async function (req, res) {
         
         // Calcular saldos hierárquicos (de baixo para cima)
         // Ordenar planos por nível (do maior para o menor)
-        const planosPorNivel = [...planosComSaldos].sort((a, b) => b.nivel - a.nivel);
+        const planosPorNivel = [...planosFiltrados].sort((a, b) => b.nivel - a.nivel);
         
         for (const plano of planosPorNivel) {
             if (plano.TIPO === 'T') {
@@ -241,7 +239,7 @@ module.exports.index = async function (req, res) {
         let resultadoOperacional = 0;
 
         // Somar TODOS os planos financeiros para Receitas e Despesas
-        for (const plano of planosComSaldos) {
+        for (const plano of planosFiltrados) {
             if (plano.RECEITA_DESPESA === 'R') {
                 totalReceitas += plano.totalReceita;
             } else if (plano.RECEITA_DESPESA === 'D') {
@@ -250,12 +248,12 @@ module.exports.index = async function (req, res) {
         }
 
         // Calcular Resultado Operacional APENAS com o plano 01 (nível 1)
-        const plano01 = planosComSaldos.find(p => p.COD_CONTABIL === '01');
+        const plano01 = planosFiltrados.find(p => p.COD_CONTABIL === '01');
         if (plano01) {
             resultadoOperacional = plano01.saldo;
         } else {
             // Fallback: procurar qualquer plano de nível 1 se o 01 não existir
-            const planosNivel1 = planosComSaldos.filter(p => p.nivel === 1);
+            const planosNivel1 = planosFiltrados.filter(p => p.nivel === 1);
             if (planosNivel1.length > 0) {
                 resultadoOperacional = planosNivel1[0].saldo;
             } else {
@@ -264,7 +262,7 @@ module.exports.index = async function (req, res) {
         }
         
         console.log('Processamento concluído:', {
-            planosComSaldos: planosComSaldos.length,
+            planosComSaldos: planosFiltrados.length,
             totalReceitas,
             totalDespesas,
             resultadoOperacional
@@ -275,7 +273,7 @@ module.exports.index = async function (req, res) {
         
         // Função recursiva para adicionar planos e seus filhos
         function adicionarPlanosRecursivamente(codigoPai, nivelAtual) {
-            const filhos = planosComSaldos
+            const filhos = planosFiltrados
                 .filter(p => {
                     if (nivelAtual === 0) {
                         return p.nivel === 1; // Planos de nível 1 não têm pai
