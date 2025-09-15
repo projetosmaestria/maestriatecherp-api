@@ -233,40 +233,48 @@ module.exports.index = async function (req, res) {
             }
         }
         
-        // Calcular totais para os cards
-        let totalReceitas = 0;
-        let totalDespesas = 0;
-        let resultadoOperacional = 0;
+        // Calcular totais para os cards - MODIFICADO
+let totalReceitas = 0;
+let totalDespesas = 0;
+let resultadoOperacional = 0;
 
-        // Somar TODOS os planos financeiros para Receitas e Despesas
-        for (const plano of planosFiltrados) {
-            if (plano.RECEITA_DESPESA === 'R') {
-                totalReceitas += plano.totalReceita;
-            } else if (plano.RECEITA_DESPESA === 'D') {
-                totalDespesas += plano.totalDespesa;
-            }
-        }
+// Filtrar apenas planos titulares (TIPO 'T') para os cards
+const planosTitulares = planosFiltrados.filter(plano => plano.TIPO === 'T');
 
-        // Calcular Resultado Operacional APENAS com o plano 01 (nível 1)
-        const plano01 = planosFiltrados.find(p => p.COD_CONTABIL === '01');
-        if (plano01) {
-            resultadoOperacional = plano01.saldo;
-        } else {
-            // Fallback: procurar qualquer plano de nível 1 se o 01 não existir
-            const planosNivel1 = planosFiltrados.filter(p => p.nivel === 1);
-            if (planosNivel1.length > 0) {
-                resultadoOperacional = planosNivel1[0].saldo;
-            } else {
-                resultadoOperacional = totalReceitas - totalDespesas;
-            }
-        }
-        
-        console.log('Processamento concluído:', {
-            planosComSaldos: planosFiltrados.length,
-            totalReceitas,
-            totalDespesas,
-            resultadoOperacional
-        });
+// Calcular receitas apenas dos planos titulares com RECEITA_DESPESA = 'R'
+for (const plano of planosTitulares) {
+    if (plano.RECEITA_DESPESA === 'R') {
+        totalReceitas += plano.saldo;
+    }
+}
+
+// Calcular despesas apenas dos planos titulares com RECEITA_DESPESA = 'D'
+for (const plano of planosTitulares) {
+    if (plano.RECEITA_DESPESA === 'D') {
+        totalDespesas += plano.saldo;
+    }
+}
+
+// Calcular Resultado Operacional APENAS com o plano 01 (nível 1)
+const plano01 = planosFiltrados.find(p => p.COD_CONTABIL === '01');
+if (plano01) {
+    resultadoOperacional = plano01.saldo;
+} else {
+    // Fallback: procurar qualquer plano titular de nível 1 se o 01 não existir
+    const planosTitularesNivel1 = planosTitulares.filter(p => p.nivel === 1);
+    if (planosTitularesNivel1.length > 0) {
+        resultadoOperacional = planosTitularesNivel1[0].saldo;
+    } else {
+        resultadoOperacional = totalReceitas - totalDespesas;
+    }
+}
+
+console.log('Processamento concluído:', {
+    planosTitulares: planosTitulares.length,
+    totalReceitas,
+    totalDespesas,
+    resultadoOperacional
+});
         
         // Organiza planos por hierarquia e ordenar por COD_CONTABIL
         const planosHierarquicos = [];
