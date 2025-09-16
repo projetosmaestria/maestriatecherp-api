@@ -157,7 +157,7 @@ module.exports.index = async function (req, res) {
                 saldo: saldo,
                 totalReceita: totalReceita,
                 totalDespesa: totalDespesa,
-                nivel: 0 // Inicializa nível
+                nivel: 0
             };
             
             planosComSaldos.push(planoComSaldo);
@@ -233,53 +233,68 @@ module.exports.index = async function (req, res) {
             }
         }
         
-        // Calcular totais para os cards - MODIFICADO
-let totalReceitas = 0;
-let totalDespesas = 0;
-let resultadoOperacional = 0;
+        // CALCULAR TOTAIS CONFORME ESPECIFICADO
+        let totalReceitas = 0;
+        let totalDespesas = 0;
+        let resultadoOperacional = 0;
 
-// Filtrar apenas planos titulares (TIPO 'T') para os cards
-const planosTitulares = planosFiltrados.filter(plano => plano.TIPO === 'T');
-
-// Calcular receitas apenas dos planos titulares com RECEITA_DESPESA = 'R'
-for (const plano of planosTitulares) {
-    if (plano.RECEITA_DESPESA === 'R') {
-        totalReceitas += plano.saldo;
-    }
-}
-
-// Calcular despesas apenas dos planos titulares com RECEITA_DESPESA = 'D'
-for (const plano of planosTitulares) {
-    if (plano.RECEITA_DESPESA === 'D') {
-        totalDespesas += plano.saldo;
-    }
-}
-
-// Calcular Resultado Operacional APENAS com o plano 01 (nível 1)
-const plano01 = planosFiltrados.find(p => p.COD_CONTABIL === '01');
-if (plano01) {
-    resultadoOperacional = plano01.saldo;
-} else {
-    // Fallback: procurar qualquer plano titular de nível 1 se o 01 não existir
-    const planosTitularesNivel1 = planosTitulares.filter(p => p.nivel === 1);
-    if (planosTitularesNivel1.length > 0) {
-        resultadoOperacional = planosTitularesNivel1[0].saldo;
-    } else {
-        resultadoOperacional = totalReceitas - totalDespesas;
-    }
-}
-
-console.log('Processamento concluído:', {
-    planosTitulares: planosTitulares.length,
-    totalReceitas,
-    totalDespesas,
-    resultadoOperacional
-});
+        // Encontrar a conta 01 (nível 1)
+        const conta01 = planosFiltrados.find(p => p.COD_CONTABIL === '01');
+        if (conta01) {
+            resultadoOperacional = conta01.saldo;
+            
+            // Encontrar as contas específicas para receitas (01.01 e 01.02)
+            const conta0101 = planosFiltrados.find(p => p.COD_CONTABIL === '01.01');
+            const conta0102 = planosFiltrados.find(p => p.COD_CONTABIL === '01.02');
+            
+            // Encontrar a conta específica para despesas (01.03)
+            const conta0103 = planosFiltrados.find(p => p.COD_CONTABIL === '01.03');
+            
+            // Calcular receitas: somar saldos das contas 01.01 e 01.02
+            if (conta0101) totalReceitas += conta0101.saldo;
+            if (conta0102) totalReceitas += conta0102.saldo;
+            
+            // Calcular despesas: usar o saldo da conta 01.03 (que será negativo)
+            if (conta0103) totalDespesas += Math.abs(conta0103.saldo);
+            
+            console.log('Cálculos específicos:', {
+                conta01: conta01.saldo,
+                conta0101: conta0101 ? conta0101.saldo : 0,
+                conta0102: conta0102 ? conta0102.saldo : 0,
+                conta0103: conta0103 ? conta0103.saldo : 0,
+                totalReceitasCalculado: totalReceitas,
+                totalDespesasCalculado: totalDespesas
+            });
+        } else {
+            // Fallback: calcular baseado em todas as contas se a conta 01 não existir
+            for (const plano of planosFiltrados) {
+                if (plano.RECEITA_DESPESA === 'R') {
+                    totalReceitas += plano.totalReceita;
+                } else if (plano.RECEITA_DESPESA === 'D') {
+                    totalDespesas += plano.totalDespesa;
+                }
+            }
+            
+            // Procurar qualquer plano de nível 1 para resultado operacional
+            const planosNivel1 = planosFiltrados.filter(p => p.nivel === 1);
+            if (planosNivel1.length > 0) {
+                resultadoOperacional = planosNivel1[0].saldo;
+            } else {
+                resultadoOperacional = totalReceitas - totalDespesas;
+            }
+        }
+        
+        console.log('Processamento concluído:', {
+            planosComSaldos: planosFiltrados.length,
+            totalReceitas,
+            totalDespesas,
+            resultadoOperacional
+        });
         
         // Organiza planos por hierarquia e ordenar por COD_CONTABIL
         const planosHierarquicos = [];
         
-        // Função recursiva para adicionar planos e seus filhos
+        // Função para adicionar planos e seus filhos
         function adicionarPlanosRecursivamente(codigoPai, nivelAtual) {
             const filhos = planosFiltrados
                 .filter(p => {
@@ -300,7 +315,7 @@ console.log('Processamento concluído:', {
                     totalDespesa: filho.totalDespesa.toFixed(2)
                 });
                 
-                // Chamada recursiva para adicionar os filhos deste filho
+                // Chamada para adicionar os filhos deste filho
                 adicionarPlanosRecursivamente(filho.COD_CONTABIL, filho.nivel);
             }
         }
