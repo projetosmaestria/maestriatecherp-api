@@ -179,11 +179,11 @@ module.exports.index = async function (req, res) {
             return false;
         });
         
-        console.log('Planos filtrados:', {
-            totalPlanos: planos.length,
-            planosComSaldo: planosFiltrados.length,
-            planosOcultos: planos.length - planosFiltrados.length
-        });
+        // console.log('Planos filtrados:', {
+        //     totalPlanos: planos.length,
+        //     planosComSaldo: planosFiltrados.length,
+        //     planosOcultos: planos.length - planosFiltrados.length
+        // });
         
         // Determinar nível de cada plano
         planosFiltrados.forEach(plano => {
@@ -257,14 +257,14 @@ module.exports.index = async function (req, res) {
             // Calcular despesas: usar o saldo da conta 01.03 (que será negativo)
             if (conta0103) totalDespesas += Math.abs(conta0103.saldo);
             
-            console.log('Cálculos específicos:', {
-                conta01: conta01.saldo,
-                conta0101: conta0101 ? conta0101.saldo : 0,
-                conta0102: conta0102 ? conta0102.saldo : 0,
-                conta0103: conta0103 ? conta0103.saldo : 0,
-                totalReceitasCalculado: totalReceitas,
-                totalDespesasCalculado: totalDespesas
-            });
+            // console.log('Cálculos específicos:', {
+            //     conta01: conta01.saldo,
+            //     conta0101: conta0101 ? conta0101.saldo : 0,
+            //     conta0102: conta0102 ? conta0102.saldo : 0,
+            //     conta0103: conta0103 ? conta0103.saldo : 0,
+            //     totalReceitasCalculado: totalReceitas,
+            //     totalDespesasCalculado: totalDespesas
+            // });
         } else {
             // Fallback: calcular baseado em todas as contas se a conta 01 não existir
             for (const plano of planosFiltrados) {
@@ -284,12 +284,12 @@ module.exports.index = async function (req, res) {
             }
         }
         
-        console.log('Processamento concluído:', {
-            planosComSaldos: planosFiltrados.length,
-            totalReceitas,
-            totalDespesas,
-            resultadoOperacional
-        });
+        // console.log('Processamento concluído:', {
+        //     planosComSaldos: planosFiltrados.length,
+        //     totalReceitas,
+        //     totalDespesas,
+        //     resultadoOperacional
+        // });
         
         // Organiza planos por hierarquia e ordenar por COD_CONTABIL
         const planosHierarquicos = [];
