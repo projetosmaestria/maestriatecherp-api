@@ -1,21 +1,21 @@
-const { QueryTypes, Op } = require('sequelize');
-const db_principal = require('../../databases/sq_principal');
-const db_financeiro = require('../../databases/sq_financeiro');
+const { QueryTypes, Op } = require("sequelize");
+const db_principal = require("../../databases/sq_principal");
+const db_financeiro = require("../../databases/sq_financeiro");
 
 module.exports.index = async function (req, res) {
-    try {
-        const { filial, projeto, mes, ano } = req.query;
-        if (!mes || !ano) {
-            return res.status(400).json({
-                success: false,
-                message: 'Parâmetros mês e ano são obrigatórios'
-            });
-        }
+  try {
+    const { filial, projeto, mes, ano } = req.query;
+    if (!mes || !ano) {
+      return res.status(400).json({
+        success: false,
+        message: "Parâmetros mês e ano são obrigatórios",
+      });
+    }
 
-        const competencia = `${mes.padStart(2, '0')}/${ano}`;
+    const competencia = `${mes.padStart(2, "0")}/${ano}`;
 
-        // Busca todos os planos financeiros ativos
-        const planosQuery = `
+    // Busca todos os planos financeiros ativos
+    const planosQuery = `
             SELECT PL.CODIGO, PL.COD_CONTABIL, PL.NOME, PL.TIPO, PL.RECEITA_DESPESA
             FROM plano_financeiro PL
             WHERE PL.ATIVO = "S"
@@ -24,25 +24,27 @@ module.exports.index = async function (req, res) {
             AND PL.TOTAL_RESULT = "S"
             ORDER BY PL.COD_CONTABIL
         `;
-        const planos = await db_principal.query(planosQuery, { type: QueryTypes.SELECT });
+    const planos = await db_principal.query(planosQuery, {
+      type: QueryTypes.SELECT,
+    });
 
-        if (planos.length === 0) {
-            return res.json({
-                success: true,
-                data: {
-                    planos: [],
-                    competencia,
-                    totalReceitas: 0,
-                    totalDespesas: 0
-                }
-            });
-        }
+    if (planos.length === 0) {
+      return res.json({
+        success: true,
+        data: {
+          planos: [],
+          competencia,
+          totalReceitas: 0,
+          totalDespesas: 0,
+        },
+      });
+    }
 
-        // Extrair IDs dos planos
-        const planoIds = planos.map(p => p.CODIGO);
+    // Extrair IDs dos planos
+    const planoIds = planos.map((p) => p.CODIGO);
 
-        // Consulta contas a pagar (despesas)
-        let pagarQuery = `
+    // Consulta contas a pagar (despesas)
+    let pagarQuery = `
             SELECT
                 PC.CODIGO,
                 PC.COD_CONTABIL,
@@ -67,26 +69,26 @@ module.exports.index = async function (req, res) {
                 And P.COMPETENCIA = :competencia
         `;
 
-        let pagarParams = {
-            replacements: {
-                competencia,
-                planoIds: planoIds,
-                filial: filial || null,
-                projeto: projeto || null
-            },
-            type: QueryTypes.SELECT
-        };
+    let pagarParams = {
+      replacements: {
+        competencia,
+        planoIds: planoIds,
+        filial: filial || null,
+        projeto: projeto || null,
+      },
+      type: QueryTypes.SELECT,
+    };
 
-        if (projeto) {
-            pagarQuery += ` And if(ra.ID is not null, ra.PROJETO_ID, P.ID_PROJETO) = :projeto`;
-            pagarParams.replacements.projeto = parseInt(projeto);
-        }
-        if (filial) {
-            pagarQuery += ' And P.FILIAL = :filial';
-        }
+    if (projeto) {
+      pagarQuery += ` And if(ra.ID is not null, ra.PROJETO_ID, P.ID_PROJETO) = :projeto`;
+      pagarParams.replacements.projeto = parseInt(projeto);
+    }
+    if (filial) {
+      pagarQuery += " And P.FILIAL = :filial";
+    }
 
-        // Consulta contas a receber (receitas)
-        let receberQuery = `
+    // Consulta contas a receber (receitas)
+    let receberQuery = `
             SELECT
                 PC.CODIGO,
                 PC.COD_CONTABIL,
@@ -112,162 +114,170 @@ module.exports.index = async function (req, res) {
                 And P.COMPETENCIA = :competencia
         `;
 
-        let receberParams = {
-            replacements: {
-                competencia,
-                planoIds: planoIds,
-                filial: filial || null,
-                projeto: projeto || null
-            },
-            type: QueryTypes.SELECT
-        };
+    let receberParams = {
+      replacements: {
+        competencia,
+        planoIds: planoIds,
+        filial: filial || null,
+        projeto: projeto || null,
+      },
+      type: QueryTypes.SELECT,
+    };
 
-        if (projeto) {
-            receberQuery += ` And if(ra.ID is not null, ra.PROJETO_ID, P.ID_PROJETO) = :projeto`;
-            receberParams.replacements.projeto = parseInt(projeto);
-        }
-        if (filial) {
-            receberQuery += ' And P.FILIAL = :filial';
-        }
-
-        // Executar consultas
-        const [despesasResult, receitasResult] = await Promise.all([
-            db_financeiro.query(pagarQuery, pagarParams),
-            db_financeiro.query(receberQuery, receberParams)
-        ]);
-
-        // Processar resultados - Agrupar por plano para calcular totais
-        const despesasMap = new Map();
-        despesasResult.forEach(item => {
-            const planoId = parseInt(item.PP_PLANO);
-            const valor = parseFloat(item.VALOR) || 0;
-            if (despesasMap.has(planoId)) {
-                despesasMap.set(planoId, despesasMap.get(planoId) + valor);
-            } else {
-                despesasMap.set(planoId, valor);
-            }
-        });
-
-        const receitasMap = new Map();
-        receitasResult.forEach(item => {
-            const planoId = parseInt(item.PP_PLANO);
-            const valor = parseFloat(item.VALOR) || 0;
-            if (receitasMap.has(planoId)) {
-                receitasMap.set(planoId, receitasMap.get(planoId) + valor);
-            } else {
-                receitasMap.set(planoId, valor);
-            }
-        });
-
-        // Calcular saldo (receber - pagar) para cada plano
-        const planosComSaldos = planos.map(plano => {
-            const totalDespesa = despesasMap.get(plano.CODIGO) || 0;
-            const totalReceita = receitasMap.get(plano.CODIGO) || 0;
-            const saldo = totalReceita - totalDespesa;
-            return {
-                ...plano,
-                saldo: saldo.toFixed(2),
-                totalReceita: totalReceita.toFixed(2),
-                totalDespesa: totalDespesa.toFixed(2)
-            };
-        });
-
-        // Função para agrupar e somar saldos hierarquicamente
-        function agruparPlanos(planos) {
-            const mapaPlanos = new Map();
-            const mapaSaldos = new Map();
-            const mapaFilhos = new Map();
-
-            // Inicializa os mapas
-            planos.forEach(plano => {
-                mapaPlanos.set(plano.COD_CONTABIL, plano);
-                mapaSaldos.set(plano.COD_CONTABIL, parseFloat(plano.saldo));
-                mapaFilhos.set(plano.COD_CONTABIL, []);
-            });
-
-            // Mapear filhos para cada plano
-            planos.forEach(plano => {
-                const partes = plano.COD_CONTABIL.split('.');
-                if (partes.length > 1) {
-                    partes.pop();
-                    const codigoPai = partes.join('.');
-                    if (mapaFilhos.has(codigoPai)) {
-                        mapaFilhos.get(codigoPai).push(plano.COD_CONTABIL);
-                    }
-                }
-            });
-
-            // Calcular saldo dos pais a partir dos filhos diretos
-            const codigosOrdenados = Array.from(mapaPlanos.keys()).sort((a, b) => {
-                const nivelA = a.split('.').length;
-                const nivelB = b.split('.').length;
-                return nivelB - nivelA; // Ordena do nível mais baixo para o mais alto
-            });
-
-            codigosOrdenados.forEach(codigo => {
-                const filhos = mapaFilhos.get(codigo) || [];
-                filhos.forEach(filho => {
-                    const saldoFilho = mapaSaldos.get(filho) || 0;
-                    const saldoPaiAtual = mapaSaldos.get(codigo) || 0;
-                    mapaSaldos.set(codigo, saldoPaiAtual + saldoFilho);
-                });
-            });
-
-            // Filtrar planos: todos os pais são exibidos, folhas com saldo zero são ocultadas
-            const planosFiltrados = planos.filter(plano => {
-                const saldo = mapaSaldos.get(plano.COD_CONTABIL) || 0;
-                const filhos = mapaFilhos.get(plano.COD_CONTABIL) || [];
-                return Math.abs(saldo) > 0.01 || filhos.length > 0;
-            });
-
-            // Atualizar saldos nos planos filtrados
-            const planosAgrupados = planosFiltrados.map(plano => {
-                const saldoAtualizado = mapaSaldos.get(plano.COD_CONTABIL) || 0;
-                return {
-                    ...plano,
-                    saldo: saldoAtualizado.toFixed(2),
-                    totalReceita: (saldoAtualizado > 0 ? saldoAtualizado : 0).toFixed(2),
-                    totalDespesa: (saldoAtualizado < 0 ? Math.abs(saldoAtualizado) : 0).toFixed(2),
-                };
-            });
-
-            return planosAgrupados;
-        }
-
-        const planosFiltrados = agruparPlanos(planosComSaldos);
-
-        let totalReceitas = 0;
-        let totalDespesas = 0;
-
-        planosComSaldos.forEach(plano => {
-            const partes = plano.COD_CONTABIL.split('.');
-            // Somente planos folha (sem filhos)
-            if (!planos.some(p => p.COD_CONTABIL.startsWith(plano.COD_CONTABIL + "."))) {
-                const saldo = parseFloat(plano.saldo);
-                if (saldo > 0) {
-                    totalReceitas += saldo;
-                } else if (saldo < 0) {
-                    totalDespesas += saldo;
-                }
-            }
-        });
-
-        res.json({
-            success: true,
-            data: {
-                planos: planosFiltrados,
-                competencia,
-                totalReceitas: totalReceitas.toFixed(2),
-                totalDespesas: totalDespesas.toFixed(2)
-            }
-        });
-
-    } catch (error) {
-        console.error('Erro no dashboard competência:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Erro ao processar dados do dashboard',
-            error: error.message
-        });
+    if (projeto) {
+      receberQuery += ` And if(ra.ID is not null, ra.PROJETO_ID, P.ID_PROJETO) = :projeto`;
+      receberParams.replacements.projeto = parseInt(projeto);
     }
+    if (filial) {
+      receberQuery += " And P.FILIAL = :filial";
+    }
+
+    // Executar consultas
+    const [despesasResult, receitasResult] = await Promise.all([
+      db_financeiro.query(pagarQuery, pagarParams),
+      db_financeiro.query(receberQuery, receberParams),
+    ]);
+
+    // Processar resultados - Agrupar por plano para calcular totais
+    const despesasMap = new Map();
+    despesasResult.forEach((item) => {
+      const planoId = parseInt(item.PP_PLANO);
+      const valor = parseFloat(item.VALOR) || 0;
+      if (despesasMap.has(planoId)) {
+        despesasMap.set(planoId, despesasMap.get(planoId) + valor);
+      } else {
+        despesasMap.set(planoId, valor);
+      }
+    });
+
+    const receitasMap = new Map();
+    receitasResult.forEach((item) => {
+      const planoId = parseInt(item.PP_PLANO);
+      const valor = parseFloat(item.VALOR) || 0;
+      if (receitasMap.has(planoId)) {
+        receitasMap.set(planoId, receitasMap.get(planoId) + valor);
+      } else {
+        receitasMap.set(planoId, valor);
+      }
+    });
+
+    // Calcular saldo (receber - pagar) para cada plano
+    const planosComSaldos = planos.map((plano) => {
+      const totalDespesa = despesasMap.get(plano.CODIGO) || 0;
+      const totalReceita = receitasMap.get(plano.CODIGO) || 0;
+      const saldo = totalReceita - totalDespesa;
+      return {
+        ...plano,
+        saldo: saldo.toFixed(2),
+        totalReceita: totalReceita.toFixed(2),
+        totalDespesa: totalDespesa.toFixed(2),
+      };
+    });
+
+    // Função para agrupar e somar saldos hierarquicamente
+    function agruparPlanos(planos) {
+      const mapaPlanos = new Map();
+      const mapaSaldos = new Map();
+      const mapaFilhos = new Map();
+
+      // Inicializa os mapas
+      planos.forEach((plano) => {
+        mapaPlanos.set(plano.COD_CONTABIL, plano);
+        mapaSaldos.set(plano.COD_CONTABIL, parseFloat(plano.saldo));
+        mapaFilhos.set(plano.COD_CONTABIL, []);
+      });
+
+      // Mapear filhos para cada plano
+      planos.forEach((plano) => {
+        const partes = plano.COD_CONTABIL.split(".");
+        if (partes.length > 1) {
+          partes.pop();
+          const codigoPai = partes.join(".");
+          if (mapaFilhos.has(codigoPai)) {
+            mapaFilhos.get(codigoPai).push(plano.COD_CONTABIL);
+          }
+        }
+      });
+
+      // Calcular saldo dos pais a partir dos filhos diretos
+      const codigosOrdenados = Array.from(mapaPlanos.keys()).sort((a, b) => {
+        const nivelA = a.split(".").length;
+        const nivelB = b.split(".").length;
+        return nivelB - nivelA;
+      });
+
+      codigosOrdenados.forEach((codigo) => {
+        const filhos = mapaFilhos.get(codigo) || [];
+        filhos.forEach((filho) => {
+          const saldoFilho = mapaSaldos.get(filho) || 0;
+          const saldoPaiAtual = mapaSaldos.get(codigo) || 0;
+          mapaSaldos.set(codigo, saldoPaiAtual + saldoFilho);
+        });
+      });
+
+      // Filtrar planos: todos os pais são exibidos, folhas com saldo zero são ocultadas
+      const planosFiltrados = planos.filter((plano) => {
+        const saldo = mapaSaldos.get(plano.COD_CONTABIL) || 0;
+        const filhos = mapaFilhos.get(plano.COD_CONTABIL) || [];
+        return Math.abs(saldo) > 0.01 || filhos.length > 0;
+      });
+
+      // Atualizar saldos nos planos filtrados
+      const planosAgrupados = planosFiltrados.map((plano) => {
+        const saldoAtualizado = mapaSaldos.get(plano.COD_CONTABIL) || 0;
+        return {
+          ...plano,
+          saldo: saldoAtualizado.toFixed(2),
+          totalReceita: (saldoAtualizado > 0 ? saldoAtualizado : 0).toFixed(2),
+          totalDespesa: (saldoAtualizado < 0
+            ? Math.abs(saldoAtualizado)
+            : 0
+          ).toFixed(2),
+        };
+      });
+
+      return planosAgrupados;
+    }
+
+    const planosFiltrados = agruparPlanos(planosComSaldos);
+
+    // Calcular totais de receitas e despesas
+    let totalReceitas = 0;
+    let totalDespesas = 0;
+    planosComSaldos.forEach((plano) => {
+      const partes = plano.COD_CONTABIL.split(".");
+      // Somente planos folha (sem filhos)
+      if (
+        !planos.some((p) => p.COD_CONTABIL.startsWith(plano.COD_CONTABIL + "."))
+      ) {
+        const saldo = parseFloat(plano.saldo);
+        if (saldo > 0) {
+          totalReceitas += saldo;
+        } else if (saldo < 0) {
+          totalDespesas += saldo; // Despesas já são negativas
+        }
+      }
+    });
+
+    // Garantir que os valores sejam strings formatadas
+    const totalReceitasStr = totalReceitas.toFixed(2);
+    const totalDespesasStr = totalDespesas.toFixed(2);
+
+    res.json({
+      success: true,
+      data: {
+        planos: planosFiltrados,
+        competencia,
+        totalReceitas: totalReceitasStr,
+        totalDespesas: totalDespesasStr,
+      },
+    });
+  } catch (error) {
+    console.error("Erro no dashboard competência:", error);
+    res.status(500).json({
+      success: false,
+      message: "Erro ao processar dados do dashboard",
+      error: error.message,
+    });
+  }
 };
