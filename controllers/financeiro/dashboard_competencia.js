@@ -105,7 +105,7 @@ module.exports.index = async function (req, res) {
                 If(ra.ID > 0, ra.ID, 0) as ID_RATEIO,
                 if(ra.VALOR > 0, mv.VALOR, P.VALOR_PAGO) as VALOR_PAGO
             From aguia_financeiro.ct_receb P
-                left outer join aguia_financeiro.ct_rateio ra on ra.PAGAR_ID = P.CODIGO
+                left outer join aguia_financeiro.ct_rateio ra on ra.RECEBER_ID = P.CODIGO
                 left outer join aguia_financeiro.mv_conta_rateio mv on mv.RATEIO_ID = ra.ID
                 Left Outer Join aguia_principal.plano_financeiro As PC On PC.CODIGO = if(ra.ID is not null, ra.PLANO_ID, P.CENTRO_CUSTO)
             Where P.CODIGO <> 0
