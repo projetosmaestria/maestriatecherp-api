@@ -932,28 +932,36 @@ module.exports.controlePedidos = async function(params) {
 }
 
 module.exports.imposto = async function (params) {
-	const url = "http://" + process.env.API_HOST + ":" + process.env.API_PORT + '/sax/imposto?token=' + process.env.API_TOKEN;
-	const dataToSend = params;
+    const url = "http://" + process.env.API_HOST + ":" + process.env.API_PORT + '/sax/imposto?token=' + process.env.API_TOKEN;
+    
+    // Enviar todos os dados incluindo frete e seguro
+    const dataToSend = {
+        ...params,
+        valor_frete_total: params.valor_frete_total || 0
+    };
 
-	try {
-		const response = await fetch(url, {
-			method: 'POST', 
-			headers: {
-				'Accept': 'application/json',
-				'Content-Type': 'application/json',
-				'Access-Control-Allow-Origin': '*',
-				'Access-Control-Allow-Headers': "Origin, X-Request-Width, Content-Type, Accept",
-			},
-			body: JSON.stringify(dataToSend) 
-		});
-		
-		if (!response.ok) {
-			throw new Error(`HTTP error! status: ${response.status}`);
-		}
+    console.log('Dados enviados para cálculo de impostos:', dataToSend);
 
-		const responseData = await response.json(); 
-		return responseData;
-	} catch (error) {
-		console.error('Error during POST request:', error);
-	}
+    try {
+        const response = await fetch(url, {
+            method: 'POST', 
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'Access-Control-Allow-Origin': '*',
+                'Access-Control-Allow-Headers': "Origin, X-Request-Width, Content-Type, Accept",
+            },
+            body: JSON.stringify(dataToSend) 
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const responseData = await response.json(); 
+        return responseData;
+    } catch (error) {
+        console.error('Error during POST request:', error);
+        throw error;
+    }
 }
