@@ -6,7 +6,7 @@ const ProdutoSetor = require('../../models/compra/produto_setor');
 
 module.exports.create = async function (prod_nota) {
     try {
-        //buscar a transação para verificar movim. estoque
+        //buscar a transaï¿½ï¿½o para verificar movim. estoque
         if (typeof prod_nota.transacao !== 'undefined' && prod_nota.transacao != '') {
             var transacao = await Transacao.findOne({ where: { codigo: prod_nota.transacao } });
 

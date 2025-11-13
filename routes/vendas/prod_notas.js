@@ -13,6 +13,11 @@ router.get('/:id', verificarjwt, (req, res) => {
     prod_notas.read(req, res);
 });
 
+/* GET prod_notas por chave_mvto */
+router.get('/chave_mvto/:chave_mvto', verificarjwt, (req, res) => {
+    prod_notas.buscarPorChaveMvto(req, res);
+});
+
 /* PUT prod_notas */
 router.put('/:id', verificarjwt, (req, res) => {
     prod_notas.update(req, res);

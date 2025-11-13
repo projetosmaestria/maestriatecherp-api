@@ -129,7 +129,6 @@ module.exports.index = async function (req, res) {
 };
 
 module.exports.read = async function (req, res) {
-  console.log(req);
   try {
     const faturamento = await Faturamento.findOne({
       where: { codigo: helper.verificarDecodificarPk(req.params.id) },
@@ -137,6 +136,11 @@ module.exports.read = async function (req, res) {
 
     if (!faturamento) {
       return res.status(404).json({ message: "Faturamento não encontrado." });
+    }
+
+    let cliente = null;
+    if (faturamento.codigo_cli_for) {
+      cliente = await Cliente.findOne({ where: { codigo: faturamento.codigo_cli_for}});
     }
 
     let serie = null;
@@ -147,6 +151,7 @@ module.exports.read = async function (req, res) {
     const faturamentoCompleto = {
       ...faturamento.dataValues,
       serie: serie ? serie.dataValues : null,
+       cliente: cliente ? cliente.dataValues : null
     };
 
     res.json(faturamentoCompleto);

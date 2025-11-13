@@ -9,32 +9,32 @@ const Expedicao = database.define('expedicoes', {
         primaryKey: true,
         field: 'CODIGO',
     },
-    data_cadastro: {
+    data_hora_cadastro: {
         type: Sequelize.DATE,
         allowNull: false,
         field: 'DATA_HORA_CADASTRO'
     },
-    data_expedicao: {
+    data_hora_expedicao: {
         type: Sequelize.DATE,
         allowNull: false,
         field: 'DATA_HORA_EXPEDICAO'
     },
-    data_separacao: {
+    data_hora_separacao: {
         type: Sequelize.DATE,
         allowNull: false,
         field: 'DATA_HORA_SEPARACAO'
     },
-    data_inicio: {
+    data_hora_inicio: {
         type: Sequelize.DATE,
         allowNull: false,
         field: 'DATA_HORA_INICIO'
     },
-    data_termino: {
+    data_hora_termino: {
         type: Sequelize.DATE,
         allowNull: false,
         field: 'DATA_HORA_TERMINO'
     },
-    data_cancelamento: {
+    data_hora_cancelamento: {
         type: Sequelize.DATE,
         allowNull: false,
         field: 'DATA_HORA_CANCEL'
