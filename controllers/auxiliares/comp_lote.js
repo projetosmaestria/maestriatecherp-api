@@ -202,7 +202,7 @@ module.exports.index = async function (req, res) {
       });
       return {
         ...registro,
-        descricaoSubproduto: descricaoSubproduto?.descricao || null,
+        descricaoSubproduto: (descricaoSubproduto && descricaoSubproduto.descricao) || null,
       };
     })
   );
