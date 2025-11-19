@@ -50,6 +50,7 @@ async function pedidoItem(pedido) {
 		for(let i = 0; i < pedido.produtos.length; i++){
 			pedido.produtos[i].orcamento = pedido.codigo
 
+			// VALORES PADRÃO PARA OS CAMPOS DE IMPOSTO (incluindo o novo campo)
 			if(pedido.produtos[i].regra_pis_cofins == null) pedido.produtos[i].regra_pis_cofins = 0
 			if(pedido.produtos[i].aliquota_pis == null) pedido.produtos[i].aliquota_pis = 0
 			if(pedido.produtos[i].cst_pis == null) pedido.produtos[i].cst_pis = 0
@@ -67,6 +68,11 @@ async function pedidoItem(pedido) {
 			if (pedido.produtos[i].cst == null) pedido.produtos[i].cst = '090'
 			if (pedido.produtos[i].difer == null) pedido.produtos[i].difer = 0
 			if (pedido.produtos[i].tabela_preco == null) pedido.produtos[i].tabela_preco = 0
+			
+			// NOVO CAMPO: subtrai_desconto_base_ipi
+			if (pedido.produtos[i].subtrai_desconto_base_ipi == null) {
+				pedido.produtos[i].subtrai_desconto_base_ipi = 'N' // ou o valor padrão que fizer sentido
+			}
 
 			let item = await PedidoItem.findOne({
 				where: {
@@ -933,11 +939,12 @@ module.exports.controlePedidos = async function(params) {
 
 module.exports.imposto = async function (params) {
     const url = "http://" + process.env.API_HOST + ":" + process.env.API_PORT + '/sax/imposto?token=' + process.env.API_TOKEN;
-    
+    console.log(params);
     // Enviar todos os dados incluindo frete e seguro
     const dataToSend = {
         ...params,
         valor_frete_total: params.valor_frete_total || 0
+		
     };
 
     console.log('Dados enviados para cálculo de impostos:', dataToSend);
@@ -959,6 +966,7 @@ module.exports.imposto = async function (params) {
         }
 
         const responseData = await response.json(); 
+		console.log(responseData);
         return responseData;
     } catch (error) {
         console.error('Error during POST request:', error);

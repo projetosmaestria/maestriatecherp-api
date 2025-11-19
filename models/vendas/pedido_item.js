@@ -220,6 +220,12 @@ const PedidoItem = database.define('pro_orca', {
         allowNull: false,
         default: 0,
         field: 'ALIQ_VAL_IPI',
+    },
+    subtrai_desconto_base_ipi: {
+        type: Sequelize.ENUM('S', 'N'),
+        allowNull: false,
+        default: 0,
+        field: 'SUBTRAI_DESCONTO_BASE_IPI'
     }, 
     regra_fcp: {
         type: Sequelize.INTEGER,
