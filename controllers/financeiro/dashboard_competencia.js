@@ -21,6 +21,7 @@ module.exports.index = async function (req, res) {
             WHERE PL.ATIVO = "S"
             AND PL.PLANO_CONTAS = "P"
             AND PL.TIPO IN ("T", "O")
+            And PL.TOTAL_RESULT = "S"
             ORDER BY PL.COD_CONTABIL
         `;
     const planos = await db_principal.query(planosQuery, {
