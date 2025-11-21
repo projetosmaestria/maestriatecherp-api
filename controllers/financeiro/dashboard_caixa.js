@@ -59,19 +59,18 @@ module.exports.index = async function (req, res) {
     // Extrair IDs dos planos
     const planoIds = planos.map((p) => p.CODIGO);
 
-    // Consulta contas a pagar (despesas)
+    // Consulta contas a pagar (despesas) - MODIFICADA conforme solicitado
     let pagarQuery = `
       SELECT
-        If(MV.CREDITO_DEBITO = "D", 
-        (if(ra.VALOR > 0, ra.VALOR, MV.VALOR)), 0) As DEBITO,
-        if(ra.ID is not null, ra.PLANO_ID, CP.CENTRO_CUSTO) as PP_PLANO
-      From aguia_financeiro.mv_conta As MV 
-        left outer join aguia_financeiro.mv_conta_rateio mra on mra.MV_CONTA_ID = MV.CODIGO  
-        left outer join aguia_financeiro.ct_rateio ra on ra.ID = mra.RATEIO_ID  
-        left join aguia_financeiro.contas_mvtos cm on cm.MVTO_CONTA = MV.CODIGO  
-        left join aguia_financeiro.ct_pagar cp on cp.CODIGO = cm.CT_PAGAR_RECEB and cm.PAGAR_RECEB = "P"
+        if(ra.ID is not null, ra.PLANO_ID, cp.CENTRO_CUSTO) as PLANO_CODIGO,
+        if(ra.VALOR > 0, ra.VALOR, MV.VALOR) As VALOR
+      From aguia_financeiro.mv_conta As MV
+        left outer join aguia_financeiro.mv_conta_rateio mra on mra.MV_CONTA_ID = MV.CODIGO
+        left outer join aguia_financeiro.ct_rateio ra on ra.ID = mra.RATEIO_ID
+        left join aguia_financeiro.contas_mvtos cm on cm.MVTO_CONTA = MV.CODIGO
+        left join aguia_financeiro.ct_pagar cp on cp.CODIGO = cm.CT_PAGAR_RECEB and cm.PAGAR_RECEB = "P" 
       Where MV.CODIGO <> 0 
-        And (if(ra.ID is not null, ra.PLANO_ID, CP.CENTRO_CUSTO) IN (:planoIds))
+        And (if(ra.ID is not null, ra.PLANO_ID, cp.CENTRO_CUSTO) IN (:planoIds))
         And MV.CONTA IN (:contas)
         And MV.DATA_CONCILIACAO BETWEEN :data_inicial AND :data_final
         And MV.CONCILIADO = "S"
@@ -95,10 +94,13 @@ module.exports.index = async function (req, res) {
     }
 
     if (projeto) {
-      pagarQuery += ` AND CP.ID_PROJETO = :projeto`;
+      pagarQuery += ` AND (CP.ID_PROJETO = :projeto OR ra.PROJETO_ID = :projeto)`;
     }
 
-    // Consulta contas a receber (receitas)
+    // Adicionar GROUP BY apenas para pagarQuery
+    pagarQuery += ` GROUP BY if(ra.ID is not null, ra.PLANO_ID, cp.CENTRO_CUSTO)`;
+
+    // Consulta contas a receber (receitas) - MANTIDA como estava originalmente
     let receberQuery = `
       SELECT
         If(MV.CREDITO_DEBITO = "C", 
@@ -128,7 +130,7 @@ module.exports.index = async function (req, res) {
       type: QueryTypes.SELECT,
     };
 
-    // Adicionar filtros condicionais
+    // Adicionar filtros condicionais (mantidos como estavam)
     if (filial) {
       receberQuery += ` AND CR.FILIAL = :filial`;
     }
@@ -151,8 +153,8 @@ module.exports.index = async function (req, res) {
     // Processar resultados - Agrupar por plano para calcular totais
     const despesasMap = new Map();
     despesasResult.forEach((item) => {
-      const planoId = parseInt(item.PP_PLANO);
-      const valor = parseFloat(item.DEBITO) || 0;
+      const planoId = parseInt(item.PLANO_CODIGO); // Agora usa PLANO_CODIGO
+      const valor = parseFloat(item.VALOR) || 0;
       if (valor > 0) {
         if (despesasMap.has(planoId)) {
           despesasMap.set(planoId, despesasMap.get(planoId) + valor);
@@ -164,7 +166,7 @@ module.exports.index = async function (req, res) {
 
     const receitasMap = new Map();
     receitasResult.forEach((item) => {
-      const planoId = parseInt(item.PP_PLANO);
+      const planoId = parseInt(item.PP_PLANO); // Mantém PP_PLANO para receitas
       const valor = parseFloat(item.CREDITO) || 0;
       if (valor > 0) {
         if (receitasMap.has(planoId)) {
@@ -241,12 +243,8 @@ module.exports.index = async function (req, res) {
             saldoTotal += mapaSaldos.get(filho) || 0;
           });
           // Só atualiza se o plano pai não tiver movimentação própria
-          // Ou se quiser somar movimentação própria + filhos, remova esta verificação
           if (mapaSaldos.get(codigo) === 0) {
             mapaSaldos.set(codigo, saldoTotal);
-          } else {
-            // Se o plano pai já tem valor, mantém o valor original
-            // Ou some com os filhos: mapaSaldos.set(codigo, mapaSaldos.get(codigo) + saldoTotal);
           }
         }
       });
