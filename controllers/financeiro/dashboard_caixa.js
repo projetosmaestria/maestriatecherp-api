@@ -4,8 +4,9 @@ const db_financeiro = require("../../databases/sq_financeiro");
 
 module.exports.index = async function (req, res) {
   try {
-    const { filial, projeto, data_inicial, data_final, todos_planos } = req.query;
-    
+    const { filial, projeto, data_inicial, data_final, todos_planos } =
+      req.query;
+
     // Validação das datas
     if (!data_inicial || !data_final) {
       return res.status(400).json({
@@ -14,7 +15,13 @@ module.exports.index = async function (req, res) {
       });
     }
 
-    console.log('Filtros recebidos:', { filial, projeto, data_inicial, data_final, todos_planos });
+    console.log("Filtros recebidos:", {
+      filial,
+      projeto,
+      data_inicial,
+      data_final,
+      todos_planos,
+    });
 
     // Buscar contas para o filtro
     const contasQuery = `
@@ -25,9 +32,9 @@ module.exports.index = async function (req, res) {
     const contasResult = await db_financeiro.query(contasQuery, {
       type: QueryTypes.SELECT,
     });
-    const contas = contasResult.map(item => item.CODIGO);
+    const contas = contasResult.map((item) => item.CODIGO);
 
-    console.log('Contas encontradas:', contas.length);
+    console.log("Contas encontradas:", contas.length);
 
     // MODIFICAÇÃO AQUI: Condicional para o filtro TOTAL_RESULT
     let planosQuery = `
@@ -49,8 +56,8 @@ module.exports.index = async function (req, res) {
       type: QueryTypes.SELECT,
     });
 
-    console.log('Planos encontrados:', planos.length);
-    console.log('Filtro TOTAL_RESULT aplicado:', todos_planos !== "S");
+    console.log("Planos encontrados:", planos.length);
+    console.log("Filtro TOTAL_RESULT aplicado:", todos_planos !== "S");
 
     // ... resto do código permanece igual
     if (planos.length === 0) {
@@ -147,7 +154,7 @@ module.exports.index = async function (req, res) {
       receberQuery += ` AND CR.ID_PROJETO = :projeto`;
     }
 
-    console.log('Executando consultas...');
+    console.log("Executando consultas...");
 
     // Executar consultas
     const [despesasResult, receitasResult] = await Promise.all([
@@ -155,8 +162,8 @@ module.exports.index = async function (req, res) {
       db_financeiro.query(receberQuery, receberParams),
     ]);
 
-    console.log('Despesas encontradas:', despesasResult.length);
-    console.log('Receitas encontradas:', receitasResult.length);
+    console.log("Despesas encontradas:", despesasResult.length);
+    console.log("Receitas encontradas:", receitasResult.length);
 
     // Processar resultados - Agrupar por plano para calcular totais
     const despesasMap = new Map();
@@ -185,17 +192,19 @@ module.exports.index = async function (req, res) {
       }
     });
 
-    console.log('Despesas por plano:', Array.from(despesasMap.entries()));
-    console.log('Receitas por plano:', Array.from(receitasMap.entries()));
+    console.log("Despesas por plano:", Array.from(despesasMap.entries()));
+    console.log("Receitas por plano:", Array.from(receitasMap.entries()));
 
     // Calcular saldo (receitas - despesas) para cada plano
     const planosComSaldos = planos.map((plano) => {
       const totalDespesa = despesasMap.get(plano.CODIGO) || 0;
       const totalReceita = receitasMap.get(plano.CODIGO) || 0;
       const saldo = totalReceita - totalDespesa;
-      
-      console.log(`Plano ${plano.COD_CONTABIL}: Receita=${totalReceita}, Despesa=${totalDespesa}, Saldo=${saldo}`);
-      
+
+      console.log(
+        `Plano ${plano.COD_CONTABIL}: Receita=${totalReceita}, Despesa=${totalDespesa}, Saldo=${saldo}`
+      );
+
       return {
         ...plano,
         saldo: saldo,
@@ -261,7 +270,7 @@ module.exports.index = async function (req, res) {
       const planosFiltrados = planos.filter((plano) => {
         const saldo = Math.abs(mapaSaldos.get(plano.COD_CONTABIL) || 0);
         const filhos = mapaFilhos.get(plano.COD_CONTABIL) || [];
-        
+
         // Mantém o plano se:
         // 1. Tem saldo diferente de zero OU
         // 2. Tem filhos (mesmo que saldo seja zero)
@@ -275,7 +284,10 @@ module.exports.index = async function (req, res) {
           ...plano,
           saldo: saldoAtualizado.toFixed(2),
           totalReceita: (saldoAtualizado > 0 ? saldoAtualizado : 0).toFixed(2),
-          totalDespesa: (saldoAtualizado < 0 ? Math.abs(saldoAtualizado) : 0).toFixed(2),
+          totalDespesa: (saldoAtualizado < 0
+            ? Math.abs(saldoAtualizado)
+            : 0
+          ).toFixed(2),
         };
       });
 
@@ -284,12 +296,12 @@ module.exports.index = async function (req, res) {
 
     const planosFiltrados = calcularSaldosHierarquicos(planosComSaldos);
 
-    console.log('Planos após agrupamento hierárquico:', planosFiltrados.length);
+    console.log("Planos após agrupamento hierárquico:", planosFiltrados.length);
 
     // Calcular totais de receitas e despesas para os cards
     let totalReceitas = 0;
     let totalDespesas = 0;
-    
+
     planosFiltrados.forEach((plano) => {
       const saldo = parseFloat(plano.saldo);
       if (saldo > 0) {
@@ -303,7 +315,12 @@ module.exports.index = async function (req, res) {
     const totalReceitasStr = totalReceitas.toFixed(2);
     const totalDespesasStr = totalDespesas.toFixed(2);
 
-    console.log('Totais finais - Receitas:', totalReceitasStr, 'Despesas:', totalDespesasStr);
+    console.log(
+      "Totais finais - Receitas:",
+      totalReceitasStr,
+      "Despesas:",
+      totalDespesasStr
+    );
 
     res.json({
       success: true,
