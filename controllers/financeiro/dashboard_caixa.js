@@ -4,7 +4,7 @@ const db_financeiro = require("../../databases/sq_financeiro");
 
 module.exports.index = async function (req, res) {
   try {
-    const { filial, projeto, data_inicial, data_final } = req.query;
+    const { filial, projeto, data_inicial, data_final, todos_planos } = req.query;
     
     // Validação das datas
     if (!data_inicial || !data_final) {
@@ -14,7 +14,7 @@ module.exports.index = async function (req, res) {
       });
     }
 
-    console.log('Filtros recebidos:', { filial, projeto, data_inicial, data_final });
+    console.log('Filtros recebidos:', { filial, projeto, data_inicial, data_final, todos_planos });
 
     // Buscar contas para o filtro
     const contasQuery = `
@@ -29,22 +29,30 @@ module.exports.index = async function (req, res) {
 
     console.log('Contas encontradas:', contas.length);
 
-    // Busca todos os planos financeiros ativos
-    const planosQuery = `
+    // MODIFICAÇÃO AQUI: Condicional para o filtro TOTAL_RESULT
+    let planosQuery = `
       SELECT PL.CODIGO, PL.COD_CONTABIL, PL.NOME, PL.TIPO, PL.RECEITA_DESPESA
       FROM plano_financeiro PL
       WHERE PL.ATIVO = "S"
       AND PL.PLANO_CONTAS = "P"
       AND PL.TIPO IN ("T", "O")
-      AND PL.TOTAL_RESULT = "S"
-      ORDER BY PL.COD_CONTABIL
     `;
+
+    // Adiciona condição TOTAL_RESULT apenas se todos_planos não estiver marcado
+    if (todos_planos !== "S") {
+      planosQuery += ` AND PL.TOTAL_RESULT = "S"`;
+    }
+
+    planosQuery += ` ORDER BY PL.COD_CONTABIL`;
+
     const planos = await db_principal.query(planosQuery, {
       type: QueryTypes.SELECT,
     });
 
     console.log('Planos encontrados:', planos.length);
+    console.log('Filtro TOTAL_RESULT aplicado:', todos_planos !== "S");
 
+    // ... resto do código permanece igual
     if (planos.length === 0) {
       return res.json({
         success: true,
