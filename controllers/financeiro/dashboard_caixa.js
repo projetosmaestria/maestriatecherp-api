@@ -74,11 +74,11 @@ module.exports.index = async function (req, res) {
     // Extrair IDs dos planos
     const planoIds = planos.map((p) => p.CODIGO);
 
-    // Consulta contas a pagar (despesas) - MODIFICADA conforme solicitado
+    // Consulta contas a pagar (despesas)
     let pagarQuery = `
       SELECT
         if(ra.ID is not null, ra.PLANO_ID, cp.CENTRO_CUSTO) as PLANO_CODIGO,
-        if(ra.VALOR > 0, ra.VALOR, MV.VALOR) As VALOR
+        SUM(if(ra.VALOR > 0, ra.VALOR, MV.VALOR)) As VALOR
       From aguia_financeiro.mv_conta As MV
         left outer join aguia_financeiro.mv_conta_rateio mra on mra.MV_CONTA_ID = MV.CODIGO
         left outer join aguia_financeiro.ct_rateio ra on ra.ID = mra.RATEIO_ID
