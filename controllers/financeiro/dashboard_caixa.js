@@ -78,7 +78,7 @@ module.exports.index = async function (req, res) {
     let pagarQuery = `
       SELECT
         if(ra.ID is not null, ra.PLANO_ID, cp.CENTRO_CUSTO) as PLANO_CODIGO,
-        SUM(if(ra.VALOR > 0, ra.VALOR, MV.VALOR)) AS Valor
+        if(ra.VALOR > 0, ra.VALOR, MV.VALOR) As VALOR
       From aguia_financeiro.mv_conta As MV
         left outer join aguia_financeiro.mv_conta_rateio mra on mra.MV_CONTA_ID = MV.CODIGO
         left outer join aguia_financeiro.ct_rateio ra on ra.ID = mra.RATEIO_ID
@@ -120,7 +120,7 @@ module.exports.index = async function (req, res) {
       SELECT
         If(MV.CREDITO_DEBITO = "C", 
         (if(ra.VALOR > 0, ra.VALOR, MV.VALOR)), 0) As CREDITO,
-        SUM(if(ra.VALOR > 0, ra.VALOR, MV.VALOR)) AS Valor
+        if(ra.ID is not null, ra.PLANO_ID, CR.CENTRO_CUSTO) as PP_PLANO
       From aguia_financeiro.mv_conta As MV  
         left outer join aguia_financeiro.mv_conta_rateio mra on mra.MV_CONTA_ID = MV.CODIGO  
         left outer join aguia_financeiro.ct_rateio ra on ra.ID = mra.RATEIO_ID  
