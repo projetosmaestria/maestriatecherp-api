@@ -70,8 +70,8 @@ async function pedidoItem(pedido) {
 			if (pedido.produtos[i].tabela_preco == null) pedido.produtos[i].tabela_preco = 0
 			
 			// NOVO CAMPO: subtrai_desconto_base_ipi
-			if (pedido.produtos[i].subtrai_desconto_base_ipi == null) {
-				pedido.produtos[i].subtrai_desconto_base_ipi = 'N' // ou o valor padrão que fizer sentido
+			if (pedido.produtos[i].subtrair_desconto_base_ipi == null) {
+				pedido.produtos[i].subtrair_desconto_base_ipi = 'N' 
 			}
 
 			let item = await PedidoItem.findOne({
