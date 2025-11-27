@@ -4,7 +4,7 @@ const db_financeiro = require("../../databases/sq_financeiro");
 
 module.exports.index = async function (req, res) {
   try {
-    const { filial, projeto, mes, ano, todos_planos } = req.query;
+    const { filial, projeto, mes, ano, todos_planos, competencia_pagamento } = req.query;
     if (!mes || !ano) {
       return res.status(400).json({
         success: false,
@@ -13,6 +13,10 @@ module.exports.index = async function (req, res) {
     }
 
     const competencia = `${mes.padStart(2, "0")}/${ano}`;
+    
+    // Calcular primeiro e último dia do mês para filtro por data de pagamento
+    const primeiroDia = `${ano}-${mes.padStart(2, "0")}-01`;
+    const ultimoDia = new Date(ano, parseInt(mes), 0).toISOString().split('T')[0]; // Último dia do mês
 
     // Busca todos os planos financeiros ativos
     let planosQuery = `
@@ -48,7 +52,21 @@ module.exports.index = async function (req, res) {
     // Extrair IDs dos planos
     const planoIds = planos.map((p) => p.CODIGO);
 
-    // Consulta contas a pagar (despesas)
+    // MODIFICAÇÃO: Construir condições de competência baseadas no checkbox
+    let condicaoCompetenciaPagar = "";
+    let condicaoCompetenciaReceber = "";
+
+    if (competencia_pagamento === "S") {
+      // Filtro por data de pagamento
+      condicaoCompetenciaPagar = `AND P.DATA_PGTO >= '${primeiroDia}' AND P.DATA_PGTO <= '${ultimoDia}'`;
+      condicaoCompetenciaReceber = `AND P.DATA_PGTO >= '${primeiroDia}' AND P.DATA_PGTO <= '${ultimoDia}'`;
+    } else {
+      // Filtro por competência tradicional
+      condicaoCompetenciaPagar = `AND P.COMPETENCIA = '${competencia}'`;
+      condicaoCompetenciaReceber = `AND P.COMPETENCIA = '${competencia}'`;
+    }
+
+    // Consulta contas a pagar (despesas) - ATUALIZADA
     let pagarQuery = `
             SELECT
                 PC.CODIGO,
@@ -71,12 +89,11 @@ module.exports.index = async function (req, res) {
             Where P.CODIGO <> 0
                 and ((P.AGRUP_DESTINO Is Null) Or (P.AGRUP_DESTINO = 0))
                 And (if(ra.ID is not null, ra.PLANO_ID, P.CENTRO_CUSTO) IN (:planoIds))
-                And P.COMPETENCIA = :competencia
+                ${condicaoCompetenciaPagar}
         `;
 
     let pagarParams = {
       replacements: {
-        competencia,
         planoIds: planoIds,
         filial: filial || null,
         projeto: projeto || null,
@@ -92,7 +109,7 @@ module.exports.index = async function (req, res) {
       pagarQuery += " And P.FILIAL = :filial";
     }
 
-    // Consulta contas a receber (receitas)
+    // Consulta contas a receber (receitas) - ATUALIZADA
     let receberQuery = `
             SELECT
                 PC.CODIGO,
@@ -116,12 +133,11 @@ module.exports.index = async function (req, res) {
             Where P.CODIGO <> 0
                 and ((P.AGRUP_DESTINO Is Null) Or (P.AGRUP_DESTINO = 0))
                 And (if(ra.ID is not null, ra.PLANO_ID, P.CENTRO_CUSTO) IN (:planoIds))
-                And P.COMPETENCIA = :competencia
+                ${condicaoCompetenciaReceber}
         `;
 
     let receberParams = {
       replacements: {
-        competencia,
         planoIds: planoIds,
         filial: filial || null,
         projeto: projeto || null,
