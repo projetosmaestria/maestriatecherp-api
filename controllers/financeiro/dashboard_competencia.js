@@ -4,7 +4,7 @@ const db_financeiro = require("../../databases/sq_financeiro");
 
 module.exports.index = async function (req, res) {
   try {
-    const { filial, projeto, mes, ano } = req.query;
+    const { filial, projeto, mes, ano, todos_planos } = req.query;
     if (!mes || !ano) {
       return res.status(400).json({
         success: false,
@@ -15,15 +15,20 @@ module.exports.index = async function (req, res) {
     const competencia = `${mes.padStart(2, "0")}/${ano}`;
 
     // Busca todos os planos financeiros ativos
-    const planosQuery = `
+    let planosQuery = `
             SELECT PL.CODIGO, PL.COD_CONTABIL, PL.NOME, PL.TIPO, PL.RECEITA_DESPESA
             FROM plano_financeiro PL
             WHERE PL.ATIVO = "S"
             AND PL.PLANO_CONTAS = "P"
             AND PL.TIPO IN ("T", "O")
-            And PL.TOTAL_RESULT = "S"
-            ORDER BY PL.COD_CONTABIL
         `;
+
+    if (todos_planos !== "S") {
+      planosQuery += ` AND PL.TOTAL_RESULT = "S"`;
+    }
+
+    planosQuery += ` ORDER BY PL.COD_CONTABIL`;
+
     const planos = await db_principal.query(planosQuery, {
       type: QueryTypes.SELECT,
     });
