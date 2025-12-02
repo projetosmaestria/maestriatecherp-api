@@ -14,7 +14,7 @@ module.exports.index = async function (req, res) {
 
     const competencia = `${mes.padStart(2, "0")}/${ano}`;
     
-    // Calcular primeiro e último dia do mês para filtro por data de pagamento
+    // Calcula primeiro e último dia do mês para filtro por data de pagamento
     const primeiroDia = `${ano}-${mes.padStart(2, "0")}-01`;
     const ultimoDia = new Date(ano, parseInt(mes), 0).toISOString().split('T')[0]; // Último dia do mês
 
@@ -52,7 +52,7 @@ module.exports.index = async function (req, res) {
     // Extrair IDs dos planos
     const planoIds = planos.map((p) => p.CODIGO);
 
-    // MODIFICAÇÃO: Construir condições de competência baseadas no checkbox
+    // Construir condições de competência baseadas no checkbox
     let condicaoCompetenciaPagar = "";
     let condicaoCompetenciaReceber = "";
 
@@ -109,7 +109,7 @@ module.exports.index = async function (req, res) {
       pagarQuery += " And P.FILIAL = :filial";
     }
 
-    // Consulta contas a receber (receitas) - ATUALIZADA
+    // Consulta contas a receber (receitas)
     let receberQuery = `
             SELECT
                 PC.CODIGO,
