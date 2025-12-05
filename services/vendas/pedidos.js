@@ -938,16 +938,77 @@ module.exports.controlePedidos = async function(params) {
 }
 
 module.exports.imposto = async function (params) {
+    console.log('🔍 [pedido/imposto] Iniciando cálculo de impostos');
+    console.log('🔍 [pedido/imposto] Dados recebidos:', JSON.stringify(params, null, 2));
+    
+    // Log detalhado dos parâmetros recebidos
+    console.log('🔍 [pedido/imposto] Estrutura dos dados:', {
+        hasFilialId: !!params.filial_id,
+        hasClienteId: !!params.cliente_id,
+        hasProdutos: !!params.produtos,
+        produtosCount: params.produtos ? params.produtos.length : 0,
+        hasValorFreteTotal: !!params.valor_frete_total,
+        hasValorSeguroTotal: !!params.valor_seguro_total
+    });
+
+    // Verificar dados obrigatórios
+    if (!params.filial_id) {
+        console.error('❌ [pedido/imposto] Erro: filial_id não informado');
+        throw new Error('filial_id é obrigatório');
+    }
+    
+    if (!params.cliente_id) {
+        console.error('❌ [pedido/imposto] Erro: cliente_id não informado');
+        throw new Error('cliente_id é obrigatório');
+    }
+    
+    if (!params.produtos || params.produtos.length === 0) {
+        console.error('❌ [pedido/imposto] Erro: nenhum produto informado');
+        throw new Error('Pelo menos um produto deve ser informado');
+    }
+
+    // Log detalhado dos produtos
+    if (params.produtos && params.produtos.length > 0) {
+        console.log('🔍 [pedido/imposto] Detalhes dos produtos:');
+        params.produtos.forEach((produto, index) => {
+            console.log(`🔍 [pedido/imposto] Produto ${index + 1}:`, {
+                sequencia: produto.sequencia,
+                produto_id: produto.produto_id,
+                quantidade: produto.quantidade,
+                valor_unitario: produto.valor_unitario,
+                desconto: produto.desconto,
+                valor_frete: produto.valor_frete,
+                outras_despesas: produto.outras_despesas,
+                valor_total_liquido: produto.valor_total_liquido,
+                seguro: produto.seguro
+            });
+        });
+    }
+
     const url = "http://" + process.env.API_HOST + ":" + process.env.API_PORT + '/sax/imposto?token=' + process.env.API_TOKEN;
-    console.log(params);
-    // Enviar todos os dados incluindo frete e seguro
+    console.log('🔍 [pedido/imposto] URL da API de impostos:', url);
+    
+    // Verificar variáveis de ambiente
+    console.log('🔍 [pedido/imposto] Variáveis de ambiente:', {
+        API_HOST: process.env.API_HOST,
+        API_PORT: process.env.API_PORT,
+        hasAPI_TOKEN: !!process.env.API_TOKEN
+    });
+
+    if (!process.env.API_HOST || !process.env.API_PORT || !process.env.API_TOKEN) {
+        console.error('❌ [pedido/imposto] Erro: Variáveis de ambiente não configuradas corretamente');
+        throw new Error('Configuração da API de impostos incompleta');
+    }
+
+    // Preparar dados para envio
     const dataToSend = {
         ...params,
-        valor_frete_total: params.valor_frete_total || 0
-		
+        valor_frete_total: params.valor_frete_total || 0,
+        valor_seguro_total: params.valor_seguro_total || 0
     };
 
-    console.log('Dados enviados para cálculo de impostos:', dataToSend);
+    console.log('🔍 [pedido/imposto] Dados a serem enviados para API:', JSON.stringify(dataToSend, null, 2));
+    console.log('🔍 [pedido/imposto] Iniciando requisição POST para API de impostos');
 
     try {
         const response = await fetch(url, {
@@ -961,15 +1022,61 @@ module.exports.imposto = async function (params) {
             body: JSON.stringify(dataToSend) 
         });
         
+        console.log('🔍 [pedido/imposto] Resposta recebida - Status:', response.status, response.statusText);
+        
         if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
+            console.error('❌ [pedido/imposto] Erro HTTP:', {
+                status: response.status,
+                statusText: response.statusText,
+                url: url
+            });
+            
+            // Tentar ler o corpo da resposta mesmo em caso de erro
+            let errorBody = '';
+            try {
+                errorBody = await response.text();
+                console.error('❌ [pedido/imposto] Corpo da resposta de erro:', errorBody);
+            } catch (e) {
+                console.error('❌ [pedido/imposto] Não foi possível ler o corpo da resposta de erro:', e.message);
+            }
+            
+            throw new Error(`Erro na API de impostos: ${response.status} ${response.statusText} - ${errorBody}`);
         }
 
         const responseData = await response.json(); 
-		console.log(responseData);
+        console.log('🔍 [pedido/imposto] Dados retornados pela API:', JSON.stringify(responseData, null, 2));
+        
+        // Verificar se a resposta contém dados válidos
+        if (!responseData) {
+            console.error('❌ [pedido/imposto] Resposta da API vazia ou inválida');
+            throw new Error('Resposta da API de impostos inválida');
+        }
+        
+        // Verificar se há erro na resposta
+        if (responseData.erro) {
+            console.error('❌ [pedido/imposto] Erro na resposta da API:', responseData.erro);
+            throw new Error(`Erro no cálculo de impostos: ${responseData.erro}`);
+        }
+        
+        console.log('✅ [pedido/imposto] Cálculo de impostos concluído com sucesso');
         return responseData;
     } catch (error) {
-        console.error('Error during POST request:', error);
-        throw error;
+        console.error('❌ [pedido/imposto] Erro durante a requisição:');
+        console.error('❌ [pedido/imposto] Mensagem:', error.message);
+        console.error('❌ [pedido/imposto] Stack trace:', error.stack);
+        console.error('❌ [pedido/imposto] Tipo do erro:', typeof error);
+        
+        // Log adicional baseado no tipo de erro
+        if (error.code) {
+            console.error('❌ [pedido/imposto] Código do erro:', error.code);
+        }
+        
+        if (error.name === 'FetchError') {
+            console.error('❌ [pedido/imposto] Erro de conexão com a API');
+            console.error('❌ [pedido/imposto] Verifique se o serviço SAX está rodando em:', url);
+        }
+        
+        // Re-throw com mensagem mais informativa
+        throw new Error(`Falha ao calcular impostos: ${error.message}`);
     }
 }
