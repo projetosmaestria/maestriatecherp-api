@@ -1,6 +1,7 @@
 const Op = require("sequelize").Op;
 const ChequeReceber = require("../../models/financeiro/cheque_receber");
 const Cliente = require("../../models/geral/cliente");
+const Serie = require("../../models/vendas/serie"); // Adicionado: Importação do modelo Serie
 const helper = require("../../utils/helper.util");
 
 module.exports.index = async function (req, res) {
@@ -73,8 +74,9 @@ module.exports.index = async function (req, res) {
       const clientesCodigos = [...new Set(cheque_receber.map(conta => conta.cliente).filter(codigo => codigo))];
       const seriesCodigos = [...new Set(cheque_receber.map(conta => conta.serie).filter(codigo => codigo))];
 
-      const [clientes] = await Promise.all([
+      const [clientes, series] = await Promise.all([
         Cliente.findAll({ where: { codigo: clientesCodigos } }),
+        Serie.findAll({ where: { codigo: seriesCodigos } }), // Busca as séries no banco
       ]);
 
       // Criar mapas para clientes e séries
@@ -88,7 +90,7 @@ module.exports.index = async function (req, res) {
         return map;
       }, {});
 
-      // Associar clientes e séries às cheque
+      // Associar clientes e séries às cheques
       cheque_receber.forEach(conta => {
         if (conta.cliente) {
           conta.dataValues.cliente = clientesMap[conta.cliente];
@@ -111,8 +113,6 @@ module.exports.index = async function (req, res) {
   }
 };
 
-
-
 module.exports.read = async function (req, res) {
   try {
     const cheque_receber = await ChequeReceber.findOne({
@@ -127,7 +127,7 @@ module.exports.read = async function (req, res) {
 
     let serie = null;
     if (cheque_receber.serie) {
-      serie = await Serie.findOne({ where: { codigo: cheque_receber.serie } });
+      serie = await Serie.findOne({ where: { codigo: cheque_receber.serie } }); // Usa o modelo Serie
     }
 
     const cheque_receberCompleto = {
@@ -170,13 +170,13 @@ module.exports.update = async function (req, res) {
         });
       } else {
         res.send({
-          message: `Cheque Receber ${id} n�o foi encontrado ou algum dado n�o p�de ser alterado!`,
+          message: `Cheque Receber ${id} não foi encontrado ou algum dado não pôde ser alterado!`,
         });
       }
     })
     .catch((err) => {
       res.status(500).send({
-        message: "Erro na atualiza��o do Cheque Receber " + id,
+        message: "Erro na atualização do Cheque Receber " + id,
       });
     });
 };
@@ -202,7 +202,7 @@ module.exports.delete = async function (req, res) {
     })
     .catch((err) => {
       res.status(500).send({
-        message: "Erro na remo��o do(s) Cheque Receber(s) " + id,
+        message: "Erro na remoção do(s) Cheque Receber(s) " + id,
       });
     });
 };
