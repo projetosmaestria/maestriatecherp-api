@@ -37,7 +37,7 @@
             });
         }
         
-        //exec("mount -t cifs //192.168.15.150/SISTEMAXKEY " + process.env.PASTA_SAX + " -o username='xkey',password='Alf@7410147'")
+        //exec("mount -t cifs //192.168.15.150/SISTEMAXKEY " + process.env.PASTA_SAX + " -o username='xkey',password='Alf@7410147'")d
     }
 
     const swaggerUi = require('swagger-ui-express')

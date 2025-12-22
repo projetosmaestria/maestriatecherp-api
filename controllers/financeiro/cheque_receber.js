@@ -1,7 +1,7 @@
 const Op = require("sequelize").Op;
 const ChequeReceber = require("../../models/financeiro/cheque_receber");
 const Cliente = require("../../models/geral/cliente");
-const Serie = require("../../models/vendas/serie"); // Adicionado: Importação do modelo Serie
+const Serie = require("../../models/vendas/serie");
 const helper = require("../../utils/helper.util");
 
 module.exports.index = async function (req, res) {
