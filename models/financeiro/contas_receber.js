@@ -24,10 +24,15 @@ const ContasReceber = database.define("ct_receb", {
     allowNull: false,
     field: "CLIENTE",
   },
-  centro_custo: {
+  plano_financeiro: {
     type: Sequelize.INTEGER,
     allowNull: false,
     field: "CENTRO_CUSTO",
+  },
+  centro_custo: {
+    type: Sequelize.INTEGER,
+    allowNull: false,
+    field: "DEPART"
   },
   parcela_id: {
     type: Sequelize.INTEGER,
@@ -50,7 +55,7 @@ const ContasReceber = database.define("ct_receb", {
     field: "VALOR_PAGO",
   },
   data_pagamento: {
-    type: Sequelize.DATEONLY,
+    type: Sequelize.DATE,
     allowNull: true,
     field: "DATA_PGTO",
   },
@@ -103,6 +108,11 @@ const ContasReceber = database.define("ct_receb", {
     allowNull: false,
     field: "JUROS",
   },
+  multa: {
+    type: Sequelize.DECIMAL,
+    allowNull: false,
+    field: "VALOR_MULTA",
+  },
   acrescimo: {
     type: Sequelize.DECIMAL,
     allowNull: false,
@@ -118,10 +128,50 @@ const ContasReceber = database.define("ct_receb", {
     allowNull: true,
     field: "ID_PROJETO",
   },
+  id_atividade: {
+    type: Sequelize.INTEGER,
+    allowNull: true,
+    field: "ID_ATIVIDADE"
+  },
   agrup_destino: {
     type: Sequelize.INTEGER,
     allownull: false,
     field: "AGRUP_DESTINO",
+  },
+  num_bloqueto: {
+    type: Sequelize.INTEGER,
+    allowNull: true,
+    field: "NUM_BLOQUETO",
+  },
+  vendedor: {
+    type: Sequelize.STRING,
+    allowNull: false,
+    field: "VENDEDOR",
+  },
+  serie: {
+    type: Sequelize.INTEGER,
+    allowNull: false,
+    field: "SERIE",
+  },
+  historico: {
+    type: Sequelize.BLOB('long'),
+    allowNull: true,
+    field: "HISTORICO",
+  },
+  chave_mvto: {
+    type: Sequelize.STRING,
+    allowNull: true,
+    field: "CHAVE_MVTO"
+  },
+  desconto_pontualidade: {
+    type: Sequelize.INTEGER,
+    allowNull: true,
+    field: 'VALORDESCONTOPONTUALIDADE'
+  },
+  prazo_pontualidade: {
+    type: Sequelize.INTEGER,
+    allowNull: true,
+    field: 'CARENCIADESCONTOPONTUALIDADE'
   },
 });
 
