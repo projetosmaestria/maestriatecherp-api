@@ -308,6 +308,20 @@ module.exports.read = async function (req, res) {
 module.exports.create = async function (req, res) {
   let data_cadastro = new Date();
   req.body.data_cadastro = data_cadastro.toISOString().split("T")[0];
+
+  // Remover data_pagamento se for null, vazio ou '0000-00-00'
+  if (req.body.data_pagamento === null || 
+      req.body.data_pagamento === '' || 
+      req.body.data_pagamento === '0000-00-00' ||
+      req.body.data_pagamento === undefined) {
+    delete req.body.data_pagamento;
+  }
+
+  // Também remover valor_pago se for 0 e você quer usar o default
+  if (req.body.valor_pago === 0 || req.body.valor_pago === null) {
+    delete req.body.valor_pago;
+  }
+
   const contas_pagar = await ContasPagar.create(req.body);
   res.json(contas_pagar);
 };
@@ -324,6 +338,11 @@ module.exports.update = async function (req, res) {
     });
   }
 
+  // CORREÇÃO: Se valor_pago for 0, também podemos deixar null ou remover
+  if (req.body.valor_pago === 0 || req.body.valor_pago === null) {
+    req.body.valor_pago = 0;
+  }
+
   await foundItem
     .update(req.body)
     .then((num) => {
@@ -333,13 +352,15 @@ module.exports.update = async function (req, res) {
         });
       } else {
         res.send({
-          message: `Contas Pagar ${id} n�o foi encontrado ou algum dado n�o p�de ser alterado!`,
+          message: `Contas Pagar ${id} não foi encontrado ou algum dado não pôde ser alterado!`,
         });
       }
     })
     .catch((err) => {
+      console.error("Erro detalhado na atualização:", err);
       res.status(500).send({
-        message: "Erro na atualiza��o do Contas Pagar " + id,
+        message: "Erro na atualização do Contas Pagar " + id,
+        error: err.message // Adicionando a mensagem de erro para debug
       });
     });
 };
