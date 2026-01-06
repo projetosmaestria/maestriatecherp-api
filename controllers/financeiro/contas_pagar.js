@@ -179,6 +179,7 @@ module.exports.index = async function (req, res) {
     }
 
     if (contas_pagar.length > 0) {
+      // Coletar todos os códigos únicos necessários para associações
       const fornecedoresCodigos = [
         ...new Set(
           contas_pagar
@@ -186,8 +187,24 @@ module.exports.index = async function (req, res) {
             .filter((codigo) => codigo)
         ),
       ];
+      
+      // Coletar códigos de filial únicos
+      const filiaisCodigos = [
+        ...new Set(
+          contas_pagar
+            .map((conta) => conta.filial)
+            .filter((codigo) => codigo)
+        ),
+      ];
+
+      // Buscar fornecedores
       const fornecedores = await Fornecedor.findAll({
         where: { codigo: fornecedoresCodigos },
+      });
+
+      // Buscar filiais (empresas)
+      const filiais = await Filial.findAll({
+        where: { codigo: filiaisCodigos },
       });
 
       // Criar mapa para fornecedores
@@ -196,12 +213,26 @@ module.exports.index = async function (req, res) {
         return map;
       }, {});
 
-      // Associar fornecedores às contas
-      const contasComFornecedores = contas_pagar.map((conta) => {
+      // Criar mapa para filiais
+      const filiaisMap = filiais.reduce((map, filial) => {
+        map[filial.codigo] = filial.toJSON();
+        return map;
+      }, {});
+
+      // Associar fornecedores e filiais às contas
+      const contasCompleta = contas_pagar.map((conta) => {
         const contaJson = conta.toJSON();
-        if (conta.fornecedor) {
+        
+        // Associar fornecedor
+        if (conta.fornecedor && fornecedoresMap[conta.fornecedor]) {
           contaJson.fornecedor = fornecedoresMap[conta.fornecedor];
         }
+        
+        // Associar filial (empresa)
+        if (conta.filial && filiaisMap[conta.filial]) {
+          contaJson.filial = filiaisMap[conta.filial];
+        }
+        
         return contaJson;
       });
 
@@ -209,7 +240,7 @@ module.exports.index = async function (req, res) {
 
       res.json({
         total: contas_pagar_count,
-        data: contasComFornecedores,
+        data: contasCompleta,
       });
     } else {
       res.json({

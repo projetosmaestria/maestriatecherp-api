@@ -194,14 +194,29 @@ module.exports.index = async function (req, res) {
             return map;
         }, {});
 
+        const filialCodigo = [...new Set(contas_receber.map(conta => conta.filial).filter(codigo => codigo))];
+        const filial = await Filial.findAll({
+          where: {codigo: filialCodigo },
+          attributes: ['codigo', 'nome_reduz']
+        })
+
+        const filialMap = filial.reduce((map, filial) => {
+          map[filial.codigo] = filial.toJSON();
+          return map;
+        }, {}); 
+
         // Processar os dados
         const contasFormatadas = contas_receber.map(conta => {
             const contaJSON = conta.toJSON ? conta.toJSON() : conta;
             const clienteInfo = contaJSON.cliente ? clientesMap[contaJSON.cliente] : null;
+            const filialInfo = contaJSON.filial ? filialMap[contaJSON.filial] : null;
             
             return {
                 codigo: contaJSON.codigo,
-                filial: contaJSON.filial,
+                filial: filialInfo ? {
+                  codigo: filialInfo.codigo,
+                  nome_reduz: filialInfo.nome_reduz
+                } : { codigo: contaJSON.filial, nome_reduz: ''},
                 documento: contaJSON.documento,
                 num_bloqueto: contaJSON.num_bloqueto,
                 cliente: clienteInfo ? {
@@ -374,6 +389,11 @@ module.exports.update = async function (req, res) {
     });
   }
 
+  // CORREÇÃO: Se valor_pago for 0, também podemos deixar null ou remover
+  if (req.body.valor_pago === 0 || req.body.valor_pago === null) {
+    req.body.valor_pago = 0;
+  }
+
   await foundItem
     .update(req.body)
     .then((num) => {
@@ -383,13 +403,15 @@ module.exports.update = async function (req, res) {
         });
       } else {
         res.send({
-          message: `Contas Receber ${id} n�o foi encontrado ou algum dado n�o p�de ser alterado!`,
+          message: `Contas Receber ${id} não foi encontrado ou algum dado não pôde ser alterado!`,
         });
       }
     })
     .catch((err) => {
+      console.error("Erro detalhado na atualização:", err);
       res.status(500).send({
-        message: "Erro na atualiza��o do Contas Receber " + id,
+        message: "Erro na atualização do Contas Receber " + id,
+        error: err.message // Adicionando a mensagem de erro para debug
       });
     });
 };
