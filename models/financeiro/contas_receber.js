@@ -59,6 +59,16 @@ const ContasReceber = database.define("ct_receb", {
     allowNull: true,
     field: "DATA_PGTO",
   },
+  caucao: {
+    type: Sequelize.DATE,
+    allowNull: true,
+    field: "CAUCAO"
+  },
+  cartorio: {
+    type: Sequelize.DATE,
+    allowNull: true,
+    field: "CARTORIO"
+  },
   tipo_recebimento: {
     type: Sequelize.INTEGER,
     allowNull: false,

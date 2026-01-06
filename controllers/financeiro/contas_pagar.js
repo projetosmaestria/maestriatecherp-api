@@ -2,7 +2,13 @@ const Op = require("sequelize").Op;
 const ContasPagar = require("../../models/financeiro/contas_pagar");
 const PlanoFinanceiro = require("../../models/financeiro/plano_financeiro");
 const Fornecedor = require("../../models/compra/fornecedor");
+const TipoReceb = require("../../models/financeiro/tipo_recebimento.js");
+const Filial = require("../../models/parametro/empresa");
+const Serie = require("../../models/geral/series");
 const helper = require("../../utils/helper.util");
+const CentroCusto = require("../../models/financeiro/centro_custo.js");
+const Projeto = require("../../models/auxiliares/projeto.js");
+const Colaborador = require("../../models/vendas/colaborador.js");
 
 module.exports.index = async function (req, res) {
   try {
@@ -21,39 +27,110 @@ module.exports.index = async function (req, res) {
 
     const where = {};
 
-    if (req.query.data_pgto) {
-      const datas = req.query.data_pgto.split(",").map((d) => d.trim());
-      if (datas.length > 1) {
-        where.data_pgto = { [Op.in]: datas };
-      } else {
-        where.data_pgto = datas[0];
-      }
+    // FILTRO DE SITUAÇÃO
+    if (req.query.situacao && req.query.situacao !== "") {
+        const situacao = req.query.situacao;
+        
+        switch(situacao) {
+            case 'pendentes':
+                // Filtra registros sem data de pagamento válida
+                where[Op.or] = [
+                    { data_pagamento: '0000-00-00' },
+                    { data_pagamento: '' },
+                    { data_pagamento: null },
+                    { data_pagamento: '1899-12-30' },
+                    { data_pagamento: { [Op.lte]: '1900-01-01' } }
+                ];
+                break;
+                
+            case 'recebidos':
+                // Filtra registros COM data de pagamento válida
+                where.data_pagamento = {
+                    [Op.and]: [
+                        { [Op.ne]: '0000-00-00' },
+                        { [Op.ne]: '1899-12-30' },
+                        { [Op.ne]: '' },
+                        { [Op.ne]: null },
+                        { [Op.gt]: '1900-01-01' },
+                        { [Op.notLike]: '0000-%' },
+                        { [Op.notLike]: '1899-%' }
+                    ]
+                };
+                break;
+                
+            case 'caucao':
+                // Filtra por data de caução válida
+                where.caucao = {
+                    [Op.and]: [
+                        { [Op.ne]: '0000-00-00' },
+                        { [Op.ne]: '1899-12-30' },
+                        { [Op.ne]: '' },
+                        { [Op.ne]: null },
+                        { [Op.gt]: '1900-01-01' }
+                    ]
+                };
+                break;
+                
+            case 'cartorio':
+                // Filtra por data de cartório válida
+                where.cartorio = {
+                    [Op.and]: [
+                        { [Op.ne]: '0000-00-00' },
+                        { [Op.ne]: '1899-12-30' },
+                        { [Op.ne]: '' },
+                        { [Op.ne]: null },
+                        { [Op.gt]: '1900-01-01' }
+                    ]
+                };
+                break;
+                
+            case 'todos':
+                // IMPORTANTE: Quando selecionar "Todos", NÃO aplica filtro de data_pagamento
+                // Isso trará tanto pendentes quanto recebidos
+                // Não adiciona nada ao WHERE para data_pagamento
+                break;
+                
+            default:
+                // Se não for especificado, usa filtro padrão de pendentes
+                where[Op.or] = [
+                    { data_pagamento: '0000-00-00' },
+                    { data_pagamento: '' },
+                    { data_pagamento: null },
+                    { data_pagamento: '1899-12-30' },
+                    { data_pagamento: { [Op.lte]: '1900-01-01' } }
+                ];
+        }
+    } else {
+        // FILTRO PADRÃO: traz apenas pendentes quando não há filtro de situação
+        where[Op.or] = [
+            { data_pagamento: '0000-00-00' },
+            { data_pagamento: '' },
+            { data_pagamento: null },
+            { data_pagamento: '1899-12-30' },
+            { data_pagamento: { [Op.lte]: '1900-01-01' } }
+        ];
     }
 
-    if (req.query.valor_pago) {
-      where.valor_pago = req.query.valor_pago;
-    }
-
-    if (req.query.filial && req.query.filial !== "") {
-      where.filial = req.query.filial;
-    }
-
-    if (req.query.projeto && req.query.projeto !== "") {
-      where.id_projeto = req.query.projeto;
-    }
-
-    if (req.query.agrup_destino && req.query.agrup_destino !== "") {
-      where.agrup_destino = req.query.agrup_destino;
-    }
-
+    // FILTRO DE VENCIMENTO INICIAL E FINAL
     if (req.query.data_inicial || req.query.data_final) {
-      where.vencimento = {};
-      if (req.query.data_inicial && req.query.data_inicial !== "") {
-        where.vencimento[Op.gte] = req.query.data_inicial;
-      }
-      if (req.query.data_final && req.query.data_final !== "") {
-        where.vencimento[Op.lte] = req.query.data_final;
-      }
+        where.vencimento = {};
+        if (req.query.data_inicial && req.query.data_inicial !== "") {
+            where.vencimento[Op.gte] = req.query.data_inicial;
+        }
+        if (req.query.data_final && req.query.data_final !== "") {
+            where.vencimento[Op.lte] = req.query.data_final;
+        }
+    }
+    
+    // OUTROS FILTROS EXISTENTES
+    if (req.query.filial && req.query.filial !== "") {
+        where.filial = req.query.filial;
+    }
+    if (req.query.projeto && req.query.projeto !== "") {
+        where.id_projeto = req.query.projeto;
+    }
+    if (req.query.agrup_destino && req.query.agrup_destino !== "") {
+        where.agrup_destino = req.query.agrup_destino;
     }
 
     if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
@@ -148,7 +225,6 @@ module.exports.index = async function (req, res) {
 
 module.exports.read = async function (req, res) {
   try {
-    // 1. Busca a conta a pagar
     const contas_pagar = await ContasPagar.findOne({
       where: { codigo: helper.verificarDecodificarPk(req.params.id) },
     });
@@ -159,19 +235,70 @@ module.exports.read = async function (req, res) {
         .json({ message: "Contas a Pagar não encontrado." });
     }
 
-    // 2. Busca o fornecedor separadamente
-    const fornecedor = await Fornecedor.findOne({
-      where: { codigo: contas_pagar.fornecedor },
-    });
+    // Converter o histórico de Buffer para string
+    const contasPagarFormatado = contas_pagar.toJSON();
+    
+    if (contasPagarFormatado.historico) {
+      if (contasPagarFormatado.historico.type === 'Buffer' && Array.isArray(contasPagarFormatado.historico.data)) {
+        contasPagarFormatado.historico = Buffer.from(contasPagarFormatado.historico.data).toString('utf8');
+      } else if (Buffer.isBuffer(contasPagarFormatado.historico)) {
+        contasPagarFormatado.historico = contasPagarFormatado.historico.toString('utf8');
+      }
+    }
 
-    // 3. Combina os resultados
-    const consta_pagarCompleto = {
-      ...contas_pagar.toJSON(),
+    let filial = null;
+    if (contas_pagar.filial) {
+      filial = await Filial.findOne({ where: { codigo: contas_pagar.filial } });
+    }
+
+    let fornecedor = null;
+    if (contas_pagar.fornecedor) {
+      fornecedor = await Fornecedor.findOne({ where: { codigo: contas_pagar.fornecedor } });
+    }
+
+    let serie = null;
+    if (contas_pagar.serie) {
+      serie = await Serie.findOne({ where: { codigo: contas_pagar.serie } });
+    }
+
+    let tipo_pagamento = null;
+    if (contas_pagar.tipo_pagamento) {
+      tipo_pagamento = await TipoReceb.findOne({ where: { codigo: contas_pagar.tipo_pagamento } });
+    }
+
+    let plano_financeiro = null;
+    if (contas_pagar.centro_custo) {
+      plano_financeiro = await PlanoFinanceiro.findOne({ where: { codigo: contas_pagar.centro_custo } });
+    }
+
+    let centro_custo = null;
+    if (contas_pagar.depart) {
+      centro_custo = await CentroCusto.findOne({ where: { codigo: contas_pagar.depart } });
+    }
+
+    let id_projeto = null;
+    if (contas_pagar.id_projeto) {
+      id_projeto = await Projeto.findOne({ where: { id_projeto: contas_pagar.id_projeto } });
+    }
+
+    let comprador = null;
+    if (contas_pagar.comprador) {
+      comprador = await Colaborador.findOne({ where: { codigo: contas_pagar.comprador }})
+    }
+
+    const contas_pagarCompleto = {
+      ...contasPagarFormatado,
+      filial: filial ? filial.toJSON() : null,
       fornecedor: fornecedor ? fornecedor.toJSON() : null,
+      comprador: comprador ? comprador.toJSON() : null,
+      serie: serie ? serie.toJSON() : null,
+      tipo_pagamento: tipo_pagamento ? tipo_pagamento.toJSON() : null,
+      plano_financeiro: plano_financeiro ? plano_financeiro.toJSON() : null,
+      centro_custo: centro_custo ? centro_custo.toJSON() : null,
+      id_projeto: id_projeto ? id_projeto.toJSON() : null,
     };
 
-    res.json(consta_pagarCompleto);
-    console.log(consta_pagarCompleto);
+    res.json(contas_pagarCompleto);
   } catch (error) {
     console.error("Erro ao buscar Contas Pagar:", error);
     res.status(500).json({ error: "Erro interno no servidor" });

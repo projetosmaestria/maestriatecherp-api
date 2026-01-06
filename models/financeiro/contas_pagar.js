@@ -45,9 +45,8 @@ const ContasPagar = database.define("ct_pagar", {
     field: "VENCIMENTO",
   },
   historico: {
-    type: Sequelize.STRING,
+    type: Sequelize.BLOB('long'),
     allowNull: true,
-    default: "",
     field: "HISTORICO",
   },
   centro_custo: {
