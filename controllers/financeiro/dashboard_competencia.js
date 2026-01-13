@@ -2,8 +2,18 @@ const { QueryTypes, Op } = require("sequelize");
 const db_principal = require("../../databases/sq_principal");
 const db_financeiro = require("../../databases/sq_financeiro");
 
+function getSchemas() {
+  return {
+    financeiro: db_financeiro.config.database,
+    principal: db_principal.config.database
+  };
+}
+
 module.exports.index = async function (req, res) {
   try {
+
+    const schemas = getSchemas();
+
     const { filial, projeto, mes, ano, todos_planos, competencia_pagamento } = req.query;
     if (!mes || !ano) {
       return res.status(400).json({
@@ -82,10 +92,10 @@ module.exports.index = async function (req, res) {
                 if(ra.VALOR > 0, ra.VALOR, P.VALOR) as VALOR,
                 if(ra.PERCENTUAL > 0, ra.PERCENTUAL,0) as PERCENTUAL,
                 If(ra.ID > 0, ra.ID, 0) as ID_RATEIO,
-                if(ra.ID > 0, (select sum(mv.VALOR) from aguia_financeiro.mv_conta_rateio mv where mv.RATEIO_ID = ra.ID), P.VALOR_PAGO) as VALOR_PAGO
-            From aguia_financeiro.ct_pagar P
-                left outer join aguia_financeiro.ct_rateio ra on ra.PAGAR_ID = P.CODIGO
-                Left Outer Join aguia_principal.plano_financeiro As PC On PC.CODIGO = if(ra.ID is not null, ra.PLANO_ID, P.CENTRO_CUSTO)
+                if(ra.ID > 0, (select sum(mv.VALOR) from mv_conta_rateio mv where mv.RATEIO_ID = ra.ID), P.VALOR_PAGO) as VALOR_PAGO
+            From ct_pagar P
+                left outer join ct_rateio ra on ra.PAGAR_ID = P.CODIGO
+                Left Outer Join ${schemas.principal}.plano_financeiro As PC On PC.CODIGO = if(ra.ID is not null, ra.PLANO_ID, P.CENTRO_CUSTO)
             Where P.CODIGO <> 0
                 and ((P.AGRUP_DESTINO Is Null) Or (P.AGRUP_DESTINO = 0))
                 And (if(ra.ID is not null, ra.PLANO_ID, P.CENTRO_CUSTO) IN (:planoIds))
@@ -126,10 +136,10 @@ module.exports.index = async function (req, res) {
                 if(ra.PERCENTUAL > 0, ra.PERCENTUAL,0) as PERCENTUAL,
                 If(ra.ID > 0, ra.ID, 0) as ID_RATEIO,
                 if(ra.VALOR > 0, mv.VALOR, P.VALOR_PAGO) as VALOR_PAGO
-            From aguia_financeiro.ct_receb P
-                left outer join aguia_financeiro.ct_rateio ra on ra.RECEBER_ID = P.CODIGO
-                left outer join aguia_financeiro.mv_conta_rateio mv on mv.RATEIO_ID = ra.ID
-                Left Outer Join aguia_principal.plano_financeiro As PC On PC.CODIGO = if(ra.ID is not null, ra.PLANO_ID, P.CENTRO_CUSTO)
+            From ct_receb P
+                left outer join ct_rateio ra on ra.RECEBER_ID = P.CODIGO
+                left outer join mv_conta_rateio mv on mv.RATEIO_ID = ra.ID
+                Left Outer Join ${schemas.principal}.plano_financeiro As PC On PC.CODIGO = if(ra.ID is not null, ra.PLANO_ID, P.CENTRO_CUSTO)
             Where P.CODIGO <> 0
                 and ((P.AGRUP_DESTINO Is Null) Or (P.AGRUP_DESTINO = 0))
                 And (if(ra.ID is not null, ra.PLANO_ID, P.CENTRO_CUSTO) IN (:planoIds))

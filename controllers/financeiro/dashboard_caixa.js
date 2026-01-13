@@ -18,7 +18,7 @@ module.exports.index = async function (req, res) {
     // Buscar contas para o filtro
     const contasQuery = `
       SELECT DISTINCT CODIGO 
-      FROM aguia_financeiro.ct_mvto 
+      FROM ct_mvto 
       WHERE CODIGO IS NOT NULL
     `;
     const contasResult = await db_financeiro.query(contasQuery, {
@@ -27,7 +27,7 @@ module.exports.index = async function (req, res) {
     const contas = contasResult.map((item) => item.CODIGO);
 
 
-    // MODIFICAÇÃO AQUI: Condicional para o filtro TOTAL_RESULT
+    //Condicional para o filtro TOTAL_RESULT
     let planosQuery = `
       SELECT PL.CODIGO, PL.COD_CONTABIL, PL.NOME, PL.TIPO, PL.RECEITA_DESPESA
       FROM plano_financeiro PL
@@ -66,11 +66,11 @@ module.exports.index = async function (req, res) {
       SELECT
         if(ra.ID is not null, ra.PLANO_ID, cp.CENTRO_CUSTO) as PLANO_CODIGO,
         SUM(if(ra.VALOR > 0, ra.VALOR, MV.VALOR)) As VALOR
-      From aguia_financeiro.mv_conta As MV
-        left outer join aguia_financeiro.mv_conta_rateio mra on mra.MV_CONTA_ID = MV.CODIGO
-        left outer join aguia_financeiro.ct_rateio ra on ra.ID = mra.RATEIO_ID
-        left join aguia_financeiro.contas_mvtos cm on cm.MVTO_CONTA = MV.CODIGO
-        left join aguia_financeiro.ct_pagar cp on cp.CODIGO = cm.CT_PAGAR_RECEB and cm.PAGAR_RECEB = "P" 
+      From mv_conta As MV
+        left outer join mv_conta_rateio mra on mra.MV_CONTA_ID = MV.CODIGO
+        left outer join ct_rateio ra on ra.ID = mra.RATEIO_ID
+        left join contas_mvtos cm on cm.MVTO_CONTA = MV.CODIGO
+        left join ct_pagar cp on cp.CODIGO = cm.CT_PAGAR_RECEB and cm.PAGAR_RECEB = "P" 
       Where MV.CODIGO <> 0 
         And (if(ra.ID is not null, ra.PLANO_ID, cp.CENTRO_CUSTO) IN (:planoIds))
         And MV.CONTA IN (:contas)
@@ -108,11 +108,11 @@ module.exports.index = async function (req, res) {
         If(MV.CREDITO_DEBITO = "C", 
         (if(ra.VALOR > 0, ra.VALOR, MV.VALOR)), 0) As CREDITO,
         if(ra.ID is not null, ra.PLANO_ID, CR.CENTRO_CUSTO) as PP_PLANO
-      From aguia_financeiro.mv_conta As MV  
-        left outer join aguia_financeiro.mv_conta_rateio mra on mra.MV_CONTA_ID = MV.CODIGO  
-        left outer join aguia_financeiro.ct_rateio ra on ra.ID = mra.RATEIO_ID  
-        left join aguia_financeiro.contas_mvtos cm on cm.MVTO_CONTA = MV.CODIGO  
-        left join aguia_financeiro.ct_receb cr on cr.CODIGO = cm.CT_PAGAR_RECEB and cm.PAGAR_RECEB = "R" 
+      From mv_conta As MV  
+        left outer join mv_conta_rateio mra on mra.MV_CONTA_ID = MV.CODIGO  
+        left outer join ct_rateio ra on ra.ID = mra.RATEIO_ID  
+        left join contas_mvtos cm on cm.MVTO_CONTA = MV.CODIGO  
+        left join ct_receb cr on cr.CODIGO = cm.CT_PAGAR_RECEB and cm.PAGAR_RECEB = "R" 
       Where MV.CODIGO <> 0  
         And (if(ra.ID is not null, ra.PLANO_ID, CR.CENTRO_CUSTO) IN (:planoIds))
         And MV.CONTA IN (:contas)
