@@ -1,0 +1,363 @@
+const { QueryTypes, Op, Sequelize } = require("sequelize");
+const db_principal = require("../../databases/sq_principal");
+const db_financeiro = require("../../databases/sq_financeiro");
+const db_publico = require("../../databases/sq_publico");
+
+function getSchemas() {
+    return {
+        financeiro: db_financeiro.config.database,
+        publico: db_publico.config.database,
+        principal: db_principal.config.database
+    };
+}
+
+module.exports.index = async function (req, res) {
+    try {
+        const schemas = getSchemas();
+
+        const {
+            qtxt = '',
+            data_inicial = '',
+            data_final = '',
+            conciliado = 'N',
+            origem = 'todas',
+            tipo = '',
+            conta_id = '',
+            offset = 0,
+            limit = 10,
+            ordem = '[]'
+        } = req.query;
+
+        let orderClause = 'GROUP BY MC.CODIGO ORDER BY MC.DATA_MVTO DESC, MC.CODIGO DESC';
+
+        if (ordem !== '[]') {
+            try {
+                const orderArray = JSON.parse(ordem);
+                if (orderArray.length > 0) {
+                    const { campo, ordem } = orderArray[0];
+                    orderClause = `ORDER BY ${campo} ${ordem}`;
+                }
+            } catch (e) {
+                console.error("Erro ao parsear ordenação:", e);
+            }
+        }
+
+        let whereConditions = ['MC.CODIGO <> 0'];
+        let replacements = {};
+
+        if (qtxt) {
+            whereConditions.push(`
+                (
+                    MC.CODIGO LIKE :qtxt OR
+                    COALESCE(CR.DOCUMENTO, CP.DOCUMENTO, '') LIKE :qtxt OR
+                    CC.NOME LIKE :qtxt OR
+                    CF.RAZAO_SOCIAL LIKE :qtxt OR
+                    CM.NOME LIKE :qtxt
+                )
+            `);
+            replacements.qtxt = `%${qtxt}%`;
+        }
+
+        if (data_inicial) {
+            whereConditions.push('MC.DATA_CONCILIACAO >= :data_inicial');
+            replacements.data_inicial = data_inicial;
+        }
+
+        if (data_final) {
+            whereConditions.push('MC.DATA_CONCILIACAO <= :data_final');
+            replacements.data_final = data_final;
+        }
+
+        if (conciliado === 'S') {
+            whereConditions.push(`
+                MC.DATA_CONCILIACAO IS NOT NULL 
+                AND MC.DATA_CONCILIACAO NOT IN ("0000-00-00", "1899-12-30")
+                AND MC.CONCILIADO = "S"
+            `);
+        } else {
+            whereConditions.push(`
+                MC.DATA_CONCILIACAO IS NULL 
+                OR MC.DATA_CONCILIACAO IN ("0000-00-00", "1899-12-30")
+                OR MC.CONCILIADO = "N"
+            `);
+        }
+
+        if (origem === 'R') {
+            whereConditions.push('CTM.PAGAR_RECEB = "R"');
+        } else if (origem === 'P') {
+            whereConditions.push('CTM.PAGAR_RECEB = "P"');
+        }
+
+        if (tipo === 'C') {
+            whereConditions.push('MC.CREDITO_DEBITO = "C"');
+        } else if (tipo === 'R') {
+            whereConditions.push('MC.CREDITO_DEBITO = "D"');
+        }
+
+        if (conta_id) {
+            whereConditions.push('MC.CONTA = :conta_id');
+            replacements.conta_id = conta_id;
+        }
+
+        const whereClause = whereConditions.join(' AND ');
+
+        const countQuery = `
+            SELECT COUNT(*) AS total
+            FROM ${schemas.financeiro}.mv_conta MC
+            LEFT JOIN ${schemas.financeiro}.ct_mvto CM ON CM.CODIGO = MC.CONTA
+            LEFT JOIN ${schemas.financeiro}.contas_mvtos CTM ON CTM.MVTO_CONTA = MC.CODIGO
+            LEFT JOIN ${schemas.financeiro}.ct_receb CR ON CR.CODIGO = CTM.CT_PAGAR_RECEB
+            LEFT JOIN ${schemas.financeiro}.ct_pagar CP ON CP.CODIGO = CTM.CT_PAGAR_RECEB
+            LEFT JOIN ${schemas.publico}.cad_extratobanco_linhas Extrato ON Extrato.MV_Conta_ID = MC.CODIGO
+            LEFT JOIN ${schemas.publico}.cad_clie CC ON CC.CODIGO = CR.CLIENTE
+            LEFT JOIN ${schemas.publico}.cad_forn CF ON CF.CODIGO = CP.FORNECEDOR
+            LEFT JOIN ${schemas.principal}.plano_financeiro C ON C.CODIGO = MC.CENTRO_CUSTO
+            LEFT JOIN ${schemas.principal}.centro_custo U ON U.CODIGO = MC.LIG_ID_CENTROCUSTO
+            WHERE ${whereClause}
+        `;
+
+        const [{ total }] = await db_financeiro.query(countQuery, {
+            type: QueryTypes.SELECT,
+            replacements
+        });
+
+        const dataQuery = `
+            SELECT 
+                MC.CODIGO,
+                MC.*,
+                CM.NOME AS N_CONTA,
+                CONCAT(MC.CENTRO_CUSTO, " / ", C.NOME) AS N_PLANO,
+                CONCAT(MC.LIG_ID_CENTROCUSTO, " / ", U.NOME) AS N_CENTROCUSTO,
+                IF(MC.CREDITO_DEBITO = "C", MC.VALOR, 0) AS CREDITO,
+                IF(MC.CREDITO_DEBITO = "D", MC.VALOR, 0) AS DEBITO,
+                DATE_FORMAT(MC.DATA_MVTO, "%Y-%m-%d") AS DATA_MVTO,
+                IF(
+                    MC.DATA_CONCILIACAO IS NULL 
+                    OR MC.DATA_CONCILIACAO IN ("0000-00-00", "1899-12-30"),
+                    NULL,
+                    DATE_FORMAT(MC.DATA_CONCILIACAO, "%d/%m/%Y")
+                ) AS CONCILIACAO_FORMATADA,
+                CASE CTM.PAGAR_RECEB
+                    WHEN "R" THEN "RECEBIMENTO"
+                    WHEN "P" THEN "PAGAMENTO"
+                    ELSE "LANÇAMENTO DIRETO"
+                END AS N_PAGAR_RECEBER,
+                CASE 
+                    WHEN CTM.PAGAR_RECEB = "P" THEN CP.DOCUMENTO
+                    WHEN CTM.PAGAR_RECEB = "R" THEN CR.DOCUMENTO
+                    ELSE ""
+                END AS DOCUMENTO,
+                IF(
+                    MC.LANCAMENTO_DIRETO <> "S",
+                    IF(
+                        CTM.PAGAR_RECEB = "R",
+                        CONCAT(CC.CODIGO, " / ", CC.NOME),
+                        CONCAT(CF.CODIGO, " / ", CF.RAZAO_SOCIAL)
+                    ),
+                    "LANÇAMENTO DIRETO"
+                ) AS N_CLI_FOR
+            FROM ${schemas.financeiro}.mv_conta MC
+            LEFT JOIN ${schemas.financeiro}.ct_mvto CM ON CM.CODIGO = MC.CONTA
+            LEFT JOIN ${schemas.financeiro}.contas_mvtos CTM ON CTM.MVTO_CONTA = MC.CODIGO
+            LEFT JOIN ${schemas.financeiro}.ct_receb CR ON CR.CODIGO = CTM.CT_PAGAR_RECEB
+            LEFT JOIN ${schemas.financeiro}.ct_pagar CP ON CP.CODIGO = CTM.CT_PAGAR_RECEB
+            LEFT JOIN ${schemas.publico}.cad_clie CC ON CC.CODIGO = CR.CLIENTE
+            LEFT JOIN ${schemas.publico}.cad_forn CF ON CF.CODIGO = CP.FORNECEDOR
+            LEFT JOIN ${schemas.principal}.plano_financeiro C ON C.CODIGO = MC.CENTRO_CUSTO
+            LEFT JOIN ${schemas.principal}.centro_custo U ON U.CODIGO = MC.LIG_ID_CENTROCUSTO
+            WHERE ${whereClause}
+            ${orderClause}
+            LIMIT :offset, :limit
+        `;
+
+        replacements.offset = Number(offset);
+        replacements.limit = Number(limit);
+
+        const data = await db_financeiro.query(dataQuery, {
+            type: QueryTypes.SELECT,
+            replacements
+        });
+
+        res.json({
+            success: true,
+            total,
+            data
+        });
+
+    } catch (error) {
+        console.error("Erro na conciliação:", error);
+        res.status(500).json({
+            success: false,
+            message: "Erro ao buscar conciliações",
+            error: error.message
+        });
+    }
+};
+
+module.exports.conciliar = async function (req, res) { 
+    
+    try {
+        // Como sua api_put monta: /conciliacoes/conciliar57859
+        // O ID está na própria URL, não como parâmetro :id
+        const url = req.originalUrl;
+        const endpoint = '/conciliacoes/conciliar';
+        
+        // Extrair o ID da URL
+        let id = '';
+        if (url.includes(endpoint)) {
+            id = url.replace(endpoint, '').replace('/api', '');
+        }
+        
+        // Limpar qualquer barra ou parâmetro extra
+        id = id.replace('/', '').split('?')[0];
+        
+        const { data_conciliacao, conciliacao } = req.body;
+
+        // Validar
+        if (!id || id === '') {
+            return res.status(400).json({
+                success: false,
+                message: 'ID não encontrado na URL',
+                url: url,
+                endpoint: endpoint
+            });
+        }
+
+        if (!data_conciliacao) {
+            return res.status(400).json({
+                success: false,
+                message: 'Data de conciliação é obrigatória'
+            });
+        }
+
+        // Converter data
+        const dataFormatada = new Date(data_conciliacao).toISOString().split('T')[0];
+        const conciliacaoValue = conciliacao || 'S';
+
+        // Query para atualizar
+        const updateQuery = `
+            UPDATE mv_conta 
+            SET 
+                DATA_CONCILIACAO = :dataFormatada,
+                CONCILIADO = :conciliacaoValue
+            WHERE CODIGO = :id
+        `;
+
+        await db_financeiro.query(updateQuery, {
+            type: QueryTypes.UPDATE,
+            replacements: {
+                id: id,
+                dataFormatada: dataFormatada,
+                conciliacaoValue: conciliacaoValue
+            }
+        });
+
+        // Verificar se foi atualizado
+        const checkQuery = `SELECT ROW_COUNT() as affectedRows`;
+        const checkResult = await db_financeiro.query(checkQuery, {
+            type: QueryTypes.SELECT
+        });
+
+        const affectedRows = checkResult[0].affectedRows;
+
+        if (affectedRows > 0) {
+            res.json({
+                success: true,
+                message: `Registro ${id} conciliado com sucesso`,
+                affectedRows: affectedRows
+            });
+        } else {
+            res.status(404).json({
+                success: false,
+                message: `Registro ${id} não encontrado`
+            });
+        }
+
+    } catch (error) {
+        console.error('Erro ao conciliar registro:', error);
+        res.status(500).json({
+            success: false,
+            message: "Erro ao conciliar registro",
+            error: error.message,
+        });
+    }
+};
+
+module.exports.desconciliar = async function (req, res) { 
+    
+    try {
+        // Extrair o ID da URL
+        const url = req.originalUrl;
+        const endpoint = '/conciliacoes/desconciliar';
+        
+        let id = '';
+        if (url.includes(endpoint)) {
+            id = url.replace(endpoint, '').replace('/api', '');
+        }
+        
+        // Limpar qualquer barra ou parâmetro extra
+        id = id.replace('/', '').split('?')[0];
+        
+        const { desconciliar } = req.body;
+
+        // Validar
+        if (!id || id === '') {
+            return res.status(400).json({
+                success: false,
+                message: 'ID não encontrado na URL'
+            });
+        }
+
+        // Para desconciliação, setar data para '0000-00-00' e conciliado = 'N'
+        const dataFormatada = '0000-00-00'; // Formato MySQL para data vazia
+        const conciliacaoValue = 'N';
+
+
+        // Query para atualizar com '0000-00-00'
+        const updateQuery = `
+            UPDATE mv_conta 
+            SET 
+                DATA_CONCILIACAO = :dataFormatada,
+                CONCILIADO = :conciliacaoValue
+            WHERE CODIGO = :id
+        `;
+
+        const result = await db_financeiro.query(updateQuery, {
+            type: QueryTypes.UPDATE,
+            replacements: {
+                id: id,
+                dataFormatada: dataFormatada,
+                conciliacaoValue: conciliacaoValue
+            }
+        });
+
+        // Verificar se foi atualizado
+        const checkQuery = `SELECT ROW_COUNT() as affectedRows`;
+        const checkResult = await db_financeiro.query(checkQuery, {
+            type: QueryTypes.SELECT
+        });
+
+        const affectedRows = checkResult[0].affectedRows;
+
+        if (affectedRows > 0) {
+            res.json({
+                success: true,
+                message: `Registro ${id} desconciliado com sucesso`,
+                affectedRows: affectedRows
+            });
+        } else {
+            res.status(404).json({
+                success: false,
+                message: `Registro ${id} não encontrado`
+            });
+        }
+
+    } catch (error) {
+        console.error('Erro ao desconciliar registro:', error);
+        res.status(500).json({
+            success: false,
+            message: "Erro ao desconciliar registro",
+            error: error.message,
+        });
+    }
+};
