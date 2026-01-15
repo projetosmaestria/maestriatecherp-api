@@ -172,6 +172,20 @@ module.exports.index = async function (req, res) {
             where.ativa = req.query.ativa;
         }
 
+        if (req.query.tipo_conta && req.query.tipo_conta !== "") {
+            let tiposConta = req.query.tipo_conta;
+            // Se for string, pode ser single value ou múltiplos separados por vírgula
+            if (typeof tiposConta === 'string') {
+                tiposConta = tiposConta.split(',');
+            }
+            
+            if (tiposConta.length === 1) {
+                where.tipo_conta = tiposConta[0];
+            } else {
+                where.tipo_conta = { [Op.in]: tiposConta };
+            }
+        }
+
         // Interpretação do parâmetro tipo_conta__nin
         if (req.query.tipo_conta__nin) {
             let tipoContaNin = req.query.tipo_conta__nin;

@@ -25,17 +25,18 @@ module.exports.index = async function (req, res) {
             conta_id = '',
             offset = 0,
             limit = 10,
-            ordem = '[]'
+            ordem = '[]',
+            calcular_saldo_anterior = 'N'
         } = req.query;
 
-        let orderClause = 'GROUP BY MC.CODIGO ORDER BY MC.DATA_MVTO DESC, MC.CODIGO DESC';
+        let orderClause = 'GROUP BY MC.CODIGO ORDER BY MC.DATA_CONCILIACAO ASC, MC.DATA_MVTO ASC, MC.CODIGO ASC';
 
         if (ordem !== '[]') {
             try {
                 const orderArray = JSON.parse(ordem);
                 if (orderArray.length > 0) {
                     const { campo, ordem } = orderArray[0];
-                    orderClause = `ORDER BY ${campo} ${ordem}`;
+                    orderClause = `GROUP BY MC.CODIGO ORDER BY ${campo} ${ordem}`;
                 }
             } catch (e) {
                 console.error("Erro ao parsear ordenação:", e);
@@ -45,6 +46,101 @@ module.exports.index = async function (req, res) {
         let whereConditions = ['MC.CODIGO <> 0'];
         let replacements = {};
 
+        // Processar contas selecionadas
+        let contaIds = [];
+        if (conta_id) {
+            contaIds = conta_id.split(',').map(id => id.trim()).filter(id => id !== '');
+            if (contaIds.length > 0) {
+                // Para consulta preparada, precisamos criar placeholders dinâmicos
+                const placeholders = contaIds.map((_, index) => `:contaId${index}`).join(', ');
+                whereConditions.push(`MC.CONTA IN (${placeholders})`);
+                
+                // Adicionar cada valor aos replacements
+                contaIds.forEach((id, index) => {
+                    replacements[`contaId${index}`] = id;
+                });
+            }
+        }
+
+        // Cálculo do saldo anterior - APENAS para registros conciliados
+        let saldoAnterior = 0;
+        
+        if (calcular_saldo_anterior === 'S' && conciliado === 'S') {
+            let saldoAnteriorConditions = ['MC.CODIGO <> 0'];
+            let saldoReplacements = {};
+            
+            // Condições para saldo anterior - incluir filtro de contas
+            if (contaIds.length > 0) {
+                const placeholders = contaIds.map((_, index) => `:saldoContaId${index}`).join(', ');
+                saldoAnteriorConditions.push(`MC.CONTA IN (${placeholders})`);
+                
+                contaIds.forEach((id, index) => {
+                    saldoReplacements[`saldoContaId${index}`] = id;
+                });
+            }
+            
+            if (origem === 'R') {
+                saldoAnteriorConditions.push('CTM.PAGAR_RECEB = "R"');
+            } else if (origem === 'P') {
+                saldoAnteriorConditions.push('CTM.PAGAR_RECEB = "P"');
+            }
+            
+            if (tipo === 'C') {
+                saldoAnteriorConditions.push('MC.CREDITO_DEBITO = "C"');
+            } else if (tipo === 'R') {
+                saldoAnteriorConditions.push('MC.CREDITO_DEBITO = "D"');
+            }
+            
+            // Sempre conciliado = 'S' para saldo anterior
+            saldoAnteriorConditions.push(`
+                MC.DATA_CONCILIACAO IS NOT NULL 
+                AND MC.DATA_CONCILIACAO NOT IN ("0000-00-00", "1899-12-30")
+                AND MC.CONCILIADO = "S"
+            `);
+            
+            // Se houver data_inicial, calcular saldo anterior até essa data
+            if (data_inicial) {
+                saldoAnteriorConditions.push('MC.DATA_CONCILIACAO < :data_inicial');
+                saldoReplacements.data_inicial = data_inicial;
+            }
+            
+            const saldoWhereClause = saldoAnteriorConditions.join(' AND ');
+            
+            const saldoQuery = `
+                SELECT 
+                    MC.CODIGO,
+                    MC.CREDITO_DEBITO,
+                    MC.VALOR
+                FROM ${schemas.financeiro}.mv_conta MC
+                LEFT JOIN ${schemas.financeiro}.ct_mvto CM ON CM.CODIGO = MC.CONTA
+                LEFT JOIN ${schemas.financeiro}.contas_mvtos CTM ON CTM.MVTO_CONTA = MC.CODIGO
+                LEFT JOIN ${schemas.financeiro}.ct_receb CR ON CR.CODIGO = CTM.CT_PAGAR_RECEB
+                LEFT JOIN ${schemas.financeiro}.ct_pagar CP ON CP.CODIGO = CTM.CT_PAGAR_RECEB
+                LEFT JOIN ${schemas.publico}.cad_clie CC ON CC.CODIGO = CR.CLIENTE
+                LEFT JOIN ${schemas.publico}.cad_forn CF ON CF.CODIGO = CP.FORNECEDOR
+                LEFT JOIN ${schemas.principal}.plano_financeiro C ON C.CODIGO = MC.CENTRO_CUSTO
+                LEFT JOIN ${schemas.principal}.centro_custo U ON U.CODIGO = MC.LIG_ID_CENTROCUSTO
+                WHERE ${saldoWhereClause}
+                GROUP BY MC.CODIGO
+                ORDER BY MC.DATA_CONCILIACAO ASC, MC.DATA_MVTO ASC, MC.CODIGO ASC
+            `;
+            
+            const registrosAnteriores = await db_financeiro.query(saldoQuery, {
+                type: QueryTypes.SELECT,
+                replacements: saldoReplacements
+            });
+            
+            registrosAnteriores.forEach(registro => {
+                const valor = parseFloat(registro.VALOR) || 0;
+                if (registro.CREDITO_DEBITO === 'C') {
+                    saldoAnterior += valor;
+                } else if (registro.CREDITO_DEBITO === 'D') {
+                    saldoAnterior -= valor;
+                }
+            });
+        }
+
+        // Condições principais da query - com parênteses corretos para conciliação
         if (qtxt) {
             whereConditions.push(`
                 (
@@ -68,19 +164,25 @@ module.exports.index = async function (req, res) {
             replacements.data_final = data_final;
         }
 
+        // CORREÇÃO: Adicionar parênteses para agrupar condições de conciliação
         if (conciliado === 'S') {
             whereConditions.push(`
-                MC.DATA_CONCILIACAO IS NOT NULL 
-                AND MC.DATA_CONCILIACAO NOT IN ("0000-00-00", "1899-12-30")
-                AND MC.CONCILIADO = "S"
+                (
+                    MC.DATA_CONCILIACAO IS NOT NULL 
+                    AND MC.DATA_CONCILIACAO NOT IN ("0000-00-00", "1899-12-30")
+                    AND MC.CONCILIADO = "S"
+                )
             `);
-        } else {
+        } else if (conciliado === 'N') {
             whereConditions.push(`
-                MC.DATA_CONCILIACAO IS NULL 
-                OR MC.DATA_CONCILIACAO IN ("0000-00-00", "1899-12-30")
-                OR MC.CONCILIADO = "N"
+                (
+                    MC.DATA_CONCILIACAO IS NULL 
+                    OR MC.DATA_CONCILIACAO IN ("0000-00-00", "1899-12-30")
+                    OR MC.CONCILIADO = "N"
+                )
             `);
         }
+        // Se conciliado for vazio ou "todos", não adiciona condição
 
         if (origem === 'R') {
             whereConditions.push('CTM.PAGAR_RECEB = "R"');
@@ -94,15 +196,10 @@ module.exports.index = async function (req, res) {
             whereConditions.push('MC.CREDITO_DEBITO = "D"');
         }
 
-        if (conta_id) {
-            whereConditions.push('MC.CONTA = :conta_id');
-            replacements.conta_id = conta_id;
-        }
-
         const whereClause = whereConditions.join(' AND ');
 
         const countQuery = `
-            SELECT COUNT(*) AS total
+            SELECT COUNT(DISTINCT MC.CODIGO) AS total
             FROM ${schemas.financeiro}.mv_conta MC
             LEFT JOIN ${schemas.financeiro}.ct_mvto CM ON CM.CODIGO = MC.CONTA
             LEFT JOIN ${schemas.financeiro}.contas_mvtos CTM ON CTM.MVTO_CONTA = MC.CODIGO
@@ -131,6 +228,7 @@ module.exports.index = async function (req, res) {
                 IF(MC.CREDITO_DEBITO = "C", MC.VALOR, 0) AS CREDITO,
                 IF(MC.CREDITO_DEBITO = "D", MC.VALOR, 0) AS DEBITO,
                 DATE_FORMAT(MC.DATA_MVTO, "%Y-%m-%d") AS DATA_MVTO,
+                DATE_FORMAT(MC.DATA_CONCILIACAO, "%Y-%m-%d") AS DATA_CONCILIACAO_FULL,
                 IF(
                     MC.DATA_CONCILIACAO IS NULL 
                     OR MC.DATA_CONCILIACAO IN ("0000-00-00", "1899-12-30"),
@@ -181,7 +279,8 @@ module.exports.index = async function (req, res) {
         res.json({
             success: true,
             total,
-            data
+            data,
+            saldo_anterior: calcular_saldo_anterior === 'S' ? saldoAnterior : 0
         });
 
     } catch (error) {
@@ -197,7 +296,6 @@ module.exports.index = async function (req, res) {
 module.exports.conciliar = async function (req, res) { 
     
     try {
-        // Como sua api_put monta: /conciliacoes/conciliar57859
         // O ID está na própria URL, não como parâmetro :id
         const url = req.originalUrl;
         const endpoint = '/conciliacoes/conciliar';
@@ -309,7 +407,7 @@ module.exports.desconciliar = async function (req, res) {
         }
 
         // Para desconciliação, setar data para '0000-00-00' e conciliado = 'N'
-        const dataFormatada = '0000-00-00'; // Formato MySQL para data vazia
+        const dataFormatada = '0000-00-00';
         const conciliacaoValue = 'N';
 
 
