@@ -2,6 +2,8 @@ const Op = require("sequelize").Op;
 const contasMovimento = require("../../models/financeiro/contas_movimento");
 const mvConta = require("../../models/financeiro/mv_conta");
 const helper = require("../../utils/helper.util");
+const Filial = require("../../models/parametro/empresa");
+const Banco = require("../../models/financeiro/banco");
 const { Sequelize } = require("sequelize");
 
 async function getSaldosAgrupados(contasIds, dataInicial, tipoContaNin) {
@@ -147,7 +149,6 @@ async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal, tipoConta
     return resultados;
 }
 
-
 module.exports.index = async function (req, res) {
     try {
         const offset = typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);
@@ -269,13 +270,20 @@ module.exports.read = async function (req, res) {
             return res.status(404).json({ message: "Contas Movimento não encontrado." });
         }
 
-        // Obtém saldo anterior (até o dia anterior à data atual)
+        // Obtém saldo anterior usando a função existente getSaldosAgrupados
         const dataAtual = new Date();
-        const { saldo: saldoAnterior } = await getSaldoAnterior(
-            conta.codigo, 
-            dataAtual.toISOString().split('T')[0]
+        const dataAtualStr = dataAtual.toISOString().split('T')[0];
+        
+        // Chama a função getSaldosAgrupados que já existe
+        const saldosAnteriores = await getSaldosAgrupados(
+            [conta.codigo], 
+            dataAtualStr, 
+            null
         );
+        
+        const saldoAnterior = saldosAnteriores[conta.codigo]?.saldo || 0;
 
+        // Resto do código permanece igual...
         // Busca movimentos do mês atual
         const primeiroDiaMes = new Date(dataAtual.getFullYear(), dataAtual.getMonth(), 1);
         const movimentosMesAtual = await mvConta.findAll({
@@ -301,11 +309,23 @@ module.exports.read = async function (req, res) {
             }
         });
 
+        let filial = null;
+        if (conta.filial) {
+        filial = await Filial.findOne({ where: { codigo: conta.filial } });
+        }
+
+        let banco = null
+        if (conta.banco) {
+            banco = await Banco.findOne({ where: { codigo: conta.banco }});
+        }
+
         // Calcula saldo atual
         const saldoAtual = saldoAnterior + totalEntradas - totalSaidas;
 
         const contaCompleta = {
             ...conta.toJSON(),
+            filial: filial ? filial.toJSON() : null,
+            banco: banco ? banco.toJSON() : null,
             movimentos: {
                 entradas: totalEntradas,
                 saidas: totalSaidas,

@@ -16,8 +16,6 @@ module.exports.getByExpedicao = async function(req, res) {
             });
         }
 
-        console.log('=== BUSCANDO FOTOS DA EXPEDIÇÃO ===', expedicaoId);
-
         // Buscar fotos pela expedicao_id (apenas metadados primeiro)
         const fotos = await FotosExped.findAll({
             where: { 
@@ -26,15 +24,12 @@ module.exports.getByExpedicao = async function(req, res) {
             order: [['codigo', 'DESC']]
         });
 
-        console.log(`Encontradas ${fotos.length} fotos no banco`);
-
         // Para cada foto, buscar a imagem em base64 (com tratamento de erro individual)
         const fotosComBase64 = [];
         
         for (let i = 0; i < fotos.length; i++) {
             const foto = fotos[i];
             try {
-                console.log(`Processando foto ${i + 1}/${fotos.length}: ${foto.nome_arquivo}`);
                 
                 const base64 = await buscarImagemBase64(foto.nome_arquivo);
                 
@@ -42,8 +37,6 @@ module.exports.getByExpedicao = async function(req, res) {
                     ...foto.toJSON(),
                     imagem_base64: base64
                 });
-                
-                console.log(`✓ Foto ${foto.nome_arquivo} carregada com sucesso`);
                 
             } catch (error) {
                 console.error(`✗ Erro ao carregar imagem ${foto.nome_arquivo}:`, error.message);
@@ -55,8 +48,6 @@ module.exports.getByExpedicao = async function(req, res) {
                 });
             }
         }
-
-        console.log(`Processamento concluído: ${fotosComBase64.length} fotos processadas`);
 
         res.json({
             success: true,
@@ -77,19 +68,10 @@ module.exports.getByExpedicao = async function(req, res) {
 
 async function salvarImagemNoSistema(imagemBase64, nomeArquivo, expedicaoId) {
     try {
-        console.log('=== SALVAR IMAGEM NO SISTEMA ===');
-        console.log('Expedição ID:', expedicaoId);
-        console.log('Nome do arquivo:', nomeArquivo);
-        console.log('Tamanho base64:', imagemBase64.length);
-
-        // BUSCA DA COLUNA FOTOS
-        console.log('=== BUSCANDO COLUNA FOTOS ===');
         const parametro = await Parametros.findOne({
             attributes: ['FOTOS'],
             raw: true
         });
-
-        console.log('Resultado da busca:', parametro);
 
         if (!parametro || !parametro.FOTOS) {
             console.error('=== ERRO: Coluna FOTOS não encontrada ou vazia ===');
@@ -99,7 +81,6 @@ async function salvarImagemNoSistema(imagemBase64, nomeArquivo, expedicaoId) {
         // CONVERSÃO DO CAMINHO - Se for Buffer, converter para string
         let caminhoBase;
         if (Buffer.isBuffer(parametro.FOTOS)) {
-            console.log('Convertendo Buffer para string...');
             caminhoBase = parametro.FOTOS.toString('utf8');
         } else {
             caminhoBase = parametro.FOTOS;
@@ -107,31 +88,23 @@ async function salvarImagemNoSistema(imagemBase64, nomeArquivo, expedicaoId) {
 
         // Limpar possíveis caracteres nulos ou espaços em branco
         caminhoBase = caminhoBase.replace(/\0/g, '').trim();
-        console.log('Caminho base:', caminhoBase);
 
         // VERIFICAR SE O CAMINHO EXISTE, SE NÃO, CRIAR
         try {
             await fs.access(caminhoBase);
-            console.log('Caminho base existe');
         } catch {
-            console.log('Caminho base não existe, criando...');
             await fs.mkdir(caminhoBase, { recursive: true });
         }
 
         // Caminho completo do arquivo (DIRETO NO CAMINHO BASE, SEM SUBPASTA)
         const caminhoCompleto = path.join(caminhoBase, nomeArquivo);
-        console.log('Caminho completo do arquivo:', caminhoCompleto);
 
         // Remover o prefixo data:image/...;base64, se existir
         const base64Data = imagemBase64.replace(/^data:image\/\w+;base64,/, '');
-        console.log('Base64 limpo - tamanho:', base64Data.length);
         
         // Converter base64 para buffer
         const imageBuffer = Buffer.from(base64Data, 'base64');
-        console.log('Buffer criado - tamanho:', imageBuffer.length, 'bytes');
 
-        // Salvar arquivo
-        console.log('=== SALVANDO ARQUIVO NO DISCO ===');
         await fs.writeFile(caminhoCompleto, imageBuffer);
         console.log('=== ARQUIVO SALVO COM SUCESSO ===');
 
@@ -145,9 +118,6 @@ async function salvarImagemNoSistema(imagemBase64, nomeArquivo, expedicaoId) {
 // Função para buscar imagem e converter para base64
 async function buscarImagemBase64(nomeArquivo) {
     try {
-        console.log('=== BUSCANDO IMAGEM PARA BASE64 ===');
-        console.log('Nome do arquivo:', nomeArquivo);
-
         // BUSCA DA COLUNA FOTOS
         const parametro = await Parametros.findOne({
             attributes: ['FOTOS'],
@@ -168,11 +138,9 @@ async function buscarImagemBase64(nomeArquivo) {
 
         // Limpar caminho
         caminhoBase = caminhoBase.replace(/\0/g, '').trim();
-        console.log('Caminho base:', caminhoBase);
 
         // Caminho completo do arquivo
         const caminhoImagem = path.join(caminhoBase, nomeArquivo);
-        console.log('Caminho da imagem:', caminhoImagem);
 
         // Verificar se o arquivo existe
         try {
@@ -183,7 +151,6 @@ async function buscarImagemBase64(nomeArquivo) {
 
         // Ler o arquivo
         const imagemBuffer = await fs.readFile(caminhoImagem);
-        console.log('Imagem lida - tamanho:', imagemBuffer.length, 'bytes');
 
         // Determinar o tipo MIME baseado na extensão do arquivo
         const extensao = path.extname(nomeArquivo).toLowerCase();
@@ -197,13 +164,11 @@ async function buscarImagemBase64(nomeArquivo) {
         };
 
         const tipoMime = tiposMime[extensao] || 'image/jpeg';
-        console.log('Tipo MIME:', tipoMime);
 
         // Converter para base64
         const base64 = imagemBuffer.toString('base64');
         const base64String = `data:${tipoMime};base64,${base64}`;
 
-        console.log('Base64 gerado - tamanho:', base64String.length, 'caracteres');
         return base64String;
 
     } catch (error) {
@@ -214,18 +179,12 @@ async function buscarImagemBase64(nomeArquivo) {
 
 module.exports.getImagem = async function(req, res) {
     try {
-        console.log('=== BUSCANDO IMAGEM ===');
-        console.log('Parâmetros:', req.params);
         const { expedicao_id, nome_arquivo } = req.params;
 
-        // BUSCA CORRIGIDA - buscar diretamente a coluna FOTOS
-        console.log('=== BUSCANDO COLUNA FOTOS ===');
         const parametro = await Parametros.findOne({
             attributes: ['FOTOS'],
             raw: true
         });
-
-        console.log('Resultado da busca:', parametro);
 
         if (!parametro || !parametro.FOTOS) {
             console.error('=== ERRO: Coluna FOTOS não encontrada ===');
@@ -238,25 +197,19 @@ module.exports.getImagem = async function(req, res) {
         // CONVERSÃO DO CAMINHO - Se for Buffer, converter para string
         let caminhoBase;
         if (Buffer.isBuffer(parametro.FOTOS)) {
-            console.log('Convertendo Buffer para string...');
             caminhoBase = parametro.FOTOS.toString('utf8');
-            console.log('Caminho convertido:', caminhoBase);
         } else {
             caminhoBase = parametro.FOTOS;
-            console.log('Caminho já é string:', caminhoBase);
         }
 
         // Limpar possíveis caracteres nulos
         caminhoBase = caminhoBase.replace(/\0/g, '').trim();
-        console.log('Caminho base limpo:', caminhoBase);
 
         const caminhoImagem = path.join(caminhoBase, `expedicao_${expedicao_id}`, nome_arquivo);
-        console.log('Caminho completo da imagem:', caminhoImagem);
 
         // Verificar se o arquivo existe
         try {
             await fs.access(caminhoImagem);
-            console.log('Arquivo encontrado no sistema de arquivos');
         } catch {
             console.error('Arquivo não encontrado:', caminhoImagem);
             return res.status(404).json({
@@ -277,11 +230,9 @@ module.exports.getImagem = async function(req, res) {
         };
 
         const tipoMime = tiposMime[extensao] || 'image/jpeg';
-        console.log('Tipo MIME detectado:', tipoMime);
 
         // Ler e enviar a imagem
         const imagemBuffer = await fs.readFile(caminhoImagem);
-        console.log('Imagem lida - tamanho:', imagemBuffer.length, 'bytes');
         
         res.set('Content-Type', tipoMime);
         res.send(imagemBuffer);
