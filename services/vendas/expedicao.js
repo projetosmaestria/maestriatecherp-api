@@ -10,57 +10,135 @@ const Cliente = require('../../models/geral/cliente')
 const ProdNotas = require("../../models/vendas/prod_notas")
 const ProdutosInfo = require("../../models/compra/produto")
 
+// No arquivo ExpedicaoService.js
 module.exports.list = async params => {
-    let expedicoes = await Expedicao.findAll({ where: { responsavel: params.userId }})
-    
-    for(let i = 0; i < expedicoes.length; i++){
-        expedicoes[i] = expedicoes[i].dataValues
-        
-        // Buscar nome da transportadora
-        if(expedicoes[i].transportadora) {
-            let transportadoraInfo = await Transportadora.findOne({ 
-                where: { codigo: expedicoes[i].transportadora } 
-            })
-            if(transportadoraInfo) {
-                expedicoes[i].transportadora = transportadoraInfo.nome_fantasia
+    try {
+        // Criar condições base
+        let conditions = {
+            responsavel: params.userId
+        };
+
+        // Adicionar filtro de situação se existir
+        if (params.situacao && params.situacao.trim() !== '') {
+            conditions.situacao = params.situacao;
+        }
+        // Se situacao for vazio, busca todas (sem filtro de situação)
+
+        // Adicionar filtro de data inicial
+        if (params.data_inicial && params.data_inicial.trim() !== '') {
+            conditions.data_hora_cadastro = conditions.data_hora_cadastro || {};
+            conditions.data_hora_cadastro['$gte'] = new Date(params.data_inicial + ' 00:00:00');
+        }
+
+        // Adicionar filtro de data final
+        if (params.data_final && params.data_final.trim() !== '') {
+            conditions.data_hora_cadastro = conditions.data_hora_cadastro || {};
+            conditions.data_hora_cadastro['$lte'] = new Date(params.data_final + ' 23:59:59');
+        }
+
+        // Adicionar filtro de texto (pesquisa geral)
+        if (params.texto && params.texto.trim() !== '') {
+            conditions['$or'] = [
+                { codigo: { '$like': `%${params.texto}%` } }
+                // Adicione outros campos se quiser pesquisar
+            ];
+        }
+
+        // Aplicar ordenação
+        let order = [['codigo', 'desc']];
+        if (params.ordem) {
+            try {
+                const ordemArray = JSON.parse(params.ordem);
+                if (ordemArray.length > 0) {
+                    order = [[ordemArray[0].campo, ordemArray[0].ordem]];
+                }
+            } catch (e) {
+                console.log('Erro ao parsear ordem:', e);
             }
         }
 
-        if(expedicoes[i].responsavel) {
-            let responsavelInfo = await Responsavel.findOne({
-                where: { codigo: expedicoes[i].responsavel }
-            })
-            if(responsavelInfo) {
-                expedicoes[i].responsavel = responsavelInfo.apelido
+        // Aplicar limite e offset para paginação
+        let limit = null;
+        let offset = 0;
+        
+        if (params.limit) {
+            limit = parseInt(params.limit);
+        }
+        
+        if (params.offset) {
+            offset = parseInt(params.offset);
+        }
+
+        // Buscar dados
+        let expedicoes = await Expedicao.findAll({ 
+            where: conditions,
+            order: order,
+            limit: limit,
+            offset: offset
+        });
+        
+        // Buscar total para paginação
+        const total = await Expedicao.count({ 
+            where: conditions 
+        });
+
+        // Processar os dados (seu código atual)
+        for(let i = 0; i < expedicoes.length; i++){
+            expedicoes[i] = expedicoes[i].dataValues;
+            
+            // Buscar nome da transportadora
+            if(expedicoes[i].transportadora) {
+                let transportadoraInfo = await Transportadora.findOne({ 
+                    where: { codigo: expedicoes[i].transportadora } 
+                });
+                if(transportadoraInfo) {
+                    expedicoes[i].transportadora = transportadoraInfo.nome_fantasia;
+                }
+            }
+
+            if(expedicoes[i].responsavel) {
+                let responsavelInfo = await Responsavel.findOne({
+                    where: { codigo: expedicoes[i].responsavel }
+                });
+                if(responsavelInfo) {
+                    expedicoes[i].responsavel = responsavelInfo.apelido;
+                }
+            }
+
+            if(expedicoes[i].veiculo){
+                let veiculoInfo = await Veiculo.findOne({
+                    where: { codigo: expedicoes[i].veiculo }
+                });
+                if(veiculoInfo) {
+                    expedicoes[i].veiculo = veiculoInfo.placa;
+                }
+            }
+            
+            let fatur = await ExpedicaoFatur.findAll({ 
+                where: { expedicao: expedicoes[i].codigo }, 
+                order: [['sequencia', 'asc']]
+            });
+            
+            expedicoes[i].notas = [];
+            for(let x = 0; x < fatur.length; x++){
+                fatur[x] = fatur[x].dataValues;
+                let nota = await NotaFiscal.findOne({ where: {codigo: fatur[x].faturamento}});
+                if(nota != null){
+                    expedicoes[i].notas.push(nota);
+                }
             }
         }
 
-        if(expedicoes[i].veiculo){
-            let veiculoInfo = await Veiculo.findOne({
-                where: { codigo: expedicoes[i].veiculo }
-            })
-            if(veiculoInfo) {
-                expedicoes[i].veiculo = veiculoInfo.placa
-            }
-        }
-        
-        let fatur = await ExpedicaoFatur.findAll({ 
-            where: { expedicao: expedicoes[i].codigo }, 
-            order: [['sequencia', 'asc']]
-        })
-        
-        expedicoes[i].notas = []
-        for(let x = 0; x < fatur.length; x++){
-            fatur[x] = fatur[x].dataValues
-            let nota = await NotaFiscal.findOne({ where: {codigo: fatur[x].faturamento}})
-            if(nota != null){
-                expedicoes[i].notas.push(nota)
-            }
-        }
+        return {
+            total: total,
+            data: expedicoes
+        };
+
+    } catch (error) {
+        console.error('Erro no service de expedição:', error);
+        throw error;
     }
-
-    return expedicoes
-}
+};
 
 module.exports.details = async params => {
     let expedicao = await Expedicao.findOne({ where: { codigo: params.codigo, responsavel: params.userId }});

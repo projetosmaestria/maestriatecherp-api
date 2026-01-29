@@ -1,16 +1,26 @@
 const ExpedicaoService = require('../../services/vendas/expedicao');
 const helper = require('../../utils/helper.util');
 
+// No controller
 module.exports.index = async function(req, res) {
-	try{
-		let params = req.query
-		params.userId = req.userId
-		
-		const expedicoes = await ExpedicaoService.list(params)
-		res.json({ "total": expedicoes.length, "data": expedicoes })
-	}catch(erro){
-		res.status(500).send({erro})
-	}
+    try{
+        console.log('Parâmetros recebidos:', req.query); // Para debug
+        
+        let params = req.query;
+        params.userId = req.userId;
+        
+        const result = await ExpedicaoService.list(params);
+        
+        console.log('Total de registros:', result.total); // Para debug
+        
+        res.json({ 
+            "total": result.total, 
+            "data": result.data 
+        });
+    } catch(erro) {
+        console.error('Erro no controller de expedição:', erro);
+        res.status(500).send({erro: erro.message});
+    }
 }
 
 module.exports.read = async function(req, res) {
