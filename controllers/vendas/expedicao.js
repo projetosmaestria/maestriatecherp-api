@@ -4,14 +4,11 @@ const helper = require('../../utils/helper.util');
 // No controller
 module.exports.index = async function(req, res) {
     try{
-        console.log('Parâmetros recebidos:', req.query); // Para debug
         
         let params = req.query;
         params.userId = req.userId;
         
         const result = await ExpedicaoService.list(params);
-        
-        console.log('Total de registros:', result.total); // Para debug
         
         res.json({ 
             "total": result.total, 
