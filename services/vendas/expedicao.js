@@ -10,7 +10,6 @@ const Cliente = require('../../models/geral/cliente')
 const ProdNotas = require("../../models/vendas/prod_notas")
 const ProdutosInfo = require("../../models/compra/produto")
 
-// No arquivo ExpedicaoService.js
 module.exports.list = async params => {
     try {
         // Criar condições base
@@ -92,7 +91,7 @@ module.exports.list = async params => {
                     where: { codigo: expedicoes[i].transportadora } 
                 });
                 if(transportadoraInfo) {
-                    expedicoes[i].transportadora = transportadoraInfo.nome_fantasia;
+                    expedicoes[i].transportadora = transportadoraInfo.dataValues;
                 }
             }
 
@@ -101,7 +100,7 @@ module.exports.list = async params => {
                     where: { codigo: expedicoes[i].responsavel }
                 });
                 if(responsavelInfo) {
-                    expedicoes[i].responsavel = responsavelInfo.apelido;
+                    expedicoes[i].responsavel = responsavelInfo.dataValues;
                 }
             }
 
@@ -110,7 +109,7 @@ module.exports.list = async params => {
                     where: { codigo: expedicoes[i].veiculo }
                 });
                 if(veiculoInfo) {
-                    expedicoes[i].veiculo = veiculoInfo.placa;
+                    expedicoes[i].veiculo = veiculoInfo.dataValues;
                 }
             }
             
@@ -177,10 +176,103 @@ module.exports.details = async params => {
         if(nota != null) {
             nota = nota.dataValues;
 
+            // CORREÇÃO CRÍTICA: Converter observações da NOTA de BLOB para string
+            if (nota.observacoes) {
+                try {
+                    // Verificar se é um Buffer
+                    if (Buffer.isBuffer(nota.observacoes)) {
+                        // Tentar diferentes encodings até encontrar o correto
+                        // 1. Primeiro tenta latin1 (ISO-8859-1) - comum em sistemas legados
+                        let observacoesDecodificadas = nota.observacoes.toString('latin1');
+                        
+                        // 2. Se ainda tiver caracteres estranhos, tenta outras codificações
+                        if (observacoesDecodificadas.includes('�')) {
+                            const utf8Result = nota.observacoes.toString('utf8');
+                            if (!utf8Result.includes('�')) {
+                                observacoesDecodificadas = utf8Result;
+                            }
+                        }
+                        
+                        nota.observacoes = observacoesDecodificadas;
+                    } 
+                    // Se for um objeto com dados de Buffer (como vem do Sequelize em alguns casos)
+                    else if (nota.observacoes && nota.observacoes.type === 'Buffer' && nota.observacoes.data) {
+                        const buffer = Buffer.from(nota.observacoes.data);
+                        nota.observacoes = buffer.toString('latin1'); // Tenta latin1 primeiro
+                        
+                        // Verifica se precisa de utf8
+                        if (nota.observacoes.includes('�')) {
+                            const utf8Result = buffer.toString('utf8');
+                            if (!utf8Result.includes('�')) {
+                                nota.observacoes = utf8Result;
+                            }
+                        }
+                    }
+                    
+                    // Remover caracteres nulos e de controle
+                    if (typeof nota.observacoes === 'string') {
+                        nota.observacoes = nota.observacoes
+                            .replace(/\0/g, '') // Remove caracteres nulos
+                            .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, ''); // Remove caracteres de controle
+                    }
+                    
+                } catch (error) {
+                    console.error('Erro ao decodificar observações da nota:', error);
+                    // Fallback: tenta converter para string simples
+                    nota.observacoes = String(nota.observacoes || '');
+                }
+            }
+
             // Busca os dados do cliente associado à nota
             if (nota.codigo_cli_for) {
                 let cliente = await Cliente.findOne({ where: { codigo: nota.codigo_cli_for } });
-                nota.cliente = cliente ? cliente.dataValues : null;
+                if (cliente) {
+                    nota.cliente = cliente.dataValues;
+                    
+                    // CORREÇÃO: Converter observações do CLIENTE de BLOB para string
+                    if (nota.cliente.observacoes) {
+                        try {
+                            // Verificar se é um Buffer
+                            if (Buffer.isBuffer(nota.cliente.observacoes)) {
+                                let observacoesClienteDecodificadas = nota.cliente.observacoes.toString('latin1');
+                                
+                                if (observacoesClienteDecodificadas.includes('�')) {
+                                    const utf8Result = nota.cliente.observacoes.toString('utf8');
+                                    if (!utf8Result.includes('�')) {
+                                        observacoesClienteDecodificadas = utf8Result;
+                                    }
+                                }
+                                
+                                nota.cliente.observacoes = observacoesClienteDecodificadas;
+                            }
+                            // Se for um objeto com dados de Buffer
+                            else if (nota.cliente.observacoes && nota.cliente.observacoes.type === 'Buffer' && nota.cliente.observacoes.data) {
+                                const buffer = Buffer.from(nota.cliente.observacoes.data);
+                                nota.cliente.observacoes = buffer.toString('latin1');
+                                
+                                if (nota.cliente.observacoes.includes('�')) {
+                                    const utf8Result = buffer.toString('utf8');
+                                    if (!utf8Result.includes('�')) {
+                                        nota.cliente.observacoes = utf8Result;
+                                    }
+                                }
+                            }
+                            
+                            // Remover caracteres nulos e de controle
+                            if (typeof nota.cliente.observacoes === 'string') {
+                                nota.cliente.observacoes = nota.cliente.observacoes
+                                    .replace(/\0/g, '')
+                                    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+                            }
+                            
+                        } catch (error) {
+                            console.error('Erro ao decodificar observações do cliente:', error);
+                            nota.cliente.observacoes = String(nota.cliente.observacoes || '');
+                        }
+                    }
+                } else {
+                    nota.cliente = null;
+                }
             }
 
             if (nota.codigo) {

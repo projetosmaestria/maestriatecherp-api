@@ -8,6 +8,7 @@ const path = require('path');
 module.exports.getByExpedicao = async function(req, res) {
     try {
         const expedicaoId = req.params.expedicao_id;
+        const numeroNF = req.query.numero_nf; // Pegar o numero_nf da query string
         
         if (!expedicaoId) {
             return res.status(400).json({
@@ -16,21 +17,28 @@ module.exports.getByExpedicao = async function(req, res) {
             });
         }
 
-        // Buscar fotos pela expedicao_id (apenas metadados primeiro)
+        if (!numeroNF) {
+            return res.status(400).json({
+                success: false,
+                message: "Número da nota fiscal é obrigatório"
+            });
+        }
+
+        // Buscar fotos filtrando por expedicao_id E numero_nf
         const fotos = await FotosExped.findAll({
             where: { 
-                expedicao_id: expedicaoId
+                expedicao_id: expedicaoId,
+                numero_nf: numeroNF  // Adicionar filtro pelo número da nota
             },
             order: [['codigo', 'DESC']]
         });
 
-        // Para cada foto, buscar a imagem em base64 (com tratamento de erro individual)
+        // Para cada foto, buscar a imagem em base64
         const fotosComBase64 = [];
         
         for (let i = 0; i < fotos.length; i++) {
             const foto = fotos[i];
             try {
-                
                 const base64 = await buscarImagemBase64(foto.nome_arquivo);
                 
                 fotosComBase64.push({
@@ -40,7 +48,6 @@ module.exports.getByExpedicao = async function(req, res) {
                 
             } catch (error) {
                 console.error(`✗ Erro ao carregar imagem ${foto.nome_arquivo}:`, error.message);
-                // Retorna a foto mesmo sem a imagem, mas com flag de erro
                 fotosComBase64.push({
                     ...foto.toJSON(),
                     imagem_base64: null,
@@ -53,7 +60,7 @@ module.exports.getByExpedicao = async function(req, res) {
             success: true,
             data: fotosComBase64,
             total: fotosComBase64.length,
-            message: `Encontradas ${fotosComBase64.length} foto(s) para a expedição ${expedicaoId}`
+            message: `Encontradas ${fotosComBase64.length} foto(s) para a expedição ${expedicaoId} e nota ${numeroNF}`
         });
 
     } catch (error) {

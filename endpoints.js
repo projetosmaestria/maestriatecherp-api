@@ -6,6 +6,7 @@ module.exports = function (app) {
     
     // auxiliares
     app.use('/prod_setor', require('./routes/auxiliares/prod_setor.js'));
+    app.use('/expedicao_volumes', require('./routes/auxiliares/expedicao_volumes.js'));
     app.use('/prod_lote', require('./routes/auxiliares/prod_lote.js'));
     app.use('/comp_lote', require('./routes/auxiliares/comp_lote.js'));
     app.use('/resp_lote', require('./routes/auxiliares/resp_lote.js'));
@@ -42,6 +43,7 @@ module.exports = function (app) {
     app.use('/dispositivo_model', require('./routes/geral/dispositivo_model'));
     app.use('/motorista', require('./routes/geral/motorista'));
     app.use('/motorista_veiculo', require('./routes/geral/motorista_veiculo'));
+    app.use('/transacoes', require('./routes/geral/transacoes'));
     
     //financeiro
     app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
