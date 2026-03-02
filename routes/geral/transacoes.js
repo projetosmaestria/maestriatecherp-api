@@ -1,7 +1,7 @@
 var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
-var transacao = require("../../controllers/parametro/transacao");
+var transacao = require("../../controllers/geral/transacoes");
 
 /* GET transação */
 router.get('/', verificarjwt, (req, res) => {
@@ -29,5 +29,7 @@ router.delete('/:id', verificarjwt, async (req, res) => {
 });
 
 router.get('/:id/series', verificarjwt, transacao.getSeriesByTransacao);
+
+router.get('/:id/cfops', transacao.getCfopsByTransacao);
 
 module.exports = router;

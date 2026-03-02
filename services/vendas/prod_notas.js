@@ -1,6 +1,6 @@
 const Op = require('sequelize').Op;
 const Prod_notas = require('../../models/vendas/prod_notas');
-const Transacao = require('../../models/parametro/transacao');
+const Transacao = require('../../models/geral/transacoes');
 const Produto = require('../../models/compra/produto');
 const ProdutoSetor = require('../../models/compra/produto_setor');
 

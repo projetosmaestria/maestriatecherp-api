@@ -1,5 +1,5 @@
 const Op = require('sequelize').Op;
-const Series = require('../../models/geral/series');
+const Serie = require('../../models/geral/series');
 const helper = require('../../utils/helper.util');
 
 module.exports.index = async function (req, res) {

@@ -1,8 +1,9 @@
 const Op = require('sequelize').Op;
-const Transacao = require('../../models/parametro/transacao');
-const TransacaoVendedor = require('../../models/parametro/transacao_vendedor');
-const Serie = require('../../models/geral/series');
+const Transacao = require('../../models/geral/transacoes');
 const helper = require('../../utils/helper.util');
+const TransacaoVendedor = require('../../models/auxiliares/transacao_vendedor');
+const Serie = require('../../models/geral/series');
+const RegraCFOP = require('../../models/geral/regra_cfop');
 const PlanoFinanc = require('../../models/financeiro/plano_financeiro');
 const Setor = require('../../models/compra/setor');
 const CentroCusto = require('../../models/financeiro/centro_custo');
@@ -60,9 +61,6 @@ module.exports.index = async function (req, res) {
         }
 
         if (req.supervisor == "N" && (typeof req.query.filial !== 'undefined' && req.query.filial !== '')) {
-            //queryOptions.include = { model: TransacaoVendedor, as: 'transacao_vendedor', where: { vendedor: req.userId } };
-            //queryOptions.subQuery = false;
-
             let transacaoVend = await TransacaoVendedor.findAll({ where: { vendedor: req.userId, empresa: req.query.filial } })
 
             let ids = []
@@ -138,7 +136,6 @@ module.exports.index = async function (req, res) {
     }
 };
 
-
 module.exports.read = async function (req, res) {
     try {
         const transacao = await Transacao.findOne({ 
@@ -146,14 +143,12 @@ module.exports.read = async function (req, res) {
                 codigo: helper.verificarDecodificarPk(req.params.id) 
             },
             include: [
-                // Inclui as séries como antes
                 ...([1, 2, 3, 4, 5].map(num => ({
                     model: Serie,
                     as: `Serie${num}`,
                     attributes: ['codigo', 'nome'],
                     required: false
                 }))),
-                // Inclui o PlanoFinanc para trazer centro_custo
                 {
                     model: PlanoFinanc,
                     as: 'PlanoFinanc',
@@ -172,7 +167,6 @@ module.exports.read = async function (req, res) {
 
         const transacaoPlain = transacao.get({ plain: true });
         
-        // Extrai as séries associadas
         const series = [1, 2, 3, 4, 5]
             .map(num => {
                 const serie = transacaoPlain[`Serie${num}`];
@@ -183,7 +177,6 @@ module.exports.read = async function (req, res) {
             })
             .filter(Boolean);
 
-        // Extrai informações do PlanoFinanc
         const planoFinanc = transacaoPlain.PlanoFinanc ? {
             codigo: transacaoPlain.PlanoFinanc.codigo,
             nome: transacaoPlain.PlanoFinanc.nome,
@@ -210,90 +203,70 @@ module.exports.read = async function (req, res) {
 };
 
 module.exports.create = async function (req, res) {
-    try {
-        req.body.data_cadastro = new Date().toISOString().split('T')[0];
-        const transacao = await Transacao.create(req.body);
-
-        res.status(201).json({
-            success: true,
-            message: 'Transação criada com sucesso',
-            data: transacao
-        });
-
-    } catch (error) {
-        console.error('Erro ao criar transação:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Erro ao criar transação',
-            error: error.message
-        });
-    }
-};
+    let data_cadastro = new Date();
+    req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
+    const transacoes = await Transacao.create(req.body);
+    res.json(transacoes);
+}
 
 module.exports.update = async function (req, res) {
-    try {
-        const id = helper.verificarDecodificarPk(req.params.id);
-        const foundItem = await Transacao.findOne({ where: { codigo: id } });
+    const id = req.params.id;
 
-        if (!foundItem) {
-            return res.status(404).json({
-                success: false,
-                message: `Transação ${id} não encontrada.`
-            });
-        }
-
-        await foundItem.update(req.body);
-        
-        res.json({
-            success: true,
-            message: `Transação ${id} atualizada com sucesso.`,
-            data: foundItem
-        });
-
-    } catch (error) {
-        console.error('Erro ao atualizar transação:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Erro ao atualizar transação',
-            error: error.message
+    const foundItem = await Transacao.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
+    if (!foundItem) {
+        res.send({
+            message: `Transação ${id} não encontrada.`
         });
     }
-};
+    await foundItem.update(req.body)
+        .then(num => {
+            if (num) {
+                res.send({
+                    message: `Transação ${id} atualizada.`
+                });
+            } else {
+                res.send({
+                    message: `Transação ${id} não foi encontrada ou algum dado não pôde ser alterada!`
+                });
+            }
+        })
+        .catch(err => {
+            res.status(500).send({
+                message: "Erro na atualização da Transação " + id
+            });
+        });
+}
 
 module.exports.delete = async function (req, res) {
-    try {
-        const ids = req.params.id.split(',').map(id => helper.verificarDecodificarPk(id));
-        const deletedCount = await Transacao.destroy({ 
-            where: { 
-                codigo: { [Op.in]: ids } 
-            } 
-        });
+    const id = req.params.id;
+    var list_ids = [];
 
-        if (deletedCount === 0) {
-            return res.status(404).json({
-                success: false,
-                message: 'Nenhuma transação encontrada para exclusão'
+    id.split(',').forEach(function (value) {
+        list_ids.push(helper.verificarDecodificarPk(value));
+    });
+
+    await Transacao.destroy({ where: { codigo: { [Op.in]: list_ids } } })
+        .then(num => {
+            if (num > 0) {
+                res.send({
+                    message: `Transação(s) ${id} removida(s).`
+                });
+            } else {
+                res.send({
+                    message: `Transação(s) ${id} não encontrada(s)!`
+                });
+            }
+        })
+        .catch(err => {
+            res.status(500).send({
+                message: "Erro na remoção da(s) Transação(s) " + id
             });
-        }
-
-        res.json({
-            success: true,
-            message: `${deletedCount} transação(s) removida(s) com sucesso.`
         });
-
-    } catch (error) {
-        console.error('Erro ao excluir transação:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Erro ao excluir transação',
-            error: error.message
-        });
-    }
-};
+}
 
 module.exports.getSeriesByTransacao = async function(req, res) {
     try {
-        const filial = req.query.filial; // Agora recebendo a filial como query param
+        const filial = req.query.filial;
         
         if (!filial) {
             return res.status(400).json({
@@ -302,7 +275,6 @@ module.exports.getSeriesByTransacao = async function(req, res) {
             });
         }
 
-        // Busca a transação específica (código + filial)
         const transacao = await Transacao.findOne({
             where: { 
                 codigo: helper.verificarDecodificarPk(req.params.id),
@@ -318,7 +290,6 @@ module.exports.getSeriesByTransacao = async function(req, res) {
             });
         }
 
-        // Restante do código permanece igual...
         const seriesIds = [
             transacao.serie1,
             transacao.serie2, 
@@ -347,6 +318,64 @@ module.exports.getSeriesByTransacao = async function(req, res) {
         res.status(500).json({
             success: false,
             message: 'Erro ao buscar séries da transação',
+            error: error.message
+        });
+    }
+};
+
+module.exports.getCfopsByTransacao = async function(req, res) {
+    try {
+        const transacao = await Transacao.findOne({
+            where: { 
+                codigo: helper.verificarDecodificarPk(req.params.id)
+            },
+            attributes: [
+                'cfop01', 'cfop02', 'cfop03', 'cfop04', 
+                'cfop05', 'cfop06', 'cfop07', 'cfop08'
+            ]
+        });
+
+        if (!transacao) {
+            return res.status(404).json({
+                success: false,
+                message: 'Transação não encontrada'
+            });
+        }
+
+        // Array para armazenar todos os CFOPs encontrados
+        const cfopsEncontrados = [];
+
+        // Percorrer cada campo CFOP (1 a 8)
+        for (let i = 1; i <= 8; i++) {
+            const cfopField = `cfop0${i}`;
+            const cfopCodigo = transacao[cfopField];
+            
+            // Se tiver um código de CFOP válido (diferente de 0 e null)
+            if (cfopCodigo && cfopCodigo > 0) {
+                // Buscar o CFOP completo na tabela RegraCFOP
+                const cfopCompleto = await RegraCFOP.findOne({
+                    where: {
+                        codigo: cfopCodigo
+                    },
+                    attributes: ['codigo', 'cfop', 'descricao', 'aplicacao']
+                });
+                
+                if (cfopCompleto) {
+                    cfopsEncontrados.push(cfopCompleto);
+                }
+            }
+        }
+
+        res.json({
+            success: true,
+            data: cfopsEncontrados
+        });
+
+    } catch (error) {
+        console.error('Erro ao buscar CFOPs da transação:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Erro ao buscar CFOPs da transação',
             error: error.message
         });
     }

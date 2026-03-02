@@ -199,7 +199,6 @@ module.exports.create = async function (req, res) {
             const ultNumero = serie.ult_nf ? parseInt(serie.ult_nf) : 0;
             const novoNumero = ultNumero + 1;
         
-            // Armazena como BigInt no banco de dados, mas trata como número para operações
             req.body.numero_nf = novoNumero;
         
             const faturamento = await Faturamento.create(req.body);
@@ -207,26 +206,22 @@ module.exports.create = async function (req, res) {
             contasPagar(faturamento);
             vendNf(faturamento);
         
-            // Atualiza a série com o novo número
             await Serie.update(
               { ult_nf: novoNumero },
               { where: { codigo: req.body.serie } }
             );
         
-            // Converte o objeto faturamento para um objeto simples, tratando BigInt
             const faturamentoResponse = {
               ...faturamento.get({ plain: true }),
-              numero_nf: faturamento.numero_nf.toString() // Converte BigInt para string
+              numero_nf: faturamento.numero_nf.toString()
             };
         
             return res.json(faturamentoResponse);
           }
         }
     
-        // Caso não tenha série ou não encontre a série
         const faturamento = await Faturamento.create(req.body);
     
-        // Verifica se precisa converter numero_nf mesmo sem série
         const faturamentoResponse = faturamento.numero_nf 
           ? {
               ...faturamento.get({ plain: true }),
