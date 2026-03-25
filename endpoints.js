@@ -1,9 +1,9 @@
 module.exports = function (app) {
-    
+
     //Auth
     app.use('/', require('./routes/index'));
     app.use('/auth', require('./routes/auth'));
-    
+
     // auxiliares
     app.use('/prod_setor', require('./routes/auxiliares/prod_setor.js'));
     app.use('/expedicao_volumes', require('./routes/auxiliares/expedicao_volumes.js'));
@@ -43,9 +43,8 @@ module.exports = function (app) {
     app.use('/dispositivo_model', require('./routes/geral/dispositivo_model'));
     app.use('/motorista', require('./routes/geral/motorista'));
     app.use('/motorista_veiculo', require('./routes/geral/motorista_veiculo'));
-    app.use('/transacoes', require('./routes/geral/transacoes'));
-    app.use('/regra_cfop', require('./routes/geral/regra_cfop'));
-    
+    //app.use('/transacoes', require('./routes/geral/transacoes'));
+
     //financeiro
     app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
     app.use('/banco', require('./routes/financeiro/banco'));
@@ -66,12 +65,13 @@ module.exports = function (app) {
     app.use('/contas_movimento', require('./routes/financeiro/contas_movimento.js'));
     app.use('/mv_conta', require('./routes/financeiro/mv_conta.js'));
     app.use('/mvto_tributo', require('./routes/financeiro/mvto_tributo.js'));
-    
+
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));
     app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
     app.use('/campos', require('./routes/parametro/parametro_web_campos'));
     app.use('/atividade', require('./routes/parametro/atividade'));
+    app.use('/transacao', require('./routes/parametro/transacao'));
 
     //compra
     app.use('/departamento', require('./routes/compra/departamento'));
@@ -86,7 +86,7 @@ module.exports = function (app) {
     app.use('/tab_preco_cliente', require('./routes/compra/tabela_preco_cliente'));
     // app.use('/transportadora_mercos', require('./routes/compra/transportadora_mercos'));
     // app.use('/fornecedor_marketplaces_ids', require('./routes/compra/fornecedor_marketplaces_ids'));
-    
+
     //vendas
     app.use('/colaborador', require('./routes/vendas/colaborador'));
     app.use('/permissoes', require('./routes/vendas/permissoes'));
@@ -103,8 +103,8 @@ module.exports = function (app) {
     app.use('/tipo_os', require('./routes/vendas/tipo_os'));
     app.use('/prod_clie', require('./routes/vendas/prod_clie'));
     app.use('/prod_notas', require('./routes/vendas/prod_notas'));
-    
-    
+
+
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));
     app.use('/chavenco', require('./routes/integracao/chavenco'));
