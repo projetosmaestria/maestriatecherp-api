@@ -305,6 +305,8 @@ async function contasPagar(faturamento) {
             if (faturamento.contas_pagar[i].juros == undefined) { faturamento.contas_pagar[i].juros = 0 }
             if (faturamento.contas_pagar[i].desconto == undefined) { faturamento.contas_pagar[i].desconto = 0 }
             if (faturamento.contas_pagar[i].parcial == undefined) { faturamento.contas_pagar[i].parcial = "N" }
+            if (faturamento.contas_pagar[i].id_projeto === "") { faturamento.contas_pagar[i].id_projeto = null }
+            if (faturamento.contas_pagar[i].depart === "") { faturamento.contas_pagar[i].depart = null }
 
             let item = await ContasPagar.findOne({
                 where: {

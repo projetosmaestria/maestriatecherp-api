@@ -348,10 +348,8 @@ module.exports.create = async function (req, res) {
     delete req.body.data_pagamento;
   }
 
-  // Também remover valor_pago se for 0 e você quer usar o default
-  if (req.body.valor_pago === 0 || req.body.valor_pago === null) {
-    delete req.body.valor_pago;
-  }
+  if (req.body.id_projeto === "") { req.body.id_projeto = null; }
+  if (req.body.depart === "") { req.body.depart = null; }
 
   const contas_pagar = await ContasPagar.create(req.body);
   res.json(contas_pagar);
@@ -369,10 +367,12 @@ module.exports.update = async function (req, res) {
     });
   }
 
-  // CORREÇÃO: Se valor_pago for 0, também podemos deixar null ou remover
   if (req.body.valor_pago === 0 || req.body.valor_pago === null) {
     req.body.valor_pago = 0;
   }
+
+  if (req.body.id_projeto === "") { req.body.id_projeto = null; }
+  if (req.body.depart === "") { req.body.depart = null; }
 
   await foundItem
     .update(req.body)
