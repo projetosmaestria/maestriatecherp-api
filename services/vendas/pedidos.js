@@ -182,7 +182,37 @@ async function pedidoParcela(pedido){
 module.exports.list = async function(params) {
 	var where = [];
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, id_interna: { [Op.like]: `%${params.texto}%` }, cod_externo: { [Op.like]: `%${params.texto}%` } } });
+		const matchingClients = await Cliente.findAll({
+			where: {
+				[Op.or]: [
+					{ nome: { [Op.like]: `%${params.texto}%` } },
+					{ apelido: { [Op.like]: `%${params.texto}%` } }
+				]
+			},
+			attributes: ['codigo']
+		});
+		const clientIds = matchingClients.map(c => c.getDataValue('codigo'));
+
+		const matchingVendors = await Vendedor.findAll({
+			where: {
+				[Op.or]: [
+					{ nome: { [Op.like]: `%${params.texto}%` } },
+					{ apelido: { [Op.like]: `%${params.texto}%` } }
+				]
+			},
+			attributes: ['codigo']
+		});
+		const vendorIds = matchingVendors.map(v => v.codigo);
+
+		where.push({
+			[Op.or]: [
+				{ codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` } },
+				{ id_interna: { [Op.like]: `%${params.texto}%` } },
+				{ cod_externo: { [Op.like]: `%${params.texto}%` } },
+				{ cliente: { [Op.in]: clientIds } },
+				{ vendedor: { [Op.in]: vendorIds } }
+			]
+		});
 	}
 	
 	if (typeof params.cliente !== 'undefined' && params.cliente != '') {
@@ -938,18 +968,6 @@ module.exports.controlePedidos = async function(params) {
 }
 
 module.exports.imposto = async function (params) {
-    console.log('🔍 [pedido/imposto] Iniciando cálculo de impostos');
-    console.log('🔍 [pedido/imposto] Dados recebidos:', JSON.stringify(params, null, 2));
-    
-    // Log detalhado dos parâmetros recebidos
-    console.log('🔍 [pedido/imposto] Estrutura dos dados:', {
-        hasFilialId: !!params.filial_id,
-        hasClienteId: !!params.cliente_id,
-        hasProdutos: !!params.produtos,
-        produtosCount: params.produtos ? params.produtos.length : 0,
-        hasValorFreteTotal: !!params.valor_frete_total,
-        hasValorSeguroTotal: !!params.valor_seguro_total
-    });
 
     // Verificar dados obrigatórios
     if (!params.filial_id) {
@@ -969,7 +987,6 @@ module.exports.imposto = async function (params) {
 
     // Log detalhado dos produtos
     if (params.produtos && params.produtos.length > 0) {
-        console.log('🔍 [pedido/imposto] Detalhes dos produtos:');
         params.produtos.forEach((produto, index) => {
             console.log(`🔍 [pedido/imposto] Produto ${index + 1}:`, {
                 sequencia: produto.sequencia,
@@ -986,14 +1003,7 @@ module.exports.imposto = async function (params) {
     }
 
     const url = "http://" + process.env.API_HOST + ":" + process.env.API_PORT + '/sax/imposto?token=' + process.env.API_TOKEN;
-    console.log('🔍 [pedido/imposto] URL da API de impostos:', url);
     
-    // Verificar variáveis de ambiente
-    console.log('🔍 [pedido/imposto] Variáveis de ambiente:', {
-        API_HOST: process.env.API_HOST,
-        API_PORT: process.env.API_PORT,
-        hasAPI_TOKEN: !!process.env.API_TOKEN
-    });
 
     if (!process.env.API_HOST || !process.env.API_PORT || !process.env.API_TOKEN) {
         console.error('❌ [pedido/imposto] Erro: Variáveis de ambiente não configuradas corretamente');
@@ -1007,9 +1017,6 @@ module.exports.imposto = async function (params) {
         valor_seguro_total: params.valor_seguro_total || 0
     };
 
-    console.log('🔍 [pedido/imposto] Dados a serem enviados para API:', JSON.stringify(dataToSend, null, 2));
-    console.log('🔍 [pedido/imposto] Iniciando requisição POST para API de impostos');
-
     try {
         const response = await fetch(url, {
             method: 'POST', 
@@ -1022,7 +1029,6 @@ module.exports.imposto = async function (params) {
             body: JSON.stringify(dataToSend) 
         });
         
-        console.log('🔍 [pedido/imposto] Resposta recebida - Status:', response.status, response.statusText);
         
         if (!response.ok) {
             console.error('❌ [pedido/imposto] Erro HTTP:', {
@@ -1044,7 +1050,6 @@ module.exports.imposto = async function (params) {
         }
 
         const responseData = await response.json(); 
-        console.log('🔍 [pedido/imposto] Dados retornados pela API:', JSON.stringify(responseData, null, 2));
         
         // Verificar se a resposta contém dados válidos
         if (!responseData) {
@@ -1058,7 +1063,6 @@ module.exports.imposto = async function (params) {
             throw new Error(`Erro no cálculo de impostos: ${responseData.erro}`);
         }
         
-        console.log('✅ [pedido/imposto] Cálculo de impostos concluído com sucesso');
         return responseData;
     } catch (error) {
         console.error('❌ [pedido/imposto] Erro durante a requisição:');
