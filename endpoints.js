@@ -43,7 +43,7 @@ module.exports = function (app) {
     app.use('/dispositivo_model', require('./routes/geral/dispositivo_model'));
     app.use('/motorista', require('./routes/geral/motorista'));
     app.use('/motorista_veiculo', require('./routes/geral/motorista_veiculo'));
-    //app.use('/transacoes', require('./routes/geral/transacoes'));
+    app.use('/transacoes', require('./routes/geral/transacoes'));
 
     //financeiro
     app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
@@ -71,7 +71,6 @@ module.exports = function (app) {
     app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
     app.use('/campos', require('./routes/parametro/parametro_web_campos'));
     app.use('/atividade', require('./routes/parametro/atividade'));
-    app.use('/transacao', require('./routes/parametro/transacao'));
 
     //compra
     app.use('/departamento', require('./routes/compra/departamento'));
