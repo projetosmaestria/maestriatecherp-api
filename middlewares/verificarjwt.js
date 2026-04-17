@@ -24,7 +24,16 @@ module.exports = async function (req, res, next) {
         if (err) return res.status(500).json({ auth: false, message: 'Falha na autenticação do token.' });
         
         // verifica as permissões do usuário
-        const colaborador = await Colaborador.findOne({ where: { codigo: decoded.codigo }});
+        const userId = decoded.codigo || decoded.id;
+
+        if (!userId) {
+            console.error('Token decodificado mas sem identificação (codigo ou id):', decoded);
+            return res.status(401).json({ auth: false, message: 'Token inválido: falta identificação do usuário.' });
+        }
+
+        console.log(`Autenticando usuário ID: ${userId} para a rota: ${req.originalUrl}`);
+
+        const colaborador = await Colaborador.findOne({ where: { codigo: userId }});
 	    //const permissoes = await Permissoes.findAll({where: {colaborador: helper.verificarDecodificarPk(colaborador.codigo)}})
 
         let url = req.originalUrl.split('/')
@@ -62,7 +71,7 @@ module.exports = async function (req, res, next) {
         }
 
         // se tudo estiver ok, salva no request para uso posterior
-        req.userId = decoded.codigo;
+        req.userId = userId;
         req.supervisor = decoded.supervisor;
         req.operacoes = operacoes
         
