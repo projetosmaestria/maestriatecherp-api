@@ -103,6 +103,7 @@ module.exports = function (app) {
     app.use('/prod_clie', require('./routes/vendas/prod_clie'));
     app.use('/prod_notas', require('./routes/vendas/prod_notas'));
     app.use('/expedicao_hist', require('./routes/vendas/expedicao_hist'));
+    app.use('/expedicao_separacao', require('./routes/vendas/expedicao_separacao'));
 
 
     // Integração

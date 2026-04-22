@@ -174,6 +174,16 @@ const Faturamento = database.define('cad_nf', {
         default: 'N',
         field: 'SITUACAO_NFE',
     },
+    transportador_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'TRANSPORTADORA'
+    },
+    frete: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'FRETE'
+    },
 }, {
     tableName: 'cad_nf',
     timestamps: false

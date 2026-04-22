@@ -150,8 +150,12 @@ module.exports.read = async function (req, res) {
 
     const faturamentoCompleto = {
       ...faturamento.dataValues,
+      observacoes: decodificarBlob(faturamento.observacoes),
       serie: serie ? serie.dataValues : null,
-       cliente: cliente ? cliente.dataValues : null
+      cliente: cliente ? {
+        ...cliente.dataValues,
+        observacoes: decodificarBlob(cliente.observacoes)
+      } : null
     };
 
     res.json(faturamentoCompleto);
@@ -160,6 +164,32 @@ module.exports.read = async function (req, res) {
     res.status(500).json({ error: "Erro interno no servidor" });
   }
 };
+
+function decodificarBlob(valor) {
+  if (!valor) return "";
+  try {
+    let buffer = null;
+    if (Buffer.isBuffer(valor)) {
+      buffer = valor;
+    } else if (valor && valor.type === "Buffer" && valor.data) {
+      buffer = Buffer.from(valor.data);
+    }
+
+    if (buffer) {
+      let resultado = buffer.toString("latin1");
+      if (resultado.includes("")) {
+        const utf8Result = buffer.toString("utf8");
+        if (!utf8Result.includes("")) {
+          resultado = utf8Result;
+        }
+      }
+      return resultado.replace(/\0/g, "").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "");
+    }
+    return typeof valor === "string" ? valor : String(valor);
+  } catch (e) {
+    return String(valor);
+  }
+}
 
 module.exports.create = async function (req, res) {
     try {

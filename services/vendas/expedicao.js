@@ -123,6 +123,12 @@ module.exports.list = async params => {
                 fatur[x] = fatur[x].dataValues;
                 let nota = await NotaFiscal.findOne({ where: {codigo: fatur[x].faturamento}});
                 if(nota != null){
+                    nota = nota.dataValues;
+                    // Buscar transportadora da nota
+                    if (nota.transportador_id) {
+                        let transportadora = await Transportadora.findOne({ where: { codigo: nota.transportador_id } });
+                        nota.transportadora = transportadora ? transportadora.dataValues : null;
+                    }
                     expedicoes[i].notas.push(nota);
                 }
             }
@@ -276,8 +282,14 @@ module.exports.details = async params => {
             }
 
             if (nota.codigo) {
-                let produtosNotas = await ProdNotas.findOne({ where: { chave_mvto: nota.codigo } });
-                nota.produtos = produtosNotas ? produtosNotas.dataValues : null;
+                let produtosNotas = await ProdNotas.findAll({ where: { chave_mvto: nota.codigo } });
+                nota.produtos = produtosNotas ? produtosNotas.map(p => p.dataValues) : [];
+            }
+
+            // Buscar transportadora da nota
+            if (nota.transportador_id) {
+                let transportadora = await Transportadora.findOne({ where: { codigo: nota.transportador_id } });
+                nota.transportadora = transportadora ? transportadora.dataValues : null;
             }
 
             expedicao.notas.push(nota);

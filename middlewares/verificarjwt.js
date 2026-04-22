@@ -27,11 +27,8 @@ module.exports = async function (req, res, next) {
         const userId = decoded.codigo || decoded.id;
 
         if (!userId) {
-            console.error('Token decodificado mas sem identificação (codigo ou id):', decoded);
             return res.status(401).json({ auth: false, message: 'Token inválido: falta identificação do usuário.' });
         }
-
-        console.log(`Autenticando usuário ID: ${userId} para a rota: ${req.originalUrl}`);
 
         const colaborador = await Colaborador.findOne({ where: { codigo: userId }});
 	    //const permissoes = await Permissoes.findAll({where: {colaborador: helper.verificarDecodificarPk(colaborador.codigo)}})
