@@ -39,10 +39,6 @@ const ExpedicaoHist = database.define('expedicao_hist', {
         allowNull: false,
         field: 'HORA_CADASTRO'
     }
-}, {
-    tableName: 'expedicao_hist',
-    freezeTableName: true,
-    timestamps: false
-});
+})
 
 module.exports = ExpedicaoHist;
