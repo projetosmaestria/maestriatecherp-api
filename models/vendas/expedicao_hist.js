@@ -40,7 +40,7 @@ const ExpedicaoHist = database.define('expedicao_hist', {
         field: 'HORA_CADASTRO'
     }
 }, {
-    tableName: 'EXPEDICAO_HIST',
+    tableName: 'expedicao_hist',
     timestamps: false
 });
 
