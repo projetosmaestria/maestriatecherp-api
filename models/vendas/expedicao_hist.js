@@ -41,6 +41,7 @@ const ExpedicaoHist = database.define('expedicao_hist', {
     }
 }, {
     tableName: 'expedicao_hist',
+    freezeTableName: true,
     timestamps: false
 });
 
