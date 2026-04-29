@@ -136,10 +136,10 @@ function dateBRToUS(date) {
 
 async function verificarPermissao(permissao, userId) {
 	let perm = await Permissoes.findOne({
-		where: [
-			{ opcoes: permissao },
-			{ vendedor: userId },
-		]
+		where: {
+			operacoes: permissao,
+			colaborador: userId,
+		}
 	})
 	if (perm != null) {
 		return true;

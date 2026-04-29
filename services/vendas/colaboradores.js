@@ -15,9 +15,12 @@ module.exports.list = async function(params) {
 		if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
 			where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
 		}else{
-			where = helper.buscaTexto(txt, ['nome', 'apelido'])
+			where = helper.buscaTexto(txt, ['nome', 'apelido', 'telefone', 'celular', 'cpf', 'rg'])
 		}
-		//where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, id_interna: { [Op.like]: `%${params.texto}%` }, cod_externo: { [Op.like]: `%${params.texto}%` } } });
+	}
+
+	if (typeof params.tipo !== 'undefined' && params.tipo != '') {
+		where.push({ tipo: params.tipo });
 	}
 	
 	let total = await Colaborador.count({ where: { ativo: 'S' } })

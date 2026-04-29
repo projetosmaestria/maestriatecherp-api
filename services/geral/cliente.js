@@ -142,19 +142,22 @@ async function Contato(cliente) {
 module.exports.list = async function(params) {
 	var where = [];
 
-	if (params.vendedor_id) {
-    	where.push({ vendedor: params.vendedor_id });
-	}
+	const isSupervisor = (params.user.supervisor === 'S');
+	const hasFullAccess = isSupervisor || await helper.verificarPermissao('001.18', params.user.id);
 
-	if (params.user.supervisor == 'N') {
-
-		const permissao = await helper.verificarPermissao('001.01', params.user.id);
-
-		if (!permissao) {
+	if (hasFullAccess) {
+		if (params.vendedor_id) {
+			where.push({ vendedor: params.vendedor_id });
+		}
+	} else {
+		const canView = await helper.verificarPermissao('001.01', params.user.id);
+		if (!canView) {
 			let lista_clientes = []
 			lista_clientes.total = 0
 			return lista_clientes
 		}
+
+		where.push({ vendedor: params.user.id });
 	}
 
 	if (typeof params.texto !== 'undefined' && params.texto != '') {
@@ -162,14 +165,7 @@ module.exports.list = async function(params) {
 		if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
 			where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
 		}else{
-			where = helper.buscaTexto(txt, ['codigo', 'nome', 'apelido', 'cpf'])
-		}
-	}
-
-	if (params.user.supervisor == 'N') {
-		const permissao = await helper.verificarPermissao('001.18', params.user.id);
-		if (!permissao) {
-			where.push({ vendedor: { [Op.in]: [0, params.user.id] } });
+			where = helper.buscaTexto(txt, ['codigo', 'nome', 'apelido', 'cpf'], where)
 		}
 	}
 	
