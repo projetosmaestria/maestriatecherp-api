@@ -106,6 +106,13 @@ module.exports = function (app) {
     app.use('/expedicao_separacao', require('./routes/vendas/expedicao_separacao'));
 
 
+    // enderecamento
+    app.use('/enderecamento', require('./routes/enderecamento/enderecamento'));
+    app.use('/enderecamento_area', require('./routes/enderecamento/enderecamento_area'));
+    app.use('/enderecamento_setor', require('./routes/enderecamento/enderecamento_setor'));
+    app.use('/enderecamento_produto', require('./routes/enderecamento/enderecamento_produto'));
+    app.use('/vinculo_prod_enderecamento', require('./routes/enderecamento/vinculo_prod_enderecamento'));
+
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));
     app.use('/chavenco', require('./routes/integracao/chavenco'));

@@ -1,0 +1,66 @@
+const VinculoProdEnderecamento = require('../../models/enderecamento/vinculo_prod_enderecamento');
+const Enderecamento = require('../../models/enderecamento/enderecamento');
+const Produto = require('../../models/compra/produto');
+
+module.exports.list = async params => {
+    try {
+        const vinculos = await VinculoProdEnderecamento.findAll({
+            where: params
+        });
+
+        if (vinculos.length === 0) return [];
+
+        // Busca os produtos separadamente para evitar erro de cross-database join
+        const produtoIds = vinculos.map(v => v.produto_id);
+        const produtos = await Produto.findAll({
+            where: { codigo: produtoIds }
+        });
+
+        // Associa os dados do produto manualmente
+        return vinculos.map(v => {
+            const data = v.get({ plain: true });
+            const produtoInfo = produtos.find(p => p.codigo === v.produto_id);
+            if (produtoInfo) {
+                data.produto = produtoInfo.get({ plain: true });
+            }
+            return data;
+        });
+    } catch (error) {
+        console.error('Erro ao listar vínculos de produtos ao endereçamento:', error);
+        throw error;
+    }
+};
+
+module.exports.sync = async (enderecamento_id, produtos) => {
+    try {
+        // Remove vínculos existentes para este endereçamento
+        await VinculoProdEnderecamento.destroy({
+            where: { enderecamento_id: enderecamento_id }
+        });
+
+        // Cria os novos vínculos
+        if (produtos && produtos.length > 0) {
+            const data = produtos.map(produto_id => ({
+                enderecamento_id: enderecamento_id,
+                produto_id: produto_id
+            }));
+            await VinculoProdEnderecamento.bulkCreate(data);
+        }
+
+        return { success: true };
+    } catch (error) {
+        console.error('Erro ao sincronizar vínculos de produtos ao endereçamento:', error);
+        throw error;
+    }
+};
+
+module.exports.deleteByEnderecamento = async (enderecamento_id) => {
+    try {
+        return await VinculoProdEnderecamento.destroy({
+            where: { enderecamento_id: enderecamento_id }
+        });
+    } catch (error) {
+        console.error('Erro ao deletar vínculos de produtos:', error);
+        throw error;
+    }
+};

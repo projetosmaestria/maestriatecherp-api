@@ -1,0 +1,12 @@
+const express = require('express');
+const router = express.Router();
+const verificarjwt = require('../../middlewares/verificarjwt');
+const controller = require('../../controllers/enderecamento/enderecamento_setor');
+
+router.get('/', verificarjwt, controller.index);
+router.get('/:id', verificarjwt, controller.show);
+router.post('/', verificarjwt, controller.create);
+router.put('/:id', verificarjwt, controller.update);
+router.delete('/:id', verificarjwt, controller.delete);
+
+module.exports = router;
