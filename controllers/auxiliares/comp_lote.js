@@ -234,16 +234,24 @@ module.exports.read = async function (req, res) {
 
 module.exports.create = async function (req, res) {
   try {
-    // Verifica se é um array (criação em lote)
+    const dadosParaSalvar = Array.isArray(req.body) ? req.body : [req.body];
+    
+    // Processa os dados para garantir que quantidades sejam numéricas e precisas
+    const dadosProcessados = dadosParaSalvar.map(item => ({
+      ...item,
+      quantidade: parseFloat(item.quantidade || 0),
+      qtde_montada: parseFloat(item.qtde_montada || 0)
+    }));
+
     if (Array.isArray(req.body)) {
-      const created = await CompLote.bulkCreate(req.body, { returning: true });
+      const created = await CompLote.bulkCreate(dadosProcessados, { returning: true });
       return res.status(201).json({
         success: true,
         data: created,
         message: "Registros criados com sucesso",
       });
     } else {
-      const comp_lote = await CompLote.create(req.body);
+      const comp_lote = await CompLote.create(dadosProcessados[0]);
       return res.status(201).json({
         success: true,
         data: comp_lote,
@@ -251,7 +259,7 @@ module.exports.create = async function (req, res) {
       });
     }
   } catch (error) {
-    console.error("Erro ao criar registro:", error);
+    console.error("Erro ao criar registro de composição:", error);
     return res.status(500).json({
       success: false,
       message: "Erro ao criar registro",
