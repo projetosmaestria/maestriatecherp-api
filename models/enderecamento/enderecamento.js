@@ -51,13 +51,13 @@ const Enderecamento = database.define('enderecamento', {
         field: 'data_cadastro'
     },
     qtd_minima: {
-        type: Sequelize.DECIMAL(15, 4),
+        type: Sequelize.INTEGER,
         allowNull: false,
         defaultValue: 0,
         field: 'qtd_minima'
     },
     qtd_maxima: {
-        type: Sequelize.DECIMAL(15, 4),
+        type: Sequelize.INTEGER,
         allowNull: false,
         defaultValue: 0,
         field: 'qtd_maxima'
