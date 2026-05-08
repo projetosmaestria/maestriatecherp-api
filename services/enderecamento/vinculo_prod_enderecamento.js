@@ -43,12 +43,12 @@ module.exports.sync = async (enderecamento_id, produtos) => {
 
         // Validação de quantidade mínima
         if (totalProdutos < qtdMinima) {
-            throw new Error(`A quantidade mínima de produtos para este endereço é ${Math.floor(qtdMinima)} (atualmente ${totalProdutos})`);
+            throw new Error(`A quantidade mínima de produtos para este endereço é ${Math.floor(qtdMinima)}. Você tentou salvar com ${totalProdutos} produtos.`);
         }
 
         // Validação de quantidade máxima (apenas se qtd_maxima > 0)
         if (qtdMaxima > 0 && totalProdutos > qtdMaxima) {
-            throw new Error(`A quantidade máxima de produtos para este endereço é ${Math.floor(qtdMaxima)} (atualmente ${totalProdutos})`);
+            throw new Error(`A quantidade máxima de produtos para este endereço é ${Math.floor(qtdMaxima)}. Você tentou salvar com ${totalProdutos} produtos.`);
         }
 
         // Remove vínculos existentes para este endereçamento
