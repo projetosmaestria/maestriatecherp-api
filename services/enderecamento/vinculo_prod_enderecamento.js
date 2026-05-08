@@ -40,10 +40,19 @@ module.exports.sync = async (enderecamento_id, produtos) => {
 
         // Cria os novos vínculos
         if (produtos && produtos.length > 0) {
-            const data = produtos.map(produto_id => ({
-                enderecamento_id: enderecamento_id,
-                produto_id: produto_id
-            }));
+            const data = produtos.map(p => {
+                // Se for apenas o ID, usa valores padrão, se for objeto, extrai os campos
+                const p_id = typeof p === 'object' ? p.produto_id : p;
+                const min = typeof p === 'object' ? (parseInt(p.qtd_minima) || 0) : 0;
+                const max = typeof p === 'object' ? (parseInt(p.qtd_maxima) || 0) : 0;
+
+                return {
+                    enderecamento_id: enderecamento_id,
+                    produto_id: p_id,
+                    qtd_minima: min,
+                    qtd_maxima: max
+                };
+            });
             await VinculoProdEnderecamento.bulkCreate(data);
         }
 
@@ -96,7 +105,12 @@ module.exports.listByProductBarcode = async barcode => {
 
         return vinculos.map(v => {
             const data = v.get({ plain: true });
-            return data.enderecamento;
+            const enderecamento = data.enderecamento;
+            if (enderecamento) {
+                enderecamento.qtd_minima = data.qtd_minima;
+                enderecamento.qtd_maxima = data.qtd_maxima;
+            }
+            return enderecamento;
         });
     } catch (error) {
         console.error('Erro ao listar endereçamentos por código de barras:', error);

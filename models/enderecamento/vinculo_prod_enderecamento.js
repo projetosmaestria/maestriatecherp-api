@@ -20,6 +20,18 @@ const VinculoProdEnderecamento = database.define('vinculo_prod_enderecamento', {
         type: Sequelize.INTEGER,
         allowNull: false,
         field: 'produto_id'
+    },
+    qtd_minima: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+        field: 'qtd_minima'
+    },
+    qtd_maxima: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+        field: 'qtd_maxima'
     }
 }, {
     tableName: 'vinculo_prod_enderecamento',
