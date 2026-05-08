@@ -30,3 +30,12 @@ module.exports.deleteByEnderecamento = async function(req, res) {
         res.status(500).send({ erro: erro.message });
     }
 };
+
+module.exports.getByProductBarcode = async function(req, res) {
+    try {
+        const result = await VinculoProdEnderecamentoService.listByProductBarcode(req.params.barcode);
+        res.json(result);
+    } catch (erro) {
+        res.status(500).send({ erro: erro.message });
+    }
+};

@@ -64,3 +64,42 @@ module.exports.deleteByEnderecamento = async (enderecamento_id) => {
         throw error;
     }
 };
+
+module.exports.listByProductBarcode = async barcode => {
+    try {
+        const Op = require('sequelize').Op;
+        // Busca o produto pelo código de barras
+        const produto = await Produto.findOne({
+            where: {
+                [Op.or]: [
+                    { num_fabricante: barcode },
+                    { outro_cod: barcode }
+                ]
+            }
+        });
+
+        if (!produto) return [];
+
+        const vinculos = await VinculoProdEnderecamento.findAll({
+            where: { produto_id: produto.codigo },
+            include: [
+                { 
+                    model: Enderecamento, 
+                    as: 'enderecamento',
+                    include: [
+                        { model: require('../../models/enderecamento/enderecamento_area'), as: 'area' },
+                        { model: require('../../models/enderecamento/enderecamento_setor'), as: 'setor' }
+                    ]
+                }
+            ]
+        });
+
+        return vinculos.map(v => {
+            const data = v.get({ plain: true });
+            return data.enderecamento;
+        });
+    } catch (error) {
+        console.error('Erro ao listar endereçamentos por código de barras:', error);
+        throw error;
+    }
+};

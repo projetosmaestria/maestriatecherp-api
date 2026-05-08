@@ -6,4 +6,6 @@ router.get('/', controller.index);
 router.post('/sync', controller.sync);
 router.delete('/:id', controller.deleteByEnderecamento);
 
+router.get('/por_codigo_barras/:barcode', controller.getByProductBarcode);
+
 module.exports = router;
