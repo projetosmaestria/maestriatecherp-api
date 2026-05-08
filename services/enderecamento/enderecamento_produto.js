@@ -1,3 +1,4 @@
+const Op = require('sequelize').Op;
 const EnderecamentoProduto = require('../../models/enderecamento/enderecamento_produto');
 const Enderecamento = require('../../models/enderecamento/enderecamento');
 const Produto = require('../../models/compra/produto');
@@ -77,6 +78,44 @@ module.exports.delete = async id => {
         return await item.destroy();
     } catch (error) {
         console.error('Erro ao deletar endereçamento de produto:', error);
+        throw error;
+    }
+};
+
+module.exports.listByProductBarcode = async barcode => {
+    try {
+        // Busca o produto pelo código de barras (num_fabricante ou outro_cod)
+        const produto = await Produto.findOne({
+            where: {
+                [Op.or]: [
+                    { num_fabricante: barcode },
+                    { outro_cod: barcode }
+                ]
+            }
+        });
+
+        if (!produto) return [];
+
+        const result = await EnderecamentoProduto.findAll({
+            where: { produto: produto.codigo },
+            include: [
+                { 
+                    model: Enderecamento, 
+                    as: 'enderecamento',
+                    include: [
+                        { model: require('../../models/enderecamento/enderecamento_area'), as: 'area' },
+                        { model: require('../../models/enderecamento/enderecamento_setor'), as: 'setor' }
+                    ]
+                }
+            ]
+        });
+
+        return result.map(item => {
+            const data = item.get({ plain: true });
+            return data.enderecamento;
+        });
+    } catch (error) {
+        console.error('Erro ao listar endereçamentos por código de barras:', error);
         throw error;
     }
 };

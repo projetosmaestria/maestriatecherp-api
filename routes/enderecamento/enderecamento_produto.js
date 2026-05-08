@@ -9,4 +9,6 @@ router.post('/', verificarjwt, controller.create);
 router.put('/:id', verificarjwt, controller.update);
 router.delete('/:id', verificarjwt, controller.delete);
 
+router.get('/por_codigo_barras/:barcode', verificarjwt, controller.getByProductBarcode);
+
 module.exports = router;

@@ -44,3 +44,12 @@ module.exports.delete = async function(req, res) {
         res.status(500).send({ erro: erro.message });
     }
 };
+
+module.exports.getByProductBarcode = async function(req, res) {
+    try {
+        const result = await EnderecamentoProdutoService.listByProductBarcode(req.params.barcode);
+        res.json(result);
+    } catch (erro) {
+        res.status(500).send({ erro: erro.message });
+    }
+};
