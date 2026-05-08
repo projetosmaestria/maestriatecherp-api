@@ -103,12 +103,6 @@ module.exports.getById = async id => {
 
 module.exports.create = async data => {
     try {
-        if (data.qtd_minima === undefined || data.qtd_minima === null || data.qtd_minima === '') {
-            throw new Error('A quantidade mínima é obrigatória');
-        }
-        if (data.qtd_maxima === undefined || data.qtd_maxima === null || data.qtd_maxima === '') {
-            throw new Error('A quantidade máxima é obrigatória');
-        }
         return await Enderecamento.create(data);
     } catch (error) {
         console.error('Erro ao criar endereçamento:', error);
@@ -120,13 +114,6 @@ module.exports.update = async (id, data) => {
     try {
         const enderecamento = await Enderecamento.findByPk(id);
         if (!enderecamento) throw new Error('Endereçamento não encontrado');
-
-        if (data.qtd_minima !== undefined && (data.qtd_minima === null || data.qtd_minima === '')) {
-            throw new Error('A quantidade mínima não pode ser vazia');
-        }
-        if (data.qtd_maxima !== undefined && (data.qtd_maxima === null || data.qtd_maxima === '')) {
-            throw new Error('A quantidade máxima não pode ser vazia');
-        }
 
         return await enderecamento.update(data);
     } catch (error) {

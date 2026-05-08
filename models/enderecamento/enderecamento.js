@@ -49,18 +49,6 @@ const Enderecamento = database.define('enderecamento', {
         allowNull: true,
         defaultValue: Sequelize.NOW,
         field: 'data_cadastro'
-    },
-    qtd_minima: {
-        type: Sequelize.INTEGER,
-        allowNull: false,
-        defaultValue: 0,
-        field: 'qtd_minima'
-    },
-    qtd_maxima: {
-        type: Sequelize.INTEGER,
-        allowNull: false,
-        defaultValue: 0,
-        field: 'qtd_maxima'
     }
 }, {
     tableName: 'enderecamento',
