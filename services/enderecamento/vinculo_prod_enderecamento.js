@@ -33,6 +33,24 @@ module.exports.list = async params => {
 
 module.exports.sync = async (enderecamento_id, produtos) => {
     try {
+        // Busca configurações do endereçamento
+        const enderecamento = await Enderecamento.findByPk(enderecamento_id);
+        if (!enderecamento) throw new Error('Endereçamento não encontrado');
+
+        const totalProdutos = produtos ? produtos.length : 0;
+        const qtdMinima = Number(enderecamento.qtd_minima || 0);
+        const qtdMaxima = Number(enderecamento.qtd_maxima || 0);
+
+        // Validação de quantidade mínima
+        if (totalProdutos < qtdMinima) {
+            throw new Error(`A quantidade mínima de produtos para este endereço é ${Math.floor(qtdMinima)} (atualmente ${totalProdutos})`);
+        }
+
+        // Validação de quantidade máxima (apenas se qtd_maxima > 0)
+        if (qtdMaxima > 0 && totalProdutos > qtdMaxima) {
+            throw new Error(`A quantidade máxima de produtos para este endereço é ${Math.floor(qtdMaxima)} (atualmente ${totalProdutos})`);
+        }
+
         // Remove vínculos existentes para este endereçamento
         await VinculoProdEnderecamento.destroy({
             where: { enderecamento_id: enderecamento_id }
