@@ -3,12 +3,23 @@ const Prod_notas = require('../../models/vendas/prod_notas');
 const Transacao = require('../../models/geral/transacoes');
 const Produto = require('../../models/compra/produto');
 const ProdutoSetor = require('../../models/compra/produto_setor');
+const Faturamento = require('../../models/financeiro/faturamentos');
 
 module.exports.create = async function (prod_nota) {
     try {
-        //buscar a transa��o para verificar movim. estoque
+        //busca a transacao para verificar movim. estoque
         if (typeof prod_nota.transacao !== 'undefined' && prod_nota.transacao != '') {
-            var transacao = await Transacao.findOne({ where: { codigo: prod_nota.transacao } });
+            let whereTransacao = { codigo: prod_nota.transacao };
+
+            // Recupera o faturamento para aplicar o filtro por filial e evitar conflitos de transacoes entre filiais
+            if (prod_nota.chave_mvto) {
+                const faturamento = await Faturamento.findOne({ where: { codigo: prod_nota.chave_mvto } });
+                if (faturamento && faturamento.filial) {
+                    whereTransacao.filial = faturamento.filial;
+                }
+            }
+
+            var transacao = await Transacao.findOne({ where: whereTransacao });
 
             if (transacao != null) {
                 prod_nota.ent_sai = transacao.ent_sai;
