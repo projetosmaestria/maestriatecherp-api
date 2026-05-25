@@ -111,6 +111,7 @@ module.exports = function (app) {
     app.use('/enderecamento_area', require('./routes/enderecamento/enderecamento_area'));
     app.use('/enderecamento_setor', require('./routes/enderecamento/enderecamento_setor'));
     app.use('/vinculo_prod_enderecamento', require('./routes/enderecamento/vinculo_prod_enderecamento'));
+    app.use('/vinculo_prod_ender_requisicao', require('./routes/enderecamento/vinculo_prod_ender_requisicao'));
 
     // Integração
     app.use('/webcontinental', require('./routes/integracao/webcontinental'));

@@ -1,0 +1,45 @@
+const Sequelize = require('sequelize');
+const database = require('../../databases/sq_principal');
+const Enderecamento = require('./enderecamento');
+const Produto = require('../compra/produto');
+
+const VinculoProdEnderRequisicao = database.define('vinculo_prod_ender_requisicao', {
+    id: {
+        type: Sequelize.INTEGER,
+        autoIncrement: true,
+        allowNull: false,
+        primaryKey: true,
+        field: 'id'
+    },
+    enderecamento_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'enderecamento_id'
+    },
+    produto_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'produto_id'
+    },
+    data_requisicao: {
+        type: Sequelize.DATE,
+        allowNull: true,
+        defaultValue: Sequelize.NOW,
+        field: 'data_requisicao'
+    },
+    situacao: {
+        type: Sequelize.ENUM('P', 'F'),
+        allowNull: false,
+        defaultValue: 'P',
+        field: 'situacao'
+    }
+}, {
+    tableName: 'vinculo_prod_ender_requisicao',
+    timestamps: false
+});
+
+VinculoProdEnderRequisicao.belongsTo(Enderecamento, { foreignKey: 'enderecamento_id', as: 'enderecamento' });
+
+VinculoProdEnderRequisicao.sync({ alter: true }).catch(console.error);
+
+module.exports = VinculoProdEnderRequisicao;
