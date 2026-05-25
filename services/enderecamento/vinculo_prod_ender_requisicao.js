@@ -5,7 +5,18 @@ const Produto = require('../../models/compra/produto');
 module.exports.list = async params => {
     try {
         const queryParams = { ...params };
-        if (!queryParams.situacao) queryParams.situacao = 'P';
+        if (queryParams.situacao) {
+            const situacaoStr = String(queryParams.situacao).toUpperCase().trim();
+            // Remove o filtro de situacao para trazer todos se for solicitado 'ALL', 'T', 'TODAS' ou 'P,F'
+            if (situacaoStr === 'ALL' || situacaoStr === 'T' || situacaoStr === 'TODAS' || situacaoStr === 'TODOS' || situacaoStr === 'P,F' || situacaoStr === 'P, F') {
+                delete queryParams.situacao;
+            } else if (situacaoStr === 'P' || situacaoStr === 'F') {
+                queryParams.situacao = situacaoStr;
+            }
+        } else {
+            // Se nao enviado, mantem padrao 'P' (pendentes) no carregamento inicial
+            queryParams.situacao = 'P';
+        }
 
         const requisicoes = await VinculoProdEnderRequisicao.findAll({
             where: queryParams,
