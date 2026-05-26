@@ -12,9 +12,20 @@ module.exports.list = async params => {
         if (params.codigo) where.codigo = params.codigo;
         if (params.descricao) where.descricao = { [Op.like]: `%${params.descricao}%` };
         if (params.texto) where.descricao = { [Op.like]: `%${params.texto}%` };
+        // Filtra pelo código da filial quando informado
+        if (params.filial_id) where.filial_id = params.filial_id;
+        if (params.ativo) where.ativo = params.ativo;
 
         options.where = where;
         options.order = [['descricao', 'ASC']];
+
+        const Empresa = require('../../models/parametro/empresa');
+        const Setor = require('../../models/compra/setor');
+        
+        options.include = [
+            { model: Empresa, as: 'empresa', attributes: ['codigo', 'nome_fantasia', 'razao_social'] },
+            { model: Setor, as: 'setor', attributes: ['codigo', 'nome'] }
+        ];
 
         return await EnderecamentoArea.findAll(options);
     } catch (error) {

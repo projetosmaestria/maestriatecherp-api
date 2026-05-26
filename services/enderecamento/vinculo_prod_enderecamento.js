@@ -1,6 +1,51 @@
 const VinculoProdEnderecamento = require('../../models/enderecamento/vinculo_prod_enderecamento');
 const Enderecamento = require('../../models/enderecamento/enderecamento');
+const EnderecamentoArea = require('../../models/enderecamento/enderecamento_area');
 const Produto = require('../../models/compra/produto');
+const ProdutoSetor = require('../../models/compra/produto_setor');
+
+// Função auxiliar para recalcular o local_produto no prod_setor
+async function recalcularLocalProduto(enderecamento_id, produtoIds) {
+    try {
+        if (!produtoIds || produtoIds.length === 0) return;
+
+        // Verifica a área e o setor de estoque vinculado a este endereçamento
+        const enderecamento = await Enderecamento.findByPk(enderecamento_id, {
+            include: [{ model: EnderecamentoArea, as: 'area' }]
+        });
+
+        if (!enderecamento || !enderecamento.area || !enderecamento.area.setor_id) return;
+        const setorIdEstoque = enderecamento.area.setor_id;
+
+        // Para cada produto afetado, recalculamos os endereçamentos que pertencem ao mesmo setor de estoque
+        for (let p_id of produtoIds) {
+            const vinculosProduto = await VinculoProdEnderecamento.findAll({
+                where: { produto_id: p_id },
+                include: [{
+                    model: Enderecamento,
+                    as: 'enderecamento',
+                    include: [{ model: EnderecamentoArea, as: 'area', where: { setor_id: setorIdEstoque } }]
+                }]
+            });
+
+            // Extrai os nomes dos endereçamentos encontrados
+            const nomesEnderecamentos = vinculosProduto
+                .filter(v => v.enderecamento)
+                .map(v => v.enderecamento.nome);
+
+            // Se tiver preenchido, separa por barra. Se não, fica vazio
+            const localProdutoNovo = nomesEnderecamentos.length > 0 ? nomesEnderecamentos.join(' / ') : '';
+
+            // Atualiza o local_produto no prod_setor buscando pelo setor_id do estoque e o produto
+            await ProdutoSetor.update(
+                { local_produto: localProdutoNovo },
+                { where: { produto: p_id, setor: setorIdEstoque } }
+            );
+        }
+    } catch (error) {
+        console.error('Erro ao recalcular local_produto:', error);
+    }
+}
 
 module.exports.list = async params => {
     try {
@@ -33,10 +78,18 @@ module.exports.list = async params => {
 
 module.exports.sync = async (enderecamento_id, produtos) => {
     try {
+        // Busca vínculos antigos para recalcular depois
+        const vinculosAntigos = await VinculoProdEnderecamento.findAll({
+            where: { enderecamento_id: enderecamento_id }
+        });
+        const produtosAntigos = vinculosAntigos.map(v => v.produto_id);
+
         // Remove vínculos existentes para este endereçamento
         await VinculoProdEnderecamento.destroy({
             where: { enderecamento_id: enderecamento_id }
         });
+
+        let produtosNovos = [];
 
         // Cria os novos vínculos
         if (produtos && produtos.length > 0) {
@@ -45,6 +98,8 @@ module.exports.sync = async (enderecamento_id, produtos) => {
                 const p_id = typeof p === 'object' ? p.produto_id : p;
                 const min = typeof p === 'object' ? (parseInt(p.qtd_minima) || 0) : 0;
                 const max = typeof p === 'object' ? (parseInt(p.qtd_maxima) || 0) : 0;
+
+                produtosNovos.push(p_id);
 
                 return {
                     enderecamento_id: enderecamento_id,
@@ -56,6 +111,10 @@ module.exports.sync = async (enderecamento_id, produtos) => {
             await VinculoProdEnderecamento.bulkCreate(data);
         }
 
+        // Junta IDs antigos e novos para recalcular o local_produto
+        const produtosAfetados = [...new Set([...produtosAntigos, ...produtosNovos])];
+        await recalcularLocalProduto(enderecamento_id, produtosAfetados);
+
         return { success: true };
     } catch (error) {
         console.error('Erro ao sincronizar vínculos de produtos ao endereçamento:', error);
@@ -65,9 +124,19 @@ module.exports.sync = async (enderecamento_id, produtos) => {
 
 module.exports.deleteByEnderecamento = async (enderecamento_id) => {
     try {
-        return await VinculoProdEnderecamento.destroy({
+        const vinculosAntigos = await VinculoProdEnderecamento.findAll({
             where: { enderecamento_id: enderecamento_id }
         });
+        const produtosAfetados = vinculosAntigos.map(v => v.produto_id);
+
+        const result = await VinculoProdEnderecamento.destroy({
+            where: { enderecamento_id: enderecamento_id }
+        });
+
+        // Recalcula o local_produto após remoção
+        await recalcularLocalProduto(enderecamento_id, produtosAfetados);
+
+        return result;
     } catch (error) {
         console.error('Erro ao deletar vínculos de produtos:', error);
         throw error;

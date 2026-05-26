@@ -13,10 +13,24 @@ const EnderecamentoSetor = database.define('enderecamento_setor', {
         type: Sequelize.STRING(100),
         allowNull: false,
         field: 'descricao'
+    },
+    area_id: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        field: 'area_id'
+    },
+    ativo: {
+        type: Sequelize.ENUM('S', 'N'),
+        allowNull: false,
+        defaultValue: 'N',
+        field: 'ativo'
     }
 }, {
     tableName: 'enderecamento_setor',
     timestamps: false
 });
+
+const EnderecamentoArea = require('./enderecamento_area');
+EnderecamentoSetor.belongsTo(EnderecamentoArea, { foreignKey: 'area_id', as: 'area' });
 
 module.exports = EnderecamentoSetor;

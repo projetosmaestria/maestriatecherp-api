@@ -12,9 +12,24 @@ module.exports.list = async params => {
         if (params.codigo) where.codigo = params.codigo;
         if (params.descricao) where.descricao = { [Op.like]: `%${params.descricao}%` };
         if (params.texto) where.descricao = { [Op.like]: `%${params.texto}%` };
+        if (params.ativo) where.ativo = params.ativo;
 
         options.where = where;
         options.order = [['descricao', 'ASC']];
+
+        const EnderecamentoArea = require('../../models/enderecamento/enderecamento_area');
+        const Empresa = require('../../models/parametro/empresa');
+
+        // Inclui a área com a empresa para exibir a filial na listagem
+        options.include = [
+            {
+                model: EnderecamentoArea,
+                as: 'area',
+                include: [
+                    { model: Empresa, as: 'empresa', attributes: ['codigo', 'nome_fantasia', 'razao_social'] }
+                ]
+            }
+        ];
 
         return await EnderecamentoSetor.findAll(options);
     } catch (error) {
@@ -23,9 +38,23 @@ module.exports.list = async params => {
     }
 };
 
+
 module.exports.getById = async id => {
     try {
-        return await EnderecamentoSetor.findByPk(id);
+        const EnderecamentoArea = require('../../models/enderecamento/enderecamento_area');
+        const Empresa = require('../../models/parametro/empresa');
+        return await EnderecamentoSetor.findByPk(id, {
+            include: [
+                {
+                    model: EnderecamentoArea,
+                    as: 'area',
+                    // Inclui a empresa para expor filial_id e nome
+                    include: [
+                        { model: Empresa, as: 'empresa', attributes: ['codigo', 'nome_fantasia', 'razao_social'] }
+                    ]
+                }
+            ]
+        });
     } catch (error) {
         console.error('Erro ao buscar setor de endereçamento:', error);
         throw error;

@@ -19,10 +19,32 @@ const EnderecamentoArea = database.define('enderecamento_area', {
         allowNull: false,
         defaultValue: 'N',
         field: 'exige_qtd_min_max'
+    },
+    filial_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'filial_id'
+    },
+    setor_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'setor_id'
+    },
+    ativo: {
+        type: Sequelize.ENUM('S', 'N'),
+        allowNull: false,
+        defaultValue: 'S',
+        field: 'ativo'
     }
 }, {
     tableName: 'enderecamento_area',
     timestamps: false
 });
+
+const Empresa = require('../parametro/empresa');
+const Setor = require('../compra/setor');
+
+EnderecamentoArea.belongsTo(Empresa, { foreignKey: 'filial_id', as: 'empresa' });
+EnderecamentoArea.belongsTo(Setor, { foreignKey: 'setor_id', as: 'setor' });
 
 module.exports = EnderecamentoArea;
