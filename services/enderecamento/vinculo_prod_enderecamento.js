@@ -4,39 +4,48 @@ const EnderecamentoArea = require('../../models/enderecamento/enderecamento_area
 const Produto = require('../../models/compra/produto');
 const ProdutoSetor = require('../../models/compra/produto_setor');
 
-// Função auxiliar para recalcular o local_produto no prod_setor
+// Recalcula o campo local_produto no prod_setor após vincular/desvincular produtos
 async function recalcularLocalProduto(enderecamento_id, produtoIds) {
     try {
         if (!produtoIds || produtoIds.length === 0) return;
 
-        // Verifica a área e o setor de estoque vinculado a este endereçamento
+        // Busca o endereçamento com a área para obter o setor de estoque vinculado
         const enderecamento = await Enderecamento.findByPk(enderecamento_id, {
             include: [{ model: EnderecamentoArea, as: 'area' }]
         });
 
-        if (!enderecamento || !enderecamento.area || !enderecamento.area.setor_id) return;
+        if (!enderecamento || !enderecamento.area || !enderecamento.area.setor_id) {
+            console.warn(`Endereçamento ${enderecamento_id} sem área ou setor de estoque configurado — local_produto não atualizado.`);
+            return;
+        }
+
         const setorIdEstoque = enderecamento.area.setor_id;
 
-        // Para cada produto afetado, recalculamos os endereçamentos que pertencem ao mesmo setor de estoque
-        for (let p_id of produtoIds) {
+        for (const p_id of produtoIds) {
+            // Busca todos os vínculos deste produto com endereçamentos cujas áreas tenham o mesmo setor de estoque
             const vinculosProduto = await VinculoProdEnderecamento.findAll({
                 where: { produto_id: p_id },
                 include: [{
                     model: Enderecamento,
                     as: 'enderecamento',
-                    include: [{ model: EnderecamentoArea, as: 'area', where: { setor_id: setorIdEstoque } }]
+                    required: true,
+                    include: [{
+                        model: EnderecamentoArea,
+                        as: 'area',
+                        required: true,
+                        where: { setor_id: setorIdEstoque }
+                    }]
                 }]
             });
 
-            // Extrai os nomes dos endereçamentos encontrados
+            // Monta a lista de nomes dos endereçamentos, separados por " / "
             const nomesEnderecamentos = vinculosProduto
-                .filter(v => v.enderecamento)
-                .map(v => v.enderecamento.nome);
+                .filter(v => v.enderecamento && v.enderecamento.nome)
+                .map(v => v.enderecamento.nome.trim());
 
-            // Se tiver preenchido, separa por barra. Se não, fica vazio
-            const localProdutoNovo = nomesEnderecamentos.length > 0 ? nomesEnderecamentos.join(' / ') : '';
+            const localProdutoNovo = nomesEnderecamentos.join(' / ');
 
-            // Atualiza o local_produto no prod_setor buscando pelo setor_id do estoque e o produto
+            // Atualiza o campo LOCAL_PRODUTO no prod_setor para o par produto + setor de estoque
             await ProdutoSetor.update(
                 { local_produto: localProdutoNovo },
                 { where: { produto: p_id, setor: setorIdEstoque } }
@@ -46,6 +55,7 @@ async function recalcularLocalProduto(enderecamento_id, produtoIds) {
         console.error('Erro ao recalcular local_produto:', error);
     }
 }
+
 
 module.exports.list = async params => {
     try {
