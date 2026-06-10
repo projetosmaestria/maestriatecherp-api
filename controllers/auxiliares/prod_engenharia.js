@@ -2,6 +2,13 @@ const Op = require('sequelize').Op;
 const ProdEngenharia = require('../../models/auxiliares/prod_engenharia.js');
 const Produto = require('../../models/compra/produto.js');
 const helper = require('../../utils/helper.util');
+const Grupo = require('../../models/geral/grupo');
+const Subgrupo = require('../../models/geral/subgrupo');
+const Marca = require('../../models/geral/marca');
+const Categoria = require('../../models/geral/categoria');
+const ClassFiscal = require('../../models/geral/class_fiscal');
+const UnidProd = require('../../models/geral/unid_prod');
+const UnidadeMedida = require('../../models/compra/unidade_medida');
 
 module.exports.index = async function(req, res) {
     if (typeof req.query.offset === 'undefined') {
@@ -245,3 +252,208 @@ module.exports.delete = async function(req, res) {
 		});
 	});
 }
+
+module.exports.importar = async function(req, res) {
+    const { produto_pai_id, itens } = req.body;
+    
+    if (!produto_pai_id) {
+        return res.status(400).json({ success: false, message: "Produto pai (selecionado no pedido) não informado." });
+    }
+    
+    if (!itens || !Array.isArray(itens) || itens.length === 0) {
+        return res.status(400).json({ success: false, message: "Lista de itens da estrutura vazia ou inválida." });
+    }
+    
+    // Decodifica o produto_pai_id se estiver codificado
+    const dec_produto_pai_id = helper.verificarDecodificarPk(produto_pai_id);
+    
+    try {
+        // Obter os IDs de chaves estrangeiras padrão do banco de dados para evitar violações de FK
+        const grupoPadrao = await Grupo.findOne({ where: { ativo: 'S' } });
+        const subgrupoPadrao = await Subgrupo.findOne({ where: { ativo: 'S' } });
+        const marcaPadrao = await Marca.findOne({ where: { ativo: 'S' } });
+        const categoriaPadrao = await Categoria.findOne({ where: { ativo: 'S' } });
+        const classFiscalPadrao = await ClassFiscal.findOne();
+
+        const defaultGrupo = grupoPadrao ? helper.verificarDecodificarPk(grupoPadrao.codigo) : 1;
+        const defaultSubgrupo = subgrupoPadrao ? subgrupoPadrao.codigo : 1;
+        const defaultMarca = marcaPadrao ? helper.verificarDecodificarPk(marcaPadrao.codigo) : 1;
+        const defaultCategoria = categoriaPadrao ? helper.verificarDecodificarPk(categoriaPadrao.codigo) : 1;
+        const defaultClassFiscal = classFiscalPadrao ? helper.verificarDecodificarPk(classFiscalPadrao.codigo) : 1;
+
+        // 1. Mapeamento de códigos hierárquicos para o ID do produto cadastrado/encontrado
+        const mapaCodigos = {};
+        // O "1" é a raiz, que é o produto pai selecionado
+        mapaCodigos["1"] = dec_produto_pai_id;
+        
+        // 2. Ordenar os itens "de trás para frente"
+        // Queremos que nós folha (códigos mais profundos) sejam cadastrados primeiro.
+        // ex: '1.3.2.2' tem 3 pontos, '1.3.2' tem 2 pontos, '1.3' tem 1 ponto.
+        const itensOrdenados = [...itens].sort((a, b) => {
+            const pontosA = a.code.split('.').length;
+            const pontosB = b.code.split('.').length;
+            if (pontosA !== pontosB) {
+                return pontosB - pontosA; // Mais profundo primeiro
+            }
+            return b.code.localeCompare(a.code); // Ordem alfabética reversa para o mesmo nível
+        });
+        
+        const dataAtual = new Date().toISOString().split('T')[0];
+        
+        // 3. Cadastrar os produtos de trás para frente no cadastro de produtos
+        for (const item of itensOrdenados) {
+            let produtoId = null;
+            
+            // Verifica se o Código do Sax foi informado
+            if (item.codigo_sax && item.codigo_sax.trim() !== '') {
+                let dec_codigo_sax = item.codigo_sax.trim();
+                // Se não for puramente numérico, decodifica como hash
+                if (isNaN(dec_codigo_sax)) {
+                    dec_codigo_sax = helper.verificarDecodificarPk(dec_codigo_sax);
+                }
+                // Consulta no cadastro de produtos se existe
+                const prodExistente = await Produto.findOne({ where: { codigo: dec_codigo_sax } });
+                if (prodExistente) {
+                    produtoId = dec_codigo_sax;
+                }
+            }
+            
+            // Se não encontrou ou não foi informado o código do Sax, cadastra um novo
+            if (!produtoId) {
+                const novoProduto = await Produto.create({
+                    descricao: item.name,
+                    grade: 0,
+                    grupo_id: defaultGrupo,
+                    subgrupo_id: defaultSubgrupo,
+                    num_fabricante: '',
+                    num_original: '',
+                    outro_cod: '',
+                    ult_fornecedor_id: 0,
+                    ult_custo: 0,
+                    custo_medio: 0,
+                    data_cadastro: dataAtual,
+                    data_recad: dataAtual,
+                    data_lancamento: dataAtual,
+                    aplicacao: '',
+                    peso: isNaN(parseFloat(item.peso)) ? 0 : parseFloat(item.peso),
+                    destacar: 'N',
+                    categoria_id: defaultCategoria,
+                    estoque_min: 0,
+                    garantia: 0,
+                    volumes: 0,
+                    tipo: 0,
+                    lote_economico: 0,
+                    descricao_ecommerce: '',
+                    informacao_html: '',
+                    observacoes1: '',
+                    observacoes2: '',
+                    observacoes3: '',
+                    origem: '0',
+                    produto_sem_gtin: 'S',
+                    contr_lote_serie: 'N',
+                    ativar_recursos_wms: 'N',
+                    class_fiscal: defaultClassFiscal,
+                    marca_id: defaultMarca,
+                    url_video: '',
+                    ativar_dropship: 'N',
+                    cest: '0',
+                    ativo: 'S',
+                    integrar_wapstore: 'N',
+                    mov_saldo: 'N'
+                });
+                
+                // O código gerado
+                produtoId = helper.verificarDecodificarPk(novoProduto.codigo);
+
+                // --- VINCULO DE UNIDADE E PRODUTO (unid_prod) ---
+                let unidSigla = (item.unit || 'un').trim();
+                const unidMedida = await UnidadeMedida.findOne({ where: { sigla: unidSigla } });
+                let codUnid = 1;
+                if (unidMedida) {
+                    codUnid = helper.verificarDecodificarPk(unidMedida.codigo);
+                    unidSigla = unidMedida.sigla;
+                }
+                
+                await UnidProd.create({
+                    codunid: codUnid,
+                    produto: produtoId,
+                    item: 1,
+                    descricao: unidSigla,
+                    sigla: unidSigla,
+                    fracionavel: 'S',
+                    fator_val: 1,
+                    fator_qtde: 1,
+                    padr_ent: 'S',
+                    padr_sai: 'S',
+                    codigo_barras: ''
+                });
+            }
+            
+            // Salva o ID do produto para este código hierárquico
+            mapaCodigos[item.code] = produtoId;
+        }
+        
+        // 4. Cadastrar as relações de Engenharia na tabela `com_prod` (ProdEngenharia)
+        // Mapear quais subprodutos pertencem a cada pai.
+        const relacoesEngenharia = {};
+        
+        for (const item of itens) {
+            const parts = item.code.split('.');
+            if (parts.length > 1) {
+                const paiCode = parts.slice(0, -1).join('.');
+                if (!relacoesEngenharia[paiCode]) {
+                    relacoesEngenharia[paiCode] = [];
+                }
+                relacoesEngenharia[paiCode].push(item);
+            }
+        }
+        
+        // Limpar engenharia existente para os pais envolvidos para evitar duplicidade
+        const paisParaLimpar = Object.keys(relacoesEngenharia).map(paiCode => mapaCodigos[paiCode]).filter(id => id !== null && id !== undefined);
+        if (paisParaLimpar.length > 0) {
+            await ProdEngenharia.destroy({
+                where: {
+                    produto: { [Op.in]: paisParaLimpar },
+                    origem: 'ESTRUTURA'
+                }
+            });
+        }
+        
+        // Salvar as relações bottom-up
+        for (const [paiCode, filhos] of Object.entries(relacoesEngenharia)) {
+            const paiProdutoId = mapaCodigos[paiCode];
+            if (!paiProdutoId) continue;
+            
+            let seq = 10;
+            for (const child of filhos) {
+                const filhoProdutoId = mapaCodigos[child.code];
+                if (!filhoProdutoId) continue;
+                
+                await ProdEngenharia.create({
+                    produto: paiProdutoId,
+                    seq: seq,
+                    subproduto: filhoProdutoId,
+                    quantidade: isNaN(parseFloat(child.qty)) ? 1 : parseFloat(child.qty),
+                    sincronizado: 0,
+                    perda: 0,
+                    origem: 'ESTRUTURA'
+                });
+                
+                seq += 10;
+            }
+        }
+        
+        res.json({
+            success: true,
+            message: "Estrutura e componentes cadastrados e vinculados com sucesso de trás para frente."
+        });
+        
+    } catch (error) {
+        console.error("Erro ao importar engenharia:", error);
+        res.status(500).json({
+            success: false,
+            message: "Erro interno ao processar importação.",
+            error: error.message
+        });
+    }
+};
