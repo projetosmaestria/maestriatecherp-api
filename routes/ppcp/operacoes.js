@@ -1,0 +1,31 @@
+var express = require('express');
+var router = express.Router();
+var verificarjwt = require("../../middlewares/verificarjwt");
+var operacoes = require("../../controllers/ppcp/operacoes");
+
+/* GET operacoes */
+router.get('/', verificarjwt, (req, res) => {
+    operacoes.index(req, res);
+});
+
+/* GET operacoes por ID */
+router.get('/:id', verificarjwt, (req, res) => {
+    operacoes.read(req, res);
+});
+
+/* PUT operacoes */
+router.put('/:id', verificarjwt, (req, res) => {
+    operacoes.update(req, res);
+});
+
+/* POST operacoes */
+router.post('/', verificarjwt, (req, res) => {
+    operacoes.create(req, res);
+});
+
+/* DELETE operacoes */
+router.delete('/:id', verificarjwt, (req, res) => {
+    operacoes.delete(req, res);
+});
+
+module.exports = router;

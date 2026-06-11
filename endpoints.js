@@ -105,6 +105,9 @@ module.exports = function (app) {
     app.use('/expedicao_hist', require('./routes/vendas/expedicao_hist'));
     app.use('/expedicao_separacao', require('./routes/vendas/expedicao_separacao'));
 
+    // PPCP
+    app.use('/operacoes', require('./routes/ppcp/operacoes.js'));
+    app.use('/itemoperacao', require('./routes/ppcp/itemoperacao.js'));
 
     // enderecamento
     app.use('/enderecamento', require('./routes/enderecamento/enderecamento'));

@@ -9,6 +9,7 @@ const Categoria = require('../../models/geral/categoria');
 const ClassFiscal = require('../../models/geral/class_fiscal');
 const UnidProd = require('../../models/geral/unid_prod');
 const UnidadeMedida = require('../../models/compra/unidade_medida');
+const operacoesController = require('../ppcp/operacoes');
 
 module.exports.index = async function(req, res) {
     if (typeof req.query.offset === 'undefined') {
@@ -288,7 +289,6 @@ module.exports.importar = async function(req, res) {
         
         // 2. Ordenar os itens "de trás para frente"
         // Queremos que nós folha (códigos mais profundos) sejam cadastrados primeiro.
-        // ex: '1.3.2.2' tem 3 pontos, '1.3.2' tem 2 pontos, '1.3' tem 1 ponto.
         const itensOrdenados = [...itens].sort((a, b) => {
             const pontosA = a.code.split('.').length;
             const pontosB = b.code.split('.').length;
@@ -304,97 +304,109 @@ module.exports.importar = async function(req, res) {
         for (const item of itensOrdenados) {
             let produtoId = null;
             
-            // Verifica se o Código do Sax foi informado
-            if (item.codigo_sax && item.codigo_sax.trim() !== '') {
-                let dec_codigo_sax = item.codigo_sax.trim();
-                // Se não for puramente numérico, decodifica como hash
-                if (isNaN(dec_codigo_sax)) {
-                    dec_codigo_sax = helper.verificarDecodificarPk(dec_codigo_sax);
+            if (item.code === "1") {
+                // O código 1 representa o próprio produto selecionado no pedido (já existente)
+                produtoId = dec_produto_pai_id;
+            } else {
+                // Verifica se o Código do Sax foi informado
+                if (item.codigo_sax && item.codigo_sax.trim() !== '') {
+                    let dec_codigo_sax = item.codigo_sax.trim();
+                    // Se não for puramente numérico, decodifica como hash
+                    if (isNaN(dec_codigo_sax)) {
+                        dec_codigo_sax = helper.verificarDecodificarPk(dec_codigo_sax);
+                    }
+                    // Consulta no cadastro de produtos se existe
+                    const prodExistente = await Produto.findOne({ where: { codigo: dec_codigo_sax } });
+                    if (prodExistente) {
+                        produtoId = dec_codigo_sax;
+                    }
                 }
-                // Consulta no cadastro de produtos se existe
-                const prodExistente = await Produto.findOne({ where: { codigo: dec_codigo_sax } });
-                if (prodExistente) {
-                    produtoId = dec_codigo_sax;
-                }
-            }
-            
-            // Se não encontrou ou não foi informado o código do Sax, cadastra um novo
-            if (!produtoId) {
-                const novoProduto = await Produto.create({
-                    descricao: item.name,
-                    grade: 0,
-                    grupo_id: defaultGrupo,
-                    subgrupo_id: defaultSubgrupo,
-                    num_fabricante: '',
-                    num_original: '',
-                    outro_cod: '',
-                    ult_fornecedor_id: 0,
-                    ult_custo: 0,
-                    custo_medio: 0,
-                    data_cadastro: dataAtual,
-                    data_recad: dataAtual,
-                    data_lancamento: dataAtual,
-                    aplicacao: '',
-                    peso: isNaN(parseFloat(item.peso)) ? 0 : parseFloat(item.peso),
-                    destacar: 'N',
-                    categoria_id: defaultCategoria,
-                    estoque_min: 0,
-                    garantia: 0,
-                    volumes: 0,
-                    tipo: 0,
-                    lote_economico: 0,
-                    descricao_ecommerce: '',
-                    informacao_html: '',
-                    observacoes1: '',
-                    observacoes2: '',
-                    observacoes3: '',
-                    origem: '0',
-                    produto_sem_gtin: 'S',
-                    contr_lote_serie: 'N',
-                    ativar_recursos_wms: 'N',
-                    class_fiscal: defaultClassFiscal,
-                    marca_id: defaultMarca,
-                    url_video: '',
-                    ativar_dropship: 'N',
-                    cest: '0',
-                    ativo: 'S',
-                    integrar_wapstore: 'N',
-                    mov_saldo: 'N'
-                });
                 
-                // O código gerado
-                produtoId = helper.verificarDecodificarPk(novoProduto.codigo);
+                // Se não encontrou ou não foi informado o código do Sax, cadastra um novo
+                if (!produtoId) {
+                    const novoProduto = await Produto.create({
+                        descricao: item.name,
+                        grade: 0,
+                        grupo_id: defaultGrupo,
+                        subgrupo_id: defaultSubgrupo,
+                        num_fabricante: '',
+                        num_original: '',
+                        outro_cod: '',
+                        ult_fornecedor_id: 0,
+                        ult_custo: 0,
+                        custo_medio: 0,
+                        data_cadastro: dataAtual,
+                        data_recad: dataAtual,
+                        data_lancamento: dataAtual,
+                        aplicacao: '',
+                        peso: isNaN(parseFloat(item.peso)) ? 0 : parseFloat(item.peso),
+                        destacar: 'N',
+                        categoria_id: defaultCategoria,
+                        estoque_min: 0,
+                        garantia: 0,
+                        volumes: 0,
+                        tipo: 0,
+                        lote_economico: 0,
+                        descricao_ecommerce: '',
+                        informacao_html: '',
+                        observacoes1: '',
+                        observacoes2: '',
+                        observacoes3: '',
+                        origem: '0',
+                        produto_sem_gtin: 'S',
+                        contr_lote_serie: 'N',
+                        ativar_recursos_wms: 'N',
+                        class_fiscal: defaultClassFiscal,
+                        marca_id: defaultMarca,
+                        url_video: '',
+                        ativar_dropship: 'N',
+                        cest: '0',
+                        ativo: 'S',
+                        integrar_wapstore: 'N',
+                        mov_saldo: 'N'
+                    });
+                    
+                    // O código gerado
+                    produtoId = helper.verificarDecodificarPk(novoProduto.codigo);
 
-                // --- VINCULO DE UNIDADE E PRODUTO (unid_prod) ---
-                let unidSigla = (item.unit || 'un').trim();
-                const unidMedida = await UnidadeMedida.findOne({ where: { sigla: unidSigla } });
-                let codUnid = 1;
-                if (unidMedida) {
-                    codUnid = helper.verificarDecodificarPk(unidMedida.codigo);
-                    unidSigla = unidMedida.sigla;
+                    // --- VINCULO DE UNIDADE E PRODUTO (unid_prod) ---
+                    let unidSigla = (item.unit || 'un').trim();
+                    const unidMedida = await UnidadeMedida.findOne({ where: { sigla: unidSigla } });
+                    let codUnid = 1;
+                    if (unidMedida) {
+                        codUnid = helper.verificarDecodificarPk(unidMedida.codigo);
+                        unidSigla = unidMedida.sigla;
+                    }
+                    
+                    await UnidProd.create({
+                        codunid: codUnid,
+                        produto: produtoId,
+                        item: 1,
+                        descricao: unidSigla,
+                        sigla: unidSigla,
+                        fracionavel: 'S',
+                        fator_val: 1,
+                        fator_qtde: 1,
+                        padr_ent: 'S',
+                        padr_sai: 'S',
+                        codigo_barras: ''
+                    });
+                } else {
+                    console.log("[IMPORTADOR API] Produto já existente encontrado. ID:", produtoId);
                 }
-                
-                await UnidProd.create({
-                    codunid: codUnid,
-                    produto: produtoId,
-                    item: 1,
-                    descricao: unidSigla,
-                    sigla: unidSigla,
-                    fracionavel: 'S',
-                    fator_val: 1,
-                    fator_qtde: 1,
-                    padr_ent: 'S',
-                    padr_sai: 'S',
-                    codigo_barras: ''
-                });
             }
             
             // Salva o ID do produto para este código hierárquico
             mapaCodigos[item.code] = produtoId;
+
+            // --- DELEGANDO CADASTRO DE ROTEIRO E ETAPAS ---
+            // Só cria o roteiro se possuir etapas preenchidas na planilha
+            if (item.etapas_adicionais && Array.isArray(item.etapas_adicionais) && item.etapas_adicionais.length > 0) {
+                await operacoesController.salvarRoteiroEItens(produtoId, item.etapas_adicionais);
+            }
         }
         
         // 4. Cadastrar as relações de Engenharia na tabela `com_prod` (ProdEngenharia)
-        // Mapear quais subprodutos pertencem a cada pai.
         const relacoesEngenharia = {};
         
         for (const item of itens) {
@@ -419,7 +431,6 @@ module.exports.importar = async function(req, res) {
             });
         }
         
-        // Salvar as relações bottom-up
         for (const [paiCode, filhos] of Object.entries(relacoesEngenharia)) {
             const paiProdutoId = mapaCodigos[paiCode];
             if (!paiProdutoId) continue;
@@ -445,11 +456,11 @@ module.exports.importar = async function(req, res) {
         
         res.json({
             success: true,
-            message: "Estrutura e componentes cadastrados e vinculados com sucesso de trás para frente."
+            message: "Estrutura, componentes e roteiros cadastrados com sucesso."
         });
         
     } catch (error) {
-        console.error("Erro ao importar engenharia:", error);
+        console.error("[IMPORTADOR API] Erro ao importar engenharia e roteiro:", error);
         res.status(500).json({
             success: false,
             message: "Erro interno ao processar importação.",
