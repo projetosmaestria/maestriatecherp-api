@@ -304,33 +304,86 @@ module.exports.importar = async function(req, res) {
         for (const item of itensOrdenados) {
             let produtoId = null;
             
-            if (item.code === "1") {
-                // O código 1 representa o próprio produto selecionado no pedido (já existente)
-                produtoId = dec_produto_pai_id;
-            } else {
-                // Verifica se o Código do Sax foi informado
-                if (item.codigo_sax && item.codigo_sax.trim() !== '') {
-                    let dec_codigo_sax = item.codigo_sax.trim();
-                    // Se não for puramente numérico, decodifica como hash
-                    if (isNaN(dec_codigo_sax)) {
-                        dec_codigo_sax = helper.verificarDecodificarPk(dec_codigo_sax);
+            let codExtraido = null;
+            let descFallback = '';
+            
+            // Extrai o código a partir da propriedade codigo_sax ou do material por regex
+            if (item.codigo_sax && item.codigo_sax.trim() !== '') {
+                codExtraido = item.codigo_sax.trim();
+            }
+
+            if (item.material && item.material.trim() !== '') {
+                const matchMat = item.material.trim().match(/^([0-9a-zA-Z]+)\s*-\s*(.*)$/);
+                if (matchMat) {
+                    if (!codExtraido) {
+                        codExtraido = matchMat[1].trim();
                     }
-                    // Consulta no cadastro de produtos se existe
-                    const prodExistente = await Produto.findOne({ where: { codigo: dec_codigo_sax } });
-                    if (prodExistente) {
-                        produtoId = dec_codigo_sax;
-                    }
+                    descFallback = matchMat[2].trim();
+                } else {
+                    descFallback = item.material.trim();
                 }
-                
-                // Se não encontrou ou não foi informado o código do Sax, cadastra um novo
-                if (!produtoId) {
+            }
+
+            // 1. Busca por código de registro original (num_original)
+            const codOriginalBusca = item.codigo ? String(item.codigo).trim() : '';
+            if (codOriginalBusca !== '') {
+                const prodExistenteOrig = await Produto.findOne({ where: { num_original: codOriginalBusca } });
+                if (prodExistenteOrig) {
+                    produtoId = helper.verificarDecodificarPk(prodExistenteOrig.codigo);
+                    console.log(`[IMPORTADOR API] Produto encontrado por num_original (${codOriginalBusca}). ID: ${produtoId}`);
+                }
+            }
+
+            // 2. Se não encontrou, busca pelo código Sax (num_fabricante / PK)
+            if (!produtoId && codExtraido) {
+                let dec_codigo_sax = codExtraido;
+                if (isNaN(dec_codigo_sax)) {
+                    dec_codigo_sax = helper.verificarDecodificarPk(dec_codigo_sax);
+                }
+                const prodExistenteSax = await Produto.findOne({ where: { codigo: dec_codigo_sax } });
+                if (prodExistenteSax) {
+                    produtoId = helper.verificarDecodificarPk(prodExistenteSax.codigo);
+                    console.log(`[IMPORTADOR API] Produto encontrado por codigo_sax (${codExtraido}). ID: ${produtoId}`);
+                }
+            }
+
+            // 3. Se for a raiz (code === "1") e ainda não encontramos o produto na planilha
+            if (!produtoId && item.code === "1") {
+                // Verifica se o produto selecionado no pedido tem o mesmo código original ou se serve como fallback
+                const prodPaiSelect = await Produto.findOne({ where: { codigo: dec_produto_pai_id } });
+                if (prodPaiSelect && (prodPaiSelect.num_original === codOriginalBusca || codOriginalBusca === '')) {
+                    produtoId = dec_produto_pai_id;
+                    console.log(`[IMPORTADOR API] Produto raiz (code 1) associado ao produto do pedido. ID: ${produtoId}`);
+                }
+            }
+
+            // 4. Cria um novo produto se ele não existir
+            if (!produtoId) {
+                // Se for a raiz "1" e não tiver descrição nem código para criar, usamos o fallback do pedido
+                if (item.code === "1" && codOriginalBusca === '' && (item.name || '').trim() === '') {
+                    produtoId = dec_produto_pai_id;
+                    console.log(`[IMPORTADOR API] Fallback de segurança: usando produto do pedido para raiz sem dados. ID: ${produtoId}`);
+                } else {
+                    let descFinal = (item.name || '').trim();
+                    if (descFinal === '') {
+                        descFinal = descFallback;
+                    }
+                    if (descFinal === '') {
+                        descFinal = 'PRODUTO SEM DESCRIÇÃO';
+                    }
+
+                    const numOriginal = item.codigo ? String(item.codigo).trim() : '';
+                    const numFabricante = codExtraido ? String(codExtraido).trim() : '';
+                    const pesoVal = isNaN(parseFloat(item.peso)) ? 0 : parseFloat(item.peso);
+
+                    console.log(`[IMPORTADOR API] Criando novo produto. Código Original: ${numOriginal}, Descrição: ${descFinal}`);
                     const novoProduto = await Produto.create({
-                        descricao: item.name,
+                        descricao: descFinal,
                         grade: 0,
                         grupo_id: defaultGrupo,
                         subgrupo_id: defaultSubgrupo,
-                        num_fabricante: '',
-                        num_original: '',
+                        num_fabricante: numFabricante,
+                        num_original: numOriginal,
                         outro_cod: '',
                         ult_fornecedor_id: 0,
                         ult_custo: 0,
@@ -339,7 +392,7 @@ module.exports.importar = async function(req, res) {
                         data_recad: dataAtual,
                         data_lancamento: dataAtual,
                         aplicacao: '',
-                        peso: isNaN(parseFloat(item.peso)) ? 0 : parseFloat(item.peso),
+                        peso: pesoVal,
                         destacar: 'N',
                         categoria_id: defaultCategoria,
                         estoque_min: 0,
@@ -366,8 +419,8 @@ module.exports.importar = async function(req, res) {
                         mov_saldo: 'N'
                     });
                     
-                    // O código gerado
                     produtoId = helper.verificarDecodificarPk(novoProduto.codigo);
+                    console.log(`[IMPORTADOR API] Novo produto criado com sucesso. ID interno: ${produtoId}`);
 
                     // --- VINCULO DE UNIDADE E PRODUTO (unid_prod) ---
                     let unidSigla = (item.unit || 'un').trim();
@@ -391,9 +444,9 @@ module.exports.importar = async function(req, res) {
                         padr_sai: 'S',
                         codigo_barras: ''
                     });
-                } else {
-                    console.log("[IMPORTADOR API] Produto já existente encontrado. ID:", produtoId);
                 }
+            } else {
+                console.log("[IMPORTADOR API] Produto já existente encontrado. ID:", produtoId);
             }
             
             // Salva o ID do produto para este código hierárquico
@@ -456,7 +509,8 @@ module.exports.importar = async function(req, res) {
         
         res.json({
             success: true,
-            message: "Estrutura, componentes e roteiros cadastrados com sucesso."
+            message: "Estrutura, componentes e roteiros cadastrados com sucesso.",
+            mapaCodigos: mapaCodigos
         });
         
     } catch (error) {
@@ -464,6 +518,169 @@ module.exports.importar = async function(req, res) {
         res.status(500).json({
             success: false,
             message: "Erro interno ao processar importação.",
+            error: error.message
+        });
+    }
+};
+
+module.exports.gerarOrdemProducao = async function(req, res) {
+    const { pedidoId, produtos, usuarioId, filialId } = req.body;
+
+    console.log("[IMPORTADOR API] Iniciando geração de ordens de produção. Payload recebido:", { pedidoId, produtos, usuarioId, filialId });
+
+    if (!produtos || !Array.isArray(produtos) || produtos.length === 0) {
+        console.log("[IMPORTADOR API] Erro: Lista de produtos para produção vazia.");
+        return res.status(400).json({ success: false, message: "Lista de produtos para produção vazia." });
+    }
+
+    const dec_pedido_id = pedidoId ? helper.verificarDecodificarPk(pedidoId) : null;
+    const finalUsuarioId = usuarioId ? helper.verificarDecodificarPk(usuarioId) : 1;
+    const finalFilialId = filialId ? helper.verificarDecodificarPk(filialId) : 1;
+
+    console.log("[IMPORTADOR API] IDs decodificados:", { dec_pedido_id, finalUsuarioId, finalFilialId });
+
+    try {
+        const dbProducao = require('../../databases/sq_producao');
+        console.log("[IMPORTADOR API] Conexão com banco de dados de produção obtida com sucesso.");
+        
+        const opsGeradas = [];
+
+        // Insere as OPs no banco de produção diretamente para os produtos selecionados
+        for (const item of produtos) {
+            const decProdId = helper.verificarDecodificarPk(item.produtoId);
+            const qtd = parseFloat(item.quantidade) || 1;
+
+            console.log(`[IMPORTADOR API] Buscando informações de cadastro para o produto ID: ${decProdId}`);
+            const produtoInfo = await Produto.findOne({
+                where: { codigo: decProdId },
+                raw: true
+            });
+
+            if (!produtoInfo) {
+                console.log(`[IMPORTADOR API] Produto ID ${decProdId} não encontrado no cadastro. Pulando.`);
+                continue;
+            }
+
+            const descProd = produtoInfo.descricao;
+
+            // Busca o roteiro na tabela operacoes antes de criar a OP para obter o operacaoId
+            console.log(`[IMPORTADOR API] Buscando roteiro operacional na tabela operacoes para o produto ID: ${decProdId}`);
+            const [operacoes] = await dbProducao.query(
+                `SELECT CODIGO FROM operacoes WHERE cod_produto = ? AND roteiro = 1 AND setor = 1 LIMIT 1;`,
+                { replacements: [decProdId] }
+            );
+
+            let operacaoId = null;
+            if (operacoes && operacoes.length > 0) {
+                operacaoId = operacoes[0].CODIGO;
+                console.log(`[IMPORTADOR API] Roteiro operacional ativo encontrado. ID da operacao: ${operacaoId}`);
+            } else {
+                console.log(`[IMPORTADOR API] Nenhum roteiro cadastrado na tabela operacoes para o produto ID: ${decProdId}`);
+            }
+
+            console.log(`[IMPORTADOR API] Inserindo registro em producoes para o produto ID: ${decProdId} (${descProd}), Qtd: ${qtd}`);
+
+            // Insere na tabela producoes
+            const dataAtual = new Date();
+            const dataFormatada = dataAtual.toISOString().slice(0, 19).replace('T', ' ');
+            const previsaoPadrao = '1899-12-30 00:00:00';
+            const terminoPadrao = '0000-00-00 00:00:00';
+
+            const [resultInsert] = await dbProducao.query(
+                `INSERT INTO producoes (PRODUTO, QUANTIDADE, LOTE, INICIO, PREVISAO, URGENTE, OBSERVACOES, SITUACAO, TERMINO, COD_PRODUCAO, FILIAL, SETOR_PRODUTO_ACABADO_ID, PRODUCAO_USUARIO_ID) 
+                 VALUES (?, ?, '', ?, ?, 'N', '', 'A', ?, '', ?, 3, ?);`,
+                {
+                    replacements: [
+                        decProdId,
+                        qtd,
+                        dataFormatada,
+                        previsaoPadrao,
+                        terminoPadrao,
+                        finalFilialId,
+                        finalUsuarioId
+                    ]
+                }
+            );
+
+            const producaoId = resultInsert;
+            const codProducao = String(producaoId).padStart(7, '0');
+            console.log(`[IMPORTADOR API] Registro em producoes inserido com sucesso. ID: ${producaoId}, COD_PRODUCAO formatado: ${codProducao}`);
+
+            // Atualiza COD_PRODUCAO
+            console.log(`[IMPORTADOR API] Atualizando COD_PRODUCAO para ${codProducao} no ID: ${producaoId}`);
+            await dbProducao.query(
+                `UPDATE producoes SET COD_PRODUCAO = ? WHERE CODIGO = ?;`,
+                { replacements: [codProducao, producaoId] }
+            );
+
+            // Se houver pedido, insere na tabela ped_prod
+            if (dec_pedido_id) {
+                console.log(`[IMPORTADOR API] Vinculando OP ID ${producaoId} ao pedido ID ${dec_pedido_id} com quantidade ${qtd}`);
+                await dbProducao.query(
+                    `INSERT INTO ped_prod (PRODUCAO, PEDIDO, ITEM, QUANTIDADE) VALUES (?, ?, NULL, ?);`,
+                    { replacements: [producaoId, dec_pedido_id, qtd] }
+                );
+            }
+
+            // Se o roteiro operacional foi encontrado, insere as etapas correspondentes na tabela operacao_producao
+            if (operacaoId) {
+                // Busca as etapas na tabela itemoperacao
+                console.log(`[IMPORTADOR API] Buscando etapas da operacao ID: ${operacaoId}`);
+                const [itens] = await dbProducao.query(
+                    `SELECT CODIGO, descricao, tempo_prev, cod_recurso, cod_celula_ter, FERRAMENTA FROM itemoperacao WHERE operacao = ?;`,
+                    { replacements: [operacaoId] }
+                );
+
+                console.log(`[IMPORTADOR API] Encontradas ${itens ? itens.length : 0} etapas.`);
+
+                if (itens && itens.length > 0) {
+                    for (const item of itens) {
+                        const codigoOp = item.CODIGO;
+                        // Monta o código de barras padrão EAN-13
+                        const codBarras = String(producaoId) + String(codigoOp).padStart(13 - String(producaoId).length, '0');
+                        console.log(`[IMPORTADOR API] Inserindo etapa "${item.descricao}" para OP ID ${producaoId}. CodBarras: ${codBarras}, Operacao: ${operacaoId}`);
+
+                        await dbProducao.query(
+                            `INSERT INTO operacao_producao (PRODUCAO, COD_BARRAS, SEQUENCIA, CODIGO_OP, OPERACAO, TEMPO_PREV, COD_RECURSO, COD_CELULA_TER, SETUP, LOTE_PADRAO, FERRAMENTA, DESCRICAO, TIPO_LINHA, LINHA_PRODUCAO, TEMPO_PADRAO, SOBREPOSICAO, TEMPO_SOBRE, SITUACAO) 
+                             VALUES (?, ?, 0, ?, ?, ?, ?, ?, '', 0.00000, ?, ?, '', '', '00:00:00', '', '', 'NÃO INICIADA');`,
+                            {
+                                replacements: [
+                                    producaoId,
+                                    codBarras,
+                                    codigoOp,     // CODIGO_OP
+                                    operacaoId,   // OPERACAO (ID do roteiro ao invés de 0 fixo)
+                                    item.tempo_prev || '00:01:00',
+                                    item.cod_recurso || 1,
+                                    item.cod_celula_ter || 1,
+                                    item.FERRAMENTA !== undefined && item.FERRAMENTA !== null ? item.FERRAMENTA : 0, // FERRAMENTA
+                                    item.descricao || ''
+                                ]
+                            }
+                        );
+                    }
+                }
+            }
+
+            opsGeradas.push({
+                producaoId,
+                codProducao,
+                produtoId: helper.verificarCodificarPk(decProdId),
+                descricao: descProd,
+                quantidade: qtd
+            });
+        }
+
+        console.log("[IMPORTADOR API] Fim do processamento de geração de OPs. Sucesso!");
+        res.json({
+            success: true,
+            message: "Ordens de produção geradas com sucesso.",
+            data: opsGeradas
+        });
+    } catch (error) {
+        console.error("[IMPORTADOR API] Erro ao gerar ordens de produção:", error);
+        res.status(500).json({
+            success: false,
+            message: "Erro interno ao gerar ordens de produção.",
             error: error.message
         });
     }

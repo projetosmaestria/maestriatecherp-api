@@ -153,7 +153,8 @@ module.exports.salvarRoteiroEItens = async function(produtoId, etapas) {
                 descricao: etapa.trim(),
                 tempo_prev: '00:01:00',
                 cod_recurso: 1,
-                cod_celula_ter: 1
+                cod_celula_ter: 1,
+                ferramenta: 0
             });
         }
     }

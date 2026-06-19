@@ -28,6 +28,11 @@ router.post('/importar', verificarjwt, (req, res) => {
     prod_engenharia.importar(req, res);
 });
 
+/* POST gerar_op */
+router.post('/gerar_op', verificarjwt, (req, res) => {
+    prod_engenharia.gerarOrdemProducao(req, res);
+});
+
 /* DELETE prod_engenharia */
 router.delete('/:id', verificarjwt, async (req, res) => {
     prod_engenharia.delete(req, res);

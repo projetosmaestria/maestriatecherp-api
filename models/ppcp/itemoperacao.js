@@ -42,6 +42,12 @@ const ItemOperacao = database.define('itemoperacao', {
         allowNull: true,
         defaultValue: 1,
         field: 'COD_CELULA_TER'
+    },
+    ferramenta: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        defaultValue: 0,
+        field: 'FERRAMENTA'
     }
 });
 
