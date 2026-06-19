@@ -10,6 +10,8 @@ const ClassFiscal = require('../../models/geral/class_fiscal');
 const UnidProd = require('../../models/geral/unid_prod');
 const UnidadeMedida = require('../../models/compra/unidade_medida');
 const operacoesController = require('../ppcp/operacoes');
+const ImportEstrutura = require('../../models/auxiliares/import_estrutura.js');
+const PedidoItem = require('../../models/vendas/pedido_item.js');
 
 module.exports.index = async function(req, res) {
     if (typeof req.query.offset === 'undefined') {
@@ -254,21 +256,199 @@ module.exports.delete = async function(req, res) {
 	});
 }
 
+module.exports.getImportacoes = async function(req, res) {
+    try {
+        const { pedido_id } = req.query;
+        let where = {};
+        if (pedido_id) {
+            const dec_pedido_id = helper.verificarDecodificarPk(pedido_id);
+            where.pedido_id = String(dec_pedido_id);
+        }
+        
+        const importacoes = await ImportEstrutura.findAll({ where, raw: true });
+        
+        const importacoesCodificadas = importacoes.map(item => {
+            // Converte os IDs armazenados como string para inteiros antes de codificar,
+            // garantindo que a hash gerada pelo Hashids coincida com as chaves numéricas do frontend
+            const numPedidoId = parseInt(item.pedido_id);
+            const numProdutoId = parseInt(item.produto_id);
+            
+            return {
+                ...item,
+                codigo: helper.verificarCodificarPk(item.codigo),
+                pedido_id: isNaN(numPedidoId) ? item.pedido_id : helper.verificarCodificarPk(numPedidoId),
+                produto_id: isNaN(numProdutoId) ? item.produto_id : helper.verificarCodificarPk(numProdutoId)
+            };
+        });
+        
+        res.json({
+            success: true,
+            data: importacoesCodificadas
+        });
+    } catch (error) {
+        console.error("Erro ao obter importações de estruturas:", error);
+        res.status(500).json({
+            success: false,
+            message: "Erro interno no servidor ao obter importações de estruturas.",
+            error: error.message
+        });
+    }
+};
+
+module.exports.getArvore = async function(req, res) {
+    console.log(`[ARVORE API] Iniciando construção da árvore para o produto de entrada (ID codificado: ${req.params.id})`);
+    try {
+        const produtoId = helper.verificarDecodificarPk(req.params.id);
+        console.log(`[ARVORE API] ID decodificado de entrada: ${produtoId}`);
+        
+        // Função recursiva interna para construir a árvore de engenharia com prevenção de loops
+        async function construirArvore(prodId, parentQty = 1, visitados = new Set()) {
+            console.log(`[ARVORE API] Processando ramificação do produto ID: ${prodId}. Visitados neste ramo:`, Array.from(visitados));
+            
+            if (visitados.has(prodId)) {
+                console.warn(`[ARVORE API] Referência circular detectada para o produto ID: ${prodId}. Interrompendo a recursão neste ramo.`);
+                return [];
+            }
+            
+            const novosVisitados = new Set(visitados);
+            novosVisitados.add(prodId);
+            
+            const componentes = await ProdEngenharia.findAll({
+                where: { produto: prodId },
+                raw: true
+            });
+            
+            console.log(`[ARVORE API] Componentes encontrados para o produto ${prodId}:`, componentes.length);
+            
+            if (!componentes || componentes.length === 0) {
+                return [];
+            }
+            
+            const subprodutoIds = componentes.map(c => c.subproduto);
+            const produtosInfo = await Produto.findAll({
+                where: { codigo: { [Op.in]: subprodutoIds } },
+                raw: true
+            });
+            
+            const produtosMap = {};
+            for (const prod of produtosInfo) {
+                produtosMap[prod.codigo] = prod;
+            }
+            
+            const unidadesInfo = await UnidProd.findAll({
+                where: { produto: { [Op.in]: subprodutoIds }, padr_sai: 'S' },
+                raw: true
+            });
+            
+            const unidadesMap = {};
+            for (const unid of unidadesInfo) {
+                unidadesMap[unid.produto] = unid.sigla || 'UN';
+            }
+            
+            const nos = [];
+            for (const item of componentes) {
+                const subId = item.subproduto;
+                const subQty = parseFloat(item.quantidade || 0);
+                const prodDetails = produtosMap[subId] || {};
+                const siglaUnid = unidadesMap[subId] || 'UN';
+                
+                const node = {
+                    prodId: helper.verificarCodificarPk(subId),
+                    name: prodDetails.descricao || 'Componente sem descrição',
+                    unit: siglaUnid,
+                    qty: subQty * parentQty,
+                    qty_unitaria: subQty,
+                    codigo_sax: helper.verificarCodificarPk(subId),
+                    expanded: true,
+                    checked: true,
+                    children: []
+                };
+                
+                console.log(`[ARVORE API] Descendo recursivamente para o subproduto: ${subId} (${prodDetails.descricao || 's/d'})`);
+                node.children = await construirArvore(subId, node.qty, novosVisitados);
+                nos.push(node);
+            }
+            
+            return nos;
+        }
+        
+        const arvore = await construirArvore(produtoId, 1);
+        console.log(`[ARVORE API] Árvore de engenharia construída com sucesso para o produto ${produtoId}`);
+        res.json({ success: true, data: arvore });
+        
+    } catch (error) {
+        console.error("[ARVORE API] Erro ao construir árvore de engenharia:", error);
+        res.status(500).json({
+            success: false,
+            message: "Erro ao construir árvore de engenharia no servidor.",
+            error: error.message
+        });
+    }
+};
+
 module.exports.importar = async function(req, res) {
-    const { produto_pai_id, itens } = req.body;
+    const { pedido_id, produto_pai_id, itens } = req.body;
+    
+    if (!pedido_id) {
+        return res.json({ success: false, message: "Pedido não informado." });
+    }
     
     if (!produto_pai_id) {
-        return res.status(400).json({ success: false, message: "Produto pai (selecionado no pedido) não informado." });
+        return res.json({ success: false, message: "Produto pai (selecionado no pedido) não informado." });
     }
     
     if (!itens || !Array.isArray(itens) || itens.length === 0) {
-        return res.status(400).json({ success: false, message: "Lista de itens da estrutura vazia ou inválida." });
+        return res.json({ success: false, message: "Lista de itens da estrutura vazia ou inválida." });
     }
     
-    // Decodifica o produto_pai_id se estiver codificado
+    const dec_pedido_id = helper.verificarDecodificarPk(pedido_id);
     const dec_produto_pai_id = helper.verificarDecodificarPk(produto_pai_id);
+
+    if (!dec_pedido_id || dec_pedido_id === 'undefined') {
+        return res.json({ success: false, message: "ID do pedido inválido ou não informado." });
+    }
+
+    if (!dec_produto_pai_id || dec_produto_pai_id === 'undefined') {
+        return res.json({ success: false, message: "ID do produto inválido ou não informado." });
+    }
     
     try {
+        // Validação de duplicidade de importação de estrutura
+        const itensPedido = await PedidoItem.findAll({ where: { orcamento: dec_pedido_id } });
+        if (!itensPedido || itensPedido.length === 0) {
+            return res.json({ success: false, message: "Este pedido não possui produtos cadastrados." });
+        }
+        
+        const produtosNoPedido = [...new Set(itensPedido.map(item => item.produto))];
+        
+        const produtoTemEstrutura = await ProdEngenharia.findOne({ where: { produto: dec_produto_pai_id } });
+
+        console.log("[IMPORTADOR API] Debug de Duplicidade:", {
+            dec_pedido_id,
+            dec_produto_pai_id,
+            produtosNoPedidoLength: produtosNoPedido.length,
+            produtosNoPedido,
+            produtoTemEstrutura: produtoTemEstrutura ? true : false
+        });
+
+        if (produtosNoPedido.length === 1) {
+            const importExistente = await ImportEstrutura.findOne({ where: { pedido_id: String(dec_pedido_id) } });
+            console.log("[IMPORTADOR API] importExistente (pedido único):", importExistente ? importExistente.get({ plain: true }) : null);
+            if (importExistente && produtoTemEstrutura) {
+                return res.json({ success: false, message: "Este pedido possui apenas um produto e a estrutura dele já foi importada anteriormente." });
+            }
+        } else {
+            const importExistente = await ImportEstrutura.findOne({
+                where: {
+                    pedido_id: String(dec_pedido_id),
+                    produto_id: String(dec_produto_pai_id)
+                }
+            });
+            console.log("[IMPORTADOR API] importExistente (múltiplos produtos):", importExistente ? importExistente.get({ plain: true }) : null);
+            if (importExistente && produtoTemEstrutura) {
+                return res.json({ success: false, message: "A estrutura deste produto para este pedido já foi importada anteriormente." });
+            }
+        }
         // Obter os IDs de chaves estrangeiras padrão do banco de dados para evitar violações de FK
         const grupoPadrao = await Grupo.findOne({ where: { ativo: 'S' } });
         const subgrupoPadrao = await Subgrupo.findOne({ where: { ativo: 'S' } });
@@ -507,6 +687,19 @@ module.exports.importar = async function(req, res) {
             }
         }
         
+        const linkExistente = await ImportEstrutura.findOne({
+            where: {
+                pedido_id: String(dec_pedido_id),
+                produto_id: String(dec_produto_pai_id)
+            }
+        });
+        if (!linkExistente) {
+            await ImportEstrutura.create({
+                pedido_id: String(dec_pedido_id),
+                produto_id: String(dec_produto_pai_id)
+            });
+        }
+
         res.json({
             success: true,
             message: "Estrutura, componentes e roteiros cadastrados com sucesso.",

@@ -8,6 +8,16 @@ router.get('/', verificarjwt, (req, res) => {
     prod_engenharia.index(req, res);
 });
 
+/* GET importacoes de estrutura */
+router.get('/importacoes', verificarjwt, (req, res) => {
+    prod_engenharia.getImportacoes(req, res);
+});
+
+/* GET arvore de engenharia */
+router.get('/arvore/:id', verificarjwt, (req, res) => {
+    prod_engenharia.getArvore(req, res);
+});
+
 /* GET prod_engenharia */
 router.get('/:id', verificarjwt, (req, res) => {
     prod_engenharia.read(req, res);
