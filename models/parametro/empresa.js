@@ -251,6 +251,12 @@ const Empresa = database.define('empresas', {
         default: '',
         field: 'ASSINATURA_EMAIL_BOLETO'
     },
+    ver_repetido: {
+        type: Sequelize.STRING(1),
+        allowNull: true,
+        defaultValue: 'N',
+        field: 'VER_REPETIDO'
+    },
     id_cliente_origem: {
         type: Sequelize.INTEGER,
         allowNull: false,

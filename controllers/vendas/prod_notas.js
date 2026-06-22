@@ -2,6 +2,8 @@ const Prod_notas = require('../../models/vendas/prod_notas');
 const helper = require('../../utils/helper.util');
 const ProdNotasService = require('../../services/vendas/prod_notas');
 const Produto = require('../../models/compra/produto')
+const Empresa = require('../../models/parametro/empresa');
+const Faturamento = require('../../models/financeiro/faturamentos');
 
 module.exports.index = async function(req, res) {
     try{
@@ -46,11 +48,35 @@ module.exports.read = async function(req, res) {
 
 module.exports.create = async function (req, res) {
     try {
-        //console.log('Recebendo requisição em prod_notas.create');
-        //console.log('Body recebido:', req.body);
-        
         req.body.codigo = helper.verificarDecodificarPk(req.body.codigo);
-        //console.log('Código após decodificação:', req.body.codigo);
+
+        // Valida a regra de produto repetido antes de inserir
+        const chave_mvto = req.body.chave_mvto;
+        const produto_id = req.body.produto_id;
+
+        if (chave_mvto && produto_id) {
+            // Busca o faturamento para obter a filial
+            const faturamento = await Faturamento.findOne({ where: { codigo: chave_mvto } });
+
+            if (faturamento && faturamento.filial) {
+                // Busca a empresa para verificar o campo ver_repetido
+                const empresa = await Empresa.findOne({ where: { codigo: faturamento.filial } });
+
+                if (empresa && empresa.ver_repetido === 'S') {
+                    // Verifica se o produto já foi inserido nesta nota
+                    const produtoExistente = await Prod_notas.findOne({
+                        where: { chave_mvto: chave_mvto, produto_id: produto_id }
+                    });
+
+                    if (produtoExistente) {
+                        return res.status(409).json({
+                            error: 'Produto duplicado não permitido',
+                            message: `O produto ${produto_id} já foi adicionado nesta nota. A empresa não permite inserir o mesmo produto mais de uma vez.`
+                        });
+                    }
+                }
+            }
+        }
 
         let data = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
         let hora = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" });
@@ -58,16 +84,11 @@ module.exports.create = async function (req, res) {
         
         req.body.data_mvto = dataUS;
         req.body.hora_mvto = hora;
-        
-        //console.log('Dados antes de criar:', req.body);
 
         const prod_nota = await ProdNotasService.create(req.body);
-        //console.log('Registro criado com sucesso:', prod_nota);
         
         res.json(prod_nota);
     } catch (erro) {
-        //console.error('Erro em prod_notas.create:', erro);
-        //console.error('Stack trace:', erro.stack);
         res.status(500).send(erro.message || 'Erro interno do servidor');
     }
 }
