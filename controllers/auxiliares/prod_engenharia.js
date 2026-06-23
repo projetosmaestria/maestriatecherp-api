@@ -10,7 +10,6 @@ const ClassFiscal = require('../../models/geral/class_fiscal');
 const UnidProd = require('../../models/geral/unid_prod');
 const UnidadeMedida = require('../../models/compra/unidade_medida');
 const operacoesController = require('../ppcp/operacoes');
-const ImportEstrutura = require('../../models/auxiliares/import_estrutura.js');
 const PedidoItem = require('../../models/vendas/pedido_item.js');
 
 module.exports.index = async function(req, res) {
@@ -258,32 +257,10 @@ module.exports.delete = async function(req, res) {
 
 module.exports.getImportacoes = async function(req, res) {
     try {
-        const { pedido_id } = req.query;
-        let where = {};
-        if (pedido_id) {
-            const dec_pedido_id = helper.verificarDecodificarPk(pedido_id);
-            where.pedido_id = String(dec_pedido_id);
-        }
-        
-        const importacoes = await ImportEstrutura.findAll({ where, raw: true });
-        
-        const importacoesCodificadas = importacoes.map(item => {
-            // Converte os IDs armazenados como string para inteiros antes de codificar,
-            // garantindo que a hash gerada pelo Hashids coincida com as chaves numéricas do frontend
-            const numPedidoId = parseInt(item.pedido_id);
-            const numProdutoId = parseInt(item.produto_id);
-            
-            return {
-                ...item,
-                codigo: helper.verificarCodificarPk(item.codigo),
-                pedido_id: isNaN(numPedidoId) ? item.pedido_id : helper.verificarCodificarPk(numPedidoId),
-                produto_id: isNaN(numProdutoId) ? item.produto_id : helper.verificarCodificarPk(numProdutoId)
-            };
-        });
-        
+        // Retorna array vazio pois a tabela import_estrutura foi descontinuada
         res.json({
             success: true,
-            data: importacoesCodificadas
+            data: []
         });
     } catch (error) {
         console.error("Erro ao obter importações de estruturas:", error);
@@ -413,42 +390,7 @@ module.exports.importar = async function(req, res) {
     }
     
     try {
-        // Validação de duplicidade de importação de estrutura
-        const itensPedido = await PedidoItem.findAll({ where: { orcamento: dec_pedido_id } });
-        if (!itensPedido || itensPedido.length === 0) {
-            return res.json({ success: false, message: "Este pedido não possui produtos cadastrados." });
-        }
-        
-        const produtosNoPedido = [...new Set(itensPedido.map(item => item.produto))];
-        
-        const produtoTemEstrutura = await ProdEngenharia.findOne({ where: { produto: dec_produto_pai_id } });
 
-        console.log("[IMPORTADOR API] Debug de Duplicidade:", {
-            dec_pedido_id,
-            dec_produto_pai_id,
-            produtosNoPedidoLength: produtosNoPedido.length,
-            produtosNoPedido,
-            produtoTemEstrutura: produtoTemEstrutura ? true : false
-        });
-
-        if (produtosNoPedido.length === 1) {
-            const importExistente = await ImportEstrutura.findOne({ where: { pedido_id: String(dec_pedido_id) } });
-            console.log("[IMPORTADOR API] importExistente (pedido único):", importExistente ? importExistente.get({ plain: true }) : null);
-            if (importExistente && produtoTemEstrutura) {
-                return res.json({ success: false, message: "Este pedido possui apenas um produto e a estrutura dele já foi importada anteriormente." });
-            }
-        } else {
-            const importExistente = await ImportEstrutura.findOne({
-                where: {
-                    pedido_id: String(dec_pedido_id),
-                    produto_id: String(dec_produto_pai_id)
-                }
-            });
-            console.log("[IMPORTADOR API] importExistente (múltiplos produtos):", importExistente ? importExistente.get({ plain: true }) : null);
-            if (importExistente && produtoTemEstrutura) {
-                return res.json({ success: false, message: "A estrutura deste produto para este pedido já foi importada anteriormente." });
-            }
-        }
         // Obter os IDs de chaves estrangeiras padrão do banco de dados para evitar violações de FK
         const grupoPadrao = await Grupo.findOne({ where: { ativo: 'S' } });
         const subgrupoPadrao = await Subgrupo.findOne({ where: { ativo: 'S' } });
@@ -604,11 +546,30 @@ module.exports.importar = async function(req, res) {
 
                     // --- VINCULO DE UNIDADE E PRODUTO (unid_prod) ---
                     let unidSigla = (item.unit || 'un').trim();
-                    const unidMedida = await UnidadeMedida.findOne({ where: { sigla: unidSigla } });
+                    let unidMedida = await UnidadeMedida.findOne({ where: { sigla: unidSigla } });
+                    
+                    // Valida variações comuns da sigla de metro quadrado (M2 e M²) no banco de dados
+                    if (!unidMedida) {
+                        let fallbackSigla = null;
+                        if (unidSigla.toUpperCase() === 'M2') {
+                            fallbackSigla = 'M²';
+                        } else if (unidSigla.toUpperCase() === 'M²') {
+                            fallbackSigla = 'M2';
+                        }
+                        if (fallbackSigla) {
+                            unidMedida = await UnidadeMedida.findOne({ where: { sigla: fallbackSigla } });
+                        }
+                    }
+
                     let codUnid = 1;
                     if (unidMedida) {
                         codUnid = helper.verificarDecodificarPk(unidMedida.codigo);
                         unidSigla = unidMedida.sigla;
+                    }
+
+                    // Garante a gravação padronizada como 'M2' para metro quadrado no banco
+                    if (unidSigla.toUpperCase() === 'M²' || unidSigla.toUpperCase() === 'M2') {
+                        unidSigla = 'M2';
                     }
                     
                     await UnidProd.create({
@@ -687,18 +648,7 @@ module.exports.importar = async function(req, res) {
             }
         }
         
-        const linkExistente = await ImportEstrutura.findOne({
-            where: {
-                pedido_id: String(dec_pedido_id),
-                produto_id: String(dec_produto_pai_id)
-            }
-        });
-        if (!linkExistente) {
-            await ImportEstrutura.create({
-                pedido_id: String(dec_pedido_id),
-                produto_id: String(dec_produto_pai_id)
-            });
-        }
+
 
         res.json({
             success: true,
