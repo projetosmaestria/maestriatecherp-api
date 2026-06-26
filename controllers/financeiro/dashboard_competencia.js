@@ -203,6 +203,7 @@ module.exports.index = async function (req, res) {
       if (nomeLower.includes('cancelamento') || nomeLower.includes('devoluç')) {
         saldo = -Math.abs(saldo); // Força a ser negativo
         plano.RECEITA_DESPESA = 'D'; // Altera para exibir como despesa
+        plano.is_cancelamento = true;
       }
 
       return {
@@ -290,8 +291,8 @@ module.exports.index = async function (req, res) {
         !planos.some((p) => p.COD_CONTABIL.startsWith(plano.COD_CONTABIL + "."))
       ) {
         const saldo = parseFloat(plano.saldo);
-        if (plano.RECEITA_DESPESA === 'R') {
-          totalReceitas += saldo;
+        if (plano.RECEITA_DESPESA === 'R' || plano.is_cancelamento) {
+          totalReceitas += saldo; // Cancelamentos têm saldo negativo, abaterá da Receita
         } else if (plano.RECEITA_DESPESA === 'D') {
           totalDespesas += saldo; // Despesas já são negativas
         } else {

@@ -90,3 +90,4 @@ module.exports.create = async function (req, res) {
         res.status(500).send(erro)
     }
 }
+

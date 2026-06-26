@@ -69,7 +69,7 @@ const Empresa = database.define('empresas', {
     },
     complemento: {
         type: Sequelize.STRING,
-        allowNull: false,
+        allowNull: true,
         field: 'COMPLEMENTO'
     },
     bairro: {
@@ -104,7 +104,7 @@ const Empresa = database.define('empresas', {
     },
     email: {
         type: Sequelize.STRING,
-        allowNull: false,
+        allowNull: true,
         field: 'EMAIL'
     },
     indicador_presenca: {
