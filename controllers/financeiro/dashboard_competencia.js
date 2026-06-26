@@ -196,7 +196,15 @@ module.exports.index = async function (req, res) {
     const planosComSaldos = planos.map((plano) => {
       const totalDespesa = despesasMap.get(plano.CODIGO) || 0;
       const totalReceita = receitasMap.get(plano.CODIGO) || 0;
-      const saldo = totalReceita - totalDespesa;
+      let saldo = totalReceita - totalDespesa;
+
+      // Ajuste para considerar Cancelamentos/Devoluções como despesa (negativo)
+      const nomeLower = plano.NOME ? plano.NOME.toLowerCase() : '';
+      if (nomeLower.includes('cancelamento') || nomeLower.includes('devoluç')) {
+        saldo = -Math.abs(saldo); // Força a ser negativo
+        plano.RECEITA_DESPESA = 'D'; // Altera para exibir como despesa
+      }
+
       return {
         ...plano,
         saldo: saldo.toFixed(2),
@@ -282,10 +290,16 @@ module.exports.index = async function (req, res) {
         !planos.some((p) => p.COD_CONTABIL.startsWith(plano.COD_CONTABIL + "."))
       ) {
         const saldo = parseFloat(plano.saldo);
-        if (saldo > 0) {
+        if (plano.RECEITA_DESPESA === 'R') {
           totalReceitas += saldo;
-        } else if (saldo < 0) {
+        } else if (plano.RECEITA_DESPESA === 'D') {
           totalDespesas += saldo; // Despesas já são negativas
+        } else {
+          if (saldo > 0) {
+            totalReceitas += saldo;
+          } else if (saldo < 0) {
+            totalDespesas += saldo;
+          }
         }
       }
     });

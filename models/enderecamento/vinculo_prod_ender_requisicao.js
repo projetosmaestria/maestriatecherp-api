@@ -38,8 +38,24 @@ const VinculoProdEnderRequisicao = database.define('vinculo_prod_ender_requisica
     timestamps: false
 });
 
+const EnderecamentoArea = require('./enderecamento_area');
+const EnderecamentoSetor = require('./enderecamento_setor');
+
 VinculoProdEnderRequisicao.belongsTo(Enderecamento, { foreignKey: 'enderecamento_id', as: 'enderecamento' });
 
-VinculoProdEnderRequisicao.sync({ alter: true }).catch(console.error);
+// Sincroniza as tabelas na ordem de dependência das chaves estrangeiras
+async function sincronizarTabelas() {
+    try {
+        await EnderecamentoArea.sync({ alter: true });
+        await EnderecamentoSetor.sync({ alter: true });
+        await Enderecamento.sync({ alter: true });
+        await VinculoProdEnderRequisicao.sync({ alter: true });
+    } catch (error) {
+        console.error("Erro ao sincronizar tabelas de endereçamento:", error);
+    }
+}
+
+sincronizarTabelas();
 
 module.exports = VinculoProdEnderRequisicao;
+
