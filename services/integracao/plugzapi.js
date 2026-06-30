@@ -13,7 +13,6 @@ module.exports.sendText = async function (params) {
     };
     request(options, function (error, response) {
         if (error) throw new Error(error);
-        console.log(response.body);
     });
 
 }
@@ -33,7 +32,6 @@ module.exports.sendDocument = async function (params) {
     };
     request(options, function (error, response) {
         if (error) throw new Error(error);
-        console.log(response.body);
     });
 
 }

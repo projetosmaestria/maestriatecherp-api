@@ -988,7 +988,7 @@ module.exports.imposto = async function (params) {
     // Log detalhado dos produtos
     if (params.produtos && params.produtos.length > 0) {
         params.produtos.forEach((produto, index) => {
-            console.log(`🔍 [pedido/imposto] Produto ${index + 1}:`, {
+            console.log(`[pedido/imposto] Produto ${index + 1}:`, {
                 sequencia: produto.sequencia,
                 produto_id: produto.produto_id,
                 quantidade: produto.quantidade,

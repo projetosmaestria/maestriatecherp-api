@@ -47,7 +47,6 @@ module.exports.index = async function (req, res) {
 
 
 module.exports.read = async function (req, res) {
-	console.log('AQUI')
     const fichas_termo_itens = await FichasTermoItens.findOne({
         where: { codigo: helper.verificarDecodificarPk(req.params.id) }
     });

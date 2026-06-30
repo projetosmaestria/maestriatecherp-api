@@ -56,8 +56,8 @@ const Enderecamento = database.define('enderecamento', {
 });
 
 // Associações
-Enderecamento.belongsTo(Empresa, { foreignKey: 'id_filial', as: 'empresa' });
-Enderecamento.belongsTo(EnderecamentoArea, { foreignKey: 'id_area', as: 'area' });
-Enderecamento.belongsTo(EnderecamentoSetor, { foreignKey: 'id_setor', as: 'setor' });
+Enderecamento.belongsTo(Empresa, { foreignKey: 'id_filial', as: 'empresa', constraints: false });
+Enderecamento.belongsTo(EnderecamentoArea, { foreignKey: 'id_area', as: 'area', constraints: false });
+Enderecamento.belongsTo(EnderecamentoSetor, { foreignKey: 'id_setor', as: 'setor', constraints: false });
 
 module.exports = Enderecamento;

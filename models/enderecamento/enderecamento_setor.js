@@ -36,9 +36,9 @@ const EnderecamentoSetor = database.define('enderecamento_setor', {
 });
 
 const EnderecamentoArea = require('./enderecamento_area');
-EnderecamentoSetor.belongsTo(EnderecamentoArea, { foreignKey: 'area_id', as: 'area' });
+EnderecamentoSetor.belongsTo(EnderecamentoArea, { foreignKey: 'area_id', as: 'area', constraints: false });
 
 const Empresa = require('../parametro/empresa');
-EnderecamentoSetor.belongsTo(Empresa, { foreignKey: 'filial_id', as: 'empresa' });
+EnderecamentoSetor.belongsTo(Empresa, { foreignKey: 'filial_id', as: 'empresa', constraints: false });
 
 module.exports = EnderecamentoSetor;

@@ -113,7 +113,6 @@ async function salvarImagemNoSistema(imagemBase64, nomeArquivo, expedicaoId) {
         const imageBuffer = Buffer.from(base64Data, 'base64');
 
         await fs.writeFile(caminhoCompleto, imageBuffer);
-        console.log('=== ARQUIVO SALVO COM SUCESSO ===');
 
         return caminhoCompleto;
     } catch (error) {

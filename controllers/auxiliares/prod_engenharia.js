@@ -272,18 +272,49 @@ module.exports.getImportacoes = async function(req, res) {
     }
 };
 
+// Obtém as operações (roteiro de produção) de um produto a partir do banco de dados
+async function obterOperacoesProduto(prodId) {
+    try {
+        const dbProducao = require('../../databases/sq_producao');
+        
+        // Busca se existe um roteiro para o produto
+        const [operacoes] = await dbProducao.query(
+            `SELECT CODIGO FROM operacoes WHERE cod_produto = ? AND roteiro = 1 AND setor = 1 LIMIT 1;`,
+            { replacements: [prodId] }
+        );
+        
+        if (operacoes && operacoes.length > 0) {
+            const operacaoId = operacoes[0].CODIGO;
+            
+            // Busca as etapas detalhadas do roteiro
+            const [itens] = await dbProducao.query(
+                `SELECT CODIGO, descricao, tempo_prev, cod_recurso FROM itemoperacao WHERE operacao = ? ORDER BY CODIGO ASC;`,
+                { replacements: [operacaoId] }
+            );
+            
+            if (itens && itens.length > 0) {
+                return itens.map((it, idx) => ({
+                    seq: String((idx + 1) * 10),
+                    name: it.descricao || '',
+                    time: it.tempo_prev || '',
+                    resource: it.cod_recurso ? String(it.cod_recurso) : ''
+                }));
+            }
+        }
+    } catch (err) {
+        console.error(`[ARVORE API] Erro ao obter operacoes para o produto ID ${prodId}:`, err);
+    }
+    return [];
+}
+
 module.exports.getArvore = async function(req, res) {
-    console.log(`[ARVORE API] Iniciando construção da árvore para o produto de entrada (ID codificado: ${req.params.id})`);
     try {
         const produtoId = helper.verificarDecodificarPk(req.params.id);
-        console.log(`[ARVORE API] ID decodificado de entrada: ${produtoId}`);
         
         // Função recursiva interna para construir a árvore de engenharia com prevenção de loops
         async function construirArvore(prodId, parentQty = 1, visitados = new Set()) {
-            console.log(`[ARVORE API] Processando ramificação do produto ID: ${prodId}. Visitados neste ramo:`, Array.from(visitados));
             
             if (visitados.has(prodId)) {
-                console.warn(`[ARVORE API] Referência circular detectada para o produto ID: ${prodId}. Interrompendo a recursão neste ramo.`);
                 return [];
             }
             
@@ -294,8 +325,6 @@ module.exports.getArvore = async function(req, res) {
                 where: { produto: prodId },
                 raw: true
             });
-            
-            console.log(`[ARVORE API] Componentes encontrados para o produto ${prodId}:`, componentes.length);
             
             if (!componentes || componentes.length === 0) {
                 return [];
@@ -338,10 +367,10 @@ module.exports.getArvore = async function(req, res) {
                     codigo_sax: helper.verificarCodificarPk(subId),
                     expanded: true,
                     checked: true,
+                    operations: await obterOperacoesProduto(subId),
                     children: []
                 };
                 
-                console.log(`[ARVORE API] Descendo recursivamente para o subproduto: ${subId} (${prodDetails.descricao || 's/d'})`);
                 node.children = await construirArvore(subId, node.qty, novosVisitados);
                 nos.push(node);
             }
@@ -350,8 +379,9 @@ module.exports.getArvore = async function(req, res) {
         }
         
         const arvore = await construirArvore(produtoId, 1);
-        console.log(`[ARVORE API] Árvore de engenharia construída com sucesso para o produto ${produtoId}`);
-        res.json({ success: true, data: arvore });
+        const rootOps = await obterOperacoesProduto(produtoId);
+        
+        res.json({ success: true, data: arvore, operations: rootOps });
         
     } catch (error) {
         console.error("[ARVORE API] Erro ao construir árvore de engenharia:", error);
@@ -452,7 +482,6 @@ module.exports.importar = async function(req, res) {
                 const prodExistenteOrig = await Produto.findOne({ where: { num_original: codOriginalBusca } });
                 if (prodExistenteOrig) {
                     produtoId = helper.verificarDecodificarPk(prodExistenteOrig.codigo);
-                    console.log(`[IMPORTADOR API] Produto encontrado por num_original (${codOriginalBusca}). ID: ${produtoId}`);
                 }
             }
 
@@ -465,7 +494,6 @@ module.exports.importar = async function(req, res) {
                 const prodExistenteSax = await Produto.findOne({ where: { codigo: dec_codigo_sax } });
                 if (prodExistenteSax) {
                     produtoId = helper.verificarDecodificarPk(prodExistenteSax.codigo);
-                    console.log(`[IMPORTADOR API] Produto encontrado por codigo_sax (${codExtraido}). ID: ${produtoId}`);
                 }
             }
 
@@ -475,7 +503,6 @@ module.exports.importar = async function(req, res) {
                 const prodPaiSelect = await Produto.findOne({ where: { codigo: dec_produto_pai_id } });
                 if (prodPaiSelect && (prodPaiSelect.num_original === codOriginalBusca || codOriginalBusca === '')) {
                     produtoId = dec_produto_pai_id;
-                    console.log(`[IMPORTADOR API] Produto raiz (code 1) associado ao produto do pedido. ID: ${produtoId}`);
                 }
             }
 
@@ -484,7 +511,6 @@ module.exports.importar = async function(req, res) {
                 // Se for a raiz "1" e não tiver descrição nem código para criar, usamos o fallback do pedido
                 if (item.code === "1" && codOriginalBusca === '' && (item.name || '').trim() === '') {
                     produtoId = dec_produto_pai_id;
-                    console.log(`[IMPORTADOR API] Fallback de segurança: usando produto do pedido para raiz sem dados. ID: ${produtoId}`);
                 } else {
                     let descFinal = (item.name || '').trim();
                     if (descFinal === '') {
@@ -497,8 +523,6 @@ module.exports.importar = async function(req, res) {
                     const numOriginal = item.codigo ? String(item.codigo).trim() : '';
                     const numFabricante = codExtraido ? String(codExtraido).trim() : '';
                     const pesoVal = isNaN(parseFloat(item.peso)) ? 0 : parseFloat(item.peso);
-
-                    console.log(`[IMPORTADOR API] Criando novo produto. Código Original: ${numOriginal}, Descrição: ${descFinal}`);
                     const novoProduto = await Produto.create({
                         descricao: descFinal,
                         grade: 0,
@@ -542,7 +566,6 @@ module.exports.importar = async function(req, res) {
                     });
                     
                     produtoId = helper.verificarDecodificarPk(novoProduto.codigo);
-                    console.log(`[IMPORTADOR API] Novo produto criado com sucesso. ID interno: ${produtoId}`);
 
                     // --- VINCULO DE UNIDADE E PRODUTO (unid_prod) ---
                     let unidSigla = (item.unit || 'un').trim();
@@ -587,7 +610,7 @@ module.exports.importar = async function(req, res) {
                     });
                 }
             } else {
-                console.log("[IMPORTADOR API] Produto já existente encontrado. ID:", produtoId);
+                
             }
             
             // Salva o ID do produto para este código hierárquico
@@ -669,10 +692,8 @@ module.exports.importar = async function(req, res) {
 module.exports.gerarOrdemProducao = async function(req, res) {
     const { pedidoId, produtos, usuarioId, filialId } = req.body;
 
-    console.log("[IMPORTADOR API] Iniciando geração de ordens de produção. Payload recebido:", { pedidoId, produtos, usuarioId, filialId });
-
     if (!produtos || !Array.isArray(produtos) || produtos.length === 0) {
-        console.log("[IMPORTADOR API] Erro: Lista de produtos para produção vazia.");
+        console.error("[IMPORTADOR API] Erro: Lista de produtos para produção vazia.");
         return res.status(400).json({ success: false, message: "Lista de produtos para produção vazia." });
     }
 
@@ -680,11 +701,8 @@ module.exports.gerarOrdemProducao = async function(req, res) {
     const finalUsuarioId = usuarioId ? helper.verificarDecodificarPk(usuarioId) : 1;
     const finalFilialId = filialId ? helper.verificarDecodificarPk(filialId) : 1;
 
-    console.log("[IMPORTADOR API] IDs decodificados:", { dec_pedido_id, finalUsuarioId, finalFilialId });
-
     try {
         const dbProducao = require('../../databases/sq_producao');
-        console.log("[IMPORTADOR API] Conexão com banco de dados de produção obtida com sucesso.");
         
         const opsGeradas = [];
 
@@ -693,21 +711,18 @@ module.exports.gerarOrdemProducao = async function(req, res) {
             const decProdId = helper.verificarDecodificarPk(item.produtoId);
             const qtd = parseFloat(item.quantidade) || 1;
 
-            console.log(`[IMPORTADOR API] Buscando informações de cadastro para o produto ID: ${decProdId}`);
             const produtoInfo = await Produto.findOne({
                 where: { codigo: decProdId },
                 raw: true
             });
 
             if (!produtoInfo) {
-                console.log(`[IMPORTADOR API] Produto ID ${decProdId} não encontrado no cadastro. Pulando.`);
                 continue;
             }
 
             const descProd = produtoInfo.descricao;
 
             // Busca o roteiro na tabela operacoes antes de criar a OP para obter o operacaoId
-            console.log(`[IMPORTADOR API] Buscando roteiro operacional na tabela operacoes para o produto ID: ${decProdId}`);
             const [operacoes] = await dbProducao.query(
                 `SELECT CODIGO FROM operacoes WHERE cod_produto = ? AND roteiro = 1 AND setor = 1 LIMIT 1;`,
                 { replacements: [decProdId] }
@@ -716,12 +731,7 @@ module.exports.gerarOrdemProducao = async function(req, res) {
             let operacaoId = null;
             if (operacoes && operacoes.length > 0) {
                 operacaoId = operacoes[0].CODIGO;
-                console.log(`[IMPORTADOR API] Roteiro operacional ativo encontrado. ID da operacao: ${operacaoId}`);
-            } else {
-                console.log(`[IMPORTADOR API] Nenhum roteiro cadastrado na tabela operacoes para o produto ID: ${decProdId}`);
             }
-
-            console.log(`[IMPORTADOR API] Inserindo registro em producoes para o produto ID: ${decProdId} (${descProd}), Qtd: ${qtd}`);
 
             // Insere na tabela producoes
             const dataAtual = new Date();
@@ -747,10 +757,8 @@ module.exports.gerarOrdemProducao = async function(req, res) {
 
             const producaoId = resultInsert;
             const codProducao = String(producaoId).padStart(7, '0');
-            console.log(`[IMPORTADOR API] Registro em producoes inserido com sucesso. ID: ${producaoId}, COD_PRODUCAO formatado: ${codProducao}`);
 
             // Atualiza COD_PRODUCAO
-            console.log(`[IMPORTADOR API] Atualizando COD_PRODUCAO para ${codProducao} no ID: ${producaoId}`);
             await dbProducao.query(
                 `UPDATE producoes SET COD_PRODUCAO = ? WHERE CODIGO = ?;`,
                 { replacements: [codProducao, producaoId] }
@@ -758,7 +766,6 @@ module.exports.gerarOrdemProducao = async function(req, res) {
 
             // Se houver pedido, insere na tabela ped_prod
             if (dec_pedido_id) {
-                console.log(`[IMPORTADOR API] Vinculando OP ID ${producaoId} ao pedido ID ${dec_pedido_id} com quantidade ${qtd}`);
                 await dbProducao.query(
                     `INSERT INTO ped_prod (PRODUCAO, PEDIDO, ITEM, QUANTIDADE) VALUES (?, ?, NULL, ?);`,
                     { replacements: [producaoId, dec_pedido_id, qtd] }
@@ -768,20 +775,16 @@ module.exports.gerarOrdemProducao = async function(req, res) {
             // Se o roteiro operacional foi encontrado, insere as etapas correspondentes na tabela operacao_producao
             if (operacaoId) {
                 // Busca as etapas na tabela itemoperacao
-                console.log(`[IMPORTADOR API] Buscando etapas da operacao ID: ${operacaoId}`);
                 const [itens] = await dbProducao.query(
                     `SELECT CODIGO, descricao, tempo_prev, cod_recurso, cod_celula_ter, FERRAMENTA FROM itemoperacao WHERE operacao = ?;`,
                     { replacements: [operacaoId] }
                 );
-
-                console.log(`[IMPORTADOR API] Encontradas ${itens ? itens.length : 0} etapas.`);
 
                 if (itens && itens.length > 0) {
                     for (const item of itens) {
                         const codigoOp = item.CODIGO;
                         // Monta o código de barras padrão EAN-13
                         const codBarras = String(producaoId) + String(codigoOp).padStart(13 - String(producaoId).length, '0');
-                        console.log(`[IMPORTADOR API] Inserindo etapa "${item.descricao}" para OP ID ${producaoId}. CodBarras: ${codBarras}, Operacao: ${operacaoId}`);
 
                         await dbProducao.query(
                             `INSERT INTO operacao_producao (PRODUCAO, COD_BARRAS, SEQUENCIA, CODIGO_OP, OPERACAO, TEMPO_PREV, COD_RECURSO, COD_CELULA_TER, SETUP, LOTE_PADRAO, FERRAMENTA, DESCRICAO, TIPO_LINHA, LINHA_PRODUCAO, TEMPO_PADRAO, SOBREPOSICAO, TEMPO_SOBRE, SITUACAO) 
@@ -790,12 +793,12 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                                 replacements: [
                                     producaoId,
                                     codBarras,
-                                    codigoOp,     // CODIGO_OP
-                                    operacaoId,   // OPERACAO (ID do roteiro ao invés de 0 fixo)
+                                    codigoOp,
+                                    operacaoId,
                                     item.tempo_prev || '00:01:00',
                                     item.cod_recurso || 1,
                                     item.cod_celula_ter || 1,
-                                    item.FERRAMENTA !== undefined && item.FERRAMENTA !== null ? item.FERRAMENTA : 0, // FERRAMENTA
+                                    item.FERRAMENTA !== undefined && item.FERRAMENTA !== null ? item.FERRAMENTA : 0,
                                     item.descricao || ''
                                 ]
                             }
@@ -813,7 +816,6 @@ module.exports.gerarOrdemProducao = async function(req, res) {
             });
         }
 
-        console.log("[IMPORTADOR API] Fim do processamento de geração de OPs. Sucesso!");
         res.json({
             success: true,
             message: "Ordens de produção geradas com sucesso.",
