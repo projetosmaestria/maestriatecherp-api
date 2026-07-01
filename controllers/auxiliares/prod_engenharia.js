@@ -476,12 +476,31 @@ module.exports.importar = async function(req, res) {
                 }
             }
 
+            // 0. Se for um item de cor, faz busca especial baseada no código de cor original e descrição
+            if (item.is_cor && item.codigo_cor_original) {
+                const codCorNum = parseInt(item.codigo_cor_original, 10);
+                if (!isNaN(codCorNum)) {
+                    const prodCorExistente = await Produto.findOne({
+                        where: { codigo: codCorNum }
+                    });
+                    if (prodCorExistente) {
+                        const descExistente = (prodCorExistente.descricao || '').trim().toUpperCase();
+                        const descNova = (item.descricao_cor_original || '').trim().toUpperCase();
+                        if (descExistente === descNova) {
+                            produtoId = helper.verificarDecodificarPk(prodCorExistente.codigo);
+                        }
+                    }
+                }
+            }
+
             // 1. Busca por código de registro original (num_original)
-            const codOriginalBusca = item.codigo ? String(item.codigo).trim() : '';
-            if (codOriginalBusca !== '') {
-                const prodExistenteOrig = await Produto.findOne({ where: { num_original: codOriginalBusca } });
-                if (prodExistenteOrig) {
-                    produtoId = helper.verificarDecodificarPk(prodExistenteOrig.codigo);
+            if (!produtoId) {
+                const codOriginalBusca = item.codigo ? String(item.codigo).trim() : '';
+                if (codOriginalBusca !== '') {
+                    const prodExistenteOrig = await Produto.findOne({ where: { num_original: codOriginalBusca } });
+                    if (prodExistenteOrig) {
+                        produtoId = helper.verificarDecodificarPk(prodExistenteOrig.codigo);
+                    }
                 }
             }
 
@@ -639,6 +658,7 @@ module.exports.importar = async function(req, res) {
         
         // Limpar engenharia existente para os pais envolvidos para evitar duplicidade
         const paisParaLimpar = Object.keys(relacoesEngenharia).map(paiCode => mapaCodigos[paiCode]).filter(id => id !== null && id !== undefined);
+
         if (paisParaLimpar.length > 0) {
             await ProdEngenharia.destroy({
                 where: {
@@ -671,8 +691,6 @@ module.exports.importar = async function(req, res) {
             }
         }
         
-
-
         res.json({
             success: true,
             message: "Estrutura, componentes e roteiros cadastrados com sucesso.",
@@ -688,6 +706,22 @@ module.exports.importar = async function(req, res) {
         });
     }
 };
+
+function parseTimeToMinutes(timeStr) {
+    if (!timeStr) return 0;
+    const parts = String(timeStr).split(':');
+    if (parts.length === 3) {
+        return parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10) + parseInt(parts[2], 10) / 60;
+    } else if (parts.length === 2) {
+        return parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+    }
+    return parseFloat(timeStr) || 0;
+}
+
+function formatMySqlDate(date) {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
 
 module.exports.gerarOrdemProducao = async function(req, res) {
     const { pedidoId, produtos, usuarioId, filialId } = req.body;
@@ -739,6 +773,9 @@ module.exports.gerarOrdemProducao = async function(req, res) {
             const previsaoPadrao = '1899-12-30 00:00:00';
             const terminoPadrao = '0000-00-00 00:00:00';
 
+            const dataInicio = item.data_inicio ? item.data_inicio.replace('T', ' ') + ':00' : dataFormatada;
+            const dataFim = item.data_fim ? item.data_fim.replace('T', ' ') + ':00' : previsaoPadrao;
+
             const [resultInsert] = await dbProducao.query(
                 `INSERT INTO producoes (PRODUTO, QUANTIDADE, LOTE, INICIO, PREVISAO, URGENTE, OBSERVACOES, SITUACAO, TERMINO, COD_PRODUCAO, FILIAL, SETOR_PRODUTO_ACABADO_ID, PRODUCAO_USUARIO_ID) 
                  VALUES (?, ?, '', ?, ?, 'N', '', 'A', ?, '', ?, 3, ?);`,
@@ -746,8 +783,8 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                     replacements: [
                         decProdId,
                         qtd,
-                        dataFormatada,
-                        previsaoPadrao,
+                        dataInicio,
+                        dataFim,
                         terminoPadrao,
                         finalFilialId,
                         finalUsuarioId
@@ -781,12 +818,22 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                 );
 
                 if (itens && itens.length > 0) {
-                    for (const item of itens) {
-                        const codigoOp = item.CODIGO;
+                    let correnteInicio = new Date(dataInicio.replace(' ', 'T'));
+                    if (isNaN(correnteInicio.getTime())) {
+                        correnteInicio = new Date();
+                    }
+
+                    for (const operacaoItem of itens) {
+                        const codigoOp = operacaoItem.CODIGO;
                         // Monta o código de barras padrão EAN-13
                         const codBarras = String(producaoId) + String(codigoOp).padStart(13 - String(producaoId).length, '0');
 
-                        await dbProducao.query(
+                        const duracaoLoteMinutos = parseTimeToMinutes(operacaoItem.tempo_prev) * qtd;
+                        const dataInicioOp = new Date(correnteInicio);
+                        correnteInicio.setMinutes(correnteInicio.getMinutes() + duracaoLoteMinutos);
+                        const dataPrevisaoOp = new Date(correnteInicio);
+
+                        const [resultInsertOp] = await dbProducao.query(
                             `INSERT INTO operacao_producao (PRODUCAO, COD_BARRAS, SEQUENCIA, CODIGO_OP, OPERACAO, TEMPO_PREV, COD_RECURSO, COD_CELULA_TER, SETUP, LOTE_PADRAO, FERRAMENTA, DESCRICAO, TIPO_LINHA, LINHA_PRODUCAO, TEMPO_PADRAO, SOBREPOSICAO, TEMPO_SOBRE, SITUACAO) 
                              VALUES (?, ?, 0, ?, ?, ?, ?, ?, '', 0.00000, ?, ?, '', '', '00:00:00', '', '', 'NÃO INICIADA');`,
                             {
@@ -795,15 +842,49 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                                     codBarras,
                                     codigoOp,
                                     operacaoId,
-                                    item.tempo_prev || '00:01:00',
-                                    item.cod_recurso || 1,
-                                    item.cod_celula_ter || 1,
-                                    item.FERRAMENTA !== undefined && item.FERRAMENTA !== null ? item.FERRAMENTA : 0,
-                                    item.descricao || ''
+                                    operacaoItem.tempo_prev || '00:01:00',
+                                    operacaoItem.cod_recurso || 1,
+                                    operacaoItem.cod_celula_ter || 1,
+                                    operacaoItem.FERRAMENTA !== undefined && operacaoItem.FERRAMENTA !== null ? operacaoItem.FERRAMENTA : 0,
+                                    operacaoItem.descricao || ''
+                                ]
+                            }
+                        );
+
+                        const operacaoProducaoId = resultInsertOp;
+
+                        const pad = (n) => String(n).padStart(2, '0');
+                        const dataInicioFormatada = `${dataInicioOp.getFullYear()}-${pad(dataInicioOp.getMonth() + 1)}-${pad(dataInicioOp.getDate())}`;
+                        const horaInicioFormatada = `${pad(dataInicioOp.getHours())}:${pad(dataInicioOp.getMinutes())}:${pad(dataInicioOp.getSeconds())}`;
+
+                        const dataFimFormatada = `${dataPrevisaoOp.getFullYear()}-${pad(dataPrevisaoOp.getMonth() + 1)}-${pad(dataPrevisaoOp.getDate())}`;
+                        const horaFimFormatada = `${pad(dataPrevisaoOp.getHours())}:${pad(dataPrevisaoOp.getMinutes())}:${pad(dataPrevisaoOp.getSeconds())}`;
+
+                        // Insere os detalhes do cronograma e tempo do processo na tabela apontamento_detalhe
+                        await dbProducao.query(
+                            `INSERT INTO apontamento_detalhe (LIG_ID_OPERACAO, DATA_INICIO, HORA_INICIO, DATA_FIM, HORA_FIM, PRODUCAO, OPERACAO, PRODUZIDO, PERDIDO, DATA_CADASTRO) 
+                             VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?);`,
+                            {
+                                replacements: [
+                                    operacaoProducaoId,
+                                    dataInicioFormatada,
+                                    horaInicioFormatada,
+                                    dataFimFormatada,
+                                    horaFimFormatada,
+                                    producaoId,
+                                    operacaoId,
+                                    dataFormatada
                                 ]
                             }
                         );
                     }
+
+                    // Atualiza a previsão geral da produção com o término do último processo da lista
+                    const previsaoFinalOP = formatMySqlDate(correnteInicio);
+                    await dbProducao.query(
+                        `UPDATE producoes SET PREVISAO = ? WHERE CODIGO = ?;`,
+                        { replacements: [previsaoFinalOP, producaoId] }
+                    );
                 }
             }
 
