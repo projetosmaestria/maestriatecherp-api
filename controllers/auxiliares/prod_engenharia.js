@@ -467,12 +467,30 @@ module.exports.importar = async function(req, res) {
             if (item.material && item.material.trim() !== '') {
                 const matchMat = item.material.trim().match(/^([0-9a-zA-Z]+)\s*-\s*(.*)$/);
                 if (matchMat) {
-                    if (!codExtraido) {
-                        codExtraido = matchMat[1].trim();
-                    }
+                    if (!codExtraido) codExtraido = matchMat[1].trim();
                     descFallback = matchMat[2].trim();
                 } else {
                     descFallback = item.material.trim();
+                }
+            }
+
+            // Também tenta extrair do NOME/DESCRIÇÃO se estiver no formato "código - descrição"
+            if (item.name && item.name.trim() !== '') {
+                const matchName = item.name.trim().match(/^([0-9a-zA-Z]+)\s*-\s*(.*)$/);
+                if (matchName) {
+                    if (!codExtraido) codExtraido = matchName[1].trim();
+                    item.name = matchName[2].trim(); // Limpa o nome para não ficar com o código na frente
+                }
+            }
+
+            // E tenta extrair da própria coluna CÓDIGO caso o usuário tenha colado tudo lá
+            let codOriginalBusca = item.codigo ? String(item.codigo).trim() : '';
+            if (codOriginalBusca !== '') {
+                const matchCod = codOriginalBusca.match(/^([0-9a-zA-Z]+)\s*-\s*(.*)$/);
+                if (matchCod) {
+                    codOriginalBusca = matchCod[1].trim(); // Fica só o código para o Passo 1
+                    if (!codExtraido) codExtraido = codOriginalBusca; // Joga pro Passo 2 também
+                    if (!item.name || item.name.trim() === '') item.name = matchCod[2].trim();
                 }
             }
 
@@ -501,11 +519,25 @@ module.exports.importar = async function(req, res) {
 
             // 1. Busca por código de registro original (num_original)
             if (!produtoId) {
-                const codOriginalBusca = item.codigo ? String(item.codigo).trim() : '';
-                if (codOriginalBusca !== '') {
-                    const prodExistenteOrig = await Produto.findOne({ where: { num_original: codOriginalBusca } });
+                // A prioridade agora é o codExtraido (que veio da descrição "7076 - ANEL"), 
+                // pois o cliente usa a descrição para definir o produto real da engenharia, 
+                // ignorando o codOriginalBusca do pedido se ele for diferente.
+                const buscaOriginalFinal = codExtraido ? String(codExtraido).trim() : (codOriginalBusca !== '' ? codOriginalBusca : '');
+                
+                if (item.code === "1") {
+                    console.log(`[DEBUG-ROOT] Iniciando busca para item 1.`);
+                    console.log(`[DEBUG-ROOT] codOriginalBusca bruto: '${codOriginalBusca}'`);
+                    console.log(`[DEBUG-ROOT] codExtraido: '${codExtraido}'`);
+                    console.log(`[DEBUG-ROOT] buscaOriginalFinal na Etapa 1: '${buscaOriginalFinal}'`);
+                }
+
+                if (buscaOriginalFinal !== '') {
+                    const prodExistenteOrig = await Produto.findOne({ where: { num_original: buscaOriginalFinal } });
                     if (prodExistenteOrig) {
                         produtoId = helper.verificarDecodificarPk(prodExistenteOrig.codigo);
+                        if (item.code === "1") console.log(`[DEBUG-ROOT] Encontrado na Etapa 1 (num_original). ID: ${produtoId}`);
+                    } else {
+                        if (item.code === "1") console.log(`[DEBUG-ROOT] NAO encontrado na Etapa 1.`);
                     }
                 }
             }
@@ -517,6 +549,7 @@ module.exports.importar = async function(req, res) {
                 
                 if (prodExistenteFab) {
                     produtoId = helper.verificarDecodificarPk(prodExistenteFab.codigo);
+                    if (item.code === "1") console.log(`[DEBUG-ROOT] Encontrado na Etapa 2 (num_fabricante). ID: ${produtoId}`);
                 } else {
                     // Se não encontrou, tenta buscar pela chave primária (codigo)
                     let dec_codigo_sax = codExtraido;
@@ -531,6 +564,9 @@ module.exports.importar = async function(req, res) {
                         const prodExistenteSax = await Produto.findOne({ where: { codigo: dec_codigo_sax } });
                         if (prodExistenteSax) {
                             produtoId = helper.verificarDecodificarPk(prodExistenteSax.codigo);
+                            if (item.code === "1") console.log(`[DEBUG-ROOT] Encontrado na Etapa 2 (PK). ID: ${produtoId}`);
+                        } else {
+                            if (item.code === "1") console.log(`[DEBUG-ROOT] NAO encontrado na Etapa 2.`);
                         }
                     }
                 }
@@ -540,8 +576,13 @@ module.exports.importar = async function(req, res) {
             if (!produtoId && item.code === "1") {
                 // Verifica se o produto selecionado no pedido tem o mesmo código original ou se serve como fallback
                 const prodPaiSelect = await Produto.findOne({ where: { codigo: dec_produto_pai_id } });
-                if (prodPaiSelect && (prodPaiSelect.num_original === codOriginalBusca || codOriginalBusca === '')) {
+                const buscaOriginalFinal = codExtraido ? String(codExtraido).trim() : (codOriginalBusca !== '' ? codOriginalBusca : '');
+                
+                if (prodPaiSelect && (prodPaiSelect.num_original === buscaOriginalFinal || buscaOriginalFinal === '')) {
                     produtoId = dec_produto_pai_id;
+                    console.log(`[DEBUG-ROOT] Etapa 3: Assumindo produto do pedido como fallback. ID: ${produtoId}`);
+                } else {
+                    console.log(`[DEBUG-ROOT] Etapa 3 falhou: num_original do pedido (${prodPaiSelect ? prodPaiSelect.num_original : 'null'}) nao bate com busca (${buscaOriginalFinal})`);
                 }
             }
 
@@ -550,6 +591,7 @@ module.exports.importar = async function(req, res) {
                 // Se for a raiz "1" e não tiver descrição nem código para criar, usamos o fallback do pedido
                 if (item.code === "1" && codOriginalBusca === '' && (item.name || '').trim() === '') {
                     produtoId = dec_produto_pai_id;
+                    console.log(`[DEBUG-ROOT] Etapa 4: Criacao abortada, forcando produto do pedido. ID: ${produtoId}`);
                 } else {
                     let descFinal = (item.name || '').trim();
                     if (descFinal === '') {
@@ -564,6 +606,10 @@ module.exports.importar = async function(req, res) {
                     const pesoVal = isNaN(parseFloat(item.peso)) ? 0 : parseFloat(item.peso);
                     const tipoProd = item.is_cor ? 1 : 0; // Matéria prima para tintas/cores
                     
+                    if (item.code === "1") {
+                         console.log(`[DEBUG-ROOT] Etapa 4: CRIANDO NOVO PRODUTO. descFinal: '${descFinal}', numOriginal: '${numOriginal}', numFabricante: '${numFabricante}'`);
+                    }
+
                     const novoProduto = await Produto.create({
                         descricao: descFinal,
                         grade: 0,
@@ -664,6 +710,12 @@ module.exports.importar = async function(req, res) {
             }
         }
         
+        console.log(`[DEBUG] mapaCodigos após cadastro dos produtos:`, mapaCodigos);
+
+        // Garante que o item raiz "1" sempre aponte para o produto do pedido selecionado,
+        // pois o loop acima pode ter sobrescrito com um ID diferente ou null
+        mapaCodigos["1"] = dec_produto_pai_id;
+
         // 4. Cadastrar as relações de Engenharia na tabela `com_prod` (ProdEngenharia)
         const relacoesEngenharia = {};
         
@@ -678,8 +730,12 @@ module.exports.importar = async function(req, res) {
             }
         }
         
+        console.log(`[DEBUG] relacoesEngenharia mapeadas:`, Object.keys(relacoesEngenharia));
+
         // Limpar engenharia existente para os pais envolvidos para evitar duplicidade
         const paisParaLimpar = Object.keys(relacoesEngenharia).map(paiCode => mapaCodigos[paiCode]).filter(id => id !== null && id !== undefined);
+
+        console.log(`[DEBUG] paisParaLimpar (IDs para destruir engenharia):`, paisParaLimpar);
 
         if (paisParaLimpar.length > 0) {
             await ProdEngenharia.destroy({
@@ -688,60 +744,58 @@ module.exports.importar = async function(req, res) {
                     origem: 'ESTRUTURA'
                 }
             });
+            console.log(`[DEBUG] Engenharia anterior destruída para pais:`, paisParaLimpar);
         }
         
-        for (const [paiCode, filhos] of Object.entries(relacoesEngenharia)) {
+        // Ordenar os pais pela profundidade da árvore (maior número de pontos primeiro) para vincular de trás pra frente
+        const niveisOrdenados = Object.keys(relacoesEngenharia).sort((a, b) => {
+            const profA = a.split('.').length;
+            const profB = b.split('.').length;
+            return profB - profA; // Decrescente
+        });
+
+        console.log(`[DEBUG] Ordem de inserção de trás pra frente:`, niveisOrdenados);
+
+        for (const paiCode of niveisOrdenados) {
+            const filhos = relacoesEngenharia[paiCode];
             const paiProdutoId = mapaCodigos[paiCode];
-            if (!paiProdutoId) continue;
+            
+            console.log(`[DEBUG] Processando paiCode: ${paiCode}, paiProdutoId: ${paiProdutoId}`);
+
+            if (!paiProdutoId) {
+                console.log(`[DEBUG] PAI NÃO ENCONTRADO NO MAPA para paiCode: ${paiCode}`);
+                continue;
+            }
             
             let seq = 10;
             for (const child of filhos) {
                 const filhoProdutoId = mapaCodigos[child.code];
-                if (!filhoProdutoId) continue;
                 
-                await ProdEngenharia.create({
-                    produto: paiProdutoId,
-                    seq: seq,
-                    subproduto: filhoProdutoId,
-                    quantidade: isNaN(parseFloat(child.qty)) ? 1 : parseFloat(child.qty),
-                    sincronizado: 0,
-                    perda: 0,
-                    origem: 'ESTRUTURA'
-                });
+                if (!filhoProdutoId) {
+                    console.log(`[DEBUG] FILHO NÃO ENCONTRADO NO MAPA para child.code: ${child.code}`);
+                    continue;
+                }
                 
-                seq += 10;
-            }
-        }
-
-        // Vincula as raízes da planilha ao produto pai do pedido, caso sejam produtos diferentes
-        let seqRaiz = 10;
-        for (const item of itens) {
-            const parts = item.code.split('.');
-            if (parts.length === 1) {
-                const raizId = mapaCodigos[item.code];
-                if (raizId && String(raizId) !== String(dec_produto_pai_id)) {
-                    await ProdEngenharia.destroy({
-                        where: {
-                            produto: dec_produto_pai_id,
-                            subproduto: raizId,
-                            origem: 'ESTRUTURA'
-                        }
-                    });
-
+                try {
                     await ProdEngenharia.create({
-                        produto: dec_produto_pai_id,
-                        seq: seqRaiz,
-                        subproduto: raizId,
-                        quantidade: isNaN(parseFloat(item.qty)) ? 1 : parseFloat(item.qty),
+                        produto: paiProdutoId,
+                        seq: seq,
+                        subproduto: filhoProdutoId,
+                        quantidade: isNaN(parseFloat(child.qty)) ? 1 : parseFloat(child.qty),
                         sincronizado: 0,
                         perda: 0,
                         origem: 'ESTRUTURA'
                     });
-                    seqRaiz += 10;
+                    console.log(`[DEBUG] Criado: PAI (${paiProdutoId}) -> FILHO (${filhoProdutoId}) [seq: ${seq}]`);
+                } catch (e) {
+                    console.error(`[DEBUG] Erro ao criar engenharia PAI (${paiProdutoId}) -> FILHO (${filhoProdutoId}):`, e);
                 }
+                
+                seq += 10;
             }
         }
         
+        console.log(`[DEBUG] Processo de Engenharia finalizado com sucesso!`);
         res.json({
             success: true,
             message: "Estrutura, componentes e roteiros cadastrados com sucesso.",
