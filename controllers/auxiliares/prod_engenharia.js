@@ -476,17 +476,23 @@ module.exports.importar = async function(req, res) {
                 }
             }
 
-            // 0. Se for um item de cor, faz busca especial baseada no código de cor original e descrição
+            // 0. Se for um item de cor, faz busca especial baseada no código de cor original
             if (item.is_cor && item.codigo_cor_original) {
-                const codCorNum = parseInt(item.codigo_cor_original, 10);
-                if (!isNaN(codCorNum)) {
-                    const prodCorExistente = await Produto.findOne({
-                        where: { codigo: codCorNum }
-                    });
-                    if (prodCorExistente) {
-                        const descExistente = (prodCorExistente.descricao || '').trim().toUpperCase();
-                        const descNova = (item.descricao_cor_original || '').trim().toUpperCase();
-                        if (descExistente === descNova) {
+                // Tenta buscar primeiro pelo código alfanumérico (num_original)
+                const prodCorOrig = await Produto.findOne({
+                    where: { num_original: item.codigo_cor_original.trim() }
+                });
+                
+                if (prodCorOrig) {
+                    produtoId = helper.verificarDecodificarPk(prodCorOrig.codigo);
+                } else {
+                    // Se não encontrou, tenta buscar pela chave primária
+                    const codCorNum = parseInt(item.codigo_cor_original, 10);
+                    if (!isNaN(codCorNum)) {
+                        const prodCorExistente = await Produto.findOne({
+                            where: { codigo: codCorNum }
+                        });
+                        if (prodCorExistente) {
                             produtoId = helper.verificarDecodificarPk(prodCorExistente.codigo);
                         }
                     }
@@ -506,13 +512,27 @@ module.exports.importar = async function(req, res) {
 
             // 2. Se não encontrou, busca pelo código Sax (num_fabricante / PK)
             if (!produtoId && codExtraido) {
-                let dec_codigo_sax = codExtraido;
-                if (isNaN(dec_codigo_sax)) {
-                    dec_codigo_sax = helper.verificarDecodificarPk(dec_codigo_sax);
-                }
-                const prodExistenteSax = await Produto.findOne({ where: { codigo: dec_codigo_sax } });
-                if (prodExistenteSax) {
-                    produtoId = helper.verificarDecodificarPk(prodExistenteSax.codigo);
+                // Tenta buscar primeiro exatamente como está (com zeros à esquerda) na coluna num_fabricante
+                const prodExistenteFab = await Produto.findOne({ where: { num_fabricante: String(codExtraido).trim() } });
+                
+                if (prodExistenteFab) {
+                    produtoId = helper.verificarDecodificarPk(prodExistenteFab.codigo);
+                } else {
+                    // Se não encontrou, tenta buscar pela chave primária (codigo)
+                    let dec_codigo_sax = codExtraido;
+                    if (isNaN(dec_codigo_sax)) {
+                        dec_codigo_sax = helper.verificarDecodificarPk(dec_codigo_sax);
+                    } else {
+                        // Converte para número para buscar o ID correto (ex: "000672" -> 672)
+                        dec_codigo_sax = parseInt(dec_codigo_sax, 10);
+                    }
+                    
+                    if (dec_codigo_sax) {
+                        const prodExistenteSax = await Produto.findOne({ where: { codigo: dec_codigo_sax } });
+                        if (prodExistenteSax) {
+                            produtoId = helper.verificarDecodificarPk(prodExistenteSax.codigo);
+                        }
+                    }
                 }
             }
 
@@ -542,6 +562,8 @@ module.exports.importar = async function(req, res) {
                     const numOriginal = item.codigo ? String(item.codigo).trim() : '';
                     const numFabricante = codExtraido ? String(codExtraido).trim() : '';
                     const pesoVal = isNaN(parseFloat(item.peso)) ? 0 : parseFloat(item.peso);
+                    const tipoProd = item.is_cor ? 1 : 0; // Matéria prima para tintas/cores
+                    
                     const novoProduto = await Produto.create({
                         descricao: descFinal,
                         grade: 0,
@@ -563,7 +585,7 @@ module.exports.importar = async function(req, res) {
                         estoque_min: 0,
                         garantia: 0,
                         volumes: 0,
-                        tipo: 0,
+                        tipo: tipoProd,
                         lote_economico: 0,
                         descricao_ecommerce: '',
                         informacao_html: '',
@@ -688,6 +710,35 @@ module.exports.importar = async function(req, res) {
                 });
                 
                 seq += 10;
+            }
+        }
+
+        // Vincula as raízes da planilha ao produto pai do pedido, caso sejam produtos diferentes
+        let seqRaiz = 10;
+        for (const item of itens) {
+            const parts = item.code.split('.');
+            if (parts.length === 1) {
+                const raizId = mapaCodigos[item.code];
+                if (raizId && String(raizId) !== String(dec_produto_pai_id)) {
+                    await ProdEngenharia.destroy({
+                        where: {
+                            produto: dec_produto_pai_id,
+                            subproduto: raizId,
+                            origem: 'ESTRUTURA'
+                        }
+                    });
+
+                    await ProdEngenharia.create({
+                        produto: dec_produto_pai_id,
+                        seq: seqRaiz,
+                        subproduto: raizId,
+                        quantidade: isNaN(parseFloat(item.qty)) ? 1 : parseFloat(item.qty),
+                        sincronizado: 0,
+                        perda: 0,
+                        origem: 'ESTRUTURA'
+                    });
+                    seqRaiz += 10;
+                }
             }
         }
         
