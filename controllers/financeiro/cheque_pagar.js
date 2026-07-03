@@ -167,7 +167,6 @@ module.exports.read = async function (req, res) {
     };
 
     res.json(consta_pagarCompleto);
-    console.log(consta_pagarCompleto);
   } catch (error) {
     console.error("Erro ao buscar Cheque Pagar:", error);
     res.status(500).json({ error: "Erro interno no servidor" });

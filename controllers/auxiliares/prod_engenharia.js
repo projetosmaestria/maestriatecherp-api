@@ -288,16 +288,18 @@ async function obterOperacoesProduto(prodId) {
             
             // Busca as etapas detalhadas do roteiro
             const [itens] = await dbProducao.query(
-                `SELECT CODIGO, descricao, tempo_prev, cod_recurso FROM itemoperacao WHERE operacao = ? ORDER BY CODIGO ASC;`,
+                `SELECT CODIGO, descricao, tempo_prev, cod_recurso, cod_celula_ter FROM itemoperacao WHERE operacao = ? ORDER BY CODIGO ASC;`,
                 { replacements: [operacaoId] }
             );
             
             if (itens && itens.length > 0) {
                 return itens.map((it, idx) => ({
+                    itemoperacaoId: it.CODIGO,
                     seq: String((idx + 1) * 10),
                     name: it.descricao || '',
                     time: it.tempo_prev || '',
-                    resource: it.cod_recurso ? String(it.cod_recurso) : ''
+                    resource: it.cod_recurso ? String(it.cod_recurso) : '',
+                    cod_celula_ter: it.cod_celula_ter || null
                 }));
             }
         }
@@ -306,6 +308,44 @@ async function obterOperacoesProduto(prodId) {
     }
     return [];
 }
+
+// Lista todas as células de trabalho disponíveis na tabela celulas_trab
+module.exports.listarCelulas = async function(req, res) {
+    try {
+        const dbProducao = require('../../databases/sq_producao');
+        console.log('[CELULAS API] Consultando tabela celulas_trab no banco de dados...');
+        const [celulas] = await dbProducao.query(
+            `SELECT CODIGO, NOME FROM celulas_trab ORDER BY NOME ASC;`
+        );
+        console.log('[CELULAS API] Resultado da query celulas_trab:', celulas);
+        res.json({ success: true, data: celulas || [] });
+    } catch (err) {
+        console.error('[CELULAS API] Erro ao listar celulas de trabalho:', err);
+        res.status(500).json({ success: false, message: 'Erro ao listar células de trabalho.', error: err.message });
+    }
+};
+
+// Atualiza o cod_celula_ter de um itemoperacao específico
+module.exports.atualizarCelulaItemOperacao = async function(req, res) {
+    try {
+        const dbProducao = require('../../databases/sq_producao');
+        const { itemoperacaoId, cod_celula_ter } = req.body;
+
+        if (!itemoperacaoId) {
+            return res.status(400).json({ success: false, message: 'itemoperacaoId não informado.' });
+        }
+
+        await dbProducao.query(
+            `UPDATE itemoperacao SET COD_CELULA_TER = ? WHERE CODIGO = ?;`,
+            { replacements: [cod_celula_ter, itemoperacaoId] }
+        );
+
+        res.json({ success: true, message: 'Célula de trabalho atualizada com sucesso.' });
+    } catch (err) {
+        console.error('[CELULAS API] Erro ao atualizar célula do itemoperacao:', err);
+        res.status(500).json({ success: false, message: 'Erro ao atualizar célula de trabalho.', error: err.message });
+    }
+};
 
 module.exports.getArvore = async function(req, res) {
     try {
@@ -519,37 +559,24 @@ module.exports.importar = async function(req, res) {
 
             // 1. Busca por código de registro original (num_original)
             if (!produtoId) {
-                // A prioridade agora é o codExtraido (que veio da descrição "7076 - ANEL"), 
-                // pois o cliente usa a descrição para definir o produto real da engenharia, 
-                // ignorando o codOriginalBusca do pedido se ele for diferente.
                 const buscaOriginalFinal = codExtraido ? String(codExtraido).trim() : (codOriginalBusca !== '' ? codOriginalBusca : '');
                 
-                if (item.code === "1") {
-                    console.log(`[DEBUG-ROOT] Iniciando busca para item 1.`);
-                    console.log(`[DEBUG-ROOT] codOriginalBusca bruto: '${codOriginalBusca}'`);
-                    console.log(`[DEBUG-ROOT] codExtraido: '${codExtraido}'`);
-                    console.log(`[DEBUG-ROOT] buscaOriginalFinal na Etapa 1: '${buscaOriginalFinal}'`);
-                }
+
 
                 if (buscaOriginalFinal !== '') {
                     const prodExistenteOrig = await Produto.findOne({ where: { num_original: buscaOriginalFinal } });
                     if (prodExistenteOrig) {
                         produtoId = helper.verificarDecodificarPk(prodExistenteOrig.codigo);
-                        if (item.code === "1") console.log(`[DEBUG-ROOT] Encontrado na Etapa 1 (num_original). ID: ${produtoId}`);
-                    } else {
-                        if (item.code === "1") console.log(`[DEBUG-ROOT] NAO encontrado na Etapa 1.`);
                     }
                 }
             }
 
             // 2. Se não encontrou, busca pelo código Sax (num_fabricante / PK)
             if (!produtoId && codExtraido) {
-                // Tenta buscar primeiro exatamente como está (com zeros à esquerda) na coluna num_fabricante
                 const prodExistenteFab = await Produto.findOne({ where: { num_fabricante: String(codExtraido).trim() } });
                 
                 if (prodExistenteFab) {
                     produtoId = helper.verificarDecodificarPk(prodExistenteFab.codigo);
-                    if (item.code === "1") console.log(`[DEBUG-ROOT] Encontrado na Etapa 2 (num_fabricante). ID: ${produtoId}`);
                 } else {
                     // Se não encontrou, tenta buscar pela chave primária (codigo)
                     let dec_codigo_sax = codExtraido;
@@ -564,9 +591,6 @@ module.exports.importar = async function(req, res) {
                         const prodExistenteSax = await Produto.findOne({ where: { codigo: dec_codigo_sax } });
                         if (prodExistenteSax) {
                             produtoId = helper.verificarDecodificarPk(prodExistenteSax.codigo);
-                            if (item.code === "1") console.log(`[DEBUG-ROOT] Encontrado na Etapa 2 (PK). ID: ${produtoId}`);
-                        } else {
-                            if (item.code === "1") console.log(`[DEBUG-ROOT] NAO encontrado na Etapa 2.`);
                         }
                     }
                 }
@@ -580,9 +604,6 @@ module.exports.importar = async function(req, res) {
                 
                 if (prodPaiSelect && (prodPaiSelect.num_original === buscaOriginalFinal || buscaOriginalFinal === '')) {
                     produtoId = dec_produto_pai_id;
-                    console.log(`[DEBUG-ROOT] Etapa 3: Assumindo produto do pedido como fallback. ID: ${produtoId}`);
-                } else {
-                    console.log(`[DEBUG-ROOT] Etapa 3 falhou: num_original do pedido (${prodPaiSelect ? prodPaiSelect.num_original : 'null'}) nao bate com busca (${buscaOriginalFinal})`);
                 }
             }
 
@@ -591,7 +612,6 @@ module.exports.importar = async function(req, res) {
                 // Se for a raiz "1" e não tiver descrição nem código para criar, usamos o fallback do pedido
                 if (item.code === "1" && codOriginalBusca === '' && (item.name || '').trim() === '') {
                     produtoId = dec_produto_pai_id;
-                    console.log(`[DEBUG-ROOT] Etapa 4: Criacao abortada, forcando produto do pedido. ID: ${produtoId}`);
                 } else {
                     let descFinal = (item.name || '').trim();
                     if (descFinal === '') {
@@ -604,11 +624,7 @@ module.exports.importar = async function(req, res) {
                     const numOriginal = item.codigo ? String(item.codigo).trim() : '';
                     const numFabricante = codExtraido ? String(codExtraido).trim() : '';
                     const pesoVal = isNaN(parseFloat(item.peso)) ? 0 : parseFloat(item.peso);
-                    const tipoProd = item.is_cor ? 1 : 0; // Matéria prima para tintas/cores
-                    
-                    if (item.code === "1") {
-                         console.log(`[DEBUG-ROOT] Etapa 4: CRIANDO NOVO PRODUTO. descFinal: '${descFinal}', numOriginal: '${numOriginal}', numFabricante: '${numFabricante}'`);
-                    }
+                    const tipoProd = item.is_cor ? 1 : 0;
 
                     const novoProduto = await Produto.create({
                         descricao: descFinal,
@@ -709,11 +725,8 @@ module.exports.importar = async function(req, res) {
                 await operacoesController.salvarRoteiroEItens(produtoId, item.etapas_adicionais);
             }
         }
-        
-        console.log(`[DEBUG] mapaCodigos após cadastro dos produtos:`, mapaCodigos);
 
         // Garante que o item raiz "1" sempre aponte para o produto do pedido selecionado,
-        // pois o loop acima pode ter sobrescrito com um ID diferente ou null
         mapaCodigos["1"] = dec_produto_pai_id;
 
         // 4. Cadastrar as relações de Engenharia na tabela `com_prod` (ProdEngenharia)
@@ -729,13 +742,9 @@ module.exports.importar = async function(req, res) {
                 relacoesEngenharia[paiCode].push(item);
             }
         }
-        
-        console.log(`[DEBUG] relacoesEngenharia mapeadas:`, Object.keys(relacoesEngenharia));
 
         // Limpar engenharia existente para os pais envolvidos para evitar duplicidade
         const paisParaLimpar = Object.keys(relacoesEngenharia).map(paiCode => mapaCodigos[paiCode]).filter(id => id !== null && id !== undefined);
-
-        console.log(`[DEBUG] paisParaLimpar (IDs para destruir engenharia):`, paisParaLimpar);
 
         if (paisParaLimpar.length > 0) {
             await ProdEngenharia.destroy({
@@ -744,7 +753,6 @@ module.exports.importar = async function(req, res) {
                     origem: 'ESTRUTURA'
                 }
             });
-            console.log(`[DEBUG] Engenharia anterior destruída para pais:`, paisParaLimpar);
         }
         
         // Ordenar os pais pela profundidade da árvore (maior número de pontos primeiro) para vincular de trás pra frente
@@ -754,16 +762,11 @@ module.exports.importar = async function(req, res) {
             return profB - profA; // Decrescente
         });
 
-        console.log(`[DEBUG] Ordem de inserção de trás pra frente:`, niveisOrdenados);
-
         for (const paiCode of niveisOrdenados) {
             const filhos = relacoesEngenharia[paiCode];
             const paiProdutoId = mapaCodigos[paiCode];
             
-            console.log(`[DEBUG] Processando paiCode: ${paiCode}, paiProdutoId: ${paiProdutoId}`);
-
             if (!paiProdutoId) {
-                console.log(`[DEBUG] PAI NÃO ENCONTRADO NO MAPA para paiCode: ${paiCode}`);
                 continue;
             }
             
@@ -772,7 +775,6 @@ module.exports.importar = async function(req, res) {
                 const filhoProdutoId = mapaCodigos[child.code];
                 
                 if (!filhoProdutoId) {
-                    console.log(`[DEBUG] FILHO NÃO ENCONTRADO NO MAPA para child.code: ${child.code}`);
                     continue;
                 }
                 
@@ -786,7 +788,6 @@ module.exports.importar = async function(req, res) {
                         perda: 0,
                         origem: 'ESTRUTURA'
                     });
-                    console.log(`[DEBUG] Criado: PAI (${paiProdutoId}) -> FILHO (${filhoProdutoId}) [seq: ${seq}]`);
                 } catch (e) {
                     console.error(`[DEBUG] Erro ao criar engenharia PAI (${paiProdutoId}) -> FILHO (${filhoProdutoId}):`, e);
                 }
@@ -794,8 +795,7 @@ module.exports.importar = async function(req, res) {
                 seq += 10;
             }
         }
-        
-        console.log(`[DEBUG] Processo de Engenharia finalizado com sucesso!`);
+
         res.json({
             success: true,
             message: "Estrutura, componentes e roteiros cadastrados com sucesso.",
@@ -878,8 +878,16 @@ module.exports.gerarOrdemProducao = async function(req, res) {
             const previsaoPadrao = '1899-12-30 00:00:00';
             const terminoPadrao = '0000-00-00 00:00:00';
 
-            const dataInicio = item.data_inicio ? item.data_inicio.replace('T', ' ') + ':00' : dataFormatada;
-            const dataFim = item.data_fim ? item.data_fim.replace('T', ' ') + ':00' : previsaoPadrao;
+            // Converte datetime-local ("YYYY-MM-DDTHH:MM" ou "YYYY-MM-DD HH:MM") para formato MySQL
+            function parseDateTimeToMySQL(raw) {
+                if (!raw) return null;
+                const normalized = raw.replace('T', ' ');
+                // Garante que o valor tenha segundos
+                return normalized.length === 16 ? normalized + ':00' : normalized.slice(0, 19);
+            }
+
+            const dataInicio = parseDateTimeToMySQL(item.data_inicio) || dataFormatada;
+            const dataFim    = parseDateTimeToMySQL(item.data_fim)    || previsaoPadrao;
 
             const [resultInsert] = await dbProducao.query(
                 `INSERT INTO producoes (PRODUTO, QUANTIDADE, LOTE, INICIO, PREVISAO, URGENTE, OBSERVACOES, SITUACAO, TERMINO, COD_PRODUCAO, FILIAL, SETOR_PRODUTO_ACABADO_ID, PRODUCAO_USUARIO_ID) 
@@ -923,6 +931,18 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                 );
 
                 if (itens && itens.length > 0) {
+                    // Monta mapa de tempos editados pelo usuário (enviados no payload)
+                    // A chave é o CODIGO do itemoperacao (seq original do banco)
+                    const temposEditados = {};
+                    if (Array.isArray(item.operacoes) && item.operacoes.length > 0) {
+                        // As etapas são enviadas em ordem, com seq = (idx+1)*10
+                        item.operacoes.forEach((opFront, idx) => {
+                            if (itens[idx]) {
+                                temposEditados[itens[idx].CODIGO] = opFront.time;
+                            }
+                        });
+                    }
+
                     let correnteInicio = new Date(dataInicio.replace(' ', 'T'));
                     if (isNaN(correnteInicio.getTime())) {
                         correnteInicio = new Date();
@@ -933,7 +953,9 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                         // Monta o código de barras padrão EAN-13
                         const codBarras = String(producaoId) + String(codigoOp).padStart(13 - String(producaoId).length, '0');
 
-                        const duracaoLoteMinutos = parseTimeToMinutes(operacaoItem.tempo_prev) * qtd;
+                        // Usa o tempo editado pelo usuário se disponível, senão usa o do banco
+                        const tempoPrev = temposEditados[codigoOp] || operacaoItem.tempo_prev;
+                        const duracaoLoteMinutos = parseTimeToMinutes(tempoPrev) * qtd;
                         const dataInicioOp = new Date(correnteInicio);
                         correnteInicio.setMinutes(correnteInicio.getMinutes() + duracaoLoteMinutos);
                         const dataPrevisaoOp = new Date(correnteInicio);
@@ -947,7 +969,7 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                                     codBarras,
                                     codigoOp,
                                     operacaoId,
-                                    operacaoItem.tempo_prev || '00:01:00',
+                                    tempoPrev || '00:01:00',
                                     operacaoItem.cod_recurso || 1,
                                     operacaoItem.cod_celula_ter || 1,
                                     operacaoItem.FERRAMENTA !== undefined && operacaoItem.FERRAMENTA !== null ? operacaoItem.FERRAMENTA : 0,

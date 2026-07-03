@@ -149,8 +149,6 @@ module.exports.create = async function(req, res) {
 module.exports.update = async function(req, res) {
     try {
         const id = req.params.id;
-        console.log('ID recebido para update:', id);
-        console.log('Body recebido:', req.body);
 
         const foundItem = await ExpedicaoVol.findOne({ where: { id: helper.verificarDecodificarPk(id) } });
         if (!foundItem) {

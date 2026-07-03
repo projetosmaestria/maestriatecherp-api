@@ -215,7 +215,6 @@ module.exports.create = async function(req, res) {
 
 module.exports.update = async function(req, res) {
   try {
-    console.log("Received request body:", req.body);
 
     // Verifica se o corpo da requisição é um array
     if (!Array.isArray(req.body)) {

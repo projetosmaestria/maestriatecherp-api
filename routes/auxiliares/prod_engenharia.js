@@ -18,6 +18,16 @@ router.get('/arvore/:id', verificarjwt, (req, res) => {
     prod_engenharia.getArvore(req, res);
 });
 
+/* GET lista de células de trabalho (celula_trab) */
+router.get('/celulas', verificarjwt, (req, res) => {
+    prod_engenharia.listarCelulas(req, res);
+});
+
+/* POST atualizar célula de trabalho de um itemoperacao */
+router.post('/celula_item', verificarjwt, (req, res) => {
+    prod_engenharia.atualizarCelulaItemOperacao(req, res);
+});
+
 /* GET prod_engenharia */
 router.get('/:id', verificarjwt, (req, res) => {
     prod_engenharia.read(req, res);
@@ -42,6 +52,7 @@ router.post('/importar', verificarjwt, (req, res) => {
 router.post('/gerar_op', verificarjwt, (req, res) => {
     prod_engenharia.gerarOrdemProducao(req, res);
 });
+
 
 /* DELETE prod_engenharia */
 router.delete('/:id', verificarjwt, async (req, res) => {
