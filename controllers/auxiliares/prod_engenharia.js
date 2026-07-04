@@ -286,9 +286,12 @@ async function obterOperacoesProduto(prodId) {
         if (operacoes && operacoes.length > 0) {
             const operacaoId = operacoes[0].CODIGO;
             
-            // Busca as etapas detalhadas do roteiro
+            // Busca as etapas detalhadas do roteiro com a máquina associada ao recurso
             const [itens] = await dbProducao.query(
-                `SELECT CODIGO, descricao, tempo_prev, cod_recurso, cod_celula_ter FROM itemoperacao WHERE operacao = ? ORDER BY CODIGO ASC;`,
+                `SELECT i.CODIGO, i.descricao, i.tempo_prev, i.cod_recurso, i.cod_celula_ter, i.FERRAMENTA, r.COD_TIPO AS cod_maquina 
+                 FROM itemoperacao i 
+                 LEFT JOIN recursos r ON r.CODIGO = i.cod_recurso 
+                 WHERE i.operacao = ? ORDER BY i.CODIGO ASC;`,
                 { replacements: [operacaoId] }
             );
             
@@ -299,7 +302,8 @@ async function obterOperacoesProduto(prodId) {
                     name: it.descricao || '',
                     time: it.tempo_prev || '',
                     resource: it.cod_recurso ? String(it.cod_recurso) : '',
-                    cod_celula_ter: it.cod_celula_ter || null
+                    cod_celula_ter: it.cod_celula_ter || null,
+                    cod_maquina: it.cod_maquina || null
                 }));
             }
         }
@@ -313,15 +317,38 @@ async function obterOperacoesProduto(prodId) {
 module.exports.listarCelulas = async function(req, res) {
     try {
         const dbProducao = require('../../databases/sq_producao');
-        console.log('[CELULAS API] Consultando tabela celulas_trab no banco de dados...');
         const [celulas] = await dbProducao.query(
             `SELECT CODIGO, NOME FROM celulas_trab ORDER BY NOME ASC;`
         );
-        console.log('[CELULAS API] Resultado da query celulas_trab:', celulas);
         res.json({ success: true, data: celulas || [] });
     } catch (err) {
-        console.error('[CELULAS API] Erro ao listar celulas de trabalho:', err);
         res.status(500).json({ success: false, message: 'Erro ao listar células de trabalho.', error: err.message });
+    }
+};
+
+// Lista todas as maquinas disponíveis
+module.exports.listarMaquinas = async function(req, res) {
+    try {
+        const dbProducao = require('../../databases/sq_producao');
+        const [maquinas] = await dbProducao.query(
+            `SELECT CODIGO, DESCRICAO, CELULA_TRAB FROM maquinas ORDER BY DESCRICAO ASC;`
+        );
+        res.json({ success: true, data: maquinas || [] });
+    } catch (err) {
+        res.status(500).json({ success: false, message: 'Erro ao listar maquinas.', error: err.message });
+    }
+};
+
+// Lista todos os recursos disponíveis
+module.exports.listarRecursos = async function(req, res) {
+    try {
+        const dbProducao = require('../../databases/sq_producao');
+        const [recursos] = await dbProducao.query(
+            `SELECT CODIGO, NOME, COD_TIPO FROM recursos ORDER BY NOME ASC;`
+        );
+        res.json({ success: true, data: recursos || [] });
+    } catch (err) {
+        res.status(500).json({ success: false, message: 'Erro ao listar recursos.', error: err.message });
     }
 };
 
@@ -931,14 +958,17 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                 );
 
                 if (itens && itens.length > 0) {
-                    // Monta mapa de tempos editados pelo usuário (enviados no payload)
-                    // A chave é o CODIGO do itemoperacao (seq original do banco)
-                    const temposEditados = {};
+                    // Monta mapa de configurações editadas pelo usuário (tempos e vínculos)
+                    const configsEditadas = {};
                     if (Array.isArray(item.operacoes) && item.operacoes.length > 0) {
-                        // As etapas são enviadas em ordem, com seq = (idx+1)*10
                         item.operacoes.forEach((opFront, idx) => {
                             if (itens[idx]) {
-                                temposEditados[itens[idx].CODIGO] = opFront.time;
+                                configsEditadas[itens[idx].CODIGO] = {
+                                    time: opFront.time,
+                                    celula: opFront.celula,
+                                    maquina: opFront.maquina,
+                                    recurso: opFront.recurso
+                                };
                             }
                         });
                     }
@@ -953,8 +983,20 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                         // Monta o código de barras padrão EAN-13
                         const codBarras = String(producaoId) + String(codigoOp).padStart(13 - String(producaoId).length, '0');
 
-                        // Usa o tempo editado pelo usuário se disponível, senão usa o do banco
-                        const tempoPrev = temposEditados[codigoOp] || operacaoItem.tempo_prev;
+                        const config = configsEditadas[codigoOp] || {};
+                        const tempoPrev = config.time || operacaoItem.tempo_prev;
+                        const codRecurso = config.recurso || operacaoItem.cod_recurso || 1;
+                        const codCelula = config.celula || operacaoItem.cod_celula_ter || 1;
+                        const codMaquina = config.maquina || null;
+
+                        // Atualiza os vínculos globais se foram enviados
+                        if (codMaquina && codCelula) {
+                            await dbProducao.query(`UPDATE maquinas SET CELULA_TRAB = ? WHERE CODIGO = ?;`, { replacements: [codCelula, codMaquina] });
+                        }
+                        if (codRecurso && codMaquina) {
+                            await dbProducao.query(`UPDATE recursos SET COD_TIPO = ? WHERE CODIGO = ?;`, { replacements: [codMaquina, codRecurso] });
+                        }
+
                         const duracaoLoteMinutos = parseTimeToMinutes(tempoPrev) * qtd;
                         const dataInicioOp = new Date(correnteInicio);
                         correnteInicio.setMinutes(correnteInicio.getMinutes() + duracaoLoteMinutos);
@@ -970,8 +1012,8 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                                     codigoOp,
                                     operacaoId,
                                     tempoPrev || '00:01:00',
-                                    operacaoItem.cod_recurso || 1,
-                                    operacaoItem.cod_celula_ter || 1,
+                                    codRecurso,
+                                    codCelula,
                                     operacaoItem.FERRAMENTA !== undefined && operacaoItem.FERRAMENTA !== null ? operacaoItem.FERRAMENTA : 0,
                                     operacaoItem.descricao || ''
                                 ]

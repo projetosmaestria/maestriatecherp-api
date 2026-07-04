@@ -23,6 +23,16 @@ router.get('/celulas', verificarjwt, (req, res) => {
     prod_engenharia.listarCelulas(req, res);
 });
 
+/* GET lista de maquinas */
+router.get('/maquinas', verificarjwt, (req, res) => {
+    prod_engenharia.listarMaquinas(req, res);
+});
+
+/* GET lista de recursos */
+router.get('/recursos', verificarjwt, (req, res) => {
+    prod_engenharia.listarRecursos(req, res);
+});
+
 /* POST atualizar célula de trabalho de um itemoperacao */
 router.post('/celula_item', verificarjwt, (req, res) => {
     prod_engenharia.atualizarCelulaItemOperacao(req, res);
