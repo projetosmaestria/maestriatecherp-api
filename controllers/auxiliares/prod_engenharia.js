@@ -913,8 +913,18 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                 return normalized.length === 16 ? normalized + ':00' : normalized.slice(0, 19);
             }
 
-            const dataInicio = parseDateTimeToMySQL(item.data_inicio) || dataFormatada;
-            const dataFim    = parseDateTimeToMySQL(item.data_fim)    || previsaoPadrao;
+            let dataInicio = parseDateTimeToMySQL(item.data_inicio) || dataFormatada;
+            let dataFim    = parseDateTimeToMySQL(item.data_fim)    || previsaoPadrao;
+
+            if (Array.isArray(item.operacoes) && item.operacoes.length > 0) {
+                const opsFrontOrdenadas = [...item.operacoes].sort((a, b) => parseInt(a.seq) - parseInt(b.seq));
+                if (opsFrontOrdenadas[0] && opsFrontOrdenadas[0].data_inicio) {
+                    dataInicio = parseDateTimeToMySQL(opsFrontOrdenadas[0].data_inicio);
+                }
+                if (opsFrontOrdenadas[opsFrontOrdenadas.length - 1] && opsFrontOrdenadas[opsFrontOrdenadas.length - 1].data_fim) {
+                    dataFim = parseDateTimeToMySQL(opsFrontOrdenadas[opsFrontOrdenadas.length - 1].data_fim);
+                }
+            }
 
             const [resultInsert] = await dbProducao.query(
                 `INSERT INTO producoes (PRODUTO, QUANTIDADE, LOTE, INICIO, PREVISAO, URGENTE, OBSERVACOES, SITUACAO, TERMINO, COD_PRODUCAO, FILIAL, SETOR_PRODUTO_ACABADO_ID, PRODUCAO_USUARIO_ID) 
@@ -967,7 +977,9 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                                     time: opFront.time,
                                     celula: opFront.celula,
                                     maquina: opFront.maquina,
-                                    recurso: opFront.recurso
+                                    recurso: opFront.recurso,
+                                    data_inicio: opFront.data_inicio,
+                                    data_fim: opFront.data_fim
                                 };
                             }
                         });
@@ -997,14 +1009,25 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                             await dbProducao.query(`UPDATE recursos SET COD_TIPO = ? WHERE CODIGO = ?;`, { replacements: [codMaquina, codRecurso] });
                         }
 
-                        const duracaoLoteMinutos = parseTimeToMinutes(tempoPrev) * qtd;
-                        const dataInicioOp = new Date(correnteInicio);
-                        correnteInicio.setMinutes(correnteInicio.getMinutes() + duracaoLoteMinutos);
-                        const dataPrevisaoOp = new Date(correnteInicio);
+                        let dataInicioOp;
+                        let dataPrevisaoOp;
+
+                        if (config.data_inicio && config.data_fim) {
+                            dataInicioOp = new Date(config.data_inicio.replace('T', ' '));
+                            dataPrevisaoOp = new Date(config.data_fim.replace('T', ' '));
+                            if (!isNaN(dataPrevisaoOp.getTime())) {
+                                correnteInicio = new Date(dataPrevisaoOp);
+                            }
+                        } else {
+                            const duracaoLoteMinutos = parseTimeToMinutes(tempoPrev) * qtd;
+                            dataInicioOp = new Date(correnteInicio);
+                            correnteInicio.setMinutes(correnteInicio.getMinutes() + duracaoLoteMinutos);
+                            dataPrevisaoOp = new Date(correnteInicio);
+                        }
 
                         const [resultInsertOp] = await dbProducao.query(
-                            `INSERT INTO operacao_producao (PRODUCAO, COD_BARRAS, SEQUENCIA, CODIGO_OP, OPERACAO, TEMPO_PREV, COD_RECURSO, COD_CELULA_TER, SETUP, LOTE_PADRAO, FERRAMENTA, DESCRICAO, TIPO_LINHA, LINHA_PRODUCAO, TEMPO_PADRAO, SOBREPOSICAO, TEMPO_SOBRE, SITUACAO) 
-                             VALUES (?, ?, 0, ?, ?, ?, ?, ?, '', 0.00000, ?, ?, '', '', '00:00:00', '', '', 'NÃO INICIADA');`,
+                            `INSERT INTO operacao_producao (PRODUCAO, COD_BARRAS, SEQUENCIA, CODIGO_OP, OPERACAO, TEMPO_PREV, COD_RECURSO, COD_CELULA_TER, SETUP, LOTE_PADRAO, FERRAMENTA, DESCRICAO, TIPO_LINHA, LINHA_PRODUCAO, TEMPO_PADRAO, SOBREPOSICAO, TEMPO_SOBRE, SITUACAO, DATA_INICIO, DATA_FIM) 
+                             VALUES (?, ?, 0, ?, ?, ?, ?, ?, '', 0.00000, ?, ?, '', '', '00:00:00', '', '', 'NÃO INICIADA', ?, ?);`,
                             {
                                 replacements: [
                                     producaoId,
@@ -1015,7 +1038,9 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                                     codRecurso,
                                     codCelula,
                                     operacaoItem.FERRAMENTA !== undefined && operacaoItem.FERRAMENTA !== null ? operacaoItem.FERRAMENTA : 0,
-                                    operacaoItem.descricao || ''
+                                    operacaoItem.descricao || '',
+                                    formatMySqlDate(dataInicioOp),
+                                    formatMySqlDate(dataPrevisaoOp)
                                 ]
                             }
                         );
