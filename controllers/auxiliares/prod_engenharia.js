@@ -989,6 +989,7 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                     if (isNaN(correnteInicio.getTime())) {
                         correnteInicio = new Date();
                     }
+                    let itemSequencial = 1;
 
                     for (const operacaoItem of itens) {
                         const codigoOp = operacaoItem.CODIGO;
@@ -1071,6 +1072,28 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                                 ]
                             }
                         );
+
+                        // Insere na tabela apontamento
+                        await dbProducao.query(
+                            `INSERT INTO apontamento (PRODUCAO, ITEM, COD_BARRAS, OPERACAO, DATA_INICIO, DATA_TERMINO, HORA_INICIO, HORA_TERMINO, TEMPO_PREV, SITUACAO, OPERACAO_PRODUCAO_ID) 
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'NAO INICIADA', ?);`,
+                            {
+                                replacements: [
+                                    producaoId,
+                                    itemSequencial,
+                                    codBarras,
+                                    codigoOp,
+                                    dataInicioFormatada,
+                                    dataFimFormatada,
+                                    horaInicioFormatada,
+                                    horaFimFormatada,
+                                    tempoPrev || '00:01:00',
+                                    operacaoProducaoId
+                                ]
+                            }
+                        );
+
+                        itemSequencial++;
                     }
 
                     // Atualiza a previsão geral da produção com o término do último processo da lista
