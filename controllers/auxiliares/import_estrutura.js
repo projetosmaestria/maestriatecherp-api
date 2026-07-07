@@ -127,6 +127,7 @@ module.exports.getArvore = async function(req, res) {
                     qty: subQty * parentQty,
                     qty_unitaria: subQty,
                     codigo_sax: helper.verificarCodificarPk(subId),
+                    num_original: prodDetails.num_original || '',
                     expanded: true,
                     checked: true,
                     operations: await obterOperacoesProduto(subId),

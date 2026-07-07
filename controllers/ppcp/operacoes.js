@@ -147,15 +147,45 @@ module.exports.salvarRoteiroEItens = async function(produtoId, etapas) {
     const operacaoItemId = helper.verificarDecodificarPk(operacaoItem.codigo);
 
     for (const etapa of etapas) {
-        if (etapa && etapa.trim() !== '') {
-            await ItemOperacao.create({
-                operacao: operacaoItemId,
-                descricao: etapa.trim(),
-                tempo_prev: '00:01:00',
-                cod_recurso: 1,
-                cod_celula_ter: 1,
-                ferramenta: 0
-            });
+        if (etapa) {
+            let descricao = '';
+            let cod_celula_ter = 1;
+
+            if (typeof etapa === 'object') {
+                descricao = (etapa.name || '').trim();
+                cod_celula_ter = parseInt(etapa.cod_celula_ter, 10) || 1;
+                
+                // Valida se o formato do nome ainda contém o código no início
+                const match = descricao.match(/^([0-9]+)\s*-\s*(.*)$/);
+                if (match) {
+                    const codExtraido = parseInt(match[1].trim(), 10);
+                    if (!isNaN(codExtraido)) {
+                        cod_celula_ter = codExtraido;
+                    }
+                    descricao = match[2].trim();
+                }
+            } else if (typeof etapa === 'string' && etapa.trim() !== '') {
+                descricao = etapa.trim();
+                const match = descricao.match(/^([0-9]+)\s*-\s*(.*)$/);
+                if (match) {
+                    const codExtraido = parseInt(match[1].trim(), 10);
+                    if (!isNaN(codExtraido)) {
+                        cod_celula_ter = codExtraido;
+                    }
+                    descricao = match[2].trim();
+                }
+            }
+
+            if (descricao !== '') {
+                await ItemOperacao.create({
+                    operacao: operacaoItemId,
+                    descricao: descricao,
+                    tempo_prev: '00:01:00',
+                    cod_recurso: 1,
+                    cod_celula_ter: cod_celula_ter,
+                    ferramenta: 0
+                });
+            }
         }
     }
 };
