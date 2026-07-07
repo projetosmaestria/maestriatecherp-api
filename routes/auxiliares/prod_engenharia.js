@@ -2,6 +2,8 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var prod_engenharia = require("../../controllers/auxiliares/prod_engenharia");
+var import_estrutura = require("../../controllers/auxiliares/import_estrutura");
+var ordem_producao = require("../../controllers/auxiliares/ordem_producao");
 
 /* GET prod_engenharia */
 router.get('/', verificarjwt, (req, res) => {
@@ -10,32 +12,32 @@ router.get('/', verificarjwt, (req, res) => {
 
 /* GET importacoes de estrutura */
 router.get('/importacoes', verificarjwt, (req, res) => {
-    prod_engenharia.getImportacoes(req, res);
+    import_estrutura.getImportacoes(req, res);
 });
 
 /* GET arvore de engenharia */
 router.get('/arvore/:id', verificarjwt, (req, res) => {
-    prod_engenharia.getArvore(req, res);
+    import_estrutura.getArvore(req, res);
 });
 
 /* GET lista de células de trabalho (celula_trab) */
 router.get('/celulas', verificarjwt, (req, res) => {
-    prod_engenharia.listarCelulas(req, res);
+    ordem_producao.listarCelulas(req, res);
 });
 
 /* GET lista de maquinas */
 router.get('/maquinas', verificarjwt, (req, res) => {
-    prod_engenharia.listarMaquinas(req, res);
+    ordem_producao.listarMaquinas(req, res);
 });
 
 /* GET lista de recursos */
 router.get('/recursos', verificarjwt, (req, res) => {
-    prod_engenharia.listarRecursos(req, res);
+    ordem_producao.listarRecursos(req, res);
 });
 
 /* POST atualizar célula de trabalho de um itemoperacao */
 router.post('/celula_item', verificarjwt, (req, res) => {
-    prod_engenharia.atualizarCelulaItemOperacao(req, res);
+    ordem_producao.atualizarCelulaItemOperacao(req, res);
 });
 
 /* GET prod_engenharia */
@@ -55,12 +57,12 @@ router.post('/', verificarjwt, (req, res) => {
 
 /* POST importar */
 router.post('/importar', verificarjwt, (req, res) => {
-    prod_engenharia.importar(req, res);
+    import_estrutura.importar(req, res);
 });
 
 /* POST gerar_op */
 router.post('/gerar_op', verificarjwt, (req, res) => {
-    prod_engenharia.gerarOrdemProducao(req, res);
+    ordem_producao.gerarOrdemProducao(req, res);
 });
 
 
