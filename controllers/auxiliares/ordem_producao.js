@@ -1,6 +1,7 @@
 const Op = require('sequelize').Op;
 const Produto = require('../../models/compra/produto.js');
 const helper = require('../../utils/helper.util');
+const AjusteEmpenhoController = require('../ppcp/ajuste_empenho');
 
 function parseTimeToMinutes(timeStr) {
     if (!timeStr) return 0;
@@ -175,12 +176,28 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                 { replacements: [codProducao, producaoId] }
             );
 
-            // Se houver pedido, insere na tabela ped_prod
+            // Se houver pedido, insere na tabela ped_prod vinculando ao item do pedido se disponível
             if (dec_pedido_id) {
+                const decItemId = item.itemId ? helper.verificarDecodificarPk(item.itemId) : null;
                 await dbProducao.query(
-                    `INSERT INTO ped_prod (PRODUCAO, PEDIDO, ITEM, QUANTIDADE) VALUES (?, ?, NULL, ?);`,
-                    { replacements: [producaoId, dec_pedido_id, qtd] }
+                    `INSERT INTO ped_prod (PRODUCAO, PEDIDO, ITEM, QUANTIDADE) VALUES (?, ?, ?, ?);`,
+                    { replacements: [producaoId, dec_pedido_id, decItemId, qtd] }
                 );
+            }
+
+            // Insere os dados na tabela ajuste_empenho associados à ordem de produção
+            try {
+                const custoMedio = produtoInfo && produtoInfo.custo_medio !== undefined ? produtoInfo.custo_medio : 0;
+                const sequenciaVal = item.sequencia || null;
+                await AjusteEmpenhoController.criarAjusteEmpenho({
+                    producao: producaoId,
+                    produto: decProdId,
+                    item: sequenciaVal,
+                    custo: custoMedio,
+                    quantidade: qtd
+                });
+            } catch (errEmpenho) {
+                console.error("[AJUSTE EMPENHO] Falha ao criar ajuste_empenho na geração de OP:", errEmpenho);
             }
 
             // Se o roteiro operacional foi encontrado, insere as etapas correspondentes na tabela operacao_producao

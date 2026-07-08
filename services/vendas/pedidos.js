@@ -290,6 +290,38 @@ module.exports.list = async function(params) {
 			pedido.tipo_pedido = tipo.dataValues
 		}
 		
+		// Busca itens do pedido para contar
+		const pedidoItens = await PedidoItem.findAll({ where: { orcamento: pedido.codigo } });
+		let totalProdutos = pedidoItens.length;
+		let totalOpGeradas = 0;
+
+		if (totalProdutos > 0) {
+			try {
+				const dbProducao = require('../../databases/sq_producao');
+				const [vinculos] = await dbProducao.query(
+					`SELECT pp.ITEM, pr.PRODUTO
+					 FROM ped_prod pp
+					 INNER JOIN producoes pr ON pr.CODIGO = pp.PRODUCAO
+					 WHERE pp.PEDIDO = ?`,
+					{ replacements: [pedido.codigo] }
+				);
+
+				pedidoItens.forEach(item => {
+					const temOp = vinculos.some(v =>
+						(v.ITEM !== null && String(v.ITEM) === String(item.codigo)) ||
+						(v.ITEM === null && String(v.PRODUTO) === String(item.produto))
+					);
+					if (temOp) {
+						totalOpGeradas++;
+					}
+				});
+			} catch (err) {
+				console.error("Erro ao verificar OPs do pedido:", err);
+			}
+		}
+
+		pedido.total_produtos = totalProdutos;
+		pedido.total_op_geradas = totalOpGeradas;
 		
 		pedido.token = await PedidoSaxWeb.findOne({ where: { pedido_id: pedido.codigo }})
 		lista_pedidos.push(pedido)
@@ -411,11 +443,32 @@ module.exports.details = async function(params) {
 		
 		if(pedidoItens != null){
 			pedido.produtos = []
+			
+			let vinculos = [];
+			try {
+				const dbProducao = require('../../databases/sq_producao');
+				const [result] = await dbProducao.query(
+					`SELECT pp.ITEM, pr.PRODUTO
+					 FROM ped_prod pp
+					 INNER JOIN producoes pr ON pr.CODIGO = pp.PRODUCAO
+					 WHERE pp.PEDIDO = ?`,
+					{ replacements: [pedido.codigo] }
+				);
+				vinculos = result;
+			} catch (err) {
+				console.error("Erro ao obter vinculos de OP para o pedido:", err);
+			}
+
 			for(let i = 0; i < pedidoItens.length; i++){
 				let prod = pedidoItens[i].dataValues
 				delete prod.orcamento
 				prod.produto = await Produto.findOne({ where: { codigo: pedidoItens[i].produto, ativo: 'S' }})
 				if(prod.produto){
+					const temOp = vinculos.some(v =>
+						(v.ITEM !== null && String(v.ITEM) === String(pedidoItens[i].codigo)) ||
+						(v.ITEM === null && String(v.PRODUTO) === String(pedidoItens[i].produto))
+					);
+					prod.tem_op = temOp;
 					pedido.produtos.push(prod)
 				}
 			}
