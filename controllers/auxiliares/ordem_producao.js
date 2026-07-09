@@ -197,7 +197,14 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                     const sequenciaVal = item.sequencia || null;
                     for (const comp of componentes) {
                         const subprodId = comp.subproduto;
-                        const qtdNecessaria = parseFloat(comp.quantidade || 0) * qtd;
+                        
+                        let qtdNecessaria = parseFloat(comp.quantidade || 0) * qtd;
+                        if (item.componentesCustom && Array.isArray(item.componentesCustom)) {
+                            const customComp = item.componentesCustom.find(c => String(c.subprodutoId) === String(helper.verificarCodificarPk(subprodId)));
+                            if (customComp && typeof customComp.quantidade !== 'undefined') {
+                                qtdNecessaria = parseFloat(customComp.quantidade);
+                            }
+                        }
 
                         // Busca informações adicionais do subproduto para capturar o custo médio
                         const subprodInfo = await Produto.findOne({
