@@ -291,46 +291,64 @@ module.exports.importar = async function(req, res) {
                 }
             }
 
-            // 1. Busca por código de registro original (num_original)
-            if (!produtoId) {
-                const buscaOriginalFinal = codExtraido ? String(codExtraido).trim() : (codOriginalBusca !== '' ? codOriginalBusca : '');
-
-                if (buscaOriginalFinal !== '') {
-                    const prodExistenteOrig = await Produto.findOne({ where: { num_original: buscaOriginalFinal } });
-                    if (prodExistenteOrig) {
-                        produtoId = helper.verificarDecodificarPk(prodExistenteOrig.codigo);
-                    }
+            // 1. Busca por código de registro original (num_original) usando o código extraído da descrição (se houver)
+            if (!produtoId && codExtraido) {
+                const prodExistenteOrig = await Produto.findOne({ where: { num_original: String(codExtraido).trim() } });
+                if (prodExistenteOrig) {
+                    produtoId = helper.verificarDecodificarPk(prodExistenteOrig.codigo);
                 }
             }
 
-            // 2. Se não encontrou, busca pelo código Sax (num_fabricante / PK)
+            // 2. Se não achou, busca por código de registro original (num_original) usando o valor da coluna Código da planilha
+            if (!produtoId && codOriginalBusca !== '') {
+                const prodExistenteOrig2 = await Produto.findOne({ where: { num_original: codOriginalBusca } });
+                if (prodExistenteOrig2) {
+                    produtoId = helper.verificarDecodificarPk(prodExistenteOrig2.codigo);
+                }
+            }
+
+            // 3. Se não encontrou, busca pelo código Sax (num_fabricante) usando o código extraído da descrição
             if (!produtoId && codExtraido) {
                 const prodExistenteFab = await Produto.findOne({ where: { num_fabricante: String(codExtraido).trim() } });
-                
                 if (prodExistenteFab) {
                     produtoId = helper.verificarDecodificarPk(prodExistenteFab.codigo);
+                }
+            }
+
+            // 4. Se não encontrou, tenta buscar pela chave primária (codigo) usando o código extraído da descrição
+            if (!produtoId && codExtraido) {
+                let dec_codigo_sax = codExtraido;
+                if (isNaN(dec_codigo_sax)) {
+                    dec_codigo_sax = helper.verificarDecodificarPk(dec_codigo_sax);
                 } else {
-                    // Se não encontrou, tenta buscar pela chave primária (codigo)
-                    let dec_codigo_sax = codExtraido;
-                    if (isNaN(dec_codigo_sax)) {
-                        dec_codigo_sax = helper.verificarDecodificarPk(dec_codigo_sax);
-                    } else {
-                        // Converte para número para buscar o ID correto (ex: "000672" -> 672)
-                        dec_codigo_sax = parseInt(dec_codigo_sax, 10);
-                    }
-                    
-                    if (dec_codigo_sax) {
-                        const prodExistenteSax = await Produto.findOne({ where: { codigo: dec_codigo_sax } });
-                        if (prodExistenteSax) {
-                            produtoId = helper.verificarDecodificarPk(prodExistenteSax.codigo);
-                        }
+                    dec_codigo_sax = parseInt(dec_codigo_sax, 10);
+                }
+                if (dec_codigo_sax) {
+                    const prodExistenteSax = await Produto.findOne({ where: { codigo: dec_codigo_sax } });
+                    if (prodExistenteSax) {
+                        produtoId = helper.verificarDecodificarPk(prodExistenteSax.codigo);
                     }
                 }
             }
 
-            // 3. Se for a raiz (code === "1") e ainda não encontramos o produto na planilha
+            // 5. Se não encontrou, tenta buscar pela chave primária (codigo) usando a coluna Código da planilha
+            if (!produtoId && codOriginalBusca !== '') {
+                let dec_codigo_original = codOriginalBusca;
+                if (isNaN(dec_codigo_original)) {
+                    dec_codigo_original = helper.verificarDecodificarPk(dec_codigo_original);
+                } else {
+                    dec_codigo_original = parseInt(dec_codigo_original, 10);
+                }
+                if (dec_codigo_original) {
+                    const prodExistenteSax2 = await Produto.findOne({ where: { codigo: dec_codigo_original } });
+                    if (prodExistenteSax2) {
+                        produtoId = helper.verificarDecodificarPk(prodExistenteSax2.codigo);
+                    }
+                }
+            }
+
+            // 6. Se for a raiz (code === "1") e ainda não encontramos o produto na planilha
             if (!produtoId && item.code === "1") {
-                // Verifica se o produto selecionado no pedido tem o mesmo código original ou se serve como fallback
                 const prodPaiSelect = await Produto.findOne({ where: { codigo: dec_produto_pai_id } });
                 const buscaOriginalFinal = codExtraido ? String(codExtraido).trim() : (codOriginalBusca !== '' ? codOriginalBusca : '');
                 
