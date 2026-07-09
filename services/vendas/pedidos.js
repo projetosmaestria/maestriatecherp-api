@@ -320,8 +320,33 @@ module.exports.list = async function(params) {
 			}
 		}
 
+		let marcasText = "";
+		if (totalProdutos > 0) {
+			try {
+				const prodIds = [...new Set(pedidoItens.map(item => item.produto).filter(p => p > 0))];
+				if (prodIds.length > 0) {
+					const produtos = await Produto.findAll({
+						where: { codigo: prodIds },
+						attributes: ['marca_id']
+					});
+					const marcaIds = [...new Set(produtos.map(p => p.marca_id).filter(id => id > 0))];
+					if (marcaIds.length > 0) {
+						const marcas = await Marca.findAll({
+							where: { codigo: marcaIds },
+							attributes: ['descricao']
+						});
+						const marcasNomes = [...new Set(marcas.map(m => m.descricao.trim()).filter(Boolean))];
+						marcasText = marcasNomes.join(' / ');
+					}
+				}
+			} catch (err) {
+				console.error("Erro ao buscar marcas dos produtos do pedido:", err);
+			}
+		}
+
 		pedido.total_produtos = totalProdutos;
 		pedido.total_op_geradas = totalOpGeradas;
+		pedido.marcas = marcasText || "—";
 		
 		pedido.token = await PedidoSaxWeb.findOne({ where: { pedido_id: pedido.codigo }})
 		lista_pedidos.push(pedido)
