@@ -122,6 +122,11 @@ const ContasPagar = database.define("ct_pagar", {
     allowNull: true,
     field: "ID_PROJETO",
   },
+  id_atividade: {
+    type: Sequelize.INTEGER,
+    allowNull: true,
+    field: "ID_ATIVIDADE",
+  },
   agrup_destino: {
     type: Sequelize.INTEGER,
     allownull: false,

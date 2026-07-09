@@ -130,6 +130,9 @@ module.exports.index = async function (req, res) {
         if (req.query.projeto && req.query.projeto !== "") {
             where.id_projeto = req.query.projeto;
         }
+        if (req.query.id_atividade && req.query.id_atividade !== "") {
+            where.id_atividade = req.query.id_atividade;
+        }
         if (req.query.agrup_destino && req.query.agrup_destino !== "") {
             where.agrup_destino = req.query.agrup_destino;
         }
@@ -226,12 +229,15 @@ module.exports.index = async function (req, res) {
                 cliente_codigo: clienteInfo ? clienteInfo.codigo : contaJSON.cliente,
                 cliente_nome: clienteInfo ? clienteInfo.nome : '',
                 valor: contaJSON.valor,
+                valor_pago: contaJSON.valor_pago,
                 vencimento: contaJSON.vencimento,
                 data_lancamento: contaJSON.data_lancamento,
                 data_pagamento: contaJSON.data_pagamento,
                 caucao: contaJSON.caucao,
                 cartorio: contaJSON.cartorio,
                 centro_custo: contaJSON.centro_custo,
+                plano_financeiro: contaJSON.plano_financeiro,
+                id_atividade: contaJSON.id_atividade,
                 serie: contaJSON.serie
             };
         });

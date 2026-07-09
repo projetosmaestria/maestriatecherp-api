@@ -129,6 +129,9 @@ module.exports.index = async function (req, res) {
     if (req.query.projeto && req.query.projeto !== "") {
         where.id_projeto = req.query.projeto;
     }
+    if (req.query.id_atividade && req.query.id_atividade !== "") {
+        where.id_atividade = req.query.id_atividade;
+    }
     if (req.query.agrup_destino && req.query.agrup_destino !== "") {
         where.agrup_destino = req.query.agrup_destino;
     }
