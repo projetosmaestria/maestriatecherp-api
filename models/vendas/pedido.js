@@ -136,6 +136,12 @@ const Pedido = database.define('cad_orca', {
         default: 0,
         field: 'STATUS',
     },
+    filial: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        default: 0,
+        field: 'FILIAL',
+    },
     filial_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
@@ -147,6 +153,12 @@ const Pedido = database.define('cad_orca', {
         allowNull: false,
         default: 0,
         field: 'ID_PROJETO',
+    },
+    id_atividade: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        default: 0,
+        field: 'ID_ATIVIDADE',
     },
     vendedor_id: {
         type: Sequelize.INTEGER,

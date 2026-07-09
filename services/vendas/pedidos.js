@@ -219,6 +219,30 @@ module.exports.list = async function(params) {
 		where.push({ [Op.and]: { cliente: params.cliente }});
 	}
 
+	if (typeof params.filial !== 'undefined' && params.filial != '') {
+		where.push({ [Op.and]: { filial: params.filial }});
+	}
+
+	if (typeof params.projeto !== 'undefined' && params.projeto != '') {
+		where.push({ [Op.and]: { id_projeto: params.projeto }});
+	}
+
+	if (typeof params.id_atividade !== 'undefined' && params.id_atividade != '') {
+		where.push({ [Op.and]: { id_atividade: params.id_atividade }});
+	}
+
+	if (typeof params.data_inicial !== 'undefined' && params.data_inicial != '') {
+		let dataIni = params.data_inicial;
+		if (dataIni.length === 10) dataIni += ' 00:00:00';
+		where.push({ [Op.and]: { data_cadastro: { [Op.gte]: dataIni } } });
+	}
+
+	if (typeof params.data_final !== 'undefined' && params.data_final != '') {
+		let dataFim = params.data_final;
+		if (dataFim.length === 10) dataFim += ' 23:59:59';
+		where.push({ [Op.and]: { data_cadastro: { [Op.lte]: dataFim } } });
+	}
+
 	if (typeof params.situacao !== 'undefined' && params.situacao != '') {
 		let sit = params.situacao.split(',')
 		where.push({ [Op.and]: { situacao: {[Op.in]: sit} }});
