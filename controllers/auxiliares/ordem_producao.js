@@ -2,6 +2,7 @@ const Op = require('sequelize').Op;
 const Produto = require('../../models/compra/produto.js');
 const helper = require('../../utils/helper.util');
 const AjusteEmpenhoController = require('../ppcp/ajuste_empenho');
+const ProdEngenharia = require('../../models/auxiliares/prod_engenharia.js');
 
 function parseTimeToMinutes(timeStr) {
     if (!timeStr) return 0;
@@ -185,17 +186,36 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                 );
             }
 
-            // Insere os dados na tabela ajuste_empenho associados à ordem de produção
+            // Insere os dados na tabela ajuste_empenho para cada subproduto cadastrado na engenharia
             try {
-                const custoMedio = produtoInfo && produtoInfo.custo_medio !== undefined ? produtoInfo.custo_medio : 0;
-                const sequenciaVal = item.sequencia || null;
-                await AjusteEmpenhoController.criarAjusteEmpenho({
-                    producao: producaoId,
-                    produto: decProdId,
-                    item: sequenciaVal,
-                    custo: custoMedio,
-                    quantidade: qtd
+                const componentes = await ProdEngenharia.findAll({
+                    where: { produto: decProdId },
+                    raw: true
                 });
+
+                if (componentes && componentes.length > 0) {
+                    const sequenciaVal = item.sequencia || null;
+                    for (const comp of componentes) {
+                        const subprodId = comp.subproduto;
+                        const qtdNecessaria = parseFloat(comp.quantidade || 0) * qtd;
+
+                        // Busca informações adicionais do subproduto para capturar o custo médio
+                        const subprodInfo = await Produto.findOne({
+                            where: { codigo: subprodId },
+                            raw: true
+                        });
+
+                        const custoMedio = subprodInfo && subprodInfo.custo_medio !== undefined ? subprodInfo.custo_medio : 0;
+
+                        await AjusteEmpenhoController.criarAjusteEmpenho({
+                            producao: producaoId,
+                            produto: subprodId,
+                            item: sequenciaVal,
+                            custo: custoMedio,
+                            quantidade: qtdNecessaria
+                        });
+                    }
+                }
             } catch (errEmpenho) {
                 console.error("[AJUSTE EMPENHO] Falha ao criar ajuste_empenho na geração de OP:", errEmpenho);
             }

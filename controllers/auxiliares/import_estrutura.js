@@ -98,8 +98,19 @@ module.exports.getArvore = async function(req, res) {
                 raw: true
             });
             
+            const marcaIds = [...new Set(produtosInfo.map(p => p.marca_id).filter(id => id && id > 0))];
+            const marcasInfo = await Marca.findAll({
+                where: { codigo: { [Op.in]: marcaIds } },
+                raw: true
+            });
+            const marcasMap = {};
+            for (const marca of marcasInfo) {
+                marcasMap[marca.codigo] = marca.descricao;
+            }
+
             const produtosMap = {};
             for (const prod of produtosInfo) {
+                prod.marca_nome = marcasMap[prod.marca_id] || '';
                 produtosMap[prod.codigo] = prod;
             }
             
@@ -123,6 +134,7 @@ module.exports.getArvore = async function(req, res) {
                 const node = {
                     prodId: helper.verificarCodificarPk(subId),
                     name: prodDetails.descricao || 'Componente sem descrição',
+                    marca_nome: prodDetails.marca_nome || '',
                     unit: siglaUnid,
                     qty: subQty * parentQty,
                     qty_unitaria: subQty,

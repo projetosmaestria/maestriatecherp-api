@@ -462,8 +462,16 @@ module.exports.details = async function(params) {
 			for(let i = 0; i < pedidoItens.length; i++){
 				let prod = pedidoItens[i].dataValues
 				delete prod.orcamento
-				prod.produto = await Produto.findOne({ where: { codigo: pedidoItens[i].produto, ativo: 'S' }})
-				if(prod.produto){
+				const produtoInst = await Produto.findOne({ where: { codigo: pedidoItens[i].produto, ativo: 'S' }})
+				if(produtoInst){
+					prod.produto = produtoInst.toJSON();
+					prod.produto.marca_nome = '';
+					if (produtoInst.marca_id && produtoInst.marca_id > 0) {
+						const marcaObj = await Marca.findOne({ where: { codigo: produtoInst.marca_id } });
+						if (marcaObj) {
+							prod.produto.marca_nome = marcaObj.descricao;
+						}
+					}
 					const temOp = vinculos.some(v =>
 						(v.ITEM !== null && String(v.ITEM) === String(pedidoItens[i].codigo)) ||
 						(v.ITEM === null && String(v.PRODUTO) === String(pedidoItens[i].produto))
