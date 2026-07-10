@@ -112,14 +112,21 @@ module.exports.index = async function (req, res) {
             ];
         }
         
-        // FILTRO DE VENCIMENTO INICIAL E FINAL
+        // FILTRO DE DATA INICIAL E FINAL (por tipo de data)
         if (req.query.data_inicial || req.query.data_final) {
-            where.vencimento = {};
+            let campoData = "vencimento";
+            if (req.query.tipo_data === "lancamento") {
+                campoData = "data_lancamento";
+            } else if (req.query.tipo_data === "pagamento" || req.query.tipo_data === "recebido") {
+                campoData = "data_pagamento";
+            }
+            
+            where[campoData] = {};
             if (req.query.data_inicial && req.query.data_inicial !== "") {
-                where.vencimento[Op.gte] = req.query.data_inicial;
+                where[campoData][Op.gte] = req.query.data_inicial;
             }
             if (req.query.data_final && req.query.data_final !== "") {
-                where.vencimento[Op.lte] = req.query.data_final;
+                where[campoData][Op.lte] = req.query.data_final;
             }
         }
         
