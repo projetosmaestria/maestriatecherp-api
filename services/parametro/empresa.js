@@ -54,10 +54,34 @@ module.exports.details = async function(params) {
         if (empresa != null) {    
             empresa = empresa.dataValues;
             try {
-                empresa.parametro_campos = await ParametroCampos.findAll({ 
+                let campos = await ParametroCampos.findAll({ 
                     where: { id_empresa: empresa.codigo }, 
                     order: [['modulo', 'asc'], ['id', 'asc']]
                 });
+
+                // Se a empresa for nova e não possuir campos de parametrização cadastrados
+                if (campos.length === 0) {
+                    const camposPadrao = [
+                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'bloco_produtos', descricao: 'Bloco de Produtos', ativo: 'S' },
+                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'bloco_servicos', descricao: 'Bloco de serviços', ativo: 'S' },
+                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'centro_custo', descricao: 'Centro de custo', ativo: 'S' },
+                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'complemento', descricao: 'Dados Complementares', ativo: 'S' },
+                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'intermediador_marketplace', descricao: 'Marketplace Intermediador', ativo: 'S' },
+                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'intermediador_pagamento', descricao: 'Intermediador de pagamentos', ativo: 'S' },
+                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'serie', descricao: 'Séries', ativo: 'S' },
+                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'tipo_pedido', descricao: 'Tipo de pedido', ativo: 'S' }
+                    ];
+                    // Realiza a inserção em lote dos campos padrões
+                    await ParametroCampos.bulkCreate(camposPadrao);
+                    
+                    // Busca novamente os registros recém-criados
+                    campos = await ParametroCampos.findAll({ 
+                        where: { id_empresa: empresa.codigo }, 
+                        order: [['modulo', 'asc'], ['id', 'asc']]
+                    });
+                }
+
+                empresa.parametro_campos = campos;
             } catch (err) {
                 throw err;
             }
