@@ -69,7 +69,8 @@ module.exports = async function (req, res, next) {
 
         // se tudo estiver ok, salva no request para uso posterior
         req.userId = userId;
-        req.supervisor = decoded.supervisor;
+        req.supervisor = colaborador ? (colaborador.get('supervisor') || colaborador.get('SUPERVISOR') || 'N') : 'N';
+        req.tipo = colaborador ? (colaborador.get('tipo') || colaborador.get('TIPO') || 'V') : 'V';
         req.operacoes = operacoes
         
         next();

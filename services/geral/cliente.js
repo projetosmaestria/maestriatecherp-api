@@ -142,14 +142,25 @@ async function Contato(cliente) {
 module.exports.list = async function(params) {
 	var where = [];
 
-	const isSupervisor = (params.user.supervisor === 'S');
-	const hasFullAccess = isSupervisor || await helper.verificarPermissao('001.18', params.user.id);
+	const isVendedor = (params.user.tipo && params.user.tipo.trim().toUpperCase() === 'V');
+	const isSupervisor = (params.user.supervisor && params.user.supervisor.trim().toUpperCase() === 'S');
+	
+	// Define acesso completo se não for vendedor, se for supervisor ou se possuir a permissão 001.18
+	const hasFullAccess = !isVendedor || isSupervisor || await helper.verificarPermissao('001.18', params.user.id);
+
+	// Decodifica a chave primária do vendedor se informada na requisição
+	let vendedorId = params.vendedor_id ? helper.verificarDecodificarPk(params.vendedor_id) : null;
+
+	let vendedorIdStr = vendedorId ? String(vendedorId).trim() : '';
+	let userIdStr = params.user.id ? String(params.user.id).trim() : '';
 
 	if (hasFullAccess) {
-		if (params.vendedor_id) {
-			where.push({ vendedor: params.vendedor_id });
+		// Se possuir acesso completo, só restringe a busca a um vendedor específico se for diferente de si mesmo
+		if (vendedorIdStr && vendedorIdStr !== userIdStr) {
+			where.push({ vendedor: vendedorId });
 		}
 	} else {
+		// Se for vendedor comum, valida permissão e restringe aos clientes vinculados ao seu ID
 		const canView = await helper.verificarPermissao('001.01', params.user.id);
 		if (!canView) {
 			let lista_clientes = []

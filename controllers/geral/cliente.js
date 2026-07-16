@@ -7,6 +7,7 @@ module.exports.index = async function (req, res) {
 		params.user = {
 			id: req.userId,
 			supervisor: req.supervisor,
+			tipo: req.tipo,
 			operacoes: req.operacoes,
 		}
 
