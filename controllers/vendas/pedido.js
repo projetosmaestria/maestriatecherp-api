@@ -118,25 +118,34 @@ module.exports.foto = async function(req, res) {
 
 module.exports.create = async function(req, res) {
 	try{
+		console.log("[API Pedido] Iniciando POST /pedido (create)");
+		console.log("[API Pedido] Body recebido:", JSON.stringify(req.body).substring(0, 500) + "...");
 		const reqPedido = DecodificaCampos(req.body)
 		const pedido = await PedidoService.create(reqPedido);
+		console.log("[API Pedido] Pedido criado com sucesso!");
 		res.json(CodificaCampos(pedido));
 	}catch(erro){
+		console.error("[API Pedido] Erro ao criar pedido:", erro);
 		res.status(500).send(erro)
 	}
 }
 
 module.exports.update = async function(req, res) {
 	try {
+		console.log("[API Pedido] Iniciando PUT /pedido (update)");
+		console.log("[API Pedido] Body recebido:", JSON.stringify(req.body).substring(0, 500) + "...");
 		const pReq = req.body;
 		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
 		let pedido = await PedidoService.update(pReq)
-
+		
+		console.log("[API Pedido] Pedido atualizado com sucesso!");
 		res.json(pedido);
 	} catch (erro) {
+		console.error("[API Pedido] Erro ao atualizar pedido:", erro);
 		res.status(500).send(erro)
 	}
 }
+
 
 module.exports.delete = async function(req, res) {
 	const id = req.params.id;

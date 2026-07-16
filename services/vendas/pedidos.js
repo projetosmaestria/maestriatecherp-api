@@ -384,7 +384,10 @@ module.exports.details = async function(params) {
 	let pedido = null
 
 	where = { codigo: params.codigo }
-	const permissao = await helper.verificarPermissao('017.13', params.userId);
+	let permissao = true;
+	if (params.userId !== undefined) {
+		permissao = await helper.verificarPermissao('017.13', params.userId);
+	}
 	if (params.supervisor == 'N' && !permissao){
 		where.vendedor = params.userId
 	}
@@ -604,6 +607,11 @@ module.exports.create = async function(pedido) {
         }
 		
 		delete pedido.codigo
+
+		if (pedido.filial_id !== undefined && pedido.filial === undefined) {
+			pedido.filial = pedido.filial_id;
+		}
+
 		if(pedido.data_cancelamento == undefined){ pedido.data_cancelamento = '0001-01-01' }
 		if(pedido.previsao_entrega == ''){ pedido.previsao_entrega = '0001-01-01' }
 		if(pedido.data_pedido == null){ pedido.data_pedido = '0001-01-01' }
@@ -678,6 +686,11 @@ module.exports.update = async function(pedido) {
 		}
 		
 		if(pedido.data_cancelamento == null){ pedido.data_cancelamento = '0001-01-01' }
+		
+		if (pedido.filial_id !== undefined && pedido.filial === undefined) {
+			pedido.filial = pedido.filial_id;
+		}
+
 		if(pedido.tipo_pedido_id == undefined){ pedido.tipo_pedido_id = 0 }
 		//if(pedido.lig_id_usuario == null){ throw 'lig_id_usuario iválido' }
 		if(pedido.centro_custo_id == ''){ pedido.centro_custo_id = 0 }
