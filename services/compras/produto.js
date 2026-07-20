@@ -194,6 +194,7 @@ module.exports.details = async function(params) {
 			produto.tabelas = await Tabelas(produto.codigo)
 			produto.ult_compra = await UltimaCompra(produto.codigo)
 			produto.estoque = await SetorEstoque(produto.codigo)
+			produto.unidades = await UnidadeProduto.findAll({ where: { produto: produto.codigo } })
 		}
 		
 		return produto
