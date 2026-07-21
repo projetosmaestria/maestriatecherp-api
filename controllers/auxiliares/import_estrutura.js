@@ -9,6 +9,8 @@ const Categoria = require('../../models/geral/categoria');
 const ClassFiscal = require('../../models/geral/class_fiscal');
 const UnidProd = require('../../models/geral/unid_prod');
 const UnidadeMedida = require('../../models/compra/unidade_medida');
+const Setor = require('../../models/compra/setor');
+const ProdutoSetor = require('../../models/compra/produto_setor');
 const operacoesController = require('../ppcp/operacoes');
 
 // Obtém as operações (roteiro de produção) de um produto a partir do banco de dados
@@ -488,6 +490,25 @@ module.exports.importar = async function(req, res) {
                         padr_sai: 'S',
                         codigo_barras: ''
                     });
+
+                    // --- VINCULO DE PRODUTO AOS SETORES (prod_setor) ---
+                    const todosSetores = await Setor.findAll({ attributes: ['codigo'], raw: true });
+                    const insertsProdSetor = todosSetores.map(s => {
+                        const rawCodigo = s.codigo;
+                        const codigoSetor = isNaN(rawCodigo) ? helper.verificarDecodificarPk(rawCodigo) : parseInt(rawCodigo, 10);
+                        return {
+                            setor: codigoSetor,
+                            produto: produtoId,
+                            id_unid_prod: codUnid,
+                            estoque: 0,
+                            local_produto: '',
+                            fator_qtde: 1,
+                            estoque_minimo: 0
+                        };
+                    });
+                    if (insertsProdSetor.length > 0) {
+                        await ProdutoSetor.bulkCreate(insertsProdSetor);
+                    }
                 }
             }
             
