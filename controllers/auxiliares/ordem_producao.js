@@ -217,6 +217,7 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                         await AjusteEmpenhoController.criarAjusteEmpenho({
                             producao: producaoId,
                             produto: subprodId,
+                            setor: 1,
                             item: sequenciaVal,
                             custo: custoMedio,
                             quantidade: qtdNecessaria

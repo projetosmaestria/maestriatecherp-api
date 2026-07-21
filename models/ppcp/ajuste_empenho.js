@@ -13,6 +13,11 @@ const AjusteEmpenho = database.define('ajuste_empenho', {
         allowNull: false,
         field: 'PRODUTO',
     },
+    setor: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'SETOR',
+    },
     item: {
         type: Sequelize.INTEGER,
         allowNull: true,

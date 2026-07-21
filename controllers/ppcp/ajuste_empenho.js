@@ -6,6 +6,7 @@ module.exports.criarAjusteEmpenho = async function(dados) {
         const novoAjuste = await AjusteEmpenho.create({
             producao: dados.producao,
             produto: dados.produto,
+            setor: dados.setor,
             item: dados.item,
             custo: dados.custo,
             quantidade: dados.quantidade
