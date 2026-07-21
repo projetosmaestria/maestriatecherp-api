@@ -563,6 +563,38 @@ module.exports.importar = async function(req, res) {
             }
         }
 
+        // 5. Calcular e atualizar custo_medio dos produtos pai (bottom-up)
+        // Percorre os pais do nível mais profundo para o mais raso,
+        // somando: custo_medio_filho × quantidade para cada filho direto
+        for (const paiCode of niveisOrdenados) {
+            const filhos = relacoesEngenharia[paiCode];
+            const paiProdutoId = mapaCodigos[paiCode];
+
+            if (!paiProdutoId) continue;
+
+            let custoMedioPai = 0;
+            for (const child of filhos) {
+                const childId = mapaCodigos[child.code];
+                if (!childId) continue;
+
+                const prodFilho = await Produto.findOne({
+                    where: { codigo: childId },
+                    attributes: ['custo_medio'],
+                    raw: true
+                });
+
+                const custoMedioFilho = prodFilho ? parseFloat(prodFilho.custo_medio || 0) : 0;
+                const qtd = parseFloat(child.qty) || 1;
+                custoMedioPai += custoMedioFilho * qtd;
+            }
+
+            // Atualiza o custo médio do produto pai com o total calculado a partir dos filhos
+            await Produto.update(
+                { custo_medio: parseFloat(custoMedioPai.toFixed(6)) },
+                { where: { codigo: paiProdutoId } }
+            );
+        }
+
         res.json({
             success: true,
             message: "Estrutura importada com sucesso.",
