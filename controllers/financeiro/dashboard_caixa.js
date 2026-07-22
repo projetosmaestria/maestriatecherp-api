@@ -119,7 +119,7 @@ module.exports.index = async function (req, res) {
         And MV.CONTA IN (:contas)
         And MV.DATA_CONCILIACAO BETWEEN :data_inicial AND :data_final
         And MV.CONCILIADO = "S"
-        AND cp.AGRUP_DESTINO = 0
+        AND cr.AGRUP_DESTINO = 0
     `;
 
     let receberParams = {
