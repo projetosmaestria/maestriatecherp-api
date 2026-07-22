@@ -5,6 +5,7 @@ const Cliente = require("../../models/geral/cliente");
 const Fornecedor = require("../../models/compra/fornecedor");
 const ContasPagar = require("../../models/financeiro/contas_pagar");
 const VendNf = require("../../models/financeiro/vend_nf");
+const Transacoes = require("../../models/geral/transacoes");
 const helper = require("../../utils/helper.util");
 const FaturamentoService = require("../../services/financeiro/faturamento");
 
@@ -50,6 +51,7 @@ module.exports.index = async function (req, res) {
             where = helper.buscaTexto(txt, ["filial", "serie", "numero_nf", "data_saida_entrada"]);
         }
     }
+    // Filtra pelo período considerando a coluna física DATA_SAIDA_ENTRADA (tipo DATE)
     if (
         (typeof req.query.data_inicial !== "undefined" &&
             req.query.data_inicial != "") ||
@@ -60,7 +62,7 @@ module.exports.index = async function (req, res) {
             req.query.data_inicial != ""
         ) {
             where.push({
-                [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } },
+                [Op.and]: { DATA_SAIDA_ENTRADA: { [Op.gte]: `${req.query.data_inicial}` } },
             });
         }
         if (
@@ -68,9 +70,39 @@ module.exports.index = async function (req, res) {
             req.query.data_final != ""
         ) {
             where.push({
-                [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } },
+                [Op.and]: { DATA_SAIDA_ENTRADA: { [Op.lte]: `${req.query.data_final}` } },
             });
         }
+    }
+
+    // Filtra pelo código da filial na coluna FILIAL
+    if (typeof req.query.filial !== "undefined" && req.query.filial !== "") {
+        where.push({
+            [Op.and]: { FILIAL: req.query.filial }
+        });
+    }
+
+    // Filtra pelo vendedor na coluna VEND1
+    if (typeof req.query.vend1 !== "undefined" && req.query.vend1 !== "") {
+        where.push({
+            [Op.and]: { VEND1: req.query.vend1 }
+        });
+    } else if (typeof req.query.vendedor !== "undefined" && req.query.vendedor !== "") {
+        where.push({
+            [Op.and]: { VEND1: req.query.vendedor }
+        });
+    }
+
+    // Filtra por transações com GERAR_BI (ex: 'S')
+    if (typeof req.query.gerar_bi !== "undefined" && req.query.gerar_bi !== "") {
+        const transacoesBi = await Transacoes.findAll({
+            where: { gerar_bi: req.query.gerar_bi },
+            attributes: ['codigo']
+        });
+        const codigosTrans = transacoesBi.map(t => t.codigo);
+        where.push({
+            [Op.and]: { TRANSACAO: { [Op.in]: codigosTrans } }
+        });
     }
     
   let faturamentos = null;
@@ -87,35 +119,31 @@ module.exports.index = async function (req, res) {
         order: [[campo, ordem]],
     });
 
-  if (faturamentos.length > 0) {
+  // Otimizacao de alta performance para buscar series, clientes e fornecedores em lote (batching) em vez de N+1 queries
+  if (faturamentos.length > 0 && req.query.dashboard !== 'S') {
+    const serieCodigos = [...new Set(faturamentos.map(f => f.serie).filter(Boolean))];
+    const clienteCodigos = [...new Set(faturamentos.filter(f => f.cli_for === 'C').map(f => f.codigo_cli_for).filter(Boolean))];
+    const fornecedorCodigos = [...new Set(faturamentos.filter(f => f.cli_for === 'F').map(f => f.codigo_cli_for).filter(Boolean))];
+
+    const [series, clientes, fornecedores] = await Promise.all([
+      serieCodigos.length ? Serie.findAll({ where: { codigo: { [Op.in]: serieCodigos } } }) : [],
+      clienteCodigos.length ? Cliente.findAll({ where: { codigo: { [Op.in]: clienteCodigos } } }) : [],
+      fornecedorCodigos.length ? Fornecedor.findAll({ where: { codigo: { [Op.in]: fornecedorCodigos } } }) : []
+    ]);
+
+    const seriesMap = new Map(series.map(s => [s.codigo, s.dataValues]));
+    const clientesMap = new Map(clientes.map(c => [c.codigo, c.dataValues]));
+    const fornecedoresMap = new Map(fornecedores.map(f => [f.codigo, f.dataValues]));
+
     for (let i = 0; i < faturamentos.length; i++) {
-      if (faturamentos[i].serie) {
-        let serie = await Serie.findOne({
-          where: { codigo: faturamentos[i].serie },
-        });
-        if (serie) {
-          faturamentos[i].dataValues.serie = serie.dataValues;
-        }
+      if (faturamentos[i].serie && seriesMap.has(faturamentos[i].serie)) {
+        faturamentos[i].dataValues.serie = seriesMap.get(faturamentos[i].serie);
       }
       if (faturamentos[i].codigo_cli_for) {
-        if (faturamentos[i].cli_for === "C") {
-            let cliente = await Cliente.findOne({
-                where: { codigo: faturamentos[i].codigo_cli_for },
-            });
-            if (cliente) {
-                faturamentos[i].dataValues.cliente = cliente.dataValues;
-            }
-        } else if (faturamentos[i].cli_for === "F") {
-            let fornecedor = await Fornecedor.findOne({
-                where: { codigo: faturamentos[i].codigo_cli_for },
-            });
-            if (fornecedor) {
-                //if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
-                   // if (!fornecedor.dataValues.razao_social.includes(txt))
-                       // continue;
-              //  }
-                faturamentos[i].dataValues.fornecedor = fornecedor.dataValues;
-            }
+        if (faturamentos[i].cli_for === "C" && clientesMap.has(faturamentos[i].codigo_cli_for)) {
+          faturamentos[i].dataValues.cliente = clientesMap.get(faturamentos[i].codigo_cli_for);
+        } else if (faturamentos[i].cli_for === "F" && fornecedoresMap.has(faturamentos[i].codigo_cli_for)) {
+          faturamentos[i].dataValues.fornecedor = fornecedoresMap.get(faturamentos[i].codigo_cli_for);
         }
       }
     }

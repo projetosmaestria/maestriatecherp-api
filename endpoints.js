@@ -20,6 +20,7 @@ module.exports = function (app) {
     //geral
     app.use('/grupo', require('./routes/geral/grupo'));
     app.use('/subgrupo', require('./routes/geral/subgrupo'));
+    app.use('/geral/departamento', require('./routes/geral/departamento'));
     app.use('/marca', require('./routes/geral/marca'));
     app.use('/categoria', require('./routes/geral/categoria'));
     app.use('/cliente', require('./routes/geral/cliente'));
@@ -104,6 +105,7 @@ module.exports = function (app) {
     app.use('/prod_notas', require('./routes/vendas/prod_notas'));
     app.use('/expedicao_hist', require('./routes/vendas/expedicao_hist'));
     app.use('/expedicao_separacao', require('./routes/vendas/expedicao_separacao'));
+    app.use('/metas', require('./routes/vendas/metas'));
 
     // PPCP
     app.use('/operacoes', require('./routes/ppcp/operacoes.js'));
