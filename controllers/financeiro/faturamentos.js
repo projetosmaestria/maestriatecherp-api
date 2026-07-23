@@ -1,4 +1,5 @@
-const Op = require("sequelize").Op;
+const Sequelize = require("sequelize");
+const Op = Sequelize.Op;
 const Faturamento = require("../../models/financeiro/faturamentos");
 const Serie = require("../../models/geral/series");
 const Cliente = require("../../models/geral/cliente");
@@ -105,19 +106,36 @@ module.exports.index = async function (req, res) {
         });
     }
     
-  let faturamentos = null;
-  if (limit == -1)
-    faturamentos = await Faturamento.findAll({
-        where: where,
-        order: [[campo, ordem]],
-    });
-  else
-    faturamentos = await Faturamento.findAll({
-        where: where,
-        offset: offset,
-        limit: limit,
-        order: [[campo, ordem]],
-    });
+    // Agrupa o faturamento por mês diretamente no banco de dados para os dashboards
+    if (req.query.resumo_mensal === "S") {
+        const faturamentosResumo = await Faturamento.findAll({
+            attributes: [
+                [Sequelize.fn("DATE_FORMAT", Sequelize.col("DATA_SAIDA_ENTRADA"), "%Y-%m"), "mes"],
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf"]
+            ],
+            where: where,
+            group: [Sequelize.fn("DATE_FORMAT", Sequelize.col("DATA_SAIDA_ENTRADA"), "%Y-%m")],
+            raw: true
+        });
+        return res.json({ total: faturamentosResumo.length, data: faturamentosResumo });
+    }
+
+  let options = {
+      where: where,
+      order: [[campo, ordem]]
+  };
+
+  if (req.query.dashboard === 'S') {
+      options.attributes = ['filial', 'vendedor_id', 'dt_saida_entrada', 'total_nf'];
+      options.raw = true;
+  }
+
+  if (limit != -1) {
+      options.offset = offset;
+      options.limit = limit;
+  }
+
+  let faturamentos = await Faturamento.findAll(options);
 
   // Otimizacao de alta performance para buscar series, clientes e fornecedores em lote (batching) em vez de N+1 queries
   if (faturamentos.length > 0 && req.query.dashboard !== 'S') {
