@@ -51,11 +51,15 @@ async function sincronizarTabelas() {
         await Enderecamento.sync({ alter: true });
         await VinculoProdEnderRequisicao.sync({ alter: true });
     } catch (error) {
-        console.error("Erro ao sincronizar tabelas de endereçamento:", error);
+        // Registra a falha de sincronização sem interromper o processo da API
+        console.error("Erro ao sincronizar tabelas de endereçamento:", error.message || error);
     }
 }
 
-sincronizarTabelas();
+// Inicia a sincronização de forma segura tratando rejeições de promessa
+sincronizarTabelas().catch(err => {
+    console.error("Falha na inicialização da sincronização de endereçamento:", err.message || err);
+});
 
 module.exports = VinculoProdEnderRequisicao;
 

@@ -52,27 +52,37 @@ module.exports.index = async function (req, res) {
             where = helper.buscaTexto(txt, ["filial", "serie", "numero_nf", "data_saida_entrada"]);
         }
     }
-    // Filtra pelo período considerando a coluna física DATA_SAIDA_ENTRADA (tipo DATE)
+    // Filtra pelo período considerando apenas a data pura da coluna DATA_SAIDA_ENTRADA
     if (
         (typeof req.query.data_inicial !== "undefined" &&
             req.query.data_inicial != "") ||
-            (typeof req.query.data_final !== "undefined" && req.query.data_final != "")
-        ) {
+        (typeof req.query.data_final !== "undefined" && req.query.data_final != "")
+    ) {
         if (
             typeof req.query.data_inicial !== "undefined" &&
             req.query.data_inicial != ""
         ) {
-            where.push({
-                [Op.and]: { DATA_SAIDA_ENTRADA: { [Op.gte]: `${req.query.data_inicial}` } },
-            });
+            const dtInit = String(req.query.data_inicial).trim().substring(0, 10);
+            where.push(
+                Sequelize.where(
+                    Sequelize.fn("DATE", Sequelize.col("DATA_SAIDA_ENTRADA")),
+                    Op.gte,
+                    dtInit
+                )
+            );
         }
         if (
             typeof req.query.data_final !== "undefined" &&
             req.query.data_final != ""
         ) {
-            where.push({
-                [Op.and]: { DATA_SAIDA_ENTRADA: { [Op.lte]: `${req.query.data_final}` } },
-            });
+            const dtEnd = String(req.query.data_final).trim().substring(0, 10);
+            where.push(
+                Sequelize.where(
+                    Sequelize.fn("DATE", Sequelize.col("DATA_SAIDA_ENTRADA")),
+                    Op.lte,
+                    dtEnd
+                )
+            );
         }
     }
 
@@ -83,14 +93,27 @@ module.exports.index = async function (req, res) {
         });
     }
 
-    // Filtra pelo vendedor na coluna VEND1
-    if (typeof req.query.vend1 !== "undefined" && req.query.vend1 !== "") {
+    // Filtra pelo vendedor na coluna VEND1 (suporta vendedor unico ou lista de vendedores)
+    let vendParam = req.query.vend1 || req.query.vendedor;
+    if (typeof vendParam !== "undefined" && vendParam !== "") {
+        if (typeof vendParam === "string" && vendParam.includes(",")) {
+            vendParam = vendParam.split(",").map(v => v.trim()).filter(Boolean);
+        }
+        if (Array.isArray(vendParam)) {
+            where.push({
+                [Op.and]: { VEND1: { [Op.in]: vendParam } }
+            });
+        } else {
+            where.push({
+                [Op.and]: { VEND1: vendParam }
+            });
+        }
+    }
+
+    // Filtra pelo tipo de cliente/fornecedor (ex: CLI_FOR = 'C')
+    if (typeof req.query.cli_for !== "undefined" && req.query.cli_for !== "") {
         where.push({
-            [Op.and]: { VEND1: req.query.vend1 }
-        });
-    } else if (typeof req.query.vendedor !== "undefined" && req.query.vendedor !== "") {
-        where.push({
-            [Op.and]: { VEND1: req.query.vendedor }
+            [Op.and]: { CLI_FOR: req.query.cli_for }
         });
     }
 
@@ -111,13 +134,59 @@ module.exports.index = async function (req, res) {
         const faturamentosResumo = await Faturamento.findAll({
             attributes: [
                 [Sequelize.fn("DATE_FORMAT", Sequelize.col("DATA_SAIDA_ENTRADA"), "%Y-%m"), "mes"],
-                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf"]
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf"],
+                [Sequelize.literal("COUNT(DISTINCT CODIGO_CLI_FOR)"), "total_clientes"]
             ],
             where: where,
             group: [Sequelize.fn("DATE_FORMAT", Sequelize.col("DATA_SAIDA_ENTRADA"), "%Y-%m")],
             raw: true
         });
         return res.json({ total: faturamentosResumo.length, data: faturamentosResumo });
+    }
+
+    // Agrupa o faturamento por vendedor diretamente no banco de dados para os dashboards
+    if (req.query.resumo_vendedor === "S") {
+        const faturamentosVendedor = await Faturamento.findAll({
+            attributes: [
+                [Sequelize.col("VEND1"), "vendedor_id"],
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf"]
+            ],
+            where: where,
+            group: [Sequelize.col("VEND1")],
+            raw: true
+        });
+        return res.json({ total: faturamentosVendedor.length, data: faturamentosVendedor });
+    }
+
+    // Agrupa o faturamento por cliente diretamente no banco de dados para a Curva ABC
+    if (req.query.resumo_cliente === "S") {
+        const faturamentosCliente = await Faturamento.findAll({
+            attributes: [
+                [Sequelize.col("CODIGO_CLI_FOR"), "codigo_cliente"],
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf"]
+            ],
+            where: where,
+            group: [Sequelize.col("CODIGO_CLI_FOR")],
+            order: [[Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "DESC"]],
+            raw: true
+        });
+
+        const codigosClientes = faturamentosCliente.map(f => f.codigo_cliente).filter(Boolean);
+        if (codigosClientes.length > 0) {
+            // Busca informações dos clientes cadastrados em cad_clie utilizando apenas os campos existentes (nome e apelido)
+            const clientes = await Cliente.findAll({
+                attributes: ['codigo', 'nome', 'apelido'],
+                where: { codigo: { [Op.in]: codigosClientes } },
+                raw: true
+            });
+            const clienteMap = new Map(clientes.map(c => [c.codigo, c]));
+            faturamentosCliente.forEach(f => {
+                const c = clienteMap.get(f.codigo_cliente);
+                f.nome_cliente = c ? (c.nome || c.apelido || `Cliente ${f.codigo_cliente}`) : `Cliente ${f.codigo_cliente}`;
+            });
+        }
+
+        return res.json({ total: faturamentosCliente.length, data: faturamentosCliente });
     }
 
   let options = {

@@ -11,16 +11,17 @@ const sequelize = new Sequelize(
             timestamps: false, 
             freezeTableName: true 
         }, 
-        // dialectOptions: { 
-        //     options: { 
-        //         requestTimeout: 3000 
-        //     } 
-        // }, 
+        dialectOptions: {
+            connectTimeout: 60000,
+            enableKeepAlive: true,
+            keepAliveInitialDelay: 10000
+        },
         pool: { 
-            max: 3, 
+            max: 10, 
             min: 0, 
-            acquire: 1000000, 
-            idle: 1000 * 30 
+            acquire: 60000, 
+            idle: 30000,
+            evict: 10000
         } 
     });
 module.exports = sequelize;

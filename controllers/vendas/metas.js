@@ -26,10 +26,16 @@ module.exports.index = async function (req, res) {
         }
 
         let whereVendedor = {};
-        if (typeof req.query.vendedor !== "undefined" && req.query.vendedor !== "" && req.query.vendedor !== "0") {
-            whereVendedor.lig_id_vendedor = req.query.vendedor;
-        } else if (typeof req.query.vend1 !== "undefined" && req.query.vend1 !== "" && req.query.vend1 !== "0") {
-            whereVendedor.lig_id_vendedor = req.query.vend1;
+        let vendParam = req.query.vendedor || req.query.vend1;
+        if (typeof vendParam !== "undefined" && vendParam !== "" && vendParam !== "0") {
+            if (typeof vendParam === "string" && vendParam.includes(",")) {
+                vendParam = vendParam.split(",").map(v => v.trim()).filter(Boolean);
+            }
+            if (Array.isArray(vendParam)) {
+                whereVendedor.lig_id_vendedor = { [Op.in]: vendParam };
+            } else {
+                whereVendedor.lig_id_vendedor = vendParam;
+            }
         }
 
         const metas = await Metas.findAll({

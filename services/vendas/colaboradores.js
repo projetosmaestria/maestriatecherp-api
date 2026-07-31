@@ -22,6 +22,11 @@ module.exports.list = async function(params) {
 	if (typeof params.tipo !== 'undefined' && params.tipo != '') {
 		where.push({ tipo: params.tipo });
 	}
+
+	// Filtra os colaboradores pelo código do departamento
+	if (typeof params.departamento_id !== 'undefined' && params.departamento_id != '') {
+		where.push({ departamento_id: params.departamento_id });
+	}
 	
 	let total = await Colaborador.count({ where: { ativo: 'S' } })
     let colaboradores = await Colaborador.findAll(helper.criaCondicaoLista(params, where));

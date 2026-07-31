@@ -103,7 +103,7 @@ module.exports.index = async function (req, res) {
     // Adicionar GROUP BY apenas para pagarQuery
     pagarQuery += ` GROUP BY if(ra.ID is not null, ra.PLANO_ID, cp.CENTRO_CUSTO)`;
 
-    // Consulta contas a receber (receitas) - MANTIDA como estava originalmente
+    // Consulta contas a receber (receitas)
     let receberQuery = `
       SELECT
         If(MV.CREDITO_DEBITO = "C", 
