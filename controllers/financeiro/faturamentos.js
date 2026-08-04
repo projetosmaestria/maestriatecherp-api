@@ -179,9 +179,9 @@ module.exports.index = async function (req, res) {
                 where: { codigo: { [Op.in]: codigosClientes } },
                 raw: true
             });
-            const clienteMap = new Map(clientes.map(c => [c.codigo, c]));
+            const clienteMap = new Map(clientes.map(c => [String(c.codigo), c]));
             faturamentosCliente.forEach(f => {
-                const c = clienteMap.get(f.codigo_cliente);
+                const c = clienteMap.get(String(f.codigo_cliente));
                 f.nome_cliente = c ? (c.nome || c.apelido || `Cliente ${f.codigo_cliente}`) : `Cliente ${f.codigo_cliente}`;
             });
         }
