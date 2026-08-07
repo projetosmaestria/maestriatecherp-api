@@ -8,6 +8,16 @@ router.get('/', verificarjwt, (req, res) => {
     operacoes.index(req, res);
 });
 
+/* GET painel de operacoes */
+router.get('/painel', verificarjwt, (req, res) => {
+    operacoes.painel(req, res);
+});
+
+/* POST apontamento em lote */
+router.post('/apontamento_lote', verificarjwt, (req, res) => {
+    operacoes.apontamentoLote(req, res);
+});
+
 /* GET operacoes por ID */
 router.get('/:id', verificarjwt, (req, res) => {
     operacoes.read(req, res);

@@ -5,7 +5,8 @@ module.exports.index = async function(req, res) {
     try {
         let params = req.query
         
-        params.orderBy = 'codigo'
+        // Ordena por id_projeto em ordem ascendente
+        params.orderBy = 'id_projeto'
         params.orderDirection = 'asc'
         
         const projetos = await ProjetoService.list(params)
