@@ -1,0 +1,76 @@
+# CLAUDE.md
+
+Este arquivo fornece orientações ao Claude Code (claude.ai/code) ao trabalhar com código neste repositório.
+
+## Visão geral do projeto
+
+"SaxWeb" — uma API REST em Node.js/Express (`nodejs-express`) que sustenta o sistema ERP Xkey (vendas, compras, financeiro, produção/PPCP, endereçamento). Ela se comunica com um backend MySQL dividido em cinco bancos de dados separados via Sequelize, e gera documentação Swagger a partir das definições de rotas.
+
+## Comandos
+
+- `npm start` — roda a API com nodemon (lê configuração do `.env`, veja `.env.example` para as chaves necessárias).
+- `npm test` — roda a suíte de testes Jest.
+- `npx jest path/to/file.test.js` — roda um único arquivo de teste.
+- `npx jest -t "nome do teste"` — roda testes que casem com um padrão de nome.
+- `npm run swagger-autogen` — regenera o `swagger_output.json` a partir do `endpoints.js` (via `swagger.js`), e em seguida inicia a aplicação. Servido em `/doc`.
+
+Não há script de lint configurado.
+
+### Variáveis de ambiente
+
+Copie `.env.example` para `.env` e preencha com valores reais antes de rodar localmente (`DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_PREFIX`, `SECRET`, `PORT`, credenciais de e-mail/PlugZap, etc.). O `dotenv-safe` valida a presença dessas variáveis na inicialização — variáveis ausentes derrubam o boot.
+
+## Arquitetura
+
+### Fluxo das requisições
+
+`app.js` inicializa o Express, aplica `cors`/`body-parser`, e delega toda a montagem de rotas para `endpoints.js`, que mapeia ~80 prefixos de URL para módulos de rotas em `routes/**` (agrupados por domínio de negócio: `auxiliares`, `geral`, `financeiro`, `parametro`, `compra`, `vendas`, `ppcp`, `enderecamento`, `integracao`, `upload`, `zxing`). O Swagger UI é servido em `/doc` a partir do `swagger_output.json` pré-gerado.
+
+Cada arquivo de rota liga os verbos HTTP a um controller correspondente em `controllers/<domínio>/<nome>.js`, normalmente protegido pelo middleware `verificarjwt` (`middlewares/verificarjwt.js`), exceto endpoints públicos (auth, algumas consultas de GET por id/foto).
+
+Os controllers são enxutos: eles interpretam o `req`, chamam `services/<domínio>/<nome>.js` (lógica de negócio, composição entre models, filtros baseados em `Op`) ou diretamente os models Sequelize em `models/<domínio>/<nome>.js`, e então formatam a resposta JSON. Existe uma camada `repositories/` para alguns módulos mais recentes (ex.: `repositories/compra/fornecedor_repository.js`), mas ainda não é o padrão — a maior parte do código vai direto de controller para service/model.
+
+### Configuração multi-banco do Sequelize
+
+`databases/` define cinco conexões Sequelize independentes, uma por schema MySQL, todas construídas a partir das mesmas `DB_HOST`/`DB_USER`/`DB_PASSWORD` e de uma variável `DB_PREFIX` compartilhada:
+- `sq_principal.js` → `${DB_PREFIX}_principal`
+- `sq_publico.js` → `${DB_PREFIX}_publico`
+- `sq_financeiro.js` → `${DB_PREFIX}_financeiro`
+- `sq_producao.js` → `${DB_PREFIX}_producao`
+- `sq_xlog.js` → `${DB_PREFIX}_xlog`
+
+(`databases/principal.js` é código morto — uma conexão `mysql2` crua e comentada.)
+
+Cada model usa a conexão `sq_*` correspondente ao seu schema e se define com `timestamps: false, freezeTableName: true` — os nomes de tabelas/colunas são identificadores legados em português e maiúsculas, mapeados via `field: 'CODIGO'` etc., enquanto os nomes de atributos usados no JS são minúsculos (ex.: `codigo`, `descricao`). Ao criar um novo model, siga esse padrão e escolha o banco `sq_*` correto conforme o schema real da tabela.
+
+As associações entre models (hasMany/belongsToMany) são centralizadas em `models/index.js` — nem todo model está lá, apenas os que têm associações explícitas entre si.
+
+### Autenticação
+
+Baseada em JWT. `POST /auth` (`controllers/auth.js`) valida credenciais contra `models/vendas/colaborador` (hash de senha SHA-256) ou, no `modo: 'admin'`, delega para um endpoint de login legado externo. Em caso de sucesso, assina o registro completo do usuário em um JWT usando `SECRET`.
+
+Rotas protegidas usam `middlewares/verificarjwt.js`, que também exige um header `token-api-sax` validado contra `services/geral/api_sax`. Atenção: a maior parte da lógica de verificação de permissões dentro de `verificarjwt.js` está atualmente comentada — hoje ele autoriza qualquer par de token/JWT válido, sem checar as `permissoes` granulares.
+
+`models/vendas/colaborador.js` mapeia a tabela `cad_vend` (banco `sq_publico`) — esse é o cadastro de usuários do sistema. Neste projeto, "usuário" e "vendedor" são o mesmo conceito: se um prompt/tarefa mencionar "usuário", entenda como um registro de `cad_vend`, o mesmo cadastro referenciado como `colaborador`/`vendedor` no código (campo `VENDEDOR` em tabelas como `permissoes`, `ct_receb`, `pedido`, etc.).
+
+**Regra de acesso do supervisor**: em qualquer endpoint que implemente restrição de acesso a dados por usuário (row-level scoping — ex.: um vendedor só vê os próprios registros), um colaborador com `SUPERVISOR = 'S'` (exposto como `req.supervisor` após `verificarjwt`) nunca deve sofrer essa restrição — supervisor sempre enxerga todos os registros, independente de outras permissões ou filtros aplicados aos demais usuários. Ao implementar ou revisar autorização em um novo endpoint, sempre bypasse checagens de escopo quando `req.supervisor === 'S'`.
+
+### Hashing de chave primária
+
+`utils/helper.util.js` expõe `verificarCodificarPk`/`verificarDecodificarPk`, que opcionalmente ofuscam PKs inteiras usando `hashids`, controlado pela variável `COD_HASHED`. O getter `codigo` de muitos models já chama `verificarCodificarPk` automaticamente; os controllers precisam chamar `verificarDecodificarPk` nos IDs vindos da URL/body antes de consultar. Com `COD_HASHED=0` (padrão atual) essas funções não fazem nada, mas continue usando-as em qualquer endpoint novo para que o hashing possa ser ativado sem alterar os controllers.
+
+### Convenções de query em listagens
+
+`helper.util.js#criaCondicaoLista` centraliza o contrato comum de querystring dos endpoints de listagem: `offset`/`limit` (padrão 100, `limit=-1` significa sem limite), `ordem` (ordenação em JSON `{campo, ordem}`), filtros de intervalo `data_inicial`/`data_final`, e filtro `ativo`. `buscaTexto` monta condições `OR`/`LIKE` em uma lista de campos, com suporte a um trecho entre aspas para busca por frase exata. Reutilize esses helpers em novos endpoints de listagem em vez de reimplementar paginação/ordenação/busca.
+
+### Leitura de código de barras
+
+`routes/zxing/lerCodigoBarras.js` executa um processo Java (`java -cp ".;libs/*" DecodeBarcode <imagem>`) usando os jars do ZXing em `libs/` e o `DecodeBarcode.java`/`.class` na raiz do repositório, em vez de uma lib JS pura. Requer um JRE no host e que o diretório de trabalho seja a raiz do repositório ao disparar o processo.
+
+### E-mail e mensageria
+
+`templates/emailsTemplate.js` contém templates HTML de e-mail enviados via `nodemailer` (config: variáveis `MAIL_*`). As variáveis `PLUGZAPI_*` configuram o envio de mensagens via WhatsApp pela API do PlugZap.
+
+## Notas sobre testes
+
+Os testes ficam em `test/` (não ficam ao lado do código-fonte) e usam `supertest` contra o `app` exportado por `app.js`. A cobertura é baixa e vários arquivos de teste existentes são majoritariamente esqueleto comentado (veja `test/app.js`, `test/compra/fornecedor.test.js`) — trate-os como exemplos do formato pretendido, não como uma suíte de regressão confiável. `app.js` não chama `.listen()` quando `NODE_ENV=test`, então os testes podem dar `require('../app')` e testá-lo via supertest sem abrir uma porta.

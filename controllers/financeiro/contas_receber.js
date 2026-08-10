@@ -12,6 +12,57 @@ const CentroCusto = require("../../models/financeiro/centro_custo.js");
 const Projeto = require("../../models/auxiliares/projeto.js");
 const Faturamentos = require("../../models/financeiro/faturamentos.js");
 
+// Códigos de permissão em `permissoes_funcoes` (catálogo) / concedidos via `permissoes.OPCOES`:
+// 102.01 = acesso básico aos recebimentos (obrigatório para não-supervisor ver qualquer título)
+// 102.14 = "Ver recebimentos de outros vend." (acesso a todos os vendedores)
+// 142.04 = "Não Permite Visualizar Títulos Já Baixados"
+const PERMISSAO_ACESSO_RECEBIMENTOS = '102.01';
+const PERMISSAO_VER_TODOS_VENDEDORES = '102.14';
+const PERMISSAO_OCULTAR_BAIXADOS = '142.04';
+
+function condicaoTituloPendente() {
+    return [
+        { data_pagamento: '0000-00-00' },
+        { data_pagamento: '' },
+        { data_pagamento: null },
+        { data_pagamento: '1899-12-30' },
+        { data_pagamento: { [Op.lte]: '1900-01-01' } }
+    ];
+}
+
+function isTituloBaixado(dataPagamento) {
+    if (!dataPagamento) return false;
+    const data = new Date(dataPagamento);
+    if (isNaN(data.getTime())) return false;
+    return data > new Date('1900-01-01');
+}
+
+// Regra de acesso aos títulos de recebimento:
+// 1) supervisor sempre tem acesso total, sem nenhuma restrição;
+// 2) demais usuários só acessam recebimentos se tiverem a permissão 102.01;
+//    sem as próximas permissões (102.14), ficam restritos aos títulos em que são o vendedor;
+// 3) com a permissão 102.14, acessam os títulos de todos os vendedores;
+// 4) com a permissão 142.04, títulos já baixados nunca são retornados.
+async function acessoRecebimentos(req) {
+    if (req.supervisor === "S") {
+        return { permitido: true, restritoAoProprio: false, ocultarBaixados: false };
+    }
+
+    const temAcessoBase = await helper.verificarPermissao(PERMISSAO_ACESSO_RECEBIMENTOS, req.userId);
+    if (!temAcessoBase) {
+        return { permitido: false, restritoAoProprio: true, ocultarBaixados: false };
+    }
+
+    const temAcessoTodosVendedores = await helper.verificarPermissao(PERMISSAO_VER_TODOS_VENDEDORES, req.userId);
+    const ocultarBaixados = await helper.verificarPermissao(PERMISSAO_OCULTAR_BAIXADOS, req.userId);
+
+    return {
+        permitido: true,
+        restritoAoProprio: !temAcessoTodosVendedores,
+        ocultarBaixados
+    };
+}
+
 module.exports.index = async function (req, res) {
     try {
         const { Op } = require('sequelize');
@@ -35,13 +86,7 @@ module.exports.index = async function (req, res) {
             switch(situacao) {
                 case 'pendentes':
                     // Filtra registros sem data de pagamento válida
-                    where[Op.or] = [
-                        { data_pagamento: '0000-00-00' },
-                        { data_pagamento: '' },
-                        { data_pagamento: null },
-                        { data_pagamento: '1899-12-30' },
-                        { data_pagamento: { [Op.lte]: '1900-01-01' } }
-                    ];
+                    where[Op.or] = condicaoTituloPendente();
                     break;
                     
                 case 'recebidos':
@@ -93,23 +138,11 @@ module.exports.index = async function (req, res) {
                     
                 default:
                     // Se não for especificado, usa filtro padrão de pendentes
-                    where[Op.or] = [
-                        { data_pagamento: '0000-00-00' },
-                        { data_pagamento: '' },
-                        { data_pagamento: null },
-                        { data_pagamento: '1899-12-30' },
-                        { data_pagamento: { [Op.lte]: '1900-01-01' } }
-                    ];
+                    where[Op.or] = condicaoTituloPendente();
             }
         } else {
             // FILTRO PADRÃO: traz apenas pendentes quando não há filtro de situação
-            where[Op.or] = [
-                { data_pagamento: '0000-00-00' },
-                { data_pagamento: '' },
-                { data_pagamento: null },
-                { data_pagamento: '1899-12-30' },
-                { data_pagamento: { [Op.lte]: '1900-01-01' } }
-            ];
+            where[Op.or] = condicaoTituloPendente();
         }
         
         // FILTRO DE DATA INICIAL E FINAL (por tipo de data)
@@ -143,7 +176,34 @@ module.exports.index = async function (req, res) {
         if (req.query.agrup_destino && req.query.agrup_destino !== "") {
             where.agrup_destino = req.query.agrup_destino;
         }
-        
+        if (req.query.competencia && req.query.competencia !== "") {
+            where.competencia = req.query.competencia;
+        }
+        if (req.query.plano_financeiro && req.query.plano_financeiro !== "") {
+            where.plano_financeiro = req.query.plano_financeiro;
+        }
+        if (req.query.tipo_recebimento && req.query.tipo_recebimento !== "") {
+            where.tipo_recebimento = req.query.tipo_recebimento;
+        }
+        if (req.query.cliente && req.query.cliente !== "") {
+            where.cliente = helper.verificarDecodificarPk(req.query.cliente);
+        }
+        if (req.query.vendedor && req.query.vendedor !== "") {
+            where.vendedor = req.query.vendedor;
+        }
+
+        // PERMISSÕES: aplicadas por último para não serem contornáveis pelos filtros acima
+        const acesso = await acessoRecebimentos(req);
+        if (!acesso.permitido) {
+            return res.status(403).json({ message: "Acesso negado aos recebimentos." });
+        }
+        if (acesso.restritoAoProprio) {
+            where.vendedor = req.userId;
+        }
+        if (acesso.ocultarBaixados) {
+            where[Op.and] = (where[Op.and] || []).concat([{ [Op.or]: condicaoTituloPendente() }]);
+        }
+
         // FILTRO DE TEXTO (busca)
         if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
             let txt = req.query.texto;
@@ -274,6 +334,17 @@ module.exports.read = async function (req, res) {
         .json({ message: "Contas a Receber não encontrado." });
     }
 
+    const acesso = await acessoRecebimentos(req);
+    if (!acesso.permitido) {
+      return res.status(403).json({ message: "Acesso negado aos recebimentos." });
+    }
+    if (acesso.restritoAoProprio && String(contas_receber.vendedor) !== String(req.userId)) {
+      return res.status(403).json({ message: "Acesso negado a este registro." });
+    }
+    if (acesso.ocultarBaixados && isTituloBaixado(contas_receber.data_pagamento)) {
+      return res.status(403).json({ message: "Acesso negado a este registro." });
+    }
+
     // Converter o histórico de Buffer para string
     const contasReceberFormatado = contas_receber.toJSON();
     
@@ -397,9 +468,17 @@ module.exports.update = async function (req, res) {
     where: { codigo: helper.verificarDecodificarPk(id) },
   });
   if (!foundItem) {
-    res.send({
+    return res.send({
       message: `Contas Receber ${id} não encontrado.`,
     });
+  }
+
+  const acesso = await acessoRecebimentos(req);
+  if (!acesso.permitido) {
+    return res.status(403).json({ message: "Acesso negado aos recebimentos." });
+  }
+  if (acesso.restritoAoProprio && String(foundItem.vendedor) !== String(req.userId)) {
+    return res.status(403).json({ message: "Acesso negado a este registro." });
   }
 
   // CORREÇÃO: Se valor_pago for 0, também podemos deixar null ou remover
@@ -436,7 +515,18 @@ module.exports.delete = async function (req, res) {
   id.split(",").forEach(function (value) {
     list_ids.push(helper.verificarDecodificarPk(value));
   });
-  await ContasReceber.destroy({ where: { codigo: { [Op.in]: list_ids } } })
+
+  const acesso = await acessoRecebimentos(req);
+  if (!acesso.permitido) {
+    return res.status(403).json({ message: "Acesso negado aos recebimentos." });
+  }
+
+  const where = { codigo: { [Op.in]: list_ids } };
+  if (acesso.restritoAoProprio) {
+    where.vendedor = req.userId;
+  }
+
+  await ContasReceber.destroy({ where })
     .then((num) => {
       if (num > 0) {
         res.send({
