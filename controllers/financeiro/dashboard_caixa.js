@@ -26,7 +26,6 @@ module.exports.index = async function (req, res) {
     });
     const contas = contasResult.map((item) => item.CODIGO);
 
-
     //Condicional para o filtro TOTAL_RESULT
     let planosQuery = `
       SELECT PL.CODIGO, PL.COD_CONTABIL, PL.NOME, PL.TIPO, PL.RECEITA_DESPESA
@@ -64,7 +63,7 @@ module.exports.index = async function (req, res) {
     // Consulta contas a pagar (despesas)
     let pagarQuery = `
       SELECT
-        if(ra.ID is not null, ra.PLANO_ID, cp.CENTRO_CUSTO) as PLANO_CODIGO,
+        if(ra.ID is not null, ra.PLANO_ID, coalesce(cp.CENTRO_CUSTO, MV.CENTRO_CUSTO)) as PLANO_CODIGO,
         SUM(if(ra.VALOR > 0, ra.VALOR, MV.VALOR)) As VALOR
       From mv_conta As MV
         left outer join mv_conta_rateio mra on mra.MV_CONTA_ID = MV.CODIGO
@@ -72,11 +71,11 @@ module.exports.index = async function (req, res) {
         left join contas_mvtos cm on cm.MVTO_CONTA = MV.CODIGO
         left join ct_pagar cp on cp.CODIGO = cm.CT_PAGAR_RECEB and cm.PAGAR_RECEB = "P" 
       Where MV.CODIGO <> 0 
-        And (if(ra.ID is not null, ra.PLANO_ID, cp.CENTRO_CUSTO) IN (:planoIds))
+        And (if(ra.ID is not null, ra.PLANO_ID, coalesce(cp.CENTRO_CUSTO, MV.CENTRO_CUSTO)) IN (:planoIds))
         And MV.CONTA IN (:contas)
         And MV.DATA_CONCILIACAO BETWEEN :data_inicial AND :data_final
         And MV.CONCILIADO = "S"
-        AND cp.AGRUP_DESTINO = 0
+        AND (cp.AGRUP_DESTINO = 0 OR cp.AGRUP_DESTINO IS NULL)
     `;
 
     let pagarParams = {
@@ -91,35 +90,35 @@ module.exports.index = async function (req, res) {
       type: QueryTypes.SELECT,
     };
 
-    // Adicionar filtros condicionais
+    // Adiciona filtros condicionais para filial e projeto
     if (filial) {
-      pagarQuery += ` AND CP.FILIAL = :filial`;
+      pagarQuery += ` AND cp.FILIAL = :filial`;
     }
 
     if (projeto) {
-      pagarQuery += ` AND (CP.ID_PROJETO = :projeto OR ra.PROJETO_ID = :projeto)`;
+      pagarQuery += ` AND (cp.ID_PROJETO = :projeto OR ra.PROJETO_ID = :projeto)`;
     }
 
-    // Adicionar GROUP BY apenas para pagarQuery
-    pagarQuery += ` GROUP BY if(ra.ID is not null, ra.PLANO_ID, cp.CENTRO_CUSTO)`;
+    // Adiciona agrupamento por plano financeiro
+    pagarQuery += ` GROUP BY if(ra.ID is not null, ra.PLANO_ID, coalesce(cp.CENTRO_CUSTO, MV.CENTRO_CUSTO))`;
 
     // Consulta contas a receber (receitas)
     let receberQuery = `
       SELECT
         If(MV.CREDITO_DEBITO = "C", 
         (if(ra.VALOR > 0, ra.VALOR, MV.VALOR)), 0) As CREDITO,
-        if(ra.ID is not null, ra.PLANO_ID, CR.CENTRO_CUSTO) as PP_PLANO
+        if(ra.ID is not null, ra.PLANO_ID, coalesce(cr.CENTRO_CUSTO, MV.CENTRO_CUSTO)) as PP_PLANO
       From mv_conta As MV  
         left outer join mv_conta_rateio mra on mra.MV_CONTA_ID = MV.CODIGO  
         left outer join ct_rateio ra on ra.ID = mra.RATEIO_ID  
         left join contas_mvtos cm on cm.MVTO_CONTA = MV.CODIGO  
         left join ct_receb cr on cr.CODIGO = cm.CT_PAGAR_RECEB and cm.PAGAR_RECEB = "R" 
       Where MV.CODIGO <> 0  
-        And (if(ra.ID is not null, ra.PLANO_ID, CR.CENTRO_CUSTO) IN (:planoIds))
+        And (if(ra.ID is not null, ra.PLANO_ID, coalesce(cr.CENTRO_CUSTO, MV.CENTRO_CUSTO)) IN (:planoIds))
         And MV.CONTA IN (:contas)
         And MV.DATA_CONCILIACAO BETWEEN :data_inicial AND :data_final
         And MV.CONCILIADO = "S"
-        AND cr.AGRUP_DESTINO = 0
+        AND (cr.AGRUP_DESTINO = 0 OR cr.AGRUP_DESTINO IS NULL)
     `;
 
     let receberParams = {
@@ -134,13 +133,13 @@ module.exports.index = async function (req, res) {
       type: QueryTypes.SELECT,
     };
 
-    // Adicionar filtros condicionais (mantidos como estavam)
+    // Adiciona filtros condicionais para filial e projeto
     if (filial) {
-      receberQuery += ` AND CR.FILIAL = :filial`;
+      receberQuery += ` AND cr.FILIAL = :filial`;
     }
 
     if (projeto) {
-      receberQuery += ` AND CR.ID_PROJETO = :projeto`;
+      receberQuery += ` AND (cr.ID_PROJETO = :projeto OR ra.PROJETO_ID = :projeto)`;
     }
 
     // Executar consultas
@@ -183,10 +182,10 @@ module.exports.index = async function (req, res) {
       let saldo = totalReceita - totalDespesa;
 
       // Ajuste para considerar Cancelamentos/Devoluções como despesa (negativo)
-      const nomeLower = plano.NOME ? plano.NOME.toLowerCase() : '';
-      if (nomeLower.includes('cancelamento') || nomeLower.includes('devoluç')) {
+      const nomeLower = plano.NOME ? plano.NOME.toLowerCase() : "";
+      if (nomeLower.includes("cancelamento") || nomeLower.includes("devoluç")) {
         saldo = -Math.abs(saldo); // Força a ser negativo
-        plano.RECEITA_DESPESA = 'D'; // Altera para exibir como despesa
+        plano.RECEITA_DESPESA = "D"; // Altera para exibir como despesa
         plano.is_cancelamento = true;
       }
 
@@ -291,9 +290,9 @@ module.exports.index = async function (req, res) {
         !planos.some((p) => p.COD_CONTABIL.startsWith(plano.COD_CONTABIL + "."))
       ) {
         const saldo = parseFloat(plano.saldo);
-        if (plano.RECEITA_DESPESA === 'R' || plano.is_cancelamento) {
+        if (plano.RECEITA_DESPESA === "R" || plano.is_cancelamento) {
           totalReceitas += saldo;
-        } else if (plano.RECEITA_DESPESA === 'D') {
+        } else if (plano.RECEITA_DESPESA === "D") {
           totalDespesas += saldo; // Na lógica do caixa, vamos somar o valor com o sinal que vier
         } else {
           if (saldo > 0) {
