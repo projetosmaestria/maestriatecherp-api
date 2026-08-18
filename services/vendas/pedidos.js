@@ -1092,15 +1092,16 @@ module.exports.controlePedidos = async function(params) {
 
 module.exports.imposto = async function (params) {
 
-    // Verificar dados obrigatórios
+    // Valida dados obrigatórios
     if (!params.filial_id) {
         console.error('❌ [pedido/imposto] Erro: filial_id não informado');
         throw new Error('filial_id é obrigatório');
     }
     
-    if (!params.cliente_id) {
-        console.error('❌ [pedido/imposto] Erro: cliente_id não informado');
-        throw new Error('cliente_id é obrigatório');
+    const cliente_fornecedor_id = params.cliente_id || params.fornecedor_id;
+    if (!cliente_fornecedor_id) {
+        console.error('❌ [pedido/imposto] Erro: cliente_id ou fornecedor_id não informado');
+        throw new Error('cliente_id ou fornecedor_id é obrigatório');
     }
     
     if (!params.produtos || params.produtos.length === 0) {
@@ -1108,7 +1109,7 @@ module.exports.imposto = async function (params) {
         throw new Error('Pelo menos um produto deve ser informado');
     }
 
-    // Log detalhado dos produtos
+    // Registra log detalhado dos produtos
     if (params.produtos && params.produtos.length > 0) {
         params.produtos.forEach((produto, index) => {
             console.log(`[pedido/imposto] Produto ${index + 1}:`, {
@@ -1133,9 +1134,10 @@ module.exports.imposto = async function (params) {
         throw new Error('Configuração da API de impostos incompleta');
     }
 
-    // Preparar dados para envio
+    // Prepara dados para envio ao serviço de impostos
     const dataToSend = {
         ...params,
+        cliente_id: cliente_fornecedor_id,
         valor_frete_total: params.valor_frete_total || 0,
         valor_seguro_total: params.valor_seguro_total || 0
     };
