@@ -31,7 +31,7 @@ module.exports.index = async function (req, res) {
       SELECT PL.CODIGO, PL.COD_CONTABIL, PL.NOME, PL.TIPO, PL.RECEITA_DESPESA
       FROM plano_financeiro PL
       WHERE PL.ATIVO = "S"
-      AND PL.PLANO_CONTAS = "P"
+      
       AND PL.TIPO IN ("T", "O")
     `;
 
