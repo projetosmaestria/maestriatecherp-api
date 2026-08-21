@@ -5,16 +5,16 @@ const db_financeiro = require("../../databases/sq_financeiro");
 function getSchemas() {
   return {
     financeiro: db_financeiro.config.database,
-    principal: db_principal.config.database
+    principal: db_principal.config.database,
   };
 }
 
 module.exports.index = async function (req, res) {
   try {
-
     const schemas = getSchemas();
 
-    const { filial, projeto, mes, ano, todos_planos, competencia_pagamento } = req.query;
+    const { filial, projeto, mes, ano, todos_planos, competencia_pagamento } =
+      req.query;
     if (!mes || !ano) {
       return res.status(400).json({
         success: false,
@@ -23,17 +23,18 @@ module.exports.index = async function (req, res) {
     }
 
     const competencia = `${mes.padStart(2, "0")}/${ano}`;
-    
+
     // Calcula primeiro e último dia do mês para filtro por data de pagamento
     const primeiroDia = `${ano}-${mes.padStart(2, "0")}-01`;
-    const ultimoDia = new Date(ano, parseInt(mes), 0).toISOString().split('T')[0]; // Último dia do mês
+    const ultimoDia = new Date(ano, parseInt(mes), 0)
+      .toISOString()
+      .split("T")[0]; // Último dia do mês
 
     // Busca todos os planos financeiros ativos
     let planosQuery = `
             SELECT PL.CODIGO, PL.COD_CONTABIL, PL.NOME, PL.TIPO, PL.RECEITA_DESPESA
             FROM plano_financeiro PL
             WHERE PL.ATIVO = "S"
-            
             AND PL.TIPO IN ("T", "O")
         `;
 
@@ -199,10 +200,10 @@ module.exports.index = async function (req, res) {
       let saldo = totalReceita - totalDespesa;
 
       // Ajuste para considerar Cancelamentos/Devoluções como despesa (negativo)
-      const nomeLower = plano.NOME ? plano.NOME.toLowerCase() : '';
-      if (nomeLower.includes('cancelamento') || nomeLower.includes('devoluç')) {
+      const nomeLower = plano.NOME ? plano.NOME.toLowerCase() : "";
+      if (nomeLower.includes("cancelamento") || nomeLower.includes("devoluç")) {
         saldo = -Math.abs(saldo); // Força a ser negativo
-        plano.RECEITA_DESPESA = 'D'; // Altera para exibir como despesa
+        plano.RECEITA_DESPESA = "D"; // Altera para exibir como despesa
         plano.is_cancelamento = true;
       }
 
@@ -291,9 +292,9 @@ module.exports.index = async function (req, res) {
         !planos.some((p) => p.COD_CONTABIL.startsWith(plano.COD_CONTABIL + "."))
       ) {
         const saldo = parseFloat(plano.saldo);
-        if (plano.RECEITA_DESPESA === 'R' || plano.is_cancelamento) {
+        if (plano.RECEITA_DESPESA === "R" || plano.is_cancelamento) {
           totalReceitas += saldo; // Cancelamentos têm saldo negativo, abaterá da Receita
-        } else if (plano.RECEITA_DESPESA === 'D') {
+        } else if (plano.RECEITA_DESPESA === "D") {
           totalDespesas += saldo; // Despesas já são negativas
         } else {
           if (saldo > 0) {
