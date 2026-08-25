@@ -5,31 +5,76 @@ var faturamentos = require("../../controllers/financeiro/faturamentos");
 
 /* GET Faturamentos */
 router.get('/', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Lista as notas de faturamento (tabela faturamentos), com série e cliente/fornecedor associados embutidos em cada registro (exceto no modo dashboard).<br><br>
+            <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>
+            <b>Modos de resumo</b> — os parâmetros resumo_mensal, resumo_vendedor e resumo_cliente (abaixo) mudam completamente o formato da resposta: em vez da listagem normal, retornam totais agrupados (usados pelos dashboards). Só um desses modos deve ser usado por vez; se mais de um vier, resumo_mensal tem prioridade, depois resumo_vendedor, depois resumo_cliente.<br><br>
+            <b>Exemplo simples</b> — faturamentos da filial 1: <code>GET /faturamentos?filial=1</code><br>
+            <b>Exemplo combinando filtros</b> — faturamentos do vendedor 12, saídos em julho/2026: <code>GET /faturamentos?vendedor=12&data_inicial=2026-07-01&data_final=2026-07-31</code><br>
+            <b>Exemplo de busca textual</b> — por filial, série, número da NF ou data: <code>GET /faturamentos?texto=12345</code><br>
+            <b>Exemplo de resumo</b> — total faturado por mês: <code>GET /faturamentos?resumo_mensal=S&data_inicial=2026-01-01&data_final=2026-12-31</code>` */
+
+        /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular (paginação). Padrão: 0. Não se aplica aos modos de resumo.', example: 0 } */
+        /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima de registros retornados. Padrão: 100. Use -1 para trazer todos, sem paginar. Não se aplica aos modos de resumo.', example: 100 } */
+        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação, em JSON válido. Envie um array com um objeto contendo campo e ordem, por exemplo campo igual a data_saida_entrada e ordem igual a asc. Padrão: codigo desc. Não se aplica aos modos de resumo.', example: '[{campo:data_saida_entrada,ordem:asc}]' } */
+        /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Busca livre em filial, série, número da NF e data de saída/entrada. Termine o texto com vírgula, ponto, mais, menos, asterisco ou aspas e envie apenas dígitos para buscar por código exato em vez de texto.', example: '12345' } */
+        /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', description: 'Data inicial do intervalo (AAAA-MM-DD), aplicada à data de saída/entrada (DATA_SAIDA_ENTRADA).', example: '2026-07-01' } */
+        /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date', description: 'Data final do intervalo (AAAA-MM-DD), aplicada à data de saída/entrada (DATA_SAIDA_ENTRADA).', example: '2026-07-31' } */
+        /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', description: 'Código da filial/empresa.', example: 1 } */
+        /* #swagger.parameters['vendedor'] = { in: 'query', type: 'string', description: 'Código do vendedor (coluna VEND1). Aceita um único código ou uma lista separada por vírgula. O parâmetro vend1 é um alias equivalente.', example: '12,34' } */
+        /* #swagger.parameters['cli_for'] = { in: 'query', type: 'string', description: 'Filtra pelo tipo de cliente/fornecedor da nota. Valores: C (cliente) ou F (fornecedor).', example: 'C' } */
+        /* #swagger.parameters['gerar_bi'] = { in: 'query', type: 'string', description: 'Filtra pelas notas cuja transação (models/geral/transacoes) tenha gerar_bi igual ao valor informado.', example: 'S' } */
+        /* #swagger.parameters['dashboard'] = { in: 'query', type: 'string', description: 'Use o valor S (maiúsculo) para retornar apenas os campos filial, vendedor_id, dt_saida_entrada e total_nf, sem os relacionamentos de série/cliente/fornecedor (consulta mais leve, usada pelos dashboards).', example: 'S' } */
+        /* #swagger.parameters['resumo_mensal'] = { in: 'query', type: 'string', description: 'Use o valor S (maiúsculo) para retornar, em vez da listagem, o total faturado (total_nf) e a contagem de clientes distintos agrupados por mês (AAAA-MM) da data de saída/entrada.', example: 'S' } */
+        /* #swagger.parameters['resumo_vendedor'] = { in: 'query', type: 'string', description: 'Use o valor S (maiúsculo) para retornar, em vez da listagem, o total faturado (total_nf) agrupado por vendedor (VEND1).', example: 'S' } */
+        /* #swagger.parameters['resumo_cliente'] = { in: 'query', type: 'string', description: 'Use o valor S (maiúsculo) para retornar, em vez da listagem, o total faturado (total_nf) agrupado por cliente (CODIGO_CLI_FOR), com nome do cliente embutido — ordenado do maior para o menor total (usado na Curva ABC).', example: 'S' } */
     faturamentos.index(req, res);
 });
 
 /* GET Faturamento */
 router.get('/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Retorna uma nota de faturamento específica pelo código, com série e cliente associados embutidos no resultado. O campo observacoes (armazenado como blob) é decodificado para texto na resposta.` */
     faturamentos.read(req, res);
 });
 
 /* PUT Faturamento */
 router.put('/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Atualiza os campos informados no corpo da requisição para a nota de faturamento identificada por :id (tabela faturamentos).` */
     faturamentos.update(req, res);
 });
 
 /* POST Faturamento */
 router.post('/', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Cria uma nova nota de faturamento (tabela faturamentos). Data de cadastro, data de emissão, hora de saída/entrada e situacao_nfe ('N') são preenchidas automaticamente.<br><br>
+            Se cli_for = 'F' e codigo_cli_for for informado, os dados de endereço são copiados automaticamente do cadastro do fornecedor.<br><br>
+            Se serie for informado, o próximo número de nota (ult_nf + 1) é calculado e gravado automaticamente em numero_nf, e o campo ult_nf da série é incrementado; se o corpo trouxer contas_pagar (array de parcelas), essas parcelas são criadas/atualizadas em contas a pagar vinculadas a esta nota, e parcelas antigas além da maior parcela enviada são removidas; se vendedor_id for informado, é gravado um vínculo em vend_nf.` */
+        /* #swagger.parameters['contas_pagar'] = { in: 'body', type: 'array', description: 'Lista opcional de parcelas de contas a pagar a gerar vinculadas à nota (campo chave_mvto preenchido automaticamente com o código da nota). Cada item aceita os campos do model de contas a pagar, com juros, desconto e parcial assumindo 0/0/N quando omitidos.', example: [{ parcela: 1, valor: 500.0, vencimento: '2026-08-15', documento: 'NF-' }] } */
+        /* #swagger.parameters['vendedor_id'] = { in: 'body', type: 'integer', description: 'Código do vendedor. Se informado, gera automaticamente um registro em vend_nf vinculando o vendedor a esta nota.', example: 12 } */
     faturamentos.create(req, res);
 });
 
 /* DELETE Faturamento */
 router.delete('/:id', verificarjwt, async (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Remove uma ou mais notas de faturamento. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>
+            <b>Exemplo</b>: <code>DELETE /faturamentos/12,13,14</code>` */
     faturamentos.delete(req, res);
 });
 
 /* POST Transmitir */
 router.post('/transmitir', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Solicita a transmissão da nota fiscal eletrônica para o sistema legado SAX. Encaminha todo o corpo da requisição (mais um token de autenticação interno, adicionado automaticamente a partir de API_TOKEN) via POST para o endpoint legado <code>/sax/transmitirNotaFiscal</code> (host/porta definidos em API_HOST/API_PORT) e retorna a resposta recebida dele.<br><br>
+            <b>Importante:</b> os campos aceitos no corpo dependem inteiramente do contrato do endpoint legado — este controller apenas repassa o payload recebido, sem validar ou transformar campos específicos.` */
     faturamentos.transmitir(req, res);
 });
 
