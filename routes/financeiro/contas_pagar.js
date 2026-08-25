@@ -5,26 +5,60 @@ var contas_pagar = require("../../controllers/financeiro/contas_pagar");
 
 /* GET Contas Pagar */
 router.get('/', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Lista os títulos de contas a pagar (tabela contas_pagar), com fornecedor e filial associados embutidos em cada registro.<br><br>
+            <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis — quando mais de um é informado, o resultado precisa atender a todos ao mesmo tempo (AND). Quando nenhum filtro de situação é informado, o padrão é trazer apenas os títulos pendentes.<br><br>
+            <b>Exemplo simples</b> — pendentes da filial 1: <code>GET /contas_pagar?filial=1</code><br>
+            <b>Exemplo combinando filtros</b> — títulos do fornecedor, vencendo em julho/2026: <code>GET /contas_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>
+            <b>Exemplo de busca textual</b> — por nome: <code>GET /contas_pagar?texto=Fornecedor</code>` */
+
+        /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular (paginação). Padrão: 0.', example: 0 } */
+        /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima de registros retornados. Padrão: 100. Use -1 para trazer todos, sem paginar.', example: 100 } */
+        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação, em JSON válido (chaves e valores entre aspas duplas). Envie um array com um objeto contendo campo e ordem, por exemplo campo igual a vencimento e ordem igual a asc. Padrão: codigo desc.', example: '[{campo:vencimento,ordem:asc}]' } */
+        /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'Filtra pela situação do título. Valores aceitos: pendentes (padrão — sem data de pagamento válida), recebidos (título já pago, com data de pagamento válida), caucao (com data de caução válida), cartorio (com data de cartório válida), todos (ignora o filtro de pagamento).', example: 'pendentes' } */
+        /* #swagger.parameters['tipo_data'] = { in: 'query', type: 'string', description: 'Define qual campo de data o data_inicial/data_final abaixo filtra. Valores: vencimento (padrão), lancamento (data_lancamento), pagamento ou recebido (data_pagamento).', example: 'vencimento' } */
+        /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', description: 'Data inicial do intervalo (AAAA-MM-DD), aplicada ao campo definido em tipo_data.', example: '2026-07-01' } */
+        /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date', description: 'Data final do intervalo (AAAA-MM-DD), aplicada ao campo definido em tipo_data.', example: '2026-07-31' } */
+        /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', description: 'Código da filial/empresa.', example: 1 } */
+        /* #swagger.parameters['projeto'] = { in: 'query', type: 'integer', description: 'Código do projeto (id_projeto).', example: 3 } */
+        /* #swagger.parameters['id_atividade'] = { in: 'query', type: 'integer', description: 'Código da atividade do projeto.', example: 7 } */
+        /* #swagger.parameters['agrup_destino'] = { in: 'query', type: 'integer', description: 'Código de agrupamento de destino.' } */
+        /* #swagger.parameters['incluir_transferencias'] = { in: 'query', type: 'string', description: 'Use o valor S (maiúsculo) para incluir títulos cujo plano financeiro (centro_custo) esteja marcado como transferência (total_result diferente de S); por padrão esses títulos são excluídos do resultado.', example: 'S' } */
+        /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Busca livre pelo nome. Termine o texto com vírgula, ponto, mais, menos, asterisco ou aspas para buscar por código exato em vez de texto.', example: 'Fornecedor XYZ' } */
     contas_pagar.index(req, res);
 });
 
 /* GET Contas Pagar */
 router.get('/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Retorna um título de contas a pagar específico pelo código, com filial, fornecedor, comprador, série, tipo de pagamento, plano financeiro, centro de custo e projeto associados embutidos no resultado. O campo historico (armazenado como blob) é convertido para texto na resposta.` */
     contas_pagar.read(req, res);
 });
 
 /* PUT Contas Pagar */
 router.put('/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Atualiza os campos informados no corpo da requisição para o título de contas a pagar identificado por :id. Regras aplicadas automaticamente: valor_pago nulo é normalizado para 0; id_projeto e depart enviados como string vazia são convertidos para null.` */
     contas_pagar.update(req, res);
 });
 
 /* POST Contas Pagar */
 router.post('/', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Cria um novo título de contas a pagar (tabela contas_pagar). A data de cadastro é preenchida automaticamente com a data atual. Se data_pagamento vier nula, vazia ou igual a 0000-00-00, o campo é removido do corpo antes de gravar; id_projeto e depart enviados como string vazia são convertidos para null.` */
     contas_pagar.create(req, res);
 });
 
 /* DELETE Contas Pagar */
 router.delete('/:id', verificarjwt, async (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Remove um ou mais títulos de contas a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>
+            <b>Exemplo</b>: <code>DELETE /contas_pagar/12,13,14</code>` */
     contas_pagar.delete(req, res);
 });
 

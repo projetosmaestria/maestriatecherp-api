@@ -39,6 +39,8 @@ router.get('/', verificarjwt, (req, res) => {
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Retorna um título de contas a receber pelo código, com filial, cliente, vendedor, série, tipo de recebimento, plano financeiro, centro de custo, projeto e o faturamento de origem (chave_mvto) já embutidos.<br><br>
+            <b>Importante sobre permissão:</b> aplica a mesma regra de acesso do endpoint de listagem — supervisor sempre acessa; usuário comum precisa da permissão 102.01 (senão 403); sem a permissão 102.14 só acessa o título se for o próprio vendedor (senão 403); com a permissão 142.04, títulos já baixados retornam 403 mesmo que o usuário tenha acesso ao registro.` */
     contas_receber.read(req, res);
 });
 
@@ -46,6 +48,9 @@ router.get('/:id', verificarjwt, (req, res) => {
 router.put('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Atualiza um título de contas a receber existente.<br><br>
+            Aceita no body qualquer campo da tabela ct_receb (ex.: vencimento, valor, valor_pago, data_pagamento, cliente, vendedor, plano_financeiro, tipo_recebimento, historico).<br><br>
+            <b>Permissão:</b> mesma regra de acesso do endpoint de listagem — supervisor sempre pode; usuário comum precisa da permissão 102.01 (senão 403); sem a permissão 102.14 só pode atualizar título em que é o próprio vendedor (senão 403).` */
     contas_receber.update(req, res);
 });
 
@@ -53,6 +58,8 @@ router.put('/:id', verificarjwt, (req, res) => {
 router.post('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Cria um novo título de contas a receber.<br><br>
+            Aceita no body os campos da tabela ct_receb (ex.: filial, cliente, vendedor, vencimento, valor, plano_financeiro, tipo_recebimento, centro_custo, id_projeto). data_cadastro é preenchida automaticamente com a data atual; data_pagamento e valor_pago são ignorados quando vazios/zerados, para não marcar o título como já baixado na criação.` */
     contas_receber.create(req, res);
 });
 
@@ -60,6 +67,8 @@ router.post('/', verificarjwt, (req, res) => {
 router.delete('/:id', verificarjwt, async (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Remove um ou mais títulos de contas a receber pelo código. Aceita múltiplos códigos separados por vírgula no parâmetro id (ex.: /contas_receber/12,34,56).<br><br>
+            <b>Permissão:</b> supervisor remove qualquer título; usuário comum precisa da permissão 102.01 (senão 403) e, sem a permissão 102.14, a exclusão é restrita aos títulos em que ele é o próprio vendedor (títulos de outros vendedores nesse lote simplesmente não são removidos).` */
     contas_receber.delete(req, res);
 });
 

@@ -5,26 +5,55 @@ var centro_custo = require("../../controllers/financeiro/centro_custo");
 
 /* GET centro de custos */
 router.get('/', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Lista os centros de custo.<br><br>
+            <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>
+            <b>Exemplo</b> — centros de custo ativos: <code>GET /centro_custo?ativo=S</code><br>
+            <b>Exemplo de busca textual</b> — por nome: <code>GET /centro_custo?texto=Administrativo</code>` */
+
+        /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular (paginação). Padrão: 0.', example: 0 } */
+        /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima de registros retornados. Padrão: 100. Use -1 para trazer todos, sem paginar.', example: 100 } */
+        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação, em JSON válido (chaves e valores entre aspas duplas). Envie um array com um objeto contendo campo e ordem. Padrão: codigo desc.', example: '[{"campo":"nome","ordem":"asc"}]' } */
+        /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', description: 'Data inicial do intervalo de data_cadastro (AAAA-MM-DD).', example: '2026-01-01' } */
+        /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date', description: 'Data final do intervalo de data_cadastro (AAAA-MM-DD).', example: '2026-12-31' } */
+        /* #swagger.parameters['ativo'] = { in: 'query', type: 'string', description: 'Filtra por situação de ativo. Valores: S ou N.', example: 'S' } */
+        /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Busca livre por nome. Termine o texto com vírgula, ponto, mais, menos, asterisco ou aspas para buscar por código exato em vez de texto.', example: 'Administrativo' } */
 	centro_custo.index(req, res);
 });
 
 /* GET centro de custo */
 router.get('/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Retorna os detalhes de um centro de custo pelo código.` */
 	centro_custo.read(req, res);
 });
 
 /* PUT centro de custo */
 router.put('/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Atualiza um centro de custo existente.<br><br>
+            <b>Corpo da requisição:</b> aceita os campos do centro de custo (nome, ativo).` */
 	centro_custo.update(req, res);
 });
 
 /* POST centro de custo */
 router.post('/', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Cria um novo centro de custo.<br><br>
+            <b>Corpo da requisição:</b> nome, ativo (S/N). A data de cadastro é preenchida automaticamente pela API.` */
 	centro_custo.create(req, res);
 });
 
 /* DELETE centro de custo */
 router.delete('/:id', verificarjwt, async (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Remove um ou mais centros de custo.<br><br>
+            <b>Exclusão em lote:</b> informe múltiplos códigos separados por vírgula no parâmetro id, por exemplo <code>DELETE /centro_custo/12,15,20</code>.` */
 	centro_custo.delete(req, res);
 });
 
