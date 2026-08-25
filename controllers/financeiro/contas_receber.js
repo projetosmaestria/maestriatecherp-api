@@ -90,16 +90,14 @@ module.exports.index = async function (req, res) {
                     break;
                     
                 case 'recebidos':
-                    // Filtra registros COM data de pagamento válida
+                    // Filtra registros com data de pagamento válida posterior a 1900-01-01
                     where.data_pagamento = {
                         [Op.and]: [
                             { [Op.ne]: '0000-00-00' },
                             { [Op.ne]: '1899-12-30' },
                             { [Op.ne]: '' },
                             { [Op.ne]: null },
-                            { [Op.gt]: '1900-01-01' },
-                            { [Op.notLike]: '0000-%' },
-                            { [Op.notLike]: '1899-%' }
+                            { [Op.gt]: '1900-01-01' }
                         ]
                     };
                     break;
