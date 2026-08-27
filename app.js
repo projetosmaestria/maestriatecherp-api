@@ -5,7 +5,7 @@
     const moment = require("moment");
     // Desativa os avisos de descontinuação do Moment ao tratar datas no formato legado
     moment.suppressDeprecationWarnings = true;
-    require("dotenv-safe").config();
+    require("dotenv-safe").config({ allowEmptyValues: true });
 
     let app = express();
     const port = process.env.PORT;
