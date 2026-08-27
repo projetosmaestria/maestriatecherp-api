@@ -9,6 +9,7 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Lista o catálogo de todas as permissões (funções) possíveis de serem concedidas a um usuário (tabela permissoes_funcoes).<br><br>
             Cada registro representa um código de permissão (campo <code>item_idx</code>, ex.: <code>102.01</code>) que pode ser atribuído a um colaborador via <code>POST /permissoes</code> (campo <code>operacoes</code>) ou a um grupo de usuário via <code>grupo_usuario</code>.<br><br>
+            Cada item também traz <code>tipo</code> (menu, submenu ou função, de acordo com o cadastro em <code>permissoes_item</code>) e <code>modulo</code> (id e nome do módulo em <code>permissoes_modulo</code> ao qual a permissão pertence), resolvidos casando <code>item_codigo</code> com <code>permissoes_item.opcao</code>. Quando não há correspondência em <code>permissoes_item</code>, ambos vêm como <code>null</code>. Atenção: esse código de 3 dígitos não é único entre módulos — em cerca de 10% dos casos o mesmo código existe em módulos diferentes; nessas ambiguidades é retornado o módulo de menor id de forma determinística, mas pode não ser o módulo correto.<br><br>
             <b>Exemplo</b> — todas as permissões, sem paginar: <code>GET /permissoes_funcoes?limit=-1</code><br>
             <b>Exemplo de busca textual</b> — por nome/descrição/código: <code>GET /permissoes_funcoes?texto=recebimentos</code>` */
 
