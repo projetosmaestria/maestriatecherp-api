@@ -23,10 +23,7 @@ module.exports.index = async function (req, res) {
       where.valor_pago = req.query.valor_pago;
     }
 
-    // Filtros de filial
-    if (req.query.filial && req.query.filial !== "") {
-      where.filial = req.query.filial;
-    }
+
 
     // Filtros de projeto
     if (req.query.projeto && req.query.projeto !== "") {

@@ -15,6 +15,21 @@ module.exports.index = async function (req, res) {
 
     const { filial, projeto, mes, ano, todos_planos, competencia_pagamento } =
       req.query;
+      
+    // Obtendo as filiais permitidas caso não seja supervisor e não tenha selecionado uma filial específica
+    let idsFiliais = [];
+    if (!filial && req.supervisor === 'N') {
+      const UsuarioFilial = require("../../models/vendas/usuario_filial");
+      const filiaisPermitidas = await UsuarioFilial.findAll({
+        where: { id_usuario: req.userId },
+        attributes: ['id_filial']
+      });
+      idsFiliais = filiaisPermitidas.map(f => f.id_filial);
+      if (idsFiliais.length === 0) {
+        idsFiliais = [-1]; // Força ID inexistente caso não tenha acesso a nenhuma filial
+      }
+    }
+
     if (!mes || !ano) {
       return res.status(400).json({
         success: false,
@@ -108,6 +123,7 @@ module.exports.index = async function (req, res) {
         planoIds: planoIds,
         filial: filial || null,
         projeto: projeto || null,
+        idsFiliais: idsFiliais.length > 0 ? idsFiliais : [-1],
       },
       type: QueryTypes.SELECT,
     };
@@ -118,6 +134,8 @@ module.exports.index = async function (req, res) {
     }
     if (filial) {
       pagarQuery += " And P.FILIAL = :filial";
+    } else if (req.supervisor === 'N') {
+      pagarQuery += " And P.FILIAL IN (:idsFiliais)";
     }
 
     // Consulta contas a receber (receitas)
@@ -152,6 +170,7 @@ module.exports.index = async function (req, res) {
         planoIds: planoIds,
         filial: filial || null,
         projeto: projeto || null,
+        idsFiliais: idsFiliais.length > 0 ? idsFiliais : [-1],
       },
       type: QueryTypes.SELECT,
     };
@@ -162,6 +181,8 @@ module.exports.index = async function (req, res) {
     }
     if (filial) {
       receberQuery += " And P.FILIAL = :filial";
+    } else if (req.supervisor === 'N') {
+      receberQuery += " And P.FILIAL IN (:idsFiliais)";
     }
 
     // Executar consultas

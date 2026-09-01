@@ -24,9 +24,7 @@ module.exports.index = async function (req, res) {
     if (req.query.valor_pago) {
       where.valor_pago = req.query.valor_pago;
     }
-    if (req.query.filial && req.query.filial !== "") {
-      where.filial = req.query.filial;
-    }
+
     if (req.query.projeto && req.query.projeto !== "") {
       where.id_projeto = req.query.projeto;
     }

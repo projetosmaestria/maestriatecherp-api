@@ -92,6 +92,7 @@ module.exports = function (app) {
     app.use('/permissoes', require('./routes/vendas/permissoes'));
     app.use('/permissoes_modulo', require('./routes/vendas/permissoes_modulo'));
     app.use('/permissoes_funcoes', require('./routes/vendas/permissoes_funcoes'));
+    app.use('/permissoes_arvore', require('./routes/vendas/permissoes_arvore'));
     app.use('/pedido', require('./routes/vendas/pedido'));
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
     app.use('/serie', require('./routes/vendas/serie'));

@@ -1,8 +1,10 @@
 const Hashids = require("hashids/cjs");
 const Op = require('sequelize').Op;
-const Permissoes = require('../models/vendas/permissoes')
 
 function verificarCodificarPk(codigo) {
+    if (codigo == null || codigo === '') {
+        return codigo;
+    }
     if (process.env.COD_HASHED == 1) {
         var hashids = new Hashids(process.env.SECRET, 30);
         var codigo_encoded = hashids.encode(codigo);
@@ -17,12 +19,16 @@ function verificarCodificarPk(codigo) {
 }
 
 function verificarDecodificarPk(codigo) {
+    if (codigo == null || codigo === '') {
+        return codigo;
+    }
     if (process.env.COD_HASHED == 1) {
         var hashids = new Hashids(process.env.SECRET, 30);
 		
-		var codigo_decoded = hashids.decode(codigo.replace(' ',''))[0];
+		var strCodigo = String(codigo).replace(' ','');
+		var codigo_decoded = hashids.decode(strCodigo)[0];
 		
-		if (codigo_decoded == "") {
+		if (codigo_decoded === undefined || codigo_decoded == "") {
 			return codigo;
 		} else {
 			return codigo_decoded;
@@ -32,7 +38,7 @@ function verificarDecodificarPk(codigo) {
 }
 
 /**
- * Incrementa considções a partir do texto de busca
+ * Incrementa condições a partir do texto de busca
  * 
  * @param {string} txt // texto de busca
  * @param {array} campos // campos para a busca 
@@ -135,12 +141,19 @@ function dateBRToUS(date) {
 }
 
 async function verificarPermissao(permissao, userId) {
+	const Permissoes = require('../models/vendas/permissoes');
 	let perm = await Permissoes.findOne({
 		where: {
 			operacoes: permissao,
 			colaborador: userId,
 		}
-	})
+	});
+	
+	console.log(`=== VERIFICAÇÃO DE PERMISSÃO ===`);
+	console.log(`Permissão requisitada: ${permissao}`);
+	console.log(`Usuário ID: ${userId}`);
+	console.log(`Resultado da busca no banco:`, perm ? perm.toJSON() : 'Nulo (Sem permissão)');
+
 	if (perm != null) {
 		return true;
 	}

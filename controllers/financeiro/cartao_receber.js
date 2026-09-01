@@ -19,9 +19,7 @@ module.exports.index = async function (req, res) {
     }
 
     const where = {};
-    if (req.query.filial && req.query.filial !== "") {
-      where.filial = req.query.filial;
-    }
+
     if (req.query.baixado && req.query.baixado !== "") {
       where.baixado = req.query.baixado;
     }

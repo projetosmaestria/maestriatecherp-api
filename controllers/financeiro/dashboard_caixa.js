@@ -7,6 +7,20 @@ module.exports.index = async function (req, res) {
     const { filial, projeto, data_inicial, data_final, todos_planos } =
       req.query;
 
+    // Obtendo as filiais permitidas caso não seja supervisor e não tenha selecionado uma filial específica
+    let idsFiliais = [];
+    if (!filial && req.supervisor === 'N') {
+      const UsuarioFilial = require("../../models/vendas/usuario_filial");
+      const filiaisPermitidas = await UsuarioFilial.findAll({
+        where: { id_usuario: req.userId },
+        attributes: ['id_filial']
+      });
+      idsFiliais = filiaisPermitidas.map(f => f.id_filial);
+      if (idsFiliais.length === 0) {
+        idsFiliais = [-1]; // Força ID inexistente caso não tenha acesso a nenhuma filial
+      }
+    }
+
     // Validação das datas
     if (!data_inicial || !data_final) {
       return res.status(400).json({
@@ -86,6 +100,7 @@ module.exports.index = async function (req, res) {
         contas: contas,
         filial: filial || null,
         projeto: projeto || null,
+        idsFiliais: idsFiliais.length > 0 ? idsFiliais : [-1],
       },
       type: QueryTypes.SELECT,
     };
@@ -93,6 +108,8 @@ module.exports.index = async function (req, res) {
     // Adiciona filtros condicionais para filial e projeto
     if (filial) {
       pagarQuery += ` AND cp.FILIAL = :filial`;
+    } else if (req.supervisor === 'N') {
+      pagarQuery += ` AND cp.FILIAL IN (:idsFiliais)`;
     }
 
     if (projeto) {
@@ -129,6 +146,7 @@ module.exports.index = async function (req, res) {
         contas: contas,
         filial: filial || null,
         projeto: projeto || null,
+        idsFiliais: idsFiliais.length > 0 ? idsFiliais : [-1],
       },
       type: QueryTypes.SELECT,
     };
@@ -136,6 +154,8 @@ module.exports.index = async function (req, res) {
     // Adiciona filtros condicionais para filial e projeto
     if (filial) {
       receberQuery += ` AND cr.FILIAL = :filial`;
+    } else if (req.supervisor === 'N') {
+      receberQuery += ` AND cr.FILIAL IN (:idsFiliais)`;
     }
 
     if (projeto) {

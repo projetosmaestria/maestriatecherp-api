@@ -75,20 +75,20 @@ module.exports.update = async function(req, res) {
 	}
 
 
-	// Permissões
+	// Sincroniza permissões caso tenham sido enviadas na requisição
 	if(req.body.permissoes != undefined){
-		Permissoes.destroy({
+		const codColab = helper.verificarDecodificarPk(foundItem.codigo);
+		await Permissoes.destroy({
 			where: {
-				operacoes: { [Op.in]: req.body.permissoes },
-				colaborador: helper.verificarDecodificarPk(foundItem.codigo)
+				colaborador: codColab
 			} 
-		})
+		});
 
 		for(let i = 0; i < req.body.permissoes.length; i++){
-			Permissoes.create({
-				operacoes: req.body.permissoes[i],
-				colaborador: helper.verificarDecodificarPk(foundItem.codigo)
-			})
+			await Permissoes.create({
+				operacoes: String(req.body.permissoes[i]),
+				colaborador: codColab
+			});
 		}
 	}
 

@@ -54,6 +54,16 @@ const PermissoesItem = database.define('permissoes_item', {
         type: Sequelize.STRING,
         allowNull: true,
     },
+    item_pai_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'ITEM_PAI_ID',
+    },
+    item_idx: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'ITEM_IDX',
+    },
     created_at: {
         type: Sequelize.DATE,
         allowNull: true,
@@ -63,5 +73,9 @@ const PermissoesItem = database.define('permissoes_item', {
         allowNull: true,
     },
 })
+
+// Auto-referência para hierarquia pai-filho
+PermissoesItem.hasMany(PermissoesItem, { foreignKey: 'ITEM_PAI_ID', as: 'filhos' });
+PermissoesItem.belongsTo(PermissoesItem, { foreignKey: 'ITEM_PAI_ID', as: 'pai' });
 
 module.exports = PermissoesItem;

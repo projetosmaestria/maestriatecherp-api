@@ -21,7 +21,7 @@ module.exports.index = async function (req, res) {
 
 module.exports.read = async function (req, res) {
 	try{
-		const empresa = await EmpresaService.details({ codigo: helper.verificarDecodificarPk(req.params.id), token_api: req.token_api })
+		const empresa = await EmpresaService.details({ codigo: helper.verificarDecodificarPk(req.params.id), token_api: req.token_api, userId: req.userId })
 		if(empresa != null)
 			empresa.codigo = helper.verificarCodificarPk(empresa.codigo)
 		

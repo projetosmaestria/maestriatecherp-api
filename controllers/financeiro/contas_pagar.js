@@ -130,6 +130,14 @@ module.exports.index = async function (req, res) {
     // OUTROS FILTROS EXISTENTES
     if (req.query.filial && req.query.filial !== "") {
         where.filial = req.query.filial;
+    } else if (req.supervisor === 'N') {
+        const UsuarioFilial = require("../../models/vendas/usuario_filial");
+        const filiaisPermitidas = await UsuarioFilial.findAll({
+            where: { id_usuario: req.userId },
+            attributes: ['id_filial']
+        });
+        const idsFiliais = filiaisPermitidas.map(f => f.id_filial);
+        where.filial = { [Op.in]: idsFiliais.length > 0 ? idsFiliais : [-1] };
     }
     if (req.query.projeto && req.query.projeto !== "") {
         where.id_projeto = req.query.projeto;

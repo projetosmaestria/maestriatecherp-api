@@ -1,4 +1,4 @@
-const Op = require("sequelize").Op;
+const { Sequelize, Op } = require("sequelize");
 const ContasReceber = require("../../models/financeiro/contas_receber");
 const PlanoFinanceiro = require("../../models/financeiro/plano_financeiro");
 const Serie = require("../../models/geral/series");
@@ -62,6 +62,25 @@ async function acessoRecebimentos(req) {
         ocultarBaixados
     };
 }
+
+module.exports.verificarPermissaoAcao = async function (req, res) {
+    if (req.supervisor === "S") return res.json({ allowed: true });
+    
+    const acao = req.params.acao;
+    
+    if (acao === 'novo') {
+        const temPermissao = await helper.verificarPermissao("102.02", req.userId);
+        if (!temPermissao) return res.status(403).json({ message: "Você não tem permissão para cadastrar.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral &gt; Marcar Novo</small>" });
+    } else if (acao === 'editar') {
+        const temPermissaoEditar = await helper.verificarPermissao('102.03', req.userId);
+        if (!temPermissaoEditar) return res.status(403).json({ message: "Você não tem permissão para editar.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral &gt; Marcar Alterar</small>" });
+    } else if (acao === 'baixar') {
+        const temPermissaoBaixa = await helper.verificarPermissao('102.08', req.userId);
+        if (!temPermissaoBaixa) return res.status(403).json({ message: "Você não tem permissão para baixar.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral &gt; Marcar Editar/Baixar</small>" });
+    }
+    
+    return res.json({ allowed: true });
+};
 
 module.exports.index = async function (req, res) {
     try {
@@ -164,6 +183,14 @@ module.exports.index = async function (req, res) {
         // OUTROS FILTROS EXISTENTES
         if (req.query.filial && req.query.filial !== "") {
             where.filial = req.query.filial;
+        } else if (req.supervisor === 'N') {
+            const UsuarioFilial = require("../../models/vendas/usuario_filial");
+            const filiaisPermitidas = await UsuarioFilial.findAll({
+                where: { id_usuario: req.userId },
+                attributes: ['id_filial']
+            });
+            const idsFiliais = filiaisPermitidas.map(f => f.id_filial);
+            where.filial = { [Op.in]: idsFiliais.length > 0 ? idsFiliais : [-1] };
         }
         if (req.query.projeto && req.query.projeto !== "") {
             where.id_projeto = req.query.projeto;
@@ -173,6 +200,31 @@ module.exports.index = async function (req, res) {
         }
         if (req.query.agrup_destino && req.query.agrup_destino !== "") {
             where.agrup_destino = req.query.agrup_destino;
+        }
+        if (req.query.agrupamento === "gerado") {
+            where[Op.and] = (where[Op.and] || []).concat([
+                {
+                    [Op.or]: [
+                        { agrup_destino: 0 },
+                        { agrup_destino: null }
+                    ]
+                },
+                {
+                    [Op.or]: [
+                        { agrup_origem: 0 },
+                        { agrup_origem: null }
+                    ]
+                }
+            ]);
+        } else if (req.query.agrupamento === "originadores") {
+            where[Op.and] = (where[Op.and] || []).concat([
+                {
+                    [Op.or]: [
+                        { agrup_destino: { [Op.gt]: 0 } },
+                        { agrup_origem: { [Op.gt]: 0 } }
+                    ]
+                }
+            ]);
         }
         if (req.query.competencia && req.query.competencia !== "") {
             where.competencia = req.query.competencia;
@@ -196,7 +248,7 @@ module.exports.index = async function (req, res) {
             return res.status(403).json({ message: "Acesso negado aos recebimentos." });
         }
         if (acesso.restritoAoProprio) {
-            where.vendedor = req.userId;
+            where.vendedor = String(req.userId);
         }
         if (acesso.ocultarBaixados) {
             where[Op.and] = (where[Op.and] || []).concat([{ [Op.or]: condicaoTituloPendente() }]);
@@ -208,7 +260,19 @@ module.exports.index = async function (req, res) {
             if (['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))) {
                 where.codigo = helper.verificarDecodificarPk(txt.substring(0, txt.length - 1));
             } else {
-                Object.assign(where, helper.buscaTexto(txt, ["documento", "num_bloqueto", "nome"]));
+                let orConditions = [
+                    { documento: { [Op.like]: `%${txt}%` } }
+                ];
+                
+                if (/^\d+$/.test(txt)) {
+                    // Para evitar erro de "Truncated incorrect DOUBLE value" no MySQL,
+                    // num_bloqueto (que é INTEGER) deve ser comparado exatamente ou buscar convertendo pra texto:
+                    orConditions.push(
+                        Sequelize.where(Sequelize.literal('CAST(`NUM_BLOQUETO` AS CHAR)'), { [Op.like]: `%${txt}%` })
+                    );
+                }
+                
+                where[Op.and] = (where[Op.and] || []).concat([{ [Op.or]: orConditions }]);
             }
         }
         
@@ -432,6 +496,11 @@ module.exports.read = async function (req, res) {
 
 module.exports.create = async function (req, res) {
   try {
+    if (req.supervisor !== "S") {
+      const temPermissao = await helper.verificarPermissao("102.02", req.userId);
+      if (!temPermissao) return res.status(403).json({ message: "Você não tem permissão para cadastrar.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral &gt; Marcar Novo</small>" });
+    }
+
     let data_cadastro = new Date();
     req.body.data_cadastro = data_cadastro.toISOString().split("T")[0];
     
@@ -482,6 +551,18 @@ module.exports.update = async function (req, res) {
   // CORREÇÃO: Se valor_pago for 0, também podemos deixar null ou remover
   if (req.body.valor_pago === 0 || req.body.valor_pago === null) {
     req.body.valor_pago = 0;
+  }
+
+  if (req.supervisor !== "S") {
+    const isBaixa = (req.body.data_pagamento && req.body.data_pagamento !== '' && req.body.data_pagamento !== '0000-00-00') || (req.body.valor_pago && req.body.valor_pago > 0);
+    
+    if (isBaixa) {
+      const temPermissaoBaixa = await helper.verificarPermissao('102.08', req.userId);
+      if (!temPermissaoBaixa) return res.status(403).json({ message: "Você não tem permissão para baixar.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral &gt; Marcar Editar/Baixar</small>" });
+    } else {
+      const temPermissaoEditar = await helper.verificarPermissao('102.03', req.userId);
+      if (!temPermissaoEditar) return res.status(403).json({ message: "Você não tem permissão para editar.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral &gt; Marcar Alterar</small>" });
+    }
   }
 
   await foundItem

@@ -35,7 +35,12 @@ router.get('/', verificarjwt, (req, res) => {
     contas_receber.index(req, res);
 });
 
-/* GET Contas Receber */
+/* GET Verificar permissão antes de redirecionar */
+router.get('/permissao/:acao', verificarjwt, (req, res) => {
+    contas_receber.verificarPermissaoAcao(req, res);
+});
+
+/* GET Contas Receber (por ID) */
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
@@ -53,6 +58,8 @@ router.put('/:id', verificarjwt, (req, res) => {
             <b>Permissão:</b> mesma regra de acesso do endpoint de listagem — supervisor sempre pode; usuário comum precisa da permissão 102.01 (senão 403); sem a permissão 102.14 só pode atualizar título em que é o próprio vendedor (senão 403).` */
     contas_receber.update(req, res);
 });
+
+
 
 /* POST Contas Receber */
 router.post('/', verificarjwt, (req, res) => {
