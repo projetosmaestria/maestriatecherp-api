@@ -9,27 +9,27 @@ module.exports.verificar = async function (req, res) {
 
     switch (tipo) {
         case 'financeiro': 
-            codigoPermissao = '720'; 
+            codigoPermissao = '720.01'; 
             nomeDashboard = '720 - Dashboard Financeiro'; 
             break;
         case 'vendedores': 
-            codigoPermissao = '721'; 
+            codigoPermissao = '721.01'; 
             nomeDashboard = '721 - Dashboard Vendedores'; 
             break;
         case 'competencia': 
-            codigoPermissao = '722'; 
+            codigoPermissao = '722.01'; 
             nomeDashboard = '722 - Dashboard Competência'; 
             break;
         case 'competencia_anual': 
-            codigoPermissao = '723'; 
+            codigoPermissao = '723.01'; 
             nomeDashboard = '723 - Dashboard Competência Anual'; 
             break;
         case 'caixa': 
-            codigoPermissao = '724'; 
+            codigoPermissao = '724.01'; 
             nomeDashboard = '724 - Dashboard Caixa'; 
             break;
         case 'caixa_anual': 
-            codigoPermissao = '725'; 
+            codigoPermissao = '725.01'; 
             nomeDashboard = '725 - Dashboard Caixa Anual'; 
             break;
         default: 
