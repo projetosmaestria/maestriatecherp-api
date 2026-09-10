@@ -38,7 +38,7 @@ module.exports.auth = async function(req, res) {
         let permissao_inicial = null;
         let descricao_inicial = null;
         
-        if (usuario.pag_inicial) {
+        if (usuario.pag_inicial && parseInt(usuario.pag_inicial, 10) !== 0) {
             let pag = await PagIniUsuario.findOne({where: { codigo: usuario.pag_inicial }});
             if (pag) {
                 url_inicial = pag.url;
