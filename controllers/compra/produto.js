@@ -5,7 +5,7 @@ const Parametros = require('../../models/parametro/parametros');
 const FotoProduto = require('../../models/compra/foto_produto');
 const helper = require('../../utils/helper.util');
 const formidable = require('formidable');
-const { dirname } = require('path');
+const path = require('path');
 const fs = require('fs'); 
 const Pendencia = require('../../models/integracao/pendencias');
 
@@ -138,64 +138,104 @@ module.exports.delete = async function(req, res) {
 	}
 }
 
-module.exports.foto_download = async (req, res) => {
-	const parametros = await Parametros.findOne();
+function getDiretorioFotos() {
+	// =========================================================================
+	// OPÇÃO WINDOWS (Descomente uma das linhas abaixo quando rodar no Windows):
+	// return "C:/SistemaXkey/IMAGENSPRODUTOS/";
+	// return "D:/SISTEMAXKEY/IMAGENSPRODUTOS/";
+	// return (process.env.PASTA_SAX ? path.join(process.env.PASTA_SAX, 'IMAGENSPRODUTOS') : "C:/SistemaXkey/IMAGENSPRODUTOS/");
+	// =========================================================================
 
-	// D:/SISTEMAXKEY/IMAGENSPRODUTOS/
-	parametros.dataValues.fotos = "/dados/xkey/sax/fotos/"
-	
-	
-	// const fotos = await FotoProduto.findAll({where: { produto: helper.verificarDecodificarPk(req.params.id) }});
-	const foto = await FotoProduto.findOne({where: { produto: helper.verificarDecodificarPk(req.params.id), seq: 1 }});
-	
-	const appDir = dirname(require.main.filename);
+	const appDir = path.dirname(require.main.filename);
+	// Sair de api_saxweb (..), sair de root (..) e entrar em /arquivos/xkey-fotos
+	const caminhoRelativo = path.resolve(appDir, '../../arquivos/xkey-fotos');
+	const caminhoAbsoluto = '/arquivos/xkey-fotos';
 
-	if(foto != null && fs.existsSync(parametros.fotos.toString() + foto.dataValues.descricao)){
-		fileToLoad = fs.readFileSync(parametros.fotos.toString() + foto.dataValues.descricao);
-	}else{
-		fileToLoad = fs.readFileSync(appDir + '/no_image.jpg');
+	if (fs.existsSync(caminhoRelativo)) {
+		return caminhoRelativo;
 	}
-	
-	res.writeHead(200, {'Content-Type':  'image/jpeg' });
-	res.end(fileToLoad, 'binary');
+	if (fs.existsSync(caminhoAbsoluto)) {
+		return caminhoAbsoluto;
+	}
+	return caminhoRelativo;
+}
+
+module.exports.foto_download = async (req, res) => {
+	try {
+		const foto = await FotoProduto.findOne({where: { produto: helper.verificarDecodificarPk(req.params.id), seq: 1 }});
+		const appDir = path.dirname(require.main.filename);
+		const diretorioFotos = getDiretorioFotos();
+
+		let fileToLoad = null;
+
+		if (foto != null && foto.dataValues && foto.dataValues.descricao) {
+			const caminhoArquivo = path.join(diretorioFotos, foto.dataValues.descricao);
+			const caminhoAbsoluto = path.join('/arquivos/xkey-fotos', foto.dataValues.descricao);
+
+			if (fs.existsSync(caminhoArquivo)) {
+				fileToLoad = fs.readFileSync(caminhoArquivo);
+			} else if (fs.existsSync(caminhoAbsoluto)) {
+				fileToLoad = fs.readFileSync(caminhoAbsoluto);
+			}
+		}
+
+		if (!fileToLoad) {
+			fileToLoad = fs.readFileSync(path.join(appDir, 'no_image.jpg'));
+		}
+		
+		res.writeHead(200, {'Content-Type': 'image/jpeg' });
+		res.end(fileToLoad, 'binary');
+	} catch (erro) {
+		console.error("Erro ao realizar download da foto:", erro);
+		const appDir = path.dirname(require.main.filename);
+		const fileToLoad = fs.readFileSync(path.join(appDir, 'no_image.jpg'));
+		res.writeHead(200, {'Content-Type': 'image/jpeg' });
+		res.end(fileToLoad, 'binary');
+	}
 }
 
 module.exports.foto_upload = async (req, res) => {
-	const parametros = await Parametros.findOne();
-	const produto = await Produto.findOne({where: {codigo: helper.verificarDecodificarPk(req.params.id_produto) }})
+	try {
+		const produto = await Produto.findOne({where: {codigo: helper.verificarDecodificarPk(req.params.id_produto) }});
 
-	if(produto != null){
-		const id_produto = helper.verificarDecodificarPk(produto.codigo)
+		if (produto != null) {
+			const id_produto = helper.verificarDecodificarPk(produto.codigo);
+			const form = new formidable.IncomingForm();
 
-		//Create an instance of the form object
-		const form = new formidable.IncomingForm();
+			form.parse(req, function (error, fields, file) {
+				if (error) {
+					return res.status(500).json({ error: "Erro no processamento do upload." });
+				}
 
-		//Process the file upload in Node
-		form.parse(req, function (error, fields, file) {
-			const filepath = file.foto.filepath;
-			const strct = file.foto.originalFilename.split('.')
-			const ext = strct[strct.length-1].toLowerCase()
-			const filename = id_produto+'_'+file.foto.newFilename+'.'+ext
-			
-			const path = parametros.fotos.toString()+filename;
-			
-			//Copy the uploaded file to a custom folder
-			fs.rename(filepath, path, function () {
-				//save file info in database
-				FotoProduto.create({
-					produto: id_produto,
-					descricao: filename,
-					foto: filename
-				})
+				const filepath = file.foto.filepath;
+				const strct = file.foto.originalFilename.split('.');
+				const ext = strct[strct.length-1].toLowerCase();
+				const filename = id_produto+'_'+file.foto.newFilename+'.'+ext;
+				
+				const diretorioFotos = getDiretorioFotos();
+				const pathDestino = path.join(diretorioFotos, filename);
+				
+				fs.rename(filepath, pathDestino, function (err) {
+					if (err) {
+						return res.status(500).json({ error: "Erro ao salvar o arquivo de foto." });
+					}
 
-				//Send a NodeJS file upload confirmation message
-				res.json({filename});
+					FotoProduto.create({
+						produto: id_produto,
+						descricao: filename,
+						foto: filename
+					});
+
+					res.json({filename});
+				});
 			});
-		});
-	}else{
-		res.status(404).json({
-			message: "Produto não encontrado"
-		});
+		} else {
+			res.status(404).json({
+				message: "Produto não encontrado"
+			});
+		}
+	} catch (erro) {
+		res.status(500).send(erro);
 	}
 }
 
