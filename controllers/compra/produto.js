@@ -40,13 +40,23 @@ module.exports.read = async function(req, res) {
 	try{
 		let tabela = null
 		if(req.query.tabela != undefined){
-			tabela = helper.verificarDecodificarPk(req.body.tabela)
+			tabela = helper.verificarDecodificarPk(req.query.tabela)
 		}
 
-		const produto = await ProdutoService.details({ codigo: helper.verificarDecodificarPk(req.params.id), tabela })
+		let setor = req.query.setor || req.query.setor_id;
+		let empresa = req.query.empresa || req.query.filial;
+
+		const produto = await ProdutoService.details({ 
+			codigo: helper.verificarDecodificarPk(req.params.id), 
+			tabela,
+			setor,
+			empresa
+		})
 		if(produto != null){
 			produto.codigo = helper.verificarCodificarPk(produto.codigo)
-			produto.tabela.codigo = helper.verificarCodificarPk(produto.tabela.codigo)
+			if(produto.tabela != undefined && produto.tabela.codigo != undefined){
+				produto.tabela.codigo = helper.verificarCodificarPk(produto.tabela.codigo)
+			}
 		}
 		res.json(produto)
 	}catch(erro){

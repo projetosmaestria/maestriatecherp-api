@@ -169,70 +169,85 @@ module.exports.delete = async function(ids) {
 }
 
 module.exports.getEstoqueReal = async function (produto, setor, empresa, ent_sai = 'S') {
-    var fEstoqueGeral = 0;
-    var fProdVenda = 0;
-    var fProdCompra = 0;
-    var fMvtoTransferenciaEnt = 0;
-    var fMvtoTransferenciaSai = 0;
-    var fProdOrcamentoVenda = 0;
-    var fAjusteEmpenhoProducao = 0;
-    var fAcabEmMont = 0;
-    var fSubEmMont = 0;
-    var fSubEmPed = 0;
-    var fProdOrdemServicoAprovada = 0;
+    try {
+        var fEstoqueGeral = 0;
+        var fProdVenda = 0;
+        var fProdCompra = 0;
+        var fMvtoTransferenciaEnt = 0;
+        var fMvtoTransferenciaSai = 0;
+        var fProdOrcamentoVenda = 0;
+        var fAjusteEmpenhoProducao = 0;
+        var fAcabEmMont = 0;
+        var fSubEmMont = 0;
+        var fSubEmPed = 0;
+        var fProdOrdemServicoAprovada = 0;
 
-    const parametros = await Parametros.findOne();
-    var formula_estoque_real = parametros.dataValues.formula_estoque_real;
-    
-    //Somar
-    if (formula_estoque_real.includes("funEstoqueGeral") || formula_estoque_real.includes("funEstoqueAtual")) {
-        fEstoqueGeral += await funEstoqueGeral(produto, setor, ent_sai);
-    }
+        const parametros = await Parametros.findOne();
+        var formula_estoque_real = (parametros && parametros.dataValues && parametros.dataValues.formula_estoque_real)
+            ? parametros.dataValues.formula_estoque_real
+            : "";
 
-    if (formula_estoque_real.includes("funAcabEmMont")) {
-        fAcabEmMont += await funAcabEmMont(produto, setor);
-    }
-
-    if (formula_estoque_real.includes("funProdCompra")) {
-        fProdCompra += await funProdCompra(produto, setor);
-    }
-
-    //Subtrair
-    if (formula_estoque_real.includes("funProdVenda")) {
-        fProdVenda += await funProdVenda(produto, setor, empresa);
-    }
-
-    if (formula_estoque_real.includes("funProdOrdemServico")) {
-        fProdOrdemServicoAprovada += await funProdOrdemServicoAprovada(produto, setor, empresa);
-    }
-
-    if (formula_estoque_real.includes("funProdOrcamentoVenda")) {
-        fProdOrcamentoVenda += await funProdOrcamentoVenda(produto, setor, empresa);
-    }
-
-    if (formula_estoque_real.includes("funMvtoTransferenciaSai")) {
+        if (!formula_estoque_real || formula_estoque_real.trim() === "") {
+            return await funEstoqueGeral(produto, setor, ent_sai);
+        }
+        
         //Somar
-        fMvtoTransferenciaEnt += await funMvtoTransferenciaEntrada(produto, setor);
+        if (formula_estoque_real.includes("funEstoqueGeral") || formula_estoque_real.includes("funEstoqueAtual")) {
+            fEstoqueGeral += await funEstoqueGeral(produto, setor, ent_sai);
+        }
+
+        if (formula_estoque_real.includes("funAcabEmMont")) {
+            fAcabEmMont += await funAcabEmMont(produto, setor);
+        }
+
+        if (formula_estoque_real.includes("funProdCompra")) {
+            fProdCompra += await funProdCompra(produto, setor);
+        }
+
         //Subtrair
-        fMvtoTransferenciaSai += await funMvtoTransferenciaSai(produto, setor);
-    }
+        if (formula_estoque_real.includes("funProdVenda")) {
+            fProdVenda += await funProdVenda(produto, setor, empresa);
+        }
 
-    if (formula_estoque_real.includes("funAjusteEmpenhoProducao")) {
-        fAjusteEmpenhoProducao += await funAjusteEmpenhoProducao(produto, setor);
-    }
+        if (formula_estoque_real.includes("funProdOrdemServico")) {
+            fProdOrdemServicoAprovada += await funProdOrdemServicoAprovada(produto, setor, empresa);
+        }
 
-    if (formula_estoque_real.includes("funSubEmMont")) {
-        fSubEmMont += await funSubEmMont(produto, setor);
-    }
+        if (formula_estoque_real.includes("funProdOrcamentoVenda")) {
+            fProdOrcamentoVenda += await funProdOrcamentoVenda(produto, setor, empresa);
+        }
 
-    if (formula_estoque_real.includes("funSubEmPed")) {
-        fSubEmPed += await funSubEmPed(produto, setor);
-    }
+        if (formula_estoque_real.includes("funMvtoTransferenciaSai")) {
+            //Somar
+            fMvtoTransferenciaEnt += await funMvtoTransferenciaEntrada(produto, setor);
+            //Subtrair
+            fMvtoTransferenciaSai += await funMvtoTransferenciaSai(produto, setor);
+        }
 
-    //Resultado
-    return fEstoqueGeral + fAcabEmMont + fProdCompra + fMvtoTransferenciaEnt
-        - fMvtoTransferenciaSai - fProdVenda - fProdOrdemServicoAprovada - fProdOrcamentoVenda - fAjusteEmpenhoProducao
-        - fSubEmMont - fSubEmPed;
+        if (formula_estoque_real.includes("funAjusteEmpenhoProducao")) {
+            fAjusteEmpenhoProducao += await funAjusteEmpenhoProducao(produto, setor);
+        }
+
+        if (formula_estoque_real.includes("funSubEmMont")) {
+            fSubEmMont += await funSubEmMont(produto, setor);
+        }
+
+        if (formula_estoque_real.includes("funSubEmPed")) {
+            fSubEmPed += await funSubEmPed(produto, setor);
+        }
+
+        //Resultado
+        return fEstoqueGeral + fAcabEmMont + fProdCompra + fMvtoTransferenciaEnt
+            - fMvtoTransferenciaSai - fProdVenda - fProdOrdemServicoAprovada - fProdOrcamentoVenda - fAjusteEmpenhoProducao
+            - fSubEmMont - fSubEmPed;
+    } catch (erro) {
+        console.error("Erro ao calcular estoque real para produto " + produto + ":", erro);
+        try {
+            return await funEstoqueGeral(produto, setor, ent_sai);
+        } catch (e) {
+            return 0;
+        }
+    }
 }
 
 async function funEstoqueGeral(produto, setor, ent_sai = 'S') {
@@ -369,7 +384,7 @@ async function funProdOrdemServicoAprovada(produto, setor, empresa) {
 async function funProdOrcamentoVenda(produto, setor, empresa) {
     var query = '';
 
-    quer += 'Select Sum((If(PO.QTDE_SEPARADA > (PO.QUANTIDADE - PO.QTDE_MOV), PO.QTDE_SEPARADA, (PO.QUANTIDADE - PO.QTDE_MOV)) * PO.FATOR_QTDE) * If(CO.TIPO = "5", -1, 1)) As TOTAL ' +
+    query += 'Select Sum((If(PO.QTDE_SEPARADA > (PO.QUANTIDADE - PO.QTDE_MOV), PO.QTDE_SEPARADA, (PO.QUANTIDADE - PO.QTDE_MOV)) * PO.FATOR_QTDE) * If(CO.TIPO = "5", -1, 1)) As TOTAL ' +
         ' From ' + process.env.DB_PREFIX + '_principal.cad_orca As CO ' +
         ' Left Outer Join pro_orca As PO On PO.ORCAMENTO = CO.CODIGO ' +
         ' Left Outer Join empresas As E On E.FILIAL = If(CO.FILIAL > 0, CO.FILIAL, ' + empresa + ') ' +

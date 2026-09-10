@@ -18,13 +18,11 @@ const TabelaPrecoCliente = require('../../models/financeiro/tabela_preco_cliente
 const SetorService = require('../../services/compras/setor');
 const ProdSetor = require('../../models/compra/produto_setor');
 
-// Adicione esta nova função no ProdutoService
 module.exports.listWithStock = async function(params) {
-    // Extrai os parâmetros específicos
-    const { setor, ...otherParams } = params;
+    let setor = params.setor || params.setor_id;
     
-    // Primeiro busca os produtos normalmente
-    let produtos = await this.list(otherParams);
+    // Busca os produtos normalmente preservando todos os parâmetros
+    let produtos = await this.list(params);
     
     // Se foi especificado um setor, busca os estoques
     if (setor) {
@@ -49,6 +47,9 @@ module.exports.listWithStock = async function(params) {
         produtos.forEach(p => {
             p.estoque = estoqueMap.get(p.codigo) || 0;
             p.produto_setor = estoques.find(e => e.produto === p.codigo) || null;
+            if (p.estoque_real === "-" || typeof p.estoque_real === 'undefined') {
+                p.estoque_real = p.estoque;
+            }
         });
     }
     
@@ -144,9 +145,12 @@ module.exports.list = async function(params) {
         where.push({ [Op.and]: { codigo: { [Op.in]: ids } } })
     }
 
-    if (typeof params.setor !== 'undefined' && params.setor != '') {
+    let setor = params.setor || params.setor_id;
+    let empresa = params.empresa || params.filial;
+
+    if (typeof setor !== 'undefined' && setor != '') {
         let id = []
-        let setores = await ProdutoSetor.findAll({ where: { setor: params.setor }})
+        let setores = await ProdutoSetor.findAll({ where: { setor: setor }})
 
         for (let i = 0; i < setores.length; i++) {
             id.push(setores[i].dataValues.produto)
@@ -166,9 +170,14 @@ module.exports.list = async function(params) {
         let produto = await AddTabela(produtos[i].dataValues, params)
         produto.unid_prod = await UnidadeProduto.findOne({ where: { produto: produto.codigo } })
         
-		if ((typeof params.setor !== 'undefined' && params.setor != '') &&
-			(typeof params.empresa !== 'undefined' && params.empresa != '')) {
-			produto.estoque_real = await SetorService.getEstoqueReal(produto.codigo, params.setor, params.empresa);
+		if ((typeof setor !== 'undefined' && setor != '') &&
+			(typeof empresa !== 'undefined' && empresa != '')) {
+            try {
+			    produto.estoque_real = await SetorService.getEstoqueReal(produto.codigo, setor, empresa);
+            } catch (errEstoque) {
+                console.error("Erro ao calcular estoque_real para produto " + produto.codigo + ":", errEstoque);
+                produto.estoque_real = "-";
+            }
 		} else {
 			produto.estoque_real = "-";
 		}
@@ -195,6 +204,17 @@ module.exports.details = async function(params) {
 			produto.ult_compra = await UltimaCompra(produto.codigo)
 			produto.estoque = await SetorEstoque(produto.codigo)
 			produto.unidades = await UnidadeProduto.findAll({ where: { produto: produto.codigo } })
+
+			let setor = params.setor || params.setor_id;
+			let empresa = params.empresa || params.filial;
+			if ((typeof setor !== 'undefined' && setor != '') &&
+				(typeof empresa !== 'undefined' && empresa != '')) {
+				try {
+					produto.estoque_real = await SetorService.getEstoqueReal(produto.codigo, setor, empresa);
+				} catch (e) {
+					produto.estoque_real = "-";
+				}
+			}
 		}
 		
 		return produto
