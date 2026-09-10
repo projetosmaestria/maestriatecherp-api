@@ -180,6 +180,17 @@ const Colaborador = database.define('cad_vend', {
         allowNull: true,
         field: 'DEPARTAMENTO_ID'
     },
+    pag_inicial: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'PAG_INICIAL'
+    },
+    pag_unica: {
+        type: Sequelize.TINYINT,
+        allowNull: true,
+        defaultValue: 0,
+        field: 'PAG_UNICA'
+    },
     observacoes: {
         type: Sequelize.STRING,
         allowNull: false,

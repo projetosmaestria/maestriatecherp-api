@@ -5,6 +5,8 @@ const Colaborador = require('../models/vendas/colaborador');
 const { createHash } = require('crypto');
 const fetch = require('node-fetch');
 
+const PagIniUsuario = require('../models/geral/pag_ini_usuario');
+
 module.exports.auth = async function(req, res) {
     let usuario = null
 
@@ -32,14 +34,29 @@ module.exports.auth = async function(req, res) {
 
     if (usuario) {
         delete usuario.senha
+        let url_inicial = null;
+        let permissao_inicial = null;
+        let descricao_inicial = null;
+        
+        if (usuario.pag_inicial) {
+            let pag = await PagIniUsuario.findOne({where: { codigo: usuario.pag_inicial }});
+            if (pag) {
+                url_inicial = pag.url;
+                permissao_inicial = pag.permissao;
+                descricao_inicial = pag.descricao;
+            }
+        }
+        usuario.dataValues.url_inicial = url_inicial;
+        usuario.dataValues.permissao_inicial = permissao_inicial;
+        usuario.dataValues.descricao_inicial = descricao_inicial;
+
         const token = jwt.sign(usuario.dataValues, process.env.SECRET, {
             //expiresIn: 300 // expires in 5min
         })
-        return res.json({ auth: true, token: token, usuario: usuario });
+        return res.json({ auth: true, token: token, usuario: usuario.dataValues });
     }
 
     return res.json({ auth: false, mensagem: 'Login inválido!' });
-    //res.status(401).json({ message: 'Login inválido!' });
 }
 
 module.exports.validaSenha = senha => {
