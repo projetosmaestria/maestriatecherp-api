@@ -239,36 +239,54 @@ module.exports.foto_upload = async (req, res) => {
 
 module.exports.upload_fotos = async (req, res) => {
 	try {
+		console.log("=== INICIANDO UPLOAD DE FOTO (upload_fotos) ===");
 		const form = new formidable.IncomingForm();
 
 		form.parse(req, function (error, fields, files) {
 			if (error) {
+				console.log(">>> ERRO: Falha ao fazer o parse do FormData:", error);
 				return res.status(500).json({ error: "Erro no processamento do upload." });
 			}
+			
+			console.log(">>> FormData parseado com sucesso. Lendo arquivos...");
 
 			// Pega o arquivo enviado independentemente do nome do campo (file, foto, arquivo, etc)
 			const file = files.file || files.foto || files.arquivo || Object.values(files)[0];
 			
 			if (!file) {
+				console.log(">>> ERRO: Nenhum arquivo foi detectado dentro da requisição.");
 				return res.status(400).json({ error: "Nenhum arquivo enviado no FormData." });
 			}
 
 			const filepath = file.filepath;
 			const filename = file.originalFilename;
 			
+			console.log(">>> Arquivo recebido com sucesso. Nome original:", filename);
+			console.log(">>> Salvo temporariamente pelo Node em:", filepath);
+			
 			const diretorioFotos = getDiretorioFotos();
 			const pathDestino = path.join(diretorioFotos, filename);
 			
-			fs.rename(filepath, pathDestino, function (err) {
+			console.log(">>> Diretório destino recuperado do .env:", diretorioFotos);
+			console.log(">>> Copiando arquivo físico para o caminho final:", pathDestino);
+			
+			fs.copyFile(filepath, pathDestino, function (err) {
 				if (err) {
+					console.log(">>> ERRO CRÍTICO ao mover arquivo da pasta temporária para o destino final:", err);
 					return res.status(500).json({ error: "Erro ao salvar o arquivo no diretório." });
 				}
+				
+				fs.unlink(filepath, (err) => {
+					if (err) console.log(">>> Aviso: Não conseguiu apagar arquivo temp:", filepath);
+				});
 
+				console.log(">>> SUCESSO! O Arquivo foi gravado em:", pathDestino);
+				console.log("=== UPLOAD CONCLUÍDO COM ÊXITO ===");
 				res.json({ message: "Upload concluído", filename: filename, caminho: pathDestino });
 			});
 		});
 	} catch (erro) {
-		console.error("Erro no upload generico:", erro);
+		console.error(">>> ERRO FATAL na função upload_fotos:", erro);
 		res.status(500).send(erro);
 	}
 }
