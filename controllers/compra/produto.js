@@ -149,18 +149,21 @@ function getDiretorioFotos() {
 	const appDir = path.dirname(require.main.filename);
 	
 	const caminhosParaTestar = [
-		path.resolve(appDir, '../arquivos/xkey-fotos'), // Retorna para /home/casasmix/arquivos
-		'/home/casasmix/arquivos/xkey-fotos', // Caminho absoluto cPanel
-		'/arquivos/xkey-fotos', // Absoluto na raiz /
-		path.resolve(appDir, '../../arquivos/xkey-fotos') // Dois niveis acima
+		'/arquivos/xkey-fotos', // Absoluto na raiz do servidor /
+		path.resolve(appDir, '../../../arquivos/xkey-fotos'), // Dois niveis acima (fallback de desenvolvimento)
+		path.resolve(appDir, '../arquivos/xkey-fotos') // Um nivel acima (fallback alternativo)
 	];
 
+	console.log("=== INICIO BUSCA DE DIRETORIO DE FOTOS ===");
 	for (let caminho of caminhosParaTestar) {
+		console.log("Testando existencia do diretorio:", caminho);
 		if (fs.existsSync(caminho)) {
+			console.log(">>> Diretorio ENCONTRADO:", caminho);
 			return caminho;
 		}
 	}
 	
+	console.log("Nenhum diretorio encontrado! Usando fallback:", caminhosParaTestar[0]);
 	// Fallback para o default se não encontrar a pasta
 	return caminhosParaTestar[0];
 }
@@ -174,17 +177,28 @@ module.exports.foto_download = async (req, res) => {
 		let fileToLoad = null;
 
 		if (foto != null && foto.dataValues && foto.dataValues.descricao) {
+			console.log(">>> Foto encontrada no DB, nome:", foto.dataValues.descricao);
 			const caminhoArquivo = path.join(diretorioFotos, foto.dataValues.descricao);
 			const caminhoAbsoluto = path.join('/arquivos/xkey-fotos', foto.dataValues.descricao);
 
+			console.log("Tentando ler arquivo em:", caminhoArquivo);
+			console.log("Tentando ler arquivo absoluto em:", caminhoAbsoluto);
+
 			if (fs.existsSync(caminhoArquivo)) {
+				console.log(">>> Arquivo fisico lido no diretorioFotos:", caminhoArquivo);
 				fileToLoad = fs.readFileSync(caminhoArquivo);
 			} else if (fs.existsSync(caminhoAbsoluto)) {
+				console.log(">>> Arquivo fisico lido no absoluto:", caminhoAbsoluto);
 				fileToLoad = fs.readFileSync(caminhoAbsoluto);
+			} else {
+				console.log(">>> ERRO: Arquivo nao existe em nenhum dos dois caminhos listados acima.");
 			}
+		} else {
+			console.log(">>> ERRO: Foto nao retornou do banco de dados (findOne resultou vazio).");
 		}
 
 		if (!fileToLoad) {
+			console.log(">>> Carregando no_image.jpg como fallback.");
 			fileToLoad = fs.readFileSync(path.join(appDir, 'no_image.jpg'));
 		}
 		
