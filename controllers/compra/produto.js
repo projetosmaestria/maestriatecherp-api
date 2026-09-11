@@ -176,10 +176,10 @@ module.exports.foto_download = async (req, res) => {
 
 		let fileToLoad = null;
 
-		if (foto != null && foto.dataValues && foto.dataValues.descricao) {
-			console.log(">>> Foto encontrada no DB, nome:", foto.dataValues.descricao);
-			const caminhoArquivo = path.join(diretorioFotos, foto.dataValues.descricao);
-			const caminhoAbsoluto = path.join('/arquivos/xkey-fotos', foto.dataValues.descricao);
+		if (foto != null && foto.dataValues && foto.dataValues.foto) {
+			console.log(">>> Foto encontrada no DB, nome:", foto.dataValues.foto);
+			const caminhoArquivo = path.join(diretorioFotos, foto.dataValues.foto);
+			const caminhoAbsoluto = path.join('/arquivos/xkey-fotos', foto.dataValues.foto);
 
 			console.log("Tentando ler arquivo em:", caminhoArquivo);
 			console.log("Tentando ler arquivo absoluto em:", caminhoAbsoluto);
@@ -194,7 +194,7 @@ module.exports.foto_download = async (req, res) => {
 				console.log(">>> ERRO: Arquivo nao existe em nenhum dos dois caminhos listados acima.");
 			}
 		} else {
-			console.log(">>> ERRO: Foto nao retornou do banco de dados (findOne resultou vazio).");
+			console.log(">>> ERRO: Foto nao retornou do banco de dados (findOne resultou vazio ou coluna foto em branco).");
 		}
 
 		if (!fileToLoad) {
