@@ -43,4 +43,9 @@ router.get('/get_by_codbarras/:id', verificarjwt, (req, res) => {
 	produto.read_by_codbarras(req, res);
 });
 
+/* POST upload de fotos */
+router.post('/upload_fotos', verificarjwt, (req, res) => {
+	produto.upload_fotos(req, res);
+});
+
 module.exports = router;

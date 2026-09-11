@@ -139,33 +139,16 @@ module.exports.delete = async function(req, res) {
 }
 
 function getDiretorioFotos() {
-	// =========================================================================
-	// OPÇÃO WINDOWS (Descomente uma das linhas abaixo quando rodar no Windows):
-	// return "C:/SistemaXkey/IMAGENSPRODUTOS/";
-	// return "D:/SISTEMAXKEY/IMAGENSPRODUTOS/";
-	// return (process.env.PASTA_SAX ? path.join(process.env.PASTA_SAX, 'IMAGENSPRODUTOS') : "C:/SistemaXkey/IMAGENSPRODUTOS/");
-	// =========================================================================
-
-	const appDir = path.dirname(require.main.filename);
-	
-	const caminhosParaTestar = [
-		'/arquivos/xkey-fotos', // Absoluto na raiz do servidor /
-		path.resolve(appDir, '../../../arquivos/xkey-fotos'), // Dois niveis acima (fallback de desenvolvimento)
-		path.resolve(appDir, '../arquivos/xkey-fotos') // Um nivel acima (fallback alternativo)
-	];
-
-	console.log("=== INICIO BUSCA DE DIRETORIO DE FOTOS ===");
-	for (let caminho of caminhosParaTestar) {
-		console.log("Testando existencia do diretorio:", caminho);
-		if (fs.existsSync(caminho)) {
-			console.log(">>> Diretorio ENCONTRADO:", caminho);
-			return caminho;
-		}
+	if (!process.env.CAMINHO_FOTOS) {
+		console.log(">>> AVISO: A variável CAMINHO_FOTOS não está definida no arquivo .env");
+		return '';
 	}
 	
-	console.log("Nenhum diretorio encontrado! Usando fallback:", caminhosParaTestar[0]);
-	// Fallback para o default se não encontrar a pasta
-	return caminhosParaTestar[0];
+	const appDir = path.dirname(require.main.filename);
+	// O path.resolve funciona para os dois casos:
+	// Se tiver no .env um caminho absoluto (ex: /arquivos/...) ele usa exatamente o caminho absoluto.
+	// Se tiver no .env um caminho relativo (ex: ../../../arquivos/...) ele calcula certinho saindo da pasta da API.
+	return path.resolve(appDir, process.env.CAMINHO_FOTOS);
 }
 
 module.exports.foto_download = async (req, res) => {
@@ -179,20 +162,15 @@ module.exports.foto_download = async (req, res) => {
 		if (foto != null && foto.dataValues && foto.dataValues.foto) {
 			const fotoNome = Buffer.isBuffer(foto.dataValues.foto) ? foto.dataValues.foto.toString('utf8') : foto.dataValues.foto;
 			console.log(">>> Foto encontrada no DB, nome:", fotoNome);
+			
 			const caminhoArquivo = path.join(diretorioFotos, fotoNome);
-			const caminhoAbsoluto = path.join('/arquivos/xkey-fotos', fotoNome);
-
 			console.log("Tentando ler arquivo em:", caminhoArquivo);
-			console.log("Tentando ler arquivo absoluto em:", caminhoAbsoluto);
 
 			if (fs.existsSync(caminhoArquivo)) {
 				console.log(">>> Arquivo fisico lido no diretorioFotos:", caminhoArquivo);
 				fileToLoad = fs.readFileSync(caminhoArquivo);
-			} else if (fs.existsSync(caminhoAbsoluto)) {
-				console.log(">>> Arquivo fisico lido no absoluto:", caminhoAbsoluto);
-				fileToLoad = fs.readFileSync(caminhoAbsoluto);
 			} else {
-				console.log(">>> ERRO: Arquivo nao existe em nenhum dos dois caminhos listados acima.");
+				console.log(">>> ERRO: Arquivo nao existe no caminho fornecido pelo .env");
 			}
 		} else {
 			console.log(">>> ERRO: Foto nao retornou do banco de dados (findOne resultou vazio ou coluna foto em branco).");
@@ -255,6 +233,42 @@ module.exports.foto_upload = async (req, res) => {
 			});
 		}
 	} catch (erro) {
+		res.status(500).send(erro);
+	}
+}
+
+module.exports.upload_fotos = async (req, res) => {
+	try {
+		const form = new formidable.IncomingForm();
+
+		form.parse(req, function (error, fields, files) {
+			if (error) {
+				return res.status(500).json({ error: "Erro no processamento do upload." });
+			}
+
+			// Pega o arquivo enviado independentemente do nome do campo (file, foto, arquivo, etc)
+			const file = files.file || files.foto || files.arquivo || Object.values(files)[0];
+			
+			if (!file) {
+				return res.status(400).json({ error: "Nenhum arquivo enviado no FormData." });
+			}
+
+			const filepath = file.filepath;
+			const filename = file.originalFilename;
+			
+			const diretorioFotos = getDiretorioFotos();
+			const pathDestino = path.join(diretorioFotos, filename);
+			
+			fs.rename(filepath, pathDestino, function (err) {
+				if (err) {
+					return res.status(500).json({ error: "Erro ao salvar o arquivo no diretório." });
+				}
+
+				res.json({ message: "Upload concluído", filename: filename, caminho: pathDestino });
+			});
+		});
+	} catch (erro) {
+		console.error("Erro no upload generico:", erro);
 		res.status(500).send(erro);
 	}
 }
