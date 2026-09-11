@@ -147,17 +147,22 @@ function getDiretorioFotos() {
 	// =========================================================================
 
 	const appDir = path.dirname(require.main.filename);
-	// Sair de api_saxweb (..), sair de root (..) e entrar em /arquivos/xkey-fotos
-	const caminhoRelativo = path.resolve(appDir, '../../arquivos/xkey-fotos');
-	const caminhoAbsoluto = '/arquivos/xkey-fotos';
+	
+	const caminhosParaTestar = [
+		path.resolve(appDir, '../arquivos/xkey-fotos'), // Retorna para /home/casasmix/arquivos
+		'/home/casasmix/arquivos/xkey-fotos', // Caminho absoluto cPanel
+		'/arquivos/xkey-fotos', // Absoluto na raiz /
+		path.resolve(appDir, '../../arquivos/xkey-fotos') // Dois niveis acima
+	];
 
-	if (fs.existsSync(caminhoRelativo)) {
-		return caminhoRelativo;
+	for (let caminho of caminhosParaTestar) {
+		if (fs.existsSync(caminho)) {
+			return caminho;
+		}
 	}
-	if (fs.existsSync(caminhoAbsoluto)) {
-		return caminhoAbsoluto;
-	}
-	return caminhoRelativo;
+	
+	// Fallback para o default se não encontrar a pasta
+	return caminhosParaTestar[0];
 }
 
 module.exports.foto_download = async (req, res) => {
