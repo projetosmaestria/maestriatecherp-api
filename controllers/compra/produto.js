@@ -177,9 +177,10 @@ module.exports.foto_download = async (req, res) => {
 		let fileToLoad = null;
 
 		if (foto != null && foto.dataValues && foto.dataValues.foto) {
-			console.log(">>> Foto encontrada no DB, nome:", foto.dataValues.foto);
-			const caminhoArquivo = path.join(diretorioFotos, foto.dataValues.foto);
-			const caminhoAbsoluto = path.join('/arquivos/xkey-fotos', foto.dataValues.foto);
+			const fotoNome = Buffer.isBuffer(foto.dataValues.foto) ? foto.dataValues.foto.toString('utf8') : foto.dataValues.foto;
+			console.log(">>> Foto encontrada no DB, nome:", fotoNome);
+			const caminhoArquivo = path.join(diretorioFotos, fotoNome);
+			const caminhoAbsoluto = path.join('/arquivos/xkey-fotos', fotoNome);
 
 			console.log("Tentando ler arquivo em:", caminhoArquivo);
 			console.log("Tentando ler arquivo absoluto em:", caminhoAbsoluto);
