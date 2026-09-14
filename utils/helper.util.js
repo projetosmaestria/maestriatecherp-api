@@ -148,11 +148,6 @@ async function verificarPermissao(permissao, userId) {
 			colaborador: userId,
 		}
 	});
-	
-	console.log(`=== VERIFICAÇÃO DE PERMISSÃO ===`);
-	console.log(`Permissão requisitada: ${permissao}`);
-	console.log(`Usuário ID: ${userId}`);
-	console.log(`Resultado da busca no banco:`, perm ? perm.toJSON() : 'Nulo (Sem permissão)');
 
 	if (perm != null) {
 		return true;

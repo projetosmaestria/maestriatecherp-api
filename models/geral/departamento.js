@@ -14,6 +14,12 @@ const Departamento = database.define('departamento', {
         allowNull: false,
         defaultValue: '',
         field: 'DESCRICAO'
+    },
+    ativo: {
+        type: Sequelize.TINYINT,
+        allowNull: false,
+        defaultValue: -1,
+        field: 'ATIVO'
     }
 }, {
     timestamps: false,

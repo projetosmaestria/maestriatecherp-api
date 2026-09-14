@@ -474,3 +474,181 @@ module.exports.controlePedidos = async function(req, res) {
 		res.status(500).send({erro})
 	}
 }
+
+module.exports.dashboard = async function(req, res) {
+	try {
+		const Pedido = require('../../models/vendas/pedido');
+		const PedidoItem = require('../../models/vendas/pedido_item');
+		const Op = require('sequelize').Op;
+		const Sequelize = require('sequelize');
+
+		const { vendedor, filial, data_inicial, data_final, mes, ano } = req.query;
+
+		let whereClause = {
+			situacao: { [Op.notIn]: ['EA', 'CA', 'RE'] }
+		};
+
+		if (vendedor && vendedor !== '-1') {
+			const arrayVendedores = String(vendedor).split(',').map(v => parseInt(helper.verificarDecodificarPk(v.trim()), 10)).filter(v => !isNaN(v));
+			if (arrayVendedores.length === 1) {
+				whereClause.vendedor_id = arrayVendedores[0];
+			} else if (arrayVendedores.length > 1) {
+				whereClause.vendedor_id = { [Op.in]: arrayVendedores };
+			}
+		} else if (vendedor === '-1') {
+			whereClause.vendedor_id = -1;
+		}
+
+		if (filial) {
+			const arrayFiliais = String(filial).split(',').map(f => parseInt(f.trim(), 10)).filter(f => !isNaN(f));
+			if (arrayFiliais.length === 1) {
+				whereClause.filial = arrayFiliais[0];
+			} else if (arrayFiliais.length > 1) {
+				whereClause.filial = { [Op.in]: arrayFiliais };
+			}
+		}
+
+		let dtGte = data_inicial;
+		let dtLt = null;
+
+		if (mes && ano) {
+			const m = parseInt(mes, 10);
+			const a = parseInt(ano, 10);
+			dtGte = `${a}-${String(m).padStart(2, '0')}-01`;
+			const nextM = m === 12 ? 1 : m + 1;
+			const nextA = m === 12 ? a + 1 : a;
+			dtLt = `${nextA}-${String(nextM).padStart(2, '0')}-01`;
+		} else if (data_inicial && data_final) {
+			dtGte = data_inicial;
+			if (data_final.endsWith('-01')) {
+				dtLt = data_final;
+			} else {
+				const dFim = new Date(data_final + 'T00:00:00');
+				dFim.setDate(dFim.getDate() + 1);
+				const y = dFim.getFullYear();
+				const m = String(dFim.getMonth() + 1).padStart(2, '0');
+				const d = String(dFim.getDate()).padStart(2, '0');
+				dtLt = `${y}-${m}-${d}`;
+			}
+		} else if (data_inicial) {
+			dtGte = data_inicial;
+		} else if (data_final) {
+			dtLt = data_final;
+		}
+
+		if (dtGte && dtLt) {
+			whereClause.data_cadastro = {
+				[Op.gte]: dtGte,
+				[Op.lt]: dtLt
+			};
+		} else if (dtGte) {
+			whereClause.data_cadastro = { [Op.gte]: dtGte };
+		} else if (dtLt) {
+			whereClause.data_cadastro = { [Op.lt]: dtLt };
+		}
+
+		const result = await Pedido.findOne({
+			where: whereClause,
+			attributes: [
+				[Sequelize.fn('COUNT', Sequelize.col('CODIGO')), 'total_pedidos'],
+				[Sequelize.fn('SUM', Sequelize.col('TOTAL_GERAL')), 'total_geral'],
+				[Sequelize.fn('SUM', Sequelize.col('TOTAL_GERAL')), 'valor_total']
+			],
+			raw: true
+		});
+
+		const total_pedidos = result && result.total_pedidos ? parseInt(result.total_pedidos, 10) : 0;
+		const total_geral = result && result.total_geral ? parseFloat(result.total_geral) : 0;
+
+		let produtos_vendidos = 0;
+		let positivacao = 0;
+		let vendedoresArray = [];
+
+		if (total_pedidos > 0) {
+			const pedidos = await Pedido.findAll({
+				where: whereClause,
+				attributes: ['codigo', 'vendedor_id', 'cliente_id', 'total_geral'],
+				raw: true
+			});
+
+			const arrayCodigosPedidos = [];
+			const pedidoParaVendedor = {};
+			const vendedoresMap = {};
+
+			pedidos.forEach(p => {
+				if (p.codigo != null) {
+					arrayCodigosPedidos.push(p.codigo);
+					const vId = p.vendedor_id ? String(p.vendedor_id) : '0';
+					pedidoParaVendedor[p.codigo] = vId;
+
+					if (!vendedoresMap[vId]) {
+						vendedoresMap[vId] = {
+							vendedor_id: p.vendedor_id,
+							vendas: 0,
+							total_geral: 0,
+							clientesSet: new Set(),
+							produtos_vendidos: 0,
+							produtosSet: new Set()
+						};
+					}
+
+					vendedoresMap[vId].vendas += 1;
+					vendedoresMap[vId].total_geral += parseFloat(p.total_geral || 0);
+					if (p.cliente_id) {
+						vendedoresMap[vId].clientesSet.add(p.cliente_id);
+					}
+				}
+			});
+
+			if (arrayCodigosPedidos.length > 0) {
+				const itens = await PedidoItem.findAll({
+					where: {
+						orcamento: { [Op.in]: arrayCodigosPedidos }
+					},
+					attributes: ['orcamento', 'produto'],
+					raw: true
+				});
+
+				produtos_vendidos = itens.length;
+				const produtosGlobalSet = new Set();
+
+				itens.forEach(item => {
+					if (item.produto != null) {
+						produtosGlobalSet.add(item.produto);
+					}
+
+					const vId = pedidoParaVendedor[item.orcamento];
+					if (vId && vendedoresMap[vId]) {
+						vendedoresMap[vId].produtos_vendidos += 1;
+						if (item.produto != null) {
+							vendedoresMap[vId].produtosSet.add(item.produto);
+						}
+					}
+				});
+
+				positivacao = produtosGlobalSet.size;
+			}
+
+			vendedoresArray = Object.values(vendedoresMap).map(v => ({
+				vendedor_id: v.vendedor_id,
+				vendas: v.vendas,
+				total_geral: v.total_geral,
+				clientes: v.clientesSet.size,
+				produtos_vendidos: v.produtos_vendidos,
+				positivacao: v.produtosSet.size
+			}));
+		}
+
+		res.json({ 
+			total_pedidos: total_pedidos, 
+			total_geral: total_geral,
+			valor_total: total_geral,
+			produtos_vendidos: produtos_vendidos,
+			positivacao: positivacao,
+			vendedores: vendedoresArray
+		});
+	} catch (error) {
+		console.error("Erro no dashboard de pedidos:", error);
+		res.status(500).json({ error: error.message });
+	}
+}

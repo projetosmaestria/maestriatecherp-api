@@ -3,8 +3,14 @@ const Departamento = require('../../models/geral/departamento');
 
 module.exports.index = async function(req, res) {
 	try {
+        let whereClause = {};
+        if (req.query.ativo) {
+            whereClause.ativo = req.query.ativo;
+        }
+
 		const departamentos = await Departamento.findAll({
-            attributes: ['id', 'descricao'],
+            attributes: ['id', 'descricao', 'ativo'],
+            where: whereClause,
             order: [['descricao', 'ASC']]
         });
 		res.json({ total: departamentos.length, data: departamentos });

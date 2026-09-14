@@ -144,6 +144,21 @@ module.exports.index = async function (req, res) {
         return res.json({ total: faturamentosResumo.length, data: faturamentosResumo });
     }
 
+    // Agrupa o faturamento por dia diretamente no banco de dados para a evolução diária do mês selecionado
+    if (req.query.resumo_diario === "S") {
+        const faturamentosDiario = await Faturamento.findAll({
+            attributes: [
+                [Sequelize.fn("DATE_FORMAT", Sequelize.col("DATA_SAIDA_ENTRADA"), "%Y-%m-%d"), "dia"],
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf"]
+            ],
+            where: where,
+            group: [Sequelize.fn("DATE_FORMAT", Sequelize.col("DATA_SAIDA_ENTRADA"), "%Y-%m-%d")],
+            order: [[Sequelize.fn("DATE_FORMAT", Sequelize.col("DATA_SAIDA_ENTRADA"), "%Y-%m-%d"), "ASC"]],
+            raw: true
+        });
+        return res.json({ total: faturamentosDiario.length, data: faturamentosDiario });
+    }
+
     // Agrupa o faturamento por vendedor diretamente no banco de dados para os dashboards
     if (req.query.resumo_vendedor === "S") {
         const faturamentosVendedor = await Faturamento.findAll({

@@ -13,6 +13,11 @@ router.get('/controlePedidos', verificarjwt, (req, res) => {
 	pedido.controlePedidos(req, res);
 });
 
+/* GET dashboard pedidos */
+router.get('/dashboard', verificarjwt, (req, res) => {
+	pedido.dashboard(req, res);
+});
+
 /* GET produtosCliente  */
 router.get('/produtoscliente', verificarjwt, (req, res) => {
 	pedido.produtosCliente(req, res);

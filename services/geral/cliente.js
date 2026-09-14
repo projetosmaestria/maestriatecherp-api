@@ -159,6 +159,12 @@ module.exports.list = async function(params) {
 		if (vendedorIdStr && vendedorIdStr !== userIdStr) {
 			where.push({ vendedor: vendedorId });
 		}
+		if (params.vendedores && params.vendedores !== '-1') {
+			const arrayVendedores = params.vendedores.split(',').map(v => parseInt(helper.verificarDecodificarPk(v.trim()), 10)).filter(v => !isNaN(v));
+			if (arrayVendedores.length > 0) {
+				where.push({ vendedor: { [Op.in]: arrayVendedores } });
+			}
+		}
 	} else {
 		// Se for vendedor comum, valida permissão e restringe aos clientes vinculados ao seu ID
 		const canView = await helper.verificarPermissao('001.01', params.user.id);
