@@ -37,6 +37,7 @@ module.exports.verificar = async function (req, res) {
     }
     
     const temPermissao = await helper.verificarPermissao(codigoPermissao, req.userId);
+
     if (!temPermissao) {
         return res.status(403).json({ 
             message: `Você não tem permissão para acessar este dashboard.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Dashboards &gt; ${nomeDashboard}</small>` 
