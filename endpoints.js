@@ -116,6 +116,7 @@ module.exports = function (app) {
     app.use('/operacoes', require('./routes/ppcp/operacoes.js'));
     app.use('/itemoperacao', require('./routes/ppcp/itemoperacao.js'));
     app.use('/ordens_producao', require('./routes/ppcp/ordens_producao.js'));
+    app.use('/motivo_perda', require('./routes/ppcp/motivo_perda.js'));
 
     // enderecamento
     app.use('/enderecamento', require('./routes/enderecamento/enderecamento'));

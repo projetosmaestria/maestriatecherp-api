@@ -18,6 +18,11 @@ router.post('/apontamento_lote', verificarjwt, (req, res) => {
     operacoes.apontamentoLote(req, res);
 });
 
+/* GET engenharia do produto com estoques por setor */
+router.get('/engenharia/:id', verificarjwt, (req, res) => {
+    operacoes.engenhariaProduto(req, res);
+});
+
 /* GET operacoes por ID */
 router.get('/:id', verificarjwt, (req, res) => {
     operacoes.read(req, res);
