@@ -126,8 +126,9 @@ module.exports.gerarOrdemProducao = async function(req, res) {
             }
 
             // Insere na tabela producoes
+            const pad = (n) => String(n).padStart(2, '0');
             const dataAtual = new Date();
-            const dataFormatada = dataAtual.toISOString().slice(0, 19).replace('T', ' ');
+            const dataFormatada = `${dataAtual.getFullYear()}-${pad(dataAtual.getMonth() + 1)}-${pad(dataAtual.getDate())} ${pad(dataAtual.getHours())}:${pad(dataAtual.getMinutes())}:${pad(dataAtual.getSeconds())}`;
             const previsaoPadrao = '1899-12-30 00:00:00';
             const terminoPadrao = '0000-00-00 00:00:00';
 
@@ -288,6 +289,12 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                             if (!isNaN(dataPrevisaoOp.getTime())) {
                                 correnteInicio = new Date(dataPrevisaoOp);
                             }
+                        } else if (config.data_inicio) {
+                            dataInicioOp = new Date(config.data_inicio.replace('T', ' '));
+                            const duracaoLoteMinutos = parseTimeToMinutes(tempoPrev) * qtd;
+                            correnteInicio = new Date(dataInicioOp);
+                            correnteInicio.setMinutes(correnteInicio.getMinutes() + duracaoLoteMinutos);
+                            dataPrevisaoOp = new Date(correnteInicio);
                         } else {
                             const duracaoLoteMinutos = parseTimeToMinutes(tempoPrev) * qtd;
                             dataInicioOp = new Date(correnteInicio);

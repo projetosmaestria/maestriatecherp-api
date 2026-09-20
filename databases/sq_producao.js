@@ -8,6 +8,7 @@ const sequelize = new Sequelize(
         logging: false,
         host: process.env.DB_HOST,
         port: process.env.DB_PORT,
+        timezone: '-03:00',
         define: {
             timestamps: false,
             freezeTableName: true

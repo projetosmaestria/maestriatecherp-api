@@ -387,6 +387,16 @@ module.exports.painel = async function (req, res) {
 
             function parseValidDate(val) {
                 if (!val) return null;
+                if (val instanceof Date) {
+                    return isNaN(val.getTime()) ? null : val;
+                }
+                if (typeof val === 'string') {
+                    const str = val.trim();
+                    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(str)) {
+                        const d = new Date(str.replace(' ', 'T'));
+                        return isNaN(d.getTime()) ? null : d;
+                    }
+                }
                 const d = new Date(val);
                 return isNaN(d.getTime()) ? null : d;
             }
@@ -490,7 +500,7 @@ module.exports.painel = async function (req, res) {
 module.exports.apontamentoLote = async function (req, res) {
     try {
         const dbProducao = require('../../databases/sq_producao');
-        const { ids, tipo, observacao, maquinaId, maquinasPorOp, perdasPorOp } = req.body;
+        const { ids, tipo, observacao, maquinaId, maquinasPorOp, perdasPorOp, perdasEngenharia, retalhosEngenharia } = req.body;
 
         if (!ids || !Array.isArray(ids) || ids.length === 0) {
             return res.status(400).json({ success: false, message: 'Nenhuma operação selecionada.' });
@@ -647,25 +657,17 @@ module.exports.apontamentoLote = async function (req, res) {
             }
         }
 
-        // Se for conclusão (FIM) e houver perdas apontadas por operação
-        if (tipo === 'FIM' && perdasPorOp && typeof perdasPorOp === 'object') {
-            for (const opId of idsDecodificados) {
-                const encId = helper.verificarCodificarPk(opId);
-                const perdaInfo = perdasPorOp[opId] || perdasPorOp[encId];
-                if (!perdaInfo) continue;
+        // Se for conclusão (FIM) e houver perdas da engenharia apontadas
+        if (tipo === 'FIM') {
+            if (perdasEngenharia && Array.isArray(perdasEngenharia) && perdasEngenharia.length > 0) {
+                for (const perdaItem of perdasEngenharia) {
+                    const decOpId = helper.verificarDecodificarPk(perdaItem.opId);
+                    const produtoPerda = parseInt(perdaItem.produtoPerda);
+                    const qtdPerdida = parseFloat(perdaItem.quantidade) || 0;
+                    const codMotivo = parseInt(perdaItem.motivoId);
 
-                let codMotivo = null;
-                let qtdPerdida = 1;
+                    if (!decOpId || !produtoPerda || qtdPerdida <= 0 || !codMotivo) continue;
 
-                if (typeof perdaInfo === 'object') {
-                    codMotivo = perdaInfo.motivoId ? parseInt(perdaInfo.motivoId) : null;
-                    if (perdaInfo.quantidade) qtdPerdida = parseFloat(perdaInfo.quantidade) || 1;
-                } else if (perdaInfo !== '' && perdaInfo !== null) {
-                    codMotivo = parseInt(perdaInfo);
-                }
-
-                if (codMotivo && !isNaN(codMotivo) && codMotivo > 0) {
-                    // Busca descrição do motivo
                     let descMotivo = '';
                     try {
                         const [mRow] = await dbProducao.query(
@@ -677,9 +679,8 @@ module.exports.apontamentoLote = async function (req, res) {
                         }
                     } catch (eM) {}
 
-                    // Busca dados da operação e da produção vinculada
                     let producaoNum = 0;
-                    let produtoCod = 0;
+                    let produtoOriginal = 0;
                     let loteProducao = null;
                     let codBarrasOp = '';
                     let codOperacao = 0;
@@ -690,97 +691,268 @@ module.exports.apontamentoLote = async function (req, res) {
                              FROM operacao_producao op
                              LEFT JOIN producoes p ON p.CODIGO = op.PRODUCAO
                              WHERE op.ID = ? LIMIT 1`,
-                            { replacements: [opId] }
+                            { replacements: [decOpId] }
                         );
                         if (opRowPerda && opRowPerda.length > 0) {
                             const pItem = opRowPerda[0];
                             producaoNum = pItem.PRODUCAO || 0;
-                            produtoCod = pItem.PRODUTO || 0;
+                            produtoOriginal = pItem.PRODUTO || 0;
                             loteProducao = pItem.LOTE || null;
                             codBarrasOp = pItem.COD_BARRAS || '';
                             codOperacao = pItem.OPERACAO || 0;
                         }
                     } catch (eOpData) {}
 
-                    // Insere registro na tabela apon_perda
                     if (producaoNum > 0) {
                         try {
-                            // Garante existência da tabela apon_perda
-                            await dbProducao.query(`
-                                CREATE TABLE IF NOT EXISTS apon_perda (
-                                  ITEM int(11) NOT NULL DEFAULT '0',
-                                  PRODUCAO int(11) NOT NULL DEFAULT '0' COMMENT 'produção',
-                                  PRODUTO_ORIGINAL int(11) NOT NULL DEFAULT '0' COMMENT 'produto que gerou a perda',
-                                  PRODUTO_PERDA int(11) NOT NULL DEFAULT '0' COMMENT 'Produto da perda',
-                                  QTDE double DEFAULT '0' COMMENT 'Quantidade perdida',
-                                  LOTE varchar(255) DEFAULT NULL COMMENT 'Lote de produção',
-                                  MOTIVO int(11) DEFAULT NULL,
-                                  PRIMARY KEY (PRODUCAO, ITEM)
-                                ) ENGINE=InnoDB DEFAULT CHARSET=latin1;
-                            `);
-
-                            // Calcula o próximo ITEM sequencial para a PRODUÇÃO
                             const [itemRows] = await dbProducao.query(
                                 `SELECT COALESCE(MAX(ITEM), 0) + 1 AS PROX_ITEM FROM apon_perda WHERE PRODUCAO = ?`,
                                 { replacements: [producaoNum] }
                             );
                             const proxItem = (itemRows && itemRows.length > 0 && itemRows[0].PROX_ITEM) ? parseInt(itemRows[0].PROX_ITEM) : 1;
 
-                            // Insere a perda: produto_original e produto_perda são os mesmos, motivo = NULL
                             await dbProducao.query(
                                 `INSERT INTO apon_perda (ITEM, PRODUCAO, PRODUTO_ORIGINAL, PRODUTO_PERDA, QTDE, LOTE, MOTIVO)
-                                 VALUES (?, ?, ?, ?, ?, ?, NULL)`,
+                                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
                                 {
                                     replacements: [
                                         proxItem,
                                         producaoNum,
-                                        produtoCod,
-                                        produtoCod,
+                                        produtoOriginal,
+                                        produtoPerda,
                                         qtdPerdida,
-                                        loteProducao
+                                        loteProducao,
+                                        codMotivo
                                     ]
                                 }
                             );
                         } catch (eAponPerda) {
                             console.error('[OPERACOES CONTROLLER] Erro ao gravar em apon_perda:', eAponPerda);
                         }
+
+                        let descComponente = `Item ${produtoPerda}`;
+                        try {
+                            const ProdutoModel = require('../../models/compra/produto');
+                            const prodData = await ProdutoModel.findOne({ where: { codigo: produtoPerda }, attributes: ['descricao'], raw: true });
+                            if (prodData && prodData.descricao) {
+                                descComponente = prodData.descricao;
+                            }
+                        } catch (eProdDesc) {}
+
+                        try {
+                            const dataFmt = dataStr.slice(0, 10);
+                            const horaFmt = dataStr.slice(11, 19);
+                            await dbProducao.query(
+                                `INSERT INTO apontamento (PRODUCAO, ITEM, COD_BARRAS, OPERACAO, DATA_INICIO, HORA_INICIO, SITUACAO, OPERACAO_PRODUCAO_ID)
+                                 VALUES (?, 1, ?, ?, ?, ?, ?, ?)`,
+                                {
+                                    replacements: [
+                                        producaoNum,
+                                        codBarrasOp,
+                                        codOperacao,
+                                        dataFmt,
+                                        horaFmt,
+                                        `PERDA ENGENHARIA: ${produtoPerda} (${descComponente}) - Motivo: ${descMotivo || codMotivo} (Qtd: ${qtdPerdida})`,
+                                        decOpId
+                                    ]
+                                }
+                            );
+                        } catch (eApLog) {}
+                    }
+                }
+            } else if (perdasPorOp && typeof perdasPorOp === 'object') {
+                // Compatibilidade legada para apontamento direto
+                for (const opId of idsDecodificados) {
+                    const encId = helper.verificarCodificarPk(opId);
+                    const perdaInfo = perdasPorOp[opId] || perdasPorOp[encId];
+                    if (!perdaInfo) continue;
+
+                    let codMotivo = null;
+                    let qtdPerdida = 1;
+
+                    if (typeof perdaInfo === 'object') {
+                        codMotivo = perdaInfo.motivoId ? parseInt(perdaInfo.motivoId) : null;
+                        if (perdaInfo.quantidade) qtdPerdida = parseFloat(perdaInfo.quantidade) || 1;
+                    } else if (perdaInfo !== '' && perdaInfo !== null) {
+                        codMotivo = parseInt(perdaInfo);
                     }
 
-                    // Atualiza apontamento_detalhe com quantidade perdida
-                    try {
-                        const [detRows] = await dbProducao.query(
-                            `SELECT ID FROM apontamento_detalhe WHERE LIG_ID_OPERACAO = ? ORDER BY ID DESC LIMIT 1`,
-                            { replacements: [opId] }
-                        );
-
-                        if (detRows && detRows.length > 0) {
-                            await dbProducao.query(
-                                `UPDATE apontamento_detalhe SET PERDIDO = ? WHERE ID = ?`,
-                                { replacements: [qtdPerdida, detRows[0].ID] }
+                    if (codMotivo && !isNaN(codMotivo) && codMotivo > 0) {
+                        let descMotivo = '';
+                        try {
+                            const [mRow] = await dbProducao.query(
+                                `SELECT DESCRICAO FROM motivo_perda WHERE CODIGO = ? LIMIT 1`,
+                                { replacements: [codMotivo] }
                             );
-                        }
-                    } catch (eDet) {}
-
-                    // Insere log específico de perda na tabela apontamento
-                    try {
-                        const dataFmt = dataStr.slice(0, 10);
-                        const horaFmt = dataStr.slice(11, 19);
-                        await dbProducao.query(
-                            `INSERT INTO apontamento (PRODUCAO, ITEM, COD_BARRAS, OPERACAO, DATA_INICIO, HORA_INICIO, SITUACAO, OPERACAO_PRODUCAO_ID)
-                             VALUES (?, 1, ?, ?, ?, ?, ?, ?)`,
-                            {
-                                replacements: [
-                                    producaoNum,
-                                    codBarrasOp,
-                                    codOperacao,
-                                    dataFmt,
-                                    horaFmt,
-                                    `PERDA: ${descMotivo || codMotivo} (Qtd: ${qtdPerdida})`,
-                                    opId
-                                ]
+                            if (mRow && mRow.length > 0) {
+                                descMotivo = mRow[0].DESCRICAO;
                             }
+                        } catch (eM) {}
+
+                        let producaoNum = 0;
+                        let produtoCod = 0;
+                        let loteProducao = null;
+                        let codBarrasOp = '';
+                        let codOperacao = 0;
+
+                        try {
+                            const [opRowPerda] = await dbProducao.query(
+                                `SELECT op.PRODUCAO, op.COD_BARRAS, op.OPERACAO, p.PRODUTO, p.LOTE
+                                 FROM operacao_producao op
+                                 LEFT JOIN producoes p ON p.CODIGO = op.PRODUCAO
+                                 WHERE op.ID = ? LIMIT 1`,
+                                { replacements: [opId] }
+                            );
+                            if (opRowPerda && opRowPerda.length > 0) {
+                                const pItem = opRowPerda[0];
+                                producaoNum = pItem.PRODUCAO || 0;
+                                produtoCod = pItem.PRODUTO || 0;
+                                loteProducao = pItem.LOTE || null;
+                                codBarrasOp = pItem.COD_BARRAS || '';
+                                codOperacao = pItem.OPERACAO || 0;
+                            }
+                        } catch (eOpData) {}
+
+                        if (producaoNum > 0) {
+                            try {
+                                const [itemRows] = await dbProducao.query(
+                                    `SELECT COALESCE(MAX(ITEM), 0) + 1 AS PROX_ITEM FROM apon_perda WHERE PRODUCAO = ?`,
+                                    { replacements: [producaoNum] }
+                                );
+                                const proxItem = (itemRows && itemRows.length > 0 && itemRows[0].PROX_ITEM) ? parseInt(itemRows[0].PROX_ITEM) : 1;
+
+                                await dbProducao.query(
+                                    `INSERT INTO apon_perda (ITEM, PRODUCAO, PRODUTO_ORIGINAL, PRODUTO_PERDA, QTDE, LOTE, MOTIVO)
+                                     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                                    {
+                                        replacements: [
+                                            proxItem,
+                                            producaoNum,
+                                            produtoCod,
+                                            produtoCod,
+                                            qtdPerdida,
+                                            loteProducao,
+                                            codMotivo
+                                        ]
+                                    }
+                                );
+                            } catch (eAponPerda) {
+                                console.error('[OPERACOES CONTROLLER] Erro ao gravar em apon_perda:', eAponPerda);
+                            }
+
+                            try {
+                                const dataFmt = dataStr.slice(0, 10);
+                                const horaFmt = dataStr.slice(11, 19);
+                                await dbProducao.query(
+                                    `INSERT INTO apontamento (PRODUCAO, ITEM, COD_BARRAS, OPERACAO, DATA_INICIO, HORA_INICIO, SITUACAO, OPERACAO_PRODUCAO_ID)
+                                     VALUES (?, 1, ?, ?, ?, ?, ?, ?)`,
+                                    {
+                                        replacements: [
+                                            producaoNum,
+                                            codBarrasOp,
+                                            codOperacao,
+                                            dataFmt,
+                                            horaFmt,
+                                            `PERDA: ${descMotivo || codMotivo} (Qtd: ${qtdPerdida})`,
+                                            opId
+                                        ]
+                                    }
+                                );
+                            } catch (eApLog) {}
+                        }
+                    }
+                }
+            }
+
+            // Se houver retalhos referenciando a engenharia apontados
+            if (retalhosEngenharia && Array.isArray(retalhosEngenharia) && retalhosEngenharia.length > 0) {
+                for (const retItem of retalhosEngenharia) {
+                    const decOpId = helper.verificarDecodificarPk(retItem.opId);
+                    const produtoEngenharia = parseInt(retItem.produtoEngenharia);
+                    const qtdRetalho = parseFloat(retItem.quantidade) || 0;
+                    const unidRetalho = retItem.unidade || null;
+                    const dimensoes = retItem.dimensoes || null;
+                    const observacao = retItem.observacao || null;
+
+                    if (!decOpId || !produtoEngenharia || (qtdRetalho <= 0 && !dimensoes)) continue;
+
+                    let producaoNum = 0;
+                    let produtoOriginal = 0;
+                    let codBarrasOp = '';
+                    let codOperacao = 0;
+
+                    try {
+                        const [opRowRet] = await dbProducao.query(
+                            `SELECT op.PRODUCAO, op.COD_BARRAS, op.OPERACAO, p.PRODUTO
+                             FROM operacao_producao op
+                             LEFT JOIN producoes p ON p.CODIGO = op.PRODUCAO
+                             WHERE op.ID = ? LIMIT 1`,
+                            { replacements: [decOpId] }
                         );
-                    } catch (eApLog) {}
+                        if (opRowRet && opRowRet.length > 0) {
+                            const pItem = opRowRet[0];
+                            producaoNum = pItem.PRODUCAO || 0;
+                            produtoOriginal = pItem.PRODUTO || 0;
+                            codBarrasOp = pItem.COD_BARRAS || '';
+                            codOperacao = pItem.OPERACAO || 0;
+                        }
+                    } catch (eOpData) {}
+
+                    if (producaoNum > 0) {
+                        try {
+                            await dbProducao.query(
+                                `INSERT INTO apon_retalho (PRODUCAO, OPERACAO_PRODUCAO_ID, PRODUTO_ORIGINAL, PRODUTO_ENGENHARIA, QTDE, UNIDADE, DIMENSOES, OBSERVACAO, DATA_HORA, USUARIO_ID)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                {
+                                    replacements: [
+                                        producaoNum,
+                                        decOpId,
+                                        produtoOriginal,
+                                        produtoEngenharia,
+                                        qtdRetalho,
+                                        unidRetalho,
+                                        dimensoes,
+                                        observacao,
+                                        dataStr,
+                                        req.userId || null
+                                    ]
+                                }
+                            );
+                        } catch (eRetDb) {
+                            console.error('[OPERACOES CONTROLLER] Erro ao gravar em apon_retalho:', eRetDb);
+                        }
+
+                        let descComponente = `Produto ${produtoEngenharia}`;
+                        try {
+                            const ProdutoModel = require('../../models/compra/produto');
+                            const prodData = await ProdutoModel.findOne({ where: { codigo: produtoEngenharia }, attributes: ['descricao'], raw: true });
+                            if (prodData && prodData.descricao) {
+                                descComponente = prodData.descricao;
+                            }
+                        } catch (eProdDesc) {}
+
+                        try {
+                            const dataFmt = dataStr.slice(0, 10);
+                            const horaFmt = dataStr.slice(11, 19);
+                            const dimFmt = dimensoes ? ` [Dim: ${dimensoes}]` : '';
+                            const obsFmt = observacao ? ` - ${observacao}` : '';
+                            await dbProducao.query(
+                                `INSERT INTO apontamento (PRODUCAO, ITEM, COD_BARRAS, OPERACAO, DATA_INICIO, HORA_INICIO, SITUACAO, OPERACAO_PRODUCAO_ID)
+                                 VALUES (?, 1, ?, ?, ?, ?, ?, ?)`,
+                                {
+                                    replacements: [
+                                        producaoNum,
+                                        codBarrasOp,
+                                        codOperacao,
+                                        dataFmt,
+                                        horaFmt,
+                                        `RETALHO ENGENHARIA: Ref. ${produtoEngenharia} (${descComponente}) - Qtd: ${qtdRetalho} ${unidRetalho || 'UN'}${dimFmt}${obsFmt}`,
+                                        decOpId
+                                    ]
+                                }
+                            );
+                        } catch (eApLog) {}
+                    }
                 }
             }
         }
@@ -877,32 +1049,32 @@ module.exports.engenhariaProduto = async function (req, res) {
 
         if (userId) {
             const usuario = await Colaborador.findOne({ where: { codigo: userId } });
-            const isSupervisor = usuario && (usuario.supervisor === 'S' || usuario.SUPERVISOR === 'S');
+            const isSupervisor = (req.supervisor === 'S') || (usuario && (usuario.supervisor === 'S' || usuario.SUPERVISOR === 'S'));
 
             if (!isSupervisor) {
+                // Usuário comum: busca APENAS os setores vinculados em setores_vendedor
                 const setVend = await SetorVendedor.findAll({ where: { vendedor: userId }, raw: true });
                 if (setVend && setVend.length > 0) {
-                    const permitidosIds = setVend.map(sv => sv.setor || sv.COD_SETOR);
+                    const permitidosIds = setVend.map(sv => sv.setor || sv.COD_SETOR).filter(Boolean);
                     const padraoItem = setVend.find(sv => sv.padrao === 'S' || sv.PADRAO === 'S');
                     if (padraoItem) {
                         setorPadraoId = padraoItem.setor || padraoItem.COD_SETOR;
                     }
-                    setoresDb = await Setor.findAll({
-                        where: { codigo: { [Op.in]: permitidosIds } },
-                        order: [['nome', 'ASC']],
-                        raw: true
-                    });
+                    if (permitidosIds.length > 0) {
+                        setoresDb = await Setor.findAll({
+                            where: { codigo: { [Op.in]: permitidosIds } },
+                            order: [['nome', 'ASC']],
+                            raw: true
+                        });
+                    }
                 }
+            } else {
+                // Usuário supervisor: acesso a todos os setores
+                setoresDb = await Setor.findAll({
+                    order: [['nome', 'ASC']],
+                    raw: true
+                });
             }
-        }
-
-        // Se for supervisor ou não tiver vínculo específico em setores_vendedor, carrega os setores ativos
-        if (!setoresDb || setoresDb.length === 0) {
-            setoresDb = await Setor.findAll({
-                order: [['nome', 'ASC']],
-                limit: 50,
-                raw: true
-            });
         }
 
         const setoresFormatados = (setoresDb || []).map(s => {
@@ -914,7 +1086,7 @@ module.exports.engenhariaProduto = async function (req, res) {
             };
         });
 
-        // 5. Determina o setor ativo a ser consultado
+        // 5. Determina o setor ativo a ser consultado (estritamente dentro dos setores permitidos)
         let setorAtivoId = null;
         if (req.query.setorId) {
             const reqSetorNum = parseInt(req.query.setorId);
@@ -924,9 +1096,9 @@ module.exports.engenhariaProduto = async function (req, res) {
             }
         }
 
-        if (!setorAtivoId) {
+        if (!setorAtivoId && setoresFormatados.length > 0) {
             const padrao = setoresFormatados.find(s => s.padrao);
-            setorAtivoId = padrao ? padrao.codigo : (setoresFormatados[0] ? setoresFormatados[0].codigo : 1);
+            setorAtivoId = padrao ? padrao.codigo : setoresFormatados[0].codigo;
         }
 
         const setorAtivoObj = setoresFormatados.find(s => s.codigo === setorAtivoId);
