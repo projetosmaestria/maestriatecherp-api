@@ -32,7 +32,12 @@ module.exports.index = async function(req, res) {
             data: produtos 
         });
     } catch(erro) {
-        res.status(500).send({erro});
+        console.error("[API PRODUTOS INDEX ERROR] Erro detalhado:", erro);
+        res.status(500).send({
+            erro: erro.message || erro,
+            stack: erro.stack,
+            detalhes: erro
+        });
     }
 }
 

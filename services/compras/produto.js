@@ -158,9 +158,15 @@ module.exports.list = async function(params) {
         where.push({ [Op.and]: { codigo: { [Op.in]: id}}})
 	}
 
-	if (typeof params.tipos_prod !== 'undefined' && params.tipos_prod != '') {
-		let tipos_prod = params.tipos_prod.split(",");
-		where.push({ [Op.and]: { tipo: { [Op.in]: tipos_prod } } })
+	if (typeof params.tipos_prod !== 'undefined' && params.tipos_prod !== '') {
+		let tipos_prod = Array.isArray(params.tipos_prod)
+			? params.tipos_prod
+			: (typeof params.tipos_prod === 'string' ? params.tipos_prod.split(",") : [params.tipos_prod]);
+
+		tipos_prod = tipos_prod.filter(t => t !== '' && t !== null && typeof t !== 'undefined');
+		if (tipos_prod.length > 0) {
+			where.push({ [Op.and]: { tipo: { [Op.in]: tipos_prod } } });
+		}
 	}
     
     let produtos = await Produto.findAll(helper.criaCondicaoLista(params, where), {include: [{ model: UnidadeProduto }]});
