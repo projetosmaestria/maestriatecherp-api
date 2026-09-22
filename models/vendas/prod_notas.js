@@ -77,7 +77,7 @@ const Prod_notas = database.define('mvto_produtos', {
         field: 'MOV_SALDO'
     },
     data_mvto: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         default: '0000-00-00',
         field: 'DATA_MVTO',

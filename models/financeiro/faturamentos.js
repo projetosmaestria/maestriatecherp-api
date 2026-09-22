@@ -85,7 +85,7 @@ const Faturamento = database.define('cad_nf', {
         field: 'CEP_CLI_FOR',
     },
     dt_saida_entrada: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_SAIDA_ENTRADA'
     },
@@ -144,12 +144,12 @@ const Faturamento = database.define('cad_nf', {
         field: 'OBSERVACOES'
     },
     data_cadastro: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
     },
     data_emissao: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_EMISSAO'
     },

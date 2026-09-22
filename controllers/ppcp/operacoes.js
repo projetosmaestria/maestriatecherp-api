@@ -866,12 +866,28 @@ module.exports.apontamentoLote = async function (req, res) {
 
             // Se houver retalhos referenciando a engenharia apontados
             if (retalhosEngenharia && Array.isArray(retalhosEngenharia) && retalhosEngenharia.length > 0) {
+                // Busca o grupo de produto "Retalho" para associar ao novo produto criado
+                let grupoRetalhoId = 0;
+                try {
+                    const ProdutoGrupo = require('../../models/compra/produto_grupo');
+                    const grupoData = await ProdutoGrupo.findOne({
+                        where: { nome: 'Retalho' },
+                        raw: true
+                    });
+                    if (grupoData && grupoData.codigo) {
+                        grupoRetalhoId = parseInt(grupoData.codigo);
+                    }
+                } catch (eGrupo) {
+                    console.warn('[OPERACOES CONTROLLER] Grupo Retalho não encontrado:', eGrupo.message);
+                }
+
                 for (const retItem of retalhosEngenharia) {
                     const decOpId = helper.verificarDecodificarPk(retItem.opId);
                     const produtoEngenharia = parseInt(retItem.produtoEngenharia);
                     const qtdRetalho = parseFloat(retItem.quantidade) || 0;
                     const unidRetalho = retItem.unidade || null;
                     const dimensoes = retItem.dimensoes || null;
+                    const concatenacao = (retItem.concatenacao || '').trim();
                     const observacao = retItem.observacao || null;
 
                     if (!decOpId || !produtoEngenharia || (qtdRetalho <= 0 && !dimensoes)) continue;
@@ -923,11 +939,100 @@ module.exports.apontamentoLote = async function (req, res) {
                         }
 
                         let descComponente = `Produto ${produtoEngenharia}`;
+                        let novoProdutoCodigo = null;
+
                         try {
                             const ProdutoModel = require('../../models/compra/produto');
-                            const prodData = await ProdutoModel.findOne({ where: { codigo: produtoEngenharia }, attributes: ['descricao'], raw: true });
+                            const prodData = await ProdutoModel.findOne({ where: { codigo: produtoEngenharia }, attributes: ['codigo', 'descricao'], raw: true });
                             if (prodData && prodData.descricao) {
                                 descComponente = prodData.descricao;
+                            }
+
+                            // Cria o produto novo via ProdutoService (fluxo completo: cad_prod, datas, validações)
+                            if (concatenacao) {
+                                const nomeNovoProduto = `${descComponente} ${concatenacao}`;
+
+                                try {
+                                    const ProdutoService = require('../../services/compras/produto');
+                                    const ProdutoSetor = require('../../models/compra/produto_setor');
+                                    const Setor = require('../../models/compra/setor');
+
+                                    const produtoCriado = await ProdutoService.create({
+                                        grupo_id: grupoRetalhoId || 0,
+                                        subgrupo_id: 0,
+                                        descricao: nomeNovoProduto,
+                                        descr_reduz: nomeNovoProduto.substring(0, 20),
+                                        num_fabricante: '',
+                                        num_original: '',
+                                        ult_custo: 0,
+                                        custo_medio: 0,
+                                        aplicacao: '',
+                                        informacao_html: '',
+                                        categoria_id: 0,
+                                        marca_id: 0,
+                                        id_projeto: null,
+                                        id_atividade: null,
+                                        peso: 0,
+                                        tipo: 0,
+                                        class_fiscal: 0,
+                                        ativo: 'S',
+                                        produto_sem_gtin: 'S',
+                                        contr_lote_serie: 'N',
+                                        ativar_dropship: 'N',
+                                        cest: '0',
+                                        mov_saldo: 'N',
+                                        integrar_wapstore: 'N',
+                                        origem: '0'
+                                    });
+
+                                    if (produtoCriado && produtoCriado.codigo) {
+                                        const codNovoProduto = parseInt(produtoCriado.codigo);
+                                        novoProdutoCodigo = codNovoProduto;
+
+                                        // Cria o registro em unid_prod copiando a unidade do produto de engenharia
+                                        try {
+                                            const UnidadeProduto = require('../../models/compra/unidade_produto');
+
+                                            // Busca a unidade padrão do produto que gerou o retalho
+                                            const unidOrigem = await UnidadeProduto.findOne({
+                                                where: { produto: produtoEngenharia },
+                                                raw: true
+                                            });
+
+                                            await UnidadeProduto.create({
+                                                produto: codNovoProduto,
+                                                descricao: unidOrigem ? unidOrigem.descricao : (unidRetalho || 'UN'),
+                                                sigla: unidOrigem ? unidOrigem.sigla : null,
+                                                fracionavel: unidOrigem ? unidOrigem.fracionavel : 'S',
+                                                fator_val: unidOrigem ? unidOrigem.fator_val : 1,
+                                                fator_qtde: unidOrigem ? unidOrigem.fator_qtde : 1,
+                                                padr_ent: 'S',
+                                                padr_sai: 'S'
+                                            });
+                                        } catch (eUnidProd) {
+                                            console.error('[OPERACOES CONTROLLER] Erro ao criar unid_prod para produto de retalho:', eUnidProd);
+                                        }
+
+                                        // Cria o vínculo prod_setor para todos os setores ativos
+                                        try {
+                                            const setoresAtivos = await Setor.findAll({ where: { ativo: 'S' }, raw: true });
+                                            for (const setor of setoresAtivos) {
+                                                await ProdutoSetor.create({
+                                                    produto: codNovoProduto,
+                                                    setor: setor.codigo,
+                                                    estoque: 0,
+                                                    local_produto: '',
+                                                    fator_qtde: 0,
+                                                    estoque_minimo: 0
+                                                });
+                                            }
+                                        } catch (eProdSetor) {
+                                            console.error('[OPERACOES CONTROLLER] Erro ao criar prod_setor para produto de retalho:', eProdSetor);
+                                        }
+                                    }
+                                } catch (eCreateProd) {
+                                    console.error('[OPERACOES CONTROLLER] Erro ao criar produto de retalho via ProdutoService:', eCreateProd);
+                                }
                             }
                         } catch (eProdDesc) {}
 
@@ -936,6 +1041,8 @@ module.exports.apontamentoLote = async function (req, res) {
                             const horaFmt = dataStr.slice(11, 19);
                             const dimFmt = dimensoes ? ` [Dim: ${dimensoes}]` : '';
                             const obsFmt = observacao ? ` - ${observacao}` : '';
+                            const concatFmt = concatenacao ? ` [Sufixo: ${concatenacao}]` : '';
+                            const novoProdFmt = novoProdutoCodigo ? ` | Produto criado: ${novoProdutoCodigo}` : '';
                             await dbProducao.query(
                                 `INSERT INTO apontamento (PRODUCAO, ITEM, COD_BARRAS, OPERACAO, DATA_INICIO, HORA_INICIO, SITUACAO, OPERACAO_PRODUCAO_ID)
                                  VALUES (?, 1, ?, ?, ?, ?, ?, ?)`,
@@ -946,7 +1053,7 @@ module.exports.apontamentoLote = async function (req, res) {
                                         codOperacao,
                                         dataFmt,
                                         horaFmt,
-                                        `RETALHO ENGENHARIA: Ref. ${produtoEngenharia} (${descComponente}) - Qtd: ${qtdRetalho} ${unidRetalho || 'UN'}${dimFmt}${obsFmt}`,
+                                        `RETALHO ENGENHARIA: Ref. ${produtoEngenharia} (${descComponente}) - Qtd: ${qtdRetalho} ${unidRetalho || 'UN'}${dimFmt}${concatFmt}${obsFmt}${novoProdFmt}`,
                                         decOpId
                                     ]
                                 }

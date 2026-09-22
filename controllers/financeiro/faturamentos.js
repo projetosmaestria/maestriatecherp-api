@@ -329,6 +329,11 @@ module.exports.create = async function (req, res) {
 
         req.body.data_cadastro = dataUS;
         req.body.data_emissao = dataUS;
+        if (!req.body.dt_saida_entrada) {
+            req.body.dt_saida_entrada = dataUS;
+        } else if (typeof req.body.dt_saida_entrada === 'string' && req.body.dt_saida_entrada.includes('T')) {
+            req.body.dt_saida_entrada = req.body.dt_saida_entrada.split('T')[0];
+        }
         req.body.hora_saida_entrada = hora;
         req.body.situacao_nfe = 'N';
 
@@ -467,6 +472,15 @@ async function contasPagar(faturamento) {
             if (faturamento.contas_pagar[i].parcial == undefined) { faturamento.contas_pagar[i].parcial = "N" }
             if (faturamento.contas_pagar[i].id_projeto === "") { faturamento.contas_pagar[i].id_projeto = null }
             if (faturamento.contas_pagar[i].depart === "") { faturamento.contas_pagar[i].depart = null }
+            if (!faturamento.contas_pagar[i].data_lancamento) {
+                let data = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+                faturamento.contas_pagar[i].data_lancamento = helper.dateBRToUS(data);
+            } else if (typeof faturamento.contas_pagar[i].data_lancamento === 'string' && faturamento.contas_pagar[i].data_lancamento.includes('T')) {
+                faturamento.contas_pagar[i].data_lancamento = faturamento.contas_pagar[i].data_lancamento.split('T')[0];
+            }
+            if (typeof faturamento.contas_pagar[i].vencimento === 'string' && faturamento.contas_pagar[i].vencimento.includes('T')) {
+                faturamento.contas_pagar[i].vencimento = faturamento.contas_pagar[i].vencimento.split('T')[0];
+            }
 
             let item = await ContasPagar.findOne({
                 where: {
