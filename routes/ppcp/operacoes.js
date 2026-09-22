@@ -18,6 +18,21 @@ router.post('/apontamento_lote', verificarjwt, (req, res) => {
     operacoes.apontamentoLote(req, res);
 });
 
+/* GET produtos substitutos do mesmo grupo */
+router.get('/produtos-substitutos', verificarjwt, (req, res) => {
+    operacoes.produtosSubstitutos(req, res);
+});
+
+/* POST substituir produto na ordem de producao */
+router.post('/substituir-produto', verificarjwt, (req, res) => {
+    operacoes.substituirProduto(req, res);
+});
+
+/* POST gerar solicitacao de transferencia para a OP */
+router.post('/solicitar-transferencia', verificarjwt, (req, res) => {
+    operacoes.solicitarTransferencia(req, res);
+});
+
 /* GET engenharia do produto com estoques por setor */
 router.get('/engenharia/:id', verificarjwt, (req, res) => {
     operacoes.engenhariaProduto(req, res);

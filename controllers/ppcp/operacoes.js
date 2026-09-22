@@ -1210,10 +1210,39 @@ module.exports.engenhariaProduto = async function (req, res) {
 
         const setorAtivoObj = setoresFormatados.find(s => s.codigo === setorAtivoId);
 
-        // 6. Busca os componentes na engenharia do produto (com_prod) ou ajuste_empenho
+        // 6. Lista todos os setores ativos da empresa para seleção em transferências
+        const todosSetoresDb = await Setor.findAll({
+            where: { ativo: 'S' },
+            order: [['nome', 'ASC']],
+            raw: true
+        });
+        const todosSetoresFormatados = (todosSetoresDb || []).map(s => {
+            const codNum = parseInt(s.codigo || s.CODIGO);
+            return {
+                codigo: codNum,
+                nome: s.nome || s.NOME || `Setor ${codNum}`
+            };
+        });
+
+        // 7. Busca os componentes na engenharia da OP (ajuste_empenho) ou na engenharia mestre (com_prod)
         let componentesRaw = [];
 
-        if (produtoId) {
+        // Prioridade 1: Empenhos da própria Ordem de Produção (ajuste_empenho)
+        if (opRow.PRODUCAO) {
+            const empenhos = await AjusteEmpenho.findAll({
+                where: { producao: opRow.PRODUCAO },
+                raw: true
+            });
+            if (empenhos && empenhos.length > 0) {
+                componentesRaw = empenhos.map(emp => ({
+                    subproduto: emp.produto || emp.PRODUTO,
+                    quantidade: (emp.quantidade || emp.QUANTIDADE) ? (parseFloat(emp.quantidade || emp.QUANTIDADE) / qtdOp) : 1
+                }));
+            }
+        }
+
+        // Prioridade 2: Se a OP não tiver empenhos gravados, busca na engenharia mestre (com_prod)
+        if ((!componentesRaw || componentesRaw.length === 0) && produtoId) {
             componentesRaw = await ProdEngenharia.findAll({
                 where: { produto: produtoId },
                 order: [['seq', 'ASC'], ['codigo', 'ASC']],
@@ -1221,35 +1250,35 @@ module.exports.engenhariaProduto = async function (req, res) {
             });
         }
 
-        // Se não houver itens cadastrados na engenharia, tenta buscar empenhos existentes da OP
-        if ((!componentesRaw || componentesRaw.length === 0) && opRow.PRODUCAO) {
-            const empenhos = await AjusteEmpenho.findAll({
-                where: { producao: opRow.PRODUCAO },
-                raw: true
-            });
-            if (empenhos && empenhos.length > 0) {
-                componentesRaw = empenhos.map(emp => ({
-                    subproduto: emp.produto,
-                    quantidade: emp.quantidade ? (parseFloat(emp.quantidade) / qtdOp) : 1
-                }));
-            }
-        }
-
         let componentesFormatados = [];
 
         if (componentesRaw && componentesRaw.length > 0) {
             const subprodutoIds = [...new Set(componentesRaw.map(c => c.subproduto || c.SUBPRODUTO).filter(Boolean))];
 
-            // Busca detalhes dos produtos/componentes
+            // Busca detalhes dos produtos/componentes incluindo grupo_id
             let produtosSubMap = {};
             if (subprodutoIds.length > 0) {
                 const produtosSub = await Produto.findAll({
                     where: { codigo: { [Op.in]: subprodutoIds } },
-                    attributes: ['codigo', 'descricao', 'num_original'],
+                    attributes: ['codigo', 'descricao', 'num_original', 'grupo_id'],
                     raw: true
                 });
                 (produtosSub || []).forEach(p => {
                     produtosSubMap[p.codigo] = p;
+                });
+            }
+
+            // Busca os nomes dos grupos a partir da tabela cad_pgru
+            const grupoIds = [...new Set(Object.values(produtosSubMap).map(p => p.grupo_id).filter(Boolean))];
+            let gruposMap = {};
+            if (grupoIds.length > 0) {
+                const dbPublico = require('../../databases/sq_publico');
+                const [gruposRows] = await dbPublico.query(
+                    `SELECT CODIGO, NOME FROM cad_pgru WHERE CODIGO IN (?);`,
+                    { replacements: [grupoIds] }
+                );
+                (gruposRows || []).forEach(g => {
+                    gruposMap[g.CODIGO] = g.NOME;
                 });
             }
 
@@ -1293,12 +1322,16 @@ module.exports.engenhariaProduto = async function (req, res) {
                 const estoqueAtual = estoqueMap[subId] !== undefined ? estoqueMap[subId] : 0;
                 const saldo = estoqueAtual - qtdNecessaria;
                 const localizacao = localMap[subId] || '-';
+                const grupoId = prodInfo.grupo_id || 0;
+                const grupoNome = gruposMap[grupoId] || (grupoId ? `Grupo ${grupoId}` : '');
 
                 return {
                     produto_id: subId,
                     codigo: subId,
                     descricao: prodInfo.descricao || `Insumo/Componente ${subId}`,
                     num_original: prodInfo.num_original || '',
+                    grupo_id: grupoId,
+                    grupo_nome: grupoNome,
                     unidade: siglaUnid,
                     qtd_unitaria: qtdUnitaria,
                     qtd_necessaria: qtdNecessaria,
@@ -1328,6 +1361,7 @@ module.exports.engenhariaProduto = async function (req, res) {
                 num_original: produtoPai ? produtoPai.num_original : ''
             },
             setores: setoresFormatados,
+            todosSetores: todosSetoresFormatados,
             setorAtivo: setorAtivoId,
             setorAtivoNome: setorAtivoObj ? setorAtivoObj.nome : `Setor ${setorAtivoId}`,
             componentes: componentesFormatados
@@ -1337,6 +1371,439 @@ module.exports.engenhariaProduto = async function (req, res) {
         res.status(500).json({
             success: false,
             message: 'Erro interno ao consultar engenharia do produto.',
+            error: err.message
+        });
+    }
+};
+
+// Retorna produtos do mesmo grupo para substituição na OP
+module.exports.produtosSubstitutos = async function (req, res) {
+    try {
+        const dbPublico = require('../../databases/sq_publico');
+        const dbPrincipal = require('../../databases/sq_principal');
+
+        const grupoId = parseInt(req.query.grupo_id);
+        if (!grupoId) {
+            return res.status(400).json({ success: false, message: 'Grupo do produto não informado.' });
+        }
+
+        const setorId = req.query.setor_id ? parseInt(req.query.setor_id) : null;
+        const excludeId = req.query.exclude_id ? parseInt(req.query.exclude_id) : null;
+        const busca = req.query.busca ? String(req.query.busca).trim() : '';
+
+        let sql = `SELECT CODIGO, DESCRICAO, num_original, GRUPO, CUSTO_MEDIO, ATIVO 
+                   FROM cad_prod 
+                   WHERE GRUPO = ? AND ATIVO = 'S'`;
+        const params = [grupoId];
+
+        if (excludeId) {
+            sql += ` AND CODIGO != ?`;
+            params.push(excludeId);
+        }
+
+        if (busca) {
+            sql += ` AND (DESCRICAO LIKE ? OR CODIGO = ? OR num_original LIKE ?)`;
+            params.push(`%${busca}%`, isNaN(busca) ? 0 : parseInt(busca), `%${busca}%`);
+        }
+
+        sql += ` ORDER BY DESCRICAO ASC LIMIT 100;`;
+
+        const [produtosRows] = await dbPublico.query(sql, { replacements: params });
+
+        if (!produtosRows || produtosRows.length === 0) {
+            return res.json({ success: true, produtos: [] });
+        }
+
+        const prodIds = produtosRows.map(p => p.CODIGO);
+
+        // Busca unidades padrão de saída
+        let unidadesMap = {};
+        const [unidsRows] = await dbPublico.query(
+            `SELECT PRODUTO, SIGLA FROM unid_prod WHERE PRODUTO IN (?) AND PADR_SAI = 'S';`,
+            { replacements: [prodIds] }
+        );
+        (unidsRows || []).forEach(u => {
+            unidadesMap[u.PRODUTO] = u.SIGLA;
+        });
+
+        // Se setor_id informado, busca o estoque de cada produto no setor
+        let estoquesMap = {};
+        if (setorId) {
+            const [estRows] = await dbPrincipal.query(
+                `SELECT PRODUTO, ESTOQUE FROM prod_setor WHERE PRODUTO IN (?) AND SETOR = ?;`,
+                { replacements: [prodIds, setorId] }
+            );
+            (estRows || []).forEach(e => {
+                estoquesMap[e.PRODUTO] = parseFloat(e.ESTOQUE) || 0;
+            });
+        }
+
+        const resultado = produtosRows.map(p => ({
+            codigo: p.CODIGO,
+            descricao: p.DESCRICAO,
+            num_original: p.num_original || '',
+            unidade: unidadesMap[p.CODIGO] || 'UN',
+            custo_medio: parseFloat(p.CUSTO_MEDIO) || 0,
+            estoque: estoquesMap[p.CODIGO] !== undefined ? estoquesMap[p.CODIGO] : 0
+        }));
+
+        res.json({ success: true, produtos: resultado });
+    } catch (err) {
+        console.error('[OPERACOES CONTROLLER] Erro ao buscar produtos substitutos:', err);
+        res.status(500).json({ success: false, message: 'Erro ao buscar produtos substitutos.', error: err.message });
+    }
+};
+
+// Substitui um produto/componente na Ordem de Produção pelo produto selecionado (do mesmo grupo)
+module.exports.substituirProduto = async function (req, res) {
+    try {
+        const dbProducao = require('../../databases/sq_producao');
+        const dbPublico = require('../../databases/sq_publico');
+        const dbPrincipal = require('../../databases/sq_principal');
+        const ProdEngenharia = require('../../models/auxiliares/prod_engenharia');
+        const AjusteEmpenho = require('../../models/ppcp/ajuste_empenho');
+
+        const { opId, produtoOriginalId, produtoNovoId } = req.body;
+
+        const decOpId = helper.verificarDecodificarPk(opId);
+        const decOrigId = helper.verificarDecodificarPk(produtoOriginalId);
+        const decNovoId = helper.verificarDecodificarPk(produtoNovoId);
+
+        if (!decOpId) {
+            return res.status(400).json({ success: false, message: 'Identificador de operação inválido.' });
+        }
+        if (!decOrigId || !decNovoId) {
+            return res.status(400).json({ success: false, message: 'Identificadores de produto inválidos.' });
+        }
+        if (parseInt(decOrigId) === parseInt(decNovoId)) {
+            return res.status(400).json({ success: false, message: 'O produto substituto deve ser diferente do produto atual.' });
+        }
+
+        // 1. Busca os dados da operação e da produção vinculada
+        const [opsRows] = await dbProducao.query(
+            `SELECT op.ID, op.PRODUCAO, op.COD_BARRAS, op.OPERACAO, p.COD_PRODUCAO, p.PRODUTO, p.QUANTIDADE AS OP_QUANTIDADE
+             FROM operacao_producao op
+             LEFT JOIN producoes p ON p.CODIGO = op.PRODUCAO
+             WHERE op.ID = ?
+             LIMIT 1;`,
+            { replacements: [decOpId] }
+        );
+
+        if (!opsRows || opsRows.length === 0) {
+            return res.status(404).json({ success: false, message: 'Operação não encontrada.' });
+        }
+
+        const opRow = opsRows[0];
+        const producaoId = opRow.PRODUCAO;
+        const qtdOp = parseFloat(opRow.OP_QUANTIDADE) || 1;
+
+        if (!producaoId) {
+            return res.status(400).json({ success: false, message: 'Operação sem ordem de produção vinculada.' });
+        }
+
+        // 2. Valida ambos os produtos em cad_prod
+        const [origRows] = await dbPublico.query(
+            `SELECT CODIGO, DESCRICAO, GRUPO, CUSTO_MEDIO FROM cad_prod WHERE CODIGO = ? LIMIT 1;`,
+            { replacements: [decOrigId] }
+        );
+        const [novoRows] = await dbPublico.query(
+            `SELECT CODIGO, DESCRICAO, GRUPO, CUSTO_MEDIO FROM cad_prod WHERE CODIGO = ? LIMIT 1;`,
+            { replacements: [decNovoId] }
+        );
+
+        if (!origRows || origRows.length === 0) {
+            return res.status(404).json({ success: false, message: 'Produto original não encontrado no cadastro.' });
+        }
+        if (!novoRows || novoRows.length === 0) {
+            return res.status(404).json({ success: false, message: 'Produto substituto não encontrado no cadastro.' });
+        }
+
+        const prodOrig = origRows[0];
+        const prodNovo = novoRows[0];
+
+        // 3. Regra de negócio estrita: os produtos DEVEM ser do mesmo grupo
+        if (parseInt(prodOrig.GRUPO) !== parseInt(prodNovo.GRUPO)) {
+            return res.status(400).json({
+                success: false,
+                message: `O produto selecionado não pertence ao mesmo grupo do produto a ser substituído (Grupo ${prodOrig.GRUPO}).`
+            });
+        }
+
+        const novoCusto = parseFloat(prodNovo.CUSTO_MEDIO) || 0;
+
+        // 4. Atualiza a ordem de produção em ajuste_empenho
+        // Verifica se a OP já possui empenhos registrados
+        const [empenhosExistentes] = await dbProducao.query(
+            `SELECT * FROM ajuste_empenho WHERE PRODUCAO = ?;`,
+            { replacements: [producaoId] }
+        );
+
+        if (empenhosExistentes && empenhosExistentes.length > 0) {
+            // Verifica se o produto original está presente nos empenhos
+            const empenhoOrig = empenhosExistentes.find(e => parseInt(e.PRODUTO) === parseInt(decOrigId));
+            if (empenhoOrig) {
+                await dbProducao.query(
+                    `UPDATE ajuste_empenho 
+                     SET PRODUTO = ?, CUSTO = ? 
+                     WHERE PRODUCAO = ? AND PRODUTO = ?;`,
+                    { replacements: [decNovoId, novoCusto, producaoId, decOrigId] }
+                );
+            } else {
+                // Caso o produto original não estivesse explicitamente, adiciona como empenho
+                await dbProducao.query(
+                    `INSERT INTO ajuste_empenho (PRODUCAO, PRODUTO, ITEM, CUSTO, QUANTIDADE, UTILIZADO, PERDIDO, DEVOLVIDO, SUBST, PROD_SUBST, QTDE_PROD, LOTE_PRODUTO, SETOR)
+                     VALUES (?, ?, 1, ?, ?, 0, 0, 0, 0, 0, 0, '0', 1);`,
+                    { replacements: [producaoId, decNovoId, novoCusto, qtdOp] }
+                );
+            }
+        } else {
+            // Se a OP não tinha registros em ajuste_empenho ainda, carrega da engenharia mestre (com_prod)
+            const componentesMestre = await ProdEngenharia.findAll({
+                where: { produto: opRow.PRODUTO },
+                raw: true
+            });
+
+            if (componentesMestre && componentesMestre.length > 0) {
+                for (let i = 0; i < componentesMestre.length; i++) {
+                    const comp = componentesMestre[i];
+                    const isTarget = parseInt(comp.subproduto) === parseInt(decOrigId);
+                    const finalProdId = isTarget ? decNovoId : comp.subproduto;
+                    const finalCusto = isTarget ? novoCusto : 0;
+                    const qtdNecessaria = (parseFloat(comp.quantidade) || 1) * qtdOp;
+
+                    await dbProducao.query(
+                        `INSERT INTO ajuste_empenho (PRODUCAO, PRODUTO, ITEM, CUSTO, QUANTIDADE, UTILIZADO, PERDIDO, DEVOLVIDO, SUBST, PROD_SUBST, QTDE_PROD, LOTE_PRODUTO, SETOR)
+                         VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0, 0, 0, '0', 1);`,
+                        { replacements: [producaoId, finalProdId, i + 1, finalCusto, qtdNecessaria] }
+                    );
+                }
+            } else {
+                // Insere diretamente o novo produto no empenho
+                await dbProducao.query(
+                    `INSERT INTO ajuste_empenho (PRODUCAO, PRODUTO, ITEM, CUSTO, QUANTIDADE, UTILIZADO, PERDIDO, DEVOLVIDO, SUBST, PROD_SUBST, QTDE_PROD, LOTE_PRODUTO, SETOR)
+                     VALUES (?, ?, 1, ?, ?, 0, 0, 0, 0, 0, 0, '0', 1);`,
+                    { replacements: [producaoId, decNovoId, novoCusto, qtdOp] }
+                );
+            }
+        }
+
+        // 5. Se houver transferências pendentes (SITUACAO = 'A') para esta OP contendo o produto antigo, atualiza
+        try {
+            await dbPrincipal.query(
+                `UPDATE prod_movint pm
+                 JOIN movinterno m ON m.CODIGO = pm.CODIGO
+                 SET pm.PRODUTO = ?, pm.CUSTO = ?
+                 WHERE pm.ORDEM_PRODUCAO_ID = ? AND pm.PRODUTO = ? AND m.SITUACAO = 'A';`,
+                { replacements: [decNovoId, novoCusto, producaoId, decOrigId] }
+            );
+        } catch (errMov) {
+            console.warn('[OPERACOES CONTROLLER] Aviso ao atualizar prod_movint pendente na substituição:', errMov.message);
+        }
+
+        // 6. Se o produto substituído for também o produto pai da OP, atualiza em producoes
+        if (parseInt(opRow.PRODUTO) === parseInt(decOrigId)) {
+            await dbProducao.query(
+                `UPDATE producoes SET PRODUTO = ? WHERE CODIGO = ?;`,
+                { replacements: [decNovoId, producaoId] }
+            );
+        }
+
+        res.json({
+            success: true,
+            message: `Produto "${prodOrig.DESCRICAO}" substituído por "${prodNovo.DESCRICAO}" na Ordem de Produção com sucesso!`,
+            produtoOriginal: { codigo: decOrigId, descricao: prodOrig.DESCRICAO },
+            produtoNovo: { codigo: decNovoId, descricao: prodNovo.DESCRICAO }
+        });
+    } catch (err) {
+        console.error('[OPERACOES CONTROLLER] Erro ao substituir produto na OP:', err);
+        res.status(500).json({
+            success: false,
+            message: 'Erro interno ao substituir produto na ordem de produção.',
+            error: err.message
+        });
+    }
+};
+
+// Gera solicitação de transferência (movinterno + prod_movint) a partir dos componentes da engenharia
+module.exports.solicitarTransferencia = async function (req, res) {
+    try {
+        const dbProducao = require('../../databases/sq_producao');
+        const dbPublico = require('../../databases/sq_publico');
+        const dbPrincipal = require('../../databases/sq_principal');
+
+        const { opId, origemSetorId, destinoSetorId, itens } = req.body;
+
+        const decOpId = helper.verificarDecodificarPk(opId);
+        if (!decOpId) {
+            return res.status(400).json({ success: false, message: 'Identificador de operação inválido.' });
+        }
+
+        if (!origemSetorId || !destinoSetorId) {
+            return res.status(400).json({ success: false, message: 'Setor de origem e setor de destino são obrigatórios.' });
+        }
+
+        if (!itens || !Array.isArray(itens) || itens.length === 0) {
+            return res.status(400).json({ success: false, message: 'Nenhum item selecionado para transferência.' });
+        }
+
+        // Filtra itens válidos com quantidade > 0
+        const itensValidos = itens.filter(it => it && it.produto_id && parseFloat(it.quantidade) > 0);
+        if (itensValidos.length === 0) {
+            return res.status(400).json({ success: false, message: 'Todos os itens selecionados possuem quantidade zerada ou inválida.' });
+        }
+
+        // 1. Busca dados da operação e OP
+        const [opsRows] = await dbProducao.query(
+            `SELECT op.ID, op.PRODUCAO, op.COD_BARRAS, op.OPERACAO, p.COD_PRODUCAO, p.PRODUTO, p.QUANTIDADE AS OP_QUANTIDADE
+             FROM operacao_producao op
+             LEFT JOIN producoes p ON p.CODIGO = op.PRODUCAO
+             WHERE op.ID = ?
+             LIMIT 1;`,
+            { replacements: [decOpId] }
+        );
+
+        if (!opsRows || opsRows.length === 0) {
+            return res.status(404).json({ success: false, message: 'Operação não encontrada.' });
+        }
+
+        const opRow = opsRows[0];
+        const producaoId = opRow.PRODUCAO || 0;
+
+        // 2. Busca informações do produto pai fabricado para o histórico
+        let prodDescPai = 'Sem descrição';
+        let prodCodPai = opRow.PRODUTO || '';
+        let prodRefPai = '';
+        if (opRow.PRODUTO) {
+            const [pPai] = await dbPublico.query(
+                `SELECT CODIGO, DESCRICAO, num_original FROM cad_prod WHERE CODIGO = ? LIMIT 1;`,
+                { replacements: [opRow.PRODUTO] }
+            );
+            if (pPai && pPai.length > 0) {
+                prodDescPai = pPai[0].DESCRICAO || prodDescPai;
+                prodRefPai = pPai[0].num_original || '';
+            }
+        }
+
+        const historico = `Ordem de Produção: ${opRow.COD_PRODUCAO || opRow.PRODUCAO}, Produto: ${prodCodPai}/${prodRefPai || prodCodPai}/${prodDescPai}`.substring(0, 1000);
+
+        // 3. Identifica requerente válido (FK para cad_vend)
+        let requerenteId = 1;
+        if (req.userId) {
+            const [u] = await dbPublico.query(`SELECT CODIGO FROM cad_vend WHERE CODIGO = ? LIMIT 1;`, { replacements: [req.userId] });
+            if (u && u.length > 0) {
+                requerenteId = req.userId;
+            }
+        }
+
+        // 4. Insere cabeçalho em movinterno (TIPO_MOV = 'T', SITUACAO = 'A')
+        const [resMov] = await dbPrincipal.query(
+            `INSERT INTO movinterno (
+                DATA_MOV,
+                REQUERENTE,
+                DATA_EFETUACAO,
+                RESPONSAVEL,
+                CENTRO_CUSTO,
+                ORIGEM,
+                DESTINO,
+                HISTORICO,
+                SITUACAO,
+                TIPO_MOV,
+                SINCRONIZADO,
+                PEDIDO_ID,
+                PRODUCAO_ID,
+                DATA_AGUARDANDO
+            ) VALUES (
+                CURDATE(),
+                ?,
+                '0000-00-00',
+                0,
+                0,
+                ?,
+                ?,
+                ?,
+                'A',
+                'T',
+                0,
+                0,
+                ?,
+                '0000-00-00'
+            );`,
+            {
+                replacements: [
+                    requerenteId,
+                    parseInt(origemSetorId),
+                    parseInt(destinoSetorId),
+                    historico,
+                    producaoId
+                ]
+            }
+        );
+
+        const movinternoId = resMov.insertId || (typeof resMov === 'number' ? resMov : 0);
+
+        if (!movinternoId) {
+            throw new Error('Falha ao obter o identificador da movimentação interna criada.');
+        }
+
+        // 5. Busca custos médios dos produtos selecionados
+        const prodIds = [...new Set(itensValidos.map(it => parseInt(it.produto_id)).filter(Boolean))];
+        let custosMap = {};
+        if (prodIds.length > 0) {
+            const [prodsData] = await dbPublico.query(
+                `SELECT CODIGO, CUSTO_MEDIO FROM cad_prod WHERE CODIGO IN (?);`,
+                { replacements: [prodIds] }
+            );
+            (prodsData || []).forEach(p => {
+                custosMap[p.CODIGO] = parseFloat(p.CUSTO_MEDIO) || 0;
+            });
+        }
+
+        // 6. Insere os itens em prod_movint
+        for (let i = 0; i < itensValidos.length; i++) {
+            const it = itensValidos[i];
+            const pId = parseInt(it.produto_id);
+            const qtd = parseFloat(it.quantidade);
+            const unid = String(it.unidade || 'UN').trim().substring(0, 5);
+            const custo = custosMap[pId] !== undefined ? custosMap[pId] : 0;
+
+            await dbPrincipal.query(
+                `INSERT INTO prod_movint (
+                    CODIGO,
+                    ITEM,
+                    PRODUTO,
+                    QUANTIDADE,
+                    CUSTO,
+                    UNIDADE,
+                    TIPO_MOV,
+                    SINCRONIZADO,
+                    ORDEM_PRODUCAO_ID
+                ) VALUES (
+                    ?, ?, ?, ?, ?, ?, 'T', 0, ?
+                );`,
+                {
+                    replacements: [
+                        movinternoId,
+                        i + 1,
+                        pId,
+                        qtd,
+                        custo,
+                        unid,
+                        producaoId
+                    ]
+                }
+            );
+        }
+
+        res.json({
+            success: true,
+            codigo: movinternoId,
+            message: `Solicitação de transferência #${movinternoId} gerada com sucesso com ${itensValidos.length} item(ns)!`
+        });
+    } catch (err) {
+        console.error('[OPERACOES CONTROLLER] Erro ao solicitar transferência:', err);
+        res.status(500).json({
+            success: false,
+            message: 'Erro interno ao gerar solicitação de transferência.',
             error: err.message
         });
     }
