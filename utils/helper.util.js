@@ -58,12 +58,14 @@ function buscaTexto(txt, campos, where = []){
 
 		where.push({ [Op.or]: cmp });
 	}
-	txt.replaceAll('"', '').split(' ').map(t=>{
+
+	const termos = txt.replaceAll('"', '').split(' ').map(t => t.trim()).filter(t => t.length > 0);
+	termos.forEach(t => {
 		let cmp = {}
 		for(let i = 0; i < campos.length; i++){ cmp[campos[i]] = { [Op.like]: `%${t}%` }}
 		
 		where.push({ [Op.or]: cmp });
-	})
+	});
 
 	return where
 }
@@ -96,6 +98,12 @@ function criaCondicaoLista(params, where = []){
 
 	var campo = "codigo";
 	var ordem = "desc";
+
+	// Se houver busca por texto e nenhuma ordenação explícita enviada, ordena por descrição ascendente
+	if (typeof params.texto !== 'undefined' && params.texto != '' && !params.ordem) {
+		campo = "descricao";
+		ordem = "asc";
+	}
 	
 	// if (typeof params.ordem !== 'undefined') {
 	// 	//var req_ordem = JSON.parse(params.ordem);

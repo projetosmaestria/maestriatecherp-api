@@ -51,8 +51,13 @@ module.exports.read = async function(req, res) {
 		let setor = req.query.setor || req.query.setor_id;
 		let empresa = req.query.empresa || req.query.filial;
 
+		let rawId = req.params.id ? String(req.params.id).trim() : '';
+		if (rawId.length > 1 && /[^a-zA-Z0-9\s]$/.test(rawId)) {
+			rawId = rawId.slice(0, -1).trim();
+		}
+
 		const produto = await ProdutoService.details({ 
-			codigo: helper.verificarDecodificarPk(req.params.id), 
+			codigo: helper.verificarDecodificarPk(rawId), 
 			tabela,
 			setor,
 			empresa

@@ -127,11 +127,17 @@ async function SetorEstoque(codigo){
 module.exports.list = async function(params) {
     var where = [];
     if (typeof params.texto !== 'undefined' && params.texto != '') {
-        let txt = params.texto
-        if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
-            where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
-        }else{
-            where = helper.buscaTexto(txt, ['codigo', 'descricao', 'descr_reduz', 'num_fabricante'])
+        let txt = String(params.texto).trim();
+        const lastChar = txt.slice(-1);
+        const codePart = txt.slice(0, -1).trim();
+
+        // Se o texto termina com caractere especial (qualquer pontuação / símbolo não alfanumérico)
+        // e possui um código antes (ex: "10.", "10#", "10*", "10-", "10+", "10/", "10,", "10;", etc.),
+        // busca EXATAMENTE pelo código sem misturar com outros termos
+        if (codePart.length > 0 && /[^a-zA-Z0-9\s]/.test(lastChar)) {
+            where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(codePart) } });
+        } else {
+            where = helper.buscaTexto(txt, ['codigo', 'descricao', 'descr_reduz', 'num_fabricante'], where);
         }
     }
 
