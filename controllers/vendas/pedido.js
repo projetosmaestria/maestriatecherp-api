@@ -80,7 +80,7 @@ module.exports.index = async function(req, res) {
 }
 
 module.exports.read = async function(req, res) {
-	// try{
+	try {
 		let params = {
 			codigo:  helper.verificarDecodificarPk(req.params.id),
 			operacoes: req.operacoes,
@@ -92,9 +92,10 @@ module.exports.read = async function(req, res) {
 		pedido = CodificaCampos(pedido)
 
 		res.json(pedido)
-	// }catch(erro){
-	// 	res.status(500).send({erro})
-	// }
+	} catch (erro) {
+		console.error("Erro ao obter detalhes do pedido:", erro);
+		res.status(500).send({ erro: erro.message || erro })
+	}
 }
 
 module.exports.foto = async function(req, res) {

@@ -514,6 +514,8 @@ module.exports.details = async function(params) {
 			for(let i = 0; i < pedidoItens.length; i++){
 				let prod = pedidoItens[i].dataValues
 				delete prod.orcamento
+				prod.qtd_separada = prod.qtd_separada !== undefined && prod.qtd_separada !== null ? prod.qtd_separada : (pedidoItens[i].QTDE_SEPARADA || 0);
+				prod.qtd_faturada = prod.qtd_faturada !== undefined && prod.qtd_faturada !== null ? prod.qtd_faturada : (pedidoItens[i].QTDE_FATURADA || 0);
 				const produtoInst = await Produto.findOne({ where: { codigo: pedidoItens[i].produto, ativo: 'S' }})
 				if(produtoInst){
 					prod.produto = produtoInst.toJSON();

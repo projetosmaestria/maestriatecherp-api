@@ -66,6 +66,18 @@ const PedidoItem = database.define('pro_orca', {
         default: 0,
         field: 'QUANTIDADE',
     },
+    qtd_separada: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'QTDE_SEPARADA',
+    },
+    qtd_faturada: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        default: 0,
+        field: 'QTDE_FATURADA',
+    },
     unitario: {
         type: Sequelize.DECIMAL,
         allowNull: false,
