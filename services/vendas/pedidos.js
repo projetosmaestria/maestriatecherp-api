@@ -50,43 +50,83 @@ async function pedidoItem(pedido) {
 		for(let i = 0; i < pedido.produtos.length; i++){
 			pedido.produtos[i].orcamento = pedido.codigo
 
-			// VALORES PADRÃO PARA OS CAMPOS DE IMPOSTO (incluindo o novo campo)
+			// VALORES PADRÃO PARA OS CAMPOS DE IMPOSTO E CAMPOS GERAIS
+			if(pedido.produtos[i].grade == null) pedido.produtos[i].grade = 0
+			if(pedido.produtos[i].padronizado == null) pedido.produtos[i].padronizado = 0
+			if(pedido.produtos[i].complemento == null) pedido.produtos[i].complemento = ''
+			if(pedido.produtos[i].unidade == null || pedido.produtos[i].unidade === '') pedido.produtos[i].unidade = 'UND'
+			if(pedido.produtos[i].item_unid == null) pedido.produtos[i].item_unid = 1
+			if(pedido.produtos[i].quantidade == null) pedido.produtos[i].quantidade = 0
+			if(pedido.produtos[i].unitario == null) pedido.produtos[i].unitario = 0
+			if(pedido.produtos[i].desconto == null) pedido.produtos[i].desconto = 0
+			if(pedido.produtos[i].total_liq == null) pedido.produtos[i].total_liq = (parseFloat(pedido.produtos[i].quantidade) * parseFloat(pedido.produtos[i].unitario)) - parseFloat(pedido.produtos[i].desconto) || 0
+			if(pedido.produtos[i].frete == null) pedido.produtos[i].frete = 0
+			if(pedido.produtos[i].peso == null) pedido.produtos[i].peso = 0
+			if(pedido.produtos[i].tabela_preco == null) pedido.produtos[i].tabela_preco = 0
+
+			// Tributos PIS/COFINS
 			if(pedido.produtos[i].regra_pis_cofins == null) pedido.produtos[i].regra_pis_cofins = 0
 			if(pedido.produtos[i].aliquota_pis == null) pedido.produtos[i].aliquota_pis = 0
-			if(pedido.produtos[i].cst_pis == null) pedido.produtos[i].cst_pis = 0
+			if(pedido.produtos[i].incidencia_pis == null) pedido.produtos[i].incidencia_pis = 0
+			if(pedido.produtos[i].cst_pis == null || pedido.produtos[i].cst_pis === '') pedido.produtos[i].cst_pis = '99'
 			if(pedido.produtos[i].aliquota_cofins == null) pedido.produtos[i].aliquota_cofins = 0
-			if(pedido.produtos[i].cst_cofins == null) pedido.produtos[i].cst_cofins = 0
+			if(pedido.produtos[i].incidencia_cofins == null) pedido.produtos[i].incidencia_cofins = 0
+			if(pedido.produtos[i].cst_cofins == null || pedido.produtos[i].cst_cofins === '') pedido.produtos[i].cst_cofins = '99'
+
+			// Tributos ICMS / DIFAL
 			if(pedido.produtos[i].regra_icms == null) pedido.produtos[i].regra_icms = 0
 			if(pedido.produtos[i].aliquota_icms == null) pedido.produtos[i].aliquota_icms = 0
 			if(pedido.produtos[i].incidencia_icms == null) pedido.produtos[i].incidencia_icms = 0
 			if(pedido.produtos[i].base_icms == null) pedido.produtos[i].base_icms = 0
 			if(pedido.produtos[i].valor_icms == null) pedido.produtos[i].valor_icms = 0
-			if(pedido.produtos[i].regra_ipi == null) pedido.produtos[i].regra_ipi = 0
-			if(pedido.produtos[i].cst_ipi == null) pedido.produtos[i].cst_ipi = 0
-			if(pedido.produtos[i].regra_fcp == null) pedido.produtos[i].regra_fcp = 0
-			if (pedido.produtos[i].aliquota_fcp == null) pedido.produtos[i].aliquota_fcp = 0
-			if (pedido.produtos[i].cst == null) pedido.produtos[i].cst = '090'
-			if (pedido.produtos[i].difer == null) pedido.produtos[i].difer = 0
-			if (pedido.produtos[i].tabela_preco == null) pedido.produtos[i].tabela_preco = 0
-			
-			// NOVO CAMPO: subtrai_desconto_base_ipi
-			if (pedido.produtos[i].subtrai_desconto_base_ipi == null) {
-				pedido.produtos[i].subtrai_desconto_base_ipi = 'N' 
-			}
+			if(pedido.produtos[i].aliquota_difal == null) pedido.produtos[i].aliquota_difal = 0
+			if(pedido.produtos[i].cst == null || pedido.produtos[i].cst === '') pedido.produtos[i].cst = '090'
+			if(pedido.produtos[i].difer == null) pedido.produtos[i].difer = 0
 
-			let item = await PedidoItem.findOne({
-				where: {
-					orcamento: pedido.produtos[i].orcamento, 
-					sequencia: pedido.produtos[i].sequencia,
+			// Tributos IPI
+			if(pedido.produtos[i].regra_ipi == null) pedido.produtos[i].regra_ipi = 0
+			if(pedido.produtos[i].cst_ipi == null) pedido.produtos[i].cst_ipi = ''
+			if(pedido.produtos[i].tipo_tributo_ipi == null || (pedido.produtos[i].tipo_tributo_ipi !== 'A' && pedido.produtos[i].tipo_tributo_ipi !== 'V')) pedido.produtos[i].tipo_tributo_ipi = 'A'
+			if(pedido.produtos[i].aliq_val_ipi == null) pedido.produtos[i].aliq_val_ipi = 0
+			if(pedido.produtos[i].subtrai_desconto_base_ipi == null) pedido.produtos[i].subtrai_desconto_base_ipi = 'N' 
+
+			// FCP
+			if(pedido.produtos[i].regra_fcp == null) pedido.produtos[i].regra_fcp = 0
+			if(pedido.produtos[i].aliquota_fcp == null) pedido.produtos[i].aliquota_fcp = 0
+
+			// Garantir valores 0 para qtde_separada e qtde_faturada
+			let sep = (pedido.produtos[i].qtde_separada !== undefined && pedido.produtos[i].qtde_separada !== null && pedido.produtos[i].qtde_separada !== '')
+				? pedido.produtos[i].qtde_separada
+				: ((pedido.produtos[i].qtd_separada !== undefined && pedido.produtos[i].qtd_separada !== null && pedido.produtos[i].qtd_separada !== '') ? pedido.produtos[i].qtd_separada : 0);
+			pedido.produtos[i].qtd_separada = parseFloat(sep) || 0;
+			pedido.produtos[i].qtde_separada = pedido.produtos[i].qtd_separada;
+
+			let fat = (pedido.produtos[i].qtde_faturada !== undefined && pedido.produtos[i].qtde_faturada !== null && pedido.produtos[i].qtde_faturada !== '')
+				? pedido.produtos[i].qtde_faturada
+				: ((pedido.produtos[i].qtd_faturada !== undefined && pedido.produtos[i].qtd_faturada !== null && pedido.produtos[i].qtd_faturada !== '') ? pedido.produtos[i].qtd_faturada : 0);
+			pedido.produtos[i].qtd_faturada = parseFloat(fat) || 0;
+			pedido.produtos[i].qtde_faturada = pedido.produtos[i].qtd_faturada;
+
+			try {
+				let item = await PedidoItem.findOne({
+					where: {
+						orcamento: pedido.produtos[i].orcamento, 
+						sequencia: pedido.produtos[i].sequencia,
+					}
+				})
+				
+				let itemSalvo;
+				if(item == null){
+					itemSalvo = await PedidoItem.create(pedido.produtos[i])
+				}else{
+					itemSalvo = await item.update(pedido.produtos[i])
 				}
-			})
-			
-			if(item == null){
-				itemSalvo = await PedidoItem.create(pedido.produtos[i])
-			}else{
-				itemSalvo = await item.update(pedido.produtos[i])
+				if (itemSalvo && itemSalvo.codigo) {
+					item_ids.push(itemSalvo.codigo)
+				}
+			} catch (errItem) {
+				console.error(`❌ [pedidoItem] Erro ao gravar item sequencia ${pedido.produtos[i].sequencia} do orçamento ${pedido.codigo}:`, errItem);
 			}
-			item_ids.push(itemSalvo.codigo)
 		}
 
 		const itens = await PedidoItem.findAll({where: {orcamento: pedido.codigo }})
@@ -100,7 +140,7 @@ async function pedidoItem(pedido) {
 			}
 
 			if(!achou){
-				PedidoItem.destroy({ where: {codigo: itens[i].dataValues.codigo }})
+				await PedidoItem.destroy({ where: {codigo: itens[i].dataValues.codigo }})
 			}
 		}
 	}
@@ -659,9 +699,9 @@ module.exports.create = async function(pedido) {
 		const pedidoSalvo = await Pedido.create(pedido)
 		pedido.codigo = pedidoSalvo.codigo
 		
-		pedidoItem(pedido)
-		pedidoItemServico(pedido)
-		pedidoParcela(pedido)
+		await pedidoItem(pedido)
+		await pedidoItemServico(pedido)
+		await pedidoParcela(pedido)
 
 		return await this.details(pedidoSalvo);
 	}catch(erro){
@@ -713,9 +753,9 @@ module.exports.update = async function(pedido) {
 		
 		return await foundItem.update(pedido)
 			.then(async result => {
-				pedidoItem(pedido)
-				pedidoItemServico(pedido)
-				pedidoParcela(pedido)
+				await pedidoItem(pedido)
+				await pedidoItemServico(pedido)
+				await pedidoParcela(pedido)
 				
 				return await result.dataValues;
 			})

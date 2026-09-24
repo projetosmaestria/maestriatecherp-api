@@ -12,7 +12,7 @@ module.exports.index = async function (req, res) {
 		for(let i = 0; i < empresas.length; i++){
 			empresas[i].codigo = helper.verificarCodificarPk(empresas[i].codigo)
 		}
-		res.json({ "total": empresas.length, "data": empresas })
+		res.json({ "total": typeof empresas.total !== 'undefined' ? empresas.total : empresas.length, "data": empresas })
 	}catch(erro){
 		console.log(erro)
 		res.status(500).send(erro)

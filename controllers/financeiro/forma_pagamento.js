@@ -42,9 +42,7 @@ module.exports.index = async function (req, res) {
 
 	var where = [];
 	var include = [];
-	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
-	}
+	where = helper.tratarBuscaTextoOuCodigo(req.query.texto, ['codigo', 'descricao'], where);
 	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
 		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
 			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } } });

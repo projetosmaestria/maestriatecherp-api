@@ -8,15 +8,7 @@ const helper = require('../../utils/helper.util');
 module.exports.list = async function(params) {
 	try{
 		var where = [];
-		if (typeof params.texto !== 'undefined' && params.texto != '') {
-			let txt = params.texto
-			if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
-				where.push({ [Op.and]: { filial: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
-			}else{
-				where = helper.buscaTexto(txt, ['razao_social', 'nome_fantasia'])
-			}
-			//where.push({ [Op.or]: { 'FILIAL': { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, razao_social: { [Op.like]: `%${params.texto}%` }, nome_fantasia: { [Op.like]: `%${params.texto}%` } } });
-		}
+		where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'razao_social', 'nome_fantasia', 'cnpj'], where);
 		if (typeof params.situacao !== 'undefined' && params.situacao != '') {
 			where.push({ [Op.or]: {situacao: params.situacao} })
 		}
@@ -32,7 +24,9 @@ module.exports.list = async function(params) {
 			where_empresas.subQuery = false;
 		}
 
+		let total = await Empresa.count({ where });
 		let empresas = await Empresa.findAll(where_empresas);
+		empresas.total = total;
 
 		let lista_empresas = []
 		if(params.token_api.permitir_todas_empresas == 'N'){
@@ -43,6 +37,7 @@ module.exports.list = async function(params) {
 					}
 				}
 			}
+			lista_empresas.total = lista_empresas.length;
 			return lista_empresas
 		} else {
 			return empresas

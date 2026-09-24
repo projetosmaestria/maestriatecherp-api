@@ -177,14 +177,7 @@ module.exports.list = async function(params) {
 		where.push({ vendedor: params.user.id });
 	}
 
-	if (typeof params.texto !== 'undefined' && params.texto != '') {
-		let txt = params.texto
-		if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
-			where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
-		}else{
-			where = helper.buscaTexto(txt, ['codigo', 'nome', 'apelido', 'cpf'], where)
-		}
-	}
+	where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'nome', 'apelido', 'cpf', 'cnpj', 'razao_social'], where);
 	
     let clientes = await Cliente.findAll(helper.criaCondicaoLista(params, where));
 	

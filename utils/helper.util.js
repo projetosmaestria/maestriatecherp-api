@@ -70,7 +70,31 @@ function buscaTexto(txt, campos, where = []){
 	return where
 }
 
-function criaCondicaoLista(params, where = []){
+function tratarBuscaTextoOuCodigo(txt, camposTexto, where = []) {
+	if (typeof txt === 'undefined' || txt === null || String(txt).trim() === '') {
+		return where;
+	}
+
+	let str = String(txt).trim();
+	const lastChar = str.slice(-1);
+	const codePart = str.slice(0, -1).trim();
+
+	// Se termina com pontuação/caractere especial e tem código antes (ex: "10.", "10#", "10*")
+	if (codePart.length > 0 && /[^a-zA-Z0-9\s]/.test(lastChar)) {
+		where.push({ [Op.and]: { codigo: verificarDecodificarPk(codePart) } });
+		return where;
+	}
+
+	// Garante que o campo 'codigo' esteja presente na busca se não estiver na lista de campos
+	const campos = [...camposTexto];
+	if (!campos.includes('codigo')) {
+		campos.unshift('codigo');
+	}
+
+	return buscaTexto(str, campos, where);
+}
+
+function criaCondicaoLista(params, where = [], defaultOrderField = "codigo"){
     if ((typeof params.data_inicial !== 'undefined' && params.data_inicial != '') || (typeof params.data_final !== 'undefined' && params.data_final != '')) {
 		if (typeof params.data_inicial !== 'undefined' && params.data_inicial != '') {
 			let data = new Date(params.data_inicial)
@@ -96,24 +120,8 @@ function criaCondicaoLista(params, where = []){
 		var limit = parseInt(params.limit);
 	}
 
-	var campo = "codigo";
+	var campo = defaultOrderField || "codigo";
 	var ordem = "desc";
-
-	// Se houver busca por texto e nenhuma ordenação explícita enviada, ordena por descrição ascendente
-	if (typeof params.texto !== 'undefined' && params.texto != '' && !params.ordem) {
-		campo = "descricao";
-		ordem = "asc";
-	}
-	
-	// if (typeof params.ordem !== 'undefined') {
-	// 	//var req_ordem = JSON.parse(params.ordem);
-	// 	if (typeof params.ordem.campo !== 'undefined') {
-	// 		campo = params.ordem.campo;
-	// 	}
-	// 	if (typeof params.ordem.ordem !== 'undefined') {
-	// 		var ordem = params.ordem.ordem;
-	// 	}
-	// }
 
 	try {
 		if(params.ordem){
@@ -168,6 +176,7 @@ module.exports = {
     verificarDecodificarPk,
     criaCondicaoLista,
 	buscaTexto,
+	tratarBuscaTextoOuCodigo,
 	dateBRToUS,
 	verificarPermissao
 }

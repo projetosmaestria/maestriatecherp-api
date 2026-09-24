@@ -9,15 +9,7 @@ const CentroCusto = require('../../models/financeiro/centro_custo');
 
 module.exports.list = async function(params) {
 	var where = [];
-	if (typeof params.texto !== 'undefined' && params.texto != '') {
-		let txt = params.texto
-		
-		if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
-			where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
-		}else{
-			where = helper.buscaTexto(txt, ['nome', 'apelido', 'telefone', 'celular', 'cpf', 'rg'])
-		}
-	}
+	where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'nome', 'apelido', 'telefone', 'celular', 'cpf', 'rg'], where);
 
 	if (typeof params.tipo !== 'undefined' && params.tipo != '') {
 		where.push({ tipo: params.tipo });
@@ -28,7 +20,7 @@ module.exports.list = async function(params) {
 		where.push({ departamento_id: params.departamento_id });
 	}
 	
-	let total = await Colaborador.count({ where: { ativo: 'S' } })
+	let total = await Colaborador.count({ where });
     let colaboradores = await Colaborador.findAll(helper.criaCondicaoLista(params, where));
 	
 	return {total, data: colaboradores}

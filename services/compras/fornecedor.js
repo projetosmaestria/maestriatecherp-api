@@ -146,23 +146,13 @@ async function SalvaMercos(fornecedor){
 
 module.exports.list = async function(params) {
     try{
-        var where = [];
-        if (typeof params.texto !== 'undefined' && params.texto != '') {
-            let txt = params.texto
-            if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
-                where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
-            }else{
-                where = helper.buscaTexto(txt, ['codigo', 'razao_social', 'nome_fantasia', 'cnpj'])
-            }
-        }
+        where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'razao_social', 'nome_fantasia', 'cnpj'], where);
 
-        where_cnt = []
         if (typeof params.ativ_empr !== 'undefined' && params.ativ_empr != '') {
             where.push({ ativ_empr: `${params.ativ_empr}` });
-            where_cnt.push({ ativ_empr: `${params.ativ_empr}` });
         }
         
-        let count = await Fornecedor.count({where: where_cnt});
+        let count = await Fornecedor.count({ where });
         let fornecedores = await Fornecedor.findAll(helper.criaCondicaoLista(params, where));
         
         let lista_fornecedores = []

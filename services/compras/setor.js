@@ -14,14 +14,7 @@ module.exports.list = async function(params) {
         const usuario = await Colaborador.findOne({ where: { codigo: params.userId } });
 
         var where = [];
-        if (typeof params.texto !== 'undefined' && params.texto != '') {
-            let txt = params.texto
-            if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
-                where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
-            }else{
-                where = helper.buscaTexto(txt, ['nome'])
-            }
-        }
+        where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'nome'], where);
         
         if ((typeof params.vendedor !== 'undefined' && params.vendedor != '') || usuario.supervisor == 'N') {
             if (typeof params.vendedor === 'undefined' || params.vendedor == '') {
@@ -44,8 +37,10 @@ module.exports.list = async function(params) {
             where.push({ [Op.and]: { filial: params.filial } })
         }
 
+        let total = await Setor.count({ where });
         let where_setores = helper.criaCondicaoLista(params, where);
         let setores = await Setor.findAll(where_setores);
+        setores.total = total;
         
         let lista_setores = []
         if(params.token_api.permitir_todos_setores == 'N'){

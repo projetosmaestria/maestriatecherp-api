@@ -411,23 +411,19 @@ module.exports.painel = async function (req, res) {
             let tempoAtrasadoMs = 0;
 
             if (!isFinalizada) {
-                if (dataFimOp && dataFimOp < agora) {
+                // Trata como atrasado estritamente operações já em andamento cujo prazo de término expirou
+                if (isEmAndamento && dataFimOp && dataFimOp < agora) {
                     estaAtrasado = true;
                     atrasadoDesde = dataFimOp;
                     tipoAtraso = 'FIM';
                     tempoAtrasadoMs = agora.getTime() - dataFimOp.getTime();
-                } else if (dataInicioOp && dataInicioOp < agora && !isEmAndamento) {
-                    estaAtrasado = true;
-                    atrasadoDesde = dataInicioOp;
-                    tipoAtraso = 'INICIO';
-                    tempoAtrasadoMs = agora.getTime() - dataInicioOp.getTime();
                 }
             }
 
             let statusCalculado = 'PROGRAMADO';
             if (isFinalizada) {
                 statusCalculado = 'FINALIZADO';
-            } else if (estaAtrasado) {
+            } else if (isEmAndamento && estaAtrasado) {
                 statusCalculado = 'ATRASADO';
             } else if (isEmAndamento) {
                 statusCalculado = 'EM_ANDAMENTO';
@@ -455,7 +451,7 @@ module.exports.painel = async function (req, res) {
                 status: statusCalculado,
                 situacaoOriginal: row.SITUACAO || 'NÃO INICIADA',
                 worker: nomeResponsavel,
-                startTime: isEmAndamento ? dataInicioOp : (estaAtrasado ? atrasadoDesde : dataInicioOp),
+                startTime: isEmAndamento ? dataInicioOp : null,
                 endTime: isFinalizada ? (parseValidDate(row.DATA_FIM) || parseValidDate(row.OP_TERMINO)) : null,
                 dataInicio: dataInicioOp ? dataInicioOp.toISOString() : null,
                 dataFim: dataFimOp ? dataFimOp.toISOString() : null,
@@ -598,9 +594,9 @@ module.exports.apontamentoLote = async function (req, res) {
 
         // Atualiza a situação na tabela operacao_producao
         if (tipo === 'INICIO') {
-            // Bloqueia o apontamento de início para operações que já foram iniciadas ou estão em andamento
+            // Bloqueia o apontamento de início apenas para operações que já foram iniciadas ou estão em andamento/finalizadas
             const [opsJaIniciadas] = await dbProducao.query(
-                `SELECT ID FROM operacao_producao WHERE ID IN (?) AND (UPPER(TRIM(SITUACAO)) IN ('EM ANDAMENTO', 'EM_ANDAMENTO', 'INICIADA', 'INICIADO') OR DATA_INICIO IS NOT NULL)`,
+                `SELECT ID FROM operacao_producao WHERE ID IN (?) AND UPPER(TRIM(SITUACAO)) IN ('EM ANDAMENTO', 'EM_ANDAMENTO', 'INICIADA', 'INICIADO', 'FINALIZADA', 'FINALIZADO')`,
                 { replacements: [idsDecodificados] }
             );
 

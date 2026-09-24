@@ -31,15 +31,7 @@ function AtualizaProduto(produtos, codigo){
 
 module.exports.list = async function(params) {
 	var where = [];
-	if (typeof params.texto !== 'undefined' && params.texto != '') {
-        let txt = params.texto
-		if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
-			where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
-		}else{
-			where = helper.buscaTexto(txt, ['descricao'])
-		}
-	}
-    
+	where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'descricao'], where);
     
     let ids = []
     
@@ -71,8 +63,7 @@ module.exports.list = async function(params) {
         where.push({ [Op.and]: { padrao: params.padrao}})
     }
     
-
-    let count = await TabelaPreco.count({ where: { codigo: { [Op.in]: ids }}});
+    let count = await TabelaPreco.count({ where });
     let tabelas = await TabelaPreco.findAll(helper.criaCondicaoLista(params, where));
 	
     if(tabelas.length == 0){

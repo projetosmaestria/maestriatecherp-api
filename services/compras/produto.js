@@ -1,4 +1,5 @@
-const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
+const Op = Sequelize.Op;
 const Produto = require('../../models/compra/produto');
 const ProdutoGrupo = require('../../models/compra/produto_grupo');
 const ProdutoSubgrupo = require('../../models/compra/produto_subgrupo');
@@ -135,9 +136,41 @@ module.exports.list = async function(params) {
         // e possui um código antes (ex: "10.", "10#", "10*", "10-", "10+", "10/", "10,", "10;", etc.),
         // busca EXATAMENTE pelo código sem misturar com outros termos
         if (codePart.length > 0 && /[^a-zA-Z0-9\s]/.test(lastChar)) {
-            where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(codePart) } });
+            const codDecod = helper.verificarDecodificarPk(codePart);
+            where.push({
+                [Op.or]: [
+                    { codigo: codDecod },
+                    { num_fabricante: codePart },
+                    { outro_cod: codePart },
+                    { num_original: codePart }
+                ]
+            });
         } else {
-            where = helper.buscaTexto(txt, ['codigo', 'descricao', 'descr_reduz', 'num_fabricante'], where);
+            // Busca marcas correspondentes ao texto para permitir pesquisa por nome da marca
+            let marcaIds = [];
+            try {
+                const marcasEncontradas = await Marca.findAll({
+                    attributes: ['codigo'],
+                    where: { descricao: { [Op.like]: `%${txt}%` } }
+                });
+                marcaIds = marcasEncontradas.map(m => m.codigo);
+            } catch (errMarca) {
+                console.error("Erro ao buscar marcas correspondentes:", errMarca);
+            }
+
+            const camposBusca = ['codigo', 'descricao', 'descr_reduz', 'num_fabricante', 'num_original', 'outro_cod'];
+            const termos = txt.replaceAll('"', '').split(' ').map(t => t.trim()).filter(t => t.length > 0);
+            
+            termos.forEach(t => {
+                let orConditions = [];
+                camposBusca.forEach(campo => {
+                    orConditions.push({ [campo]: { [Op.like]: `%${t}%` } });
+                });
+                if (marcaIds.length > 0) {
+                    orConditions.push({ marca_id: { [Op.in]: marcaIds } });
+                }
+                where.push({ [Op.or]: orConditions });
+            });
         }
     }
 
@@ -175,24 +208,65 @@ module.exports.list = async function(params) {
 		}
 	}
     
-    let produtos = await Produto.findAll(helper.criaCondicaoLista(params, where), {include: [{ model: UnidadeProduto }]});
+    let produtos = await Produto.findAll(helper.criaCondicaoLista(params, where, "descricao"), {include: [{ model: UnidadeProduto }]});
     
+    // Obter marcas dos produtos em lote para performance O(1)
+    const marcaIds = [...new Set(produtos.map(p => p.marca_id).filter(id => id && id > 0))];
+    const marcas = marcaIds.length > 0 ? await Marca.findAll({ where: { codigo: { [Op.in]: marcaIds } } }) : [];
+    const marcaMap = new Map();
+    marcas.forEach(m => {
+        marcaMap.set(m.codigo, m.dataValues ? m.dataValues.descricao : m.descricao);
+    });
+
+    // Obter estoques dos produtos em lote
+    const prodCodigos = produtos.map(p => helper.verificarDecodificarPk(p.codigo));
+    let estoqueMap = new Map();
+    try {
+        if (setor) {
+            const estoques = await ProdSetor.findAll({
+                where: { produto: { [Op.in]: prodCodigos }, setor: setor }
+            });
+            estoques.forEach(e => {
+                estoqueMap.set(Number(e.produto), parseFloat(e.estoque) || 0);
+            });
+        } else {
+            const estoques = await ProdSetor.findAll({
+                attributes: ['produto', [Sequelize.fn('SUM', Sequelize.col('ESTOQUE')), 'total_estoque']],
+                where: { produto: { [Op.in]: prodCodigos } },
+                group: ['produto']
+            });
+            estoques.forEach(e => {
+                estoqueMap.set(Number(e.produto), parseFloat(e.get('total_estoque')) || 0);
+            });
+        }
+    } catch (errEstoqueMap) {
+        console.error("Erro ao buscar mapa de estoques:", errEstoqueMap);
+    }
+
     let lista_produtos = []
     for(let i = 0; i < produtos.length; i++){
         let produto = await AddTabela(produtos[i].dataValues, params)
         produto.unid_prod = await UnidadeProduto.findOne({ where: { produto: produto.codigo } })
         
+        const codNum = Number(helper.verificarDecodificarPk(produto.codigo));
+        const estqCalculado = estoqueMap.get(codNum) ?? 0;
+        produto.estoque = estqCalculado;
+
 		if ((typeof setor !== 'undefined' && setor != '') &&
 			(typeof empresa !== 'undefined' && empresa != '')) {
             try {
 			    produto.estoque_real = await SetorService.getEstoqueReal(produto.codigo, setor, empresa);
             } catch (errEstoque) {
                 console.error("Erro ao calcular estoque_real para produto " + produto.codigo + ":", errEstoque);
-                produto.estoque_real = "-";
+                produto.estoque_real = estqCalculado;
             }
 		} else {
-			produto.estoque_real = "-";
+			produto.estoque_real = estqCalculado;
 		}
+
+        const nomeMarca = marcaMap.get(produto.marca_id) || '-';
+        produto.marca_nome = nomeMarca;
+        produto.marca = { codigo: produto.marca_id, descricao: nomeMarca };
         
         lista_produtos.push(produto)
     }
@@ -225,6 +299,20 @@ module.exports.details = async function(params) {
 					produto.estoque_real = await SetorService.getEstoqueReal(produto.codigo, setor, empresa);
 				} catch (e) {
 					produto.estoque_real = "-";
+				}
+			}
+
+			if (typeof produto.estoque_real === 'undefined' || produto.estoque_real === "-") {
+				if (Array.isArray(produto.estoque) && produto.estoque.length > 0) {
+					let somaEstoque = 0;
+					produto.estoque.forEach(s => {
+						if (s.item && s.item.estoque !== undefined) {
+							somaEstoque += parseFloat(s.item.estoque) || 0;
+						}
+					});
+					produto.estoque_real = somaEstoque;
+				} else {
+					produto.estoque_real = 0;
 				}
 			}
 		}
