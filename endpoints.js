@@ -25,6 +25,7 @@ module.exports = function (app) {
     app.use('/marca', require('./routes/geral/marca'));
     app.use('/categoria', require('./routes/geral/categoria'));
     app.use('/cliente', require('./routes/geral/cliente'));
+    app.use('/cliente_contato', require('./routes/geral/cliente_contato'));
     //app.use('/tipo_pedido', require('./routes/geral/tipo_pedido'));
     app.use('/grupo_usuario', require('./routes/geral/grupo_usuario'));
     app.use('/rede_grupo', require('./routes/geral/rede_grupo'));
@@ -110,6 +111,8 @@ module.exports = function (app) {
     app.use('/prod_notas', require('./routes/vendas/prod_notas'));
     app.use('/expedicao_hist', require('./routes/vendas/expedicao_hist'));
     app.use('/expedicao_separacao', require('./routes/vendas/expedicao_separacao'));
+    app.use('/movimento_pro_orca', require('./routes/vendas/movimento_pro_orca'));
+    app.use('/fotos_separacao', require('./routes/vendas/fotos_separacao'));
     app.use('/metas', require('./routes/vendas/metas'));
 
     // PPCP

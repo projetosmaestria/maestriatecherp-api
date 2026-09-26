@@ -28,6 +28,7 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['dashboard'] = { in: 'query', type: 'string', description: 'Use o valor S (maiúsculo) para retornar apenas os campos filial, vendedor_id, dt_saida_entrada e total_nf, sem os relacionamentos de série/cliente/fornecedor (consulta mais leve, usada pelos dashboards).', example: 'S' } */
         /* #swagger.parameters['resumo_mensal'] = { in: 'query', type: 'string', description: 'Use o valor S (maiúsculo) para retornar, em vez da listagem, o total faturado (total_nf) e a contagem de clientes distintos agrupados por mês (AAAA-MM) da data de saída/entrada.', example: 'S' } */
         /* #swagger.parameters['resumo_vendedor'] = { in: 'query', type: 'string', description: 'Use o valor S (maiúsculo) para retornar, em vez da listagem, o total faturado (total_nf) agrupado por vendedor (VEND1).', example: 'S' } */
+        /* #swagger.parameters['resumo_filial'] = { in: 'query', type: 'string', description: 'Use o valor S (maiúsculo) para retornar, em vez da listagem, o total faturado (total_nf) agrupado por filial (FILIAL).', example: 'S' } */
         /* #swagger.parameters['resumo_cliente'] = { in: 'query', type: 'string', description: 'Use o valor S (maiúsculo) para retornar, em vez da listagem, o total faturado (total_nf) agrupado por cliente (CODIGO_CLI_FOR), com nome do cliente embutido — ordenado do maior para o menor total (usado na Curva ABC).', example: 'S' } */
     faturamentos.index(req, res);
 });

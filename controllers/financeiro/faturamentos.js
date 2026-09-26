@@ -173,6 +173,20 @@ module.exports.index = async function (req, res) {
         return res.json({ total: faturamentosVendedor.length, data: faturamentosVendedor });
     }
 
+    // Agrupa o faturamento por filial diretamente no banco de dados para os dashboards
+    if (req.query.resumo_filial === "S") {
+        const faturamentosFilial = await Faturamento.findAll({
+            attributes: [
+                [Sequelize.col("FILIAL"), "filial"],
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf"]
+            ],
+            where: where,
+            group: [Sequelize.col("FILIAL")],
+            raw: true
+        });
+        return res.json({ total: faturamentosFilial.length, data: faturamentosFilial });
+    }
+
     // Agrupa o faturamento por cliente diretamente no banco de dados para a Curva ABC
     if (req.query.resumo_cliente === "S") {
         const faturamentosCliente = await Faturamento.findAll({
