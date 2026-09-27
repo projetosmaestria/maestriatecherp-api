@@ -3,6 +3,7 @@ const Op = Sequelize.Op;
 const Faturamento = require("../../models/financeiro/faturamentos");
 const Serie = require("../../models/geral/series");
 const Cliente = require("../../models/geral/cliente");
+const Colaborador = require("../../models/vendas/colaborador");
 const Fornecedor = require("../../models/compra/fornecedor");
 const ContasPagar = require("../../models/financeiro/contas_pagar");
 const VendNf = require("../../models/financeiro/vend_nf");
@@ -192,6 +193,7 @@ module.exports.index = async function (req, res) {
         const faturamentosCliente = await Faturamento.findAll({
             attributes: [
                 [Sequelize.col("CODIGO_CLI_FOR"), "codigo_cliente"],
+                [Sequelize.fn("MAX", Sequelize.col("VEND1")), "vendedor_nf_id"],
                 [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf"]
             ],
             where: where,
@@ -202,16 +204,40 @@ module.exports.index = async function (req, res) {
 
         const codigosClientes = faturamentosCliente.map(f => f.codigo_cliente).filter(Boolean);
         if (codigosClientes.length > 0) {
-            // Busca informações dos clientes cadastrados em cad_clie utilizando apenas os campos existentes (nome e apelido)
+            // Busca informações dos clientes cadastrados em cad_clie incluindo vendedor_id
             const clientes = await Cliente.findAll({
-                attributes: ['codigo', 'nome', 'apelido'],
+                attributes: ['codigo', 'nome', 'apelido', 'vendedor_id'],
                 where: { codigo: { [Op.in]: codigosClientes } },
                 raw: true
             });
             const clienteMap = new Map(clientes.map(c => [String(c.codigo), c]));
+
+            // Identifica todos os IDs de vendedores para buscar os nomes em lote
+            const vendedorIds = [...new Set(
+                faturamentosCliente.map(f => {
+                    const c = clienteMap.get(String(f.codigo_cliente));
+                    const vId = (c && c.vendedor_id && c.vendedor_id !== 0) ? c.vendedor_id : f.vendedor_nf_id;
+                    return vId && vId !== 0 ? vId : null;
+                }).filter(Boolean)
+            )];
+
+            let vendedorMap = new Map();
+            if (vendedorIds.length > 0) {
+                const vendedores = await Colaborador.findAll({
+                    attributes: ['codigo', 'nome', 'apelido'],
+                    where: { codigo: { [Op.in]: vendedorIds } },
+                    raw: true
+                });
+                vendedorMap = new Map(vendedores.map(v => [String(v.codigo), v]));
+            }
+
             faturamentosCliente.forEach(f => {
                 const c = clienteMap.get(String(f.codigo_cliente));
                 f.nome_cliente = c ? (c.nome || c.apelido || `Cliente ${f.codigo_cliente}`) : `Cliente ${f.codigo_cliente}`;
+                const vId = (c && c.vendedor_id && c.vendedor_id !== 0) ? c.vendedor_id : (f.vendedor_nf_id || null);
+                f.vendedor_id = vId;
+                const vendObj = vId ? vendedorMap.get(String(vId)) : null;
+                f.nome_vendedor = vendObj ? (vendObj.apelido || vendObj.nome || `Vendedor ${vId}`) : (vId ? `Vendedor ${vId}` : '-');
             });
         }
 
