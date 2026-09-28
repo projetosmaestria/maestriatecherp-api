@@ -146,6 +146,7 @@ async function SalvaMercos(fornecedor){
 
 module.exports.list = async function(params) {
     try{
+        let where = [];
         where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'razao_social', 'nome_fantasia', 'cnpj'], where);
 
         if (typeof params.ativ_empr !== 'undefined' && params.ativ_empr != '') {
@@ -156,16 +157,13 @@ module.exports.list = async function(params) {
         let fornecedores = await Fornecedor.findAll(helper.criaCondicaoLista(params, where));
         
         let lista_fornecedores = []
-        if(params.token_api.permitir_todos_fornecedores == 'N'){
+        if(params.token_api && params.token_api.permitir_todos_fornecedores == 'N'){
             count = await Fornecedor.count({where: { ativ_empr: params.ativ_empr }});
-            encontrou = false
-            for(let x = 0; x < fornecedores; x++){
-                for(let i = 0; i < params.token_api.fornecedores; i++){
-                    if(fornecedores[x].codigo == params.token_api.fornecedores[i].fornecedor_id){
-                        lista_fornecedores.push(fornecedores[x])
-                    }
-                }
-            }
+            let fornecedoresPermitidos = Array.isArray(params.token_api.fornecedores) ? params.token_api.fornecedores : [];
+            let permitidosIds = new Set(fornecedoresPermitidos.map(f => f.fornecedor_id));
+            lista_fornecedores = fornecedores.filter(f => permitidosIds.has(f.codigo));
+            fornecedores = lista_fornecedores;
+            count = lista_fornecedores.length;
         }
         
         return {count, data: fornecedores}
@@ -184,14 +182,13 @@ module.exports.details = async function(params) {
         fornecedor.transportadora_mercos = await Mercos.findAll({ where: { fornecedor_id: fornecedor.codigo }})
     }
 
-    if(params.token_api != undefined)
-        if(params.token_api.permitir_todos_fornecedores == 'N'){
-            for(let i = 0; i < params.token_api.fornecedores; i++){
-                if(fornecedor.codigo == params.token_api.fornecedores[i].fornecedor_id){
-                    return fornecedor
-                }
-            }
+    if(fornecedor && params.token_api && params.token_api.permitir_todos_fornecedores == 'N'){
+        let permitidos = Array.isArray(params.token_api.fornecedores) ? params.token_api.fornecedores : [];
+        let temPermissao = permitidos.some(f => f.fornecedor_id == fornecedor.codigo);
+        if(!temPermissao){
+            return null;
         }
+    }
 
     return fornecedor
 }

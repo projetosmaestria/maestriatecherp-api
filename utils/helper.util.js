@@ -46,6 +46,10 @@ function verificarDecodificarPk(codigo) {
  * @returns @array
  */
 function buscaTexto(txt, campos, where = []){
+	if (!Array.isArray(where)) {
+		where = where ? [where] : [];
+	}
+
 	let start = txt.indexOf('"')
 	let end = start+1 + txt.substring(start+1,txt.length).indexOf('"')
 	
@@ -71,6 +75,10 @@ function buscaTexto(txt, campos, where = []){
 }
 
 function tratarBuscaTextoOuCodigo(txt, camposTexto, where = []) {
+	if (!Array.isArray(where)) {
+		where = where ? [where] : [];
+	}
+
 	if (typeof txt === 'undefined' || txt === null || String(txt).trim() === '') {
 		return where;
 	}
@@ -95,6 +103,10 @@ function tratarBuscaTextoOuCodigo(txt, camposTexto, where = []) {
 }
 
 function criaCondicaoLista(params, where = [], defaultOrderField = "codigo"){
+	if (!Array.isArray(where)) {
+		where = where ? [where] : [];
+	}
+
     if ((typeof params.data_inicial !== 'undefined' && params.data_inicial != '') || (typeof params.data_final !== 'undefined' && params.data_final != '')) {
 		if (typeof params.data_inicial !== 'undefined' && params.data_inicial != '') {
 			let data = new Date(params.data_inicial)

@@ -423,7 +423,7 @@ module.exports.list = async function(params) {
 module.exports.details = async function(params) {
 	let pedido = null
 
-	where = { codigo: params.codigo }
+	let where = { codigo: params.codigo }
 	let permissao = true;
 	if (params.userId !== undefined) {
 		permissao = await helper.verificarPermissao('017.13', params.userId);
