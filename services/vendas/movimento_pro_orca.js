@@ -160,6 +160,11 @@ module.exports.salvarSeparacao = async function (dados, usuarioId) {
             transaction: t
         });
         const exigeLiberacao = (paramSol && paramSol.length > 0 && paramSol[0].ativo === 'S');
+        const itensOrcamento = await database.query('SELECT CODIGO AS codigo FROM pro_orca WHERE ORCAMENTO = ?', {
+            replacements: [orcamentoId],
+            type: database.QueryTypes.SELECT,
+            transaction: t
+        });
 
         for (let pItem of itensOrcamento) {
             const whereSoma = {
@@ -176,10 +181,6 @@ module.exports.salvarSeparacao = async function (dados, usuarioId) {
             });
 
             const totalSeparado = parseFloat(somaSeparada) || 0;
-            await PedidoItem.update(
-                { qtd_separada: totalSeparado },
-                { where: { codigo: pItem.codigo }, transaction: t }
-            );
 
             // Atualização redundante direta via SQL para garantir o campo no banco físico
             await database.query('UPDATE pro_orca SET QTDE_SEPARADA = ? WHERE CODIGO = ?', {
