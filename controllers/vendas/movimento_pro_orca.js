@@ -56,3 +56,36 @@ module.exports.salvarSeparacaoEfetiva = async function (req, res) {
     }
 };
 
+module.exports.addToWaitList = async function (req, res) {
+    try {
+        const usuarioId = req.userId || 0;
+        const result = await service.addToWaitList(req.body, usuarioId);
+        res.status(201).json(result);
+    } catch (erro) {
+        console.error("Erro no controller movimento_pro_orca.addToWaitList:", erro);
+        res.status(500).json({ error: true, message: erro.message || "Erro ao adicionar à lista de espera de separação." });
+    }
+};
+
+module.exports.getWaitList = async function (req, res) {
+    try {
+        const result = await service.getWaitList(req.query);
+        res.status(200).json(result);
+    } catch (erro) {
+        console.error("Erro no controller movimento_pro_orca.getWaitList:", erro);
+        res.status(500).json({ error: true, message: erro.message || "Erro ao buscar lista de espera de separação." });
+    }
+};
+
+module.exports.releaseSeparation = async function (req, res) {
+    try {
+        const usuarioId = req.userId || 0;
+        const result = await service.releaseSeparation(req.body, usuarioId);
+        res.status(200).json(result);
+    } catch (erro) {
+        console.error("Erro no controller movimento_pro_orca.releaseSeparation:", erro);
+        res.status(500).json({ error: true, message: erro.message || "Erro ao liberar separação." });
+    }
+};
+
+

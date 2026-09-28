@@ -3,13 +3,19 @@ const helper = require('../../utils/helper.util');
 
 module.exports.index = async function (req, res) {
 	try{
-        const total = await ParametroCampos.count()
-        const data = await ParametroCampos.findAll()
+        const where = {};
+        if (req.query.id_empresa) where.id_empresa = req.query.id_empresa;
+        if (req.query.modulo) where.modulo = req.query.modulo;
+        if (req.query.campo) where.campo = req.query.campo;
+        if (req.query.ativo) where.ativo = req.query.ativo;
+
+        const total = await ParametroCampos.count({ where });
+        const data = await ParametroCampos.findAll({ where });
 		
-		res.json({ total, data })
+		res.json({ total, data });
 	}catch(erro){
-		console.log(erro)
-		res.status(500).send(erro)
+		console.log(erro);
+		res.status(500).send(erro);
 	}
 }
 

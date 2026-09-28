@@ -2,6 +2,7 @@ const { Op } = require('sequelize');
 const database = require('../../databases/sq_principal');
 const MovimentoProOrca = require('../../models/vendas/movimento_pro_orca');
 const PedidoItem = require('../../models/vendas/pedido_item');
+const Colaborador = require('../../models/vendas/colaborador');
 const helper = require('../../utils/helper.util');
 
 module.exports.list = async function (params) {
@@ -12,6 +13,10 @@ module.exports.list = async function (params) {
 
         const orcamentoId = helper.verificarDecodificarPk(params.orcamento_id || params.orcamento);
         let where = { orcamento_id: orcamentoId };
+
+        if (params.liberado) {
+            where.liberado = params.liberado;
+        }
 
         if (params.contato_id !== undefined && params.contato_id !== null) {
             const cId = String(params.contato_id).trim();
@@ -92,6 +97,7 @@ module.exports.salvarSeparacao = async function (dados, usuarioId) {
                     await MovimentoProOrca.update({
                         qtde_separada: qtdSeparada,
                         separacao_usuario_id: separacaoUsuarioId,
+                        liberado: 'S',
                         data_registro: new Date()
                     }, {
                         where: { id: registroItem.id },
@@ -108,6 +114,7 @@ module.exports.salvarSeparacao = async function (dados, usuarioId) {
                         qtde_separada: qtdSeparada,
                         nota_id: 0,
                         contato_id: contatoId,
+                        liberado: 'S',
                         data_registro: new Date()
                     }, { transaction: t });
                 }
@@ -134,23 +141,37 @@ module.exports.salvarSeparacao = async function (dados, usuarioId) {
                     qtde_separada: qtdSeparada,
                     nota_id: 0,
                     contato_id: contatoId,
+                    liberado: 'S',
                     data_registro: new Date()
                 }, { transaction: t });
             }
         }
 
-        // Atualiza a quantidade separada acumulada em pro_orca para cada item do orçamento
-        const itensOrcamento = await PedidoItem.findAll({
-            where: { orcamento: orcamentoId },
+        // Verifica se a empresa do orçamento exige liberação
+        const cadOrcaReg = await database.query('SELECT FILIAL FROM cad_orca WHERE CODIGO = ?', {
+            replacements: [orcamentoId],
+            type: database.QueryTypes.SELECT,
             transaction: t
         });
+        const filialOrca = (cadOrcaReg && cadOrcaReg.length > 0) ? cadOrcaReg[0].FILIAL : 0;
+        const paramSol = await database.query("SELECT ativo FROM parametro_web_campos WHERE id_empresa = ? AND modulo = 'sales' AND campo = 'solicitar_separacao'", {
+            replacements: [filialOrca],
+            type: database.QueryTypes.SELECT,
+            transaction: t
+        });
+        const exigeLiberacao = (paramSol && paramSol.length > 0 && paramSol[0].ativo === 'S');
 
         for (let pItem of itensOrcamento) {
+            const whereSoma = {
+                orcamento_id: orcamentoId,
+                pro_orca_id: pItem.codigo
+            };
+            if (exigeLiberacao) {
+                whereSoma.liberado = 'S';
+            }
+
             const somaSeparada = await MovimentoProOrca.sum('qtde_separada', {
-                where: {
-                    orcamento_id: orcamentoId,
-                    pro_orca_id: pItem.codigo
-                },
+                where: whereSoma,
                 transaction: t
             });
 
@@ -204,9 +225,11 @@ module.exports.listarPendentes = async function (params) {
                 v.NOME AS vendedor_nome
             FROM movimento_pro_orca m
             LEFT JOIN cad_orca p ON p.CODIGO = m.ORCAMENTO_ID
+            LEFT JOIN parametro_web_campos pwc ON pwc.id_empresa = p.FILIAL AND pwc.modulo = 'sales' AND pwc.campo = 'solicitar_separacao'
             LEFT JOIN ${dbPublico}.cad_clie c ON c.CODIGO = p.CLIENTE
             LEFT JOIN ${dbPublico}.cad_vend v ON v.CODIGO = p.VENDEDOR
             WHERE (m.NOTA_ID IS NULL OR m.NOTA_ID = 0)
+              AND (COALESCE(pwc.ativo, 'N') = 'N' OR m.LIBERADO = 'S')
             GROUP BY m.ORCAMENTO_ID, m.SEQUENCIA, m.CONTATO_ID, p.ID_INTERNA, p.DATA_CADASTRO, c.CODIGO, c.NOME, v.NOME
             ORDER BY m.ORCAMENTO_ID DESC, m.SEQUENCIA ASC
         `;
@@ -252,9 +275,12 @@ module.exports.obterItensSeparacao = async function (orcamentoId, sequencia) {
                 po.UNIDADE AS unidade,
                 cp.DESCRICAO AS produto_descricao
             FROM movimento_pro_orca m
+            LEFT JOIN cad_orca p ON p.CODIGO = m.ORCAMENTO_ID
+            LEFT JOIN parametro_web_campos pwc ON pwc.id_empresa = p.FILIAL AND pwc.modulo = 'sales' AND pwc.campo = 'solicitar_separacao'
             LEFT JOIN pro_orca po ON po.CODIGO = m.PRO_ORCA_ID
             LEFT JOIN ${dbPublico}.cad_prod cp ON cp.CODIGO = po.PRODUTO
             WHERE m.ORCAMENTO_ID = ? AND m.SEQUENCIA = ? AND (m.NOTA_ID IS NULL OR m.NOTA_ID = 0)
+              AND (COALESCE(pwc.ativo, 'N') = 'N' OR m.LIBERADO = 'S')
             ORDER BY m.ID ASC
         `;
 
@@ -319,6 +345,183 @@ module.exports.salvarSeparacaoEfetiva = async function (dados, usuarioId) {
     } catch (erro) {
         await t.rollback();
         console.error("Erro ao salvar separação efetiva:", erro);
+        throw erro;
+    }
+};
+
+module.exports.addToWaitList = async function (dados, usuarioId) {
+    const t = await database.transaction();
+    try {
+        if (!dados.orcamento_id) {
+            throw new Error("Identificador do orçamento não informado.");
+        }
+        if (!dados.pro_orca_id) {
+            throw new Error("Identificador do item do pedido não informado.");
+        }
+
+        const orcamentoId = parseInt(helper.verificarDecodificarPk(dados.orcamento_id), 10);
+        const proOrcaId = parseInt(helper.verificarDecodificarPk(dados.pro_orca_id), 10);
+        const quantidadeSeparar = parseFloat(dados.quantidade_separar) || 0;
+
+        if (quantidadeSeparar <= 0) {
+            throw new Error("A quantidade a separar deve ser maior que zero.");
+        }
+
+        let contatoId = dados.contato_id !== undefined && dados.contato_id !== null ? String(dados.contato_id).trim() : '';
+        if (contatoId === 'padrao') contatoId = '';
+
+        let contatoWhere;
+        if (contatoId === '') {
+            contatoWhere = { [Op.or]: ['', 'CLIENTE', null] };
+        } else {
+            contatoWhere = contatoId;
+        }
+
+        // Verifica sequência existente para este contato
+        const movExistente = await MovimentoProOrca.findOne({
+            where: {
+                orcamento_id: orcamentoId,
+                contato_id: contatoWhere
+            },
+            transaction: t
+        });
+
+        let sequenciaUtilizada;
+        if (movExistente) {
+            sequenciaUtilizada = movExistente.sequencia;
+        } else {
+            const maxSeq = await MovimentoProOrca.max('sequencia', {
+                where: { orcamento_id: orcamentoId },
+                transaction: t
+            });
+            sequenciaUtilizada = (parseInt(maxSeq, 10) || 0) + 1;
+        }
+
+        const itemCriado = await MovimentoProOrca.create({
+            pro_orca_id: proOrcaId,
+            orcamento_id: orcamentoId,
+            separacao_usuario_id: parseInt(usuarioId || dados.usuario_id || 0, 10),
+            faturamento_usuario_id: 0,
+            sequencia: sequenciaUtilizada,
+            sequencia_pro_orca: parseInt(dados.sequencia_pro_orca || 0, 10),
+            qtde_separada: quantidadeSeparar,
+            qtde_separada_efetiva: 0,
+            nota_id: 0,
+            contato_id: contatoId,
+            liberado: 'N',
+            data_registro: new Date()
+        }, { transaction: t });
+
+        await t.commit();
+        return itemCriado;
+    } catch (erro) {
+        await t.rollback();
+        console.error("Erro ao adicionar à lista de espera de separação:", erro);
+        throw erro;
+    }
+};
+
+module.exports.getWaitList = async function (params) {
+    try {
+        const where = { liberado: 'N' };
+        if (params.orcamento_id) {
+            where.orcamento_id = parseInt(helper.verificarDecodificarPk(params.orcamento_id), 10);
+        }
+        if (params.pro_orca_id) {
+            where.pro_orca_id = parseInt(helper.verificarDecodificarPk(params.pro_orca_id), 10);
+        }
+        if (params.contato_id !== undefined && params.contato_id !== null) {
+            const cId = String(params.contato_id).trim();
+            where.contato_id = (cId === '' || cId === 'padrao') ? { [Op.or]: ['', 'CLIENTE', null] } : cId;
+        }
+
+        const waitList = await MovimentoProOrca.findAll({
+            where: where,
+            order: [['data_registro', 'ASC'], ['id', 'ASC']]
+        });
+
+        const listaFormatada = [];
+        for (let i = 0; i < waitList.length; i++) {
+            const item = waitList[i].dataValues;
+            const colaborador = await Colaborador.findOne({
+                where: { codigo: item.separacao_usuario_id },
+                attributes: ['codigo', 'nome', 'apelido']
+            });
+            item.usuario = colaborador ? colaborador.dataValues : { nome: "Usuário #" + item.separacao_usuario_id };
+            item.quantidade_separar = parseFloat(item.qtde_separada) || 0;
+            item.data_criacao = item.data_registro;
+            listaFormatada.push(item);
+        }
+
+        return listaFormatada;
+    } catch (erro) {
+        console.error("Erro ao buscar lista de espera de separação:", erro);
+        throw erro;
+    }
+};
+
+module.exports.releaseSeparation = async function (dados, liberadorId) {
+    const t = await database.transaction();
+    try {
+        const ids = Array.isArray(dados.ids) ? dados.ids : [dados.id];
+        if (!ids || ids.length === 0) {
+            throw new Error("Nenhum item informado para liberação.");
+        }
+
+        const itemsToRelease = await MovimentoProOrca.findAll({
+            where: {
+                id: ids,
+                liberado: 'N'
+            },
+            transaction: t
+        });
+
+        if (itemsToRelease.length === 0) {
+            throw new Error("Itens pendentes não encontrados para liberação.");
+        }
+
+        // Atualiza os registros para liberado = 'S'
+        await MovimentoProOrca.update({
+            liberado: 'S',
+            data_registro: new Date()
+        }, {
+            where: { id: ids },
+            transaction: t
+        });
+
+        // Para cada item liberado, atualiza o acumulado de QTDE_SEPARADA em pro_orca (apenas onde liberado = 'S')
+        const atualizados = new Set();
+        for (const item of itemsToRelease) {
+            const key = `${item.orcamento_id}_${item.pro_orca_id}`;
+            if (!atualizados.has(key)) {
+                atualizados.add(key);
+
+                const somaSeparada = await MovimentoProOrca.sum('qtde_separada', {
+                    where: {
+                        orcamento_id: item.orcamento_id,
+                        pro_orca_id: item.pro_orca_id,
+                        liberado: 'S'
+                    },
+                    transaction: t
+                });
+
+                const totalSeparado = parseFloat(somaSeparada) || 0;
+                await PedidoItem.update(
+                    { qtd_separada: totalSeparado },
+                    { where: { codigo: item.pro_orca_id }, transaction: t }
+                );
+                await database.query('UPDATE pro_orca SET QTDE_SEPARADA = ? WHERE CODIGO = ?', {
+                    replacements: [totalSeparado, item.pro_orca_id],
+                    transaction: t
+                });
+            }
+        }
+
+        await t.commit();
+        return { success: true, message: `${itemsToRelease.length} separação(ões) liberada(s) com sucesso.` };
+    } catch (erro) {
+        await t.rollback();
+        console.error("Erro ao liberar separação:", erro);
         throw erro;
     }
 };

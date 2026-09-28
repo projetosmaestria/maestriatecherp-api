@@ -69,22 +69,25 @@ module.exports.details = async function(params) {
                     order: [['modulo', 'asc'], ['id', 'asc']]
                 });
 
-                // Se a empresa for nova e não possuir campos de parametrização cadastrados
-                if (campos.length === 0) {
-                    const camposPadrao = [
-                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'bloco_produtos', descricao: 'Bloco de Produtos', ativo: 'S' },
-                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'bloco_servicos', descricao: 'Bloco de serviços', ativo: 'S' },
-                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'centro_custo', descricao: 'Centro de custo', ativo: 'S' },
-                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'complemento', descricao: 'Dados Complementares', ativo: 'S' },
-                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'intermediador_marketplace', descricao: 'Marketplace Intermediador', ativo: 'S' },
-                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'intermediador_pagamento', descricao: 'Intermediador de pagamentos', ativo: 'S' },
-                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'serie', descricao: 'Séries', ativo: 'S' },
-                        { id_empresa: empresa.codigo, modulo: 'sales', campo: 'tipo_pedido', descricao: 'Tipo de pedido', ativo: 'S' }
-                    ];
-                    // Realiza a inserção em lote dos campos padrões
-                    await ParametroCampos.bulkCreate(camposPadrao);
-                    
-                    // Busca novamente os registros recém-criados
+                const camposPadrao = [
+                    { id_empresa: empresa.codigo, modulo: 'sales', campo: 'bloco_produtos', descricao: 'Bloco de Produtos', ativo: 'S' },
+                    { id_empresa: empresa.codigo, modulo: 'sales', campo: 'bloco_servicos', descricao: 'Bloco de serviços', ativo: 'S' },
+                    { id_empresa: empresa.codigo, modulo: 'sales', campo: 'centro_custo', descricao: 'Centro de custo', ativo: 'S' },
+                    { id_empresa: empresa.codigo, modulo: 'sales', campo: 'complemento', descricao: 'Dados Complementares', ativo: 'S' },
+                    { id_empresa: empresa.codigo, modulo: 'sales', campo: 'intermediador_marketplace', descricao: 'Marketplace Intermediador', ativo: 'S' },
+                    { id_empresa: empresa.codigo, modulo: 'sales', campo: 'intermediador_pagamento', descricao: 'Intermediador de pagamentos', ativo: 'S' },
+                    { id_empresa: empresa.codigo, modulo: 'sales', campo: 'serie', descricao: 'Séries', ativo: 'S' },
+                    { id_empresa: empresa.codigo, modulo: 'sales', campo: 'tipo_pedido', descricao: 'Tipo de pedido', ativo: 'S' },
+                    { id_empresa: empresa.codigo, modulo: 'sales', campo: 'solicitar_separacao', descricao: 'Solicitar Separação', ativo: 'N' }
+                ];
+
+                // Identifica se há campos padrões que ainda não foram criados para a empresa (seja nova ou antiga)
+                const camposFaltantes = camposPadrao.filter(padrao => 
+                    !campos.some(existente => existente.modulo === padrao.modulo && existente.campo === padrao.campo)
+                );
+
+                if (camposFaltantes.length > 0) {
+                    await ParametroCampos.bulkCreate(camposFaltantes);
                     campos = await ParametroCampos.findAll({ 
                         where: { id_empresa: empresa.codigo }, 
                         order: [['modulo', 'asc'], ['id', 'asc']]
