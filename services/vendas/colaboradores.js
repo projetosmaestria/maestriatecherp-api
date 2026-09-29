@@ -1,4 +1,5 @@
-const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
+const Op = Sequelize.Op;
 const helper = require('../../utils/helper.util');
 const Colaborador = require('../../models/vendas/colaborador');
 const Permissoes = require('../../models/vendas/permissoes')
@@ -11,17 +12,79 @@ module.exports.list = async function(params) {
 	var where = [];
 	where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'nome', 'apelido', 'telefone', 'celular', 'cpf', 'rg'], where);
 
-	if (typeof params.tipo !== 'undefined' && params.tipo != '') {
-		where.push({ tipo: params.tipo });
-	}
+	// Filtro especial para exibir apenas vendedores (tipo = 'V') ou colaboradores com faturamento vinculado (cad_nf / vend_nf)
+	if (params.vendedor_ou_faturamento === 'S' || params.tipo_vendedor_ou_faturamento === 'S') {
+		const prefix = process.env.DB_PREFIX || 'homologacao';
+		const principalDb = `${prefix}_principal`;
 
-	// Filtra os colaboradores pelo código do departamento
-	if (typeof params.departamento_id !== 'undefined' && params.departamento_id != '') {
-		where.push({ departamento_id: params.departamento_id });
+		let dataFiltroSql = '';
+		if (params.data_inicial_faturamento && params.data_final_faturamento) {
+			const dtIni = String(params.data_inicial_faturamento).trim().substring(0, 10);
+			const dtFim = String(params.data_final_faturamento).trim().substring(0, 10);
+			dataFiltroSql = ` AND cnf.DATA_SAIDA_ENTRADA >= '${dtIni}' AND cnf.DATA_SAIDA_ENTRADA <= '${dtFim}'`;
+		} else if (params.mes && params.ano) {
+			const mesStr = String(params.mes).padStart(2, '0');
+			const anoStr = String(params.ano);
+			const dtIni = `${anoStr}-${mesStr}-01`;
+			const ultDia = new Date(parseInt(anoStr, 10), parseInt(mesStr, 10), 0).getDate();
+			const dtFim = `${anoStr}-${mesStr}-${String(ultDia).padStart(2, '0')}`;
+			dataFiltroSql = ` AND cnf.DATA_SAIDA_ENTRADA >= '${dtIni}' AND cnf.DATA_SAIDA_ENTRADA <= '${dtFim}'`;
+		}
+
+		let deptoFiltroSql = '';
+		if (typeof params.departamento_id !== 'undefined' && params.departamento_id != '') {
+			const deptoId = parseInt(params.departamento_id, 10);
+			if (!isNaN(deptoId) && deptoId > 0) {
+				deptoFiltroSql = ` AND cnf.DEPART = ${deptoId}`;
+			}
+		}
+
+		let filialFiltroSql = '';
+		if (typeof params.filial !== 'undefined' && params.filial != '') {
+			const filialId = parseInt(params.filial, 10);
+			if (!isNaN(filialId) && filialId > 0) {
+				filialFiltroSql = ` AND cnf.FILIAL = ${filialId}`;
+			}
+		}
+
+		let sqlCondicao = '';
+		if (dataFiltroSql) {
+			// Se o período foi especificado (mês selecionado no filtro), exige faturamento no período e obrigatoriamente ativo
+			sqlCondicao = `(
+				\`cad_vend\`.\`ATIVO\` = 'S'
+				AND (
+					\`cad_vend\`.\`CODIGO\` IN (SELECT DISTINCT cnf.VEND1 FROM ${principalDb}.cad_nf cnf WHERE cnf.VEND1 IS NOT NULL AND cnf.VEND1 != 0${dataFiltroSql}${deptoFiltroSql}${filialFiltroSql})
+					OR \`cad_vend\`.\`CODIGO\` IN (SELECT DISTINCT vnf.VENDEDOR FROM ${principalDb}.vend_nf vnf INNER JOIN ${principalDb}.cad_nf cnf ON cnf.CODIGO = vnf.COD_NF WHERE vnf.VENDEDOR IS NOT NULL AND vnf.VENDEDOR != 0${dataFiltroSql}${deptoFiltroSql}${filialFiltroSql})
+				)
+			)`;
+		} else {
+			// Sem período especificado, traz quem tem TIPO = 'V' ou faturamento histórico, e obrigatoriamente ativo
+			sqlCondicao = `(
+				\`cad_vend\`.\`ATIVO\` = 'S'
+				AND (
+					\`cad_vend\`.\`TIPO\` = 'V' 
+					OR \`cad_vend\`.\`CODIGO\` IN (SELECT DISTINCT VEND1 FROM ${principalDb}.cad_nf WHERE VEND1 IS NOT NULL AND VEND1 != 0)
+					OR \`cad_vend\`.\`CODIGO\` IN (SELECT DISTINCT VENDEDOR FROM ${principalDb}.vend_nf WHERE VENDEDOR IS NOT NULL AND VENDEDOR != 0)
+				)
+			)`;
+		}
+
+		params.ativo = 'S';
+		where.push(Sequelize.where(Sequelize.literal(sqlCondicao), 1));
+	} else {
+		if (typeof params.tipo !== 'undefined' && params.tipo != '') {
+			where.push({ tipo: params.tipo });
+		}
+
+		// Filtra os colaboradores pelo código do departamento
+		if (typeof params.departamento_id !== 'undefined' && params.departamento_id != '') {
+			where.push({ departamento_id: params.departamento_id });
+		}
 	}
 	
-	let total = await Colaborador.count({ where });
-    let colaboradores = await Colaborador.findAll(helper.criaCondicaoLista(params, where));
+	const condicaoLista = helper.criaCondicaoLista(params, where);
+	let total = await Colaborador.count({ where: condicaoLista.where });
+	let colaboradores = await Colaborador.findAll(condicaoLista);
 	
 	return {total, data: colaboradores}
 }
