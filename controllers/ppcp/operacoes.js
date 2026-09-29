@@ -1,4 +1,5 @@
-const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
+const Op = Sequelize.Op;
 const Operacoes = require('../../models/ppcp/operacoes');
 const ItemOperacao = require('../../models/ppcp/itemoperacao');
 const helper = require('../../utils/helper.util');
@@ -862,14 +863,33 @@ module.exports.apontamentoLote = async function (req, res) {
 
             // Se houver retalhos referenciando a engenharia apontados
             if (retalhosEngenharia && Array.isArray(retalhosEngenharia) && retalhosEngenharia.length > 0) {
-                // Busca o grupo de produto "Retalho" para associar ao novo produto criado
+                // Busca o grupo de produto "Retalho" (com suporte a variações: Retalho, RETALHO, retalho, Retalhos, etc.)
                 let grupoRetalhoId = 0;
                 try {
                     const ProdutoGrupo = require('../../models/compra/produto_grupo');
-                    const grupoData = await ProdutoGrupo.findOne({
-                        where: { nome: 'Retalho' },
+
+                    // 1º Tenta encontrar grupo cujo nome seja exatamente 'retalho' ou 'retalhos' (case-insensitive, sem espaços extras)
+                    let grupoData = await ProdutoGrupo.findOne({
+                        where: Sequelize.where(
+                            Sequelize.fn('LOWER', Sequelize.fn('TRIM', Sequelize.col('NOME'))),
+                            { [Op.in]: ['retalho', 'retalhos'] }
+                        ),
+                        order: [['ativo', 'DESC'], ['codigo', 'ASC']],
                         raw: true
                     });
+
+                    // 2º Se não encontrou exato, tenta encontrar qualquer grupo ativo que contenha a palavra "retalho"
+                    if (!grupoData || !grupoData.codigo) {
+                        grupoData = await ProdutoGrupo.findOne({
+                            where: Sequelize.where(
+                                Sequelize.fn('LOWER', Sequelize.col('NOME')),
+                                { [Op.like]: '%retalho%' }
+                            ),
+                            order: [['ativo', 'DESC'], ['codigo', 'ASC']],
+                            raw: true
+                        });
+                    }
+
                     if (grupoData && grupoData.codigo) {
                         grupoRetalhoId = parseInt(grupoData.codigo);
                     }
@@ -883,7 +903,7 @@ module.exports.apontamentoLote = async function (req, res) {
                     const qtdRetalho = parseFloat(retItem.quantidade) || 0;
                     const unidRetalho = retItem.unidade || null;
                     const dimensoes = retItem.dimensoes || null;
-                    const concatenacao = (retItem.concatenacao || '').trim();
+                    const concatenacao = (retItem.concatenacao || '').trim() || '- Retalho';
                     const observacao = retItem.observacao || null;
 
                     if (!decOpId || !produtoEngenharia || (qtdRetalho <= 0 && !dimensoes)) continue;
@@ -939,7 +959,7 @@ module.exports.apontamentoLote = async function (req, res) {
 
                         try {
                             const ProdutoModel = require('../../models/compra/produto');
-                            const prodData = await ProdutoModel.findOne({ where: { codigo: produtoEngenharia }, attributes: ['codigo', 'descricao'], raw: true });
+                            const prodData = await ProdutoModel.findOne({ where: { codigo: produtoEngenharia }, attributes: ['codigo', 'descricao', 'grupo_id', 'subgrupo_id'], raw: true });
                             if (prodData && prodData.descricao) {
                                 descComponente = prodData.descricao;
                             }
@@ -953,9 +973,12 @@ module.exports.apontamentoLote = async function (req, res) {
                                     const ProdutoSetor = require('../../models/compra/produto_setor');
                                     const Setor = require('../../models/compra/setor');
 
+                                    const fallbackGrupoId = (prodData && prodData.grupo_id) ? parseInt(prodData.grupo_id) : 1;
+                                    const fallbackSubgrupoId = (prodData && prodData.subgrupo_id) ? parseInt(prodData.subgrupo_id) : 0;
+
                                     const produtoCriado = await ProdutoService.create({
-                                        grupo_id: grupoRetalhoId || 0,
-                                        subgrupo_id: 0,
+                                        grupo_id: grupoRetalhoId || fallbackGrupoId,
+                                        subgrupo_id: fallbackSubgrupoId,
                                         descricao: nomeNovoProduto,
                                         descr_reduz: nomeNovoProduto.substring(0, 20),
                                         num_fabricante: '',

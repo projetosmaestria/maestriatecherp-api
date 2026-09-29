@@ -49,22 +49,51 @@ module.exports.list = async function(params) {
 
 		let sqlCondicao = '';
 		if (dataFiltroSql) {
-			// Se o período foi especificado (mês selecionado no filtro), exige faturamento no período e obrigatoriamente ativo
+			// Se o período foi especificado (mês selecionado no filtro), exige faturamento de vendas real no período e obrigatoriamente ativo
 			sqlCondicao = `(
 				\`cad_vend\`.\`ATIVO\` = 'S'
 				AND (
-					\`cad_vend\`.\`CODIGO\` IN (SELECT DISTINCT cnf.VEND1 FROM ${principalDb}.cad_nf cnf WHERE cnf.VEND1 IS NOT NULL AND cnf.VEND1 != 0${dataFiltroSql}${deptoFiltroSql}${filialFiltroSql})
-					OR \`cad_vend\`.\`CODIGO\` IN (SELECT DISTINCT vnf.VENDEDOR FROM ${principalDb}.vend_nf vnf INNER JOIN ${principalDb}.cad_nf cnf ON cnf.CODIGO = vnf.COD_NF WHERE vnf.VENDEDOR IS NOT NULL AND vnf.VENDEDOR != 0${dataFiltroSql}${deptoFiltroSql}${filialFiltroSql})
+					\`cad_vend\`.\`CODIGO\` IN (
+						SELECT DISTINCT cnf.VEND1 
+						FROM ${principalDb}.cad_nf cnf 
+						INNER JOIN ${principalDb}.transacoes ct ON ct.CODIGO = cnf.TRANSACAO AND ct.GERAR_BI = 'S'
+						WHERE cnf.VEND1 IS NOT NULL AND cnf.VEND1 != 0 
+						  AND cnf.CLI_FOR = 'C' 
+						  AND cnf.TOTAL_NF > 0${dataFiltroSql}${deptoFiltroSql}${filialFiltroSql}
+					)
+					OR \`cad_vend\`.\`CODIGO\` IN (
+						SELECT DISTINCT vnf.VENDEDOR 
+						FROM ${principalDb}.vend_nf vnf 
+						INNER JOIN ${principalDb}.cad_nf cnf ON cnf.CODIGO = vnf.COD_NF 
+						INNER JOIN ${principalDb}.transacoes ct ON ct.CODIGO = cnf.TRANSACAO AND ct.GERAR_BI = 'S'
+						WHERE vnf.VENDEDOR IS NOT NULL AND vnf.VENDEDOR != 0 
+						  AND cnf.CLI_FOR = 'C' 
+						  AND cnf.TOTAL_NF > 0${dataFiltroSql}${deptoFiltroSql}${filialFiltroSql}
+					)
 				)
 			)`;
 		} else {
-			// Sem período especificado, traz quem tem TIPO = 'V' ou faturamento histórico, e obrigatoriamente ativo
+			// Sem período especificado, exige faturamento de vendas histórico e obrigatoriamente ativo
 			sqlCondicao = `(
 				\`cad_vend\`.\`ATIVO\` = 'S'
 				AND (
-					\`cad_vend\`.\`TIPO\` = 'V' 
-					OR \`cad_vend\`.\`CODIGO\` IN (SELECT DISTINCT VEND1 FROM ${principalDb}.cad_nf WHERE VEND1 IS NOT NULL AND VEND1 != 0)
-					OR \`cad_vend\`.\`CODIGO\` IN (SELECT DISTINCT VENDEDOR FROM ${principalDb}.vend_nf WHERE VENDEDOR IS NOT NULL AND VENDEDOR != 0)
+					\`cad_vend\`.\`CODIGO\` IN (
+						SELECT DISTINCT cnf.VEND1 
+						FROM ${principalDb}.cad_nf cnf 
+						INNER JOIN ${principalDb}.transacoes ct ON ct.CODIGO = cnf.TRANSACAO AND ct.GERAR_BI = 'S'
+						WHERE cnf.VEND1 IS NOT NULL AND cnf.VEND1 != 0 
+						  AND cnf.CLI_FOR = 'C' 
+						  AND cnf.TOTAL_NF > 0
+					)
+					OR \`cad_vend\`.\`CODIGO\` IN (
+						SELECT DISTINCT vnf.VENDEDOR 
+						FROM ${principalDb}.vend_nf vnf 
+						INNER JOIN ${principalDb}.cad_nf cnf ON cnf.CODIGO = vnf.COD_NF 
+						INNER JOIN ${principalDb}.transacoes ct ON ct.CODIGO = cnf.TRANSACAO AND ct.GERAR_BI = 'S'
+						WHERE vnf.VENDEDOR IS NOT NULL AND vnf.VENDEDOR != 0 
+						  AND cnf.CLI_FOR = 'C' 
+						  AND cnf.TOTAL_NF > 0
+					)
 				)
 			)`;
 		}
