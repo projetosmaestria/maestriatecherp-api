@@ -169,18 +169,34 @@ function dateBRToUS(date) {
 }
 
 async function verificarPermissao(permissao, userId) {
-	const Permissoes = require('../models/vendas/permissoes');
-	let perm = await Permissoes.findOne({
-		where: {
-			operacoes: permissao,
-			colaborador: userId,
+	try {
+		if (userId) {
+			const Colaborador = require('../models/vendas/colaborador');
+			const user = await Colaborador.findOne({
+				where: { codigo: userId },
+				attributes: ['supervisor']
+			});
+			if (user && user.supervisor && user.supervisor.toString().trim().toUpperCase() === 'S') {
+				return true;
+			}
 		}
-	});
 
-	if (perm != null) {
-		return true;
+		const Permissoes = require('../models/vendas/permissoes');
+		let perm = await Permissoes.findOne({
+			where: {
+				operacoes: permissao,
+				colaborador: userId,
+			}
+		});
+
+		if (perm != null) {
+			return true;
+		}
+		return false;
+	} catch (e) {
+		console.error("Erro em verificarPermissao:", e);
+		return false;
 	}
-	return false;
 }
 
 module.exports = {

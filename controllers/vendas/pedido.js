@@ -72,7 +72,8 @@ module.exports.index = async function(req, res) {
 			pedidos[i].vendedor = helper.verificarCodificarPk(pedidos[i].vendedor)
 		}
 		
-		const pode_editar = await helper.verificarPermissao('017.03', req.userId);
+		const isSupervisor = (req.supervisor && req.supervisor.toString().trim().toUpperCase() === 'S');
+		const pode_editar = isSupervisor || await helper.verificarPermissao('017.03', req.userId);
 		res.json({ "total": pedidos.total, "data": pedidos, "pode_editar": pode_editar })
 	}catch(erro){
 		res.status(500).send({erro})
@@ -469,7 +470,8 @@ module.exports.controlePedidos = async function(req, res) {
 			pedidos[i].vendedor = helper.verificarCodificarPk(pedidos[i].vendedor)
 		}
 		
-		const pode_editar = await helper.verificarPermissao('017.03', req.userId);
+		const isSupervisor = (req.supervisor && req.supervisor.toString().trim().toUpperCase() === 'S');
+		const pode_editar = isSupervisor || await helper.verificarPermissao('017.03', req.userId);
 		res.json({ "total": pedidos.total, "data": pedidos, "pode_editar": pode_editar })
 	}catch(erro){
 		res.status(500).send({erro})

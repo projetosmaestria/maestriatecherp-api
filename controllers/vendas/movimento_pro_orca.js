@@ -88,4 +88,38 @@ module.exports.releaseSeparation = async function (req, res) {
     }
 };
 
+module.exports.liberarSeparacao = async function (req, res) {
+    try {
+        const usuarioId = req.userId || 0;
+        const result = await service.liberarSeparacao(req.body, usuarioId);
+        res.status(200).json(result);
+    } catch (erro) {
+        console.error("Erro no controller movimento_pro_orca.liberarSeparacao:", erro);
+        res.status(500).json({ error: true, message: erro.message || "Erro ao liberar separação." });
+    }
+};
+
+module.exports.cancelarLiberacao = async function (req, res) {
+    try {
+        const usuarioId = req.userId || 0;
+        const result = await service.cancelarLiberacao(req.body, usuarioId);
+        res.status(200).json(result);
+    } catch (erro) {
+        console.error("Erro no controller movimento_pro_orca.cancelarLiberacao:", erro);
+        res.status(500).json({ error: true, message: erro.message || "Erro ao cancelar liberação da separação." });
+    }
+};
+
+module.exports.obterHistorico = async function (req, res) {
+    try {
+        const { orcamento_id, sequencia } = req.params;
+        const historico = await service.obterHistorico(orcamento_id, sequencia);
+        res.status(200).json(historico);
+    } catch (erro) {
+        console.error("Erro no controller movimento_pro_orca.obterHistorico:", erro);
+        res.status(500).json({ error: true, message: erro.message || "Erro ao consultar histórico da separação." });
+    }
+};
+
+
 

@@ -330,8 +330,9 @@ module.exports.list = async function(params) {
 	}
 	//end regras para dashboard tecnico
 
-	const permissao = await helper.verificarPermissao('017.13', params.user.id);
-	if (params.user.supervisor == 'N' && !permissao){
+	const isSupervisor = (params.user && params.user.supervisor && params.user.supervisor.toString().trim().toUpperCase() === 'S');
+	const permissao = isSupervisor || await helper.verificarPermissao('017.13', params.user.id);
+	if (!isSupervisor && !permissao){
 		where.push({ [Op.and]: { vendedor: params.user.id }})
 	}
 
@@ -425,10 +426,11 @@ module.exports.details = async function(params) {
 
 	let where = { codigo: params.codigo }
 	let permissao = true;
-	if (params.userId !== undefined) {
+	const isSupervisor = (params.supervisor && params.supervisor.toString().trim().toUpperCase() === 'S');
+	if (params.userId !== undefined && !isSupervisor) {
 		permissao = await helper.verificarPermissao('017.13', params.userId);
 	}
-	if (params.supervisor == 'N' && !permissao){
+	if (!isSupervisor && !permissao){
 		where.vendedor = params.userId
 	}
 
@@ -1058,8 +1060,9 @@ module.exports.controlePedidos = async function(params) {
         return date;
     };
 
-	const permissao = await helper.verificarPermissao('017.13', params.user.id);
-	if (params.user.supervisor == 'N' && !permissao){
+	const isSupervisor = (params.user && params.user.supervisor && params.user.supervisor.toString().trim().toUpperCase() === 'S');
+	const permissao = isSupervisor || await helper.verificarPermissao('017.13', params.user.id);
+	if (!isSupervisor && !permissao){
         where.push({ [Op.and]: { vendedor: params.user.id }});
     }
 

@@ -654,6 +654,8 @@ module.exports.apontamentoLote = async function (req, res) {
             }
         }
 
+        const retalhosProcessados = [];
+
         // Se for conclusão (FIM) e houver perdas da engenharia apontadas
         if (tipo === 'FIM') {
             if (perdasEngenharia && Array.isArray(perdasEngenharia) && perdasEngenharia.length > 0) {
@@ -1078,12 +1080,92 @@ module.exports.apontamentoLote = async function (req, res) {
                                 }
                             );
                         } catch (eApLog) {}
+
+                        let clienteCodigo = '';
+                        let clienteNome = '';
+                        let clienteCidade = '';
+                        let clienteUf = '';
+                        let obraProjeto = '';
+
+                        try {
+                            const [opRows] = await dbProducao.query(
+                                `SELECT p.CODIGO AS OP, pp.PEDIDO
+                                 FROM producoes p
+                                 LEFT JOIN ped_prod pp ON pp.PRODUCAO = p.CODIGO
+                                 WHERE p.CODIGO = ? LIMIT 1`,
+                                { replacements: [producaoNum] }
+                            );
+
+                            let pedidoNum = (opRows && opRows.length > 0 && opRows[0].PEDIDO) ? opRows[0].PEDIDO : producaoNum;
+
+                            if (pedidoNum) {
+                                const dbPrincipal = require('../../databases/sq_principal');
+                                const dbPublico = require('../../databases/sq_publico');
+
+                                const [pedRows] = await dbPrincipal.query(
+                                    `SELECT CLIENTE, ID_PROJETO, ID_INTERNA FROM cad_orca WHERE CODIGO = ? LIMIT 1`,
+                                    { replacements: [pedidoNum] }
+                                );
+                                if (pedRows && pedRows.length > 0) {
+                                    const cliId = pedRows[0].CLIENTE;
+                                    const projId = pedRows[0].ID_PROJETO;
+                                    const idInterna = pedRows[0].ID_INTERNA;
+
+                                    if (cliId) {
+                                        const [cliRows] = await dbPublico.query(
+                                            `SELECT CODIGO, NOME, CIDADE, ESTADO FROM cad_clie WHERE CODIGO = ? LIMIT 1`,
+                                            { replacements: [cliId] }
+                                        );
+                                        if (cliRows && cliRows.length > 0) {
+                                            clienteCodigo = cliRows[0].CODIGO ? String(cliRows[0].CODIGO) : '';
+                                            clienteNome = cliRows[0].NOME || '';
+                                            clienteCidade = cliRows[0].CIDADE || '';
+                                            clienteUf = cliRows[0].ESTADO || '';
+                                        }
+                                    }
+
+                                    if (projId && parseInt(projId) > 0) {
+                                        const [projRows] = await dbPublico.query(
+                                            `SELECT DESCRICAO FROM projeto WHERE ID_PROJETO = ? LIMIT 1`,
+                                            { replacements: [projId] }
+                                        );
+                                        if (projRows && projRows.length > 0 && projRows[0].DESCRICAO) {
+                                            obraProjeto = projRows[0].DESCRICAO;
+                                        }
+                                    } else if (idInterna) {
+                                        obraProjeto = idInterna;
+                                    }
+                                }
+                            }
+                        } catch (eCli) {
+                            console.error('[OPERACOES CONTROLLER] Erro ao obter dados do cliente/obra para etiqueta:', eCli);
+                        }
+
+                        retalhosProcessados.push({
+                            codigo: novoProdutoCodigo || produtoEngenharia,
+                            descricao: (concatenacao && novoProdutoCodigo) ? `${descComponente} ${concatenacao}` : descComponente,
+                            quantidade: qtdRetalho,
+                            unidade: unidRetalho || 'UN',
+                            dimensoes: dimensoes || '',
+                            observacao: observacao || '',
+                            producao: producaoNum,
+                            novo_produto: !!novoProdutoCodigo,
+                            cliente_codigo: clienteCodigo,
+                            cliente_nome: clienteNome,
+                            cliente_cidade: clienteCidade,
+                            cliente_uf: clienteUf,
+                            obra: obraProjeto
+                        });
                     }
                 }
             }
         }
 
-        res.json({ success: true, message: `Apontamento em lote (${tipo}) realizado com sucesso para ${ids.length} operações.` });
+        res.json({
+            success: true,
+            message: `Apontamento em lote (${tipo}) realizado com sucesso para ${ids.length} operações.`,
+            retalhos: retalhosProcessados
+        });
     } catch (err) {
         console.error('[OPERACOES CONTROLLER] Erro no apontamento em lote:', err);
         res.status(500).json({ success: false, message: 'Erro ao executar apontamento em lote.', error: err.message });

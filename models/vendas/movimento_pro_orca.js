@@ -74,11 +74,11 @@ const MovimentoProOrca = database.define('movimento_pro_orca', {
         allowNull: true,
         field: 'DATA_REGISTRO'
     },
-    liberado: {
-        type: Sequelize.ENUM('S', 'N'),
+    situacao: {
+        type: Sequelize.ENUM('A', 'AL', 'L'),
         allowNull: false,
-        defaultValue: 'N',
-        field: 'LIBERADO'
+        defaultValue: 'A',
+        field: 'SITUACAO'
     }
 }, {
     tableName: 'movimento_pro_orca',
