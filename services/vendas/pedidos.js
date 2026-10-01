@@ -357,10 +357,10 @@ module.exports.list = async function(params) {
 		
 		// Busca itens do pedido para contar
 		const pedidoItens = await PedidoItem.findAll({ where: { orcamento: pedido.codigo } });
-		let totalProdutos = pedidoItens.length;
+		let totalItens = pedidoItens.length;
 		let totalOpGeradas = 0;
 
-		if (totalProdutos > 0) {
+		if (totalItens > 0) {
 			try {
 				const dbProducao = require('../../databases/sq_producao');
 				const [vinculos] = await dbProducao.query(
@@ -386,7 +386,7 @@ module.exports.list = async function(params) {
 		}
 
 		let marcasText = "";
-		if (totalProdutos > 0) {
+		if (totalItens > 0) {
 			try {
 				const prodIds = [...new Set(pedidoItens.map(item => item.produto).filter(p => p > 0))];
 				if (prodIds.length > 0) {
@@ -409,7 +409,19 @@ module.exports.list = async function(params) {
 			}
 		}
 
-		pedido.total_produtos = totalProdutos;
+		let valorTotalProdutos = parseFloat(pedido.total_produtos) || 0;
+		if (valorTotalProdutos === 0 && pedidoItens.length > 0) {
+			valorTotalProdutos = pedidoItens.reduce((acc, it) => {
+				const qtd = parseFloat(it.quantidade) || 0;
+				const unit = parseFloat(it.unitario) || 0;
+				const totalItem = parseFloat(it.total_liq) || (qtd * unit);
+				return acc + totalItem;
+			}, 0);
+		}
+		pedido.total_produtos = valorTotalProdutos;
+		pedido.total_itens = totalItens;
+		pedido.qtd_itens = totalItens;
+		pedido.total_produtos_qtd = totalItens;
 		pedido.total_op_geradas = totalOpGeradas;
 		pedido.marcas = marcasText || "—";
 		
