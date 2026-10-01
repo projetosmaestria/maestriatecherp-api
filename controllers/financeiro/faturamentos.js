@@ -130,12 +130,31 @@ module.exports.index = async function (req, res) {
         });
     }
     
+    // Define a fórmula de faturamento com base nos parâmetros considerar_impostos e considerar_frete
+    const considerarImpostos = req.query.considerar_impostos !== 'N'; // Padrão: S
+    const considerarFrete = req.query.considerar_frete !== 'N'; // Padrão: S
+
+    let sqlFatExpr;
+    if (considerarImpostos && considerarFrete) {
+        sqlFatExpr = "COALESCE(TOTAL_NF, 0)";
+    } else if (considerarImpostos && !considerarFrete) {
+        sqlFatExpr = "(COALESCE(TOTAL_NF, 0) - COALESCE(VALOR_FRETE, 0))";
+    } else if (!considerarImpostos && !considerarFrete) {
+        sqlFatExpr = "COALESCE(TOTAL_PRODUTOS, 0)";
+    } else { // !considerarImpostos && considerarFrete
+        sqlFatExpr = "(COALESCE(TOTAL_PRODUTOS, 0) - COALESCE(VALOR_FRETE, 0))";
+    }
+
     // Agrupa o faturamento por mês diretamente no banco de dados para os dashboards
     if (req.query.resumo_mensal === "S") {
         const faturamentosResumo = await Faturamento.findAll({
             attributes: [
                 [Sequelize.fn("DATE_FORMAT", Sequelize.col("DATA_SAIDA_ENTRADA"), "%Y-%m"), "mes"],
-                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf"],
+                [Sequelize.literal(`SUM(${sqlFatExpr})`), "total_nf"],
+                [Sequelize.literal(`SUM(${sqlFatExpr})`), "total_faturamento"],
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf_bruto"],
+                [Sequelize.fn("SUM", Sequelize.col("VALOR_FRETE")), "valor_frete"],
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_PRODUTOS")), "total_produtos"],
                 [Sequelize.literal("COUNT(DISTINCT CODIGO_CLI_FOR)"), "total_clientes"]
             ],
             where: where,
@@ -150,7 +169,11 @@ module.exports.index = async function (req, res) {
         const faturamentosDiario = await Faturamento.findAll({
             attributes: [
                 [Sequelize.fn("DATE_FORMAT", Sequelize.col("DATA_SAIDA_ENTRADA"), "%Y-%m-%d"), "dia"],
-                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf"]
+                [Sequelize.literal(`SUM(${sqlFatExpr})`), "total_nf"],
+                [Sequelize.literal(`SUM(${sqlFatExpr})`), "total_faturamento"],
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf_bruto"],
+                [Sequelize.fn("SUM", Sequelize.col("VALOR_FRETE")), "valor_frete"],
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_PRODUTOS")), "total_produtos"]
             ],
             where: where,
             group: [Sequelize.fn("DATE_FORMAT", Sequelize.col("DATA_SAIDA_ENTRADA"), "%Y-%m-%d")],
@@ -165,7 +188,11 @@ module.exports.index = async function (req, res) {
         const faturamentosVendedor = await Faturamento.findAll({
             attributes: [
                 [Sequelize.col("VEND1"), "vendedor_id"],
-                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf"]
+                [Sequelize.literal(`SUM(${sqlFatExpr})`), "total_nf"],
+                [Sequelize.literal(`SUM(${sqlFatExpr})`), "total_faturamento"],
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf_bruto"],
+                [Sequelize.fn("SUM", Sequelize.col("VALOR_FRETE")), "valor_frete"],
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_PRODUTOS")), "total_produtos"]
             ],
             where: where,
             group: [Sequelize.col("VEND1")],
@@ -179,7 +206,11 @@ module.exports.index = async function (req, res) {
         const faturamentosFilial = await Faturamento.findAll({
             attributes: [
                 [Sequelize.col("FILIAL"), "filial"],
-                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf"]
+                [Sequelize.literal(`SUM(${sqlFatExpr})`), "total_nf"],
+                [Sequelize.literal(`SUM(${sqlFatExpr})`), "total_faturamento"],
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf_bruto"],
+                [Sequelize.fn("SUM", Sequelize.col("VALOR_FRETE")), "valor_frete"],
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_PRODUTOS")), "total_produtos"]
             ],
             where: where,
             group: [Sequelize.col("FILIAL")],
@@ -194,11 +225,15 @@ module.exports.index = async function (req, res) {
             attributes: [
                 [Sequelize.col("CODIGO_CLI_FOR"), "codigo_cliente"],
                 [Sequelize.fn("MAX", Sequelize.col("VEND1")), "vendedor_nf_id"],
-                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf"]
+                [Sequelize.literal(`SUM(${sqlFatExpr})`), "total_nf"],
+                [Sequelize.literal(`SUM(${sqlFatExpr})`), "total_faturamento"],
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "total_nf_bruto"],
+                [Sequelize.fn("SUM", Sequelize.col("VALOR_FRETE")), "valor_frete"],
+                [Sequelize.fn("SUM", Sequelize.col("TOTAL_PRODUTOS")), "total_produtos"]
             ],
             where: where,
             group: [Sequelize.col("CODIGO_CLI_FOR")],
-            order: [[Sequelize.fn("SUM", Sequelize.col("TOTAL_NF")), "DESC"]],
+            order: [[Sequelize.literal(`SUM(${sqlFatExpr})`), "DESC"]],
             raw: true
         });
 
@@ -250,7 +285,7 @@ module.exports.index = async function (req, res) {
   };
 
   if (req.query.dashboard === 'S') {
-      options.attributes = ['filial', 'vendedor_id', 'dt_saida_entrada', 'total_nf'];
+      options.attributes = ['filial', 'vendedor_id', 'dt_saida_entrada', 'total_nf', 'valor_frete', 'total_produtos'];
       options.raw = true;
   }
 

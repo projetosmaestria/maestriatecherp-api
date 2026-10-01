@@ -184,6 +184,12 @@ const Faturamento = database.define('cad_nf', {
         allowNull: true,
         field: 'FRETE'
     },
+    valor_frete: {
+        type: Sequelize.DECIMAL,
+        allowNull: false,
+        defaultValue: 0,
+        field: 'VALOR_FRETE',
+    },
 }, {
     tableName: 'cad_nf',
     timestamps: false

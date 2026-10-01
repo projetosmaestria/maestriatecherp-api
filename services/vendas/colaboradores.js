@@ -32,10 +32,12 @@ module.exports.list = async function(params) {
 		}
 
 		let deptoFiltroSql = '';
+		let cadVendDeptoSql = '';
 		if (typeof params.departamento_id !== 'undefined' && params.departamento_id != '') {
 			const deptoId = parseInt(params.departamento_id, 10);
 			if (!isNaN(deptoId) && deptoId > 0) {
 				deptoFiltroSql = ` AND cnf.DEPART = ${deptoId}`;
+				cadVendDeptoSql = ` AND (\`cad_vend\`.\`DEPARTAMENTO_ID\` = ${deptoId} OR \`cad_vend\`.\`DEPART\` = ${deptoId})`;
 			}
 		}
 
@@ -49,11 +51,12 @@ module.exports.list = async function(params) {
 
 		let sqlCondicao = '';
 		if (dataFiltroSql) {
-			// Se o período foi especificado (mês selecionado no filtro), exige faturamento de vendas real no período e obrigatoriamente ativo
+			// Se o período foi especificado: tipo = 'V' traz todos (mesmo sem faturamento); outros tipos só se tiver faturamento no período
 			sqlCondicao = `(
 				\`cad_vend\`.\`ATIVO\` = 'S'
 				AND (
-					\`cad_vend\`.\`CODIGO\` IN (
+					(\`cad_vend\`.\`TIPO\` = 'V'${cadVendDeptoSql})
+					OR \`cad_vend\`.\`CODIGO\` IN (
 						SELECT DISTINCT cnf.VEND1 
 						FROM ${principalDb}.cad_nf cnf 
 						INNER JOIN ${principalDb}.transacoes ct ON ct.CODIGO = cnf.TRANSACAO AND ct.GERAR_BI = 'S'
@@ -73,11 +76,12 @@ module.exports.list = async function(params) {
 				)
 			)`;
 		} else {
-			// Sem período especificado, exige faturamento de vendas histórico e obrigatoriamente ativo
+			// Sem período especificado: tipo = 'V' traz todos (mesmo sem faturamento); outros tipos só se tiver faturamento histórico
 			sqlCondicao = `(
 				\`cad_vend\`.\`ATIVO\` = 'S'
 				AND (
-					\`cad_vend\`.\`CODIGO\` IN (
+					(\`cad_vend\`.\`TIPO\` = 'V'${cadVendDeptoSql})
+					OR \`cad_vend\`.\`CODIGO\` IN (
 						SELECT DISTINCT cnf.VEND1 
 						FROM ${principalDb}.cad_nf cnf 
 						INNER JOIN ${principalDb}.transacoes ct ON ct.CODIGO = cnf.TRANSACAO AND ct.GERAR_BI = 'S'
