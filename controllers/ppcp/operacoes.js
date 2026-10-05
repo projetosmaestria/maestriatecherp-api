@@ -1733,4 +1733,52 @@ module.exports.solicitarTransferencia = async function (req, res) {
     return await movinternoController.transferencia(req, res);
 };
 
+// Retorna os estoques de uma lista de produtos em um setor específico
+module.exports.estoqueProdutosSetor = async function (req, res) {
+    try {
+        const { setorId, produtos } = req.body;
+        const codSetor = parseInt(setorId);
+        if (!codSetor || !produtos || !Array.isArray(produtos) || produtos.length === 0) {
+            return res.json({ success: true, setorId: codSetor || 0, estoques: {} });
+        }
+
+        const ProdutoSetor = require('../../models/compra/produto_setor');
+        const prodIds = produtos.map(p => parseInt(helper.verificarDecodificarPk(p))).filter(p => !isNaN(p) && p > 0);
+        if (prodIds.length === 0) {
+            return res.json({ success: true, setorId: codSetor, estoques: {} });
+        }
+
+        const prodsSetor = await ProdutoSetor.findAll({
+            where: {
+                produto: { [Op.in]: prodIds },
+                setor: codSetor
+            },
+            attributes: ['produto', 'estoque'],
+            raw: true
+        });
+
+        const estoquesMap = {};
+        prodIds.forEach(id => {
+            estoquesMap[id] = 0;
+        });
+
+        (prodsSetor || []).forEach(ps => {
+            estoquesMap[ps.produto] = parseFloat(ps.estoque) || 0;
+        });
+
+        res.json({
+            success: true,
+            setorId: codSetor,
+            estoques: estoquesMap
+        });
+    } catch (err) {
+        console.error('[OPERACOES CONTROLLER] Erro ao obter estoques por setor:', err);
+        res.status(500).json({
+            success: false,
+            message: 'Erro interno ao consultar estoques por setor.',
+            error: err.message
+        });
+    }
+};
+
 

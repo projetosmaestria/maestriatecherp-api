@@ -33,6 +33,11 @@ router.post('/solicitar-transferencia', verificarjwt, (req, res) => {
     operacoes.solicitarTransferencia(req, res);
 });
 
+/* POST consulta de estoques de produtos por setor */
+router.post('/estoque-setor', verificarjwt, (req, res) => {
+    operacoes.estoqueProdutosSetor(req, res);
+});
+
 /* GET engenharia do produto com estoques por setor */
 router.get('/engenharia/:id', verificarjwt, (req, res) => {
     operacoes.engenhariaProduto(req, res);
