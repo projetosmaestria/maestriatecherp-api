@@ -305,6 +305,32 @@ module.exports.painel = async function (req, res) {
             });
         }
 
+        // Mapeia histórico de apontamentos reais para obter os timestamps exatos de início e término de cada operação
+        const opIds = rowsOps.map(row => row.ID).filter(Boolean);
+        let apontamentosMap = {};
+        if (opIds.length > 0) {
+            try {
+                const [apontamentosRows] = await dbProducao.query(
+                    `SELECT 
+                        OPERACAO_PRODUCAO_ID,
+                        MIN(CASE WHEN UPPER(TRIM(SITUACAO)) IN ('EM ANDAMENTO', 'EM_ANDAMENTO', 'INICIADA', 'INICIADO') THEN TIMESTAMP(DATA_INICIO, HORA_INICIO) END) as DATA_REAL_INICIO,
+                        MAX(CASE WHEN UPPER(TRIM(SITUACAO)) IN ('FINALIZADA', 'FINALIZADO', 'FIM') THEN TIMESTAMP(DATA_INICIO, HORA_INICIO) END) as DATA_REAL_FIM
+                     FROM apontamento
+                     WHERE OPERACAO_PRODUCAO_ID IN (?)
+                     GROUP BY OPERACAO_PRODUCAO_ID`,
+                    { replacements: [opIds] }
+                );
+                (apontamentosRows || []).forEach(a => {
+                    apontamentosMap[a.OPERACAO_PRODUCAO_ID] = {
+                        dataRealInicio: a.DATA_REAL_INICIO ? new Date(a.DATA_REAL_INICIO) : null,
+                        dataRealFim: a.DATA_REAL_FIM ? new Date(a.DATA_REAL_FIM) : null
+                    };
+                });
+            } catch (eAp) {
+                console.error('[OPERACOES CONTROLLER] Erro ao consultar apontamentos reais:', eAp);
+            }
+        }
+
         // Busca dados dos produtos no banco principal
         const produtoIds = [...new Set(rowsOps.map(row => row.PRODUTO).filter(Boolean))];
         let produtosMap = {};
@@ -388,22 +414,40 @@ module.exports.painel = async function (req, res) {
 
             function parseValidDate(val) {
                 if (!val) return null;
-                if (val instanceof Date) {
-                    return isNaN(val.getTime()) ? null : val;
-                }
                 if (typeof val === 'string') {
                     const str = val.trim();
+                    if (str.startsWith('0000-00-00') || str.startsWith('1899-12-30')) return null;
                     if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(str)) {
                         const d = new Date(str.replace(' ', 'T'));
-                        return isNaN(d.getTime()) ? null : d;
+                        return isNaN(d.getTime()) || d.getFullYear() <= 1900 ? null : d;
                     }
                 }
+                if (val instanceof Date) {
+                    if (isNaN(val.getTime()) || val.getFullYear() <= 1900) return null;
+                    return val;
+                }
                 const d = new Date(val);
-                return isNaN(d.getTime()) ? null : d;
+                return isNaN(d.getTime()) || d.getFullYear() <= 1900 ? null : d;
             }
 
-            const dataInicioOp = parseValidDate(row.DATA_INICIO) || parseValidDate(row.OP_INICIO);
-            const dataFimOp = parseValidDate(row.DATA_FIM) || parseValidDate(row.OP_PREVISAO);
+            const aponData = apontamentosMap[row.ID] || {};
+
+            let dataInicioOp = null;
+            let dataFimOp = null;
+
+            if (isFinalizada) {
+                // Na coluna Finalizada, prioriza a data real do apontamento de início (quando foi para Em Andamento)
+                dataInicioOp = aponData.dataRealInicio || parseValidDate(row.DATA_INICIO) || parseValidDate(row.OP_INICIO);
+                // Data fim prioritariamente é o momento em que se deu o apontamento de conclusão / finalização
+                dataFimOp = aponData.dataRealFim || parseValidDate(row.DATA_FIM) || parseValidDate(row.OP_TERMINO) || parseValidDate(row.OP_PREVISAO);
+            } else if (['EM ANDAMENTO', 'EM_ANDAMENTO', 'INICIADA', 'INICIADO'].includes(sitBruta)) {
+                dataInicioOp = aponData.dataRealInicio || parseValidDate(row.DATA_INICIO) || parseValidDate(row.OP_INICIO);
+                dataFimOp = parseValidDate(row.DATA_FIM) || parseValidDate(row.OP_PREVISAO);
+            } else {
+                dataInicioOp = parseValidDate(row.DATA_INICIO) || parseValidDate(row.OP_INICIO);
+                dataFimOp = parseValidDate(row.DATA_FIM) || parseValidDate(row.OP_PREVISAO);
+            }
+
             const isEmAndamento = ['EM ANDAMENTO', 'EM_ANDAMENTO', 'INICIADA', 'INICIADO'].includes(sitBruta);
 
             let estaAtrasado = false;
@@ -432,6 +476,9 @@ module.exports.painel = async function (req, res) {
                 statusCalculado = 'PROGRAMADO';
             }
 
+            // Identifica se a operação programada está com início expirado (início atrasado)
+            const isProgramadoAtrasado = (!isFinalizada && !isEmAndamento && dataInicioOp && dataInicioOp < agora);
+
             // Identifica o colaborador responsável pela ordem de produção (ou pedido)
             const idColabResp = row.PRODUCAO_USUARIO_ID || (numPedido ? pedidoVendedorMap[numPedido] : null);
             const nomeResponsavel = idColabResp ? (colaboradoresMap[idColabResp] || row.RECURSO_NOME || 'Não atribuído') : (row.RECURSO_NOME || 'Não atribuído');
@@ -452,11 +499,12 @@ module.exports.painel = async function (req, res) {
                 status: statusCalculado,
                 situacaoOriginal: row.SITUACAO || 'NÃO INICIADA',
                 worker: nomeResponsavel,
-                startTime: isEmAndamento ? dataInicioOp : null,
-                endTime: isFinalizada ? (parseValidDate(row.DATA_FIM) || parseValidDate(row.OP_TERMINO)) : null,
+                startTime: (isEmAndamento || isFinalizada) ? dataInicioOp : null,
+                endTime: isFinalizada ? dataFimOp : null,
                 dataInicio: dataInicioOp ? dataInicioOp.toISOString() : null,
                 dataFim: dataFimOp ? dataFimOp.toISOString() : null,
                 atrasado: estaAtrasado,
+                programadoAtrasado: Boolean(isProgramadoAtrasado),
                 atrasadoDesde: atrasadoDesde ? atrasadoDesde.toISOString() : null,
                 tipoAtraso: tipoAtraso,
                 tempoAtrasadoMs: tempoAtrasadoMs,
@@ -539,14 +587,14 @@ module.exports.apontamentoLote = async function (req, res) {
                             );
                         }
 
-                        // Sincroniza também a célula de trabalho da máquina com a operação se configurada
+                        // Sincroniza a célula de trabalho da máquina apenas se a operação ainda não possuir célula definida
                         const [maqRows] = await dbProducao.query(
                             `SELECT CELULA_TRAB FROM maquinas WHERE CODIGO = ? LIMIT 1`,
                             { replacements: [codMaquina] }
                         );
                         if (maqRows && maqRows.length > 0 && maqRows[0].CELULA_TRAB) {
                             await dbProducao.query(
-                                `UPDATE operacao_producao SET COD_CELULA_TER = ? WHERE ID = ?`,
+                                `UPDATE operacao_producao SET COD_CELULA_TER = ? WHERE ID = ? AND (COD_CELULA_TER IS NULL OR COD_CELULA_TER = 0)`,
                                 { replacements: [maqRows[0].CELULA_TRAB, decOpId] }
                             );
                         }
@@ -612,11 +660,53 @@ module.exports.apontamentoLote = async function (req, res) {
                 `UPDATE operacao_producao SET SITUACAO = ?, DATA_INICIO = ? WHERE ID IN (?)`,
                 { replacements: [novaSituacao, dataStr, idsDecodificados] }
             );
+
+            // Sincroniza a data de início da ordem de produção na tabela producoes se ainda não iniciada
+            try {
+                const [prodsAfetadas] = await dbProducao.query(
+                    `SELECT DISTINCT PRODUCAO FROM operacao_producao WHERE ID IN (?)`,
+                    { replacements: [idsDecodificados] }
+                );
+                for (const pRow of prodsAfetadas) {
+                    if (!pRow.PRODUCAO) continue;
+                    await dbProducao.query(
+                        `UPDATE producoes SET INICIO = ? WHERE CODIGO = ? AND (INICIO IS NULL OR INICIO = '0000-00-00 00:00:00')`,
+                        { replacements: [dataStr, pRow.PRODUCAO] }
+                    );
+                }
+            } catch (eProdInicio) {}
         } else if (tipo === 'FIM') {
             await dbProducao.query(
                 `UPDATE operacao_producao SET SITUACAO = ?, DATA_FIM = ? WHERE ID IN (?)`,
                 { replacements: [novaSituacao, dataStr, idsDecodificados] }
             );
+
+            // Se a operação foi finalizada sem início prévio, garante que DATA_INICIO não fique nula
+            await dbProducao.query(
+                `UPDATE operacao_producao SET DATA_INICIO = ? WHERE ID IN (?) AND (DATA_INICIO IS NULL OR DATA_INICIO = '0000-00-00 00:00:00')`,
+                { replacements: [dataStr, idsDecodificados] }
+            );
+
+            // Sincroniza o término da ordem de produção em producoes se todas as operações da OP estiverem finalizadas
+            try {
+                const [prodsAfetadas] = await dbProducao.query(
+                    `SELECT DISTINCT PRODUCAO FROM operacao_producao WHERE ID IN (?)`,
+                    { replacements: [idsDecodificados] }
+                );
+                for (const pRow of prodsAfetadas) {
+                    if (!pRow.PRODUCAO) continue;
+                    const [opsPendentes] = await dbProducao.query(
+                        `SELECT ID FROM operacao_producao WHERE PRODUCAO = ? AND UPPER(TRIM(SITUACAO)) NOT IN ('FINALIZADA', 'FINALIZADO', 'CONCLUÍDA', 'CONCLUIDA', 'CONCLUIDO', 'FIM') LIMIT 1`,
+                        { replacements: [pRow.PRODUCAO] }
+                    );
+                    if (!opsPendentes || opsPendentes.length === 0) {
+                        await dbProducao.query(
+                            `UPDATE producoes SET TERMINO = ?, SITUACAO = 'E' WHERE CODIGO = ?`,
+                            { replacements: [dataStr, pRow.PRODUCAO] }
+                        );
+                    }
+                }
+            } catch (eProdTermino) {}
         } else {
             await dbProducao.query(
                 `UPDATE operacao_producao SET SITUACAO = ? WHERE ID IN (?)`,
@@ -1176,6 +1266,7 @@ module.exports.apontamentoLote = async function (req, res) {
 module.exports.engenhariaProduto = async function (req, res) {
     try {
         const dbProducao = require('../../databases/sq_producao');
+        const dbPrincipal = require('../../databases/sq_principal');
         const Produto = require('../../models/compra/produto');
         const Pedido = require('../../models/vendas/pedido');
         const Setor = require('../../models/compra/setor');
@@ -1192,7 +1283,7 @@ module.exports.engenhariaProduto = async function (req, res) {
             return res.status(400).json({ success: false, message: 'Identificador de operação inválido.' });
         }
 
-        // 1. Busca os dados da operação e da produção vinculada
+        // 1. Busca os dados da operação, da produção e da célula vinculada com seu estoque_id
         const [opsRows] = await dbProducao.query(
             `SELECT 
                 op.ID,
@@ -1200,12 +1291,16 @@ module.exports.engenhariaProduto = async function (req, res) {
                 op.DESCRICAO AS OP_DESCRICAO,
                 op.COD_BARRAS,
                 op.SEQUENCIA,
+                op.COD_CELULA_TER,
+                c.NOME AS CELULA_NOME,
+                c.ESTOQUE_ID AS CELULA_ESTOQUE_ID,
                 p.COD_PRODUCAO,
                 p.PRODUTO,
                 p.QUANTIDADE AS OP_QUANTIDADE,
                 p.SITUACAO AS OP_SITUACAO
              FROM operacao_producao op
              LEFT JOIN producoes p ON p.CODIGO = op.PRODUCAO
+             LEFT JOIN celulas_trab c ON c.CODIGO = op.COD_CELULA_TER
              WHERE op.ID = ?
              LIMIT 1;`,
             { replacements: [decOpId] }
@@ -1304,13 +1399,6 @@ module.exports.engenhariaProduto = async function (req, res) {
             }
         }
 
-        if (!setorAtivoId && setoresFormatados.length > 0) {
-            const padrao = setoresFormatados.find(s => s.padrao);
-            setorAtivoId = padrao ? padrao.codigo : setoresFormatados[0].codigo;
-        }
-
-        const setorAtivoObj = setoresFormatados.find(s => s.codigo === setorAtivoId);
-
         // 6. Lista todos os setores ativos da empresa para seleção em transferências
         const todosSetoresDb = await Setor.findAll({
             where: { ativo: 'S' },
@@ -1325,7 +1413,47 @@ module.exports.engenhariaProduto = async function (req, res) {
             };
         });
 
-        // 7. Busca os componentes na engenharia da OP (ajuste_empenho) ou na engenharia mestre (com_prod)
+        // 7. Identifica se a célula da operação possui um estoque_id vinculado (tabela celulas_trab)
+        let setorDestinoCelula = null;
+        if (opRow.CELULA_ESTOQUE_ID) {
+            const codEstoqueCelula = parseInt(opRow.CELULA_ESTOQUE_ID);
+            const setorEncontrado = todosSetoresFormatados.find(s => s.codigo === codEstoqueCelula);
+            if (setorEncontrado) {
+                setorDestinoCelula = setorEncontrado;
+            } else {
+                const [sRows] = await dbPrincipal.query(
+                    `SELECT CODIGO, NOME FROM setores WHERE CODIGO = ? LIMIT 1;`,
+                    { replacements: [codEstoqueCelula] }
+                );
+                if (sRows && sRows.length > 0) {
+                    setorDestinoCelula = {
+                        codigo: parseInt(sRows[0].CODIGO),
+                        nome: sRows[0].NOME
+                    };
+                }
+            }
+        }
+
+        // Se a célula possui estoque_id configurado e não foi passado setorId na query, prioriza o estoque da célula
+        if (setorDestinoCelula && !req.query.setorId) {
+            setorAtivoId = setorDestinoCelula.codigo;
+            if (!setoresFormatados.some(s => s.codigo === setorDestinoCelula.codigo)) {
+                setoresFormatados.unshift({
+                    codigo: setorDestinoCelula.codigo,
+                    nome: setorDestinoCelula.nome,
+                    padrao: true
+                });
+            }
+        }
+
+        if (!setorAtivoId && setoresFormatados.length > 0) {
+            const padrao = setoresFormatados.find(s => s.padrao);
+            setorAtivoId = padrao ? padrao.codigo : setoresFormatados[0].codigo;
+        }
+
+        const setorAtivoObj = setoresFormatados.find(s => s.codigo === setorAtivoId) || setorDestinoCelula;
+
+        // 8. Busca os componentes na engenharia da OP (ajuste_empenho) ou na engenharia mestre (com_prod)
         let componentesRaw = [];
 
         // Prioridade 1: Empenhos da própria Ordem de Produção (ajuste_empenho)
@@ -1455,7 +1583,16 @@ module.exports.engenhariaProduto = async function (req, res) {
                 num_pedido: numPedido,
                 producao_id: opRow.PRODUCAO || 0,
                 pedido_id: numPedido || 0,
-                quantidade: qtdOp
+                quantidade: qtdOp,
+                celula_id: opRow.COD_CELULA_TER || null,
+                celula_nome: opRow.CELULA_NOME || null,
+                estoque_id: opRow.CELULA_ESTOQUE_ID ? parseInt(opRow.CELULA_ESTOQUE_ID) : null
+            },
+            celula: {
+                codigo: opRow.COD_CELULA_TER || null,
+                nome: opRow.CELULA_NOME || null,
+                estoque_id: opRow.CELULA_ESTOQUE_ID ? parseInt(opRow.CELULA_ESTOQUE_ID) : null,
+                setor_estoque: setorDestinoCelula
             },
             produto: {
                 codigo: produtoPai ? helper.verificarCodificarPk(produtoPai.codigo) : '',
@@ -1465,6 +1602,7 @@ module.exports.engenhariaProduto = async function (req, res) {
             },
             setores: setoresFormatados,
             todosSetores: todosSetoresFormatados,
+            setoresDestino: setorDestinoCelula ? [setorDestinoCelula] : todosSetoresFormatados,
             setorAtivo: setorAtivoId,
             setorAtivoNome: setorAtivoObj ? setorAtivoObj.nome : `Setor ${setorAtivoId}`,
             componentes: componentesFormatados

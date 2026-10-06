@@ -1163,52 +1163,63 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
             }
         }
 
-        // 4. Se havia caixa vinculado, encerra histórico e libera o caixa
+        // 4. Se havia caixa vinculado, encerra histórico e libera o caixa para AC desvinculando o usuário
         const CaixaCarrinho = require('../../models/vendas/caixa_carrinho');
         const CaixaCarrinhoHistorico = require('../../models/vendas/caixa_carrinho_historico');
 
         let idCaixaFinalizar = caixaId || (movExistente ? movExistente.caixa_id : null);
         if (idCaixaFinalizar && idCaixaFinalizar > 0) {
-            const caixa = await CaixaCarrinho.findOne({ where: { id: idCaixaFinalizar }, transaction: t });
-            if (caixa) {
-                await caixa.update({
-                    situacao: 'AC',
-                    usuario_atual_id: null,
-                    data_alteracao: dataAgora
-                }, { transaction: t });
-
-                // Atualiza histórico do caixa para finalizado
-                const ultHist = await CaixaCarrinhoHistorico.findOne({
-                    where: {
-                        caixa_id: idCaixaFinalizar,
-                        pedido_id: orcamentoId,
-                        status: 'INICIADO'
-                    },
-                    order: [['id', 'DESC']],
-                    transaction: t
-                });
-
-                if (ultHist) {
-                    await ultHist.update({
-                        data_fim: dataAgora,
-                        status: 'FINALIZADO',
-                        observacao: `Separação finalizada no app pelo usuário ID ${idUsuario}. Itens pendentes: ${itensFaltando.length}`
-                    }, { transaction: t });
-                } else {
-                    await CaixaCarrinhoHistorico.create({
-                        caixa_id: idCaixaFinalizar,
-                        empresa_id: caixa.empresa_id,
-                        usuario_id: idUsuario,
-                        pedido_id: orcamentoId,
-                        data_inicio: dataAgora,
-                        data_fim: dataAgora,
-                        status: 'FINALIZADO',
-                        observacao: `Separação finalizada no app pelo usuário ID ${idUsuario}`,
-                        data_cadastro: dataAgora
-                    }, { transaction: t });
-                }
-            }
+            await CaixaCarrinho.update({
+                situacao: 'AC',
+                usuario_atual_id: null,
+                data_alteracao: dataAgora
+            }, { 
+                where: { id: idCaixaFinalizar }, 
+                transaction: t 
+            });
         }
+
+        // Garante a liberação de qualquer carrinho que esteja vinculado a este operador
+        await CaixaCarrinho.update({
+            situacao: 'AC',
+            usuario_atual_id: null,
+            data_alteracao: dataAgora
+        }, {
+            where: {
+                usuario_atual_id: idUsuario,
+                [Op.or]: [
+                    { pedido_atual_id: orcamentoId },
+                    { situacao: { [Op.in]: ['U', 'EM_USO'] } }
+                ]
+            },
+            transaction: t
+        });
+
+        // Atualiza histórico do caixa para finalizado
+        await CaixaCarrinhoHistorico.update({
+            data_fim: dataAgora,
+            status: 'FINALIZADO',
+            observacao: `Separação finalizada no app pelo usuário ID ${idUsuario}. Itens pendentes: ${itensFaltando.length}`
+        }, {
+            where: {
+                [Op.or]: [
+                    { pedido_id: orcamentoId },
+                    { usuario_id: idUsuario, status: 'INICIADO' }
+                ]
+            },
+            transaction: t
+        });
+
+        // Garante que todos os registros deste orçamento fiquem com data_fim_separacao preenchida
+        await MovimentoProOrca.update({
+            data_fim_separacao: dataAgora
+        }, {
+            where: {
+                orcamento_id: orcamentoId,
+                data_fim_separacao: null
+            },
+            transaction: t
+        });
 
         // 5. Registra encerramento no histórico de separação
         await MovimentoProOrcaHist.create({
@@ -1329,22 +1340,12 @@ module.exports.obterSeparacaoEmAndamentoUsuario = async function (usuarioId, emp
             order: [['data_vinculo', 'DESC'], ['id', 'DESC']]
         });
 
-        let pedidoId = caixaEmUso ? caixaEmUso.pedido_atual_id : null;
-
-        // 2. Se não achou pedido no caixa, busca em movimento_pro_orca com separação em andamento
-        if (!pedidoId) {
-            const movEmAndamento = await MovimentoProOrca.findOne({
-                where: {
-                    separacao_usuario_id: idUsuario,
-                    data_inicio_separacao: { [Op.ne]: null },
-                    data_fim_separacao: null
-                },
-                order: [['id', 'DESC']]
-            });
-            if (movEmAndamento) {
-                pedidoId = movEmAndamento.orcamento_id;
-            }
+        // Se o operador não possui carrinho em uso ou o carrinho não tem pedido vinculado, não há separação em andamento
+        if (!caixaEmUso || !caixaEmUso.pedido_atual_id) {
+            return { em_andamento: false };
         }
+
+        const pedidoId = caixaEmUso.pedido_atual_id;
 
         let dadosPedido = null;
         try {
