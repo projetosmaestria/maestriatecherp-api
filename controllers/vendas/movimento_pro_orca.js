@@ -154,6 +154,29 @@ module.exports.encerrarSeparacaoApp = async function (req, res) {
     }
 };
 
+module.exports.salvarProgressoApp = async function (req, res) {
+    try {
+        const usuarioId = req.userId || req.body.usuario_id;
+        const resultado = await service.salvarProgressoSeparacaoApp(req.body, usuarioId);
+        res.status(200).json(resultado);
+    } catch (erro) {
+        console.error("Erro no controller movimento_pro_orca.salvarProgressoApp:", erro);
+        res.status(500).json({ error: true, message: erro.message || "Erro ao salvar progresso da separação." });
+    }
+};
+
+module.exports.obterSeparacaoEmAndamentoUsuario = async function (req, res) {
+    try {
+        const usuarioId = req.query.usuario_id || req.userId;
+        const empresaId = req.query.empresa_id;
+        const resultado = await service.obterSeparacaoEmAndamentoUsuario(usuarioId, empresaId);
+        res.status(200).json(resultado);
+    } catch (erro) {
+        console.error("Erro no controller movimento_pro_orca.obterSeparacaoEmAndamentoUsuario:", erro);
+        res.status(500).json({ error: true, message: erro.message || "Erro ao verificar separação em andamento." });
+    }
+};
+
 
 
 

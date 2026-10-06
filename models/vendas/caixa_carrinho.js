@@ -25,9 +25,9 @@ const CaixaCarrinho = database.define('caixa_carrinho', {
         field: 'nome'
     },
     situacao: {
-        type: Sequelize.ENUM('LIVRE', 'EM_USO', 'MANUTENCAO'),
+        type: Sequelize.ENUM('L', 'U', 'M', 'AC'),
         allowNull: false,
-        defaultValue: 'LIVRE',
+        defaultValue: 'L',
         field: 'situacao'
     },
     usuario_atual_id: {

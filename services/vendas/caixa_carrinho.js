@@ -6,6 +6,16 @@ const Pedido = require('../../models/vendas/pedido');
 const database = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 
+function normalizarSituacao(sit) {
+    if (!sit) return 'L';
+    const s = String(sit).trim().toUpperCase();
+    if (s === 'LIVRE' || s === 'L') return 'L';
+    if (s === 'EM_USO' || s === 'U') return 'U';
+    if (s === 'MANUTENCAO' || s === 'M') return 'M';
+    if (s === 'AGUARDANDO_CONFERENCIA' || s === 'AC') return 'AC';
+    return s;
+}
+
 module.exports.listar = async function (params) {
     try {
         const where = {};
@@ -16,7 +26,8 @@ module.exports.listar = async function (params) {
             where.ativo = params.ativo;
         }
         if (params.situacao && params.situacao !== '') {
-            where.situacao = params.situacao;
+            const sitNorm = normalizarSituacao(params.situacao);
+            where.situacao = { [Op.in]: [sitNorm, params.situacao] };
         }
 
         if (params.data_inicial && params.data_final) {
@@ -171,7 +182,7 @@ module.exports.criar = async function (dados) {
             empresa_id: empresaId,
             codigo: codigo,
             nome: nome,
-            situacao: dados.situacao || 'LIVRE',
+            situacao: normalizarSituacao(dados.situacao) || 'L',
             ativo: dados.ativo || 'S',
             data_cadastro: new Date(),
             data_alteracao: new Date()
@@ -215,7 +226,7 @@ module.exports.atualizar = async function (id, dados) {
             caixa.nome = String(dados.nome).trim();
         }
         if (dados.situacao) {
-            caixa.situacao = dados.situacao;
+            caixa.situacao = normalizarSituacao(dados.situacao);
         }
         if (dados.ativo) {
             caixa.ativo = dados.ativo;
@@ -244,7 +255,7 @@ module.exports.remover = async function (id) {
         }
 
         // Se estiver em uso, não permite remover
-        if (caixa.situacao === 'EM_USO') {
+        if (caixa.situacao === 'U' || caixa.situacao === 'EM_USO') {
             throw new Error("Não é possível remover um caixa/carrinho que está atualmente em uso.");
         }
 
@@ -272,7 +283,7 @@ module.exports.obterEmUsoUsuario = async function (usuarioId, empresaId) {
 
         const where = {
             usuario_atual_id: idUsuario,
-            situacao: 'EM_USO',
+            situacao: { [Op.in]: ['U', 'EM_USO'] },
             ativo: 'S'
         };
         if (empresaId) {
@@ -345,8 +356,10 @@ module.exports.vincular = async function (dados, usuarioId) {
             throw new Error(`O caixa/carrinho '${caixa.nome}' está inativo.`);
         }
 
+        const sitCaixa = normalizarSituacao(caixa.situacao);
+
         // 1. Se o caixa já estiver em uso por OUTRO usuário
-        if (caixa.situacao === 'EM_USO' && caixa.usuario_atual_id && caixa.usuario_atual_id !== idUsuario) {
+        if (sitCaixa === 'U' && caixa.usuario_atual_id && caixa.usuario_atual_id !== idUsuario) {
             let nomeUsuario = `ID #${caixa.usuario_atual_id}`;
             try {
                 const u = await Colaborador.findOne({ where: { codigo: caixa.usuario_atual_id }, attributes: ['nome', 'apelido'] });
@@ -356,7 +369,7 @@ module.exports.vincular = async function (dados, usuarioId) {
         }
 
         // 2. Se o caixa JÁ é o caixa atualmente vinculado a este mesmo usuário
-        if (caixa.situacao === 'EM_USO' && caixa.usuario_atual_id === idUsuario) {
+        if (sitCaixa === 'U' && caixa.usuario_atual_id === idUsuario) {
             if (idPedido && caixa.pedido_atual_id !== idPedido) {
                 caixa.pedido_atual_id = idPedido;
                 caixa.data_alteracao = new Date();
@@ -374,7 +387,7 @@ module.exports.vincular = async function (dados, usuarioId) {
         const outroCaixaEmUso = await CaixaCarrinho.findOne({
             where: {
                 usuario_atual_id: idUsuario,
-                situacao: 'EM_USO',
+                situacao: { [Op.in]: ['U', 'EM_USO'] },
                 ativo: 'S',
                 id: { [Op.ne]: caixa.id }
             }
@@ -386,7 +399,7 @@ module.exports.vincular = async function (dados, usuarioId) {
 
         // 4. Efetiva o vínculo de um novo caixa
         const dataAgora = new Date();
-        caixa.situacao = 'EM_USO';
+        caixa.situacao = 'U';
         caixa.usuario_atual_id = idUsuario;
         if (idPedido) {
             caixa.pedido_atual_id = idPedido;
@@ -432,7 +445,7 @@ module.exports.desvincular = async function (caixaId, usuarioId) {
         } else if (usuarioId) {
             const idUsuario = parseInt(usuarioId, 10);
             caixa = await CaixaCarrinho.findOne({
-                where: { usuario_atual_id: idUsuario, situacao: 'EM_USO', ativo: 'S' }
+                where: { usuario_atual_id: idUsuario, situacao: { [Op.in]: ['U', 'EM_USO'] }, ativo: 'S' }
             });
         }
 
@@ -446,7 +459,7 @@ module.exports.desvincular = async function (caixaId, usuarioId) {
         const dataAgora = new Date();
         const idCaixaLiberado = caixa.id;
 
-        caixa.situacao = 'LIVRE';
+        caixa.situacao = 'L';
         caixa.usuario_atual_id = null;
         caixa.pedido_atual_id = null;
         caixa.data_vinculo = null;

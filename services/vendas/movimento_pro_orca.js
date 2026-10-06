@@ -836,7 +836,7 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
                 po.PRODUTO AS produto_id,
                 po.SEQUENCIA AS sequencia_pro_orca,
                 po.QUANTIDADE AS quantidade_orcada,
-                COALESCE(po.QTDE_SEPARADA, 0) AS quantidade_separada,
+                COALESCE(mpo.qtde_separada, po.QTDE_SEPARADA, 0) AS quantidade_separada,
                 po.UNIDADE AS unidade,
                 cp.DESCRICAO AS produto_descricao,
                 cp.NUM_FABRICANTE AS num_fabricante,
@@ -850,6 +850,7 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
             LEFT JOIN ${dbPublico}.unid_prod up ON up.PRODUTO = po.PRODUTO AND (up.PADR_SAI = 'S' OR up.PADR_ENT = 'S')
             LEFT JOIN vinculo_prod_enderecamento vpe ON vpe.produto_id = po.PRODUTO
             LEFT JOIN enderecamento e ON e.codigo = vpe.enderecamento_id AND e.ativo = 1
+            LEFT JOIN movimento_pro_orca mpo ON mpo.orcamento_id = po.ORCAMENTO AND mpo.pro_orca_id = po.CODIGO
             WHERE po.ORCAMENTO = ?
             GROUP BY po.CODIGO
         `;
@@ -947,7 +948,7 @@ module.exports.iniciarSeparacaoApp = async function (dados, usuarioId) {
             if (caixa) {
                 nomeCaixa = caixa.nome;
                 await caixa.update({
-                    situacao: 'EM_USO',
+                    situacao: 'U',
                     usuario_atual_id: idUsuario,
                     pedido_atual_id: orcamentoId,
                     data_vinculo: dataAgora,
@@ -1171,10 +1172,8 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
             const caixa = await CaixaCarrinho.findOne({ where: { id: idCaixaFinalizar }, transaction: t });
             if (caixa) {
                 await caixa.update({
-                    situacao: 'LIVRE',
+                    situacao: 'AC',
                     usuario_atual_id: null,
-                    pedido_atual_id: null,
-                    data_vinculo: null,
                     data_alteracao: dataAgora
                 }, { transaction: t });
 
@@ -1234,6 +1233,149 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
     } catch (erro) {
         await t.rollback();
         console.error("Erro ao encerrar separação pelo app:", erro);
+        throw erro;
+    }
+};
+
+module.exports.salvarProgressoSeparacaoApp = async function (dados, usuarioId) {
+    const t = await database.transaction();
+    try {
+        const orcamentoId = parseInt(helper.verificarDecodificarPk(dados.orcamento_id), 10);
+        const idUsuario = parseInt(usuarioId || dados.usuario_id || 0, 10);
+        const caixaId = dados.caixa_id ? parseInt(helper.verificarDecodificarPk(dados.caixa_id), 10) : null;
+        const itens = Array.isArray(dados.itens) ? dados.itens : [];
+
+        if (isNaN(orcamentoId) || orcamentoId <= 0) {
+            throw new Error("Identificador do pedido inválido.");
+        }
+
+        const dataAgora = new Date();
+
+        for (const item of itens) {
+            const proOrcaId = parseInt(helper.verificarDecodificarPk(item.pro_orca_id), 10);
+            const qtdSeparada = parseFloat(item.quantidade_separada) || 0;
+
+            const registro = await MovimentoProOrca.findOne({
+                where: { orcamento_id: orcamentoId, pro_orca_id: proOrcaId },
+                transaction: t
+            });
+
+            if (registro) {
+                await registro.update({
+                    qtde_separada: qtdSeparada,
+                    qtde_separada_efetiva: qtdSeparada,
+                    separacao_usuario_id: idUsuario,
+                    caixa_id: caixaId || registro.caixa_id,
+                    origem: 'APLICATIVO',
+                    data_registro: dataAgora
+                }, { transaction: t });
+            } else {
+                await MovimentoProOrca.create({
+                    pro_orca_id: proOrcaId,
+                    orcamento_id: orcamentoId,
+                    separacao_usuario_id: idUsuario,
+                    faturamento_usuario_id: 0,
+                    sequencia: 1,
+                    sequencia_pro_orca: 0,
+                    qtde_separada: qtdSeparada,
+                    qtde_separada_efetiva: qtdSeparada,
+                    nota_id: 0,
+                    contato_id: '',
+                    caixa_id: caixaId,
+                    data_inicio_separacao: dataAgora,
+                    origem: 'APLICATIVO',
+                    situacao: 'A',
+                    data_registro: dataAgora
+                }, { transaction: t });
+            }
+        }
+
+        await t.commit();
+        return {
+            success: true,
+            orcamento_id: orcamentoId,
+            total_itens_atualizados: itens.length,
+            message: "Progresso da separação salvo com sucesso."
+        };
+    } catch (erro) {
+        await t.rollback();
+        console.error("Erro ao salvar progresso da separação no app:", erro);
+        throw erro;
+    }
+};
+
+module.exports.obterSeparacaoEmAndamentoUsuario = async function (usuarioId, empresaId) {
+    try {
+        const idUsuario = parseInt(usuarioId, 10);
+        if (!idUsuario || idUsuario <= 0) {
+            return { em_andamento: false };
+        }
+
+        const CaixaCarrinho = require('../../models/vendas/caixa_carrinho');
+        const Pedido = require('../../models/vendas/pedido');
+
+        // 1. Busca primeiro se há carrinho em uso por este operador vinculado a um pedido
+        const whereCaixa = {
+            usuario_atual_id: idUsuario,
+            situacao: { [Op.in]: ['U', 'EM_USO'] },
+            ativo: 'S'
+        };
+        if (empresaId) {
+            whereCaixa.empresa_id = parseInt(helper.verificarDecodificarPk(empresaId), 10);
+        }
+
+        const caixaEmUso = await CaixaCarrinho.findOne({
+            where: whereCaixa,
+            order: [['data_vinculo', 'DESC'], ['id', 'DESC']]
+        });
+
+        let pedidoId = caixaEmUso ? caixaEmUso.pedido_atual_id : null;
+
+        // 2. Se não achou pedido no caixa, busca em movimento_pro_orca com separação em andamento
+        if (!pedidoId) {
+            const movEmAndamento = await MovimentoProOrca.findOne({
+                where: {
+                    separacao_usuario_id: idUsuario,
+                    data_inicio_separacao: { [Op.ne]: null },
+                    data_fim_separacao: null
+                },
+                order: [['id', 'DESC']]
+            });
+            if (movEmAndamento) {
+                pedidoId = movEmAndamento.orcamento_id;
+            }
+        }
+
+        let dadosPedido = null;
+        try {
+            const PedidoService = require('./pedidos');
+            dadosPedido = await PedidoService.details({ codigo: pedidoId, supervisor: 'S' });
+        } catch (eDet) {
+            console.warn("Aviso ao carregar detalhes completos do pedido:", eDet.message || eDet);
+        }
+
+        if (!dadosPedido) {
+            const pedido = await Pedido.findOne({
+                where: { codigo: pedidoId }
+            });
+
+            if (!pedido) {
+                return { em_andamento: false };
+            }
+
+            dadosPedido = pedido.dataValues;
+        }
+
+        dadosPedido.codigo_encoded = helper.verificarCodificarPk(pedidoId);
+
+        return {
+            em_andamento: true,
+            orcamento_id: pedidoId,
+            caixa: caixaEmUso ? caixaEmUso.dataValues : null,
+            pedido: dadosPedido
+        };
+    } catch (erro) {
+        console.error("Erro ao obter separação em andamento do usuário:", erro);
         throw erro;
     }
 };
