@@ -348,7 +348,12 @@ module.exports.list = async function(params) {
 		//pedido.tipo = await TipoPedido.findOne({ where: { codigo: pedido.tipo_pedido_id } })
 		let status = await Status.findOne({ where: { codigo: pedido.status } })
 		if (status != null) {
-			pedido.status = status ? status.dataValues : {};
+			pedido.status = status.dataValues;
+		} else {
+			pedido.status = {
+				codigo: (pedido.status !== undefined && pedido.status !== null) ? pedido.status : 0,
+				descricao: (pedido.status === 0 || pedido.status == null) ? 'Início' : `Status ${pedido.status}`
+			};
 		}
 		let tipo = await TipoPedido.findOne({ where: { codigo: pedido.tipo_pedido_id } })
 		if (tipo != null) {

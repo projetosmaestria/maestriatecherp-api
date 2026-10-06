@@ -114,6 +114,8 @@ module.exports = function (app) {
     app.use('/movimento_pro_orca', require('./routes/vendas/movimento_pro_orca'));
     app.use('/fotos_separacao', require('./routes/vendas/fotos_separacao'));
     app.use('/metas', require('./routes/vendas/metas'));
+    app.use('/empresa_parametros', require('./routes/parametro/empresa_parametros'));
+    app.use('/caixa_carrinho', require('./routes/vendas/caixa_carrinho'));
 
     // PPCP
     app.use('/operacoes', require('./routes/ppcp/operacoes.js'));

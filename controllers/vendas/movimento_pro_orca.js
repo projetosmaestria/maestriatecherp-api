@@ -121,5 +121,39 @@ module.exports.obterHistorico = async function (req, res) {
     }
 };
 
+module.exports.obterProdutosParaSeparacaoApp = async function (req, res) {
+    try {
+        const { orcamento_id } = req.params;
+        const resultado = await service.obterProdutosParaSeparacaoApp(orcamento_id);
+        res.status(200).json(resultado);
+    } catch (erro) {
+        console.error("Erro no controller movimento_pro_orca.obterProdutosParaSeparacaoApp:", erro);
+        res.status(500).json({ error: true, message: erro.message || "Erro ao buscar produtos para separação." });
+    }
+};
+
+module.exports.iniciarSeparacaoApp = async function (req, res) {
+    try {
+        const usuarioId = req.userId || req.body.usuario_id;
+        const resultado = await service.iniciarSeparacaoApp(req.body, usuarioId);
+        res.status(200).json(resultado);
+    } catch (erro) {
+        console.error("Erro no controller movimento_pro_orca.iniciarSeparacaoApp:", erro);
+        res.status(500).json({ error: true, message: erro.message || "Erro ao iniciar separação pelo aplicativo." });
+    }
+};
+
+module.exports.encerrarSeparacaoApp = async function (req, res) {
+    try {
+        const usuarioId = req.userId || req.body.usuario_id;
+        const resultado = await service.encerrarSeparacaoApp(req.body, usuarioId);
+        res.status(200).json(resultado);
+    } catch (erro) {
+        console.error("Erro no controller movimento_pro_orca.encerrarSeparacaoApp:", erro);
+        res.status(400).json({ error: true, message: erro.message || "Erro ao encerrar separação pelo aplicativo." });
+    }
+};
+
+
 
 

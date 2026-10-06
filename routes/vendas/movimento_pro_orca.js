@@ -14,6 +14,9 @@ router.post('/liberar', verificarjwt, controller.liberarSeparacao);
 router.post('/cancelar-liberacao', verificarjwt, controller.cancelarLiberacao);
 router.post('/separacao', verificarjwt, controller.salvarSeparacao);
 router.post('/separacao-efetiva', verificarjwt, controller.salvarSeparacaoEfetiva);
+router.get('/produtos-app/:orcamento_id', verificarjwt, controller.obterProdutosParaSeparacaoApp);
+router.post('/iniciar-app', verificarjwt, controller.iniciarSeparacaoApp);
+router.post('/encerrar-app', verificarjwt, controller.encerrarSeparacaoApp);
 router.post('/', verificarjwt, controller.salvarSeparacao);
 
 module.exports = router;

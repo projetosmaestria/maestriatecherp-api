@@ -69,6 +69,28 @@ const MovimentoProOrca = database.define('movimento_pro_orca', {
         defaultValue: '',
         field: 'CONTATO_ID'
     },
+    caixa_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        defaultValue: null,
+        field: 'CAIXA_ID'
+    },
+    data_inicio_separacao: {
+        type: Sequelize.DATE,
+        allowNull: true,
+        field: 'DATA_INICIO_SEPARACAO'
+    },
+    data_fim_separacao: {
+        type: Sequelize.DATE,
+        allowNull: true,
+        field: 'DATA_FIM_SEPARACAO'
+    },
+    origem: {
+        type: Sequelize.STRING(20),
+        allowNull: true,
+        defaultValue: 'SAXWEB',
+        field: 'ORIGEM'
+    },
     data_registro: {
         type: Sequelize.DATE,
         allowNull: true,
