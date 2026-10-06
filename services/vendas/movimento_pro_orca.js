@@ -864,10 +864,16 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
         });
 
         // 5. Verifica se já existe separação em andamento ou registrada para este pedido
-        const movExistente = await MovimentoProOrca.findOne({
-            where: { orcamento_id: idOrca },
-            order: [['id', 'DESC']]
-        });
+        let movExistente = null;
+        try {
+            movExistente = await MovimentoProOrca.findOne({
+                where: { orcamento_id: idOrca },
+                attributes: ['id', 'orcamento_id', 'caixa_id', 'data_inicio_separacao', 'data_fim_separacao'],
+                order: [['id', 'DESC']]
+            });
+        } catch (eMov) {
+            console.warn("Aviso ao consultar movimento_pro_orca existente:", eMov.message);
+        }
 
         let separacaoIniciada = false;
         let caixaAtual = null;
@@ -875,9 +881,13 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
         if (movExistente && movExistente.data_inicio_separacao && !movExistente.data_fim_separacao) {
             separacaoIniciada = true;
             if (movExistente.caixa_id) {
-                const CaixaCarrinho = require('../../models/vendas/caixa_carrinho');
-                const caixa = await CaixaCarrinho.findOne({ where: { id: movExistente.caixa_id } });
-                caixaAtual = caixa ? caixa.dataValues : null;
+                try {
+                    const CaixaCarrinho = require('../../models/vendas/caixa_carrinho');
+                    const caixa = await CaixaCarrinho.findOne({ where: { id: movExistente.caixa_id } });
+                    caixaAtual = caixa ? caixa.dataValues : null;
+                } catch (eCx) {
+                    console.warn("Aviso ao consultar caixa vinculado:", eCx.message);
+                }
             }
         }
 

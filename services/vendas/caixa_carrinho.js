@@ -263,6 +263,51 @@ module.exports.remover = async function (id) {
     }
 };
 
+module.exports.obterEmUsoUsuario = async function (usuarioId, empresaId) {
+    try {
+        const idUsuario = parseInt(usuarioId, 10);
+        if (!idUsuario || idUsuario <= 0) {
+            return null;
+        }
+
+        const where = {
+            usuario_atual_id: idUsuario,
+            situacao: 'EM_USO',
+            ativo: 'S'
+        };
+        if (empresaId) {
+            where.empresa_id = parseInt(helper.verificarDecodificarPk(empresaId), 10);
+        }
+
+        const caixa = await CaixaCarrinho.findOne({
+            where,
+            order: [['data_vinculo', 'DESC'], ['id', 'DESC']]
+        });
+
+        if (!caixa) {
+            return null;
+        }
+
+        const dados = caixa.toJSON();
+        if (dados.pedido_atual_id) {
+            try {
+                const ped = await Pedido.findOne({
+                    where: { codigo: dados.pedido_atual_id },
+                    attributes: ['codigo', 'id_interna', 'cliente']
+                });
+                if (ped) {
+                    dados.pedido = ped.dataValues;
+                }
+            } catch (_) {}
+        }
+
+        return dados;
+    } catch (erro) {
+        console.error("Erro ao obter caixa em uso do usuário:", erro);
+        throw erro;
+    }
+};
+
 module.exports.vincular = async function (dados, usuarioId) {
     try {
         const codigoOuId = dados.codigo || dados.caixa_id;
@@ -300,25 +345,72 @@ module.exports.vincular = async function (dados, usuarioId) {
             throw new Error(`O caixa/carrinho '${caixa.nome}' está inativo.`);
         }
 
-        // Se o caixa já estiver em uso por OUTRO usuário
+        // 1. Se o caixa já estiver em uso por OUTRO usuário
         if (caixa.situacao === 'EM_USO' && caixa.usuario_atual_id && caixa.usuario_atual_id !== idUsuario) {
             let nomeUsuario = `ID #${caixa.usuario_atual_id}`;
             try {
-                const u = await Colaborador.findOne({ where: { codigo: caixa.usuario_atual_id }, attributes: ['nome'] });
-                if (u && u.nome) nomeUsuario = u.nome;
+                const u = await Colaborador.findOne({ where: { codigo: caixa.usuario_atual_id }, attributes: ['nome', 'apelido'] });
+                if (u && (u.nome || u.apelido)) nomeUsuario = u.nome || u.apelido;
             } catch (_) {}
-            throw new Error(`O caixa/carrinho '${caixa.nome}' já está em uso pelo usuário ${nomeUsuario}.`);
+            throw new Error(`O caixa/carrinho '${caixa.nome}' (${caixa.codigo}) já está em uso pelo operador ${nomeUsuario}.`);
         }
 
-        // Atualiza vínculo
+        // 2. Se o caixa JÁ é o caixa atualmente vinculado a este mesmo usuário
+        if (caixa.situacao === 'EM_USO' && caixa.usuario_atual_id === idUsuario) {
+            if (idPedido && caixa.pedido_atual_id !== idPedido) {
+                caixa.pedido_atual_id = idPedido;
+                caixa.data_alteracao = new Date();
+                await caixa.save();
+            }
+            return {
+                success: true,
+                ja_vinculado: true,
+                message: `O caixa/carrinho '${caixa.nome}' (${caixa.codigo}) já está vinculado a você.`,
+                data: caixa.dataValues
+            };
+        }
+
+        // 3. Validação: O usuário logado já possui OUTRO carrinho vinculado em uso?
+        const outroCaixaEmUso = await CaixaCarrinho.findOne({
+            where: {
+                usuario_atual_id: idUsuario,
+                situacao: 'EM_USO',
+                ativo: 'S',
+                id: { [Op.ne]: caixa.id }
+            }
+        });
+
+        if (outroCaixaEmUso) {
+            throw new Error(`Você já possui o caixa/carrinho '${outroCaixaEmUso.nome}' (${outroCaixaEmUso.codigo}) vinculado. Desvincule-o antes de vincular outro carrinho.`);
+        }
+
+        // 4. Efetiva o vínculo de um novo caixa
+        const dataAgora = new Date();
         caixa.situacao = 'EM_USO';
         caixa.usuario_atual_id = idUsuario;
         if (idPedido) {
             caixa.pedido_atual_id = idPedido;
         }
-        caixa.data_vinculo = new Date();
-        caixa.data_alteracao = new Date();
+        caixa.data_vinculo = dataAgora;
+        caixa.data_alteracao = dataAgora;
         await caixa.save();
+
+        // 5. Registra no histórico
+        try {
+            await CaixaCarrinhoHistorico.create({
+                caixa_id: caixa.id,
+                empresa_id: caixa.empresa_id,
+                usuario_id: idUsuario,
+                pedido_id: idPedido,
+                data_inicio: dataAgora,
+                data_fim: null,
+                status: 'VINCULADO',
+                observacao: `Caixa vinculado no aplicativo pelo operador ID ${idUsuario}${idPedido ? ` para o pedido #${idPedido}` : ''}`,
+                data_cadastro: dataAgora
+            });
+        } catch (eHist) {
+            console.warn("Aviso ao registrar histórico de vínculo:", eHist.message);
+        }
 
         return {
             success: true,
@@ -333,18 +425,52 @@ module.exports.vincular = async function (dados, usuarioId) {
 
 module.exports.desvincular = async function (caixaId, usuarioId) {
     try {
-        const idCaixa = parseInt(helper.verificarDecodificarPk(caixaId), 10);
-        const caixa = await CaixaCarrinho.findOne({ where: { id: idCaixa } });
-        if (!caixa) {
-            throw new Error("Caixa/carrinho não encontrado.");
+        let caixa = null;
+        if (caixaId) {
+            const idCaixa = parseInt(helper.verificarDecodificarPk(caixaId), 10);
+            caixa = await CaixaCarrinho.findOne({ where: { id: idCaixa } });
+        } else if (usuarioId) {
+            const idUsuario = parseInt(usuarioId, 10);
+            caixa = await CaixaCarrinho.findOne({
+                where: { usuario_atual_id: idUsuario, situacao: 'EM_USO', ativo: 'S' }
+            });
         }
+
+        if (!caixa) {
+            return {
+                success: true,
+                message: "Nenhum caixa/carrinho encontrado para desvincular."
+            };
+        }
+
+        const dataAgora = new Date();
+        const idCaixaLiberado = caixa.id;
 
         caixa.situacao = 'LIVRE';
         caixa.usuario_atual_id = null;
         caixa.pedido_atual_id = null;
         caixa.data_vinculo = null;
-        caixa.data_alteracao = new Date();
+        caixa.data_alteracao = dataAgora;
         await caixa.save();
+
+        // Atualiza histórico se houver registro aberto
+        try {
+            const ultHist = await CaixaCarrinhoHistorico.findOne({
+                where: {
+                    caixa_id: idCaixaLiberado,
+                    status: { [Op.in]: ['INICIADO', 'VINCULADO'] }
+                },
+                order: [['id', 'DESC']]
+            });
+            if (ultHist) {
+                ultHist.data_fim = dataAgora;
+                ultHist.status = 'FINALIZADO';
+                ultHist.observacao = (ultHist.observacao ? ultHist.observacao + '. ' : '') + 'Desvinculado manualmente pelo operador.';
+                await ultHist.save();
+            }
+        } catch (eHist) {
+            console.warn("Aviso ao atualizar histórico de desvinculo:", eHist.message);
+        }
 
         return {
             success: true,

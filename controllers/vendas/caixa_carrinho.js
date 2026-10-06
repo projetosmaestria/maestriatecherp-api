@@ -68,6 +68,21 @@ module.exports.remover = async function (req, res) {
     }
 };
 
+module.exports.obterEmUsoUsuario = async function (req, res) {
+    try {
+        const usuarioId = req.query.usuario_id || req.userId;
+        const empresaId = req.query.empresa_id;
+        const resultado = await service.obterEmUsoUsuario(usuarioId, empresaId);
+        res.json({
+            success: true,
+            data: resultado
+        });
+    } catch (erro) {
+        console.error("Erro no controller caixa_carrinho.obterEmUsoUsuario:", erro);
+        res.status(500).json({ error: true, message: erro.message || "Erro ao consultar caixa do usuário." });
+    }
+};
+
 module.exports.vincular = async function (req, res) {
     try {
         const dados = req.body;
@@ -76,19 +91,19 @@ module.exports.vincular = async function (req, res) {
         res.json(resultado);
     } catch (erro) {
         console.error("Erro no controller caixa_carrinho.vincular:", erro);
-        res.status(500).json({ error: true, message: erro.message || "Erro ao vincular caixa/carrinho." });
+        res.status(400).json({ error: true, message: erro.message || "Erro ao vincular caixa/carrinho." });
     }
 };
 
 module.exports.desvincular = async function (req, res) {
     try {
-        const { caixa_id } = req.body;
-        const usuarioId = req.userId;
+        const { caixa_id, usuario_id } = req.body;
+        const usuarioId = req.userId || usuario_id;
         const resultado = await service.desvincular(caixa_id, usuarioId);
         res.json(resultado);
     } catch (erro) {
         console.error("Erro no controller caixa_carrinho.desvincular:", erro);
-        res.status(500).json({ error: true, message: erro.message || "Erro ao desvincular caixa/carrinho." });
+        res.status(400).json({ error: true, message: erro.message || "Erro ao desvincular caixa/carrinho." });
     }
 };
 

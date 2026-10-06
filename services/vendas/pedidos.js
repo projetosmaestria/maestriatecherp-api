@@ -288,6 +288,11 @@ module.exports.list = async function(params) {
 		where.push({ [Op.and]: { situacao: {[Op.in]: sit} }});
 	}
 
+	if (typeof params.not_situacao !== 'undefined' && params.not_situacao != '') {
+		let notSit = params.not_situacao.split(',')
+		where.push({ [Op.and]: { situacao: {[Op.notIn]: notSit} }});
+	}
+
 	if (typeof params.tipo !== 'undefined' && params.tipo != '') {
 		let tip = params.tipo.split(',')
 		where.push({ [Op.and]: { tipo: { [Op.in]: tip } } });
