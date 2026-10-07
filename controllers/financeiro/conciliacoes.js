@@ -459,3 +459,195 @@ module.exports.desconciliar = async function (req, res) {
         });
     }
 };
+
+const conciliacaoOfxService = require('../../services/financeiro/conciliacao_ofx_service');
+const formidable = require('formidable');
+const fs = require('fs');
+
+/**
+ * Importa arquivo OFX e gera conciliação comparativa
+ */
+module.exports.importarOfx = async function (req, res) {
+    try {
+        const isMultipart = req.headers['content-type'] && req.headers['content-type'].includes('multipart/form-data');
+
+        if (isMultipart) {
+            const form = new formidable.IncomingForm({ keepExtensions: true });
+            form.parse(req, async (err, fields, files) => {
+                if (err) {
+                    console.error("Erro no upload do OFX:", err);
+                    return res.status(400).json({
+                        success: false,
+                        message: "Erro ao processar arquivo enviado",
+                        error: err.message
+                    });
+                }
+
+                try {
+                    const fileObj = files.file || files.arquivo || files.ofx;
+                    if (!fileObj) {
+                        return res.status(400).json({
+                            success: false,
+                            message: "Nenhum arquivo enviado no formulário."
+                        });
+                    }
+
+                    const filePath = fileObj.filepath || fileObj.path;
+                    const buffer = fs.readFileSync(filePath);
+                    let content = buffer.toString('utf8');
+
+                    // Se detectar charset 1252/latin1, decodificar de acordo
+                    if (/CHARSET:(?:1252|CP1252|ISO-8859-1)/i.test(buffer.toString('binary'))) {
+                        content = buffer.toString('latin1');
+                    }
+
+                    const filename = fileObj.originalFilename || fileObj.name || "extrato.ofx";
+                    const contaId = fields.conta_id || fields.contaId || null;
+
+                    const resultado = await conciliacaoOfxService.importarECompararOfx({
+                        filename,
+                        content,
+                        contaId
+                    });
+
+                    // Limpar arquivo temporário
+                    try { fs.unlinkSync(filePath); } catch (e) {}
+
+                    return res.json({
+                        success: true,
+                        message: "Arquivo OFX importado e processado com sucesso",
+                        ...resultado
+                    });
+                } catch (procErr) {
+                    console.error("Erro ao processar OFX multipart:", procErr);
+                    const isDuplicado = procErr.codigo === "OFX_DUPLICADO";
+                    return res.status(isDuplicado ? 409 : 500).json({
+                        success: false,
+                        duplicado: isDuplicado,
+                        extrato_id: procErr.extratoId || null,
+                        message: procErr.message || "Erro ao processar arquivo OFX",
+                        error: procErr.message
+                    });
+                }
+            });
+        } else {
+            // Processamento via JSON (corpo da requisição)
+            const { filename, arquivo, content, conteudo, conta_id, contaId } = req.body || {};
+            const finalContent = content || conteudo;
+            const finalFilename = filename || arquivo || "extrato.ofx";
+            const finalContaId = conta_id || contaId || null;
+
+            if (!finalContent) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Conteúdo do arquivo OFX não informado no corpo da requisição."
+                });
+            }
+
+            const resultado = await conciliacaoOfxService.importarECompararOfx({
+                filename: finalFilename,
+                content: finalContent,
+                contaId: finalContaId
+            });
+
+            return res.json({
+                success: true,
+                message: "Arquivo OFX importado e processado com sucesso",
+                ...resultado
+            });
+        }
+    } catch (error) {
+        console.error("Erro ao importar OFX:", error);
+        const isDuplicado = error.codigo === "OFX_DUPLICADO";
+        return res.status(isDuplicado ? 409 : 500).json({
+            success: false,
+            duplicado: isDuplicado,
+            extrato_id: error.extratoId || null,
+            message: error.message || "Erro interno ao importar arquivo OFX",
+            error: error.message
+        });
+    }
+};
+
+/**
+ * Consulta conciliação de um extrato OFX previamente importado
+ */
+module.exports.obterOfx = async function (req, res) {
+    try {
+        const id = req.params.id;
+        if (!id) {
+            return res.status(400).json({
+                success: false,
+                message: "ID do extrato não informado."
+            });
+        }
+
+        const resultado = await conciliacaoOfxService.obterExtratoEComparar(id);
+        if (!resultado) {
+            return res.status(404).json({
+                success: false,
+                message: "Extrato não encontrado."
+            });
+        }
+
+        return res.json({
+            success: true,
+            ...resultado
+        });
+    } catch (error) {
+        console.error("Erro ao obter extrato OFX:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Erro ao obter extrato OFX",
+            error: error.message
+        });
+    }
+};
+
+/**
+ * Lista extratos OFX já importados
+ */
+module.exports.listarOfx = async function (req, res) {
+    try {
+        const extratos = await conciliacaoOfxService.listarExtratosOfx();
+        return res.json({
+            success: true,
+            extratos
+        });
+    } catch (error) {
+        console.error("Erro ao listar extratos OFX:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Erro ao listar extratos OFX",
+            error: error.message
+        });
+    }
+};
+
+/**
+ * Busca títulos financeiros em aberto (pagar ou receber) para vinculação
+ */
+module.exports.buscarTitulosAbertos = async function (req, res) {
+    try {
+        const { tipo, busca, dt_inicio, dt_fim, limit } = req.query;
+        const titulos = await conciliacaoOfxService.buscarTitulosAbertos({
+            tipo: tipo || "pagar",
+            busca: busca || "",
+            dtInicio: dt_inicio || null,
+            dtFim: dt_fim || null,
+            limit: limit || 50
+        });
+
+        return res.json({
+            success: true,
+            titulos
+        });
+    } catch (error) {
+        console.error("Erro ao buscar títulos abertos para conciliação:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Erro ao buscar títulos abertos",
+            error: error.message
+        });
+    }
+};

@@ -53,4 +53,33 @@ router.delete('/:id', verificarjwt, async (req, res) => {
     conciliacoes.delete(req, res);
 });
 
+// Rotas de conciliação via arquivo OFX
+router.post('/importar_ofx', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Importa arquivo OFX, persiste os dados no banco e realiza a conciliação comparativa com os títulos a pagar e a receber.` */
+    conciliacoes.importarOfx(req, res);
+});
+
+router.get('/ofx/lista', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Lista os extratos OFX já importados no sistema.` */
+    conciliacoes.listarOfx(req, res);
+});
+
+router.get('/ofx/titulos_abertos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Busca títulos abertos (a pagar ou a receber) para vinculação manual a lançamentos OFX.` */
+    conciliacoes.buscarTitulosAbertos(req, res);
+});
+
+router.get('/ofx/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Consulta os detalhes e conciliação de um extrato OFX previamente importado.` */
+    conciliacoes.obterOfx(req, res);
+});
+
 module.exports = router;
