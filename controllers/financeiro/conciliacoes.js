@@ -651,3 +651,37 @@ module.exports.buscarTitulosAbertos = async function (req, res) {
         });
     }
 };
+
+/**
+ * Realiza conciliação em lote dos lançamentos de extrato OFX
+ */
+module.exports.conciliarLoteOfx = async function (req, res) {
+    try {
+        const { extrato_id, itens, data_conciliacao } = req.body;
+        if (!Array.isArray(itens) || itens.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Nenhum item informado para conciliação."
+            });
+        }
+
+        const resultado = await conciliacaoOfxService.conciliarLoteOfx({
+            extratoId: extrato_id,
+            itens,
+            dataConciliacao: data_conciliacao || new Date().toISOString().substring(0, 10),
+            userId: req.userId
+        });
+
+        return res.json({
+            success: true,
+            ...resultado
+        });
+    } catch (error) {
+        console.error("Erro ao conciliar lote OFX:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Erro ao conciliar lançamentos do extrato OFX",
+            error: error.message
+        });
+    }
+};

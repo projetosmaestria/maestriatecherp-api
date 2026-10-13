@@ -24,6 +24,20 @@ function formatarData(raw) {
 }
 
 /**
+ * Calcula a diferença em dias entre duas datas (YYYY-MM-DD ou Date)
+ */
+function calcularDiferencaDias(data1, data2) {
+    if (!data1 || !data2) return 999999;
+    const d1Str = String(data1).substring(0, 10);
+    const d2Str = String(data2).substring(0, 10);
+    const d1 = new Date(`${d1Str}T00:00:00`);
+    const d2 = new Date(`${d2Str}T00:00:00`);
+    if (isNaN(d1.getTime()) || isNaN(d2.getTime())) return 999999;
+    const diffMs = Math.abs(d1.getTime() - d2.getTime());
+    return Math.round(diffMs / (1000 * 60 * 60 * 24));
+}
+
+/**
  * Extrai o valor de uma tag SGML/XML em OFX
  */
 function getTagValue(tag, block) {
@@ -51,6 +65,9 @@ function parseOfx(content) {
     const transactions = [];
     let match;
 
+    const seenFitids = new Set();
+    const seenSignatures = new Set();
+
     while ((match = trnRegex.exec(content)) !== null) {
         const block = match[1];
         if (!block || !block.trim()) continue;
@@ -68,6 +85,17 @@ function parseOfx(content) {
             if (!isNaN(numAmt)) {
                 const isDebit = numAmt < 0 || (trnType && trnType.toUpperCase() === "DEBIT");
                 const docFinal = checknum || refnum || "";
+
+                // Previne duplicação de transações bancárias vindas do arquivo OFX
+                if (fitid && seenFitids.has(fitid)) {
+                    continue;
+                }
+                const sig = `${dtPosted}|${numAmt.toFixed(2)}|${isDebit ? 'D' : 'C'}|${memo.trim()}|${docFinal}`;
+                if (seenSignatures.has(sig)) {
+                    continue;
+                }
+                if (fitid) seenFitids.add(fitid);
+                seenSignatures.add(sig);
 
                 // Tentar extrair CPF/CNPJ do memo se houver
                 const cnpjCpfMatch = memo.match(/\d{2,3}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}|\d{3}\.?\d{3}\.?\d{3}-?\d{2}/);
@@ -375,7 +403,7 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
     dtFimObj.setDate(dtFimObj.getDate() + 30);
     const dtMaxStr = dtFimObj.toISOString().substring(0, 10);
 
-    // Buscar títulos a pagar em aberto
+    // Buscar títulos a pagar (abertos, baixados e conciliados)
     const titulosPagar = await db_financeiro.query(`
         SELECT 
             CP.CODIGO, 
@@ -383,20 +411,27 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
             CAST(CP.VALOR AS DECIMAL(18,2)) AS VALOR, 
             DATE_FORMAT(CP.VENCIMENTO, '%Y-%m-%d') AS VENCIMENTO, 
             CP.VALOR_PAGO, 
+            DATE_FORMAT(CP.DATA_PGTO, '%Y-%m-%d') AS DATA_PGTO,
+            (CASE WHEN (CP.VALOR_PAGO > 0 OR (CP.DATA_PGTO IS NOT NULL AND CP.DATA_PGTO NOT IN ('0000-00-00', '1899-12-30') AND CP.DATA_PGTO > '1900-01-01')) THEN 1 ELSE 0 END) AS IS_BAIXADO,
+            (CASE WHEN EXISTS (
+                SELECT 1 FROM ${schemas.financeiro}.contas_mvtos CTM 
+                INNER JOIN ${schemas.financeiro}.mv_conta MC ON MC.CODIGO = CTM.MVTO_CONTA 
+                WHERE CTM.CT_PAGAR_RECEB = CP.CODIGO AND CTM.PAGAR_RECEB = 'P' 
+                  AND MC.CONCILIADO = 'S'
+            ) THEN 1 ELSE 0 END) AS IS_CONCILIADO,
             CONVERT(CP.HISTORICO USING utf8) AS HISTORICO,
             COALESCE(CF.RAZAO_SOCIAL, CF.NOME_FANTASIA, 'Fornecedor Diversos') AS PESSOA,
             'pagar' AS TIPO_TITULO
         FROM ${schemas.financeiro}.ct_pagar CP
         LEFT JOIN ${schemas.publico}.cad_forn CF ON CF.CODIGO = CP.FORNECEDOR
-        WHERE (CP.VALOR_PAGO IS NULL OR CP.VALOR_PAGO = 0)
-          AND CP.VENCIMENTO BETWEEN :dtMinStr AND :dtMaxStr
+        WHERE CP.VENCIMENTO BETWEEN :dtMinStr AND :dtMaxStr
         ORDER BY CP.VENCIMENTO ASC
     `, {
         type: QueryTypes.SELECT,
         replacements: { dtMinStr, dtMaxStr }
     });
 
-    // Buscar títulos a receber em aberto
+    // Buscar títulos a receber (abertos, baixados e conciliados)
     const titulosReceber = await db_financeiro.query(`
         SELECT 
             CR.CODIGO, 
@@ -404,13 +439,20 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
             CAST(CR.VALOR AS DECIMAL(18,2)) AS VALOR, 
             DATE_FORMAT(CR.VENCIMENTO, '%Y-%m-%d') AS VENCIMENTO, 
             CR.VALOR_PAGO, 
+            DATE_FORMAT(CR.DATA_PGTO, '%Y-%m-%d') AS DATA_PGTO,
+            (CASE WHEN (CR.VALOR_PAGO > 0 OR (CR.DATA_PGTO IS NOT NULL AND CR.DATA_PGTO NOT IN ('0000-00-00', '1899-12-30') AND CR.DATA_PGTO > '1900-01-01')) THEN 1 ELSE 0 END) AS IS_BAIXADO,
+            (CASE WHEN EXISTS (
+                SELECT 1 FROM ${schemas.financeiro}.contas_mvtos CTM 
+                INNER JOIN ${schemas.financeiro}.mv_conta MC ON MC.CODIGO = CTM.MVTO_CONTA 
+                WHERE CTM.CT_PAGAR_RECEB = CR.CODIGO AND CTM.PAGAR_RECEB = 'R' 
+                  AND MC.CONCILIADO = 'S'
+            ) THEN 1 ELSE 0 END) AS IS_CONCILIADO,
             CONVERT(CR.HISTORICO USING utf8) AS HISTORICO,
             COALESCE(CC.NOME, 'Cliente Diversos') AS PESSOA,
             'receber' AS TIPO_TITULO
         FROM ${schemas.financeiro}.ct_receb CR
         LEFT JOIN ${schemas.publico}.cad_clie CC ON CC.CODIGO = CR.CLIENTE
-        WHERE (CR.VALOR_PAGO IS NULL OR CR.VALOR_PAGO = 0)
-          AND CR.VENCIMENTO BETWEEN :dtMinStr AND :dtMaxStr
+        WHERE CR.VENCIMENTO BETWEEN :dtMinStr AND :dtMaxStr
         ORDER BY CR.VENCIMENTO ASC
     `, {
         type: QueryTypes.SELECT,
@@ -439,34 +481,65 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
         let matchExato = null;
         let matchDivergente = null;
 
-        // 1. Procurar correspondência exata (mesmo valor com tolerância de 1 centavo)
+        // 1. Procurar correspondência exata:
+        // - Valor tem que ser exato (diferença menor que 0.01)
+        // - Data de vencimento com no máximo 3 dias a mais ou 3 dias a menos em relação à data do extrato
+        const candidatosExatos = [];
+
         for (const titulo of listaTitulos) {
             if (usedTitles.has(titulo.CODIGO)) continue;
 
             const valorTitulo = parseFloat(titulo.VALOR);
-            const diffValor = Math.abs(valorBanco - valorTitulo);
+            const centavosBanco = Math.round(valorBanco * 100);
+            const centavosTitulo = Math.round(valorTitulo * 100);
+            const diffCentavos = Math.abs(centavosBanco - centavosTitulo);
 
-            if (diffValor < 0.01) {
-                const titDocNorm = normalizar(titulo.DOCUMENTO);
-                const titPessoaNorm = normalizar(titulo.PESSOA);
+            // Requisito obrigatório: valor rigorosamente exato (estritamente zero centavos de diferença)
+            // Se houver qualquer diferença (inclusive 1 centavo, ex: 129,99 x 130,00), NÃO pode ser considerado localizado
+            if (diffCentavos === 0) {
+                // Requisito obrigatório: vencimento com até 3 dias para mais ou para menos
+                const diffDias = calcularDiferencaDias(linha.DATA, titulo.VENCIMENTO);
+                if (diffDias <= 3) {
+                    const titDocNorm = normalizar(titulo.DOCUMENTO);
+                    const titPessoaNorm = normalizar(titulo.PESSOA);
 
-                // Se houver coincidência de documento ou pessoa no memo, é match com alta prioridade
-                const bateDocumento = titDocNorm.length >= 3 && (memoNorm.includes(titDocNorm) || docNorm.includes(titDocNorm));
-                const batePessoa = titPessoaNorm.length >= 4 && memoNorm.includes(titPessoaNorm);
+                    const bateDocumento = titDocNorm.length >= 3 && (memoNorm.includes(titDocNorm) || docNorm.includes(titDocNorm));
+                    const batePessoa = titPessoaNorm.length >= 4 && memoNorm.includes(titPessoaNorm);
 
-                if (bateDocumento || batePessoa) {
-                    matchExato = titulo;
-                    break;
-                }
+                    let score = 100 - (diffDias * 10);
+                    if (bateDocumento) score += 1000;
+                    if (batePessoa) score += 500;
 
-                if (!matchExato) {
-                    matchExato = titulo;
+                    candidatosExatos.push({
+                        titulo,
+                        score,
+                        diffDias
+                    });
                 }
             }
         }
 
+        if (candidatosExatos.length > 0) {
+            candidatosExatos.sort((a, b) => b.score - a.score || a.diffDias - b.diffDias);
+            matchExato = candidatosExatos[0].titulo;
+        }
+
         if (matchExato) {
             usedTitles.add(matchExato.CODIGO);
+
+            const isConciliado = Boolean(Number(matchExato.IS_CONCILIADO) === 1);
+            const isBaixado = Boolean(Number(matchExato.IS_BAIXADO) === 1);
+            let statusDoc = 'localizado';
+            let statusDocLabel = 'Localizado';
+
+            if (isConciliado) {
+                statusDoc = 'conciliado';
+                statusDocLabel = 'Conciliado';
+            } else if (isBaixado) {
+                statusDoc = 'baixado';
+                statusDocLabel = 'Baixado';
+            }
+
             matched.push({
                 bankId: linha.CODIGO,
                 idRegistro: linha.ID_REGISTRO,
@@ -475,6 +548,8 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
                 amount: isCredito ? valorBanco : -valorBanco,
                 rawAmount: valorBanco,
                 type: linha.TIPO,
+                statusDoc: statusDoc,
+                statusDocLabel: statusDocLabel,
                 title: {
                     id: matchExato.CODIGO,
                     desc: matchExato.HISTORICO || matchExato.DOCUMENTO || `Título #${matchExato.CODIGO}`,
@@ -483,42 +558,61 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
                     amount: isCredito ? parseFloat(matchExato.VALOR) : -parseFloat(matchExato.VALOR),
                     rawAmount: parseFloat(matchExato.VALOR),
                     dueDate: matchExato.VENCIMENTO,
-                    type: matchExato.TIPO_TITULO
+                    type: matchExato.TIPO_TITULO,
+                    isBaixado: isBaixado,
+                    isConciliado: isConciliado,
+                    statusDoc: statusDoc,
+                    statusDocLabel: statusDocLabel,
+                    valorPago: matchExato.VALOR_PAGO ? parseFloat(matchExato.VALOR_PAGO) : 0,
+                    dataPgto: matchExato.DATA_PGTO || null
                 },
                 status: "matched"
             });
             continue;
         }
 
-        // 2. Procurar divergência de valores (documento ou nome coincidente, mas valores diferentes)
+        // 2. Procurar divergência de valores (documento/nome coincidente, ou valor próximo com vencimento próximo)
+        const candidatosDivergentes = [];
         for (const titulo of listaTitulos) {
             if (usedTitles.has(titulo.CODIGO)) continue;
 
             const titDocNorm = normalizar(titulo.DOCUMENTO);
             const titPessoaNorm = normalizar(titulo.PESSOA);
             const valorTitulo = parseFloat(titulo.VALOR);
+            const diffDias = calcularDiferencaDias(linha.DATA, titulo.VENCIMENTO);
 
             const bateDocumento = titDocNorm.length >= 4 && (memoNorm.includes(titDocNorm) || docNorm.includes(titDocNorm));
             const batePessoa = titPessoaNorm.length >= 5 && memoNorm.includes(titPessoaNorm);
 
-            if (bateDocumento || batePessoa) {
-                matchDivergente = titulo;
-                break;
-            }
+            const centavosBanco = Math.round(valorBanco * 100);
+            const centavosTitulo = Math.round(valorTitulo * 100);
+            const diffCentavos = Math.abs(centavosBanco - centavosTitulo);
+            const diffPct = Math.abs(valorBanco - valorTitulo) / (valorTitulo || 1);
 
-            // Caso haja valor aproximado (até 15% de diferença de desconto/juros) com data próxima
-            const diffPct = Math.abs(valorBanco - valorTitulo) / valorTitulo;
-            if (diffPct <= 0.15 && Math.abs(new Date(linha.DATA) - new Date(titulo.VENCIMENTO)) <= 15 * 86400000) {
-                if (!matchDivergente) {
-                    matchDivergente = titulo;
-                }
+            if (bateDocumento || batePessoa) {
+                let score = 5000 - (diffDias * 10);
+                if (bateDocumento) score += 2000;
+                candidatosDivergentes.push({ titulo, score, diffCentavos, diffDias });
+            } else if (diffPct <= 0.15 && diffDias <= 15) {
+                // Pontuação baseada na proximidade de valor e vencimento
+                let score = 1000 - Math.min(diffCentavos, 500) - (diffDias * 20);
+                candidatosDivergentes.push({ titulo, score, diffCentavos, diffDias });
             }
+        }
+
+        if (candidatosDivergentes.length > 0) {
+            candidatosDivergentes.sort((a, b) => b.score - a.score || a.diffCentavos - b.diffCentavos || a.diffDias - b.diffDias);
+            matchDivergente = candidatosDivergentes[0].titulo;
         }
 
         if (matchDivergente) {
             usedTitles.add(matchDivergente.CODIGO);
             const valorTitulo = parseFloat(matchDivergente.VALOR);
             const diff = isCredito ? (valorBanco - valorTitulo) : (valorTitulo - valorBanco);
+            const isConciliado = Boolean(Number(matchDivergente.IS_CONCILIADO) === 1);
+            const isBaixado = Boolean(Number(matchDivergente.IS_BAIXADO) === 1);
+            let statusDoc = isConciliado ? 'conciliado' : (isBaixado ? 'baixado' : 'divergente');
+            let statusDocLabel = isConciliado ? 'Conciliado' : (isBaixado ? 'Baixado' : 'Divergente');
 
             partial.push({
                 bankId: linha.CODIGO,
@@ -528,6 +622,8 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
                 amount: isCredito ? valorBanco : -valorBanco,
                 rawAmount: valorBanco,
                 type: linha.TIPO,
+                statusDoc: statusDoc,
+                statusDocLabel: statusDocLabel,
                 title: {
                     id: matchDivergente.CODIGO,
                     desc: matchDivergente.HISTORICO || matchDivergente.DOCUMENTO || `Título #${matchDivergente.CODIGO}`,
@@ -536,7 +632,13 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
                     amount: isCredito ? valorTitulo : -valorTitulo,
                     rawAmount: valorTitulo,
                     dueDate: matchDivergente.VENCIMENTO,
-                    type: matchDivergente.TIPO_TITULO
+                    type: matchDivergente.TIPO_TITULO,
+                    isBaixado: isBaixado,
+                    isConciliado: isConciliado,
+                    statusDoc: statusDoc,
+                    statusDocLabel: statusDocLabel,
+                    valorPago: matchDivergente.VALOR_PAGO ? parseFloat(matchDivergente.VALOR_PAGO) : 0,
+                    dataPgto: matchDivergente.DATA_PGTO || null
                 },
                 diff: diff,
                 status: "partial"
@@ -559,10 +661,50 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
         });
     }
 
+    // Garantir que nenhum lançamento em unmatched esteja duplicado ou presente em matched/partial
+    const idsVinculados = new Set();
+    const fitidsVinculados = new Set();
+    matched.forEach(m => {
+        if (m.bankId) idsVinculados.add(String(m.bankId));
+        if (m.idRegistro) fitidsVinculados.add(String(m.idRegistro).trim());
+    });
+    partial.forEach(p => {
+        if (p.bankId) idsVinculados.add(String(p.bankId));
+        if (p.idRegistro) fitidsVinculados.add(String(p.idRegistro).trim());
+    });
+
+    const seenUnmatchedIds = new Set();
+    const seenUnmatchedFitids = new Set();
+    const seenUnmatchedSigs = new Set();
+    const unmatchedFiltrado = [];
+
+    for (const item of unmatched) {
+        const bankIdKey = item.bankId ? String(item.bankId) : null;
+        const fitidKey = item.idRegistro ? String(item.idRegistro).trim() : null;
+        const valorFmt = Math.abs(parseFloat(item.rawAmount || item.amount || 0)).toFixed(2);
+        const descFmt = (item.desc || '').trim().replace(/\s+/g, ' ').toUpperCase();
+        const sigKey = `${item.date}|${valorFmt}|${item.type}|${descFmt}`;
+
+        // Se já está vinculado em matched ou partial, não pode figurar em unmatched
+        if (bankIdKey && idsVinculados.has(bankIdKey)) continue;
+        if (fitidKey && fitidsVinculados.has(fitidKey)) continue;
+
+        // Se já foi visto em unmatched, evita duplicidade
+        if (bankIdKey && seenUnmatchedIds.has(bankIdKey)) continue;
+        if (fitidKey && seenUnmatchedFitids.has(fitidKey)) continue;
+        if (seenUnmatchedSigs.has(sigKey)) continue;
+
+        if (bankIdKey) seenUnmatchedIds.add(bankIdKey);
+        if (fitidKey) seenUnmatchedFitids.add(fitidKey);
+        seenUnmatchedSigs.add(sigKey);
+
+        unmatchedFiltrado.push(item);
+    }
+
     // Totalizadores dos cards de resumo
     const sumMatched = matched.reduce((acc, item) => acc + Math.abs(item.rawAmount), 0);
     const sumPartial = partial.reduce((acc, item) => acc + Math.abs(item.rawAmount), 0);
-    const sumUnmatched = unmatched.reduce((acc, item) => acc + Math.abs(item.rawAmount), 0);
+    const sumUnmatched = unmatchedFiltrado.reduce((acc, item) => acc + Math.abs(item.rawAmount), 0);
     const sumTotal = sumMatched + sumPartial + sumUnmatched;
 
     return {
@@ -576,17 +718,17 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
                 total: sumPartial
             },
             unmatched: {
-                count: unmatched.length,
+                count: unmatchedFiltrado.length,
                 total: sumUnmatched
             },
             total: {
-                count: linhas.length,
+                count: matched.length + partial.length + unmatchedFiltrado.length,
                 total: sumTotal
             }
         },
         matched,
         partial,
-        unmatched
+        unmatched: unmatchedFiltrado
     };
 }
 
@@ -606,13 +748,45 @@ async function obterExtratoEComparar(extratoId) {
     if (!extrato) return null;
 
     const linhas = await db_publico.query(
-        `SELECT L.*, TX.GERA_CONTAS_A_PAGAR
+        `SELECT L.*,
+                COALESCE(
+                    (SELECT TX.GERA_CONTAS_A_PAGAR 
+                     FROM ${schemas.publico}.cad_extratobanco_texto TX 
+                     WHERE L.DESCRICAO LIKE CONCAT('%', TX.DESCRICAO, '%') 
+                     ORDER BY CHAR_LENGTH(TX.DESCRICAO) DESC 
+                     LIMIT 1),
+                    'N'
+                ) AS GERA_CONTAS_A_PAGAR
          FROM ${schemas.publico}.cad_extratobanco_linhas L
-         LEFT JOIN ${schemas.publico}.cad_extratobanco_texto TX ON TX.TIPO_TEXTO_ID = L.TIPO_TEXTO_ID
          WHERE L.CAD_EXTRATOBANCO_ID = :extratoId
          ORDER BY L.DATA ASC, L.CODIGO ASC`,
         { type: QueryTypes.SELECT, replacements: { extratoId } }
     );
+
+    // Deduplica linhas bancárias brutas para evitar duplicidades provenientes de importações parciais ou repetidas
+    const seenLinhaIds = new Set();
+    const seenFitids = new Set();
+    const seenLinhaSigs = new Set();
+    const linhasUnicas = [];
+
+    for (const l of linhas) {
+        const idKey = l.CODIGO ? String(l.CODIGO) : null;
+        const fitidKey = l.ID_REGISTRO ? String(l.ID_REGISTRO).trim() : null;
+        const valorFmt = parseFloat(l.VALOR || 0).toFixed(2);
+        const descFmt = (l.DESCRICAO || '').trim().replace(/\s+/g, ' ').toUpperCase();
+        const docFmt = (l.NUMERO_DOCUMENTO || '').trim().toUpperCase();
+        const sigKey = `${l.DATA}|${valorFmt}|${l.TIPO}|${descFmt}|${docFmt}`;
+
+        if (idKey && seenLinhaIds.has(idKey)) continue;
+        if (fitidKey && seenFitids.has(fitidKey)) continue;
+        if (docFmt && seenLinhaSigs.has(sigKey)) continue;
+
+        if (idKey) seenLinhaIds.add(idKey);
+        if (fitidKey) seenFitids.add(fitidKey);
+        if (docFmt) seenLinhaSigs.add(sigKey);
+
+        linhasUnicas.push(l);
+    }
 
     const contaMovimento = {
         CODIGO: extrato.CT_MOVTO_ID,
@@ -621,7 +795,7 @@ async function obterExtratoEComparar(extratoId) {
 
     const comparacao = await executarComparacaoTitulos(
         extratoId,
-        linhas.map(l => ({
+        linhasUnicas.map(l => ({
             CODIGO: l.CODIGO,
             CAD_EXTRATOBANCO_ID: l.CAD_EXTRATOBANCO_ID,
             ID_REGISTRO: l.ID_REGISTRO,
@@ -657,7 +831,7 @@ async function obterExtratoEComparar(extratoId) {
 }
 
 /**
- * Lista os extratos OFX já importados
+ * Lista os extratos OFX já importados com totais de lançamentos e progresso de conciliação
  */
 async function listarExtratosOfx() {
     const schemas = getSchemas();
@@ -668,17 +842,18 @@ async function listarExtratosOfx() {
             T.BANCO,
             T.AGENCIA,
             T.CONTA,
-            DATE_FORMAT(T.DATA_IMPORTACAO, '%d/%m/%Y') AS DATA_IMPORTACAO_FMT,
+            DATE_FORMAT(T.DATA_IMPORTACAO, '%d/%m/%Y %H:%i') AS DATA_IMPORTACAO_FMT,
             DATE_FORMAT(T.DATA_INICIO, '%d/%m/%Y') AS DATA_INICIO_FMT,
             DATE_FORMAT(T.DATA_FINAL, '%d/%m/%Y') AS DATA_FINAL_FMT,
-            T.VALOR_TOTAL_C_ARQUIVO,
-            T.VALOR_TOTAL_D_ARQUIVO,
+            CAST(T.VALOR_TOTAL_C_ARQUIVO AS DECIMAL(18,2)) AS VALOR_TOTAL_C_ARQUIVO,
+            CAST(T.VALOR_TOTAL_D_ARQUIVO AS DECIMAL(18,2)) AS VALOR_TOTAL_D_ARQUIVO,
             CM.NOME AS CONTA_NOME,
-            (SELECT COUNT(*) FROM ${schemas.publico}.cad_extratobanco_linhas L WHERE L.CAD_EXTRATOBANCO_ID = T.CODIGO) AS TOTAL_LINHAS
+            (SELECT COUNT(*) FROM ${schemas.publico}.cad_extratobanco_linhas L WHERE L.CAD_EXTRATOBANCO_ID = T.CODIGO) AS TOTAL_LINHAS,
+            (SELECT COUNT(*) FROM ${schemas.publico}.cad_extratobanco_linhas L WHERE L.CAD_EXTRATOBANCO_ID = T.CODIGO AND L.CONCILIADO = 'S') AS LINHAS_CONCILIADAS
         FROM ${schemas.publico}.cad_extratobanco_tabela T
         LEFT JOIN ${schemas.financeiro}.ct_mvto CM ON CM.CODIGO = T.CT_MOVTO_ID
         ORDER BY T.CODIGO DESC
-        LIMIT 20
+        LIMIT 50
     `, { type: QueryTypes.SELECT });
 }
 
@@ -717,6 +892,14 @@ async function buscarTitulosAbertos({ tipo = "pagar", busca = "", dtInicio, dtFi
                 DATE_FORMAT(CP.VENCIMENTO, '%Y-%m-%d') AS VENCIMENTO, 
                 DATE_FORMAT(CP.VENCIMENTO, '%d/%m/%Y') AS VENCIMENTO_FMT,
                 CP.VALOR_PAGO, 
+                DATE_FORMAT(CP.DATA_PGTO, '%Y-%m-%d') AS DATA_PGTO,
+                (CASE WHEN (CP.VALOR_PAGO > 0 OR (CP.DATA_PGTO IS NOT NULL AND CP.DATA_PGTO NOT IN ('0000-00-00', '1899-12-30') AND CP.DATA_PGTO > '1900-01-01')) THEN 1 ELSE 0 END) AS IS_BAIXADO,
+                (CASE WHEN EXISTS (
+                    SELECT 1 FROM ${schemas.financeiro}.contas_mvtos CTM 
+                    INNER JOIN ${schemas.financeiro}.mv_conta MC ON MC.CODIGO = CTM.MVTO_CONTA 
+                    WHERE CTM.CT_PAGAR_RECEB = CP.CODIGO AND CTM.PAGAR_RECEB = 'P' 
+                      AND MC.CONCILIADO = 'S'
+                ) THEN 1 ELSE 0 END) AS IS_CONCILIADO,
                 CONVERT(CP.HISTORICO USING utf8) AS HISTORICO,
                 COALESCE(CF.RAZAO_SOCIAL, CF.NOME_FANTASIA, 'Fornecedor Diversos') AS PESSOA,
                 'pagar' AS TIPO_TITULO
@@ -740,6 +923,14 @@ async function buscarTitulosAbertos({ tipo = "pagar", busca = "", dtInicio, dtFi
                 DATE_FORMAT(CR.VENCIMENTO, '%Y-%m-%d') AS VENCIMENTO, 
                 DATE_FORMAT(CR.VENCIMENTO, '%d/%m/%Y') AS VENCIMENTO_FMT,
                 CR.VALOR_PAGO, 
+                DATE_FORMAT(CR.DATA_PGTO, '%Y-%m-%d') AS DATA_PGTO,
+                (CASE WHEN (CR.VALOR_PAGO > 0 OR (CR.DATA_PGTO IS NOT NULL AND CR.DATA_PGTO NOT IN ('0000-00-00', '1899-12-30') AND CR.DATA_PGTO > '1900-01-01')) THEN 1 ELSE 0 END) AS IS_BAIXADO,
+                (CASE WHEN EXISTS (
+                    SELECT 1 FROM ${schemas.financeiro}.contas_mvtos CTM 
+                    INNER JOIN ${schemas.financeiro}.mv_conta MC ON MC.CODIGO = CTM.MVTO_CONTA 
+                    WHERE CTM.CT_PAGAR_RECEB = CR.CODIGO AND CTM.PAGAR_RECEB = 'R' 
+                      AND MC.CONCILIADO = 'S'
+                ) THEN 1 ELSE 0 END) AS IS_CONCILIADO,
                 CONVERT(CR.HISTORICO USING utf8) AS HISTORICO,
                 COALESCE(CC.NOME, 'Cliente Diversos') AS PESSOA,
                 'receber' AS TIPO_TITULO
@@ -757,6 +948,208 @@ async function buscarTitulosAbertos({ tipo = "pagar", busca = "", dtInicio, dtFi
     }
 }
 
+/**
+ * Concilia em lote os lançamentos do extrato OFX informados.
+ * Ignora e protege documentos que já estão previamente conciliados.
+ */
+async function conciliarLoteOfx({ extratoId, itens, dataConciliacao, userId }) {
+    const schemas = getSchemas();
+    const dataFmt = (dataConciliacao && dataConciliacao.length === 10) ? dataConciliacao : new Date().toISOString().substring(0, 10);
+
+    let conciliados = 0;
+    let ignoradosJaConciliados = 0;
+    let erros = [];
+
+    for (const item of itens) {
+        try {
+            const bankId = item.bankId;
+            if (!bankId) continue;
+
+            // 1. Verificar se a linha do extrato bancário já está conciliada
+            const [linha] = await db_publico.query(`
+                SELECT CODIGO, CONCILIADO, MV_CONTA_ID, PAGAR_ID, TIPO 
+                FROM ${schemas.publico}.cad_extratobanco_linhas 
+                WHERE CODIGO = :bankId
+            `, {
+                type: QueryTypes.SELECT,
+                replacements: { bankId }
+            });
+
+            if (!linha) {
+                continue;
+            }
+
+            if (linha.CONCILIADO === 'S') {
+                ignoradosJaConciliados++;
+                continue;
+            }
+
+            const titleId = item.titleId || linha.PAGAR_ID;
+            const tipoTitulo = (item.tipoTitulo || '').toLowerCase();
+            const isCreditoExtrato = (linha.TIPO || '').toUpperCase() === 'C';
+
+            // Validação estrita: crédito só concilia com receber, débito só concilia com pagar
+            if (tipoTitulo) {
+                if (isCreditoExtrato && tipoTitulo === 'pagar') {
+                    erros.push(`Lançamento #${bankId} é de recebimento (crédito) e não pode ser vinculado a contas a pagar.`);
+                    continue;
+                }
+                if (!isCreditoExtrato && tipoTitulo === 'receber') {
+                    erros.push(`Lançamento #${bankId} é de pagamento (débito) e não pode ser vinculado a contas a receber.`);
+                    continue;
+                }
+            }
+
+            if (item.multi && Array.isArray(item.titleList)) {
+                const temIncompativel = item.titleList.some(t => {
+                    const tTipo = (t.type || t.TIPO_TITULO || '').toLowerCase();
+                    return (isCreditoExtrato && tTipo === 'pagar') || (!isCreditoExtrato && tTipo === 'receber');
+                });
+                if (temIncompativel) {
+                    erros.push(`Lançamento #${bankId} possui títulos múltiplos com tipo incompatível com o extrato.`);
+                    continue;
+                }
+            }
+
+            // 2. Se houver título associado, verificar se no sistema financeiro ele já está conciliado
+            if (titleId) {
+                let jaConciliadoSis = false;
+                if (tipoTitulo === 'pagar') {
+                    const [checkPagar] = await db_financeiro.query(`
+                        SELECT 1 FROM ${schemas.financeiro}.contas_mvtos CTM 
+                        INNER JOIN ${schemas.financeiro}.mv_conta MC ON MC.CODIGO = CTM.MVTO_CONTA 
+                        WHERE CTM.CT_PAGAR_RECEB = :titleId AND CTM.PAGAR_RECEB = 'P' AND MC.CONCILIADO = 'S'
+                        LIMIT 1
+                    `, {
+                        type: QueryTypes.SELECT,
+                        replacements: { titleId }
+                    });
+                    if (checkPagar) jaConciliadoSis = true;
+                } else if (tipoTitulo === 'receber') {
+                    const [checkReceb] = await db_financeiro.query(`
+                        SELECT 1 FROM ${schemas.financeiro}.contas_mvtos CTM 
+                        INNER JOIN ${schemas.financeiro}.mv_conta MC ON MC.CODIGO = CTM.MVTO_CONTA 
+                        WHERE CTM.CT_PAGAR_RECEB = :titleId AND CTM.PAGAR_RECEB = 'R' AND MC.CONCILIADO = 'S'
+                        LIMIT 1
+                    `, {
+                        type: QueryTypes.SELECT,
+                        replacements: { titleId }
+                    });
+                    if (checkReceb) jaConciliadoSis = true;
+                }
+
+                if (jaConciliadoSis) {
+                    ignoradosJaConciliados++;
+                    continue;
+                }
+
+                // 3. Atualizar movimentação financeira (mv_conta) se vinculada
+                if (tipoTitulo === 'pagar') {
+                    await db_financeiro.query(`
+                        UPDATE ${schemas.financeiro}.mv_conta MC
+                        INNER JOIN ${schemas.financeiro}.contas_mvtos CTM ON CTM.MVTO_CONTA = MC.CODIGO
+                        SET MC.CONCILIADO = 'S',
+                            MC.DATA_CONCILIACAO = :dataFmt
+                        WHERE CTM.CT_PAGAR_RECEB = :titleId 
+                          AND CTM.PAGAR_RECEB = 'P'
+                          AND (MC.CONCILIADO != 'S' OR MC.CONCILIADO IS NULL)
+                    `, {
+                        type: QueryTypes.UPDATE,
+                        replacements: { titleId, dataFmt }
+                    });
+                } else if (tipoTitulo === 'receber') {
+                    await db_financeiro.query(`
+                        UPDATE ${schemas.financeiro}.mv_conta MC
+                        INNER JOIN ${schemas.financeiro}.contas_mvtos CTM ON CTM.MVTO_CONTA = MC.CODIGO
+                        SET MC.CONCILIADO = 'S',
+                            MC.DATA_CONCILIACAO = :dataFmt
+                        WHERE CTM.CT_PAGAR_RECEB = :titleId 
+                          AND CTM.PAGAR_RECEB = 'R'
+                          AND (MC.CONCILIADO != 'S' OR MC.CONCILIADO IS NULL)
+                    `, {
+                        type: QueryTypes.UPDATE,
+                        replacements: { titleId, dataFmt }
+                    });
+                }
+            }
+
+            // 4. Se for múltiplo (vários títulos associados)
+            if (item.multi && Array.isArray(item.titleList) && item.titleList.length > 0) {
+                for (const subTitle of item.titleList) {
+                    const subId = subTitle.id || subTitle.CODIGO;
+                    const subTipo = (subTitle.type || subTitle.tipo || '').toLowerCase();
+                    if (subId && (subTipo === 'pagar' || subTipo === 'receber')) {
+                        const pagarReceb = subTipo === 'pagar' ? 'P' : 'R';
+                        await db_financeiro.query(`
+                            UPDATE ${schemas.financeiro}.mv_conta MC
+                            INNER JOIN ${schemas.financeiro}.contas_mvtos CTM ON CTM.MVTO_CONTA = MC.CODIGO
+                            SET MC.CONCILIADO = 'S',
+                                MC.DATA_CONCILIACAO = :dataFmt
+                            WHERE CTM.CT_PAGAR_RECEB = :subId 
+                              AND CTM.PAGAR_RECEB = :pagarReceb
+                              AND (MC.CONCILIADO != 'S' OR MC.CONCILIADO IS NULL)
+                        `, {
+                            type: QueryTypes.UPDATE,
+                            replacements: { subId, pagarReceb, dataFmt }
+                        });
+                    }
+                }
+            }
+
+            // 5. Marcar a linha do extrato como conciliada
+            await db_publico.query(`
+                UPDATE ${schemas.publico}.cad_extratobanco_linhas 
+                SET CONCILIADO = 'S',
+                    PAGAR_ID = COALESCE(:titleId, PAGAR_ID)
+                WHERE CODIGO = :bankId
+            `, {
+                type: QueryTypes.UPDATE,
+                replacements: { bankId, titleId: titleId || null }
+            });
+
+            conciliados++;
+        } catch (err) {
+            console.error(`Erro ao conciliar item ${item.bankId}:`, err);
+            erros.push({ bankId: item.bankId, error: err.message });
+        }
+    }
+
+    // 6. Verificar se todas as linhas do extrato foram conciliadas
+    if (extratoId) {
+        try {
+            const [checkExtrato] = await db_publico.query(`
+                SELECT COUNT(*) as pendentes 
+                FROM ${schemas.publico}.cad_extratobanco_linhas 
+                WHERE CAD_EXTRATOBANCO_ID = :extratoId AND (CONCILIADO != 'S' OR CONCILIADO IS NULL)
+            `, {
+                type: QueryTypes.SELECT,
+                replacements: { extratoId }
+            });
+
+            if (checkExtrato && Number(checkExtrato.pendentes) === 0) {
+                await db_publico.query(`
+                    UPDATE ${schemas.publico}.cad_extratobanco_tabela 
+                    SET CONCILIADO = 'S' 
+                    WHERE CODIGO = :extratoId
+                `, {
+                    type: QueryTypes.UPDATE,
+                    replacements: { extratoId }
+                });
+            }
+        } catch (errCheck) {
+            console.warn('Erro ao atualizar status global do extrato:', errCheck);
+        }
+    }
+
+    return {
+        conciliados,
+        ignoradosJaConciliados,
+        totalProcessado: itens.length,
+        erros: erros.length > 0 ? erros : undefined,
+        message: `${conciliados} lançamento(s) conciliado(s) com sucesso.${ignoradosJaConciliados > 0 ? ` ${ignoradosJaConciliados} já estavam conciliados e foram preservados.` : ''}`
+    };
+}
+
 module.exports = {
     parseOfx,
     garantirTiposETextos,
@@ -764,5 +1157,6 @@ module.exports = {
     importarECompararOfx,
     obterExtratoEComparar,
     listarExtratosOfx,
-    buscarTitulosAbertos
+    buscarTitulosAbertos,
+    conciliarLoteOfx
 };

@@ -75,6 +75,13 @@ router.get('/ofx/titulos_abertos', verificarjwt, (req, res) => {
     conciliacoes.buscarTitulosAbertos(req, res);
 });
 
+router.post('/ofx/conciliar_lote', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Realiza a conciliação em lote dos lançamentos do extrato OFX informados, ignorando e protegendo os que já estão conciliados.` */
+    conciliacoes.conciliarLoteOfx(req, res);
+});
+
 router.get('/ofx/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
