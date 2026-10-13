@@ -1176,27 +1176,32 @@ module.exports.apontamentoLote = async function (req, res) {
                         let clienteCidade = '';
                         let clienteUf = '';
                         let obraProjeto = '';
+                        let nomeFantasia = '';
 
                         try {
                             const [opRows] = await dbProducao.query(
-                                `SELECT p.CODIGO AS OP, pp.PEDIDO
+                                `SELECT p.CODIGO AS OP, p.FILIAL, pp.PEDIDO
                                  FROM producoes p
                                  LEFT JOIN ped_prod pp ON pp.PRODUCAO = p.CODIGO
                                  WHERE p.CODIGO = ? LIMIT 1`,
                                 { replacements: [producaoNum] }
                             );
 
+                            let filialId = (opRows && opRows.length > 0 && opRows[0].FILIAL) ? opRows[0].FILIAL : null;
                             let pedidoNum = (opRows && opRows.length > 0 && opRows[0].PEDIDO) ? opRows[0].PEDIDO : producaoNum;
 
-                            if (pedidoNum) {
-                                const dbPrincipal = require('../../databases/sq_principal');
-                                const dbPublico = require('../../databases/sq_publico');
+                            const dbPrincipal = require('../../databases/sq_principal');
+                            const dbPublico = require('../../databases/sq_publico');
 
+                            if (pedidoNum) {
                                 const [pedRows] = await dbPrincipal.query(
-                                    `SELECT CLIENTE, ID_PROJETO, ID_INTERNA FROM cad_orca WHERE CODIGO = ? LIMIT 1`,
+                                    `SELECT CLIENTE, ID_PROJETO, ID_INTERNA, FILIAL FROM cad_orca WHERE CODIGO = ? LIMIT 1`,
                                     { replacements: [pedidoNum] }
                                 );
                                 if (pedRows && pedRows.length > 0) {
+                                    if (!filialId && pedRows[0].FILIAL) {
+                                        filialId = pedRows[0].FILIAL;
+                                    }
                                     const cliId = pedRows[0].CLIENTE;
                                     const projId = pedRows[0].ID_PROJETO;
                                     const idInterna = pedRows[0].ID_INTERNA;
@@ -1227,8 +1232,27 @@ module.exports.apontamentoLote = async function (req, res) {
                                     }
                                 }
                             }
+
+                            if (filialId) {
+                                const [empRows] = await dbPrincipal.query(
+                                    `SELECT FILIAL, NOME_FANTASIA, RAZAO_SOCIAL FROM empresas WHERE FILIAL = ? LIMIT 1`,
+                                    { replacements: [filialId] }
+                                );
+                                if (empRows && empRows.length > 0) {
+                                    nomeFantasia = empRows[0].NOME_FANTASIA || empRows[0].RAZAO_SOCIAL || '';
+                                }
+                            }
+
+                            if (!nomeFantasia) {
+                                const [empPadraoRows] = await dbPrincipal.query(
+                                    `SELECT NOME_FANTASIA, RAZAO_SOCIAL FROM empresas WHERE ATIVO = 'S' ORDER BY FILIAL ASC LIMIT 1`
+                                );
+                                if (empPadraoRows && empPadraoRows.length > 0) {
+                                    nomeFantasia = empPadraoRows[0].NOME_FANTASIA || empPadraoRows[0].RAZAO_SOCIAL || '';
+                                }
+                            }
                         } catch (eCli) {
-                            console.error('[OPERACOES CONTROLLER] Erro ao obter dados do cliente/obra para etiqueta:', eCli);
+                            console.error('[OPERACOES CONTROLLER] Erro ao obter dados do cliente/obra/empresa para etiqueta:', eCli);
                         }
 
                         retalhosProcessados.push({
@@ -1244,7 +1268,9 @@ module.exports.apontamentoLote = async function (req, res) {
                             cliente_nome: clienteNome,
                             cliente_cidade: clienteCidade,
                             cliente_uf: clienteUf,
-                            obra: obraProjeto
+                            obra: obraProjeto,
+                            nome_fantasia: nomeFantasia || 'AMPLISIGN',
+                            empresa_nome_fantasia: nomeFantasia || 'AMPLISIGN'
                         });
                     }
                 }

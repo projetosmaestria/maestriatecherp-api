@@ -5,7 +5,17 @@ const Colaborador = require("../../models/vendas/colaborador");
 const helper = require("../../utils/helper.util");
 
 module.exports.index = async function (req, res) {
-  if (typeof req.query.offset === "undefined") {
+  try {
+    if (req.supervisor !== "S") {
+      const temPermissao = await helper.verificarPermissao("063.01", req.userId);
+      if (!temPermissao) {
+        return res.status(403).json({
+          message: "Você não tem permissão para consultar lotes de montagem (063.01)."
+        });
+      }
+    }
+
+    if (typeof req.query.offset === "undefined") {
     var offset = 0;
   } else {
     var offset = parseInt(req.query.offset);
@@ -164,6 +174,10 @@ module.exports.index = async function (req, res) {
 
   const lote_montagem_count = await Lote_montagem.count({ where });
   res.json({ total: lote_montagem_count, data: lote_montagem });
+  } catch (erro) {
+    console.error("Erro ao listar lotes de montagem:", erro);
+    res.status(500).send({ erro });
+  }
 };
 
 module.exports.read = async function (req, res) {
@@ -197,9 +211,65 @@ module.exports.read = async function (req, res) {
   }
 };
 
+module.exports.verificarPermissaoAcao = async function (req, res) {
+  if (req.supervisor === "S") return res.json({ allowed: true });
+
+  const acao = req.params.acao;
+
+  if (acao === "novo" || acao === "063.02") {
+    const temPermissao = await helper.verificarPermissao("063.02", req.userId);
+    if (!temPermissao) {
+      return res.status(403).json({
+        message: "Você não tem permissão para criar lote de montagem.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Compras &gt; Lotes de produção &gt; Marcar Novo (063.02)</small>"
+      });
+    }
+  } else if (acao === "finalizar" || acao === "063.07") {
+    const temPermissao = await helper.verificarPermissao("063.07", req.userId);
+    if (!temPermissao) {
+      return res.status(403).json({
+        message: "Você não tem permissão para finalizar lote de montagem.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Compras &gt; Lotes de produção &gt; Marcar Finalizar lote (063.07)</small>"
+      });
+    }
+  } else if (acao === "consultar" || acao === "listar" || acao === "index" || acao === "063.01") {
+    const temPermissao = await helper.verificarPermissao("063.01", req.userId);
+    if (!temPermissao) {
+      return res.status(403).json({
+        message: "Você não tem permissão para consultar lotes de montagem.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Compras &gt; Lotes de produção &gt; Marcar Consultar (063.01)</small>"
+      });
+    }
+  } else {
+    return res.status(400).json({ message: "Ação de permissão inválida." });
+  }
+
+  return res.json({ allowed: true });
+};
+
 module.exports.create = async function (req, res) {
-  const lote_montagem = await Lote_montagem.create(req.body);
-  res.json(lote_montagem);
+  try {
+    if (req.supervisor !== "S") {
+      const temPermissaoNovo = await helper.verificarPermissao("063.02", req.userId);
+      if (!temPermissaoNovo) {
+        return res.status(403).json({
+          message: "Você não tem permissão para criar lote de montagem (063.02)."
+        });
+      }
+
+      if (req.body.situacao === "F" || req.body.data_fechamento) {
+        const temPermissaoFinalizar = await helper.verificarPermissao("063.07", req.userId);
+        if (!temPermissaoFinalizar) {
+          return res.status(403).json({
+            message: "Você não tem permissão para finalizar lote de montagem (063.07)."
+          });
+        }
+      }
+    }
+
+    const lote_montagem = await Lote_montagem.create(req.body);
+    res.json(lote_montagem);
+  } catch (erro) {
+    console.error("Erro ao criar lote de montagem:", erro);
+    res.status(500).send({ erro });
+  }
 };
 
 module.exports.update = async function (req, res) {
@@ -245,6 +315,17 @@ module.exports.update = async function (req, res) {
     if (updateData.hora_fechamento)
       updates.hora_fechamento = updateData.hora_fechamento;
     if (updateData.situacao) updates.situacao = updateData.situacao;
+
+    if (updates.situacao === "F" || updates.data_fechamento) {
+      if (req.supervisor !== "S") {
+        const temPermissaoFinalizar = await helper.verificarPermissao("063.07", req.userId);
+        if (!temPermissaoFinalizar) {
+          return res.status(403).json({
+            message: "Você não tem permissão para finalizar lote de montagem (063.07)."
+          });
+        }
+      }
+    }
 
     await foundItem.update(updates);
 

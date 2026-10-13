@@ -8,6 +8,11 @@ router.get('/', verificarjwt, (req, res) => {
     lote_montagem.index(req, res);
 });
 
+/* GET Verificar permissão de ação */
+router.get('/permissao/:acao', verificarjwt, (req, res) => {
+    lote_montagem.verificarPermissaoAcao(req, res);
+});
+
 /* GET lote_montagem */
 router.get('/:id', verificarjwt, (req, res) => {
     lote_montagem.read(req, res);
