@@ -225,6 +225,9 @@ module.exports.listarPendentes = async function (params) {
         let whereClause = "WHERE 1=1";
         const replacements = {};
 
+        // Exclui pedidos que possuem a situação CA (Cancelado), RE (Reprovado), FI (Finalizado) e BM (Bloqueado Manualmente)
+        whereClause += " AND COALESCE(TRIM(UPPER(p.SITUACAO)), '') NOT IN ('CA', 'RE', 'FI', 'BM')";
+
         if (params && params.situacao) {
             whereClause += " AND m.SITUACAO = :situacao";
             replacements.situacao = params.situacao;
@@ -233,6 +236,50 @@ module.exports.listarPendentes = async function (params) {
         if (params && params.orcamento_id) {
             whereClause += " AND m.ORCAMENTO_ID = :orcamento_id";
             replacements.orcamento_id = parseInt(helper.verificarDecodificarPk(params.orcamento_id), 10);
+        }
+
+        if (params && params.cliente) {
+            const cliNum = parseInt(helper.verificarDecodificarPk(params.cliente), 10);
+            if (!isNaN(cliNum) && String(cliNum) === String(params.cliente).trim()) {
+                whereClause += " AND (c.CODIGO = :cliente_busca_num OR c.NOME LIKE :cliente_busca_nome)";
+                replacements.cliente_busca_num = cliNum;
+                replacements.cliente_busca_nome = `%${params.cliente}%`;
+            } else {
+                whereClause += " AND c.NOME LIKE :cliente_busca_nome";
+                replacements.cliente_busca_nome = `%${params.cliente}%`;
+            }
+        }
+
+        if (params && params.cliente_codigo) {
+            whereClause += " AND c.CODIGO = :cliente_codigo";
+            replacements.cliente_codigo = parseInt(helper.verificarDecodificarPk(params.cliente_codigo), 10);
+        }
+
+        if (params && params.cliente_nome) {
+            whereClause += " AND c.NOME LIKE :cliente_nome";
+            replacements.cliente_nome = `%${params.cliente_nome}%`;
+        }
+
+        if (params && params.vendedor) {
+            const vendNum = parseInt(params.vendedor, 10);
+            if (!isNaN(vendNum) && String(vendNum) === String(params.vendedor).trim()) {
+                whereClause += " AND (COALESCE(v.CODIGO, p.VENDEDOR) = :vendedor_busca_num OR v.NOME LIKE :vendedor_busca_nome)";
+                replacements.vendedor_busca_num = vendNum;
+                replacements.vendedor_busca_nome = `%${params.vendedor}%`;
+            } else {
+                whereClause += " AND v.NOME LIKE :vendedor_busca_nome";
+                replacements.vendedor_busca_nome = `%${params.vendedor}%`;
+            }
+        }
+
+        if (params && params.vendedor_codigo) {
+            whereClause += " AND COALESCE(v.CODIGO, p.VENDEDOR) = :vendedor_codigo";
+            replacements.vendedor_codigo = parseInt(params.vendedor_codigo, 10);
+        }
+
+        if (params && params.vendedor_nome) {
+            whereClause += " AND v.NOME LIKE :vendedor_nome";
+            replacements.vendedor_nome = `%${params.vendedor_nome}%`;
         }
 
         const sql = `
@@ -248,15 +295,17 @@ module.exports.listarPendentes = async function (params) {
                 MAX(COALESCE(m.NOTA_ID, 0)) AS nota_id,
                 p.ID_INTERNA AS id_interna,
                 p.DATA_CADASTRO AS data_pedido,
+                p.SITUACAO AS pedido_situacao,
                 c.CODIGO AS cliente_codigo,
                 c.NOME AS cliente_nome,
+                COALESCE(v.CODIGO, p.VENDEDOR) AS vendedor_codigo,
                 v.NOME AS vendedor_nome
             FROM movimento_pro_orca m
             LEFT JOIN cad_orca p ON p.CODIGO = m.ORCAMENTO_ID
             LEFT JOIN ${dbPublico}.cad_clie c ON c.CODIGO = p.CLIENTE
             LEFT JOIN ${dbPublico}.cad_vend v ON v.CODIGO = p.VENDEDOR
             ${whereClause}
-            GROUP BY m.ORCAMENTO_ID, m.SEQUENCIA, m.CONTATO_ID, p.ID_INTERNA, p.DATA_CADASTRO, c.CODIGO, c.NOME, v.NOME
+            GROUP BY m.ORCAMENTO_ID, m.SEQUENCIA, m.CONTATO_ID, p.ID_INTERNA, p.DATA_CADASTRO, p.SITUACAO, c.CODIGO, c.NOME, v.CODIGO, p.VENDEDOR, v.NOME
             ORDER BY m.ORCAMENTO_ID DESC, m.SEQUENCIA ASC
         `;
 
@@ -265,7 +314,8 @@ module.exports.listarPendentes = async function (params) {
         const dadosFormatados = resultados.map(r => ({
             ...r,
             orcamento_id_encoded: helper.verificarCodificarPk(r.orcamento_id),
-            cliente_codigo_encoded: r.cliente_codigo ? helper.verificarCodificarPk(r.cliente_codigo) : null
+            cliente_codigo_encoded: r.cliente_codigo ? helper.verificarCodificarPk(r.cliente_codigo) : null,
+            vendedor_codigo_encoded: r.vendedor_codigo ? helper.verificarCodificarPk(r.vendedor_codigo) : null
         }));
 
         return {

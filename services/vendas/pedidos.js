@@ -255,6 +255,122 @@ module.exports.list = async function(params) {
 		});
 	}
 	
+	// Busca por código do pedido (codigo_pedido)
+	if (typeof params.codigo_pedido !== 'undefined' && params.codigo_pedido != '') {
+		let codStr = String(params.codigo_pedido).trim();
+		let codDecoded = helper.verificarDecodificarPk(codStr);
+		let conds = [
+			{ id_interna: { [Op.like]: `%${codStr}%` } },
+			{ cod_externo: { [Op.like]: `%${codStr}%` } }
+		];
+		if (!isNaN(codDecoded)) {
+			conds.push({ codigo: codDecoded });
+		}
+		if (!isNaN(codStr)) {
+			conds.push({ codigo: parseInt(codStr) });
+		}
+		where.push({ [Op.or]: conds });
+	}
+
+	// Busca por código e nome do cliente (mesmo input: cliente_busca)
+	if (typeof params.cliente_busca !== 'undefined' && params.cliente_busca != '') {
+		let termo = String(params.cliente_busca).trim();
+		let codDecoded = helper.verificarDecodificarPk(termo);
+		let orConditions = [
+			{ nome: { [Op.like]: `%${termo}%` } },
+			{ apelido: { [Op.like]: `%${termo}%` } }
+		];
+		if (!isNaN(codDecoded)) {
+			orConditions.push({ codigo: codDecoded });
+		} else if (!isNaN(termo)) {
+			orConditions.push({ codigo: parseInt(termo) });
+		}
+		const matchingClients = await Cliente.findAll({
+			where: { [Op.or]: orConditions },
+			attributes: ['codigo']
+		});
+		const clientIds = matchingClients.map(c => c.getDataValue('codigo'));
+		let pedCliOr = [];
+		if (clientIds.length > 0) {
+			pedCliOr.push({ cliente_id: { [Op.in]: clientIds } });
+		}
+		if (!isNaN(codDecoded)) {
+			pedCliOr.push({ cliente_id: codDecoded });
+		} else if (!isNaN(termo)) {
+			pedCliOr.push({ cliente_id: parseInt(termo) });
+		}
+		if (pedCliOr.length > 0) {
+			where.push({ [Op.or]: pedCliOr });
+		} else {
+			where.push({ cliente_id: -1 });
+		}
+	}
+
+	// Busca por código e nome do vendedor (mesmo input: vendedor_busca)
+	if (typeof params.vendedor_busca !== 'undefined' && params.vendedor_busca != '') {
+		let termo = String(params.vendedor_busca).trim();
+		let codDecoded = helper.verificarDecodificarPk(termo);
+		let orConditions = [
+			{ nome: { [Op.like]: `%${termo}%` } },
+			{ apelido: { [Op.like]: `%${termo}%` } }
+		];
+		if (!isNaN(codDecoded)) {
+			orConditions.push({ codigo: codDecoded });
+		} else if (!isNaN(termo)) {
+			orConditions.push({ codigo: parseInt(termo) });
+		}
+		const matchingVendors = await Vendedor.findAll({
+			where: { [Op.or]: orConditions },
+			attributes: ['codigo']
+		});
+		const vendorIds = matchingVendors.map(v => v.codigo);
+		let pedVendOr = [];
+		if (vendorIds.length > 0) {
+			pedVendOr.push({ vendedor_id: { [Op.in]: vendorIds } });
+		}
+		if (!isNaN(codDecoded)) {
+			pedVendOr.push({ vendedor_id: codDecoded });
+		} else if (!isNaN(termo)) {
+			pedVendOr.push({ vendedor_id: parseInt(termo) });
+		}
+		if (pedVendOr.length > 0) {
+			where.push({ [Op.or]: pedVendOr });
+		} else {
+			where.push({ vendedor_id: -1 });
+		}
+	}
+
+	// Busca por valor de e até (valor_de, valor_ate)
+	const parseValorMoeda = (val) => {
+		if (typeof val === 'number') return val;
+		if (val === undefined || val === null || String(val).trim() === '') return null;
+		let s = String(val).trim().replace('R$', '').trim();
+		if (s.includes(',') && s.includes('.')) {
+			s = s.replace(/\./g, '').replace(',', '.');
+		} else if (s.includes(',')) {
+			s = s.replace(',', '.');
+		}
+		let num = parseFloat(s);
+		return isNaN(num) ? null : num;
+	};
+
+	let valDe = parseValorMoeda(params.valor_de);
+	let valAte = parseValorMoeda(params.valor_ate);
+
+	if (valDe !== null && valAte !== null) {
+		if (valDe === valAte) {
+			where.push({ total_geral: valDe });
+		} else {
+			let minVal = Math.min(valDe, valAte);
+			let maxVal = Math.max(valDe, valAte);
+			where.push({ total_geral: { [Op.between]: [minVal, maxVal] } });
+		}
+	} else if (valDe !== null) {
+		where.push({ total_geral: { [Op.gte]: valDe } });
+	} else if (valAte !== null) {
+		where.push({ total_geral: { [Op.lte]: valAte } });
+	}
+
 	if (typeof params.cliente !== 'undefined' && params.cliente != '') {
 		where.push({ [Op.and]: { cliente: params.cliente }});
 	}
@@ -284,22 +400,94 @@ module.exports.list = async function(params) {
 	}
 
 	if (typeof params.situacao !== 'undefined' && params.situacao != '') {
-		let sit = params.situacao.split(',')
-		where.push({ [Op.and]: { situacao: {[Op.in]: sit} }});
+		let sit = Array.isArray(params.situacao) ? params.situacao : params.situacao.toString().split(',');
+		sit = sit.filter(s => s && s.trim() !== '');
+		if (sit.length > 0) {
+			where.push({ [Op.and]: { situacao: { [Op.in]: sit } } });
+		}
 	}
 
 	if (typeof params.not_situacao !== 'undefined' && params.not_situacao != '') {
-		let notSit = params.not_situacao.split(',')
-		where.push({ [Op.and]: { situacao: {[Op.notIn]: notSit} }});
+		let notSit = Array.isArray(params.not_situacao) ? params.not_situacao : params.not_situacao.toString().split(',');
+		notSit = notSit.filter(s => s && s.trim() !== '');
+		if (notSit.length > 0) {
+			where.push({ [Op.and]: { situacao: { [Op.notIn]: notSit } } });
+		}
 	}
 
 	if (typeof params.tipo !== 'undefined' && params.tipo != '') {
-		let tip = params.tipo.split(',')
-		where.push({ [Op.and]: { tipo: { [Op.in]: tip } } });
+		let tip = Array.isArray(params.tipo) ? params.tipo : params.tipo.toString().split(',');
+		tip = tip.filter(t => t && t.trim() !== '');
+		if (tip.length > 0) {
+			where.push({ [Op.and]: { tipo: { [Op.in]: tip } } });
+		}
+	}
+
+	if (typeof params.not_tipo !== 'undefined' && params.not_tipo != '') {
+		let notTip = Array.isArray(params.not_tipo) ? params.not_tipo : params.not_tipo.toString().split(',');
+		notTip = notTip.filter(t => t && t.trim() !== '');
+		if (notTip.length > 0) {
+			where.push({ [Op.and]: { tipo: { [Op.notIn]: notTip } } });
+		}
+	}
+
+	// Regras específicas por contexto de tela
+	if (params.tela === 'sales') {
+		// 1. Não trazer pedidos com situação 'EA' e tipo diferente de 3, 4 e 5:
+		where.push({
+			[Op.not]: {
+				[Op.and]: [
+					{ situacao: 'EA' },
+					{
+						[Op.or]: [
+							{ tipo: { [Op.notIn]: [3, 4, 5, '3', '4', '5'] } },
+							{ tipo: null }
+						]
+					}
+				]
+			}
+		});
+
+		// 2. Situações CA, RE, BM, FI filtradas não podem ser do tipo 3, 4 e 5:
+		where.push({
+			[Op.not]: {
+				[Op.and]: [
+					{ situacao: { [Op.in]: ['CA', 'RE', 'BM', 'FI'] } },
+					{ tipo: { [Op.in]: [3, 4, 5, '3', '4', '5'] } }
+				]
+			}
+		});
+
+		// 3. Na listagem padrão (sem situação enviada), não trazer pedidos com situação EA, CA, RE, BM, FI:
+		if (typeof params.situacao === 'undefined' || params.situacao === '' || (Array.isArray(params.situacao) && params.situacao.length === 0)) {
+			where.push({
+				situacao: {
+					[Op.notIn]: ['EA', 'CA', 'RE', 'BM', 'FI']
+				}
+			});
+		}
+	} else if (params.tela === 'quotes') {
+		// Orçamentos: apenas pedidos com situação 'EA' e tipo diferente de 3, 4 e 5
+		where.push({
+			situacao: 'EA',
+			[Op.or]: [
+				{ tipo: { [Op.notIn]: [3, 4, 5, '3', '4', '5'] } },
+				{ tipo: null }
+			]
+		});
+	} else if (params.tela === 'work_orders') {
+		// Ordens de Serviço: pedidos do tipo = 3
+		where.push({
+			tipo: 3
+		});
 	}
 
 	if (typeof params.status !== 'undefined' && params.status != '') {
-		where.push({ [Op.and]: { status: params.status }});
+		let st = Array.isArray(params.status) ? params.status : params.status.toString().split(',');
+		st = st.filter(s => s && String(s).trim() !== '');
+		if (st.length > 0) {
+			where.push({ [Op.and]: { status: { [Op.in]: st } } });
+		}
 	}
 	if (typeof params.caminho_fotos !== 'undefined' && params.caminho_fotos != '') {
 		where.push({ [Op.and]: { caminho_fotos: params.caminho_fotos }});
