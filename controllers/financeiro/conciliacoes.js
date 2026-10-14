@@ -629,13 +629,13 @@ module.exports.listarOfx = async function (req, res) {
  */
 module.exports.buscarTitulosAbertos = async function (req, res) {
     try {
-        const { tipo, busca, dt_inicio, dt_fim, limit } = req.query;
+        const { tipo, busca, dt_inicio, dt_fim, dt_vencimento, limit } = req.query;
         const titulos = await conciliacaoOfxService.buscarTitulosAbertos({
             tipo: tipo || "pagar",
             busca: busca || "",
-            dtInicio: dt_inicio || null,
-            dtFim: dt_fim || null,
-            limit: limit || 50
+            dtInicio: dt_inicio || dt_vencimento || null,
+            dtFim: dt_fim || dt_vencimento || null,
+            limit: limit || 500
         });
 
         return res.json({

@@ -421,6 +421,7 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
             ) THEN 1 ELSE 0 END) AS IS_CONCILIADO,
             CONVERT(CP.HISTORICO USING utf8) AS HISTORICO,
             COALESCE(CF.RAZAO_SOCIAL, CF.NOME_FANTASIA, 'Fornecedor Diversos') AS PESSOA,
+            NULL AS NUM_BLOQUETO,
             'pagar' AS TIPO_TITULO
         FROM ${schemas.financeiro}.ct_pagar CP
         LEFT JOIN ${schemas.publico}.cad_forn CF ON CF.CODIGO = CP.FORNECEDOR
@@ -449,6 +450,7 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
             ) THEN 1 ELSE 0 END) AS IS_CONCILIADO,
             CONVERT(CR.HISTORICO USING utf8) AS HISTORICO,
             COALESCE(CC.NOME, 'Cliente Diversos') AS PESSOA,
+            CR.NUM_BLOQUETO,
             'receber' AS TIPO_TITULO
         FROM ${schemas.financeiro}.ct_receb CR
         LEFT JOIN ${schemas.publico}.cad_clie CC ON CC.CODIGO = CR.CLIENTE
@@ -564,7 +566,8 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
                     statusDoc: statusDoc,
                     statusDocLabel: statusDocLabel,
                     valorPago: matchExato.VALOR_PAGO ? parseFloat(matchExato.VALOR_PAGO) : 0,
-                    dataPgto: matchExato.DATA_PGTO || null
+                    dataPgto: matchExato.DATA_PGTO || null,
+                    numBloqueto: matchExato.NUM_BLOQUETO || null
                 },
                 status: "matched"
             });
@@ -638,7 +641,8 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
                     statusDoc: statusDoc,
                     statusDocLabel: statusDocLabel,
                     valorPago: matchDivergente.VALOR_PAGO ? parseFloat(matchDivergente.VALOR_PAGO) : 0,
-                    dataPgto: matchDivergente.DATA_PGTO || null
+                    dataPgto: matchDivergente.DATA_PGTO || null,
+                    numBloqueto: matchDivergente.NUM_BLOQUETO || null
                 },
                 diff: diff,
                 status: "partial"
@@ -860,10 +864,10 @@ async function listarExtratosOfx() {
 /**
  * Busca títulos abertos (a pagar ou a receber) para vinculação manual ou múltipla
  */
-async function buscarTitulosAbertos({ tipo = "pagar", busca = "", dtInicio, dtFim, limit = 200 }) {
+async function buscarTitulosAbertos({ tipo = "pagar", busca = "", dtInicio, dtFim, limit = 500 }) {
     const schemas = getSchemas();
     const isPagar = tipo === "pagar" || tipo === "D" || tipo === "P";
-    const limiteNum = Math.min(Math.max(parseInt(limit, 10) || 200, 1), 1000);
+    const limiteNum = Math.min(Math.max(parseInt(limit, 10) || 500, 1), 1000);
 
     const replacements = { limiteNum };
     let filtroBusca = "";
@@ -878,9 +882,15 @@ async function buscarTitulosAbertos({ tipo = "pagar", busca = "", dtInicio, dtFi
 
     let filtroData = "";
     if (dtInicio && dtFim) {
-        replacements.dtInicio = dtInicio;
-        replacements.dtFim = dtFim;
-        filtroData = isPagar ? `AND CP.VENCIMENTO BETWEEN :dtInicio AND :dtFim` : `AND CR.VENCIMENTO BETWEEN :dtInicio AND :dtFim`;
+        replacements.dtInicio = String(dtInicio).substring(0, 10);
+        replacements.dtFim = String(dtFim).substring(0, 10);
+        filtroData = isPagar ? `AND DATE(CP.VENCIMENTO) BETWEEN :dtInicio AND :dtFim` : `AND DATE(CR.VENCIMENTO) BETWEEN :dtInicio AND :dtFim`;
+    } else if (dtInicio) {
+        replacements.dtInicio = String(dtInicio).substring(0, 10);
+        filtroData = isPagar ? `AND DATE(CP.VENCIMENTO) >= :dtInicio` : `AND DATE(CR.VENCIMENTO) >= :dtInicio`;
+    } else if (dtFim) {
+        replacements.dtFim = String(dtFim).substring(0, 10);
+        filtroData = isPagar ? `AND DATE(CP.VENCIMENTO) <= :dtFim` : `AND DATE(CR.VENCIMENTO) <= :dtFim`;
     }
 
     if (isPagar) {
@@ -902,13 +912,14 @@ async function buscarTitulosAbertos({ tipo = "pagar", busca = "", dtInicio, dtFi
                 ) THEN 1 ELSE 0 END) AS IS_CONCILIADO,
                 CONVERT(CP.HISTORICO USING utf8) AS HISTORICO,
                 COALESCE(CF.RAZAO_SOCIAL, CF.NOME_FANTASIA, 'Fornecedor Diversos') AS PESSOA,
+                NULL AS NUM_BLOQUETO,
                 'pagar' AS TIPO_TITULO
             FROM ${schemas.financeiro}.ct_pagar CP
             LEFT JOIN ${schemas.publico}.cad_forn CF ON CF.CODIGO = CP.FORNECEDOR
             WHERE (CP.VALOR_PAGO IS NULL OR CP.VALOR_PAGO = 0)
               ${filtroBusca}
               ${filtroData}
-            ORDER BY CP.VENCIMENTO DESC, CP.CODIGO DESC
+            ORDER BY CP.VENCIMENTO ASC, CP.CODIGO ASC
             LIMIT :limiteNum
         `, {
             type: QueryTypes.SELECT,
@@ -933,13 +944,14 @@ async function buscarTitulosAbertos({ tipo = "pagar", busca = "", dtInicio, dtFi
                 ) THEN 1 ELSE 0 END) AS IS_CONCILIADO,
                 CONVERT(CR.HISTORICO USING utf8) AS HISTORICO,
                 COALESCE(CC.NOME, 'Cliente Diversos') AS PESSOA,
+                CR.NUM_BLOQUETO,
                 'receber' AS TIPO_TITULO
             FROM ${schemas.financeiro}.ct_receb CR
             LEFT JOIN ${schemas.publico}.cad_clie CC ON CC.CODIGO = CR.CLIENTE
             WHERE (CR.VALOR_PAGO IS NULL OR CR.VALOR_PAGO = 0)
               ${filtroBusca}
               ${filtroData}
-            ORDER BY CR.VENCIMENTO DESC, CR.CODIGO DESC
+            ORDER BY CR.VENCIMENTO ASC, CR.CODIGO ASC
             LIMIT :limiteNum
         `, {
             type: QueryTypes.SELECT,
