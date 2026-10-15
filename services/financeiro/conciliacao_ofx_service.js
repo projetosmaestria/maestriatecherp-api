@@ -521,7 +521,15 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
             }
         }
 
-        if (candidatosExatos.length > 0) {
+        // Se a linha do extrato já possui um título associado (PAGAR_ID previamente gravado)
+        if (linha.PAGAR_ID && Number(linha.PAGAR_ID) > 0) {
+            const titPreviamenteVinculado = listaTitulos.find(t => t.CODIGO == linha.PAGAR_ID);
+            if (titPreviamenteVinculado) {
+                matchExato = titPreviamenteVinculado;
+            }
+        }
+
+        if (!matchExato && candidatosExatos.length > 0) {
             candidatosExatos.sort((a, b) => b.score - a.score || a.diffDias - b.diffDias);
             matchExato = candidatosExatos[0].titulo;
         }
@@ -810,7 +818,10 @@ async function obterExtratoEComparar(extratoId) {
             NUMERO_DOCUMENTO: l.NUMERO_DOCUMENTO,
             TIPO_TEXTO_ID: l.TIPO_TEXTO_ID,
             GERA_CONTAS_PAGAR: l.GERA_CONTAS_A_PAGAR || "N",
-            CNPJ_CPF: l.CNPJ_CPF
+            CNPJ_CPF: l.CNPJ_CPF,
+            PAGAR_ID: l.PAGAR_ID || 0,
+            CONCILIADO: l.CONCILIADO || 'N',
+            MV_CONTA_ID: l.MV_CONTA_ID || null
         })),
         extrato.DATA_INICIO,
         extrato.DATA_FINAL,
@@ -960,6 +971,173 @@ async function buscarTitulosAbertos({ tipo = "pagar", busca = "", dtInicio, dtFi
     }
 }
 
+async function conciliarEBaixarTitulo({
+    titleId,
+    tipoTitulo,
+    valorExtrato,
+    dataMvto,
+    dataConciliacao,
+    contaId,
+    historicoExtrato,
+    schemas
+}) {
+    if (!titleId) return null;
+    const isReceber = (tipoTitulo === 'receber' || tipoTitulo === 'C' || tipoTitulo === 'R');
+    const pagarReceb = isReceber ? 'R' : 'P';
+    const tabelaTitulo = isReceber ? `${schemas.financeiro}.ct_receb` : `${schemas.financeiro}.ct_pagar`;
+    const dataFmt = (dataConciliacao && dataConciliacao.length === 10) ? dataConciliacao : new Date().toISOString().substring(0, 10);
+    const dataMvtoFmt = (dataMvto && dataMvto.length === 10) ? dataMvto : dataFmt;
+
+    let mvContaId = null;
+
+    // 1. Verificar se já existe vínculo em contas_mvtos ligado a mv_conta
+    const [mvtoExistente] = await db_financeiro.query(`
+        SELECT CTM.CODIGO AS CTM_CODIGO, CTM.MVTO_CONTA, MC.CODIGO AS MC_CODIGO, MC.CONCILIADO
+        FROM ${schemas.financeiro}.contas_mvtos CTM
+        INNER JOIN ${schemas.financeiro}.mv_conta MC ON MC.CODIGO = CTM.MVTO_CONTA
+        WHERE CTM.CT_PAGAR_RECEB = :titleId AND CTM.PAGAR_RECEB = :pagarReceb
+        LIMIT 1
+    `, {
+        type: QueryTypes.SELECT,
+        replacements: { titleId, pagarReceb }
+    });
+
+    if (mvtoExistente && mvtoExistente.MVTO_CONTA) {
+        mvContaId = mvtoExistente.MVTO_CONTA;
+        // Atualizar mv_conta existente
+        await db_financeiro.query(`
+            UPDATE ${schemas.financeiro}.mv_conta
+            SET CONCILIADO = 'S',
+                DATA_CONCILIACAO = :dataFmt
+            WHERE CODIGO = :mvContaId
+        `, {
+            type: QueryTypes.UPDATE,
+            replacements: { mvContaId, dataFmt }
+        });
+    } else {
+        // 2. Não possui registro em mv_conta / contas_mvtos: buscar dados do documento para criar
+        const [doc] = await db_financeiro.query(`
+            SELECT 
+                CODIGO, 
+                DOCUMENTO, 
+                VALOR, 
+                VALOR_PAGO, 
+                DATA_PGTO,
+                CENTRO_CUSTO, 
+                DEPART, 
+                ID_PROJETO, 
+                ID_ATIVIDADE, 
+                COMPETENCIA, 
+                CONVERT(HISTORICO USING utf8) AS HISTORICO
+            FROM ${tabelaTitulo}
+            WHERE CODIGO = :titleId
+            LIMIT 1
+        `, {
+            type: QueryTypes.SELECT,
+            replacements: { titleId }
+        });
+
+        if (doc) {
+            const valorTitulo = parseFloat(doc.VALOR) || 0;
+            const valorPagoFinal = (valorExtrato !== undefined && valorExtrato !== null && !isNaN(parseFloat(valorExtrato)))
+                ? Math.abs(parseFloat(valorExtrato))
+                : Math.abs(valorTitulo);
+
+            const docNumero = doc.DOCUMENTO || `#${titleId}`;
+            let historicoFinal = '';
+            if (doc.HISTORICO && doc.HISTORICO.trim()) {
+                historicoFinal = doc.HISTORICO.trim();
+            } else if (historicoExtrato && historicoExtrato.trim()) {
+                historicoFinal = `${isReceber ? 'Baixa Recebimento' : 'Baixa Pagamento'} - ${historicoExtrato.trim()} (Doc: ${docNumero})`;
+            } else {
+                historicoFinal = `Baixa do ${isReceber ? 'Recebimento' : 'Pagamento'} - Documento: ${docNumero}; Valor ${valorPagoFinal.toFixed(2)}`;
+            }
+            if (historicoFinal.length > 250) {
+                historicoFinal = historicoFinal.substring(0, 250);
+            }
+
+            const creditoDebito = isReceber ? 'C' : 'D';
+
+            // Inserir registro em mv_conta já conciliado
+            const [novoMvId] = await db_financeiro.query(`
+                INSERT INTO ${schemas.financeiro}.mv_conta
+                (CONTA, DATA_MVTO, CREDITO_DEBITO, VALOR, HISTORICO, CENTRO_CUSTO, CONCILIADO, DATA_CONCILIACAO, ID_PROJETO, SINCRONIZADO, ID_ATIVIDADE, LIG_ID_CENTROCUSTO, LANCAMENTO_DIRETO, COMPETENCIA, DEPART)
+                VALUES
+                (:contaId, :dataMvto, :creditoDebito, :valor, :historico, :centroCusto, 'S', :dataConciliacao, :idProjeto, 0, :idAtividade, 0, 'N', :competencia, :depart)
+            `, {
+                type: QueryTypes.INSERT,
+                replacements: {
+                    contaId: contaId || 0,
+                    dataMvto: dataMvtoFmt,
+                    creditoDebito,
+                    valor: valorPagoFinal.toFixed(2),
+                    historico: historicoFinal,
+                    centroCusto: doc.CENTRO_CUSTO || 0,
+                    dataConciliacao: dataFmt,
+                    idProjeto: doc.ID_PROJETO || null,
+                    idAtividade: doc.ID_ATIVIDADE || null,
+                    competencia: doc.COMPETENCIA || '',
+                    depart: doc.DEPART || 0
+                }
+            });
+
+            mvContaId = novoMvId;
+
+            // Inserir amarração em contas_mvtos
+            await db_financeiro.query(`
+                INSERT INTO ${schemas.financeiro}.contas_mvtos
+                (CT_PAGAR_RECEB, MVTO_CONTA, PAGAR_RECEB, COD_BAIXA, SINCRONIZADO)
+                VALUES
+                (:titleId, :mvContaId, :pagarReceb, 0, 0)
+            `, {
+                type: QueryTypes.INSERT,
+                replacements: {
+                    titleId,
+                    mvContaId,
+                    pagarReceb
+                }
+            });
+        }
+    }
+
+    // 3. Atualizar o documento no contas a receber ou pagar:
+    // Preenche data_pagamento (DATA_PGTO) e valor_pago (VALOR_PAGO) para que fique como baixado
+    const valorAtualizar = (valorExtrato !== undefined && valorExtrato !== null && !isNaN(parseFloat(valorExtrato)))
+        ? Math.abs(parseFloat(valorExtrato))
+        : null;
+
+    if (valorAtualizar !== null) {
+        await db_financeiro.query(`
+            UPDATE ${tabelaTitulo}
+            SET DATA_PGTO = :dataPgto,
+                VALOR_PAGO = :valorPago
+            WHERE CODIGO = :titleId
+        `, {
+            type: QueryTypes.UPDATE,
+            replacements: {
+                titleId,
+                dataPgto: dataMvtoFmt,
+                valorPago: valorAtualizar.toFixed(2)
+            }
+        });
+    } else {
+        await db_financeiro.query(`
+            UPDATE ${tabelaTitulo}
+            SET DATA_PGTO = :dataPgto,
+                VALOR_PAGO = COALESCE(NULLIF(VALOR_PAGO, 0), VALOR)
+            WHERE CODIGO = :titleId
+        `, {
+            type: QueryTypes.UPDATE,
+            replacements: {
+                titleId,
+                dataPgto: dataMvtoFmt
+            }
+        });
+    }
+
+    return mvContaId;
+}
+
 /**
  * Concilia em lote os lançamentos do extrato OFX informados.
  * Ignora e protege documentos que já estão previamente conciliados.
@@ -972,14 +1150,41 @@ async function conciliarLoteOfx({ extratoId, itens, dataConciliacao, userId }) {
     let ignoradosJaConciliados = 0;
     let erros = [];
 
+    // Obter a conta bancária vinculada ao extrato
+    let contaId = null;
+    if (extratoId) {
+        const [extratoInfo] = await db_publico.query(`
+            SELECT CT_MOVTO_ID 
+            FROM ${schemas.publico}.cad_extratobanco_tabela 
+            WHERE CODIGO = :extratoId
+        `, {
+            type: QueryTypes.SELECT,
+            replacements: { extratoId }
+        });
+        if (extratoInfo && extratoInfo.CT_MOVTO_ID) {
+            contaId = extratoInfo.CT_MOVTO_ID;
+        }
+    }
+
+    if (!contaId) {
+        const [contaFallback] = await db_financeiro.query(`
+            SELECT CODIGO FROM ${schemas.financeiro}.ct_mvto 
+            WHERE ATIVA = 'S' AND TIPO_CONTA = 'B' 
+            ORDER BY CODIGO ASC LIMIT 1
+        `, { type: QueryTypes.SELECT });
+        if (contaFallback) {
+            contaId = contaFallback.CODIGO;
+        }
+    }
+
     for (const item of itens) {
         try {
             const bankId = item.bankId;
             if (!bankId) continue;
 
-            // 1. Verificar se a linha do extrato bancário já está conciliada
+            // 1. Verificar se a linha do extrato bancário existe
             const [linha] = await db_publico.query(`
-                SELECT CODIGO, CONCILIADO, MV_CONTA_ID, PAGAR_ID, TIPO 
+                SELECT CODIGO, CONCILIADO, MV_CONTA_ID, PAGAR_ID, TIPO, DATA, VALOR, DESCRICAO, NUMERO_DOCUMENTO 
                 FROM ${schemas.publico}.cad_extratobanco_linhas 
                 WHERE CODIGO = :bankId
             `, {
@@ -991,14 +1196,33 @@ async function conciliarLoteOfx({ extratoId, itens, dataConciliacao, userId }) {
                 continue;
             }
 
-            if (linha.CONCILIADO === 'S') {
-                ignoradosJaConciliados++;
-                continue;
-            }
-
             const titleId = item.titleId || linha.PAGAR_ID;
             const tipoTitulo = (item.tipoTitulo || '').toLowerCase();
             const isCreditoExtrato = (linha.TIPO || '').toUpperCase() === 'C';
+            const tipoFinal = tipoTitulo || (isCreditoExtrato ? 'receber' : 'pagar');
+
+            // 2. Se a linha já estiver marcada como conciliada E o financeiro já tiver mv_conta conciliada, ignorar
+            if (linha.CONCILIADO === 'S') {
+                let jaConciliadoFinanceiro = false;
+                if (titleId) {
+                    const pagarReceb = (tipoFinal === 'receber' ? 'R' : 'P');
+                    const [checkMv] = await db_financeiro.query(`
+                        SELECT 1 FROM ${schemas.financeiro}.contas_mvtos CTM 
+                        INNER JOIN ${schemas.financeiro}.mv_conta MC ON MC.CODIGO = CTM.MVTO_CONTA 
+                        WHERE CTM.CT_PAGAR_RECEB = :titleId AND CTM.PAGAR_RECEB = :pagarReceb AND MC.CONCILIADO = 'S'
+                        LIMIT 1
+                    `, {
+                        type: QueryTypes.SELECT,
+                        replacements: { titleId, pagarReceb }
+                    });
+                    if (checkMv) jaConciliadoFinanceiro = true;
+                }
+
+                if (jaConciliadoFinanceiro) {
+                    ignoradosJaConciliados++;
+                    continue;
+                }
+            }
 
             // Validação estrita: crédito só concilia com receber, débito só concilia com pagar
             if (tipoTitulo) {
@@ -1023,100 +1247,56 @@ async function conciliarLoteOfx({ extratoId, itens, dataConciliacao, userId }) {
                 }
             }
 
-            // 2. Se houver título associado, verificar se no sistema financeiro ele já está conciliado
-            if (titleId) {
-                let jaConciliadoSis = false;
-                if (tipoTitulo === 'pagar') {
-                    const [checkPagar] = await db_financeiro.query(`
-                        SELECT 1 FROM ${schemas.financeiro}.contas_mvtos CTM 
-                        INNER JOIN ${schemas.financeiro}.mv_conta MC ON MC.CODIGO = CTM.MVTO_CONTA 
-                        WHERE CTM.CT_PAGAR_RECEB = :titleId AND CTM.PAGAR_RECEB = 'P' AND MC.CONCILIADO = 'S'
-                        LIMIT 1
-                    `, {
-                        type: QueryTypes.SELECT,
-                        replacements: { titleId }
-                    });
-                    if (checkPagar) jaConciliadoSis = true;
-                } else if (tipoTitulo === 'receber') {
-                    const [checkReceb] = await db_financeiro.query(`
-                        SELECT 1 FROM ${schemas.financeiro}.contas_mvtos CTM 
-                        INNER JOIN ${schemas.financeiro}.mv_conta MC ON MC.CODIGO = CTM.MVTO_CONTA 
-                        WHERE CTM.CT_PAGAR_RECEB = :titleId AND CTM.PAGAR_RECEB = 'R' AND MC.CONCILIADO = 'S'
-                        LIMIT 1
-                    `, {
-                        type: QueryTypes.SELECT,
-                        replacements: { titleId }
-                    });
-                    if (checkReceb) jaConciliadoSis = true;
-                }
+            let lastMvContaId = linha.MV_CONTA_ID || null;
 
-                if (jaConciliadoSis) {
-                    ignoradosJaConciliados++;
-                    continue;
-                }
-
-                // 3. Atualizar movimentação financeira (mv_conta) se vinculada
-                if (tipoTitulo === 'pagar') {
-                    await db_financeiro.query(`
-                        UPDATE ${schemas.financeiro}.mv_conta MC
-                        INNER JOIN ${schemas.financeiro}.contas_mvtos CTM ON CTM.MVTO_CONTA = MC.CODIGO
-                        SET MC.CONCILIADO = 'S',
-                            MC.DATA_CONCILIACAO = :dataFmt
-                        WHERE CTM.CT_PAGAR_RECEB = :titleId 
-                          AND CTM.PAGAR_RECEB = 'P'
-                          AND (MC.CONCILIADO != 'S' OR MC.CONCILIADO IS NULL)
-                    `, {
-                        type: QueryTypes.UPDATE,
-                        replacements: { titleId, dataFmt }
-                    });
-                } else if (tipoTitulo === 'receber') {
-                    await db_financeiro.query(`
-                        UPDATE ${schemas.financeiro}.mv_conta MC
-                        INNER JOIN ${schemas.financeiro}.contas_mvtos CTM ON CTM.MVTO_CONTA = MC.CODIGO
-                        SET MC.CONCILIADO = 'S',
-                            MC.DATA_CONCILIACAO = :dataFmt
-                        WHERE CTM.CT_PAGAR_RECEB = :titleId 
-                          AND CTM.PAGAR_RECEB = 'R'
-                          AND (MC.CONCILIADO != 'S' OR MC.CONCILIADO IS NULL)
-                    `, {
-                        type: QueryTypes.UPDATE,
-                        replacements: { titleId, dataFmt }
-                    });
-                }
-            }
-
-            // 4. Se for múltiplo (vários títulos associados)
+            // 3. Processar títulos (múltiplo ou individual) com criação/atualização de mv_conta, contas_mvtos e baixa
             if (item.multi && Array.isArray(item.titleList) && item.titleList.length > 0) {
                 for (const subTitle of item.titleList) {
                     const subId = subTitle.id || subTitle.CODIGO;
-                    const subTipo = (subTitle.type || subTitle.tipo || '').toLowerCase();
-                    if (subId && (subTipo === 'pagar' || subTipo === 'receber')) {
-                        const pagarReceb = subTipo === 'pagar' ? 'P' : 'R';
-                        await db_financeiro.query(`
-                            UPDATE ${schemas.financeiro}.mv_conta MC
-                            INNER JOIN ${schemas.financeiro}.contas_mvtos CTM ON CTM.MVTO_CONTA = MC.CODIGO
-                            SET MC.CONCILIADO = 'S',
-                                MC.DATA_CONCILIACAO = :dataFmt
-                            WHERE CTM.CT_PAGAR_RECEB = :subId 
-                              AND CTM.PAGAR_RECEB = :pagarReceb
-                              AND (MC.CONCILIADO != 'S' OR MC.CONCILIADO IS NULL)
-                        `, {
-                            type: QueryTypes.UPDATE,
-                            replacements: { subId, pagarReceb, dataFmt }
+                    const subTipo = (subTitle.type || subTitle.tipo || subTitle.TIPO_TITULO || (isCreditoExtrato ? 'receber' : 'pagar')).toLowerCase();
+                    const subValor = subTitle.amount || subTitle.VALOR || subTitle.valor;
+                    if (subId) {
+                        const subMvId = await conciliarEBaixarTitulo({
+                            titleId: subId,
+                            tipoTitulo: subTipo,
+                            valorExtrato: subValor,
+                            dataMvto: linha.DATA,
+                            dataConciliacao: dataFmt,
+                            contaId,
+                            historicoExtrato: linha.DESCRICAO,
+                            schemas
                         });
+                        if (subMvId) lastMvContaId = subMvId;
                     }
                 }
+            } else if (titleId) {
+                const mvId = await conciliarEBaixarTitulo({
+                    titleId,
+                    tipoTitulo: tipoFinal,
+                    valorExtrato: Math.abs(parseFloat(linha.VALOR || item.amount || 0)),
+                    dataMvto: linha.DATA,
+                    dataConciliacao: dataFmt,
+                    contaId,
+                    historicoExtrato: linha.DESCRICAO,
+                    schemas
+                });
+                if (mvId) lastMvContaId = mvId;
             }
 
-            // 5. Marcar a linha do extrato como conciliada
+            // 4. Marcar a linha do extrato como conciliada e vincular IDs
             await db_publico.query(`
                 UPDATE ${schemas.publico}.cad_extratobanco_linhas 
                 SET CONCILIADO = 'S',
-                    PAGAR_ID = COALESCE(:titleId, PAGAR_ID)
+                    PAGAR_ID = COALESCE(:titleId, PAGAR_ID),
+                    MV_CONTA_ID = COALESCE(:mvContaId, MV_CONTA_ID)
                 WHERE CODIGO = :bankId
             `, {
                 type: QueryTypes.UPDATE,
-                replacements: { bankId, titleId: titleId || null }
+                replacements: {
+                    bankId,
+                    titleId: titleId || null,
+                    mvContaId: lastMvContaId || null
+                }
             });
 
             conciliados++;
@@ -1126,7 +1306,7 @@ async function conciliarLoteOfx({ extratoId, itens, dataConciliacao, userId }) {
         }
     }
 
-    // 6. Verificar se todas as linhas do extrato foram conciliadas
+    // 5. Verificar se todas as linhas do extrato foram conciliadas
     if (extratoId) {
         try {
             const [checkExtrato] = await db_publico.query(`
