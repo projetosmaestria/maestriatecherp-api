@@ -272,6 +272,14 @@ module.exports.listarPendentes = async function (params) {
             }
         }
 
+        if (params && (params.data_cadastro || params.data)) {
+            const dataFiltro = String(params.data_cadastro || params.data).trim();
+            if (dataFiltro) {
+                whereClause += " AND DATE(p.DATA_CADASTRO) = :data_cadastro";
+                replacements.data_cadastro = dataFiltro;
+            }
+        }
+
         if (params && params.vendedor_codigo) {
             whereClause += " AND COALESCE(v.CODIGO, p.VENDEDOR) = :vendedor_codigo";
             replacements.vendedor_codigo = parseInt(params.vendedor_codigo, 10);
@@ -295,6 +303,7 @@ module.exports.listarPendentes = async function (params) {
                 MAX(COALESCE(m.NOTA_ID, 0)) AS nota_id,
                 p.ID_INTERNA AS id_interna,
                 p.DATA_CADASTRO AS data_pedido,
+                p.DATA_CADASTRO AS data_cadastro,
                 p.SITUACAO AS pedido_situacao,
                 c.CODIGO AS cliente_codigo,
                 c.NOME AS cliente_nome,
