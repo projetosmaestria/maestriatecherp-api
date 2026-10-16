@@ -82,6 +82,13 @@ router.post('/ofx/conciliar_lote', verificarjwt, (req, res) => {
     conciliacoes.conciliarLoteOfx(req, res);
 });
 
+router.post('/ofx/desvincular', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Registra a desvinculação entre lançamento bancário do OFX e título do sistema para que não voltem a ser vinculados automaticamente.` */
+    conciliacoes.desvincularOfx(req, res);
+});
+
 router.get('/ofx/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

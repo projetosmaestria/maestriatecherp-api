@@ -685,3 +685,35 @@ module.exports.conciliarLoteOfx = async function (req, res) {
         });
     }
 };
+
+/**
+ * Registra a desvinculação entre lançamentos OFX e títulos
+ */
+module.exports.desvincularOfx = async function (req, res) {
+    try {
+        const { extrato_id, bankId, idRegistro, titleId, tipoTitulo, titleList, bankList, itens } = req.body;
+
+        const resultado = await conciliacaoOfxService.desvincularOfx({
+            extratoId: extrato_id,
+            bankId,
+            idRegistro,
+            titleId,
+            tipoTitulo,
+            titleList,
+            bankList,
+            itens
+        });
+
+        return res.json({
+            success: true,
+            ...resultado
+        });
+    } catch (error) {
+        console.error("Erro ao desvincular lançamento OFX:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Erro ao desvincular lançamento OFX",
+            error: error.message
+        });
+    }
+};

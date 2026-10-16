@@ -464,6 +464,52 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
     const usedTitlesPagar = new Set();
     const usedTitlesReceber = new Set();
 
+    // 0. Carregar bloqueios de desvinculação prévia realizados pelo usuário
+    let desvinculados = [];
+    try {
+        desvinculados = await db_publico.query(`
+            SELECT LINHA_ID, ID_REGISTRO, TITULO_ID, TIPO_TITULO 
+            FROM ${schemas.publico}.cad_extratobanco_desvinculados
+        `, { type: QueryTypes.SELECT });
+    } catch (errDesv) {
+        await db_publico.query(`
+            CREATE TABLE IF NOT EXISTS ${schemas.publico}.cad_extratobanco_desvinculados (
+                CODIGO INT AUTO_INCREMENT PRIMARY KEY,
+                CAD_EXTRATOBANCO_ID INT NULL,
+                LINHA_ID INT NULL,
+                ID_REGISTRO VARCHAR(100) NULL,
+                TITULO_ID INT NOT NULL,
+                TIPO_TITULO VARCHAR(20) NOT NULL,
+                DATA_DESVINCULO DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_linha_titulo (LINHA_ID, TITULO_ID, TIPO_TITULO),
+                INDEX idx_fitid_titulo (ID_REGISTRO, TITULO_ID, TIPO_TITULO)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;
+        `);
+    }
+
+    const desvinculadosSet = new Set();
+    for (const d of desvinculados) {
+        const tipoTit = (d.TIPO_TITULO || '').toLowerCase();
+        if (d.LINHA_ID) {
+            desvinculadosSet.add(`linha_${d.LINHA_ID}_${tipoTit}_${d.TITULO_ID}`);
+        }
+        if (d.ID_REGISTRO) {
+            desvinculadosSet.add(`fitid_${String(d.ID_REGISTRO).trim()}_${tipoTit}_${d.TITULO_ID}`);
+        }
+    }
+
+    const foiDesvinculado = (linhaItem, titItem) => {
+        const titTipo = (titItem.TIPO_TITULO || (linhaItem.TIPO === 'C' ? 'receber' : 'pagar')).toLowerCase();
+        const titId = titItem.CODIGO;
+        if (linhaItem.CODIGO && desvinculadosSet.has(`linha_${linhaItem.CODIGO}_${titTipo}_${titId}`)) {
+            return true;
+        }
+        if (linhaItem.ID_REGISTRO && desvinculadosSet.has(`fitid_${String(linhaItem.ID_REGISTRO).trim()}_${titTipo}_${titId}`)) {
+            return true;
+        }
+        return false;
+    };
+
     const matched = [];
     const partial = [];
     const unmatched = [];
@@ -490,6 +536,7 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
 
         for (const titulo of listaTitulos) {
             if (usedTitles.has(titulo.CODIGO)) continue;
+            if (foiDesvinculado(linha, titulo)) continue;
 
             const valorTitulo = parseFloat(titulo.VALOR);
             const centavosBanco = Math.round(valorBanco * 100);
@@ -524,7 +571,7 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
         // Se a linha do extrato já possui um título associado (PAGAR_ID previamente gravado)
         if (linha.PAGAR_ID && Number(linha.PAGAR_ID) > 0) {
             const titPreviamenteVinculado = listaTitulos.find(t => t.CODIGO == linha.PAGAR_ID);
-            if (titPreviamenteVinculado) {
+            if (titPreviamenteVinculado && !foiDesvinculado(linha, titPreviamenteVinculado)) {
                 matchExato = titPreviamenteVinculado;
             }
         }
@@ -586,6 +633,7 @@ async function executarComparacaoTitulos(extratoId, linhas, dataInicio, dataFina
         const candidatosDivergentes = [];
         for (const titulo of listaTitulos) {
             if (usedTitles.has(titulo.CODIGO)) continue;
+            if (foiDesvinculado(linha, titulo)) continue;
 
             const titDocNorm = normalizar(titulo.DOCUMENTO);
             const titPessoaNorm = normalizar(titulo.PESSOA);
@@ -1299,6 +1347,18 @@ async function conciliarLoteOfx({ extratoId, itens, dataConciliacao, userId }) {
                 }
             });
 
+            // Se o usuário vinculou e conciliou, remove eventual registro anterior de desvinculação
+            if (titleId) {
+                await db_publico.query(`
+                    DELETE FROM ${schemas.publico}.cad_extratobanco_desvinculados 
+                    WHERE (LINHA_ID = :bankId OR (ID_REGISTRO = :fitid AND :fitid IS NOT NULL)) 
+                      AND TITULO_ID = :titleId
+                `, {
+                    type: QueryTypes.DELETE,
+                    replacements: { bankId, fitid: linha.ID_REGISTRO || null, titleId }
+                }).catch(() => {});
+            }
+
             conciliados++;
         } catch (err) {
             console.error(`Erro ao conciliar item ${item.bankId}:`, err);
@@ -1342,6 +1402,177 @@ async function conciliarLoteOfx({ extratoId, itens, dataConciliacao, userId }) {
     };
 }
 
+/**
+ * Registra a desvinculação permanente entre um ou mais lançamentos do extrato OFX e títulos do sistema.
+ * Impede que a rotina de cruzamento volte a ligar os mesmos registros automaticamente.
+ */
+async function desvincularOfx({ extratoId, bankId, idRegistro, titleId, tipoTitulo, titleList, bankList, itens }) {
+    const schemas = getSchemas();
+
+    await db_publico.query(`
+        CREATE TABLE IF NOT EXISTS ${schemas.publico}.cad_extratobanco_desvinculados (
+            CODIGO INT AUTO_INCREMENT PRIMARY KEY,
+            CAD_EXTRATOBANCO_ID INT NULL,
+            LINHA_ID INT NULL,
+            ID_REGISTRO VARCHAR(100) NULL,
+            TITULO_ID INT NOT NULL,
+            TIPO_TITULO VARCHAR(20) NOT NULL,
+            DATA_DESVINCULO DATETIME DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_linha_titulo (LINHA_ID, TITULO_ID, TIPO_TITULO),
+            INDEX idx_fitid_titulo (ID_REGISTRO, TITULO_ID, TIPO_TITULO)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;
+    `);
+
+    const pares = [];
+
+    if (Array.isArray(itens) && itens.length > 0) {
+        itens.forEach(it => {
+            pares.push({
+                extratoId: it.extratoId || extratoId,
+                bankId: it.bankId,
+                idRegistro: it.idRegistro,
+                titleId: it.titleId,
+                tipoTitulo: it.tipoTitulo
+            });
+        });
+    } else if (Array.isArray(bankList) && bankList.length > 0) {
+        bankList.forEach(b => {
+            pares.push({
+                extratoId,
+                bankId: b.bankId,
+                idRegistro: b.idRegistro,
+                titleId,
+                tipoTitulo
+            });
+        });
+    } else if (Array.isArray(titleList) && titleList.length > 0) {
+        titleList.forEach(t => {
+            pares.push({
+                extratoId,
+                bankId,
+                idRegistro,
+                titleId: t.id || t.CODIGO,
+                tipoTitulo: t.type || t.tipo || t.TIPO_TITULO || tipoTitulo
+            });
+        });
+    } else if (bankId) {
+        pares.push({
+            extratoId,
+            bankId,
+            idRegistro,
+            titleId,
+            tipoTitulo
+        });
+    }
+
+    let desvinculadosCount = 0;
+
+    for (const par of pares) {
+        let { bankId: bId, idRegistro: fitid, titleId: tId, tipoTitulo: tTipo, extratoId: extId } = par;
+
+        // Se titleId não foi informado pelo frontend, tenta resgatar em cad_extratobanco_linhas
+        if (!tId && bId) {
+            const [linha] = await db_publico.query(`
+                SELECT PAGAR_ID, ID_REGISTRO, CAD_EXTRATOBANCO_ID, TIPO 
+                FROM ${schemas.publico}.cad_extratobanco_linhas 
+                WHERE CODIGO = :bId
+            `, {
+                type: QueryTypes.SELECT,
+                replacements: { bId }
+            });
+
+            if (linha && linha.PAGAR_ID && Number(linha.PAGAR_ID) > 0) {
+                tId = linha.PAGAR_ID;
+                if (!fitid) fitid = linha.ID_REGISTRO;
+                if (!extId) extId = linha.CAD_EXTRATOBANCO_ID;
+                if (!tTipo) tTipo = linha.TIPO === 'C' ? 'receber' : 'pagar';
+            }
+        }
+
+        if (!fitid && bId) {
+            const [linha] = await db_publico.query(`
+                SELECT ID_REGISTRO, CAD_EXTRATOBANCO_ID, TIPO 
+                FROM ${schemas.publico}.cad_extratobanco_linhas 
+                WHERE CODIGO = :bId
+            `, {
+                type: QueryTypes.SELECT,
+                replacements: { bId }
+            });
+            if (linha) {
+                fitid = linha.ID_REGISTRO;
+                if (!extId) extId = linha.CAD_EXTRATOBANCO_ID;
+                if (!tTipo) tTipo = linha.TIPO === 'C' ? 'receber' : 'pagar';
+            }
+        }
+
+        if (tId) {
+            tTipo = (tTipo || 'receber').toLowerCase();
+
+            const [existe] = await db_publico.query(`
+                SELECT CODIGO 
+                FROM ${schemas.publico}.cad_extratobanco_desvinculados 
+                WHERE (LINHA_ID = :bId OR (ID_REGISTRO = :fitid AND :fitid IS NOT NULL)) 
+                  AND TITULO_ID = :tId 
+                  AND TIPO_TITULO = :tTipo
+                LIMIT 1
+            `, {
+                type: QueryTypes.SELECT,
+                replacements: { bId: bId || 0, fitid: fitid || null, tId, tTipo }
+            });
+
+            if (!existe) {
+                await db_publico.query(`
+                    INSERT INTO ${schemas.publico}.cad_extratobanco_desvinculados 
+                    (CAD_EXTRATOBANCO_ID, LINHA_ID, ID_REGISTRO, TITULO_ID, TIPO_TITULO, DATA_DESVINCULO) 
+                    VALUES (:extId, :bId, :fitid, :tId, :tTipo, NOW())
+                `, {
+                    type: QueryTypes.INSERT,
+                    replacements: { extId: extId || null, bId: bId || null, fitid: fitid || null, tId, tTipo }
+                });
+            }
+            desvinculadosCount++;
+        }
+
+        // Limpa o vínculo e status em cad_extratobanco_linhas
+        if (bId) {
+            const [linhaAtual] = await db_publico.query(`
+                SELECT MV_CONTA_ID FROM ${schemas.publico}.cad_extratobanco_linhas WHERE CODIGO = :bId
+            `, {
+                type: QueryTypes.SELECT,
+                replacements: { bId }
+            });
+
+            if (linhaAtual && linhaAtual.MV_CONTA_ID) {
+                await db_financeiro.query(`
+                    UPDATE ${schemas.financeiro}.mv_conta 
+                    SET CONCILIADO = 'N', DATA_CONCILIACAO = '0000-00-00' 
+                    WHERE CODIGO = :mvId
+                `, {
+                    type: QueryTypes.UPDATE,
+                    replacements: { mvId: linhaAtual.MV_CONTA_ID }
+                }).catch(() => {});
+            }
+
+            await db_publico.query(`
+                UPDATE ${schemas.publico}.cad_extratobanco_linhas 
+                SET PAGAR_ID = 0,
+                    CONCILIADO = 'N',
+                    MV_CONTA_ID = NULL
+                WHERE CODIGO = :bId
+            `, {
+                type: QueryTypes.UPDATE,
+                replacements: { bId }
+            });
+        }
+    }
+
+    return {
+        success: true,
+        desvinculados: desvinculadosCount,
+        message: 'Lançamento desvinculado com sucesso e registrado para não vincular automaticamente.'
+    };
+}
+
 module.exports = {
     parseOfx,
     garantirTiposETextos,
@@ -1350,5 +1581,6 @@ module.exports = {
     obterExtratoEComparar,
     listarExtratosOfx,
     buscarTitulosAbertos,
-    conciliarLoteOfx
+    conciliarLoteOfx,
+    desvincularOfx
 };
