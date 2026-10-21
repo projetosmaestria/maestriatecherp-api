@@ -493,6 +493,22 @@ module.exports.list = async function(params) {
 		where.push({ [Op.and]: { caminho_fotos: params.caminho_fotos }});
 	}
 
+	if (typeof params.prioridade !== 'undefined' && params.prioridade !== '' && params.prioridade !== 'todos') {
+		if (params.prioridade === 'sem_prioridade') {
+			where.push({
+				[Op.or]: [
+					{ prioridade: null },
+					{ prioridade: { [Op.notIn]: [0, 1, 2] } }
+				]
+			});
+		} else {
+			let prioNum = parseInt(params.prioridade, 10);
+			if (!isNaN(prioNum)) {
+				where.push({ prioridade: prioNum });
+			}
+		}
+	}
+
 	//begin regras para dashboard tecnico
 	if (typeof params.tecnico_orcamento !== 'undefined' && params.tecnico_orcamento != '' && typeof params.tecnico_execucao == 'undefined' && params.tecnico_execucao == '') {
 		let tec = params.tecnico_orcamento.split(',')
