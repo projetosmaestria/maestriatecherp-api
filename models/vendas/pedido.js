@@ -26,6 +26,12 @@ const Pedido = database.define('cad_orca', {
         default: 0,
         field: 'COD_PROD_OS',
     },
+    prioridade: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        defaultValue: 2,
+        field: 'PRIORIDADE',
+    },
     cliente_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
