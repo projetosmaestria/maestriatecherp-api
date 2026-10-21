@@ -887,7 +887,7 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
             nomenclatura_caixa: 'Caixa'
         };
 
-        // 3. Busca itens do pedido com endereçamento e código de barras
+        // 3. Busca itens do pedido com endereçamento, código de barras e detalhes cadastrais completos
         const sql = `
             SELECT 
                 po.CODIGO AS pro_orca_id,
@@ -900,12 +900,23 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
                 cp.DESCRICAO AS produto_descricao,
                 cp.NUM_FABRICANTE AS num_fabricante,
                 cp.NUM_ORIGINAL AS num_original,
+                cp.NUM_ORIGINAL AS identificacao_1,
                 cp.OUTRO_COD AS outro_cod,
+                cp.OUTRO_COD AS identificacao_2,
+                cpg.NOME AS grupo_nome,
+                sg.DESCRICAO AS subgrupo_nome,
+                pm.DESCRICAO AS marca_nome,
+                COALESCE(mp.DESCRICAO, cm.DESCRICAO, '') AS modelo_nome,
                 up.CODIGO_BARRAS AS codigo_barras,
                 e.nome AS enderecamento_nome,
                 e.codigo AS enderecamento_codigo
             FROM pro_orca po
             INNER JOIN ${dbPublico}.cad_prod cp ON cp.CODIGO = po.PRODUTO
+            LEFT JOIN ${dbPublico}.cad_pgru cpg ON cpg.CODIGO = cp.GRUPO
+            LEFT JOIN ${dbPublico}.subgrupos sg ON sg.CODIGO = cp.SUBGRUPO
+            LEFT JOIN ${dbPublico}.cad_pmar pm ON pm.CODIGO = cp.MARCA
+            LEFT JOIN ${dbPublico}.modelo_produto mp ON mp.ID = cp.ID_MODELO
+            LEFT JOIN ${dbPublico}.cad_mode cm ON cm.CODIGO = cp.ID_MODELO
             LEFT JOIN ${dbPublico}.unid_prod up ON up.PRODUTO = po.PRODUTO AND (up.PADR_SAI = 'S' OR up.PADR_ENT = 'S')
             LEFT JOIN vinculo_prod_enderecamento vpe ON vpe.produto_id = po.PRODUTO
             LEFT JOIN enderecamento e ON e.codigo = vpe.enderecamento_id AND e.ativo = 1
@@ -1298,7 +1309,7 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
             orcamento_id: orcamentoId,
             itens_separados: itensSeparados.length,
             itens_pendentes: itensFaltando.length,
-            message: "Separação encerrada com sucesso no aplicativo."
+            message: "Caixa enviado para aguardando liberação"
         };
     } catch (erro) {
         await t.rollback();

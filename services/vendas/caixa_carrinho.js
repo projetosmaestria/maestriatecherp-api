@@ -3,6 +3,7 @@ const CaixaCarrinho = require('../../models/vendas/caixa_carrinho');
 const CaixaCarrinhoHistorico = require('../../models/vendas/caixa_carrinho_historico');
 const Colaborador = require('../../models/vendas/colaborador');
 const Pedido = require('../../models/vendas/pedido');
+const MovimentoProOrca = require('../../models/vendas/movimento_pro_orca');
 const database = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 
@@ -14,6 +15,97 @@ function normalizarSituacao(sit) {
     if (s === 'MANUTENCAO' || s === 'M') return 'M';
     if (s === 'AGUARDANDO_CONFERENCIA' || s === 'AC') return 'AC';
     return s;
+}
+
+async function enriquecerDadosCaixa(caixaInstance) {
+    if (!caixaInstance) return null;
+    const dados = typeof caixaInstance.toJSON === 'function' ? caixaInstance.toJSON() : { ...caixaInstance };
+
+    // 1. Dados do colaborador vinculado
+    if (dados.usuario_atual_id && dados.usuario_atual_id > 0) {
+        try {
+            const usuario = await Colaborador.findOne({
+                where: { codigo: dados.usuario_atual_id },
+                attributes: ['codigo', 'nome', 'apelido']
+            });
+            dados.usuario_atual = usuario ? usuario.dataValues : null;
+        } catch (_) {
+            dados.usuario_atual = null;
+        }
+    } else {
+        dados.usuario_atual = null;
+    }
+
+    // 2. Dados do pedido vinculado (direto no caixa ou no último movimento em aberto/aguardando liberação)
+    let pedidoId = dados.pedido_atual_id;
+    let ultimoMovimento = null;
+    try {
+        ultimoMovimento = await MovimentoProOrca.findOne({
+            where: {
+                caixa_id: dados.id,
+                situacao: { [Op.in]: ['A', 'AL'] }
+            },
+            order: [['id', 'DESC']]
+        });
+        if (!pedidoId && ultimoMovimento && ultimoMovimento.orcamento_id) {
+            pedidoId = ultimoMovimento.orcamento_id;
+        }
+    } catch (_) {}
+
+    if (pedidoId && pedidoId > 0) {
+        dados.pedido_id = pedidoId;
+        try {
+            const ped = await Pedido.findOne({
+                where: { codigo: pedidoId },
+                attributes: ['codigo', 'id_interna', 'cliente']
+            });
+            dados.pedido = ped ? ped.dataValues : { codigo: pedidoId };
+        } catch (_) {
+            dados.pedido = { codigo: pedidoId };
+        }
+    } else {
+        dados.pedido = null;
+    }
+
+    // Se usuário não estava no caixa mas estava no último movimento
+    if (!dados.usuario_atual && ultimoMovimento && ultimoMovimento.separacao_usuario_id) {
+        try {
+            const usuarioMov = await Colaborador.findOne({
+                where: { codigo: ultimoMovimento.separacao_usuario_id },
+                attributes: ['codigo', 'nome', 'apelido']
+            });
+            if (usuarioMov) {
+                dados.usuario_atual = usuarioMov.dataValues;
+            }
+        } catch (_) {}
+    }
+
+    // 3. Identifica a fase do carrinho
+    const sitNorm = normalizarSituacao(dados.situacao);
+    const emConferenciaLiberacao = sitNorm === 'AC' || (ultimoMovimento && ['A', 'AL'].includes(ultimoMovimento.situacao));
+    
+    let faseDescricao = 'Livre';
+    if (emConferenciaLiberacao) {
+        faseDescricao = 'Aguardando conferência e liberação';
+    } else if (sitNorm === 'U') {
+        faseDescricao = 'Em separação';
+    } else if (sitNorm === 'M') {
+        faseDescricao = 'Em manutenção';
+    }
+
+    // 4. Determina se o carrinho está ocupado ou livre
+    const estaOcupado = emConferenciaLiberacao ||
+                        sitNorm === 'U' ||
+                        (dados.usuario_atual != null) ||
+                        (dados.pedido != null) ||
+                        (dados.pedido_atual_id != null && dados.pedido_atual_id > 0);
+
+    dados.esta_ocupado = estaOcupado;
+    dados.fase_conferencia_liberacao = emConferenciaLiberacao;
+    dados.fase = faseDescricao;
+    dados.status_ocupacao = estaOcupado ? "Carrinho Ocupado" : "Carrinho livre";
+
+    return dados;
 }
 
 module.exports.listar = async function (params) {
@@ -103,16 +195,7 @@ module.exports.obterPorId = async function (id) {
             throw new Error("Caixa/carrinho não encontrado.");
         }
 
-        const dados = caixa.toJSON();
-        if (dados.usuario_atual_id && dados.usuario_atual_id > 0) {
-            const usuario = await Colaborador.findOne({
-                where: { codigo: dados.usuario_atual_id },
-                attributes: ['codigo', 'nome', 'apelido']
-            });
-            dados.usuario_atual = usuario ? usuario.dataValues : null;
-        }
-
-        return dados;
+        return await enriquecerDadosCaixa(caixa);
     } catch (erro) {
         console.error("Erro ao obter caixa por ID:", erro);
         throw erro;
@@ -139,16 +222,7 @@ module.exports.buscarPorCodigo = async function (codigo, empresaId) {
             throw new Error(`Caixa/carrinho com código '${cod}' não foi encontrado ou está inativo.`);
         }
 
-        const dados = caixa.toJSON();
-        if (dados.usuario_atual_id && dados.usuario_atual_id > 0) {
-            const usuario = await Colaborador.findOne({
-                where: { codigo: dados.usuario_atual_id },
-                attributes: ['codigo', 'nome', 'apelido']
-            });
-            dados.usuario_atual = usuario ? usuario.dataValues : null;
-        }
-
-        return dados;
+        return await enriquecerDadosCaixa(caixa);
     } catch (erro) {
         console.error("Erro ao buscar caixa por código:", erro);
         throw erro;

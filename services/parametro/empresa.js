@@ -22,6 +22,9 @@ module.exports.list = async function(params) {
 			where_empresas.include = { model: UsuarioFilial, as: 'usuario_filial', where: { id_usuario: params.userId } };
 			where_empresas.order.unshift([{ model: UsuarioFilial, as: 'usuario_filial' }, 'prioridade', 'ASC']);
 			where_empresas.subQuery = false;
+		} else {
+			where_empresas.include = { model: UsuarioFilial, as: 'usuario_filial', where: { id_usuario: params.userId }, required: false };
+			where_empresas.subQuery = false;
 		}
 
 		let total = await Empresa.count({ where });
