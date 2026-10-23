@@ -145,3 +145,18 @@ SET @preparedStatement = (SELECT IF(
 PREPARE alterIfNotExists FROM @preparedStatement;
 EXECUTE alterIfNotExists;
 DEALLOCATE PREPARE alterIfNotExists;
+
+-- 5. Parâmetros de Status do Aplicativo (Início, Fim e Grid de Exibição)
+ALTER TABLE `empresa_parametros` 
+  ADD COLUMN IF NOT EXISTS `status_iniciar_separacao` INT NULL AFTER `nomenclatura_caixa`,
+  ADD COLUMN IF NOT EXISTS `status_finalizar_separacao` INT NULL AFTER `status_iniciar_separacao`;
+
+CREATE TABLE IF NOT EXISTS `empresa_param_status_separacao` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `empresa_id` INT NOT NULL,
+  `status_id` INT NOT NULL,
+  `data_cadastro` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_empresa_status` (`empresa_id`, `status_id`),
+  KEY `idx_empresa_id` (`empresa_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

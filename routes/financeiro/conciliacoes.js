@@ -96,4 +96,18 @@ router.get('/ofx/:id', verificarjwt, (req, res) => {
     conciliacoes.obterOfx(req, res);
 });
 
+router.post('/open_finance/sincronizar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Executa manualmente a sincronização de extratos bancários via Open Finance para as contas habilitadas.` */
+    conciliacoes.sincronizarOpenFinance(req, res);
+});
+
+router.get('/open_finance/contas', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Lista as contas bancárias habilitadas no Open Finance com a quantidade de lançamentos pendentes de cada uma e total acumulado.` */
+    conciliacoes.listarContasOpenFinance(req, res);
+});
+
 module.exports = router;

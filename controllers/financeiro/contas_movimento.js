@@ -181,6 +181,11 @@ module.exports.index = async function (req, res) {
             where.ativa = req.query.ativa;
         }
 
+        if (typeof req.query.open_finance !== "undefined" && req.query.open_finance !== "") {
+            const ofVal = req.query.open_finance;
+            where.open_finance = (ofVal === 'true' || ofVal === '1' || ofVal === 1 || ofVal === true);
+        }
+
         if (req.query.tipo_conta && req.query.tipo_conta !== "") {
             let tiposConta = req.query.tipo_conta;
             // Se for string, pode ser single value ou múltiplos separados por vírgula
@@ -413,4 +418,301 @@ module.exports.delete = async function (req, res) {
                 message: "Erro na remoção do(s) Contas Movimento(s) " + id,
             });
         });
+};
+
+// URL de Homologação da TecnoSpeed:
+const BASE_URL_OPENFINANCE = 'https://staging.pagamentobancario.com.br/api/v1';
+
+// URL de Produção da TecnoSpeed (comentado para homologação):
+// const BASE_URL_OPENFINANCE = 'https://api.pagamentobancario.com.br/api/v1';
+
+module.exports.openFinance = async function (req, res) {
+    try {
+        const id = helper.verificarDecodificarPk(req.params.id);
+
+        // Busca a conta de movimento
+        const conta = await contasMovimento.findOne({ where: { codigo: id } });
+        if (!conta) {
+            return res.status(404).json({ message: `Conta movimento ${id} não encontrada!` });
+        }
+
+        // Só pode ativar e cadastrar no Open Finance contas do tipo B
+        if (conta.tipo_conta !== 'B') {
+            return res.status(400).json({
+                message: "Apenas contas de movimento do tipo Bancária (B) podem ser habilitadas no Open Finance."
+            });
+        }
+
+        // Não permitir cadastrar conta que já esteja com open_finance = true
+        if (conta.open_finance === true || conta.open_finance === 1 || conta.open_finance === '1') {
+            return res.status(400).json({
+                message: "Esta conta já está Habilitada no Open Finance"
+            });
+        }
+
+        // Busca a empresa/filial vinculada à conta
+        const empresa = await Filial.findOne({ where: { codigo: conta.filial } });
+        if (!empresa) {
+            return res.status(404).json({ message: `Empresa da filial ${conta.filial} não encontrada!` });
+        }
+
+        // Tratamento dos dados para envio ao Open Finance
+        const cnpjLimpo = String(empresa.cnpj || '').replace(/\D/g, '');
+        const cepLimpo = String(empresa.cep || '').replace(/\D/g, '');
+
+        const headers = {
+            'cnpjsh': '15551588000149',
+            'tokensh': 'd0a7c35f9d7092c10da23f05c32bb36f',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36 Edg/155.0.0.0',
+            'Accept': 'application/json, text/plain, */*',
+            'Content-Type': 'application/json'
+        };
+
+        // Dados do Pagador (Payer)
+        const payerPayload = {
+            name: empresa.razao_social,
+            cpfCnpj: cnpjLimpo,
+            neighborhood: empresa.endereco || empresa.bairro || '',
+            addressNumber: String(empresa.numero || ''),
+            zipcode: cepLimpo,
+            state: empresa.estado || '',
+            city: empresa.cidade || '',
+            statementActived: true
+        };
+
+        // Envio do cadastro de Pagador
+        try {
+            const payerPostResponse = await fetch(`${BASE_URL_OPENFINANCE}/payer`, {
+                method: 'POST',
+                headers: headers,
+                body: JSON.stringify(payerPayload)
+            });
+
+            // Se o pagador já existe ou requer ativação via PUT
+            if (!payerPostResponse.ok) {
+                const putHeaders = {
+                    ...headers,
+                    'payercpfcnpj': cnpjLimpo
+                };
+
+                await fetch(`${BASE_URL_OPENFINANCE}/payer`, {
+                    method: 'PUT',
+                    headers: putHeaders,
+                    body: JSON.stringify({ statementActived: true })
+                });
+            }
+        } catch (errPayer) {
+            console.error("Erro na comunicação com o Pagador Open Finance:", errPayer);
+        }
+
+        // Tratamento dos dados da Conta
+        const bancoStr = String(conta.banco || '').trim();
+        const partesBanco = bancoStr.split('-');
+        let bankCode = partesBanco[0] ? partesBanco[0].trim() : '';
+        if (bankCode && bankCode.length < 3) {
+            bankCode = bankCode.padStart(3, '0');
+        }
+        const agencyDigit = partesBanco[1] ? partesBanco[1].trim() : '';
+        const agency = String(conta.agencia || '').trim();
+
+        const contaStr = String(conta.conta || '').trim();
+        const partesConta = contaStr.split('-');
+        const accountNumber = partesConta[0] ? partesConta[0].trim() : '';
+        const accountNumberDigit = partesConta[1] ? partesConta[1].trim() : '';
+
+        const accountHeaders = {
+            ...headers,
+            'payercpfcnpj': cnpjLimpo
+        };
+
+        const accountData = {
+            bankCode: bankCode,
+            agency: agency,
+            accountNumber: accountNumber,
+            convenioNumber: "22",
+            remessaSequential: 0,
+            statementActived: true
+        };
+
+        if (agencyDigit) {
+            accountData.agencyDigit = agencyDigit;
+        }
+        if (accountNumberDigit) {
+            accountData.accountNumberDigit = accountNumberDigit;
+            accountData.accountDac = accountNumberDigit;
+        }
+
+        const accountPayload = [accountData];
+
+        // Envio do cadastro da Conta (Account)
+        const accountResponse = await fetch(`${BASE_URL_OPENFINANCE}/account`, {
+            method: 'POST',
+            headers: accountHeaders,
+            body: JSON.stringify(accountPayload)
+        });
+
+        let accountResult = null;
+        const textResult = await accountResponse.text();
+        try {
+            accountResult = JSON.parse(textResult);
+        } catch (e) {
+            accountResult = null;
+        }
+
+        if (!accountResponse.ok) {
+            let errorMsg = "Erro ao cadastrar conta no Open Finance";
+            if (accountResult && Array.isArray(accountResult.errors) && accountResult.errors.length > 0) {
+                errorMsg = accountResult.errors.map(e => e.message).join("; ");
+            } else if (accountResult && (accountResult.message || accountResult.error)) {
+                errorMsg = accountResult.message || accountResult.error;
+            } else if (accountResponse.status === 403) {
+                errorMsg = "Acesso negado pelo servidor da TecnoSpeed (HTTP 403 Forbidden). O IP de saída deste ambiente precisa estar liberado na whitelist da TecnoSpeed ou verifique as credenciais da Software House.";
+            } else if (textResult && !textResult.trim().startsWith('<')) {
+                errorMsg = textResult;
+            }
+
+            return res.status(accountResponse.status || 400).json({
+                message: errorMsg,
+                details: accountResult || { status: accountResponse.status, statusText: accountResponse.statusText }
+            });
+        }
+
+        // Extração do link do Open Finance e identificadores
+        let openfinanceLink = "";
+        let accountHash = "";
+        let openfinanceId = "";
+        if (accountResult && Array.isArray(accountResult.accounts) && accountResult.accounts.length > 0) {
+            const acc = accountResult.accounts[0];
+            openfinanceLink = acc.openfinanceLink || "";
+            accountHash = acc.accountHash || "";
+            openfinanceId = acc.openfinanceId || "";
+        } else if (accountResult && accountResult.openfinanceLink) {
+            openfinanceLink = accountResult.openfinanceLink;
+            accountHash = accountResult.accountHash || "";
+            openfinanceId = accountResult.openfinanceId || "";
+        }
+
+        // Se o accountHash foi gerado, persiste na conta
+        if (accountHash) {
+            try {
+                await contasMovimento.update(
+                    { openfinance_hash: accountHash },
+                    { where: { codigo: id } }
+                );
+            } catch (eHash) {
+                console.error("Erro ao registrar openfinance_hash na conta:", eHash);
+            }
+        }
+
+        // Retorna o link do Open Finance gerado e o accountHash para validação posterior
+        return res.json({
+            success: true,
+            openfinanceLink: openfinanceLink,
+            accountHash: accountHash,
+            openfinanceId: openfinanceId,
+            account: accountResult.accounts ? accountResult.accounts[0] : null,
+            message: "Conta registrada no Open Finance. Prossiga com a conexão no conector."
+        });
+
+    } catch (error) {
+        console.error("Erro interno ao habilitar Open Finance:", error);
+        return res.status(500).json({
+            message: "Erro interno no servidor ao processar o Open Finance",
+            error: error.message
+        });
+    }
+};
+
+module.exports.confirmarOpenFinance = async function (req, res) {
+    try {
+        const id = helper.verificarDecodificarPk(req.params.id);
+        const { accountHash, openfinanceId: openfinanceIdBody } = req.body || {};
+
+        let openfinanceIdFinal = openfinanceIdBody || null;
+        let accountHashFinal = accountHash || null;
+
+        // Se accountHash não veio no payload, busca na conta previamente gravada
+        if (!accountHashFinal) {
+            const contaExistente = await contasMovimento.findOne({ where: { codigo: id } });
+            if (contaExistente && contaExistente.openfinance_hash) {
+                accountHashFinal = contaExistente.openfinance_hash;
+            }
+        }
+
+        // Se ainda não temos o openfinanceId recebido via payload/evento, consulta a TecnoSpeed via GET /account/:accountHash
+        if (!openfinanceIdFinal && accountHashFinal) {
+            const conta = await contasMovimento.findOne({ where: { codigo: id } });
+            if (!conta) {
+                return res.status(404).json({ message: `Conta movimento ${id} não encontrada!` });
+            }
+
+            const empresa = await Filial.findOne({ where: { codigo: conta.filial } });
+            const cnpjLimpo = empresa ? String(empresa.cnpj || '').replace(/\D/g, '') : '';
+
+            const headers = {
+                'cnpjsh': '15.551.588/0001-49',
+                'tokensh': 'd0a7c35f9d7092c10da23f05c32bb36f',
+                'payercpfcnpj': cnpjLimpo,
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36 Edg/155.0.0.0',
+                'Accept': 'application/json, text/plain, */*'
+            };
+
+            try {
+                const getAccountResponse = await fetch(`${BASE_URL_OPENFINANCE}/account/${accountHashFinal}`, {
+                    method: 'GET',
+                    headers: headers
+                });
+
+                if (getAccountResponse.ok) {
+                    const getData = await getAccountResponse.json();
+                    const accObj = getData.accounts || getData;
+                    if (accObj) {
+                        openfinanceIdFinal = accObj.openfinanceId || accObj.openFinanceId || null;
+                        if (!accountHashFinal && accObj.accountHash) {
+                            accountHashFinal = accObj.accountHash;
+                        }
+                    }
+                }
+            } catch (errGet) {
+                console.error("Erro ao consultar conta na TecnoSpeed:", errGet);
+            }
+        }
+
+        // Só pode mudar o campo OPEN_FINANCE = true se a habilitação for concluída e retornar openfinanceId
+        if (!openfinanceIdFinal) {
+            return res.status(400).json({
+                success: false,
+                message: "A habilitação do Open Finance não foi concluída. Necessário realizar todos os passos para habilitação."
+            });
+        }
+
+        // Atualiza a conta definindo OPEN_FINANCE = true, OPENFINANCE_HASH e OPENFINANCE_ID
+        const dadosAtualizacao = {
+            open_finance: true,
+            openfinance_id: openfinanceIdFinal
+        };
+
+        if (accountHashFinal) {
+            dadosAtualizacao.openfinance_hash = accountHashFinal;
+        }
+
+        await contasMovimento.update(
+            dadosAtualizacao,
+            { where: { codigo: id } }
+        );
+
+        return res.json({
+            success: true,
+            openfinanceId: openfinanceIdFinal,
+            accountHash: accountHashFinal,
+            message: "Conta habilitada no Open Finance com sucesso!"
+        });
+
+    } catch (error) {
+        console.error("Erro ao confirmar Open Finance:", error);
+        return res.status(500).json({
+            message: "Erro interno no servidor ao confirmar o Open Finance",
+            error: error.message
+        });
+    }
 };

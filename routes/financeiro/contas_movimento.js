@@ -61,4 +61,22 @@ router.delete('/:id', verificarjwt, async (req, res) => {
     contas_movimento.delete(req, res);
 });
 
+/* POST Open Finance Contas Movimento */
+router.post('/:id/open_finance', verificarjwt, (req, res) => {
+    contas_movimento.openFinance(req, res);
+});
+
+router.post('/open_finance/:id', verificarjwt, (req, res) => {
+    contas_movimento.openFinance(req, res);
+});
+
+/* POST Confirmar Open Finance Contas Movimento */
+router.post('/:id/confirmar_open_finance', verificarjwt, (req, res) => {
+    contas_movimento.confirmarOpenFinance(req, res);
+});
+
+router.post('/confirmar_open_finance/:id', verificarjwt, (req, res) => {
+    contas_movimento.confirmarOpenFinance(req, res);
+});
+
 module.exports = router;

@@ -39,6 +39,16 @@ const EmpresaParametros = database.define('empresa_parametros', {
         defaultValue: 'Caixa',
         field: 'nomenclatura_caixa'
     },
+    status_iniciar_separacao: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'status_iniciar_separacao'
+    },
+    status_finalizar_separacao: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'status_finalizar_separacao'
+    },
     data_cadastro: {
         type: Sequelize.DATE,
         allowNull: true,

@@ -480,6 +480,31 @@ module.exports.list = async function(params) {
 		where.push({
 			tipo: 3
 		});
+	} else if (params.tela === 'separacao') {
+		// Separação de pedidos no aplicativo mobile:
+		// Se a empresa possui status configurados no grid empresa_param_status_separacao, filtra apenas por eles
+		try {
+			const EmpresaParamStatusSeparacao = require('../../models/parametro/empresa_param_status_separacao');
+			let empresaFiltro = params.filial;
+			if (!empresaFiltro && params.user && params.user.filial) {
+				empresaFiltro = params.user.filial;
+			}
+			if (empresaFiltro) {
+				const idEmpresa = parseInt(helper.verificarDecodificarPk(empresaFiltro), 10);
+				if (!isNaN(idEmpresa) && idEmpresa > 0) {
+					const statusConfigurados = await EmpresaParamStatusSeparacao.findAll({
+						where: { empresa_id: idEmpresa },
+						attributes: ['status_id']
+					});
+					if (statusConfigurados && statusConfigurados.length > 0) {
+						const statusIds = statusConfigurados.map(s => s.status_id);
+						where.push({ status: { [Op.in]: statusIds } });
+					}
+				}
+			}
+		} catch (errSepStatus) {
+			console.error("Erro ao aplicar filtro de status configurados para separação:", errSepStatus);
+		}
 	}
 
 	if (typeof params.status !== 'undefined' && params.status != '') {

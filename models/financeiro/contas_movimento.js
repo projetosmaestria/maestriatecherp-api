@@ -89,6 +89,22 @@ const contasMovimento = database.define('ct_mvto', {
         default: 'S',
         field: 'ATIVA'
     },
+    open_finance: {
+        type: Sequelize.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+        field: 'OPEN_FINANCE'
+    },
+    openfinance_hash: {
+        type: Sequelize.STRING(255),
+        allowNull: true,
+        field: 'OPENFINANCE_HASH'
+    },
+    openfinance_id: {
+        type: Sequelize.STRING(255),
+        allowNull: true,
+        field: 'OPENFINANCE_ID'
+    },
 })
 
 module.exports = contasMovimento;

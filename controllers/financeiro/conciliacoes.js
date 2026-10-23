@@ -717,3 +717,46 @@ module.exports.desvincularOfx = async function (req, res) {
         });
     }
 };
+
+const openFinanceService = require('../../services/financeiro/open_finance_service');
+
+/**
+ * Aciona manualmente a sincronização de extratos via Open Finance
+ */
+module.exports.sincronizarOpenFinance = async function (req, res) {
+    try {
+        const resultado = await openFinanceService.sincronizarExtratosOpenFinance();
+        return res.json({
+            success: true,
+            message: "Sincronização de extratos Open Finance executada.",
+            ...resultado
+        });
+    } catch (error) {
+        console.error("Erro ao sincronizar Open Finance manualmente:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Erro ao sincronizar Open Finance: " + error.message,
+            error: error.message
+        });
+    }
+};
+
+/**
+ * Retorna as contas bancárias habilitadas no Open Finance e o resumo de lançamentos pendentes
+ */
+module.exports.listarContasOpenFinance = async function (req, res) {
+    try {
+        const resumo = await openFinanceService.obterResumoContasOpenFinance();
+        return res.json({
+            success: true,
+            ...resumo
+        });
+    } catch (error) {
+        console.error("Erro ao listar contas Open Finance:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Erro ao carregar contas Open Finance: " + error.message,
+            error: error.message
+        });
+    }
+};
