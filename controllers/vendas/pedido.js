@@ -448,8 +448,14 @@ module.exports.imprimir = async function (req, res) {
 }
 
 module.exports.enviar_email = async function (req, res) {
+	const params = {
+		...req.body,
+		codigo: helper.verificarDecodificarPk(req.body.codigo),
+		userId: req.userId,
+		supervisor: req.supervisor,
+	}
 	res.json(
-		await PedidoService.enviar_email(req.body)
+		await PedidoService.enviar_email(params)
 	)
 }
 

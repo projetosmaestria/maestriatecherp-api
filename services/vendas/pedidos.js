@@ -1179,8 +1179,9 @@ module.exports.find = async (params) => {
 }
 
 module.exports.enviar_email = async function (params) {
-	// Buscar pedido
-	params.codigo = 85443
+	if (!params.codigo) {
+		return { status: false, mensagem: 'Pedido não informado.' }
+	}
 
 	const pedido = await this.details(params)
 	
@@ -1209,15 +1210,12 @@ module.exports.enviar_email = async function (params) {
 			html: TemplateEmails.pedido_detalhes(pedido, process.env.MAIL_STORE)
 		};
 		
-		transporter.sendMail(mailOptions, function(error, info){
-			if (error) {
-				return { status: false, mensagem: error };
-			} else {
-				return { status: true, mensagem: info.response };
-			}
-		}); 
-
-		return { status: true, mensagem: 'E-mail enviado com sucesso' };
+		try {
+			await transporter.sendMail(mailOptions);
+			return { status: true, mensagem: 'E-mail enviado com sucesso' };
+		} catch (error) {
+			return { status: false, mensagem: 'Falha ao enviar o e-mail: ' + error.message };
+		}
 	}
 	else
 	{
