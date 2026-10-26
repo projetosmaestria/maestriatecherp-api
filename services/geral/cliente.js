@@ -1,4 +1,5 @@
-const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
+const Op = Sequelize.Op;
 const Cliente = require('../../models/geral/cliente');
 const ClienteTiposRecebimento = require('../../models/geral/cliente_tipos_recebimento');
 const ClienteFormaPagamento = require('../../models/geral/cliente_formas_pagamento');
@@ -177,7 +178,14 @@ module.exports.list = async function(params) {
 		where.push({ vendedor: params.user.id });
 	}
 
-	where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'nome', 'apelido', 'cpf', 'cnpj', 'razao_social'], where);
+	// CPF/CNPJ ficam gravados com máscara: busca só por dígitos compara ignorando pontuação
+	const documentoDigitado = String(params.texto || '').replace(/[.\-\/\s]/g, '');
+	if (/^\d{8,14}$/.test(documentoDigitado)) {
+		const documentoSemMascara = Sequelize.fn('REPLACE', Sequelize.fn('REPLACE', Sequelize.fn('REPLACE', Sequelize.col('CPF'), '.', ''), '/', ''), '-', '');
+		where.push(Sequelize.where(documentoSemMascara, { [Op.like]: `%${documentoDigitado}%` }));
+	} else {
+		where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'nome', 'apelido', 'cpf', 'cidade'], where);
+	}
 	
     let clientes = await Cliente.findAll(helper.criaCondicaoLista(params, where));
 	
