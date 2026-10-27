@@ -11,15 +11,16 @@ module.exports.list = async function (params) {
 		where.push({ [Op.and]: { descricao: { [Op.like]: `%${params.texto}%` } } });
 	}
 	if (typeof params.id_projeto !== 'undefined' && params.id_projeto != '') {
-		where.push({ [Op.and]: { lig_id_projeto: { [Op.like]: `%${params.id_projeto}%` } } });
+		where.push({ [Op.and]: { lig_id_projeto: params.id_projeto } });
 	}
 	
 	if (!params.ordem) {
 		params.ordem = { campo: 'id_atividade', ordem: 'desc' }
 	}
 	
-	let data = await Atividade.findAll(helper.criaCondicaoLista(params, where));
-	let total = await Atividade.count();
+	const condicao = helper.criaCondicaoLista({ ...params, ativo: undefined }, where);
+	let data = await Atividade.findAll(condicao);
+	let total = await Atividade.count({ where: condicao.where });
 
 	return {total, data}
 }

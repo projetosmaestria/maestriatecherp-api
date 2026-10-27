@@ -15,8 +15,9 @@ module.exports.list = async function (params) {
 		params.ordem = { campo: 'id_projeto', ordem: 'desc' }
 	}
 	
-	let data = await Projeto.findAll(helper.criaCondicaoLista(params, where));
-	let total = await Projeto.count({ where: {ativo: 'S'}});
+	const condicao = helper.criaCondicaoLista(params, where);
+	let data = await Projeto.findAll(condicao);
+	let total = await Projeto.count({ where: condicao.where });
 
 	return {total, data}
 }

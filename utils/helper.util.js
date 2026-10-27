@@ -74,7 +74,8 @@ function buscaTexto(txt, campos, where = []){
 	return where
 }
 
-function tratarBuscaTextoOuCodigo(txt, camposTexto, where = []) {
+// campoCodigo: nome da COLUNA do código no banco (ex.: 'filial' em empresas), pois condições dentro de listas não são mapeadas pelo Sequelize
+function tratarBuscaTextoOuCodigo(txt, camposTexto, where = [], campoCodigo = 'codigo') {
 	if (!Array.isArray(where)) {
 		where = where ? [where] : [];
 	}
@@ -89,14 +90,14 @@ function tratarBuscaTextoOuCodigo(txt, camposTexto, where = []) {
 
 	// Se termina com pontuação/caractere especial e tem código antes (ex: "10.", "10#", "10*")
 	if (codePart.length > 0 && /[^a-zA-Z0-9\s]/.test(lastChar)) {
-		where.push({ [Op.and]: { codigo: verificarDecodificarPk(codePart) } });
+		where.push({ [Op.and]: { [campoCodigo]: verificarDecodificarPk(codePart) } });
 		return where;
 	}
 
 	// Garante que o campo 'codigo' esteja presente na busca se não estiver na lista de campos
 	const campos = [...camposTexto];
-	if (!campos.includes('codigo')) {
-		campos.unshift('codigo');
+	if (!campos.includes(campoCodigo)) {
+		campos.unshift(campoCodigo);
 	}
 
 	return buscaTexto(str, campos, where);
