@@ -5,6 +5,7 @@ const Permissoes = require('../models/vendas/permissoes')
 const Item = require('../models/vendas/permissoes_item')
 const APISaxService = require('../services/geral/api_sax')
 const helper = require('../utils/helper.util');
+const contexto = require('../utils/contexto_requisicao');
 
 module.exports = async function (req, res, next) {
     // Verifica se a API SAX está ativa
@@ -69,10 +70,14 @@ module.exports = async function (req, res, next) {
 
         // se tudo estiver ok, salva no request para uso posterior
         req.userId = userId;
-        req.supervisor = colaborador ? (colaborador.get('supervisor') || colaborador.get('SUPERVISOR') || 'N') : 'N';
+        // Login "Acesso restrito" (modo admin, validado na Xkey): acesso total, como supervisor,
+        // mesmo que o colaborador usado (código 1) não seja supervisor no cadastro do cliente
+        req.restrito = decoded.restrito === true;
+        req.supervisor = req.restrito || (colaborador && helper.ehSupervisor(colaborador.get('supervisor'))) ? 'S' : 'N';
         req.tipo = colaborador ? (colaborador.get('tipo') || colaborador.get('TIPO') || 'V') : 'V';
         req.operacoes = operacoes
-        
-        next();
+
+        // helper.verificarPermissao() consulta este contexto para liberar supervisor e acesso restrito
+        contexto.executar({ userId, supervisor: req.supervisor, restrito: req.restrito }, () => next());
     });
 }

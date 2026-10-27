@@ -175,15 +175,27 @@ function dateBRToUS(date) {
 	return aux;
 }
 
+// Supervisor no cadastro do SAX: 'S' (aceita espaço e minúscula gravados pelo desktop)
+function ehSupervisor(valor) {
+	return String(valor ?? '').trim().toUpperCase() === 'S';
+}
+
+// Supervisor e usuário de acesso restrito (login "Acesso restrito") têm acesso total, mesmo sem as permissões vinculadas
 async function verificarPermissao(permissao, userId) {
 	try {
+		// Usuário da requisição atual: o middleware verificarjwt já resolveu supervisor/restrito
+		const contexto = require('./contexto_requisicao').atual();
+		if (contexto && (contexto.restrito || (contexto.supervisor === 'S' && String(contexto.userId) === String(userId)))) {
+			return true;
+		}
+
 		if (userId) {
 			const Colaborador = require('../models/vendas/colaborador');
 			const user = await Colaborador.findOne({
 				where: { codigo: userId },
 				attributes: ['supervisor']
 			});
-			if (user && user.supervisor && user.supervisor.toString().trim().toUpperCase() === 'S') {
+			if (user && ehSupervisor(user.supervisor)) {
 				return true;
 			}
 		}
@@ -213,5 +225,6 @@ module.exports = {
 	buscaTexto,
 	tratarBuscaTextoOuCodigo,
 	dateBRToUS,
+	ehSupervisor,
 	verificarPermissao
 }
