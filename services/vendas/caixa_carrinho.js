@@ -7,6 +7,17 @@ const MovimentoProOrca = require('../../models/vendas/movimento_pro_orca');
 const database = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 
+// Erro de regra (422) ou de registro não encontrado (404): o controller responde com este status
+function erroComStatus(mensagem, status) {
+    const erro = new Error(mensagem);
+    erro.status = status;
+    return erro;
+}
+
+const ORDENACOES = { id: 'id', codigo: 'codigo', nome: 'nome', situacao: 'situacao', ativo: 'ativo', empresa_id: 'empresa_id', data_alteracao: 'data_alteracao' };
+// No cadastro só se alterna entre Livre e Manutenção; "Em uso" e "Aguardando conferência" vêm da separação (vincular/desvincular)
+const SITUACOES_CADASTRO = ['L', 'M'];
+
 function normalizarSituacao(sit) {
     if (!sit) return 'L';
     const s = String(sit).trim().toUpperCase();
@@ -138,19 +149,21 @@ module.exports.listar = async function (params) {
         if (params.ordem) {
             try {
                 const ordens = typeof params.ordem === 'string' ? JSON.parse(params.ordem) : params.ordem;
-                if (Array.isArray(ordens) && ordens.length > 0 && ordens[0].campo) {
-                    order = [[ordens[0].campo, (ordens[0].ordem || 'ASC').toUpperCase()]];
+                if (Array.isArray(ordens) && ordens.length > 0 && ORDENACOES[ordens[0].campo]) {
+                    const direcao = String(ordens[0].ordem || 'ASC').toUpperCase() === 'DESC' ? 'DESC' : 'ASC';
+                    order = [[ORDENACOES[ordens[0].campo], direcao], ['id', 'ASC']];
                 }
             } catch (e) {}
         }
 
+        // limit=-1 traz todos (exportação)
         const offset = parseInt(params.offset, 10) || 0;
-        const limit = params.limit !== undefined && parseInt(params.limit, 10) !== -1 ? parseInt(params.limit, 10) : 100;
+        const limite = params.limit !== undefined ? parseInt(params.limit, 10) : 100;
+        const paginacao = limite === -1 ? {} : { offset, limit: limite > 0 ? limite : 100 };
 
         const { count, rows } = await CaixaCarrinho.findAndCountAll({
             where,
-            offset: offset,
-            limit: limit,
+            ...paginacao,
             order: order
         });
 
@@ -192,7 +205,7 @@ module.exports.obterPorId = async function (id) {
         const idCaixa = parseInt(helper.verificarDecodificarPk(id), 10);
         const caixa = await CaixaCarrinho.findOne({ where: { id: idCaixa } });
         if (!caixa) {
-            throw new Error("Caixa/carrinho não encontrado.");
+            throw erroComStatus("Caixa/carrinho não encontrado.", 404);
         }
 
         return await enriquecerDadosCaixa(caixa);
@@ -236,28 +249,35 @@ module.exports.criar = async function (dados) {
         const nome = String(dados.nome || '').trim();
 
         if (!empresaId || isNaN(empresaId)) {
-            throw new Error("Identificador da empresa obrigatório.");
+            throw erroComStatus("Identificador da empresa obrigatório.", 422);
         }
         if (!codigo) {
-            throw new Error("Código/QR Code do caixa obrigatório.");
+            throw erroComStatus("Código/QR Code do caixa obrigatório.", 422);
+        }
+        if (codigo.length > 100 || nome.length > 150) {
+            throw erroComStatus("O código deve ter até 100 caracteres e o nome até 150.", 422);
         }
         if (!nome) {
-            throw new Error("Nomenclatura/Nome do caixa obrigatório.");
+            throw erroComStatus("Nomenclatura/Nome do caixa obrigatório.", 422);
+        }
+        const situacao = normalizarSituacao(dados.situacao) || 'L';
+        if (!SITUACOES_CADASTRO.includes(situacao)) {
+            throw erroComStatus("Um caixa/carrinho novo deve ficar Livre ou em Manutenção.", 422);
         }
 
         const jaExiste = await CaixaCarrinho.findOne({
             where: { empresa_id: empresaId, codigo: codigo }
         });
         if (jaExiste) {
-            throw new Error(`Já existe um caixa/carrinho cadastrado com o código '${codigo}'.`);
+            throw erroComStatus(`Já existe um caixa/carrinho cadastrado com o código '${codigo}'.`, 422);
         }
 
         const novo = await CaixaCarrinho.create({
             empresa_id: empresaId,
             codigo: codigo,
             nome: nome,
-            situacao: normalizarSituacao(dados.situacao) || 'L',
-            ativo: dados.ativo || 'S',
+            situacao: situacao,
+            ativo: dados.ativo === 'N' ? 'N' : 'S',
             data_cadastro: new Date(),
             data_alteracao: new Date()
         });
@@ -278,9 +298,12 @@ module.exports.atualizar = async function (id, dados) {
         const idCaixa = parseInt(helper.verificarDecodificarPk(id), 10);
         const caixa = await CaixaCarrinho.findOne({ where: { id: idCaixa } });
         if (!caixa) {
-            throw new Error("Caixa/carrinho não encontrado.");
+            throw erroComStatus("Caixa/carrinho não encontrado.", 404);
         }
 
+        if (dados.codigo && String(dados.codigo).trim().length > 100) {
+            throw erroComStatus("O código deve ter até 100 caracteres.", 422);
+        }
         if (dados.codigo && String(dados.codigo).trim() !== '') {
             const novoCodigo = String(dados.codigo).trim();
             const existeOutro = await CaixaCarrinho.findOne({
@@ -291,19 +314,32 @@ module.exports.atualizar = async function (id, dados) {
                 }
             });
             if (existeOutro) {
-                throw new Error(`Já existe outro caixa/carrinho cadastrado com o código '${novoCodigo}'.`);
+                throw erroComStatus(`Já existe outro caixa/carrinho cadastrado com o código '${novoCodigo}'.`, 422);
             }
             caixa.codigo = novoCodigo;
         }
 
+        if (dados.nome && String(dados.nome).trim().length > 150) {
+            throw erroComStatus("O nome deve ter até 150 caracteres.", 422);
+        }
         if (dados.nome && String(dados.nome).trim() !== '') {
             caixa.nome = String(dados.nome).trim();
         }
         if (dados.situacao) {
-            caixa.situacao = normalizarSituacao(dados.situacao);
+            const situacao = normalizarSituacao(dados.situacao);
+            // Reenviar a situação atual é aceito (o aplicativo manda sempre); trocar, só entre Livre e Manutenção
+            if (situacao !== normalizarSituacao(caixa.situacao)) {
+                if (!SITUACOES_CADASTRO.includes(normalizarSituacao(caixa.situacao))) {
+                    throw erroComStatus("O caixa/carrinho está em uso ou aguardando conferência; libere-o pela separação antes de mudar a situação.", 422);
+                }
+                if (!SITUACOES_CADASTRO.includes(situacao)) {
+                    throw erroComStatus("No cadastro, a situação só pode ser Livre ou Manutenção; Em uso e Aguardando conferência são definidas pela separação.", 422);
+                }
+            }
+            caixa.situacao = situacao;
         }
         if (dados.ativo) {
-            caixa.ativo = dados.ativo;
+            caixa.ativo = dados.ativo === 'N' ? 'N' : 'S';
         }
         caixa.data_alteracao = new Date();
 
@@ -325,12 +361,12 @@ module.exports.remover = async function (id) {
         const idCaixa = parseInt(helper.verificarDecodificarPk(id), 10);
         const caixa = await CaixaCarrinho.findOne({ where: { id: idCaixa } });
         if (!caixa) {
-            throw new Error("Caixa/carrinho não encontrado.");
+            throw erroComStatus("Caixa/carrinho não encontrado.", 404);
         }
 
         // Se estiver em uso, não permite remover
-        if (caixa.situacao === 'U' || caixa.situacao === 'EM_USO') {
-            throw new Error("Não é possível remover um caixa/carrinho que está atualmente em uso.");
+        if (caixa.situacao === 'U' || caixa.situacao === 'EM_USO' || caixa.situacao === 'AC') {
+            throw erroComStatus("Não é possível inativar um caixa/carrinho que está em uso ou aguardando conferência.", 409);
         }
 
         // Inativa logicamente para preservar histórico

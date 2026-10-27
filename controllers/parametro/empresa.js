@@ -14,6 +14,16 @@ function tipoImagem(buffer) {
 	return null;
 }
 
+// Senhas gravadas pelo SAX desktop (e-mail do financeiro e Correios) nunca saem na resposta:
+// a rota é aberta a qualquer usuário logado e nenhuma tela do SAX Web ou do aplicativo as usa.
+const CAMPOS_SECRETOS = ['senha_email_finan', 'correio_senha'];
+function semSegredos(empresa) {
+	if (!empresa || typeof empresa !== 'object') return empresa;
+	const dados = typeof empresa.get === 'function' ? { ...empresa.get({ plain: true }) } : { ...empresa };
+	CAMPOS_SECRETOS.forEach((campo) => delete dados[campo]);
+	return dados;
+}
+
 module.exports.logo = async function (req, res) {
 	try {
 		const codigo = helper.verificarDecodificarPk(req.params.id);
@@ -42,7 +52,7 @@ module.exports.index = async function (req, res) {
 		for(let i = 0; i < empresas.length; i++){
 			empresas[i].codigo = helper.verificarCodificarPk(empresas[i].codigo)
 		}
-		res.json({ "total": typeof empresas.total !== 'undefined' ? empresas.total : empresas.length, "data": empresas })
+		res.json({ "total": typeof empresas.total !== 'undefined' ? empresas.total : empresas.length, "data": empresas.map(semSegredos) })
 	}catch(erro){
 		console.log(erro)
 		res.status(500).send(erro)
@@ -55,7 +65,7 @@ module.exports.read = async function (req, res) {
 		if(empresa != null)
 			empresa.codigo = helper.verificarCodificarPk(empresa.codigo)
 		
-		res.json(empresa)
+		res.json(semSegredos(empresa))
 	}catch(erro){
 		res.status(500).send({erro})
 	}
@@ -74,7 +84,7 @@ module.exports.create = async function (req, res) {
         
         // Se tudo estiver certo, cria a empresa
         const empresa = await EmpresaService.create(req.body);
-        res.json(empresa);
+        res.json(semSegredos(empresa));
         
     } catch (erro) {
         console.error("Erro ao criar empresa:", erro);
@@ -92,7 +102,7 @@ module.exports.update = async function (req, res) {
 		//empresa.vendedor.codigo = helper.verificarCodificarPk(empresa.vendedor.codigo)
 		empresa.vendedor_id = helper.verificarCodificarPk(empresa.vendedor_id)
 		
-		res.json(empresa);
+		res.json(semSegredos(empresa));
 	}catch(erro){
 		res.status(500).send(erro)
 	}
