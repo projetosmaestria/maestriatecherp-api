@@ -45,7 +45,9 @@ function normalizar(valor) {
             : String(item))).join('; ');
     }
     if (typeof valor === 'object') return JSON.stringify(valor);
-    return String(valor).trim();
+    const texto = String(valor).trim();
+    // Valores de preenchimento do desktop ("(  )    -", "000-0", "00000-000") equivalem a vazio
+    return /[1-9a-z]/i.test(texto) || texto === '0' ? texto : '';
 }
 
 // Valores de marcação viram Sim/Não no log (S/N e "True"/"False" do SAX)
