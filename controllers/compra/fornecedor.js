@@ -74,6 +74,7 @@ module.exports.create = async function(req, res) {
 		const fornecedor = await FornecedorService.create(req.body);
 		res.json(fornecedor);
 	}catch(erro){
+		if(erro instanceof FornecedorService.VinculoInvalido) return res.status(422).json({ message: erro.message })
 		console.log(erro)
 		res.status(500).send(erro)
 	}
@@ -94,6 +95,7 @@ module.exports.update = async function(req, res) {
 		
 		res.json(fornecedor);
 	}catch(erro){
+		if(erro instanceof FornecedorService.VinculoInvalido) return res.status(422).json({ message: erro.message })
 		console.log(erro)
 		res.status(500).send({ erro: erro.message || erro })
 	}
