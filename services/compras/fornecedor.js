@@ -170,6 +170,11 @@ module.exports.list = async function(params) {
         
         // A condição completa inclui os filtros de situação e período; o total precisa usar a mesma condição
         const condicao = helper.criaCondicaoLista(params, where);
+        // "nome_exibicao": fantasia quando tem letras/números (há cadastros com "********" ou espaço no início), senão a razão social
+        if (condicao.order && condicao.order[0] && condicao.order[0][0] === 'nome_exibicao') {
+            const direcao = String(condicao.order[0][1]).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+            condicao.order = [[Sequelize.literal("CASE WHEN TRIM(NOME_FANTASIA) REGEXP '[A-Za-z0-9]' THEN TRIM(NOME_FANTASIA) ELSE TRIM(RAZAO_SOCIAL) END"), direcao]];
+        }
         let count = await Fornecedor.count({ where: condicao.where });
         let fornecedores = await Fornecedor.findAll(condicao);
         

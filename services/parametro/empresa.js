@@ -8,7 +8,7 @@ const helper = require('../../utils/helper.util');
 module.exports.list = async function(params) {
 	try{
 		var where = [];
-		where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'razao_social', 'nome_fantasia', 'cnpj'], where);
+		where = helper.tratarBuscaTextoOuCodigo(params.texto, ['filial', 'razao_social', 'nome_fantasia', 'cnpj', 'cidade'], where, 'filial');
 		if (typeof params.situacao !== 'undefined' && params.situacao != '') {
 			where.push({ [Op.or]: {situacao: params.situacao} })
 		}
