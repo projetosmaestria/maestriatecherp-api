@@ -161,6 +161,10 @@ module.exports.list = async function(params) {
         if (typeof params.ativ_empr !== 'undefined' && params.ativ_empr != '') {
             where.push({ ativ_empr: `${params.ativ_empr}` });
         }
+        // Tipos que o colaborador pode visualizar (permissões 002.12 a 002.18); null = todos
+        if (Array.isArray(params.tipos_permitidos)) {
+            where.push({ ATIV_EMPR: { [Op.in]: params.tipos_permitidos.length ? params.tipos_permitidos : [''] } });
+        }
         if (typeof params.estado !== 'undefined' && params.estado != '') {
             where.push({ estado: `${params.estado}` });
         }
@@ -268,12 +272,13 @@ module.exports.update = async function(fornecedor) {
 		const foundItem = await Fornecedor.findOne({ where: { codigo: fornecedor.codigo } });
 		
 		if (!foundItem) {
-			throw `fornecedor ${id} não encontrado.`
+			return null
 		}
 
-        await SalvaPrazoEstado(fornecedor)
-        await SalvaMarketplace(fornecedor)
-        await SalvaMercos(fornecedor)
+        // Listas vinculadas só são sincronizadas quando enviadas (edições parciais, como a da conciliação OFX, não as apagam)
+        if (Array.isArray(fornecedor.prazo_entrega_estado)) await SalvaPrazoEstado(fornecedor)
+        if (Array.isArray(fornecedor.marketplace)) await SalvaMarketplace(fornecedor)
+        if (Array.isArray(fornecedor.transportadora_mercos)) await SalvaMercos(fornecedor)
 
 		delete fornecedor.data_cadastro
         if(fornecedor.cnae == '') fornecedor.cnae = 0
