@@ -8,6 +8,19 @@ router.get('/', verificarjwt, (req, res) => {
     veiculos.index(req, res);
 });
 
+/* Observações do veículo (obs_vei) */
+router.get('/:id/observacoes', verificarjwt, (req, res) => {
+    veiculos.observacoes(req, res);
+});
+
+router.post('/:id/observacoes', verificarjwt, (req, res) => {
+    veiculos.incluirObservacao(req, res);
+});
+
+router.delete('/:id/observacoes/:obs', verificarjwt, (req, res) => {
+    veiculos.excluirObservacao(req, res);
+});
+
 /* GET veiculos */
 router.get('/:id', verificarjwt, (req, res) => {
     veiculos.read(req, res);
