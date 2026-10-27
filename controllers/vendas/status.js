@@ -5,6 +5,27 @@ const Status = require('../../models/vendas/status');
 const Pedido = require('../../models/vendas/pedido');
 const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
+
+// Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela
+const LOG = {
+	tabela: 'cad_status',
+	entidade: 'Status',
+	rotulos: {
+		descricao: 'Descrição', cor: 'Cor', situacao: 'Situação', ordem: 'Ordem',
+		exibir_em_orcamentos: 'Orçamentos', exibir_em_pedidos: 'Pedidos', aprovar_ordem_servico: 'Aprova ordem de serviço',
+		site: 'Site', visivel_cliente_online: 'Visível ao cliente online', status_projeto: 'Projetos', mostrar_financeiro: 'Financeiro',
+		mostrar_fase: 'CRM: fase', mostrar_lead: 'CRM: situação do lead', encerra_estrategia: 'CRM: encerra a estratégia',
+	},
+};
+// A cor é gravada como inteiro BGR (TColor do Delphi); no log fica no formato #RRGGBB
+const paraLog = (s) => {
+	if (!s) return s;
+	const dados = typeof s.get === 'function' ? s.get({ plain: true }) : { ...s };
+	const cor = Number(dados.cor) || 0;
+	dados.cor = '#' + [cor & 0xFF, (cor >> 8) & 0xFF, (cor >> 16) & 0xFF].map((c) => c.toString(16).padStart(2, '0')).join('');
+	return dados;
+};
 
 const CAMPOS_SIM_NAO = ['exibir_em_orcamentos', 'exibir_em_pedidos', 'aprovar_ordem_servico', 'site', 'visivel_cliente_online'];
 const CAMPOS_TRUE_FALSE = ['situacao', 'status_projeto', 'mostrar_financeiro', 'mostrar_fase', 'mostrar_lead', 'encerra_estrategia'];
@@ -155,6 +176,7 @@ module.exports.create = async function (req, res) {
 		dados.data_cadastro = hoje()
 		dados.data_alteracao = hoje()
 		const status = await Status.create(dados);
+		await auditoria.registrar(req, { ...LOG, registroId: status.get('codigo'), acao: 'I', depois: paraLog(status), descricao: status.descricao })
 		res.json(status);
 	} catch (erro) {
 		respostaErroGravacao(res, erro)
@@ -170,8 +192,10 @@ module.exports.update = async function (req, res) {
 		const foundItem = await Status.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
 		if (!foundItem) return res.status(404).json({ message: `Status ${id} não encontrado.` });
 
+		const antes = paraLog(foundItem)
 		dados.data_alteracao = hoje()
 		await foundItem.update(dados)
+		await auditoria.registrar(req, { ...LOG, registroId: foundItem.get('codigo'), acao: 'A', antes, depois: paraLog(foundItem), descricao: foundItem.descricao })
 		res.json(foundItem)
 	} catch (erro) {
 		respostaErroGravacao(res, erro)
@@ -197,7 +221,11 @@ module.exports.delete = async function (req, res) {
 			return res.status(409).json({ message: `Status em uso não pode ser excluído; inative-o. ${emUso.join('; ')}` })
 		}
 
+		const excluidos = await Status.findAll({ where: { codigo: { [Op.in]: list_ids } } })
 		const num = await Status.destroy({ where: { codigo: { [Op.in]: list_ids } } })
+		for (const antes of excluidos) {
+			await auditoria.registrar(req, { ...LOG, registroId: antes.get('codigo'), acao: 'E', antes: paraLog(antes), descricao: antes.descricao })
+		}
 		if (num > 0) return res.json({ message: `Status ${id} removido(s).` })
 		res.status(404).json({ message: `Status ${id} não encontrado(s).` })
 	} catch (erro) {

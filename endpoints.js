@@ -21,6 +21,7 @@ module.exports = function (app) {
     app.use('/grupo', require('./routes/geral/grupo'));
     app.use('/subgrupo', require('./routes/geral/subgrupo'));
     app.use('/pag_ini_usuario', require('./routes/geral/pag_ini_usuario'));
+    app.use('/log_alteracao', require('./routes/geral/log_alteracao'));
     app.use('/geral/departamento', require('./routes/geral/departamento'));
     app.use('/marca', require('./routes/geral/marca'));
     app.use('/categoria', require('./routes/geral/categoria'));

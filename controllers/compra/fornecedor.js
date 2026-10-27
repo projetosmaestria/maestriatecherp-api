@@ -2,6 +2,7 @@ const Op = require('sequelize').Op;
 const FornecedorService = require('../../services/compras/fornecedor');
 const Permissoes = require('../../models/vendas/permissoes');
 const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
 
 // Permissões de Parâmetros > Colaboradores > Configurar Permissões > Cadastros > 002 - Fornecedores
 const PERMISSAO_NOVO = '002.02';
@@ -18,6 +19,24 @@ const PERMISSOES_TIPO = {
 	'002.17': ['R'],           // Revendedora
 	'002.18': ['U'],           // (Outro)
 };
+
+// Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela
+const LOG = {
+	tabela: 'cad_forn',
+	entidade: 'Fornecedor',
+	rotulos: {
+		razao_social: 'Razão social', nome_fantasia: 'Nome fantasia', fis_jur: 'Pessoa', cnpj: 'CNPJ/CPF', inscricao: 'Inscrição estadual',
+		regime_tribut: 'Regime tributário', ativ_empr: 'Atividade', ativo: 'Situação', contrib: 'Contribuinte de ICMS', suframa: 'SUFRAMA',
+		telefone: 'Telefone', celular: 'Celular', fax: 'Fax', toll_free: '0800', email: 'E-mail', endereco: 'Logradouro', numero: 'Número',
+		complemento: 'Complemento', bairro: 'Bairro', cidade: 'Cidade', estado: 'UF', pais: 'País', cep: 'CEP', cod_cidade_ibge: 'Código IBGE',
+		observacoes: 'Observações', observacoes2: 'Observações 2', cnae: 'Atividade (CNAE)', transportadora_id: 'Transportadora',
+		rede_grupo_id: 'Rede/grupo', depart_id: 'Centro de custo', centro_custo_id: 'Plano financeiro', projeto_id: 'Projeto',
+		atividade_id: 'Atividade do projeto', cliente_copia_id: 'Cliente cópia', banco: 'Banco', agencia: 'Agência', conta: 'Conta',
+		nome_titular_conta: 'Titular da conta', chave_pix: 'Chave PIX', prazo_entrega_estado: 'Prazos de entrega por UF',
+		marketplace: 'IDs nos marketplaces', transportadora_mercos: 'IDs no Mercos',
+	},
+};
+const descricaoLog = (f) => (f ? String(f.nome_fantasia || f.razao_social || '').trim() : '');
 
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 002 - Fornecedores';
 
@@ -72,6 +91,7 @@ module.exports.create = async function(req, res) {
 	try{
 		req.body.codigo = helper.verificarDecodificarPk(req.body.codigo)
 		const fornecedor = await FornecedorService.create(req.body);
+		await auditoria.registrar(req, { ...LOG, registroId: fornecedor && fornecedor.codigo, acao: 'I', depois: fornecedor, descricao: descricaoLog(fornecedor) })
 		res.json(fornecedor);
 	}catch(erro){
 		if(erro instanceof FornecedorService.VinculoInvalido) return res.status(422).json({ message: erro.message })
@@ -88,8 +108,12 @@ module.exports.update = async function(req, res) {
 		pReq.codigo = helper.verificarDecodificarPk(req.params.id || pReq.codigo)
 		if(!pReq.codigo) return res.status(400).json({ message: 'Código do fornecedor não informado.' })
 
+		const antes = await FornecedorService.details({ codigo: pReq.codigo })
 		let fornecedor = await FornecedorService.update(pReq)
 		if(!fornecedor) return res.status(404).json({ message: 'Fornecedor não encontrado.' })
+
+		const depois = await FornecedorService.details({ codigo: pReq.codigo })
+		await auditoria.registrar(req, { ...LOG, registroId: pReq.codigo, acao: 'A', antes, depois, descricao: descricaoLog(depois) })
 		
 		fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
 		
@@ -111,7 +135,12 @@ module.exports.delete = async function(req, res) {
 	});
 
 	try{
+		const excluidos = []
+		for (const codigo of list_ids) excluidos.push(await FornecedorService.details({ codigo }))
 		const fornecedor = await FornecedorService.delete(list_ids);
+		for (const antes of excluidos.filter(Boolean)) {
+			await auditoria.registrar(req, { ...LOG, registroId: antes.codigo, acao: 'E', antes, descricao: descricaoLog(antes) })
+		}
 		res.json(fornecedor);
 	}catch(erro){
 		console.log(erro)
