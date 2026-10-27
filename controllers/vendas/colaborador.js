@@ -7,13 +7,21 @@ const { createHash } = require('crypto');
 
 const ColaboradoresService = require('../../services/vendas/colaboradores')
 
+// Objetos simples (dataValues) não passam pelo toJSON do model: tira a senha antes de responder
+function semSenha(colab) {
+	if (!colab) return colab
+	const dados = typeof colab.toJSON === 'function' ? colab.toJSON() : { ...colab }
+	delete dados.senha
+	return dados
+}
+
 module.exports.index = async function(req, res) {
 	try{
 		let params = req.query
 		params.userId = req.userId
 		
 		const colab = await ColaboradoresService.list(params)
-		res.json(colab)
+		res.json({ ...colab, data: (colab.data || []).map(semSenha) })
 	}catch(erro){
 		res.status(500).send({erro})
 	}
@@ -23,7 +31,7 @@ module.exports.read = async function(req, res) {
 	try{
 		let colab = await ColaboradoresService.details({ codigo: helper.verificarDecodificarPk(req.params.id) })
 		//colab = CodificaCampos(colab)
-		res.json(colab)
+		res.json(semSenha(colab))
 	}catch(erro){
 		res.status(500).send({erro})
 	}
@@ -51,7 +59,7 @@ module.exports.create = async function(req, res) {
 		}
 	}
 
-	res.json(colaborador);
+	res.json(semSenha(colaborador));
 }
 
 module.exports.update = async function(req, res) {

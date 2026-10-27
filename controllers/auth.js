@@ -5,6 +5,7 @@ const Colaborador = require('../models/vendas/colaborador');
 const { createHash } = require('crypto');
 const fetch = require('node-fetch');
 const helper = require('../utils/helper.util');
+const { semCredenciais } = require('../utils/credenciais');
 
 const PagIniUsuario = require('../models/geral/pag_ini_usuario');
 
@@ -59,10 +60,12 @@ module.exports.auth = async function(req, res) {
         usuario.dataValues.permissao_inicial = permissao_inicial;
         usuario.dataValues.descricao_inicial = descricao_inicial;
 
-        const token = jwt.sign(usuario.dataValues, process.env.SECRET, {
+        // O JWT é legível por quem o recebe: vai sem a senha (hash) e demais credenciais do colaborador
+        const dadosUsuario = semCredenciais(usuario.dataValues);
+        const token = jwt.sign(dadosUsuario, process.env.SECRET, {
             //expiresIn: 300 // expires in 5min
         })
-        return res.json({ auth: true, token: token, usuario: usuario.dataValues });
+        return res.json({ auth: true, token: token, usuario: dadosUsuario });
     }
 
     return res.json({ auth: false, mensagem: 'Login inválido!' });

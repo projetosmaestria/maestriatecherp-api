@@ -271,4 +271,13 @@ UsuarioFilial.belongsTo(Empresa, {
     foreignKey: "id_filial"
 });
 
+// Senhas (e-mail financeiro e Correios) nunca saem nas respostas da API, inclusive em include de outros models;
+// quem precisa delas lê o atributo direto da instância
+Empresa.prototype.toJSON = function () {
+    const dados = { ...this.get() };
+    delete dados.senha_email_finan;
+    delete dados.correio_senha;
+    return dados;
+};
+
 module.exports = Empresa;

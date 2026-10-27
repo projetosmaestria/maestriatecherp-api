@@ -184,7 +184,27 @@ const Cliente = database.define('cad_clie', {
         allowNull: true,
         default: 0,
         field: 'ID_EMPRESA_DEST'
-    }
+    },
+    telefone_res: {
+        type: Sequelize.STRING(15),
+        allowNull: true,
+        field: 'TELEFONE_RES'
+    },
+    celular: {
+        type: Sequelize.STRING(15),
+        allowNull: true,
+        field: 'CELULAR'
+    },
+    email_fiscal: {
+        type: Sequelize.TEXT,
+        allowNull: true,
+        field: 'EMAIL_FISCAL'
+    },
+    site: {
+        type: Sequelize.STRING(50),
+        allowNull: true,
+        field: 'SITE'
+    },
 })
 
 Cliente.hasMany(TabelaPrecoCliente, { foreignKey: "cliente" });
