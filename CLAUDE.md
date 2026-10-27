@@ -71,6 +71,25 @@ Rotas protegidas usam `middlewares/verificarjwt.js`, que também exige um header
 
 `templates/emailsTemplate.js` contém templates HTML de e-mail enviados via `nodemailer` (config: variáveis `MAIL_*`). As variáveis `PLUGZAPI_*` configuram o envio de mensagens via WhatsApp pela API do PlugZap.
 
+## Idioma
+
+Responda sempre em português do Brasil: atualizações durante o trabalho, perguntas, resumos e tabelas finais, sem trechos em inglês.
+
+## Revisão do banco de dados (obrigatória ao criar ou refazer telas)
+
+Toda tela nova ou refeita inclui a revisão das tabelas que ela usa, apresentada ao usuário **antes** de qualquer alteração no banco ou na API:
+
+- Levante a tabela principal e as tabelas de vínculo (model da API → tabela e banco `${DB_PREFIX}_principal`, `_publico` ou `_financeiro`) com `SHOW CREATE TABLE`.
+- Verifique chave primária, chaves estrangeiras e a regra `ON DELETE`, índices nas colunas de busca e de vínculo e unicidade que evite registros repetidos.
+- Meça, campo a campo, os vínculos preenchidos, zerados (`0`), nulos e órfãos (código que não existe na tabela de origem).
+- Confira se o que o front envia é o que a API grava (nome dos campos e das listas vinculadas).
+
+Cuidados:
+
+- O SAX desktop usa o mesmo banco e grava `0` para "sem vínculo": não crie chave estrangeira nesses campos. Valide os códigos na API ao gravar (resposta 422 com a lista dos problemas).
+- Mudanças de estrutura vão num script SQL na raiz deste repositório, parametrizado com `${DB_PREFIX}` e com `USE` em cada seção (o MySQL 5.6 exige banco selecionado em `DELETE` com apelido). Exemplo: `script_vinculos_fornecedor.sql`.
+- Faça backup das tabelas antes de aplicar no banco local e avise o impacto no desktop.
+
 ## Notas sobre testes
 
 Os testes ficam em `test/` (não ficam ao lado do código-fonte) e usam `supertest` contra o `app` exportado por `app.js`. A cobertura é baixa e vários arquivos de teste existentes são majoritariamente esqueleto comentado (veja `test/app.js`, `test/compra/fornecedor.test.js`) — trate-os como exemplos do formato pretendido, não como uma suíte de regressão confiável. `app.js` não chama `.listen()` quando `NODE_ENV=test`, então os testes podem dar `require('../app')` e testá-lo via supertest sem abrir uma porta.
