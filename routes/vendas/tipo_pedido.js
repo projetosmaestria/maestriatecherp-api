@@ -13,7 +13,11 @@ router.get('/:id', verificarjwt, (req, res) => {
 	tipo_pedido.read(req, res);
 });
 
-/* PUT tipo_pedido */
+/* PUT tipo_pedido (codigo na URL; telas antigas enviam o codigo no corpo) */
+router.put('/:id', verificarjwt, (req, res) => {
+	tipo_pedido.update(req, res);
+});
+
 router.put('/', verificarjwt, (req, res) => {
 	tipo_pedido.update(req, res);
 });
