@@ -21,7 +21,8 @@ const LOG = {
 // A cor é gravada como inteiro BGR (TColor do Delphi); no log fica no formato #RRGGBB
 const paraLog = (s) => {
 	if (!s) return s;
-	const dados = typeof s.get === 'function' ? s.get({ plain: true }) : { ...s };
+	// Cópia: no Sequelize 5, get({ plain: true }) devolve o próprio dataValues do registro
+	const dados = { ...(typeof s.get === 'function' ? s.get({ plain: true }) : s) };
 	const cor = Number(dados.cor) || 0;
 	dados.cor = '#' + [cor & 0xFF, (cor >> 8) & 0xFF, (cor >> 16) & 0xFF].map((c) => c.toString(16).padStart(2, '0')).join('');
 	return dados;

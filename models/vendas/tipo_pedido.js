@@ -17,43 +17,36 @@ const TipoPedido = database.define('tipos_pedidos', {
     data_cadastro: {
         type: Sequelize.DATE,
         allowNull: false,
-        default: Date.now(),
         field: 'DATA_CADASTRO',
     },
+    // 1 = ativo, 0 = inativo (as telas de vendas filtram com ativo=1)
     ativo: {
         type: Sequelize.INTEGER,
         allowNull: false,
-        default: 1,
+        defaultValue: 1,
         field: 'ATIVO',
-        get: () => {
-            var val = this.getDataValue('ativo');
-            return val == 1 ? 'S' : 'N';
-        },
-        set: (val) => {
-            this.setDataValue('ativo', val == 'S' ? 1 : 0);
-        }
     },
     site: {
         type: Sequelize.ENUM('S','N'),
         allowNull: true,
-        default: 'N',
+        defaultValue: 'N',
         field: 'SITE',
     },
     codigo_externo: {
-        type: Sequelize.INTEGER,
+        type: Sequelize.STRING(10),
         allowNull: true,
         field: 'CODIGO_EXTERNO',
     },
     compras: {
         type: Sequelize.ENUM('S','N'),
         allowNull: false,
-        default: 'N',
+        defaultValue: 'N',
         field: 'COMPRAS',
     },
     vendas: {
         type: Sequelize.ENUM('S','N'),
         allowNull: false,
-        default: 'N',
+        defaultValue: 'N',
         field: 'VENDAS',
     },
     saxweb_id: {
@@ -65,6 +58,12 @@ const TipoPedido = database.define('tipos_pedidos', {
         type: Sequelize.INTEGER,
         allowNull: true,
         field: 'DIAS_PARCELA_FATURAMENTO',
+    },
+    obrigatorio_anexo_pedido: {
+        type: Sequelize.ENUM('S','N'),
+        allowNull: false,
+        defaultValue: 'N',
+        field: 'OBRIGATORIO_ANEXO_PEDIDO',
     },
 })
 
