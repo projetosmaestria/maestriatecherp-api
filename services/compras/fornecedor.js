@@ -1,4 +1,5 @@
-const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
+const Op = Sequelize.Op;
 const Fornecedor = require('../../models/compra/fornecedor');
 const FornecedorPrazoEstado = require('../../models/compra/fornecedor_prazo_estado');
 const Marketplace = require('../../models/compra/fornecedor_marketplaces_ids');
@@ -147,14 +148,30 @@ async function SalvaMercos(fornecedor){
 module.exports.list = async function(params) {
     try{
         let where = [];
-        where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'razao_social', 'nome_fantasia', 'cnpj'], where);
+
+        // CNPJ/CPF fica gravado com máscara: busca só por dígitos compara ignorando pontuação
+        const documentoDigitado = String(params.texto || '').replace(/[.\-\/\s]/g, '');
+        if (/^\d{8,14}$/.test(documentoDigitado)) {
+            const documentoSemMascara = Sequelize.fn('REPLACE', Sequelize.fn('REPLACE', Sequelize.fn('REPLACE', Sequelize.col('CNPJ'), '.', ''), '/', ''), '-', '');
+            where.push(Sequelize.where(documentoSemMascara, { [Op.like]: `%${documentoDigitado}%` }));
+        } else {
+            where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'razao_social', 'nome_fantasia', 'cnpj', 'cidade'], where);
+        }
 
         if (typeof params.ativ_empr !== 'undefined' && params.ativ_empr != '') {
             where.push({ ativ_empr: `${params.ativ_empr}` });
         }
+        if (typeof params.estado !== 'undefined' && params.estado != '') {
+            where.push({ estado: `${params.estado}` });
+        }
+        if (typeof params.fis_jur !== 'undefined' && params.fis_jur != '') {
+            where.push({ fis_jur: `${params.fis_jur}` });
+        }
         
-        let count = await Fornecedor.count({ where });
-        let fornecedores = await Fornecedor.findAll(helper.criaCondicaoLista(params, where));
+        // A condição completa inclui os filtros de situação e período; o total precisa usar a mesma condição
+        const condicao = helper.criaCondicaoLista(params, where);
+        let count = await Fornecedor.count({ where: condicao.where });
+        let fornecedores = await Fornecedor.findAll(condicao);
         
         let lista_fornecedores = []
         if(params.token_api && params.token_api.permitir_todos_fornecedores == 'N'){
