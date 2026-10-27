@@ -1,5 +1,7 @@
 const Op = require('sequelize').Op;
 const FotosExped = require('../../models/auxiliares/fotos_exped');
+const Faturamento = require('../../models/financeiro/faturamentos');
+const FotosSeparacao = require('../../models/vendas/fotos_separacao');
 const helper = require('../../utils/helper.util');
 const Parametros = require('../../models/parametro/parametros');
 const fs = require('fs').promises;
@@ -24,34 +26,108 @@ module.exports.getByExpedicao = async function(req, res) {
             });
         }
 
-        // Buscar fotos filtrando por expedicao_id E numero_nf
-        const fotos = await FotosExped.findAll({
+        const decNumeroNF = helper.verificarDecodificarPk(numeroNF);
+
+        // 1. Buscar fotos salvas diretamente na expedição
+        const fotosExped = await FotosExped.findAll({
             where: { 
                 expedicao_id: expedicaoId,
-                numero_nf: numeroNF  // Adicionar filtro pelo número da nota
+                [Op.or]: [
+                    { numero_nf: decNumeroNF },
+                    { numero_nf: numeroNF }
+                ]
             },
             order: [['codigo', 'DESC']]
         });
 
-        // Para cada foto, buscar a imagem em base64
+        // 2. Buscar a nota fiscal para identificar o pedido vinculado (cad_nf.PEDIDO = cad_orca.CODIGO)
+        let fotosSeparacao = [];
+        let pedidoVinculado = null;
+        try {
+            const nota = await Faturamento.findOne({
+                where: {
+                    [Op.or]: [
+                        { codigo: decNumeroNF },
+                        { numero_nf: decNumeroNF }
+                    ]
+                },
+                attributes: ['codigo', 'numero_nf', 'pedido']
+            });
+
+            if (nota && nota.pedido && parseInt(nota.pedido, 10) > 0) {
+                pedidoVinculado = parseInt(nota.pedido, 10);
+                fotosSeparacao = await FotosSeparacao.findAll({
+                    where: { orcamento_id: pedidoVinculado },
+                    order: [['codigo', 'ASC']]
+                });
+            }
+        } catch (errNota) {
+            console.error("Erro ao buscar pedido da nota para fotos:", errNota.message);
+        }
+
         const fotosComBase64 = [];
-        
-        for (let i = 0; i < fotos.length; i++) {
-            const foto = fotos[i];
+        const nomesProcessados = new Set();
+
+        // 3. Processar fotos da Separação de Pedidos (trazidas automaticamente)
+        for (let i = 0; i < fotosSeparacao.length; i++) {
+            const fotoSep = fotosSeparacao[i];
+            if (nomesProcessados.has(fotoSep.nome_arquivo)) continue;
+            nomesProcessados.add(fotoSep.nome_arquivo);
+
+            try {
+                const base64 = await buscarImagemBase64(fotoSep.nome_arquivo);
+                fotosComBase64.push({
+                    codigo: fotoSep.codigo,
+                    expedicao_id: parseInt(expedicaoId, 10),
+                    numero_nf: decNumeroNF,
+                    nome_arquivo: fotoSep.nome_arquivo,
+                    imagem_base64: base64,
+                    origem: 'separacao',
+                    origem_label: `Separação (Pedido #${pedidoVinculado})`,
+                    orcamento_id: pedidoVinculado,
+                    sequencia: fotoSep.sequencia,
+                    movimento_pro_orca_id: fotoSep.movimento_pro_orca_id
+                });
+            } catch (error) {
+                console.error(`✗ Erro ao carregar imagem de separação ${fotoSep.nome_arquivo}:`, error.message);
+                fotosComBase64.push({
+                    codigo: fotoSep.codigo,
+                    expedicao_id: parseInt(expedicaoId, 10),
+                    numero_nf: decNumeroNF,
+                    nome_arquivo: fotoSep.nome_arquivo,
+                    imagem_base64: null,
+                    erro_imagem: error.message,
+                    origem: 'separacao',
+                    origem_label: `Separação (Pedido #${pedidoVinculado})`,
+                    orcamento_id: pedidoVinculado,
+                    sequencia: fotoSep.sequencia,
+                    movimento_pro_orca_id: fotoSep.movimento_pro_orca_id
+                });
+            }
+        }
+
+        // 4. Processar fotos adicionadas na própria Expedição
+        for (let i = 0; i < fotosExped.length; i++) {
+            const foto = fotosExped[i];
+            if (nomesProcessados.has(foto.nome_arquivo)) continue;
+            nomesProcessados.add(foto.nome_arquivo);
+
             try {
                 const base64 = await buscarImagemBase64(foto.nome_arquivo);
-                
                 fotosComBase64.push({
                     ...foto.toJSON(),
-                    imagem_base64: base64
+                    imagem_base64: base64,
+                    origem: 'expedicao',
+                    origem_label: 'Expedição'
                 });
-                
             } catch (error) {
                 console.error(`✗ Erro ao carregar imagem ${foto.nome_arquivo}:`, error.message);
                 fotosComBase64.push({
                     ...foto.toJSON(),
                     imagem_base64: null,
-                    erro_imagem: error.message
+                    erro_imagem: error.message,
+                    origem: 'expedicao',
+                    origem_label: 'Expedição'
                 });
             }
         }
@@ -292,6 +368,18 @@ module.exports.index = async function(req, res) {
 	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
 		where.push({ ativo: `${req.query.ativo}` });
 	}
+	if (typeof req.query.numero_nf !== 'undefined' && req.query.numero_nf != '') {
+		const decNf = helper.verificarDecodificarPk(req.query.numero_nf);
+		where.push({
+			[Op.or]: [
+				{ numero_nf: decNf },
+				{ numero_nf: req.query.numero_nf }
+			]
+		});
+	}
+	if (typeof req.query.expedicao_id !== 'undefined' && req.query.expedicao_id != '') {
+		where.push({ expedicao_id: req.query.expedicao_id });
+	}
 
 	let fotos_exped = null;
 	let order_obj = [[campo, ordem]];
@@ -304,8 +392,49 @@ module.exports.index = async function(req, res) {
 	else
     fotos_exped = await FotosExped.findAll({ where: where, offset: offset, limit: limit, order: order_obj});
 
+	// Se for consulta por nota específica, verifica se a nota tem pedido vinculado na tabela cad_nf
+	let fotosSeparacaoData = [];
+	if (typeof req.query.numero_nf !== 'undefined' && req.query.numero_nf != '') {
+		try {
+			const decNf = helper.verificarDecodificarPk(req.query.numero_nf);
+			const nota = await Faturamento.findOne({
+				where: {
+					[Op.or]: [
+						{ codigo: decNf },
+						{ numero_nf: decNf }
+					]
+				},
+				attributes: ['codigo', 'numero_nf', 'pedido']
+			});
+
+			if (nota && nota.pedido && parseInt(nota.pedido, 10) > 0) {
+				const fotosSep = await FotosSeparacao.findAll({
+					where: { orcamento_id: parseInt(nota.pedido, 10) },
+					order: [['codigo', 'ASC']]
+				});
+
+				fotosSeparacaoData = fotosSep.map(f => ({
+					codigo: f.codigo,
+					expedicao_id: req.query.expedicao_id ? parseInt(req.query.expedicao_id, 10) : null,
+					numero_nf: decNf,
+					nome_arquivo: f.nome_arquivo,
+					origem: 'separacao',
+					origem_label: `Separação (Pedido #${nota.pedido})`,
+					orcamento_id: parseInt(nota.pedido, 10),
+					sequencia: f.sequencia
+				}));
+			}
+		} catch (errSepIndex) {
+			console.error("Erro ao carregar fotos de separação no index de fotos_exped:", errSepIndex.message);
+		}
+	}
+
+	const nomesExped = new Set((fotos_exped || []).map(f => f.nome_arquivo));
+	const fotosSepFiltradas = fotosSeparacaoData.filter(f => !nomesExped.has(f.nome_arquivo));
+	const fotosFinais = [...(fotos_exped || []), ...fotosSepFiltradas];
+
 	const fotos_exped_count = await FotosExped.count({ where });
-	res.json({ "total": fotos_exped_count, "data": fotos_exped });
+	res.json({ "total": fotos_exped_count + fotosSepFiltradas.length, "data": fotosFinais });
 }
 
 module.exports.read = async function(req, res) {

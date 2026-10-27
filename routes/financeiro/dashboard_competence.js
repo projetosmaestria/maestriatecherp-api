@@ -14,6 +14,7 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['ano'] = { in: 'query', type: 'string', required: true, description: 'Ano de competência (AAAA). Obrigatório.', example: '2026' } */
         /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', description: 'Código da filial. Quando informado, restringe os lançamentos de contas a pagar/receber a essa filial.', example: 1 } */
         /* #swagger.parameters['projeto'] = { in: 'query', type: 'integer', description: 'Código do projeto (id_projeto). Quando informado, restringe os lançamentos a esse projeto.', example: 3 } */
+        /* #swagger.parameters['centro_custo'] = { in: 'query', type: 'string', description: 'Código(s) do centro de custo (separados por vírgula para múltiplos).', example: '1,2' } */
         /* #swagger.parameters['todos_planos'] = { in: 'query', type: 'string', description: 'Use o valor S (maiúsculo) para incluir todos os planos financeiros do tipo T/O, e não apenas os marcados como TOTAL_RESULT = S.', example: 'S' } */
         /* #swagger.parameters['competencia_pagamento'] = { in: 'query', type: 'string', description: 'Use o valor S (maiúsculo) para filtrar pela data de pagamento (DATA_PGTO) dentro do mês/ano informado, em vez de filtrar pelo campo COMPETENCIA do título.', example: 'S' } */
     dashboard_competence.index(req, res);

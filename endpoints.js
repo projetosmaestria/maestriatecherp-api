@@ -71,6 +71,8 @@ module.exports = function (app) {
     app.use('/mv_conta', require('./routes/financeiro/mv_conta.js'));
     app.use('/mvto_tributo', require('./routes/financeiro/mvto_tributo.js'));
     app.use('/dashboard_permissoes', require('./routes/financeiro/dashboard_permissoes.js'));
+    app.use('/dre_variavel', require('./routes/financeiro/dre_variavel.js'));
+    app.use('/dre_modelo', require('./routes/financeiro/dre_modelo.js'));
 
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));
