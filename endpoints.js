@@ -1,5 +1,8 @@
 module.exports = function (app) {
 
+    // Senhas, tokens e chaves de integrações nunca saem nas respostas (ver utils/credenciais.js)
+    app.set('json replacer', require('./utils/credenciais').replacer);
+
     //Auth
     app.use('/', require('./routes/index'));
     app.use('/auth', require('./routes/auth'));
