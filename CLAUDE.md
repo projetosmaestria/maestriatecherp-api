@@ -105,7 +105,7 @@ await auditoria.registrar(req, { tabela: 'cad_forn', entidade: 'Fornecedor', reg
 - Grava em `${DB_PREFIX}_xlog.log_alteracao` (usuário de `cad_vend`, apelido, data/hora local, IP, tabela, registro, ação `I`/`A`/`E`, resumo e a lista campo a campo `{campo, rotulo, de, para}` em JSON) e um resumo na tabela `log` do desktop. A tabela é criada por `script_log_alteracao.sql`.
 - `rotulos` usa os mesmos nomes de campo da tela; alteração sem diferença não gera log; falha ao gravar o log nunca interrompe a operação (só vai para o console).
 - Exclusão: leia os registros antes de excluir e registre um log `E` para cada um, só depois que a exclusão der certo.
-- O histórico é consultado por `GET /log_alteracao?tabela=&registro_id=` e mostrado na tela do registro.
+- O histórico de um registro é consultado por `GET /log_alteracao?tabela=&registro_id=` e mostrado na tela do registro. Sem `registro_id`, o mesmo endpoint lista todas as alterações com filtros (período, usuário, tabela, ação e texto) para a tela Parâmetros > Log de usuário, e exige a permissão 065.01 (Monitoramento de usuários).
 - Referências: `controllers/compra/fornecedor.js` e `controllers/vendas/status.js`.
 
 ## Notas sobre testes
