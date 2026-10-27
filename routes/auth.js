@@ -12,6 +12,11 @@ router.get('/', verificarjwt, (req, res) => {
 	auth.permisoes(req, res);
 });
 
+/* GET acesso: permissões atuais + supervisor (o SAX Web consulta a cada página, sem depender do login) */
+router.get('/acesso', verificarjwt, (req, res) => {
+	auth.acesso(req, res);
+});
+
 /* GET modulos */
 router.get('/modulos', verificarjwt, (req, res) => {
 	auth.modulos(req, res);

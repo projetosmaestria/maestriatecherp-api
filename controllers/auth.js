@@ -99,6 +99,21 @@ module.exports.permisoes = async (req, res)=>{
     res.json(lista);
 }
 
+// Permissões vigentes do usuário logado: o front decide o que bloquear com base nesta resposta,
+// então uma permissão liberada ou retirada vale na próxima página, sem novo login
+module.exports.acesso = async (req, res) => {
+    try {
+        const permissoes = await Permissoes.findAll({ where: { colaborador: req.userId } });
+        res.json({
+            supervisor: String(req.supervisor || 'N').trim().toUpperCase() === 'S' ? 'S' : 'N',
+            permissoes: permissoes.map((p) => p.operacoes),
+        });
+    } catch (erro) {
+        console.error('Erro ao consultar as permissões do usuário:', erro);
+        res.status(500).json({ message: 'Não foi possível consultar as permissões do usuário.' });
+    }
+}
+
 module.exports.modulos = async (req, res) => {
     const sql = `SELECT m.* FROM permissoes p
                 JOIN permissoes_item i ON (i.opcao = p.opcoes AND i.tipo != 'menu') OR (p.opcoes LIKE concat(i.opcao, '%') AND i.tipo = 'menu')

@@ -5,6 +5,35 @@ const helper = require("../../utils/helper.util");
 const Filial = require("../../models/parametro/empresa");
 const Banco = require("../../models/financeiro/banco");
 const { Sequelize } = require("sequelize");
+const auditoria = require("../../utils/auditoria");
+
+// Permissões (Parâmetros > Colaboradores > Permissões de Acesso > Aba Financeiro > Cadastros > 122 - Contas movimento).
+// Habilitar o Open Finance usa a mesma permissão de Alterar.
+const PERMISSAO_NOVO = "122.02";
+const PERMISSAO_ALTERAR = "122.03";
+const PERMISSAO_EXCLUIR = "122.04";
+const CAMINHO_PERMISSAO = "Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Cadastros &gt; 122 - Contas movimento";
+
+function semPermissao(res, acao, funcao) {
+    return res.status(403).json({
+        message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar ${funcao}</small>`,
+    });
+}
+
+// Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela
+const LOG = {
+    tabela: "ct_mvto",
+    entidade: "Conta movimento",
+    rotulos: {
+        filial: "Empresa", nome: "Descrição", banco: "Banco", agencia: "Agência", conta: "Conta", titular: "Titular",
+        tipo_conta: "Tipo de conta", id_interna: "ID interna", ativa: "Situação", impressora: "Impressora",
+        sexto_oitavo: "Espaçamento 1/6 ou 1/8", condensado: "Condensado", negrito: "Negrito",
+        open_finance: "Open Finance", openfinance_id: "ID Open Finance",
+    },
+    // Saldos são recalculados pelos movimentos; o hash é técnico
+    ignorar: ["saldo_sistema", "saldo_conciliado", "openfinance_hash"],
+};
+const paraLog = (c) => (c ? { ...(typeof c.get === "function" ? c.get({ plain: true }) : c) } : c);
 
 async function getSaldosAgrupados(contasIds, dataInicial, tipoContaNin) {
     if (!dataInicial || !contasIds.length) {
@@ -355,69 +384,72 @@ module.exports.read = async function (req, res) {
 };
 
 module.exports.create = async function (req, res) {
-    let data_cadastro = new Date();
-    req.body.data_cadastro = data_cadastro.toISOString().split("T")[0];
-    const contas_movimento = await contasMovimento.create(req.body);
-    res.json(contas_movimento);
+    if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, "cadastrar contas movimento", "Novo (122.02)");
+
+    try {
+        let data_cadastro = new Date();
+        req.body.data_cadastro = data_cadastro.toISOString().split("T")[0];
+        const contas_movimento = await contasMovimento.create(req.body);
+        await auditoria.registrar(req, { ...LOG, registroId: contas_movimento.get("codigo"), acao: "I", depois: paraLog(contas_movimento), descricao: contas_movimento.nome });
+        res.json(contas_movimento);
+    } catch (erro) {
+        console.log(erro);
+        res.status(500).send({ message: "Erro ao cadastrar a conta movimento.", erro: erro.message || erro });
+    }
 };
 
 module.exports.update = async function (req, res) {
+    if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, "alterar contas movimento", "Alterar (122.03)");
+
     const id = req.params.id;
-
-    const foundItem = await contasMovimento.findOne({
-        where: { codigo: helper.verificarDecodificarPk(id) },
-    });
-    if (!foundItem) {
-        res.send({
-            message: `Contas Movimento ${id} não encontrado.`,
+    try {
+        const foundItem = await contasMovimento.findOne({
+            where: { codigo: helper.verificarDecodificarPk(id) },
         });
+        if (!foundItem) {
+            return res.status(404).send({ message: `Contas Movimento ${id} não encontrado.` });
+        }
+
+        const antes = paraLog(foundItem);
+        await foundItem.update(req.body);
+        await auditoria.registrar(req, { ...LOG, registroId: foundItem.get("codigo"), acao: "A", antes, depois: paraLog(foundItem), descricao: foundItem.nome });
+        res.send({ message: `Contas Movimento ${id} atualizado.` });
+    } catch (err) {
+        console.log(err);
+        res.status(500).send({ message: "Erro na atualização do Contas Movimento " + id });
     }
-
-    await foundItem
-        .update(req.body)
-        .then((num) => {
-            if (num) {
-                res.send({
-                    message: `Contas Movimento ${id} atualizado.`,
-                });
-            } else {
-                res.send({
-                    message: `Contas Movimento ${id} não foi encontrado ou algum dado não pôde ser alterado!`,
-                });
-            }
-        })
-        .catch((err) => {
-            res.status(500).send({
-                message: "Erro na atualização do Contas Movimento " + id,
-            });
-        });
 };
 
 module.exports.delete = async function (req, res) {
-    const id = req.params.id;
-    var list_ids = [];
+    if (!await helper.verificarPermissao(PERMISSAO_EXCLUIR, req.userId)) return semPermissao(res, "excluir contas movimento", "Excluir (122.04)");
 
-    id.split(",").forEach(function (value) {
-        list_ids.push(helper.verificarDecodificarPk(value));
-    });
-    await contasMovimento
-        .destroy({ where: { codigo: { [Op.in]: list_ids } } })
-        .then((num) => {
-            if (num > 0) {
-                res.send({
-                    message: `Contas Movimento(s) ${id} removido(s).`,
-                });
-            } else {
-                res.send({
-                    message: `Contas Movimento(s) ${id} não encontrado(s)!`,
-                });
-            }
-        })
-        .catch((err) => {
-            res.status(500).send({
-                message: "Erro na remoção do(s) Contas Movimento(s) " + id,
-            });
+    const id = req.params.id;
+    const list_ids = id.split(",").map((value) => helper.verificarDecodificarPk(value));
+
+    try {
+        // Conta com movimentos não pode ser excluída: o caminho é inativar
+        const comMovimento = await mvConta.findAll({
+            attributes: ["conta", [Sequelize.fn("COUNT", Sequelize.col("conta")), "qtd"]],
+            where: { conta: { [Op.in]: list_ids } },
+            group: ["conta"],
+            raw: true,
         });
+        if (comMovimento.length) {
+            const lista = comMovimento.map((m) => `conta ${m.conta} (${m.qtd} movimento${Number(m.qtd) === 1 ? "" : "s"})`).join(", ");
+            return res.status(409).json({ message: `Conta movimento com movimentos não pode ser excluída; inative-a. ${lista}` });
+        }
+
+        const excluidas = await contasMovimento.findAll({ where: { codigo: { [Op.in]: list_ids } } });
+        const num = await contasMovimento.destroy({ where: { codigo: { [Op.in]: list_ids } } });
+        for (const antes of excluidas) {
+            await auditoria.registrar(req, { ...LOG, registroId: antes.get("codigo"), acao: "E", antes: paraLog(antes), descricao: antes.nome });
+        }
+        if (num > 0) return res.send({ message: `Contas Movimento(s) ${id} removido(s).` });
+        res.status(404).send({ message: `Contas Movimento(s) ${id} não encontrado(s)!` });
+    } catch (err) {
+        console.log(err);
+        res.status(500).send({ message: "Erro na remoção do(s) Contas Movimento(s) " + id });
+    }
 };
 
 // URL de Homologação da TecnoSpeed:
@@ -427,6 +459,8 @@ const BASE_URL_OPENFINANCE = 'https://staging.pagamentobancario.com.br/api/v1';
 // const BASE_URL_OPENFINANCE = 'https://api.pagamentobancario.com.br/api/v1';
 
 module.exports.openFinance = async function (req, res) {
+    if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, "habilitar o Open Finance em contas movimento", "Alterar (122.03)");
+
     try {
         const id = helper.verificarDecodificarPk(req.params.id);
 
@@ -624,6 +658,8 @@ module.exports.openFinance = async function (req, res) {
 };
 
 module.exports.confirmarOpenFinance = async function (req, res) {
+    if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, "habilitar o Open Finance em contas movimento", "Alterar (122.03)");
+
     try {
         const id = helper.verificarDecodificarPk(req.params.id);
         const { accountHash, openfinanceId: openfinanceIdBody } = req.body || {};
@@ -696,10 +732,18 @@ module.exports.confirmarOpenFinance = async function (req, res) {
             dadosAtualizacao.openfinance_hash = accountHashFinal;
         }
 
+        const contaAntes = await contasMovimento.findOne({ where: { codigo: id } });
+        const antes = paraLog(contaAntes);
+
         await contasMovimento.update(
             dadosAtualizacao,
             { where: { codigo: id } }
         );
+
+        if (contaAntes) {
+            await contaAntes.reload();
+            await auditoria.registrar(req, { ...LOG, registroId: contaAntes.get("codigo"), acao: "A", antes, depois: paraLog(contaAntes), descricao: contaAntes.nome });
+        }
 
         return res.json({
             success: true,

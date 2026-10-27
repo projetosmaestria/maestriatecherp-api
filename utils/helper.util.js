@@ -26,8 +26,14 @@ function verificarDecodificarPk(codigo) {
         var hashids = new Hashids(process.env.SECRET, 30);
 		
 		var strCodigo = String(codigo).replace(' ','');
-		var codigo_decoded = hashids.decode(strCodigo)[0];
-		
+		var codigo_decoded;
+		try {
+			codigo_decoded = hashids.decode(strCodigo)[0];
+		} catch (e) {
+			// Chave que não é hash (ex.: código de banco "001-9"): usa o valor como veio
+			return codigo;
+		}
+
 		if (codigo_decoded === undefined || codigo_decoded == "") {
 			return codigo;
 		} else {
