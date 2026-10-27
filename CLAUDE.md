@@ -90,6 +90,24 @@ Cuidados:
 - Mudanças de estrutura vão num script SQL na raiz deste repositório, parametrizado com `${DB_PREFIX}` e com `USE` em cada seção (o MySQL 5.6 exige banco selecionado em `DELETE` com apelido). Exemplo: `script_vinculos_fornecedor.sql`.
 - Faça backup das tabelas antes de aplicar no banco local e avise o impacto no desktop.
 
+## Log de auditoria (obrigatório em toda tela nova ou refeita)
+
+Toda inclusão, alteração e exclusão feita pelo usuário nos cadastros deve ser registrada com `utils/auditoria.js`:
+
+```js
+const auditoria = require('../../utils/auditoria');
+const antes = await Service.details({ codigo });          // leia o registro ANTES de gravar
+await Service.update(dados);
+const depois = await Service.details({ codigo });
+await auditoria.registrar(req, { tabela: 'cad_forn', entidade: 'Fornecedor', registroId: codigo, acao: 'A', antes, depois, rotulos, descricao });
+```
+
+- Grava em `${DB_PREFIX}_xlog.log_alteracao` (usuário de `cad_vend`, apelido, data/hora local, IP, tabela, registro, ação `I`/`A`/`E`, resumo e a lista campo a campo `{campo, rotulo, de, para}` em JSON) e um resumo na tabela `log` do desktop. A tabela é criada por `script_log_alteracao.sql`.
+- `rotulos` usa os mesmos nomes de campo da tela; alteração sem diferença não gera log; falha ao gravar o log nunca interrompe a operação (só vai para o console).
+- Exclusão: leia os registros antes de excluir e registre um log `E` para cada um, só depois que a exclusão der certo.
+- O histórico é consultado por `GET /log_alteracao?tabela=&registro_id=` e mostrado na tela do registro.
+- Referências: `controllers/compra/fornecedor.js` e `controllers/vendas/status.js`.
+
 ## Notas sobre testes
 
 Os testes ficam em `test/` (não ficam ao lado do código-fonte) e usam `supertest` contra o `app` exportado por `app.js`. A cobertura é baixa e vários arquivos de teste existentes são majoritariamente esqueleto comentado (veja `test/app.js`, `test/compra/fornecedor.test.js`) — trate-os como exemplos do formato pretendido, não como uma suíte de regressão confiável. `app.js` não chama `.listen()` quando `NODE_ENV=test`, então os testes podem dar `require('../app')` e testá-lo via supertest sem abrir uma porta.
