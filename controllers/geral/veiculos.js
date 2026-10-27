@@ -1,4 +1,5 @@
 const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
 const Veiculos = require('../../models/geral/veiculos');
 const helper = require('../../utils/helper.util');
 const Cliente = require('../../models/geral/cliente');
@@ -24,11 +25,14 @@ module.exports.index = async function (req, res) {
         let where = [];
 
         if (req.query.texto) {
+            // cad_veic não tem descrição: busca pelo código, placa (com ou sem hífen) e frota
+            const placa = String(req.query.texto).replace(/[^a-z0-9]/gi, '');
             where.push({
-                [Op.or]: {
-                    codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` },
-                    descricao: { [Op.like]: `%${req.query.texto}%` }
-                }
+                [Op.or]: [
+                    { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` } },
+                    Sequelize.where(Sequelize.fn('REPLACE', Sequelize.col('PLACA'), '-', ''), { [Op.like]: `%${placa}%` }),
+                    { frota: { [Op.like]: `%${req.query.texto}%` } }
+                ]
             });
         }
 

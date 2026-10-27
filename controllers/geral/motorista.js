@@ -1,238 +1,309 @@
 const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
+const { QueryTypes } = require('sequelize');
 const Motorista = require('../../models/geral/motorista');
 const Motorista_Veiculo = require('../../models/geral/motorista_veiculo');
-const Veiculos = require('../../models/geral/veiculos');
-const Marca_Veiculo = require('../../models/geral/marca_veic');
-const Modelo_Veiculo = require('../../models/geral/modelo_veic');
+const principal = require('../../databases/sq_principal');
+const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
+
+// Parâmetros > Colaboradores > Configurar Permissões > 1000 - Motoristas (faixa reservada ao SAX Web)
+const PERMISSAO_NOVO = '1000.02';
+const PERMISSAO_ALTERAR = '1000.03';
+const PERMISSAO_EXCLUIR = '1000.04';
+const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Veículos &gt; 1000 - Motoristas';
+
+const CATEGORIAS = ['A', 'B', 'C', 'D', 'E', 'AB', 'AC', 'AD', 'AE'];
+const ORDENACOES = { codigo: 'id', id: 'id', nome: 'nome', validade: 'validade', categoria: 'categoria' };
+const PRINCIPAL = '`' + process.env.DB_PREFIX + '_principal`';
+const QTD_VEICULOS = Sequelize.literal(`(SELECT COUNT(*) FROM ${PRINCIPAL}.motorista_veiculo mv WHERE mv.MOTORISTA_ID = cad_motorista.ID)`);
+
+// Tabelas que guardam o código do motorista (sem chave estrangeira: o desktop grava 0 para "sem motorista")
+const USOS = [
+	{ nome: 'CT-e', sql: 'SELECT (SELECT COUNT(*) FROM cad_cte WHERE ID_MOTORISTA = :codigo) + (SELECT COUNT(*) FROM cad_cte_espelho WHERE ID_MOTORISTA = :codigo) qtd' },
+	{ nome: 'pesagens', sql: 'SELECT COUNT(*) qtd FROM cad_pesagem WHERE MOTORISTA_ID = :codigo' },
+	{ nome: 'lotes de pedidos', sql: 'SELECT COUNT(*) qtd FROM lotes_ped WHERE MOTORISTA = :codigo' },
+];
+
+// Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela
+const LOG = {
+	tabela: 'cad_motorista',
+	entidade: 'Motorista',
+	rotulos: { nome: 'Nome', cpf: 'CPF', cnh: 'CNH', categoria: 'Categoria', validade: 'Validade da CNH', veiculos: 'Veículos' },
+	ignorar: ['id', 'qtd_veiculos'],
+};
+
+function semPermissao(res, acao, funcao) {
+	return res.status(403).json({
+		message: `Você não tem permissão para ${acao} motoristas.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar ${funcao}</small>`
+	});
+}
+
+const soDigitos = (valor) => String(valor || '').replace(/\D/g, '');
+
+function cpfValido(cpf) {
+	if (!/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false;
+	for (const tamanho of [9, 10]) {
+		let soma = 0;
+		for (let i = 0; i < tamanho; i++) soma += Number(cpf[i]) * (tamanho + 1 - i);
+		const digito = (soma * 10) % 11 % 10;
+		if (digito !== Number(cpf[tamanho])) return false;
+	}
+	return true;
+}
+
+const formatarCpf = (cpf) => cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+
+// Datas "0000-00-00" do desktop ficam vazias
+const dataValida = (data) => (data && /^\d{4}-\d{2}-\d{2}$/.test(String(data)) && !String(data).startsWith('0000') ? String(data) : null);
+
+function hoje() {
+	const d = new Date();
+	const p = (n) => String(n).padStart(2, '0');
+	return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+// Veículos do motorista com placa, marca e modelo, na ordem da placa
+async function veiculosDoMotorista(codigo) {
+	return publico.query(
+		`SELECT v.CODIGO codigo, v.PLACA placa, v.FROTA frota, v.ANO ano, ma.DESCRICAO marca, mo.DESCRICAO modelo
+		   FROM ${PRINCIPAL}.motorista_veiculo mv
+		   JOIN cad_veic v ON v.CODIGO = mv.VEICULO_ID
+		   LEFT JOIN cad_marc ma ON ma.CODIGO = v.MARCA
+		   LEFT JOIN cad_mode mo ON mo.CODIGO = v.MODELO
+		  WHERE mv.MOTORISTA_ID = :codigo
+		  ORDER BY v.PLACA`,
+		{ replacements: { codigo }, type: QueryTypes.SELECT }
+	);
+}
+
+function paraTela(motorista, veiculos) {
+	const dados = { ...motorista.get({ plain: true }) };
+	dados.codigo = dados.id;
+	dados.validade = dataValida(dados.validade);
+	dados.data_cadastro = dataValida(dados.data_cadastro);
+	if (veiculos) dados.veiculos = veiculos.map((v) => ({ ...v, codigo: helper.verificarCodificarPk(v.codigo) }));
+	return dados;
+}
+
+// Registro no formato do log: os veículos viram a lista de placas
+function paraLog(motorista, veiculos) {
+	if (!motorista) return null;
+	const dados = { ...motorista.get({ plain: true }) };
+	dados.validade = dataValida(dados.validade);
+	dados.veiculos = veiculos.map((v) => v.placa).filter(Boolean).sort().join(', ');
+	return dados;
+}
+
+// Monta os dados gravados a partir do corpo; devolve os problemas encontrados
+async function montarDados(body, criando, codigoAtual = null) {
+	const dados = {};
+	const problemas = [];
+
+	if (criando || body.nome !== undefined) {
+		dados.nome = String(body.nome || '').trim().toUpperCase();
+		if (!dados.nome) problemas.push('Informe o nome');
+		else if (dados.nome.length > 200) problemas.push('O nome deve ter até 200 caracteres');
+	}
+	if (criando || body.cpf !== undefined) {
+		const cpf = soDigitos(body.cpf);
+		if (!cpfValido(cpf)) {
+			problemas.push('CPF inválido');
+		} else {
+			dados.cpf = formatarCpf(cpf);
+			const where = { [Op.or]: [{ cpf: dados.cpf }, { cpf }] };
+			if (codigoAtual) where.id = { [Op.ne]: codigoAtual };
+			if (await Motorista.count({ where })) problemas.push('Já existe um motorista com este CPF');
+		}
+	}
+	if (criando || body.cnh !== undefined) {
+		dados.cnh = soDigitos(body.cnh);
+		if (!/^\d{9,11}$/.test(dados.cnh)) problemas.push('CNH inválida (9 a 11 números)');
+	}
+	if (criando || body.categoria !== undefined) {
+		dados.categoria = String(body.categoria || '').trim().toUpperCase();
+		if (!CATEGORIAS.includes(dados.categoria)) problemas.push('Categoria da CNH inválida');
+	}
+	if (criando || body.validade !== undefined) {
+		dados.validade = dataValida(body.validade);
+		if (!dados.validade) problemas.push('Informe a validade da CNH');
+	}
+
+	// Veículos: lista de códigos de cad_veic
+	let veiculos;
+	if (body.veiculos !== undefined) {
+		if (!Array.isArray(body.veiculos)) {
+			problemas.push('Veículos inválidos');
+		} else {
+			veiculos = [...new Set(body.veiculos.map((v) => Number(helper.verificarDecodificarPk(v))).filter((v) => Number.isInteger(v) && v > 0))];
+			if (veiculos.length) {
+				const existentes = await publico.query('SELECT CODIGO codigo FROM cad_veic WHERE CODIGO IN (:veiculos)', { replacements: { veiculos }, type: QueryTypes.SELECT });
+				const encontrados = existentes.map((v) => Number(v.codigo));
+				const faltando = veiculos.filter((v) => !encontrados.includes(v));
+				if (faltando.length) problemas.push(`Veículos não encontrados: ${faltando.join(', ')}`);
+			}
+		}
+	}
+	return { dados, veiculos, problemas };
+}
+
+// Grava a lista de veículos por diferença (os vínculos ficam no banco _principal)
+async function salvarVeiculos(codigo, veiculos) {
+	await principal.transaction(async (transaction) => {
+		const atuais = (await Motorista_Veiculo.findAll({ where: { motorista_id: codigo }, raw: true, transaction })).map((v) => Number(v.veiculo_id));
+		const remover = atuais.filter((v) => !veiculos.includes(v));
+		const incluir = veiculos.filter((v) => !atuais.includes(v));
+		if (remover.length) await Motorista_Veiculo.destroy({ where: { motorista_id: codigo, veiculo_id: { [Op.in]: remover } }, transaction });
+		if (incluir.length) await Motorista_Veiculo.bulkCreate(incluir.map((veiculo_id) => ({ motorista_id: codigo, veiculo_id })), { transaction });
+	});
+}
 
 module.exports.index = async function (req, res) {
-    if (typeof req.query.offset === 'undefined') {
-        var offset = 0;
-    } else {
-        var offset = parseInt(req.query.offset);
-    }
-    if (typeof req.query.limit === 'undefined') {
-        var limit = 100;
-    } else {
-        var limit = parseInt(req.query.limit);
-    }
+	try {
+		const q = req.query;
+		const where = [];
 
-    var campo = "codigo";
-    var ordem = "desc";
-    if (typeof req.query.ordem !== 'undefined') {
-        var req_ordem = JSON.parse(req.query.ordem);
-        if (typeof req_ordem[0].campo !== 'undefined') {
-            campo = req_ordem[0].campo;
-        }
-        if (typeof req_ordem[0].ordem !== 'undefined') {
-            var ordem = req_ordem[0].ordem;
-        }
-    }
+		const texto = String(q.texto || '').trim();
+		if (texto) {
+			const busca = [{ nome: { [Op.like]: `%${texto}%` } }];
+			const digitos = soDigitos(texto);
+			if (digitos) {
+				busca.push(Sequelize.where(Sequelize.fn('REPLACE', Sequelize.fn('REPLACE', Sequelize.col('CPF'), '.', ''), '-', ''), { [Op.like]: `%${digitos}%` }));
+				busca.push({ cnh: { [Op.like]: `%${digitos}%` } });
+			}
+			if (/^\d+$/.test(texto)) busca.push({ id: Number(texto) });
+			where.push({ [Op.or]: busca });
+		}
+		// cnh=vencida | a_vencer (próximos 30 dias) | valida
+		const dia = hoje();
+		const em30 = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+		if (q.cnh === 'vencida') where.push({ validade: { [Op.lt]: dia, [Op.gt]: '0000-00-00' } });
+		if (q.cnh === 'a_vencer') where.push({ validade: { [Op.between]: [dia, em30] } });
+		if (q.cnh === 'valida') where.push({ validade: { [Op.gte]: dia } });
 
-    var where = [];
-    if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-        where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
-    }
-    if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
-        if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
-            where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } } });
-        }
-        if (typeof req.query.data_final !== 'undefined' && req.query.data_final != '') {
-            where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } } });
-        }
-    }
-    if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
-        where.push({ ativo: `${req.query.ativo}` });
-    }
+		let order = [['nome', 'ASC']];
+		try {
+			const pedida = JSON.parse(q.ordem || '[]')[0];
+			if (pedida && ORDENACOES[pedida.campo]) {
+				const direcao = String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+				order = [[ORDENACOES[pedida.campo], direcao], ['id', 'ASC']];
+			}
+		} catch (e) { /* ordem inválida: usa a padrão */ }
 
-    let motorista = null;
-    if (limit == -1)
-        motorista = await Motorista.findAll({ where: where, order: [[campo, ordem]] });
-    else
-        motorista = await Motorista.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
+		const condicao = { where: { [Op.and]: where }, order, attributes: { include: [[QTD_VEICULOS, 'qtd_veiculos']] } };
+		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
+		if (limit > 0) {
+			condicao.limit = limit;
+			condicao.offset = Math.max(parseInt(q.offset, 10) || 0, 0);
+		}
 
-    const motorista_count = await Motorista.count({ where });
-    res.json({ "total": motorista_count, "data": motorista });
+		const total = await Motorista.count({ where: condicao.where });
+		const motoristas = (await Motorista.findAll(condicao)).map((m) => paraTela(m));
+		res.json({ total, data: motoristas });
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
 }
 
 module.exports.read = async function (req, res) {
-    try {
-        const motoristaId = helper.verificarDecodificarPk(req.params.id);
-        
-        const motorista = await Motorista.findOne({ 
-            where: { id: motoristaId }
-        });
-
-        if (!motorista) {
-            return res.status(404).json({ message: 'Motorista não encontrado' });
-        }
-
-        // Busca os IDs dos veículos associados
-        const associacoes = await Motorista_Veiculo.findAll({
-            where: { motorista_id: motoristaId },
-            attributes: ['veiculo_id'],
-            raw: true
-        });
-
-        const veiculoIds = associacoes.map(a => a.veiculo_id);
-
-        // Busca os veículos
-        const veiculos = await Veiculos.findAll({
-            where: { codigo: { [Op.in]: veiculoIds } }
-        });
-
-        // Para cada veículo, busca modelo e marca separadamente
-        const veiculosCompletos = await Promise.all(veiculos.map(async (veiculo) => {
-            const modelo = await Modelo_Veiculo.findOne({
-                where: { codigo: veiculo.modelo },
-                attributes: ['codigo', 'descricao']
-            });
-
-            const marca = await Marca_Veiculo.findOne({
-                where: { codigo: veiculo.marca },
-                attributes: ['codigo', 'descricao']
-            });
-
-            return {
-                ...veiculo.toJSON(),
-                modelo: {
-                    codigo: modelo?.codigo || veiculo.modelo,
-                    descricao: modelo?.descricao || 'Modelo não encontrado'
-                },
-                marca: {
-                    codigo: marca?.codigo || veiculo.marca,
-                    descricao: marca?.descricao || 'Marca não encontrada'
-                }
-            };
-        }));
-
-        // Monta a resposta final
-        const response = {
-            ...motorista.toJSON(),
-            veiculos: veiculosCompletos
-        };
-
-        res.json(response);
-    } catch (error) {
-        console.error('Erro detalhado:', error);
-        res.status(500).json({ 
-            message: "Erro ao buscar motorista e veículos",
-            error: error.message,
-            stack: error.stack
-        });
-    }
+	try {
+		const codigo = helper.verificarDecodificarPk(req.params.id);
+		const motorista = await Motorista.findOne({ where: { id: codigo } });
+		if (!motorista) return res.status(404).json({ message: 'Motorista não encontrado.' });
+		res.json(paraTela(motorista, await veiculosDoMotorista(codigo)));
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
 }
 
 module.exports.create = async function (req, res) {
-    try {
-        let data_cadastro = new Date();
-        req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
-        
-        const motorista = await Motorista.create(req.body);
-        
-        if (req.body.veiculos && req.body.veiculos.length > 0) {
-            const associacoes = req.body.veiculos.map(veiculoId => ({
-                motorista_id: motorista.id,
-                veiculo_id: veiculoId
-            }));
-            
-            await Motorista_Veiculo.bulkCreate(associacoes);
-        }
+	if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (1000.02)');
 
-        res.json(motorista);
-    } catch (error) {
-        res.status(500).json({ message: "Erro ao criar motorista: " + error.message });
-    }
+	let motorista = null;
+	try {
+		const { dados, veiculos = [], problemas } = await montarDados(req.body || {}, true);
+		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+
+		dados.data_cadastro = hoje();
+		motorista = await Motorista.create(dados);
+		const codigo = Number(helper.verificarDecodificarPk(motorista.id));
+		if (veiculos.length) await salvarVeiculos(codigo, veiculos);
+
+		const lista = await veiculosDoMotorista(codigo);
+		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'I', depois: paraLog(motorista, lista), descricao: motorista.nome });
+		res.json(paraTela(motorista, lista));
+	} catch (erro) {
+		// Motorista e veículos ficam em bancos diferentes: se os veículos falharem, desfaz o cadastro
+		if (motorista) await motorista.destroy().catch(() => {});
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
 }
 
 module.exports.update = async function (req, res) {
-    const id = req.params.id;
-    const { veiculos, ...motoristaData } = req.body;
+	if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'alterar', 'Alterar (1000.03)');
 
-    try {
-        const foundItem = await Motorista.findOne({ where: { id: helper.verificarDecodificarPk(id) } });
-        if (!foundItem) {
-            return res.status(404).send({
-                message: `Motorista ${id} não encontrado.`
-            });
-        }
+	const id = req.params.id;
+	try {
+		const codigo = Number(helper.verificarDecodificarPk(id));
+		const motorista = await Motorista.findOne({ where: { id: codigo } });
+		if (!motorista) return res.status(404).json({ message: `Motorista ${id} não encontrado.` });
 
-        // Atualiza os dados básicos do motorista
-        await foundItem.update(motoristaData);
+		const { dados, veiculos, problemas } = await montarDados(req.body || {}, false, codigo);
+		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
 
-        // Gerenciamento dos veículos vinculados
-        if (veiculos) {
-            // Obter veículos atualmente vinculados
-            const vinculosAtuais = await Motorista_Veiculo.findAll({
-                where: { motorista_id: foundItem.id }
-            });
+		const antes = paraLog(motorista, await veiculosDoMotorista(codigo));
+		await motorista.update(dados);
+		if (veiculos) await salvarVeiculos(codigo, veiculos);
 
-            const veiculosAtuais = vinculosAtuais.map(v => v.veiculo_id);
-            const veiculosNovos = veiculos.map(v => parseInt(v));
-
-            // Determinar quais adicionar e quais remover
-            const veiculosParaAdicionar = veiculosNovos.filter(id => !veiculosAtuais.includes(id));
-            const veiculosParaRemover = veiculosAtuais.filter(id => !veiculosNovos.includes(id));
-
-            // Remover os que não estão mais na lista
-            if (veiculosParaRemover.length > 0) {
-                await Motorista_Veiculo.destroy({
-                    where: {
-                        motorista_id: foundItem.id,
-                        veiculo_id: veiculosParaRemover
-                    }
-                });
-            }
-
-            // Adicionar os novos
-            if (veiculosParaAdicionar.length > 0) {
-                const novosVinculos = veiculosParaAdicionar.map(veiculoId => ({
-                    motorista_id: foundItem.id,
-                    veiculo_id: veiculoId
-                }));
-
-                await Motorista_Veiculo.bulkCreate(novosVinculos);
-            }
-        }
-
-        res.send({
-            message: `Motorista ${id} e seus veículos foram atualizados com sucesso.`,
-            veiculosAdicionados: veiculosParaAdicionar?.length || 0,
-            veiculosRemovidos: veiculosParaRemover?.length || 0
-        });
-    } catch (err) {
-        console.error("Erro na atualização:", err);
-        res.status(500).send({
-            message: `Erro na atualização do motorista ${id}: ${err.message}`
-        });
-    }
+		const lista = await veiculosDoMotorista(codigo);
+		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes, depois: paraLog(motorista, lista), descricao: motorista.nome });
+		res.json(paraTela(motorista, lista));
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
 }
 
 module.exports.delete = async function (req, res) {
-    console.log(req, res);
-    const id = req.params.id;
-    var list_ids = [];
+	if (!await helper.verificarPermissao(PERMISSAO_EXCLUIR, req.userId)) return semPermissao(res, 'excluir', 'Excluir (1000.04)');
 
-    id.split(',').forEach(function (value) {
-        list_ids.push(helper.verificarDecodificarPk(value));
-    });
+	const id = req.params.id;
+	const codigos = String(id).split(',').map((valor) => Number(helper.verificarDecodificarPk(valor)));
 
-    await Motorista.destroy({ where: { id: { [Op.in]: list_ids } } })
-        .then(num => {
-            if (num > 0) {
-                res.send({
-                    message: `Motorista(s) de Veículo ${id} removido(s).`
-                });
-            } else {
-                res.send({
-                    message: `Motorista(s) de Veículo ${id} n�o encontrado(s)!`
-                });
-            }
-        })
-        .catch(err => {
-            res.status(500).send({
-                message: "Erro na remo��o da(s) motorista(s) " + id
-            });
-        });
+	try {
+		// Motorista usado em documentos não pode ser excluído
+		const emUso = [];
+		for (const codigo of codigos) {
+			const usos = [];
+			for (const uso of USOS) {
+				const [linha] = await principal.query(uso.sql, { replacements: { codigo }, type: QueryTypes.SELECT });
+				if (linha && Number(linha.qtd) > 0) usos.push(`${uso.nome} (${linha.qtd})`);
+			}
+			if (usos.length) emUso.push(`Motorista ${codigo}: ${usos.join(', ')}`);
+		}
+		if (emUso.length) return res.status(409).json({ message: `Motorista em uso não pode ser excluído. ${emUso.join('; ')}` });
+
+		const excluidos = [];
+		for (const codigo of codigos) {
+			const motorista = await Motorista.findOne({ where: { id: codigo } });
+			if (motorista) excluidos.push({ codigo, antes: paraLog(motorista, await veiculosDoMotorista(codigo)), nome: motorista.nome });
+		}
+
+		// Vínculos com veículos saem junto (sem chave estrangeira em bancos que ainda não rodaram o script)
+		await Motorista_Veiculo.destroy({ where: { motorista_id: { [Op.in]: codigos } } });
+		const num = await Motorista.destroy({ where: { id: { [Op.in]: codigos } } });
+
+		for (const e of excluidos) {
+			await auditoria.registrar(req, { ...LOG, registroId: e.codigo, acao: 'E', antes: e.antes, descricao: e.nome });
+		}
+		if (num > 0) return res.json({ message: `Motorista(s) ${id} removido(s).` });
+		res.status(404).json({ message: `Motorista(s) ${id} não encontrado(s).` });
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
 }
