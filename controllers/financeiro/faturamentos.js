@@ -396,8 +396,21 @@ function decodificarBlob(valor) {
   }
 }
 
+const PERMISSAO_NOTA_ENTRADA = '032.01'; // 032 - Nota fiscal - entrada > Acessar
+const CAMINHO_PERMISSAO_NOTA_ENTRADA = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 032 - Entradas';
+
 module.exports.create = async function (req, res) {
     try {
+        // Nota de entrada (transação com ENT_SAI = 'E') exige a permissão 032.01
+        if (req.body.transacao) {
+            const transacao = await Transacoes.findOne({ where: { codigo: req.body.transacao }, attributes: ['ent_sai'] });
+            if (transacao && transacao.ent_sai === 'E' && !await helper.verificarPermissao(PERMISSAO_NOTA_ENTRADA, req.userId)) {
+                return res.status(403).json({
+                    message: `Você não tem permissão para lançar notas de entrada.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_NOTA_ENTRADA} &gt; Marcar Acessar (032.01)</small>`
+                });
+            }
+        }
+
         let data = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
         let hora = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" });
         let dataUS = helper.dateBRToUS(data);
