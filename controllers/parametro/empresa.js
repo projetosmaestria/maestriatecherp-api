@@ -1,6 +1,36 @@
 const EmpresaService = require('../../services/parametro/empresa');
 const ClienteService = require("../../services/geral/cliente");
 const helper = require('../../utils/helper.util');
+const { QueryTypes } = require('sequelize');
+const database = require('../../databases/sq_principal');
+
+// Tipo da imagem pelos primeiros bytes (o banco não guarda o formato)
+function tipoImagem(buffer) {
+	const hex = buffer.subarray(0, 4).toString('hex').toUpperCase();
+	if (hex.startsWith('FFD8')) return 'image/jpeg';
+	if (hex.startsWith('89504E47')) return 'image/png';
+	if (hex.startsWith('47494638')) return 'image/gif';
+	if (hex.startsWith('424D')) return 'image/bmp';
+	return null;
+}
+
+module.exports.logo = async function (req, res) {
+	try {
+		const codigo = helper.verificarDecodificarPk(req.params.id);
+		const linhas = await database.query(
+			'SELECT LOGOMARCA, LOGONFE FROM empresas WHERE FILIAL = :codigo LIMIT 1',
+			{ replacements: { codigo }, type: QueryTypes.SELECT }
+		);
+		const linha = linhas[0];
+		const imagem = linha && [linha.LOGOMARCA, linha.LOGONFE].find((b) => b && b.length > 0 && tipoImagem(Buffer.from(b)));
+		if (!imagem) return res.status(204).send();
+
+		const buffer = Buffer.from(imagem);
+		res.json({ mime: tipoImagem(buffer), base64: buffer.toString('base64') });
+	} catch (erro) {
+		res.status(500).send({ erro: erro.message });
+	}
+}
 
 module.exports.index = async function (req, res) {
 	try{
