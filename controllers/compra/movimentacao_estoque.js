@@ -1,0 +1,690 @@
+const { QueryTypes } = require('sequelize');
+const principal = require('../../databases/sq_principal');
+const helper = require('../../utils/helper.util');
+const contexto = require('../../utils/contexto_requisicao');
+
+/*
+ * Compras > Movimentação de estoque (somente consulta): painel com a posição do estoque (atual e real),
+ * a posição por produto e as movimentações do período (mvto_produtos).
+ *
+ * Estoque atual = prod_setor.ESTOQUE (saldo oficial; a soma dos movimentos não fecha com ele em parte dos
+ * produtos porque o histórico antigo não está em mvto_produtos).
+ * Estoque real = fórmula de Parâmetros (parametros.FORMULA_ESTOQUE_REAL), com as mesmas regras de
+ * services/compras/setor.js::getEstoqueReal, mas calculada de uma vez para todos os produtos dos setores.
+ * Quantidades na unidade de estoque (QUANTIDADE * FATOR_QTDE).
+ */
+
+// Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Estoque > Relatórios
+const PERMISSAO_CONSULTAR = '051.01'; // 051 - Produtos nos setores > Consultar (a exportação, 051.02, é conferida no front)
+const PERMISSAO_CUSTOS = '009.11';    // 009 - Cadastro de produtos > Visualizar custos
+const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Estoque &gt; 051 - Produtos nos setores';
+
+const PRINCIPAL = () => '`' + process.env.DB_PREFIX + '_principal`';
+const PUBLICO = () => '`' + process.env.DB_PREFIX + '_publico`';
+const PRODUCAO = () => '`' + process.env.DB_PREFIX + '_producao`';
+
+// mvto_produtos.TIPO
+const TIPOS = {
+	F: 'Faturamento', A: 'Acerto de estoque', B: 'Balanço', I: 'Inventário', C: 'Corretor de estoque',
+	T: 'Transferência', Q: 'Requisição', R: 'Requerimento', E: 'Expedição', J: 'Ajuste de empenho',
+	P: 'Produção (produto acabado)', PU: 'Produção (utilizado)', PP: 'Produção (perdido)', PED: 'Produção (perda)',
+	PSD: 'Produção (substituído)', PST: 'Produção (substituto)', ORIGEM: 'Produto de origem',
+};
+
+const SITUACOES = ['', 'todos', 'positivo', 'negativo', 'zerado', 'real_negativo', 'abaixo_minimo', 'movimentados'];
+
+const qtdPedido = (t) => `IF(${t}.QTDE_SEPARADA > (${t}.QUANTIDADE - ${t}.QTDE_MOV), ${t}.QTDE_SEPARADA, (${t}.QUANTIDADE - ${t}.QTDE_MOV)) * ${t}.FATOR_QTDE`;
+
+/*
+ * Componentes da fórmula do estoque real (marcações de Parâmetros no desktop). Cada consulta devolve
+ * (produto, qtd) somando os setores escolhidos; :setores e o filtro de produto entram em todas.
+ */
+const COMPONENTES = [
+	{
+		chave: 'estoque_geral', tokens: ['funEstoqueGeral', 'funEstoqueAtual'], sinal: 1, nome: 'Estoque atual',
+		descricao: 'Estoque atual dos setores',
+		// FATOR_QTDE zerado em parte dos registros: vale 1 (o cálculo antigo multiplicava por 0)
+		sql: (p) => `SELECT ps.PRODUTO produto, SUM(ps.ESTOQUE * IF(ps.FATOR_QTDE = 0, 1, ps.FATOR_QTDE)) qtd
+			FROM ${PRINCIPAL()}.prod_setor ps
+			WHERE ps.LIG_COD_REFERENCIA = 0 AND ps.SETOR IN (:setores)${p('ps.PRODUTO')}
+			GROUP BY ps.PRODUTO`,
+	},
+	{
+		chave: 'compra', tokens: ['funProdCompra'], sinal: 1, nome: 'Pedido de compra',
+		descricao: 'Saldo a receber dos pedidos de compra aprovados',
+		sql: (p) => `SELECT PC.PRODUTO produto, SUM(${qtdPedido('PC')}) qtd
+			FROM ${PRINCIPAL()}.cad_comp CC
+			JOIN ${PRINCIPAL()}.pro_comp PC ON PC.ORDEM = CC.CODIGO
+			WHERE CC.SITUACAO IN ('AI', 'AP', 'FP') AND PC.APROVADO = 'A' AND CC.SETOR IN (:setores)${p('PC.PRODUTO')}
+			GROUP BY PC.PRODUTO`,
+	},
+	{
+		chave: 'montagem', tokens: ['funAcabEmMont'], sinal: 1, nome: 'Montagem (produto acabado)',
+		descricao: 'Quantidade a produzir dos lotes de montagem abertos',
+		sql: (p) => `SELECT PL.PRODUTO produto, SUM(PL.QTDE - PL.PRODUZIDO) qtd
+			FROM ${PRINCIPAL()}.pro_lote PL
+			JOIN ${PRINCIPAL()}.cad_lote L ON L.CODIGO = PL.LOTE
+			WHERE L.SITUACAO = 'A' AND L.ORIGEM IN (:setores)${p('PL.PRODUTO')}
+			GROUP BY PL.PRODUTO`,
+	},
+	{
+		chave: 'venda', tokens: ['funProdVenda'], sinal: -1, nome: 'Pedido de venda',
+		descricao: 'Saldo a entregar dos pedidos aprovados',
+		// Empresa que monta no faturamento (MONT_FATUR) não reserva o item "em produção" (P)
+		sql: (p) => `SELECT PO.PRODUTO produto, SUM(${qtdPedido('PO')} * IF(CO.TIPO = '5', -1, 1)) qtd
+			FROM ${PRINCIPAL()}.cad_orca CO
+			JOIN ${PRINCIPAL()}.pro_orca PO ON PO.ORCAMENTO = CO.CODIGO
+			JOIN ${PRINCIPAL()}.setores s ON s.CODIGO = CO.SETOR
+			LEFT JOIN ${PRINCIPAL()}.empresas E ON E.FILIAL = IF(CO.FILIAL > 0, CO.FILIAL, s.FILIAL)
+			WHERE CO.SITUACAO IN ('AI', 'AP', 'FP')
+				AND ((COALESCE(E.MONT_FATUR, 'N') <> 'S' AND PO.APROVADO IN ('A', 'C', 'G', 'P'))
+					OR (E.MONT_FATUR = 'S' AND PO.APROVADO IN ('A', 'C', 'G')))
+				AND CO.SETOR IN (:setores)${p('PO.PRODUTO')}
+			GROUP BY PO.PRODUTO`,
+	},
+	{
+		chave: 'ordem_servico', tokens: ['funProdOrdemServico'], sinal: -1, nome: 'Ordem de serviço aprovada',
+		descricao: 'Produtos das ordens de serviço aprovadas e ainda em aberto',
+		sql: (p) => `SELECT PO.PRODUTO produto, SUM(${qtdPedido('PO')}) qtd
+			FROM ${PRINCIPAL()}.cad_orca CO
+			JOIN ${PRINCIPAL()}.pro_orca PO ON PO.ORCAMENTO = CO.CODIGO
+			WHERE CO.SITUACAO = 'EA' AND CO.DATA_APROV <> '0000-00-00' AND CO.TIPO = 3 AND PO.APROVADO = 'A'
+				AND CO.SETOR IN (:setores)${p('PO.PRODUTO')}
+			GROUP BY PO.PRODUTO`,
+	},
+	{
+		chave: 'orcamento', tokens: ['funProdOrcamentoVenda'], sinal: -1, nome: 'Orçamento de venda',
+		descricao: 'Produtos dos orçamentos em aberto',
+		sql: (p) => `SELECT PO.PRODUTO produto, SUM(${qtdPedido('PO')} * IF(CO.TIPO = '5', -1, 1)) qtd
+			FROM ${PRINCIPAL()}.cad_orca CO
+			JOIN ${PRINCIPAL()}.pro_orca PO ON PO.ORCAMENTO = CO.CODIGO
+			JOIN ${PRINCIPAL()}.setores s ON s.CODIGO = CO.SETOR
+			LEFT JOIN ${PRINCIPAL()}.empresas E ON E.FILIAL = IF(CO.FILIAL > 0, CO.FILIAL, s.FILIAL)
+			WHERE CO.SITUACAO = 'EA'
+				AND ((COALESCE(E.MONT_FATUR, 'N') <> 'S' AND PO.APROVADO IN ('A', 'C', 'G', 'P'))
+					OR (E.MONT_FATUR = 'S' AND PO.APROVADO IN ('A', 'C', 'G')))
+				AND CO.SETOR IN (:setores)${p('PO.PRODUTO')}
+			GROUP BY PO.PRODUTO`,
+	},
+	{
+		chave: 'transferencia_entrada', tokens: ['funMvtoTransferenciaEnt'], sinal: 1, nome: 'Transferência a receber',
+		descricao: 'Transferências em aberto com destino nos setores',
+		sql: (p) => `SELECT PM.PRODUTO produto, SUM(PM.QUANTIDADE) qtd
+			FROM ${PRINCIPAL()}.prod_movint PM
+			JOIN ${PRINCIPAL()}.movinterno M ON M.CODIGO = PM.CODIGO
+			WHERE M.SITUACAO = 'A' AND M.TIPO_MOV = 'T' AND M.DESTINO IN (:setores)${p('PM.PRODUTO')}
+			GROUP BY PM.PRODUTO`,
+	},
+	{
+		chave: 'transferencia_saida', tokens: ['funMvtoTransferenciaSai'], sinal: -1, nome: 'Transferência a enviar',
+		descricao: 'Transferências em aberto com origem nos setores',
+		sql: (p) => `SELECT PM.PRODUTO produto, SUM(PM.QUANTIDADE) qtd
+			FROM ${PRINCIPAL()}.prod_movint PM
+			JOIN ${PRINCIPAL()}.movinterno M ON M.CODIGO = PM.CODIGO
+			WHERE M.SITUACAO = 'A' AND M.TIPO_MOV = 'T' AND M.ORIGEM IN (:setores)${p('PM.PRODUTO')}
+			GROUP BY PM.PRODUTO`,
+	},
+	{
+		chave: 'empenho', tokens: ['funAjusteEmpenhoProducao'], sinal: -1, nome: 'Empenho (produção)',
+		descricao: 'Empenho das produções em aberto',
+		sql: (p) => `SELECT PP.PRODUTO produto,
+				SUM(IF(COALESCE(PP.UTILIZADO, 0) + COALESCE(PP.PERDIDO, 0) = 0, COALESCE(PP.QUANTIDADE, 0), COALESCE(PP.UTILIZADO, 0) + COALESCE(PP.PERDIDO, 0))) qtd
+			FROM ${PRODUCAO()}.ajuste_empenho PP
+			JOIN ${PRODUCAO()}.producoes b ON b.CODIGO = PP.PRODUCAO
+			WHERE b.SITUACAO = 'A' AND PP.SETOR IN (:setores)${p('PP.PRODUTO')}
+			GROUP BY PP.PRODUTO`,
+	},
+	{
+		chave: 'sub_lote', tokens: ['funSubEmMont'], sinal: -1, nome: 'Lotes de montagem (subproduto)',
+		descricao: 'Componentes ainda não montados dos lotes abertos',
+		sql: (p) => `SELECT CL.SUBPRODUTO produto, SUM(CL.QUANTIDADE - CL.QTDE_MONTADA) qtd
+			FROM ${PRINCIPAL()}.comp_lote CL
+			JOIN ${PRINCIPAL()}.cad_lote L ON L.CODIGO = CL.LOTE
+			WHERE L.SITUACAO = 'A' AND L.ORIGEM IN (:setores)${p('CL.SUBPRODUTO')}
+			GROUP BY CL.SUBPRODUTO`,
+	},
+	{
+		chave: 'sub_pedido', tokens: ['funSubEmPed'], sinal: -1, nome: 'Pedido de montagem (subproduto)',
+		descricao: 'Componentes dos pedidos aprovados',
+		sql: (p) => `SELECT CL.SUBPRODUTO produto,
+				SUM((CL.QUANTIDADE / NULLIF(PO.QUANTIDADE * PO.FATOR_QTDE, 0)) * (${qtdPedido('PO')})) qtd
+			FROM ${PRINCIPAL()}.comp_orca CL
+			JOIN ${PRINCIPAL()}.pro_orca PO ON PO.ORCAMENTO = CL.ORCAMENTO AND PO.SEQUENCIA = CL.SEQUENCIA
+			JOIN ${PRINCIPAL()}.cad_orca CO ON CO.CODIGO = PO.ORCAMENTO
+			WHERE CO.SITUACAO IN ('AI', 'AP', 'FP') AND PO.APROVADO IN ('A', 'G', 'C', 'P')
+				AND CO.SETOR IN (:setores)${p('CL.SUBPRODUTO')}
+			GROUP BY CL.SUBPRODUTO`,
+	},
+];
+
+const consultar = (sql, replacements) => principal.query(sql, { replacements, type: QueryTypes.SELECT });
+const num = (v) => Number(v) || 0;
+const arred = (v) => Math.round(num(v) * 10000) / 10000;
+const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+const dataValida = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+const inteiro = (v) => (/^\d+$/.test(String(v ?? '').trim()) ? parseInt(v, 10) : null);
+// Código seguido de caractere especial ("306*", "306.", "306#") = exatamente aquele produto
+// (mesma regra de helper.tratarBuscaTextoOuCodigo e do modal de produtos)
+const codigoExato = (texto) => {
+	const r = /^(\d+)\s*[^a-zA-Z0-9\s]$/.exec(String(texto || '').trim());
+	return r ? parseInt(r[1], 10) : null;
+};
+
+async function semPermissao(req, res) {
+	if (await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return false;
+	res.status(403).json({
+		message: `Você não tem permissão para consultar a movimentação de estoque.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar Consultar (051.01)</small>`
+	});
+	return true;
+}
+
+/** Fórmula do estoque real de Parâmetros, com o sinal de cada componente marcado. */
+async function lerFormula() {
+	let texto = '';
+	try {
+		const [linha] = await consultar(`SELECT FORMULA_ESTOQUE_REAL formula FROM ${PRINCIPAL()}.parametros LIMIT 1`, {});
+		texto = String((linha && linha.formula) || '').replace(/\s+/g, '');
+	} catch (e) { /* sem parâmetros: só o estoque geral */ }
+
+	const sinais = {};
+	for (const [, sinal, token] of texto.matchAll(/([+-]?)(fun[A-Za-z]+)/g)) sinais[token] = sinal === '-' ? -1 : 1;
+
+	// Nesta tela o estoque real parte sempre do estoque atual e soma/subtrai as outras partes marcadas,
+	// mesmo que a fórmula de Parâmetros não tenha o "Estoque Geral" (base: true)
+	const componentes = COMPONENTES.map((c) => {
+		if (c.chave === 'estoque_geral') return { chave: c.chave, nome: c.nome, descricao: c.descricao, sinal: 1, ativo: true, base: true };
+		const token = c.tokens.find((t) => sinais[t] !== undefined);
+		return { chave: c.chave, nome: c.nome, descricao: c.descricao, sinal: token ? sinais[token] : c.sinal, ativo: !!token };
+	});
+	return { texto, componentes };
+}
+
+/** Filtros comuns: setores (pela filial ou pelo setor escolhido), produto, tipo, entrada/saída e período. */
+async function lerFiltros(q, userId) {
+	const f = {
+		filial: inteiro(q.filial),
+		setor: inteiro(q.setor),
+		produto: inteiro(q.produto),
+		tipo: TIPOS[q.tipo] ? q.tipo : '',
+		ent_sai: ['E', 'S', 'X'].includes(q.ent_sai) ? q.ent_sai : '',
+		data_inicial: dataValida(q.data_inicial),
+		data_final: dataValida(q.data_final) || hoje(),
+		texto: String(q.texto || '').trim(),
+		situacao: SITUACOES.includes(q.situacao) ? q.situacao : '',
+		ativo: ['S', 'N'].includes(q.ativo) ? q.ativo : '', // cadastro do produto (só na posição por produto)
+	};
+	if (!f.data_inicial) f.data_inicial = f.data_final.slice(0, 8) + '01';
+	if (f.data_inicial > f.data_final) [f.data_inicial, f.data_final] = [f.data_final, f.data_inicial];
+
+	const where = [];
+	if (f.filial) where.push('FILIAL = :filial');
+	if (f.setor) where.push('CODIGO = :setor');
+	// Mesma restrição da lista de setores (services/compras/setor.js): quem não é supervisor e tem
+	// setores vinculados (setores_vendedor) só enxerga esses setores
+	const vinculados = await setoresDoUsuario(userId);
+	if (vinculados) {
+		where.push('CODIGO IN (:vinculados)');
+		f.vinculados = vinculados;
+	}
+	const setores = await consultar(`SELECT CODIGO codigo FROM ${PRINCIPAL()}.setores${where.length ? ' WHERE ' + where.join(' AND ') : ''}`, f);
+	f.setores = setores.map((s) => s.codigo);
+	return f;
+}
+
+async function setoresDoUsuario(userId) {
+	const ctx = contexto.atual();
+	if (ctx && (ctx.restrito || helper.ehSupervisor(ctx.supervisor))) return null;
+	const [usuario] = await consultar(`SELECT SUPERVISOR supervisor FROM ${PUBLICO()}.cad_vend WHERE CODIGO = :userId`, { userId: userId || 0 });
+	if (!usuario || helper.ehSupervisor(usuario.supervisor)) return null;
+	const linhas = await consultar(`SELECT COD_SETOR setor FROM ${PUBLICO()}.setores_vendedor WHERE VENDEDOR = :userId`, { userId });
+	return linhas.length ? linhas.map((l) => l.setor) : null;
+}
+
+const filtroProduto = (f) => (coluna) => (f.produto ? ` AND ${coluna} = :produto` : '');
+
+/** Posição por produto: estoque atual, cada componente da fórmula e o estoque real. */
+async function calcularPosicao(f, formula) {
+	const produtos = new Map();
+	const linha = (codigo) => {
+		if (!produtos.has(codigo)) produtos.set(codigo, { produto: codigo, componentes: {} });
+		return produtos.get(codigo);
+	};
+	if (!f.setores.length) return produtos;
+
+	const repl = { setores: f.setores, produto: f.produto };
+	await Promise.all(COMPONENTES.map(async (c) => {
+		let linhas = [];
+		try {
+			linhas = await consultar(c.sql(filtroProduto(f)), repl);
+		} catch (erro) {
+			// Cliente sem o módulo (ex.: sem o banco de produção): o componente fica zerado
+			const codigo = erro && erro.original ? erro.original.code : '';
+			if (!['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR', 'ER_BAD_DB_ERROR', 'ER_DBACCESS_DENIED_ERROR'].includes(codigo)) throw erro;
+		}
+		for (const l of linhas) linha(l.produto).componentes[c.chave] = num(l.qtd);
+		// Produto cadastrado no setor com estoque zero também aparece (filtro "zerados")
+		if (c.chave === 'estoque_geral') for (const l of linhas) linha(l.produto).no_setor = true;
+	}));
+
+	const ativos = formula.componentes.filter((c) => c.ativo);
+	for (const p of produtos.values()) {
+		p.estoque_atual = arred(p.componentes.estoque_geral);
+		p.estoque_real = arred(ativos.reduce((s, c) => s + c.sinal * num(p.componentes[c.chave]), 0));
+	}
+	return produtos;
+}
+
+/** Entradas e saídas do período por produto e o saldo líquido depois do fim do período (todos os tipos). */
+async function movimentosPorProduto(f) {
+	if (!f.setores.length) return new Map();
+	const condTipo = [f.tipo ? 'm.TIPO = :tipo' : '', f.ent_sai ? 'm.ENT_SAI = :ent_sai' : ''].filter(Boolean).join(' AND ') || '1 = 1';
+	const q = `IF(m.ENT_SAI = 'E', 1, -1) * m.QUANTIDADE * m.FATOR_QTDE`;
+	const linhas = await consultar(`
+		SELECT m.PRODUTO produto,
+			SUM(IF(m.DATA_MVTO <= :data_final AND m.ENT_SAI = 'E' AND ${condTipo}, m.QUANTIDADE * m.FATOR_QTDE, 0)) entradas,
+			SUM(IF(m.DATA_MVTO <= :data_final AND m.ENT_SAI = 'S' AND ${condTipo}, m.QUANTIDADE * m.FATOR_QTDE, 0)) saidas,
+			SUM(IF(m.DATA_MVTO <= :data_final AND ${condTipo}, 1, 0)) movimentos,
+			SUM(IF(m.DATA_MVTO <= :data_final, ${q}, 0)) liquido_periodo,
+			SUM(IF(m.DATA_MVTO > :data_final, ${q}, 0)) liquido_depois
+		FROM ${PRINCIPAL()}.mvto_produtos m
+		WHERE m.DATA_MVTO >= :data_inicial AND m.CANCELADA = 'N' AND m.ENT_SAI IN ('E', 'S')
+			AND m.SETOR IN (:setores)${filtroProduto(f)('m.PRODUTO')}
+		GROUP BY m.PRODUTO`, f);
+	return new Map(linhas.map((l) => [l.produto, l]));
+}
+
+/**
+ * Data do último movimento de cada produto nos setores filtrados, em todo o histórico (sem o período
+ * nem o tipo). Datas futuras são erro de digitação (ex.: 5202-05-02) e ficam de fora.
+ */
+async function ultimosMovimentos(f, codigos) {
+	const mapa = new Map();
+	if (!f.setores.length || !codigos.length) return mapa;
+	// Poucos produtos (a página da grid): busca só eles pelo índice. Muitos: o índice de PRODUTO fica lento
+	// (cerca de 18 s para 330 produtos nesta base), então agrupa a tabela inteira (cerca de 2 s) e filtra aqui
+	const poucos = codigos.length <= 200;
+	const linhas = await consultar(`
+		SELECT m.PRODUTO produto, DATE_FORMAT(MAX(m.DATA_MVTO), '%Y-%m-%d') ultimo
+		FROM ${PRINCIPAL()}.mvto_produtos m
+		WHERE ${poucos ? 'm.PRODUTO IN (:codigos) AND ' : ''}m.SETOR IN (:setores) AND m.CANCELADA = 'N' AND m.ENT_SAI IN ('E', 'S')
+			AND m.DATA_MVTO BETWEEN '1900-01-01' AND CURDATE()
+		GROUP BY m.PRODUTO`, { codigos, setores: f.setores });
+	const pedidos = new Set(codigos);
+	for (const l of linhas) if (pedidos.has(l.produto)) mapa.set(l.produto, l.ultimo);
+	return mapa;
+}
+
+/** Dados de cadastro dos produtos (nome, referência, unidade de estoque, mínimo e custo). */
+async function cadastroProdutos(codigos) {
+	const mapa = new Map();
+	for (let i = 0; i < codigos.length; i += 5000) {
+		const parte = codigos.slice(i, i + 5000);
+		const linhas = await consultar(`
+			SELECT p.CODIGO codigo, p.DESCRICAO descricao, p.NUM_ORIGINAL referencia, p.OUTRO_COD outro_cod, p.NUM_FABRICANTE codigo_barras, p.ATIVO ativo,
+				p.ESTOQUE_MIN estoque_min, p.CUSTO_MEDIO custo_medio, g.NOME grupo_nome,
+				COALESCE((SELECT u.SIGLA FROM ${PUBLICO()}.unid_prod u WHERE u.PRODUTO = p.CODIGO AND u.FATOR_QTDE = 1 ORDER BY u.PADR_SAI = 'S' DESC, u.ITEM LIMIT 1),
+					(SELECT u.SIGLA FROM ${PUBLICO()}.unid_prod u WHERE u.PRODUTO = p.CODIGO ORDER BY u.ITEM LIMIT 1)) unidade
+			FROM ${PUBLICO()}.cad_prod p
+			LEFT JOIN ${PUBLICO()}.cad_pgru g ON g.CODIGO = p.GRUPO
+			WHERE p.CODIGO IN (:codigos)`, { codigos: parte });
+		for (const l of linhas) mapa.set(l.codigo, l);
+	}
+	return mapa;
+}
+
+/** Monta a lista de produtos da posição já com cadastro, movimentos e saldos, aplicando situação e texto. */
+async function montarPosicao(f, formula, verCustos) {
+	const [posicao, movimentos] = await Promise.all([calcularPosicao(f, formula), movimentosPorProduto(f)]);
+	for (const codigo of movimentos.keys()) if (!posicao.has(codigo)) posicao.set(codigo, { produto: codigo, componentes: {}, estoque_atual: 0, estoque_real: 0 });
+
+	const cadastro = await cadastroProdutos([...posicao.keys()]);
+	const texto = f.texto.toLowerCase();
+	const exato = codigoExato(f.texto);
+	const lista = [];
+	for (const p of posicao.values()) {
+		const c = cadastro.get(p.produto) || { descricao: `Produto ${p.produto}` };
+		const m = movimentos.get(p.produto) || {};
+		const saldoFinal = arred(p.estoque_atual - num(m.liquido_depois));
+		const item = {
+			produto: p.produto,
+			descricao: String(c.descricao || '').trim(),
+			referencia: String(c.referencia || '').trim(),   // Identificação 1 (NUM_ORIGINAL)
+			outro_cod: String(c.outro_cod || '').trim(),     // Identificação 2 (OUTRO_COD)
+			codigo_barras: String(c.codigo_barras || '').trim(),
+			grupo_nome: c.grupo_nome || '',
+			unidade: c.unidade || '',
+			ativo: c.ativo || 'S',
+			estoque_min: num(c.estoque_min),
+			estoque_atual: p.estoque_atual,
+			estoque_real: p.estoque_real,
+			componentes: Object.fromEntries(Object.entries(p.componentes).map(([k, v]) => [k, arred(v)])),
+			entradas: arred(m.entradas),
+			saidas: arred(m.saidas),
+			movimentos: num(m.movimentos),
+			ultimo_movimento: null, // preenchida em produtos() (ultimosMovimentos)
+			saldo_inicial: arred(saldoFinal - num(m.liquido_periodo)),
+			saldo_final: saldoFinal,
+			no_setor: !!p.no_setor,
+		};
+		if (verCustos) {
+			item.custo_medio = num(c.custo_medio);
+			item.valor_estoque = Math.round(Math.max(item.estoque_atual, 0) * item.custo_medio * 100) / 100;
+		}
+
+		const temSaldo = item.estoque_atual !== 0 || item.estoque_real !== 0 || item.movimentos > 0
+			|| Object.values(item.componentes).some((v) => v !== 0);
+		const ok = {
+			'': temSaldo,
+			todos: true,
+			positivo: item.estoque_atual > 0,
+			negativo: item.estoque_atual < 0,
+			zerado: item.estoque_atual === 0 && item.no_setor,
+			real_negativo: item.estoque_real < 0,
+			abaixo_minimo: item.estoque_min > 0 && item.estoque_atual < item.estoque_min,
+			movimentados: item.movimentos > 0,
+		}[f.situacao];
+		if (!ok) continue;
+		if (f.ativo && (item.ativo === 'N' ? 'N' : 'S') !== f.ativo) continue;
+		if (exato !== null) {
+			if (item.produto !== exato) continue;
+		} else if (texto && !(String(item.produto) === texto || item.descricao.toLowerCase().includes(texto)
+			|| item.referencia.toLowerCase().includes(texto) || item.outro_cod.toLowerCase().includes(texto)
+			|| item.codigo_barras.toLowerCase().includes(texto))) continue;
+		lista.push(item);
+	}
+	return lista;
+}
+
+/** GET /movimentacao_estoque/resumo: indicadores do painel. */
+module.exports.resumo = async function (req, res) {
+	try {
+		if (await semPermissao(req, res)) return;
+		const f = await lerFiltros(req.query, req.userId);
+		const formula = await lerFormula();
+		const verCustos = await helper.verificarPermissao(PERMISSAO_CUSTOS, req.userId);
+		const lista = await montarPosicao({ ...f, situacao: 'todos', texto: '', ativo: '' }, formula, verCustos);
+
+		const totais = { estoque_atual: 0, estoque_real: 0, valor_estoque: 0 };
+		const contagem = { com_estoque: 0, positivos: 0, negativos: 0, zerados: 0, real_negativo: 0, abaixo_minimo: 0, movimentados: 0 };
+		const componentes = Object.fromEntries(COMPONENTES.map((c) => [c.chave, 0]));
+		for (const p of lista) {
+			totais.estoque_atual += p.estoque_atual;
+			totais.estoque_real += p.estoque_real;
+			if (verCustos) totais.valor_estoque += p.valor_estoque;
+			if (p.estoque_atual !== 0) contagem.com_estoque++;
+			if (p.estoque_atual > 0) contagem.positivos++;
+			if (p.estoque_atual < 0) contagem.negativos++;
+			if (p.estoque_atual === 0 && p.no_setor) contagem.zerados++;
+			if (p.estoque_real < 0) contagem.real_negativo++;
+			if (p.estoque_min > 0 && p.estoque_atual < p.estoque_min) contagem.abaixo_minimo++;
+			if (p.movimentos > 0) contagem.movimentados++;
+			for (const [k, v] of Object.entries(p.componentes)) componentes[k] += v;
+		}
+
+		// Movimentações do período por tipo e ao longo do tempo: por dia até um mês; acima disso, por mês
+		// (soma dos dias de cada mês), para o gráfico não ter centenas de barras
+		const umMesDepois = new Date(`${f.data_inicial}T12:00:00`);
+		umMesDepois.setMonth(umMesDepois.getMonth() + 1);
+		const agrupamento = f.data_final > umMesDepois.toISOString().slice(0, 10) ? 'mes' : 'dia';
+		const formatoData = agrupamento === 'mes' ? '%Y-%m-01' : '%Y-%m-%d';
+
+		let porTipo = [];
+		let porPeriodo = [];
+		let maisMovimentados = [];
+		if (f.setores.length) {
+			const where = movimentosWhere(f);
+			const q = 'm.QUANTIDADE * m.FATOR_QTDE';
+			[porTipo, porPeriodo] = await Promise.all([
+				consultar(`SELECT m.TIPO tipo, SUM(IF(m.ENT_SAI = 'E', ${q}, 0)) entradas, SUM(IF(m.ENT_SAI = 'S', ${q}, 0)) saidas, COUNT(*) movimentos
+					FROM ${PRINCIPAL()}.mvto_produtos m WHERE ${where} GROUP BY m.TIPO ORDER BY movimentos DESC`, f),
+				consultar(`SELECT DATE_FORMAT(m.DATA_MVTO, '${formatoData}') data, SUM(IF(m.ENT_SAI = 'E', ${q}, 0)) entradas, SUM(IF(m.ENT_SAI = 'S', ${q}, 0)) saidas, COUNT(*) movimentos
+					FROM ${PRINCIPAL()}.mvto_produtos m WHERE ${where} GROUP BY 1 ORDER BY 1`, f),
+			]);
+			maisMovimentados = lista.filter((p) => p.movimentos > 0)
+				.sort((a, b) => (b.entradas + b.saidas) - (a.entradas + a.saidas)).slice(0, 5)
+				.map((p) => ({ produto: p.produto, descricao: p.descricao, unidade: p.unidade, entradas: p.entradas, saidas: p.saidas, movimentos: p.movimentos }));
+		}
+		const periodo = porTipo.reduce((t, l) => ({
+			entradas: t.entradas + num(l.entradas), saidas: t.saidas + num(l.saidas), movimentos: t.movimentos + num(l.movimentos),
+		}), { entradas: 0, saidas: 0, movimentos: 0 });
+
+		res.json({
+			filtros: { data_inicial: f.data_inicial, data_final: f.data_final, setores: f.setores },
+			formula: {
+				...formula,
+				componentes: formula.componentes.map((c) => ({ ...c, total: arred(componentes[c.chave]) })),
+			},
+			ver_custos: verCustos,
+			posicao: {
+				...contagem,
+				produtos: lista.filter((p) => p.no_setor || p.estoque_atual !== 0).length,
+				estoque_atual: arred(totais.estoque_atual),
+				estoque_real: arred(totais.estoque_real),
+				valor_estoque: verCustos ? Math.round(totais.valor_estoque * 100) / 100 : null,
+			},
+			periodo: {
+				entradas: arred(periodo.entradas),
+				saidas: arred(periodo.saidas),
+				saldo: arred(periodo.entradas - periodo.saidas),
+				movimentos: periodo.movimentos,
+				produtos: contagem.movimentados,
+				por_tipo: porTipo.map((l) => ({ tipo: l.tipo, nome: TIPOS[l.tipo] || l.tipo, entradas: arred(l.entradas), saidas: arred(l.saidas), movimentos: num(l.movimentos) })),
+				agrupamento, // 'dia' ou 'mes' (data = 1º dia do mês)
+				por_periodo: porPeriodo.map((l) => ({ data: l.data, entradas: arred(l.entradas), saidas: arred(l.saidas), movimentos: num(l.movimentos) })),
+				mais_movimentados: maisMovimentados,
+			},
+		});
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).json({ message: 'Não foi possível calcular o painel de estoque.', erro: erro.message || String(erro) });
+	}
+};
+
+const ORDENACOES_PRODUTOS = {
+	produto: (p) => p.produto, descricao: (p) => p.descricao.toLowerCase(), estoque_atual: (p) => p.estoque_atual,
+	estoque_real: (p) => p.estoque_real, entradas: (p) => p.entradas, saidas: (p) => p.saidas, saldo_inicial: (p) => p.saldo_inicial,
+	valor_estoque: (p) => p.valor_estoque || 0, ultimo_movimento: (p) => p.ultimo_movimento || '',
+};
+
+function ordemPedida(q, permitidas, padrao) {
+	try {
+		const pedida = JSON.parse(q.ordem || '[]')[0];
+		if (pedida && permitidas[pedida.campo]) return { campo: pedida.campo, direcao: String(pedida.ordem).toLowerCase() === 'asc' ? 'asc' : 'desc' };
+	} catch (e) { /* ordem inválida: usa a padrão */ }
+	return padrao;
+}
+
+/** GET /movimentacao_estoque/produtos: posição por produto (paginada; limit=-1 traz todos para a exportação). */
+module.exports.produtos = async function (req, res) {
+	try {
+		if (await semPermissao(req, res)) return;
+		const f = await lerFiltros(req.query, req.userId);
+		const formula = await lerFormula();
+		const verCustos = await helper.verificarPermissao(PERMISSAO_CUSTOS, req.userId);
+		const lista = await montarPosicao(f, formula, verCustos);
+
+		const { campo, direcao } = ordemPedida(req.query, ORDENACOES_PRODUTOS, { campo: 'descricao', direcao: 'asc' });
+		const limit = req.query.limit === undefined ? 25 : parseInt(req.query.limit, 10);
+		const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+
+		// Data do último movimento: para a lista toda só quando ordena por ela ou exporta; senão, só para a página
+		const datasDe = async (itens) => {
+			const ultimos = await ultimosMovimentos(f, itens.map((p) => p.produto));
+			itens.forEach((p) => { p.ultimo_movimento = ultimos.get(p.produto) || null; });
+		};
+		const todos = campo === 'ultimo_movimento' || !(limit > 0);
+		if (todos) await datasDe(lista);
+
+		const chave = ORDENACOES_PRODUTOS[campo];
+		const fator = direcao === 'asc' ? 1 : -1;
+		lista.sort((a, b) => {
+			const x = chave(a);
+			const y = chave(b);
+			return (x < y ? -1 : x > y ? 1 : a.produto - b.produto) * fator;
+		});
+
+		const pagina = limit > 0 ? lista.slice(offset, offset + limit) : lista;
+		if (!todos) await datasDe(pagina);
+		res.json({
+			total: lista.length,
+			formula: formula.componentes.filter((c) => c.ativo).map(({ chave, nome, sinal }) => ({ chave, nome, sinal })),
+			ver_custos: verCustos,
+			data: pagina,
+		});
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).json({ message: 'Não foi possível carregar a posição do estoque.', erro: erro.message || String(erro) });
+	}
+};
+
+// ENT_SAI: E = entrada, S = saída, X = registro que não movimentou estoque (só aparece quando filtrado
+// por ele e nunca entra em entradas, saídas, saldos nem na data do último movimento)
+function movimentosWhere(f) {
+	const where = [
+		'm.DATA_MVTO BETWEEN :data_inicial AND :data_final', "m.CANCELADA = 'N'", 'm.SETOR IN (:setores)',
+		f.ent_sai ? 'm.ENT_SAI = :ent_sai' : "m.ENT_SAI IN ('E', 'S')",
+	];
+	if (f.produto) where.push('m.PRODUTO = :produto');
+	if (f.tipo) where.push('m.TIPO = :tipo');
+	return where.join(' AND ');
+}
+
+const ORDENACOES_MOVIMENTOS = {
+	data: 'm.DATA_MVTO {d}, m.HORA_MVTO {d}, m.CODIGO {d}',
+	produto: 'p.DESCRICAO {d}, m.DATA_MVTO DESC, m.CODIGO DESC',
+	quantidade: '(m.QUANTIDADE * m.FATOR_QTDE) {d}, m.CODIGO DESC',
+	tipo: 'm.TIPO {d}, m.DATA_MVTO DESC, m.CODIGO DESC',
+	setor: 's.NOME {d}, m.DATA_MVTO DESC, m.CODIGO DESC',
+};
+
+/** GET /movimentacao_estoque/movimentos: movimentações do período (paginadas; limit=-1 traz todas). */
+module.exports.movimentos = async function (req, res) {
+	try {
+		if (await semPermissao(req, res)) return;
+		const f = await lerFiltros(req.query, req.userId);
+		const verCustos = await helper.verificarPermissao(PERMISSAO_CUSTOS, req.userId);
+		if (!f.setores.length) return res.json({ total: 0, data: [] });
+
+		const joins = `
+			FROM ${PRINCIPAL()}.mvto_produtos m
+			LEFT JOIN ${PUBLICO()}.cad_prod p ON p.CODIGO = m.PRODUTO
+			LEFT JOIN ${PRINCIPAL()}.setores s ON s.CODIGO = m.SETOR`;
+		let where = movimentosWhere(f);
+		const repl = { ...f };
+		const exato = codigoExato(f.texto);
+		if (exato !== null) {
+			where += ' AND m.PRODUTO = :produto_exato';
+			repl.produto_exato = exato;
+		} else if (f.texto) {
+			where += ' AND (p.DESCRICAO LIKE :texto_like OR p.NUM_ORIGINAL LIKE :texto_like OR p.OUTRO_COD LIKE :texto_like OR p.NUM_FABRICANTE LIKE :texto_like OR m.PRODUTO = :texto_num OR m.CHAVE_MVTO = :texto_num)';
+			repl.texto_like = `%${f.texto}%`;
+			repl.texto_num = inteiro(f.texto) ?? -1;
+		}
+
+		const { campo, direcao } = ordemPedida(req.query, ORDENACOES_MOVIMENTOS, { campo: 'data', direcao: 'desc' });
+		const order = ORDENACOES_MOVIMENTOS[campo].replace(/\{d\}/g, direcao.toUpperCase());
+		const limit = req.query.limit === undefined ? 25 : parseInt(req.query.limit, 10);
+		let limite = '';
+		if (limit > 0) {
+			limite = ' LIMIT :limit OFFSET :offset';
+			repl.limit = limit;
+			repl.offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+		}
+
+		const [{ total }] = await consultar(`SELECT COUNT(*) total ${joins} WHERE ${where}`, repl);
+		const linhas = await consultar(`
+			SELECT m.CODIGO codigo, m.CHAVE_MVTO chave, m.TIPO tipo, m.ENT_SAI ent_sai, DATE_FORMAT(m.DATA_MVTO, '%Y-%m-%d') data, TIME_FORMAT(m.HORA_MVTO, '%H:%i') hora,
+				m.PRODUTO produto, p.DESCRICAO descricao, p.NUM_ORIGINAL referencia, p.OUTRO_COD outro_cod, p.NUM_FABRICANTE codigo_barras, m.UNIDADE unidade_mov, m.FATOR_QTDE fator_qtde,
+				m.QUANTIDADE quantidade_mov, m.QUANTIDADE * m.FATOR_QTDE quantidade, m.CFOP cfop, m.TOTAL total, m.CUSTO_MEDIO custo_medio,
+				m.SETOR setor, s.NOME setor_nome, s.FILIAL filial
+			${joins} WHERE ${where} ORDER BY ${order}${limite}`, repl);
+
+		await documentos(linhas);
+		const unidades = await cadastroProdutos([...new Set(linhas.map((l) => l.produto))]);
+		res.json({
+			total: num(total),
+			ver_custos: verCustos,
+			data: linhas.map((l) => {
+				const item = {
+					codigo: l.codigo, chave: l.chave, tipo: l.tipo, tipo_nome: TIPOS[l.tipo] || l.tipo, ent_sai: l.ent_sai, data: l.data, hora: l.hora,
+					produto: l.produto, descricao: String(l.descricao || `Produto ${l.produto}`).trim(), referencia: String(l.referencia || '').trim(),
+					outro_cod: String(l.outro_cod || '').trim(), codigo_barras: String(l.codigo_barras || '').trim(),
+					unidade: (unidades.get(l.produto) || {}).unidade || String(l.unidade_mov || '').trim(),
+					unidade_mov: String(l.unidade_mov || '').trim(), fator_qtde: num(l.fator_qtde),
+					quantidade_mov: arred(l.quantidade_mov), quantidade: arred(l.quantidade),
+					setor: l.setor, setor_nome: l.setor_nome || (l.setor ? `Setor ${l.setor}` : 'Sem setor'), filial: l.filial,
+					documento: l.documento, participante: l.participante || '', cfop: String(l.cfop || '').trim(),
+				};
+				if (verCustos) {
+					item.total = Math.round(num(l.total) * 100) / 100;
+					item.custo_medio = num(l.custo_medio);
+				}
+				return item;
+			}),
+		});
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).json({ message: 'Não foi possível carregar as movimentações.', erro: erro.message || String(erro) });
+	}
+};
+
+/** Documento de origem de cada movimento: nota fiscal (com cliente/fornecedor) ou movimento interno. */
+async function documentos(linhas) {
+	const notas = [...new Set(linhas.filter((l) => l.tipo === 'F').map((l) => l.chave))];
+	const internos = [...new Set(linhas.filter((l) => ['T', 'Q'].includes(l.tipo)).map((l) => l.chave))];
+
+	const nf = new Map();
+	if (notas.length) {
+		const r = await consultar(`
+			SELECT n.CODIGO codigo, n.NUMERO_NF numero, n.FILIAL filial, sr.NOME serie,
+				CASE WHEN n.CLI_FOR = 'F'
+					THEN (SELECT IF(fo.NOME_FANTASIA REGEXP '[0-9A-Za-z]', TRIM(fo.NOME_FANTASIA), fo.RAZAO_SOCIAL) FROM ${PUBLICO()}.cad_forn fo WHERE fo.CODIGO = n.CODIGO_CLI_FOR)
+					ELSE (SELECT IF(c.APELIDO REGEXP '[0-9A-Za-z]', TRIM(c.APELIDO), c.NOME) FROM ${PUBLICO()}.cad_clie c WHERE c.CODIGO = n.CODIGO_CLI_FOR) END participante,
+				n.CLI_FOR cli_for
+			FROM ${PRINCIPAL()}.cad_nf n
+			LEFT JOIN ${PRINCIPAL()}.series sr ON sr.CODIGO = n.SERIE
+			WHERE n.CODIGO IN (:notas)`, { notas }).catch(() => consultar(`
+			SELECT n.CODIGO codigo, n.NUMERO_NF numero, n.FILIAL filial, n.SERIE serie, NULL participante, n.CLI_FOR cli_for
+			FROM ${PRINCIPAL()}.cad_nf n WHERE n.CODIGO IN (:notas)`, { notas }));
+		for (const n of r) nf.set(n.codigo, n);
+	}
+
+	const mi = new Map();
+	if (internos.length) {
+		const r = await consultar(`
+			SELECT M.CODIGO codigo, M.ORIGEM origem, M.DESTINO destino, so.NOME origem_nome, sd.NOME destino_nome
+			FROM ${PRINCIPAL()}.movinterno M
+			LEFT JOIN ${PRINCIPAL()}.setores so ON so.CODIGO = M.ORIGEM
+			LEFT JOIN ${PRINCIPAL()}.setores sd ON sd.CODIGO = M.DESTINO
+			WHERE M.CODIGO IN (:internos)`, { internos });
+		for (const m of r) mi.set(m.codigo, m);
+	}
+
+	for (const l of linhas) {
+		const n = l.tipo === 'F' ? nf.get(l.chave) : null;
+		const m = ['T', 'Q'].includes(l.tipo) ? mi.get(l.chave) : null;
+		if (n) {
+			l.documento = { tipo: 'nota', codigo: n.codigo, texto: `NF ${n.numero}${n.serie ? ` série ${n.serie}` : ''}` };
+			l.participante = n.participante ? `${n.cli_for === 'F' ? 'Fornecedor' : 'Cliente'}: ${String(n.participante).trim()}` : '';
+		} else if (m) {
+			l.documento = { tipo: 'interno', codigo: m.codigo, texto: `${l.tipo === 'T' ? 'Transferência' : 'Requisição'} nº ${m.codigo}` };
+			l.participante = l.tipo === 'T' ? `${m.origem_nome || 'Setor ' + m.origem} → ${m.destino_nome || 'Setor ' + m.destino}` : (m.origem_nome || '');
+		} else {
+			l.documento = { tipo: 'outro', codigo: l.chave, texto: l.chave ? `Nº ${l.chave}` : '' };
+		}
+	}
+}
+
+/** GET /movimentacao_estoque/opcoes: tipos de movimento e fórmula do estoque real (para os filtros e a legenda). */
+module.exports.opcoes = async function (req, res) {
+	try {
+		if (await semPermissao(req, res)) return;
+		const formula = await lerFormula();
+		res.json({ tipos: Object.entries(TIPOS).map(([codigo, nome]) => ({ codigo, nome })), formula });
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).json({ message: 'Não foi possível carregar as opções.', erro: erro.message || String(erro) });
+	}
+};
+
+module.exports.TIPOS = TIPOS;
