@@ -16,6 +16,7 @@ const ORDENACOES = { codigo: 'codigo', nome: 'nome', ativo: 'ativo', qtd_produto
 const EXTRAS = [
 	[Sequelize.literal('(SELECT COUNT(*) FROM cad_prod p WHERE p.GRUPO = cad_pgru.CODIGO)'), 'qtd_produtos'],
 	[Sequelize.literal('(SELECT COUNT(*) FROM subgrupos s WHERE s.COD_GRUPO = cad_pgru.CODIGO)'), 'qtd_subgrupos'],
+	[Sequelize.literal('(SELECT c.DESCRICAO FROM cad_categ c WHERE c.CODIGO = cad_pgru.CATEGORIA_PRODUTO_ID)'), 'categoria_nome'],
 ];
 
 // Cadastros e regras que usam o grupo: com algum deles o grupo não pode ser excluído
@@ -34,7 +35,7 @@ const USOS = [
 	{ nome: 'vínculo(s) de integração (VTEX/Plug4Market)', sql: 'SELECT (SELECT COUNT(*) FROM categoria_grupo_vtex_ids WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM categoria_grupo_p4m_ids WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM grupo_vtex_filial WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM grupo_plug4market_filial WHERE GRUPO_ID = :codigo) qtd' },
 ];
 
-const LOG = { tabela: 'cad_pgru', entidade: 'Grupo de produtos', rotulos: { nome: 'Nome', nome_reduzido: 'Nome reduzido', ativo: 'Situação' }, ignorar: ['qtd_produtos', 'qtd_subgrupos', 'data_cadastro'] };
+const LOG = { tabela: 'cad_pgru', entidade: 'Grupo de produtos', rotulos: { nome: 'Nome', nome_reduzido: 'Nome reduzido', categoria_produto_id: 'Categoria', ativo: 'Situação' }, ignorar: ['qtd_produtos', 'qtd_subgrupos', 'data_cadastro', 'categoria_nome'] };
 
 function semPermissao(res, acao, funcao) {
 	return res.status(403).json({
@@ -46,6 +47,7 @@ const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/S
 const paraLog = (grupo) => {
 	const m = { ...grupo.get({ plain: true }) };
 	m.ativo = m.ativo === 'N' ? 'Inativo' : 'Ativo';
+	m.categoria_produto_id = m.categoria_produto_id ? `${m.categoria_produto_id} - ${m.categoria_nome || ''}`.trim() : '';
 	return m;
 };
 
@@ -62,7 +64,15 @@ async function montarDados(body, codigoAtual = null) {
 		if (await Grupo.count({ where })) problemas.push('Já existe um grupo com este nome');
 	}
 	if (nomeReduzido.length > 50) problemas.push('O nome reduzido deve ter até 50 caracteres');
-	return { dados: { nome, nome_reduzido: nomeReduzido || null, ativo: body.ativo === 'N' ? 'N' : 'S' }, problemas };
+	// Categoria do grupo (opcional): sem categoria grava nulo
+	const categoria = Number(body.categoria_produto_id) || null;
+	if (categoria) {
+		const [existe] = await Grupo.sequelize.query('SELECT 1 FROM cad_categ WHERE CODIGO = :categoria', { replacements: { categoria }, type: Sequelize.QueryTypes.SELECT });
+		if (!existe) problemas.push(`Categoria ${categoria} não encontrada`);
+	}
+	const dados = { nome, nome_reduzido: nomeReduzido || null, ativo: body.ativo === 'N' ? 'N' : 'S' };
+	if (body.categoria_produto_id !== undefined) dados.categoria_produto_id = categoria;
+	return { dados, problemas };
 }
 
 module.exports.index = async function (req, res) {
@@ -123,6 +133,7 @@ module.exports.create = async function (req, res) {
 
 		dados.data_cadastro = hoje();
 		const grupo = await Grupo.create(dados);
+		await grupo.reload({ attributes: { include: EXTRAS } });
 		await auditoria.registrar(req, { ...LOG, registroId: grupo.get('codigo'), acao: 'I', depois: paraLog(grupo), descricao: grupo.nome });
 		res.json(grupo);
 	} catch (erro) {
@@ -136,7 +147,7 @@ module.exports.update = async function (req, res) {
 	const id = req.params.id;
 	try {
 		const codigo = helper.verificarDecodificarPk(id);
-		const grupo = await Grupo.findOne({ where: { codigo } });
+		const grupo = await Grupo.findOne({ where: { codigo }, attributes: { include: EXTRAS } });
 		if (!grupo) return res.status(404).json({ message: `Grupo ${id} não encontrado.` });
 
 		const { dados, problemas } = await montarDados(req.body || {}, codigo);
@@ -144,6 +155,7 @@ module.exports.update = async function (req, res) {
 
 		const antes = paraLog(grupo);
 		await grupo.update(dados);
+		await grupo.reload({ attributes: { include: EXTRAS } });
 		await auditoria.registrar(req, { ...LOG, registroId: grupo.get('codigo'), acao: 'A', antes, depois: paraLog(grupo), descricao: grupo.nome });
 		res.json(grupo);
 	} catch (erro) {
