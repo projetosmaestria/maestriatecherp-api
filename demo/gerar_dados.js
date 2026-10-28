@@ -15,6 +15,7 @@ const ETAPAS = [
   ['Veículos, motoristas e logística', require('./dados/logistica')],
   ['Vendas e parâmetros (status, tipos de pedido, transações, caixas, grupos de usuários)', require('./dados/vendas')],
   ['Financeiro (bancos, contas, plano, títulos, conciliação, DRE)', require('./dados/financeiro')],
+  ['Compras (notas de entrada, requisições e orçamentos para aprovação)', require('./dados/compras')],
 ];
 
 (async () => {
