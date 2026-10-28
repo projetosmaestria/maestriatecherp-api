@@ -13,6 +13,11 @@ router.get('/:id', verificarjwt, (req, res) => {
     ordensProducao.read(req, res);
 });
 
+// POST encerrar ordem de produção (baixa de estoque dos componentes + situação = Encerrada)
+router.post('/:id/encerrar', verificarjwt, (req, res) => {
+    ordensProducao.encerrar(req, res);
+});
+
 // PUT ordem de produção
 router.put('/:id', verificarjwt, (req, res) => {
     ordensProducao.update(req, res);

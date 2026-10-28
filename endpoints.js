@@ -130,6 +130,7 @@ module.exports = function (app) {
     app.use('/ordens_producao', require('./routes/ppcp/ordens_producao.js'));
     app.use('/motivo_perda', require('./routes/ppcp/motivo_perda.js'));
     app.use('/movinterno', require('./routes/ppcp/movinterno.js'));
+    app.use('/apontamento', require('./routes/ppcp/apontamento.js'));
 
     // enderecamento
     app.use('/enderecamento', require('./routes/enderecamento/enderecamento'));
