@@ -135,7 +135,13 @@ function filtrosLista(q) {
 	const where = [];
 	const repl = {};
 	const busca = texto(q.texto);
-	if (busca) {
+	// Código seguido de caractere especial ("1773*", "1773.", "1773#") = exatamente aquele produto
+	// (mesma regra de helper.tratarBuscaTextoOuCodigo; só com números antes, para não pegar descrições como 3/8")
+	const exato = /^(\d+)\s*[^a-zA-Z0-9\s]$/.exec(busca);
+	if (exato) {
+		where.push('p.CODIGO = :codigo_exato');
+		repl.codigo_exato = Number(helper.verificarDecodificarPk(exato[1]));
+	} else if (busca) {
 		// Cada palavra precisa aparecer em algum campo (descrição, códigos ou marca)
 		busca.replace(/"/g, '').split(/\s+/).filter(Boolean).slice(0, 8).forEach((palavra, i) => {
 			repl['t' + i] = `%${palavra}%`;
