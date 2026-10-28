@@ -1,7 +1,7 @@
 var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
-var carac_grade = require("../../controllers/geral/carac_grade");
+var carac_grade = require("../../controllers/geral/carac_grade_cadastro");
 
 /* GET características da grade */
 router.get('/', verificarjwt, (req, res) => {

@@ -8,6 +8,11 @@ router.get('/', verificarjwt, (req, res) => {
 	cliente.index(req, res);
 });
 
+/* GET todas as colunas do cliente (seção somente leitura da tela de clientes) */
+router.get('/:id/informacoes', verificarjwt, (req, res) => {
+	cliente.informacoes(req, res);
+});
+
 /* GET cliente */
 router.get('/:id', verificarjwt, (req, res) => {
 	cliente.read(req, res);

@@ -14,6 +14,7 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima de registros retornados. Padrão: 100. Use -1 para trazer todos, sem paginar.', example: 100 } */
         /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação, em JSON válido (chaves e valores entre aspas duplas). Envie um array com um objeto contendo campo e ordem. Padrão: codigo desc.', example: '[{campo:nome,ordem:asc}]' } */
         /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Busca livre por código ou nome do banco.', example: 'itau' } */
+        /* #swagger.parameters['ativo'] = { in: 'query', type: 'string', description: 'Situação: S (ativos) ou N (inativos). Também aceita situacao=A|I.', example: 'S' } */
 	banco.index(req, res);
 });
 
@@ -21,8 +22,33 @@ router.get('/', verificarjwt, (req, res) => {
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Retorna os dados de um banco pelo código.` */
+        /* #swagger.description = `Retorna os dados de um banco pelo código (ex.: <code>GET /banco/001-9</code>).` */
 	banco.read(req, res);
+});
+
+/* POST banco */
+router.post('/', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Cadastra um banco. Exige a permissão 114.02 (Novo). O código é o COMPE com dígito, no formato 999-9, e não pode repetir.<br><br>
+            <b>Exemplo</b>: <code>{ "codigo": "341-7", "nome": "ITAÚ UNIBANCO S.A.", "ativo": "S" }</code>` */
+	banco.create(req, res);
+});
+
+/* PUT banco */
+router.put('/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Altera o nome e a situação de um banco. Exige a permissão 114.03 (Alterar). O código não muda, pois fica gravado em contas, fornecedores e cheques.` */
+	banco.update(req, res);
+});
+
+/* DELETE bancos */
+router.delete('/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Exclui um ou mais bancos (códigos separados por vírgula). Exige a permissão 114.04 (Excluir). Banco em uso em contas movimento, fornecedores, cheques ou extratos responde 409: deve ser inativado.` */
+	banco.delete(req, res);
 });
 
 module.exports = router;

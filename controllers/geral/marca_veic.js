@@ -1,120 +1,171 @@
 const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
+const { QueryTypes } = require('sequelize');
 const Marca_Veiculo = require('../../models/geral/marca_veic');
+const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
+
+// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Veículos > 007 - Marcas
+const PERMISSAO_NOVO = '007.02';
+const PERMISSAO_ALTERAR = '007.03';
+const PERMISSAO_EXCLUIR = '007.04';
+const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Veículos &gt; 007 - Marcas';
+
+const ORDENACOES = { codigo: 'codigo', descricao: 'descricao' };
+// Veículos e modelos que usam a marca (sem chave estrangeira: o desktop grava 0 para "sem marca")
+const QTD_VEICULOS = Sequelize.literal('(SELECT COUNT(*) FROM cad_veic v WHERE v.MARCA = cad_marc.CODIGO)');
+const QTD_MODELOS = Sequelize.literal('(SELECT COUNT(*) FROM cad_mode m WHERE m.MARCA = cad_marc.CODIGO)');
+
+// Auditoria (xlog.log_alteracao)
+const LOG = { tabela: 'cad_marc', entidade: 'Marca de veículo', rotulos: { descricao: 'Descrição' }, ignorar: ['qtd_veiculos', 'qtd_modelos'] };
+
+function semPermissao(res, acao, funcao) {
+	return res.status(403).json({
+		message: `Você não tem permissão para ${acao} marcas de veículos.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar ${funcao}</small>`
+	});
+}
+
+// Cópia: no Sequelize 5, get({ plain: true }) devolve o próprio dataValues do registro
+const simples = (marca) => ({ ...marca.get({ plain: true }) });
+
+async function montarDados(body, codigoAtual = null) {
+	const descricao = String(body.descricao || '').trim();
+	const problemas = [];
+	if (!descricao) problemas.push('Informe a descrição');
+	else if (descricao.length > 50) problemas.push('A descrição deve ter até 50 caracteres');
+	else {
+		const where = { descricao };
+		if (codigoAtual) where.codigo = { [Op.ne]: codigoAtual };
+		if (await Marca_Veiculo.count({ where })) problemas.push('Já existe uma marca com esta descrição');
+	}
+	return { dados: { descricao }, problemas };
+}
 
 module.exports.index = async function (req, res) {
-	if (typeof req.query.offset === 'undefined') {
-		var offset = 0;
-	} else {
-		var offset = parseInt(req.query.offset);
-	}
-	if (typeof req.query.limit === 'undefined') {
-		var limit = 100;
-	} else {
-		var limit = parseInt(req.query.limit);
-	}
+	try {
+		const q = req.query;
+		const where = [];
 
-	var campo = "codigo";
-	var ordem = "desc";
-	if (typeof req.query.ordem !== 'undefined') {
-		var req_ordem = JSON.parse(req.query.ordem);
-		if (typeof req_ordem[0].campo !== 'undefined') {
-			campo = req_ordem[0].campo;
+		const texto = String(q.texto || '').trim();
+		if (texto) {
+			const busca = [{ descricao: { [Op.like]: `%${texto}%` } }];
+			if (/^\d+$/.test(texto)) busca.push({ codigo: Number(helper.verificarDecodificarPk(texto)) });
+			where.push({ [Op.or]: busca });
 		}
-		if (typeof req_ordem[0].ordem !== 'undefined') {
-			var ordem = req_ordem[0].ordem;
-		}
-	}
 
-	var where = [];
-	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
-	}
-	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
-		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } } });
-		}
-		if (typeof req.query.data_final !== 'undefined' && req.query.data_final != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } } });
-		}
-	}
-	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
-		where.push({ ativo: `${req.query.ativo}` });
-	}
+		let order = [['descricao', 'ASC']];
+		try {
+			const pedida = JSON.parse(q.ordem || '[]')[0];
+			if (pedida && ORDENACOES[pedida.campo]) {
+				const direcao = String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+				order = [[ORDENACOES[pedida.campo], direcao], ['codigo', 'ASC']];
+			}
+		} catch (e) { /* ordem inválida: usa a padrão */ }
 
-	let marca_veiculo = null;
-	if (limit == -1)
-		marca_veiculo = await Marca_Veiculo.findAll({ where: where, order: [[campo, ordem]] });
-	else
-		marca_veiculo = await Marca_Veiculo.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
+		const condicao = {
+			where: { [Op.and]: where },
+			order,
+			attributes: { include: [[QTD_VEICULOS, 'qtd_veiculos'], [QTD_MODELOS, 'qtd_modelos']] },
+		};
+		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
+		if (limit > 0) {
+			condicao.limit = limit;
+			condicao.offset = Math.max(parseInt(q.offset, 10) || 0, 0);
+		}
 
-	const marca_veiculo_count = await Marca_Veiculo.count({ where });
-	res.json({ "total": marca_veiculo_count, "data": marca_veiculo });
+		const total = await Marca_Veiculo.count({ where: condicao.where });
+		const marcas = await Marca_Veiculo.findAll(condicao);
+		res.json({ total, data: marcas });
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
 }
 
 module.exports.read = async function (req, res) {
-	const marca = await Marca_Veiculo.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) } });
-	res.json(marca);
+	try {
+		const marca = await Marca_Veiculo.findOne({
+			where: { codigo: helper.verificarDecodificarPk(req.params.id) },
+			attributes: { include: [[QTD_VEICULOS, 'qtd_veiculos'], [QTD_MODELOS, 'qtd_modelos']] },
+		});
+		if (!marca) return res.status(404).json({ message: 'Marca de veículo não encontrada.' });
+		res.json(marca);
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
 }
 
 module.exports.create = async function (req, res) {
-	let data_cadastro = new Date();
-	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
-	const marca = await Marca_Veiculo.create(req.body);
-	res.json(marca);
+	if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (007.02)');
+
+	try {
+		const { dados, problemas } = await montarDados(req.body || {});
+		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+
+		const marca = await Marca_Veiculo.create(dados);
+		await auditoria.registrar(req, { ...LOG, registroId: marca.get('codigo'), acao: 'I', depois: simples(marca), descricao: marca.descricao });
+		res.json(marca);
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
 }
 
 module.exports.update = async function (req, res) {
-	const id = req.params.id;
+	if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'alterar', 'Alterar (007.03)');
 
-	const foundItem = await Marca_Veiculo.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
-	if (!foundItem) {
-		res.send({
-			message: `Marca de Veículo ${id} n�o encontrada.`
-		});
+	const id = req.params.id;
+	try {
+		const codigo = helper.verificarDecodificarPk(id);
+		const marca = await Marca_Veiculo.findOne({ where: { codigo } });
+		if (!marca) return res.status(404).json({ message: `Marca de veículo ${id} não encontrada.` });
+
+		const { dados, problemas } = await montarDados(req.body || {}, codigo);
+		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+
+		const antes = simples(marca);
+		await marca.update(dados);
+		await auditoria.registrar(req, { ...LOG, registroId: marca.get('codigo'), acao: 'A', antes, depois: simples(marca), descricao: marca.descricao });
+		res.json(marca);
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
 	}
-	await foundItem.update(req.body)
-		.then(num => {
-			if (num) {
-				res.send({
-					message: `Marca de Veículo ${id} atualizada.`
-				});
-			} else {
-				res.send({
-					message: `Marca de Veículo ${id} n�o foi encontrada ou algum dado n�o p�de ser alterada!`
-				});
-			}
-		})
-		.catch(err => {
-			res.status(500).send({
-				message: "Erro na atualiza��o da marca de veículo " + id
-			});
-		});
 }
 
 module.exports.delete = async function (req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_EXCLUIR, req.userId)) return semPermissao(res, 'excluir', 'Excluir (007.04)');
+
 	const id = req.params.id;
-	var list_ids = [];
+	const codigos = String(id).split(',').map((valor) => helper.verificarDecodificarPk(valor));
 
-	id.split(',').forEach(function (value) {
-		list_ids.push(helper.verificarDecodificarPk(value));
-	});
-
-	await Marca_Veiculo.destroy({ where: { codigo: { [Op.in]: list_ids } } })
-		.then(num => {
-			if (num > 0) {
-				res.send({
-					message: `Marca(s) de Veículo ${id} removida(s).`
-				});
-			} else {
-				res.send({
-					message: `Marca(s) de Veículo ${id} n�o encontrada(s)!`
-				});
-			}
-		})
-		.catch(err => {
-			res.status(500).send({
-				message: "Erro na remo��o da(s) marca(s) de veículos " + id
+	try {
+		// Marca usada em veículos ou modelos não pode ser excluída
+		const emUso = await publico.query(
+			`SELECT m.CODIGO codigo,
+			        (SELECT COUNT(*) FROM cad_veic v WHERE v.MARCA = m.CODIGO) veiculos,
+			        (SELECT COUNT(*) FROM cad_mode o WHERE o.MARCA = m.CODIGO) modelos
+			   FROM cad_marc m WHERE m.CODIGO IN (:codigos)
+			 HAVING veiculos > 0 OR modelos > 0`,
+			{ replacements: { codigos }, type: QueryTypes.SELECT }
+		);
+		if (emUso.length) {
+			return res.status(409).json({
+				message: `Marca em uso não pode ser excluída. ${emUso.map((m) => `Marca ${m.codigo}: ${m.veiculos} veículo(s), ${m.modelos} modelo(s)`).join('; ')}`
 			});
-		});
+		}
+
+		const excluidas = await Marca_Veiculo.findAll({ where: { codigo: { [Op.in]: codigos } } });
+		const num = await Marca_Veiculo.destroy({ where: { codigo: { [Op.in]: codigos } } });
+		for (const marca of excluidas) {
+			await auditoria.registrar(req, { ...LOG, registroId: marca.get('codigo'), acao: 'E', antes: simples(marca), descricao: marca.descricao });
+		}
+		if (num > 0) return res.json({ message: `Marca(s) de veículo ${id} removida(s).` });
+		res.status(404).json({ message: `Marca(s) de veículo ${id} não encontrada(s).` });
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
 }

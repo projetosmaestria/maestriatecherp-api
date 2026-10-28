@@ -23,6 +23,7 @@
     "jsonwebtoken": "^9.0.0",
     "knex": "^2.3.0",
     "mysql2": "^2.3.3",
+    "node-cron": "^4.6.0",
     "node-fetch": "^2.6.12",
     "nodemailer": "^6.9.14",
     "nodemon": "^2.0.19",

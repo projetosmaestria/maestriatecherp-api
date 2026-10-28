@@ -50,6 +50,19 @@ const UnidadeMedida = database.define('cad_unid', {
         allowNull: false,
         field: 'DATA_CADASTRO'
     },
+    // Balança (PDV): tpvPeso vende por peso, tpvUnidade por unidade
+    utiliza_balanca: {
+        type: Sequelize.ENUM(['S', 'N']),
+        allowNull: true,
+        defaultValue: 'N',
+        field: 'UTILIZA_BALANCA'
+    },
+    unidade_balanca: {
+        type: Sequelize.ENUM(['tpvPeso', 'tpvUnidade']),
+        allowNull: true,
+        defaultValue: 'tpvPeso',
+        field: 'UNIDADE_BALANCA'
+    },
 })
 
 module.exports = UnidadeMedida;

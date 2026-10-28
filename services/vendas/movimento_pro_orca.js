@@ -5,6 +5,9 @@ const MovimentoProOrcaHist = require('../../models/vendas/movimento_pro_orca_his
 const PedidoItem = require('../../models/vendas/pedido_item');
 const Pedido = require('../../models/vendas/pedido');
 const Colaborador = require('../../models/vendas/colaborador');
+const ObsOrc = require('../../models/vendas/obs_orc');
+const LogStatus = require('../../models/vendas/log_status');
+const EmpresaParametros = require('../../models/parametro/empresa_parametros');
 const helper = require('../../utils/helper.util');
 
 module.exports.list = async function (params) {
@@ -887,7 +890,7 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
             nomenclatura_caixa: 'Caixa'
         };
 
-        // 3. Busca itens do pedido com endereçamento e código de barras
+        // 3. Busca itens do pedido com endereçamento, código de barras e detalhes cadastrais completos
         const sql = `
             SELECT 
                 po.CODIGO AS pro_orca_id,
@@ -900,12 +903,23 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
                 cp.DESCRICAO AS produto_descricao,
                 cp.NUM_FABRICANTE AS num_fabricante,
                 cp.NUM_ORIGINAL AS num_original,
+                cp.NUM_ORIGINAL AS identificacao_1,
                 cp.OUTRO_COD AS outro_cod,
+                cp.OUTRO_COD AS identificacao_2,
+                cpg.NOME AS grupo_nome,
+                sg.DESCRICAO AS subgrupo_nome,
+                pm.DESCRICAO AS marca_nome,
+                COALESCE(mp.DESCRICAO, cm.DESCRICAO, '') AS modelo_nome,
                 up.CODIGO_BARRAS AS codigo_barras,
                 e.nome AS enderecamento_nome,
                 e.codigo AS enderecamento_codigo
             FROM pro_orca po
             INNER JOIN ${dbPublico}.cad_prod cp ON cp.CODIGO = po.PRODUTO
+            LEFT JOIN ${dbPublico}.cad_pgru cpg ON cpg.CODIGO = cp.GRUPO
+            LEFT JOIN ${dbPublico}.subgrupos sg ON sg.CODIGO = cp.SUBGRUPO
+            LEFT JOIN ${dbPublico}.cad_pmar pm ON pm.CODIGO = cp.MARCA
+            LEFT JOIN ${dbPublico}.modelo_produto mp ON mp.ID = cp.ID_MODELO
+            LEFT JOIN ${dbPublico}.cad_mode cm ON cm.CODIGO = cp.ID_MODELO
             LEFT JOIN ${dbPublico}.unid_prod up ON up.PRODUTO = po.PRODUTO AND (up.PADR_SAI = 'S' OR up.PADR_ENT = 'S')
             LEFT JOIN vinculo_prod_enderecamento vpe ON vpe.produto_id = po.PRODUTO
             LEFT JOIN enderecamento e ON e.codigo = vpe.enderecamento_id AND e.ativo = 1
@@ -996,8 +1010,69 @@ module.exports.iniciarSeparacaoApp = async function (dados, usuarioId) {
         }
 
         const dataAgora = new Date();
+        const padZero = (n) => String(n).padStart(2, '0');
+        const dataFormatada = `${dataAgora.getFullYear()}-${padZero(dataAgora.getMonth() + 1)}-${padZero(dataAgora.getDate())}`;
+        const horaFormatada = `${padZero(dataAgora.getHours())}:${padZero(dataAgora.getMinutes())}:${padZero(dataAgora.getSeconds())}`;
 
-        // 1. Se informou caixa, atualiza o status do caixa para EM_USO e registra histórico
+        // 1. Busca o pedido e obtém dados do usuário e parâmetros da empresa
+        const pedido = await Pedido.findOne({ where: { codigo: orcamentoId }, transaction: t });
+        if (!pedido) {
+            throw new Error(`Pedido #${orcamentoId} não encontrado.`);
+        }
+        const empresaId = pedido.filial || pedido.filial_id || 1;
+
+        let nomeUsuario = dados.usuario_nome || dados.usuario_apelido;
+        if (!nomeUsuario && idUsuario > 0) {
+            const colab = await Colaborador.findOne({ where: { codigo: idUsuario }, attributes: ['apelido', 'nome'] });
+            if (colab) {
+                nomeUsuario = colab.apelido || colab.nome;
+            }
+        }
+        if (!nomeUsuario) {
+            nomeUsuario = `Usuário ${idUsuario}`;
+        }
+
+        // Verifica parâmetro de status para iniciar a separação
+        const paramsEmpresa = await EmpresaParametros.findOne({
+            where: { empresa_id: empresaId },
+            transaction: t
+        });
+
+        if (paramsEmpresa && paramsEmpresa.status_iniciar_separacao && parseInt(paramsEmpresa.status_iniciar_separacao, 10) > 0) {
+            const statusInicio = parseInt(paramsEmpresa.status_iniciar_separacao, 10);
+            if (pedido.status !== statusInicio) {
+                await pedido.update({ status: statusInicio }, { transaction: t });
+            }
+
+            // Inserir registro em obs_orc:
+            // "Na observações do pedido que fica na tabela obs_orca, inserir data_cadastro, hora_cadastros, usuario e observacao com usuário x, iniciou separação. o campo tipo será padrão VENDAS"
+            await ObsOrc.create({
+                orcamento: orcamentoId,
+                usuario: idUsuario,
+                data_cadastro: dataFormatada,
+                hora_cadastro: horaFormatada,
+                observacao: `${nomeUsuario}, iniciou separação`,
+                sincronizado: 0,
+                tipo: 'VENDAS'
+            }, { transaction: t });
+
+            // Inserir registro no log_status
+            try {
+                await LogStatus.create({
+                    id_status: statusInicio,
+                    orcamento: orcamentoId,
+                    apelido: nomeUsuario,
+                    computador: 'APLICATIVO',
+                    data: dataFormatada,
+                    hora: horaFormatada,
+                    historico: 'Iniciou separação pelo aplicativo'
+                });
+            } catch (errLogSt) {
+                console.error("Erro ao registrar log_status ao iniciar separação:", errLogSt);
+            }
+        }
+
+        // 2. Se informou caixa, atualiza o status do caixa para EM_USO e registra histórico
         const CaixaCarrinho = require('../../models/vendas/caixa_carrinho');
         const CaixaCarrinhoHistorico = require('../../models/vendas/caixa_carrinho_historico');
 
@@ -1029,7 +1104,7 @@ module.exports.iniciarSeparacaoApp = async function (dados, usuarioId) {
             }
         }
 
-        // 2. Busca itens do orçamento (pro_orca)
+        // 3. Busca itens do orçamento (pro_orca)
         const itensOrcamento = await database.query('SELECT CODIGO AS codigo, SEQUENCIA AS sequencia, QUANTIDADE AS quantidade FROM pro_orca WHERE ORCAMENTO = ?', {
             replacements: [orcamentoId],
             type: database.QueryTypes.SELECT,
@@ -1292,13 +1367,46 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
             data_registro: dataAgora
         }, { transaction: t });
 
+        // 6. Atualiza o status do pedido para o status configurado ao finalizar a separação
+        if (paramsEmpresa && paramsEmpresa.status_finalizar_separacao && parseInt(paramsEmpresa.status_finalizar_separacao, 10) > 0) {
+            const statusFim = parseInt(paramsEmpresa.status_finalizar_separacao, 10);
+            await pedido.update({ status: statusFim }, { transaction: t });
+
+            let nomeUsuario = dados.usuario_nome || dados.usuario_apelido;
+            if (!nomeUsuario && idUsuario > 0) {
+                const colab = await Colaborador.findOne({ where: { codigo: idUsuario }, attributes: ['apelido', 'nome'] });
+                if (colab) {
+                    nomeUsuario = colab.apelido || colab.nome;
+                }
+            }
+            if (!nomeUsuario) nomeUsuario = `Usuário ${idUsuario}`;
+
+            const padZero = (n) => String(n).padStart(2, '0');
+            const dataFormatada = `${dataAgora.getFullYear()}-${padZero(dataAgora.getMonth() + 1)}-${padZero(dataAgora.getDate())}`;
+            const horaFormatada = `${padZero(dataAgora.getHours())}:${padZero(dataAgora.getMinutes())}:${padZero(dataAgora.getSeconds())}`;
+
+            try {
+                await LogStatus.create({
+                    id_status: statusFim,
+                    orcamento: orcamentoId,
+                    apelido: nomeUsuario,
+                    computador: 'APLICATIVO',
+                    data: dataFormatada,
+                    hora: horaFormatada,
+                    historico: 'Finalizou separação pelo aplicativo'
+                });
+            } catch (errLogSt) {
+                console.error("Erro ao registrar log_status ao finalizar separação:", errLogSt);
+            }
+        }
+
         await t.commit();
         return {
             success: true,
             orcamento_id: orcamentoId,
             itens_separados: itensSeparados.length,
             itens_pendentes: itensFaltando.length,
-            message: "Separação encerrada com sucesso no aplicativo."
+            message: "Caixa enviado para aguardando liberação"
         };
     } catch (erro) {
         await t.rollback();

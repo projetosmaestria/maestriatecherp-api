@@ -480,6 +480,31 @@ module.exports.list = async function(params) {
 		where.push({
 			tipo: 3
 		});
+	} else if (params.tela === 'separacao') {
+		// Separação de pedidos no aplicativo mobile:
+		// Se a empresa possui status configurados no grid empresa_param_status_separacao, filtra apenas por eles
+		try {
+			const EmpresaParamStatusSeparacao = require('../../models/parametro/empresa_param_status_separacao');
+			let empresaFiltro = params.filial;
+			if (!empresaFiltro && params.user && params.user.filial) {
+				empresaFiltro = params.user.filial;
+			}
+			if (empresaFiltro) {
+				const idEmpresa = parseInt(helper.verificarDecodificarPk(empresaFiltro), 10);
+				if (!isNaN(idEmpresa) && idEmpresa > 0) {
+					const statusConfigurados = await EmpresaParamStatusSeparacao.findAll({
+						where: { empresa_id: idEmpresa },
+						attributes: ['status_id']
+					});
+					if (statusConfigurados && statusConfigurados.length > 0) {
+						const statusIds = statusConfigurados.map(s => s.status_id);
+						where.push({ status: { [Op.in]: statusIds } });
+					}
+				}
+			}
+		} catch (errSepStatus) {
+			console.error("Erro ao aplicar filtro de status configurados para separação:", errSepStatus);
+		}
 	}
 
 	if (typeof params.status !== 'undefined' && params.status != '') {
@@ -491,6 +516,22 @@ module.exports.list = async function(params) {
 	}
 	if (typeof params.caminho_fotos !== 'undefined' && params.caminho_fotos != '') {
 		where.push({ [Op.and]: { caminho_fotos: params.caminho_fotos }});
+	}
+
+	if (typeof params.prioridade !== 'undefined' && params.prioridade !== '' && params.prioridade !== 'todos') {
+		if (params.prioridade === 'sem_prioridade') {
+			where.push({
+				[Op.or]: [
+					{ prioridade: null },
+					{ prioridade: { [Op.notIn]: [0, 1, 2] } }
+				]
+			});
+		} else {
+			let prioNum = parseInt(params.prioridade, 10);
+			if (!isNaN(prioNum)) {
+				where.push({ prioridade: prioNum });
+			}
+		}
 	}
 
 	//begin regras para dashboard tecnico
@@ -1138,8 +1179,9 @@ module.exports.find = async (params) => {
 }
 
 module.exports.enviar_email = async function (params) {
-	// Buscar pedido
-	params.codigo = 85443
+	if (!params.codigo) {
+		return { status: false, mensagem: 'Pedido não informado.' }
+	}
 
 	const pedido = await this.details(params)
 	
@@ -1168,15 +1210,12 @@ module.exports.enviar_email = async function (params) {
 			html: TemplateEmails.pedido_detalhes(pedido, process.env.MAIL_STORE)
 		};
 		
-		transporter.sendMail(mailOptions, function(error, info){
-			if (error) {
-				return { status: false, mensagem: error };
-			} else {
-				return { status: true, mensagem: info.response };
-			}
-		}); 
-
-		return { status: true, mensagem: 'E-mail enviado com sucesso' };
+		try {
+			await transporter.sendMail(mailOptions);
+			return { status: true, mensagem: 'E-mail enviado com sucesso' };
+		} catch (error) {
+			return { status: false, mensagem: 'Falha ao enviar o e-mail: ' + error.message };
+		}
 	}
 	else
 	{

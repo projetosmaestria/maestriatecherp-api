@@ -2,6 +2,7 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var faturamentos = require("../../controllers/financeiro/faturamentos");
+var fotos = require("../../controllers/financeiro/faturamento_fotos");
 
 /* GET Faturamentos */
 router.get('/', verificarjwt, (req, res) => {
@@ -42,6 +43,28 @@ router.get('/:id', verificarjwt, (req, res) => {
 });
 
 /* PUT Faturamento */
+/* Fotos do faturamento (aplicativo). Contrato em docs/faturamento_app_whatsapp.md */
+router.get('/:id/fotos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.description = 'Lista as fotos do faturamento: { fotos: [{ id, nome, data, usuario, tamanho, mime, url }] }.' */
+    fotos.index(req, res);
+});
+router.post('/:id/fotos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.description = 'Envia fotos do faturamento (multipart/form-data, um ou vários arquivos JPG/PNG de até 10 MB, até 20 por vez). Nota de entrada exige 032.01. Se algum arquivo for inválido, nenhum é gravado (422).' */
+    fotos.enviar(req, res);
+});
+router.get('/:id/fotos/:foto/arquivo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.description = 'Arquivo da foto (inline; ?download=1 para baixar).' */
+    fotos.arquivo(req, res);
+});
+router.delete('/:id/fotos/:foto', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.description = 'Exclui a foto (registro e arquivo). Nota de entrada exige 032.01.' */
+    fotos.remover(req, res);
+});
+
 router.put('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
@@ -65,7 +88,9 @@ router.post('/', verificarjwt, (req, res) => {
 router.delete('/:id', verificarjwt, async (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Remove uma ou mais notas de faturamento. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>
+        /* #swagger.description = `Exclui uma ou mais notas de faturamento (códigos separados por vírgula em :id), tudo ou nada: junto com a nota saem os itens (com o estoque devolvido), tributos, vendedores, rejeições da NF-e, fotos, envios do WhatsApp e os títulos em aberto que ela gerou.<br><br>
+            Permissões: 033.09 (Excluir - Entrada) ou 033.04 (Excluir - Saída) e, para nota lançada antes de um balanço encerrado, 033.43 (403 com o caminho).<br>
+            Nota com NF-e transmitida/autorizada/cancelada, título pago ou com baixa, serviços, lotes, comissões, custo, SPED, GNRE ou integrações bloqueia a exclusão: 409 com <code>bloqueados</code> (uma linha por nota com os motivos) e nenhuma nota é excluída.<br><br>
             <b>Exemplo</b>: <code>DELETE /faturamentos/12,13,14</code>` */
     faturamentos.delete(req, res);
 });
@@ -74,7 +99,7 @@ router.delete('/:id', verificarjwt, async (req, res) => {
 router.post('/transmitir', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Solicita a transmissão da nota fiscal eletrônica para o sistema legado SAX. Encaminha todo o corpo da requisição (mais um token de autenticação interno, adicionado automaticamente a partir de API_TOKEN) via POST para o endpoint legado <code>/sax/transmitirNotaFiscal</code> (host/porta definidos em API_HOST/API_PORT) e retorna a resposta recebida dele.<br><br>
+        /* #swagger.description = `Solicita a transmissão da nota fiscal eletrônica para o sistema legado SAX. Encaminha todo o corpo da requisição (mais um token de autenticação interno, adicionado automaticamente a partir de API_TOKEN) via POST para o endpoint legado <code>/sax/transmitirNotaFiscal</code> (host/porta definidos em API_HOST/API_PORT) e retorna a resposta recebida dele. Exige a permissão 033.20 (Nota Fiscal Eletrônica (NF-e)); sem ela responde 403 com o caminho.<br><br>
             <b>Importante:</b> os campos aceitos no corpo dependem inteiramente do contrato do endpoint legado — este controller apenas repassa o payload recebido, sem validar ou transformar campos específicos.` */
     faturamentos.transmitir(req, res);
 });

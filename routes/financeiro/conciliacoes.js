@@ -14,10 +14,10 @@ router.get('/', verificarjwt, (req, res) => {
             <b>Exemplo de busca textual</b> — por código, documento ou nome: <code>GET /conciliacoes?qtxt=12345</code>` */
 
         /* #swagger.parameters['qtxt'] = { in: 'query', type: 'string', description: 'Busca livre (LIKE) pelo código do lançamento, documento do título, nome do cliente/fornecedor ou nome da conta.', example: '12345' } */
-        /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', description: 'Data inicial do intervalo (AAAA-MM-DD), aplicada à data de conciliação (DATA_CONCILIACAO).', example: '2026-07-01' } */
-        /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date', description: 'Data final do intervalo (AAAA-MM-DD), aplicada à data de conciliação (DATA_CONCILIACAO).', example: '2026-07-31' } */
+        /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', description: 'Data inicial do intervalo (AAAA-MM-DD): com conciliado=S aplicada à data de conciliação (DATA_CONCILIACAO); nos demais casos, à data do lançamento (DATA_MVTO).', example: '2026-07-01' } */
+        /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date', description: 'Data final do intervalo (AAAA-MM-DD): com conciliado=S aplicada à data de conciliação (DATA_CONCILIACAO); nos demais casos, à data do lançamento (DATA_MVTO).', example: '2026-07-31' } */
         /* #swagger.parameters['conciliado'] = { in: 'query', type: 'string', description: 'Filtra pela situação de conciliação. Valores aceitos: N (padrão — ainda não conciliados), S (já conciliados, com data de conciliação válida), ou vazio/todos para não filtrar.', example: 'N' } */
-        /* #swagger.parameters['origem'] = { in: 'query', type: 'string', description: 'Filtra pela origem do lançamento. Valores aceitos: todas (padrão), R (recebimento, vinculado a contas a receber), P (pagamento, vinculado a contas a pagar).', example: 'R' } */
+        /* #swagger.parameters['origem'] = { in: 'query', type: 'string', description: 'Filtra pela origem do lançamento. Valores aceitos: todas (padrão), R (recebimento, vinculado a contas a receber), P (pagamento, vinculado a contas a pagar), D (lançamento direto, sem título vinculado).', example: 'R' } */
         /* #swagger.parameters['tipo'] = { in: 'query', type: 'string', description: 'Filtra pela natureza do lançamento. Valores aceitos: C (crédito) ou R (usado para filtrar débito — mapeado internamente para CREDITO_DEBITO = D).', example: 'C' } */
         /* #swagger.parameters['conta_id'] = { in: 'query', type: 'string', description: 'Código(s) da conta de movimento (CONTA), separados por vírgula para filtrar mais de uma.', example: '5,6' } */
         /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular (paginação). Padrão: 0.', example: 0 } */
@@ -42,15 +42,6 @@ router.put('/desconciliar/:id', verificarjwt, (req, res) => {
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Desfaz a conciliação do lançamento de movimentação bancária (mv_conta) identificado por :id: zera a data de conciliação (0000-00-00) e marca CONCILIADO = 'N'. Não exige nenhum campo no corpo da requisição — o campo desconciliar do body, se enviado, não é utilizado na lógica atual.` */
     conciliacoes.desconciliar(req, res); // Isso chama a função que corrigimos acima
-});
-
-// Rota para deletar (se necessário)
-router.delete('/:id', verificarjwt, async (req, res) => {
-        /* #swagger.tags = ['Financeiro'] */
-        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Remove um lançamento de movimentação (mv_conta) pelo código informado em :id.<br><br>
-            <b>Atenção:</b> no código atual, controllers/financeiro/conciliacoes.js não exporta uma função delete — esta rota chama um método inexistente e hoje resulta em erro 500 ao ser acionada.` */
-    conciliacoes.delete(req, res);
 });
 
 // Rotas de conciliação via arquivo OFX
@@ -94,6 +85,20 @@ router.get('/ofx/:id', verificarjwt, (req, res) => {
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Consulta os detalhes e conciliação de um extrato OFX previamente importado.` */
     conciliacoes.obterOfx(req, res);
+});
+
+router.post('/open_finance/sincronizar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Executa manualmente a sincronização de extratos bancários via Open Finance para as contas habilitadas.` */
+    conciliacoes.sincronizarOpenFinance(req, res);
+});
+
+router.get('/open_finance/contas', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Lista as contas bancárias habilitadas no Open Finance com a quantidade de lançamentos pendentes de cada uma e total acumulado.` */
+    conciliacoes.listarContasOpenFinance(req, res);
 });
 
 module.exports = router;

@@ -1,4 +1,5 @@
-const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
+const Op = Sequelize.Op;
 const Cliente = require('../../models/geral/cliente');
 const ClienteTiposRecebimento = require('../../models/geral/cliente_tipos_recebimento');
 const ClienteFormaPagamento = require('../../models/geral/cliente_formas_pagamento');
@@ -13,6 +14,8 @@ const Fornecedor = require("../../models/compra/fornecedor")
 const FormaPagamento = require("../../models/financeiro/forma_pagamento")
 const TipoRecebimento = require("../../models/financeiro/tipo_recebimento")
 const helper = require('../../utils/helper.util');
+
+const ORDENACOES = ['codigo', 'nome', 'apelido', 'doc', 'cidade', 'estado', 'data_cadastro', 'ativo', 'vendedor_id'];
 
 async function TabelaPrecos(codigo){
 	let ids = []
@@ -41,6 +44,7 @@ async function TabelaPrecos(codigo){
 }
 
 async function Subregioes(cliente) {
+	if (!Array.isArray(cliente.subregioes)) return
 	let subregioes = await ClienteSubregiao.findAll({ where: { cliente_id: cliente.codigo }})
 	
 	// remove subregiões antigas
@@ -85,6 +89,7 @@ async function Subregioes(cliente) {
 }
 
 async function Contato(cliente) {
+	if (!Array.isArray(cliente.contatos)) return
 	let contatos = await ClienteContato.findAll({ where: { cliente_id: cliente.codigo }})
 	
 	// remove contatos antigas
@@ -118,10 +123,11 @@ async function Contato(cliente) {
 			let contato_forn = cliente.contatos[i]
 			contato_forn.cliente_id = cliente.codigo
 			
-			let contato = await ClienteContato.findOne({ where: {
+			// Contato novo ainda não tem código (antes a busca por código indefinido quebrava o cadastro)
+			let contato = contato_forn.codigo ? await ClienteContato.findOne({ where: {
 				cliente_id: contato_forn.cliente_id,
 				codigo: contato_forn.codigo
-			}})
+			}}) : null
 			
 			if(contato)
 			{
@@ -129,12 +135,17 @@ async function Contato(cliente) {
 					contato.nome != contato_forn.nome ||
 					contato.telefone != contato_forn.telefone ||
 					contato.email != contato_forn.email ||
+					contato.celular != contato_forn.celular ||
+					contato.setor != contato_forn.setor ||
 					contato.observacoes != contato_forn.observacoes
 				)
 					await contato.update(contato_forn)
 			}
-			else
+			else {
+				// (cliente, sequência) é única: o contato novo entra na próxima sequência do cliente
+				contato_forn.sequencia = ((await ClienteContato.max('sequencia', { where: { cliente_id: contato_forn.cliente_id } })) || 0) + 1
 				await ClienteContato.create(contato_forn)
+			}
 
 		}
 }
@@ -177,14 +188,40 @@ module.exports.list = async function(params) {
 		where.push({ vendedor: params.user.id });
 	}
 
-	where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'nome', 'apelido', 'cpf', 'cnpj', 'razao_social'], where);
+	// CPF/CNPJ ficam gravados com máscara: busca só por dígitos compara ignorando pontuação
+	const documentoDigitado = String(params.texto || '').replace(/[.\-\/\s]/g, '');
+	if (/^\d{8,14}$/.test(documentoDigitado)) {
+		const documentoSemMascara = Sequelize.fn('REPLACE', Sequelize.fn('REPLACE', Sequelize.fn('REPLACE', Sequelize.col('CPF'), '.', ''), '/', ''), '-', '');
+		where.push(Sequelize.where(documentoSemMascara, { [Op.like]: `%${documentoDigitado}%` }));
+	} else {
+		where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'nome', 'apelido', 'cpf', 'cidade'], where);
+	}
 	
+	// Nomes das colunas: dentro da lista de condições o Sequelize 5 não traduz o atributo
+	if (['F', 'J'].includes(params.tipo)) where.push({ FIS_JUR: params.tipo })
+	if (/^[A-Z]{2}$/.test(params.estado || '')) where.push({ ESTADO: params.estado })
+	if (params.rede_grupo_id) where.push({ REDE_GRUPO: Number(helper.verificarDecodificarPk(params.rede_grupo_id)) || 0 })
+	// Ordenação só por campos conhecidos (campo inválido gerava erro de SQL)
+	try {
+		const pedida = typeof params.ordem === 'string' ? JSON.parse(params.ordem || '[]')[0] : (params.ordem || [])[0]
+		if (pedida && !ORDENACOES.includes(pedida.campo)) delete params.ordem
+	} catch (e) { delete params.ordem }
     let clientes = await Cliente.findAll(helper.criaCondicaoLista(params, where));
 	
 	let lista_clientes = []
 	for(let i = 0; i < clientes.length; i++){
 		lista_clientes.push(clientes[i].dataValues)
 	}
+	// Nome do vendedor e da rede/grupo (as telas novas mostram; as antigas ignoram)
+	const vendedores = [...new Set(lista_clientes.map((c) => c.vendedor_id).filter(Boolean))]
+	const redes = [...new Set(lista_clientes.map((c) => c.rede_grupo_id).filter(Boolean))]
+	const nomesVend = vendedores.length ? new Map((await Vendedor.findAll({ where: { codigo: { [Op.in]: vendedores } }, attributes: ['codigo', 'nome', 'apelido'], raw: true })).map((v) => [Number(v.codigo), v])) : new Map()
+	const nomesRede = redes.length ? new Map((await RedeGrupo.findAll({ where: { codigo: { [Op.in]: redes } }, raw: true })).map((r) => [Number(r.codigo), r.nome])) : new Map()
+	lista_clientes.forEach((c) => {
+		const v = nomesVend.get(Number(c.vendedor_id))
+		c.vendedor_nome = v ? (v.apelido || v.nome) : ''
+		c.rede_grupo_nome = nomesRede.get(Number(c.rede_grupo_id)) || ''
+	})
 	lista_clientes.total = await Cliente.count({ where });
 
 	return lista_clientes
@@ -239,13 +276,10 @@ module.exports.details = async function(params) {
 
 module.exports.create = async function(cliente) {
 	// try{
-    	let datetime = new Date().toISOString().split('T')
-		let data = datetime[0];
-		let hora = datetime[1].split('.')[0];
-		
-		cliente.data_cadastro = data
-		cliente.hora_cadastro = hora
-		
+		// Data local (antes era a data UTC)
+		const d = new Date()
+		const p = (n) => String(n).padStart(2, '0')
+		cliente.data_cadastro = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 		const clienteSalvo = await Cliente.create(cliente)
 		
 		cliente.codigo = clienteSalvo.codigo
@@ -269,26 +303,12 @@ module.exports.update = async function(cliente) {
 
 		if(cliente.tipo == ''){ cliente.tipo = 'F' }
 		if(cliente.ativo == ''){ cliente.ativo = 'S' }
-		if(cliente.doc == ''){ cliente.doc = '999.999.999-99' }
-		if(cliente.nome == ''){ cliente.nome = '' }
-		if(cliente.apelido == ''){ cliente.apelido = '' }
-		if(cliente.email == ''){ cliente.email = '' }
-		if(cliente.rg == ''){ cliente.rg = '' }
-		if(cliente.cep == ''){ cliente.cep = '' }
-		if(cliente.endereco == ''){ cliente.endereco = '' }
-		if(cliente.numero == ''){ cliente.numero = '' }
-		if(cliente.complemento == ''){ cliente.complemento = '' }
-		if(cliente.bairro == ''){ cliente.bairro = '' }
-		if(cliente.cidade == ''){ cliente.cidade = '' }
-		if(cliente.estado == ''){ cliente.estado = '' }
+		// Documento vazio mantém o gravado (antes virava "999.999.999-99")
+		if(cliente.doc === '' || cliente.doc === null){ delete cliente.doc }
 		if(cliente.id_empresa_dest == ''){ cliente.id_empresa_dest = null}
-
-		if(cliente.id_empresa_des != null){
-			await Subregioes(cliente)
-			await Contato(cliente)
-		}
-		
-
+		// Contatos e sub-regiões só quando a lista vem no corpo (antes nunca eram gravados na alteração)
+		await Subregioes(cliente)
+		await Contato(cliente)
 		return await foundItem.update(cliente)
 			.then(async result => {
 				return await result.dataValues;

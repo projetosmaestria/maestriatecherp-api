@@ -1,160 +1,170 @@
-const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
+const Op = Sequelize.Op;
 const Fornecedor = require('../../models/compra/fornecedor');
 const FornecedorPrazoEstado = require('../../models/compra/fornecedor_prazo_estado');
 const Marketplace = require('../../models/compra/fornecedor_marketplaces_ids');
 const Mercos = require('../../models/compra/transportadora_mercos');
 const helper = require('../../utils/helper.util');
 
+// Remove itens repetidos da lista enviada (o último informado prevalece)
+function SemRepetidos(lista, chave) {
+    const porChave = new Map()
+    for (const item of (Array.isArray(lista) ? lista : [])) porChave.set(chave(item), item)
+    return [...porChave.values()]
+}
+
+// Sincroniza os prazos de entrega por estado: um prazo por fornecedor + estado + capital/interior
 async function SalvaPrazoEstado(fornecedor) {
-    let prazos = await FornecedorPrazoEstado.findAll({ where: { id_fornecedor: fornecedor.codigo }})
+    const chave = (p) => `${String(p.estado || '').toUpperCase()}|${String(p.capital_interior || 'INTERIOR').toUpperCase()}`
+    const enviados = SemRepetidos(fornecedor.prazo_entrega_estado, chave)
+    const gravados = await FornecedorPrazoEstado.findAll({ where: { id_fornecedor: fornecedor.codigo }})
 
-    // remove prazos antigos
-    for(let x = 0; x < prazos.length; x++)
-    {
-        let prazo = prazos[x].dataValues
-        let encontrou = false
-        for(let y = 0; y < fornecedor.prazo_entrega_estado.length; y++)
-        {
-            let prazo_forn = fornecedor.prazo_entrega_estado[y]
-
-            if(
-                prazo.estado == prazo_forn.estado &&
-                prazo.prazo == prazo_forn.prazo &&
-                prazo.capital_interior == prazo_forn.capital_interior
-            )
-            {
-                encontrou = true
-                break;
-            }
-        }
-
-        if(!encontrou)
-            await FornecedorPrazoEstado.destroy({ where: { id: prazo.id } })
-        
+    for (const gravado of gravados) {
+        const enviado = enviados.find(p => chave(p) === chave(gravado))
+        if (!enviado) await FornecedorPrazoEstado.destroy({ where: { id: gravado.id } })
+        else if (Number(enviado.prazo) !== Number(gravado.prazo)) await gravado.update({ prazo: Number(enviado.prazo) || 0 })
     }
 
-    // insere novos
-    if(fornecedor.prazo_entrega_estado)
-        for(let i = 0; i < fornecedor.prazo_entrega_estado.length; i++)
-        {
-            let prazo_forn = fornecedor.prazo_entrega_estado[i]
-            prazo_forn.id_fornecedor = fornecedor.codigo
-            
-            if(! await FornecedorPrazoEstado.findOne({ where: {
-                id_fornecedor: prazo_forn.id_fornecedor,
-                estado: prazo_forn.estado,
-                prazo: prazo_forn.prazo,
-                capital_interior: prazo_forn.capital_interior
-            }}))
-            {
-                await FornecedorPrazoEstado.create(prazo_forn)
-            }
-        }
+    for (const enviado of enviados) {
+        if (gravados.some(g => chave(g) === chave(enviado))) continue
+        await FornecedorPrazoEstado.create({
+            id_fornecedor: fornecedor.codigo,
+            estado: String(enviado.estado || '').toUpperCase(),
+            capital_interior: String(enviado.capital_interior || 'INTERIOR').toUpperCase(),
+            prazo: Number(enviado.prazo) || 0,
+        })
+    }
 }
 
-async function SalvaMarketplace(fornecedor){
-    let marketplaces = await Marketplace.findAll({ where: { fornecedor_id: fornecedor.codigo }})
+// Sincroniza os IDs do fornecedor nos marketplaces (o formulário envia a lista em "marketplaces")
+async function SalvaMarketplace(fornecedor) {
+    const chave = (m) => `${String(m.marketplace || '').toUpperCase()}|${String(m.marketplace_id || '')}`
+    const enviados = SemRepetidos(fornecedor.marketplaces, chave)
+    const gravados = await Marketplace.findAll({ where: { fornecedor_id: fornecedor.codigo }})
 
-    // remove marketplaces antigos
-    for(let x = 0; x < marketplaces.length; x++)
-    {
-        let marketplace = marketplaces[x].dataValues
-        let encontrou = false
-        for(let y = 0; y < fornecedor.marketplace.length; y++)
-        {
-            let marketplace_forn = fornecedor.marketplace[y]
-
-            if(
-                marketplace.fornecedor_id == marketplace_forn.fornecedor_id &&
-                marketplace.marketplace_id == marketplace_forn.marketplace_id &&
-                marketplace.marketplace == marketplace_forn.marketplace
-            )
-            {
-                encontrou = true
-                break;
-            }
-        }
-
-        if(!encontrou)
-            await Marketplace.destroy({ where: { id: marketplace.id } })
-        
+    for (const gravado of gravados) {
+        if (!enviados.some(m => chave(m) === chave(gravado))) await Marketplace.destroy({ where: { id: gravado.id } })
     }
 
-    // insere novos
-    if(fornecedor.marketplaces)
-        for(let i = 0; i < fornecedor.marketplaces.length; i++)
-        {
-            let marketplace_forn = fornecedor.marketplaces[i]
-            marketplace_forn.fornecedor_id = fornecedor.codigo
-            
-            if(! await Marketplace.findOne({ where: {
-                fornecedor_id: marketplace_forn.fornecedor_id,
-                marketplace_id: marketplace_forn.marketplace_id,
-                marketplace: marketplace_forn.marketplace
-            }}))
-            {
-                await Marketplace.create(marketplace_forn)
-            }
-        }
-}
-
-async function SalvaMercos(fornecedor){
-    let mercos = await Mercos.findAll({ where: { fornecedor_id: fornecedor.codigo }})
-    
-    // remove mercos antigos
-    for(let x = 0; x < mercos.length; x++)
-    {
-        let merc = mercos[x].dataValues
-        let encontrou = false
-        for(let y = 0; y < fornecedor.transportadora_mercos.length; y++)
-        {
-            let mercos_forn = fornecedor.transportadora_mercos[y]
-
-            if(
-                merc.filial == mercos_forn.filial &&
-                merc.fornecedor_id == mercos_forn.fornecedor_id &&
-                merc.mercos_id == mercos_forn.mercos_id
-            )
-            {
-                encontrou = true
-                break;
-            }
-        }
-
-        if(!encontrou)
-            await Mercos.destroy({ where: { id: merc.id } })
-        
+    for (const enviado of enviados) {
+        if (gravados.some(g => chave(g) === chave(enviado))) continue
+        await Marketplace.create({
+            fornecedor_id: fornecedor.codigo,
+            marketplace_id: String(enviado.marketplace_id || ''),
+            marketplace: String(enviado.marketplace || '').toUpperCase(),
+        })
     }
-    
-    // insere novos
-    if(fornecedor.transportadora_mercos)
-        for(let i = 0; i < fornecedor.transportadora_mercos.length; i++)
-        {
-            let mercos_forn = fornecedor.transportadora_mercos[i]
-            mercos_forn.fornecedor_id = fornecedor.codigo
-            
-            if(! await Mercos.findOne({ where: {
-                filial: mercos_forn.filial,
-                fornecedor_id: mercos_forn.fornecedor_id,
-                mercos_id: mercos_forn.mercos_id
-            }}))
-            {
-                await Mercos.create(mercos_forn)
-            }
-        }
 }
+
+// Sincroniza os IDs da transportadora no Mercos: um ID por fornecedor + filial
+async function SalvaMercos(fornecedor) {
+    const chave = (m) => String(parseInt(m.filial, 10) || 0)
+    const enviados = SemRepetidos(fornecedor.transportadora_mercos, chave)
+    const gravados = await Mercos.findAll({ where: { fornecedor_id: fornecedor.codigo }})
+
+    for (const gravado of gravados) {
+        const enviado = enviados.find(m => chave(m) === chave(gravado))
+        if (!enviado) await Mercos.destroy({ where: { id: gravado.id } })
+        else if (String(enviado.mercos_id || '') !== String(gravado.mercos_id || '') || String(enviado.descricao || '') !== String(gravado.descricao || ''))
+            await gravado.update({ mercos_id: enviado.mercos_id || null, descricao: enviado.descricao || null })
+    }
+
+    for (const enviado of enviados) {
+        if (gravados.some(g => chave(g) === chave(enviado))) continue
+        await Mercos.create({
+            fornecedor_id: fornecedor.codigo,
+            filial: parseInt(enviado.filial, 10) || 0,
+            mercos_id: enviado.mercos_id || null,
+            descricao: enviado.descricao || null,
+        })
+    }
+}
+
+// Campos de cad_forn que apontam para outros cadastros. Sem chave estrangeira no banco porque o
+// SAX desktop grava 0 para "sem vínculo"; a API valida que o código informado existe.
+const VINCULOS = [
+    { campo: 'cnae', nome: 'Atividade (CNAE)', model: () => require('../../models/parametro/atividade') },
+    { campo: 'cliente_copia_id', nome: 'Cliente cópia', model: () => require('../../models/geral/cliente') },
+    { campo: 'transportadora_id', nome: 'Transportadora', model: () => Fornecedor },
+    { campo: 'rede_grupo_id', nome: 'Rede/grupo', model: () => require('../../models/geral/rede_grupo') },
+    { campo: 'depart_id', nome: 'Centro de custo', model: () => require('../../models/financeiro/centro_custo') },
+    { campo: 'centro_custo_id', nome: 'Plano financeiro', model: () => require('../../models/financeiro/plano_financeiro') },
+    { campo: 'projeto_id', nome: 'Projeto', model: () => require('../../models/geral/projeto') },
+    { campo: 'atividade_id', nome: 'Atividade do projeto', model: () => require('../../models/geral/projetos_atividade'), projeto: 'projeto_id' },
+    { campo: 'forma_pgto_compra_automatica_id', nome: 'Forma de pagamento (compra automática)', model: () => require('../../models/financeiro/forma_pagamento') },
+    { campo: 'tipo_pgto_compra_automatica_id', nome: 'Tipo de pagamento (compra automática)', model: () => require('../../models/financeiro/tipo_recebimento') },
+    { campo: 'tipo_pagamento_split_id', nome: 'Tipo de pagamento (split)', model: () => require('../../models/financeiro/tipo_recebimento') },
+    { campo: 'plano_financeiro_split_id', nome: 'Plano financeiro (split)', model: () => require('../../models/financeiro/plano_financeiro') },
+    { campo: 'centro_custo_split_id', nome: 'Centro de custo (split)', model: () => require('../../models/financeiro/centro_custo') },
+    { campo: 'projeto_split_id', nome: 'Projeto (split)', model: () => require('../../models/geral/projeto') },
+    { campo: 'atividade_split_id', nome: 'Atividade do projeto (split)', model: () => require('../../models/geral/projetos_atividade'), projeto: 'projeto_split_id' },
+]
+const SEM_BANCO = ['', '000-0']
+
+// Erro de validação: o controller responde 422 com a mensagem
+class VinculoInvalido extends Error {}
+
+async function ValidaVinculos(fornecedor) {
+    const invalidos = []
+
+    for (const vinculo of VINCULOS) {
+        const valor = fornecedor[vinculo.campo]
+        if (valor === undefined || valor === null || valor === '' || Number(valor) === 0) continue
+
+        const registro = await vinculo.model().findByPk(valor)
+        if (!registro) {
+            invalidos.push(`${vinculo.nome}: código ${valor} não encontrado`)
+        } else if (vinculo.projeto && Number(fornecedor[vinculo.projeto]) > 0 && Number(registro.get('lig_id_projeto')) !== Number(fornecedor[vinculo.projeto])) {
+            invalidos.push(`${vinculo.nome}: a atividade ${valor} não pertence ao projeto ${fornecedor[vinculo.projeto]}`)
+        }
+    }
+
+    if (fornecedor.banco !== undefined && fornecedor.banco !== null && !SEM_BANCO.includes(String(fornecedor.banco).trim())) {
+        const Banco = require('../../models/financeiro/banco')
+        if (!await Banco.findByPk(String(fornecedor.banco).trim())) invalidos.push(`Banco: código ${fornecedor.banco} não encontrado`)
+    }
+
+    if (invalidos.length) throw new VinculoInvalido(invalidos.join('; '))
+}
+
+module.exports.VinculoInvalido = VinculoInvalido
 
 module.exports.list = async function(params) {
     try{
         let where = [];
-        where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'razao_social', 'nome_fantasia', 'cnpj'], where);
+
+        // CNPJ/CPF fica gravado com máscara: busca só por dígitos compara ignorando pontuação
+        const documentoDigitado = String(params.texto || '').replace(/[.\-\/\s]/g, '');
+        if (/^\d{8,14}$/.test(documentoDigitado)) {
+            const documentoSemMascara = Sequelize.fn('REPLACE', Sequelize.fn('REPLACE', Sequelize.fn('REPLACE', Sequelize.col('CNPJ'), '.', ''), '/', ''), '-', '');
+            where.push(Sequelize.where(documentoSemMascara, { [Op.like]: `%${documentoDigitado}%` }));
+        } else {
+            where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'razao_social', 'nome_fantasia', 'cnpj', 'cidade'], where);
+        }
 
         if (typeof params.ativ_empr !== 'undefined' && params.ativ_empr != '') {
             where.push({ ativ_empr: `${params.ativ_empr}` });
         }
+        // Tipos que o colaborador pode visualizar (permissões 002.12 a 002.18); null = todos
+        if (Array.isArray(params.tipos_permitidos)) {
+            where.push({ ATIV_EMPR: { [Op.in]: params.tipos_permitidos.length ? params.tipos_permitidos : [''] } });
+        }
+        if (typeof params.estado !== 'undefined' && params.estado != '') {
+            where.push({ estado: `${params.estado}` });
+        }
+        if (typeof params.fis_jur !== 'undefined' && params.fis_jur != '') {
+            where.push({ fis_jur: `${params.fis_jur}` });
+        }
         
-        let count = await Fornecedor.count({ where });
-        let fornecedores = await Fornecedor.findAll(helper.criaCondicaoLista(params, where));
+        // A condição completa inclui os filtros de situação e período; o total precisa usar a mesma condição
+        const condicao = helper.criaCondicaoLista(params, where);
+        // "nome_exibicao": fantasia quando tem letras/números (há cadastros com "********" ou espaço no início), senão a razão social
+        if (condicao.order && condicao.order[0] && condicao.order[0][0] === 'nome_exibicao') {
+            const direcao = String(condicao.order[0][1]).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+            condicao.order = [[Sequelize.literal("CASE WHEN TRIM(NOME_FANTASIA) REGEXP '[A-Za-z0-9]' THEN TRIM(NOME_FANTASIA) ELSE TRIM(RAZAO_SOCIAL) END"), direcao]];
+        }
+        let count = await Fornecedor.count({ where: condicao.where });
+        let fornecedores = await Fornecedor.findAll(condicao);
         
         let lista_fornecedores = []
         if(params.token_api && params.token_api.permitir_todos_fornecedores == 'N'){
@@ -228,6 +238,8 @@ module.exports.create = async function(fornecedor) {
         if(fornecedor.projeto_split_id == '') fornecedor.projeto_split_id = 0
         if(fornecedor.atividade_split_id == '') fornecedor.atividade_split_id = 0
         
+        await ValidaVinculos(fornecedor)
+
 		const fornecedoresSalvo = await Fornecedor.create(fornecedor)
         fornecedor.codigo = fornecedoresSalvo.dataValues.codigo
 
@@ -246,12 +258,15 @@ module.exports.update = async function(fornecedor) {
 		const foundItem = await Fornecedor.findOne({ where: { codigo: fornecedor.codigo } });
 		
 		if (!foundItem) {
-			throw `fornecedor ${id} não encontrado.`
+			return null
 		}
 
-        await SalvaPrazoEstado(fornecedor)
-        await SalvaMarketplace(fornecedor)
-        await SalvaMercos(fornecedor)
+        await ValidaVinculos(fornecedor)
+
+        // Listas vinculadas só são sincronizadas quando enviadas (edições parciais, como a da conciliação OFX, não as apagam)
+        if (Array.isArray(fornecedor.prazo_entrega_estado)) await SalvaPrazoEstado(fornecedor)
+        if (Array.isArray(fornecedor.marketplaces)) await SalvaMarketplace(fornecedor)
+        if (Array.isArray(fornecedor.transportadora_mercos)) await SalvaMercos(fornecedor)
 
 		delete fornecedor.data_cadastro
         if(fornecedor.cnae == '') fornecedor.cnae = 0
@@ -288,16 +303,41 @@ module.exports.update = async function(fornecedor) {
 	}
 }
 
+// Dados que pertencem só ao fornecedor: excluídos junto com o cadastro, na mesma transação
+// (contatos, anexos, cidades atendidas, colaboradores vinculados, prazos por UF e IDs nas integrações)
+const PRINCIPAL = '`' + process.env.DB_PREFIX + '_principal`';
+const DADOS_PROPRIOS = [
+    ['for_cont', 'FORNECEDOR'],
+    ['cidades_fornecedor', 'FORNECEDOR_ID'],
+    ['fornecedor_colaborador', 'FORNECEDOR_ID'],
+    ['fornecedor_marketplaces_ids', 'FORNECEDOR_ID'],
+    ['fornecedor_mercos_filial', 'FORNECEDOR_ID'],
+    ['fornecedor_mercos_ids', 'FORNECEDOR_ID'],
+    ['transportadora_mercos', 'FORNECEDOR_ID'],
+    ['transportadora_anymarket', 'FORNECEDOR_ID'],
+    ['transportadora_precode', 'FORNECEDOR_ID'],
+    ['fornecedor_transportad_tray_ids', 'FORNECEDOR_ID'],
+    ['fornecedor_anymarket_estados', 'FORNECEDOR_ID'],
+    ['fornecedor_lojaintegrada_estado', 'FORNECEDOR_ID'],
+    ['fornecedor_plug4market_estados', 'FORNECEDOR_ID'],
+    ['fornecedor_vtex_estados', 'FORNECEDOR_ID'],
+    [`${PRINCIPAL}.for_prazoporestado`, 'LIG_ID_FORNECEDOR'],
+    [`${PRINCIPAL}.anexos_fornecedor`, 'LIG_ID_FORNECEDOR'],
+]
+
+// Exclui os fornecedores (já conferidos sem uso pelo controller) e os dados próprios de cada um
 module.exports.delete = async function(ids) {
-	try{
-	    await Fornecedor.destroy({ where: { codigo: { [Op.in]: ids } }})
-            .then(result => {
-                return result
-            })
-            .catch(erro => {
-                throw erro
-            })
-	}catch(erro){
-		throw erro
-	}
+    const database = Fornecedor.sequelize
+    return database.transaction(async (transaction) => {
+        for (const [tabela, coluna] of DADOS_PROPRIOS) {
+            try {
+                await database.query(`DELETE FROM ${tabela} WHERE ${coluna} IN (:ids)`, { replacements: { ids }, transaction })
+            } catch (erro) {
+                // Tabela de módulo que o cliente não tem
+                const codigo = erro && erro.original ? erro.original.code : ''
+                if (!['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(codigo)) throw erro
+            }
+        }
+        return Fornecedor.destroy({ where: { codigo: { [Op.in]: ids } }, transaction })
+    })
 }

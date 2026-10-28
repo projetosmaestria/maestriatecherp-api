@@ -26,8 +26,14 @@ function verificarDecodificarPk(codigo) {
         var hashids = new Hashids(process.env.SECRET, 30);
 		
 		var strCodigo = String(codigo).replace(' ','');
-		var codigo_decoded = hashids.decode(strCodigo)[0];
-		
+		var codigo_decoded;
+		try {
+			codigo_decoded = hashids.decode(strCodigo)[0];
+		} catch (e) {
+			// Chave que não é hash (ex.: código de banco "001-9"): usa o valor como veio
+			return codigo;
+		}
+
 		if (codigo_decoded === undefined || codigo_decoded == "") {
 			return codigo;
 		} else {
@@ -74,7 +80,8 @@ function buscaTexto(txt, campos, where = []){
 	return where
 }
 
-function tratarBuscaTextoOuCodigo(txt, camposTexto, where = []) {
+// campoCodigo: nome da COLUNA do código no banco (ex.: 'filial' em empresas), pois condições dentro de listas não são mapeadas pelo Sequelize
+function tratarBuscaTextoOuCodigo(txt, camposTexto, where = [], campoCodigo = 'codigo') {
 	if (!Array.isArray(where)) {
 		where = where ? [where] : [];
 	}
@@ -89,14 +96,14 @@ function tratarBuscaTextoOuCodigo(txt, camposTexto, where = []) {
 
 	// Se termina com pontuação/caractere especial e tem código antes (ex: "10.", "10#", "10*")
 	if (codePart.length > 0 && /[^a-zA-Z0-9\s]/.test(lastChar)) {
-		where.push({ [Op.and]: { codigo: verificarDecodificarPk(codePart) } });
+		where.push({ [Op.and]: { [campoCodigo]: verificarDecodificarPk(codePart) } });
 		return where;
 	}
 
 	// Garante que o campo 'codigo' esteja presente na busca se não estiver na lista de campos
 	const campos = [...camposTexto];
-	if (!campos.includes('codigo')) {
-		campos.unshift('codigo');
+	if (!campos.includes(campoCodigo)) {
+		campos.unshift(campoCodigo);
 	}
 
 	return buscaTexto(str, campos, where);
@@ -168,15 +175,27 @@ function dateBRToUS(date) {
 	return aux;
 }
 
+// Supervisor no cadastro do SAX: 'S' (aceita espaço e minúscula gravados pelo desktop)
+function ehSupervisor(valor) {
+	return String(valor ?? '').trim().toUpperCase() === 'S';
+}
+
+// Supervisor e usuário de acesso restrito (login "Acesso restrito") têm acesso total, mesmo sem as permissões vinculadas
 async function verificarPermissao(permissao, userId) {
 	try {
+		// Usuário da requisição atual: o middleware verificarjwt já resolveu supervisor/restrito
+		const contexto = require('./contexto_requisicao').atual();
+		if (contexto && (contexto.restrito || (contexto.supervisor === 'S' && String(contexto.userId) === String(userId)))) {
+			return true;
+		}
+
 		if (userId) {
 			const Colaborador = require('../models/vendas/colaborador');
 			const user = await Colaborador.findOne({
 				where: { codigo: userId },
 				attributes: ['supervisor']
 			});
-			if (user && user.supervisor && user.supervisor.toString().trim().toUpperCase() === 'S') {
+			if (user && ehSupervisor(user.supervisor)) {
 				return true;
 			}
 		}
@@ -206,5 +225,6 @@ module.exports = {
 	buscaTexto,
 	tratarBuscaTextoOuCodigo,
 	dateBRToUS,
+	ehSupervisor,
 	verificarPermissao
 }

@@ -8,6 +8,11 @@ router.get('/', verificarjwt, (req, res) => {
 	subregiao.index(req, res);
 });
 
+/* GET municípios (escolha das cidades da sub-região) */
+router.get('/municipios', verificarjwt, (req, res) => {
+	subregiao.municipios(req, res);
+});
+
 /* GET subregiao */
 router.get('/:id', verificarjwt, (req, res) => {
 	subregiao.read(req, res);

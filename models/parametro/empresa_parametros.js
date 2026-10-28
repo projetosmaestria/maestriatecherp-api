@@ -39,6 +39,33 @@ const EmpresaParametros = database.define('empresa_parametros', {
         defaultValue: 'Caixa',
         field: 'nomenclatura_caixa'
     },
+    status_iniciar_separacao: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'status_iniciar_separacao'
+    },
+    status_finalizar_separacao: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'status_finalizar_separacao'
+    },
+    // WhatsApp ao fornecedor no faturamento de entrada lançado pelo aplicativo (script_faturamento_app_whatsapp.sql)
+    whatsapp_faturamento_entrada: {
+        type: Sequelize.CHAR(1),
+        allowNull: false,
+        defaultValue: 'N',
+        field: 'whatsapp_faturamento_entrada'
+    },
+    mensagem_whatsapp_faturamento: {
+        type: Sequelize.TEXT,
+        allowNull: true,
+        field: 'mensagem_whatsapp_faturamento'
+    },
+    whatsapp_webhook_chave: {
+        type: Sequelize.STRING(64),
+        allowNull: true,
+        field: 'whatsapp_webhook_chave'
+    },
     data_cadastro: {
         type: Sequelize.DATE,
         allowNull: true,

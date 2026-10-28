@@ -8,7 +8,7 @@ const helper = require('../../utils/helper.util');
 module.exports.list = async function(params) {
 	try{
 		var where = [];
-		where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'razao_social', 'nome_fantasia', 'cnpj'], where);
+		where = helper.tratarBuscaTextoOuCodigo(params.texto, ['filial', 'razao_social', 'nome_fantasia', 'cnpj', 'cidade'], where, 'filial');
 		if (typeof params.situacao !== 'undefined' && params.situacao != '') {
 			where.push({ [Op.or]: {situacao: params.situacao} })
 		}
@@ -21,6 +21,9 @@ module.exports.list = async function(params) {
 		if (supervisor == 'N') {
 			where_empresas.include = { model: UsuarioFilial, as: 'usuario_filial', where: { id_usuario: params.userId } };
 			where_empresas.order.unshift([{ model: UsuarioFilial, as: 'usuario_filial' }, 'prioridade', 'ASC']);
+			where_empresas.subQuery = false;
+		} else {
+			where_empresas.include = { model: UsuarioFilial, as: 'usuario_filial', where: { id_usuario: params.userId }, required: false };
 			where_empresas.subQuery = false;
 		}
 

@@ -7,6 +7,117 @@ const RegraCFOP = require('../../models/geral/regra_cfop');
 const PlanoFinanc = require('../../models/financeiro/plano_financeiro');
 const Setor = require('../../models/compra/setor');
 const CentroCusto = require('../../models/financeiro/centro_custo');
+const { QueryTypes } = require('sequelize');
+const principal = require('../../databases/sq_principal');
+const auditoria = require('../../utils/auditoria');
+
+// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > 035 - Transações
+const PERMISSAO_NOVO = '035.02';
+const PERMISSAO_ALTERAR = '035.03';
+const PERMISSAO_EXCLUIR = '035.04';
+const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 035 - Transações';
+
+// Etapa 1: só estes campos são gravados pelo SAX Web; as demais configurações seguem no SAX desktop
+const TIPOS = { L: 'Complemento', C: 'Compra/Aquisição', H: 'Conhecimento de transporte', D: 'Devolução', O: 'Outras entradas/saídas', T: 'Transferência', V: 'Venda/Prestação de serviços', P: 'Permuta' };
+const ORDENACOES = { codigo: 'codigo', nome: 'nome', natureza: 'natureza', tipo: 'tipo', ent_sai: 'ent_sai', filial: 'filial', ativa: 'ativa' };
+const LOG = {
+    tabela: 'transacoes',
+    entidade: 'Transação',
+    rotulos: {
+        filial: 'Filial', codigo: 'Código', nome: 'Nome', natureza: 'Natureza da operação', tipo: 'Tipo', ent_sai: 'Entrada/Saída',
+        cli_for: 'Cliente/Fornecedor', ativa: 'Ativa', centro_custo: 'Plano de contas', depart: 'Centro de custo', setor: 'Setor',
+        serie1: 'Série 1', serie2: 'Série 2', serie3: 'Série 3', serie4: 'Série 4', serie5: 'Série 5',
+    },
+};
+const CAMPOS_LOG = Object.keys(LOG.rotulos);
+
+// Onde a transação (filial + código) é usada; conferido antes de excluir
+const USOS = [
+    { nome: 'notas fiscais', sql: 'SELECT (SELECT COUNT(*) FROM cad_nf WHERE FILIAL = :filial AND TRANSACAO = :codigo) + (SELECT COUNT(*) FROM cad_nf_espelho WHERE FILIAL = :filial AND TRANSACAO = :codigo) qtd' },
+    { nome: 'orçamentos e pedidos', sql: 'SELECT COUNT(*) qtd FROM cad_orca WHERE FILIAL = :filial AND TRANSACAO = :codigo' },
+    { nome: 'MDF-e', sql: 'SELECT COUNT(*) qtd FROM cad_mdfe WHERE filial = :filial AND transacao = :codigo' },
+    { nome: 'ordens de faturamento', sql: 'SELECT (SELECT COUNT(*) FROM ordens_fatur WHERE FILIAL = :filial AND TRANSACAO = :codigo) + (SELECT COUNT(*) FROM ordem_faturamento_nota_fiscal WHERE FILIAL = :filial AND TRANSACAO = :codigo) qtd' },
+    { nome: 'PDV', sql: 'SELECT (SELECT COUNT(*) FROM config_pdv WHERE FILIAL = :filial AND TRANSACAO = :codigo) + (SELECT COUNT(*) FROM venda_aberta WHERE EMPRESA_ID = :filial AND TRANSACAO_ID = :codigo) qtd' },
+    { nome: 'pré-notas de serviço', sql: 'SELECT COUNT(*) qtd FROM prenota_servico WHERE TRANSACAO = :codigo' },
+    { nome: 'integrações', sql: 'SELECT (SELECT COUNT(*) FROM faturamento_pedido_vtex WHERE EMPRESA_ID = :filial AND TRANSACAO_ID = :codigo) + (SELECT COUNT(*) FROM faturamento_pedido_plug4market WHERE EMPRESA_ID = :filial AND TRANSACAO_ID = :codigo) + (SELECT COUNT(*) FROM faturamento_pedido_demander WHERE EMPRESA_ID = :filial AND TRANSACAO_ID = :codigo) + (SELECT COUNT(*) FROM faturamento_pedido_estoca WHERE EMPRESA_ID = :filial AND TRANSACAO_ID = :codigo) qtd' },
+    { nome: 'SPED fiscal', sql: 'SELECT COUNT(*) qtd FROM sped_fiscal_creditos WHERE FILIAL = :filial AND ID_TRANSACAO = :codigo' },
+];
+
+function semPermissao(res, acao, funcao) {
+    return res.status(403).json({
+        message: `Você não tem permissão para ${acao} transações.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar ${funcao}</small>`
+    });
+}
+
+const consultar = (sql, replacements) => principal.query(sql, { replacements, type: QueryTypes.SELECT });
+
+// Registro no formato do log: só os campos da Etapa 1, com o tipo por extenso
+function paraLog(t) {
+    if (!t) return null;
+    const d = typeof t.get === 'function' ? t.get({ plain: true }) : t;
+    const dados = {};
+    CAMPOS_LOG.forEach((c) => { dados[c] = d[c]; });
+    dados.tipo = TIPOS[d.tipo] || d.tipo;
+    dados.ent_sai = { E: 'Entrada', S: 'Saída' }[d.ent_sai] || d.ent_sai;
+    dados.cli_for = { C: 'Cliente', F: 'Fornecedor' }[d.cli_for] || d.cli_for;
+    return dados;
+}
+
+// Valida os campos da Etapa 1. "atual" é a transação gravada (alteração) ou a de origem (duplicar)
+async function montarDados(body, criando, atual) {
+    const dados = {};
+    const problemas = [];
+    const informado = (c) => criando || body[c] !== undefined;
+    const filial = criando ? Number(body.filial) || 0 : Number(atual.filial);
+
+    if (criando) {
+        if (!filial) problemas.push('Informe a filial');
+        else if (!(await consultar('SELECT COUNT(*) qtd FROM empresas WHERE FILIAL = :filial', { filial }))[0].qtd) problemas.push('Filial não encontrada');
+        dados.filial = filial;
+    }
+    if (informado('nome')) {
+        dados.nome = String(body.nome || '').trim();
+        if (!dados.nome) problemas.push('Informe o nome');
+        else if (dados.nome.length > 50) problemas.push('O nome deve ter até 50 caracteres');
+    }
+    if (informado('natureza')) {
+        dados.natureza = String(body.natureza || '').trim();
+        if (!dados.natureza) problemas.push('Informe a natureza da operação');
+        else if (dados.natureza.length > 100) problemas.push('A natureza da operação deve ter até 100 caracteres');
+    }
+    if (informado('tipo')) {
+        dados.tipo = String(body.tipo || '');
+        if (!TIPOS[dados.tipo]) problemas.push('Tipo inválido');
+    }
+    if (informado('ent_sai')) {
+        dados.ent_sai = String(body.ent_sai || '');
+        if (!['E', 'S'].includes(dados.ent_sai)) problemas.push('Informe se é entrada ou saída');
+    }
+    if (informado('cli_for')) {
+        dados.cli_for = String(body.cli_for || '');
+        if (!['C', 'F'].includes(dados.cli_for)) problemas.push('Informe se é de cliente ou de fornecedor');
+    }
+    if (body.ativa !== undefined) dados.ativa = body.ativa === 'N' ? 'N' : 'S';
+
+    // Vínculos opcionais (0 = sem vínculo, como no desktop)
+    const vinculo = async (campo, sql, rotulo) => {
+        if (!informado(campo)) return;
+        dados[campo] = Number(body[campo]) || 0;
+        if (dados[campo] && !(await consultar(sql, { codigo: dados[campo], filial }))[0].qtd) problemas.push(`${rotulo} não encontrado`);
+    };
+    // CENTRO_CUSTO guarda o plano de contas (plano_financeiro) e DEPART o centro de custo, como na listagem
+    await vinculo('centro_custo', 'SELECT COUNT(*) qtd FROM plano_financeiro WHERE CODIGO = :codigo', 'Plano de contas');
+    await vinculo('depart', 'SELECT COUNT(*) qtd FROM centro_custo WHERE CODIGO = :codigo', 'Centro de custo');
+    await vinculo('setor', 'SELECT COUNT(*) qtd FROM setores WHERE CODIGO = :codigo', 'Setor');
+    for (const n of [1, 2, 3, 4, 5]) {
+        await vinculo(`serie${n}`, 'SELECT COUNT(*) qtd FROM series WHERE CODIGO = :codigo AND FILIAL = :filial', `Série ${n} (da mesma filial)`);
+    }
+    return { dados, problemas };
+}
+
+async function transacaoPorId(id) {
+    return Transacao.findOne({ where: { id: Number(helper.verificarDecodificarPk(id)) || 0 } });
+}
 
 module.exports.index = async function (req, res) {
     try {
@@ -15,16 +126,15 @@ module.exports.index = async function (req, res) {
         const limit = typeof req.query.limit === 'undefined' ? 100 : parseInt(req.query.limit);
 
         // Parâmetros de ordenação
+        // Ordenação só por campos conhecidos (o modal da nota de entrada não envia ordem)
         let campo = "codigo";
         let ordem = "desc";
         if (typeof req.query.ordem !== 'undefined') {
-            const req_ordem = JSON.parse(req.query.ordem);
-            if (typeof req_ordem[0].campo !== 'undefined') {
-                campo = req_ordem[0].campo;
-            }
-            if (typeof req_ordem[0].ordem !== 'undefined') {
-                ordem = req_ordem[0].ordem;
-            }
+            try {
+                const req_ordem = JSON.parse(req.query.ordem);
+                if (req_ordem[0] && ORDENACOES[req_ordem[0].campo]) campo = ORDENACOES[req_ordem[0].campo];
+                if (req_ordem[0] && String(req_ordem[0].ordem).toLowerCase() === 'asc') ordem = 'asc';
+            } catch (e) { /* ordem inválida: usa a padrão */ }
         }
 
         // Construção dos filtros
@@ -41,7 +151,9 @@ module.exports.index = async function (req, res) {
             if (['"', ',', '.', '+', '-', '*'].includes(txt.substring(txt.length - 1)) && !isNaN(parseInt(txt))) {
                 where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(txt.substring(0, txt.length - 1)) } });
             } else {
-                where.push(...helper.buscaTexto(txt, ['nome']));
+                const busca = [{ nome: { [Op.like]: `%${txt}%` } }, { natureza: { [Op.like]: `%${txt}%` } }];
+                if (/^\d+$/.test(txt)) busca.push({ codigo: Number(txt) });
+                where.push({ [Op.or]: busca });
             }
         }
 
@@ -55,6 +167,10 @@ module.exports.index = async function (req, res) {
                 where.push({ data_cadastro: { [Op.lte]: `${req.query.data_final}` } });
             }
         }
+
+        if (TIPOS[req.query.tipo]) where.push({ tipo: req.query.tipo });
+        if (['S', 'N'].includes(req.query.ativa)) where.push({ ativa: req.query.ativa });
+        if (['C', 'F'].includes(req.query.cli_for)) where.push({ cli_for: req.query.cli_for });
 
         if (typeof req.query.ent_sai !== 'undefined' && req.query.ent_sai !== '') {
             where.push({ [Op.and]: { ent_sai: req.query.ent_sai } });
@@ -86,7 +202,7 @@ module.exports.index = async function (req, res) {
 
         const queryOptions = {
             where: finalWhere,
-            order: [[campo, ordem]]
+            order: [[campo, ordem], ['filial', 'asc'], ['codigo', 'asc']]
         };
 
         if (limit !== -1) {
@@ -95,7 +211,7 @@ module.exports.index = async function (req, res) {
         }
 
         const transacoes = await Transacao.findAll(queryOptions);
-        const transacao_count = await Transacao.count(queryOptions);
+        const transacao_count = await Transacao.count({ where: finalWhere });
 
         if (transacoes.length > 0) {
             for (let i = 0; i < transacoes.length; i++) {
@@ -136,133 +252,150 @@ module.exports.index = async function (req, res) {
     }
 };
 
+// Leitura pelo ID (o código se repete entre filiais). Traz os nomes dos vínculos da Etapa 1
 module.exports.read = async function (req, res) {
     try {
-        const transacao = await Transacao.findOne({ 
-            where: { 
-                codigo: helper.verificarDecodificarPk(req.params.id) 
-            },
-            include: [
-                ...([1, 2, 3, 4, 5].map(num => ({
-                    model: Serie,
-                    as: `Serie${num}`,
-                    attributes: ['codigo', 'nome'],
-                    required: false
-                }))),
-                {
-                    model: PlanoFinanc,
-                    as: 'PlanoFinanc',
-                    attributes: ['codigo', 'nome', 'centro_custo'],
-                    required: false
-                }
-            ]
-        });
+        const transacao = await transacaoPorId(req.params.id);
+        if (!transacao) return res.status(404).json({ success: false, message: 'Transação não encontrada.' });
 
-        if (!transacao) {
-            return res.status(404).json({
-                success: false,
-                message: 'Transação não encontrada'
-            });
+        const t = transacao.get({ plain: true });
+        const um = async (sql, codigo) => (codigo ? (await consultar(sql, { codigo, filial: t.filial }))[0] || null : null);
+        t.filial_dados = await um('SELECT FILIAL codigo, RAZAO_SOCIAL razao_social, NOME_FANTASIA nome_fantasia, NOME_REDUZ nome_reduz, CIDADE cidade FROM empresas WHERE FILIAL = :codigo', t.filial);
+        t.plano_contas = await um(`SELECT CODIGO codigo, NOME nome FROM plano_financeiro WHERE CODIGO = :codigo`, t.centro_custo);
+        t.centro_custo_dados = await um(`SELECT CODIGO codigo, NOME nome FROM centro_custo WHERE CODIGO = :codigo`, t.depart);
+        t.setor_dados = await um(`SELECT CODIGO codigo, NOME nome FROM setores WHERE CODIGO = :codigo`, t.setor);
+        t.series = [];
+        for (const n of [1, 2, 3, 4, 5]) {
+            const s = await um('SELECT CODIGO codigo, NOME nome FROM series WHERE CODIGO = :codigo AND FILIAL = :filial', t[`serie${n}`]);
+            if (s) t.series.push({ ordem: n, ...s });
         }
-
-        const transacaoPlain = transacao.get({ plain: true });
-        
-        const series = [1, 2, 3, 4, 5]
-            .map(num => {
-                const serie = transacaoPlain[`Serie${num}`];
-                return serie ? { 
-                    codigo: transacaoPlain[`serie${num}`], 
-                    nome: serie.nome 
-                } : null;
-            })
-            .filter(Boolean);
-
-        const planoFinanc = transacaoPlain.PlanoFinanc ? {
-            codigo: transacaoPlain.PlanoFinanc.codigo,
-            nome: transacaoPlain.PlanoFinanc.nome,
-            centro_custo: transacaoPlain.PlanoFinanc.centro_custo
-        } : null;
-
-        res.json({
-            success: true,
-            data: {
-                ...transacaoPlain,
-                series,
-                planoFinanc
-            }
-        });
-
-    } catch (error) {
-        console.error('Erro ao buscar transação:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Erro ao buscar transação',
-            error: error.message
-        });
+        res.json(t);
+    } catch (erro) {
+        console.log(erro);
+        res.status(500).json({ success: false, message: erro.message || 'Erro ao consultar a transação.' });
     }
 };
 
-module.exports.create = async function (req, res) {
-    let data_cadastro = new Date();
-    req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
-    const transacoes = await Transacao.create(req.body);
-    res.json(transacoes);
-}
-
-module.exports.update = async function (req, res) {
-    const id = req.params.id;
-
-    const foundItem = await Transacao.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
-    if (!foundItem) {
-        res.send({
-            message: `Transação ${id} não encontrada.`
-        });
+// Todas as configurações da transação (coluna, valor e comentário do banco), para a visualização completa
+module.exports.configuracoes = async function (req, res) {
+    try {
+        const id = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+        const [linha] = await consultar('SELECT * FROM transacoes WHERE ID = :id', { id });
+        if (!linha) return res.status(404).json({ message: 'Transação não encontrada.' });
+        const colunas = await consultar(
+            `SELECT COLUMN_NAME coluna, COLUMN_TYPE tipo, COLUMN_COMMENT comentario FROM information_schema.COLUMNS
+              WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'transacoes' ORDER BY ORDINAL_POSITION`,
+            { banco: process.env.DB_PREFIX + '_principal' }
+        );
+        res.json({ data: colunas.map((c) => ({ ...c, valor: linha[c.coluna] })) });
+    } catch (erro) {
+        console.log(erro);
+        res.status(500).json({ message: erro.message || 'Erro ao consultar as configurações.' });
     }
-    await foundItem.update(req.body)
-        .then(num => {
-            if (num) {
-                res.send({
-                    message: `Transação ${id} atualizada.`
-                });
-            } else {
-                res.send({
-                    message: `Transação ${id} não foi encontrada ou algum dado não pôde ser alterada!`
-                });
-            }
-        })
-        .catch(err => {
-            res.status(500).send({
-                message: "Erro na atualização da Transação " + id
-            });
-        });
-}
+};
 
+// Cadastro: copia todas as configurações da transação modelo ("duplicar_de", ID, mesma filial) e aplica os campos informados
+module.exports.create = async function (req, res) {
+    if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (035.02)');
+
+    try {
+        const body = req.body || {};
+        // A transação nova sempre parte de um modelo: são dezenas de configurações fiscais obrigatórias
+        // que, na Etapa 1, só o SAX desktop edita
+        if (!body.duplicar_de) return res.status(422).json({ message: 'Escolha a transação modelo; a nova transação copia as configurações dela' });
+        let origem = null;
+        if (body.duplicar_de) {
+            origem = await transacaoPorId(body.duplicar_de);
+            if (!origem) return res.status(422).json({ message: 'Transação de origem não encontrada' });
+            body.filial = origem.filial;
+            // O que não vier no corpo mantém o valor do modelo (ex.: séries, plano de contas)
+            CAMPOS_LOG.filter((c) => !['filial', 'codigo'].includes(c)).forEach((c) => {
+                if (body[c] === undefined) body[c] = origem[c];
+            });
+        }
+        const { dados, problemas } = await montarDados(body, true, origem);
+        if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+
+        const base = origem ? origem.get({ plain: true }) : {};
+        delete base.id;
+        const transacao = await principal.transaction(async (transaction) => {
+            // Código seguinte dentro da filial (o par filial + código é único)
+            const [{ proximo }] = await principal.query('SELECT IFNULL(MAX(CODIGO), 0) + 1 proximo FROM transacoes WHERE FILIAL = :filial FOR UPDATE',
+                { replacements: { filial: dados.filial }, type: QueryTypes.SELECT, transaction });
+            return Transacao.create({ ...base, ...dados, codigo: proximo, ativa: dados.ativa || 'S' }, { transaction });
+        });
+
+        await auditoria.registrar(req, { ...LOG, registroId: transacao.id, acao: 'I', depois: paraLog(transacao), descricao: `${transacao.codigo} ${transacao.nome}` });
+        res.json(transacao);
+    } catch (erro) {
+        console.log(erro);
+        res.status(500).json({ message: erro.message || 'Erro ao cadastrar a transação.' });
+    }
+};
+
+// Alteração pelo ID, só dos campos da Etapa 1 (a filial e o código não mudam)
+module.exports.update = async function (req, res) {
+    if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'alterar', 'Alterar (035.03)');
+
+    try {
+        const transacao = await transacaoPorId(req.params.id);
+        if (!transacao) return res.status(404).json({ message: 'Transação não encontrada.' });
+
+        const { dados, problemas } = await montarDados(req.body || {}, false, transacao);
+        if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+
+        const antes = paraLog(transacao);
+        await transacao.update(dados);
+        await auditoria.registrar(req, { ...LOG, registroId: transacao.id, acao: 'A', antes, depois: paraLog(transacao), descricao: `${transacao.codigo} ${transacao.nome}` });
+        res.json(transacao);
+    } catch (erro) {
+        console.log(erro);
+        res.status(500).json({ message: erro.message || 'Erro ao alterar a transação.' });
+    }
+};
+
+// Exclusão pelo ID: transação usada em notas, pedidos, MDF-e, PDV, integrações ou SPED não pode ser excluída
 module.exports.delete = async function (req, res) {
-    const id = req.params.id;
-    var list_ids = [];
+    if (!await helper.verificarPermissao(PERMISSAO_EXCLUIR, req.userId)) return semPermissao(res, 'excluir', 'Excluir (035.04)');
 
-    id.split(',').forEach(function (value) {
-        list_ids.push(helper.verificarDecodificarPk(value));
-    });
+    try {
+        const ids = String(req.params.id).split(',').map((v) => Number(helper.verificarDecodificarPk(v)) || 0);
+        const transacoes = await Transacao.findAll({ where: { id: { [Op.in]: ids } } });
+        if (!transacoes.length) return res.status(404).json({ message: 'Transação(ões) não encontrada(s).' });
 
-    await Transacao.destroy({ where: { codigo: { [Op.in]: list_ids } } })
-        .then(num => {
-            if (num > 0) {
-                res.send({
-                    message: `Transação(s) ${id} removida(s).`
-                });
-            } else {
-                res.send({
-                    message: `Transação(s) ${id} não encontrada(s)!`
-                });
+        const emUso = [];
+        for (const t of transacoes) {
+            const usos = [];
+            for (const uso of USOS) {
+                try {
+                    const [linha] = await consultar(uso.sql, { filial: t.filial, codigo: t.codigo });
+                    if (linha && Number(linha.qtd) > 0) usos.push(`${uso.nome} (${linha.qtd})`);
+                } catch (erro) {
+                    // Tabela que não existe neste cliente: não há uso a conferir
+                    if (!/ER_NO_SUCH_TABLE|ER_BAD_FIELD_ERROR/.test(erro && erro.original ? erro.original.code : '')) throw erro;
+                }
             }
-        })
-        .catch(err => {
-            res.status(500).send({
-                message: "Erro na remoção da(s) Transação(s) " + id
-            });
+            if (usos.length) emUso.push(`Transação ${t.codigo} da filial ${t.filial}: ${usos.join(', ')}`);
+        }
+        if (emUso.length) return res.status(409).json({ message: `Transação em uso não pode ser excluída; inative-a. ${emUso.join('; ')}` });
+
+        await principal.transaction(async (transaction) => {
+            for (const t of transacoes) {
+                // Liberações por vendedor e CFOPs da transação saem junto
+                await principal.query('DELETE FROM transacoes_vendedor WHERE EMPRESA = :filial AND COD_TRANSACAO = :codigo', { replacements: { filial: t.filial, codigo: t.codigo }, transaction });
+                await principal.query('DELETE FROM relacao_cfop_transacao WHERE FILIAL = :filial AND CODIGO_TRANSACAO = :codigo', { replacements: { filial: t.filial, codigo: t.codigo }, transaction });
+                await t.destroy({ transaction });
+            }
         });
-}
+        for (const t of transacoes) {
+            await auditoria.registrar(req, { ...LOG, registroId: t.id, acao: 'E', antes: paraLog(t), descricao: `${t.codigo} ${t.nome}` });
+        }
+        res.json({ message: `${transacoes.length} transação(ões) removida(s).` });
+    } catch (erro) {
+        console.log(erro);
+        res.status(500).json({ message: erro.message || 'Erro ao excluir transações.' });
+    }
+};
 
 module.exports.getSeriesByTransacao = async function(req, res) {
     try {

@@ -1,5 +1,225 @@
+const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
+const { QueryTypes } = require('sequelize');
 const ClienteService = require('../../services/geral/cliente');
+const Cliente = require('../../models/geral/cliente');
+const ClienteContato = require('../../models/geral/cliente_contato');
+const ClienteSubregiao = require('../../models/geral/cliente_subregiao');
+const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
+const { ehCredencial } = require('../../utils/credenciais');
+
+// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 001 - Cadastro
+const P = {
+	novo: '001.02', alterar: '001.03', excluir: '001.04', contatos: '001.06', vendedor: '001.14', documento: '001.15',
+	outrosVendedores: '001.18', detalhesOutros: '001.22', redeGrupo: '001.35',
+};
+const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 001 - Cadastro';
+
+const DOC_CORINGA = ['999.999.999-99', '99999999999', '00000000000', '00000000000000'];
+const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO', 'EX'];
+
+const PRINCIPAL = '`' + process.env.DB_PREFIX + '_principal`';
+const FINANCEIRO = '`' + process.env.DB_PREFIX + '_financeiro`';
+// Onde o cliente é usado (sem chave estrangeira); conferido antes de excluir.
+// Contatos e sub-regiões não contam: saem junto com o cliente.
+const USOS = [
+	{ nome: 'notas fiscais', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.cad_nf WHERE CLI_FOR = 'C' AND CODIGO_CLI_FOR = :codigo` },
+	{ nome: 'orçamentos e pedidos', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.cad_orca WHERE CLIENTE = :codigo` },
+	{ nome: 'contas a receber', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.ct_receb WHERE CLIENTE = :codigo` },
+	{ nome: 'créditos do cliente', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.cred_clie WHERE CLIENTE = :codigo` },
+	{ nome: 'cheques', sql: `SELECT (SELECT COUNT(*) FROM ${FINANCEIRO}.cheques WHERE CLIENTE = :codigo) + (SELECT COUNT(*) FROM ${FINANCEIRO}.che_emit WHERE CLIENTE = :codigo) + (SELECT COUNT(*) FROM ${FINANCEIRO}.desc_cheques WHERE CLIENTE = :codigo) qtd` },
+	{ nome: 'cartões', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.cartao_mvtos WHERE CLIENTE = :codigo` },
+	{ nome: 'pagamentos', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.transacao_pgto WHERE CLIENTE_ID = :codigo` },
+	{ nome: 'contratos', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.contratos WHERE CLIENTE = :codigo` },
+	{ nome: 'pesagens', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.cad_pesagem WHERE CLIENTE_ID = :codigo` },
+	{ nome: 'PDV', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.venda_aberta WHERE CLIENTE_ID = :codigo` },
+	{ nome: 'conta corrente', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.lancamento_conta_corrente WHERE CLIENTE_ID = :codigo` },
+	{ nome: 'promessas', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.promessa_cliente WHERE CLIENTE_ID = :codigo` },
+	{ nome: 'sucata', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.lancamento_sucata WHERE CLIENTE_ID = :codigo` },
+	{ nome: 'liberações de venda', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.liberar_venda WHERE CLIENTE = :codigo` },
+	{ nome: 'observações', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.obs_cli WHERE CLIENTE = :codigo` },
+	{ nome: 'dispositivos', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.device WHERE CLIENTE_ID = :codigo` },
+	{ nome: 'veículos', sql: 'SELECT COUNT(*) qtd FROM cad_veic WHERE CLIENTE = :codigo' },
+	{ nome: 'produtos do cliente', sql: 'SELECT COUNT(*) qtd FROM prod_clie WHERE CLIENTE = :codigo' },
+	{ nome: 'colaboradores vinculados', sql: 'SELECT COUNT(*) qtd FROM cad_vend WHERE CLIENTE_ID = :codigo' },
+	{ nome: 'atividades', sql: 'SELECT COUNT(*) qtd FROM cli_ativ WHERE CLIENTE = :codigo' },
+	{ nome: 'tabelas de preço e descontos', sql: 'SELECT (SELECT COUNT(*) FROM tabprecos_cliente WHERE CLIENTE = :codigo) + (SELECT COUNT(*) FROM desc_prod WHERE CLIENTE = :codigo) qtd' },
+	{ nome: 'integração Mercos', sql: 'SELECT (SELECT COUNT(*) FROM cliente_mercos_filial WHERE CLIENTE_ID = :codigo) + (SELECT COUNT(*) FROM cliente_mercos_ids WHERE CLIENTE_ID = :codigo) qtd' },
+];
+
+// Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela
+const LOG = {
+	tabela: 'cad_clie',
+	entidade: 'Cliente',
+	rotulos: {
+		tipo: 'Tipo de pessoa', doc: 'CPF/CNPJ', nome: 'Razão social / nome', apelido: 'Nome fantasia / apelido', rg: 'IE / RG', ativo: 'Situação',
+		telefone: 'Telefone comercial', telefone_res: 'Telefone residencial', celular: 'Celular', email: 'E-mail', email_fiscal: 'E-mail fiscal (NF-e)', site: 'Site',
+		cep: 'CEP', endereco: 'Endereço', numero: 'Número', complemento: 'Complemento', bairro: 'Bairro', cidade: 'Cidade', estado: 'UF', codigo_ibge: 'Código IBGE', pais: 'País',
+		vendedor_id: 'Vendedor', rede_grupo_id: 'Rede/grupo', subregioes: 'Sub-regiões', contatos: 'Contatos',
+	},
+};
+const CAMPOS_LOG = Object.keys(LOG.rotulos).filter((c) => !['subregioes', 'contatos'].includes(c));
+const CAMPOS_TEXTO = { nome: 100, apelido: 100, rg: 20, telefone: 15, telefone_res: 15, celular: 15, site: 50, cep: 9, endereco: 100, numero: 10, complemento: 100, bairro: 50, cidade: 50, codigo_ibge: 7, pais: 50 };
+
+function semPermissao(res, acao, funcao) {
+	return res.status(403).json({
+		message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar ${funcao}</small>`
+	});
+}
+
+const pode = (codigo, req) => req.supervisor === 'S' || helper.verificarPermissao(codigo, req.userId);
+const soDigitos = (v) => String(v || '').replace(/\D/g, '');
+
+function cpfValido(cpf) {
+	if (!/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false;
+	for (const t of [9, 10]) {
+		let soma = 0;
+		for (let i = 0; i < t; i++) soma += Number(cpf[i]) * (t + 1 - i);
+		if ((soma * 10) % 11 % 10 !== Number(cpf[t])) return false;
+	}
+	return true;
+}
+
+function cnpjValido(cnpj) {
+	if (!/^\d{14}$/.test(cnpj) || /^(\d)\1{13}$/.test(cnpj)) return false;
+	const calc = (base) => {
+		const pesos = base.length === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+		const resto = base.split('').reduce((s, d, i) => s + Number(d) * pesos[i], 0) % 11;
+		return resto < 2 ? 0 : 11 - resto;
+	};
+	return calc(cnpj.slice(0, 12)) === Number(cnpj[12]) && calc(cnpj.slice(0, 13)) === Number(cnpj[13]);
+}
+
+// CPF e CNPJ ficam gravados com máscara, como no desktop
+function formatarDoc(d) {
+	return d.length === 11
+		? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')
+		: d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+}
+
+const docSemMascara = Sequelize.fn('REPLACE', Sequelize.fn('REPLACE', Sequelize.fn('REPLACE', Sequelize.col('CPF'), '.', ''), '/', ''), '-', '');
+
+// Acesso a clientes de outros vendedores (mesma regra da listagem do service)
+async function acessoTotal(req, permissao) {
+	const vendedor = String(req.tipo || '').trim().toUpperCase() === 'V';
+	return !vendedor || req.supervisor === 'S' || await helper.verificarPermissao(permissao, req.userId);
+}
+
+async function nomes(cliente) {
+	const c = typeof cliente.get === 'function' ? cliente.get({ plain: true }) : cliente;
+	const codigo = Number(helper.verificarDecodificarPk(c.codigo));
+	const [vend] = c.vendedor_id ? await publico.query('SELECT NOME nome, APELIDO apelido FROM cad_vend WHERE CODIGO = :c', { replacements: { c: Number(helper.verificarDecodificarPk(c.vendedor_id)) }, type: QueryTypes.SELECT }) : [];
+	const [rede] = c.rede_grupo_id ? await publico.query('SELECT NOME nome FROM redes_grupos WHERE CODIGO = :c', { replacements: { c: c.rede_grupo_id }, type: QueryTypes.SELECT }) : [];
+	const subregioes = await publico.query('SELECT s.CODIGO codigo, s.NOME nome FROM clientes_subregiao cs JOIN subregioes s ON s.CODIGO = cs.SUBREGIAO WHERE cs.CLIENTE = :c ORDER BY s.NOME', { replacements: { c: codigo }, type: QueryTypes.SELECT });
+	const contatos = await ClienteContato.findAll({ where: { cliente_id: codigo }, raw: true });
+	return { vend, rede, subregioes, contatos };
+}
+
+// Registro no formato do log: vínculos pelo nome e listas como texto
+async function paraLog(cliente) {
+	if (!cliente) return null;
+	const c = typeof cliente.get === 'function' ? cliente.get({ plain: true }) : cliente;
+	const n = await nomes(c);
+	const dados = {};
+	CAMPOS_LOG.forEach((campo) => { dados[campo] = c[campo]; });
+	dados.tipo = { F: 'Pessoa física', J: 'Pessoa jurídica' }[c.tipo] || c.tipo;
+	dados.ativo = c.ativo === 'N' ? 'Inativo' : 'Ativo';
+	dados.vendedor_id = n.vend ? `${n.vend.apelido || n.vend.nome} (${helper.verificarDecodificarPk(c.vendedor_id)})` : '';
+	dados.rede_grupo_id = n.rede ? `${n.rede.nome} (${c.rede_grupo_id})` : '';
+	dados.subregioes = n.subregioes.map((s) => s.nome).join(', ');
+	dados.contatos = n.contatos.map((ct) => [ct.nome, ct.telefone || ct.celular, ct.email].filter(Boolean).join(' · ')).sort().join('; ');
+	return dados;
+}
+
+// Valida o corpo; "atual" é o cliente gravado (alteração). Devolve os dados e os problemas
+async function montarDados(body, atual) {
+	const criando = !atual;
+	const dados = { ...body };
+	const problemas = [];
+	delete dados.codigo;
+
+	if (criando || body.tipo !== undefined) {
+		dados.tipo = body.tipo === 'F' ? 'F' : body.tipo === 'J' ? 'J' : (criando ? 'J' : atual.tipo);
+	}
+	const tipo = dados.tipo || atual.tipo;
+
+	if (criando || body.nome !== undefined) {
+		dados.nome = String(body.nome || '').trim();
+		if (!dados.nome) problemas.push(tipo === 'J' ? 'Informe a razão social' : 'Informe o nome');
+	}
+	for (const [campo, max] of Object.entries(CAMPOS_TEXTO)) {
+		if (dados[campo] !== undefined && dados[campo] !== null && String(dados[campo]).length > max) problemas.push(`${LOG.rotulos[campo] || campo} deve ter até ${max} caracteres`);
+	}
+	if (body.estado !== undefined && body.estado !== '' && !UFS.includes(String(body.estado).toUpperCase())) problemas.push('UF inválida');
+	if (dados.estado) dados.estado = String(dados.estado).toUpperCase();
+	if (body.email !== undefined && body.email && !/^\S+@\S+\.\S+/.test(String(body.email).split(/[;,]/)[0].trim())) problemas.push('E-mail inválido');
+
+	// Documento: preenchido precisa ser válido para o tipo e não pode repetir
+	if (body.doc !== undefined && body.doc !== null && String(body.doc).trim() !== '') {
+		const doc = soDigitos(body.doc);
+		if (DOC_CORINGA.includes(String(body.doc).trim()) || DOC_CORINGA.includes(doc)) {
+			if (criando) problemas.push('Informe um CPF/CNPJ válido');
+			else delete dados.doc;
+		} else if (tipo === 'F' ? !cpfValido(doc) : !cnpjValido(doc)) {
+			problemas.push(tipo === 'F' ? 'CPF inválido' : 'CNPJ inválido');
+		} else {
+			dados.doc = formatarDoc(doc);
+			const where = [Sequelize.where(docSemMascara, doc)];
+			if (atual) where.push({ codigo: { [Op.ne]: Number(helper.verificarDecodificarPk(atual.codigo)) } });
+			const repetido = await Cliente.findOne({ where: { [Op.and]: where }, attributes: ['codigo', 'nome'], raw: true });
+			if (repetido) problemas.push(`Já existe o cliente ${repetido.codigo} (${repetido.nome}) com este CPF/CNPJ`);
+		}
+	} else if (criando) {
+		problemas.push(tipo === 'F' ? 'Informe o CPF' : 'Informe o CNPJ');
+	} else {
+		delete dados.doc;
+	}
+
+	// Vínculos (0 = sem vínculo, como no desktop)
+	if (body.vendedor_id !== undefined) {
+		dados.vendedor_id = Number(helper.verificarDecodificarPk(body.vendedor_id)) || 0;
+		if (dados.vendedor_id && !(await publico.query('SELECT COUNT(*) qtd FROM cad_vend WHERE CODIGO = :c', { replacements: { c: dados.vendedor_id }, type: QueryTypes.SELECT }))[0].qtd) problemas.push('Vendedor não encontrado');
+	}
+	if (body.rede_grupo_id !== undefined) {
+		dados.rede_grupo_id = Number(helper.verificarDecodificarPk(body.rede_grupo_id)) || 0;
+		if (dados.rede_grupo_id && !(await publico.query('SELECT COUNT(*) qtd FROM redes_grupos WHERE CODIGO = :c', { replacements: { c: dados.rede_grupo_id }, type: QueryTypes.SELECT }))[0].qtd) problemas.push('Rede/grupo não encontrado');
+	}
+	if (Array.isArray(body.subregioes)) {
+		const ids = body.subregioes.map((s) => Number(typeof s === 'object' ? s.subregiao_id : s)).filter(Boolean);
+		if (ids.length) {
+			const existentes = await publico.query('SELECT CODIGO codigo FROM subregioes WHERE CODIGO IN (:ids)', { replacements: { ids }, type: QueryTypes.SELECT });
+			if (existentes.length !== new Set(ids).size) problemas.push('Sub-região não encontrada');
+		}
+		dados.subregioes = [...new Set(ids)].map((subregiao_id) => ({ subregiao_id }));
+	}
+	if (Array.isArray(body.contatos)) {
+		body.contatos.forEach((ct, i) => {
+			if (!String(ct.nome || '').trim()) problemas.push(`Informe o nome do contato ${i + 1}`);
+		});
+	}
+	return { dados, problemas };
+}
+
+// Permissões especiais: só quando o valor realmente muda
+async function conferirPermissoesEspeciais(req, res, dados, atual) {
+	const mudou = (campo, valorAtual) => dados[campo] !== undefined && String(dados[campo] ?? '') !== String(valorAtual ?? '');
+	if (atual && dados.doc !== undefined && soDigitos(dados.doc) !== soDigitos(atual.doc) && !DOC_CORINGA.includes(String(atual.doc || '').trim()) && soDigitos(atual.doc)) {
+		if (!await pode(P.documento, req)) return semPermissao(res, 'alterar o CPF/CNPJ de clientes', 'Alterar CPF/CNPJ (001.15)');
+	}
+	if (mudou('vendedor_id', atual ? Number(helper.verificarDecodificarPk(atual.vendedor_id)) || 0 : 0) && !await pode(P.vendedor, req)) {
+		return semPermissao(res, 'alterar o vendedor de clientes', 'Alterar vendedor (001.14)');
+	}
+	if (mudou('rede_grupo_id', atual ? atual.rede_grupo_id || 0 : 0) && !await pode(P.redeGrupo, req)) {
+		return semPermissao(res, 'alterar a rede/grupo de clientes', 'Alterar/Atualizar Redes/Grupos (001.35)');
+	}
+	if (Array.isArray(dados.contatos) && !await pode(P.contatos, req)) {
+		const antes = atual ? await ClienteContato.count({ where: { cliente_id: Number(helper.verificarDecodificarPk(atual.codigo)) } }) : 0;
+		if (dados.contatos.length || antes) return semPermissao(res, 'alterar os contatos de clientes', 'Contatos (001.06)');
+	}
+	return null;
+}
 
 module.exports.index = async function (req, res) {
 	try{
@@ -10,72 +230,157 @@ module.exports.index = async function (req, res) {
 			tipo: req.tipo,
 			operacoes: req.operacoes,
 		}
-
 		const clientes = await ClienteService.list(params)
-
 		for(let i = 0; i < clientes.length; i++){
 			clientes[i].codigo = helper.verificarCodificarPk(clientes[i].codigo)
 			clientes[i].vendedor_id = helper.verificarCodificarPk(clientes[i].vendedor_id)
 		}
-
 		res.json({ "total": clientes.total, "data": clientes })
 	}catch(erro){
-		res.status(500).send({erro})
+		console.log(erro)
+		res.status(500).send({ erro: erro.message || erro })
 	}
 }
 
+// Leitura. Com ?contexto=cadastro (tela de clientes) confere a carteira do vendedor (001.22);
+// sem ele, segue livre para as buscas de outras telas
 module.exports.read = async function (req, res) {
 	try{
 		const cliente = await ClienteService.details({ codigo: helper.verificarDecodificarPk(req.params.id) })
-		if(cliente != null){
-			cliente.codigo = helper.verificarCodificarPk(cliente.codigo)
-			cliente.vendedor_id = helper.verificarCodificarPk(cliente.vendedor_id)
-			if(cliente.vendedor != null)
-				cliente.vendedor.codigo = helper.verificarCodificarPk(cliente.vendedor.codigo)
+		if (!cliente) return res.status(404).json({ message: 'Cliente não encontrado.' })
+		if (req.query.contexto === 'cadastro' && String(cliente.vendedor_id || 0) !== String(req.userId) && !await acessoTotal(req, P.detalhesOutros)) {
+			return semPermissao(res, 'consultar clientes de outros vendedores', 'Consultar detalhes de clientes de outros vendedores (001.22)')
 		}
+		cliente.codigo = helper.verificarCodificarPk(cliente.codigo)
+		cliente.vendedor_id = helper.verificarCodificarPk(cliente.vendedor_id)
+		if(cliente.vendedor != null)
+			cliente.vendedor.codigo = helper.verificarCodificarPk(cliente.vendedor.codigo)
+		cliente.subregioes_dados = (await nomes(cliente)).subregioes
 		res.json(cliente)
 	}catch(erro){
-		res.status(500).send({erro})
+		console.log(erro)
+		res.status(500).send({ erro: erro.message || erro })
+	}
+}
+
+// Todas as colunas do cliente (coluna, valor e comentário do banco), para a seção somente leitura
+module.exports.informacoes = async function (req, res) {
+	try {
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0
+		const [linha] = await publico.query('SELECT * FROM cad_clie WHERE CODIGO = :codigo', { replacements: { codigo }, type: QueryTypes.SELECT })
+		if (!linha) return res.status(404).json({ message: 'Cliente não encontrado.' })
+		if (String(linha.VENDEDOR || 0) !== String(req.userId) && !await acessoTotal(req, P.detalhesOutros)) {
+			return semPermissao(res, 'consultar clientes de outros vendedores', 'Consultar detalhes de clientes de outros vendedores (001.22)')
+		}
+		const colunas = await publico.query(
+			`SELECT COLUMN_NAME coluna, COLUMN_TYPE tipo, COLUMN_COMMENT comentario FROM information_schema.COLUMNS
+			  WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'cad_clie' ORDER BY ORDINAL_POSITION`,
+			{ replacements: { banco: process.env.DB_PREFIX + '_publico' }, type: QueryTypes.SELECT }
+		)
+		// Credenciais (ex.: SENHA do portal do cliente) aparecem só como protegidas
+		res.json({ data: colunas.map((c) => ehCredencial(c.coluna) ? { ...c, valor: null, protegido: true } : { ...c, valor: linha[c.coluna] }) })
+	} catch (erro) {
+		console.log(erro)
+		res.status(500).json({ message: erro.message || 'Erro ao consultar as informações do cliente.' })
 	}
 }
 
 module.exports.create = async function (req, res) {
+	if (!await pode(P.novo, req)) return semPermissao(res, 'cadastrar clientes', 'Novo (001.02)')
 	try{
-		res.json(await ClienteService.create(req.body));
+		const body = req.body || {}
+		// Vendedor sem a 001.14 cadastra o cliente na própria carteira
+		const vendedor = String(req.tipo || '').trim().toUpperCase() === 'V'
+		if (vendedor && req.supervisor !== 'S' && !await helper.verificarPermissao(P.vendedor, req.userId)) body.vendedor_id = req.userId
+
+		const { dados, problemas } = await montarDados(body, null)
+		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') })
+		const negado = await conferirPermissoesEspeciais(req, res, dados, null)
+		if (negado) return negado
+
+		dados.ativo = dados.ativo === 'N' ? 'N' : 'S'
+		// Campos obrigatórios no model que não vieram: vazio ou 0, como o desktop grava
+		for (const [nome, attr] of Object.entries(Cliente.rawAttributes)) {
+			if (nome === 'codigo' || attr.allowNull !== false || dados[nome] !== undefined) continue
+			dados[nome] = /INT|DECIMAL|FLOAT|DOUBLE/.test(attr.type.key) ? 0 : ''
+		}
+		if (!Array.isArray(dados.subregioes)) dados.subregioes = []
+		if (!Array.isArray(dados.contatos)) dados.contatos = []
+		const cliente = await ClienteService.create(dados)
+		await auditoria.registrar(req, { ...LOG, registroId: cliente.codigo, acao: 'I', depois: await paraLog(cliente), descricao: cliente.apelido || cliente.nome })
+		res.json(cliente)
 	}catch(erro){
-		res.status(500).send(erro)
+		console.log(erro)
+		res.status(500).send({ erro: erro.message || erro })
 	}
 }
 
 module.exports.update = async function (req, res) {
+	if (!await pode(P.alterar, req)) return semPermissao(res, 'alterar clientes', 'Alterar (001.03)')
 	try{
-		const pReq = req.body;
-		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)		
-		let cliente = await ClienteService.update(pReq)
-		
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id || (req.body || {}).codigo))
+		const atual = await Cliente.findOne({ where: { codigo }, raw: true })
+		if (!atual) return res.status(404).json({ message: `Cliente ${req.params.id} não encontrado.` })
+		if (String(atual.vendedor_id || 0) !== String(req.userId) && !await acessoTotal(req, P.outrosVendedores)) {
+			return semPermissao(res, 'alterar clientes de outros vendedores', 'Ver clientes de outros vendedores (001.18)')
+		}
+
+		const { dados, problemas } = await montarDados(req.body || {}, atual)
+		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') })
+		const negado = await conferirPermissoesEspeciais(req, res, dados, atual)
+		if (negado) return negado
+
+		const antes = await paraLog(atual)
+		dados.codigo = codigo
+		let cliente = await ClienteService.update(dados)
+		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes, depois: await paraLog(await Cliente.findOne({ where: { codigo }, raw: true })), descricao: atual.apelido || atual.nome })
 		cliente.codigo = helper.verificarCodificarPk(cliente.codigo)
-		//cliente.vendedor.codigo = helper.verificarCodificarPk(cliente.vendedor.codigo)
 		cliente.vendedor_id = helper.verificarCodificarPk(cliente.vendedor_id)
-		
-		
 		res.json(cliente);
 	}catch(erro){
-		res.status(500).send(erro)
+		console.log(erro)
+		res.status(500).send({ erro: erro.message || erro })
 	}
 }
 
+// Exclusão: cliente com movimento (notas, pedidos, financeiro, contratos...) não pode ser excluído
 module.exports.delete = async function (req, res) {
-	const id = req.params.id;
-	var list_ids = [];
-
-	id.split(',').forEach(function (value) {
-		list_ids.push(helper.verificarDecodificarPk(value));
-	});
-
+	if (!await pode(P.excluir, req)) return semPermissao(res, 'excluir clientes', 'Excluir (001.04)')
 	try{
-		const cliente = await ClienteService.delete(list_ids);
-		res.json(cliente);
+		const codigos = String(req.params.id).split(',').map((v) => Number(helper.verificarDecodificarPk(v)) || 0)
+		const clientes = await Cliente.findAll({ where: { codigo: { [Op.in]: codigos } }, raw: true })
+		if (!clientes.length) return res.status(404).json({ message: 'Cliente(s) não encontrado(s).' })
+		if (clientes.some((c) => String(c.vendedor_id || 0) !== String(req.userId)) && !await acessoTotal(req, P.outrosVendedores)) {
+			return semPermissao(res, 'excluir clientes de outros vendedores', 'Ver clientes de outros vendedores (001.18)')
+		}
+
+		const emUso = []
+		for (const c of clientes) {
+			const usos = []
+			for (const uso of USOS) {
+				try {
+					const [linha] = await publico.query(uso.sql, { replacements: { codigo: c.codigo }, type: QueryTypes.SELECT })
+					if (linha && Number(linha.qtd) > 0) usos.push(`${uso.nome} (${linha.qtd})`)
+				} catch (erro) {
+					// Tabela que não existe neste cliente: não há uso a conferir
+					if (!/ER_NO_SUCH_TABLE|ER_BAD_FIELD_ERROR/.test(erro && erro.original ? erro.original.code : '')) throw erro
+				}
+			}
+			if (usos.length) emUso.push(`Cliente ${c.codigo} (${c.apelido || c.nome}): ${usos.join(', ')}`)
+		}
+		if (emUso.length) return res.status(409).json({ message: `Cliente com movimento não pode ser excluído; inative-o. ${emUso.join('; ')}` })
+
+		const logs = []
+		for (const c of clientes) logs.push({ codigo: c.codigo, antes: await paraLog(c), nome: c.apelido || c.nome })
+		await publico.transaction(async (transaction) => {
+			await ClienteContato.destroy({ where: { cliente_id: { [Op.in]: codigos } }, transaction })
+			await ClienteSubregiao.destroy({ where: { cliente_id: { [Op.in]: codigos } }, transaction })
+			await Cliente.destroy({ where: { codigo: { [Op.in]: codigos } }, transaction })
+		})
+		for (const l of logs) await auditoria.registrar(req, { ...LOG, registroId: l.codigo, acao: 'E', antes: l.antes, descricao: l.nome })
+		res.json({ message: `${clientes.length} cliente(s) removido(s).` })
 	}catch(erro){
-		res.status(500).send(erro)
+		console.log(erro)
+		res.status(500).send({ erro: erro.message || erro })
 	}
 }

@@ -8,6 +8,13 @@ router.get('/', verificarjwt, (req, res) => {
 	empresa.index(req, res);
 });
 
+/* GET logo da empresa (gravada pelo SAX desktop) */
+router.get('/:id/logo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Retorna a logo da empresa em base64 (campo LOGOMARCA; na falta dela, LOGONFE). Responde 204 quando a empresa não tem logo.' */
+	empresa.logo(req, res);
+});
+
 /* GET empresa */
 router.get('/:id', verificarjwt, (req, res) => {
 	empresa.read(req, res);

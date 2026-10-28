@@ -1,5 +1,8 @@
 module.exports = function (app) {
 
+    // Senhas, tokens e chaves de integrações nunca saem nas respostas (ver utils/credenciais.js)
+    app.set('json replacer', require('./utils/credenciais').replacer);
+
     //Auth
     app.use('/', require('./routes/index'));
     app.use('/auth', require('./routes/auth'));
@@ -21,6 +24,7 @@ module.exports = function (app) {
     app.use('/grupo', require('./routes/geral/grupo'));
     app.use('/subgrupo', require('./routes/geral/subgrupo'));
     app.use('/pag_ini_usuario', require('./routes/geral/pag_ini_usuario'));
+    app.use('/log_alteracao', require('./routes/geral/log_alteracao'));
     app.use('/geral/departamento', require('./routes/geral/departamento'));
     app.use('/marca', require('./routes/geral/marca'));
     app.use('/categoria', require('./routes/geral/categoria'));
@@ -70,6 +74,8 @@ module.exports = function (app) {
     app.use('/mv_conta', require('./routes/financeiro/mv_conta.js'));
     app.use('/mvto_tributo', require('./routes/financeiro/mvto_tributo.js'));
     app.use('/dashboard_permissoes', require('./routes/financeiro/dashboard_permissoes.js'));
+    app.use('/dre_variavel', require('./routes/financeiro/dre_variavel.js'));
+    app.use('/dre_modelo', require('./routes/financeiro/dre_modelo.js'));
 
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));
@@ -115,6 +121,7 @@ module.exports = function (app) {
     app.use('/fotos_separacao', require('./routes/vendas/fotos_separacao'));
     app.use('/metas', require('./routes/vendas/metas'));
     app.use('/empresa_parametros', require('./routes/parametro/empresa_parametros'));
+    app.use('/whatsapp', require('./routes/integracao/whatsapp'));
     app.use('/caixa_carrinho', require('./routes/vendas/caixa_carrinho'));
 
     // PPCP

@@ -40,6 +40,10 @@
             });
         }
         
+        // Inicializa rotinas agendadas (cron)
+        const openFinanceCron = require('./services/financeiro/open_finance_cron');
+        openFinanceCron.iniciarCron();
+        
         //exec("mount -t cifs //192.168.15.150/SISTEMAXKEY " + process.env.PASTA_SAX + " -o username='xkey',password='Alf@7410147'")d
     }
 

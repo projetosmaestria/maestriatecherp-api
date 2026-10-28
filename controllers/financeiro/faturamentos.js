@@ -10,8 +10,47 @@ const VendNf = require("../../models/financeiro/vend_nf");
 const Transacoes = require("../../models/geral/transacoes");
 const helper = require("../../utils/helper.util");
 const FaturamentoService = require("../../services/financeiro/faturamento");
+const FaturamentoEntrada = require("../../services/financeiro/faturamento_entrada");
+const ContasPagarService = require("../../services/financeiro/contas_pagar");
+const WhatsappAprovacao = require("../../services/financeiro/whatsapp_aprovacao");
+const FaturamentoFotos = require("./faturamento_fotos");
+const FaturamentoExclusao = require("../../services/financeiro/faturamento_exclusao");
+const auditoria = require("../../utils/auditoria");
+const db_principal = require("../../databases/sq_principal");
+const P = () => process.env.DB_PREFIX;
+
+// Rótulos do log de auditoria do faturamento (cad_nf)
+const LOG_NF = {
+  tabela: "cad_nf",
+  entidade: "Faturamento",
+  rotulos: {
+    filial: "Empresa", serie: "Série", numero_nf: "Número", transacao: "Transação", cli_for: "Cliente/fornecedor",
+    codigo_cli_for: "Código do cliente/fornecedor", dt_saida_entrada: "Data de entrada/saída", depart: "Centro de custo",
+    centro_custo: "Plano financeiro", vendedor_id: "Vendedor/comprador", total_produtos: "Total dos produtos",
+    desc_prod: "Desconto", total_nf: "Total da nota", observacoes: "Observações", itens: "Itens", parcelas: "Parcelas",
+    origem: "Origem",
+  },
+  ignorar: ["hora_saida_entrada", "data_emissao", "situacao_nfe", "val_prod_manip", "base_icms", "valor_icms", "endereco_cli_for",
+    "numero_cli_for", "complemento_cli_for", "bairro_cli_for", "cidade_cli_for", "estado_cli_for", "cep_cli_for",
+    "usuario_faturamento_id", "total_servicos", "desc_serv", "valor_frete", "pedido", "indicador_presenca", "frete", "transportador_id"],
+};
 
 module.exports.index = async function (req, res) {
+  try {
+    await listar(req, res);
+  } catch (erro) {
+    console.error("Erro ao listar faturamentos:", erro);
+    res.status(500).json({ message: "Erro ao listar os faturamentos." });
+  }
+};
+
+// Nome do fornecedor (fantasia, ou razão social se a fantasia for só símbolos) ou do cliente da nota: ordenação "cli_for_nome"
+const SQL_NOME_CLI_FOR_FN = () => `(CASE WHEN cad_nf.CLI_FOR = 'F'
+    THEN (SELECT IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-z]', TRIM(f.NOME_FANTASIA), f.RAZAO_SOCIAL) FROM ${P()}_publico.cad_forn f WHERE f.CODIGO = cad_nf.CODIGO_CLI_FOR)
+    ELSE (SELECT c.NOME FROM ${P()}_publico.cad_clie c WHERE c.CODIGO = cad_nf.CODIGO_CLI_FOR) END)`;
+
+async function listar(req, res) {
+  const SQL_NOME_CLI_FOR = SQL_NOME_CLI_FOR_FN();
   if (typeof req.query.offset === "undefined") {
     var offset = 0;
   } else {
@@ -50,7 +89,15 @@ module.exports.index = async function (req, res) {
                 },
             });
         } else {
-            where = helper.buscaTexto(txt, ["filial", "serie", "numero_nf", "data_saida_entrada"]);
+            // Cada palavra precisa aparecer na empresa, série, número, data ou no nome do fornecedor/cliente
+            const termos = txt.replaceAll('"', '').split(' ').map(t => t.trim()).filter(t => t.length > 0);
+            termos.forEach(t => {
+                const termo = db_principal.escape(`%${t}%`);
+                where.push({ [Op.and]: [Sequelize.literal(`(cad_nf.FILIAL LIKE ${termo} OR cad_nf.SERIE LIKE ${termo} OR cad_nf.NUMERO_NF LIKE ${termo}
+                    OR cad_nf.DATA_SAIDA_ENTRADA LIKE ${termo}
+                    OR (cad_nf.CLI_FOR = 'F' AND cad_nf.CODIGO_CLI_FOR IN (SELECT f.CODIGO FROM ${P()}_publico.cad_forn f WHERE f.RAZAO_SOCIAL LIKE ${termo} OR f.NOME_FANTASIA LIKE ${termo}))
+                    OR (cad_nf.CLI_FOR = 'C' AND cad_nf.CODIGO_CLI_FOR IN (SELECT c.CODIGO FROM ${P()}_publico.cad_clie c WHERE c.NOME LIKE ${termo} OR c.APELIDO LIKE ${termo})))`)] });
+            });
         }
     }
     // Filtra pelo período considerando apenas a data pura da coluna DATA_SAIDA_ENTRADA
@@ -116,6 +163,25 @@ module.exports.index = async function (req, res) {
         where.push({
             [Op.and]: { CLI_FOR: req.query.cli_for }
         });
+    }
+
+    // Série da nota (cad_nf.SERIE)
+    if (typeof req.query.serie !== "undefined" && req.query.serie !== "") {
+        where.push({ [Op.and]: { SERIE: helper.verificarDecodificarPk(req.query.serie) } });
+    }
+    // Situação da NF-e (cad_nf.SITUACAO_NFE): N, T, R, P, A, D, C — aceita lista separada por vírgula
+    if (typeof req.query.situacao_nfe !== "undefined" && req.query.situacao_nfe !== "") {
+        const situacoes = String(req.query.situacao_nfe).toUpperCase().split(",").map(v => v.trim()).filter(v => /^[NTRPADC]$/.test(v));
+        where.push({ [Op.and]: { SITUACAO_NFE: { [Op.in]: situacoes.length ? situacoes : ["-"] } } });
+    }
+
+    // Entrada ou saída pela transação da nota (transacoes.ENT_SAI)
+    if (req.query.ent_sai === "E" || req.query.ent_sai === "S") {
+        where.push({ [Op.and]: [Sequelize.literal(`EXISTS (SELECT 1 FROM ${P()}_principal.transacoes t WHERE t.CODIGO = cad_nf.TRANSACAO AND t.FILIAL = cad_nf.FILIAL AND t.ENT_SAI = ${db_principal.escape(req.query.ent_sai)})`)] });
+    }
+    // Faturamentos de um fornecedor
+    if (typeof req.query.fornecedor !== "undefined" && req.query.fornecedor !== "") {
+        where.push({ [Op.and]: { CLI_FOR: "F", CODIGO_CLI_FOR: helper.verificarDecodificarPk(req.query.fornecedor) } });
     }
 
     // Filtra por transações com GERAR_BI (ex: 'S')
@@ -281,7 +347,7 @@ module.exports.index = async function (req, res) {
 
   let options = {
       where: where,
-      order: [[campo, ordem]]
+      order: [[campo === "cli_for_nome" ? Sequelize.literal(SQL_NOME_CLI_FOR) : campo, String(ordem).toLowerCase() === "asc" ? "ASC" : "DESC"]]
   };
 
   if (req.query.dashboard === 'S') {
@@ -308,6 +374,16 @@ module.exports.index = async function (req, res) {
       fornecedorCodigos.length ? Fornecedor.findAll({ where: { codigo: { [Op.in]: fornecedorCodigos } } }) : []
     ]);
 
+    const transacoesNf = await db_principal.query(
+      `SELECT CODIGO AS codigo, FILIAL AS filial, NOME AS nome, ENT_SAI AS ent_sai, GERA_FINANCEIRO AS gera_financeiro
+         FROM ${P()}_principal.transacoes WHERE CODIGO IN (:codigos)`,
+      { type: Sequelize.QueryTypes.SELECT, replacements: { codigos: [...new Set(faturamentos.map(f => f.transacao).filter(Boolean))].concat([-1]) } }
+    );
+    for (const f of faturamentos) {
+      const t = transacoesNf.find(x => x.codigo === f.transacao && x.filial === f.filial) || transacoesNf.find(x => x.codigo === f.transacao);
+      f.dataValues.transacao_info = t ? { codigo: t.codigo, nome: t.nome, ent_sai: t.ent_sai, gera_financeiro: t.gera_financeiro } : null;
+    }
+
     const seriesMap = new Map(series.map(s => [s.codigo, s.dataValues]));
     const clientesMap = new Map(clientes.map(c => [c.codigo, c.dataValues]));
     const fornecedoresMap = new Map(fornecedores.map(f => [f.codigo, f.dataValues]));
@@ -317,6 +393,11 @@ module.exports.index = async function (req, res) {
         faturamentos[i].dataValues.serie = seriesMap.get(faturamentos[i].serie);
       }
       if (faturamentos[i].codigo_cli_for) {
+        const fo = faturamentos[i].cli_for === "F" ? fornecedoresMap.get(faturamentos[i].codigo_cli_for) : null;
+        const cl = faturamentos[i].cli_for === "C" ? clientesMap.get(faturamentos[i].codigo_cli_for) : null;
+        faturamentos[i].dataValues.cli_for_nome = fo
+          ? (/[0-9A-Za-z]/.test(fo.nome_fantasia || "") ? String(fo.nome_fantasia).trim() : fo.razao_social)
+          : (cl ? cl.nome : null);
         if (faturamentos[i].cli_for === "C" && clientesMap.has(faturamentos[i].codigo_cli_for)) {
           faturamentos[i].dataValues.cliente = clientesMap.get(faturamentos[i].codigo_cli_for);
         } else if (faturamentos[i].cli_for === "F" && fornecedoresMap.has(faturamentos[i].codigo_cli_for)) {
@@ -331,7 +412,7 @@ module.exports.index = async function (req, res) {
 
     //const faturamentos_count = faturamentos.length;
     //res.json({ total: faturamentos_count, data: faturamentos });
-};
+}
 
 module.exports.read = async function (req, res) {
   try {
@@ -344,9 +425,15 @@ module.exports.read = async function (req, res) {
     }
 
     let cliente = null;
+    let fornecedor = null;
     if (faturamento.codigo_cli_for) {
-      cliente = await Cliente.findOne({ where: { codigo: faturamento.codigo_cli_for}});
+      if (faturamento.cli_for === "F") {
+        fornecedor = await Fornecedor.findOne({ where: { codigo: faturamento.codigo_cli_for } });
+      } else {
+        cliente = await Cliente.findOne({ where: { codigo: faturamento.codigo_cli_for}});
+      }
     }
+    const extras = await detalhesDaNota(faturamento);
 
     let serie = null;
     if (faturamento.serie) {
@@ -360,15 +447,74 @@ module.exports.read = async function (req, res) {
       cliente: cliente ? {
         ...cliente.dataValues,
         observacoes: decodificarBlob(cliente.observacoes)
-      } : null
+      } : null,
+      fornecedor: fornecedor ? {
+        ...fornecedor.dataValues,
+        observacoes: decodificarBlob(fornecedor.dataValues.observacoes)
+      } : null,
+      ...extras
     };
 
     res.json(faturamentoCompleto);
   } catch (error) {
     console.error("Erro ao buscar Faturamento:", error);
-    res.status(500).json({ error: "Erro interno no servidor" });
+    res.status(500).json({ error: "Erro interno no servidor", message: "Erro ao consultar o faturamento." });
   }
 };
+
+/** Transação, itens, parcelas (com aprovação), fotos e envios de WhatsApp da nota. */
+async function detalhesDaNota(faturamento) {
+  const codigo = faturamento.codigo;
+  const consultar = (sql, replacements) => db_principal.query(sql, { type: Sequelize.QueryTypes.SELECT, replacements });
+  const [transacao] = await consultar(
+    `SELECT CODIGO AS codigo, NOME AS nome, ENT_SAI AS ent_sai, GERA_FINANCEIRO AS gera_financeiro
+       FROM ${P()}_principal.transacoes WHERE CODIGO = :t ORDER BY (FILIAL = :f) DESC LIMIT 1`,
+    { t: faturamento.transacao, f: faturamento.filial }
+  );
+  const itens = await consultar(
+    `SELECT m.CODIGO AS codigo, m.ITEM AS item, m.PRODUTO AS produto_id, p.DESCRICAO AS descricao, m.UNIDADE AS unidade,
+            m.CFOP AS cfop, m.QUANTIDADE AS quantidade, m.VALOR_UNITARIO AS valor_unitario, m.VALOR_DESCONTO AS valor_desconto,
+            m.TOTAL AS total, m.SETOR AS setor
+       FROM ${P()}_principal.mvto_produtos m
+       LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = m.PRODUTO
+      WHERE m.CHAVE_MVTO = :codigo AND m.TIPO = 'F'
+      ORDER BY m.ITEM, m.CODIGO`,
+    { codigo }
+  ).catch(async () => consultar(
+    `SELECT m.ITEM AS item, m.PRODUTO AS produto_id, p.DESCRICAO AS descricao, m.UNIDADE AS unidade, m.CFOP AS cfop,
+            m.QUANTIDADE AS quantidade, m.TOTAL AS total
+       FROM ${P()}_principal.mvto_produtos m
+       LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = m.PRODUTO
+      WHERE m.CHAVE_MVTO = :codigo AND m.TIPO = 'F' ORDER BY m.ITEM`, { codigo }));
+
+  let parcelas = [];
+  if (transacao && transacao.ent_sai === "S") {
+    parcelas = await consultar(
+      `SELECT CODIGO AS codigo, PARCELA AS parcela, DOCUMENTO AS documento, VALOR AS valor,
+              DATE_FORMAT(VENCIMENTO, '%Y-%m-%d') AS vencimento, VALOR_PAGO AS valor_pago,
+              IF(DATA_PGTO > '1900-01-01', DATE_FORMAT(DATA_PGTO, '%Y-%m-%d'), NULL) AS data_pagamento
+         FROM ${P()}_financeiro.ct_receb WHERE CHAVE_MVTO = :codigo ORDER BY PARCELA, CODIGO`, { codigo });
+  } else {
+    const titulos = await consultar(
+      `SELECT CODIGO AS codigo, PARCELA AS parcela, DOCUMENTO AS documento, VALOR AS valor,
+              DATE_FORMAT(VENCIMENTO, '%Y-%m-%d') AS vencimento, VALOR_PAGO AS valor_pago,
+              IF(DATA_PGTO > '1900-01-01', DATE_FORMAT(DATA_PGTO, '%Y-%m-%d'), NULL) AS data_pagamento
+         FROM ${P()}_financeiro.ct_pagar WHERE CHAVE_MVTO = :codigo ORDER BY PARCELA, CODIGO`, { codigo });
+    const complementos = await ContasPagarService.complementos(titulos.map(t => t.codigo));
+    parcelas = titulos.map(t => {
+      const c = complementos.get(Number(t.codigo)) || {};
+      return { ...t, liberado_pagamento: c.liberado_pagamento || "N", aprovado: Boolean(c.aprovado), aprovador: c.aprovador || null, data_aprovacao: c.data_aprovacao || null };
+    });
+  }
+
+  return {
+    transacao_info: transacao || null,
+    itens,
+    parcelas,
+    fotos: await FaturamentoFotos.listar(codigo),
+    whatsapp: await WhatsappAprovacao.envios(codigo),
+  };
+}
 
 function decodificarBlob(valor) {
   if (!valor) return "";
@@ -396,95 +542,105 @@ function decodificarBlob(valor) {
   }
 }
 
+const PERMISSAO_NOTA_ENTRADA = '032.01'; // 032 - Nota fiscal - entrada > Acessar
+const CAMINHO_PERMISSAO_NOTA_ENTRADA = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 032 - Entradas';
+
 module.exports.create = async function (req, res) {
     try {
-        let data = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
-        let hora = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" });
-        let dataUS = helper.dateBRToUS(data);
-
-        req.body.data_cadastro = dataUS;
-        req.body.data_emissao = dataUS;
-        if (!req.body.dt_saida_entrada) {
-            req.body.dt_saida_entrada = dataUS;
-        } else if (typeof req.body.dt_saida_entrada === 'string' && req.body.dt_saida_entrada.includes('T')) {
-            req.body.dt_saida_entrada = req.body.dt_saida_entrada.split('T')[0];
-        }
-        req.body.hora_saida_entrada = hora;
-        req.body.situacao_nfe = 'N';
-
-        if (req.body.base_icms == null) req.body.base_icms = 0
-        if (req.body.valor_icms == null) req.body.valor_icms = 0
-     
-        if (req.body.cli_for == "F") {
-            if (typeof req.body.codigo_cli_for !== 'undefined' && req.body.codigo_cli_for != '') {
-                let fornecedor = await Fornecedor.findOne({
-                    where: { codigo: req.body.codigo_cli_for },
+        // Nota de entrada (transação com ENT_SAI = 'E') exige a permissão 032.01
+        if (req.body.transacao) {
+            const transacao = (req.body.filial && await Transacoes.findOne({ where: { codigo: req.body.transacao, filial: req.body.filial }, attributes: ['ent_sai'] }))
+                || await Transacoes.findOne({ where: { codigo: req.body.transacao }, attributes: ['ent_sai'] });
+            if (transacao && transacao.ent_sai === 'E' && !await helper.verificarPermissao(PERMISSAO_NOTA_ENTRADA, req.userId)) {
+                return res.status(403).json({
+                    message: `Você não tem permissão para lançar notas de entrada.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_NOTA_ENTRADA} &gt; Marcar Acessar (032.01)</small>`
                 });
-                if (fornecedor) {
-                    req.body.endereco_cli_for = fornecedor.dataValues.endereco;
-                    req.body.numero_cli_for = fornecedor.dataValues.numero;
-                    req.body.bairro_cli_for = fornecedor.dataValues.bairro;
-                    req.body.complemento_cli_for = fornecedor.dataValues.complemento;
-                    req.body.cidade_cli_for = fornecedor.dataValues.cidade;
-                    req.body.estado_cli_for = fornecedor.dataValues.estado;
-                    req.body.cep_cli_for = fornecedor.dataValues.cep;
+            }
+        }
+
+        const origemApp = String(req.body.origem || '').toUpperCase() === 'APP';
+        if (origemApp) req.origemAuditoria = 'APP';
+
+        const { nf, parcelas, itensGravados, geraFinanceiro } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp });
+
+        // Auditoria: inclusão da nota e de cada título gerado
+        const plano = nf.get({ plain: true });
+        await auditoria.registrar(req, {
+            ...LOG_NF, registroId: nf.codigo, acao: 'I',
+            depois: {
+                ...plano, observacoes: decodificarBlob(plano.observacoes),
+                itens: itensGravados ? `${itensGravados} item(ns)` : '', parcelas: parcelas.length ? `${parcelas.length} parcela(s)` : '',
+                origem: origemApp ? 'Aplicativo' : '',
+            },
+            descricao: `nº ${nf.numero_nf}`,
+        });
+        for (const p of parcelas) {
+            await auditoria.registrar(req, {
+                tabela: 'ct_pagar', entidade: 'Conta a pagar', registroId: p.codigo, acao: 'I',
+                rotulos: { documento: 'Documento', valor: 'Valor', vencimento: 'Vencimento', parcela: 'Parcela', liberado_pagamento: 'Pagamento aprovado', fornecedor: 'Fornecedor' },
+                depois: { documento: p.documento, valor: p.valor, vencimento: p.vencimento, parcela: p.parcela, fornecedor: p.fornecedor },
+                descricao: `doc. ${p.documento} - gerado pelo faturamento nº ${nf.numero_nf}`,
+            });
+        }
+
+        // WhatsApp ao fornecedor (só lançamento do aplicativo): assíncrono, nunca derruba o lançamento
+        let whatsapp = { agendado: false, motivo: origemApp ? '' : 'Lançamento não veio do aplicativo.' };
+        if (origemApp) {
+            if (!parcelas.length) {
+                whatsapp.motivo = 'Faturamento sem parcelas em contas a pagar.';
+            } else {
+                try {
+                    const pode = await WhatsappAprovacao.podeEnviar(nf.filial);
+                    if (pode.ok) {
+                        whatsapp = { agendado: true };
+                        setImmediate(() => WhatsappAprovacao.enviar({ nfId: nf.codigo, empresaId: nf.filial, usuarioId: req.userId, modelo: pode.modelo }));
+                    } else {
+                        whatsapp.motivo = pode.motivo;
+                    }
+                } catch (erroWhats) {
+                    console.error('WhatsApp faturamento: verificação do envio', erroWhats);
+                    whatsapp.motivo = 'Não foi possível verificar a integração do WhatsApp.';
                 }
             }
         }
 
-        if (req.body.serie) {
-          const serie = await Serie.findOne({ where: { codigo: req.body.serie } });
-      
-          if (serie) {
-            const ultNumero = serie.ult_nf ? parseInt(serie.ult_nf) : 0;
-            const novoNumero = ultNumero + 1;
-        
-            req.body.numero_nf = novoNumero;
-        
-            const faturamento = await Faturamento.create(req.body);
-            faturamento.contas_pagar = req.body.contas_pagar;
-            contasPagar(faturamento);
-            vendNf(faturamento);
-        
-            await Serie.update(
-              { ult_nf: novoNumero },
-              { where: { codigo: req.body.serie } }
-            );
-        
-            const faturamentoResponse = {
-              ...faturamento.get({ plain: true }),
-              numero_nf: faturamento.numero_nf.toString()
-            };
-        
-            return res.json(faturamentoResponse);
-          }
-        }
-    
-        const faturamento = await Faturamento.create(req.body);
-    
-        const faturamentoResponse = faturamento.numero_nf 
-          ? {
-              ...faturamento.get({ plain: true }),
-              numero_nf: faturamento.numero_nf.toString()
-            }
-          : faturamento;
-    
-        res.json(faturamentoResponse);
-    
+        res.json({
+            ...plano,
+            numero_nf: String(nf.numero_nf),
+            itens_gravados: itensGravados,
+            financeiro_gerado: geraFinanceiro && parcelas.length > 0,
+            parcelas,
+            whatsapp,
+        });
     } catch (error) {
+        if (error instanceof FaturamentoEntrada.ErroValidacao) {
+            return res.status(422).json({ message: `Corrija os dados do faturamento:<br>- ${error.erros.join('<br>- ')}`, erros: error.erros });
+        }
+        const msg = String((error && error.parent && error.parent.sqlMessage) || (error && error.message) || '');
+        if (/foreign key constraint fails/i.test(msg)) {
+            return res.status(422).json({ message: 'Algum código informado (empresa, série, vendedor ou fornecedor) não existe no cadastro. Nada foi gravado.', erros: [msg] });
+        }
         console.error("Erro ao criar faturamento:", error);
-        res.status(500).json({ error: "Erro interno do servidor" });
+        res.status(500).json({ error: "Erro interno do servidor", message: "Erro ao gravar o faturamento. Nada foi gravado." });
     }
 };
 
 module.exports.update = async function (req, res) {
   const id = req.params.id;
+  try {
+    await atualizar(req, res, id);
+  } catch (erro) {
+    console.error("Erro ao atualizar faturamento:", erro);
+    if (!res.headersSent) res.status(500).json({ message: "Erro na atualização do Faturamento " + id });
+  }
+};
 
+async function atualizar(req, res, id) {
   const foundItem = await Faturamento.findOne({
     where: { codigo: helper.verificarDecodificarPk(id) },
   });
   if (!foundItem) {
-    res.send({
+    return res.status(404).send({
       message: `Faturamento ${id} não encontrado.`,
     });
   }
@@ -507,90 +663,98 @@ module.exports.update = async function (req, res) {
         message: "Erro na atualiza��o do Faturamento " + id,
       });
     });
-};
+}
 
-module.exports.delete = async function (req, res) {
-  const id = req.params.id;
-  var list_ids = [];
+// Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Faturamento > 033 - Gerenciador de faturamentos
+const CAMINHO_PERMISSAO_FATURAMENTO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos';
+const PERMISSAO_EXCLUIR = { E: { codigo: '033.09', nome: 'Excluir (Entrada)' }, S: { codigo: '033.04', nome: 'Excluir (Saída)' } };
+const PERMISSAO_EXCLUIR_BALANCO = { codigo: '033.43', nome: 'Excluir Faturamento Lançado Anterior Ao Balanço' };
+const PERMISSAO_NFE = { codigo: '033.20', nome: 'Nota Fiscal Eletrônica (NF-e)' };
 
-  id.split(",").forEach(function (value) {
-    list_ids.push(helper.verificarDecodificarPk(value));
+function semPermissaoFaturamento(res, acao, permissao) {
+  return res.status(403).json({
+    message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_FATURAMENTO} &gt; Marcar ${permissao.nome} (${permissao.codigo})</small>`,
   });
-  await Faturamento.destroy({ where: { codigo: { [Op.in]: list_ids } } })
-    .then((num) => {
-      if (num > 0) {
-        res.send({
-          message: `Faturamento(s) ${id} removido(s).`,
-        });
-      } else {
-        res.send({
-          message: `Faturamento(s) ${id} não encontrado(s)!`,
+}
+
+const descricaoNota = (n) => `nº ${n.numero_nf} (empresa ${n.filial}, série ${n.serie})`;
+
+/**
+ * Exclui um ou mais faturamentos (DELETE /faturamentos/12,13), tudo ou nada: se alguma nota tiver NF-e
+ * transmitida, título pago/baixado ou outro vínculo que o SAX Web não sabe desfazer, nenhuma é excluída
+ * (409 com a lista em "bloqueados"). Ver services/financeiro/faturamento_exclusao.js.
+ */
+module.exports.delete = async function (req, res) {
+  try {
+    const ids = [...new Set(String(req.params.id || "").split(",").map((v) => Number(helper.verificarDecodificarPk(v)) || 0).filter(Boolean))];
+    if (!ids.length) return res.status(422).json({ message: "Informe o faturamento a excluir." });
+
+    const { notas, naoEncontradas, bloqueios, balancos } = await FaturamentoExclusao.analisar(ids);
+    if (!notas.length) return res.status(404).json({ message: "Faturamento não encontrado." });
+
+    // Permissão por tipo da nota (entrada 033.09, saída 033.04)
+    for (const tipo of ["E", "S"]) {
+      if (notas.some((n) => (n.ent_sai === "E" ? "E" : "S") === tipo) && !(await helper.verificarPermissao(PERMISSAO_EXCLUIR[tipo].codigo, req.userId))) {
+        return semPermissaoFaturamento(res, `excluir faturamentos de ${tipo === "E" ? "entrada" : "saída"}`, PERMISSAO_EXCLUIR[tipo]);
+      }
+    }
+    if (balancos.length && !(await helper.verificarPermissao(PERMISSAO_EXCLUIR_BALANCO.codigo, req.userId))) {
+      const lista = balancos.map(({ nota, balanco }) => `${descricaoNota(nota)}: balanço ${balanco.codigo} encerrado em ${balanco.encerramento}`);
+      return res.status(403).json({
+        message: `Você não tem permissão para excluir faturamentos lançados antes de um balanço.<br>- ${lista.join("<br>- ")}<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_FATURAMENTO} &gt; Marcar ${PERMISSAO_EXCLUIR_BALANCO.nome} (${PERMISSAO_EXCLUIR_BALANCO.codigo})</small>`,
+        bloqueados: lista,
+      });
+    }
+
+    if (bloqueios.length) {
+      const bloqueados = bloqueios.map(({ nota, motivos }) => `${descricaoNota(nota)}: ${motivos.join(", ")}`);
+      const nenhum = notas.length > 1 ? " Nenhum dos selecionados foi excluído." : "";
+      return res.status(409).json({
+        message: `Faturamento com NF-e transmitida, título pago ou outro movimento não pode ser excluído pelo SAX Web.${nenhum} ${bloqueados.join("; ")}`,
+        bloqueados,
+      });
+    }
+
+    await FaturamentoExclusao.excluir(notas);
+    for (const nota of notas) {
+      await auditoria.registrar(req, {
+        ...LOG_NF, registroId: nota.codigo, acao: "E",
+        antes: {
+          filial: nota.filial, serie: nota.serie, numero_nf: nota.numero_nf, cli_for: nota.cli_for, codigo_cli_for: nota.codigo_cli_for,
+          dt_saida_entrada: nota.dt_saida_entrada, total_nf: nota.total_nf,
+          parcelas: nota.titulos.length ? `${nota.titulos.length} título(s): ${nota.titulos.map((t) => t.documento || t.codigo).join(", ")}` : "",
+        },
+        descricao: descricaoNota(nota),
+      });
+      for (const titulo of nota.titulos) {
+        await auditoria.registrar(req, {
+          tabela: titulo.tipo === "P" ? "ct_pagar" : "ct_receb", entidade: titulo.tipo === "P" ? "Conta a pagar" : "Conta a receber",
+          registroId: titulo.codigo, acao: "E",
+          rotulos: { documento: "Documento", valor: "Valor" },
+          antes: { documento: titulo.documento, valor: titulo.valor },
+          descricao: `doc. ${titulo.documento} - excluído com o faturamento ${descricaoNota(nota)}`,
         });
       }
-    })
-    .catch((err) => {
-      res.status(500).send({
-        message: "Erro na remo��o do(s) Faturamento(s) " + id,
-      });
-    });
+    }
+
+    const aviso = naoEncontradas.length ? ` Não encontrado(s): ${naoEncontradas.join(", ")}.` : "";
+    res.json({ message: `${notas.length} faturamento(s) excluído(s).${aviso}`, excluidos: notas.map((n) => n.codigo) });
+  } catch (erro) {
+    const msg = String((erro && erro.parent && erro.parent.sqlMessage) || (erro && erro.message) || "");
+    if (/foreign key constraint fails/i.test(msg)) {
+      const tabela = (msg.match(/`[^`]+`\.`([^`]+)`/) || [])[1];
+      return res.status(409).json({ message: `O faturamento não pode ser excluído porque ainda é usado${tabela ? ` na tabela ${tabela}` : ""} do SAX desktop. Nada foi excluído.` });
+    }
+    console.error("Erro ao excluir faturamento:", erro);
+    res.status(500).json({ message: "Erro ao excluir o faturamento. Nada foi excluído." });
+  }
 };
-
-async function contasPagar(faturamento) {
-    if (faturamento.contas_pagar != null) {
-
-        let max_parcela = 0
-        for (let i = 0; i < faturamento.contas_pagar.length; i++) {
-            faturamento.contas_pagar[i].chave_mvto = faturamento.codigo;
-            faturamento.contas_pagar[i].documento = faturamento.contas_pagar[i].documento + faturamento.numero_nf + "/" + ("00" + (i + 1)).slice(-2) + "-" + ("00" + faturamento.contas_pagar.length).slice(-2);
-            if (faturamento.contas_pagar[i].juros == undefined) { faturamento.contas_pagar[i].juros = 0 }
-            if (faturamento.contas_pagar[i].desconto == undefined) { faturamento.contas_pagar[i].desconto = 0 }
-            if (faturamento.contas_pagar[i].parcial == undefined) { faturamento.contas_pagar[i].parcial = "N" }
-            if (faturamento.contas_pagar[i].id_projeto === "") { faturamento.contas_pagar[i].id_projeto = null }
-            if (faturamento.contas_pagar[i].depart === "") { faturamento.contas_pagar[i].depart = null }
-            if (!faturamento.contas_pagar[i].data_lancamento) {
-                let data = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
-                faturamento.contas_pagar[i].data_lancamento = helper.dateBRToUS(data);
-            } else if (typeof faturamento.contas_pagar[i].data_lancamento === 'string' && faturamento.contas_pagar[i].data_lancamento.includes('T')) {
-                faturamento.contas_pagar[i].data_lancamento = faturamento.contas_pagar[i].data_lancamento.split('T')[0];
-            }
-            if (typeof faturamento.contas_pagar[i].vencimento === 'string' && faturamento.contas_pagar[i].vencimento.includes('T')) {
-                faturamento.contas_pagar[i].vencimento = faturamento.contas_pagar[i].vencimento.split('T')[0];
-            }
-
-            let item = await ContasPagar.findOne({
-                where: {
-                    chave_mvto: faturamento.contas_pagar[i].chave_mvto,
-                    parcela: faturamento.contas_pagar[i].parcela,
-                }
-            })
-            if (item == null) {
-                itemSalvo = await ContasPagar.create(faturamento.contas_pagar[i])
-            } else {
-                itemSalvo = await item.update(faturamento.contas_pagar[i])
-            }
-
-            if (max_parcela < itemSalvo.parcela) {
-                max_parcela = itemSalvo.parcela
-            }
-        }
-
-        await ContasPagar.destroy({ where: { chave_mvto: faturamento.codigo, parcela: { [Op.gt]: max_parcela } } })
-    }
-}
-
-async function vendNf(faturamento) {
-    if (faturamento.vendedor_id != null) {
-        let vend_nf = {
-            cod_nf: faturamento.codigo,
-            vendedor: faturamento.vendedor_id,
-            seq: 1
-        }
-        await VendNf.create(vend_nf);
-    }
-}
 
 module.exports.transmitir = async function (req, res) {
     try {
+        if (!(await helper.verificarPermissao(PERMISSAO_NFE.codigo, req.userId))) {
+            return semPermissaoFaturamento(res, "transmitir a NF-e", PERMISSAO_NFE);
+        }
         const transmitir = await FaturamentoService.transmitir(req.body);
         res.json(transmitir);
     } catch (error) {

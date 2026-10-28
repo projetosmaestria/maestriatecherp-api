@@ -13,8 +13,17 @@ module.exports.index = async function (req, res) {
   try {
     const schemas = getSchemas();
 
-    const { filial, projeto, mes, ano, todos_planos, competencia_pagamento } =
+    const { filial, projeto, centro_custo, mes, ano, todos_planos, competencia_pagamento } =
       req.query;
+
+    let centroCustoIds = [];
+    if (centro_custo) {
+      if (Array.isArray(centro_custo)) {
+        centroCustoIds = centro_custo.map(c => parseInt(c, 10)).filter(c => !isNaN(c));
+      } else if (typeof centro_custo === 'string' && centro_custo.trim() !== '') {
+        centroCustoIds = centro_custo.split(',').map(c => parseInt(c.trim(), 10)).filter(c => !isNaN(c));
+      }
+    }
       
     // Obtendo as filiais permitidas caso não seja supervisor e não tenha selecionado uma filial específica
     let idsFiliais = [];
@@ -124,6 +133,7 @@ module.exports.index = async function (req, res) {
         filial: filial || null,
         projeto: projeto || null,
         idsFiliais: idsFiliais.length > 0 ? idsFiliais : [-1],
+        centroCustoIds: centroCustoIds.length > 0 ? centroCustoIds : [-1],
       },
       type: QueryTypes.SELECT,
     };
@@ -131,6 +141,9 @@ module.exports.index = async function (req, res) {
     if (projeto) {
       pagarQuery += ` And if(ra.ID is not null, ra.PROJETO_ID, P.ID_PROJETO) = :projeto`;
       pagarParams.replacements.projeto = parseInt(projeto);
+    }
+    if (centroCustoIds.length > 0) {
+      pagarQuery += ` And if(ra.ID is not null, ra.CENTROCUSTO_ID, P.DEPART) IN (:centroCustoIds)`;
     }
     if (filial) {
       pagarQuery += " And P.FILIAL = :filial";
@@ -171,6 +184,7 @@ module.exports.index = async function (req, res) {
         filial: filial || null,
         projeto: projeto || null,
         idsFiliais: idsFiliais.length > 0 ? idsFiliais : [-1],
+        centroCustoIds: centroCustoIds.length > 0 ? centroCustoIds : [-1],
       },
       type: QueryTypes.SELECT,
     };
@@ -178,6 +192,9 @@ module.exports.index = async function (req, res) {
     if (projeto) {
       receberQuery += ` And if(ra.ID is not null, ra.PROJETO_ID, P.ID_PROJETO) = :projeto`;
       receberParams.replacements.projeto = parseInt(projeto);
+    }
+    if (centroCustoIds.length > 0) {
+      receberQuery += ` And if(ra.ID is not null, ra.CENTROCUSTO_ID, P.DEPART) IN (:centroCustoIds)`;
     }
     if (filial) {
       receberQuery += " And P.FILIAL = :filial";

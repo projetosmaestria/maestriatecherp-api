@@ -203,6 +203,14 @@ const Colaborador = database.define('cad_vend', {
     }
 })
 
+// A senha (hash) nunca sai nas respostas da API, inclusive quando o colaborador vem em include de outro model;
+// o login e a troca de senha leem o atributo direto da instância e não passam por aqui
+Colaborador.prototype.toJSON = function () {
+    const dados = { ...this.get() };
+    delete dados.senha;
+    return dados;
+};
+
 // Colaborador.hasMany(Permissoes, { foreignKey: "colaborador" });
 
 // Permissoes.belongsTo(Colaborador, {
