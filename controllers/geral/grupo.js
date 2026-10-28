@@ -52,8 +52,8 @@ const paraLog = (grupo) => {
 };
 
 async function montarDados(body, codigoAtual = null) {
-	const nome = String(body.nome || '').trim().toUpperCase();
-	const nomeReduzido = String(body.nome_reduzido || '').trim().toUpperCase();
+	const nome = String(body.nome || '').trim();
+	const nomeReduzido = String(body.nome_reduzido || '').trim();
 	const problemas = [];
 	if (!nome) problemas.push('Informe o nome');
 	else if (nome.length > 50) problemas.push('O nome deve ter até 50 caracteres');

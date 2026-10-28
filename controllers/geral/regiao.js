@@ -27,7 +27,7 @@ function semPermissao(res, acao, funcao) {
 const simples = (regiao) => ({ ...regiao.get({ plain: true }) });
 
 async function montarDados(body, codigoAtual = null) {
-	const nome = String(body.nome || '').trim().toUpperCase();
+	const nome = String(body.nome || '').trim();
 	const problemas = [];
 	if (!nome) problemas.push('Informe o nome');
 	else if (nome.length > 100) problemas.push('O nome deve ter até 100 caracteres');

@@ -2,6 +2,30 @@ const { QueryTypes, Op } = require('sequelize');
 const dbPrincipal = require('../../databases/sq_principal');
 const DreVariavel = require('../../models/financeiro/dre_variavel');
 const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
+
+// Permissões de Parâmetros > Colaboradores > Configurar Permissões > Financeiro > Movimentação
+//   1006 - Variáveis de DRE (gravação; a consulta não é barrada: o editor de modelos lista as variáveis)
+//   149 - Análise financeira > 149.01 Acessar (DRE): cálculo do CMV usado pelo relatório DRE Gerencial
+const PERMISSAO_NOVO = '1006.02';
+const PERMISSAO_ALTERAR = '1006.03';
+const PERMISSAO_EXCLUIR = '1006.04';
+const PERMISSAO_DRE = '149.01';
+const CAMINHO_ACESSO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação';
+
+function semPermissao(res, acao, item, funcao) {
+    return res.status(403).json({
+        message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_ACESSO} &gt; ${item} &gt; Marcar ${funcao}</small>`
+    });
+}
+
+// Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela
+const LOG = {
+    tabela: 'dre_variavel',
+    entidade: 'Variável de DRE',
+    rotulos: { nome: 'Nome da variável', identificador: 'Identificador nas fórmulas', descricao: 'Descrição / Finalidade', ativo: 'Cadastro ativo' },
+};
+const paraLog = (v) => (v ? { ...(typeof v.get === 'function' ? v.get({ plain: true }) : v) } : v);
 
 module.exports.index = async function (req, res) {
     try {
@@ -83,15 +107,17 @@ module.exports.read = async function (req, res) {
 };
 
 module.exports.create = async function (req, res) {
+    if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar variáveis de DRE', '1006 - Variáveis de DRE', 'Novo (1006.02)');
+
     try {
-        const { nome, identificador, descricao, ativo } = req.body;
+        const { nome, identificador, descricao, ativo } = req.body || {};
 
         if (!nome || !String(nome).trim()) {
-            return res.status(400).json({ message: "O nome da variável é obrigatório." });
+            return res.status(422).json({ message: "O nome da variável é obrigatório." });
         }
 
         if (!identificador || !String(identificador).trim()) {
-            return res.status(400).json({ message: "O identificador da variável é obrigatório." });
+            return res.status(422).json({ message: "O identificador da variável é obrigatório." });
         }
 
         const identificadorLimpo = String(identificador).trim().toLowerCase();
@@ -102,7 +128,7 @@ module.exports.create = async function (req, res) {
         });
 
         if (existente) {
-            return res.status(400).json({ message: `O identificador '${identificadorLimpo}' já está em uso por outra variável.` });
+            return res.status(422).json({ message: `O identificador '${identificadorLimpo}' já está em uso por outra variável.` });
         }
 
         const novaVariavel = await DreVariavel.create({
@@ -113,6 +139,7 @@ module.exports.create = async function (req, res) {
             data_cadastro: new Date()
         });
 
+        await auditoria.registrar(req, { ...LOG, registroId: novaVariavel.codigo, acao: 'I', depois: paraLog(novaVariavel), descricao: novaVariavel.nome });
         return res.status(201).json(novaVariavel);
     } catch (error) {
         console.error("Erro ao criar variável do DRE:", error);
@@ -121,6 +148,8 @@ module.exports.create = async function (req, res) {
 };
 
 module.exports.update = async function (req, res) {
+    if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'alterar variáveis de DRE', '1006 - Variáveis de DRE', 'Alterar (1006.03)');
+
     try {
         const codigo = helper.verificarDecodificarPk(req.params.id);
         const variavel = await DreVariavel.findOne({ where: { codigo: codigo } });
@@ -129,7 +158,8 @@ module.exports.update = async function (req, res) {
             return res.status(404).json({ message: `Variável do DRE #${req.params.id} não encontrada.` });
         }
 
-        const { nome, identificador, descricao, ativo } = req.body;
+        const antes = paraLog(variavel);
+        const { nome, identificador, descricao, ativo } = req.body || {};
         const dadosAtualizar = {};
 
         if (typeof nome !== 'undefined') {
@@ -147,7 +177,7 @@ module.exports.update = async function (req, res) {
             });
 
             if (existente) {
-                return res.status(400).json({ message: `O identificador '${identificadorLimpo}' já está em uso por outra variável.` });
+                return res.status(422).json({ message: `O identificador '${identificadorLimpo}' já está em uso por outra variável.` });
             }
             dadosAtualizar.identificador = identificadorLimpo;
         }
@@ -160,7 +190,15 @@ module.exports.update = async function (req, res) {
             dadosAtualizar.ativo = (ativo === 'N') ? 'N' : 'S';
         }
 
+        if (dadosAtualizar.nome === '') {
+            return res.status(422).json({ message: "O nome da variável é obrigatório." });
+        }
+        if (dadosAtualizar.identificador === '') {
+            return res.status(422).json({ message: "O identificador da variável é obrigatório." });
+        }
+
         await variavel.update(dadosAtualizar);
+        await auditoria.registrar(req, { ...LOG, registroId: variavel.codigo, acao: 'A', antes, depois: paraLog(variavel), descricao: variavel.nome });
 
         return res.json({
             message: `Variável do DRE #${req.params.id} atualizada com sucesso.`,
@@ -173,6 +211,8 @@ module.exports.update = async function (req, res) {
 };
 
 module.exports.delete = async function (req, res) {
+    if (!await helper.verificarPermissao(PERMISSAO_EXCLUIR, req.userId)) return semPermissao(res, 'excluir variáveis de DRE', '1006 - Variáveis de DRE', 'Excluir (1006.04)');
+
     try {
         const id = req.params.id;
         const list_ids = [];
@@ -181,7 +221,24 @@ module.exports.delete = async function (req, res) {
             list_ids.push(helper.verificarDecodificarPk(value));
         });
 
+        // Variável usada em blocos de modelos de DRE não é excluída: o caminho é inativar
+        const emUso = await dbPrincipal.query(
+            `SELECT B.VARIAVEL_ID AS variavel, V.NOME AS nome, COUNT(DISTINCT B.DRE_MODELO_ID) AS modelos
+               FROM \`${process.env.DB_PREFIX}_financeiro\`.dre_modelo_bloco B
+               JOIN \`${process.env.DB_PREFIX}_financeiro\`.dre_variavel V ON V.CODIGO = B.VARIAVEL_ID
+              WHERE B.VARIAVEL_ID IN (:ids) GROUP BY B.VARIAVEL_ID, V.NOME`,
+            { replacements: { ids: list_ids }, type: QueryTypes.SELECT }
+        );
+        if (emUso.length) {
+            // Tudo ou nada: com alguma variável em uso, nenhuma das selecionadas é excluída
+            return res.status(409).json({ message: `Nenhuma variável foi excluída: há variáveis em uso, que devem ser inativadas. ${emUso.map((u) => `${u.variavel} - ${u.nome}: ${u.modelos} modelo(s) de DRE`).join('; ')}` });
+        }
+
+        const excluidas = await DreVariavel.findAll({ where: { codigo: { [Op.in]: list_ids } } });
         const num = await DreVariavel.destroy({ where: { codigo: { [Op.in]: list_ids } } });
+        for (const antes of excluidas) {
+            await auditoria.registrar(req, { ...LOG, registroId: antes.codigo, acao: 'E', antes: paraLog(antes), descricao: antes.nome });
+        }
 
         if (num > 0) {
             return res.json({ message: `${num} variável(is) do DRE removida(s) com sucesso.` });
@@ -201,6 +258,8 @@ module.exports.delete = async function (req, res) {
  * e calcula a soma de QUANTIDADE * CUSTO_MEDIO.
  */
 module.exports.calcularCmv = async function (req, res) {
+    if (!await helper.verificarPermissao(PERMISSAO_DRE, req.userId)) return semPermissao(res, 'acessar o DRE Gerencial', '149 - Análise financeira', 'Acessar (149.01)');
+
     try {
         const { filial, centro_custo, mes, ano } = req.query;
 

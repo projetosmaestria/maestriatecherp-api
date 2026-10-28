@@ -76,12 +76,12 @@ async function montarDados(body, criando, atual) {
         dados.filial = filial;
     }
     if (informado('nome')) {
-        dados.nome = String(body.nome || '').trim().toUpperCase();
+        dados.nome = String(body.nome || '').trim();
         if (!dados.nome) problemas.push('Informe o nome');
         else if (dados.nome.length > 50) problemas.push('O nome deve ter até 50 caracteres');
     }
     if (informado('natureza')) {
-        dados.natureza = String(body.natureza || '').trim().toUpperCase();
+        dados.natureza = String(body.natureza || '').trim();
         if (!dados.natureza) problemas.push('Informe a natureza da operação');
         else if (dados.natureza.length > 100) problemas.push('A natureza da operação deve ter até 100 caracteres');
     }

@@ -3,6 +3,7 @@ const FornecedorService = require('../../services/compras/fornecedor');
 const Permissoes = require('../../models/vendas/permissoes');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 
 // Permissões de Parâmetros > Colaboradores > Configurar Permissões > Cadastros > 002 - Fornecedores
 const PERMISSAO_NOVO = '002.02';
@@ -36,6 +37,65 @@ const LOG = {
 		marketplace: 'IDs nos marketplaces', transportadora_mercos: 'IDs no Mercos',
 	},
 };
+// Bancos do cliente que também guardam o código do fornecedor (as tabelas sem prefixo ficam no _publico)
+const FINANCEIRO = '`' + process.env.DB_PREFIX + '_financeiro`';
+const PRODUCAO = '`' + process.env.DB_PREFIX + '_producao`';
+const SPED = '`' + process.env.DB_PREFIX + '_sped_efd`';
+const soma = (...consultas) => `SELECT ${consultas.map((c) => `(${c})`).join(' + ')} qtd`;
+
+// Movimentos e cadastros que usam o fornecedor (também como transportadora): com algum deles o
+// fornecedor não pode ser excluído, o caminho é inativar. O SAX desktop grava 0 para "sem vínculo".
+const USOS = [
+	{ nome: 'conta(s) a pagar', sql: soma(`SELECT COUNT(*) FROM ${FINANCEIRO}.ct_pagar WHERE FORNECEDOR = :codigo`, `SELECT COUNT(*) FROM ${FINANCEIRO}.ct_pagar WHERE FORNECEDOR_CREDITO_ID = :codigo AND FORNECEDOR <> :codigo`) },
+	{ nome: 'crédito(s) de fornecedor', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.cred_forn WHERE FORNECEDOR = :codigo` },
+	{ nome: 'cheque(s)', sql: soma(`SELECT COUNT(*) FROM ${FINANCEIRO}.cheques WHERE FORNEC_PAGO = :codigo`, `SELECT COUNT(*) FROM ${FINANCEIRO}.che_emit WHERE FORNECEDOR = :codigo`, `SELECT COUNT(*) FROM ${FINANCEIRO}.desc_cheques WHERE FORNECEDOR = :codigo`) },
+	{ nome: 'desconto(s) de duplicata', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.desc_duplic WHERE FORNECEDOR = :codigo` },
+	{ nome: 'antecipação(ões) de cartão', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.antec_cartao WHERE FORNEC_PAG = :codigo OR FORNECEDOR_DESMEMBRAMENTO = :codigo` },
+	{ nome: 'transação(ões) de pagamento', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.transacao_pgto WHERE FORNECEDOR_ID = :codigo` },
+	{ nome: 'conta(s) movimento (conciliadora)', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.ct_mvto WHERE FORNECEDOR_CONCILIADORA_ID = :codigo` },
+	{ nome: 'tipo(s) de recebimento', sql: soma(`SELECT COUNT(*) FROM ${FINANCEIRO}.tip_rece WHERE FORNEC_TAR = :codigo`, `SELECT COUNT(*) FROM ${FINANCEIRO}.tipo_recebimento_forneced_split WHERE FORNECEDOR_ID = :codigo`) },
+	{ nome: 'regra(s) de extrato bancário', sql: 'SELECT COUNT(*) qtd FROM cad_extratobanco_texto WHERE FORNECEDOR_ID = :codigo' },
+	{ nome: 'lançamento(s) de conta corrente', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.lancamento_conta_corrente WHERE FORNECEDOR_TRANSPORTADOR_ID = :codigo` },
+	{ nome: 'pedido(s) de compra', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.cad_comp WHERE FORNECEDOR = :codigo OR TRANSPORTADORA = :codigo` },
+	{ nome: 'cotação(ões) de compra', sql: `SELECT COUNT(DISTINCT COTACAO) qtd FROM (SELECT COTACAO FROM ${PRINCIPAL}.for_cota WHERE FORNECEDOR = :codigo UNION SELECT COTACAO FROM ${PRINCIPAL}.valor_cota WHERE FORNECEDOR = :codigo) c` },
+	{ nome: 'nota(s) fiscal(is)', sql: soma(`SELECT COUNT(*) FROM ${PRINCIPAL}.cad_nf WHERE CLI_FOR = 'F' AND CODIGO_CLI_FOR = :codigo`, `SELECT COUNT(*) FROM ${PRINCIPAL}.cad_nf WHERE TRANSPORTADORA = :codigo AND NOT (CLI_FOR = 'F' AND CODIGO_CLI_FOR = :codigo)`, `SELECT COUNT(*) FROM ${PRINCIPAL}.nf_antiga WHERE CLI_FOR = 'F' AND COD_CLIFOR = :codigo`) },
+	{ nome: 'pedido(s)/orçamento(s) de venda', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.cad_orca WHERE TRANSPORTADORA = :codigo OR FORNECEDOR_PADRAO_ID = :codigo` },
+	{ nome: 'produto(s) com código do fornecedor', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.for_prod WHERE FORNECEDOR = :codigo` },
+	{ nome: 'serviço(s) com código do fornecedor', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.for_serv WHERE FORNECEDOR = :codigo` },
+	{ nome: 'produto(s) com último fornecedor ou compra automática', sql: 'SELECT COUNT(*) qtd FROM cad_prod WHERE ULT_FORNECEDOR = :codigo OR FORNECEDOR_COMPRA_AUTOMATICA_ID = :codigo' },
+	{ nome: 'grade(s) com último fornecedor', sql: 'SELECT COUNT(*) qtd FROM grades WHERE ULT_FORNECEDOR = :codigo' },
+	{ nome: 'autoria(s) de produto', sql: 'SELECT COUNT(*) qtd FROM autores_edicao_produto WHERE AUTOR_ID = :codigo' },
+	{ nome: 'solicitação(ões) de alteração de custo', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.solicitacao_altera_ultimo_custo WHERE FORNECEDOR_ID = :codigo` },
+	{ nome: 'lote(s)/série(s)', sql: soma('SELECT COUNT(*) FROM lotes_series WHERE FORNECEDOR = :codigo', `SELECT COUNT(*) FROM ${PRINCIPAL}.lotes_series_balanco WHERE FORNECEDOR = :codigo`) },
+	{ nome: 'saldo(s) de terceiros', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.mvto_saldos WHERE CLI_FOR = 'F' AND COD_CLI_FOR = :codigo` },
+	{ nome: 'transação(ões) (fornecedor de origem)', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.transacoes WHERE FORNEC_ORIGEM = :codigo` },
+	{ nome: 'regra(s) fiscal(is)', sql: soma('SELECT COUNT(*) FROM regras_cfop WHERE FORNECEDOR = :codigo', 'SELECT COUNT(*) FROM regras_cofins WHERE FORNECEDOR = :codigo', 'SELECT COUNT(*) FROM regras_contribprev WHERE FORNECEDOR = :codigo') },
+	{ nome: 'regra(s) de desconto, comissão ou liberação', sql: soma('SELECT COUNT(*) FROM regras_desconto WHERE FORNECEDOR_ID = :codigo', `SELECT COUNT(*) FROM ${PRINCIPAL}.regras_comis WHERE FORNECEDOR = :codigo`, `SELECT COUNT(*) FROM ${PRINCIPAL}.regras_liberacao WHERE FORNECEDOR = :codigo`, `SELECT COUNT(*) FROM ${PRINCIPAL}.regra_comis_marketplace WHERE FORNECEDOR_ID = :codigo`, `SELECT COUNT(*) FROM ${PRINCIPAL}.tipo_lancamento_comis_marketplace WHERE FORNECEDOR_ID = :codigo`) },
+	{ nome: 'cliente(s)', sql: soma('SELECT COUNT(*) FROM cad_clie WHERE TRANSPORTADORA = :codigo OR FORNECEDOR_COPIA_ID = :codigo OR FORNECEDOR_PADRAO_ID = :codigo', 'SELECT COUNT(*) FROM cad_clie_prospect WHERE TRANSPORTADORA = :codigo') },
+	{ nome: 'colaborador(es)', sql: soma('SELECT COUNT(*) FROM cad_vend WHERE COMISSAO_FORNECEDOR_ID = :codigo OR FORNECEDOR_COPIA_ID = :codigo', 'SELECT COUNT(*) FROM vendedor_fornecedor_dropship WHERE FORNECEDOR_ID = :codigo') },
+	{ nome: 'fornecedor(es) que o usam como transportadora', sql: 'SELECT COUNT(*) qtd FROM cad_forn WHERE (TRANSPORTADORA = :codigo OR TRANSPORTADORA_MKX_ID = :codigo) AND CODIGO <> :codigo' },
+	{ nome: 'veículo(s)', sql: 'SELECT COUNT(*) qtd FROM cad_veic WHERE TRANSPORTADORA = :codigo' },
+	{ nome: 'projeto(s)', sql: 'SELECT COUNT(*) qtd FROM projeto WHERE FORNECEDOR_ID = :codigo' },
+	{ nome: 'item(ns) de ordem de serviço', sql: 'SELECT COUNT(*) qtd FROM ordem_servico_item WHERE FORNECEDOR_ID = :codigo' },
+	{ nome: 'expedição(ões), carga(s), pesagem(ns) ou frete(s)', sql: soma(`SELECT COUNT(*) FROM ${PRINCIPAL}.expedicoes WHERE TRANSPORTADORA = :codigo`, `SELECT COUNT(*) FROM ${PRINCIPAL}.mapa_carga WHERE TRANSPORTADORA = :codigo`, `SELECT COUNT(*) FROM ${PRINCIPAL}.cad_pesagem WHERE FORNECEDOR_ID = :codigo OR TRANSPORTADORA_ID = :codigo`, `SELECT COUNT(*) FROM ${PRINCIPAL}.cotacao_frete_pedido WHERE TRANSPORTADORA_ID = :codigo`, `SELECT COUNT(*) FROM ${PRINCIPAL}.faturamento_pedido_estoca WHERE TRANSPORTADORA_ID = :codigo`, 'SELECT COUNT(*) FROM webservice_pedido WHERE TRANSPORTADORA = :codigo') },
+	{ nome: 'apontamento(s) de produção', sql: soma(`SELECT COUNT(*) FROM ${PRODUCAO}.apontamento_detalhe WHERE COD_FORNECEDOR = :codigo`, `SELECT COUNT(*) FROM ${PRODUCAO}.apontamento_entrada WHERE COD_FORNECEDOR = :codigo`) },
+	{ nome: 'operação(ões) de produção', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.operacoes_fornecedor WHERE LIG_ID_FORNECEDOR = :codigo` },
+	{ nome: 'bem(ns) do CIAP', sql: `SELECT COUNT(*) qtd FROM ${SPED}.prod_ciap WHERE ID_FORNECEDOR = :codigo` },
+	{ nome: 'configuração(ões) de empresa ou integração', sql: soma(
+		`SELECT COUNT(*) FROM ${PRINCIPAL}.empresas WHERE FORNECEDOR_JUROS_CARTAO_ARQUIVO = :codigo OR TRANSPORTADOR_MAGENTO_ID = :codigo`,
+		`SELECT COUNT(*) FROM ${PRINCIPAL}.empresas_transportadoras_loggi WHERE TRANSPORTADORA_ID = :codigo`,
+		`SELECT COUNT(*) FROM ${PRINCIPAL}.empresas_transportadoras_tex WHERE TRANSPORTADORA_ID = :codigo`,
+		`SELECT COUNT(*) FROM ${PRINCIPAL}.empresas_transportadoras_vipp WHERE TRANSPORTADORA_ID = :codigo`,
+		`SELECT COUNT(*) FROM ${PRINCIPAL}.empresa_transportadora_correios WHERE TRANSPORTADORA_ID = :codigo`,
+		`SELECT COUNT(*) FROM ${PRINCIPAL}.integracao_intelipost_transportadora WHERE TRANSPORTADORA_ID = :codigo`,
+		`SELECT COUNT(*) FROM ${PRINCIPAL}.integracao_plug4market WHERE TRANSPORTADOR_PADRAO_ID = :codigo`,
+		`SELECT COUNT(*) FROM ${PRINCIPAL}.integracao_sisecommerce WHERE TRANSPORTADOR_PADRAO_ID = :codigo`,
+		`SELECT COUNT(*) FROM ${PRINCIPAL}.integracao_vtex WHERE TRANSPORTADOR_PADRAO_ID = :codigo`,
+		`SELECT COUNT(*) FROM ${PRINCIPAL}.parametro_api_sax_fornecedor WHERE FORNECEDOR_ID = :codigo`,
+		`SELECT COUNT(*) FROM ${PRINCIPAL}.conciliacao_financeiro_marketplace WHERE :codigo IN (FORNECEDOR_COMISSAO_ID, FORNECEDOR_TARIFAS_ID, FORNECEDOR_DESCONTO_ID, FORNECEDOR_RESSARCIMEN_ID, FORNECEDOR_RESS_COMISSAO_ID, FORNECEDOR_DEVOLUCAO_ID, FORNECEDOR_CANC_LOJA_ID, FORNECEDOR_FRETE_ID)`,
+	) },
+];
+
 const descricaoLog = (f) => (f ? String(f.nome_fantasia || f.razao_social || '').trim() : '');
 
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 002 - Fornecedores';
@@ -127,23 +187,38 @@ module.exports.update = async function(req, res) {
 
 module.exports.delete = async function(req, res) {
 	if(!await helper.verificarPermissao(PERMISSAO_EXCLUIR, req.userId)) return semPermissao(res, 'excluir', 'Excluir (002.04)')
-	const id = req.params.id;
-	const list_ids = [];
-
-	id.split(',').forEach(function (value) {
-		list_ids.push(helper.verificarDecodificarPk(value));
-	});
+	const codigos = String(req.params.id).split(',').map((valor) => Number(helper.verificarDecodificarPk(valor)) || 0).filter(Boolean);
 
 	try{
-		const excluidos = []
-		for (const codigo of list_ids) excluidos.push(await FornecedorService.details({ codigo }))
-		const fornecedor = await FornecedorService.delete(list_ids);
-		for (const antes of excluidos.filter(Boolean)) {
+		const fornecedores = []
+		for (const codigo of [...new Set(codigos)]) {
+			const fornecedor = await FornecedorService.details({ codigo })
+			if (fornecedor) fornecedores.push(fornecedor)
+		}
+		if (!fornecedores.length) return res.status(404).json({ message: `Fornecedor(es) ${req.params.id} não encontrado(s).` })
+
+		// Fornecedor com movimento ou vínculo não é excluído: o caminho é inativar. Se algum dos selecionados
+		// estiver em uso, nenhum é excluído e a resposta lista os que impedem a exclusão.
+		const bloqueados = []
+		for (const fornecedor of fornecedores) {
+			const usos = await emUso(USOS, { codigo: Number(fornecedor.codigo) })
+			if (usos.length) bloqueados.push(`${fornecedor.codigo} - ${descricaoLog(fornecedor)}: ${usos.join(', ')}`)
+		}
+		if (bloqueados.length) {
+			const nenhum = fornecedores.length > 1 ? ' Nenhum dos selecionados foi excluído.' : ''
+			return res.status(409).json({ message: `Fornecedor em uso não pode ser excluído; inative o cadastro.${nenhum} ${bloqueados.join('; ')}`, bloqueados })
+		}
+
+		await FornecedorService.delete(fornecedores.map((f) => Number(f.codigo)))
+		for (const antes of fornecedores) {
 			await auditoria.registrar(req, { ...LOG, registroId: antes.codigo, acao: 'E', antes, descricao: descricaoLog(antes) })
 		}
-		res.json(fornecedor);
+		res.json({ message: `${fornecedores.length} fornecedor(es) removido(s).` })
 	}catch(erro){
+		// Chave estrangeira do banco (tabela do SAX desktop) ainda aponta para o fornecedor
+		const tabela = referenciaBloqueada(erro)
+		if (tabela) return res.status(409).json({ message: `O fornecedor não pode ser excluído porque ainda é usado na tabela ${tabela} do SAX desktop; inative o cadastro.` })
 		console.log(erro)
-		res.status(500).send(erro)
+		res.status(500).send({ erro: erro.message || erro })
 	}
 }

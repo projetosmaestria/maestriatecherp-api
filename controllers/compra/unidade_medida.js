@@ -52,11 +52,11 @@ const paraLog = (unidade) => {
 async function montarDados(body, codigoAtual = null) {
 	const texto = (campo) => String(body[campo] || '').trim();
 	const dados = {
-		sigla: texto('sigla').toUpperCase(),
-		descricao: texto('descricao').toUpperCase(),
-		sigla_unidade_tributaria: texto('sigla_unidade_tributaria').toUpperCase(),
-		descricao_unidade_tributaria: texto('descricao_unidade_tributaria').toUpperCase(),
-		tipo_medida: texto('tipo_medida').toUpperCase(),
+		sigla: texto('sigla'),
+		descricao: texto('descricao'),
+		sigla_unidade_tributaria: texto('sigla_unidade_tributaria'),
+		descricao_unidade_tributaria: texto('descricao_unidade_tributaria'),
+		tipo_medida: texto('tipo_medida'),
 		utiliza_balanca: body.utiliza_balanca === 'S' ? 'S' : 'N',
 		unidade_balanca: TIPOS_BALANCA.includes(body.unidade_balanca) ? body.unidade_balanca : 'tpvPeso',
 		ativo: body.ativo === 'N' ? 'N' : 'S',

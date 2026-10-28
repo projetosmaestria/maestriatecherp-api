@@ -303,16 +303,41 @@ module.exports.update = async function(fornecedor) {
 	}
 }
 
+// Dados que pertencem só ao fornecedor: excluídos junto com o cadastro, na mesma transação
+// (contatos, anexos, cidades atendidas, colaboradores vinculados, prazos por UF e IDs nas integrações)
+const PRINCIPAL = '`' + process.env.DB_PREFIX + '_principal`';
+const DADOS_PROPRIOS = [
+    ['for_cont', 'FORNECEDOR'],
+    ['cidades_fornecedor', 'FORNECEDOR_ID'],
+    ['fornecedor_colaborador', 'FORNECEDOR_ID'],
+    ['fornecedor_marketplaces_ids', 'FORNECEDOR_ID'],
+    ['fornecedor_mercos_filial', 'FORNECEDOR_ID'],
+    ['fornecedor_mercos_ids', 'FORNECEDOR_ID'],
+    ['transportadora_mercos', 'FORNECEDOR_ID'],
+    ['transportadora_anymarket', 'FORNECEDOR_ID'],
+    ['transportadora_precode', 'FORNECEDOR_ID'],
+    ['fornecedor_transportad_tray_ids', 'FORNECEDOR_ID'],
+    ['fornecedor_anymarket_estados', 'FORNECEDOR_ID'],
+    ['fornecedor_lojaintegrada_estado', 'FORNECEDOR_ID'],
+    ['fornecedor_plug4market_estados', 'FORNECEDOR_ID'],
+    ['fornecedor_vtex_estados', 'FORNECEDOR_ID'],
+    [`${PRINCIPAL}.for_prazoporestado`, 'LIG_ID_FORNECEDOR'],
+    [`${PRINCIPAL}.anexos_fornecedor`, 'LIG_ID_FORNECEDOR'],
+]
+
+// Exclui os fornecedores (já conferidos sem uso pelo controller) e os dados próprios de cada um
 module.exports.delete = async function(ids) {
-	try{
-	    await Fornecedor.destroy({ where: { codigo: { [Op.in]: ids } }})
-            .then(result => {
-                return result
-            })
-            .catch(erro => {
-                throw erro
-            })
-	}catch(erro){
-		throw erro
-	}
+    const database = Fornecedor.sequelize
+    return database.transaction(async (transaction) => {
+        for (const [tabela, coluna] of DADOS_PROPRIOS) {
+            try {
+                await database.query(`DELETE FROM ${tabela} WHERE ${coluna} IN (:ids)`, { replacements: { ids }, transaction })
+            } catch (erro) {
+                // Tabela de módulo que o cliente não tem
+                const codigo = erro && erro.original ? erro.original.code : ''
+                if (!['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(codigo)) throw erro
+            }
+        }
+        return Fornecedor.destroy({ where: { codigo: { [Op.in]: ids } }, transaction })
+    })
 }

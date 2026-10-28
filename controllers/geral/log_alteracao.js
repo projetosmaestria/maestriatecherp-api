@@ -17,7 +17,7 @@ function comAlteracoes(linha) {
 }
 
 async function semPermissao(req, res) {
-	if (req.supervisor === 'S' || await helper.verificarPermissao(PERMISSAO_ACESSAR, req.userId)) return false;
+	if (await helper.verificarPermissao(PERMISSAO_ACESSAR, req.userId)) return false;
 	res.status(403).json({
 		message: 'Você não tem permissão para consultar o log de usuários.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; 065 - Monitoramento de usuários (LOG) &gt; Marcar Acessar</small>'
 	});
@@ -25,7 +25,9 @@ async function semPermissao(req, res) {
 }
 
 // Histórico de um registro (seção "Histórico de alterações" das telas de cadastro): ?tabela=&registro_id=
+// Segue a permissão do Log de usuário: quem não pode consultar o log não vê o histórico.
 async function historicoDoRegistro(req, res, tabela, registro) {
+	if (await semPermissao(req, res)) return;
 	const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
 	const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
 	const filtro = { tabela, registro };

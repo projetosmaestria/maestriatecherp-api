@@ -63,7 +63,7 @@ async function paraLog(codigo) {
 }
 
 async function montarDados(body, codigoAtual = null) {
-	const nome = String(body.nome || '').trim().toUpperCase();
+	const nome = String(body.nome || '').trim();
 	const regiao = Number(helper.verificarDecodificarPk(body.regiao_id)) || 0;
 	const vendedor = Number(helper.verificarDecodificarPk(body.vendedor_id)) || 0;
 	const problemas = [];
