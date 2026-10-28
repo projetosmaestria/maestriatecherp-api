@@ -37,6 +37,14 @@ router.get('/:id', verificarjwt, (req, res) => {
     contas_pagar.read(req, res);
 });
 
+/* PUT Aprovação do pagamento */
+router.put('/:id/aprovacao', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Aprova ({ "aprovado": true }) ou retira a aprovação ({ "aprovado": false }) do pagamento do título: grava LIBERADO_PAGAMENTO, APROVADOR_ID (usuário) e DATA_APROVACAO. Permissão 115.16 (Aprovar pagamento). Ver docs/faturamento_app_whatsapp.md.` */
+    contas_pagar.aprovacao(req, res);
+});
+
 /* PUT Contas Pagar */
 router.put('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */

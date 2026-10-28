@@ -49,3 +49,6 @@ Thumbs.db
 *.mov
 *.wmv
 
+
+# Fotos do faturamento gravadas na pasta padrão (sem CAMINHO_FOTOS_FATURAMENTO nem parametros.FOTOS)
+uploads/

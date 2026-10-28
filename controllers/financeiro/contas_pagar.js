@@ -9,6 +9,116 @@ const helper = require("../../utils/helper.util");
 const CentroCusto = require("../../models/financeiro/centro_custo.js");
 const Projeto = require("../../models/auxiliares/projeto.js");
 const Colaborador = require("../../models/vendas/colaborador.js");
+const Sequelize = require("sequelize");
+const db_financeiro = require("../../databases/sq_financeiro");
+const auditoria = require("../../utils/auditoria");
+const ContasPagarService = require("../../services/financeiro/contas_pagar");
+
+// Permissões do desktop: 115 - Pagamentos - Lançamentos (permissoes_funcoes)
+const PERMISSAO = {
+  consultar: "115.01",
+  novo: "115.02",
+  alterar: "115.03",
+  excluir: "115.04",
+  aprovar: "115.16",
+  verSemAprovacao: "115.23",
+};
+const CAMINHO_PERMISSAO = "Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Pagamentos &gt; Lançamentos/baixas &gt; 115 - Geral";
+
+function semPermissao(res, acao, funcao) {
+  return res.status(403).json({
+    message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar ${funcao}</small>`,
+  });
+}
+
+// Quem não tem 115.23 (Visualizar pagamento sem aprovação) só enxerga títulos aprovados, em qualquer tela
+async function veSemAprovacao(req) {
+  return helper.verificarPermissao(PERMISSAO.verSemAprovacao, req.userId);
+}
+
+// Rótulos do log de auditoria (mesmos nomes da tela de Pagamentos)
+const LOG = {
+  tabela: "ct_pagar",
+  entidade: "Conta a pagar",
+  rotulos: {
+    filial: "Empresa", documento: "Documento", fornecedor: "Fornecedor", comprador: "Comprador", valor: "Valor",
+    vencimento: "Vencimento", historico: "Histórico", centro_custo: "Plano financeiro", serie: "Série",
+    parcela: "Parcela", depart: "Centro de custo", valor_pago: "Valor pago", data_pagamento: "Data do pagamento",
+    data_lancamento: "Data de lançamento", desconto: "Desconto", juros: "Juros", tipo_pagamento: "Forma de pagamento",
+    id_projeto: "Projeto", competencia: "Competência", chave_mvto: "Faturamento", liberado_pagamento: "Pagamento aprovado",
+    perc_mult: "% multa", perc_juros: "% juros", parcial: "Parcial",
+  },
+  ignorar: ["agrup_destino", "id_atividade", "aprovador_id"],
+};
+
+// Campos que só a rota de aprovação grava
+const CAMPOS_APROVACAO = ["liberado_pagamento", "aprovador_id", "data_aprovacao", "LIBERADO_PAGAMENTO", "APROVADOR_ID", "DATA_APROVACAO"];
+
+function dataOuVazio(valor) {
+  const texto = String(valor || "").substring(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(texto) && texto > "1900-01-01" ? texto : "";
+}
+
+function textoHistorico(valor) {
+  if (!valor) return "";
+  if (Buffer.isBuffer(valor)) return valor.toString("utf8");
+  if (valor.type === "Buffer" && Array.isArray(valor.data)) return Buffer.from(valor.data).toString("utf8");
+  return String(valor);
+}
+
+/** Título como aparece no log (datas inválidas do desktop viram vazio, histórico em texto). */
+async function lerParaLog(codigo, transaction) {
+  const titulo = await ContasPagar.findOne({ where: { codigo }, raw: true, transaction });
+  if (!titulo) return null;
+  return {
+    ...titulo,
+    historico: textoHistorico(titulo.historico),
+    vencimento: dataOuVazio(titulo.vencimento),
+    data_pagamento: dataOuVazio(titulo.data_pagamento),
+    data_lancamento: dataOuVazio(titulo.data_lancamento),
+  };
+}
+
+function erroDeBanco(err) {
+  const msg = String((err && (err.parent && err.parent.sqlMessage)) || (err && err.message) || "");
+  if (/foreign key constraint fails/i.test(msg)) {
+    if (/FORNECEDOR/i.test(msg)) return "Fornecedor não encontrado.";
+    if (/FILIAL/i.test(msg)) return "Empresa não encontrada.";
+    if (/MOEDA/i.test(msg)) return "Moeda não encontrada.";
+    return "Algum código informado não existe no cadastro de origem.";
+  }
+  if (err && err.name === "SequelizeValidationError") return err.errors.map((e) => e.message).join("; ");
+  if (/Incorrect (date|decimal|integer)|Data truncated|Out of range/i.test(msg)) return "Valor inválido em algum campo (data, valor ou código).";
+  return null;
+}
+
+/** Validação do título (422 com a lista completa). Na alteração só confere o que veio no corpo. */
+async function validar(dados, inclusao) {
+  const erros = [];
+  const veio = (c) => inclusao || dados[c] !== undefined;
+  if (veio("filial")) {
+    const filial = Number(dados.filial) || 0;
+    if (!filial) erros.push("Informe a empresa.");
+    else if (!(await Filial.findOne({ where: { codigo: filial }, attributes: ["codigo"] }))) erros.push(`Empresa ${filial} não encontrada.`);
+  }
+  if (veio("fornecedor")) {
+    const fornecedor = Number(dados.fornecedor) || 0;
+    if (!fornecedor) erros.push("Informe o fornecedor.");
+    else if (!(await Fornecedor.findOne({ where: { codigo: fornecedor }, attributes: ["codigo"] }))) erros.push(`Fornecedor ${fornecedor} não encontrado.`);
+  }
+  if (veio("valor") && !(parseFloat(dados.valor) > 0)) erros.push("Informe o valor (maior que zero).");
+  if (veio("vencimento") && !dataOuVazio(dados.vencimento)) erros.push("Informe o vencimento.");
+  return erros;
+}
+
+function respostaValidacao(res, erros) {
+  return res.status(422).json({ message: `Corrija os campos:<br>- ${erros.join("<br>- ")}`, erros });
+}
+
+async function completarTitulos(lista) {
+  const extras = await ContasPagarService.complementos(lista.map((t) => t.codigo));
+  return lista.map((t) => ({ ...t, ...(extras.get(Number(t.codigo)) || {}) }));
+}
 
 module.exports.index = async function (req, res) {
   try {
@@ -25,88 +135,54 @@ module.exports.index = async function (req, res) {
       if (req_ordem[0].ordem) ordem = req_ordem[0].ordem;
     }
 
-    const where = {};
+    // Condições combinadas com AND (cada filtro entra como um item)
+    const condicoes = [];
+    const where = { [Op.and]: condicoes };
+    const SEM_PAGAMENTO = { [Op.or]: [
+        { data_pagamento: '0000-00-00' },
+        { data_pagamento: '' },
+        { data_pagamento: null },
+        { data_pagamento: '1899-12-30' },
+        { data_pagamento: { [Op.lte]: '1900-01-01' } }
+    ] };
 
     // FILTRO DE SITUAÇÃO
     if (req.query.situacao && req.query.situacao !== "") {
         const situacao = req.query.situacao;
         
+        const DATA_VALIDA = (campo) => ({ [campo]: {
+            [Op.and]: [
+                { [Op.ne]: '0000-00-00' },
+                { [Op.ne]: '1899-12-30' },
+                { [Op.ne]: '' },
+                { [Op.ne]: null },
+                { [Op.gt]: '1900-01-01' }
+            ]
+        } });
+
         switch(situacao) {
             case 'pendentes':
-                // Filtra registros sem data de pagamento válida
-                where[Op.or] = [
-                    { data_pagamento: '0000-00-00' },
-                    { data_pagamento: '' },
-                    { data_pagamento: null },
-                    { data_pagamento: '1899-12-30' },
-                    { data_pagamento: { [Op.lte]: '1900-01-01' } }
-                ];
+                condicoes.push(SEM_PAGAMENTO);
                 break;
-                
             case 'recebidos':
-                // Filtra registros com data de pagamento válida posterior a 1900-01-01
-                where.data_pagamento = {
-                    [Op.and]: [
-                        { [Op.ne]: '0000-00-00' },
-                        { [Op.ne]: '1899-12-30' },
-                        { [Op.ne]: '' },
-                        { [Op.ne]: null },
-                        { [Op.gt]: '1900-01-01' }
-                    ]
-                };
+            case 'pagos':
+                condicoes.push(DATA_VALIDA('data_pagamento'));
                 break;
-                
             case 'caucao':
-                // Filtra por data de caução válida
-                where.caucao = {
-                    [Op.and]: [
-                        { [Op.ne]: '0000-00-00' },
-                        { [Op.ne]: '1899-12-30' },
-                        { [Op.ne]: '' },
-                        { [Op.ne]: null },
-                        { [Op.gt]: '1900-01-01' }
-                    ]
-                };
+                condicoes.push(DATA_VALIDA('caucao'));
                 break;
-                
             case 'cartorio':
-                // Filtra por data de cartório válida
-                where.cartorio = {
-                    [Op.and]: [
-                        { [Op.ne]: '0000-00-00' },
-                        { [Op.ne]: '1899-12-30' },
-                        { [Op.ne]: '' },
-                        { [Op.ne]: null },
-                        { [Op.gt]: '1900-01-01' }
-                    ]
-                };
+                condicoes.push(DATA_VALIDA('cartorio'));
                 break;
-                
             case 'todos':
-                // IMPORTANTE: Quando selecionar "Todos", NÃO aplica filtro de data_pagamento
-                // Isso trará tanto pendentes quanto recebidos
-                // Não adiciona nada ao WHERE para data_pagamento
+                // "Todos": não filtra pela data de pagamento (pendentes e pagos)
                 break;
-                
             default:
-                // Se não for especificado, usa filtro padrão de pendentes
-                where[Op.or] = [
-                    { data_pagamento: '0000-00-00' },
-                    { data_pagamento: '' },
-                    { data_pagamento: null },
-                    { data_pagamento: '1899-12-30' },
-                    { data_pagamento: { [Op.lte]: '1900-01-01' } }
-                ];
+                condicoes.push(SEM_PAGAMENTO);
         }
     } else {
         // FILTRO PADRÃO: traz apenas pendentes quando não há filtro de situação
-        where[Op.or] = [
-            { data_pagamento: '0000-00-00' },
-            { data_pagamento: '' },
-            { data_pagamento: null },
-            { data_pagamento: '1899-12-30' },
-            { data_pagamento: { [Op.lte]: '1900-01-01' } }
-        ];
+        condicoes.push(SEM_PAGAMENTO);
     }
 
     // FILTRO DE DATA INICIAL E FINAL (por tipo de data)
@@ -118,18 +194,19 @@ module.exports.index = async function (req, res) {
             campoData = "data_pagamento";
         }
         
-        where[campoData] = {};
+        const intervalo = {};
         if (req.query.data_inicial && req.query.data_inicial !== "") {
-            where[campoData][Op.gte] = req.query.data_inicial;
+            intervalo[Op.gte] = req.query.data_inicial;
         }
         if (req.query.data_final && req.query.data_final !== "") {
-            where[campoData][Op.lte] = req.query.data_final;
+            intervalo[Op.lte] = req.query.data_final;
         }
+        condicoes.push({ [campoData]: intervalo });
     }
     
     // OUTROS FILTROS EXISTENTES
     if (req.query.filial && req.query.filial !== "") {
-        where.filial = req.query.filial;
+        condicoes.push({ filial: req.query.filial });
     } else if (req.supervisor === 'N') {
         const UsuarioFilial = require("../../models/vendas/usuario_filial");
         const filiaisPermitidas = await UsuarioFilial.findAll({
@@ -137,16 +214,34 @@ module.exports.index = async function (req, res) {
             attributes: ['id_filial']
         });
         const idsFiliais = filiaisPermitidas.map(f => f.id_filial);
-        where.filial = { [Op.in]: idsFiliais.length > 0 ? idsFiliais : [-1] };
+        condicoes.push({ filial: { [Op.in]: idsFiliais.length > 0 ? idsFiliais : [-1] } });
     }
     if (req.query.projeto && req.query.projeto !== "") {
-        where.id_projeto = req.query.projeto;
+        condicoes.push({ id_projeto: req.query.projeto });
     }
     if (req.query.id_atividade && req.query.id_atividade !== "") {
-        where.id_atividade = req.query.id_atividade;
+        condicoes.push({ id_atividade: req.query.id_atividade });
     }
     if (req.query.agrup_destino && req.query.agrup_destino !== "") {
-        where.agrup_destino = req.query.agrup_destino;
+        condicoes.push({ agrup_destino: req.query.agrup_destino });
+    }
+    if (req.query.fornecedor && req.query.fornecedor !== "") {
+        condicoes.push({ fornecedor: helper.verificarDecodificarPk(req.query.fornecedor) });
+    }
+    if (req.query.chave_mvto && req.query.chave_mvto !== "") {
+        condicoes.push({ chave_mvto: helper.verificarDecodificarPk(req.query.chave_mvto) });
+    }
+    // Aprovação do pagamento; sem 115.23 só os aprovados
+    if (req.query.aprovado === "S" || req.query.aprovado === "N") {
+        condicoes.push({ liberado_pagamento: req.query.aprovado });
+    }
+    if (!(await veSemAprovacao(req))) {
+        condicoes.push({ liberado_pagamento: "S" });
+    }
+    // Planos financeiros que não entram no resultado (transferências) ficam de fora, filtrados no banco
+    // para o total e a paginação baterem com a lista
+    if (req.query.incluir_transferencias !== "S") {
+        condicoes.push(Sequelize.literal(`CENTRO_CUSTO NOT IN (SELECT CODIGO FROM ${process.env.DB_PREFIX}_principal.plano_financeiro WHERE TOTAL_RESULT <> 'S')`));
     }
 
     if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
@@ -154,11 +249,13 @@ module.exports.index = async function (req, res) {
       if (
         ['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))
       ) {
-        where.codigo = helper.verificarDecodificarPk(
+        condicoes.push({ codigo: helper.verificarDecodificarPk(
           txt.substring(0, txt.length - 1)
-        );
+        ) });
       } else {
-        Object.assign(where, helper.buscaTexto(txt, ["nome"]));
+        // Documento ou nome/razão social do fornecedor
+        const termo = db_financeiro.escape(`%${txt}%`);
+        condicoes.push(Sequelize.literal(`(DOCUMENTO LIKE ${termo} OR FORNECEDOR IN (SELECT CODIGO FROM ${process.env.DB_PREFIX}_publico.cad_forn WHERE RAZAO_SOCIAL LIKE ${termo} OR NOME_FANTASIA LIKE ${termo}))`));
       }
     }
 
@@ -173,26 +270,6 @@ module.exports.index = async function (req, res) {
     }
 
     let contas_pagar = await ContasPagar.findAll(queryOptions);
-
-    // Filtrar por centro_custo.total_result = 'S', se incluir_transferencias estiver ativo irá desconsiderar total_result
-    if (req.query.incluir_transferencias !== "S") {
-      const contasFiltradas = [];
-      for (const conta of contas_pagar) {
-        if (conta.centro_custo) {
-          const plano = await PlanoFinanceiro.findOne({
-            where: { codigo: conta.centro_custo },
-          });
-          // Incluir apenas se total_result for 'S' ou se não houver plano associado
-          if (!plano || plano.total_result === "S") {
-            contasFiltradas.push(conta);
-          }
-        } else {
-          // Incluir contas sem centro_custo definido
-          contasFiltradas.push(conta);
-        }
-      }
-      contas_pagar = contasFiltradas;
-    }
 
     if (contas_pagar.length > 0) {
       // Coletar todos os códigos únicos necessários para associações
@@ -256,7 +333,7 @@ module.exports.index = async function (req, res) {
 
       res.json({
         total: contas_pagar_count,
-        data: contasCompleta,
+        data: await completarTitulos(contasCompleta),
       });
     } else {
       res.json({
@@ -272,6 +349,8 @@ module.exports.index = async function (req, res) {
 
 module.exports.read = async function (req, res) {
   try {
+    // Resposta da aprovação (115.16) reaproveita esta leitura sem exigir 115.01
+    if (!req._respostaAprovacao && !(await helper.verificarPermissao(PERMISSAO.consultar, req.userId))) return semPermissao(res, "consultar contas a pagar", "Consultar (115.01)");
     const contas_pagar = await ContasPagar.findOne({
       where: { codigo: helper.verificarDecodificarPk(req.params.id) },
     });
@@ -280,6 +359,10 @@ module.exports.read = async function (req, res) {
       return res
         .status(404)
         .json({ message: "Contas a Pagar não encontrado." });
+    }
+
+    if (!req._respostaAprovacao && contas_pagar.liberado_pagamento !== "S" && !(await veSemAprovacao(req))) {
+      return semPermissao(res, "visualizar pagamentos sem aprovação", "Visualizar pagamento sem aprovação (115.23)");
     }
 
     // Converter o histórico de Buffer para string
@@ -345,7 +428,8 @@ module.exports.read = async function (req, res) {
       id_projeto: id_projeto ? id_projeto.toJSON() : null,
     };
 
-    res.json(contas_pagarCompleto);
+    const [completo] = await completarTitulos([contas_pagarCompleto]);
+    res.json(completo);
   } catch (error) {
     console.error("Erro ao buscar Contas Pagar:", error);
     res.status(500).json({ error: "Erro interno no servidor" });
@@ -353,87 +437,165 @@ module.exports.read = async function (req, res) {
 };
 
 module.exports.create = async function (req, res) {
-  let data_cadastro = new Date();
-  req.body.data_cadastro = data_cadastro.toISOString().split("T")[0];
+  try {
+    if (!(await helper.verificarPermissao(PERMISSAO.novo, req.userId))) return semPermissao(res, "incluir contas a pagar", "Novo (115.02)");
 
-  // Remover data_pagamento se for null, vazio ou '0000-00-00'
-  if (req.body.data_pagamento === null || 
-      req.body.data_pagamento === '' || 
-      req.body.data_pagamento === '0000-00-00' ||
-      req.body.data_pagamento === undefined) {
-    delete req.body.data_pagamento;
+    const dados = { ...req.body };
+    delete dados.codigo;
+    CAMPOS_APROVACAO.forEach((c) => delete dados[c]);
+    dados.data_cadastro = new Date().toISOString().split("T")[0];
+
+    // Remover data_pagamento se for null, vazio ou '0000-00-00'
+    if (dados.data_pagamento === null || dados.data_pagamento === '' || dados.data_pagamento === '0000-00-00' || dados.data_pagamento === undefined) {
+      delete dados.data_pagamento;
+    }
+    if (dados.id_projeto === "") { dados.id_projeto = null; }
+    // Colunas NOT NULL com padrão no banco: o model exige o valor (default não é aplicado pelo Sequelize)
+    const hoje = new Date().toISOString().split("T")[0];
+    const padroes = { parcial: "N", desconto: 0, juros: 0, chave_mvto: 0, depart: 0, serie: 0, comprador: 0, centro_custo: 0,
+      tipo_pagamento: 0, parcela: 1, documento: "", data_lancamento: hoje, competencia: `${hoje.substring(5, 7)}/${hoje.substring(0, 4)}` };
+    Object.entries(padroes).forEach(([campo, valor]) => {
+      if (dados[campo] === undefined || dados[campo] === null || dados[campo] === "") dados[campo] = valor;
+    });
+
+    const erros = await validar(dados, true);
+    if (erros.length) return respostaValidacao(res, erros);
+
+    const contas_pagar = await ContasPagar.create(dados);
+    await auditoria.registrar(req, { ...LOG, registroId: contas_pagar.codigo, acao: "I", depois: await lerParaLog(contas_pagar.codigo), descricao: `doc. ${contas_pagar.documento || ""}`.trim() });
+    res.json(contas_pagar);
+  } catch (err) {
+    const motivo = erroDeBanco(err);
+    if (motivo) return respostaValidacao(res, [motivo]);
+    console.error("Erro ao incluir Contas Pagar:", err);
+    res.status(500).json({ message: "Erro ao incluir a conta a pagar." });
   }
-
-  if (req.body.id_projeto === "") { req.body.id_projeto = null; }
-  if (req.body.depart === "") { req.body.depart = null; }
-
-  const contas_pagar = await ContasPagar.create(req.body);
-  res.json(contas_pagar);
 };
 
 module.exports.update = async function (req, res) {
   const id = req.params.id;
+  try {
+    if (!(await helper.verificarPermissao(PERMISSAO.alterar, req.userId))) return semPermissao(res, "alterar contas a pagar", "Alterar (115.03)");
 
-  const foundItem = await ContasPagar.findOne({
-    where: { codigo: helper.verificarDecodificarPk(id) },
-  });
-  if (!foundItem) {
-    res.send({
-      message: `Contas Pagar ${id} não encontrado.`,
-    });
+    const codigo = helper.verificarDecodificarPk(id);
+    const foundItem = await ContasPagar.findOne({ where: { codigo } });
+    if (!foundItem) {
+      return res.status(404).json({ message: `Contas Pagar ${id} não encontrado.` });
+    }
+
+    const dados = { ...req.body };
+    delete dados.codigo;
+    CAMPOS_APROVACAO.forEach((c) => delete dados[c]);
+    // Título gerado por faturamento continua vinculado à nota (CHAVE_MVTO não é alterado pela tela)
+    if (Number(foundItem.chave_mvto) > 0 || dados.chave_mvto === undefined || dados.chave_mvto === null || dados.chave_mvto === "") {
+      delete dados.chave_mvto;
+    }
+
+    if (dados.valor_pago === 0 || dados.valor_pago === null) {
+      dados.valor_pago = 0;
+    }
+    if (dados.id_projeto === "") { dados.id_projeto = null; }
+    if (dados.depart === "") { dados.depart = null; }
+
+    const erros = await validar(dados, false);
+    if (erros.length) return respostaValidacao(res, erros);
+
+    const antes = await lerParaLog(codigo);
+    await foundItem.update(dados);
+    await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: "A", antes, depois: await lerParaLog(codigo), descricao: `doc. ${foundItem.documento || ""}`.trim() });
+    res.send({ message: `Contas Pagar ${id} atualizado.` });
+  } catch (err) {
+    const motivo = erroDeBanco(err);
+    if (motivo) return respostaValidacao(res, [motivo]);
+    console.error("Erro detalhado na atualização:", err);
+    res.status(500).send({ message: "Erro na atualização do Contas Pagar " + id });
   }
-
-  if (req.body.valor_pago === 0 || req.body.valor_pago === null) {
-    req.body.valor_pago = 0;
-  }
-
-  if (req.body.id_projeto === "") { req.body.id_projeto = null; }
-  if (req.body.depart === "") { req.body.depart = null; }
-
-  await foundItem
-    .update(req.body)
-    .then((num) => {
-      if (num) {
-        res.send({
-          message: `Contas Pagar ${id} atualizado.`,
-        });
-      } else {
-        res.send({
-          message: `Contas Pagar ${id} não foi encontrado ou algum dado não pôde ser alterado!`,
-        });
-      }
-    })
-    .catch((err) => {
-      console.error("Erro detalhado na atualização:", err);
-      res.status(500).send({
-        message: "Erro na atualização do Contas Pagar " + id,
-        error: err.message // Adicionando a mensagem de erro para debug
-      });
-    });
 };
 
+// Exclusão tudo ou nada: se algum título não puder ser excluído, nenhum é
 module.exports.delete = async function (req, res) {
   const id = req.params.id;
-  var list_ids = [];
+  try {
+    if (!(await helper.verificarPermissao(PERMISSAO.excluir, req.userId))) return semPermissao(res, "excluir contas a pagar", "Excluir (115.04)");
 
-  id.split(",").forEach(function (value) {
-    list_ids.push(helper.verificarDecodificarPk(value));
-  });
-  await ContasPagar.destroy({ where: { codigo: { [Op.in]: list_ids } } })
-    .then((num) => {
-      if (num > 0) {
-        res.send({
-          message: `Contas Pagar(s) ${id} removido(s).`,
-        });
-      } else {
-        res.send({
-          message: `Contas Pagar(s) ${id} não encontrado(s)!`,
-        });
+    const list_ids = [...new Set(String(id).split(",").map((v) => Number(helper.verificarDecodificarPk(v.trim()))).filter((v) => v > 0))];
+    if (!list_ids.length) return res.status(422).json({ message: "Informe os títulos a excluir." });
+
+    const titulos = await ContasPagar.findAll({ where: { codigo: { [Op.in]: list_ids } }, raw: true });
+    const faltando = list_ids.filter((c) => !titulos.some((t) => Number(t.codigo) === c));
+    if (faltando.length) return res.status(404).json({ message: `Título(s) não encontrado(s): ${faltando.join(", ")}. Nada foi excluído.` });
+
+    const comLancamento = await db_financeiro.query(
+      `SELECT DISTINCT CT_PAGAR_RECEB AS codigo FROM ${process.env.DB_PREFIX}_financeiro.contas_mvtos WHERE PAGAR_RECEB = 'P' AND CT_PAGAR_RECEB IN (:lista)`,
+      { type: Sequelize.QueryTypes.SELECT, replacements: { lista: list_ids } }
+    );
+    const extras = await ContasPagarService.complementos(list_ids);
+    const bloqueados = [];
+    for (const t of titulos) {
+      const motivos = [];
+      if (ContasPagarService.baixado(t)) motivos.push("está baixado");
+      if (comLancamento.some((l) => Number(l.codigo) === Number(t.codigo))) motivos.push("tem lançamento em conta");
+      if (Number(t.chave_mvto) > 0) {
+        const nf = (extras.get(Number(t.codigo)) || {}).numero_nf;
+        motivos.push(`foi gerado pelo faturamento ${nf ? `nº ${nf}` : t.chave_mvto} (exclua ou altere pelo faturamento)`);
       }
-    })
-    .catch((err) => {
-      res.status(500).send({
-        message: "Erro na remo��o do(s) Contas Pagar(s) " + id,
+      if (motivos.length) bloqueados.push({ codigo: t.codigo, documento: t.documento, motivo: motivos.join("; ") });
+    }
+    if (bloqueados.length) {
+      return res.status(409).json({
+        message: `Nenhum título foi excluído. Não podem ser excluídos:<br>${bloqueados.map((b) => `- ${b.codigo} (doc. ${b.documento}): ${b.motivo}`).join("<br>")}`,
+        bloqueados,
       });
+    }
+
+    const antes = new Map();
+    for (const c of list_ids) antes.set(c, await lerParaLog(c));
+    await db_financeiro.transaction(async (transaction) => {
+      const excluidos = await ContasPagar.destroy({ where: { codigo: { [Op.in]: list_ids } }, transaction });
+      if (excluidos !== list_ids.length) throw new Error("A quantidade excluída não confere; nada foi excluído.");
     });
+    for (const c of list_ids) {
+      const registro = antes.get(c);
+      await auditoria.registrar(req, { ...LOG, registroId: c, acao: "E", antes: registro, descricao: `doc. ${(registro && registro.documento) || ""}`.trim() });
+    }
+    res.send({ message: `Contas Pagar(s) ${list_ids.join(", ")} removido(s).`, excluidos: list_ids });
+  } catch (err) {
+    const msg = String((err && err.parent && err.parent.sqlMessage) || (err && err.message) || "");
+    if (/foreign key constraint fails/i.test(msg)) {
+      return res.status(409).json({ message: "Nenhum título foi excluído: algum deles ainda é usado em outra tabela do sistema." });
+    }
+    console.error("Erro ao excluir Contas Pagar:", err);
+    res.status(500).send({ message: "Erro na remoção do(s) Contas Pagar(s) " + id + ". Nada foi excluído." });
+  }
+};
+
+// PUT /contas_pagar/:id/aprovacao { aprovado: true|false } — 115.16 Aprovar pagamento
+module.exports.aprovacao = async function (req, res) {
+  try {
+    if (!(await helper.verificarPermissao(PERMISSAO.aprovar, req.userId))) return semPermissao(res, "aprovar pagamentos", "Aprovar pagamento (115.16)");
+    const aprovado = req.body ? req.body.aprovado : undefined;
+    const valor = aprovado === true || aprovado === "true" || aprovado === "S" ? true : (aprovado === false || aprovado === "false" || aprovado === "N" ? false : null);
+    if (valor === null) return respostaValidacao(res, ["Informe aprovado: true ou false."]);
+
+    const codigo = Number(helper.verificarDecodificarPk(req.params.id));
+    const antes = await lerParaLog(codigo);
+    if (!antes) return res.status(404).json({ message: `Título ${req.params.id} não encontrado.` });
+    if (!valor && ContasPagarService.baixado(antes)) {
+      return res.status(409).json({ message: "O título já está baixado; a aprovação não pode ser retirada." });
+    }
+
+    if ((antes.liberado_pagamento === "S") !== valor) {
+      await ContasPagarService.aprovar({ codigos: [codigo], aprovado: valor, usuarioId: req.userId });
+      const depois = await lerParaLog(codigo);
+      await auditoria.registrar(req, {
+        ...LOG, registroId: codigo, acao: "A", antes, depois,
+        descricao: `doc. ${antes.documento || ""} - ${valor ? "pagamento aprovado" : "aprovação retirada"}`,
+      });
+    }
+    req._respostaAprovacao = true;
+    return module.exports.read(req, res);
+  } catch (err) {
+    console.error("Erro ao aprovar Contas Pagar:", err);
+    res.status(500).json({ message: "Erro ao gravar a aprovação do pagamento." });
+  }
 };

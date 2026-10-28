@@ -2,8 +2,41 @@ const EmpresaParametros = require('../../models/parametro/empresa_parametros');
 const EmpresaParamStatusSeparacao = require('../../models/parametro/empresa_param_status_separacao');
 const Status = require('../../models/vendas/status');
 const helper = require('../../utils/helper.util');
+const crypto = require('crypto');
+const WhatsappAprovacao = require('../financeiro/whatsapp_aprovacao');
+const helena = require('../integracao/helena');
 
-module.exports.obterPorEmpresa = async function (empresaId) {
+const TAMANHO_MAX_MENSAGEM = 2000;
+
+function novaChave() {
+    return crypto.randomBytes(24).toString('hex');
+}
+
+/** Campos do WhatsApp (faturamento de entrada pelo app) acrescentados à resposta do GET. */
+async function dadosWhatsapp(idEmpresa, params, baseUrl) {
+    let chave = params ? params.whatsapp_webhook_chave : null;
+    // A chave do webhook é criada na primeira consulta e fica gravada
+    if (!chave) {
+        chave = novaChave();
+        if (params) {
+            await params.update({ whatsapp_webhook_chave: chave });
+        } else {
+            await EmpresaParametros.create({ empresa_id: idEmpresa, whatsapp_webhook_chave: chave, data_cadastro: new Date(), data_alteracao: new Date() });
+        }
+    }
+    const mensagem = params && params.mensagem_whatsapp_faturamento && String(params.mensagem_whatsapp_faturamento).trim()
+        ? params.mensagem_whatsapp_faturamento : WhatsappAprovacao.MENSAGEM_PADRAO;
+    return {
+        whatsapp_faturamento_entrada: params && params.whatsapp_faturamento_entrada === 'S' ? 'S' : 'N',
+        mensagem_whatsapp_faturamento: mensagem,
+        mensagem_whatsapp_padrao: WhatsappAprovacao.MENSAGEM_PADRAO,
+        marcadores_mensagem: WhatsappAprovacao.MARCADORES,
+        whatsapp_webhook_url: `${String(baseUrl || '').replace(/\/+$/, '')}/whatsapp/helena/webhook/${chave}`,
+        helena: await helena.situacao(idEmpresa),
+    };
+}
+
+module.exports.obterPorEmpresa = async function (empresaId, baseUrl) {
     try {
         const idEmpresa = parseInt(helper.verificarDecodificarPk(empresaId), 10);
         if (isNaN(idEmpresa) || idEmpresa <= 0) {
@@ -33,8 +66,13 @@ module.exports.obterPorEmpresa = async function (empresaId) {
             }));
         }
 
+        const whatsapp = await dadosWhatsapp(idEmpresa, params, baseUrl);
+        // O registro pode ter sido criado agora (chave do webhook)
+        if (!params) params = await EmpresaParametros.findOne({ where: { empresa_id: idEmpresa } });
+
         if (!params) {
             return {
+                ...whatsapp,
                 id: 0,
                 empresa_id: idEmpresa,
                 separacao_cegas: 'N',
@@ -49,8 +87,10 @@ module.exports.obterPorEmpresa = async function (empresaId) {
 
         const resultado = {
             ...params.dataValues,
+            ...whatsapp,
             status_separacao: listaStatusDetalhes
         };
+        delete resultado.whatsapp_webhook_chave;
 
         return resultado;
     } catch (erro) {
@@ -59,7 +99,7 @@ module.exports.obterPorEmpresa = async function (empresaId) {
     }
 };
 
-module.exports.salvar = async function (dados) {
+module.exports.salvar = async function (dados, baseUrl) {
     try {
         const idEmpresa = parseInt(helper.verificarDecodificarPk(dados.empresa_id), 10);
         if (isNaN(idEmpresa) || idEmpresa <= 0) {
@@ -92,6 +132,30 @@ module.exports.salvar = async function (dados) {
             status_finalizar_separacao: statusFinalizar,
             data_alteracao: new Date()
         };
+
+        // Campos não enviados mantêm o valor atual (a aba do WhatsApp pode gravar só os campos dela)
+        if (params) {
+            ['separacao_cegas', 'permitir_encerrar_pendente', 'habilitar_separacao_caixa', 'nomenclatura_caixa',
+                'status_iniciar_separacao', 'status_finalizar_separacao'].forEach((campo) => {
+                if (dados[campo] === undefined) dadosSalvar[campo] = params[campo];
+            });
+        }
+
+        // WhatsApp no faturamento de entrada do app: campos não enviados mantêm o valor atual
+        if (dados.whatsapp_faturamento_entrada !== undefined) {
+            const marcado = dados.whatsapp_faturamento_entrada;
+            dadosSalvar.whatsapp_faturamento_entrada = (marcado === 'S' || marcado === true || marcado === 1 || marcado === '1' || marcado === 'true') ? 'S' : 'N';
+        }
+        if (dados.mensagem_whatsapp_faturamento !== undefined) {
+            const texto = String(dados.mensagem_whatsapp_faturamento ?? '').replace(/\r\n/g, '\n');
+            if (texto.length > TAMANHO_MAX_MENSAGEM) {
+                const erro = new Error(`A mensagem do WhatsApp pode ter até ${TAMANHO_MAX_MENSAGEM} caracteres.`);
+                erro.status = 422;
+                throw erro;
+            }
+            // Texto igual ao padrão é gravado vazio: segue o padrão se ele mudar
+            dadosSalvar.mensagem_whatsapp_faturamento = (!texto.trim() || texto.trim() === WhatsappAprovacao.MENSAGEM_PADRAO.trim()) ? null : texto;
+        }
 
         if (params) {
             await params.update(dadosSalvar);
@@ -131,7 +195,7 @@ module.exports.salvar = async function (dados) {
             }
         }
 
-        const retornoCompleto = await module.exports.obterPorEmpresa(idEmpresa);
+        const retornoCompleto = await module.exports.obterPorEmpresa(idEmpresa, baseUrl);
 
         return {
             success: true,
@@ -142,4 +206,24 @@ module.exports.salvar = async function (dados) {
         console.error("Erro ao salvar parâmetros da empresa:", erro);
         throw erro;
     }
+};
+
+
+/** Gera uma nova chave do webhook do Helena (a anterior deixa de funcionar). */
+module.exports.novaChaveWebhook = async function (empresaId, baseUrl) {
+    const idEmpresa = parseInt(helper.verificarDecodificarPk(empresaId), 10);
+    if (isNaN(idEmpresa) || idEmpresa <= 0) {
+        throw new Error("Identificador da empresa inválido.");
+    }
+    const params = await EmpresaParametros.findOne({ where: { empresa_id: idEmpresa } });
+    if (params) {
+        await params.update({ whatsapp_webhook_chave: novaChave() });
+    } else {
+        await EmpresaParametros.create({ empresa_id: idEmpresa, whatsapp_webhook_chave: novaChave(), data_cadastro: new Date(), data_alteracao: new Date() });
+    }
+    return module.exports.obterPorEmpresa(idEmpresa, baseUrl);
+};
+
+module.exports.previaMensagem = function (mensagem) {
+    return { texto: WhatsappAprovacao.previa(mensagem) };
 };

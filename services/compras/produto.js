@@ -167,7 +167,8 @@ module.exports.list = async function(params) {
                     orConditions.push({ [campo]: { [Op.like]: `%${t}%` } });
                 });
                 if (marcaIds.length > 0) {
-                    orConditions.push({ marca_id: { [Op.in]: marcaIds } });
+                    // Coluna real (MARCA): com o where em lista o Sequelize 5 não traduz o atributo marca_id
+                    orConditions.push({ MARCA: { [Op.in]: marcaIds } });
                 }
                 where.push({ [Op.or]: orConditions });
             });

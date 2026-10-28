@@ -1038,8 +1038,16 @@ function moeda(valor) {
 
 // Auditoria (xlog.log_alteracao): rótulos como aparecem nas telas
 const LOG_TITULO = {
-    rotulos: { data_pgto: 'Data do pagamento', valor_pago: 'Valor pago' },
+    rotulos: { data_pgto: 'Data do pagamento', valor_pago: 'Valor pago', desconto: 'Desconto', juros: 'Juros', valor_multa: 'Multa' },
 };
+
+// Ajuste de juros/desconto/multa feito na tela da conciliação ("Ajustar"): valores não negativos com 2 casas
+function normalizarAjuste(ajuste) {
+    if (!ajuste || typeof ajuste !== 'object') return null;
+    const valor = (v) => Math.max(0, Math.round((parseFloat(v) || 0) * 100) / 100);
+    const normal = { desconto: valor(ajuste.desconto), juros: valor(ajuste.juros), multa: valor(ajuste.multa) };
+    return (normal.desconto || normal.juros || normal.multa) ? normal : null;
+}
 const LOG_MV_CONTA = {
     tabela: 'mv_conta',
     entidade: 'Lançamento de conta',
@@ -1068,6 +1076,7 @@ async function situacaoTitulo(titleId, tipoTitulo, schemas) {
     const tabelaTitulo = isReceber ? `${schemas.financeiro}.ct_receb` : `${schemas.financeiro}.ct_pagar`;
     const [doc] = await db_financeiro.query(`
         SELECT CODIGO, DOCUMENTO, VALOR, VALOR_PAGO, DATE_FORMAT(DATA_PGTO, '%Y-%m-%d') AS DATA_PGTO,
+               DESCONTO, JUROS, VALOR_MULTA,
                CENTRO_CUSTO, DEPART, ID_PROJETO, ID_ATIVIDADE, COMPETENCIA, CONVERT(HISTORICO USING utf8) AS HISTORICO
           FROM ${tabelaTitulo}
          WHERE CODIGO = :titleId
@@ -1114,9 +1123,11 @@ async function conciliarEBaixarTitulo({
     contaId,
     historicoExtrato,
     schemas,
-    req
+    req,
+    ajuste
 }) {
     if (!titleId) return null;
+    const ajusteTitulo = normalizarAjuste(ajuste);
     const { isReceber, pagarReceb } = tipoDoTitulo(tipoTitulo);
     const dataFmt = (dataConciliacao && dataConciliacao.length === 10) ? dataConciliacao : new Date().toISOString().substring(0, 10);
     const dataMvtoFmt = (dataMvto && dataMvto.length === 10) ? dataMvto : dataFmt;
@@ -1233,25 +1244,32 @@ async function conciliarEBaixarTitulo({
             ? Math.abs(parseFloat(valorExtrato))
             : Math.abs(parseFloat(doc.VALOR) || 0);
 
+        // Juros/desconto/multa do ajuste da conciliação também ficam no título (antes só o valor pago era gravado)
         await db_financeiro.query(`
             UPDATE ${tabelaTitulo}
             SET DATA_PGTO = :dataPgto,
                 VALOR_PAGO = :valorPago
+                ${ajusteTitulo ? ', DESCONTO = :desconto, JUROS = :juros, VALOR_MULTA = :multa' : ''}
             WHERE CODIGO = :titleId
         `, {
             type: QueryTypes.UPDATE,
             replacements: {
                 titleId,
                 dataPgto: dataMvtoFmt,
-                valorPago: valorAtualizar.toFixed(2)
+                valorPago: valorAtualizar.toFixed(2),
+                desconto: ajusteTitulo ? ajusteTitulo.desconto.toFixed(2) : 0,
+                juros: ajusteTitulo ? ajusteTitulo.juros.toFixed(2) : 0,
+                multa: ajusteTitulo ? ajusteTitulo.multa.toFixed(2) : 0,
             }
         });
 
         if (req) {
+            const ajusteAntes = ajusteTitulo ? { desconto: doc.DESCONTO, juros: doc.JUROS, valor_multa: doc.VALOR_MULTA } : {};
+            const ajusteDepois = ajusteTitulo ? { desconto: ajusteTitulo.desconto.toFixed(2), juros: ajusteTitulo.juros.toFixed(2), valor_multa: ajusteTitulo.multa.toFixed(2) } : {};
             await auditoria.registrar(req, {
                 ...logTitulo, registroId: titleId, acao: 'A',
-                antes: { data_pgto: dataValida(doc.DATA_PGTO), valor_pago: (parseFloat(doc.VALOR_PAGO) || 0) ? doc.VALOR_PAGO : '' },
-                depois: { data_pgto: dataMvtoFmt, valor_pago: valorAtualizar.toFixed(2) },
+                antes: { data_pgto: dataValida(doc.DATA_PGTO), valor_pago: (parseFloat(doc.VALOR_PAGO) || 0) ? doc.VALOR_PAGO : '', ...ajusteAntes },
+                depois: { data_pgto: dataMvtoFmt, valor_pago: valorAtualizar.toFixed(2), ...ajusteDepois },
                 descricao: `baixa pela conciliação do extrato bancário (doc. ${docNumero})`,
             });
         }
@@ -1541,7 +1559,8 @@ async function conciliarLoteOfx({ extratoId, itens, dataConciliacao, userId, req
                             contaId,
                             historicoExtrato: linha.DESCRICAO,
                             schemas,
-                            req
+                            req,
+                            ajuste: subTitle.ajuste
                         });
                         if (subMvId) lastMvContaId = subMvId;
                     }
@@ -1556,7 +1575,8 @@ async function conciliarLoteOfx({ extratoId, itens, dataConciliacao, userId, req
                     contaId,
                     historicoExtrato: linha.DESCRICAO,
                     schemas,
-                    req
+                    req,
+                    ajuste: item.ajuste
                 });
                 if (mvId) lastMvContaId = mvId;
             }
