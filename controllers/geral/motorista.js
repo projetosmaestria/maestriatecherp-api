@@ -102,7 +102,7 @@ async function montarDados(body, criando, codigoAtual = null) {
 	const problemas = [];
 
 	if (criando || body.nome !== undefined) {
-		dados.nome = String(body.nome || '').trim().toUpperCase();
+		dados.nome = String(body.nome || '').trim();
 		if (!dados.nome) problemas.push('Informe o nome');
 		else if (dados.nome.length > 200) problemas.push('O nome deve ter até 200 caracteres');
 	}

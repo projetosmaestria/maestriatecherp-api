@@ -7,6 +7,19 @@ const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 
+// Permissões de Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > 1004 - Status
+// (a consulta não é barrada: a lista de status é usada por orçamentos, pedidos, O.S. e outras telas)
+const PERMISSAO_NOVO = '1004.02';
+const PERMISSAO_ALTERAR = '1004.03';
+const PERMISSAO_EXCLUIR = '1004.04';
+const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 1004 - Status';
+
+function semPermissao(res, acao, funcao) {
+	return res.status(403).json({
+		message: `Você não tem permissão para ${acao} status.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar ${funcao}</small>`
+	});
+}
+
 // Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela
 const LOG = {
 	tabela: 'cad_status',
@@ -132,7 +145,7 @@ function montarDados(body, criando) {
 	const problemas = []
 
 	if (criando || body.descricao !== undefined) {
-		dados.descricao = String(body.descricao || '').trim().toUpperCase()
+		dados.descricao = String(body.descricao || '').trim()
 		if (!dados.descricao) problemas.push('Informe a descrição')
 		else if (dados.descricao.length > 50) problemas.push('A descrição deve ter até 50 caracteres')
 	}
@@ -169,6 +182,7 @@ function respostaErroGravacao(res, erro) {
 }
 
 module.exports.create = async function (req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (1004.02)')
 	const { dados, problemas } = montarDados(req.body || {}, true)
 	if (problemas.length) return res.status(422).json({ message: problemas.join('; ') })
 
@@ -185,6 +199,7 @@ module.exports.create = async function (req, res) {
 }
 
 module.exports.update = async function (req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'alterar', 'Alterar (1004.03)')
 	const id = req.params.id;
 	const { dados, problemas } = montarDados(req.body || {}, false)
 	if (problemas.length) return res.status(422).json({ message: problemas.join('; ') })
@@ -204,6 +219,7 @@ module.exports.update = async function (req, res) {
 }
 
 module.exports.delete = async function (req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_EXCLUIR, req.userId)) return semPermissao(res, 'excluir', 'Excluir (1004.04)')
 	const id = req.params.id;
 	const list_ids = id.split(',').map(value => helper.verificarDecodificarPk(value));
 
@@ -216,10 +232,14 @@ module.exports.delete = async function (req, res) {
 				const [linha] = await principal.query(uso.sql, { replacements: { codigo }, type: QueryTypes.SELECT })
 				if (linha && Number(linha.qtd) > 0) usos.push(`${uso.nome} (${linha.qtd})`)
 			}
-			if (usos.length) emUso.push(`Status ${codigo}: ${usos.join(', ')}`)
+			if (usos.length) {
+				const registro = await Status.findOne({ where: { codigo }, attributes: ['codigo', 'descricao'] })
+				emUso.push(`${codigo} - ${registro ? registro.descricao : 'status'}: ${usos.join(', ')}`)
+			}
 		}
 		if (emUso.length) {
-			return res.status(409).json({ message: `Status em uso não pode ser excluído; inative-o. ${emUso.join('; ')}` })
+			// Tudo ou nada: com algum status em uso, nenhum dos selecionados é excluído
+			return res.status(409).json({ message: `Nenhum status foi excluído: há status em uso, que devem ser inativados. ${emUso.join('; ')}` })
 		}
 
 		const excluidos = await Status.findAll({ where: { codigo: { [Op.in]: list_ids } } })

@@ -20,10 +20,10 @@ const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaborado
 
 // Campos da grade: nome -> coluna em grades e em cad_prod (copiados para as variações)
 const CAMPOS = {
-	descricao: { grade: 'DESCRICAO', produto: null, tipo: 'texto', max: 150, maiusculo: true },
-	descr_reduz: { grade: 'DESCR_REDUZ', produto: 'DESCR_REDUZ', tipo: 'texto', max: 60, maiusculo: true },
-	num_original: { grade: 'NUM_ORIGINAL', produto: 'NUM_ORIGINAL', tipo: 'texto', max: 20, maiusculo: true },
-	outro_cod: { grade: 'OUTRO_COD', produto: 'OUTRO_COD', tipo: 'texto', max: 20, maiusculo: true },
+	descricao: { grade: 'DESCRICAO', produto: null, tipo: 'texto', max: 150 },
+	descr_reduz: { grade: 'DESCR_REDUZ', produto: 'DESCR_REDUZ', tipo: 'texto', max: 60 },
+	num_original: { grade: 'NUM_ORIGINAL', produto: 'NUM_ORIGINAL', tipo: 'texto', max: 20 },
+	outro_cod: { grade: 'OUTRO_COD', produto: 'OUTRO_COD', tipo: 'texto', max: 20 },
 	tipo: { grade: 'TIPO', produto: 'TIPO', tipo: 'inteiro' },
 	ativo: { grade: 'ATIVO', produto: null, tipo: 'sn', padrao: 'S' },
 	grupo: { grade: 'GRUPO', produto: 'GRUPO', tipo: 'inteiro' },
@@ -187,8 +187,7 @@ async function montarGrade(body) {
 	for (const [nome, c] of Object.entries(CAMPOS)) {
 		const valor = body[nome];
 		if (c.tipo === 'texto') {
-			let v = texto(valor);
-			if (c.maiusculo) v = v.toUpperCase();
+			const v = texto(valor);
 			if (v.length > c.max) problemas.push(`${ROTULOS[nome]}: até ${c.max} caracteres`);
 			dados[nome] = v;
 		} else if (c.tipo === 'sn') {
@@ -231,15 +230,18 @@ async function montarVariacoes(body, codigoGrade, problemas) {
 	for (const [i, v] of lista.entries()) {
 		const valores = {};
 		for (const e of eixos) {
-			const valor = texto(v.valores && v.valores[e]).toUpperCase();
+			// O valor da variação é gravado como está na característica (sem diferenciar maiúsculas de minúsculas ao conferir)
+			const digitado = texto(v.valores && v.valores[e]);
+			const valido = valoresValidos.find((x) => x.carac === e && String(x.valor).trim().toUpperCase() === digitado.toUpperCase());
+			const valor = valido ? String(valido.valor).trim() : digitado;
 			const carac = caracs.find((c) => c.codigo === e);
 			if (!valor) problemas.push(`Variação ${i + 1}: informe ${carac ? carac.descricao : 'o valor'}`);
-			else if (!valoresValidos.some((x) => x.carac === e && x.valor === valor)) problemas.push(`Variação ${i + 1}: o valor ${valor} não existe em ${carac ? carac.descricao : 'a característica'}`);
+			else if (!valido) problemas.push(`Variação ${i + 1}: o valor ${valor} não existe em ${carac ? carac.descricao : 'a característica'}`);
 			valores[e] = valor;
 		}
 		const chave = eixos.map((e) => valores[e]).join(' / ');
-		if (vistas.has(chave)) problemas.push(`Variação repetida: ${chave}`);
-		vistas.add(chave);
+		if (vistas.has(chave.toUpperCase())) problemas.push(`Variação repetida: ${chave}`);
+		vistas.add(chave.toUpperCase());
 		const barras = texto(v.num_fabricante);
 		if (barras.length > 80) problemas.push(`Variação ${chave}: código de barras com até 80 caracteres`);
 		variacoes.push({ produto: Number(v.produto) || 0, valores, chave, num_fabricante: barras, ativo: v.ativo === 'N' ? 'N' : 'S' });

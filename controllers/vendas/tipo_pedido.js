@@ -54,7 +54,7 @@ function montarDados(body, criando) {
 	// Telas antigas enviavam "descricao"; a coluna é TIPO
 	const descricao = body.descricao !== undefined ? body.descricao : body.tipo;
 	if (criando || descricao !== undefined) {
-		dados.tipo = String(descricao || '').trim().toUpperCase();
+		dados.tipo = String(descricao || '').trim();
 		if (!dados.tipo) problemas.push('Informe a descrição');
 		else if (dados.tipo.length > 100) problemas.push('A descrição deve ter até 100 caracteres');
 	}

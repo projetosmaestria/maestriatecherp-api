@@ -29,8 +29,8 @@ const TIPOS = { 1: 'Produto para revenda', 7: 'Produto acabado' };
 
 // Campos gravados pela tela: nome na API -> coluna, tipo e tamanho
 const CAMPOS = {
-	descricao: { coluna: 'DESCRICAO', tipo: 'texto', max: 150, maiusculo: true },
-	descr_reduz: { coluna: 'DESCR_REDUZ', tipo: 'texto', max: 60, maiusculo: true },
+	descricao: { coluna: 'DESCRICAO', tipo: 'texto', max: 150 },
+	descr_reduz: { coluna: 'DESCR_REDUZ', tipo: 'texto', max: 60 },
 	tipo: { coluna: 'TIPO', tipo: 'inteiro' },
 	ativo: { coluna: 'ATIVO', tipo: 'sn', padrao: 'S' },
 	grupo: { coluna: 'GRUPO', tipo: 'inteiro' },
@@ -39,12 +39,12 @@ const CAMPOS = {
 	categoria: { coluna: 'CATEGORIA', tipo: 'inteiro' },
 	class_fiscal: { coluna: 'CLASS_FISCAL', tipo: 'inteiro' },
 	num_fabricante: { coluna: 'NUM_FABRICANTE', tipo: 'texto', max: 80 },
-	num_original: { coluna: 'NUM_ORIGINAL', tipo: 'texto', max: 80, maiusculo: true },
-	outro_cod: { coluna: 'OUTRO_COD', tipo: 'texto', max: 150, maiusculo: true },
+	num_original: { coluna: 'NUM_ORIGINAL', tipo: 'texto', max: 80 },
+	outro_cod: { coluna: 'OUTRO_COD', tipo: 'texto', max: 150 },
 	produto_sem_gtin: { coluna: 'PRODUTO_SEM_GTIN', tipo: 'sn', padrao: 'N' },
 	origem: { coluna: 'ORIGEM', tipo: 'texto', max: 1 },
 	cest: { coluna: 'CEST', tipo: 'texto', max: 7 },
-	cbenef: { coluna: 'CBENEF_PROD', tipo: 'texto', max: 10, maiusculo: true },
+	cbenef: { coluna: 'CBENEF_PROD', tipo: 'texto', max: 10 },
 	estoque_min: { coluna: 'ESTOQUE_MIN', tipo: 'decimal' },
 	estoque_max: { coluna: 'ESTOQUE_MAX', tipo: 'decimal' },
 	lote_economico: { coluna: 'LOTE_ECONOMICO', tipo: 'decimal' },
@@ -274,7 +274,6 @@ async function montarProduto(body, atual = null, transaction) {
 		const valor = body[nome] === undefined && atual ? atual[nome] : body[nome];
 		if (c.tipo === 'texto') {
 			let v = texto(valor);
-			if (c.maiusculo) v = v.toUpperCase();
 			if (v.length > c.max) problemas.push(`${ROTULOS[nome]}: até ${c.max} caracteres`);
 			dados[nome] = v;
 		} else if (c.tipo === 'sn') {
@@ -343,7 +342,7 @@ async function montarUnidades(lista, problemas, transaction) {
 			padr_ent: u.padr_ent === 'S' ? 'S' : 'N',
 			padr_sai: u.padr_sai === 'S' ? 'S' : 'N',
 			codigo_barras: barras || null,
-			sigla_unidade_tributaria: texto(u.sigla_unidade_tributaria).toUpperCase().slice(0, 10),
+			sigla_unidade_tributaria: texto(u.sigla_unidade_tributaria).slice(0, 10),
 			conversao_unidade_tributaria: conversao || 0,
 		});
 	}
@@ -603,7 +602,7 @@ module.exports.fotoEnviar = async function (req, res) {
 			if (!arquivo) return res.status(422).json({ message: 'Escolha a foto.' });
 			const conteudo = fs.readFileSync(arquivo.filepath);
 			if (!tipoImagem(conteudo)) return res.status(422).json({ message: 'O arquivo não é uma imagem JPG, PNG, GIF ou WebP.' });
-			const descricao = String(arquivo.originalFilename || 'FOTO').replace(/\.[^.]+$/, '').slice(0, 100).toUpperCase();
+			const descricao = String(arquivo.originalFilename || 'FOTO').replace(/\.[^.]+$/, '').slice(0, 100);
 			await publico.transaction(async (transaction) => {
 				const [{ seq }] = await consultar('SELECT COALESCE(MAX(SEQ), 0) + 1 seq FROM fotos_prod WHERE PRODUTO = :codigo', { codigo }, transaction);
 				await inserir('INSERT INTO fotos_prod (PRODUTO, SEQ, DESCRICAO, FOTO) VALUES (:codigo, :seq, :descricao, :foto)', { codigo, seq, descricao, foto: conteudo }, transaction);

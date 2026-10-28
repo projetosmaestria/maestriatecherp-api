@@ -47,7 +47,7 @@ async function paraLog(rede) {
 }
 
 async function montarDados(body, codigoAtual = null) {
-	const nome = String(body.nome || '').trim().toUpperCase();
+	const nome = String(body.nome || '').trim();
 	const email = String(body.email || '').trim().toLowerCase();
 	const centro = Number(body.centro_custo_id) || null;
 	const problemas = [];

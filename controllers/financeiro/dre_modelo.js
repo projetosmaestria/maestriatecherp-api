@@ -1,4 +1,4 @@
-const Op = require('sequelize').Op;
+const { Op, QueryTypes } = require('sequelize');
 const dbFinanceiro = require('../../databases/sq_financeiro');
 const DreModelo = require('../../models/financeiro/dre_modelo');
 const DreModeloBloco = require('../../models/financeiro/dre_modelo_bloco');
@@ -6,6 +6,100 @@ const DreModeloBlocoConta = require('../../models/financeiro/dre_modelo_bloco_co
 const DreModeloBlocoFormula = require('../../models/financeiro/dre_modelo_bloco_formula');
 const DreVariavel = require('../../models/financeiro/dre_variavel');
 const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
+
+// Permissões de Parâmetros > Colaboradores > Configurar Permissões > Financeiro > Movimentação > 1005 - Modelos de DRE
+// (a consulta não é barrada: a lista de modelos também é usada pelo relatório DRE Gerencial)
+const PERMISSAO_NOVO = '1005.02';
+const PERMISSAO_ALTERAR = '1005.03';
+const PERMISSAO_EXCLUIR = '1005.04';
+const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação &gt; 1005 - Modelos de DRE';
+
+function semPermissao(res, acao, funcao) {
+    return res.status(403).json({
+        message: `Você não tem permissão para ${acao} modelos de DRE.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar ${funcao}</small>`
+    });
+}
+
+// Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela
+const LOG = {
+    tabela: 'dre_modelo',
+    entidade: 'Modelo de DRE',
+    rotulos: { nome: 'Nome do modelo', descricao: 'Descrição / Finalidade', ativo: 'Cadastro ativo', blocos: 'Estrutura e blocos do DRE' },
+};
+const TIPOS_BLOCO = { contas: 'Contas', variavel: 'Variável', formula: 'Fórmula' };
+
+// Modelo com os blocos em texto (um por linha da estrutura), para comparar antes e depois
+async function modeloParaLog(codigo) {
+    try {
+        return await lerModeloParaLog(codigo);
+    } catch (e) {
+        console.error('Auditoria: falha ao ler o modelo de DRE', codigo, e);
+        return null;
+    }
+}
+
+async function lerModeloParaLog(codigo) {
+    const modelo = await DreModelo.findOne({ where: { codigo } });
+    if (!modelo) return null;
+    const blocos = await DreModeloBloco.findAll({
+        where: { dre_modelo_id: codigo },
+        order: [['ordem', 'ASC']],
+        include: [
+            { model: DreModeloBlocoConta, as: 'contas_rel' },
+            { model: DreModeloBlocoFormula, as: 'formula_rel' },
+            { model: DreVariavel, as: 'variavel' }
+        ]
+    });
+    const dados = modelo.get({ plain: true });
+    dados.blocos = blocos.map((b) => {
+        let detalhe = '';
+        if (b.tipo === 'contas') detalhe = 'contas ' + (b.contas_rel || []).map((c) => c.cod_contabil).join(', ');
+        else if (b.tipo === 'variavel') detalhe = 'variável ' + (b.variavel ? b.variavel.identificador : b.variavel_id);
+        else if (b.tipo === 'formula') detalhe = (b.formula_rel || []).map((f) => `${f.operador}${f.bloco_ordem}`).join(' ');
+        return `${b.ordem}. ${b.nome} (${TIPOS_BLOCO[b.tipo] || b.tipo}, sinal ${b.sinal}${b.destaque === 'S' ? ', destaque' : ''}) ${detalhe}`.trim();
+    }).join('; ');
+    delete dados.data_cadastro;
+    return dados;
+}
+
+// Confere os blocos enviados; devolve a lista de problemas (resposta 422)
+async function validarBlocos(blocos) {
+    const problemas = [];
+    if (!Array.isArray(blocos)) return problemas;
+    const ordens = new Set();
+    for (let i = 0; i < blocos.length; i++) {
+        const b = blocos[i] || {};
+        const ordem = parseInt(b.ordem, 10) || (i + 1);
+        if (ordens.has(ordem)) problemas.push(`Há mais de um bloco na posição ${ordem}`);
+        ordens.add(ordem);
+        const tipo = b.tipo || 'contas';
+        if (!TIPOS_BLOCO[tipo]) problemas.push(`Bloco ${ordem}: tipo inválido`);
+        if (tipo === 'variavel') {
+            const variavel = b.variavel_id ? await DreVariavel.findOne({ where: { codigo: parseInt(b.variavel_id, 10) || 0 } }) : null;
+            if (!variavel) problemas.push(`Bloco ${ordem}: selecione uma variável cadastrada`);
+        }
+        if (tipo === 'contas' && Array.isArray(b.contas) && b.contas.length) {
+            // Contas do plano financeiro (outro banco, sem chave estrangeira): confere os códigos enviados
+            const codigos = [...new Set(b.contas.map((c) => String(c).trim()))];
+            const existentes = await dbFinanceiro.query(
+                `SELECT COD_CONTABIL FROM \`${process.env.DB_PREFIX}_principal\`.plano_financeiro WHERE COD_CONTABIL IN (:codigos)`,
+                { replacements: { codigos }, type: QueryTypes.SELECT }
+            );
+            const achados = new Set(existentes.map((e) => String(e.COD_CONTABIL).trim()));
+            const faltando = codigos.filter((c) => !achados.has(c));
+            if (faltando.length) problemas.push(`Bloco ${ordem}: conta(s) inexistente(s) no plano financeiro: ${faltando.join(', ')}`);
+        }
+        if (tipo === 'formula' && Array.isArray(b.formula)) {
+            const total = blocos.length;
+            b.formula.forEach((f) => {
+                const ref = parseInt(f && f.bloco_ordem, 10);
+                if (!ref || ref < 1 || ref > total) problemas.push(`Bloco ${ordem}: a fórmula usa um bloco que não existe (${f && f.bloco_ordem})`);
+            });
+        }
+    }
+    return problemas;
+}
 
 /**
  * Formata um registro de bloco para a estrutura consumida pelo front-end
@@ -151,14 +245,16 @@ module.exports.read = async function (req, res) {
 };
 
 module.exports.create = async function (req, res) {
+    if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (1005.02)');
+
+    const { nome, descricao, ativo, blocos } = req.body || {};
+    const problemas = [];
+    if (!nome || !String(nome).trim()) problemas.push('Informe o nome do modelo');
+    problemas.push(...await validarBlocos(blocos));
+    if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+
     const transaction = await dbFinanceiro.transaction();
     try {
-        const { nome, descricao, ativo, blocos } = req.body;
-
-        if (!nome || !String(nome).trim()) {
-            await transaction.rollback();
-            return res.status(400).json({ message: "O nome do modelo de DRE é obrigatório." });
-        }
 
         const novoModelo = await DreModelo.create({
             nome: String(nome).trim(),
@@ -214,6 +310,7 @@ module.exports.create = async function (req, res) {
         }
 
         await transaction.commit();
+        await auditoria.registrar(req, { ...LOG, registroId: novoModelo.codigo, acao: 'I', depois: await modeloParaLog(novoModelo.codigo), descricao: novoModelo.nome });
 
         // Recarrega o modelo completo para retorno
         const modeloCriado = await DreModelo.findOne({ where: { codigo: novoModelo.codigo } });
@@ -239,6 +336,14 @@ module.exports.create = async function (req, res) {
 };
 
 module.exports.update = async function (req, res) {
+    if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'alterar', 'Alterar (1005.03)');
+
+    const { nome, descricao, ativo, blocos } = req.body || {};
+    const problemas = [];
+    if (typeof nome !== 'undefined' && !String(nome || '').trim()) problemas.push('Informe o nome do modelo');
+    problemas.push(...await validarBlocos(blocos));
+    if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+
     const transaction = await dbFinanceiro.transaction();
     try {
         const codigo = helper.verificarDecodificarPk(req.params.id);
@@ -249,7 +354,7 @@ module.exports.update = async function (req, res) {
             return res.status(404).json({ message: `Modelo de DRE #${req.params.id} não encontrado.` });
         }
 
-        const { nome, descricao, ativo, blocos } = req.body;
+        const antes = await modeloParaLog(codigo);
         const dadosAtualizar = {};
 
         if (typeof nome !== 'undefined') {
@@ -320,6 +425,7 @@ module.exports.update = async function (req, res) {
         }
 
         await transaction.commit();
+        await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes, depois: await modeloParaLog(codigo), descricao: dadosAtualizar.nome || modelo.nome });
 
         // Recarrega os dados completos para retorno
         const modeloAtualizado = await DreModelo.findOne({ where: { codigo: codigo } });
@@ -348,6 +454,8 @@ module.exports.update = async function (req, res) {
 };
 
 module.exports.delete = async function (req, res) {
+    if (!await helper.verificarPermissao(PERMISSAO_EXCLUIR, req.userId)) return semPermissao(res, 'excluir', 'Excluir (1005.04)');
+
     try {
         const id = req.params.id;
         const list_ids = [];
@@ -356,8 +464,17 @@ module.exports.delete = async function (req, res) {
             list_ids.push(helper.verificarDecodificarPk(value));
         });
 
+        const excluidos = [];
+        for (const codigo of list_ids) {
+            const antes = await modeloParaLog(codigo);
+            if (antes) excluidos.push(antes);
+        }
+
         // Graças ao ON DELETE CASCADE no banco, apagar o modelo remove blocos, contas e fórmulas
         const num = await DreModelo.destroy({ where: { codigo: { [Op.in]: list_ids } } });
+        for (const antes of excluidos) {
+            await auditoria.registrar(req, { ...LOG, registroId: antes.codigo, acao: 'E', antes, descricao: antes.nome });
+        }
 
         if (num > 0) {
             return res.json({ message: `${num} modelo(s) de DRE removido(s) com sucesso.` });

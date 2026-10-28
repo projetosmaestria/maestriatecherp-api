@@ -30,7 +30,7 @@ function semPermissao(res, acao, funcao) {
 const simples = (marca) => ({ ...marca.get({ plain: true }) });
 
 async function montarDados(body, codigoAtual = null) {
-	const descricao = String(body.descricao || '').trim().toUpperCase();
+	const descricao = String(body.descricao || '').trim();
 	const problemas = [];
 	if (!descricao) problemas.push('Informe a descrição');
 	else if (descricao.length > 50) problemas.push('A descrição deve ter até 50 caracteres');

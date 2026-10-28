@@ -52,7 +52,7 @@ async function montarDados(body, criando, codigoAtual = null) {
 	const problemas = [];
 
 	if (criando || body.descricao !== undefined) {
-		dados.descricao = String(body.descricao || '').trim().replace(/\s+/g, ' ').toUpperCase();
+		dados.descricao = String(body.descricao || '').trim().replace(/\s+/g, ' ');
 		if (!dados.descricao) problemas.push('Informe a descrição');
 		else if (dados.descricao.length > 50) problemas.push('A descrição deve ter até 50 caracteres');
 	}

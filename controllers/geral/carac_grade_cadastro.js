@@ -97,8 +97,8 @@ module.exports.read = async function (req, res) {
 async function montar(body, codigoAtual) {
 	const problemas = [];
 	const dados = {
-		descricao: texto(body.descricao).toUpperCase(),
-		descricao_reduzida: texto(body.descricao_reduzida).toUpperCase(),
+		descricao: texto(body.descricao),
+		descricao_reduzida: texto(body.descricao_reduzida),
 		ordem: body.ordem === '' || body.ordem === null || body.ordem === undefined ? null : Number(body.ordem),
 	};
 	if (!dados.descricao) problemas.push('Informe a descrição');
@@ -112,8 +112,8 @@ async function montar(body, codigoAtual) {
 
 	const valores = (Array.isArray(body.valores) ? body.valores : []).map((v) => ({
 		codigo: Number(v.codigo) || 0,
-		valor: texto(v.valor).toUpperCase(),
-		valor_reduzido: texto(v.valor_reduzido).toUpperCase(),
+		valor: texto(v.valor),
+		valor_reduzido: texto(v.valor_reduzido),
 	}));
 	if (!valores.length) problemas.push('Informe ao menos um valor');
 	valores.forEach((v, i) => {
@@ -122,7 +122,8 @@ async function montar(body, codigoAtual) {
 		else if (v.valor.length > 40) problemas.push(`Valor ${v.valor}: até 40 caracteres`);
 		if (v.valor_reduzido.length > 100) problemas.push(`Valor ${v.valor}: valor reduzido com até 100 caracteres`);
 	});
-	const repetidos = valores.map((v) => v.valor).filter((v, i, todos) => v && todos.indexOf(v) !== i);
+	// Repetição sem diferenciar maiúsculas de minúsculas (a coluna também não diferencia)
+	const repetidos = valores.map((v) => v.valor.toUpperCase()).filter((v, i, todos) => v && todos.indexOf(v) !== i);
 	if (repetidos.length) problemas.push(`Valor repetido: ${[...new Set(repetidos)].join(', ')}`);
 	return { dados, valores, problemas };
 }

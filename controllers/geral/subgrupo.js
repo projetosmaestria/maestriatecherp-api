@@ -62,8 +62,8 @@ async function paraLog(subgrupo) {
 }
 
 async function montarDados(body, atual = null) {
-	const descricao = String(body.descricao || '').trim().toUpperCase();
-	const descricaoReduzida = String(body.descricao_reduzida || '').trim().toUpperCase();
+	const descricao = String(body.descricao || '').trim();
+	const descricaoReduzida = String(body.descricao_reduzida || '').trim();
 	const grupo = numero(body.cod_grupo);
 	const problemas = [];
 
