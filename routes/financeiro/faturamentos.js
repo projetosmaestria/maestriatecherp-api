@@ -88,7 +88,9 @@ router.post('/', verificarjwt, (req, res) => {
 router.delete('/:id', verificarjwt, async (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Remove uma ou mais notas de faturamento. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>
+        /* #swagger.description = `Exclui uma ou mais notas de faturamento (códigos separados por vírgula em :id), tudo ou nada: junto com a nota saem os itens (com o estoque devolvido), tributos, vendedores, rejeições da NF-e, fotos, envios do WhatsApp e os títulos em aberto que ela gerou.<br><br>
+            Permissões: 033.09 (Excluir - Entrada) ou 033.04 (Excluir - Saída) e, para nota lançada antes de um balanço encerrado, 033.43 (403 com o caminho).<br>
+            Nota com NF-e transmitida/autorizada/cancelada, título pago ou com baixa, serviços, lotes, comissões, custo, SPED, GNRE ou integrações bloqueia a exclusão: 409 com <code>bloqueados</code> (uma linha por nota com os motivos) e nenhuma nota é excluída.<br><br>
             <b>Exemplo</b>: <code>DELETE /faturamentos/12,13,14</code>` */
     faturamentos.delete(req, res);
 });
@@ -97,7 +99,7 @@ router.delete('/:id', verificarjwt, async (req, res) => {
 router.post('/transmitir', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Solicita a transmissão da nota fiscal eletrônica para o sistema legado SAX. Encaminha todo o corpo da requisição (mais um token de autenticação interno, adicionado automaticamente a partir de API_TOKEN) via POST para o endpoint legado <code>/sax/transmitirNotaFiscal</code> (host/porta definidos em API_HOST/API_PORT) e retorna a resposta recebida dele.<br><br>
+        /* #swagger.description = `Solicita a transmissão da nota fiscal eletrônica para o sistema legado SAX. Encaminha todo o corpo da requisição (mais um token de autenticação interno, adicionado automaticamente a partir de API_TOKEN) via POST para o endpoint legado <code>/sax/transmitirNotaFiscal</code> (host/porta definidos em API_HOST/API_PORT) e retorna a resposta recebida dele. Exige a permissão 033.20 (Nota Fiscal Eletrônica (NF-e)); sem ela responde 403 com o caminho.<br><br>
             <b>Importante:</b> os campos aceitos no corpo dependem inteiramente do contrato do endpoint legado — este controller apenas repassa o payload recebido, sem validar ou transformar campos específicos.` */
     faturamentos.transmitir(req, res);
 });

@@ -120,6 +120,9 @@ async function completarTitulos(lista) {
   return lista.map((t) => ({ ...t, ...(extras.get(Number(t.codigo)) || {}) }));
 }
 
+// Usuário que não é supervisor só vê os títulos das empresas vinculadas a ele no cadastro do colaborador
+const AVISO_SEM_EMPRESA = "Seu usuário não está vinculado a nenhuma empresa, por isso nenhum título aparece. Peça a um supervisor para vincular, no cadastro do seu colaborador, as empresas que você pode acessar.";
+
 module.exports.index = async function (req, res) {
   try {
     const offset =
@@ -137,6 +140,7 @@ module.exports.index = async function (req, res) {
 
     // Condições combinadas com AND (cada filtro entra como um item)
     const condicoes = [];
+    let aviso = null;
     const where = { [Op.and]: condicoes };
     const SEM_PAGAMENTO = { [Op.or]: [
         { data_pagamento: '0000-00-00' },
@@ -215,6 +219,7 @@ module.exports.index = async function (req, res) {
         });
         const idsFiliais = filiaisPermitidas.map(f => f.id_filial);
         condicoes.push({ filial: { [Op.in]: idsFiliais.length > 0 ? idsFiliais : [-1] } });
+        if (!idsFiliais.length) aviso = AVISO_SEM_EMPRESA;
     }
     if (req.query.projeto && req.query.projeto !== "") {
         condicoes.push({ id_projeto: req.query.projeto });
@@ -334,11 +339,13 @@ module.exports.index = async function (req, res) {
       res.json({
         total: contas_pagar_count,
         data: await completarTitulos(contasCompleta),
+        aviso,
       });
     } else {
       res.json({
         total: 0,
         data: [],
+        aviso,
       });
     }
   } catch (error) {

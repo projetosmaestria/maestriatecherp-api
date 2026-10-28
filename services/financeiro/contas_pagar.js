@@ -54,7 +54,7 @@ async function complementos(codigos, transaction) {
             numero_nf: l.nf_codigo ? String(l.nf_numero) : null,
             liberado_pagamento: l.liberado_pagamento === 'S' ? 'S' : 'N',
             aprovado: l.liberado_pagamento === 'S',
-            aprovador: l.aprovador_id > 0 ? { codigo: Number(l.aprovador_id), nome: l.aprovador_apelido || l.aprovador_nome || '' } : null,
+            aprovador: l.aprovador_id > 0 ? { codigo: Number(l.aprovador_id), nome: (l.aprovador_nome || '').trim() || l.aprovador_apelido || '' } : null,
             data_aprovacao: l.data_aprovacao || null,
         });
     }
