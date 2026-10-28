@@ -2,10 +2,39 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var produto = require("../../controllers/compra/produto");
+var cadastro = require("../../controllers/compra/produto_cadastro");
 
 /* GET produtos */
 router.get('/', verificarjwt, (req, res) => {
 	produto.index(req, res);
+});
+
+/* GET listagem da tela de cadastro (Produtos) */
+router.get('/cadastro', verificarjwt, (req, res) => {
+	cadastro.index(req, res);
+});
+
+/* GET produto completo para a tela de cadastro */
+router.get('/cadastro/:id', verificarjwt, (req, res) => {
+	cadastro.read(req, res);
+});
+
+/* GET arquivo de uma foto (sem token, para <img>) */
+router.get('/foto/arquivo/:codigo', (req, res) => {
+	cadastro.fotoArquivo(req, res);
+});
+
+/* Fotos do produto na tela de cadastro: incluir, ordenar e remover */
+router.post('/:id/fotos', verificarjwt, (req, res) => {
+	cadastro.fotoEnviar(req, res);
+});
+
+router.put('/:id/fotos/ordem', verificarjwt, (req, res) => {
+	cadastro.fotoOrdenar(req, res);
+});
+
+router.delete('/:id/fotos/:foto', verificarjwt, (req, res) => {
+	cadastro.fotoRemover(req, res);
 });
 
 /* GET foto */
@@ -20,12 +49,12 @@ router.get('/:id', verificarjwt, (req, res) => {
 
 /* PUT produto */
 router.put('/:id', verificarjwt, (req, res) => {
-	produto.update(req, res);
+	cadastro.update(req, res);
 });
 
 /* POST produto */
 router.post('/', verificarjwt, (req, res) => {
-	produto.create(req, res);
+	cadastro.create(req, res);
 });
 
 /* POST foto */
@@ -35,7 +64,7 @@ router.post('/foto/:id_produto', verificarjwt, (req, res) => {
 
 /* DELETE produto */
 router.delete('/:id', verificarjwt, async (req, res) => {
-	produto.delete(req, res);
+	cadastro.delete(req, res);
 });
 
 /* GET produto by codbarras */

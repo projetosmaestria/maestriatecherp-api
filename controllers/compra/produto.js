@@ -8,6 +8,7 @@ const formidable = require('formidable');
 const path = require('path');
 const fs = require('fs'); 
 const Pendencia = require('../../models/integracao/pendencias');
+const Cadastro = require('./produto_cadastro');
 
 // Atualize o método index no controller para usar a nova função quando houver setor
 module.exports.index = async function(req, res) {
@@ -169,6 +170,13 @@ module.exports.foto_download = async (req, res) => {
 
 		let fileToLoad = null;
 
+		// Foto gravada no banco (padrão do SAX desktop e da tela de cadastro)
+		const tipo = foto && foto.dataValues && Cadastro.tipoImagem(foto.dataValues.foto);
+		if (tipo) {
+			res.writeHead(200, { 'Content-Type': tipo });
+			return res.end(foto.dataValues.foto);
+		}
+
 		if (foto != null && foto.dataValues && foto.dataValues.foto) {
 			const fotoNome = Buffer.isBuffer(foto.dataValues.foto) ? foto.dataValues.foto.toString('utf8') : foto.dataValues.foto;
 			console.log(">>> Foto encontrada no DB, nome:", fotoNome);
@@ -202,49 +210,10 @@ module.exports.foto_download = async (req, res) => {
 	}
 }
 
+// Upload antigo: grava no banco com as mesmas regras (permissão, tipo e tamanho) da tela de cadastro
 module.exports.foto_upload = async (req, res) => {
-	try {
-		const produto = await Produto.findOne({where: {codigo: helper.verificarDecodificarPk(req.params.id_produto) }});
-
-		if (produto != null) {
-			const id_produto = helper.verificarDecodificarPk(produto.codigo);
-			const form = new formidable.IncomingForm();
-
-			form.parse(req, function (error, fields, file) {
-				if (error) {
-					return res.status(500).json({ error: "Erro no processamento do upload." });
-				}
-
-				const filepath = file.foto.filepath;
-				const strct = file.foto.originalFilename.split('.');
-				const ext = strct[strct.length-1].toLowerCase();
-				const filename = id_produto+'_'+file.foto.newFilename+'.'+ext;
-				
-				const diretorioFotos = getDiretorioFotos();
-				const pathDestino = path.join(diretorioFotos, filename);
-				
-				fs.rename(filepath, pathDestino, function (err) {
-					if (err) {
-						return res.status(500).json({ error: "Erro ao salvar o arquivo de foto." });
-					}
-
-					FotoProduto.create({
-						produto: id_produto,
-						descricao: filename,
-						foto: filename
-					});
-
-					res.json({filename});
-				});
-			});
-		} else {
-			res.status(404).json({
-				message: "Produto não encontrado"
-			});
-		}
-	} catch (erro) {
-		res.status(500).send(erro);
-	}
+	req.params.id = req.params.id_produto;
+	return Cadastro.fotoEnviar(req, res);
 }
 
 module.exports.upload_fotos = async (req, res) => {
@@ -269,7 +238,11 @@ module.exports.upload_fotos = async (req, res) => {
 			}
 
 			const filepath = file.filepath;
-			const filename = file.originalFilename;
+			// Só o nome do arquivo (sem pastas), para não gravar fora do diretório de fotos
+			const filename = path.basename(String(file.originalFilename || '')).replace(/[^\w.\- ]/g, '_');
+			if (!filename || !/\.(jpe?g|png|gif|webp)$/i.test(filename)) {
+				return res.status(422).json({ error: "Envie uma imagem JPG, PNG, GIF ou WebP." });
+			}
 			
 			console.log(">>> Arquivo recebido com sucesso. Nome original:", filename);
 			console.log(">>> Salvo temporariamente pelo Node em:", filepath);
