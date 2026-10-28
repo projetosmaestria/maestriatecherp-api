@@ -64,7 +64,7 @@ function semPermissao(res, acao) {
 async function listar(nfId) {
     const linhas = await consultar(`
         SELECT f.ID, f.NOME_ARQUIVO, f.TAMANHO, f.MIME, DATE_FORMAT(f.DATA_HORA, '%Y-%m-%d %H:%i:%s') AS DATA_HORA,
-               f.USUARIO_ID, COALESCE(NULLIF(TRIM(v.APELIDO), ''), v.NOME) AS USUARIO
+               f.USUARIO_ID, COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) AS USUARIO
           FROM ${P()}_principal.cad_nf_fotos f
           LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = f.USUARIO_ID
          WHERE f.NF_ID = :nfId

@@ -166,6 +166,25 @@ Permissão: incluir/excluir exige `032.01` para notas de entrada (mesma do lanç
   `?download=1` → `attachment`). Exige os headers de autenticação (use `fetch` + `blob` no web/app).
 - `DELETE /faturamentos/:id/fotos/:foto` — remove registro e arquivo. Resposta `{ "fotos": [...] }`.
 
+### `DELETE /faturamentos/:ids` — tudo ou nada
+
+`:ids` aceita vários códigos separados por vírgula. Permissões: **033.09** (Excluir - Entrada) para notas de entrada,
+**033.04** (Excluir - Saída) para as de saída e **033.43** quando um balanço encerrado depois da data da nota abrange
+algum produto dela (403 com o caminho).
+
+O SAX Web só exclui o que sabe desfazer, numa transação: `cad_nf`, itens (`mvto_produtos` tipo `F`, devolvendo o
+estoque em `prod_setor` pela regra do lançamento), `mvto_tributos`, `obs_mvto_prod`, `vend_nf`, `rejeicao_nf`,
+`nota_fiscal_comunicacoes`, `cad_nf_fotos` (e os arquivos), `whatsapp_aprovacao_pagamento` e os títulos em aberto
+(`ct_pagar`/`ct_receb` com `CHAVE_MVTO` da nota). Bloqueiam a nota (409, `bloqueados: ["nº 1532 (empresa 1, série 3):
+motivos"]`, **nada** é excluído): NF-e diferente de não transmitida/rejeitada, título pago ou com baixa/caixa/crédito/
+cheque/cobrança/anexo, serviços, lotes/séries, saldos, custo, comissões, contabilização, CT-e/MDF-e, GNRE, SPED,
+etiquetas e integrações (lista em `services/financeiro/faturamento_exclusao.js`). Esses casos são excluídos pelo
+SAX desktop. Auditoria `E` da nota (`cad_nf`) e de cada título excluído. O número da série não volta.
+
+### `POST /faturamentos/transmitir`
+
+Exige **033.20** (Nota Fiscal Eletrônica (NF-e)); sem ela, 403 com o caminho.
+
 ---
 
 ## 2. Contas a pagar

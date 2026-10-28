@@ -14,6 +14,7 @@ const FaturamentoEntrada = require("../../services/financeiro/faturamento_entrad
 const ContasPagarService = require("../../services/financeiro/contas_pagar");
 const WhatsappAprovacao = require("../../services/financeiro/whatsapp_aprovacao");
 const FaturamentoFotos = require("./faturamento_fotos");
+const FaturamentoExclusao = require("../../services/financeiro/faturamento_exclusao");
 const auditoria = require("../../utils/auditoria");
 const db_principal = require("../../databases/sq_principal");
 const P = () => process.env.DB_PREFIX;
@@ -664,34 +665,96 @@ async function atualizar(req, res, id) {
     });
 }
 
-module.exports.delete = async function (req, res) {
-  const id = req.params.id;
-  var list_ids = [];
+// Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Faturamento > 033 - Gerenciador de faturamentos
+const CAMINHO_PERMISSAO_FATURAMENTO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos';
+const PERMISSAO_EXCLUIR = { E: { codigo: '033.09', nome: 'Excluir (Entrada)' }, S: { codigo: '033.04', nome: 'Excluir (Saída)' } };
+const PERMISSAO_EXCLUIR_BALANCO = { codigo: '033.43', nome: 'Excluir Faturamento Lançado Anterior Ao Balanço' };
+const PERMISSAO_NFE = { codigo: '033.20', nome: 'Nota Fiscal Eletrônica (NF-e)' };
 
-  id.split(",").forEach(function (value) {
-    list_ids.push(helper.verificarDecodificarPk(value));
+function semPermissaoFaturamento(res, acao, permissao) {
+  return res.status(403).json({
+    message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_FATURAMENTO} &gt; Marcar ${permissao.nome} (${permissao.codigo})</small>`,
   });
-  await Faturamento.destroy({ where: { codigo: { [Op.in]: list_ids } } })
-    .then((num) => {
-      if (num > 0) {
-        res.send({
-          message: `Faturamento(s) ${id} removido(s).`,
-        });
-      } else {
-        res.send({
-          message: `Faturamento(s) ${id} não encontrado(s)!`,
+}
+
+const descricaoNota = (n) => `nº ${n.numero_nf} (empresa ${n.filial}, série ${n.serie})`;
+
+/**
+ * Exclui um ou mais faturamentos (DELETE /faturamentos/12,13), tudo ou nada: se alguma nota tiver NF-e
+ * transmitida, título pago/baixado ou outro vínculo que o SAX Web não sabe desfazer, nenhuma é excluída
+ * (409 com a lista em "bloqueados"). Ver services/financeiro/faturamento_exclusao.js.
+ */
+module.exports.delete = async function (req, res) {
+  try {
+    const ids = [...new Set(String(req.params.id || "").split(",").map((v) => Number(helper.verificarDecodificarPk(v)) || 0).filter(Boolean))];
+    if (!ids.length) return res.status(422).json({ message: "Informe o faturamento a excluir." });
+
+    const { notas, naoEncontradas, bloqueios, balancos } = await FaturamentoExclusao.analisar(ids);
+    if (!notas.length) return res.status(404).json({ message: "Faturamento não encontrado." });
+
+    // Permissão por tipo da nota (entrada 033.09, saída 033.04)
+    for (const tipo of ["E", "S"]) {
+      if (notas.some((n) => (n.ent_sai === "E" ? "E" : "S") === tipo) && !(await helper.verificarPermissao(PERMISSAO_EXCLUIR[tipo].codigo, req.userId))) {
+        return semPermissaoFaturamento(res, `excluir faturamentos de ${tipo === "E" ? "entrada" : "saída"}`, PERMISSAO_EXCLUIR[tipo]);
+      }
+    }
+    if (balancos.length && !(await helper.verificarPermissao(PERMISSAO_EXCLUIR_BALANCO.codigo, req.userId))) {
+      const lista = balancos.map(({ nota, balanco }) => `${descricaoNota(nota)}: balanço ${balanco.codigo} encerrado em ${balanco.encerramento}`);
+      return res.status(403).json({
+        message: `Você não tem permissão para excluir faturamentos lançados antes de um balanço.<br>- ${lista.join("<br>- ")}<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_FATURAMENTO} &gt; Marcar ${PERMISSAO_EXCLUIR_BALANCO.nome} (${PERMISSAO_EXCLUIR_BALANCO.codigo})</small>`,
+        bloqueados: lista,
+      });
+    }
+
+    if (bloqueios.length) {
+      const bloqueados = bloqueios.map(({ nota, motivos }) => `${descricaoNota(nota)}: ${motivos.join(", ")}`);
+      const nenhum = notas.length > 1 ? " Nenhum dos selecionados foi excluído." : "";
+      return res.status(409).json({
+        message: `Faturamento com NF-e transmitida, título pago ou outro movimento não pode ser excluído pelo SAX Web.${nenhum} ${bloqueados.join("; ")}`,
+        bloqueados,
+      });
+    }
+
+    await FaturamentoExclusao.excluir(notas);
+    for (const nota of notas) {
+      await auditoria.registrar(req, {
+        ...LOG_NF, registroId: nota.codigo, acao: "E",
+        antes: {
+          filial: nota.filial, serie: nota.serie, numero_nf: nota.numero_nf, cli_for: nota.cli_for, codigo_cli_for: nota.codigo_cli_for,
+          dt_saida_entrada: nota.dt_saida_entrada, total_nf: nota.total_nf,
+          parcelas: nota.titulos.length ? `${nota.titulos.length} título(s): ${nota.titulos.map((t) => t.documento || t.codigo).join(", ")}` : "",
+        },
+        descricao: descricaoNota(nota),
+      });
+      for (const titulo of nota.titulos) {
+        await auditoria.registrar(req, {
+          tabela: titulo.tipo === "P" ? "ct_pagar" : "ct_receb", entidade: titulo.tipo === "P" ? "Conta a pagar" : "Conta a receber",
+          registroId: titulo.codigo, acao: "E",
+          rotulos: { documento: "Documento", valor: "Valor" },
+          antes: { documento: titulo.documento, valor: titulo.valor },
+          descricao: `doc. ${titulo.documento} - excluído com o faturamento ${descricaoNota(nota)}`,
         });
       }
-    })
-    .catch((err) => {
-      res.status(500).send({
-        message: "Erro na remo��o do(s) Faturamento(s) " + id,
-      });
-    });
+    }
+
+    const aviso = naoEncontradas.length ? ` Não encontrado(s): ${naoEncontradas.join(", ")}.` : "";
+    res.json({ message: `${notas.length} faturamento(s) excluído(s).${aviso}`, excluidos: notas.map((n) => n.codigo) });
+  } catch (erro) {
+    const msg = String((erro && erro.parent && erro.parent.sqlMessage) || (erro && erro.message) || "");
+    if (/foreign key constraint fails/i.test(msg)) {
+      const tabela = (msg.match(/`[^`]+`\.`([^`]+)`/) || [])[1];
+      return res.status(409).json({ message: `O faturamento não pode ser excluído porque ainda é usado${tabela ? ` na tabela ${tabela}` : ""} do SAX desktop. Nada foi excluído.` });
+    }
+    console.error("Erro ao excluir faturamento:", erro);
+    res.status(500).json({ message: "Erro ao excluir o faturamento. Nada foi excluído." });
+  }
 };
 
 module.exports.transmitir = async function (req, res) {
     try {
+        if (!(await helper.verificarPermissao(PERMISSAO_NFE.codigo, req.userId))) {
+            return semPermissaoFaturamento(res, "transmitir a NF-e", PERMISSAO_NFE);
+        }
         const transmitir = await FaturamentoService.transmitir(req.body);
         res.json(transmitir);
     } catch (error) {
