@@ -35,6 +35,11 @@ const Grupo = database.define('cad_pgru', {
         type: Sequelize.STRING,
         allowNull: true,
         field: 'NOME_REDUZIDO'
+    },
+    categoria_produto_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'CATEGORIA_PRODUTO_ID'
     }
 })
 

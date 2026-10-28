@@ -35,8 +35,13 @@ module.exports.index = async function (req, res) {
             try {
                 const orderArray = JSON.parse(ordem);
                 if (orderArray.length > 0) {
+                    // Só campos e direções conhecidos entram no ORDER BY (o texto vem do navegador)
+                    const CAMPOS_ORDEM = ['CODIGO', 'DOCUMENTO', 'DATA_MVTO', 'DATA_CONCILIACAO', 'DATA_CONCILIACAO_FULL', 'N_PLANO', 'N_CLI_FOR', 'N_PAGAR_RECEBER', 'VALOR', 'N_CENTROCUSTO'];
                     const { campo, ordem } = orderArray[0];
-                    orderClause = `GROUP BY MC.CODIGO ORDER BY ${campo} ${ordem}`;
+                    const coluna = String(campo || '').toUpperCase();
+                    if (CAMPOS_ORDEM.includes(coluna)) {
+                        orderClause = `GROUP BY MC.CODIGO ORDER BY ${coluna} ${String(ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC'}`;
+                    }
                 }
             } catch (e) {
                 console.error("Erro ao parsear ordenação:", e);
