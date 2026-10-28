@@ -118,7 +118,8 @@ async function registrar(req, { tabela, entidade, registroId, acao, antes = null
             data_hora: `${data} ${hora}`,
             usuario_id: parseInt(req.userId, 10) || 0,
             apelido,
-            origem: 'SAXWEB',
+            // Ações automáticas (ex.: aprovação pelo WhatsApp) e do aplicativo informam a origem no req
+            origem: String(req.origemAuditoria || 'SAXWEB').slice(0, 20),
             ip,
             tabela,
             registro_id: codigo,
@@ -131,7 +132,7 @@ async function registrar(req, { tabela, entidade, registroId, acao, antes = null
         const detalhe = acao === 'A' ? '\n' + alteracoes.map((c) => `${c.rotulo}: ${c.de || '(vazio)'} -> ${c.para || '(vazio)'}`).join('\n') : '';
         await LogSistema.create({
             apelido,
-            computador: `SAXWEB ${ip}`.slice(0, 30),
+            computador: `${req.origemAuditoria || 'SAXWEB'} ${ip}`.slice(0, 30),
             data,
             hora,
             acao,

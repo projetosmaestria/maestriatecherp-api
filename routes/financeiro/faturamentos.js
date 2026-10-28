@@ -2,6 +2,7 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var faturamentos = require("../../controllers/financeiro/faturamentos");
+var fotos = require("../../controllers/financeiro/faturamento_fotos");
 
 /* GET Faturamentos */
 router.get('/', verificarjwt, (req, res) => {
@@ -42,6 +43,28 @@ router.get('/:id', verificarjwt, (req, res) => {
 });
 
 /* PUT Faturamento */
+/* Fotos do faturamento (aplicativo). Contrato em docs/faturamento_app_whatsapp.md */
+router.get('/:id/fotos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.description = 'Lista as fotos do faturamento: { fotos: [{ id, nome, data, usuario, tamanho, mime, url }] }.' */
+    fotos.index(req, res);
+});
+router.post('/:id/fotos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.description = 'Envia fotos do faturamento (multipart/form-data, um ou vários arquivos JPG/PNG de até 10 MB, até 20 por vez). Nota de entrada exige 032.01. Se algum arquivo for inválido, nenhum é gravado (422).' */
+    fotos.enviar(req, res);
+});
+router.get('/:id/fotos/:foto/arquivo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.description = 'Arquivo da foto (inline; ?download=1 para baixar).' */
+    fotos.arquivo(req, res);
+});
+router.delete('/:id/fotos/:foto', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.description = 'Exclui a foto (registro e arquivo). Nota de entrada exige 032.01.' */
+    fotos.remover(req, res);
+});
+
 router.put('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

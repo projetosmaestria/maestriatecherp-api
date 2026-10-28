@@ -1,0 +1,98 @@
+const { QueryTypes } = require('sequelize');
+const fetch = require('node-fetch');
+const db_principal = require('../../databases/sq_principal');
+
+/*
+ * Helena / FlwChat (https://flwchat.readme.io/) — envio de texto pelo WhatsApp e consulta de mensagens.
+ *
+ * Configuração por empresa na tabela do SAX desktop ${DB_PREFIX}_principal.integracao_xkeychat_v2
+ * (EMPRESA_ID, ATIVO, URL, TOKEN). URL padrão https://api.wts.chat.
+ *
+ *   await helena.enviarTexto({ empresaId, telefone: '5543999990000', texto, senderId })  // { id, sessionId, status }
+ *   await helena.obterMensagem(empresaId, id)                                            // PublicMessageDTO
+ */
+
+const URL_PADRAO = 'https://api.wts.chat';
+const TEMPO_LIMITE_MS = 15000;
+
+class ErroHelena extends Error {
+    constructor(mensagem, status) {
+        super(mensagem);
+        this.status = status || 0;
+    }
+}
+
+/** Configuração da empresa (ou null). O token nunca sai desta camada para as telas. */
+async function configuracao(empresaId) {
+    const [linha] = await db_principal.query(`
+        SELECT ID, EMPRESA_ID, ATIVO, CONVERT(URL USING utf8) AS URL, CONVERT(TOKEN USING utf8) AS TOKEN
+          FROM ${process.env.DB_PREFIX}_principal.integracao_xkeychat_v2
+         WHERE EMPRESA_ID = :empresaId
+         ORDER BY (ATIVO = 'S') DESC, ID DESC
+         LIMIT 1
+    `, { type: QueryTypes.SELECT, replacements: { empresaId: Number(empresaId) || 0 } });
+    if (!linha) return null;
+    const url = String(linha.URL || '').trim().replace(/\/+$/, '') || URL_PADRAO;
+    const token = String(linha.TOKEN || '').trim();
+    return { ativo: linha.ATIVO === 'S', url, token, tokenConfigurado: token !== '' };
+}
+
+/** Situação da integração para a tela de parâmetros (sem o token). */
+async function situacao(empresaId) {
+    const conf = await configuracao(empresaId);
+    if (!conf) return { configurado: false, ativo: 'N', url: URL_PADRAO, acesso_configurado: false };
+    return { configurado: true, ativo: conf.ativo ? 'S' : 'N', url: conf.url, acesso_configurado: conf.tokenConfigurado };
+}
+
+async function confAtiva(empresaId) {
+    const conf = await configuracao(empresaId);
+    if (!conf) throw new ErroHelena('Integração Helena não cadastrada para a empresa.');
+    if (!conf.ativo) throw new ErroHelena('Integração Helena inativa para a empresa.');
+    if (!conf.tokenConfigurado) throw new ErroHelena('Integração Helena sem token.');
+    return conf;
+}
+
+async function chamar(conf, metodo, caminho, corpo) {
+    const controle = new AbortController();
+    const tempo = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
+    let resposta;
+    try {
+        resposta = await fetch(`${conf.url}${caminho}`, {
+            method: metodo,
+            headers: { Authorization: `Bearer ${conf.token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: corpo ? JSON.stringify(corpo) : undefined,
+            signal: controle.signal,
+        });
+    } catch (erro) {
+        throw new ErroHelena(`Helena indisponível: ${erro.name === 'AbortError' ? 'tempo esgotado' : (erro.code || erro.message)}`);
+    } finally {
+        clearTimeout(tempo);
+    }
+    const texto = await resposta.text();
+    let dados = null;
+    try { dados = texto ? JSON.parse(texto) : null; } catch (e) { dados = { texto }; }
+    if (!resposta.ok) {
+        const detalhe = (dados && (dados.text || dados.message || dados.title || dados.texto)) || '';
+        throw new ErroHelena(`Helena respondeu ${resposta.status}${detalhe ? `: ${String(detalhe).slice(0, 300)}` : ''}`, resposta.status);
+    }
+    return dados || {};
+}
+
+/** POST {URL}/chat/v1/send/text — devolve { id, sessionId, status }. */
+async function enviarTexto({ empresaId, telefone, texto, senderId, sessionId }) {
+    const conf = await confAtiva(empresaId);
+    const corpo = { text: texto };
+    if (sessionId) corpo.sessionId = sessionId;
+    else corpo.to = telefone;
+    if (senderId) corpo.senderId = senderId;
+    const dados = await chamar(conf, 'POST', '/chat/v1/send/text', corpo);
+    return { id: dados.id || null, sessionId: dados.sessionId || null, status: dados.status || null, failedReason: dados.failedReason || null };
+}
+
+/** GET {URL}/chat/v1/message/{id} — mensagem como está no Helena (id, sessionId, direction, text...). */
+async function obterMensagem(empresaId, id) {
+    const conf = await confAtiva(empresaId);
+    return chamar(conf, 'GET', `/chat/v1/message/${encodeURIComponent(id)}`);
+}
+
+module.exports = { configuracao, situacao, enviarTexto, obterMensagem, ErroHelena, URL_PADRAO };

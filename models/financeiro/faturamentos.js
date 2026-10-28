@@ -196,6 +196,12 @@ const Faturamento = database.define('cad_nf', {
         defaultValue: 0,
         field: 'PEDIDO'
     },
+    indicador_presenca: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+        field: 'INDICADOR_PRESENCA'
+    },
 }, {
     tableName: 'cad_nf',
     timestamps: false
