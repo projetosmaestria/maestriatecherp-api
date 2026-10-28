@@ -89,6 +89,7 @@ module.exports = function (app) {
     app.use('/setor', require('./routes/compra/setor'));
     app.use('/unidade_medida', require('./routes/compra/unidade_medida'));
     app.use('/fornecedor', require('./routes/compra/fornecedor'));
+    app.use('/orcamentos_compra', require('./routes/compra/orcamentos_compra'));
     app.use('/produto', require('./routes/compra/produto'));
     app.use('/padronizado', require('./routes/compra/padronizado'));
     app.use('/servico', require('./routes/compra/servico'));
