@@ -29,6 +29,18 @@ const RedeGrupo = database.define('redes_grupos', {
         type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
+    },
+    email: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        defaultValue: '',
+        field: 'EMAIL'
+    },
+    // Centro de custo (banco _principal) da rede: único por rede; nulo = sem vínculo
+    centro_custo_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'CENTRO_CUSTO_ID'
     }
 })
 
