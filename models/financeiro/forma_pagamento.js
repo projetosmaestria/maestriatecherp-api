@@ -75,6 +75,25 @@ const FormaPgto = database.define('cad_fpgt', {
         type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
+    },
+    // Disponível para o site/e-commerce (o mesmo uso de SITE em tipos de pedido e tabelas de preço)
+    site: {
+        type: Sequelize.ENUM(['S', 'N']),
+        allowNull: true,
+        defaultValue: 'N',
+        field: 'SITE'
+    },
+    // Já enviada ao site pelas ações do SAX desktop (004.06 / 004.07); só leitura no SAX Web
+    no_site: {
+        type: Sequelize.ENUM(['N', 'S']),
+        allowNull: false,
+        defaultValue: 'N',
+        field: 'NO_SITE'
+    },
+    codigo_externo: {
+        type: Sequelize.STRING(10),
+        allowNull: true,
+        field: 'CODIGO_EXTERNO'
     }
 });
 
