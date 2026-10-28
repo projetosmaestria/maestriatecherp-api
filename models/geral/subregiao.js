@@ -15,10 +15,10 @@ const Subregiao = database.define('subregioes', {
         default: 0,
         field: 'REGIAO'
     },
+    // Nulo ou 0 = sem vendedor
     vendedor_id: {
         type: Sequelize.INTEGER,
-        allowNull: false,
-        default: 0,
+        allowNull: true,
         field: 'VENDEDOR_ID'
     },
     nome: {
