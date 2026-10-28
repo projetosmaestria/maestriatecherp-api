@@ -1,120 +1,181 @@
 const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
 const Grupo = require('../../models/geral/grupo');
-const Subgrupo = require('../../models/geral/subgrupo');
 const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
+const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 
-module.exports.index = async function(req, res) {
-	if (typeof req.query.offset === 'undefined') {
-		var offset = 0;
-	} else {
-		var offset = parseInt(req.query.offset);
-	}
-	if (typeof req.query.limit === 'undefined') {
-		var limit = 100;
-	} else {
-		var limit = parseInt(req.query.limit);
-	}
+// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 011 - Grupos
+const PERMISSAO_NOVO = '011.02';
+const PERMISSAO_ALTERAR = '011.03';
+const PERMISSAO_EXCLUIR = '011.04';
+const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 011 - Grupos';
 
-	var campo = "codigo";
-	var ordem = "desc";
-	if (typeof req.query.ordem !== 'undefined') {
-		var req_ordem = JSON.parse(req.query.ordem);
-		if (typeof req_ordem[0].campo !== 'undefined') {
-			campo = req_ordem[0].campo;
-		}
-		if (typeof req_ordem[0].ordem !== 'undefined') {
-			var ordem = req_ordem[0].ordem;
-		}
-	}
+const ORDENACOES = { codigo: 'codigo', nome: 'nome', ativo: 'ativo', qtd_produtos: Sequelize.literal('qtd_produtos'), qtd_subgrupos: Sequelize.literal('qtd_subgrupos') };
+// Produtos e subgrupos do grupo
+const EXTRAS = [
+	[Sequelize.literal('(SELECT COUNT(*) FROM cad_prod p WHERE p.GRUPO = cad_pgru.CODIGO)'), 'qtd_produtos'],
+	[Sequelize.literal('(SELECT COUNT(*) FROM subgrupos s WHERE s.COD_GRUPO = cad_pgru.CODIGO)'), 'qtd_subgrupos'],
+];
 
-	var where = [];
-	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, nome: { [Op.like]: `%${req.query.texto}%` } } });
-	}
-	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
-		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } } });
-		}
-		if (typeof req.query.data_final !== 'undefined' && req.query.data_final != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } } });
-		}
-	}
-	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
-		where.push({ ativo: `${req.query.ativo}` });
-	}
+// Cadastros e regras que usam o grupo: com algum deles o grupo não pode ser excluído
+const USOS = [
+	{ nome: 'produto(s)', sql: 'SELECT COUNT(*) qtd FROM cad_prod WHERE GRUPO = :codigo' },
+	{ nome: 'subgrupo(s)', sql: 'SELECT COUNT(*) qtd FROM subgrupos WHERE COD_GRUPO = :codigo' },
+	{ nome: 'grade(s)', sql: 'SELECT COUNT(*) qtd FROM grades WHERE GRUPO = :codigo' },
+	{ nome: 'regra(s) fiscal(is)', sql: `SELECT (SELECT COUNT(*) FROM regras_icms WHERE GRUPO = :codigo) + (SELECT COUNT(*) FROM regras_cfop WHERE GRUPO = :codigo) + (SELECT COUNT(*) FROM regras_cofins WHERE GRUPO = :codigo) + (SELECT COUNT(*) FROM regras_ipi_ii WHERE GRUPO = :codigo) + (SELECT COUNT(*) FROM regras_fcp WHERE GRUPO = :codigo) + (SELECT COUNT(*) FROM regras_contribprev WHERE GRUPO = :codigo) qtd` },
+	{ nome: 'regra(s) de comissão, liberação ou FCP', sql: `SELECT (SELECT COUNT(*) FROM ${PRINCIPAL}.regras_comis WHERE GRUPO = :codigo) + (SELECT COUNT(*) FROM ${PRINCIPAL}.regras_liberacao WHERE GRUPO = :codigo) + (SELECT COUNT(*) FROM ${PRINCIPAL}.regras_fcp WHERE GRUPO = :codigo) qtd` },
+	{ nome: 'regra(s) de IBS/CBS', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.regra_ibscbs WHERE GRUPO_ID = :codigo` },
+	{ nome: 'regra(s) de comissão de marketplace', sql: `SELECT (SELECT COUNT(*) FROM ${PRINCIPAL}.regra_comis_marketplace_grupo WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM ${PRINCIPAL}.regra_comis_marketplace_subgrupo WHERE GRUPO_ID = :codigo) qtd` },
+	{ nome: 'regra(s) de desconto', sql: 'SELECT COUNT(*) qtd FROM regras_desconto WHERE GRUPO_ID = :codigo' },
+	{ nome: 'padronizado(s)', sql: 'SELECT COUNT(*) qtd FROM cad_padr WHERE GRUPO_ID = :codigo' },
+	{ nome: 'balanço(s)', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.balancos WHERE GRUPO = :codigo` },
+	{ nome: 'foto(s) do grupo', sql: 'SELECT COUNT(*) qtd FROM fotos_grupo WHERE GRUPO = :codigo' },
+	{ nome: 'vínculo(s) de integração (VTEX/Plug4Market)', sql: 'SELECT (SELECT COUNT(*) FROM categoria_grupo_vtex_ids WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM categoria_grupo_p4m_ids WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM grupo_vtex_filial WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM grupo_plug4market_filial WHERE GRUPO_ID = :codigo) qtd' },
+];
 
-	let grupos = null;
-	if (limit == -1)
-		grupos = await Grupo.findAll({ where: where, order: [[campo, ordem]] });
-	else
-		grupos = await Grupo.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
+const LOG = { tabela: 'cad_pgru', entidade: 'Grupo de produtos', rotulos: { nome: 'Nome', nome_reduzido: 'Nome reduzido', ativo: 'Situação' }, ignorar: ['qtd_produtos', 'qtd_subgrupos', 'data_cadastro'] };
 
-	const grupos_count = await Grupo.count({ where });
-	res.json({ "total": grupos_count, "data": grupos });
+function semPermissao(res, acao, funcao) {
+	return res.status(403).json({
+		message: `Você não tem permissão para ${acao} grupos de produtos.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar ${funcao}</small>`
+	});
 }
 
-module.exports.read = async function(req, res) {
-	const grupo = await Grupo.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }, include: Subgrupo, subQuery: false });
-	res.json(grupo);
-}
+const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+const paraLog = (grupo) => {
+	const m = { ...grupo.get({ plain: true }) };
+	m.ativo = m.ativo === 'N' ? 'Inativo' : 'Ativo';
+	return m;
+};
 
-module.exports.create = async function(req, res) {
-    let data_cadastro = new Date();
-	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
-	const grupo = await Grupo.create(req.body);
-	res.json(grupo);
-}
-
-module.exports.update = async function(req, res) {
-    const id = req.params.id;
-
-	const foundItem = await Grupo.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
-	if (!foundItem) {
-		res.send({
-			message: `Grupo ${id} não encontrado.`
-		});
+async function montarDados(body, codigoAtual = null) {
+	const nome = String(body.nome || '').trim().toUpperCase();
+	const nomeReduzido = String(body.nome_reduzido || '').trim().toUpperCase();
+	const problemas = [];
+	if (!nome) problemas.push('Informe o nome');
+	else if (nome.length > 50) problemas.push('O nome deve ter até 50 caracteres');
+	else {
+		// Os repetidos que já existem ficam; não se cadastra um novo igual
+		const where = { nome };
+		if (codigoAtual) where.codigo = { [Op.ne]: codigoAtual };
+		if (await Grupo.count({ where })) problemas.push('Já existe um grupo com este nome');
 	}
-	await foundItem.update(req.body)
-		.then(num => {
-			if (num) {
-				res.send({
-					message: `Grupo ${id} atualizado.`
-				});
-			} else {
-				res.send({
-					message: `Grupo ${id} não foi encontrado ou algum dado não pôde ser alterado!`
-				});
+	if (nomeReduzido.length > 50) problemas.push('O nome reduzido deve ter até 50 caracteres');
+	return { dados: { nome, nome_reduzido: nomeReduzido || null, ativo: body.ativo === 'N' ? 'N' : 'S' }, problemas };
+}
+
+module.exports.index = async function (req, res) {
+	try {
+		const q = req.query;
+		const where = [];
+
+		const texto = String(q.texto || '').trim();
+		if (texto) {
+			const busca = [{ nome: { [Op.like]: `%${texto}%` } }, { nome_reduzido: { [Op.like]: `%${texto}%` } }];
+			if (/^\d+$/.test(texto)) busca.push({ codigo: Number(helper.verificarDecodificarPk(texto)) });
+			where.push({ [Op.or]: busca });
+		}
+		if (['S', 'N'].includes(q.ativo)) where.push({ ativo: q.ativo });
+		if (q.data_inicial) where.push({ data_cadastro: { [Op.gte]: q.data_inicial } });
+		if (q.data_final) where.push({ data_cadastro: { [Op.lte]: q.data_final } });
+
+		let order = [['nome', 'ASC']];
+		try {
+			const pedida = JSON.parse(q.ordem || '[]')[0];
+			if (pedida && ORDENACOES[pedida.campo]) {
+				const direcao = String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+				order = [[ORDENACOES[pedida.campo], direcao], ['codigo', 'ASC']];
 			}
-		})
-		.catch(err => {
-			res.status(500).send({
-				message: "Erro na atualização do grupo " + id
-			});
-		});
+		} catch (e) { /* ordem inválida: usa a padrão */ }
+
+		const condicao = { where: { [Op.and]: where }, order, attributes: { include: EXTRAS } };
+		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
+		if (limit > 0) {
+			condicao.limit = limit;
+			condicao.offset = Math.max(parseInt(q.offset, 10) || 0, 0);
+		}
+
+		const total = await Grupo.count({ where: condicao.where });
+		res.json({ total, data: await Grupo.findAll(condicao) });
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
 }
 
-module.exports.delete = async function(req, res) {
-	const id = req.params.id;
-	var list_ids = [];
+module.exports.read = async function (req, res) {
+	try {
+		const grupo = await Grupo.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }, attributes: { include: EXTRAS } });
+		if (!grupo) return res.status(404).json({ message: 'Grupo não encontrado.' });
+		res.json(grupo);
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
+}
 
-	id.split(',').forEach(function (value) {
-		list_ids.push(helper.verificarDecodificarPk(value));
-	});
-	await Grupo.destroy({ where: { codigo: { [Op.in]: list_ids } }})
-	.then(num => {
-		if (num > 0) {
-			res.send({
-				message: `Grupo(s) ${id} removido(s).`
-			});
-		} else {
-			res.send({
-				message: `Grupo(s) ${id} nãoo encontrado(s)!`
-			});
+module.exports.create = async function (req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (011.02)');
+	try {
+		const { dados, problemas } = await montarDados(req.body || {});
+		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+
+		dados.data_cadastro = hoje();
+		const grupo = await Grupo.create(dados);
+		await auditoria.registrar(req, { ...LOG, registroId: grupo.get('codigo'), acao: 'I', depois: paraLog(grupo), descricao: grupo.nome });
+		res.json(grupo);
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
+}
+
+module.exports.update = async function (req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'alterar', 'Alterar (011.03)');
+	const id = req.params.id;
+	try {
+		const codigo = helper.verificarDecodificarPk(id);
+		const grupo = await Grupo.findOne({ where: { codigo } });
+		if (!grupo) return res.status(404).json({ message: `Grupo ${id} não encontrado.` });
+
+		const { dados, problemas } = await montarDados(req.body || {}, codigo);
+		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+
+		const antes = paraLog(grupo);
+		await grupo.update(dados);
+		await auditoria.registrar(req, { ...LOG, registroId: grupo.get('codigo'), acao: 'A', antes, depois: paraLog(grupo), descricao: grupo.nome });
+		res.json(grupo);
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
+}
+
+module.exports.delete = async function (req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_EXCLUIR, req.userId)) return semPermissao(res, 'excluir', 'Excluir (011.04)');
+	const id = req.params.id;
+	const codigos = String(id).split(',').map((valor) => Number(helper.verificarDecodificarPk(valor)) || 0);
+	try {
+		const grupos = await Grupo.findAll({ where: { codigo: { [Op.in]: codigos } } });
+		if (!grupos.length) return res.status(404).json({ message: `Grupo(s) ${id} não encontrado(s).` });
+
+		// Grupo em uso não é excluído: o caminho é inativar
+		const bloqueadas = [];
+		for (const grupo of grupos) {
+			const usos = await emUso(USOS, { codigo: Number(helper.verificarDecodificarPk(grupo.codigo)) });
+			if (usos.length) bloqueadas.push(`${grupo.nome}: ${usos.join(', ')}`);
 		}
-	})
-	.catch(err => {
-		res.status(500).send({
-			message: "Erro na remoção do(s) grupo(s) " + id
-		});
-	});
+		if (bloqueadas.length) return res.status(409).json({ message: `Grupo em uso não pode ser excluído; inative o cadastro. ${bloqueadas.join('; ')}` });
+
+		await Grupo.destroy({ where: { codigo: { [Op.in]: codigos } } });
+		for (const grupo of grupos) await auditoria.registrar(req, { ...LOG, registroId: grupo.get('codigo'), acao: 'E', antes: paraLog(grupo), descricao: grupo.nome });
+		res.json({ message: `${grupos.length} grupo(s) removido(s).` });
+	} catch (erro) {
+		// Chave estrangeira do banco (ex.: balanços do desktop) ainda aponta para o registro
+		const tabela = referenciaBloqueada(erro);
+		if (tabela) return res.status(409).json({ message: `O grupo não pode ser excluído porque ainda é usado na tabela ${tabela} do SAX desktop; inative o cadastro.` });
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
 }
