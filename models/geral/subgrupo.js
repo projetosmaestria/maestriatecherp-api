@@ -43,6 +43,11 @@ const Subgrupo = database.define('subgrupos', {
         type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
+    },
+    descricao_reduzida: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'DESCRICAO_REDUZIDA'
     }
 });
 

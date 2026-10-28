@@ -1,162 +1,218 @@
 const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
 const Grupo = require('../../models/geral/grupo');
 const Subgrupo = require('../../models/geral/subgrupo');
 const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
+const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 
-module.exports.index = async (req, res) => {
+// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 012 - Subgrupos
+const PERMISSAO_NOVO = '012.02';
+const PERMISSAO_ALTERAR = '012.03';
+const PERMISSAO_EXCLUIR = '012.04';
+const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 012 - Subgrupos';
 
-	if (typeof req.query.offset === 'undefined') {
-		var offset = 0;
-	} else {
-		var offset = parseInt(req.query.offset);
-	}
-	if (typeof req.query.limit === 'undefined') {
-		var limit = 100;
-	} else {
-		var limit = parseInt(req.query.limit);
-	}
+// O subgrupo é identificado pelo par (grupo, código): o código recomeça em cada grupo e é ele que os produtos gravam
+const ORDENACOES = {
+	id: 'id', codigo: 'codigo', descricao: 'descricao', ativo: 'ativo',
+	grupo_nome: Sequelize.literal('grupo_nome'), 'grupo.nome': Sequelize.literal('grupo_nome'), qtd_produtos: Sequelize.literal('qtd_produtos'),
+};
+const EXTRAS = [
+	[Sequelize.literal('(SELECT g.NOME FROM cad_pgru g WHERE g.CODIGO = subgrupos.COD_GRUPO)'), 'grupo_nome'],
+	[Sequelize.literal('(SELECT COUNT(*) FROM cad_prod p WHERE p.GRUPO = subgrupos.COD_GRUPO AND p.SUBGRUPO = subgrupos.CODIGO)'), 'qtd_produtos'],
+];
 
-	var campo = "codigo";
-	var ordem = "desc";
-	if (typeof req.query.ordem !== 'undefined') {
-		var req_ordem = JSON.parse(req.query.ordem);
-		if (typeof req_ordem[0].campo !== 'undefined') {
-			campo = req_ordem[0].campo;
-		}
-		if (typeof req_ordem[0].ordem !== 'undefined') {
-			var ordem = req_ordem[0].ordem;
-		}
-	}
+const USOS = [
+	{ nome: 'produto(s)', sql: 'SELECT COUNT(*) qtd FROM cad_prod WHERE GRUPO = :grupo AND SUBGRUPO = :codigo' },
+	{ nome: 'grade(s)', sql: 'SELECT COUNT(*) qtd FROM grades WHERE GRUPO = :grupo AND SUBGRUPO = :codigo' },
+	{ nome: 'regra(s) fiscal(is)', sql: `SELECT (SELECT COUNT(*) FROM regras_icms WHERE GRUPO = :grupo AND SUBGRUPO = :codigo) + (SELECT COUNT(*) FROM regras_cfop WHERE GRUPO = :grupo AND SUBGRUPO = :codigo) + (SELECT COUNT(*) FROM regras_cofins WHERE GRUPO = :grupo AND SUBGRUPO = :codigo) + (SELECT COUNT(*) FROM regras_ipi_ii WHERE GRUPO = :grupo AND SUBGRUPO = :codigo) + (SELECT COUNT(*) FROM regras_fcp WHERE GRUPO = :grupo AND SUBGRUPO = :codigo) + (SELECT COUNT(*) FROM regras_contribprev WHERE GRUPO = :grupo AND SUBGRUPO = :codigo) qtd` },
+	{ nome: 'regra(s) de comissão, liberação ou FCP', sql: `SELECT (SELECT COUNT(*) FROM ${PRINCIPAL}.regras_comis WHERE GRUPO = :grupo AND SUBGRUPO = :codigo) + (SELECT COUNT(*) FROM ${PRINCIPAL}.regras_liberacao WHERE GRUPO = :grupo AND SUBGRUPO = :codigo) + (SELECT COUNT(*) FROM ${PRINCIPAL}.regras_fcp WHERE GRUPO = :grupo AND SUBGRUPO = :codigo) qtd` },
+	{ nome: 'regra(s) de IBS/CBS', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.regra_ibscbs WHERE GRUPO_ID = :grupo AND SUBGRUPO_ID = :codigo` },
+	{ nome: 'regra(s) de comissão de marketplace', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.regra_comis_marketplace_subgrupo WHERE GRUPO_ID = :grupo AND SUBGRUPO_ID = :codigo` },
+	{ nome: 'regra(s) de desconto', sql: 'SELECT COUNT(*) qtd FROM regras_desconto WHERE GRUPO_ID = :grupo AND SUBGRUPO_ID = :codigo' },
+	{ nome: 'padronizado(s)', sql: 'SELECT COUNT(*) qtd FROM cad_padr WHERE GRUPO_ID = :grupo AND SUBGRUPO_ID = :codigo' },
+	{ nome: 'balanço(s)', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.balancos WHERE GRUPO = :grupo AND SUBGRUPO = :codigo` },
+	{ nome: 'vínculo(s) de integração (VTEX/Plug4Market)', sql: 'SELECT (SELECT COUNT(*) FROM categoria_subgrupo_vtex_ids WHERE SUBGRUPO_ID = :id) + (SELECT COUNT(*) FROM categoria_subgrupo_p4m_ids WHERE SUBGRUPO_ID = :id) + (SELECT COUNT(*) FROM subgrupo_vtex_filial WHERE SUBGRUPO_ID = :id) + (SELECT COUNT(*) FROM subgrupo_plug4market_filial WHERE SUBGRUPO_ID = :id) qtd' },
+];
 
-	var where = [];
-	var where_include = [];
-	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` }, "$grupo.nome$": { [Op.like]: `%${req.query.texto}%` } } });
-	}
-	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
-		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } } });
-		}
-		if (typeof req.query.data_final !== 'undefined' && req.query.data_final != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } } });
-		}
-	}
-	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
-		where.push({ ativo: `${req.query.ativo}` });
-	}
-	if (typeof req.query.cod_grupo !== 'undefined' && req.query.cod_grupo != '') {
-		where.push({ cod_grupo: `${req.query.cod_grupo}` });
-	}
-
-	let subgrupos = null;
-	let order_obj = [[campo, ordem]];
-	if (campo.includes("grupo.")) {
-		campo = campo.split(".")[1];
-		order_obj = [['grupo', campo, ordem]];
-	}
-
-	if (limit == -1)
-		//subgrupos = await Subgrupo.findAll({ where: where, order: [[campo, ordem]], include: [{ model: Grupo, as: 'cad_pgru' }] });
-		subgrupos = await Subgrupo.findAll({ where: where, order: order_obj, include: [{ model: Grupo, as: 'grupo' }] });
-	else
-		//subgrupos = await Subgrupo.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]], include: [{ model: Grupo, as: 'cad_pgru' }] });
-		subgrupos = await Subgrupo.findAll({ where: where, offset: offset, limit: limit, order: order_obj, include: [{ model: Grupo, as: 'grupo' }] });
-
-	const subgrupos_count = await Subgrupo.count({ where });
-	res.json({ "total": subgrupos_count, "data": subgrupos });
+const LOG = {
+	tabela: 'subgrupos',
+	entidade: 'Subgrupo de produtos',
+	rotulos: { descricao: 'Descrição', descricao_reduzida: 'Descrição reduzida', cod_grupo: 'Grupo', codigo: 'Código no grupo', ativo: 'Situação' },
+	ignorar: ['id', 'grupo', 'grupo_nome', 'qtd_produtos', 'data_cadastro'],
 };
 
-module.exports.read = async (req, res) => {
-	const subgrupo = await Subgrupo.findOne({ where: { id: helper.verificarDecodificarPk(req.params.id) }, include: [{ model: Grupo, as: 'grupo' }] });
-	res.json(subgrupo);
-};
-
-module.exports.create = async (req, res) => {
-	const last_subgrupo = await Subgrupo.findOne({ where: { "cod_grupo": helper.verificarDecodificarPk(req.body.cod_grupo) }, order: [["codigo", "desc"]] });
-
-	if (last_subgrupo)
-		req.body.codigo = last_subgrupo.codigo + 1;
-	else
-		req.body.codigo = 1;
-
-	let data_cadastro = new Date();
-	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
-
-	req.body.cod_grupo = helper.verificarDecodificarPk(req.body.cod_grupo);
-
-	await Subgrupo.create(req.body)
-		.then(function (item) {
-			res.json(item);
-		})
-		.catch(function (err) {
-			console.log(err)
-			res.status(400).json({ message: err.message });
-		});
-};
-
-module.exports.update = async (req, res) => {
-	const id = req.params.id;
-
-	const foundItem = await Subgrupo.findOne({ where: { id: helper.verificarDecodificarPk(id) } });
-	if (!foundItem) {
-		res.send({
-			message: `Subgrupo ${id} não encontrado.`
-		});
-	}
-
-	req.body.codigo = 1;
-	if (foundItem.cod_grupo != helper.verificarDecodificarPk(req.body.cod_grupo)) {
-		const last_subgrupo = await Subgrupo.findOne({ where: { "cod_grupo": helper.verificarDecodificarPk(req.body.cod_grupo) }, order: [["codigo", "desc"]] });
-
-		if (last_subgrupo) {
-			req.body.codigo = last_subgrupo.codigo + 1;
-			req.body.cod_grupo = helper.verificarDecodificarPk(req.body.cod_grupo);
-        }
-    }
-
-	await foundItem.update(req.body)
-		.then(num => {
-			if (num) {
-				res.send({
-					message: `Subgrupo ${id} atualizado.`
-				});
-			} else {
-				res.send({
-					message: `Subgrupo ${id} não foi encontrado ou algum dado não pôde ser alterado!`
-				});
-			}
-		})
-		.catch(err => {
-			res.status(500).send({
-				message: "Erro na atualização do subgrupo " + id
-			});
-		});
-
-};
-
-module.exports.delete = async (req, res) => {
-	const id = req.params.id;
-	var list_ids = [];
-
-	id.split(',').forEach(function (value) {
-		list_ids.push(helper.verificarDecodificarPk(value));
+function semPermissao(res, acao, funcao) {
+	return res.status(403).json({
+		message: `Você não tem permissão para ${acao} subgrupos de produtos.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar ${funcao}</small>`
 	});
+}
 
-	await Subgrupo.destroy({ where: { id: { [Op.in]: list_ids } } })
-		.then(num => {
-			if (num > 0) {
-				res.send({
-					message: `Subgrupo(s) ${id} removido(s).`
-				});
-			} else {
-				res.send({
-					message: `Subgrupo(s) ${id} não encontrado(s)!`
-				});
+const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+const numero = (valor) => Number(helper.verificarDecodificarPk(valor)) || 0;
+const chave = (s) => ({ grupo: numero(s.cod_grupo), codigo: Number(s.codigo) || 0, id: numero(s.id) });
+
+async function paraLog(subgrupo) {
+	const s = { ...subgrupo.get({ plain: true }) };
+	const grupo = await Grupo.findOne({ where: { codigo: numero(s.cod_grupo) }, attributes: ['nome'] });
+	s.cod_grupo = `${numero(s.cod_grupo)}${grupo ? ` - ${grupo.nome}` : ''}`;
+	s.ativo = s.ativo === 'N' ? 'Inativo' : 'Ativo';
+	delete s.grupo;
+	return s;
+}
+
+async function montarDados(body, atual = null) {
+	const descricao = String(body.descricao || '').trim().toUpperCase();
+	const descricaoReduzida = String(body.descricao_reduzida || '').trim().toUpperCase();
+	const grupo = numero(body.cod_grupo);
+	const problemas = [];
+
+	if (!grupo) problemas.push('Informe o grupo');
+	else if (!await Grupo.count({ where: { codigo: grupo } })) problemas.push('Grupo não encontrado');
+	if (!descricao) problemas.push('Informe a descrição');
+	else if (descricao.length > 50) problemas.push('A descrição deve ter até 50 caracteres');
+	else if (grupo) {
+		// Os repetidos que já existem ficam; não se cadastra um novo igual no mesmo grupo
+		const where = { descricao, cod_grupo: grupo };
+		if (atual) where.id = { [Op.ne]: numero(atual.id) };
+		if (await Subgrupo.count({ where })) problemas.push('Já existe um subgrupo com esta descrição no grupo');
+	}
+	if (descricaoReduzida.length > 50) problemas.push('A descrição reduzida deve ter até 50 caracteres');
+
+	const dados = { descricao, descricao_reduzida: descricaoReduzida || null, cod_grupo: grupo, ativo: body.ativo === 'N' ? 'N' : 'S' };
+
+	// Trocar de grupo muda o código (que recomeça em cada grupo): só sem produtos ou regras vinculados
+	if (atual && grupo && grupo !== numero(atual.cod_grupo) && !problemas.length) {
+		const usos = await emUso(USOS, chave(atual));
+		if (usos.length) problemas.push(`O subgrupo não pode mudar de grupo porque está em uso (${usos.join(', ')})`);
+	}
+	if (!problemas.length && (!atual || grupo !== numero(atual.cod_grupo))) {
+		dados.codigo = ((await Subgrupo.max('codigo', { where: { cod_grupo: grupo } })) || 0) + 1;
+	}
+	return { dados, problemas };
+}
+
+module.exports.index = async function (req, res) {
+	try {
+		const q = req.query;
+		const where = [];
+
+		const texto = String(q.texto || '').trim();
+		if (texto) {
+			const busca = [
+				{ descricao: { [Op.like]: `%${texto}%` } },
+				{ descricao_reduzida: { [Op.like]: `%${texto}%` } },
+				Sequelize.literal(`EXISTS (SELECT 1 FROM cad_pgru g WHERE g.CODIGO = subgrupos.COD_GRUPO AND g.NOME LIKE ${Subgrupo.sequelize.escape(`%${texto}%`)})`),
+			];
+			if (/^\d+$/.test(texto)) busca.push({ codigo: Number(texto) });
+			where.push({ [Op.or]: busca });
+		}
+		if (['S', 'N'].includes(q.ativo)) where.push({ ativo: q.ativo });
+		if (q.cod_grupo) where.push({ cod_grupo: numero(q.cod_grupo) });
+		if (q.data_inicial) where.push({ data_cadastro: { [Op.gte]: q.data_inicial } });
+		if (q.data_final) where.push({ data_cadastro: { [Op.lte]: q.data_final } });
+
+		let order = [[Sequelize.literal('grupo_nome'), 'ASC'], ['descricao', 'ASC']];
+		try {
+			const pedida = JSON.parse(q.ordem || '[]')[0];
+			if (pedida && ORDENACOES[pedida.campo]) {
+				const direcao = String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+				order = [[ORDENACOES[pedida.campo], direcao], ['descricao', 'ASC']];
 			}
-		})
-		.catch(err => {
-			res.status(500).send({
-				message: "Erro na remoção do(s) subgrupo(s) " + id
-			});
-		});
-};
+		} catch (e) { /* ordem inválida: usa a padrão */ }
+
+		// O grupo segue no objeto "grupo" como antes (telas antigas e buscas de outras telas usam)
+		const condicao = { where: { [Op.and]: where }, order, attributes: { include: EXTRAS }, include: [{ model: Grupo, as: 'grupo' }] };
+		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
+		if (limit > 0) {
+			condicao.limit = limit;
+			condicao.offset = Math.max(parseInt(q.offset, 10) || 0, 0);
+		}
+
+		const total = await Subgrupo.count({ where: condicao.where });
+		res.json({ total, data: await Subgrupo.findAll(condicao) });
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
+}
+
+module.exports.read = async function (req, res) {
+	try {
+		const subgrupo = await Subgrupo.findOne({ where: { id: numero(req.params.id) }, attributes: { include: EXTRAS }, include: [{ model: Grupo, as: 'grupo' }] });
+		if (!subgrupo) return res.status(404).json({ message: 'Subgrupo não encontrado.' });
+		res.json(subgrupo);
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
+}
+
+module.exports.create = async function (req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (012.02)');
+	try {
+		const { dados, problemas } = await montarDados(req.body || {});
+		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+
+		dados.data_cadastro = hoje();
+		const subgrupo = await Subgrupo.create(dados);
+		await auditoria.registrar(req, { ...LOG, registroId: subgrupo.get('id'), acao: 'I', depois: await paraLog(subgrupo), descricao: subgrupo.descricao });
+		res.json(subgrupo);
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
+}
+
+module.exports.update = async function (req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'alterar', 'Alterar (012.03)');
+	const id = req.params.id;
+	try {
+		const subgrupo = await Subgrupo.findOne({ where: { id: numero(id) } });
+		if (!subgrupo) return res.status(404).json({ message: `Subgrupo ${id} não encontrado.` });
+
+		const { dados, problemas } = await montarDados(req.body || {}, subgrupo.get({ plain: true }));
+		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+
+		const antes = await paraLog(subgrupo);
+		await subgrupo.update(dados);
+		await auditoria.registrar(req, { ...LOG, registroId: subgrupo.get('id'), acao: 'A', antes, depois: await paraLog(subgrupo), descricao: subgrupo.descricao });
+		res.json(subgrupo);
+	} catch (erro) {
+		// Chave estrangeira do banco (ex.: balanços do desktop) ainda aponta para o registro
+		const tabela = referenciaBloqueada(erro);
+		if (tabela) return res.status(409).json({ message: `O subgrupo não pode ser alterado porque ainda é usado na tabela ${tabela} do SAX desktop; inative o cadastro.` });
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
+}
+
+module.exports.delete = async function (req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_EXCLUIR, req.userId)) return semPermissao(res, 'excluir', 'Excluir (012.04)');
+	const id = req.params.id;
+	const ids = String(id).split(',').map(numero);
+	try {
+		const subgrupos = await Subgrupo.findAll({ where: { id: { [Op.in]: ids } } });
+		if (!subgrupos.length) return res.status(404).json({ message: `Subgrupo(s) ${id} não encontrado(s).` });
+
+		// Subgrupo em uso não é excluído: o caminho é inativar
+		const bloqueados = [];
+		for (const subgrupo of subgrupos) {
+			const usos = await emUso(USOS, chave(subgrupo));
+			if (usos.length) bloqueados.push(`${subgrupo.descricao}: ${usos.join(', ')}`);
+		}
+		if (bloqueados.length) return res.status(409).json({ message: `Subgrupo em uso não pode ser excluído; inative o cadastro. ${bloqueados.join('; ')}` });
+
+		const logs = [];
+		for (const subgrupo of subgrupos) logs.push({ id: subgrupo.get('id'), antes: await paraLog(subgrupo), nome: subgrupo.descricao });
+		await Subgrupo.destroy({ where: { id: { [Op.in]: ids } } });
+		for (const l of logs) await auditoria.registrar(req, { ...LOG, registroId: l.id, acao: 'E', antes: l.antes, descricao: l.nome });
+		res.json({ message: `${subgrupos.length} subgrupo(s) removido(s).` });
+	} catch (erro) {
+		// Chave estrangeira do banco (ex.: balanços do desktop) ainda aponta para o registro
+		const tabela = referenciaBloqueada(erro);
+		if (tabela) return res.status(409).json({ message: `O subgrupo não pode ser excluído porque ainda é usado na tabela ${tabela} do SAX desktop; inative o cadastro.` });
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
+}
