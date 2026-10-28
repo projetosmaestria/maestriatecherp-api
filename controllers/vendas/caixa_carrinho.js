@@ -106,6 +106,15 @@ module.exports.remover = async function (req, res) {
     if (!await helper.verificarPermissao(PERMISSAO_EXCLUIR, req.userId)) return semPermissao(res, 'inativar', 'Excluir (1001.04)');
     try {
         const ids = String(req.params.id).split(',').map((v) => parseInt(helper.verificarDecodificarPk(v), 10));
+        // Tudo ou nada: se algum selecionado estiver em uso, nenhum é inativado e a resposta lista os que impedem
+        const emUso = [];
+        for (const id of ids) {
+            const caixa = await CaixaCarrinho.findOne({ where: { id }, raw: true });
+            if (caixa && ['U', 'EM_USO', 'AC'].includes(caixa.situacao)) emUso.push(`${caixa.codigo || id} - ${caixa.nome}`);
+        }
+        if (emUso.length) {
+            return res.status(409).json({ success: false, message: `Caixa/carrinho em uso ou aguardando conferência não pode ser inativado; libere-o pela separação.${ids.length > 1 ? ' Nenhum dos selecionados foi inativado.' : ''} ${emUso.join('; ')}` });
+        }
         let resultado = null;
         for (const id of ids) {
             const antes = await paraLog(id);

@@ -1,0 +1,72 @@
+// Dados-base gravados direto no banco (não há endpoint na API para eles): empresa, colaboradores e
+// permissões, centros de custo, setores, séries, tabelas de preço, formas e tipos de recebimento.
+const { createHash } = require('crypto');
+const u = require('./util');
+const COLABORADORES = require('./colaboradores');
+
+const SENHA = 'Demo@2026';
+const EMPRESA = {
+  FILIAL: 1, RAZAO_SOCIAL: 'Comercial Exemplo Ltda', NOME_FANTASIA: 'Exemplo Materiais de Construção', NOME_REDUZ: 'Comercial Exemplo',
+  ENDERECO: 'Avenida das Indústrias', NUMERO: '1500', COMPLEMENTO: 'Galpão 2', BAIRRO: 'Parque Industrial Exemplo', CIDADE: 'Maringá', ESTADO: 'PR',
+  PAIS: 1058, CEP: '87000-000', TELEFONE: '(44) 3000-1500', SITE: 'www.exemplo.com.br', EMAIL: 'contato@exemplo.com.br',
+  CNPJ: '11.222.333/0001-81', INSCRICAO: '123.45678-90', CNAE: '4744-0/99', REGIME_TRIBUT: 3,
+  DECIMAL_PROD_UNIT: 2, DECIMAL_PROD_QTDE: 2, DECIMAL_PROD_UNIT_COMPRAS: 2, DECIMAL_PROD_QTDE_COMPRAS: 2, DECIMAL_PROD_UNIT_VENDAS: 2, DECIMAL_PROD_QTDE_VENDAS: 2,
+  DATA_CADASTRO: '2020-03-02',
+};
+
+async function gerar(ctx) {
+  // Empresa (filial 1)
+  const colunasEmpresa = new Set((await u.sql(`SHOW COLUMNS FROM ${u.T('principal', 'empresas')}`)).map((c) => c.Field));
+  const empresa = Object.fromEntries(Object.entries(EMPRESA).filter(([c]) => colunasEmpresa.has(c)));
+  await u.inserir('principal', 'empresas', [empresa]);
+  ctx.empresa = 1;
+
+  // Centros de custo (departamentos) e setores de estoque
+  await u.inserir('principal', 'centro_custo', ['Loja', 'Depósito', 'Administrativo', 'Entregas', 'Vendas externas', 'Diretoria'].map((n, i) => ({ CODIGO: i + 1, NOME: n, ATIVO: 'S', DATA_CADASTRO: '2020-03-02' })));
+  ctx.centrosCusto = [1, 2, 3, 4, 5, 6];
+  await u.inserir('principal', 'setores', [
+    { CODIGO: 1, FILIAL: 1, NOME: 'Loja', PADRAO_VENDA: 'S', PADRAO_COMPRA: 'N', ATIVO: 'S', DATA_CADASTRO: '2020-03-02' },
+    { CODIGO: 2, FILIAL: 1, NOME: 'Depósito', PADRAO_VENDA: 'N', PADRAO_COMPRA: 'S', ATIVO: 'S', DATA_CADASTRO: '2020-03-02' },
+    { CODIGO: 3, FILIAL: 1, NOME: 'Mostruário', PADRAO_VENDA: 'N', PADRAO_COMPRA: 'N', ATIVO: 'S', DATA_CADASTRO: '2021-05-10' },
+  ]);
+  await u.inserir('principal', 'series', [
+    { FILIAL: 1, CODIGO: 1, NOME: 'NF-e', SERIE: '1', MODELO: '55' },
+    { FILIAL: 1, CODIGO: 2, NOME: 'NFC-e', SERIE: '1', MODELO: '65' },
+    { FILIAL: 1, CODIGO: 3, NOME: 'Pedido sem nota', SERIE: 'P', MODELO: '00' },
+  ]);
+
+  // Colaboradores (o 1 é o supervisor dos prints) e as permissões dos demais
+  await u.inserir('publico', 'cad_vend', COLABORADORES.map((c) => ({
+    CODIGO: c.codigo, TIPO: 'V', NOME: c.nome, APELIDO: c.apelido, CPF: c.cpf === null ? '' : u.cpf(), EMAIL: c.email, CELULAR: c.celular,
+    FUNCAO: c.funcao, CIDADE: 'Maringá', ESTADO: 'PR', DATA_CADASTRO: '2020-03-02', DATA_CONTRAT: '2020-03-02', OBSERVACOES: '',
+    SENHA: createHash('sha256').update(SENHA).digest('hex'), ACESSO: 'S', ATIVO: 'S', SUPERVISOR: c.supervisor, COMISSIONADO: c.codigo === 2 ? 'S' : 'N',
+    DEPART: c.codigo === 4 ? 3 : 1, SETOR: 1,
+  })));
+  const catalogo = new Set((await u.sql(`SELECT ITEM_IDX FROM ${u.T('principal', 'permissoes_funcoes')}`)).map((l) => l.ITEM_IDX));
+  const permissoes = [];
+  for (const c of COLABORADORES) {
+    for (const p of c.permissoes) {
+      if (catalogo.has(p)) permissoes.push({ VENDEDOR: c.codigo, OPCOES: p });
+      else ctx.avisos.push(`Permissão ${p} (colaborador ${c.codigo}) não existe no catálogo — ignorada`);
+    }
+  }
+  await u.inserir('principal', 'permissoes', permissoes);
+  ctx.vendedores = [2, 1];
+
+  // Tabelas de preço
+  await u.inserir('publico', 'tab_precos', [
+    { CODIGO: 1, DESCRICAO: 'Varejo', PADRAO: 'S', ATIVO: 'S', DATA_CADASTRO: '2020-03-02' },
+    { CODIGO: 2, DESCRICAO: 'Atacado / construtoras', PADRAO: 'N', ATIVO: 'S', DATA_CADASTRO: '2020-03-02' },
+    { CODIGO: 3, DESCRICAO: 'Promoção de fim de mês', PADRAO: 'N', ATIVO: 'N', DATA_CADASTRO: '2023-08-01' },
+  ]);
+
+  // Formas de pagamento e tipos de recebimento (usados nos títulos da conciliação)
+  await u.inserir('publico', 'cad_fpgt', [
+    ['À vista', 1, 0], ['30 dias', 1, 30], ['30/60 dias', 2, 30], ['30/60/90 dias', 3, 30], ['Entrada + 30 dias', 2, 30], ['28 dias', 1, 28],
+  ].map(([d, p, i], k) => ({ CODIGO: k + 1, DESCRICAO: d, NUM_PARCELAS: p, INTERVALO: i, ATIVO: 'S', DATA_CADASTRO: '2020-03-02' })));
+  await u.inserir('financeiro', 'tip_rece', [
+    ['Dinheiro', 'S', 'N', 'N'], ['Boleto bancário', 'N', 'N', 'S'], ['PIX', 'N', 'N', 'N'], ['Cartão de crédito', 'N', 'S', 'N'], ['Cartão de débito', 'N', 'S', 'N'], ['Transferência bancária', 'N', 'N', 'N'],
+  ].map(([n, din, car, cob], k) => ({ FILIAL: 1, CODIGO: k + 1, NOME: n, DINHEIRO: din, CARTAO: car, COBRANCA: cob, ATIVO: 'S', INSTRUCOES_JUROS: '', CONFIGURACAO: '' })));
+}
+
+module.exports = { gerar, SENHA, EMPRESA };

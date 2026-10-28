@@ -33,7 +33,65 @@ const LOG = {
     // Saldos são recalculados pelos movimentos; o hash é técnico
     ignorar: ["saldo_sistema", "saldo_conciliado", "openfinance_hash"],
 };
-const paraLog = (c) => (c ? { ...(typeof c.get === "function" ? c.get({ plain: true }) : c) } : c);
+const paraLog = (c) => {
+    if (!c) return c;
+    const dados = { ...(typeof c.get === "function" ? c.get({ plain: true }) : c) };
+    // Open Finance é booleano no model: no log aparece como Sim/Não (e "Não" não conta na inclusão)
+    if (typeof dados.open_finance === "boolean") dados.open_finance = dados.open_finance ? "S" : "N";
+    return dados;
+};
+
+// Campos que a tela grava. Saldos, impressão e Open Finance não vêm do formulário: na inclusão valem
+// os padrões do banco (os mesmos do SAX desktop) e na alteração ficam como estão.
+const TIPOS_CONTA = { B: "Bancária", C: "Caixa", F: "Financeiro", T: "Transição" };
+const TAMANHOS = { nome: 50, agencia: 10, conta: 20, titular: 100 };
+
+const textoCampo = (v) => (v === undefined || v === null ? "" : String(v).trim());
+
+// Monta e confere os dados da conta (inclusão: atual = null). Devolve { dados, problemas }.
+async function montarDados(corpo, atual) {
+    const b = corpo || {};
+    const valor = (campo) => (b[campo] !== undefined ? b[campo] : atual ? atual[campo] : undefined);
+    const problemas = [];
+
+    const dados = {
+        filial: helper.verificarDecodificarPk(valor("filial")),
+        nome: textoCampo(valor("nome")),
+        tipo_conta: textoCampo(valor("tipo_conta")).toUpperCase(),
+        banco: textoCampo(valor("banco")).toUpperCase(),
+        agencia: textoCampo(valor("agencia")),
+        conta: textoCampo(valor("conta")),
+        titular: textoCampo(valor("titular")),
+    };
+    const ativa = b.ativa !== undefined ? b.ativa : b.ativo !== undefined ? b.ativo : atual ? atual.ativa : "S";
+    dados.ativa = ativa === "N" || ativa === false || ativa === 0 ? "N" : "S";
+
+    if (!dados.nome) problemas.push("Descrição é obrigatória");
+    if (!TIPOS_CONTA[dados.tipo_conta]) problemas.push("Tipo de conta inválido (use Bancária, Caixa, Financeiro ou Transição)");
+    for (const [campo, max] of Object.entries(TAMANHOS)) {
+        const rotulo = LOG.rotulos[campo];
+        if (dados[campo].length > max) problemas.push(`${rotulo} aceita no máximo ${max} caracteres`);
+    }
+
+    if (!dados.filial || !/^\d+$/.test(String(dados.filial))) {
+        problemas.push("Empresa / Filial é obrigatória");
+    } else if (!(await Filial.findOne({ where: { codigo: dados.filial }, attributes: ["codigo"] }))) {
+        problemas.push(`Empresa / Filial ${dados.filial} não encontrada`);
+    }
+
+    // Sem banco o SAX grava '000-0'
+    if (!dados.banco || dados.banco === "000-0") {
+        dados.banco = "000-0";
+        if (dados.tipo_conta === "B") problemas.push("Banco é obrigatório para contas bancárias");
+    } else if (!(await Banco.findOne({ where: { codigo: dados.banco }, attributes: ["codigo"] }))) {
+        problemas.push(`Banco ${dados.banco} não encontrado`);
+    }
+
+    return { dados, problemas };
+}
+
+const camposInvalidos = (res, problemas) =>
+    res.status(422).json({ message: `Revise os campos: ${problemas.join("; ")}.`, campos: problemas });
 
 async function getSaldosAgrupados(contasIds, dataInicial, tipoContaNin) {
     if (!dataInicial || !contasIds.length) {
@@ -244,7 +302,8 @@ module.exports.index = async function (req, res) {
             if (['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))) {
                 where.codigo = helper.verificarDecodificarPk(txt.substring(0, txt.length - 1));
             } else {
-                Object.assign(where, helper.buscaTexto(txt, ["nome"]));
+                // buscaTexto devolve uma lista de condições (cada palavra em descrição ou titular)
+                where[Op.and] = helper.buscaTexto(txt, ["nome", "titular"]);
             }
         }
 
@@ -387,9 +446,9 @@ module.exports.create = async function (req, res) {
     if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, "cadastrar contas movimento", "Novo (122.02)");
 
     try {
-        let data_cadastro = new Date();
-        req.body.data_cadastro = data_cadastro.toISOString().split("T")[0];
-        const contas_movimento = await contasMovimento.create(req.body);
+        const { dados, problemas } = await montarDados(req.body, null);
+        if (problemas.length) return camposInvalidos(res, problemas);
+        const contas_movimento = await contasMovimento.create(dados);
         await auditoria.registrar(req, { ...LOG, registroId: contas_movimento.get("codigo"), acao: "I", depois: paraLog(contas_movimento), descricao: contas_movimento.nome });
         res.json(contas_movimento);
     } catch (erro) {
@@ -410,8 +469,11 @@ module.exports.update = async function (req, res) {
             return res.status(404).send({ message: `Contas Movimento ${id} não encontrado.` });
         }
 
+        const { dados, problemas } = await montarDados(req.body, foundItem.get({ plain: true }));
+        if (problemas.length) return camposInvalidos(res, problemas);
+
         const antes = paraLog(foundItem);
-        await foundItem.update(req.body);
+        await foundItem.update(dados);
         await auditoria.registrar(req, { ...LOG, registroId: foundItem.get("codigo"), acao: "A", antes, depois: paraLog(foundItem), descricao: foundItem.nome });
         res.send({ message: `Contas Movimento ${id} atualizado.` });
     } catch (err) {
@@ -447,6 +509,10 @@ module.exports.delete = async function (req, res) {
         if (num > 0) return res.send({ message: `Contas Movimento(s) ${id} removido(s).` });
         res.status(404).send({ message: `Contas Movimento(s) ${id} não encontrado(s)!` });
     } catch (err) {
+        // Conta usada em tipos de recebimento, depósitos, cartões etc. (chave estrangeira do banco)
+        if (err && err.name === "SequelizeForeignKeyConstraintError") {
+            return res.status(409).json({ message: "Conta movimento em uso (tipos de recebimento, depósitos, cartões ou antecipações) não pode ser excluída; inative-a." });
+        }
         console.log(err);
         res.status(500).send({ message: "Erro na remoção do(s) Contas Movimento(s) " + id });
     }

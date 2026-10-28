@@ -1,0 +1,45 @@
+#!/usr/bin/env node
+// Gera os dados fictícios do ambiente de demonstração (bancos demo_*), usados nos prints da wiki.
+// Pré-requisitos: bancos recém-criados por demo/criar_bancos.sh e a API demo no ar (demo/subir.sh).
+// A maior parte é gravada pelos endpoints da API demo (assim o histórico de alterações é real);
+// o que não tem endpoint vai direto por SQL. O sorteio usa semente fixa: rodar de novo sobre bancos
+// recém-criados gera os mesmos registros (as datas são relativas a hoje; fixe com DEMO_DATA_BASE=AAAA-MM-DD).
+//
+// Uso: node demo/gerar_dados.js            (ou demo/recriar.sh, que faz tudo)
+const u = require('./dados/util');
+
+const ETAPAS = [
+  ['Base (empresa, colaboradores, permissões, tabelas auxiliares)', require('./dados/base')],
+  ['Produtos, grades e auxiliares', require('./dados/produtos')],
+  ['Clientes, fornecedores, regiões e redes', require('./dados/pessoas')],
+  ['Veículos, motoristas e logística', require('./dados/logistica')],
+  ['Vendas e parâmetros (status, tipos de pedido, transações, caixas, grupos de usuários)', require('./dados/vendas')],
+  ['Financeiro (bancos, contas, plano, títulos, conciliação, DRE)', require('./dados/financeiro')],
+];
+
+(async () => {
+  const ctx = { avisos: [], contagem: {} };
+  const [vazio] = await u.sql(`SELECT COUNT(*) qtd FROM ${u.T('publico', 'cad_vend')}`);
+  if (vazio.qtd > 0) {
+    console.error('Os bancos demo já têm dados. Recrie-os antes (demo/criar_bancos.sh, depois demo/subir.sh) ou use demo/recriar.sh.');
+    process.exit(1);
+  }
+  for (const [nome, etapa] of ETAPAS) {
+    process.stdout.write(`- ${nome}... `);
+    if (nome.startsWith('Base')) { await etapa.gerar(ctx); await u.prepararApi(); } else await etapa.gerar(ctx);
+    console.log('ok');
+  }
+  console.log('\nRegistros gerados por tela:');
+  for (const [tela, qtd] of Object.entries(ctx.contagem)) console.log(`  ${tela.padEnd(28)} ${qtd}`);
+  const [log] = await u.sql(`SELECT COUNT(*) qtd, SUM(ACAO = 'A') alteracoes FROM ${u.T('xlog', 'log_alteracao')}`).catch(() => [{}]);
+  if (log && log.qtd !== undefined) console.log(`  ${'log de alterações'.padEnd(28)} ${log.qtd} (${log.alteracoes || 0} alterações)`);
+  if (ctx.avisos.length || u.falhas.length) {
+    console.log('\nAvisos:');
+    [...ctx.avisos, ...u.falhas].forEach((a) => console.log('  ! ' + a));
+  }
+  await u.fechar();
+})().catch(async (e) => {
+  console.error('\nFALHOU: ' + (e.stack || e.message));
+  await u.fechar();
+  process.exit(1);
+});
