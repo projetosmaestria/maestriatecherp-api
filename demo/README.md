@@ -1,0 +1,198 @@
+# Ambiente de demonstração do SAX Web
+
+Bancos, API e front **só com dados fictícios**, usados para os prints dos posts de ajuda da wiki
+(<https://www.xkeysti.com.br/wiki/>). A base de testes `engepad_*` é cópia de dados de um cliente e
+**nunca** deve aparecer em print: tudo o que é capturado para a wiki sai deste ambiente.
+
+| Peça | Onde | Observação |
+|---|---|---|
+| Bancos | `demo_principal`, `demo_publico`, `demo_financeiro`, `demo_xlog`, `demo_producao` (MySQL do container `mysql56`) | mesma estrutura dos `engepad_*` (tabelas, views, triggers e rotinas) |
+| API | `http://localhost:3030` (`DB_PREFIX=demo`, rotinas agendadas desligadas por `demo/sem-cron.js`) | log e PID em `$TMPDIR/saxweb-demo/` |
+| Front | `http://localhost:8095` (container `saxweb-demo`) | aponta para a API 3030 |
+| Empresa | **Comercial Exemplo Ltda** — "Exemplo Materiais de Construção", CNPJ 11.222.333/0001-81, Maringá/PR | comércio de materiais de construção e ferragens |
+| Usuário dos prints | **Demonstração** (código 1, supervisor) — login `demo`, senha `Demo@2026` | |
+
+## Como recriar tudo
+
+```bash
+cd /Users/rodneyfarias/api
+demo/recriar.sh          # = criar_bancos.sh + subir.sh + node demo/gerar_dados.js (≈ 40 s)
+```
+
+Passo a passo, se preferir:
+
+1. `demo/criar_bancos.sh` — apaga e recria os bancos `demo_*` copiando **só a estrutura** dos `engepad_*`
+   (`mysqldump --no-data --routines --triggers`, trocando `engepad_` por `demo_` no DDL, sem `DEFINER`
+   e sem `AUTO_INCREMENT`) e, no fim, chama `demo/copiar_catalogos.sh`. É idempotente e pode ser rodado
+   sempre que a estrutura de `engepad` mudar (tabela nova, coluna nova, catálogo de permissões novo).
+2. `demo/subir.sh` — (re)inicia a API demo na porta 3030 e recria o container `saxweb-demo` na porta 8095.
+   Precisa ser rodado **depois** de `criar_bancos.sh` (as conexões da API apontam para os bancos apagados).
+3. `node demo/gerar_dados.js` — grava os dados fictícios. Recusa rodar se os bancos já tiverem dados.
+
+Credenciais: os scripts leem `DB_USER`, `DB_PASSWORD` e `SECRET` do `.env` da API — nenhuma senha fica
+gravada em `demo/`. O usuário `xkey` já tem `ALL PRIVILEGES ON *.*`; se em outro ambiente ele não tiver
+acesso aos `demo_*`, `criar_bancos.sh` para e mostra o `GRANT` a rodar com o root do container
+(`MYSQL_ROOT_PASSWORD` do `mysql56`).
+
+O gerador usa semente fixa: rodar de novo sobre bancos recém-criados gera exatamente os mesmos registros
+(conferido comparando todas as tabelas, fora as colunas de data/hora). As datas de títulos, lançamentos e
+do extrato são relativas a hoje; para fixá-las use `DEMO_DATA_BASE=2026-10-28 node demo/gerar_dados.js`.
+
+### Front: endereço da API
+
+O JS das telas chama a API pelo endereço fixo em `public/dist/js/api_config.js` (`localhost:3010`, base
+engepad), não pelo `API_URL` do container. `subir.sh` gera uma cópia desse arquivo com `localhost:3030`
+em `$TMPDIR/saxweb-demo/api_config.js` e a monta por cima do original **só no container `saxweb-demo`**
+(`-v ...:/var/www/html/public/dist/js/api_config.js:ro`). O arquivo versionado não muda. Na conferência,
+nenhuma requisição das 30 telas foi para a porta 3010.
+
+## Sessão logada (prints)
+
+```bash
+demo/sessao.sh                 # gera um SID e grava a sessão do supervisor "Demonstração"
+demo/sessao.sh <SID> 3 2       # SID escolhido, colaborador 3 (Rafael, sem supervisor), módulo Compras
+```
+
+* Use o cookie `ci_session=<SID>` em `http://localhost:8095` (navegador, `curl -b`, Chrome headless).
+  O SID precisa ter **40 caracteres hexadecimais** (`openssl rand -hex 20`); com outro tamanho o
+  CodeIgniter descarta a sessão e redireciona para o login.
+* O JWT é gerado na hora com o `SECRET` do `.env` (`node demo/token.js [codigo]`); o token de aplicação
+  (`token-api-sax`) é lido de `demo_principal.parametro_api_sax`.
+* Módulos: 1 Vendas, 2 Compras, 3 Financeiro, 11 Parâmetros (troque abrindo `/modulos/ID`).
+* Também dá para entrar pela tela de login com `demo` / `Demo@2026` (ou `carla`, `rafael`, `juliana`, `marcos`).
+
+### Colaboradores fictícios (`demo/dados/colaboradores.js`)
+
+| Código | Nome | Login | Supervisor | Permissões (para os prints de "Acesso Negado") |
+|---|---|---|---|---|
+| 1 | Demonstração | demo | Sim | todas |
+| 2 | Carla Menezes Duarte | carla | Não | consulta clientes e produtos, inclui clientes |
+| 3 | Rafael Tavares Lima | rafael | Não | fornecedores e produtos (consultar, novo, alterar) |
+| 4 | Juliana Prado Nogueira | juliana | Não | bancos, contas movimento, plano financeiro, conciliação (consultar) |
+| 5 | Marcos Antunes Ribeiro | marcos | Não | consulta veículos, motoristas e caixas/carrinhos |
+
+Permissão que não existe no catálogo copiado é ignorada com aviso (o catálogo vem de `engepad`).
+
+## O que tem dentro
+
+Gravado **pelos endpoints da API demo** (assim cada registro tem histórico real de inclusão em
+`demo_xlog.log_alteracao`, e alguns têm alterações — inativação, troca de nome, de preço etc. — para a seção
+"Histórico de alterações" mostrar linhas "Alterado"):
+
+| Tela | Registros | Observação |
+|---|---|---|
+| Unidades de medida | 20 | 1 inativa |
+| Marcas (produtos) | 20 | 1 inativa |
+| Categorias | 15 | 1 inativa |
+| Grupos de produtos | 20 | com categoria; 1 inativo |
+| Subgrupos | 51 | ligados aos grupos; 1 inativo |
+| Características de grade | 15 | cor, voltagem, tamanho, bitola etc., com valores |
+| Grades | 16 | 89 variações (produtos da grade); 1 inativa |
+| Produtos | 40 simples (+89 das grades) | grupo, subgrupo, marca, categoria, NCM, unidades, preços varejo/atacado; 1 inativo |
+| Regiões | 15 | |
+| Sub-regiões | 20 | com região, vendedor e cidades (IBGE) |
+| Redes e grupos | 15 | 2 com centro de custo; 2 inativas |
+| Clientes | 40 | 24 pessoas físicas e 16 jurídicas, com sub-região, vendedor, rede e contatos; 5 inativos |
+| Fornecedores | 30 | indústrias, distribuidoras, prestadores; 3 inativos |
+| Marcas de veículos | 15 | |
+| Modelos de veículos | 26 | |
+| Veículos | 15 | placas Mercosul fictícias; 2 de transportadora parceira |
+| Motoristas | 15 | CPF/CNH fictícios, ligados aos veículos; 1 com CNH vencida |
+| Tipos de pedido | 15 | compras/vendas; 1 inativo |
+| Transações | 18 | 2 modelos (por SQL, ver abaixo) + 16 copiadas deles pela API; 2 inativas |
+| Status | 15 | cores e ordem; 2 inativos |
+| Caixas / carrinhos | 15 | 1 em manutenção, 1 inativo |
+| Grupos de usuários | 12 | com permissões; 1 inativo |
+| Bancos | 322 | catálogo FEBRABAN copiado; 3 alterações para o histórico (1 inativado) |
+| Plano financeiro | 42 | hierarquia receitas/custos/despesas/impostos; 1 inativo |
+| Variáveis de DRE | 15 | se as tabelas do DRE existirem na origem; 1 inativa |
+| Modelos de DRE | 3 | blocos de contas, variável e fórmula; 1 inativo |
+| Log de usuário | ≈ 580 | todas as inclusões e alterações acima |
+
+Gravado **por SQL** (não há endpoint de inclusão; `demo/dados/base.js` e `financeiro.js`):
+
+| Dado | Registros |
+|---|---|
+| Empresa (filial 1) | 1 |
+| Colaboradores e permissões | 5 / 37 |
+| Centros de custo, setores, séries | 6 / 3 / 3 |
+| Tabelas de preço, formas de pagamento, tipos de recebimento | 3 / 6 / 6 |
+| Transações modelo (a API só cria transação copiando outra) | 2 |
+| Contas movimento (enquanto a API não conseguir gravar — ver "Problemas conhecidos") | 15 |
+| Contas a receber / a pagar | 45 / 35 |
+| Lançamentos de conta (recebimentos, pagamentos, tarifas, transferências, caixa) e baixas | 62 |
+| Saldo de estoque por setor (Loja / Depósito), só para a coluna Estoque da listagem de produtos | ≈ 190 |
+
+**Conciliação bancária**: lançamentos antigos já conciliados, os dos últimos 10 dias não conciliados, e
+títulos em aberto. `demo/extrato_exemplo.ofx` (Banco do Brasil, agência 3456-7, conta 45678-9 — a conta
+movimento 4) é gerado junto e é coerente com esses dados: importado na tela, 8 transações casam com
+lançamentos/títulos e 3 ficam sem par (tarifas e rendimento), para mostrar os dois casos.
+
+## O que foi copiado de engepad (só catálogos)
+
+`demo/copiar_catalogos.sh` copia apenas tabelas públicas ou técnicas, sem dados de empresa ou pessoa:
+
+| Banco.tabela | Por quê |
+|---|---|
+| publico.estados, municipios, paises | IBGE/BACEN — cidades e UF dos cadastros |
+| publico.class_fiscal, cad_cest, ibpt | NCM, CEST e IBPT (produtos) |
+| publico.cad_ativ | CNAE |
+| publico.cad_anp, lista_servicos, lista_servicos_nbs, fundo_combate_pobreza | tabelas fiscais oficiais |
+| publico.bancos | lista FEBRABAN (tela Bancos e contas movimento) |
+| publico.modulos_sistema, formularios, webservice_tabela, webservice_campo | catálogos técnicos do SAX |
+| principal.permissoes_modulo, permissoes_item, permissoes_funcoes | catálogo de permissões (inclui os códigos 1000+ do SAX Web) |
+| principal.pag_ini_usuario | páginas iniciais possíveis |
+| principal.parametro_api_sax | tokens de aplicação do header `token-api-sax` (o front usa o do seu `api_config.js`/`.env`) |
+| principal.parametros | parâmetros técnicos do sistema (sem dados de empresa; os caminhos de pasta e a data de backup são limpos) |
+| principal.classificacao_tributaria_ibscbs, situacao_tributaria_ibscbs, codigos_nfse_nac | reforma tributária / NFS-e nacional |
+| principal.versao_sax | versões do SAX |
+
+Não há tabela de CFOP, CST/CSOSN separada no banco (vêm fixos no sistema). Nenhuma tabela de cadastro,
+movimento, log ou configuração de empresa é copiada (`empresas`, `param_nfe`, `cad_*` de pessoas, etc.).
+Na conferência, nenhum nome de cliente, fornecedor, produto, colaborador ou empresa de `engepad` apareceu
+nas 30 telas (só coincidências genéricas: nomes de bancos do catálogo, de estados e "Taxa de entrega").
+
+## Como acrescentar dados para uma tela nova
+
+1. Se a tela usa uma tabela nova, rode `demo/criar_bancos.sh` depois que o script SQL dela for aplicado em
+   `engepad` (a estrutura vem de lá). Se for um catálogo oficial/técnico, inclua a tabela na lista de
+   `copiar_catalogos.sh` com o motivo.
+2. Acrescente a geração no módulo do assunto em `demo/dados/` (`produtos.js`, `pessoas.js`, `logistica.js`,
+   `vendas.js`, `financeiro.js`) ou crie um módulo e inclua-o em `ETAPAS` de `gerar_dados.js`:
+   * grave pelo endpoint da API (`await u.api('POST', '/rota', corpo)`) com o mesmo corpo que o
+     formulário da tela envia; depois faça 1 ou 2 `PUT` para o histórico ter "Alterado";
+   * use os sorteios de `dados/util.js` (`u.escolher`, `u.inteiro`, `u.cpf()`, `u.cnpj()`, `u.celular()`,
+     `u.emailDe()`, `u.dia(n)`) — nunca `Math.random()`, para o resultado continuar reproduzível;
+   * nomes fictícios mas naturais, e-mails `@exemplo.com.br`, telefones `(44) 9xxxx-xxxx`, textos em
+     maiúsculas e minúsculas como um usuário digitaria; deixe alguns inativos para os filtros;
+   * o que não tiver endpoint vai por `u.inserir(banco, tabela, linhas)`;
+   * registre a quantidade em `ctx.contagem` (aparece no resumo do fim).
+3. `demo/recriar.sh` e confira a tela em `http://localhost:8095` com a sessão de `demo/sessao.sh`.
+
+## Problemas conhecidos (encontrados ao montar o ambiente)
+
+* **Contas movimento**: o model da API (`models/financeiro/contas_movimento.js`) tem as colunas
+  `OPEN_FINANCE`, `OPENFINANCE_HASH` e `OPENFINANCE_ID`, que não existem em `ct_mvto` de `engepad`
+  (e não há script SQL que as crie). Por isso `GET /contas_movimento` responde 500 — a listagem de Contas
+  Movimento fica vazia e o filtro de contas da Conciliação não carrega, **também na base engepad** — e o
+  `POST` falha. O gerador grava as contas por SQL (sem histórico) enquanto isso; quando a estrutura for
+  corrigida em `engepad`, `recriar.sh` passa a gravá-las pela API. Além disso, o `POST` exige campos que
+  a tela não envia (`saldo_sistema`, `saldo_conciliado`, `impressora`, `negrito`), e o gerador os manda.
+* **Fornecedores (visualização)**: erro de JS "Unexpected end of JSON input" ao abrir um fornecedor — as
+  consultas de vínculos zerados (`/tipo_recebimento/0`, `/centro_custo/0`… em `providers/form/*.js`)
+  recebem resposta vazia. Não impede o uso da tela.
+* **Transações**: a API só cria transação copiando uma existente (`duplicar_de`); as duas transações modelo
+  da base demo são gravadas por SQL com as configurações fiscais padrão.
+
+## Arquivos
+
+| Arquivo | Para quê |
+|---|---|
+| `recriar.sh` | recria tudo (bancos, API, front e dados) |
+| `criar_bancos.sh` | estrutura dos `demo_*` a partir dos `engepad_*` + catálogos |
+| `copiar_catalogos.sh` | cópia dos catálogos públicos/técnicos |
+| `subir.sh` | sobe a API 3030 e o container `saxweb-demo` (8095) |
+| `sessao.sh`, `sessao.php`, `token.js` | sessão logada no front e JWT dos colaboradores fictícios |
+| `sem-cron.js` | desliga as rotinas agendadas na API demo |
+| `gerar_dados.js`, `dados/*.js` | gerador dos dados fictícios |
+| `extrato_exemplo.ofx` | extrato de exemplo para a conciliação (gerado por `gerar_dados.js`) |

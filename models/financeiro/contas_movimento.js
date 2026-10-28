@@ -19,24 +19,29 @@ const contasMovimento = database.define('ct_mvto', {
         allowNull: false,
         field: 'NOME'
     },
+    // Código COMPE com dígito (ex.: 001-9); '000-0' = sem banco (caixa, financeiro, transição)
     banco: {
-        type: Sequelize.INTEGER,
+        type: Sequelize.STRING(5),
         allowNull: false,
+        defaultValue: '000-0',
         field: 'BANCO'
     },
     agencia: {
-        type: Sequelize.INTEGER,
+        type: Sequelize.STRING(10),
         allowNull: false,
+        defaultValue: '',
         field: 'AGENCIA'
     },
     conta: {
-        type: Sequelize.DECIMAL,
+        type: Sequelize.STRING(20),
         allowNull: false,
+        defaultValue: '',
         field: 'CONTA'
     },
     titular: {
-        type: Sequelize.DATEONLY,
+        type: Sequelize.STRING(100),
         allowNull: false,
+        defaultValue: '',
         field: 'TITULAR'
     },
     tipo_conta: {
@@ -44,49 +49,53 @@ const contasMovimento = database.define('ct_mvto', {
         allowNull: false,
         field: 'TIPO_CONTA'
     },
+    // Saldos e configurações de impressão: mantidos pelo SAX desktop; na inclusão pela API valem os padrões do banco
     saldo_sistema: {
-        type: Sequelize.DECIMAL,
+        type: Sequelize.DECIMAL(10, 2),
         allowNull: false,
+        defaultValue: 0,
         field: 'SALDO_SISTEMA'
     },
     saldo_conciliado: {
-        type: Sequelize.DECIMAL,
+        type: Sequelize.DECIMAL(10, 2),
         allowNull: false,
+        defaultValue: 0,
         field: 'SALDO_CONCILIADO'
     },
     impressora: {
         type: Sequelize.INTEGER,
         allowNull: false,
+        defaultValue: 0,
         field: 'IMPRESSORA'
     },
     sexto_oitavo: {
         type: Sequelize.STRING,
-        allowNull: true,
-        default: 'S',
+        allowNull: false,
+        defaultValue: 'S',
         field: 'SEXTO_OITAVO'
     },
     condensado: {
         type: Sequelize.STRING,
-        allowNull: true,
-        default: 'N',
+        allowNull: false,
+        defaultValue: 'N',
         field: 'CONDENSADO'
     },
     negrito: {
         type: Sequelize.STRING,
         allowNull: false,
-        default: 'N',
+        defaultValue: 'N',
         field: 'NEGRITO'
     },
     id_interna: {
         type: Sequelize.INTEGER,
         allowNull: true,
-        default: '0',
+        defaultValue: 0,
         field: 'ID_INTERNA'
     },
     ativa: {
         type: Sequelize.STRING,
-        allowNull: true,
-        default: 'S',
+        allowNull: false,
+        defaultValue: 'S',
         field: 'ATIVA'
     },
     open_finance: {

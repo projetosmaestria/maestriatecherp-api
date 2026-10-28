@@ -178,7 +178,7 @@ module.exports.index = async function (req, res) {
 		// cnh=vencida | a_vencer (próximos 30 dias) | valida
 		const dia = hoje();
 		const em30 = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
-		if (q.cnh === 'vencida') where.push({ validade: { [Op.lt]: dia, [Op.gt]: '0000-00-00' } });
+		if (q.cnh === 'vencida') where.push({ validade: { [Op.lt]: dia, [Op.gt]: '1900-01-01' } });
 		if (q.cnh === 'a_vencer') where.push({ validade: { [Op.between]: [dia, em30] } });
 		if (q.cnh === 'valida') where.push({ validade: { [Op.gte]: dia } });
 
