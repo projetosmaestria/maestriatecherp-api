@@ -60,13 +60,22 @@ async function gerar(ctx) {
     { CODIGO: 3, DESCRICAO: 'Promoção de fim de mês', PADRAO: 'N', ATIVO: 'N', DATA_CADASTRO: '2023-08-01' },
   ]);
 
-  // Formas de pagamento e tipos de recebimento (usados nos títulos da conciliação)
+  // Formas de pagamento e tipos de recebimento (usados nos títulos da conciliação e na tela de formas de pagamento)
+  // [descrição, parcelas, dias até a 1ª, intervalo, % desconto, % acréscimo, site, ativa]
   await u.inserir('publico', 'cad_fpgt', [
-    ['À vista', 1, 0], ['30 dias', 1, 30], ['30/60 dias', 2, 30], ['30/60/90 dias', 3, 30], ['Entrada + 30 dias', 2, 30], ['28 dias', 1, 28],
-  ].map(([d, p, i], k) => ({ CODIGO: k + 1, DESCRICAO: d, NUM_PARCELAS: p, INTERVALO: i, ATIVO: 'S', DATA_CADASTRO: '2020-03-02' })));
+    ['À vista', 1, 0, 0, 3, 0, 'S', 'S'], ['30 dias', 1, 30, 30, 0, 0, 'S', 'S'], ['30/60 dias', 2, 30, 30, 0, 0, 'S', 'S'],
+    ['30/60/90 dias', 3, 30, 30, 0, 2.5, 'N', 'S'], ['Entrada/30 dias', 2, 0, 30, 0, 0, 'N', 'S'], ['28 dias', 1, 28, 28, 0, 0, 'N', 'N'],
+  ].map(([d, p, e, i, desc, acr, site, ativo], k) => ({
+    CODIGO: k + 1, DESCRICAO: d, NUM_PARCELAS: p, DIAS_ENTRADA: e, INTERVALO: i, PRAZO_MEDIO: e + (i * (p - 1)) / 2,
+    DESCONTO: desc, ACRESCIMO: acr, DESC_MAXIMO: 10, SITE: site, ATIVO: ativo, DATA_CADASTRO: '2020-03-02',
+  })));
   await u.inserir('financeiro', 'tip_rece', [
     ['Dinheiro', 'S', 'N', 'N'], ['Boleto bancário', 'N', 'N', 'S'], ['PIX', 'N', 'N', 'N'], ['Cartão de crédito', 'N', 'S', 'N'], ['Cartão de débito', 'N', 'S', 'N'], ['Transferência bancária', 'N', 'N', 'N'],
   ].map(([n, din, car, cob], k) => ({ FILIAL: 1, CODIGO: k + 1, NOME: n, DINHEIRO: din, CARTAO: car, COBRANCA: cob, ATIVO: 'S', INSTRUCOES_JUROS: '', CONFIGURACAO: '' })));
+  // Tipos de recebimento aceitos em cada forma, com a taxa (cartão de crédito com a taxa da operadora)
+  const taxas = { 1: [[1, 0], [3, 0], [5, 1.49]], 2: [[2, 0], [3, 0]], 3: [[2, 0], [4, 3.29]], 4: [[2, 0], [4, 3.99]], 5: [[1, 0], [2, 0], [3, 0]], 6: [[2, 0]] };
+  await u.inserir('publico', 'tiporec_fpgto', Object.entries(taxas).flatMap(([forma, tipos]) =>
+    tipos.map(([tipo, taxa]) => ({ FORMA_PGTO: Number(forma), TIPO_REC: tipo, TAXA: taxa }))));
 }
 
 module.exports = { gerar, SENHA, EMPRESA };

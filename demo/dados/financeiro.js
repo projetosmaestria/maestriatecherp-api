@@ -63,6 +63,18 @@ async function gerar(ctx) {
   await u.api('PUT', `/banco/${encodeURIComponent('077-9')}`, { nome: 'BANCO INTER S.A.' }, { tolerar: true });
   await u.api('PUT', `/banco/${encodeURIComponent('756-0')}`, { nome: 'BANCO COOPERATIVO SICOOB S.A.' }, { tolerar: true });
 
+  // Formas de pagamento: uma cadastrada e alterada pela API (histórico real) e uma usada como padrão de clientes
+  // (exclusão bloqueada por uso)
+  const cartao = await u.api('POST', '/forma_pagamento/', {
+    descricao: 'Cartão em 3x', num_parcelas: 3, dias_entrada: 30, intervalo: 30, acrescimo: 0, desconto: 0, desc_maximo: 5, site: 'S',
+    taxas: [{ tipo_rec: 4, taxa: 3.49 }],
+  }, { tolerar: true });
+  if (cartao && cartao.codigo) {
+    await u.api('PUT', `/forma_pagamento/${cartao.codigo}`, { acrescimo: 1.5, taxas: [{ tipo_rec: 4, taxa: 3.99 }] }, { tolerar: true });
+    await u.api('PUT', `/forma_pagamento/${cartao.codigo}`, { descricao: 'Cartão de crédito em 3x', codigo_externo: 'CC3X' }, { tolerar: true });
+  }
+  await u.sql(`UPDATE ${u.T('publico', 'cad_clie')} SET FORMA_PAGAMENTO_PADRAO_ID = 2 WHERE CODIGO IN (?)`, [clientes.slice(0, 8)]);
+
   // Plano financeiro
   for (const [cod, nome, tipo, tipoConta, rd] of PLANO) {
     const r = await u.api('POST', '/plano_financeiro', { cod_contabil: cod, nome, tipo, tipo_conta: tipoConta, receita_despesa: rd, plano_contas: 'P', ativo: 'S', total_result: 'S', cod_relacional: '' });

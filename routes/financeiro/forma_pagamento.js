@@ -7,11 +7,7 @@ var forma_pagamento = require("../../controllers/financeiro/forma_pagamento");
 router.get('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Lista as formas de pagamento cadastradas (tabela cad_fpgt).<br><br>
-            <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>
-            <b>Exemplo simples</b> — formas de pagamento ativas: <code>GET /forma_pagamento?ativo=S</code><br>
-            <b>Exemplo de busca textual</b> — por código ou descrição: <code>GET /forma_pagamento?texto=boleto</code><br><br>
-            Cada registro retornado inclui a lista de <b>taxas</b> por tipo de recebimento/filial vinculadas à forma de pagamento.` */
+        /* #swagger.description = `Lista as formas de pagamento (tabela cad_fpgt). Filtros opcionais e combináveis: <code>texto</code> (código ou descrição; terminado em ponto busca pelo código), <code>ativo=S|N</code>, <code>site=S|N</code>, <code>parcelamento=V</code> (à vista) ou <code>P</code> (parcelada), <code>cliente</code> (só as liberadas para o cliente, quando ele tiver formas vinculadas), <code>data_inicial</code>/<code>data_final</code> (cadastro), <code>offset</code>, <code>limit</code> (-1 = todos) e <code>ordem=[{"campo":"descricao","ordem":"asc"}]</code> (codigo, descricao, num_parcelas, prazo_medio, acrescimo, desconto, ativo). Consulta sem permissão (usada pelos modais de busca).` */
 
         /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular (paginação). Padrão: 0.', example: 0 } */
         /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima de registros retornados. Padrão: 100. Use -1 para trazer todos, sem paginar.', example: 100 } */
@@ -28,7 +24,7 @@ router.get('/', verificarjwt, (req, res) => {
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Retorna os dados de uma forma de pagamento pelo código, incluindo a lista de <b>taxas</b> cadastradas por tipo de recebimento e filial.` */
+        /* #swagger.description = `Retorna a forma de pagamento com <code>taxas: [{ tipo_rec, nome, filial, nome_filial, ativo, taxa }]</code> por tipo de recebimento. Responde <code>null</code> (200) quando o código não existe.` */
 	forma_pagamento.read(req, res);
 });
 
@@ -36,8 +32,7 @@ router.get('/:id', verificarjwt, (req, res) => {
 router.put('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Atualiza uma forma de pagamento existente.<br><br>
-            Principais campos do body: <b>descricao</b>, <b>desconto</b>, <b>acrescimo</b>, <b>desc_maximo</b>, <b>num_parcelas</b>, <b>intervalo</b>, <b>dias_entrada</b>, <b>ativo</b> e, opcionalmente, <b>taxas</b> (array com as taxas por tipo de recebimento/filial — substitui integralmente as taxas anteriores). A atualização só é aplicada se o prazo médio calculado a partir de dias_entrada, num_parcelas e intervalo for válido.` */
+        /* #swagger.description = `Altera a forma de pagamento (004.03). Campos: descricao, num_parcelas, dias_entrada, intervalo, acrescimo, desconto, desc_maximo, ativo (S/N), site (S/N: marcar exige 004.06, desmarcar 004.07), codigo_externo e, opcional, <code>taxas: [{ tipo_rec, taxa }]</code> — quando enviado, vira a lista de tipos vinculados (os que faltarem são removidos); sem ele as taxas não são alteradas. O prazo médio é calculado pela API. 422 com a lista de problemas (inclusive descrição repetida, sem diferenciar maiúsculas). Auditoria em cad_fpgt.` */
 	forma_pagamento.update(req, res);
 });
 
@@ -45,8 +40,7 @@ router.put('/:id', verificarjwt, (req, res) => {
 router.post('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Cria uma nova forma de pagamento.<br><br>
-            Principais campos do body: <b>descricao</b>, <b>desconto</b>, <b>acrescimo</b>, <b>desc_maximo</b>, <b>num_parcelas</b>, <b>intervalo</b>, <b>dias_entrada</b>, <b>ativo</b> e, opcionalmente, <b>taxas</b> (array com objetos contendo tipo_rec, taxa e a filial correspondente). A data de cadastro é preenchida automaticamente com a data atual.` */
+        /* #swagger.description = `Cadastra a forma de pagamento (004.02). Mesmos campos e regras do PUT; data de cadastro e prazo médio preenchidos pela API.` */
 	forma_pagamento.create(req, res);
 });
 
@@ -54,7 +48,7 @@ router.post('/', verificarjwt, (req, res) => {
 router.delete('/:id', verificarjwt, async (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Remove uma ou mais formas de pagamento, junto com suas taxas por tipo de recebimento. Aceita múltiplos códigos separados por vírgula no parâmetro id (ex.: 12,15,20).` */
+        /* #swagger.description = `Exclui uma ou mais formas de pagamento (004.04), tudo ou nada: forma usada em faturamentos, pedidos, compras, clientes, fornecedores, integrações ou SPED não é excluída (409 com <code>bloqueados</code>, nenhuma excluída; o caminho é inativar). As taxas por tipo de recebimento saem junto. Ex.: <code>DELETE /forma_pagamento/12,13</code>` */
 	forma_pagamento.delete(req, res);
 });
 
