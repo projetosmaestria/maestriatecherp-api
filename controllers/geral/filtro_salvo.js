@@ -18,8 +18,13 @@ const executar = (sql, replacements) => db_principal.query(sql, { replacements }
 const TELAS = {
 	produtos: () => {
 		const f = require('../compra/produto_filtros');
-		return { nome: 'Produtos', campos: f.CAMPOS, permitido: f.permissaoDosCampos };
+		return { nome: 'Produtos', campos: f.camposCompletos, permitido: f.permissaoDosCampos };
 	},
+	...Object.fromEntries(Object.entries({ vendas_pedidos: 'Pedidos de venda', vendas_orcamentos: 'Orçamentos de venda', vendas_os: 'Ordens de serviço' })
+		.map(([chave, nome]) => [chave, () => {
+			const f = require('../vendas/pedido_venda_filtros');
+			return { nome, campos: f.campos(f.TELAS_GRID[chave]), permitido: f.permitido };
+		}])),
 };
 
 const LOG = { tabela: 'filtro_salvo', entidade: 'Filtro salvo', rotulos: { nome: 'Nome', compartilhado: 'Para todos', definicao: 'Condições', tela: 'Tela' } };
@@ -90,7 +95,8 @@ async function validar(req, atual = null) {
 	let definicao = null;
 	try {
 		const t = TELAS[tela]();
-		const { condicoes } = compilar(def, t.campos, { permitido: await t.permitido(req), aceitarPerguntas: true });
+		const campos = typeof t.campos === 'function' ? await t.campos() : t.campos;
+		const { condicoes } = compilar(def, campos, { permitido: await t.permitido(req), aceitarPerguntas: true });
 		if (!condicoes) erros.push('Inclua ao menos uma condição.');
 		definicao = typeof def === 'string' ? JSON.parse(def) : def;
 	} catch (erro) {

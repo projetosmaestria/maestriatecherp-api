@@ -2,6 +2,9 @@ const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
+const colunasGrid = require('../../utils/colunas_grid');
+const filtrosVenda = require('./pedido_venda_filtros');
 
 /*
  * Vendas > Orçamentos, Ordens de serviço e Pedidos (SAX Web). Uma tabela só no SAX desktop: cad_orca (cabeçalho),
@@ -109,13 +112,15 @@ function entidade(r) {
 const ORDENACOES = {
 	codigo: 'c.CODIGO', data_cadastro: 'c.DATA_CADASTRO', data_pedido: 'c.DATA_PEDIDO', previsao_entrega: 'c.PREVISAO_ENTREGA',
 	cliente: 'cliente_nome', vendedor: 'vendedor_nome', total_geral: 'c.TOTAL_GERAL', situacao: 'c.SITUACAO', status: 'status_nome',
-	empresa: 'c.FILIAL',
+	empresa: 'c.FILIAL', data_validade: 'c.DATA_VALIDADE', data_cancelamento: 'c.DATA_CANCELAMENTO', id_interna: 'c.ID_INTERNA',
+	total_produtos: 'c.TOTAL_PRODUTOS', total_servicos: 'c.TOTAL_SERVICOS', itens: 'itens', servicos: 'servicos',
 };
 
-function ordenacao(param) {
+/** ORDER BY pelo campo pedido: os fixos ou uma das colunas escolhidas na grid (catálogo da tela). */
+function ordenacao(param, catalogo = {}, colunas = []) {
 	try {
 		const [o] = JSON.parse(param || '[]');
-		const campo = o && ORDENACOES[o.campo];
+		const campo = o && (ORDENACOES[o.campo] || colunasGrid.ordemDa(catalogo, colunas, o.campo));
 		const dir = String(o && o.ordem).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
 		if (campo) return `${campo} ${dir}, c.CODIGO ${dir}`;
 	} catch (e) { /* ordem inválida: usa a padrão */ }
@@ -162,6 +167,7 @@ async function filtrosDaTela(req, tela) {
 
 /**
  * GET /pedidos_venda?tela=orcamentos|os|pedidos&situacao=&filial=&vendedor=&cliente=&status=&origem=&data_tipo=&data_inicio=&data_fim=&texto=&ordem=&offset=&limit=
+ *     &avancado=<JSON do filtro avançado>&somente_total=1&colunas=a,b,c (colunas escolhidas na grid)
  */
 module.exports.index = async function (req, res) {
 	try {
@@ -199,6 +205,19 @@ module.exports.index = async function (req, res) {
 			               OR c.ID_INTERNA LIKE :texto OR c.COD_EXTERNO LIKE :texto${porCodigo}${porDocumento})`);
 		}
 
+		// Filtro avançado: condições com os campos do catálogo da tela (pedido_venda_filtros.js)
+		if (req.query.avancado) {
+			try {
+				const avancado = compilar(req.query.avancado, filtrosVenda.campos(tela), { permitido: await filtrosVenda.permitido(req) });
+				if (avancado.sql) { filtros.push(avancado.sql); Object.assign(valores, avancado.repl); }
+			} catch (erro) {
+				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+				throw erro;
+			}
+		}
+		const catalogoColunas = filtrosVenda.colunas(tela);
+		const colunas = req.query.colunas ? colunasGrid.colunasValidas(catalogoColunas, req.query.colunas) : [];
+
 		const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
 		const todos = String(req.query.limit) === '-1';
 		const limit = todos ? 50000 : Math.min(Math.max(parseInt(req.query.limit, 10) || 25, 1), 100);
@@ -209,6 +228,7 @@ module.exports.index = async function (req, res) {
 
 		const [{ total, valor_total }] = await consultar(
 			`SELECT COUNT(*) AS total, COALESCE(SUM(c.TOTAL_GERAL), 0) AS valor_total FROM ${P()}_principal.cad_orca c ${juncoes} WHERE ${onde}`, valores);
+		if (req.query.somente_total === '1') return res.json({ total: Number(total), valor_total: numero(valor_total) });
 		const linhas = await consultar(`
 			SELECT c.CODIGO AS codigo, c.TIPO AS tipo, c.FILIAL AS filial, COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.NOME_REDUZ) AS empresa,
 			       c.SITUACAO AS situacao, DATE_FORMAT(c.DATA_CADASTRO, '%Y-%m-%d') AS data_cadastro,
@@ -222,13 +242,14 @@ module.exports.index = async function (req, res) {
 			       NULLIF(TRIM(c.ID_INTERNA), '') AS id_interna, tp.TIPO AS tipo_pedido_nome, tos.DESCRICAO AS tipo_os_nome,
 			       (SELECT COUNT(*) FROM ${P()}_principal.pro_orca p WHERE p.ORCAMENTO = c.CODIGO) AS itens,
 			       (SELECT COUNT(*) FROM ${P()}_principal.ser_orca s WHERE s.ORCAMENTO = c.CODIGO) AS servicos
+			       ${colunasGrid.selectExtra(catalogoColunas, colunas)}
 			  FROM ${P()}_principal.cad_orca c ${juncoes}
 			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = c.FILIAL
 			  LEFT JOIN ${P()}_publico.cad_status st ON st.CODIGO = c.STATUS AND c.STATUS > 0
 			  LEFT JOIN ${P()}_publico.tipos_pedidos tp ON tp.CODIGO = c.TIPO_PEDIDO AND c.TIPO_PEDIDO > 0
 			  LEFT JOIN ${P()}_publico.tipos_os tos ON tos.CODIGO = c.TIPO_OS AND c.TIPO_OS > 0
 			 WHERE ${onde}
-			 ORDER BY ${ordenacao(req.query.ordem)}
+			 ORDER BY ${ordenacao(req.query.ordem, catalogoColunas, colunas)}
 			 LIMIT :limit OFFSET :offset`, { ...valores, limit, offset });
 
 		const hoje = agora().data;
@@ -607,3 +628,4 @@ module.exports.read = async function (req, res) {
 };
 
 module.exports.TELAS = TELAS;
+module.exports.SITUACOES = SITUACOES;

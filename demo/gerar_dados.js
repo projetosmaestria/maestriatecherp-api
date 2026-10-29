@@ -11,12 +11,14 @@ const u = require('./dados/util');
 const ETAPAS = [
   ['Base (empresa, colaboradores, permissões, tabelas auxiliares)', require('./dados/base')],
   ['Produtos, grades e auxiliares', require('./dados/produtos')],
+  ['Características da engenharia (valores por produto)', require('./dados/caracteristicas')],
   ['Clientes, fornecedores, regiões e redes', require('./dados/pessoas')],
   ['Veículos, motoristas e logística', require('./dados/logistica')],
   ['Vendas e parâmetros (status, tipos de pedido, transações, caixas, grupos de usuários)', require('./dados/vendas')],
   ['Financeiro (bancos, contas, plano, títulos, conciliação, DRE)', require('./dados/financeiro')],
   ['Compras (notas de entrada, requisições e orçamentos para aprovação)', require('./dados/compras')],
   ['Orçamentos, ordens de serviço e pedidos de venda', require('./dados/pedidos_venda')],
+  ['Origem dos clientes no CRM (mídias, campanhas e eventos)', require('./dados/crm_origem')],
 ];
 
 (async () => {

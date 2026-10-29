@@ -6,7 +6,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
-const { CAMPOS: CAMPOS_FILTRO, COLUNAS, permissaoDosCampos } = require('./produto_filtros');
+const { camposCompletos, colunasCompletas, permissaoDosCampos } = require('./produto_filtros');
 const colunasGrid = require('../../utils/colunas_grid');
 
 /*
@@ -172,7 +172,7 @@ module.exports.index = async function (req, res) {
 		// Filtros avançados (condições montadas pelo usuário, validadas pelo catálogo de campos)
 		if (q.avancado) {
 			try {
-				const avancado = compilar(q.avancado, CAMPOS_FILTRO, { permitido: await permissaoDosCampos(req) });
+				const avancado = compilar(q.avancado, await camposCompletos(), { permitido: await permissaoDosCampos(req) });
 				if (avancado.sql) {
 					sqlWhere += (sqlWhere ? ' AND ' : ' WHERE ') + avancado.sql;
 					Object.assign(repl, avancado.repl);
@@ -184,6 +184,7 @@ module.exports.index = async function (req, res) {
 		}
 
 		// Colunas escolhidas pelo usuário na grid: só as do catálogo; as que não estão no SELECT base entram como col_<chave>
+		const COLUNAS = await colunasCompletas();
 		const colunas = q.colunas ? colunasGrid.colunasValidas(COLUNAS, q.colunas, await permissaoDosCampos(req)) : [];
 
 		let order = 'TRIM(p.DESCRICAO) ASC, p.CODIGO ASC';

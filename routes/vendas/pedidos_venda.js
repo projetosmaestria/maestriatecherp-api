@@ -12,6 +12,13 @@ router.get('/', verificarjwt, (req, res) => {
     pedidos.index(req, res);
 });
 
+router.get('/filtros/:tela', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Catálogo do filtro avançado da tela (<code>orcamentos</code>, <code>os</code> ou <code>pedidos</code>): campos com operadores, opções das listas e filtros prontos. A listagem aceita o filtro em <code>avancado</code> (JSON; 422 se inválido), <code>somente_total=1</code> para a contagem e <code>colunas=a,b,c</code> (catálogo em GET /grid_preferencia/vendas_<tela>).` */
+    require('../../controllers/vendas/pedido_venda_filtros').catalogo(req, res);
+});
+
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

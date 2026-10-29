@@ -16,8 +16,12 @@ const executar = (sql, replacements) => publico.query(sql, { replacements });
 const TELAS = {
 	produtos: () => {
 		const f = require('../compra/produto_filtros');
-		return { colunas: f.COLUNAS, permitido: f.permissaoDosCampos };
+		return { colunas: f.colunasCompletas, permitido: f.permissaoDosCampos };
 	},
+	...Object.fromEntries(['vendas_pedidos', 'vendas_orcamentos', 'vendas_os'].map((chave) => [chave, () => {
+		const f = require('../vendas/pedido_venda_filtros');
+		return { colunas: f.colunas(f.TELAS_GRID[chave]), permitido: f.permitido };
+	}])),
 };
 
 const formulario = (tela) => `SAXWEB:${tela}`;
@@ -29,7 +33,7 @@ async function tela(req, res) {
 		return null;
 	}
 	const t = TELAS[nome]();
-	return { nome, catalogo: t.colunas, permitido: await t.permitido(req) };
+	return { nome, catalogo: typeof t.colunas === 'function' ? await t.colunas() : t.colunas, permitido: await t.permitido(req) };
 }
 
 async function lerEscolhidas(usuario, nome) {

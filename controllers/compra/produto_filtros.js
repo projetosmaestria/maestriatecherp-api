@@ -162,6 +162,62 @@ const ATALHOS = [
 	{ nome: 'Cadastrados nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'ultimos_dias', valor: 30 }] } },
 ];
 
+/*
+ * Características da engenharia (cadastro "caracteristicas", vínculo com o produto e valor em "carac_prod"): cada
+ * característica cadastrada vira um campo do filtro avançado e uma coluna da grid ("carac_<código>"), com as
+ * comparações do tipo dela (NUMERO ou TEXTO). O valor é gravado como texto no formato do desktop ("6000,0000000").
+ * A lista é lida do banco com cache curto, então uma característica nova aparece sem mudar o código.
+ */
+const GRUPO_CARACTERISTICAS = 'Características da engenharia';
+const DURACAO_CACHE = 60000;
+let cacheCaracteristicas = { em: 0, lista: [] };
+
+async function caracteristicas() {
+	if (Date.now() - cacheCaracteristicas.em < DURACAO_CACHE) return cacheCaracteristicas.lista;
+	const lista = await consultar("SELECT CODIGO codigo, TRIM(DESCRICAO) descricao, TRIM(UNIDADE) unidade, COALESCE(TIPO, 'NUMERO') tipo FROM caracteristicas WHERE TRIM(DESCRICAO) <> '' ORDER BY DESCRICAO")
+		.catch(() => []);
+	cacheCaracteristicas = { em: Date.now(), lista };
+	return lista;
+}
+
+// O código vem do próprio cadastro (inteiro), nunca da tela
+const VINCULO = (n) => `FROM carac_prod cp WHERE cp.PRODUTO = p.CODIGO AND cp.CARAC = ${Number(n)}`;
+const VALOR_NUMERO = (n) => `(SELECT CAST(IF(LOCATE(',', cp.VALOR) > 0, REPLACE(REPLACE(cp.VALOR, '.', ''), ',', '.'), cp.VALOR) AS DECIMAL(20,7)) ${VINCULO(n)})`;
+const VALOR_TEXTO = (n) => `(SELECT TRIM(cp.VALOR) ${VINCULO(n)})`;
+// Número "0,0000000" é o valor vazio do desktop
+const POSSUI = (n, numero) => `EXISTS (SELECT 1 ${VINCULO(n)} AND TRIM(COALESCE(cp.VALOR, '')) <> ''${numero ? " AND cp.VALOR NOT REGEXP '^[0.,]*$'" : ''})`;
+const rotuloCaracteristica = (c) => `${c.descricao}${c.unidade && c.unidade.toUpperCase() !== 'UND' ? ` (${c.unidade})` : ''}`;
+
+/** Campos do filtro avançado: os fixos + um por característica da engenharia. */
+async function camposCompletos() {
+	const extras = {};
+	for (const c of await caracteristicas()) {
+		const numero = c.tipo !== 'TEXTO';
+		extras[`carac_${c.codigo}`] = numero
+			? {
+				rotulo: rotuloCaracteristica(c), grupo: GRUPO_CARACTERISTICAS, tipo: 'numero', sql: VALOR_NUMERO(c.codigo),
+				especiais: {
+					possui: { rotulo: 'possui (qualquer valor)', sql: POSSUI(c.codigo, true) },
+					nao_possui: { rotulo: 'não possui', sql: `NOT ${POSSUI(c.codigo, true)}` },
+				},
+			}
+			: { rotulo: rotuloCaracteristica(c), grupo: GRUPO_CARACTERISTICAS, tipo: 'texto', sql: VALOR_TEXTO(c.codigo), semValor: `(NOT ${POSSUI(c.codigo, false)})` };
+	}
+	return { ...CAMPOS, ...extras };
+}
+
+/** Colunas da grid: as fixas + uma por característica da engenharia. */
+async function colunasCompletas() {
+	const extras = {};
+	for (const c of await caracteristicas()) {
+		extras[`carac_${c.codigo}`] = {
+			rotulo: rotuloCaracteristica(c), grupo: GRUPO_CARACTERISTICAS, tipo: c.tipo === 'TEXTO' ? 'texto' : 'quantidade',
+			sql: c.tipo === 'TEXTO' ? VALOR_TEXTO(c.codigo) : VALOR_NUMERO(c.codigo),
+		};
+	}
+	return { ...COLUNAS, ...extras };
+}
+
 /** (chave, campo) => o usuário pode usar o campo. */
 async function permissaoDosCampos(req) {
 	const custos = await helper.verificarPermissao(PERMISSAO_CUSTOS, req.userId);
@@ -193,7 +249,7 @@ module.exports.catalogo = async function (req, res) {
 	try {
 		const permitido = await permissaoDosCampos(req);
 		const lista = await opcoes();
-		const campos = catalogoPublico(CAMPOS, permitido).map((c) => {
+		const campos = catalogoPublico(await camposCompletos(), permitido).map((c) => {
 			if (c.parametro) c.parametro.opcoes = lista[c.campo] || [];
 			else if (lista[c.campo]) c.opcoes = lista[c.campo];
 			return c;
@@ -207,4 +263,6 @@ module.exports.catalogo = async function (req, res) {
 
 module.exports.CAMPOS = CAMPOS;
 module.exports.COLUNAS = COLUNAS;
+module.exports.camposCompletos = camposCompletos;
+module.exports.colunasCompletas = colunasCompletas;
 module.exports.permissaoDosCampos = permissaoDosCampos;
