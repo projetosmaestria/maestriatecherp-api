@@ -93,9 +93,53 @@ async function gerar() {
   }
 }
 
-module.exports = { gerar };
+// Orçamentos já decididos, gravados pela API como o SAX Web faz (POST /orcamentos_compra e depois /aprovar ou
+// /reprovar com origem 'web'), para a listagem e a visualização mostrarem os dois casos com histórico real.
+// [fornecedor, forma de pagamento [código, parcelas, 1ª em dias, intervalo], status, observação,
+//  itens [produto, quantidade, preço], decisão, motivo]
+const DECIDIDOS = [
+  [1, [3, 2, 30, 30], 12, 'Reposição quinzenal de cimento para o depósito.', [[1, 100, 37.9], [2, 40, 28.4]], 'aprovar', ''],
+  [4, [2, 1, 30, 30], 12, '', [[14, 15, 335.0]], 'reprovar', 'Preço do cabo bem acima da última compra; pedir nova cotação a outro fornecedor.'],
+];
 
+async function gerarDecididos(ctx) {
+  let qtd = 0;
+  for (const [fornecedor, [forma, parcelasQtd, primeiro, intervalo], status, observacoes, itens, decisao, motivo] of DECIDIDOS) {
+    const total = Math.round(itens.reduce((s, [, q, p]) => s + q * p, 0) * 100) / 100;
+    const valor = Math.floor((total / parcelasQtd) * 100) / 100;
+    const corpo = {
+      filial: 1, fornecedor, comprador: 3, solicitante: 0, setor: 2, centro_custo: 0, status,
+      data_recebimento: u.dia(7), contato: '', numero_pedido_fornecedor: '', observacoes,
+      tipo_frete: 'F', valor_frete: 0, outras_despesas: 0, forma_pagamento: forma,
+      primeiro_pgto: primeiro, intervalo_pgto: intervalo, tipo_recebimento: 2,
+      itens: itens.map(([produto, quantidade, unitario]) => ({ produto, item_unidade: 1, quantidade, unitario, desconto: 0, complemento: '' })),
+      parcelas: Array.from({ length: parcelasQtd }, (_, i) => ({
+        vencimento: u.dia(primeiro + intervalo * i),
+        valor: i === parcelasQtd - 1 ? Math.round((total - valor * (parcelasQtd - 1)) * 100) / 100 : valor,
+      })),
+    };
+    const criado = await u.api('POST', '/orcamentos_compra/', corpo, { tolerar: true });
+    const codigo = u.idDe(criado);
+    if (!codigo) continue;
+    await u.api('POST', `/orcamentos_compra/${codigo}/${decisao}`, decisao === 'reprovar' ? { origem: 'web', motivo } : { origem: 'web' }, { tolerar: true });
+    qtd++;
+  }
+  if (ctx && ctx.contagem) ctx.contagem['Orçamentos de compra decididos'] = qtd;
+  return qtd;
+}
+
+module.exports = { gerar: async (ctx) => { await gerar(ctx); await gerarDecididos(ctx); }, gerarDecididos };
+
+// node demo/dados/compras.js              gera tudo (notas, requisições e orçamentos)
+// node demo/dados/compras.js --decididos  só os orçamentos aprovado e reprovado (precisa da API demo no ar)
 if (require.main === module) {
   require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
-  gerar().then(() => u.fechar()).then(() => console.log('compras: dados gerados')).catch((e) => { console.error(e); process.exit(1); });
+  const soDecididos = process.argv.includes('--decididos');
+  (async () => {
+    if (!soDecididos) await gerar();
+    await u.prepararApi();
+    const qtd = await gerarDecididos();
+    console.log(`compras: dados gerados (${qtd} orçamentos decididos)`);
+    if (u.falhas.length) u.falhas.forEach((f) => console.log('  ! ' + f));
+  })().then(() => u.fechar()).catch((e) => { console.error(e); process.exit(1); });
 }
