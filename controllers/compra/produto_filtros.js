@@ -101,6 +101,54 @@ const CAMPOS = {
 	garantia: { rotulo: 'Garantia', grupo: 'Logística', tipo: 'numero', unidade: 'meses', sql: 'p.GARANTIA' },
 };
 
+/*
+ * Colunas da grid (utils/colunas_grid.js): as padrão são as da listagem original; as demais o usuário inclui em
+ * "Colunas". As que têm `dado` já vêm no SELECT da listagem (produto_cadastro.js); as com `sql` são acrescentadas
+ * só quando escolhidas. Mantenha este catálogo e o do filtro avançado (CAMPOS) alinhados ao incluir campos na tela.
+ */
+const COLUNAS = {
+	produto: { rotulo: 'Produto', tipo: 'produto', fixa: true, padrao: true, dado: 'descricao', ordem: 'descricao' },
+	num_fabricante: { rotulo: 'Cód. barras', grupo: 'Identificação', tipo: 'texto', padrao: true, dado: 'num_fabricante', ordem: 'num_fabricante' },
+	grupo: { rotulo: 'Grupo', grupo: 'Classificação', tipo: 'grupo', padrao: true, dado: 'grupo_nome', ordem: 'grupo_nome' },
+	marca: { rotulo: 'Marca', grupo: 'Classificação', tipo: 'texto', padrao: true, dado: 'marca_nome', ordem: 'marca_nome' },
+	unidade: { rotulo: 'Unid.', grupo: 'Classificação', tipo: 'texto', padrao: true, dado: 'unidade', ordem: 'unidade' },
+	preco: { rotulo: 'Preço', grupo: 'Preço e custo', tipo: 'moeda', padrao: true, dado: 'preco', ordem: 'preco' },
+	estoque: { rotulo: 'Estoque', grupo: 'Estoque', tipo: 'quantidade', padrao: true, dado: 'estoque', ordem: 'estoque' },
+	ativo: { rotulo: 'Situação', grupo: 'Classificação', tipo: 'situacao', padrao: true, dado: 'ativo', ordem: 'ativo' },
+
+	descr_reduz: { rotulo: 'Descrição reduzida', grupo: 'Identificação', tipo: 'texto', dado: 'descr_reduz', ordem: false },
+	num_original: { rotulo: 'Referência', grupo: 'Identificação', tipo: 'texto', dado: 'num_original', ordem: false },
+	outro_cod: { rotulo: 'Outro código', grupo: 'Identificação', tipo: 'texto', sql: 'p.OUTRO_COD' },
+	foto: { rotulo: 'Possui foto', grupo: 'Identificação', tipo: 'sn', sql: CAMPOS.foto.sql },
+	tipo: {
+		rotulo: 'Tipo', grupo: 'Classificação', tipo: 'texto',
+		sql: `CASE p.TIPO ${Object.entries(TIPOS).map(([v, t]) => `WHEN ${Number(v)} THEN '${t}'`).join(' ')} WHEN 0 THEN '' ELSE CONCAT('Tipo ', p.TIPO) END`,
+	},
+	categoria: { rotulo: 'Categoria', grupo: 'Classificação', tipo: 'texto', dado: 'categoria_nome', ordem: false },
+	estoque_min: { rotulo: 'Estoque mínimo', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.ESTOQUE_MIN' },
+	estoque_max: { rotulo: 'Estoque máximo', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.ESTOQUE_MAX' },
+	lote_economico: { rotulo: 'Lote econômico', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.LOTE_ECONOMICO' },
+	mov_saldo: { rotulo: 'Movimenta estoque', grupo: 'Estoque', tipo: 'sn', sql: 'p.MOV_SALDO' },
+	contr_lote_serie: { rotulo: 'Controla lote/série', grupo: 'Estoque', tipo: 'sn', sql: 'p.CONTR_LOTE_SERIE' },
+	ult_custo: { rotulo: 'Último custo', grupo: 'Preço e custo', tipo: 'moeda', sql: 'p.ULT_CUSTO', permissao: PERMISSAO_CUSTOS },
+	custo_medio: { rotulo: 'Custo médio', grupo: 'Preço e custo', tipo: 'moeda', sql: 'p.CUSTO_MEDIO', permissao: PERMISSAO_CUSTOS },
+	ult_fornecedor: {
+		rotulo: 'Fornecedor da última compra', grupo: 'Compras', tipo: 'texto',
+		sql: "(SELECT IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-zÀ-ú]', TRIM(f.NOME_FANTASIA), TRIM(f.RAZAO_SOCIAL)) FROM cad_forn f WHERE f.CODIGO = p.ULT_FORNECEDOR AND p.ULT_FORNECEDOR <> 0)",
+	},
+	ult_compra: { rotulo: 'Última compra', grupo: 'Compras', tipo: 'data', sql: "IF(p.ULT_COMPRA > '1900-01-01', DATE_FORMAT(p.ULT_COMPRA, '%Y-%m-%d'), NULL)" },
+	ncm: { rotulo: 'NCM', grupo: 'Fiscal', tipo: 'texto', sql: CAMPOS.ncm.sql },
+	cest: { rotulo: 'CEST', grupo: 'Fiscal', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(p.CEST), ''), '0')" },
+	origem: { rotulo: 'Origem', grupo: 'Fiscal', tipo: 'texto', sql: 'p.ORIGEM' },
+	produto_sem_gtin: { rotulo: 'Sem GTIN na NF-e', grupo: 'Fiscal', tipo: 'sn', sql: 'p.PRODUTO_SEM_GTIN' },
+	data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas', tipo: 'data', sql: "IF(p.DATA_CADASTRO > '1900-01-01', DATE_FORMAT(p.DATA_CADASTRO, '%Y-%m-%d'), NULL)" },
+	data_recad: { rotulo: 'Última alteração', grupo: 'Datas', tipo: 'data', sql: "IF(p.DATA_RECAD > '1900-01-01', DATE_FORMAT(p.DATA_RECAD, '%Y-%m-%d'), NULL)" },
+	peso: { rotulo: 'Peso (kg)', grupo: 'Logística', tipo: 'quantidade', sql: 'p.peso' },
+	cm_cubico: { rotulo: 'Volume (cm³)', grupo: 'Logística', tipo: 'quantidade', sql: 'p.cm_cubico' },
+	volumes: { rotulo: 'Volumes', grupo: 'Logística', tipo: 'quantidade', sql: 'p.VOLUMES' },
+	garantia: { rotulo: 'Garantia (meses)', grupo: 'Logística', tipo: 'numero', sql: 'p.GARANTIA' },
+};
+
 // Filtros prontos: exemplos e ponto de partida (podem ser abertos, ajustados e salvos com outro nome)
 const ATALHOS = [
 	{ nome: 'Abaixo do estoque mínimo', definicao: { op: 'E', itens: [{ campo: 'ativo', operador: 'sim' }, { campo: 'estoque', operador: 'abaixo_minimo' }] } },
@@ -158,4 +206,5 @@ module.exports.catalogo = async function (req, res) {
 };
 
 module.exports.CAMPOS = CAMPOS;
+module.exports.COLUNAS = COLUNAS;
 module.exports.permissaoDosCampos = permissaoDosCampos;

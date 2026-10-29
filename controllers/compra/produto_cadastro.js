@@ -6,7 +6,8 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
-const { CAMPOS: CAMPOS_FILTRO, permissaoDosCampos } = require('./produto_filtros');
+const { CAMPOS: CAMPOS_FILTRO, COLUNAS, permissaoDosCampos } = require('./produto_filtros');
+const colunasGrid = require('../../utils/colunas_grid');
 
 /*
  * Cadastro de produtos (tela Produtos do SAX Web): listagem, consulta completa, inclusão, alteração e exclusão.
@@ -182,12 +183,16 @@ module.exports.index = async function (req, res) {
 			}
 		}
 
+		// Colunas escolhidas pelo usuário na grid: só as do catálogo; as que não estão no SELECT base entram como col_<chave>
+		const colunas = q.colunas ? colunasGrid.colunasValidas(COLUNAS, q.colunas, await permissaoDosCampos(req)) : [];
+
 		let order = 'TRIM(p.DESCRICAO) ASC, p.CODIGO ASC';
 		try {
 			const pedida = JSON.parse(q.ordem || '[]')[0];
-			if (pedida && ORDENACOES[pedida.campo]) {
+			const expressao = pedida && (ORDENACOES[pedida.campo] || colunasGrid.ordemDa(COLUNAS, colunas, pedida.campo));
+			if (expressao) {
 				const direcao = String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
-				order = `${ORDENACOES[pedida.campo]} ${direcao}, p.CODIGO ASC`;
+				order = `${expressao} ${direcao}, p.CODIGO ASC`;
 			}
 		} catch (e) { /* ordem inválida: usa a padrão */ }
 
@@ -202,7 +207,8 @@ module.exports.index = async function (req, res) {
 		const [{ total }] = await consultar(`SELECT COUNT(*) total FROM cad_prod p LEFT JOIN cad_pmar m ON m.CODIGO = p.MARCA AND p.MARCA <> 0${sqlWhere}`, repl);
 		// Contagem prévia do painel de filtros avançados
 		if (q.somente_total === '1') return res.json({ total });
-		const data = await consultar(`${SELECT_LISTA}${sqlWhere} ORDER BY ${order}${limite}`, repl);
+		const select = SELECT_LISTA.replace('\n\tFROM cad_prod p', `${colunasGrid.selectExtra(COLUNAS, colunas)}\n\tFROM cad_prod p`);
+		const data = await consultar(`${select}${sqlWhere} ORDER BY ${order}${limite}`, repl);
 		res.json({ total, data });
 	} catch (erro) {
 		console.log(erro);
