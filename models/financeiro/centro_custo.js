@@ -25,6 +25,10 @@ const CentroCusto = database.define('centro_custo', {
         type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
+    },
+    data_alteracao: {
+        type: Sequelize.DATEONLY,
+        field: 'DATA_ALTERACAO'
     }
 })
 

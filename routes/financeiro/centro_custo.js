@@ -14,7 +14,7 @@ router.get('/', verificarjwt, (req, res) => {
 
         /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular (paginação). Padrão: 0.', example: 0 } */
         /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima de registros retornados. Padrão: 100. Use -1 para trazer todos, sem paginar.', example: 100 } */
-        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação, em JSON válido (chaves e valores entre aspas duplas). Envie um array com um objeto contendo campo e ordem. Padrão: codigo desc.', example: '[{"campo":"nome","ordem":"asc"}]' } */
+        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação, em JSON válido (chaves e valores entre aspas duplas). Envie um array com um objeto contendo campo e ordem. Campos: codigo, nome, ativo, data_cadastro, qtd_lancamentos. Padrão: codigo desc.', example: '[{"campo":"nome","ordem":"asc"}]' } */
         /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', description: 'Data inicial do intervalo de data_cadastro (AAAA-MM-DD).', example: '2026-01-01' } */
         /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date', description: 'Data final do intervalo de data_cadastro (AAAA-MM-DD).', example: '2026-12-31' } */
         /* #swagger.parameters['ativo'] = { in: 'query', type: 'string', description: 'Filtra por situação de ativo. Valores: S ou N.', example: 'S' } */
@@ -35,7 +35,7 @@ router.put('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Atualiza um centro de custo existente.<br><br>
-            <b>Corpo da requisição:</b> aceita os campos do centro de custo (nome, ativo).` */
+            <b>Corpo da requisição:</b> nome (até 50 caracteres, gravado em maiúsculas), ativo (S/N).<br><br>Exige a permissão 146.03 (403). Descrição vazia ou repetida responde 422. A alteração é registrada no log de auditoria.` */
 	centro_custo.update(req, res);
 });
 
@@ -44,7 +44,7 @@ router.post('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Cria um novo centro de custo.<br><br>
-            <b>Corpo da requisição:</b> nome, ativo (S/N). A data de cadastro é preenchida automaticamente pela API.` */
+            <b>Corpo da requisição:</b> nome, ativo (S/N). A data de cadastro é preenchida automaticamente pela API.<br><br>Exige a permissão 146.02 (403). Descrição vazia ou repetida responde 422. A inclusão é registrada no log de auditoria.` */
 	centro_custo.create(req, res);
 });
 
@@ -53,7 +53,7 @@ router.delete('/:id', verificarjwt, async (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Remove um ou mais centros de custo.<br><br>
-            <b>Exclusão em lote:</b> informe múltiplos códigos separados por vírgula no parâmetro id, por exemplo <code>DELETE /centro_custo/12,15,20</code>.` */
+            <b>Exclusão em lote:</b> informe múltiplos códigos separados por vírgula no parâmetro id, por exemplo <code>DELETE /centro_custo/12,15,20</code>.<br><br>Exige a permissão 146.04 (403). Centro de custo usado em contas a pagar/receber, notas, compras, orçamentos ou outros cadastros (coluna DEPART do desktop) responde 409 com os vínculos: o caminho é inativar.` */
 	centro_custo.delete(req, res);
 });
 
