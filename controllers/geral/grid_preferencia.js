@@ -18,6 +18,10 @@ const TELAS = {
 		const f = require('../compra/produto_filtros');
 		return { colunas: f.colunasCompletas, permitido: f.permissaoDosCampos };
 	},
+	...Object.fromEntries(['vendas_pedidos', 'vendas_orcamentos', 'vendas_os'].map((chave) => [chave, () => {
+		const f = require('../vendas/pedido_venda_filtros');
+		return { colunas: f.colunas(f.TELAS_GRID[chave]), permitido: f.permitido };
+	}])),
 };
 
 const formulario = (tela) => `SAXWEB:${tela}`;

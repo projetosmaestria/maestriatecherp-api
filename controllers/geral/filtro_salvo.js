@@ -20,6 +20,11 @@ const TELAS = {
 		const f = require('../compra/produto_filtros');
 		return { nome: 'Produtos', campos: f.camposCompletos, permitido: f.permissaoDosCampos };
 	},
+	...Object.fromEntries(Object.entries({ vendas_pedidos: 'Pedidos de venda', vendas_orcamentos: 'Orçamentos de venda', vendas_os: 'Ordens de serviço' })
+		.map(([chave, nome]) => [chave, () => {
+			const f = require('../vendas/pedido_venda_filtros');
+			return { nome, campos: f.campos(f.TELAS_GRID[chave]), permitido: f.permitido };
+		}])),
 };
 
 const LOG = { tabela: 'filtro_salvo', entidade: 'Filtro salvo', rotulos: { nome: 'Nome', compartilhado: 'Para todos', definicao: 'Condições', tela: 'Tela' } };

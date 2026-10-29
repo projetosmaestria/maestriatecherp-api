@@ -18,6 +18,7 @@ const ETAPAS = [
   ['Financeiro (bancos, contas, plano, títulos, conciliação, DRE)', require('./dados/financeiro')],
   ['Compras (notas de entrada, requisições e orçamentos para aprovação)', require('./dados/compras')],
   ['Orçamentos, ordens de serviço e pedidos de venda', require('./dados/pedidos_venda')],
+  ['Origem dos clientes no CRM (mídias, campanhas e eventos)', require('./dados/crm_origem')],
 ];
 
 (async () => {
