@@ -1,0 +1,64 @@
+var express = require('express');
+var router = express.Router();
+var verificarjwt = require("../../middlewares/verificarjwt");
+var pedidos = require("../../controllers/vendas/pedido_venda");
+
+/* Vendas > Orçamentos, Ordens de serviço e Pedidos do SAX Web (cad_orca). A rota antiga /pedido continua para o aplicativo. */
+
+router.get('/', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Lista orçamentos, ordens de serviço ou pedidos de venda conforme <code>tela</code>: <code>orcamentos</code> (tipo 1/2 em aberto, reprovados ou cancelados sem data do pedido; exige 017.03), <code>os</code> (tipo 3 na mesma fase; exige 017.04) ou <code>pedidos</code> (aprovados em diante, origem orçamento ou OS; exige 019.03 e/ou 019.04, e <code>origem</code>=orcamento|os filtra). Filtros: <code>situacao</code> (lista ou <code>todas</code>; padrão EA, ou AI,AP,FP em pedidos), <code>filial</code>, <code>vendedor</code>, <code>cliente</code>, <code>status</code> (lista), <code>data_tipo</code> (cadastro, pedido ou entrega) com <code>data_inicio</code>/<code>data_fim</code>, <code>texto</code> (cliente, documento, vendedor, número, identificação interna ou código externo), <code>ordem</code> (JSON [{campo, ordem}]: codigo, data_cadastro, data_pedido, previsao_entrega, cliente, vendedor, total_geral, situacao, status, empresa), <code>offset</code>, <code>limit</code> (até 100; -1 = todos, para exportação). Sem 017.13/019.09, só os registros em que o usuário é vendedor ou técnico. Devolve <code>total</code>, <code>valor_total</code> e as <code>permissoes</code> das ações.` */
+    pedidos.index(req, res);
+});
+
+router.get('/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Registro com cliente, entrega, produtos, serviços, parcelas, observações, histórico de status (log_status), se já tem algo faturado ou separado e as permissões do usuário. Exige a permissão de consulta da tela em que o registro aparece.` */
+    pedidos.read(req, res);
+});
+
+router.post('/:id/aprovar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Aprova um orçamento ou OS em aberto (EA -> AI): grava a data/hora do pedido e da aprovação, como o desktop. Precisa ter produtos ou serviços. Exige 017.11 (Finalizar).` */
+    pedidos.aprovar(req, res);
+});
+
+router.post('/:id/reprovar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Reprova um orçamento ou OS em aberto (EA -> RE). <code>motivo</code> obrigatório, gravado nas observações (obs_orc). Exige 017.10.` */
+    pedidos.reprovar(req, res);
+});
+
+router.post('/:id/estornar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Estorna um pedido aprovado (AI/AP -> EA) que não tenha nada faturado. <code>motivo</code> obrigatório ("Motivo do estorno : ..." em obs_orc, como o desktop). Exige 019.06 e, se já houve separação, 019.31.` */
+    pedidos.estornar(req, res);
+});
+
+router.post('/:id/cancelar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Cancela um pedido aprovado (AI/AP -> CA) sem nada faturado nem separado; grava a data do cancelamento. <code>motivo</code> obrigatório. Exige 019.25.` */
+    pedidos.cancelar(req, res);
+});
+
+router.put('/:id/status', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Troca só o status (<code>status</code> = código de cad_status, usado em orçamentos ou pedidos conforme a fase) e registra em log_status. Exige 017.53.` */
+    pedidos.status(req, res);
+});
+
+router.delete('/:ids', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Exclui orçamentos/OS em aberto ou reprovados (lista separada por vírgula), com produtos, serviços, parcelas e observações. Tudo ou nada: se algum não puder (pedido, faturado, separado ou ligado a outro cadastro), nenhum é excluído e a resposta 409 traz <code>bloqueados</code> [{codigo, motivo}]. Exige 017.07.` */
+    pedidos.excluir(req, res);
+});
+
+module.exports = router;
