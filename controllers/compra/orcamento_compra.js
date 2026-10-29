@@ -130,7 +130,7 @@ module.exports.index = async function (req, res) {
 		const [{ total, valor_total }] = await consultar(
 			`SELECT COUNT(*) AS total, COALESCE(SUM(c.TOTAL_GERAL), 0) AS valor_total FROM ${P()}_principal.cad_comp c ${juncoes} WHERE ${onde}`, valores);
 		const linhas = await consultar(`
-			SELECT c.CODIGO AS codigo, c.FILIAL AS filial, e.NOME_REDUZ AS empresa, c.SITUACAO AS situacao,
+			SELECT c.CODIGO AS codigo, c.FILIAL AS filial, COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.NOME_REDUZ) AS empresa, c.SITUACAO AS situacao,
 			       DATE_FORMAT(c.DATA_CADASTRO, '%Y-%m-%d') AS data_cadastro,
 			       IF(c.DATA_RECEB > '1900-01-01', DATE_FORMAT(c.DATA_RECEB, '%Y-%m-%d'), NULL) AS data_recebimento,
 			       IF(c.DATA_PEDIDO > '1900-01-01', DATE_FORMAT(c.DATA_PEDIDO, '%Y-%m-%d'), NULL) AS data_pedido,
@@ -257,7 +257,7 @@ module.exports.read = async function (req, res) {
 		if (!(await helper.verificarPermissao(PERMISSAO.consultar.codigo, req.userId))) return semPermissao(res, 'consultar orçamentos de compra', PERMISSAO.consultar);
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 		const [orc] = codigo ? await consultar(`
-			SELECT c.CODIGO AS codigo, c.FILIAL AS filial, e.NOME_REDUZ AS empresa, c.SITUACAO AS situacao,
+			SELECT c.CODIGO AS codigo, c.FILIAL AS filial, COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.NOME_REDUZ) AS empresa, c.SITUACAO AS situacao,
 			       DATE_FORMAT(c.DATA_CADASTRO, '%Y-%m-%d') AS data_cadastro,
 			       IF(c.DATA_RECEB > '1900-01-01', DATE_FORMAT(c.DATA_RECEB, '%Y-%m-%d'), NULL) AS data_recebimento,
 			       IF(c.DATA_PEDIDO > '1900-01-01', DATE_FORMAT(c.DATA_PEDIDO, '%Y-%m-%d'), NULL) AS data_pedido,
@@ -414,10 +414,10 @@ async function decidir(req, res, { aprovar }) {
 	const quem = await nomeUsuario(usuario);
 	await auditoria.registrar(req, {
 		...LOG, registroId: codigo, acao: 'A',
-		antes: { situacao: SITUACOES.EA, data_pedido: antes.data_pedido > '1900-01-01' ? antes.data_pedido : '', data_aprovacao: antes.data_aprovacao || '', aprovado_por: '' },
+		antes: { situacao: SITUACOES.EA, data_pedido: dataBr(antes.data_pedido), data_aprovacao: dataHoraBr(antes.data_aprovacao), aprovado_por: '' },
 		depois: {
-			situacao: aprovar ? SITUACOES.AI : SITUACOES.RE, data_pedido: aprovar ? quando.data : (antes.data_pedido > '1900-01-01' ? antes.data_pedido : ''),
-			data_aprovacao: quando.dataHora, aprovado_por: quem, motivo,
+			situacao: aprovar ? SITUACOES.AI : SITUACOES.RE, data_pedido: dataBr(aprovar ? quando.data : antes.data_pedido),
+			data_aprovacao: dataHoraBr(quando.dataHora), aprovado_por: quem, motivo,
 		},
 		descricao: `nº ${codigo} ${aprovar ? 'aprovado' : 'reprovado'} ${onde}`,
 	});
@@ -463,6 +463,7 @@ const LOG_CADASTRO = {
 const moedaBr = (v) => `R$ ${numero(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const qtdBr = (v) => numero(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 });
 const dataBr = (d) => (dataValida(d) ? d.split('-').reverse().join('/') : '');
+const dataHoraBr = (d) => (dataValida(String(d || '').slice(0, 10)) ? `${dataBr(String(d).slice(0, 10))} ${String(d).slice(11, 16)}`.trim() : '');
 const nomeColaborador = (a) => `COALESCE(NULLIF(TRIM(${a}.NOME), ''), ${a}.APELIDO)`;
 
 // As tabelas do desktop são latin1: troca a pontuação tipográfica comum e o que não couber vira "?"
@@ -594,7 +595,7 @@ async function montarOrcamento(corpo) {
 	if (d.tipo_frete === 'S' && d.valor_frete > 0) erros.push('Valor do frete: escolha quem paga o frete ou deixe o valor zerado.');
 
 	const [empresas, fornecedores, colaboradores, setores, centros, status, formas, tipos] = await Promise.all([
-		nomesPorCodigo(`SELECT FILIAL AS codigo, NOME_REDUZ AS nome FROM ${P()}_principal.empresas WHERE FILIAL IN (:codigos)`, [d.filial]),
+		nomesPorCodigo(`SELECT FILIAL AS codigo, COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ) AS nome FROM ${P()}_principal.empresas WHERE FILIAL IN (:codigos)`, [d.filial]),
 		nomesPorCodigo(`SELECT CODIGO AS codigo, ${SQL_NOME_FORNECEDOR('f')} AS nome, ATIVO AS ativo FROM ${P()}_publico.cad_forn f WHERE CODIGO IN (:codigos)`, [d.fornecedor]),
 		nomesPorCodigo(`SELECT CODIGO AS codigo, ${nomeColaborador('v')} AS nome FROM ${P()}_publico.cad_vend v WHERE CODIGO IN (:codigos)`, [d.comprador, d.solicitante]),
 		nomesPorCodigo(`SELECT CODIGO AS codigo, NOME AS nome, FILIAL AS filial, ATIVO AS ativo FROM ${P()}_principal.setores WHERE CODIGO IN (:codigos)`, [d.setor]),
@@ -642,7 +643,7 @@ async function montarOrcamento(corpo) {
 		const unitario = Number(i.unitario);
 		const desconto = Number(i.desconto || 0);
 		if (!Number.isFinite(quantidade) || quantidade <= 0) erros.push(`${rotulo}: a quantidade de ${produto} - ${p.nome} deve ser maior que zero.`);
-		if (!Number.isFinite(unitario) || unitario < 0) erros.push(`${rotulo}: informe o preço unitário de ${produto} - ${p.nome}.`);
+		if (!Number.isFinite(unitario) || unitario <= 0) erros.push(`${rotulo}: informe o preço unitário de ${produto} - ${p.nome}.`);
 		const bruto = arred((Number(quantidade) || 0) * (Number(unitario) || 0));
 		if (!Number.isFinite(desconto) || desconto < 0 || desconto > bruto) erros.push(`${rotulo}: o desconto de ${produto} - ${p.nome} deve ficar entre zero e o valor do item.`);
 		const complemento = paraLatin1(i.complemento).trim();
@@ -713,7 +714,7 @@ function descreverParcelas(parcelas) {
 /** Orçamento gravado no formato do log (para o "antes" da alteração). */
 async function orcamentoParaLog(codigo, transaction) {
 	const [c] = await consultar(`
-		SELECT c.FILIAL, e.NOME_REDUZ AS empresa, c.FORNECEDOR, ${SQL_NOME_FORNECEDOR('f')} AS fornecedor, c.COMPRADOR, ${nomeColaborador('v')} AS comprador,
+		SELECT c.FILIAL, COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.NOME_REDUZ) AS empresa, c.FORNECEDOR, ${SQL_NOME_FORNECEDOR('f')} AS fornecedor, c.COMPRADOR, ${nomeColaborador('v')} AS comprador,
 		       c.SOLICITANTE, ${nomeColaborador('s')} AS solicitante, c.SETOR, se.NOME AS setor, c.DEPART, cc.NOME AS centro_custo,
 		       c.status, st.DESCRICAO AS status_nome, DATE_FORMAT(c.DATA_RECEB, '%Y-%m-%d') AS data_recebimento, TRIM(c.CONTATO) AS contato,
 		       TRIM(c.NUMERO_PEDIDO_FORNECEDOR) AS numero_pedido_fornecedor, c.FRETE AS tipo_frete, c.VALOR_FRETE AS valor_frete,
