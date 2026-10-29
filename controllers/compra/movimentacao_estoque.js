@@ -279,8 +279,13 @@ async function movimentosPorProduto(f) {
 	if (!f.setores.length) return new Map();
 	const condTipo = [f.tipo ? 'm.TIPO = :tipo' : '', f.ent_sai ? 'm.ENT_SAI = :ent_sai' : ''].filter(Boolean).join(' AND ') || '1 = 1';
 	const q = `IF(m.ENT_SAI = 'E', 1, -1) * m.QUANTIDADE * m.FATOR_QTDE`;
+	// Vendas do período (faturamento de saída) com o custo médio gravado no movimento, que já vem na unidade
+	// de estoque: base do custo de venda ponderado pela quantidade. Não depende dos filtros de tipo/entrada-saída.
+	const venda = `m.DATA_MVTO <= :data_final AND m.TIPO = 'F' AND m.ENT_SAI = 'S' AND m.CUSTO_MEDIO > 0`;
 	const linhas = await consultar(`
 		SELECT m.PRODUTO produto,
+			SUM(IF(${venda}, m.QUANTIDADE * m.FATOR_QTDE, 0)) venda_quantidade,
+			SUM(IF(${venda}, m.QUANTIDADE * m.FATOR_QTDE * m.CUSTO_MEDIO, 0)) venda_custo,
 			SUM(IF(m.DATA_MVTO <= :data_final AND m.ENT_SAI = 'E' AND ${condTipo}, m.QUANTIDADE * m.FATOR_QTDE, 0)) entradas,
 			SUM(IF(m.DATA_MVTO <= :data_final AND m.ENT_SAI = 'S' AND ${condTipo}, m.QUANTIDADE * m.FATOR_QTDE, 0)) saidas,
 			SUM(IF(m.DATA_MVTO <= :data_final AND ${condTipo}, 1, 0)) movimentos,
@@ -369,6 +374,9 @@ async function montarPosicao(f, formula, verCustos) {
 		if (verCustos) {
 			item.custo_medio = num(c.custo_medio);
 			item.valor_estoque = Math.round(Math.max(item.estoque_atual, 0) * item.custo_medio * 100) / 100;
+			// Custo de venda: média do custo das vendas do período ponderada pela quantidade (null sem venda)
+			const qtdVendida = num(m.venda_quantidade);
+			item.custo_venda = qtdVendida > 0 ? Math.round(num(m.venda_custo) / qtdVendida * 10000) / 10000 : null;
 		}
 
 		const temSaldo = item.estoque_atual !== 0 || item.estoque_real !== 0 || item.movimentos > 0
@@ -484,6 +492,8 @@ const ORDENACOES_PRODUTOS = {
 	produto: (p) => p.produto, descricao: (p) => p.descricao.toLowerCase(), estoque_atual: (p) => p.estoque_atual,
 	estoque_real: (p) => p.estoque_real, entradas: (p) => p.entradas, saidas: (p) => p.saidas, saldo_inicial: (p) => p.saldo_inicial,
 	valor_estoque: (p) => p.valor_estoque || 0, ultimo_movimento: (p) => p.ultimo_movimento || '',
+	estoque_min: (p) => p.estoque_min, saldo_final: (p) => p.saldo_final,
+	custo_medio: (p) => p.custo_medio || 0, custo_venda: (p) => p.custo_venda || 0,
 };
 
 function ordemPedida(q, permitidas, padrao) {
