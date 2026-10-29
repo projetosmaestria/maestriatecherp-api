@@ -1,4 +1,5 @@
 const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
 const Setor = require('../../models/compra/setor');
 const Produto = require('../../models/compra/produto');
 const ProdutoSetor = require('../../models/compra/produto_setor');
@@ -8,6 +9,12 @@ const Parametros = require('../../models/parametro/parametros');
 const db_principal = require('../../databases/sq_principal');
 const db_producao = require('../../databases/sq_producao');
 const Colaborador = require('../../models/vendas/colaborador');
+
+const PRINCIPAL = () => '`' + process.env.DB_PREFIX + '_principal`';
+const EXTRAS_USO = [
+    [Sequelize.literal(`(SELECT COUNT(*) FROM ${PRINCIPAL()}.prod_setor ps WHERE ps.SETOR = setores.CODIGO AND ps.ESTOQUE <> 0)`), 'qtd_produtos_estoque'],
+];
+const ORDENS_USO = { qtd_produtos_estoque: Sequelize.literal('qtd_produtos_estoque'), nome: Sequelize.literal('TRIM(setores.NOME)') };
 
 module.exports.list = async function(params) {
     try {
@@ -37,8 +44,15 @@ module.exports.list = async function(params) {
             where.push({ [Op.and]: { filial: params.filial } })
         }
 
-        let total = await Setor.count({ where });
         let where_setores = helper.criaCondicaoLista(params, where);
+        // Conta depois de criaCondicaoLista, que acrescenta o filtro de situação (ativo)
+        let total = await Setor.count({ where: where_setores.where });
+        // Tela de cadastro (com_uso=S): produtos com estoque e movimentos de cada setor, com ordem por eles
+        if (params.com_uso === 'S') {
+            where_setores.attributes = { include: EXTRAS_USO };
+            const [campo, direcao] = where_setores.order[0] || [];
+            if (ORDENS_USO[campo]) where_setores.order = [[ORDENS_USO[campo], direcao], ['codigo', 'ASC']];
+        }
         let setores = await Setor.findAll(where_setores);
         setores.total = total;
         
@@ -77,91 +91,7 @@ module.exports.details = async function(params) {
     return setor
 }
 
-module.exports.create = async function(setor) {
-	try{
-    	let datetime = new Date().toISOString().split('T')
-		let data = datetime[0];
-		
-		setor.data_cadastro = data
-        setor.padrao_producao = (typeof setor.padrao_producao === 'undefined') ? "" : setor.padrao_producao;
-        setor.padrao_venda = (typeof setor.padrao_producao === 'undefined') ? "" : setor.padrao_producao;
-        setor.padrao_compra = (typeof setor.padrao_producao === 'undefined') ? "" : setor.padrao_producao;
-
-		const setoresSalvo = await Setor.create(setor)
-		
-        const produtos = await Produto.findAll({ where: { ativo: "S" }, include: [{ model: UnidadeProduto, as: 'unidade_produto', where: { padr_ent: 'S' } }] });
-        const bulk_produtos = [];
-        produtos.forEach(async produto => {
-            bulk_produtos.push({
-                    produto: produto.codigo,
-                    setor: setoresSalvo.codigo,
-                    id_unid_prod: produto.unidade_produto.codigo,
-                    fator_qtde: produto.unidade_produto.fator_qtde,
-                    estoque: 0,
-                    local_produto: '',
-                    estoque_minimo: 0
-            });
-        });
-	
-        ProdutoSetor.bulkCreate(bulk_produtos)
-            .then(function (response) {
-                res.json(setor);
-            })
-            .catch(function (error) {
-                console.log(error);
-                res.status(500).send({
-                    message: "Erro no cadastro do setor."
-                });
-            });
-        
-            return await this.details(setoresSalvo);
-        }catch(erro){
-            throw erro
-        }
-}
-
-module.exports.update = async function(setor) {
-	try{
-		const foundItem = await Setor.findOne({ where: { codigo: setor.codigo } });
-		
-		if (!foundItem) {
-			throw `Setor ${id} não encontrado.`
-		}
-
-		delete setor.data_cadastro
-
-		return await foundItem.update(setor)
-			.then(async result => {
-				return await result.dataValues;
-			})
-			.catch(err => {
-				throw err
-			});
-	}catch(erro){
-		throw erro
-	}
-}
-
-module.exports.delete = async function(ids) {
-	try{
-	    await Setor.destroy({ where: { codigo: { [Op.in]: ids } }})
-            .then(result => {
-                ProdutoSetor.destroy({ where: { setor: { [Op.in]: ids } } })
-                .then(() => {
-                    Setor.destroy({ where: { codigo: { [Op.in]: ids } } });
-                })
-                .catch(erro => {
-                    throw erro
-                });
-                return result
-            })
-            .catch(erro => {
-                throw erro
-            })
-	}catch(erro){
-		throw erro
-	}
-}
+// Inclusão, alteração e exclusão: controllers/compra/setor.js
 
 module.exports.getEstoqueReal = async function (produto, setor, empresa, ent_sai = 'S') {
     try {

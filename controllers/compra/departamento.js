@@ -1,122 +1,213 @@
 const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
 const Departamento = require('../../models/compra/departamento');
 const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
+const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 
-module.exports.index = async function(req, res) {
-	if (typeof req.query.offset === 'undefined') {
-		var offset = 0;
-	} else {
-		var offset = parseInt(req.query.offset);
-	}
-	if (typeof req.query.limit === 'undefined') {
-		var limit = 100;
-	} else {
-		var limit = parseInt(req.query.limit);
-	}
+/*
+ * Cadastro de departamentos (Compras > Cadastros > Departamentos no SAX Web). O departamento é usado no
+ * cadastro de colaboradores (cad_vend.DEPARTAMENTO_ID), nas tarefas e lotes de tarefas do CRM e nas metas
+ * por departamento. A consulta /geral/departamento (Dashboard de vendedores) continua em controllers/geral.
+ */
 
-	var campo = "codigo";
-	var ordem = "desc";
-	if (typeof req.query.ordem !== 'undefined') {
-		var req_ordem = JSON.parse(req.query.ordem);
-		if (typeof req_ordem[0].campo !== 'undefined') {
-			campo = req_ordem[0].campo;
-		}
-		if (typeof req_ordem[0].ordem !== 'undefined') {
-			var ordem = req_ordem[0].ordem;
-		}
-	}
+// Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > 409 - Departamentos
+// (a consulta não é barrada: a lista é usada por outras telas, como o cadastro de colaboradores)
+const PERMISSAO_NOVO = '409.02';
+const PERMISSAO_ALTERAR = '409.03';
+const PERMISSAO_EXCLUIR = '409.04';
+const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 409 - Departamentos';
 
-	var where = [];
-	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { id: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
-	}
-	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
-		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } } });
-		}
-		if (typeof req.query.data_final !== 'undefined' && req.query.data_final != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } } });
-		}
-	}
-	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
-		if (req.query.ativo == "S")
-			req.query.ativo = -1;
-		else if (req.query.ativo == "N")
-			req.query.ativo = 0;
-		where.push({ ativo: `${req.query.ativo}` });
-	}
+const PUBLICO = '`' + process.env.DB_PREFIX + '_publico`';
+const SQL_COLABORADORES = `(SELECT COUNT(*) FROM ${PUBLICO}.cad_vend v WHERE v.DEPARTAMENTO_ID = departamento.ID)`;
 
-	let departamentos = null;
-	if (limit == -1)
-        departamentos = await Departamento.findAll({ where: where, order: [[campo, ordem]] });
-	else
-		departamentos = await Departamento.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
+const ORDENACOES = {
+	codigo: 'codigo', descricao: Sequelize.literal('TRIM(departamento.DESCRICAO)'), ativo: 'ativo', data_cadastro: 'data_cadastro',
+	qtd_colaboradores: Sequelize.literal('qtd_colaboradores'),
+};
+const EXTRAS = [[Sequelize.literal(SQL_COLABORADORES), 'qtd_colaboradores']];
+// HELENA_ID (departamento no chat Helena) não é lido nem gravado por esta tela
+const ATRIBUTOS = ['codigo', 'descricao', 'ativo', 'cor', 'data_cadastro'];
 
-	const departamentos_count = await Departamento.count({ where });
-	res.json({ "total": departamentos_count, "data": departamentos });
+// Onde o departamento é usado: com algum deles ele não pode ser excluído (o caminho é inativar).
+// emUso() roda no banco _publico; as tabelas do _principal levam o prefixo.
+const USOS = [
+	{ nome: 'colaborador(es)', sql: 'SELECT COUNT(*) qtd FROM cad_vend WHERE DEPARTAMENTO_ID = :codigo' },
+	{ nome: 'tarefa(s) do CRM', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.crm_tarefa WHERE DEPARTAMENTO_ID = :codigo` },
+	{ nome: 'lote(s) de tarefas do CRM', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.crm_lotes_tarefa WHERE DEPARTAMENTO_ID_MODELO = :codigo` },
+	{ nome: 'meta(s) de departamento', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.metas_departamento WHERE LIG_ID_DEPARTAMENTO = :codigo` },
+];
+
+const LOG = {
+	tabela: 'departamento',
+	entidade: 'Departamento',
+	rotulos: { descricao: 'Descrição', cor: 'Cor', ativo: 'Situação' },
+	ignorar: ['qtd_colaboradores', 'data_cadastro', 'sincronizado'],
+};
+
+function semPermissao(res, acao, funcao) {
+	return res.status(403).json({
+		message: `Você não tem permissão para ${acao} departamentos.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar ${funcao}</small>`
+	});
 }
 
-module.exports.read = async function(req, res) {
-	const departamento = await Departamento.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }});
-	res.json(departamento);
-}
+const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+const paraLog = (departamento) => {
+	const d = { ...departamento.get({ plain: true }) };
+	d.ativo = d.ativo === 'N' ? 'Inativo' : 'Ativo';
+	return d;
+};
+const rotulo = (d) => `${d.codigo} - ${String(d.descricao || '').trim()}`;
 
-module.exports.create = async function(req, res) {
-    let data_cadastro = new Date();
-	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
-	const departamento = await Departamento.create(req.body);
-	res.json(departamento);
-}
-
-module.exports.update = async function(req, res) {
-    const id = req.params.id;
-
-	const foundItem = await Departamento.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
-	if (!foundItem) {
-		res.send({
-			message: `Departamento ${id} não encontrado.`
-		});
+async function montarDados(body, codigoAtual = null) {
+	const dados = {
+		descricao: String(body.descricao || '').trim(),
+		ativo: body.ativo === 'N' ? 'N' : 'S',
+	};
+	const problemas = [];
+	if (!dados.descricao) problemas.push('Informe a descrição');
+	else if (dados.descricao.length > 50) problemas.push('A descrição deve ter até 50 caracteres');
+	else {
+		// Sem diferenciar maiúsculas de minúsculas; os repetidos que já existem ficam
+		const where = [Sequelize.where(Sequelize.fn('UPPER', Sequelize.fn('TRIM', Sequelize.col('DESCRICAO'))), dados.descricao.toUpperCase())];
+		if (codigoAtual) where.push({ codigo: { [Op.ne]: codigoAtual } });
+		if (await Departamento.count({ where: { [Op.and]: where } })) problemas.push('Já existe um departamento com esta descrição');
 	}
-	await foundItem.update(req.body)
-		.then(num => {
-			if (num) {
-				res.send({
-					message: `Departamento ${id} atualizado.`
-				});
-			} else {
-				res.send({
-					message: `Departamento ${id} não foi encontrado ou algum dado não pôde ser alterado!`
-				});
+
+	// Cor no formato #RRGGBB (o model converte para o inteiro do desktop); sem cor, fica a padrão do desktop (0)
+	const cor = String(body.cor || '').trim();
+	if (cor) {
+		if (/^#?[0-9a-f]{6}$/i.test(cor)) dados.cor = '#' + cor.replace('#', '').toUpperCase();
+		else problemas.push('Informe a cor no formato #RRGGBB');
+	} else if (!codigoAtual) {
+		dados.cor = '#000000';
+	}
+	return { dados, problemas };
+}
+
+module.exports.index = async function (req, res) {
+	try {
+		const q = req.query;
+		const where = [];
+
+		const texto = String(q.texto || '').trim();
+		// Código seguido de caractere especial ("12*") = exatamente aquele departamento
+		const exato = /^(\d+)\s*[^a-zA-Z0-9\s]$/.exec(texto);
+		if (exato) {
+			where.push({ codigo: Number(helper.verificarDecodificarPk(exato[1])) });
+		} else if (texto) {
+			const busca = [{ descricao: { [Op.like]: `%${texto}%` } }];
+			if (/^\d+$/.test(texto)) busca.push({ codigo: Number(helper.verificarDecodificarPk(texto)) });
+			where.push({ [Op.or]: busca });
+		}
+		// ATIVO no banco: -1 = ativo, 0 = inativo
+		if (q.ativo === 'S' || q.ativo === '-1') where.push({ ativo: { [Op.ne]: 0 } });
+		if (q.ativo === 'N' || q.ativo === '0') where.push({ ativo: 0 });
+		if (q.data_inicial) where.push({ data_cadastro: { [Op.gte]: q.data_inicial } });
+		if (q.data_final) where.push({ data_cadastro: { [Op.lte]: q.data_final } });
+
+		let order = [[ORDENACOES.descricao, 'ASC'], ['codigo', 'ASC']];
+		try {
+			const pedida = JSON.parse(q.ordem || '[]')[0];
+			if (pedida && ORDENACOES[pedida.campo]) {
+				const direcao = String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+				order = [[ORDENACOES[pedida.campo], direcao], ['codigo', 'ASC']];
 			}
-		})
-		.catch(err => {
-			res.status(500).send({
-				message: "Erro na atualização do departamento " + id
-			});
-		});
+		} catch (e) { /* ordem inválida: usa a padrão */ }
+
+		const condicao = { where: { [Op.and]: where }, order, attributes: [...ATRIBUTOS, ...EXTRAS] };
+		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
+		if (limit > 0) {
+			condicao.limit = limit;
+			condicao.offset = Math.max(parseInt(q.offset, 10) || 0, 0);
+		}
+
+		const total = await Departamento.count({ where: condicao.where });
+		res.json({ total, data: await Departamento.findAll(condicao) });
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
 }
 
-module.exports.delete = async function(req, res) {
+module.exports.read = async function (req, res) {
+	try {
+		const codigo = helper.verificarDecodificarPk(req.params.id);
+		const departamento = await Departamento.findOne({ where: { codigo }, attributes: [...ATRIBUTOS, ...EXTRAS] });
+		if (!departamento) return res.status(404).json({ message: 'Departamento não encontrado.' });
+		const dados = departamento.toJSON();
+		dados.usos = await emUso(USOS, { codigo: Number(codigo) });
+		res.json(dados);
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
+}
+
+module.exports.create = async function (req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (409.02)');
+	try {
+		const { dados, problemas } = await montarDados(req.body || {});
+		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+
+		dados.data_cadastro = hoje();
+		const criado = await Departamento.create(dados);
+		const departamento = await Departamento.findOne({ where: { codigo: criado.get('codigo') }, attributes: ATRIBUTOS });
+		await auditoria.registrar(req, { ...LOG, registroId: departamento.get('codigo'), acao: 'I', depois: paraLog(departamento), descricao: rotulo(departamento) });
+		res.json(departamento);
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
+}
+
+module.exports.update = async function (req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'alterar', 'Alterar (409.03)');
 	const id = req.params.id;
-	var list_ids = [];
-	id.split(',').forEach(function (value) {
-		list_ids.push(helper.verificarDecodificarPk(value));
-	});
-	await Departamento.destroy({ where: { codigo: { [Op.in]: list_ids } }})
-	.then(num => {
-		if (num > 0) {
-			res.send({
-				message: `Departamento(s) ${id} removido(s).`
-			});
-		} else {
-			res.send({
-				message: `Departamento(s) ${id} nãoo encontrado(s)!`
-			});
+	try {
+		const codigo = helper.verificarDecodificarPk(id);
+		const departamento = await Departamento.findOne({ where: { codigo }, attributes: ATRIBUTOS });
+		if (!departamento) return res.status(404).json({ message: `Departamento ${id} não encontrado.` });
+
+		const { dados, problemas } = await montarDados(req.body || {}, codigo);
+		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+
+		const antes = paraLog(departamento);
+		await departamento.update(dados, { fields: Object.keys(dados) });
+		await auditoria.registrar(req, { ...LOG, registroId: departamento.get('codigo'), acao: 'A', antes, depois: paraLog(departamento), descricao: rotulo(departamento) });
+		res.json(departamento);
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
+}
+
+module.exports.delete = async function (req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_EXCLUIR, req.userId)) return semPermissao(res, 'excluir', 'Excluir (409.04)');
+	const id = req.params.id;
+	const codigos = String(id).split(',').map((valor) => Number(helper.verificarDecodificarPk(valor)) || 0);
+	try {
+		const departamentos = await Departamento.findAll({ where: { codigo: { [Op.in]: codigos } }, attributes: ATRIBUTOS });
+		if (!departamentos.length) return res.status(404).json({ message: `Departamento(s) ${id} não encontrado(s).` });
+
+		// Tudo ou nada: se algum estiver em uso, nenhum é excluído (o caminho é inativar)
+		const bloqueados = [];
+		for (const departamento of departamentos) {
+			const usos = await emUso(USOS, { codigo: Number(helper.verificarDecodificarPk(departamento.codigo)) });
+			if (usos.length) bloqueados.push(`${rotulo(departamento)}: ${usos.join(', ')}`);
 		}
-	})
-	.catch(err => {
-		res.status(500).send({
-			message: "Erro na remoção do(s) departamento(s) " + id
-		});
-	});
+		if (bloqueados.length) {
+			return res.status(409).json({ message: `Nenhum departamento foi excluído: departamento em uso não pode ser excluído; desmarque-o ou inative o cadastro. ${bloqueados.join('; ')}` });
+		}
+
+		await Departamento.destroy({ where: { codigo: { [Op.in]: codigos } } });
+		for (const departamento of departamentos) await auditoria.registrar(req, { ...LOG, registroId: departamento.get('codigo'), acao: 'E', antes: paraLog(departamento), descricao: rotulo(departamento) });
+		res.json({ message: `${departamentos.length} departamento(s) removido(s).` });
+	} catch (erro) {
+		// Chave estrangeira do banco ainda aponta para o registro (ex.: tabela de outro módulo)
+		const tabela = referenciaBloqueada(erro);
+		if (tabela) return res.status(409).json({ message: `O departamento não pode ser excluído porque ainda é usado na tabela ${tabela}; inative o cadastro.` });
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
 }
