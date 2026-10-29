@@ -22,6 +22,8 @@ const COMPRAS_ANTERIORES = 5;
 // Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Compra > 027 - Orçamentos
 const PERMISSAO = {
 	consultar: { codigo: '027.01', nome: 'Consultar' },
+	novo: { codigo: '027.02', nome: 'Novo' },
+	alterar: { codigo: '027.03', nome: 'Alterar' },
 	aprovar: { codigo: '027.10', nome: 'Aprovar' },
 	reprovar: { codigo: '027.07', nome: 'Reprovar' },
 };
@@ -67,49 +69,89 @@ const variacao = (atual, anterior) => (numero(anterior) > 0 ? arred(((numero(atu
 // Nome do fornecedor: fantasia, ou razão social quando a fantasia é só símbolos
 const SQL_NOME_FORNECEDOR = (a) => `IF(${a}.NOME_FANTASIA REGEXP '[0-9A-Za-zÀ-ú]', TRIM(${a}.NOME_FANTASIA), TRIM(${a}.RAZAO_SOCIAL))`;
 
+const dataValida = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && String(v) > '1900-01-01' ? String(v) : '');
+
+// Ordenação da listagem do SAX Web: campo -> expressão (desempate pelo número)
+const ORDENACOES = {
+	codigo: 'c.CODIGO', data_cadastro: 'c.DATA_CADASTRO', data_recebimento: 'c.DATA_RECEB', fornecedor: 'fornecedor_nome',
+	comprador: 'comprador_nome', total_geral: 'c.TOTAL_GERAL', situacao: 'c.SITUACAO', empresa: 'c.FILIAL',
+};
+
+function ordenacao(param) {
+	try {
+		const [o] = JSON.parse(param || '[]');
+		const campo = o && ORDENACOES[o.campo];
+		if (campo) return `${campo} ${String(o.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC'}, c.CODIGO ${String(o.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC'}`;
+	} catch (e) { /* ordem inválida: usa a padrão */ }
+	return 'c.DATA_CADASTRO ASC, c.CODIGO ASC';
+}
+
 /**
- * GET /orcamentos_compra?situacao=EA&filial=&texto=&offset=&limit=
- * Lista os orçamentos (padrão: em aberto, os mais antigos primeiro), com fornecedor, comprador e totais.
+ * GET /orcamentos_compra?situacao=EA&filial=&texto=&fornecedor=&comprador=&data_inicio=&data_fim=&ordem=&offset=&limit=
+ * Lista os orçamentos com fornecedor, comprador e totais. Sem `situacao`: só os em aberto (aplicativo);
+ * `situacao` aceita uma lista (EA,AI) ou "todas". Sem `ordem`, os mais antigos primeiro. `limit=-1` traz
+ * todos (exportação).
  */
 module.exports.index = async function (req, res) {
 	try {
 		if (!(await helper.verificarPermissao(PERMISSAO.consultar.codigo, req.userId))) return semPermissao(res, 'consultar orçamentos de compra', PERMISSAO.consultar);
 
-		const situacao = SITUACOES[String(req.query.situacao || 'EA').toUpperCase()] ? String(req.query.situacao || 'EA').toUpperCase() : 'EA';
-		const filtros = ['c.SITUACAO = :situacao'];
-		const valores = { situacao };
+		const filtros = [];
+		const valores = {};
+		const pedidas = String(req.query.situacao ?? 'EA').toUpperCase().split(',').map((s) => s.trim()).filter((s) => SITUACOES[s]);
+		if (String(req.query.situacao || '').toLowerCase() !== 'todas') {
+			filtros.push('c.SITUACAO IN (:situacoes)');
+			valores.situacoes = pedidas.length ? pedidas : ['EA'];
+		}
 		const filial = parseInt(req.query.filial, 10);
 		if (filial > 0) { filtros.push('c.FILIAL = :filial'); valores.filial = filial; }
+		const fornecedor = parseInt(req.query.fornecedor, 10);
+		if (fornecedor > 0) { filtros.push('c.FORNECEDOR = :fornecedor'); valores.fornecedor = fornecedor; }
+		const comprador = parseInt(req.query.comprador, 10);
+		if (comprador > 0) { filtros.push('c.COMPRADOR = :comprador'); valores.comprador = comprador; }
+		if (dataValida(req.query.data_inicio)) { filtros.push('c.DATA_CADASTRO >= :dataInicio'); valores.dataInicio = dataValida(req.query.data_inicio); }
+		if (dataValida(req.query.data_fim)) { filtros.push('c.DATA_CADASTRO <= :dataFim'); valores.dataFim = dataValida(req.query.data_fim); }
 		const texto = String(req.query.texto || '').trim();
 		if (texto) {
 			valores.texto = `%${texto}%`;
 			const porCodigo = /^\d+$/.test(texto) ? ' OR c.CODIGO = :codigoTexto' : '';
 			if (porCodigo) valores.codigoTexto = Number(texto);
-			filtros.push(`(f.RAZAO_SOCIAL LIKE :texto OR f.NOME_FANTASIA LIKE :texto OR v.NOME LIKE :texto OR v.APELIDO LIKE :texto${porCodigo})`);
+			filtros.push(`(f.RAZAO_SOCIAL LIKE :texto OR f.NOME_FANTASIA LIKE :texto OR v.NOME LIKE :texto OR v.APELIDO LIKE :texto
+			               OR c.NUMERO_PEDIDO_FORNECEDOR LIKE :texto OR c.IDENTIFICACAO_INTERNA LIKE :texto${porCodigo})`);
 		}
 		const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
-		const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 100);
-		const onde = filtros.join(' AND ');
+		const todos = String(req.query.limit) === '-1';
+		const limit = todos ? 50000 : Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 100);
+		const onde = filtros.length ? filtros.join(' AND ') : '1 = 1';
 		const juncoes = `
 			  LEFT JOIN ${P()}_publico.cad_forn f ON f.CODIGO = c.FORNECEDOR
 			  LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = c.COMPRADOR`;
 
-		const [{ total }] = await consultar(`SELECT COUNT(*) AS total FROM ${P()}_principal.cad_comp c ${juncoes} WHERE ${onde}`, valores);
+		const [{ total, valor_total }] = await consultar(
+			`SELECT COUNT(*) AS total, COALESCE(SUM(c.TOTAL_GERAL), 0) AS valor_total FROM ${P()}_principal.cad_comp c ${juncoes} WHERE ${onde}`, valores);
 		const linhas = await consultar(`
 			SELECT c.CODIGO AS codigo, c.FILIAL AS filial, e.NOME_REDUZ AS empresa, c.SITUACAO AS situacao,
-			       DATE_FORMAT(c.DATA_CADASTRO, '%Y-%m-%d') AS data_cadastro, c.TOTAL_PRODUTOS AS total_produtos,
-			       c.TOTAL_GERAL AS total_geral, c.FORNECEDOR AS fornecedor_codigo, ${SQL_NOME_FORNECEDOR('f')} AS fornecedor_nome,
-			       TRIM(f.RAZAO_SOCIAL) AS fornecedor_razao_social, TRIM(f.CIDADE) AS fornecedor_cidade, TRIM(f.ESTADO) AS fornecedor_uf,
+			       DATE_FORMAT(c.DATA_CADASTRO, '%Y-%m-%d') AS data_cadastro,
+			       IF(c.DATA_RECEB > '1900-01-01', DATE_FORMAT(c.DATA_RECEB, '%Y-%m-%d'), NULL) AS data_recebimento,
+			       IF(c.DATA_PEDIDO > '1900-01-01', DATE_FORMAT(c.DATA_PEDIDO, '%Y-%m-%d'), NULL) AS data_pedido,
+			       c.TOTAL_PRODUTOS AS total_produtos, c.TOTAL_GERAL AS total_geral,
+			       c.FORNECEDOR AS fornecedor_codigo, ${SQL_NOME_FORNECEDOR('f')} AS fornecedor_nome,
+			       TRIM(f.RAZAO_SOCIAL) AS fornecedor_razao_social, TRIM(f.CNPJ) AS fornecedor_documento,
+			       TRIM(f.CIDADE) AS fornecedor_cidade, TRIM(f.ESTADO) AS fornecedor_uf,
 			       c.COMPRADOR AS comprador_codigo, COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) AS comprador_nome,
+			       NULLIF(TRIM(c.NUMERO_PEDIDO_FORNECEDOR), '') AS numero_pedido_fornecedor,
+			       c.status AS status_codigo, st.DESCRICAO AS status_nome, st.COR AS status_cor,
 			       (SELECT COUNT(*) FROM ${P()}_principal.pro_comp p WHERE p.ORDEM = c.CODIGO) AS itens
 			  FROM ${P()}_principal.cad_comp c ${juncoes}
 			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = c.FILIAL
+			  LEFT JOIN ${P()}_publico.cad_status st ON st.CODIGO = c.status
 			 WHERE ${onde}
-			 ORDER BY c.DATA_CADASTRO ASC, c.CODIGO ASC
+			 ORDER BY ${ordenacao(req.query.ordem)}
 			 LIMIT :limit OFFSET :offset`, { ...valores, limit, offset });
 
 		res.json({
 			total: Number(total),
+			valor_total: numero(valor_total),
 			data: linhas.map((l) => ({
 				...l,
 				total_produtos: numero(l.total_produtos), total_geral: numero(l.total_geral), itens: Number(l.itens),
@@ -128,6 +170,7 @@ async function permissoesDoUsuario(req) {
 	return {
 		aprovar: await helper.verificarPermissao(PERMISSAO.aprovar.codigo, req.userId),
 		reprovar: await helper.verificarPermissao(PERMISSAO.reprovar.codigo, req.userId),
+		alterar: await helper.verificarPermissao(PERMISSAO.alterar.codigo, req.userId),
 	};
 }
 
@@ -228,7 +271,11 @@ module.exports.read = async function (req, res) {
 			       TRIM(f.TELEFONE) AS fornecedor_telefone, TRIM(f.CELULAR) AS fornecedor_celular, TRIM(f.email) AS fornecedor_email,
 			       c.COMPRADOR AS comprador_codigo, COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) AS comprador_nome,
 			       c.SOLICITANTE AS solicitante_codigo, COALESCE(NULLIF(TRIM(s.NOME), ''), s.APELIDO) AS solicitante_nome,
-			       fp.DESCRICAO AS forma_pagamento, COALESCE(NULLIF(TRIM(a.NOME), ''), a.APELIDO) AS aprovador_nome
+			       fp.DESCRICAO AS forma_pagamento, COALESCE(NULLIF(TRIM(a.NOME), ''), a.APELIDO) AS aprovador_nome,
+			       c.FORMA_PAGAMENTO AS forma_pagamento_codigo, c.QTDE_PGTO AS qtde_parcelas, c.PRIMEIRO_PGTO AS primeiro_pgto,
+			       c.INTERVALO_PGTO AS intervalo_pgto, c.DEPART AS centro_custo_codigo, cc.NOME AS centro_custo_nome,
+			       c.SETOR AS setor_codigo, se.NOME AS setor_nome, NULLIF(TRIM(c.NUMERO_PEDIDO_FORNECEDOR), '') AS numero_pedido_fornecedor,
+			       c.status AS status_codigo, st.DESCRICAO AS status_nome, st.COR AS status_cor
 			  FROM ${P()}_principal.cad_comp c
 			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = c.FILIAL
 			  LEFT JOIN ${P()}_publico.cad_forn f ON f.CODIGO = c.FORNECEDOR
@@ -236,18 +283,23 @@ module.exports.read = async function (req, res) {
 			  LEFT JOIN ${P()}_publico.cad_vend s ON s.CODIGO = c.SOLICITANTE AND c.SOLICITANTE > 0
 			  LEFT JOIN ${P()}_publico.cad_vend a ON a.CODIGO = c.USUARIO_APROVACAO_ID AND c.USUARIO_APROVACAO_ID > 0
 			  LEFT JOIN ${P()}_publico.cad_fpgt fp ON fp.CODIGO = c.FORMA_PAGAMENTO AND c.FORMA_PAGAMENTO > 0
+			  LEFT JOIN ${P()}_principal.centro_custo cc ON cc.CODIGO = c.DEPART AND c.DEPART > 0
+			  LEFT JOIN ${P()}_principal.setores se ON se.CODIGO = c.SETOR AND c.SETOR > 0
+			  LEFT JOIN ${P()}_publico.cad_status st ON st.CODIGO = c.status
 			 WHERE c.CODIGO = :codigo`, { codigo }) : [];
 		if (!orc) return res.status(404).json({ message: 'Orçamento de compra não encontrado.' });
 
 		const itensBrutos = await consultar(`
 			SELECT p.SEQUENCIA AS sequencia, p.PRODUTO AS produto_codigo, TRIM(d.DESCRICAO) AS descricao, TRIM(p.UNIDADE) AS unidade,
-			       p.QUANTIDADE AS quantidade, p.UNITARIO AS unitario, p.DESCONTO AS desconto, TRIM(p.COMPLEMENTO) AS complemento
+			       p.QUANTIDADE AS quantidade, p.UNITARIO AS unitario, p.DESCONTO AS desconto, TRIM(p.COMPLEMENTO) AS complemento,
+			       p.ITEM_UNID AS item_unidade, p.FATOR_QTDE AS fator
 			  FROM ${P()}_principal.pro_comp p
 			  LEFT JOIN ${P()}_publico.cad_prod d ON d.CODIGO = p.PRODUTO
 			 WHERE p.ORDEM = :codigo
 			 ORDER BY p.SEQUENCIA`, { codigo });
 		const parcelas = await consultar(`
-			SELECT p.PARCELA AS parcela, p.VALOR AS valor, DATE_FORMAT(p.VENCIMENTO, '%Y-%m-%d') AS vencimento, r.NOME AS tipo_recebimento
+			SELECT p.PARCELA AS parcela, p.VALOR AS valor, DATE_FORMAT(p.VENCIMENTO, '%Y-%m-%d') AS vencimento, r.NOME AS tipo_recebimento,
+			       p.TIPO_RECEB AS tipo_recebimento_codigo
 			  FROM ${P()}_principal.par_comp p
 			  LEFT JOIN ${P()}_financeiro.tip_rece r ON r.CODIGO = p.TIPO_RECEB
 			 WHERE p.ORDEM = :codigo ORDER BY p.PARCELA`, { codigo });
@@ -261,7 +313,11 @@ module.exports.read = async function (req, res) {
 		const hoje = agora().data;
 		const desde = new Date(Date.now() - DIAS_GIRO * 86400000).toISOString().slice(0, 10);
 		const produtos = [...new Set(itensBrutos.map((i) => Number(i.produto_codigo)).filter(Boolean))];
-		const [compras, saidas, estoques] = await Promise.all([comprasDosProdutos(produtos), saidasDosProdutos(produtos, desde), estoqueDosProdutos(produtos)]);
+		// analise=0 (edição no SAX Web): só os dados gravados, sem o histórico de compras e o giro
+		const analisar = String(req.query.analise ?? '1') !== '0';
+		const [compras, saidas, estoques] = analisar
+			? await Promise.all([comprasDosProdutos(produtos), saidasDosProdutos(produtos, desde), estoqueDosProdutos(produtos)])
+			: [new Map(), new Map(), new Map()];
 
 		const itens = itensBrutos.map((i) => {
 			const quantidade = numero(i.quantidade);
@@ -271,7 +327,8 @@ module.exports.read = async function (req, res) {
 			const ultima = historico[0] || null;
 			return {
 				sequencia: i.sequencia, produto_codigo: i.produto_codigo, descricao: i.descricao || `Produto ${i.produto_codigo}`,
-				complemento: i.complemento || '', unidade: i.unidade || '', quantidade, unitario, desconto,
+				complemento: i.complemento || '', unidade: i.unidade || '', item_unidade: Number(i.item_unidade) || 1, fator: numero(i.fator) || 1,
+				quantidade, unitario, desconto,
 				total: arred(quantidade * numero(i.unitario) - desconto),
 				ultima_compra: ultima ? {
 					...ultima,
@@ -280,7 +337,7 @@ module.exports.read = async function (req, res) {
 					fornecedor_diferente: Number(ultima.fornecedor_codigo) !== Number(orc.fornecedor_codigo),
 				} : null,
 				compras_anteriores: historico.slice(1, 1 + COMPRAS_ANTERIORES),
-				giro: giroDoProduto(historico, quantidade, hoje, desde, saidas.get(Number(i.produto_codigo)), estoques.get(Number(i.produto_codigo))),
+				giro: analisar ? giroDoProduto(historico, quantidade, hoje, desde, saidas.get(Number(i.produto_codigo)), estoques.get(Number(i.produto_codigo))) : null,
 			};
 		});
 
@@ -324,6 +381,7 @@ async function decidir(req, res, { aprovar }) {
 	}
 	const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 	const motivo = String((req.body && req.body.motivo) || '').trim();
+	const onde = req.body && req.body.origem === 'web' ? 'pelo SAX Web' : 'pelo aplicativo';
 	if (!aprovar && !motivo) return res.status(422).json({ message: 'Informe o motivo da reprovação.', erros: ['Informe o motivo da reprovação.'] });
 	if (motivo.length > 500) return res.status(422).json({ message: 'O motivo deve ter até 500 caracteres.', erros: ['O motivo deve ter até 500 caracteres.'] });
 
@@ -344,7 +402,7 @@ async function decidir(req, res, { aprovar }) {
 			       ${aprovar ? ', DATA_PEDIDO = :data' : ''}
 			 WHERE CODIGO = :codigo AND SITUACAO = 'EA'`,
 			{ replacements: { situacao: aprovar ? 'AI' : 'RE', dataHora: quando.dataHora, usuario, data: quando.data, codigo }, transaction });
-		const texto = `${aprovar ? 'Aprovado' : 'Reprovado'} pelo aplicativo${motivo ? `: ${motivo}` : '.'}`.slice(0, 600);
+		const texto = `${aprovar ? 'Aprovado' : 'Reprovado'} ${onde}${motivo ? `: ${motivo}` : '.'}`.slice(0, 600);
 		await db_principal.query(`
 			INSERT INTO ${P()}_principal.observacao_compras (ORCAMENTO_ID, USUARIO_ID, DATA_CADASTRO, HORA_CADASTRO, OBSERVACAO)
 			VALUES (:codigo, :usuario, :data, :hora, :texto)`,
@@ -361,7 +419,7 @@ async function decidir(req, res, { aprovar }) {
 			situacao: aprovar ? SITUACOES.AI : SITUACOES.RE, data_pedido: aprovar ? quando.data : (antes.data_pedido > '1900-01-01' ? antes.data_pedido : ''),
 			data_aprovacao: quando.dataHora, aprovado_por: quem, motivo,
 		},
-		descricao: `nº ${codigo} ${aprovar ? 'aprovado' : 'reprovado'} pelo aplicativo`,
+		descricao: `nº ${codigo} ${aprovar ? 'aprovado' : 'reprovado'} ${onde}`,
 	});
 	res.json({ message: `Orçamento ${codigo} ${aprovar ? 'aprovado' : 'reprovado'}.`, codigo, situacao: aprovar ? 'AI' : 'RE' });
 }
@@ -381,5 +439,435 @@ module.exports.reprovar = async function (req, res) {
 	} catch (erro) {
 		console.error('Erro ao reprovar orçamento de compra:', erro);
 		if (!res.headersSent) res.status(500).json({ message: 'Erro ao reprovar o orçamento. Nada foi gravado.' });
+	}
+};
+
+/* ---------- Cadastro pelo SAX Web (027.02 Novo, 027.03 Alterar) ---------- */
+
+const FRETES = { S: 'Sem frete', F: 'Por conta do destinatário (FOB)', C: 'Por conta do emitente (CIF)', T: 'Por conta de terceiros' };
+const LIMITE_ITENS = 500;
+const LIMITE_PARCELAS = 360;
+
+const LOG_CADASTRO = {
+	tabela: 'cad_comp',
+	entidade: 'Orçamento de compra',
+	rotulos: {
+		empresa: 'Empresa', fornecedor: 'Fornecedor', comprador: 'Comprador', solicitante: 'Solicitante', setor: 'Setor de estoque',
+		centro_custo: 'Centro de custo', status: 'Status', data_recebimento: 'Previsão de entrega', contato: 'Contato',
+		numero_pedido_fornecedor: 'Nº do pedido no fornecedor', tipo_frete: 'Frete', valor_frete: 'Valor do frete',
+		outras_despesas: 'Outras despesas', forma_pagamento: 'Forma de pagamento', tipo_recebimento: 'Tipo de pagamento',
+		observacoes: 'Observações', itens: 'Produtos', parcelas: 'Parcelas', total_geral: 'Total geral',
+	},
+};
+
+const moedaBr = (v) => `R$ ${numero(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const qtdBr = (v) => numero(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+const dataBr = (d) => (dataValida(d) ? d.split('-').reverse().join('/') : '');
+const nomeColaborador = (a) => `COALESCE(NULLIF(TRIM(${a}.NOME), ''), ${a}.APELIDO)`;
+
+// As tabelas do desktop são latin1: troca a pontuação tipográfica comum e o que não couber vira "?"
+const TROCAS_LATIN1 = { '\u2014': '-', '\u2013': '-', '\u2018': "'", '\u2019': "'", '\u201c': '"', '\u201d': '"', '\u2026': '...', '\u2022': '-', '\u00a0': ' ' };
+const paraLatin1 = (t) => String(t ?? '').replace(/[^\x00-\xff]/gu, (c) => TROCAS_LATIN1[c] ?? '?');
+
+/**
+ * GET /orcamentos_compra/padroes — sugestões para um orçamento novo: empresa, setor, centro de custo e tipo de
+ * pagamento do último orçamento do usuário (ou do último lançado), e o usuário como comprador.
+ */
+module.exports.padroes = async function (req, res) {
+	try {
+		if (!(await helper.verificarPermissao(PERMISSAO.consultar.codigo, req.userId))) return semPermissao(res, 'consultar orçamentos de compra', PERMISSAO.consultar);
+		const usuario = Number(req.userId) || 0;
+		const [ultimo] = await consultar(`
+			SELECT c.FILIAL AS filial, c.SETOR AS setor_codigo, se.NOME AS setor_nome, c.DEPART AS centro_custo_codigo, cc.NOME AS centro_custo_nome,
+			       (SELECT p.TIPO_RECEB FROM ${P()}_principal.par_comp p WHERE p.ORDEM = c.CODIGO ORDER BY p.PARCELA LIMIT 1) AS tipo_recebimento_codigo
+			  FROM ${P()}_principal.cad_comp c
+			  LEFT JOIN ${P()}_principal.setores se ON se.CODIGO = c.SETOR AND c.SETOR > 0
+			  LEFT JOIN ${P()}_principal.centro_custo cc ON cc.CODIGO = c.DEPART AND c.DEPART > 0
+			 ORDER BY (c.COMPRADOR = :usuario) DESC, c.CODIGO DESC
+			 LIMIT 1`, { usuario });
+		const [comprador] = await consultar(
+			`SELECT v.CODIGO AS codigo, ${nomeColaborador('v')} AS nome FROM ${P()}_publico.cad_vend v WHERE v.CODIGO = :usuario`, { usuario });
+		res.json({
+			filial: ultimo ? ultimo.filial : null,
+			comprador_codigo: comprador ? comprador.codigo : null,
+			comprador_nome: comprador ? comprador.nome : null,
+			setor_codigo: ultimo && ultimo.setor_nome ? ultimo.setor_codigo : null,
+			setor_nome: ultimo ? ultimo.setor_nome : null,
+			centro_custo_codigo: ultimo && ultimo.centro_custo_nome ? ultimo.centro_custo_codigo : null,
+			centro_custo_nome: ultimo ? ultimo.centro_custo_nome : null,
+			tipo_recebimento_codigo: ultimo ? ultimo.tipo_recebimento_codigo : null,
+			fretes: FRETES,
+		});
+	} catch (erro) {
+		console.error('Erro ao carregar padrões do orçamento de compra:', erro);
+		res.status(500).json({ message: 'Erro ao carregar os dados iniciais do orçamento.' });
+	}
+};
+
+/** Unidades de compra do produto (unid_prod), com a padrão de entrada primeiro. */
+async function unidadesDosProdutos(produtos) {
+	if (!produtos.length) return new Map();
+	const linhas = await consultar(`
+		SELECT PRODUTO AS produto, ITEM AS item, TRIM(SIGLA) AS sigla, TRIM(DESCRICAO) AS descricao, FATOR_QTDE AS fator_qtde,
+		       FATOR_VAL AS fator_val, PADR_ENT AS padrao_entrada
+		  FROM ${P()}_publico.unid_prod WHERE PRODUTO IN (:produtos) ORDER BY PRODUTO, (PADR_ENT = 'S') DESC, ITEM`, { produtos });
+	const mapa = new Map();
+	for (const l of linhas) {
+		const lista = mapa.get(Number(l.produto)) || [];
+		lista.push({ item: Number(l.item), sigla: l.sigla || 'UND', descricao: l.descricao || '', fator_qtde: numero(l.fator_qtde) || 1, fator_val: numero(l.fator_val) || 1, padrao_entrada: l.padrao_entrada === 'S' });
+		mapa.set(Number(l.produto), lista);
+	}
+	return mapa;
+}
+
+/**
+ * GET /orcamentos_compra/produto/:codigo?fornecedor= — dados para lançar o produto no orçamento: unidades,
+ * custos, estoque e as últimas compras (geral e do fornecedor informado), para sugerir o preço.
+ */
+module.exports.produto = async function (req, res) {
+	try {
+		if (!(await helper.verificarPermissao(PERMISSAO.consultar.codigo, req.userId))) return semPermissao(res, 'consultar orçamentos de compra', PERMISSAO.consultar);
+		const codigo = parseInt(req.params.codigo, 10) || 0;
+		const [prod] = codigo ? await consultar(`
+			SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS descricao, ATIVO AS ativo, GRADE AS grade, ULT_CUSTO AS ult_custo, CUSTO_MEDIO AS custo_medio
+			  FROM ${P()}_publico.cad_prod WHERE CODIGO = :codigo`, { codigo }) : [];
+		if (!prod) return res.status(404).json({ message: 'Produto não encontrado.' });
+
+		const [unidades, compras, estoques] = await Promise.all([unidadesDosProdutos([codigo]), comprasDosProdutos([codigo]), estoqueDosProdutos([codigo])]);
+		const historico = compras.get(codigo) || [];
+		const fornecedor = parseInt(req.query.fornecedor, 10) || 0;
+		res.json({
+			...prod,
+			ult_custo: numero(prod.ult_custo), custo_medio: numero(prod.custo_medio), com_grade: Number(prod.grade) > 0,
+			unidades: unidades.get(codigo) || [{ item: 1, sigla: 'UND', descricao: 'UNIDADE', fator_qtde: 1, fator_val: 1, padrao_entrada: true }],
+			estoque_atual: estoques.has(codigo) ? estoques.get(codigo) : null,
+			ultima_compra: historico[0] || null,
+			ultima_compra_fornecedor: fornecedor ? historico.find((c) => Number(c.fornecedor_codigo) === fornecedor) || null : null,
+		});
+	} catch (erro) {
+		console.error('Erro ao consultar produto para orçamento de compra:', erro);
+		res.status(500).json({ message: 'Erro ao consultar o produto.' });
+	}
+};
+
+/** Confere se os códigos existem; devolve um mapa codigo -> nome. */
+async function nomesPorCodigo(sql, codigos) {
+	const lista = [...new Set(codigos.map(Number).filter((c) => c > 0))];
+	if (!lista.length) return new Map();
+	const linhas = await consultar(sql, { codigos: lista });
+	return new Map(linhas.map((l) => [Number(l.codigo), l]));
+}
+
+/**
+ * Valida o corpo enviado pela tela e monta o que será gravado. Totais calculados aqui, como o desktop:
+ * produtos = Σ quantidade × unitário; desconto = Σ desconto dos itens; total = produtos − desconto + frete +
+ * outras despesas. O frete é rateado nos itens pelo valor. As parcelas precisam somar o total.
+ */
+async function montarOrcamento(corpo) {
+	const erros = [];
+	const b = corpo || {};
+	const inteiro = (v) => parseInt(v, 10) || 0;
+	const texto = (v, max, rotulo) => {
+		const t = paraLatin1(v).trim();
+		if (t.length > max) erros.push(`${rotulo}: até ${max} caracteres.`);
+		return t.slice(0, max);
+	};
+	const valor = (v, rotulo) => {
+		const n = Number(v ?? 0);
+		if (!Number.isFinite(n) || n < 0) { erros.push(`${rotulo}: informe um valor igual ou maior que zero.`); return 0; }
+		return arred(n);
+	};
+
+	const d = {
+		filial: inteiro(b.filial), fornecedor: inteiro(b.fornecedor), comprador: inteiro(b.comprador), solicitante: inteiro(b.solicitante),
+		setor: inteiro(b.setor), centro_custo: inteiro(b.centro_custo), status: inteiro(b.status) || null,
+		forma_pagamento: inteiro(b.forma_pagamento), tipo_recebimento: inteiro(b.tipo_recebimento),
+		data_recebimento: dataValida(b.data_recebimento), contato: texto(b.contato, 20, 'Contato'),
+		numero_pedido_fornecedor: texto(b.numero_pedido_fornecedor, 50, 'Nº do pedido no fornecedor'),
+		observacoes: texto(b.observacoes, 5000, 'Observações'),
+		tipo_frete: FRETES[String(b.tipo_frete || 'S').toUpperCase()] ? String(b.tipo_frete || 'S').toUpperCase() : null,
+		valor_frete: valor(b.valor_frete, 'Valor do frete'), outras_despesas: valor(b.outras_despesas, 'Outras despesas'),
+		qtde_parcelas: 0, primeiro_pgto: Math.max(inteiro(b.primeiro_pgto), 0), intervalo_pgto: Math.max(inteiro(b.intervalo_pgto), 0),
+	};
+	if (b.data_recebimento && !d.data_recebimento) erros.push('Previsão de entrega: data inválida.');
+	if (!d.tipo_frete) { erros.push('Frete: opção inválida.'); d.tipo_frete = 'S'; }
+	if (d.tipo_frete === 'S' && d.valor_frete > 0) erros.push('Valor do frete: escolha quem paga o frete ou deixe o valor zerado.');
+
+	const [empresas, fornecedores, colaboradores, setores, centros, status, formas, tipos] = await Promise.all([
+		nomesPorCodigo(`SELECT FILIAL AS codigo, NOME_REDUZ AS nome FROM ${P()}_principal.empresas WHERE FILIAL IN (:codigos)`, [d.filial]),
+		nomesPorCodigo(`SELECT CODIGO AS codigo, ${SQL_NOME_FORNECEDOR('f')} AS nome, ATIVO AS ativo FROM ${P()}_publico.cad_forn f WHERE CODIGO IN (:codigos)`, [d.fornecedor]),
+		nomesPorCodigo(`SELECT CODIGO AS codigo, ${nomeColaborador('v')} AS nome FROM ${P()}_publico.cad_vend v WHERE CODIGO IN (:codigos)`, [d.comprador, d.solicitante]),
+		nomesPorCodigo(`SELECT CODIGO AS codigo, NOME AS nome, FILIAL AS filial, ATIVO AS ativo FROM ${P()}_principal.setores WHERE CODIGO IN (:codigos)`, [d.setor]),
+		nomesPorCodigo(`SELECT CODIGO AS codigo, NOME AS nome FROM ${P()}_principal.centro_custo WHERE CODIGO IN (:codigos)`, [d.centro_custo]),
+		nomesPorCodigo(`SELECT CODIGO AS codigo, DESCRICAO AS nome FROM ${P()}_publico.cad_status WHERE CODIGO IN (:codigos)`, [d.status]),
+		nomesPorCodigo(`SELECT CODIGO AS codigo, DESCRICAO AS nome FROM ${P()}_publico.cad_fpgt WHERE CODIGO IN (:codigos)`, [d.forma_pagamento]),
+		nomesPorCodigo(`SELECT CODIGO AS codigo, NOME AS nome FROM ${P()}_financeiro.tip_rece WHERE CODIGO IN (:codigos)`, [d.tipo_recebimento]),
+	]);
+	if (!d.filial) erros.push('Informe a empresa.');
+	else if (!empresas.has(d.filial)) erros.push(`Empresa ${d.filial} não encontrada.`);
+	if (!d.fornecedor) erros.push('Informe o fornecedor.');
+	else if (!fornecedores.has(d.fornecedor)) erros.push(`Fornecedor ${d.fornecedor} não encontrado.`);
+	else if (fornecedores.get(d.fornecedor).ativo === 'N') erros.push(`O fornecedor ${d.fornecedor} - ${fornecedores.get(d.fornecedor).nome} está inativo.`);
+	if (!d.comprador) erros.push('Informe o comprador.');
+	else if (!colaboradores.has(d.comprador)) erros.push(`Comprador ${d.comprador} não encontrado.`);
+	if (d.solicitante && !colaboradores.has(d.solicitante)) erros.push(`Solicitante ${d.solicitante} não encontrado.`);
+	if (!d.setor) erros.push('Informe o setor de estoque que vai receber os produtos.');
+	else if (!setores.has(d.setor)) erros.push(`Setor de estoque ${d.setor} não encontrado.`);
+	else if (setores.get(d.setor).ativo === 'N') erros.push(`O setor de estoque ${d.setor} - ${setores.get(d.setor).nome} está inativo.`);
+	if (d.centro_custo && !centros.has(d.centro_custo)) erros.push(`Centro de custo ${d.centro_custo} não encontrado.`);
+	if (d.status && !status.has(d.status)) erros.push(`Status ${d.status} não encontrado.`);
+	if (d.forma_pagamento && !formas.has(d.forma_pagamento)) erros.push(`Forma de pagamento ${d.forma_pagamento} não encontrada.`);
+
+	// Itens
+	const brutos = Array.isArray(b.itens) ? b.itens : [];
+	if (!brutos.length) erros.push('Inclua ao menos um produto.');
+	if (brutos.length > LIMITE_ITENS) erros.push(`O orçamento pode ter até ${LIMITE_ITENS} produtos.`);
+	const codigosProdutos = brutos.map((i) => inteiro(i && i.produto));
+	const [produtos, unidades] = await Promise.all([
+		nomesPorCodigo(`SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS nome, GRADE AS grade, ULT_CUSTO AS ult_custo, CUSTO_MEDIO AS custo_medio
+		                  FROM ${P()}_publico.cad_prod WHERE CODIGO IN (:codigos)`, codigosProdutos),
+		unidadesDosProdutos([...new Set(codigosProdutos.filter(Boolean))]),
+	]);
+	const itens = brutos.slice(0, LIMITE_ITENS).map((i, n) => {
+		const rotulo = `Produto da linha ${n + 1}`;
+		const produto = inteiro(i && i.produto);
+		const p = produtos.get(produto);
+		if (!produto) { erros.push(`${rotulo}: escolha o produto.`); return null; }
+		if (!p) { erros.push(`${rotulo}: produto ${produto} não encontrado.`); return null; }
+		if (Number(p.grade) > 0) erros.push(`${rotulo}: ${produto} - ${p.nome} tem grade; lance este produto pelo SAX desktop.`);
+		const lista = unidades.get(produto) || [{ item: 1, sigla: 'UND', fator_qtde: 1, fator_val: 1 }];
+		const unidade = lista.find((u) => u.item === inteiro(i.item_unidade)) || (i.item_unidade ? null : lista[0]);
+		if (!unidade) erros.push(`${rotulo}: unidade inválida para ${produto} - ${p.nome}.`);
+		const quantidade = Number(i.quantidade);
+		const unitario = Number(i.unitario);
+		const desconto = Number(i.desconto || 0);
+		if (!Number.isFinite(quantidade) || quantidade <= 0) erros.push(`${rotulo}: a quantidade de ${produto} - ${p.nome} deve ser maior que zero.`);
+		if (!Number.isFinite(unitario) || unitario < 0) erros.push(`${rotulo}: informe o preço unitário de ${produto} - ${p.nome}.`);
+		const bruto = arred((Number(quantidade) || 0) * (Number(unitario) || 0));
+		if (!Number.isFinite(desconto) || desconto < 0 || desconto > bruto) erros.push(`${rotulo}: o desconto de ${produto} - ${p.nome} deve ficar entre zero e o valor do item.`);
+		const complemento = paraLatin1(i.complemento).trim();
+		if (complemento.length > 255) erros.push(`${rotulo}: complemento com até 255 caracteres.`);
+		return {
+			produto, nome: p.nome, unidade: unidade || { item: 1, sigla: 'UND', fator_qtde: 1, fator_val: 1 },
+			quantidade: Math.round((Number(quantidade) || 0) * 1e7) / 1e7, unitario: Math.round((Number(unitario) || 0) * 1e7) / 1e7,
+			desconto: arred(desconto), bruto, complemento: complemento.slice(0, 255),
+			ult_custo: numero(p.ult_custo), custo_medio: numero(p.custo_medio),
+		};
+	}).filter(Boolean);
+
+	const totalProdutos = arred(itens.reduce((s, i) => s + i.bruto, 0));
+	const descontoProdutos = arred(itens.reduce((s, i) => s + i.desconto, 0));
+	const totalGeral = arred(totalProdutos - descontoProdutos + d.valor_frete + d.outras_despesas);
+
+	// Frete rateado nos itens pelo valor líquido; a diferença de arredondamento fica no último
+	let restante = d.valor_frete;
+	const base = arred(totalProdutos - descontoProdutos);
+	itens.forEach((i, n) => {
+		i.frete = n === itens.length - 1 ? arred(restante) : (base > 0 ? arred(d.valor_frete * ((i.bruto - i.desconto) / base)) : 0);
+		restante = arred(restante - i.frete);
+	});
+
+	// Parcelas
+	const parcelasBrutas = Array.isArray(b.parcelas) ? b.parcelas : [];
+	if (parcelasBrutas.length > LIMITE_PARCELAS) erros.push(`Até ${LIMITE_PARCELAS} parcelas.`);
+	const parcelas = parcelasBrutas.slice(0, LIMITE_PARCELAS).map((p, n) => {
+		const vencimento = dataValida(p && p.vencimento);
+		const v = Number(p && p.valor);
+		if (!vencimento) erros.push(`Parcela ${n + 1}: informe o vencimento.`);
+		if (!Number.isFinite(v) || v <= 0) erros.push(`Parcela ${n + 1}: o valor deve ser maior que zero.`);
+		return { parcela: n + 1, vencimento, valor: arred(v) };
+	});
+	if (totalGeral > 0 && !parcelas.length) erros.push('Gere as parcelas do pagamento.');
+	const somaParcelas = arred(parcelas.reduce((s, p) => s + p.valor, 0));
+	if (parcelas.length && Math.abs(somaParcelas - totalGeral) > 0.009) {
+		erros.push(`As parcelas somam ${moedaBr(somaParcelas)}, mas o total do orçamento é ${moedaBr(totalGeral)}. Gere as parcelas de novo ou ajuste os valores.`);
+	}
+	if (parcelas.length) {
+		if (!d.tipo_recebimento) erros.push('Informe o tipo de pagamento das parcelas.');
+		else if (!tipos.has(d.tipo_recebimento)) erros.push(`Tipo de pagamento ${d.tipo_recebimento} não encontrado.`);
+	}
+	d.qtde_parcelas = parcelas.length;
+
+	const nome = (mapa, codigo) => (codigo && mapa.has(codigo) ? `${codigo} - ${String(mapa.get(codigo).nome || '').trim()}` : '');
+	const log = {
+		empresa: nome(empresas, d.filial), fornecedor: nome(fornecedores, d.fornecedor), comprador: nome(colaboradores, d.comprador),
+		solicitante: nome(colaboradores, d.solicitante), setor: nome(setores, d.setor), centro_custo: nome(centros, d.centro_custo),
+		status: nome(status, d.status), data_recebimento: dataBr(d.data_recebimento), contato: d.contato,
+		numero_pedido_fornecedor: d.numero_pedido_fornecedor, tipo_frete: FRETES[d.tipo_frete], valor_frete: moedaBr(d.valor_frete),
+		outras_despesas: moedaBr(d.outras_despesas), forma_pagamento: nome(formas, d.forma_pagamento),
+		tipo_recebimento: parcelas.length ? nome(tipos, d.tipo_recebimento) : '', observacoes: d.observacoes,
+		itens: descreverItens(itens.map((i) => ({ produto: i.produto, nome: i.nome, quantidade: i.quantidade, sigla: i.unidade.sigla, unitario: i.unitario, desconto: i.desconto }))),
+		parcelas: descreverParcelas(parcelas), total_geral: moedaBr(totalGeral),
+	};
+	return { erros, dados: { ...d, itens, parcelas, totalProdutos, descontoProdutos, totalGeral }, log };
+}
+
+function descreverItens(itens) {
+	return itens.map((i) => `${qtdBr(i.quantidade)} ${i.sigla} ${i.produto} - ${i.nome} a ${moedaBr(i.unitario)}${numero(i.desconto) ? ` (desc. ${moedaBr(i.desconto)})` : ''}`).join('; ');
+}
+
+function descreverParcelas(parcelas) {
+	return parcelas.map((p) => `${p.parcela}ª ${dataBr(p.vencimento)} ${moedaBr(p.valor)}`).join('; ');
+}
+
+/** Orçamento gravado no formato do log (para o "antes" da alteração). */
+async function orcamentoParaLog(codigo, transaction) {
+	const [c] = await consultar(`
+		SELECT c.FILIAL, e.NOME_REDUZ AS empresa, c.FORNECEDOR, ${SQL_NOME_FORNECEDOR('f')} AS fornecedor, c.COMPRADOR, ${nomeColaborador('v')} AS comprador,
+		       c.SOLICITANTE, ${nomeColaborador('s')} AS solicitante, c.SETOR, se.NOME AS setor, c.DEPART, cc.NOME AS centro_custo,
+		       c.status, st.DESCRICAO AS status_nome, DATE_FORMAT(c.DATA_RECEB, '%Y-%m-%d') AS data_recebimento, TRIM(c.CONTATO) AS contato,
+		       TRIM(c.NUMERO_PEDIDO_FORNECEDOR) AS numero_pedido_fornecedor, c.FRETE AS tipo_frete, c.VALOR_FRETE AS valor_frete,
+		       c.OUTRAS_DESPESAS AS outras_despesas, c.FORMA_PAGAMENTO, fp.DESCRICAO AS forma_pagamento,
+		       CONVERT(c.OBSERVACOES USING latin1) AS observacoes, c.TOTAL_GERAL AS total_geral, c.SITUACAO AS situacao
+		  FROM ${P()}_principal.cad_comp c
+		  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = c.FILIAL
+		  LEFT JOIN ${P()}_publico.cad_forn f ON f.CODIGO = c.FORNECEDOR
+		  LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = c.COMPRADOR
+		  LEFT JOIN ${P()}_publico.cad_vend s ON s.CODIGO = c.SOLICITANTE AND c.SOLICITANTE > 0
+		  LEFT JOIN ${P()}_principal.setores se ON se.CODIGO = c.SETOR AND c.SETOR > 0
+		  LEFT JOIN ${P()}_principal.centro_custo cc ON cc.CODIGO = c.DEPART AND c.DEPART > 0
+		  LEFT JOIN ${P()}_publico.cad_status st ON st.CODIGO = c.status
+		  LEFT JOIN ${P()}_publico.cad_fpgt fp ON fp.CODIGO = c.FORMA_PAGAMENTO AND c.FORMA_PAGAMENTO > 0
+		 WHERE c.CODIGO = :codigo FOR UPDATE`, { codigo }, transaction);
+	if (!c) return null;
+	const itens = await consultar(`
+		SELECT p.PRODUTO AS produto, TRIM(d.DESCRICAO) AS nome, p.QUANTIDADE AS quantidade, TRIM(p.UNIDADE) AS sigla, p.UNITARIO AS unitario, p.DESCONTO AS desconto
+		  FROM ${P()}_principal.pro_comp p LEFT JOIN ${P()}_publico.cad_prod d ON d.CODIGO = p.PRODUTO
+		 WHERE p.ORDEM = :codigo ORDER BY p.SEQUENCIA`, { codigo }, transaction);
+	const parcelas = await consultar(`
+		SELECT p.PARCELA AS parcela, DATE_FORMAT(p.VENCIMENTO, '%Y-%m-%d') AS vencimento, p.VALOR AS valor, p.TIPO_RECEB AS tipo, r.NOME AS tipo_nome
+		  FROM ${P()}_principal.par_comp p LEFT JOIN ${P()}_financeiro.tip_rece r ON r.CODIGO = p.TIPO_RECEB
+		 WHERE p.ORDEM = :codigo ORDER BY p.PARCELA`, { codigo }, transaction);
+	const nome = (cod, texto) => (Number(cod) > 0 ? `${cod} - ${String(texto || '').trim()}` : '');
+	return {
+		situacao: c.situacao,
+		log: {
+			empresa: nome(c.FILIAL, c.empresa), fornecedor: nome(c.FORNECEDOR, c.fornecedor), comprador: nome(c.COMPRADOR, c.comprador),
+			solicitante: nome(c.SOLICITANTE, c.solicitante), setor: nome(c.SETOR, c.setor), centro_custo: nome(c.DEPART, c.centro_custo),
+			status: nome(c.status, c.status_nome), data_recebimento: dataBr(c.data_recebimento), contato: c.contato || '',
+			numero_pedido_fornecedor: c.numero_pedido_fornecedor || '', tipo_frete: FRETES[c.tipo_frete] || c.tipo_frete,
+			valor_frete: moedaBr(c.valor_frete), outras_despesas: moedaBr(c.outras_despesas), forma_pagamento: nome(c.FORMA_PAGAMENTO, c.forma_pagamento),
+			tipo_recebimento: parcelas.length ? nome(parcelas[0].tipo, parcelas[0].tipo_nome) : '',
+			observacoes: String(c.observacoes || '').replace(/\0/g, '').trim(),
+			itens: descreverItens(itens), parcelas: descreverParcelas(parcelas), total_geral: moedaBr(c.total_geral),
+		},
+	};
+}
+
+/** Campos fiscais do item copiados da última compra do produto (como o desktop sugere), ou os padrões. */
+async function fiscaisDosProdutos(produtos, transaction) {
+	if (!produtos.length) return new Map();
+	const linhas = await consultar(`
+		SELECT p.PRODUTO AS produto, p.CST_IPI AS cst_ipi, p.TIPO_TRIBUT_IPI AS tipo_ipi, p.REGRA_IPI AS regra_ipi, p.CST AS cst
+		  FROM ${P()}_principal.pro_comp p
+		  JOIN (SELECT PRODUTO, MAX(CODIGO) AS ultimo FROM ${P()}_principal.pro_comp WHERE PRODUTO IN (:produtos) GROUP BY PRODUTO) u ON u.ultimo = p.CODIGO`,
+		{ produtos }, transaction);
+	return new Map(linhas.map((l) => [Number(l.produto), l]));
+}
+
+async function gravarItensEParcelas(codigo, d, transaction) {
+	const fiscais = await fiscaisDosProdutos([...new Set(d.itens.map((i) => i.produto))], transaction);
+	let sequencia = 0;
+	for (const i of d.itens) {
+		const f = fiscais.get(i.produto) || {};
+		await db_principal.query(`
+			INSERT INTO ${P()}_principal.pro_comp
+			       (ORDEM, SEQUENCIA, PRODUTO, GRADE, UNIDADE, ITEM_UNID, FATOR_VAL, FATOR_QTDE, QUANTIDADE, UNITARIO, DESCONTO,
+			        CST_IPI, TIPO_TRIBUT_IPI, REGRA_IPI, CST, CUSTO_MEDIO, ULT_CUSTO, FRETE, COMPLEMENTO)
+			VALUES (:codigo, :sequencia, :produto, 0, :sigla, :item, :fatorVal, :fatorQtde, :quantidade, :unitario, :desconto,
+			        :cstIpi, :tipoIpi, :regraIpi, :cst, :custoMedio, :ultCusto, :frete, :complemento)`, {
+			replacements: {
+				codigo, sequencia: ++sequencia, produto: i.produto, sigla: String(i.unidade.sigla || 'UND').slice(0, 3), item: i.unidade.item,
+				fatorVal: i.unidade.fator_val || 1, fatorQtde: i.unidade.fator_qtde || 1, quantidade: i.quantidade, unitario: i.unitario,
+				desconto: i.desconto, cstIpi: f.cst_ipi || '', tipoIpi: f.tipo_ipi || 'A', regraIpi: Number(f.regra_ipi) || 0, cst: f.cst || '',
+				custoMedio: i.custo_medio, ultCusto: i.ult_custo, frete: i.frete || 0, complemento: i.complemento,
+			},
+			transaction,
+		});
+	}
+	for (const p of d.parcelas) {
+		await db_principal.query(`
+			INSERT INTO ${P()}_principal.par_comp (ORDEM, PARCELA, VALOR, VENCIMENTO, TIPO_RECEB)
+			VALUES (:codigo, :parcela, :valor, :vencimento, :tipo)`,
+			{ replacements: { codigo, parcela: p.parcela, valor: p.valor, vencimento: p.vencimento, tipo: d.tipo_recebimento }, transaction });
+	}
+}
+
+// Colunas do cabeçalho gravadas na inclusão e na alteração (observações em latin1, como o desktop lê o BLOB)
+function colunasCabecalho(d) {
+	return {
+		FILIAL: d.filial, FORNECEDOR: d.fornecedor, COMPRADOR: d.comprador, SOLICITANTE: d.solicitante, SETOR: d.setor, DEPART: d.centro_custo,
+		status: d.status, FORMA_PAGAMENTO: d.forma_pagamento, QTDE_PGTO: d.qtde_parcelas, PRIMEIRO_PGTO: d.primeiro_pgto,
+		INTERVALO_PGTO: d.intervalo_pgto, DATA_RECEB: d.data_recebimento || '0000-00-00', CONTATO: d.contato,
+		NUMERO_PEDIDO_FORNECEDOR: d.numero_pedido_fornecedor, FRETE: d.tipo_frete, VALOR_FRETE: d.valor_frete,
+		OUTRAS_DESPESAS: d.outras_despesas, TOTAL_PRODUTOS: d.totalProdutos, DESC_PROD: d.descontoProdutos, TOTAL_GERAL: d.totalGeral,
+		OBSERVACOES: Buffer.from(d.observacoes, 'latin1'),
+	};
+}
+
+function responderErros(res, erros) {
+	return res.status(422).json({
+		message: `Revise o orçamento:<ul class="text-left mb-0">${erros.map((e) => `<li>${e.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</li>`).join('')}</ul>`,
+		erros,
+	});
+}
+
+/** POST /orcamentos_compra — novo orçamento em aberto (027.02). */
+module.exports.criar = async function (req, res) {
+	try {
+		if (!(await helper.verificarPermissao(PERMISSAO.novo.codigo, req.userId))) return semPermissao(res, 'incluir orçamentos de compra', PERMISSAO.novo);
+		const { erros, dados, log } = await montarOrcamento(req.body);
+		if (erros.length) return responderErros(res, erros);
+
+		const colunas = { ...colunasCabecalho(dados), DATA_CADASTRO: agora().data, SITUACAO: 'EA', OBSERVACOES2: Buffer.alloc(0), DIA_INTERVALO: 'I' };
+		const nomes = Object.keys(colunas);
+		const codigo = await db_principal.transaction(async (transaction) => {
+			const [id] = await db_principal.query(
+				`INSERT INTO ${P()}_principal.cad_comp (${nomes.join(', ')}) VALUES (${nomes.map((n) => `:${n}`).join(', ')})`,
+				{ replacements: colunas, transaction, type: QueryTypes.INSERT });
+			await gravarItensEParcelas(id, dados, transaction);
+			return id;
+		});
+
+		await auditoria.registrar(req, { ...LOG_CADASTRO, registroId: codigo, acao: 'I', depois: log });
+		res.status(201).json({ message: `Orçamento de compra ${codigo} incluído.`, codigo });
+	} catch (erro) {
+		console.error('Erro ao incluir orçamento de compra:', erro);
+		res.status(500).json({ message: 'Erro ao incluir o orçamento de compra. Nada foi gravado.' });
+	}
+};
+
+/** PUT /orcamentos_compra/:id — altera um orçamento em aberto (027.03); itens e parcelas são regravados. */
+module.exports.alterar = async function (req, res) {
+	try {
+		if (!(await helper.verificarPermissao(PERMISSAO.alterar.codigo, req.userId))) return semPermissao(res, 'alterar orçamentos de compra', PERMISSAO.alterar);
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+		const { erros, dados, log } = await montarOrcamento(req.body);
+		if (erros.length) return responderErros(res, erros);
+
+		const colunas = colunasCabecalho(dados);
+		let antes = null;
+		const resultado = await db_principal.transaction(async (transaction) => {
+			const atual = codigo ? await orcamentoParaLog(codigo, transaction) : null;
+			if (!atual) return { status: 404, message: 'Orçamento de compra não encontrado.' };
+			if (atual.situacao !== 'EA') {
+				return { status: 409, message: `O orçamento ${codigo} não está mais em aberto (situação: ${SITUACOES[atual.situacao] || atual.situacao}) e não pode ser alterado.` };
+			}
+			antes = atual.log;
+			await db_principal.query(
+				`UPDATE ${P()}_principal.cad_comp SET ${Object.keys(colunas).map((n) => `${n} = :${n}`).join(', ')} WHERE CODIGO = :codigo AND SITUACAO = 'EA'`,
+				{ replacements: { ...colunas, codigo }, transaction });
+			await db_principal.query(`DELETE FROM ${P()}_principal.pro_comp WHERE ORDEM = :codigo`, { replacements: { codigo }, transaction });
+			await db_principal.query(`DELETE FROM ${P()}_principal.par_comp WHERE ORDEM = :codigo`, { replacements: { codigo }, transaction });
+			await gravarItensEParcelas(codigo, dados, transaction);
+			return { status: 200 };
+		});
+		if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
+
+		await auditoria.registrar(req, { ...LOG_CADASTRO, registroId: codigo, acao: 'A', antes, depois: log });
+		res.json({ message: `Orçamento de compra ${codigo} alterado.`, codigo });
+	} catch (erro) {
+		console.error('Erro ao alterar orçamento de compra:', erro);
+		res.status(500).json({ message: 'Erro ao alterar o orçamento de compra. Nada foi gravado.' });
 	}
 };

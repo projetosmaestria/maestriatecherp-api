@@ -3,26 +3,54 @@ var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var orcamentos = require("../../controllers/compra/orcamento_compra");
 
-/* Aprovação de orçamentos de compra (aplicativo). Contrato em docs/aprovacao_orcamentos_compra.md */
+/* Orçamentos de compra: listagem, cadastro (SAX Web) e aprovação (aplicativo e SAX Web). Contrato em docs/aprovacao_orcamentos_compra.md */
 
 router.get('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Lista os orçamentos de compra (cad_comp) — padrão: em aberto (situacao=EA), os mais antigos primeiro. Filtros: <code>situacao</code>, <code>filial</code>, <code>texto</code> (fornecedor, comprador ou número), <code>offset</code>, <code>limit</code> (até 100). Exige 027.01 (Consultar). Devolve também <code>permissoes: { aprovar, reprovar }</code> do usuário.` */
+    /* #swagger.description = `Lista os orçamentos de compra (cad_comp) — padrão: em aberto (situacao=EA), os mais antigos primeiro. Filtros: <code>situacao</code> (lista, ex.: EA,AI, ou <code>todas</code>), <code>filial</code>, <code>fornecedor</code>, <code>comprador</code>, <code>data_inicio</code>/<code>data_fim</code> (cadastro), <code>texto</code> (fornecedor, comprador, número ou pedido do fornecedor), <code>ordem</code> (JSON [{campo, ordem}]: codigo, data_cadastro, data_recebimento, fornecedor, comprador, total_geral, situacao, empresa), <code>offset</code>, <code>limit</code> (até 100; -1 = todos, para exportação). Exige 027.01 (Consultar). Devolve <code>total</code>, <code>valor_total</code> e <code>permissoes: { aprovar, reprovar, alterar }</code> do usuário.` */
     orcamentos.index(req, res);
+});
+
+router.get('/padroes', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Sugestões para um orçamento novo: empresa, setor de estoque, centro de custo e tipo de pagamento do último orçamento do usuário (ou do último lançado), o usuário como comprador e as opções de frete. Exige 027.01.` */
+    orcamentos.padroes(req, res);
+});
+
+router.get('/produto/:codigo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Dados para lançar o produto no orçamento: unidades de compra (padrão de entrada primeiro), último custo, custo médio, estoque atual, última compra e última compra do <code>fornecedor</code> informado (para sugerir o preço). Exige 027.01.` */
+    orcamentos.produto(req, res);
+});
+
+router.post('/', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Inclui um orçamento em aberto (EA) com itens e parcelas. Corpo: <code>filial, fornecedor, comprador, solicitante, setor, centro_custo, status, data_recebimento, contato, numero_pedido_fornecedor, tipo_frete (S/F/C/T), valor_frete, outras_despesas, forma_pagamento, primeiro_pgto, intervalo_pgto, tipo_recebimento, observacoes, itens: [{ produto, item_unidade, quantidade, unitario, desconto, complemento }], parcelas: [{ vencimento, valor }]</code>. Totais calculados pela API; as parcelas precisam somar o total. Exige 027.02 (Novo). 422 com a lista de problemas.` */
+    orcamentos.criar(req, res);
+});
+
+router.put('/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Altera um orçamento em aberto (mesmo corpo da inclusão; itens e parcelas são regravados). Exige 027.03 (Alterar). 409 se não estiver mais em aberto; 422 com a lista de problemas.` */
+    orcamentos.alterar(req, res);
 });
 
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Orçamento de compra com fornecedor, comprador, parcelas, observações e itens. Cada item traz a <code>ultima_compra</code> (nota fiscal de entrada mais recente do produto, com variação de preço e se o fornecedor é diferente), as <code>compras_anteriores</code> (as 5 anteriores à última) e o <code>giro</code> dos últimos 180 dias (compras, intervalo médio, ritmo, quantidade média, saídas do estoque e estoque atual). Exige 027.01.` */
+    /* #swagger.description = `Orçamento de compra com fornecedor, comprador, parcelas, observações e itens (com <code>analise=0</code>, sem o histórico de compras e o giro). Cada item traz a <code>ultima_compra</code> (nota fiscal de entrada mais recente do produto, com variação de preço e se o fornecedor é diferente), as <code>compras_anteriores</code> (as 5 anteriores à última) e o <code>giro</code> dos últimos 180 dias (compras, intervalo médio, ritmo, quantidade média, saídas do estoque e estoque atual). Exige 027.01.` */
     orcamentos.read(req, res);
 });
 
 router.post('/:id/aprovar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Aprova o orçamento em aberto como o SAX desktop: situação AI, data do pedido, data/hora e usuário da aprovação; acrescenta uma observação e grava o log. Exige 027.10 (Aprovar). 409 se não estiver mais em aberto.` */
+    /* #swagger.description = `Aprova o orçamento em aberto como o SAX desktop: situação AI, data do pedido, data/hora e usuário da aprovação; acrescenta uma observação ("pelo SAX Web" quando o corpo traz <code>origem: 'web'</code>) e grava o log. Exige 027.10 (Aprovar). 409 se não estiver mais em aberto.` */
     orcamentos.aprovar(req, res);
 });
 
