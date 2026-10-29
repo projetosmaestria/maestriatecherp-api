@@ -12,6 +12,13 @@ router.get('/', verificarjwt, (req, res) => {
     orcamentos.index(req, res);
 });
 
+router.get('/analise', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Dados do relatório "Análise de compras" de até 10 orçamentos (<code>codigos=1,2,3</code>, na ordem informada). Para cada item: a última compra (nota fiscal de entrada até hoje, sem as do próprio orçamento), com variação de preço e se o fornecedor é diferente, e o giro desde 01/01 do ano corrente (no mínimo os últimos 180 dias): compras, intervalo médio, dias desde a última, ritmo, quantidade média e as últimas quantidades. Exige 027.05 (Relatórios).` */
+    orcamentos.analise(req, res);
+});
+
 router.get('/padroes', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
