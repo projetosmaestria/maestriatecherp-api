@@ -1,4 +1,4 @@
-# Aprovação de orçamentos de compra (aplicativo)
+# Orçamentos de compra (aplicativo e SAX Web)
 
 Endpoints em `routes/compra/orcamentos_compra.js` (controller `controllers/compra/orcamento_compra.js`).
 Tabelas do SAX desktop, sem alteração de estrutura: `cad_comp` (cabeçalho), `pro_comp` (itens, `ORDEM` =
@@ -9,6 +9,9 @@ Tabelas do SAX desktop, sem alteração de estrutura: `cad_comp` (cabeçalho), `
 | Código | Função | Uso |
 |---|---|---|
 | 027.01 | Consultar | listar e abrir orçamentos |
+| 027.02 | Novo | `POST /` (SAX Web) |
+| 027.03 | Alterar | `PUT /:id` (SAX Web, só em aberto) |
+| 027.05 | Relatórios | exportação da listagem do SAX Web |
 | 027.10 | Aprovar | `POST /:id/aprovar` |
 | 027.07 | Reprovar | `POST /:id/reprovar` |
 
@@ -22,8 +25,9 @@ RE reprovado · CA cancelado.
 
 ## `GET /orcamentos_compra`
 
-Parâmetros: `situacao` (padrão `EA`), `filial`, `texto` (fornecedor, comprador ou número), `offset`, `limit` (até 100).
-Ordem: mais antigos primeiro. Cada registro: `codigo`, `filial`, `empresa`, `data_cadastro`, `dias_em_aberto`,
+Parâmetros: `situacao` (padrão `EA`; lista `EA,AI` ou `todas`), `filial`, `fornecedor`, `comprador`, `data_inicio`/`data_fim`
+(cadastro), `texto` (fornecedor, comprador, número ou pedido do fornecedor), `ordem` (JSON `[{campo, ordem}]`), `offset`,
+`limit` (até 100; `-1` = todos, para exportação). Sem `ordem`: mais antigos primeiro. Devolve também `valor_total`. Cada registro: `codigo`, `filial`, `empresa`, `data_cadastro`, `dias_em_aberto`,
 `fornecedor_*`, `comprador_*`, `itens`, `total_produtos`, `total_geral`.
 
 ## `GET /orcamentos_compra/:id`
@@ -66,3 +70,19 @@ Só orçamento em aberto (EA); senão 409. Numa transação, grava o mesmo que o
 
 Acrescenta uma observação em `observacao_compras` ("Aprovado pelo aplicativo." / "Reprovado pelo aplicativo:
 motivo") e grava a auditoria (`cad_comp`, visível em Parâmetros > Log de usuário).
+
+Corpo opcional `{ "origem": "web" }`: a observação gravada diz "pelo SAX Web" em vez de "pelo aplicativo".
+
+## Cadastro pelo SAX Web (Compras > Orçamentos)
+
+- `GET /padroes`: empresa, setor, centro de custo e tipo de pagamento do último orçamento do usuário; o usuário como comprador.
+- `GET /produto/:codigo?fornecedor=`: unidades (padrão de entrada primeiro), custos, estoque, última compra e última compra do fornecedor.
+- `POST /` e `PUT /:id` (só EA; 409 depois): `filial, fornecedor, comprador, solicitante, setor, centro_custo (DEPART), status,
+  data_recebimento, contato, numero_pedido_fornecedor, tipo_frete (S/F/C/T), valor_frete, outras_despesas, forma_pagamento,
+  primeiro_pgto, intervalo_pgto, tipo_recebimento, observacoes, itens[{ produto, item_unidade, quantidade, unitario, desconto,
+  complemento }], parcelas[{ vencimento, valor }]`. 422 com `erros`.
+- Totais calculados pela API como o desktop: produtos = Σ qtde × unitário; `DESC_PROD` = Σ descontos; total = produtos − descontos
+  + frete + outras despesas. Frete rateado nos itens (`pro_comp.FRETE`). Parcelas precisam somar o total.
+- Itens e parcelas são regravados na alteração. Campos fiscais do item (CST/regra de IPI, CST) copiados da última compra do
+  produto. Produtos com grade são recusados (lançar pelo desktop). Textos convertidos para latin1 (travessão vira hífen etc.).
+- Auditoria em `cad_comp` com rótulos da tela (inclusive produtos e parcelas resumidos).
