@@ -36,7 +36,7 @@ const LOG = {
 	},
 };
 
-const SEM_FIM = '1981-01-01'; // valor do desktop para "sem data"
+const SEM_FIM = '1981-01-01'; // valor que o desktop grava no fim da vigência para "sem data"
 const dataValida = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && String(v) > SEM_FIM ? String(v) : '');
 const dataBr = (d) => (dataValida(d) ? d.split('-').reverse().join('/') : '');
 const soDigitos = (t) => String(t ?? '').replace(/\D/g, '');
@@ -176,7 +176,7 @@ async function montar(corpo, codigoAtual) {
 	return {
 		erros,
 		colunas: {
-			NCM: ncm, EX: ex, DESCRICAO: descricao, DATA_INICIO: dataInicio || null, DATA_FIM: dataFim || null,
+			NCM: ncm, EX: ex, DESCRICAO: descricao, DATA_INICIO: dataInicio || null, DATA_FIM: dataFim || SEM_FIM,
 			NUMERO_ATO: numeroAto || null, ANO_ATO: anoAto || null, CODIGO_EFD: codigoEfd, GERAR_EFD: gerarEfd,
 		},
 	};
@@ -231,7 +231,7 @@ module.exports.update = async function (req, res) {
 		const { erros, colunas } = await montar(req.body, codigo);
 		if (erros.length) return responderErros(res, erros);
 		if (!colunas.DATA_INICIO && !dataValida(atual.data_inicio)) delete colunas.DATA_INICIO;
-		if (!colunas.DATA_FIM && !dataValida(atual.data_fim)) delete colunas.DATA_FIM;
+		if (colunas.DATA_FIM === SEM_FIM && !dataValida(atual.data_fim)) delete colunas.DATA_FIM;
 
 		await db_publico.query(
 			`UPDATE ${P()}_publico.class_fiscal SET ${Object.keys(colunas).map((n) => `${n} = :${n}`).join(', ')} WHERE CODIGO = :codigo`,
