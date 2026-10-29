@@ -1,0 +1,104 @@
+const { QueryTypes } = require('sequelize');
+const publico = require('../../databases/sq_publico');
+const colunasGrid = require('../../utils/colunas_grid');
+
+/*
+ * Colunas que cada usuário escolhe exibir nas grids de listagem do SAX Web. Gravadas na tabela do desktop
+ * configuracao_grid_usuario (banco público), com FORMULARIO = 'SAXWEB:<tela>' e COMPONENTE = 'grid', e a lista de
+ * colunas em JSON em CONFIGURACAO — o desktop só lê os próprios formulários, então não há conflito.
+ * Sem registro (ou igual ao padrão) vale o padrão do catálogo da tela; "Restaurar padrão" apaga o registro.
+ */
+
+const consultar = (sql, replacements) => publico.query(sql, { replacements, type: QueryTypes.SELECT });
+const executar = (sql, replacements) => publico.query(sql, { replacements });
+
+// Telas com colunas configuráveis: catálogo de colunas e quem pode ver cada uma
+const TELAS = {
+	produtos: () => {
+		const f = require('../compra/produto_filtros');
+		return { colunas: f.COLUNAS, permitido: f.permissaoDosCampos };
+	},
+};
+
+const formulario = (tela) => `SAXWEB:${tela}`;
+
+async function tela(req, res) {
+	const nome = String(req.params.tela || '');
+	if (!TELAS[nome]) {
+		res.status(404).json({ message: 'Tela sem colunas configuráveis.' });
+		return null;
+	}
+	const t = TELAS[nome]();
+	return { nome, catalogo: t.colunas, permitido: await t.permitido(req) };
+}
+
+async function lerEscolhidas(usuario, nome) {
+	const [r] = await consultar(`
+		SELECT CONFIGURACAO c FROM configuracao_grid_usuario
+		 WHERE LIG_ID_USUARIO = :usuario AND FORMULARIO = :formulario AND COMPONENTE = 'grid' ORDER BY ID DESC LIMIT 1`,
+	{ usuario, formulario: formulario(nome) });
+	if (!r) return null;
+	try {
+		const dados = JSON.parse(Buffer.isBuffer(r.c) ? r.c.toString('latin1') : r.c);
+		return Array.isArray(dados.colunas) ? dados.colunas : null;
+	} catch (e) {
+		return null;
+	}
+}
+
+/** GET /grid_preferencia/:tela — colunas possíveis, as padrão e as escolhidas pelo usuário (null = padrão). */
+module.exports.read = async function (req, res) {
+	try {
+		const t = await tela(req, res);
+		if (!t) return;
+		const escolhidas = await lerEscolhidas(Number(req.userId) || 0, t.nome);
+		res.json({
+			colunas: colunasGrid.catalogoPublico(t.catalogo, t.permitido),
+			padrao: colunasGrid.colunasPadrao(t.catalogo, t.permitido),
+			escolhidas: escolhidas ? colunasGrid.colunasValidas(t.catalogo, escolhidas, t.permitido) : null,
+		});
+	} catch (erro) {
+		console.error('Erro ao ler as colunas da grid:', erro);
+		res.status(500).json({ message: 'Erro ao carregar as colunas da grid.' });
+	}
+};
+
+/** PUT /grid_preferencia/:tela { colunas: [...] } — grava a escolha (igual ao padrão = volta ao padrão). */
+module.exports.update = async function (req, res) {
+	try {
+		const t = await tela(req, res);
+		if (!t) return;
+		const usuario = Number(req.userId) || 0;
+		const colunas = colunasGrid.colunasValidas(t.catalogo, (req.body || {}).colunas, t.permitido);
+		if (colunas.filter((c) => !t.catalogo[c].fixa).length === 0) {
+			return res.status(422).json({ message: 'Escolha ao menos uma coluna além das fixas.', erros: ['Escolha ao menos uma coluna além das fixas.'] });
+		}
+		await executar('DELETE FROM configuracao_grid_usuario WHERE LIG_ID_USUARIO = :usuario AND FORMULARIO = :formulario AND COMPONENTE = \'grid\'',
+			{ usuario, formulario: formulario(t.nome) });
+		const padrao = colunasGrid.colunasPadrao(t.catalogo, t.permitido);
+		if (colunas.join(',') !== padrao.join(',')) {
+			await executar(`
+				INSERT INTO configuracao_grid_usuario (LIG_ID_USUARIO, FORMULARIO, COMPONENTE, CONFIGURACAO, PADRAO)
+				VALUES (:usuario, :formulario, 'grid', :configuracao, NULL)`,
+			{ usuario, formulario: formulario(t.nome), configuracao: JSON.stringify({ colunas }) });
+		}
+		res.json({ message: 'Colunas da grid salvas.', escolhidas: colunas });
+	} catch (erro) {
+		console.error('Erro ao salvar as colunas da grid:', erro);
+		res.status(500).json({ message: 'Erro ao salvar as colunas da grid.' });
+	}
+};
+
+/** DELETE /grid_preferencia/:tela — volta às colunas padrão. */
+module.exports.delete = async function (req, res) {
+	try {
+		const t = await tela(req, res);
+		if (!t) return;
+		await executar('DELETE FROM configuracao_grid_usuario WHERE LIG_ID_USUARIO = :usuario AND FORMULARIO = :formulario AND COMPONENTE = \'grid\'',
+			{ usuario: Number(req.userId) || 0, formulario: formulario(t.nome) });
+		res.json({ message: 'Colunas padrão restauradas.', escolhidas: colunasGrid.colunasPadrao(t.catalogo, t.permitido) });
+	} catch (erro) {
+		console.error('Erro ao restaurar as colunas da grid:', erro);
+		res.status(500).json({ message: 'Erro ao restaurar as colunas padrão.' });
+	}
+};
