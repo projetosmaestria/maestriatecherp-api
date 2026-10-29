@@ -5,6 +5,8 @@ const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
+const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
+const { CAMPOS: CAMPOS_FILTRO, permissaoDosCampos } = require('./produto_filtros');
 
 /*
  * Cadastro de produtos (tela Produtos do SAX Web): listagem, consulta completa, inclusão, alteração e exclusão.
@@ -164,7 +166,21 @@ function filtrosLista(q) {
 module.exports.index = async function (req, res) {
 	try {
 		const q = req.query;
-		const { sqlWhere, repl } = filtrosLista(q);
+		let { sqlWhere, repl } = filtrosLista(q);
+
+		// Filtros avançados (condições montadas pelo usuário, validadas pelo catálogo de campos)
+		if (q.avancado) {
+			try {
+				const avancado = compilar(q.avancado, CAMPOS_FILTRO, { permitido: await permissaoDosCampos(req) });
+				if (avancado.sql) {
+					sqlWhere += (sqlWhere ? ' AND ' : ' WHERE ') + avancado.sql;
+					Object.assign(repl, avancado.repl);
+				}
+			} catch (erro) {
+				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+				throw erro;
+			}
+		}
 
 		let order = 'TRIM(p.DESCRICAO) ASC, p.CODIGO ASC';
 		try {
@@ -184,6 +200,8 @@ module.exports.index = async function (req, res) {
 		}
 
 		const [{ total }] = await consultar(`SELECT COUNT(*) total FROM cad_prod p LEFT JOIN cad_pmar m ON m.CODIGO = p.MARCA AND p.MARCA <> 0${sqlWhere}`, repl);
+		// Contagem prévia do painel de filtros avançados
+		if (q.somente_total === '1') return res.json({ total });
 		const data = await consultar(`${SELECT_LISTA}${sqlWhere} ORDER BY ${order}${limite}`, repl);
 		res.json({ total, data });
 	} catch (erro) {

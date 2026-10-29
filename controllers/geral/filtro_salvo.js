@@ -1,0 +1,175 @@
+const { QueryTypes } = require('sequelize');
+const db_principal = require('../../databases/sq_principal');
+const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
+const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
+
+/*
+ * Filtros avançados salvos das listagens do SAX Web (tabela filtro_salvo, script_filtro_salvo.sql).
+ * Cada filtro é do usuário que o criou; com COMPARTILHADO = 'S' aparece para todos os usuários da tela.
+ * Só o dono ou um supervisor altera ou exclui. A definição é validada pelo catálogo de campos da tela.
+ */
+
+const P = () => process.env.DB_PREFIX;
+const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements });
+const executar = (sql, replacements) => db_principal.query(sql, { replacements });
+
+// Telas com filtros avançados: catálogo de campos e quem pode usar cada campo
+const TELAS = {
+	produtos: () => {
+		const f = require('../compra/produto_filtros');
+		return { nome: 'Produtos', campos: f.CAMPOS, permitido: f.permissaoDosCampos };
+	},
+};
+
+const LOG = { tabela: 'filtro_salvo', entidade: 'Filtro salvo', rotulos: { nome: 'Nome', compartilhado: 'Para todos', definicao: 'Condições', tela: 'Tela' } };
+
+function agora() {
+	const d = new Date();
+	const p2 = (n) => String(n).padStart(2, '0');
+	return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+}
+
+async function ehSupervisor(req) {
+	if (helper.ehSupervisor(req.supervisor)) return true;
+	const [u] = await consultar(`SELECT SUPERVISOR s FROM ${P()}_publico.cad_vend WHERE CODIGO = :codigo`, { codigo: Number(req.userId) || 0 });
+	return !!(u && helper.ehSupervisor(u.s));
+}
+
+function lerDefinicao(texto) {
+	try { return JSON.parse(texto); } catch (e) { return { op: 'E', itens: [] }; }
+}
+
+/** Resumo das condições para o log ("3 condições, 1 grupo"). */
+function resumo(def) {
+	let condicoes = 0;
+	let grupos = 0;
+	const contar = (g) => (g.itens || []).forEach((i) => { if (Array.isArray(i.itens)) { grupos++; contar(i); } else condicoes++; });
+	contar(def || {});
+	return `${condicoes} ${condicoes === 1 ? 'condição' : 'condições'}${grupos ? `, ${grupos} ${grupos === 1 ? 'grupo' : 'grupos'}` : ''}`;
+}
+
+/** GET /filtro_salvo?tela=produtos — os meus e os compartilhados. */
+module.exports.index = async function (req, res) {
+	try {
+		const tela = String(req.query.tela || '');
+		if (!TELAS[tela]) return res.status(422).json({ message: 'Tela sem filtros avançados.' });
+		const usuario = Number(req.userId) || 0;
+		const supervisor = await ehSupervisor(req);
+		const linhas = await consultar(`
+			SELECT f.ID id, f.NOME nome, f.DEFINICAO definicao, f.COMPARTILHADO compartilhado, f.USUARIO_ID usuario_id,
+			       COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) usuario_nome, DATE_FORMAT(f.DATA_ALTERACAO, '%Y-%m-%d %H:%i') data_alteracao
+			  FROM ${P()}_principal.filtro_salvo f
+			  LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = f.USUARIO_ID
+			 WHERE f.TELA = :tela AND (f.USUARIO_ID = :usuario OR f.COMPARTILHADO = 'S')
+			 ORDER BY f.USUARIO_ID = :usuario DESC, f.NOME`, { tela, usuario });
+		res.json({
+			data: linhas.map((l) => ({
+				...l, definicao: lerDefinicao(l.definicao), meu: Number(l.usuario_id) === usuario,
+				pode_alterar: Number(l.usuario_id) === usuario || supervisor,
+			})),
+		});
+	} catch (erro) {
+		console.error('Erro ao listar filtros salvos:', erro);
+		res.status(500).json({ message: 'Erro ao listar os filtros salvos.' });
+	}
+};
+
+/** Valida nome, tela e condições; devolve { erros } ou os dados prontos para gravar. */
+async function validar(req, atual = null) {
+	const b = req.body || {};
+	const tela = atual ? atual.tela : String(b.tela || '');
+	const erros = [];
+	if (!TELAS[tela]) return { erros: ['Tela sem filtros avançados.'] };
+	const nome = String(b.nome ?? (atual ? atual.nome : '')).trim();
+	if (!nome) erros.push('Informe o nome do filtro.');
+	if (nome.length > 80) erros.push('O nome deve ter até 80 caracteres.');
+	const compartilhado = (b.compartilhado ?? (atual ? atual.compartilhado : 'N')) === 'S' || b.compartilhado === true ? 'S' : 'N';
+
+	const def = b.definicao !== undefined ? b.definicao : (atual ? atual.definicao : null);
+	let definicao = null;
+	try {
+		const t = TELAS[tela]();
+		const { condicoes } = compilar(def, t.campos, { permitido: await t.permitido(req), aceitarPerguntas: true });
+		if (!condicoes) erros.push('Inclua ao menos uma condição.');
+		definicao = typeof def === 'string' ? JSON.parse(def) : def;
+	} catch (erro) {
+		if (erro instanceof ErroFiltro) erros.push(erro.message); else throw erro;
+	}
+
+	// Nome único por usuário e tela (sem diferenciar maiúsculas de minúsculas)
+	if (nome) {
+		const [repetido] = await consultar(`
+			SELECT ID FROM ${P()}_principal.filtro_salvo
+			 WHERE TELA = :tela AND USUARIO_ID = :usuario AND LOWER(NOME) = LOWER(:nome) AND ID <> :id`,
+		{ tela, usuario: atual ? Number(atual.usuario_id) : Number(req.userId) || 0, nome, id: atual ? atual.id : 0 });
+		if (repetido) erros.push(`Já existe um filtro chamado "${nome}". Escolha outro nome.`);
+	}
+	return { erros, dados: { tela, nome, compartilhado, definicao } };
+}
+
+async function lerFiltro(id) {
+	const [f] = await consultar(`
+		SELECT ID id, TELA tela, NOME nome, DEFINICAO definicao, COMPARTILHADO compartilhado, USUARIO_ID usuario_id
+		  FROM ${P()}_principal.filtro_salvo WHERE ID = :id`, { id });
+	if (f) f.definicao = lerDefinicao(f.definicao);
+	return f || null;
+}
+
+const paraLog = (f) => ({ nome: f.nome, compartilhado: f.compartilhado === 'S' ? 'Sim' : 'Não', definicao: resumo(f.definicao) });
+
+/** POST /filtro_salvo { tela, nome, definicao, compartilhado } */
+module.exports.create = async function (req, res) {
+	try {
+		const { erros, dados } = await validar(req);
+		if (erros.length) return res.status(422).json({ message: erros.join('<br>'), erros });
+		const quando = agora();
+		const [id] = await db_principal.query(`
+			INSERT INTO ${P()}_principal.filtro_salvo (TELA, NOME, DEFINICAO, COMPARTILHADO, USUARIO_ID, DATA_CADASTRO, DATA_ALTERACAO)
+			VALUES (:tela, :nome, :definicao, :compartilhado, :usuario, :quando, :quando)`,
+		{ replacements: { ...dados, definicao: JSON.stringify(dados.definicao), usuario: Number(req.userId) || 0, quando }, type: QueryTypes.INSERT });
+		await auditoria.registrar(req, { ...LOG, registroId: id, acao: 'I', depois: paraLog(dados), descricao: `${dados.nome} (${TELAS[dados.tela]().nome})` });
+		res.json({ message: `Filtro "${dados.nome}" salvo.`, id });
+	} catch (erro) {
+		console.error('Erro ao salvar filtro:', erro);
+		res.status(500).json({ message: 'Erro ao salvar o filtro. Nada foi gravado.' });
+	}
+};
+
+/** PUT /filtro_salvo/:id — só o dono ou um supervisor. */
+module.exports.update = async function (req, res) {
+	try {
+		const atual = await lerFiltro(Number(req.params.id) || 0);
+		if (!atual || (Number(atual.usuario_id) !== Number(req.userId) && atual.compartilhado !== 'S')) return res.status(404).json({ message: 'Filtro não encontrado.' });
+		if (Number(atual.usuario_id) !== Number(req.userId) && !(await ehSupervisor(req))) {
+			return res.status(403).json({ message: 'Só quem criou o filtro (ou um supervisor) pode alterá-lo. Use "Salvar como novo" para ter uma cópia sua.' });
+		}
+		const { erros, dados } = await validar(req, atual);
+		if (erros.length) return res.status(422).json({ message: erros.join('<br>'), erros });
+		await executar(`
+			UPDATE ${P()}_principal.filtro_salvo SET NOME = :nome, DEFINICAO = :definicao, COMPARTILHADO = :compartilhado, DATA_ALTERACAO = :quando
+			 WHERE ID = :id`, { ...dados, definicao: JSON.stringify(dados.definicao), quando: agora(), id: atual.id });
+		await auditoria.registrar(req, { ...LOG, registroId: atual.id, acao: 'A', antes: paraLog(atual), depois: paraLog(dados), descricao: dados.nome });
+		res.json({ message: `Filtro "${dados.nome}" atualizado.`, id: atual.id });
+	} catch (erro) {
+		console.error('Erro ao alterar filtro:', erro);
+		res.status(500).json({ message: 'Erro ao alterar o filtro. Nada foi gravado.' });
+	}
+};
+
+/** DELETE /filtro_salvo/:id — só o dono ou um supervisor. */
+module.exports.delete = async function (req, res) {
+	try {
+		const atual = await lerFiltro(Number(req.params.id) || 0);
+		if (!atual || (Number(atual.usuario_id) !== Number(req.userId) && atual.compartilhado !== 'S')) return res.status(404).json({ message: 'Filtro não encontrado.' });
+		if (Number(atual.usuario_id) !== Number(req.userId) && !(await ehSupervisor(req))) {
+			return res.status(403).json({ message: 'Só quem criou o filtro (ou um supervisor) pode excluí-lo.' });
+		}
+		await executar(`DELETE FROM ${P()}_principal.filtro_salvo WHERE ID = :id`, { id: atual.id });
+		await auditoria.registrar(req, { ...LOG, registroId: atual.id, acao: 'E', antes: paraLog(atual), descricao: atual.nome });
+		res.json({ message: `Filtro "${atual.nome}" excluído.` });
+	} catch (erro) {
+		console.error('Erro ao excluir filtro:', erro);
+		res.status(500).json({ message: 'Erro ao excluir o filtro.' });
+	}
+};
