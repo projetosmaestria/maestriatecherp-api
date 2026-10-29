@@ -3,6 +3,7 @@ var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var produto = require("../../controllers/compra/produto");
 var cadastro = require("../../controllers/compra/produto_cadastro");
+var filtros = require("../../controllers/compra/produto_filtros");
 
 /* GET produtos */
 router.get('/', verificarjwt, (req, res) => {
@@ -12,6 +13,11 @@ router.get('/', verificarjwt, (req, res) => {
 /* GET listagem da tela de cadastro (Produtos) */
 router.get('/cadastro', verificarjwt, (req, res) => {
 	cadastro.index(req, res);
+});
+
+/* GET catálogo dos filtros avançados da listagem (campos, operadores, opções e atalhos) */
+router.get('/cadastro/filtros', verificarjwt, (req, res) => {
+	filtros.catalogo(req, res);
 });
 
 /* GET produto completo para a tela de cadastro */

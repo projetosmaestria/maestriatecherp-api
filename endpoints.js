@@ -107,6 +107,7 @@ module.exports = function (app) {
     app.use('/permissoes_arvore', require('./routes/vendas/permissoes_arvore'));
     app.use('/pedido', require('./routes/vendas/pedido'));
     app.use('/pedidos_venda', require('./routes/vendas/pedidos_venda'));
+    app.use('/filtro_salvo', require('./routes/geral/filtro_salvo'));
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
     app.use('/serie', require('./routes/vendas/serie'));
     app.use('/expedicao', require('./routes/vendas/expedicao'));
