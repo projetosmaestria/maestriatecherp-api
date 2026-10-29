@@ -16,6 +16,7 @@ const ETAPAS = [
   ['Vendas e parâmetros (status, tipos de pedido, transações, caixas, grupos de usuários)', require('./dados/vendas')],
   ['Financeiro (bancos, contas, plano, títulos, conciliação, DRE)', require('./dados/financeiro')],
   ['Compras (notas de entrada, requisições e orçamentos para aprovação)', require('./dados/compras')],
+  ['Orçamentos, ordens de serviço e pedidos de venda', require('./dados/pedidos_venda')],
 ];
 
 (async () => {
