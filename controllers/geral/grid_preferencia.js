@@ -16,7 +16,7 @@ const executar = (sql, replacements) => publico.query(sql, { replacements });
 const TELAS = {
 	produtos: () => {
 		const f = require('../compra/produto_filtros');
-		return { colunas: f.COLUNAS, permitido: f.permissaoDosCampos };
+		return { colunas: f.colunasCompletas, permitido: f.permissaoDosCampos };
 	},
 };
 
@@ -29,7 +29,7 @@ async function tela(req, res) {
 		return null;
 	}
 	const t = TELAS[nome]();
-	return { nome, catalogo: t.colunas, permitido: await t.permitido(req) };
+	return { nome, catalogo: typeof t.colunas === 'function' ? await t.colunas() : t.colunas, permitido: await t.permitido(req) };
 }
 
 async function lerEscolhidas(usuario, nome) {

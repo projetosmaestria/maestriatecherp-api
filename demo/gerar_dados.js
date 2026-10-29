@@ -11,6 +11,7 @@ const u = require('./dados/util');
 const ETAPAS = [
   ['Base (empresa, colaboradores, permissões, tabelas auxiliares)', require('./dados/base')],
   ['Produtos, grades e auxiliares', require('./dados/produtos')],
+  ['Características da engenharia (valores por produto)', require('./dados/caracteristicas')],
   ['Clientes, fornecedores, regiões e redes', require('./dados/pessoas')],
   ['Veículos, motoristas e logística', require('./dados/logistica')],
   ['Vendas e parâmetros (status, tipos de pedido, transações, caixas, grupos de usuários)', require('./dados/vendas')],
