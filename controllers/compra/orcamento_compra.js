@@ -26,6 +26,7 @@ const PERMISSAO = {
 	alterar: { codigo: '027.03', nome: 'Alterar' },
 	aprovar: { codigo: '027.10', nome: 'Aprovar' },
 	reprovar: { codigo: '027.07', nome: 'Reprovar' },
+	relatorios: { codigo: '027.05', nome: 'Relatórios' },
 };
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Compra &gt; 027 - Orçamentos';
 
@@ -178,7 +179,7 @@ async function permissoesDoUsuario(req) {
 async function comprasDosProdutos(produtos) {
 	if (!produtos.length) return new Map();
 	const linhas = await consultar(`
-		SELECT m.PRODUTO AS produto, n.CODIGO AS nota_codigo, n.NUMERO_NF AS numero_nf,
+		SELECT m.PRODUTO AS produto, n.CODIGO AS nota_codigo, n.NUMERO_NF AS numero_nf, n.PEDIDO AS pedido,
 		       DATE_FORMAT(IF(n.DATA_EMISSAO > '1900-01-01', n.DATA_EMISSAO, n.DATA_SAIDA_ENTRADA), '%Y-%m-%d') AS data,
 		       n.CODIGO_CLI_FOR AS fornecedor_codigo, ${SQL_NOME_FORNECEDOR('f')} AS fornecedor_nome,
 		       m.UNIDADE AS unidade, m.QUANTIDADE AS quantidade, m.VALOR_UNITARIO AS unitario, m.VALOR_DESCONTO AS desconto, m.TOTAL AS total
@@ -193,7 +194,7 @@ async function comprasDosProdutos(produtos) {
 	for (const l of linhas) {
 		const lista = mapa.get(Number(l.produto)) || [];
 		lista.push({
-			nota_codigo: l.nota_codigo, numero_nf: String(l.numero_nf ?? ''), data: l.data, fornecedor_codigo: l.fornecedor_codigo,
+			nota_codigo: l.nota_codigo, numero_nf: String(l.numero_nf ?? ''), pedido: Number(l.pedido) || 0, data: l.data, fornecedor_codigo: l.fornecedor_codigo,
 			fornecedor_nome: l.fornecedor_nome || '', unidade: (l.unidade || '').trim(), quantidade: numero(l.quantidade),
 			unitario: arred(l.unitario, 4), desconto: arred(l.desconto), total: arred(l.total),
 		});
@@ -361,6 +362,87 @@ module.exports.read = async function (req, res) {
 };
 
 /** Lê o orçamento travado na transação; só orçamento em aberto pode ser aprovado ou reprovado. */
+const LIMITE_ANALISE = 10;
+
+/**
+ * GET /orcamentos_compra/analise?codigos=1,2 — relatório "Análise de compras" (até 10 orçamentos).
+ * Cada item compara o pedido com a última compra (notas de entrada até hoje, sem as do próprio orçamento) e mostra
+ * o giro desde 01/01 do ano corrente (no mínimo os últimos 180 dias), como no modelo do relatório.
+ */
+module.exports.analise = async function (req, res) {
+	try {
+		if (!(await helper.verificarPermissao(PERMISSAO.relatorios.codigo, req.userId))) return semPermissao(res, 'gerar relatórios de orçamentos de compra', PERMISSAO.relatorios);
+		const codigos = [...new Set(String(req.query.codigos || '').split(',').map((c) => parseInt(c, 10)).filter((c) => c > 0))];
+		if (!codigos.length) return res.status(422).json({ message: 'Informe os orçamentos da análise.' });
+		if (codigos.length > LIMITE_ANALISE) return res.status(422).json({ message: `A análise de compras aceita até ${LIMITE_ANALISE} orçamentos por vez.` });
+
+		const cabecalhos = await consultar(`
+			SELECT c.CODIGO AS codigo, c.FILIAL AS filial, c.SITUACAO AS situacao, DATE_FORMAT(c.DATA_CADASTRO, '%Y-%m-%d') AS data_cadastro,
+			       COALESCE(NULLIF(TRIM(e.RAZAO_SOCIAL), ''), NULLIF(TRIM(e.NOME_FANTASIA), ''), e.NOME_REDUZ) AS empresa,
+			       c.FORNECEDOR AS fornecedor_codigo, ${SQL_NOME_FORNECEDOR('f')} AS fornecedor_nome, TRIM(f.RAZAO_SOCIAL) AS fornecedor_razao_social,
+			       COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) AS comprador_nome, c.TOTAL_PRODUTOS AS total_produtos, c.TOTAL_GERAL AS total_geral
+			  FROM ${P()}_principal.cad_comp c
+			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = c.FILIAL
+			  LEFT JOIN ${P()}_publico.cad_forn f ON f.CODIGO = c.FORNECEDOR
+			  LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = c.COMPRADOR
+			 WHERE c.CODIGO IN (:codigos)`, { codigos });
+		const itensBrutos = await consultar(`
+			SELECT p.ORDEM AS orcamento, p.SEQUENCIA AS sequencia, p.PRODUTO AS produto_codigo, TRIM(d.DESCRICAO) AS descricao,
+			       TRIM(p.UNIDADE) AS unidade, p.QUANTIDADE AS quantidade, p.UNITARIO AS unitario, p.DESCONTO AS desconto
+			  FROM ${P()}_principal.pro_comp p
+			  LEFT JOIN ${P()}_publico.cad_prod d ON d.CODIGO = p.PRODUTO
+			 WHERE p.ORDEM IN (:codigos)
+			 ORDER BY p.ORDEM, p.SEQUENCIA`, { codigos });
+
+		const produtos = [...new Set(itensBrutos.map((i) => Number(i.produto_codigo)).filter(Boolean))];
+		const compras = await comprasDosProdutos(produtos);
+		const porCodigo = new Map(cabecalhos.map((c) => [Number(c.codigo), c]));
+		const hoje = agora().data;
+		const minimo = new Date(Date.now() - DIAS_GIRO * 86400000).toISOString().slice(0, 10);
+		const desde = `${hoje.slice(0, 4)}-01-01` < minimo ? `${hoje.slice(0, 4)}-01-01` : minimo;
+
+		// Na ordem pedida (a da grid); códigos inexistentes ficam de fora
+		const orcamentos = codigos.filter((c) => porCodigo.has(c)).map((codigo) => {
+			const orc = porCodigo.get(codigo);
+
+			const itens = itensBrutos.filter((i) => Number(i.orcamento) === codigo).map((i) => {
+				const quantidade = numero(i.quantidade);
+				const unitario = arred(i.unitario, 4);
+				const anteriores = (compras.get(Number(i.produto_codigo)) || []).filter((c) => c.pedido !== codigo);
+				const ultima = anteriores[0] || null;
+				const giro = giroDoProduto(anteriores, quantidade, hoje, desde, null, null);
+				return {
+					sequencia: i.sequencia, produto_codigo: i.produto_codigo, descricao: i.descricao || `Produto ${i.produto_codigo}`,
+					unidade: i.unidade || '', quantidade, unitario,
+					total: arred(quantidade * numero(i.unitario) - numero(i.desconto)),
+					ultima_compra: ultima ? {
+						data: ultima.data, fornecedor_codigo: ultima.fornecedor_codigo, fornecedor_nome: ultima.fornecedor_nome,
+						unitario: ultima.unitario, numero_nf: ultima.numero_nf,
+						dias: diasEntre(ultima.data, hoje),
+						variacao_preco: variacao(unitario, ultima.unitario),
+						fornecedor_diferente: Number(ultima.fornecedor_codigo) !== Number(orc.fornecedor_codigo),
+					} : null,
+					giro: {
+						compras: giro.compras, intervalo_medio: giro.intervalo_medio, dias_desde_ultima: giro.dias_desde_ultima, ritmo: giro.ritmo,
+						quantidade_media: giro.quantidade_media, variacao_quantidade: giro.variacao_quantidade, quantidades: giro.quantidades.slice(-6),
+					},
+				};
+			});
+			return {
+				...orc,
+				situacao_nome: SITUACOES[orc.situacao] || orc.situacao,
+				total_produtos: numero(orc.total_produtos), total_geral: numero(orc.total_geral),
+				periodo: { inicio: desde, fim: hoje },
+				itens,
+			};
+		});
+		res.json({ data: orcamentos, limite: LIMITE_ANALISE });
+	} catch (erro) {
+		console.error('Erro ao gerar a análise de compras:', erro);
+		res.status(500).json({ message: 'Erro ao gerar a análise de compras.' });
+	}
+};
+
 async function orcamentoEmAberto(codigo, transaction) {
 	const [orc] = await consultar(
 		`SELECT CODIGO AS codigo, SITUACAO AS situacao, DATE_FORMAT(DATA_PEDIDO, '%Y-%m-%d') AS data_pedido,
