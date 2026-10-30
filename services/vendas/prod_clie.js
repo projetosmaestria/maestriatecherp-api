@@ -22,7 +22,8 @@ module.exports.list = async function (params) {
           },
         });
       } else {
-        where = helper.buscaTexto(txt, ["prod_clie"]);
+        // Busca pela descrição, patrimônio, série ou modelo
+        where = helper.buscaTexto(txt, ["descricao", "patrimonio", "serie", "modelo"]);
       }
       //where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, id_interna: { [Op.like]: `%${params.texto}%` }, cod_externo: { [Op.like]: `%${params.texto}%` } } });
     }

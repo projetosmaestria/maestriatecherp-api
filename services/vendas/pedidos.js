@@ -44,9 +44,11 @@ async function pedidoItem(pedido) {
 		}
 	}
 
-	if(pedido.produtos != null){
+	// Lista vazia ou ausente não apaga os itens (antes um PUT com [] apagava tudo)
+	if(Array.isArray(pedido.produtos) && pedido.produtos.length){
 		
 		let item_ids = []
+		let falhou = false
 		for(let i = 0; i < pedido.produtos.length; i++){
 			pedido.produtos[i].orcamento = pedido.codigo
 
@@ -119,17 +121,21 @@ async function pedidoItem(pedido) {
 				if(item == null){
 					itemSalvo = await PedidoItem.create(pedido.produtos[i])
 				}else{
-					itemSalvo = await item.update(pedido.produtos[i])
+					// Separado e faturado são da separação e do faturamento: alterar o item não os zera
+					const { qtd_separada, qtde_separada, qtd_faturada, qtde_faturada, ...semQuantidades } = pedido.produtos[i];
+					itemSalvo = await item.update(semQuantidades)
 				}
 				if (itemSalvo && itemSalvo.codigo) {
 					item_ids.push(itemSalvo.codigo)
 				}
 			} catch (errItem) {
+				falhou = true
 				console.error(`❌ [pedidoItem] Erro ao gravar item sequencia ${pedido.produtos[i].sequencia} do orçamento ${pedido.codigo}:`, errItem);
 			}
 		}
 
-		const itens = await PedidoItem.findAll({where: {orcamento: pedido.codigo }})
+		// Com falha em algum item, não remove nada (o item com erro sumiria junto)
+		const itens = falhou ? [] : await PedidoItem.findAll({where: {orcamento: pedido.codigo }})
 		
 		for(let i = 0; i < itens.length; i++){
 			let achou = false
@@ -154,7 +160,8 @@ async function pedidoItemServico(pedido) {
 		}
 	}
 
-	if(pedido.servicos != null){
+	// Lista vazia ou ausente não apaga os serviços
+	if(Array.isArray(pedido.servicos) && pedido.servicos.length){
 		
 		let item_ids = []
 		for(let i = 0; i < pedido.servicos.length; i++){
@@ -185,14 +192,15 @@ async function pedidoItemServico(pedido) {
 			}
 
 			if(!achou){
-				PedidoItemServico.destroy({ where: {codigo: itens[i].dataValues.codigo }})
+				await PedidoItemServico.destroy({ where: {codigo: itens[i].dataValues.codigo }})
 			}
 		}
 	}
 }
 
 async function pedidoParcela(pedido){
-	if(pedido.parcelas != null){
+	// Lista vazia ou ausente não apaga as parcelas
+	if(Array.isArray(pedido.parcelas) && pedido.parcelas.length){
 		
 		let max_parcela = 0
 		for(let i = 0; i < pedido.parcelas.length; i++){
@@ -1438,8 +1446,10 @@ module.exports.imposto = async function (params) {
     };
 
     try {
+        // Sem resposta do SAX desktop em 20 s, desiste (a tela avisa para conferir os impostos)
         const response = await fetch(url, {
             method: 'POST', 
+            signal: AbortSignal.timeout(20000),
             headers: {
                 'Accept': 'application/json',
                 'Content-Type': 'application/json',

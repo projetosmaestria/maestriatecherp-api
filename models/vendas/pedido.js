@@ -438,19 +438,19 @@ const Pedido = database.define('cad_orca', {
         type: Sequelize.DECIMAL,
         allowNull: false,
         default: 0,
-        field: 'BASE_FCP',
+        field: 'BASE_ISSQN',
     },
     issqn: {
         type: Sequelize.DECIMAL,
         allowNull: false,
         default: 0,
-        field: 'BASE_FCP',
+        field: 'ISSQN',
     },
     issqn_retido: {
         type: Sequelize.DECIMAL,
         allowNull: false,
         default: 0,
-        field: 'BASE_FCP',
+        field: 'ISSQN_RETIDO',
     },
     adic_financeiro: {
         type: Sequelize.DECIMAL,

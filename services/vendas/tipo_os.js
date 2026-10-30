@@ -10,7 +10,8 @@ module.exports.list = async function(params) {
 			if(['"',',','.','+','-','*'].includes(txt.substring(txt.length-1)) && !isNaN(parseInt(txt))){
 				where.push({ [Op.and]: { codigo: helper.verificarDecodificarPk(txt.substring(0,txt.length-1)) }});
 			}else{
-				where = helper.buscaTexto(txt, ['tipo_os'])
+				// Busca pela descrição (ou pelo código, quando é número)
+				where = /^\d+$/.test(txt.trim()) ? [{ [Op.or]: [{ codigo: Number(txt) }, { descricao: { [Op.like]: `%${txt}%` } }] }] : helper.buscaTexto(txt, ['descricao'])
 			}
 			//where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(params.texto)}%` }, id_interna: { [Op.like]: `%${params.texto}%` }, cod_externo: { [Op.like]: `%${params.texto}%` } } });
 		}
