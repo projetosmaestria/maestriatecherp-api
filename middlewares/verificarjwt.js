@@ -10,25 +10,26 @@ const contexto = require('../utils/contexto_requisicao');
 module.exports = async function (req, res, next) {
     // Verifica se a API SAX está ativa
     const token_api = req.headers['token-api-sax']
-    if (!token_api) return res.status(401).json({ auth: false, message: 'Nenhum token de API enviado.' });
+    if (!token_api) return res.status(401).json({ auth: false, codigo: 'aplicacao_nao_autorizada', message: 'Nenhum token de API enviado.' });
 
     const token_api_obj = await APISaxService.token(token_api)
-    if(!token_api_obj) return res.status(401).json({ auth: false, message: 'Aplicação não autorizada' })
+    if(!token_api_obj) return res.status(401).json({ auth: false, codigo: 'aplicacao_nao_autorizada', message: 'Aplicação não autorizada' })
     req.token_api = token_api_obj.dataValues
 
 
     // JWT
     const token = req.headers['x-access-token'];
-    if (!token) return res.status(401).json({ auth: false, message: 'Nenhum token enviado.' });
+    if (!token) return res.status(401).json({ auth: false, codigo: 'sessao_expirada', message: 'Nenhum token enviado.' });
     
     jwt.verify(token, process.env.SECRET, async function (err, decoded) {
-        if (err) return res.status(500).json({ auth: false, message: 'Falha na autenticação do token.' });
+        // Token de sessão vencido ou inválido: 401 com código, para a tela pedir um novo login
+        if (err) return res.status(401).json({ auth: false, codigo: 'sessao_expirada', message: err.name === 'TokenExpiredError' ? 'Sessão expirada.' : 'Falha na autenticação do token.' });
         
         // verifica as permissões do usuário
         const userId = decoded.codigo || decoded.id;
 
         if (!userId) {
-            return res.status(401).json({ auth: false, message: 'Token inválido: falta identificação do usuário.' });
+            return res.status(401).json({ auth: false, codigo: 'sessao_expirada', message: 'Token inválido: falta identificação do usuário.' });
         }
 
         const colaborador = await Colaborador.findOne({ where: { codigo: userId }});
