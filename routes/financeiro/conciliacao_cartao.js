@@ -54,4 +54,46 @@ router.delete('/vinculo', verificarjwt, (req, res) => {
     conciliacao_cartao.desvincular(req, res);
 });
 
+/* POST Conciliar (baixar) pagamentos da prévia */
+router.post('/conciliar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Baixa os pagamentos selecionados da prévia (devem estar prontos e sem pendência), com as mesmas gravações do SAX desktop: lote em conciliacao_conciliadora, crédito do bruto em mv_conta já conciliado, contas a pagar da taxa e da antecipação baixadas e conciliadas, cartao_mvtos baixado e item_conciliacao_conciliadora. Tudo numa transação: com erro, nada é gravado. Permissão 433.87.` */
+        /* #swagger.parameters['body'] = { in: 'body', schema: { empresa: 1, data_inicial: '2026-10-01', data_final: '2026-10-30', ids: ['91400250.00'] } } */
+    conciliacao_cartao.conciliar(req, res);
+});
+
+/* GET Lotes de conciliação */
+router.get('/conciliacoes', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Conciliações de cartão da empresa (feitas na web ou no desktop), das mais recentes para as mais antigas, com quantidade e valor bruto dos itens. Permissão 433.87.` */
+        /* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', required: true, example: 1 } */
+    conciliacao_cartao.conciliacoes(req, res);
+});
+
+/* GET Itens do lote */
+router.get('/conciliacoes/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Itens (lançamentos de cartão) de uma conciliação. Permissão 433.87.` */
+    conciliacao_cartao.itensConciliacao(req, res);
+});
+
+/* POST Estornar lote */
+router.post('/conciliacoes/:id/estornar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Estorna a conciliação como o SAX desktop: apaga os lançamentos do bruto e da taxa (acertando os saldos pelo valor lançado), as contas a pagar da taxa e da antecipação, desfaz a baixa dos cartões e marca o lote como ESTORNADO. Permissões 433.88 e 158.03.` */
+    conciliacao_cartao.estornar(req, res);
+});
+
+/* GET Aviso de pagamentos prontos (menu) */
+router.get('/avisos', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Pagamentos prontos para conciliar (sem pendência) por empresa liberada para o usuário, do dia 1 do mês até hoje, calculados pela rotina agendada (07:00, 12:00 e 17:00). Sem resumo recente, dispara a consulta em segundo plano. Sem a permissão 433.87, devolve lista vazia.` */
+    conciliacao_cartao.avisos(req, res);
+});
+
 module.exports = router;

@@ -344,6 +344,23 @@ module.exports.prontidao = async function (req, res) {
                 pendencias.push({ tipo: 'cartao', conta: c.codigo, texto: `Conta ${c.codigo} - ${texto(c.nome)}: ${c.sem_produto_meio} cartão(ões) marcado(s) para integrar sem produto ou meio de captura.` });
             }
         }
+        // Títulos de cartão em aberto sem plano financeiro: o desktop (e a baixa da web) recusam conciliá-los
+        if (integrando.length) {
+            const semPlano = await db_principal.query(`
+                SELECT DISTINCT cr.DOCUMENTO AS documento
+                  FROM ${FINANCEIRO()}.cartao_mvtos cm
+                  JOIN ${FINANCEIRO()}.contas_cartoes cc ON cc.CARTAO = cm.CODIGO
+                  JOIN ${FINANCEIRO()}.ct_receb cr ON cr.CODIGO = cc.CT_RECEB
+                 WHERE cm.CONTA IN (:contas) AND cm.BAIXADO = 'N' AND IFNULL(cr.CENTRO_CUSTO, 0) = 0
+            `, { type: QueryTypes.SELECT, replacements: { contas: integrando.map((c) => c.codigo) } });
+            if (semPlano.length) {
+                const exemplos = semPlano.slice(0, 5).map((t) => texto(t.documento) || 'sem documento').join(', ');
+                pendencias.push({
+                    tipo: 'titulos',
+                    texto: `${semPlano.length} título(s) de cartão em aberto sem plano financeiro (ex.: ${exemplos}${semPlano.length > 5 ? '…' : ''}). Informe o plano nas contas a receber para poder conciliar.`,
+                });
+            }
+        }
         res.json({ pronta: pendencias.length === 0, contas_integrando: integrando.length, pendencias });
     } catch (erro) {
         console.error('Erro em integracao_conciliadora.prontidao:', erro);
