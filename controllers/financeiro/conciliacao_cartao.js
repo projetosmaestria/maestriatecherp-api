@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const conciliadora = require('../../services/financeiro/conciliadora/cliente_http');
 const localizacao = require('../../services/financeiro/conciliadora/localizacao');
 const vinculoManual = require('../../services/financeiro/conciliadora/vinculo_manual');
+const baixa = require('../../services/financeiro/conciliadora/baixa');
 const auditoria = require('../../utils/auditoria');
 
 /*
@@ -19,6 +20,11 @@ const auditoria = require('../../utils/auditoria');
  *   POST   /conciliacao_cartao/vinculo { empresa, id, movimento_cartao_id }            vincula (ou troca) o lançamento
  *   DELETE /conciliacao_cartao/vinculo?empresa=&id=                                     remove o vínculo manual
  *       (fase 3) o pagamento vem da prévia guardada; a resposta traz o item localizado de novo e o resumo.
+ *   POST   /conciliacao_cartao/conciliar { empresa, data_inicial, data_final, ids }     baixa os pagamentos (fase 4)
+ *   GET    /conciliacao_cartao/conciliacoes?empresa=                                  lotes de conciliação (histórico)
+ *   GET    /conciliacao_cartao/conciliacoes/:id                                        itens do lote
+ *   POST   /conciliacao_cartao/conciliacoes/:id/estornar                               estorna o lote (433.88 e 158.03)
+ *   GET    /conciliacao_cartao/avisos      pagamentos prontos para conciliar por empresa (aviso no menu, fase 5)
  *
  * Mesma permissão da tela do desktop (Integrações SAX > Conciliar Dados XKEY Conciliação).
  */
@@ -311,5 +317,220 @@ module.exports.desvincular = async function (req, res) {
     } catch (erro) {
         console.error('Erro em conciliacao_cartao.desvincular:', erro);
         res.status(500).json({ message: 'Erro ao remover o vínculo manual.' });
+    }
+};
+
+// ---------- Fase 4: baixa e estorno ----------
+
+// Estorno: as duas permissões que o desktop confere (Integrações SAX e Movimento de cartões > Conciliar)
+const PERMISSOES_ESTORNO = [
+    ['433.88', 'Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX', 'Estornar Dados XKEY Conciliação'],
+    ['158.03', 'Aba Financeiro &gt; Movimentação &gt; Movimento de cartões &gt; 158 - Conciliar', 'Estornar'],
+];
+const CAMINHO_BASE = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ';
+
+const LOG_LOTE = {
+    tabela: 'conciliacao_conciliadora',
+    entidade: 'Conciliação de cartões (Conciliadora)',
+    rotulos: { empresa: 'Empresa', periodo: 'Período de pagamento', pagamentos: 'Pagamentos', valor_bruto: 'Valor bruto', status: 'Situação' },
+};
+
+function limparPrevias(empresa) {
+    for (const chave of [...cache.keys()]) if (chave.startsWith(`${P()}|${empresa}|`)) cache.delete(chave);
+    // O aviso do menu passa a contar sem os pagamentos que acabaram de ser conciliados/estornados
+    if (typeof atualizarAvisoEmpresa === 'function') atualizarAvisoEmpresa(Number(empresa)).catch(() => {});
+}
+
+async function gravarLogsDesktop(req, logs) {
+    for (const [acao, historico] of logs) await auditoria.logDesktop(req, acao, historico);
+}
+
+function responderErroBaixa(res, erro, acao) {
+    if (erro instanceof baixa.ErroBaixa) return res.status(erro.status).json({ message: erro.message, ...(erro.detalhes || {}) });
+    console.error(`Erro em conciliacao_cartao.${acao}:`, erro);
+    return res.status(500).json({ message: `Erro ao ${acao === 'conciliar' ? 'conciliar os pagamentos' : 'estornar a conciliação'}. Nada foi gravado.` });
+}
+
+module.exports.conciliar = async function (req, res) {
+    try {
+        if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissao(res);
+        const empresa = Number(req.body.empresa) || 0;
+        const inicio = texto(req.body.data_inicial);
+        const fim = texto(req.body.data_final) || inicio;
+        const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(texto).filter(Boolean))];
+        if (!ids.length) return res.status(422).json({ message: 'Selecione os pagamentos a conciliar.' });
+        if (!(await empresasDoUsuario(req)).some((e) => Number(e.codigo) === empresa)) {
+            return res.status(403).json({ message: 'Esta empresa não tem a integração com a Conciliadora ativa ou não está liberada para você.' });
+        }
+        const guardado = cache.get(`${P()}|${empresa}|${inicio}|${fim}`);
+        if (!guardado) return res.status(409).json({ message: 'A prévia deste período não está mais guardada. Clique em "Consultar de novo" e confira antes de conciliar.' });
+
+        // Mesmas conferências do desktop antes de gravar: todos localizados, em aberto e com as contas configuradas
+        const porId = new Map(guardado.dados.itens.map((i) => [i.id.toLowerCase(), i]));
+        const itens = [];
+        const problemas = [];
+        for (const id of ids) {
+            const i = porId.get(id.toLowerCase());
+            if (!i) problemas.push(`${id}: não está na prévia`);
+            else if (i.grupo !== 'prontos') problemas.push(`NSU ${i.nsu || '-'} (${i.data_pagamento.split('-').reverse().join('/')}): não está pronto para conciliar`);
+            else if (i.pendencias) problemas.push(`NSU ${i.nsu || '-'} (${i.data_pagamento.split('-').reverse().join('/')}): tem pendência para a baixa`);
+            else itens.push(i);
+        }
+        if (problemas.length) return res.status(422).json({ message: `Nenhum pagamento foi conciliado. Revise: ${problemas.slice(0, 10).join('; ')}${problemas.length > 10 ? '…' : ''}`, problemas });
+
+        const r = await baixa.conciliar({
+            empresa, inicio, fim, itens, conteudoJson: JSON.stringify(guardado.dados.itens.map(soPagamento)),
+        });
+        await gravarLogsDesktop(req, r.logs);
+        const total = Math.round(itens.reduce((t, i) => t + i.valor_bruto, 0) * 100) / 100;
+        await auditoria.registrar(req, {
+            ...LOG_LOTE, registroId: r.conciliacao_id, acao: 'I', descricao: `empresa ${empresa}`,
+            depois: {
+                empresa, periodo: `${inicio.split('-').reverse().join('/')} a ${fim.split('-').reverse().join('/')}`,
+                pagamentos: itens.length, valor_bruto: total.toFixed(2), status: 'PROCESSADO',
+            },
+        });
+        limparPrevias(empresa);
+        res.json({ message: `${itens.length} pagamento(s) conciliado(s) no lote ${r.conciliacao_id}.`, conciliacao_id: r.conciliacao_id, quantidade: itens.length, valor_bruto: total });
+    } catch (erro) {
+        responderErroBaixa(res, erro, 'conciliar');
+    }
+};
+
+async function loteDaEmpresa(req, res, id) {
+    const [lote] = await consultar(`SELECT ID AS id, EMPRESA_ID AS empresa, STATUS AS status FROM ${P()}_principal.conciliacao_conciliadora WHERE ID = :id`, { id: Number(id) || 0 });
+    if (!lote) return res.status(404).json({ message: `Conciliação ${id} não encontrada.` }), null;
+    if (!(await empresasDoUsuario(req)).some((e) => Number(e.codigo) === Number(lote.empresa))) {
+        return res.status(403).json({ message: 'Esta conciliação é de uma empresa que não está liberada para você.' }), null;
+    }
+    return lote;
+}
+
+module.exports.conciliacoes = async function (req, res) {
+    try {
+        if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissao(res);
+        const empresa = Number(req.query.empresa) || 0;
+        if (!(await empresasDoUsuario(req)).some((e) => Number(e.codigo) === empresa)) {
+            return res.status(403).json({ message: 'Esta empresa não tem a integração com a Conciliadora ativa ou não está liberada para você.' });
+        }
+        const lista = await baixa.lotes(empresa, { limite: req.query.limite });
+        res.json({ data: lista.map((l) => ({ ...l, itens: Number(l.itens), valor_bruto: Number(l.valor_bruto) })) });
+    } catch (erro) {
+        console.error('Erro em conciliacao_cartao.conciliacoes:', erro);
+        res.status(500).json({ message: 'Erro ao listar as conciliações.' });
+    }
+};
+
+module.exports.itensConciliacao = async function (req, res) {
+    try {
+        if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissao(res);
+        const lote = await loteDaEmpresa(req, res, req.params.id);
+        if (!lote) return;
+        const itens = await baixa.itensDoLote(lote.id);
+        res.json({
+            data: itens.map((i) => ({
+                movimento_cartao_id: i.mov, registro: i.registro, baixado: i.baixado === 'S', valor_bruto: Number(i.valor_bruto) || 0,
+                valor_liquido: Number(i.valor_liquido) || 0, taxa: Number(i.juros) || 0, parcela: i.parcela, conta_id: i.conta_id,
+                conta: texto(i.conta), cartao: texto(i.cartao), conta_receber_id: i.conta_receber_id, documento: texto(i.documento),
+                valor_antecipacao: Number(i.valor_antecipacao) || 0,
+            })),
+        });
+    } catch (erro) {
+        console.error('Erro em conciliacao_cartao.itensConciliacao:', erro);
+        res.status(500).json({ message: 'Erro ao listar os itens da conciliação.' });
+    }
+};
+
+module.exports.estornar = async function (req, res) {
+    try {
+        for (const [codigo, caminho, funcao] of PERMISSOES_ESTORNO) {
+            if (!await helper.verificarPermissao(codigo, req.userId)) {
+                return res.status(403).json({
+                    message: `Você não tem permissão para estornar conciliações de cartão.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_BASE}${caminho} &gt; Marcar ${funcao} (${codigo})</small>`,
+                });
+            }
+        }
+        const lote = await loteDaEmpresa(req, res, req.params.id);
+        if (!lote) return;
+        const r = await baixa.estornar(lote.id);
+        await gravarLogsDesktop(req, r.logs);
+        await auditoria.registrar(req, {
+            ...LOG_LOTE, registroId: lote.id, acao: 'A', descricao: `empresa ${lote.empresa}`,
+            antes: { status: 'PROCESSADO' }, depois: { status: 'ESTORNADO' },
+        });
+        limparPrevias(lote.empresa);
+        res.json({ message: `Conciliação ${lote.id} estornada (${r.itens.length} pagamento(s)).`, itens: r.itens.length });
+    } catch (erro) {
+        responderErroBaixa(res, erro, 'estornar');
+    }
+};
+
+// ---------- Fase 5: aviso de pagamentos prontos (menu) ----------
+// A rotina agendada (services/financeiro/conciliadora/aviso_cron.js) consulta, para cada empresa com a integração
+// ativa, o mesmo período que a tela abre (do dia 1 até hoje) e guarda o resumo e a prévia (a tela abre na hora).
+// Só consulta: não concilia nem envia vendas. Sem resumo da empresa (ex.: rotina desligada), o endpoint dispara a
+// consulta em segundo plano e responde o que já tiver.
+
+const avisos = new Map();
+const emAndamento = new Set();
+const AVISO_VALIDADE_MS = 6 * 60 * 60 * 1000;
+
+function periodoPadrao() {
+    const d = new Date();
+    const p2 = (n) => String(n).padStart(2, '0');
+    const hoje = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+    return { inicio: `${hoje.slice(0, 8)}01`, fim: hoje };
+}
+
+async function atualizarAvisoEmpresa(empresa) {
+    const chaveAviso = `${P()}|${empresa}`;
+    if (emAndamento.has(chaveAviso)) return;
+    emAndamento.add(chaveAviso);
+    try {
+        const { inicio, fim } = periodoPadrao();
+        const dados = await montarPrevia(empresa, inicio, fim);
+        if (dados.erro) {
+            avisos.set(chaveAviso, { empresa, erro: dados.message, consultado_em: new Date().toISOString() });
+            return;
+        }
+        cache.set(`${P()}|${empresa}|${inicio}|${fim}`, { quando: Date.now(), dados });
+        while (cache.size > CACHE_MAXIMO) cache.delete(cache.keys().next().value);
+        const r = dados.resumo;
+        avisos.set(chaveAviso, {
+            empresa, data_inicial: inicio, data_final: fim, consultado_em: dados.consultado_em,
+            prontos: r.prontos.quantidade - r.prontos.com_pendencia, prontos_valor: r.prontos.valor_bruto,
+            com_pendencia: r.prontos.com_pendencia, atencao: r.atencao.quantidade, nao_localizados: r.nao_localizados.quantidade,
+        });
+    } catch (erro) {
+        avisos.set(chaveAviso, { empresa, erro: erro instanceof conciliadora.ErroConciliadora ? erro.message : 'falha ao consultar', consultado_em: new Date().toISOString() });
+        if (!(erro instanceof conciliadora.ErroConciliadora)) console.error('Erro no aviso da Conciliadora, empresa', empresa, erro);
+    } finally {
+        emAndamento.delete(chaveAviso);
+    }
+}
+
+/** Rotina agendada: todas as empresas com a integração ativa, uma de cada vez. */
+async function atualizarAvisos() {
+    const empresas = await consultar(`SELECT DISTINCT EMPRESA_ID AS empresa FROM ${P()}_principal.integracao_conciliadora WHERE ATIVO = 'S'`, {});
+    for (const { empresa } of empresas) await atualizarAvisoEmpresa(Number(empresa));
+    return empresas.length;
+}
+module.exports.atualizarAvisos = atualizarAvisos;
+
+module.exports.avisos = async function (req, res) {
+    try {
+        if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return res.json({ data: [], prontos: 0 });
+        const empresas = await empresasDoUsuario(req);
+        const lista = [];
+        for (const e of empresas) {
+            const aviso = avisos.get(`${P()}|${e.codigo}`);
+            const vencido = !aviso || Date.now() - new Date(aviso.consultado_em).getTime() > AVISO_VALIDADE_MS || aviso.data_final !== periodoPadrao().fim;
+            if (vencido) atualizarAvisoEmpresa(Number(e.codigo)).catch(() => {});
+            if (aviso) lista.push({ ...aviso, nome: texto(e.nome_fantasia) || texto(e.razao_social) });
+        }
+        res.json({ data: lista, prontos: lista.reduce((t, a) => t + (a.prontos || 0), 0), atualizando: emAndamento.size > 0 });
+    } catch (erro) {
+        console.error('Erro em conciliacao_cartao.avisos:', erro);
+        res.status(500).json({ message: 'Erro ao consultar os avisos da Conciliadora.' });
     }
 };

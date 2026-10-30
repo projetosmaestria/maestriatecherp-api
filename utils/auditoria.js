@@ -143,4 +143,21 @@ async function registrar(req, { tabela, entidade, registroId, acao, antes = null
     }
 }
 
-module.exports = { registrar, diferencas };
+/**
+ * Linha avulsa na tabela `log` do desktop, com o texto no formato do próprio desktop (ex.: as baixas da
+ * conciliação de cartões gravam as mesmas mensagens que o SAX desktop grava).
+ */
+async function logDesktop(req, acao, historico) {
+    try {
+        const { data, hora } = agora();
+        await LogSistema.create({
+            apelido: await apelidoDoUsuario(req),
+            computador: `${req.origemAuditoria || 'SAXWEB'} ${ipDaRequisicao(req)}`.slice(0, 30),
+            data, hora, acao, historico,
+        });
+    } catch (erro) {
+        console.error('Auditoria: não foi possível gravar o log do desktop', erro.message || erro);
+    }
+}
+
+module.exports = { registrar, diferencas, logDesktop };
