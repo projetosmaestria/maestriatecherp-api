@@ -142,6 +142,7 @@ async function gerar() {
 // entrada por fornecedor e mês com cerca do que foi vendido, para a evolução do estoque não só cair
 const FORNECEDORES_PADRAO = [1, 2, 3, 4, 5, 6, 7, 11, 14];
 const REPOSICAO = 'demo:reposicao';
+const FORMAS_PAGAMENTO = [2, 3, 4, 6, 1, 3, 4, 5];
 async function reposicao(T, inicio, hoje) {
   await u.sql(`UPDATE ${T('publico', 'cad_prod')} p
       LEFT JOIN ${T('publico', 'cad_pmar')} m ON m.CODIGO = p.MARCA
@@ -152,6 +153,11 @@ async function reposicao(T, inicio, hoje) {
     await u.sql(`UPDATE ${T('publico', 'cad_prod')} SET ULT_FORNECEDOR = ? WHERE CODIGO = ?`, [FORNECEDORES_PADRAO[produto % FORNECEDORES_PADRAO.length], produto]);
   }
 
+  const pedidosAntigos = (await u.sql(`SELECT CODIGO FROM ${T('principal', 'cad_comp')} WHERE IDENTIFICACAO_INTERNA = ?`, [REPOSICAO])).map((l) => l.CODIGO);
+  if (pedidosAntigos.length) {
+    await u.sql(`DELETE FROM ${T('principal', 'pro_comp')} WHERE ORDEM IN (?)`, [pedidosAntigos]);
+    await u.sql(`DELETE FROM ${T('principal', 'cad_comp')} WHERE CODIGO IN (?)`, [pedidosAntigos]);
+  }
   const antigas = (await u.sql(`SELECT CODIGO FROM ${T('principal', 'cad_nf')} WHERE OBSERVACOES = ?`, [REPOSICAO])).map((l) => l.CODIGO);
   if (antigas.length) {
     await u.sql(`DELETE FROM ${T('principal', 'mvto_produtos')} WHERE TIPO = 'F' AND CHAVE_MVTO IN (?)`, [antigas]);
@@ -183,6 +189,18 @@ async function reposicao(T, inicio, hoje) {
         CODIGO_CLI_FOR = ?, DATA_EMISSAO = ?, DATA_SAIDA_ENTRADA = ?, DATA_CADASTRO = ?, SITUACAO_NFE = 'N',
         TOTAL_PRODUTOS = ?, TOTAL_NF = ?, VAL_PROD_MANIP = ?, VEND1 = 3, OBSERVACOES = ?`,
       [transacao.FILIAL, numero++, transacao.CODIGO, Number(fornecedor) || 1, data, data, data, total, total, total, REPOSICAO]);
+    // Pedido de compra que originou a reposição: feito alguns dias antes, finalizado (ou baixado) no recebimento
+    const pedido = dataIso(Date.parse(`${data}T12:00:00`) - entre(3, 12) * 86400000);
+    const forma = FORMAS_PAGAMENTO[(Number(fornecedor) + Number(mes.slice(5, 7))) % FORMAS_PAGAMENTO.length];
+    const situacao = sorteio() < 0.12 ? 'BM' : 'FI';
+    const pc = await u.sql(`INSERT INTO ${T('principal', 'cad_comp')} SET FILIAL = ?, FORNECEDOR = ?, FORMA_PAGAMENTO = ?, QTDE_PGTO = 1, PRIMEIRO_PGTO = 30,
+        INTERVALO_PGTO = 30, TOTAL_PRODUTOS = ?, TOTAL_GERAL = ?, DATA_CADASTRO = ?, DATA_PEDIDO = ?, DATA_RECEB = ?, COMPRADOR = ?,
+        SITUACAO = ?, OBSERVACOES = '', OBSERVACOES2 = '', IDENTIFICACAO_INTERNA = ?`,
+      [transacao.FILIAL, Number(fornecedor) || 1, forma, total, total, pedido, pedido, data, sorteio() < 0.7 ? 3 : 1, situacao, REPOSICAO]);
+    await u.inserir('principal', 'pro_comp', linhas.map((l, n) => ({
+      ORDEM: pc.insertId, SEQUENCIA: n + 1, PRODUTO: l.produto, UNIDADE: 'UND', QUANTIDADE: l.quantidade, QTDE_MOV: l.quantidade,
+      UNITARIO: l.unitario, DESCONTO: 0, APROVADO: 'A',
+    })));
     await u.inserir('principal', 'mvto_produtos', linhas.map((l, n) => ({
       CHAVE_MVTO: r.insertId, ITEM: n + 1, TIPO: 'F', ENT_SAI: 'E', PRODUTO: l.produto, UNIDADE: 'UN', CFOP: '1.102',
       QUANTIDADE: l.quantidade, VALOR_UNITARIO: l.unitario, TOTAL: l.total, CUSTO_MEDIO: custo(l.produto),
