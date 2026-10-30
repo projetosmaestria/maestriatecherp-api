@@ -19,6 +19,7 @@ const ETAPAS = [
   ['Compras (notas de entrada, requisições e orçamentos para aprovação)', require('./dados/compras')],
   ['Orçamentos, ordens de serviço e pedidos de venda', require('./dados/pedidos_venda')],
   ['Origem dos clientes no CRM (mídias, campanhas e eventos)', require('./dados/crm_origem')],
+  ['Conciliadora (integração da empresa, contas de taxa e cartões)', require('./dados/conciliadora')],
 ];
 
 (async () => {

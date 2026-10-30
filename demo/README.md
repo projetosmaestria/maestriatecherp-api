@@ -25,7 +25,7 @@ Passo a passo, se preferir:
    (`mysqldump --no-data --routines --triggers`, trocando `engepad_` por `demo_` no DDL, sem `DEFINER`
    e sem `AUTO_INCREMENT`) e, no fim, chama `demo/copiar_catalogos.sh`. É idempotente e pode ser rodado
    sempre que a estrutura de `engepad` mudar (tabela nova, coluna nova, catálogo de permissões novo).
-2. `demo/subir.sh` — (re)inicia a API demo na porta 3030 e recria o container `saxweb-demo` na porta 8095.
+2. `demo/subir.sh` — (re)inicia a API demo na porta 3030 (com a Conciliadora simulada na 3099) e recria o container `saxweb-demo` na porta 8095.
    Precisa ser rodado **depois** de `criar_bancos.sh` (as conexões da API apontam para os bancos apagados).
 3. `node demo/gerar_dados.js` — grava os dados fictícios. Recusa rodar se os bancos já tiverem dados.
 
@@ -128,6 +128,16 @@ títulos em aberto. `demo/extrato_exemplo.ofx` (Banco do Brasil, agência 3456-7
 movimento 4) é gerado junto e é coerente com esses dados: importado na tela, 8 transações casam com
 lançamentos/títulos e 3 ficam sem par (tarifas e rendimento), para mostrar os dois casos.
 
+**Conciliadora (cartões)** (`demo/dados/conciliadora.js`, pela API, com histórico): integração da empresa 1
+ativa (URL real, token e senha fictícios, ID 4321, estabelecimento "Loja Centro", margem alterada de 0,05 para
+0,10), fornecedor "Paga Fácil Adquirente", contas de taxa e antecipação no Banco do Brasil (conta 4, completa)
+e no Sicredi (conta 5, **sem plano de antecipação**), e 6 cartões — um deles (Maestro débito, Sicredi) marcado
+para integrar **sem meio de captura**, para o quadro "O que falta configurar" mostrar pendências. A API demo
+chama o simulador `demo/conciliadora_simulada.js` (porta 3099, subido por `subir.sh`, variável
+`CONCILIADORA_URL_SIMULADA`) no lugar da Conciliadora: ele aceita só o token fictício e responde meios de
+captura, produtos e a contagem de pagamentos (186 nos últimos 7 dias). Sozinho:
+`node demo/dados/conciliadora.js --limpar`.
+
 ## O que foi copiado de engepad (só catálogos)
 
 `demo/copiar_catalogos.sh` copia apenas tabelas públicas ou técnicas, sem dados de empresa ou pessoa:
@@ -192,6 +202,7 @@ nas 30 telas (só coincidências genéricas: nomes de bancos do catálogo, de es
 | `criar_bancos.sh` | estrutura dos `demo_*` a partir dos `engepad_*` + catálogos |
 | `copiar_catalogos.sh` | cópia dos catálogos públicos/técnicos |
 | `subir.sh` | sobe a API 3030 e o container `saxweb-demo` (8095) |
+| `conciliadora_simulada.js` | simulador da API da Conciliadora (porta 3099), usado pela API demo |
 | `sessao.sh`, `sessao.php`, `token.js` | sessão logada no front e JWT dos colaboradores fictícios |
 | `sem-cron.js` | desliga as rotinas agendadas na API demo |
 | `gerar_dados.js`, `dados/*.js` | gerador dos dados fictícios |

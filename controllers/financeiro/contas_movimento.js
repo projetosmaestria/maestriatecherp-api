@@ -29,6 +29,9 @@ const LOG = {
         tipo_conta: "Tipo de conta", id_interna: "ID interna", ativa: "Situação", impressora: "Impressora",
         sexto_oitavo: "Espaçamento 1/6 ou 1/8", condensado: "Condensado", negrito: "Negrito",
         open_finance: "Open Finance", openfinance_id: "ID Open Finance",
+        fornecedor_conciliadora_id: "Fornecedor da taxa (Conciliadora)", plano_financeiro_conciliadora_id: "Plano financeiro da taxa (Conciliadora)",
+        centro_custo_conciliadora_id: "Centro de custo da taxa (Conciliadora)", tipo_pagamento_conciliadora_id: "Tipo de pagamento da taxa (Conciliadora)",
+        plano_antecipacao_conciliadora_id: "Plano financeiro da antecipação (Conciliadora)", centro_antecipacao_conciliadora_id: "Centro de custo da antecipação (Conciliadora)",
     },
     // Saldos são recalculados pelos movimentos; o hash é técnico
     ignorar: ["saldo_sistema", "saldo_conciliado", "openfinance_hash"],
@@ -87,7 +90,97 @@ async function montarDados(corpo, atual) {
         problemas.push(`Banco ${dados.banco} não encontrado`);
     }
 
-    return { dados, problemas };
+    const conciliadora = await montarConciliadora(b, problemas);
+
+    return { dados, conciliadora, problemas };
+}
+
+// Conciliadora: contas da baixa dos cartões (taxa e antecipação). O desktop grava 0 para "sem vínculo".
+// Lidos e gravados por SQL (não estão no model): bases com o SAX desktop antigo não têm essas colunas.
+const CONCILIADORA = {
+    fornecedor_conciliadora_id: { coluna: "FORNECEDOR_CONCILIADORA_ID", rotulo: "Fornecedor da taxa", tabela: () => `${process.env.DB_PREFIX}_publico.cad_forn`, nome: "COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), RAZAO_SOCIAL)" },
+    plano_financeiro_conciliadora_id: { coluna: "PLANO_FINANCEIR_CONCILIADORA_ID", rotulo: "Plano financeiro da taxa", tabela: () => `${process.env.DB_PREFIX}_principal.plano_financeiro`, nome: "NOME" },
+    centro_custo_conciliadora_id: { coluna: "CENTRO_CUSTO_CONCILIADORA_ID", rotulo: "Centro de custo da taxa", tabela: () => `${process.env.DB_PREFIX}_principal.centro_custo`, nome: "NOME" },
+    tipo_pagamento_conciliadora_id: { coluna: "TIPO_PAGAMENTO_CONCILIADORA_ID", rotulo: "Tipo de pagamento da taxa", tabela: () => `${process.env.DB_PREFIX}_financeiro.tip_rece`, nome: "NOME" },
+    plano_antecipacao_conciliadora_id: { coluna: "PLANO_ANTECIPA_CONCILIADORA_ID", rotulo: "Plano financeiro da antecipação", tabela: () => `${process.env.DB_PREFIX}_principal.plano_financeiro`, nome: "NOME" },
+    centro_antecipacao_conciliadora_id: { coluna: "CENTRO_ANTECIPA_CONCILIADORA_ID", rotulo: "Centro de custo da antecipação", tabela: () => `${process.env.DB_PREFIX}_principal.centro_custo`, nome: "NOME" },
+};
+
+async function nomeVinculado(campo, codigo) {
+    const [linha] = await contasMovimento.sequelize.query(
+        `SELECT ${CONCILIADORA[campo].nome} AS nome FROM ${CONCILIADORA[campo].tabela()} WHERE CODIGO = :codigo LIMIT 1`,
+        { type: Sequelize.QueryTypes.SELECT, replacements: { codigo } });
+    return linha ? String(linha.nome ?? "").trim() : null;
+}
+
+const colunasCache = {};
+/** Colunas existentes da tabela do banco financeiro (as da Conciliadora faltam em bases antigas). */
+async function colunasDe(tabela) {
+    if (!colunasCache[tabela]) {
+        const linhas = await contasMovimento.sequelize.query(
+            "SELECT COLUMN_NAME AS nome FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = :tabela",
+            { type: Sequelize.QueryTypes.SELECT, replacements: { banco: `${process.env.DB_PREFIX}_financeiro`, tabela } });
+        colunasCache[tabela] = new Set(linhas.map((l) => l.nome.toUpperCase()));
+    }
+    return colunasCache[tabela];
+}
+const temConciliadoraNaConta = async () => (await colunasDe("ct_mvto")).has("PLANO_ANTECIPA_CONCILIADORA_ID");
+const SEM_COLUNAS = "Esta base ainda não tem os campos da Conciliadora (atualize o SAX desktop)";
+
+/** Vínculos da Conciliadora gravados na conta ({} se a base não tem as colunas). */
+async function lerConciliadora(codigo) {
+    if (!(await temConciliadoraNaConta())) return {};
+    const [linha] = await contasMovimento.sequelize.query(
+        `SELECT ${Object.entries(CONCILIADORA).map(([campo, d]) => `IFNULL(${d.coluna}, 0) AS ${campo}`).join(", ")}
+           FROM ${process.env.DB_PREFIX}_financeiro.ct_mvto WHERE CODIGO = :codigo`,
+        { type: Sequelize.QueryTypes.SELECT, replacements: { codigo } });
+    return linha ? Object.fromEntries(Object.entries(linha).map(([k, v]) => [k, Number(v) || 0])) : {};
+}
+
+async function gravarConciliadora(codigo, valores) {
+    const campos = Object.keys(valores);
+    if (!campos.length) return;
+    await contasMovimento.sequelize.query(
+        `UPDATE ${process.env.DB_PREFIX}_financeiro.ct_mvto SET ${campos.map((c) => `${CONCILIADORA[c].coluna} = :${c}`).join(", ")} WHERE CODIGO = :codigo`,
+        { replacements: { ...valores, codigo } });
+}
+
+// Só os campos enviados são gravados (o desktop e outras telas não mandam esses campos)
+async function montarConciliadora(corpo, problemas) {
+    const dados = {};
+    const enviados = Object.keys(CONCILIADORA).filter((c) => corpo[c] !== undefined);
+    if (!enviados.length) return dados;
+    if (!(await temConciliadoraNaConta())) {
+        if (enviados.some((c) => !["", "0", "null"].includes(String(corpo[c] ?? "").trim()))) problemas.push(SEM_COLUNAS);
+        return dados;
+    }
+    for (const campo of enviados) {
+        const def = CONCILIADORA[campo];
+        const texto = String(corpo[campo] ?? "").trim();
+        if (texto === "" || texto === "0") {
+            dados[campo] = 0;
+        } else if (!/^\d+$/.test(texto)) {
+            problemas.push(`${def.rotulo}: código inválido`);
+        } else if ((await nomeVinculado(campo, Number(texto))) === null) {
+            problemas.push(`${def.rotulo} ${texto} não encontrado`);
+        } else {
+            dados[campo] = Number(texto);
+        }
+    }
+    return dados;
+}
+
+/** "código - nome" dos vínculos da Conciliadora, no formato que a tela usa. */
+async function descricoesConciliadora(conta) {
+    const descricoes = {};
+    for (const campo of Object.keys(CONCILIADORA)) {
+        const codigo = Number(conta[campo]) || 0;
+        if (codigo > 0) {
+            const nome = await nomeVinculado(campo, codigo);
+            descricoes[campo] = `${codigo} - ${nome === null ? "(não encontrado)" : nome || "(sem nome)"}`;
+        }
+    }
+    return descricoes;
 }
 
 const camposInvalidos = (res, problemas) =>
@@ -420,6 +513,8 @@ module.exports.read = async function (req, res) {
             banco = await Banco.findOne({ where: { codigo: conta.banco }});
         }
 
+        const conciliadoraDaConta = await lerConciliadora(conta.codigo);
+
         // Calcula saldo atual
         const saldoAtual = saldoAnterior + totalEntradas - totalSaidas;
 
@@ -427,6 +522,8 @@ module.exports.read = async function (req, res) {
             ...conta.toJSON(),
             filial: filial ? filial.toJSON() : null,
             banco: banco ? banco.toJSON() : null,
+            ...conciliadoraDaConta,
+            conciliadora_descricoes: await descricoesConciliadora(conciliadoraDaConta),
             movimentos: {
                 entradas: totalEntradas,
                 saidas: totalSaidas,
@@ -446,10 +543,11 @@ module.exports.create = async function (req, res) {
     if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, "cadastrar contas movimento", "Novo (122.02)");
 
     try {
-        const { dados, problemas } = await montarDados(req.body, null);
+        const { dados, conciliadora, problemas } = await montarDados(req.body, null);
         if (problemas.length) return camposInvalidos(res, problemas);
         const contas_movimento = await contasMovimento.create(dados);
-        await auditoria.registrar(req, { ...LOG, registroId: contas_movimento.get("codigo"), acao: "I", depois: paraLog(contas_movimento), descricao: contas_movimento.nome });
+        await gravarConciliadora(contas_movimento.get("codigo"), conciliadora);
+        await auditoria.registrar(req, { ...LOG, registroId: contas_movimento.get("codigo"), acao: "I", depois: { ...paraLog(contas_movimento), ...Object.fromEntries(Object.entries(conciliadora).map(([k, x]) => [k, x || ""])) }, descricao: contas_movimento.nome });
         res.json(contas_movimento);
     } catch (erro) {
         console.log(erro);
@@ -469,12 +567,17 @@ module.exports.update = async function (req, res) {
             return res.status(404).send({ message: `Contas Movimento ${id} não encontrado.` });
         }
 
-        const { dados, problemas } = await montarDados(req.body, foundItem.get({ plain: true }));
+        const { dados, conciliadora, problemas } = await montarDados(req.body, foundItem.get({ plain: true }));
         if (problemas.length) return camposInvalidos(res, problemas);
 
-        const antes = paraLog(foundItem);
+        const conciliadoraAntes = await lerConciliadora(foundItem.get("codigo"));
+        // No log, 0 ("sem vínculo" do desktop) aparece vazio
+        const semZero = (v) => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x || ""]));
+        const antes = { ...paraLog(foundItem), ...semZero(conciliadoraAntes) };
         await foundItem.update(dados);
-        await auditoria.registrar(req, { ...LOG, registroId: foundItem.get("codigo"), acao: "A", antes, depois: paraLog(foundItem), descricao: foundItem.nome });
+        await gravarConciliadora(foundItem.get("codigo"), conciliadora);
+        const depois = { ...paraLog(foundItem), ...semZero({ ...conciliadoraAntes, ...conciliadora }) };
+        await auditoria.registrar(req, { ...LOG, registroId: foundItem.get("codigo"), acao: "A", antes, depois, descricao: foundItem.nome });
         res.send({ message: `Contas Movimento ${id} atualizado.` });
     } catch (err) {
         console.log(err);
@@ -824,5 +927,97 @@ module.exports.confirmarOpenFinance = async function (req, res) {
             message: "Erro interno no servidor ao confirmar o Open Finance",
             error: error.message
         });
+    }
+};
+// Cartões da conta (ct_cartao) com os dados da Conciliadora: integrar, produto e meio de captura.
+// Por SQL (não estão no model de cartões): bases com o SAX desktop antigo não têm essas colunas.
+const LOG_CARTAO = {
+    tabela: "ct_cartao",
+    entidade: "Cartão da conta movimento",
+    rotulos: { integrar_conciliadora: "Integrar com a Conciliadora", produto_conciliadora_id: "Produto (Conciliadora)", meio_captura_conciliadora_id: "Meio de captura (Conciliadora)" },
+};
+const temConciliadoraNoCartao = async () => (await colunasDe("ct_cartao")).has("MEIO_CAPTURA_CONCILIADORA_ID");
+const dadosCartao = (c) => ({
+    integrar_conciliadora: c.integrar_conciliadora === "S" ? "S" : "N",
+    produto_conciliadora_id: String(c.produto_conciliadora_id ?? "").trim(),
+    meio_captura_conciliadora_id: String(c.meio_captura_conciliadora_id ?? "").trim(),
+});
+
+async function cartoesDaConta(conta) {
+    const comConciliadora = await temConciliadoraNoCartao();
+    const linhas = await contasMovimento.sequelize.query(`
+        SELECT CODIGO AS codigo, CONTA AS conta, CARTAO AS cartao, TRIM(NOME) AS nome, TIPO_CAR AS tipo_car, TIPO_FIN AS tipo_fin,
+               IFNULL(ATIVO, 'S') AS ativo, JUROS AS juros
+               ${comConciliadora ? `, INTEGRAR_CONCILIADORA AS integrar_conciliadora, PRODUTO_CONCILIADORA_ID AS produto_conciliadora_id,
+               MEIO_CAPTURA_CONCILIADORA_ID AS meio_captura_conciliadora_id` : ""}
+          FROM ${process.env.DB_PREFIX}_financeiro.ct_cartao
+         WHERE CONTA = :conta
+         ORDER BY NOME`, { type: Sequelize.QueryTypes.SELECT, replacements: { conta } });
+    return { comConciliadora, cartoes: linhas.map((c) => ({ ...c, ...dadosCartao(c) })) };
+}
+
+// GET /contas_movimento/:id/cartoes
+module.exports.cartoes = async function (req, res) {
+    try {
+        const { comConciliadora, cartoes } = await cartoesDaConta(helper.verificarDecodificarPk(req.params.id));
+        res.json({ total: cartoes.length, conciliadora_disponivel: comConciliadora, data: cartoes });
+    } catch (erro) {
+        console.error("Erro ao buscar os cartões da conta movimento:", erro);
+        res.status(500).json({ message: "Erro ao buscar os cartões da conta movimento." });
+    }
+};
+
+// PUT /contas_movimento/:id/cartoes { cartoes: [{ codigo, integrar_conciliadora, produto_conciliadora_id, meio_captura_conciliadora_id }] }
+module.exports.salvarCartoes = async function (req, res) {
+    if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, "alterar contas movimento", "Alterar (122.03)");
+    try {
+        const conta = helper.verificarDecodificarPk(req.params.id);
+        const lista = Array.isArray((req.body || {}).cartoes) ? req.body.cartoes : [];
+        const { comConciliadora, cartoes } = await cartoesDaConta(conta);
+        if (!comConciliadora) return camposInvalidos(res, [SEM_COLUNAS]);
+        const porCodigo = new Map(cartoes.map((c) => [String(c.codigo), c]));
+
+        const problemas = [];
+        const mudancas = [];
+        for (const item of lista) {
+            const cartao = porCodigo.get(String(item.codigo));
+            if (!cartao) {
+                problemas.push(`Cartão ${item.codigo} não pertence a esta conta`);
+                continue;
+            }
+            const novo = dadosCartao(item);
+            const nome = `${cartao.cartao} - ${cartao.nome}`;
+            for (const campo of ["produto_conciliadora_id", "meio_captura_conciliadora_id"]) {
+                if (novo[campo].length > 10 || /[^\w.-]/.test(novo[campo])) problemas.push(`Cartão ${nome}: ${LOG_CARTAO.rotulos[campo]} inválido`);
+            }
+            if (novo.integrar_conciliadora === "S" && (!novo.produto_conciliadora_id || !novo.meio_captura_conciliadora_id)) {
+                problemas.push(`Cartão ${nome}: para integrar, escolha o produto e o meio de captura da Conciliadora`);
+            }
+            const antes = dadosCartao(cartao);
+            if (Object.keys(novo).some((k) => novo[k] !== antes[k])) mudancas.push({ cartao, antes, novo, nome });
+        }
+        if (problemas.length) return camposInvalidos(res, problemas);
+
+        await contasMovimento.sequelize.transaction(async (transaction) => {
+            for (const m of mudancas) {
+                await contasMovimento.sequelize.query(`
+                    UPDATE ${process.env.DB_PREFIX}_financeiro.ct_cartao
+                       SET INTEGRAR_CONCILIADORA = :integrar, PRODUTO_CONCILIADORA_ID = :produto, MEIO_CAPTURA_CONCILIADORA_ID = :meio
+                     WHERE CODIGO = :codigo AND CONTA = :conta`, {
+                    transaction,
+                    replacements: {
+                        integrar: m.novo.integrar_conciliadora, produto: m.novo.produto_conciliadora_id || null,
+                        meio: m.novo.meio_captura_conciliadora_id || null, codigo: m.cartao.codigo, conta,
+                    },
+                });
+            }
+        });
+        for (const m of mudancas) {
+            await auditoria.registrar(req, { ...LOG_CARTAO, registroId: m.cartao.codigo, acao: "A", antes: m.antes, depois: m.novo, descricao: `${m.nome} (conta ${conta})` });
+        }
+        res.json({ message: mudancas.length ? `${mudancas.length} cartão(ões) atualizado(s).` : "Nenhuma alteração nos cartões.", alterados: mudancas.length });
+    } catch (erro) {
+        console.error("Erro ao salvar os cartões da conta movimento:", erro);
+        res.status(500).json({ message: "Erro ao salvar os cartões da conta movimento." });
     }
 };
