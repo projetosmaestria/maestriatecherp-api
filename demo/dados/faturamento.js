@@ -135,6 +135,7 @@ async function gerar() {
         WHERE PRODUTO = ? AND TIPO <> 'F'`, [custo(produto), Math.round(custo(produto) * 1.04 * 100) / 100, produto]);
   }
   await reposicao(T, inicio, hoje);
+  await fluxoFinanceiro(T, inicio, hoje);
   return notas;
 }
 
@@ -180,7 +181,7 @@ async function reposicao(T, inicio, hoje) {
     const data = `${mes}-${String(entre(3, 25)).padStart(2, '0')}`;
     if (data > dataIso(hoje)) continue;
     const linhas = itens.map((v) => {
-      const quantidade = Math.max(1, Math.round(Number(v.qtd) * (0.8 + sorteio() * 0.45)));
+      const quantidade = Math.max(1, Math.round(Number(v.qtd) * (0.7 + sorteio() * 0.3)));
       const unitario = custo(v.produto);
       return { produto: v.produto, quantidade, unitario, total: Math.round(quantidade * unitario * 100) / 100 };
     });
@@ -214,4 +215,95 @@ module.exports = { gerar };
 if (require.main === module) {
   require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
   gerar().then((qtd) => console.log(`faturamento: ${qtd} notas de venda geradas`)).then(() => u.fechar()).catch((e) => { console.error(e); process.exit(1); });
+}
+
+// Fluxo financeiro do ano (para o Fluxo de caixa realizado): saldo de abertura, recebimento das notas de venda,
+// pagamento dos pedidos de reposição e despesas fixas do mês, com o lançamento conciliado na conta e o vínculo
+const FLUXO = '[demo:fluxo]';
+const DESPESAS_FIXAS = [
+  ['03.02.001', 'Aluguel da loja', 5, 3800, 22], ['03.01.001', 'Folha de pagamento', 5, 12400, 21], ['03.01.002', 'INSS e FGTS', 20, 3950, 21],
+  ['03.02.002', 'Energia elétrica', 12, 920, 22], ['03.02.003', 'Telefone e internet', 15, 289.9, 23], ['03.02.004', 'Honorários contábeis', 10, 1250, 21],
+  ['04.01.001', 'Simples Nacional', 20, 7200, 21], ['03.04.001', 'Propaganda e marketing', 25, 650, 25],
+];
+async function fluxoFinanceiro(T, inicio, hoje) {
+  // Limpa a geração anterior
+  const lancs = (await u.sql(`SELECT CODIGO FROM ${T('financeiro', 'mv_conta')} WHERE HISTORICO LIKE ?`, [`%${FLUXO}%`])).map((l) => l.CODIGO);
+  if (lancs.length) {
+    await u.sql(`DELETE FROM ${T('financeiro', 'contas_mvtos')} WHERE MVTO_CONTA IN (?)`, [lancs]);
+    await u.sql(`DELETE FROM ${T('financeiro', 'mv_conta')} WHERE CODIGO IN (?)`, [lancs]);
+  }
+  await u.sql(`DELETE FROM ${T('financeiro', 'ct_receb')} WHERE HISTORICO LIKE ?`, [`%${FLUXO}%`]);
+  await u.sql(`DELETE FROM ${T('financeiro', 'ct_pagar')} WHERE HISTORICO LIKE ?`, [`%${FLUXO}%`]);
+
+  const planos = new Map((await u.sql(`SELECT CODIGO, COD_CONTABIL FROM ${T('principal', 'plano_financeiro')}`)).map((p) => [p.COD_CONTABIL, p.CODIGO]));
+  const [bb] = await u.sql(`SELECT CODIGO FROM ${T('financeiro', 'ct_mvto')} WHERE NOME LIKE 'Banco do Brasil%' LIMIT 1`);
+  const [sicredi] = await u.sql(`SELECT CODIGO FROM ${T('financeiro', 'ct_mvto')} WHERE NOME LIKE 'Sicredi%' LIMIT 1`);
+  if (!bb) return;
+  const BB = bb.CODIGO;
+  const SIC = sicredi ? sicredi.CODIGO : BB;
+  const ate = dataIso(hoje);
+  const receber = []; const pagar = []; const lanc = []; const vinculos = [];
+  const novoLanc = (l) => { lanc.push({ CONCILIADO: 'S', LANCAMENTO_DIRETO: 'N', ID_PROJETO: 0, ID_ATIVIDADE: 0, LIG_ID_CENTROCUSTO: 1, DEPART: 0, ...l }); return lanc.length; };
+  const somaDias = (d, n) => dataIso(Date.parse(`${d}T12:00:00`) + n * 86400000);
+  const r2 = (v) => Math.round(v * 100) / 100;
+
+  // Saldo de abertura (antes do período)
+  const abertura = somaDias(dataIso(inicio), -1);
+  novoLanc({ CONTA: BB, DATA_MVTO: abertura, CREDITO_DEBITO: 'C', VALOR: 185000, HISTORICO: `Saldo de abertura ${FLUXO}`, CENTRO_CUSTO: planos.get('05.01'), LANCAMENTO_DIRETO: 'S', DATA_CONCILIACAO: abertura, COMPETENCIA: abertura.slice(0, 7) });
+  novoLanc({ CONTA: SIC, DATA_MVTO: abertura, CREDITO_DEBITO: 'C', VALOR: 62000, HISTORICO: `Saldo de abertura ${FLUXO}`, CENTRO_CUSTO: planos.get('05.01'), LANCAMENTO_DIRETO: 'S', DATA_CONCILIACAO: abertura, COMPETENCIA: abertura.slice(0, 7) });
+
+  // Recebimento das notas de venda (NFC-e à vista; NF-e para 28 dias, pago com alguns dias de diferença)
+  const notas = await u.sql(`SELECT CODIGO, CODIGO_CLI_FOR, DATA_EMISSAO, TOTAL_NF, SERIE, VEND1, NUMERO_NF FROM ${T('principal', 'cad_nf')} WHERE OBSERVACOES = ? AND CANCELADA <> 'S'`, [MARCA]);
+  for (const nf of notas) {
+    const emissao = String(nf.DATA_EMISSAO).slice(0, 10);
+    const venc = Number(nf.SERIE) === 2 ? emissao : somaDias(emissao, 28);
+    const pagamento = Number(nf.SERIE) === 2 ? emissao : somaDias(venc, entre(-3, 6));
+    const pago = pagamento <= ate && sorteio() < 0.96;
+    const plano = planos.get(Number(nf.SERIE) === 2 ? '01.01.001' : (Number(nf.CODIGO_CLI_FOR) % 4 === 0 ? '01.01.002' : '01.01.001'));
+    receber.push({ FILIAL: 1, DOCUMENTO: `${nf.NUMERO_NF}-1`, CLIENTE: nf.CODIGO_CLI_FOR, VALOR: nf.TOTAL_NF, VENCIMENTO: venc, HISTORICO: `Venda NF ${nf.NUMERO_NF} ${FLUXO}`,
+      CENTRO_CUSTO: plano, DEPART: 1, VALOR_PAGO: pago ? nf.TOTAL_NF : 0, DATA_PGTO: pago ? pagamento : '0000-00-00', TIPO_RECEBIMENTO: 2, VENDEDOR: nf.VEND1,
+      DATA_LANCAMENTO: emissao, PARCELA: '1/1', COMPETENCIA: emissao.slice(0, 7) });
+    if (pago) {
+      const l = novoLanc({ CONTA: Number(nf.SERIE) === 2 ? SIC : BB, DATA_MVTO: pagamento, CREDITO_DEBITO: 'C', VALOR: nf.TOTAL_NF, HISTORICO: `Recebimento NF ${nf.NUMERO_NF} ${FLUXO}`, CENTRO_CUSTO: plano, DATA_CONCILIACAO: pagamento, COMPETENCIA: pagamento.slice(0, 7) });
+      vinculos.push({ tipo: 'R', titulo: receber.length, lanc: l });
+    }
+  }
+
+  // Pagamento dos pedidos de reposição (30 dias depois do recebimento da mercadoria)
+  const pedidos = await u.sql(`SELECT CODIGO, FORNECEDOR, TOTAL_GERAL, DATA_RECEB FROM ${T('principal', 'cad_comp')} WHERE IDENTIFICACAO_INTERNA = ?`, [REPOSICAO]);
+  for (const pc of pedidos) {
+    const venc = somaDias(String(pc.DATA_RECEB).slice(0, 10), 30);
+    const pago = venc <= ate;
+    pagar.push({ FILIAL: 1, DOCUMENTO: `PC${pc.CODIGO}/1`, FORNECEDOR: pc.FORNECEDOR, COMPRADOR: 3, VALOR: pc.TOTAL_GERAL, VENCIMENTO: venc, HISTORICO: `Pedido de compra ${pc.CODIGO} ${FLUXO}`,
+      CENTRO_CUSTO: planos.get('02.01.001'), DEPART: 3, VALOR_PAGO: pago ? pc.TOTAL_GERAL : 0, DATA_PGTO: pago ? venc : '0000-00-00', DATA_LANCAMENTO: String(pc.DATA_RECEB).slice(0, 10),
+      PARCELA: '1/1', TIPO_PAGAMENTO: 2, COMPETENCIA: venc.slice(0, 7), LIBERADO_PAGAMENTO: 'S' });
+    if (pago) {
+      const l = novoLanc({ CONTA: BB, DATA_MVTO: venc, CREDITO_DEBITO: 'D', VALOR: pc.TOTAL_GERAL, HISTORICO: `Pagamento pedido de compra ${pc.CODIGO} ${FLUXO}`, CENTRO_CUSTO: planos.get('02.01.001'), DATA_CONCILIACAO: venc, COMPETENCIA: venc.slice(0, 7), LIG_ID_CENTROCUSTO: 3 });
+      vinculos.push({ tipo: 'P', titulo: pagar.length, lanc: l });
+    }
+  }
+
+  // Despesas fixas de cada mês
+  for (let d = new Date(inicio); d <= hoje; d.setMonth(d.getMonth() + 1)) {
+    const mes = dataIso(d).slice(0, 7);
+    for (const [plano, historico, dia, valor, fornecedor] of DESPESAS_FIXAS) {
+      const venc = `${mes}-${String(dia).padStart(2, '0')}`;
+      if (venc > ate) continue;
+      const v = r2(valor * (0.95 + sorteio() * 0.1));
+      pagar.push({ FILIAL: 1, DOCUMENTO: `${historico.slice(0, 3).toUpperCase()}${mes.replace('-', '')}`, FORNECEDOR: fornecedor, COMPRADOR: 1, VALOR: v, VENCIMENTO: venc,
+        HISTORICO: `${historico} ${mes.slice(5)}/${mes.slice(0, 4)} ${FLUXO}`, CENTRO_CUSTO: planos.get(plano), DEPART: 3, VALOR_PAGO: v, DATA_PGTO: venc, DATA_LANCAMENTO: venc,
+        PARCELA: '1/1', TIPO_PAGAMENTO: 2, COMPETENCIA: mes, LIBERADO_PAGAMENTO: 'S' });
+      const l = novoLanc({ CONTA: plano.startsWith('03.01') ? SIC : BB, DATA_MVTO: venc, CREDITO_DEBITO: 'D', VALOR: v, HISTORICO: `${historico} ${FLUXO}`, CENTRO_CUSTO: planos.get(plano), DATA_CONCILIACAO: venc, COMPETENCIA: mes, LIG_ID_CENTROCUSTO: 3 });
+      vinculos.push({ tipo: 'P', titulo: pagar.length, lanc: l });
+    }
+  }
+
+  const lote = async (tabela, linhas) => { let primeiro = null; for (let i = 0; i < linhas.length; i += 500) { const id = await u.inserir('financeiro', tabela, linhas.slice(i, i + 500)); if (primeiro === null) primeiro = id; } return primeiro; };
+  const idReceb = await lote('ct_receb', receber);
+  const idPagar = await lote('ct_pagar', pagar);
+  const idLanc = await lote('mv_conta', lanc);
+  await lote('contas_mvtos', vinculos.map((v) => ({ CT_PAGAR_RECEB: (v.tipo === 'R' ? idReceb : idPagar) + v.titulo - 1, MVTO_CONTA: idLanc + v.lanc - 1, PAGAR_RECEB: v.tipo, COD_BAIXA: 0 })));
+  await u.sql(`UPDATE ${T('financeiro', 'ct_mvto')} c SET
+      SALDO_SISTEMA = (SELECT COALESCE(SUM(IF(m.CREDITO_DEBITO = 'C', m.VALOR, -m.VALOR)), 0) FROM ${T('financeiro', 'mv_conta')} m WHERE m.CONTA = c.CODIGO),
+      SALDO_CONCILIADO = (SELECT COALESCE(SUM(IF(m.CREDITO_DEBITO = 'C', m.VALOR, -m.VALOR)), 0) FROM ${T('financeiro', 'mv_conta')} m WHERE m.CONTA = c.CODIGO AND m.CONCILIADO = 'S')`);
 }
