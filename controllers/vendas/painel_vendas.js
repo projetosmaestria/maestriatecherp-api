@@ -275,3 +275,6 @@ module.exports.painel = async function (req, res) {
 };
 
 module.exports.PERMISSAO = PERMISSAO;
+
+// Regras compartilhadas com a Lucratividade de pedidos (CRM e BI): permissões 394, filiais liberadas e escopo
+module.exports.comum = { PERMISSAO, CAMINHO, permissoes, filiaisDoUsuario, condicoes, consultar, dataValida, iso, n, r2, pri, pub, P };
