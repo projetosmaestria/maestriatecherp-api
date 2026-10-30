@@ -1,10 +1,11 @@
 const fs = require('fs');
 const path = require('path');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 module.exports.uploadFotosOs = async function (req, res) {
     try {
         const fileName = req.params.name; // Nome do arquivo recebido
-        const filePath = path.join(process.env.PASTA_SAX, "ImagensProdutos", path.basename(fileName)); // Caminho seguro
+        const filePath = path.join(bancoEmpresa.config('PASTA_SAX'), "ImagensProdutos", path.basename(fileName)); // Caminho seguro
         const fileExt = path.extname(fileName).toLowerCase().replace(".", ""); // Extrai a extensão do arquivo
 
         if (!['jpeg', 'jpg', 'png'].includes(fileExt)) {
@@ -39,7 +40,7 @@ module.exports.downloadFotoOs = async function(req, res) {
         url = strct.join('/')
         */
 
-        url = process.env.PASTA_SAX + "/NF-e Emitidas/" + req.params.nota + "-nfe." + req.params.tipo
+        url = bancoEmpresa.config('PASTA_SAX') + "/NF-e Emitidas/" + req.params.nota + "-nfe." + req.params.tipo
 
         if(fs.existsSync(url)){
             fileToLoad = fs.readFileSync(url)

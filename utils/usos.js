@@ -1,8 +1,9 @@
 const { QueryTypes } = require('sequelize');
 const publico = require('../databases/sq_publico');
+const bancoEmpresa = require('./banco_empresa');
 
 // Bancos do cliente para montar as consultas de uso (as tabelas sem prefixo ficam no _publico)
-const PRINCIPAL = '`' + process.env.DB_PREFIX + '_principal`';
+const PRINCIPAL = bancoEmpresa.banco('principal');
 
 /**
  * Onde um cadastro é usado, para bloquear a exclusão (409) com a lista dos vínculos.

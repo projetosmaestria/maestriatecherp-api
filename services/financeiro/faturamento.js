@@ -1,10 +1,11 @@
 const fetch = require("node-fetch");
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 module.exports.transmitir = async function (params) {
 	const raw = JSON.stringify(params);
-	params.token = process.env.API_TOKEN;
+	params.token = bancoEmpresa.config('API_TOKEN');
 	const dataToSend = new URLSearchParams(params).toString();
-	const url = "http://" + process.env.API_HOST + ":" + process.env.API_PORT + '/sax/transmitirNotaFiscal?' + dataToSend;
+	const url = "http://" + bancoEmpresa.config('API_HOST') + ":" + bancoEmpresa.config('API_PORT') + '/sax/transmitirNotaFiscal?' + dataToSend;
 	console.log(params);
 	try {
 		const response = await fetch(url, {

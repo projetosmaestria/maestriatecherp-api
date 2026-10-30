@@ -3,6 +3,7 @@ const dbPrincipal = require('../../databases/sq_principal');
 const DreVariavel = require('../../models/financeiro/dre_variavel');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Permissões de Parâmetros > Colaboradores > Configurar Permissões > Financeiro > Movimentação
 //   1006 - Variáveis de DRE (gravação; a consulta não é barrada: o editor de modelos lista as variáveis)
@@ -224,8 +225,8 @@ module.exports.delete = async function (req, res) {
         // Variável usada em blocos de modelos de DRE não é excluída: o caminho é inativar
         const emUso = await dbPrincipal.query(
             `SELECT B.VARIAVEL_ID AS variavel, V.NOME AS nome, COUNT(DISTINCT B.DRE_MODELO_ID) AS modelos
-               FROM \`${process.env.DB_PREFIX}_financeiro\`.dre_modelo_bloco B
-               JOIN \`${process.env.DB_PREFIX}_financeiro\`.dre_variavel V ON V.CODIGO = B.VARIAVEL_ID
+               FROM \`${bancoEmpresa.prefixo()}_financeiro\`.dre_modelo_bloco B
+               JOIN \`${bancoEmpresa.prefixo()}_financeiro\`.dre_variavel V ON V.CODIGO = B.VARIAVEL_ID
               WHERE B.VARIAVEL_ID IN (:ids) GROUP BY B.VARIAVEL_ID, V.NOME`,
             { replacements: { ids: list_ids }, type: QueryTypes.SELECT }
         );

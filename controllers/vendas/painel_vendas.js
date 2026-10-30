@@ -1,6 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Tela inicial do módulo Vendas (SAX Web) — painel "Visão comercial".
@@ -22,7 +23,7 @@ const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; B
 const CACHE_MS = 3 * 60 * 1000;
 const cache = new Map();
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const pri = () => `${P()}_principal`;
 const pub = () => `${P()}_publico`;
 const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements });
@@ -255,7 +256,7 @@ module.exports.painel = async function (req, res) {
             escopo: escopo === 'departamento' && !departamento ? 'minhas' : escopo,
             replacements: { usuario, departamento, filiais },
         };
-        const chave = `${P()}|${usuario}|${ctx.escopo}|${(filiais || []).join(',')}|${ini}|${fim}|${perm.financeiro ? 1 : 0}`;
+        const chave = `${bancoEmpresa.chave()}|${usuario}|${ctx.escopo}|${(filiais || []).join(',')}|${ini}|${fim}|${perm.financeiro ? 1 : 0}`;
         const guardado = cache.get(chave);
         let dados;
         if (guardado && Date.now() - guardado.quando < CACHE_MS && req.query.atualizar !== '1') dados = guardado.dados;

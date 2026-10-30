@@ -1,9 +1,10 @@
 const service = require('../../services/parametro/empresa_parametros');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Endereço público da API para montar a URL do webhook do Helena (API_URL_PUBLICA no .env, opcional)
 function baseUrl(req) {
-    if (process.env.API_URL_PUBLICA) return process.env.API_URL_PUBLICA;
+    if (bancoEmpresa.config('API_URL_PUBLICA')) return bancoEmpresa.config('API_URL_PUBLICA');
     const protocolo = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
     return `${protocolo}://${req.headers['x-forwarded-host'] || req.get('host')}`;
 }

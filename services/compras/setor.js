@@ -9,9 +9,10 @@ const Parametros = require('../../models/parametro/parametros');
 const db_principal = require('../../databases/sq_principal');
 const db_producao = require('../../databases/sq_producao');
 const Colaborador = require('../../models/vendas/colaborador');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
-const PRINCIPAL = () => '`' + process.env.DB_PREFIX + '_principal`';
-const EXTRAS_USO = [
+const PRINCIPAL = () => '`' + bancoEmpresa.prefixo() + '_principal`';
+const EXTRAS_USO = () => [
     [Sequelize.literal(`(SELECT COUNT(*) FROM ${PRINCIPAL()}.prod_setor ps WHERE ps.SETOR = setores.CODIGO AND ps.ESTOQUE <> 0)`), 'qtd_produtos_estoque'],
 ];
 const ORDENS_USO = { qtd_produtos_estoque: Sequelize.literal('qtd_produtos_estoque'), nome: Sequelize.literal('TRIM(setores.NOME)') };
@@ -49,7 +50,7 @@ module.exports.list = async function(params) {
         let total = await Setor.count({ where: where_setores.where });
         // Tela de cadastro (com_uso=S): produtos com estoque e movimentos de cada setor, com ordem por eles
         if (params.com_uso === 'S') {
-            where_setores.attributes = { include: EXTRAS_USO };
+            where_setores.attributes = { include: EXTRAS_USO() };
             const [campo, direcao] = where_setores.order[0] || [];
             if (ORDENS_USO[campo]) where_setores.order = [[ORDENS_USO[campo], direcao], ['codigo', 'ASC']];
         }
@@ -179,7 +180,7 @@ async function funEstoqueGeral(produto, setor, ent_sai = 'S') {
     var query = '';
     var fator = 1;
 
-    query += 'SELECT FATOR_QTDE FROM ' + process.env.DB_PREFIX + '_publico.unid_prod WHERE PRODUTO = ' + produto;
+    query += 'SELECT FATOR_QTDE FROM ' + bancoEmpresa.prefixo() + '_publico.unid_prod WHERE PRODUTO = ' + produto;
 
     if (ent_sai == 'S')
         query += ' AND unid_prod.PADR_SAI = "S"';
@@ -194,7 +195,7 @@ async function funEstoqueGeral(produto, setor, ent_sai = 'S') {
     }
 
     query = 'SELECT SUM(COALESCE(PS.ESTOQUE * PS.FATOR_QTDE, 0)) AS ESTOQUE, PS.FATOR_QTDE ' +
-        ' FROM ' + process.env.DB_PREFIX + '_principal.prod_setor PS ' +
+        ' FROM ' + bancoEmpresa.prefixo() + '_principal.prod_setor PS ' +
         ' WHERE PS.PRODUTO = ' + produto +
         ' AND PS.LIG_COD_REFERENCIA = 0' +
         ' AND PS.SETOR = ' + setor +
@@ -214,7 +215,7 @@ async function funAcabEmMont(produto, setor) {
     var query = '';
 
     query = 'SELECT SUM(PL.QTDE - PL.PRODUZIDO) AS TOTAL ' +
-        ' FROM ' + process.env.DB_PREFIX + '_principal.pro_lote AS PL ' +
+        ' FROM ' + bancoEmpresa.prefixo() + '_principal.pro_lote AS PL ' +
         ' LEFT OUTER JOIN cad_lote AS L ON L.CODIGO = PL.LOTE ' +
         ' WHERE L.SITUACAO = "A"  ' +
         ' AND PL.PRODUTO = ' + produto +
@@ -235,7 +236,7 @@ async function funProdCompra(produto, setor) {
     var query = '';
 
     query += 'SELECT SUM(If(PC.QTDE_SEPARADA > (PC.QUANTIDADE - PC.QTDE_MOV), PC.QTDE_SEPARADA, (PC.QUANTIDADE - PC.QTDE_MOV)) * PC.FATOR_QTDE) AS TOTAL ' +
-        ' FROM ' + process.env.DB_PREFIX + '_principal.cad_comp AS CC ' +
+        ' FROM ' + bancoEmpresa.prefixo() + '_principal.cad_comp AS CC ' +
         ' LEFT OUTER JOIN pro_comp AS PC ON PC.ORDEM = CC.CODIGO ' +
         ' WHERE CC.SITUACAO IN ("AI", "AP", "FP") ' +
         ' AND PC.APROVADO = "A" ' +
@@ -258,7 +259,7 @@ async function funProdVenda(produto, setor, empresa) {
 
     query +=
         ' Select Sum((If(PO.QTDE_SEPARADA > (PO.QUANTIDADE - PO.QTDE_MOV), PO.QTDE_SEPARADA, (PO.QUANTIDADE - PO.QTDE_MOV)) * PO.FATOR_QTDE) * If(CO.TIPO = "5", -1, 1)) As TOTAL ' +
-        ' From ' + process.env.DB_PREFIX + '_principal.cad_orca As CO ' +
+        ' From ' + bancoEmpresa.prefixo() + '_principal.cad_orca As CO ' +
         ' Left Outer Join pro_orca As PO On PO.ORCAMENTO = CO.CODIGO ' +
         ' Left Outer Join empresas As E On E.FILIAL = If(CO.FILIAL > 0, CO.FILIAL, ' + empresa + ') ' +
         ' Left Join setores s on s.codigo = CO.SETOR ' +
@@ -284,7 +285,7 @@ async function funProdOrdemServicoAprovada(produto, setor, empresa) {
 
     query +=
         ' Select Sum((If(PO.QTDE_SEPARADA > (PO.QUANTIDADE - PO.QTDE_MOV), PO.QTDE_SEPARADA, (PO.QUANTIDADE - PO.QTDE_MOV)) * PO.FATOR_QTDE) * If(CO.TIPO = "5", -1, 1)) As TOTAL ' +
-        ' From ' + process.env.DB_PREFIX + '_principal.cad_orca As CO ' +
+        ' From ' + bancoEmpresa.prefixo() + '_principal.cad_orca As CO ' +
         ' Left Outer Join pro_orca As PO On PO.ORCAMENTO = CO.CODIGO ' +
         ' Left Outer Join empresas As E On E.FILIAL = If(CO.FILIAL > 0, CO.FILIAL, ' + empresa + ') ' +
         ' Left Join setores s on s.codigo = CO.SETOR ' +
@@ -310,7 +311,7 @@ async function funProdOrcamentoVenda(produto, setor, empresa) {
     var query = '';
 
     query += 'Select Sum((If(PO.QTDE_SEPARADA > (PO.QUANTIDADE - PO.QTDE_MOV), PO.QTDE_SEPARADA, (PO.QUANTIDADE - PO.QTDE_MOV)) * PO.FATOR_QTDE) * If(CO.TIPO = "5", -1, 1)) As TOTAL ' +
-        ' From ' + process.env.DB_PREFIX + '_principal.cad_orca As CO ' +
+        ' From ' + bancoEmpresa.prefixo() + '_principal.cad_orca As CO ' +
         ' Left Outer Join pro_orca As PO On PO.ORCAMENTO = CO.CODIGO ' +
         ' Left Outer Join empresas As E On E.FILIAL = If(CO.FILIAL > 0, CO.FILIAL, ' + empresa + ') ' +
         ' Left Join setores s on s.codigo = CO.SETOR ' +
@@ -335,7 +336,7 @@ async function funMvtoTransferenciaEntrada(produto, setor) {
     var query = '';
 
     query += 'Select Sum(PM.QUANTIDADE) As TOTAL ' +
-        ' From ' + process.env.DB_PREFIX + '_principal.prod_movint As PM ' +
+        ' From ' + bancoEmpresa.prefixo() + '_principal.prod_movint As PM ' +
         ' Left Outer Join movinterno As M On M.CODIGO = PM.CODIGO ' +
         ' Where M.SITUACAO = "A" ' +
         ' And M.TIPO_MOV = "T" ' + //Transferências
@@ -357,7 +358,7 @@ async function funMvtoTransferenciaSai(produto, setor) {
     var query = '';
 
     query += 'Select Sum(PM.QUANTIDADE) As TOTAL ' +
-        ' From ' + process.env.DB_PREFIX + '_principal.prod_movint As PM ' +
+        ' From ' + bancoEmpresa.prefixo() + '_principal.prod_movint As PM ' +
         ' Left Outer Join movinterno As M On M.CODIGO = PM.CODIGO ' +
         ' Where M.SITUACAO = "A" ' +
         ' And M.TIPO_MOV = "T" ' + //Transferências
@@ -381,8 +382,8 @@ async function funAjusteEmpenhoProducao(produto, setor) {
     query += 'Select ' +
         ' Sum( if(coalesce(PP.utilizado,0) + coalesce(PP.perdido,0)=0, ' +
         ' coalesce(PP.QUANTIDADE), (coalesce(PP.utilizado,0) + coalesce(PP.perdido,0))   )) As TOTAL ' +
-        ' From ' + process.env.DB_PREFIX + '_producao.ajuste_empenho As PP                               ' +
-        ' left join ' + process.env.DB_PREFIX + '_producao.producoes b on (b.codigo = PP.producao)       ' +
+        ' From ' + bancoEmpresa.prefixo() + '_producao.ajuste_empenho As PP                               ' +
+        ' left join ' + bancoEmpresa.prefixo() + '_producao.producoes b on (b.codigo = PP.producao)       ' +
         ' Where PP.PRODUTO = ' + produto +
         ' AND PP.SETOR = ' + setor +
         ' and b.situacao = "A"';
@@ -403,7 +404,7 @@ async function funSubEmMont(produto, setor) {
     var query = '';
 
     query += 'Select Sum(CL.QUANTIDADE - CL.QTDE_MONTADA) As TOTAL ' +
-        ' From ' + process.env.DB_PREFIX + '_principal.comp_lote As CL ' +
+        ' From ' + bancoEmpresa.prefixo() + '_principal.comp_lote As CL ' +
         ' Left Outer Join pro_lote As PL On (PL.LOTE = CL.LOTE And PL.ITEM = CL.ITEM) ' +
         ' Left Outer Join cad_lote As L On L.CODIGO = CL.LOTE ' +
         ' Where L.SITUACAO = "A" ' +

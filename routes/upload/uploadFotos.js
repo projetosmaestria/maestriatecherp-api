@@ -1,25 +1,19 @@
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
+const bancoEmpresa = require('../../utils/banco_empresa');
 require("dotenv").config();
 
 const router = express.Router();
 const verificarjwt = require("../../middlewares/verificarjwt");
 
-const pastaSax = process.env.PASTA_SAX || "C:\\SistemaXkey";
-const pastaSaxLinux = process.env.PASTA_SAX_LINUX;
-const uploadDirs = [pastaSax];
-
-if (pastaSaxLinux) {
-    uploadDirs.push(pastaSaxLinux);
+// Pastas do SAX da empresa da requisição (cada empresa tem a sua, ver bancoEmpresa.config)
+function pastasDaEmpresa() {
+    const pastas = [bancoEmpresa.config('PASTA_SAX') || "C:\\SistemaXkey"];
+    const pastaSaxLinux = bancoEmpresa.config('PASTA_SAX_LINUX');
+    if (pastaSaxLinux) pastas.push(pastaSaxLinux);
+    return pastas;
 }
-
-uploadDirs.forEach(dir => {
-    const uploadPath = path.join(dir, "ImagensProdutos");
-    if (!fs.existsSync(uploadPath)) {
-        fs.mkdirSync(uploadPath, { recursive: true });
-    }
-});
 
 router.post("/", verificarjwt, async (req, res) => {
     // console.log( req.body);
@@ -43,8 +37,12 @@ router.post("/", verificarjwt, async (req, res) => {
         const base64Data = image.replace(/^data:image\/\w+;base64,/, "");
         const buffer = Buffer.from(base64Data, "base64");
         const savedPaths = [];
-        uploadDirs.forEach(dir => {
-            const filePath = path.join(dir, "ImagensProdutos", fileName);
+        pastasDaEmpresa().forEach(dir => {
+            const uploadPath = path.join(dir, "ImagensProdutos");
+            if (!fs.existsSync(uploadPath)) {
+                fs.mkdirSync(uploadPath, { recursive: true });
+            }
+            const filePath = path.join(uploadPath, fileName);
             fs.writeFileSync(filePath, buffer);
             savedPaths.push(filePath);
         });

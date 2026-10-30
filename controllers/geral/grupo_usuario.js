@@ -7,6 +7,7 @@ const PermissoesFuncoes = require('../../models/vendas/permissoes_funcoes');
 const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Parâmetros > Colaboradores > Configurar Permissões > 407 - Grupos de Usuários
 const PERMISSAO_NOVO = '407.02';
@@ -15,11 +16,11 @@ const PERMISSAO_EXCLUIR = '407.04';
 const PERMISSAO_PERMISSOES = '407.06';
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 407 - Grupos de Usuários';
 
-const PUBLICO = '`' + process.env.DB_PREFIX + '_publico`';
+const PUBLICO = bancoEmpresa.banco('publico');
 const ORDENACOES = { codigo: 'codigo', descricao: 'descricao', ativo: 'ativo', data_cadastro: 'data_cadastro' };
 // Quantidades exibidas na listagem
 const QTD_PERMISSOES = Sequelize.literal('(SELECT COUNT(*) FROM permissoes_grupo_usuario p WHERE p.GRUPO_USUARIO_ID = grupo_usuario.ID)');
-const QTD_COLABORADORES = Sequelize.literal(`(SELECT COUNT(*) FROM ${PUBLICO}.cad_vend v WHERE v.GRUPO_USUARIO_ID = grupo_usuario.ID)`);
+const QTD_COLABORADORES = () => Sequelize.literal(`(SELECT COUNT(*) FROM ${PUBLICO}.cad_vend v WHERE v.GRUPO_USUARIO_ID = grupo_usuario.ID)`);
 
 // Auditoria (xlog.log_alteracao). Cada permissão vira um campo "Permissão 002.01 ..." com Sim/Não,
 // para o log mostrar exatamente o que foi concedido ou retirado.
@@ -129,7 +130,7 @@ module.exports.index = async function (req, res) {
 		const condicao = {
 			where: { [Op.and]: where },
 			order,
-			attributes: { include: [[QTD_PERMISSOES, 'qtd_permissoes'], [QTD_COLABORADORES, 'qtd_colaboradores']] },
+			attributes: { include: [[QTD_PERMISSOES, 'qtd_permissoes'], [QTD_COLABORADORES(), 'qtd_colaboradores']] },
 		};
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
@@ -151,7 +152,7 @@ module.exports.read = async function (req, res) {
 		const codigo = helper.verificarDecodificarPk(req.params.id);
 		const grupo = await GrupoUsuario.findOne({
 			where: { codigo },
-			attributes: { include: [[QTD_COLABORADORES, 'qtd_colaboradores']] },
+			attributes: { include: [[QTD_COLABORADORES(), 'qtd_colaboradores']] },
 		});
 		if (!grupo) return res.status(404).json({ message: 'Grupo de usuários não encontrado.' });
 

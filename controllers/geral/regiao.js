@@ -5,6 +5,7 @@ const Regiao = require('../../models/geral/regiao');
 const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 347 - Regiões
 const PERMISSAO_NOVO = '347.02';
@@ -134,7 +135,7 @@ module.exports.delete = async function (req, res) {
 		const emUso = await publico.query(
 			`SELECT r.CODIGO codigo,
 			        (SELECT COUNT(*) FROM subregioes s WHERE s.REGIAO = r.CODIGO) subregioes,
-			        (SELECT COUNT(*) FROM \`${process.env.DB_PREFIX}_principal\`.regra_comis_marketplace_regiao m WHERE m.REGIAO_ID = r.CODIGO) regras
+			        (SELECT COUNT(*) FROM \`${bancoEmpresa.prefixo()}_principal\`.regra_comis_marketplace_regiao m WHERE m.REGIAO_ID = r.CODIGO) regras
 			   FROM regioes r WHERE r.CODIGO IN (:codigos)
 			 HAVING subregioes > 0 OR regras > 0`,
 			{ replacements: { codigos }, type: QueryTypes.SELECT }

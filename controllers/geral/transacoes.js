@@ -10,6 +10,7 @@ const CentroCusto = require('../../models/financeiro/centro_custo');
 const { QueryTypes } = require('sequelize');
 const principal = require('../../databases/sq_principal');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Parâmetros > Colaboradores > Configurar Permissões > Cadastros > 035 - Transações
 const PERMISSAO_NOVO = '035.02';
@@ -285,7 +286,7 @@ module.exports.configuracoes = async function (req, res) {
         const colunas = await consultar(
             `SELECT COLUMN_NAME coluna, COLUMN_TYPE tipo, COLUMN_COMMENT comentario FROM information_schema.COLUMNS
               WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'transacoes' ORDER BY ORDINAL_POSITION`,
-            { banco: process.env.DB_PREFIX + '_principal' }
+            { banco: bancoEmpresa.prefixo() + '_principal' }
         );
         res.json({ data: colunas.map((c) => ({ ...c, valor: linha[c.coluna] })) });
     } catch (erro) {

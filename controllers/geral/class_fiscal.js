@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const db_publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Cadastros > Classificações fiscais (NCM). Tabela class_fiscal do banco público, usada por produtos, grades e
@@ -9,7 +10,7 @@ const auditoria = require('../../utils/auditoria');
  * usam). O desktop grava 01/01/1981 como "sem fim de vigência"; a tela mostra vazio.
  */
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const consultar = (sql, replacements, transaction) => db_publico.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 
 // Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > Legislações > Federais > 087

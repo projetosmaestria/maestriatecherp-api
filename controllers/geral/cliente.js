@@ -9,6 +9,7 @@ const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { ehCredencial } = require('../../utils/credenciais');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 001 - Cadastro
 const P = {
@@ -20,11 +21,11 @@ const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaborado
 const DOC_CORINGA = ['999.999.999-99', '99999999999', '00000000000', '00000000000000'];
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO', 'EX'];
 
-const PRINCIPAL = '`' + process.env.DB_PREFIX + '_principal`';
-const FINANCEIRO = '`' + process.env.DB_PREFIX + '_financeiro`';
+const PRINCIPAL = bancoEmpresa.banco('principal');
+const FINANCEIRO = bancoEmpresa.banco('financeiro');
 // Onde o cliente é usado (sem chave estrangeira); conferido antes de excluir.
 // Contatos e sub-regiões não contam: saem junto com o cliente.
-const USOS = [
+const USOS = () => [
 	{ nome: 'notas fiscais', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.cad_nf WHERE CLI_FOR = 'C' AND CODIGO_CLI_FOR = :codigo` },
 	{ nome: 'orçamentos e pedidos', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.cad_orca WHERE CLIENTE = :codigo` },
 	{ nome: 'contas a receber', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.ct_receb WHERE CLIENTE = :codigo` },
@@ -275,7 +276,7 @@ module.exports.informacoes = async function (req, res) {
 		const colunas = await publico.query(
 			`SELECT COLUMN_NAME coluna, COLUMN_TYPE tipo, COLUMN_COMMENT comentario FROM information_schema.COLUMNS
 			  WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'cad_clie' ORDER BY ORDINAL_POSITION`,
-			{ replacements: { banco: process.env.DB_PREFIX + '_publico' }, type: QueryTypes.SELECT }
+			{ replacements: { banco: bancoEmpresa.prefixo() + '_publico' }, type: QueryTypes.SELECT }
 		)
 		// Credenciais (ex.: SENHA do portal do cliente) aparecem só como protegidas
 		res.json({ data: colunas.map((c) => ehCredencial(c.coluna) ? { ...c, valor: null, protegido: true } : { ...c, valor: linha[c.coluna] }) })
@@ -357,7 +358,7 @@ module.exports.delete = async function (req, res) {
 		const emUso = []
 		for (const c of clientes) {
 			const usos = []
-			for (const uso of USOS) {
+			for (const uso of USOS()) {
 				try {
 					const [linha] = await publico.query(uso.sql, { replacements: { codigo: c.codigo }, type: QueryTypes.SELECT })
 					if (linha && Number(linha.qtd) > 0) usos.push(`${uso.nome} (${linha.qtd})`)

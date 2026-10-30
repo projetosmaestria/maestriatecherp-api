@@ -4,6 +4,7 @@ const CentroCusto = require('../../models/financeiro/centro_custo');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Parâmetros > Colaboradores > Configurar Permissões > Financeiro > Cadastros > 146 - Centros de custo
 const PERMISSAO_NOVO = '146.02';
@@ -11,15 +12,15 @@ const PERMISSAO_ALTERAR = '146.03';
 const PERMISSAO_EXCLUIR = '146.04';
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Cadastros &gt; 146 - Centros de custo';
 
-const FINANCEIRO = '`' + process.env.DB_PREFIX + '_financeiro`';
+const FINANCEIRO = bancoEmpresa.banco('financeiro');
 const ORDENACOES = { codigo: 'codigo', nome: 'nome', ativo: 'ativo', data_cadastro: 'data_cadastro', qtd_lancamentos: Sequelize.literal('qtd_lancamentos') };
 // Contas a pagar e a receber do centro de custo, para a grid e o "Em uso" do cadastro
-const EXTRAS = [[Sequelize.literal(`((SELECT COUNT(*) FROM ${FINANCEIRO}.ct_pagar p WHERE p.DEPART = centro_custo.CODIGO) + (SELECT COUNT(*) FROM ${FINANCEIRO}.ct_receb r WHERE r.DEPART = centro_custo.CODIGO))`), 'qtd_lancamentos']];
+const EXTRAS = () => [[Sequelize.literal(`((SELECT COUNT(*) FROM ${FINANCEIRO}.ct_pagar p WHERE p.DEPART = centro_custo.CODIGO) + (SELECT COUNT(*) FROM ${FINANCEIRO}.ct_receb r WHERE r.DEPART = centro_custo.CODIGO))`), 'qtd_lancamentos']];
 
 // Onde o centro de custo é usado (sem chave estrangeira: o desktop grava 0 para "sem centro de custo").
 // No desktop o centro de custo fica em DEPART; a coluna CENTRO_CUSTO de ct_pagar, ct_receb, mv_conta e cad_nf
 // guarda o plano financeiro, não este cadastro.
-const USOS = [
+const USOS = () => [
 	{ nome: 'conta(s) a pagar', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.ct_pagar WHERE DEPART = :codigo` },
 	{ nome: 'conta(s) a receber', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.ct_receb WHERE DEPART = :codigo` },
 	{ nome: 'lançamento(s) de conta', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.mv_conta WHERE DEPART = :codigo` },
@@ -90,7 +91,7 @@ module.exports.index = async function (req, res) {
 			}
 		} catch (e) { /* ordem inválida: usa a padrão */ }
 
-		const condicao = { where: { [Op.and]: where }, order, attributes: { include: EXTRAS } };
+		const condicao = { where: { [Op.and]: where }, order, attributes: { include: EXTRAS() } };
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
 			condicao.limit = limit;
@@ -108,10 +109,10 @@ module.exports.index = async function (req, res) {
 module.exports.read = async function (req, res) {
 	try {
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id));
-		const centro = await CentroCusto.findOne({ where: { codigo }, attributes: { include: EXTRAS } });
+		const centro = await CentroCusto.findOne({ where: { codigo }, attributes: { include: EXTRAS() } });
 		if (!centro) return res.status(404).json({ message: 'Centro de custo não encontrado.' });
 		// Onde é usado, para o "Em uso" da tela de cadastro
-		res.json({ ...centro.toJSON(), usos: await emUso(USOS, { codigo }) });
+		res.json({ ...centro.toJSON(), usos: await emUso(USOS(), { codigo }) });
 	} catch (erro) {
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
@@ -168,7 +169,7 @@ module.exports.delete = async function (req, res) {
 		// Tudo ou nada: se algum estiver em uso, nenhum é excluído (o caminho é inativar)
 		const bloqueados = [];
 		for (const centro of centros) {
-			const usos = await emUso(USOS, { codigo: Number(centro.codigo) });
+			const usos = await emUso(USOS(), { codigo: Number(centro.codigo) });
 			if (usos.length) bloqueados.push(`${rotulo(centro)}: ${usos.join(', ')}`);
 		}
 		if (bloqueados.length) {

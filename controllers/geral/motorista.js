@@ -7,6 +7,7 @@ const principal = require('../../databases/sq_principal');
 const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Parâmetros > Colaboradores > Configurar Permissões > 1000 - Motoristas (faixa reservada ao SAX Web)
 const PERMISSAO_NOVO = '1000.02';
@@ -16,8 +17,8 @@ const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaborado
 
 const CATEGORIAS = ['A', 'B', 'C', 'D', 'E', 'AB', 'AC', 'AD', 'AE'];
 const ORDENACOES = { codigo: 'id', id: 'id', nome: 'nome', validade: 'validade', categoria: 'categoria' };
-const PRINCIPAL = '`' + process.env.DB_PREFIX + '_principal`';
-const QTD_VEICULOS = Sequelize.literal(`(SELECT COUNT(*) FROM ${PRINCIPAL}.motorista_veiculo mv WHERE mv.MOTORISTA_ID = cad_motorista.ID)`);
+const PRINCIPAL = bancoEmpresa.banco('principal');
+const QTD_VEICULOS = () => Sequelize.literal(`(SELECT COUNT(*) FROM ${PRINCIPAL}.motorista_veiculo mv WHERE mv.MOTORISTA_ID = cad_motorista.ID)`);
 
 // Tabelas que guardam o código do motorista (sem chave estrangeira: o desktop grava 0 para "sem motorista")
 const USOS = [
@@ -191,7 +192,7 @@ module.exports.index = async function (req, res) {
 			}
 		} catch (e) { /* ordem inválida: usa a padrão */ }
 
-		const condicao = { where: { [Op.and]: where }, order, attributes: { include: [[QTD_VEICULOS, 'qtd_veiculos']] } };
+		const condicao = { where: { [Op.and]: where }, order, attributes: { include: [[QTD_VEICULOS(), 'qtd_veiculos']] } };
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
 			condicao.limit = limit;

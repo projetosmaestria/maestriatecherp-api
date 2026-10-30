@@ -9,6 +9,7 @@ const path = require('path');
 const fs = require('fs'); 
 const Pendencia = require('../../models/integracao/pendencias');
 const Cadastro = require('./produto_cadastro');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Atualize o método index no controller para usar a nova função quando houver setor
 module.exports.index = async function(req, res) {
@@ -150,7 +151,7 @@ module.exports.delete = async function(req, res) {
 }
 
 function getDiretorioFotos() {
-	if (!process.env.CAMINHO_FOTOS) {
+	if (!bancoEmpresa.config('CAMINHO_FOTOS')) {
 		console.log(">>> AVISO: A variável CAMINHO_FOTOS não está definida no arquivo .env");
 		return '';
 	}
@@ -159,7 +160,7 @@ function getDiretorioFotos() {
 	// O path.resolve funciona para os dois casos:
 	// Se tiver no .env um caminho absoluto (ex: /arquivos/...) ele usa exatamente o caminho absoluto.
 	// Se tiver no .env um caminho relativo (ex: ../../../arquivos/...) ele calcula certinho saindo da pasta da API.
-	return path.resolve(appDir, process.env.CAMINHO_FOTOS);
+	return path.resolve(appDir, bancoEmpresa.config('CAMINHO_FOTOS'));
 }
 
 module.exports.foto_download = async (req, res) => {

@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const contexto = require('../../utils/contexto_requisicao');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Compras > Movimentação de estoque (somente consulta): painel com a posição do estoque (atual e real),
@@ -19,9 +20,9 @@ const PERMISSAO_CONSULTAR = '051.01'; // 051 - Produtos nos setores > Consultar 
 const PERMISSAO_CUSTOS = '009.11';    // 009 - Cadastro de produtos > Visualizar custos
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Estoque &gt; 051 - Produtos nos setores';
 
-const PRINCIPAL = () => '`' + process.env.DB_PREFIX + '_principal`';
-const PUBLICO = () => '`' + process.env.DB_PREFIX + '_publico`';
-const PRODUCAO = () => '`' + process.env.DB_PREFIX + '_producao`';
+const PRINCIPAL = () => '`' + bancoEmpresa.prefixo() + '_principal`';
+const PUBLICO = () => '`' + bancoEmpresa.prefixo() + '_publico`';
+const PRODUCAO = () => '`' + bancoEmpresa.prefixo() + '_producao`';
 
 // mvto_produtos.TIPO
 const TIPOS = {

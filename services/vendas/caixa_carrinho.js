@@ -6,6 +6,7 @@ const Pedido = require('../../models/vendas/pedido');
 const MovimentoProOrca = require('../../models/vendas/movimento_pro_orca');
 const database = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Erro de regra (422) ou de registro não encontrado (404): o controller responde com este status
 function erroComStatus(mensagem, status) {
@@ -168,7 +169,7 @@ module.exports.listar = async function (params) {
         });
 
         // Enriquecer dados dos caixas com informações do usuário atual se em uso
-        const prefix = process.env.DB_PREFIX || 'homologacao';
+        const prefix = bancoEmpresa.prefixo() || 'homologacao';
         const dbPublico = `${prefix}_publico`;
 
         const caixas = [];
@@ -608,7 +609,7 @@ module.exports.desvincular = async function (caixaId, usuarioId) {
 module.exports.obterHistorico = async function (caixaId) {
     try {
         const idCaixa = parseInt(helper.verificarDecodificarPk(caixaId), 10);
-        const prefix = process.env.DB_PREFIX || 'homologacao';
+        const prefix = bancoEmpresa.prefixo() || 'homologacao';
         const dbPublico = `${prefix}_publico`;
 
         const sql = `

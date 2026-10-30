@@ -16,7 +16,8 @@ async function garantirTabela() {
         console.error('[MOTIVO_PERDA] Erro ao verificar/criar tabela:', err.message);
     }
 }
-garantirTabela();
+// Na primeira consulta de cada empresa (o banco depende da empresa da requisição)
+require('../../databases/fachada').aoAbrirEmpresa(garantirTabela);
 
 // Lista motivos de perda com paginação, busca e ordenação
 module.exports.index = async function (req, res) {

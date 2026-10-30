@@ -1,6 +1,7 @@
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
+const bancoEmpresa = require('../../utils/banco_empresa');
 require("dotenv").config();
 
 const router = express.Router();
@@ -9,12 +10,12 @@ const verificarjwt = require("../../middlewares/verificarjwt");
 // Só nomes gerados pelo /uploadsFotos (img_<data>.jpg|png): impede ler arquivos fora da pasta das imagens
 const NOME_VALIDO = /^[A-Za-z0-9_.-]+\.(jpe?g|png)$/i;
 
-const pastaSax = process.env.PASTA_SAX || "C:\\SistemaXkey";
-const pastaSaxLinux = process.env.PASTA_SAX_LINUX;
-const uploadDirs = [pastaSax];
-
-if (pastaSaxLinux) {
-    uploadDirs.push(pastaSaxLinux);
+// Pastas do SAX da empresa da requisição (cada empresa tem a sua, ver bancoEmpresa.config)
+function pastasDaEmpresa() {
+    const pastas = [bancoEmpresa.config('PASTA_SAX') || "C:\\SistemaXkey"];
+    const pastaSaxLinux = bancoEmpresa.config('PASTA_SAX_LINUX');
+    if (pastaSaxLinux) pastas.push(pastaSaxLinux);
+    return pastas;
 }
 
 // Endpoint para obter imagens em Base64
@@ -42,8 +43,9 @@ router.get("/", verificarjwt, async (req, res) => {
             }
             let foundFile = null;
 
-            for (const dir of uploadDirs) {
-                const filePath = path.join(dir, "ImagensProdutos", fileName);
+            for (const dir of pastasDaEmpresa()) {
+                // Só o nome do arquivo: um "../" não sai da pasta de imagens da empresa
+                const filePath = path.join(dir, "ImagensProdutos", path.basename(String(fileName)));
                 if (fs.existsSync(filePath)) {
                     foundFile = filePath;
                     break;

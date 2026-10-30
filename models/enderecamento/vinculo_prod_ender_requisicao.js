@@ -56,10 +56,10 @@ async function sincronizarTabelas() {
     }
 }
 
-// Inicia a sincronização de forma segura tratando rejeições de promessa
-sincronizarTabelas().catch(err => {
+// Sincroniza na primeira consulta de cada empresa (o banco depende da empresa da requisição)
+require('../../databases/fachada').aoAbrirEmpresa(() => sincronizarTabelas().catch(err => {
     console.error("Falha na inicialização da sincronização de endereçamento:", err.message || err);
-});
+}));
 
 module.exports = VinculoProdEnderRequisicao;
 

@@ -20,7 +20,7 @@ const EXTRAS = [
 ];
 
 // Cadastros e regras que usam o grupo: com algum deles o grupo não pode ser excluído
-const USOS = [
+const USOS = () => [
 	{ nome: 'produto(s)', sql: 'SELECT COUNT(*) qtd FROM cad_prod WHERE GRUPO = :codigo' },
 	{ nome: 'subgrupo(s)', sql: 'SELECT COUNT(*) qtd FROM subgrupos WHERE COD_GRUPO = :codigo' },
 	{ nome: 'grade(s)', sql: 'SELECT COUNT(*) qtd FROM grades WHERE GRUPO = :codigo' },
@@ -175,7 +175,7 @@ module.exports.delete = async function (req, res) {
 		// Grupo em uso não é excluído: o caminho é inativar
 		const bloqueadas = [];
 		for (const grupo of grupos) {
-			const usos = await emUso(USOS, { codigo: Number(helper.verificarDecodificarPk(grupo.codigo)) });
+			const usos = await emUso(USOS(), { codigo: Number(helper.verificarDecodificarPk(grupo.codigo)) });
 			if (usos.length) bloqueadas.push(`${grupo.nome}: ${usos.join(', ')}`);
 		}
 		if (bloqueadas.length) return res.status(409).json({ message: `Grupo em uso não pode ser excluído; inative o cadastro. ${bloqueadas.join('; ')}` });

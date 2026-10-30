@@ -1,4 +1,5 @@
 const Sequelize = require('sequelize');
+const bancoEmpresa = require('../../utils/banco_empresa');
 const Op = Sequelize.Op;
 const Fornecedor = require('../../models/compra/fornecedor');
 const FornecedorPrazoEstado = require('../../models/compra/fornecedor_prazo_estado');
@@ -305,8 +306,8 @@ module.exports.update = async function(fornecedor) {
 
 // Dados que pertencem só ao fornecedor: excluídos junto com o cadastro, na mesma transação
 // (contatos, anexos, cidades atendidas, colaboradores vinculados, prazos por UF e IDs nas integrações)
-const PRINCIPAL = '`' + process.env.DB_PREFIX + '_principal`';
-const DADOS_PROPRIOS = [
+const PRINCIPAL = bancoEmpresa.banco('principal');
+const DADOS_PROPRIOS = () => [
     ['for_cont', 'FORNECEDOR'],
     ['cidades_fornecedor', 'FORNECEDOR_ID'],
     ['fornecedor_colaborador', 'FORNECEDOR_ID'],
@@ -329,7 +330,7 @@ const DADOS_PROPRIOS = [
 module.exports.delete = async function(ids) {
     const database = Fornecedor.sequelize
     return database.transaction(async (transaction) => {
-        for (const [tabela, coluna] of DADOS_PROPRIOS) {
+        for (const [tabela, coluna] of DADOS_PROPRIOS()) {
             try {
                 await database.query(`DELETE FROM ${tabela} WHERE ${coluna} IN (:ids)`, { replacements: { ids }, transaction })
             } catch (erro) {

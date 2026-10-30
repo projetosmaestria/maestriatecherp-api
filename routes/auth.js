@@ -7,6 +7,11 @@ router.post('/', async (req, res) => {
     auth.auth(req, res)
 });
 
+/* POST empresa: valida o CNPJ (login com várias empresas na mesma API) */
+router.post('/empresa', (req, res) => {
+	auth.empresa(req, res);
+});
+
 /* GET permisoes */
 router.get('/', verificarjwt, (req, res) => {
 	auth.permisoes(req, res);

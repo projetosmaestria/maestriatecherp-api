@@ -7,6 +7,7 @@ const publico = require('../../databases/sq_publico');
 const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Veículos > 006 - Cadastro
 const PERMISSAO_NOVO = '006.02';
@@ -28,10 +29,10 @@ const NOME_CLIENTE = Sequelize.literal('(SELECT c.NOME FROM cad_clie c WHERE c.C
 // "veiculo" e "cliente" são os nomes que o modal de busca antigo envia
 const ORDENACOES = { codigo: 'codigo', placa: 'placa', frota: 'frota', ano: 'ano', marca: NOME_MARCA, veiculo: NOME_MARCA, cliente: NOME_CLIENTE };
 
-const PUBLICO = '`' + process.env.DB_PREFIX + '_publico`';
-const FINANCEIRO = '`' + process.env.DB_PREFIX + '_financeiro`';
+const PUBLICO = bancoEmpresa.banco('publico');
+const FINANCEIRO = bancoEmpresa.banco('financeiro');
 // Onde o veículo é usado (sem chave estrangeira: o desktop grava 0 para "sem veículo"); conferido antes de excluir
-const USOS = [
+const USOS = () => [
 	{ nome: 'orçamentos e pedidos', sql: 'SELECT COUNT(*) qtd FROM cad_orca WHERE VEICULO = :codigo' },
 	{ nome: 'notas fiscais', sql: 'SELECT (SELECT COUNT(*) FROM cad_nf WHERE VEICULO = :codigo) + (SELECT COUNT(*) FROM cad_nf_espelho WHERE VEICULO = :codigo) qtd' },
 	{ nome: 'CT-e', sql: 'SELECT (SELECT COUNT(*) FROM cad_cte WHERE ID_VEICULO = :codigo) + (SELECT COUNT(*) FROM cad_cte_espelho WHERE ID_VEICULO = :codigo) qtd' },
@@ -410,7 +411,7 @@ module.exports.delete = async function (req, res) {
 		const emUso = [];
 		for (const codigo of codigos) {
 			const usos = [];
-			for (const uso of USOS) {
+			for (const uso of USOS()) {
 				try {
 					const [linha] = await consultar(principal, uso.sql, { codigo });
 					if (linha && Number(linha.qtd) > 0) usos.push(`${uso.nome} (${linha.qtd})`);

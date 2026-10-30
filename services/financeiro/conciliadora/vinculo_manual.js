@@ -1,5 +1,6 @@
 const { QueryTypes } = require('sequelize');
 const db_financeiro = require('../../../databases/sq_financeiro');
+const bancoEmpresa = require('../../../utils/banco_empresa');
 
 /*
  * Conciliadora — vínculo manual de um pagamento a um lançamento de cartão (fase 3).
@@ -9,7 +10,7 @@ const db_financeiro = require('../../../databases/sq_financeiro');
  * quando concilia o pagamento.
  */
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const FIN = () => `${P()}_financeiro`;
 const PRI = () => `${P()}_principal`;
 const consultar = (sql, replacements, transaction) => db_financeiro.query(sql, { type: QueryTypes.SELECT, replacements, transaction });

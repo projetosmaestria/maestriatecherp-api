@@ -8,6 +8,7 @@ const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const { camposCompletos, colunasCompletas, permissaoDosCampos } = require('./produto_filtros');
 const colunasGrid = require('../../utils/colunas_grid');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Cadastro de produtos (tela Produtos do SAX Web): listagem, consulta completa, inclusão, alteração e exclusão.
@@ -25,7 +26,7 @@ const PERMISSAO = {
 	precos: '009.22',
 };
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro';
-const PRODUCAO = '`' + process.env.DB_PREFIX + '_producao`';
+const PRODUCAO = bancoEmpresa.banco('producao');
 const SEM_DATA = '1899-12-30';
 // Tipo do produto (TIPO): só os confirmados têm descrição; os demais aparecem como "Tipo N" (igual à tela)
 const TIPOS = { 1: 'Produto para revenda', 7: 'Produto acabado' };
@@ -76,7 +77,7 @@ const ROTULOS = {
 const LOG = { tabela: 'cad_prod', entidade: 'Produto', rotulos: ROTULOS };
 
 // Movimentos e cadastros que impedem a exclusão (o caminho é inativar)
-const USOS = [
+const USOS = () => [
 	{ nome: 'movimento(s) de estoque', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.mvto_produtos WHERE PRODUTO = :codigo` },
 	{ nome: 'item(ns) de pedido/orçamento', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.pro_orca WHERE PRODUTO = :codigo` },
 	{ nome: 'item(ns) de compra', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.pro_comp WHERE PRODUTO = :codigo` },
@@ -116,7 +117,7 @@ const dataValida = (valor) => /^\d{4}-\d{2}-\d{2}$/.test(String(valor || '')) &&
 
 // ---------- Leitura ----------
 
-const SELECT_LISTA = `
+const SELECT_LISTA = () => `
 	SELECT p.CODIGO codigo, p.DESCRICAO descricao, p.DESCR_REDUZ descr_reduz, p.NUM_FABRICANTE num_fabricante,
 		p.NUM_ORIGINAL num_original, p.TIPO tipo, p.ATIVO ativo, p.GRADE grade, p.GRUPO grupo, p.SUBGRUPO subgrupo,
 		g.NOME grupo_nome, s.DESCRICAO subgrupo_nome, m.DESCRICAO marca_nome, c.DESCRICAO categoria_nome,
@@ -208,7 +209,7 @@ module.exports.index = async function (req, res) {
 		const [{ total }] = await consultar(`SELECT COUNT(*) total FROM cad_prod p LEFT JOIN cad_pmar m ON m.CODIGO = p.MARCA AND p.MARCA <> 0${sqlWhere}`, repl);
 		// Contagem prévia do painel de filtros avançados
 		if (q.somente_total === '1') return res.json({ total });
-		const select = SELECT_LISTA.replace('\n\tFROM cad_prod p', `${colunasGrid.selectExtra(COLUNAS, colunas)}\n\tFROM cad_prod p`);
+		const select = SELECT_LISTA().replace('\n\tFROM cad_prod p', `${colunasGrid.selectExtra(COLUNAS, colunas)}\n\tFROM cad_prod p`);
 		const data = await consultar(`${select}${sqlWhere} ORDER BY ${order}${limite}`, repl);
 		res.json({ total, data });
 	} catch (erro) {
@@ -278,7 +279,7 @@ module.exports.read = async function (req, res) {
 			FROM ${PRINCIPAL}.prod_setor e LEFT JOIN ${PRINCIPAL}.setores st ON st.CODIGO = e.SETOR
 			WHERE e.PRODUTO = :codigo AND e.ESTOQUE <> 0 ORDER BY st.NOME`, { codigo }).catch(() => []);
 		produto.fotos = await consultar('SELECT CODIGO codigo, SEQ seq, DESCRICAO descricao FROM fotos_prod WHERE PRODUTO = :codigo ORDER BY SEQ', { codigo });
-		produto.usos = await emUso(USOS, { codigo });
+		produto.usos = await emUso(USOS(), { codigo });
 		res.json(produto);
 	} catch (erro) {
 		console.log(erro);
@@ -554,7 +555,7 @@ module.exports.delete = async function (req, res) {
 		// Produto com movimento, saldo ou integração não é excluído: o caminho é inativar
 		const bloqueados = [];
 		for (const produto of produtos) {
-			const usos = await emUso(USOS, { codigo: produto.codigo });
+			const usos = await emUso(USOS(), { codigo: produto.codigo });
 			if (usos.length) bloqueados.push(`${produto.codigo} - ${produto.descricao}: ${usos.join(', ')}`);
 		}
 		if (bloqueados.length) return res.status(409).json({ message: `Produto com movimento não pode ser excluído; inative o cadastro. ${bloqueados.join('; ')}` });

@@ -9,6 +9,7 @@ const Empresa = require('../../models/parametro/empresa');
 const ContasMovimento = require('../../models/financeiro/contas_movimento');
 const PlanoFinanc = require('../../models/financeiro/plano_financeiro');
 const CentroCusto = require('../../models/financeiro/centro_custo');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Parâmetros > Colaboradores > Configurar Permissões > Aba Financeiro > Cadastros > 101 - Tipos de pagamento/recebimento
 const PERMISSAO_NOVO = '101.02';
@@ -16,16 +17,16 @@ const PERMISSAO_ALTERAR = '101.03';
 const PERMISSAO_EXCLUIR = '101.04';
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Cadastros &gt; 101 - Tipos de pagamento/recebimento';
 
-const FINANCEIRO = '`' + process.env.DB_PREFIX + '_financeiro`';
+const FINANCEIRO = bancoEmpresa.banco('financeiro');
 
 // Nomes da filial e das contas para a grid e a tela (sem chave estrangeira: o desktop grava 0 para "sem conta")
-const EXTRAS = [
+const EXTRAS = () => [
 	[Sequelize.literal(`(SELECT e.NOME_REDUZ FROM ${PRINCIPAL}.empresas e WHERE e.FILIAL = tip_rece.FILIAL)`), 'nome_filial'],
 	[Sequelize.literal(`(SELECT c.NOME FROM ${FINANCEIRO}.ct_mvto c WHERE c.CODIGO = tip_rece.CONTA)`), 'nome_conta'],
 ];
 const MOMENTOS = ['juros', 'multa', 'desconto'];
-const EXTRAS_DETALHE = [
-	...EXTRAS,
+const EXTRAS_DETALHE = () => [
+	...EXTRAS(),
 	[Sequelize.literal(`(SELECT c.NOME FROM ${FINANCEIRO}.ct_mvto c WHERE c.CODIGO = tip_rece.CONTA_DINHEIRO)`), 'nome_conta_dinheiro'],
 	[Sequelize.literal(`(SELECT c.NOME FROM ${FINANCEIRO}.ct_mvto c WHERE c.CODIGO = tip_rece.CONTA_CARTAO)`), 'nome_conta_cartao'],
 	...MOMENTOS.flatMap((m) => {
@@ -83,7 +84,7 @@ const INTEGRACOES = [
 	['conciliacao_financeiro_marketplace', ['TIPO_PAGAMENTO_CANC_LOJA_ID', 'TIPO_PAGAMENTO_COMISSAO_ID', 'TIPO_PAGAMENTO_DESCONTO_ID', 'TIPO_PAGAMENTO_DEVOLUCAO_ID', 'TIPO_PAGAMENTO_FRETE_ID', 'TIPO_PAGAMENTO_RESSARCIMEN_ID', 'TIPO_PAGAMENTO_RESS_COMISSAO_ID', 'TIPO_PAGAMENTO_TARIFAS_ID'], 'conciliação de marketplace'],
 	['tipo_lancamento_comis_marketplace', ['TIPO_PAGAMENTO_ID'], 'comissão de marketplace'],
 ];
-const USOS = [
+const USOS = () => [
 	{ nome: 'conta(s) a pagar', sql: contar(`${FINANCEIRO}.ct_pagar`, ['TIPO_PAGAMENTO']) },
 	{ nome: 'conta(s) a receber', sql: contar(`${FINANCEIRO}.ct_receb`, ['TIPO_RECEBIMENTO']) },
 	{ nome: 'cobrança(s) Pix de conta a receber', sql: contar(`${FINANCEIRO}.conta_receber_pix`, ['PIX_TIPO_RECEBIMENTO_ID']) },
@@ -173,7 +174,7 @@ function paraLog(tipo) {
 	return t;
 }
 
-const detalhar = (codigo) => TipoReceb.findOne({ where: { codigo }, attributes: { include: EXTRAS_DETALHE } });
+const detalhar = (codigo) => TipoReceb.findOne({ where: { codigo }, attributes: { include: EXTRAS_DETALHE() } });
 
 function numero(valor) {
 	if (valor === null || valor === undefined || valor === '') return 0;
@@ -278,7 +279,7 @@ module.exports.index = async function (req, res) {
 			}
 		} catch (e) { /* ordem inválida: usa a padrão */ }
 
-		const condicao = { where: { [Op.and]: where }, order, attributes: { include: EXTRAS } };
+		const condicao = { where: { [Op.and]: where }, order, attributes: { include: EXTRAS() } };
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
 			condicao.limit = limit;
@@ -354,13 +355,13 @@ module.exports.delete = async function (req, res) {
 	const id = req.params.id;
 	const codigos = String(id).split(',').map((valor) => Number(helper.verificarDecodificarPk(valor)) || 0);
 	try {
-		const tipos = await TipoReceb.findAll({ where: { codigo: { [Op.in]: codigos } }, attributes: { include: EXTRAS_DETALHE } });
+		const tipos = await TipoReceb.findAll({ where: { codigo: { [Op.in]: codigos } }, attributes: { include: EXTRAS_DETALHE() } });
 		if (!tipos.length) return res.status(404).json({ message: `Tipo(s) de pagamento/recebimento ${id} não encontrado(s).` });
 
 		// Tipo com lançamentos ou vínculos não é excluído: o caminho é inativar
 		const bloqueados = [];
 		for (const tipo of tipos) {
-			const usos = await emUso(USOS, { codigo: Number(tipo.codigo) });
+			const usos = await emUso(USOS(), { codigo: Number(tipo.codigo) });
 			if (usos.length) bloqueados.push(`${tipo.codigo} - ${tipo.nome}: ${usos.join(', ')}`);
 		}
 		// Tudo ou nada: com um selecionado em uso, nenhum é excluído

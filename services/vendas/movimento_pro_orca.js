@@ -9,6 +9,7 @@ const ObsOrc = require('../../models/vendas/obs_orc');
 const LogStatus = require('../../models/vendas/log_status');
 const EmpresaParametros = require('../../models/parametro/empresa_parametros');
 const helper = require('../../utils/helper.util');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 module.exports.list = async function (params) {
     try {
@@ -222,7 +223,7 @@ module.exports.salvarSeparacao = async function (dados, usuarioId) {
 
 module.exports.listarPendentes = async function (params) {
     try {
-        const prefix = process.env.DB_PREFIX || 'homologacao';
+        const prefix = bancoEmpresa.prefixo() || 'homologacao';
         const dbPublico = `${prefix}_publico`;
 
         let whereClause = "WHERE 1=1";
@@ -344,7 +345,7 @@ module.exports.obterItensSeparacao = async function (orcamentoId, sequencia) {
     try {
         const idOrca = parseInt(helper.verificarDecodificarPk(orcamentoId), 10);
         const seq = parseInt(sequencia, 10);
-        const prefix = process.env.DB_PREFIX || 'homologacao';
+        const prefix = bancoEmpresa.prefixo() || 'homologacao';
         const dbPublico = `${prefix}_publico`;
 
         const sql = `
@@ -651,7 +652,7 @@ module.exports.obterHistorico = async function (orcamentoId, sequencia) {
     try {
         const idOrca = parseInt(helper.verificarDecodificarPk(orcamentoId), 10);
         const seq = parseInt(sequencia, 10);
-        const prefix = process.env.DB_PREFIX || 'homologacao';
+        const prefix = bancoEmpresa.prefixo() || 'homologacao';
         const dbPublico = `${prefix}_publico`;
 
         const sql = `
@@ -865,7 +866,7 @@ module.exports.releaseSeparation = async function (dados, liberadorId) {
 module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
     try {
         const idOrca = parseInt(helper.verificarDecodificarPk(orcamentoId), 10);
-        const prefix = process.env.DB_PREFIX || 'homologacao';
+        const prefix = bancoEmpresa.prefixo() || 'homologacao';
         const dbPublico = `${prefix}_publico`;
 
         // 1. Busca dados do Pedido e Empresa

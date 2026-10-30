@@ -1,6 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const fetch = require('node-fetch');
 const db_principal = require('../../../databases/sq_principal');
+const bancoEmpresa = require('../../../utils/banco_empresa');
 
 /*
  * Conciliadora (XKEY Conciliação) — consulta à API OData da Conciliadora.
@@ -28,19 +29,20 @@ class ErroConciliadora extends Error {
     }
 }
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const texto = (v) => String(v ?? '').trim();
 
-let colunasCache = null;
+const colunasCache = bancoEmpresa.porEmpresa(() => ({ colunas: null }));
 /** Colunas existentes de integracao_conciliadora (as mais novas do desktop podem faltar em bases antigas). */
 async function colunas() {
-    if (colunasCache) return colunasCache;
+    const cache = colunasCache();
+    if (cache.colunas) return cache.colunas;
     const linhas = await db_principal.query(`
         SELECT COLUMN_NAME AS nome FROM information_schema.COLUMNS
          WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'integracao_conciliadora'
     `, { type: QueryTypes.SELECT, replacements: { banco: `${P()}_principal` } });
-    colunasCache = new Set(linhas.map((l) => l.nome.toUpperCase()));
-    return colunasCache;
+    cache.colunas = new Set(linhas.map((l) => l.nome.toUpperCase()));
+    return cache.colunas;
 }
 
 /** Linha da empresa com token e senha (uso interno da API) ou null. */

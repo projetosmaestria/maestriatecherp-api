@@ -22,7 +22,7 @@ const EXTRAS = [
 	[Sequelize.literal('(SELECT COUNT(*) FROM cad_prod p WHERE p.GRUPO = subgrupos.COD_GRUPO AND p.SUBGRUPO = subgrupos.CODIGO)'), 'qtd_produtos'],
 ];
 
-const USOS = [
+const USOS = () => [
 	{ nome: 'produto(s)', sql: 'SELECT COUNT(*) qtd FROM cad_prod WHERE GRUPO = :grupo AND SUBGRUPO = :codigo' },
 	{ nome: 'grade(s)', sql: 'SELECT COUNT(*) qtd FROM grades WHERE GRUPO = :grupo AND SUBGRUPO = :codigo' },
 	{ nome: 'regra(s) fiscal(is)', sql: `SELECT (SELECT COUNT(*) FROM regras_icms WHERE GRUPO = :grupo AND SUBGRUPO = :codigo) + (SELECT COUNT(*) FROM regras_cfop WHERE GRUPO = :grupo AND SUBGRUPO = :codigo) + (SELECT COUNT(*) FROM regras_cofins WHERE GRUPO = :grupo AND SUBGRUPO = :codigo) + (SELECT COUNT(*) FROM regras_ipi_ii WHERE GRUPO = :grupo AND SUBGRUPO = :codigo) + (SELECT COUNT(*) FROM regras_fcp WHERE GRUPO = :grupo AND SUBGRUPO = :codigo) + (SELECT COUNT(*) FROM regras_contribprev WHERE GRUPO = :grupo AND SUBGRUPO = :codigo) qtd` },
@@ -83,7 +83,7 @@ async function montarDados(body, atual = null) {
 
 	// Trocar de grupo muda o código (que recomeça em cada grupo): só sem produtos ou regras vinculados
 	if (atual && grupo && grupo !== numero(atual.cod_grupo) && !problemas.length) {
-		const usos = await emUso(USOS, chave(atual));
+		const usos = await emUso(USOS(), chave(atual));
 		if (usos.length) problemas.push(`O subgrupo não pode mudar de grupo porque está em uso (${usos.join(', ')})`);
 	}
 	if (!problemas.length && (!atual || grupo !== numero(atual.cod_grupo))) {
@@ -198,7 +198,7 @@ module.exports.delete = async function (req, res) {
 		// Subgrupo em uso não é excluído: o caminho é inativar
 		const bloqueados = [];
 		for (const subgrupo of subgrupos) {
-			const usos = await emUso(USOS, chave(subgrupo));
+			const usos = await emUso(USOS(), chave(subgrupo));
 			if (usos.length) bloqueados.push(`${subgrupo.descricao}: ${usos.join(', ')}`);
 		}
 		if (bloqueados.length) return res.status(409).json({ message: `Subgrupo em uso não pode ser excluído; inative o cadastro. ${bloqueados.join('; ')}` });

@@ -1,4 +1,5 @@
 const Sequelize = require("sequelize");
+const bancoEmpresa = require('../../utils/banco_empresa');
 const Op = Sequelize.Op;
 const Faturamento = require("../../models/financeiro/faturamentos");
 const Serie = require("../../models/geral/series");
@@ -17,7 +18,7 @@ const FaturamentoFotos = require("./faturamento_fotos");
 const FaturamentoExclusao = require("../../services/financeiro/faturamento_exclusao");
 const auditoria = require("../../utils/auditoria");
 const db_principal = require("../../databases/sq_principal");
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 
 // Rótulos do log de auditoria do faturamento (cad_nf)
 const LOG_NF = {
