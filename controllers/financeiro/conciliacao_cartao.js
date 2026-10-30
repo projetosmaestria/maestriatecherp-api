@@ -175,6 +175,7 @@ module.exports.previa = async function (req, res) {
         const dados = await montarPrevia(empresa, inicio, fim);
         if (dados.erro) return res.status(dados.erro).json({ message: dados.message });
         cache.set(chaveCache, { quando: Date.now(), dados });
+        guardarAviso(dados);
         while (cache.size > CACHE_MAXIMO) cache.delete(cache.keys().next().value);
         res.json(dados);
     } catch (erro) {
@@ -236,6 +237,7 @@ async function relocalizar(contexto) {
         const i = lista.findIndex((x) => x.id === novo.id);
         if (i >= 0) lista[i] = novo;
         guardado.dados.resumo = resumir(lista);
+        guardarAviso(guardado.dados);
         resumo = resumo || guardado.dados.resumo;
     }
     return { item: novo, resumo };
@@ -482,6 +484,18 @@ function periodoPadrao() {
     return { inicio: `${hoje.slice(0, 8)}01`, fim: hoje };
 }
 
+/** Resumo do aviso a partir de uma prévia do período padrão (dia 1 até hoje). */
+function guardarAviso(dados) {
+    const { inicio, fim } = periodoPadrao();
+    if (dados.data_inicial !== inicio || dados.data_final !== fim) return;
+    const r = dados.resumo;
+    avisos.set(`${P()}|${dados.empresa}`, {
+        empresa: dados.empresa, data_inicial: inicio, data_final: fim, consultado_em: dados.consultado_em,
+        prontos: r.prontos.quantidade - r.prontos.com_pendencia, prontos_valor: r.prontos.valor_bruto,
+        com_pendencia: r.prontos.com_pendencia, atencao: r.atencao.quantidade, nao_localizados: r.nao_localizados.quantidade,
+    });
+}
+
 async function atualizarAvisoEmpresa(empresa) {
     const chaveAviso = `${P()}|${empresa}`;
     if (emAndamento.has(chaveAviso)) return;
@@ -495,12 +509,7 @@ async function atualizarAvisoEmpresa(empresa) {
         }
         cache.set(`${P()}|${empresa}|${inicio}|${fim}`, { quando: Date.now(), dados });
         while (cache.size > CACHE_MAXIMO) cache.delete(cache.keys().next().value);
-        const r = dados.resumo;
-        avisos.set(chaveAviso, {
-            empresa, data_inicial: inicio, data_final: fim, consultado_em: dados.consultado_em,
-            prontos: r.prontos.quantidade - r.prontos.com_pendencia, prontos_valor: r.prontos.valor_bruto,
-            com_pendencia: r.prontos.com_pendencia, atencao: r.atencao.quantidade, nao_localizados: r.nao_localizados.quantidade,
-        });
+        guardarAviso(dados);
     } catch (erro) {
         avisos.set(chaveAviso, { empresa, erro: erro instanceof conciliadora.ErroConciliadora ? erro.message : 'falha ao consultar', consultado_em: new Date().toISOString() });
         if (!(erro instanceof conciliadora.ErroConciliadora)) console.error('Erro no aviso da Conciliadora, empresa', empresa, erro);
