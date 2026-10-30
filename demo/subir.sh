@@ -51,16 +51,13 @@ lsof -tiTCP:"$PORTA_API" -sTCP:LISTEN >/dev/null 2>&1 || { echo "A API não subi
 echo "API demo: http://localhost:$PORTA_API (PID $(cat "$RUN/api.pid"), log $RUN/api.log)"
 
 # --- Front ---
-# O JS das telas chama a API pelo endereço fixo em public/dist/js/api_config.js (não usa o API_URL do
-# container). Gera uma cópia com a porta da API demo e monta por cima do original, só neste container
-# (o arquivo versionado não é alterado; a cópia fica fora do repositório, em $RUN).
-sed -E "s#^const api_url = \"[^\"]*\";#const api_url = \"http://localhost:$PORTA_API\";#" \
-  "$FRONT_DIR/public/dist/js/api_config.js" > "$RUN/api_config.js"
-grep -q "localhost:$PORTA_API" "$RUN/api_config.js" || { echo "Não consegui trocar o api_url em api_config.js" >&2; exit 1; }
+# O endereço da API que o navegador usa vem do API_URL_PUBLICA (api_config.js lê window.SAX_API, preenchido pelo
+# template); as variáveis do container prevalecem sobre o .env do front, então o demo aponta sempre para a API demo,
+# com uma empresa só (MULTI_EMPRESA=N, login sem CNPJ).
 docker rm -f saxweb-demo >/dev/null 2>&1 || true
 docker run -d --name saxweb-demo -p "$PORTA_FRONT":80 \
   -v "$FRONT_DIR":/var/www/html -v "$VOLUME_VENDOR":/var/www/html/vendor \
-  -v "$RUN/api_config.js":/var/www/html/public/dist/js/api_config.js:ro \
-  -e API_URL="http://host.docker.internal:$PORTA_API" "$IMAGEM_FRONT" >/dev/null
+  -e API_URL="http://host.docker.internal:$PORTA_API" -e API_URL_PUBLICA="http://localhost:$PORTA_API" \
+  -e MULTI_EMPRESA=N "$IMAGEM_FRONT" >/dev/null
 echo "Front demo: http://localhost:$PORTA_FRONT (container saxweb-demo)"
 echo "Sessão logada: $(dirname "$0")/sessao.sh [SID]   — ou entre com o usuário demo / senha Demo@2026"
