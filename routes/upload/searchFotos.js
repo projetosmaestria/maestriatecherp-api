@@ -4,6 +4,10 @@ const path = require("path");
 require("dotenv").config();
 
 const router = express.Router();
+const verificarjwt = require("../../middlewares/verificarjwt");
+
+// Só nomes gerados pelo /uploadsFotos (img_<data>.jpg|png): impede ler arquivos fora da pasta das imagens
+const NOME_VALIDO = /^[A-Za-z0-9_.-]+\.(jpe?g|png)$/i;
 
 const pastaSax = process.env.PASTA_SAX || "C:\\SistemaXkey";
 const pastaSaxLinux = process.env.PASTA_SAX_LINUX;
@@ -14,7 +18,7 @@ if (pastaSaxLinux) {
 }
 
 // Endpoint para obter imagens em Base64
-router.get("/", async (req, res) => {
+router.get("/", verificarjwt, async (req, res) => {
     try {
         let fileNames = req.query.files;
 
@@ -32,6 +36,10 @@ router.get("/", async (req, res) => {
         let files = [];
 
         for (const fileName of fileNames) {
+            if (typeof fileName !== "string" || !NOME_VALIDO.test(fileName) || fileName !== path.basename(fileName)) {
+                files.push({ status: "error", file_name: String(fileName), message: "Nome de arquivo inválido." });
+                continue;
+            }
             let foundFile = null;
 
             for (const dir of uploadDirs) {

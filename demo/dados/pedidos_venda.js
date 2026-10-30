@@ -2,7 +2,7 @@
 // Tudo fictício. Os registros nascem em aberto e as decisões (aprovar, reprovar, cancelar, status) passam pela
 // API demo, para o histórico ter alterações reais; o faturamento e a separação são simulados direto no banco
 // (servem para mostrar os bloqueios de estorno, cancelamento e exclusão).
-// Sozinho: node demo/dados/pedidos_venda.js [--limpar]   (precisa da API demo no ar)
+// Sozinho: node demo/dados/pedidos_venda.js [--limpar | --completar]   (precisa da API demo no ar)
 const u = require('./util');
 
 // [produto, unidade, preço de venda]
@@ -35,6 +35,50 @@ const REGISTROS = [
   [3, 3, 4, 14, 2, 0, 2, [[15, 2, 0], [14, 1, 0]], 'aprovar'],
 ];
 
+// Tipos de OS (o catálogo do demo vem vazio) e o tipo de cada OS de REGISTROS, na ordem em que aparecem
+const TIPOS_OS = [['Instalação', 'N', 'N'], ['Manutenção corretiva', 'S', 'N'], ['Manutenção preventiva', 'N', 'N'], ['Visita técnica', 'N', 'N']];
+const TIPO_DAS_OS = ['Instalação', 'Manutenção corretiva', 'Instalação'];
+// Setor de estoque do cabeçalho e dos itens (como nos pedidos reais): Loja, e Depósito para os itens de sacos e rolos
+const SETOR_LOJA = 'Loja';
+const SETOR_DEPOSITO = 'Depósito';
+
+/** Cria os tipos de OS que faltam e devolve { descrição: código }. */
+async function tiposOs() {
+  const T = u.T;
+  const existentes = await u.sql(`SELECT CODIGO, TRIM(DESCRICAO) DESCRICAO FROM ${T('publico', 'tipos_os')}`);
+  for (const [descricao, laudo, status] of TIPOS_OS) {
+    if (!existentes.some((e) => e.DESCRICAO === descricao)) {
+      await u.inserir('publico', 'tipos_os', [{ DESCRICAO: descricao, EXIGIR_LAUDO: laudo, EXIGIR_STATUS: status }]);
+    }
+  }
+  return Object.fromEntries((await u.sql(`SELECT CODIGO, TRIM(DESCRICAO) DESCRICAO FROM ${T('publico', 'tipos_os')}`)).map((t) => [t.DESCRICAO, t.CODIGO]));
+}
+
+async function setores() {
+  const linhas = await u.sql(`SELECT CODIGO, TRIM(NOME) NOME FROM ${u.T('principal', 'setores')}`);
+  const por = Object.fromEntries(linhas.map((l) => [l.NOME, l.CODIGO]));
+  const loja = por[SETOR_LOJA] || (linhas[0] && linhas[0].CODIGO) || 0;
+  return { loja, deposito: por[SETOR_DEPOSITO] || loja };
+}
+
+/**
+ * Completa o que o demo não tinha nos registros já gerados (tipos de OS, tipo de cada OS e setores), sem recriar as
+ * vendas: node demo/dados/pedidos_venda.js --completar
+ */
+async function completar() {
+  const T = u.T;
+  const tipos = await tiposOs();
+  const { loja, deposito } = await setores();
+  await u.sql(`UPDATE ${T('principal', 'cad_orca')} SET SETOR = ? WHERE IFNULL(SETOR, 0) = 0`, [loja]);
+  await u.sql(`UPDATE ${T('principal', 'pro_orca')} p JOIN ${T('principal', 'cad_orca')} c ON c.CODIGO = p.ORCAMENTO
+      SET p.SETOR_ESTOQUE_ID = IF(p.UNIDADE IN ('SC', 'RL'), ?, c.SETOR) WHERE IFNULL(p.SETOR_ESTOQUE_ID, 0) = 0`, [deposito]);
+  const os = await u.sql(`SELECT CODIGO FROM ${T('principal', 'cad_orca')} WHERE TIPO = '3' AND IFNULL(TIPO_OS, 0) = 0 ORDER BY CODIGO`);
+  for (const [i, o] of os.entries()) {
+    await u.sql(`UPDATE ${T('principal', 'cad_orca')} SET TIPO_OS = ? WHERE CODIGO = ?`, [tipos[TIPO_DAS_OS[i % TIPO_DAS_OS.length]], o.CODIGO]);
+  }
+  return { tipos: Object.keys(tipos).length, os: os.length };
+}
+
 // Parcelas por forma de pagamento: [quantidade, dias da primeira, intervalo]
 const PAGAMENTOS = { 1: [1, 0, 0], 2: [1, 30, 0], 3: [2, 30, 30], 4: [3, 30, 30], 6: [1, 28, 0] };
 const RECEBIMENTO = { 1: 3, 2: 2, 3: 2, 4: 2, 6: 2 }; // PIX à vista, boleto a prazo
@@ -58,6 +102,9 @@ async function gerar(ctx) {
     if (ctx && ctx.avisos) ctx.avisos.push(aviso); else console.warn(aviso);
     return 0;
   }
+  const tipos = await tiposOs();
+  const { loja, deposito } = await setores();
+  let ordemOs = 0;
   const clientes = new Map((await u.sql(`SELECT CODIGO, ENDERECO, NUMERO, BAIRRO, CIDADE, ESTADO, CEP, TRIM(APELIDO) APELIDO FROM ${T('publico', 'cad_clie')}`)).map((c) => [c.CODIGO, c]));
   let qtd = 0;
 
@@ -66,7 +113,8 @@ async function gerar(ctx) {
     const cadastro = u.dia(-dias);
     const linhas = itens.map(([produto, quantidade, desconto], i) => {
       const [unidade, preco] = PRODUTOS[produto];
-      return { ORCAMENTO: 0, SEQUENCIA: i + 1, PRODUTO: produto, UNIDADE: unidade, ITEM_UNID: 1, FATOR_QTDE: 1, FATOR_VAL: 1, QUANTIDADE: quantidade,
+      return { ORCAMENTO: 0, SEQUENCIA: i + 1, PRODUTO: produto, UNIDADE: unidade, SETOR_ESTOQUE_ID: ['SC', 'RL'].includes(unidade) ? deposito : loja,
+        ITEM_UNID: 1, FATOR_QTDE: 1, FATOR_VAL: 1, QUANTIDADE: quantidade,
         UNITARIO: preco, UNIT_ORIG: preco, PRECO_TABELA: preco, DESCONTO: desconto, TOTAL_LIQ: arred(quantidade * preco - desconto), APROVADO: 'P' };
     });
     const totalProdutos = arred(linhas.reduce((s, l) => s + l.QUANTIDADE * l.UNITARIO, 0));
@@ -80,12 +128,13 @@ async function gerar(ctx) {
         QTDE_PARCELAS = ?, DIAS_PRIMEIRA = ?, INTERVALO_PARCELAS = ?, TOTAL_PRODUTOS = ?, DESC_PROD = ?, VALOR_FRETE = ?, TOTAL_GERAL = ?,
         VAL_PROD_MANIP = ?, FRETE = ?, ENDERECO_CLI = ?, NUMERO_CLI = ?, BAIRRO_CLI = ?, CIDADE_CLI = ?, ESTADO_CLI = ?, CEP_CLI = ?,
         CONTATO = ?, EXT_INT_OS = ?, TECNICO_ORCAMENTO_OS_ID = ?, TECNICO_EXECUCAO_OS_ID = ?, DATA_INICIO = ?, LIG_ID_USUARIO = ?,
-        SIT_SEPAR = 'N', OBSERVACOES = ?, OBSERVACOES2 = ''`,
+        SIT_SEPAR = 'N', OBSERVACOES = ?, OBSERVACOES2 = '', SETOR = ?, TIPO_OS = ?`,
     [String(tipo), cliente, vendedor, status, cadastro, '09:' + String(10 + dias).padStart(2, '0') + ':00', somaDias(cadastro, 15), somaDias(cadastro, tipo === 3 ? 5 : 7),
       forma, tipoPedido, qtdeParc, primeira, intervalo, totalProdutos, descontos, frete, total, totalProdutos, frete ? 'C' : 'S',
       cli.ENDERECO || '', cli.NUMERO || '', cli.BAIRRO || '', cli.CIDADE || '', cli.ESTADO || '', cli.CEP || '', cli.APELIDO || '',
       tipo === 3 ? 'E' : 'I', tipo === 3 ? vendedor : 0, tipo === 3 ? vendedor : 0, tipo === 3 ? cadastro : '0000-00-00', vendedor,
-      tipo === 3 ? 'Atendimento no endereço do cliente. Levar escada e multímetro.' : '']);
+      tipo === 3 ? 'Atendimento no endereço do cliente. Levar escada e multímetro.' : '',
+      loja, tipo === 3 ? tipos[TIPO_DAS_OS[ordemOs++ % TIPO_DAS_OS.length]] || 0 : 0]);
     const codigo = r.insertId;
     await u.inserir('principal', 'pro_orca', linhas.map((l) => ({ ...l, ORCAMENTO: codigo })));
     const valor = arred(total / qtdeParc);
@@ -122,12 +171,16 @@ async function gerar(ctx) {
   return qtd;
 }
 
-module.exports = { gerar };
+module.exports = { gerar, completar };
 
 if (require.main === module) {
   require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
   (async () => {
     await u.prepararApi();
+    if (process.argv.includes('--completar')) {
+      console.log('pedidos de venda: completado', await completar());
+      return;
+    }
     if (process.argv.includes('--limpar')) await limpar();
     const qtd = await gerar();
     console.log(`pedidos de venda: ${qtd} registros gerados`);

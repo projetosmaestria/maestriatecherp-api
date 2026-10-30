@@ -4,6 +4,7 @@ const path = require("path");
 require("dotenv").config();
 
 const router = express.Router();
+const verificarjwt = require("../../middlewares/verificarjwt");
 
 const pastaSax = process.env.PASTA_SAX || "C:\\SistemaXkey";
 const pastaSaxLinux = process.env.PASTA_SAX_LINUX;
@@ -20,7 +21,7 @@ uploadDirs.forEach(dir => {
     }
 });
 
-router.post("/", async (req, res) => {
+router.post("/", verificarjwt, async (req, res) => {
     // console.log( req.body);
     try {
         const { image, mime_type } = req.body;

@@ -42,14 +42,18 @@ const Pedido = database.define('cad_orca', {
         allowNull: false,
         field: 'ENDERECO_CLI',
     },
-    numero: {
-        type: Sequelize.INTEGER,
+    // Número e complemento do endereço de entrega do cliente. Antes se chamavam "numero" e "complemento", nomes
+    // repetidos mais abaixo (volumes e complemento do pedido), e por isso nunca eram lidos nem gravados.
+    numero_cli: {
+        type: Sequelize.STRING,
         allowNull: false,
+        defaultValue: '',
         field: 'NUMERO_CLI',
     },
-    complemento: {
-        type: Sequelize.INTEGER,
+    complemento_cli: {
+        type: Sequelize.STRING,
         allowNull: false,
+        defaultValue: '',
         field: 'COMPLEMENTO_CLI',
     },
     bairro: {
@@ -279,6 +283,7 @@ const Pedido = database.define('cad_orca', {
         allowNull: false,
         field: 'MARCA',
     },
+    // Número dos volumes (frete)
     numero: {
         type: Sequelize.STRING,
         allowNull: false,
@@ -566,6 +571,7 @@ const Pedido = database.define('cad_orca', {
         allowNull: false,
         field: 'OBSERVACOES2',
     },
+    // Complemento do pedido (observações)
     complemento: {
         type: Sequelize.STRING,
         allowNull: false,

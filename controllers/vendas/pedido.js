@@ -149,6 +149,7 @@ module.exports.update = async function(req, res) {
 }
 
 
+// Sem uso: DELETE /pedido passou a usar pedido_venda.excluir (esta apagava só o cabeçalho e deixava órfãos)
 module.exports.delete = async function(req, res) {
 	const id = req.params.id;
 	var list_ids = [];
