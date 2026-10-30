@@ -23,4 +23,35 @@ router.get('/previa', verificarjwt, (req, res) => {
     conciliacao_cartao.previa(req, res);
 });
 
+/* GET Lançamentos para o vínculo manual */
+router.get('/candidatos', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Lançamentos de cartão em aberto que podem ser do pagamento (id da Conciliadora, de uma prévia consultada). Sem texto: sugestões (mesmo NSU sem zeros à esquerda, mesma autorização ou valor próximo), das mais parecidas para as menos; com texto: NSU, autorização, documento ou valor bruto. Lançamentos já usados por outro pagamento vêm com em_uso. Resposta { data, total }. Permissão 433.87.` */
+        /* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', required: true, example: 1 } */
+        /* #swagger.parameters['id'] = { in: 'query', type: 'string', required: true, description: 'Id do pagamento na Conciliadora.', example: '91400342.00' } */
+        /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'NSU, autorização, documento ou valor (150,00).' } */
+        /* #swagger.parameters['escopo'] = { in: 'query', type: 'string', description: 'empresa (padrão) ou todas (empresas liberadas para o usuário).' } */
+    conciliacao_cartao.candidatos(req, res);
+});
+
+/* POST Vínculo manual */
+router.post('/vinculo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Vincula o pagamento da Conciliadora a um lançamento de cartão (tabela conciliacao_manual_conciliadora do desktop; troca o vínculo se já houver). 409 se o lançamento já foi baixado ou já é de outro pagamento. Devolve o item localizado de novo e o resumo da prévia. Permissão 433.87.` */
+        /* #swagger.parameters['body'] = { in: 'body', schema: { empresa: 1, id: '91400342.00', movimento_cartao_id: 22 } } */
+    conciliacao_cartao.vincular(req, res);
+});
+
+/* DELETE Vínculo manual */
+router.delete('/vinculo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Remove o vínculo manual do pagamento. Devolve o item localizado de novo e o resumo da prévia. Permissão 433.87.` */
+        /* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', required: true, example: 1 } */
+        /* #swagger.parameters['id'] = { in: 'query', type: 'string', required: true, example: '91400342.00' } */
+    conciliacao_cartao.desvincular(req, res);
+});
+
 module.exports = router;
