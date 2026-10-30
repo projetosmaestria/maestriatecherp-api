@@ -16,6 +16,7 @@ module.exports = function (app) {
     app.use('/prod_engenharia', require('./routes/auxiliares/prod_engenharia.js'));
     app.use('/dashboard_competence', require('./routes/financeiro/dashboard_competence.js'));
     app.use('/dashboard_caixa', require('./routes/financeiro/dashboard_caixa.js'));
+    app.use('/fluxo_caixa_realizado', require('./routes/financeiro/fluxo_caixa_realizado'));
     app.use('/fotos_exped', require('./routes/auxiliares/fotos_exped.js'));
     app.use('/fichas_termo', require('./routes/auxiliares/fichas_termo.js'));
     app.use('/fichas_termo_itens', require('./routes/auxiliares/fichas_termo_itens.js'));
