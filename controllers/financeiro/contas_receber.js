@@ -623,3 +623,6 @@ module.exports.delete = async function (req, res) {
       });
     });
 };
+
+// Regra de acesso compartilhada com a análise do contas a receber (CRM e BI)
+module.exports.acessoRecebimentos = acessoRecebimentos;

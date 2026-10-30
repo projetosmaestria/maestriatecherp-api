@@ -115,9 +115,9 @@ async function gerar() {
       const dataNota = dataIso(data);
       const r = await u.sql(`INSERT INTO ${T('principal', 'cad_nf')} SET FILIAL = ?, SERIE = ?, NUMERO_NF = ?, TRANSACAO = ?, CLI_FOR = 'C',
           CODIGO_CLI_FOR = ?, DATA_EMISSAO = ?, DATA_SAIDA_ENTRADA = ?, DATA_CADASTRO = ?, SITUACAO_NFE = 'N',
-          TOTAL_PRODUTOS = ?, DESC_PROD = ?, VALOR_FRETE = ?, TOTAL_NF = ?, VAL_PROD_MANIP = ?, VEND1 = ?, CANCELADA = ?, OBSERVACOES = ?`,
+          TOTAL_PRODUTOS = ?, DESC_PROD = ?, VALOR_FRETE = ?, TOTAL_NF = ?, FORMA_PAGAMENTO = ?, VAL_PROD_MANIP = ?, VEND1 = ?, CANCELADA = ?, OBSERVACOES = ?`,
         [transacao.FILIAL, nfce ? 2 : 1, numero++, transacao.CODIGO, cliente, dataNota, dataNota, dataNota,
-          bruto, desconto, frete, Math.round((bruto - desconto + frete) * 100) / 100, bruto, vendedor, sorteio() < 0.02 ? 'S' : 'N', MARCA]);
+          bruto, desconto, frete, Math.round((bruto - desconto + frete) * 100) / 100, nfce ? (sorteio() < 0.6 ? 1 : 8) : [2, 3, 4, 6, 5][entre(0, 4)], bruto, vendedor, sorteio() < 0.02 ? 'S' : 'N', MARCA]);
       await u.inserir('principal', 'vend_nf', [{ COD_NF: r.insertId, VENDEDOR: vendedor, SEQ: 1, BASE_PROD: bruto - desconto }]);
       await u.inserir('principal', 'mvto_produtos', itens.map((i, n) => ({
         CHAVE_MVTO: r.insertId, ITEM: n + 1, TIPO: 'F', ENT_SAI: 'S', PRODUTO: i.produto, UNIDADE: 'UN', CFOP: '5.102',
@@ -253,14 +253,16 @@ async function fluxoFinanceiro(T, inicio, hoje) {
   novoLanc({ CONTA: SIC, DATA_MVTO: abertura, CREDITO_DEBITO: 'C', VALOR: 62000, HISTORICO: `Saldo de abertura ${FLUXO}`, CENTRO_CUSTO: planos.get('05.01'), LANCAMENTO_DIRETO: 'S', DATA_CONCILIACAO: abertura, COMPETENCIA: abertura.slice(0, 7) });
 
   // Recebimento das notas de venda (NFC-e à vista; NF-e para 28 dias, pago com alguns dias de diferença)
-  const notas = await u.sql(`SELECT CODIGO, CODIGO_CLI_FOR, DATA_EMISSAO, TOTAL_NF, SERIE, VEND1, NUMERO_NF FROM ${T('principal', 'cad_nf')} WHERE OBSERVACOES = ? AND CANCELADA <> 'S'`, [MARCA]);
+  const notas = await u.sql(`SELECT CODIGO, CODIGO_CLI_FOR, DATA_EMISSAO, TOTAL_NF, SERIE, VEND1, NUMERO_NF, FORMA_PAGAMENTO FROM ${T('principal', 'cad_nf')} WHERE OBSERVACOES = ? AND CANCELADA <> 'S'`, [MARCA]);
   for (const nf of notas) {
     const emissao = String(nf.DATA_EMISSAO).slice(0, 10);
-    const venc = Number(nf.SERIE) === 2 ? emissao : somaDias(emissao, 28);
-    const pagamento = Number(nf.SERIE) === 2 ? emissao : somaDias(venc, entre(-3, 6));
+    // Prazo pela forma de pagamento da nota (à vista e entrada no dia; cartão em 30 dias; 28 ou 30 dias nas demais)
+    const prazo = { 1: 0, 5: 0, 8: 30, 6: 28 }[Number(nf.FORMA_PAGAMENTO)] ?? 30;
+    const venc = somaDias(emissao, prazo);
+    const pagamento = prazo === 0 ? emissao : somaDias(venc, entre(-3, 6));
     const pago = pagamento <= ate && sorteio() < 0.96;
     const plano = planos.get(Number(nf.SERIE) === 2 ? '01.01.001' : (Number(nf.CODIGO_CLI_FOR) % 4 === 0 ? '01.01.002' : '01.01.001'));
-    receber.push({ FILIAL: 1, DOCUMENTO: `${nf.NUMERO_NF}-1`, CLIENTE: nf.CODIGO_CLI_FOR, VALOR: nf.TOTAL_NF, VENCIMENTO: venc, HISTORICO: `Venda NF ${nf.NUMERO_NF} ${FLUXO}`,
+    receber.push({ FILIAL: 1, DOCUMENTO: `${nf.NUMERO_NF}-1`, CHAVE_MVTO: nf.CODIGO, CLIENTE: nf.CODIGO_CLI_FOR, VALOR: nf.TOTAL_NF, VENCIMENTO: venc, HISTORICO: `Venda NF ${nf.NUMERO_NF} ${FLUXO}`,
       CENTRO_CUSTO: plano, DEPART: 1, VALOR_PAGO: pago ? nf.TOTAL_NF : 0, DATA_PGTO: pago ? pagamento : '0000-00-00', TIPO_RECEBIMENTO: 2, VENDEDOR: nf.VEND1,
       DATA_LANCAMENTO: emissao, PARCELA: '1/1', COMPETENCIA: emissao.slice(0, 7) });
     if (pago) {
@@ -298,6 +300,13 @@ async function fluxoFinanceiro(T, inicio, hoje) {
     }
   }
 
+  // Títulos antigos não recebidos viram inadimplentes (90 dias depois do vencimento); alguns a vencer são provisão
+  for (const t of receber) {
+    if (!t.VALOR_PAGO && t.VENCIMENTO < somaDias(ate, -120)) t.INADIMPLENCIA = somaDias(t.VENCIMENTO, 90);
+    else if (!t.VALOR_PAGO && t.VENCIMENTO > ate && sorteio() < 0.1) t.PROVISAO = 'S';
+    if (!t.INADIMPLENCIA) t.INADIMPLENCIA = '0000-00-00';
+    if (!t.PROVISAO) t.PROVISAO = 'N';
+  }
   const lote = async (tabela, linhas) => { let primeiro = null; for (let i = 0; i < linhas.length; i += 500) { const id = await u.inserir('financeiro', tabela, linhas.slice(i, i + 500)); if (primeiro === null) primeiro = id; } return primeiro; };
   const idReceb = await lote('ct_receb', receber);
   const idPagar = await lote('ct_pagar', pagar);
