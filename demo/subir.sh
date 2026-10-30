@@ -37,7 +37,7 @@ fi
 cd "$PASTA_API"
 # As variáveis do ambiente prevalecem sobre o .env (dotenv não sobrescreve): o demo usa sempre o MySQL local
 # (DEMO_DB_HOST/DEMO_DB_PORT) com uma empresa só (MULTI_EMPRESA=N), mesmo com o .env apontando para outra
-# base ou com várias empresas; usuário e senha: DB_USER/DB_PASSWORD ou, sem eles, DB_LOCAL_*; as PLUGZAPI_* são exigidas
+# base ou com várias empresas; as PLUGZAPI_* são exigidas
 # pelo dotenv-safe e ficam vazias na demonstração (sem envio de WhatsApp)
 PLUGZAPI_INSTANCIA= PLUGZAPI_TOKEN= PLUGZAPI_CLIENT_TOKEN= PLUGZAPI_TEST= \
 CONCILIADORA_URL_SIMULADA="http://127.0.0.1:$PORTA_CONCILIADORA/api" \

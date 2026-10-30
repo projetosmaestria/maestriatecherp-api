@@ -18,7 +18,7 @@ Não há script de lint configurado.
 
 ### Variáveis de ambiente
 
-Copie `.env.example` para `.env` e preencha com valores reais antes de rodar localmente (`SECRET`, `PORT`, credenciais de e-mail/PlugZap, etc.). O banco vem do CNPJ do login (Xkey) e, em desenvolvimento, toda empresa conecta no acesso local `DB_LOCAL_HOST`/`_PORT`/`_USER`/`_PASSWORD` (ex.: 192.168.100.241, que tem os bancos de teste de todos os clientes); `DB_HOST`/`DB_PREFIX` só valem no banco único (`MULTI_EMPRESA=N`, legado, usado pelo demo e a ser removido). O `dotenv-safe` valida a presença dessas variáveis na inicialização — variáveis ausentes derrubam o boot.
+Copie `.env.example` para `.env` e preencha com valores reais antes de rodar localmente (`SECRET`, `PORT`, credenciais de e-mail/PlugZap, etc.). O banco vem do CNPJ do login: a Xkey devolve prefixo e IP, e a API conecta nesse IP com `DB_USER`/`DB_PASSWORD`/`DB_PORT` (iguais para todos os servidores). Em desenvolvimento, `DB_LOCAL_HOST` troca o IP de toda empresa por um servidor de teste (ex.: 192.168.100.241, que tem os bancos de teste de todos os clientes); `DB_HOST`/`DB_PREFIX` só valem no banco único (`MULTI_EMPRESA=N`, legado, usado pelo demo e a ser removido). O `dotenv-safe` valida a presença dessas variáveis na inicialização — variáveis ausentes derrubam o boot.
 
 ## Arquitetura
 
@@ -45,7 +45,7 @@ Os controllers são enxutos: eles interpretam o `req`, chamam `services/<domíni
 
 Uma só API atende todas as empresas, cada uma com os seus bancos. O banco único (`MULTI_EMPRESA=N`, `DB_HOST`/`DB_PREFIX` do `.env`) é legado: só o demo usa e será removido — não crie nada que dependa dele.
 
-- **Empresa da requisição**: `middlewares/identificar_empresa.js` (antes de todas as rotas) usa a empresa do JWT ou, sem token, o CNPJ de `/cnpj/<cnpj>/rota` (o front monta a URL da API assim), do header `x-empresa` ou do corpo do `POST /auth`. O CNPJ é localizado na Xkey (`services/geral/empresa_cnpj.js`: prefixo do banco, IP e `token_api`; o servidor é o acesso local `DB_LOCAL_*`, quando configurado, senão o de `DB_SERVIDOR_<n>_*` com o IP da Xkey) e a empresa fica no contexto da requisição (`utils/contexto_requisicao.js`, AsyncLocalStorage). O login (`POST /auth/empresa` e `POST /auth`) grava a empresa no JWT.
+- **Empresa da requisição**: `middlewares/identificar_empresa.js` (antes de todas as rotas) usa a empresa do JWT ou, sem token, o CNPJ de `/cnpj/<cnpj>/rota` (o front monta a URL da API assim), do header `x-empresa` ou do corpo do `POST /auth`. O CNPJ é localizado na Xkey (`services/geral/empresa_cnpj.js`: prefixo do banco, IP e `token_api`; a API conecta no IP da Xkey com `DB_USER`/`DB_PASSWORD`, ou em `DB_LOCAL_HOST` quando configurado) e a empresa fica no contexto da requisição (`utils/contexto_requisicao.js`, AsyncLocalStorage). O login (`POST /auth/empresa` e `POST /auth`) grava a empresa no JWT.
 - **Models**: `databases/fachada.js` — `database.define()` só registra a definição; cada uso do model vai para o model real da empresa da requisição (conexões em `databases/conexoes_empresa.js`). Os models continuam escritos como sempre. Sem empresa identificada, qualquer consulta é recusada (`ErroSemEmpresa`). O Bluebird do Sequelize 5 roda com `asyncHooks` para não perder o contexto nos `.then()`.
 - **Regras para código novo** (`utils/banco_empresa.js`):
   - nunca `process.env.DB_PREFIX` no SQL: use `bancoEmpresa.prefixo()` ou, em constante, `const PUBLICO = bancoEmpresa.banco('publico')` (calculado a cada uso);

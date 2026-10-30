@@ -6,7 +6,7 @@
 # Uso: api/demo/criar_bancos.sh [prefixo_origem] [prefixo_destino]
 #      (padrão: engepad -> demo)
 #
-# Credenciais: usa DB_USER/DB_PASSWORD (ou DB_LOCAL_USER/DB_LOCAL_PASSWORD) do .env da API (nada é gravado neste arquivo) e o
+# Credenciais: usa DB_USER/DB_PASSWORD do .env da API (nada é gravado neste arquivo) e o
 # mysql/mysqldump de dentro do container MySQL (variável MYSQL_CONTAINER, padrão mysql56).
 set -euo pipefail
 
@@ -21,8 +21,8 @@ fi
 
 PASTA_API="$(cd "$(dirname "$0")/.." && pwd)"
 ler_env() { grep -E "^$1=" "$PASTA_API/.env" | head -1 | tr -d '\r' | cut -d= -f2- | sed -E "s/^['\"]//;s/['\"]$//"; }
-DB_USER="$(ler_env DB_USER)"; DB_USER="${DB_USER:-$(ler_env DB_LOCAL_USER)}"; DB_USER="${DB_USER:-xkey}"
-DB_PASSWORD="$(ler_env DB_PASSWORD)"; DB_PASSWORD="${DB_PASSWORD:-$(ler_env DB_LOCAL_PASSWORD)}"
+DB_USER="$(ler_env DB_USER)"; DB_USER="${DB_USER:-xkey}"
+DB_PASSWORD="$(ler_env DB_PASSWORD)"
 
 mysql_c() { docker exec -i -e P="$DB_PASSWORD" -e U="$DB_USER" "$CONTAINER" sh -c 'mysql -h127.0.0.1 -u"$U" -p"$P" --default-character-set=utf8 "$@"' -- "$@" 2>&1 | grep -v "Using a password" || true; }
 dump_c() { docker exec -i -e P="$DB_PASSWORD" -e U="$DB_USER" "$CONTAINER" sh -c 'mysqldump -h127.0.0.1 -u"$U" -p"$P" --default-character-set=utf8 "$@"' -- "$@" 2> >(grep -v "Using a password" >&2); }

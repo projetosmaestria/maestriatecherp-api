@@ -3,9 +3,8 @@ const fetch = require('node-fetch');
 /*
  * Localiza o banco de uma empresa pelo CNPJ (login do SAX Web com várias empresas numa só API).
  *
- * A Xkey (XKEY_EMPRESA_URL, POST { cnpj }) devolve o prefixo do banco, o IP do servidor e o token_api.
- * Com DB_LOCAL_* no .env toda empresa conecta nesse servidor (desenvolvimento); senão as credenciais de cada
- * servidor vêm de DB_SERVIDOR_<n>_IP, _HOST, _PORT, _USER, _PASSWORD.
+ * A Xkey (XKEY_EMPRESA_URL, POST { cnpj }) devolve o prefixo do banco, o IP do servidor e o token_api;
+ * a API conecta nesse IP com o usuário e a senha do .env (DB_USER/DB_PASSWORD), iguais para todos.
  * EMPRESAS_FIXAS ("cnpj=prefixo@ip;...") atende empresas sem cadastro na Xkey, como as de desenvolvimento.
  */
 
@@ -44,51 +43,23 @@ function cnpjValido(cnpj) {
 // O prefixo entra no SQL (`${prefixo}_publico.tabela`): só letras, números e _
 const prefixoValido = (prefixo) => /^[A-Za-z0-9_]{1,40}$/.test(prefixo || '');
 
-function servidores() {
-    const lista = [];
-    for (let n = 1; process.env[`DB_SERVIDOR_${n}_IP`] !== undefined; n++) {
-        const ip = String(process.env[`DB_SERVIDOR_${n}_IP`]).trim();
-        if (!ip) continue;
-        lista.push({
-            ip,
-            host: process.env[`DB_SERVIDOR_${n}_HOST`] || ip,
-            port: process.env[`DB_SERVIDOR_${n}_PORT`] || 3306,
-            user: process.env[`DB_SERVIDOR_${n}_USER`],
-            password: process.env[`DB_SERVIDOR_${n}_PASSWORD`],
-        });
-    }
-    return lista;
-}
-
-// Acesso local (DB_LOCAL_*): quando configurado, toda empresa conecta nele, antes de qualquer outro servidor
-// (o prefixo continua vindo da Xkey; o IP de produção é ignorado). Para desenvolvimento e homologação.
-function servidorLocal() {
-    if (!process.env.DB_LOCAL_HOST) return null;
-    return {
-        host: process.env.DB_LOCAL_HOST,
-        port: process.env.DB_LOCAL_PORT || 3306,
-        user: process.env.DB_LOCAL_USER,
-        password: process.env.DB_LOCAL_PASSWORD,
-    };
-}
-
-// Credenciais do servidor de banco da empresa (a empresa padrão usa DB_HOST/DB_USER do .env ou o acesso local)
+/*
+ * Servidor de banco da empresa: o IP que a Xkey devolve, com o usuário e a senha comuns a todos os
+ * servidores (DB_USER/DB_PASSWORD, porta DB_PORT ou 3306). Com DB_LOCAL_HOST (desenvolvimento) toda
+ * empresa conecta nesse servidor no lugar do IP da Xkey. A empresa padrão (banco único, legado) usa DB_HOST.
+ */
 function servidorDaEmpresa(empresa) {
-    const local = servidorLocal();
-    if (empresa.padrao) {
-        return {
-            host: process.env.DB_HOST || (local && local.host),
-            port: process.env.DB_PORT || (local && local.port),
-            user: process.env.DB_USER || (local && local.user),
-            password: process.env.DB_PASSWORD !== undefined ? process.env.DB_PASSWORD : (local && local.password),
-        };
+    const servidor = {
+        port: process.env.DB_PORT || 3306,
+        user: process.env.DB_USER,
+        password: process.env.DB_PASSWORD,
+    };
+    if (empresa.padrao) return { ...servidor, host: process.env.DB_HOST || process.env.DB_LOCAL_HOST };
+    if (process.env.DB_LOCAL_HOST) return { ...servidor, host: process.env.DB_LOCAL_HOST };
+    if (!empresa.ip) {
+        throw new ErroEmpresa('O cadastro do banco desta empresa está incompleto. Entre em contato com o suporte.', 503);
     }
-    if (local) return local;
-    const servidor = servidores().find((s) => s.ip === empresa.ip || s.host === empresa.ip);
-    if (!servidor) {
-        throw new ErroEmpresa(`O servidor de banco ${empresa.ip} da empresa não está configurado na API. Entre em contato com o suporte.`, 503);
-    }
-    return servidor;
+    return { ...servidor, host: empresa.ip };
 }
 
 function empresasFixas() {
@@ -184,4 +155,4 @@ async function tokenApi(cnpj) {
     return (await localizar(cnpj)).tokenApi || null;
 }
 
-module.exports = { ErroEmpresa, localizar, tokenApi, cnpjValido, normalizarCnpj, prefixoValido, servidorDaEmpresa, servidores };
+module.exports = { ErroEmpresa, localizar, tokenApi, cnpjValido, normalizarCnpj, prefixoValido, servidorDaEmpresa };

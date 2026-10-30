@@ -21,7 +21,7 @@ async function tokenAplicacao() {
   const mysql = require('mysql2/promise');
   const con = await mysql.createConnection({
     host: DEMO_DB_HOST, port: DEMO_DB_PORT,
-    user: process.env.DB_USER || process.env.DB_LOCAL_USER, password: process.env.DB_PASSWORD !== undefined ? process.env.DB_PASSWORD : process.env.DB_LOCAL_PASSWORD,
+    user: process.env.DB_USER, password: process.env.DB_PASSWORD,
   });
   try {
     const [linhas] = await con.query(`SELECT TOKEN FROM \`${PREFIXO}_principal\`.parametro_api_sax WHERE ATIVO = 'S' ORDER BY ID LIMIT 1`);
