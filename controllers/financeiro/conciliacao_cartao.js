@@ -3,6 +3,8 @@ const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const conciliadora = require('../../services/financeiro/conciliadora/cliente_http');
 const localizacao = require('../../services/financeiro/conciliadora/localizacao');
+const vinculoManual = require('../../services/financeiro/conciliadora/vinculo_manual');
+const auditoria = require('../../utils/auditoria');
 
 /*
  * Financeiro > Movimentação > Conciliação de cartões (Conciliadora) — fase 2: prévia, somente leitura.
@@ -12,6 +14,11 @@ const localizacao = require('../../services/financeiro/conciliadora/localizacao'
  *       consulta os pagamentos na Conciliadora (data de pagamento no período) e localiza cada um nos lançamentos
  *       de cartão (regras do desktop em services/financeiro/conciliadora/localizacao.js). Nada é gravado: o
  *       desktop guarda um cache em dados_conciliadora, a web guarda o resultado só na memória por 10 minutos.
+ *
+ *   GET    /conciliacao_cartao/candidatos?empresa=&id=&texto=&escopo=empresa|todas   lançamentos para o vínculo manual
+ *   POST   /conciliacao_cartao/vinculo { empresa, id, movimento_cartao_id }            vincula (ou troca) o lançamento
+ *   DELETE /conciliacao_cartao/vinculo?empresa=&id=                                     remove o vínculo manual
+ *       (fase 3) o pagamento vem da prévia guardada; a resposta traz o item localizado de novo e o resumo.
  *
  * Mesma permissão da tela do desktop (Integrações SAX > Conciliar Dados XKEY Conciliação).
  */
@@ -97,28 +104,36 @@ async function montarPrevia(empresaId, inicio, fim) {
     }
 
     const itens = await localizacao.localizar(empresaId, brutos.map(localizacao.normalizar), { margem: conf.margem });
+    await completar(itens);
+    return {
+        empresa: Number(empresaId), data_inicial: inicio, data_final: fim, margem: conf.margem, com_pix: comPix,
+        consultado_em: new Date().toISOString(), resumo: resumir(itens), itens,
+    };
+}
 
-    // Pendências que impedirão a baixa (fase 4), só dos prontos para conciliar
+/** Grupo da tela e pendências que impedirão a baixa (fase 4), só dos prontos para conciliar. */
+async function completar(itens) {
     const contas = await configuracaoDasContas([...new Set(itens.filter((i) => i.lancamento).map((i) => i.lancamento.conta_id))]);
     for (const i of itens) {
-        if (i.situacao !== 'LOCALIZADO' || i.ja_baixado) continue;
-        const c = contas[i.lancamento.conta_id] || {};
-        const pend = [];
-        if (!i.lancamento.plano_financeiro_id) pend.push('sem_plano_titulo');
-        if (c.sem_colunas) pend.push('base_sem_campos');
-        else {
-            if (i.valor_taxa > 0 && !c.taxa_configurada) pend.push('conta_sem_taxa');
-            if (i.valor_antecipacao > 0 && !c.antecipacao_configurada) pend.push('conta_sem_antecipacao');
+        delete i.pendencias;
+        if (i.situacao === 'LOCALIZADO' && !i.ja_baixado) {
+            const c = contas[i.lancamento.conta_id] || {};
+            const pend = [];
+            if (!i.lancamento.plano_financeiro_id) pend.push('sem_plano_titulo');
+            if (c.sem_colunas) pend.push('base_sem_campos');
+            else {
+                if (i.valor_taxa > 0 && !c.taxa_configurada) pend.push('conta_sem_taxa');
+                if (i.valor_antecipacao > 0 && !c.antecipacao_configurada) pend.push('conta_sem_antecipacao');
+            }
+            if (pend.length) i.pendencias = pend;
         }
-        if (pend.length) i.pendencias = pend;
+        if (i.situacao === 'LOCALIZADO') i.grupo = i.ja_baixado ? 'baixados' : 'prontos';
+        else i.grupo = i.motivo === 'sem_lancamento' ? 'nao_localizados' : 'atencao';
     }
+}
 
+function resumir(itens) {
     const soma = (lista, campo) => Math.round(lista.reduce((t, i) => t + (Number(i[campo]) || 0), 0) * 100) / 100;
-    const grupo = (i) => {
-        if (i.situacao === 'LOCALIZADO') return i.ja_baixado ? 'baixados' : 'prontos';
-        return i.motivo === 'sem_lancamento' ? 'nao_localizados' : 'atencao';
-    };
-    for (const i of itens) i.grupo = grupo(i);
     const resumoDe = (lista) => ({
         quantidade: lista.length,
         valor_bruto: soma(lista, 'valor_bruto'), valor_taxa: soma(lista, 'valor_taxa'), outras_despesas: soma(lista, 'outras_despesas'),
@@ -127,11 +142,7 @@ async function montarPrevia(empresaId, inicio, fim) {
     const resumo = { total: resumoDe(itens) };
     for (const g of ['prontos', 'atencao', 'nao_localizados', 'baixados']) resumo[g] = resumoDe(itens.filter((i) => i.grupo === g));
     resumo.prontos.com_pendencia = itens.filter((i) => i.grupo === 'prontos' && i.pendencias).length;
-
-    return {
-        empresa: Number(empresaId), data_inicial: inicio, data_final: fim, margem: conf.margem, com_pix: comPix,
-        consultado_em: new Date().toISOString(), resumo, itens,
-    };
+    return resumo;
 }
 
 module.exports.previa = async function (req, res) {
@@ -166,5 +177,139 @@ module.exports.previa = async function (req, res) {
         }
         console.error('Erro em conciliacao_cartao.previa:', erro);
         res.status(500).json({ message: 'Erro ao montar a prévia da conciliação de cartões.' });
+    }
+};
+
+// ---------- Fase 3: vínculo manual ----------
+
+const LOG_VINCULO = {
+    tabela: 'conciliacao_manual_conciliadora',
+    entidade: 'Vínculo manual (Conciliadora)',
+    rotulos: { pagamento: 'Pagamento na Conciliadora', lancamento: 'Lançamento de cartão' },
+};
+
+// Campos do pagamento (o restante do item é resultado da localização e é refeito a cada vínculo)
+const CAMPOS_PAGAMENTO = Object.keys(localizacao.normalizar({}));
+const soPagamento = (item) => Object.fromEntries(CAMPOS_PAGAMENTO.map((c) => [c, item[c]]));
+
+/** Prévias guardadas da empresa que têm o pagamento (a mais recente primeiro). */
+function previasComPagamento(empresa, id) {
+    const achadas = [];
+    for (const [chave, guardado] of cache) {
+        if (!chave.startsWith(`${P()}|${empresa}|`)) continue;
+        const item = guardado.dados.itens.find((i) => i.id.toLowerCase() === String(id).toLowerCase());
+        if (item) achadas.push({ guardado, item });
+    }
+    return achadas.sort((a, b) => b.guardado.quando - a.guardado.quando);
+}
+
+async function validarVinculo(req, res) {
+    if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissao(res), null;
+    const empresa = Number((req.body && req.body.empresa) || req.query.empresa) || 0;
+    const id = texto((req.body && req.body.id) || req.query.id);
+    const empresas = await empresasDoUsuario(req);
+    if (!empresas.some((e) => Number(e.codigo) === empresa)) {
+        return res.status(403).json({ message: 'Esta empresa não tem a integração com a Conciliadora ativa ou não está liberada para você.' }), null;
+    }
+    if (!(await vinculoManual.existeTabela())) {
+        return res.status(409).json({ message: 'Esta base ainda não tem a tabela de vínculo manual da Conciliadora. Atualize o SAX desktop.' }), null;
+    }
+    const previas = previasComPagamento(empresa, id);
+    if (!previas.length) return res.status(409).json({ message: 'A prévia deste período não está mais guardada. Clique em "Consultar de novo" e tente outra vez.' }), null;
+    return { empresa, id: previas[0].item.id, previas, empresas, permitidas: empresas.map((e) => Number(e.codigo)) };
+}
+
+/** Localiza de novo o pagamento e atualiza todas as prévias guardadas que o têm. */
+async function relocalizar(contexto) {
+    const conf = await conciliadora.configuracao(contexto.empresa);
+    const [novo] = await localizacao.localizar(contexto.empresa, [soPagamento(contexto.previas[0].item)], { margem: conf ? conf.margem : 0 });
+    await completar([novo]);
+    let resumo = null;
+    for (const { guardado } of contexto.previas) {
+        const lista = guardado.dados.itens;
+        const i = lista.findIndex((x) => x.id === novo.id);
+        if (i >= 0) lista[i] = novo;
+        guardado.dados.resumo = resumir(lista);
+        resumo = resumo || guardado.dados.resumo;
+    }
+    return { item: novo, resumo };
+}
+
+const descreverLancamento = (l) => (l ? `${l.id} - ${l.documento || 'sem título'} (${l.conta}, ${l.cartao}, R$ ${l.valor_bruto.toFixed(2).replace('.', ',')})` : '');
+
+module.exports.candidatos = async function (req, res) {
+    try {
+        const ctx = await validarVinculo(req, res);
+        if (!ctx) return;
+        const filiais = req.query.escopo === 'todas' ? ctx.permitidas : [ctx.empresa];
+        const r = await vinculoManual.buscarCandidatos({
+            filiais, pagamento: ctx.previas[0].item, busca: req.query.texto, offset: req.query.offset, limit: req.query.limit,
+        });
+        // Marca os lançamentos que já são de outro pagamento (vínculo manual ou localizado na prévia)
+        const manuais = await vinculoManual.vinculosDosLancamentos(r.data.map((l) => l.id));
+        const daPrevia = new Map(ctx.previas[0].guardado.dados.itens.filter((i) => i.lancamento && i.id !== ctx.id).map((i) => [i.lancamento.id, i]));
+        for (const l of r.data) {
+            if (manuais[l.id] && manuais[l.id].toLowerCase() !== ctx.id.toLowerCase()) l.em_uso = 'vinculo_manual';
+            else if (daPrevia.has(l.id)) l.em_uso = 'outro_pagamento';
+        }
+        res.json(r);
+    } catch (erro) {
+        console.error('Erro em conciliacao_cartao.candidatos:', erro);
+        res.status(500).json({ message: 'Erro ao buscar os lançamentos de cartão.' });
+    }
+};
+
+module.exports.vincular = async function (req, res) {
+    try {
+        const ctx = await validarVinculo(req, res);
+        if (!ctx) return;
+        const movimento = Number(req.body.movimento_cartao_id) || 0;
+        const lanc = await vinculoManual.lancamento(movimento);
+        if (!lanc) return res.status(422).json({ message: 'Lançamento de cartão não encontrado (ou sem título e cartão da conta cadastrados).' });
+        if (!ctx.permitidas.includes(Number(lanc.filial))) return res.status(403).json({ message: 'Este lançamento é de uma empresa que não está liberada para você.' });
+        // Mesmas regras do desktop: lançamento baixado não pode ser vinculado; nem o que já é de outro pagamento
+        if (lanc.baixado) return res.status(409).json({ message: 'O lançamento selecionado já foi baixado/processado anteriormente.' });
+        const outro = (await vinculoManual.vinculosDosLancamentos([movimento]))[movimento];
+        if (outro && outro.toLowerCase() !== ctx.id.toLowerCase()) {
+            return res.status(409).json({ message: `Este lançamento já está vinculado manualmente ao pagamento ${outro} da Conciliadora.` });
+        }
+        const naPrevia = ctx.previas[0].guardado.dados.itens.find((i) => i.id !== ctx.id && i.lancamento && i.lancamento.id === movimento);
+        if (naPrevia) {
+            return res.status(409).json({ message: `Este lançamento já foi localizado para outro pagamento desta prévia (NSU ${naPrevia.nsu || '-'}, pagamento de ${naPrevia.data_pagamento ? naPrevia.data_pagamento.split('-').reverse().join('/') : '-'}).` });
+        }
+
+        const antes = await vinculoManual.vinculoDoPagamento(ctx.id);
+        const lancAntes = antes ? await vinculoManual.lancamento(antes.mov) : null;
+        const { id: registroId } = await vinculoManual.gravar(ctx.id, movimento);
+        await auditoria.registrar(req, {
+            ...LOG_VINCULO, registroId, acao: antes ? 'A' : 'I', descricao: `pagamento ${ctx.id}`,
+            antes: antes ? { pagamento: ctx.id, lancamento: descreverLancamento(lancAntes) || String(antes.mov) } : null,
+            depois: { pagamento: ctx.id, lancamento: descreverLancamento(lanc) },
+        });
+        const r = await relocalizar(ctx);
+        res.json({ message: 'Vínculo gravado.', ...r });
+    } catch (erro) {
+        console.error('Erro em conciliacao_cartao.vincular:', erro);
+        res.status(500).json({ message: 'Erro ao gravar o vínculo manual.' });
+    }
+};
+
+module.exports.desvincular = async function (req, res) {
+    try {
+        const ctx = await validarVinculo(req, res);
+        if (!ctx) return;
+        const antes = await vinculoManual.vinculoDoPagamento(ctx.id);
+        if (!antes) return res.status(404).json({ message: 'Este pagamento não tem vínculo manual.' });
+        const lancAntes = await vinculoManual.lancamento(antes.mov);
+        await vinculoManual.remover(antes.id);
+        await auditoria.registrar(req, {
+            ...LOG_VINCULO, registroId: antes.id, acao: 'E', descricao: `pagamento ${ctx.id}`,
+            antes: { pagamento: ctx.id, lancamento: descreverLancamento(lancAntes) || String(antes.mov) }, depois: null,
+        });
+        const r = await relocalizar(ctx);
+        res.json({ message: 'Vínculo removido.', ...r });
+    } catch (erro) {
+        console.error('Erro em conciliacao_cartao.desvincular:', erro);
+        res.status(500).json({ message: 'Erro ao remover o vínculo manual.' });
     }
 };

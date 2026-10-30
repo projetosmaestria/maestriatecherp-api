@@ -15,6 +15,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 
 async function limpar() {
   const T = u.T;
+  if (await u.existeTabela('principal', 'conciliacao_manual_conciliadora')) await u.sql(`DELETE FROM ${T('principal', 'conciliacao_manual_conciliadora')}`);
   await u.sql(`DELETE i FROM ${T('principal', 'item_conciliacao_conciliadora')} i`);
   await u.sql(`DELETE FROM ${T('principal', 'conciliacao_conciliadora')}`);
   await u.sql(`DELETE cc FROM ${T('financeiro', 'contas_cartoes')} cc JOIN ${T('financeiro', 'ct_receb')} r ON r.CODIGO = cc.CT_RECEB WHERE r.DOCUMENTO LIKE '${PREFIXO_DOC}%'`);
@@ -39,6 +40,10 @@ async function gerar(ctx) {
     if (ctx && ctx.avisos) ctx.avisos.push(aviso); else console.warn(aviso);
     return 0;
   }
+  // Tabela do vínculo manual (o SAX desktop cria; a engepad, de onde vem a estrutura do demo, não tem): mesma da eletran2015
+  await u.sql(`CREATE TABLE IF NOT EXISTS ${T('principal', 'conciliacao_manual_conciliadora')} (
+    ID int(10) NOT NULL AUTO_INCREMENT, MOVIMENTO_CARTAO_ID int(10) NOT NULL DEFAULT '0', CONCILIADORA_ID varchar(50) NOT NULL DEFAULT '',
+    PRIMARY KEY (ID), UNIQUE KEY UNQ_CONCILIACAO_MANUAL_CONCILIADORA (CONCILIADORA_ID)) ENGINE=InnoDB DEFAULT CHARSET=latin1`);
   const [{ empresa }] = await u.sql(`SELECT MIN(FILIAL) empresa FROM ${T('principal', 'empresas')}`);
   const conta = async (nome) => (await u.sql(`SELECT CODIGO c FROM ${T('financeiro', 'ct_mvto')} WHERE NOME LIKE ? ORDER BY CODIGO LIMIT 1`, [nome]))[0].c;
   const BB = await conta('Banco do Brasil - conta corrente%');

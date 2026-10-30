@@ -13,7 +13,8 @@ const db_financeiro = require('../../../databases/sq_financeiro');
  *      sempre com a mesma parcela;
  *   3. nenhum, mais de um ou um só com diferença de valor acima da margem: vínculo manual
  *      (conciliacao_manual_conciliadora), se houver; senão, não localizado.
- * Situação final (como o desktop): LOCALIZADO quando sobra um lançamento com valor dentro da margem (ou, entre
+ * Situação final (como o desktop, exceto o vínculo manual com diferença, que a web aceita): LOCALIZADO quando
+ * sobra um lançamento com valor dentro da margem (ou, entre
  * vários, um de valor igual); senão NAO_LOCALIZADO. No desktop, "localizado com diferença" nunca chega à tela: o
  * lançamento com diferença acima da margem vira não localizado. A web mantém a situação e acrescenta o motivo e
  * o lançamento candidato, para o usuário entender o que falta.
@@ -82,9 +83,10 @@ function normalizar(p) {
     };
 }
 
-let temManualCache = null;
+// Só guarda o "tem": a tabela pode ser criada pelo desktop com a API no ar
+let temManualCache = false;
 async function temVinculoManual() {
-    if (temManualCache !== null) return temManualCache;
+    if (temManualCache) return true;
     const [r] = await db_financeiro.query(`
         SELECT COUNT(*) AS n FROM information_schema.TABLES
          WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'conciliacao_manual_conciliadora'
@@ -267,8 +269,18 @@ async function localizar(empresaId, pagamentos, {
         let escolhida = null;
         if (linhas.length === 1 && !foraDaMargem(linhas[0], p.valor_bruto)) escolhida = linhas[0];
         else if (linhas.length > 1) escolhida = linhas.find((l) => centavos(l.valor_bruto) === centavos(p.valor_bruto)) || null;
+        // Vínculo manual com diferença acima da margem: o desktop mostra como não localizado; na web o vínculo
+        // foi feito de propósito na tela ("aceitar diferença") e vale como localizado
+        let diferencaAceita = false;
+        if (!escolhida && manual && linhas.length === 1) {
+            escolhida = linhas[0];
+            diferencaAceita = true;
+        }
 
-        const item = { ...p, situacao: escolhida ? 'LOCALIZADO' : 'NAO_LOCALIZADO', regra: escolhida ? regra : null, vinculo_manual: manual };
+        const item = {
+            ...p, situacao: escolhida ? 'LOCALIZADO' : 'NAO_LOCALIZADO', regra: escolhida ? regra : null,
+            vinculo_manual: manual, diferenca_aceita: diferencaAceita,
+        };
         if (escolhida) {
             item.lancamento = lancamentoParaTela(escolhida);
             item.ja_baixado = escolhida.baixado === 'S';
