@@ -29,6 +29,8 @@ const CAMINHO_019 = 'Módulo Parâmetros e Configurações &gt; Colaboradores &g
 const PERMISSAO = {
 	consultar_orcamentos: { codigo: '017.03', nome: 'Consultar Orçamentos', caminho: CAMINHO_017 },
 	consultar_os: { codigo: '017.04', nome: 'Consultar Ordens de Serviços', caminho: CAMINHO_017 },
+	novo: { codigo: '017.05', nome: 'Novo(a)', caminho: CAMINHO_017 },
+	alterar: { codigo: '017.06', nome: 'Alterar', caminho: CAMINHO_017 },
 	excluir: { codigo: '017.07', nome: 'Excluir', caminho: CAMINHO_017 },
 	relatorios_orcamentos: { codigo: '017.08', nome: 'Relatórios', caminho: CAMINHO_017 },
 	reprovar: { codigo: '017.10', nome: 'Reprovar', caminho: CAMINHO_017 },
@@ -37,6 +39,7 @@ const PERMISSAO = {
 	alterar_status: { codigo: '017.53', nome: 'Alterar status do orçamento', caminho: CAMINHO_017 },
 	consultar_pedidos_orcamento: { codigo: '019.03', nome: 'Consultar Pedidos (orig. de Orçamentos)', caminho: CAMINHO_019 },
 	consultar_pedidos_os: { codigo: '019.04', nome: 'Consultar Pedidos (orig. de Ordens de Serviços)', caminho: CAMINHO_019 },
+	alterar_pedido: { codigo: '019.05', nome: 'Alterar', caminho: CAMINHO_019 },
 	estornar: { codigo: '019.06', nome: 'Estornar', caminho: CAMINHO_019 },
 	relatorios_pedidos: { codigo: '019.07', nome: 'Relatórios', caminho: CAMINHO_019 },
 	outros_pedidos: { codigo: '019.09', nome: 'Ver Contratos/Pedidos de outros vendedores/técnicos', caminho: CAMINHO_019 },
@@ -629,3 +632,9 @@ module.exports.read = async function (req, res) {
 
 module.exports.TELAS = TELAS;
 module.exports.SITUACOES = SITUACOES;
+
+// Auxiliares usados pela gravação do formulário (pedido_venda_gravacao.js)
+module.exports.interno = {
+	PERMISSAO, SITUACOES, LOG, consultar, executar, pode, semPermissao, entidade, agora, paraLatin1, dataBr, numero, arred,
+	registroParaAcao, podeVer, apelidoUsuario, gravarObservacao,
+};

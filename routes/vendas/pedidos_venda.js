@@ -19,6 +19,20 @@ router.get('/filtros/:tela', verificarjwt, (req, res) => {
     require('../../controllers/vendas/pedido_venda_filtros').catalogo(req, res);
 });
 
+router.post('/', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Inclui orçamento (tipo 1) ou ordem de serviço (<code>tipo</code>=3) com <code>produtos</code>, <code>servicos</code> e <code>parcelas</code>, numa transação. Exige 017.05; com <code>finalizar</code>=true já grava aprovado (pedido) e exige 017.11. Usuário = o logado; totais recalculados (desconto geral rateado nos itens, como o desktop) e parcelas conferidas com o total (422 com a lista dos problemas). Endereço de entrega copiado do cliente.` */
+    require('../../controllers/vendas/pedido_venda_gravacao').criar(req, res);
+});
+
+router.put('/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Altera um registro. Em aberto (EA, 017.06): cabeçalho, itens (por sequência, sem perder o separado/faturado), serviços e parcelas — lista ausente no corpo fica como está; <code>finalizar</code>=true aprova (017.11). Pedido aprovado (AI/AP, 019.05): só dados gerais (contato, previsão de entrega, observações, frete/transportadora, volumes e veículo). Demais situações: 409.` */
+    require('../../controllers/vendas/pedido_venda_gravacao').alterar(req, res);
+});
+
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

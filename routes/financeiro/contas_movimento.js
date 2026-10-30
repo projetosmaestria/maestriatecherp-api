@@ -35,12 +35,26 @@ router.get('/:id', verificarjwt, (req, res) => {
     contas_movimento.read(req, res);
 });
 
+/* Cartões da conta com os dados da Conciliadora */
+router.get('/:id/cartoes', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Lista os cartões da conta (ct_cartao) com integrar_conciliadora, produto_conciliadora_id e meio_captura_conciliadora_id.` */
+    contas_movimento.cartoes(req, res);
+});
+router.put('/:id/cartoes', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Grava os dados da Conciliadora dos cartões da conta (permissão 122.03). Corpo: <code>{ cartoes: [{ codigo, integrar_conciliadora (S/N), produto_conciliadora_id, meio_captura_conciliadora_id }] }</code>. Integrar exige produto e meio de captura; responde 422 com a lista dos problemas.` */
+    contas_movimento.salvarCartoes(req, res);
+});
+
 /* PUT Contas Movimento */
 router.put('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Atualiza uma conta de movimento existente.<br><br>
-            Principais campos do body: <b>filial</b>, <b>nome</b>, <b>banco</b>, <b>agencia</b>, <b>conta</b>, <b>titular</b>, <b>tipo_conta</b> (B, C, F ou T), <b>saldo_sistema</b>, <b>saldo_conciliado</b> e <b>ativa</b>.` */
+            Principais campos do body: <b>filial</b>, <b>nome</b>, <b>banco</b>, <b>agencia</b>, <b>conta</b>, <b>titular</b>, <b>tipo_conta</b> (B, C, F ou T), <b>saldo_sistema</b>, <b>saldo_conciliado</b> e <b>ativa</b>.<br>Conciliadora (opcionais, 0 = sem vínculo): <b>fornecedor_conciliadora_id</b>, <b>plano_financeiro_conciliadora_id</b>, <b>centro_custo_conciliadora_id</b>, <b>tipo_pagamento_conciliadora_id</b>, <b>plano_antecipacao_conciliadora_id</b> e <b>centro_antecipacao_conciliadora_id</b>.` */
     contas_movimento.update(req, res);
 });
 

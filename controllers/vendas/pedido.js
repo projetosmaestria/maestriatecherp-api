@@ -349,15 +349,18 @@ module.exports.configuracao_impressao = async function (req, res) {
 			});
 		});
 
+		// SAX desktop fora do ar ou sem resposta em 20 s: responde em vez de deixar a tela esperando
+		request.setTimeout(20000, () => request.destroy(new Error('sem resposta do SAX em 20 s')));
 		request.on('error', function (e) {
 			console.log('Problem with request: ' + e.message);
+			if (!res.headersSent) res.status(502).json({ erro: true, message: 'O SAX não respondeu ao buscar os modelos de impressão.' });
 		});
 
 		// post the data
 		request.write(JSON.stringify(req.body));
 		request.end();
 	} catch (error) {
-		res.json(JSON.parse({ erro: true }));
+		if (!res.headersSent) res.status(500).json({ erro: true });
 	}
 }
 

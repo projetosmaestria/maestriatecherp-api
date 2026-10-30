@@ -2,9 +2,10 @@
 # Sobe o ambiente de demonstração:
 #  - API demo na porta 3030 (DB_PREFIX=demo, sem as rotinas agendadas — sem-cron.js)
 #  - front saxweb-demo (container) na porta 8095 apontando para essa API
+#  - Conciliadora simulada na porta 3099 (demo/conciliadora_simulada.js)
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
 #
-# Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), FRONT_DIR (/Users/rodneyfarias/saxweb3.0),
+# Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (/Users/rodneyfarias/saxweb3.0),
 #                      IMAGEM_FRONT (saxweb30-app), VOLUME_VENDOR (saxweb30_vendor)
 set -euo pipefail
 
@@ -15,6 +16,14 @@ IMAGEM_FRONT="${IMAGEM_FRONT:-saxweb30-app}"
 VOLUME_VENDOR="${VOLUME_VENDOR:-saxweb30_vendor}"
 PASTA_API="$(cd "$(dirname "$0")/.." && pwd)"
 RUN="${TMPDIR:-/tmp}/saxweb-demo"; mkdir -p "$RUN"
+
+# --- Conciliadora simulada (a API demo chama este endereço no lugar da Conciliadora) ---
+PORTA_CONCILIADORA="${PORTA_CONCILIADORA:-3099}"
+if [ -f "$RUN/conciliadora.pid" ] && kill -0 "$(cat "$RUN/conciliadora.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/conciliadora.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/conciliadora_simulada.js" "$PORTA_CONCILIADORA" > "$RUN/conciliadora.log" 2>&1 &
+echo $! > "$RUN/conciliadora.pid"
 
 # --- API ---
 if [ -f "$RUN/api.pid" ] && kill -0 "$(cat "$RUN/api.pid")" 2>/dev/null; then
@@ -29,6 +38,7 @@ cd "$PASTA_API"
 # As variáveis do ambiente prevalecem sobre o .env (dotenv não sobrescreve); as PLUGZAPI_* são exigidas
 # pelo dotenv-safe e ficam vazias na demonstração (sem envio de WhatsApp)
 PLUGZAPI_INSTANCIA= PLUGZAPI_TOKEN= PLUGZAPI_CLIENT_TOKEN= PLUGZAPI_TEST= \
+CONCILIADORA_URL_SIMULADA="http://127.0.0.1:$PORTA_CONCILIADORA/api" \
 DB_PREFIX=demo PORT="$PORTA_API" nohup node -r ./demo/sem-cron.js app.js > "$RUN/api.log" 2>&1 &
 echo $! > "$RUN/api.pid"
 for i in $(seq 1 30); do
