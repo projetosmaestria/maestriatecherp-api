@@ -8,6 +8,13 @@ const DIA = 86400000;
 const dataIso = (d) => new Date(d).toLocaleDateString('sv-SE');
 const MARCA = 'demo:faturamento';
 
+// Produtos que costumam ser comprados juntos (para a análise de cross-sell mostrar associações reais)
+const COMPLEMENTOS = {
+  1: [6, 7, 2], 2: [4, 1], 3: [4, 36], 36: [3, 4], 6: [1, 7], 8: [1, 6], 9: [11, 12], 10: [11, 13], 11: [9],
+  14: [15, 17], 15: [16, 14], 16: [15, 14], 17: [18, 14], 25: [27, 26], 26: [27], 27: [25, 28], 28: [27, 25],
+  31: [32], 32: [31], 23: [38], 24: [38], 33: [13, 34], 34: [12, 13], 35: [14, 15], 29: [30, 19], 19: [29],
+};
+
 // Sorteio determinístico
 let semente = 20261030;
 const sorteio = () => { semente = (semente * 1103515245 + 12345) % 2147483648; return semente / 2147483648; };
@@ -88,6 +95,16 @@ async function gerar() {
         const quantidade = entre(1, preco(produto) > 150 ? 3 : 20);
         const unitario = preco(produto);
         itens.push({ produto, quantidade, unitario, total: Math.round(quantidade * unitario * 100) / 100 });
+        // Em boa parte das vendas, leva junto um complemento do produto
+        const opcoes = COMPLEMENTOS[produto];
+        if (opcoes && sorteio() < 0.55) {
+          const extra = opcoes[entre(0, opcoes.length - 1)];
+          if (!usados.has(extra) && produtos.includes(extra)) {
+            usados.add(extra);
+            const q = entre(1, preco(extra) > 150 ? 2 : 10);
+            itens.push({ produto: extra, quantidade: q, unitario: preco(extra), total: Math.round(q * preco(extra) * 100) / 100 });
+          }
+        }
       }
       // Desconto lançado nos itens (3% a 12% em parte das notas) e frete em parte das NF-e
       const pctDesconto = sorteio() < 0.3 ? entre(3, 12) / 100 : 0;
