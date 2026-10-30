@@ -121,12 +121,74 @@ async function gerar() {
       await u.inserir('principal', 'vend_nf', [{ COD_NF: r.insertId, VENDEDOR: vendedor, SEQ: 1, BASE_PROD: bruto - desconto }]);
       await u.inserir('principal', 'mvto_produtos', itens.map((i, n) => ({
         CHAVE_MVTO: r.insertId, ITEM: n + 1, TIPO: 'F', ENT_SAI: 'S', PRODUTO: i.produto, UNIDADE: 'UN', CFOP: '5.102',
-        QUANTIDADE: i.quantidade, VALOR_UNITARIO: i.unitario, TOTAL: i.total, VALOR_DESCONTO: i.desconto, CUSTO_MEDIO: custo(i.produto), SETOR: 1, DATA_MVTO: dataNota, MOV_SALDO: 'N',
+        QUANTIDADE: i.quantidade, VALOR_UNITARIO: i.unitario, TOTAL: i.total, VALOR_DESCONTO: i.desconto, CUSTO_MEDIO: custo(i.produto), ULT_CUSTO: Math.round(custo(i.produto) * 1.04 * 100) / 100, SETOR: 1, DATA_MVTO: dataNota, MOV_SALDO: 'N',
       })));
       notas++;
     }
   }
+  // Custos no cadastro dos produtos (para os valores do estoque); as entradas de compra ganham o custo do produto
+  const todos = (await u.sql(`SELECT CODIGO FROM ${T('publico', 'cad_prod')}`)).map((l) => l.CODIGO);
+  for (const produto of todos) {
+    await u.sql(`UPDATE ${T('publico', 'cad_prod')} SET CUSTO_MEDIO = ?, ULT_CUSTO = ? WHERE CODIGO = ?`,
+      [custo(produto), Math.round(custo(produto) * 1.04 * 100) / 100, produto]);
+    await u.sql(`UPDATE ${T('principal', 'mvto_produtos')} SET CUSTO_MEDIO = IF(CUSTO_MEDIO > 0, CUSTO_MEDIO, ?), ULT_CUSTO = IF(ULT_CUSTO > 0, ULT_CUSTO, ?)
+        WHERE PRODUTO = ? AND TIPO <> 'F'`, [custo(produto), Math.round(custo(produto) * 1.04 * 100) / 100, produto]);
+  }
+  await reposicao(T, inicio, hoje);
   return notas;
+}
+
+// Último fornecedor dos produtos (pela marca, quando há fornecedor com o mesmo nome) e reposição mensal: uma nota de
+// entrada por fornecedor e mês com cerca do que foi vendido, para a evolução do estoque não só cair
+const FORNECEDORES_PADRAO = [1, 2, 3, 4, 5, 6, 7, 11, 14];
+const REPOSICAO = 'demo:reposicao';
+async function reposicao(T, inicio, hoje) {
+  await u.sql(`UPDATE ${T('publico', 'cad_prod')} p
+      LEFT JOIN ${T('publico', 'cad_pmar')} m ON m.CODIGO = p.MARCA
+      SET p.ULT_FORNECEDOR = IFNULL((SELECT f.CODIGO FROM ${T('publico', 'cad_forn')} f
+          WHERE m.DESCRICAO <> '' AND f.NOME_FANTASIA LIKE CONCAT(SUBSTRING_INDEX(m.DESCRICAO, ' ', 1), '%') ORDER BY f.CODIGO LIMIT 1), 0)`);
+  const semFornecedor = (await u.sql(`SELECT CODIGO FROM ${T('publico', 'cad_prod')} WHERE ULT_FORNECEDOR = 0`)).map((l) => l.CODIGO);
+  for (const produto of semFornecedor) {
+    await u.sql(`UPDATE ${T('publico', 'cad_prod')} SET ULT_FORNECEDOR = ? WHERE CODIGO = ?`, [FORNECEDORES_PADRAO[produto % FORNECEDORES_PADRAO.length], produto]);
+  }
+
+  const antigas = (await u.sql(`SELECT CODIGO FROM ${T('principal', 'cad_nf')} WHERE OBSERVACOES = ?`, [REPOSICAO])).map((l) => l.CODIGO);
+  if (antigas.length) {
+    await u.sql(`DELETE FROM ${T('principal', 'mvto_produtos')} WHERE TIPO = 'F' AND CHAVE_MVTO IN (?)`, [antigas]);
+    await u.sql(`DELETE FROM ${T('principal', 'cad_nf')} WHERE CODIGO IN (?)`, [antigas]);
+  }
+  const [transacao] = await u.sql(`SELECT CODIGO, FILIAL FROM ${T('principal', 'transacoes')} WHERE TIPO = 'C' AND ENT_SAI = 'E' ORDER BY CODIGO LIMIT 1`);
+  if (!transacao) return;
+  const vendidos = await u.sql(`SELECT DATE_FORMAT(m.DATA_MVTO, '%Y-%m') mes, m.PRODUTO produto, SUM(m.QUANTIDADE) qtd, MAX(p.ULT_FORNECEDOR) fornecedor
+      FROM ${T('principal', 'mvto_produtos')} m JOIN ${T('publico', 'cad_prod')} p ON p.CODIGO = m.PRODUTO
+     WHERE m.TIPO = 'F' AND m.ENT_SAI = 'S' AND m.DATA_MVTO BETWEEN ? AND ? GROUP BY mes, m.PRODUTO`, [dataIso(inicio), dataIso(hoje)]);
+  const porNota = new Map();
+  for (const v of vendidos) {
+    const k = `${v.mes}|${v.fornecedor}`;
+    if (!porNota.has(k)) porNota.set(k, []);
+    porNota.get(k).push(v);
+  }
+  let numero = 9001;
+  for (const [k, itens] of porNota) {
+    const [mes, fornecedor] = k.split('|');
+    const data = `${mes}-${String(entre(3, 25)).padStart(2, '0')}`;
+    if (data > dataIso(hoje)) continue;
+    const linhas = itens.map((v) => {
+      const quantidade = Math.max(1, Math.round(Number(v.qtd) * (0.8 + sorteio() * 0.45)));
+      const unitario = custo(v.produto);
+      return { produto: v.produto, quantidade, unitario, total: Math.round(quantidade * unitario * 100) / 100 };
+    });
+    const total = Math.round(linhas.reduce((s, l) => s + l.total, 0) * 100) / 100;
+    const r = await u.sql(`INSERT INTO ${T('principal', 'cad_nf')} SET FILIAL = ?, SERIE = 1, NUMERO_NF = ?, TRANSACAO = ?, CLI_FOR = 'F',
+        CODIGO_CLI_FOR = ?, DATA_EMISSAO = ?, DATA_SAIDA_ENTRADA = ?, DATA_CADASTRO = ?, SITUACAO_NFE = 'N',
+        TOTAL_PRODUTOS = ?, TOTAL_NF = ?, VAL_PROD_MANIP = ?, VEND1 = 3, OBSERVACOES = ?`,
+      [transacao.FILIAL, numero++, transacao.CODIGO, Number(fornecedor) || 1, data, data, data, total, total, total, REPOSICAO]);
+    await u.inserir('principal', 'mvto_produtos', linhas.map((l, n) => ({
+      CHAVE_MVTO: r.insertId, ITEM: n + 1, TIPO: 'F', ENT_SAI: 'E', PRODUTO: l.produto, UNIDADE: 'UN', CFOP: '1.102',
+      QUANTIDADE: l.quantidade, VALOR_UNITARIO: l.unitario, TOTAL: l.total, CUSTO_MEDIO: custo(l.produto),
+      ULT_CUSTO: l.unitario, SETOR: 1, DATA_MVTO: data, MOV_SALDO: 'N',
+    })));
+  }
 }
 
 module.exports = { gerar };
