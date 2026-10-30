@@ -89,6 +89,7 @@ module.exports = function (app) {
     app.use('/lote_montagem', require('./routes/compra/lote_montagem'));
     app.use('/movimentacao_estoque', require('./routes/compra/movimentacao_estoque'));
     app.use('/evolucao_estoque', require('./routes/compra/evolucao_estoque'));
+    app.use('/analise_pedidos_compra', require('./routes/compra/analise_pedidos_compra'));
     app.use('/setor', require('./routes/compra/setor'));
     app.use('/unidade_medida', require('./routes/compra/unidade_medida'));
     app.use('/fornecedor', require('./routes/compra/fornecedor'));
