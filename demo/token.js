@@ -6,6 +6,9 @@
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const jwt = require('jsonwebtoken');
+// Os bancos demo_* ficam sempre no MySQL local (o .env da API pode apontar para outra base de teste)
+const DEMO_DB_HOST = process.env.DEMO_DB_HOST || '127.0.0.1';
+const DEMO_DB_PORT = process.env.DEMO_DB_PORT || '3307';
 
 const PREFIXO = process.env.DEMO_PREFIX || 'demo';
 
@@ -17,7 +20,7 @@ function gerar(codigo = 1, extra = {}) {
 async function tokenAplicacao() {
   const mysql = require('mysql2/promise');
   const con = await mysql.createConnection({
-    host: process.env.DB_HOST, port: process.env.DB_PORT,
+    host: DEMO_DB_HOST, port: DEMO_DB_PORT,
     user: process.env.DB_USER, password: process.env.DB_PASSWORD,
   });
   try {

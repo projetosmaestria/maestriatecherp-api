@@ -2,6 +2,9 @@
 // conexão com o banco demo e chamadas à API demo.
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '..', '.env') });
+// Os bancos demo_* ficam sempre no MySQL local (o .env da API pode apontar para outra base de teste)
+const DEMO_DB_HOST = process.env.DEMO_DB_HOST || '127.0.0.1';
+const DEMO_DB_PORT = process.env.DEMO_DB_PORT || '3307';
 
 const PREFIXO = process.env.DEMO_PREFIX || 'demo';
 if (PREFIXO === 'engepad') throw new Error('O gerador nunca grava no banco engepad.');
@@ -56,7 +59,7 @@ async function db() {
   if (!conexao) {
     const mysql = require('mysql2/promise');
     conexao = await mysql.createConnection({
-      host: process.env.DB_HOST, port: process.env.DB_PORT, user: process.env.DB_USER, password: process.env.DB_PASSWORD,
+      host: DEMO_DB_HOST, port: DEMO_DB_PORT, user: process.env.DB_USER, password: process.env.DB_PASSWORD,
       charset: 'utf8mb4', dateStrings: true, multipleStatements: true,
     });
     await conexao.query("SET SESSION sql_mode = ''");

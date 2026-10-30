@@ -35,11 +35,12 @@ if [ -n "$PID_PORTA" ]; then
   exit 1
 fi
 cd "$PASTA_API"
-# As variáveis do ambiente prevalecem sobre o .env (dotenv não sobrescreve); as PLUGZAPI_* são exigidas
+# As variáveis do ambiente prevalecem sobre o .env (dotenv não sobrescreve): o demo usa sempre o MySQL local
+# (DEMO_DB_HOST/DEMO_DB_PORT), mesmo com o .env apontando para outra base; as PLUGZAPI_* são exigidas
 # pelo dotenv-safe e ficam vazias na demonstração (sem envio de WhatsApp)
 PLUGZAPI_INSTANCIA= PLUGZAPI_TOKEN= PLUGZAPI_CLIENT_TOKEN= PLUGZAPI_TEST= \
 CONCILIADORA_URL_SIMULADA="http://127.0.0.1:$PORTA_CONCILIADORA/api" \
-DB_PREFIX=demo PORT="$PORTA_API" nohup node -r ./demo/sem-cron.js app.js > "$RUN/api.log" 2>&1 &
+DB_HOST="${DEMO_DB_HOST:-127.0.0.1}" DB_PORT="${DEMO_DB_PORT:-3307}" DB_PREFIX=demo PORT="$PORTA_API" nohup node -r ./demo/sem-cron.js app.js > "$RUN/api.log" 2>&1 &
 echo $! > "$RUN/api.pid"
 for i in $(seq 1 30); do
   lsof -tiTCP:"$PORTA_API" -sTCP:LISTEN >/dev/null 2>&1 && break
