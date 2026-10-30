@@ -71,6 +71,7 @@ module.exports = function (app) {
     app.use('/cartao_receber', require('./routes/financeiro/cartao_receber.js'));
     app.use('/cartoes', require('./routes/financeiro/cartoes.js'));
     app.use('/contas_movimento', require('./routes/financeiro/contas_movimento.js'));
+    app.use('/conciliacao_cartao', require('./routes/financeiro/conciliacao_cartao.js'));
     app.use('/mv_conta', require('./routes/financeiro/mv_conta.js'));
     app.use('/mvto_tributo', require('./routes/financeiro/mvto_tributo.js'));
     app.use('/dashboard_permissoes', require('./routes/financeiro/dashboard_permissoes.js'));

@@ -135,8 +135,16 @@ e no Sicredi (conta 5, **sem plano de antecipação**), e 6 cartões — um dele
 para integrar **sem meio de captura**, para o quadro "O que falta configurar" mostrar pendências. A API demo
 chama o simulador `demo/conciliadora_simulada.js` (porta 3099, subido por `subir.sh`, variável
 `CONCILIADORA_URL_SIMULADA`) no lugar da Conciliadora: ele aceita só o token fictício e responde meios de
-captura, produtos e a contagem de pagamentos (186 nos últimos 7 dias). Sozinho:
-`node demo/dados/conciliadora.js --limpar`.
+captura, produtos e os pagamentos de `demo/conciliadora_pagamentos.json` (filtrados por RefoId e data de
+pagamento, com `$top`/`$skip`/`$count`). Sozinho: `node demo/dados/conciliadora.js --limpar`.
+
+**Conciliação de cartões (prévia)** (`demo/dados/conciliadora_previa.js`, por SQL): 28 vendas no cartão nos
+últimos dias (título `CV-…`, `cartao_mvtos` e `contas_cartoes`) e os pagamentos correspondentes gravados em
+`demo/conciliadora_pagamentos.json` (fora do git) para o simulador. Casos da tela Financeiro > Conciliação de
+cartões: 21 prontos (3 com o NSU com zeros à esquerda no SAX; 1 do Sicredi com antecipação, pendente pelo plano
+de antecipação; 1 com o título sem plano financeiro), 2 em atenção (diferença de R$ 2,50 e dois lançamentos
+possíveis), 2 não localizados e 3 já baixados num lote de conciliação gravado. Sozinho:
+`node demo/dados/conciliadora_previa.js --limpar`.
 
 ## O que foi copiado de engepad (só catálogos)
 

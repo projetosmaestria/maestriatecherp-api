@@ -152,6 +152,21 @@ async function consultarPagamentos(conf, { inicio, fim, top, skip, contar = fals
     return { itens: lista(dados), total: dados && dados['@odata.count'] !== undefined ? Number(dados['@odata.count']) : null };
 }
 
+// A Conciliadora recusa $top acima de 1000. O desktop faz uma única chamada sem $top (a rota antiga cortava em 500).
+const PAGINA = 1000;
+
+/** Todos os pagamentos do período, página a página (cada página respeita o espaçamento entre chamadas). */
+async function todosPagamentos(conf, { inicio, fim, pix = false }) {
+    const itens = [];
+    for (let skip = 0; ; skip += PAGINA) {
+        const pagina = await consultarPagamentos(conf, { inicio, fim, pix, top: PAGINA, skip: skip || undefined, contar: skip === 0 });
+        itens.push(...pagina.itens);
+        if (pagina.itens.length < PAGINA) break;
+    }
+    return itens;
+}
+
 module.exports = {
     URL_PADRAO, ErroConciliadora, colunas, linhaDaEmpresa, configuracao, chamar, meiosCaptura, produtos, consultarPagamentos,
+    todosPagamentos,
 };
