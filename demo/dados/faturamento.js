@@ -81,7 +81,8 @@ async function gerar() {
       const itens = [];
       const usados = new Set();
       for (let i = 0, n = entre(1, 4); i < n; i++) {
-        const produto = produtos[entre(0, produtos.length - 1)];
+        // Alguns produtos vendem muito mais que os outros (curva ABC de produtos)
+        const produto = produtos[(Math.floor(Math.pow(sorteio(), 3.2) * produtos.length) * 7) % produtos.length];
         if (usados.has(produto)) continue;
         usados.add(produto);
         const quantidade = entre(1, preco(produto) > 150 ? 3 : 20);
