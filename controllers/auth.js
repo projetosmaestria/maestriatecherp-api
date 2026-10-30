@@ -25,6 +25,12 @@ async function nomeDaEmpresa(cnpj) {
 module.exports.empresa = async function(req, res) {
     try {
         const empresa = await empresas.localizar(req.body.cnpj || (req.empresa && req.empresa.cnpj));
+        // Cliente com API própria (url_node, temporário até migrar): o front passa a usar essa API, com o
+        // token-api-sax do cliente (como no api_config.js de antes); o banco dele não é acessado daqui.
+        // Exceção ao filtro de credenciais (utils/credenciais.js): a API própria do cliente exige o token
+        if (empresa.urlApi) {
+            return res.type('json').send(JSON.stringify({ cnpj: empresa.cnpj, nome: empresa.nome || empresa.cnpj, prefixo: empresa.prefixo, api: empresa.urlApi, token: empresa.tokenApi || '' }));
+        }
         // Confere o acesso ao banco antes de liberar a tela de usuário e senha
         const nome = await new Promise((resolve, reject) => {
             contexto.executar({ empresa }, () => nomeDaEmpresa(empresa.cnpj).then(resolve, reject));
@@ -54,7 +60,6 @@ async function entrar(req, res) {
     if (bancoEmpresa.multiEmpresa() && !req.empresa) {
         return res.status(400).json({ auth: false, mensagem: 'Informe o CNPJ da empresa.' });
     }
-
     if(req.body.modo == 'admin'){
         const params = new URLSearchParams();
         params.append('email', req.body.usuario);

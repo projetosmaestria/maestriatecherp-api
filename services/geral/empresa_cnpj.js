@@ -73,20 +73,30 @@ function empresasFixas() {
     return mapa;
 }
 
-// A resposta da Xkey traz unidade, prefixo_banco, ip e token_api (aceita também os dados dentro de "dados"/"data" ou numa lista)
+// URL da API própria do cliente (url_node), só http(s), sem a barra final
+function lerUrlApi(valor) {
+    const url = String(valor || '').trim().replace(/\/+$/, '');
+    return /^https?:\/\/[^\s/]+/i.test(url) ? url : null;
+}
+
+// A resposta da Xkey traz unidade, prefixo_banco, ip, token_api e, para clientes com servidor próprio,
+// url_node (aceita também os dados dentro de "dados"/"data" ou numa lista)
 function lerResposta(json) {
     let dados = json && (json.dados || json.data || json.empresa || json);
     if (Array.isArray(dados)) dados = dados[0];
     if (!dados || json.erro === true) return null;
     const prefixo = dados.prefixo_banco || dados.prefixo || dados.PREFIXO_BANCO || dados.banco;
-    const ip = dados.ip || dados.IP || dados.ip_banco || dados.host;
-    if (!prefixo || !ip) return null;
+    // "0" (cliente com servidor próprio) vale como sem IP: sem url_node, o cadastro está incompleto
+    const ip = String(dados.ip || dados.IP || dados.ip_banco || dados.host || '').trim();
+    const urlApi = lerUrlApi(dados.url_node || dados.url_api);
+    if (!prefixo) return null;
     const token = dados.token_api || dados.token_api_sax || dados.token || null;
     return {
         prefixo: String(prefixo).trim(),
-        ip: String(ip).trim(),
+        ip: ip && !/^0(\.0\.0\.0)?$/.test(ip) ? ip : null,
         nome: dados.unidade || dados.nome || dados.razao_social || dados.fantasia || null,
         tokenApi: token ? String(token).trim() : null,
+        urlApi,
     };
 }
 
@@ -105,15 +115,19 @@ async function consultarXkey(cnpj) {
     }
     let json = null;
     try { json = await resposta.json(); } catch (e) { /* resposta sem JSON */ }
-    if (resposta.status === 404 || (json && json.erro === true)) return null;
-    if (!resposta.ok) {
-        throw new ErroEmpresa('Não foi possível consultar a empresa agora. Tente novamente em instantes.', 503);
+    if (resposta.status === 404) return null;
+    // 429 (muitas consultas) e outros erros da Xkey não são "empresa não encontrada"
+    if (!resposta.ok || (json && json.erro === true)) {
+        const limite = resposta.status === 429;
+        throw new ErroEmpresa(limite
+            ? 'Muitas consultas em pouco tempo. Aguarde alguns instantes e tente novamente.'
+            : 'Não foi possível consultar a empresa agora. Tente novamente em instantes.', 503);
     }
     return lerResposta(json);
 }
 
 /**
- * Empresa do CNPJ: { cnpj, prefixo, ip, nome, tokenApi }. Erros com status 422 (CNPJ inválido),
+ * Empresa do CNPJ: { cnpj, prefixo, ip, nome, tokenApi, urlApi }. Erros com status 422 (CNPJ inválido),
  * 404 (não cadastrado) ou 503 (Xkey fora do ar / servidor de banco não configurado).
  * O tokenApi (token-api-sax da empresa) fica só na API: não vai para o JWT nem para o navegador.
  */
@@ -135,8 +149,9 @@ async function localizar(valor) {
         if (!prefixoValido(dados.prefixo)) {
             throw new ErroEmpresa('O cadastro do banco desta empresa está incompleto. Entre em contato com o suporte.', 503);
         }
-        const empresa = { cnpj, prefixo: dados.prefixo, ip: dados.ip, nome: dados.nome || null, tokenApi: dados.tokenApi || null };
-        servidorDaEmpresa(empresa);
+        const empresa = { cnpj, prefixo: dados.prefixo, ip: dados.ip, nome: dados.nome || null, tokenApi: dados.tokenApi || null, urlApi: dados.urlApi || null };
+        // Cliente com API própria (url_node): o front conecta nela; esta API não usa o banco dele
+        if (!empresa.urlApi) servidorDaEmpresa(empresa);
         cache.set(cnpj, { empresa, expira: Date.now() + CACHE_MS });
         return empresa;
     } catch (erro) {
