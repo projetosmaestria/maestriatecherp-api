@@ -52,3 +52,6 @@ Thumbs.db
 
 # Fotos do faturamento gravadas na pasta padrão (sem CAMINHO_FOTOS_FATURAMENTO nem parametros.FOTOS)
 uploads/
+
+# Pagamentos fictícios do simulador da Conciliadora (gerados por demo/dados/conciliadora_previa.js)
+demo/conciliadora_pagamentos.json
