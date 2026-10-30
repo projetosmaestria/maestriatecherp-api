@@ -1,0 +1,113 @@
+// Faturamento de vendas (notas fiscais de saída) dos últimos 13 meses para o painel da tela inicial de Vendas.
+// Tudo fictício e determinístico (o demo sai igual a cada geração). Marca as transações de venda com "Gerar BI",
+// cria departamentos para os colaboradores e libera para a Carla só parte do painel (prints de "Acesso Negado").
+// Pode rodar sozinho: node demo/dados/faturamento.js (apaga e refaz só as notas geradas aqui).
+const u = require('./util');
+
+const DIA = 86400000;
+const dataIso = (d) => new Date(d).toLocaleDateString('sv-SE');
+const MARCA = 'demo:faturamento';
+
+// Sorteio determinístico
+let semente = 20261030;
+const sorteio = () => { semente = (semente * 1103515245 + 12345) % 2147483648; return semente / 2147483648; };
+const entre = (min, max) => min + Math.floor(sorteio() * (max - min + 1));
+
+// Preço de venda fictício por produto (o custo médio fica entre 55% e 75% do preço)
+const preco = (produto) => Math.round((12 + ((produto * 37) % 260) + (produto % 7) * 9.9) * 100) / 100;
+const custo = (produto) => Math.round(preco(produto) * (0.55 + ((produto * 13) % 20) / 100) * 100) / 100;
+
+async function gerar() {
+  const T = u.T;
+  const vendas = (await u.sql(`SELECT CODIGO, FILIAL FROM ${T('principal', 'transacoes')} WHERE TIPO = 'V' AND ENT_SAI = 'S' ORDER BY CODIGO`));
+  if (!vendas.length) return console.warn('faturamento: sem transação de venda; nada gerado');
+  await u.sql(`UPDATE ${T('principal', 'transacoes')} SET GERAR_BI = 'S' WHERE TIPO = 'V' AND ENT_SAI = 'S'`);
+
+  // Departamentos dos colaboradores (o painel filtra "Meu departamento" por eles)
+  if (!(await u.sql(`SELECT ID FROM ${T('principal', 'departamento')} LIMIT 1`)).length) {
+    await u.inserir('principal', 'departamento', [
+      { ID: 1, DESCRICAO: 'Vendas', DATA_CADASTRO: '2020-03-02', ATIVO: -1 },
+      { ID: 2, DESCRICAO: 'Administrativo', DATA_CADASTRO: '2020-03-02', ATIVO: -1 },
+    ]);
+  }
+  await u.sql(`UPDATE ${T('publico', 'cad_vend')} SET DEPARTAMENTO_ID = IF(CODIGO IN (1, 2), 1, 2)`);
+  // Empresa liberada para os colaboradores (sem ela, quem não é supervisor não vê nenhuma nota)
+  await u.sql(`INSERT INTO ${T('principal', 'usuario_filial')} (LIG_ID_USUARIO, LIG_ID_FILIAL, PRIORIDADE)
+      SELECT v.CODIGO, 1, 1 FROM ${T('publico', 'cad_vend')} v
+       WHERE NOT EXISTS (SELECT 1 FROM ${T('principal', 'usuario_filial')} f WHERE f.LIG_ID_USUARIO = v.CODIGO)`);
+
+  // Carla: acessa o painel e vê o departamento; sem lucro/margem, sem todos os vendedores e sem escolher período
+  const catalogo = new Set((await u.sql(`SELECT ITEM_IDX FROM ${T('principal', 'permissoes_funcoes')} WHERE ITEM_IDX LIKE '394.%'`)).map((l) => l.ITEM_IDX));
+  for (const p of ['394.01', '394.02', '017.03', '019.03']) {
+    if (catalogo.has(p) || !p.startsWith('394')) {
+      await u.sql(`INSERT INTO ${T('principal', 'permissoes')} (VENDEDOR, OPCOES) SELECT 2, ? FROM DUAL
+          WHERE NOT EXISTS (SELECT 1 FROM ${T('principal', 'permissoes')} WHERE VENDEDOR = 2 AND OPCOES = ?)`, [p, p]);
+    }
+  }
+
+  // Refaz só as notas geradas aqui
+  const antigas = (await u.sql(`SELECT CODIGO FROM ${T('principal', 'cad_nf')} WHERE OBSERVACOES = ?`, [MARCA])).map((l) => l.CODIGO);
+  if (antigas.length) {
+    await u.sql(`DELETE FROM ${T('principal', 'mvto_produtos')} WHERE TIPO = 'F' AND CHAVE_MVTO IN (?)`, [antigas]);
+    await u.sql(`DELETE FROM ${T('principal', 'vend_nf')} WHERE COD_NF IN (?)`, [antigas]);
+    await u.sql(`DELETE FROM ${T('principal', 'cad_nf')} WHERE CODIGO IN (?)`, [antigas]);
+  }
+
+  const clientes = (await u.sql(`SELECT CODIGO FROM ${T('publico', 'cad_clie')} ORDER BY CODIGO`)).map((l) => l.CODIGO);
+  const produtos = (await u.sql(`SELECT CODIGO FROM ${T('publico', 'cad_prod')} WHERE CODIGO <= 40 ORDER BY CODIGO`)).map((l) => l.CODIGO);
+  if (!clientes.length || !produtos.length) return console.warn('faturamento: sem clientes ou produtos; nada gerado');
+
+  const hoje = new Date(); hoje.setHours(12, 0, 0, 0);
+  const inicio = new Date(hoje.getFullYear(), hoje.getMonth() - 12, 1, 12);
+  const totalDias = Math.round((hoje - inicio) / DIA);
+  let numero = 1001;
+  let notas = 0;
+  for (let d = 0; d <= totalDias; d++) {
+    const data = new Date(inicio.getTime() + d * DIA);
+    const semana = data.getDay();
+    if (semana === 0) continue;
+    // Movimento cresce ao longo do ano, com sazonalidade e sábado mais fraco
+    const tendencia = 1 + d / totalDias * 0.45 + 0.2 * Math.sin((data.getMonth() + 2) / 12 * 2 * Math.PI);
+    const qtdNotas = Math.max(0, Math.round((semana === 6 ? 1.2 : 3) * tendencia + (sorteio() - 0.5) * 2));
+    // A carteira de clientes vai crescendo (aparecem clientes novos a cada mês)
+    const carteira = Math.min(clientes.length, 12 + Math.floor(d / totalDias * (clientes.length - 12)));
+    for (let k = 0; k < qtdNotas; k++) {
+      const cliente = clientes[sorteio() < 0.15 ? carteira - 1 - entre(0, 2) : entre(0, carteira - 1)];
+      const vendedor = sorteio() < 0.62 ? 2 : 1;
+      const nfce = sorteio() < 0.25;
+      const transacao = nfce ? (vendas.find((t) => t.CODIGO === 4) || vendas[0]) : vendas[0];
+      const itens = [];
+      const usados = new Set();
+      for (let i = 0, n = entre(1, 4); i < n; i++) {
+        const produto = produtos[entre(0, produtos.length - 1)];
+        if (usados.has(produto)) continue;
+        usados.add(produto);
+        const quantidade = entre(1, preco(produto) > 150 ? 3 : 20);
+        const unitario = preco(produto);
+        itens.push({ produto, quantidade, unitario, total: Math.round(quantidade * unitario * 100) / 100 });
+      }
+      const bruto = Math.round(itens.reduce((s, i) => s + i.total, 0) * 100) / 100;
+      const desconto = sorteio() < 0.3 ? Math.round(bruto * 0.05 * 100) / 100 : 0;
+      const dataNota = dataIso(data);
+      const r = await u.sql(`INSERT INTO ${T('principal', 'cad_nf')} SET FILIAL = ?, SERIE = ?, NUMERO_NF = ?, TRANSACAO = ?, CLI_FOR = 'C',
+          CODIGO_CLI_FOR = ?, DATA_EMISSAO = ?, DATA_SAIDA_ENTRADA = ?, DATA_CADASTRO = ?, SITUACAO_NFE = 'N',
+          TOTAL_PRODUTOS = ?, DESC_PROD = ?, TOTAL_NF = ?, VAL_PROD_MANIP = ?, VEND1 = ?, CANCELADA = ?, OBSERVACOES = ?`,
+        [transacao.FILIAL, nfce ? 2 : 1, numero++, transacao.CODIGO, cliente, dataNota, dataNota, dataNota,
+          bruto, desconto, Math.round((bruto - desconto) * 100) / 100, bruto, vendedor, sorteio() < 0.02 ? 'S' : 'N', MARCA]);
+      await u.inserir('principal', 'vend_nf', [{ COD_NF: r.insertId, VENDEDOR: vendedor, SEQ: 1, BASE_PROD: bruto - desconto }]);
+      await u.inserir('principal', 'mvto_produtos', itens.map((i, n) => ({
+        CHAVE_MVTO: r.insertId, ITEM: n + 1, TIPO: 'F', ENT_SAI: 'S', PRODUTO: i.produto, UNIDADE: 'UN', CFOP: '5.102',
+        QUANTIDADE: i.quantidade, VALOR_UNITARIO: i.unitario, TOTAL: i.total, CUSTO_MEDIO: custo(i.produto), SETOR: 1, DATA_MVTO: dataNota, MOV_SALDO: 'N',
+      })));
+      notas++;
+    }
+  }
+  return notas;
+}
+
+module.exports = { gerar };
+
+if (require.main === module) {
+  require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
+  gerar().then((qtd) => console.log(`faturamento: ${qtd} notas de venda geradas`)).then(() => u.fechar()).catch((e) => { console.error(e); process.exit(1); });
+}

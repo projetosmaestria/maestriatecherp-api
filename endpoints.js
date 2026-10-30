@@ -108,6 +108,7 @@ module.exports = function (app) {
     app.use('/permissoes_arvore', require('./routes/vendas/permissoes_arvore'));
     app.use('/pedido', require('./routes/vendas/pedido'));
     app.use('/pedidos_venda', require('./routes/vendas/pedidos_venda'));
+    app.use('/painel_vendas', require('./routes/vendas/painel_vendas'));
     app.use('/filtro_salvo', require('./routes/geral/filtro_salvo'));
     app.use('/grid_preferencia', require('./routes/geral/grid_preferencia'));
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));

@@ -76,9 +76,11 @@ router.post('/', verificarjwt, (req, res) => {
 	pedido.create(req, res);
 });
 
-/* DELETE pedido */
+/* DELETE pedido: mesma exclusão de /pedidos_venda (permissão, só orçamento/OS em aberto ou reprovado, itens,
+   parcelas e demais partes juntos numa transação e auditoria). A exclusão antiga apagava só o cabeçalho. */
 router.delete('/:id', verificarjwt, async (req, res) => {
-	pedido.delete(req, res);
+	req.params.ids = req.params.id;
+	require('../../controllers/vendas/pedido_venda').excluir(req, res);
 });
 
 /* GET pedido/imprimir/configuracao */
