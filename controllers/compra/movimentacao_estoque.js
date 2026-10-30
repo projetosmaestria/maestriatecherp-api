@@ -699,3 +699,5 @@ module.exports.opcoes = async function (req, res) {
 };
 
 module.exports.TIPOS = TIPOS;
+// Regras compartilhadas com a Evolução do estoque (CRM e BI): permissão, setores do usuário e consulta
+module.exports.comum = { semPermissao, lerFiltros, consultar, PERMISSAO_CUSTOS, CAMINHO_PERMISSAO, PRINCIPAL, PUBLICO, num, hoje, dataValida, inteiro };
