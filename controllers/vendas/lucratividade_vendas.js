@@ -1,0 +1,252 @@
+const { comum } = require('./painel_vendas');
+
+const { PERMISSAO, CAMINHO, permissoes, filiaisDoUsuario, condicoes, consultar, dataValida, iso, n, r2, pri, pub } = comum;
+
+/*
+ * CRM e BI > Vendas e Faturamento > Lucratividade de pedidos (SAX Web).
+ *
+ *   GET /lucratividade_vendas?data_inicial=&data_final=&filial=&escopo=&visao=&vendedor=&marca=&grupo=&cliente=
+ *       &produto=&nota=&texto=&margem_abaixo=&offset=&limit=&ordem=&direcao=
+ *   GET /lucratividade_vendas/opcoes   vendedores do escopo, marcas e grupos para os filtros
+ *
+ * Itens de produto (mvto_produtos TIPO 'F', não cancelados) das notas não canceladas de transações com "Gerar BI",
+ * as mesmas do painel da tela inicial de Vendas. Por item: valor bruto (TOTAL), desconto (VALOR_DESCONTO), valor
+ * líquido, custo (QUANTIDADE × CUSTO_MEDIO gravado no item), lucro = líquido − custo, % lucro = lucro / líquido e
+ * frete (o do item ou o da nota rateado pelo valor dos produtos). "visao" agrupa por nota, produto, marca, grupo,
+ * vendedor ou cliente; "margem_abaixo" deixa só as linhas da visão com % lucro abaixo do valor.
+ *
+ * Permissões 394 (Dashboard de Vendas): .01 Acessar e .04 Visualizar valores financeiros são obrigatórias (a tela
+ * é só de valores); .02/.03 ampliam o escopo para o departamento / todos; sem .05 o período é o mês atual.
+ */
+
+const LIMITE_EXPORTACAO = 50000;
+
+// Expressões de um item
+const LIQUIDO = '(mp.TOTAL - mp.VALOR_DESCONTO)';
+const CUSTO = '(mp.QUANTIDADE * mp.CUSTO_MEDIO)';
+const FRETE = 'IF(mp.FRETE <> 0, mp.FRETE, IF(nf.TOTAL_PRODUTOS > 0, nf.VALOR_FRETE * mp.TOTAL / nf.TOTAL_PRODUTOS, 0))';
+const NOME_CLIENTE = "IFNULL(NULLIF(TRIM(c.APELIDO), ''), TRIM(c.NOME))";
+const NOME_VENDEDOR = "IFNULL(NULLIF(TRIM(v.NOME), ''), 'Sem vendedor')";
+
+const SOMAS = `
+    COUNT(DISTINCT nf.CODIGO) AS notas, COUNT(*) AS itens, SUM(mp.QUANTIDADE) AS quantidade,
+    SUM(mp.TOTAL) AS bruto, SUM(mp.VALOR_DESCONTO) AS desconto, SUM(${LIQUIDO}) AS liquido,
+    SUM(${CUSTO}) AS custo, SUM(${LIQUIDO} - ${CUSTO}) AS lucro, SUM(${FRETE}) AS frete`;
+
+/** Colunas de cada visão (o restante vem de SOMAS) e os campos de ordenação aceitos. */
+const VISOES = {
+    itens: {
+        campos: `nf.CODIGO AS nota_id, nf.DATA_EMISSAO AS data, nf.NUMERO_NF AS numero_nf, nf.FILIAL AS filial,
+            mp.ITEM AS item, mp.PRODUTO AS produto, IFNULL(p.DESCRICAO, '') AS descricao, IFNULL(TRIM(m.DESCRICAO), '') AS marca,
+            IFNULL(TRIM(g.NOME), '') AS grupo, ${NOME_CLIENTE} AS cliente, nf.CODIGO_CLI_FOR AS cliente_id,
+            vn.VENDEDOR AS vendedor_id, ${NOME_VENDEDOR} AS vendedor, mp.QUANTIDADE AS quantidade, mp.VALOR_UNITARIO AS unitario,
+            mp.CUSTO_MEDIO AS custo_medio, mp.TOTAL AS bruto, mp.VALOR_DESCONTO AS desconto, ${LIQUIDO} AS liquido,
+            ${CUSTO} AS custo, ${LIQUIDO} - ${CUSTO} AS lucro, ${FRETE} AS frete`,
+        agrupar: '',
+        ordem: ['data', 'numero_nf', 'descricao', 'marca', 'grupo', 'cliente', 'vendedor', 'quantidade', 'unitario', 'custo_medio', 'custo', 'desconto', 'liquido', 'lucro', 'margem', 'frete'],
+        padrao: 'data',
+    },
+    notas: {
+        campos: `nf.CODIGO AS chave, nf.DATA_EMISSAO AS data, nf.NUMERO_NF AS numero_nf, nf.FILIAL AS filial,
+            MAX(${NOME_CLIENTE}) AS cliente, MAX(nf.CODIGO_CLI_FOR) AS cliente_id, MAX(vn.VENDEDOR) AS vendedor_id, MAX(${NOME_VENDEDOR}) AS vendedor,
+            ${SOMAS}`,
+        agrupar: 'nf.CODIGO',
+        ordem: ['data', 'numero_nf', 'cliente', 'vendedor', 'itens', 'quantidade', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'margem', 'frete'],
+        padrao: 'data',
+    },
+    produtos: {
+        campos: `mp.PRODUTO AS chave, MAX(IFNULL(p.DESCRICAO, '')) AS nome, MAX(IFNULL(TRIM(m.DESCRICAO), '')) AS marca,
+            MAX(IFNULL(TRIM(g.NOME), '')) AS grupo, ${SOMAS}`,
+        agrupar: 'mp.PRODUTO',
+        ordem: ['chave', 'nome', 'marca', 'grupo', 'notas', 'quantidade', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'margem', 'frete'],
+        padrao: 'liquido',
+    },
+    marcas: {
+        campos: `IFNULL(p.MARCA, 0) AS chave, MAX(IFNULL(NULLIF(TRIM(m.DESCRICAO), ''), 'Sem marca')) AS nome, ${SOMAS}`,
+        agrupar: 'IFNULL(p.MARCA, 0)',
+        ordem: ['nome', 'notas', 'quantidade', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'margem', 'frete'],
+        padrao: 'liquido',
+    },
+    grupos: {
+        campos: `IFNULL(p.GRUPO, 0) AS chave, MAX(IFNULL(NULLIF(TRIM(g.NOME), ''), 'Sem grupo')) AS nome, ${SOMAS}`,
+        agrupar: 'IFNULL(p.GRUPO, 0)',
+        ordem: ['nome', 'notas', 'quantidade', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'margem', 'frete'],
+        padrao: 'liquido',
+    },
+    vendedores: {
+        campos: `IFNULL(vn.VENDEDOR, 0) AS chave, MAX(${NOME_VENDEDOR}) AS nome, ${SOMAS}`,
+        agrupar: 'IFNULL(vn.VENDEDOR, 0)',
+        ordem: ['nome', 'notas', 'quantidade', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'margem', 'frete'],
+        padrao: 'liquido',
+    },
+    clientes: {
+        campos: `nf.CODIGO_CLI_FOR AS chave, MAX(${NOME_CLIENTE}) AS nome, MAX(TRIM(c.NOME)) AS razao,
+            MAX(CONCAT_WS(' - ', NULLIF(TRIM(c.CIDADE), ''), NULLIF(TRIM(c.ESTADO), ''))) AS cidade, ${SOMAS}`,
+        agrupar: 'nf.CODIGO_CLI_FOR',
+        ordem: ['chave', 'nome', 'cidade', 'notas', 'quantidade', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'margem', 'frete'],
+        padrao: 'liquido',
+    },
+};
+
+const negado = (texto, funcao) => ({
+    status: 403,
+    corpo: { message: `${texto}<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${funcao}</small>` },
+});
+
+/**
+ * Permissões, período, escopo e filiais da requisição (as mesmas regras do painel de Vendas). Também usado pela
+ * Segmentação de clientes (clientes_vendas.js), que não mostra custos e por isso não exige 394.04.
+ */
+async function contexto(req, { financeiro = true, rotulo = 'a lucratividade de pedidos' } = {}) {
+    const perm = await permissoes(req);
+    if (!perm.acessar) return { erro: negado(`Você não tem permissão para acessar ${rotulo}.`, `Acessar (${PERMISSAO.acessar})`) };
+    if (financeiro && !perm.financeiro) return { erro: negado('Você não tem permissão para ver custos e lucro das vendas.', `Visualizar valores financeiros (${PERMISSAO.financeiro})`) };
+
+    const hoje = iso(new Date());
+    let ini = String(req.query.data_inicial || '');
+    let fim = String(req.query.data_final || '');
+    if (!perm.periodo || !dataValida(ini) || !dataValida(fim)) { ini = `${hoje.slice(0, 8)}01`; fim = hoje; }
+    if (fim < ini) return { erro: { status: 422, corpo: { message: 'A data final é anterior à inicial.' } } };
+    if ((new Date(fim) - new Date(ini)) / 86400000 > 366) return { erro: { status: 422, corpo: { message: 'Escolha um período de até um ano.' } } };
+
+    const permitidos = ['minhas'];
+    if (perm.vendedores || perm.departamentos) permitidos.push('departamento');
+    if (perm.departamentos) permitidos.push('todos');
+    const pedido = permitidos.includes(req.query.escopo) ? req.query.escopo : permitidos[permitidos.length - 1];
+
+    const usuario = n(req.userId);
+    const [vend] = await consultar(`SELECT IFNULL(DEPARTAMENTO_ID, 0) AS dep FROM ${pub()}.cad_vend WHERE CODIGO = :u`, { u: usuario });
+    const departamento = vend ? n(vend.dep) : 0;
+    let filiais = await filiaisDoUsuario(req, perm.tudo);
+    const filial = n(req.query.filial);
+    if (filial) {
+        if (filiais && !filiais.includes(filial)) return { erro: { status: 403, corpo: { message: 'Esta empresa não está liberada para você.' } } };
+        filiais = [filial];
+    }
+    if (filiais && !filiais.length) filiais = [-1];
+    const escopo = pedido === 'departamento' && !departamento ? 'minhas' : pedido;
+    return {
+        ini, fim, filiais, escopo, permitidos, perm, usuario, departamento,
+        sem_departamento: pedido === 'departamento' && !departamento,
+        replacements: { usuario, departamento, filiais, ini, fim },
+    };
+}
+
+/** FROM/WHERE dos itens com o escopo e os filtros da tela. */
+function base(ctx, q) {
+    const r = ctx.replacements;
+    const filtros = [];
+    const numero = (campo, coluna) => {
+        if (q[campo] === undefined || q[campo] === '') return;
+        r[campo] = n(q[campo]);
+        filtros.push(`${coluna} = :${campo}`);
+    };
+    numero('vendedor', 'IFNULL(vn.VENDEDOR, 0)');
+    numero('marca', 'IFNULL(p.MARCA, 0)');
+    numero('grupo', 'IFNULL(p.GRUPO, 0)');
+    numero('cliente', 'nf.CODIGO_CLI_FOR');
+    numero('produto', 'mp.PRODUTO');
+    numero('nota', 'nf.CODIGO');
+    const texto = String(q.texto || '').trim();
+    if (texto) {
+        r.texto = `%${texto}%`;
+        r.texto_num = /^\d+$/.test(texto) ? Number(texto) : -1;
+        filtros.push(`(p.DESCRICAO LIKE :texto OR c.NOME LIKE :texto OR c.APELIDO LIKE :texto OR v.NOME LIKE :texto
+            OR m.DESCRICAO LIKE :texto OR g.NOME LIKE :texto OR nf.NUMERO_NF = :texto_num OR mp.PRODUTO = :texto_num)`);
+    }
+    return `
+      FROM ${pri()}.cad_nf nf
+      JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.GERAR_BI = 'S'
+      JOIN ${pri()}.mvto_produtos mp ON mp.CHAVE_MVTO = nf.CODIGO AND mp.TIPO = 'F' AND IFNULL(mp.CANCELADA, 'N') <> 'S'
+      LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO
+      LEFT JOIN ${pub()}.cad_prod p ON p.CODIGO = mp.PRODUTO
+      LEFT JOIN ${pub()}.cad_pmar m ON m.CODIGO = p.MARCA
+      LEFT JOIN ${pub()}.cad_pgru g ON g.CODIGO = p.GRUPO
+      LEFT JOIN ${pub()}.cad_vend v ON v.CODIGO = vn.VENDEDOR
+      LEFT JOIN ${pub()}.cad_clie c ON c.CODIGO = nf.CODIGO_CLI_FOR AND nf.CLI_FOR = 'C'
+     WHERE nf.DATA_EMISSAO BETWEEN :ini AND :fim AND IFNULL(nf.CANCELADA, 'N') <> 'S'
+       ${condicoes(ctx, 'vn.VENDEDOR', 'nf.FILIAL')}${filtros.length ? ` AND ${filtros.join(' AND ')}` : ''}`;
+}
+
+const MARGEM = 'IF(x.liquido <> 0, x.lucro / x.liquido * 100, NULL)';
+
+function linha(l) {
+    const saida = { ...l };
+    for (const k of ['quantidade', 'unitario', 'custo_medio', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'frete']) {
+        if (k in saida) saida[k] = k === 'quantidade' || k === 'unitario' || k === 'custo_medio' ? Number(n(saida[k]).toFixed(4)) : r2(saida[k]);
+    }
+    for (const k of ['notas', 'itens']) if (k in saida) saida[k] = n(saida[k]);
+    saida.margem = saida.margem === null || saida.margem === undefined ? null : r2(saida.margem);
+    if (saida.data) saida.data = String(saida.data).slice(0, 10);
+    return saida;
+}
+
+module.exports.listar = async function (req, res) {
+    try {
+        const ctx = await contexto(req);
+        if (ctx.erro) return res.status(ctx.erro.status).json(ctx.erro.corpo);
+        const q = req.query;
+        const visao = VISOES[q.visao] ? q.visao : 'itens';
+        const def = VISOES[visao];
+        const de = base(ctx, q);
+        const interna = `SELECT ${def.campos} ${de}${def.agrupar ? ` GROUP BY ${def.agrupar}` : ''}`;
+        const r = ctx.replacements;
+        let corte = '';
+        if (q.margem_abaixo !== undefined && q.margem_abaixo !== '' && !isNaN(Number(q.margem_abaixo))) {
+            r.margem_abaixo = Number(q.margem_abaixo);
+            corte = ` WHERE ${MARGEM} < :margem_abaixo`;
+        }
+        const campo = def.ordem.includes(q.ordem) ? q.ordem : def.padrao;
+        const direcao = q.direcao === 'asc' ? 'ASC' : (q.direcao === 'desc' ? 'DESC' : (campo === 'data' || def.padrao === 'liquido' ? 'DESC' : 'ASC'));
+        const desempate = visao === 'itens' ? ', x.numero_nf DESC, x.item' : (visao === 'notas' ? ', x.numero_nf DESC' : ', x.liquido DESC');
+        const ordem = `${campo === 'margem' ? MARGEM : `x.${campo}`} ${direcao}${desempate}`;
+        let limite = Math.min(n(q.limit) || 25, 500);
+        if (q.limit === '-1') limite = LIMITE_EXPORTACAO;
+        const offset = Math.max(0, n(q.offset));
+
+        const [linhas, [resumo]] = await Promise.all([
+            consultar(`SELECT x.*, ${MARGEM} AS margem FROM (${interna}) x${corte} ORDER BY ${ordem} LIMIT ${limite} OFFSET ${offset}`, r),
+            consultar(`SELECT COUNT(*) AS total, SUM(x.bruto) AS bruto, SUM(x.desconto) AS desconto, SUM(x.liquido) AS liquido,
+                    SUM(x.custo) AS custo, SUM(x.lucro) AS lucro, SUM(x.frete) AS frete, SUM(x.quantidade) AS quantidade
+                  FROM (${interna}) x${corte}`, r),
+        ]);
+        const liquido = r2(resumo.liquido);
+        const lucro = r2(resumo.lucro);
+        res.json({
+            data: linhas.map(linha),
+            total: n(resumo.total),
+            resumo: {
+                bruto: r2(resumo.bruto), desconto: r2(resumo.desconto), liquido, custo: r2(resumo.custo), lucro,
+                margem: liquido ? r2((lucro / liquido) * 100) : null, frete: r2(resumo.frete), quantidade: Number(n(resumo.quantidade).toFixed(4)),
+            },
+            visao, data_inicial: ctx.ini, data_final: ctx.fim, escopo: ctx.escopo, escopos_permitidos: ctx.permitidos,
+            sem_departamento: ctx.sem_departamento, permissoes: { periodo: ctx.perm.periodo },
+            limitado: q.limit === '-1' && n(resumo.total) > LIMITE_EXPORTACAO,
+        });
+    } catch (erro) {
+        console.error('Erro em lucratividade_vendas:', erro);
+        res.status(500).json({ message: 'Erro ao montar a lucratividade de pedidos.' });
+    }
+};
+
+module.exports.opcoes = async function (req, res) {
+    try {
+        const ctx = await contexto(req);
+        if (ctx.erro) return res.status(ctx.erro.status).json(ctx.erro.corpo);
+        let vendedores;
+        if (ctx.escopo === 'todos') vendedores = await consultar(`SELECT CODIGO AS codigo, NOME AS nome, ATIVO AS ativo FROM ${pub()}.cad_vend ORDER BY NOME`);
+        else if (ctx.escopo === 'departamento') {
+            vendedores = await consultar(`SELECT CODIGO AS codigo, NOME AS nome, ATIVO AS ativo FROM ${pub()}.cad_vend WHERE DEPARTAMENTO_ID = :d ORDER BY NOME`, { d: ctx.departamento });
+        } else vendedores = await consultar(`SELECT CODIGO AS codigo, NOME AS nome, ATIVO AS ativo FROM ${pub()}.cad_vend WHERE CODIGO = :u`, { u: ctx.usuario });
+        const [marcas, grupos] = await Promise.all([
+            consultar(`SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS nome FROM ${pub()}.cad_pmar WHERE TRIM(DESCRICAO) <> '' ORDER BY DESCRICAO`),
+            consultar(`SELECT CODIGO AS codigo, TRIM(NOME) AS nome FROM ${pub()}.cad_pgru WHERE TRIM(NOME) <> '' ORDER BY NOME`),
+        ]);
+        res.json({ vendedores, marcas, grupos, escopo: ctx.escopo, escopos_permitidos: ctx.permitidos, permissoes: { periodo: ctx.perm.periodo } });
+    } catch (erro) {
+        console.error('Erro em lucratividade_vendas/opcoes:', erro);
+        res.status(500).json({ message: 'Erro ao carregar os filtros da lucratividade de pedidos.' });
+    }
+};
+
+module.exports.contexto = contexto;

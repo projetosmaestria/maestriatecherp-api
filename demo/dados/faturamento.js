@@ -13,9 +13,10 @@ let semente = 20261030;
 const sorteio = () => { semente = (semente * 1103515245 + 12345) % 2147483648; return semente / 2147483648; };
 const entre = (min, max) => min + Math.floor(sorteio() * (max - min + 1));
 
-// Preço de venda fictício por produto (o custo médio fica entre 55% e 75% do preço)
+// Preço de venda fictício por produto (o custo médio fica entre 55% e 75% do preço; alguns produtos em promoção
+// ficam com margem baixa ou prejuízo, para a Lucratividade de pedidos ter o que destacar)
 const preco = (produto) => Math.round((12 + ((produto * 37) % 260) + (produto % 7) * 9.9) * 100) / 100;
-const custo = (produto) => Math.round(preco(produto) * (0.55 + ((produto * 13) % 20) / 100) * 100) / 100;
+const custo = (produto) => Math.round(preco(produto) * (produto % 9 === 0 ? 0.9 + (produto % 4) * 0.05 : 0.55 + ((produto * 13) % 20) / 100) * 100) / 100;
 
 async function gerar() {
   const T = u.T;
@@ -72,7 +73,8 @@ async function gerar() {
     // A carteira de clientes vai crescendo (aparecem clientes novos a cada mês)
     const carteira = Math.min(clientes.length, 12 + Math.floor(d / totalDias * (clientes.length - 12)));
     for (let k = 0; k < qtdNotas; k++) {
-      const cliente = clientes[sorteio() < 0.15 ? carteira - 1 - entre(0, 2) : entre(0, carteira - 1)];
+      // Poucos clientes concentram a maior parte das compras (curva ABC realista); os novos entram aos poucos
+      const cliente = clientes[sorteio() < 0.12 ? carteira - 1 - entre(0, 2) : Math.floor(Math.pow(sorteio(), 2.6) * carteira)];
       const vendedor = sorteio() < 0.62 ? 2 : 1;
       const nfce = sorteio() < 0.25;
       const transacao = nfce ? (vendas.find((t) => t.CODIGO === 4) || vendas[0]) : vendas[0];
@@ -86,18 +88,22 @@ async function gerar() {
         const unitario = preco(produto);
         itens.push({ produto, quantidade, unitario, total: Math.round(quantidade * unitario * 100) / 100 });
       }
+      // Desconto lançado nos itens (3% a 12% em parte das notas) e frete em parte das NF-e
+      const pctDesconto = sorteio() < 0.3 ? entre(3, 12) / 100 : 0;
+      for (const i of itens) i.desconto = Math.round(i.total * pctDesconto * 100) / 100;
       const bruto = Math.round(itens.reduce((s, i) => s + i.total, 0) * 100) / 100;
-      const desconto = sorteio() < 0.3 ? Math.round(bruto * 0.05 * 100) / 100 : 0;
+      const desconto = Math.round(itens.reduce((s, i) => s + i.desconto, 0) * 100) / 100;
+      const frete = !nfce && sorteio() < 0.35 ? entre(25, 140) : 0;
       const dataNota = dataIso(data);
       const r = await u.sql(`INSERT INTO ${T('principal', 'cad_nf')} SET FILIAL = ?, SERIE = ?, NUMERO_NF = ?, TRANSACAO = ?, CLI_FOR = 'C',
           CODIGO_CLI_FOR = ?, DATA_EMISSAO = ?, DATA_SAIDA_ENTRADA = ?, DATA_CADASTRO = ?, SITUACAO_NFE = 'N',
-          TOTAL_PRODUTOS = ?, DESC_PROD = ?, TOTAL_NF = ?, VAL_PROD_MANIP = ?, VEND1 = ?, CANCELADA = ?, OBSERVACOES = ?`,
+          TOTAL_PRODUTOS = ?, DESC_PROD = ?, VALOR_FRETE = ?, TOTAL_NF = ?, VAL_PROD_MANIP = ?, VEND1 = ?, CANCELADA = ?, OBSERVACOES = ?`,
         [transacao.FILIAL, nfce ? 2 : 1, numero++, transacao.CODIGO, cliente, dataNota, dataNota, dataNota,
-          bruto, desconto, Math.round((bruto - desconto) * 100) / 100, bruto, vendedor, sorteio() < 0.02 ? 'S' : 'N', MARCA]);
+          bruto, desconto, frete, Math.round((bruto - desconto + frete) * 100) / 100, bruto, vendedor, sorteio() < 0.02 ? 'S' : 'N', MARCA]);
       await u.inserir('principal', 'vend_nf', [{ COD_NF: r.insertId, VENDEDOR: vendedor, SEQ: 1, BASE_PROD: bruto - desconto }]);
       await u.inserir('principal', 'mvto_produtos', itens.map((i, n) => ({
         CHAVE_MVTO: r.insertId, ITEM: n + 1, TIPO: 'F', ENT_SAI: 'S', PRODUTO: i.produto, UNIDADE: 'UN', CFOP: '5.102',
-        QUANTIDADE: i.quantidade, VALOR_UNITARIO: i.unitario, TOTAL: i.total, CUSTO_MEDIO: custo(i.produto), SETOR: 1, DATA_MVTO: dataNota, MOV_SALDO: 'N',
+        QUANTIDADE: i.quantidade, VALOR_UNITARIO: i.unitario, TOTAL: i.total, VALOR_DESCONTO: i.desconto, CUSTO_MEDIO: custo(i.produto), SETOR: 1, DATA_MVTO: dataNota, MOV_SALDO: 'N',
       })));
       notas++;
     }
