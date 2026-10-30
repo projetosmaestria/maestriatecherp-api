@@ -3,14 +3,15 @@ const { QueryTypes } = require('sequelize');
 const TipoPedido = require('../../models/vendas/tipo_pedido');
 const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 const ORDENACOES = { codigo: 'codigo', descricao: 'tipo', tipo: 'tipo', ativo: 'ativo', compras: 'compras', vendas: 'vendas', data_cadastro: 'data_cadastro' };
 
 // Tabelas que guardam o código do tipo de pedido. Os campos de cad_orca, cad_comp, cad_vend e parâmetros
 // não têm chave estrangeira (o desktop grava 0 para "sem tipo"); os vínculos de Mercos e Demander têm,
 // com ON DELETE CASCADE, e seriam apagados junto. Por isso todos são conferidos antes de excluir.
-const PUBLICO = '`' + process.env.DB_PREFIX + '_publico`';
-const USOS = [
+const PUBLICO = bancoEmpresa.banco('publico');
+const USOS = () => [
 	{ nome: 'orçamentos e pedidos', sql: 'SELECT COUNT(*) qtd FROM cad_orca WHERE TIPO_PEDIDO = :codigo' },
 	{ nome: 'compras', sql: 'SELECT COUNT(*) qtd FROM cad_comp WHERE TIPO_PEDIDO = :codigo' },
 	{ nome: 'colaboradores (tipo padrão)', sql: `SELECT COUNT(*) qtd FROM ${PUBLICO}.cad_vend WHERE TIPO_PEDIDO = :codigo` },
@@ -87,7 +88,7 @@ module.exports.create = async function(dados) {
 // Onde o tipo de pedido é usado: ["compras (8166)", ...]; vazio quando pode ser excluído
 module.exports.usos = async function(codigo) {
 	const usos = [];
-	for (const uso of USOS) {
+	for (const uso of USOS()) {
 		try {
 			const [linha] = await principal.query(uso.sql, { replacements: { codigo }, type: QueryTypes.SELECT });
 			if (linha && Number(linha.qtd) > 0) usos.push(`${uso.nome} (${linha.qtd})`);

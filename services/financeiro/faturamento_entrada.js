@@ -13,6 +13,7 @@ const Prod_notas = require('../../models/vendas/prod_notas');
 const Mvto_tributo = require('../../models/financeiro/mvto_tributo');
 const VendNf = require('../../models/financeiro/vend_nf');
 const helper = require('../../utils/helper.util');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Gravação do faturamento (POST /faturamentos) numa única transação: cabeçalho (cad_nf), número na
@@ -28,7 +29,7 @@ class ErroValidacao extends Error {
     }
 }
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const pad2 = (n) => String(n).padStart(2, '0');
 
 function hojeLocal() {

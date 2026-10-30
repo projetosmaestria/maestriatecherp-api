@@ -1,4 +1,5 @@
 const Sequelize = require('sequelize');
+const bancoEmpresa = require('../../utils/banco_empresa');
 const Op = Sequelize.Op;
 const helper = require('../../utils/helper.util');
 const Colaborador = require('../../models/vendas/colaborador');
@@ -14,7 +15,7 @@ module.exports.list = async function(params) {
 
 	// Filtro especial para exibir apenas vendedores (tipo = 'V') ou colaboradores com faturamento vinculado (cad_nf / vend_nf)
 	if (params.vendedor_ou_faturamento === 'S' || params.tipo_vendedor_ou_faturamento === 'S') {
-		const prefix = process.env.DB_PREFIX || 'homologacao';
+		const prefix = bancoEmpresa.prefixo() || 'homologacao';
 		const principalDb = `${prefix}_principal`;
 
 		let dataFiltroSql = '';

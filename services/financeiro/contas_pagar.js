@@ -1,5 +1,6 @@
 const { QueryTypes } = require('sequelize');
 const db_financeiro = require('../../databases/sq_financeiro');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Contas a pagar: dados complementares da listagem/consulta e aprovação do pagamento.
@@ -9,7 +10,7 @@ const db_financeiro = require('../../databases/sq_financeiro');
  * no horário local do servidor, como o desktop, sem a conversão de fuso do Sequelize.
  */
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 
 function agoraLocal() {
     const d = new Date();

@@ -1,11 +1,12 @@
 const Hashids = require("hashids/cjs");
 const Op = require('sequelize').Op;
+const bancoEmpresa = require('./banco_empresa');
 
 function verificarCodificarPk(codigo) {
     if (codigo == null || codigo === '') {
         return codigo;
     }
-    if (process.env.COD_HASHED == 1) {
+    if (bancoEmpresa.config('COD_HASHED') == 1) {
         var hashids = new Hashids(process.env.SECRET, 30);
         var codigo_encoded = hashids.encode(codigo);
 
@@ -22,7 +23,7 @@ function verificarDecodificarPk(codigo) {
     if (codigo == null || codigo === '') {
         return codigo;
     }
-    if (process.env.COD_HASHED == 1) {
+    if (bancoEmpresa.config('COD_HASHED') == 1) {
         var hashids = new Hashids(process.env.SECRET, 30);
 		
 		var strCodigo = String(codigo).replace(' ','');

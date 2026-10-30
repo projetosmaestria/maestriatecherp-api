@@ -6,6 +6,7 @@ const localizacao = require('../../services/financeiro/conciliadora/localizacao'
 const vinculoManual = require('../../services/financeiro/conciliadora/vinculo_manual');
 const baixa = require('../../services/financeiro/conciliadora/baixa');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Financeiro > Movimentação > Conciliação de cartões (Conciliadora) — fase 2: prévia, somente leitura.
@@ -33,7 +34,7 @@ const auditoria = require('../../utils/auditoria');
 const PERMISSAO_CONSULTAR = '433.87';
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX';
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const FIN = () => `${P()}_financeiro`;
 const DIAS_MAXIMO = 31;
 const CACHE_MS = 10 * 60 * 1000;
@@ -168,7 +169,7 @@ module.exports.previa = async function (req, res) {
             return res.status(403).json({ message: 'Esta empresa não tem a integração com a Conciliadora ativa ou não está liberada para você.' });
         }
 
-        const chaveCache = `${P()}|${empresa}|${inicio}|${fim}`;
+        const chaveCache = `${bancoEmpresa.chave()}|${empresa}|${inicio}|${fim}`;
         const guardado = cache.get(chaveCache);
         if (guardado && req.query.atualizar !== '1' && Date.now() - guardado.quando < CACHE_MS) return res.json(guardado.dados);
 
@@ -203,7 +204,7 @@ const soPagamento = (item) => Object.fromEntries(CAMPOS_PAGAMENTO.map((c) => [c,
 function previasComPagamento(empresa, id) {
     const achadas = [];
     for (const [chave, guardado] of cache) {
-        if (!chave.startsWith(`${P()}|${empresa}|`)) continue;
+        if (!chave.startsWith(`${bancoEmpresa.chave()}|${empresa}|`)) continue;
         const item = guardado.dados.itens.find((i) => i.id.toLowerCase() === String(id).toLowerCase());
         if (item) achadas.push({ guardado, item });
     }
@@ -338,7 +339,7 @@ const LOG_LOTE = {
 };
 
 function limparPrevias(empresa) {
-    for (const chave of [...cache.keys()]) if (chave.startsWith(`${P()}|${empresa}|`)) cache.delete(chave);
+    for (const chave of [...cache.keys()]) if (chave.startsWith(`${bancoEmpresa.chave()}|${empresa}|`)) cache.delete(chave);
     // O aviso do menu passa a contar sem os pagamentos que acabaram de ser conciliados/estornados
     if (typeof atualizarAvisoEmpresa === 'function') atualizarAvisoEmpresa(Number(empresa)).catch(() => {});
 }
@@ -364,7 +365,7 @@ module.exports.conciliar = async function (req, res) {
         if (!(await empresasDoUsuario(req)).some((e) => Number(e.codigo) === empresa)) {
             return res.status(403).json({ message: 'Esta empresa não tem a integração com a Conciliadora ativa ou não está liberada para você.' });
         }
-        const guardado = cache.get(`${P()}|${empresa}|${inicio}|${fim}`);
+        const guardado = cache.get(`${bancoEmpresa.chave()}|${empresa}|${inicio}|${fim}`);
         if (!guardado) return res.status(409).json({ message: 'A prévia deste período não está mais guardada. Clique em "Consultar de novo" e confira antes de conciliar.' });
 
         // Mesmas conferências do desktop antes de gravar: todos localizados, em aberto e com as contas configuradas
@@ -489,7 +490,7 @@ function guardarAviso(dados) {
     const { inicio, fim } = periodoPadrao();
     if (dados.data_inicial !== inicio || dados.data_final !== fim) return;
     const r = dados.resumo;
-    avisos.set(`${P()}|${dados.empresa}`, {
+    avisos.set(`${bancoEmpresa.chave()}|${dados.empresa}`, {
         empresa: dados.empresa, data_inicial: inicio, data_final: fim, consultado_em: dados.consultado_em,
         prontos: r.prontos.quantidade - r.prontos.com_pendencia, prontos_valor: r.prontos.valor_bruto,
         com_pendencia: r.prontos.com_pendencia, atencao: r.atencao.quantidade, nao_localizados: r.nao_localizados.quantidade,
@@ -497,7 +498,7 @@ function guardarAviso(dados) {
 }
 
 async function atualizarAvisoEmpresa(empresa) {
-    const chaveAviso = `${P()}|${empresa}`;
+    const chaveAviso = `${bancoEmpresa.chave()}|${empresa}`;
     if (emAndamento.has(chaveAviso)) return;
     emAndamento.add(chaveAviso);
     try {
@@ -507,7 +508,7 @@ async function atualizarAvisoEmpresa(empresa) {
             avisos.set(chaveAviso, { empresa, erro: dados.message, consultado_em: new Date().toISOString() });
             return;
         }
-        cache.set(`${P()}|${empresa}|${inicio}|${fim}`, { quando: Date.now(), dados });
+        cache.set(`${bancoEmpresa.chave()}|${empresa}|${inicio}|${fim}`, { quando: Date.now(), dados });
         while (cache.size > CACHE_MAXIMO) cache.delete(cache.keys().next().value);
         guardarAviso(dados);
     } catch (erro) {
@@ -532,7 +533,7 @@ module.exports.avisos = async function (req, res) {
         const empresas = await empresasDoUsuario(req);
         const lista = [];
         for (const e of empresas) {
-            const aviso = avisos.get(`${P()}|${e.codigo}`);
+            const aviso = avisos.get(`${bancoEmpresa.chave()}|${e.codigo}`);
             const vencido = !aviso || Date.now() - new Date(aviso.consultado_em).getTime() > AVISO_VALIDADE_MS || aviso.data_final !== periodoPadrao().fim;
             if (vencido) atualizarAvisoEmpresa(Number(e.codigo)).catch(() => {});
             if (aviso) lista.push({ ...aviso, nome: texto(e.nome_fantasia) || texto(e.razao_social) });

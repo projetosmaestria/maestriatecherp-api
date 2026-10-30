@@ -8,10 +8,58 @@ const helper = require('../utils/helper.util');
 const { semCredenciais } = require('../utils/credenciais');
 
 const PagIniUsuario = require('../models/geral/pag_ini_usuario');
+const Empresa = require('../models/parametro/empresa');
+const bancoEmpresa = require('../utils/banco_empresa');
+const empresas = require('../services/geral/empresa_cnpj');
+const contexto = require('../utils/contexto_requisicao');
 
+// Nome da empresa do CNPJ no próprio banco (filial com o mesmo CNPJ ou, sem ela, a primeira)
+async function nomeDaEmpresa(cnpj) {
+    const filiais = await Empresa.findAll({ attributes: ['codigo', 'nome_fantasia', 'razao_social', 'cnpj'], order: [['codigo', 'ASC']] });
+    const filial = filiais.find((f) => empresas.normalizarCnpj(f.cnpj) === cnpj) || filiais[0];
+    if (!filial) return null;
+    return String(filial.nome_fantasia || '').trim() || String(filial.razao_social || '').trim() || null;
+}
+
+/* POST /auth/empresa { cnpj }: primeiro passo do login com várias empresas na mesma API */
+module.exports.empresa = async function(req, res) {
+    try {
+        const empresa = await empresas.localizar(req.body.cnpj || (req.empresa && req.empresa.cnpj));
+        // Cliente com API própria (url_node, temporário até migrar): o front passa a usar essa API, com o
+        // token-api-sax do cliente (como no api_config.js de antes); o banco dele não é acessado daqui.
+        // Exceção ao filtro de credenciais (utils/credenciais.js): a API própria do cliente exige o token
+        if (empresa.urlApi) {
+            return res.type('json').send(JSON.stringify({ cnpj: empresa.cnpj, nome: empresa.nome || empresa.cnpj, prefixo: empresa.prefixo, api: empresa.urlApi, token: empresa.tokenApi || '' }));
+        }
+        // Confere o acesso ao banco antes de liberar a tela de usuário e senha
+        const nome = await new Promise((resolve, reject) => {
+            contexto.executar({ empresa }, () => nomeDaEmpresa(empresa.cnpj).then(resolve, reject));
+        });
+        return res.json({ cnpj: empresa.cnpj, nome: nome || empresa.nome || empresa.cnpj });
+    } catch (erro) {
+        if (erro.status) return res.status(erro.status).json({ message: erro.message });
+        console.error('[Empresa] Erro ao acessar o banco da empresa:', erro);
+        return res.status(503).json({ message: 'Não foi possível acessar o banco desta empresa. Entre em contato com o suporte.' });
+    }
+}
+
+// Falha de banco no login responde ao front em vez de derrubar a API (que atende todas as empresas)
 module.exports.auth = async function(req, res) {
+    try {
+        return await entrar(req, res);
+    } catch (erro) {
+        console.error('[Login] Erro ao autenticar:', erro.message || erro);
+        return res.status(503).json({ auth: false, mensagem: 'Não foi possível acessar o banco da empresa. Tente novamente ou entre em contato com o suporte.' });
+    }
+}
+
+async function entrar(req, res) {
     let usuario = null
 
+    // Com várias empresas na API, o login (inclusive o "Acesso restrito") precisa do CNPJ da empresa
+    if (bancoEmpresa.multiEmpresa() && !req.empresa) {
+        return res.status(400).json({ auth: false, mensagem: 'Informe o CNPJ da empresa.' });
+    }
     if(req.body.modo == 'admin'){
         const params = new URLSearchParams();
         params.append('email', req.body.usuario);
@@ -62,10 +110,11 @@ module.exports.auth = async function(req, res) {
 
         // O JWT é legível por quem o recebe: vai sem a senha (hash) e demais credenciais do colaborador
         const dadosUsuario = semCredenciais(usuario.dataValues);
-        const token = jwt.sign(dadosUsuario, process.env.SECRET, {
-            //expiresIn: 300 // expires in 5min
-        })
-        return res.json({ auth: true, token: token, usuario: dadosUsuario });
+        // O token leva a empresa (banco) do login: cada requisição usa o banco do token (middleware identificar_empresa)
+        const empresa = req.empresa ? { cnpj: req.empresa.cnpj, prefixo: req.empresa.prefixo, ip: req.empresa.ip } : null;
+        const opcoesToken = process.env.JWT_EXPIRACAO ? { expiresIn: process.env.JWT_EXPIRACAO } : {};
+        const token = jwt.sign(empresa ? { ...dadosUsuario, empresa } : dadosUsuario, process.env.SECRET, opcoesToken)
+        return res.json({ auth: true, token: token, usuario: dadosUsuario, empresa: empresa ? { cnpj: empresa.cnpj, prefixo: empresa.prefixo } : null });
     }
 
     return res.json({ auth: false, mensagem: 'Login inválido!' });

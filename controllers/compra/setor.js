@@ -8,6 +8,7 @@ const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Setores de estoque (Compras > Cadastros > Setores de Estoque no SAX Web). O GET / é usado também por outras
@@ -20,8 +21,8 @@ const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 const PERMISSAO = { novo: '050.02', alterar: '050.03', excluir: '050.04', padroes: '050.06' };
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 050 - Setores';
 
-const PUBLICO = '`' + process.env.DB_PREFIX + '_publico`';
-const PRODUCAO = '`' + process.env.DB_PREFIX + '_producao`';
+const PUBLICO = bancoEmpresa.banco('publico');
+const PRODUCAO = bancoEmpresa.banco('producao');
 
 // Marcações S/N da tela; as "padrão" e o estoque atual pedem a função 06 para mudar
 const MARCACOES = ['est_atual', 'estoque_real_vendas', 'considerar_necessidade_compra', 'padrao_venda', 'padrao_compra', 'padrao_producao'];
@@ -40,7 +41,7 @@ const INTEGRACOES = [
 	['integracao_wapstore_setor_estoq', 'Wapstore'], ['integracao_webcontinental_setor', 'Webcontinental'], ['integracommerce_setor_estoque', 'Integracommerce'],
 	['mercos_setor_estoque', 'Mercos'],
 ];
-const USOS = [
+const USOS = () => [
 	{ nome: 'produto(s) com estoque', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.prod_setor WHERE SETOR = :codigo AND ESTOQUE <> 0` },
 	{ nome: 'movimento(s) de estoque', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.mvto_produtos WHERE SETOR = :codigo` },
 	{ nome: 'pedido(s)/orçamento(s)', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.cad_orca WHERE SETOR = :codigo` },
@@ -179,7 +180,7 @@ module.exports.read = async function(req, res) {
 		const s = paraTela(setor);
 		const filial = s.filial ? await Empresa.findOne({ where: { codigo: s.filial } }) : null;
 		// Mesmo formato de antes (filial como objeto da empresa), com os usos para a tela de cadastro
-		res.json({ ...s, filial: filial ? filial.dataValues : null, filial_codigo: s.filial, usos: await emUso(USOS, { codigo }) });
+		res.json({ ...s, filial: filial ? filial.dataValues : null, filial_codigo: s.filial, usos: await emUso(USOS(), { codigo }) });
 	}catch(erro){
 		console.log(erro)
 		res.status(500).send({ erro: erro.message || erro })
@@ -255,7 +256,7 @@ module.exports.delete = async function(req, res) {
 		// Tudo ou nada: se algum estiver em uso, nenhum é excluído (o caminho é inativar)
 		const bloqueados = [];
 		for (const setor of setores) {
-			const usos = await emUso(USOS, { codigo: setor.codigo });
+			const usos = await emUso(USOS(), { codigo: setor.codigo });
 			if (usos.length) bloqueados.push(`${rotulo(setor)}: ${usos.join(', ')}`);
 		}
 		if (bloqueados.length) {

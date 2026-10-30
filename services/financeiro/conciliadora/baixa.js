@@ -1,6 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const db_financeiro = require('../../../databases/sq_financeiro');
 const db_principal = require('../../../databases/sq_principal');
+const bancoEmpresa = require('../../../utils/banco_empresa');
 
 /*
  * Conciliadora — baixa (conciliação) e estorno dos pagamentos de cartão (fase 4).
@@ -29,7 +30,7 @@ const db_principal = require('../../../databases/sq_principal');
  * Não gera a pendência de integração Onvio do título a pagar (InserePendenciaIntegracaoOnvio do desktop: não usado).
  */
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const FIN = () => `${P()}_financeiro`;
 const PRI = () => `${P()}_principal`;
 const TRAVA_COD_BAIXA = () => `${P()}_saxweb_cod_baixa`;

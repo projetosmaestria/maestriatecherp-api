@@ -320,7 +320,7 @@ async function gravarVariacoes(grade, dados, eixos, variacoes, { unidades, preco
 
 	// Variações retiradas: o produto só sai se não tiver movimento
 	for (const r of atuais.filter((a) => !mantidos.has(a.codigo))) {
-		const usos = await emUso(USOS.filter((u) => u.nome !== 'grade(s)'), { codigo: r.codigo });
+		const usos = await emUso(USOS().filter((u) => u.nome !== 'grade(s)'), { codigo: r.codigo });
 		if (usos.length) throw { status: 409, message: `A variação (produto ${r.codigo}) tem movimento e não pode ser removida: ${usos.join(', ')}. Desmarque "Ativa" para tirá-la de uso.` };
 		await executar(`DELETE FROM ${PRINCIPAL}.prod_setor WHERE PRODUTO = :codigo AND ESTOQUE = 0`, r, transaction);
 		for (const tabela of ['itens_grade', 'prod_tabprecos', 'unid_prod', 'carac_prod', 'fotos_prod']) await executar(`DELETE FROM ${tabela} WHERE PRODUTO = :codigo`, r, transaction);
@@ -451,7 +451,7 @@ module.exports.delete = async function (req, res) {
 		const bloqueadas = [];
 		for (const g of grades) {
 			for (const v of g.variacoes) {
-				const usos = await emUso(USOS.filter((u) => u.nome !== 'grade(s)'), { codigo: v.produto });
+				const usos = await emUso(USOS().filter((u) => u.nome !== 'grade(s)'), { codigo: v.produto });
 				if (usos.length) { bloqueadas.push(`${g.descricao} (produto ${v.produto}): ${usos.join(', ')}`); break; }
 			}
 		}

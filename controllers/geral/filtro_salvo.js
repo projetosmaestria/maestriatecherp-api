@@ -3,6 +3,7 @@ const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Filtros avançados salvos das listagens do SAX Web (tabela filtro_salvo, script_filtro_salvo.sql).
@@ -10,7 +11,7 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
  * Só o dono ou um supervisor altera ou exclui. A definição é validada pelo catálogo de campos da tela.
  */
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements });
 const executar = (sql, replacements) => db_principal.query(sql, { replacements });
 

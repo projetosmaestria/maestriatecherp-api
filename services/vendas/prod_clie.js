@@ -2,6 +2,7 @@ const Op = require("sequelize").Op;
 const ProdClie = require("../../models/vendas/prod_clie");
 const helper = require("../../utils/helper.util");
 const db_publico = require("../../databases/sq_publico");
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 module.exports.list = async function (params) {
   try {
@@ -63,7 +64,7 @@ module.exports.create = async function (prod_clie) {
   try {
         var query =
             "SELECT `AUTO_INCREMENT` FROM  INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = '" +
-            process.env.DB_PREFIX +
+            bancoEmpresa.prefixo() +
             "_publico" +
             "' AND TABLE_NAME = 'prod_clie'";
         let pc = await db_publico.query(query);

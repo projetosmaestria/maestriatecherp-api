@@ -6,15 +6,29 @@ const Item = require('../models/vendas/permissoes_item')
 const APISaxService = require('../services/geral/api_sax')
 const helper = require('../utils/helper.util');
 const contexto = require('../utils/contexto_requisicao');
+const bancoEmpresa = require('../utils/banco_empresa');
+const empresas = require('../services/geral/empresa_cnpj');
 
 module.exports = async function (req, res, next) {
-    // Verifica se a API SAX está ativa
-    const token_api = req.headers['token-api-sax']
-    if (!token_api) return res.status(401).json({ auth: false, codigo: 'aplicacao_nao_autorizada', message: 'Nenhum token de API enviado.' });
+    // Verifica se a API SAX está ativa. Com várias empresas na mesma API o navegador não envia o
+    // token-api-sax: vale o da empresa cadastrado na Xkey (token_api), com as mesmas restrições de hoje
+    // (empresas, marcas, fornecedores e setores liberados). Integrações que enviam o token usam o delas.
+    let token_api = req.headers['token-api-sax']
+    const dadosContexto = contexto.atual();
+    if (!token_api && bancoEmpresa.multiEmpresa() && dadosContexto && dadosContexto.empresa) {
+        try {
+            token_api = await empresas.tokenApi(dadosContexto.empresa.cnpj);
+        } catch (erro) {
+            return res.status(erro.status || 503).json({ auth: false, message: erro.message });
+        }
+    }
+    if (token_api || !bancoEmpresa.multiEmpresa()) {
+        if (!token_api) return res.status(401).json({ auth: false, codigo: 'aplicacao_nao_autorizada', message: 'Nenhum token de API enviado.' });
 
-    const token_api_obj = await APISaxService.token(token_api)
-    if(!token_api_obj) return res.status(401).json({ auth: false, codigo: 'aplicacao_nao_autorizada', message: 'Aplicação não autorizada' })
-    req.token_api = token_api_obj.dataValues
+        const token_api_obj = await APISaxService.token(token_api)
+        if(!token_api_obj) return res.status(401).json({ auth: false, codigo: 'aplicacao_nao_autorizada', message: 'Aplicação não autorizada' })
+        req.token_api = token_api_obj.dataValues
+    }
 
 
     // JWT
@@ -25,6 +39,11 @@ module.exports = async function (req, res, next) {
         // Token de sessão vencido ou inválido: 401 com código, para a tela pedir um novo login
         if (err) return res.status(401).json({ auth: false, codigo: 'sessao_expirada', message: err.name === 'TokenExpiredError' ? 'Sessão expirada.' : 'Falha na autenticação do token.' });
         
+        // O token precisa ser da empresa da requisição (identificar_empresa já usa a empresa do token)
+        if (bancoEmpresa.multiEmpresa() && !decoded.empresa) {
+            return res.status(401).json({ auth: false, codigo: 'sessao_expirada', message: 'Sessão anterior à troca de servidor. Faça login novamente.' });
+        }
+
         // verifica as permissões do usuário
         const userId = decoded.codigo || decoded.id;
 
@@ -79,6 +98,9 @@ module.exports = async function (req, res, next) {
         req.operacoes = operacoes
 
         // helper.verificarPermissao() consulta este contexto para liberar supervisor e acesso restrito
-        contexto.executar({ userId, supervisor: req.supervisor, restrito: req.restrito }, () => next());
+        contexto.executar({ userId, supervisor: req.supervisor, restrito: req.restrito }, () => {
+            contexto.vincularRequisicao(req);
+            next();
+        });
     });
 }

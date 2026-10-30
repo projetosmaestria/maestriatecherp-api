@@ -4,6 +4,7 @@ const Permissoes = require('../../models/vendas/permissoes');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Permissões de Parâmetros > Colaboradores > Configurar Permissões > Cadastros > 002 - Fornecedores
 const PERMISSAO_NOVO = '002.02';
@@ -38,14 +39,14 @@ const LOG = {
 	},
 };
 // Bancos do cliente que também guardam o código do fornecedor (as tabelas sem prefixo ficam no _publico)
-const FINANCEIRO = '`' + process.env.DB_PREFIX + '_financeiro`';
-const PRODUCAO = '`' + process.env.DB_PREFIX + '_producao`';
-const SPED = '`' + process.env.DB_PREFIX + '_sped_efd`';
+const FINANCEIRO = bancoEmpresa.banco('financeiro');
+const PRODUCAO = bancoEmpresa.banco('producao');
+const SPED = bancoEmpresa.banco('sped_efd');
 const soma = (...consultas) => `SELECT ${consultas.map((c) => `(${c})`).join(' + ')} qtd`;
 
 // Movimentos e cadastros que usam o fornecedor (também como transportadora): com algum deles o
 // fornecedor não pode ser excluído, o caminho é inativar. O SAX desktop grava 0 para "sem vínculo".
-const USOS = [
+const USOS = () => [
 	{ nome: 'conta(s) a pagar', sql: soma(`SELECT COUNT(*) FROM ${FINANCEIRO}.ct_pagar WHERE FORNECEDOR = :codigo`, `SELECT COUNT(*) FROM ${FINANCEIRO}.ct_pagar WHERE FORNECEDOR_CREDITO_ID = :codigo AND FORNECEDOR <> :codigo`) },
 	{ nome: 'crédito(s) de fornecedor', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.cred_forn WHERE FORNECEDOR = :codigo` },
 	{ nome: 'cheque(s)', sql: soma(`SELECT COUNT(*) FROM ${FINANCEIRO}.cheques WHERE FORNEC_PAGO = :codigo`, `SELECT COUNT(*) FROM ${FINANCEIRO}.che_emit WHERE FORNECEDOR = :codigo`, `SELECT COUNT(*) FROM ${FINANCEIRO}.desc_cheques WHERE FORNECEDOR = :codigo`) },
@@ -201,7 +202,7 @@ module.exports.delete = async function(req, res) {
 		// estiver em uso, nenhum é excluído e a resposta lista os que impedem a exclusão.
 		const bloqueados = []
 		for (const fornecedor of fornecedores) {
-			const usos = await emUso(USOS, { codigo: Number(fornecedor.codigo) })
+			const usos = await emUso(USOS(), { codigo: Number(fornecedor.codigo) })
 			if (usos.length) bloqueados.push(`${fornecedor.codigo} - ${descricaoLog(fornecedor)}: ${usos.join(', ')}`)
 		}
 		if (bloqueados.length) {

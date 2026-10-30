@@ -1,7 +1,18 @@
 const cron = require('node-cron');
 const openFinanceService = require('./open_finance_service');
 
+const bancoEmpresa = require('../../utils/banco_empresa');
+
 let cronJob = null;
+
+async function sincronizar(empresa) {
+    try {
+        const resultado = await openFinanceService.sincronizarExtratosOpenFinance();
+        console.log(`[Open Finance Cron] Sincronização programada concluída${empresa}:`, JSON.stringify(resultado));
+    } catch (error) {
+        console.error(`[Open Finance Cron] Erro durante a execução programada${empresa}:`, error);
+    }
+}
 
 /**
  * Inicializa a cron que roda às 4h, 10h e 14h todos os dias no horário de Brasília.
@@ -23,12 +34,8 @@ function iniciarCron() {
             const dataHoraBrasilia = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
             console.log(`[Open Finance Cron] Executando sincronização programada de extratos em: ${dataHoraBrasilia}`);
 
-            try {
-                const resultado = await openFinanceService.sincronizarExtratosOpenFinance();
-                console.log('[Open Finance Cron] Sincronização programada concluída:', JSON.stringify(resultado));
-            } catch (error) {
-                console.error('[Open Finance Cron] Erro durante a execução programada:', error);
-            }
+            // Várias empresas na mesma API: uma de cada vez, cada uma no seu banco (ROTINAS_EMPRESAS)
+            await bancoEmpresa.paraCadaEmpresa((empresa) => sincronizar(empresa ? ` (${empresa.prefixo})` : ''));
         },
         {
             scheduled: true,

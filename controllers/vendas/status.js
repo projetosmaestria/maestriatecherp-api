@@ -1,3 +1,4 @@
+const bancoEmpresa = require('../../utils/banco_empresa');
 const Op = require('sequelize').Op;
 const Sequelize = require('sequelize');
 const { QueryTypes } = require('sequelize');
@@ -47,8 +48,8 @@ const ORDENACOES = { codigo: 'codigo', descricao: 'descricao', ordem: 'ordem', s
 
 // Tabelas que guardam o código do status. As que não têm chave estrangeira (ex.: orçamentos e pedidos)
 // precisam ser conferidas antes de excluir, senão os registros ficam apontando para um status inexistente.
-const PUBLICO = '`' + process.env.DB_PREFIX + '_publico`'
-const USOS = [
+const PUBLICO = bancoEmpresa.banco('publico');
+const USOS = () => [
 	{ nome: 'orçamentos e pedidos', sql: 'SELECT COUNT(*) qtd FROM cad_orca WHERE STATUS = :codigo' },
 	{ nome: 'compras', sql: 'SELECT COUNT(*) qtd FROM cad_comp WHERE status = :codigo' },
 	{ nome: 'agenda', sql: 'SELECT COUNT(*) qtd FROM agenda WHERE status = :codigo' },
@@ -228,7 +229,7 @@ module.exports.delete = async function (req, res) {
 		const emUso = []
 		for (const codigo of list_ids) {
 			const usos = []
-			for (const uso of USOS) {
+			for (const uso of USOS()) {
 				const [linha] = await principal.query(uso.sql, { replacements: { codigo }, type: QueryTypes.SELECT })
 				if (linha && Number(linha.qtd) > 0) usos.push(`${uso.nome} (${linha.qtd})`)
 			}

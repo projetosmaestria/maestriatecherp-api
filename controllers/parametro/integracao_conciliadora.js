@@ -4,6 +4,7 @@ const Empresa = require('../../models/parametro/empresa');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const conciliadora = require('../../services/financeiro/conciliadora/cliente_http');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Parâmetros > Empresas > Parâm. da Empresa > card "Conciliadora (cartões)".
@@ -23,7 +24,7 @@ const conciliadora = require('../../services/financeiro/conciliadora/cliente_htt
 const PERMISSAO_ALTERAR = '315.03';
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 315 - Cadastro/parâmetros de empresas';
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const FINANCEIRO = () => `${P()}_financeiro`;
 
 const LOG = {
@@ -189,7 +190,7 @@ module.exports.salvar = async function (req, res) {
                 VALUES (:empresaId, :ativo, :url, :token, :senha, :idEmpresa, :estabelecimento, :idEmpresaPix, :estabelecimentoPix, :margem)
             `, { type: QueryTypes.INSERT, replacements: valores });
         }
-        cacheListas.delete(String(empresaId));
+        cacheListas().delete(String(empresaId));
 
         const depois = await paraTela(empresaId);
         await auditoria.registrar(req, {
@@ -263,7 +264,7 @@ module.exports.testar = async function (req, res) {
 };
 
 // Listas da Conciliadora (produtos e meios de captura) guardadas por 10 minutos por empresa
-const cacheListas = new Map();
+const cacheListas = bancoEmpresa.porEmpresa(() => new Map());
 const VALIDADE_LISTAS_MS = 10 * 60 * 1000;
 
 async function listaDaConciliadora(req, res, tipo) {
@@ -273,11 +274,11 @@ async function listaDaConciliadora(req, res, tipo) {
         if (!conf || !conf.token) {
             return res.status(409).json({ message: 'A integração com a Conciliadora desta empresa ainda não tem token. Configure em Parâmetros > Empresas > Parâm. da Empresa.' });
         }
-        const cache = cacheListas.get(empresaId) || {};
+        const cache = cacheListas().get(empresaId) || {};
         if (!cache[tipo] || cache[tipo].validade < Date.now()) {
             const itens = tipo === 'produtos' ? await conciliadora.produtos(conf) : await conciliadora.meiosCaptura(conf);
             cache[tipo] = { validade: Date.now() + VALIDADE_LISTAS_MS, itens };
-            cacheListas.set(empresaId, cache);
+            cacheListas().set(empresaId, cache);
         }
         const itens = cache[tipo].itens.map((i) => (tipo === 'produtos'
             ? { codigo: String(i.Codigo ?? ''), nome: texto(i.Nome), modalidade: texto(i.Modalidade) }

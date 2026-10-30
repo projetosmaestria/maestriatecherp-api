@@ -6,6 +6,7 @@ const Parametros = require('../../models/parametro/parametros');
 const fs = require('fs');
 const PlugzapiService = require("../../services/integracao/plugzapi");
 const { send } = require('process');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 function CodificaCampos(pedido){
 	if(!['', undefined, null].includes(pedido.codigo)) pedido.codigo = helper.verificarCodificarPk(pedido.codigo)
@@ -183,9 +184,9 @@ module.exports.delete = async function(req, res) {
 		// };
 		
 		let options = {
-			host: process.env.API_HOST,
-			port: process.env.API_PORT,
-			path: '/sax/imposto?token=' + process.env.API_TOKEN,
+			host: bancoEmpresa.config('API_HOST'),
+			port: bancoEmpresa.config('API_PORT'),
+			path: '/sax/imposto?token=' + bancoEmpresa.config('API_TOKEN'),
 			method: 'POST',
 			headers: {
 				'Accept': 'application/json',
@@ -319,9 +320,9 @@ module.exports.configuracao_impressao = async function (req, res) {
 	
 	try {
 		let options = {
-			host: process.env.API_HOST,
-			port: process.env.API_PORT,
-			path: '/sax/configuracaoImpressao?token=' + process.env.API_TOKEN + '&offset=0&limit=100',
+			host: bancoEmpresa.config('API_HOST'),
+			port: bancoEmpresa.config('API_PORT'),
+			path: '/sax/configuracaoImpressao?token=' + bancoEmpresa.config('API_TOKEN') + '&offset=0&limit=100',
 			method: 'GET',
 			headers: {
 				'Accept': 'application/json',
@@ -370,7 +371,7 @@ module.exports.imprimir = async function (req, res) {
         var enviar_documento = "";
         let enviarWhatsapp = req.query.whatsapp === 'true';
         
-        if (process.env.PLUGZAPI_INSTANCIA != "" && process.env.PLUGZAPI_TEST == "" && enviarWhatsapp) {
+        if (bancoEmpresa.config('PLUGZAPI_INSTANCIA') != "" && bancoEmpresa.config('PLUGZAPI_TEST') == "" && enviarWhatsapp) {
             let pedido = await PedidoService.details({ codigo: req.params.id })
             if (pedido.cliente != null) {
                 enviar_documento = pedido.cliente.telefone.trim();
@@ -381,9 +382,9 @@ module.exports.imprimir = async function (req, res) {
         }
 
         let options = {
-            host: process.env.API_HOST,
-            port: process.env.API_PORT,
-            path: '/sax/imprimirPedido?token=' + process.env.API_TOKEN + '&id=' + req.params.id + '&configuracao_impressao_id=' + req.params.config + '&imprimir_totais=True',
+            host: bancoEmpresa.config('API_HOST'),
+            port: bancoEmpresa.config('API_PORT'),
+            path: '/sax/imprimirPedido?token=' + bancoEmpresa.config('API_TOKEN') + '&id=' + req.params.id + '&configuracao_impressao_id=' + req.params.config + '&imprimir_totais=True',
             method: 'GET'
         };
 
@@ -399,8 +400,8 @@ module.exports.imprimir = async function (req, res) {
                 try {
                     res.json(data);
 
-                    if (enviarWhatsapp && process.env.PLUGZAPI_INSTANCIA != "" && 
-                        (process.env.PLUGZAPI_TEST != "" || enviar_documento != "")) {
+                    if (enviarWhatsapp && bancoEmpresa.config('PLUGZAPI_INSTANCIA') != "" && 
+                        (bancoEmpresa.config('PLUGZAPI_TEST') != "" || enviar_documento != "")) {
                         
                         var pdf = require('html-pdf');
                         var options = { format: 'A4' };
@@ -413,8 +414,8 @@ module.exports.imprimir = async function (req, res) {
                             const contents = `data:application/pdf;base64,${base64String}`;
                             
                             var phone = "";
-                            if (process.env.PLUGZAPI_TEST != "") {
-                                phone = process.env.PLUGZAPI_TEST;
+                            if (bancoEmpresa.config('PLUGZAPI_TEST') != "") {
+                                phone = bancoEmpresa.config('PLUGZAPI_TEST');
                             } else {
                                 phone = "55" + enviar_documento;
                             }

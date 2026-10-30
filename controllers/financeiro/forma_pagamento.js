@@ -7,8 +7,9 @@ const db_publico = require('../../databases/sq_publico');
 const Cliente = require('../../models/geral/cliente');
 const ClienteFormaPagamento = require('../../models/geral/cliente_formas_pagamento');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const consultar = (sql, replacements, transaction) => db_publico.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 
 // Permissões de Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > 004 - Formas de pagamento

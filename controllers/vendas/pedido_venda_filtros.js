@@ -1,6 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Filtro avançado e colunas da grid das listagens de Vendas > Pedidos, Orçamentos e Ordens de serviço
@@ -10,7 +11,7 @@ const { catalogoPublico } = require('../../utils/filtro_avancado');
  * Mantenha CAMPOS e COLUNAS alinhados ao incluir campos na tela.
  */
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements });
 
 // Telas do SAX Web (filtro_salvo / grid_preferencia) -> tela da API

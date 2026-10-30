@@ -3,6 +3,7 @@ const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const { PRINCIPAL } = require('../../utils/usos');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Filtros avançados da listagem de Produtos (tela Produtos do SAX Web): catálogo de campos que o usuário pode
@@ -21,7 +22,7 @@ const ORIGENS = {
 	7: '7 - Estrangeira sem similar (mercado interno)', 8: '8 - Nacional, conteúdo de importação acima de 70%',
 };
 
-const ESTOQUE_TOTAL = `(SELECT COALESCE(SUM(e.ESTOQUE), 0) FROM ${PRINCIPAL}.prod_setor e WHERE e.PRODUTO = p.CODIGO)`;
+const ESTOQUE_TOTAL = () => `(SELECT COALESCE(SUM(e.ESTOQUE), 0) FROM ${PRINCIPAL}.prod_setor e WHERE e.PRODUTO = p.CODIGO)`;
 const PRECO_PADRAO = `(SELECT t.PRECO FROM prod_tabprecos t JOIN tab_precos tp ON tp.CODIGO = t.TABELA AND tp.PADRAO = 'S' WHERE t.PRODUTO = p.CODIGO AND t.LIG_PROD_REFERENCIA = 0 LIMIT 1)`;
 const UNIDADE_VENDA = `SELECT 1 FROM unid_prod u WHERE u.PRODUTO = p.CODIGO AND u.PADR_SAI = 'S'`;
 
@@ -52,10 +53,10 @@ const CAMPOS = {
 
 	// Estoque
 	estoque: {
-		rotulo: 'Estoque total', grupo: 'Estoque', tipo: 'numero', sql: ESTOQUE_TOTAL,
+		rotulo: 'Estoque total', grupo: 'Estoque', tipo: 'numero', get sql() { return ESTOQUE_TOTAL(); },
 		especiais: {
-			abaixo_minimo: { rotulo: 'abaixo do mínimo', sql: `p.ESTOQUE_MIN > 0 AND ${ESTOQUE_TOTAL} < p.ESTOQUE_MIN` },
-			acima_maximo: { rotulo: 'acima do máximo', sql: `p.ESTOQUE_MAX > 0 AND ${ESTOQUE_TOTAL} > p.ESTOQUE_MAX` },
+			abaixo_minimo: { rotulo: 'abaixo do mínimo', get sql() { return `p.ESTOQUE_MIN > 0 AND ${ESTOQUE_TOTAL()} < p.ESTOQUE_MIN`; } },
+			acima_maximo: { rotulo: 'acima do máximo', get sql() { return `p.ESTOQUE_MAX > 0 AND ${ESTOQUE_TOTAL()} > p.ESTOQUE_MAX`; } },
 		},
 	},
 	estoque_setor: {
@@ -170,13 +171,14 @@ const ATALHOS = [
  */
 const GRUPO_CARACTERISTICAS = 'Características da engenharia';
 const DURACAO_CACHE = 60000;
-let cacheCaracteristicas = { em: 0, lista: [] };
+const cacheCaracteristicas = bancoEmpresa.porEmpresa(() => ({ em: 0, lista: [] }));
 
 async function caracteristicas() {
-	if (Date.now() - cacheCaracteristicas.em < DURACAO_CACHE) return cacheCaracteristicas.lista;
+	const cache = cacheCaracteristicas();
+	if (Date.now() - cache.em < DURACAO_CACHE) return cache.lista;
 	const lista = await consultar("SELECT CODIGO codigo, TRIM(DESCRICAO) descricao, TRIM(UNIDADE) unidade, COALESCE(TIPO, 'NUMERO') tipo FROM caracteristicas WHERE TRIM(DESCRICAO) <> '' ORDER BY DESCRICAO")
 		.catch(() => []);
-	cacheCaracteristicas = { em: Date.now(), lista };
+	Object.assign(cache, { em: Date.now(), lista });
 	return lista;
 }
 
