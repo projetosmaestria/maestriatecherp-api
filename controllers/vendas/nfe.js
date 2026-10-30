@@ -1,4 +1,5 @@
 const fs = require('fs'); 
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 module.exports.download = async function(req, res) {
     if(['xml','pdf'].includes(req.params.tipo.toLowerCase())){
@@ -12,7 +13,7 @@ module.exports.download = async function(req, res) {
         url = strct.join('/')
         */
 
-        url = process.env.PASTA_SAX + "/NF-e Emitidas/" + req.params.nota + "-nfe." + req.params.tipo
+        url = bancoEmpresa.config('PASTA_SAX') + "/NF-e Emitidas/" + req.params.nota + "-nfe." + req.params.tipo
 
         if(fs.existsSync(url)){
             fileToLoad = fs.readFileSync(url)

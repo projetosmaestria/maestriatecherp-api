@@ -1,11 +1,12 @@
+const bancoEmpresa = require('../../utils/banco_empresa');
 module.exports.sendText = async function (params) {
 
     var request = require('request');
     var options = {
         'method': 'POST',
-        'url': 'https://api.plugzapi.com.br/instances/' + process.env.PLUGZAPI_INSTANCIA + '/token/' + process.env.PLUGZAPI_TOKEN + '/send-text',
+        'url': 'https://api.plugzapi.com.br/instances/' + bancoEmpresa.config('PLUGZAPI_INSTANCIA') + '/token/' + bancoEmpresa.config('PLUGZAPI_TOKEN') + '/send-text',
         'headers': {
-            'client-token': process.env.PLUGZAPI_CLIENT_TOKEN,
+            'client-token': bancoEmpresa.config('PLUGZAPI_CLIENT_TOKEN'),
             'Content-Type': 'application/json'
         },
         body: JSON.stringify(params)
@@ -22,9 +23,9 @@ module.exports.sendDocument = async function (params) {
     var request = require('request');
     var options = {
         'method': 'POST',
-        'url': 'https://api.plugzapi.com.br/instances/' + process.env.PLUGZAPI_INSTANCIA + '/token/' + process.env.PLUGZAPI_TOKEN + '/send-document/pdf',
+        'url': 'https://api.plugzapi.com.br/instances/' + bancoEmpresa.config('PLUGZAPI_INSTANCIA') + '/token/' + bancoEmpresa.config('PLUGZAPI_TOKEN') + '/send-document/pdf',
         'headers': {
-            'client-token': process.env.PLUGZAPI_CLIENT_TOKEN,
+            'client-token': bancoEmpresa.config('PLUGZAPI_CLIENT_TOKEN'),
             'Content-Type': 'application/json'
         },
         body: JSON.stringify(params)

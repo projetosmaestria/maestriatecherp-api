@@ -7,6 +7,7 @@ const DreModeloBlocoFormula = require('../../models/financeiro/dre_modelo_bloco_
 const DreVariavel = require('../../models/financeiro/dre_variavel');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Permissões de Parâmetros > Colaboradores > Configurar Permissões > Financeiro > Movimentação > 1005 - Modelos de DRE
 // (a consulta não é barrada: a lista de modelos também é usada pelo relatório DRE Gerencial)
@@ -83,7 +84,7 @@ async function validarBlocos(blocos) {
             // Contas do plano financeiro (outro banco, sem chave estrangeira): confere os códigos enviados
             const codigos = [...new Set(b.contas.map((c) => String(c).trim()))];
             const existentes = await dbFinanceiro.query(
-                `SELECT COD_CONTABIL FROM \`${process.env.DB_PREFIX}_principal\`.plano_financeiro WHERE COD_CONTABIL IN (:codigos)`,
+                `SELECT COD_CONTABIL FROM \`${bancoEmpresa.prefixo()}_principal\`.plano_financeiro WHERE COD_CONTABIL IN (:codigos)`,
                 { replacements: { codigos }, type: QueryTypes.SELECT }
             );
             const achados = new Set(existentes.map((e) => String(e.COD_CONTABIL).trim()));

@@ -7,6 +7,14 @@
     moment.suppressDeprecationWarnings = true;
     require("dotenv-safe").config({ allowEmptyValues: true });
 
+    // Com várias empresas na mesma API, um erro não tratado (ex.: banco de um cliente fora do ar)
+    // não pode derrubar o processo e deixar todas as empresas sem acesso
+    if (process.env.MULTI_EMPRESA !== 'N') {
+        process.on('unhandledRejection', (erro) => {
+            console.error('[API] Erro não tratado:', erro && erro.message ? erro.message : erro);
+        });
+    }
+
     let app = express();
     const port = process.env.PORT;
     const bodyParser = require('body-parser')
@@ -18,7 +26,12 @@
     app.use(bodyParser.urlencoded({limit: '50mb', extended: true}));
 
     var cors = require('cors');
-    app.use(cors({ origin: '*' }));
+    // CORS_ORIGENS: domínios do front liberados, separados por vírgula (vazio = qualquer origem)
+    const origens = String(process.env.CORS_ORIGENS || '').split(',').map((o) => o.trim()).filter(Boolean);
+    app.use(cors({ origin: origens.length ? origens : '*' }));
+
+    // Empresa (banco) de cada requisição: JWT, /cnpj/<cnpj>/... ou header x-empresa (ver middlewares/identificar_empresa.js)
+    app.use(require('./middlewares/identificar_empresa'));
 
     const endpoints = require('./endpoints')
 
@@ -45,7 +58,6 @@
         openFinanceCron.iniciarCron();
         require('./services/financeiro/conciliadora/aviso_cron').iniciarCron();
         
-        //exec("mount -t cifs //192.168.15.150/SISTEMAXKEY " + process.env.PASTA_SAX + " -o username='xkey',password='Alf@7410147'")d
     }
 
     const swaggerUi = require('swagger-ui-express')

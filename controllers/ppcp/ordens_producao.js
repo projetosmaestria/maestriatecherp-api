@@ -6,6 +6,7 @@ const dbProducao = require('../../databases/sq_producao');
 const dbPrincipal = require('../../databases/sq_principal');
 const dbPublico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Lista as ordens de produção com filtros de projeto, filial e datas
 module.exports.index = async function (req, res) {
@@ -340,7 +341,7 @@ async function ajustEstSetorWeb(setor, produto, quantidade, entSai, fatorQtde) {
     const [rows] = await dbPrincipal.query(
         `SELECT S.ESTOQUE, S.ID_UNID_PROD, U.PADR_ENT, U.PADR_SAI, U.FATOR_QTDE, S.FATOR_QTDE AS FATOR_QTDE_PROD_SETOR
          FROM prod_setor S
-         LEFT JOIN ${process.env.DB_PREFIX}_publico.unid_prod U ON U.CODIGO = S.ID_UNID_PROD
+         LEFT JOIN ${bancoEmpresa.prefixo()}_publico.unid_prod U ON U.CODIGO = S.ID_UNID_PROD
          WHERE S.SETOR = ? AND S.PRODUTO = ? AND S.LIG_COD_REFERENCIA = 0 LIMIT 1;`,
         { replacements: [setor, produto] }
     );

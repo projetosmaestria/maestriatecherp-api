@@ -5,6 +5,7 @@ const auditoria = require('../../utils/auditoria');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosVenda = require('./pedido_venda_filtros');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Vendas > Orçamentos, Ordens de serviço e Pedidos (SAX Web). Uma tabela só no SAX desktop: cad_orca (cabeçalho),
@@ -19,7 +20,7 @@ const filtrosVenda = require('./pedido_venda_filtros');
  * a troca de status em log_status (banco xlog) e tudo na auditoria do SAX Web.
  */
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const consultar = (sql, replacements, transaction) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 const executar = (sql, replacements, transaction) => db_principal.query(sql, { replacements, transaction });
 

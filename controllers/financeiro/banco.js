@@ -4,6 +4,7 @@ const Banco = require('../../models/financeiro/banco');
 const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Permissões (Parâmetros > Colaboradores > Permissões de Acesso > Aba Financeiro > Cadastros > 114 - Bancos)
 const PERMISSAO_NOVO = '114.02';
@@ -27,17 +28,17 @@ const paraLog = (b) => (b ? { ...(typeof b.get === 'function' ? b.get({ plain: t
 
 // O código do banco fica gravado (sem chave estrangeira) nestas tabelas do SAX; banco usado nelas não é excluído, só inativado.
 // Tabelas que não existem na base do cliente são ignoradas.
-const P = process.env.DB_PREFIX;
-const USOS = [
-	{ nome: 'contas movimento', tabela: `\`${P}_financeiro\`.ct_mvto` },
-	{ nome: 'fornecedores', tabela: `\`${P}_publico\`.cad_forn` },
-	{ nome: 'vendedores/colaboradores', tabela: `\`${P}_publico\`.cad_vend` },
-	{ nome: 'cheques', tabela: `\`${P}_financeiro\`.cheques` },
-	{ nome: 'cheques temporários', tabela: `\`${P}_financeiro\`.cheques_temporarios` },
-	{ nome: 'entradas de desconto', tabela: `\`${P}_financeiro\`.ent_desc` },
-	{ nome: 'previsão de cheques', tabela: `\`${P}_principal\`.previsao_ct_cheques` },
-	{ nome: 'layouts de extrato', tabela: `\`${P}_publico\`.cad_extratobanco_tabela` },
-	{ nome: 'textos de extrato', tabela: `\`${P}_publico\`.cad_extratobanco_texto` },
+const P = () => bancoEmpresa.prefixo();
+const USOS = () => [
+	{ nome: 'contas movimento', tabela: `\`${P()}_financeiro\`.ct_mvto` },
+	{ nome: 'fornecedores', tabela: `\`${P()}_publico\`.cad_forn` },
+	{ nome: 'vendedores/colaboradores', tabela: `\`${P()}_publico\`.cad_vend` },
+	{ nome: 'cheques', tabela: `\`${P()}_financeiro\`.cheques` },
+	{ nome: 'cheques temporários', tabela: `\`${P()}_financeiro\`.cheques_temporarios` },
+	{ nome: 'entradas de desconto', tabela: `\`${P()}_financeiro\`.ent_desc` },
+	{ nome: 'previsão de cheques', tabela: `\`${P()}_principal\`.previsao_ct_cheques` },
+	{ nome: 'layouts de extrato', tabela: `\`${P()}_publico\`.cad_extratobanco_tabela` },
+	{ nome: 'textos de extrato', tabela: `\`${P()}_publico\`.cad_extratobanco_texto` },
 ];
 
 const ORDENACOES = { codigo: 'codigo', nome: 'nome', ativo: 'ativo' };
@@ -83,7 +84,7 @@ async function montarDados(body, criando, codigoAtual = null) {
 
 async function usosDoBanco(codigo) {
 	const usos = [];
-	for (const uso of USOS) {
+	for (const uso of USOS()) {
 		try {
 			const [linha] = await publico.query(`SELECT COUNT(*) qtd FROM ${uso.tabela} WHERE BANCO = :codigo`, { replacements: { codigo }, type: QueryTypes.SELECT });
 			if (linha && Number(linha.qtd) > 0) usos.push(`${uso.nome} (${linha.qtd})`);

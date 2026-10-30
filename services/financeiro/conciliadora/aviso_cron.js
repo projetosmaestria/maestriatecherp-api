@@ -1,4 +1,5 @@
 const cron = require('node-cron');
+const bancoEmpresa = require('../../../utils/banco_empresa');
 
 /*
  * Conciliadora, fase 5: atualiza o aviso "N pagamentos prontos para conciliar" do menu às 07:00, 12:00 e 17:00
@@ -11,7 +12,9 @@ let tarefa = null;
 async function executar(origem) {
     const conciliacaoCartao = require('../../../controllers/financeiro/conciliacao_cartao');
     try {
-        const qtd = await conciliacaoCartao.atualizarAvisos();
+        // Várias empresas na mesma API: uma de cada vez, cada uma no seu banco (ROTINAS_EMPRESAS)
+        const qtds = await bancoEmpresa.paraCadaEmpresa(() => conciliacaoCartao.atualizarAvisos());
+        const qtd = qtds.reduce((soma, n) => soma + n, 0);
         console.log(`[Conciliadora Aviso] ${origem}: ${qtd} empresa(s) consultada(s).`);
     } catch (erro) {
         console.error('[Conciliadora Aviso] Erro:', erro.message || erro);

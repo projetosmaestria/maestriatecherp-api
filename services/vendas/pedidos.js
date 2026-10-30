@@ -35,6 +35,7 @@ const PedidoItemServicoHistorico = require('../../models/vendas/pedido_item_serv
 const TemplateEmails = require('../../templates/emailsTemplate')
 const http = require('http')
 const fetch = require("node-fetch");
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 async function pedidoItem(pedido) {
 	if (pedido.itens_historico == true) {
@@ -1202,21 +1203,21 @@ module.exports.enviar_email = async function (params) {
 
 		// Enviar email
 		const transporter = nodemailer.createTransport({
-			host: process.env.MAIL_HOST,
-			port: process.env.MAIL_PORT,
-			secure: process.env.MAIL_SECURE,
+			host: bancoEmpresa.config('MAIL_HOST'),
+			port: bancoEmpresa.config('MAIL_PORT'),
+			secure: bancoEmpresa.config('MAIL_SECURE'),
 			auth: {
-				user: process.env.MAIL_USER,
-				pass: process.env.MAIL_PASS,
+				user: bancoEmpresa.config('MAIL_USER'),
+				pass: bancoEmpresa.config('MAIL_PASS'),
 			}
 		});
 		
 		var mailOptions = {
-			from: process.env.MAIL_FROM,
+			from: bancoEmpresa.config('MAIL_FROM'),
 			to: params.email,
 			subject: 'Detalhes do pedido ' + pedido.codigo,
 			//text: 'That was easy!'
-			html: TemplateEmails.pedido_detalhes(pedido, process.env.MAIL_STORE)
+			html: TemplateEmails.pedido_detalhes(pedido, bancoEmpresa.config('MAIL_STORE'))
 		};
 		
 		try {
@@ -1429,10 +1430,10 @@ module.exports.imposto = async function (params) {
         });
     }
 
-    const url = "http://" + process.env.API_HOST + ":" + process.env.API_PORT + '/sax/imposto?token=' + process.env.API_TOKEN;
+    const url = "http://" + bancoEmpresa.config('API_HOST') + ":" + bancoEmpresa.config('API_PORT') + '/sax/imposto?token=' + bancoEmpresa.config('API_TOKEN');
     
 
-    if (!process.env.API_HOST || !process.env.API_PORT || !process.env.API_TOKEN) {
+    if (!bancoEmpresa.config('API_HOST') || !bancoEmpresa.config('API_PORT') || !bancoEmpresa.config('API_TOKEN')) {
         console.error('❌ [pedido/imposto] Erro: Variáveis de ambiente não configuradas corretamente');
         throw new Error('Configuração da API de impostos incompleta');
     }

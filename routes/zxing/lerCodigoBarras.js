@@ -32,7 +32,8 @@ router.post('/', upload.single('image'), (req, res) => {
     //console.log(`java -cp "../../;../../libs/*" DecodeBarcode ${imagePath}`)
     //const cmd = `java -cp ${jarPath} com.google.zxing.client.j2se.CommandLineRunner ${imagePath}`;
     //const cmd = `java -cp "../../;../../libs/*" DecodeBarcode ${imagePath}`;
-    const cmd = `java -cp ".;libs/*" DecodeBarcode ${imagePath}`;
+    // Separador do classpath: ";" no Windows, ":" no Linux
+    const cmd = `java -cp ".${path.delimiter}libs/*" DecodeBarcode ${imagePath}`;
 
     exec(cmd, (error, stdout, stderr) => {
         fs.unlinkSync(imagePath); // remove imagem temporária

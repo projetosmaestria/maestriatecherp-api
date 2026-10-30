@@ -5,6 +5,7 @@ const RedeGrupo = require('../../models/geral/rede_grupo');
 const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 351 - Redes/Grupos
 const PERMISSAO_NOVO = '351.02';
@@ -12,12 +13,12 @@ const PERMISSAO_ALTERAR = '351.03';
 const PERMISSAO_EXCLUIR = '351.04';
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 351 - Redes/Grupos';
 
-const PRINCIPAL = '`' + process.env.DB_PREFIX + '_principal`';
+const PRINCIPAL = bancoEmpresa.banco('principal');
 const ORDENACOES = { codigo: 'codigo', nome: 'nome', ativo: 'ativo', data_cadastro: 'data_cadastro', qtd_clientes: Sequelize.literal('qtd_clientes') };
 // Cadastros que usam a rede (sem chave estrangeira: o desktop grava 0 para "sem rede")
 const QTD_CLIENTES = Sequelize.literal('(SELECT COUNT(*) FROM cad_clie c WHERE c.REDE_GRUPO = redes_grupos.CODIGO)');
-const CENTRO_CUSTO_NOME = Sequelize.literal(`(SELECT cc.NOME FROM ${PRINCIPAL}.centro_custo cc WHERE cc.CODIGO = redes_grupos.CENTRO_CUSTO_ID)`);
-const EXTRAS = [[QTD_CLIENTES, 'qtd_clientes'], [CENTRO_CUSTO_NOME, 'centro_custo_nome']];
+const CENTRO_CUSTO_NOME = () => Sequelize.literal(`(SELECT cc.NOME FROM ${PRINCIPAL}.centro_custo cc WHERE cc.CODIGO = redes_grupos.CENTRO_CUSTO_ID)`);
+const EXTRAS = () => [[QTD_CLIENTES, 'qtd_clientes'], [CENTRO_CUSTO_NOME(), 'centro_custo_nome']];
 
 const LOG = {
 	tabela: 'redes_grupos',
@@ -101,7 +102,7 @@ module.exports.index = async function (req, res) {
 			}
 		} catch (e) { /* ordem inválida: usa a padrão */ }
 
-		const condicao = { where: { [Op.and]: where }, order, attributes: { include: EXTRAS } };
+		const condicao = { where: { [Op.and]: where }, order, attributes: { include: EXTRAS() } };
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
 			condicao.limit = limit;
@@ -118,7 +119,7 @@ module.exports.index = async function (req, res) {
 
 module.exports.read = async function (req, res) {
 	try {
-		const rede = await RedeGrupo.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }, attributes: { include: EXTRAS } });
+		const rede = await RedeGrupo.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }, attributes: { include: EXTRAS() } });
 		if (!rede) return res.status(404).json({ message: 'Rede/grupo não encontrado.' });
 		res.json(rede);
 	} catch (erro) {

@@ -1,5 +1,6 @@
 const { QueryTypes } = require('sequelize');
 const db_financeiro = require('../../../databases/sq_financeiro');
+const bancoEmpresa = require('../../../utils/banco_empresa');
 
 /*
  * Conciliadora — localização dos pagamentos nos lançamentos de cartão (cartao_mvtos), somente leitura.
@@ -22,7 +23,7 @@ const db_financeiro = require('../../../databases/sq_financeiro');
  * Comparações seguem o MySQL do desktop (latin1, sem diferenciar maiúsculas e ignorando espaços à direita).
  */
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const FIN = () => `${P()}_financeiro`;
 const PRI = () => `${P()}_principal`;
 const LOTE = 1000;
@@ -83,16 +84,17 @@ function normalizar(p) {
     };
 }
 
-// Só guarda o "tem": a tabela pode ser criada pelo desktop com a API no ar
-let temManualCache = false;
+// Só guarda o "tem": a tabela pode ser criada pelo desktop com a API no ar (guardado por empresa)
+const temManualCache = bancoEmpresa.porEmpresa(() => ({ tem: false }));
 async function temVinculoManual() {
-    if (temManualCache) return true;
+    const cache = temManualCache();
+    if (cache.tem) return true;
     const [r] = await db_financeiro.query(`
         SELECT COUNT(*) AS n FROM information_schema.TABLES
          WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'conciliacao_manual_conciliadora'
     `, { type: QueryTypes.SELECT, replacements: { banco: PRI() } });
-    temManualCache = Number(r.n) > 0;
-    return temManualCache;
+    cache.tem = Number(r.n) > 0;
+    return cache.tem;
 }
 
 // Mesmas junções do desktop: só entram lançamentos com título (contas_cartoes) e cartão da conta cadastrado

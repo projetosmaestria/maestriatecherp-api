@@ -6,6 +6,7 @@ const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Fotos do faturamento (tiradas pelo aplicativo): arquivo em disco, registro em cad_nf_fotos.
@@ -17,7 +18,7 @@ const TAMANHO_MAX = 10 * 1024 * 1024;
 const MAX_ARQUIVOS = 20;
 const PERMISSAO_NOTA_ENTRADA = '032.01';
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 032 - Entradas';
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const LOG = { tabela: 'cad_nf', entidade: 'Faturamento', rotulos: { foto: 'Foto' } };
 
 const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements });
@@ -30,7 +31,7 @@ function tipoImagem(buffer) {
 }
 
 async function pastaBase() {
-    if (process.env.CAMINHO_FOTOS_FATURAMENTO) return process.env.CAMINHO_FOTOS_FATURAMENTO;
+    if (bancoEmpresa.config('CAMINHO_FOTOS_FATURAMENTO')) return bancoEmpresa.config('CAMINHO_FOTOS_FATURAMENTO');
     try {
         const [param] = await consultar(`SELECT CONVERT(FOTOS USING utf8) AS FOTOS FROM ${P()}_principal.parametros LIMIT 1`);
         const fotos = String((param && param.FOTOS) || '').replace(/\0/g, '').trim();

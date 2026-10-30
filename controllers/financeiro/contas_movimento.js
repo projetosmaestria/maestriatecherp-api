@@ -6,6 +6,7 @@ const Filial = require("../../models/parametro/empresa");
 const Banco = require("../../models/financeiro/banco");
 const { Sequelize } = require("sequelize");
 const auditoria = require("../../utils/auditoria");
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Permissões (Parâmetros > Colaboradores > Permissões de Acesso > Aba Financeiro > Cadastros > 122 - Contas movimento).
 // Habilitar o Open Finance usa a mesma permissão de Alterar.
@@ -98,12 +99,12 @@ async function montarDados(corpo, atual) {
 // Conciliadora: contas da baixa dos cartões (taxa e antecipação). O desktop grava 0 para "sem vínculo".
 // Lidos e gravados por SQL (não estão no model): bases com o SAX desktop antigo não têm essas colunas.
 const CONCILIADORA = {
-    fornecedor_conciliadora_id: { coluna: "FORNECEDOR_CONCILIADORA_ID", rotulo: "Fornecedor da taxa", tabela: () => `${process.env.DB_PREFIX}_publico.cad_forn`, nome: "COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), RAZAO_SOCIAL)" },
-    plano_financeiro_conciliadora_id: { coluna: "PLANO_FINANCEIR_CONCILIADORA_ID", rotulo: "Plano financeiro da taxa", tabela: () => `${process.env.DB_PREFIX}_principal.plano_financeiro`, nome: "NOME" },
-    centro_custo_conciliadora_id: { coluna: "CENTRO_CUSTO_CONCILIADORA_ID", rotulo: "Centro de custo da taxa", tabela: () => `${process.env.DB_PREFIX}_principal.centro_custo`, nome: "NOME" },
-    tipo_pagamento_conciliadora_id: { coluna: "TIPO_PAGAMENTO_CONCILIADORA_ID", rotulo: "Tipo de pagamento da taxa", tabela: () => `${process.env.DB_PREFIX}_financeiro.tip_rece`, nome: "NOME" },
-    plano_antecipacao_conciliadora_id: { coluna: "PLANO_ANTECIPA_CONCILIADORA_ID", rotulo: "Plano financeiro da antecipação", tabela: () => `${process.env.DB_PREFIX}_principal.plano_financeiro`, nome: "NOME" },
-    centro_antecipacao_conciliadora_id: { coluna: "CENTRO_ANTECIPA_CONCILIADORA_ID", rotulo: "Centro de custo da antecipação", tabela: () => `${process.env.DB_PREFIX}_principal.centro_custo`, nome: "NOME" },
+    fornecedor_conciliadora_id: { coluna: "FORNECEDOR_CONCILIADORA_ID", rotulo: "Fornecedor da taxa", tabela: () => `${bancoEmpresa.prefixo()}_publico.cad_forn`, nome: "COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), RAZAO_SOCIAL)" },
+    plano_financeiro_conciliadora_id: { coluna: "PLANO_FINANCEIR_CONCILIADORA_ID", rotulo: "Plano financeiro da taxa", tabela: () => `${bancoEmpresa.prefixo()}_principal.plano_financeiro`, nome: "NOME" },
+    centro_custo_conciliadora_id: { coluna: "CENTRO_CUSTO_CONCILIADORA_ID", rotulo: "Centro de custo da taxa", tabela: () => `${bancoEmpresa.prefixo()}_principal.centro_custo`, nome: "NOME" },
+    tipo_pagamento_conciliadora_id: { coluna: "TIPO_PAGAMENTO_CONCILIADORA_ID", rotulo: "Tipo de pagamento da taxa", tabela: () => `${bancoEmpresa.prefixo()}_financeiro.tip_rece`, nome: "NOME" },
+    plano_antecipacao_conciliadora_id: { coluna: "PLANO_ANTECIPA_CONCILIADORA_ID", rotulo: "Plano financeiro da antecipação", tabela: () => `${bancoEmpresa.prefixo()}_principal.plano_financeiro`, nome: "NOME" },
+    centro_antecipacao_conciliadora_id: { coluna: "CENTRO_ANTECIPA_CONCILIADORA_ID", rotulo: "Centro de custo da antecipação", tabela: () => `${bancoEmpresa.prefixo()}_principal.centro_custo`, nome: "NOME" },
 };
 
 async function nomeVinculado(campo, codigo) {
@@ -113,16 +114,17 @@ async function nomeVinculado(campo, codigo) {
     return linha ? String(linha.nome ?? "").trim() : null;
 }
 
-const colunasCache = {};
+const colunasCache = bancoEmpresa.porEmpresa(() => ({}));
 /** Colunas existentes da tabela do banco financeiro (as da Conciliadora faltam em bases antigas). */
 async function colunasDe(tabela) {
-    if (!colunasCache[tabela]) {
+    const cache = colunasCache();
+    if (!cache[tabela]) {
         const linhas = await contasMovimento.sequelize.query(
             "SELECT COLUMN_NAME AS nome FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = :tabela",
-            { type: Sequelize.QueryTypes.SELECT, replacements: { banco: `${process.env.DB_PREFIX}_financeiro`, tabela } });
-        colunasCache[tabela] = new Set(linhas.map((l) => l.nome.toUpperCase()));
+            { type: Sequelize.QueryTypes.SELECT, replacements: { banco: `${bancoEmpresa.prefixo()}_financeiro`, tabela } });
+        cache[tabela] = new Set(linhas.map((l) => l.nome.toUpperCase()));
     }
-    return colunasCache[tabela];
+    return cache[tabela];
 }
 const temConciliadoraNaConta = async () => (await colunasDe("ct_mvto")).has("PLANO_ANTECIPA_CONCILIADORA_ID");
 const SEM_COLUNAS = "Esta base ainda não tem os campos da Conciliadora (atualize o SAX desktop)";
@@ -132,7 +134,7 @@ async function lerConciliadora(codigo) {
     if (!(await temConciliadoraNaConta())) return {};
     const [linha] = await contasMovimento.sequelize.query(
         `SELECT ${Object.entries(CONCILIADORA).map(([campo, d]) => `IFNULL(${d.coluna}, 0) AS ${campo}`).join(", ")}
-           FROM ${process.env.DB_PREFIX}_financeiro.ct_mvto WHERE CODIGO = :codigo`,
+           FROM ${bancoEmpresa.prefixo()}_financeiro.ct_mvto WHERE CODIGO = :codigo`,
         { type: Sequelize.QueryTypes.SELECT, replacements: { codigo } });
     return linha ? Object.fromEntries(Object.entries(linha).map(([k, v]) => [k, Number(v) || 0])) : {};
 }
@@ -141,7 +143,7 @@ async function gravarConciliadora(codigo, valores) {
     const campos = Object.keys(valores);
     if (!campos.length) return;
     await contasMovimento.sequelize.query(
-        `UPDATE ${process.env.DB_PREFIX}_financeiro.ct_mvto SET ${campos.map((c) => `${CONCILIADORA[c].coluna} = :${c}`).join(", ")} WHERE CODIGO = :codigo`,
+        `UPDATE ${bancoEmpresa.prefixo()}_financeiro.ct_mvto SET ${campos.map((c) => `${CONCILIADORA[c].coluna} = :${c}`).join(", ")} WHERE CODIGO = :codigo`,
         { replacements: { ...valores, codigo } });
 }
 
@@ -950,7 +952,7 @@ async function cartoesDaConta(conta) {
                IFNULL(ATIVO, 'S') AS ativo, JUROS AS juros
                ${comConciliadora ? `, INTEGRAR_CONCILIADORA AS integrar_conciliadora, PRODUTO_CONCILIADORA_ID AS produto_conciliadora_id,
                MEIO_CAPTURA_CONCILIADORA_ID AS meio_captura_conciliadora_id` : ""}
-          FROM ${process.env.DB_PREFIX}_financeiro.ct_cartao
+          FROM ${bancoEmpresa.prefixo()}_financeiro.ct_cartao
          WHERE CONTA = :conta
          ORDER BY NOME`, { type: Sequelize.QueryTypes.SELECT, replacements: { conta } });
     return { comConciliadora, cartoes: linhas.map((c) => ({ ...c, ...dadosCartao(c) })) };
@@ -1001,7 +1003,7 @@ module.exports.salvarCartoes = async function (req, res) {
         await contasMovimento.sequelize.transaction(async (transaction) => {
             for (const m of mudancas) {
                 await contasMovimento.sequelize.query(`
-                    UPDATE ${process.env.DB_PREFIX}_financeiro.ct_cartao
+                    UPDATE ${bancoEmpresa.prefixo()}_financeiro.ct_cartao
                        SET INTEGRAR_CONCILIADORA = :integrar, PRODUTO_CONCILIADORA_ID = :produto, MEIO_CAPTURA_CONCILIADORA_ID = :meio
                      WHERE CODIGO = :codigo AND CONTA = :conta`, {
                     transaction,

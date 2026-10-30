@@ -4,6 +4,7 @@ const ParamCTe = require('../../models/parametro/param_cte');
 const ParamNFe = require('../../models/parametro/param_nfe');
 const ParamNFSe = require('../../models/parametro/param_nfse');
 const Parametros = require('../../models/parametro/parametros');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 const getAllFiles = (dirPath, aof, recursive) => {
     
@@ -44,7 +45,7 @@ async function GetSize(obj, default_folder, recursive = true){
 
     if(folders.length == 0){
         for(let i = 0; i < default_folder.length; i++){
-            folders.push(process.env.PASTA_SAX + '/' + default_folder[i])
+            folders.push(bancoEmpresa.config('PASTA_SAX') + '/' + default_folder[i])
         }
     }
 

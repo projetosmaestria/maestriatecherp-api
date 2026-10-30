@@ -1,6 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const fetch = require('node-fetch');
 const db_principal = require('../../databases/sq_principal');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Helena / FlwChat (https://flwchat.readme.io/) — envio de texto pelo WhatsApp e consulta de mensagens.
@@ -26,7 +27,7 @@ class ErroHelena extends Error {
 async function configuracao(empresaId) {
     const [linha] = await db_principal.query(`
         SELECT ID, EMPRESA_ID, ATIVO, CONVERT(URL USING utf8) AS URL, CONVERT(TOKEN USING utf8) AS TOKEN
-          FROM ${process.env.DB_PREFIX}_principal.integracao_xkeychat_v2
+          FROM ${bancoEmpresa.prefixo()}_principal.integracao_xkeychat_v2
          WHERE EMPRESA_ID = :empresaId
          ORDER BY (ATIVO = 'S') DESC, ID DESC
          LIMIT 1

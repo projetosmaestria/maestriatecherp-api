@@ -4,6 +4,7 @@ const Departamento = require('../../models/compra/departamento');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Cadastro de departamentos (Compras > Cadastros > Departamentos no SAX Web). O departamento é usado no
@@ -18,20 +19,20 @@ const PERMISSAO_ALTERAR = '409.03';
 const PERMISSAO_EXCLUIR = '409.04';
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 409 - Departamentos';
 
-const PUBLICO = '`' + process.env.DB_PREFIX + '_publico`';
-const SQL_COLABORADORES = `(SELECT COUNT(*) FROM ${PUBLICO}.cad_vend v WHERE v.DEPARTAMENTO_ID = departamento.ID)`;
+const PUBLICO = bancoEmpresa.banco('publico');
+const SQL_COLABORADORES = () => `(SELECT COUNT(*) FROM ${PUBLICO}.cad_vend v WHERE v.DEPARTAMENTO_ID = departamento.ID)`;
 
 const ORDENACOES = {
 	codigo: 'codigo', descricao: Sequelize.literal('TRIM(departamento.DESCRICAO)'), ativo: 'ativo', data_cadastro: 'data_cadastro',
 	qtd_colaboradores: Sequelize.literal('qtd_colaboradores'),
 };
-const EXTRAS = [[Sequelize.literal(SQL_COLABORADORES), 'qtd_colaboradores']];
+const EXTRAS = () => [[Sequelize.literal(SQL_COLABORADORES()), 'qtd_colaboradores']];
 // HELENA_ID (departamento no chat Helena) não é lido nem gravado por esta tela
 const ATRIBUTOS = ['codigo', 'descricao', 'ativo', 'cor', 'data_cadastro'];
 
 // Onde o departamento é usado: com algum deles ele não pode ser excluído (o caminho é inativar).
 // emUso() roda no banco _publico; as tabelas do _principal levam o prefixo.
-const USOS = [
+const USOS = () => [
 	{ nome: 'colaborador(es)', sql: 'SELECT COUNT(*) qtd FROM cad_vend WHERE DEPARTAMENTO_ID = :codigo' },
 	{ nome: 'tarefa(s) do CRM', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.crm_tarefa WHERE DEPARTAMENTO_ID = :codigo` },
 	{ nome: 'lote(s) de tarefas do CRM', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.crm_lotes_tarefa WHERE DEPARTAMENTO_ID_MODELO = :codigo` },
@@ -115,7 +116,7 @@ module.exports.index = async function (req, res) {
 			}
 		} catch (e) { /* ordem inválida: usa a padrão */ }
 
-		const condicao = { where: { [Op.and]: where }, order, attributes: [...ATRIBUTOS, ...EXTRAS] };
+		const condicao = { where: { [Op.and]: where }, order, attributes: [...ATRIBUTOS, ...EXTRAS()] };
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
 			condicao.limit = limit;
@@ -133,10 +134,10 @@ module.exports.index = async function (req, res) {
 module.exports.read = async function (req, res) {
 	try {
 		const codigo = helper.verificarDecodificarPk(req.params.id);
-		const departamento = await Departamento.findOne({ where: { codigo }, attributes: [...ATRIBUTOS, ...EXTRAS] });
+		const departamento = await Departamento.findOne({ where: { codigo }, attributes: [...ATRIBUTOS, ...EXTRAS()] });
 		if (!departamento) return res.status(404).json({ message: 'Departamento não encontrado.' });
 		const dados = departamento.toJSON();
-		dados.usos = await emUso(USOS, { codigo: Number(codigo) });
+		dados.usos = await emUso(USOS(), { codigo: Number(codigo) });
 		res.json(dados);
 	} catch (erro) {
 		console.log(erro);
@@ -193,7 +194,7 @@ module.exports.delete = async function (req, res) {
 		// Tudo ou nada: se algum estiver em uso, nenhum é excluído (o caminho é inativar)
 		const bloqueados = [];
 		for (const departamento of departamentos) {
-			const usos = await emUso(USOS, { codigo: Number(helper.verificarDecodificarPk(departamento.codigo)) });
+			const usos = await emUso(USOS(), { codigo: Number(helper.verificarDecodificarPk(departamento.codigo)) });
 			if (usos.length) bloqueados.push(`${rotulo(departamento)}: ${usos.join(', ')}`);
 		}
 		if (bloqueados.length) {

@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 const {
 	PERMISSAO, SITUACOES, LOG, consultar, executar, pode, semPermissao, entidade, agora, paraLatin1, dataBr, numero, arred,
 	registroParaAcao, podeVer, apelidoUsuario,
@@ -21,7 +22,7 @@ const {
  * separada, movimentada e faturada, a unidade e o complemento; itens novos recebem a unidade de venda padrão do produto.
  */
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const pub = () => `${P()}_publico`;
 const prin = () => `${P()}_principal`;
 
@@ -125,15 +126,16 @@ function converter(chave, [, tipo, extra], bruto, erros) {
 
 /* ---------- estrutura do banco do cliente ---------- */
 
-const cacheColunas = {};
+const cacheColunas = bancoEmpresa.porEmpresa(() => ({}));
 async function colunasDe(tabela) {
 	const chave = `${P()}.${tabela}`;
-	if (!cacheColunas[chave]) {
+	const cache = cacheColunas();
+	if (!cache[chave]) {
 		const linhas = await consultar(`SELECT COLUMN_NAME c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = :tabela`,
 			{ banco: prin(), tabela });
-		cacheColunas[chave] = new Set(linhas.map((l) => l.c));
+		cache[chave] = new Set(linhas.map((l) => l.c));
 	}
-	return cacheColunas[chave];
+	return cache[chave];
 }
 
 async function inserir(tabela, valores, transaction) {

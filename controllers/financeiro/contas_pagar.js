@@ -13,6 +13,7 @@ const Sequelize = require("sequelize");
 const db_financeiro = require("../../databases/sq_financeiro");
 const auditoria = require("../../utils/auditoria");
 const ContasPagarService = require("../../services/financeiro/contas_pagar");
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Permissões do desktop: 115 - Pagamentos - Lançamentos (permissoes_funcoes)
 const PERMISSAO = {
@@ -246,7 +247,7 @@ module.exports.index = async function (req, res) {
     // Planos financeiros que não entram no resultado (transferências) ficam de fora, filtrados no banco
     // para o total e a paginação baterem com a lista
     if (req.query.incluir_transferencias !== "S") {
-        condicoes.push(Sequelize.literal(`CENTRO_CUSTO NOT IN (SELECT CODIGO FROM ${process.env.DB_PREFIX}_principal.plano_financeiro WHERE TOTAL_RESULT <> 'S')`));
+        condicoes.push(Sequelize.literal(`CENTRO_CUSTO NOT IN (SELECT CODIGO FROM ${bancoEmpresa.prefixo()}_principal.plano_financeiro WHERE TOTAL_RESULT <> 'S')`));
     }
 
     if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
@@ -260,7 +261,7 @@ module.exports.index = async function (req, res) {
       } else {
         // Documento ou nome/razão social do fornecedor
         const termo = db_financeiro.escape(`%${txt}%`);
-        condicoes.push(Sequelize.literal(`(DOCUMENTO LIKE ${termo} OR FORNECEDOR IN (SELECT CODIGO FROM ${process.env.DB_PREFIX}_publico.cad_forn WHERE RAZAO_SOCIAL LIKE ${termo} OR NOME_FANTASIA LIKE ${termo}))`));
+        condicoes.push(Sequelize.literal(`(DOCUMENTO LIKE ${termo} OR FORNECEDOR IN (SELECT CODIGO FROM ${bancoEmpresa.prefixo()}_publico.cad_forn WHERE RAZAO_SOCIAL LIKE ${termo} OR NOME_FANTASIA LIKE ${termo}))`));
       }
     }
 
@@ -533,7 +534,7 @@ module.exports.delete = async function (req, res) {
     if (faltando.length) return res.status(404).json({ message: `Título(s) não encontrado(s): ${faltando.join(", ")}. Nada foi excluído.` });
 
     const comLancamento = await db_financeiro.query(
-      `SELECT DISTINCT CT_PAGAR_RECEB AS codigo FROM ${process.env.DB_PREFIX}_financeiro.contas_mvtos WHERE PAGAR_RECEB = 'P' AND CT_PAGAR_RECEB IN (:lista)`,
+      `SELECT DISTINCT CT_PAGAR_RECEB AS codigo FROM ${bancoEmpresa.prefixo()}_financeiro.contas_mvtos WHERE PAGAR_RECEB = 'P' AND CT_PAGAR_RECEB IN (:lista)`,
       { type: Sequelize.QueryTypes.SELECT, replacements: { lista: list_ids } }
     );
     const extras = await ContasPagarService.complementos(list_ids);

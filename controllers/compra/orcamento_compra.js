@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Aprovação de orçamentos de compra (aplicativo). Tabelas do SAX desktop: cad_comp (cabeçalho), pro_comp
@@ -13,7 +14,7 @@ const auditoria = require('../../utils/auditoria');
  * ficam de fora) nos últimos 180 dias e o estoque atual.
  */
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const consultar = (sql, replacements, transaction) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 
 const DIAS_GIRO = 180;

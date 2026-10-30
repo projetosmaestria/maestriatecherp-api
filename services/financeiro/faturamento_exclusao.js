@@ -1,6 +1,7 @@
 const fs = require('fs');
 const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Exclusão de faturamentos (DELETE /faturamentos/:ids), tudo ou nada.
@@ -14,7 +15,7 @@ const db_principal = require('../../databases/sq_principal');
  * também a permissão 033.43.
  */
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const consultar = (sql, replacements, transaction) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 
 // Situações da NF-e que ainda podem ser excluídas: não transmitida e rejeitada

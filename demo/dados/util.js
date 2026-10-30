@@ -59,7 +59,7 @@ async function db() {
   if (!conexao) {
     const mysql = require('mysql2/promise');
     conexao = await mysql.createConnection({
-      host: DEMO_DB_HOST, port: DEMO_DB_PORT, user: process.env.DB_USER, password: process.env.DB_PASSWORD,
+      host: DEMO_DB_HOST, port: DEMO_DB_PORT, user: process.env.DB_USER || process.env.DB_LOCAL_USER, password: process.env.DB_PASSWORD !== undefined ? process.env.DB_PASSWORD : process.env.DB_LOCAL_PASSWORD,
       charset: 'utf8mb4', dateStrings: true, multipleStatements: true,
     });
     await conexao.query("SET SESSION sql_mode = ''");

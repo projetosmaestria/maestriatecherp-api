@@ -16,7 +16,7 @@ const ORDENACOES = { codigo: 'codigo', descricao: 'descricao', ativo: 'ativo', q
 const EXTRAS = [[Sequelize.literal('(SELECT COUNT(*) FROM cad_prod p WHERE p.MARCA = cad_pmar.CODIGO)'), 'qtd_produtos']];
 
 // Cadastros e regras que usam a marca: com algum deles a marca não pode ser excluída
-const USOS = [
+const USOS = () => [
 	{ nome: 'produto(s)', sql: 'SELECT COUNT(*) qtd FROM cad_prod WHERE MARCA = :codigo' },
 	{ nome: 'grade(s)', sql: 'SELECT COUNT(*) qtd FROM grades WHERE MARCA = :codigo' },
 	{ nome: 'regra(s) fiscal(is)', sql: `SELECT (SELECT COUNT(*) FROM regras_icms WHERE MARCA = :codigo) + (SELECT COUNT(*) FROM regras_cfop WHERE MARCA = :codigo) + (SELECT COUNT(*) FROM regras_cofins WHERE MARCA = :codigo) + (SELECT COUNT(*) FROM regras_ipi_ii WHERE MARCA = :codigo) + (SELECT COUNT(*) FROM regras_fcp WHERE MARCA = :codigo) + (SELECT COUNT(*) FROM regras_contribprev WHERE MARCA = :codigo) qtd` },
@@ -159,7 +159,7 @@ module.exports.delete = async function (req, res) {
 		// Marca em uso não é excluída: o caminho é inativar
 		const bloqueadas = [];
 		for (const marca of marcas) {
-			const usos = await emUso(USOS, { codigo: Number(helper.verificarDecodificarPk(marca.codigo)) });
+			const usos = await emUso(USOS(), { codigo: Number(helper.verificarDecodificarPk(marca.codigo)) });
 			if (usos.length) bloqueadas.push(`${marca.descricao}: ${usos.join(', ')}`);
 		}
 		if (bloqueadas.length) return res.status(409).json({ message: `Marca em uso não pode ser excluída; inative o cadastro. ${bloqueadas.join('; ')}` });

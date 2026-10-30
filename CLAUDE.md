@@ -18,7 +18,7 @@ Não há script de lint configurado.
 
 ### Variáveis de ambiente
 
-Copie `.env.example` para `.env` e preencha com valores reais antes de rodar localmente (`DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_PREFIX`, `SECRET`, `PORT`, credenciais de e-mail/PlugZap, etc.). O `dotenv-safe` valida a presença dessas variáveis na inicialização — variáveis ausentes derrubam o boot.
+Copie `.env.example` para `.env` e preencha com valores reais antes de rodar localmente (`SECRET`, `PORT`, credenciais de e-mail/PlugZap, etc.). O banco vem do CNPJ do login (Xkey) e, em desenvolvimento, toda empresa conecta no acesso local `DB_LOCAL_HOST`/`_PORT`/`_USER`/`_PASSWORD` (ex.: 192.168.100.241, que tem os bancos de teste de todos os clientes); `DB_HOST`/`DB_PREFIX` só valem no banco único (`MULTI_EMPRESA=N`, legado, usado pelo demo e a ser removido). O `dotenv-safe` valida a presença dessas variáveis na inicialização — variáveis ausentes derrubam o boot.
 
 ## Arquitetura
 
@@ -32,14 +32,27 @@ Os controllers são enxutos: eles interpretam o `req`, chamam `services/<domíni
 
 ### Configuração multi-banco do Sequelize
 
-`databases/` define cinco conexões Sequelize independentes, uma por schema MySQL, todas construídas a partir das mesmas `DB_HOST`/`DB_USER`/`DB_PASSWORD` e de uma variável `DB_PREFIX` compartilhada:
-- `sq_principal.js` → `${DB_PREFIX}_principal`
-- `sq_publico.js` → `${DB_PREFIX}_publico`
-- `sq_financeiro.js` → `${DB_PREFIX}_financeiro`
-- `sq_producao.js` → `${DB_PREFIX}_producao`
-- `sq_xlog.js` → `${DB_PREFIX}_xlog`
+`databases/` define cinco bancos por empresa (cliente), um por schema MySQL, com o prefixo da empresa da requisição:
+- `sq_principal.js` → `${prefixo}_principal`
+- `sq_publico.js` → `${prefixo}_publico`
+- `sq_financeiro.js` → `${prefixo}_financeiro`
+- `sq_producao.js` → `${prefixo}_producao`
+- `sq_xlog.js` → `${prefixo}_xlog`
 
 (`databases/principal.js` é código morto — uma conexão `mysql2` crua e comentada.)
+
+### Várias empresas na mesma API (padrão)
+
+Uma só API atende todas as empresas, cada uma com os seus bancos. O banco único (`MULTI_EMPRESA=N`, `DB_HOST`/`DB_PREFIX` do `.env`) é legado: só o demo usa e será removido — não crie nada que dependa dele.
+
+- **Empresa da requisição**: `middlewares/identificar_empresa.js` (antes de todas as rotas) usa a empresa do JWT ou, sem token, o CNPJ de `/cnpj/<cnpj>/rota` (o front monta a URL da API assim), do header `x-empresa` ou do corpo do `POST /auth`. O CNPJ é localizado na Xkey (`services/geral/empresa_cnpj.js`: prefixo do banco, IP e `token_api`; o servidor é o acesso local `DB_LOCAL_*`, quando configurado, senão o de `DB_SERVIDOR_<n>_*` com o IP da Xkey) e a empresa fica no contexto da requisição (`utils/contexto_requisicao.js`, AsyncLocalStorage). O login (`POST /auth/empresa` e `POST /auth`) grava a empresa no JWT.
+- **Models**: `databases/fachada.js` — `database.define()` só registra a definição; cada uso do model vai para o model real da empresa da requisição (conexões em `databases/conexoes_empresa.js`). Os models continuam escritos como sempre. Sem empresa identificada, qualquer consulta é recusada (`ErroSemEmpresa`). O Bluebird do Sequelize 5 roda com `asyncHooks` para não perder o contexto nos `.then()`.
+- **Regras para código novo** (`utils/banco_empresa.js`):
+  - nunca `process.env.DB_PREFIX` no SQL: use `bancoEmpresa.prefixo()` ou, em constante, `const PUBLICO = bancoEmpresa.banco('publico')` (calculado a cada uso);
+  - nada no topo do arquivo que monte SQL com o prefixo ou consulte o banco no `require` (o carregamento não tem empresa): use função (`const USOS = () => [...]`, `const EXTRAS = () => [[Sequelize.literal(...), 'x']]`) ou `get sql()`; rotina que cria/ajusta tabela no início usa `require('../../databases/fachada').aoAbrirEmpresa(rotina)` (roda uma vez por empresa);
+  - configuração que varia por cliente (`PASTA_SAX`, `API_HOST`/`API_PORT`/`API_TOKEN` do serviço do desktop, `PLUGZAPI_*`, `MAIL_*`, `COD_HASHED`, `CAMINHO_FOTOS*`, `API_URL_PUBLICA`) vem de `bancoEmpresa.config('NOME')` (`EMPRESA_<PREFIXO>_NOME` no `.env`, senão `NOME`), lida dentro da função, nunca no topo do arquivo;
+  - cache em memória com dados do banco é separado por empresa: `const cache = bancoEmpresa.porEmpresa(() => ({}))` e `cache()` no uso;
+  - rotina fora de requisição (cron) roda por `bancoEmpresa.paraCadaEmpresa(rotina)` (uma vez por CNPJ de `ROTINAS_EMPRESAS`, cada uma no banco dela; ver `services/financeiro/open_finance_cron.js`).
 
 Cada model usa a conexão `sq_*` correspondente ao seu schema e se define com `timestamps: false, freezeTableName: true` — os nomes de tabelas/colunas são identificadores legados em português e maiúsculas, mapeados via `field: 'CODIGO'` etc., enquanto os nomes de atributos usados no JS são minúsculos (ex.: `codigo`, `descricao`). Ao criar um novo model, siga esse padrão e escolha o banco `sq_*` correto conforme o schema real da tabela.
 
@@ -49,7 +62,7 @@ As associações entre models (hasMany/belongsToMany) são centralizadas em `mod
 
 Baseada em JWT. `POST /auth` (`controllers/auth.js`) valida credenciais contra `models/vendas/colaborador` (hash de senha SHA-256) ou, no `modo: 'admin'`, delega para um endpoint de login legado externo. Em caso de sucesso, assina o registro completo do usuário em um JWT usando `SECRET`.
 
-Rotas protegidas usam `middlewares/verificarjwt.js`, que também exige um header `token-api-sax` validado contra `services/geral/api_sax`. Atenção: a maior parte da lógica de verificação de permissões dentro de `verificarjwt.js` está atualmente comentada — hoje ele autoriza qualquer par de token/JWT válido, sem checar as `permissoes` granulares.
+Rotas protegidas usam `middlewares/verificarjwt.js`, que também exige um header `token-api-sax` validado contra `services/geral/api_sax` (com várias empresas, o padrão, o navegador não envia o token: vale o `token_api` da empresa devolvido pela Xkey, guardado só na API, com as mesmas restrições; JWT sem empresa responde 401 `sessao_expirada`). Atenção: a maior parte da lógica de verificação de permissões dentro de `verificarjwt.js` está atualmente comentada — hoje ele autoriza qualquer par de token/JWT válido, sem checar as `permissoes` granulares.
 
 `models/vendas/colaborador.js` mapeia a tabela `cad_vend` (banco `sq_publico`) — esse é o cadastro de usuários do sistema. Neste projeto, "usuário" e "vendedor" são o mesmo conceito: se um prompt/tarefa mencionar "usuário", entenda como um registro de `cad_vend`, o mesmo cadastro referenciado como `colaborador`/`vendedor` no código (campo `VENDEDOR` em tabelas como `permissoes`, `ct_receb`, `pedido`, etc.).
 

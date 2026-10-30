@@ -3,6 +3,7 @@ const db_principal = require('../../databases/sq_principal');
 const helena = require('../integracao/helena');
 const ContasPagarService = require('./contas_pagar');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Confirmação do faturamento de entrada lançado pelo aplicativo pelo WhatsApp do fornecedor (Helena).
@@ -13,7 +14,7 @@ const auditoria = require('../../utils/auditoria');
  *    se a resposta for "sim", aprova os títulos do faturamento, acrescenta ao HISTORICO e grava a auditoria.
  */
 
-const P = () => process.env.DB_PREFIX;
+const P = () => bancoEmpresa.prefixo();
 const T_ENVIO = () => `${P()}_principal.whatsapp_aprovacao_pagamento`;
 const T_PROCESSADA = () => `${P()}_principal.whatsapp_mensagem_processada`;
 
