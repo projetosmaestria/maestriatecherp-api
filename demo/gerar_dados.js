@@ -30,6 +30,7 @@ const ETAPAS = [
   ['Conciliadora (integração da empresa, contas de taxa e cartões)', require('./dados/conciliadora')],
   ['Conciliadora: vendas no cartão e pagamentos do simulador (prévia da conciliação)', require('./dados/conciliadora_previa')],
   ['Cartões: 14 meses de vendas no cartão (CRM e BI > Financeiro > Cartões)', require('./dados/cartoes_analise')],
+  ['Serviços: 14 meses de notas de serviço com contratos mensais (CRM e BI > Vendas > Serviços)', require('./dados/servicos_analise')],
   ['PPCP: produtos fabricados, cadastros da produção, roteiros e ordens de produção', require('./dados/ppcp')],
 ];
 

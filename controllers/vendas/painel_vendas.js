@@ -6,11 +6,16 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 /*
  * Tela inicial do módulo Vendas (SAX Web) — painel "Visão comercial".
  *
- *   GET /painel_vendas?data_inicial=&data_final=&filial=&escopo=minhas|departamento|todos
+ *   GET /painel_vendas?data_inicial=&data_final=&filial=&escopo=minhas|departamento|todos&base=tudo|produtos
  *
  * Faturado = notas fiscais (cad_nf) não canceladas de transações com "Gerar BI" (transacoes.GERAR_BI = 'S').
- * Lucro = receita líquida das notas (produtos e serviços menos descontos) menos o custo médio dos itens
- * (mvto_produtos TIPO 'F': QUANTIDADE × CUSTO_MEDIO, como o CMV do DRE). Vendedor da nota: vend_nf.
+ *   base=tudo (padrão): total das notas (TOTAL_NF: produtos e serviços, com frete e impostos somados à nota).
+ *   base=produtos: valor dos itens de produto das notas (mvto_produtos TIPO 'F', ENT_SAI 'S', não cancelados) menos
+ *   o desconto do item — TOTAL - VALOR_DESCONTO, como o relatório de venda/custo/lucro por produto do desktop —, sem
+ *   serviços, frete, seguro, outras despesas e impostos; notas, ticket e clientes contam só as notas com produto.
+ * Lucro = receita líquida (tudo: produtos e serviços menos descontos; produtos: os itens acima) menos o custo médio
+ * dos itens (QUANTIDADE × CUSTO_MEDIO, como o CMV do DRE; em "tudo" também o dos serviços). Vendedor da nota: vend_nf.
+ * Cada indicador vem comparado com o mesmo período do mês anterior e do ano anterior.
  *
  * Permissões (Aba Venda e Faturamento > Faturamento > Comissões > 394 - Dashboard de Vendas):
  *   .01 Acessar · .02 ver vendas de outros vendedores do departamento · .03 de outros departamentos (todos)
@@ -33,6 +38,12 @@ const p2 = (x) => String(x).padStart(2, '0');
 const iso = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 const dataValida = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !isNaN(new Date(`${v}T12:00:00`));
 const somaDias = (dataIso, dias) => { const d = new Date(`${dataIso}T12:00:00`); d.setDate(d.getDate() + dias); return iso(d); };
+
+/** Mesmo dia um ano antes (29/02 vira 28/02). */
+function anoAnterior(dataIso) {
+    const [a, m, d] = dataIso.split('-').map(Number);
+    return iso(new Date(a - 1, m - 1, Math.min(d, new Date(a - 1, m, 0).getDate())));
+}
 
 /** Mesmo período um mês antes (o dia 31 vira o último dia do mês anterior). */
 function mesAnterior(dataIso) {
@@ -73,34 +84,47 @@ function condicoes(ctx, colVendedor, colFilial) {
     return partes.length ? ` AND ${partes.join(' AND ')}` : '';
 }
 
-const NOTAS = (ctx) => `
+/** FROM/WHERE das notas; com "itens", uma linha por item de produto faturado (base "Só produtos"). */
+const NOTAS = (ctx, itens = false) => `
       FROM ${pri()}.cad_nf nf
       JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.GERAR_BI = 'S'
-      LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO
+      LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO${itens ? `
+      JOIN ${pri()}.mvto_produtos mp ON mp.CHAVE_MVTO = nf.CODIGO AND mp.TIPO = 'F' AND mp.ENT_SAI = 'S' AND IFNULL(mp.CANCELADA, 'N') <> 'S'` : ''}
      WHERE nf.DATA_EMISSAO BETWEEN :ini AND :fim AND IFNULL(nf.CANCELADA, 'N') <> 'S'${condicoes(ctx, 'vn.VENDEDOR', 'nf.FILIAL')}`;
+
+const soProdutos = (ctx) => ctx.base === 'produtos';
+/** Valor faturado de cada linha de NOTAS(ctx, soProdutos(ctx)). */
+const FAT = (ctx) => (soProdutos(ctx) ? '(mp.TOTAL - mp.VALOR_DESCONTO)' : 'nf.TOTAL_NF');
+/** FROM/WHERE na base escolhida (tudo ou só produtos). */
+const BASE = (ctx) => NOTAS(ctx, soProdutos(ctx));
 
 /** Indicadores das notas de um período. */
 async function indicadores(ctx, ini, fim) {
     const r = { ...ctx.replacements, ini, fim };
+    const produtos = soProdutos(ctx);
     const [a] = await consultar(`
-        SELECT COUNT(*) AS notas, IFNULL(SUM(nf.TOTAL_NF), 0) AS faturado,
-               IFNULL(SUM(nf.TOTAL_PRODUTOS - nf.DESC_PROD + nf.TOTAL_SERVICOS - nf.DESC_SERV), 0) AS receita,
+        -- CLI_FOR na busca da nota anterior usa o índice (CLI_FOR, CODIGO_CLI_FOR) de cad_nf
+        SELECT COUNT(DISTINCT nf.CODIGO) AS notas, IFNULL(SUM(${FAT(ctx)}), 0) AS faturado,
+               ${produtos ? `IFNULL(SUM(${FAT(ctx)}), 0) AS receita, IFNULL(SUM(mp.QUANTIDADE * mp.CUSTO_MEDIO), 0) AS custo,`
+        : 'IFNULL(SUM(nf.TOTAL_PRODUTOS - nf.DESC_PROD + nf.TOTAL_SERVICOS - nf.DESC_SERV), 0) AS receita,'}
                COUNT(DISTINCT nf.CODIGO_CLI_FOR) AS clientes,
                COUNT(DISTINCT IF(NOT EXISTS (
                    SELECT 1 FROM ${pri()}.cad_nf ant
                      JOIN ${pri()}.transacoes ta ON ta.CODIGO = ant.TRANSACAO AND ta.FILIAL = ant.FILIAL AND ta.GERAR_BI = 'S'
-                    WHERE ant.CODIGO_CLI_FOR = nf.CODIGO_CLI_FOR AND ant.DATA_EMISSAO < :ini AND IFNULL(ant.CANCELADA, 'N') <> 'S'
+                    WHERE ant.CLI_FOR = nf.CLI_FOR AND ant.CODIGO_CLI_FOR = nf.CODIGO_CLI_FOR AND ant.DATA_EMISSAO < :ini AND IFNULL(ant.CANCELADA, 'N') <> 'S'
                ), nf.CODIGO_CLI_FOR, NULL)) AS novos
-        ${NOTAS(ctx)}`, r);
+        ${BASE(ctx)}`, r);
     const resultado = { notas: n(a.notas), faturado: r2(a.faturado), clientes: n(a.clientes), novos: n(a.novos) };
     resultado.recorrentes = resultado.clientes - resultado.novos;
     resultado.ticket = resultado.notas ? r2(resultado.faturado / resultado.notas) : 0;
     resultado.recompra = resultado.clientes ? r2((resultado.recorrentes / resultado.clientes) * 100) : 0;
     if (ctx.financeiro) {
-        const [c] = await consultar(`
-            SELECT IFNULL(SUM(mp.QUANTIDADE * mp.CUSTO_MEDIO), 0) AS custo
-              FROM (SELECT nf.CODIGO ${NOTAS(ctx)}) x
-              JOIN ${pri()}.mvto_produtos mp ON mp.CHAVE_MVTO = x.CODIGO AND mp.TIPO = 'F'`, r);
+        // Tudo: custo dos itens de produto e de serviço das notas; só produtos: já veio com os itens
+        const [c] = produtos ? [{ custo: a.custo }] : await consultar(`
+            SELECT (SELECT IFNULL(SUM(mp.QUANTIDADE * mp.CUSTO_MEDIO), 0) FROM ${pri()}.mvto_produtos mp
+                     WHERE mp.CHAVE_MVTO IN (SELECT nf.CODIGO ${NOTAS(ctx)}) AND mp.TIPO = 'F')
+                 + (SELECT IFNULL(SUM(ms.QUANTIDADE * ms.CUSTO_MEDIO), 0) FROM ${pri()}.mvto_servicos ms
+                     WHERE ms.CHAVE_MVTO IN (SELECT nf.CODIGO ${NOTAS(ctx)}) AND IFNULL(ms.CANCELADA, 'N') <> 'S') AS custo`, r);
         resultado.lucro = r2(n(a.receita) - n(c.custo));
         resultado.margem = n(a.receita) ? r2((resultado.lucro / n(a.receita)) * 100) : 0;
     }
@@ -116,21 +140,48 @@ async function indicadores(ctx, ini, fim) {
 
 const variacao = (atual, anterior) => (anterior ? r2(((atual - anterior) / Math.abs(anterior)) * 100) : null);
 
+/** Junta o período atual, o do mês anterior e o do ano anterior (valores: variação %; percentuais: pontos). */
+function comparar(atual, anterior, ano, chaves, percentuais) {
+    const saida = {};
+    for (const k of chaves) {
+        if (atual[k] === undefined || atual[k] === null) continue;
+        saida[k] = {
+            valor: atual[k], anterior: anterior[k], variacao: variacao(atual[k], anterior[k]),
+            ano_anterior: ano[k], variacao_ano: variacao(atual[k], ano[k]),
+        };
+    }
+    for (const k of percentuais) {
+        if (atual[k] === undefined || atual[k] === null) continue;
+        saida[k] = {
+            valor: atual[k], anterior: anterior[k], pontos: r2(atual[k] - n(anterior[k])),
+            ano_anterior: ano[k], pontos_ano: r2(atual[k] - n(ano[k])),
+        };
+    }
+    return saida;
+}
+
+/** Faturamento mês a mês do ano e do ano anterior (jan–dez), para as barras lado a lado. */
+async function comparativoAnual(consulta, ano) {
+    const linhas = await consulta(`${ano - 1}-01-01`, `${ano}-12-31`);
+    const valor = (a, m) => { const l = linhas.find((x) => x.mes === `${a}-${p2(m)}`); return l ? r2(l.faturado) : 0; };
+    const notas = (a, m) => { const l = linhas.find((x) => x.mes === `${a}-${p2(m)}`); return l ? n(l.notas) : 0; };
+    return {
+        ano, anterior: ano - 1,
+        meses: Array.from({ length: 12 }, (_, i) => ({
+            mes: i + 1, faturado: valor(ano, i + 1), faturado_anterior: valor(ano - 1, i + 1), notas: notas(ano, i + 1), notas_anterior: notas(ano - 1, i + 1),
+        })),
+    };
+}
+
 async function montar(ctx) {
     const { ini, fim } = ctx;
     const iniAnt = mesAnterior(ini);
     const fimAnt = mesAnterior(fim);
-    const [atual, anterior] = await Promise.all([indicadores(ctx, ini, fim), indicadores(ctx, iniAnt, fimAnt)]);
-    const indicadoresSaida = {};
-    for (const k of ['faturado', 'notas', 'ticket', 'clientes', 'novos', 'recorrentes', 'lucro', 'orcamentos']) {
-        if (atual[k] === undefined) continue;
-        indicadoresSaida[k] = { valor: atual[k], anterior: anterior[k], variacao: variacao(atual[k], anterior[k]) };
-    }
-    // Percentuais: diferença em pontos percentuais
-    for (const k of ['margem', 'recompra', 'conversao']) {
-        if (atual[k] === undefined) continue;
-        indicadoresSaida[k] = { valor: atual[k], anterior: anterior[k], pontos: r2(atual[k] - anterior[k]) };
-    }
+    const iniAno = anoAnterior(ini);
+    const fimAno = anoAnterior(fim);
+    const [atual, anterior, doAno] = await Promise.all([indicadores(ctx, ini, fim), indicadores(ctx, iniAnt, fimAnt), indicadores(ctx, iniAno, fimAno)]);
+    const indicadoresSaida = comparar(atual, anterior, doAno,
+        ['faturado', 'notas', 'ticket', 'clientes', 'novos', 'recorrentes', 'lucro', 'orcamentos'], ['margem', 'recompra', 'conversao']);
 
     const r = ctx.replacements;
     const hoje = iso(new Date());
@@ -142,9 +193,10 @@ async function montar(ctx) {
     // Evolução: 12 meses até o mês do fim do período, e os dias do período
     const fimMes = new Date(`${fim}T12:00:00`);
     const ini12 = iso(new Date(fimMes.getFullYear(), fimMes.getMonth() - 11, 1));
-    const mensal = await consultar(`
-        SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m') AS mes, COUNT(*) AS notas, IFNULL(SUM(nf.TOTAL_NF), 0) AS faturado
-        ${NOTAS(ctx)} GROUP BY mes ORDER BY mes`, { ...r, ini: ini12, fim });
+    const porMes = (de, ate) => consultar(`
+        SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m') AS mes, COUNT(DISTINCT nf.CODIGO) AS notas, IFNULL(SUM(${FAT(ctx)}), 0) AS faturado
+        ${BASE(ctx)} GROUP BY mes ORDER BY mes`, { ...r, ini: de, fim: ate });
+    const mensal = await porMes(ini12, fim);
     const meses = [];
     for (let i = 0; i < 12; i++) {
         const d = new Date(fimMes.getFullYear(), fimMes.getMonth() - 11 + i, 1);
@@ -152,13 +204,22 @@ async function montar(ctx) {
         const l = mensal.find((x) => x.mes === chave) || {};
         meses.push({ periodo: chave, notas: n(l.notas), faturado: r2(l.faturado) });
     }
-    const diario = await consultar(`
-        SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m-%d') AS dia, COUNT(*) AS notas, IFNULL(SUM(nf.TOTAL_NF), 0) AS faturado
-        ${NOTAS(ctx)} GROUP BY dia ORDER BY dia`, { ...r, ini, fim });
+    const porDia = (de, ate) => consultar(`
+        SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m-%d') AS dia, COUNT(DISTINCT nf.CODIGO) AS notas, IFNULL(SUM(${FAT(ctx)}), 0) AS faturado
+        ${BASE(ctx)} GROUP BY dia ORDER BY dia`, { ...r, ini: de, fim: ate });
+    const diario = await porDia(ini, fim);
+    // Anos: os 5 anos até o do fim do período (o último vai até o fim do período)
+    const anoFim = Number(fim.slice(0, 4));
+    const anual = await consultar(`
+        SELECT YEAR(nf.DATA_EMISSAO) AS ano, COUNT(DISTINCT nf.CODIGO) AS notas, IFNULL(SUM(${FAT(ctx)}), 0) AS faturado
+        ${BASE(ctx)} GROUP BY ano ORDER BY ano`, { ...r, ini: `${anoFim - 4}-01-01`, fim });
+    const anos = Array.from({ length: 5 }, (_, i) => {
+        const l = anual.find((x) => n(x.ano) === anoFim - 4 + i) || {};
+        return { periodo: String(anoFim - 4 + i), notas: n(l.notas), faturado: r2(l.faturado) };
+    });
+    const comparativo = await comparativoAnual(porMes, anoFim);
     const ini7 = somaDias(hoje, -6);
-    const sete = await consultar(`
-        SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m-%d') AS dia, COUNT(*) AS notas, IFNULL(SUM(nf.TOTAL_NF), 0) AS faturado
-        ${NOTAS(ctx)} GROUP BY dia ORDER BY dia`, { ...r, ini: ini7, fim: hoje });
+    const sete = await porDia(ini7, hoje);
     const ultimos7 = Array.from({ length: 7 }, (_, i) => {
         const dia = somaDias(ini7, i);
         const l = sete.find((x) => x.dia === dia) || {};
@@ -168,7 +229,7 @@ async function montar(ctx) {
     // Por marca e por grupo/subgrupo (itens de produto das notas)
     const ranking = async (nome, juncao) => {
         const linhas = await consultar(`
-            SELECT ${nome} AS nome, IFNULL(SUM(mp.TOTAL), 0) AS faturado, COUNT(DISTINCT x.CODIGO) AS notas, COUNT(DISTINCT x.CLIENTE) AS positivacao
+            SELECT ${nome} AS nome, IFNULL(SUM(mp.TOTAL - mp.VALOR_DESCONTO), 0) AS faturado, COUNT(DISTINCT x.CODIGO) AS notas, COUNT(DISTINCT x.CLIENTE) AS positivacao
               FROM (SELECT nf.CODIGO, nf.CODIGO_CLI_FOR AS CLIENTE ${NOTAS(ctx)}) x
               JOIN ${pri()}.mvto_produtos mp ON mp.CHAVE_MVTO = x.CODIGO AND mp.TIPO = 'F'
               LEFT JOIN ${pub()}.cad_prod p ON p.CODIGO = mp.PRODUTO
@@ -180,7 +241,7 @@ async function montar(ctx) {
             top.push({ nome: `Outros (${resto.length})`, faturado: r2(resto.reduce((t, l) => t + n(l.faturado), 0)), notas: null, ticket: null, positivacao: null });
         }
         const [total] = await consultar(`
-            SELECT IFNULL(SUM(mp.TOTAL), 0) AS faturado, COUNT(DISTINCT x.CODIGO) AS notas, COUNT(DISTINCT x.CLIENTE) AS positivacao
+            SELECT IFNULL(SUM(mp.TOTAL - mp.VALOR_DESCONTO), 0) AS faturado, COUNT(DISTINCT x.CODIGO) AS notas, COUNT(DISTINCT x.CLIENTE) AS positivacao
               FROM (SELECT nf.CODIGO, nf.CODIGO_CLI_FOR AS CLIENTE ${NOTAS(ctx)}) x
               JOIN ${pri()}.mvto_produtos mp ON mp.CHAVE_MVTO = x.CODIGO AND mp.TIPO = 'F'`, { ...r, ini, fim });
         for (const l of top) l.ticket = l.notas ? r2(l.faturado / l.notas) : null;
@@ -206,9 +267,11 @@ async function montar(ctx) {
 
     return {
         data_inicial: ini, data_final: fim, comparado_com: { data_inicial: iniAnt, data_final: fimAnt },
-        escopo: ctx.escopo, financeiro: ctx.financeiro, gerado_em: new Date().toISOString(),
+        comparado_com_ano: { data_inicial: iniAno, data_final: fimAno },
+        base: ctx.base, escopo: ctx.escopo, financeiro: ctx.financeiro, gerado_em: new Date().toISOString(),
         indicadores: indicadoresSaida,
-        evolucao: { meses, dias: diario.map((d) => ({ dia: d.dia, notas: n(d.notas), faturado: r2(d.faturado) })) },
+        evolucao: { meses, anos, dias: diario.map((d) => ({ dia: d.dia, notas: n(d.notas), faturado: r2(d.faturado) })) },
+        comparativo_anual: comparativo,
         ultimos7, marcas, grupos,
         para_hoje: {
             orcamentos_vencendo: n(hojeQ.vencendo), pedidos_a_separar: n(hojeQ.separar),
@@ -252,11 +315,11 @@ module.exports.painel = async function (req, res) {
 
         // Sem departamento cadastrado, "meu departamento" fica só com as próprias vendas
         const ctx = {
-            ini, fim, filiais, financeiro: perm.financeiro,
+            ini, fim, filiais, financeiro: perm.financeiro, base: req.query.base === 'produtos' ? 'produtos' : 'tudo',
             escopo: escopo === 'departamento' && !departamento ? 'minhas' : escopo,
             replacements: { usuario, departamento, filiais },
         };
-        const chave = `${bancoEmpresa.chave()}|${usuario}|${ctx.escopo}|${(filiais || []).join(',')}|${ini}|${fim}|${perm.financeiro ? 1 : 0}`;
+        const chave = `${bancoEmpresa.chave()}|${usuario}|${ctx.escopo}|${(filiais || []).join(',')}|${ini}|${fim}|${perm.financeiro ? 1 : 0}|${ctx.base}`;
         const guardado = cache.get(chave);
         let dados;
         if (guardado && Date.now() - guardado.quando < CACHE_MS && req.query.atualizar !== '1') dados = guardado.dados;
@@ -278,4 +341,4 @@ module.exports.painel = async function (req, res) {
 module.exports.PERMISSAO = PERMISSAO;
 
 // Regras compartilhadas com a Lucratividade de pedidos (CRM e BI): permissões 394, filiais liberadas e escopo
-module.exports.comum = { PERMISSAO, CAMINHO, permissoes, filiaisDoUsuario, condicoes, consultar, dataValida, iso, n, r2, pri, pub, P };
+module.exports.comum = { PERMISSAO, CAMINHO, permissoes, filiaisDoUsuario, condicoes, consultar, dataValida, iso, n, r2, pri, pub, P, mesAnterior, anoAnterior, variacao, comparar, comparativoAnual };

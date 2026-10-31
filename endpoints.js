@@ -118,6 +118,7 @@ module.exports = function (app) {
     app.use('/painel_vendas', require('./routes/vendas/painel_vendas'));
     app.use('/lucratividade_vendas', require('./routes/vendas/lucratividade_vendas'));
     app.use('/clientes_vendas', require('./routes/vendas/clientes_vendas'));
+    app.use('/analise_servicos', require('./routes/vendas/analise_servicos'));
     app.use('/produtos_vendas', require('./routes/vendas/produtos_vendas'));
     app.use('/regioes_vendas', require('./routes/vendas/regioes_vendas'));
     app.use('/cross_sell_vendas', require('./routes/vendas/cross_sell_vendas'));
