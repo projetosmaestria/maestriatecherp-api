@@ -12,36 +12,25 @@ const UnidadeMedida = require('../../models/compra/unidade_medida');
 const Setor = require('../../models/compra/setor');
 const ProdutoSetor = require('../../models/compra/produto_setor');
 const operacoesController = require('../ppcp/operacoes');
+const roteiroServico = require('../../services/ppcp/roteiro');
 
 // Obtém as operações (roteiro de produção) de um produto a partir do banco de dados
 async function obterOperacoesProduto(prodId) {
     try {
-        const dbProducao = require('../../databases/sq_producao');
-        
-        // Busca se existe um roteiro para o produto
-        const [operacoes] = await dbProducao.query(
-            `SELECT CODIGO FROM operacoes WHERE cod_produto = ? AND roteiro = 1 AND setor = 1 LIMIT 1;`,
-            { replacements: [prodId] }
-        );
-        
-        if (operacoes && operacoes.length > 0) {
-            const operacaoId = operacoes[0].CODIGO;
-            
-            // Busca as etapas detalhadas do roteiro com a máquina associada ao recurso
-            const [itens] = await dbProducao.query(
-                `SELECT i.CODIGO, i.descricao, i.tempo_prev, i.cod_recurso, i.cod_celula_ter, i.FERRAMENTA, r.COD_TIPO AS cod_maquina 
-                 FROM itemoperacao i 
-                 LEFT JOIN recursos r ON r.CODIGO = i.cod_recurso 
-                 WHERE i.operacao = ? ORDER BY i.CODIGO ASC;`,
-                { replacements: [operacaoId] }
-            );
-            
+        // Roteiro que vale para o produto (padrão do produto ou o de menor número; o setor não entra na escolha),
+        // com as etapas na ordem de execução (SEQUENCIA) — a mesma regra da geração da OP
+        const roteiro = await roteiroServico.roteiroDoProduto(prodId);
+
+        if (roteiro) {
+            const itens = await roteiroServico.etapasDoRoteiro(roteiro.codigo);
+
             if (itens && itens.length > 0) {
                 return itens.map((it, idx) => ({
-                    itemoperacaoId: it.CODIGO,
+                    itemoperacaoId: it.codigo,
                     seq: String((idx + 1) * 10),
                     name: it.descricao || '',
                     time: it.tempo_prev || '',
+                    setup: it.setup || '00:00:00',
                     resource: it.cod_recurso ? String(it.cod_recurso) : '',
                     cod_celula_ter: it.cod_celula_ter || null,
                     cod_maquina: it.cod_maquina || null
@@ -518,7 +507,7 @@ module.exports.importar = async function(req, res) {
             // --- DELEGANDO CADASTRO DE ROTEIRO E ETAPAS ---
             // Só cria o roteiro se possuir etapas preenchidas na planilha
             if (item.etapas_adicionais && Array.isArray(item.etapas_adicionais) && item.etapas_adicionais.length > 0) {
-                await operacoesController.salvarRoteiroEItens(produtoId, item.etapas_adicionais);
+                await operacoesController.salvarRoteiroEItens(produtoId, item.etapas_adicionais, req);
             }
         }
 

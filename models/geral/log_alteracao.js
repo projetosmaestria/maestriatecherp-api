@@ -1,7 +1,7 @@
 const Sequelize = require('sequelize');
 const database = require('../../databases/sq_xlog');
 
-// Log de alterações dos cadastros feitas pelo SAX Web (script_log_alteracao.sql)
+// Log de alterações dos cadastros feitas pelo SAX Web (scripts_banco/script_log_alteracao.sql)
 const LogAlteracao = database.define('log_alteracao', {
     id: { type: Sequelize.BIGINT, autoIncrement: true, primaryKey: true, field: 'ID' },
     // Texto 'AAAA-MM-DD HH:MM:SS' no horário local do servidor (como o desktop), sem conversão para UTC

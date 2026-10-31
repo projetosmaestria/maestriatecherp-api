@@ -2,7 +2,8 @@
  * Catálogo dos parâmetros do SAX desktop exibidos em Parâmetros > Parâmetros do sistema (SAX Web), por assunto.
  * Cada assunto tem os parâmetros "para todas as empresas" (sistema: principal.parametros, uma linha) e "por
  * empresa" (empresa: principal.empresas, uma linha por filial). Cada parâmetro: coluna do banco, tipo
- * (sn | lista | numero | moeda), opções/limites, rótulo e a explicação de para que serve e onde age.
+ * (sn | lista | numero | moeda | texto; sn com "valores" quando o desktop grava outro texto para Sim/Não, como
+ * 'True'/'False'), opções/limites, rótulo e a explicação de para que serve e onde age.
  *
  * Ao criar ou refazer uma tela, inclua aqui os parâmetros que o desktop lê nela (ver CLAUDE.md,
  * "Parâmetros que a tela usa"). As regras da tela leem os valores com sistema()/empresaDoLogin()
@@ -40,7 +41,7 @@ const FORNECEDORES_SISTEMA = {
 const SO_DESKTOP = ' (Só no SAX desktop: a tela do SAX Web não tem este campo.)';
 const PRODUTOS_SISTEMA = {
 	CODIGO_BARRA_REPETIDO: { ...SN, rotulo: 'Permitir código de barras repetido', ajuda: 'Com "Sim", ao gravar um produto com um código de barras que outro produto já usa, o sistema avisa e pergunta se deve gravar assim mesmo. Com "Não", a gravação é recusada.' },
-	CONTR_LOTE_SERIE: { tipo: 'lista', opcoes: { L: 'Por lote', S: 'Por série', A: 'Por lote e série' }, rotulo: 'Controle de lote/série', ajuda: 'Como os produtos marcados com "Controla lote/série" são controlados. No controle por série, o produto só pode ter uma unidade de medida e ela não pode ser fracionável.' },
+	CONTR_LOTE_SERIE: { tipo: 'lista', opcoes: { L: 'Por lote', S: 'Por série', A: 'Por lote e série' }, rotulo: 'Controle de lote/série', ajuda: 'Como os produtos marcados com "Controla lote/série" são controlados. No controle por série, o produto só pode ter uma unidade de medida e ela não pode ser fracionável; na produção do desktop, cada série corresponde a uma unidade.' },
 	CHARCASE_PROD: { tipo: 'lista', opcoes: { N: 'Como digitado', U: 'Só maiúsculas' }, rotulo: 'Descrição do produto em maiúsculas', ajuda: 'No SAX desktop, "Só maiúsculas" converte a descrição do produto para letras maiúsculas ao digitar. O SAX Web grava a descrição como o usuário digitou, em maiúsculas e minúsculas.' },
 	EXIGIR_ESTQ_MIN: { ...SN, rotulo: 'Destacar o estoque mínimo no cadastro', ajuda: 'No cadastro de produtos do SAX desktop, o campo de estoque mínimo aparece em destaque para lembrar de preenchê-lo (não impede a gravação). Na prévia do produto no SAX Web, o estoque abaixo do mínimo aparece em alerta.' },
 	EXIGIR_NIVEL: { ...SN, rotulo: 'Exigir o nível do produto', ajuda: `Produto novo começa sem nível escolhido, obrigando a escolha.${SO_DESKTOP}` },
@@ -151,6 +152,30 @@ const FATURAMENTOS_EMPRESA = {
 	IMPORTAR_MODALIDADE_FRETE_XML: { ...SN, rotulo: 'Importar a modalidade de frete do XML', ajuda: 'Usa a modalidade de frete da nota importada; com "Não", vale o frete padrão da empresa. (Só no SAX desktop.)' },
 };
 
+// PPCP (produção): todos ficam em principal.parametros (aba PCP da tela de parâmetros do desktop).
+// PRODUCAO_SEM_OPERACAO e ENTRADA_AUTOMATICA_PRODUCAO são gravados pelo desktop como 'True'/'False' (texto):
+// "valores" diz o que gravar para Sim/Não; a tela continua trabalhando com S/N.
+const SN_TEXTO = { tipo: 'sn', valores: { S: 'True', N: 'False' } };
+const SO_DESKTOP_PPCP = ' (Só no SAX desktop: o SAX Web ainda não faz esta parte da produção.)';
+const PPCP_SISTEMA = {
+	COD_PROD_PRODUCAO: { tipo: 'lista', opcoes: { 0: 'Código do produto', 1: 'Código de barras / nº do fabricante', 2: 'Identificação 1', 3: 'Identificação 2', 4: 'Referência' }, rotulo: 'Buscar o produto na produção por', ajuda: `Por qual código o produto é procurado e mostrado nas telas de produção do desktop (ordem de produção, ajuste de empenho, ferramentas). Com "Referência", a ordem de produção guarda também a referência do produto.${SO_DESKTOP_PPCP}` },
+	SETOR_PRODUTO_ACABADO_PCP_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Setor do produto acabado (código)', ajuda: 'Setor de estoque onde o produto fabricado dá entrada. Já vem preenchido em toda ordem de produção nova (no SAX desktop e no SAX Web). Zero = nenhum; o setor precisa ser escolhido na ordem.' },
+	REPETIR_COD_PRODUCAO: { ...SN, rotulo: 'Permitir repetir o código da produção', ajuda: `Com "Não", duas ordens de produção não podem ter o mesmo código de produção.${SO_DESKTOP_PPCP}` },
+	PRODUCAO_SEM_OPERACAO: { ...SN_TEXTO, rotulo: 'Encerrar a ordem com operações em aberto', ajuda: `Com "Sim", a ordem de produção pode ser encerrada mesmo com operações (etapas do roteiro) ainda não finalizadas. Com "Não", o encerramento é recusado até todas as operações estarem finalizadas (e a ordem sem operações não é encerrada). Vale no SAX desktop e no SAX Web (PPCP > Ordens de produção > Encerrar ordem).` },
+	ENCERRA_OPERACAO_NA_PRODUCAO: { ...SN, rotulo: 'Ao encerrar a ordem, finalizar as operações em aberto', ajuda: `Ao encerrar a ordem de produção, marca como finalizadas as operações que ficaram em aberto. Só age com "Ao iniciar a próxima operação, finalizar as anteriores" ligado. Vale no SAX desktop; no SAX Web o encerramento da ordem sempre finaliza as operações em aberto (como o desktop faz ao final do encerramento).` },
+	FATURAR_ENCERRAR_FINALIZAR_OP: { ...SN, rotulo: 'Encerrar a ordem ao finalizar a última operação', ajuda: 'No apontamento do SAX Web, quando a última operação em aberto de uma ordem de produção é finalizada, a ordem é encerrada sozinha (com a entrada do produto acabado e a baixa dos componentes, como no botão Encerrar). No SAX desktop este campo fica oculto e não muda nada.' },
+	CALC_CUSTO_MEDIO_ORDEM_PRODUC: { tipo: 'lista', opcoes: { PERGUNTAR: 'Perguntar', ALTERAR_AUTOMATICAMENTE: 'Alterar automaticamente', NAO_ALTERAR: 'Não alterar' }, rotulo: 'Custo médio do produto fabricado', ajuda: `Ao dar entrada do produto acabado no estoque (encerramento da ordem), se o custo médio do produto é recalculado pelo custo da produção: sempre, nunca ou perguntando a cada vez. No encerramento parcial, "Perguntar" não altera. Vale no SAX desktop e no SAX Web (Ordens de produção > Encerrar ordem); no encerramento automático ao finalizar a última operação, "Perguntar" não altera.` },
+	APONTA_MAIS_QUE_OP: { ...SN, rotulo: 'Apontar mais que a quantidade da ordem', ajuda: 'Com "Não", o apontamento de uma operação não aceita quantidade produzida maior que a da ordem de produção nem maior que o total que deu entrada na operação. Vale no SAX desktop e no apontamento do SAX Web.' },
+	ENTRADA_AUTOMATICA_PRODUCAO: { ...SN_TEXTO, rotulo: 'Entrada automática na operação', ajuda: 'Ao ler o código de barras de uma operação sem entrada, lança sozinho a entrada com a quantidade da ordem de produção, sem o operador precisar lançá-la antes de apontar. Vale no SAX desktop e no apontamento do SAX Web.' },
+	ENTRADA_AUTO_CODIGO_BARRA: { ...SN, rotulo: 'Apontar a saída ao ler o código de barras', ajuda: `Ao ler o código de barras de uma operação, já lança o apontamento com toda a quantidade a produzir (início e fim no mesmo momento) e abre o apontamento direto nessa parte.${SO_DESKTOP_PPCP}` },
+	PROXIMA_OPERACAO_AUTOMATICA: { ...SN, rotulo: 'Ao finalizar uma operação, iniciar a próxima', ajuda: 'Quando uma operação da ordem de produção é finalizada, a operação seguinte do roteiro passa sozinha para "em andamento", com início no mesmo momento. Vale no SAX desktop e no apontamento do SAX Web.' },
+	ENCERRA_OPERACAO_ANTERIOR: { ...SN, rotulo: 'Ao iniciar a próxima operação, finalizar as anteriores', ajuda: 'Junto com "Ao finalizar uma operação, iniciar a próxima": ao iniciar a operação seguinte, finaliza as operações anteriores da mesma ordem que ainda estavam em aberto (mesmo as não iniciadas ou pausadas). Sozinho, não faz nada. Vale no SAX desktop e no apontamento do SAX Web.' },
+	GERAR_CONTA_PAGAR_APONTAMENTO: { tipo: 'lista', opcoes: { N: 'Não gerar', A: 'Gerar automaticamente', I: 'Gerar informando os dados do pagamento' }, rotulo: 'Conta a pagar no apontamento de terceiros', ajuda: 'Quando a operação é feita por uma célula de trabalho externa (terceirizada), o apontamento gera a conta a pagar do fornecedor: valor da unidade produzida (combinado com o fornecedor para a operação ou o do produto) vezes a quantidade apontada. "Automaticamente" grava a conta sozinha; "informando os dados" abre o lançamento para completar. Com valor zero, só avisa.' },
+	INFORMA_UTILIZADO_AJUSTE_EMPENH: { ...SN, rotulo: 'Quantidade utilizada obrigatória no ajuste de empenho', ajuda: `Com "Sim", o ajuste de empenho (componentes da ordem de produção) só é gravado com a quantidade utilizada preenchida em todas as linhas. Com "Não", basta uma linha. Vale no SAX desktop e no SAX Web (ajuste de empenho do encerramento da ordem).` },
+	LOTE_OBRIGATORIO: { ...SN, rotulo: 'Lote/série obrigatório no ajuste de empenho', ajuda: `Com "Sim", o ajuste de empenho não é gravado se algum componente ficar sem o número de lote/série. No SAX Web, a ordem com lote em branco é encerrada pelo SAX desktop.` },
+	EXIBE_CRONOMETRO_APONTAMENTO: { ...SN, rotulo: 'Mostrar o cronômetro no apontamento', ajuda: `Mostra o cronômetro do tempo da operação no apontamento por lote do desktop.${SO_DESKTOP_PPCP}` },
+};
+
 const ASSUNTOS = {
 	clientes: { rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
 	fornecedores: { rotulo: 'Fornecedores', icone: 'fa-truck-loading', sistema: FORNECEDORES_SISTEMA },
@@ -162,6 +187,7 @@ const ASSUNTOS = {
 	compras: { rotulo: 'Compras', icone: 'fa-shopping-cart', sistema: COMPRAS_SISTEMA, empresa: COMPRAS_EMPRESA },
 	financeiro: { rotulo: 'Financeiro: plano financeiro e tipos de recebimento', icone: 'fa-coins', sistema: FINANCEIRO_SISTEMA, empresa: FINANCEIRO_EMPRESA },
 	auxiliares: { rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs', sistema: AUX_SISTEMA },
+	ppcp: { rotulo: 'PPCP (produção)', icone: 'fa-industry', sistema: PPCP_SISTEMA },
 };
 
 /** Todos os parâmetros de um nível ('sistema' | 'empresa'), de todos os assuntos. */

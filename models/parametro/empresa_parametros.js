@@ -49,7 +49,7 @@ const EmpresaParametros = database.define('empresa_parametros', {
         allowNull: true,
         field: 'status_finalizar_separacao'
     },
-    // WhatsApp ao fornecedor no faturamento de entrada lançado pelo aplicativo (script_faturamento_app_whatsapp.sql)
+    // WhatsApp ao fornecedor no faturamento de entrada lançado pelo aplicativo (scripts_banco/script_faturamento_app_whatsapp.sql)
     whatsapp_faturamento_entrada: {
         type: Sequelize.CHAR(1),
         allowNull: false,

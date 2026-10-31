@@ -6,7 +6,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * Contas a pagar: dados complementares da listagem/consulta e aprovação do pagamento.
  *
  * A aprovação usa as colunas do SAX desktop (LIBERADO_PAGAMENTO 'N'/'S' e APROVADOR_ID) mais
- * DATA_APROVACAO (script_faturamento_app_whatsapp.sql). DATA_APROVACAO é gravada e lida por SQL
+ * DATA_APROVACAO (scripts_banco/script_faturamento_app_whatsapp.sql). DATA_APROVACAO é gravada e lida por SQL
  * no horário local do servidor, como o desktop, sem a conversão de fuso do Sequelize.
  */
 

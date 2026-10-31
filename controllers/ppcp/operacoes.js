@@ -5,192 +5,22 @@ const Operacoes = require('../../models/ppcp/operacoes');
 const ItemOperacao = require('../../models/ppcp/itemoperacao');
 const helper = require('../../utils/helper.util');
 
-module.exports.index = async function (req, res) {
-	if (typeof req.query.offset === 'undefined') {
-		var offset = 0;
-	} else {
-		var offset = parseInt(req.query.offset);
-	}
-	if (typeof req.query.limit === 'undefined') {
-		var limit = 100;
-	} else {
-		var limit = parseInt(req.query.limit);
-	}
-	var campo = "codigo";
-	var ordem = "desc";
-	if (typeof req.query.ordem !== 'undefined') {
-		var req_ordem = JSON.parse(req.query.ordem);
-		if (typeof req_ordem[0].campo !== 'undefined') {
-			campo = req_ordem[0].campo;
-		}
-		if (typeof req_ordem[0].ordem !== 'undefined') {
-			var ordem = req_ordem[0].ordem;
-		}
-	}
-	var where = [];
-	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { codigo: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` } } });
-	}
-	if (typeof req.query.cod_produto !== 'undefined' && req.query.cod_produto != '') {
-		where.push({ cod_produto: helper.verificarDecodificarPk(req.query.cod_produto) });
-	}
-
-	let operacoes = null;
-	if (limit == -1)
-		operacoes = await Operacoes.findAll({ where: where, order: [[campo, ordem]] });
-	else
-		operacoes = await Operacoes.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
-
-	res.json({ "data": operacoes });
-}
-
-module.exports.read = async function (req, res) {
-    const operacao = await Operacoes.findOne({
-        where: { codigo: helper.verificarDecodificarPk(req.params.id) }
-    });
-    res.json(operacao);
-};
-
-module.exports.create = async function (req, res) {
-	if (req.body.cod_produto) {
-		req.body.cod_produto = helper.verificarDecodificarPk(req.body.cod_produto);
-	}
-	const operacao = await Operacoes.create(req.body);
-	res.json(operacao);
-}
-
-module.exports.update = async function (req, res) {
-	const id = req.params.id;
-
-	const foundItem = await Operacoes.findOne({ where: { codigo: helper.verificarDecodificarPk(id) } });
-	if (!foundItem) {
-		res.send({
-			message: `Operação ${id} não encontrada.`
-		});
-	}
-	if (req.body.cod_produto) {
-		req.body.cod_produto = helper.verificarDecodificarPk(req.body.cod_produto);
-	}
-	await foundItem.update(req.body)
-		.then(num => {
-			if (num) {
-				res.send({
-					message: `Operação ${id} atualizada.`
-				});
-			} else {
-				res.send({
-					message: `Operação ${id} não foi encontrada ou algum dado não pôde ser alterado!`
-				});
-			}
-		})
-		.catch(err => {
-			res.status(500).send({
-				message: "Erro na atualização da operação " + id
-			});
-		});
-}
-
-module.exports.delete = async function (req, res) {
-	const id = req.params.id;
-	var list_ids = [];
-
-	id.split(',').forEach(function (value) {
-		list_ids.push(helper.verificarDecodificarPk(value));
-	});
-
-	await Operacoes.destroy({ where: { codigo: { [Op.in]: list_ids } } })
-		.then(num => {
-			if (num > 0) {
-				res.send({
-					message: `Operação(ões) ${id} removida(s).`
-				});
-			} else {
-				res.send({
-					message: `Operação(ões) ${id} não encontrada(s)!`
-				});
-			}
-		})
-		.catch(err => {
-			res.status(500).send({
-				message: "Erro na remoção da(s) operação(ões) " + id
-			});
-		});
-}
-
-module.exports.salvarRoteiroEItens = async function(produtoId, etapas) {
-    if (!etapas || !Array.isArray(etapas) || etapas.length === 0) {
-        return;
-    }
-    
-    // Busca se já existe um roteiro para o produto no setor padrão
-    let operacaoItem = await Operacoes.findOne({
-        where: {
-            cod_produto: produtoId,
-            roteiro: 1,
-            setor: 1
-        }
-    });
-
-    if (operacaoItem) {
-        const dec_op_item_id = helper.verificarDecodificarPk(operacaoItem.codigo);
-        await ItemOperacao.destroy({
-            where: {
-                operacao: dec_op_item_id
-            }
-        });
-    } else {
-        operacaoItem = await Operacoes.create({
-            cod_produto: produtoId,
-            roteiro: 1,
-            setor: 1
-        });
-    }
-
-    const operacaoItemId = helper.verificarDecodificarPk(operacaoItem.codigo);
-
-    for (const etapa of etapas) {
-        if (etapa) {
-            let descricao = '';
-            let cod_celula_ter = 1;
-
-            if (typeof etapa === 'object') {
-                descricao = (etapa.name || '').trim();
-                cod_celula_ter = parseInt(etapa.cod_celula_ter, 10) || 1;
-                
-                // Valida se o formato do nome ainda contém o código no início
-                const match = descricao.match(/^([0-9]+)\s*-\s*(.*)$/);
-                if (match) {
-                    const codExtraido = parseInt(match[1].trim(), 10);
-                    if (!isNaN(codExtraido)) {
-                        cod_celula_ter = codExtraido;
-                    }
-                    descricao = match[2].trim();
-                }
-            } else if (typeof etapa === 'string' && etapa.trim() !== '') {
-                descricao = etapa.trim();
-                const match = descricao.match(/^([0-9]+)\s*-\s*(.*)$/);
-                if (match) {
-                    const codExtraido = parseInt(match[1].trim(), 10);
-                    if (!isNaN(codExtraido)) {
-                        cod_celula_ter = codExtraido;
-                    }
-                    descricao = match[2].trim();
-                }
-            }
-
-            if (descricao !== '') {
-                await ItemOperacao.create({
-                    operacao: operacaoItemId,
-                    descricao: descricao,
-                    tempo_prev: '00:01:00',
-                    cod_recurso: 1,
-                    cod_celula_ter: cod_celula_ter,
-                    ferramenta: 0
-                });
-            }
-        }
-    }
-};
+// Cadastro de roteiros de produção (operacoes + itemoperacao): regras, validação (422), exclusão (409) e auditoria
+// ficam em ./roteiro.js; aqui só a ligação com as rotas /operacoes de sempre.
+const roteiro = require('./roteiro');
+module.exports.index = (req, res) => roteiro.index(req, res);
+module.exports.read = (req, res) => roteiro.read(req, res);
+module.exports.create = (req, res) => roteiro.create(req, res);
+module.exports.update = (req, res) => roteiro.update(req, res);
+module.exports.delete = (req, res) => roteiro.delete(req, res);
+module.exports.filtros = (req, res) => roteiro.filtros(req, res);
+module.exports.resumo = (req, res) => roteiro.resumo(req, res);
+module.exports.ordensDoRoteiro = (req, res) => roteiro.ordens(req, res);
+module.exports.buscasRoteiro = (req, res) => roteiro.buscas(req, res);
+module.exports.proximoRoteiro = (req, res) => roteiro.proximo(req, res);
+module.exports.marcarPadrao = (req, res) => roteiro.marcarPadrao(req, res);
+// Importador de estrutura: grava as etapas no roteiro que vale para o produto (sem filtrar por setor)
+module.exports.salvarRoteiroEItens = (produtoId, etapas, req = null) => roteiro.salvarRoteiroEItens(produtoId, etapas, req);
 
 // Consulta e monta os dados completos das operações ativas para o painel estilo Kanban e Lista
 module.exports.painel = async function (req, res) {
@@ -215,7 +45,8 @@ module.exports.painel = async function (req, res) {
         let motivosPerdaDb = [];
         try {
             const [motivos] = await dbProducao.query(
-                `SELECT CODIGO, DESCRICAO FROM motivo_perda ORDER BY DESCRICAO ASC;`
+                // Só motivos ativos (PPCP > Cadastros > Motivos de perda): a lista é para informar novas perdas
+                `SELECT CODIGO, DESCRICAO FROM motivo_perda${(await require('../../services/ppcp/roteiro').temColuna('motivo_perda', 'ATIVO')) ? " WHERE COALESCE(ATIVO, 'S') <> 'N'" : ''} ORDER BY DESCRICAO ASC;`
             );
             motivosPerdaDb = motivos || [];
         } catch (eMotivo) {
@@ -289,7 +120,7 @@ module.exports.painel = async function (req, res) {
                 celulas: celulasDb || [],
                 maquinas: maquinasDb || [],
                 data: [],
-                summary: { total: 0, programado: 0, em_andamento: 0, finalizado: 0, atrasado: 0 }
+                summary: { total: 0, programado: 0, em_andamento: 0, finalizado: 0, atrasado: 0, pausado: 0 }
             });
         }
 
@@ -307,16 +138,26 @@ module.exports.painel = async function (req, res) {
             });
         }
 
-        // Mapeia histórico de apontamentos reais para obter os timestamps exatos de início e término de cada operação
+        // Mapeia histórico de apontamentos reais para obter os timestamps exatos de início e término de cada operação.
+        // Há dois jeitos de gravar o apontamento: o desktop (e controllers/ppcp/apontamento.js) mantém uma linha por
+        // operação, com DATA_INICIO/HORA_INICIO do início e DATA_TERMINO/HORA_TERMINO do fim; o apontamento em lote
+        // deste painel grava uma linha por evento (início, pausa, fim) com a hora do evento em DATA_INICIO/HORA_INICIO.
+        // Início real: o mais cedo entre as linhas já iniciadas; fim real: o término da linha finalizada ou, sem ele,
+        // a hora do evento de fim. A situação da última linha vale quando operacao_producao ficou em NÃO INICIADA
+        // (o desktop só atualiza o apontamento).
         const opIds = rowsOps.map(row => row.ID).filter(Boolean);
         let apontamentosMap = {};
         if (opIds.length > 0) {
             try {
                 const [apontamentosRows] = await dbProducao.query(
-                    `SELECT 
+                    `SELECT
                         OPERACAO_PRODUCAO_ID,
-                        MIN(CASE WHEN UPPER(TRIM(SITUACAO)) IN ('EM ANDAMENTO', 'EM_ANDAMENTO', 'INICIADA', 'INICIADO') THEN TIMESTAMP(DATA_INICIO, HORA_INICIO) END) as DATA_REAL_INICIO,
-                        MAX(CASE WHEN UPPER(TRIM(SITUACAO)) IN ('FINALIZADA', 'FINALIZADO', 'FIM') THEN TIMESTAMP(DATA_INICIO, HORA_INICIO) END) as DATA_REAL_FIM
+                        MIN(CASE WHEN UPPER(TRIM(SITUACAO)) NOT IN ('NAO INICIADA', 'NÃO INICIADA', '') AND DATA_INICIO > '1900-01-01'
+                                 THEN TIMESTAMP(DATA_INICIO, HORA_INICIO) END) as DATA_REAL_INICIO,
+                        MAX(CASE WHEN UPPER(TRIM(SITUACAO)) IN ('FINALIZADA', 'FINALIZADO', 'FIM')
+                                 THEN IF(DATA_TERMINO > '1900-01-01', TIMESTAMP(DATA_TERMINO, HORA_TERMINO),
+                                         IF(DATA_INICIO > '1900-01-01', TIMESTAMP(DATA_INICIO, HORA_INICIO), NULL)) END) as DATA_REAL_FIM,
+                        SUBSTRING_INDEX(GROUP_CONCAT(UPPER(TRIM(SITUACAO)) ORDER BY ID_REGISTRO DESC SEPARATOR '|'), '|', 1) as ULTIMA_SITUACAO
                      FROM apontamento
                      WHERE OPERACAO_PRODUCAO_ID IN (?)
                      GROUP BY OPERACAO_PRODUCAO_ID`,
@@ -325,7 +166,8 @@ module.exports.painel = async function (req, res) {
                 (apontamentosRows || []).forEach(a => {
                     apontamentosMap[a.OPERACAO_PRODUCAO_ID] = {
                         dataRealInicio: a.DATA_REAL_INICIO ? new Date(a.DATA_REAL_INICIO) : null,
-                        dataRealFim: a.DATA_REAL_FIM ? new Date(a.DATA_REAL_FIM) : null
+                        dataRealFim: a.DATA_REAL_FIM ? new Date(a.DATA_REAL_FIM) : null,
+                        ultimaSituacao: a.ULTIMA_SITUACAO || ''
                     };
                 });
             } catch (eAp) {
@@ -411,8 +253,17 @@ module.exports.painel = async function (req, res) {
             const strCelCode = 'CEL' + String(codCel).padStart(2, '0');
             const strCelName = row.CELULA_NOME || `Célula ${String(codCel).padStart(2, '0')}`;
 
+            const aponData = apontamentosMap[row.ID] || {};
             let sitBruta = String(row.SITUACAO || '').toUpperCase().trim();
-            const isFinalizada = ['FINALIZADA', 'FINALIZADO', 'CONCLUÍDA', 'CONCLUIDA', 'CONCLUIDO', 'FIM'].includes(sitBruta);
+            // O desktop atualiza só o apontamento: com a operação ainda em NÃO INICIADA, vale a última situação apontada
+            if ((!sitBruta || ['NÃO INICIADA', 'NAO INICIADA'].includes(sitBruta)) && aponData.ultimaSituacao) {
+                sitBruta = aponData.ultimaSituacao;
+            }
+            // Operação pausada já começou: fica em andamento (ou em atraso), marcada como pausada
+            const isPausada = ['PAUSADO', 'PAUSADA'].includes(sitBruta);
+            // OP encerrada não tem mais operação a fazer: o que ficou sem apontamento de fim conta como finalizado
+            const opEncerrada = String(row.OP_SITUACAO || '').toUpperCase() === 'E';
+            const isFinalizada = opEncerrada || ['FINALIZADA', 'FINALIZADO', 'CONCLUÍDA', 'CONCLUIDA', 'CONCLUIDO', 'FIM'].includes(sitBruta);
 
             function parseValidDate(val) {
                 if (!val) return null;
@@ -432,8 +283,6 @@ module.exports.painel = async function (req, res) {
                 return isNaN(d.getTime()) || d.getFullYear() <= 1900 ? null : d;
             }
 
-            const aponData = apontamentosMap[row.ID] || {};
-
             let dataInicioOp = null;
             let dataFimOp = null;
 
@@ -442,7 +291,7 @@ module.exports.painel = async function (req, res) {
                 dataInicioOp = aponData.dataRealInicio || parseValidDate(row.DATA_INICIO) || parseValidDate(row.OP_INICIO);
                 // Data fim prioritariamente é o momento em que se deu o apontamento de conclusão / finalização
                 dataFimOp = aponData.dataRealFim || parseValidDate(row.DATA_FIM) || parseValidDate(row.OP_TERMINO) || parseValidDate(row.OP_PREVISAO);
-            } else if (['EM ANDAMENTO', 'EM_ANDAMENTO', 'INICIADA', 'INICIADO'].includes(sitBruta)) {
+            } else if (isPausada || ['EM ANDAMENTO', 'EM_ANDAMENTO', 'INICIADA', 'INICIADO'].includes(sitBruta)) {
                 dataInicioOp = aponData.dataRealInicio || parseValidDate(row.DATA_INICIO) || parseValidDate(row.OP_INICIO);
                 dataFimOp = parseValidDate(row.DATA_FIM) || parseValidDate(row.OP_PREVISAO);
             } else {
@@ -450,7 +299,7 @@ module.exports.painel = async function (req, res) {
                 dataFimOp = parseValidDate(row.DATA_FIM) || parseValidDate(row.OP_PREVISAO);
             }
 
-            const isEmAndamento = ['EM ANDAMENTO', 'EM_ANDAMENTO', 'INICIADA', 'INICIADO'].includes(sitBruta);
+            const isEmAndamento = !isFinalizada && (isPausada || ['EM ANDAMENTO', 'EM_ANDAMENTO', 'INICIADA', 'INICIADO'].includes(sitBruta));
 
             let estaAtrasado = false;
             let atrasadoDesde = null;
@@ -500,6 +349,7 @@ module.exports.painel = async function (req, res) {
                 name: row.DESCRICAO || produtosMap[row.PRODUTO] || `Operação ${row.ID}`,
                 status: statusCalculado,
                 situacaoOriginal: row.SITUACAO || 'NÃO INICIADA',
+                pausada: isPausada && !isFinalizada,
                 worker: nomeResponsavel,
                 startTime: (isEmAndamento || isFinalizada) ? dataInicioOp : null,
                 endTime: isFinalizada ? dataFimOp : null,
@@ -526,7 +376,9 @@ module.exports.painel = async function (req, res) {
             programado: operacoesFormatadas.filter(o => o.status === 'PROGRAMADO').length,
             em_andamento: operacoesFormatadas.filter(o => o.status === 'EM_ANDAMENTO').length,
             finalizado: operacoesFormatadas.filter(o => o.status === 'FINALIZADO').length,
-            atrasado: operacoesFormatadas.filter(o => o.status === 'ATRASADO').length
+            atrasado: operacoesFormatadas.filter(o => o.status === 'ATRASADO').length,
+            // Pausadas: já contadas em em_andamento ou atrasado
+            pausado: operacoesFormatadas.filter(o => o.pausada).length
         };
 
         res.json({

@@ -36,9 +36,10 @@ router.get('/recursos', verificarjwt, (req, res) => {
     ordem_producao.listarRecursos(req, res);
 });
 
-/* POST atualizar célula de trabalho de um itemoperacao */
-router.post('/celula_item', verificarjwt, exigir('400.07'), (req, res) => {
-    ordem_producao.atualizarCelulaItemOperacao(req, res);
+/* POST troca a célula de uma etapa do roteiro (itemoperacao): altera o roteiro, então pede Alterar roteiro (1007.03),
+   com a validação e o log do cadastro de roteiros. O Gerador de OPs não usa mais: a célula escolhida vale só para a OP. */
+router.post('/celula_item', verificarjwt, exigir('1007.03'), (req, res) => {
+    require('../../controllers/ppcp/roteiro').trocarCelulaEtapa(req, res);
 });
 
 /* GET prod_engenharia */

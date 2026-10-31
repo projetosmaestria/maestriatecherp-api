@@ -1,0 +1,54 @@
+# Scripts de banco de dados
+
+Mudanças de estrutura e de catálogo que o SAX Web precisa nos bancos do cliente (`${DB_PREFIX}_principal`,
+`_publico`, `_financeiro`, `_producao`, `_xlog`). Cada script é parametrizado com `${DB_PREFIX}`: troque pelo
+prefixo do cliente antes de rodar (ex.: `sed "s/\${DB_PREFIX}/engepad/g" script.sql | mysql --default-character-set=utf8`).
+
+Regras (ver também a seção "Revisão do banco de dados" do CLAUDE.md do front):
+
+- todo script novo fica nesta pasta e entra na tabela abaixo, na mesma entrega;
+- faça backup das tabelas alteradas antes de aplicar e avise o impacto no SAX desktop;
+- não crie chave estrangeira em campo que o desktop grava com `0` para "sem vínculo";
+- rode com o cliente em UTF-8 para os comentários e textos manterem os acentos.
+
+## Ordem de aplicação
+
+Os scripts são independentes entre si, exceto:
+
+1. `script_motoristas_caixas_permissoes.sql` antes de qualquer script de permissões da faixa 1000+ (ele amplia
+   `permissoes_funcoes.ITEM_CODIGO` para 4 caracteres): `script_produtos_auxiliares_permissoes.sql`,
+   `script_status_dre_permissoes.sql` e `script_ppcp_permissoes.sql`.
+2. `script_log_alteracao.sql` antes de usar telas com histórico/auditoria.
+3. `script_separacao_caixa_parametros.sql` antes de `script_faturamento_app_whatsapp.sql` (este acrescenta colunas
+   em `empresa_parametros`, criada por aquele).
+
+## Scripts
+
+"Aplicado" registra onde o script já rodou até a data indicada (engepad = base local de testes; demo = bancos
+`demo_*`, recriados a partir da engepad; eletran2015 = base de referência do cliente, aplicada pelo usuário).
+Atualize a coluna ao aplicar em um cliente.
+
+| Script | Data | O que faz | Tipo | Impacto no desktop | Aplicado (31/10/2026) |
+|---|---|---|---|---|---|
+| script_separacao_caixa_parametros.sql | 06/10/2026 | Parâmetros da empresa do SAX Web/aplicativo, cadastro de caixas/carrinhos e separação no aplicativo | Estrutura (tabelas novas) | Nenhum (tabelas só do SAX Web) | engepad, demo |
+| script_log_alteracao.sql | 27/10/2026 | Tabela `log_alteracao` (xlog) da auditoria campo a campo | Estrutura (tabela nova) | Nenhum | engepad, demo |
+| script_modelos_veiculos.sql | 27/10/2026 | Índice da marca em `cad_mode` | Índice | Nenhum | engepad, demo |
+| script_motoristas_caixas_permissoes.sql | 27/10/2026 | Permissões 1000 e 1001, `ITEM_CODIGO` com 4 caracteres, motoristas e vínculo motorista × veículo | Catálogo + estrutura | `ITEM_CODIGO` maior; catálogo não é recarregado pelo desktop | engepad, demo |
+| script_redes_subregioes.sql | 27/10/2026 | Cidades das sub-regiões (`subregiao_cidades`), remove repetidas e órfãs | Estrutura + limpeza | Nenhum | engepad, demo |
+| script_tipos_pedido_grupos_usuario.sql | 27/10/2026 | Integridade de tipos de pedido e grupos de usuários; remove permissões de grupos inexistentes | Chaves + limpeza | Exclusão de grupo passa a levar as permissões | engepad, demo |
+| script_vinculos_fornecedor.sql | 27/10/2026 | Chaves das tabelas de vínculo do fornecedor; remove órfãos e repetidos | Chaves + limpeza | Exclusão do fornecedor leva os vínculos | engepad, demo |
+| script_contas_movimento_open_finance.sql | 28/10/2026 | Colunas do Open Finance em `ct_mvto` | Estrutura (colunas) | Nenhum (colunas com padrão) | engepad, demo |
+| script_dre_tabelas.sql | 28/10/2026 | Tabelas do DRE gerencial (modelos, blocos, variáveis) | Estrutura (tabelas novas) | Nenhum | engepad, demo |
+| script_faturamento_app_whatsapp.sql | 28/10/2026 | Aprovação de pagamento, fotos do faturamento e confirmação pelo WhatsApp | Estrutura | Nenhum (colunas com padrão) | engepad, demo |
+| script_formas_pagamento.sql | 28/10/2026 | Índices das taxas por tipo de recebimento (`tiporec_fpgto`) | Índice | Nenhum | engepad, demo |
+| script_produtos_auxiliares_permissoes.sql | 28/10/2026 | Permissões 1002 (Categorias) e 1003 (Unidades de medida) | Catálogo | Nenhum | engepad, demo |
+| script_produtos_grades_permissoes.sql | 28/10/2026 | Liga os itens de Grades e Referências ao submenu certo em Configurar Permissões | Catálogo | Árvore de permissões corrigida | engepad, demo |
+| script_status_dre_permissoes.sql | 28/10/2026 | Permissões 1004 (Status), 1005 e 1006 (DRE) | Catálogo | Nenhum | engepad, demo |
+| script_filtro_salvo.sql | 29/10/2026 | Tabela `filtro_salvo` dos filtros avançados salvos | Estrutura (tabela nova) | Nenhum | engepad, demo |
+| script_integracao_conciliadora_unica.sql | 30/10/2026 | Uma configuração da Conciliadora por empresa (chave única) | Chave + limpeza | Nenhum | engepad, demo, eletran2015 |
+| script_cliente_vinculos_unicos.sql | 31/10/2026 | Chave única em tipos de recebimento e formas de pagamento do cliente; remove repetidos | Chave + limpeza | Repetição passa a ser recusada pelo banco | engepad, demo |
+| script_notificacoes.sql | 31/10/2026 | Amplia `avisoslog` (xlog) para as notificações do SAX Web | Estrutura (colunas) | Nenhum (bandeja continua lendo) | engepad, demo |
+| script_ppcp_permissoes.sql | 31/10/2026 | Permissões 1007 a 1010 do PPCP (roteiros, motivos de perda, operadores, lotes) | Catálogo | Nenhum | engepad, demo |
+| script_ppcp_indices.sql | 31/10/2026 | Índices em `ajuste_empenho`, `ped_prod`, `itemoperacao` e `producoes` | Índice | Nenhum (consultas mais rápidas) | engepad, demo |
+| script_ppcp_cadastros_ativo_indices.sql | 31/10/2026 | Coluna `ATIVO` (S/N, padrão S) em `celulas_trab`, `maquinas`, `recursos`, `ferramentas`, `conjunto` e `motivo_perda` e índices de vínculo (`maquinas_ferramentas`, `maquinas_conjunto`, `itemoperacao`, `apon_perda`, `recursos`); reexecutável | Estrutura (coluna) + índice | Nenhum na gravação (INSERTs do desktop nomeiam as colunas; padrão S). O desktop não lê `ATIVO`: cadastros inativados no SAX Web continuam aparecendo no desktop | engepad, demo (backup `bkp_<tabela>_20261031`) |
+| script_roteiro_ferramenta_conjunto.sql | 31/10/2026 | Coluna `FERRAMENTA_TIPO` (F ferramenta / C conjunto) em `itemoperacao` e `operacao_producao`: etapa com conjunto | Estrutura (colunas) | Nenhum (padrão F, o que o desktop já mostra) | engepad, demo (backup `bkp_<tabela>_20261031`) |

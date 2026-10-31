@@ -163,7 +163,7 @@ async function aplicarEncerramentoAutomatico(idRegistro, situacaoAnterior, param
 // automaticamente (mesma rotina de ordens_producao.encerrarProducaoCore, usada também pelo botão
 // manual "Encerrar" do SAX desktop). Falhas aqui não devem impedir a resposta do apontamento que
 // já foi gravado com sucesso - só loga o erro.
-async function finalizarOpSeUltimaEtapa(producaoId, parametros) {
+async function finalizarOpSeUltimaEtapa(producaoId, parametros, req = null) {
     if (parametros.FATURAR_ENCERRAR_FINALIZAR_OP !== 'S') return null;
 
     const [rows] = await dbProducao.query(
@@ -176,7 +176,9 @@ async function finalizarOpSeUltimaEtapa(producaoId, parametros) {
     }
 
     try {
-        const resultado = await ordensProducaoController.encerrarProducaoCore(producaoId);
+        // Mesma rotina do Encerrar da tela Ordens de produção (ajuste de empenho gravado, entrada do produto acabado,
+        // baixa dos componentes, transação única); o req vai para a auditoria
+        const resultado = await ordensProducaoController.encerrarProducaoCore(producaoId, { req });
         if (!resultado.sucesso) {
             console.warn(`[APONTAMENTO CONTROLLER] Última etapa da produção ${producaoId} finalizada, mas o encerramento automático da OP não foi aplicado: ${resultado.mensagem}`);
         }
@@ -552,6 +554,15 @@ module.exports.iniciarApontamento = async function (req, res) {
             if (entradaUnica && entradaUnica.length === 1) {
                 codBarrasEntrada = entradaUnica[0].COD_BARRAS_ENTRADA;
             }
+            // O apontamento fica ligado a uma entrada (COD_BARRAS_ENTRADA não aceita vazio): sem ela, explica o que fazer
+            if (!codBarrasEntrada) {
+                return res.status(422).json({
+                    success: false,
+                    message: entradaUnica && entradaUnica.length > 1
+                        ? 'Esta operação tem mais de uma entrada: escolha a entrada do apontamento (bipe o código de barras da entrada).'
+                        : 'Registre a entrada da quantidade nesta operação (aba Entradas) antes de iniciar o apontamento.',
+                });
+            }
         }
 
         const [idApontamento] = await dbProducao.query(
@@ -663,7 +674,7 @@ module.exports.finalizarApontamento = async function (req, res) {
             );
 
             await aplicarEncerramentoAutomatico(contexto.ID_REGISTRO, contexto.SITUACAO, parametros);
-            opEncerrada = await finalizarOpSeUltimaEtapa(contexto.PRODUCAO, parametros);
+            opEncerrada = await finalizarOpSeUltimaEtapa(contexto.PRODUCAO, parametros, req);
         }
 
         res.json({

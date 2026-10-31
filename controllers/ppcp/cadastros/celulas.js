@@ -1,0 +1,130 @@
+const { PRODUCAO, PUBLICO, comNome, simNao, opcoesDe, caseDe, calendarios, contar, qtd, ativoSql, filtroAtivo, tem } = require('./util');
+
+/*
+ * PPCP > Cadastros > Células de trabalho (celulas_trab). Regras do desktop (CadCelulaTrab.pas / CelulasTrab.pas):
+ * nome obrigatório e sem repetir, calendário obrigatório, tempo da célula em HH:MM (minutos até 59), tipo interna ou
+ * externa, tempo contínuo ou em horas úteis e o dispositivo conectado (IP com porta ou serial).
+ * Em uso (não exclui): etapas de roteiro (itemoperacao com CEL_TER = 'C'), operações das ordens de produção,
+ * máquinas e colaboradores ligados à célula.
+ */
+
+const TIPOS = { I: 'Interna', E: 'Externa (terceirizada)' };
+const TIPOS_TEMPO = { CONTINUO: 'Contínuo', UTIL: 'Horas úteis' };
+const DISPOSITIVOS = { IP: 'Rede (IP)', SERIAL: 'Serial' };
+
+const QTD_MAQUINAS = () => qtd(`${PRODUCAO}.maquinas m`, 'm.CELULA_TRAB = c.CODIGO');
+const QTD_ETAPAS = () => qtd(`${PRODUCAO}.itemoperacao i`, "i.CEL_TER = 'C' AND i.COD_CELULA_TER = c.CODIGO");
+const MINUTOS = 'ROUND(TIME_TO_SEC(c.TEMPO_CELULA) / 60)';
+
+module.exports = {
+	chave: 'celulas',
+	tela: 'ppcp_celulas',
+	item: '431',
+	tabela: 'celulas_trab',
+	alias: 'c',
+	colunasOpcionais: [['celulas_trab', 'ATIVO']],
+	nome: { singular: 'célula de trabalho', plural: 'células de trabalho', artigo: 'a' },
+	semUso: 'desmarque-a e exclua as demais, ou inative o cadastro (a célula inativa continua nas etapas e ordens que já a usam, mas não é oferecida em novos vínculos)',
+
+	select: () => `c.CODIGO codigo, c.NOME nome, c.TIPO tipo, ${caseDe('c.TIPO', TIPOS)} tipo_texto,
+		c.CALENDARIO calendario, TRIM(h.Descricao) nome_calendario, TIME_FORMAT(c.TEMPO_CELULA, '%H:%i') tempo_celula,
+		c.TIPO_TEMPO tipo_tempo, ${caseDe('c.TIPO_TEMPO', TIPOS_TEMPO)} tipo_tempo_texto, IF(c.INFORMAR_PERDA = 'N', 'N', 'S') informar_perda,
+		c.DISPOSITIVO dispositivo, c.DISPOSITIVO_TIPO dispositivo_tipo, c.DISPOSITIVO_ENDERECO dispositivo_endereco,
+		c.DISPOSITIVO_PORTA dispositivo_porta, ${QTD_MAQUINAS()} qtd_maquinas, ${QTD_ETAPAS()} qtd_etapas, ${ativoSql('c', 'celulas_trab')} ativo`,
+	joins: () => `LEFT JOIN ${PRODUCAO}.horario h ON h.CODIGO = c.CALENDARIO`,
+	busca: { textos: ['c.NOME'], codigos: ['c.CODIGO'] },
+	filtros: {
+		ativo: filtroAtivo('c', 'celulas_trab'),
+		tipo: (v) => (TIPOS[v] ? ['c.TIPO = :tipo', { tipo: v }] : null),
+		calendario: (v) => (/^\d+$/.test(v) ? ['c.CALENDARIO = :calendario', { calendario: Number(v) }] : null),
+	},
+	ordenacoes: {
+		ativo: 'ativo',
+		codigo: 'c.CODIGO', nome: 'c.NOME', tipo: 'c.TIPO', nome_calendario: 'h.Descricao', tempo_celula: 'c.TEMPO_CELULA',
+		qtd_maquinas: 'qtd_maquinas', qtd_etapas: 'qtd_etapas',
+	},
+	ordemPadrao: 'nome',
+
+	campos: () => ({
+		codigo: { rotulo: 'Código', grupo: 'Identificação', tipo: 'numero', sql: 'c.CODIGO' },
+		get ativo() { return { rotulo: 'Ativo', grupo: 'Identificação', tipo: 'sn', sql: ativoSql('c', 'celulas_trab') }; },
+		nome: { rotulo: 'Nome', grupo: 'Identificação', tipo: 'texto', sql: 'c.NOME' },
+		tipo: { rotulo: 'Tipo', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'c.TIPO' },
+		calendario: { rotulo: 'Calendário', grupo: 'Tempo', tipo: 'lista', sql: 'c.CALENDARIO', semValor: '(COALESCE(c.CALENDARIO, 0) = 0)' },
+		tempo_minutos: { rotulo: 'Tempo da célula (minutos)', grupo: 'Tempo', tipo: 'numero', sql: MINUTOS },
+		tipo_tempo: { rotulo: 'Contagem do tempo', grupo: 'Tempo', tipo: 'lista', valorTexto: true, sql: 'c.TIPO_TEMPO' },
+		informar_perda: { rotulo: 'Informa perda no apontamento', grupo: 'Apontamento', tipo: 'sn', sql: "IF(c.INFORMAR_PERDA = 'N', 'N', 'S')" },
+		dispositivo: { rotulo: 'Dispositivo conectado', grupo: 'Dispositivo', tipo: 'sn', sql: "IF(c.DISPOSITIVO = 'S', 'S', 'N')" },
+		dispositivo_tipo: { rotulo: 'Tipo de conexão', grupo: 'Dispositivo', tipo: 'lista', valorTexto: true, sql: 'c.DISPOSITIVO_TIPO' },
+		dispositivo_endereco: { rotulo: 'Endereço do dispositivo', grupo: 'Dispositivo', tipo: 'texto', sql: 'c.DISPOSITIVO_ENDERECO' },
+		get qtd_maquinas() { return { rotulo: 'Quantidade de máquinas', grupo: 'Uso', tipo: 'numero', sql: QTD_MAQUINAS() }; },
+		get qtd_etapas() { return { rotulo: 'Etapas de roteiro que usam', grupo: 'Uso', tipo: 'numero', sql: QTD_ETAPAS() }; },
+	}),
+	colunas: () => ({
+		codigo: { rotulo: 'Cód.', tipo: 'numero', padrao: true, dado: 'codigo', ordem: 'codigo' },
+		nome: { rotulo: 'Célula', grupo: 'Identificação', tipo: 'titulo', fixa: true, padrao: true, dado: 'nome', ordem: 'nome' },
+		tipo: { rotulo: 'Tipo', grupo: 'Identificação', tipo: 'texto', padrao: true, dado: 'tipo_texto', ordem: 'tipo' },
+		calendario: { rotulo: 'Calendário', grupo: 'Tempo', tipo: 'texto', dado: 'nome_calendario', ordem: 'nome_calendario' },
+		tempo_celula: { rotulo: 'Tempo (HH:MM)', grupo: 'Tempo', tipo: 'texto', padrao: true, dado: 'tempo_celula', ordem: 'tempo_celula' },
+		tipo_tempo: { rotulo: 'Contagem do tempo', grupo: 'Tempo', tipo: 'texto', dado: 'tipo_tempo_texto', ordem: false },
+		informar_perda: { rotulo: 'Informa perda', grupo: 'Apontamento', tipo: 'sn', padrao: true, dado: 'informar_perda', ordem: false },
+		dispositivo: { rotulo: 'Dispositivo', grupo: 'Dispositivo', tipo: 'sn', dado: 'dispositivo', ordem: false },
+		dispositivo_endereco: { rotulo: 'Endereço do dispositivo', grupo: 'Dispositivo', tipo: 'texto', sql: "NULLIF(CONCAT_WS(':', NULLIF(TRIM(c.DISPOSITIVO_ENDERECO), ''), IF(c.DISPOSITIVO_TIPO = 'IP', NULLIF(TRIM(c.DISPOSITIVO_PORTA), ''), NULL)), '')" },
+		qtd_maquinas: { rotulo: 'Máquinas', grupo: 'Uso', tipo: 'numero', padrao: true, dado: 'qtd_maquinas', ordem: 'qtd_maquinas' },
+		qtd_etapas: { rotulo: 'Etapas de roteiro', grupo: 'Uso', tipo: 'numero', padrao: true, dado: 'qtd_etapas', ordem: 'qtd_etapas' },
+		ativo: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'situacao', padrao: true, dado: 'ativo', ordem: 'ativo' },
+	}),
+	atalhos: [
+		{ nome: 'Células externas (terceirizadas)', definicao: { op: 'E', itens: [{ campo: 'tipo', operador: 'em', valor: ['E'] }] } },
+		{ nome: 'Sem máquinas', definicao: { op: 'E', itens: [{ campo: 'qtd_maquinas', operador: 'igual', valor: 0 }] } },
+		{ nome: 'Com dispositivo conectado', definicao: { op: 'E', itens: [{ campo: 'dispositivo', operador: 'sim' }] } },
+	],
+	opcoes: async (ctx) => ({ calendarios: await calendarios(ctx) }),
+	opcoesFiltro: async (ctx) => ({ tipo: opcoesDe(TIPOS), tipo_tempo: opcoesDe(TIPOS_TEMPO), dispositivo_tipo: opcoesDe(DISPOSITIVOS), calendario: await calendarios(ctx) }),
+
+	async montar(body, { v }) {
+		const dados = {
+			NOME: v.texto('nome', 'o nome', { max: 100, obrigatorio: true }),
+			TIPO: v.opcao('tipo', 'o tipo (interna ou externa)', TIPOS, { padrao: 'I' }),
+			CALENDARIO: await v.vinculo('calendario', 'o calendário', `SELECT CODIGO FROM ${PRODUCAO}.horario WHERE CODIGO = :codigo`, { obrigatorio: true }),
+			TIPO_TEMPO: v.opcao('tipo_tempo', 'a contagem do tempo', TIPOS_TEMPO, { padrao: 'CONTINUO' }),
+			INFORMAR_PERDA: v.sn('informar_perda', 'S'),
+			DISPOSITIVO: v.sn('dispositivo', 'N'),
+			DISPOSITIVO_TIPO: v.opcao('dispositivo_tipo', 'o tipo de conexão do dispositivo', DISPOSITIVOS, { obrigatorio: false, padrao: 'IP' }),
+			DISPOSITIVO_ENDERECO: v.texto('dispositivo_endereco', 'o endereço do dispositivo', { max: 50 }),
+			DISPOSITIVO_PORTA: v.texto('dispositivo_porta', 'a porta do dispositivo', { max: 5 }),
+		};
+		// Tempo da célula: HH:MM (como o desktop, minutos até 59; vazio = 00:00)
+		const tempo = String(body.tempo_celula || '').trim();
+		if (!tempo) dados.TEMPO_CELULA = '00:00:00';
+		else if (/^\d{1,3}:[0-5]\d$/.test(tempo) && Number(tempo.split(':')[0]) <= 838) dados.TEMPO_CELULA = `${tempo.padStart(5, '0')}:00`;
+		else v.problema('Informe o tempo da célula no formato HH:MM (minutos de 00 a 59)');
+		if (dados.DISPOSITIVO === 'S' && !dados.DISPOSITIVO_ENDERECO) v.problema('Informe o endereço do dispositivo conectado');
+		if (dados.DISPOSITIVO_TIPO === 'IP' && dados.DISPOSITIVO_PORTA && !/^\d{1,5}$/.test(dados.DISPOSITIVO_PORTA)) v.problema('A porta do dispositivo deve ter só números');
+		if (dados.DISPOSITIVO_TIPO === 'SERIAL') dados.DISPOSITIVO_PORTA = '';
+		return { dados };
+	},
+	unico: { coluna: 'NOME', mensagem: 'Já existe uma célula de trabalho com este nome' },
+
+	usos: () => [
+		{ nome: 'etapa(s) de roteiro', sql: contar(`${PRODUCAO}.itemoperacao`, "CEL_TER = 'C' AND COD_CELULA_TER = :codigo") },
+		{ nome: 'operação(ões) de ordem de produção', sql: contar(`${PRODUCAO}.operacao_producao`, 'COD_CELULA_TER = :codigo') },
+		{ nome: 'máquina(s)', sql: contar(`${PRODUCAO}.maquinas`, 'CELULA_TRAB = :codigo') },
+		{ nome: 'colaborador(es)', sql: contar(`${PUBLICO}.cad_vend`, 'CELULA_TRABALHO = :codigo') },
+	],
+	rotulos: {
+		ativo: 'Situação',
+		nome: 'Nome', tipo: 'Tipo', calendario: 'Calendário', tempo_celula: 'Tempo da célula', tipo_tempo: 'Contagem do tempo',
+		informar_perda: 'Informa perda no apontamento', dispositivo: 'Dispositivo conectado', dispositivo_tipo: 'Tipo de conexão',
+		dispositivo_endereco: 'Endereço do dispositivo', dispositivo_porta: 'Porta do dispositivo',
+	},
+	ignorarNoLog: ['qtd_maquinas', 'qtd_etapas'],
+	paraLog: (r) => ({
+		ativo: r.ativo === 'N' ? 'Inativo' : 'Ativo',
+		nome: r.nome, tipo: TIPOS[r.tipo] || r.tipo, calendario: comNome(r.calendario, r.nome_calendario), tempo_celula: r.tempo_celula,
+		tipo_tempo: TIPOS_TEMPO[r.tipo_tempo] || r.tipo_tempo, informar_perda: simNao(r.informar_perda), dispositivo: simNao(r.dispositivo),
+		dispositivo_tipo: r.dispositivo === 'S' ? DISPOSITIVOS[r.dispositivo_tipo] || r.dispositivo_tipo : '',
+		dispositivo_endereco: r.dispositivo_endereco, dispositivo_porta: r.dispositivo_porta,
+	}),
+	descricao: (r) => r.nome,
+};

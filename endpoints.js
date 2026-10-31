@@ -150,8 +150,17 @@ module.exports = function (app) {
     app.use('/itemoperacao', require('./routes/ppcp/itemoperacao.js'));
     app.use('/ordens_producao', require('./routes/ppcp/ordens_producao.js'));
     app.use('/motivo_perda', require('./routes/ppcp/motivo_perda.js'));
+    // PPCP > Cadastros auxiliares (controllers/ppcp/cadastros)
+    app.use('/celula_trabalho', require('./routes/ppcp/cadastro_auxiliar.js')('celulas'));
+    app.use('/maquina', require('./routes/ppcp/cadastro_auxiliar.js')('maquinas'));
+    app.use('/recurso', require('./routes/ppcp/cadastro_auxiliar.js')('recursos'));
+    app.use('/ferramenta', require('./routes/ppcp/cadastro_auxiliar.js')('ferramentas'));
+    app.use('/conjunto', require('./routes/ppcp/cadastro_auxiliar.js')('conjuntos'));
+    app.use('/operador', require('./routes/ppcp/cadastro_auxiliar.js')('operadores'));
     app.use('/movinterno', require('./routes/ppcp/movinterno.js'));
     app.use('/apontamento', require('./routes/ppcp/apontamento.js'));
+    app.use('/analise_ppcp', require('./routes/ppcp/analise_ppcp.js'));
+    app.use('/analise_ordens_producao', require('./routes/ppcp/analise_ordens_producao.js'));
 
     // enderecamento
     app.use('/enderecamento', require('./routes/enderecamento/enderecamento'));
