@@ -13,6 +13,11 @@ router.get('/filtros', verificarjwt, (req, res) => {
 	cliente.filtros(req, res);
 });
 
+/* Cadastro completo: regras dos parâmetros, opções das listas e aviso de endereço repetido (antes de /:id) */
+const cadastro = require("../../controllers/geral/cliente_cadastro");
+router.get('/parametros', verificarjwt, (req, res) => cadastro.parametros(req, res));
+router.get('/endereco_repetido', verificarjwt, (req, res) => cadastro.enderecoRepetido(req, res));
+
 /* Relatório de clientes (botão Imprimir do desktop; antes de /:id) */
 const relatorio = require("../../controllers/geral/cliente_relatorio");
 router.get('/relatorio/opcoes', verificarjwt, (req, res) => relatorio.opcoes(req, res));

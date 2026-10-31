@@ -131,14 +131,9 @@ async function Contato(cliente) {
 			
 			if(contato)
 			{
-				if (
-					contato.nome != contato_forn.nome ||
-					contato.telefone != contato_forn.telefone ||
-					contato.email != contato_forn.email ||
-					contato.celular != contato_forn.celular ||
-					contato.setor != contato_forn.setor ||
-					contato.observacoes != contato_forn.observacoes
-				)
+				// Grava só o que mudou (inclui ramal, fax, nascimento, comprador, receber catálogo e ativo)
+				const campos = ['nome', 'telefone', 'email', 'celular', 'setor', 'observacoes', 'ramal', 'fax', 'data_nasc', 'comprador', 'receber_catalogo', 'ativo']
+				if (campos.some((c) => contato_forn[c] !== undefined && String(contato[c] ?? '') !== String(contato_forn[c] ?? '')))
 					await contato.update(contato_forn)
 			}
 			else {

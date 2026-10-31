@@ -129,6 +129,7 @@ module.exports = function (app) {
     app.use('/nfe', require('./routes/vendas/nfe'));
     app.use('/microrregiao', require('./routes/vendas/vend_microrregiao'));
     app.use('/parametros', require('./routes/parametro/parametros'));
+    app.use('/parametros_clientes', require('./routes/parametro/parametros_clientes'));
     app.use('/tipo_os', require('./routes/vendas/tipo_os'));
     app.use('/prod_clie', require('./routes/vendas/prod_clie'));
     app.use('/prod_notas', require('./routes/vendas/prod_notas'));

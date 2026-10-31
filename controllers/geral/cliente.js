@@ -13,11 +13,13 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosCliente = require('./cliente_filtros');
+const cadastro = require('./cliente_cadastro');
+const parametrosCliente = require('../../utils/parametros_cliente');
 
 // Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 001 - Cadastro
 const P = {
 	novo: '001.02', alterar: '001.03', excluir: '001.04', contatos: '001.06', vendedor: '001.14', documento: '001.15',
-	outrosVendedores: '001.18', detalhesOutros: '001.22', redeGrupo: '001.35',
+	outrosVendedores: '001.18', detalhesOutros: '001.22', redeGrupo: '001.35', limiteCredito: '001.21',
 };
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 001 - Cadastro';
 
@@ -27,7 +29,8 @@ const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', '
 const PRINCIPAL = bancoEmpresa.banco('principal');
 const FINANCEIRO = bancoEmpresa.banco('financeiro');
 // Onde o cliente é usado (sem chave estrangeira); conferido antes de excluir.
-// Contatos e sub-regiões não contam: saem junto com o cliente.
+// Os vínculos do próprio cadastro não contam e saem junto com o cliente: contatos, sub-regiões,
+// atividades, tabelas de preço, formas de pagamento e tipos de recebimento.
 const USOS = () => [
 	{ nome: 'notas fiscais', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.cad_nf WHERE CLI_FOR = 'C' AND CODIGO_CLI_FOR = :codigo` },
 	{ nome: 'orçamentos e pedidos', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.cad_orca WHERE CLIENTE = :codigo` },
@@ -48,8 +51,7 @@ const USOS = () => [
 	{ nome: 'veículos', sql: 'SELECT COUNT(*) qtd FROM cad_veic WHERE CLIENTE = :codigo' },
 	{ nome: 'produtos do cliente', sql: 'SELECT COUNT(*) qtd FROM prod_clie WHERE CLIENTE = :codigo' },
 	{ nome: 'colaboradores vinculados', sql: 'SELECT COUNT(*) qtd FROM cad_vend WHERE CLIENTE_ID = :codigo' },
-	{ nome: 'atividades', sql: 'SELECT COUNT(*) qtd FROM cli_ativ WHERE CLIENTE = :codigo' },
-	{ nome: 'tabelas de preço e descontos', sql: 'SELECT (SELECT COUNT(*) FROM tabprecos_cliente WHERE CLIENTE = :codigo) + (SELECT COUNT(*) FROM desc_prod WHERE CLIENTE = :codigo) qtd' },
+	{ nome: 'descontos de produtos', sql: 'SELECT COUNT(*) qtd FROM desc_prod WHERE CLIENTE = :codigo' },
 	{ nome: 'integração Mercos', sql: 'SELECT (SELECT COUNT(*) FROM cliente_mercos_filial WHERE CLIENTE_ID = :codigo) + (SELECT COUNT(*) FROM cliente_mercos_ids WHERE CLIENTE_ID = :codigo) qtd' },
 ];
 
@@ -62,9 +64,10 @@ const LOG = {
 		telefone: 'Telefone comercial', telefone_res: 'Telefone residencial', celular: 'Celular', email: 'E-mail', email_fiscal: 'E-mail fiscal (NF-e)', site: 'Site',
 		cep: 'CEP', endereco: 'Endereço', numero: 'Número', complemento: 'Complemento', bairro: 'Bairro', cidade: 'Cidade', estado: 'UF', codigo_ibge: 'Código IBGE', pais: 'País',
 		vendedor_id: 'Vendedor', rede_grupo_id: 'Rede/grupo', subregioes: 'Sub-regiões', contatos: 'Contatos',
+		...cadastro.ROTULOS,
 	},
 };
-const CAMPOS_LOG = Object.keys(LOG.rotulos).filter((c) => !['subregioes', 'contatos'].includes(c));
+const CAMPOS_LOG = Object.keys(LOG.rotulos).filter((c) => !['subregioes', 'contatos'].includes(c) && !cadastro.ROTULOS[c]);
 const CAMPOS_TEXTO = { nome: 100, apelido: 100, rg: 20, telefone: 15, telefone_res: 15, celular: 15, site: 50, cep: 9, endereco: 100, numero: 10, complemento: 100, bairro: 50, cidade: 50, codigo_ibge: 7, pais: 50 };
 
 function semPermissao(res, acao, funcao) {
@@ -133,12 +136,13 @@ async function paraLog(cliente) {
 	dados.vendedor_id = n.vend ? `${n.vend.apelido || n.vend.nome} (${helper.verificarDecodificarPk(c.vendedor_id)})` : '';
 	dados.rede_grupo_id = n.rede ? `${n.rede.nome} (${c.rede_grupo_id})` : '';
 	dados.subregioes = n.subregioes.map((s) => s.nome).join(', ');
-	dados.contatos = n.contatos.map((ct) => [ct.nome, ct.telefone || ct.celular, ct.email].filter(Boolean).join(' · ')).sort().join('; ');
+	dados.contatos = n.contatos.map((ct) => [ct.nome, ct.setor, ct.telefone || ct.celular, ct.ramal ? `ramal ${ct.ramal}` : '', ct.fax ? `fax ${ct.fax}` : '', ct.email, String(ct.data_nasc || '').slice(0, 10) > '1900-01-01' ? `nasc. ${String(ct.data_nasc).slice(0, 10).split('-').reverse().join('/')}` : '', ct.comprador === 'S' ? 'comprador' : '', ct.receber_catalogo === 'S' ? 'recebe catálogo' : '', ct.ativo === 'N' ? 'inativo' : ''].filter(Boolean).join(' · ')).sort().join('; ');
+	Object.assign(dados, cadastro.paraLog(c, await cadastro.listasDoCliente(Number(helper.verificarDecodificarPk(c.codigo)))));
 	return dados;
 }
 
 // Valida o corpo; "atual" é o cliente gravado (alteração). Devolve os dados e os problemas
-async function montarDados(body, atual) {
+async function montarDados(body, atual, regras) {
 	const criando = !atual;
 	const dados = { ...body };
 	const problemas = [];
@@ -173,7 +177,8 @@ async function montarDados(body, atual) {
 			const where = [Sequelize.where(docSemMascara, doc)];
 			if (atual) where.push({ codigo: { [Op.ne]: Number(helper.verificarDecodificarPk(atual.codigo)) } });
 			const repetido = await Cliente.findOne({ where: { [Op.and]: where }, attributes: ['codigo', 'nome'], raw: true });
-			if (repetido) problemas.push(`Já existe o cliente ${repetido.codigo} (${repetido.nome}) com este CPF/CNPJ`);
+			// Parâmetro da empresa "Permitir CPF/CNPJ repetido" (o formulário já avisa qual cliente tem o documento)
+			if (repetido && !regras.permitir_doc_repetido) problemas.push(`Já existe o cliente ${repetido.codigo} (${repetido.nome}) com este CPF/CNPJ`);
 		}
 	} else if (criando) {
 		problemas.push(tipo === 'F' ? 'Informe o CPF' : 'Informe o CNPJ');
@@ -201,9 +206,26 @@ async function montarDados(body, atual) {
 	if (Array.isArray(body.contatos)) {
 		body.contatos.forEach((ct, i) => {
 			if (!String(ct.nome || '').trim()) problemas.push(`Informe o nome do contato ${i + 1}`);
+			const nasc = String(ct.data_nasc || '').slice(0, 10);
+			if (nasc && !/^\d{4}-\d{2}-\d{2}$/.test(nasc)) problemas.push(`Data de nascimento do contato ${i + 1} inválida`);
+			ct.data_nasc = nasc || '1899-12-30';
+			['comprador', 'receber_catalogo'].forEach((c) => { ct[c] = String(ct[c] || '').toUpperCase() === 'S' ? 'S' : 'N'; });
+			ct.ativo = String(ct.ativo || 'S').toUpperCase() === 'N' ? 'N' : 'S';
 		});
 	}
-	return { dados, problemas };
+
+	// Cadastro completo: fiscal, endereços de entrega e cobrança, crédito e listas vinculadas
+	await cadastro.validarCampos(body, dados, problemas);
+	const listas = await cadastro.validarListas(body, dados, problemas);
+
+	// Obrigatórios pelos parâmetros, como o desktop: no cadastro novo e quando o formulário inteiro é gravado
+	// (alterações parciais, como o vínculo com a empresa, não exigem completar o cadastro antigo)
+	if (!atual || body.nome !== undefined) {
+		const final = { ...(atual || {}), ...dados, tipo };
+		const tabelas = listas.tabelas || (atual ? await publico.query('SELECT COD_TABELA tabela FROM tabprecos_cliente WHERE CLIENTE = :c', { replacements: { c: Number(helper.verificarDecodificarPk(atual.codigo)) }, type: QueryTypes.SELECT }) : []);
+		cadastro.conferirObrigatorios(regras, final, tabelas, problemas);
+	}
+	return { dados, problemas, listas };
 }
 
 // Permissões especiais: só quando o valor realmente muda
@@ -214,6 +236,9 @@ async function conferirPermissoesEspeciais(req, res, dados, atual) {
 	}
 	if (mudou('vendedor_id', atual ? Number(helper.verificarDecodificarPk(atual.vendedor_id)) || 0 : 0) && !await pode(P.vendedor, req)) {
 		return semPermissao(res, 'alterar o vendedor de clientes', 'Alterar vendedor (001.14)');
+	}
+	if (atual && dados.limite_credito !== undefined && Number(dados.limite_credito) !== Number(atual.limite_credito || 0) && !await pode(P.limiteCredito, req)) {
+		return semPermissao(res, 'alterar o limite de crédito de clientes', 'Alterar limite de crédito (001.21)');
 	}
 	if (mudou('rede_grupo_id', atual ? atual.rede_grupo_id || 0 : 0) && !await pode(P.redeGrupo, req)) {
 		return semPermissao(res, 'alterar a rede/grupo de clientes', 'Alterar/Atualizar Redes/Grupos (001.35)');
@@ -280,6 +305,14 @@ module.exports.read = async function (req, res) {
 		if(cliente.vendedor != null)
 			cliente.vendedor.codigo = helper.verificarCodificarPk(cliente.vendedor.codigo)
 		cliente.subregioes_dados = (await nomes(cliente)).subregioes
+		const codigoCliente = Number(helper.verificarDecodificarPk(cliente.codigo))
+		cliente.listas = await cadastro.listasDoCliente(codigoCliente)
+		cliente.data_nasc = /^\d{4}-\d{2}-\d{2}/.test(String(cliente.data_nasc || '')) && String(cliente.data_nasc).slice(0, 10) > '1900-01-01' ? String(cliente.data_nasc).slice(0, 10) : ''
+		// Cadastro antigo com o tipo de recebimento só no campo TIPO_REC: sugerido como padrão (gravado no campo novo ao salvar)
+		if (!cliente.listas.tipos.length && !Number(cliente.tipo_recebimento_id)) {
+			const [antigo] = await publico.query(`SELECT c.TIPO_REC codigo, (SELECT TRIM(r.NOME) FROM ${FINANCEIRO}.tip_rece r WHERE r.CODIGO = c.TIPO_REC LIMIT 1) descricao FROM cad_clie c WHERE c.CODIGO = :c AND c.TIPO_REC > 0`, { replacements: { c: codigoCliente }, type: QueryTypes.SELECT })
+			if (antigo) cliente.tipo_recebimento_sugerido = antigo
+		}
 		res.json(cliente)
 	}catch(erro){
 		console.log(erro)
@@ -400,8 +433,14 @@ module.exports.create = async function (req, res) {
 		// Vendedor sem a 001.14 cadastra o cliente na própria carteira
 		const vendedor = String(req.tipo || '').trim().toUpperCase() === 'V'
 		if (vendedor && req.supervisor !== 'S' && !await helper.verificarPermissao(P.vendedor, req.userId)) body.vendedor_id = req.userId
+		// Valores iniciais dos parâmetros: vendedor que cadastra, consumidor final e limite de crédito padrão
+		const regras = await parametrosCliente.regras()
+		if (vendedor && regras.vincular_vendedor && !Number(body.vendedor_id)) body.vendedor_id = req.userId
+		if (body.consumidor_final === undefined) body.consumidor_final = regras.consumidor_final_padrao ? 'S' : 'N'
+		if (!body.pais) body.pais = '1058'
+		if (body.limite_credito === undefined && regras.limite_credito_padrao) body.limite_credito = regras.limite_credito_padrao
 
-		const { dados, problemas } = await montarDados(body, null)
+		const { dados, problemas, listas } = await montarDados(body, null, regras)
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') })
 		const negado = await conferirPermissoesEspeciais(req, res, dados, null)
 		if (negado) return negado
@@ -415,6 +454,7 @@ module.exports.create = async function (req, res) {
 		if (!Array.isArray(dados.subregioes)) dados.subregioes = []
 		if (!Array.isArray(dados.contatos)) dados.contatos = []
 		const cliente = await ClienteService.create(dados)
+		await cadastro.gravarListas(cliente.codigo, listas)
 		await auditoria.registrar(req, { ...LOG, registroId: cliente.codigo, acao: 'I', depois: await paraLog(cliente), descricao: cliente.apelido || cliente.nome })
 		res.json(cliente)
 	}catch(erro){
@@ -433,7 +473,8 @@ module.exports.update = async function (req, res) {
 			return semPermissao(res, 'alterar clientes de outros vendedores', 'Ver clientes de outros vendedores (001.18)')
 		}
 
-		const { dados, problemas } = await montarDados(req.body || {}, atual)
+		const regras = await parametrosCliente.regras()
+		const { dados, problemas, listas } = await montarDados(req.body || {}, atual, regras)
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') })
 		const negado = await conferirPermissoesEspeciais(req, res, dados, atual)
 		if (negado) return negado
@@ -441,9 +482,14 @@ module.exports.update = async function (req, res) {
 		const antes = await paraLog(atual)
 		dados.codigo = codigo
 		let cliente = await ClienteService.update(dados)
+		await cadastro.gravarListas(codigo, listas)
 		// Troca de vendedor entra no mesmo histórico que o desktop grava
 		const depois = await Cliente.findOne({ where: { codigo }, raw: true })
 		await require('./cliente_acoes').registrarTrocaVendedor(req, codigo, atual.vendedor_id, depois && depois.vendedor_id).catch((e) => console.error('Histórico de vendedor:', e.message))
+		// Parâmetro "alteração dinâmica de vendedor": o usuário confirmou trocar também os clientes da mesma rede/grupo
+		if (req.body.alterar_vendedor_rede === true && regras.alteracao_dinamica_vendedor && depois && String(depois.vendedor_id) !== String(atual.vendedor_id)) {
+			cliente.clientes_rede_alterados = await cadastro.trocarVendedorDaRede(req, codigo, depois.rede_grupo_id, Number(depois.vendedor_id) || 0)
+		}
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes, depois: await paraLog(await Cliente.findOne({ where: { codigo }, raw: true })), descricao: atual.apelido || atual.nome })
 		cliente.codigo = helper.verificarCodificarPk(cliente.codigo)
 		cliente.vendedor_id = helper.verificarCodificarPk(cliente.vendedor_id)
@@ -486,6 +532,12 @@ module.exports.delete = async function (req, res) {
 		await publico.transaction(async (transaction) => {
 			await ClienteContato.destroy({ where: { cliente_id: { [Op.in]: codigos } }, transaction })
 			await ClienteSubregiao.destroy({ where: { cliente_id: { [Op.in]: codigos } }, transaction })
+			for (const sql of [
+				'DELETE FROM cli_ativ WHERE CLIENTE IN (:codigos)',
+				'DELETE FROM tabprecos_cliente WHERE CLIENTE IN (:codigos)',
+				'DELETE FROM cliente_formas_pagamento WHERE CLIENTE_ID IN (:codigos)',
+				'DELETE FROM cliente_tipos_recebimento WHERE CLIENTE_ID IN (:codigos)',
+			]) await publico.query(sql, { replacements: { codigos }, transaction })
 			await Cliente.destroy({ where: { codigo: { [Op.in]: codigos } }, transaction })
 		})
 		for (const l of logs) await auditoria.registrar(req, { ...LOG, registroId: l.codigo, acao: 'E', antes: l.antes, descricao: l.nome })

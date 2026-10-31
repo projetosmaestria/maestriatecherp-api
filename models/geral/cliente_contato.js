@@ -28,7 +28,7 @@ const ClienteContato = database.define('cli_cont', {
         field: 'NOME'
     },
     data_nasc: {
-        type: Sequelize.DATEONLY,
+        type: Sequelize.STRING(10), // 1899-12-30 = sem data, como o desktop grava
         allowNull: false,
         defaultValue: '1899-12-30',
         field: 'DATA_NASC'
@@ -176,6 +176,11 @@ const ClienteContato = database.define('cli_cont', {
         allowNull: true,
         defaultValue: 'N',
         field: 'CNI_DESTACAR_NFE'
+    },
+    ativo: {
+        type: Sequelize.STRING(1),
+        allowNull: true,
+        field: 'ATIVO'
     },
     identificador: {
         type: Sequelize.STRING,

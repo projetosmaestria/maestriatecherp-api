@@ -19,6 +19,15 @@ const ATIVIDADES = {
 	D: 'Distribuidora', I: 'Indústria', R: 'Revendedora', P: 'Prestadora de serviços', O: 'O.N.G.',
 	M: 'Órgão público municipal', E: 'Órgão público estadual', F: 'Órgão público federal', U: 'Outro',
 };
+const ATAC_VAREJO = { A: 'Atacado', V: 'Varejo' };
+const REGIMES = { S: 'Simples Nacional', SE: 'Simples Nacional (excesso de sublimite)', N: 'Normal' };
+const FRETES = { C: 'Por conta do emitente (CIF)', F: 'Por conta do destinatário (FOB)', T: 'Por conta de terceiros', R: 'Próprio remetente', D: 'Próprio destinatário', S: 'Sem frete' };
+// Listas vinculadas ao cliente: "é um destes" quando o cliente tem ao menos um dos códigos
+const vinculo = (tabela, colCliente, colValor) => ({
+	sql: `(SELECT MIN(x.${colValor}) FROM ${tabela} x WHERE x.${colCliente} = cad_clie.CODIGO)`,
+	emLista: (valores) => `EXISTS (SELECT 1 FROM ${tabela} x WHERE x.${colCliente} = cad_clie.CODIGO AND x.${colValor} IN (${valores}))`,
+	semValor: `NOT EXISTS (SELECT 1 FROM ${tabela} x WHERE x.${colCliente} = cad_clie.CODIGO)`,
+});
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
 
 const casos = (coluna, mapa) => `CASE ${coluna} ${Object.entries(mapa).map(([v, t]) => `WHEN '${v}' THEN '${t}'`).join(' ')} ELSE NULL END`;
@@ -47,6 +56,10 @@ function campos() {
 		bloqueado: { rotulo: 'Bloqueado', grupo: 'Identificação', tipo: 'sn', sql: "IF(cad_clie.BLOQUEADO = 'S', 'S', 'N')" },
 		contrib: { rotulo: 'Contribuinte de ICMS', grupo: 'Identificação', tipo: 'sn', sql: 'cad_clie.CONTRIB' },
 		consumidor_final: { rotulo: 'Consumidor final', grupo: 'Identificação', tipo: 'sn', sql: "IF(cad_clie.CONSUMIDOR_FINAL = 'S', 'S', 'N')" },
+		atac_varejo: { rotulo: 'Atacado/varejo', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'cad_clie.ATAC_VAREJO' },
+		regime_tribut: { rotulo: 'Regime tributário', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'cad_clie.REGIME_TRIBUT' },
+		cmc: { rotulo: 'Inscrição municipal', grupo: 'Identificação', tipo: 'texto', sql: 'cad_clie.CMC' },
+		atividade_cnae: { rotulo: 'Atividade/CNAE', grupo: 'Identificação', tipo: 'lista', ...vinculo('cli_ativ', 'CLIENTE', 'ATIVIDADE'), busca: { endpoint: '/atividade/', titulo: 'Selecionar atividade/CNAE' } },
 
 		// Contato e endereço
 		telefone: { rotulo: 'Telefone', grupo: 'Contato e endereço', tipo: 'texto', normalizar: 'digitos', sql: `CONCAT_WS(' ', ${digitos('cad_clie.TELEFONE_COM')}, ${digitos('cad_clie.TELEFONE_RES')})` },
@@ -57,12 +70,20 @@ function campos() {
 		estado: { rotulo: 'UF', grupo: 'Contato e endereço', tipo: 'lista', valorTexto: true, sql: 'cad_clie.ESTADO' },
 		bairro: { rotulo: 'Bairro', grupo: 'Contato e endereço', tipo: 'texto', sql: 'cad_clie.BAIRRO' },
 		cep: { rotulo: 'CEP', grupo: 'Contato e endereço', tipo: 'texto', normalizar: 'digitos', sql: "REPLACE(cad_clie.CEP, '-', '')" },
+		cidade_e: { rotulo: 'Cidade de entrega', grupo: 'Contato e endereço', tipo: 'texto', sql: 'cad_clie.CIDADE_E' },
+		estado_e: { rotulo: 'UF de entrega', grupo: 'Contato e endereço', tipo: 'lista', valorTexto: true, sql: 'cad_clie.ESTADO_E' },
+		endereco_c: { rotulo: 'Endereço de cobrança', grupo: 'Contato e endereço', tipo: 'texto', sql: 'cad_clie.ENDERECO_C' },
 
 		// Comercial (o desktop grava 0 para "sem vínculo")
 		vendedor: { rotulo: 'Vendedor', grupo: 'Comercial', tipo: 'lista', sql: 'cad_clie.VENDEDOR', semValor: '(cad_clie.VENDEDOR = 0)' },
 		rede_grupo: { rotulo: 'Rede/grupo', grupo: 'Comercial', tipo: 'lista', sql: 'cad_clie.REDE_GRUPO', semValor: '(cad_clie.REDE_GRUPO = 0)' },
 		transportadora: { rotulo: 'Transportadora', grupo: 'Comercial', tipo: 'lista', sql: 'cad_clie.TRANSPORTADORA', semValor: '(cad_clie.TRANSPORTADORA = 0)', busca: { endpoint: '/fornecedor/', titulo: 'Selecionar transportadora' } },
 		forma_pagamento: { rotulo: 'Forma de pagamento padrão', grupo: 'Comercial', tipo: 'lista', sql: 'cad_clie.FORMA_PAGAMENTO_PADRAO_ID', semValor: '(COALESCE(cad_clie.FORMA_PAGAMENTO_PADRAO_ID, 0) = 0)' },
+		formas_aceitas: { rotulo: 'Formas de pagamento aceitas', grupo: 'Comercial', tipo: 'lista', ...vinculo('cliente_formas_pagamento', 'CLIENTE_ID', 'FORMA_PAGAMENTO_ID') },
+		tipos_recebimento: { rotulo: 'Tipos de recebimento aceitos', grupo: 'Comercial', tipo: 'lista', ...vinculo('cliente_tipos_recebimento', 'CLIENTE_ID', 'TIPO_RECEBIMENTO_ID') },
+		tabelas_preco: { rotulo: 'Tabelas de preço', grupo: 'Comercial', tipo: 'lista', ...vinculo('tabprecos_cliente', 'CLIENTE', 'COD_TABELA') },
+		frete: { rotulo: 'Modalidade do frete', grupo: 'Comercial', tipo: 'lista', valorTexto: true, sql: 'cad_clie.FRETE', semValor: "(COALESCE(cad_clie.FRETE, '') = '')" },
+		dia_venc_padrao: { rotulo: 'Dia de vencimento', grupo: 'Comercial', tipo: 'numero', sql: 'cad_clie.DIA_VENC_PADRAO' },
 		midia: { rotulo: 'Mídia (CRM)', grupo: 'Comercial', tipo: 'lista', sql: 'cad_clie.MIDIA_CRM_ID', semValor: '(COALESCE(cad_clie.MIDIA_CRM_ID, 0) = 0)' },
 		campanha: { rotulo: 'Campanha (CRM)', grupo: 'Comercial', tipo: 'lista', sql: 'cad_clie.CAMPANHA_CRM_ID', semValor: '(COALESCE(cad_clie.CAMPANHA_CRM_ID, 0) = 0)' },
 		evento: { rotulo: 'Evento (CRM)', grupo: 'Comercial', tipo: 'lista', sql: 'cad_clie.EVENTO_CRM_ID', semValor: '(COALESCE(cad_clie.EVENTO_CRM_ID, 0) = 0)' },
@@ -73,6 +94,8 @@ function campos() {
 		valor_ult_compra: { rotulo: 'Valor da última compra', grupo: 'Compras e financeiro', tipo: 'numero', unidade: 'R$', sql: 'cad_clie.VALOR_ULT_COMPRA' },
 		a_receber: { rotulo: 'A receber em aberto', grupo: 'Compras e financeiro', tipo: 'numero', unidade: 'R$', get sql() { return A_RECEBER(); } },
 		vencido: { rotulo: 'Vencido em aberto', grupo: 'Compras e financeiro', tipo: 'numero', unidade: 'R$', get sql() { return VENCIDO(); } },
+		limite_credito: { rotulo: 'Limite de crédito', grupo: 'Compras e financeiro', tipo: 'numero', unidade: 'R$', sql: 'cad_clie.LIMITE_CREDITO' },
+		dias_bloqueio: { rotulo: 'Dias para bloqueio financeiro', grupo: 'Compras e financeiro', tipo: 'numero', sql: 'cad_clie.DIAS_BLOQUEIO' },
 
 		// Datas e observações
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Datas e observações', tipo: 'data', sql: 'cad_clie.DATA_CADASTRO' },
@@ -99,13 +122,22 @@ function colunas() {
 		rg: { rotulo: 'IE / RG', grupo: 'Identificação', tipo: 'texto', dado: 'rg', ordem: false },
 		ativ_empr: { rotulo: 'Atividade', grupo: 'Identificação', tipo: 'texto', sql: casos('cad_clie.ATIV_EMPR', ATIVIDADES) },
 		bloqueado: { rotulo: 'Bloqueado', grupo: 'Identificação', tipo: 'sn', sql: "IF(cad_clie.BLOQUEADO = 'S', 'S', 'N')" },
+		consumidor_final: { rotulo: 'Consumidor final', grupo: 'Identificação', tipo: 'sn', sql: "IF(cad_clie.CONSUMIDOR_FINAL = 'S', 'S', 'N')" },
+		contrib: { rotulo: 'Contribuinte de ICMS', grupo: 'Identificação', tipo: 'sn', sql: "IF(cad_clie.CONTRIB = 'S', 'S', 'N')" },
+		atac_varejo: { rotulo: 'Atacado/varejo', grupo: 'Identificação', tipo: 'texto', sql: casos('cad_clie.ATAC_VAREJO', ATAC_VAREJO) },
+		regime_tribut: { rotulo: 'Regime tributário', grupo: 'Identificação', tipo: 'texto', sql: casos('cad_clie.REGIME_TRIBUT', REGIMES) },
 		celular: { rotulo: 'Celular', grupo: 'Contato e endereço', tipo: 'telefone', dado: 'celular', ordem: false },
 		email: { rotulo: 'E-mail', grupo: 'Contato e endereço', tipo: 'texto', dado: 'email', ordem: false },
 		endereco: { rotulo: 'Endereço', grupo: 'Contato e endereço', tipo: 'texto', sql: `NULLIF(CONCAT_WS(', ', ${textoSql('cad_clie.ENDERECO')}, ${textoSql('cad_clie.NUMERO')}, ${textoSql('cad_clie.COMPLEMENTO')}), '')` },
 		bairro: { rotulo: 'Bairro', grupo: 'Contato e endereço', tipo: 'texto', dado: 'bairro', ordem: false },
 		cep: { rotulo: 'CEP', grupo: 'Contato e endereço', tipo: 'texto', dado: 'cep', ordem: false },
+		cidade_e: { rotulo: 'Cidade/UF de entrega', grupo: 'Contato e endereço', tipo: 'texto', sql: `NULLIF(CONCAT_WS(' - ', ${textoSql('cad_clie.CIDADE_E')}, IF(TRIM(cad_clie.CIDADE_E) <> '', ${textoSql('cad_clie.ESTADO_E')}, NULL)), '')` },
 		transportadora: { rotulo: 'Transportadora', grupo: 'Comercial', tipo: 'texto', sql: `(SELECT COALESCE(NULLIF(TRIM(t.NOME_FANTASIA), ''), TRIM(t.RAZAO_SOCIAL)) FROM cad_forn t WHERE t.CODIGO = cad_clie.TRANSPORTADORA AND cad_clie.TRANSPORTADORA > 0)` },
 		forma_pagamento: { rotulo: 'Forma de pagamento padrão', grupo: 'Comercial', tipo: 'texto', sql: '(SELECT TRIM(fp.DESCRICAO) FROM cad_fpgt fp WHERE fp.CODIGO = cad_clie.FORMA_PAGAMENTO_PADRAO_ID AND cad_clie.FORMA_PAGAMENTO_PADRAO_ID > 0)' },
+		tabela_preco: { rotulo: 'Tabela de preço padrão', grupo: 'Comercial', tipo: 'texto', sql: "(SELECT TRIM(t.DESCRICAO) FROM tabprecos_cliente tc JOIN tab_precos t ON t.CODIGO = tc.COD_TABELA WHERE tc.CLIENTE = cad_clie.CODIGO ORDER BY tc.PADRAO = 'S' DESC, tc.CODIGO LIMIT 1)" },
+		get tipo_recebimento() { return { rotulo: 'Tipo de recebimento padrão', grupo: 'Comercial', tipo: 'texto', sql: `(SELECT TRIM(r.NOME) FROM ${FIN()}.tip_rece r WHERE r.CODIGO = cad_clie.TIPO_RECEBIMENTO_PADRAO_ID AND cad_clie.TIPO_RECEBIMENTO_PADRAO_ID > 0 LIMIT 1)` }; },
+		frete: { rotulo: 'Modalidade do frete', grupo: 'Comercial', tipo: 'texto', sql: casos('cad_clie.FRETE', FRETES) },
+		dia_venc_padrao: { rotulo: 'Dia de vencimento', grupo: 'Comercial', tipo: 'numero', sql: 'NULLIF(cad_clie.DIA_VENC_PADRAO, 0)' },
 		get midia() { return { rotulo: 'Mídia (CRM)', grupo: 'Comercial', tipo: 'texto', sql: descricaoCrm('crm_midias', 'cad_clie.MIDIA_CRM_ID') }; },
 		get campanha() { return { rotulo: 'Campanha (CRM)', grupo: 'Comercial', tipo: 'texto', sql: descricaoCrm('crm_campanhas', 'cad_clie.CAMPANHA_CRM_ID') }; },
 		primeira_compra: { rotulo: 'Primeira compra', grupo: 'Compras e financeiro', tipo: 'data', sql: dataSql('cad_clie.PRIMEIRA_COMPRA') },
@@ -113,6 +145,7 @@ function colunas() {
 		valor_ult_compra: { rotulo: 'Valor da última compra', grupo: 'Compras e financeiro', tipo: 'moeda', sql: 'NULLIF(cad_clie.VALOR_ULT_COMPRA, 0)' },
 		get a_receber() { return { rotulo: 'A receber em aberto', grupo: 'Compras e financeiro', tipo: 'moeda', sql: A_RECEBER() }; },
 		get vencido() { return { rotulo: 'Vencido em aberto', grupo: 'Compras e financeiro', tipo: 'moeda', sql: VENCIDO() }; },
+		limite_credito: { rotulo: 'Limite de crédito', grupo: 'Compras e financeiro', tipo: 'moeda', sql: 'NULLIF(cad_clie.LIMITE_CREDITO, 0)' },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas e observações', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
 		data_nasc: { rotulo: 'Nascimento / fundação', grupo: 'Datas e observações', tipo: 'data', sql: dataSql('cad_clie.DATA_NASC') },
 		observacoes: { rotulo: 'Observações', grupo: 'Datas e observações', tipo: 'texto', sql: `NULLIF(TRIM(CAST(LEFT(cad_clie.OBSERVACOES, 200) AS CHAR)), '')`, ordem: false },
@@ -143,16 +176,20 @@ async function catalogo(req, res) {
 		const pub = `${P()}_publico`;
 		const crm = (tabela) => consultar(`SELECT id valor, IF(COALESCE(ativo, 1) = 0, CONCAT(TRIM(descricao), ' (inativo)'), TRIM(descricao)) texto
 			FROM ${P()}_principal.${tabela} WHERE TRIM(descricao) <> '' ORDER BY COALESCE(ativo, 1) = 0, descricao`).catch(() => []);
-		const [vendedores, redes, formas, midias, campanhas, eventos] = await Promise.all([
+		const [vendedores, redes, formas, midias, campanhas, eventos, tipos, tabelas] = await Promise.all([
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(COALESCE(NULLIF(TRIM(APELIDO), ''), TRIM(NOME)), ' (inativo)'), COALESCE(NULLIF(TRIM(APELIDO), ''), TRIM(NOME))) texto
 				FROM ${pub}.cad_vend WHERE COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)) <> '' ORDER BY ATIVO = 'N', 2`).catch(() => []),
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(NOME), ' (inativo)'), TRIM(NOME)) texto FROM ${pub}.redes_grupos WHERE TRIM(NOME) <> '' ORDER BY ATIVO = 'N', NOME`).catch(() => []),
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(DESCRICAO), ' (inativa)'), TRIM(DESCRICAO)) texto FROM ${pub}.cad_fpgt ORDER BY ATIVO = 'N', DESCRICAO`).catch(() => []),
 			crm('crm_midias'), crm('crm_campanhas'), crm('crm_eventos'),
+			consultar(`SELECT CODIGO valor, MAX(TRIM(NOME)) texto FROM ${FIN()}.tip_rece WHERE TRIM(NOME) <> '' GROUP BY CODIGO ORDER BY texto`).catch(() => []),
+			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(DESCRICAO), ' (inativa)'), TRIM(DESCRICAO)) texto FROM ${pub}.tab_precos WHERE TRIM(DESCRICAO) <> '' ORDER BY ATIVO = 'N', DESCRICAO`).catch(() => []),
 		]);
 		const opcoes = {
 			tipo: doMapa(PESSOAS), ativ_empr: doMapa(ATIVIDADES), estado: UFS.map((uf) => ({ valor: uf, texto: uf })),
 			vendedor: vendedores, rede_grupo: redes, forma_pagamento: formas, midia: midias, campanha: campanhas, evento: eventos,
+			formas_aceitas: formas, tipos_recebimento: tipos, tabelas_preco: tabelas,
+			atac_varejo: doMapa(ATAC_VAREJO), regime_tribut: doMapa(REGIMES), frete: doMapa(FRETES), estado_e: UFS.map((uf) => ({ valor: uf, texto: uf })),
 		};
 		const lista = catalogoPublico(campos(), await permitido(req))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))
