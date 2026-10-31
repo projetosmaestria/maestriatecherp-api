@@ -27,6 +27,10 @@ router.delete('/:id/observacoes/:obs', verificarjwt, (req, res) => {
 });
 
 /* GET veiculos */
+/* Prévia e "Mais ações" da listagem */
+router.get('/:id/resumo', verificarjwt, (req, res) => veiculos.resumo(req, res));
+router.get('/:id/ordens_servico', verificarjwt, (req, res) => veiculos.ordensServico(req, res));
+
 router.get('/:id', verificarjwt, (req, res) => {
     veiculos.read(req, res);
 });

@@ -220,6 +220,10 @@ async function lerFiltros(q, userId) {
 	const where = [];
 	if (f.filial) where.push('FILIAL = :filial');
 	if (f.setor) where.push('CODIGO = :setor');
+	// Só os setores das empresas liberadas para o usuário (utils/filiais_usuario.js), com os dados da requisição atual
+	const ctx = contexto.atual() || {};
+	const liberadas = await require('../../utils/filiais_usuario').condicao({ userId: ctx.userId || userId, supervisor: ctx.supervisor, restrito: ctx.restrito }, 'FILIAL');
+	if (liberadas) where.push(liberadas.replace(/^ AND /, ''));
 	// Mesma restrição da lista de setores (services/compras/setor.js): quem não é supervisor e tem
 	// setores vinculados (setores_vendedor) só enxerga esses setores
 	const vinculados = await setoresDoUsuario(userId);

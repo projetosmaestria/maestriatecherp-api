@@ -152,6 +152,7 @@ module.exports.index = async function(req, res) {
 		let params = req.query
 		params.token_api = req.token_api
 		params.userId = req.userId
+		params.filiais_permitidas = await require('../../utils/filiais_usuario').permitidas(req)
 
 		const setores = await SetorService.list(params)
 		for(let i = 0; i < setores.length; i++){

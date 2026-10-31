@@ -9,6 +9,9 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosFornecedor = require('./fornecedor_filtros');
 const publico = require('../../databases/sq_publico');
+const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
+const parametrosCliente = require('../../utils/parametros_cliente');
+const { QueryTypes } = require('sequelize');
 
 // Permissões de Parâmetros > Colaboradores > Configurar Permissões > Cadastros > 002 - Fornecedores
 const PERMISSAO_NOVO = '002.02';
@@ -129,6 +132,8 @@ module.exports.index = async function(req, res) {
 		let params = req.query
 		params.token_api = req.token_api
 		params.tipos_permitidos = await tiposPermitidos(req)
+		// Lista de fornecedores do colaborador (parâmetro FORNECEDOR_COLABORADOR)
+		params.colaborador_sql = (await fornecedorColaborador.condicao(req, 'cad_forn.CODIGO')).replace(/^ AND /, '')
 
 		// Filtro avançado (JSON), contagem para o painel (somente_total=1) e colunas escolhidas na grid (colunas=a,b)
 		if (req.query.avancado) {
@@ -164,6 +169,7 @@ module.exports.read = async function(req, res) {
 		const fornecedor = await FornecedorService.details({ codigo: helper.verificarDecodificarPk(req.params.id), token_api: req.token_api })
 		const tipos = await tiposPermitidos(req)
 		if(fornecedor && tipos && !tipos.includes(fornecedor.ativ_empr)) return res.json(null)
+		if(fornecedor && !(await fornecedorColaborador.liberado(req, fornecedor.codigo))) return res.status(403).json({ message: fornecedorColaborador.MENSAGEM })
 		if(fornecedor) fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
 		res.json(fornecedor)
 	}catch(erro){
@@ -172,10 +178,27 @@ module.exports.read = async function(req, res) {
 	}
 }
 
+/**
+ * CPF/CNPJ já usado por outro fornecedor: com o parâmetro da empresa "Permitir CPF/CNPJ repetido" = Não (como no
+ * desktop), a gravação é recusada e a mensagem mostra o fornecedor que já tem o documento.
+ */
+async function documentoRepetido(cnpj, codigo) {
+	const digitos = String(cnpj || '').replace(/\D/g, '');
+	if (!digitos || /^0+$/.test(digitos)) return null;
+	const empresa = await parametrosCliente.empresaDoLogin();
+	if (empresa && String(empresa.CPF_REPETIDO || '').toUpperCase() === 'S') return null;
+	const [outro] = await publico.query(`SELECT CODIGO codigo, TRIM(COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), RAZAO_SOCIAL)) nome FROM cad_forn
+		WHERE REPLACE(REPLACE(REPLACE(CNPJ, '.', ''), '/', ''), '-', '') = :digitos AND CODIGO <> :codigo LIMIT 1`,
+	{ replacements: { digitos, codigo: Number(codigo) || 0 }, type: QueryTypes.SELECT });
+	return outro ? `Este CPF/CNPJ já está cadastrado no fornecedor ${outro.codigo} - ${outro.nome}. O parâmetro da empresa "Permitir CPF/CNPJ repetido" está desligado (Empresas > Parâmetros da empresa > Regras das telas).` : null;
+}
+
 module.exports.create = async function(req, res) {
 	if(!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (002.02)')
 	try{
 		req.body.codigo = helper.verificarDecodificarPk(req.body.codigo)
+		const repetido = await documentoRepetido(req.body.cnpj, 0)
+		if (repetido) return res.status(422).json({ message: repetido, erros: [repetido] })
 		const fornecedor = await FornecedorService.create(req.body);
 		await auditoria.registrar(req, { ...LOG, registroId: fornecedor && fornecedor.codigo, acao: 'I', depois: fornecedor, descricao: descricaoLog(fornecedor) })
 		res.json(fornecedor);
@@ -195,6 +218,10 @@ module.exports.update = async function(req, res) {
 		if(!pReq.codigo) return res.status(400).json({ message: 'Código do fornecedor não informado.' })
 
 		const antes = await FornecedorService.details({ codigo: pReq.codigo })
+		if (pReq.cnpj !== undefined && antes && String(pReq.cnpj).replace(/\D/g, '') !== String(antes.cnpj || '').replace(/\D/g, '')) {
+			const repetido = await documentoRepetido(pReq.cnpj, pReq.codigo)
+			if (repetido) return res.status(422).json({ message: repetido, erros: [repetido] })
+		}
 		let fornecedor = await FornecedorService.update(pReq)
 		if(!fornecedor) return res.status(404).json({ message: 'Fornecedor não encontrado.' })
 

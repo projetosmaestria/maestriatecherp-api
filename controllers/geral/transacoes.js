@@ -141,7 +141,9 @@ module.exports.index = async function (req, res) {
         // Construção dos filtros
         const where = [];
         
-        // Filtro por filial
+        // Filtro por filial, só entre as empresas liberadas para o usuário (utils/filiais_usuario.js)
+        const filiaisPermitidas = await require('../../utils/filiais_usuario').permitidas(req);
+        if (filiaisPermitidas !== null) where.push({ filial: { [Op.in]: filiaisPermitidas.length ? filiaisPermitidas : [-1] } });
         if (typeof req.query.filial !== 'undefined' && req.query.filial !== '') {
             where.push({ filial: req.query.filial });
         }

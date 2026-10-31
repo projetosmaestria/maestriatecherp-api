@@ -147,6 +147,9 @@ async function montarDados(body, atual, regras) {
 	const dados = { ...body };
 	const problemas = [];
 	delete dados.codigo;
+	// Fornecedor de origem só na inclusão ("Novo cliente a partir do fornecedor")
+	if (criando && Number(body.fornecedor_copia_id) > 0) dados.fornecedor_copia_id = Number(helper.verificarDecodificarPk(body.fornecedor_copia_id)) || null;
+	else delete dados.fornecedor_copia_id;
 
 	if (criando || body.tipo !== undefined) {
 		dados.tipo = body.tipo === 'F' ? 'F' : body.tipo === 'J' ? 'J' : (criando ? 'J' : atual.tipo);

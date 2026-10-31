@@ -7,6 +7,7 @@ const {
 	PERMISSAO, SITUACOES, LOG, consultar, executar, pode, semPermissao, entidade, agora, paraLatin1, dataBr, numero, arred,
 	registroParaAcao, podeVer, apelidoUsuario,
 } = require('./pedido_venda').interno;
+const regrasVenda = require('./pedido_venda_parametros');
 
 /*
  * Gravação do formulário de Vendas (orçamento, ordem de serviço e pedido) do SAX Web:
@@ -415,11 +416,14 @@ module.exports.criar = async function (req, res) {
 		const permitidas = Object.keys(CABECALHO).filter((c) => os || !CAMPOS_OS.includes(c));
 		const cab = lerCabecalho(corpo, permitidas, erros);
 		const { produtos = [], servicos = [], parcelas = [] } = Object.fromEntries(Object.entries(lerListas(corpo, erros)).map(([k, v]) => [k, v || []]));
+		// Valores iniciais dos parâmetros (cliente, tipo de pedido, tabela, observações, recebimento e validade)
+		await regrasVenda.preencherPadroes(req, { cab, parcelas, os, dataCadastro: agora().data, paraLatin1 });
 		await validarCodigos(cab, produtos, servicos, parcelas, erros, true);
 		ratearDesconto(produtos, corpo.desconto_produto !== undefined ? valorNumero(corpo.desconto_produto) : produtos.reduce((t, i) => t + i.desconto, 0));
 		ratearDesconto(servicos, corpo.desconto_servico !== undefined ? valorNumero(corpo.desconto_servico) : servicos.reduce((t, i) => t + i.desconto, 0));
 		const t = totais(cab, produtos, servicos);
 		validarPagamento({ finalizar, os, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO }, erros);
+		await regrasVenda.validar(req, { efetivo: cab, os, produtos, servicos, clienteMudou: true }, erros);
 		if (erros.length) return erro422(res, erros);
 
 		const quando = agora();
@@ -449,7 +453,12 @@ module.exports.criar = async function (req, res) {
 			registroId: codigo, acao: 'I', depois, descricao: `nº ${codigo} incluído pelo SAX Web`,
 		});
 		const nome = finalizar ? 'Pedido' : (os ? 'Ordem de serviço' : 'Orçamento');
-		res.status(201).json({ message: `${nome} ${codigo} ${os && !finalizar ? 'incluída' : 'incluído'}.`, codigo, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL });
+		// VERIFICA_ORCAMENTO_ABERTO: só informa os outros orçamentos/pedidos em aberto do cliente
+		const aviso = await regrasVenda.avisoOrcamentoAberto(req, cab.CLIENTE, codigo).catch(() => '');
+		res.status(201).json({
+			message: `${nome} ${codigo} ${os && !finalizar ? 'incluída' : 'incluído'}.${aviso ? ` ${aviso}` : ''}`,
+			codigo, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL, aviso,
+		});
 	} catch (erro) {
 		console.error('Erro ao incluir registro de venda:', erro);
 		res.status(500).json({ message: 'Erro ao salvar. Nada foi gravado; os dados continuam na tela.' });
@@ -507,6 +516,17 @@ module.exports.alterar = async function (req, res) {
 		// Pedido aprovado: itens e pagamento ficam como estão (para mudar, estorna)
 		const listas = aprovado ? { produtos: null, servicos: null, parcelas: null } : lerListas(corpo, erros);
 		await validarCodigos(cab, listas.produtos || [], listas.servicos || [], listas.parcelas || [], erros, false);
+		// Regras dos parâmetros com o que fica gravado (o enviado sobre o que já estava)
+		const [gravado] = await consultar(`
+			SELECT FILIAL, CLIENTE, CONTATO, FRETE, TRANSPORTADORA, TIPO_PEDIDO, ID_INTERNA, DEPART FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo });
+		const gravados = listas.produtos
+			? (await consultar(`SELECT SEQUENCIA s, PRODUTO p FROM ${prin()}.pro_orca WHERE ORCAMENTO = :codigo`, { codigo })).map((x) => ({ sequencia: Number(x.s), produto: Number(x.p) }))
+			: [];
+		if (listas.produtos && corpo.desconto_produto !== undefined) ratearDesconto(listas.produtos, valorNumero(corpo.desconto_produto));
+		await regrasVenda.validar(req, {
+			efetivo: { ...gravado, ...cab }, codigo, os, produtos: listas.produtos, servicos: listas.servicos, gravados,
+			clienteMudou: cab.CLIENTE !== undefined && Number(cab.CLIENTE) !== Number(gravado.CLIENTE), somenteGerais: aprovado,
+		}, erros);
 		if (erros.length) return erro422(res, erros);
 
 		const quando = agora();

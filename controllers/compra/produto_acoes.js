@@ -1,0 +1,388 @@
+const { QueryTypes } = require('sequelize');
+const publico = require('../../databases/sq_publico');
+const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
+const filiais = require('../../utils/filiais_usuario');
+const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
+
+/*
+ * Prévia e "Mais ações" da listagem de Cadastros > Produtos (as do menu de contexto da consulta de produtos do SAX
+ * desktop, _Shared/Produtos.pas), com as permissões do desktop:
+ *
+ *   GET  /produto/:id/resumo        prévia: identificação, preços, estoque por empresa/setor, custos, última compra e venda
+ *   GET  /produto/:id/clientes      009.07  clientes que compraram (ClientesProd.pas)
+ *   GET  /produto/:id/fornecedores  009.12  fornecedores vinculados e últimas compras (FornecProd.pas)
+ *   GET  /produto/:id/orcamentos    009.45  orçamentos de venda em aberto com o produto (PedVendaProd.pas)
+ *   GET  /produto/:id/regras        009.20 (ICMS) / 009.30 (IPI e II) — regras de tributação que se aplicam ao produto
+ *   POST /produto/:id/duplicar      009.21  novo produto com os dados, unidades, preços e setores (sem estoque)
+ *
+ * Estoque, compras e vendas seguem as empresas liberadas para o usuário (utils/filiais_usuario.js).
+ */
+
+const P = () => bancoEmpresa.prefixo();
+const PRI = () => `${P()}_principal`;
+const consultar = (sql, replacements, transaction) => publico.query(sql, { replacements, type: QueryTypes.SELECT, transaction });
+const n = (v) => Number(v) || 0;
+const r2 = (v) => Math.round(n(v) * 100) / 100;
+const dataIso = (v) => {
+	if (!v) return null;
+	const t = v instanceof Date ? v.toISOString() : String(v);
+	return t.slice(0, 10) > '1900-01-01' ? t.slice(0, 10) : null;
+};
+const dataValida = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+
+const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso';
+const CAD = 'Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro';
+const PERMISSOES = {
+	clientes: { codigo: '009.07', acao: 'ver os clientes que compraram o produto', caminho: `${CAD} &gt; Marcar Clientes que compraram este produto (009.07)` },
+	custos: { codigo: '009.11', acao: 'ver os custos do produto', caminho: `${CAD} &gt; Marcar Visualizar custos (009.11)` },
+	fornecedores: { codigo: '009.12', acao: 'ver os fornecedores do produto', caminho: `${CAD} &gt; Marcar Fornecedores deste produto (baseado nas últimas compras) (009.12)` },
+	icms: { codigo: '009.20', acao: 'ver as regras de ICMS do produto', caminho: `${CAD} &gt; Marcar Regras de tributação do ICMS aplicáveis a este produto (009.20)` },
+	duplicar: { codigo: '009.21', acao: 'duplicar produtos', caminho: `${CAD} &gt; Marcar Duplicar produto (009.21)` },
+	ipi: { codigo: '009.30', acao: 'ver as regras de IPI e II do produto', caminho: `${CAD} &gt; Marcar Regras de tributação do IPI e II aplicáveis a este produto (009.30)` },
+	orcamentos: { codigo: '009.45', acao: 'ver os orçamentos com o produto', caminho: `${CAD} &gt; Marcar Consultar - Acesso Orçamentos (009.45)` },
+};
+const aviso = (p) => `Você não tem permissão para ${p.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; ${p.caminho}</small>`;
+const pode = async (req, p) => req.supervisor === 'S' || helper.verificarPermissao(p.codigo, req.userId);
+async function exigir(req, res, p) {
+	if (await pode(req, p)) return true;
+	res.status(403).json({ message: aviso(p) });
+	return false;
+}
+
+// Vendedor sem "ver vendas de outros vendedores" (017.13 / 395.03) vê só as próprias, como no desktop
+async function soAsProprias(req) {
+	if (req.supervisor === 'S') return false;
+	const [a, b] = await Promise.all([helper.verificarPermissao('017.13', req.userId), helper.verificarPermissao('395.03', req.userId)]);
+	return !a && !b;
+}
+
+async function produtoDaRota(req, res) {
+	const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+	const [p] = await consultar(`SELECT CODIGO codigo, TRIM(DESCRICAO) descricao, GRUPO grupo, SUBGRUPO subgrupo, MARCA marca, CLASS_FISCAL class_fiscal, TIPO tipo
+		FROM cad_prod WHERE CODIGO = :codigo`, { codigo });
+	if (!p) { res.status(404).json({ message: 'Produto não encontrado.' }); return null; }
+	return p;
+}
+
+const paginacao = (q, padrao = 50) => ({
+	limit: Math.min(Math.max(parseInt(q.limit, 10) || padrao, 1), 500),
+	offset: Math.max(parseInt(q.offset, 10) || 0, 0),
+});
+
+/** GET /produto/:id/resumo — dados da prévia da listagem. */
+module.exports.resumo = async function (req, res) {
+	try {
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+		const [p] = await consultar(`
+			SELECT p.CODIGO codigo, TRIM(p.DESCRICAO) descricao, TRIM(p.NUM_ORIGINAL) referencia, TRIM(p.NUM_FABRICANTE) num_fabricante,
+			       TRIM(p.OUTRO_COD) outro_cod, p.ATIVO ativo, p.TIPO tipo, p.CUSTO_MEDIO custo_medio, p.ULT_CUSTO ult_custo,
+			       p.ESTOQUE_MIN estoque_min, p.ESTOQUE_MAX estoque_max, p.CONTR_LOTE_SERIE lote_serie,
+			       TRIM(g.NOME) grupo, TRIM(sg.DESCRICAO) subgrupo, TRIM(m.DESCRICAO) marca, TRIM(cf.NCM) ncm,
+			       IF(p.DATA_CADASTRO > '1900-01-01', DATE_FORMAT(p.DATA_CADASTRO, '%Y-%m-%d'), NULL) data_cadastro
+			  FROM cad_prod p
+			  LEFT JOIN cad_pgru g ON g.CODIGO = p.GRUPO AND p.GRUPO > 0
+			  LEFT JOIN subgrupos sg ON sg.COD_GRUPO = p.GRUPO AND sg.CODIGO = p.SUBGRUPO AND p.SUBGRUPO > 0
+			  LEFT JOIN cad_pmar m ON m.CODIGO = p.MARCA AND p.MARCA > 0
+			  LEFT JOIN class_fiscal cf ON cf.CODIGO = p.CLASS_FISCAL AND p.CLASS_FISCAL > 0
+			 WHERE p.CODIGO = :codigo`, { codigo }).catch(async (erro) => {
+			// Bases antigas sem alguma das tabelas auxiliares: devolve sem os nomes
+			console.error('Resumo do produto (nomes):', erro.message);
+			return consultar(`SELECT CODIGO codigo, TRIM(DESCRICAO) descricao, TRIM(NUM_ORIGINAL) referencia, TRIM(NUM_FABRICANTE) num_fabricante, ATIVO ativo,
+				CUSTO_MEDIO custo_medio, ULT_CUSTO ult_custo FROM cad_prod WHERE CODIGO = :codigo`, { codigo });
+		});
+		if (!p) return res.status(404).json({ message: 'Produto não encontrado.' });
+		const r = { produto: codigo, hoje: hoje() };
+
+		const [unidades, precos, estoque] = await Promise.all([
+			consultar(`SELECT CODIGO codigo, TRIM(SIGLA) sigla, TRIM(DESCRICAO) descricao, FATOR_QTDE fator_qtde, FATOR_VAL fator_val, PADR_ENT padr_ent, PADR_SAI padr_sai, TRIM(CODIGO_BARRAS) codigo_barras
+				FROM unid_prod WHERE PRODUTO = :produto ORDER BY ITEM`, r),
+			consultar(`SELECT t.CODIGO tabela, TRIM(t.DESCRICAO) nome, pt.PRECO preco, pt.PROMOCAO promocao, pt.VALID_PROM valid_prom, pt.PROMOCIONAL_MARCADO promocional
+				FROM prod_tabprecos pt JOIN tab_precos t ON t.CODIGO = pt.TABELA AND COALESCE(t.ATIVO, 'S') = 'S'
+				WHERE pt.PRODUTO = :produto AND IFNULL(pt.LIG_PROD_REFERENCIA, 0) = 0 ORDER BY t.CODIGO`, r),
+			consultar(`SELECT st.FILIAL filial, TRIM(COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.RAZAO_SOCIAL)) empresa, st.CODIGO setor, TRIM(st.NOME) setor_nome,
+				SUM(ps.ESTOQUE * IF(ps.FATOR_QTDE > 0, ps.FATOR_QTDE, 1)) estoque
+				FROM ${PRI()}.prod_setor ps
+				JOIN ${PRI()}.setores st ON st.CODIGO = ps.SETOR AND COALESCE(st.ATIVO, 'S') = 'S'
+				LEFT JOIN ${PRI()}.empresas e ON e.FILIAL = st.FILIAL
+				WHERE ps.PRODUTO = :produto AND IFNULL(ps.LIG_COD_REFERENCIA, 0) = 0${await filiais.condicao(req, 'st.FILIAL')}
+				GROUP BY st.FILIAL, st.CODIGO HAVING estoque <> 0 ORDER BY st.FILIAL, st.NOME`, r),
+		]);
+		// Preço na unidade de saída padrão (o preço da tabela é por unidade básica)
+		const saida = unidades.find((u) => u.padr_sai === 'S') || unidades[0];
+		const fatorVal = saida ? n(saida.fator_val) || 1 : 1;
+		const promocaoValida = (x) => x.promocional === 'S' && n(x.promocao) > 0 && (!dataIso(x.valid_prom) || dataIso(x.valid_prom) >= r.hoje);
+
+		const ff = await filiais.condicao(req, 'nf.FILIAL');
+		const nota = (tipoTransacao, cliFor) => consultar(`SELECT nf.CODIGO codigo, nf.NUMERO_NF numero, nf.DATA_EMISSAO data, m.VALOR_UNITARIO unitario, m.QUANTIDADE quantidade, TRIM(m.UNIDADE) unidade,
+				TRIM(${cliFor === 'F' ? 'f.RAZAO_SOCIAL' : "COALESCE(NULLIF(TRIM(c.APELIDO), ''), c.NOME)"}) participante
+			FROM ${PRI()}.mvto_produtos m
+			JOIN ${PRI()}.cad_nf nf ON nf.CODIGO = m.CHAVE_MVTO
+			JOIN ${PRI()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.TIPO = '${tipoTransacao}'
+			${cliFor === 'F' ? 'LEFT JOIN cad_forn f ON f.CODIGO = nf.CODIGO_CLI_FOR' : 'LEFT JOIN cad_clie c ON c.CODIGO = nf.CODIGO_CLI_FOR'}
+			WHERE m.PRODUTO = :produto AND m.TIPO = 'F' AND COALESCE(m.CANCELADA, 'N') = 'N' AND COALESCE(nf.CANCELADA, 'N') <> 'S' AND nf.CLI_FOR = '${cliFor}'${ff}
+			ORDER BY m.DATA_MVTO DESC, nf.CODIGO DESC LIMIT 1`, r);
+		const [[compra], [venda], [orc]] = await Promise.all([
+			nota('C', 'F'), nota('V', 'C'),
+			consultar(`SELECT COUNT(DISTINCT o.CODIGO) orcamentos, COALESCE(SUM(po.QUANTIDADE - IFNULL(po.QTDE_MOV, 0)), 0) quantidade
+				FROM ${PRI()}.pro_orca po JOIN ${PRI()}.cad_orca o ON o.CODIGO = po.ORCAMENTO
+				WHERE po.PRODUTO = :produto AND o.SITUACAO = 'EA'${await filiais.condicao(req, 'o.FILIAL')}`, r),
+		]);
+		const verCusto = await pode(req, PERMISSOES.custos);
+		// Casas decimais da empresa do login (parâmetros da empresa DECIMAL_PROD_QTDE / DECIMAL_PROD_UNIT)
+		const empresa = await require('../../utils/parametros_cliente').empresaDoLogin();
+		const casas = (v, padrao) => (v === null || v === undefined || v === '' ? padrao : Math.min(Math.max(n(v), 0), 7));
+		const decimais = { quantidade: casas(empresa && empresa.DECIMAL_PROD_QTDE, 3), unitario: casas(empresa && empresa.DECIMAL_PROD_UNIT, 2) };
+		const mov = (x) => (x ? { codigo: x.codigo, numero: x.numero, data: dataIso(x.data), unitario: n(x.unitario), quantidade: n(x.quantidade), unidade: x.unidade || '', participante: x.participante || '' } : null);
+
+		res.json({
+			...p, codigo: helper.verificarCodificarPk(p.codigo), custo_medio: undefined, ult_custo: undefined,
+			unidades: unidades.map((u) => ({ sigla: u.sigla, descricao: u.descricao, fator_qtde: n(u.fator_qtde), entrada: u.padr_ent === 'S', saida: u.padr_sai === 'S', codigo_barras: u.codigo_barras || '' })),
+			precos: precos.map((x) => ({ tabela: x.tabela, nome: x.nome, preco: r2(n(x.preco) * fatorVal), promocao: promocaoValida(x) ? r2(n(x.promocao) * fatorVal) : null, validade_promocao: promocaoValida(x) ? dataIso(x.valid_prom) : null })),
+			unidade_preco: saida ? saida.sigla : '',
+			estoque: estoque.map((e) => ({ filial: e.filial, empresa: e.empresa || `Empresa ${e.filial}`, setor: e.setor, setor_nome: e.setor_nome, estoque: n(e.estoque) })),
+			estoque_total: estoque.reduce((s, e) => s + n(e.estoque), 0),
+			custos: verCusto ? { custo_medio: n(p.custo_medio), ultimo_custo: n(p.ult_custo) } : { bloqueado: true, mensagem: aviso(PERMISSOES.custos) },
+			ultima_compra: verCusto ? mov(compra) : (compra ? { ...mov(compra), unitario: null } : null),
+			ultima_venda: mov(venda),
+			orcamentos_abertos: { orcamentos: n(orc.orcamentos), quantidade: n(orc.quantidade) },
+			decimais,
+		});
+	} catch (erro) {
+		console.error('Resumo do produto:', erro);
+		res.status(500).json({ message: 'Erro ao montar o resumo do produto.' });
+	}
+};
+
+/** GET /produto/:id/clientes?data_inicial=&data_final=&texto= — clientes que compraram (agrupado por cliente). */
+module.exports.clientes = async function (req, res) {
+	try {
+		if (!(await exigir(req, res, PERMISSOES.clientes))) return;
+		const p = await produtoDaRota(req, res);
+		if (!p) return;
+		const { limit, offset } = paginacao(req.query);
+		const [param] = await consultar(`SELECT MESES_CLIENTE_COMPRARAM_PRODUTO m FROM ${PRI()}.parametros LIMIT 1`);
+		const meses = n(param && param.m);
+		let ini = dataValida(req.query.data_inicial);
+		if (!ini && req.query.data_inicial === undefined && meses > 0) {
+			const d = new Date(); d.setMonth(d.getMonth() - meses); ini = d.toISOString().slice(0, 10);
+		}
+		const fim = dataValida(req.query.data_final);
+		const texto = String(req.query.texto || '').trim();
+		const r = { produto: p.codigo, limit, offset, ini, fim, texto: `%${texto}%`, usuario: Number(req.userId) || 0 };
+		const filtros = [
+			ini ? 'AND nf.DATA_EMISSAO >= :ini' : '', fim ? 'AND nf.DATA_EMISSAO <= :fim' : '',
+			texto ? 'AND (c.NOME LIKE :texto OR c.APELIDO LIKE :texto OR c.CPF LIKE :texto)' : '',
+			(await soAsProprias(req)) ? 'AND nf.VEND1 = :usuario' : '',
+			await filiais.condicao(req, 'nf.FILIAL'),
+		].join(' ');
+		const base = `FROM ${PRI()}.mvto_produtos m
+			JOIN ${PRI()}.cad_nf nf ON nf.CODIGO = m.CHAVE_MVTO
+			JOIN ${PRI()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.TIPO = 'V'
+			LEFT JOIN cad_clie c ON c.CODIGO = nf.CODIGO_CLI_FOR
+			WHERE m.PRODUTO = :produto AND m.TIPO = 'F' AND COALESCE(nf.CANCELADA, 'N') <> 'S' AND nf.CLI_FOR = 'C' ${filtros}`;
+		const [[tot], linhas] = await Promise.all([
+			consultar(`SELECT COUNT(DISTINCT nf.CODIGO_CLI_FOR) total ${base}`, r),
+			consultar(`SELECT nf.CODIGO_CLI_FOR cliente, MAX(TRIM(c.NOME)) nome, MAX(TRIM(c.APELIDO)) apelido, MAX(TRIM(c.CIDADE)) cidade, MAX(TRIM(c.ESTADO)) estado,
+				COUNT(DISTINCT nf.CODIGO) compras, SUM(m.QUANTIDADE) quantidade, SUM(m.TOTAL) valor, MAX(nf.DATA_EMISSAO) ultima,
+				SUBSTRING_INDEX(GROUP_CONCAT(m.VALOR_UNITARIO ORDER BY nf.DATA_EMISSAO DESC, nf.CODIGO DESC), ',', 1) ultimo_preco
+				${base} GROUP BY nf.CODIGO_CLI_FOR ORDER BY ultima DESC LIMIT :limit OFFSET :offset`, r),
+		]);
+		res.json({
+			total: n(tot.total), data_inicial: ini || null, meses_padrao: meses,
+			data: linhas.map((l) => ({ cliente: helper.verificarCodificarPk(l.cliente), nome: l.nome || '', apelido: l.apelido || '', cidade: l.cidade || '', estado: l.estado || '', compras: n(l.compras), quantidade: n(l.quantidade), valor: r2(l.valor), ultimo_preco: n(l.ultimo_preco), ultima: dataIso(l.ultima) })),
+		});
+	} catch (erro) {
+		console.error('Clientes do produto:', erro);
+		res.status(500).json({ message: 'Erro ao consultar os clientes que compraram o produto.' });
+	}
+};
+
+/** GET /produto/:id/fornecedores — fornecedores vinculados (for_prod) e as últimas compras (notas de compra). */
+module.exports.fornecedores = async function (req, res) {
+	try {
+		if (!(await exigir(req, res, PERMISSOES.fornecedores))) return;
+		const p = await produtoDaRota(req, res);
+		if (!p) return;
+		const r = { produto: p.codigo };
+		const verCusto = await pode(req, PERMISSOES.custos);
+		const [vinculados, compras] = await Promise.all([
+			consultar(`SELECT fp.FORNECEDOR fornecedor, TRIM(f.RAZAO_SOCIAL) razao_social, TRIM(f.NOME_FANTASIA) nome_fantasia, TRIM(fp.COD_PROD) codigo_fornecedor,
+				fp.ULT_COMPRA ultima_compra, fp.ULT_CUSTO ultimo_custo
+				FROM ${PRI()}.for_prod fp LEFT JOIN cad_forn f ON f.CODIGO = fp.FORNECEDOR
+				WHERE fp.PRODUTO = :produto${await fornecedorColaborador.condicao(req, 'fp.FORNECEDOR')} ORDER BY fp.ULT_COMPRA DESC LIMIT 100`, r),
+			consultar(`SELECT nf.CODIGO nota_codigo, nf.NUMERO_NF nota, nf.DATA_EMISSAO data, nf.CODIGO_CLI_FOR fornecedor, TRIM(f.RAZAO_SOCIAL) razao_social, TRIM(f.NOME_FANTASIA) nome_fantasia,
+				m.QUANTIDADE quantidade, TRIM(m.UNIDADE) unidade, m.VALOR_UNITARIO unitario
+				FROM ${PRI()}.mvto_produtos m
+				JOIN ${PRI()}.cad_nf nf ON nf.CODIGO = m.CHAVE_MVTO
+				JOIN ${PRI()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.TIPO = 'C'
+				LEFT JOIN cad_forn f ON f.CODIGO = nf.CODIGO_CLI_FOR
+				WHERE m.PRODUTO = :produto AND m.TIPO = 'F' AND COALESCE(nf.CANCELADA, 'N') <> 'S' AND nf.CLI_FOR = 'F'
+				${await filiais.condicao(req, 'nf.FILIAL')}${await fornecedorColaborador.condicao(req, 'nf.CODIGO_CLI_FOR')}
+				ORDER BY nf.DATA_EMISSAO DESC, nf.CODIGO DESC LIMIT 50`, r),
+		]);
+		const nome = (x) => String(x.nome_fantasia || '').trim() || String(x.razao_social || '').trim() || `Fornecedor ${x.fornecedor}`;
+		res.json({
+			vinculados: vinculados.map((v) => ({ fornecedor: helper.verificarCodificarPk(v.fornecedor), nome: nome(v), razao_social: v.razao_social || '', codigo_fornecedor: v.codigo_fornecedor || '', ultima_compra: dataIso(v.ultima_compra), ultimo_custo: verCusto ? n(v.ultimo_custo) : null })),
+			compras: compras.map((c) => ({ nota_codigo: c.nota_codigo, nota: c.nota, data: dataIso(c.data), fornecedor: helper.verificarCodificarPk(c.fornecedor), nome: nome(c), quantidade: n(c.quantidade), unidade: c.unidade || '', unitario: verCusto ? n(c.unitario) : null })),
+		});
+	} catch (erro) {
+		console.error('Fornecedores do produto:', erro);
+		res.status(500).json({ message: 'Erro ao consultar os fornecedores do produto.' });
+	}
+};
+
+/** GET /produto/:id/orcamentos — orçamentos de venda em aberto com o produto e a quantidade pendente. */
+module.exports.orcamentos = async function (req, res) {
+	try {
+		if (!(await exigir(req, res, PERMISSOES.orcamentos))) return;
+		const p = await produtoDaRota(req, res);
+		if (!p) return;
+		const { limit, offset } = paginacao(req.query);
+		const r = { produto: p.codigo, limit, offset, usuario: Number(req.userId) || 0 };
+		const restricao = [(await soAsProprias(req)) ? 'AND o.VENDEDOR = :usuario' : '', await filiais.condicao(req, 'o.FILIAL')].join(' ');
+		const base = `FROM ${PRI()}.pro_orca po
+			JOIN ${PRI()}.cad_orca o ON o.CODIGO = po.ORCAMENTO
+			LEFT JOIN cad_clie c ON c.CODIGO = o.CLIENTE
+			LEFT JOIN cad_vend v ON v.CODIGO = o.VENDEDOR
+			WHERE po.PRODUTO = :produto AND o.SITUACAO = 'EA' AND po.APROVADO IN ('A', 'C', 'G', 'P') ${restricao}`;
+		const [[tot], linhas] = await Promise.all([
+			consultar(`SELECT COUNT(*) total, COALESCE(SUM(po.QUANTIDADE - IFNULL(po.QTDE_MOV, 0)), 0) quantidade ${base}`, r),
+			consultar(`SELECT o.CODIGO orcamento, o.TIPO tipo, o.DATA_CADASTRO data, o.DATA_VALIDADE validade, TRIM(COALESCE(NULLIF(TRIM(c.APELIDO), ''), c.NOME)) cliente,
+				TRIM(COALESCE(NULLIF(TRIM(v.APELIDO), ''), v.NOME)) vendedor, po.QUANTIDADE - IFNULL(po.QTDE_MOV, 0) quantidade, TRIM(po.UNIDADE) unidade, po.UNITARIO unitario
+				${base} ORDER BY o.DATA_CADASTRO DESC, o.CODIGO DESC LIMIT :limit OFFSET :offset`, r).catch(() => consultar(`SELECT o.CODIGO orcamento, o.TIPO tipo, o.DATA_CADASTRO data,
+				TRIM(COALESCE(NULLIF(TRIM(c.APELIDO), ''), c.NOME)) cliente, TRIM(COALESCE(NULLIF(TRIM(v.APELIDO), ''), v.NOME)) vendedor, po.QUANTIDADE - IFNULL(po.QTDE_MOV, 0) quantidade
+				${base} ORDER BY o.DATA_CADASTRO DESC, o.CODIGO DESC LIMIT :limit OFFSET :offset`, r)),
+		]);
+		res.json({
+			total: n(tot.total), quantidade: n(tot.quantidade),
+			data: linhas.map((l) => ({ orcamento: helper.verificarCodificarPk(l.orcamento), tipo: n(l.tipo), data: dataIso(l.data), validade: dataIso(l.validade), cliente: l.cliente || '', vendedor: l.vendedor || '', quantidade: n(l.quantidade), unidade: l.unidade || '', unitario: l.unitario === undefined ? null : n(l.unitario) })),
+		});
+	} catch (erro) {
+		console.error('Orçamentos do produto:', erro);
+		res.status(500).json({ message: 'Erro ao consultar os orçamentos com o produto.' });
+	}
+};
+
+/** GET /produto/:id/regras?tipo=icms|ipi — regras de tributação que valem para o produto (RegrasICMSProd.pas / RegrasIPIeIIProd.pas). */
+module.exports.regras = async function (req, res) {
+	try {
+		const ipi = req.query.tipo === 'ipi';
+		if (!(await exigir(req, res, ipi ? PERMISSOES.ipi : PERMISSOES.icms))) return;
+		const p = await produtoDaRota(req, res);
+		if (!p) return;
+		const tabela = ipi ? 'regras_ipi_ii' : 'regras_icms';
+		const itens = ipi ? 'itens_regra_ipi_ii' : 'itens_regra_icms';
+		const r = { produto: p.codigo, grupo: n(p.grupo), subgrupo: n(p.subgrupo), marca: n(p.marca), class_fiscal: n(p.class_fiscal), posicao: n(p.tipo) + 1 };
+		const linhas = await consultar(`SELECT * FROM ${tabela}
+			WHERE APLIC_PROD = 'G'
+			   OR (APLIC_PROD = 'C' AND GRUPO IN (0, :grupo) AND SUBGRUPO IN (0, :subgrupo) AND MARCA IN (0, :marca) AND CLASS_FISCAL IN (0, :class_fiscal) AND SUBSTR(TIPO_PROD, :posicao, 1) = 'S')
+			   OR (APLIC_PROD = 'E' AND ((SUBAPLIC_PROD = 'P' AND CODIGO IN (SELECT REGRA FROM ${itens} WHERE COD_ITEM = :produto))
+			        OR (SUBAPLIC_PROD = 'C' AND CODIGO IN (SELECT REGRA FROM ${itens} WHERE COD_ITEM = :class_fiscal))
+			        OR (SUBAPLIC_PROD = 'G' AND CODIGO IN (SELECT REGRA FROM ${itens} WHERE COD_ITEM = :grupo))))
+			ORDER BY CODIGO`, r);
+		const aplicacao = (l) => ({ G: 'Todos os produtos', C: 'Produtos com as características da regra', E: { P: 'Este produto (específico)', C: 'A classificação fiscal do produto', G: 'O grupo do produto' }[l.SUBAPLIC_PROD] || 'Específica' }[l.APLIC_PROD] || '');
+		res.json({
+			tipo: ipi ? 'ipi' : 'icms',
+			data: linhas.map((l) => ({
+				codigo: l.CODIGO, descricao: String(l.DESCRICAO || l.NOME || `Regra ${l.CODIGO}`).trim(), aplicacao: aplicacao(l),
+				detalhes: Object.fromEntries(Object.entries(l).filter(([k, v]) => /ALIQ|CST|CFOP|REDU|MVA|ESTADO|UF|DESTINO|ORIGEM|ENQUAD/i.test(k) && v !== null && v !== '' && !(v instanceof Buffer)).slice(0, 12)),
+			})),
+		});
+	} catch (erro) {
+		console.error('Regras do produto:', erro);
+		res.status(500).json({ message: 'Erro ao consultar as regras de tributação do produto.' });
+	}
+};
+
+// ---------- Duplicar produto (009.21), como Duplicaresteproduto1Click do desktop ----------
+
+// Campos copiados do cadastro (os que existirem na base) e os que o produto novo começa zerados
+const COPIADOS = ['GRADE', 'GRUPO', 'DESCRICAO', 'DESCR_REDUZ', 'NUM_ORIGINAL', 'APLICACAO', 'CUSTO_MEDIO', 'DATA_LANCAMENTO', 'INDEXADO', 'PPB', 'MARCA', 'ORIGEM',
+	'USAR_DESC', 'ATIVO', 'NIVEL', 'MOV_SALDO', 'MSG_PRODUTO', 'OBSERVACOES1', 'OBSERVACOES2', 'OBSERVACOES3', 'SUBGRUPO', 'GARANTIA', 'PESO', 'PESO_LIQUIDO', 'PESO_BRUTO', 'TIPO',
+	'CONTR_LOTE_SERIE', 'CLASS_FISCAL', 'ESTOQUE_MIN', 'ESTOQUE_MAX', 'OUTRO_COD', 'VAL_INCLUSAO_DIG', 'JUST_INCLUSAO_DIG', 'PORCAO', 'UND_PORCAO', 'MED_INT', 'MED_DEC',
+	'MED_UTIL', 'PRODUTO_SEM_GTIN'];
+const ZERADOS = { ULT_FORNECEDOR: 0, ULT_FATUR: 0, ULT_COMPRA: '1899-12-30', ULT_RECALC: '1899-12-30', BLOQ_RECALC: 'N', ULT_CUSTO: 0, NO_SITE: 'N' };
+// Tabelas filhas copiadas: banco, tabela, coluna do produto e colunas que não são copiadas (chave e sincronização)
+const FILHAS = [
+	['publico', 'beneficio_fiscal_produto', 'PRODUTO_ID', ['ID']],
+	['publico', 'nutri_prod', 'PRODUTO', ['CODIGO', 'SINCRONIZADO']],
+	['publico', 'margem_prod', 'PRODUTO', ['CODIGO', 'SINCRONIZADO']],
+	['publico', 'descmax_prod', 'PRODUTO', ['CODIGO', 'SINCRONIZADO']],
+	['publico', 'carac_prod', 'PRODUTO', ['CODIGO', 'SINCRONIZADO']],
+	['publico', 'com_prod', 'PRODUTO', ['CODIGO', 'SINCRONIZADO']],
+	['publico', 'com_serv', 'PRODUTO', ['CODIGO', 'SINCRONIZADO']],
+];
+
+async function colunas(banco, tabela, transaction) {
+	const linhas = await consultar(`SELECT COLUMN_NAME c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = :tabela ORDER BY ORDINAL_POSITION`,
+		{ banco: `${P()}_${banco}`, tabela }, transaction);
+	return linhas.map((l) => l.c);
+}
+
+/** POST /produto/:id/duplicar — cria o produto novo e devolve { codigo, descricao }. */
+module.exports.duplicar = async function (req, res) {
+	if (!(await exigir(req, res, PERMISSOES.duplicar))) return;
+	const t = await publico.transaction();
+	try {
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+		const [origem] = await consultar('SELECT CODIGO codigo, TRIM(DESCRICAO) descricao FROM cad_prod WHERE CODIGO = :codigo', { codigo }, t);
+		if (!origem) { await t.rollback(); return res.status(404).json({ message: 'Produto não encontrado.' }); }
+		const existentes = await colunas('publico', 'cad_prod', t);
+		const copiar = COPIADOS.filter((c) => existentes.includes(c));
+		const zerar = Object.entries(ZERADOS).filter(([c]) => existentes.includes(c));
+		const extras = [...zerar.map(([c]) => c), ...(existentes.includes('DATA_CADASTRO') ? ['DATA_CADASTRO'] : [])];
+		const valores = [...zerar.map(([c]) => `:z_${c}`), ...(existentes.includes('DATA_CADASTRO') ? [':hoje'] : [])];
+		const repl = { codigo, hoje: hoje(), ...Object.fromEntries(zerar.map(([c, v]) => [`z_${c}`, v])) };
+		const [novo] = await publico.query(`INSERT INTO cad_prod (${[...copiar, ...extras].join(', ')}) SELECT ${[...copiar, ...valores].join(', ')} FROM cad_prod WHERE CODIGO = :codigo`,
+			{ replacements: repl, transaction: t, type: QueryTypes.INSERT });
+		if (existentes.includes('NUM_FABRICANTE')) {
+			await publico.query('UPDATE cad_prod SET NUM_FABRICANTE = LPAD(CODIGO, 6, \'0\') WHERE CODIGO = :novo', { replacements: { novo }, transaction: t });
+		}
+
+		// Unidades (com mapa unidade antiga -> nova, usado pelos preços e setores)
+		const unidCols = (await colunas('publico', 'unid_prod', t)).filter((c) => !['CODIGO', 'PRODUTO', 'SINCRONIZADO', 'MERCOS_ID'].includes(c));
+		const unidades = await consultar('SELECT CODIGO codigo FROM unid_prod WHERE PRODUTO = :codigo ORDER BY CODIGO', { codigo }, t);
+		const mapa = {};
+		for (const u of unidades) {
+			const [id] = await publico.query(`INSERT INTO unid_prod (PRODUTO, ${unidCols.join(', ')}) SELECT :novo, ${unidCols.join(', ')} FROM unid_prod WHERE CODIGO = :u`,
+				{ replacements: { novo, u: u.codigo }, transaction: t, type: QueryTypes.INSERT });
+			mapa[u.codigo] = id;
+		}
+		const deUnidade = (coluna) => `CASE ${coluna} ${Object.entries(mapa).map(([a, b]) => `WHEN ${Number(a)} THEN ${Number(b)}`).join(' ')} ELSE ${coluna} END`;
+		const unidadeMapeada = (coluna) => (Object.keys(mapa).length ? deUnidade(coluna) : coluna);
+
+		// Preços por tabela
+		const precoCols = (await colunas('publico', 'prod_tabprecos', t)).filter((c) => !['CODIGO', 'PRODUTO', 'SINCRONIZADO'].includes(c));
+		await publico.query(`INSERT INTO prod_tabprecos (PRODUTO, ${precoCols.join(', ')}) SELECT :novo, ${precoCols.map((c) => (c === 'UNID_PROD' ? unidadeMapeada('UNID_PROD') : c)).join(', ')}
+			FROM prod_tabprecos WHERE PRODUTO = :codigo`, { replacements: { novo, codigo }, transaction: t });
+
+		// Demais filhas
+		for (const [banco, tabela, colProduto, fora] of FILHAS) {
+			const cols = (await colunas(banco, tabela, t)).filter((c) => c !== colProduto && !fora.includes(c));
+			if (!cols.length) continue;
+			await publico.query(`INSERT INTO ${P()}_${banco}.${tabela} (${colProduto}, ${cols.join(', ')}) SELECT :novo, ${cols.join(', ')} FROM ${P()}_${banco}.${tabela} WHERE ${colProduto} = :codigo`,
+				{ replacements: { novo, codigo }, transaction: t });
+		}
+
+		// Setores do produto, sem o estoque (o produto novo começa zerado)
+		await publico.query(`INSERT INTO ${PRI()}.prod_setor (PRODUTO, SETOR, LOCAL_PRODUTO, FATOR_QTDE, ID_UNID_PROD, ESTOQUE)
+			SELECT :novo, SETOR, LOCAL_PRODUTO, FATOR_QTDE, ${unidadeMapeada('ID_UNID_PROD')}, 0 FROM ${PRI()}.prod_setor WHERE PRODUTO = :codigo AND IFNULL(LIG_COD_REFERENCIA, 0) = 0`,
+		{ replacements: { novo, codigo }, transaction: t });
+
+		await t.commit();
+		await auditoria.registrar(req, {
+			tabela: 'cad_prod', entidade: 'Produto', registroId: novo, acao: 'I', descricao: `${origem.descricao} (duplicado do produto ${codigo})`,
+			depois: { descricao: origem.descricao, origem: `Produto ${codigo}` }, rotulos: { descricao: 'Descrição', origem: 'Duplicado de' },
+		});
+		res.status(201).json({ codigo: helper.verificarCodificarPk(novo), descricao: origem.descricao, message: `O produto ${codigo} foi duplicado. Novo produto: ${novo}.` });
+	} catch (erro) {
+		await t.rollback().catch(() => {});
+		console.error('Duplicar produto:', erro);
+		res.status(500).json({ message: 'Não foi possível duplicar o produto agora.' });
+	}
+};
+
+module.exports.PERMISSOES = PERMISSOES;

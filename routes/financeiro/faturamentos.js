@@ -41,6 +41,24 @@ router.get('/filtros', verificarjwt, (req, res) => {
 	faturamentos.filtros(req, res);
 });
 
+/* Prévia e "Mais ações" da listagem (controllers/financeiro/faturamento_acoes.js) */
+const acoes = require("../../controllers/financeiro/faturamento_acoes");
+router.get('/:id/resumo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Prévia da nota na listagem: cliente/fornecedor (nome conforme o parâmetro EXIBIR_NOME_CLI_FOR_GERENC), número, série, chave e situação da NF-e, empresa, transação, valores, principais itens, títulos gerados e pedidos de origem. Nota de empresa não liberada, de outro vendedor (sem 033.17) ou de fornecedor fora da lista do colaborador: 404.' */
+	acoes.resumo(req, res);
+});
+router.get('/:id/xml', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Arquivo XML da NF-e (xml_fatur) para baixar: só NF-e autorizada, denegada ou cancelada de série própria. ?tipo=cancelamento devolve o XML do cancelamento. Exige 033.20 (403 com o caminho); sem XML guardado, 422.' */
+	acoes.xml(req, res);
+});
+router.post('/:id/email', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Envia o XML da NF-e autorizada por e-mail, pelo servidor de e-mail da empresa da nota (Empresa > E-mail no SAX desktop), e grava a data do envio (DATA_ENVIO_EMAIL_NFE) com log. Corpo: { para: "a@b.com; c@d.com", mensagem }. Exige 033.20 (403); dados inválidos ou e-mail da empresa não configurado: 422; recusa do servidor de e-mail: 502.' */
+	acoes.email(req, res);
+});
+
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

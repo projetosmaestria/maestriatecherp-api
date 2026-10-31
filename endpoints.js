@@ -18,6 +18,7 @@ module.exports = function (app) {
     app.use('/dashboard_caixa', require('./routes/financeiro/dashboard_caixa.js'));
     app.use('/fluxo_caixa_realizado', require('./routes/financeiro/fluxo_caixa_realizado'));
     app.use('/analise_contas_receber', require('./routes/financeiro/analise_contas_receber'));
+    app.use('/analise_contas_pagar', require('./routes/financeiro/analise_contas_pagar'));
     app.use('/fotos_exped', require('./routes/auxiliares/fotos_exped.js'));
     app.use('/fichas_termo', require('./routes/auxiliares/fichas_termo.js'));
     app.use('/fichas_termo_itens', require('./routes/auxiliares/fichas_termo_itens.js'));
@@ -129,7 +130,8 @@ module.exports = function (app) {
     app.use('/nfe', require('./routes/vendas/nfe'));
     app.use('/microrregiao', require('./routes/vendas/vend_microrregiao'));
     app.use('/parametros', require('./routes/parametro/parametros'));
-    app.use('/parametros_clientes', require('./routes/parametro/parametros_clientes'));
+    app.use('/parametros_sistema', require('./routes/parametro/parametros_sistema'));
+    app.use('/parametros_clientes', require('./routes/parametro/parametros_sistema'));
     app.use('/tipo_os', require('./routes/vendas/tipo_os'));
     app.use('/prod_clie', require('./routes/vendas/prod_clie'));
     app.use('/prod_notas', require('./routes/vendas/prod_notas'));

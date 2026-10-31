@@ -1,0 +1,461 @@
+const { QueryTypes } = require('sequelize');
+const db_principal = require('../../databases/sq_principal');
+const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
+const regrasVenda = require('./pedido_venda_parametros');
+const {
+	PERMISSAO, SITUACOES, LOG, consultar, executar, pode, semPermissao, entidade, agora, paraLatin1, dataBr, numero, arred,
+	registroParaAcao, podeVer, apelidoUsuario, gravarObservacao,
+} = require('./pedido_venda').interno;
+
+/*
+ * Prévia e "Mais ações" das listagens de Vendas > Orçamentos, Ordens de serviço e Pedidos (menu de contexto da consulta
+ * de orçamentos/pedidos do SAX desktop, VENDAS/ORCAMENTOS.pas), com as permissões do desktop:
+ *
+ *   GET  /pedidos_venda/parametros             regras dos parâmetros que a tela usa (motivo obrigatório, duplicar...)
+ *   GET  /pedidos_venda/:id/resumo             prévia: cliente, vendedor, situação/status, valores, itens, parcelas, entrega
+ *   GET  /pedidos_venda/:id/observacoes        017.20 / 019.15  observações (obs_orc) e históricos (hist_orc)
+ *   POST /pedidos_venda/:id/observacoes        017.24 / 019.21  inclui uma observação { texto }
+ *   GET  /pedidos_venda/:id/historico_status   trocas de status (cad_orca_status e log_status)
+ *   POST /pedidos_venda/:id/duplicar           017.12  novo orçamento/OS em aberto com os mesmos dados (DESABILITAR_DUPLICAR_ORCA)
+ *   PUT  /pedidos_venda/:id/vendedor           019.37  troca o vendedor { vendedor } (cad_orca, vend_orca e comis_orca)
+ *   POST /pedidos_venda/:id/baixar             019.12  baixa manual do pedido (AI/AP/FP -> BM)
+ *   POST /pedidos_venda/:id/email              envia o resumo por e-mail { email } (serviço de e-mail já usado pela visualização)
+ *
+ * Todos respondem 404 para registro de empresa/setor não liberado ao usuário (PERMISSAO_FILIAL_SETOR) ou, sem
+ * "Ver de outros vendedores", de outro vendedor. Toda gravação vai para a auditoria.
+ */
+
+const P = () => bancoEmpresa.prefixo();
+const PRI = () => `${P()}_principal`;
+const PUB = () => `${P()}_publico`;
+const DATA_VAZIA = '1899-12-30';
+
+const CAMINHO_017 = PERMISSAO.novo.caminho;
+const CAMINHO_019 = PERMISSAO.estornar.caminho;
+const ACOES = {
+	obs_orcamento: { codigo: '017.20', nome: 'Consultar observações', caminho: CAMINHO_017 },
+	obs_pedido: { codigo: '019.15', nome: 'Consultar observações', caminho: CAMINHO_019 },
+	obs_inserir_orcamento: { codigo: '017.24', nome: 'Inserir observações', caminho: CAMINHO_017 },
+	obs_inserir_pedido: { codigo: '019.21', nome: 'Inserir observações', caminho: CAMINHO_019 },
+	duplicar: { codigo: '017.12', nome: 'Duplicar Contrato/Orçamento/O.S.', caminho: CAMINHO_017 },
+	vendedor: { codigo: '019.37', nome: 'Altera Vendedor', caminho: CAMINHO_019 },
+	baixar: { codigo: '019.12', nome: 'Baixar', caminho: CAMINHO_019 },
+};
+
+const ehPedido = (r) => entidade(r) === 'Pedido de venda';
+const nomeRegistro = (r) => `${entidade(r).replace(' de venda', '').toLowerCase()} ${r.codigo}`;
+const dataIso = (v) => {
+	if (!v) return null;
+	const t = v instanceof Date ? v.toISOString() : String(v);
+	return t.slice(0, 10) > '1900-01-01' ? t.slice(0, 10) : null;
+};
+const limpo = (t) => String(t ?? '').replace(/\0/g, '').trim();
+
+/** Permissão de consulta da tela em que o registro aparece (a mesma do GET /pedidos_venda/:id). */
+function consultaDo(r) {
+	if (ehPedido(r)) return String(r.tipo) === '3' ? PERMISSAO.consultar_pedidos_os : PERMISSAO.consultar_pedidos_orcamento;
+	return String(r.tipo) === '3' ? PERMISSAO.consultar_os : PERMISSAO.consultar_orcamentos;
+}
+
+/** Registro da rota, visível ao usuário e com a consulta da tela; senão responde (404/403) e devolve null. */
+async function registroDaRota(req, res, transaction) {
+	const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+	const r = codigo ? await registroParaAcao(codigo, transaction) : null;
+	if (!r || !(await podeVer(req, r))) { res.status(404).json({ message: 'Registro de venda não encontrado.' }); return null; }
+	const consulta = consultaDo(r);
+	if (!(await pode(consulta, req))) { semPermissao(res, `consultar ${entidade(r).toLowerCase()}`, consulta); return null; }
+	return r;
+}
+
+/** GET /pedidos_venda/parametros */
+module.exports.parametros = async function (req, res) {
+	try {
+		res.json(await regrasVenda.regrasTela(req));
+	} catch (erro) {
+		console.error('Erro ao ler parâmetros de vendas:', erro);
+		res.status(500).json({ message: 'Erro ao ler os parâmetros de vendas.' });
+	}
+};
+
+/** GET /pedidos_venda/:id/resumo — dados da prévia da listagem. */
+module.exports.resumo = async function (req, res) {
+	try {
+		const r = await registroDaRota(req, res);
+		if (!r) return;
+		const codigo = r.codigo;
+		const [c] = await consultar(`
+			SELECT c.CODIGO codigo, c.TIPO tipo, c.SITUACAO situacao, c.FILIAL filial, COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.NOME_REDUZ) empresa,
+			       DATE_FORMAT(c.DATA_CADASTRO, '%Y-%m-%d') data_cadastro, c.HORA_CADASTRO hora_cadastro,
+			       c.DATA_PEDIDO data_pedido, c.DATA_VALIDADE data_validade, c.PREVISAO_ENTREGA previsao_entrega, c.HORA_PREVISAO hora_previsao,
+			       c.DATA_ENTREGA data_entrega, c.DATA_CANCELAMENTO data_cancelamento, c.DATA_BAIXA data_baixa, TRIM(c.INFO_ENTREGA) info_entrega,
+			       c.TOTAL_PRODUTOS total_produtos, c.TOTAL_SERVICOS total_servicos, c.DESC_PROD desconto_produtos, c.DESC_SERV desconto_servicos,
+			       c.VALOR_FRETE frete, c.VALOR_SEGURO seguro, c.OUTRAS_DESPESAS outras_despesas, c.TOTAL_IPI ipi, c.VALOR_ICMS_SUB icms_st,
+			       c.ADIC_FINANCEIRO acrescimo, c.TOTAL_GERAL total_geral, c.FRETE tipo_frete, c.DESTACAR destacar, c.PRONTA_ENTREGA pronta_entrega,
+			       c.CLIENTE cliente_codigo, TRIM(cl.NOME) cliente_nome, TRIM(cl.APELIDO) cliente_apelido, TRIM(cl.CPF) cliente_documento,
+			       TRIM(cl.CIDADE) cliente_cidade, TRIM(cl.ESTADO) cliente_uf, TRIM(cl.CELULAR) cliente_celular, TRIM(cl.TELEFONE_COM) cliente_telefone,
+			       TRIM(cl.EMAIL) cliente_email, TRIM(c.CONTATO) contato,
+			       TRIM(c.ENDERECO_CLI) entrega_endereco, TRIM(c.NUMERO_CLI) entrega_numero, TRIM(c.BAIRRO_CLI) entrega_bairro,
+			       TRIM(c.CIDADE_CLI) entrega_cidade, TRIM(c.ESTADO_CLI) entrega_uf,
+			       c.VENDEDOR vendedor_codigo, COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) vendedor_nome,
+			       c.STATUS status_codigo, TRIM(st.DESCRICAO) status_nome, st.COR status_cor,
+			       TRIM(fp.DESCRICAO) forma_pagamento, TRIM(tp.TIPO) tipo_pedido, TRIM(t.RAZAO_SOCIAL) transportadora,
+			       NULLIF(TRIM(c.ID_INTERNA), '') id_interna, c.SIT_SEPAR separacao,
+			       CONVERT(c.OBSERVACOES USING latin1) observacoes
+			  FROM ${PRI()}.cad_orca c
+			  LEFT JOIN ${PRI()}.empresas e ON e.FILIAL = c.FILIAL
+			  LEFT JOIN ${PUB()}.cad_clie cl ON cl.CODIGO = c.CLIENTE
+			  LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = c.VENDEDOR
+			  LEFT JOIN ${PUB()}.cad_status st ON st.CODIGO = c.STATUS AND c.STATUS > 0
+			  LEFT JOIN ${PUB()}.cad_fpgt fp ON fp.CODIGO = c.FORMA_PAGAMENTO AND c.FORMA_PAGAMENTO > 0
+			  LEFT JOIN ${PUB()}.tipos_pedidos tp ON tp.CODIGO = c.TIPO_PEDIDO AND c.TIPO_PEDIDO > 0
+			  LEFT JOIN ${PUB()}.cad_forn t ON t.CODIGO = c.TRANSPORTADORA AND c.TRANSPORTADORA > 0
+			 WHERE c.CODIGO = :codigo`, { codigo });
+
+		const [itens, servicos, parcelas, [contagem]] = await Promise.all([
+			consultar(`
+				SELECT p.SEQUENCIA sequencia, p.PRODUTO produto, TRIM(d.DESCRICAO) descricao, TRIM(p.UNIDADE) unidade, p.QUANTIDADE quantidade,
+				       p.UNITARIO unitario, p.QUANTIDADE * p.UNITARIO - p.DESCONTO total, p.QTDE_SEPARADA separado, p.QTDE_FATURADA faturado
+				  FROM ${PRI()}.pro_orca p LEFT JOIN ${PUB()}.cad_prod d ON d.CODIGO = p.PRODUTO
+				 WHERE p.ORCAMENTO = :codigo ORDER BY total DESC, p.SEQUENCIA LIMIT 5`, { codigo }),
+			consultar(`
+				SELECT s.SEQUENCIA sequencia, s.SERVICO servico, TRIM(d.APLICACAO) descricao, s.QUANTIDADE quantidade, s.QUANTIDADE * s.UNITARIO - s.DESCONTO total
+				  FROM ${PRI()}.ser_orca s LEFT JOIN ${PUB()}.cad_serv d ON d.CODIGO = s.SERVICO
+				 WHERE s.ORCAMENTO = :codigo ORDER BY total DESC, s.SEQUENCIA LIMIT 3`, { codigo }),
+			consultar(`
+				SELECT p.PARCELA parcela, p.VALOR valor, DATE_FORMAT(p.VENCIMENTO, '%Y-%m-%d') vencimento, TRIM(r.NOME) tipo, p.FATURADO faturado
+				  FROM ${PRI()}.par_orca p LEFT JOIN ${P()}_financeiro.tip_rece r ON r.CODIGO = p.TIPO_RECEB
+				 WHERE p.ORCAMENTO = :codigo ORDER BY p.PARCELA LIMIT 12`, { codigo }),
+			consultar(`
+				SELECT (SELECT COUNT(*) FROM ${PRI()}.pro_orca WHERE ORCAMENTO = :codigo) itens,
+				       (SELECT COUNT(*) FROM ${PRI()}.ser_orca WHERE ORCAMENTO = :codigo) servicos,
+				       (SELECT COUNT(*) FROM ${PRI()}.par_orca WHERE ORCAMENTO = :codigo) parcelas,
+				       (SELECT COUNT(*) FROM ${PRI()}.obs_orc WHERE ORCAMENTO = :codigo) observacoes`, { codigo }),
+		]);
+
+		// Observações adicionais seguem a permissão de consulta de observações da fase (017.20 / 019.15)
+		const permObs = ehPedido(r) ? ACOES.obs_pedido : ACOES.obs_orcamento;
+		let ultimaObservacao = null;
+		if (await pode(permObs, req)) {
+			const [o] = await consultar(`
+				SELECT o.OBSERVACAO texto, DATE_FORMAT(o.DATA_CADASTRO, '%Y-%m-%d') data, TRIM(v.APELIDO) usuario
+				  FROM ${PRI()}.obs_orc o LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = o.USUARIO
+				 WHERE o.ORCAMENTO = :codigo ORDER BY o.CODIGO DESC LIMIT 1`, { codigo });
+			ultimaObservacao = o ? { ...o, texto: limpo(o.texto) } : null;
+		}
+
+		const n = (k) => numero(c[k]);
+		res.json({
+			...c,
+			entidade: entidade(r),
+			situacao_nome: SITUACOES[c.situacao] || c.situacao,
+			data_pedido: dataIso(c.data_pedido), data_validade: dataIso(c.data_validade), previsao_entrega: dataIso(c.previsao_entrega),
+			data_entrega: dataIso(c.data_entrega), data_cancelamento: dataIso(c.data_cancelamento), data_baixa: dataIso(c.data_baixa),
+			hora_previsao: c.hora_previsao && c.hora_previsao !== '00:00:00' ? String(c.hora_previsao).slice(0, 5) : null,
+			observacoes: limpo(c.observacoes).slice(0, 600),
+			valores: {
+				produtos: n('total_produtos'), servicos: n('total_servicos'), desconto: arred(n('desconto_produtos') + n('desconto_servicos')),
+				frete: n('frete'), seguro: n('seguro'), outras: arred(n('outras_despesas') + n('acrescimo')), impostos: arred(n('ipi') + n('icms_st')), total: n('total_geral'),
+			},
+			itens: itens.map((i) => ({ ...i, quantidade: numero(i.quantidade), unitario: arred(i.unitario, 4), total: arred(i.total), separado: numero(i.separado), faturado: numero(i.faturado) })),
+			servicos: servicos.map((s) => ({ ...s, quantidade: numero(s.quantidade), total: arred(s.total) })),
+			parcelas: parcelas.map((p) => ({ ...p, valor: numero(p.valor) })),
+			quantidades: { itens: Number(contagem.itens), servicos: Number(contagem.servicos), parcelas: Number(contagem.parcelas), observacoes: Number(contagem.observacoes) },
+			faturado: numero(r.faturado) > 0,
+			separado: r.separacao !== 'N' || numero(r.separado) > 0,
+			ultima_observacao: ultimaObservacao,
+			observacoes_bloqueadas: ultimaObservacao === null && !(await pode(permObs, req))
+				? { bloqueado: true, mensagem: mensagemPermissao(`consultar as observações de ${ehPedido(r) ? 'pedidos' : 'orçamentos'}`, permObs) }
+				: null,
+		});
+	} catch (erro) {
+		console.error('Erro ao montar a prévia da venda:', erro);
+		if (!res.headersSent) res.status(500).json({ message: 'Erro ao carregar a prévia.' });
+	}
+};
+
+const mensagemPermissao = (acao, p) => `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${p.caminho} &gt; Marcar ${p.nome} (${p.codigo})</small>`;
+
+/** GET /pedidos_venda/:id/observacoes — observações (obs_orc) e históricos (hist_orc), mais recentes primeiro. */
+module.exports.observacoes = async function (req, res) {
+	try {
+		const r = await registroDaRota(req, res);
+		if (!r) return;
+		const pedido = ehPedido(r);
+		const perm = pedido ? ACOES.obs_pedido : ACOES.obs_orcamento;
+		if (!(await pode(perm, req))) return semPermissao(res, `consultar as observações de ${pedido ? 'pedidos' : 'orçamentos e ordens de serviço'}`, perm);
+		const [observacoes, historicos] = await Promise.all([
+			consultar(`
+				SELECT o.CODIGO codigo, o.OBSERVACAO texto, DATE_FORMAT(o.DATA_CADASTRO, '%Y-%m-%d') data, o.HORA_CADASTRO hora,
+				       o.USUARIO usuario_codigo, COALESCE(NULLIF(TRIM(v.APELIDO), ''), TRIM(v.NOME)) usuario
+				  FROM ${PRI()}.obs_orc o LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = o.USUARIO
+				 WHERE o.ORCAMENTO = :codigo AND COALESCE(o.TIPO, 'VENDAS') = 'VENDAS' ORDER BY o.DATA_CADASTRO DESC, o.HORA_CADASTRO DESC, o.CODIGO DESC`, { codigo: r.codigo }),
+			consultar(`
+				SELECT h.CODIGO codigo, h.OBSERVACAO texto, DATE_FORMAT(h.DATA_ORCAMENTO, '%Y-%m-%d') data, h.HORA_ORCAMENTO hora,
+				       h.USUARIO usuario_codigo, COALESCE(NULLIF(TRIM(v.APELIDO), ''), TRIM(v.NOME)) usuario
+				  FROM ${PRI()}.hist_orc h LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = h.USUARIO
+				 WHERE h.ORCAMENTO = :codigo ORDER BY h.DATA_ORCAMENTO DESC, h.HORA_ORCAMENTO DESC, h.CODIGO DESC`, { codigo: r.codigo }),
+		]);
+		const inserir = pedido ? ACOES.obs_inserir_pedido : ACOES.obs_inserir_orcamento;
+		res.json({
+			observacoes: observacoes.map((o) => ({ ...o, texto: limpo(o.texto) })),
+			historicos: historicos.map((h) => ({ ...h, texto: limpo(h.texto) })),
+			pode_inserir: await pode(inserir, req),
+			aviso_inserir: (await pode(inserir, req)) ? '' : mensagemPermissao(`incluir observações em ${pedido ? 'pedidos' : 'orçamentos e ordens de serviço'}`, inserir),
+		});
+	} catch (erro) {
+		console.error('Erro ao consultar observações da venda:', erro);
+		if (!res.headersSent) res.status(500).json({ message: 'Erro ao consultar as observações.' });
+	}
+};
+
+/** POST /pedidos_venda/:id/observacoes { texto } */
+module.exports.incluirObservacao = async function (req, res) {
+	try {
+		const r = await registroDaRota(req, res);
+		if (!r) return;
+		const pedido = ehPedido(r);
+		const perm = pedido ? ACOES.obs_inserir_pedido : ACOES.obs_inserir_orcamento;
+		if (!(await pode(perm, req))) return semPermissao(res, `incluir observações em ${pedido ? 'pedidos' : 'orçamentos e ordens de serviço'}`, perm);
+		const texto = String((req.body && req.body.texto) || '').trim();
+		if (!texto) return res.status(422).json({ message: 'Escreva a observação.', erros: ['Escreva a observação.'] });
+		if (texto.length > 600) return res.status(422).json({ message: 'A observação deve ter até 600 caracteres.', erros: ['A observação deve ter até 600 caracteres.'] });
+		const quando = agora();
+		await gravarObservacao(r.codigo, Number(req.userId) || 0, texto, quando, null);
+		await auditoria.registrar(req, {
+			...LOG, rotulos: { ...LOG.rotulos, observacao: 'Observação' }, entidade: entidade(r), registroId: r.codigo, acao: 'A',
+			antes: { observacao: '' }, depois: { observacao: texto }, descricao: `nº ${r.codigo} - observação incluída`,
+		});
+		res.status(201).json({ message: 'Observação incluída.' });
+	} catch (erro) {
+		console.error('Erro ao incluir observação da venda:', erro);
+		if (!res.headersSent) res.status(500).json({ message: 'Erro ao incluir a observação. Nada foi gravado.' });
+	}
+};
+
+/** GET /pedidos_venda/:id/historico_status — trocas de status (cad_orca_status + log_status do desktop e do SAX Web). */
+module.exports.historicoStatus = async function (req, res) {
+	try {
+		const r = await registroDaRota(req, res);
+		if (!r) return;
+		const [registros, logs] = await Promise.all([
+			consultar(`
+				SELECT DATE_FORMAT(s.DATA_CADASTRO, '%Y-%m-%d') data, s.HORA_CADASTRO hora, s.LIG_ID_STATUS status_codigo,
+				       TRIM(st.DESCRICAO) status_nome, st.COR status_cor, COALESCE(NULLIF(TRIM(v.APELIDO), ''), TRIM(v.NOME)) usuario, '' computador, '' historico
+				  FROM ${PRI()}.cad_orca_status s
+				  LEFT JOIN ${PUB()}.cad_status st ON st.CODIGO = s.LIG_ID_STATUS
+				  LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = s.LIG_ID_USUARIO
+				 WHERE s.LIG_ID_MOVIMENTACAO = :codigo`, { codigo: r.codigo }).catch(() => []),
+			consultar(`
+				SELECT DATE_FORMAT(l.DATA, '%Y-%m-%d') data, l.HORA hora, l.STATUS status_codigo, TRIM(st.DESCRICAO) status_nome, st.COR status_cor,
+				       TRIM(l.APELIDO) usuario, TRIM(l.COMPUTADOR) computador, l.HISTORICO historico
+				  FROM ${P()}_xlog.log_status l
+				  LEFT JOIN ${PUB()}.cad_status st ON st.CODIGO = l.STATUS
+				 WHERE l.ORC_OS_PED = :codigo`, { codigo: r.codigo }).catch(() => []),
+		]);
+		// O desktop grava a mesma troca nas duas tabelas: junta e tira as repetidas (mesmo status no mesmo minuto)
+		const chave = (x) => `${x.data} ${String(x.hora).slice(0, 5)} ${x.status_codigo}`;
+		const vistos = new Map();
+		for (const x of [...logs, ...registros]) {
+			const k = chave(x);
+			if (!vistos.has(k)) vistos.set(k, { ...x, historico: limpo(x.historico) });
+			else if (!vistos.get(k).usuario && x.usuario) vistos.get(k).usuario = x.usuario;
+		}
+		const lista = [...vistos.values()].sort((a, b) => `${b.data} ${b.hora}`.localeCompare(`${a.data} ${a.hora}`));
+		res.json({ data: lista, total: lista.length });
+	} catch (erro) {
+		console.error('Erro ao consultar histórico de status:', erro);
+		if (!res.headersSent) res.status(500).json({ message: 'Erro ao consultar o histórico de status.' });
+	}
+};
+
+/* ---------- duplicar ---------- */
+
+// Colunas do cabeçalho copiadas pelo desktop (ORCAMENTOS.pas, ppDuplicarClick); as de andamento recomeçam
+const COPIA_CABECALHO = [
+	'FILIAL', 'QUANTIDADE_FISCAL', 'SERIE', 'ID_INTERNA', 'VEICULO', 'CLIENTE', 'CEP_CLI', 'ENDERECO_CLI', 'NUMERO_CLI', 'COMPLEMENTO_CLI', 'BAIRRO_CLI',
+	'CIDADE_CLI', 'ESTADO_CLI', 'CODIGO_IBGE_CLI', 'DEPART', 'QUILOMETRAGEM_ATUAL', 'TOTAL_PRODUTOS', 'TOTAL_SERVICOS', 'DESC_PROD', 'DESC_SERV', 'TRIBUTOS',
+	'BASE_ICMS_SUB', 'VALOR_ICMS_SUB', 'VALOR_ICMS_REC', 'BASE_IPI', 'TOTAL_IPI', 'SUBTR_ISSQN', 'ISSQN', 'SUBTR_INSS', 'INSS', 'IRRF', 'ADIC_FINANCEIRO',
+	'TOTAL_GERAL', 'VAL_PROD_MANIP', 'PERC_PROD_MANIP', 'VAL_SERV_MANIP', 'PERC_SERV_MANIP', 'MARGEM_CUSTO', 'FORMA_PAGAMENTO', 'DATA_INICIO', 'HORA_INICIO',
+	'DATA_TERMINO', 'HORA_TERMINO', 'INICIO_VIGENCIA', 'FIM_VIGENCIA', 'OBSERVACOES', 'OBSERVACOES2', 'REVISAO_COMPLETA', 'VENDEDOR', 'CONTATO', 'DESTACAR',
+	'TABELA', 'DATA_REFER', 'QTDE_PARCELAS', 'DIAS_PRIMEIRA', 'INTERVALO_PARCELAS', 'DIA_INTERVALO', 'FRETE', 'TRANSPORTADORA', 'PLACA_VEICULO',
+	'ESTADO_VEICULO', 'RNTC_VEICULO', 'PLACA_REBOQUE_1', 'ESTADO_REBOQUE_1', 'RNTC_REBOQUE_1', 'PLACA_REBOQUE_2', 'ESTADO_REBOQUE_2', 'RNTC_REBOQUE_2',
+	'QUANTIDADE', 'ESPECIE', 'MARCA', 'NUMERO', 'OUTRAS_DESPESAS', 'VALOR_SEGURO', 'VALOR_FRETE', 'PREVISAO_ENTREGA', 'HORA_PREVISAO', 'SETOR',
+	'PRONTA_ENTREGA', 'COM_CONTRATO', 'COM_CORTESIA', 'COM_GARANTIA', 'TIPO', 'EXT_INT_OS', 'TIPO_OS', 'RESP_COLETA', 'PROD_OS', 'COD_PROD_OS',
+	'COD_LOTE_SERIE_OS_LOCACAO', 'PROD_OS_LOCACAO', 'COD_PROD_OS_LOCACAO', 'PATR_PROD_OS', 'NF_ENT_OS', 'CONTRATO_SOLICITANTE', 'ORDEM_SERVICO_SOLICITANTE',
+	'EMPENHO_SOLICITANTE_PRODUTO', 'EMPENHO_SOLICITANTE_SERVICO', 'DATA_GARANTIA', 'DIAS_GARANTIA', 'PEDIDO_OS', 'TIPO_PEDIDO', 'TABELA_PRECO_ID',
+	'TECNICO_ORCAMENTO_OS_ID', 'TECNICO_EXECUCAO_OS_ID', 'INDICADOR_PRESENCA', 'PER_DESCONTO_PRODUTO', 'PER_DESCONTO_SERVICO',
+];
+// Partes copiadas: tabela, coluna que liga ao cabeçalho e colunas que não vão para a cópia (recomeçam com o padrão do banco)
+const COPIA_PARTES = [
+	['grad_orca', 'ORCAMENTO', ['QTDE_FATURADA']],
+	['pro_orca', 'ORCAMENTO', ['QTDE_SEPARADA', 'QTDE_MOV', 'QTDE_FATURADA', 'ORDEM_COMPRA', 'ITEM_ORDEM_COMPRA', 'PRODUTO_ENTREGUE']],
+	['comp_orca', 'ORCAMENTO', []],
+	['carac_orca', 'ORCAMENTO', []],
+	['ser_orca', 'ORCAMENTO', ['QTDE_MOV', 'QTDE_FATURADA', 'DATA_REVISAO']],
+	['check_os', 'OS', []],
+	['par_orca', 'ORCAMENTO', ['ORDEM_FATUR', 'FATURADO', 'SAXWEB_ID']],
+	['vend_orca', 'ORCAMENTO', []],
+];
+
+const cacheColunas = bancoEmpresa.porEmpresa(() => ({}));
+async function colunasDe(tabela) {
+	const cache = cacheColunas();
+	if (!cache[tabela]) {
+		const linhas = await consultar(`SELECT COLUMN_NAME c, EXTRA x FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = :tabela ORDER BY ORDINAL_POSITION`,
+			{ banco: PRI(), tabela });
+		cache[tabela] = linhas.filter((l) => !String(l.x).includes('auto_increment')).map((l) => l.c);
+	}
+	return cache[tabela];
+}
+
+/** POST /pedidos_venda/:id/duplicar — novo orçamento/OS em aberto com os mesmos dados, itens, parcelas e vendedores. */
+module.exports.duplicar = async function (req, res) {
+	try {
+		if (!(await pode(ACOES.duplicar, req))) return semPermissao(res, 'duplicar orçamentos, ordens de serviço e pedidos', ACOES.duplicar);
+		if ((await regrasVenda.regrasTela(req)).duplicar_desabilitado) {
+			return res.status(409).json({ message: 'A duplicação está desativada nos parâmetros do sistema (Parâmetros do sistema > Vendas > "Desabilitar duplicar orçamento"). Peça a um supervisor para mudar o parâmetro, se precisar duplicar.' });
+		}
+		const r = await registroDaRota(req, res);
+		if (!r) return;
+		const quando = agora();
+		const usuario = Number(req.userId) || 0;
+		const colunas = new Set(await colunasDe('cad_orca'));
+		const copiar = COPIA_CABECALHO.filter((c) => colunas.has(c));
+		const valores = {
+			DATA_CADASTRO: quando.data, HORA_CADASTRO: quando.hora, SITUACAO: 'EA', SIT_SEPAR: 'N', DATA_PEDIDO: DATA_VAZIA, HORA_PEDIDO: '00:00:00',
+			DATA_APROV: DATA_VAZIA, HORA_APROV: '00:00:00', DATA_ENTREGA: DATA_VAZIA, HORA_ENTREGA: '00:00:00', DATA_BAIXA: DATA_VAZIA, HORA_BAIXA: '00:00:00',
+			RECEPTOR: '', EXPORTADO: 'N', ORDEM_FATUR: 0, LIG_ID_USUARIO: usuario, ORCAMENTO_ORIGEM_ID: r.codigo,
+		};
+		const fixos = Object.keys(valores).filter((c) => colunas.has(c));
+
+		const novo = await db_principal.transaction(async (transaction) => {
+			const [id] = await db_principal.query(`
+				INSERT INTO ${PRI()}.cad_orca (${[...copiar, ...fixos].map((c) => `\`${c}\``).join(', ')})
+				SELECT ${[...copiar.map((c) => `o.\`${c}\``), ...fixos.map((c) => `:${c}`)].join(', ')} FROM ${PRI()}.cad_orca o WHERE o.CODIGO = :origem`,
+			{ replacements: { ...valores, origem: r.codigo }, transaction, type: QueryTypes.INSERT });
+			for (const [tabela, liga, fora] of COPIA_PARTES) {
+				const cols = (await colunasDe(tabela)).filter((c) => c !== liga && c !== 'SINCRONIZADO' && !fora.includes(c));
+				if (!cols.length) continue;
+				await executar(`
+					INSERT INTO ${PRI()}.${tabela} (\`${liga}\`, ${cols.map((c) => `\`${c}\``).join(', ')})
+					SELECT :novo, ${cols.map((c) => `t.\`${c}\``).join(', ')} FROM ${PRI()}.${tabela} t WHERE t.\`${liga}\` = :origem`,
+				{ novo: id, origem: r.codigo }, transaction);
+			}
+			return id;
+		});
+
+		const tipo = String(r.tipo) === '3' ? 'Ordem de serviço' : 'Orçamento de venda';
+		await auditoria.registrar(req, {
+			...LOG, entidade: tipo, registroId: novo, acao: 'I', depois: { situacao: SITUACOES.EA, origem: r.codigo },
+			rotulos: { ...LOG.rotulos, origem: 'Duplicado de' },
+			descricao: `${String(r.tipo) === '3' ? 'ORDEM DE SERVIÇO' : 'ORÇAMENTO DE VENDA'} - Cód.: ${r.codigo}; DUPLICAD${String(r.tipo) === '3' ? 'A' : 'O'} PARA - Cód.: ${novo}`,
+		});
+		res.status(201).json({ message: `${String(r.tipo) === '3' ? 'Ordem de serviço' : 'Orçamento'} cód. ${r.codigo} duplicad${String(r.tipo) === '3' ? 'a' : 'o'} para cód. ${novo}.`, codigo: novo });
+	} catch (erro) {
+		console.error('Erro ao duplicar registro de venda:', erro);
+		if (!res.headersSent) res.status(500).json({ message: 'Erro ao duplicar. Nada foi gravado.' });
+	}
+};
+
+/** PUT /pedidos_venda/:id/vendedor { vendedor } — troca o vendedor (cad_orca, vend_orca e comis_orca), como o desktop. */
+module.exports.alterarVendedor = async function (req, res) {
+	try {
+		if (!(await pode(ACOES.vendedor, req))) return semPermissao(res, 'alterar o vendedor de pedidos', ACOES.vendedor);
+		const novo = Number(helper.verificarDecodificarPk(req.body && req.body.vendedor)) || 0;
+		const [vend] = novo ? await consultar(`SELECT CODIGO c, COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)) nome FROM ${PUB()}.cad_vend WHERE CODIGO = :novo`, { novo }) : [];
+		if (!vend) return res.status(422).json({ message: 'Escolha um vendedor válido.', erros: ['Escolha um vendedor válido.'] });
+
+		let antes = null;
+		const resultado = await db_principal.transaction(async (transaction) => {
+			const r = await registroDaRota(req, res, transaction);
+			if (!r) return { enviado: true };
+			if (['CA', 'BM', 'FI'].includes(r.situacao)) {
+				return { status: 409, message: `Não é possível alterar o vendedor: ${nomeRegistro(r)} está ${String(SITUACOES[r.situacao]).toLowerCase()}.` };
+			}
+			const atual = Number(r.vendedor) || 0;
+			if (atual === novo) return { status: 200, igual: true, r };
+			const [conflito] = await consultar(`SELECT 1 x FROM ${PRI()}.vend_orca WHERE ORCAMENTO = :codigo AND VENDEDOR = :novo`, { codigo: r.codigo, novo }, transaction);
+			if (conflito) {
+				return { status: 409, message: `O vendedor ${novo} - ${vend.nome} já está na lista de vendedores deste registro. Ajuste a lista de vendedores no SAX desktop antes de trocar o vendedor principal.` };
+			}
+			antes = r;
+			await executar(`UPDATE ${PRI()}.cad_orca SET VENDEDOR = :novo WHERE CODIGO = :codigo AND VENDEDOR = :atual`, { novo, codigo: r.codigo, atual }, transaction);
+			await executar(`UPDATE ${PRI()}.vend_orca SET VENDEDOR = :novo WHERE ORCAMENTO = :codigo AND VENDEDOR = :atual`, { novo, codigo: r.codigo, atual }, transaction);
+			await executar(`UPDATE ${PRI()}.comis_orca SET VEND = :novo WHERE COD_PED = :codigo AND VEND = :atual`, { novo, codigo: r.codigo, atual }, transaction);
+			return { status: 200, r };
+		});
+		if (resultado.enviado) return;
+		if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
+		if (resultado.igual) return res.json({ message: 'Esse já é o vendedor do registro; nada mudou.' });
+
+		const [anterior] = await consultar(`SELECT CONCAT(CODIGO, ' - ', COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO))) n FROM ${PUB()}.cad_vend WHERE CODIGO = :c`, { c: Number(antes.vendedor) || 0 });
+		await auditoria.registrar(req, {
+			...LOG, rotulos: { ...LOG.rotulos, vendedor: 'Vendedor' }, entidade: entidade(antes), registroId: antes.codigo, acao: 'A',
+			antes: { vendedor: anterior ? anterior.n : String(antes.vendedor) }, depois: { vendedor: `${novo} - ${vend.nome}` }, descricao: `nº ${antes.codigo} - alteração de vendedor`,
+		});
+		res.json({ message: `O vendedor de ${nomeRegistro(antes)} foi alterado para ${novo} - ${vend.nome}.`, vendedor: novo, vendedor_nome: vend.nome });
+	} catch (erro) {
+		console.error('Erro ao alterar vendedor da venda:', erro);
+		if (!res.headersSent) res.status(500).json({ message: 'Erro ao alterar o vendedor. Nada foi gravado.' });
+	}
+};
+
+/** POST /pedidos_venda/:id/baixar — baixa manual (AI/AP/FP -> BM), sem separação e sem lotes/séries reservados. */
+module.exports.baixar = async function (req, res) {
+	try {
+		if (!(await pode(ACOES.baixar, req))) return semPermissao(res, 'baixar pedidos de venda', ACOES.baixar);
+		const quando = agora();
+		let antes = null;
+		const resultado = await db_principal.transaction(async (transaction) => {
+			const r = await registroDaRota(req, res, transaction);
+			if (!r) return { enviado: true };
+			if (!['AI', 'AP', 'FP'].includes(r.situacao)) {
+				return { status: 409, message: `Só pedidos aprovados ou faturados parcialmente podem ser baixados: ${nomeRegistro(r)} está ${String(SITUACOES[r.situacao] || r.situacao).toLowerCase()}.` };
+			}
+			antes = r;
+			await executar(`UPDATE ${PRI()}.cad_orca SET SITUACAO = 'BM', SIT_SEPAR = 'N', DATA_BAIXA = :data, HORA_BAIXA = :hora WHERE CODIGO = :codigo AND SITUACAO IN ('AI', 'AP', 'FP')`,
+				{ data: quando.data, hora: quando.hora, codigo: r.codigo }, transaction);
+			await executar(`DELETE FROM ${PRI()}.lotes_series_orca WHERE ORCAMENTO = :codigo`, { codigo: r.codigo }, transaction);
+			return { status: 200 };
+		});
+		if (resultado.enviado) return;
+		if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
+		await auditoria.registrar(req, {
+			...LOG, rotulos: { ...LOG.rotulos, data_baixa: 'Data da baixa', separacao: 'Separação' }, entidade: 'Pedido de venda', registroId: antes.codigo, acao: 'A',
+			antes: { situacao: SITUACOES[antes.situacao], separacao: antes.separacao, data_baixa: '' },
+			depois: { situacao: SITUACOES.BM, separacao: 'N', data_baixa: dataBr(quando.data) },
+			descricao: `CONTRATO/DEVOLUÇÃO/PEDIDO DE VENDA BAIXADO(A) MANUALMENTE - Cód.: ${antes.codigo}`,
+		});
+		res.json({ message: `Pedido ${antes.codigo} baixado.`, codigo: antes.codigo, situacao: 'BM' });
+	} catch (erro) {
+		console.error('Erro ao baixar pedido de venda:', erro);
+		if (!res.headersSent) res.status(500).json({ message: 'Erro ao baixar o pedido. Nada foi gravado.' });
+	}
+};
+
+/** POST /pedidos_venda/:id/email { email } — envia o resumo pelo serviço de e-mail da API (o mesmo da visualização). */
+module.exports.email = async function (req, res) {
+	try {
+		const r = await registroDaRota(req, res);
+		if (!r) return;
+		let email = String((req.body && req.body.email) || '').trim();
+		if (!email) {
+			const [c] = await consultar(`SELECT TRIM(EMAIL) e FROM ${PUB()}.cad_clie WHERE CODIGO = :c`, { c: Number(r.cliente) || 0 });
+			email = (c && c.e) || '';
+		}
+		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(422).json({ message: 'Informe um e-mail válido.', erros: ['Informe um e-mail válido.'] });
+		const PedidoService = require('../../services/vendas/pedidos');
+		const resultado = await PedidoService.enviar_email({ codigo: r.codigo, email, userId: req.userId, supervisor: req.supervisor });
+		if (!resultado || resultado.status === false) {
+			return res.status(502).json({ message: (resultado && resultado.mensagem) || 'O servidor de e-mail não respondeu. Tente novamente; se continuar, avise o suporte.' });
+		}
+		res.json({ message: `E-mail enviado para ${email}.` });
+	} catch (erro) {
+		console.error('Erro ao enviar e-mail da venda:', erro);
+		if (!res.headersSent) res.status(500).json({ message: 'Erro ao enviar o e-mail.' });
+	}
+};
+
+module.exports.ACOES = ACOES;

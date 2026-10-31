@@ -230,6 +230,12 @@ const Cliente = database.define('cad_clie', {
         allowNull: true,
         field: 'REGIME_TRIBUT'
     },
+    // Cliente criado a partir de um fornecedor ("Novo cliente a partir do fornecedor", 002.19)
+    fornecedor_copia_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'FORNECEDOR_COPIA_ID'
+    },
     data_nasc: {
         // Texto: o desktop grava 1899-12-30 para "sem data"
         type: Sequelize.STRING(10),

@@ -6,6 +6,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosOrcamento = require('./orcamento_compra_filtros');
+const regras = require('./orcamento_compra_regras');
 
 /*
  * Aprovação de orçamentos de compra (aplicativo). Tabelas do SAX desktop: cad_comp (cabeçalho), pro_comp
@@ -104,7 +105,8 @@ module.exports.index = async function (req, res) {
 	try {
 		if (!(await helper.verificarPermissao(PERMISSAO.consultar.codigo, req.userId))) return semPermissao(res, 'consultar orçamentos de compra', PERMISSAO.consultar);
 
-		const filtros = [];
+		// Só as empresas liberadas ao usuário e os fornecedores da lista do colaborador (como o desktop)
+		const filtros = [`(1 = 1${await regras.visibilidade(req, 'c')})`];
 		const valores = {};
 		const pedidas = String(req.query.situacao ?? 'EA').toUpperCase().split(',').map((s) => s.trim()).filter((s) => SITUACOES[s]);
 		if (String(req.query.situacao || '').toLowerCase() !== 'todas') {
@@ -160,7 +162,7 @@ module.exports.index = async function (req, res) {
 			       TRIM(f.CIDADE) AS fornecedor_cidade, TRIM(f.ESTADO) AS fornecedor_uf,
 			       c.COMPRADOR AS comprador_codigo, COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) AS comprador_nome,
 			       NULLIF(TRIM(c.NUMERO_PEDIDO_FORNECEDOR), '') AS numero_pedido_fornecedor,
-			       c.status AS status_codigo, st.DESCRICAO AS status_nome, st.COR AS status_cor,
+			       c.status AS status_codigo, st.DESCRICAO AS status_nome, st.COR AS status_cor, c.DESTACAR AS destacar,
 			       (SELECT COUNT(*) FROM ${P()}_principal.pro_comp p WHERE p.ORDEM = c.CODIGO) AS itens
 			       ${colunasGrid.selectExtra(catalogoColunas, colunas)}
 			  FROM ${P()}_principal.cad_comp c ${juncoes}
@@ -307,7 +309,7 @@ module.exports.read = async function (req, res) {
 			  LEFT JOIN ${P()}_principal.centro_custo cc ON cc.CODIGO = c.DEPART AND c.DEPART > 0
 			  LEFT JOIN ${P()}_principal.setores se ON se.CODIGO = c.SETOR AND c.SETOR > 0
 			  LEFT JOIN ${P()}_publico.cad_status st ON st.CODIGO = c.status
-			 WHERE c.CODIGO = :codigo`, { codigo }) : [];
+			 WHERE c.CODIGO = :codigo${await regras.visibilidade(req, 'c')}`, { codigo }) : [];
 		if (!orc) return res.status(404).json({ message: 'Orçamento de compra não encontrado.' });
 
 		const itensBrutos = await consultar(`
@@ -405,7 +407,7 @@ module.exports.analise = async function (req, res) {
 			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = c.FILIAL
 			  LEFT JOIN ${P()}_publico.cad_forn f ON f.CODIGO = c.FORNECEDOR
 			  LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = c.COMPRADOR
-			 WHERE c.CODIGO IN (:codigos)`, { codigos });
+			 WHERE c.CODIGO IN (:codigos)${await regras.visibilidade(req, 'c')}`, { codigos });
 		const itensBrutos = await consultar(`
 			SELECT p.ORDEM AS orcamento, p.SEQUENCIA AS sequencia, p.PRODUTO AS produto_codigo, TRIM(d.DESCRICAO) AS descricao,
 			       TRIM(p.UNIDADE) AS unidade, p.QUANTIDADE AS quantidade, p.UNITARIO AS unitario, p.DESCONTO AS desconto
@@ -463,11 +465,11 @@ module.exports.analise = async function (req, res) {
 	}
 };
 
-async function orcamentoEmAberto(codigo, transaction) {
+async function orcamentoEmAberto(codigo, transaction, visivel = '') {
 	const [orc] = await consultar(
-		`SELECT CODIGO AS codigo, SITUACAO AS situacao, DATE_FORMAT(DATA_PEDIDO, '%Y-%m-%d') AS data_pedido,
-		        DATE_FORMAT(DATA_APROVACAO, '%Y-%m-%d %H:%i:%s') AS data_aprovacao, USUARIO_APROVACAO_ID AS usuario_aprovacao
-		   FROM ${P()}_principal.cad_comp WHERE CODIGO = :codigo FOR UPDATE`, { codigo }, transaction);
+		`SELECT c.CODIGO AS codigo, c.SITUACAO AS situacao, DATE_FORMAT(c.DATA_PEDIDO, '%Y-%m-%d') AS data_pedido,
+		        DATE_FORMAT(c.DATA_APROVACAO, '%Y-%m-%d %H:%i:%s') AS data_aprovacao, c.USUARIO_APROVACAO_ID AS usuario_aprovacao
+		   FROM ${P()}_principal.cad_comp c WHERE c.CODIGO = :codigo${visivel} FOR UPDATE`, { codigo }, transaction);
 	return orc || null;
 }
 
@@ -490,8 +492,9 @@ async function decidir(req, res, { aprovar }) {
 	const quando = agora();
 	const usuario = Number(req.userId) || 0;
 	let antes = null;
+	const visivel = await regras.visibilidade(req, 'c');
 	const resultado = await db_principal.transaction(async (transaction) => {
-		const orc = codigo ? await orcamentoEmAberto(codigo, transaction) : null;
+		const orc = codigo ? await orcamentoEmAberto(codigo, transaction, visivel) : null;
 		if (!orc) return { status: 404, message: 'Orçamento de compra não encontrado.' };
 		if (orc.situacao !== 'EA') {
 			return { status: 409, message: `O orçamento ${codigo} não está mais em aberto (situação: ${SITUACOES[orc.situacao] || orc.situacao}). Atualize a lista.` };
@@ -590,7 +593,17 @@ module.exports.padroes = async function (req, res) {
 			 LIMIT 1`, { usuario });
 		const [comprador] = await consultar(
 			`SELECT v.CODIGO AS codigo, ${nomeColaborador('v')} AS nome FROM ${P()}_publico.cad_vend v WHERE v.CODIGO = :usuario`, { usuario });
+		// Parâmetros: observações e frete do orçamento novo vêm da empresa do login (Empresa > Parâmetros), como no desktop;
+		// as regras dos itens, da empresa do orçamento (?filial=) ou da sugerida
+		const filialRegras = parseInt(req.query.filial, 10) || (ultimo ? ultimo.filial : 0);
+		const [doLogin, daEmpresa] = await Promise.all([regras.parametros(null), regras.parametros(filialRegras)]);
 		res.json({
+			observacoes_padrao: doLogin.observacoes_padrao,
+			tipo_frete_padrao: doLogin.frete_padrao,
+			regras: {
+				data_parcelas: daEmpresa.data_parcelas, permitir_unitario_zero: daEmpresa.permitir_unitario_zero, bloquear_inativo: daEmpresa.bloquear_inativo,
+				bloquear_repetido: daEmpresa.bloquear_repetido, agrupar_repetidos: daEmpresa.agrupar_repetidos, aprovar_automatico: daEmpresa.aprovar_automatico,
+			},
 			filial: ultimo ? ultimo.filial : null,
 			comprador_codigo: comprador ? comprador.codigo : null,
 			comprador_nome: comprador ? comprador.nome : null,
@@ -693,6 +706,8 @@ async function montarOrcamento(corpo) {
 		qtde_parcelas: 0, primeiro_pgto: Math.max(inteiro(b.primeiro_pgto), 0), intervalo_pgto: Math.max(inteiro(b.intervalo_pgto), 0),
 	};
 	if (b.data_recebimento && !d.data_recebimento) erros.push('Previsão de entrega: data inválida.');
+	// Parâmetros da empresa do orçamento (VER_INATIVO, VER_REPETIDO, UNIT_ZERADO) e do sistema (AGRUPA_PRODUTOS_VENDA, APROVAR_ORCAMENTO_COMPRA_AUTOMA)
+	const param = await regras.parametros(d.filial);
 	if (!d.tipo_frete) { erros.push('Frete: opção inválida.'); d.tipo_frete = 'S'; }
 	if (d.tipo_frete === 'S' && d.valor_frete > 0) erros.push('Valor do frete: escolha quem paga o frete ou deixe o valor zerado.');
 
@@ -727,7 +742,7 @@ async function montarOrcamento(corpo) {
 	if (brutos.length > LIMITE_ITENS) erros.push(`O orçamento pode ter até ${LIMITE_ITENS} produtos.`);
 	const codigosProdutos = brutos.map((i) => inteiro(i && i.produto));
 	const [produtos, unidades] = await Promise.all([
-		nomesPorCodigo(`SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS nome, GRADE AS grade, ULT_CUSTO AS ult_custo, CUSTO_MEDIO AS custo_medio
+		nomesPorCodigo(`SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS nome, GRADE AS grade, ULT_CUSTO AS ult_custo, CUSTO_MEDIO AS custo_medio, ATIVO AS ativo
 		                  FROM ${P()}_publico.cad_prod WHERE CODIGO IN (:codigos)`, codigosProdutos),
 		unidadesDosProdutos([...new Set(codigosProdutos.filter(Boolean))]),
 	]);
@@ -738,6 +753,7 @@ async function montarOrcamento(corpo) {
 		if (!produto) { erros.push(`${rotulo}: escolha o produto.`); return null; }
 		if (!p) { erros.push(`${rotulo}: produto ${produto} não encontrado.`); return null; }
 		if (Number(p.grade) > 0) erros.push(`${rotulo}: ${produto} - ${p.nome} tem grade; lance este produto pelo SAX desktop.`);
+		if (param.bloquear_inativo && p.ativo === 'N') erros.push(`${rotulo}: o produto ${produto} - ${p.nome} está inativo.`);
 		const lista = unidades.get(produto) || [{ item: 1, sigla: 'UND', fator_qtde: 1, fator_val: 1 }];
 		const unidade = lista.find((u) => u.item === inteiro(i.item_unidade)) || (i.item_unidade ? null : lista[0]);
 		if (!unidade) erros.push(`${rotulo}: unidade inválida para ${produto} - ${p.nome}.`);
@@ -745,7 +761,10 @@ async function montarOrcamento(corpo) {
 		const unitario = Number(i.unitario);
 		const desconto = Number(i.desconto || 0);
 		if (!Number.isFinite(quantidade) || quantidade <= 0) erros.push(`${rotulo}: a quantidade de ${produto} - ${p.nome} deve ser maior que zero.`);
-		if (!Number.isFinite(unitario) || unitario <= 0) erros.push(`${rotulo}: informe o preço unitário de ${produto} - ${p.nome}.`);
+		// UNIT_ZERADO = N: o valor unitário deve ser maior que zero; S: aceita zero
+		if (!Number.isFinite(unitario) || unitario < 0 || (unitario === 0 && !param.permitir_unitario_zero)) {
+			erros.push(`${rotulo}: informe o preço unitário de ${produto} - ${p.nome} (o valor unitário deve ser maior que 0 (zero)).`);
+		}
 		const bruto = arred((Number(quantidade) || 0) * (Number(unitario) || 0));
 		if (!Number.isFinite(desconto) || desconto < 0 || desconto > bruto) erros.push(`${rotulo}: o desconto de ${produto} - ${p.nome} deve ficar entre zero e o valor do item.`);
 		const complemento = paraLatin1(i.complemento).trim();
@@ -757,6 +776,28 @@ async function montarOrcamento(corpo) {
 			ult_custo: numero(p.ult_custo), custo_medio: numero(p.custo_medio),
 		};
 	}).filter(Boolean);
+
+	// Produto repetido (mesmo produto e unidade): AGRUPA_PRODUTOS_VENDA soma a quantidade na primeira linha;
+	// sem agrupar, VER_REPETIDO da empresa recusa ("Este Produto já está incluso")
+	if (param.agrupar_repetidos || param.bloquear_repetido) {
+		const vistos = new Map();
+		for (let n = 0; n < itens.length; n++) {
+			const i = itens[n];
+			const chave = `${i.produto}|${i.unidade.item}`;
+			if (!vistos.has(chave)) { vistos.set(chave, i); continue; }
+			const primeiro = vistos.get(chave);
+			if (param.agrupar_repetidos) {
+				primeiro.quantidade = Math.round((primeiro.quantidade + i.quantidade) * 1e7) / 1e7;
+				primeiro.desconto = arred(primeiro.desconto + i.desconto);
+				primeiro.bruto = arred(primeiro.quantidade * primeiro.unitario);
+				if (!primeiro.complemento && i.complemento) primeiro.complemento = i.complemento;
+				i.agrupado = true;
+			} else {
+				erros.push(`O produto ${i.produto} - ${i.nome} já está incluso no orçamento (${i.unidade.sigla || 'UND'}): ajuste a quantidade na primeira linha.`);
+			}
+		}
+		for (let n = itens.length - 1; n >= 0; n--) if (itens[n].agrupado) itens.splice(n, 1);
+	}
 
 	const totalProdutos = arred(itens.reduce((s, i) => s + i.bruto, 0));
 	const descontoProdutos = arred(itens.reduce((s, i) => s + i.desconto, 0));
@@ -802,7 +843,15 @@ async function montarOrcamento(corpo) {
 		itens: descreverItens(itens.map((i) => ({ produto: i.produto, nome: i.nome, quantidade: i.quantidade, sigla: i.unidade.sigla, unitario: i.unitario, desconto: i.desconto }))),
 		parcelas: descreverParcelas(parcelas), total_geral: moedaBr(totalGeral),
 	};
-	return { erros, dados: { ...d, itens, parcelas, totalProdutos, descontoProdutos, totalGeral }, log };
+	return { erros, dados: { ...d, itens, parcelas, totalProdutos, descontoProdutos, totalGeral }, log, param };
+}
+
+/** Empresa liberada ao usuário e fornecedor da lista do colaborador (mensagem do desktop). */
+async function conferirAcesso(req, dados) {
+	const erros = [];
+	if (dados.filial && !(await regras.filialLiberada(req, dados.filial))) erros.push(`A empresa ${dados.filial} não está liberada para você (Colaboradores > Liberação de filial).`);
+	if (dados.fornecedor && !(await regras.fornecedorLiberado(req, dados.fornecedor))) erros.push(regras.MENSAGEM_FORNECEDOR);
+	return erros;
 }
 
 function descreverItens(itens) {
@@ -814,7 +863,7 @@ function descreverParcelas(parcelas) {
 }
 
 /** Orçamento gravado no formato do log (para o "antes" da alteração). */
-async function orcamentoParaLog(codigo, transaction) {
+async function orcamentoParaLog(codigo, transaction, visivel = '') {
 	const [c] = await consultar(`
 		SELECT c.FILIAL, COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.NOME_REDUZ) AS empresa, c.FORNECEDOR, ${SQL_NOME_FORNECEDOR('f')} AS fornecedor, c.COMPRADOR, ${nomeColaborador('v')} AS comprador,
 		       c.SOLICITANTE, ${nomeColaborador('s')} AS solicitante, c.SETOR, se.NOME AS setor, c.DEPART, cc.NOME AS centro_custo,
@@ -831,7 +880,7 @@ async function orcamentoParaLog(codigo, transaction) {
 		  LEFT JOIN ${P()}_principal.centro_custo cc ON cc.CODIGO = c.DEPART AND c.DEPART > 0
 		  LEFT JOIN ${P()}_publico.cad_status st ON st.CODIGO = c.status
 		  LEFT JOIN ${P()}_publico.cad_fpgt fp ON fp.CODIGO = c.FORMA_PAGAMENTO AND c.FORMA_PAGAMENTO > 0
-		 WHERE c.CODIGO = :codigo FOR UPDATE`, { codigo }, transaction);
+		 WHERE c.CODIGO = :codigo${visivel} FOR UPDATE`, { codigo }, transaction);
 	if (!c) return null;
 	const itens = await consultar(`
 		SELECT p.PRODUTO AS produto, TRIM(d.DESCRICAO) AS nome, p.QUANTIDADE AS quantidade, TRIM(p.UNIDADE) AS sigla, p.UNITARIO AS unitario, p.DESCONTO AS desconto
@@ -919,10 +968,13 @@ function responderErros(res, erros) {
 module.exports.criar = async function (req, res) {
 	try {
 		if (!(await helper.verificarPermissao(PERMISSAO.novo.codigo, req.userId))) return semPermissao(res, 'incluir orçamentos de compra', PERMISSAO.novo);
-		const { erros, dados, log } = await montarOrcamento(req.body);
+		const { erros, dados, log, param } = await montarOrcamento(req.body);
+		erros.push(...(await conferirAcesso(req, dados)));
 		if (erros.length) return responderErros(res, erros);
 
 		const colunas = { ...colunasCabecalho(dados), DATA_CADASTRO: agora().data, SITUACAO: 'EA', OBSERVACOES2: Buffer.alloc(0), DIA_INTERVALO: 'I' };
+		// APROVAR_ORCAMENTO_COMPRA_AUTOMA: o orçamento já nasce aprovado (em aberto, com data e usuário da aprovação)
+		if (param.aprovar_automatico) Object.assign(colunas, { DATA_APROVACAO: agora().dataHora, USUARIO_APROVACAO_ID: Number(req.userId) || 0 });
 		const nomes = Object.keys(colunas);
 		const codigo = await db_principal.transaction(async (transaction) => {
 			const [id] = await db_principal.query(
@@ -933,7 +985,7 @@ module.exports.criar = async function (req, res) {
 		});
 
 		await auditoria.registrar(req, { ...LOG_CADASTRO, registroId: codigo, acao: 'I', depois: log });
-		res.status(201).json({ message: `Orçamento de compra ${codigo} incluído.`, codigo });
+		res.status(201).json({ message: `Orçamento de compra ${codigo} incluído${param.aprovar_automatico ? ' e aprovado (parâmetro do sistema)' : ''}.`, codigo });
 	} catch (erro) {
 		console.error('Erro ao incluir orçamento de compra:', erro);
 		res.status(500).json({ message: 'Erro ao incluir o orçamento de compra. Nada foi gravado.' });
@@ -946,12 +998,14 @@ module.exports.alterar = async function (req, res) {
 		if (!(await helper.verificarPermissao(PERMISSAO.alterar.codigo, req.userId))) return semPermissao(res, 'alterar orçamentos de compra', PERMISSAO.alterar);
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 		const { erros, dados, log } = await montarOrcamento(req.body);
+		erros.push(...(await conferirAcesso(req, dados)));
 		if (erros.length) return responderErros(res, erros);
 
 		const colunas = colunasCabecalho(dados);
 		let antes = null;
+		const visivel = await regras.visibilidade(req, 'c');
 		const resultado = await db_principal.transaction(async (transaction) => {
-			const atual = codigo ? await orcamentoParaLog(codigo, transaction) : null;
+			const atual = codigo ? await orcamentoParaLog(codigo, transaction, visivel) : null;
 			if (!atual) return { status: 404, message: 'Orçamento de compra não encontrado.' };
 			if (atual.situacao !== 'EA') {
 				return { status: 409, message: `O orçamento ${codigo} não está mais em aberto (situação: ${SITUACOES[atual.situacao] || atual.situacao}) e não pode ser alterado.` };
