@@ -162,7 +162,7 @@ const Cliente = database.define('cad_clie', {
         field: 'TRANSPORTADORA'
     },
     frete: {
-        type: Sequelize.ENUM('S','F','C','T'),
+        type: Sequelize.STRING(1),
         allowNull: true,
         default: 'S',
         field: 'FRETE'
@@ -204,6 +204,187 @@ const Cliente = database.define('cad_clie', {
         type: Sequelize.STRING(50),
         allowNull: true,
         field: 'SITE'
+    },    // Campos do cadastro completo (fiscal, entrega, cobrança e crédito): opcionais, sem valor o banco usa o padrão do desktop
+    consumidor_final: {
+        type: Sequelize.STRING(1),
+        allowNull: true,
+        field: 'CONSUMIDOR_FINAL'
+    },
+    contrib: {
+        type: Sequelize.STRING(1),
+        allowNull: true,
+        field: 'CONTRIB'
+    },
+    ativ_empr: {
+        type: Sequelize.STRING(1),
+        allowNull: true,
+        field: 'ATIV_EMPR'
+    },
+    atac_varejo: {
+        type: Sequelize.STRING(1),
+        allowNull: true,
+        field: 'ATAC_VAREJO'
+    },
+    regime_tribut: {
+        type: Sequelize.STRING(2),
+        allowNull: true,
+        field: 'REGIME_TRIBUT'
+    },
+    data_nasc: {
+        // Texto: o desktop grava 1899-12-30 para "sem data"
+        type: Sequelize.STRING(10),
+        allowNull: true,
+        field: 'DATA_NASC'
+    },
+    cmc: {
+        type: Sequelize.STRING(15),
+        allowNull: true,
+        field: 'CMC'
+    },
+    suframa: {
+        type: Sequelize.STRING(9),
+        allowNull: true,
+        field: 'SUFRAMA'
+    },
+    estrangeiro: {
+        type: Sequelize.STRING(1),
+        allowNull: true,
+        field: 'ESTRANGEIRO'
+    },
+    endereco_e: {
+        type: Sequelize.STRING(100),
+        allowNull: true,
+        field: 'ENDERECO_E'
+    },
+    numero_e: {
+        type: Sequelize.STRING(10),
+        allowNull: true,
+        field: 'NUMERO_E'
+    },
+    complemento_e: {
+        type: Sequelize.STRING(255),
+        allowNull: true,
+        field: 'COMPLEMENTO_E'
+    },
+    bairro_e: {
+        type: Sequelize.STRING(100),
+        allowNull: true,
+        field: 'BAIRRO_E'
+    },
+    cidade_e: {
+        type: Sequelize.STRING(50),
+        allowNull: true,
+        field: 'CIDADE_E'
+    },
+    estado_e: {
+        type: Sequelize.STRING(2),
+        allowNull: true,
+        field: 'ESTADO_E'
+    },
+    pais_e: {
+        type: Sequelize.STRING(4),
+        allowNull: true,
+        field: 'PAIS_E'
+    },
+    cep_e: {
+        type: Sequelize.STRING(9),
+        allowNull: true,
+        field: 'CEP_E'
+    },
+    email_e: {
+        type: Sequelize.TEXT,
+        allowNull: true,
+        field: 'EMAIL_E'
+    },
+    codigo_ibge_e: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'COD_CIDADE_IBGE_ENT'
+    },
+    janela_inicio: {
+        type: Sequelize.STRING(8),
+        allowNull: true,
+        field: 'HORA_INICIO_JANELA_ENTREGA'
+    },
+    janela_fim: {
+        type: Sequelize.STRING(8),
+        allowNull: true,
+        field: 'HORA_TERMINO_JANELA_ENTREGA'
+    },
+    endereco_c: {
+        type: Sequelize.STRING(100),
+        allowNull: true,
+        field: 'ENDERECO_C'
+    },
+    numero_c: {
+        type: Sequelize.STRING(10),
+        allowNull: true,
+        field: 'NUMERO_C'
+    },
+    complemento_c: {
+        type: Sequelize.STRING(255),
+        allowNull: true,
+        field: 'COMPLEMENTO_C'
+    },
+    bairro_c: {
+        type: Sequelize.STRING(100),
+        allowNull: true,
+        field: 'BAIRRO_C'
+    },
+    cidade_c: {
+        type: Sequelize.STRING(50),
+        allowNull: true,
+        field: 'CIDADE_C'
+    },
+    estado_c: {
+        type: Sequelize.STRING(2),
+        allowNull: true,
+        field: 'ESTADO_C'
+    },
+    pais_c: {
+        type: Sequelize.STRING(4),
+        allowNull: true,
+        field: 'PAIS_C'
+    },
+    cep_c: {
+        type: Sequelize.STRING(9),
+        allowNull: true,
+        field: 'CEP_C'
+    },
+    email_c: {
+        type: Sequelize.TEXT,
+        allowNull: true,
+        field: 'EMAIL_C'
+    },
+    codigo_ibge_c: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'COD_CIDADE_IBGE_COB'
+    },
+    limite_credito: {
+        type: Sequelize.DECIMAL(10, 2),
+        allowNull: true,
+        field: 'LIMITE_CREDITO'
+    },
+    dias_bloqueio: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'DIAS_BLOQUEIO'
+    },
+    bloqueado: {
+        type: Sequelize.STRING(1),
+        allowNull: true,
+        field: 'BLOQUEADO'
+    },
+    bloq_motivo: {
+        type: Sequelize.TEXT,
+        allowNull: true,
+        field: 'BLOQ_MOTIVO'
+    },
+    dia_venc_padrao: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'DIA_VENC_PADRAO'
     },
 })
 
