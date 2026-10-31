@@ -13,6 +13,11 @@ router.get('/filtros', verificarjwt, (req, res) => {
 	cliente.filtros(req, res);
 });
 
+/* Relatório de clientes (botão Imprimir do desktop; antes de /:id) */
+const relatorio = require("../../controllers/geral/cliente_relatorio");
+router.get('/relatorio/opcoes', verificarjwt, (req, res) => relatorio.opcoes(req, res));
+router.get('/relatorio', verificarjwt, (req, res) => relatorio.index(req, res));
+
 /* Ações do menu "Mais ações" da listagem (controllers/geral/cliente_acoes.js) */
 const acoes = require("../../controllers/geral/cliente_acoes");
 router.get('/:id/posicao', verificarjwt, (req, res) => acoes.posicao(req, res));
