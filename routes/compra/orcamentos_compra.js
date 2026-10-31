@@ -12,6 +12,10 @@ router.get('/', verificarjwt, (req, res) => {
     orcamentos.index(req, res);
 });
 
+router.get('/filtros', verificarjwt, (req, res) => {
+	orcamentos.filtros(req, res);
+});
+
 router.get('/analise', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
