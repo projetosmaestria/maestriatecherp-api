@@ -44,6 +44,14 @@ router.get('/engenharia/:id', verificarjwt, (req, res) => {
     operacoes.engenhariaProduto(req, res);
 });
 
+/* Cadastro de roteiros de produção (antes de /:id): filtro avançado, buscas do formulário, número sugerido, prévia e OPs */
+router.get('/filtros', verificarjwt, (req, res) => operacoes.filtros(req, res));
+router.get('/buscas/:tipo', verificarjwt, (req, res) => operacoes.buscasRoteiro(req, res));
+router.get('/proximo', verificarjwt, (req, res) => operacoes.proximoRoteiro(req, res));
+router.get('/:id/resumo', verificarjwt, (req, res) => operacoes.resumo(req, res));
+router.get('/:id/ordens', verificarjwt, (req, res) => operacoes.ordensDoRoteiro(req, res));
+router.post('/:id/padrao', verificarjwt, exigir('1007.03'), (req, res) => operacoes.marcarPadrao(req, res));
+
 /* GET operacoes por ID */
 router.get('/:id', verificarjwt, (req, res) => {
     operacoes.read(req, res);

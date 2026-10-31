@@ -26,6 +26,10 @@ const TELAS = {
 		const f = require('./veiculo_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	roteiros_producao: () => {
+		const f = require('../ppcp/roteiro_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	orcamentos_compra: () => {
 		const f = require('../compra/orcamento_compra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
@@ -46,10 +50,16 @@ const TELAS = {
 		const f = require('../compra/produto_filtros');
 		return { colunas: f.colunasCompletas, permitido: f.permissaoDosCampos };
 	},
+	ordens_producao: () => {
+		const f = require('../ppcp/ordens_producao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	...Object.fromEntries(['vendas_pedidos', 'vendas_orcamentos', 'vendas_os'].map((chave) => [chave, () => {
 		const f = require('../vendas/pedido_venda_filtros');
 		return { colunas: f.colunas(f.TELAS_GRID[chave]), permitido: f.permitido };
 	}])),
+	// PPCP > Cadastros auxiliares (ppcp_celulas, ppcp_maquinas, ppcp_recursos, ppcp_ferramentas, ppcp_conjuntos, ppcp_motivos_perda, ppcp_operadores)
+	...require('../ppcp/cadastros').telasGrid(),
 };
 
 const formulario = (tela) => `SAXWEB:${tela}`;

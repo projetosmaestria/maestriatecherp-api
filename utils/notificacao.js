@@ -3,7 +3,7 @@ const xlog = require('../databases/sq_xlog');
 
 /*
  * Notificações do usuário (sino da barra superior do SAX Web), gravadas na tabela de avisos do
- * desktop (${DB_PREFIX}_xlog.avisoslog, ampliada por script_notificacoes.sql). O texto vai em
+ * desktop (${DB_PREFIX}_xlog.avisoslog, ampliada por scripts_banco/script_notificacoes.sql). O texto vai em
  * HISTORICO, que o programa de bandeja do desktop (SAXTryIcon) também mostra.
  *
  * Qualquer módulo da API pode avisar um usuário:

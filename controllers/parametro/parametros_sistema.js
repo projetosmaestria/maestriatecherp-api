@@ -34,11 +34,14 @@ async function permitido(req, res, p) {
 	return false;
 }
 
-const catalogo = (cat) => Object.entries(cat).map(([chave, d]) => ({ chave, ...d, opcoes: d.opcoes || (d.tipo === 'sn' ? { S: 'Sim', N: 'Não' } : undefined) }));
+const catalogo = (cat) => Object.entries(cat).map(([chave, { valores, ...d }]) => ({ chave, ...d, opcoes: d.opcoes || (d.tipo === 'sn' ? { S: 'Sim', N: 'Não' } : undefined) }));
 
 /** Valor legível para o log (rótulo da opção, moeda com vírgula). */
+// Sim/Não lido do banco: S/N ou, quando o catálogo define "valores" (ex.: 'True'/'False'), o texto do desktop
+const ehSim = (def, v) => String(v ?? '').toUpperCase() === String(def.valores ? def.valores.S : 'S').toUpperCase();
+
 function legivel(def, v) {
-	if (def.tipo === 'sn') return { S: 'Sim', N: 'Não' }[v] || 'Não';
+	if (def.tipo === 'sn') return ehSim(def, v) ? 'Sim' : 'Não';
 	if (def.tipo === 'lista') return def.opcoes[v] ?? v;
 	if (def.tipo === 'moeda') return Number(v || 0).toFixed(2).replace('.', ',');
 	if (def.tipo === 'texto') return v === null || v === undefined ? '' : String(v);
@@ -55,6 +58,7 @@ function validar(cat, body) {
 		if (def.tipo === 'sn') {
 			v = String(v).toUpperCase();
 			if (!['S', 'N'].includes(v)) { problemas.push(`${def.rotulo}: use Sim ou Não`); continue; }
+			if (def.valores) v = def.valores[v];
 		} else if (def.tipo === 'lista') {
 			v = String(v);
 			if (!Object.prototype.hasOwnProperty.call(def.opcoes, v)) { problemas.push(`${def.rotulo}: opção inválida`); continue; }
@@ -77,7 +81,7 @@ const filialDe = (v) => (/^\d+$/.test(String(v)) ? Number(v) : Number(helper.ver
 /** Valores normalizados pelo catálogo (S/N, opção da lista ou número). */
 const normalizar = (cat, linha) => Object.fromEntries(Object.entries(cat).map(([k, d]) => {
 	const v = linha[k];
-	if (d.tipo === 'sn') return [k, String(v || '').toUpperCase() === 'S' ? 'S' : 'N'];
+	if (d.tipo === 'sn') return [k, ehSim(d, v) ? 'S' : 'N'];
 	if (d.tipo === 'lista') return [k, v === null || v === undefined || !Object.prototype.hasOwnProperty.call(d.opcoes, String(v)) ? Object.keys(d.opcoes)[0] : String(v)];
 	if (d.tipo === 'texto') return [k, v === null || v === undefined ? '' : String(v).trim()];
 	return [k, Number(v) || 0];

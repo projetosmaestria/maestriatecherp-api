@@ -101,7 +101,7 @@ Toda tela nova ou refeita inclui a revisão das tabelas que ela usa, apresentada
 Cuidados:
 
 - O SAX desktop usa o mesmo banco e grava `0` para "sem vínculo": não crie chave estrangeira nesses campos. Valide os códigos na API ao gravar (resposta 422 com a lista dos problemas).
-- Mudanças de estrutura vão num script SQL na raiz deste repositório, parametrizado com `${DB_PREFIX}` e com `USE` em cada seção (o MySQL 5.6 exige banco selecionado em `DELETE` com apelido). Exemplo: `script_vinculos_fornecedor.sql`.
+- Mudanças de estrutura vão num script SQL na pasta `scripts_banco/` deste repositório (registrado no `scripts_banco/README.md`: o que faz, ordem de aplicação, impacto no desktop e onde já foi aplicado), parametrizado com `${DB_PREFIX}` e com `USE` em cada seção (o MySQL 5.6 exige banco selecionado em `DELETE` com apelido). Exemplo: `scripts_banco/script_vinculos_fornecedor.sql`.
 - Faça backup das tabelas antes de aplicar no banco local e avise o impacto no desktop.
 
 ## Log de auditoria (obrigatório em toda tela nova ou refeita)
@@ -116,7 +116,7 @@ const depois = await Service.details({ codigo });
 await auditoria.registrar(req, { tabela: 'cad_forn', entidade: 'Fornecedor', registroId: codigo, acao: 'A', antes, depois, rotulos, descricao });
 ```
 
-- Grava em `${DB_PREFIX}_xlog.log_alteracao` (usuário de `cad_vend`, apelido, data/hora local, IP, tabela, registro, ação `I`/`A`/`E`, resumo e a lista campo a campo `{campo, rotulo, de, para}` em JSON) e um resumo na tabela `log` do desktop. A tabela é criada por `script_log_alteracao.sql`.
+- Grava em `${DB_PREFIX}_xlog.log_alteracao` (usuário de `cad_vend`, apelido, data/hora local, IP, tabela, registro, ação `I`/`A`/`E`, resumo e a lista campo a campo `{campo, rotulo, de, para}` em JSON) e um resumo na tabela `log` do desktop. A tabela é criada por `scripts_banco/script_log_alteracao.sql`.
 - `rotulos` usa os mesmos nomes de campo da tela; alteração sem diferença não gera log; falha ao gravar o log nunca interrompe a operação (só vai para o console).
 - Exclusão: leia os registros antes de excluir e registre um log `E` para cada um, só depois que a exclusão der certo.
 - O histórico de um registro é consultado por `GET /log_alteracao?tabela=&registro_id=` e mostrado na tela do registro. Sem `registro_id`, o mesmo endpoint lista todas as alterações com filtros (período, usuário, tabela, ação e texto) para a tela Parâmetros > Log de usuário, e exige a permissão 065.01 (Monitoramento de usuários).

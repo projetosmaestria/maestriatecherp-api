@@ -6,7 +6,7 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
- * Filtros avançados salvos das listagens do SAX Web (tabela filtro_salvo, script_filtro_salvo.sql).
+ * Filtros avançados salvos das listagens do SAX Web (tabela filtro_salvo, scripts_banco/script_filtro_salvo.sql).
  * Cada filtro é do usuário que o criou; com COMPARTILHADO = 'S' aparece para todos os usuários da tela.
  * Só o dono ou um supervisor altera ou exclui. A definição é validada pelo catálogo de campos da tela.
  */
@@ -29,6 +29,10 @@ const TELAS = {
 		const f = require('./veiculo_filtros');
 		return { nome: 'Veículos', campos: f.campos(), permitido: f.permitido };
 	},
+	roteiros_producao: () => {
+		const f = require('../ppcp/roteiro_filtros');
+		return { nome: 'Roteiros de produção', campos: f.campos(), permitido: f.permitido };
+	},
 	orcamentos_compra: () => {
 		const f = require('../compra/orcamento_compra_filtros');
 		return { nome: 'Orçamentos de compra', campos: f.campos(), permitido: f.permitido };
@@ -49,11 +53,17 @@ const TELAS = {
 		const f = require('../compra/produto_filtros');
 		return { nome: 'Produtos', campos: f.camposCompletos, permitido: f.permissaoDosCampos };
 	},
+	ordens_producao: () => {
+		const f = require('../ppcp/ordens_producao_filtros');
+		return { nome: 'Ordens de produção', campos: f.campos(), permitido: f.permitido };
+	},
 	...Object.fromEntries(Object.entries({ vendas_pedidos: 'Pedidos de venda', vendas_orcamentos: 'Orçamentos de venda', vendas_os: 'Ordens de serviço' })
 		.map(([chave, nome]) => [chave, () => {
 			const f = require('../vendas/pedido_venda_filtros');
 			return { nome, campos: f.campos(f.TELAS_GRID[chave]), permitido: f.permitido };
 		}])),
+	// PPCP > Cadastros auxiliares: ppcp_celulas, ppcp_maquinas, ppcp_recursos, ppcp_ferramentas, ppcp_conjuntos, ppcp_motivos_perda, ppcp_operadores
+	...require('../ppcp/cadastros').telasFiltroSalvo(),
 };
 
 const LOG = { tabela: 'filtro_salvo', entidade: 'Filtro salvo', rotulos: { nome: 'Nome', compartilhado: 'Para todos', definicao: 'Condições', tela: 'Tela' } };

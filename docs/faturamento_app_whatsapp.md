@@ -15,7 +15,7 @@ Erros sempre em JSON `{ "message": "..." }` (texto em pt-BR, pode conter HTML si
 | 422 | Dados inválidos. `message` com todos os problemas e `erros: ["...", ...]` com a lista |
 | 500 | Erro inesperado (`message`). A API não cai em erro de banco nesses controllers |
 
-Banco: script `script_faturamento_app_whatsapp.sql` (ver o fim deste arquivo).
+Banco: script `scripts_banco/script_faturamento_app_whatsapp.sql` (ver o fim deste arquivo).
 
 ---
 
@@ -319,7 +319,7 @@ Processamento de `MESSAGE_RECEIVED` (`content` pode ser a mensagem ou vir em `co
 `DATA_PGTO`/`VALOR_PAGO` (valor do extrato), `DESCONTO`, `JUROS` e `VALOR_MULTA` no título, com auditoria campo a campo.
 Sem `ajuste`, nada muda em relação a antes. O front (`ofx_view.js`) passou a enviar o `ajuste`.
 
-## 6. Banco (`script_faturamento_app_whatsapp.sql`)
+## 6. Banco (`scripts_banco/script_faturamento_app_whatsapp.sql`)
 
 - `${DB_PREFIX}_financeiro.ct_pagar`: `DATA_APROVACAO datetime NULL`.
 - `${DB_PREFIX}_principal.cad_nf_fotos` (ID, NF_ID, NOME_ARQUIVO, CAMINHO, TAMANHO, MIME, USUARIO_ID, DATA_HORA).

@@ -23,16 +23,32 @@ const FUNCOES = {
     '424.05': ['Separar Estoque', 'separar e transferir estoque para a produção'],
     '424.06': ['Encerrar', 'encerrar ordens de produção'],
     '424.11': ['Excluir', 'excluir ordens de produção'],
+    // Ordens de produção (PPCP > Ordens de produção): consulta, relatório, estorno e etiquetas
+    '400.01': ['Consultar', 'consultar as operações e os apontamentos de produção'],
+    '400.08': ['Imprimir Etiquetas', 'imprimir etiquetas da produção'],
+    '424.01': ['Consultar', 'consultar ordens de produção'],
+    '424.04': ['Relatórios', 'emitir o relatório da ordem de produção'],
+    '424.07': ['Estornar', 'estornar o encerramento de ordens de produção'],
+    '424.08': ['Encerramento Parcial', 'fazer o encerramento parcial de ordens de produção'],
+    '424.09': ['Estornar Encerramento Parcial', 'estornar o encerramento parcial'],
+    '424.10': ['Reimprimir Relatórios', 'reimprimir o relatório de uma ordem de produção já impresso'],
+    '703.01': ['Imprimir', 'imprimir mais etiquetas que a quantidade da produção'],
     '1007.02': ['Novo', 'cadastrar roteiros de produção'],
     '1007.03': ['Alterar', 'alterar roteiros de produção'],
     '1007.04': ['Excluir', 'excluir roteiros de produção'],
     '1008.02': ['Novo', 'cadastrar motivos de perda'],
     '1008.03': ['Alterar', 'alterar motivos de perda'],
     '1008.04': ['Excluir', 'excluir motivos de perda'],
+    // Cadastros auxiliares (controllers/ppcp/cadastros): no desktop .02 Inserir, .03 Alterar, .04 Excluir
+    ...Object.fromEntries([['427', 'máquinas'], ['428', 'ferramentas'], ['429', 'conjuntos'], ['430', 'recursos'], ['431', 'células de trabalho']]
+        .flatMap(([item, objeto]) => [[`${item}.02`, ['Inserir', `cadastrar ${objeto}`]], [`${item}.03`, ['Alterar', `alterar ${objeto}`]], [`${item}.04`, ['Excluir', `excluir ${objeto}`]]])),
+    '1009.02': ['Novo', 'cadastrar operadores'],
+    '1009.03': ['Alterar', 'alterar operadores'],
+    '1009.04': ['Excluir', 'excluir operadores'],
     '009.03': ['Alterar', 'alterar a estrutura (composição) do produto'],
 };
 // Funções de fora do módulo PPCP usadas por estas rotas: caminho completo do item
-const FORA_DO_PPCP = { '009': 'Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro' };
+const FORA_DO_PPCP = { '703': 'Aba PPCP &gt; Producao &gt; 703 - Imprimir quantidade superior de etiquetas', '009': 'Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro' };
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba PPCP &gt; Cadastro';
 
 function mensagem(codigo) {

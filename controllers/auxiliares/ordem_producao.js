@@ -5,6 +5,7 @@ const AjusteEmpenhoController = require('../ppcp/ajuste_empenho');
 const ProdEngenharia = require('../../models/auxiliares/prod_engenharia.js');
 const filiais = require('../../utils/filiais_usuario');
 const parametrosCliente = require('../../utils/parametros_cliente');
+const roteiroServico = require('../../services/ppcp/roteiro');
 
 function parseTimeToMinutes(timeStr) {
     if (!timeStr) return 0;
@@ -22,12 +23,16 @@ function formatMySqlDate(date) {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
+// Situação (S/N) dos cadastros auxiliares (coluna ATIVO de scripts_banco/script_ppcp_cadastros_ativo_indices.sql).
+// As listas trazem todos com ATIVO: a tela mostra os já gravados e oferece só os ativos para novos vínculos.
+const ativoDe = async (tabela) => ((await roteiroServico.temColuna(tabela, 'ATIVO')) ? "IF(ATIVO = 'N', 'N', 'S')" : "'S'");
+
 // Lista todas as células de trabalho disponíveis na tabela celulas_trab
 module.exports.listarCelulas = async function(req, res) {
     try {
         const dbProducao = require('../../databases/sq_producao');
         const [celulas] = await dbProducao.query(
-            `SELECT CODIGO, NOME FROM celulas_trab ORDER BY NOME ASC;`
+            `SELECT CODIGO, NOME, ${await ativoDe('celulas_trab')} ATIVO FROM celulas_trab ORDER BY NOME ASC;`
         );
         res.json({ success: true, data: celulas || [] });
     } catch (err) {
@@ -40,7 +45,7 @@ module.exports.listarMaquinas = async function(req, res) {
     try {
         const dbProducao = require('../../databases/sq_producao');
         const [maquinas] = await dbProducao.query(
-            `SELECT CODIGO, DESCRICAO, CELULA_TRAB FROM maquinas ORDER BY DESCRICAO ASC;`
+            `SELECT CODIGO, DESCRICAO, CELULA_TRAB, ${await ativoDe('maquinas')} ATIVO FROM maquinas ORDER BY DESCRICAO ASC;`
         );
         res.json({ success: true, data: maquinas || [] });
     } catch (err) {
@@ -53,7 +58,7 @@ module.exports.listarRecursos = async function(req, res) {
     try {
         const dbProducao = require('../../databases/sq_producao');
         const [recursos] = await dbProducao.query(
-            `SELECT CODIGO, NOME, COD_TIPO FROM recursos ORDER BY NOME ASC;`
+            `SELECT CODIGO, NOME, COD_TIPO, ${await ativoDe('recursos')} ATIVO FROM recursos ORDER BY NOME ASC;`
         );
         res.json({ success: true, data: recursos || [] });
     } catch (err) {
@@ -61,27 +66,7 @@ module.exports.listarRecursos = async function(req, res) {
     }
 };
 
-// Atualiza o cod_celula_ter de um itemoperacao específico
-module.exports.atualizarCelulaItemOperacao = async function(req, res) {
-    try {
-        const dbProducao = require('../../databases/sq_producao');
-        const { itemoperacaoId, cod_celula_ter } = req.body;
-
-        if (!itemoperacaoId) {
-            return res.status(400).json({ success: false, message: 'itemoperacaoId não informado.' });
-        }
-
-        await dbProducao.query(
-            `UPDATE itemoperacao SET COD_CELULA_TER = ? WHERE CODIGO = ?;`,
-            { replacements: [cod_celula_ter, itemoperacaoId] }
-        );
-
-        res.json({ success: true, message: 'Célula de trabalho atualizada com sucesso.' });
-    } catch (err) {
-        console.error('[CELULAS API] Erro ao atualizar célula do itemoperacao:', err);
-        res.status(500).json({ success: false, message: 'Erro ao atualizar célula de trabalho.', error: err.message });
-    }
-};
+// A troca de célula de uma etapa do roteiro (/prod_engenharia/celula_item) fica em controllers/ppcp/roteiro.js (trocarCelulaEtapa)
 
 module.exports.gerarOrdemProducao = async function(req, res) {
     const { pedidoId, produtos } = req.body;
@@ -133,16 +118,10 @@ module.exports.gerarOrdemProducao = async function(req, res) {
 
             const descProd = produtoInfo.descricao;
 
-            // Busca o roteiro na tabela operacoes antes de criar a OP para obter o operacaoId
-            const [operacoes] = await dbProducao.query(
-                `SELECT CODIGO FROM operacoes WHERE cod_produto = ? AND roteiro = 1 AND setor = 1 LIMIT 1;`,
-                { replacements: [decProdId] }
-            );
-
-            let operacaoId = null;
-            if (operacoes && operacoes.length > 0) {
-                operacaoId = operacoes[0].CODIGO;
-            }
+            // Roteiro do produto como no desktop: o número pedido (item.roteiro), senão o roteiro padrão do produto
+            // (cad_prod.ROTEIRO_PADRAO), senão o de menor número. O SETOR do roteiro não entra na escolha.
+            const roteiroProduto = await roteiroServico.roteiroDoProduto(decProdId, item.roteiro);
+            const operacaoId = roteiroProduto ? Number(roteiroProduto.codigo) : null;
 
             // Insere na tabela producoes
             const pad = (n) => String(n).padStart(2, '0');
@@ -251,11 +230,8 @@ module.exports.gerarOrdemProducao = async function(req, res) {
 
             // Se o roteiro operacional foi encontrado, insere as etapas correspondentes na tabela operacao_producao
             if (operacaoId) {
-                // Busca as etapas na tabela itemoperacao
-                const [itens] = await dbProducao.query(
-                    `SELECT CODIGO, descricao, tempo_prev, cod_recurso, cod_celula_ter, FERRAMENTA FROM itemoperacao WHERE operacao = ?;`,
-                    { replacements: [operacaoId] }
-                );
+                // Etapas do roteiro na ordem de execução (SEQUENCIA), a mesma ordem da árvore mostrada no gerador
+                const itens = (await roteiroServico.etapasDoRoteiro(operacaoId)).map((e) => ({ ...e, CODIGO: e.codigo, FERRAMENTA: e.ferramenta }));
 
                 if (itens && itens.length > 0) {
                     // Monta mapa de configurações editadas pelo usuário (tempos e vínculos)
@@ -283,22 +259,20 @@ module.exports.gerarOrdemProducao = async function(req, res) {
 
                     for (const operacaoItem of itens) {
                         const codigoOp = operacaoItem.CODIGO;
-                        // Monta o código de barras padrão EAN-13
-                        const codBarras = String(producaoId) + String(codigoOp).padStart(13 - String(producaoId).length, '0');
+                        // Código de barras da operação no formato do desktop (GerarCodBarrasOperacao)
+                        const codBarras = roteiroServico.codigoBarrasOperacao(producaoId, codigoOp);
 
                         const config = configsEditadas[codigoOp] || {};
                         const tempoPrev = config.time || operacaoItem.tempo_prev;
                         const codRecurso = config.recurso || operacaoItem.cod_recurso || 1;
                         const codCelula = config.celula || operacaoItem.cod_celula_ter || 1;
-                        const codMaquina = config.maquina || null;
+                        // Célula, máquina e recurso escolhidos no gerador valem só para esta operação da OP, como o desktop
+                        // (CadProducao.pas grava em operacao_producao): os cadastros de máquinas e recursos e o roteiro não mudam.
+                        // A máquina não tem coluna própria na operação: vale o recurso escolhido (que aponta para a máquina).
 
-                        // Atualiza os vínculos globais se foram enviados
-                        if (codMaquina && codCelula) {
-                            await dbProducao.query(`UPDATE maquinas SET CELULA_TRAB = ? WHERE CODIGO = ?;`, { replacements: [codCelula, codMaquina] });
-                        }
-                        if (codRecurso && codMaquina) {
-                            await dbProducao.query(`UPDATE recursos SET COD_TIPO = ? WHERE CODIGO = ?;`, { replacements: [codMaquina, codRecurso] });
-                        }
+                        // Duração da etapa como o desktop: o tempo previsto da etapa como está, sem multiplicar pela quantidade
+                        // (CadProducao.pas soma os TEMPO_PREV na previsão de término), mais o setup da etapa (decisão do SAX Web)
+                        const duracaoEtapaMinutos = parseTimeToMinutes(tempoPrev) + parseTimeToMinutes(operacaoItem.setup);
 
                         let dataInicioOp;
                         let dataPrevisaoOp;
@@ -311,31 +285,38 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                             }
                         } else if (config.data_inicio) {
                             dataInicioOp = new Date(config.data_inicio.replace('T', ' '));
-                            const duracaoLoteMinutos = parseTimeToMinutes(tempoPrev) * qtd;
                             correnteInicio = new Date(dataInicioOp);
-                            correnteInicio.setMinutes(correnteInicio.getMinutes() + duracaoLoteMinutos);
+                            correnteInicio.setMinutes(correnteInicio.getMinutes() + duracaoEtapaMinutos);
                             dataPrevisaoOp = new Date(correnteInicio);
                         } else {
-                            const duracaoLoteMinutos = parseTimeToMinutes(tempoPrev) * qtd;
                             dataInicioOp = new Date(correnteInicio);
-                            correnteInicio.setMinutes(correnteInicio.getMinutes() + duracaoLoteMinutos);
+                            correnteInicio.setMinutes(correnteInicio.getMinutes() + duracaoEtapaMinutos);
                             dataPrevisaoOp = new Date(correnteInicio);
                         }
 
                         const [resultInsertOp] = await dbProducao.query(
                             `INSERT INTO operacao_producao (PRODUCAO, COD_BARRAS, SEQUENCIA, CODIGO_OP, OPERACAO, TEMPO_PREV, COD_RECURSO, COD_CELULA_TER, SETUP, LOTE_PADRAO, FERRAMENTA, DESCRICAO, TIPO_LINHA, LINHA_PRODUCAO, TEMPO_PADRAO, SOBREPOSICAO, TEMPO_SOBRE, SITUACAO, DATA_INICIO, DATA_FIM) 
-                             VALUES (?, ?, 0, ?, ?, ?, ?, ?, '', 0.00000, ?, ?, '', '', '00:00:00', '', '', 'NÃO INICIADA', ?, ?);`,
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NÃO INICIADA', ?, ?);`,
                             {
+                                // Cópia da etapa do roteiro, como o desktop (CadProducao.pas): sequência, setup, lote padrão, linha e sobreposição
                                 replacements: [
                                     producaoId,
                                     codBarras,
+                                    Number(operacaoItem.sequencia) || itemSequencial,
                                     codigoOp,
                                     operacaoId,
                                     tempoPrev || '00:01:00',
                                     codRecurso,
                                     codCelula,
+                                    operacaoItem.setup || '00:00:00',
+                                    Number(operacaoItem.lote_padrao) || 0,
                                     operacaoItem.FERRAMENTA !== undefined && operacaoItem.FERRAMENTA !== null ? operacaoItem.FERRAMENTA : 0,
                                     operacaoItem.descricao || '',
+                                    operacaoItem.tipo_linha || '',
+                                    operacaoItem.linha_producao || '',
+                                    operacaoItem.tempo_padrao || '00:00:00',
+                                    operacaoItem.sobreposicao || 'SIM',
+                                    operacaoItem.tempo_sobre || '',
                                     formatMySqlDate(dataInicioOp),
                                     formatMySqlDate(dataPrevisaoOp)
                                 ]
@@ -343,6 +324,10 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                         );
 
                         const operacaoProducaoId = resultInsertOp;
+                        // Etapa com conjunto (em vez de ferramenta): o tipo vai junto para a operação, quando a base já tem a coluna
+                        if (operacaoItem.ferramenta_tipo === 'C' && await roteiroServico.temColuna('operacao_producao', 'FERRAMENTA_TIPO')) {
+                            await dbProducao.query(`UPDATE operacao_producao SET FERRAMENTA_TIPO = 'C' WHERE Id = ?;`, { replacements: [operacaoProducaoId] });
+                        }
 
                         const pad = (n) => String(n).padStart(2, '0');
                         const dataInicioFormatada = `${dataInicioOp.getFullYear()}-${pad(dataInicioOp.getMonth() + 1)}-${pad(dataInicioOp.getDate())}`;
@@ -351,31 +336,18 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                         const dataFimFormatada = `${dataPrevisaoOp.getFullYear()}-${pad(dataPrevisaoOp.getMonth() + 1)}-${pad(dataPrevisaoOp.getDate())}`;
                         const horaFimFormatada = `${pad(dataPrevisaoOp.getHours())}:${pad(dataPrevisaoOp.getMinutes())}:${pad(dataPrevisaoOp.getSeconds())}`;
 
-                        // Insere os detalhes do cronograma e tempo do processo na tabela apontamento_detalhe
-                        await dbProducao.query(
-                            `INSERT INTO apontamento_detalhe (LIG_ID_OPERACAO, DATA_INICIO, HORA_INICIO, DATA_FIM, HORA_FIM, PRODUCAO, OPERACAO, PRODUZIDO, PERDIDO, DATA_CADASTRO) 
-                             VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?);`,
-                            {
-                                replacements: [
-                                    operacaoProducaoId,
-                                    dataInicioFormatada,
-                                    horaInicioFormatada,
-                                    dataFimFormatada,
-                                    horaFimFormatada,
-                                    producaoId,
-                                    operacaoId,
-                                    dataFormatada
-                                ]
-                            }
-                        );
+                        // apontamento_detalhe guarda só os apontamentos reais (início/fim, produzido, perdido), ligados à operação
+                        // pelo código de barras (LIG_ID_OPERACAO = COD_BARRAS), e nasce quando o operador inicia o apontamento,
+                        // como no desktop. A programação da etapa fica em operacao_producao (DATA_INICIO/DATA_FIM) e em apontamento.
 
-                        // Insere na tabela apontamento
+                        // Cabeçalho do apontamento da operação; PRIORIDADE = ordem da etapa (usada pela próxima operação automática)
                         await dbProducao.query(
-                            `INSERT INTO apontamento (PRODUCAO, ITEM, COD_BARRAS, OPERACAO, DATA_INICIO, DATA_TERMINO, HORA_INICIO, HORA_TERMINO, TEMPO_PREV, SITUACAO, OPERACAO_PRODUCAO_ID) 
-                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'NAO INICIADA', ?);`,
+                            `INSERT INTO apontamento (PRODUCAO, ITEM, PRIORIDADE, COD_BARRAS, OPERACAO, DATA_INICIO, DATA_TERMINO, HORA_INICIO, HORA_TERMINO, TEMPO_PREV, SITUACAO, OPERACAO_PRODUCAO_ID)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NAO INICIADA', ?);`,
                             {
                                 replacements: [
                                     producaoId,
+                                    itemSequencial,
                                     itemSequencial,
                                     codBarras,
                                     codigoOp,

@@ -137,7 +137,7 @@ const ContasPagar = database.define("ct_pagar", {
     allowNull: false,
     field: "COMPETENCIA"
   },
-  // Aprovação do pagamento (colunas do desktop). DATA_APROVACAO (script_faturamento_app_whatsapp.sql) é
+  // Aprovação do pagamento (colunas do desktop). DATA_APROVACAO (scripts_banco/script_faturamento_app_whatsapp.sql) é
   // lida e gravada por SQL no horário local (services/financeiro/contas_pagar.js), sem conversão de fuso
   liberado_pagamento: {
     type: Sequelize.ENUM("N", "S"),
