@@ -21,6 +21,7 @@ const ETAPAS = [
   ['Faturamento de vendas (notas de saída para o painel da tela inicial de Vendas)', require('./dados/faturamento')],
   ['Origem dos clientes no CRM (mídias, campanhas e eventos)', require('./dados/crm_origem')],
   ['Clientes: crédito, históricos, trocas de vendedor e movimentos de saldo/R.M.A.', require('./dados/clientes_acoes')],
+  ['Clientes: atividades, formas de pagamento e contatos (relatório de clientes)', require('./dados/clientes_relatorio')],
   ['Conciliadora (integração da empresa, contas de taxa e cartões)', require('./dados/conciliadora')],
   ['Conciliadora: vendas no cartão e pagamentos do simulador (prévia da conciliação)', require('./dados/conciliadora_previa')],
 ];
