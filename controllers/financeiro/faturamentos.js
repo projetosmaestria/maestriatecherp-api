@@ -18,6 +18,9 @@ const FaturamentoFotos = require("./faturamento_fotos");
 const FaturamentoExclusao = require("../../services/financeiro/faturamento_exclusao");
 const auditoria = require("../../utils/auditoria");
 const db_principal = require("../../databases/sq_principal");
+const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avancado");
+const colunasGrid = require("../../utils/colunas_grid");
+const filtrosFaturamento = require("./faturamento_filtros");
 const P = () => bancoEmpresa.prefixo();
 
 // Rótulos do log de auditoria do faturamento (cad_nf)
@@ -35,6 +38,9 @@ const LOG_NF = {
     "numero_cli_for", "complemento_cli_for", "bairro_cli_for", "cidade_cli_for", "estado_cli_for", "cep_cli_for",
     "usuario_faturamento_id", "total_servicos", "desc_serv", "valor_frete", "pedido", "indicador_presenca", "frete", "transportador_id"],
 };
+
+/** GET /faturamentos/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosFaturamento.catalogo(req, res);
 
 module.exports.index = async function (req, res) {
   try {
@@ -183,6 +189,17 @@ async function listar(req, res) {
     // Faturamentos de um fornecedor
     if (typeof req.query.fornecedor !== "undefined" && req.query.fornecedor !== "") {
         where.push({ [Op.and]: { CLI_FOR: "F", CODIGO_CLI_FOR: helper.verificarDecodificarPk(req.query.fornecedor) } });
+    }
+
+    // Filtro avançado (JSON, catálogo em ./faturamento_filtros.js)
+    if (req.query.avancado) {
+        try {
+            const compilado = compilar(req.query.avancado, filtrosFaturamento.campos(), { permitido: await filtrosFaturamento.permitido(req) });
+            if (compilado.sql) where.push({ [Op.and]: [Sequelize.literal(sqlComValores(compilado, (v) => db_principal.escape(v)))] });
+        } catch (erro) {
+            if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+            throw erro;
+        }
     }
 
     // Filtra por transações com GERAR_BI (ex: 'S')
@@ -346,10 +363,16 @@ async function listar(req, res) {
         return res.json({ total: faturamentosCliente.length, data: faturamentosCliente });
     }
 
+  if (req.query.somente_total === "1") return res.json({ total: await Faturamento.count({ where }) });
+  // Colunas escolhidas na grid que não são atributos da nota (devolvidas como col_<chave>)
+  const catalogoColunas = filtrosFaturamento.colunas();
+  const extras = req.query.colunas ? colunasGrid.colunasValidas(catalogoColunas, req.query.colunas).filter((c) => catalogoColunas[c].sql) : [];
+  const direcao = String(ordem).toLowerCase() === "asc" ? "ASC" : "DESC";
   let options = {
       where: where,
-      order: [[campo === "cli_for_nome" ? Sequelize.literal(SQL_NOME_CLI_FOR) : campo, String(ordem).toLowerCase() === "asc" ? "ASC" : "DESC"]]
+      order: [[campo === "cli_for_nome" ? Sequelize.literal(SQL_NOME_CLI_FOR) : extras.includes(campo) ? Sequelize.literal(`\`col_${campo}\``) : campo, direcao]]
   };
+  if (extras.length && req.query.dashboard !== 'S') options.attributes = { include: extras.map((c) => [Sequelize.literal(catalogoColunas[c].sql), `col_${c}`]) };
 
   if (req.query.dashboard === 'S') {
       options.attributes = ['filial', 'vendedor_id', 'dt_saida_entrada', 'total_nf', 'valor_frete', 'total_produtos'];

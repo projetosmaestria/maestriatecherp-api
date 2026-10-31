@@ -35,6 +35,12 @@ router.get('/', verificarjwt, (req, res) => {
 });
 
 /* GET Faturamento */
+router.get('/filtros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Catálogo do filtro avançado do Gerenciador de faturamentos (campos, operadores, opções e filtros prontos).' */
+	faturamentos.filtros(req, res);
+});
+
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

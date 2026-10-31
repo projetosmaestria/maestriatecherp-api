@@ -22,6 +22,10 @@ router.get('/', verificarjwt, (req, res) => {
 });
 
 /* GET tipo recebimento */
+router.get('/filtros', verificarjwt, (req, res) => {
+	tipo_receb.filtros(req, res);
+});
+
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

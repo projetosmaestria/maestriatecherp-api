@@ -2,6 +2,9 @@ const Op = require('sequelize').Op;
 const Sequelize = require('sequelize');
 const TipoReceb = require('../../models/financeiro/tipo_recebimento');
 const helper = require('../../utils/helper.util');
+const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
+const colunasGrid = require('../../utils/colunas_grid');
+const filtrosTipo = require('./tipo_recebimento_filtros');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 const ClienteTiposRecebimento = require('../../models/geral/cliente_tipos_recebimento');
@@ -255,6 +258,9 @@ async function montarDados(body, codigoAtual = null) {
 	return { dados, problemas };
 }
 
+/** GET /tipo_recebimento/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosTipo.catalogo(req, res);
+
 module.exports.index = async function (req, res) {
 	try {
 		const q = req.query;
@@ -270,16 +276,33 @@ module.exports.index = async function (req, res) {
 			if (vinculados.length) where.push({ codigo: { [Op.in]: vinculados.map((r) => r.dataValues.tipo_recebimento_id) } });
 		}
 
+		// Filtro avançado (JSON, catálogo em ./tipo_recebimento_filtros.js)
+		if (q.avancado) {
+			try {
+				const compilado = compilar(q.avancado, filtrosTipo.campos(), { permitido: await filtrosTipo.permitido(req) });
+				if (compilado.sql) where.push({ [Op.and]: Sequelize.literal(sqlComValores(compilado, (v) => TipoReceb.sequelize.escape(v))) });
+			} catch (erro) {
+				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+				throw erro;
+			}
+		}
+		if (q.somente_total === '1') return res.json({ total: await TipoReceb.count({ where: { [Op.and]: where } }) });
+		// Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
+		const catalogo = filtrosTipo.colunas();
+		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas).filter((c) => catalogo[c].sql) : [];
+
 		let order = [['codigo', 'DESC']];
 		try {
 			const pedida = JSON.parse(q.ordem || '[]')[0];
+			const direcao = pedida && String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 			if (pedida && ORDENACOES[pedida.campo]) {
-				const direcao = String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 				order = [[ORDENACOES[pedida.campo], direcao], ['codigo', 'ASC']];
+			} else if (pedida && extras.includes(pedida.campo)) {
+				order = [[Sequelize.literal(`\`col_${pedida.campo}\``), direcao], ['codigo', 'ASC']];
 			}
 		} catch (e) { /* ordem inválida: usa a padrão */ }
 
-		const condicao = { where: { [Op.and]: where }, order, attributes: { include: EXTRAS() } };
+		const condicao = { where: { [Op.and]: where }, order, attributes: { include: [...EXTRAS(), ...extras.map((c) => [Sequelize.literal(catalogo[c].sql), `col_${c}`])] } };
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
 			condicao.limit = limit;

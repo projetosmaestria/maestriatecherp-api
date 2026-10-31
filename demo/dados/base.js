@@ -72,6 +72,14 @@ async function gerar(ctx) {
   await u.inserir('financeiro', 'tip_rece', [
     ['Dinheiro', 'S', 'N', 'N'], ['Boleto bancário', 'N', 'N', 'S'], ['PIX', 'N', 'N', 'N'], ['Cartão de crédito', 'N', 'S', 'N'], ['Cartão de débito', 'N', 'S', 'N'], ['Transferência bancária', 'N', 'N', 'N'],
   ].map(([n, din, car, cob], k) => ({ FILIAL: 1, CODIGO: k + 1, NOME: n, DINHEIRO: din, CARTAO: car, COBRANCA: cob, ATIVO: 'S', INSTRUCOES_JUROS: '', CONFIGURACAO: '' })));
+  // Contas, encargos e integração (fictícios) para as listagens e filtros de tipos de recebimento mostrarem casos reais
+  const tipoRece = (codigo, campos) => u.sql(`UPDATE ${u.T('financeiro', 'tip_rece')} SET ${Object.keys(campos).map((c) => `${c} = ?`).join(', ')} WHERE CODIGO = ?`, [...Object.values(campos), codigo]);
+  await tipoRece(1, { CONTA: 1, MOVIMENTO_CONTA: 'S', DATA_CADASTRO: '2020-03-02' });
+  await tipoRece(2, { CONTA: 4, JUROS: 0.033, MULTA: 2, DIAS_MULTA: 1, TARIFA_BANCARIA: 2.9, INTEGRACAO_BB_ATIVO: 'S', PROTESTAR: 'S', DATA_CADASTRO: '2020-03-02' });
+  await tipoRece(3, { CONTA: 9, MOVIMENTO_CONTA: 'S', NO_SITE: 'S', DATA_CADASTRO: '2021-06-14' });
+  await tipoRece(4, { CONTA: 13, CONTA_CARTAO: 13, DIAS_PARA_COMPENSACAO: 30, NO_SITE: 'S', DATA_CADASTRO: '2020-03-02' });
+  await tipoRece(5, { CONTA: 13, CONTA_CARTAO: 13, DIAS_PARA_COMPENSACAO: 1, DATA_CADASTRO: '2020-03-02' });
+  await tipoRece(6, { DATA_CADASTRO: '2022-01-10' });
   // Tipos de recebimento aceitos em cada forma, com a taxa (cartão de crédito com a taxa da operadora)
   const taxas = { 1: [[1, 0], [3, 0], [5, 1.49]], 2: [[2, 0], [3, 0]], 3: [[2, 0], [4, 3.29]], 4: [[2, 0], [4, 3.99]], 5: [[1, 0], [2, 0], [3, 0]], 6: [[2, 0]] };
   await u.inserir('publico', 'tiporec_fpgto', Object.entries(taxas).flatMap(([forma, tipos]) =>
