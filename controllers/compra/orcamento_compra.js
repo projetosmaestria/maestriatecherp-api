@@ -3,6 +3,9 @@ const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
+const colunasGrid = require('../../utils/colunas_grid');
+const filtrosOrcamento = require('./orcamento_compra_filtros');
 
 /*
  * Aprovação de orçamentos de compra (aplicativo). Tabelas do SAX desktop: cad_comp (cabeçalho), pro_comp
@@ -79,10 +82,11 @@ const ORDENACOES = {
 	comprador: 'comprador_nome', total_geral: 'c.TOTAL_GERAL', situacao: 'c.SITUACAO', empresa: 'c.FILIAL',
 };
 
-function ordenacao(param) {
+/** ORDER BY pelo campo pedido: os fixos ou uma das colunas escolhidas na grid (catálogo da tela). */
+function ordenacao(param, catalogo = {}, colunas = []) {
 	try {
 		const [o] = JSON.parse(param || '[]');
-		const campo = o && ORDENACOES[o.campo];
+		const campo = o && (ORDENACOES[o.campo] || colunasGrid.ordemDa(catalogo, colunas, o.campo));
 		if (campo) return `${campo} ${String(o.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC'}, c.CODIGO ${String(o.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC'}`;
 	} catch (e) { /* ordem inválida: usa a padrão */ }
 	return 'c.DATA_CADASTRO ASC, c.CODIGO ASC';
@@ -92,8 +96,10 @@ function ordenacao(param) {
  * GET /orcamentos_compra?situacao=EA&filial=&texto=&fornecedor=&comprador=&data_inicio=&data_fim=&ordem=&offset=&limit=
  * Lista os orçamentos com fornecedor, comprador e totais. Sem `situacao`: só os em aberto (aplicativo);
  * `situacao` aceita uma lista (EA,AI) ou "todas". Sem `ordem`, os mais antigos primeiro. `limit=-1` traz
- * todos (exportação).
+ * todos (exportação). Tela do SAX Web: &avancado=<JSON do filtro avançado>&somente_total=1&colunas=a,b,c.
  */
+module.exports.filtros = (req, res) => filtrosOrcamento.catalogo(req, res);
+
 module.exports.index = async function (req, res) {
 	try {
 		if (!(await helper.verificarPermissao(PERMISSAO.consultar.codigo, req.userId))) return semPermissao(res, 'consultar orçamentos de compra', PERMISSAO.consultar);
@@ -121,6 +127,17 @@ module.exports.index = async function (req, res) {
 			filtros.push(`(f.RAZAO_SOCIAL LIKE :texto OR f.NOME_FANTASIA LIKE :texto OR v.NOME LIKE :texto OR v.APELIDO LIKE :texto
 			               OR c.NUMERO_PEDIDO_FORNECEDOR LIKE :texto OR c.IDENTIFICACAO_INTERNA LIKE :texto${porCodigo})`);
 		}
+		if (req.query.avancado) {
+			try {
+				const avancado = compilar(req.query.avancado, filtrosOrcamento.campos(), { permitido: await filtrosOrcamento.permitido(req) });
+				if (avancado.sql) { filtros.push(avancado.sql); Object.assign(valores, avancado.repl); }
+			} catch (erro) {
+				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+				throw erro;
+			}
+		}
+		const catalogoColunas = filtrosOrcamento.colunas();
+		const colunas = req.query.colunas ? colunasGrid.colunasValidas(catalogoColunas, req.query.colunas) : [];
 		const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
 		const todos = String(req.query.limit) === '-1';
 		const limit = todos ? 50000 : Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 100);
@@ -131,6 +148,7 @@ module.exports.index = async function (req, res) {
 
 		const [{ total, valor_total }] = await consultar(
 			`SELECT COUNT(*) AS total, COALESCE(SUM(c.TOTAL_GERAL), 0) AS valor_total FROM ${P()}_principal.cad_comp c ${juncoes} WHERE ${onde}`, valores);
+		if (req.query.somente_total === '1') return res.json({ total: Number(total), valor_total: numero(valor_total) });
 		const linhas = await consultar(`
 			SELECT c.CODIGO AS codigo, c.FILIAL AS filial, COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.NOME_REDUZ) AS empresa, c.SITUACAO AS situacao,
 			       DATE_FORMAT(c.DATA_CADASTRO, '%Y-%m-%d') AS data_cadastro,
@@ -144,11 +162,12 @@ module.exports.index = async function (req, res) {
 			       NULLIF(TRIM(c.NUMERO_PEDIDO_FORNECEDOR), '') AS numero_pedido_fornecedor,
 			       c.status AS status_codigo, st.DESCRICAO AS status_nome, st.COR AS status_cor,
 			       (SELECT COUNT(*) FROM ${P()}_principal.pro_comp p WHERE p.ORDEM = c.CODIGO) AS itens
+			       ${colunasGrid.selectExtra(catalogoColunas, colunas)}
 			  FROM ${P()}_principal.cad_comp c ${juncoes}
 			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = c.FILIAL
 			  LEFT JOIN ${P()}_publico.cad_status st ON st.CODIGO = c.status
 			 WHERE ${onde}
-			 ORDER BY ${ordenacao(req.query.ordem)}
+			 ORDER BY ${ordenacao(req.query.ordem, catalogoColunas, colunas)}
 			 LIMIT :limit OFFSET :offset`, { ...valores, limit, offset });
 
 		res.json({
