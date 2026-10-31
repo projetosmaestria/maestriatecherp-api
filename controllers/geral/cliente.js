@@ -441,6 +441,9 @@ module.exports.update = async function (req, res) {
 		const antes = await paraLog(atual)
 		dados.codigo = codigo
 		let cliente = await ClienteService.update(dados)
+		// Troca de vendedor entra no mesmo histórico que o desktop grava
+		const depois = await Cliente.findOne({ where: { codigo }, raw: true })
+		await require('./cliente_acoes').registrarTrocaVendedor(req, codigo, atual.vendedor_id, depois && depois.vendedor_id).catch((e) => console.error('Histórico de vendedor:', e.message))
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes, depois: await paraLog(await Cliente.findOne({ where: { codigo }, raw: true })), descricao: atual.apelido || atual.nome })
 		cliente.codigo = helper.verificarCodificarPk(cliente.codigo)
 		cliente.vendedor_id = helper.verificarCodificarPk(cliente.vendedor_id)

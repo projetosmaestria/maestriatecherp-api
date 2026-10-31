@@ -13,6 +13,15 @@ router.get('/filtros', verificarjwt, (req, res) => {
 	cliente.filtros(req, res);
 });
 
+/* Ações do menu "Mais ações" da listagem (controllers/geral/cliente_acoes.js) */
+const acoes = require("../../controllers/geral/cliente_acoes");
+router.get('/:id/posicao', verificarjwt, (req, res) => acoes.posicao(req, res));
+router.get('/:id/compras', verificarjwt, (req, res) => acoes.compras(req, res));
+router.get('/:id/saldos', verificarjwt, (req, res) => acoes.saldos(req, res));
+router.get('/:id/historicos', verificarjwt, (req, res) => acoes.historicos(req, res));
+router.get('/:id/historico_vendedor', verificarjwt, (req, res) => acoes.historicoVendedor(req, res));
+router.put('/:id/credito', verificarjwt, (req, res) => acoes.liberarCredito(req, res));
+
 /* GET resumo do cliente para o painel de prévia da listagem */
 router.get('/:id/resumo', verificarjwt, (req, res) => {
 	cliente.resumo(req, res);
