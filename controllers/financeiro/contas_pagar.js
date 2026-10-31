@@ -14,6 +14,9 @@ const db_financeiro = require("../../databases/sq_financeiro");
 const auditoria = require("../../utils/auditoria");
 const ContasPagarService = require("../../services/financeiro/contas_pagar");
 const bancoEmpresa = require('../../utils/banco_empresa');
+const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
+const colunasGrid = require('../../utils/colunas_grid');
+const filtrosPagar = require('./contas_pagar_filtros');
 
 // Permissões do desktop: 115 - Pagamentos - Lançamentos (permissoes_funcoes)
 const PERMISSAO = {
@@ -123,6 +126,9 @@ async function completarTitulos(lista) {
 
 // Usuário que não é supervisor só vê os títulos das empresas vinculadas a ele no cadastro do colaborador
 const AVISO_SEM_EMPRESA = "Seu usuário não está vinculado a nenhuma empresa, por isso nenhum título aparece. Peça a um supervisor para vincular, no cadastro do seu colaborador, as empresas que você pode acessar.";
+
+/** GET /contas_pagar/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosPagar.catalogo(req, res);
 
 module.exports.index = async function (req, res) {
   try {
@@ -265,10 +271,26 @@ module.exports.index = async function (req, res) {
       }
     }
 
+    // Filtro avançado (JSON), contagem para o painel (somente_total=1) e colunas escolhidas na grid (colunas=a,b)
+    if (req.query.avancado) {
+      try {
+        const compilado = compilar(req.query.avancado, filtrosPagar.campos(), { permitido: await filtrosPagar.permitido(req) });
+        if (compilado.sql) condicoes.push(Sequelize.literal(sqlComValores(compilado, (v) => db_financeiro.escape(v))));
+      } catch (erro) {
+        if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+        throw erro;
+      }
+    }
+    if (req.query.somente_total === "1") return res.json({ total: await ContasPagar.count({ where }), aviso });
+    const catalogoColunas = filtrosPagar.colunas();
+    const extras = req.query.colunas ? colunasGrid.colunasValidas(catalogoColunas, req.query.colunas).filter((c) => catalogoColunas[c].sql) : [];
+    const direcao = String(ordem).toLowerCase() === "desc" ? "DESC" : "ASC";
+
     const queryOptions = {
       where: where,
-      order: [[campo, ordem]],
+      order: extras.includes(campo) ? [[Sequelize.literal(`\`col_${campo}\``), direcao]] : [[campo, ordem]],
     };
+    if (extras.length) queryOptions.attributes = { include: extras.map((c) => [Sequelize.literal(catalogoColunas[c].sql), `col_${c}`]) };
 
     if (limit !== -1) {
       queryOptions.offset = offset;

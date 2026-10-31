@@ -30,6 +30,12 @@ router.get('/', verificarjwt, (req, res) => {
 });
 
 /* GET Contas Pagar */
+router.get('/filtros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Catálogo do filtro avançado da listagem de contas a pagar (campos, operadores, opções e filtros prontos).' */
+	contas_pagar.filtros(req, res);
+});
+
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
