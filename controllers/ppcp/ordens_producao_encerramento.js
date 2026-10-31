@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const auditoria = require('../../utils/auditoria');
 const visibilidade = require('../../utils/visibilidade_producao');
+const estoque = require('../../utils/movimento_estoque');
 
 /*
  * Encerramento da ordem de produção, porte do botão "Encerrar" da CONSULTA de ordens de produção do SAX desktop
@@ -88,7 +89,7 @@ async function lerProduto(codigo, t) {
 
 async function lerComponentes(id, t, bloquear) {
 	return q(`SELECT a.ITEM item, a.PRODUTO produto, TRIM(p.DESCRICAO) descricao, a.QUANTIDADE previsto, a.UTILIZADO utilizado, a.PERDIDO perdido,
-		a.SETOR setor, a.CUSTO custo, TRIM(a.LOTE_PRODUTO) lote, p.CONTR_LOTE_SERIE lote_serie, p.MARCA marca, p.GRUPO grupo,
+		a.SETOR setor, a.CUSTO custo, p.CUSTO_MEDIO custo_medio, p.ULT_CUSTO ult_custo, TRIM(a.LOTE_PRODUTO) lote, p.CONTR_LOTE_SERIE lote_serie, p.MARCA marca, p.GRUPO grupo,
 		(SELECT TRIM(x.SIGLA) FROM ${PUB()}.unid_prod x WHERE x.PRODUTO = a.PRODUTO AND x.PADR_SAI = 'S' ORDER BY x.ITEM LIMIT 1) unidade,
 		u.SIGLA sigla_base, u.ITEM item_unid, u.FATOR_VAL fator_val, u.FATOR_QTDE fator_qtde
 		FROM ${PROD()}.ajuste_empenho a
@@ -123,50 +124,6 @@ async function bloqueioBalanco(marca, grupo, setor, t) {
 		AND CONCAT(DATA_ENCER, ' ', HORA_ENCER) > NOW() LIMIT 1`, r, t);
 	if (encerrado) return `Não é possível movimentar o estoque com data anterior ao encerramento do último balanço (setor ${r.setor}).`;
 	return null;
-}
-
-/**
- * Diferença no estoque do setor, pela regra de fatores do desktop. Entrada (P): fator igual soma a quantidade, senão
- * multiplica pelo fator do setor. Saída (PU): fator igual baixa a quantidade; fator de entrada e do setor iguais e > 1
- * divide; senão multiplica pelo fator do setor. Fator 0 no setor vale 1. Positivo = entra; negativo = sai.
- */
-function diferencaSetor({ entrada, quantidade, fatorMovimento, fatorSetor, fatorEntrada }) {
-	const fs = numero(fatorSetor) || 1;
-	const fm = numero(fatorMovimento) || 1;
-	let base;
-	if (entrada) base = fm === fs ? quantidade : quantidade * fs;
-	else if (fm === fs) base = quantidade;
-	else if (numero(fatorEntrada) > 1 && fs > 1 && numero(fatorEntrada) === fs) base = quantidade / fs;
-	else base = quantidade * fs;
-	return arred(entrada ? base : -base);
-}
-
-async function lerSetor(produto, setor, t) {
-	const [ps] = await q(`SELECT ps.ESTOQUE, ps.FATOR_QTDE,
-		(SELECT u.FATOR_QTDE FROM ${PUB()}.unid_prod u WHERE u.PRODUTO = ps.PRODUTO AND u.PADR_ENT = 'S' LIMIT 1) FATOR_ENTRADA
-		FROM ${PRI()}.prod_setor ps WHERE ps.PRODUTO = :produto AND ps.SETOR = :setor AND ps.LIG_COD_REFERENCIA = 0 LIMIT 1 FOR UPDATE`, { produto, setor }, t);
-	return ps || null;
-}
-
-async function aplicarSetor(produto, setor, diferenca, existe, t) {
-	if (existe) {
-		await exec(`UPDATE ${PRI()}.prod_setor SET ESTOQUE = ESTOQUE + :diferenca WHERE PRODUTO = :produto AND SETOR = :setor AND LIG_COD_REFERENCIA = 0`,
-			{ diferenca, produto, setor }, t);
-	} else {
-		await exec(`INSERT INTO ${PRI()}.prod_setor (SETOR, PRODUTO, LIG_COD_REFERENCIA, FATOR_QTDE, ESTOQUE, LOCAL_PRODUTO) VALUES (:setor, :produto, 0, 1, :diferenca, '')`,
-			{ diferenca, produto, setor }, t);
-	}
-}
-
-async function inserirMovimento(m, t) {
-	await exec(`INSERT INTO ${PRI()}.mvto_produtos (
-			CHAVE_MVTO, ITEM, TIPO, ENT_SAI, MOV_SALDO, PRODUTO, GRADE, UNIDADE, ITEM_UNID, FATOR_VAL, FATOR_QTDE, QUANTIDADE,
-			VALOR_UNITARIO, VALOR_DESCONTO, TOTAL, ALIQ_ICMS, INCI_ICMS, DIFER, JUST_ICMS, JUST_SUBST, ALIQ_VAL_IPI, JUST_IPI,
-			DATA_MVTO, HORA_MVTO, PRECO_TABELA, TABELA, CUSTO_MEDIO, ULT_CUSTO, COD_TABELA, SETOR, VEIO_PED, COMPLEMENTO, CANCELADA, ENCERRAMENTO_PARCIAL_ID
-		) VALUES (
-			:chave, :item, :tipo, :entSai, 'N', :produto, 0, :unidade, :itemUnid, :fatorVal, :fatorQtde, :quantidade,
-			:valor, 0, 0, 0, 0, 0, '', '', 0, '',
-			:dia, :hora, 0, '', :custo, :custo, 0, :setor, 'N', :complemento, 'N', NULL)`, m, t);
 }
 
 /**
@@ -309,14 +266,14 @@ async function encerrar(producaoId, opcoes = {}) {
 			const movimentos = [];
 			let custoMedio = null;
 			if (qtdEntrada > 0) {
-				await inserirMovimento({
-					chave: id, item: id, tipo: 'P', entSai: 'E', produto: produto.CODIGO, unidade: produto.SIGLA || 'UND', itemUnid: numero(produto.ITEM_UNID),
-					fatorVal: numero(produto.FATOR_VAL) || 1, fatorQtde: fatorAcabado, quantidade: arred(qtdEntrada * fatorAcabado), valor: custoParcial,
-					dia: momento.dia, hora: momento.hora, custo: custoParcial, setor, complemento: `Ordem Produção: ${id}`,
+				// Movimento e estoque do setor gravados juntos (utils/movimento_estoque.js)
+				const g = await estoque.gravar({
+					chave: id, item: id, tipo: 'P', entSai: 'E', produto: produto.CODIGO, setor, quantidade: qtdEntrada,
+					unidade: produto.SIGLA || 'UND', itemUnid: numero(produto.ITEM_UNID), fatorVal: numero(produto.FATOR_VAL) || 1, fatorQtde: fatorAcabado,
+					valor: custoParcial, custoMedio: custoParcial, ultCusto: custoParcial, dia: momento.dia, hora: momento.hora, complemento: `Ordem Produção: ${id}`,
 				}, t);
-				const ps = await lerSetor(produto.CODIGO, setor, t);
-				const diferenca = diferencaSetor({ entrada: true, quantidade: qtdEntrada, fatorMovimento: fatorAcabado, fatorSetor: ps && ps.FATOR_QTDE });
-				await aplicarSetor(produto.CODIGO, setor, diferenca, !!ps, t);
+				const diferenca = g.diferenca;
+				const ps = { ESTOQUE: g.estoqueAntes };
 				movimentos.push({ tipo: 'P', produto: produto.CODIGO, setor, quantidade: qtdEntrada, estoque: diferenca });
 
 				// 4. custo médio
@@ -324,13 +281,14 @@ async function encerrar(producaoId, opcoes = {}) {
 				if (alterar) {
 					const estoqueAntes = Math.max(0, numero(ps && ps.ESTOQUE));
 					const novoEstoque = estoqueAntes + diferenca;
-					const atual = numero(produto.CUSTO_MEDIO);
+					const [cp] = await q(`SELECT CUSTO_MEDIO, ULT_CUSTO FROM ${PUB()}.cad_prod WHERE CODIGO = :codigo FOR UPDATE`, { codigo: produto.CODIGO }, t);
+					const atual = numero(cp && cp.CUSTO_MEDIO);
 					const novo = novoEstoque > 0 ? arred(((estoqueAntes * atual) + (qtdEntrada * custoParcial)) / novoEstoque, 5) : custoParcial;
 					await exec(`UPDATE ${PUB()}.cad_prod SET CUSTO_MEDIO = :novo, ULT_CUSTO = :ultimo WHERE CODIGO = :codigo`, { novo, ultimo: custoParcial, codigo: produto.CODIGO }, t);
 					await exec(`INSERT INTO ${PRI()}.historico_custo_produto (DATA, ORDEM_PRODUCAO_ID, PRODUTO_ID, QUANTIDADE, VALOR_UNITARIO, VALOR_CUSTO_ATUAL, VALOR_CUSTO_MEDIO_ATUAL, VALOR_CUSTO_MEDIO_NOVO, ESTOQUE_ATUAL)
 						VALUES (:dia, :id, :produto, :quantidade, :custo, :custo, :atual, :novo, :estoque)`,
 					{ dia: momento.dia, id, produto: produto.CODIGO, quantidade: qtdEntrada, custo: custoParcial, atual, novo, estoque: estoqueAntes }, t);
-					custoMedio = { de: atual, para: novo };
+					custoMedio = { de: atual, para: novo, ultimoDe: numero(cp && cp.ULT_CUSTO), ultimoPara: custoParcial };
 				}
 			}
 
@@ -338,14 +296,14 @@ async function encerrar(producaoId, opcoes = {}) {
 			for (const a of baixas) {
 				const fm = numero(a.fator_qtde) || 1;
 				const total = arred(a.utilizado + a.perdido);
-				await inserirMovimento({
-					chave: id, item: a.item, tipo: 'PU', entSai: 'S', produto: a.produto, unidade: a.sigla_base || 'UND', itemUnid: numero(a.item_unid),
-					fatorVal: numero(a.fator_val) || 1, fatorQtde: fm, quantidade: arred(total * fm), valor: 0,
-					dia: momento.dia, hora: momento.hora, custo: 0, setor: a.setor, complemento: `Ordem Produção: ${id}`,
+				// Valor da baixa: o custo médio do componente no momento do encerramento
+				const g = await estoque.gravar({
+					chave: id, item: a.item, tipo: 'PU', entSai: 'S', produto: a.produto, setor: a.setor, quantidade: total,
+					unidade: a.sigla_base || 'UND', itemUnid: numero(a.item_unid), fatorVal: numero(a.fator_val) || 1, fatorQtde: fm,
+					valor: numero(a.custo_medio), custoMedio: numero(a.custo_medio), ultCusto: numero(a.ult_custo),
+					dia: momento.dia, hora: momento.hora, complemento: `Ordem Produção: ${id}`,
 				}, t);
-				const ps = await lerSetor(a.produto, a.setor, t);
-				const diferenca = diferencaSetor({ entrada: false, quantidade: total, fatorMovimento: fm, fatorSetor: ps && ps.FATOR_QTDE, fatorEntrada: ps && ps.FATOR_ENTRADA });
-				await aplicarSetor(a.produto, a.setor, diferenca, !!ps, t);
+				const diferenca = g.diferenca;
 				movimentos.push({ tipo: 'PU', produto: a.produto, setor: a.setor, quantidade: total, estoque: diferenca });
 			}
 
@@ -374,9 +332,10 @@ async function encerrar(producaoId, opcoes = {}) {
 			}).length;
 			await auditoria.registrar(req, {
 				tabela: 'producoes', entidade: 'Ordem de produção', registroId: id, acao: 'A',
-				antes: { situacao: nomes[resultado.op.SITUACAO], termino: resultado.op.TERMINO, operacoes_finalizadas: '' },
-				depois: { situacao: 'Encerrada', termino: momento.dataHora.slice(0, 16), operacoes_finalizadas: resultado.abertas.map((o) => o.id).join(',') },
-				rotulos: { situacao: 'Situação', termino: 'Término', operacoes_finalizadas: 'Operações finalizadas no encerramento' },
+				// Custo médio e último custo exatos de antes/depois: o estorno usa para restaurar o custo do produto
+				antes: { situacao: nomes[resultado.op.SITUACAO], termino: resultado.op.TERMINO, operacoes_finalizadas: '', ...(resultado.custoMedio ? { custo_medio_produto: String(resultado.custoMedio.de), ultimo_custo_produto: String(resultado.custoMedio.ultimoDe) } : {}) },
+				depois: { situacao: 'Encerrada', termino: momento.dataHora.slice(0, 16), operacoes_finalizadas: resultado.abertas.map((o) => o.id).join(','), ...(resultado.custoMedio ? { custo_medio_produto: String(resultado.custoMedio.para), ultimo_custo_produto: String(resultado.custoMedio.ultimoPara) } : {}) },
+				rotulos: { situacao: 'Situação', termino: 'Término', operacoes_finalizadas: 'Operações finalizadas no encerramento', custo_medio_produto: 'Custo médio do produto', ultimo_custo_produto: 'Último custo do produto' },
 				descricao: `encerramento${automatico ? ' automático' : ''}; ${resultado.movimentos.length} movimento(s) de estoque${mudouAjuste ? `; ajuste de empenho em ${mudouAjuste} componente(s)` : ''}${resultado.custoMedio ? '; custo médio do produto atualizado' : ''}`,
 			});
 		}
@@ -421,4 +380,4 @@ async function encerrarHttp(req, res) {
 	}
 }
 
-module.exports = { encerrar, prever, previaHttp, encerrarHttp, diferencaSetor, lerSetor, aplicarSetor, ErroEncerramento };
+module.exports = { encerrar, prever, previaHttp, encerrarHttp, quantidadeEntrada, lerOp, ErroEncerramento };
