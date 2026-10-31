@@ -1,7 +1,6 @@
 const Op = require('sequelize').Op;
 const Produto = require('../../models/compra/produto.js');
 const helper = require('../../utils/helper.util');
-const AjusteEmpenhoController = require('../ppcp/ajuste_empenho');
 const ProdEngenharia = require('../../models/auxiliares/prod_engenharia.js');
 const filiais = require('../../utils/filiais_usuario');
 const parametrosCliente = require('../../utils/parametros_cliente');
@@ -68,6 +67,9 @@ module.exports.listarRecursos = async function(req, res) {
 
 // A troca de célula de uma etapa do roteiro (/prod_engenharia/celula_item) fica em controllers/ppcp/roteiro.js (trocarCelulaEtapa)
 
+// Problema de cadastro que impede gerar a OP (responde 422 com a mensagem; a transação é desfeita)
+class ErroGeracao extends Error {}
+
 module.exports.gerarOrdemProducao = async function(req, res) {
     const { pedidoId, produtos } = req.body;
 
@@ -78,6 +80,7 @@ module.exports.gerarOrdemProducao = async function(req, res) {
 
     const dec_pedido_id = pedidoId ? helper.verificarDecodificarPk(pedidoId) : null;
 
+    let transacao = null;
     try {
         const dbProducao = require('../../databases/sq_producao');
         const dbPrincipal = require('../../databases/sq_principal');
@@ -101,6 +104,10 @@ module.exports.gerarOrdemProducao = async function(req, res) {
         const setorAcabado = parametros && parametros[0] && Number(parametros[0].SETOR_PRODUTO_ACABADO_PCP_ID) > 0 ? Number(parametros[0].SETOR_PRODUTO_ACABADO_PCP_ID) : null;
         
         const opsGeradas = [];
+
+        // Tudo numa transação: se uma OP, o empenho ou as operações falharem, nada fica gravado e a tela recebe o motivo
+        transacao = await dbProducao.transaction();
+        const consultaTx = (sql, opcoes = {}) => dbProducao.query(sql, { ...opcoes, transaction: transacao });
 
         // Insere as OPs no banco de produção diretamente para os produtos selecionados
         for (const item of produtos) {
@@ -151,7 +158,7 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                 }
             }
 
-            const [resultInsert] = await dbProducao.query(
+            const [resultInsert] = await consultaTx(
                 `INSERT INTO producoes (PRODUTO, QUANTIDADE, LOTE, INICIO, PREVISAO, URGENTE, OBSERVACOES, SITUACAO, TERMINO, COD_PRODUCAO, FILIAL, SETOR_PRODUTO_ACABADO_ID, PRODUCAO_USUARIO_ID) 
                  VALUES (?, ?, '', ?, ?, 'N', '', 'A', ?, '', ?, ?, ?);`,
                 {
@@ -172,7 +179,7 @@ module.exports.gerarOrdemProducao = async function(req, res) {
             const codProducao = String(producaoId).padStart(7, '0');
 
             // Atualiza COD_PRODUCAO
-            await dbProducao.query(
+            await consultaTx(
                 `UPDATE producoes SET COD_PRODUCAO = ? WHERE CODIGO = ?;`,
                 { replacements: [codProducao, producaoId] }
             );
@@ -180,52 +187,43 @@ module.exports.gerarOrdemProducao = async function(req, res) {
             // Se houver pedido, insere na tabela ped_prod vinculando ao item do pedido se disponível
             if (dec_pedido_id) {
                 const decItemId = item.itemId ? helper.verificarDecodificarPk(item.itemId) : null;
-                await dbProducao.query(
+                await consultaTx(
                     `INSERT INTO ped_prod (PRODUCAO, PEDIDO, ITEM, QUANTIDADE) VALUES (?, ?, ?, ?);`,
                     { replacements: [producaoId, dec_pedido_id, decItemId, qtd] }
                 );
             }
 
-            // Insere os dados na tabela ajuste_empenho para cada subproduto cadastrado na engenharia
-            try {
-                const componentes = await ProdEngenharia.findAll({
-                    where: { produto: decProdId },
-                    raw: true
-                });
-
-                if (componentes && componentes.length > 0) {
-                    const sequenciaVal = item.sequencia || null;
-                    for (const comp of componentes) {
-                        const subprodId = comp.subproduto;
-                        
-                        let qtdNecessaria = parseFloat(comp.quantidade || 0) * qtd;
-                        if (item.componentesCustom && Array.isArray(item.componentesCustom)) {
-                            const customComp = item.componentesCustom.find(c => String(c.subprodutoId) === String(helper.verificarCodificarPk(subprodId)));
-                            if (customComp && typeof customComp.quantidade !== 'undefined') {
-                                qtdNecessaria = parseFloat(customComp.quantidade);
-                            }
-                        }
-
-                        // Busca informações adicionais do subproduto para capturar o custo médio
-                        const subprodInfo = await Produto.findOne({
-                            where: { codigo: subprodId },
-                            raw: true
-                        });
-
-                        const custoMedio = subprodInfo && subprodInfo.custo_medio !== undefined ? subprodInfo.custo_medio : 0;
-
-                        await AjusteEmpenhoController.criarAjusteEmpenho({
-                            producao: producaoId,
-                            produto: subprodId,
-                            setor: 1,
-                            item: sequenciaVal,
-                            custo: custoMedio,
-                            quantidade: qtdNecessaria
-                        });
-                    }
+            // Empenho dos componentes da estrutura (com_prod, na ordem SEQ), como o desktop (CadProducao.pas):
+            // ITEM numerado 1, 2, 3... por componente e SETOR = setor do roteiro da OP (operacoes.SETOR, de onde sai o
+            // estoque das operações); o desktop exige o setor de cada componente. item.setor permite informar outro.
+            const componentes = await ProdEngenharia.findAll({ where: { produto: decProdId }, order: [['seq', 'ASC']], raw: true });
+            if (componentes && componentes.length > 0) {
+                let setorComponentes = Number(item.setor) || (roteiroProduto ? Number(roteiroProduto.setor) || 0 : 0);
+                if (Number(item.setor)) {
+                    const [setorOk] = await dbPrincipal.query('SELECT CODIGO FROM setores WHERE CODIGO = ? LIMIT 1;', { replacements: [Number(item.setor)] });
+                    if (!setorOk || !setorOk.length) throw new ErroGeracao(`Setor ${item.setor} não encontrado para os componentes de ${descProd}.`);
                 }
-            } catch (errEmpenho) {
-                console.error("[AJUSTE EMPENHO] Falha ao criar ajuste_empenho na geração de OP:", errEmpenho);
+                if (!setorComponentes) {
+                    throw new ErroGeracao(`${descProd}: não há setor para retirar os componentes. Cadastre o roteiro de produção do produto (PPCP > Cadastros > Roteiros de produção), que define o setor de estoque, ou informe o setor.`);
+                }
+                let numeroItem = 0;
+                for (const comp of componentes) {
+                    const subprodId = comp.subproduto;
+                    let qtdNecessaria = parseFloat(comp.quantidade || 0) * qtd;
+                    if (item.componentesCustom && Array.isArray(item.componentesCustom)) {
+                        const customComp = item.componentesCustom.find(c => String(c.subprodutoId) === String(helper.verificarCodificarPk(subprodId)));
+                        if (customComp && typeof customComp.quantidade !== 'undefined') {
+                            qtdNecessaria = parseFloat(customComp.quantidade);
+                        }
+                    }
+                    const subprodInfo = await Produto.findOne({ where: { codigo: subprodId }, raw: true });
+                    const custoMedio = subprodInfo && subprodInfo.custo_medio !== undefined ? Number(subprodInfo.custo_medio) || 0 : 0;
+                    numeroItem++;
+                    await consultaTx(
+                        `INSERT INTO ajuste_empenho (PRODUCAO, PRODUTO, ITEM, QUANTIDADE, CUSTO, SETOR) VALUES (?, ?, ?, ?, ?, ?);`,
+                        { replacements: [producaoId, subprodId, numeroItem, Number(qtdNecessaria) || 0, custoMedio, setorComponentes] }
+                    );
+                }
             }
 
             // Se o roteiro operacional foi encontrado, insere as etapas correspondentes na tabela operacao_producao
@@ -294,7 +292,7 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                             dataPrevisaoOp = new Date(correnteInicio);
                         }
 
-                        const [resultInsertOp] = await dbProducao.query(
+                        const [resultInsertOp] = await consultaTx(
                             `INSERT INTO operacao_producao (PRODUCAO, COD_BARRAS, SEQUENCIA, CODIGO_OP, OPERACAO, TEMPO_PREV, COD_RECURSO, COD_CELULA_TER, SETUP, LOTE_PADRAO, FERRAMENTA, DESCRICAO, TIPO_LINHA, LINHA_PRODUCAO, TEMPO_PADRAO, SOBREPOSICAO, TEMPO_SOBRE, SITUACAO, DATA_INICIO, DATA_FIM) 
                              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NÃO INICIADA', ?, ?);`,
                             {
@@ -326,7 +324,7 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                         const operacaoProducaoId = resultInsertOp;
                         // Etapa com conjunto (em vez de ferramenta): o tipo vai junto para a operação, quando a base já tem a coluna
                         if (operacaoItem.ferramenta_tipo === 'C' && await roteiroServico.temColuna('operacao_producao', 'FERRAMENTA_TIPO')) {
-                            await dbProducao.query(`UPDATE operacao_producao SET FERRAMENTA_TIPO = 'C' WHERE Id = ?;`, { replacements: [operacaoProducaoId] });
+                            await consultaTx(`UPDATE operacao_producao SET FERRAMENTA_TIPO = 'C' WHERE Id = ?;`, { replacements: [operacaoProducaoId] });
                         }
 
                         const pad = (n) => String(n).padStart(2, '0');
@@ -341,7 +339,7 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                         // como no desktop. A programação da etapa fica em operacao_producao (DATA_INICIO/DATA_FIM) e em apontamento.
 
                         // Cabeçalho do apontamento da operação; PRIORIDADE = ordem da etapa (usada pela próxima operação automática)
-                        await dbProducao.query(
+                        await consultaTx(
                             `INSERT INTO apontamento (PRODUCAO, ITEM, PRIORIDADE, COD_BARRAS, OPERACAO, DATA_INICIO, DATA_TERMINO, HORA_INICIO, HORA_TERMINO, TEMPO_PREV, SITUACAO, OPERACAO_PRODUCAO_ID)
                              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NAO INICIADA', ?);`,
                             {
@@ -366,7 +364,7 @@ module.exports.gerarOrdemProducao = async function(req, res) {
 
                     // Atualiza a previsão geral da produção com o término do último processo da lista
                     const previsaoFinalOP = formatMySqlDate(correnteInicio);
-                    await dbProducao.query(
+                    await consultaTx(
                         `UPDATE producoes SET PREVISAO = ? WHERE CODIGO = ?;`,
                         { replacements: [previsaoFinalOP, producaoId] }
                     );
@@ -382,12 +380,16 @@ module.exports.gerarOrdemProducao = async function(req, res) {
             });
         }
 
+        await transacao.commit();
+        transacao = null;
         res.json({
             success: true,
             message: "Ordens de produção geradas com sucesso.",
             data: opsGeradas
         });
     } catch (error) {
+        if (transacao) await transacao.rollback().catch(() => {});
+        if (error instanceof ErroGeracao) return res.status(422).json({ success: false, message: `Nenhuma OP foi gerada. ${error.message}` });
         console.error("[IMPORTADOR API] Erro ao gerar ordens de produção:", error);
         res.status(500).json({
             success: false,

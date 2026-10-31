@@ -40,6 +40,9 @@ router.post('/:id/encerrar', verificarjwt, exigir('424.06'), (req, res) => {
 // POST estornar o encerramento (reabre a OP e desfaz o movimento de estoque do encerramento)
 router.post('/:id/estornar', verificarjwt, exigir('424.07'), acoes.estornar);
 
+// POST nova OP com o saldo que faltou produzir (depois do encerramento), como o desktop
+router.post('/:id/saldo', verificarjwt, exigir('424.02'), acoes.criarSaldo);
+
 // PUT ordem de produção
 router.put('/:id', verificarjwt, exigir('424.03'), (req, res) => {
     ordensProducao.update(req, res);

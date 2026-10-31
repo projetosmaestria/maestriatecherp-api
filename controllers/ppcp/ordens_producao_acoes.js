@@ -8,6 +8,26 @@ const visibilidade = require('../../utils/visibilidade_producao');
 const { mensagem } = require('../../middlewares/permissao_ppcp');
 const consulta = require('./ordens_producao_consulta');
 const encerramento = require('./ordens_producao_encerramento');
+const estoqueMovimento = require('../../utils/movimento_estoque');
+const filiaisLiberada = (req, filial) => require('../../utils/filiais_usuario').liberada(req, filial);
+
+/** Custo médio e último custo exatos (de/para) gravados no log do último encerramento que alterou o custo. */
+async function custoNoEncerramento(id) {
+	try {
+		const [r] = await dbPrincipal.query(`SELECT ALTERACOES FROM ${bancoEmpresa.banco('xlog')}.log_alteracao
+			WHERE TABELA = 'producoes' AND REGISTRO_ID = :registro AND ALTERACOES LIKE '%custo_medio_produto%' ORDER BY ID DESC LIMIT 1`,
+		{ replacements: { registro: String(id) }, type: QueryTypes.SELECT });
+		if (!r) return null;
+		const lista = JSON.parse(Buffer.isBuffer(r.ALTERACOES) ? r.ALTERACOES.toString('utf8') : r.ALTERACOES);
+		const campo = (c) => lista.find((x) => x.campo === c) || {};
+		const medio = campo('custo_medio_produto');
+		const ultimo = campo('ultimo_custo_produto');
+		if (medio.para === undefined || medio.para === '') return null;
+		return { medioDe: medio.de, medioPara: medio.para, ultimoDe: ultimo.de, ultimoPara: ultimo.para };
+	} catch (e) {
+		return null;
+	}
+}
 
 /**
  * Operações que o último encerramento finalizou (gravadas no log do encerramento, campo operacoes_finalizadas), para o
@@ -118,28 +138,33 @@ module.exports.estornar = async function (req, res) {
 		const bloqueio = await bloqueioBalanco(antes.PRODUTO, movimentos.map((m) => numero(m.SETOR)));
 		if (bloqueio) return res.status(409).json({ message: bloqueio });
 		const finalizadas = await operacoesFinalizadasNoEncerramento(id);
+		let custoRestaurado = null;
+		const custoDoLog = await custoNoEncerramento(id);
 
 		await dbPrincipal.transaction(async (transaction) => {
 			const [op] = await consultar(dbPrincipal, `SELECT SITUACAO FROM ${PROD()}.producoes WHERE CODIGO = :id FOR UPDATE`, { id }, transaction);
 			if (!op || op.SITUACAO !== 'E') throw new encerramento.ErroEncerramento(409, 'Esta ordem de produção já foi reaberta.');
-			for (const m of movimentos) {
-				const quantidade = numero(m.QUANTIDADE);
-				if (!(quantidade > 0 && numero(m.SETOR) > 0 && numero(m.PRODUTO) > 0)) continue;
-				const ps = await encerramento.lerSetor(m.PRODUTO, m.SETOR, transaction);
-				let diferenca;
-				if (m.TIPO === 'P' || m.TIPO === 'PU') {
-					// Movimentos do encerramento: desfaz exatamente a diferença aplicada (mesma regra de fatores)
-					const fm = numero(m.FATOR_QTDE) || 1;
-					diferenca = -encerramento.diferencaSetor({ entrada: m.TIPO === 'P', quantidade: quantidade / fm, fatorMovimento: fm, fatorSetor: ps && ps.FATOR_QTDE, fatorEntrada: ps && ps.FATOR_ENTRADA });
-				} else {
-					// Tipos do encerramento antigo (PP/PSD/PST/PED): entrada vira saída e vice-versa
-					diferenca = m.ENT_SAI === 'E' ? -quantidade : quantidade;
+			// Custo médio: volta ao valor de antes do encerramento (historico_custo_produto gravado nele), só se o custo atual
+			// ainda for o que o encerramento gravou; se mudou depois (compra, outro encerramento), o estorno é recusado
+			const [hist] = await consultar(dbPrincipal, `SELECT ID, PRODUTO_ID, VALOR_CUSTO_MEDIO_ATUAL, VALOR_CUSTO_MEDIO_NOVO FROM ${bancoEmpresa.banco('principal')}.historico_custo_produto
+				WHERE ORDEM_PRODUCAO_ID = :id AND PRODUTO_ID = :produto ORDER BY ID DESC LIMIT 1 FOR UPDATE`, { id, produto: antes.PRODUTO }, transaction);
+			if (hist) {
+				const [cp] = await consultar(dbPrincipal, `SELECT CUSTO_MEDIO, ULT_CUSTO FROM ${PUB()}.cad_prod WHERE CODIGO = :produto FOR UPDATE`, { produto: antes.PRODUTO }, transaction);
+				const centavos = (v) => Math.round(numero(v) * 100) / 100;
+				if (centavos(cp && cp.CUSTO_MEDIO) !== centavos(hist.VALOR_CUSTO_MEDIO_NOVO)) {
+					throw new encerramento.ErroEncerramento(409, `O custo médio do produto mudou depois do encerramento (o encerramento gravou ${qtd(hist.VALOR_CUSTO_MEDIO_NOVO)}; hoje é ${qtd(cp && cp.CUSTO_MEDIO)}). O estorno não foi feito para não sobrescrever essa alteração: confira o custo médio do produto antes de estornar.`);
 				}
-				await encerramento.aplicarSetor(m.PRODUTO, m.SETOR, diferenca, !!ps, transaction);
+				// Valores exatos do log do encerramento (o histórico guarda só 2 casas); sem o log, vale o histórico e o último custo fica
+				const exato = custoDoLog && Math.abs(numero(custoDoLog.medioPara) - numero(cp && cp.CUSTO_MEDIO)) < 0.00001 ? custoDoLog : null;
+				const anterior = exato ? numero(exato.medioDe) : numero(hist.VALOR_CUSTO_MEDIO_ATUAL);
+				const ultimo = exato && Math.abs(numero(exato.ultimoPara) - numero(cp && cp.ULT_CUSTO)) < 0.00001 ? numero(exato.ultimoDe) : null;
+				await executar(dbPrincipal, `UPDATE ${PUB()}.cad_prod SET CUSTO_MEDIO = :anterior${ultimo !== null ? ', ULT_CUSTO = :ultimo' : ''} WHERE CODIGO = :produto`,
+					{ anterior, ultimo, produto: antes.PRODUTO }, transaction);
+				await executar(dbPrincipal, `DELETE FROM ${bancoEmpresa.banco('principal')}.historico_custo_produto WHERE ID = :hist`, { hist: hist.ID }, transaction);
+				custoRestaurado = { de: numero(cp && cp.CUSTO_MEDIO), para: anterior, ultimo };
 			}
-			if (movimentos.length) {
-				await executar(dbPrincipal, 'DELETE FROM mvto_produtos WHERE CHAVE_MVTO = :id AND TIPO IN (:tipos)', { id, tipos: TIPOS_PRODUCAO }, transaction);
-			}
+			// Movimento e estoque do setor desfeitos juntos (utils/movimento_estoque.js)
+			for (const m of movimentos) await estoqueMovimento.desfazer(m, transaction);
 			await executar(dbPrincipal, `UPDATE ${PROD()}.apontamento_detalhe ad JOIN ${PROD()}.apontamento a ON a.COD_BARRAS = ad.LIG_ID_OPERACAO
 				SET ad.ENCERRAMENTO_PARCIAL = 'N' WHERE a.PRODUCAO = :id`, { id }, transaction);
 			// Operações que o encerramento finalizou voltam para em andamento (com apontamento) ou não iniciada
@@ -162,9 +187,9 @@ module.exports.estornar = async function (req, res) {
 			...LOG, registroId: id, acao: 'A',
 			antes: { ...registroLog(antes), operacoes_finalizadas: finalizadas.join(',') }, depois: { ...registroLog(depois), operacoes_finalizadas: '' },
 			rotulos: { ...ROTULOS, operacoes_finalizadas: 'Operações finalizadas no encerramento' },
-			descricao: `estorno do encerramento; ${movimentos.length} movimento(s) de estoque desfeito(s)`,
+			descricao: `estorno do encerramento; ${movimentos.length} movimento(s) de estoque desfeito(s)${custoRestaurado ? '; custo médio do produto restaurado' : ''}`,
 		});
-		res.json({ success: true, message: `Ordem de produção ${id} reaberta. ${movimentos.length ? `${movimentos.length} movimento(s) de estoque do encerramento foram desfeitos.` : 'O encerramento não tinha movimento de estoque.'}`, movimentos: movimentos.length });
+		res.json({ success: true, message: `Ordem de produção ${id} reaberta. ${movimentos.length ? `${movimentos.length} movimento(s) de estoque do encerramento foram desfeitos.` : 'O encerramento não tinha movimento de estoque.'}${custoRestaurado ? ` O custo médio do produto voltou para ${qtd(custoRestaurado.para)}.` : ''}`, movimentos: movimentos.length, custo_medio_restaurado: !!custoRestaurado });
 	} catch (erro) {
 		if (erro instanceof encerramento.ErroEncerramento) return res.status(erro.status).json({ message: erro.message });
 		console.error('Erro ao estornar a ordem de produção:', erro);
@@ -346,5 +371,54 @@ module.exports.relatorio = async function (req, res) {
 	} catch (erro) {
 		console.error('Erro ao montar o relatório da ordem de produção:', erro);
 		res.status(500).json({ message: 'Não foi possível montar o relatório da ordem de produção agora.' });
+	}
+};
+
+/**
+ * POST /ordens_producao/:id/saldo (424.02) — "criar uma nova produção baseada nessa com o restante que falta", como o
+ * Encerrar da consulta do desktop (TotalAProduzir): depois de encerrar uma OP que produziu menos que a quantidade, cria
+ * uma OP nova do mesmo produto com o restante. A OP nova é gerada pelo mesmo serviço do Gerador de OPs (roteiro padrão
+ * do produto, operações e empenho proporcional da estrutura), na empresa da OP original; os pedidos de venda não são
+ * copiados (no desktop a OP nova também começa sem pedidos). Uma OP de saldo por ordem.
+ */
+module.exports.criarSaldo = async function (req, res) {
+	try {
+		const id = await idVisivel(req, res);
+		if (id === null) return;
+		const op = await lerProducao(id);
+		if (!op) return consulta.interno.naoEncontrada(res, req.params.id);
+		if (op.SITUACAO !== 'E') return res.status(409).json({ message: 'A ordem com o saldo é criada depois de encerrar a ordem de produção.' });
+		const [p] = await consultar(dbProducao, `SELECT COALESCE(SUM(b.PRODUZIDO), 0) produzido FROM apontamento a
+			JOIN apontamento_detalhe b ON b.LIG_ID_OPERACAO = a.COD_BARRAS
+			WHERE a.PRODUCAO = :id AND a.PRIORIDADE = (SELECT MAX(x.PRIORIDADE) FROM apontamento x WHERE x.PRODUCAO = a.PRODUCAO)`, { id });
+		const restante = Math.round((numero(op.QUANTIDADE) - numero(p.produzido)) * 100000) / 100000;
+		if (!(numero(p.produzido) > 0) || !(restante > 0)) return res.status(422).json({ message: 'Esta ordem produziu a quantidade toda (ou não tem produção apontada): não há saldo para uma nova ordem.' });
+		const marca = `Saldo da ordem de produção ${id}`;
+		const [existe] = await consultar(dbProducao, 'SELECT CODIGO FROM producoes WHERE OBSERVACOES LIKE :marca LIMIT 1', { marca: `${marca}%` });
+		if (existe) return res.status(409).json({ message: `A ordem ${existe.CODIGO} já foi criada com o saldo desta ordem.` });
+
+		// Mesmo serviço do Gerador de OPs (controllers/auxiliares/ordem_producao.js), com a resposta capturada
+		const gerador = require('../auxiliares/ordem_producao');
+		const resposta = await new Promise((resolve) => {
+			const captura = { codigo: 200, status(c) { this.codigo = c; return this; }, json(d) { resolve({ status: this.codigo, dados: d }); return this; } };
+			gerador.gerarOrdemProducao({ ...req, body: { produtos: [{ produtoId: op.PRODUTO, quantidade: restante }] } }, captura).catch((e) => resolve({ status: 500, dados: { message: e.message } }));
+		});
+		const nova = resposta.status === 200 && resposta.dados && resposta.dados.data && resposta.dados.data[0];
+		if (!nova) return res.status(resposta.status === 200 ? 500 : resposta.status).json({ message: (resposta.dados && resposta.dados.message) || 'Não foi possível criar a ordem com o saldo.' });
+
+		const codigo = Number(nova.producaoId);
+		const filial = (await filiaisLiberada(req, op.FILIAL)) ? op.FILIAL : null;
+		await executar(dbProducao, `UPDATE producoes SET OBSERVACOES = :obs${filial ? ', FILIAL = :filial' : ''} WHERE CODIGO = :codigo`,
+			{ obs: `${marca} (${qtd(restante)} de ${qtd(op.QUANTIDADE)}).`, filial, codigo });
+		// O gerador já numera o empenho como o desktop (ITEM 1, 2, 3... na ordem da estrutura) e usa o setor do roteiro
+		const depois = await lerProducao(codigo);
+		await auditoria.registrar(req, {
+			...LOG, registroId: codigo, acao: 'I', depois: { ...registroLog(depois), produto: `${op.PRODUTO} - ${op.DESCRICAO || ''}`, quantidade: qtd(restante), origem: `OP ${id}` },
+			rotulos: { ...ROTULOS, produto: 'Produto', quantidade: 'Quantidade', origem: 'Saldo da ordem' }, descricao: `saldo da OP ${id}`,
+		});
+		res.json({ success: true, codigo, quantidade: restante, message: `Ordem de produção ${codigo} criada com o saldo de ${qtd(restante)} da ordem ${id}.` });
+	} catch (erro) {
+		console.error('Erro ao criar a ordem com o saldo:', erro);
+		res.status(500).json({ message: 'Não foi possível criar a ordem com o saldo agora.' });
 	}
 };
