@@ -5,6 +5,10 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
+const colunasGrid = require('../../utils/colunas_grid');
+const filtrosFornecedor = require('./fornecedor_filtros');
+const publico = require('../../databases/sq_publico');
 
 // Permissões de Parâmetros > Colaboradores > Configurar Permissões > Cadastros > 002 - Fornecedores
 const PERMISSAO_NOVO = '002.02';
@@ -117,13 +121,34 @@ async function tiposPermitidos(req) {
 	return concedidas.reduce((tipos, p) => tipos.concat(PERMISSOES_TIPO[p.operacoes] || []), []);
 }
 
+/** GET /fornecedor/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosFornecedor.catalogo(req, res);
+
 module.exports.index = async function(req, res) {
 	try{
 		let params = req.query
 		params.token_api = req.token_api
 		params.tipos_permitidos = await tiposPermitidos(req)
 
+		// Filtro avançado (JSON), contagem para o painel (somente_total=1) e colunas escolhidas na grid (colunas=a,b)
+		if (req.query.avancado) {
+			try {
+				const compilado = compilar(req.query.avancado, filtrosFornecedor.campos(), { permitido: await filtrosFornecedor.permitido(req) });
+				if (compilado.sql) params.avancado_sql = sqlComValores(compilado, (v) => publico.escape(v));
+			} catch (erro) {
+				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+				throw erro;
+			}
+		}
+		params.somente_total = req.query.somente_total === '1';
+		if (req.query.colunas) {
+			const catalogo = filtrosFornecedor.colunas();
+			params.colunas_extra = colunasGrid.colunasValidas(catalogo, req.query.colunas)
+				.filter((c) => catalogo[c].sql).map((c) => [catalogo[c].sql, `col_${c}`]);
+		}
+
 		const fornecedores = await FornecedorService.list(params)
+		if (params.somente_total) return res.json({ total: fornecedores.count })
 		for(let i = 0; i < fornecedores.data.length; i++){
 			fornecedores.data[i].codigo = helper.verificarCodificarPk(fornecedores.data[i].codigo)
 		}

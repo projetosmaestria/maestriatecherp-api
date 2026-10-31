@@ -8,6 +8,11 @@ router.get('/', verificarjwt, (req, res) => {
 	fornecedor.index(req, res);
 });
 
+/* GET catálogo do filtro avançado (antes de /:id) */
+router.get('/filtros', verificarjwt, (req, res) => {
+	fornecedor.filtros(req, res);
+});
+
 /* GET fornecedor */
 router.get('/:id', verificarjwt, (req, res) => {
 	fornecedor.read(req, res);

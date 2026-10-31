@@ -10,6 +10,9 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { ehCredencial } = require('../../utils/credenciais');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
+const colunasGrid = require('../../utils/colunas_grid');
+const filtrosCliente = require('./cliente_filtros');
 
 // Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 001 - Cadastro
 const P = {
@@ -222,6 +225,9 @@ async function conferirPermissoesEspeciais(req, res, dados, atual) {
 	return null;
 }
 
+/** GET /cliente/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosCliente.catalogo(req, res);
+
 module.exports.index = async function (req, res) {
 	try{
 		let params = req.query
@@ -231,7 +237,24 @@ module.exports.index = async function (req, res) {
 			tipo: req.tipo,
 			operacoes: req.operacoes,
 		}
+		// Filtro avançado (JSON), contagem para o painel (somente_total=1) e colunas escolhidas na grid (colunas=a,b)
+		if (req.query.avancado) {
+			try {
+				const compilado = compilar(req.query.avancado, filtrosCliente.campos(), { permitido: await filtrosCliente.permitido(req) })
+				if (compilado.sql) params.avancado_sql = sqlComValores(compilado, (v) => publico.escape(v))
+			} catch (erro) {
+				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] })
+				throw erro
+			}
+		}
+		params.somente_total = req.query.somente_total === '1'
+		if (req.query.colunas) {
+			const catalogo = filtrosCliente.colunas()
+			params.colunas_extra = colunasGrid.colunasValidas(catalogo, req.query.colunas)
+				.filter((c) => catalogo[c].sql).map((c) => [catalogo[c].sql, `col_${c}`])
+		}
 		const clientes = await ClienteService.list(params)
+		if (params.somente_total) return res.json({ total: clientes.total })
 		for(let i = 0; i < clientes.length; i++){
 			clientes[i].codigo = helper.verificarCodificarPk(clientes[i].codigo)
 			clientes[i].vendedor_id = helper.verificarCodificarPk(clientes[i].vendedor_id)

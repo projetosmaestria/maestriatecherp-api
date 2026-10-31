@@ -156,6 +156,11 @@ module.exports.list = async function(params) {
         if (typeof params.fis_jur !== 'undefined' && params.fis_jur != '') {
             where.push({ fis_jur: `${params.fis_jur}` });
         }
+        // Filtro avançado já compilado pelo controller (catálogo em controllers/compra/fornecedor_filtros.js)
+        if (params.avancado_sql) {
+            // Dentro de Op.and: um literal sozinho na lista seria lido como a sintaxe antiga [sql, replacements]
+            where.push({ [Op.and]: Sequelize.literal(params.avancado_sql) });
+        }
         
         // A condição completa inclui os filtros de situação e período; o total precisa usar a mesma condição
         const condicao = helper.criaCondicaoLista(params, where);
@@ -164,7 +169,16 @@ module.exports.list = async function(params) {
             const direcao = String(condicao.order[0][1]).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
             condicao.order = [[Sequelize.literal("CASE WHEN TRIM(NOME_FANTASIA) REGEXP '[A-Za-z0-9]' THEN TRIM(NOME_FANTASIA) ELSE TRIM(RAZAO_SOCIAL) END"), direcao]];
         }
+        // Colunas escolhidas na grid que não são atributos do cadastro: [sql, apelido]; a ordem pode ser por uma delas
+        if (Array.isArray(params.colunas_extra) && params.colunas_extra.length) {
+            condicao.attributes = { include: params.colunas_extra.map(([sql, apelido]) => [Sequelize.literal(sql), apelido]) };
+            const pedida = condicao.order && condicao.order[0] && params.colunas_extra.find(([, apelido]) => apelido === `col_${condicao.order[0][0]}`);
+            if (pedida) {
+                condicao.order = [[Sequelize.literal(`\`${pedida[1]}\``), String(condicao.order[0][1]).toLowerCase() === 'desc' ? 'DESC' : 'ASC']];
+            }
+        }
         let count = await Fornecedor.count({ where: condicao.where });
+        if (params.somente_total) return { count, data: [] };
         let fornecedores = await Fornecedor.findAll(condicao);
         
         let lista_fornecedores = []
