@@ -157,6 +157,9 @@ module.exports.list = async function(params) {
             where.push({ fis_jur: `${params.fis_jur}` });
         }
         // Filtro avançado já compilado pelo controller (catálogo em controllers/compra/fornecedor_filtros.js)
+        if (params.colaborador_sql) {
+            where.push({ [Op.and]: Sequelize.literal(params.colaborador_sql) });
+        }
         if (params.avancado_sql) {
             // Dentro de Op.and: um literal sozinho na lista seria lido como a sintaxe antiga [sql, replacements]
             where.push({ [Op.and]: Sequelize.literal(params.avancado_sql) });

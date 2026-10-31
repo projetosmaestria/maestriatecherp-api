@@ -6,6 +6,7 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosVenda = require('./pedido_venda_filtros');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const regrasVenda = require('./pedido_venda_parametros');
 
 /*
  * Vendas > Orçamentos, Ordens de serviço e Pedidos (SAX Web). Uma tabela só no SAX desktop: cad_orca (cabeçalho),
@@ -166,6 +167,9 @@ async function filtrosDaTela(req, tela) {
 		filtros.push('(c.VENDEDOR = :usuario OR c.TECNICO_EXECUCAO_OS_ID = :usuario OR c.TECNICO_ORCAMENTO_OS_ID = :usuario)');
 		valores.usuario = Number(req.userId) || 0;
 	}
+	// Empresas liberadas ao usuário e setores (PERMISSAO_FILIAL_SETOR), como a consulta do desktop
+	const visivel = await regrasVenda.visibilidade(req, 'c');
+	if (visivel) filtros.push(visivel.replace(/^ AND /, ''));
 	return { filtros, valores };
 }
 
@@ -286,6 +290,7 @@ async function permissoesDoUsuario(req) {
 async function registroParaAcao(codigo, transaction) {
 	const [r] = await consultar(`
 		SELECT c.CODIGO AS codigo, c.TIPO AS tipo, c.SITUACAO AS situacao, c.STATUS AS status, c.VENDEDOR AS vendedor,
+		       c.FILIAL AS filial, c.SETOR AS setor, c.CLIENTE AS cliente, c.DESTACAR AS destacar, c.PRONTA_ENTREGA AS pronta_entrega,
 		       c.TECNICO_EXECUCAO_OS_ID AS tecnico_execucao, c.TECNICO_ORCAMENTO_OS_ID AS tecnico_orcamento, c.SIT_SEPAR AS separacao,
 		       ${dataSql('c.DATA_PEDIDO', 'data_pedido')}, ${dataSql('c.DATA_APROV', 'data_aprovacao')}, ${dataSql('c.DATA_CANCELAMENTO', 'data_cancelamento')},
 		       (SELECT COALESCE(SUM(p.QTDE_FATURADA), 0) FROM ${P()}_principal.pro_orca p WHERE p.ORCAMENTO = c.CODIGO)
@@ -300,8 +305,12 @@ async function registroParaAcao(codigo, transaction) {
 	return r || null;
 }
 
-/** Sem "ver de outros", o usuário só age nos registros em que é o vendedor ou técnico. */
+/**
+ * Sem "ver de outros", o usuário só age nos registros em que é o vendedor ou técnico; e só nos das empresas/setores
+ * liberados (PERMISSAO_FILIAL_SETOR). Fora disso o registro responde 404.
+ */
 async function podeVer(req, r) {
+	if (!(await regrasVenda.visivel(req, r))) return false;
 	const usuario = Number(req.userId) || 0;
 	if ([r.vendedor, r.tecnico_execucao, r.tecnico_orcamento].map(Number).includes(usuario)) return true;
 	const pedido = entidade(r) === 'Pedido de venda';
@@ -338,6 +347,14 @@ async function mudarSituacao(req, res, nome) {
 	const motivo = String((req.body && req.body.motivo) || '').trim();
 	if (acao.motivo && !motivo) return res.status(422).json({ message: `Informe o motivo para ${acao.verbo}.`, erros: [`Informe o motivo para ${acao.verbo}.`] });
 	if (motivo.length > 500) return res.status(422).json({ message: 'O motivo deve ter até 500 caracteres.', erros: ['O motivo deve ter até 500 caracteres.'] });
+	// MOTIVO_EXCLUIR_REPROVAR_ORC: a reprovação exige um motivo com pelo menos 10 caracteres
+	if (nome === 'reprovar' && (await regrasVenda.regrasTela(req)).motivo_exclusao_reprovacao && motivo.length < 10) {
+		const m = 'É preciso informar um motivo para a reprovação, com pelo menos 10 caracteres.';
+		return res.status(422).json({ message: m, erros: [m] });
+	}
+	const supervisor = !!req.restrito || helper.ehSupervisor(req.supervisor);
+	const parametros = nome === 'estornar' ? await regrasVenda.sistema(req) : {};
+	let avisoSupervisor = '';
 
 	const quando = agora();
 	const usuario = Number(req.userId) || 0;
@@ -362,6 +379,16 @@ async function mudarSituacao(req, res, nome) {
 		if (nome === 'estornar' && separado && !(await pode(PERMISSAO.estornar_separado, req))) {
 			return { status: 403, negado: true };
 		}
+		// ESTORNAR_PEDIDO_DESTACADO / _PRONTA_ENTREGA = N: só o supervisor estorna pedido destacado ou em pronta-entrega
+		if (nome === 'estornar') {
+			for (const [campo, param, rotulo] of [['destacar', 'ESTORNAR_PEDIDO_DESTACADO', 'destacado'], ['pronta_entrega', 'ESTORNAR_PEDIDO_PRONTA_ENTREGA', 'em pronta-entrega']]) {
+				if (String(r[campo]).toUpperCase() !== 'S' || String(parametros[param] || 'S').toUpperCase() === 'S') continue;
+				if (!supervisor) {
+					return { status: 409, message: `O pedido ${codigo} está ${rotulo} e os parâmetros do sistema não permitem estorná-lo. Só um supervisor pode estornar este pedido.` };
+				}
+				avisoSupervisor += ` Supervisor estornou pedido ${rotulo}.`;
+			}
+		}
 		antes = r;
 
 		const sets = ['SITUACAO = :para'];
@@ -385,7 +412,7 @@ async function mudarSituacao(req, res, nome) {
 			data_pedido: dataBr(antes.data_pedido), data_aprovacao: dataBr(antes.data_aprovacao), data_cancelamento: dataBr(antes.data_cancelamento),
 		},
 		depois: { data_pedido: dataBr(antes.data_pedido), data_aprovacao: dataBr(antes.data_aprovacao), data_cancelamento: dataBr(antes.data_cancelamento), ...depois },
-		descricao: `nº ${codigo} ${acao.feito} pelo SAX Web`,
+		descricao: `nº ${codigo} ${acao.feito} pelo SAX Web${avisoSupervisor}`,
 	});
 	// Nome depois da ação (aprovado vira pedido; estornado volta a orçamento/OS), com a concordância de "ordem de serviço"
 	const nomeDepois = entidade({ ...antes, situacao: acao.para, data_pedido: nome === 'aprovar' ? quando.data : antes.data_pedido }).replace(' de venda', '');
@@ -469,6 +496,12 @@ module.exports.excluir = async function (req, res) {
 		if (!(await pode(PERMISSAO.excluir, req))) return semPermissao(res, 'excluir orçamentos e ordens de serviço', PERMISSAO.excluir);
 		const codigos = [...new Set(String(req.params.ids || '').split(',').map((c) => Number(helper.verificarDecodificarPk(c)) || 0).filter((c) => c > 0))];
 		if (!codigos.length) return res.status(422).json({ message: 'Informe os registros a excluir.' });
+		// MOTIVO_EXCLUIR_REPROVAR_ORC: a exclusão exige um motivo (pelo menos 10 caracteres), gravado no log como no desktop
+		const motivo = String((req.body && req.body.motivo) || req.query.motivo || '').trim().slice(0, 500);
+		if ((await regrasVenda.regrasTela(req)).motivo_exclusao_reprovacao && motivo.length < 10) {
+			const m = 'É preciso informar um motivo para a exclusão, com pelo menos 10 caracteres.';
+			return res.status(422).json({ message: m, erros: [m] });
+		}
 
 		const bloqueados = [];
 		const registros = [];
@@ -509,7 +542,7 @@ module.exports.excluir = async function (req, res) {
 		for (const r of registros) {
 			await auditoria.registrar(req, {
 				...LOG, entidade: entidade(r), registroId: r.codigo, acao: 'E',
-				antes: { situacao: SITUACOES[r.situacao] }, descricao: `nº ${r.codigo}`,
+				antes: { situacao: SITUACOES[r.situacao] }, descricao: `nº ${r.codigo}${motivo ? ` - Motivo da exclusão : ${motivo}` : ''}`,
 			});
 		}
 		res.json({ message: codigos.length > 1 ? `${codigos.length} registros excluídos.` : `Registro ${codigos[0]} excluído.` });

@@ -41,6 +41,10 @@ module.exports.list = async function(params) {
             }
         }
         
+        // Só os setores das empresas liberadas para o usuário (utils/filiais_usuario.js no controller)
+        if (Array.isArray(params.filiais_permitidas)) {
+            where.push({ [Op.and]: { filial: { [Op.in]: params.filiais_permitidas.length ? params.filiais_permitidas : [-1] } } })
+        }
         if (typeof params.filial !== 'undefined' && params.filial != '') {
             where.push({ [Op.and]: { filial: params.filial } })
         }

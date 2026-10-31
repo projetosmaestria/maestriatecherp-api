@@ -1,0 +1,172 @@
+/*
+ * Catálogo dos parâmetros do SAX desktop exibidos em Parâmetros > Parâmetros do sistema (SAX Web), por assunto.
+ * Cada assunto tem os parâmetros "para todas as empresas" (sistema: principal.parametros, uma linha) e "por
+ * empresa" (empresa: principal.empresas, uma linha por filial). Cada parâmetro: coluna do banco, tipo
+ * (sn | lista | numero | moeda), opções/limites, rótulo e a explicação de para que serve e onde age.
+ *
+ * Ao criar ou refazer uma tela, inclua aqui os parâmetros que o desktop lê nela (ver CLAUDE.md,
+ * "Parâmetros que a tela usa"). As regras da tela leem os valores com sistema()/empresaDoLogin()
+ * de utils/parametros_cliente.js.
+ */
+
+const SN = { tipo: 'sn' };
+const CLIENTES_SISTEMA = {
+	TIPO_PESSOA_NOVO_CADASTRO: { tipo: 'lista', opcoes: { J: 'Jurídica', F: 'Física' }, rotulo: 'Tipo de pessoa do cliente novo', ajuda: 'Tipo de pessoa que já vem marcado no cadastro de um cliente novo. Se a atividade da empresa for distribuidora ou indústria, o cliente novo começa sempre como pessoa jurídica.' },
+	EXIGIR_VEND: { ...SN, rotulo: 'Exigir vendedor no cadastro', ajuda: 'O cliente só é gravado com um vendedor informado.' },
+	OBRIGAR_REDE_GRUPO: { ...SN, rotulo: 'Exigir rede/grupo no cadastro', ajuda: 'O cliente só é gravado com uma rede/grupo informada.' },
+	OBRIGAR_TABELA_PRECO: { ...SN, rotulo: 'Exigir tabela de preço no cadastro', ajuda: 'O cliente só é gravado com pelo menos uma tabela de preço vinculada (as tabelas que ele pode usar nas vendas).' },
+	CAD_CLIENTE_CONSUMIDOR_FINAL: { ...SN, rotulo: 'Cliente novo já vem como consumidor final', ajuda: 'No cadastro de um cliente novo, o campo "Consumidor final" já vem marcado como Sim. Ajuda empresas que vendem principalmente para pessoas físicas.' },
+	VINCULA_VENDEDOR_CLIENTE: { ...SN, rotulo: 'Vendedor que cadastra fica como vendedor do cliente', ajuda: 'Quando um vendedor cadastra um cliente novo, ele já vem preenchido como o vendedor do cliente.' },
+	ALTERACAO_DINAMICA_VENDEDOR: { ...SN, rotulo: 'Trocar o vendedor de toda a rede/grupo', ajuda: 'Ao trocar o vendedor de um cliente que pertence a uma rede/grupo, o sistema pergunta se deve trocar também o vendedor dos outros clientes da mesma rede/grupo.' },
+	PRAZO_DIAS_COMPRA_CLIENTE_ATIVO: { tipo: 'numero', min: 0, max: 9999, rotulo: 'Prazo (dias) para considerar o cliente ativo', ajuda: 'Na listagem de clientes do desktop, destaca como ativos os clientes que compraram, foram cadastrados ou recadastrados dentro deste número de dias. Zero desliga o destaque.' },
+	DESTACAR_CLIENTES: { tipo: 'lista', opcoes: { COLUNA: 'Em uma coluna', LINHA: 'Na linha inteira' }, rotulo: 'Forma de destacar os clientes na listagem', ajuda: 'Como a listagem de clientes do desktop mostra o destaque dos clientes ativos: só em uma coluna colorida ou colorindo a linha inteira.' },
+	NUMERO_CLIENTES_LISTADOS: { tipo: 'numero', min: 0, max: 100000, rotulo: 'Número de clientes listados na consulta', ajuda: 'Quantos clientes a consulta de clientes do desktop carrega por vez. O SAX Web pagina a listagem e não usa este número.' },
+	BUSCAR_CLIENTES_MESMA_REDEGRUPO: { ...SN, rotulo: 'Mostrar clientes da mesma rede/grupo na pesquisa', ajuda: 'Na pesquisa de clientes das vendas do desktop, mostra também os outros clientes da mesma rede/grupo do cliente encontrado.' },
+	ATUALIZA_DATA_COMPRA_REDE_GRUPO: { ...SN, rotulo: 'Atualizar a última compra de toda a rede/grupo', ajuda: 'Quando um cliente de uma rede/grupo compra, a data da última compra é atualizada em todos os clientes da mesma rede/grupo.' },
+	PRAZO_DIAS_ULTIMO_CONTATO: { tipo: 'numero', min: 0, max: 999, rotulo: 'Prazo (dias) para o último contato', ajuda: 'Gestão de vendas do desktop: clientes sem contato registrado há mais que este número de dias aparecem para novo contato. Zero desliga.' },
+	MESES_CLIENTE_COMPRARAM_PRODUTO: { tipo: 'numero', min: 0, max: 120, rotulo: 'Meses na consulta "clientes que compraram o produto"', ajuda: 'Quantos meses para trás a consulta de clientes que compraram um produto considera.' },
+};
+const CLIENTES_EMPRESA = {
+	RG_CLIENTE_OBRIGATORIO: { ...SN, rotulo: 'RG / inscrição estadual obrigatório', ajuda: 'O cliente só é gravado com o RG (pessoa física) ou a inscrição estadual (pessoa jurídica; "ISENTO" vale) preenchido.' },
+	ENDERECO_CLIENTE_OBRIGATORIO: { ...SN, rotulo: 'Endereço completo obrigatório', ajuda: 'O cliente só é gravado com CEP, número, cidade, UF, país, código IBGE da cidade e telefone preenchidos. Os números dos endereços de cobrança e entrega, quando informados, também são conferidos. Necessário para emitir NF-e.' },
+	CPF_REPETIDO: { ...SN, rotulo: 'Permitir CPF/CNPJ repetido', ajuda: 'Vale para clientes e fornecedores: permite cadastrar mais de um com o mesmo CPF/CNPJ (por exemplo, filiais com inscrições estaduais diferentes). Com "Não", o cadastro é recusado e mostra o registro que já tem o documento.' },
+	LIMITE_CREDITO: { tipo: 'moeda', min: 0, max: 99999999.99, rotulo: 'Limite de crédito padrão do cliente novo', ajuda: 'Valor que já vem preenchido no limite de crédito de um cliente novo. Zero deixa o cliente sem limite definido.' },
+};
+const FORNECEDORES_SISTEMA = {
+	FORNECEDOR_COLABORADOR: { tipo: 'lista', opcoes: { B: 'Bloquear os fornecedores da lista', L: 'Liberar só os fornecedores da lista' }, rotulo: 'Lista de fornecedores do colaborador', ajuda: 'Como a lista de fornecedores de cada colaborador (cadastrada no SAX desktop em Colaboradores > Lista de fornecedores) age: "Bloquear" esconde do colaborador os fornecedores da lista; "Liberar" mostra só os da lista. Vale para a listagem e as buscas de fornecedores, contas a pagar, notas de entrada e compras. Supervisores veem todos.' },
+	COD_PROD_COMPRA: { tipo: 'lista', opcoes: { 0: 'Código do produto', 1: 'Nº do fabricante', 2: 'Nº original', 3: 'Outro código' }, rotulo: 'Código do produto nas consultas de compras', ajuda: 'Código mostrado ao lado do produto nas consultas de compras, como "Produtos comprados" do fornecedor.' },
+};
+
+const SO_DESKTOP = ' (Só no SAX desktop: a tela do SAX Web não tem este campo.)';
+const PRODUTOS_SISTEMA = {
+	CODIGO_BARRA_REPETIDO: { ...SN, rotulo: 'Permitir código de barras repetido', ajuda: 'Com "Sim", ao gravar um produto com um código de barras que outro produto já usa, o sistema avisa e pergunta se deve gravar assim mesmo. Com "Não", a gravação é recusada.' },
+	CONTR_LOTE_SERIE: { tipo: 'lista', opcoes: { L: 'Por lote', S: 'Por série', A: 'Por lote e série' }, rotulo: 'Controle de lote/série', ajuda: 'Como os produtos marcados com "Controla lote/série" são controlados. No controle por série, o produto só pode ter uma unidade de medida e ela não pode ser fracionável.' },
+	CHARCASE_PROD: { tipo: 'lista', opcoes: { N: 'Como digitado', U: 'Só maiúsculas' }, rotulo: 'Descrição do produto em maiúsculas', ajuda: 'No SAX desktop, "Só maiúsculas" converte a descrição do produto para letras maiúsculas ao digitar. O SAX Web grava a descrição como o usuário digitou, em maiúsculas e minúsculas.' },
+	EXIGIR_ESTQ_MIN: { ...SN, rotulo: 'Destacar o estoque mínimo no cadastro', ajuda: 'No cadastro de produtos do SAX desktop, o campo de estoque mínimo aparece em destaque para lembrar de preenchê-lo (não impede a gravação). Na prévia do produto no SAX Web, o estoque abaixo do mínimo aparece em alerta.' },
+	EXIGIR_NIVEL: { ...SN, rotulo: 'Exigir o nível do produto', ajuda: `Produto novo começa sem nível escolhido, obrigando a escolha.${SO_DESKTOP}` },
+	MPT_PADRAO: { ...SN, rotulo: 'Produto novo movimenta MPT', ajuda: `Valor inicial do campo "Movimenta MPT" de um produto novo.${SO_DESKTOP}` },
+	OBRIGATORIO_FCI_PRODUTO: { ...SN, rotulo: 'FCI obrigatório para produto importado', ajuda: `Exige o número da FCI nos produtos com origem 3, 5 ou 8 (conteúdo de importação).${SO_DESKTOP}` },
+	GERA_CODBARRAS_UNDPROD_AUT: { ...SN, rotulo: 'Gerar código de barras da unidade automaticamente', ajuda: `Ao informar o fator de uma unidade de medida, o código de barras dela é montado como 990 + código do produto + quantidade.${SO_DESKTOP}` },
+	QTDE_CARAC_BAR: { tipo: 'numero', min: 0, max: 20, rotulo: 'Tamanho do código de barras gerado', ajuda: `Quantidade de caracteres do código de barras gerado automaticamente para a unidade.${SO_DESKTOP}` },
+	CONS_CODBARRAS_PESQ_PROD: { ...SN, rotulo: 'Pesquisar também pelo código de barras', ajuda: 'Na pesquisa de produtos do SAX desktop, procura também pelo código de barras. No SAX Web a busca sempre inclui o código de barras.' },
+};
+const PRODUTOS_EMPRESA = {
+	DECIMAL_PROD_QTDE: { tipo: 'numero', min: 0, max: 7, rotulo: 'Casas decimais da quantidade', ajuda: 'Quantas casas decimais as quantidades de produtos mostram (estoque, compras e vendas) nesta empresa.' },
+	DECIMAL_PROD_UNIT: { tipo: 'numero', min: 0, max: 7, rotulo: 'Casas decimais do valor unitário', ajuda: 'Quantas casas decimais os valores unitários de produtos mostram (preços e custos) nesta empresa.' },
+};
+
+const SO_BAIXA_DESKTOP = ' (Só no SAX desktop: a baixa de títulos ainda é feita no desktop.)';
+const PAGAR_SISTEMA = {
+	EXIBIR_NOME_CLI_FOR: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia' }, rotulo: 'Nome do fornecedor em destaque', ajuda: 'Qual nome do fornecedor aparece em destaque na listagem de contas a pagar (o outro aparece abaixo).' },
+	ALTERAR_FILIAL_PAG_REC_FAT: { ...SN, rotulo: 'Alterar a empresa de títulos de faturamento', ajuda: 'Com "Sim", a empresa de um título gerado por uma nota (faturamento) pode ser trocada ao editar o título. Com "Não", só os títulos lançados à mão podem mudar de empresa.' },
+	PERMITIR_BAIXA_MULTIPLA: { tipo: 'lista', opcoes: { S: 'Sim', N: 'Não', SIM_MESMO_PLANO_FINANCEIRO: 'Sim, do mesmo plano financeiro' }, rotulo: 'Permitir baixa de vários títulos de uma vez', ajuda: `Permite marcar vários títulos e baixá-los juntos.${SO_BAIXA_DESKTOP}` },
+	ATIVAR_TETO_GASTOS: { ...SN, rotulo: 'Ativar teto de gastos', ajuda: 'Com "Sim", o lançamento que passa do teto de gastos definido para o plano financeiro, centro de custo e projeto na competência exige a permissão "Lançar acima do teto" (115.22). No SAX Web esta conferência ainda não é feita; vale no SAX desktop.' },
+};
+const PAGAR_EMPRESA = {
+	PAG_ACEITE: { ...SN, rotulo: 'Só baixar pagamentos com aceite', ajuda: `O título só pode ser baixado depois de marcado como aceito.${SO_BAIXA_DESKTOP}` },
+};
+
+const AUX_SISTEMA = {
+	EXIBIR_NOME_FILIAL: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia', Z: 'Nome reduzido' }, rotulo: 'Nome das empresas nas listas', ajuda: 'Qual nome da empresa aparece nas listas de empresas do SAX desktop (transações, setores, séries, fluxo de caixa e relatórios).' },
+	FATURAR_AUTOMATICO: { ...SN, rotulo: 'Faturamento automático de pedidos', ajuda: 'Com "Sim", as transações de venda e de complemento já vêm com "Faturar automático" marcado (sem poder desmarcar) e o desktop fatura sozinho os pedidos aprovados dessas transações. (Só no SAX desktop: o cadastro de transações do SAX Web não tem este campo.)' },
+	COMPOSICAO_DESCRICAO_PROD_GRADE: { tipo: 'lista', opcoes: { DESCRICAO_PRODUTO: 'Descrição do produto', IDENTIFICACAO1: 'Identificação 1', IDENTIFICACAO2: 'Identificação 2' }, rotulo: 'Onde gravar a descrição montada da grade', ajuda: 'Valor inicial, nas grades novas, de onde vai a descrição personalizada dos produtos gerados: na própria descrição ou em um dos campos de identificação. (Só no SAX desktop: o cadastro de grades do SAX Web não tem este campo.)' },
+	DESCRICAO_IDENTIFICACAO_1: { tipo: 'texto', max: 20, rotulo: 'Nome do campo "Identificação 1" do produto', ajuda: 'Nome mostrado no SAX desktop para o campo Identificação 1 do produto (por exemplo, "Referência"). Em branco, aparece "Identificação 1".' },
+	DESCRICAO_IDENTIFICACAO_2: { tipo: 'texto', max: 20, rotulo: 'Nome do campo "Identificação 2" do produto', ajuda: 'Nome mostrado no SAX desktop para o campo Identificação 2 do produto. Em branco, aparece "Identificação 2".' },
+	OBRIGATORIO_ANEXO_PEDIDO: { ...SN, rotulo: 'Permitir exigir anexo no pedido', ajuda: 'Com "Sim", o cadastro de tipos de pedido libera a opção "Anexo obrigatório no pedido"; com ela marcada, o orçamento desse tipo só vira pedido com um arquivo anexado (no SAX desktop).' },
+};
+const FINANCEIRO_SISTEMA = {
+	VALIDAR_CODIGO_RELACIONAL_FINANCEIRO: { ...SN, rotulo: 'Exigir código relacional no plano financeiro', ajuda: 'Os planos financeiros operacionais só são gravados com o código relacional preenchido.' },
+	ATUALIZAR_TITULOS_INDICE_FINAN: { ...SN, rotulo: 'Atualizar títulos por índice financeiro', ajuda: 'Libera nos tipos de recebimento o índice financeiro (capitalizado ou simples) usado para corrigir o valor dos títulos a receber na baixa. (Só no SAX desktop.)' },
+};
+const FINANCEIRO_EMPRESA = {
+	REC_PADRAO: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tipo de recebimento padrão (código)', ajuda: 'Código do tipo de pagamento/recebimento que já vem nas parcelas de vendas e notas desta empresa. O tipo padrão não pode ser inativado.' },
+	SETOR_PADRAO_PEDIDO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Setor padrão do pedido (código)', ajuda: 'Código do setor que já vem nos pedidos e nas notas desta empresa quando a configuração de vendas não define outro. Zero deixa sem setor padrão.' },
+};
+
+const SO_EMAIL_DESKTOP = ' (Só no SAX desktop: o SAX Web ainda não envia estes e-mails.)';
+const COMPRAS_SISTEMA = {
+	APROVAR_ORCAMENTO_COMPRA_AUTOMA: { ...SN, rotulo: 'Aprovar automaticamente o orçamento de compra', ajuda: 'Todo orçamento de compra novo já nasce aprovado em nome de quem o cadastrou; falta só finalizar para virar pedido.' },
+	DATA_PARCELAS_PEDIDO_COMPRA: { tipo: 'lista', opcoes: { DATA_CADASTRO: 'Data do orçamento', DATA_PREVISAO_ENTREGA: 'Previsão de entrega' }, rotulo: 'Base dos vencimentos do orçamento de compra', ajuda: 'Data a partir da qual os vencimentos das parcelas são contados. Pela previsão de entrega, mudar a previsão permite deslocar os vencimentos.' },
+};
+const COMPRAS_EMPRESA = {
+	SEPAR_AUTO_COMPRA: { ...SN, rotulo: 'Separar automaticamente o pedido de compra', ajuda: 'Ao finalizar ou reabrir um pedido de compra, os produtos sem controle de lote/série já ficam separados.' },
+	ENVIA_EMAIL_APROVA_PED_COMPRA: { ...SN, rotulo: 'E-mail ao aprovar o pedido de compra', ajuda: `Envia e-mail ao comprador quando o orçamento de compra é aprovado.${SO_EMAIL_DESKTOP}` },
+	ENVIA_EMAIL_FINALIZA_PED_COMPRA: { ...SN, rotulo: 'E-mail ao finalizar o pedido de compra', ajuda: `Envia e-mail ao comprador quando o orçamento vira pedido.${SO_EMAIL_DESKTOP}` },
+	ENVIA_STATUS_ORDEM_COMPRA: { ...SN, rotulo: 'E-mail com o status do pedido de compra', ajuda: `Liga o envio dos e-mails de status do pedido de compra (aprovação, finalização e cancelamento).${SO_EMAIL_DESKTOP}` },
+};
+const VENDAS_COMPRAS_SISTEMA = {
+	AGRUPA_PRODUTOS_VENDA: { ...SN, rotulo: 'Agrupar produto repetido', ajuda: 'Ao lançar de novo um produto que já está no orçamento, soma a quantidade na linha existente em vez de criar outra.' },
+};
+const VENDAS_COMPRAS_EMPRESA = {
+	VER_INATIVO: { ...SN, rotulo: 'Bloquear produto inativo', ajuda: 'Não deixa lançar produto, serviço ou grade inativos nos orçamentos e pedidos de venda e de compra.' },
+	VER_REPETIDO: { ...SN, rotulo: 'Bloquear produto repetido', ajuda: 'Não deixa lançar o mesmo produto duas vezes no orçamento, salvo se "Agrupar produto repetido" estiver ligado.' },
+	UNIT_ZERADO: { ...SN, rotulo: 'Permitir valor unitário zerado', ajuda: 'Com "Não", o valor unitário dos produtos e serviços precisa ser maior que zero nos orçamentos e pedidos.' },
+	FRETE: { tipo: 'lista', opcoes: { C: 'Por conta do emitente (CIF)', F: 'Por conta do destinatário (FOB)', T: 'Por conta de terceiros', R: 'Próprio remetente', D: 'Próprio destinatário', S: 'Sem frete' }, rotulo: 'Frete padrão do orçamento novo', ajuda: 'Modalidade do frete que já vem escolhida nos orçamentos novos de venda e de compra desta empresa.' },
+	OBSERVACOES: { tipo: 'texto', max: 255, rotulo: 'Observações padrão do orçamento novo', ajuda: 'Texto que já vem preenchido nas observações dos orçamentos novos desta empresa.' },
+};
+
+const SO_DESKTOP_VENDAS = ' (Só no SAX desktop: a tela de vendas do SAX Web não tem este campo.)';
+const VENDAS_SISTEMA = {
+	PERMISSAO_FILIAL_SETOR: { tipo: 'lista', opcoes: { FILIAL: 'Só empresas liberadas', SETOR: 'Empresa e setor liberados (setor obrigatório)', FILIAL_E_SETOR: 'Empresa e setor liberados', FILIAL_OU_SETOR: 'Empresa ou setor liberado' }, rotulo: 'Quem vê os orçamentos, OS e pedidos', ajuda: 'Para quem não é supervisor. No SAX Web vale sempre a empresa liberada em Liberação de filial; com as opções de setor, o colaborador vê só os registros dos setores liberados a ele. No SAX desktop, "Empresa ou setor liberado" também mostra registros de outras empresas pelo setor. Registros sem empresa ou sem setor aparecem para todos.' },
+	TIPO_PEDIDO_PADRAO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tipo de pedido padrão (código)', ajuda: 'Tipo de pedido que já vem preenchido em um orçamento novo. Zero = nenhum.' },
+	TIPO_PEDIDO_OBRIGATORIO: { ...SN, rotulo: 'Exigir tipo de pedido', ajuda: 'O orçamento só é gravado com o tipo de pedido informado.' },
+	EXIGIR_CONTATO: { ...SN, rotulo: 'Exigir contato no orçamento', ajuda: 'O orçamento só é gravado com o nome do contato preenchido.' },
+	EXIGIR_ID_INTERNA: { ...SN, rotulo: 'Exigir identificação interna', ajuda: 'O orçamento (e, no desktop, a nota de permuta) só é gravado com a identificação interna preenchida.' },
+	REPET_IDINTERNA: { ...SN, rotulo: 'Permitir identificação interna repetida', ajuda: 'Com "Não", a mesma identificação interna não pode estar em dois orçamentos/pedidos (nem em duas notas, no desktop).' },
+	TRANSPORTADOR_VENDA_OBRIGATORIO: { ...SN, rotulo: 'Exigir frete e transportadora na venda', ajuda: 'Nas vendas (não em OS) é preciso escolher a modalidade de frete e a transportadora.' },
+	MOTIVO_EXCLUIR_REPROVAR_ORC: { ...SN, rotulo: 'Pedir motivo ao excluir ou reprovar', ajuda: 'Ao excluir ou reprovar um orçamento, pede um motivo com pelo menos 10 caracteres. O da reprovação vai para as observações; o da exclusão, para o log.' },
+	ESTORNAR_PEDIDO_DESTACADO: { ...SN, rotulo: 'Permitir estornar pedido destacado', ajuda: 'Com "Não", só um supervisor estorna (volta a orçamento) um pedido destacado.' },
+	ESTORNAR_PEDIDO_PRONTA_ENTREGA: { ...SN, rotulo: 'Permitir estornar pedido em pronta-entrega', ajuda: 'Com "Não", só um supervisor estorna um pedido em pronta-entrega.' },
+	PERMITIR_VENDA_ABAIXO_CUSTO: { ...SN, rotulo: 'Permitir vender abaixo do custo', ajuda: 'Com "Não", o produto não pode ficar abaixo do custo médio, salvo para quem tem "Permitir venda abaixo do custo" (017.72).' },
+	VERIFICA_ORCAMENTO_ABERTO: { ...SN, rotulo: 'Avisar orçamento em aberto do cliente', ajuda: 'Ao gravar um orçamento, avisa se o cliente já tem outros em aberto ou aprovados (só informa).' },
+	COPIAR_OBS_CLIENTE_NO_ORCAMENTO: { ...SN, rotulo: 'Copiar as observações do cliente', ajuda: 'O orçamento novo sem observações recebe as observações do cadastro do cliente.' },
+	DESABILITAR_DUPLICAR_ORCA: { ...SN, rotulo: 'Bloquear a duplicação de orçamentos', ajuda: 'Com "Sim", a ação Duplicar fica bloqueada para todos.' },
+	EXIGIR_MIDIA: { ...SN, rotulo: 'Exigir mídia no orçamento sem empresa', ajuda: `Exige a mídia (como o cliente chegou) nos orçamentos sem empresa.${SO_DESKTOP_VENDAS}` },
+	QUANTIDADE_ZERO_ORCAMENTO: { ...SN, rotulo: 'Permitir quantidade zero no orçamento', ajuda: `Com "Sim", o item pode ficar com quantidade zero; com "Não", zerar a quantidade exclui o item.${SO_DESKTOP_VENDAS}` },
+	VERIFICA_ESTOQ_GRAVAR_ORCAMENTO: { ...SN, rotulo: 'Conferir o estoque ao gravar o orçamento', ajuda: `Ao gravar um orçamento novo, avisa os itens sem estoque suficiente (só o supervisor confirma).${SO_DESKTOP_VENDAS}` },
+	VENDEDOR_PRINC: { tipo: 'lista', opcoes: { O: 'Usuário logado', C: 'Vendedor do cliente', L: 'Usuário logado (troca com o cliente)', V: 'Escolher sempre' }, rotulo: 'Vendedor principal do orçamento novo', ajuda: `De onde vem o vendedor principal de um orçamento novo.${SO_DESKTOP_VENDAS}` },
+	VENDEDOR_SEC: { tipo: 'lista', opcoes: { V: 'Nenhum', L: 'Usuário logado', C: 'Vendedor do cliente' }, rotulo: 'Vendedor secundário do orçamento novo', ajuda: `Quem entra como vendedor secundário em um orçamento novo.${SO_DESKTOP_VENDAS}` },
+};
+const VENDAS_EMPRESA = {
+	DIAS_VALIDADE_ORCAMENTO: { tipo: 'numero', min: 0, max: 365, rotulo: 'Validade do orçamento (dias)', ajuda: 'A validade do orçamento novo é a data de cadastro mais estes dias. Zero = sem validade.' },
+	CENTRO_CUSTO_OBRIGATORIO: { ...SN, rotulo: 'Centro de custo obrigatório', ajuda: 'O orçamento (não a OS) e o título a pagar só são gravados com o centro de custo informado, nesta empresa.' },
+	PROJETO_OBRIGATORIO: { ...SN, rotulo: 'Projeto obrigatório no orçamento', ajuda: `O orçamento só é gravado com um projeto.${SO_DESKTOP_VENDAS}` },
+	ATIVIDADE_OBRIGATORIA: { ...SN, rotulo: 'Atividade obrigatória no orçamento', ajuda: `O orçamento só é gravado com uma atividade do projeto.${SO_DESKTOP_VENDAS}` },
+	CLIENTE_PADRAO: { tipo: 'numero', min: 0, max: 99999999, rotulo: 'Cliente padrão (código)', ajuda: 'Cliente que já vem no orçamento novo. Zero = nenhum.' },
+	TABELA_PRECO_PADRAO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tabela de preços padrão (código)', ajuda: 'Tabela de preços usada no orçamento novo sem tabela.' },
+	VER_CLIENTE_INATIVO: { ...SN, rotulo: 'Bloquear cliente inativo', ajuda: 'Não deixa usar cliente inativo no orçamento ("Este Cliente está Inativo!").' },
+	EXIGIR_MIDIA: { ...SN, rotulo: 'Exigir mídia', ajuda: `Exige a mídia nos orçamentos e nas notas com comissão desta empresa.${SO_DESKTOP_VENDAS}` },
+};
+const FATURAMENTOS_SISTEMA = {
+	EXIBIR_NOME_CLI_FOR_GERENC: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia', RF: 'Razão social e fantasia', FR: 'Fantasia e razão social' }, rotulo: 'Nome do cliente/fornecedor nos faturamentos', ajuda: 'Qual nome aparece na listagem e na prévia das notas: a razão social (ou o nome do cliente), o nome fantasia (ou o apelido), ou os dois, nessa ordem.' },
+	MIDIA_OBRIGATORIA_FATURAMENTO: { ...SN, rotulo: 'Avisar faturamento sem mídia', ajuda: 'Na nota com comissão, avisa se a mídia não foi informada (não impede gravar). (Só no SAX desktop.)' },
+	CAMPANHA_OBRIGATORI_FATURAMENTO: { ...SN, rotulo: 'Avisar faturamento sem campanha', ajuda: 'Na nota com comissão, avisa se a campanha não foi informada. (Só no SAX desktop.)' },
+	EVENTO_OBRIGATORIO_FATURAMENTO: { ...SN, rotulo: 'Avisar faturamento sem evento', ajuda: 'Na nota com comissão, avisa se o evento não foi informado. (Só no SAX desktop.)' },
+	ATUALIZAR_NCM_PRODUTO: { ...SN, rotulo: 'Atualizar o NCM do produto ao importar XML', ajuda: 'Na entrada por XML, troca o NCM do cadastro do produto pelo NCM da nota do fornecedor. (Só no SAX desktop: o SAX Web não importa XML.)' },
+	ATUALIZAR_COD_BARRAS_PRODUTO: { ...SN, rotulo: 'Atualizar o código de barras ao importar XML', ajuda: 'Na entrada por XML, grava o código de barras da nota no produto. (Só no SAX desktop.)' },
+	GERA_REFERENCIA_CODIGO_BARRAS: { ...SN, rotulo: 'Gerar referência pelo código de barras', ajuda: 'Na importação de XML, cria uma referência do produto com o código de barras. (Só no SAX desktop.)' },
+};
+const FATURAMENTOS_EMPRESA = {
+	SERVICO_PADRAO_IMPORTACAO_XML: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Serviço padrão na importação de XML (código)', ajuda: 'Serviço usado nos itens de serviço da nota importada por XML. (Só no SAX desktop.)' },
+	IMPORTAR_MODALIDADE_FRETE_XML: { ...SN, rotulo: 'Importar a modalidade de frete do XML', ajuda: 'Usa a modalidade de frete da nota importada; com "Não", vale o frete padrão da empresa. (Só no SAX desktop.)' },
+};
+
+const ASSUNTOS = {
+	clientes: { rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
+	fornecedores: { rotulo: 'Fornecedores', icone: 'fa-truck-loading', sistema: FORNECEDORES_SISTEMA },
+	produtos: { rotulo: 'Produtos', icone: 'fa-box', sistema: PRODUTOS_SISTEMA, empresa: PRODUTOS_EMPRESA },
+	contas_pagar: { rotulo: 'Contas a pagar', icone: 'fa-file-invoice-dollar', sistema: PAGAR_SISTEMA, empresa: PAGAR_EMPRESA },
+	vendas: { rotulo: 'Vendas (orçamentos, OS e pedidos)', icone: 'fa-file-signature', sistema: VENDAS_SISTEMA, empresa: VENDAS_EMPRESA },
+	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
+	vendas_compras: { rotulo: 'Orçamentos de venda e de compra', icone: 'fa-file-alt', sistema: VENDAS_COMPRAS_SISTEMA, empresa: VENDAS_COMPRAS_EMPRESA },
+	compras: { rotulo: 'Compras', icone: 'fa-shopping-cart', sistema: COMPRAS_SISTEMA, empresa: COMPRAS_EMPRESA },
+	financeiro: { rotulo: 'Financeiro: plano financeiro e tipos de recebimento', icone: 'fa-coins', sistema: FINANCEIRO_SISTEMA, empresa: FINANCEIRO_EMPRESA },
+	auxiliares: { rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs', sistema: AUX_SISTEMA },
+};
+
+/** Todos os parâmetros de um nível ('sistema' | 'empresa'), de todos os assuntos. */
+function todos(nivel) {
+	return Object.assign({}, ...Object.values(ASSUNTOS).map((a) => a[nivel] || {}));
+}
+
+module.exports = { ASSUNTOS, todos };

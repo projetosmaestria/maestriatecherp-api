@@ -520,3 +520,79 @@ module.exports.excluirObservacao = async function (req, res) {
 		res.status(500).json({ message: erro.message || 'Erro ao excluir a observação.' });
 	}
 }
+
+const dataIsoVeiculo = (v) => {
+	if (!v) return null;
+	const t = v instanceof Date ? v.toISOString() : String(v);
+	return t.slice(0, 10) > '1900-01-01' ? t.slice(0, 10) : null;
+};
+
+/**
+ * GET /veiculos/:id/resumo — prévia da listagem: identificação, cliente dono, quilometragem/horímetro, último
+ * atendimento e revisão, as últimas observações (006.06) e as ordens de serviço do veículo.
+ */
+module.exports.resumo = async function (req, res) {
+	try {
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+		const [v] = await consultar(publico, `
+			SELECT v.CODIGO codigo, TRIM(v.PLACA) placa, TRIM(v.UF_PLACA) uf_placa, TRIM(ma.DESCRICAO) marca, TRIM(mo.DESCRICAO) modelo, v.ANO ano, TRIM(v.COR) cor,
+			       TRIM(v.FROTA) frota, TRIM(v.RENAVAN) renavam, TRIM(v.COMBUSTIVEL) combustivel, v.CONTROLA_MANUTENCAO controla,
+			       v.CLIENTE cliente_id, TRIM(COALESCE(NULLIF(TRIM(c.APELIDO), ''), c.NOME)) cliente, TRIM(c.CELULAR) cliente_celular, TRIM(c.TELEFONE_COM) cliente_telefone,
+			       v.ULT_ATENDIMENTO ult_atendimento, v.ULT_KM ult_km, v.ULT_REVISAO ult_revisao, v.ULT_KM_REV ult_km_rev,
+			       v.ULTIMO_HORIMETRO horimetro, v.DATA_ULTIMO_HORIMETRO data_horimetro, TRIM(m.APELIDO) ult_mecanico, TRIM(v.OBSERVACOES) observacoes, v.DATA_CADASTRO data_cadastro
+			  FROM cad_veic v
+			  LEFT JOIN cad_marc ma ON ma.CODIGO = v.MARCA
+			  LEFT JOIN cad_mode mo ON mo.CODIGO = v.MODELO
+			  LEFT JOIN cad_clie c ON c.CODIGO = v.CLIENTE AND v.CLIENTE > 0
+			  LEFT JOIN cad_vend m ON m.CODIGO = v.ULT_MECANICO AND v.ULT_MECANICO > 0
+			 WHERE v.CODIGO = :codigo`, { codigo });
+		if (!v) return res.status(404).json({ message: 'Veículo não encontrado.' });
+
+		const verObs = req.supervisor === 'S' || await helper.verificarPermissao(PERMISSAO_OBS_CONSULTAR, req.userId);
+		const [obs, [os]] = await Promise.all([
+			verObs ? consultar(publico, `SELECT TRIM(o.OBSERVACAO) observacao, o.DATA_CADASTRO data, TRIM(u.APELIDO) usuario FROM obs_vei o LEFT JOIN cad_vend u ON u.CODIGO = o.USUARIO
+				WHERE o.VEICULO = :codigo ORDER BY o.DATA_CADASTRO DESC, o.HORA_CADASTRO DESC LIMIT 3`, { codigo }) : [],
+			consultar(publico, `SELECT COUNT(*) total, SUM(STATUS <> 'FINALIZADO') abertas, MAX(DATA_ORDEM) ultima FROM ordem_servico WHERE EQUIPAMENTO_ID = :codigo`, { codigo }).catch(() => [{}]),
+		]);
+		res.json({
+			...v, codigo: helper.verificarCodificarPk(v.codigo), cliente_id: helper.verificarCodificarPk(v.cliente_id),
+			ult_atendimento: dataIsoVeiculo(v.ult_atendimento), ult_revisao: dataIsoVeiculo(v.ult_revisao), data_horimetro: dataIsoVeiculo(v.data_horimetro),
+			data_cadastro: dataIsoVeiculo(v.data_cadastro), ult_km: Number(v.ult_km) || 0, ult_km_rev: Number(v.ult_km_rev) || 0, horimetro: Number(v.horimetro) || 0,
+			observacoes_recentes: verObs ? obs.map((o) => ({ observacao: o.observacao || '', data: dataIsoVeiculo(o.data), usuario: o.usuario || '' }))
+				: { bloqueado: true, mensagem: `Você não tem permissão para consultar observações de veículos.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar Consultar observações (006.06)</small>` },
+			ordens: { total: Number(os && os.total) || 0, abertas: Number(os && os.abertas) || 0, ultima: dataIsoVeiculo(os && os.ultima) },
+		});
+	} catch (erro) {
+		console.error('Resumo do veículo:', erro);
+		res.status(500).json({ message: 'Erro ao montar o resumo do veículo.' });
+	}
+};
+
+/** GET /veiculos/:id/ordens_servico — ordens de serviço do veículo (ordem_servico do desktop, ordemServico.pas), com os itens. */
+module.exports.ordensServico = async function (req, res) {
+	try {
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+		const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
+		const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+		const [[tot], linhas] = await Promise.all([
+			consultar(publico, 'SELECT COUNT(*) total FROM ordem_servico WHERE EQUIPAMENTO_ID = :codigo', { codigo }),
+			consultar(publico, `SELECT os.ID id, os.DATA_ORDEM data, os.DATA_SERVICO data_servico, os.DATA_EXECUCAO data_execucao, os.STATUS status,
+				os.KM_EQUIPAMENTO km, os.HR_EQUIPAMENTO horimetro, TRIM(os.OBSERVACOES) observacoes,
+				os.ID itens
+				FROM ordem_servico os WHERE os.EQUIPAMENTO_ID = :codigo ORDER BY os.DATA_ORDEM DESC, os.ID DESC LIMIT :limit OFFSET :offset`, { codigo, limit, offset }),
+		]);
+		// Itens das ordens (produtos e serviços) montados à parte: as tabelas têm collations diferentes
+		const ids = linhas.map((l) => l.id);
+		const itens = ids.length ? await consultar(publico, `SELECT i.ORDEM_SERVICO_ID os, TRIM(p.DESCRICAO) produto, TRIM(s.APLICACAO) servico, i.QUANTIDADE quantidade
+			FROM ordem_servico_item i LEFT JOIN cad_prod p ON p.CODIGO = i.PRODUTO_ID AND i.PRODUTO_ID > 0
+			LEFT JOIN cad_serv s ON s.CODIGO = i.SERVICO_ID AND i.SERVICO_ID > 0 WHERE i.ORDEM_SERVICO_ID IN (:ids) ORDER BY i.ID`, { ids }) : [];
+		const textoItens = (id) => itens.filter((i) => i.os === id).map((i) => `${i.produto || i.servico || 'Item'} (${Number(i.quantidade || 0).toLocaleString('pt-BR')})`).join('; ');
+		res.json({
+			total: Number(tot.total) || 0,
+			data: linhas.map((l) => ({ ...l, itens: textoItens(l.id), data: dataIsoVeiculo(l.data), data_servico: dataIsoVeiculo(l.data_servico), data_execucao: dataIsoVeiculo(l.data_execucao), km: Number(l.km) || 0, horimetro: Number(l.horimetro) || 0 })),
+		});
+	} catch (erro) {
+		console.error('Ordens de serviço do veículo:', erro);
+		res.status(500).json({ message: 'Erro ao consultar as ordens de serviço do veículo.' });
+	}
+};

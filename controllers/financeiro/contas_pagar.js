@@ -10,6 +10,8 @@ const CentroCusto = require("../../models/financeiro/centro_custo.js");
 const Projeto = require("../../models/auxiliares/projeto.js");
 const Colaborador = require("../../models/vendas/colaborador.js");
 const Sequelize = require("sequelize");
+const filiais = require("../../utils/filiais_usuario");
+const fornecedorColaborador = require("../../utils/fornecedor_colaborador");
 const db_financeiro = require("../../databases/sq_financeiro");
 const auditoria = require("../../utils/auditoria");
 const ContasPagarService = require("../../services/financeiro/contas_pagar");
@@ -97,22 +99,44 @@ function erroDeBanco(err) {
 }
 
 /** Validação do título (422 com a lista completa). Na alteração só confere o que veio no corpo. */
-async function validar(dados, inclusao) {
+async function validar(dados, inclusao, req = null, atual = null) {
   const erros = [];
   const veio = (c) => inclusao || dados[c] !== undefined;
   if (veio("filial")) {
     const filial = Number(dados.filial) || 0;
     if (!filial) erros.push("Informe a empresa.");
     else if (!(await Filial.findOne({ where: { codigo: filial }, attributes: ["codigo"] }))) erros.push(`Empresa ${filial} não encontrada.`);
+    else if (req && !(await filiais.liberada(req, filial))) erros.push(`A empresa ${filial} não está liberada para você.`);
+    // Parâmetro do sistema ALTERAR_FILIAL_PAG_REC_FAT: título gerado por faturamento só troca de empresa com "Sim"
+    if (atual && Number(atual.chave_mvto) > 0 && filial && filial !== Number(atual.filial) && (await parametroSistema("ALTERAR_FILIAL_PAG_REC_FAT")) !== "S") {
+      erros.push("A empresa de um título gerado por faturamento não pode ser alterada (parâmetro do sistema \"Alterar a empresa de títulos de faturamento\").");
+    }
   }
   if (veio("fornecedor")) {
     const fornecedor = Number(dados.fornecedor) || 0;
     if (!fornecedor) erros.push("Informe o fornecedor.");
     else if (!(await Fornecedor.findOne({ where: { codigo: fornecedor }, attributes: ["codigo"] }))) erros.push(`Fornecedor ${fornecedor} não encontrado.`);
+    else if (req && !(await fornecedorColaborador.liberado(req, fornecedor))) erros.push(fornecedorColaborador.MENSAGEM);
+  }
+  // Parâmetro da empresa CENTRO_CUSTO_OBRIGATORIO (da empresa do título): exige o centro de custo
+  if (veio("depart") || veio("filial")) {
+    const filial = Number(dados.filial !== undefined ? dados.filial : atual && atual.filial) || 0;
+    const depart = Number(dados.depart !== undefined ? dados.depart : atual && atual.depart) || 0;
+    if (filial && !depart && (await parametroEmpresa(filial, "CENTRO_CUSTO_OBRIGATORIO")) === "S") erros.push("Informe o centro de custo (obrigatório nesta empresa).");
   }
   if (veio("valor") && !(parseFloat(dados.valor) > 0)) erros.push("Informe o valor (maior que zero).");
   if (veio("vencimento") && !dataOuVazio(dados.vencimento)) erros.push("Informe o vencimento.");
   return erros;
+}
+
+const consultarPrincipal = (sql, replacements) => db_financeiro.query(sql, { replacements, type: Sequelize.QueryTypes.SELECT });
+async function parametroSistema(coluna) {
+  const [p] = await consultarPrincipal(`SELECT ${coluna} v FROM ${bancoEmpresa.prefixo()}_principal.parametros LIMIT 1`);
+  return p ? String(p.v || "").toUpperCase() : "";
+}
+async function parametroEmpresa(filial, coluna) {
+  const [e] = await consultarPrincipal(`SELECT ${coluna} v FROM ${bancoEmpresa.prefixo()}_principal.empresas WHERE FILIAL = :filial`, { filial });
+  return e ? String(e.v || "").toUpperCase() : "";
 }
 
 function respostaValidacao(res, erros) {
@@ -216,18 +240,18 @@ module.exports.index = async function (req, res) {
     }
     
     // OUTROS FILTROS EXISTENTES
+    // Só as empresas liberadas para o usuário (utils/filiais_usuario.js); pedir outra responde 403
+    const idsFiliais = await filiais.permitidas(req);
     if (req.query.filial && req.query.filial !== "") {
+        if (!(await filiais.liberada(req, req.query.filial))) return res.status(403).json({ message: "Esta empresa não está liberada para você." });
         condicoes.push({ filial: req.query.filial });
-    } else if (req.supervisor === 'N') {
-        const UsuarioFilial = require("../../models/vendas/usuario_filial");
-        const filiaisPermitidas = await UsuarioFilial.findAll({
-            where: { id_usuario: req.userId },
-            attributes: ['id_filial']
-        });
-        const idsFiliais = filiaisPermitidas.map(f => f.id_filial);
+    } else if (idsFiliais !== null) {
         condicoes.push({ filial: { [Op.in]: idsFiliais.length > 0 ? idsFiliais : [-1] } });
         if (!idsFiliais.length) aviso = AVISO_SEM_EMPRESA;
     }
+    // Lista de fornecedores do colaborador (parâmetro do sistema FORNECEDOR_COLABORADOR)
+    const regraFornecedores = (await fornecedorColaborador.condicao(req, "FORNECEDOR")).replace(/^ AND /, "");
+    if (regraFornecedores) condicoes.push(Sequelize.literal(regraFornecedores));
     if (req.query.projeto && req.query.projeto !== "") {
         condicoes.push({ id_projeto: req.query.projeto });
     }
@@ -363,6 +387,8 @@ module.exports.index = async function (req, res) {
         total: contas_pagar_count,
         data: await completarTitulos(contasCompleta),
         aviso,
+        // Parâmetro do sistema EXIBIR_NOME_CLI_FOR: R = razão social em destaque, F = nome fantasia
+        nome_exibido: (await parametroSistema("EXIBIR_NOME_CLI_FOR")) === "F" ? "F" : "R",
       });
     } else {
       res.json({
@@ -385,7 +411,8 @@ module.exports.read = async function (req, res) {
       where: { codigo: helper.verificarDecodificarPk(req.params.id) },
     });
 
-    if (!contas_pagar) {
+    // Título de empresa não liberada ou de fornecedor fora da lista do colaborador: como se não existisse
+    if (!contas_pagar || !(await filiais.liberada(req, contas_pagar.filial)) || !(await fornecedorColaborador.liberado(req, contas_pagar.fornecedor))) {
       return res
         .status(404)
         .json({ message: "Contas a Pagar não encontrado." });
@@ -488,7 +515,7 @@ module.exports.create = async function (req, res) {
       if (dados[campo] === undefined || dados[campo] === null || dados[campo] === "") dados[campo] = valor;
     });
 
-    const erros = await validar(dados, true);
+    const erros = await validar(dados, true, req);
     if (erros.length) return respostaValidacao(res, erros);
 
     const contas_pagar = await ContasPagar.create(dados);
@@ -509,7 +536,7 @@ module.exports.update = async function (req, res) {
 
     const codigo = helper.verificarDecodificarPk(id);
     const foundItem = await ContasPagar.findOne({ where: { codigo } });
-    if (!foundItem) {
+    if (!foundItem || !(await filiais.liberada(req, foundItem.filial))) {
       return res.status(404).json({ message: `Contas Pagar ${id} não encontrado.` });
     }
 
@@ -527,7 +554,7 @@ module.exports.update = async function (req, res) {
     if (dados.id_projeto === "") { dados.id_projeto = null; }
     if (dados.depart === "") { dados.depart = null; }
 
-    const erros = await validar(dados, false);
+    const erros = await validar(dados, false, req, foundItem.toJSON());
     if (erros.length) return respostaValidacao(res, erros);
 
     const antes = await lerParaLog(codigo);

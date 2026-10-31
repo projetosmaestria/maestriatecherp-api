@@ -21,6 +21,8 @@ const db_principal = require("../../databases/sq_principal");
 const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avancado");
 const colunasGrid = require("../../utils/colunas_grid");
 const filtrosFaturamento = require("./faturamento_filtros");
+const acoesFaturamento = require("./faturamento_acoes");
+const filiais = require("../../utils/filiais_usuario");
 const P = () => bancoEmpresa.prefixo();
 
 // Rótulos do log de auditoria do faturamento (cad_nf)
@@ -51,13 +53,10 @@ module.exports.index = async function (req, res) {
   }
 };
 
-// Nome do fornecedor (fantasia, ou razão social se a fantasia for só símbolos) ou do cliente da nota: ordenação "cli_for_nome"
-const SQL_NOME_CLI_FOR_FN = () => `(CASE WHEN cad_nf.CLI_FOR = 'F'
-    THEN (SELECT IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-z]', TRIM(f.NOME_FANTASIA), f.RAZAO_SOCIAL) FROM ${P()}_publico.cad_forn f WHERE f.CODIGO = cad_nf.CODIGO_CLI_FOR)
-    ELSE (SELECT c.NOME FROM ${P()}_publico.cad_clie c WHERE c.CODIGO = cad_nf.CODIGO_CLI_FOR) END)`;
-
 async function listar(req, res) {
-  const SQL_NOME_CLI_FOR = SQL_NOME_CLI_FOR_FN();
+  // Nome do cliente/fornecedor pelo parâmetro EXIBIR_NOME_CLI_FOR_GERENC (razão social, fantasia ou os dois): ordenação "cli_for_nome"
+  const modoNome = await acoesFaturamento.modoNome(req);
+  const SQL_NOME_CLI_FOR = acoesFaturamento.sqlNome(modoNome);
   if (typeof req.query.offset === "undefined") {
     var offset = 0;
   } else {
@@ -141,8 +140,15 @@ async function listar(req, res) {
         }
     }
 
+    // Visibilidade: empresas liberadas para o usuário (sempre, inclusive nos resumos dos painéis) e, na listagem,
+    // sem 033.17 só as notas do próprio vendedor/comprador e as de fornecedor conforme a lista do colaborador
+    const resumo = ["resumo_mensal", "resumo_diario", "resumo_vendedor", "resumo_filial", "resumo_cliente"].some((r) => req.query[r] === "S") || req.query.dashboard === "S";
+    const visibilidade = await acoesFaturamento.condicao(req, "cad_nf", { completa: !resumo });
+    if (visibilidade) where.push({ [Op.and]: [Sequelize.literal(`(1 = 1${visibilidade})`)] });
+
     // Filtra pelo código da filial na coluna FILIAL
     if (typeof req.query.filial !== "undefined" && req.query.filial !== "") {
+        if (/^\d+$/.test(String(req.query.filial)) && !(await filiais.liberada(req, req.query.filial))) return res.status(403).json({ message: "Esta empresa não está liberada para você." });
         where.push({
             [Op.and]: { FILIAL: req.query.filial }
         });
@@ -419,9 +425,9 @@ async function listar(req, res) {
       if (faturamentos[i].codigo_cli_for) {
         const fo = faturamentos[i].cli_for === "F" ? fornecedoresMap.get(faturamentos[i].codigo_cli_for) : null;
         const cl = faturamentos[i].cli_for === "C" ? clientesMap.get(faturamentos[i].codigo_cli_for) : null;
-        faturamentos[i].dataValues.cli_for_nome = fo
-          ? (/[0-9A-Za-z]/.test(fo.nome_fantasia || "") ? String(fo.nome_fantasia).trim() : fo.razao_social)
-          : (cl ? cl.nome : null);
+        const exibir = fo ? acoesFaturamento.nomes(modoNome, fo.razao_social, fo.nome_fantasia) : cl ? acoesFaturamento.nomes(modoNome, cl.nome, cl.apelido) : null;
+        faturamentos[i].dataValues.cli_for_nome = exibir ? exibir.nome || null : null;
+        faturamentos[i].dataValues.cli_for_nome_secundario = exibir ? exibir.nome_secundario : "";
         if (faturamentos[i].cli_for === "C" && clientesMap.has(faturamentos[i].codigo_cli_for)) {
           faturamentos[i].dataValues.cliente = clientesMap.get(faturamentos[i].codigo_cli_for);
         } else if (faturamentos[i].cli_for === "F" && fornecedoresMap.has(faturamentos[i].codigo_cli_for)) {
@@ -444,7 +450,8 @@ module.exports.read = async function (req, res) {
       where: { codigo: helper.verificarDecodificarPk(req.params.id) },
     });
 
-    if (!faturamento) {
+    // Nota de empresa não liberada, de outro vendedor (sem 033.17) ou de fornecedor fora da lista: 404
+    if (!faturamento || !(await acoesFaturamento.visivel(req, faturamento.codigo))) {
       return res.status(404).json({ message: "Faturamento não encontrado." });
     }
 
@@ -710,8 +717,11 @@ const descricaoNota = (n) => `nº ${n.numero_nf} (empresa ${n.filial}, série ${
  */
 module.exports.delete = async function (req, res) {
   try {
-    const ids = [...new Set(String(req.params.id || "").split(",").map((v) => Number(helper.verificarDecodificarPk(v)) || 0).filter(Boolean))];
-    if (!ids.length) return res.status(422).json({ message: "Informe o faturamento a excluir." });
+    const pedidos = [...new Set(String(req.params.id || "").split(",").map((v) => Number(helper.verificarDecodificarPk(v)) || 0).filter(Boolean))];
+    if (!pedidos.length) return res.status(422).json({ message: "Informe o faturamento a excluir." });
+    // Notas que o usuário não vê (empresa não liberada, outro vendedor, fornecedor fora da lista) contam como não encontradas
+    const ids = await acoesFaturamento.visiveis(req, pedidos);
+    if (!ids.length) return res.status(404).json({ message: "Faturamento não encontrado." });
 
     const { notas, naoEncontradas, bloqueios, balancos } = await FaturamentoExclusao.analisar(ids);
     if (!notas.length) return res.status(404).json({ message: "Faturamento não encontrado." });

@@ -72,4 +72,21 @@ router.post('/:id/reprovar', verificarjwt, (req, res) => {
     orcamentos.reprovar(req, res);
 });
 
+/* Prévia e "Mais ações" da listagem (controllers/compra/orcamento_compra_acoes.js), com as permissões do desktop */
+const acoes = require('../../controllers/compra/orcamento_compra_acoes');
+router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
+router.get('/:id/observacoes', verificarjwt, (req, res) => acoes.observacoes(req, res));
+router.post('/:id/observacoes', verificarjwt, (req, res) => acoes.incluirObservacao(req, res));
+router.delete('/:id/observacoes/:obs', verificarjwt, (req, res) => acoes.excluirObservacao(req, res));
+router.get('/:id/dados', verificarjwt, (req, res) => acoes.dados(req, res));
+router.put('/:id/dados', verificarjwt, (req, res) => acoes.gravarDados(req, res));
+router.post('/:id/finalizar', verificarjwt, (req, res) => acoes.finalizar(req, res));
+router.post('/:id/duplicar', verificarjwt, (req, res) => acoes.duplicar(req, res));
+router.post('/:id/cancelar', verificarjwt, (req, res) => acoes.cancelar(req, res));
+router.post('/:id/baixar', verificarjwt, (req, res) => acoes.baixar(req, res));
+router.post('/:id/reabrir', verificarjwt, (req, res) => acoes.reabrir(req, res));
+router.put('/:id/status', verificarjwt, (req, res) => acoes.alterarStatus(req, res));
+router.post('/:id/destacar', verificarjwt, (req, res) => acoes.destacar(req, res));
+router.get('/:id/custos', verificarjwt, (req, res) => acoes.custos(req, res));
+
 module.exports = router;

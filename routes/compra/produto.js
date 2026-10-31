@@ -25,6 +25,15 @@ router.get('/cadastro/:id', verificarjwt, (req, res) => {
 	cadastro.read(req, res);
 });
 
+/* Prévia e "Mais ações" da listagem (controllers/compra/produto_acoes.js) */
+const acoes = require('../../controllers/compra/produto_acoes');
+router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
+router.get('/:id/clientes', verificarjwt, (req, res) => acoes.clientes(req, res));
+router.get('/:id/fornecedores', verificarjwt, (req, res) => acoes.fornecedores(req, res));
+router.get('/:id/orcamentos', verificarjwt, (req, res) => acoes.orcamentos(req, res));
+router.get('/:id/regras', verificarjwt, (req, res) => acoes.regras(req, res));
+router.post('/:id/duplicar', verificarjwt, (req, res) => acoes.duplicar(req, res));
+
 /* GET arquivo de uma foto (sem token, para <img>) */
 router.get('/foto/arquivo/:codigo', (req, res) => {
 	cadastro.fotoArquivo(req, res);

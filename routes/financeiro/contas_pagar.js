@@ -36,6 +36,17 @@ router.get('/filtros', verificarjwt, (req, res) => {
 	contas_pagar.filtros(req, res);
 });
 
+/* Prévia e "Mais ações" da listagem (controllers/financeiro/contas_pagar_acoes.js) */
+const acoes = require('../../controllers/financeiro/contas_pagar_acoes');
+router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
+router.get('/:id/baixa', verificarjwt, (req, res) => acoes.baixa(req, res));
+router.get('/:id/agrupamento', verificarjwt, (req, res) => acoes.agrupamento(req, res));
+router.get('/:id/rateios', verificarjwt, (req, res) => acoes.rateios(req, res));
+router.get('/:id/historico', verificarjwt, (req, res) => acoes.historico(req, res));
+router.post('/:id/historico', verificarjwt, (req, res) => acoes.incluirHistorico(req, res));
+router.post('/:id/duplicar', verificarjwt, (req, res) => acoes.duplicar(req, res));
+router.get('/:id/recibo', verificarjwt, (req, res) => acoes.recibo(req, res));
+
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

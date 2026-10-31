@@ -14,6 +14,13 @@ router.get('/filtros', verificarjwt, (req, res) => {
 });
 
 /* GET fornecedor */
+/* Prévia e "Mais ações" da listagem (controllers/compra/fornecedor_acoes.js) */
+const acoes = require('../../controllers/compra/fornecedor_acoes');
+router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
+router.get('/:id/credito', verificarjwt, (req, res) => acoes.credito(req, res));
+router.get('/:id/compras', verificarjwt, (req, res) => acoes.compras(req, res));
+router.get('/:id/vinculados', verificarjwt, (req, res) => acoes.vinculados(req, res));
+
 router.get('/:id', verificarjwt, (req, res) => {
 	fornecedor.read(req, res);
 });

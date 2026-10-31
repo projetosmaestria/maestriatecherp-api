@@ -12,38 +12,34 @@ const bancoEmpresa = require('./banco_empresa');
  * No desktop vale a empresa escolhida no login; no SAX Web, a empresa com o CNPJ usado no login e,
  * sem ela (ou com banco único), a primeira empresa ativa.
  *
- * Os textos de SISTEMA e EMPRESA (rótulo e explicação) são os mesmos da tela Parâmetros > Parâmetros do sistema.
+ * O catálogo (rótulos e explicações) fica em utils/parametros_catalogo.js.
  */
 
-const SN = { tipo: 'sn' };
-const SISTEMA = {
-	TIPO_PESSOA_NOVO_CADASTRO: { tipo: 'lista', opcoes: { J: 'Jurídica', F: 'Física' }, rotulo: 'Tipo de pessoa do cliente novo', ajuda: 'Tipo de pessoa que já vem marcado no cadastro de um cliente novo. Se a atividade da empresa for distribuidora ou indústria, o cliente novo começa sempre como pessoa jurídica.' },
-	EXIGIR_VEND: { ...SN, rotulo: 'Exigir vendedor no cadastro', ajuda: 'O cliente só é gravado com um vendedor informado.' },
-	OBRIGAR_REDE_GRUPO: { ...SN, rotulo: 'Exigir rede/grupo no cadastro', ajuda: 'O cliente só é gravado com uma rede/grupo informada.' },
-	OBRIGAR_TABELA_PRECO: { ...SN, rotulo: 'Exigir tabela de preço no cadastro', ajuda: 'O cliente só é gravado com pelo menos uma tabela de preço vinculada (as tabelas que ele pode usar nas vendas).' },
-	CAD_CLIENTE_CONSUMIDOR_FINAL: { ...SN, rotulo: 'Cliente novo já vem como consumidor final', ajuda: 'No cadastro de um cliente novo, o campo "Consumidor final" já vem marcado como Sim. Ajuda empresas que vendem principalmente para pessoas físicas.' },
-	VINCULA_VENDEDOR_CLIENTE: { ...SN, rotulo: 'Vendedor que cadastra fica como vendedor do cliente', ajuda: 'Quando um vendedor cadastra um cliente novo, ele já vem preenchido como o vendedor do cliente.' },
-	ALTERACAO_DINAMICA_VENDEDOR: { ...SN, rotulo: 'Trocar o vendedor de toda a rede/grupo', ajuda: 'Ao trocar o vendedor de um cliente que pertence a uma rede/grupo, o sistema pergunta se deve trocar também o vendedor dos outros clientes da mesma rede/grupo.' },
-	PRAZO_DIAS_COMPRA_CLIENTE_ATIVO: { tipo: 'numero', min: 0, max: 9999, rotulo: 'Prazo (dias) para considerar o cliente ativo', ajuda: 'Na listagem de clientes do desktop, destaca como ativos os clientes que compraram, foram cadastrados ou recadastrados dentro deste número de dias. Zero desliga o destaque.' },
-	DESTACAR_CLIENTES: { tipo: 'lista', opcoes: { COLUNA: 'Em uma coluna', LINHA: 'Na linha inteira' }, rotulo: 'Forma de destacar os clientes na listagem', ajuda: 'Como a listagem de clientes do desktop mostra o destaque dos clientes ativos: só em uma coluna colorida ou colorindo a linha inteira.' },
-	NUMERO_CLIENTES_LISTADOS: { tipo: 'numero', min: 0, max: 100000, rotulo: 'Número de clientes listados na consulta', ajuda: 'Quantos clientes a consulta de clientes do desktop carrega por vez. O SAX Web pagina a listagem e não usa este número.' },
-	BUSCAR_CLIENTES_MESMA_REDEGRUPO: { ...SN, rotulo: 'Mostrar clientes da mesma rede/grupo na pesquisa', ajuda: 'Na pesquisa de clientes das vendas do desktop, mostra também os outros clientes da mesma rede/grupo do cliente encontrado.' },
-	ATUALIZA_DATA_COMPRA_REDE_GRUPO: { ...SN, rotulo: 'Atualizar a última compra de toda a rede/grupo', ajuda: 'Quando um cliente de uma rede/grupo compra, a data da última compra é atualizada em todos os clientes da mesma rede/grupo.' },
-	PRAZO_DIAS_ULTIMO_CONTATO: { tipo: 'numero', min: 0, max: 999, rotulo: 'Prazo (dias) para o último contato', ajuda: 'Gestão de vendas do desktop: clientes sem contato registrado há mais que este número de dias aparecem para novo contato. Zero desliga.' },
-	MESES_CLIENTE_COMPRARAM_PRODUTO: { tipo: 'numero', min: 0, max: 120, rotulo: 'Meses na consulta "clientes que compraram o produto"', ajuda: 'Quantos meses para trás a consulta de clientes que compraram um produto considera.' },
-};
-const EMPRESA = {
-	RG_CLIENTE_OBRIGATORIO: { ...SN, rotulo: 'RG / inscrição estadual obrigatório', ajuda: 'O cliente só é gravado com o RG (pessoa física) ou a inscrição estadual (pessoa jurídica; "ISENTO" vale) preenchido.' },
-	ENDERECO_CLIENTE_OBRIGATORIO: { ...SN, rotulo: 'Endereço completo obrigatório', ajuda: 'O cliente só é gravado com CEP, número, cidade, UF, país, código IBGE da cidade e telefone preenchidos. Os números dos endereços de cobrança e entrega, quando informados, também são conferidos. Necessário para emitir NF-e.' },
-	CPF_REPETIDO: { ...SN, rotulo: 'Permitir CPF/CNPJ repetido', ajuda: 'Permite cadastrar mais de um cliente com o mesmo CPF/CNPJ (por exemplo, filiais com inscrições estaduais diferentes). Com "Não", o cadastro é recusado e mostra o cliente que já tem o documento.' },
-	LIMITE_CREDITO: { tipo: 'moeda', min: 0, max: 99999999.99, rotulo: 'Limite de crédito padrão do cliente novo', ajuda: 'Valor que já vem preenchido no limite de crédito de um cliente novo. Zero deixa o cliente sem limite definido.' },
-};
+const { ASSUNTOS, todos } = require('./parametros_catalogo');
+
+const SISTEMA = ASSUNTOS.clientes.sistema;
+const EMPRESA = ASSUNTOS.clientes.empresa;
 
 const consultar = (sql, replacements) => principal.query(sql, { replacements, type: QueryTypes.SELECT });
 const soDigitos = (v) => String(v || '').replace(/\D/g, '');
 
+// Colunas do catálogo que existem na base (bases antigas podem não ter alguma): consulta com cache por banco
+const cacheColunas = new Map();
+async function colunasExistentes(tabela, lista) {
+	const banco = `${bancoEmpresa.prefixo()}_principal`;
+	const chave = `${banco}.${tabela}`;
+	if (!cacheColunas.has(chave)) {
+		const linhas = await consultar('SELECT COLUMN_NAME c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = :tabela', { banco, tabela });
+		cacheColunas.set(chave, new Set(linhas.map((l) => String(l.c).toUpperCase())));
+	}
+	const existentes = cacheColunas.get(chave);
+	return lista.filter((c) => existentes.has(String(c).toUpperCase()));
+}
+
 async function sistema() {
-	const [linha] = await consultar(`SELECT ${Object.keys(SISTEMA).join(', ')} FROM parametros LIMIT 1`);
+	const colunas = await colunasExistentes('parametros', Object.keys(todos('sistema')));
+	if (!colunas.length) return {};
+	const [linha] = await consultar(`SELECT ${colunas.join(', ')} FROM parametros LIMIT 1`);
 	return linha || {};
 }
 
@@ -51,8 +47,9 @@ async function sistema() {
 async function empresaDoLogin() {
 	let cnpj = '';
 	try { cnpj = soDigitos(bancoEmpresa.atual().cnpj); } catch (e) { cnpj = ''; }
-	const empresas = await consultar(`SELECT FILIAL filial, CNPJ cnpj, NOME_FANTASIA nome_fantasia, RAZAO_SOCIAL razao_social, CIDADE cidade, ESTADO estado, ATIV_EMPR ativ_empr,
-		${Object.keys(EMPRESA).join(', ')} FROM empresas WHERE COALESCE(ATIVO, 'S') <> 'N' ORDER BY FILIAL`);
+	const extras = await colunasExistentes('empresas', Object.keys(todos('empresa')));
+	const empresas = await consultar(`SELECT FILIAL filial, CNPJ cnpj, NOME_FANTASIA nome_fantasia, RAZAO_SOCIAL razao_social, CIDADE cidade, ESTADO estado, ATIV_EMPR ativ_empr
+		${extras.length ? ', ' + extras.join(', ') : ''} FROM empresas WHERE COALESCE(ATIVO, 'S') <> 'N' ORDER BY FILIAL`);
 	return (cnpj && empresas.find((e) => soDigitos(e.cnpj) === cnpj)) || empresas[0] || null;
 }
 
@@ -79,4 +76,4 @@ async function regras() {
 	};
 }
 
-module.exports = { SISTEMA, EMPRESA, sistema, empresaDoLogin, regras };
+module.exports = { SISTEMA, EMPRESA, sistema, empresaDoLogin, regras, colunasExistentes };

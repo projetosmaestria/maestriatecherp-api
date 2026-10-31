@@ -9,6 +9,7 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const { camposCompletos, colunasCompletas, permissaoDosCampos } = require('./produto_filtros');
 const colunasGrid = require('../../utils/colunas_grid');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const filiais = require('../../utils/filiais_usuario');
 
 /*
  * Cadastro de produtos (tela Produtos do SAX Web): listagem, consulta completa, inclusão, alteração e exclusão.
@@ -117,13 +118,14 @@ const dataValida = (valor) => /^\d{4}-\d{2}-\d{2}$/.test(String(valor || '')) &&
 
 // ---------- Leitura ----------
 
-const SELECT_LISTA = () => `
+// filtroSetor: só os setores das empresas liberadas para o usuário (utils/filiais_usuario.js)
+const SELECT_LISTA = (filtroSetor = '') => `
 	SELECT p.CODIGO codigo, p.DESCRICAO descricao, p.DESCR_REDUZ descr_reduz, p.NUM_FABRICANTE num_fabricante,
 		p.NUM_ORIGINAL num_original, p.TIPO tipo, p.ATIVO ativo, p.GRADE grade, p.GRUPO grupo, p.SUBGRUPO subgrupo,
 		g.NOME grupo_nome, s.DESCRICAO subgrupo_nome, m.DESCRICAO marca_nome, c.DESCRICAO categoria_nome,
 		(SELECT u.SIGLA FROM unid_prod u WHERE u.PRODUTO = p.CODIGO AND u.PADR_SAI = 'S' LIMIT 1) unidade,
 		(SELECT t.PRECO FROM prod_tabprecos t JOIN tab_precos tp ON tp.CODIGO = t.TABELA AND tp.PADRAO = 'S' WHERE t.PRODUTO = p.CODIGO AND t.LIG_PROD_REFERENCIA = 0 LIMIT 1) preco,
-		(SELECT SUM(e.ESTOQUE) FROM ${PRINCIPAL}.prod_setor e WHERE e.PRODUTO = p.CODIGO) estoque
+		(SELECT SUM(e.ESTOQUE) FROM ${PRINCIPAL}.prod_setor e WHERE e.PRODUTO = p.CODIGO${filtroSetor}) estoque
 	FROM cad_prod p
 	LEFT JOIN cad_pgru g ON g.CODIGO = p.GRUPO
 	LEFT JOIN subgrupos s ON s.COD_GRUPO = p.GRUPO AND s.CODIGO = p.SUBGRUPO
@@ -209,7 +211,9 @@ module.exports.index = async function (req, res) {
 		const [{ total }] = await consultar(`SELECT COUNT(*) total FROM cad_prod p LEFT JOIN cad_pmar m ON m.CODIGO = p.MARCA AND p.MARCA <> 0${sqlWhere}`, repl);
 		// Contagem prévia do painel de filtros avançados
 		if (q.somente_total === '1') return res.json({ total });
-		const select = SELECT_LISTA().replace('\n\tFROM cad_prod p', `${colunasGrid.selectExtra(COLUNAS, colunas)}\n\tFROM cad_prod p`);
+		const setoresLiberados = await filiais.condicao(req, 'st.FILIAL');
+		const filtroSetor = setoresLiberados ? ` AND e.SETOR IN (SELECT st.CODIGO FROM ${PRINCIPAL}.setores st WHERE 1 = 1${setoresLiberados})` : '';
+		const select = SELECT_LISTA(filtroSetor).replace('\n\tFROM cad_prod p', `${colunasGrid.selectExtra(COLUNAS, colunas)}\n\tFROM cad_prod p`);
 		const data = await consultar(`${select}${sqlWhere} ORDER BY ${order}${limite}`, repl);
 		res.json({ total, data });
 	} catch (erro) {
@@ -302,6 +306,7 @@ async function montarProduto(body, atual = null, transaction) {
 	const codigoAtual = atual ? atual.codigo : 0;
 	const dados = {};
 	const problemas = [];
+	let confirmar = null;
 	for (const [nome, c] of Object.entries(CAMPOS)) {
 		const valor = body[nome] === undefined && atual ? atual[nome] : body[nome];
 		if (c.tipo === 'texto') {
@@ -338,9 +343,27 @@ async function montarProduto(body, atual = null, transaction) {
 		const repl = { num: dados.num_fabricante, codigo: codigoAtual || 0 };
 		const [outro] = await consultar('SELECT CODIGO codigo, DESCRICAO descricao FROM cad_prod WHERE NUM_FABRICANTE = :num AND CODIGO <> :codigo LIMIT 1', repl, transaction);
 		const [antigo] = codigoAtual ? await consultar('SELECT NUM_FABRICANTE num FROM cad_prod WHERE CODIGO = :codigo', repl, transaction) : [null];
-		if (outro && (!antigo || antigo.num !== dados.num_fabricante)) problemas.push(`O código de barras ${dados.num_fabricante} já é usado no produto ${outro.codigo} - ${outro.descricao}`);
+		if (outro && (!antigo || antigo.num !== dados.num_fabricante)) {
+			// Parâmetro do sistema CODIGO_BARRA_REPETIDO: com "Sim" (como no desktop) o usuário confirma e grava
+			const [param] = await consultar(`SELECT CODIGO_BARRA_REPETIDO r FROM ${PRINCIPAL}.parametros LIMIT 1`, {}, transaction);
+			const permite = param && String(param.r || '').toUpperCase() === 'S';
+			if (!permite) problemas.push(`O código de barras ${dados.num_fabricante} já é usado no produto ${outro.codigo} - ${outro.descricao}`);
+			else if (body.confirmar_codigo_barras !== true) confirmar = `Já existe um produto cadastrado com este código de barras (${outro.codigo} - ${String(outro.descricao || '').trim()}). Deseja prosseguir com a gravação?`;
+		}
 	}
-	return { dados, problemas };
+	return { dados, problemas, confirmar };
+}
+
+/**
+ * Parâmetro do sistema CONTR_LOTE_SERIE: quando o controle é por série ('S' ou 'A'), o produto que controla
+ * lote/série só pode ter uma unidade de medida e ela não pode ser fracionável (regra do desktop, CadProdutos.pas).
+ */
+async function conferirSerie(dados, unidades, problemas) {
+	if (dados.contr_lote_serie !== 'S' || !unidades.length) return;
+	const [param] = await consultar(`SELECT CONTR_LOTE_SERIE c FROM ${PRINCIPAL}.parametros LIMIT 1`);
+	if (!param || String(param.c || 'L').toUpperCase() === 'L') return;
+	if (unidades.length > 1) problemas.push('Um produto com controle de série não pode ter mais de uma unidade de medida');
+	else if (unidades[0].fracionavel === 'S') problemas.push('Um produto com controle de série não pode ter unidade de medida fracionável');
 }
 
 /** Unidades do produto: ao menos uma, uma única padrão de entrada e uma de saída. */
@@ -483,10 +506,12 @@ module.exports.create = async function (req, res) {
 	if (!await helper.verificarPermissao(PERMISSAO.novo, req.userId)) return semPermissao(res, 'cadastrar produtos', 'Novo (009.02)');
 	const body = req.body || {};
 	try {
-		const { dados, problemas } = await montarProduto(body);
+		const { dados, problemas, confirmar } = await montarProduto(body);
 		const unidades = await montarUnidades(body.unidades, problemas);
+		await conferirSerie(dados, unidades, problemas);
 		const precos = montarPrecos(body.precos, problemas);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), problemas });
+		if (confirmar) return res.status(409).json({ message: confirmar, confirmar: 'codigo_barras' });
 		if (await precosAlterados(0, precos) && !await helper.verificarPermissao(PERMISSAO.precos, req.userId)) return semPermissao(res, 'informar preços de produtos', 'Preços/promoções do produto (009.22)');
 
 		const codigo = await publico.transaction(async (transaction) => {
@@ -516,11 +541,13 @@ module.exports.update = async function (req, res) {
 		const antes = await lerProduto(codigo);
 		if (!antes) return res.status(404).json({ message: `Produto ${req.params.id} não encontrado.` });
 
-		const { dados, problemas } = await montarProduto(body, antes);
+		const { dados, problemas, confirmar } = await montarProduto(body, antes);
 		// Sem a lista de unidades no corpo, mantém as gravadas
 		const unidades = await montarUnidades(body.unidades === undefined ? antes.unidades : body.unidades, problemas);
+		await conferirSerie(dados, unidades, problemas);
 		const precos = montarPrecos(body.precos, problemas);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), problemas });
+		if (confirmar) return res.status(409).json({ message: confirmar, confirmar: 'codigo_barras' });
 		if (await precosAlterados(codigo, precos) && !await helper.verificarPermissao(PERMISSAO.precos, req.userId)) return semPermissao(res, 'alterar preços de produtos', 'Preços/promoções do produto (009.22)');
 
 		await publico.transaction(async (transaction) => {

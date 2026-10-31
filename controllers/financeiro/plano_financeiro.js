@@ -59,7 +59,7 @@ function codigoPai(codContabil) {
 
 // Valida e normaliza o corpo. O código contábil só entra na inclusão: ele define a posição na árvore
 // e é renumerado pelo utilitário próprio do SAX (083 - Renumerar plano financeiro).
-async function montarDados(body, criando) {
+async function montarDados(body, criando, atual = null) {
 	const dados = {};
 	const problemas = [];
 
@@ -93,6 +93,14 @@ async function montarDados(body, criando) {
 		const relacional = String(body.cod_relacional || '').trim();
 		if (relacional.length > 20) problemas.push('Código relacional deve ter no máximo 20 caracteres');
 		dados.cod_relacional = relacional || '0';
+	}
+
+	// Parâmetro do sistema VALIDAR_CODIGO_RELACIONAL_FINANCEIRO: plano operacional exige o código relacional (como o desktop)
+	const tipoFinal = dados.tipo !== undefined ? dados.tipo : atual && atual.tipo;
+	const relacionalFinal = dados.cod_relacional !== undefined ? dados.cod_relacional : atual && atual.cod_relacional;
+	if (tipoFinal === 'O' && (!relacionalFinal || String(relacionalFinal).trim() === '0') && (criando || body.cod_relacional !== undefined || body.tipo !== undefined)) {
+		const [p] = await PlanoFinanc.sequelize.query(`SELECT VALIDAR_CODIGO_RELACIONAL_FINANCEIRO v FROM ${require('../../utils/banco_empresa').prefixo()}_principal.parametros LIMIT 1`, { type: require('sequelize').QueryTypes.SELECT });
+		if (p && String(p.v).toUpperCase() === 'S') problemas.push('Favor informar o código relacional (obrigatório nos planos operacionais pelo parâmetro do sistema)');
 	}
 
 	return { dados, problemas };
@@ -177,7 +185,7 @@ module.exports.update = async function (req, res) {
 		const plano = await PlanoFinanc.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) } });
 		if (!plano) return res.status(404).json({ message: `Plano financeiro ${req.params.id} não encontrado.` });
 
-		const { dados, problemas } = await montarDados(req.body || {}, false);
+		const { dados, problemas } = await montarDados(req.body || {}, false, plano.toJSON());
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
 
 		const antes = paraLog(plano);

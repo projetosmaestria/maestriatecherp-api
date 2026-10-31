@@ -33,6 +33,55 @@ router.put('/:id', verificarjwt, (req, res) => {
     require('../../controllers/vendas/pedido_venda_gravacao').alterar(req, res);
 });
 
+/* Prévia e "Mais ações" das listagens (controllers/vendas/pedido_venda_acoes.js) */
+const acoes = require('../../controllers/vendas/pedido_venda_acoes');
+router.get('/parametros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Regras dos parâmetros do sistema usadas pelas telas de vendas: <code>motivo_exclusao_reprovacao</code> e <code>motivo_minimo</code> (MOTIVO_EXCLUIR_REPROVAR_ORC), <code>duplicar_desabilitado</code> (DESABILITAR_DUPLICAR_ORCA) e <code>visibilidade</code> (PERMISSAO_FILIAL_SETOR).` */
+	acoes.parametros(req, res);
+});
+router.get('/:id/resumo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Prévia da listagem: cliente, vendedor, situação e status, valores, principais itens e serviços, parcelas, entrega e observações. Mesma permissão de consulta do registro; 404 para empresa/setor não liberado.` */
+	acoes.resumo(req, res);
+});
+router.get('/:id/observacoes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Observações (obs_orc) e históricos (hist_orc) do registro. Exige 017.20 (orçamento/OS) ou 019.15 (pedido).` */
+	acoes.observacoes(req, res);
+});
+router.post('/:id/observacoes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Inclui uma observação { texto } (até 600 caracteres). Exige 017.24 (orçamento/OS) ou 019.21 (pedido).` */
+	acoes.incluirObservacao(req, res);
+});
+router.get('/:id/historico_status', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Trocas de status do registro (cad_orca_status e log_status), mais recentes primeiro.` */
+	acoes.historicoStatus(req, res);
+});
+router.post('/:id/duplicar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Duplica o registro como orçamento/OS em aberto (itens, parcelas, vendedores). Exige 017.12; 409 com DESABILITAR_DUPLICAR_ORCA = S.` */
+	acoes.duplicar(req, res);
+});
+router.put('/:id/vendedor', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Troca o vendedor { vendedor } em cad_orca, vend_orca e comis_orca (onde era o anterior). Exige 019.37.` */
+	acoes.alterarVendedor(req, res);
+});
+router.post('/:id/baixar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Baixa manual do pedido (AI/AP/FP -> BM): separação volta a N, grava data/hora da baixa e libera os lotes/séries reservados. Exige 019.12.` */
+	acoes.baixar(req, res);
+});
+router.post('/:id/email', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Envia o resumo do registro por e-mail { email } (sem e-mail, o do cliente), pelo serviço de e-mail da API. 502 se o envio falhar.` */
+	acoes.email(req, res);
+});
+
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

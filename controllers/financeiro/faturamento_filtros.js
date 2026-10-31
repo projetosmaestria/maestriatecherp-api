@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const filiais = require('../../utils/filiais_usuario');
 
 /*
  * Filtro avançado e colunas da grid do Gerenciador de faturamentos (controllers/financeiro/faturamentos.js).
@@ -132,7 +133,7 @@ async function catalogo(req, res) {
 		const pub = `${P()}_publico`;
 		const prin = `${P()}_principal`;
 		const [empresas, series, transacoes, colaboradores] = await Promise.all([
-			consultar(`SELECT FILIAL valor, CONCAT(FILIAL, ' - ', COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ)) texto FROM ${prin}.empresas ORDER BY FILIAL`).catch(() => []),
+			consultar(`SELECT FILIAL valor, CONCAT(FILIAL, ' - ', COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ)) texto FROM ${prin}.empresas WHERE 1 = 1${await filiais.condicao(req, 'FILIAL')} ORDER BY FILIAL`).catch(() => []),
 			consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${prin}.series WHERE TRIM(NOME) <> '' ORDER BY NOME`).catch(() => []),
 			consultar(`SELECT DISTINCT CODIGO valor, CONCAT(CODIGO, ' - ', TRIM(NOME)) texto FROM ${prin}.transacoes WHERE TRIM(NOME) <> '' ORDER BY CODIGO`).catch(() => []),
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(COALESCE(NULLIF(TRIM(NOME), ''), APELIDO), ' (inativo)'), COALESCE(NULLIF(TRIM(NOME), ''), APELIDO)) texto

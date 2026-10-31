@@ -359,6 +359,12 @@ module.exports.update = async function (req, res) {
 		if (dados.tipo_pagamento_juros_id == codigo || dados.tipo_pagamento_multa_id == codigo || dados.tipo_pagamento_desconto_id == codigo) {
 			problemas.push('O tipo de pagamento dos lançamentos de juros, multa e desconto deve ser outro tipo');
 		}
+		// Parâmetro da empresa REC_PADRAO: o tipo padrão da empresa não pode ser inativado (CadTipoRecebimento.pas)
+		if (dados.ativo === 'N') {
+			const [padrao] = await TipoReceb.sequelize.query(`SELECT FILIAL FROM ${require('../../utils/banco_empresa').prefixo()}_principal.empresas WHERE REC_PADRAO = :codigo AND FILIAL = :filial`,
+				{ replacements: { codigo: Number(codigo), filial: Number(dados.filial || tipo.filial) || 0 }, type: require('sequelize').QueryTypes.SELECT });
+			if (padrao) problemas.push('Não é possível inativar o tipo de pagamento/recebimento padrão da empresa (Empresas > Parâmetros da empresa > Regras das telas)');
+		}
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
 
 		const antes = paraLog(tipo);
