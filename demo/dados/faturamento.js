@@ -136,6 +136,13 @@ async function gerar() {
   }
   await reposicao(T, inicio, hoje);
   await fluxoFinanceiro(T, inicio, hoje);
+  // Primeira e última compra no cadastro do cliente, como o SAX desktop atualiza ao faturar
+  await u.sql(`UPDATE ${T('publico', 'cad_clie')} c
+      JOIN (SELECT CODIGO_CLI_FOR cliente, MIN(DATA_EMISSAO) primeira, MAX(DATA_EMISSAO) ultima
+              FROM ${T('principal', 'cad_nf')} WHERE CLI_FOR = 'C' AND CANCELADA <> 'S' GROUP BY CODIGO_CLI_FOR) n ON n.cliente = c.CODIGO
+       SET c.PRIMEIRA_COMPRA = n.primeira, c.ULTIMA_COMPRA = n.ultima,
+           c.VALOR_PRIM_COMPRA = (SELECT TOTAL_NF FROM ${T('principal', 'cad_nf')} f WHERE f.CLI_FOR = 'C' AND f.CODIGO_CLI_FOR = c.CODIGO AND f.CANCELADA <> 'S' ORDER BY f.DATA_EMISSAO, f.CODIGO LIMIT 1),
+           c.VALOR_ULT_COMPRA = (SELECT TOTAL_NF FROM ${T('principal', 'cad_nf')} f WHERE f.CLI_FOR = 'C' AND f.CODIGO_CLI_FOR = c.CODIGO AND f.CANCELADA <> 'S' ORDER BY f.DATA_EMISSAO DESC, f.CODIGO DESC LIMIT 1)`);
   return notas;
 }
 

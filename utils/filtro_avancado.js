@@ -193,4 +193,15 @@ function catalogoPublico(catalogo, permitido = () => true) {
 		}));
 }
 
-module.exports = { compilar, catalogoPublico, ErroFiltro, OPERADORES, MAX_CONDICOES, MAX_NIVEIS };
+/**
+ * SQL do filtro com os valores já escapados, para listagens montadas pelo Sequelize (Sequelize.literal não
+ * recebe replacements). `escapar` é o escape da conexão (ex.: sequelize.escape).
+ */
+function sqlComValores({ sql, repl }, escapar) {
+	return String(sql || '').replace(/:(fa\d+)\b/g, (_, nome) => {
+		const v = repl[nome];
+		return Array.isArray(v) ? v.map((x) => escapar(x)).join(', ') : escapar(v);
+	});
+}
+
+module.exports = { compilar, sqlComValores, catalogoPublico, ErroFiltro, OPERADORES, MAX_CONDICOES, MAX_NIVEIS };

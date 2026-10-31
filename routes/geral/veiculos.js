@@ -9,6 +9,11 @@ router.get('/', verificarjwt, (req, res) => {
 });
 
 /* Observações do veículo (obs_vei) */
+/* GET catálogo do filtro avançado (antes de /:id) */
+router.get('/filtros', verificarjwt, (req, res) => {
+	veiculos.filtros(req, res);
+});
+
 router.get('/:id/observacoes', verificarjwt, (req, res) => {
     veiculos.observacoes(req, res);
 });

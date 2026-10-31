@@ -8,6 +8,11 @@ router.get('/', verificarjwt, (req, res) => {
 	cliente.index(req, res);
 });
 
+/* GET catálogo do filtro avançado (antes de /:id) */
+router.get('/filtros', verificarjwt, (req, res) => {
+	cliente.filtros(req, res);
+});
+
 /* GET todas as colunas do cliente (seção somente leitura da tela de clientes) */
 router.get('/:id/informacoes', verificarjwt, (req, res) => {
 	cliente.informacoes(req, res);

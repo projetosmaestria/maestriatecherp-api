@@ -201,12 +201,28 @@ module.exports.list = async function(params) {
 	if (['F', 'J'].includes(params.tipo)) where.push({ FIS_JUR: params.tipo })
 	if (/^[A-Z]{2}$/.test(params.estado || '')) where.push({ ESTADO: params.estado })
 	if (params.rede_grupo_id) where.push({ REDE_GRUPO: Number(helper.verificarDecodificarPk(params.rede_grupo_id)) || 0 })
-	// Ordenação só por campos conhecidos (campo inválido gerava erro de SQL)
+	// Filtro avançado já compilado pelo controller (catálogo em controllers/geral/cliente_filtros.js)
+	// Dentro de Op.and: um literal sozinho na lista seria lido como a sintaxe antiga [sql, replacements]
+	if (params.avancado_sql) where.push({ [Op.and]: Sequelize.literal(params.avancado_sql) })
+	if (params.somente_total) {
+		helper.criaCondicaoLista(params, where)
+		const total = []
+		total.total = await Cliente.count({ where })
+		return total
+	}
+	// Ordenação só por campos conhecidos (campo inválido gerava erro de SQL) ou por uma coluna escolhida na grid
+	const extras = Array.isArray(params.colunas_extra) ? params.colunas_extra : []
+	let ordemExtra = null
 	try {
 		const pedida = typeof params.ordem === 'string' ? JSON.parse(params.ordem || '[]')[0] : (params.ordem || [])[0]
-		if (pedida && !ORDENACOES.includes(pedida.campo)) delete params.ordem
+		ordemExtra = pedida && extras.find(([, apelido]) => apelido === `col_${pedida.campo}`)
+		if (ordemExtra) ordemExtra = [Sequelize.literal(`\`${ordemExtra[1]}\``), String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC']
+		if (pedida && (ordemExtra || !ORDENACOES.includes(pedida.campo))) delete params.ordem
 	} catch (e) { delete params.ordem }
-    let clientes = await Cliente.findAll(helper.criaCondicaoLista(params, where));
+	const condicao = helper.criaCondicaoLista(params, where)
+	if (extras.length) condicao.attributes = { include: extras.map(([sql, apelido]) => [Sequelize.literal(sql), apelido]) }
+	if (ordemExtra) condicao.order = [ordemExtra]
+    let clientes = await Cliente.findAll(condicao);
 	
 	let lista_clientes = []
 	for(let i = 0; i < clientes.length; i++){
