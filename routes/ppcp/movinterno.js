@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const verificarjwt = require('../../middlewares/verificarjwt');
+const { exigir } = require('../../middlewares/permissao_ppcp');
 const movinterno = require('../../controllers/ppcp/movinterno');
 
 /* GET lista de movimentações internas */
@@ -9,11 +10,11 @@ router.get('/', verificarjwt, (req, res) => {
 });
 
 /* POST gerar solicitação de transferência / pendência em movinterno */
-router.post('/transferencia', verificarjwt, (req, res) => {
+router.post('/transferencia', verificarjwt, exigir('424.05'), (req, res) => {
     movinterno.transferencia(req, res);
 });
 
-router.post('/solicitar-transferencia', verificarjwt, (req, res) => {
+router.post('/solicitar-transferencia', verificarjwt, exigir('424.05'), (req, res) => {
     movinterno.transferencia(req, res);
 });
 
@@ -23,17 +24,17 @@ router.get('/:id', verificarjwt, (req, res) => {
 });
 
 /* POST cadastrar movimentação interna */
-router.post('/', verificarjwt, (req, res) => {
+router.post('/', verificarjwt, exigir('424.05'), (req, res) => {
     movinterno.create(req, res);
 });
 
 /* PUT atualizar movimentação interna */
-router.put('/:id', verificarjwt, (req, res) => {
+router.put('/:id', verificarjwt, exigir('424.05'), (req, res) => {
     movinterno.update(req, res);
 });
 
 /* DELETE excluir movimentação interna */
-router.delete('/:id', verificarjwt, (req, res) => {
+router.delete('/:id', verificarjwt, exigir('424.05'), (req, res) => {
     movinterno.delete(req, res);
 });
 

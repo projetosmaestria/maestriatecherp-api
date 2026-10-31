@@ -19,6 +19,7 @@ module.exports = function (app) {
     app.use('/fluxo_caixa_realizado', require('./routes/financeiro/fluxo_caixa_realizado'));
     app.use('/analise_contas_receber', require('./routes/financeiro/analise_contas_receber'));
     app.use('/analise_contas_pagar', require('./routes/financeiro/analise_contas_pagar'));
+    app.use('/analise_cartoes', require('./routes/financeiro/analise_cartoes'));
     app.use('/fotos_exped', require('./routes/auxiliares/fotos_exped.js'));
     app.use('/fichas_termo', require('./routes/auxiliares/fichas_termo.js'));
     app.use('/fichas_termo_itens', require('./routes/auxiliares/fichas_termo_itens.js'));

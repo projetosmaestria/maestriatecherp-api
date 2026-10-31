@@ -3,6 +3,8 @@ const Produto = require('../../models/compra/produto.js');
 const helper = require('../../utils/helper.util');
 const AjusteEmpenhoController = require('../ppcp/ajuste_empenho');
 const ProdEngenharia = require('../../models/auxiliares/prod_engenharia.js');
+const filiais = require('../../utils/filiais_usuario');
+const parametrosCliente = require('../../utils/parametros_cliente');
 
 function parseTimeToMinutes(timeStr) {
     if (!timeStr) return 0;
@@ -82,7 +84,7 @@ module.exports.atualizarCelulaItemOperacao = async function(req, res) {
 };
 
 module.exports.gerarOrdemProducao = async function(req, res) {
-    const { pedidoId, produtos, usuarioId, filialId } = req.body;
+    const { pedidoId, produtos } = req.body;
 
     if (!produtos || !Array.isArray(produtos) || produtos.length === 0) {
         console.error("[IMPORTADOR API] Erro: Lista de produtos para produção vazia.");
@@ -90,11 +92,28 @@ module.exports.gerarOrdemProducao = async function(req, res) {
     }
 
     const dec_pedido_id = pedidoId ? helper.verificarDecodificarPk(pedidoId) : null;
-    const finalUsuarioId = usuarioId ? helper.verificarDecodificarPk(usuarioId) : 1;
-    const finalFilialId = filialId ? helper.verificarDecodificarPk(filialId) : 1;
 
     try {
         const dbProducao = require('../../databases/sq_producao');
+        const dbPrincipal = require('../../databases/sq_principal');
+
+        // Responsável: o usuário do login. Empresa: a do pedido de origem (sem pedido, a empresa do login),
+        // que precisa estar liberada para o usuário. Setor do produto acabado: parâmetro do sistema, como no desktop.
+        const finalUsuarioId = Number(req.userId) || 0;
+        let finalFilialId = null;
+        if (dec_pedido_id) {
+            const [pedido] = await dbPrincipal.query('SELECT FILIAL FROM cad_orca WHERE CODIGO = ? LIMIT 1;', { replacements: [dec_pedido_id] });
+            if (!pedido || !pedido.length) return res.status(404).json({ success: false, message: 'Pedido não encontrado.' });
+            finalFilialId = Number(pedido[0].FILIAL);
+        } else {
+            const empresa = await parametrosCliente.empresaDoLogin();
+            finalFilialId = empresa ? Number(empresa.filial) : null;
+        }
+        if (!finalFilialId || !(await filiais.liberada(req, finalFilialId))) {
+            return res.status(403).json({ success: false, message: 'A empresa do pedido não está liberada para você (Parâmetros &gt; Colaboradores &gt; Liberação de filial).' });
+        }
+        const [parametros] = await dbPrincipal.query('SELECT SETOR_PRODUTO_ACABADO_PCP_ID FROM parametros LIMIT 1;');
+        const setorAcabado = parametros && parametros[0] && Number(parametros[0].SETOR_PRODUTO_ACABADO_PCP_ID) > 0 ? Number(parametros[0].SETOR_PRODUTO_ACABADO_PCP_ID) : null;
         
         const opsGeradas = [];
 
@@ -155,7 +174,7 @@ module.exports.gerarOrdemProducao = async function(req, res) {
 
             const [resultInsert] = await dbProducao.query(
                 `INSERT INTO producoes (PRODUTO, QUANTIDADE, LOTE, INICIO, PREVISAO, URGENTE, OBSERVACOES, SITUACAO, TERMINO, COD_PRODUCAO, FILIAL, SETOR_PRODUTO_ACABADO_ID, PRODUCAO_USUARIO_ID) 
-                 VALUES (?, ?, '', ?, ?, 'N', '', 'A', ?, '', ?, 3, ?);`,
+                 VALUES (?, ?, '', ?, ?, 'N', '', 'A', ?, '', ?, ?, ?);`,
                 {
                     replacements: [
                         decProdId,
@@ -164,6 +183,7 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                         dataFim,
                         terminoPadrao,
                         finalFilialId,
+                        setorAcabado,
                         finalUsuarioId
                     ]
                 }

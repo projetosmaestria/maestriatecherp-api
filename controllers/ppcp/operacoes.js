@@ -1,3 +1,4 @@
+const visibilidade = require('../../utils/visibilidade_producao');
 const Sequelize = require('sequelize');
 const Op = Sequelize.Op;
 const Operacoes = require('../../models/ppcp/operacoes');
@@ -275,6 +276,7 @@ module.exports.painel = async function (req, res) {
             LEFT JOIN celulas_trab c ON c.CODIGO = op.COD_CELULA_TER
             LEFT JOIN recursos r ON r.CODIGO = op.COD_RECURSO
             LEFT JOIN maquinas m ON m.CODIGO = r.COD_TIPO
+            WHERE 1 = 1 ${await visibilidade.condicao(req, 'p')}
             ORDER BY op.ID DESC
             ${limitClause};
         `;
@@ -552,6 +554,10 @@ module.exports.apontamentoLote = async function (req, res) {
         }
 
         const idsDecodificados = ids.map(id => helper.verificarDecodificarPk(id));
+        // Só operações de OPs das empresas liberadas
+        if (!(await visibilidade.operacoesLiberadas(req, idsDecodificados))) {
+            return res.status(404).json({ success: false, message: 'Operação não encontrada.' });
+        }
 
         // 1. Atualização individual de máquina por operação (quando enviada no modal)
         if (maquinasPorOp && typeof maquinasPorOp === 'object' && Object.keys(maquinasPorOp).length > 0) {
@@ -1308,6 +1314,9 @@ module.exports.engenhariaProduto = async function (req, res) {
         if (!decOpId) {
             return res.status(400).json({ success: false, message: 'Identificador de operação inválido.' });
         }
+        if (!(await visibilidade.operacoesLiberadas(req, [decOpId]))) {
+            return res.status(404).json({ success: false, message: 'Operação não encontrada.' });
+        }
 
         // 1. Busca os dados da operação, da produção e da célula vinculada com seu estoque_id
         const [opsRows] = await dbProducao.query(
@@ -1744,6 +1753,9 @@ module.exports.substituirProduto = async function (req, res) {
         }
         if (parseInt(decOrigId) === parseInt(decNovoId)) {
             return res.status(400).json({ success: false, message: 'O produto substituto deve ser diferente do produto atual.' });
+        }
+        if (!(await visibilidade.operacoesLiberadas(req, [decOpId]))) {
+            return res.status(404).json({ success: false, message: 'Operação não encontrada.' });
         }
 
         // 1. Busca os dados da operação e da produção vinculada
