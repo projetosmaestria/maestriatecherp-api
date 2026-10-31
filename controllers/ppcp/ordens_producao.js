@@ -7,6 +7,11 @@ const dbPrincipal = require('../../databases/sq_principal');
 const dbPublico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const filiais = require('../../utils/filiais_usuario');
+const visibilidade = require('../../utils/visibilidade_producao');
+
+// OP que o usuário não pode ver (empresa não liberada ou, sem 400.12, de outro usuário) responde 404
+const naoEncontrada = (res, id) => res.status(404).json({ success: false, message: `Ordem de produção ${id} não encontrada.` });
 
 // Lista as ordens de produção com filtros de projeto, filial e datas
 module.exports.index = async function (req, res) {
@@ -26,7 +31,11 @@ module.exports.index = async function (req, res) {
             }
         }
 
-        let where = [];
+        // Empresas liberadas e, sem a 400.12 (Visualiza todas as produções), só as OPs do próprio usuário
+        let where = [await filiais.where(req, 'filial')];
+        if (!(await helper.verificarPermissao('400.12', req.userId))) {
+            where.push({ producao_usuario_id: Number(req.userId) || 0 });
+        }
 
         // Filtro por Filial (Decodifica caso venha em hash)
         if (req.query.filial && req.query.filial !== '') {
@@ -167,6 +176,7 @@ module.exports.index = async function (req, res) {
 module.exports.read = async function (req, res) {
     try {
         const idDecodificado = helper.verificarDecodificarPk(req.params.id);
+        if (!(await visibilidade.liberada(req, idDecodificado, { proprias: true }))) return naoEncontrada(res, req.params.id);
         const ordem = await OrdensProducao.findOne({
             where: { codigo: idDecodificado }
         });
@@ -231,6 +241,10 @@ module.exports.create = async function (req, res) {
         if (req.body.filial) {
             req.body.filial = helper.verificarDecodificarPk(req.body.filial);
         }
+        if (!(await filiais.liberada(req, req.body.filial))) {
+            return res.status(403).json({ success: false, message: 'Esta empresa não está liberada para você (Parâmetros &gt; Colaboradores &gt; Liberação de filial).' });
+        }
+        req.body.producao_usuario_id = Number(req.userId) || 0;
         const novaOrdem = await OrdensProducao.create(req.body);
         res.json(novaOrdem);
     } catch (err) {
@@ -242,6 +256,7 @@ module.exports.create = async function (req, res) {
 module.exports.update = async function (req, res) {
     try {
         const idDecodificado = helper.verificarDecodificarPk(req.params.id);
+        if (!(await visibilidade.liberada(req, idDecodificado, { proprias: true }))) return naoEncontrada(res, req.params.id);
         const ordem = await OrdensProducao.findOne({ where: { codigo: idDecodificado } });
         if (!ordem) {
             return res.status(404).json({ message: `Ordem de produção ${req.params.id} não encontrada.` });
@@ -252,7 +267,11 @@ module.exports.update = async function (req, res) {
         }
         if (req.body.filial) {
             req.body.filial = helper.verificarDecodificarPk(req.body.filial);
+            if (!(await filiais.liberada(req, req.body.filial))) {
+                return res.status(403).json({ success: false, message: 'Esta empresa não está liberada para você (Parâmetros &gt; Colaboradores &gt; Liberação de filial).' });
+            }
         }
+        delete req.body.producao_usuario_id;
 
         await ordem.update(req.body);
         res.json({ message: `Ordem de produção ${req.params.id} atualizada com sucesso.` });
@@ -270,6 +289,9 @@ module.exports.delete = async function (req, res) {
         id.split(',').forEach(function (value) {
             list_ids.push(helper.verificarDecodificarPk(value));
         });
+        for (const codigo of list_ids) {
+            if (!(await visibilidade.liberada(req, codigo, { proprias: true }))) return naoEncontrada(res, codigo);
+        }
 
         const deletados = await OrdensProducao.destroy({ where: { codigo: { [Op.in]: list_ids } } });
         if (deletados > 0) {
@@ -586,12 +608,9 @@ module.exports.encerrarProducaoCore = encerrarProducaoCore;
 // POST /ordens_producao/:id/encerrar - equivalente web de TCad_Producao.btnEncerrarClick
 module.exports.encerrar = async function (req, res) {
     try {
-        const permitido = await helper.verificarPermissao('400.12', req.userId);
-        if (!permitido) {
-            return res.status(403).json({ success: false, message: 'Você não tem permissão para encerrar ordens de produção.' });
-        }
-
+        // Permissão 424.06 (Encerrar) conferida na rota, como btnEncerrarClick do desktop
         const producaoId = helper.verificarDecodificarPk(req.params.id);
+        if (!(await visibilidade.liberada(req, producaoId, { proprias: true }))) return naoEncontrada(res, req.params.id);
         const resultado = await encerrarProducaoCore(producaoId);
 
         if (!resultado.sucesso) {

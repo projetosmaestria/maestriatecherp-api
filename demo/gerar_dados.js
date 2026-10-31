@@ -29,6 +29,7 @@ const ETAPAS = [
   ['Faturamentos: NF-e autorizadas, XML e pedidos de origem', require('./dados/faturamento_acoes')],
   ['Conciliadora (integração da empresa, contas de taxa e cartões)', require('./dados/conciliadora')],
   ['Conciliadora: vendas no cartão e pagamentos do simulador (prévia da conciliação)', require('./dados/conciliadora_previa')],
+  ['Cartões: 14 meses de vendas no cartão (CRM e BI > Financeiro > Cartões)', require('./dados/cartoes_analise')],
 ];
 
 (async () => {

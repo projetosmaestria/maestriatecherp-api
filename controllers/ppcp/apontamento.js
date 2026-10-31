@@ -1,3 +1,5 @@
+const permissaoPpcp = require('../../middlewares/permissao_ppcp');
+const visibilidade = require('../../utils/visibilidade_producao');
 const Op = require('sequelize').Op;
 const dbProducao = require('../../databases/sq_producao');
 const dbPublico = require('../../databases/sq_publico');
@@ -39,7 +41,9 @@ async function buscarParametros() {
 }
 
 // Dados da operação (apontamento + operacao_producao + producoes + célula + recurso) pelo código de barras.
-async function buscarContextoOperacao(codBarras) {
+// Com o req, só operações de OPs das empresas liberadas para o usuário (as demais respondem como não encontradas).
+async function buscarContextoOperacao(codBarras, req = null) {
+    const empresas = req ? await visibilidade.condicao(req, 'p') : '';
     const [rows] = await dbProducao.query(
         `SELECT
             a.ID_REGISTRO, a.COD_BARRAS, a.OPERACAO_PRODUCAO_ID, a.SITUACAO, a.TEMPO_PREV, a.TEMPO_GASTO, a.PRODUCAO,
@@ -52,11 +56,24 @@ async function buscarContextoOperacao(codBarras) {
          LEFT JOIN producoes p ON (p.CODIGO = a.PRODUCAO)
          LEFT JOIN celulas_trab c ON (c.CODIGO = op.COD_CELULA_TER)
          LEFT JOIN recursos r ON (r.CODIGO = op.COD_RECURSO)
-         WHERE a.COD_BARRAS = ?
+         WHERE a.COD_BARRAS = ? ${empresas}
          LIMIT 1;`,
         { replacements: [codBarras] }
     );
     return rows && rows[0] ? rows[0] : null;
+}
+
+// Operação (código de barras) de uma OP de empresa não liberada: responde 404 e devolve false.
+async function operacaoVisivel(req, res, codBarras) {
+    if (codBarras && await buscarContextoOperacao(codBarras, req)) return true;
+    res.status(404).json({ success: false, message: codBarras ? `Operação ${codBarras} não encontrada.` : 'Registro não encontrado.' });
+    return false;
+}
+
+// Código de barras da operação de um registro (entrada, apontamento ou parada) gravado pelo ID
+async function operacaoDoRegistro(tabela, colunaId, id) {
+    const [rows] = await dbProducao.query(`SELECT LIG_ID_OPERACAO FROM ${tabela} WHERE ${colunaId} = ? LIMIT 1;`, { replacements: [id] });
+    return rows && rows[0] ? String(rows[0].LIG_ID_OPERACAO || '') : '';
 }
 
 // Replica Tdm_operacao.AdicionarEntradaAuto do SAX desktop: na primeira bipagem da operação,
@@ -293,7 +310,7 @@ module.exports.buscarPorCodigoBarras = async function (req, res) {
             return res.status(400).json({ success: false, message: 'Código de barras não informado.' });
         }
 
-        const contexto = await buscarContextoOperacao(codBarras);
+        const contexto = await buscarContextoOperacao(codBarras, req);
         if (!contexto) {
             return res.status(404).json({ success: false, message: `Operação ${codBarras} não encontrada.` });
         }
@@ -348,6 +365,7 @@ module.exports.buscarPorCodigoBarras = async function (req, res) {
 module.exports.listarEntradas = async function (req, res) {
     try {
         const codBarras = String(req.params.codBarras || '').trim();
+        if (!(await operacaoVisivel(req, res, codBarras))) return;
         const [rows] = await dbProducao.query(
             `SELECT ID_ENTRADA, QUANTIDADE, DATA_ENTRADA, HORA_ENTRADA, COD_FORNECEDOR, COD_BARRAS_ENTRADA
              FROM apontamento_entrada
@@ -379,7 +397,7 @@ module.exports.criarEntrada = async function (req, res) {
     try {
         const permitido = await helper.verificarPermissao('400.10', req.userId);
         if (!permitido) {
-            return res.status(403).json({ success: false, message: 'Você não tem permissão para apontar entradas de produção.' });
+            return res.status(403).json({ success: false, message: permissaoPpcp.mensagem('400.10') });
         }
 
         const codBarras = String(req.params.codBarras || '').trim();
@@ -391,7 +409,7 @@ module.exports.criarEntrada = async function (req, res) {
             return res.status(400).json({ success: false, message: 'Quantidade inválida.' });
         }
 
-        const contexto = await buscarContextoOperacao(codBarras);
+        const contexto = await buscarContextoOperacao(codBarras, req);
         if (!contexto) {
             return res.status(404).json({ success: false, message: `Operação ${codBarras} não encontrada.` });
         }
@@ -451,10 +469,11 @@ module.exports.excluirEntrada = async function (req, res) {
     try {
         const permitido = await helper.verificarPermissao('400.09', req.userId);
         if (!permitido) {
-            return res.status(403).json({ success: false, message: 'Você não tem permissão para excluir entradas de produção.' });
+            return res.status(403).json({ success: false, message: permissaoPpcp.mensagem('400.09') });
         }
 
         const id = helper.verificarDecodificarPk(req.params.id);
+        if (!(await operacaoVisivel(req, res, await operacaoDoRegistro('apontamento_entrada', 'ID_ENTRADA', id)))) return;
         await dbProducao.query(`DELETE FROM apontamento_entrada WHERE ID_ENTRADA = ?;`, { replacements: [id] });
 
         res.json({ success: true, message: 'Entrada removida com sucesso.' });
@@ -469,6 +488,7 @@ module.exports.excluirEntrada = async function (req, res) {
 module.exports.listarApontamentos = async function (req, res) {
     try {
         const codBarras = String(req.params.codBarras || '').trim();
+        if (!(await operacaoVisivel(req, res, codBarras))) return;
         const [rows] = await dbProducao.query(
             `SELECT ID_APONTAMENTO, DATA_INICIO, HORA_INICIO, DATA_FIM, HORA_FIM,
                     PRODUZIDO, PERDIDO, COD_FORNECEDOR, COD_BARRAS_APONTAMENTO, COD_BARRAS_ENTRADA
@@ -506,11 +526,11 @@ module.exports.iniciarApontamento = async function (req, res) {
     try {
         const permitido = await helper.verificarPermissao('400.10', req.userId);
         if (!permitido) {
-            return res.status(403).json({ success: false, message: 'Você não tem permissão para iniciar apontamentos.' });
+            return res.status(403).json({ success: false, message: permissaoPpcp.mensagem('400.10') });
         }
 
         const codBarras = String(req.params.codBarras || '').trim();
-        const contexto = await buscarContextoOperacao(codBarras);
+        const contexto = await buscarContextoOperacao(codBarras, req);
         if (!contexto) {
             return res.status(404).json({ success: false, message: `Operação ${codBarras} não encontrada.` });
         }
@@ -560,7 +580,7 @@ module.exports.finalizarApontamento = async function (req, res) {
     try {
         const permitido = await helper.verificarPermissao('400.10', req.userId);
         if (!permitido) {
-            return res.status(403).json({ success: false, message: 'Você não tem permissão para finalizar apontamentos.' });
+            return res.status(403).json({ success: false, message: permissaoPpcp.mensagem('400.10') });
         }
 
         const idApontamento = helper.verificarDecodificarPk(req.params.id);
@@ -587,7 +607,7 @@ module.exports.finalizarApontamento = async function (req, res) {
         }
 
         const codBarras = apontamentoAtual.LIG_ID_OPERACAO;
-        const contexto = await buscarContextoOperacao(codBarras);
+        const contexto = await buscarContextoOperacao(codBarras, req);
         if (!contexto) {
             return res.status(404).json({ success: false, message: `Operação ${codBarras} não encontrada.` });
         }
@@ -663,10 +683,11 @@ module.exports.excluirApontamento = async function (req, res) {
     try {
         const permitido = await helper.verificarPermissao('400.09', req.userId);
         if (!permitido) {
-            return res.status(403).json({ success: false, message: 'Você não tem permissão para excluir apontamentos.' });
+            return res.status(403).json({ success: false, message: permissaoPpcp.mensagem('400.09') });
         }
 
         const id = helper.verificarDecodificarPk(req.params.id);
+        if (!(await operacaoVisivel(req, res, await operacaoDoRegistro('apontamento_detalhe', 'ID_APONTAMENTO', id)))) return;
 
         const [contaRows] = await dbFinanceiro.query(
             `SELECT CODIGO, DATA_PGTO FROM ct_pagar WHERE ID_APONTAMENTO = ?;`,
@@ -707,6 +728,7 @@ module.exports.excluirApontamento = async function (req, res) {
 module.exports.listarParadas = async function (req, res) {
     try {
         const codBarras = String(req.params.codBarras || '').trim();
+        if (!(await operacaoVisivel(req, res, codBarras))) return;
         const [rows] = await dbProducao.query(
             `SELECT ID_PARADA, LIG_ID_STATUS, DATA_INICIO, HORA_INICIO, HORA_FIM
              FROM apontamento_parada
@@ -747,7 +769,7 @@ module.exports.criarParada = async function (req, res) {
     try {
         const permitido = await helper.verificarPermissao('400.10', req.userId);
         if (!permitido) {
-            return res.status(403).json({ success: false, message: 'Você não tem permissão para registrar paradas.' });
+            return res.status(403).json({ success: false, message: permissaoPpcp.mensagem('400.10') });
         }
 
         const codBarras = String(req.params.codBarras || '').trim();
@@ -757,7 +779,7 @@ module.exports.criarParada = async function (req, res) {
             return res.status(400).json({ success: false, message: 'Atenção, você não selecionou um motivo. Verifique!' });
         }
 
-        const contexto = await buscarContextoOperacao(codBarras);
+        const contexto = await buscarContextoOperacao(codBarras, req);
         if (!contexto) {
             return res.status(404).json({ success: false, message: `Operação ${codBarras} não encontrada.` });
         }
@@ -788,10 +810,11 @@ module.exports.finalizarParada = async function (req, res) {
     try {
         const permitido = await helper.verificarPermissao('400.10', req.userId);
         if (!permitido) {
-            return res.status(403).json({ success: false, message: 'Você não tem permissão para finalizar paradas.' });
+            return res.status(403).json({ success: false, message: permissaoPpcp.mensagem('400.10') });
         }
 
         const id = helper.verificarDecodificarPk(req.params.id);
+        if (!(await operacaoVisivel(req, res, await operacaoDoRegistro('apontamento_parada', 'ID_PARADA', id)))) return;
 
         const [paradaRows] = await dbProducao.query(
             `SELECT ID_PARADA, LIG_ID_OPERACAO, HORA_FIM FROM apontamento_parada WHERE ID_PARADA = ? LIMIT 1;`,
