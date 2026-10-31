@@ -288,6 +288,90 @@ module.exports.read = async function (req, res) {
 }
 
 // Todas as colunas do cliente (coluna, valor e comentário do banco), para a seção somente leitura
+// Resumo financeiro do painel de prévia: precisa de Consultar recebimentos (102.01); sem 102.14 só os títulos do próprio vendedor
+const PERMISSAO_FINANCEIRO = { codigo: '102.01', caminho: 'Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral &gt; Marcar Consultar (102.01)' }
+// Última compra de clientes de outros vendedores (477.02), como no desktop
+const PERMISSAO_ULTIMA_COMPRA = { codigo: '477.02', caminho: 'Gestão Vendas &gt; 477 - Clientes &gt; Marcar Visualizar Data da Última Compra, Outros Vendedores (477.02)' }
+const avisoPermissao = (acao, p) => `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${p.caminho}</small>`
+
+/**
+ * GET /cliente/:id/resumo — dados do painel de prévia da listagem de clientes: identificação, contatos, comercial,
+ * endereços (principal, cobrança e entrega), última compra e resumo financeiro (a receber, vencido e crédito).
+ * Clientes de outros vendedores exigem 001.22; o financeiro exige 102.01 e a última compra de outros vendedores
+ * 477.02 — sem a permissão o bloco volta com `bloqueado` e a mensagem com o caminho.
+ */
+module.exports.resumo = async function (req, res) {
+	try {
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0
+		const [c] = await publico.query(`
+			SELECT c.CODIGO codigo, TRIM(c.NOME) nome, TRIM(c.APELIDO) apelido, c.FIS_JUR tipo, TRIM(c.CPF) doc, TRIM(c.RG) rg,
+			       c.ATIVO ativo, IF(c.BLOQUEADO = 'S', 'S', 'N') bloqueado, TRIM(c.BLOQ_MOTIVO) bloqueio_motivo,
+			       IF(c.CONSUMIDOR_FINAL = 'S', 'S', 'N') consumidor_final, c.ATIV_EMPR ativ_empr,
+			       TRIM(c.TELEFONE_COM) telefone, TRIM(c.TELEFONE_RES) telefone_res, TRIM(c.CELULAR) celular,
+			       TRIM(c.EMAIL) email, TRIM(c.EMAIL_FISCAL) email_fiscal, TRIM(c.SITE) site,
+			       c.VENDEDOR vendedor_id, COALESCE(NULLIF(TRIM(v.APELIDO), ''), TRIM(v.NOME)) vendedor,
+			       TRIM(r.NOME) rede_grupo, TRIM(tp.DESCRICAO) tabela_precos, TRIM(fp.DESCRICAO) forma_pagamento,
+			       TRIM(c.ENDERECO) endereco, TRIM(c.NUMERO) numero, TRIM(c.COMPLEMENTO) complemento, TRIM(c.BAIRRO) bairro,
+			       TRIM(c.CIDADE) cidade, TRIM(c.ESTADO) estado, TRIM(c.CEP) cep,
+			       TRIM(c.ENDERECO_C) endereco_c, TRIM(c.NUMERO_C) numero_c, TRIM(c.COMPLEMENTO_C) complemento_c, TRIM(c.BAIRRO_C) bairro_c,
+			       TRIM(c.CIDADE_C) cidade_c, TRIM(c.ESTADO_C) estado_c, TRIM(c.CEP_C) cep_c,
+			       TRIM(c.ENDERECO_E) endereco_e, TRIM(c.NUMERO_E) numero_e, TRIM(c.COMPLEMENTO_E) complemento_e, TRIM(c.BAIRRO_E) bairro_e,
+			       TRIM(c.CIDADE_E) cidade_e, TRIM(c.ESTADO_E) estado_e, TRIM(c.CEP_E) cep_e,
+			       IF(c.ULTIMA_COMPRA > '1900-01-01', DATE_FORMAT(c.ULTIMA_COMPRA, '%Y-%m-%d'), NULL) ultima_compra, c.VALOR_ULT_COMPRA valor_ult_compra,
+			       IF(c.PRIMEIRA_COMPRA > '1900-01-01', DATE_FORMAT(c.PRIMEIRA_COMPRA, '%Y-%m-%d'), NULL) primeira_compra,
+			       c.CREDITO credito, c.CRED_LIBERADO credito_liberado,
+			       IF(c.DATA_CADASTRO > '1900-01-01', DATE_FORMAT(c.DATA_CADASTRO, '%Y-%m-%d'), NULL) data_cadastro
+			  FROM cad_clie c
+			  LEFT JOIN cad_vend v ON v.CODIGO = c.VENDEDOR AND c.VENDEDOR > 0
+			  LEFT JOIN redes_grupos r ON r.CODIGO = c.REDE_GRUPO AND c.REDE_GRUPO > 0
+			  LEFT JOIN tab_precos tp ON tp.CODIGO = c.COD_TABELA AND c.COD_TABELA > 0
+			  LEFT JOIN cad_fpgt fp ON fp.CODIGO = c.FORMA_PAGAMENTO_PADRAO_ID AND c.FORMA_PAGAMENTO_PADRAO_ID > 0
+			 WHERE c.CODIGO = :codigo`, { replacements: { codigo }, type: QueryTypes.SELECT })
+		if (!c) return res.status(404).json({ message: 'Cliente não encontrado.' })
+		const outroVendedor = String(c.vendedor_id || 0) !== String(req.userId)
+		if (outroVendedor && !await acessoTotal(req, P.detalhesOutros)) {
+			return semPermissao(res, 'consultar clientes de outros vendedores', 'Consultar detalhes de clientes de outros vendedores (001.22)')
+		}
+
+		const [contato] = await publico.query(`SELECT TRIM(NOME) nome, TRIM(TELEFONE) telefone, TRIM(CELULAR) celular, TRIM(EMAIL) email, TRIM(SETOR) setor
+			FROM cli_cont WHERE CLIENTE = :codigo AND COALESCE(ATIVO, 'S') <> 'N' ORDER BY SEQUENCIA, CODIGO LIMIT 1`, { replacements: { codigo }, type: QueryTypes.SELECT })
+
+		// Última compra de cliente de outro vendedor só com 477.02 (vendedores; quem não é vendedor vê sempre)
+		const verUltimaCompra = !outroVendedor || await acessoTotal(req, PERMISSAO_ULTIMA_COMPRA.codigo)
+		const compras = verUltimaCompra
+			? { ultima: c.ultima_compra, valor_ultima: Number(c.valor_ult_compra) || 0, primeira: c.primeira_compra }
+			: { bloqueado: true, mensagem: avisoPermissao('ver a última compra de clientes de outros vendedores', PERMISSAO_ULTIMA_COMPRA) }
+
+		// Resumo financeiro com as regras do Contas a receber
+		const acesso = await require('../financeiro/contas_receber').acessoRecebimentos(req)
+		let financeiro
+		if (!acesso.permitido) {
+			financeiro = { bloqueado: true, mensagem: avisoPermissao('consultar o contas a receber', PERMISSAO_FINANCEIRO) }
+		} else {
+			const proprio = acesso.restritoAoProprio ? ' AND cr.VENDEDOR = :usuario' : ''
+			const [f] = await publico.query(`
+				SELECT COALESCE(SUM(cr.VALOR), 0) a_receber, COUNT(*) titulos,
+				       COALESCE(SUM(IF(cr.VENCIMENTO < CURDATE(), cr.VALOR, 0)), 0) vencido, SUM(cr.VENCIMENTO < CURDATE()) titulos_vencidos,
+				       MIN(IF(cr.VENCIMENTO < CURDATE(), cr.VENCIMENTO, NULL)) vencido_desde
+				  FROM ${bancoEmpresa.banco('financeiro')}.ct_receb cr
+				 WHERE cr.CLIENTE = :codigo AND (cr.DATA_PGTO IS NULL OR cr.DATA_PGTO <= '1900-01-01') AND IFNULL(cr.AGRUP_DESTINO, 0) = 0${proprio}`,
+			{ replacements: { codigo, usuario: Number(req.userId) || 0 }, type: QueryTypes.SELECT })
+			financeiro = {
+				a_receber: Number(f.a_receber) || 0, titulos: Number(f.titulos) || 0, vencido: Number(f.vencido) || 0,
+				titulos_vencidos: Number(f.titulos_vencidos) || 0,
+				vencido_desde: f.vencido_desde ? String(f.vencido_desde instanceof Date ? f.vencido_desde.toISOString() : f.vencido_desde).slice(0, 10) : null,
+				credito: Number(c.credito) || 0, credito_liberado: Number(c.credito_liberado) || 0,
+				so_os_seus: acesso.restritoAoProprio,
+			}
+		}
+		delete c.ultima_compra; delete c.valor_ult_compra; delete c.primeira_compra; delete c.credito; delete c.credito_liberado
+		res.json({ ...c, codigo: helper.verificarCodificarPk(c.codigo), vendedor_id: helper.verificarCodificarPk(c.vendedor_id), contato: contato || null, compras, financeiro })
+	} catch (erro) {
+		console.log(erro)
+		res.status(500).json({ message: 'Erro ao montar o resumo do cliente.' })
+	}
+}
+
 module.exports.informacoes = async function (req, res) {
 	try {
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0

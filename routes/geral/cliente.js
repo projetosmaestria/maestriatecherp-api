@@ -13,6 +13,11 @@ router.get('/filtros', verificarjwt, (req, res) => {
 	cliente.filtros(req, res);
 });
 
+/* GET resumo do cliente para o painel de prévia da listagem */
+router.get('/:id/resumo', verificarjwt, (req, res) => {
+	cliente.resumo(req, res);
+});
+
 /* GET todas as colunas do cliente (seção somente leitura da tela de clientes) */
 router.get('/:id/informacoes', verificarjwt, (req, res) => {
 	cliente.informacoes(req, res);
