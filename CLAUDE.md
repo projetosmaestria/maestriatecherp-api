@@ -104,6 +104,10 @@ Cuidados:
 - Mudanças de estrutura vão num script SQL na pasta `scripts_banco/` deste repositório (registrado no `scripts_banco/README.md`: o que faz, ordem de aplicação, impacto no desktop e onde já foi aplicado), parametrizado com `${DB_PREFIX}` e com `USE` em cada seção (o MySQL 5.6 exige banco selecionado em `DELETE` com apelido). Exemplo: `scripts_banco/script_vinculos_fornecedor.sql`.
 - Faça backup das tabelas antes de aplicar no banco local e avise o impacto no desktop.
 
+## Estoque: gravação só pela rotina única (obrigatório)
+
+É **expressamente proibido** criar outro método, consulta ou rota que altere os saldos de estoque nas tabelas `${DB_PREFIX}_principal.prod_setor` (coluna `ESTOQUE` e os lotes/séries do setor) e `${DB_PREFIX}_principal.mvto_produtos`. **Toda alteração de estoque — nota de entrada e saída, exclusão/estorno de nota, produção (PPCP), lote de montagem, transferência, acerto, balanço — passa obrigatoriamente pela rotina única de estoque** (`services/estoque/movimento.js`), que grava o movimento e o saldo do setor juntos, na mesma transação, com trava, regra de fator da unidade do desktop, setor obrigatório, controle de saldo negativo pelo parâmetro da empresa, log próprio e aviso às integrações. Nunca faça `UPDATE ... ESTOQUE`, `INSERT`/`DELETE` em `mvto_produtos` ou `.update({ estoque })` fora dela; se uma operação nova precisar de algo que a rotina não faz, amplie a rotina. Rotas genéricas de cadastro (`/prod_setor`) não alteram saldo.
+
 ## Log de auditoria (obrigatório em toda tela nova ou refeita)
 
 Toda inclusão, alteração e exclusão feita pelo usuário nos cadastros deve ser registrada com `utils/auditoria.js`:

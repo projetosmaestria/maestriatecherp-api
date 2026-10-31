@@ -1,11 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const controller = require('../../controllers/enderecamento/vinculo_prod_enderecamento');
+const verificarjwt = require('../../middlewares/verificarjwt');
 
-router.get('/', controller.index);
-router.post('/sync', controller.sync);
-router.delete('/:id', controller.deleteByEnderecamento);
+router.get('/', verificarjwt, controller.index);
+router.post('/sync', verificarjwt, controller.sync);
+router.delete('/:id', verificarjwt, controller.deleteByEnderecamento);
 
-router.get('/por_codigo_barras/:barcode', controller.getByProductBarcode);
+router.get('/por_codigo_barras/:barcode', verificarjwt, controller.getByProductBarcode);
 
 module.exports = router;
