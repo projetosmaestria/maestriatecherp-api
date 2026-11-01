@@ -52,6 +52,13 @@ function campos() {
 		centro_custo: { rotulo: 'Centro de custo', grupo: 'Vínculos', tipo: 'lista', sql: 'cad_vend.DEPART', semValor: '(cad_vend.DEPART = 0)' },
 		departamento: { rotulo: 'Departamento', grupo: 'Vínculos', tipo: 'lista', sql: 'cad_vend.DEPARTAMENTO_ID', semValor: '(COALESCE(cad_vend.DEPARTAMENTO_ID, 0) = 0)' },
 		setor: { rotulo: 'Setor no orçamento', grupo: 'Vínculos', tipo: 'lista', sql: 'cad_vend.SETOR', semValor: '(cad_vend.SETOR = 0)' },
+		// Tabelas de preço liberadas ao colaborador (tabprecos_vendedor): "é um destes" quando tem ao menos uma
+		tabelas_preco: {
+			rotulo: 'Tabelas de preço liberadas', grupo: 'Vínculos', tipo: 'lista',
+			sql: '(SELECT MIN(tv.COD_TABELA) FROM tabprecos_vendedor tv WHERE tv.VENDEDOR = cad_vend.CODIGO)',
+			emLista: (valores) => `EXISTS (SELECT 1 FROM tabprecos_vendedor tv WHERE tv.VENDEDOR = cad_vend.CODIGO AND tv.COD_TABELA IN (${valores}))`,
+			semValor: 'NOT EXISTS (SELECT 1 FROM tabprecos_vendedor tv WHERE tv.VENDEDOR = cad_vend.CODIGO)',
+		},
 		get clientes() { return { rotulo: 'Clientes na carteira (quantidade)', grupo: 'Movimento', tipo: 'numero', sql: CLIENTES() }; },
 		get ultima_venda() { return { rotulo: 'Última nota de venda', grupo: 'Movimento', tipo: 'data', sql: ULTIMA_VENDA() }; },
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Datas e observações', tipo: 'data', sql: 'cad_vend.DATA_CADASTRO' },
@@ -85,6 +92,7 @@ function colunas() {
 		get filiais() { return { rotulo: 'Empresas liberadas', grupo: 'Situação e acesso', tipo: 'quantidade', sql: FILIAIS() }; },
 		get centro_custo() { return { rotulo: 'Centro de custo', grupo: 'Vínculos', tipo: 'texto', sql: nomeEm('centro_custo', 'cad_vend.DEPART') }; },
 		get departamento() { return { rotulo: 'Departamento', grupo: 'Vínculos', tipo: 'texto', sql: nomeEm('departamento', 'cad_vend.DEPARTAMENTO_ID', 'ID', 'DESCRICAO') }; },
+		tabelas_preco: { rotulo: 'Tabelas de preço', grupo: 'Vínculos', tipo: 'texto', ordem: false, sql: "(SELECT GROUP_CONCAT(TRIM(t.DESCRICAO) ORDER BY t.DESCRICAO SEPARATOR ', ') FROM tabprecos_vendedor tv JOIN tab_precos t ON t.CODIGO = tv.COD_TABELA WHERE tv.VENDEDOR = cad_vend.CODIGO)" },
 		get clientes() { return { rotulo: 'Clientes na carteira', grupo: 'Movimento', tipo: 'quantidade', sql: CLIENTES() }; },
 		get ultima_venda() { return { rotulo: 'Última nota de venda', grupo: 'Movimento', tipo: 'data', sql: dataSql(ULTIMA_VENDA()) }; },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas e observações', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
@@ -111,15 +119,16 @@ const doMapa = (mapa) => Object.entries(mapa).map(([valor, texto]) => ({ valor, 
 async function catalogo(req, res) {
 	try {
 		const lista = (sql) => consultar(sql).catch(() => []);
-		const [grupos, centros, departamentos, setores] = await Promise.all([
+		const [grupos, centros, departamentos, setores, tabelas] = await Promise.all([
 			lista(`SELECT ID valor, TRIM(DESCRICAO) texto FROM ${P()}.grupo_usuario WHERE TRIM(DESCRICAO) <> '' ORDER BY DESCRICAO`),
 			lista(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(NOME), ' (inativo)'), TRIM(NOME)) texto FROM ${P()}.centro_custo WHERE TRIM(NOME) <> '' ORDER BY ATIVO = 'N', NOME`),
 			lista(`SELECT ID valor, TRIM(DESCRICAO) texto FROM ${P()}.departamento WHERE TRIM(DESCRICAO) <> '' ORDER BY DESCRICAO`),
 			lista(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${P()}.setores WHERE TRIM(NOME) <> '' ORDER BY NOME`),
+			lista("SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(DESCRICAO), ' (inativa)'), TRIM(DESCRICAO)) texto FROM tab_precos WHERE TRIM(DESCRICAO) <> '' ORDER BY ATIVO = 'N', DESCRICAO"),
 		]);
 		const opcoes = {
 			tipo: doMapa(TIPOS), estado: UFS.map((uf) => ({ valor: uf, texto: uf })),
-			grupo_usuario: grupos, centro_custo: centros, departamento: departamentos, setor: setores,
+			grupo_usuario: grupos, centro_custo: centros, departamento: departamentos, setor: setores, tabelas_preco: tabelas,
 		};
 		const campos_ = catalogoPublico(campos(), await permitido(req))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))

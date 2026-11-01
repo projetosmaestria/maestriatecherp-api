@@ -41,6 +41,10 @@ const TELAS = {
 		const f = require('./veiculo_filtros');
 		return { nome: 'Veículos', campos: f.campos(), permitido: f.permitido };
 	},
+	tabelas_preco: () => {
+		const f = require('../compra/tabela_preco_filtros');
+		return { nome: 'Tabelas de preços', campos: f.campos(), permitido: f.permitido };
+	},
 	roteiros_producao: () => {
 		const f = require('../ppcp/roteiro_filtros');
 		return { nome: 'Roteiros de produção', campos: f.campos(), permitido: f.permitido };
@@ -68,6 +72,14 @@ const TELAS = {
 	atividades: () => {
 		const f = require('../parametro/atividade_filtros');
 		return { nome: 'Atividades e profissões', campos: f.campos(), permitido: f.permitido };
+	},
+	niveis_margem: () => {
+		const f = require('../compra/nivel_filtros');
+		return { nome: 'Níveis de margem', campos: f.campos(), permitido: f.permitido };
+	},
+	margens_adicionais: () => {
+		const f = require('../compra/margem_adicional_filtros');
+		return { nome: 'Margens adicionais', campos: f.campos(), permitido: f.permitido };
 	},
 	redes_grupos: () => {
 		const f = require('./rede_grupo_filtros');

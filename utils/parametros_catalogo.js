@@ -190,11 +190,20 @@ const COLABORADORES_SISTEMA = {
 	ATIVAR_DROPSHIP: { ...SN, rotulo: 'Ativar dropship', ajuda: 'Libera no cadastro de colaboradores e de produtos do desktop as marcas e os fornecedores de dropship (venda com entrega pelo fornecedor). (Só no SAX desktop: o cadastro de colaboradores do SAX Web não tem este campo.)' },
 };
 
+// Preços e margens: principal.parametros (Parâmetros do sistema do desktop). Ver Compras / Estoque > Custos e
+// preços > Níveis de margem e Margens adicionais
+const PRECOS_SISTEMA = {
+	CALCULO_PONTO_EQUILIBRIO: { tipo: 'lista', opcoes: { 'MARGEM ADICIONAL E MARGEM DE LUCRO': 'Margem adicional e margem de lucro sobre o preço de venda', 'APENAS MARGEM ADICIONAL': 'Margem adicional e margem de lucro sobre o custo' }, rotulo: 'Cálculo do preço de venda pelas margens', ajuda: 'Como o cadastro de produtos e as grades do SAX desktop calculam o preço de venda a partir do custo médio, da margem adicional (soma das margens adicionais) e da margem de lucro do nível. "Sobre o preço de venda" (padrão): as duas margens são percentuais do preço final, que fica custo ÷ (1 − (margem adicional + margem de lucro) ÷ 100); por exemplo, custo R$ 60,00 com 10% + 30% dá R$ 100,00. "Sobre o custo" (no desktop, "Apenas margem adicional"): a margem adicional é somada ao custo e a margem de lucro é aplicada sobre o custo já com a margem adicional. Nas duas formas, o ponto de equilíbrio (preço que só cobre o custo e a margem adicional) é custo ÷ (1 − margem adicional ÷ 100). (Só no SAX desktop: o SAX Web ainda não calcula preços de produtos.)' },
+	CALCULO_MARGEM_PRODUTO_VENDA: { tipo: 'lista', opcoes: { NAO_CALCULAR: 'Não calcular', CALCULAR_LBC: 'Calcular sobre o custo (LBC)', CALCULAR_LBV: 'Calcular sobre a venda (LBV)' }, rotulo: 'Margem do produto nos orçamentos de venda', ajuda: 'Nos orçamentos de venda do SAX desktop, mostra a margem de lucro de cada produto e a margem total do orçamento, já descontada a margem adicional, calculada sobre o custo (LBC) ou sobre o preço de venda (LBV). Só aparece para quem tem a permissão "Visualizar margem do produto" (017.76). "Não calcular" esconde as margens. (Só no SAX desktop: a tela de vendas do SAX Web não mostra a margem.)' },
+	ATUALIZAR_PRECO_PADRONIZADO: { ...SN, rotulo: 'Atualizar o preço dos padronizados', ajuda: 'Quando o preço de um produto muda numa tabela de preços (cadastro de produtos, reajuste de preços), os padronizados (listas de produtos prontas para a venda) que têm esse produto nessa tabela passam a usar o preço novo e o valor total do padronizado é recalculado; o desconto do item segue o parâmetro "Atualizar desconto do padronizado". Com "Não", os padronizados mantêm o preço gravado. (Só no SAX desktop.)' },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
 	fornecedores: { rotulo: 'Fornecedores', icone: 'fa-truck-loading', sistema: FORNECEDORES_SISTEMA },
 	produtos: { rotulo: 'Produtos', icone: 'fa-box', sistema: PRODUTOS_SISTEMA, empresa: PRODUTOS_EMPRESA },
+	precos: { rotulo: 'Preços e margens', icone: 'fa-percentage', sistema: PRECOS_SISTEMA },
 	contas_pagar: { rotulo: 'Contas a pagar', icone: 'fa-file-invoice-dollar', sistema: PAGAR_SISTEMA, empresa: PAGAR_EMPRESA },
 	vendas: { rotulo: 'Vendas (orçamentos, OS e pedidos)', icone: 'fa-file-signature', sistema: VENDAS_SISTEMA, empresa: VENDAS_EMPRESA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
