@@ -332,32 +332,15 @@ const PERM_PAGAR = { codigo: '115.01', caminho: 'Aba Financeiro &gt; Pagamentos 
 const PERM_FATURAMENTO = { codigo: '033.01', caminho: 'Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos &gt; Marcar Consultar (033.01)' };
 const avisoOutra = (acao, caminho) => `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${caminho}</small>`;
 
-const NOMES_INTEGRACAO = {
-	saxweb: 'SAX Web (site)', xkeychat: 'XKEY Chat', xkeychat_v2: 'XKEY Chat (oficial)', helena: 'Helena (WhatsApp)', conciliadora: 'Conciliadora (cartões)',
-	mercadolivre: 'Mercado Livre', mercadopago: 'Mercado Pago', magento2: 'Magento', vtex: 'VTEX', tray: 'Tray', traycorp: 'Tray Corp', lojaintegrada: 'Loja Integrada',
-	plug4market: 'Plug4Market', anymarket: 'AnyMarket', skyhub: 'SkyHub', intelipost: 'Intelipost', frenet: 'Frenet', loggi: 'Loggi', datafrete: 'DataFrete',
-	pagarme: 'Pagar.me', bbpay: 'BB Pay', rdstation: 'RD Station', onvio: 'Onvio', questor: 'Questor', qive: 'Qive', sieg: 'SIEG', mercos: 'Mercos',
-	assinaturaeletronica: 'Assinatura eletrônica', assinaturaeletronicad4sign: 'D4Sign', zapsignassinaturaeletronica: 'ZapSign',
-};
-const nomeIntegracao = (t) => NOMES_INTEGRACAO[t] || t.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
-
-/** Integrações ativas da empresa: só o nome, nunca dados de acesso. */
+/** Integrações ativadas da empresa (ligadas no desktop ou ativadas na Loja de integrações): só o nome, nunca dados de acesso. */
 async function integracoesAtivas(codigo) {
-	const banco = `${P()}_principal`;
-	const tabelas = await consultar(`SELECT TABLE_NAME tabela, GROUP_CONCAT(COLUMN_NAME) colunas FROM information_schema.COLUMNS
-		WHERE TABLE_SCHEMA = :banco AND TABLE_NAME LIKE 'integracao\\_%' AND COLUMN_NAME IN ('EMPRESA_ID', 'ATIVO', 'ATIVA', 'INTEGRACAO_ATIVA')
-		GROUP BY TABLE_NAME`, { banco });
-	const ativas = [];
-	for (const t of tabelas) {
-		const cols = String(t.colunas).split(',');
-		const ativo = ['ATIVO', 'ATIVA', 'INTEGRACAO_ATIVA'].find((c) => cols.includes(c));
-		if (!cols.includes('EMPRESA_ID') || !ativo) continue;
-		try {
-			const [l] = await consultar(`SELECT COUNT(*) qtd FROM \`${banco}\`.\`${t.tabela}\` WHERE EMPRESA_ID = :codigo AND ${ativo} IN ('S', '1')`, { codigo });
-			if (Number(l.qtd) > 0) ativas.push({ chave: t.tabela.replace(/^integracao_/, ''), nome: nomeIntegracao(t.tabela.replace(/^integracao_/, '')) });
-		} catch (e) { /* tabela de outro formato: ignora */ }
-	}
-	return ativas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+	const catalogo = require('../../utils/integracoes_catalogo');
+	const [ligadas, registradas] = await Promise.all([catalogo.ligadas([Number(codigo)]), catalogo.registradas([Number(codigo)])]);
+	const l = ligadas.get(Number(codigo)) || new Set();
+	const r = registradas.get(Number(codigo)) || new Set();
+	return catalogo.INTEGRACOES.filter((i) => i.web !== 'informativa' && (l.has(i.chave) || r.has(i.chave)))
+		.map((i) => ({ chave: i.chave, nome: i.nome, ligada: l.has(i.chave), tela: i.tela || null }))
+		.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 
 /** GET /empresa/:id/resumo — prévia da listagem. */

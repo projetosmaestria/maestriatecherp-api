@@ -65,7 +65,7 @@ router.get('/:id/logo', verificarjwt, (req, res) => {
 	empresa.logo(req, res);
 });
 
-/* Integração com a Conciliadora (card "Conciliadora (cartões)" do Parâm. da Empresa) */
+/* Integração com a Conciliadora (Parâmetros e Configurações > Integrações > Conciliadora) */
 router.get('/:id/integracao_conciliadora', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Empresas']
 	   #swagger.description = 'Configuração da integração com a Conciliadora (tabela integracao_conciliadora do SAX desktop). Token e senha nunca são devolvidos: vêm só acesso_configurado e acesso_envio_configurado.' */
@@ -73,13 +73,13 @@ router.get('/:id/integracao_conciliadora', verificarjwt, (req, res) => {
 });
 router.put('/:id/integracao_conciliadora', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Empresas']
-	   #swagger.description = `Grava a integração com a Conciliadora (permissão 315.03). Corpo: ativo (S/N), url, token, senha, id_empresa (RefoId, só números), estabelecimento, id_empresa_pix e estabelecimento_pix (juntos), valor_margem (≥ 0).<br>
+	   #swagger.description = `Grava a integração com a Conciliadora (permissão 1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), url, token, senha, id_empresa (RefoId, só números), estabelecimento, id_empresa_pix e estabelecimento_pix (juntos), valor_margem (≥ 0).<br>
 	   Token e senha vazios mantêm os atuais. Responde 422 com a lista dos campos a revisar.` */
 	integracaoConciliadora.salvar(req, res);
 });
 router.post('/:id/integracao_conciliadora/testar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Empresas']
-	   #swagger.description = 'Testa a conexão com a Conciliadora (permissão 315.03), só com consultas: meios de captura e pagamentos dos últimos 7 dias. Campos do corpo (url, token, id_empresa, estabelecimento, id_empresa_pix, estabelecimento_pix) substituem os gravados no teste.' */
+	   #swagger.description = 'Testa a conexão com a Conciliadora (permissão 1014.06 ou, na transição, 315.03), só com consultas: meios de captura e pagamentos dos últimos 7 dias. Campos do corpo (url, token, id_empresa, estabelecimento, id_empresa_pix, estabelecimento_pix) substituem os gravados no teste.' */
 	integracaoConciliadora.testar(req, res);
 });
 router.get('/:id/integracao_conciliadora/prontidao', verificarjwt, (req, res) => {

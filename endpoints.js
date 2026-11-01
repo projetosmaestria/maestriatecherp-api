@@ -86,6 +86,7 @@ module.exports = function (app) {
 
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));
+    app.use('/integracoes', require('./routes/parametro/integracoes'));
     app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
     app.use('/campos', require('./routes/parametro/parametro_web_campos'));
     app.use('/atividade', require('./routes/parametro/atividade'));

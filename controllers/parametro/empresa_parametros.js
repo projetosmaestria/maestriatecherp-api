@@ -18,7 +18,7 @@ async function podeGravar(req, res, empresaId) {
     return true;
 }
 
-// Endereço público da API para montar a URL do webhook do Helena (API_URL_PUBLICA no .env, opcional)
+// Endereço público da API para montar a URL do webhook do XKEYchat (API_URL_PUBLICA no .env, opcional)
 function baseUrl(req) {
     if (bancoEmpresa.config('API_URL_PUBLICA')) return bancoEmpresa.config('API_URL_PUBLICA');
     const protocolo = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
@@ -79,13 +79,13 @@ module.exports.salvar = async function (req, res) {
     }
 };
 
-// POST /empresa_parametros/:empresa_id/whatsapp_chave — nova chave do webhook do Helena
+// POST /empresa_parametros/:empresa_id/whatsapp_chave — nova chave do webhook do XKEYchat
 module.exports.novaChaveWebhook = async function (req, res) {
     try {
         if (!(await podeGravar(req, res, req.params.empresa_id))) return;
         const resultado = await service.novaChaveWebhook(req.params.empresa_id, baseUrl(req));
         await auditoria.registrar(req, {
-            ...LOG, registroId: resultado.empresa_id, acao: 'A', rotulos: { chave_webhook: 'Chave do webhook do Helena' },
+            ...LOG, registroId: resultado.empresa_id, acao: 'A', rotulos: { chave_webhook: 'Chave do webhook do XKEYchat' },
             antes: { chave_webhook: 'anterior' }, depois: { chave_webhook: 'nova chave gerada' }, descricao: `empresa ${resultado.empresa_id}`,
         });
         res.json(resultado);

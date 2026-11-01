@@ -254,7 +254,7 @@ Campos novos:
   "mensagem_whatsapp_faturamento": "texto (o padrão quando vazio)",
   "mensagem_whatsapp_padrao": "texto padrão",
   "marcadores_mensagem": ["{fornecedor}", "{empresa}", "{numero_nf}", "{valor_total}", "{parcelas}", "{chave_pix}"],
-  "whatsapp_webhook_url": "https://<api>/whatsapp/helena/webhook/<chave>",
+  "whatsapp_webhook_url": "https://<api>/whatsapp/xkeychat/webhook/<chave>",
   "helena": { "configurado": true, "ativo": "S", "url": "https://api.wts.chat", "acesso_configurado": true }
 }
 ```
@@ -290,7 +290,7 @@ Cada envio fica em `whatsapp_aprovacao_pagamento` (status `ENVIADO`, `RESPONDIDO
 Marcadores do texto: `{fornecedor}`, `{empresa}`, `{numero_nf}`, `{valor_total}`, `{parcelas}` (uma linha por parcela:
 `1/2 - vence 28/11/2026 - R$ 100,00`), `{chave_pix}` (ou "não cadastrada").
 
-### `POST /whatsapp/helena/webhook/:chave` (público, sem token)
+### `POST /whatsapp/xkeychat/webhook/:chave` (público, sem token; o antigo `/whatsapp/helena/webhook/:chave` continua valendo)
 
 Configurar no Helena (Integrações > Webhooks) a URL exibida em Parâmetros > Empresas, evento `MESSAGE_RECEIVED`.
 Responde **200 na hora** (`{ "recebido": true }`) e processa depois. Chave desconhecida → 404 (sem processar).

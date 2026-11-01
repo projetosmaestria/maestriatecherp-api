@@ -5,9 +5,11 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const conciliadora = require('../../services/financeiro/conciliadora/cliente_http');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const filiais = require('../../utils/filiais_usuario');
 
 /*
- * Parâmetros > Empresas > Parâm. da Empresa > card "Conciliadora (cartões)".
+ * Parâmetros e Configurações > Integrações > Conciliadora (cartões) (antes, card da aba Integrações do Parâm. da Empresa).
+ * Permissões: 1014 (Parâmetros das integrações) ou, na transição, 315. Só empresas liberadas ao usuário.
  *
  *   GET  /empresa/:id/integracao_conciliadora                 configuração (token e senha nunca voltam)
  *   PUT  /empresa/:id/integracao_conciliadora                 grava (token/senha vazios mantêm os atuais)
@@ -20,9 +22,15 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * O envio das vendas à Conciliadora continua no desktop: a integração automática e a senha só são guardadas.
  */
 
-// Parâmetros > Colaboradores > Permissões de Acesso > Aba Venda e Faturamento > Supervisor > 315 - Cadastro/parâmetros de empresas
-const PERMISSAO_ALTERAR = '315.03';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 315 - Cadastro/parâmetros de empresas';
+// Permissões: 1014 - Parâmetros das integrações (.01 Consultar, .03 Alterar, .06 Testar conexão). Na transição vale também
+// a 315 - Cadastro/parâmetros de empresas (.01 para consultar, .03 para alterar e testar).
+const PERMISSOES = {
+    consultar: ['1014.01', '315.01'],
+    alterar: ['1014.03', '315.03'],
+    testar: ['1014.06', '315.03'],
+};
+const CAMINHO_1014 = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 1014 - Parâmetros das integrações';
+const FUNCOES = { consultar: 'Consultar (1014.01)', alterar: 'Alterar (1014.03)', testar: 'Testar conexão (1014.06)' };
 
 const P = () => bancoEmpresa.prefixo();
 const FINANCEIRO = () => `${P()}_financeiro`;
@@ -42,14 +50,26 @@ const TROCAS_LATIN1 = { '—': '-', '–': '-', '‘': "'", '’': "'", '“': '
 const paraLatin1 = (t) => String(t ?? '').replace(/[^\x00-\xff]/gu, (c) => TROCAS_LATIN1[c] ?? '?');
 const texto = (v) => String(v ?? '').trim();
 
-function semPermissao(res, acao) {
+async function temPermissao(req, tipo) {
+    for (const codigo of PERMISSOES[tipo]) {
+        if (await helper.verificarPermissao(codigo, req.userId)) return true;
+    }
+    return false;
+}
+
+function semPermissao(res, acao, tipo = 'alterar') {
     return res.status(403).json({
-        message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar Alterar (${PERMISSAO_ALTERAR})</small>`,
+        message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_1014} &gt; Marcar ${FUNCOES[tipo]}</small>`,
     });
 }
 
-async function empresaExiste(id) {
-    return /^\d+$/.test(String(id)) && !!(await Empresa.findOne({ where: { codigo: Number(id) }, attributes: ['codigo'] }));
+const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Parâmetros > Colaboradores > Liberação de filial).';
+
+// A empresa existe e está liberada ao usuário (Colaboradores > Liberação de filial; supervisor vê todas)
+async function empresaExiste(id, req) {
+    if (!/^\d+$/.test(String(id))) return false;
+    if (req && !(await filiais.liberada(req, Number(id)))) return false;
+    return !!(await Empresa.findOne({ where: { codigo: Number(id) }, attributes: ['codigo'] }));
 }
 
 const dataHora = (v) => {
@@ -113,7 +133,8 @@ function paraLog(t, novoToken = '', novaSenha = '') {
 
 module.exports.obter = async function (req, res) {
     try {
-        if (!await empresaExiste(req.params.id)) return res.status(404).json({ message: `Empresa ${req.params.id} não encontrada.` });
+        if (!await temPermissao(req, 'consultar')) return semPermissao(res, 'consultar a integração com a Conciliadora', 'consultar');
+        if (!await empresaExiste(req.params.id, req)) return res.status(404).json({ message: NAO_LIBERADA });
         res.json(await paraTela(req.params.id));
     } catch (erro) {
         console.error('Erro em integracao_conciliadora.obter:', erro);
@@ -153,17 +174,17 @@ function montarDados(corpo, atual) {
     if (senha.length > 255) problemas.push('Senha aceita no máximo 255 caracteres');
 
     if (dados.ativo === 'S') {
-        if (!token && !(atual && atual.acesso_configurado)) problemas.push('Para ativar, informe o token da Conciliadora');
-        if (!dados.id_empresa) problemas.push('Para ativar, informe o ID da empresa (RefoId)');
+        if (!token && !(atual && atual.acesso_configurado)) problemas.push('Para ligar, informe o token da Conciliadora');
+        if (!dados.id_empresa) problemas.push('Para ligar, informe o ID da empresa (RefoId)');
     }
     return { dados, token, senha, problemas };
 }
 
 module.exports.salvar = async function (req, res) {
-    if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'alterar a integração com a Conciliadora');
+    if (!await temPermissao(req, 'alterar')) return semPermissao(res, 'alterar a integração com a Conciliadora', 'alterar');
     const empresaId = req.params.id;
     try {
-        if (!await empresaExiste(empresaId)) return res.status(404).json({ message: `Empresa ${empresaId} não encontrada.` });
+        if (!await empresaExiste(empresaId, req)) return res.status(404).json({ message: NAO_LIBERADA });
         const antes = await paraTela(empresaId);
         const { dados, token, senha, problemas } = montarDados(req.body, antes.configurado ? antes : null);
         if (problemas.length) return res.status(422).json({ message: `Revise os campos: ${problemas.join('; ')}.`, campos: problemas });
@@ -198,6 +219,11 @@ module.exports.salvar = async function (req, res) {
             antes: linha ? paraLog(antes) : null,
             depois: paraLog(depois, token ? (antes.acesso_configurado ? 'alterado' : 'configurado') : '', senha ? (antes.acesso_envio_configurado ? 'alterada' : 'configurada') : ''),
         });
+        // Ligada na configuração conta como ativada na Loja de integrações (fica no menu Integrações mesmo se desligada depois)
+        if (dados.ativo === 'S') {
+            await require('./integracoes').registrarAtivacao(req, Number(empresaId), 'conciliadora')
+                .catch((e) => console.error('Conciliadora: falha ao registrar a ativação na loja:', e.message));
+        }
         res.json({ message: 'Integração com a Conciliadora salva.', data: depois });
     } catch (erro) {
         console.error('Erro em integracao_conciliadora.salvar:', erro);
@@ -212,10 +238,10 @@ const isoData = (d) => {
 
 /** Testa com o que está na tela (campos não informados usam o que está gravado). Só consulta. */
 module.exports.testar = async function (req, res) {
-    if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'testar a integração com a Conciliadora');
+    if (!await temPermissao(req, 'testar')) return semPermissao(res, 'testar a integração com a Conciliadora', 'testar');
     const empresaId = req.params.id;
     try {
-        if (!await empresaExiste(empresaId)) return res.status(404).json({ message: `Empresa ${empresaId} não encontrada.` });
+        if (!await empresaExiste(empresaId, req)) return res.status(404).json({ message: NAO_LIBERADA });
         const gravada = (await conciliadora.configuracao(empresaId)) || {};
         const b = req.body || {};
         const conf = {
@@ -270,9 +296,10 @@ const VALIDADE_LISTAS_MS = 10 * 60 * 1000;
 async function listaDaConciliadora(req, res, tipo) {
     const empresaId = String(req.params.id);
     try {
+        if (!await empresaExiste(empresaId, req)) return res.status(404).json({ message: NAO_LIBERADA });
         const conf = await conciliadora.configuracao(empresaId);
         if (!conf || !conf.token) {
-            return res.status(409).json({ message: 'A integração com a Conciliadora desta empresa ainda não tem token. Configure em Parâmetros > Empresas > Parâm. da Empresa.' });
+            return res.status(409).json({ message: 'A integração com a Conciliadora desta empresa ainda não tem token. Configure em Parâmetros e Configurações > Integrações > Conciliadora (cartões).' });
         }
         const cache = cacheListas().get(empresaId) || {};
         if (!cache[tipo] || cache[tipo].validade < Date.now()) {
@@ -302,10 +329,10 @@ module.exports.meiosCaptura = (req, res) => listaDaConciliadora(req, res, 'meios
 module.exports.prontidao = async function (req, res) {
     const empresaId = req.params.id;
     try {
-        if (!await empresaExiste(empresaId)) return res.status(404).json({ message: `Empresa ${empresaId} não encontrada.` });
+        if (!await empresaExiste(empresaId, req)) return res.status(404).json({ message: NAO_LIBERADA });
         const conf = await paraTela(empresaId);
         const pendencias = [];
-        if (!conf.configurado || conf.ativo !== 'S') pendencias.push({ tipo: 'integracao', texto: 'A integração está inativa.' });
+        if (!conf.configurado || conf.ativo !== 'S') pendencias.push({ tipo: 'integracao', texto: 'A integração está desligada.' });
         if (!conf.acesso_configurado) pendencias.push({ tipo: 'integracao', texto: 'Falta o token da Conciliadora.' });
         if (!conf.id_empresa) pendencias.push({ tipo: 'integracao', texto: 'Falta o ID da empresa (RefoId).' });
 

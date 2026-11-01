@@ -4,10 +4,13 @@ const db_principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
- * Helena / FlwChat (https://flwchat.readme.io/) — envio de texto pelo WhatsApp e consulta de mensagens.
+ * XKEYchat (WhatsApp oficial da Xkey; plataforma FlwChat, https://flwchat.readme.io/) — envio de texto e consulta de mensagens.
+ * Para o usuário o nome é sempre "XKEYchat" (mensagens, telas e logs); o nome técnico interno continua "helena".
  *
- * Configuração por empresa na tabela do SAX desktop ${DB_PREFIX}_principal.integracao_xkeychat_v2
- * (EMPRESA_ID, ATIVO, URL, TOKEN). URL padrão https://api.wts.chat.
+ * Configuração por empresa na tabela do SAX desktop ${DB_PREFIX}_principal.integracao_helena (EMPRESA_ID, ATIVO, URL,
+ * TOKEN, CANAL, NOME_CONTATO), a do menu Integrações > XKEY Chat > Xkey Chat Oficial do desktop
+ * (newsax .../helena/uParametroHelena.pas). Até 01/11/2026 a API lia por engano integracao_xkeychat_v2 (o XKEYchat V2).
+ * URL padrão https://api.wts.chat.
  *
  *   await helena.enviarTexto({ empresaId, telefone: '5543999990000', texto, senderId })  // { id, sessionId, status }
  *   await helena.obterMensagem(empresaId, id)                                            // PublicMessageDTO
@@ -26,8 +29,8 @@ class ErroHelena extends Error {
 /** Configuração da empresa (ou null). O token nunca sai desta camada para as telas. */
 async function configuracao(empresaId) {
     const [linha] = await db_principal.query(`
-        SELECT ID, EMPRESA_ID, ATIVO, CONVERT(URL USING utf8) AS URL, CONVERT(TOKEN USING utf8) AS TOKEN
-          FROM ${bancoEmpresa.prefixo()}_principal.integracao_xkeychat_v2
+        SELECT ID, EMPRESA_ID, ATIVO, CONVERT(URL USING utf8) AS URL, CONVERT(TOKEN USING utf8) AS TOKEN, CONVERT(CANAL USING utf8) AS CANAL
+          FROM ${bancoEmpresa.prefixo()}_principal.integracao_helena
          WHERE EMPRESA_ID = :empresaId
          ORDER BY (ATIVO = 'S') DESC, ID DESC
          LIMIT 1
@@ -35,7 +38,9 @@ async function configuracao(empresaId) {
     if (!linha) return null;
     const url = String(linha.URL || '').trim().replace(/\/+$/, '') || URL_PADRAO;
     const token = String(linha.TOKEN || '').trim();
-    return { ativo: linha.ATIVO === 'S', url, token, tokenConfigurado: token !== '' };
+    // Canal (telefone remetente) escolhido no desktop; '<NENHUM>' = canal padrão da conta
+    const canal = String(linha.CANAL || '').trim();
+    return { ativo: linha.ATIVO === 'S', url, token, tokenConfigurado: token !== '', canal: canal === '<NENHUM>' ? '' : canal };
 }
 
 /** Situação da integração para a tela de parâmetros (sem o token). */
@@ -47,9 +52,9 @@ async function situacao(empresaId) {
 
 async function confAtiva(empresaId) {
     const conf = await configuracao(empresaId);
-    if (!conf) throw new ErroHelena('Integração Helena não cadastrada para a empresa.');
-    if (!conf.ativo) throw new ErroHelena('Integração Helena inativa para a empresa.');
-    if (!conf.tokenConfigurado) throw new ErroHelena('Integração Helena sem token.');
+    if (!conf) throw new ErroHelena('Integração XKEYchat não cadastrada para a empresa.');
+    if (!conf.ativo) throw new ErroHelena('Integração XKEYchat inativa para a empresa.');
+    if (!conf.tokenConfigurado) throw new ErroHelena('Integração XKEYchat sem token.');
     return conf;
 }
 
@@ -65,7 +70,7 @@ async function chamar(conf, metodo, caminho, corpo) {
             signal: controle.signal,
         });
     } catch (erro) {
-        throw new ErroHelena(`Helena indisponível: ${erro.name === 'AbortError' ? 'tempo esgotado' : (erro.code || erro.message)}`);
+        throw new ErroHelena(`XKEYchat indisponível: ${erro.name === 'AbortError' ? 'tempo esgotado' : (erro.code || erro.message)}`);
     } finally {
         clearTimeout(tempo);
     }
@@ -74,7 +79,7 @@ async function chamar(conf, metodo, caminho, corpo) {
     try { dados = texto ? JSON.parse(texto) : null; } catch (e) { dados = { texto }; }
     if (!resposta.ok) {
         const detalhe = (dados && (dados.text || dados.message || dados.title || dados.texto)) || '';
-        throw new ErroHelena(`Helena respondeu ${resposta.status}${detalhe ? `: ${String(detalhe).slice(0, 300)}` : ''}`, resposta.status);
+        throw new ErroHelena(`XKEYchat respondeu ${resposta.status}${detalhe ? `: ${String(detalhe).slice(0, 300)}` : ''}`, resposta.status);
     }
     return dados || {};
 }
@@ -90,7 +95,7 @@ async function enviarTexto({ empresaId, telefone, texto, senderId, sessionId }) 
     return { id: dados.id || null, sessionId: dados.sessionId || null, status: dados.status || null, failedReason: dados.failedReason || null };
 }
 
-/** GET {URL}/chat/v1/message/{id} — mensagem como está no Helena (id, sessionId, direction, text...). */
+/** GET {URL}/chat/v1/message/{id} — mensagem como está no XKEYchat (id, sessionId, direction, text...). */
 async function obterMensagem(empresaId, id) {
     const conf = await confAtiva(empresaId);
     return chamar(conf, 'GET', `/chat/v1/message/${encodeURIComponent(id)}`);

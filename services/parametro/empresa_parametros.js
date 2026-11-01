@@ -31,7 +31,7 @@ async function dadosWhatsapp(idEmpresa, params, baseUrl) {
         mensagem_whatsapp_faturamento: mensagem,
         mensagem_whatsapp_padrao: WhatsappAprovacao.MENSAGEM_PADRAO,
         marcadores_mensagem: WhatsappAprovacao.MARCADORES,
-        whatsapp_webhook_url: `${String(baseUrl || '').replace(/\/+$/, '')}/whatsapp/helena/webhook/${chave}`,
+        whatsapp_webhook_url: `${String(baseUrl || '').replace(/\/+$/, '')}/whatsapp/xkeychat/webhook/${chave}`,
         helena: await helena.situacao(idEmpresa),
     };
 }
@@ -209,7 +209,7 @@ module.exports.salvar = async function (dados, baseUrl) {
 };
 
 
-/** Gera uma nova chave do webhook do Helena (a anterior deixa de funcionar). */
+/** Gera uma nova chave do webhook do XKEYchat (a anterior deixa de funcionar). */
 module.exports.novaChaveWebhook = async function (empresaId, baseUrl) {
     const idEmpresa = parseInt(helper.verificarDecodificarPk(empresaId), 10);
     if (isNaN(idEmpresa) || idEmpresa <= 0) {
