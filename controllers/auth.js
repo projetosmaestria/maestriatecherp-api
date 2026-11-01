@@ -12,6 +12,7 @@ const Empresa = require('../models/parametro/empresa');
 const bancoEmpresa = require('../utils/banco_empresa');
 const empresas = require('../services/geral/empresa_cnpj');
 const contexto = require('../utils/contexto_requisicao');
+const acessoColaborador = require('../services/vendas/colaborador_acesso');
 
 // Nome da empresa do CNPJ no próprio banco (filial com o mesmo CNPJ ou, sem ela, a primeira)
 async function nomeDaEmpresa(cnpj) {
@@ -78,14 +79,15 @@ async function entrar(req, res) {
             }
         }
     }else{
-        usuario = await Colaborador.findOne({
-            where: {
-                apelido: req.body.usuario, 
-                senha: createHash('sha256').update(req.body.senha).digest('hex'),
-                acesso: 'S',
-                ativo: 'S'
-            }
-        });
+        // Regras de acesso do desktop (u_login.pas / uUsuarioUtils.pas): senha em SHA-256 ou no MD5 antigo,
+        // bloqueio do cadastro, bloqueio por senhas erradas e senha vencida (troca obrigatória antes de entrar)
+        const verificacao = await acessoColaborador.verificarLogin(req.body.usuario, req.body.senha);
+        if (!verificacao.ok) {
+            const corpo = { auth: false, mensagem: verificacao.mensagem, message: verificacao.mensagem };
+            if (verificacao.troca_senha) Object.assign(corpo, { troca_obrigatoria: true, motivo: verificacao.motivo, regra_forte: verificacao.regra_forte, usuario: verificacao.apelido });
+            return res.json(corpo);
+        }
+        usuario = await Colaborador.findOne({ where: { codigo: verificacao.codigo } });
     }
 
     if (usuario) {
@@ -117,7 +119,25 @@ async function entrar(req, res) {
         return res.json({ auth: true, token: token, usuario: dadosUsuario, empresa: empresa ? { cnpj: empresa.cnpj, prefixo: empresa.prefixo } : null });
     }
 
-    return res.json({ auth: false, mensagem: 'Login inválido!' });
+    return res.json({ auth: false, mensagem: 'Login inválido!', message: 'Login inválido!' });
+}
+
+/*
+ * POST /auth/trocar_senha { usuario, senha_atual, senha_nova } — sem login: troca obrigatória da senha vencida ou
+ * em branco (primeiro acesso), pedida pelo POST /auth com troca_senha = true. Confere a senha atual com as mesmas
+ * regras do login (tentativas erradas contam), aplica "Exigir senhas fortes" e grava SHA-256 com a data da troca.
+ */
+module.exports.trocarSenha = async function(req, res) {
+    try {
+        if (bancoEmpresa.multiEmpresa() && !req.empresa) {
+            return res.status(400).json({ success: false, message: 'Informe o CNPJ da empresa.' });
+        }
+        const resultado = await acessoColaborador.trocarSenhaVencida(req, req.body || {});
+        return res.status(resultado.status || 200).json({ success: !!resultado.ok, message: resultado.mensagem, mensagem: resultado.mensagem, campo: resultado.campo });
+    } catch (erro) {
+        console.error('[Login] Erro ao trocar a senha:', erro.message || erro);
+        return res.status(503).json({ success: false, message: 'Não foi possível trocar a senha agora. Tente novamente ou entre em contato com o suporte.' });
+    }
 }
 
 module.exports.validaSenha = senha => {
@@ -203,53 +223,13 @@ module.exports.itens = async (req, res) => {
 }
 
 module.exports.altSenha = async (req, res) => {
-    let senha = req.body.senha;
-    if(this.validaSenha(senha)){
-        const usuario = await Colaborador.findOne({
-            where: {
-                codigo: req.userId, 
-                senha: createHash('sha256').update(req.body.senha_antiga).digest('hex')
-            }
-        });
-        
-        if (!usuario) {
-            res.send({
-                success: false,
-                field: 'a',
-                message: `A senha antiga não confere`
-            });
-        }else{
-            usuario.senha = createHash('sha256').update(senha).digest('hex');
-        
-            await usuario.update(usuario.dataValues)
-                .then(num => {
-                    if (num) {
-                        res.send({
-                            success: true,
-                            message: `Senha alterada com sucesso.`,
-                        });
-                    } else {
-                        res.send({
-                            success: false,
-                            message: `Erro ao alterar a senha!`
-                        });
-                    }
-                })
-                .catch(err => {
-                    console.log(err)
-                    res.send({
-                        success: false,
-                        field: 'a',
-                        message: "Erro na atualização do usuário "
-                    });
-                });
-        }
-    }else{
-        res.send({ 
-            success: false, 
-            field: 'n',
-            message: 'A senha deve ter no mínimo 8 caracteres, Uma letra maiúscula, uma letra minúscula, um número e um caractere especial.' 
-        });
+    // Troca da própria senha (usuário logado): confere a senha atual (SHA-256 ou MD5 antigo do desktop), aplica
+    // "Exigir senhas fortes" e grava SHA-256 com a data da troca, como o ALTERARSENHA.pas do desktop
+    try {
+        const resultado = await acessoColaborador.trocarPropriaSenha(req, req.body || {});
+        return res.send({ success: !!resultado.ok, field: resultado.campo === 'senha_atual' ? 'a' : (resultado.campo ? 'n' : undefined), message: resultado.mensagem });
+    } catch (erro) {
+        console.error('[Senha] Erro ao alterar a senha:', erro.message || erro);
+        return res.send({ success: false, field: 'a', message: 'Erro na atualização do usuário.' });
     }
-    
 }

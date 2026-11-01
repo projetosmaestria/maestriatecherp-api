@@ -32,6 +32,8 @@ const ETAPAS = [
   ['Cartões: 14 meses de vendas no cartão (CRM e BI > Financeiro > Cartões)', require('./dados/cartoes_analise')],
   ['Serviços: 14 meses de notas de serviço com contratos mensais (CRM e BI > Vendas > Serviços)', require('./dados/servicos_analise')],
   ['PPCP: produtos fabricados, cadastros da produção, roteiros e ordens de produção', require('./dados/ppcp')],
+  ['Colaboradores: cadastro completo, RH, bloqueado, primeiro acesso, senha MD5 e liberação de filial', require('./dados/colaboradores_cadastro')],
+  ['Empresas (filiais) para Parâmetros > Empresas: certificado vencendo, inativa e sem uso', require('./dados/empresas')],
 ];
 
 (async () => {

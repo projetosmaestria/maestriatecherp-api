@@ -14,12 +14,20 @@ const executar = (sql, replacements) => publico.query(sql, { replacements });
 
 // Telas com colunas configuráveis: catálogo de colunas e quem pode ver cada uma
 const TELAS = {
+	colaboradores: () => {
+		const f = require('../vendas/colaborador_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	clientes: () => {
 		const f = require('./cliente_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	fornecedores: () => {
 		const f = require('../compra/fornecedor_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	empresas: () => {
+		const f = require('../parametro/empresa_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	veiculos: () => {

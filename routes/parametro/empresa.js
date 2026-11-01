@@ -4,12 +4,61 @@ var verificarjwt = require("../../middlewares/verificarjwt");
 var empresa = require("../../controllers/parametro/empresa");
 var integracaoConciliadora = require("../../controllers/parametro/integracao_conciliadora");
 
-/* GET empresas */
+/* GET empresas (formato antigo: selects de empresa das telas, PDFs e aplicativo — não muda) */
 router.get('/', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Empresas liberadas ao usuário (Liberação de filial; supervisor e acesso restrito veem todas) e ao token da API. Senhas nunca são devolvidas.' */
 	empresa.index(req, res);
 });
 
-/* GET logo da empresa (gravada pelo SAX desktop) */
+/* Tela Parâmetros > Empresas */
+router.get('/lista', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Listagem da tela (315.01): texto, situacao (A/I), estado, cidade, regime (S/SE/N), avancado (JSON), colunas=a,b, somente_total=1, ordem, offset, limit.' */
+	empresa.lista(req, res);
+});
+router.get('/filtros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Catálogo do filtro avançado da listagem de empresas (sem segredos).' */
+	empresa.filtros(req, res);
+});
+router.get('/:id/cadastro', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Dados do formulário (315.01). Senhas só como *_configurado; logos só como *_configurada.' */
+	empresa.cadastro(req, res);
+});
+router.get('/:id/resumo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Prévia da listagem: identificação, certificado, faturamento do mês (033.01), receber (102.01), pagar (115.01), usuários, séries, transações e integrações ativas (só nomes).' */
+	empresa.resumo(req, res);
+});
+router.get('/:id/integracoes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas'] */
+	empresa.integracoes(req, res);
+});
+router.get('/:id/usuarios', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas'] */
+	empresa.usuarios(req, res);
+});
+router.get('/:id/series_transacoes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas'] */
+	empresa.seriesTransacoes(req, res);
+});
+router.get('/:id/aliquota_simples', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas'] */
+	empresa.aliquotasSimples(req, res);
+});
+router.post('/:id/aliquota_simples', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Inclui a alíquota do Simples do mês atual ou do anterior (mes: "anterior"), permissão 315.03.' */
+	empresa.incluirAliquotaSimples(req, res);
+});
+router.delete('/:id/aliquota_simples/:aliquota', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas'] */
+	empresa.excluirAliquotaSimples(req, res);
+});
+
+/* GET logo da empresa (gravada pelo SAX desktop); ?tipo=logomarca|logonfe para uma delas */
 router.get('/:id/logo', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Empresas']
 	   #swagger.description = 'Retorna a logo da empresa em base64 (campo LOGOMARCA; na falta dela, LOGONFE). Responde 204 quando a empresa não tem logo.' */
@@ -54,17 +103,17 @@ router.get('/:id', verificarjwt, (req, res) => {
 	empresa.read(req, res);
 });
 
-/* PUT empresa */
+/* PUT empresa: 315.03, lista branca de campos; CNPJ não muda (suporte) e situação só supervisor */
 router.put('/:id', verificarjwt, (req, res) => {
 	empresa.update(req, res);
 });
 
-/* POST empresa */
+/* POST empresa: bloqueado no SAX Web (criação pelo suporte / SAX desktop) */
 router.post('/', verificarjwt, (req, res) => {
 	empresa.create(req, res);
 });
 
-/* DELETE empresa */
+/* DELETE empresa: 315.04; em uso (inclusive integrações) → 409 e nenhuma é excluída */
 router.delete('/:id', verificarjwt, async (req, res) => {
 	empresa.delete(req, res);
 });

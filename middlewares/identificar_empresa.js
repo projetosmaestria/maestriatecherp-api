@@ -18,7 +18,7 @@ const empresas = require('../services/geral/empresa_cnpj');
  */
 
 const PREFIXO_URL = /^\/cnpj\/([A-Za-z0-9]{14})(?=[/?]|$)/;
-const ROTAS_LOGIN = ['/auth', '/auth/', '/auth/empresa'];
+const ROTAS_LOGIN = ['/auth', '/auth/', '/auth/empresa', '/auth/trocar_senha'];
 
 module.exports = async function (req, res, next) {
     let cnpjInformado = null;

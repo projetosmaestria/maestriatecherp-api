@@ -4,6 +4,7 @@ const PlanoFinanceiro = require("../../models/financeiro/plano_financeiro");
 const Serie = require("../../models/geral/series");
 const Cliente = require("../../models/geral/cliente");
 const helper = require("../../utils/helper.util");
+const filiais = require("../../utils/filiais_usuario");
 const Filial = require("../../models/parametro/empresa");
 const Vendedor = require("../../models/vendas/colaborador.js");
 const Conta = require("../../models/financeiro/contas_movimento.js");
@@ -181,16 +182,15 @@ module.exports.index = async function (req, res) {
         }
         
         // OUTROS FILTROS EXISTENTES
+        // Empresas liberadas ao usuário (Colaboradores > Liberação de filial); supervisor e acesso restrito veem todas.
+        // A empresa pedida no filtro também precisa estar liberada.
         if (req.query.filial && req.query.filial !== "") {
+            if (!(await filiais.liberada(req, req.query.filial))) {
+                return res.status(403).json({ message: "Esta empresa não está liberada para você (Parâmetros &gt; Colaboradores &gt; Liberação de filial)." });
+            }
             where.filial = req.query.filial;
-        } else if (req.supervisor === 'N') {
-            const UsuarioFilial = require("../../models/vendas/usuario_filial");
-            const filiaisPermitidas = await UsuarioFilial.findAll({
-                where: { id_usuario: req.userId },
-                attributes: ['id_filial']
-            });
-            const idsFiliais = filiaisPermitidas.map(f => f.id_filial);
-            where.filial = { [Op.in]: idsFiliais.length > 0 ? idsFiliais : [-1] };
+        } else {
+            Object.assign(where, await filiais.where(req, 'filial'));
         }
         if (req.query.projeto && req.query.projeto !== "") {
             where.id_projeto = req.query.projeto;
@@ -390,7 +390,8 @@ module.exports.read = async function (req, res) {
       where: { codigo: helper.verificarDecodificarPk(req.params.id) },
     });
 
-    if (!contas_receber) {
+    // Título de empresa não liberada ao usuário responde como não encontrado
+    if (!contas_receber || !(await filiais.liberada(req, contas_receber.filial))) {
       return res
         .status(404)
         .json({ message: "Contas a Receber não encontrado." });
@@ -534,7 +535,7 @@ module.exports.update = async function (req, res) {
   const foundItem = await ContasReceber.findOne({
     where: { codigo: helper.verificarDecodificarPk(id) },
   });
-  if (!foundItem) {
+  if (!foundItem || !(await filiais.liberada(req, foundItem.filial))) {
     return res.send({
       message: `Contas Receber ${id} não encontrado.`,
     });
@@ -600,7 +601,7 @@ module.exports.delete = async function (req, res) {
     return res.status(403).json({ message: "Acesso negado aos recebimentos." });
   }
 
-  const where = { codigo: { [Op.in]: list_ids } };
+  const where = { codigo: { [Op.in]: list_ids }, ...(await filiais.where(req, 'filial')) };
   if (acesso.restritoAoProprio) {
     where.vendedor = req.userId;
   }

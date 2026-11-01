@@ -114,10 +114,35 @@ module.exports.list = async function(params) {
 		if (typeof params.departamento_id !== 'undefined' && params.departamento_id != '') {
 			where.push({ departamento_id: params.departamento_id });
 		}
+
+		// Filtros da tela Parâmetros > Colaboradores (S/N)
+		for (const campo of ['bloqueado', 'acesso', 'supervisor', 'comissionado']) {
+			const valor = String(params[campo] || '').toUpperCase();
+			if (valor === 'S') where.push({ [campo]: 'S' });
+			else if (valor === 'N') where.push(Sequelize.where(Sequelize.literal(`COALESCE(\`cad_vend\`.\`${campo.toUpperCase()}\`, 'N')`), { [Op.ne]: 'S' }));
+		}
+		if (params.grupo_usuario_id !== undefined && params.grupo_usuario_id !== '') {
+			where.push({ grupo_usuario_id: Number(params.grupo_usuario_id) || null });
+		}
 	}
-	
+
+	// Filtro avançado já compilado pelo controller (catálogo de controllers/vendas/colaborador_filtros.js)
+	if (params.avancado_sql) where.push(Sequelize.where(Sequelize.literal(`(${params.avancado_sql})`), 1));
+
+	// Ordem: atributos do model ou uma das colunas extras escolhidas na grid (col_<chave>); o resto cai no código
+	const ordemPedida = params.ordem;
 	const condicaoLista = helper.criaCondicaoLista(params, where);
+	const extras = params.colunas_extra || [];
+	if (ordemPedida !== undefined) {
+		const [[campo, direcao]] = condicaoLista.order;
+		const dir = String(direcao).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+		if (extras.some(([, alias]) => alias === `col_${campo}`)) condicaoLista.order = [[Sequelize.literal(`\`col_${campo}\``), dir]];
+		else if (Colaborador.rawAttributes[campo]) condicaoLista.order = [[campo, dir], ['codigo', 'ASC']];
+		else condicaoLista.order = [['codigo', dir]];
+	}
 	let total = await Colaborador.count({ where: condicaoLista.where });
+	if (params.somente_total) return { total, data: [] };
+	if (extras.length) condicaoLista.attributes = { include: extras.map(([sql, alias]) => [Sequelize.literal(sql), alias]) };
 	let colaboradores = await Colaborador.findAll(condicaoLista);
 	
 	return {total, data: colaboradores}
@@ -139,6 +164,7 @@ module.exports.details = async function(params) {
 		colaborador.setores = []
         for(let i = 0; i < setVend.length; i++){
             let setor = await Setor.findOne({ where: {codigo: setVend[i].dataValues.setor, ativo: 'S'}})
+			if (!setor) continue
 			setor = setor.dataValues
 			setor.padrao = setVend[i].dataValues.padrao
 			colaborador.setores.push(setor)
@@ -146,12 +172,12 @@ module.exports.details = async function(params) {
 
 		if (colaborador.tipo_pedido != 0 && colaborador.tipo_pedido != null) {
 			let tipo_pedido = await TipoPedido.findOne({ where: { codigo: colaborador.tipo_pedido } })
-			colaborador.tipo_pedido_model = tipo_pedido.dataValues;
+			if (tipo_pedido) colaborador.tipo_pedido_model = tipo_pedido.dataValues;
 		}
 
 		if (colaborador.centro_custo != 0) {
 			let centro_custo = await CentroCusto.findOne({ where: { codigo: colaborador.centro_custo } })
-			colaborador.centro_custo_model = centro_custo.dataValues;
+			if (centro_custo) colaborador.centro_custo_model = centro_custo.dataValues;
 		}
 	}
 	

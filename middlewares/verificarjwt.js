@@ -52,6 +52,12 @@ module.exports = async function (req, res, next) {
         }
 
         const colaborador = await Colaborador.findOne({ where: { codigo: userId }});
+
+        // Colaborador inativado, sem acesso ao sistema ou bloqueado depois do login: a sessão deixa de valer
+        // (o "Acesso restrito" usa o colaborador 1 só como referência e não passa por esta regra)
+        if (decoded.restrito !== true && colaborador && (colaborador.get('ativo') !== 'S' || colaborador.get('acesso') !== 'S' || String(colaborador.get('bloqueado') || 'N').toUpperCase() === 'S')) {
+            return res.status(401).json({ auth: false, codigo: 'sessao_expirada', message: 'O seu acesso foi bloqueado ou desativado. Procure um supervisor.' });
+        }
 	    //const permissoes = await Permissoes.findAll({where: {colaborador: helper.verificarDecodificarPk(colaborador.codigo)}})
 
         let url = req.originalUrl.split('/')

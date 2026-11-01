@@ -2,11 +2,34 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var colaborador = require("../../controllers/vendas/colaborador");
+const acoes = require('../../controllers/vendas/colaborador_acoes');
 
-/* GET colaboradores */
+/* GET colaboradores (aberto: busca de outras telas e do aplicativo) */
 router.get('/', verificarjwt, (req, res) => {
 	colaborador.index(req, res);
 });
+
+/* GET catálogo do filtro avançado (antes de /:id) */
+router.get('/filtros', verificarjwt, (req, res) => colaborador.filtros(req, res));
+
+/* PUT perfil: o próprio usuário altera a foto e os dados pessoais (Meu perfil) */
+router.put('/perfil', verificarjwt, (req, res) => colaborador.perfil(req, res));
+
+/* Prévia e "Mais ações" da listagem (controllers/vendas/colaborador_acoes.js) */
+router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
+router.post('/:id/senha', verificarjwt, (req, res) => acoes.senha(req, res));
+router.post('/:id/bloquear', verificarjwt, (req, res) => acoes.bloquear(req, res));
+router.post('/:id/desbloquear_senha', verificarjwt, (req, res) => acoes.desbloquearSenha(req, res));
+for (const lista of ['filiais', 'setores', 'contas', 'tabelas', 'aprovacao']) {
+	router.get(`/:id/${lista}`, verificarjwt, (req, res) => acoes.lerLista(lista)(req, res));
+	router.put(`/:id/${lista}`, verificarjwt, (req, res) => acoes.gravarLista(lista)(req, res));
+}
+router.get('/:id/transacoes', verificarjwt, (req, res) => acoes.transacoes(req, res));
+router.put('/:id/transacoes', verificarjwt, (req, res) => acoes.gravarTransacoes(req, res));
+router.get('/:id/fornecedores', verificarjwt, (req, res) => acoes.fornecedores(req, res));
+router.put('/:id/fornecedores', verificarjwt, (req, res) => acoes.gravarFornecedores(req, res));
+router.get('/:id/conta_corrente', verificarjwt, (req, res) => acoes.contaCorrente(req, res));
+router.post('/:id/copiar_fornecedor', verificarjwt, (req, res) => acoes.copiarFornecedor(req, res));
 
 /* GET colaborador */
 router.get('/:id', verificarjwt, (req, res) => {
