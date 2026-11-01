@@ -6,8 +6,8 @@ const TabelaPrecoProduto = require('../../models/compra/tabela_precos_produtos')
 const helper = require('../../utils/helper.util');
 
 function AtualizaCliente(clientes, codigo){
-    clientes.forEach(async c=>{
-        const tabClie = await TabelaPrecoCliente.findOne({where: {cliente: c.cofigo}})
+    (clientes || []).forEach(async c=>{
+        const tabClie = await TabelaPrecoCliente.findOne({where: {cliente: c.cliente, tabela: codigo}})
         if(tabClie != null){
             tabClie.update(c)
         }else{
@@ -18,8 +18,8 @@ function AtualizaCliente(clientes, codigo){
 }
 
 function AtualizaProduto(produtos, codigo){
-    produtos.forEach(async p=>{
-        const tabProd = await TabelaPrecoProduto.findOne({where: {codigo: p.cofigo}})
+    (produtos || []).forEach(async p=>{
+        const tabProd = await TabelaPrecoProduto.findOne({where: {codigo: p.codigo || 0}})
         if(tabProd != null){
             tabProd.update(p)
         }else{
@@ -127,7 +127,8 @@ module.exports.details = async function(params) {
 }
 
 module.exports.produto = async (param)=>{
-    const tabelas = await this.list({})
+    // list() devolve { count, data }: percorre as tabelas (todas, sem paginar)
+    const tabelas = (await module.exports.list({ limit: -1 })).data
 
     let lista = []
     

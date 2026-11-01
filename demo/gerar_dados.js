@@ -38,6 +38,8 @@ const ETAPAS = [
   ['Empresas (filiais) para Parâmetros > Empresas: certificado vencendo, inativa e sem uso', require('./dados/empresas')],
   ['Atividades e profissões: usadas por clientes e fornecedor, CNAE da empresa, inativa e sem uso', require('./dados/atividades')],
   ['Aniversariantes: nascimento/fundação de clientes, contatos e sócios (hoje, semana, virada do ano, sem data)', require('./dados/aniversariantes')],
+  ['Níveis de margem e margens adicionais: LBV por tabela, produtos com nível, margem ligada a produto e inativas', require('./dados/margens_niveis')],
+  ['Tabelas de preços: base com reajuste, inativas, níveis, preços, promoções, colaboradora liberada e pedidos', require('./dados/tabelas_precos')],
 ];
 
 (async () => {

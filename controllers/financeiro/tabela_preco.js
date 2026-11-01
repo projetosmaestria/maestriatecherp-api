@@ -1,5 +1,18 @@
 const TabelaPrecoService = require('../../services/financeiro/tabela_preco');
 const helper = require('../../utils/helper.util');
+const cadastro = require('../compra/tabela_preco_cadastro');
+
+/*
+ * /tabela_precos e /tab_precos: consulta usada pelas vendas e pela nota de entrada (GET sem alteração). A gravação
+ * (POST/PUT, sem uso nas telas) confere as permissões do cadastro (024) e a exclusão segue a regra do cadastro de
+ * Tabelas de preços (controllers/compra/tabela_preco_cadastro.js: tudo ou nada, 409 se estiver em uso). O cadastro
+ * do SAX Web usa /tabela_preco_cadastro.
+ */
+async function permitido(req, res, chave, acao) {
+	if (await helper.verificarPermissao(cadastro.PERMISSOES[chave][0], req.userId)) return true;
+	res.status(403).json({ message: cadastro.mensagemPermissao(acao, cadastro.PERMISSOES[chave]) });
+	return false;
+}
 
 module.exports.index = async function(req, res) {
 	// try{
@@ -55,6 +68,7 @@ module.exports.read = async function(req, res) {
 }
 
 module.exports.create = async function(req, res) {
+	if (!await permitido(req, res, 'novo', 'cadastrar tabelas de preços')) return;
 	try{
 		const tabela = await TabelaPrecoService.create(req.body);
 		tabela.codigo = helper.verificarCodificarPk(tabela.codigo)
@@ -66,6 +80,7 @@ module.exports.create = async function(req, res) {
 }
 
 module.exports.update = async function(req, res) {
+	if (!await permitido(req, res, 'alterar', 'alterar tabelas de preços')) return;
 	try{
 		const pReq = req.body;
 		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
@@ -95,18 +110,5 @@ module.exports.update = async function(req, res) {
 	}
 }
 
-module.exports.delete = async function(req, res) {
-	const id = req.params.id;
-	var list_ids = [];
-
-	id.split(',').forEach(function (value) {
-		list_ids.push(helper.verificarDecodificarPk(value));
-	});
-
-	try{
-		const tabela = await TabelaPrecoService.delete(list_ids);
-		res.json(tabela);
-	}catch(erro){
-		res.status(500).send(erro)
-	}
-}
+// Exclusão pela regra do cadastro (024.04, tudo ou nada, 409 se estiver em uso, vínculos e auditoria)
+module.exports.delete = (req, res) => cadastro.delete(req, res);
