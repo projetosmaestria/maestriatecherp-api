@@ -37,6 +37,15 @@ const SUBREGIOES = [
   ['Construtoras da região metropolitana', 'Obras e construtoras', [4115200, 4126256, 4117503, 4114807]],
 ];
 
+// Regiões e sub-regiões incompletas, só para os filtros prontos (sem clientes vinculados)
+const REGIOES_EXTRAS = ['Maringá - Expansão', 'Noroeste do Paraná'];
+// [nome, região, vendedor, cidades (IBGE)]
+const SUBREGIOES_EXTRAS = [
+  ['Água Boa', 'Noroeste do Paraná', 0, []],
+  ['Atendimento sem rota', '', 0, []],
+  ['Iguatemi', 'Maringá - Zona Sul', 2, [4115200]],
+];
+
 const REDES = ['Rede Construir Bem', 'Grupo Lar Feliz Imóveis', 'Associação dos Pedreiros Autônomos', 'Rede Casa Pronta', 'Grupo Horizonte Engenharia',
   'Cooperativa dos Eletricistas', 'Rede Pinta Fácil', 'Grupo Morada Verde', 'Construtoras Associadas do Norte', 'Rede Reforma Já',
   'Grupo Família Andrade', 'Rede Escolas Municipais', 'Grupo Condomínios Exemplo', 'Rede Paisagismo & Cia', 'Clube do Instalador'];
@@ -87,6 +96,11 @@ async function gerar(ctx) {
   }
   await u.api('PUT', `/subregiao/${id.sub[1].codigo}`, { nome: 'Vila Morangueira e Jardim Olímpico', regiao_id: id.regiao['Maringá - Zona Norte'], vendedor_id: 2, cidades: [4115200] });
   await u.api('PUT', `/subregiao/${id.sub[19].codigo}`, { nome: SUBREGIOES[19][0], regiao_id: id.regiao['Obras e construtoras'], vendedor_id: 1, cidades: [4115200, 4126256, 4117503, 4114807, 4114203] });
+  // Casos dos filtros prontos de Regiões e Sub-regiões (sem clientes): região sem sub-regiões e sub-regiões incompletas
+  for (const nome of REGIOES_EXTRAS) id.regiao[nome] = u.idDe(await u.api('POST', '/regiao', { nome }));
+  for (const [nome, regiao, vendedor, cidades] of SUBREGIOES_EXTRAS) {
+    await u.api('POST', '/subregiao', { nome, regiao_id: regiao ? id.regiao[regiao] : 0, vendedor_id: vendedor, cidades });
+  }
 
   // Redes / grupos (os três primeiros ligados a um centro de custo; o vínculo é único por centro)
   id.rede = [];
@@ -159,7 +173,7 @@ async function gerar(ctx) {
   await u.api('PUT', `/fornecedor/${id.fornecedor[21].codigo}`, { ...id.fornecedor[21].corpo, ativo: 'N', observacoes: 'Contrato encerrado.' }, { tolerar: true });
 
   ctx.pessoas = id;
-  Object.assign(ctx.contagem, { regioes: REGIOES.length, subregioes: SUBREGIOES.length, redes_grupos: REDES.length, clientes: id.cliente.length, fornecedores: id.fornecedor.length });
+  Object.assign(ctx.contagem, { regioes: REGIOES.length + REGIOES_EXTRAS.length, subregioes: SUBREGIOES.length + SUBREGIOES_EXTRAS.length, redes_grupos: REDES.length, clientes: id.cliente.length, fornecedores: id.fornecedor.length });
 }
 
 module.exports = { gerar, pessoa };

@@ -76,6 +76,14 @@ const TELAS = {
 		const f = require('./rede_grupo_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	regioes: () => {
+		const f = require('./regiao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	subregioes: () => {
+		const f = require('./subregiao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	ordens_producao: () => {
 		const f = require('../ppcp/ordens_producao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

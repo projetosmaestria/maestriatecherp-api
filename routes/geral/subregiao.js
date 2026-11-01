@@ -13,6 +13,11 @@ router.get('/municipios', verificarjwt, (req, res) => {
 	subregiao.municipios(req, res);
 });
 
+/* GET catálogo do filtro avançado da listagem */
+router.get('/filtros', verificarjwt, (req, res) => {
+	subregiao.filtros(req, res);
+});
+
 /* GET subregiao */
 router.get('/:id', verificarjwt, (req, res) => {
 	subregiao.read(req, res);
