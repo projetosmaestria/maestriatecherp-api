@@ -18,6 +18,11 @@ router.get('/:id', verificarjwt, (req, res) => {
     lote_montagem.read(req, res);
 });
 
+/* POST lote_montagem/:id/efetivar — finaliza o lote e movimenta o estoque (rotina única de estoque) */
+router.post('/:id/efetivar', verificarjwt, (req, res) => {
+    lote_montagem.efetivar(req, res);
+});
+
 /* PUT lote_montagem */
 router.put('/:id', verificarjwt, (req, res) => {
     lote_montagem.update(req, res);

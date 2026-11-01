@@ -176,8 +176,22 @@ const PPCP_SISTEMA = {
 	EXIBE_CRONOMETRO_APONTAMENTO: { ...SN, rotulo: 'Mostrar o cronômetro no apontamento', ajuda: `Mostra o cronômetro do tempo da operação no apontamento por lote do desktop.${SO_DESKTOP_PPCP}` },
 };
 
+const ESTOQUE_EMPRESA = {
+	ESTOQUE_ZERADO: { tipo: 'sn', vazioSim: true, rotulo: 'Permitir estoque negativo', ajuda: 'Com "Não", nenhuma saída de estoque pode deixar o saldo de um produto negativo no setor: o SAX Web recusa a gravação (nota de saída, baixa de componentes no lote de montagem e no encerramento da produção) mostrando o produto, o setor e o saldo, e o SAX desktop bloqueia vendas, separação de pedidos, faturamentos e estornos de produção com "Estoque real insuficiente". No SAX desktop, nas requisições e transferências entre setores, quem tem a permissão "Efetuar com estoque insuficiente na origem" (053.07) passa mesmo assim. Com "Sim" (ou em branco), a saída é gravada e o saldo pode ficar negativo. No SAX desktop fica em Empresa > Parâmetros > Contratos/O.S./Orçamento de venda > Estoque negativo.' },
+};
+
+// Colaboradores (cadastro de usuários) e acesso: principal.parametros (Parâmetros do sistema > Geral do desktop)
+const COLABORADORES_SISTEMA = {
+	EXPIRA_SENHA: { tipo: 'numero', min: 0, max: 9999, rotulo: 'Senha inicial já vencida há (dias)', ajuda: 'Colaborador novo começa com a senha em branco e a data da última troca de senha recuada este número de dias, para que a senha já nasça vencida. No SAX Web, a senha em branco sempre exige a troca no primeiro acesso, antes de entrar. No desktop o campo se chama "Expirar senha em (dias)".' },
+	EXIGIR_TROCA_SENHA_DIAS: { tipo: 'numero', min: 0, max: 9999, rotulo: 'Exigir troca de senha a cada (dias)', ajuda: 'Depois deste número de dias da última troca, a senha vence: no login (SAX Web, aplicativo e desktop) o colaborador é levado a criar uma senha nova antes de entrar. Zero desliga o vencimento por prazo.' },
+	ATIVAR_SENHAS_FORTES: { ...SN, rotulo: 'Exigir senhas fortes', ajuda: 'Na troca de senha (pelo próprio colaborador ou pelo supervisor), a senha nova precisa ter 8 ou mais caracteres, pelo menos 1 número e pelo menos 1 caractere especial (como ! @ # $ %). Com "Não", qualquer senha não vazia é aceita.' },
+	BLOQUEAR_ACESSO_SENHA_ERRADA: { ...SN, rotulo: 'Bloquear o acesso após 5 senhas erradas', ajuda: 'Depois de 5 tentativas de login com a senha errada, o colaborador fica bloqueado por 60 minutos (SAX Web, aplicativo e desktop contam juntos). Um supervisor pode liberar antes em Colaboradores > Mais ações > Desbloquear senha incorreta. Entrar com a senha certa zera a contagem.' },
+	ATIVAR_DROPSHIP: { ...SN, rotulo: 'Ativar dropship', ajuda: 'Libera no cadastro de colaboradores e de produtos do desktop as marcas e os fornecedores de dropship (venda com entrega pelo fornecedor). (Só no SAX desktop: o cadastro de colaboradores do SAX Web não tem este campo.)' },
+};
+
 const ASSUNTOS = {
-	clientes: { rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
+	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
+	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
 	fornecedores: { rotulo: 'Fornecedores', icone: 'fa-truck-loading', sistema: FORNECEDORES_SISTEMA },
 	produtos: { rotulo: 'Produtos', icone: 'fa-box', sistema: PRODUTOS_SISTEMA, empresa: PRODUTOS_EMPRESA },
 	contas_pagar: { rotulo: 'Contas a pagar', icone: 'fa-file-invoice-dollar', sistema: PAGAR_SISTEMA, empresa: PAGAR_EMPRESA },
@@ -188,6 +202,7 @@ const ASSUNTOS = {
 	financeiro: { rotulo: 'Financeiro: plano financeiro e tipos de recebimento', icone: 'fa-coins', sistema: FINANCEIRO_SISTEMA, empresa: FINANCEIRO_EMPRESA },
 	auxiliares: { rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs', sistema: AUX_SISTEMA },
 	ppcp: { rotulo: 'PPCP (produção)', icone: 'fa-industry', sistema: PPCP_SISTEMA },
+	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },
 };
 
 /** Todos os parâmetros de um nível ('sistema' | 'empresa'), de todos os assuntos. */

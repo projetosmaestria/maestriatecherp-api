@@ -4,7 +4,7 @@ const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const auditoria = require('../../utils/auditoria');
 const visibilidade = require('../../utils/visibilidade_producao');
-const estoque = require('../../utils/movimento_estoque');
+const estoque = require('../../services/estoque/movimento');
 
 /*
  * Encerramento da ordem de produção, porte do botão "Encerrar" da CONSULTA de ordens de produção do SAX desktop
@@ -23,8 +23,10 @@ const estoque = require('../../utils/movimento_estoque');
  *   5. baixa (PU) de cada componente com utilizado > 0 no setor do componente (utilizado + perdido);
  *   6. apaga a separação (lotes_series_orca), encerra a OP, fecha o lote de produção e finaliza as operações abertas.
  *
+ * Estoque: pela rotina única (services/estoque/movimento.js) — fórmula de fatores do AjustEstSetor do desktop, saída
+ * recusada (422) quando deixaria o setor negativo e a empresa não permite estoque negativo, log próprio e integrações.
  * Diferenças do desktop (correções): o estoque negativo não é zerado na entrada (só no cálculo do custo médio);
- * fator 0 em prod_setor vale 1; sem linha em prod_setor ela é criada (o desktop perdia o movimento); só as
+ * fator 0 vale 1; sem linha em prod_setor ela é criada (o desktop perdia o movimento); só as
  * operações ainda abertas são finalizadas (o desktop regravava a data das já finalizadas).
  */
 
@@ -252,7 +254,7 @@ async function encerrar(producaoId, opcoes = {}) {
 			// 2. grava o ajuste de empenho
 			for (const a of ajuste) {
 				await exec(`UPDATE ${PROD()}.ajuste_empenho ae SET ae.SETOR = :setor, ae.UTILIZADO = :utilizado, ae.PERDIDO = :perdido,
-					ae.ULTIMO_VALOR = :utilizado - (SELECT COALESCE(SUM(m.QUANTIDADE), 0) FROM ${PRI()}.mvto_produtos m WHERE m.CHAVE_MVTO = :id AND m.PRODUTO = :produto AND m.TIPO = 'PU')
+					ae.ULTIMO_VALOR = :utilizado - (SELECT COALESCE(SUM(m.QUANTIDADE), 0) FROM ${PRI()}.mvto_produtos m WHERE m.CHAVE_MVTO = :id AND m.PRODUTO = :produto AND m.TIPO = 'PU' AND m.LOTE_MONTAGEM_ID IS NULL)
 					WHERE ae.PRODUCAO = :id AND ae.PRODUTO = :produto AND ae.ITEM = :item`,
 				{ setor: a.setor, utilizado: a.utilizado, perdido: a.perdido, id, produto: a.produto, item: a.item }, t);
 			}
@@ -266,14 +268,15 @@ async function encerrar(producaoId, opcoes = {}) {
 			const movimentos = [];
 			let custoMedio = null;
 			if (qtdEntrada > 0) {
-				// Movimento e estoque do setor gravados juntos (utils/movimento_estoque.js)
-				const g = await estoque.gravar({
+				// Movimento e estoque do setor pela rotina única de estoque (services/estoque/movimento.js)
+				const g = await estoque.movimentar({
 					chave: id, item: id, tipo: 'P', entSai: 'E', produto: produto.CODIGO, setor, quantidade: qtdEntrada,
 					unidade: produto.SIGLA || 'UND', itemUnid: numero(produto.ITEM_UNID), fatorVal: numero(produto.FATOR_VAL) || 1, fatorQtde: fatorAcabado,
 					valor: custoParcial, custoMedio: custoParcial, ultCusto: custoParcial, dia: momento.dia, hora: momento.hora, complemento: `Ordem Produção: ${id}`,
-				}, t);
+					documento: { tipo: 'PPCP', chave: id, item: id },
+				}, { transaction: t, req, origem: req ? undefined : 'API', filial: op.FILIAL });
 				const diferenca = g.diferenca;
-				const ps = { ESTOQUE: g.estoqueAntes };
+				const ps = { ESTOQUE: g.saldoAntes };
 				movimentos.push({ tipo: 'P', produto: produto.CODIGO, setor, quantidade: qtdEntrada, estoque: diferenca });
 
 				// 4. custo médio
@@ -297,12 +300,13 @@ async function encerrar(producaoId, opcoes = {}) {
 				const fm = numero(a.fator_qtde) || 1;
 				const total = arred(a.utilizado + a.perdido);
 				// Valor da baixa: o custo médio do componente no momento do encerramento
-				const g = await estoque.gravar({
+				const g = await estoque.movimentar({
 					chave: id, item: a.item, tipo: 'PU', entSai: 'S', produto: a.produto, setor: a.setor, quantidade: total,
 					unidade: a.sigla_base || 'UND', itemUnid: numero(a.item_unid), fatorVal: numero(a.fator_val) || 1, fatorQtde: fm,
 					valor: numero(a.custo_medio), custoMedio: numero(a.custo_medio), ultCusto: numero(a.ult_custo),
 					dia: momento.dia, hora: momento.hora, complemento: `Ordem Produção: ${id}`,
-				}, t);
+					documento: { tipo: 'PPCP', chave: id, item: a.item },
+				}, { transaction: t, req, origem: req ? undefined : 'API', filial: op.FILIAL });
 				const diferenca = g.diferenca;
 				movimentos.push({ tipo: 'PU', produto: a.produto, setor: a.setor, quantidade: total, estoque: diferenca });
 			}
@@ -345,6 +349,7 @@ async function encerrar(producaoId, opcoes = {}) {
 		};
 	} catch (erro) {
 		if (erro instanceof ErroEncerramento) return { sucesso: false, status: erro.status, mensagem: erro.message, ...erro.extra };
+		if (erro instanceof estoque.ErroEstoque) return { sucesso: false, status: erro.status, mensagem: erro.message, erros: erro.problemas };
 		throw erro;
 	}
 }

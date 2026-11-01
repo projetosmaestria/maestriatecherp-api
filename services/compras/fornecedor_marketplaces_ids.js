@@ -136,7 +136,7 @@ module.exports.delete = async function(ids) {
 	try{
 	    await Setor.destroy({ where: { codigo: { [Op.in]: ids } }})
             .then(result => {
-                ProdutoSetor.destroy({ where: { setor: { [Op.in]: ids } } })
+                ProdutoSetor.destroy({ where: { setor: { [Op.in]: ids }, estoque: 0 } }) // só linhas zeradas: saldo só muda pela rotina de estoque
                 .then(() => {
                     Setor.destroy({ where: { codigo: { [Op.in]: ids } } });
                 })

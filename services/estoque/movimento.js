@@ -1,0 +1,567 @@
+const { QueryTypes } = require('sequelize');
+const bancoEmpresa = require('../../utils/banco_empresa');
+const helper = require('../../utils/helper.util');
+const contexto = require('../../utils/contexto_requisicao');
+const integracoes = require('./integracoes');
+
+/*
+ * ROTINA ÚNICA DE ESTOQUE (ver "Estoque: gravação só pela rotina única" no CLAUDE.md da API).
+ *
+ * Toda alteração de saldo em prod_setor (ESTOQUE), lote_serie_setor e todo INSERT/DELETE em mvto_produtos passam por
+ * aqui. Nenhum outro arquivo grava estoque.
+ *
+ *   await movimentar(mov, opcoes)           grava o movimento (mvto_produtos) e aplica a quantidade no setor
+ *   await movimentarVarios([mov...], opcoes)  vários movimentos, travando as linhas em ordem fixa (produto, setor)
+ *   await estornar(codigoMvto, opcoes)      devolve ao setor o que o movimento aplicou e APAGA o movimento
+ *   await estornarVarios([codigo...], opcoes)
+ *   await definirSaldo({ produto, setor, saldo, tipo, chave, item, ... }, opcoes)  acerto/balanço: grava a diferença
+ *   await converterUnidade({ produto, idUnidade, fatorNovo, fatorAntigo }, opcoes)  troca da unidade de entrada
+ *   await criarLinhasSetores(produto, opcoes)  linhas zeradas de prod_setor nos setores ativos (produto novo)
+ *
+ * mov = {
+ *   tipo: 'F' | 'P' | 'PU' | 'A' | ...     (mvto_produtos.TIPO)
+ *   entSai: 'E' | 'S' | 'X'                 ('X' grava só o movimento, sem mexer no saldo)
+ *   produto, setor                          (setor 0/nulo é recusado com 422 em E/S)
+ *   quantidade                              na unidade do movimento (> 0)
+ *   fatorQtde, fatorVal, unidade, itemUnid  unidade do movimento (fator 0/nulo vale 1); mvto.QUANTIDADE = quantidade × fatorQtde
+ *   chave, item, dia, hora, valor, custoMedio, ultCusto, complemento, movSaldo
+ *   colunas: { CFOP: '1.102', TOTAL: 10, LOTE_MONTAGEM_ID: 3, ... }   outras colunas de mvto_produtos
+ *   lotes: [{ loteSerie, quantidade, producaoId }]                  lotes/séries (mvto_lotes_series + lote_serie_setor)
+ *   documento: { tipo, chave, item }        origem para o log (senão opcoes.documento)
+ * }
+ * opcoes = {
+ *   transaction (obrigatória; pode ser de qualquer banco da empresa — as tabelas vão com o nome completo),
+ *   req (usuário, origem e IP do log), origem ('WEB' | 'APP' | 'API'), documento, observacao,
+ *   filial (empresa cujo parâmetro de saldo negativo vale; senão a empresa do setor),
+ *   liberarNegativo: ['053.07']   permissões de usuário que liberam a saída com saldo insuficiente
+ * }
+ *
+ * Regras:
+ *   - transação obrigatória; a linha de prod_setor é travada (SELECT ... FOR UPDATE) antes de ler o saldo, em ordem
+ *     fixa (produto, setor) quando há várias; linha ausente é criada (INSERT ... ON DUPLICATE KEY UPDATE) com a
+ *     unidade padrão de entrada do produto (ID_UNID_PROD/FATOR_QTDE), como o cadastro de produtos do desktop;
+ *   - conversão da quantidade pelo fator: quantidadeNoSetor(), a mesma fórmula do AjustEstSetor do desktop
+ *     (inclusive ESTORNO_FATURAMENTO e a regra de 12/12/2025);
+ *   - estoque segue só a transação/ENT_SAI (cad_prod.MOV_SALDO não condiciona estoque);
+ *   - saída que deixaria o setor negativo é recusada (422) quando a empresa não permite estoque negativo
+ *     (empresas.ESTOQUE_ZERADO = 'N', "Estoque negativo > Permitir?" do desktop), salvo permissão em liberarNegativo;
+ *     o estorno não é bloqueado (desfaz um movimento, como o desktop);
+ *   - todo movimento grava o log próprio (${prefixo}_xlog.log_estoque, scripts_banco/script_log_estoque.sql), na mesma
+ *     transação: sem a tabela, nada é gravado;
+ *   - depois do commit, enfileira as integrações que a empresa usa (services/estoque/integracoes.js).
+ */
+
+class ErroEstoque extends Error {
+	constructor(status, message, problemas = []) {
+		super(message);
+		this.status = status;
+		this.problemas = problemas;
+	}
+}
+
+const numero = (v) => Number(v) || 0;
+const arred = (v, casas = 7) => Math.round(numero(v) * 10 ** casas) / 10 ** casas;
+const igual = (a, b) => Math.abs(numero(a) - numero(b)) < 0.0000001;
+const qtd = (v) => numero(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+const ESTORNO_FATURAMENTO = 'ESTORNO_FATURAMENTO';
+
+/**
+ * Quantidade a aplicar no saldo do setor, pela fórmula de AjustEstSetor (_Shared/FuncoesProdutos.pas) do desktop.
+ *   quantidade, fatorMovimento: quantidade e fator da unidade do movimento (fator 0/nulo vale 1);
+ *   linha: { existe, fatorUnidade (unid_prod.FATOR_QTDE da unidade ligada ao setor), padrEnt, padrSai } — fator 0 vale 1.
+ * Devolve sempre positivo (o sinal vem de entSai).
+ *   fatores iguais (ou linha nova)        → quantidade (regra de 12/12/2025: não divide mais pelo fator)
+ *   fator do setor ≠ 1                    → quantidade / fator do setor
+ *   fator do setor 1, unidade do setor só de entrada:
+ *       fator do movimento < 1 ou saída   → quantidade × fator do movimento
+ *       entrada                           → quantidade / fator do movimento (ESTORNO_FATURAMENTO: quantidade)
+ *   fator do setor 1, outra unidade       → quantidade
+ */
+function quantidadeNoSetor({ quantidade, fatorMovimento, entSai, tipoMovimento = '', linha = {} }) {
+	const q = numero(quantidade);
+	const fm = numero(fatorMovimento) || 1;
+	const fs = numero(linha.fatorUnidade) || 1;
+	if (!linha.existe || igual(fm, fs)) return arred(q);
+	if (!igual(fs, 1)) return arred(q / fs);
+	if (linha.padrSai === 'N' && linha.padrEnt === 'S') {
+		if (fm < 1 || entSai === 'S') return arred(q * fm);
+		return arred(tipoMovimento === ESTORNO_FATURAMENTO ? q : q / fm);
+	}
+	return arred(q);
+}
+
+/** Lotes/séries: fórmula do desktop (fator do movimento ≠ fator do setor divide pelo fator do setor, ou pelo do movimento quando o do setor é 1). */
+function quantidadeLoteNoSetor({ quantidade, fatorMovimento, linha = {} }) {
+	const q = numero(quantidade);
+	const fm = numero(fatorMovimento) || 1;
+	const fs = numero(linha.fatorUnidade) || 1;
+	if (igual(fm, fs)) return arred(q);
+	return arred(igual(fs, 1) ? q / fm : q / fs);
+}
+
+/**
+ * Regra que o encerramento do PPCP do SAX Web usou até 31/10/2026 (u_dm_ordem_producao). Só serve para desfazer
+ * movimentos P/PU gravados com ela (sem linha no log próprio); movimento novo usa quantidadeNoSetor().
+ */
+function diferencaSetorPpcpLegado({ entrada, quantidade, fatorMovimento, fatorSetor, fatorEntrada }) {
+	const fs = numero(fatorSetor) || 1;
+	const fm = numero(fatorMovimento) || 1;
+	let base;
+	if (entrada) base = fm === fs ? quantidade : quantidade * fs;
+	else if (fm === fs) base = quantidade;
+	else if (numero(fatorEntrada) > 1 && fs > 1 && numero(fatorEntrada) === fs) base = quantidade / fs;
+	else base = quantidade * fs;
+	return arred(entrada ? base : -base);
+}
+
+/* ------------------------------------------------------------------ contexto da transação */
+
+function ambiente(opcoes = {}) {
+	const transaction = opcoes.transaction;
+	if (!transaction || !transaction.sequelize) throw new Error('A rotina de estoque exige uma transação (opcoes.transaction).');
+	const seq = transaction.sequelize;
+	const prefixo = bancoEmpresa.prefixo();
+	const amb = {
+		transaction, seq, prefixo,
+		PRI: `${prefixo}_principal`, PUB: `${prefixo}_publico`, XLOG: `${prefixo}_xlog`,
+		q: (sql, replacements = {}) => seq.query(sql, { replacements, type: QueryTypes.SELECT, transaction }),
+		exec: (sql, replacements = {}) => seq.query(sql, { replacements, transaction }),
+		inserir: async (sql, replacements = {}) => {
+			const [id] = await seq.query(sql, { replacements, type: QueryTypes.INSERT, transaction });
+			return id;
+		},
+	};
+	if (!transaction.__estoque) transaction.__estoque = { avisos: new Map(), parametros: new Map(), usuario: null };
+	amb.estado = transaction.__estoque;
+	return amb;
+}
+
+function agoraLocal() {
+	const d = new Date();
+	const p = (n) => String(n).padStart(2, '0');
+	return { dia: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, hora: `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}` };
+}
+
+async function usuarioDoLog(amb, opcoes) {
+	if (amb.estado.usuario) return amb.estado.usuario;
+	const req = opcoes.req;
+	const ctx = contexto.atual() || {};
+	const id = parseInt((req && req.userId) || ctx.userId, 10) || 0;
+	let apelido = '';
+	if (id) {
+		const [u] = await amb.q(`SELECT APELIDO FROM ${amb.PUB}.cad_vend WHERE CODIGO = :id`, { id }).catch(() => []);
+		apelido = u ? String(u.APELIDO || '').trim().slice(0, 20) : '';
+	}
+	let ip = null;
+	if (req && req.headers) {
+		const encaminhado = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+		ip = (encaminhado || req.ip || (req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/, '').slice(0, 45) || null;
+	}
+	const origem = opcoes.origem || (req ? (String(req.origemAuditoria || '').toUpperCase() === 'APP' ? 'APP' : 'WEB') : 'API');
+	amb.estado.usuario = { id, apelido, ip, origem: String(origem).slice(0, 10) };
+	return amb.estado.usuario;
+}
+
+/** A rotina exige o log próprio: sem a tabela, recusa antes de gravar qualquer coisa (503). */
+async function exigirLog(amb) {
+	if (amb.estado.logOk) return;
+	try {
+		await amb.q(`SELECT 1 FROM ${amb.XLOG}.log_estoque LIMIT 0`);
+	} catch (erro) {
+		const codigo = erro && (erro.parent || erro.original || erro).code;
+		if (codigo === 'ER_NO_SUCH_TABLE') throw new ErroEstoque(503, 'A gravação de estoque está indisponível: falta criar a tabela do log de estoque (scripts_banco/script_log_estoque.sql). Avise o suporte. Nada foi gravado.');
+		throw erro;
+	}
+	amb.estado.logOk = true;
+}
+
+async function registrarLog(amb, opcoes, dados) {
+	const u = await usuarioDoLog(amb, opcoes);
+	const agora = agoraLocal();
+	const doc = dados.documento || opcoes.documento || {};
+	try {
+		await amb.exec(`INSERT INTO ${amb.XLOG}.log_estoque (DATA_HORA, USUARIO_ID, APELIDO, ORIGEM, IP, OPERACAO, DOC_TIPO, DOC_CHAVE, DOC_ITEM,
+				MVTO_CODIGO, MVTO_TIPO, ENT_SAI, PRODUTO, SETOR, REFERENCIA, QUANTIDADE, FATOR_QTDE, QUANTIDADE_SETOR, SALDO_ANTES, SALDO_DEPOIS, LOTES, OBSERVACAO)
+			VALUES (:dataHora, :usuario, :apelido, :origem, :ip, :operacao, :docTipo, :docChave, :docItem,
+				:mvto, :mvtoTipo, :entSai, :produto, :setor, 0, :quantidade, :fator, :qtdSetor, :antes, :depois, :lotes, :obs)`, {
+			dataHora: `${agora.dia} ${agora.hora}`, usuario: u.id, apelido: u.apelido, origem: u.origem, ip: u.ip,
+			operacao: dados.operacao, docTipo: String(doc.tipo || '').slice(0, 30), docChave: String(doc.chave ?? '').slice(0, 50), docItem: numero(doc.item),
+			mvto: dados.mvto || null, mvtoTipo: String(dados.tipo || '').slice(0, 6), entSai: dados.entSai || '', produto: numero(dados.produto), setor: numero(dados.setor),
+			quantidade: arred(dados.quantidade), fator: arred(dados.fator || 1), qtdSetor: arred(dados.qtdSetor), antes: arred(dados.antes), depois: arred(dados.depois),
+			lotes: dados.lotes && dados.lotes.length ? JSON.stringify(dados.lotes) : null,
+			obs: String(dados.observacao || opcoes.observacao || '').slice(0, 255),
+		});
+	} catch (erro) {
+		const codigo = erro && (erro.parent || erro.original || erro).code;
+		if (codigo === 'ER_NO_SUCH_TABLE') throw new ErroEstoque(503, 'A gravação de estoque está indisponível: falta criar a tabela do log de estoque (scripts_banco/script_log_estoque.sql). Avise o suporte. Nada foi gravado.');
+		throw erro;
+	}
+}
+
+/** Agenda o aviso às integrações para depois do commit (uma vez por produto/setor na transação). */
+function agendarAviso(amb, produto, setor, ps) {
+	const chave = `${produto}:${setor}`;
+	const primeira = amb.estado.avisos.size === 0;
+	amb.estado.avisos.set(chave, { produto, setor, ps });
+	if (primeira && typeof amb.transaction.afterCommit === 'function') {
+		const { seq, prefixo, estado } = amb;
+		amb.transaction.afterCommit(() => integracoes.avisar(seq, prefixo, [...estado.avisos.values()])
+			.catch((erro) => console.error('[estoque] aviso às integrações:', erro.message)));
+	}
+}
+
+/* ------------------------------------------------------------------ linha do setor */
+
+async function lerUnidade(amb, idUnidade) {
+	if (!numero(idUnidade)) return null;
+	const [u] = await amb.q(`SELECT CODIGO, FATOR_QTDE, PADR_ENT, PADR_SAI FROM ${amb.PUB}.unid_prod WHERE CODIGO = :id`, { id: idUnidade });
+	return u || null;
+}
+
+/** Trava (FOR UPDATE) a linha de prod_setor, criando-a zerada com a unidade de entrada do produto quando falta. */
+async function travarLinha(amb, produto, setor) {
+	const sql = `SELECT CODIGO, ESTOQUE, ID_UNID_PROD, FATOR_QTDE FROM ${amb.PRI}.prod_setor
+		WHERE PRODUTO = :produto AND SETOR = :setor AND LIG_COD_REFERENCIA = 0 FOR UPDATE`;
+	let [linha] = await amb.q(sql, { produto, setor });
+	let criada = false;
+	if (!linha) {
+		const [s] = await amb.q(`SELECT CODIGO FROM ${amb.PRI}.setores WHERE CODIGO = :setor`, { setor });
+		if (!s) throw new ErroEstoque(422, `O setor de estoque ${setor} não existe.`, [{ produto, setor, motivo: 'setor inexistente' }]);
+		const [p] = await amb.q(`SELECT CODIGO FROM ${amb.PUB}.cad_prod WHERE CODIGO = :produto`, { produto });
+		if (!p) throw new ErroEstoque(422, `O produto ${produto} não existe.`, [{ produto, setor, motivo: 'produto inexistente' }]);
+		const [ent] = await amb.q(`SELECT CODIGO, FATOR_QTDE FROM ${amb.PUB}.unid_prod WHERE PRODUTO = :produto AND PADR_ENT = 'S' ORDER BY ITEM LIMIT 1`, { produto });
+		await amb.exec(`INSERT INTO ${amb.PRI}.prod_setor (SETOR, PRODUTO, LIG_COD_REFERENCIA, ESTOQUE, LOCAL_PRODUTO, ID_UNID_PROD, FATOR_QTDE)
+			VALUES (:setor, :produto, 0, 0, '', :unid, :fator) ON DUPLICATE KEY UPDATE CODIGO = CODIGO`,
+		{ setor, produto, unid: ent ? ent.CODIGO : null, fator: ent ? numero(ent.FATOR_QTDE) || 1 : 1 });
+		[linha] = await amb.q(sql, { produto, setor });
+		criada = true;
+	}
+	const unidade = await lerUnidade(amb, linha.ID_UNID_PROD);
+	return {
+		codigo: numero(linha.CODIGO), estoque: numero(linha.ESTOQUE), criada,
+		calc: { existe: true, fatorUnidade: unidade ? numero(unidade.FATOR_QTDE) : 0, padrEnt: unidade ? unidade.PADR_ENT : null, padrSai: unidade ? unidade.PADR_SAI : null },
+		fatorLinha: numero(linha.FATOR_QTDE),
+	};
+}
+
+async function aplicarNoSetor(amb, linha, diferenca) {
+	await amb.exec(`UPDATE ${amb.PRI}.prod_setor SET ESTOQUE = ESTOQUE + :diferenca WHERE CODIGO = :codigo`, { diferenca: arred(diferenca), codigo: linha.codigo });
+	linha.estoque = arred(linha.estoque + diferenca);
+}
+
+async function aplicarLotes(amb, { produto, setor, linha, lotes, fatorMovimento, sinal, chave, item, tipo, entSai, gravarMovimento, idUnidade }) {
+	const resumo = [];
+	for (const l of lotes || []) {
+		const loteSerie = numero(l.loteSerie || l.lote_serie);
+		if (!loteSerie) continue;
+		const qSetor = l.quantidadeSetor !== undefined ? numero(l.quantidadeSetor) : quantidadeLoteNoSetor({ quantidade: l.quantidade, fatorMovimento, linha: linha.calc });
+		const diferenca = arred(sinal * qSetor);
+		const [ls] = await amb.q(`SELECT CODIGO FROM ${amb.PRI}.lote_serie_setor WHERE SETOR = :setor AND LOTE_SERIE = :lote FOR UPDATE`, { setor, lote: loteSerie });
+		if (ls) {
+			await amb.exec(`UPDATE ${amb.PRI}.lote_serie_setor SET ESTOQUE = ESTOQUE + :diferenca WHERE CODIGO = :codigo`, { diferenca, codigo: ls.CODIGO });
+		} else {
+			await amb.exec(`INSERT INTO ${amb.PRI}.lote_serie_setor (SETOR, PRODUTO, LOTE_SERIE, ID_UNID_PROD, ESTOQUE, PRODUCAO_ID)
+				VALUES (:setor, :produto, :lote, :unid, :diferenca, :producao)`, { setor, produto, lote: loteSerie, unid: numero(idUnidade), diferenca, producao: numero(l.producaoId) || null });
+		}
+		if (gravarMovimento) {
+			await amb.exec(`INSERT INTO ${amb.PRI}.mvto_lotes_series (CHAVE_MVTO, ITEM, TIPO, LOTE_SERIE, QUANTIDADE, SETOR, ENT_SAI, PRODUCAO_ID)
+				VALUES (:chave, :item, :tipo, :lote, :quantidade, :setor, :entSai, :producao)`,
+			{ chave, item, tipo, lote: loteSerie, quantidade: arred(l.quantidade), setor, entSai, producao: numero(l.producaoId) || null });
+		}
+		resumo.push({ lote_serie: loteSerie, quantidade: arred(l.quantidade), quantidade_setor: diferenca });
+	}
+	return resumo;
+}
+
+/* ------------------------------------------------------------------ saldo negativo */
+
+async function permiteNegativo(amb, setor, filial) {
+	const chave = `f${numero(filial)}:s${setor}`;
+	if (amb.estado.parametros.has(chave)) return amb.estado.parametros.get(chave);
+	let empresa = numero(filial);
+	if (!empresa) {
+		const [s] = await amb.q(`SELECT FILIAL FROM ${amb.PRI}.setores WHERE CODIGO = :setor`, { setor });
+		empresa = numero(s && s.FILIAL);
+	}
+	let linha = null;
+	if (empresa) [linha] = await amb.q(`SELECT FILIAL, ESTOQUE_ZERADO FROM ${amb.PRI}.empresas WHERE FILIAL = :empresa`, { empresa });
+	if (!linha) {
+		const login = await require('../../utils/parametros_cliente').empresaDoLogin().catch(() => null);
+		if (login) linha = { FILIAL: login.filial, ESTOQUE_ZERADO: login.ESTOQUE_ZERADO };
+	}
+	// Desktop: só 'N' bloqueia (nulo ou 'S' permite)
+	const resultado = { permite: !linha || String(linha.ESTOQUE_ZERADO || '').toUpperCase() !== 'N', filial: linha ? numero(linha.FILIAL) : 0 };
+	amb.estado.parametros.set(chave, resultado);
+	return resultado;
+}
+
+async function conferirNegativo(amb, opcoes, { produto, setor, linha, diferenca, filial }) {
+	if (diferenca >= 0) return;
+	const saldoDepois = arred(linha.estoque + diferenca);
+	if (saldoDepois >= 0) return;
+	const regra = await permiteNegativo(amb, setor, filial);
+	if (regra.permite) return;
+	const req = opcoes.req;
+	const userId = (req && req.userId) || (contexto.atual() || {}).userId;
+	for (const codigo of opcoes.liberarNegativo || []) {
+		if (userId && await helper.verificarPermissao(codigo, userId)) return;
+	}
+	const [p] = await amb.q(`SELECT DESCRICAO FROM ${amb.PUB}.cad_prod WHERE CODIGO = :produto`, { produto });
+	const [s] = await amb.q(`SELECT NOME FROM ${amb.PRI}.setores WHERE CODIGO = :setor`, { setor });
+	const nomeProduto = p ? `${produto} - ${String(p.DESCRICAO || '').trim()}` : String(produto);
+	const nomeSetor = s ? `${setor} - ${String(s.NOME || '').trim()}` : String(setor);
+	throw new ErroEstoque(422,
+		`Estoque insuficiente: o produto ${nomeProduto} tem saldo ${qtd(linha.estoque)} no setor ${nomeSetor} e a saída de ${qtd(-diferenca)} deixaria o saldo negativo (${qtd(saldoDepois)}). A empresa não permite estoque negativo (Empresas > Parâmetros da empresa > Regras das telas > Estoque).`,
+		[{ produto, descricao: p ? String(p.DESCRICAO || '').trim() : '', setor, setor_nome: s ? String(s.NOME || '').trim() : '', saldo: arred(linha.estoque), quantidade: arred(-diferenca), saldo_depois: saldoDepois }]);
+}
+
+/* ------------------------------------------------------------------ movimentar */
+
+function validar(mov) {
+	const entSai = String(mov.entSai || '').toUpperCase();
+	const problemas = [];
+	if (!['E', 'S', 'X'].includes(entSai)) problemas.push(`Movimento de estoque com entrada/saída inválida (${mov.entSai}).`);
+	if (!(numero(mov.produto) > 0)) problemas.push('Movimento de estoque sem produto.');
+	if (entSai !== 'X' && !(numero(mov.setor) > 0)) problemas.push(`Movimento de estoque sem setor (produto ${mov.produto}): informe o setor de estoque.`);
+	const q = Number(mov.quantidade);
+	if (!Number.isFinite(q) || q < 0 || (entSai !== 'X' && q === 0)) problemas.push(`Quantidade inválida no movimento do produto ${mov.produto} (${mov.quantidade}).`);
+	if (!mov.tipo) problemas.push('Movimento de estoque sem tipo.');
+	if (problemas.length) throw new ErroEstoque(422, problemas.join(' '), problemas.map((p) => ({ produto: numero(mov.produto), setor: numero(mov.setor), motivo: p })));
+	return entSai;
+}
+
+async function gravarMvto(amb, mov, entSai, fatorQtde) {
+	const agora = agoraLocal();
+	const base = {
+		CHAVE_MVTO: numero(mov.chave), ITEM: numero(mov.item), TIPO: mov.tipo, ENT_SAI: entSai, MOV_SALDO: mov.movSaldo === 'S' ? 'S' : 'N',
+		PRODUTO: numero(mov.produto), GRADE: 0, UNIDADE: String(mov.unidade || 'UND').slice(0, 6), ITEM_UNID: numero(mov.itemUnid),
+		FATOR_VAL: numero(mov.fatorVal) || 1, FATOR_QTDE: fatorQtde, QUANTIDADE: arred(numero(mov.quantidade) * fatorQtde),
+		VALOR_UNITARIO: arred(mov.valor, 7), CUSTO_MEDIO: arred(mov.custoMedio, 7), ULT_CUSTO: arred(mov.ultCusto, 7),
+		DATA_MVTO: mov.dia || agora.dia, HORA_MVTO: mov.hora || agora.hora, SETOR: numero(mov.setor), COMPLEMENTO: mov.complemento || '', CANCELADA: 'N',
+	};
+	for (const [coluna, valor] of Object.entries(mov.colunas || {})) {
+		if (!/^[A-Z][A-Z0-9_]*$/.test(coluna)) throw new Error(`Coluna inválida para mvto_produtos: ${coluna}`);
+		base[coluna] = valor;
+	}
+	const colunas = Object.keys(base);
+	return amb.inserir(`INSERT INTO ${amb.PRI}.mvto_produtos (${colunas.map((c) => '`' + c + '`').join(', ')}) VALUES (${colunas.map((c) => ':' + c).join(', ')})`, base);
+}
+
+async function movimentarNaTransacao(amb, mov, opcoes, operacao = 'GRAVAR') {
+	const entSai = validar(mov);
+	await exigirLog(amb);
+	const produto = numero(mov.produto);
+	const setor = numero(mov.setor);
+	const fatorQtde = numero(mov.fatorQtde) || 1;
+	const documento = mov.documento || opcoes.documento;
+
+	let linha = null;
+	let qSetor = 0;
+	let diferenca = 0;
+	if (entSai !== 'X') {
+		linha = await travarLinha(amb, produto, setor);
+		qSetor = quantidadeNoSetor({ quantidade: mov.quantidade, fatorMovimento: fatorQtde, entSai, tipoMovimento: mov.tipoMovimento || '', linha: linha.calc });
+		diferenca = entSai === 'E' ? qSetor : -qSetor;
+		if (!mov.ignorarNegativo) await conferirNegativo(amb, opcoes, { produto, setor, linha, diferenca, filial: mov.filial || opcoes.filial });
+	}
+	const codigo = mov.semMovimento ? null : await gravarMvto(amb, mov, entSai, fatorQtde);
+	const antes = linha ? linha.estoque : 0;
+	let lotes = [];
+	if (linha) {
+		await aplicarNoSetor(amb, linha, diferenca);
+		const idUnidade = (await amb.q(`SELECT ID_UNID_PROD FROM ${amb.PRI}.prod_setor WHERE CODIGO = :c`, { c: linha.codigo }))[0].ID_UNID_PROD;
+		lotes = await aplicarLotes(amb, { produto, setor, linha, lotes: mov.lotes, fatorMovimento: fatorQtde, sinal: entSai === 'E' ? 1 : -1, chave: numero(mov.chave), item: numero(mov.item), tipo: mov.tipo, entSai, gravarMovimento: !mov.semMovimento, idUnidade });
+		agendarAviso(amb, produto, setor, linha.codigo);
+	}
+	await registrarLog(amb, opcoes, {
+		operacao, documento, mvto: codigo, tipo: mov.tipo, entSai, produto, setor, quantidade: mov.quantidade, fator: fatorQtde,
+		qtdSetor: diferenca, antes, depois: linha ? linha.estoque : 0, lotes, observacao: mov.observacao,
+	});
+	return { codigo, diferenca, quantidadeSetor: qSetor, saldoAntes: antes, saldoDepois: linha ? linha.estoque : 0, linhaCriada: !!(linha && linha.criada), prodSetor: linha ? linha.codigo : null };
+}
+
+/** Trava as linhas (produto, setor) em ordem fixa antes de gravar, para duas gravações nunca se esperarem em cruz. */
+async function travarEmOrdem(amb, pares) {
+	const unicos = [...new Map(pares.filter((p) => numero(p.produto) > 0 && numero(p.setor) > 0).map((p) => [`${numero(p.produto)}:${numero(p.setor)}`, p])).values()]
+		.sort((a, b) => numero(a.produto) - numero(b.produto) || numero(a.setor) - numero(b.setor));
+	for (const p of unicos) await travarLinha(amb, numero(p.produto), numero(p.setor));
+}
+
+async function movimentar(mov, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	return movimentarNaTransacao(amb, mov, opcoes);
+}
+
+async function movimentarVarios(lista, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	lista.forEach(validar);
+	await travarEmOrdem(amb, lista.filter((m) => String(m.entSai).toUpperCase() !== 'X'));
+	const resultados = [];
+	for (const mov of lista) resultados.push(await movimentarNaTransacao(amb, mov, opcoes));
+	return resultados;
+}
+
+/* ------------------------------------------------------------------ estornar */
+
+async function lerMovimento(amb, codigo) {
+	const [m] = await amb.q(`SELECT CODIGO, CHAVE_MVTO, ITEM, TIPO, ENT_SAI, PRODUTO, SETOR, QUANTIDADE, FATOR_QTDE, CANCELADA
+		FROM ${amb.PRI}.mvto_produtos WHERE CODIGO = :codigo FOR UPDATE`, { codigo });
+	return m || null;
+}
+
+/** O que o movimento aplicou no setor e nos lotes, para devolver. */
+async function diferencaDoEstorno(amb, m, linha) {
+	const quantidade = numero(m.QUANTIDADE);
+	const fm = numero(m.FATOR_QTDE) || 1;
+	const oposto = m.ENT_SAI === 'E' ? 'S' : 'E';
+	const sinal = m.ENT_SAI === 'E' ? -1 : 1;
+
+	// 1. Gravado pela rotina: o log tem a quantidade exata aplicada
+	const [log] = await amb.q(`SELECT QUANTIDADE_SETOR, LOTES FROM ${amb.XLOG}.log_estoque
+		WHERE MVTO_CODIGO = :codigo AND OPERACAO IN ('GRAVAR', 'DEFINIR_SALDO') ORDER BY ID DESC LIMIT 1`, { codigo: m.CODIGO });
+	if (log) {
+		let lotes = [];
+		try { lotes = JSON.parse(log.LOTES || '[]'); } catch (e) { lotes = []; }
+		return { diferenca: -numero(log.QUANTIDADE_SETOR), lotes: lotes.map((l) => ({ loteSerie: l.lote_serie, quantidade: l.quantidade, quantidadeSetor: -numero(l.quantidade_setor) })), regra: 'log' };
+	}
+
+	const lotesMvto = await amb.q(`SELECT LOTE_SERIE, QUANTIDADE FROM ${amb.PRI}.mvto_lotes_series WHERE CHAVE_MVTO = :chave AND ITEM = :item AND TIPO = :tipo`,
+		{ chave: m.CHAVE_MVTO, item: m.ITEM, tipo: m.TIPO });
+	const lotes = lotesMvto.map((l) => ({ loteSerie: l.LOTE_SERIE, quantidade: numero(l.QUANTIDADE), quantidadeSetor: sinal * quantidadeLoteNoSetor({ quantidade: l.QUANTIDADE, fatorMovimento: fm, linha: linha.calc }) }));
+
+	// 2. Nota (F) gravada fora da rotina: como a exclusão do desktop (DADOS.pas): por referência, ou o movimento inteiro como ESTORNO_FATURAMENTO
+	if (m.TIPO === 'F') {
+		const refs = await amb.q(`SELECT QUANTIDADE FROM ${amb.PRI}.ref_mvto WHERE MOVIMENTACAO = :chave AND ITEM = :item`, { chave: m.CHAVE_MVTO, item: m.ITEM });
+		const q = refs.length
+			? refs.reduce((s, r) => s + quantidadeNoSetor({ quantidade: r.QUANTIDADE, fatorMovimento: fm, entSai: oposto, linha: linha.calc }), 0)
+			: quantidadeNoSetor({ quantidade, fatorMovimento: fm, entSai: oposto, tipoMovimento: ESTORNO_FATURAMENTO, linha: linha.calc });
+		return { diferenca: arred(sinal * q), lotes, regra: refs.length ? 'desktop_referencias' : 'desktop_estorno_faturamento' };
+	}
+	// 3. Encerramento do PPCP gravado antes da rotina (P/PU): desfaz com a regra que o gravou
+	if (m.TIPO === 'P' || m.TIPO === 'PU') {
+		const [ent] = await amb.q(`SELECT FATOR_QTDE FROM ${amb.PUB}.unid_prod WHERE PRODUTO = :produto AND PADR_ENT = 'S' LIMIT 1`, { produto: m.PRODUTO });
+		const aplicada = diferencaSetorPpcpLegado({ entrada: m.ENT_SAI === 'E', quantidade: quantidade / fm, fatorMovimento: fm, fatorSetor: linha.fatorLinha, fatorEntrada: ent && ent.FATOR_QTDE });
+		return { diferenca: -aplicada, lotes, regra: 'ppcp_legado' };
+	}
+	// 4. Demais tipos: a quantidade do movimento, invertida
+	return { diferenca: arred(sinal * quantidade), lotes, regra: 'quantidade' };
+}
+
+async function estornarNaTransacao(amb, codigo, opcoes) {
+	await exigirLog(amb);
+	const m = await lerMovimento(amb, codigo);
+	if (!m) return null;
+	const produto = numero(m.PRODUTO);
+	const setor = numero(m.SETOR);
+	const mexe = ['E', 'S'].includes(m.ENT_SAI) && produto > 0 && setor > 0 && numero(m.QUANTIDADE) !== 0 && m.CANCELADA !== 'S';
+	let linha = null;
+	let calculo = { diferenca: 0, lotes: [], regra: 'sem_estoque' };
+	let antes = 0;
+	let lotes = [];
+	if (mexe) {
+		linha = await travarLinha(amb, produto, setor);
+		calculo = await diferencaDoEstorno(amb, m, linha);
+		antes = linha.estoque;
+		await aplicarNoSetor(amb, linha, calculo.diferenca);
+		const [ps] = await amb.q(`SELECT ID_UNID_PROD FROM ${amb.PRI}.prod_setor WHERE CODIGO = :c`, { c: linha.codigo });
+		lotes = await aplicarLotes(amb, { produto, setor, linha, lotes: calculo.lotes, fatorMovimento: numero(m.FATOR_QTDE) || 1, sinal: 1, gravarMovimento: false, idUnidade: ps.ID_UNID_PROD });
+		agendarAviso(amb, produto, setor, linha.codigo);
+	}
+	await amb.exec(`DELETE FROM ${amb.PRI}.mvto_lotes_series WHERE CHAVE_MVTO = :chave AND ITEM = :item AND TIPO = :tipo`, { chave: m.CHAVE_MVTO, item: m.ITEM, tipo: m.TIPO });
+	await amb.exec(`DELETE FROM ${amb.PRI}.mvto_produtos WHERE CODIGO = :codigo`, { codigo: m.CODIGO });
+	await registrarLog(amb, opcoes, {
+		operacao: 'ESTORNAR', mvto: m.CODIGO, tipo: m.TIPO, entSai: m.ENT_SAI, produto, setor,
+		quantidade: numero(m.QUANTIDADE) / (numero(m.FATOR_QTDE) || 1), fator: numero(m.FATOR_QTDE) || 1,
+		qtdSetor: calculo.diferenca, antes, depois: linha ? linha.estoque : 0, lotes,
+		observacao: `${opcoes.observacao ? opcoes.observacao + '; ' : ''}chave ${m.CHAVE_MVTO} item ${m.ITEM}; regra ${calculo.regra}`,
+	});
+	return { codigo: m.CODIGO, diferenca: calculo.diferenca, regra: calculo.regra, saldoAntes: antes, saldoDepois: linha ? linha.estoque : 0 };
+}
+
+async function estornar(codigo, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	return estornarNaTransacao(amb, numero(codigo), opcoes);
+}
+
+async function estornarVarios(codigos, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const lista = [...new Set(codigos.map(numero).filter(Boolean))];
+	if (!lista.length) return [];
+	const movimentos = await amb.q(`SELECT CODIGO, PRODUTO, SETOR, ENT_SAI FROM ${amb.PRI}.mvto_produtos WHERE CODIGO IN (:lista)`, { lista });
+	await travarEmOrdem(amb, movimentos.filter((m) => ['E', 'S'].includes(m.ENT_SAI)).map((m) => ({ produto: m.PRODUTO, setor: m.SETOR })));
+	const resultados = [];
+	for (const codigo of lista) resultados.push(await estornarNaTransacao(amb, codigo, opcoes));
+	return resultados.filter(Boolean);
+}
+
+/* ------------------------------------------------------------------ definir saldo e conversão de unidade */
+
+/** Acerto/balanço: grava o movimento da diferença até o saldo informado (na unidade do setor). */
+async function definirSaldo(dados, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const produto = numero(dados.produto);
+	const setor = numero(dados.setor);
+	if (!(produto > 0) || !(setor > 0)) throw new ErroEstoque(422, 'Informe o produto e o setor do saldo.');
+	const saldo = arred(dados.saldo);
+	const linha = await travarLinha(amb, produto, setor);
+	const diferenca = arred(saldo - linha.estoque);
+	if (diferenca === 0) return { diferenca: 0, saldoAntes: linha.estoque, saldoDepois: linha.estoque, codigo: null };
+	// Fator igual ao da unidade do setor: a fórmula aplica a quantidade sem conversão
+	return movimentarNaTransacao(amb, {
+		...dados, entSai: diferenca > 0 ? 'E' : 'S', quantidade: Math.abs(diferenca), fatorQtde: linha.calc.fatorUnidade || 1, tipo: dados.tipo || 'A',
+	}, opcoes, 'DEFINIR_SALDO');
+}
+
+/**
+ * Troca da unidade padrão de entrada do produto (CadProdutos.pas, "conversão do estoque para a nova unidade"): o
+ * saldo de cada setor passa para a nova unidade (saldo / fator novo × fator antigo) e a linha passa a apontar para
+ * ela. Não grava movimento: a quantidade física não muda, só a unidade em que é contada; fica no log próprio.
+ * Sem fatorAntigo (a unidade de entrada é a mesma), só atualiza a unidade/fator das linhas, como o desktop.
+ */
+async function converterUnidade({ produto, idUnidade, fatorNovo, fatorAntigo }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	produto = numero(produto);
+	await exigirLog(amb);
+	const linhas = await amb.q(`SELECT CODIGO, SETOR, ESTOQUE FROM ${amb.PRI}.prod_setor WHERE PRODUTO = :produto ORDER BY SETOR, LIG_COD_REFERENCIA FOR UPDATE`, { produto });
+	const fn = numero(fatorNovo) || 1;
+	const fa = numero(fatorAntigo);
+	let convertidas = 0;
+	for (const l of linhas) {
+		const antes = numero(l.ESTOQUE);
+		const depois = fa > 0 && antes !== 0 ? arred((antes / fn) * fa) : antes;
+		await amb.exec(`UPDATE ${amb.PRI}.prod_setor SET ESTOQUE = :depois, ID_UNID_PROD = :unid, FATOR_QTDE = :fator WHERE CODIGO = :codigo`,
+			{ depois, unid: numero(idUnidade) || null, fator: fn, codigo: l.CODIGO });
+		if (depois !== antes) {
+			convertidas++;
+			await registrarLog(amb, opcoes, {
+				operacao: 'CONVERTER_UNIDADE', produto, setor: l.SETOR, quantidade: 0, fator: fn, qtdSetor: arred(depois - antes), antes, depois,
+				observacao: `unidade de entrada trocada: fator ${qtd(fa)} → ${qtd(fn)}`,
+			});
+			agendarAviso(amb, produto, numero(l.SETOR), numero(l.CODIGO));
+		}
+	}
+	return { linhas: linhas.length, convertidas };
+}
+
+/** Produto novo: linhas zeradas de prod_setor nos setores ativos, com a unidade de entrada (não altera saldo). */
+async function criarLinhasSetores(produto, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	produto = numero(produto);
+	const [ent] = await amb.q(`SELECT CODIGO, FATOR_QTDE FROM ${amb.PUB}.unid_prod WHERE PRODUTO = :produto AND PADR_ENT = 'S' ORDER BY ITEM LIMIT 1`, { produto });
+	const [r] = await amb.seq.query(`INSERT IGNORE INTO ${amb.PRI}.prod_setor (SETOR, PRODUTO, LIG_COD_REFERENCIA, ESTOQUE, LOCAL_PRODUTO, ID_UNID_PROD, FATOR_QTDE)
+		SELECT s.CODIGO, :produto, 0, 0, '', :unid, :fator FROM ${amb.PRI}.setores s WHERE s.ATIVO = 'S'`,
+	{ replacements: { produto, unid: ent ? ent.CODIGO : null, fator: ent ? numero(ent.FATOR_QTDE) || 1 : 1 }, transaction: amb.transaction });
+	return r && r.affectedRows !== undefined ? r.affectedRows : 0;
+}
+
+/** Resposta padrão do erro da rotina (422/409) para os controllers; devolve true quando tratou. */
+function responderErro(res, erro) {
+	if (!(erro instanceof ErroEstoque)) return false;
+	res.status(erro.status).json({ message: erro.message, problemas: erro.problemas });
+	return true;
+}
+
+module.exports = {
+	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
+	quantidadeNoSetor, quantidadeLoteNoSetor, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
+};

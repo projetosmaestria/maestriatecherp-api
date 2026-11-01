@@ -8,7 +8,7 @@ const visibilidade = require('../../utils/visibilidade_producao');
 const { mensagem } = require('../../middlewares/permissao_ppcp');
 const consulta = require('./ordens_producao_consulta');
 const encerramento = require('./ordens_producao_encerramento');
-const estoqueMovimento = require('../../utils/movimento_estoque');
+const estoqueMovimento = require('../../services/estoque/movimento');
 const filiaisLiberada = (req, filial) => require('../../utils/filiais_usuario').liberada(req, filial);
 
 /** Custo médio e último custo exatos (de/para) gravados no log do último encerramento que alterou o custo. */
@@ -133,8 +133,9 @@ module.exports.estornar = async function (req, res) {
 			return res.status(409).json({ message: 'Esta ordem de produção movimentou lotes/séries. O estorno com lote/série ainda é feito só no SAX desktop (PPCP > Ordem de Produção > Estornar).' });
 		}
 
+		// Movimentos do encerramento (lote de montagem — P/PU com o código do lote em CHAVE_MVTO — e retalhos do apontamento ficam de fora)
 		const movimentos = await consultar(dbPrincipal, `SELECT CODIGO, TIPO, ENT_SAI, PRODUTO, SETOR, QUANTIDADE, FATOR_QTDE FROM mvto_produtos
-			WHERE CHAVE_MVTO = :id AND TIPO IN (:tipos)`, { id, tipos: TIPOS_PRODUCAO });
+			WHERE CHAVE_MVTO = :id AND TIPO IN (:tipos) AND LOTE_MONTAGEM_ID IS NULL AND IFNULL(COMPLEMENTO, '') NOT LIKE 'Retalho%'`, { id, tipos: TIPOS_PRODUCAO });
 		const bloqueio = await bloqueioBalanco(antes.PRODUTO, movimentos.map((m) => numero(m.SETOR)));
 		if (bloqueio) return res.status(409).json({ message: bloqueio });
 		const finalizadas = await operacoesFinalizadasNoEncerramento(id);
@@ -163,8 +164,8 @@ module.exports.estornar = async function (req, res) {
 				await executar(dbPrincipal, `DELETE FROM ${bancoEmpresa.banco('principal')}.historico_custo_produto WHERE ID = :hist`, { hist: hist.ID }, transaction);
 				custoRestaurado = { de: numero(cp && cp.CUSTO_MEDIO), para: anterior, ultimo };
 			}
-			// Movimento e estoque do setor desfeitos juntos (utils/movimento_estoque.js)
-			for (const m of movimentos) await estoqueMovimento.desfazer(m, transaction);
+			// Movimento e estoque do setor desfeitos juntos pela rotina única de estoque (services/estoque/movimento.js)
+			await estoqueMovimento.estornarVarios(movimentos.map((m) => m.CODIGO), { transaction, req, documento: { tipo: 'PPCP', chave: id }, observacao: 'estorno do encerramento da ordem de produção' });
 			await executar(dbPrincipal, `UPDATE ${PROD()}.apontamento_detalhe ad JOIN ${PROD()}.apontamento a ON a.COD_BARRAS = ad.LIG_ID_OPERACAO
 				SET ad.ENCERRAMENTO_PARCIAL = 'N' WHERE a.PRODUCAO = :id`, { id }, transaction);
 			// Operações que o encerramento finalizou voltam para em andamento (com apontamento) ou não iniciada
@@ -192,6 +193,7 @@ module.exports.estornar = async function (req, res) {
 		res.json({ success: true, message: `Ordem de produção ${id} reaberta. ${movimentos.length ? `${movimentos.length} movimento(s) de estoque do encerramento foram desfeitos.` : 'O encerramento não tinha movimento de estoque.'}${custoRestaurado ? ` O custo médio do produto voltou para ${qtd(custoRestaurado.para)}.` : ''}`, movimentos: movimentos.length, custo_medio_restaurado: !!custoRestaurado });
 	} catch (erro) {
 		if (erro instanceof encerramento.ErroEncerramento) return res.status(erro.status).json({ message: erro.message });
+		if (estoqueMovimento.responderErro(res, erro)) return;
 		console.error('Erro ao estornar a ordem de produção:', erro);
 		res.status(500).json({ message: 'Não foi possível estornar a ordem de produção agora. Nada foi alterado.' });
 	}
@@ -206,7 +208,7 @@ async function motivosDeUso(id, op) {
 		(SELECT COUNT(*) FROM apontamento_entrada e JOIN apontamento a ON a.COD_BARRAS = e.LIG_ID_OPERACAO WHERE a.PRODUCAO = :id) entradas,
 		(SELECT COUNT(*) FROM apontamento_parada x JOIN apontamento a ON a.COD_BARRAS = x.LIG_ID_OPERACAO WHERE a.PRODUCAO = :id) paradas,
 		(SELECT COUNT(*) FROM cad_apon c WHERE c.PRODUCAO = :id) antigos,
-		(SELECT COUNT(*) FROM ${PRI()}.mvto_produtos m WHERE m.CHAVE_MVTO = :id AND m.TIPO IN (:tipos)) movimentos,
+		(SELECT COUNT(*) FROM ${PRI()}.mvto_produtos m WHERE m.CHAVE_MVTO = :id AND m.TIPO IN (:tipos) AND m.LOTE_MONTAGEM_ID IS NULL) movimentos,
 		(SELECT COALESCE(SUM(COALESCE(l.QTDE_SEPARADA, 0)), 0) FROM ${PRI()}.lotes_series_orca l WHERE l.LIG_ID_PRODUCAO = :id) separado,
 		(SELECT COUNT(*) FROM ${PRI()}.mvto_lotes_series l WHERE l.PRODUCAO_ID = :id) lotes,
 		(SELECT COUNT(*) FROM ${PRI()}.arvore_producao x WHERE x.codigo_producao = :id) arvores`, { id, tipos: TIPOS_PRODUCAO });

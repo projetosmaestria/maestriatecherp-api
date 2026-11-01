@@ -4,6 +4,7 @@ const Op = Sequelize.Op;
 const Operacoes = require('../../models/ppcp/operacoes');
 const ItemOperacao = require('../../models/ppcp/itemoperacao');
 const helper = require('../../utils/helper.util');
+const estoqueMovimento = require('../../services/estoque/movimento');
 
 // Cadastro de roteiros de produção (operacoes + itemoperacao): regras, validação (422), exclusão (409) e auditoria
 // ficam em ./roteiro.js; aqui só a ligação com as rotas /operacoes de sempre.
@@ -409,6 +410,26 @@ module.exports.apontamentoLote = async function (req, res) {
         // Só operações de OPs das empresas liberadas
         if (!(await visibilidade.operacoesLiberadas(req, idsDecodificados))) {
             return res.status(404).json({ success: false, message: 'Operação não encontrada.' });
+        }
+
+        // Retalho entra no estoque (P, entrada) no setor do produto acabado da OP ou, sem ele, no setor padrão de
+        // produção (setores.PADRAO_PRODUCAO = 'X', como TCAD.SetorProducao do desktop). Sem setor, nada é gravado (422).
+        const setoresRetalho = new Map();
+        const avisosRetalho = [];
+        if (tipo === 'FIM' && Array.isArray(retalhosEngenharia)) {
+            const dbPri = require('../../databases/sq_principal');
+            const [padrao] = await dbPri.query(`SELECT CODIGO FROM setores WHERE PADRAO_PRODUCAO = 'X' AND ATIVO = 'S' ORDER BY CODIGO LIMIT 1`, { type: Sequelize.QueryTypes.SELECT });
+            for (const r of retalhosEngenharia) {
+                const opRet = helper.verificarDecodificarPk(r && r.opId);
+                if (!opRet || !(parseFloat(r.quantidade) > 0)) continue;
+                const [linha] = await dbProducao.query(`SELECT p.CODIGO, IFNULL(p.SETOR_PRODUTO_ACABADO_ID, 0) SETOR FROM operacao_producao op JOIN producoes p ON p.CODIGO = op.PRODUCAO WHERE op.ID = ? LIMIT 1`,
+                    { replacements: [opRet], type: Sequelize.QueryTypes.SELECT });
+                const setorRet = (linha && Number(linha.SETOR)) || (padrao && Number(padrao.CODIGO)) || 0;
+                if (linha && !setorRet) {
+                    return res.status(422).json({ success: false, message: `A ordem de produção ${linha.CODIGO} não tem setor do produto acabado e não há setor padrão de produção: o retalho não tem onde entrar no estoque. Informe o setor na ordem (ou marque um setor padrão de produção) e aponte de novo. Nada foi gravado.` });
+                }
+                setoresRetalho.set(String(opRet), setorRet);
+            }
         }
 
         // 1. Atualização individual de máquina por operação (quando enviada no modal)
@@ -982,25 +1003,30 @@ module.exports.apontamentoLote = async function (req, res) {
                                             console.error('[OPERACOES CONTROLLER] Erro ao criar unid_prod para produto de retalho:', eUnidProd);
                                         }
 
-                                        // Cria o vínculo prod_setor para todos os setores ativos
-                                        try {
-                                            const setoresAtivos = await Setor.findAll({ where: { ativo: 'S' }, raw: true });
-                                            for (const setor of setoresAtivos) {
-                                                await ProdutoSetor.create({
-                                                    produto: codNovoProduto,
-                                                    setor: setor.codigo,
-                                                    estoque: 0,
-                                                    local_produto: '',
-                                                    fator_qtde: 0,
-                                                    estoque_minimo: 0
-                                                });
+                                        // Linhas do produto nos setores ativos (unidade de entrada, como o desktop) e a entrada do
+                                        // retalho no estoque (P, como a produção) pela rotina única de estoque
+                                        const dbPri = require('../../databases/sq_principal');
+                                        const setorRet = setoresRetalho.get(String(decOpId)) || 0;
+                                        const [unidRet] = await dbPri.query(`SELECT ITEM, TRIM(SIGLA) SIGLA, FATOR_QTDE, FATOR_VAL FROM ${require('../../utils/banco_empresa').banco('publico')}.unid_prod WHERE PRODUTO = :p ORDER BY (PADR_ENT = 'S') DESC, ITEM LIMIT 1`,
+                                            { replacements: { p: codNovoProduto }, type: Sequelize.QueryTypes.SELECT });
+                                        await dbPri.transaction(async (transaction) => {
+                                            await estoqueMovimento.criarLinhasSetores(codNovoProduto, { transaction, req });
+                                            if (qtdRetalho > 0 && setorRet) {
+                                                const agoraRet = String(dataStr || '');
+                                                await estoqueMovimento.movimentar({
+                                                    chave: producaoNum, item: codNovoProduto, tipo: 'P', entSai: 'E', produto: codNovoProduto, setor: setorRet,
+                                                    quantidade: qtdRetalho, fatorQtde: unidRet ? Number(unidRet.FATOR_QTDE) || 1 : 1, fatorVal: unidRet ? Number(unidRet.FATOR_VAL) || 1 : 1,
+                                                    unidade: unidRet ? unidRet.SIGLA : (unidRetalho || 'UN'), itemUnid: unidRet ? Number(unidRet.ITEM) || 0 : 0,
+                                                    dia: agoraRet.slice(0, 10) || undefined, hora: agoraRet.slice(11, 19) || undefined,
+                                                    complemento: `Retalho da Ordem Produção: ${producaoNum} (ref. ${produtoEngenharia})`,
+                                                    documento: { tipo: 'RETALHO', chave: producaoNum, item: codNovoProduto },
+                                                }, { transaction, req });
                                             }
-                                        } catch (eProdSetor) {
-                                            console.error('[OPERACOES CONTROLLER] Erro ao criar prod_setor para produto de retalho:', eProdSetor);
-                                        }
+                                        });
                                     }
                                 } catch (eCreateProd) {
                                     console.error('[OPERACOES CONTROLLER] Erro ao criar produto de retalho via ProdutoService:', eCreateProd);
+                                    avisosRetalho.push(`Retalho da ordem ${producaoNum} (ref. ${produtoEngenharia}): ${eCreateProd && eCreateProd.message ? eCreateProd.message : 'não foi possível criar o produto/entrada no estoque'}`);
                                 }
                             }
                         } catch (eProdDesc) {}
@@ -1137,8 +1163,9 @@ module.exports.apontamentoLote = async function (req, res) {
 
         res.json({
             success: true,
-            message: `Apontamento em lote (${tipo}) realizado com sucesso para ${ids.length} operações.`,
-            retalhos: retalhosProcessados
+            message: `Apontamento em lote (${tipo}) realizado com sucesso para ${ids.length} operações.${avisosRetalho.length ? ` Atenção: ${avisosRetalho.join('; ')}` : ''}`,
+            retalhos: retalhosProcessados,
+            avisos: avisosRetalho
         });
     } catch (err) {
         console.error('[OPERACOES CONTROLLER] Erro no apontamento em lote:', err);

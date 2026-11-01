@@ -10,6 +10,7 @@ const { camposCompletos, colunasCompletas, permissaoDosCampos } = require('./pro
 const colunasGrid = require('../../utils/colunas_grid');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
+const estoque = require('../../services/estoque/movimento');
 
 /*
  * Cadastro de produtos (tela Produtos do SAX Web): listagem, consulta completa, inclusão, alteração e exclusão.
@@ -474,6 +475,24 @@ async function gravarUnidades(codigo, unidades, transaction) {
 	}
 }
 
+/**
+ * Unidade padrão de entrada nas linhas de prod_setor, como o cadastro de produtos do desktop (CadProdutos.pas): trocar
+ * a unidade de entrada converte o saldo de cada setor para a nova unidade (saldo / fator novo × fator antigo); mudar só
+ * o fator da mesma unidade atualiza o fator das linhas sem converter. Feito pela rotina única de estoque (log próprio).
+ */
+async function sincronizarUnidadeEntrada(codigo, unidadesAntes, opcoes) {
+	const antiga = (unidadesAntes || []).find((u) => u.padr_ent === 'S') || null;
+	const [nova] = await consultar("SELECT CODIGO codigo, FATOR_QTDE fator_qtde FROM unid_prod WHERE PRODUTO = :codigo AND PADR_ENT = 'S' ORDER BY ITEM LIMIT 1", { codigo }, opcoes.transaction);
+	if (!nova) return;
+	const mesmaUnidade = antiga && Number(antiga.codigo) === Number(nova.codigo);
+	if (mesmaUnidade && Number(antiga.fator_qtde) === Number(nova.fator_qtde)) return;
+	await estoque.converterUnidade({
+		produto: codigo, idUnidade: nova.codigo, fatorNovo: Number(nova.fator_qtde) || 1,
+		// Unidade de entrada trocada: converte; mesma unidade (só o fator mudou) ou sem unidade de entrada antes: não converte
+		fatorAntigo: antiga && !mesmaUnidade ? Number(antiga.fator_qtde) || 1 : 0,
+	}, { ...opcoes, documento: { tipo: 'PRODUTO', chave: codigo } });
+}
+
 /** Preço e promoção por tabela; margens e custos continuam com o cálculo do desktop. */
 async function gravarPrecos(codigo, precos, transaction) {
 	const [saida] = await consultar("SELECT CODIGO codigo FROM unid_prod WHERE PRODUTO = :codigo AND PADR_SAI = 'S' LIMIT 1", { codigo }, transaction);
@@ -521,6 +540,8 @@ module.exports.create = async function (req, res) {
 				VALUES (${campos.map((c) => ':' + c).join(', ')}, '', :data, :data, :data)`, { ...dados, data }, transaction);
 			await gravarUnidades(id, unidades, transaction);
 			if (precos) await gravarPrecos(id, precos, transaction);
+			// Como o desktop: o produto novo já nasce nos setores ativos (saldo zero, unidade de entrada)
+			await estoque.criarLinhasSetores(id, { transaction, req });
 			return id;
 		});
 		const produto = await lerProduto(codigo);
@@ -555,6 +576,7 @@ module.exports.update = async function (req, res) {
 			await executar(`UPDATE cad_prod SET ${campos.map((c) => '`' + CAMPOS[c].coluna + '` = :' + c).join(', ')}, DATA_RECAD = :data WHERE CODIGO = :codigo`, { ...dados, data: hoje(), codigo }, transaction);
 			await gravarUnidades(codigo, unidades, transaction);
 			if (precos) await gravarPrecos(codigo, precos, transaction);
+			await sincronizarUnidadeEntrada(codigo, antes.unidades, { transaction, req });
 		});
 		const depois = await lerProduto(codigo);
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: depois.descricao });

@@ -1,6 +1,7 @@
 const Prod_notas = require('../../models/vendas/prod_notas');
 const helper = require('../../utils/helper.util');
 const ProdNotasService = require('../../services/vendas/prod_notas');
+const EstoqueMovimento = require('../../services/estoque/movimento');
 const Produto = require('../../models/compra/produto')
 const Empresa = require('../../models/parametro/empresa');
 const Faturamento = require('../../models/financeiro/faturamentos');
@@ -85,42 +86,24 @@ module.exports.create = async function (req, res) {
         req.body.data_mvto = dataUS;
         req.body.hora_mvto = hora;
 
-        const prod_nota = await ProdNotasService.create(req.body);
+        const prod_nota = await ProdNotasService.create(req.body, { req });
         
         res.json(prod_nota);
     } catch (erro) {
+        if (EstoqueMovimento.responderErro(res, erro)) return;
+        console.error('Erro ao incluir item no faturamento:', erro);
         res.status(500).send(erro.message || 'Erro interno do servidor');
     }
 }
 
+// Itens de movimento não são alterados nem excluídos por esta rota: mexeriam no estoque sem a rotina única.
+// A alteração/exclusão é feita pela tela de origem (exclusão do faturamento, estorno do PPCP...).
 module.exports.update = async function(req, res) {
-    try{
-        const pReq = req.body;
-        pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
-
-        let prod_notas = await Prod_notas.update(pReq)
-        
-        prod_notas.codigo = helper.verificarCodificarPk(prod_notas.codigo)
-        res.json(prod_notas);
-    }catch(erro){
-        res.status(500).send(erro)
-    }
+    res.status(405).json({ message: 'Os itens do faturamento não são alterados por esta rota. Para corrigir um item, exclua o faturamento (o estoque é devolvido) e lance de novo.' });
 }
 
 module.exports.delete = async function(req, res) {
-    const id = req.params.id;
-    var list_ids = [];
-
-    id.split(',').forEach(function (value) {
-        list_ids.push(helper.verificarDecodificarPk(value));
-    });
-
-    try{
-        const prod_notas = await Prod_notas.delete(list_ids);
-        res.json(prod_notas);
-    }catch(erro){
-        res.status(500).send(erro)
-    }
+    res.status(405).json({ message: 'Os itens do faturamento não são excluídos por esta rota. Exclua o faturamento inteiro (Faturamentos > Excluir): o estoque é devolvido pela rotina de estoque.' });
 }
 
 module.exports.buscarPorChaveMvto = async function(req, res) {

@@ -2,15 +2,18 @@ const fs = require('fs');
 const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const estoque = require('../estoque/movimento');
 
 /*
  * Exclusão de faturamentos (DELETE /faturamentos/:ids), tudo ou nada.
  *
  * O SAX Web só apaga o que ele mesmo sabe desfazer: cabeçalho (cad_nf), itens (mvto_produtos tipo F, com
- * o estoque devolvido em prod_setor pela mesma regra do lançamento), tributos, observações dos itens,
+ * o estoque e os lotes/séries do setor devolvidos pela rotina única de estoque — services/estoque/movimento.js:
+ * a quantidade exata que a rotina aplicou ou, para itens gravados pelo desktop, a regra da exclusão do desktop
+ * por referência/ESTORNO_FATURAMENTO), tributos, observações dos itens,
  * vendedores da nota, rejeições e comunicações da NF-e, fotos, envios do WhatsApp e os títulos (ct_pagar /
  * ct_receb) ainda em aberto. Qualquer outro vínculo (NF-e autorizada, título pago ou com baixa, comissão,
- * lote/série, custo, SPED, GNRE, etiquetas, pedidos integrados...) bloqueia a nota, e se uma das
+ * custo, SPED, GNRE, etiquetas, pedidos integrados...) bloqueia a nota, e se uma das
  * selecionadas estiver bloqueada nenhuma é excluída. Nota lançada antes de um balanço encerrado exige
  * também a permissão 033.43.
  */
@@ -25,7 +28,6 @@ const SITUACOES = { T: 'transmitida (aguardando a Receita)', P: 'pendente na Rec
 /* Vínculos da nota que impedem a exclusão: [banco, tabela, coluna, descrição, condição extra] */
 const VINCULOS_NOTA = [
     ['principal', 'mvto_servicos', 'CHAVE_MVTO', 'serviços na nota'],
-    ['principal', 'mvto_lotes_series', 'CHAVE_MVTO', 'lotes/séries dos produtos', "TIPO = 'F'"],
     ['principal', 'mvto_saldos', 'CHAVE_MVTO', 'movimento de saldo dos produtos'],
     ['principal', 'historico_custo_produto', 'FATURAMENTO_ID', 'atualização do custo dos produtos'],
     ['principal', 'margem_mvto_prod', 'CHAVE_MVTO', 'margem dos produtos'],
@@ -95,7 +97,7 @@ const VINCULOS_TITULO = [
 
 /* Registros apagados junto com a nota (banco, tabela, coluna, condição extra) */
 const APAGAR_COM_A_NOTA = [
-    ['principal', 'mvto_produtos', 'CHAVE_MVTO', "TIPO = 'F'"],
+    ['principal', 'ref_mvto', 'MOVIMENTACAO'],
     ['principal', 'mvto_tributos', 'CHAVE_MVTO'],
     ['principal', 'obs_mvto_prod', 'CHAVE_MVTO', "TIPO = 'F'"],
     ['principal', 'vend_nf', 'COD_NF'],
@@ -220,22 +222,13 @@ async function analisar(ids) {
     return { notas, naoEncontradas, bloqueios, balancos };
 }
 
-/** Devolve ao estoque (prod_setor) o que os itens da nota movimentaram, pela mesma regra do lançamento. */
-async function devolverEstoque(codigo, transaction) {
-    const itens = await consultar(`
-        SELECT m.PRODUTO AS produto, m.SETOR AS setor, m.ENT_SAI AS ent_sai, m.QUANTIDADE AS quantidade
-          FROM ${P()}_principal.mvto_produtos m
-          JOIN ${P()}_publico.cad_prod p ON p.CODIGO = m.PRODUTO AND p.MOV_SALDO = 'S'
-         WHERE m.CHAVE_MVTO = :codigo AND m.TIPO = 'F' AND m.ENT_SAI IN ('E', 'S') AND m.CANCELADA <> 'S'
-    `, { codigo }, transaction);
-    for (const item of itens) {
-        // Entrada somou ao estoque: subtrai; saída subtraiu: soma
-        const sinal = item.ent_sai === 'E' ? '-' : '+';
-        await db_principal.query(
-            `UPDATE ${P()}_principal.prod_setor SET ESTOQUE = ESTOQUE ${sinal} :quantidade WHERE PRODUTO = :produto AND SETOR = :setor`,
-            { replacements: { quantidade: Number(item.quantidade) || 0, produto: item.produto, setor: item.setor }, transaction }
-        );
-    }
+/**
+ * Devolve ao estoque o que os itens da nota movimentaram e apaga os itens (mvto_produtos tipo F, com os lotes),
+ * pela rotina única de estoque. Item cancelado não mexe no estoque (o cancelamento já devolveu).
+ */
+async function devolverEstoque(codigo, transaction, req) {
+    const itens = await consultar(`SELECT CODIGO FROM ${P()}_principal.mvto_produtos WHERE CHAVE_MVTO = :codigo AND TIPO = 'F'`, { codigo }, transaction);
+    await estoque.estornarVarios(itens.map((i) => i.CODIGO), { transaction, req, documento: { tipo: 'NOTA', chave: codigo }, observacao: 'exclusão do faturamento' });
     return itens.length;
 }
 
@@ -248,14 +241,14 @@ async function caminhosDasFotos(codigos) {
 }
 
 /** Exclui as notas (já analisadas e liberadas) numa única transação. */
-async function excluir(notas) {
+async function excluir(notas, { req } = {}) {
     const tabelas = await existentes();
     const codigos = notas.map((n) => Number(n.codigo));
     const fotos = await caminhosDasFotos(codigos);
 
     await db_principal.transaction(async (transaction) => {
         for (const nota of notas) {
-            await devolverEstoque(nota.codigo, transaction);
+            await devolverEstoque(nota.codigo, transaction, req);
             for (const [banco, tabela, coluna, extra] of APAGAR_COM_A_NOTA) {
                 if (!tabelas.has(nomeTabela(banco, tabela).toLowerCase())) continue;
                 await db_principal.query(

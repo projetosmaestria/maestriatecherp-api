@@ -16,6 +16,7 @@ const ContasPagarService = require("../../services/financeiro/contas_pagar");
 const WhatsappAprovacao = require("../../services/financeiro/whatsapp_aprovacao");
 const FaturamentoFotos = require("./faturamento_fotos");
 const FaturamentoExclusao = require("../../services/financeiro/faturamento_exclusao");
+const EstoqueMovimento = require("../../services/estoque/movimento");
 const auditoria = require("../../utils/auditoria");
 const db_principal = require("../../databases/sq_principal");
 const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avancado");
@@ -592,7 +593,7 @@ module.exports.create = async function (req, res) {
         const origemApp = String(req.body.origem || '').toUpperCase() === 'APP';
         if (origemApp) req.origemAuditoria = 'APP';
 
-        const { nf, parcelas, itensGravados, geraFinanceiro } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp });
+        const { nf, parcelas, itensGravados, geraFinanceiro } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
 
         // Auditoria: inclusão da nota e de cada título gerado
         const plano = nf.get({ plain: true });
@@ -646,6 +647,9 @@ module.exports.create = async function (req, res) {
     } catch (error) {
         if (error instanceof FaturamentoEntrada.ErroValidacao) {
             return res.status(422).json({ message: `Corrija os dados do faturamento:<br>- ${error.erros.join('<br>- ')}`, erros: error.erros });
+        }
+        if (error instanceof EstoqueMovimento.ErroEstoque) {
+            return res.status(error.status).json({ message: /Nada foi gravado/.test(error.message) ? error.message : `${error.message} Nada foi gravado.`, erros: error.problemas });
         }
         const msg = String((error && error.parent && error.parent.sqlMessage) || (error && error.message) || '');
         if (/foreign key constraint fails/i.test(msg)) {
@@ -749,7 +753,7 @@ module.exports.delete = async function (req, res) {
       });
     }
 
-    await FaturamentoExclusao.excluir(notas);
+    await FaturamentoExclusao.excluir(notas, { req });
     for (const nota of notas) {
       await auditoria.registrar(req, {
         ...LOG_NF, registroId: nota.codigo, acao: "E",
@@ -774,6 +778,7 @@ module.exports.delete = async function (req, res) {
     const aviso = naoEncontradas.length ? ` Não encontrado(s): ${naoEncontradas.join(", ")}.` : "";
     res.json({ message: `${notas.length} faturamento(s) excluído(s).${aviso}`, excluidos: notas.map((n) => n.codigo) });
   } catch (erro) {
+    if (EstoqueMovimento.responderErro(res, erro)) return;
     const msg = String((erro && erro.parent && erro.parent.sqlMessage) || (erro && erro.message) || "");
     if (/foreign key constraint fails/i.test(msg)) {
       const tabela = (msg.match(/`[^`]+`\.`([^`]+)`/) || [])[1];

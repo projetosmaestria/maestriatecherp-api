@@ -21,6 +21,9 @@ Os scripts são independentes entre si, exceto:
 2. `script_log_alteracao.sql` antes de usar telas com histórico/auditoria.
 3. `script_separacao_caixa_parametros.sql` antes de `script_faturamento_app_whatsapp.sql` (este acrescenta colunas
    em `empresa_parametros`, criada por aquele).
+4. `script_log_estoque.sql` antes de subir a API com a rotina única de estoque (`services/estoque/movimento.js`): sem a
+   tabela `log_estoque`, toda gravação de estoque (nota, exclusão de nota, lote de montagem, PPCP, retalho) falha e
+   nada é gravado.
 
 ## Scripts
 
@@ -52,3 +55,4 @@ Atualize a coluna ao aplicar em um cliente.
 | script_ppcp_indices.sql | 31/10/2026 | Índices em `ajuste_empenho`, `ped_prod`, `itemoperacao` e `producoes` | Índice | Nenhum (consultas mais rápidas) | engepad, demo |
 | script_ppcp_cadastros_ativo_indices.sql | 31/10/2026 | Coluna `ATIVO` (S/N, padrão S) em `celulas_trab`, `maquinas`, `recursos`, `ferramentas`, `conjunto` e `motivo_perda` e índices de vínculo (`maquinas_ferramentas`, `maquinas_conjunto`, `itemoperacao`, `apon_perda`, `recursos`); reexecutável | Estrutura (coluna) + índice | Nenhum na gravação (INSERTs do desktop nomeiam as colunas; padrão S). O desktop não lê `ATIVO`: cadastros inativados no SAX Web continuam aparecendo no desktop | engepad, demo (backup `bkp_<tabela>_20261031`) |
 | script_roteiro_ferramenta_conjunto.sql | 31/10/2026 | Coluna `FERRAMENTA_TIPO` (F ferramenta / C conjunto) em `itemoperacao` e `operacao_producao`: etapa com conjunto | Estrutura (colunas) | Nenhum (padrão F, o que o desktop já mostra) | engepad, demo (backup `bkp_<tabela>_20261031`) |
+| script_log_estoque.sql | 31/10/2026 | Tabela `log_estoque` (xlog): log próprio de cada movimento de estoque gravado/estornado pela API (usuário, origem WEB/APP/API, documento, produto, setor, quantidade convertida, saldo antes/depois, código do movimento); obrigatória para a rotina única de estoque; reexecutável | Estrutura (tabela nova) | Nenhum (tabela só do SAX Web) | engepad, demo |

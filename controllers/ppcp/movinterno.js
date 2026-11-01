@@ -143,6 +143,9 @@ module.exports.create = async function (req, res) {
             body.data_mov = new Date().toISOString().slice(0, 10);
         }
 
+        // Nasce aberta: efetuar (que movimenta o estoque) é feito no SAX desktop
+        body.situacao = 'A';
+        delete body.data_efetuacao;
         const novoMov = await Movinterno.create(body);
         const movCodigo = helper.verificarDecodificarPk(novoMov.codigo);
 
@@ -192,7 +195,19 @@ module.exports.update = async function (req, res) {
             });
         }
 
-        await found.update(req.body);
+        // Efetuar (SITUACAO 'E') movimenta o estoque e é feito no SAX desktop (Requisições e transferências > Efetuar):
+        // esta rota não muda a situação, a data de efetuação nem o responsável
+        const dados = { ...req.body };
+        const proibidos = ['situacao', 'data_efetuacao', 'responsavel'].filter((c) => dados[c] !== undefined && String(dados[c]) !== String(found[c] ?? ''));
+        if (proibidos.length) {
+            return res.status(422).json({ success: false, message: 'A situação da movimentação interna não é alterada pelo SAX Web: efetue ou cancele pelo SAX desktop (Requisições e transferências entre setores), que movimenta o estoque.', campos: proibidos });
+        }
+        ['situacao', 'data_efetuacao', 'responsavel', 'codigo'].forEach((c) => delete dados[c]);
+        if (found.situacao === 'E') {
+            return res.status(409).json({ success: false, message: `A movimentação interna ${req.params.id} já foi efetuada (o estoque já foi movimentado) e não pode ser alterada.` });
+        }
+
+        await found.update(dados);
 
         res.json({
             success: true,
@@ -212,6 +227,10 @@ module.exports.update = async function (req, res) {
 module.exports.delete = async function (req, res) {
     try {
         const id = helper.verificarDecodificarPk(req.params.id);
+        const atual = await Movinterno.findOne({ where: { codigo: id } });
+        if (atual && atual.situacao === 'E') {
+            return res.status(409).json({ success: false, message: `A movimentação interna ${req.params.id} já foi efetuada (o estoque já foi movimentado) e não pode ser excluída.` });
+        }
 
         await ProdMovint.destroy({ where: { codigo: id } });
         const deleted = await Movinterno.destroy({ where: { codigo: id } });
