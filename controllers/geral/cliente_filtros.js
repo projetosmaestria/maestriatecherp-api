@@ -87,6 +87,8 @@ function campos() {
 		midia: { rotulo: 'Mídia (CRM)', grupo: 'Comercial', tipo: 'lista', sql: 'cad_clie.MIDIA_CRM_ID', semValor: '(COALESCE(cad_clie.MIDIA_CRM_ID, 0) = 0)' },
 		campanha: { rotulo: 'Campanha (CRM)', grupo: 'Comercial', tipo: 'lista', sql: 'cad_clie.CAMPANHA_CRM_ID', semValor: '(COALESCE(cad_clie.CAMPANHA_CRM_ID, 0) = 0)' },
 		evento: { rotulo: 'Evento (CRM)', grupo: 'Comercial', tipo: 'lista', sql: 'cad_clie.EVENTO_CRM_ID', semValor: '(COALESCE(cad_clie.EVENTO_CRM_ID, 0) = 0)' },
+		cliente_contato: { rotulo: 'Cliente contato', grupo: 'Comercial', tipo: 'sn', sql: "IF(cad_clie.CLIENTE_CONTATO = 'S', 'S', 'N')" },
+		data_atribuicao_vendedor: { rotulo: 'Atribuído ao vendedor em', grupo: 'Comercial', tipo: 'data', sql: 'cad_clie.DATA_ATRIBUICAO_VENDEDOR' },
 
 		// Compras e financeiro
 		primeira_compra: { rotulo: 'Primeira compra', grupo: 'Compras e financeiro', tipo: 'data', sql: 'cad_clie.PRIMEIRA_COMPRA' },
@@ -100,6 +102,7 @@ function campos() {
 		// Datas e observações
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Datas e observações', tipo: 'data', sql: 'cad_clie.DATA_CADASTRO' },
 		data_nasc: { rotulo: 'Data de nascimento / fundação', grupo: 'Datas e observações', tipo: 'data', sql: 'cad_clie.DATA_NASC' },
+		data_recad: { rotulo: 'Data de recadastro', grupo: 'Datas e observações', tipo: 'data', sql: 'cad_clie.DATA_RECAD' },
 		observacoes: { rotulo: 'Observações', grupo: 'Datas e observações', tipo: 'texto', sql: 'cad_clie.OBSERVACOES' },
 	};
 }
@@ -140,6 +143,8 @@ function colunas() {
 		dia_venc_padrao: { rotulo: 'Dia de vencimento', grupo: 'Comercial', tipo: 'numero', sql: 'NULLIF(cad_clie.DIA_VENC_PADRAO, 0)' },
 		get midia() { return { rotulo: 'Mídia (CRM)', grupo: 'Comercial', tipo: 'texto', sql: descricaoCrm('crm_midias', 'cad_clie.MIDIA_CRM_ID') }; },
 		get campanha() { return { rotulo: 'Campanha (CRM)', grupo: 'Comercial', tipo: 'texto', sql: descricaoCrm('crm_campanhas', 'cad_clie.CAMPANHA_CRM_ID') }; },
+		cliente_contato: { rotulo: 'Cliente contato', grupo: 'Comercial', tipo: 'sn', sql: "IF(cad_clie.CLIENTE_CONTATO = 'S', 'S', 'N')" },
+		data_atribuicao_vendedor: { rotulo: 'Atribuído ao vendedor em', grupo: 'Comercial', tipo: 'data', sql: dataSql('cad_clie.DATA_ATRIBUICAO_VENDEDOR') },
 		primeira_compra: { rotulo: 'Primeira compra', grupo: 'Compras e financeiro', tipo: 'data', sql: dataSql('cad_clie.PRIMEIRA_COMPRA') },
 		ultima_compra: { rotulo: 'Última compra', grupo: 'Compras e financeiro', tipo: 'data', sql: dataSql('cad_clie.ULTIMA_COMPRA') },
 		valor_ult_compra: { rotulo: 'Valor da última compra', grupo: 'Compras e financeiro', tipo: 'moeda', sql: 'NULLIF(cad_clie.VALOR_ULT_COMPRA, 0)' },
@@ -148,6 +153,7 @@ function colunas() {
 		limite_credito: { rotulo: 'Limite de crédito', grupo: 'Compras e financeiro', tipo: 'moeda', sql: 'NULLIF(cad_clie.LIMITE_CREDITO, 0)' },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas e observações', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
 		data_nasc: { rotulo: 'Nascimento / fundação', grupo: 'Datas e observações', tipo: 'data', sql: dataSql('cad_clie.DATA_NASC') },
+		data_recad: { rotulo: 'Recadastro', grupo: 'Datas e observações', tipo: 'data', sql: dataSql('cad_clie.DATA_RECAD') },
 		observacoes: { rotulo: 'Observações', grupo: 'Datas e observações', tipo: 'texto', sql: `NULLIF(TRIM(CAST(LEFT(cad_clie.OBSERVACOES, 200) AS CHAR)), '')`, ordem: false },
 	};
 }

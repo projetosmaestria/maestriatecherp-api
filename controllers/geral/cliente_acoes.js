@@ -277,14 +277,24 @@ module.exports.liberarCredito = async function (req, res) {
 	}
 };
 
-/** Registra a troca de vendedor feita pelo SAX Web no mesmo histórico que o desktop usa (historico_vendedor_cliente). */
-module.exports.registrarTrocaVendedor = async function (req, cliente, anterior, novo) {
+/**
+ * Registra a troca de vendedor feita pelo SAX Web no mesmo histórico que o desktop usa (historico_vendedor_cliente)
+ * e grava a data de atribuição do vendedor no cliente (como uHistoricoVendedorCliente.pas do desktop).
+ * `observacao` troca o texto padrão; `transaction` grava junto com a operação que chamou.
+ */
+module.exports.registrarTrocaVendedor = async function (req, cliente, anterior, novo, { observacao, transaction } = {}) {
 	if (String(anterior || 0) === String(novo || 0)) return;
 	await publico.query(`INSERT INTO historico_vendedor_cliente (CLIENTE_ID, VENDEDOR_ID, OBSERVACAO, DATA, USUARIO_ALTERACAO_ID)
 		VALUES (:cliente, :novo, :obs, NOW(), :usuario)`, {
 		replacements: {
 			cliente, novo: Number(novo) || 0, usuario: Number(req.userId) || 0,
-			obs: `VENDEDOR ${Number(anterior) || 0} ALTERADO PARA O VENDEDOR ${Number(novo) || 0} MANUALMENTE NO CADASTRO DO CLIENTE ${cliente} (SAX WEB)`,
+			obs: observacao || `VENDEDOR ${Number(anterior) || 0} ALTERADO PARA O VENDEDOR ${Number(novo) || 0} MANUALMENTE NO CADASTRO DO CLIENTE ${cliente} (SAX WEB)`,
 		},
+		transaction,
+	});
+	const d = new Date();
+	const p = (n) => String(n).padStart(2, '0');
+	await publico.query('UPDATE cad_clie SET DATA_ATRIBUICAO_VENDEDOR = :data WHERE CODIGO = :cliente', {
+		replacements: { cliente, data: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }, transaction,
 	});
 };

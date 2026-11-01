@@ -8,6 +8,11 @@ router.get('/', verificarjwt, (req, res) => {
 	rede_grupo.index(req, res);
 });
 
+/* GET catálogo do filtro avançado da listagem */
+router.get('/filtros', verificarjwt, (req, res) => {
+	rede_grupo.filtros(req, res);
+});
+
 /* GET rede de grupo */
 router.get('/:id', verificarjwt, (req, res) => {
 	rede_grupo.read(req, res);

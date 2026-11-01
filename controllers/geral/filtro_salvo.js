@@ -25,6 +25,10 @@ const TELAS = {
 		const f = require('./cliente_filtros');
 		return { nome: 'Clientes', campos: f.campos(), permitido: f.permitido };
 	},
+	aniversariantes: () => {
+		const f = require('./aniversariante_filtros');
+		return { nome: 'Aniversariantes', campos: f.campos(), permitido: f.permitido };
+	},
 	fornecedores: () => {
 		const f = require('../compra/fornecedor_filtros');
 		return { nome: 'Fornecedores', campos: f.campos(), permitido: f.permitido };
@@ -60,6 +64,14 @@ const TELAS = {
 	produtos: () => {
 		const f = require('../compra/produto_filtros');
 		return { nome: 'Produtos', campos: f.camposCompletos, permitido: f.permissaoDosCampos };
+	},
+	atividades: () => {
+		const f = require('../parametro/atividade_filtros');
+		return { nome: 'Atividades e profissões', campos: f.campos(), permitido: f.permitido };
+	},
+	redes_grupos: () => {
+		const f = require('./rede_grupo_filtros');
+		return { nome: 'Redes e grupos', campos: f.campos(), permitido: f.permitido };
 	},
 	ordens_producao: () => {
 		const f = require('../ppcp/ordens_producao_filtros');
