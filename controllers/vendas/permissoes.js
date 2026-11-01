@@ -6,6 +6,24 @@ const PermissoesItem = require('../../models/vendas/permissoes_item');
 const Colaborador = require('../../models/vendas/colaborador');
 const PermissoesGrupoUsuario = require('../../models/vendas/permissoes_grupo_usuario');
 const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
+
+// Conceder, retirar e importar permissões: só supervisor (ou acesso restrito), como "Permissões > Geral" no desktop
+function soSupervisor(req, res) {
+    if (req.supervisor === 'S' || req.restrito) return false;
+    res.status(403).json({ message: 'Somente um supervisor pode alterar as permissões de acesso dos colaboradores.' });
+    return true;
+}
+
+// Log de alterações do colaborador (além do permissoes_log do desktop)
+async function registrarPermissoes(req, codigo, incluidas, excluidas) {
+    if (!incluidas.length && !excluidas.length) return;
+    const antes = {}; const depois = {};
+    if (incluidas.length) { antes.permissoes_incluidas = ''; depois.permissoes_incluidas = incluidas.join(', '); }
+    if (excluidas.length) { antes.permissoes_retiradas = ''; depois.permissoes_retiradas = excluidas.join(', '); }
+    await auditoria.registrar(req, { tabela: 'cad_vend', entidade: 'Colaborador', registroId: codigo, acao: 'A', antes, depois,
+        rotulos: { permissoes_incluidas: 'Permissões incluídas', permissoes_retiradas: 'Permissões retiradas' }, descricao: 'permissões de acesso' });
+}
 
 // Obtém o ID do módulo associado ao item_idx da permissão
 async function getModuloIdPorItemIdx(itemIdx) {
@@ -82,6 +100,7 @@ module.exports.index = async (req, res) => {
 
 // Importa permissões do grupo de usuário para o colaborador
 module.exports.importar = async (req, res) => {
+    if (soSupervisor(req, res)) return;
     try {
         const codColaborador = helper.verificarDecodificarPk(req.params.id);
         const colaborador = await Colaborador.findOne({ where: { codigo: codColaborador } });
@@ -93,6 +112,7 @@ module.exports.importar = async (req, res) => {
         const perm_grupo = await PermissoesGrupoUsuario.findAll({ where: { grupo_usuario_id: colaborador.grupo_usuario_id } });
         
         // Remove permissões atuais antes de importar novas
+        const anteriores = (await Permissoes.findAll({ where: { colaborador: codColaborador }, raw: true })).map((p) => p.operacoes);
         await Permissoes.destroy({ where: { colaborador: codColaborador } });
 
         const bulk_permissoes = [];
@@ -106,6 +126,8 @@ module.exports.importar = async (req, res) => {
         if (bulk_permissoes.length > 0) {
             await Permissoes.bulkCreate(bulk_permissoes);
         }
+        const novas = bulk_permissoes.map((p) => p.operacoes);
+        await registrarPermissoes(req, codColaborador, novas.filter((p) => !anteriores.includes(p)), anteriores.filter((p) => !novas.includes(p)));
 
         return res.send({ message: 'Permissões importadas com sucesso' });
     } catch (erro) {
@@ -115,6 +137,7 @@ module.exports.importar = async (req, res) => {
 
 // Concede permissões criando os registros na tabela permissoes e registrando log
 module.exports.create = async (req, res) => {
+    if (soSupervisor(req, res)) return;
     try {
         const itensParaCriar = [];
         const codAlterador = helper.verificarDecodificarPk(req.userId || req.body.alterado_pelo_vendedor || 0);
@@ -191,6 +214,10 @@ module.exports.create = async (req, res) => {
             }
         }
 
+        const porColaborador = {};
+        criados.forEach((c) => { (porColaborador[c.colaborador] = porColaborador[c.colaborador] || []).push(c.operacoes); });
+        for (const [cod, lista] of Object.entries(porColaborador)) await registrarPermissoes(req, cod, lista, []);
+
         return res.json({
             message: `${criados.length} permissão(ões) concedida(s) com sucesso.`,
             criados: criados
@@ -204,6 +231,7 @@ module.exports.create = async (req, res) => {
 
 // Revoga permissões excluindo os registros da tabela permissoes e registrando log
 module.exports.delete = async (req, res) => {
+    if (soSupervisor(req, res)) return;
     try {
         let codVendedor = null;
         let listaOpcoes = [];
@@ -260,6 +288,7 @@ module.exports.delete = async (req, res) => {
                     operacoes: { [Op.in]: listaOpcoes }
                 }
             });
+            if (num) await registrarPermissoes(req, codVendedor, [], listaOpcoes);
 
             return res.json({
                 message: `${num} permissão(ões) removida(s) com sucesso.`,
@@ -296,6 +325,9 @@ module.exports.delete = async (req, res) => {
             const num = await Permissoes.destroy({
                 where: { codigo: { [Op.in]: list_ids } }
             });
+            const porVendedor = {};
+            permissoesEncontradas.forEach((p) => { (porVendedor[p.colaborador] = porVendedor[p.colaborador] || []).push(p.operacoes); });
+            for (const [cod, lista] of Object.entries(porVendedor)) await registrarPermissoes(req, cod, [], lista);
 
             if (num > 0) {
                 return res.json({

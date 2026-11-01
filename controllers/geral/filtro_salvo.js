@@ -17,6 +17,10 @@ const executar = (sql, replacements) => db_principal.query(sql, { replacements }
 
 // Telas com filtros avançados: catálogo de campos e quem pode usar cada campo
 const TELAS = {
+	colaboradores: () => {
+		const f = require('../vendas/colaborador_filtros');
+		return { nome: 'Colaboradores', campos: f.campos(), permitido: f.permitido };
+	},
 	clientes: () => {
 		const f = require('./cliente_filtros');
 		return { nome: 'Clientes', campos: f.campos(), permitido: f.permitido };
@@ -24,6 +28,10 @@ const TELAS = {
 	fornecedores: () => {
 		const f = require('../compra/fornecedor_filtros');
 		return { nome: 'Fornecedores', campos: f.campos(), permitido: f.permitido };
+	},
+	empresas: () => {
+		const f = require('../parametro/empresa_filtros');
+		return { nome: 'Empresas', campos: f.campos(), permitido: f.permitido };
 	},
 	veiculos: () => {
 		const f = require('./veiculo_filtros');

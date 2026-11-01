@@ -131,6 +131,13 @@ const Colaborador = database.define('cad_vend', {
         defaultValue: 'N',
         field: 'SUPERVISOR'
     },
+    // Bloqueado no cadastro (S/N): não entra no SAX Web nem no aplicativo, e a sessão aberta deixa de valer
+    bloqueado: {
+        type: Sequelize.CHAR,
+        allowNull: true,
+        defaultValue: 'N',
+        field: 'BLOQUEADO'
+    },
     comissionado: {
         type: Sequelize.CHAR,
         allowNull: false,

@@ -6,10 +6,10 @@ const COLABORADORES = require('./colaboradores');
 
 const SENHA = 'Demo@2026';
 const EMPRESA = {
-  FILIAL: 1, RAZAO_SOCIAL: 'Comercial Exemplo Ltda', NOME_FANTASIA: 'Exemplo Materiais de Construção', NOME_REDUZ: 'Comercial Exemplo',
+  FILIAL: 1, RAZAO_SOCIAL: 'Comercial Exemplo Ltda', NOME_FANTASIA: 'Exemplo Materiais de Construção', NOME_REDUZ: 'Exemplo Mat.',
   ENDERECO: 'Avenida das Indústrias', NUMERO: '1500', COMPLEMENTO: 'Galpão 2', BAIRRO: 'Parque Industrial Exemplo', CIDADE: 'Maringá', ESTADO: 'PR',
   PAIS: 1058, CEP: '87000-000', TELEFONE: '(44) 3000-1500', SITE: 'www.exemplo.com.br', EMAIL: 'contato@exemplo.com.br',
-  CNPJ: '11.222.333/0001-81', INSCRICAO: '123.45678-90', CNAE: '4744-0/99', REGIME_TRIBUT: 3,
+  CNPJ: '11.222.333/0001-81', INSCRICAO: '123.45678-50', CMC: '45.678-9', CONTRIB: 'S', CNAE: '4744-0/99', REGIME_TRIBUT: 3,
   DECIMAL_PROD_UNIT: 2, DECIMAL_PROD_QTDE: 2, DECIMAL_PROD_UNIT_COMPRAS: 2, DECIMAL_PROD_QTDE_COMPRAS: 2, DECIMAL_PROD_UNIT_VENDAS: 2, DECIMAL_PROD_QTDE_VENDAS: 2,
   DATA_CADASTRO: '2020-03-02',
 };

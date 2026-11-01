@@ -12,6 +12,11 @@ router.post('/empresa', (req, res) => {
 	auth.empresa(req, res);
 });
 
+/* POST trocar_senha: troca obrigatória da senha vencida ou em branco, antes de entrar (sem login) */
+router.post('/trocar_senha', (req, res) => {
+	auth.trocarSenha(req, res);
+});
+
 /* GET permisoes */
 router.get('/', verificarjwt, (req, res) => {
 	auth.permisoes(req, res);

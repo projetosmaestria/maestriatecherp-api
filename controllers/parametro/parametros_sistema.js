@@ -126,6 +126,8 @@ module.exports.empresa = async function (req, res) {
 	try {
 		const cat = todos('empresa');
 		const filial = filialDe(req.params.filial);
+		// Só as empresas liberadas ao usuário (Liberação de filial) e ao token da API
+		if (!(await require('../../services/parametro/empresa').liberada(req, filial))) return res.status(404).json({ message: 'Empresa não encontrada ou não liberada para você.' });
 		const colunas = await parametrosCliente.colunasExistentes('empresas', Object.keys(cat));
 		const [linha] = await consultar(`SELECT FILIAL filial, TRIM(NOME_FANTASIA) nome, TRIM(RAZAO_SOCIAL) razao_social${colunas.length ? ', ' + colunas.join(', ') : ''} FROM empresas WHERE FILIAL = :filial`, { filial });
 		if (!linha) return res.status(404).json({ message: 'Empresa não encontrada.' });
@@ -167,6 +169,7 @@ module.exports.gravarEmpresa = async function (req, res) {
 	try {
 		if (!(await permitido(req, res, PERMISSOES.empresa))) return;
 		const filial = filialDe(req.params.filial);
+		if (!(await require('../../services/parametro/empresa').liberada(req, filial))) return res.status(404).json({ message: 'Empresa não encontrada ou não liberada para você.' });
 		const cat = todos('empresa');
 		const colunas = await parametrosCliente.colunasExistentes('empresas', Object.keys(cat));
 		const ler = async () => (await consultar(`SELECT FILIAL filial, TRIM(NOME_FANTASIA) nome${colunas.length ? ', ' + colunas.join(', ') : ''} FROM empresas WHERE FILIAL = :filial`, { filial }))[0];

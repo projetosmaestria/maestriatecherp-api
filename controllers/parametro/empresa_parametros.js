@@ -1,6 +1,22 @@
 const service = require('../../services/parametro/empresa_parametros');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const helper = require('../../utils/helper.util');
+const EmpresaService = require('../../services/parametro/empresa');
+
+// Gravar os parâmetros da empresa exige Empresas > Alterar (315.03); só valem as empresas liberadas ao usuário
+const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 315 - Cadastro/parâmetros de empresas';
+async function podeGravar(req, res, empresaId) {
+    if (!(await helper.verificarPermissao('315.03', req.userId))) {
+        res.status(403).json({ message: `Você não tem permissão para alterar os parâmetros das empresas.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar Alterar (315.03)</small>` });
+        return false;
+    }
+    if (!(await EmpresaService.liberada(req, Number(helper.verificarDecodificarPk(empresaId)) || 0))) {
+        res.status(404).json({ message: 'Empresa não encontrada ou não liberada para você (Parâmetros > Colaboradores > Liberação de filial).' });
+        return false;
+    }
+    return true;
+}
 
 // Endereço público da API para montar a URL do webhook do Helena (API_URL_PUBLICA no .env, opcional)
 function baseUrl(req) {
@@ -35,6 +51,9 @@ function responderErro(res, erro, padrao) {
 module.exports.obter = async function (req, res) {
     try {
         const empresaId = req.params.empresa_id || req.query.empresa_id;
+        if (!(await EmpresaService.liberada(req, Number(helper.verificarDecodificarPk(empresaId)) || 0))) {
+            return res.status(404).json({ message: 'Empresa não encontrada ou não liberada para você (Parâmetros > Colaboradores > Liberação de filial).' });
+        }
         const resultado = await service.obterPorEmpresa(empresaId, baseUrl(req));
         res.json(resultado);
     } catch (erro) {
@@ -45,7 +64,8 @@ module.exports.obter = async function (req, res) {
 
 module.exports.salvar = async function (req, res) {
     try {
-        const dados = req.body;
+        const dados = req.body || {};
+        if (!(await podeGravar(req, res, dados.empresa_id))) return;
         const antes = await service.obterPorEmpresa(dados.empresa_id, baseUrl(req)).catch(() => null);
         const resultado = await service.salvar(dados, baseUrl(req));
         await auditoria.registrar(req, {
@@ -62,6 +82,7 @@ module.exports.salvar = async function (req, res) {
 // POST /empresa_parametros/:empresa_id/whatsapp_chave — nova chave do webhook do Helena
 module.exports.novaChaveWebhook = async function (req, res) {
     try {
+        if (!(await podeGravar(req, res, req.params.empresa_id))) return;
         const resultado = await service.novaChaveWebhook(req.params.empresa_id, baseUrl(req));
         await auditoria.registrar(req, {
             ...LOG, registroId: resultado.empresa_id, acao: 'A', rotulos: { chave_webhook: 'Chave do webhook do Helena' },
