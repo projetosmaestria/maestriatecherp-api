@@ -10,7 +10,7 @@ Bancos, API e front **só com dados fictícios**, usados para os prints dos post
 | API | `http://localhost:3030` (`DB_PREFIX=demo`, rotinas agendadas desligadas por `demo/sem-cron.js`) | log e PID em `$TMPDIR/saxweb-demo/` |
 | Front | `http://localhost:8095` (container `saxweb-demo`) | aponta para a API 3030 |
 | Empresa | **Comercial Exemplo Ltda** — "Exemplo Materiais de Construção", CNPJ 11.222.333/0001-81, Maringá/PR | comércio de materiais de construção e ferragens |
-| Usuário dos prints | **Demonstração** (código 1, supervisor) — login `demo`, senha `Demo@2026` | |
+| Usuário dos prints | **Demonstração** (código 1, supervisor) — login `Demonstração`, senha `Demo@2026` | |
 
 ## Como recriar tudo
 
@@ -59,17 +59,17 @@ demo/sessao.sh <SID> 3 2       # SID escolhido, colaborador 3 (Rafael, sem super
 * O JWT é gerado na hora com o `SECRET` do `.env` (`node demo/token.js [codigo]`); o token de aplicação
   (`token-api-sax`) é lido de `demo_principal.parametro_api_sax`.
 * Módulos: 1 Vendas, 2 Compras, 3 Financeiro, 11 Parâmetros (troque abrindo `/modulos/ID`).
-* Também dá para entrar pela tela de login com `demo` / `Demo@2026` (ou `carla`, `rafael`, `juliana`, `marcos`).
+* Também dá para entrar pela tela de login com o apelido e a senha `Demo@2026`: `Demonstração` (supervisor), `Carla Menezes`, `Rafael Tavares`, `Juliana Prado` ou `Marcos Antunes` (apelidos com nome e sobrenome desde 01/11/2026, para os prints).
 
 ### Colaboradores fictícios (`demo/dados/colaboradores.js`)
 
 | Código | Nome | Login | Supervisor | Permissões (para os prints de "Acesso Negado") |
 |---|---|---|---|---|
-| 1 | Demonstração | demo | Sim | todas |
-| 2 | Carla Menezes Duarte | carla | Não | consulta clientes e produtos, inclui clientes |
-| 3 | Rafael Tavares Lima | rafael | Não | fornecedores e produtos (consultar, novo, alterar) |
-| 4 | Juliana Prado Nogueira | juliana | Não | bancos, contas movimento, plano financeiro, conciliação (consultar) |
-| 5 | Marcos Antunes Ribeiro | marcos | Não | consulta veículos, motoristas e caixas/carrinhos |
+| 1 | Demonstração | Demonstração | Sim | todas |
+| 2 | Carla Menezes Duarte | Carla Menezes | Não | consulta clientes e produtos, inclui clientes |
+| 3 | Rafael Tavares Lima | Rafael Tavares | Não | fornecedores e produtos (consultar, novo, alterar) |
+| 4 | Juliana Prado Nogueira | Juliana Prado | Não | bancos, contas movimento, plano financeiro, conciliação (consultar); Clientes > Alterações dinâmicas (1012.01) e alterar clientes, sem 001.14 e 001.18 (`dados/clientes_alteracao.js`) |
+| 5 | Marcos Antunes Ribeiro | Marcos Antunes | Não | consulta veículos, motoristas e caixas/carrinhos |
 
 Permissão que não existe no catálogo copiado é ignorada com aviso (o catálogo vem de `engepad`).
 

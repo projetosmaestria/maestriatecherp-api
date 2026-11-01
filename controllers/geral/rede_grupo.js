@@ -6,6 +6,9 @@ const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
+const colunasGrid = require('../../utils/colunas_grid');
+const filtrosRede = require('./rede_grupo_filtros');
 
 // Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 351 - Redes/Grupos
 const PERMISSAO_NOVO = '351.02';
@@ -14,7 +17,7 @@ const PERMISSAO_EXCLUIR = '351.04';
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 351 - Redes/Grupos';
 
 const PRINCIPAL = bancoEmpresa.banco('principal');
-const ORDENACOES = { codigo: 'codigo', nome: 'nome', ativo: 'ativo', data_cadastro: 'data_cadastro', qtd_clientes: Sequelize.literal('qtd_clientes') };
+const ORDENACOES = { codigo: 'codigo', nome: 'nome', email: 'email', ativo: 'ativo', data_cadastro: 'data_cadastro', qtd_clientes: Sequelize.literal('qtd_clientes') };
 // Cadastros que usam a rede (sem chave estrangeira: o desktop grava 0 para "sem rede")
 const QTD_CLIENTES = Sequelize.literal('(SELECT COUNT(*) FROM cad_clie c WHERE c.REDE_GRUPO = redes_grupos.CODIGO)');
 const CENTRO_CUSTO_NOME = () => Sequelize.literal(`(SELECT cc.NOME FROM ${PRINCIPAL}.centro_custo cc WHERE cc.CODIGO = redes_grupos.CENTRO_CUSTO_ID)`);
@@ -78,6 +81,9 @@ async function montarDados(body, codigoAtual = null) {
 	return { dados: { nome, email, centro_custo_id: centro, ativo: body.ativo === 'N' ? 'N' : 'S' }, problemas };
 }
 
+/** GET /rede_grupo/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosRede.catalogo(req, res);
+
 module.exports.index = async function (req, res) {
 	try {
 		const q = req.query;
@@ -93,16 +99,33 @@ module.exports.index = async function (req, res) {
 		if (q.data_inicial) where.push({ data_cadastro: { [Op.gte]: q.data_inicial } });
 		if (q.data_final) where.push({ data_cadastro: { [Op.lte]: q.data_final } });
 
+		// Filtro avançado (JSON, catálogo em ./rede_grupo_filtros.js)
+		if (q.avancado) {
+			try {
+				const compilado = compilar(q.avancado, filtrosRede.campos(), { permitido: await filtrosRede.permitido(req) });
+				if (compilado.sql) where.push({ [Op.and]: Sequelize.literal(sqlComValores(compilado, (v) => RedeGrupo.sequelize.escape(v))) });
+			} catch (erro) {
+				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+				throw erro;
+			}
+		}
+		if (q.somente_total === '1') return res.json({ total: await RedeGrupo.count({ where: { [Op.and]: where } }) });
+		// Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
+		const catalogo = filtrosRede.colunas();
+		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas).filter((c) => catalogo[c].sql) : [];
+
 		let order = [['nome', 'ASC']];
 		try {
 			const pedida = JSON.parse(q.ordem || '[]')[0];
+			const direcao = pedida && String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 			if (pedida && ORDENACOES[pedida.campo]) {
-				const direcao = String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 				order = [[ORDENACOES[pedida.campo], direcao], ['codigo', 'ASC']];
+			} else if (pedida && extras.includes(pedida.campo)) {
+				order = [[Sequelize.literal(`\`col_${pedida.campo}\``), direcao], ['codigo', 'ASC']];
 			}
 		} catch (e) { /* ordem inválida: usa a padrão */ }
 
-		const condicao = { where: { [Op.and]: where }, order, attributes: { include: EXTRAS() } };
+		const condicao = { where: { [Op.and]: where }, order, attributes: { include: [...EXTRAS(), ...extras.map((c) => [Sequelize.literal(catalogo[c].sql), `col_${c}`])] } };
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
 			condicao.limit = limit;

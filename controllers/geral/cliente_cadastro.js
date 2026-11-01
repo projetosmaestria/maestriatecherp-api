@@ -3,6 +3,7 @@ const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const parametrosCliente = require('../../utils/parametros_cliente');
+const auditoria = require('../../utils/auditoria');
 
 /*
  * Cadastro completo do cliente (como o CADCLIENTES.pas do desktop): campos fiscais, endereços de entrega e
@@ -260,14 +261,38 @@ function paraLog(c, listas) {
 
 const ROTULOS = Object.fromEntries([...Object.entries(CAMPOS).map(([k, d]) => [k, d.rotulo]), ...Object.entries(LISTAS).map(([k, d]) => [k, d.rotulo])]);
 
-/** Troca o vendedor dos outros clientes da mesma rede/grupo (parâmetro "alteração dinâmica de vendedor"). */
+/**
+ * Troca o vendedor dos outros clientes da mesma rede/grupo (parâmetro "alteração dinâmica de vendedor"), numa
+ * transação (todos ou nenhum), com DATA_RECAD, o histórico de vendedor e a auditoria de cada cliente.
+ */
 async function trocarVendedorDaRede(req, codigo, rede, vendedor) {
 	if (!Number(rede)) return 0;
-	const outros = await consultar('SELECT CODIGO codigo, VENDEDOR vendedor FROM cad_clie WHERE REDE_GRUPO = :rede AND CODIGO <> :codigo AND VENDEDOR <> :vendedor', { rede, codigo, vendedor });
+	const vendedorLog = async (cod) => {
+		if (!Number(cod)) return '';
+		const [v] = await consultar("SELECT COALESCE(NULLIF(TRIM(APELIDO), ''), TRIM(NOME)) nome FROM cad_vend WHERE CODIGO = :c", { c: cod });
+		return `${v ? v.nome : ''} (${cod})`;
+	};
 	const registrar = require('./cliente_acoes').registrarTrocaVendedor;
+	const d = new Date();
+	const p = (n) => String(n).padStart(2, '0');
+	const hoje = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+	const outros = await publico.transaction(async (transaction) => {
+		const lista = await publico.query("SELECT CODIGO codigo, VENDEDOR vendedor, TRIM(NOME) nome, TRIM(APELIDO) apelido FROM cad_clie WHERE REDE_GRUPO = :rede AND CODIGO <> :codigo AND VENDEDOR <> :vendedor FOR UPDATE",
+			{ replacements: { rede, codigo, vendedor }, type: QueryTypes.SELECT, transaction });
+		for (const o of lista) {
+			await publico.query('UPDATE cad_clie SET VENDEDOR = :vendedor, DATA_RECAD = :hoje WHERE CODIGO = :c', { replacements: { vendedor, hoje, c: o.codigo }, transaction });
+			await registrar(req, o.codigo, o.vendedor, vendedor, { transaction,
+				observacao: `VENDEDOR ${Number(o.vendedor) || 0} ALTERADO PARA O VENDEDOR ${Number(vendedor) || 0} JUNTO COM O CLIENTE ${codigo} DA MESMA REDE/GRUPO (SAX WEB)` });
+		}
+		return lista;
+	});
+	// Auditoria depois do commit, com o rótulo do cadastro de clientes
+	const novo = await vendedorLog(vendedor);
 	for (const o of outros) {
-		await executar('UPDATE cad_clie SET VENDEDOR = :vendedor WHERE CODIGO = :c', { vendedor, c: o.codigo });
-		await registrar(req, o.codigo, o.vendedor, vendedor).catch((e) => console.error('Histórico de vendedor (rede):', e.message));
+		await auditoria.registrar(req, {
+			tabela: 'cad_clie', entidade: 'Cliente', registroId: o.codigo, acao: 'A', descricao: /[\p{L}\p{N}]/u.test(o.apelido || '') ? o.apelido : o.nome,
+			rotulos: { vendedor_id: 'Vendedor' }, antes: { vendedor_id: await vendedorLog(o.vendedor) }, depois: { vendedor_id: novo },
+		});
 	}
 	return outros.length;
 }

@@ -23,6 +23,14 @@ const relatorio = require("../../controllers/geral/cliente_relatorio");
 router.get('/relatorio/opcoes', verificarjwt, (req, res) => relatorio.opcoes(req, res));
 router.get('/relatorio', verificarjwt, (req, res) => relatorio.index(req, res));
 
+/* Alterações dinâmicas de clientes (controllers/geral/cliente_alteracao.js; antes de /:id) */
+const alteracao = require("../../controllers/geral/cliente_alteracao");
+router.get('/alteracao_dinamica', verificarjwt, (req, res) => alteracao.index(req, res));
+router.get('/alteracao_dinamica/tabelas', verificarjwt, (req, res) => alteracao.tabelas(req, res));
+router.get('/alteracao_dinamica/rede', verificarjwt, (req, res) => alteracao.outrosDaRede(req, res));
+router.post('/alteracao_dinamica/previa', verificarjwt, (req, res) => alteracao.previa(req, res));
+router.post('/alteracao_dinamica', verificarjwt, (req, res) => alteracao.efetivar(req, res));
+
 /* Ações do menu "Mais ações" da listagem (controllers/geral/cliente_acoes.js) */
 const acoes = require("../../controllers/geral/cliente_acoes");
 router.get('/:id/posicao', verificarjwt, (req, res) => acoes.posicao(req, res));

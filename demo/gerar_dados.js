@@ -22,6 +22,7 @@ const ETAPAS = [
   ['Origem dos clientes no CRM (mídias, campanhas e eventos)', require('./dados/crm_origem')],
   ['Clientes: crédito, históricos, trocas de vendedor e movimentos de saldo/R.M.A.', require('./dados/clientes_acoes')],
   ['Clientes: atividades, formas de pagamento e contatos (relatório de clientes)', require('./dados/clientes_relatorio')],
+  ['Clientes: vendedores, redes e tabelas para as alterações dinâmicas', require('./dados/clientes_alteracao')],
   ['Fornecedores, produtos e veículos: crédito, produtos vinculados, ordens de serviço e observações', require('./dados/cadastros_acoes')],
   ['Contas a pagar: rateio, históricos e agrupamento', require('./dados/pagar_acoes')],
   ['Orçamentos de compra: observações, situações e status', require('./dados/compras_acoes')],
@@ -34,6 +35,8 @@ const ETAPAS = [
   ['PPCP: produtos fabricados, cadastros da produção, roteiros e ordens de produção', require('./dados/ppcp')],
   ['Colaboradores: cadastro completo, RH, bloqueado, primeiro acesso, senha MD5 e liberação de filial', require('./dados/colaboradores_cadastro')],
   ['Empresas (filiais) para Parâmetros > Empresas: certificado vencendo, inativa e sem uso', require('./dados/empresas')],
+  ['Atividades e profissões: usadas por clientes e fornecedor, CNAE da empresa, inativa e sem uso', require('./dados/atividades')],
+  ['Aniversariantes: nascimento/fundação de clientes, contatos e sócios (hoje, semana, virada do ano, sem data)', require('./dados/aniversariantes')],
 ];
 
 (async () => {

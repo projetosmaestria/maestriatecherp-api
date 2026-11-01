@@ -18,6 +18,13 @@ const Atividade = database.define('cad_ativ', {
         type: Sequelize.STRING,
         allowNull: false,
         field: 'NOME',
+    },
+    // S = ativa, N = inativa (scripts_banco/script_atividades.sql); o desktop não lê
+    ativo: {
+        type: Sequelize.ENUM('S', 'N'),
+        allowNull: false,
+        defaultValue: 'S',
+        field: 'ATIVO',
     }
 })
 

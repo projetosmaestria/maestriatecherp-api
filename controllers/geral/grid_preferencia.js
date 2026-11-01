@@ -22,6 +22,16 @@ const TELAS = {
 		const f = require('./cliente_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Clientes > Aniversariantes: a coluna "Última compra" aparece para todos (sem a 477.02 mostra o cadeado)
+	aniversariantes: () => {
+		const f = require('./aniversariante_filtros');
+		return { colunas: f.colunas(), permitido: async () => () => true };
+	},
+	// Clientes > Alterações dinâmicas (passo 1, escolha dos clientes)
+	clientes_alteracao: () => {
+		const f = require('./cliente_alteracao');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	fornecedores: () => {
 		const f = require('../compra/fornecedor_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
@@ -57,6 +67,14 @@ const TELAS = {
 	produtos: () => {
 		const f = require('../compra/produto_filtros');
 		return { colunas: f.colunasCompletas, permitido: f.permissaoDosCampos };
+	},
+	atividades: () => {
+		const f = require('../parametro/atividade_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	redes_grupos: () => {
+		const f = require('./rede_grupo_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	ordens_producao: () => {
 		const f = require('../ppcp/ordens_producao_filtros');

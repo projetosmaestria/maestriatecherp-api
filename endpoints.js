@@ -35,6 +35,7 @@ module.exports = function (app) {
     app.use('/categoria', require('./routes/geral/categoria'));
     app.use('/cliente', require('./routes/geral/cliente'));
     app.use('/cliente_contato', require('./routes/geral/cliente_contato'));
+    app.use('/aniversariante', require('./routes/geral/aniversariante'));
     //app.use('/tipo_pedido', require('./routes/geral/tipo_pedido'));
     app.use('/grupo_usuario', require('./routes/geral/grupo_usuario'));
     app.use('/rede_grupo', require('./routes/geral/rede_grupo'));

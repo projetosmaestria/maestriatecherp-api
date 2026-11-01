@@ -11,7 +11,7 @@ const Lote_montagem = database.define('cad_lote', {
         field: 'CODIGO',
     },
     data_abertura: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_ABERTURA'
     },
@@ -21,7 +21,7 @@ const Lote_montagem = database.define('cad_lote', {
         field: 'HORA_ABERTURA'
     },
     data_fechamento: {
-        type: Sequelize.DATE,
+        type: Sequelize.DATEONLY,
         allowNull: true,
         field: 'DATA_FECHAMENTO'
     },
