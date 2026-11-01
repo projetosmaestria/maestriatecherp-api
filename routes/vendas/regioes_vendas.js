@@ -23,6 +23,7 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['vendedor'] = { in: 'query', type: 'integer' } */
         /* #swagger.parameters['uf'] = { in: 'query', type: 'string', description: 'Limita cidades e bairros a um estado' } */
         /* #swagger.parameters['cidade'] = { in: 'query', type: 'string', description: 'Código IBGE da cidade (ou "UF|NOME" sem código) para os bairros' } */
+        /* #swagger.parameters['base'] = { in: 'query', type: 'string', description: 'tudo (padrão: total das notas) | produtos (itens de produto, valor menos desconto) | servicos (itens de serviço, valor menos desconto); margem com receita e custo da mesma base' } */
     regioes.painel(req, res);
 });
 

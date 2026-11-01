@@ -38,7 +38,8 @@ const catalogo = (cat) => Object.entries(cat).map(([chave, { valores, ...d }]) =
 
 /** Valor legível para o log (rótulo da opção, moeda com vírgula). */
 // Sim/Não lido do banco: S/N ou, quando o catálogo define "valores" (ex.: 'True'/'False'), o texto do desktop
-const ehSim = (def, v) => String(v ?? '').toUpperCase() === String(def.valores ? def.valores.S : 'S').toUpperCase();
+// (vazioSim: em branco vale Sim, como o desktop lê o campo — ex.: ESTOQUE_ZERADO só bloqueia com 'N')
+const ehSim = (def, v) => (def.vazioSim && String(v ?? '').trim() === '') || String(v ?? '').toUpperCase() === String(def.valores ? def.valores.S : 'S').toUpperCase();
 
 function legivel(def, v) {
 	if (def.tipo === 'sn') return ehSim(def, v) ? 'Sim' : 'Não';

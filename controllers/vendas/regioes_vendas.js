@@ -1,23 +1,26 @@
 const { comum } = require('./painel_vendas');
 const { contexto } = require('./lucratividade_vendas');
 const COORDENADAS = require('../../utils/dados/municipios_coordenadas.json');
+const baseFat = require('./base_faturamento');
 
 const { condicoes, consultar, n, r2, pri, pub } = comum;
 
 /*
  * CRM e BI > Vendas e Faturamento > Vendas por região (SAX Web).
  *
- *   GET /regioes_vendas?data_inicial=&data_final=&filial=&escopo=&vendedor=&uf=&cidade=
+ *   GET /regioes_vendas?data_inicial=&data_final=&filial=&escopo=&vendedor=&uf=&cidade=&base=tudo|produtos|servicos
  *
- * Faturamento (TOTAL_NF), quantidade de notas, ticket médio e clientes das notas não canceladas de transações com
- * "Gerar BI", pela cidade do cadastro do cliente (COD_CIDADE_IBGE; sem código, pelo nome da cidade e UF), com o
+ * Faturamento, quantidade de notas, ticket médio e clientes das notas não canceladas de transações com "Gerar BI"
+ * na base escolhida (base_faturamento.js): tudo = TOTAL_NF; produtos = itens de produto (TOTAL - VALOR_DESCONTO);
+ * serviços = itens de serviço (TOTAL - VALOR_DESCONTO); notas e clientes só das notas que têm itens da base; pela cidade do cadastro do cliente (COD_CIDADE_IBGE; sem código, pelo nome da cidade e UF), com o
  * mesmo período do mês anterior para comparar (como o painel de Vendas). Cada cidade vem com a coordenada do
  * município (utils/dados/municipios_coordenadas.json: IBGE → latitude/longitude, da lista pública
  * kelvins/municipios-brasileiros, licença MIT) para o mapa. Com "cidade" (código IBGE ou "UF|NOME"), também os
  * bairros dessa cidade. "uf" limita cidades e bairros ao estado (os estados continuam todos).
  *
  * Permissões 394 (Dashboard de Vendas): .01 Acessar; .02/.03 ampliam o escopo; sem .05 o período é o mês atual;
- * margem de lucro só com .04 (custo médio dos itens, como o painel).
+ * margem de lucro só com .04 (receita e custo médio dos itens da mesma base: tudo = produtos e serviços; sem custo
+ * de serviço lançado, a margem de "Só serviços" não é calculada e "Tudo" avisa que os serviços entram sem custo).
  */
 
 const CHAVE_CIDADE = "IF(IFNULL(c.COD_CIDADE_IBGE, 0) > 0, CAST(c.COD_CIDADE_IBGE AS CHAR), CONCAT(UPPER(TRIM(IFNULL(c.ESTADO, ''))), '|', UPPER(TRIM(IFNULL(c.CIDADE, '')))))";
@@ -41,13 +44,13 @@ function de(ctx, q, extra = '') {
     return `
       FROM ${pri()}.cad_nf nf
       JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.GERAR_BI = 'S'
-      LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO
+      LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO${baseFat.juncao(ctx.base)}
       LEFT JOIN ${pub()}.cad_clie c ON c.CODIGO = nf.CODIGO_CLI_FOR AND nf.CLI_FOR = 'C'
      WHERE nf.DATA_EMISSAO BETWEEN :ini AND :fim AND IFNULL(nf.CANCELADA, 'N') <> 'S'
        ${condicoes(ctx, 'vn.VENDEDOR', 'nf.FILIAL')}${filtro}${extra}`;
 }
 
-const somas = 'SUM(nf.TOTAL_NF) AS faturado, COUNT(DISTINCT nf.CODIGO) AS notas, COUNT(DISTINCT nf.CODIGO_CLI_FOR) AS clientes';
+const somas = (ctx) => `SUM(${baseFat.valor(ctx.base)}) AS faturado, COUNT(DISTINCT nf.CODIGO) AS notas, COUNT(DISTINCT nf.CODIGO_CLI_FOR) AS clientes`;
 
 function variacao(atual, anterior) {
     return anterior ? r2(((atual - anterior) / Math.abs(anterior)) * 100) : null;
@@ -69,13 +72,12 @@ function juntar(atual, anterior, montar) {
     }).sort((a, b) => b.faturado - a.faturado || b.faturado_anterior - a.faturado_anterior);
 }
 
+/** Margem da base escolhida; "sem_custo_servico" quando há receita de serviço e nenhum serviço com custo lançado. */
 async function margem(ctx, q, ini, fim) {
-    const [l] = await consultar(`
-        SELECT IFNULL(SUM(nf.TOTAL_PRODUTOS - nf.DESC_PROD + nf.TOTAL_SERVICOS - nf.DESC_SERV), 0) AS receita,
-               IFNULL(SUM((SELECT IFNULL(SUM(mp.QUANTIDADE * mp.CUSTO_MEDIO), 0) FROM ${pri()}.mvto_produtos mp
-                            WHERE mp.CHAVE_MVTO = nf.CODIGO AND mp.TIPO = 'F' AND IFNULL(mp.CANCELADA, 'N') <> 'S')), 0) AS custo
-          ${de(ctx, q)}`, { ...ctx.replacements, ini, fim });
-    return n(l.receita) ? r2(((n(l.receita) - n(l.custo)) / n(l.receita)) * 100) : null;
+    const [l] = await consultar(`SELECT ${baseFat.margemCampos(ctx.base)} ${de(ctx, q)}`, { ...ctx.replacements, ini, fim });
+    const semCustoServico = n(l.servicos_receita) > 0 && !n(l.servicos_com_custo);
+    if (ctx.base === 'servicos' && semCustoServico) return { valor: null, sem_custo_servico: true };
+    return { valor: n(l.receita) ? r2(((n(l.receita) - n(l.custo)) / n(l.receita)) * 100) : null, sem_custo_servico: semCustoServico };
 }
 
 module.exports.painel = async function (req, res) {
@@ -84,6 +86,7 @@ module.exports.painel = async function (req, res) {
         if (ctx.erro) return res.status(ctx.erro.status).json(ctx.erro.corpo);
         const q = req.query;
         const r = ctx.replacements;
+        ctx.base = baseFat.normalizar(q.base);
         const iniAnt = mesAnterior(ctx.ini);
         const fimAnt = mesAnterior(ctx.fim);
         const uf = String(q.uf || '').trim().toUpperCase().slice(0, 2);
@@ -91,10 +94,10 @@ module.exports.painel = async function (req, res) {
         if (uf) r.uf = uf;
 
         const sqlCidades = `SELECT ${CHAVE_CIDADE} AS chave, MAX(IFNULL(c.COD_CIDADE_IBGE, 0)) AS ibge, MAX(TRIM(c.CIDADE)) AS cidade,
-                                   MAX(${UF}) AS uf, ${somas}
+                                   MAX(${UF}) AS uf, ${somas(ctx)}
                               ${de(ctx, q, filtroUf)} GROUP BY chave`;
-        const sqlEstados = `SELECT ${UF} AS chave, ${somas} ${de(ctx, q)} GROUP BY chave`;
-        const sqlTotal = `SELECT ${somas} ${de(ctx, q)}`;
+        const sqlEstados = `SELECT ${UF} AS chave, ${somas(ctx)} ${de(ctx, q)} GROUP BY chave`;
+        const sqlTotal = `SELECT ${somas(ctx)} ${de(ctx, q)}`;
         const atual = { ...r, ini: ctx.ini, fim: ctx.fim };
         const anterior = { ...r, ini: iniAnt, fim: fimAnt };
 
@@ -121,7 +124,7 @@ module.exports.painel = async function (req, res) {
         let cidade = null;
         if (q.cidade) {
             const chave = String(q.cidade).slice(0, 80);
-            const sqlBairros = `SELECT IFNULL(NULLIF(UPPER(TRIM(c.BAIRRO)), ''), '') AS chave, MAX(TRIM(c.BAIRRO)) AS bairro, ${somas}
+            const sqlBairros = `SELECT IFNULL(NULLIF(UPPER(TRIM(c.BAIRRO)), ''), '') AS chave, MAX(TRIM(c.BAIRRO)) AS bairro, ${somas(ctx)}
                                   ${de(ctx, q, ` AND ${CHAVE_CIDADE} = :cidade`)} GROUP BY chave`;
             const [bAtu, bAnt] = await Promise.all([
                 consultar(sqlBairros, { ...atual, cidade: chave }), consultar(sqlBairros, { ...anterior, cidade: chave }),
@@ -139,6 +142,7 @@ module.exports.painel = async function (req, res) {
         const semLocal = cidades.filter((c) => c.lat === null);
         res.json({
             data_inicial: ctx.ini, data_final: ctx.fim, comparado_com: { data_inicial: iniAnt, data_final: fimAnt },
+            base: ctx.base, base_rotulo: baseFat.ROTULOS[ctx.base],
             escopo: ctx.escopo, escopos_permitidos: ctx.permitidos, sem_departamento: ctx.sem_departamento,
             permissoes: { periodo: ctx.perm.periodo, financeiro: ctx.perm.financeiro },
             resumo: {
@@ -146,7 +150,11 @@ module.exports.painel = async function (req, res) {
                 notas: { valor: notas, anterior: notasAnt, variacao: variacao(notas, notasAnt) },
                 ticket: { valor: ticket, anterior: ticketAnt, variacao: variacao(ticket, ticketAnt) },
                 clientes: n(totAtu.clientes),
-                margem: ctx.perm.financeiro ? { valor: margemAtu, anterior: margemAnt, pontos: margemAtu !== null && margemAnt !== null ? r2(margemAtu - margemAnt) : null } : null,
+                margem: ctx.perm.financeiro ? {
+                    valor: margemAtu.valor, anterior: margemAnt.valor,
+                    pontos: margemAtu.valor !== null && margemAnt.valor !== null ? r2(margemAtu.valor - margemAnt.valor) : null,
+                    sem_custo_servico: margemAtu.sem_custo_servico,
+                } : null,
                 cidades: cidades.filter((c) => c.faturado).length,
                 sem_localizacao: { cidades: semLocal.length, faturado: r2(semLocal.reduce((s, c) => s + c.faturado, 0)) },
             },

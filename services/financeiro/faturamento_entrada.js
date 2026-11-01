@@ -8,8 +8,7 @@ const Fornecedor = require('../../models/compra/fornecedor');
 const Cliente = require('../../models/geral/cliente');
 const Colaborador = require('../../models/vendas/colaborador');
 const Produto = require('../../models/compra/produto');
-const ProdutoSetor = require('../../models/compra/produto_setor');
-const Prod_notas = require('../../models/vendas/prod_notas');
+const estoque = require('../estoque/movimento');
 const Mvto_tributo = require('../../models/financeiro/mvto_tributo');
 const VendNf = require('../../models/financeiro/vend_nf');
 const helper = require('../../utils/helper.util');
@@ -17,7 +16,8 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Gravação do faturamento (POST /faturamentos) numa única transação: cabeçalho (cad_nf), número na
- * série, vendedor da nota (vend_nf), itens (mvto_produtos + estoque em prod_setor), tributos
+ * série, vendedor da nota (vend_nf), itens (mvto_produtos + estoque do setor, pela rotina única de estoque
+ * services/estoque/movimento.js: segue a transação/ENT_SAI, com o fator da unidade do item), tributos
  * (mvto_tributos) e parcelas em contas a pagar (ct_pagar, banco financeiro, gravado pela mesma
  * conexão com o nome completo da tabela). Contrato em docs/faturamento_app_whatsapp.md.
  */
@@ -125,6 +125,7 @@ async function preparar(corpo) {
             itens.push({
                 produto, produtoId, quantidade, unitario, desconto: isNaN(desconto) ? 0 : desconto, total: arred(total, 7),
                 cfop: String(bruto.cfop || '').trim() || '1.102', unidade: String(bruto.unidade || '').trim() || 'UN',
+                unidadeId: inteiro(bruto.unidade_id || bruto.id_unid_prod), numero: n,
             });
         });
         if (empresa && empresa.ver_repetido === 'S') {
@@ -132,6 +133,26 @@ async function preparar(corpo) {
             for (const item of itens) {
                 if (vistos.has(item.produtoId)) erros.push(`O produto ${item.produtoId} foi adicionado mais de uma vez; a empresa não permite produto repetido na nota.`);
                 vistos.add(item.produtoId);
+            }
+        }
+    }
+
+    // Unidade de cada item (fator da quantidade): a informada por código ou a sigla entre as unidades do produto
+    if (itens.length) {
+        const unidades = await db_principal.query(`SELECT CODIGO, PRODUTO, ITEM, TRIM(SIGLA) SIGLA, FATOR_QTDE, FATOR_VAL, PADR_ENT
+            FROM ${P()}_publico.unid_prod WHERE PRODUTO IN (:ids) ORDER BY PRODUTO, (PADR_ENT = 'S') DESC, ITEM`,
+        { type: QueryTypes.SELECT, replacements: { ids: [...new Set(itens.map((i) => i.produtoId))] } });
+        for (const item of itens) {
+            const doProduto = unidades.filter((u) => Number(u.PRODUTO) === item.produtoId);
+            const u = item.unidadeId
+                ? doProduto.find((x) => Number(x.CODIGO) === item.unidadeId)
+                : doProduto.find((x) => String(x.SIGLA).toUpperCase() === item.unidade.toUpperCase());
+            if (u) {
+                item.unid = { item: Number(u.ITEM) || 0, fatorQtde: Number(u.FATOR_QTDE) || 1, fatorVal: Number(u.FATOR_VAL) || 1, sigla: String(u.SIGLA) };
+            } else if (doProduto.length) {
+                erros.push(`Item ${item.numero}: a unidade "${item.unidade}" não é uma unidade do produto ${item.produtoId} (unidades: ${doProduto.map((x) => `${x.SIGLA} x${Number(x.FATOR_QTDE)}`).join(', ')}).`);
+            } else {
+                item.unid = { item: 0, fatorQtde: 1, fatorVal: 1, sigla: item.unidade };
             }
         }
     }
@@ -155,8 +176,9 @@ async function preparar(corpo) {
     return { filial, serie, serieReg, transacao, cliFor, codigoCliFor, fornecedor, vendedor, centroCusto, itens, itensCorpo, parcelas, geraFinanceiro, empresa };
 }
 
-async function gravarItem({ nf, item, indice, transacao, setor, hoje, transaction }) {
-    // Mesma regra de POST /prod_notas: ENT_SAI da transação; 'X' quando a transação não movimenta o tipo do produto
+async function gravarItem({ nf, item, indice, transacao, setor, hoje, transaction, req, filial }) {
+    // ENT_SAI da transação; 'X' quando a transação não movimenta o tipo do produto (só grava o movimento).
+    // O estoque segue só a transação, como o desktop: cad_prod.MOV_SALDO vale só para o saldo do cliente (MOV_SALDO do movimento).
     let entSai = transacao.ent_sai;
     const tipoProduto = item.produto ? item.produto.tipo : null;
     const movEstoque = String(transacao.mov_estoque || '').split('');
@@ -164,20 +186,15 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
     let movSaldo = 'N';
     if (item.produto && transacao.mov_saldo !== 'N' && item.produto.mov_saldo === 'S') movSaldo = 'S';
 
-    if (item.produto && item.produto.mov_saldo === 'S' && (entSai === 'E' || entSai === 'S')) {
-        const produtoSetor = await ProdutoSetor.findOne({ where: { produto: item.produtoId, setor }, transaction, lock: transaction.LOCK.UPDATE });
-        if (produtoSetor) {
-            const atual = parseFloat(produtoSetor.estoque) || 0;
-            await produtoSetor.update({ estoque: entSai === 'E' ? atual + item.quantidade : atual - item.quantidade }, { transaction });
-        }
-    }
-
-    await Prod_notas.create({
-        chave_mvto: nf.codigo, item: indice + 1, tipo: 'F', ent_sai: entSai, produto_id: item.produtoId,
-        unidade: item.unidade, cfop: item.cfop, quantidade: item.quantidade, valor_unitario: item.unitario,
-        valor_desconto: item.desconto, total: item.total, setor, mov_saldo: movSaldo,
-        data_mvto: hoje.data, hora_mvto: hoje.hora,
-    }, { transaction });
+    const unid = item.unid || { item: 0, fatorQtde: 1, fatorVal: 1, sigla: item.unidade };
+    await estoque.movimentar({
+        chave: nf.codigo, item: indice + 1, tipo: 'F', entSai, produto: item.produtoId, setor,
+        quantidade: item.quantidade, fatorQtde: unid.fatorQtde, fatorVal: unid.fatorVal, unidade: unid.sigla, itemUnid: unid.item,
+        // Como o desktop: valor unitário e quantidade do movimento na unidade base (÷ e × fator)
+        valor: item.unitario / (unid.fatorQtde || 1), movSaldo, dia: hoje.data, hora: hoje.hora,
+        colunas: { CFOP: item.cfop, VALOR_DESCONTO: arred(item.desconto, 2), TOTAL: item.total },
+        documento: { tipo: 'NOTA', chave: nf.codigo, item: indice + 1 },
+    }, { transaction, req, filial });
 
     // Nota de entrada: tributos zerados (o fluxo do web também não calcula na API)
     await Mvto_tributo.create({
@@ -236,10 +253,20 @@ async function gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }
  * Grava o faturamento. corpo = req.body. Devolve { nf, parcelas, itensGravados, geraFinanceiro }.
  * Lança ErroValidacao (422) ou o erro do banco (a transação é desfeita).
  */
-async function gravar(corpo, { usuarioId, origemApp }) {
+async function gravar(corpo, { usuarioId, origemApp, req }) {
     const dados = await preparar(corpo);
     const hoje = hojeLocal();
     const setor = inteiro(corpo.setor_id) || inteiro(corpo.setor) || (dados.transacao && Number(dados.transacao.setor)) || 0;
+    // Setor de estoque obrigatório quando algum item movimenta estoque (nunca grava movimento sem setor)
+    const movimenta = dados.itens.some((i) => {
+        const tipo = i.produto ? i.produto.tipo : null;
+        return dados.transacao.ent_sai !== 'X' && !(tipo !== null && tipo !== undefined && String(dados.transacao.mov_estoque || '').split('')[tipo] === 'N');
+    });
+    if (movimenta && !setor) throw new ErroValidacao(['Informe o setor de estoque: a transação movimenta o estoque dos produtos.']);
+    if (setor) {
+        const [s] = await db_principal.query(`SELECT CODIGO FROM ${P()}_principal.setores WHERE CODIGO = :setor`, { type: QueryTypes.SELECT, replacements: { setor } });
+        if (!s) throw new ErroValidacao([`Setor de estoque ${setor} não encontrado.`]);
+    }
 
     // Campos do cabeçalho (o model ignora o que não for coluna de cad_nf)
     const cabecalho = { ...corpo };
@@ -295,7 +322,7 @@ async function gravar(corpo, { usuarioId, origemApp }) {
         }
 
         for (let i = 0; i < dados.itens.length; i++) {
-            await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction });
+            await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial });
         }
 
         const parcelas = dados.geraFinanceiro ? await gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) : [];

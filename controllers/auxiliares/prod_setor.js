@@ -120,138 +120,72 @@ module.exports.read = async function(req, res) {
 }
 
 
+/*
+ * Cadastro genérico de prod_setor: só os dados da linha (local do produto, estoque mínimo). O SALDO (ESTOQUE) nunca
+ * é gravado aqui — toda alteração de estoque passa pela rotina única (services/estoque/movimento.js).
+ */
+const CAMPOS_LIVRES = ['local_produto', 'estoque_minimo'];
+const SEM_SALDO = 'O saldo do estoque (estoque) não é gravado por esta rota: use o movimento da tela de origem (nota, lote de montagem, produção, acerto), que passa pela rotina de estoque.';
+const informouSaldo = (item) => item && Object.prototype.hasOwnProperty.call(item, 'estoque') && item.estoque !== null && item.estoque !== '';
+
 module.exports.create = async function(req, res) {
-    let data_cadastro = new Date();
-	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
-	const prod_setor = await ProdSetor.create(req.body);
-	res.json(prod_setor);
+	try {
+		const body = req.body || {};
+		if (informouSaldo(body) && Number(body.estoque) !== 0) return res.status(422).json({ message: SEM_SALDO, problemas: [{ campo: 'estoque' }] });
+		const produto = Number(body.produto) || 0;
+		const setor = Number(body.setor) || 0;
+		if (!produto || !setor) return res.status(422).json({ message: 'Informe o produto e o setor.' });
+		const existe = await ProdSetor.findOne({ where: { produto, setor }, raw: true });
+		if (existe) return res.status(409).json({ message: `O produto ${produto} já está no setor ${setor}.`, data: existe });
+		const dados = { produto, setor, estoque: 0, local_produto: String(body.local_produto || ''), estoque_minimo: Number(body.estoque_minimo) || 0 };
+		// Unidade de entrada do produto na linha, como o cadastro de produtos do desktop
+		const [ent] = await require('../../databases/sq_principal').query(`SELECT CODIGO, FATOR_QTDE FROM ${require('../../utils/banco_empresa').banco('publico')}.unid_prod WHERE PRODUTO = :produto AND PADR_ENT = 'S' ORDER BY ITEM LIMIT 1`, { replacements: { produto }, type: 'SELECT' });
+		if (ent) Object.assign(dados, { id_unid_prod: ent.CODIGO, fator_qtde: Number(ent.FATOR_QTDE) || 1 });
+		const prod_setor = await ProdSetor.create(dados);
+		res.json(prod_setor);
+	} catch (erro) {
+		console.error('Erro ao incluir prod_setor:', erro);
+		res.status(500).json({ message: 'Erro ao incluir o produto no setor.' });
+	}
 }
 
 module.exports.update = async function(req, res) {
-  try {
-
-    // Verifica se o corpo da requisição é um array
-    if (!Array.isArray(req.body)) {
-      return res.status(400).json({
-        success: false,
-        message: "O corpo da requisição deve ser um array de produtos"
-      });
-    }
-
-    const resultados = [];
-    const dataAtual = new Date();
-
-    // Itera sobre cada item no array
-    for (const item of req.body) {
-      try {
-        // Verifica se todos os campos necessários estão presentes
-        if (!item.produto || !item.setor || item.estoque === undefined || !item.data_ultima_atualizacao) {
-          resultados.push({
-            produto: item.produto || 'não informado',
-            success: false,
-            message: "Dados incompletos para o produto"
-          });
-          continue;
-        }
-
-        // Busca o registro no banco de dados
-        const registro = await ProdSetor.findOne({
-          where: {
-            produto: item.produto,
-            setor: item.setor
-          }
-        });
-
-        if (!registro) {
-          resultados.push({
-            produto: item.produto,
-            success: false,
-            message: "Produto não encontrado no setor especificado"
-          });
-          continue;
-        }
-
-        // Atualiza o estoque
-        const estoqueAtual = parseFloat(registro.estoque);
-        const quantidade = parseFloat(item.estoque);
-
-        if (isNaN(estoqueAtual) || isNaN(quantidade)) {
-          resultados.push({
-            produto: item.produto,
-            success: false,
-            message: "Valores de estoque inválidos"
-          });
-          continue;
-        }
-
-        const novoEstoque = quantidade;
-        await registro.update({
-          estoque: novoEstoque.toFixed(7),
-          data_ultima_atualizacao: item.data_ultima_atualizacao || dataAtual
-        });
-
-        resultados.push({
-          produto: item.produto,
-          success: true,
-          message: "Estoque atualizado com sucesso",
-          estoque_anterior: estoqueAtual,
-          estoque_novo: novoEstoque,
-          data_atualizacao: item.data_ultima_atualizacao || dataAtual
-        });
-
-      } catch (error) {
-        resultados.push({
-          produto: item.produto || 'não informado',
-          success: false,
-          message: error.message
-        });
-      }
-    }
-
-    // Verifica se todos os resultados foram bem-sucedidos
-    const todosSucesso = resultados.every(r => r.success);
-
-    // Retorna a resposta apropriada
-    res.status(todosSucesso ? 200 : 207).json({
-      success: todosSucesso,
-      message: todosSucesso ?
-        "Todos os produtos foram atualizados" :
-        "Alguns produtos não foram atualizados",
-      results: resultados
-    });
-
-  } catch (error) {
-    console.error("Erro na atualização de estoque:", error);
-    res.status(500).json({
-      success: false,
-      message: "Erro interno no servidor",
-      error: error.message
-    });
-  }
+	try {
+		const lista = Array.isArray(req.body) ? req.body : [req.body || {}];
+		if (lista.some(informouSaldo)) return res.status(422).json({ success: false, message: SEM_SALDO, problemas: [{ campo: 'estoque' }] });
+		const resultados = [];
+		for (const item of lista) {
+			const where = item.codigo ? { codigo: helper.verificarDecodificarPk(item.codigo) } : { produto: Number(item.produto) || 0, setor: Number(item.setor) || 0 };
+			const registro = await ProdSetor.findOne({ where });
+			if (!registro) { resultados.push({ produto: item.produto, setor: item.setor, success: false, message: 'Produto não encontrado no setor.' }); continue; }
+			const dados = {};
+			CAMPOS_LIVRES.forEach((c) => { if (item[c] !== undefined) dados[c] = c === 'estoque_minimo' ? Number(item[c]) || 0 : String(item[c] ?? ''); });
+			if (Object.keys(dados).length) await registro.update(dados);
+			resultados.push({ produto: registro.produto, setor: registro.setor, success: true });
+		}
+		const todos = resultados.every((r) => r.success);
+		res.status(todos ? 200 : 207).json({ success: todos, message: todos ? 'Dados atualizados.' : 'Alguns registros não foram encontrados.', results: resultados });
+	} catch (erro) {
+		console.error('Erro ao atualizar prod_setor:', erro);
+		res.status(500).json({ success: false, message: 'Erro interno no servidor' });
+	}
 };
 
 module.exports.delete = async function(req, res) {
 	const id = req.params.id;
-	var list_ids = [];
-	id.split(',').forEach(function (value) {
-		list_ids.push(helper.verificarDecodificarPk(value));
-	});
-
-	await ProdSetor.destroy({ where: { codigo: { [Op.in]: list_ids } }})
-	.then(num => {
-		if (num > 0) {
-			res.send({
-				message: `Prod Setor de preços(s) ${id} removida(s).`
-			});
-		} else {
-			res.send({
-				message: `Prod Setor de preços(s) ${id} nãoo encontrada(s)!`
+	const list_ids = String(id).split(',').map((v) => helper.verificarDecodificarPk(v));
+	try {
+		// Só linhas zeradas: com saldo, a linha guarda estoque e não pode sumir sem movimento
+		const comSaldo = await ProdSetor.findAll({ where: { codigo: { [Op.in]: list_ids }, estoque: { [Op.ne]: 0 } }, raw: true });
+		if (comSaldo.length) {
+			return res.status(409).json({
+				message: `Linha(s) com saldo em estoque não são removidas: ${comSaldo.map((l) => `produto ${l.produto} no setor ${l.setor} (saldo ${Number(l.estoque)})`).join('; ')}. Nada foi removido.`,
+				bloqueados: comSaldo.map((l) => ({ codigo: l.codigo, produto: l.produto, setor: l.setor, estoque: Number(l.estoque) })),
 			});
 		}
-	})
-	.catch(err => {
-		res.status(500).send({
-			message: "Erro na remoção da(s) Prod Setor de preços(s) " + id
-		});
-	});
+		const num = await ProdSetor.destroy({ where: { codigo: { [Op.in]: list_ids }, estoque: 0 } });
+		res.send({ message: num > 0 ? `Produto(s) removido(s) do setor: ${id}.` : `Registro(s) ${id} não encontrado(s).` });
+	} catch (err) {
+		res.status(500).send({ message: 'Erro na remoção do(s) registro(s) ' + id });
+	}
 }
