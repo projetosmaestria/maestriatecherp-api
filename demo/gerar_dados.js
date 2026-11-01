@@ -19,6 +19,7 @@ const ETAPAS = [
   ['Compras (notas de entrada, requisições e orçamentos para aprovação)', require('./dados/compras')],
   ['Orçamentos, ordens de serviço e pedidos de venda', require('./dados/pedidos_venda')],
   ['Faturamento de vendas (notas de saída para o painel da tela inicial de Vendas)', require('./dados/faturamento')],
+  ['Separação pendente (separações abertas dos pedidos AI/AP)', require('./dados/separacao')],
   ['Origem dos clientes no CRM (mídias, campanhas e eventos)', require('./dados/crm_origem')],
   ['Clientes: crédito, históricos, trocas de vendedor e movimentos de saldo/R.M.A.', require('./dados/clientes_acoes')],
   ['Clientes: atividades, formas de pagamento e contatos (relatório de clientes)', require('./dados/clientes_relatorio')],

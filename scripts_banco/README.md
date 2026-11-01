@@ -33,7 +33,7 @@ Atualize a coluna ao aplicar em um cliente.
 
 | Script | Data | O que faz | Tipo | Impacto no desktop | Aplicado (31/10/2026) |
 |---|---|---|---|---|---|
-| script_separacao_caixa_parametros.sql | 06/10/2026 | Parâmetros da empresa do SAX Web/aplicativo, cadastro de caixas/carrinhos e separação no aplicativo | Estrutura (tabelas novas) | Nenhum (tabelas só do SAX Web) | engepad, demo |
+| script_separacao_caixa_parametros.sql | 06/10/2026 | Parâmetros da empresa do SAX Web/aplicativo, cadastro de caixas/carrinhos e separação no aplicativo | Estrutura (tabelas novas + colunas em `movimento_pro_orca`) | Nenhum (tabelas só do SAX Web) | engepad e demo, exceto a seção 4 (colunas `CAIXA_ID`, `DATA_INICIO_SEPARACAO`, `DATA_FIM_SEPARACAO`, `ORIGEM` e `SITUACAO` de `movimento_pro_orca`), que faltava nas duas em 01/11/2026: sem ela a Separação pendente responde 500; no demo entra pelo `demo/criar_bancos.sh`, na engepad falta aplicar |
 | script_log_alteracao.sql | 27/10/2026 | Tabela `log_alteracao` (xlog) da auditoria campo a campo | Estrutura (tabela nova) | Nenhum | engepad, demo |
 | script_modelos_veiculos.sql | 27/10/2026 | Índice da marca em `cad_mode` | Índice | Nenhum | engepad, demo |
 | script_motoristas_caixas_permissoes.sql | 27/10/2026 | Permissões 1000 e 1001, `ITEM_CODIGO` com 4 caracteres, motoristas e vínculo motorista × veículo | Catálogo + estrutura | `ITEM_CODIGO` maior; catálogo não é recarregado pelo desktop | engepad, demo |

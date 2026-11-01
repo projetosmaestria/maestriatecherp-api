@@ -67,6 +67,22 @@ for b in $PENDENTES; do
   SAIDA="$(importar "$b")"
   if [ -n "$SAIDA" ]; then echo "$SAIDA" >&2; echo "Falha ao importar ${DESTINO}_$b" >&2; exit 1; fi
 done
+# Colunas da separação (seção 4 do scripts_banco/script_separacao_caixa_parametros.sql) que faltam na base
+# de origem: sem SITUACAO a Separação pendente responde 500 (Unknown column 'm.SITUACAO')
+coluna_separacao() {
+  local existe
+  existe="$(mysql_c -N -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='${DESTINO}_principal' AND table_name='movimento_pro_orca' AND column_name='$1'")"
+  if [ "$existe" = "0" ]; then
+    mysql_c -e "ALTER TABLE \`${DESTINO}_principal\`.movimento_pro_orca ADD COLUMN $1 $2"
+    echo "   ${DESTINO}_principal.movimento_pro_orca: coluna $1 criada"
+  fi
+}
+coluna_separacao CAIXA_ID "INT NULL AFTER CONTATO_ID"
+coluna_separacao DATA_INICIO_SEPARACAO "DATETIME NULL AFTER CAIXA_ID"
+coluna_separacao DATA_FIM_SEPARACAO "DATETIME NULL AFTER DATA_INICIO_SEPARACAO"
+coluna_separacao ORIGEM "VARCHAR(20) DEFAULT 'SAXWEB' AFTER DATA_FIM_SEPARACAO"
+coluna_separacao SITUACAO "ENUM('A', 'AL', 'L') NOT NULL DEFAULT 'A' AFTER DATA_REGISTRO"
+
 for b in $BANCOS; do
   echo "   ${DESTINO}_$b: $(mysql_c -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${DESTINO}_$b'") tabelas/views"
 done
