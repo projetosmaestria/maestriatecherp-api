@@ -8,6 +8,7 @@ const {
 	registroParaAcao, podeVer, apelidoUsuario,
 } = require('./pedido_venda').interno;
 const regrasVenda = require('./pedido_venda_parametros');
+const servicoPrecos = require('../../services/precos');
 
 /*
  * Gravação do formulário de Vendas (orçamento, ordem de serviço e pedido) do SAX Web:
@@ -424,6 +425,8 @@ module.exports.criar = async function (req, res) {
 		const t = totais(cab, produtos, servicos);
 		validarPagamento({ finalizar, os, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO }, erros);
 		await regrasVenda.validar(req, { efetivo: cab, os, produtos, servicos, clienteMudou: true }, erros);
+		// Produto bloqueado para recálculo de preço não entra (como o desktop; services/precos/bloqueio.js)
+		erros.push(...await servicoPrecos.bloqueio.conferir(produtos.map((p) => p.produto)));
 		if (erros.length) return erro422(res, erros);
 
 		const quando = agora();
@@ -527,6 +530,11 @@ module.exports.alterar = async function (req, res) {
 			efetivo: { ...gravado, ...cab }, codigo, os, produtos: listas.produtos, servicos: listas.servicos, gravados,
 			clienteMudou: cab.CLIENTE !== undefined && Number(cab.CLIENTE) !== Number(gravado.CLIENTE), somenteGerais: aprovado,
 		}, erros);
+		// Produto bloqueado para recálculo de preço: só os itens que estão entrando (os já gravados continuam, como o desktop)
+		if (listas.produtos) {
+			const jaGravados = new Set(gravados.map((g) => g.produto));
+			erros.push(...await servicoPrecos.bloqueio.conferir(listas.produtos.map((p) => p.produto).filter((p) => !jaGravados.has(p))));
+		}
 		if (erros.length) return erro422(res, erros);
 
 		const quando = agora();

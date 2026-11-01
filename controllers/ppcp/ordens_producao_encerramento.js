@@ -42,6 +42,7 @@ class ErroEncerramento extends Error {
 
 const q = (sql, replacements, transaction) => dbPrincipal.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 const exec = (sql, replacements, transaction) => dbPrincipal.query(sql, { replacements, transaction });
+const servicoPrecos = require('../../services/precos');
 
 function agora() {
 	const d = new Date();
@@ -287,10 +288,14 @@ async function encerrar(producaoId, opcoes = {}) {
 					const [cp] = await q(`SELECT CUSTO_MEDIO, ULT_CUSTO FROM ${PUB()}.cad_prod WHERE CODIGO = :codigo FOR UPDATE`, { codigo: produto.CODIGO }, t);
 					const atual = numero(cp && cp.CUSTO_MEDIO);
 					const novo = novoEstoque > 0 ? arred(((estoqueAntes * atual) + (qtdEntrada * custoParcial)) / novoEstoque, 5) : custoParcial;
-					await exec(`UPDATE ${PUB()}.cad_prod SET CUSTO_MEDIO = :novo, ULT_CUSTO = :ultimo WHERE CODIGO = :codigo`, { novo, ultimo: custoParcial, codigo: produto.CODIGO }, t);
-					await exec(`INSERT INTO ${PRI()}.historico_custo_produto (DATA, ORDEM_PRODUCAO_ID, PRODUTO_ID, QUANTIDADE, VALOR_UNITARIO, VALOR_CUSTO_ATUAL, VALOR_CUSTO_MEDIO_ATUAL, VALOR_CUSTO_MEDIO_NOVO, ESTOQUE_ATUAL)
-						VALUES (:dia, :id, :produto, :quantidade, :custo, :custo, :atual, :novo, :estoque)`,
-					{ dia: momento.dia, id, produto: produto.CODIGO, quantidade: qtdEntrada, custo: custoParcial, atual, novo, estoque: estoqueAntes }, t);
+					// Custo e histórico do custo pelo serviço único de preços (services/precos)
+					await servicoPrecos.gravarCusto({
+						produto: produto.CODIGO, custoMedio: novo, ultCusto: custoParcial,
+						historico: {
+							DATA: momento.dia, ORDEM_PRODUCAO_ID: id, QUANTIDADE: qtdEntrada, VALOR_UNITARIO: custoParcial, VALOR_CUSTO_ATUAL: custoParcial,
+							VALOR_CUSTO_MEDIO_ATUAL: atual, VALOR_CUSTO_MEDIO_NOVO: novo, ESTOQUE_ATUAL: estoqueAntes,
+						},
+					}, { transaction: t, origem: 'PR' });
 					custoMedio = { de: atual, para: novo, ultimoDe: numero(cp && cp.ULT_CUSTO), ultimoPara: custoParcial };
 				}
 			}

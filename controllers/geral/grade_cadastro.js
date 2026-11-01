@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 const Produto = require('../compra/produto_cadastro');
+const servicoPrecos = require('../../services/precos');
 
 /*
  * Cadastro de grades: o modelo (grades) com os dados comuns, as unidades (unid_grade) e os preços (grade_tabprecos),
@@ -291,8 +292,10 @@ async function gravarPrecosGrade(grade, precos, transaction) {
 		const tabela = tabelas.find((t) => Number(t.codigo) === p.tabela);
 		if (!tabela) continue;
 		const [atual] = await consultar('SELECT CODIGO codigo FROM grade_tabprecos WHERE TABELA = :tabela AND GRADE = :grade AND LIG_PROD_REFERENCIA = 0', { tabela: p.tabela, grade }, transaction);
-		if (atual) await executar('UPDATE grade_tabprecos SET PRECO = :preco, PROMOCAO = :promocao, VALID_PROM = :valid_prom WHERE CODIGO = :codigo', { ...p, codigo: atual.codigo }, transaction);
-		else if (p.preco > 0 || p.promocao > 0 || tabela.padrao === 'S') await executar('INSERT INTO grade_tabprecos (TABELA, GRADE, PRECO, PROMOCAO, VALID_PROM) VALUES (:tabela, :grade, :preco, :promocao, :valid_prom)', { ...p, grade }, transaction);
+		await servicoPrecos.gravarPrecoGrade({
+			grade, tabela: p.tabela, preco: p.preco, promocao: p.promocao, validProm: p.valid_prom,
+			codigo: atual ? atual.codigo : null, criar: p.preco > 0 || p.promocao > 0 || tabela.padrao === 'S',
+		}, { transaction });
 	}
 }
 
@@ -323,7 +326,8 @@ async function gravarVariacoes(grade, dados, eixos, variacoes, { unidades, preco
 		const usos = await emUso(USOS().filter((u) => u.nome !== 'grade(s)'), { codigo: r.codigo });
 		if (usos.length) throw { status: 409, message: `A variação (produto ${r.codigo}) tem movimento e não pode ser removida: ${usos.join(', ')}. Desmarque "Ativa" para tirá-la de uso.` };
 		await executar(`DELETE FROM ${PRINCIPAL}.prod_setor WHERE PRODUTO = :codigo AND ESTOQUE = 0`, r, transaction);
-		for (const tabela of ['itens_grade', 'prod_tabprecos', 'unid_prod', 'carac_prod', 'fotos_prod']) await executar(`DELETE FROM ${tabela} WHERE PRODUTO = :codigo`, r, transaction);
+		await servicoPrecos.excluirPrecosProduto(r.codigo, { transaction });
+		for (const tabela of ['itens_grade', 'unid_prod', 'carac_prod', 'fotos_prod']) await executar(`DELETE FROM ${tabela} WHERE PRODUTO = :codigo`, r, transaction);
 		await executar('DELETE FROM cad_prod WHERE CODIGO = :codigo', r, transaction);
 	}
 
@@ -461,12 +465,14 @@ module.exports.delete = async function (req, res) {
 				for (const v of g.variacoes) {
 					const r = { codigo: v.produto };
 					await executar(`DELETE FROM ${PRINCIPAL}.prod_setor WHERE PRODUTO = :codigo AND ESTOQUE = 0`, r, transaction);
-					for (const tabela of ['prod_tabprecos', 'unid_prod', 'carac_prod', 'fotos_prod']) await executar(`DELETE FROM ${tabela} WHERE PRODUTO = :codigo`, r, transaction);
+					await servicoPrecos.excluirPrecosProduto(v.produto, { transaction });
+					for (const tabela of ['unid_prod', 'carac_prod', 'fotos_prod']) await executar(`DELETE FROM ${tabela} WHERE PRODUTO = :codigo`, r, transaction);
 				}
 				const r = { grade: g.codigo };
 				await executar('DELETE FROM itens_grade WHERE GRADE = :grade', r, transaction);
 				await executar('DELETE FROM cad_prod WHERE GRADE = :grade', r, transaction);
-				for (const tabela of ['unid_grade', 'grade_tabprecos', 'caracteristicas_grade', 'fotos_grade']) {
+				await servicoPrecos.excluirPrecosGrade(g.codigo, { transaction });
+				for (const tabela of ['unid_grade', 'caracteristicas_grade', 'fotos_grade']) {
 					await executar(`DELETE FROM ${tabela} WHERE ${tabela === 'caracteristicas_grade' ? 'GRADE_ID' : 'GRADE'} = :grade`, r, transaction);
 				}
 				await executar('DELETE FROM grades WHERE CODIGO = :grade', r, transaction);

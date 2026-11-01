@@ -64,6 +64,7 @@ const PRI = () => bancoEmpresa.banco('principal');
 const PROD = () => bancoEmpresa.banco('producao');
 const consultar = (db, sql, replacements = {}, transaction = null) => db.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 const executar = (db, sql, replacements, transaction) => db.query(sql, { replacements, transaction });
+const servicoPrecos = require('../../services/precos');
 const numero = (v) => Number(v) || 0;
 const qtd = (v) => numero(v).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 
@@ -159,9 +160,9 @@ module.exports.estornar = async function (req, res) {
 				const exato = custoDoLog && Math.abs(numero(custoDoLog.medioPara) - numero(cp && cp.CUSTO_MEDIO)) < 0.00001 ? custoDoLog : null;
 				const anterior = exato ? numero(exato.medioDe) : numero(hist.VALOR_CUSTO_MEDIO_ATUAL);
 				const ultimo = exato && Math.abs(numero(exato.ultimoPara) - numero(cp && cp.ULT_CUSTO)) < 0.00001 ? numero(exato.ultimoDe) : null;
-				await executar(dbPrincipal, `UPDATE ${PUB()}.cad_prod SET CUSTO_MEDIO = :anterior${ultimo !== null ? ', ULT_CUSTO = :ultimo' : ''} WHERE CODIGO = :produto`,
-					{ anterior, ultimo, produto: antes.PRODUTO }, transaction);
-				await executar(dbPrincipal, `DELETE FROM ${bancoEmpresa.banco('principal')}.historico_custo_produto WHERE ID = :hist`, { hist: hist.ID }, transaction);
+				// Custo e histórico pelo serviço único de preços (services/precos)
+				await servicoPrecos.gravarCusto({ produto: antes.PRODUTO, custoMedio: anterior, ultCusto: ultimo !== null ? ultimo : undefined }, { transaction, origem: 'ESTORNO_OP' });
+				await servicoPrecos.custoMedio.excluirHistorico(hist.ID, { transaction });
 				custoRestaurado = { de: numero(cp && cp.CUSTO_MEDIO), para: anterior, ultimo };
 			}
 			// Movimento e estoque do setor desfeitos juntos pela rotina única de estoque (services/estoque/movimento.js)

@@ -593,7 +593,7 @@ module.exports.create = async function (req, res) {
         const origemApp = String(req.body.origem || '').toUpperCase() === 'APP';
         if (origemApp) req.origemAuditoria = 'APP';
 
-        const { nf, parcelas, itensGravados, geraFinanceiro } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
+        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
 
         // Auditoria: inclusão da nota e de cada título gerado
         const plano = nf.get({ plain: true });
@@ -643,6 +643,8 @@ module.exports.create = async function (req, res) {
             financeiro_gerado: geraFinanceiro && parcelas.length > 0,
             parcelas,
             whatsapp,
+            // Produtos que a transação bloqueou para recálculo de preço (Compras > Custos e preços > Desbloqueio de produtos)
+            produtos_bloqueados: bloqueados || [],
         });
     } catch (error) {
         if (error instanceof FaturamentoEntrada.ErroValidacao) {

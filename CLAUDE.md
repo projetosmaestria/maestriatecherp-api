@@ -108,6 +108,38 @@ Cuidados:
 
 É **expressamente proibido** criar outro método, consulta ou rota que altere os saldos de estoque nas tabelas `${DB_PREFIX}_principal.prod_setor` (coluna `ESTOQUE` e os lotes/séries do setor) e `${DB_PREFIX}_principal.mvto_produtos`. **Toda alteração de estoque — nota de entrada e saída, exclusão/estorno de nota, produção (PPCP), lote de montagem, transferência, acerto, balanço — passa obrigatoriamente pela rotina única de estoque** (`services/estoque/movimento.js`), que grava o movimento e o saldo do setor juntos, na mesma transação, com trava, regra de fator da unidade do desktop, setor obrigatório, controle de saldo negativo pelo parâmetro da empresa, log próprio e aviso às integrações. Nunca faça `UPDATE ... ESTOQUE`, `INSERT`/`DELETE` em `mvto_produtos` ou `.update({ estoque })` fora dela; se uma operação nova precisar de algo que a rotina não faz, amplie a rotina. Rotas genéricas de cadastro (`/prod_setor`) não alteram saldo.
 
+## Custos e preços: gravação só pelo serviço único (obrigatório)
+
+É **expressamente proibido** criar outro método, consulta ou rota que altere custos ou preços:
+`${DB_PREFIX}_publico.cad_prod` (colunas `CUSTO_MEDIO`, `ULT_CUSTO`, `ULT_RECALC`, `BLOQ_RECALC`), `prod_tabprecos`, `descmax_prod`,
+`grade_tabprecos`, `descmax_grade`, `margem_prod`, `margem_grade`, `${DB_PREFIX}_principal.historico_custo_produto` e
+`${DB_PREFIX}_xlog.log_prod`. **Toda alteração passa por `services/precos/`** (interface no `services/precos/README.md`), que aplica sempre o
+mesmo cálculo (fórmulas do desktop com as correções documentadas), os mesmos arredondamentos, o log de preços (`log_prod` com a origem
+certa), o histórico do custo e o ponto de extensão das integrações (`extensoes.aoGravarPreco`). Cada função recebe a transação de quem
+chama. Se uma tela nova precisar de algo que o serviço não faz, amplie o serviço. Criar produto (`INSERT INTO cad_prod`) continua no
+cadastro, com o custo inicial de `precos.custoMedio.CUSTO_PRODUTO_NOVO`; as rotas genéricas de produto removem os campos de custo
+(`precos.custoMedio.semCamposDeCusto`). O gerador do ambiente demo (`demo/`) grava dados fictícios direto no banco e fica fora da regra.
+
+| Função do serviço | Quem usa |
+|---|---|
+| `tabelas.contexto` / `recalcular` / `gravar`, `atualizarCustoEPrecos` | Desbloqueio de produtos (`controllers/compra/desbloqueio_produtos.js`), Reajuste de preços |
+| `reajuste.*` (`estadoInicial`, `aplicarAjustes`, `planejar`, `gravar`, `custoEngenharia`), `gravarDescontoMaximo`, `trocarMargensProduto` | Reajuste de preços (`controllers/compra/reajuste_precos.js` e `reajuste_precos_planilha.js`) |
+| `custoMedio.novoCustoPelaUltimaCompra`, `atualizarCompostos` | Desbloqueio de produtos |
+| `custoMedio.gravarCusto` | Desbloqueio, encerramento de OP (`ppcp/ordens_producao_encerramento.js`), estorno do encerramento (`ppcp/ordens_producao_acoes.js`), importação de estrutura (`auxiliares/import_estrutura.js`) |
+| `custoMedio.excluirHistorico` | Estorno do encerramento de OP |
+| `custoMedio.CUSTO_PRODUTO_NOVO`, `semCamposDeCusto` | Duplicar produto (`compra/produto_acoes.js`), `PUT /produto` antigo (`services/compras/produto.js`) |
+| `bloqueio.conferir` / `transacaoConfere` / `marcarPelaNota` | Notas (`services/financeiro/faturamento_entrada.js`: confere e marca), vendas web (`vendas/pedido_venda_gravacao.js`, `pedido_venda_acoes.js` duplicar), `/pedido` (`vendas/pedido.js`) |
+| `gravarPrecoManual`, `desvincularUnidade`, `excluirPrecosProduto` | Cadastro de produtos (`compra/produto_cadastro.js`), grades (`geral/grade_cadastro.js`) |
+| `duplicarPrecosProduto` | Duplicar produto |
+| `criarLinhasTabela`, `duplicarTabela`, `excluirVinculosTabela` | Tabelas de preços (`compra/tabela_preco_cadastro.js`) |
+| `gravarPrecoGrade`, `excluirPrecosGrade` | Grades (`geral/grade_cadastro.js`) |
+| `gravarLinhasTabela` | Tabela de preço antiga (`services/financeiro/tabela_preco.js`) |
+
+**Trava contra regressão:** `node scripts/verificar_precos.js` (e o teste `test/precos/trava.test.js`, no `npm test`) procura INSERT,
+UPDATE, DELETE e gravações por model nessas tabelas/colunas fora de `services/precos/` e falha se encontrar; uma leitura legítima que
+cite o nome da tabela (ex.: lista de usos antes de excluir) leva o comentário `precos-somente-leitura` na linha. Testes do cálculo:
+`npx jest test/precos`; conferência em massa contra uma base (só leitura): `node scripts/conferir_precos.js <prefixo>`.
+
 ## Log de auditoria (obrigatório em toda tela nova ou refeita)
 
 Toda inclusão, alteração e exclusão feita pelo usuário nos cadastros deve ser registrada com `utils/auditoria.js`:

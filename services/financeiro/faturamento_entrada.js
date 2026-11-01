@@ -9,6 +9,7 @@ const Cliente = require('../../models/geral/cliente');
 const Colaborador = require('../../models/vendas/colaborador');
 const Produto = require('../../models/compra/produto');
 const estoque = require('../estoque/movimento');
+const precos = require('../precos');
 const Mvto_tributo = require('../../models/financeiro/mvto_tributo');
 const VendNf = require('../../models/financeiro/vend_nf');
 const helper = require('../../utils/helper.util');
@@ -155,6 +156,11 @@ async function preparar(corpo) {
                 item.unid = { item: 0, fatorQtde: 1, fatorVal: 1, sigla: item.unidade };
             }
         }
+    }
+
+    // Produto bloqueado para recálculo de preço não entra em nota de venda, compra, transferência ou permuta (como o desktop)
+    if (itens.length && precos.bloqueio.transacaoConfere(transacao)) {
+        erros.push(...await precos.bloqueio.conferir(itens.map((i) => i.produtoId)));
     }
 
     // Parcelas (contas a pagar): só quando a transação gera financeiro
@@ -325,8 +331,11 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
             await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial });
         }
 
+        // Nota de entrada de compra: a transação configurada para bloquear marca o produto para recálculo (services/precos/bloqueio.js)
+        const bloqueados = await precos.bloqueio.marcarPelaNota(dados.itens, dados.transacao, { transaction });
+
         const parcelas = dados.geraFinanceiro ? await gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) : [];
-        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao };
+        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados };
     });
 }
 

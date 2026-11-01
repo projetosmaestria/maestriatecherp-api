@@ -7,6 +7,8 @@ const fs = require('fs');
 const PlugzapiService = require("../../services/integracao/plugzapi");
 const { send } = require('process');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const PedidoItem = require('../../models/vendas/pedido_item');
+const servicoPrecos = require('../../services/precos');
 
 function CodificaCampos(pedido){
 	if(!['', undefined, null].includes(pedido.codigo)) pedido.codigo = helper.verificarCodificarPk(pedido.codigo)
@@ -119,11 +121,26 @@ module.exports.foto = async function(req, res) {
 	}
 }
 
+// Itens novos com produto bloqueado para recálculo de preço (os já gravados no pedido continuam, como o desktop)
+async function produtosBloqueadosNovos(produtos, codigo) {
+	if (!Array.isArray(produtos) || !produtos.length) return []
+	const codigos = produtos.map((p) => Number(helper.verificarDecodificarPk(p && (p.produto ?? p.produto_id))) || 0).filter(Boolean)
+	let jaGravados = new Set()
+	if (codigo) {
+		const itens = await PedidoItem.findAll({ where: { orcamento: codigo }, attributes: ['produto'] })
+		jaGravados = new Set(itens.map((i) => Number(i.produto)))
+	}
+	return servicoPrecos.bloqueio.conferir(codigos.filter((c) => !jaGravados.has(c)))
+}
+
 module.exports.create = async function(req, res) {
 	try{
 		console.log("[API Pedido] Iniciando POST /pedido (create)");
 		console.log("[API Pedido] Body recebido:", JSON.stringify(req.body).substring(0, 500) + "...");
 		const reqPedido = DecodificaCampos(req.body)
+		// Produto bloqueado para recálculo de preço não entra (services/precos/bloqueio.js)
+		const bloqueados = await produtosBloqueadosNovos(reqPedido.produtos, 0)
+		if (bloqueados.length) return res.status(422).json({ message: bloqueados.join('<br>'), erros: bloqueados })
 		const pedido = await PedidoService.create(reqPedido);
 		console.log("[API Pedido] Pedido criado com sucesso!");
 		res.json(CodificaCampos(pedido));
@@ -139,6 +156,8 @@ module.exports.update = async function(req, res) {
 		console.log("[API Pedido] Body recebido:", JSON.stringify(req.body).substring(0, 500) + "...");
 		const pReq = req.body;
 		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
+		const bloqueados = await produtosBloqueadosNovos(pReq.produtos, pReq.codigo)
+		if (bloqueados.length) return res.status(422).json({ message: bloqueados.join('<br>'), erros: bloqueados })
 		let pedido = await PedidoService.update(pReq)
 		
 		console.log("[API Pedido] Pedido atualizado com sucesso!");

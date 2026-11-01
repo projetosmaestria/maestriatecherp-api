@@ -1,0 +1,100 @@
+# Serviço único de custos e preços (`services/precos/`)
+
+Toda gravação de **custo do produto**, **preço por tabela**, **desconto máximo**, **margem do produto**, **preço por grade**,
+**histórico do custo** e **log de preços** passa por aqui (regra do `api/CLAUDE.md`, "Custos e preços"). Trava:
+`node scripts/verificar_precos.js` (também em `npm test`, `test/precos/trava.test.js`).
+
+```js
+const precos = require('../../services/precos'); // index.js
+```
+
+| Arquivo | O que faz |
+|---|---|
+| `calculo.js` | Funções puras (sem banco), com a fórmula e a fonte do desktop em cada JSDoc |
+| `tabelas.js` | Contexto do produto, recálculo de todas as tabelas, gravação em `prod_tabprecos`/`descmax_prod`/`log_prod`, cadastros de preço |
+| `custo_medio.js` | Novo custo pela última compra (regra completa da transação), gravação do custo (`cad_prod`) e do histórico, compostos |
+| `bloqueio.js` | Bloqueio para recálculo pela transação (`BLOQ_RECALC`) e a conferência nos documentos |
+| `extensoes.js` | `aoGravarPreco` / `aoGravarCusto`: ponto de extensão das integrações (vazio por enquanto) |
+| `banco.js` | Consultas na conexão da transação recebida, com o nome completo das tabelas |
+
+## Cálculo (`precos.calculo`)
+
+| Função | Fórmula |
+|---|---|
+| `precoPelaMargem(custo, lbv, comp = 0, fator = 1)` | custo ÷ (100 − (LBV + comp)) × 100 × fator; 0 sem margem possível |
+| `lbvPeloPreco(preco, custo, comp = 0)` | ((preço − custo) ÷ preço) × 100 − comp |
+| `lbcPeloLbv(custo, lbv)` / `lbvPeloLbc(custo, lbc)` | lucro sobre o custo ↔ sobre a venda |
+| `pontoEquilibrio(custo, margemAdicional, fator = 1)` | custo ÷ (1 − margem adicional ÷ 100) |
+| `descontoMaximo({ preco, fatorVal, perc, valor, ajuste })` | preço da unidade = preço × FATOR_VAL; ajuste 'P' recalcula o %, 'V' o valor |
+| `arredondar(valor, casas)` / `corrigirArredondamento(valor, casasEmpresa)` | arredondamento final com `empresas.DECIMAL_PROD_UNIT` |
+| `aplicarIndice(valor, indice, indexado, 'aplicar'|'remover')` | produto indexado: custo e preço guardados ÷ índice |
+| `aplicarTabelaBase({ precoBase, lbvBase, precoAtual, tipo, valor, percentual, regra })` | tabela dependente (valor ou %; na regra por lucro o reajuste vai no LBV) |
+| `composicao(margens)` | soma de `margem_prod` (percentual próprio > 0, senão o de `comp_margem`) |
+| `regraAjuste(ajusteProduto, ajusteTabela)` | 'LUCRO' (mantém preço) ou 'PRECO' (mantém LBV) |
+
+## Recalcular e gravar preços (`precos.tabelas`) — uso do Reajuste de preços
+
+```js
+await db_principal.transaction(async (transaction) => {
+  const ctx = await precos.tabelas.contexto(produto, { transaction });            // ou contexto([..]) → Map
+  const novas = precos.tabelas.recalcular(ctx, novoCusto, {
+    tabelas: [1, 4],                    // opcional: só essas tabelas (as dependentes usam a base já recalculada)
+    precosManuais: { 1: 59.9 },         // opcional: preço digitado (LBV/LBC acompanham)
+  });                                    // puro: [{ tabela, descricao, regra, base, comp, antes, depois, alterou, ... }]
+  await precos.tabelas.gravar(ctx, novas, { transaction, usuario: req.userId, origem: 'RA', somenteAlteradas: true });
+});
+```
+
+- `gravar` atualiza `prod_tabprecos` (preço, LBV, LBC, ponto de equilíbrio, totais e a promoção marcada), os descontos
+  máximos de cada unidade, grava `xlog.log_prod` (origem `RA` reajuste, `RC` recálculo/desbloqueio, `P` produto,
+  `CP` composição, `FE` nota, `PR` produção) e chama `extensoes.aoGravarPreco`.
+- Para custo + preços de uma vez: `precos.atualizarCustoEPrecos({ produto, novoCusto, precosManuais, desbloquear, ultRecalc, historico }, { transaction, usuario, origem })`.
+- A auditoria (`utils/auditoria.js`) fica com quem chama (a tela sabe o que mostrar); o log de preços é do serviço.
+
+## Reajuste de preços (`precos.reajuste`)
+
+A prévia é função dos dados do banco e da lista de ajustes da tela, na ordem (lote, edição de linha, planilha):
+
+```js
+const ctx = await precos.tabelas.contexto(produto, { transaction });
+const inicial = precos.reajuste.estadoInicial(ctx, { tabela, unidade: { item, sigla, fator }, engenharia });
+const final = precos.reajuste.aplicarAjustes(inicial, ajustes, { chave: `${produto}-${item}`, podeCusto }); // puro
+const plano = precos.reajuste.planejar(ctx, inicial, final, { dependentes: true });                     // puro
+await precos.reajuste.gravar(ctx, inicial, final, plano, { transaction, usuario, compostos });         // log_prod RA
+```
+
+- `AJUSTES`: custo médio/último custo (alterar, reajustar), custo pela engenharia, preço, LBV, LBC, margens adicionais,
+  desconto máximo (% ou R$), promoção (validade, alterar, sobre o preço). Valores em reais na unidade da linha.
+- `planejar`: a tabela da linha com os valores da tela (`tabelas.recalcular` com `linhasManuais`), as dependentes dela
+  (opção) e, se o custo mudou, as outras tabelas pela regra de ajuste.
+- `tabelas.gravarDescontoMaximo` (só a unidade editada) e `tabelas.trocarMargensProduto` (só a tabela do reajuste).
+- Correções R1 a R6 no comentário de `reajuste.js` (unidade com fator, LBC das outras tabelas, margens apagadas em todas
+  as tabelas, desconto igual em todas as unidades, engenharia de indexado, LBC digitado).
+
+## Custo (`precos.custoMedio`)
+
+- `novoCustoPelaUltimaCompra(produto, { transaction, ctx })` → `{ custoAtual, custoAnterior, novoCusto, manual, compra, estoque, componentes, variacao }`.
+- `gravarCusto({ produto, custoMedio, ultCusto, ultRecalc, bloqueado, historico }, { transaction, origem })` — único ponto que altera
+  `CUSTO_MEDIO`, `ULT_CUSTO`, `ULT_RECALC` e `BLOQ_RECALC`; `historico` = colunas de `historico_custo_produto`.
+- `excluirHistorico(id)`, `marcarBloqueio(produtos, bloqueado)`, `atualizarCompostos(materiaPrima, { transaction, usuario })`,
+  `CUSTO_PRODUTO_NOVO`, `semCamposDeCusto(obj)`.
+
+## Bloqueio (`precos.bloqueio`)
+
+- `conferir(codigos)` → mensagens dos bloqueados (vazio = liberados); `exigirLiberados(codigos)` lança `ErroProdutoBloqueado` (422).
+- `transacaoConfere(transacao)` (venda, compra, transferência, permuta), `transacaoBloqueia(transacao, item)`, `marcarPelaNota(itens, transacao, { transaction })`.
+- Mensagem única: "Produto X bloqueado para recálculo de preço: desbloqueie em Compras > Custos e preços > Desbloqueio de produtos."
+
+## Cadastros (atalhos no `index.js`)
+
+`gravarPrecoManual`, `criarLinhasTabela`, `duplicarTabela`, `excluirVinculosTabela`, `excluirPrecosProduto`, `duplicarPrecosProduto`,
+`desvincularUnidade`, `gravarPrecoGrade`, `excluirPrecosGrade`, `gravarLinhasTabela`.
+
+## Correções em relação ao desktop
+
+C1 arredondamento com mais de 3 casas (nunca acontecia); C2 desconto máximo de unidade sem cadastro (zerava) e percentual
+limitado a 0–100; C3 ponto de equilíbrio pela margem adicional (o recálculo usava o LBV); C4 preço sempre definido (o
+CalcAuto do desbloqueio podia levar o preço da linha anterior); o desbloqueio passa a usar a regra completa da transação, a
+tabela base e a gravar LBC, ponto de equilíbrio e descontos; os compostos somam todos os subprodutos (o desktop somava só
+um grupo, indexados ou não). Testes: `npx jest test/precos`; conferência em massa (só leitura):
+`node scripts/conferir_precos.js engepad`.

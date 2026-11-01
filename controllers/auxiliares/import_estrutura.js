@@ -1,6 +1,7 @@
 const Op = require('sequelize').Op;
 const ProdEngenharia = require('../../models/auxiliares/prod_engenharia.js');
 const Produto = require('../../models/compra/produto.js');
+const servicoPrecos = require('../../services/precos');
 const helper = require('../../utils/helper.util');
 const Grupo = require('../../models/geral/grupo');
 const Subgrupo = require('../../models/geral/subgrupo');
@@ -599,10 +600,9 @@ module.exports.importar = async function(req, res) {
             }
 
             // Atualiza o custo médio do produto pai com o total calculado a partir dos filhos
-            await Produto.update(
-                { custo_medio: parseFloat(custoMedioPai.toFixed(6)) },
-                { where: { codigo: paiProdutoId } }
-            );
+            // Custo pelo serviço único de preços (services/precos)
+            await require('../../databases/sq_principal').transaction((transaction) =>
+                servicoPrecos.gravarCusto({ produto: paiProdutoId, custoMedio: parseFloat(custoMedioPai.toFixed(6)) }, { transaction, origem: 'IMPORTACAO' }));
         }
 
         res.json({

@@ -101,6 +101,8 @@ module.exports = function (app) {
     app.use('/unidade_medida', require('./routes/compra/unidade_medida'));
     app.use('/nivel', require('./routes/compra/nivel'));
     app.use('/margem_adicional', require('./routes/compra/margem_adicional'));
+    app.use('/preco/desbloqueio', require('./routes/compra/desbloqueio_produtos'));
+    app.use('/preco/reajuste', require('./routes/compra/reajuste_precos'));
     app.use('/fornecedor', require('./routes/compra/fornecedor'));
     app.use('/orcamentos_compra', require('./routes/compra/orcamentos_compra'));
     app.use('/produto', require('./routes/compra/produto'));

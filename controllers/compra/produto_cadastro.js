@@ -11,6 +11,7 @@ const colunasGrid = require('../../utils/colunas_grid');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const estoque = require('../../services/estoque/movimento');
+const servicoPrecos = require('../../services/precos');
 
 /*
  * Cadastro de produtos (tela Produtos do SAX Web): listagem, consulta completa, inclusão, alteração e exclusão.
@@ -454,7 +455,7 @@ async function gravarUnidades(codigo, unidades, transaction) {
 		const [uso] = await consultar(`SELECT (SELECT COUNT(*) FROM ${PRINCIPAL}.prod_setor WHERE ID_UNID_PROD = :id AND ESTOQUE <> 0) + (SELECT COUNT(*) FROM ${PRINCIPAL}.lote_serie_setor WHERE ID_UNID_PROD = :id) qtd`, { id: r.codigo }, transaction);
 		if (Number(uso.qtd) > 0) throw { status: 409, message: 'Uma unidade removida tem estoque registrado nela; mantenha a unidade.' };
 		await executar(`UPDATE ${PRINCIPAL}.prod_setor SET ID_UNID_PROD = NULL WHERE ID_UNID_PROD = :id`, { id: r.codigo }, transaction);
-		await executar('UPDATE prod_tabprecos SET UNID_PROD = NULL WHERE UNID_PROD = :id', { id: r.codigo }, transaction);
+		await servicoPrecos.desvincularUnidade(r.codigo, { transaction });
 		await executar('DELETE FROM unid_prod WHERE CODIGO = :id AND PRODUTO = :codigo', { id: r.codigo, codigo }, transaction);
 	}
 	let item = Math.max(0, ...atuais.filter((a) => mantidas.has(a.codigo)).map((a) => Number(a.item)));
@@ -493,20 +494,20 @@ async function sincronizarUnidadeEntrada(codigo, unidadesAntes, opcoes) {
 	}, { ...opcoes, documento: { tipo: 'PRODUTO', chave: codigo } });
 }
 
-/** Preço e promoção por tabela; margens e custos continuam com o cálculo do desktop. */
-async function gravarPrecos(codigo, precos, transaction) {
+/**
+ * Preço e promoção por tabela, pelo serviço único de preços (services/precos): LBV, LBC, ponto de equilíbrio,
+ * descontos máximos e o log de preços acompanham o preço digitado.
+ */
+async function gravarPrecos(codigo, lista, transaction, usuario = 0) {
 	const [saida] = await consultar("SELECT CODIGO codigo FROM unid_prod WHERE PRODUTO = :codigo AND PADR_SAI = 'S' LIMIT 1", { codigo }, transaction);
 	const tabelas = await consultar("SELECT CODIGO codigo, PADRAO padrao FROM tab_precos WHERE ATIVO = 'S'", {}, transaction);
-	for (const p of precos) {
+	for (const p of lista) {
 		const tabela = tabelas.find((t) => Number(t.codigo) === p.tabela);
 		if (!tabela) continue;
-		const [atual] = await consultar('SELECT CODIGO codigo FROM prod_tabprecos WHERE TABELA = :tabela AND PRODUTO = :produto AND LIG_PROD_REFERENCIA = 0', { tabela: p.tabela, produto: codigo }, transaction);
-		const valores = { ...p, produto: codigo, unid: saida ? saida.codigo : null };
-		if (atual) {
-			await executar('UPDATE prod_tabprecos SET PRECO = :preco, PROMOCAO = :promocao, VALID_PROM = :valid_prom WHERE CODIGO = :codigo', { ...valores, codigo: atual.codigo }, transaction);
-		} else if (p.preco > 0 || p.promocao > 0 || tabela.padrao === 'S') {
-			await executar('INSERT INTO prod_tabprecos (TABELA, PRODUTO, PRECO, PROMOCAO, VALID_PROM, UNID_PROD) VALUES (:tabela, :produto, :preco, :promocao, :valid_prom, :unid)', valores, transaction);
-		}
+		await servicoPrecos.gravarPrecoManual({
+			produto: codigo, tabela: p.tabela, preco: p.preco, promocao: p.promocao, validProm: p.valid_prom,
+			unidProd: saida ? saida.codigo : null, criarSeZerado: tabela.padrao === 'S',
+		}, { transaction, usuario, origem: 'P' });
 	}
 }
 
@@ -539,7 +540,7 @@ module.exports.create = async function (req, res) {
 			const id = await inserir(`INSERT INTO cad_prod (${campos.map((c) => '`' + CAMPOS[c].coluna + '`').join(', ')}, APLICACAO, DATA_CADASTRO, DATA_RECAD, DATA_LANCAMENTO)
 				VALUES (${campos.map((c) => ':' + c).join(', ')}, '', :data, :data, :data)`, { ...dados, data }, transaction);
 			await gravarUnidades(id, unidades, transaction);
-			if (precos) await gravarPrecos(id, precos, transaction);
+			if (precos) await gravarPrecos(id, precos, transaction, req.userId);
 			// Como o desktop: o produto novo já nasce nos setores ativos (saldo zero, unidade de entrada)
 			await estoque.criarLinhasSetores(id, { transaction, req });
 			return id;
@@ -575,7 +576,7 @@ module.exports.update = async function (req, res) {
 			const campos = colunasProduto(dados);
 			await executar(`UPDATE cad_prod SET ${campos.map((c) => '`' + CAMPOS[c].coluna + '` = :' + c).join(', ')}, DATA_RECAD = :data WHERE CODIGO = :codigo`, { ...dados, data: hoje(), codigo }, transaction);
 			await gravarUnidades(codigo, unidades, transaction);
-			if (precos) await gravarPrecos(codigo, precos, transaction);
+			if (precos) await gravarPrecos(codigo, precos, transaction, req.userId);
 			await sincronizarUnidadeEntrada(codigo, antes.unidades, { transaction, req });
 		});
 		const depois = await lerProduto(codigo);
@@ -613,7 +614,8 @@ module.exports.delete = async function (req, res) {
 			for (const produto of produtos) {
 				const repl = { codigo: produto.codigo };
 				await executar(`DELETE FROM ${PRINCIPAL}.prod_setor WHERE PRODUTO = :codigo AND ESTOQUE = 0`, repl, transaction);
-				for (const tabela of ['prod_tabprecos', 'unid_prod', 'carac_prod', 'fotos_prod']) {
+				await servicoPrecos.excluirPrecosProduto(produto.codigo, { transaction });
+				for (const tabela of ['unid_prod', 'carac_prod', 'fotos_prod']) {
 					await executar(`DELETE FROM ${tabela} WHERE PRODUTO = :codigo`, repl, transaction);
 				}
 				await executar('DELETE FROM cad_prod WHERE CODIGO = :codigo', repl, transaction);

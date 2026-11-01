@@ -7,6 +7,7 @@ const filiais = require('../../utils/filiais_usuario');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtros = require('./tabela_preco_filtros');
+const servicoPrecos = require('../../services/precos');
 
 /*
  * Compras / Estoque > Custos e Preços > Tabelas de preços (SAX Web), sobre publico.tab_precos, como o cadastro do
@@ -561,10 +562,7 @@ module.exports.create = async function (req, res) {
 			const colunas = Object.keys(linha);
 			const id = await inserir(`INSERT INTO tab_precos (${colunas.join(', ')}) VALUES (${colunas.map((c) => `:${c}`).join(', ')})`, linha, transaction);
 			// Linhas zeradas de todos os produtos (o desktop grava assim; os preços são preenchidos no cadastro do produto)
-			await executar(`INSERT INTO prod_tabprecos (TABELA, PRODUTO, LBV, PRECO, PROMOCAO, VALID_PROM)
-				SELECT DISTINCT :id, A.CODIGO, 0, 0, 0, '0000-00-00' FROM cad_prod A`, { id }, transaction);
-			await executar(`INSERT INTO descmax_prod (TABELA, PRODUTO, UNIDADE, PERC, VALOR)
-				SELECT DISTINCT :id, A.CODIGO, 1, 0, 0 FROM cad_prod A`, { id }, transaction);
+			await servicoPrecos.criarLinhasTabela(id, { transaction });
 			await gravarNiveis(id, niveis || [], transaction);
 			return id;
 		});
@@ -696,8 +694,7 @@ module.exports.duplicar = async function (req, res) {
 				SELECT :descricao, FORMULA, :hoje, AJUSTE_CUSTO, AJUSTE_DESC, 'N', 'N', 'N', ATIVO,
 					COALESCE(PERIODICIDADE, 0), 'N', TABELA_BASE_ID, TIPO_REAJUSTE_TABELA_BASE, PERCENTUAL_REAJUSTE_TABELA_BASE, VALOR_REAJUSTE_TABELA_BASE
 				FROM tab_precos WHERE CODIGO = :origem`, { descricao, hoje: hoje(), origem }, transaction);
-			await executar(`INSERT INTO prod_tabprecos (TABELA, ${COLUNAS_PRECO.join(', ')}) SELECT :id, ${COLUNAS_PRECO.join(', ')} FROM prod_tabprecos WHERE TABELA = :origem`, { id, origem }, transaction);
-			await executar(`INSERT IGNORE INTO descmax_prod (TABELA, ${COLUNAS_DESCMAX.join(', ')}) SELECT :id, ${COLUNAS_DESCMAX.join(', ')} FROM descmax_prod WHERE TABELA = :origem`, { id, origem }, transaction);
+			await servicoPrecos.duplicarTabela(origem, id, { colunasPreco: COLUNAS_PRECO, colunasDesconto: COLUNAS_DESCMAX, transaction });
 			await executar(`INSERT INTO tab_precos_niveis (DESCRICAO, TAB_PRECO, DATA_CADASTRO, LBV_PADRAO, NIVEL) SELECT DESCRICAO, :id, CURRENT_DATE, LBV_PADRAO, NIVEL
 				FROM tab_precos_niveis WHERE TAB_PRECO = :origem`, { id, origem }, transaction);
 			return id;
@@ -809,10 +806,11 @@ module.exports.delete = async function (req, res) {
 			const repl = { codigos };
 			await executar('UPDATE cad_clie SET COD_TABELA = 0 WHERE COD_TABELA IN (:codigos)', repl, transaction);
 			await executar('UPDATE cad_clie_prospect SET COD_TABELA = 0 WHERE COD_TABELA IN (:codigos)', repl, transaction).catch(() => null);
-			for (const [tabela, coluna] of [
-				['tabprecos_cliente', 'COD_TABELA'], ['tabprecos_vendedor', 'COD_TABELA'], ['prod_tabprecos', 'TABELA'], ['descmax_prod', 'TABELA'],
-				['grade_tabprecos', 'TABELA'], ['descmax_grade', 'TABELA'], ['margem_prod', 'TABELA'], ['margem_grade', 'TABELA'], ['tab_precos_niveis', 'TAB_PRECO'],
-			]) await executar(`DELETE FROM ${tabela} WHERE ${coluna} IN (:codigos)`, repl, transaction);
+			// Preços, descontos e margens da tabela: pelo serviço único de preços
+			await servicoPrecos.excluirVinculosTabela(codigos, { transaction });
+			for (const [tabela, coluna] of [['tabprecos_cliente', 'COD_TABELA'], ['tabprecos_vendedor', 'COD_TABELA'], ['tab_precos_niveis', 'TAB_PRECO']]) {
+				await executar(`DELETE FROM ${tabela} WHERE ${coluna} IN (:codigos)`, repl, transaction);
+			}
 			await executar('DELETE FROM tab_precos WHERE CODIGO IN (:codigos)', repl, transaction);
 		});
 
@@ -825,4 +823,6 @@ module.exports.delete = async function (req, res) {
 };
 
 module.exports.PERMISSOES = PERMISSOES;
+// Tabelas liberadas ao usuário (também usada pelo Reajuste de preços)
+module.exports.condicaoVisivel = condicaoVisivel;
 module.exports.mensagemPermissao = mensagemPermissao;

@@ -29,7 +29,7 @@ const SITUACOES = { T: 'transmitida (aguardando a Receita)', P: 'pendente na Rec
 const VINCULOS_NOTA = [
     ['principal', 'mvto_servicos', 'CHAVE_MVTO', 'serviços na nota'],
     ['principal', 'mvto_saldos', 'CHAVE_MVTO', 'movimento de saldo dos produtos'],
-    ['principal', 'historico_custo_produto', 'FATURAMENTO_ID', 'atualização do custo dos produtos'],
+    ['principal', 'historico_custo_produto', 'FATURAMENTO_ID', 'atualização do custo dos produtos'], // precos-somente-leitura: só confere uso (a nota com custo atualizado não é excluída)
     ['principal', 'margem_mvto_prod', 'CHAVE_MVTO', 'margem dos produtos'],
     ['principal', 'mvto_custo_inventario', 'CHAVE_MVTO', 'custo do inventário'],
     ['principal', 'mvto_produtos_espelho', 'CHAVE_MVTO', 'espelho da nota'],

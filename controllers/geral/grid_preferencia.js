@@ -44,6 +44,16 @@ const TELAS = {
 		const f = require('./veiculo_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Compras > Custos e preços > Desbloqueio de produtos
+	produtos_desbloqueio: () => {
+		const f = require('../compra/desbloqueio_produtos');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Compras > Custos e preços > Reajuste de preços (as colunas de custo aparecem com cadeado sem a 009.11)
+	reajuste_precos: () => {
+		const f = require('../compra/reajuste_precos');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	tabelas_preco: () => {
 		const f = require('../compra/tabela_preco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

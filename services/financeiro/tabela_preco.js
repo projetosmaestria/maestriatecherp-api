@@ -3,6 +3,7 @@ const TabelaPreco = require('../../models/financeiro/tabela_preco');
 const TabelaPrecoCliente = require('../../models/financeiro/tabela_preco_cliente');
 const TabelaPrecoVendedor = require('../../models/vendas/tabela_preco_vendedor');
 const TabelaPrecoProduto = require('../../models/compra/tabela_precos_produtos');
+const servicoPrecos = require('../../services/precos');
 const helper = require('../../utils/helper.util');
 
 function AtualizaCliente(clientes, codigo){
@@ -17,16 +18,12 @@ function AtualizaCliente(clientes, codigo){
     })
 }
 
+// Preços dos produtos da tabela: pelo serviço único de preços (services/precos), que recalcula LBV, LBC,
+// ponto de equilíbrio e descontos e grava o log de preços. Assíncrono como antes (a resposta não espera).
 function AtualizaProduto(produtos, codigo){
-    (produtos || []).forEach(async p=>{
-        const tabProd = await TabelaPrecoProduto.findOne({where: {codigo: p.codigo || 0}})
-        if(tabProd != null){
-            tabProd.update(p)
-        }else{
-            p.tabela = codigo
-            TabelaPrecoProduto.create(p)
-        }
-    })
+    if (!Array.isArray(produtos) || !produtos.length) return
+    require('../../databases/sq_principal').transaction((transaction) => servicoPrecos.gravarLinhasTabela(codigo, produtos, { transaction }))
+        .catch((erro) => console.error('Tabela de preço (preços dos produtos):', erro))
 }
 
 module.exports.list = async function(params) {

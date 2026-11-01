@@ -5,6 +5,7 @@ const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
+const servicoPrecos = require('../../services/precos');
 
 /*
  * Prévia e "Mais ações" da listagem de Cadastros > Produtos (as do menu de contexto da consulta de produtos do SAX
@@ -304,13 +305,12 @@ const COPIADOS = ['GRADE', 'GRUPO', 'DESCRICAO', 'DESCR_REDUZ', 'NUM_ORIGINAL', 
 	'USAR_DESC', 'ATIVO', 'NIVEL', 'MOV_SALDO', 'MSG_PRODUTO', 'OBSERVACOES1', 'OBSERVACOES2', 'OBSERVACOES3', 'SUBGRUPO', 'GARANTIA', 'PESO', 'PESO_LIQUIDO', 'PESO_BRUTO', 'TIPO',
 	'CONTR_LOTE_SERIE', 'CLASS_FISCAL', 'ESTOQUE_MIN', 'ESTOQUE_MAX', 'OUTRO_COD', 'VAL_INCLUSAO_DIG', 'JUST_INCLUSAO_DIG', 'PORCAO', 'UND_PORCAO', 'MED_INT', 'MED_DEC',
 	'MED_UTIL', 'PRODUTO_SEM_GTIN'];
-const ZERADOS = { ULT_FORNECEDOR: 0, ULT_FATUR: 0, ULT_COMPRA: '1899-12-30', ULT_RECALC: '1899-12-30', BLOQ_RECALC: 'N', ULT_CUSTO: 0, NO_SITE: 'N' };
+// Custo do produto novo (sem compra, sem bloqueio de recálculo) vem do serviço único de preços
+const ZERADOS = { ...servicoPrecos.custoMedio.CUSTO_PRODUTO_NOVO, NO_SITE: 'N' };
 // Tabelas filhas copiadas: banco, tabela, coluna do produto e colunas que não são copiadas (chave e sincronização)
 const FILHAS = [
 	['publico', 'beneficio_fiscal_produto', 'PRODUTO_ID', ['ID']],
 	['publico', 'nutri_prod', 'PRODUTO', ['CODIGO', 'SINCRONIZADO']],
-	['publico', 'margem_prod', 'PRODUTO', ['CODIGO', 'SINCRONIZADO']],
-	['publico', 'descmax_prod', 'PRODUTO', ['CODIGO', 'SINCRONIZADO']],
 	['publico', 'carac_prod', 'PRODUTO', ['CODIGO', 'SINCRONIZADO']],
 	['publico', 'com_prod', 'PRODUTO', ['CODIGO', 'SINCRONIZADO']],
 	['publico', 'com_serv', 'PRODUTO', ['CODIGO', 'SINCRONIZADO']],
@@ -354,10 +354,8 @@ module.exports.duplicar = async function (req, res) {
 		const deUnidade = (coluna) => `CASE ${coluna} ${Object.entries(mapa).map(([a, b]) => `WHEN ${Number(a)} THEN ${Number(b)}`).join(' ')} ELSE ${coluna} END`;
 		const unidadeMapeada = (coluna) => (Object.keys(mapa).length ? deUnidade(coluna) : coluna);
 
-		// Preços por tabela
-		const precoCols = (await colunas('publico', 'prod_tabprecos', t)).filter((c) => !['CODIGO', 'PRODUTO', 'SINCRONIZADO'].includes(c));
-		await publico.query(`INSERT INTO prod_tabprecos (PRODUTO, ${precoCols.join(', ')}) SELECT :novo, ${precoCols.map((c) => (c === 'UNID_PROD' ? unidadeMapeada('UNID_PROD') : c)).join(', ')}
-			FROM prod_tabprecos WHERE PRODUTO = :codigo`, { replacements: { novo, codigo }, transaction: t });
+		// Preços por tabela, descontos máximos e margens do produto: pelo serviço único de preços
+		await servicoPrecos.duplicarPrecosProduto(codigo, novo, { transaction: t, unidade: unidadeMapeada });
 
 		// Demais filhas
 		for (const [banco, tabela, colProduto, fora] of FILHAS) {

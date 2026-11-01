@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const regrasVenda = require('./pedido_venda_parametros');
+const servicoPrecos = require('../../services/precos');
 const {
 	PERMISSAO, SITUACOES, LOG, consultar, executar, pode, semPermissao, entidade, agora, paraLatin1, dataBr, numero, arred,
 	registroParaAcao, podeVer, apelidoUsuario, gravarObservacao,
@@ -329,6 +330,10 @@ module.exports.duplicar = async function (req, res) {
 			RECEPTOR: '', EXPORTADO: 'N', ORDEM_FATUR: 0, LIG_ID_USUARIO: usuario, ORCAMENTO_ORIGEM_ID: r.codigo,
 		};
 		const fixos = Object.keys(valores).filter((c) => colunas.has(c));
+		// A cópia não leva produto bloqueado para recálculo de preço (como o desktop; services/precos/bloqueio.js)
+		const itensOrigem = await db_principal.query(`SELECT PRODUTO p FROM ${PRI()}.pro_orca WHERE ORCAMENTO = :codigo`, { replacements: { codigo: r.codigo }, type: QueryTypes.SELECT });
+		const bloqueados = await servicoPrecos.bloqueio.conferir(itensOrigem.map((i) => Number(i.p)));
+		if (bloqueados.length) return res.status(422).json({ message: `Não foi possível duplicar:<br>• ${bloqueados.join('<br>• ')}`, erros: bloqueados });
 
 		const novo = await db_principal.transaction(async (transaction) => {
 			const [id] = await db_principal.query(`

@@ -357,7 +357,8 @@ module.exports.update = async function(produto) {
 			throw `Produto ${id} não encontrado.`
 		}
 
-		return await foundItem.update(produto)
+		// Custo (custo médio, último custo, recálculo e bloqueio) só pelo serviço único de preços (services/precos)
+		return await foundItem.update(require('../precos').custoMedio.semCamposDeCusto(produto))
 			.then(async result => {
 				return await result.dataValues;
 			})
