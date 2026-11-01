@@ -6,11 +6,11 @@ const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
- * Confirmação do faturamento de entrada lançado pelo aplicativo pelo WhatsApp do fornecedor (Helena).
+ * Confirmação do faturamento de entrada lançado pelo aplicativo pelo WhatsApp do fornecedor (XKEYchat).
  *
  * 1. enviar(): depois do POST /faturamentos com origem APP, manda a mensagem ao fornecedor e registra
  *    o envio em whatsapp_aprovacao_pagamento (ENVIADO ou FALHA com o motivo).
- * 2. processarWebhook(): evento MESSAGE_RECEIVED do Helena. Confirma a mensagem na API do Helena e,
+ * 2. processarWebhook(): evento MESSAGE_RECEIVED do XKEYchat. Confirma a mensagem na API do XKEYchat e,
  *    se a resposta for "sim", aprova os títulos do faturamento, acrescenta ao HISTORICO e grava a auditoria.
  */
 
@@ -112,9 +112,9 @@ async function podeEnviar(empresaId) {
     const param = await parametros(empresaId);
     if (param.whatsapp_faturamento_entrada !== 'S') return { ok: false, motivo: 'Envio de WhatsApp desligado nos parâmetros da empresa.' };
     const conf = await helena.configuracao(empresaId);
-    if (!conf) return { ok: false, motivo: 'Integração Helena não cadastrada para a empresa.' };
-    if (!conf.ativo) return { ok: false, motivo: 'Integração Helena inativa para a empresa.' };
-    if (!conf.tokenConfigurado) return { ok: false, motivo: 'Integração Helena sem token.' };
+    if (!conf) return { ok: false, motivo: 'Integração XKEYchat não cadastrada para a empresa.' };
+    if (!conf.ativo) return { ok: false, motivo: 'Integração XKEYchat inativa para a empresa.' };
+    if (!conf.tokenConfigurado) return { ok: false, motivo: 'Integração XKEYchat sem token.' };
     return { ok: true, modelo: param.mensagem_whatsapp_faturamento };
 }
 
@@ -176,8 +176,8 @@ async function enviar({ nfId, empresaId, usuarioId, modelo }) {
         }
         try {
             const enviado = await helena.enviarTexto({ empresaId, telefone, texto });
-            if (!enviado.id) throw new helena.ErroHelena(`Helena não devolveu o id da mensagem${enviado.failedReason ? `: ${enviado.failedReason}` : ''}.`);
-            if (enviado.status === 'FAILED') throw new helena.ErroHelena(`Helena recusou o envio: ${enviado.failedReason || 'FAILED'}`);
+            if (!enviado.id) throw new helena.ErroHelena(`O XKEYchat não devolveu o id da mensagem${enviado.failedReason ? `: ${enviado.failedReason}` : ''}.`);
+            if (enviado.status === 'FAILED') throw new helena.ErroHelena(`O XKEYchat recusou o envio: ${enviado.failedReason || 'FAILED'}`);
             return registrarEnvio({ ...base, telefone, texto, status: 'ENVIADO', mensagemId: enviado.id, sessionId: enviado.sessionId });
         } catch (erro) {
             return registrarEnvio({ ...base, telefone, texto, status: 'FALHA', erro: erro.message || String(erro) });
@@ -257,7 +257,7 @@ async function liberar(mensagemId) {
 
 function reqSintetico(usuarioId) {
     // Auditoria em nome de quem lançou o faturamento, com origem identificável no log
-    return { userId: usuarioId, headers: {}, ip: 'Helena', origemAuditoria: 'WHATSAPP' };
+    return { userId: usuarioId, headers: {}, ip: 'XKEYchat', origemAuditoria: 'WHATSAPP' };
 }
 
 const ROTULOS = { liberado_pagamento: 'Pagamento aprovado', data_aprovacao: 'Data da aprovação', aprovador: 'Aprovador', historico: 'Histórico' };
@@ -313,7 +313,7 @@ async function aprovarTitulos(envio, textoResposta, mensagemId) {
 }
 
 /**
- * Trata um evento do webhook do Helena. Devolve o que foi feito (para log/teste); nunca lança erro.
+ * Trata um evento do webhook do XKEYchat. Devolve o que foi feito (para log/teste); nunca lança erro.
  */
 async function processarWebhook(empresaId, corpo) {
     try {
@@ -328,17 +328,17 @@ async function processarWebhook(empresaId, corpo) {
         const envio = await envioPendente(empresaId, msg);
         if (!envio) return { ignorado: 'nenhum envio pendente para a conversa' };
 
-        // Confirma a mensagem na API do Helena (não confia só no corpo do webhook)
+        // Confirma a mensagem na API do XKEYchat (não confia só no corpo do webhook)
         let confirmada;
         try {
             confirmada = await helena.obterMensagem(empresaId, msg.id);
         } catch (erro) {
-            if (erro.status === 404) return { ignorado: 'mensagem não encontrada no Helena' };
+            if (erro.status === 404) return { ignorado: 'mensagem não encontrada no XKEYchat' };
             await liberar(msg.id); // falha temporária: uma nova entrega do webhook pode reprocessar
-            return { erro: `não foi possível confirmar a mensagem no Helena: ${erro.message}` };
+            return { erro: `não foi possível confirmar a mensagem no XKEYchat: ${erro.message}` };
         }
-        if (!confirmada || String(confirmada.id || msg.id) !== msg.id) return { ignorado: 'mensagem diferente no Helena' };
-        if (confirmada.direction && confirmada.direction !== 'TO_HUB') return { ignorado: 'mensagem não foi enviada pelo contato (Helena)' };
+        if (!confirmada || String(confirmada.id || msg.id) !== msg.id) return { ignorado: 'mensagem diferente no XKEYchat' };
+        if (confirmada.direction && confirmada.direction !== 'TO_HUB') return { ignorado: 'mensagem não foi enviada pelo contato (XKEYchat)' };
         const sessaoConfirmada = confirmada.sessionId || msg.sessionId || null;
         if (envio.SESSION_ID && sessaoConfirmada && String(sessaoConfirmada) !== String(envio.SESSION_ID)) {
             return { ignorado: 'mensagem de outra conversa' };
