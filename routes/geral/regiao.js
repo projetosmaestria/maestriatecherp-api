@@ -8,6 +8,11 @@ router.get('/', verificarjwt, (req, res) => {
 	regiao.index(req, res);
 });
 
+/* GET catálogo do filtro avançado da listagem */
+router.get('/filtros', verificarjwt, (req, res) => {
+	regiao.filtros(req, res);
+});
+
 /* GET região */
 router.get('/:id', verificarjwt, (req, res) => {
 	regiao.read(req, res);

@@ -6,6 +6,9 @@ const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
+const colunasGrid = require('../../utils/colunas_grid');
+const filtrosRegiao = require('./regiao_filtros');
 
 // Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 347 - Regiões
 const PERMISSAO_NOVO = '347.02';
@@ -13,7 +16,7 @@ const PERMISSAO_ALTERAR = '347.03';
 const PERMISSAO_EXCLUIR = '347.04';
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 347 - Regiões';
 
-const ORDENACOES = { codigo: 'codigo', nome: 'nome' };
+const ORDENACOES = { codigo: 'codigo', nome: 'nome', qtd_subregioes: Sequelize.literal('qtd_subregioes') };
 // Sub-regiões da região (sem chave estrangeira: o desktop grava 0 para "sem região")
 const QTD_SUBREGIOES = Sequelize.literal('(SELECT COUNT(*) FROM subregioes s WHERE s.REGIAO = regioes.CODIGO)');
 
@@ -40,6 +43,9 @@ async function montarDados(body, codigoAtual = null) {
 	return { dados: { nome }, problemas };
 }
 
+/** GET /regiao/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosRegiao.catalogo(req, res);
+
 module.exports.index = async function (req, res) {
 	try {
 		const q = req.query;
@@ -52,16 +58,36 @@ module.exports.index = async function (req, res) {
 			where.push({ [Op.or]: busca });
 		}
 
+		// Filtro avançado (JSON, catálogo em ./regiao_filtros.js)
+		if (q.avancado) {
+			try {
+				const compilado = compilar(q.avancado, filtrosRegiao.campos(), { permitido: await filtrosRegiao.permitido(req) });
+				if (compilado.sql) where.push({ [Op.and]: Sequelize.literal(sqlComValores(compilado, (v) => Regiao.sequelize.escape(v))) });
+			} catch (erro) {
+				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+				throw erro;
+			}
+		}
+		if (q.somente_total === '1') return res.json({ total: await Regiao.count({ where: { [Op.and]: where } }) });
+		// Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
+		const catalogo = filtrosRegiao.colunas();
+		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas).filter((c) => catalogo[c].sql) : [];
+
 		let order = [['nome', 'ASC']];
 		try {
 			const pedida = JSON.parse(q.ordem || '[]')[0];
+			const direcao = pedida && String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 			if (pedida && ORDENACOES[pedida.campo]) {
-				const direcao = String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 				order = [[ORDENACOES[pedida.campo], direcao], ['codigo', 'ASC']];
+			} else if (pedida && extras.includes(pedida.campo)) {
+				order = [[Sequelize.literal(`\`col_${pedida.campo}\``), direcao], ['codigo', 'ASC']];
 			}
 		} catch (e) { /* ordem inválida: usa a padrão */ }
 
-		const condicao = { where: { [Op.and]: where }, order, attributes: { include: [[QTD_SUBREGIOES, 'qtd_subregioes']] } };
+		const condicao = {
+			where: { [Op.and]: where }, order,
+			attributes: { include: [[QTD_SUBREGIOES, 'qtd_subregioes'], ...extras.map((c) => [Sequelize.literal(catalogo[c].sql), `col_${c}`])] },
+		};
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
 			condicao.limit = limit;
