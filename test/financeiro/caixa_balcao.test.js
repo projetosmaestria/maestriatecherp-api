@@ -127,6 +127,52 @@ describe('abrir, fechar e reabrir', () => {
 		const [up] = falso.gravados(/SET STATUS = 'A', COD_VEND = :usuario/);
 		expect(up.repl).toMatchObject({ usuario: 8, sessao: 50 });
 	});
+
+	test('reabrir limpa a data e a hora do fechamento anterior (data zero: as colunas não aceitam nulo)', async () => {
+		prepararSessao(sessao({ situacao: 'F', data_fechamento: '2026-11-01', hora_fechamento: '18:00:00' }));
+		await caixa.reabrir('T', { sessao: 50, usuario: 7 });
+		const [up] = falso.gravados(/SET STATUS = 'A', COD_VEND = :usuario/);
+		expect(up.sql).toMatch(/DT_FECHAMENTO = '0000-00-00', HR_FECHAMENTO = '00:00:00'/);
+		expect(up.repl).toMatchObject({ usuario: 7, sessao: 50 });
+		expect(falso.gravados(/SALDO_DINHEIRO/)).toHaveLength(0); // os saldos são regravados no próximo fechamento
+	});
+});
+
+describe('dinheiro da sessão encerrada (exibição)', () => {
+	test('desconta o transferido no encerramento: zero quando foi tudo, com o transferido e o dinheiro de antes à parte', () => {
+		const s = caixa.saldosDosComponentes([linha('D', 'C', 250), linha('X', 'C', 30)]);
+		const e = caixa.descontarEncerramento(s, 250);
+		expect(e).toEqual({ saldos: { ...s, dinheiro: 0 }, transferido_encerramento: 250, dinheiro_antes_encerramento: 250 });
+		expect(caixa.totalGeral(e.saldos)).toBe(30);
+		expect(s.dinheiro).toBe(250); // o saldo calculado (gravado para o desktop) não muda
+		expect(caixa.descontarEncerramento(s, 0)).toEqual({ saldos: s, transferido_encerramento: 0, dinheiro_antes_encerramento: 250 });
+		// encerramento de caixa negativo do desktop (débito na conta): volta a zero
+		expect(caixa.descontarEncerramento({ ...s, dinheiro: -40 }, -40).saldos.dinheiro).toBe(0);
+	});
+
+	test('a consulta do transferido só pega sessões encerradas com lançamento do encerramento (débito na conta negativo)', () => {
+		const sql = caixa.sqlTransferidoEncerramento('IN (:ids)', { banco: 'fin' });
+		expect(sql).toMatch(/JOIN fin\.mv_conta MTE ON MTE\.CODIGO = ME\.CHAVE_CONTA/);
+		expect(sql).toMatch(/ME\.STATUS = 'E' AND ME\.CHAVE_CONTA > 0/);
+		expect(sql).toMatch(/IF\(MTE\.CREDITO_DEBITO = 'D', -MTE\.VALOR, MTE\.VALOR\)/);
+	});
+
+	test('saldosExibidos e totais descontam só as encerradas; o estorno (F, CHAVE_CONTA 0) volta ao saldo anterior', async () => {
+		falso.quando(/AS nf, IF\(CM\.MVTO_CAIXA IS NULL/, [{ sessao: 1, ...linha('D', 'C', 250) }, { sessao: 2, ...linha('D', 'C', 80) }]);
+		falso.quando(/AS valor\s+FROM fin\.mov_caixa ME[\s\S]*GROUP BY ME\.CODIGO/, [{ sessao: 1, valor: 250 }]);
+		const r = await caixa.saldosExibidos(null, [1, 2]);
+		expect(r.get(1)).toMatchObject({ saldos: { dinheiro: 0 }, transferido_encerramento: 250, dinheiro_antes_encerramento: 250 });
+		expect(r.get(2)).toMatchObject({ saldos: { dinheiro: 80 }, transferido_encerramento: 0 });
+
+		falso.limpar();
+		falso.quando(/AS nf, IF\(CM\.MVTO_CAIXA IS NULL/, [linha('D', 'C', 330)]);
+		falso.quando(/AS valor\s+FROM fin\.mov_caixa ME/, [{ valor: 250 }]);
+		expect(await caixa.totais(null, [1, 2])).toMatchObject({ dinheiro: 80, transferido_encerramento: 250, dinheiro_antes_encerramento: 330 });
+
+		falso.limpar(); // depois do estorno a sessão não é mais E: a consulta não devolve nada
+		falso.quando(/AS nf, IF\(CM\.MVTO_CAIXA IS NULL/, [{ sessao: 1, ...linha('D', 'C', 250) }]);
+		expect((await caixa.saldosExibidosDaSessao(null, 1)).saldos.dinheiro).toBe(250);
+	});
 });
 
 describe('transferências, encerramento e exclusão', () => {

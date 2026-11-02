@@ -25,6 +25,9 @@ function campos() {
 	const saldos = Object.fromEntries(Object.entries(caixa.ESPECIES).map(([k, e]) => [`saldo_${k}`, {
 		rotulo: `Saldo: ${e.rotulo.toLowerCase()}`, grupo: 'Saldos', tipo: 'numero', unidade: 'R$', sql: `MC.${e.coluna}`, ajuda: AJUDA_SALDO,
 	}]));
+	// Dinheiro da sessão encerrada: o gravado (de antes da transferência, como o desktop) menos o transferido no encerramento
+	saldos.saldo_dinheiro.sql = "(MC.SALDO_DINHEIRO - IF(MC.STATUS = 'E' AND MT.CODIGO IS NOT NULL, IF(MT.CREDITO_DEBITO = 'D', -MT.VALOR, MT.VALOR), 0))";
+	saldos.saldo_dinheiro.ajuda = `${AJUDA_SALDO} No caixa encerrado, já descontado do valor transferido no encerramento.`;
 	return {
 		codigo: { rotulo: 'Código da sessão', grupo: 'Identificação', tipo: 'numero', sql: 'MC.CODIGO' },
 		caixa: { rotulo: 'Caixa', grupo: 'Identificação', tipo: 'lista', sql: 'MC.COD_CX' },
@@ -68,7 +71,7 @@ function colunas() {
 		empresa: { rotulo: 'Empresa', grupo: 'Identificação', tipo: 'texto', dado: 'empresa', ordem: 'empresa' },
 		codigo: { rotulo: 'Código da sessão', grupo: 'Identificação', tipo: 'numero', dado: 'codigo', ordem: 'codigo' },
 		get conta_encerramento() { return { rotulo: 'Conta do encerramento', grupo: 'Encerramento', tipo: 'texto', sql: `(SELECT TRIM(ct.NOME) FROM ${FIN()}.ct_mvto ct WHERE ct.CODIGO = MT.CONTA)` }; },
-		valor_encerramento: { rotulo: 'Valor do encerramento', grupo: 'Encerramento', tipo: 'moeda', sql: 'NULLIF(IFNULL(MT.VALOR, 0), 0)' },
+		valor_encerramento: { rotulo: 'Transferido no encerramento', grupo: 'Encerramento', tipo: 'moeda', sql: 'NULLIF(IFNULL(MT.VALOR, 0), 0)' },
 		historico_encerramento: { rotulo: 'Histórico do encerramento', grupo: 'Encerramento', tipo: 'texto', sql: "NULLIF(TRIM(CONVERT(MT.HISTORICO USING utf8)), '')" },
 		get lancamentos() { return { rotulo: 'Lançamentos', grupo: 'Movimento', tipo: 'numero', sql: `(SELECT COUNT(*) FROM ${FIN()}.mv_caixa l WHERE l.COD_MOVCAIXA = MC.CODIGO)` }; },
 	};

@@ -178,15 +178,70 @@ async function saldosDaSessao(t, sessao) {
 	return (await saldos(t, [sessao])).get(Number(sessao)) || SALDOS_ZERADOS();
 }
 
-/** Totais por espécie de um conjunto de sessões (lista de códigos ou subconsulta { sql, repl } com os CODIGO das sessões). */
+/**
+ * Totais por espécie de um conjunto de sessões (lista de códigos ou subconsulta { sql, repl } com os CODIGO das
+ * sessões), com o dinheiro das encerradas já descontado do transferido no encerramento (ver descontarEncerramento):
+ * { ...espécies, transferido_encerramento, dinheiro_antes_encerramento }.
+ */
 async function totais(t, sessoes) {
 	const { cond, repl } = condicaoSessoes(sessoes);
-	const [componentes, [creditos], [cheques]] = await Promise.all([
+	const [componentes, [creditos], [cheques], [transferido]] = await Promise.all([
 		b.consultar(sqlComponentes(cond, { porSessao: false }), repl, t),
 		b.consultar(sqlCreditos(cond, { porSessao: false }), repl, t),
 		b.consultar(sqlChequesRecebidos(cond, { porSessao: false }), repl, t),
+		b.consultar(sqlTransferidoEncerramento(cond, { porSessao: false }), repl, t),
 	]);
-	return saldosDosComponentes(componentes, { creditos, chequesRecebidos: cheques && cheques.valor });
+	const e = descontarEncerramento(saldosDosComponentes(componentes, { creditos, chequesRecebidos: cheques && cheques.valor }), transferido && transferido.valor);
+	return { ...e.saldos, transferido_encerramento: e.transferido_encerramento, dinheiro_antes_encerramento: e.dinheiro_antes_encerramento };
+}
+
+/**
+ * Dinheiro transferido no encerramento: o lançamento na conta gravado em CHAVE_CONTA das sessões encerradas (E).
+ * Crédito na conta = dinheiro que saiu do caixa (+); débito (encerramento de caixa negativo no desktop) = (−).
+ */
+function sqlTransferidoEncerramento(cond, { banco, porSessao = true } = {}) {
+	const F = banco || b.FIN();
+	return `
+		SELECT ${porSessao ? 'ME.CODIGO AS sessao, ' : ''}IFNULL(SUM(IF(MTE.CREDITO_DEBITO = 'D', -MTE.VALOR, MTE.VALOR)), 0) AS valor
+		  FROM ${F}.mov_caixa ME
+		  JOIN ${F}.mv_conta MTE ON MTE.CODIGO = ME.CHAVE_CONTA
+		 WHERE ME.STATUS = 'E' AND ME.CHAVE_CONTA > 0 AND ME.CODIGO ${cond} ${porSessao ? 'GROUP BY ME.CODIGO' : ''}`;
+}
+
+/**
+ * Saldos para exibir (listagem, prévia, detalhe e relatórios): na sessão encerrada o dinheiro sai já descontado do
+ * valor transferido no encerramento (zero quando foi tudo), com o transferido e o dinheiro de antes à parte. Os
+ * SALDO_* gravados e as regras do serviço (transferências, encerramento) seguem com o saldo calculado sem desconto,
+ * como o desktop, que grava e mostra o dinheiro de antes da transferência. Estornado o encerramento (F, CHAVE_CONTA 0),
+ * volta o saldo anterior.
+ */
+function descontarEncerramento(s, transferido) {
+	const v = b.r2(transferido);
+	return {
+		saldos: v ? { ...s, dinheiro: b.r2(s.dinheiro - v) } : s,
+		transferido_encerramento: v,
+		dinheiro_antes_encerramento: s.dinheiro,
+	};
+}
+
+/** Map(sessao → valor transferido no encerramento) das sessões encerradas da lista. */
+async function transferidoNoEncerramento(t, sessoes) {
+	const { cond, repl } = condicaoSessoes(sessoes);
+	const linhas = await b.consultar(sqlTransferidoEncerramento(cond), repl, t);
+	return new Map(linhas.map((l) => [Number(l.sessao), b.r2(l.valor)]));
+}
+
+/** Saldos para exibir de várias sessões: Map(sessao → { saldos, transferido_encerramento, dinheiro_antes_encerramento }). */
+async function saldosExibidos(t, sessoes) {
+	const [calc, transf] = await Promise.all([saldos(t, sessoes), transferidoNoEncerramento(t, sessoes)]);
+	const r = new Map();
+	for (const [id, s] of calc) r.set(id, descontarEncerramento(s, transf.get(id) || 0));
+	return r;
+}
+
+/** Saldos para exibir de uma sessão: { saldos, transferido_encerramento, dinheiro_antes_encerramento }. */
+async function saldosExibidosDaSessao(t, sessao) {
+	return (await saldosExibidos(t, [sessao])).get(Number(sessao)) || descontarEncerramento(SALDOS_ZERADOS(), 0);
 }
 
 /** Total geral do caixa (o "valor do caixa" do desktop na abertura/fechamento: soma das 7 espécies). */
@@ -283,6 +338,7 @@ async function fechar(t, { sessao }) {
 /**
  * Reabre um caixa fechado (btnAbrirCaixaClick, opção "Reabrir"): só o mesmo operador; o supervisor reabre
  * qualquer um e passa a ser o operador (COD_VEND), como o desktop. Encerrado não reabre (estorne o encerramento).
+ * Diferente do desktop, limpa DT_FECHAMENTO/HR_FECHAMENTO (o fechamento anterior não vale mais).
  */
 async function reabrir(t, { sessao, usuario, supervisor = false }) {
 	const s = await ler(t, sessao, { travar: true });
@@ -296,7 +352,10 @@ async function reabrir(t, { sessao, usuario, supervisor = false }) {
 	if (atual) throw new b.ErroBaixa(409, `Você já está com o caixa ${atual.id} (${atual.caixa_nome}) aberto. Feche-o antes de reabrir outro.`, { sessao: atual.id });
 	const [ocupado] = await b.consultar(`SELECT CODIGO AS id FROM ${b.FIN()}.mov_caixa WHERE COD_CX = :caixa AND STATUS = 'A' AND CODIGO <> :sessao LIMIT 1`, { caixa: s.caixa, sessao: s.id }, t);
 	if (ocupado) throw new b.ErroBaixa(409, `O caixa ${s.caixa_nome} está aberto na sessão ${ocupado.id}.`, { sessao: ocupado.id });
-	await b.executar(`UPDATE ${b.FIN()}.mov_caixa SET STATUS = 'A', COD_VEND = :usuario WHERE CODIGO = :sessao`, { usuario: Number(usuario), sessao: s.id }, t);
+	// Limpa a data/hora do fechamento anterior (o desktop as mantém; aqui o caixa aberto não tem fechamento): as colunas
+	// não aceitam nulo, o vazio é a data zero, como no estorno do encerramento. Os saldos são regravados ao fechar de novo.
+	await b.executar(`UPDATE ${b.FIN()}.mov_caixa SET STATUS = 'A', COD_VEND = :usuario, DT_FECHAMENTO = '0000-00-00', HR_FECHAMENTO = '00:00:00'
+		WHERE CODIGO = :sessao`, { usuario: Number(usuario), sessao: s.id }, t);
 	return { antes: s, depois: await ler(t, s.id) };
 }
 
@@ -526,6 +585,7 @@ async function excluir(t, { sessao }) {
 module.exports = {
 	SITUACOES, ESPECIES, TIPOS_LANCAMENTO, SALDOS_ZERADOS,
 	condicaoSessoes, sqlComponentes, sqlCreditos, sqlChequesRecebidos, saldosDosComponentes, saldos, saldosDaSessao, totais, totalGeral, gravarSaldos,
+	sqlTransferidoEncerramento, descontarEncerramento, transferidoNoEncerramento, saldosExibidos, saldosExibidosDaSessao,
 	SQL_SESSAO, montarSessao, ler, abertaDoUsuario, caixasDisponiveis, abrir, fechar, reabrir,
 	lancar, excluirLancamento, transferirContaParaCaixa, transferirCaixaParaConta, transferirCaixaParaCaixa,
 	planoValido, planoPadraoTransferencias, temMovimento, liberarCheques, encerrar, estornarEncerramento, vinculosDaSessao, excluir,

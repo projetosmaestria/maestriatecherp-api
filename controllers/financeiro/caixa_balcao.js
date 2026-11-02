@@ -194,12 +194,15 @@ async function transferenciasDas(ids) {
 /** Monta as linhas com os saldos calculados (ou bloqueados) e as transferências. */
 async function comSaldos(linhas, { verSaldos = true } = {}) {
 	const ids = linhas.map((l) => Number(l.codigo));
-	const [saldos, transf] = await Promise.all([verSaldos ? caixa.saldos(null, ids) : new Map(), transferenciasDas(ids)]);
+	const [saldos, transf] = await Promise.all([verSaldos ? caixa.saldosExibidos(null, ids) : new Map(), transferenciasDas(ids)]);
 	return linhas.map((l) => {
-		const s = saldos.get(Number(l.codigo)) || caixa.SALDOS_ZERADOS();
+		// Encerrada: dinheiro já descontado do transferido no encerramento (à parte em transferido_encerramento)
+		const e = saldos.get(Number(l.codigo)) || caixa.descontarEncerramento(caixa.SALDOS_ZERADOS(), 0);
+		const s = e.saldos;
 		const t = transf.get(Number(l.codigo)) || { entrada: 0, saida: 0, liquido: 0 };
 		const extra = verSaldos
-			? { saldos: s, saldo_total: caixa.totalGeral(s), ...Object.fromEntries(Object.keys(caixa.ESPECIES).map((k) => [`saldo_${k}`, s[k]])) }
+			? { saldos: s, saldo_total: caixa.totalGeral(s), ...Object.fromEntries(Object.keys(caixa.ESPECIES).map((k) => [`saldo_${k}`, s[k]])),
+				transferido_encerramento: e.transferido_encerramento, dinheiro_antes_encerramento: e.dinheiro_antes_encerramento }
 			: { saldos: null, saldos_bloqueados: true };
 		return {
 			...l, codigo: helper.verificarCodificarPk(l.codigo), situacao_nome: caixa.SITUACOES[l.situacao] || l.situacao, ...extra,
@@ -282,6 +285,14 @@ async function acoesDa(req, s) {
 	};
 }
 
+/**
+ * Campos do encerramento ao lado dos saldos exibidos (o dinheiro da sessão encerrada já vem descontado):
+ * transferido_encerramento (0 sem encerramento com transferência) e dinheiro_antes_encerramento (o que o desktop mostra).
+ */
+function encerramentoExibido(exib) {
+	return exib ? { transferido_encerramento: exib.transferido_encerramento, dinheiro_antes_encerramento: exib.dinheiro_antes_encerramento } : {};
+}
+
 /** Saldos visíveis: com 155.01 (Resumo) ou, no próprio caixa, com 156.03. */
 async function podeVerSaldos(req, s) {
 	return (await tem(req, 'consultar')) || (s.proprio && (await tem(req, 'saldos')));
@@ -293,7 +304,8 @@ module.exports.resumo = async function (req, res) {
 		const s = await sessaoVisivel(req, res, req.params.id);
 		if (!s) return;
 		const ver = await podeVerSaldos(req, s);
-		const saldos = ver ? await caixa.saldosDaSessao(null, s.id) : null;
+		const exib = ver ? await caixa.saldosExibidosDaSessao(null, s.id) : null;
+		const saldos = exib && exib.saldos;
 		const encerramento = Number(s.chave_conta) > 0 ? (await b.consultar(`
 			SELECT mv.CONTA AS conta, TRIM(ct.NOME) AS conta_nome, mv.VALOR AS valor, mv.CREDITO_DEBITO AS tipo, DATE_FORMAT(mv.DATA_MVTO, '%Y-%m-%d') AS data,
 			       CONVERT(mv.HISTORICO USING utf8) AS historico
@@ -303,6 +315,7 @@ module.exports.resumo = async function (req, res) {
 			...s, codigo: helper.verificarCodificarPk(s.id),
 			saldos: ver ? saldos : { bloqueado: true, mensagem: 'Os saldos do caixa exigem a permissão Visualizar Saldos (156.03) ou Consultar o resumo (155.01).' },
 			saldo_total: ver ? caixa.totalGeral(saldos) : null,
+			...encerramentoExibido(exib),
 			transferencias: transf || { entrada: 0, saida: 0, liquido: 0 },
 			encerramento: encerramento && { ...encerramento, valor: b.r2(encerramento.valor) },
 			contagens: await contagens(s.id),
@@ -448,11 +461,13 @@ module.exports.read = async function (req, res) {
 		const s = await sessaoVisivel(req, res, req.params.id);
 		if (!s) return;
 		const ver = await podeVerSaldos(req, s);
-		const saldos = ver ? await caixa.saldosDaSessao(null, s.id) : null;
+		const exib = ver ? await caixa.saldosExibidosDaSessao(null, s.id) : null;
+		const saldos = exib && exib.saldos;
 		res.json({
 			sessao: { ...s, codigo: helper.verificarCodificarPk(s.id) },
 			saldos: ver ? saldos : { bloqueado: true, mensagem: 'Os saldos do caixa exigem a permissão Visualizar Saldos (156.03) ou Consultar o resumo (155.01).' },
 			saldo_total: ver ? caixa.totalGeral(saldos) : null,
+			...encerramentoExibido(exib),
 			contagens: await contagens(s.id),
 			...(await secoes(s)),
 			acoes: await acoesDa(req, s),
@@ -504,12 +519,13 @@ module.exports.relatorio = async function (req, res) {
 		if (!s) return;
 		if (!(await tem(req, 'consultar')) && !(s.proprio && (await tem(req, 'relatorio')))) return semPermissao(res, 'relatorio', 'emitir o relatório do caixa');
 		const ver = await podeVerSaldos(req, s) || (s.proprio && (await tem(req, 'relatorio')));
-		const saldos = ver ? await caixa.saldosDaSessao(null, s.id) : null;
+		const exib = ver ? await caixa.saldosExibidosDaSessao(null, s.id) : null;
+		const saldos = exib && exib.saldos;
 		const { data, hora } = b.agora();
 		res.json({
 			emitido_em: `${data} ${hora}`, empresa: await empresaDa(s.filial),
 			sessao: { ...s, codigo: helper.verificarCodificarPk(s.id) },
-			saldos, saldo_total: saldos ? caixa.totalGeral(saldos) : null,
+			saldos, saldo_total: saldos ? caixa.totalGeral(saldos) : null, ...encerramentoExibido(exib),
 			contagens: await contagens(s.id),
 			resumo_por_tipo: await resumoPorTipo(s.id),
 			creditos_por_pessoa: await creditosPorPessoa(s.id),
@@ -533,10 +549,16 @@ module.exports.relatorioSaldos = async function (req, res) {
 		const data = await comSaldos(linhas);
 		const totais = caixa.SALDOS_ZERADOS();
 		let transf = 0;
-		for (const l of data) { for (const k of Object.keys(totais)) totais[k] += l.saldos[k]; transf += l.transferencias; }
+		let transferidoEncerramento = 0;
+		for (const l of data) {
+			for (const k of Object.keys(totais)) totais[k] += l.saldos[k];
+			transf += l.transferencias;
+			transferidoEncerramento += l.transferido_encerramento;
+		}
 		for (const k of Object.keys(totais)) totais[k] = b.r2(totais[k]);
 		const { data: dia, hora } = b.agora();
-		res.json({ emitido_em: `${dia} ${hora}`, filtros: descricao, total: data.length, totais: { ...totais, total: caixa.totalGeral(totais), transferencias: b.r2(transf) }, data });
+		res.json({ emitido_em: `${dia} ${hora}`, filtros: descricao, total: data.length,
+			totais: { ...totais, total: caixa.totalGeral(totais), transferencias: b.r2(transf), transferido_encerramento: b.r2(transferidoEncerramento) }, data });
 	} catch (erro) {
 		return responderErro(res, erro, 'montar o relatório de saldos');
 	}
@@ -741,7 +763,7 @@ module.exports.meu = async function (req, res) {
 			return res.json({ sessao: null, caixas_disponiveis: disponiveis, permissoes });
 		}
 		const ver = permissoes.saldos || permissoes.consultar;
-		const saldos = ver ? await caixa.saldosDaSessao(null, s.id) : null;
+		const saldos = ver ? (await caixa.saldosExibidosDaSessao(null, s.id)).saldos : null;
 		res.json({
 			sessao: { ...s, codigo: helper.verificarCodificarPk(s.id), proprio: true },
 			saldos: ver ? saldos : { bloqueado: true, mensagem: 'Os saldos do caixa exigem a permissão Visualizar Saldos (156.03).' },
