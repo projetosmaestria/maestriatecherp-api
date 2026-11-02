@@ -44,6 +44,14 @@ const TELAS = {
 		const f = require('./veiculo_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	modelos_veiculos: () => {
+		const f = require('./modelo_veic_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	marcas_veiculos: () => {
+		const f = require('./marca_veic_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Compras > Custos e preços > Desbloqueio de produtos
 	produtos_desbloqueio: () => {
 		const f = require('../compra/desbloqueio_produtos');

@@ -20,7 +20,7 @@ const NOVOS = [
   [6, 'Bruno Calixto Ramos', 'bruno', 'F', 'Auxiliar de estoque', 'bloqueado'],
   [7, 'Patrícia Sena Moura', 'patricia', 'V', 'Vendedora externa', 'primeiro_acesso'],
   [8, 'Otávio Lins Pacheco', 'otavio', 'F', 'Assistente administrativo', 'md5'],
-  [9, 'Helena Queiroz Prado', 'helena', 'T', 'Técnica de instalação', 'sem_filial'],
+  [9, 'Heloísa Queiroz Prado', 'heloisa', 'T', 'Técnica de instalação', 'sem_filial'],
   [10, 'Sérgio Matos Freire', 'sergio', 'I', 'Indicação (arquiteto parceiro)', 'sem_acesso'],
 ];
 
@@ -56,7 +56,7 @@ async function gerar(ctx = { avisos: [], contagem: {} }) {
   });
   if (linhas.length) await u.inserir('publico', 'cad_vend', linhas);
 
-  // Empresas liberadas: todos menos a Helena (sem filial); o Otávio tem também uma empresa que não existe mais (99)
+  // Empresas liberadas: todos menos a Heloísa (sem filial); o Otávio tem também uma empresa que não existe mais (99)
   const uf = u.T('principal', 'usuario_filial');
   for (const codigo of [6, 7, 8, 10]) {
     await u.sql(`INSERT INTO ${uf} (LIG_ID_USUARIO, LIG_ID_FILIAL, PRIORIDADE) SELECT ?, 1, 1 FROM DUAL

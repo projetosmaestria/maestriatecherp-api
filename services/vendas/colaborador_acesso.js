@@ -81,6 +81,21 @@ async function registrarSenhaErrada(u, p) {
 	return `${invalido} ${restantes} tentativa(s) restante(s).`;
 }
 
+/**
+ * Texto da troca obrigatória conforme quem chama: o SAX Web mostra os campos de criar a senha logo abaixo do aviso;
+ * o aplicativo (e o desktop) ainda não têm essa tela, então a senha é criada no login do SAX Web.
+ */
+function mensagemTroca(motivo, origem) {
+	if (String(origem || '').toLowerCase() === 'saxweb') {
+		return motivo === 'inicial'
+			? 'Primeiro acesso: crie a sua senha nos campos abaixo. Depois de gravar, entre com ela.'
+			: 'A sua senha expirou: informe a senha atual e crie uma senha nova nos campos abaixo.';
+	}
+	return motivo === 'inicial'
+		? 'Primeiro acesso: crie a sua senha na tela de login do SAX Web e depois entre aqui com ela.'
+		: 'A sua senha expirou: crie uma senha nova na tela de login do SAX Web e depois entre aqui com ela.';
+}
+
 /** Senha vencida pelo prazo do parâmetro (isSenhaUsuarioExpirada) ou em branco (primeiro acesso). */
 function motivoTroca(u, senhaDigitada, p) {
 	if (!String(senhaDigitada ?? '')) return 'inicial';
@@ -90,9 +105,10 @@ function motivoTroca(u, senhaDigitada, p) {
 
 /**
  * Login: { ok, codigo } ou { ok: false, mensagem } — com troca_senha = true quando a senha está certa mas precisa
- * ser trocada antes de entrar.
+ * ser trocada antes de entrar. origem = 'saxweb' quando quem chama é o login do SAX Web, que já mostra a tela de
+ * criar a senha (a mensagem orienta a criar ali); o aplicativo e outros chamadores recebem a orientação de ir ao SAX Web.
  */
-async function verificarLogin(apelido, senha) {
+async function verificarLogin(apelido, senha, origem = '') {
 	const p = await parametros();
 	const digitada = String(senha ?? '');
 	const candidatos = await porApelido(apelido);
@@ -115,10 +131,7 @@ async function verificarLogin(apelido, senha) {
 	if (motivo) {
 		return {
 			ok: false, troca_senha: true, motivo, regra_forte: p.forte, apelido: usuario.apelido,
-			// O aplicativo mostra esta mensagem (ainda não tem a tela de troca): a senha é criada no login do SAX Web
-			mensagem: motivo === 'inicial'
-				? 'Primeiro acesso: crie a sua senha na tela de login do SAX Web e depois entre aqui com ela.'
-				: 'A sua senha expirou: crie uma senha nova na tela de login do SAX Web e depois entre aqui com ela.',
+			mensagem: mensagemTroca(motivo, origem),
 		};
 	}
 	if (Number(usuario.tentativas) > 0) await zerarTentativas(usuario.codigo);

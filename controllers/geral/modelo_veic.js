@@ -6,6 +6,9 @@ const Marca_Veiculo = require('../../models/geral/marca_veic');
 const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
+const colunasGrid = require('../../utils/colunas_grid');
+const filtrosModelo = require('./modelo_veic_filtros');
 
 // Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Veículos > 008 - Modelos
 const PERMISSAO_NOVO = '008.02';
@@ -15,9 +18,9 @@ const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaborado
 
 // "marca" ordena pelo nome da marca (as telas antigas mandam campo "marca")
 const NOME_MARCA = Sequelize.literal('(SELECT ma.DESCRICAO FROM cad_marc ma WHERE ma.CODIGO = cad_mode.MARCA)');
-const ORDENACOES = { codigo: 'codigo', descricao: 'descricao', marca: NOME_MARCA };
 // Veículos que usam o modelo (sem chave estrangeira: o desktop grava 0 para "sem modelo")
-const QTD_VEICULOS = Sequelize.literal('(SELECT COUNT(*) FROM cad_veic v WHERE v.MODELO = cad_mode.CODIGO)');
+const QTD_VEICULOS = Sequelize.literal(filtrosModelo.VEICULOS);
+const ORDENACOES = { codigo: 'codigo', descricao: 'descricao', marca: NOME_MARCA, veiculos: QTD_VEICULOS };
 
 // Auditoria (xlog.log_alteracao)
 const LOG = { tabela: 'cad_mode', entidade: 'Modelo de veículo', rotulos: { descricao: 'Descrição', marca: 'Marca' }, ignorar: ['qtd_veiculos'] };
@@ -89,17 +92,34 @@ module.exports.index = async function (req, res) {
 		}
 		const marca = Number(helper.verificarDecodificarPk(q.marca_id || q.marca || '')) || 0;
 		if (marca) where.push({ marca });
+		// Filtro avançado (JSON, catálogo em controllers/geral/modelo_veic_filtros.js)
+		if (q.avancado) {
+			try {
+				const compilado = compilar(q.avancado, filtrosModelo.campos(), { permitido: await filtrosModelo.permitido(req) });
+				if (compilado.sql) where.push({ [Op.and]: Sequelize.literal(sqlComValores(compilado, (v) => publico.escape(v))) });
+			} catch (erro) {
+				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+				throw erro;
+			}
+		}
+		if (q.somente_total === '1') return res.json({ total: await Modelo_Veiculo.count({ where: { [Op.and]: where } }) });
+		// Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
+		const catalogo = filtrosModelo.colunas();
+		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas).filter((c) => catalogo[c].sql) : [];
 
 		let order = [[NOME_MARCA, 'ASC'], ['descricao', 'ASC']];
 		try {
 			const pedida = JSON.parse(q.ordem || '[]')[0];
+			const direcao = pedida && String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 			if (pedida && ORDENACOES[pedida.campo]) {
-				const direcao = String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 				order = [[ORDENACOES[pedida.campo], direcao], ['descricao', 'ASC']];
+			} else if (pedida && extras.includes(pedida.campo)) {
+				order = [[Sequelize.literal(`\`col_${pedida.campo}\``), direcao], ['descricao', 'ASC']];
 			}
 		} catch (e) { /* ordem inválida: usa a padrão */ }
 
-		const condicao = { where: { [Op.and]: where }, order, attributes: { include: [[QTD_VEICULOS, 'qtd_veiculos']] } };
+		const incluir = [[QTD_VEICULOS, 'qtd_veiculos'], ...extras.map((c) => [Sequelize.literal(catalogo[c].sql), `col_${c}`])];
+		const condicao = { where: { [Op.and]: where }, order, attributes: { include: incluir } };
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
 			condicao.limit = limit;
@@ -115,6 +135,9 @@ module.exports.index = async function (req, res) {
 		res.status(500).json({ success: false, message: erro.message || 'Erro ao consultar modelos de veículos.' });
 	}
 }
+
+/** GET /modelo_veic/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosModelo.catalogo(req, res);
 
 module.exports.read = async function (req, res) {
 	try {

@@ -81,7 +81,7 @@ async function entrar(req, res) {
     }else{
         // Regras de acesso do desktop (u_login.pas / uUsuarioUtils.pas): senha em SHA-256 ou no MD5 antigo,
         // bloqueio do cadastro, bloqueio por senhas erradas e senha vencida (troca obrigatória antes de entrar)
-        const verificacao = await acessoColaborador.verificarLogin(req.body.usuario, req.body.senha);
+        const verificacao = await acessoColaborador.verificarLogin(req.body.usuario, req.body.senha, req.body.origem);
         if (!verificacao.ok) {
             const corpo = { auth: false, mensagem: verificacao.mensagem, message: verificacao.mensagem };
             if (verificacao.troca_senha) Object.assign(corpo, { troca_obrigatoria: true, motivo: verificacao.motivo, regra_forte: verificacao.regra_forte, usuario: verificacao.apelido });

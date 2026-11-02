@@ -41,6 +41,14 @@ const TELAS = {
 		const f = require('./veiculo_filtros');
 		return { nome: 'Veículos', campos: f.campos(), permitido: f.permitido };
 	},
+	modelos_veiculos: () => {
+		const f = require('./modelo_veic_filtros');
+		return { nome: 'Modelos de veículos', campos: f.campos(), permitido: f.permitido };
+	},
+	marcas_veiculos: () => {
+		const f = require('./marca_veic_filtros');
+		return { nome: 'Marcas de veículos', campos: f.campos(), permitido: f.permitido };
+	},
 	tabelas_preco: () => {
 		const f = require('../compra/tabela_preco_filtros');
 		return { nome: 'Tabelas de preços', campos: f.campos(), permitido: f.permitido };

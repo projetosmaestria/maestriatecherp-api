@@ -8,6 +8,11 @@ router.get('/', verificarjwt, (req, res) => {
     modelo_veic.index(req, res);
 });
 
+/* GET catálogo do filtro avançado (antes de /:id) */
+router.get('/filtros', verificarjwt, (req, res) => {
+    modelo_veic.filtros(req, res);
+});
+
 /* GET modelo_veic */
 router.get('/:id', verificarjwt, (req, res) => {
     modelo_veic.read(req, res);
