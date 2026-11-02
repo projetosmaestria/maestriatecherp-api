@@ -2,6 +2,7 @@ const b = require('./banco');
 const conta = require('./conta');
 const titulo = require('./titulo');
 const caixa = require('../caixa_balcao');
+const comissao = require('./comissao');
 
 /*
  * Serviço único de baixa de títulos (contas a receber e a pagar). Regra do api/CLAUDE.md ("Baixa de títulos"):
@@ -13,6 +14,8 @@ const caixa = require('../caixa_balcao');
  *   estornar()        desfaz a baixa: tira do caixa (e regrava os saldos da sessão, aberta ou fechada) e/ou da conta
  *   gerarPagamentoBaixado / excluirPagamentoGerado   título a pagar já baixado e conciliado (taxas da conciliadora)
  *   baixarPelaConta / desfazerBaixaDaConta           baixa ligada a um lançamento de conta existente (extrato OFX)
+ * Na baixa e no estorno de títulos a receber, a comissão é liberada/bloqueada como no desktop (comissao.js, parâmetros
+ * TIPO_PGTO_COMIS e LIBER_COMIS); a baixa de vários títulos segue o parâmetro PERMITIR_BAIXA_MULTIPLA.
  * Primitivas para quem precisa compor (sempre na transação de quem chama): banco, conta, titulo.
  *
  * Fonte no desktop: BAIXAR_RECEBER.pas / BAIXAR_PAGAR.pas (btnBaixarClick), FuncoesFinanceiro.pas (BaixarPagamento,
@@ -69,12 +72,31 @@ function conferirTitulos(pedido, lidos) {
 		const ident = `O ${nome} ${t.codigo}${t.documento ? ` (doc. ${t.documento})` : ''}`;
 		if (t.baixado) erros.push(`${ident} já está baixado${t.data_pagamento ? ` em ${b.dataBr(t.data_pagamento)}` : ''}.`);
 		if (Number(t.agrup_destino) > 0) erros.push(`${ident} foi agrupado ou desmembrado e não é baixado diretamente.`);
+		// O desktop baixa junto os títulos de origem do agrupamento (proporcionalmente); a baixa do SAX Web ainda não faz isso
+		if (pedido.tipo === 'R' && Number(t.agrup_origem) > 0) erros.push(`${ident} foi gerado por agrupamento/desmembramento: a baixa dele ainda é feita no SAX desktop.`);
 		const devido = totalDevido(t, x);
 		if (!(devido > 0)) erros.push(`${ident} não tem valor a baixar.`);
 		const pago = x.valor_pago !== undefined && x.valor_pago !== null && x.valor_pago !== '' ? b.r2(x.valor_pago) : devido;
 		if (Math.abs(pago - devido) > 0.004) erros.push(`${ident}: o valor pago (R$ ${b.moeda(pago)}) é diferente do total (R$ ${b.moeda(devido)}); baixa parcial ainda é feita no SAX desktop.`);
 	}
 	if (erros.length) throw new b.ErroBaixa(409, erros.join(' '), { erros });
+}
+
+/**
+ * Parâmetro do sistema PERMITIR_BAIXA_MULTIPLA (desktop: consulta de recebimentos e de pagamentos): N = um título por vez;
+ * SIM_MESMO_PLANO_FINANCEIRO = vários, desde que do mesmo plano financeiro (só nos recebimentos, como o desktop); S = livre.
+ */
+async function conferirBaixaMultipla(pedido, lidos, t) {
+	if (pedido.titulos.length < 2) return;
+	const [p] = await b.consultar(`SELECT PERMITIR_BAIXA_MULTIPLA AS v FROM ${b.PRI()}.parametros LIMIT 1`, {}, t);
+	const regra = String((p && p.v) || 'S').trim().toUpperCase();
+	if (regra === 'N') {
+		throw new b.ErroBaixa(422, 'A baixa de vários títulos de uma vez não é permitida (parâmetro do sistema "Permitir baixa de vários títulos de uma vez"). Baixe um título por vez.');
+	}
+	if (regra === 'SIM_MESMO_PLANO_FINANCEIRO' && pedido.tipo === 'R') {
+		const planos = new Set([...lidos.values()].map((x) => Number(x.plano) || 0));
+		if (planos.size > 1) throw new b.ErroBaixa(422, 'Só é permitido baixar juntos títulos do mesmo plano financeiro (parâmetro do sistema "Permitir baixa de vários títulos de uma vez").');
+	}
 }
 
 function historicoDaBaixa(pedido, t, valor) {
@@ -102,6 +124,7 @@ async function baixar(pedidoBruto, { usuario, transaction = null } = {}) {
 			if (lido) lidos.set(x.codigo, lido);
 		}
 		conferirTitulos(pedido, lidos);
+		await conferirBaixaMultipla(pedido, lidos, t);
 		if (pedido.tipo === 'R') {
 			// Título de venda no cartão (contas_cartoes) é baixado pela conciliação de cartões, não no caixa/conta
 			const cartao = await b.consultar(`SELECT DISTINCT CT_RECEB AS codigo FROM ${b.FIN()}.contas_cartoes WHERE CT_RECEB IN (:codigos)`, { codigos: [...lidos.keys()] }, t);
@@ -162,6 +185,7 @@ async function baixar(pedidoBruto, { usuario, transaction = null } = {}) {
 				feito.lancamento_conta = mv;
 				await titulo.gravarBaixa(t, pedido.tipo, tit.codigo, { data: pedido.data, valorPago: valor, ...ajustes });
 			}
+			if (pedido.tipo === 'R') feito.comissao = await comissao.liberarNaBaixa(t, tit);
 			feito.depois = { data_pagamento: pedido.data, valor_pago: valor, caixa: destino.tipo === 'caixa' ? destino.sessao : (Number(tit.cod_caixa) || '') };
 			feitos.push(feito);
 		}
@@ -183,6 +207,7 @@ async function estornar({ tipo, codigo }, { transaction = null } = {}) {
 		if (!tit) throw new b.ErroBaixa(404, `${NOME[tipo].titulo[0].toUpperCase()}${NOME[tipo].titulo.slice(1)} ${codigo} não encontrado.`);
 		const ident = `O ${NOME[tipo].titulo} ${tit.codigo}${tit.documento ? ` (doc. ${tit.documento})` : ''}`;
 		if (!tit.baixado) throw new b.ErroBaixa(409, `${ident} não está baixado.`);
+		if (tipo === 'R' && Number(tit.agrup_origem) > 0) throw new b.ErroBaixa(409, `${ident} foi gerado por agrupamento/desmembramento: o estorno da baixa dele ainda é feito no SAX desktop.`);
 
 		const [outros] = await b.consultar(`
 			SELECT (SELECT COUNT(*) FROM ${b.FIN()}.contas_cheques WHERE CT_PAGAR_RECEB = :c AND PAGAR_RECEB = :tipo) AS cheques,
@@ -225,10 +250,11 @@ async function estornar({ tipo, codigo }, { transaction = null } = {}) {
 			}
 		}
 		await titulo.limparBaixa(t, tipo, tit.codigo);
+		const comissaoEstorno = tipo === 'R' ? await comissao.bloquearNoEstorno(t, tit) : null;
 		const saldos = {};
 		for (const s of sessoes) saldos[s] = await caixa.gravarSaldos(t, s);
 		return {
-			codigo: tit.codigo, documento: tit.documento, sessoes, lancamentos_excluidos: desfeitos, saldos,
+			codigo: tit.codigo, documento: tit.documento, sessoes, lancamentos_excluidos: desfeitos, saldos, comissao: comissaoEstorno,
 			antes: { data_pagamento: tit.data_pagamento, valor_pago: b.r2(tit.valor_pago), caixa: Number(tit.cod_caixa) || '' },
 			depois: { data_pagamento: '', valor_pago: '', caixa: '' },
 		};
@@ -294,6 +320,6 @@ async function desfazerBaixaDaConta(t, { tipo, codigo, vinculo, lancamento, limp
 
 module.exports = {
 	banco: b, conta, titulo, caixa, ErroBaixa: b.ErroBaixa,
-	totalDevido, normalizarPedido, conferirTitulos, baixar, estornar,
+	totalDevido, normalizarPedido, conferirTitulos, conferirBaixaMultipla, baixar, estornar, comissao,
 	gerarPagamentoBaixado, excluirPagamentoGerado, baixarPelaConta, desfazerBaixaDaConta,
 };

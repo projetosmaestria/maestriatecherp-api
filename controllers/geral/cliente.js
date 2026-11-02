@@ -384,7 +384,7 @@ module.exports.resumo = async function (req, res) {
 		if (!acesso.permitido) {
 			financeiro = { bloqueado: true, mensagem: avisoPermissao('consultar o contas a receber', PERMISSAO_FINANCEIRO) }
 		} else {
-			const proprio = acesso.restritoAoProprio ? ' AND cr.VENDEDOR = :usuario' : ''
+			const proprio = require('../financeiro/contas_receber').condicaoAcesso(acesso, 'cr')
 			const [f] = await publico.query(`
 				SELECT COALESCE(SUM(cr.VALOR), 0) a_receber, COUNT(*) titulos,
 				       COALESCE(SUM(IF(cr.VENCIMENTO < CURDATE(), cr.VALOR, 0)), 0) vencido, SUM(cr.VENCIMENTO < CURDATE()) titulos_vencidos,

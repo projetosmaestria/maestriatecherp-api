@@ -1,5 +1,5 @@
 const { comum } = require('../vendas/painel_vendas');
-const { acessoRecebimentos } = require('./contas_receber');
+const { acessoRecebimentos, condicaoAcesso } = require('./contas_receber');
 
 const { filiaisDoUsuario, consultar, dataValida, iso, n, r2, P } = comum;
 const helper = require('../../utils/helper.util');
@@ -67,8 +67,9 @@ module.exports.painel = async function (req, res) {
 
         const cond = ['IFNULL(cr.AGRUP_DESTINO, 0) = 0'];
         if (filiais) cond.push('cr.FILIAL IN (:filiais)');
-        if (restrito) cond.push('cr.VENDEDOR = :usuario');
-        if (ocultarBaixados) cond.push(PENDENTE);
+        // Visibilidade do contas a receber: vendedor/departamento (102.14/102.39), origem (141.07/154.01) e baixados (142.04)
+        const regra = tudo ? '' : condicaoAcesso(acesso, 'cr').replace(/^ AND /, '');
+        if (regra) cond.push(regra);
         const base = cond.join(' AND ');
         const r = { filiais: filiais || [], usuario: n(req.userId), hoje };
         const doPeriodo = `${base} AND cr.VENCIMENTO BETWEEN :ini AND :fim`;

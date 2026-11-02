@@ -154,7 +154,7 @@ const ContasReceber = database.define("ct_receb", {
     field: "AGRUP_ORIGEM",
   },
   num_bloqueto: {
-    type: Sequelize.INTEGER,
+    type: Sequelize.STRING,
     allowNull: true,
     field: "NUM_BLOQUETO",
   },

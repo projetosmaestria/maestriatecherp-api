@@ -386,7 +386,7 @@ module.exports.resumo = async function (req, res) {
 		const acesso = await require('../financeiro/contas_receber').acessoRecebimentos(req);
 		if (!acesso.permitido) receber = { bloqueado: true, mensagem: avisoOutra('consultar o contas a receber', 'Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral &gt; Marcar Consultar (102.01)') };
 		else {
-			const proprio = acesso.restritoAoProprio ? ' AND cr.VENDEDOR = :usuario' : '';
+			const proprio = require('../financeiro/contas_receber').condicaoAcesso(acesso, 'cr');
 			const [r] = await consultar(`SELECT COUNT(*) titulos, COALESCE(SUM(cr.VALOR), 0) total, COALESCE(SUM(IF(cr.VENCIMENTO < CURDATE(), cr.VALOR, 0)), 0) vencido
 				FROM ${fin}.ct_receb cr WHERE cr.FILIAL = :codigo AND (cr.DATA_PGTO IS NULL OR cr.DATA_PGTO <= '1900-01-01') AND IFNULL(cr.AGRUP_DESTINO, 0) = 0${proprio}`,
 			{ codigo, usuario: Number(req.userId) || 0 }).catch(() => [{}]);

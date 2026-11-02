@@ -24,7 +24,7 @@ async function ler(t, tipo, codigo, { travar = false } = {}) {
 		       CENTRO_CUSTO AS plano, DEPART AS centro, IFNULL(COD_CAIXA, 0) AS cod_caixa,
 		       IFNULL(AGRUP_DESTINO, 0) AS agrup_destino, ${tipo === 'R' ? 'TIPO_RECEBIMENTO' : 'TIPO_PAGAMENTO'} AS tipo_recebimento,
 		       ${tipo === 'P' ? "IFNULL(LIBERADO_PAGAMENTO, 'S')" : "'S'"} AS liberado, ${tipo === 'R' ? 'VENDEDOR' : '0'} AS vendedor,
-		       ID_PROJETO AS projeto, ID_ATIVIDADE AS atividade
+		       ID_PROJETO AS projeto, ID_ATIVIDADE AS atividade, IFNULL(CHAVE_MVTO, 0) AS chave_mvto, IFNULL(AGRUP_ORIGEM, 0) AS agrup_origem
 		  FROM ${tabela(tipo)} WHERE CODIGO = :codigo ${travar ? 'FOR UPDATE' : ''}`, { codigo: Number(codigo) || 0 }, t);
 	if (!linha) return null;
 	return { ...linha, tipo, data_pagamento: b.dataValida(linha.data_pagamento), baixado: baixado(linha) };

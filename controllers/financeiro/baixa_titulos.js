@@ -3,14 +3,14 @@ const filiais = require('../../utils/filiais_usuario');
 const auditoria = require('../../utils/auditoria');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const baixa = require('../../services/financeiro/baixa');
-const { acessoRecebimentos } = require('./contas_receber');
+const { acessoRecebimentos, tituloLiberado } = require('./contas_receber');
 
 /*
  * Baixa de títulos pelo SAX Web (ponto único: services/financeiro/baixa/). Com o caixa do usuário aberto, a baixa
  * entra no caixa (Movimento de caixa); sem caixa aberto, na conta informada.
  *
- * Permissões: a receber 102.08 Baixar / 102.09 Estornar (e a visibilidade de Recebimentos: 102.14 para títulos de
- * outros vendedores); a pagar 115.07 Baixar / 115.08 Estornar, 115.15 para baixar título não aprovado, e a lista de
+ * Permissões: a receber 102.08 Baixar / 102.09 Estornar (e a visibilidade do contas a receber: vendedor/departamento,
+ * origem e 142.04); a pagar 115.07 Baixar / 115.08 Estornar, 115.15 para baixar título não aprovado, e a lista de
  * fornecedores do colaborador. Empresa do título: só as liberadas ao usuário (404 nas demais).
  */
 
@@ -45,7 +45,8 @@ const tipoDe = (v) => {
 /** Confere se o usuário pode mexer no título (empresa, vendedor, fornecedor). Devolve a mensagem do bloqueio ou ''. */
 async function bloqueioDoTitulo(req, tipo, t, acesso) {
 	if (!(await filiais.liberada(req, t.filial))) return { status: 404, message: `${NOMES[tipo].titulo[0].toUpperCase()}${NOMES[tipo].titulo.slice(1)} ${t.codigo} não encontrado.` };
-	if (tipo === 'R' && acesso.restritoAoProprio && String(t.vendedor) !== String(req.userId)) return { status: 403, message: `O título a receber ${t.codigo} é de outro vendedor.` };
+	// Visibilidade do contas a receber (vendedor/departamento 102.14/102.39, origem 141.07/154.01 e 142.04): fora dela, como se não existisse
+	if (tipo === 'R' && !tituloLiberado(acesso, t)) return { status: 404, message: `Título a receber ${t.codigo} não encontrado.` };
 	if (tipo === 'P' && !(await fornecedorColaborador.liberado(req, t.pessoa))) return { status: 403, message: fornecedorColaborador.MENSAGEM };
 	return null;
 }

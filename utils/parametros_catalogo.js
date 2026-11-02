@@ -60,8 +60,8 @@ const PRODUTOS_EMPRESA = {
 const SO_BAIXA_DESKTOP = ' (Só no SAX desktop: a baixa de títulos ainda é feita no desktop.)';
 const PAGAR_SISTEMA = {
 	EXIBIR_NOME_CLI_FOR: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia' }, rotulo: 'Nome do fornecedor em destaque', ajuda: 'Qual nome do fornecedor aparece em destaque na listagem de contas a pagar (o outro aparece abaixo).' },
-	ALTERAR_FILIAL_PAG_REC_FAT: { ...SN, rotulo: 'Alterar a empresa de títulos de faturamento', ajuda: 'Com "Sim", a empresa de um título gerado por uma nota (faturamento) pode ser trocada ao editar o título. Com "Não", só os títulos lançados à mão podem mudar de empresa.' },
-	PERMITIR_BAIXA_MULTIPLA: { tipo: 'lista', opcoes: { S: 'Sim', N: 'Não', SIM_MESMO_PLANO_FINANCEIRO: 'Sim, do mesmo plano financeiro' }, rotulo: 'Permitir baixa de vários títulos de uma vez', ajuda: `Permite marcar vários títulos e baixá-los juntos.${SO_BAIXA_DESKTOP}` },
+	ALTERAR_FILIAL_PAG_REC_FAT: { ...SN, rotulo: 'Alterar a empresa de títulos de faturamento', ajuda: 'Com "Sim", a empresa de um título (a receber ou a pagar) gerado por uma nota (faturamento) pode ser trocada ao editar o título. Com "Não", só os títulos lançados à mão podem mudar de empresa. Vale no Contas a receber e em Pagamentos.' },
+	PERMITIR_BAIXA_MULTIPLA: { tipo: 'lista', opcoes: { S: 'Sim', N: 'Não', SIM_MESMO_PLANO_FINANCEIRO: 'Sim, do mesmo plano financeiro' }, rotulo: 'Permitir baixa de vários títulos de uma vez', ajuda: 'Permite marcar vários títulos (a receber ou a pagar) e baixá-los juntos. Com "Não", um título por vez; "Sim, do mesmo plano financeiro" só junta títulos a receber do mesmo plano financeiro. Vale no SAX desktop e na baixa do SAX Web (Contas a receber e Pagamentos).' },
 	ATIVAR_TETO_GASTOS: { ...SN, rotulo: 'Ativar teto de gastos', ajuda: 'Com "Sim", o lançamento que passa do teto de gastos definido para o plano financeiro, centro de custo e projeto na competência exige a permissão "Lançar acima do teto" (115.22). No SAX Web esta conferência ainda não é feita; vale no SAX desktop.' },
 };
 const PAGAR_EMPRESA = {
@@ -134,7 +134,7 @@ const VENDAS_SISTEMA = {
 };
 const VENDAS_EMPRESA = {
 	DIAS_VALIDADE_ORCAMENTO: { tipo: 'numero', min: 0, max: 365, rotulo: 'Validade do orçamento (dias)', ajuda: 'A validade do orçamento novo é a data de cadastro mais estes dias. Zero = sem validade.' },
-	CENTRO_CUSTO_OBRIGATORIO: { ...SN, rotulo: 'Centro de custo obrigatório', ajuda: 'O orçamento (não a OS) e o título a pagar só são gravados com o centro de custo informado, nesta empresa.' },
+	CENTRO_CUSTO_OBRIGATORIO: { ...SN, rotulo: 'Centro de custo obrigatório', ajuda: 'O orçamento (não a OS) e os títulos a pagar e a receber só são gravados com o centro de custo informado, nesta empresa.' },
 	PROJETO_OBRIGATORIO: { ...SN, rotulo: 'Projeto obrigatório no orçamento', ajuda: `O orçamento só é gravado com um projeto.${SO_DESKTOP_VENDAS}` },
 	ATIVIDADE_OBRIGATORIA: { ...SN, rotulo: 'Atividade obrigatória no orçamento', ajuda: `O orçamento só é gravado com uma atividade do projeto.${SO_DESKTOP_VENDAS}` },
 	CLIENTE_PADRAO: { tipo: 'numero', min: 0, max: 99999999, rotulo: 'Cliente padrão (código)', ajuda: 'Cliente que já vem no orçamento novo. Zero = nenhum.' },
@@ -211,6 +211,27 @@ const PRECOS_EMPRESA = {
 	TIPO_DESC_TRIBUT: { tipo: 'lista', opcoes: { I: 'Desconto antes dos impostos (sobre o valor líquido)', E: 'Desconto depois dos impostos (sobre o valor cheio)' }, rotulo: 'Desconto e o IPI no custo da compra', ajuda: 'Como o desconto do item entra no cálculo do IPI no custo da compra (nota de entrada e Desbloqueio de produtos): sobre o valor já com desconto ou sobre o valor cheio.' },
 };
 
+const SO_BAIXA_RECEBER_DESKTOP = ' (Só no SAX desktop: a baixa do SAX Web é sempre total, em dinheiro ou Pix, e ainda não usa este parâmetro.)';
+const RECEBER_SISTEMA = {
+	TIPO_PGTO_COMIS: { tipo: 'lista', opcoes: { F: 'Por faturamento (todas as parcelas)', P: 'Por parcela do faturamento' }, rotulo: 'Comissão paga por', ajuda: 'Se a comissão do vendedor é liberada por parcela recebida ou só quando a nota inteira é recebida. Vale na baixa e no estorno de recebimentos do SAX desktop e do SAX Web.' },
+	LIBER_COMIS: { tipo: 'lista', opcoes: { AF: 'Automática, ao faturar', AP: 'Automática, ao receber', AC: 'Automática, ao compensar (cheque compensado)', ACC: 'Automática, pela conciliação do cartão', M: 'Manual' }, rotulo: 'Liberação da comissão', ajuda: 'Quando a comissão fica liberada para pagamento. "Ao receber" e "ao compensar" liberam na baixa do título e bloqueiam de novo no estorno (no SAX Web a baixa é em dinheiro ou Pix, que já vale como compensada); "pela conciliação do cartão" libera na conciliação de cartões; "ao faturar" e "manual" não mudam nada na baixa.' },
+	AVISAR_ULT_REC: { ...SN, rotulo: 'Avisar o último recebimento em aberto do cliente', ajuda: `Na baixa, avisa quando o título é o último em aberto do cliente.${SO_BAIXA_RECEBER_DESKTOP}` },
+	DESTACAR_TITULO_VENCIMENTO: { ...SN, rotulo: 'Destacar títulos vencidos na consulta', ajuda: 'Pinta de vermelho os títulos vencidos e de amarelo os que vencem hoje na consulta de recebimentos do SAX desktop. No SAX Web a situação (vencido, vence hoje, a vencer) aparece sempre na coluna de vencimento.' },
+	DESC_MAX_RECEB: { tipo: 'numero', min: 0, max: 100, rotulo: 'Desconto máximo na baixa (%)', ajuda: `Maior desconto, em % do valor do título, que pode ser dado na baixa sem a permissão "Descontos acima do máx. (Baixa)" (102.17). Zero bloqueia o desconto na baixa.${SO_BAIXA_RECEBER_DESKTOP}` },
+	DESCONTO_TOTAL_BAIXA: { ...SN, rotulo: 'Permitir desconto total na baixa', ajuda: `Mostra na baixa de vários títulos um campo de desconto sobre o total, rateado entre eles.${SO_BAIXA_RECEBER_DESKTOP}` },
+	ATUAL_DATA_RECEB: { ...SN, rotulo: 'Vencimento do saldo da baixa parcial = data da baixa', ajuda: `Na baixa parcial, o título com o saldo fica com o vencimento na data da baixa ("Sim") ou mantém o vencimento original ("Não").${SO_BAIXA_RECEBER_DESKTOP}` },
+	CAMPO_CREDITO_BAIXA_RECEBER: { tipo: 'lista', opcoes: { C: 'Crédito do cliente', T: 'Troco' }, rotulo: 'Valor recebido a mais vira', ajuda: `Com o caixa aberto, quando o valor informado na baixa passa do valor a receber, a diferença vira crédito do cliente ou troco.${SO_BAIXA_RECEBER_DESKTOP}` },
+	CREDITO_OUTRO_CLIENTE_FORNECEDO: { ...SN, rotulo: 'Usar crédito de outro cliente/fornecedor na baixa', ajuda: `Permite baixar o título usando o crédito de outro cliente ou fornecedor.${SO_BAIXA_RECEBER_DESKTOP}` },
+	UTILIZA_MULTIPLAS_MOEDAS: { ...SN, rotulo: 'Usar várias moedas nos títulos', ajuda: 'Mostra no cadastro do título a moeda, o índice e o valor convertido. (Só no SAX desktop: o SAX Web lança os títulos em reais.)' },
+};
+const RECEBER_EMPRESA = {
+	CODIGO_RECIBO_RECEBIMENTO: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Modelo do recibo de recebimento (código do relatório)', ajuda: 'Relatório personalizado usado no recibo do recebimento do SAX desktop nesta empresa. Zero usa o recibo padrão. O SAX Web emite o recibo em PDF no modelo próprio, com os dados da empresa e do cliente.' },
+	RECIBO_BAIXA: { ...SN, rotulo: 'Emitir recibo ao baixar', ajuda: `Ao concluir a baixa, já abre o recibo do recebimento.${SO_BAIXA_RECEBER_DESKTOP} No SAX Web o recibo sai pelo menu "Mais ações" do título.` },
+	ENVIAR_RECIBO_EMAIL: { ...SN, rotulo: 'Enviar o recibo por e-mail ao baixar', ajuda: `Envia o recibo da baixa para o e-mail do cliente.${SO_BAIXA_RECEBER_DESKTOP}` },
+	FATURAR_AO_RECEBER_PARCELA: { ...SN, rotulo: 'Faturar ao receber a parcela', ajuda: 'Libera no menu do título a ação "Gerar faturamento", que fatura o pedido quando a parcela é recebida. (Só no SAX desktop.)' },
+	TIPO_EQUIFAX: { tipo: 'lista', opcoes: { 0: 'Automático', 1: 'Dado positivo', 2: 'Débito pendente' }, rotulo: 'Tipo Equifax dos títulos novos', ajuda: 'Como os títulos novos desta empresa são informados ao Equifax. (Só no SAX desktop.)' },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -218,6 +239,7 @@ const ASSUNTOS = {
 	produtos: { rotulo: 'Produtos', icone: 'fa-box', sistema: PRODUTOS_SISTEMA, empresa: PRODUTOS_EMPRESA },
 	precos: { rotulo: 'Preços e margens', icone: 'fa-percentage', sistema: PRECOS_SISTEMA, empresa: PRECOS_EMPRESA },
 	contas_pagar: { rotulo: 'Contas a pagar', icone: 'fa-file-invoice-dollar', sistema: PAGAR_SISTEMA, empresa: PAGAR_EMPRESA },
+	contas_receber: { rotulo: 'Contas a receber', icone: 'fa-hand-holding-usd', sistema: RECEBER_SISTEMA, empresa: RECEBER_EMPRESA },
 	vendas: { rotulo: 'Vendas (orçamentos, OS e pedidos)', icone: 'fa-file-signature', sistema: VENDAS_SISTEMA, empresa: VENDAS_EMPRESA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
 	vendas_compras: { rotulo: 'Orçamentos de venda e de compra', icone: 'fa-file-alt', sistema: VENDAS_COMPRAS_SISTEMA, empresa: VENDAS_COMPRAS_EMPRESA },
