@@ -73,6 +73,10 @@ const TELAS = {
 		const f = require('../financeiro/tipo_recebimento_filtros');
 		return { nome: 'Tipos de pagamento/recebimento', campos: f.campos(), permitido: f.permitido };
 	},
+	caixa_balcao: () => {
+		const f = require('../financeiro/caixa_balcao_filtros');
+		return { nome: 'Resumo de caixa/balcão', campos: f.campos(), permitido: f.permitido };
+	},
 	produtos: () => {
 		const f = require('../compra/produto_filtros');
 		return { nome: 'Produtos', campos: f.camposCompletos, permitido: f.permissaoDosCampos };

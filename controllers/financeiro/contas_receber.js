@@ -44,6 +44,9 @@ function isTituloBaixado(dataPagamento) {
 //    sem as próximas permissões (102.14), ficam restritos aos títulos em que são o vendedor;
 // 3) com a permissão 102.14, acessam os títulos de todos os vendedores;
 // 4) com a permissão 142.04, títulos já baixados nunca são retornados.
+// Campos da baixa: só o serviço único de baixa grava (services/financeiro/baixa/); o cadastro os ignora
+const CAMPOS_BAIXA = ["valor_pago", "data_pagamento", "VALOR_PAGO", "DATA_PGTO", "cod_caixa", "COD_CAIXA"];
+
 async function acessoRecebimentos(req) {
     if (req.supervisor === "S") {
         return { permitido: true, restritoAoProprio: false, ocultarBaixados: false };
@@ -505,19 +508,9 @@ module.exports.create = async function (req, res) {
     let data_cadastro = new Date();
     req.body.data_cadastro = data_cadastro.toISOString().split("T")[0];
     
-    // Remover data_pagamento se for null, vazio ou '0000-00-00'
-    if (req.body.data_pagamento === null || 
-        req.body.data_pagamento === '' || 
-        req.body.data_pagamento === '0000-00-00' ||
-        req.body.data_pagamento === undefined) {
-      delete req.body.data_pagamento;
-    }
-    
-    // Também remover valor_pago se for 0 e você quer usar o default
-    if (req.body.valor_pago === 0 || req.body.valor_pago === null) {
-      delete req.body.valor_pago;
-    }
-    
+    // Título nasce em aberto: a baixa só pelo serviço único de baixa (rota /baixa_titulos)
+    CAMPOS_BAIXA.forEach((c) => delete req.body[c]);
+
     const contas_receber = await ContasReceber.create(req.body);
     res.json(contas_receber);
   } catch (error) {
@@ -549,21 +542,12 @@ module.exports.update = async function (req, res) {
     return res.status(403).json({ message: "Acesso negado a este registro." });
   }
 
-  // CORREÇÃO: Se valor_pago for 0, também podemos deixar null ou remover
-  if (req.body.valor_pago === 0 || req.body.valor_pago === null) {
-    req.body.valor_pago = 0;
-  }
+  // A baixa (valor pago, data de pagamento, caixa) só pelo serviço único de baixa (rota /baixa_titulos): o cadastro ignora esses campos
+  CAMPOS_BAIXA.forEach((c) => delete req.body[c]);
 
   if (req.supervisor !== "S") {
-    const isBaixa = (req.body.data_pagamento && req.body.data_pagamento !== '' && req.body.data_pagamento !== '0000-00-00') || (req.body.valor_pago && req.body.valor_pago > 0);
-    
-    if (isBaixa) {
-      const temPermissaoBaixa = await helper.verificarPermissao('102.08', req.userId);
-      if (!temPermissaoBaixa) return res.status(403).json({ message: "Você não tem permissão para baixar.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral &gt; Marcar Editar/Baixar</small>" });
-    } else {
-      const temPermissaoEditar = await helper.verificarPermissao('102.03', req.userId);
-      if (!temPermissaoEditar) return res.status(403).json({ message: "Você não tem permissão para editar.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral &gt; Marcar Alterar</small>" });
-    }
+    const temPermissaoEditar = await helper.verificarPermissao('102.03', req.userId);
+    if (!temPermissaoEditar) return res.status(403).json({ message: "Você não tem permissão para editar.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral &gt; Marcar Alterar</small>" });
   }
 
   await foundItem

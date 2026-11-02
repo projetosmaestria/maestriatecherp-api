@@ -272,6 +272,7 @@ async function gerarContaPagarApontamento({ idApontamento, contexto, fornecedorI
     const competencia = `${String(hoje.getMonth() + 1).padStart(2, '0')}/${hoje.getFullYear()}`;
     const tipoPagamento = await buscarRecPadraoFilial(contexto.FILIAL);
 
+    // Título do apontamento nasce em aberto (VALOR_PAGO 0, DATA_PGTO zerada) — baixas-somente-leitura
     await dbFinanceiro.query(
         `INSERT INTO ct_pagar (
             FILIAL, DOCUMENTO, FORNECEDOR, VALOR, VENCIMENTO,

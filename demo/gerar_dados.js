@@ -43,6 +43,7 @@ const ETAPAS = [
   ['Tabelas de preços: base com reajuste, inativas, níveis, preços, promoções, colaboradora liberada e pedidos', require('./dados/tabelas_precos')],
   ['Desbloqueio de produtos: transações que bloqueiam, notas de entrada pela API, margens, indexado, caixa e composto', require('./dados/precos_desbloqueio')],
   ['Reajuste de preços: caixa com código de unidade, margem em outra tabela, promoções marcadas e nível', require('./dados/precos_reajuste')],
+  ['Caixa/balcão: contas dos colaboradores, sessões abertas, fechadas e encerradas pela API (baixas no caixa, transferências, estornos)', require('./dados/caixa_balcao')],
 ];
 
 (async () => {

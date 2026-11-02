@@ -140,6 +140,35 @@ UPDATE, DELETE e gravações por model nessas tabelas/colunas fora de `services/
 cite o nome da tabela (ex.: lista de usos antes de excluir) leva o comentário `precos-somente-leitura` na linha. Testes do cálculo:
 `npx jest test/precos`; conferência em massa contra uma base (só leitura): `node scripts/conferir_precos.js <prefixo>`.
 
+## Baixa de títulos e caixa: gravação só pelo serviço único (obrigatório)
+
+É **expressamente proibido** criar outro método, consulta ou rota que grave a baixa de um título ou o movimento do caixa:
+`${DB_PREFIX}_financeiro.ct_receb` / `ct_pagar` (colunas `VALOR_PAGO`, `DATA_PGTO`, `COD_CAIXA`), `contas_mvtos`, `caixas_mvtos`,
+`mv_caixa` e `mov_caixa`. **Toda baixa e todo estorno de baixa passam por `services/financeiro/baixa/`**, e toda gravação do
+caixa/balcão (abrir, fechar, reabrir, lançamentos, transferências, encerramento, exclusão) por `services/financeiro/caixa_balcao.js`.
+O serviço de baixa lança no **caixa aberto do usuário** quando existe (sessão `mov_caixa` com `STATUS = 'A'` e `COD_VEND` = usuário:
+`mv_caixa` + `caixas_mvtos` + `COD_CAIXA` no título, saldos da sessão regravados) e, sem caixa aberto, na conta informada (`mv_conta`
+com o saldo da conta + `contas_mvtos`), sempre com o `COD_BAIXA` reservado pela trava nomeada. Os saldos do caixa são **sempre
+calculados na hora** (regras do desktop em `caixa_balcao.saldosDosComponentes`/`sqlCreditos`); os `SALDO_*` de `mov_caixa` são
+regravados para o desktop ao fechar, ao encerrar e sempre que um lançamento da sessão muda. Cada função recebe a transação de quem
+chama. Se uma tela nova precisar de algo que o serviço não faz (ex.: baixa parcial, cheque, cartão, crédito), amplie o serviço.
+As rotas genéricas de cadastro (`PUT/POST /contas_receber` e `/contas_pagar`) ignoram `valor_pago`, `data_pagamento` e `cod_caixa`.
+O gerador do ambiente demo (`demo/`) grava dados fictícios direto no banco e fica fora da regra.
+
+| Função | Quem usa |
+|---|---|
+| `baixa.baixar(pedido, { usuario })` / `baixa.estornar({ tipo, codigo })` | `POST /baixa_titulos` e `/baixa_titulos/estorno` (`controllers/financeiro/baixa_titulos.js`) |
+| `baixa.gerarPagamentoBaixado` / `excluirPagamentoGerado`, `baixa.conta.lancar` / `excluir`, `baixa.banco.comTravaCodBaixa` | Conciliadora de cartões (`services/financeiro/conciliadora/baixa.js`) |
+| `baixa.baixarPelaConta`, `baixa.titulo.gravarBaixa` / `limparBaixa` / `desvincularConta`, `baixa.conta.excluir` (`saldo: false`) | Conciliação do extrato OFX/Open Finance (`services/financeiro/conciliacao_ofx_service.js`) |
+| `caixa_balcao.*` (saldos, abrir, fechar, reabrir, transferências, encerrar, estornarEncerramento, excluir) | Resumo e Movimento de caixa/balcão (`controllers/financeiro/caixa_balcao.js`, rota `/caixa_balcao`) |
+
+**Trava contra regressão:** `node scripts/verificar_baixas.js` (e o teste `test/financeiro/baixa_trava.test.js`, no `npm test`)
+procura UPDATE de `VALOR_PAGO`/`DATA_PGTO`/`COD_CAIXA` em títulos, INSERT de título já baixado, gravações em `contas_mvtos`,
+`caixas_mvtos`, `mv_caixa` e `mov_caixa` e gravações por model com esses campos fora dos dois serviços, e falha se encontrar; uma
+leitura legítima (ou um título que nasce em aberto com `VALOR_PAGO` 0) leva o comentário `baixas-somente-leitura` na linha ou em
+uma das duas linhas acima. Testes: `npx jest test/financeiro`; conferência dos saldos contra uma base (só leitura): compare
+`caixa_balcao.saldos` com os `SALDO_*` gravados pelo desktop nas sessões fechadas.
+
 ## Log de auditoria (obrigatório em toda tela nova ou refeita)
 
 Toda inclusão, alteração e exclusão feita pelo usuário nos cadastros deve ser registrada com `utils/auditoria.js`:

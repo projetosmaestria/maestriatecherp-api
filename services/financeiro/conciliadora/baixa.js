@@ -1,7 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const db_financeiro = require('../../../databases/sq_financeiro');
-const db_principal = require('../../../databases/sq_principal');
 const bancoEmpresa = require('../../../utils/banco_empresa');
+const baixa = require('../baixa');
 
 /*
  * Conciliadora — baixa (conciliação) e estorno dos pagamentos de cartão (fase 4).
@@ -33,29 +33,19 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
 const P = () => bancoEmpresa.prefixo();
 const FIN = () => `${P()}_financeiro`;
 const PRI = () => `${P()}_principal`;
-const TRAVA_COD_BAIXA = () => `${P()}_saxweb_cod_baixa`;
 
 const HISTORICO = 'CONCILIAÇÃO EFETUADA ATRAVÉS DA XKEY CONCILIAÇÃO';
 
 const consultar = (sql, replacements, transaction) => db_financeiro.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 const executar = (sql, replacements, transaction) => db_financeiro.query(sql, { replacements, transaction });
-const r2 = (v) => Math.round(Number(v || 0) * 100) / 100;
 const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dataBr = (iso) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
 const p2 = (n) => String(n).padStart(2, '0');
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
 const agora = () => { const d = new Date(); return `${hoje()} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
-const competencia = () => { const d = new Date(); return `${p2(d.getMonth() + 1)}/${d.getFullYear()}`; };
-/** Texto só com caracteres ASCII (o HISTORICO de ct_pagar é BLOB lido em latin1 pelo desktop). */
-const ascii = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7E]/g, '');
 
-class ErroBaixa extends Error {
-    constructor(status, mensagem, detalhes) {
-        super(mensagem);
-        this.status = status;
-        this.detalhes = detalhes;
-    }
-}
+// Mesmo erro do serviço único de baixa (a trava do COD_BAIXA também o lança)
+const ErroBaixa = baixa.ErroBaixa;
 
 /** Parâmetros da comissão (parametros do desktop): libera/bloqueia pelo cartão só com P + ACC. */
 async function comissaoPeloCartao(transaction) {
@@ -63,55 +53,12 @@ async function comissaoPeloCartao(transaction) {
     return !!p && String(p.tipo || '').trim() === 'P' && String(p.liberacao || '').trim() === 'ACC';
 }
 
-/** Próximo COD_BAIXA (getProximoCodigoBaixa do desktop): maior código das 5 tabelas de baixa + 1. */
-async function proximoCodigoBaixa(transaction) {
-    const [r] = await consultar(`
-        SELECT GREATEST(
-            IFNULL((SELECT MAX(COD_BAIXA) FROM ${FIN()}.caixas_mvtos), 0), IFNULL((SELECT MAX(COD_BAIXA) FROM ${FIN()}.contas_mvtos), 0),
-            IFNULL((SELECT MAX(COD_BAIXA) FROM ${FIN()}.caixas_cred), 0), IFNULL((SELECT MAX(COD_BAIXA) FROM ${FIN()}.contas_cheques), 0),
-            IFNULL((SELECT MAX(COD_BAIXA) FROM ${FIN()}.contas_cred), 0)) + 1 AS proximo
-    `, {}, transaction);
-    return Number(r.proximo) || 1;
-}
-
-/** Lanca_Conta do desktop; devolve o CODIGO do mv_conta. */
-async function lancarConta(t, { conta, tipo, valor, historico, plano, centro, conciliacao }) {
-    const [id] = await executar(`
-        INSERT INTO ${FIN()}.mv_conta (CONTA, DATA_MVTO, CREDITO_DEBITO, VALOR, HISTORICO, CENTRO_CUSTO, LIG_ID_CENTROCUSTO, CONCILIADO, DATA_CONCILIACAO)
-        VALUES (:conta, :hoje, :tipo, :valor, :historico, :plano, :centro, :conciliado, :conciliacao)
-    `, { conta, hoje: hoje(), tipo, valor: r2(valor), historico, plano: plano || 0, centro: centro || 0, conciliado: conciliacao ? 'S' : 'N', conciliacao: conciliacao || '0000-00-00' }, t);
-    return id;
-}
-
-/** Saldo_Conta do desktop (S = sistema, C = conciliado). */
-async function saldoConta(t, conta, tipo, saldo, valor) {
-    const coluna = saldo === 'S' ? 'SALDO_SISTEMA' : 'SALDO_CONCILIADO';
-    await executar(`UPDATE ${FIN()}.ct_mvto SET ${coluna} = ${coluna} ${tipo === 'C' ? '+' : '-'} :valor WHERE CODIGO = :conta`, { valor: r2(valor), conta }, t);
-}
-
-/** GerarPagamento(..., Baixar = True, Concilia = True) + BaixarPagamento do desktop; devolve o CODIGO do ct_pagar. */
-async function gerarPagamentoBaixado(t, logs, { data, centro, valor, plano, filial, fornecedor, conta, tipoPagamento, documento }) {
-    const [codigo] = await executar(`
-        INSERT INTO ${FIN()}.ct_pagar (FILIAL, DOCUMENTO, FORNECEDOR, VALOR, VENCIMENTO, HISTORICO, CENTRO_CUSTO, SERIE, DEPART, VALOR_PAGO,
-               DATA_PGTO, PARCIAL, PERC_MULTA, PERC_JUROS, DATA_LANCAMENTO, DESCONTO, JUROS, CHAVE_MVTO, PARCELA, ACEITE, TIPO_PAGAMENTO,
-               COMPETENCIA, IMPRESSO, AGRUP_ORIGEM, AGRUP_DESTINO)
-        VALUES (:filial, :documento, :fornecedor, :valor, :data, :historico, :plano, 0, :centro, 0, '0000-00-00', 'N', 0, 0, :data, 0, 0, 0, 0, ' ',
-               :tipoPagamento, :competencia, 'N', 0, 0)
-    `, { filial, documento, fornecedor, valor: r2(valor), data, historico: ascii(HISTORICO), plano: plano || 0, centro: centro || 0, tipoPagamento, competencia: competencia() }, t);
-    logs.push(['1', `PAGAMENTO - Cód.: ${codigo}; Documento: ${documento}; Fornecedor: ${fornecedor}; Valor: ${moeda(valor)}`]);
-
-    // BaixarPagamento
-    await executar(`UPDATE ${FIN()}.ct_pagar SET DATA_PGTO = :data, VALOR_PAGO = :valor, PROVISAO = 'N' WHERE CODIGO = :codigo`, { data, valor: r2(valor), codigo }, t);
-    const [tipo] = await consultar(`SELECT NOME AS nome FROM ${FIN()}.tip_rece WHERE CODIGO = :tipoPagamento`, { tipoPagamento }, t);
-    logs.push(['5', `BAIXA DE PAGAMENTO - Documento: ${documento}; Valor Pago: ${moeda(valor)}; Data do Pgto.: ${dataBr(hoje())}`]);
-    const historico = `Baixa do Pagamento - Documento: ${documento}; Valor: ${moeda(valor)}; Fornecedor: ${fornecedor} ${tipo ? String(tipo.nome || '').trim() : ''}`;
-    const lancamento = await lancarConta(t, { conta, tipo: 'D', valor, historico, plano, centro, conciliacao: data });
-    await saldoConta(t, conta, 'D', 'C', valor);
-    await saldoConta(t, conta, 'D', 'S', valor);
-    await executar(`INSERT INTO ${FIN()}.contas_mvtos (CT_PAGAR_RECEB, MVTO_CONTA, PAGAR_RECEB, COD_BAIXA) VALUES (:codigo, :lancamento, 'P', :codBaixa)`,
-        { codigo, lancamento, codBaixa: await proximoCodigoBaixa(t) }, t);
-    return codigo;
-}
+/*
+ * Gravações de baixa (lançamento de conta, saldos, título a pagar baixado e contas_mvtos) passam pelo serviço único
+ * de baixa (services/financeiro/baixa/): conta.lancar = Lanca_Conta + Saldo_Conta; gerarPagamentoBaixado =
+ * GerarPagamento + BaixarPagamento; excluirPagamentoGerado desfaz a taxa/antecipação.
+ */
+const gerarPagamentoBaixado = (t, logs, dados) => baixa.gerarPagamentoBaixado(t, logs, { ...dados, historico: HISTORICO });
 
 /** Contas da baixa (taxa e antecipação) de cada conta movimento. */
 async function contasDaBaixa(ids, t) {
@@ -126,18 +73,7 @@ async function contasDaBaixa(ids, t) {
     return Object.fromEntries(linhas.map((l) => [l.id, l]));
 }
 
-/** Trava nomeada do COD_BAIXA numa conexão própria (fica presa até o fim da gravação). */
-async function comTravaCodBaixa(trabalho) {
-    const trava = await db_principal.transaction();
-    try {
-        const [r] = await db_principal.query('SELECT GET_LOCK(:nome, 30) AS ok', { type: QueryTypes.SELECT, replacements: { nome: TRAVA_COD_BAIXA() }, transaction: trava });
-        if (Number(r.ok) !== 1) throw new ErroBaixa(409, 'Outra baixa está sendo gravada agora. Tente de novo em instantes.');
-        return await trabalho();
-    } finally {
-        await db_principal.query('SELECT RELEASE_LOCK(:nome)', { replacements: { nome: TRAVA_COD_BAIXA() }, transaction: trava }).catch(() => {});
-        await trava.commit().catch(() => {});
-    }
-}
+const comTravaCodBaixa = baixa.banco.comTravaCodBaixa;
 
 /**
  * Concilia os pagamentos (itens da prévia, já conferidos: localizados, em aberto e sem pendência).
@@ -176,9 +112,7 @@ async function conciliar({ empresa, inicio, fim, itens, conteudoJson }) {
                 const c = contas[l.conta_id];
                 const data = i.data_pagamento;
                 // 1-2. Valor bruto
-                const mvBruto = await lancarConta(t, { conta: l.conta_id, tipo: 'C', valor: i.valor_bruto, historico: HISTORICO, plano: l.plano_financeiro_id, centro: l.centro_custo_id, conciliacao: data });
-                await saldoConta(t, l.conta_id, 'C', 'S', i.valor_bruto);
-                await saldoConta(t, l.conta_id, 'C', 'C', i.valor_bruto);
+                const mvBruto = await baixa.conta.lancar(t, { conta: l.conta_id, tipo: 'C', valor: i.valor_bruto, historico: HISTORICO, plano: l.plano_financeiro_id, centro: l.centro_custo_id, data: hoje(), conciliacao: data });
                 // 3. Taxa
                 let pagarTaxa = 0;
                 if (i.valor_taxa > 0) {
@@ -244,19 +178,7 @@ async function itensDoLote(lote, t) {
 }
 
 /** Desfaz um ct_pagar gerado pela baixa: lançamento(s) de débito, saldos, contas_mvtos e o título. */
-async function desfazerPagamento(t, codigo) {
-    const vinculos = await consultar(`SELECT CODIGO AS id, MVTO_CONTA AS mv FROM ${FIN()}.contas_mvtos WHERE PAGAR_RECEB = 'P' AND CT_PAGAR_RECEB = :codigo`, { codigo }, t);
-    for (const v of vinculos) {
-        const [mv] = await consultar(`SELECT CODIGO AS id, CONTA AS conta, VALOR AS valor, CONCILIADO AS conciliado FROM ${FIN()}.mv_conta WHERE CODIGO = :id`, { id: v.mv }, t);
-        if (mv) {
-            await saldoConta(t, mv.conta, 'C', 'S', mv.valor);
-            if (mv.conciliado === 'S') await saldoConta(t, mv.conta, 'C', 'C', mv.valor);
-            await executar(`DELETE FROM ${FIN()}.mv_conta WHERE CODIGO = :id`, { id: mv.id }, t);
-        }
-        await executar(`DELETE FROM ${FIN()}.contas_mvtos WHERE CODIGO = :id`, { id: v.id }, t);
-    }
-    await executar(`DELETE FROM ${FIN()}.ct_pagar WHERE CODIGO = :codigo`, { codigo }, t);
-}
+const desfazerPagamento = (t, codigo) => baixa.excluirPagamentoGerado(t, codigo);
 
 /** Estorna o lote (btnEstornoClick do desktop). Devolve { itens, logs }. */
 async function estornar(lote) {
@@ -275,12 +197,7 @@ async function estornar(lote) {
             if (i.baixado !== 'S') continue;
             // Valor bruto: tira o lançamento e acerta os saldos pelo valor lançado
             if (Number(i.din) > 0) {
-                const [mv] = await consultar(`SELECT CODIGO AS id, CONTA AS conta, VALOR AS valor, CONCILIADO AS conciliado FROM ${FIN()}.mv_conta WHERE CODIGO = :id`, { id: i.din }, t);
-                if (mv) {
-                    await saldoConta(t, mv.conta, 'D', 'S', mv.valor);
-                    if (mv.conciliado === 'S') await saldoConta(t, mv.conta, 'D', 'C', mv.valor);
-                    await executar(`DELETE FROM ${FIN()}.mv_conta WHERE CODIGO = :id`, { id: mv.id }, t);
-                }
+                await baixa.conta.excluir(t, i.din);
             }
             // Taxa e antecipação: lançamento de débito (saldos pelo valor lançado), contas_mvtos e o ct_pagar
             if (Number(i.jur) > 0) await desfazerPagamento(t, i.jur);

@@ -240,6 +240,7 @@ module.exports.duplicar = async function (req, res) {
 		if (!t) return;
 		const colunas = COPIADOS.filter((c) => Object.prototype.hasOwnProperty.call(t, c));
 		const dia = hoje();
+		// O título duplicado nasce em aberto (VALOR_PAGO 0, sem data de pagamento) — baixas-somente-leitura
 		const [novo] = await financeiro.query(`INSERT INTO ${FIN()}.ct_pagar (${colunas.join(', ')}, DOCUMENTO, PARCELA, VENCIMENTO, DATA_LANCAMENTO, COMPETENCIA, VALOR_PAGO, DESCONTO, JUROS, CHAVE_MVTO, LIBERADO_PAGAMENTO)
 			SELECT ${colunas.join(', ')}, LEFT(CONCAT(TRIM(DOCUMENTO), '*'), 30), PARCELA, :dia, :dia, :competencia, 0, 0, 0, 0, 'N' FROM ${FIN()}.ct_pagar WHERE CODIGO = :codigo`,
 		{ replacements: { codigo: t.CODIGO, dia, competencia: `${dia.slice(5, 7)}/${dia.slice(0, 4)}` }, type: QueryTypes.INSERT });

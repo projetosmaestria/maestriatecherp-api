@@ -59,6 +59,8 @@ const LOG = {
 
 // Campos que só a rota de aprovação grava
 const CAMPOS_APROVACAO = ["liberado_pagamento", "aprovador_id", "data_aprovacao", "LIBERADO_PAGAMENTO", "APROVADOR_ID", "DATA_APROVACAO"];
+// Campos da baixa: só o serviço único de baixa grava (services/financeiro/baixa/, rota /baixa_titulos); o cadastro os ignora
+const CAMPOS_BAIXA = ["valor_pago", "data_pagamento", "VALOR_PAGO", "DATA_PGTO", "cod_caixa", "COD_CAIXA"];
 
 function dataOuVazio(valor) {
   const texto = String(valor || "").substring(0, 10);
@@ -500,17 +502,13 @@ module.exports.create = async function (req, res) {
     const dados = { ...req.body };
     delete dados.codigo;
     CAMPOS_APROVACAO.forEach((c) => delete dados[c]);
+    CAMPOS_BAIXA.forEach((c) => delete dados[c]);
     dados.data_cadastro = new Date().toISOString().split("T")[0];
-
-    // Remover data_pagamento se for null, vazio ou '0000-00-00'
-    if (dados.data_pagamento === null || dados.data_pagamento === '' || dados.data_pagamento === '0000-00-00' || dados.data_pagamento === undefined) {
-      delete dados.data_pagamento;
-    }
     if (dados.id_projeto === "") { dados.id_projeto = null; }
     // Colunas NOT NULL com padrão no banco: o model exige o valor (default não é aplicado pelo Sequelize)
     const hoje = new Date().toISOString().split("T")[0];
     const padroes = { parcial: "N", desconto: 0, juros: 0, chave_mvto: 0, depart: 0, serie: 0, comprador: 0, centro_custo: 0,
-      tipo_pagamento: 0, parcela: 1, documento: "", data_lancamento: hoje, competencia: `${hoje.substring(5, 7)}/${hoje.substring(0, 4)}` };
+      tipo_pagamento: 0, parcela: 1, documento: "", data_lancamento: hoje, valor_pago: 0, competencia: `${hoje.substring(5, 7)}/${hoje.substring(0, 4)}` };
     Object.entries(padroes).forEach(([campo, valor]) => {
       if (dados[campo] === undefined || dados[campo] === null || dados[campo] === "") dados[campo] = valor;
     });
@@ -548,9 +546,7 @@ module.exports.update = async function (req, res) {
       delete dados.chave_mvto;
     }
 
-    if (dados.valor_pago === 0 || dados.valor_pago === null) {
-      dados.valor_pago = 0;
-    }
+    CAMPOS_BAIXA.forEach((c) => delete dados[c]);
     if (dados.id_projeto === "") { dados.id_projeto = null; }
     if (dados.depart === "") { dados.depart = null; }
 

@@ -80,6 +80,9 @@ const FINANCEIRO_SISTEMA = {
 	VALIDAR_CODIGO_RELACIONAL_FINANCEIRO: { ...SN, rotulo: 'Exigir código relacional no plano financeiro', ajuda: 'Os planos financeiros operacionais só são gravados com o código relacional preenchido.' },
 	ATUALIZAR_TITULOS_INDICE_FINAN: { ...SN, rotulo: 'Atualizar títulos por índice financeiro', ajuda: 'Libera nos tipos de recebimento o índice financeiro (capitalizado ou simples) usado para corrigir o valor dos títulos a receber na baixa. (Só no SAX desktop.)' },
 };
+const CAIXA_SISTEMA = {
+	TRANSFERENCIAS: { tipo: 'numero', min: 0, max: 9999999, rotulo: 'Plano financeiro das transferências do caixa (código)', ajuda: 'Código do plano financeiro (operacional e ativo) que já vem no encerramento do caixa, no lançamento que leva o dinheiro do caixa para a conta. Vale no Resumo de caixa/balcão do SAX Web e do SAX desktop; pode ser trocado na hora de encerrar. Zero deixa sem plano padrão (o encerramento pede o plano).' },
+};
 const FINANCEIRO_EMPRESA = {
 	REC_PADRAO: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tipo de recebimento padrão (código)', ajuda: 'Código do tipo de pagamento/recebimento que já vem nas parcelas de vendas e notas desta empresa. O tipo padrão não pode ser inativado.' },
 	SETOR_PADRAO_PEDIDO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Setor padrão do pedido (código)', ajuda: 'Código do setor que já vem nos pedidos e nas notas desta empresa quando a configuração de vendas não define outro. Zero deixa sem setor padrão.' },
@@ -220,6 +223,7 @@ const ASSUNTOS = {
 	vendas_compras: { rotulo: 'Orçamentos de venda e de compra', icone: 'fa-file-alt', sistema: VENDAS_COMPRAS_SISTEMA, empresa: VENDAS_COMPRAS_EMPRESA },
 	compras: { rotulo: 'Compras', icone: 'fa-shopping-cart', sistema: COMPRAS_SISTEMA, empresa: COMPRAS_EMPRESA },
 	financeiro: { rotulo: 'Financeiro: plano financeiro e tipos de recebimento', icone: 'fa-coins', sistema: FINANCEIRO_SISTEMA, empresa: FINANCEIRO_EMPRESA },
+	caixa: { rotulo: 'Financeiro: caixa/balcão', icone: 'fa-cash-register', sistema: CAIXA_SISTEMA },
 	auxiliares: { rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs', sistema: AUX_SISTEMA },
 	ppcp: { rotulo: 'PPCP (produção)', icone: 'fa-industry', sistema: PPCP_SISTEMA },
 	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },

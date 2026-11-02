@@ -165,6 +165,13 @@ module.exports.delete = async function (req, res) {
   id.split(",").forEach(function (value) {
     list_ids.push(helper.verificarDecodificarPk(value));
   });
+  // Lançamento de uma baixa não sai por aqui: o estorno da baixa (services/financeiro/baixa/) tira o lançamento,
+  // o vínculo e o saldo juntos e devolve o título para em aberto
+  const baixa = require("../../services/financeiro/baixa");
+  const vinculados = await baixa.banco.consultar(`SELECT DISTINCT MVTO_CONTA AS lancamento FROM ${baixa.banco.FIN()}.contas_mvtos WHERE MVTO_CONTA IN (:ids)`, { ids: list_ids.length ? list_ids : [0] }); // baixas-somente-leitura
+  if (vinculados.length) {
+    return res.status(409).json({ message: `Lançamento(s) de baixa de título: ${vinculados.map((v) => v.lancamento).join(", ")}. Estorne a baixa do título em vez de excluir o lançamento.` });
+  }
   await mvConta.destroy({ where: { codigo: { [Op.in]: list_ids } } })
     .then((num) => {
       if (num > 0) {

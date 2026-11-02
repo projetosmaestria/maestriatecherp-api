@@ -77,8 +77,8 @@ const VINCULOS_NOTA = [
 
 /* Vínculos dos títulos gerados pela nota: [banco, tabela, coluna, descrição, tipo do título ('P' pagar, 'R' receber), coluna do tipo] */
 const VINCULOS_TITULO = [
-    ['financeiro', 'contas_mvtos', 'CT_PAGAR_RECEB', 'baixa registrada', null, 'PAGAR_RECEB'],
-    ['financeiro', 'caixas_mvtos', 'CT_PAGAR_RECEB', 'movimento de caixa', null, 'PAGAR_RECEB'],
+    ['financeiro', 'contas_mvtos', 'CT_PAGAR_RECEB', 'baixa registrada', null, 'PAGAR_RECEB'], // baixas-somente-leitura (conta os vínculos)
+    ['financeiro', 'caixas_mvtos', 'CT_PAGAR_RECEB', 'movimento de caixa', null, 'PAGAR_RECEB'], // baixas-somente-leitura (conta os vínculos)
     ['financeiro', 'contas_cred', 'CT_PAGAR_RECEB', 'crédito utilizado', null, 'PAGAR_RECEB'],
     ['financeiro', 'caixas_cred', 'CT_PAGAR_RECEB', 'crédito utilizado no caixa', null, 'PAGAR_RECEB'],
     ['financeiro', 'contas_cheques', 'CT_PAGAR_RECEB', 'cheque vinculado', null, 'PAGAR_RECEB'],

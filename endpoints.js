@@ -83,6 +83,8 @@ module.exports = function (app) {
     app.use('/dashboard_permissoes', require('./routes/financeiro/dashboard_permissoes.js'));
     app.use('/dre_variavel', require('./routes/financeiro/dre_variavel.js'));
     app.use('/dre_modelo', require('./routes/financeiro/dre_modelo.js'));
+    app.use('/caixa_balcao', require('./routes/financeiro/caixa_balcao.js'));
+    app.use('/baixa_titulos', require('./routes/financeiro/baixa_titulos.js'));
 
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));

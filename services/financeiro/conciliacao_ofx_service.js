@@ -4,6 +4,8 @@ const db_publico = require("../../databases/sq_publico");
 const { QueryTypes } = require("sequelize");
 const auditoria = require("../../utils/auditoria");
 const helper = require("../../utils/helper.util");
+// Baixa do título, lançamento de conta da baixa e vínculo (contas_mvtos) só pelo serviço único de baixa
+const baixa = require("./baixa");
 
 function getSchemas() {
     return {
@@ -1187,43 +1189,17 @@ async function conciliarEBaixarTitulo({
 
         const creditoDebito = isReceber ? 'C' : 'D';
 
-        const [novoMvId] = await db_financeiro.query(`
-            INSERT INTO ${schemas.financeiro}.mv_conta
-            (CONTA, DATA_MVTO, CREDITO_DEBITO, VALOR, HISTORICO, CENTRO_CUSTO, CONCILIADO, DATA_CONCILIACAO, ID_PROJETO, SINCRONIZADO, ID_ATIVIDADE, LIG_ID_CENTROCUSTO, LANCAMENTO_DIRETO, COMPETENCIA, DEPART)
-            VALUES
-            (:contaId, :dataMvto, :creditoDebito, :valor, :historico, :centroCusto, 'S', :dataConciliacao, :idProjeto, 0, :idAtividade, 0, 'N', :competencia, :depart)
-        `, {
-            type: QueryTypes.INSERT,
-            replacements: {
-                contaId: contaId || 0,
-                dataMvto: dataMvtoFmt,
-                creditoDebito,
-                valor: valorPagoFinal.toFixed(2),
-                historico: historicoFinal,
-                centroCusto: doc.CENTRO_CUSTO || 0,
-                dataConciliacao: dataFmt,
-                idProjeto: doc.ID_PROJETO || null,
-                idAtividade: doc.ID_ATIVIDADE || null,
-                competencia: doc.COMPETENCIA || '',
-                depart: doc.DEPART || 0
-            }
+        // A conciliação do extrato nunca mexeu nos saldos da conta (ct_mvto): saldo: false mantém o comportamento
+        const { lancamento: novoMvId } = await baixa.baixarPelaConta(null, {
+            tipo: pagarReceb, codigo: titleId, baixar: false, codBaixa: 0, saldo: false,
+            novoLancamento: {
+                conta: contaId || 0, tipo: creditoDebito, valor: valorPagoFinal, historico: historicoFinal, plano: doc.CENTRO_CUSTO || 0, centro: 0,
+                data: dataMvtoFmt, conciliacao: dataFmt,
+                extras: { ID_PROJETO: doc.ID_PROJETO || null, ID_ATIVIDADE: doc.ID_ATIVIDADE || null, COMPETENCIA: doc.COMPETENCIA || '', DEPART: doc.DEPART || 0, LANCAMENTO_DIRETO: 'N', SINCRONIZADO: 0 },
+            },
         });
 
         mvContaId = novoMvId;
-
-        await db_financeiro.query(`
-            INSERT INTO ${schemas.financeiro}.contas_mvtos
-            (CT_PAGAR_RECEB, MVTO_CONTA, PAGAR_RECEB, COD_BAIXA, SINCRONIZADO)
-            VALUES
-            (:titleId, :mvContaId, :pagarReceb, 0, 0)
-        `, {
-            type: QueryTypes.INSERT,
-            replacements: {
-                titleId,
-                mvContaId,
-                pagarReceb
-            }
-        });
 
         if (req) {
             await auditoria.registrar(req, {
@@ -1245,22 +1221,9 @@ async function conciliarEBaixarTitulo({
             : Math.abs(parseFloat(doc.VALOR) || 0);
 
         // Juros/desconto/multa do ajuste da conciliação também ficam no título (antes só o valor pago era gravado)
-        await db_financeiro.query(`
-            UPDATE ${tabelaTitulo}
-            SET DATA_PGTO = :dataPgto,
-                VALOR_PAGO = :valorPago
-                ${ajusteTitulo ? ', DESCONTO = :desconto, JUROS = :juros, VALOR_MULTA = :multa' : ''}
-            WHERE CODIGO = :titleId
-        `, {
-            type: QueryTypes.UPDATE,
-            replacements: {
-                titleId,
-                dataPgto: dataMvtoFmt,
-                valorPago: valorAtualizar.toFixed(2),
-                desconto: ajusteTitulo ? ajusteTitulo.desconto.toFixed(2) : 0,
-                juros: ajusteTitulo ? ajusteTitulo.juros.toFixed(2) : 0,
-                multa: ajusteTitulo ? ajusteTitulo.multa.toFixed(2) : 0,
-            }
+        await baixa.titulo.gravarBaixa(null, pagarReceb, titleId, {
+            data: dataMvtoFmt, valorPago: valorAtualizar,
+            ...(ajusteTitulo ? { desconto: ajusteTitulo.desconto, juros: ajusteTitulo.juros, multa: ajusteTitulo.multa } : {}),
         });
 
         if (req) {
@@ -1374,13 +1337,11 @@ async function desfazerBaixaDaConciliacao(vinculo, schemas, req) {
     `, { type: QueryTypes.SELECT, replacements: { id: vinculo.CT_PAGAR_RECEB } });
     const ident = `Título ${isReceber ? 'a receber' : 'a pagar'} ${vinculo.CT_PAGAR_RECEB}${doc && doc.DOCUMENTO ? ` (doc. ${doc.DOCUMENTO})` : ''}`;
 
-    await db_financeiro.query(`DELETE FROM ${schemas.financeiro}.contas_mvtos WHERE CODIGO = :codigo`,
-        { type: QueryTypes.DELETE, replacements: { codigo: vinculo.CODIGO } });
+    await baixa.titulo.desvincularConta(null, vinculo.CODIGO);
 
     let textoBaixa = '';
     if (doc && ((parseFloat(doc.VALOR_PAGO) || 0) > 0 || dataValida(doc.DATA_PGTO))) {
-        await db_financeiro.query(`UPDATE ${tabelaTitulo} SET DATA_PGTO = '0000-00-00', VALOR_PAGO = 0 WHERE CODIGO = :id`,
-            { type: QueryTypes.UPDATE, replacements: { id: vinculo.CT_PAGAR_RECEB } });
+        await baixa.titulo.limparBaixa(null, vinculo.PAGAR_RECEB, vinculo.CT_PAGAR_RECEB);
         textoBaixa = ` de R$ ${moeda(doc.VALOR_PAGO)}${dataValida(doc.DATA_PGTO) ? ` em ${dataBr(doc.DATA_PGTO)}` : ''}`;
         if (req) {
             await auditoria.registrar(req, {
@@ -1405,8 +1366,7 @@ async function desfazerBaixaDaConciliacao(vinculo, schemas, req) {
               FROM ${schemas.financeiro}.mv_conta WHERE CODIGO = :mv
         `, { type: QueryTypes.SELECT, replacements: { mv: vinculo.MVTO_CONTA } });
         if (mv) {
-            await db_financeiro.query(`DELETE FROM ${schemas.financeiro}.mv_conta WHERE CODIGO = :mv`,
-                { type: QueryTypes.DELETE, replacements: { mv: vinculo.MVTO_CONTA } });
+            await baixa.conta.excluir(null, vinculo.MVTO_CONTA, { saldo: false });
             textoLancamento = `; lançamento de conta ${mv.CODIGO} excluído`;
             if (req) {
                 await auditoria.registrar(req, {
