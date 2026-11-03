@@ -145,13 +145,15 @@ async function consultarEmpresa(cnpj) {
  * Empresa do CNPJ: { cnpj, prefixo, ip, nome, tokenApi, urlApi }. Erros com status 422 (CNPJ inválido),
  * 404 (não cadastrado) ou 503 (Xkey fora do ar / servidor de banco não configurado).
  * O tokenApi (token-api-sax da empresa) fica só na API: não vai para o JWT nem para o navegador.
+ * { atualizar: true } consulta a Xkey de novo, sem o cache (login: o url_node pode ter acabado de mudar);
+ * com a Xkey fora do ar, vale o que estava guardado.
  */
-async function localizar(valor) {
+async function localizar(valor, { atualizar = false } = {}) {
     const cnpj = normalizarCnpj(valor);
     if (!cnpjValido(cnpj)) throw new ErroEmpresa('CNPJ inválido.', 422);
 
     const guardado = cache.get(cnpj);
-    if (guardado && guardado.expira > Date.now()) {
+    if (!atualizar && guardado && guardado.expira > Date.now()) {
         if (guardado.erro) throw guardado.erro;
         return guardado.empresa;
     }

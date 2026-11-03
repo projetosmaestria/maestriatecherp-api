@@ -25,7 +25,9 @@ async function nomeDaEmpresa(cnpj) {
 /* POST /auth/empresa { cnpj }: primeiro passo do login com várias empresas na mesma API */
 module.exports.empresa = async function(req, res) {
     try {
-        const empresa = await empresas.localizar(req.body.cnpj || (req.empresa && req.empresa.cnpj));
+        // Login sem o cache: o cadastro na Xkey (url_node, IP) pode ter acabado de mudar. A conferência
+        // periódica do front (cache: true) usa o cache, para não consultar a Xkey a cada página de cada usuário
+        const empresa = await empresas.localizar(req.body.cnpj || (req.empresa && req.empresa.cnpj), { atualizar: req.body.cache !== true });
         // Cliente com API própria (url_node, temporário até migrar): o front passa a usar essa API, com o
         // token-api-sax do cliente (como no api_config.js de antes); o banco dele não é acessado daqui.
         // Exceção ao filtro de credenciais (utils/credenciais.js): a API própria do cliente exige o token
