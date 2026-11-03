@@ -40,6 +40,7 @@ module.exports = function (app) {
     app.use('/grupo_usuario', require('./routes/geral/grupo_usuario'));
     app.use('/rede_grupo', require('./routes/geral/rede_grupo'));
     app.use('/class_fiscal', require('./routes/geral/class_fiscal'));
+    app.use('/camex', require('./routes/geral/camex'));
     app.use('/carac_grade', require('./routes/geral/carac_grade'));
     app.use('/caracteristica', require('./routes/geral/caracteristica'));
     app.use('/grade', require('./routes/geral/grade'));

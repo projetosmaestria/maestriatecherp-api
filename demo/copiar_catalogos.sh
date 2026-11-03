@@ -45,6 +45,7 @@ principal:parametros            parâmetros técnicos do sistema (sem dados de e
 principal:classificacao_tributaria_ibscbs  Reforma tributária - cClassTrib
 principal:situacao_tributaria_ibscbs       Reforma tributária - CST IBS/CBS
 principal:codigos_nfse_nac      NFS-e Nacional - códigos de tributação
+principal:camex                 Lista Camex (NCMs da tabela Camex de Vendas > Tributações; os itens manuais são gerados por gerar_dados.js)
 principal:versao_sax            versões do SAX (o desktop/API consultam)
 "
 

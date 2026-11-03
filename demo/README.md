@@ -154,6 +154,7 @@ possíveis), 2 não localizados e 3 já baixados num lote de conciliação grava
 |---|---|
 | publico.estados, municipios, paises | IBGE/BACEN — cidades e UF dos cadastros |
 | publico.class_fiscal, cad_cest, ibpt | NCM, CEST e IBPT (produtos) |
+| principal.camex | lista Camex (Vendas > Tributações > Tabela Camex) |
 | publico.cad_ativ | CNAE |
 | publico.cad_anp, lista_servicos, lista_servicos_nbs, fundo_combate_pobreza | tabelas fiscais oficiais |
 | publico.bancos | lista FEBRABAN (tela Bancos e contas movimento) |

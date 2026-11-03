@@ -52,6 +52,11 @@ const TELAS = {
 		const f = require('./marca_veic_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Tributações > Tabela Camex
+	camex: () => {
+		const f = require('./camex_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Compras > Custos e preços > Desbloqueio de produtos
 	produtos_desbloqueio: () => {
 		const f = require('../compra/desbloqueio_produtos');

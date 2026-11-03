@@ -102,6 +102,7 @@ Cuidados:
 
 - O SAX desktop usa o mesmo banco e grava `0` para "sem vínculo": não crie chave estrangeira nesses campos. Valide os códigos na API ao gravar (resposta 422 com a lista dos problemas).
 - Mudanças de estrutura vão num script SQL na pasta `scripts_banco/` deste repositório (registrado no `scripts_banco/README.md`: o que faz, ordem de aplicação, impacto no desktop e onde já foi aplicado), parametrizado com `${DB_PREFIX}` e com `USE` em cada seção (o MySQL 5.6 exige banco selecionado em `DELETE` com apelido). Exemplo: `scripts_banco/script_vinculos_fornecedor.sql`.
+- Script que cria permissão (`permissoes_item` / `permissoes_funcoes`) não basta: a permissão também precisa entrar na árvore do desktop (`/Users/rodneyfarias/newsax/Resources/Permissoes/PERMISSOES.xml` e o `<MÓDULO>-TREEVIEW.TRV`), senão some do catálogo quando o desktop regerar as tabelas de permissão a partir desses arquivos. Regras (posição de cada função, TRV do módulo, códigos de 4 dígitos na faixa 1000+) estão na seção de Permissões do CLAUDE.md do saxweb3.0.
 - Faça backup das tabelas antes de aplicar no banco local e avise o impacto no desktop.
 
 ## Estoque: gravação só pela rotina única (obrigatório)
