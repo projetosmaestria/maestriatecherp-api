@@ -160,7 +160,7 @@ O gerador do ambiente demo (`demo/`) grava dados fictícios direto no banco e fi
 |---|---|
 | `baixa.baixar(pedido, { usuario })` / `baixa.estornar({ tipo, codigo })` | `POST /baixa_titulos` e `/baixa_titulos/estorno` (`controllers/financeiro/baixa_titulos.js`) |
 | `baixa.gerarPagamentoBaixado` / `excluirPagamentoGerado`, `baixa.conta.lancar` / `excluir`, `baixa.banco.comTravaCodBaixa` | Conciliadora de cartões (`services/financeiro/conciliadora/baixa.js`) |
-| `baixa.baixarPelaConta`, `baixa.titulo.gravarBaixa` / `limparBaixa` / `desvincularConta`, `baixa.conta.excluir` (`saldo: false`) | Conciliação do extrato OFX/Open Finance (`services/financeiro/conciliacao_ofx_service.js`) |
+| `baixa.baixarPeloExtrato` (lançamento conciliado + títulos, juros/multa, desconto ou parcial via `titulo.dividirParcial`), `baixa.conta.conciliar` / `desconciliar` (saldo conciliado, cheque emitido, linha do extrato), `baixa.comissao.liberarNaConciliacao` / `bloquearNaDesconciliacao`, `titulo.inserirReceber` / `inserirPagar`, `gerarPagamentoBaixado` / `excluirPagamentoGerado` (tarifa da regra de texto), `estornar` | Conciliação bancária (`services/financeiro/conciliacao/`, rota `/conciliacao_bancaria`) |
 | `caixa_balcao.*` (saldos, abrir, fechar, reabrir, transferências, encerrar, estornarEncerramento, excluir) | Resumo e Movimento de caixa/balcão (`controllers/financeiro/caixa_balcao.js`, rota `/caixa_balcao`) |
 
 **Trava contra regressão:** `node scripts/verificar_baixas.js` (e o teste `test/financeiro/baixa_trava.test.js`, no `npm test`)

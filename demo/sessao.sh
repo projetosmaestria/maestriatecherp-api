@@ -1,13 +1,13 @@
 #!/bin/bash
 # Grava uma sessão logada no front de demonstração (container saxweb-demo) e imprime o cookie.
 # Uso: api/demo/sessao.sh [SID] [usuario_id=1] [modulo=1]
-#   SID: identificador da sessão (ex.: openssl rand -hex 20); se omitido, é gerado. Use o cookie
+#   SID: identificador da sessão (ex.: openssl rand -hex 16; o CodeIgniter 4.7 só aceita 32 caracteres); se omitido, é gerado. Use o cookie
 #        ci_session=<SID> em http://localhost:8095 (navegador, curl -b "ci_session=<SID>" ou Chrome headless).
 #   usuario_id: 1 = Demonstração (supervisor); 2 a 5 = colaboradores fictícios sem supervisor
 #               (para os prints de "Acesso Negado").
 #   modulo: 1 Vendas, 2 Compras, 3 Financeiro, 11 Parâmetros (troque depois abrindo /modulos/ID).
 set -euo pipefail
-SID="${1:-$(openssl rand -hex 20)}"
+SID="${1:-$(openssl rand -hex 16)}"
 USUARIO="${2:-1}"
 MODULO="${3:-1}"
 CONTAINER="${CONTAINER_FRONT:-saxweb-demo}"

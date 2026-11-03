@@ -34,6 +34,7 @@ const LOG = {
         status_iniciar_separacao: 'Status ao iniciar a separação', status_finalizar_separacao: 'Status ao finalizar a separação',
         whatsapp_faturamento_entrada: 'Enviar WhatsApp no faturamento de entrada (app)',
         mensagem_whatsapp_faturamento: 'Mensagem do WhatsApp',
+        foto_obrigatoria_faturamento_entrada: 'Foto obrigatória no faturamento de entrada (app)',
     },
 };
 

@@ -13,7 +13,8 @@ const comissao = require('./comissao');
  *                     COD_CAIXA, como o desktop); sem caixa aberto, lança na conta informada (mv_conta + contas_mvtos)
  *   estornar()        desfaz a baixa: tira do caixa (e regrava os saldos da sessão, aberta ou fechada) e/ou da conta
  *   gerarPagamentoBaixado / excluirPagamentoGerado   título a pagar já baixado e conciliado (taxas da conciliadora)
- *   baixarPelaConta / desfazerBaixaDaConta           baixa ligada a um lançamento de conta existente (extrato OFX)
+ *   baixarPeloExtrato                                baixa pela conciliação do extrato (OFX/Open Finance): lançamento
+ *                                                    conciliado + títulos (juros, desconto ou parcial)
  * Na baixa e no estorno de títulos a receber, a comissão é liberada/bloqueada como no desktop (comissao.js, parâmetros
  * TIPO_PGTO_COMIS e LIBER_COMIS); a baixa de vários títulos segue o parâmetro PERMITIR_BAIXA_MULTIPLA.
  * Primitivas para quem precisa compor (sempre na transação de quem chama): banco, conta, titulo.
@@ -266,15 +267,15 @@ async function estornar({ tipo, codigo }, { transaction = null } = {}) {
  * (lançamento de débito conciliado na data, saldos sistema e conciliado, contas_mvtos com COD_BAIXA próprio).
  * Usado pelas taxas e antecipações da conciliadora. Devolve o CODIGO do ct_pagar; `logs` recebe as linhas do log do desktop.
  */
-async function gerarPagamentoBaixado(t, logs, { data, centro, valor, plano, filial, fornecedor, conta: contaId, tipoPagamento, documento, historico }) {
+async function gerarPagamentoBaixado(t, logs, { data, centro, valor, plano, filial, fornecedor, conta: contaId, tipoPagamento, documento, historico, dataLancamento, historicoLancamento }) {
 	const codigo = await titulo.inserirPagar(t, { filial, documento, fornecedor, valor, data, historico, plano, centro, tipoPagamento });
 	logs.push(['1', `PAGAMENTO - Cód.: ${codigo}; Documento: ${documento}; Fornecedor: ${fornecedor}; Valor: ${b.moeda(valor)}`]);
 	await titulo.gravarBaixa(t, 'P', codigo, { data, valorPago: valor });
 	const [tipo] = await b.consultar(`SELECT NOME AS nome FROM ${b.FIN()}.tip_rece WHERE CODIGO = :tipoPagamento`, { tipoPagamento: tipoPagamento || 0 }, t);
 	logs.push(['5', `BAIXA DE PAGAMENTO - Documento: ${documento}; Valor Pago: ${b.moeda(valor)}; Data do Pgto.: ${b.dataBr(b.agora().data)}`]);
 	const lancamento = await conta.lancar(t, {
-		conta: contaId, tipo: 'D', valor, plano, centro, data: b.agora().data, conciliacao: data,
-		historico: `Baixa do Pagamento - Documento: ${documento}; Valor: ${b.moeda(valor)}; Fornecedor: ${fornecedor} ${tipo ? String(tipo.nome || '').trim() : ''}`,
+		conta: contaId, tipo: 'D', valor, plano, centro, data: dataLancamento || b.agora().data, conciliacao: data,
+		historico: historicoLancamento || `Baixa do Pagamento - Documento: ${documento}; Valor: ${b.moeda(valor)}; Fornecedor: ${fornecedor} ${tipo ? String(tipo.nome || '').trim() : ''}`,
 	});
 	await titulo.vincularConta(t, { tipo: 'P', titulo: codigo, lancamento, codBaixa: await b.proximoCodigoBaixa(t) });
 	return codigo;
@@ -290,36 +291,66 @@ async function excluirPagamentoGerado(t, codigo) {
 }
 
 /**
- * Baixa ligada a um lançamento de conta (conciliação do extrato OFX/Open Finance): cria o lançamento já conciliado
- * (quando não vem um existente), grava o vínculo e, se o título está em aberto, a baixa (data/valor e ajustes).
- * `saldo: false` mantém o comportamento da conciliação do extrato, que nunca mexeu nos saldos da conta (ver pontos
- * em aberto). Devolve { lancamento, baixou }.
+ * Baixa pela conciliação do extrato bancário (OFX / Open Finance): um lançamento na conta da linha do extrato, já
+ * conciliado na data do banco (saldo do sistema e saldo conciliado, como Lanca_Conta + Saldo_Conta do desktop), ligado
+ * a um ou mais títulos com o mesmo COD_BAIXA (reservado pela trava de quem chama: use dentro de comTravaCodBaixa e da
+ * transação da conciliação). Cada título:
+ *   { tipo, codigo, valorPago, juros?, multa?, desconto?, parcial?: { vencimentoRestante } }
+ * O total pago tem de ser o valor da linha (409 se não for). Pago maior que o devido: a diferença já vem como juros/multa;
+ * menor: desconto ou baixa parcial (dividirParcial). Nunca quita o título sem uma dessas escolhas (409).
+ * Devolve { lancamento, cod_baixa, titulos: [{ codigo, documento, antes, depois, parcial? }] }.
  */
-async function baixarPelaConta(t, { tipo, codigo, lancamento = null, novoLancamento = null, data, valorPago, ajuste = null, baixar: gravar = true, codBaixa = 0, saldo = false }) {
-	let mv = lancamento;
-	if (!mv && novoLancamento) {
-		mv = await conta.lancar(t, { ...novoLancamento, saldo });
-		await titulo.vincularConta(t, { tipo, titulo: codigo, lancamento: mv, codBaixa });
+async function baixarPeloExtrato(t, { conta: contaId, tipoLancamento, data, valorLinha, historico, titulos: lista, codBaixa }) {
+	if (!Array.isArray(lista) || !lista.length) throw new b.ErroBaixa(422, 'Escolha ao menos um título.');
+	const lidos = [];
+	for (const x of [...lista].sort((p, q) => p.codigo - q.codigo)) {
+		const tit = await titulo.ler(t, x.tipo, x.codigo, { travar: true });
+		const nome = NOME[x.tipo] ? NOME[x.tipo].titulo : 'título';
+		if (!tit) throw new b.ErroBaixa(404, `O ${nome} ${x.codigo} não foi encontrado.`);
+		const ident = `O ${nome} ${tit.codigo}${tit.documento ? ` (doc. ${tit.documento})` : ''}`;
+		if (tit.baixado) throw new b.ErroBaixa(409, `${ident} já está baixado${tit.data_pagamento ? ` em ${b.dataBr(tit.data_pagamento)}` : ''}.`);
+		if (Number(tit.agrup_destino) > 0) throw new b.ErroBaixa(409, `${ident} foi agrupado ou desmembrado e não é baixado diretamente.`);
+		if (x.tipo === 'R' && Number(tit.agrup_origem) > 0) throw new b.ErroBaixa(409, `${ident} foi gerado por agrupamento/desmembramento: a baixa dele ainda é feita no SAX desktop.`);
+		if (x.tipo === 'R') {
+			const [cartao] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.FIN()}.contas_cartoes WHERE CT_RECEB = :c`, { c: tit.codigo }, t);
+			if (Number(cartao && cartao.qtd) > 0) throw new b.ErroBaixa(409, `${ident} é de venda no cartão: a baixa dele é feita pela conciliação de cartões.`);
+		}
+		const ajuste = { desconto: x.desconto, juros: x.juros, multa: x.multa };
+		Object.keys(ajuste).forEach((k) => { if (ajuste[k] === undefined || ajuste[k] === null || ajuste[k] === '') delete ajuste[k]; else ajuste[k] = b.r2(ajuste[k]); });
+		const devido = totalDevido(tit, ajuste);
+		const pago = b.r2(x.valorPago);
+		if (!(pago > 0)) throw new b.ErroBaixa(422, `${ident}: informe o valor pago.`);
+		if (!x.parcial && Math.abs(pago - devido) > 0.004) {
+			throw new b.ErroBaixa(409, `${ident}: o valor do banco (R$ ${b.moeda(pago)}) é diferente do total do título (R$ ${b.moeda(devido)}). Escolha como tratar a diferença (juros/multa, desconto ou baixa parcial).`, { diferenca: b.r2(pago - devido), titulo: tit.codigo });
+		}
+		if (x.parcial && !(pago < totalDevido(tit))) throw new b.ErroBaixa(422, `${ident}: baixa parcial só quando o valor do banco é menor que o total do título.`);
+		lidos.push({ x, tit, ajuste, pago });
 	}
-	if (gravar) {
-		await titulo.gravarBaixa(t, tipo, codigo, { data, valorPago, ...(ajuste ? { desconto: ajuste.desconto, juros: ajuste.juros, multa: ajuste.multa } : {}) });
+	const total = b.r2(lidos.reduce((s, l) => s + l.pago, 0));
+	if (Math.abs(total - b.r2(valorLinha)) > 0.004) throw new b.ErroBaixa(409, `A soma dos títulos (R$ ${b.moeda(total)}) é diferente do valor da linha do extrato (R$ ${b.moeda(valorLinha)}).`);
+	const primeiro = lidos[0].tit;
+	const lancamento = await conta.lancar(t, {
+		conta: contaId, tipo: tipoLancamento, valor: total, plano: primeiro.plano, centro: primeiro.centro, data, conciliacao: data, historico,
+		extras: { ID_PROJETO: primeiro.projeto || null, ID_ATIVIDADE: primeiro.atividade || null, COMPETENCIA: b.competencia(data), LANCAMENTO_DIRETO: 'N' },
+	});
+	const feitos = [];
+	for (const { x, tit, ajuste, pago } of lidos) {
+		const antes = { data_pagamento: tit.data_pagamento, valor_pago: b.r2(tit.valor_pago), desconto: b.r2(tit.desconto), juros: b.r2(tit.juros), multa: b.r2(tit.multa), valor: b.r2(tit.valor) };
+		let parcial = null;
+		if (x.parcial) parcial = await titulo.dividirParcial(t, x.tipo, tit, { pago, vencimentoRestante: x.parcial.vencimentoRestante });
+		await titulo.vincularConta(t, { tipo: x.tipo, titulo: tit.codigo, lancamento, codBaixa });
+		await titulo.gravarBaixa(t, x.tipo, tit.codigo, { data, valorPago: pago, ...ajuste });
+		const comissaoFeita = x.tipo === 'R' && !x.parcial ? await comissao.liberarNaBaixa(t, tit) : null;
+		feitos.push({
+			tipo: x.tipo, codigo: tit.codigo, documento: tit.documento, filial: tit.filial, antes, parcial, comissao: comissaoFeita,
+			depois: { data_pagamento: data, valor_pago: pago, ...ajuste, ...(parcial ? { valor: parcial.valor_original } : {}) },
+		});
 	}
-	return { lancamento: mv, baixou: !!gravar };
-}
-
-/**
- * Desfaz a baixa feita por baixarPelaConta: tira o vínculo, devolve o título para em aberto (se `limpar`) e exclui
- * o lançamento quando nenhum outro título o usa. Devolve o lançamento excluído (ou null).
- */
-async function desfazerBaixaDaConta(t, { tipo, codigo, vinculo, lancamento, limpar = true, saldo = false }) {
-	await titulo.desvincularConta(t, vinculo);
-	if (limpar) await titulo.limparBaixa(t, tipo, codigo);
-	if ((await titulo.outrosUsos(t, 'conta', lancamento, vinculo)) === 0) return conta.excluir(t, lancamento, { saldo });
-	return null;
+	return { lancamento, cod_baixa: codBaixa, titulos: feitos };
 }
 
 module.exports = {
 	banco: b, conta, titulo, caixa, ErroBaixa: b.ErroBaixa,
 	totalDevido, normalizarPedido, conferirTitulos, conferirBaixaMultipla, baixar, estornar, comissao,
-	gerarPagamentoBaixado, excluirPagamentoGerado, baixarPelaConta, desfazerBaixaDaConta,
+	gerarPagamentoBaixado, excluirPagamentoGerado, baixarPeloExtrato,
 };

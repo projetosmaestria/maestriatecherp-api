@@ -1,0 +1,335 @@
+const formidable = require('formidable');
+const fs = require('fs');
+const { QueryTypes } = require('sequelize');
+const db_principal = require('../../databases/sq_principal');
+const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
+const filiais = require('../../utils/filiais_usuario');
+const bancoEmpresa = require('../../utils/banco_empresa');
+const { ErroFiltro } = require('../../utils/filtro_avancado');
+const b = require('../../services/financeiro/baixa/banco');
+const acesso = require('../../services/financeiro/conciliacao/acesso');
+const conciliacao = require('../../services/financeiro/conciliacao');
+const extrato = require('../../services/financeiro/conciliacao/extrato');
+const listagem = require('../../services/financeiro/conciliacao/listagem');
+const sugestao = require('../../services/financeiro/conciliacao/sugestao');
+const regras = require('../../services/financeiro/conciliacao/regras');
+const openFinance = require('../../services/financeiro/open_finance_service');
+const filtrosConc = require('./conciliacao_bancaria_filtros');
+
+/*
+ * Financeiro > Conciliação bancária (SAX Web): uma tela com as abas Extrato (OFX e Open Finance) e Lançamentos.
+ * Regras e gravações em services/financeiro/conciliacao/ (sobre o serviço único de baixa). Permissões do desktop
+ * (permissoes_funcoes), conferidas aqui e de novo no serviço para as que dependem do conteúdo do lote:
+ *   120 - Movimentação - Lançamentos: .01 consultar, .02 importar OFX / sincronizar / lançamento direto, .03 alterar plano,
+ *         .04 excluir lançamento direto, .05 relatórios (exportação, no front), .06 conciliar / ignorar / escolher sugestão,
+ *         .07 desconciliar, .08 detalhes da baixa, .09 origem, .10 conciliar em data diferente de hoje (aba Lançamentos),
+ *         .12 meses anteriores ao atual, .13 alterar documento
+ *   122.03 Contas movimento - Alterar: cadastro das regras de texto ("Textos padrão")
+ *   102.08/115.07 baixar, 102.09/115.08 estornar, 102.02/115.02 título novo, 102.22 juros, 102.25 desconto,
+ *   115.15 pagamento sem aprovação, 125.01 transferências.
+ * Visibilidade: só as contas liberadas ao colaborador (conta_vendedor, como o desktop) das empresas liberadas a ele.
+ */
+
+const PRI = () => bancoEmpresa.banco('principal');
+
+/** Mensagem de permissão com o caminho do catálogo (permissoes_funcoes). */
+async function avisoPermissao(codigo) {
+	const [p] = await db_principal.query(`SELECT ITEM_NOME AS item, ITEM AS funcao FROM ${PRI()}.permissoes_funcoes WHERE ITEM_IDX = :c LIMIT 1`, { replacements: { c: codigo }, type: QueryTypes.SELECT }).catch(() => []);
+	const caminho = p ? `${String(p.item).trim()} &gt; Marcar ${String(p.funcao).trim()} (${codigo})` : `Permissão ${codigo}`;
+	return `Você não tem a permissão ${codigo}${p ? ` (${String(p.funcao).trim()})` : ''} necessária para esta ação.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${caminho}</small>`;
+}
+
+async function exigir(req, codigo) {
+	if (await helper.verificarPermissao(codigo, req.userId)) return;
+	throw new b.ErroBaixa(403, await avisoPermissao(codigo), { permissao: codigo });
+}
+
+function responderErro(res, erro, contexto) {
+	if (erro instanceof b.ErroBaixa || erro instanceof extrato.ErroExtrato || erro instanceof openFinance.ErroOpenFinance) {
+		return res.status(erro.status || 422).json({ success: false, message: erro.message, ...(erro.detalhes || {}), ...(erro.precisa_conta ? { precisa_conta: true } : {}) });
+	}
+	if (erro instanceof ErroFiltro) return res.status(422).json({ success: false, message: erro.message, erros: [erro.message] });
+	console.error(`Conciliação bancária (${contexto}):`, erro);
+	return res.status(500).json({ success: false, message: `Não foi possível ${contexto} agora. Tente de novo.` });
+}
+
+/** Contexto para o serviço: contas permitidas, empresas liberadas e a conferência de permissões. */
+async function contexto(req) {
+	const lista = await filiais.permitidas(req);
+	return {
+		usuario: Number(req.userId) || 0,
+		contas: await acesso.contas(req),
+		filiais: lista,
+		filialLiberada: (f) => filiais.liberada(req, f),
+		exigir: (codigo) => exigir(req, codigo),
+	};
+}
+
+async function registrarLogs(req, logs) {
+	for (const l of logs || []) await auditoria.registrar(req, l);
+}
+
+/** Wrapper: confere a permissão, chama a rotina e trata os erros. */
+const rota = (codigo, contextoTexto, fn) => async (req, res) => {
+	try {
+		if (codigo) await exigir(req, codigo);
+		await fn(req, res);
+	} catch (erro) {
+		responderErro(res, erro, contextoTexto);
+	}
+};
+
+async function contaDaRequisicao(req, valor) {
+	const codigo = Number(valor) || 0;
+	if (!codigo) throw new b.ErroBaixa(422, 'Escolha a conta.');
+	const conta = await acesso.conta(req, codigo);
+	if (!conta) throw new b.ErroBaixa(403, 'Esta conta não está liberada para você (contas do colaborador e liberação de filial).');
+	return conta;
+}
+
+module.exports.contas = rota('120.01', 'carregar as contas', async (req, res) => {
+	const lista = await acesso.contas(req);
+	const ids = lista.map((c) => c.codigo);
+	const pend = ids.length ? await b.consultar(`SELECT COALESCE(l.CT_MOVTO_ID, tb.CT_MOVTO_ID) AS conta, COUNT(*) AS pendentes
+		FROM ${b.PUB()}.cad_extratobanco_linhas l LEFT JOIN ${b.PUB()}.cad_extratobanco_tabela tb ON tb.CODIGO = l.CAD_EXTRATOBANCO_ID
+		WHERE IFNULL(l.CONCILIADO, 'N') <> 'S' AND IFNULL(l.IGNORADA, 'N') <> 'S' AND COALESCE(l.CT_MOVTO_ID, tb.CT_MOVTO_ID) IN (:ids) GROUP BY 1`, { ids }) : [];
+	const mapa = new Map(pend.map((p) => [Number(p.conta), Number(p.pendentes)]));
+	const cfg = openFinance.configuracao();
+	res.json({
+		contas: lista.map((c) => ({ ...c, pendentes: mapa.get(Number(c.codigo)) || 0 })),
+		open_finance: { configurado: cfg.configurado, simulado: cfg.simulado },
+		aviso: lista.length ? '' : 'Nenhuma conta liberada para você. Peça a liberação das contas em Colaboradores (contas do colaborador) e das empresas em Liberação de filial.',
+	});
+});
+
+module.exports.extrato = rota('120.01', 'carregar o extrato', async (req, res) => {
+	const conta = await contaDaRequisicao(req, req.query.conta);
+	res.json({ conta, ...(await listagem.extrato(conta, req.query)) });
+});
+
+module.exports.lancamentos = rota('120.01', 'carregar os lançamentos', async (req, res) => {
+	const conta = await contaDaRequisicao(req, req.query.conta);
+	res.json({ conta, ...(await listagem.lancamentos(conta, req.query)) });
+});
+
+module.exports.filtrosExtrato = (req, res) => filtrosConc.catalogoExtrato(req, res);
+module.exports.filtrosLancamentos = (req, res) => filtrosConc.catalogoLancamentos(req, res);
+
+module.exports.linha = rota('120.01', 'carregar a linha', async (req, res) => {
+	// Sem a conta (link do Log de usuário): a conta é a da própria linha, se estiver liberada
+	let codigoConta = req.query.conta;
+	if (!codigoConta) {
+		const [x] = await b.consultar(`SELECT COALESCE(l.CT_MOVTO_ID, tb.CT_MOVTO_ID) AS conta FROM ${b.PUB()}.cad_extratobanco_linhas l
+			LEFT JOIN ${b.PUB()}.cad_extratobanco_tabela tb ON tb.CODIGO = l.CAD_EXTRATOBANCO_ID WHERE l.CODIGO = :id`, { id: Number(req.params.id) || 0 });
+		if (!x) return res.status(404).json({ message: 'Linha do extrato não encontrada.' });
+		codigoConta = x.conta;
+	}
+	const conta = await contaDaRequisicao(req, codigoConta);
+	const r = await listagem.extrato(conta, { situacao: 'todas', linha: req.params.id, limit: 1 });
+	const l = r.data[0];
+	if (!l) return res.status(404).json({ message: 'Linha não encontrada nesta conta.' });
+	res.json({ ...l, conta });
+});
+
+/** Um lançamento (com a conta), para abrir a tela no registro pelo link do Log de usuário. */
+module.exports.lancamento = rota('120.01', 'carregar o lançamento', async (req, res) => {
+	const [mv] = await b.consultar(`SELECT CODIGO AS codigo, CONTA AS conta, DATE_FORMAT(DATA_MVTO, '%Y-%m-%d') AS data_mvto, CONCILIADO AS conciliado
+		FROM ${b.FIN()}.mv_conta WHERE CODIGO = :id`, { id: Number(req.params.id) || 0 });
+	if (!mv) return res.status(404).json({ message: 'Lançamento não encontrado (pode ter sido excluído).' });
+	const conta = await contaDaRequisicao(req, mv.conta);
+	res.json({ ...mv, conta });
+});
+
+/** Importação do OFX: multipart (campo arquivo/file/ofx + conta) ou JSON { conteudo, arquivo, conta }. */
+module.exports.importarOfx = rota('120.02', 'importar o arquivo OFX', async (req, res) => {
+	const lerCorpo = () => new Promise((resolve, reject) => {
+		if (!String(req.headers['content-type'] || '').includes('multipart/form-data')) {
+			const c = req.body || {};
+			return resolve({ conteudo: c.conteudo || c.content, arquivo: c.arquivo || c.filename || 'extrato.ofx', conta: c.conta || c.conta_id });
+		}
+		const form = new formidable.IncomingForm({ keepExtensions: true, maxFileSize: 10 * 1024 * 1024 });
+		form.parse(req, (err, campos, arquivos) => {
+			if (err) return reject(new b.ErroBaixa(400, 'Não foi possível ler o arquivo enviado.'));
+			const f = arquivos.arquivo || arquivos.file || arquivos.ofx;
+			if (!f) return reject(new b.ErroBaixa(422, 'Escolha o arquivo OFX.'));
+			const caminho = f.filepath || f.path;
+			const buffer = fs.readFileSync(caminho);
+			try { fs.unlinkSync(caminho); } catch (e) { /* temporário */ }
+			const latin = /CHARSET:\s*(1252|CP1252|ISO-8859-1|8859)/i.test(buffer.toString('latin1').slice(0, 600));
+			resolve({ conteudo: buffer.toString(latin ? 'latin1' : 'utf8'), arquivo: f.originalFilename || f.name || 'extrato.ofx', conta: campos.conta || campos.conta_id });
+		});
+	});
+	const corpo = await lerCorpo();
+	if (!corpo.conteudo) throw new b.ErroBaixa(422, 'Escolha o arquivo OFX.');
+	const r = await extrato.importarOfx({
+		conteudo: String(corpo.conteudo), arquivo: String(corpo.arquivo).slice(0, 255), contaEscolhida: Number(Array.isArray(corpo.conta) ? corpo.conta[0] : corpo.conta) || 0,
+		contasPermitidas: await acesso.contas(req), filiais: await filiais.permitidas(req), usuario: req.userId,
+	});
+	if (r.extrato) {
+		await auditoria.registrar(req, {
+			tabela: 'cad_extratobanco_tabela', entidade: 'Extrato bancário importado', registroId: r.extrato, acao: 'I',
+			depois: { arquivo: corpo.arquivo, conta: r.conta.nome, periodo: `${b.dataBr(r.inicio)} a ${b.dataBr(r.fim)}`, novas: r.novas, repetidas: r.repetidas },
+			rotulos: { arquivo: 'Arquivo', conta: 'Conta', periodo: 'Período', novas: 'Transações novas', repetidas: 'Já importadas' },
+			descricao: `OFX ${corpo.arquivo}: ${r.novas} transação(ões) nova(s)`,
+		});
+	}
+	res.json({ success: true, ...r, message: r.novas ? `${r.novas} transação(ões) nova(s) na conta ${r.conta.nome}${r.repetidas ? `; ${r.repetidas} já estavam importadas` : ''}. ${r.sugeridas} com sugestão.` : `Nenhuma transação nova: o período ${b.dataBr(r.inicio)} a ${b.dataBr(r.fim)} já estava importado na conta ${r.conta.nome}.` });
+});
+
+module.exports.recalcularSugestoes = rota('120.01', 'atualizar as sugestões', async (req, res) => {
+	const conta = await contaDaRequisicao(req, req.body.conta);
+	const ini = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.data_inicial || '')) ? req.body.data_inicial : sugestao.somaDias(b.agora().data, -90);
+	const fim = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.data_final || '')) ? req.body.data_final : b.agora().data;
+	const lista = await filiais.permitidas(req);
+	const r = await b.emTransacao(null, (t) => sugestao.recalcular(t, { conta: conta.codigo, inicio: ini, fim, filiais: lista }));
+	res.json({ success: true, ...r });
+});
+
+module.exports.confirmar = rota('120.06', 'confirmar a conciliação', async (req, res) => {
+	const ctx = await contexto(req);
+	const r = await conciliacao.confirmar(ctx, req.body || {});
+	await registrarLogs(req, r.logs);
+	res.json({ success: true, conciliadas: r.conciliadas, linhas: r.linhas, message: `${r.conciliadas} ${r.conciliadas === 1 ? 'linha conciliada' : 'linhas conciliadas'}.` });
+});
+
+module.exports.desfazer = rota('120.07', 'desfazer a conciliação', async (req, res) => {
+	const ctx = await contexto(req);
+	const r = await conciliacao.desfazer(ctx, req.body || {});
+	await registrarLogs(req, r.logs);
+	res.json({ success: true, desfeitas: r.desfeitas, linhas: r.linhas, message: `${r.desfeitas} ${r.desfeitas === 1 ? 'conciliação desfeita' : 'conciliações desfeitas'}.` });
+});
+
+module.exports.ignorar = rota('120.06', 'ignorar as linhas', async (req, res) => {
+	const ctx = await contexto(req);
+	const r = await conciliacao.ignorar(ctx, req.body || {});
+	await registrarLogs(req, r.logs);
+	res.json({ success: true, linhas: r.linhas });
+});
+
+module.exports.escolherSugestao = rota('120.06', 'trocar a sugestão', async (req, res) => {
+	const ctx = await contexto(req);
+	const r = await conciliacao.escolherSugestao(ctx, req.body || {});
+	await registrarLogs(req, r.logs);
+	res.json({ success: true, linha: r.linha });
+});
+
+/** Busca de títulos em aberto para a linha (Buscar / trocar sugestão / dividir), das empresas liberadas. */
+module.exports.titulos = rota('120.01', 'buscar os títulos', async (req, res) => {
+	const q = req.query;
+	const tipo = q.tipo === 'P' ? 'P' : 'R';
+	const condFilial = await filiais.condicao(req, 't.FILIAL');
+	const texto = String(q.texto || q.busca || '').trim();
+	const repl = { limite: Math.min(Number(q.limit) || 30, 100), offset: Math.max(Number(q.offset) || 0, 0) };
+	let filtro = '';
+	if (texto) {
+		const valor = listagem.valorDaBusca(texto);
+		repl.texto = `%${texto}%`;
+		repl.digitos = texto.replace(/\D/g, '');
+		filtro = ` AND (t.DOCUMENTO LIKE :texto OR ${tipo === 'R' ? 'p.NOME LIKE :texto OR p.APELIDO LIKE :texto' : 'p.RAZAO_SOCIAL LIKE :texto OR p.NOME_FANTASIA LIKE :texto'}
+			${repl.digitos.length >= 5 ? `OR REPLACE(REPLACE(REPLACE(${tipo === 'R' ? 'p.CPF' : 'p.CNPJ'}, '.', ''), '-', ''), '/', '') LIKE CONCAT('%', :digitos, '%')` : ''}
+			${valor !== null ? 'OR ABS(t.VALOR - :valor) < 0.005' : ''} OR CAST(t.CODIGO AS CHAR) = :cod)`;
+		repl.cod = texto;
+		if (valor !== null) repl.valor = valor;
+	}
+	const base = `FROM ${b.FIN()}.${tipo === 'R' ? 'ct_receb' : 'ct_pagar'} t LEFT JOIN ${b.PUB()}.${tipo === 'R' ? 'cad_clie' : 'cad_forn'} p ON p.CODIGO = t.${tipo === 'R' ? 'CLIENTE' : 'FORNECEDOR'}
+		WHERE IFNULL(t.VALOR_PAGO, 0) <= 0 AND (t.DATA_PGTO IS NULL OR t.DATA_PGTO < '1900-01-01') AND IFNULL(t.AGRUP_DESTINO, 0) = 0 ${condFilial} ${filtro}`;
+	const [tot] = await b.consultar(`SELECT COUNT(*) AS total ${base}`, repl);
+	const data = await b.consultar(`SELECT t.CODIGO AS codigo, t.FILIAL AS filial, TRIM(t.DOCUMENTO) AS documento, DATE_FORMAT(t.VENCIMENTO, '%Y-%m-%d') AS vencimento,
+		(t.VALOR - IFNULL(t.DESCONTO, 0) + IFNULL(t.JUROS, 0) + IFNULL(t.VALOR_MULTA, 0) ${tipo === 'R' ? '+ IFNULL(t.ACRESCIMO, 0)' : ''}) AS valor,
+		${tipo === 'R' ? 'p.NOME' : "COALESCE(NULLIF(TRIM(p.NOME_FANTASIA), ''), p.RAZAO_SOCIAL)"} AS pessoa, ${tipo === 'R' ? 'p.CPF' : 'p.CNPJ'} AS documento_pessoa
+		${base} ORDER BY ${texto ? 't.VENCIMENTO DESC' : 't.VENCIMENTO DESC'}, t.CODIGO DESC LIMIT :offset, :limite`, repl);
+	res.json({ total: Number(tot.total) || 0, data: data.map((x) => ({ ...x, valor: b.r2(x.valor), tipo })) });
+});
+
+/** Lançamentos não conciliados da conta (para escolher como sugestão da linha). */
+module.exports.lancamentosAbertos = rota('120.01', 'buscar os lançamentos', async (req, res) => {
+	const conta = await contaDaRequisicao(req, req.query.conta);
+	const texto = String(req.query.texto || '').trim();
+	const repl = { conta: conta.codigo, limite: Math.min(Number(req.query.limit) || 30, 100), offset: Math.max(Number(req.query.offset) || 0, 0) };
+	let filtro = '';
+	if (req.query.tipo === 'C' || req.query.tipo === 'D') { filtro += ' AND CREDITO_DEBITO = :tipo'; repl.tipo = req.query.tipo; }
+	if (texto) {
+		const valor = listagem.valorDaBusca(texto);
+		repl.texto = `%${texto}%`;
+		filtro += ` AND (CONVERT(HISTORICO USING utf8) LIKE :texto OR CAST(CODIGO AS CHAR) = :cod ${valor !== null ? 'OR ABS(VALOR - :valor) < 0.005' : ''})`;
+		repl.cod = texto;
+		if (valor !== null) repl.valor = valor;
+	}
+	const base = `FROM ${b.FIN()}.mv_conta WHERE CONTA = :conta AND IFNULL(CONCILIADO, 'N') <> 'S' ${filtro}`;
+	const [tot] = await b.consultar(`SELECT COUNT(*) AS total ${base}`, repl);
+	const data = await b.consultar(`SELECT CODIGO AS id, DATE_FORMAT(DATA_MVTO, '%Y-%m-%d') AS data, CREDITO_DEBITO AS tipo, VALOR AS valor, CONVERT(HISTORICO USING utf8) AS historico
+		${base} ORDER BY DATA_MVTO DESC, CODIGO DESC LIMIT :offset, :limite`, repl);
+	res.json({ total: Number(tot.total) || 0, data });
+});
+
+module.exports.conciliarLancamentos = rota('120.06', 'conciliar os lançamentos', async (req, res) => {
+	const data = String((req.body || {}).data || '').slice(0, 10);
+	if (data && data !== b.agora().data) await exigir(req, '120.10');
+	const ctx = await contexto(req);
+	const r = await conciliacao.conciliarLancamentos(ctx, { lancamentos: req.body.lancamentos, data: data || b.agora().data });
+	await registrarLogs(req, r.logs);
+	res.json({ success: true, conciliados: r.conciliados, message: `${r.conciliados} ${r.conciliados === 1 ? 'lançamento conciliado' : 'lançamentos conciliados'}.` });
+});
+
+module.exports.desconciliarLancamentos = rota('120.07', 'desconciliar os lançamentos', async (req, res) => {
+	const ctx = await contexto(req);
+	const r = await conciliacao.desconciliarLancamentos(ctx, { lancamentos: req.body.lancamentos });
+	await registrarLogs(req, r.logs);
+	res.json({ success: true, desconciliados: r.desconciliados, linhas_extrato: r.linhas_extrato, message: `${r.desconciliados} ${r.desconciliados === 1 ? 'lançamento desconciliado' : 'lançamentos desconciliados'}.` });
+});
+
+module.exports.detalhes = rota('120.08', 'carregar os detalhes da baixa', async (req, res) => res.json(await conciliacao.detalhes(await contexto(req), req.params.id)));
+module.exports.origem = rota('120.09', 'carregar a origem do lançamento', async (req, res) => res.json(await conciliacao.origem(await contexto(req), req.params.id)));
+
+module.exports.alterarDocumento = rota('120.13', 'alterar o documento', async (req, res) => {
+	const r = await conciliacao.alterarDocumento(await contexto(req), { lancamento: req.params.id, documento: (req.body || {}).documento });
+	await registrarLogs(req, r.logs);
+	res.json({ success: true });
+});
+
+module.exports.alterarPlano = rota('120.03', 'alterar o plano do lançamento', async (req, res) => {
+	const c = req.body || {};
+	const r = await conciliacao.alterarPlano(await contexto(req), { lancamento: req.params.id, plano: c.plano, centro: c.centro, historico: c.historico });
+	await registrarLogs(req, r.logs);
+	res.json({ success: true });
+});
+
+module.exports.excluirLancamento = rota('120.04', 'excluir o lançamento', async (req, res) => {
+	const r = await conciliacao.excluirLancamentoDireto(await contexto(req), { lancamento: req.params.id });
+	await registrarLogs(req, r.logs);
+	res.json({ success: true });
+});
+
+// ---------- regras de texto ----------
+module.exports.regras = rota('120.01', 'carregar as regras', async (req, res) => res.json({ data: await regras.listar(), tipos: await regras.tipos() }));
+
+const LOG_REGRA = { tabela: 'cad_extratobanco_texto', entidade: 'Regra de texto do extrato', rotulos: regras.ROTULOS };
+const paraLogRegra = (r) => (r ? {
+	descricao: r.descricao, tipo: r.tipo_nome, conta: r.conta_nome || '', banco: r.banco, plano: r.plano_nome ? `${r.plano} - ${r.plano_nome}` : r.plano || '',
+	centro: r.centro_nome ? `${r.centro} - ${r.centro_nome}` : r.centro || '', historico: r.historico, gera_pagar: r.gera_pagar,
+	fornecedor: r.fornecedor_nome || r.fornecedor || '', filial: r.filial || '', tipo_recebimento: r.tipo_recebimento_nome || r.tipo_recebimento || '',
+} : null);
+
+module.exports.gravarRegra = rota('122.03', 'gravar a regra', async (req, res) => {
+	const codigo = Number(req.params.id) || 0;
+	const r = await regras.gravar(req.body || {}, codigo);
+	await auditoria.registrar(req, { ...LOG_REGRA, registroId: r.codigo, acao: codigo ? 'A' : 'I', antes: paraLogRegra(r.antes), depois: paraLogRegra(r.depois), descricao: r.depois && r.depois.descricao });
+	res.status(codigo ? 200 : 201).json({ success: true, codigo: r.codigo, regra: r.depois });
+});
+
+module.exports.excluirRegra = rota('122.03', 'excluir a regra', async (req, res) => {
+	const r = await regras.excluir(req.params.id);
+	await auditoria.registrar(req, { ...LOG_REGRA, registroId: Number(req.params.id), acao: 'E', antes: paraLogRegra(r.antes), descricao: r.antes.descricao });
+	res.json({ success: true });
+});
+
+// ---------- Open Finance ----------
+/** Sincroniza a conta em segundo plano: responde 202 na hora e avisa no sino ao terminar (ou se falhar). */
+module.exports.sincronizarOpenFinance = rota('120.02', 'sincronizar o Open Finance', async (req, res) => {
+	const conta = await contaDaRequisicao(req, (req.body || {}).conta);
+	await openFinance.iniciar(conta.codigo, req.userId);
+	const lista = await filiais.permitidas(req);
+	res.status(202).json({ success: true, message: `Sincronização da conta ${conta.nome} iniciada. Você recebe o aviso no sino ao terminar.` });
+	setImmediate(() => { openFinance.sincronizarConta(conta.codigo, { usuario: req.userId, filiais: lista }).catch((e) => console.error('[Open Finance]', e)); });
+});

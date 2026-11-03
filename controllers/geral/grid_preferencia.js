@@ -83,6 +83,15 @@ const TELAS = {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Financeiro > Conciliação bancária: abas Extrato e Lançamentos
+	conciliacao_extrato: () => {
+		const f = require('../financeiro/conciliacao_bancaria_filtros');
+		return { colunas: f.colunasExtrato(), permitido: f.permitido };
+	},
+	conciliacao_lancamentos: () => {
+		const f = require('../financeiro/conciliacao_bancaria_filtros');
+		return { colunas: f.colunasLancamentos(), permitido: f.permitido };
+	},
 	contas_pagar: () => {
 		const f = require('../financeiro/contas_pagar_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

@@ -18,6 +18,11 @@ const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', '
 const dataSql = (expr) => `IF(${expr} > '1900-01-01', DATE_FORMAT(${expr}, '%Y-%m-%d'), NULL)`;
 const doFornecedor = (coluna) => `(SELECT ${coluna} FROM ${P()}_publico.cad_forn f WHERE f.CODIGO = ct_pagar.FORNECEDOR)`;
 const nomeEm = (tabela, banco, chave, coluna, nome = 'NOME') => `(SELECT TRIM(x.${nome}) FROM ${banco}.${tabela} x WHERE x.${chave} = ${coluna} AND ${coluna} > 0)`;
+// Transação da nota (faturamento) que gerou o título. O código da transação se repete em cada empresa (a chave é
+// empresa + código), por isso o filtro compara "empresa-código" e a coluna liga pelos dois
+const NOTA_DO_TITULO = () => `FROM ${P()}_principal.cad_nf n WHERE n.CODIGO = ct_pagar.CHAVE_MVTO AND ct_pagar.CHAVE_MVTO > 0`;
+const TRANSACAO_NOTA = () => `(SELECT IF(n.TRANSACAO > 0, CONCAT(n.FILIAL, '-', n.TRANSACAO), NULL) ${NOTA_DO_TITULO()})`;
+const NOME_TRANSACAO_NOTA = () => `(SELECT CONCAT(t.CODIGO, ' - ', TRIM(t.NOME)) ${NOTA_DO_TITULO().replace('WHERE', `INNER JOIN ${P()}_principal.transacoes t ON t.CODIGO = n.TRANSACAO AND t.FILIAL = n.FILIAL WHERE`)} LIMIT 1)`;
 const nomeColaborador = (coluna) => `(SELECT COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) FROM ${P()}_publico.cad_vend v WHERE v.CODIGO = ${coluna} AND ${coluna} > 0)`;
 
 /** Campos do filtro avançado. */
@@ -32,6 +37,7 @@ function campos() {
 		aprovado: { rotulo: 'Aprovado para pagamento', grupo: 'Título', tipo: 'sn', sql: "IF(ct_pagar.LIBERADO_PAGAMENTO = 'S', 'S', 'N')" },
 		aprovador: { rotulo: 'Aprovado por', grupo: 'Título', tipo: 'lista', sql: 'ct_pagar.APROVADOR_ID', semValor: '(COALESCE(ct_pagar.APROVADOR_ID, 0) = 0)' },
 		do_faturamento: { rotulo: 'Gerado por faturamento (nota)', grupo: 'Título', tipo: 'sn', sql: "IF(ct_pagar.CHAVE_MVTO > 0, 'S', 'N')" },
+		get transacao() { return { rotulo: 'Transação (do faturamento)', grupo: 'Título', tipo: 'lista', valorTexto: true, sql: TRANSACAO_NOTA(), semValor: `(${TRANSACAO_NOTA()} IS NULL)` }; },
 
 		// Fornecedor
 		fornecedor: { rotulo: 'Fornecedor', grupo: 'Fornecedor', tipo: 'lista', sql: 'ct_pagar.FORNECEDOR', busca: { endpoint: '/fornecedor/', titulo: 'Selecionar fornecedor' } },
@@ -79,6 +85,7 @@ function colunas() {
 		parcela: { rotulo: 'Parcela', grupo: 'Título', tipo: 'texto', dado: 'parcela', ordem: false },
 		empresa: { rotulo: 'Empresa', grupo: 'Título', tipo: 'texto', get sql() { return `(SELECT CONCAT(e.FILIAL, ' - ', COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.NOME_REDUZ)) FROM ${P()}_principal.empresas e WHERE e.FILIAL = ct_pagar.FILIAL)`; } },
 		historico: { rotulo: 'Histórico', grupo: 'Título', tipo: 'texto', sql: "NULLIF(TRIM(CAST(LEFT(ct_pagar.HISTORICO, 200) AS CHAR)), '')", ordem: false },
+		get transacao() { return { rotulo: 'Transação (do faturamento)', grupo: 'Título', tipo: 'texto', sql: NOME_TRANSACAO_NOTA() }; },
 		get fornecedor_documento() { return { rotulo: 'CNPJ/CPF', grupo: 'Fornecedor', tipo: 'texto', sql: doFornecedor('TRIM(f.CNPJ)') }; },
 		get fornecedor_cidade() { return { rotulo: 'Cidade/UF', grupo: 'Fornecedor', tipo: 'texto', sql: doFornecedor("NULLIF(CONCAT_WS('/', NULLIF(TRIM(f.CIDADE), ''), NULLIF(TRIM(f.ESTADO), '')), '')") }; },
 		get chave_pix() { return { rotulo: 'Chave PIX', grupo: 'Fornecedor', tipo: 'texto', sql: doFornecedor("NULLIF(TRIM(f.CHAVE_PIX), '')") }; },
@@ -116,7 +123,7 @@ async function catalogo(req, res) {
 	try {
 		const pub = `${P()}_publico`;
 		const prin = `${P()}_principal`;
-		const [empresas, planos, centros, tipos, projetos, colaboradores] = await Promise.all([
+		const [empresas, planos, centros, tipos, projetos, colaboradores, transacoes] = await Promise.all([
 			consultar(`SELECT FILIAL valor, CONCAT(FILIAL, ' - ', COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ)) texto FROM ${prin}.empresas ORDER BY FILIAL`).catch(() => []),
 			consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${prin}.plano_financeiro WHERE TRIM(NOME) <> '' ORDER BY NOME`).catch(() => []),
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(NOME), ' (inativo)'), TRIM(NOME)) texto FROM ${prin}.centro_custo WHERE TRIM(NOME) <> '' ORDER BY ATIVO = 'N', NOME`).catch(() => []),
@@ -124,10 +131,18 @@ async function catalogo(req, res) {
 			consultar(`SELECT ID_PROJETO valor, TRIM(DESCRICAO) texto FROM ${pub}.projeto WHERE TRIM(DESCRICAO) <> '' ORDER BY DESCRICAO`).catch(() => []),
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(COALESCE(NULLIF(TRIM(NOME), ''), APELIDO), ' (inativo)'), COALESCE(NULLIF(TRIM(NOME), ''), APELIDO)) texto
 				FROM ${pub}.cad_vend WHERE COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)) <> '' ORDER BY ATIVO = 'N', 2`).catch(() => []),
+			// Transações das notas (cadastro por empresa): entradas primeiro, que são as que costumam gerar contas a pagar
+			consultar(`SELECT t.FILIAL filial, t.CODIGO codigo, TRIM(t.NOME) nome, t.ENT_SAI ent_sai, t.ATIVA ativa
+				FROM ${prin}.transacoes t WHERE TRIM(t.NOME) <> '' ORDER BY t.ATIVA = 'N', t.ENT_SAI <> 'E', t.NOME, t.FILIAL`)
+				.then((linhas) => linhas.map((t) => ({
+					valor: `${t.filial}-${t.codigo}`,
+					texto: `${t.codigo} - ${t.nome} (${t.ent_sai === 'E' ? 'entrada' : 'saída'}, empresa ${t.filial})${t.ativa === 'N' ? ' (inativa)' : ''}`,
+				})))
+				.catch(() => []),
 		]);
 		const opcoes = {
 			filial: empresas, plano_financeiro: planos, centro_custo: centros, tipo_pagamento: tipos, projeto: projetos,
-			comprador: colaboradores, aprovador: colaboradores, fornecedor_uf: UFS.map((uf) => ({ valor: uf, texto: uf })),
+			comprador: colaboradores, aprovador: colaboradores, transacao: transacoes, fornecedor_uf: UFS.map((uf) => ({ valor: uf, texto: uf })),
 		};
 		const lista = catalogoPublico(campos(), await permitido(req))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))

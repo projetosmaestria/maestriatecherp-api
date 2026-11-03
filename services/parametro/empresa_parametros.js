@@ -3,10 +3,42 @@ const EmpresaParamStatusSeparacao = require('../../models/parametro/empresa_para
 const Status = require('../../models/vendas/status');
 const helper = require('../../utils/helper.util');
 const crypto = require('crypto');
+const { QueryTypes } = require('sequelize');
+const bancoEmpresa = require('../../utils/banco_empresa');
 const WhatsappAprovacao = require('../financeiro/whatsapp_aprovacao');
 const helena = require('../integracao/helena');
 
 const TAMANHO_MAX_MENSAGEM = 2000;
+
+/*
+ * Foto obrigatória no faturamento de entrada do aplicativo (scripts_banco/script_foto_obrigatoria_faturamento.sql).
+ * Fica fora do model: em base sem o script, a leitura devolve 'N' e os demais parâmetros continuam funcionando.
+ */
+const COLUNA_FOTO = 'foto_obrigatoria_faturamento_entrada';
+const bancoPrincipal = () => `${bancoEmpresa.prefixo()}_principal`;
+const tabelaParametros = () => `${bancoPrincipal()}.empresa_parametros`;
+async function temColunaFoto() {
+    const [linha] = await EmpresaParametros.sequelize.query(
+        `SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'empresa_parametros' AND COLUMN_NAME = :coluna`,
+        { type: QueryTypes.SELECT, replacements: { banco: bancoPrincipal(), coluna: COLUNA_FOTO } });
+    return Number(linha && linha.n) > 0;
+}
+async function lerFotoObrigatoria(idEmpresa) {
+    if (!(await temColunaFoto())) return 'N';
+    const [linha] = await EmpresaParametros.sequelize.query(
+        `SELECT ${COLUNA_FOTO} AS valor FROM ${tabelaParametros()} WHERE empresa_id = :id`, { type: QueryTypes.SELECT, replacements: { id: idEmpresa } });
+    return linha && linha.valor === 'S' ? 'S' : 'N';
+}
+async function gravarFotoObrigatoria(idEmpresa, valor) {
+    if (!(await temColunaFoto())) {
+        if (valor !== 'S') return;
+        const erro = new Error('Esta base ainda não tem o parâmetro "Foto obrigatória no faturamento de entrada". Peça ao suporte para aplicar o script do banco (script_foto_obrigatoria_faturamento.sql).');
+        erro.status = 422;
+        throw erro;
+    }
+    await EmpresaParametros.sequelize.query(
+        `UPDATE ${tabelaParametros()} SET ${COLUNA_FOTO} = :valor WHERE empresa_id = :id`, { replacements: { id: idEmpresa, valor } });
+}
 
 function novaChave() {
     return crypto.randomBytes(24).toString('hex');
@@ -81,6 +113,7 @@ module.exports.obterPorEmpresa = async function (empresaId, baseUrl) {
                 nomenclatura_caixa: 'Caixa',
                 status_iniciar_separacao: null,
                 status_finalizar_separacao: null,
+                foto_obrigatoria_faturamento_entrada: 'N',
                 status_separacao: listaStatusDetalhes
             };
         }
@@ -88,6 +121,7 @@ module.exports.obterPorEmpresa = async function (empresaId, baseUrl) {
         const resultado = {
             ...params.dataValues,
             ...whatsapp,
+            foto_obrigatoria_faturamento_entrada: await lerFotoObrigatoria(idEmpresa),
             status_separacao: listaStatusDetalhes
         };
         delete resultado.whatsapp_webhook_chave;
@@ -157,12 +191,23 @@ module.exports.salvar = async function (dados, baseUrl) {
             dadosSalvar.mensagem_whatsapp_faturamento = (!texto.trim() || texto.trim() === WhatsappAprovacao.MENSAGEM_PADRAO.trim()) ? null : texto;
         }
 
+        // Foto obrigatória no faturamento de entrada do app (não enviado mantém o valor atual). Conferido antes de
+        // gravar os demais campos: em base sem a coluna, marcar 'S' recusa tudo com 422
+        let fotoObrigatoria = null;
+        if (dados.foto_obrigatoria_faturamento_entrada !== undefined) {
+            const marcado = dados.foto_obrigatoria_faturamento_entrada;
+            fotoObrigatoria = (marcado === 'S' || marcado === true || marcado === 1 || marcado === '1' || marcado === 'true') ? 'S' : 'N';
+            if (fotoObrigatoria === 'S' && !(await temColunaFoto())) await gravarFotoObrigatoria(idEmpresa, 'S');
+        }
+
         if (params) {
             await params.update(dadosSalvar);
         } else {
             dadosSalvar.data_cadastro = new Date();
             params = await EmpresaParametros.create(dadosSalvar);
         }
+
+        if (fotoObrigatoria !== null) await gravarFotoObrigatoria(idEmpresa, fotoObrigatoria);
 
         // Sincroniza grid de status de separação se enviado
         if (Array.isArray(dados.status_separacao)) {
