@@ -79,4 +79,91 @@ async function bloquearNoEstorno(t, titulo) {
 	return { feito: false, motivo: 'sem comissão a bloquear' };
 }
 
-module.exports = { parametros, liberarNaBaixa, bloquearNoEstorno };
+/*
+ * Comissão na conciliação e na desconciliação de um lançamento de conta que é o depósito de cheques recebidos
+ * (cheques.CHAVE_MVTO = lançamento), como MOVCONTAS.pas (btnConciliarClick / btnDesconciliarClick):
+ *   ACC + P  libera (bloqueia) a comissão pelo cheque (comis_pgto.cheque_id) ou, sem linha por cheque, pelos
+ *            recebimentos baixados com o cheque;
+ *   AC  + P  libera a comissão dos recebimentos baixados com o cheque quando todos os cheques do recebimento já estão
+ *            conciliados (com LIBERAR_COMIS_REPASSE = 'S', cheque repassado também conta como liquidado);
+ *   AC  + F  libera a comissão da nota quando todas as parcelas estão pagas e todos os cheques conciliados.
+ * Na desconciliação, AC/ACC bloqueiam de novo a comissão ainda não paga (COMIS_PAGA <= 0). Lançamento que não é
+ * depósito de cheque não muda nada.
+ */
+async function chequesDoLancamento(t, mv) {
+	return b.consultar(`SELECT CODIGO AS codigo FROM ${b.FIN()}.cheques WHERE CHAVE_MVTO = :mv`, { mv: Number(mv) || 0 }, t);
+}
+
+async function recebimentosDosCheques(t, cheques) {
+	if (!cheques.length) return [];
+	return b.consultar(`SELECT DISTINCT CC.CT_PAGAR_RECEB AS codigo, R.CHAVE_MVTO AS nota FROM ${b.FIN()}.contas_cheques CC
+		JOIN ${b.FIN()}.ct_receb R ON R.CODIGO = CC.CT_PAGAR_RECEB
+		WHERE CC.PAGAR_RECEB = 'R' AND CC.EMIT_RECEB = 'R' AND CC.CHEQ_EMIT_RECEB IN (:cheques)`, { cheques: cheques.map((c) => c.codigo) }, t);
+}
+
+async function liberarNaConciliacao(t, mv) {
+	const p = await parametros(t);
+	if (!['AC', 'ACC'].includes(p.liberacao)) return { feito: false, motivo: p.liberacao || 'sem parâmetro' };
+	const cheques = await chequesDoLancamento(t, mv);
+	if (!cheques.length) return { feito: false, motivo: 'não é depósito de cheque' };
+	const dia = b.agora().data;
+	const recebs = await recebimentosDosCheques(t, cheques);
+	if (p.liberacao === 'ACC') {
+		if (p.tipo !== 'P') return { feito: false, motivo: 'ACC por faturamento' };
+		const n = await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = 'S', DATA_LIB = :dia WHERE cheque_id IN (:cheques)`, { dia, cheques: cheques.map((c) => c.codigo) }, t);
+		if (!n && recebs.length) await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = 'S', DATA_LIB = :dia WHERE COD_REC IN (:recebs)`, { dia, recebs: recebs.map((r) => r.codigo) }, t);
+		return { feito: true, tipo: 'ACC' };
+	}
+	const [rep] = await b.consultar(`SELECT LIBERAR_COMIS_REPASSE AS v FROM ${b.PRI()}.parametros LIMIT 1`, {}, t).catch(() => [{}]);
+	const repasse = String((rep && rep.v) || '').trim().toUpperCase() === 'S';
+	// Cheque do recebimento ainda não liquidado: depósito não conciliado (ou repassado, quando o parâmetro não aceita)
+	const pendentes = (sqlRecebs) => `SELECT COUNT(*) AS qtd FROM ${b.FIN()}.contas_cheques CC
+		JOIN ${b.FIN()}.cheques CR ON CR.CODIGO = CC.CHEQ_EMIT_RECEB LEFT JOIN ${b.FIN()}.mv_conta MC ON MC.CODIGO = CR.CHAVE_MVTO
+		WHERE CC.PAGAR_RECEB = 'R' AND CC.EMIT_RECEB = 'R' AND CC.CT_PAGAR_RECEB IN (${sqlRecebs})
+		  AND NOT (${repasse ? "CR.SITUACAO = 'P' OR " : ''}(MC.CONCILIADO = 'S' AND MC.CODIGO <> :mv) OR MC.CODIGO = :mv)`;
+	let liberados = 0;
+	if (p.tipo === 'P') {
+		for (const r of recebs) {
+			const [x] = await b.consultar(pendentes(':receb'), { receb: r.codigo, mv: Number(mv) }, t);
+			if (Number(x && x.qtd) > 0) continue;
+			liberados += await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = 'S', TIPO_LIB = 'A', DATA_LIB = :dia WHERE COD_REC = :receb`, { dia, receb: r.codigo }, t);
+		}
+		return { feito: true, tipo: 'P', liberados };
+	}
+	if (p.tipo === 'F') {
+		for (const nota of [...new Set(recebs.map((r) => Number(r.nota)).filter((n) => n > 0))]) {
+			const [aberto] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.FIN()}.ct_receb WHERE CHAVE_MVTO = :nota AND IFNULL(AGRUP_ORIGEM, 0) = 0 AND IFNULL(VALOR_PAGO, 0) <= 0`, { nota }, t);
+			if (Number(aberto && aberto.qtd) > 0) continue;
+			const [x] = await b.consultar(pendentes(`SELECT CODIGO FROM ${b.FIN()}.ct_receb WHERE CHAVE_MVTO = :nota AND IFNULL(AGRUP_ORIGEM, 0) = 0`), { nota, mv: Number(mv) }, t);
+			if (Number(x && x.qtd) > 0) continue;
+			liberados += await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = 'S', TIPO_LIB = 'A', DATA_LIB = :dia WHERE COD_NF = :nota`, { dia, nota }, t);
+		}
+		return { feito: true, tipo: 'F', liberados };
+	}
+	return { feito: false, motivo: 'sem comissão a liberar' };
+}
+
+async function bloquearNaDesconciliacao(t, mv) {
+	const p = await parametros(t);
+	if (!['AC', 'ACC'].includes(p.liberacao)) return { feito: false, motivo: p.liberacao || 'sem parâmetro' };
+	const cheques = await chequesDoLancamento(t, mv);
+	if (!cheques.length) return { feito: false, motivo: 'não é depósito de cheque' };
+	const recebs = await recebimentosDosCheques(t, cheques);
+	if (p.liberacao === 'ACC' && p.tipo === 'P') {
+		const n = await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = 'N' WHERE COMIS_PAGA <= 0 AND cheque_id IN (:cheques)`, { cheques: cheques.map((c) => c.codigo) }, t);
+		if (!n && recebs.length) await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = 'N' WHERE COMIS_PAGA <= 0 AND COD_REC IN (:recebs)`, { recebs: recebs.map((r) => r.codigo) }, t);
+		return { feito: true, tipo: 'ACC' };
+	}
+	if (p.liberacao === 'AC' && recebs.length) {
+		if (p.tipo === 'F') {
+			const notas = [...new Set(recebs.map((r) => Number(r.nota)).filter((n) => n > 0))];
+			if (notas.length) await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = 'N' WHERE COMIS_PAGA <= 0 AND COD_NF IN (:notas)`, { notas }, t);
+		} else {
+			await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = 'N' WHERE COMIS_PAGA <= 0 AND COD_REC IN (:recebs)`, { recebs: recebs.map((r) => r.codigo) }, t);
+		}
+		return { feito: true, tipo: p.tipo };
+	}
+	return { feito: false, motivo: 'sem comissão a bloquear' };
+}
+
+module.exports = { parametros, liberarNaBaixa, bloquearNoEstorno, liberarNaConciliacao, bloquearNaDesconciliacao };

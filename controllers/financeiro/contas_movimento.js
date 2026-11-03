@@ -623,11 +623,9 @@ module.exports.delete = async function (req, res) {
     }
 };
 
-// URL de Homologação da TecnoSpeed:
-const BASE_URL_OPENFINANCE = 'https://staging.pagamentobancario.com.br/api/v1';
-
-// URL de Produção da TecnoSpeed (comentado para homologação):
-// const BASE_URL_OPENFINANCE = 'https://api.pagamentobancario.com.br/api/v1';
+// Endereço e credenciais da TecnoSpeed: configuração da API (OPEN_FINANCE_URL, OPEN_FINANCE_CNPJSH, OPEN_FINANCE_TOKENSH),
+// nunca no código (services/financeiro/open_finance_service.js)
+const openFinanceConfig = require("../../services/financeiro/open_finance_service");
 
 module.exports.openFinance = async function (req, res) {
     if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, "habilitar o Open Finance em contas movimento", "Alterar (122.03)");
@@ -665,13 +663,12 @@ module.exports.openFinance = async function (req, res) {
         const cnpjLimpo = String(empresa.cnpj || '').replace(/\D/g, '');
         const cepLimpo = String(empresa.cep || '').replace(/\D/g, '');
 
-        const headers = {
-            'cnpjsh': '15551588000149',
-            'tokensh': 'd0a7c35f9d7092c10da23f05c32bb36f',
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36 Edg/155.0.0.0',
-            'Accept': 'application/json, text/plain, */*',
-            'Content-Type': 'application/json'
-        };
+        let headers;
+        try {
+            headers = openFinanceConfig.cabecalhos();
+        } catch (e) {
+            return res.status(e.status || 503).json({ message: e.message });
+        }
 
         // Dados do Pagador (Payer)
         const payerPayload = {
@@ -687,7 +684,7 @@ module.exports.openFinance = async function (req, res) {
 
         // Envio do cadastro de Pagador
         try {
-            const payerPostResponse = await fetch(`${BASE_URL_OPENFINANCE}/payer`, {
+            const payerPostResponse = await fetch(`${openFinanceConfig.urlBase()}/payer`, {
                 method: 'POST',
                 headers: headers,
                 body: JSON.stringify(payerPayload)
@@ -700,7 +697,7 @@ module.exports.openFinance = async function (req, res) {
                     'payercpfcnpj': cnpjLimpo
                 };
 
-                await fetch(`${BASE_URL_OPENFINANCE}/payer`, {
+                await fetch(`${openFinanceConfig.urlBase()}/payer`, {
                     method: 'PUT',
                     headers: putHeaders,
                     body: JSON.stringify({ statementActived: true })
@@ -750,7 +747,7 @@ module.exports.openFinance = async function (req, res) {
         const accountPayload = [accountData];
 
         // Envio do cadastro da Conta (Account)
-        const accountResponse = await fetch(`${BASE_URL_OPENFINANCE}/account`, {
+        const accountResponse = await fetch(`${openFinanceConfig.urlBase()}/account`, {
             method: 'POST',
             headers: accountHeaders,
             body: JSON.stringify(accountPayload)
@@ -856,16 +853,15 @@ module.exports.confirmarOpenFinance = async function (req, res) {
             const empresa = await Filial.findOne({ where: { codigo: conta.filial } });
             const cnpjLimpo = empresa ? String(empresa.cnpj || '').replace(/\D/g, '') : '';
 
-            const headers = {
-                'cnpjsh': '15.551.588/0001-49',
-                'tokensh': 'd0a7c35f9d7092c10da23f05c32bb36f',
-                'payercpfcnpj': cnpjLimpo,
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36 Edg/155.0.0.0',
-                'Accept': 'application/json, text/plain, */*'
-            };
+            let headers;
+            try {
+                headers = openFinanceConfig.cabecalhos(cnpjLimpo);
+            } catch (e) {
+                return res.status(e.status || 503).json({ message: e.message });
+            }
 
             try {
-                const getAccountResponse = await fetch(`${BASE_URL_OPENFINANCE}/account/${accountHashFinal}`, {
+                const getAccountResponse = await fetch(`${openFinanceConfig.urlBase()}/account/${accountHashFinal}`, {
                     method: 'GET',
                     headers: headers
                 });

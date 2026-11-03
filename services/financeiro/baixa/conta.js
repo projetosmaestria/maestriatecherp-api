@@ -68,7 +68,60 @@ async function excluir(t, id, { saldo = true } = {}) {
 		if (mv.conciliado === 'S') await ajustarSaldo(t, mv.conta, inverso, 'C', mv.valor);
 	}
 	await b.executar(`DELETE FROM ${b.FIN()}.mv_conta WHERE CODIGO = :id`, { id: mv.id }, t);
+	// Linha do extrato ligada ao lançamento excluído volta a ficar pendente (sem sugerir o lançamento que sumiu)
+	await liberarLinhasDoExtrato(t, mv.id, { manterSugestao: false });
 	return mv;
+}
+
+/**
+ * Concilia um lançamento existente (btnConciliarClick do MOVCONTAS.pas): CONCILIADO = 'S' na data, SALDO_CONCILIADO
+ * da conta ± valor (pelo tipo de CADA lançamento — o desktop usa o tipo do registro corrente para a seleção toda) e
+ * cheque emitido do lançamento baixado (che_emit SITUACAO = 'B'). Recusa (409) o já conciliado. Devolve o lançamento antes.
+ */
+async function conciliar(t, id, data) {
+	const dia = b.dataValida(data);
+	if (!dia) throw new b.ErroBaixa(422, 'Informe a data da conciliação.');
+	const [mv] = await b.consultar(`SELECT CODIGO AS id FROM ${b.FIN()}.mv_conta WHERE CODIGO = :id FOR UPDATE`, { id: Number(id) || 0 }, t);
+	if (!mv) throw new b.ErroBaixa(404, `Lançamento de conta ${id} não encontrado.`);
+	const antes = await ler(t, id);
+	if (antes.conciliado === 'S' && b.dataValida(antes.data_conciliacao)) {
+		throw new b.ErroBaixa(409, `O lançamento ${id} já está conciliado em ${b.dataBr(antes.data_conciliacao)}.`);
+	}
+	await b.executar(`UPDATE ${b.FIN()}.mv_conta SET CONCILIADO = 'S', DATA_CONCILIACAO = :dia WHERE CODIGO = :id`, { dia, id: antes.id }, t);
+	await ajustarSaldo(t, antes.conta, antes.tipo, 'C', antes.valor);
+	await b.executar(`UPDATE ${b.FIN()}.che_emit SET SITUACAO = 'B', DATA_BAIXA = :dia WHERE SITUACAO <> 'D' AND CHAVE_MVTO = :id`, { dia, id: antes.id }, t);
+	return antes;
+}
+
+/**
+ * Desfaz a conciliação (btnDesconciliarClick do MOVCONTAS.pas): CONCILIADO = 'N', SALDO_CONCILIADO estornado, cheque
+ * emitido de volta a "a compensar" (SITUACAO = 'A') e a linha do extrato ligada ao lançamento volta a ficar pendente.
+ * Recusa (409) o que não está conciliado. Devolve o lançamento antes e as linhas do extrato liberadas.
+ */
+async function desconciliar(t, id) {
+	const [mv] = await b.consultar(`SELECT CODIGO AS id FROM ${b.FIN()}.mv_conta WHERE CODIGO = :id FOR UPDATE`, { id: Number(id) || 0 }, t);
+	if (!mv) throw new b.ErroBaixa(404, `Lançamento de conta ${id} não encontrado.`);
+	const antes = await ler(t, id);
+	if (!(antes.conciliado === 'S' && b.dataValida(antes.data_conciliacao))) throw new b.ErroBaixa(409, `O lançamento ${id} não está conciliado.`);
+	await b.executar(`UPDATE ${b.FIN()}.mv_conta SET CONCILIADO = 'N', DATA_CONCILIACAO = '0000-00-00' WHERE CODIGO = :id`, { id: antes.id }, t);
+	await ajustarSaldo(t, antes.conta, antes.tipo === 'C' ? 'D' : 'C', 'C', antes.valor);
+	await b.executar(`UPDATE ${b.FIN()}.che_emit SET SITUACAO = 'A', DATA_BAIXA = '0000-00-00' WHERE SITUACAO = 'B' AND CHAVE_MVTO = :id`, { id: antes.id }, t);
+	const linhas = await liberarLinhasDoExtrato(t, antes.id);
+	return { antes, linhas };
+}
+
+/** Linhas do extrato ligadas ao lançamento (MV_CONTA_ID, que pode ter vários códigos "1; 2") voltam a pendentes. */
+async function liberarLinhasDoExtrato(t, id, { manterSugestao = true } = {}) {
+	const linhas = await b.consultar(`SELECT CODIGO AS codigo, MV_CONTA_ID AS mv FROM ${b.PUB()}.cad_extratobanco_linhas
+		WHERE MV_CONTA_ID = :id OR CONCAT(';', REPLACE(REPLACE(MV_CONTA_ID, ' ', ''), ',', ';'), ';') LIKE :like FOR UPDATE`, { id: String(id), like: `%;${id};%` }, t);
+	for (const l of linhas) {
+		await b.executar(`UPDATE ${b.PUB()}.cad_extratobanco_linhas SET CONCILIADO = 'N', MV_CONTA_ID = NULL, PAGAR_ID = 0,
+			SUGESTAO_TIPO = IF(:unico, 'L', NULL), SUGESTAO_ID = IF(:unico, :id, NULL), SUGESTAO_PAGAR_RECEB = NULL, SUGESTAO_NIVEL = IF(:unico, 'S', NULL),
+			SUGESTAO_DIFERENCA = 0, SUGESTAO_MOTIVO = IF(:unico, :motivo, NULL), SUGESTAO_MANUAL = 'N',
+			CONCILIACAO_ACAO = NULL, CONCILIACAO_USUARIO = NULL, CONCILIACAO_EM = NULL WHERE CODIGO = :codigo`,
+		{ codigo: l.codigo, id: Number(id), unico: manterSugestao && !/[;,]/.test(String(l.mv)), motivo: `Lançamento ${id} (estava conciliado com esta linha)` }, t);
+	}
+	return linhas.map((l) => l.codigo);
 }
 
 /** Conta movimento (nome, tipo, empresa). */
@@ -78,4 +131,4 @@ async function dados(t, conta) {
 	return c || null;
 }
 
-module.exports = { lancar, ajustarSaldo, ler, excluir, dados };
+module.exports = { lancar, ajustarSaldo, ler, excluir, dados, conciliar, desconciliar, liberarLinhasDoExtrato };

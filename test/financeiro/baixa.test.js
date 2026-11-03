@@ -181,10 +181,70 @@ describe('baixas de outras rotinas pelo serviço', () => {
 		expect(logs.map((l) => l[0])).toEqual(['1', '5']);
 	});
 
-	test('baixarPelaConta (extrato OFX) não mexe no saldo da conta e mantém COD_BAIXA 0', async () => {
-		await baixa.baixarPelaConta(null, { tipo: 'P', codigo: 30, baixar: false, novoLancamento: { conta: 4, tipo: 'D', valor: 50, historico: 'x', data: '2026-11-01', conciliacao: '2026-11-02' } });
-		expect(falso.gravados(/UPDATE fin\.ct_mvto/)).toHaveLength(0);
-		expect(falso.gravados(/INSERT INTO fin\.contas_mvtos/)[0].repl).toMatchObject({ titulo: 30, codBaixa: 0 });
-		expect(falso.gravados(/UPDATE fin\.ct_pagar/)).toHaveLength(0);
+	test('baixarPeloExtrato: um lançamento conciliado (saldo do sistema e conciliado), vínculo com COD_BAIXA e baixa com juros', async () => {
+		tituloNoBanco('ct_receb', titulo({ codigo: 10, valor: 100 }));
+		const r = await baixa.baixarPeloExtrato('T', { conta: 4, tipoLancamento: 'C', data: '2026-10-23', valorLinha: 103, historico: 'h', codBaixa: 777, titulos: [{ tipo: 'R', codigo: 10, valorPago: 103, juros: 3 }] });
+		expect(falso.gravados(/INSERT INTO fin\.mv_conta/)[0].repl).toMatchObject({ conta: 4, tipo: 'C', valor: 103, conciliado: 'S', conciliacao: '2026-10-23', data: '2026-10-23' });
+		expect(falso.gravados(/UPDATE fin\.ct_mvto SET SALDO_SISTEMA/)).toHaveLength(1);
+		expect(falso.gravados(/UPDATE fin\.ct_mvto SET SALDO_CONCILIADO/)).toHaveLength(1);
+		expect(falso.gravados(/INSERT INTO fin\.contas_mvtos/)[0].repl).toMatchObject({ titulo: 10, tipo: 'R', codBaixa: 777 });
+		expect(falso.gravados(/UPDATE fin\.ct_receb SET DATA_PGTO/)[0].repl).toMatchObject({ data: '2026-10-23', valor: 103, juros: 3 });
+		expect(r.titulos[0].depois).toMatchObject({ valor_pago: 103, juros: 3 });
+	});
+
+	test('baixarPeloExtrato nunca quita com valor diferente sem escolha (409) e confere a soma da linha', async () => {
+		tituloNoBanco('ct_receb', titulo({ codigo: 10, valor: 100 }));
+		await expect(baixa.baixarPeloExtrato('T', { conta: 4, tipoLancamento: 'C', data: '2026-10-23', valorLinha: 90, historico: 'h', codBaixa: 1, titulos: [{ tipo: 'R', codigo: 10, valorPago: 90 }] }))
+			.rejects.toMatchObject({ status: 409, message: expect.stringMatching(/diferente do total/) });
+		await expect(baixa.baixarPeloExtrato('T', { conta: 4, tipoLancamento: 'C', data: '2026-10-23', valorLinha: 150, historico: 'h', codBaixa: 1, titulos: [{ tipo: 'R', codigo: 10, valorPago: 100 }] }))
+			.rejects.toMatchObject({ status: 409, message: expect.stringMatching(/soma dos títulos/) });
+		expect(falso.estado.gravacoes).toHaveLength(0);
+	});
+
+	test('baixarPeloExtrato com desconto e baixa parcial (título novo com o restante)', async () => {
+		tituloNoBanco('ct_receb', titulo({ codigo: 10, valor: 100, vencimento: '2026-10-20' }));
+		await baixa.baixarPeloExtrato('T', { conta: 4, tipoLancamento: 'C', data: '2026-10-23', valorLinha: 95, historico: 'h', codBaixa: 1, titulos: [{ tipo: 'R', codigo: 10, valorPago: 95, desconto: 5 }] });
+		expect(falso.gravados(/UPDATE fin\.ct_receb SET DATA_PGTO/)[0].repl).toMatchObject({ valor: 95, desconto: 5 });
+		falso.limpar();
+		tituloNoBanco('ct_receb', titulo({ codigo: 10, valor: 100, vencimento: '2026-10-20' }));
+		falso.quando(/FROM information_schema\.COLUMNS/, [{ c: 'CODIGO' }, { c: 'VALOR' }, { c: 'VENCIMENTO' }, { c: 'CLIENTE' }]);
+		const r = await baixa.baixarPeloExtrato('T', { conta: 4, tipoLancamento: 'C', data: '2026-10-23', valorLinha: 60, historico: 'h', codBaixa: 1, titulos: [{ tipo: 'R', codigo: 10, valorPago: 60, parcial: { vencimentoRestante: '2026-11-20' } }] });
+		const copia = falso.gravados(/INSERT INTO fin\.ct_receb \(`VALOR`, `VENCIMENTO`, `CLIENTE`\)/)[0];
+		expect(copia.repl).toMatchObject({ restante: 40, venc: '2026-11-20' });
+		expect(falso.gravados(/UPDATE fin\.ct_receb SET VALOR = :valor, PARCIAL = 'S'/)[0].repl).toMatchObject({ valor: 60 });
+		expect(r.titulos[0].parcial).toMatchObject({ restante: 40 });
+	});
+
+	test('baixa parcial recusada para título rateado ou com comissão (409)', async () => {
+		tituloNoBanco('ct_receb', titulo({ codigo: 10, valor: 100 }));
+		falso.quando(/FROM fin\.ct_rateio/, [{ qtd: 1 }]);
+		await expect(baixa.baixarPeloExtrato('T', { conta: 4, tipoLancamento: 'C', data: '2026-10-23', valorLinha: 60, historico: 'h', codBaixa: 1, titulos: [{ tipo: 'R', codigo: 10, valorPago: 60, parcial: {} }] }))
+			.rejects.toMatchObject({ status: 409, message: expect.stringMatching(/rateado/) });
+		falso.quando(/FROM fin\.ct_rateio/, [{ qtd: 0 }]);
+		falso.quando(/FROM pri\.comis_pgto/, [{ qtd: 2 }]);
+		await expect(baixa.baixarPeloExtrato('T', { conta: 4, tipoLancamento: 'C', data: '2026-10-23', valorLinha: 60, historico: 'h', codBaixa: 1, titulos: [{ tipo: 'R', codigo: 10, valorPago: 60, parcial: {} }] }))
+			.rejects.toMatchObject({ status: 409, message: expect.stringMatching(/comissão/) });
+	});
+
+	test('conta.conciliar e conta.desconciliar mexem no saldo conciliado pelo tipo de cada lançamento, no cheque emitido e liberam a linha do extrato', async () => {
+		const mv = { id: 900, conta: 4, data: '2026-10-22', tipo: 'D', valor: 50, historico: 'x', conciliado: 'N', data_conciliacao: '0000-00-00', plano: 1, centro: 0 };
+		falso.quando(/FROM fin\.mv_conta WHERE CODIGO = :id FOR UPDATE/, [{ id: 900 }]);
+		falso.quando(/FROM fin\.mv_conta WHERE CODIGO = :id$/m, [mv]);
+		falso.quando(/SELECT CODIGO AS id, CONTA AS conta/, [mv]);
+		await baixa.conta.conciliar('T', 900, '2026-10-23');
+		expect(falso.gravados(/UPDATE fin\.mv_conta SET CONCILIADO = 'S'/)[0].repl).toMatchObject({ dia: '2026-10-23', id: 900 });
+		expect(falso.gravados(/SALDO_CONCILIADO = SALDO_CONCILIADO -/)[0].repl).toMatchObject({ valor: 50, conta: 4 });
+		expect(falso.gravados(/UPDATE fin\.che_emit SET SITUACAO = 'B'/)).toHaveLength(1);
+		falso.limpar();
+		const conc = { ...mv, conciliado: 'S', data_conciliacao: '2026-10-23' };
+		falso.quando(/FROM fin\.mv_conta WHERE CODIGO = :id FOR UPDATE/, [{ id: 900 }]);
+		falso.quando(/SELECT CODIGO AS id, CONTA AS conta/, [conc]);
+		falso.quando(/FROM pub\.cad_extratobanco_linhas/, [{ codigo: 55, mv: '900' }]);
+		const r = await baixa.conta.desconciliar('T', 900);
+		expect(falso.gravados(/SALDO_CONCILIADO = SALDO_CONCILIADO \+/)[0].repl).toMatchObject({ valor: 50 });
+		expect(falso.gravados(/UPDATE fin\.che_emit SET SITUACAO = 'A'/)).toHaveLength(1);
+		expect(falso.gravados(/UPDATE pub\.cad_extratobanco_linhas SET CONCILIADO = 'N'/)[0].repl).toMatchObject({ codigo: 55, unico: true, id: 900 });
+		expect(r.linhas).toEqual([55]);
+		await expect(baixa.conta.conciliar('T', 900, '2026-10-23')).rejects.toMatchObject({ status: 409 });
 	});
 });

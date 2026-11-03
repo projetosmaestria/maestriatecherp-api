@@ -232,6 +232,16 @@ const RECEBER_EMPRESA = {
 	TIPO_EQUIFAX: { tipo: 'lista', opcoes: { 0: 'Automático', 1: 'Dado positivo', 2: 'Débito pendente' }, rotulo: 'Tipo Equifax dos títulos novos', ajuda: 'Como os títulos novos desta empresa são informados ao Equifax. (Só no SAX desktop.)' },
 };
 
+// Conciliação bancária (Financeiro > Conciliação bancária; MOVCONTAS.pas e a conciliação do extrato do desktop)
+const CONCILIACAO_SISTEMA = {
+	LIBER_COMIS: { ...RECEBER_SISTEMA.LIBER_COMIS, ajuda: `${RECEBER_SISTEMA.LIBER_COMIS.ajuda} Na conciliação bancária (SAX desktop e SAX Web), "ao compensar" e "pela conciliação do cartão" liberam a comissão quando o depósito dos cheques é conciliado e bloqueiam de novo quando é desconciliado.` },
+	TIPO_PGTO_COMIS: { ...RECEBER_SISTEMA.TIPO_PGTO_COMIS, ajuda: `${RECEBER_SISTEMA.TIPO_PGTO_COMIS.ajuda} Na conciliação do depósito de cheques, "por faturamento" só libera quando todas as parcelas da nota estão pagas e todos os cheques conciliados.` },
+	LIBERAR_COMIS_REPASSE: { ...SN, rotulo: 'Cheque repassado conta como compensado para a comissão', ajuda: 'Com a liberação da comissão "ao compensar", trata o cheque repassado a terceiros como compensado ao conciliar o depósito dos outros cheques do mesmo recebimento. Vale no SAX desktop e na conciliação bancária do SAX Web.' },
+};
+const CONCILIACAO_EMPRESA = {
+	PAG_ACEITE: { ...PAGAR_EMPRESA.PAG_ACEITE, ajuda: 'O título a pagar só pode ser baixado depois de marcado como aceito. Vale na baixa do SAX desktop e também na conciliação bancária do SAX Web (baixa de título a pagar pelo extrato).' },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -246,6 +256,7 @@ const ASSUNTOS = {
 	compras: { rotulo: 'Compras', icone: 'fa-shopping-cart', sistema: COMPRAS_SISTEMA, empresa: COMPRAS_EMPRESA },
 	financeiro: { rotulo: 'Financeiro: plano financeiro e tipos de recebimento', icone: 'fa-coins', sistema: FINANCEIRO_SISTEMA, empresa: FINANCEIRO_EMPRESA },
 	caixa: { rotulo: 'Financeiro: caixa/balcão', icone: 'fa-cash-register', sistema: CAIXA_SISTEMA },
+	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },
 	auxiliares: { rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs', sistema: AUX_SISTEMA },
 	ppcp: { rotulo: 'PPCP (produção)', icone: 'fa-industry', sistema: PPCP_SISTEMA },
 	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },

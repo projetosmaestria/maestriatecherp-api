@@ -69,6 +69,14 @@ const TELAS = {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { nome: 'Contas a receber', campos: f.campos(), permitido: f.permitido };
 	},
+	conciliacao_extrato: () => {
+		const f = require('../financeiro/conciliacao_bancaria_filtros');
+		return { nome: 'Conciliação bancária: extrato', campos: f.camposExtrato(), permitido: f.permitido };
+	},
+	conciliacao_lancamentos: () => {
+		const f = require('../financeiro/conciliacao_bancaria_filtros');
+		return { nome: 'Conciliação bancária: lançamentos', campos: f.camposLancamentos(), permitido: f.permitido };
+	},
 	contas_pagar: () => {
 		const f = require('../financeiro/contas_pagar_filtros');
 		return { nome: 'Pagamentos', campos: f.campos(), permitido: f.permitido };
