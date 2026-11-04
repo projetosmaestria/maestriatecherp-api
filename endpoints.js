@@ -113,6 +113,7 @@ module.exports = function (app) {
     app.use('/produto', require('./routes/compra/produto'));
     app.use('/padronizado', require('./routes/compra/padronizado'));
     app.use('/servico', require('./routes/compra/servico'));
+    app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tabela_preco_cadastro', require('./routes/compra/tabela_preco_cadastro'));
     app.use('/tab_preco_cliente', require('./routes/compra/tabela_preco_cliente'));
