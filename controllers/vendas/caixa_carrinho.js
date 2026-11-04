@@ -3,13 +3,13 @@ const CaixaCarrinho = require('../../models/vendas/caixa_carrinho');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 
-// Parâmetros > Colaboradores > Configurar Permissões > 1001 - Caixas / Carrinhos (faixa reservada ao SAX Web).
+// Cadastros > Colaboradores > Configurar Permissões > 1001 - Caixas / Carrinhos (faixa reservada ao SAX Web).
 // Valem para o SAX Web e para o aplicativo; vincular/desvincular (separação) não dependem delas.
 const PERMISSAO_NOVO = '1001.02';
 const PERMISSAO_ALTERAR = '1001.03';
 const PERMISSAO_EXCLUIR = '1001.04';
 const PERMISSAO_HISTORICO = '1001.06';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Separação de Pedido &gt; 1001 - Caixas / Carrinhos';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Separação de Pedido &gt; 1001 - Caixas / Carrinhos';
 
 const SITUACOES = { L: 'Livre', U: 'Em uso', M: 'Manutenção', AC: 'Aguardando conferência' };
 

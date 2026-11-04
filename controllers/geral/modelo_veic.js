@@ -10,11 +10,11 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosModelo = require('./modelo_veic_filtros');
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Veículos > 008 - Modelos
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > Veículos > 008 - Modelos
 const PERMISSAO_NOVO = '008.02';
 const PERMISSAO_ALTERAR = '008.03';
 const PERMISSAO_EXCLUIR = '008.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Veículos &gt; 008 - Modelos';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Veículos &gt; 008 - Modelos';
 
 // "marca" ordena pelo nome da marca (as telas antigas mandam campo "marca")
 const NOME_MARCA = Sequelize.literal('(SELECT ma.DESCRICAO FROM cad_marc ma WHERE ma.CODIGO = cad_mode.MARCA)');

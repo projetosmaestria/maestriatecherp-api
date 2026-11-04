@@ -5,11 +5,11 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 011 - Grupos
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 011 - Grupos
 const PERMISSAO_NOVO = '011.02';
 const PERMISSAO_ALTERAR = '011.03';
 const PERMISSAO_EXCLUIR = '011.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 011 - Grupos';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 011 - Grupos';
 
 const ORDENACOES = { codigo: 'codigo', nome: 'nome', ativo: 'ativo', qtd_produtos: Sequelize.literal('qtd_produtos'), qtd_subgrupos: Sequelize.literal('qtd_subgrupos') };
 // Produtos e subgrupos do grupo

@@ -2,12 +2,12 @@ const TipoPedidoService = require('../../services/vendas/tipo_pedido');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 
-// Parâmetros > Colaboradores > Configurar Permissões > 432 - Tipos de Pedidos
+// Cadastros > Colaboradores > Configurar Permissões > 432 - Tipos de Pedidos
 // (em permissoes_funcoes o item aparece com o nome "Tipos de OS", mas a árvore de permissões e o desktop usam 432 para Tipos de Pedidos)
 const PERMISSAO_NOVO = '432.02';
 const PERMISSAO_ALTERAR = '432.03';
 const PERMISSAO_EXCLUIR = '432.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; 432 - Tipos de Pedidos';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; 432 - Tipos de Pedidos';
 
 // Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela
 const LOG = {

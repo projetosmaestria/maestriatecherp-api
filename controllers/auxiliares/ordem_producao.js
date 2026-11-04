@@ -98,7 +98,7 @@ module.exports.gerarOrdemProducao = async function(req, res) {
             finalFilialId = empresa ? Number(empresa.filial) : null;
         }
         if (!finalFilialId || !(await filiais.liberada(req, finalFilialId))) {
-            return res.status(403).json({ success: false, message: 'A empresa do pedido não está liberada para você (Parâmetros &gt; Colaboradores &gt; Liberação de filial).' });
+            return res.status(403).json({ success: false, message: 'A empresa do pedido não está liberada para você (Cadastros &gt; Colaboradores &gt; Liberação de filial).' });
         }
         const [parametros] = await dbPrincipal.query('SELECT SETOR_PRODUTO_ACABADO_PCP_ID FROM parametros LIMIT 1;');
         const setorAcabado = parametros && parametros[0] && Number(parametros[0].SETOR_PRODUTO_ACABADO_PCP_ID) > 0 ? Number(parametros[0].SETOR_PRODUTO_ACABADO_PCP_ID) : null;

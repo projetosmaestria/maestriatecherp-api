@@ -19,7 +19,7 @@ const PR = () => bancoEmpresa.banco('principal');
 const PU = () => bancoEmpresa.banco('publico');
 const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements });
 
-// Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > Legislações > Federais > 473
+// Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > Legislações > Federais > 473
 // (o mesmo item libera também a Tabela CEST)
 const PERMISSAO = {
 	consultar: { codigo: '473.01', nome: 'Consultar' },
@@ -27,7 +27,7 @@ const PERMISSAO = {
 	alterar: { codigo: '473.03', nome: 'Alterar' },
 	excluir: { codigo: '473.04', nome: 'Excluir' },
 };
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Legislações &gt; Federais &gt; 473 - Tabela CAMEX / CEST';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Legislações &gt; Federais &gt; 473 - Tabela CAMEX / CEST';
 
 function semPermissao(res, acao, permissao) {
 	return res.status(403).json({

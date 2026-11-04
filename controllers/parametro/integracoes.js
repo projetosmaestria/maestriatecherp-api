@@ -23,11 +23,11 @@ const P = () => bancoEmpresa.prefixo();
 const consultar = (sql, replacements) => principal.query(sql, { replacements, type: QueryTypes.SELECT });
 
 const PERMISSAO = { consultar: '1013.01', ativar: '1013.02' };
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 1013 - Loja de integrações';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 1013 - Loja de integrações';
 const semPermissao = (res, acao, funcao) => res.status(403).json({
     message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${funcao}</small>`,
 });
-const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Parâmetros > Colaboradores > Liberação de filial).';
+const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).';
 const SEM_TABELA = 'A Loja de integrações ainda não foi preparada no banco desta empresa. Peça ao suporte da Xkey para aplicar a atualização do banco (script da Loja de integrações).';
 
 const LOG = {
@@ -63,7 +63,7 @@ module.exports.catalogo = async function (req, res) {
     try {
         if (!(await helper.verificarPermissao(PERMISSAO.consultar, req.userId))) return semPermissao(res, 'consultar a loja de integrações', 'Consultar (1013.01)');
         const empresas = await empresasLiberadas(req);
-        if (!empresas.length) return res.status(404).json({ message: 'Nenhuma empresa liberada para você (Parâmetros > Colaboradores > Liberação de filial).' });
+        if (!empresas.length) return res.status(404).json({ message: 'Nenhuma empresa liberada para você (Cadastros > Colaboradores > Liberação de filial).' });
         const pedida = req.query.empresa !== undefined && req.query.empresa !== '' ? codigoDe(req.query.empresa) : null;
         const empresa = pedida === null ? empresas[0] : empresas.find((e) => e.codigo === pedida);
         if (!empresa) return res.status(404).json({ message: NAO_LIBERADA });

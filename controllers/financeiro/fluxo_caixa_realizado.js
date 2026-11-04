@@ -23,7 +23,7 @@ const { filiaisDoUsuario, consultar, dataValida, iso, n, r2, P } = comum;
  */
 
 const PERMISSAO = '150.01';
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação &gt; 150 - Fluxo de caixa';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação &gt; 150 - Fluxo de caixa';
 const TIPOS_CONTA = { B: 'Bancária', C: 'Caixa', F: 'Financeira', T: 'Transição' }; // como em Contas movimento
 const fin = () => `${P()}_financeiro`;
 const pri = () => `${P()}_principal`;

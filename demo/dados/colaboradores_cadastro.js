@@ -1,4 +1,4 @@
-// Colaboradores: casos da tela Parâmetros > Colaboradores e do login (bloqueado, primeiro acesso com a senha em
+// Colaboradores: casos da tela Cadastros > Colaboradores e do login (bloqueado, primeiro acesso com a senha em
 // branco, senha antiga no formato MD5 do desktop, sem empresa liberada, liberação com empresa que não existe mais),
 // cadastro completo (documentos, endereço, telefone) dos colaboradores-base e dados de RH fictícios.
 // Pode rodar sozinho sobre uma base demo já gerada: node demo/dados/colaboradores_cadastro.js

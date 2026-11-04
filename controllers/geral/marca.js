@@ -5,11 +5,11 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 010 - Editoras / Marcas
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 010 - Editoras / Marcas
 const PERMISSAO_NOVO = '010.02';
 const PERMISSAO_ALTERAR = '010.03';
 const PERMISSAO_EXCLUIR = '010.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 010 - Editoras / Marcas';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 010 - Editoras / Marcas';
 
 const ORDENACOES = { codigo: 'codigo', descricao: 'descricao', ativo: 'ativo', qtd_produtos: Sequelize.literal('qtd_produtos') };
 // Produtos da marca (sem chave estrangeira: o desktop grava 0 para "sem marca")

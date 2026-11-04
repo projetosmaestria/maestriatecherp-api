@@ -28,7 +28,7 @@ const PERMISSAO = {
 	relatorio: ['156.02', '156 - Movimento de caixa', 'Relatório'],
 	saldos: ['156.03', '156 - Movimento de caixa', 'Visualizar Saldos'],
 };
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação';
 
 const tem = (req, chave) => helper.verificarPermissao(PERMISSAO[chave][0], req.userId);
 const ehSupervisor = (req) => !!(req.restrito || helper.ehSupervisor(req.supervisor));

@@ -38,7 +38,7 @@ const dataIso = (v) => {
 const texto = (v) => (Buffer.isBuffer(v) ? v.toString('latin1') : String(v ?? '')).trim();
 const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Pagamentos &gt; Lançamentos/baixas';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Pagamentos &gt; Lançamentos/baixas';
 const PERMISSOES = {
 	consultar: { codigo: '115.01', acao: 'consultar contas a pagar', funcao: '115 - Geral &gt; Marcar Consultar (115.01)' },
 	novo: { codigo: '115.02', acao: 'duplicar contas a pagar', funcao: '115 - Geral &gt; Marcar Novo (115.02)' },
@@ -47,7 +47,7 @@ const PERMISSOES = {
 	recibo: { codigo: '115.12', acao: 'emitir recibos de pagamentos baixados', funcao: '115 - Geral &gt; Marcar Emitir Recibo (baixados) (115.12)' },
 	rateios: { codigo: '115.21', acao: 'ver o rateio de títulos', funcao: '115 - Geral &gt; Marcar Ratear (115.21)' },
 	semAprovacao: { codigo: '115.23', acao: 'visualizar pagamentos sem aprovação', funcao: '115 - Geral &gt; Marcar Visualizar pagamento sem aprovação (115.23)' },
-	baixa: { codigo: '120.08', acao: 'ver os detalhes da baixa', caminho: 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação &gt; Movimento de contas', funcao: '120 - Conciliação / Lançamentos &gt; Marcar Detalhes (120.08)' },
+	baixa: { codigo: '120.08', acao: 'ver os detalhes da baixa', caminho: 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação &gt; Movimento de contas', funcao: '120 - Conciliação / Lançamentos &gt; Marcar Detalhes (120.08)' },
 };
 const aviso = (p) => `Você não tem permissão para ${p.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${p.caminho || CAMINHO} &gt; ${p.funcao}</small>`;
 const pode = async (req, p) => req.supervisor === 'S' || helper.verificarPermissao(p.codigo, req.userId);

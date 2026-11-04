@@ -9,8 +9,8 @@ const EmpresaService = require('../../services/parametro/empresa');
  * a linha é criada só quando alguém grava. Gravar exige Empresas > Alterar (315.03).
  */
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 315 - Cadastro/parâmetros de empresas';
-const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Parâmetros > Colaboradores > Liberação de filial).';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 315 - Cadastro/parâmetros de empresas';
+const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).';
 
 module.exports.index = async function (req, res) {
 	try {

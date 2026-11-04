@@ -9,11 +9,11 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosMarca = require('./marca_veic_filtros');
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Veículos > 007 - Marcas
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > Veículos > 007 - Marcas
 const PERMISSAO_NOVO = '007.02';
 const PERMISSAO_ALTERAR = '007.03';
 const PERMISSAO_EXCLUIR = '007.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Veículos &gt; 007 - Marcas';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Veículos &gt; 007 - Marcas';
 
 // Veículos e modelos que usam a marca (sem chave estrangeira: o desktop grava 0 para "sem marca")
 const QTD_VEICULOS = Sequelize.literal(filtrosMarca.VEICULOS);

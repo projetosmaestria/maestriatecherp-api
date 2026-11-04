@@ -9,9 +9,9 @@ const { referenciaBloqueada } = require('../../utils/usos');
  * TAMANHO com P, M, G. As variações das grades gravam o texto do valor em itens_grade.VALOR.
  */
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Produtos > Grades > 057 - Características
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > Produtos > Grades > 057 - Características
 const PERMISSAO = { novo: '057.02', alterar: '057.03', excluir: '057.04' };
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; Grades &gt; 057 - Características';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; Grades &gt; 057 - Características';
 const LOG = { tabela: 'carac_grade', entidade: 'Característica de grade', rotulos: { descricao: 'Descrição', descricao_reduzida: 'Descrição reduzida', ordem: 'Ordem', valores: 'Valores' } };
 const ORDENACOES = { codigo: 'c.CODIGO', descricao: 'c.DESCRICAO', ordem: 'c.ORDEM', qtd_valores: 'qtd_valores', qtd_grades: 'qtd_grades' };
 

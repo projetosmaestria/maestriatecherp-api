@@ -6,11 +6,11 @@ const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
-// Parâmetros > Colaboradores > Configurar Permissões > Financeiro > Cadastros > 146 - Centros de custo
+// Cadastros > Colaboradores > Configurar Permissões > Financeiro > Cadastros > 146 - Centros de custo
 const PERMISSAO_NOVO = '146.02';
 const PERMISSAO_ALTERAR = '146.03';
 const PERMISSAO_EXCLUIR = '146.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Cadastros &gt; 146 - Centros de custo';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Cadastros &gt; 146 - Centros de custo';
 
 const FINANCEIRO = bancoEmpresa.banco('financeiro');
 const ORDENACOES = { codigo: 'codigo', nome: 'nome', ativo: 'ativo', data_cadastro: 'data_cadastro', qtd_lancamentos: Sequelize.literal('qtd_lancamentos') };

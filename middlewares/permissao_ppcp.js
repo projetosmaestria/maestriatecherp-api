@@ -49,7 +49,7 @@ const FUNCOES = {
 };
 // Funções de fora do módulo PPCP usadas por estas rotas: caminho completo do item
 const FORA_DO_PPCP = { '703': 'Aba PPCP &gt; Producao &gt; 703 - Imprimir quantidade superior de etiquetas', '009': 'Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro' };
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba PPCP &gt; Cadastro';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba PPCP &gt; Cadastro';
 
 function mensagem(codigo) {
     const [item] = codigo.split('.');

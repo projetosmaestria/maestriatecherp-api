@@ -5,12 +5,12 @@ const PlanoContabilRec = require('../../models/contabil/plano_contabil_receita')
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 
-// Permissões (Parâmetros > Colaboradores > Permissões de Acesso > Aba Financeiro > Cadastros > 064 - Plano financeiro).
+// Permissões (Cadastros > Colaboradores > Permissões de Acesso > Aba Financeiro > Cadastros > 064 - Plano financeiro).
 // O grupo não tem "Excluir": o código do plano fica gravado em contas a pagar/receber, movimentos, fornecedores etc.,
 // então o plano é inativado (Alterar), nunca excluído.
 const PERMISSAO_NOVO = '064.02';
 const PERMISSAO_ALTERAR = '064.03';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Cadastros &gt; 064 - Plano financeiro';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Cadastros &gt; 064 - Plano financeiro';
 
 function semPermissao(res, acao, funcao) {
 	return res.status(403).json({

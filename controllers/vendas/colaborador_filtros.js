@@ -4,7 +4,7 @@ const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
- * Filtro avançado e colunas da grid da listagem de Parâmetros > Colaboradores (GET /colaborador, Sequelize sobre
+ * Filtro avançado e colunas da grid da listagem de Cadastros > Colaboradores (GET /colaborador, Sequelize sobre
  * cad_vend com o apelido "cad_vend"). Sem senha, credenciais nem dados de recursos humanos (salário, banco, PIX,
  * CTPS, CNH, nascimento): esses campos ficam fora da grid, do filtro e da exportação.
  * Mantenha CAMPOS e COLUNAS alinhados ao incluir campos no cadastro.

@@ -37,7 +37,7 @@ const PRI = () => bancoEmpresa.banco('principal');
 async function avisoPermissao(codigo) {
 	const [p] = await db_principal.query(`SELECT ITEM_NOME AS item, ITEM AS funcao FROM ${PRI()}.permissoes_funcoes WHERE ITEM_IDX = :c LIMIT 1`, { replacements: { c: codigo }, type: QueryTypes.SELECT }).catch(() => []);
 	const caminho = p ? `${String(p.item).trim()} &gt; Marcar ${String(p.funcao).trim()} (${codigo})` : `Permissão ${codigo}`;
-	return `Você não tem a permissão ${codigo}${p ? ` (${String(p.funcao).trim()})` : ''} necessária para esta ação.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${caminho}</small>`;
+	return `Você não tem a permissão ${codigo}${p ? ` (${String(p.funcao).trim()})` : ''} necessária para esta ação.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${caminho}</small>`;
 }
 
 async function exigir(req, codigo) {

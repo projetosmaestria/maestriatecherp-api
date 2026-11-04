@@ -30,9 +30,9 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * Mesma permissão da tela do desktop (Integrações SAX > Conciliar Dados XKEY Conciliação).
  */
 
-// Parâmetros > Colaboradores > Permissões de Acesso > Aba Venda e Faturamento > Configurações > 433 - Integrações SAX
+// Cadastros > Colaboradores > Permissões de Acesso > Aba Venda e Faturamento > Configurações > 433 - Integrações SAX
 const PERMISSAO_CONSULTAR = '433.87';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX';
 
 const P = () => bancoEmpresa.prefixo();
 const FIN = () => `${P()}_financeiro`;
@@ -330,7 +330,7 @@ const PERMISSOES_ESTORNO = [
     ['433.88', 'Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX', 'Estornar Dados XKEY Conciliação'],
     ['158.03', 'Aba Financeiro &gt; Movimentação &gt; Movimento de cartões &gt; 158 - Conciliar', 'Estornar'],
 ];
-const CAMINHO_BASE = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ';
+const CAMINHO_BASE = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ';
 
 const LOG_LOTE = {
     tabela: 'conciliacao_conciliadora',

@@ -15,7 +15,7 @@ const helper = require('./helper.util');
  * apontada; pausada já começou. Os trechos usam os apelidos p (producoes), o (operacao_producao) e a (apontamento).
  */
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba PPCP &gt; Cadastro &gt; 424 - Ordem de Produção';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba PPCP &gt; Cadastro &gt; 424 - Ordem de Produção';
 const DATA_OK = (c) => `${c} > '1900-01-01'`;
 const n = (v) => Number(v) || 0;
 const r2 = (v) => Math.round(n(v) * 100) / 100;
@@ -115,7 +115,7 @@ async function filtros(req, res, { consequencia = 'então este painel não mostr
     }
     const filial = /^\d+$/.test(String(q.filial || '')) ? Number(q.filial) : null;
     if (filial !== null && !(await filiaisUsuario.liberada(req, filial))) {
-        res.status(403).json({ message: 'Esta empresa não está liberada para você (Parâmetros &gt; Colaboradores &gt; Liberação de filial).' });
+        res.status(403).json({ message: 'Esta empresa não está liberada para você (Cadastros &gt; Colaboradores &gt; Liberação de filial).' });
         return null;
     }
     const permitidas = await filiaisUsuario.permitidas(req);

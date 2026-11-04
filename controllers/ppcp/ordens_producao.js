@@ -239,7 +239,7 @@ module.exports.create = async function (req, res) {
             req.body.filial = helper.verificarDecodificarPk(req.body.filial);
         }
         if (!(await filiais.liberada(req, req.body.filial))) {
-            return res.status(403).json({ success: false, message: 'Esta empresa não está liberada para você (Parâmetros &gt; Colaboradores &gt; Liberação de filial).' });
+            return res.status(403).json({ success: false, message: 'Esta empresa não está liberada para você (Cadastros &gt; Colaboradores &gt; Liberação de filial).' });
         }
         req.body.producao_usuario_id = Number(req.userId) || 0;
         const novaOrdem = await OrdensProducao.create(req.body);
@@ -265,7 +265,7 @@ module.exports.update = async function (req, res) {
         if (req.body.filial) {
             req.body.filial = helper.verificarDecodificarPk(req.body.filial);
             if (!(await filiais.liberada(req, req.body.filial))) {
-                return res.status(403).json({ success: false, message: 'Esta empresa não está liberada para você (Parâmetros &gt; Colaboradores &gt; Liberação de filial).' });
+                return res.status(403).json({ success: false, message: 'Esta empresa não está liberada para você (Cadastros &gt; Colaboradores &gt; Liberação de filial).' });
             }
         }
         delete req.body.producao_usuario_id;

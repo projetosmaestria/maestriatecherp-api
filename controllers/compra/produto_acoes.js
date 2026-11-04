@@ -34,7 +34,7 @@ const dataIso = (v) => {
 const dataValida = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
 const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso';
 const CAD = 'Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro';
 const PERMISSOES = {
 	clientes: { codigo: '009.07', acao: 'ver os clientes que compraram o produto', caminho: `${CAD} &gt; Marcar Clientes que compraram este produto (009.07)` },

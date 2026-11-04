@@ -8,12 +8,12 @@ const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 
-// Permissões de Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > 1004 - Status
+// Permissões de Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > 1004 - Status
 // (a consulta não é barrada: a lista de status é usada por orçamentos, pedidos, O.S. e outras telas)
 const PERMISSAO_NOVO = '1004.02';
 const PERMISSAO_ALTERAR = '1004.03';
 const PERMISSAO_EXCLUIR = '1004.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 1004 - Status';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 1004 - Status';
 
 function semPermissao(res, acao, funcao) {
 	return res.status(403).json({

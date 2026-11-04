@@ -8,12 +8,12 @@ const { Sequelize } = require("sequelize");
 const auditoria = require("../../utils/auditoria");
 const bancoEmpresa = require('../../utils/banco_empresa');
 
-// Permissões (Parâmetros > Colaboradores > Permissões de Acesso > Aba Financeiro > Cadastros > 122 - Contas movimento).
+// Permissões (Cadastros > Colaboradores > Permissões de Acesso > Aba Financeiro > Cadastros > 122 - Contas movimento).
 // Habilitar o Open Finance usa a mesma permissão de Alterar.
 const PERMISSAO_NOVO = "122.02";
 const PERMISSAO_ALTERAR = "122.03";
 const PERMISSAO_EXCLUIR = "122.04";
-const CAMINHO_PERMISSAO = "Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Cadastros &gt; 122 - Contas movimento";
+const CAMINHO_PERMISSAO = "Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Cadastros &gt; 122 - Contas movimento";
 
 function semPermissao(res, acao, funcao) {
     return res.status(403).json({

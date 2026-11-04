@@ -17,11 +17,11 @@ const filtrosMargem = require('./margem_adicional_filtros');
  * O GET não confere permissão (listas de outras telas).
  */
 
-// Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > Produtos > 339 - Composições da margem
+// Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > Produtos > 339 - Composições da margem
 const PERMISSAO_NOVO = '339.02';
 const PERMISSAO_ALTERAR = '339.03';
 const PERMISSAO_EXCLUIR = '339.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 339 - Composições da margem';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 339 - Composições da margem';
 
 const { TIPOS, DESPESAS } = filtrosMargem;
 const PERC_MAXIMO = 99.999;

@@ -29,7 +29,7 @@ const PERMISSOES = {
     alterar: ['1014.03', '315.03'],
     testar: ['1014.06', '315.03'],
 };
-const CAMINHO_1014 = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 1014 - Parâmetros das integrações';
+const CAMINHO_1014 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 1014 - Parâmetros das integrações';
 const FUNCOES = { consultar: 'Consultar (1014.01)', alterar: 'Alterar (1014.03)', testar: 'Testar conexão (1014.06)' };
 
 const P = () => bancoEmpresa.prefixo();
@@ -63,7 +63,7 @@ function semPermissao(res, acao, tipo = 'alterar') {
     });
 }
 
-const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Parâmetros > Colaboradores > Liberação de filial).';
+const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).';
 
 // A empresa existe e está liberada ao usuário (Colaboradores > Liberação de filial; supervisor vê todas)
 async function empresaExiste(id, req) {

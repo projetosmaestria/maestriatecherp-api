@@ -24,7 +24,7 @@ const consultar = (sql, replacements, transaction) => db_principal.query(sql, { 
 const DIAS_GIRO = 180;
 const COMPRAS_ANTERIORES = 5;
 
-// Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Compra > 027 - Orçamentos
+// Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Compra > 027 - Orçamentos
 const PERMISSAO = {
 	consultar: { codigo: '027.01', nome: 'Consultar' },
 	novo: { codigo: '027.02', nome: 'Novo' },
@@ -33,7 +33,7 @@ const PERMISSAO = {
 	reprovar: { codigo: '027.07', nome: 'Reprovar' },
 	relatorios: { codigo: '027.05', nome: 'Relatórios' },
 };
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Compra &gt; 027 - Orçamentos';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Compra &gt; 027 - Orçamentos';
 
 function semPermissao(res, acao, permissao) {
 	return res.status(403).json({

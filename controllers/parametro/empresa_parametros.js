@@ -5,14 +5,14 @@ const helper = require('../../utils/helper.util');
 const EmpresaService = require('../../services/parametro/empresa');
 
 // Gravar os parâmetros da empresa exige Empresas > Alterar (315.03); só valem as empresas liberadas ao usuário
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 315 - Cadastro/parâmetros de empresas';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 315 - Cadastro/parâmetros de empresas';
 async function podeGravar(req, res, empresaId) {
     if (!(await helper.verificarPermissao('315.03', req.userId))) {
         res.status(403).json({ message: `Você não tem permissão para alterar os parâmetros das empresas.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar Alterar (315.03)</small>` });
         return false;
     }
     if (!(await EmpresaService.liberada(req, Number(helper.verificarDecodificarPk(empresaId)) || 0))) {
-        res.status(404).json({ message: 'Empresa não encontrada ou não liberada para você (Parâmetros > Colaboradores > Liberação de filial).' });
+        res.status(404).json({ message: 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).' });
         return false;
     }
     return true;
@@ -53,7 +53,7 @@ module.exports.obter = async function (req, res) {
     try {
         const empresaId = req.params.empresa_id || req.query.empresa_id;
         if (!(await EmpresaService.liberada(req, Number(helper.verificarDecodificarPk(empresaId)) || 0))) {
-            return res.status(404).json({ message: 'Empresa não encontrada ou não liberada para você (Parâmetros > Colaboradores > Liberação de filial).' });
+            return res.status(404).json({ message: 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).' });
         }
         const resultado = await service.obterPorEmpresa(empresaId, baseUrl(req));
         res.json(resultado);

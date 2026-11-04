@@ -24,7 +24,7 @@ const { consultar, dataValida, iso, n, r2, P } = comum;
  * usuario_filial). Supervisor e acesso restrito veem tudo.
  */
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação &gt; Movimento de cartões &gt; 158 - Conciliar';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação &gt; Movimento de cartões &gt; 158 - Conciliar';
 const fin = () => `${P()}_financeiro`;
 const LIQUIDO = 'IFNULL(cm.VALOR_LIQ, cm.VALOR_BRUTO * (1 - cm.JUROS / 100))';
 const RECEBIDO = "cm.BAIXADO = 'S'";
@@ -60,7 +60,7 @@ async function filtros(req, res) {
     }
     const filial = /^\d+$/.test(String(q.filial || '')) ? Number(q.filial) : null;
     if (filial !== null && !(await filiaisUsuario.liberada(req, filial))) {
-        res.status(403).json({ message: 'Esta empresa não está liberada para você (Parâmetros &gt; Colaboradores &gt; Liberação de filial).' });
+        res.status(403).json({ message: 'Esta empresa não está liberada para você (Cadastros &gt; Colaboradores &gt; Liberação de filial).' });
         return null;
     }
     const conta = /^\d+$/.test(String(q.conta || '')) ? Number(q.conta) : null;

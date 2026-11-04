@@ -16,10 +16,10 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * com com_uso=S traz os produtos com estoque de cada setor (tela de cadastro).
  */
 
-// Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > 050 - Setores
+// Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > 050 - Setores
 // (a consulta não é barrada: a lista de setores é usada por outras telas)
 const PERMISSAO = { novo: '050.02', alterar: '050.03', excluir: '050.04', padroes: '050.06' };
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 050 - Setores';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 050 - Setores';
 
 const PUBLICO = bancoEmpresa.banco('publico');
 const PRODUCAO = bancoEmpresa.banco('producao');

@@ -5,11 +5,11 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 1002 - Categorias
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 1002 - Categorias
 const PERMISSAO_NOVO = '1002.02';
 const PERMISSAO_ALTERAR = '1002.03';
 const PERMISSAO_EXCLUIR = '1002.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 1002 - Categorias';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 1002 - Categorias';
 
 const ORDENACOES = { codigo: 'codigo', descricao: 'descricao', ativo: 'ativo', qtd_produtos: Sequelize.literal('qtd_produtos') };
 // Produtos da categoria (sem chave estrangeira: o desktop grava 0 para "sem categoria")

@@ -575,7 +575,7 @@ function decodificarBlob(valor) {
 }
 
 const PERMISSAO_NOTA_ENTRADA = '032.01'; // 032 - Nota fiscal - entrada > Acessar
-const CAMINHO_PERMISSAO_NOTA_ENTRADA = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 032 - Entradas';
+const CAMINHO_PERMISSAO_NOTA_ENTRADA = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 032 - Entradas';
 
 module.exports.create = async function (req, res) {
     try {
@@ -702,8 +702,8 @@ async function atualizar(req, res, id) {
     });
 }
 
-// Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Faturamento > 033 - Gerenciador de faturamentos
-const CAMINHO_PERMISSAO_FATURAMENTO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos';
+// Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Faturamento > 033 - Gerenciador de faturamentos
+const CAMINHO_PERMISSAO_FATURAMENTO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos';
 const PERMISSAO_EXCLUIR = { E: { codigo: '033.09', nome: 'Excluir (Entrada)' }, S: { codigo: '033.04', nome: 'Excluir (Saída)' } };
 const PERMISSAO_EXCLUIR_BALANCO = { codigo: '033.43', nome: 'Excluir Faturamento Lançado Anterior Ao Balanço' };
 const PERMISSAO_NFE = { codigo: '033.20', nome: 'Nota Fiscal Eletrônica (NF-e)' };

@@ -24,7 +24,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  */
 
 const PERMISSAO = { acessar: '394.01', vendedores: '394.02', departamentos: '394.03', financeiro: '394.04', periodo: '394.05' };
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; Comissões &gt; 394 - Dashboard de Vendas';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; Comissões &gt; 394 - Dashboard de Vendas';
 const CACHE_MS = 3 * 60 * 1000;
 const cache = new Map();
 

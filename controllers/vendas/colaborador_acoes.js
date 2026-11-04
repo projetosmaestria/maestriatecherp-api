@@ -23,7 +23,7 @@ const executar = (sql, replacements, transaction) => publico.query(sql, { replac
 const codigoDe = (req) => Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 const LOG = { tabela: 'cad_vend', entidade: 'Colaborador' };
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ';
 const PERMISSOES = {
 	tabelas: ['396.01', 'liberar tabelas de preço ao colaborador', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Tabelas de preço &gt; 396 - Tabela Preços do Funcionario`, 'Acessar (396.01)'],
 	fornecedores: ['002.20', 'gerar a lista de fornecedores do colaborador', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; 002 - Fornecedores`, 'Gerar lista de fornecedores bloqueados para o colaborador (002.20)'],

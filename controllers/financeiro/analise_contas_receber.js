@@ -22,7 +22,7 @@ const helper = require('../../utils/helper.util');
  * os baixados não aparecem). Quem não é supervisor vê só as empresas liberadas para ele.
  */
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral';
 const fin = () => `${P()}_financeiro`;
 const pri = () => `${P()}_principal`;
 const pub = () => `${P()}_publico`;

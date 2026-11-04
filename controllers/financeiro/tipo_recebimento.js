@@ -14,11 +14,11 @@ const PlanoFinanc = require('../../models/financeiro/plano_financeiro');
 const CentroCusto = require('../../models/financeiro/centro_custo');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
-// Parâmetros > Colaboradores > Configurar Permissões > Aba Financeiro > Cadastros > 101 - Tipos de pagamento/recebimento
+// Cadastros > Colaboradores > Configurar Permissões > Aba Financeiro > Cadastros > 101 - Tipos de pagamento/recebimento
 const PERMISSAO_NOVO = '101.02';
 const PERMISSAO_ALTERAR = '101.03';
 const PERMISSAO_EXCLUIR = '101.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Cadastros &gt; 101 - Tipos de pagamento/recebimento';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Cadastros &gt; 101 - Tipos de pagamento/recebimento';
 
 const FINANCEIRO = bancoEmpresa.banco('financeiro');
 

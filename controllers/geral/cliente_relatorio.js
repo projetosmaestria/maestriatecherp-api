@@ -45,7 +45,7 @@ const CAMPOS_CREDITO = ['SERASA_ATUALIZADO', 'MONITORADO_ATE', 'PERC_PONTUAL', '
 	'QTDE_TITULOS_OUTROS', 'TITULOS_OUTROS', 'HISTORICO'];
 const colunasCadastro = bancoEmpresa.porEmpresa(() => ({}));
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 001 - Cadastro';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 001 - Cadastro';
 function semPermissao(res, acao, nome, cod) {
 	return res.status(403).json({
 		message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${nome} (${cod})</small>`,

@@ -30,7 +30,7 @@ const precos = require('../../services/precos');
  */
 
 const PERMISSAO = '302.01';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 302 - Recálculo de custos, preços e lucros';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 302 - Recálculo de custos, preços e lucros';
 // Até 500 produtos a gravação é na hora; acima, segundo plano (PRECOS_LIMITE_NA_HORA no .env só para testes)
 const LIMITE_NA_HORA = 500;
 const limiteNaHora = () => Number(process.env.PRECOS_LIMITE_NA_HORA) || LIMITE_NA_HORA;

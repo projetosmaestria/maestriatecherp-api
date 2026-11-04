@@ -57,7 +57,7 @@ const SITUACOES = {
 };
 const FRETES = { S: 'Sem frete', F: 'Por conta do destinatário (FOB)', C: 'Por conta do emitente (CIF)', T: 'Por conta de terceiros' };
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento';
 const ORC = 'Compra &gt; 027 - Orçamentos';
 const PED = 'Compra &gt; 028 - Pedidos';
 const p = (codigo, nome, acao, grupo) => ({ codigo, nome, acao, grupo });

@@ -41,7 +41,7 @@ const consultar = (sql, replacements) => db_financeiro.query(sql, { replacements
 const n = (v) => Number(v) || 0;
 const r2 = (v) => Math.round(n(v) * 100) / 100;
 
-const CAMINHO = "Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas";
+const CAMINHO = "Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas";
 const PERMISSAO = {
   consultar: { codigo: "102.01", funcao: "102 - Geral &gt; Marcar Consultar (102.01)" },
   novo: { codigo: "102.02", funcao: "102 - Geral &gt; Marcar Novo (102.02)" },
@@ -236,7 +236,7 @@ async function parametroEmpresa(filial, coluna) {
 const SEM_RECEBIMENTO = "(IFNULL(ct_receb.VALOR_PAGO, 0) <= 0 AND (ct_receb.DATA_PGTO IS NULL OR ct_receb.DATA_PGTO <= '1900-01-01'))";
 const RECEBIDO = "(IFNULL(ct_receb.VALOR_PAGO, 0) > 0 OR ct_receb.DATA_PGTO > '1900-01-01')";
 const SEM_DATA = (c) => `(ct_receb.${c} IS NULL OR ct_receb.${c} <= '1900-01-01')`;
-const AVISO_SEM_EMPRESA = "Seu usuário não tem empresa liberada, por isso nenhum título aparece. Peça a um supervisor para liberar as empresas em Parâmetros > Colaboradores > Liberação de filial.";
+const AVISO_SEM_EMPRESA = "Seu usuário não tem empresa liberada, por isso nenhum título aparece. Peça a um supervisor para liberar as empresas em Cadastros > Colaboradores > Liberação de filial.";
 const ORDEM_FIXA = {
   codigo: "CODIGO", documento: "DOCUMENTO", parcela: "PARCELA", num_bloqueto: "NUM_BLOQUETO", vencimento: "VENCIMENTO", valor: "VALOR",
   data_lancamento: "DATA_LANCAMENTO", data_pagamento: "DATA_PGTO", filial: "FILIAL", situacao: "DATA_PGTO",

@@ -14,7 +14,7 @@ const bancoEmpresa = require('./banco_empresa');
  *   await fornecedorColaborador.liberado(req, codigo)            true/false
  */
 
-const MENSAGEM = 'Ops, você não tem permissão para acessar este fornecedor! Ele está fora da sua lista de fornecedores (Parâmetros > Colaboradores > Lista de fornecedores, no SAX desktop).';
+const MENSAGEM = 'Ops, você não tem permissão para acessar este fornecedor! Ele está fora da sua lista de fornecedores (Cadastros > Colaboradores > Lista de fornecedores, no SAX desktop).';
 
 async function regra(req) {
 	if (!req || req.restrito || req.supervisor === 'S') return null;

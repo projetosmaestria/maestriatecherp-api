@@ -15,9 +15,9 @@ const servicoPrecos = require('../../services/precos');
 
 const { consultar, executar, inserir, numero, texto, montarUnidades, montarPrecos, gravarUnidades, gravarPrecos, hoje, USOS } = Produto.interno;
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Produtos > Grades > 300 - Cadastro
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > Produtos > Grades > 300 - Cadastro
 const PERMISSAO = { novo: '300.02', alterar: '300.03', excluir: '300.04' };
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; Grades &gt; 300 - Cadastro';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; Grades &gt; 300 - Cadastro';
 
 // Campos da grade: nome -> coluna em grades e em cad_prod (copiados para as variações)
 const CAMPOS = {

@@ -17,7 +17,7 @@ const filtros = require('./aniversariante_filtros');
  * 070.02 (Alterar vendedor) nem a 001.18 (Ver clientes de outros vendedores) vê só a própria carteira.
  */
 
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Utilitários &gt; 070 - Aniversariantes';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Utilitários &gt; 070 - Aniversariantes';
 const DATA_VALIDA = "> '1900-01-01'";
 
 // Aniversariantes: cliente, contatos ativos e sócios, cada um com a sua data (apelido "a")

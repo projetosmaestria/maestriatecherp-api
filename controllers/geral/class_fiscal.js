@@ -13,14 +13,14 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const P = () => bancoEmpresa.prefixo();
 const consultar = (sql, replacements, transaction) => db_publico.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 
-// Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > Legislações > Federais > 087
+// Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > Legislações > Federais > 087
 const PERMISSAO = {
 	consultar: { codigo: '087.01', nome: 'Consultar' },
 	novo: { codigo: '087.02', nome: 'Novo' },
 	alterar: { codigo: '087.03', nome: 'Alterar' },
 	excluir: { codigo: '087.04', nome: 'Excluir' },
 };
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Legislações &gt; Federais &gt; 087 - Classificações fiscais';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Legislações &gt; Federais &gt; 087 - Classificações fiscais';
 
 function semPermissao(res, acao, permissao) {
 	return res.status(403).json({

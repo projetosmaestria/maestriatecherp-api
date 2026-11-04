@@ -12,12 +12,12 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * por departamento. A consulta /geral/departamento (Dashboard de vendedores) continua em controllers/geral.
  */
 
-// Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > 409 - Departamentos
+// Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > 409 - Departamentos
 // (a consulta não é barrada: a lista é usada por outras telas, como o cadastro de colaboradores)
 const PERMISSAO_NOVO = '409.02';
 const PERMISSAO_ALTERAR = '409.03';
 const PERMISSAO_EXCLUIR = '409.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 409 - Departamentos';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 409 - Departamentos';
 
 const PUBLICO = bancoEmpresa.banco('publico');
 const SQL_COLABORADORES = () => `(SELECT COUNT(*) FROM ${PUBLICO}.cad_vend v WHERE v.DEPARTAMENTO_ID = departamento.ID)`;

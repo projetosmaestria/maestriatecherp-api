@@ -9,11 +9,11 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
-// Parâmetros > Colaboradores > Configurar Permissões > 1000 - Motoristas (faixa reservada ao SAX Web)
+// Cadastros > Colaboradores > Configurar Permissões > 1000 - Motoristas (faixa reservada ao SAX Web)
 const PERMISSAO_NOVO = '1000.02';
 const PERMISSAO_ALTERAR = '1000.03';
 const PERMISSAO_EXCLUIR = '1000.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Veículos &gt; 1000 - Motoristas';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Veículos &gt; 1000 - Motoristas';
 
 const CATEGORIAS = ['A', 'B', 'C', 'D', 'E', 'AB', 'AC', 'AD', 'AE'];
 const ORDENACOES = { codigo: 'id', id: 'id', nome: 'nome', validade: 'validade', categoria: 'categoria' };

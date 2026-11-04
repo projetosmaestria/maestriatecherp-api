@@ -15,7 +15,7 @@ const acesso = require('../../services/vendas/colaborador_acesso');
 const senhas = require('../../utils/senha_sax');
 
 /*
- * Parâmetros > Colaboradores (cad_vend). Regras do SAX desktop (CadVendedores.pas / Vendedores.pas):
+ * Cadastros > Colaboradores (cad_vend). Regras do SAX desktop (CadVendedores.pas / Vendedores.pas):
  *   - 003.02 Novo, 003.03 Alterar, 003.04 Excluir, 003.07 Data de ativação;
  *   - supervisor, acesso ao sistema, bloqueado, gerar crédito em conta e grupo de usuário: só supervisor altera;
  *   - dados de recursos humanos: permissão 1011 (.01 ver, .02 alterar) — sem ela a API não devolve nem grava;
@@ -26,8 +26,8 @@ const senhas = require('../../utils/senha_sax');
  */
 
 const PERMISSAO = { novo: '003.02', alterar: '003.03', excluir: '003.04', ativacao: '003.07', rh_ver: '1011.01', rh_alterar: '1011.02' };
-const CAMINHO_003 = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 003 - Funcionários / Indicações';
-const CAMINHO_1011 = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 1011 - Dados de RH do colaborador';
+const CAMINHO_003 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 003 - Funcionários / Indicações';
+const CAMINHO_1011 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 1011 - Dados de RH do colaborador';
 
 const LOG = { tabela: 'cad_vend', entidade: 'Colaborador', rotulos: { ...cadastro.ROTULOS, senha: 'Senha', foto_perfil: 'Foto do perfil' } };
 const descricaoLog = (c) => (c ? String(c.apelido || c.nome || '').trim() : '');
