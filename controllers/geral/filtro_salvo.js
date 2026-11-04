@@ -85,6 +85,10 @@ const TELAS = {
 		const f = require('../financeiro/faturamento_filtros');
 		return { nome: 'Faturamentos', campos: f.campos(), permitido: f.permitido };
 	},
+	formas_pagamento: () => {
+		const f = require('../financeiro/forma_pagamento_filtros');
+		return { nome: 'Formas de pagamento', campos: f.campos(), permitido: f.permitido };
+	},
 	tipos_recebimento: () => {
 		const f = require('../financeiro/tipo_recebimento_filtros');
 		return { nome: 'Tipos de pagamento/recebimento', campos: f.campos(), permitido: f.permitido };

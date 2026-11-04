@@ -100,6 +100,10 @@ const TELAS = {
 		const f = require('../financeiro/faturamento_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	formas_pagamento: () => {
+		const f = require('../financeiro/forma_pagamento_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	tipos_recebimento: () => {
 		const f = require('../financeiro/tipo_recebimento_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
