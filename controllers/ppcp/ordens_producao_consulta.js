@@ -67,6 +67,10 @@ function filtrosRapidos(q) {
 		}
 		where.push(`(${partes.join(' OR ')})`);
 	}
+	// Busca exata pelo ID (p.CODIGO) ou pelo código da produção (p.COD_PRODUCAO), usada pelo aplicativo
+	if (/^\d{1,10}$/.test(String(q.id || '').trim())) { where.push('p.CODIGO = :idProducao'); repl.idProducao = Number(q.id); }
+	const codProducao = String(q.cod_producao || '').trim().slice(0, 50);
+	if (codProducao) { where.push('TRIM(p.COD_PRODUCAO) LIKE :codProducao'); repl.codProducao = `%${codProducao.replace(/[\\%_]/g, (c) => '\\' + c)}%`; }
 	switch (q.situacao) {
 		case 'abertas': where.push("p.SITUACAO = 'A'"); break;
 		case 'A': case 'N': case 'P': where.push(`p.SITUACAO = 'A' AND ${SITUACAO} = :situacao`); repl.situacao = q.situacao; break;
