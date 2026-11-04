@@ -5,7 +5,8 @@ const fetch = require('node-fetch');
  *
  * A Xkey (XKEY_EMPRESA_URL, POST { cnpj }) devolve o prefixo do banco, o IP do servidor e o token_api;
  * a API conecta nesse IP com o usuário e a senha do .env (DB_USER/DB_PASSWORD), iguais para todos.
- * EMPRESAS_FIXAS ("cnpj=prefixo@ip;...") atende empresas sem cadastro na Xkey, como as de desenvolvimento.
+ * EMPRESAS_FIXAS ("cnpj=prefixo@ip;...") atende empresas sem cadastro na Xkey (ou com a Xkey fora do ar);
+ * a Xkey tem prioridade, para não esconder o url_node de cliente com servidor próprio.
  */
 
 const URL_PADRAO = 'https://app.xkeysti.com.br/v2/saxweb_app/banco';
@@ -126,23 +127,39 @@ async function consultarXkey(cnpj) {
     return lerResposta(json);
 }
 
+/*
+ * A Xkey vem primeiro: é ela que diz se o cliente tem servidor próprio (url_node). EMPRESAS_FIXAS só vale
+ * para CNPJ sem cadastro na Xkey ou com a Xkey fora do ar (uma entrada fixa não esconde o url_node).
+ */
+async function consultarEmpresa(cnpj) {
+    const fixa = empresasFixas().get(cnpj);
+    try {
+        return (await consultarXkey(cnpj)) || fixa || null;
+    } catch (erro) {
+        if (fixa) return fixa;
+        throw erro;
+    }
+}
+
 /**
  * Empresa do CNPJ: { cnpj, prefixo, ip, nome, tokenApi, urlApi }. Erros com status 422 (CNPJ inválido),
  * 404 (não cadastrado) ou 503 (Xkey fora do ar / servidor de banco não configurado).
  * O tokenApi (token-api-sax da empresa) fica só na API: não vai para o JWT nem para o navegador.
+ * { atualizar: true } consulta a Xkey de novo, sem o cache (login: o url_node pode ter acabado de mudar);
+ * com a Xkey fora do ar, vale o que estava guardado.
  */
-async function localizar(valor) {
+async function localizar(valor, { atualizar = false } = {}) {
     const cnpj = normalizarCnpj(valor);
     if (!cnpjValido(cnpj)) throw new ErroEmpresa('CNPJ inválido.', 422);
 
     const guardado = cache.get(cnpj);
-    if (guardado && guardado.expira > Date.now()) {
+    if (!atualizar && guardado && guardado.expira > Date.now()) {
         if (guardado.erro) throw guardado.erro;
         return guardado.empresa;
     }
 
     try {
-        const dados = empresasFixas().get(cnpj) || await consultarXkey(cnpj);
+        const dados = await consultarEmpresa(cnpj);
         if (!dados) {
             throw new ErroEmpresa('Empresa não encontrada. Confira o CNPJ ou entre em contato com o suporte.', 404);
         }
