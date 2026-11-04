@@ -70,6 +70,7 @@ module.exports = function (app) {
     app.use('/contas_receber', require('./routes/financeiro/contas_receber.js'));
     app.use('/contas_pagar', require('./routes/financeiro/contas_pagar.js'));
     app.use('/cheque_pagar', require('./routes/financeiro/cheque_pagar.js'));
+    app.use('/talao_cheque', require('./routes/financeiro/talao_cheque.js'));
     app.use('/conciliacoes/', require('./routes/financeiro/conciliacoes.js'));
     app.use('/lancamento_conta_corrente', require('./routes/financeiro/lancamento_conta_corrente.js'));
     app.put('/conciliacoes/conciliar', require('./routes/financeiro/conciliacoes.js'));

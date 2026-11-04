@@ -89,6 +89,10 @@ Rotas protegidas usam `middlewares/verificarjwt.js`, que também exige um header
 
 Responda sempre em português do Brasil: atualizações durante o trabalho, perguntas, resumos e tabelas finais, sem trechos em inglês.
 
+## ACBr: não alterar sem confirmação (obrigatório)
+
+O conteúdo da pasta `C:\ACBr` **nunca** deve ser alterado (criar, editar, mover ou excluir arquivos) sem antes perguntar ao usuário se deve alterar. Qualquer alteração só é feita **depois da confirmação explícita** do usuário, mostrando antes o que será mudado e em quais arquivos. Leitura e consulta são livres.
+
 ## Revisão do banco de dados (obrigatória ao criar ou refazer telas)
 
 Toda tela nova ou refeita inclui a revisão das tabelas que ela usa, apresentada ao usuário **antes** de qualquer alteração no banco ou na API:
