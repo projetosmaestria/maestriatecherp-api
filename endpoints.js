@@ -160,6 +160,8 @@ module.exports = function (app) {
     app.use('/ordens_producao', require('./routes/ppcp/ordens_producao.js'));
     app.use('/motivo_perda', require('./routes/ppcp/motivo_perda.js'));
     // PPCP > Cadastros auxiliares (controllers/ppcp/cadastros)
+    // Impressora da célula do usuário (antes de /celula_trabalho/:id)
+    app.use('/celula_trabalho/impressora', require('./routes/ppcp/celula_impressora.js'));
     app.use('/celula_trabalho', require('./routes/ppcp/cadastro_auxiliar.js')('celulas'));
     app.use('/maquina', require('./routes/ppcp/cadastro_auxiliar.js')('maquinas'));
     app.use('/recurso', require('./routes/ppcp/cadastro_auxiliar.js')('recursos'));
