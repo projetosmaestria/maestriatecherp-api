@@ -5,6 +5,10 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const filiais = require('../../utils/filiais_usuario');
+const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
+const colunasGrid = require('../../utils/colunas_grid');
+const filtrosCentro = require('./centro_custo_filtros');
 
 // Cadastros > Colaboradores > Configurar Permissões > Financeiro > Cadastros > 146 - Centros de custo
 const PERMISSAO_NOVO = '146.02';
@@ -13,9 +17,10 @@ const PERMISSAO_EXCLUIR = '146.04';
 const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Cadastros &gt; 146 - Centros de custo';
 
 const FINANCEIRO = bancoEmpresa.banco('financeiro');
-const ORDENACOES = { codigo: 'codigo', nome: 'nome', ativo: 'ativo', data_cadastro: 'data_cadastro', qtd_lancamentos: Sequelize.literal('qtd_lancamentos') };
-// Contas a pagar e a receber do centro de custo, para a grid e o "Em uso" do cadastro
-const EXTRAS = () => [[Sequelize.literal(`((SELECT COUNT(*) FROM ${FINANCEIRO}.ct_pagar p WHERE p.DEPART = centro_custo.CODIGO) + (SELECT COUNT(*) FROM ${FINANCEIRO}.ct_receb r WHERE r.DEPART = centro_custo.CODIGO))`), 'qtd_lancamentos']];
+const ORDENACOES = { codigo: 'codigo', nome: 'nome', ativo: 'ativo', data_cadastro: 'data_cadastro', data_alteracao: 'data_alteracao', qtd_lancamentos: Sequelize.literal('qtd_lancamentos') };
+// Contas a pagar e a receber do centro de custo, para a grid e o cadastro (só das empresas liberadas para o usuário;
+// filial: condição de filiais_usuario sobre o apelido "x")
+const EXTRAS = (filial = '') => [[Sequelize.literal(`((SELECT COUNT(*) FROM ${FINANCEIRO}.ct_pagar x WHERE x.DEPART = centro_custo.CODIGO${filial}) + (SELECT COUNT(*) FROM ${FINANCEIRO}.ct_receb x WHERE x.DEPART = centro_custo.CODIGO${filial}))`), 'qtd_lancamentos']];
 
 // Onde o centro de custo é usado (sem chave estrangeira: o desktop grava 0 para "sem centro de custo").
 // No desktop o centro de custo fica em DEPART; a coluna CENTRO_CUSTO de ct_pagar, ct_receb, mv_conta e cad_nf
@@ -82,23 +87,45 @@ module.exports.index = async function (req, res) {
 		if (q.data_inicial) where.push({ data_cadastro: { [Op.gte]: q.data_inicial } });
 		if (q.data_final) where.push({ data_cadastro: { [Op.lte]: q.data_final } });
 
+		// Movimento só das empresas liberadas para o usuário (Colaboradores > Liberação de filial)
+		const filial = await filiais.condicao(req, 'x.FILIAL');
+
+		// Filtro avançado (JSON, catálogo em ./centro_custo_filtros.js)
+		if (q.avancado) {
+			try {
+				const compilado = compilar(q.avancado, filtrosCentro.campos(filial), { permitido: await filtrosCentro.permitido(req) });
+				if (compilado.sql) where.push({ [Op.and]: Sequelize.literal(sqlComValores(compilado, (v) => CentroCusto.sequelize.escape(v))) });
+			} catch (erro) {
+				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+				throw erro;
+			}
+		}
+		const total = await CentroCusto.count({ where: { [Op.and]: where } });
+		if (q.somente_total === '1') return res.json({ total });
+
+		// Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
+		const catalogo = filtrosCentro.colunas(filial);
+		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas).filter((c) => catalogo[c].sql) : [];
+
 		let order = [['codigo', 'DESC']];
 		try {
 			const pedida = JSON.parse(q.ordem || '[]')[0];
+			const direcao = pedida && String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 			if (pedida && ORDENACOES[pedida.campo]) {
-				const direcao = String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 				order = [[ORDENACOES[pedida.campo], direcao], ['codigo', 'ASC']];
+			} else if (pedida && extras.includes(pedida.campo)) {
+				order = [[Sequelize.literal(`\`col_${pedida.campo}\``), direcao], ['codigo', 'ASC']];
 			}
 		} catch (e) { /* ordem inválida: usa a padrão */ }
 
-		const condicao = { where: { [Op.and]: where }, order, attributes: { include: EXTRAS() } };
+		const atributos = [...EXTRAS(filial), ...extras.map((c) => [Sequelize.literal(catalogo[c].sql), `col_${c}`])];
+		const condicao = { where: { [Op.and]: where }, order, attributes: { include: atributos } };
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
 			condicao.limit = limit;
 			condicao.offset = Math.max(parseInt(q.offset, 10) || 0, 0);
 		}
 
-		const total = await CentroCusto.count({ where: condicao.where });
 		res.json({ total, data: await CentroCusto.findAll(condicao) });
 	} catch (erro) {
 		console.log(erro);
@@ -106,10 +133,13 @@ module.exports.index = async function (req, res) {
 	}
 }
 
+/** GET /centro_custo/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosCentro.catalogo(req, res);
+
 module.exports.read = async function (req, res) {
 	try {
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id));
-		const centro = await CentroCusto.findOne({ where: { codigo }, attributes: { include: EXTRAS() } });
+		const centro = await CentroCusto.findOne({ where: { codigo }, attributes: { include: EXTRAS(await filiais.condicao(req, 'x.FILIAL')) } });
 		if (!centro) return res.status(404).json({ message: 'Centro de custo não encontrado.' });
 		// Onde é usado, para o "Em uso" da tela de cadastro
 		res.json({ ...centro.toJSON(), usos: await emUso(USOS(), { codigo }) });

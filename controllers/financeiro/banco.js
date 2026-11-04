@@ -1,10 +1,15 @@
 const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
 const { QueryTypes } = require('sequelize');
 const Banco = require('../../models/financeiro/banco');
 const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const filiais = require('../../utils/filiais_usuario');
+const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
+const colunasGrid = require('../../utils/colunas_grid');
+const filtrosBanco = require('./banco_filtros');
 
 // Permissões (Cadastros > Colaboradores > Permissões de Acesso > Aba Financeiro > Cadastros > 114 - Bancos)
 const PERMISSAO_NOVO = '114.02';
@@ -32,7 +37,8 @@ const P = () => bancoEmpresa.prefixo();
 const USOS = () => [
 	{ nome: 'contas movimento', tabela: `\`${P()}_financeiro\`.ct_mvto` },
 	{ nome: 'fornecedores', tabela: `\`${P()}_publico\`.cad_forn` },
-	{ nome: 'vendedores/colaboradores', tabela: `\`${P()}_publico\`.cad_vend` },
+	// Colaboradores costumam ter só os 3 dígitos do COMPE (ex.: "341")
+	{ nome: 'vendedores/colaboradores', tabela: `\`${P()}_publico\`.cad_vend`, tresDigitos: true },
 	{ nome: 'cheques', tabela: `\`${P()}_financeiro\`.cheques` },
 	{ nome: 'cheques temporários', tabela: `\`${P()}_financeiro\`.cheques_temporarios` },
 	{ nome: 'entradas de desconto', tabela: `\`${P()}_financeiro\`.ent_desc` },
@@ -86,7 +92,8 @@ async function usosDoBanco(codigo) {
 	const usos = [];
 	for (const uso of USOS()) {
 		try {
-			const [linha] = await publico.query(`SELECT COUNT(*) qtd FROM ${uso.tabela} WHERE BANCO = :codigo`, { replacements: { codigo }, type: QueryTypes.SELECT });
+			const condicao = uso.tresDigitos ? 'BANCO IN (:codigo, LEFT(:codigo, 3))' : 'BANCO = :codigo';
+			const [linha] = await publico.query(`SELECT COUNT(*) qtd FROM ${uso.tabela} WHERE ${condicao}`, { replacements: { codigo }, type: QueryTypes.SELECT });
 			if (linha && Number(linha.qtd) > 0) usos.push(`${uso.nome} (${linha.qtd})`);
 		} catch (erro) {
 			if (!erro || !erro.original || erro.original.code !== 'ER_NO_SUCH_TABLE') throw erro;
@@ -118,7 +125,34 @@ module.exports.index = async function (req, res) {
 		if (ativo === undefined && req.query.situacao !== undefined) ativo = { A: 'S', I: 'N' }[req.query.situacao];
 		if (ativo === 'S' || ativo === 'N') where.push({ ativo });
 
-		const opcoes = { where, order: [[campo, ordem]] };
+		// Contas movimento contadas só nas empresas liberadas ao usuário
+		const filialContas = await filiais.condicao(req, 'c.FILIAL');
+
+		// Filtro avançado (JSON, catálogo em ./banco_filtros.js)
+		if (req.query.avancado) {
+			try {
+				const compilado = compilar(req.query.avancado, filtrosBanco.campos(filialContas), { permitido: await filtrosBanco.permitido(req) });
+				if (compilado.sql) where.push({ [Op.and]: Sequelize.literal(sqlComValores(compilado, (v) => Banco.sequelize.escape(v))) });
+			} catch (erro) {
+				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+				throw erro;
+			}
+		}
+		if (req.query.somente_total === '1') return res.json({ total: await Banco.count({ where }) });
+
+		// Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
+		const catalogo = filtrosBanco.colunas(filialContas);
+		const extras = req.query.colunas ? colunasGrid.colunasValidas(catalogo, req.query.colunas).filter((c) => catalogo[c].sql) : [];
+		let order = [[campo, ordem], ['codigo', 'asc']];
+		if (req.query.ordem) {
+			const pedida = JSON.parse(req.query.ordem)[0];
+			if (pedida && !ORDENACOES[pedida.campo] && extras.includes(pedida.campo)) {
+				order = [[Sequelize.literal(`\`col_${pedida.campo}\``), ordem], ['codigo', 'asc']];
+			}
+		}
+
+		const opcoes = { where, order };
+		if (extras.length) opcoes.attributes = { include: extras.map((c) => [Sequelize.literal(catalogo[c].sql), `col_${c}`]) };
 		if (limit !== -1) Object.assign(opcoes, { offset, limit });
 
 		const bancos = await Banco.findAll(opcoes);
@@ -129,6 +163,9 @@ module.exports.index = async function (req, res) {
 		res.status(500).send({ erro: erro.message || erro });
 	}
 };
+
+/** GET /banco/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosBanco.catalogo(req, res);
 
 module.exports.read = async function (req, res) {
 	const banco = await Banco.findOne({ where: { codigo: req.params.id } });
@@ -180,13 +217,18 @@ module.exports.delete = async function (req, res) {
 	const codigos = String(req.params.id).split(',').map((c) => c.trim()).filter(Boolean);
 	try {
 		// Banco usado em contas, fornecedores, cheques ou extratos não pode ser excluído: o caminho é inativar
+		// Tudo ou nada: se algum estiver em uso, nenhum é excluído (bloqueados: "código - nome: onde é usado")
 		const emUso = [];
 		for (const codigo of codigos) {
 			const usos = await usosDoBanco(codigo);
-			if (usos.length) emUso.push(`Banco ${codigo}: ${usos.join(', ')}`);
+			if (usos.length) {
+				const banco = await Banco.findOne({ where: { codigo } });
+				emUso.push(`${codigo}${banco ? ' - ' + banco.nome : ''}: ${usos.join(', ')}`);
+			}
 		}
 		if (emUso.length) {
-			return res.status(409).json({ message: `Banco em uso não pode ser excluído; inative-o. ${emUso.join('; ')}` });
+			const nenhum = codigos.length > 1 ? ' Nenhum dos selecionados foi excluído.' : '';
+			return res.status(409).json({ message: `Banco em uso não pode ser excluído; inative-o.${nenhum} ${emUso.join('; ')}`, bloqueados: emUso });
 		}
 
 		const excluidos = await Banco.findAll({ where: { codigo: { [Op.in]: codigos } } });

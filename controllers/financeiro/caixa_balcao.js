@@ -6,6 +6,7 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const caixa = require('../../services/financeiro/caixa_balcao');
 const b = require('../../services/financeiro/baixa/banco');
 const filtrosCaixa = require('./caixa_balcao_filtros');
+const contasAcesso = require('../../services/financeiro/contas_acesso');
 
 /*
  * Financeiro > Resumo de caixa/balcão (permissão 155) e Movimento de caixa/balcão (156), sobre o serviço
@@ -81,12 +82,7 @@ async function registrar(req, sessao, acao, antes, depois, descricao) {
 
 /** Contas liberadas ao usuário (conta_vendedor) e da empresa liberada; supervisor: todas as das empresas liberadas. */
 function contaPermitida(req) {
-	return async (c) => {
-		if (!(await filiais.liberada(req, c.filial))) return false;
-		if (ehSupervisor(req)) return true;
-		const [lib] = await b.consultar(`SELECT 1 AS ok FROM ${b.FIN()}.conta_vendedor WHERE VENDEDOR = :u AND CONTA = :c`, { u: Number(req.userId) || 0, c: c.codigo });
-		return !!lib;
-	};
+	return (c) => contasAcesso.visivel(req, c);
 }
 
 /**
@@ -732,11 +728,10 @@ module.exports.opcoesTransferencia = async function (req, res) {
 	try {
 		if (!(await tem(req, 'transferir')) && !(await tem(req, 'movimento'))) return semPermissao(res, 'transferir', 'fazer transferências de caixa');
 		const cond = await filiais.condicao(req, 'C.FILIAL');
-		const sup = ehSupervisor(req);
+		const condContas = await contasAcesso.condicaoCompleta(req, 'C');
 		const [contas, abertos, planoPadrao] = await Promise.all([
 			b.consultar(`SELECT C.CODIGO AS codigo, TRIM(C.NOME) AS nome, C.TIPO_CONTA AS tipo, C.FILIAL AS filial
-				FROM ${b.FIN()}.ct_mvto C WHERE C.TIPO_CONTA <> 'C' AND COALESCE(C.ATIVA, 'S') <> 'N' ${cond}
-				${sup ? '' : `AND C.CODIGO IN (SELECT CONTA FROM ${b.FIN()}.conta_vendedor WHERE VENDEDOR = :u)`} ORDER BY C.NOME`, { u: Number(req.userId) || 0 }),
+				FROM ${b.FIN()}.ct_mvto C WHERE C.TIPO_CONTA <> 'C' AND COALESCE(C.ATIVA, 'S') <> 'N' ${condContas} ORDER BY C.NOME`),
 			b.consultar(`SELECT MC.CODIGO AS codigo, MC.COD_CX AS caixa, TRIM(C.NOME) AS caixa_nome, MC.COD_VEND AS operador,
 				COALESCE(NULLIF(TRIM(V.NOME), ''), TRIM(V.APELIDO)) AS operador_nome
 				FROM ${b.FIN()}.mov_caixa MC JOIN ${b.FIN()}.ct_mvto C ON C.CODIGO = MC.COD_CX LEFT JOIN ${b.PUB()}.cad_vend V ON V.CODIGO = MC.COD_VEND

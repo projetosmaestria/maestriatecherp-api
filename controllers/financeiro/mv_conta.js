@@ -1,6 +1,7 @@
 const Op = require("sequelize").Op;
 const mvConta = require("../../models/financeiro/mv_conta");
 const helper = require("../../utils/helper.util");
+const contasAcesso = require("../../services/financeiro/contas_acesso");
 
 module.exports.index = async function (req, res) {
   try {
@@ -68,6 +69,10 @@ module.exports.index = async function (req, res) {
       }
     }
 
+    // Só lançamentos das contas liberadas ao usuário (Contas do colaborador; supervisor: todas)
+    const contasLiberadas = await contasAcesso.where(req, "conta");
+    if (Object.keys(contasLiberadas).length) where = [...(Array.isArray(where) ? where : [where]), contasLiberadas];
+
     // Consulta principal
     let mv_conta = null;
     if (limit == -1) {
@@ -103,8 +108,8 @@ module.exports.read = async function (req, res) {
       where: { codigo: helper.verificarDecodificarPk(req.params.id) },
     });
 
-    if (!mv_conta) {
-      return res.status(404).json({ message: "Contas a Receber não encontrado." });
+    if (!mv_conta || !(await contasAcesso.liberada(req, mv_conta.conta))) {
+      return res.status(404).json({ message: "Lançamento não encontrado." });
     }
 
     const mv_contaCompleto = {

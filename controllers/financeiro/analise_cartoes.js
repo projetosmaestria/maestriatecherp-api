@@ -1,5 +1,6 @@
 const { comum } = require('../vendas/painel_vendas');
 const filiaisUsuario = require('../../utils/filiais_usuario');
+const contasAcesso = require('../../services/financeiro/contas_acesso');
 const helper = require('../../utils/helper.util');
 
 const { consultar, dataValida, iso, n, r2, P } = comum;
@@ -77,7 +78,8 @@ async function filtros(req, res) {
         coluna: q.data_base === 'credito' ? 'cm.DATA_CREDITO' : 'cm.DATA_LANCAMENTO',
         dataBase: q.data_base === 'credito' ? 'credito' : 'lancamento',
         semEmpresa: Array.isArray(permitidas) && !permitidas.length,
-        base: cond.join(' AND ') + (await filiaisUsuario.condicao(req, 'm.FILIAL')),
+        // Empresas liberadas e contas liberadas ao usuário (Contas do colaborador; supervisor: todas)
+        base: cond.join(' AND ') + (await contasAcesso.condicaoCompleta(req, 'm')),
     };
 }
 
@@ -124,10 +126,10 @@ module.exports.painel = async function (req, res) {
             consultar(`SELECT FLOOR(DATEDIFF(cm.DATA_CREDITO, :hoje) / 7) semana, SUM(${LIQUIDO}) valor, COUNT(*) lancamentos
                          FROM ${DE()} WHERE ${abertos} AND cm.DATA_CREDITO BETWEEN :hoje AND :fimSemanas
                         GROUP BY semana`, { ...v, fimSemanas }),
-            // Contas e cartões oferecidos nos filtros: só os das empresas liberadas
+            // Contas e cartões oferecidos nos filtros: só os das empresas e contas liberadas
             consultar(`SELECT m.CODIGO conta, m.NOME conta_nome, m.FILIAL filial, c.NOME cartao, c.TIPO_CAR tipo
                          FROM ${fin()}.ct_cartao c JOIN ${fin()}.ct_mvto m ON m.CODIGO = c.CONTA
-                        WHERE 1 = 1 ${await filiaisUsuario.condicao(req, 'm.FILIAL')}
+                        WHERE 1 = 1 ${await contasAcesso.condicaoCompleta(req, 'm')}
                         ORDER BY m.NOME, c.NOME`, {}),
         ]);
 
