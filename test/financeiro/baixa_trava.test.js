@@ -9,3 +9,8 @@ test('nenhuma gravação de baixa ou de caixa fora do serviço único', () => {
 	const achados = verificar();
 	expect(achados.map((a) => `${a.arquivo}:${a.linha} [${a.regra}] ${a.trecho}`)).toEqual([]);
 });
+
+test('a trava cobre as tabelas das espécies da baixa (cheque, cartão e crédito do cliente)', () => {
+	const { TABELAS_ESPECIES } = require('../../scripts/verificar_baixas');
+	expect(TABELAS_ESPECIES).toEqual(expect.arrayContaining(['cheques', 'contas_cheques', 'cartao_mvtos', 'contas_cartoes', 'cred_clie', 'contas_cred', 'caixas_cred']));
+});

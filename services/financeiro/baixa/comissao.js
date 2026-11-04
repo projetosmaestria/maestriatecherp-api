@@ -23,12 +23,14 @@ async function parametros(t) {
 	return { tipo: String((p && p.tipo) || '').trim().toUpperCase(), liberacao: String((p && p.liberacao) || '').trim().toUpperCase() };
 }
 
-/** Libera a comissão do título que acabou de ser baixado (na transação da baixa). Devolve o que foi feito. */
-async function liberarNaBaixa(t, titulo) {
+/** Libera a comissão do título que acabou de ser baixado (na transação da baixa; `comCheque`: a baixa teve cheque). Devolve o que foi feito. */
+async function liberarNaBaixa(t, titulo, { comCheque = false } = {}) {
 	const p = await parametros(t);
 	if (!['AP', 'AC'].includes(p.liberacao)) return { feito: false, motivo: p.liberacao || 'sem parâmetro' };
 	const dia = b.agora().data;
 	const nota = Number(titulo.chave_mvto) || 0;
+	// Como o desktop: por parcela com liberação "ao compensar", a baixa com cheque deixa a liberação para a compensação
+	if (p.tipo === 'P' && p.liberacao === 'AC' && comCheque) return { feito: false, motivo: 'cheque a compensar' };
 	if (p.tipo === 'P') {
 		await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = 'S', TIPO_LIB = 'A', DATA_LIB = :dia WHERE COD_NF = :nota AND COD_REC = :codigo`,
 			{ dia, nota, codigo: Number(titulo.codigo) }, t);

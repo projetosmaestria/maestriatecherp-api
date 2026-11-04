@@ -9,7 +9,9 @@ const comissao = require('./comissao');
  * nenhum outro código grava valor pago, data de pagamento ou COD_CAIXA em ct_receb/ct_pagar, nem os vínculos da
  * baixa (contas_mvtos, caixas_mvtos) e os lançamentos de caixa (mv_caixa). Trava: scripts/verificar_baixas.js.
  *
- *   baixar()          baixa pela tela: com o caixa do usuário aberto, lança no caixa (mv_caixa + caixas_mvtos +
+ *   receber.baixar() / receber.estornar()   recebimentos pela tela com todas as espécies (dinheiro, Pix, cheque, cartão,
+ *                     crédito do cliente, troco, baixa parcial e a mais) e o estorno da baixa inteira (receber.js)
+ *   baixar()          baixa pela tela (pagamentos; dinheiro/Pix): com o caixa do usuário aberto, lança no caixa (mv_caixa + caixas_mvtos +
  *                     COD_CAIXA, como o desktop); sem caixa aberto, lança na conta informada (mv_conta + contas_mvtos)
  *   estornar()        desfaz a baixa: tira do caixa (e regrava os saldos da sessão, aberta ou fechada) e/ou da conta
  *   gerarPagamentoBaixado / excluirPagamentoGerado   título a pagar já baixado e conciliado (taxas da conciliadora)
@@ -349,8 +351,11 @@ async function baixarPeloExtrato(t, { conta: contaId, tipoLancamento, data, valo
 	return { lancamento, cod_baixa: codBaixa, titulos: feitos };
 }
 
+// Recebimentos com todas as espécies (dinheiro, Pix, cheque, cartão, crédito do cliente, troco, parcial): receber.js
+const receber = require('./receber');
+
 module.exports = {
-	banco: b, conta, titulo, caixa, ErroBaixa: b.ErroBaixa,
+	banco: b, conta, titulo, caixa, ErroBaixa: b.ErroBaixa, receber,
 	totalDevido, normalizarPedido, conferirTitulos, conferirBaixaMultipla, baixar, estornar, comissao,
 	gerarPagamentoBaixado, excluirPagamentoGerado, baixarPeloExtrato,
 };

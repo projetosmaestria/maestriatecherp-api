@@ -145,7 +145,8 @@ cite o nome da tabela (ex.: lista de usos antes de excluir) leva o comentário `
 
 É **expressamente proibido** criar outro método, consulta ou rota que grave a baixa de um título ou o movimento do caixa:
 `${DB_PREFIX}_financeiro.ct_receb` / `ct_pagar` (colunas `VALOR_PAGO`, `DATA_PGTO`, `COD_CAIXA`), `contas_mvtos`, `caixas_mvtos`,
-`mv_caixa` e `mov_caixa`. **Toda baixa e todo estorno de baixa passam por `services/financeiro/baixa/`**, e toda gravação do
+`mv_caixa` e `mov_caixa`, nem as espécies da baixa de recebimentos (`cheques`, `contas_cheques`, `cartao_mvtos`, `contas_cartoes`,
+`cred_clie`, `contas_cred`, `caixas_cred`). **Toda baixa e todo estorno de baixa passam por `services/financeiro/baixa/`**, e toda gravação do
 caixa/balcão (abrir, fechar, reabrir, lançamentos, transferências, encerramento, exclusão) por `services/financeiro/caixa_balcao.js`.
 O serviço de baixa lança no **caixa aberto do usuário** quando existe (sessão `mov_caixa` com `STATUS = 'A'` e `COD_VEND` = usuário:
 `mv_caixa` + `caixas_mvtos` + `COD_CAIXA` no título, saldos da sessão regravados) e, sem caixa aberto, na conta informada (`mv_conta`
@@ -158,14 +159,17 @@ O gerador do ambiente demo (`demo/`) grava dados fictícios direto no banco e fi
 
 | Função | Quem usa |
 |---|---|
-| `baixa.baixar(pedido, { usuario })` / `baixa.estornar({ tipo, codigo })` | `POST /baixa_titulos` e `/baixa_titulos/estorno` (`controllers/financeiro/baixa_titulos.js`) |
+| `baixa.receber.baixar(pedido, { usuario, permissoes })` / `baixa.receber.estornar({ codigo }, { simular })` / `preparar` | Recebimentos com todas as espécies (dinheiro, Pix, cheque, cartão, crédito do cliente, troco, parcial, a mais, antecipar) e estorno da baixa inteira: `POST /baixa_titulos` (tipo R), `/baixa_titulos/estorno` e `GET /baixa_titulos/preparar` (`receber.js` + `credito.js`, `cheque.js`, `cartao.js`, `juros.js`) |
+| `baixa.baixar(pedido, { usuario })` / `baixa.estornar({ tipo, codigo })` | Pagamentos: `POST /baixa_titulos` e `/baixa_titulos/estorno` (tipo P, `controllers/financeiro/baixa_titulos.js`) |
 | `baixa.gerarPagamentoBaixado` / `excluirPagamentoGerado`, `baixa.conta.lancar` / `excluir`, `baixa.banco.comTravaCodBaixa` | Conciliadora de cartões (`services/financeiro/conciliadora/baixa.js`) |
 | `baixa.baixarPeloExtrato` (lançamento conciliado + títulos, juros/multa, desconto ou parcial via `titulo.dividirParcial`), `baixa.conta.conciliar` / `desconciliar` (saldo conciliado, cheque emitido, linha do extrato), `baixa.comissao.liberarNaConciliacao` / `bloquearNaDesconciliacao`, `titulo.inserirReceber` / `inserirPagar`, `gerarPagamentoBaixado` / `excluirPagamentoGerado` (tarifa da regra de texto), `estornar` | Conciliação bancária (`services/financeiro/conciliacao/`, rota `/conciliacao_bancaria`) |
 | `caixa_balcao.*` (saldos, abrir, fechar, reabrir, transferências, encerrar, estornarEncerramento, excluir) | Resumo e Movimento de caixa/balcão (`controllers/financeiro/caixa_balcao.js`, rota `/caixa_balcao`) |
 
 **Trava contra regressão:** `node scripts/verificar_baixas.js` (e o teste `test/financeiro/baixa_trava.test.js`, no `npm test`)
 procura UPDATE de `VALOR_PAGO`/`DATA_PGTO`/`COD_CAIXA` em títulos, INSERT de título já baixado, gravações em `contas_mvtos`,
-`caixas_mvtos`, `mv_caixa` e `mov_caixa` e gravações por model com esses campos fora dos dois serviços, e falha se encontrar; uma
+`caixas_mvtos`, `mv_caixa` e `mov_caixa`, gravações nas tabelas das espécies (acima; exceção: a conciliadora marca `cartao_mvtos`
+como baixado) e gravações por model com esses campos fora dos dois serviços, e falha se encontrar (as rotas `POST/PUT/DELETE`
+de `/cheque_receber` e `/cartao_receber` respondem 405); uma
 leitura legítima (ou um título que nasce em aberto com `VALOR_PAGO` 0) leva o comentário `baixas-somente-leitura` na linha ou em
 uma das duas linhas acima. Testes: `npx jest test/financeiro`; conferência dos saldos contra uma base (só leitura): compare
 `caixa_balcao.saldos` com os `SALDO_*` gravados pelo desktop nas sessões fechadas.
