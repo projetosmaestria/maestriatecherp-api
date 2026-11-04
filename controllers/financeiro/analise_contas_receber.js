@@ -3,6 +3,7 @@ const { acessoRecebimentos, condicaoAcesso } = require('./contas_receber');
 
 const { filiaisDoUsuario, consultar, dataValida, iso, n, r2, P } = comum;
 const helper = require('../../utils/helper.util');
+const erroBanco = require('../../utils/erro_banco');
 
 /*
  * CRM e BI > Financeiro > Contas a receber (SAX Web): análise dos títulos a receber (ct_receb).
@@ -153,6 +154,10 @@ module.exports.painel = async function (req, res) {
             devedores: devedores.map((d) => ({ cliente: d.cliente, nome: d.nome, razao: d.razao || '', valor: r2(d.valor), titulos: n(d.titulos), maior_atraso: n(d.maior_atraso) })),
         });
     } catch (erro) {
+        if (erroBanco.bancoOcupado(erro)) {
+            console.error('Erro em analise_contas_receber: banco ocupado (Operation timeout)');
+            return res.status(503).json({ message: erroBanco.MENSAGEM_OCUPADO });
+        }
         console.error('Erro em analise_contas_receber:', erro);
         res.status(500).json({ message: 'Erro ao montar a análise do contas a receber.' });
     }

@@ -2,6 +2,7 @@ const { comum } = require('../vendas/painel_vendas');
 const filiaisUsuario = require('../../utils/filiais_usuario');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const helper = require('../../utils/helper.util');
+const erroBanco = require('../../utils/erro_banco');
 
 const { consultar, dataValida, iso, n, r2, P } = comum;
 
@@ -169,6 +170,10 @@ module.exports.painel = async function (req, res) {
             })),
         });
     } catch (erro) {
+        if (erroBanco.bancoOcupado(erro)) {
+            console.error('Erro em analise_contas_pagar: banco ocupado (Operation timeout)');
+            return res.status(503).json({ message: erroBanco.MENSAGEM_OCUPADO });
+        }
         console.error('Erro em analise_contas_pagar:', erro);
         res.status(500).json({ message: 'Erro ao montar a análise do contas a pagar.' });
     }
