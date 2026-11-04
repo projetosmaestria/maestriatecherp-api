@@ -158,7 +158,7 @@ module.exports.estornar = async function (req, res) {
 const receber = baixa.receber;
 const cartoesBaixa = require('../../services/financeiro/baixa/cartao');
 const PERMISSOES_RECEBER = ['102.17', '102.22', '102.24', '102.25', '102.37'];
-const ROTULOS_RECEBER = { ...ROTULOS, desconto: 'Desconto', juros: 'Juros', multa: 'Multa', valor: 'Valor' };
+const ROTULOS_RECEBER = { ...ROTULOS, desconto: 'Desconto', juros: 'Juros', multa: 'Multa', valor: 'Valor', parcial: 'Parcial', agrup_destino: 'Grupo do agrupamento' };
 const cod = (v) => helper.verificarCodificarPk(v);
 const decod = (v) => Number(helper.verificarDecodificarPk(v)) || 0;
 
@@ -219,7 +219,7 @@ module.exports.preparar = async function (req, res) {
 		res.json({
 			...r,
 			destino: r.destino.tipo === 'caixa' ? { ...r.destino, sessao: cod(r.destino.sessao) } : r.destino,
-			titulos: r.titulos.map((t) => ({ ...t, codigo: cod(t.codigo) })),
+			titulos: r.titulos.map((t) => ({ ...t, codigo: cod(t.codigo), originadores: (t.originadores || []).map((o) => ({ ...o, codigo: cod(o.codigo) })) })),
 			permissoes: Object.fromEntries(PERMISSOES_RECEBER.map((c) => [c, { liberado: permissoes[c], aviso: permissoes[c] ? '' : receber.aviso(c) }])),
 			contas: contas.map((c) => ({ codigo: c.codigo, nome: c.nome, filial: c.filial })),
 			contas_pix: contas.filter((c) => String(c.pix).toUpperCase() === 'S').map((c) => ({ codigo: c.codigo, nome: c.nome, filial: c.filial, configurada: Number(c.plano_pix) > 0 && Number(c.centro_pix) > 0 })),
@@ -295,16 +295,33 @@ async function baixarRecebimento(req, res, d) {
 			descricao: `baixa ${onde} (doc. ${f.documento || f.codigo})${formas.length ? `: ${formas.join(', ')}` : ''}${r.troco ? `; troco R$ ${baixa.banco.moeda(r.troco)}` : ''}${r.credito_gerado ? `; crédito gerado R$ ${baixa.banco.moeda(r.credito_gerado)}` : ''}${f.parcial ? `; baixa parcial, restante no título ${f.parcial.novo}` : ''}`,
 		});
 		await auditoria.logDesktop(req, '5', `BAIXA DE RECEBIMENTO - Documento: ${f.documento || f.codigo}; Valor Pago: ${baixa.banco.moeda(f.valor_pago)}; Data do Pgto.: ${baixa.banco.dataBr(r.data)}`);
+		// Originadores do agrupamento/desmembramento baixados junto (BAIXA AUTO. DE RECEBIM. AGRUP./DESMEM. do desktop)
+		for (const o of (f.agrupamento ? f.agrupamento.originadores : [])) {
+			await auditoria.registrar(req, {
+				tabela: 'ct_receb', entidade: 'Conta a receber', registroId: o.codigo, acao: 'A', antes: o.antes, depois: o.depois, rotulos: ROTULOS_RECEBER,
+				descricao: `baixa automática pelo título ${f.codigo} (agrupamento/desmembramento)${o.restante ? `; restante de R$ ${baixa.banco.moeda(o.restante.valor)} no título ${o.restante.codigo}` : ''}`,
+			});
+			await auditoria.logDesktop(req, '5', `BAIXA AUTO. DE RECEBIM. AGRUP./DESMEM. - Cód.: ${o.codigo}; Documento: ${o.documento || o.codigo}; Valor Pago: ${baixa.banco.moeda(o.depois.valor_pago)}; Data Pgto.: ${baixa.banco.dataBr(r.data)}`);
+		}
 	}
 	const partes = [`${r.titulos.length > 1 ? `${r.titulos.length} títulos baixados` : r.parcial ? 'Baixa parcial feita' : 'Título baixado'} ${r.destino.tipo === 'caixa' ? `no caixa ${r.destino.caixa_nome}` : `na conta ${r.destino.conta_nome}`}.`];
 	if (r.troco > 0) partes.push(`Troco: R$ ${baixa.banco.moeda(r.troco)}.`);
 	if (r.credito_gerado > 0) partes.push(`Gerado crédito de R$ ${baixa.banco.moeda(r.credito_gerado)} para o cliente.`);
 	if (r.parcial && r.titulos[0].parcial) partes.push(`O restante (R$ ${baixa.banco.moeda(r.titulos[0].parcial.restante)}) ficou no título ${cod(r.titulos[0].parcial.novo)}, com vencimento em ${baixa.banco.dataBr(r.titulos[0].parcial.vencimento)}.`);
+	const agrupados = r.titulos.filter((f) => f.agrupamento);
+	if (agrupados.length) {
+		const qtd = agrupados.reduce((s2, f) => s2 + f.agrupamento.originadores.length, 0);
+		const restantes = agrupados.reduce((s2, f) => s2 + f.agrupamento.originadores.filter((o) => o.restante).length, 0);
+		partes.push(`${qtd} título(s) original(is) do agrupamento também baixado(s)${restantes ? `; ${restantes} título(s) novo(s) com o restante` : ''}.`);
+	}
 	if (r.sem_movimento_conta) partes.push('O tipo de recebimento não movimenta conta: nada foi lançado na conta.');
 	return res.status(201).json({
 		message: partes.join(' '), cod_baixa: r.cod_baixa, destino: { ...r.destino, saldos: undefined }, total: r.total, pago: r.pago, troco: r.troco,
 		credito_gerado: r.credito_gerado, credito_usado: r.credito_usado, parcial: r.parcial,
-		titulos: r.titulos.map((f) => ({ codigo: cod(f.codigo), documento: f.documento, valor_pago: f.valor_pago, formas: f.formas, titulo_restante: f.parcial ? cod(f.parcial.novo) : null })),
+		titulos: r.titulos.map((f) => ({
+			codigo: cod(f.codigo), documento: f.documento, valor_pago: f.valor_pago, formas: f.formas, titulo_restante: f.parcial ? cod(f.parcial.novo) : null,
+			originadores: f.agrupamento ? f.agrupamento.originadores.map((o) => ({ codigo: cod(o.codigo), documento: o.documento, valor_pago: o.depois.valor_pago, restante: o.restante ? { codigo: cod(o.restante.codigo), valor: o.restante.valor } : null })) : [],
+		})),
 		cheques: r.cheques, recebiveis: r.recebiveis,
 	});
 }
@@ -320,7 +337,7 @@ async function estornarRecebimento(req, res, d) {
 		const r = await titulosComAcesso(req, outros);
 		if (r.erro) return res.status(403).json({ message: `Esta baixa foi feita junto com outros títulos (${outros.map(cod).join(', ')}) e você não tem acesso a todos eles: o estorno desfaz a baixa inteira.` });
 	}
-	const formatar = (x) => ({ ...x, titulos: x.titulos.map((t) => ({ ...t, codigo: cod(t.codigo) })) });
+	const formatar = (x) => ({ ...x, titulos: x.titulos.map((t) => ({ ...t, codigo: cod(t.codigo) })), originadores: (x.originadores || []).map((o) => ({ ...o, codigo: cod(o.codigo) })) });
 	if (d.simular === true || d.simular === 'S') return res.json(formatar(previa));
 	const r = await receber.estornar({ codigo });
 	for (const f of r.titulos) {
@@ -329,9 +346,16 @@ async function estornarRecebimento(req, res, d) {
 			descricao: `estorno da baixa (doc. ${f.documento || f.codigo})${r.sessoes.length ? `; saiu do caixa ${r.sessoes.join(', ')}` : ''}${r.titulos.length > 1 ? `; baixa de ${r.titulos.length} títulos` : ''}${r.cheques.length ? `; ${r.cheques.length} cheque(s) excluído(s)` : ''}${r.cartoes.length ? `; ${r.cartoes.length} recebível(is) de cartão excluído(s)` : ''}${r.creditos.length ? '; crédito do cliente desfeito' : ''}`,
 		});
 		await auditoria.logDesktop(req, '5', `ESTORNO DE BAIXA DE RECEBIMENTO - Cód.: ${f.codigo}; Documento: ${f.documento || f.codigo}`);
+		for (const o of f.originadores || []) {
+			await auditoria.registrar(req, {
+				tabela: 'ct_receb', entidade: 'Conta a receber', registroId: o.codigo, acao: 'A', antes: o.antes, depois: o.depois, rotulos: ROTULOS_RECEBER,
+				descricao: `estorno da baixa pelo título ${f.codigo} (agrupamento/desmembramento)`,
+			});
+			await auditoria.logDesktop(req, '5', `ESTORNO DE RECEBIMENTO - Cód.: ${o.codigo} - VIA ESTORNO DE RECEBIMENTO - Cód.: ${f.codigo}; Documento: ${f.documento || f.codigo}`);
+		}
 	}
 	res.json({
 		message: r.titulos.length > 1 ? `Baixa estornada: os ${r.titulos.length} títulos baixados juntos voltaram a ficar em aberto.` : 'Baixa estornada: o título voltou a ficar em aberto.',
-		titulos: r.titulos.map((t) => cod(t.codigo)), sessoes: r.sessoes, lancamentos_excluidos: r.lancamentos_excluidos, cheques: r.cheques, cartoes: r.cartoes, creditos: r.creditos,
+		titulos: r.titulos.map((t) => cod(t.codigo)), originadores: (r.originadores || []).map((o) => cod(o.codigo)), sessoes: r.sessoes, lancamentos_excluidos: r.lancamentos_excluidos, cheques: r.cheques, cartoes: r.cartoes, creditos: r.creditos,
 	});
 }

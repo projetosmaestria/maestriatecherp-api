@@ -250,6 +250,89 @@ describe('estorno', () => {
 		expect(falso.gravados(/DELETE FROM fin\.cartao_mvtos WHERE CODIGO IN/)[0].repl).toEqual({ ids: [8] });
 		expect(falso.gravados(/DELETE FROM fin\.cred_clie WHERE CODIGO IN/)[0].repl).toEqual({ ids: [4] });
 		expect(falso.gravados(/UPDATE pub\.cad_clie SET CREDITO = IFNULL\(CREDITO, 0\) \+ :valor/)[0].repl).toMatchObject({ valor: 30, cliente: 55 });
-		expect(falso.gravados(/UPDATE fin\.ct_receb SET DATA_PGTO = '0000-00-00'/)).toHaveLength(1);
+		expect(falso.gravados(/UPDATE fin\.ct_receb SET VALOR_PAGO = 0, DATA_PGTO = '0000-00-00', DESCONTO = 0, JUROS = 0/)).toHaveLength(1);
 	});
 });
+
+describe('título gerado por agrupamento/desmembramento', () => {
+	const gerado = (x = {}) => titulo({ codigo: 10, agrup_origem: 5, ...x });
+	const originador = (codigo, valor, x = {}) => ({ codigo, documento: `NF ${codigo}`, pessoa: 55, valor, valor_pago: 0, data_pagamento: '', desconto: 0, juros: 0, acrescimo: 0, chave_mvto: 700 + codigo, agrup_destino: 5, agrup_origem: 0, vencimento: '2026-10-01', parcial: 'N', ...x });
+	const grupo = (origs, { segundoPago = 0, proximo = 9 } = {}) => {
+		falso.quando(/FROM fin\.ct_receb WHERE AGRUP_DESTINO = :grupo ORDER BY CODIGO/, (r) => (Number(r.grupo) === 5 ? origs.map((o) => ({ ...o })) : []));
+		falso.quando(/IFNULL\(MAX\(AGRUP_DESTINO\), 0\) \+ 1/, [{ grupo: proximo }]);
+		falso.quando(/AGRUP_ORIGEM = :grupo AND AGRUP_DESTINO > 0 AND CODIGO <> :exceto/, [{ qtd: segundoPago }]);
+	};
+	const originadoresBaixados = () => falso.gravados(/UPDATE fin\.ct_receb SET VALOR = :valor, VALOR_PAGO = :pago/).map((g) => g.repl);
+
+	test('baixa total com 3 originadores: rateio fechando no centavo, grupo novo, vínculos copiados e sem restante', async () => {
+		cenario({ titulos: [gerado()] });
+		grupo([originador(1, 33.33), originador(2, 33.33), originador(3, 33.34)]);
+		const r = await receber.baixar({ titulos: [10], formas: { dinheiro: 100 } }, { usuario: 7, permissoes: TODAS });
+		expect(falso.gravados(/UPDATE fin\.ct_receb SET AGRUP_ORIGEM = :grupo/)[0].repl).toEqual({ grupo: 9, codigo: 10 });
+		const o = originadoresBaixados();
+		expect(o.map((x) => x.valor)).toEqual([33.33, 33.33, 33.34]);
+		expect(o.map((x) => x.pago)).toEqual([33.33, 33.33, 33.34]);
+		expect(o.every((x) => x.grupo === 9 && x.original === 100)).toBe(true);
+		expect(falso.gravados(/INSERT INTO fin\.ct_receb/)).toHaveLength(0);
+		expect(falso.gravados(/INSERT INTO fin\.caixas_mvtos \(CT_PAGAR_RECEB, MVTO_CAIXA, PAGAR_RECEB, COD_BAIXA\)\s+SELECT O\.CODIGO/)).toHaveLength(1);
+		expect(r.titulos[0].agrupamento).toMatchObject({ grupo_antigo: 5, grupo_novo: 9 });
+	});
+
+	test('desmembramento: parte proporcional com juros e desconto rateados e títulos com o restante no grupo antigo', async () => {
+		cenario({ titulos: [gerado({ valor: 50, desconto: 1, juros: 2.01 })] });
+		grupo([originador(1, 10), originador(2, 20), originador(3, 30)]);
+		await receber.baixar({ titulos: [10], formas: { dinheiro: 51.01 } }, { usuario: 7, permissoes: TODAS });
+		const o = originadoresBaixados();
+		expect(o.map((x) => x.valor)).toEqual([8.33, 16.67, 25]);
+		expect(o.map((x) => x.juros)).toEqual([0.34, 0.67, 1]);
+		expect(o.map((x) => x.desconto)).toEqual([0.17, 0.33, 0.5]);
+		expect(r2Soma(o.map((x) => x.pago))).toBe(51.01);
+		const restantes = falso.gravados(/INSERT INTO fin\.ct_receb \(FILIAL, DOCUMENTO, CLIENTE, VALOR, VENCIMENTO/).map((g) => [g.repl.codigo, g.repl.valor, g.repl.grupo]);
+		expect(restantes).toEqual([[1, 1.67, 5], [2, 3.33, 5], [3, 5, 5]]);
+	});
+
+	test('regra bContinue: outro título do grupo, agrupado de novo e pago, impede os títulos de restante', async () => {
+		cenario({ titulos: [gerado({ valor: 50 })] });
+		grupo([originador(1, 10), originador(2, 50)], { segundoPago: 1 });
+		await receber.baixar({ titulos: [10], formas: { dinheiro: 50 } }, { usuario: 7, permissoes: TODAS });
+		expect(originadoresBaixados().map((x) => x.valor)).toEqual([8.33, 41.67]);
+		expect(falso.gravados(/INSERT INTO fin\.ct_receb/)).toHaveLength(0);
+	});
+
+	test('baixa parcial: o título gerado se divide (restante no grupo antigo) e os originadores recebem a parte paga', async () => {
+		cenario({ caixa: false, titulos: [gerado()] });
+		grupo([originador(1, 60), originador(2, 40)]);
+		await receber.baixar({ titulos: [10], conta: 5, parcial: true, formas: { dinheiro: 40 } }, { usuario: 7, permissoes: TODAS });
+		expect(falso.gravados(/UPDATE fin\.ct_receb SET VALOR = :valor, PARCIAL = 'S'/)[0].repl).toMatchObject({ codigo: 10, valor: 40 });
+		const o = originadoresBaixados();
+		expect(o.map((x) => [x.valor, x.pago])).toEqual([[24, 24], [16, 16]]);
+		const restantes = falso.gravados(/INSERT INTO fin\.ct_receb \(FILIAL, DOCUMENTO, CLIENTE, VALOR, VENCIMENTO/).map((g) => [g.repl.codigo, g.repl.valor, g.repl.grupo]);
+		expect(restantes).toEqual([[1, 36, 5], [2, 24, 5]]);
+	});
+
+	test('título que foi agrupado continua recusado; originador não é estornado direto', async () => {
+		cenario({ titulos: [titulo({ agrup_destino: 5 })] });
+		await expect(receber.baixar({ titulos: [10], formas: { dinheiro: 100 } }, { usuario: 7, permissoes: TODAS })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/agrupado ou desmembrado/) });
+		falso.limpar();
+		cenario({ titulos: [titulo({ agrup_destino: 9, valor_pago: 30, data_pagamento: '2026-11-04' })] });
+		falso.quando(/WHERE AGRUP_ORIGEM = :g ORDER BY CODIGO LIMIT 1/, [{ codigo: 44, documento: 'AG-1' }]);
+		await expect(receber.estornar({ codigo: 10 })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/título 44/) });
+	});
+
+	test('estorno do título gerado: desfaz os originadores do grupo e os vínculos deles', async () => {
+		cenario({ titulos: [gerado({ agrup_origem: 9, valor_pago: 100, data_pagamento: '2026-11-04', cod_caixa: 50 })] });
+		falso.quando(/SELECT GREATEST\(IFNULL\(\(SELECT MAX\(COD_BAIXA\)/, [{ cod: 0 }]);
+		falso.quando(/FROM fin\.ct_receb WHERE AGRUP_DESTINO = :grupo ORDER BY CODIGO/, (r) => (Number(r.grupo) === 9 ? [originador(1, 60, { valor_pago: 60, agrup_destino: 9 }), originador(2, 40, { valor_pago: 40, agrup_destino: 9 })] : []));
+		falso.quando(/FROM fin\.caixas_mvtos x LEFT JOIN fin\.mv_caixa m/, (r) => [{ id: 100 + Number(r.titulo), lancamento: 500, cod_baixa: 777, sessao: 50 }]);
+		falso.quando(/WHERE MC\.CODIGO = :sessao/, [{ ...sessao }]);
+		const previa = await receber.estornar({ codigo: 10 }, { simular: true });
+		expect(previa.originadores.map((o) => o.codigo)).toEqual([1, 2]);
+		const r = await receber.estornar({ codigo: 10 });
+		expect(falso.gravados(/DELETE FROM fin\.caixas_mvtos WHERE CODIGO = :id/).map((g) => g.repl.id)).toEqual([110, 101, 102]);
+		expect(falso.gravados(/DELETE FROM fin\.mv_caixa WHERE CODIGO = :id/)).toHaveLength(1);
+		expect(falso.gravados(/UPDATE fin\.ct_receb SET VALOR_PAGO = 0.*WHERE AGRUP_DESTINO = :grupo/s)[0].repl).toEqual({ grupo: 9 });
+		expect(r.titulos[0].originadores.map((o) => o.codigo)).toEqual([1, 2]);
+	});
+});
+
+function r2Soma(lista) { return Math.round(lista.reduce((s, v) => s + v, 0) * 100) / 100; }

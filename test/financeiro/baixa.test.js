@@ -248,3 +248,23 @@ describe('baixas de outras rotinas pelo serviço', () => {
 		await expect(baixa.conta.conciliar('T', 900, '2026-10-23')).rejects.toMatchObject({ status: 409 });
 	});
 });
+
+describe('aceite do título a pagar (parâmetro da empresa PAG_ACEITE)', () => {
+	const lidos = (aceite, filial = 1) => new Map([[10, { codigo: 10, filial, documento: 'NF 1', aceite }]]);
+	const empresa = (v) => falso.quando(/SELECT PAG_ACEITE AS v FROM pri\.empresas/, () => [{ v }]);
+
+	test('empresa que exige aceite recusa título sem aceite (409)', async () => {
+		empresa('S');
+		await expect(baixa.conferirAceite({ tipo: 'P' }, lidos(''), 'T')).rejects.toMatchObject({ status: 409 });
+	});
+	test('empresa que exige aceite baixa título com aceite', async () => {
+		empresa('S');
+		await expect(baixa.conferirAceite({ tipo: 'P' }, lidos('S'), 'T')).resolves.toBeUndefined();
+	});
+	test('empresa sem a exigência baixa sem aceite; recebimentos não conferem', async () => {
+		empresa('N');
+		await expect(baixa.conferirAceite({ tipo: 'P' }, lidos(''), 'T')).resolves.toBeUndefined();
+		empresa('S');
+		await expect(baixa.conferirAceite({ tipo: 'R' }, lidos(''), 'T')).resolves.toBeUndefined();
+	});
+});

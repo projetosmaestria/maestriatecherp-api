@@ -102,6 +102,23 @@ async function conferirBaixaMultipla(pedido, lidos, t) {
 	}
 }
 
+/** Parâmetro da empresa PAG_ACEITE (desktop: baixa de pagamentos): título a pagar só é baixado depois do aceite. */
+async function conferirAceite(pedido, lidos, t) {
+	if (pedido.tipo !== 'P') return;
+	const empresas = new Map();
+	const erros = [];
+	for (const x of lidos.values()) {
+		if (!empresas.has(x.filial)) {
+			const [e] = await b.consultar(`SELECT PAG_ACEITE AS v FROM ${b.PRI()}.empresas WHERE FILIAL = :f`, { f: x.filial }, t).catch(() => []);
+			empresas.set(x.filial, !!e && String(e.v || '').toUpperCase() === 'S');
+		}
+		if (empresas.get(x.filial) && String(x.aceite || '').toUpperCase() !== 'S') {
+			erros.push(`O título a pagar ${x.codigo}${x.documento ? ` (doc. ${x.documento})` : ''} ainda não tem aceite, e a empresa ${x.filial} só baixa pagamentos com aceite (parâmetro da empresa "Só baixar pagamentos com aceite").`);
+		}
+	}
+	if (erros.length) throw new b.ErroBaixa(409, erros.join(' '), { erros });
+}
+
 function historicoDaBaixa(pedido, t, valor) {
 	const n = NOME[pedido.tipo];
 	const base = `Baixa do ${n.baixa} - Documento: ${t.documento || t.codigo}; Valor: ${b.moeda(valor)}; ${n.pessoa}: ${t.pessoa}`;
@@ -128,6 +145,7 @@ async function baixar(pedidoBruto, { usuario, transaction = null } = {}) {
 		}
 		conferirTitulos(pedido, lidos);
 		await conferirBaixaMultipla(pedido, lidos, t);
+		await conferirAceite(pedido, lidos, t);
 		if (pedido.tipo === 'R') {
 			// Título de venda no cartão (contas_cartoes) é baixado pela conciliação de cartões, não no caixa/conta
 			const cartao = await b.consultar(`SELECT DISTINCT CT_RECEB AS codigo FROM ${b.FIN()}.contas_cartoes WHERE CT_RECEB IN (:codigos)`, { codigos: [...lidos.keys()] }, t);
@@ -356,6 +374,6 @@ const receber = require('./receber');
 
 module.exports = {
 	banco: b, conta, titulo, caixa, ErroBaixa: b.ErroBaixa, receber,
-	totalDevido, normalizarPedido, conferirTitulos, conferirBaixaMultipla, baixar, estornar, comissao,
+	totalDevido, normalizarPedido, conferirTitulos, conferirBaixaMultipla, conferirAceite, baixar, estornar, comissao,
 	gerarPagamentoBaixado, excluirPagamentoGerado, baixarPeloExtrato,
 };

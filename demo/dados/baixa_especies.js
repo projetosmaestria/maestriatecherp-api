@@ -6,7 +6,8 @@
 //   - Rafael (3), sem supervisor: consulta e baixa recebimentos sem caixa aberto (conta Sicredi), sem as permissões de
 //     desconto, juros, data e crédito (prints de "Acesso negado"); Juliana (4) baixa e estorna no caixa das entregas;
 //   - baixas no caixa da loja (Demonstração): dinheiro + cheque + cartão com troco, crédito do cliente, Pix; na conta
-//     (Rafael): cheque em carteira; e uma baixa estornada.
+//     (Rafael): cheque em carteira; e uma baixa estornada;
+//   - agrupamento (AG-DEMO) e desmembramento (DM-DEMO-1..3) com baixas que levam junto os títulos originais.
 // Reexecutável: as baixas de exemplo só são gravadas uma vez (marcadas no histórico com "[demo espécies]").
 const u = require('./util');
 
@@ -74,7 +75,7 @@ async function gerar(ctx) {
   await preparar();
   const [feito] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('financeiro', 'mv_caixa')} WHERE HISTORICO LIKE ?`, [`%${MARCA}%`]);
   const [feitoConta] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('financeiro', 'cheques')} WHERE HISTORICO LIKE ?`, ['%demo espécies%']);
-  if (feito.qtd || feitoConta.qtd) { ctx.contagem.baixa_especies = 0; return; }
+  if (feito.qtd || feitoConta.qtd) { ctx.contagem.baixa_especies = await agrupamentos(); return; }
 
   // Títulos em aberto de clientes com crédito e de outros clientes (os mesmos a cada base: ordem por código)
   const abertos = await u.sql(`SELECT CODIGO, CLIENTE, VALOR FROM ${T('financeiro', 'ct_receb')}
@@ -145,7 +146,49 @@ async function gerar(ctx) {
     const r = await apiComo(JULIANA, 'POST', '/baixa_titulos', { tipo: 'R', data: hoje, titulos: [{ codigo: t6.CODIGO }], historico: MARCA, troco: 10, formas: { dinheiro: Math.round((v + 10) * 100) / 100 } }, { tolerar: true });
     if (r) { qtd++; await apiComo(JULIANA, 'POST', '/baixa_titulos/estorno', { tipo: 'R', codigo: t6.CODIGO }, { tolerar: true }); }
   }
+  qtd += await agrupamentos();
   ctx.contagem.baixa_especies = qtd;
+}
+
+/**
+ * Agrupamento (3 títulos em 1, documento AG-DEMO) e desmembramento (1 título em 3, documentos DM-DEMO-1..3) feitos por
+ * SQL como o desktop grava (AGRUP_DESTINO nos originais, AGRUP_ORIGEM no gerado). Pela API: baixa o agrupado no caixa da
+ * loja (os 3 originais baixam junto) e a primeira parcela do desmembrado na conta (o original ganha um título com o
+ * restante); a segunda parcela fica em aberto para os prints da janela de baixa.
+ */
+async function agrupamentos() {
+  const [ja] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('financeiro', 'ct_receb')} WHERE DOCUMENTO LIKE 'AG-DEMO%' OR DOCUMENTO LIKE 'DM-DEMO%'`);
+  if (ja.qtd) return 0;
+  const livre = `IFNULL(VALOR_PAGO, 0) = 0 AND DATA_PGTO <= '1900-01-01' AND IFNULL(AGRUP_DESTINO, 0) = 0 AND IFNULL(AGRUP_ORIGEM, 0) = 0 AND FILIAL = 1
+      AND CODIGO NOT IN (SELECT CT_RECEB FROM ${T('financeiro', 'contas_cartoes')}) AND CODIGO NOT IN (SELECT COD_REC FROM ${T('principal', 'comis_pgto')})`;
+  const [dono] = await u.sql(`SELECT CLIENTE c FROM ${T('financeiro', 'ct_receb')} WHERE ${livre} AND VALOR BETWEEN 100 AND 2000 GROUP BY CLIENTE HAVING COUNT(*) >= 4 ORDER BY CLIENTE LIMIT 1`);
+  if (!dono) return 0;
+  const titulos = await u.sql(`SELECT * FROM ${T('financeiro', 'ct_receb')} WHERE ${livre} AND VALOR BETWEEN 100 AND 2000 AND CLIENTE = ? ORDER BY CODIGO LIMIT 4`, [dono.c]);
+  const [g] = await u.sql(`SELECT IFNULL(MAX(AGRUP_DESTINO), 0) + 1 g FROM ${T('financeiro', 'ct_receb')}`);
+  const competencia = `${u.dia(15).slice(5, 7)}/${u.dia(15).slice(0, 4)}`;
+  const gerar = async (base, documento, valor, vencimento, grupo) => (await u.sql(`INSERT INTO ${T('financeiro', 'ct_receb')} (FILIAL, DOCUMENTO, CLIENTE, VALOR, VENCIMENTO, HISTORICO,
+      CENTRO_CUSTO, SERIE, DEPART, VALOR_PAGO, TIPO_RECEBIMENTO, COMPETENCIA, VENDEDOR, DATA_LANCAMENTO, CHAVE_MVTO, PARCELA, AGRUP_ORIGEM, AGRUP_DESTINO)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?, ?, ?, 0, 1, ?, 0)`,
+  [base.FILIAL, documento, base.CLIENTE, valor, vencimento, 'Título gerado por agrupamento/desmembramento (demo)', base.CENTRO_CUSTO, base.DEPART, base.TIPO_RECEBIMENTO, competencia, base.VENDEDOR, u.dia(-2), grupo])).insertId;
+  // Agrupamento: 3 títulos em 1
+  const tres = titulos.slice(0, 3);
+  const grupoA = g.g;
+  await u.sql(`UPDATE ${T('financeiro', 'ct_receb')} SET AGRUP_DESTINO = ? WHERE CODIGO IN (?)`, [grupoA, tres.map((x) => x.CODIGO)]);
+  const totalA = Math.round(tres.reduce((s, x) => s + Number(x.VALOR), 0) * 100) / 100;
+  const agrupado = await gerar(tres[0], 'AG-DEMO', totalA, u.dia(0), grupoA);
+  // Desmembramento: 1 título em 3 parcelas (a última leva a sobra dos centavos)
+  const um = titulos[3];
+  const grupoD = grupoA + 1;
+  await u.sql(`UPDATE ${T('financeiro', 'ct_receb')} SET AGRUP_DESTINO = ? WHERE CODIGO = ?`, [grupoD, um.CODIGO]);
+  const parte = Math.round((Number(um.VALOR) / 3) * 100) / 100;
+  const parcelas = [];
+  for (let i = 1; i <= 3; i++) parcelas.push(await gerar(um, `DM-DEMO-${i}`, i < 3 ? parte : Math.round((Number(um.VALOR) - parte * 2) * 100) / 100, u.dia(30 * (i - 1)), grupoD));
+  let qtd = 0;
+  // Baixas pela API: agrupado no caixa da loja e a primeira parcela do desmembrado na conta (Rafael)
+  const valorDe = async (usuario, codigo) => (await apiComo(usuario, 'GET', `/baixa_titulos/preparar?codigos=${codigo}`)).titulos[0].devido;
+  if (await apiComo(DEMONSTRACAO, 'POST', '/baixa_titulos', { tipo: 'R', data: u.dia(0), titulos: [{ codigo: agrupado }], historico: MARCA, formas: { dinheiro: await valorDe(DEMONSTRACAO, agrupado) } }, { tolerar: true })) qtd++;
+  if (await apiComo(RAFAEL, 'POST', '/baixa_titulos', { tipo: 'R', data: u.dia(0), conta: 5, titulos: [{ codigo: parcelas[0] }], historico: 'Primeira parcela do desmembramento', formas: { dinheiro: await valorDe(RAFAEL, parcelas[0]) } }, { tolerar: true })) qtd++;
+  return qtd;
 }
 
 module.exports = { gerar, preparar };

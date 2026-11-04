@@ -65,7 +65,7 @@ const PAGAR_SISTEMA = {
 	ATIVAR_TETO_GASTOS: { ...SN, rotulo: 'Ativar teto de gastos', ajuda: 'Com "Sim", o lançamento que passa do teto de gastos definido para o plano financeiro, centro de custo e projeto na competência exige a permissão "Lançar acima do teto" (115.22). No SAX Web esta conferência ainda não é feita; vale no SAX desktop.' },
 };
 const PAGAR_EMPRESA = {
-	PAG_ACEITE: { ...SN, rotulo: 'Só baixar pagamentos com aceite', ajuda: `O título só pode ser baixado depois de marcado como aceito.${SO_BAIXA_DESKTOP}` },
+	PAG_ACEITE: { ...SN, rotulo: 'Só baixar pagamentos com aceite', ajuda: 'O título só pode ser baixado depois de marcado como aceito. Vale na baixa do SAX desktop e na do SAX Web (baixa de pagamentos e conciliação bancária).' },
 };
 
 const AUX_SISTEMA = {
@@ -246,7 +246,7 @@ const CONCILIACAO_SISTEMA = {
 	LIBERAR_COMIS_REPASSE: { ...SN, rotulo: 'Cheque repassado conta como compensado para a comissão', ajuda: 'Com a liberação da comissão "ao compensar", trata o cheque repassado a terceiros como compensado ao conciliar o depósito dos outros cheques do mesmo recebimento. Vale no SAX desktop e na conciliação bancária do SAX Web.' },
 };
 const CONCILIACAO_EMPRESA = {
-	PAG_ACEITE: { ...PAGAR_EMPRESA.PAG_ACEITE, ajuda: 'O título a pagar só pode ser baixado depois de marcado como aceito. Vale na baixa do SAX desktop e também na conciliação bancária do SAX Web (baixa de título a pagar pelo extrato).' },
+	PAG_ACEITE: { ...PAGAR_EMPRESA.PAG_ACEITE, ajuda: 'O título a pagar só pode ser baixado depois de marcado como aceito. Vale na baixa do SAX desktop e na do SAX Web (baixa de pagamentos e conciliação bancária pelo extrato).' },
 };
 
 const ASSUNTOS = {

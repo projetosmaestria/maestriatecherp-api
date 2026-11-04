@@ -26,6 +26,8 @@ const juros = require('./juros');
  *   Valor a mais: o que não for troco vira crédito do cliente (permissão 102.37), como "Crédito restante" do desktop; com
  *     crédito usado na mesma baixa, primeiro diminui o crédito usado.
  *   Antecipar: o valor pago vira crédito do cliente (pagamento antecipado), além da baixa normal.
+ *   Título gerado por agrupamento/desmembramento (AGRUP_ORIGEM > 0): baixa também os originadores, proporcionalmente
+ *     (baixarAgrupamento); os títulos que foram agrupados (AGRUP_DESTINO > 0) não são baixados nem estornados diretamente.
  * Estorno: desfaz a baixa inteira (todos os títulos baixados juntos, pelo COD_BAIXA e pelos cartões em comum), como o
  *   desktop, com as mesmas recusas: caixa encerrado, lançamento conciliado, cheque que saiu da carteira/caixa, cartão
  *   baixado ou antecipado; e também quando o crédito gerado já foi usado (o desktop deixaria o saldo negativo).
@@ -94,7 +96,7 @@ async function extras(t, codigos) {
 	if (!codigos.length) return new Map();
 	const linhas = await b.consultar(`SELECT R.CODIGO AS codigo, R.CLIENTE AS cliente, COALESCE(NULLIF(TRIM(C.NOME), ''), TRIM(C.APELIDO)) AS cliente_nome,
 		IFNULL(R.RECEBIMENTO_ANTECIPADO, 'N') AS antecipado, IF(R.DATA_REGISTRO_BOLETO_API > '1900-01-01', 1, 0) AS boleto_api,
-		(SELECT COUNT(*) FROM ${b.FIN()}.contas_cartoes X WHERE X.CT_RECEB = R.CODIGO) AS cartoes
+		(SELECT COUNT(*) FROM ${b.FIN()}.contas_cartoes X WHERE X.CT_RECEB = R.CODIGO) AS cartoes, IFNULL(R.ID_INTERNA, 0) AS id_interna
 		FROM ${b.FIN()}.ct_receb R LEFT JOIN ${b.PUB()}.cad_clie C ON C.CODIGO = R.CLIENTE WHERE R.CODIGO IN (:codigos)`, { codigos }, t);
 	return new Map(linhas.map((l) => [Number(l.codigo), l]));
 }
@@ -187,9 +189,8 @@ async function lerTitulos(t, codigos) {
 		const ident = `O título a receber ${tit.codigo}${tit.documento ? ` (doc. ${tit.documento})` : ''}`;
 		if (tit.baixado) erros.push(`${ident} já está baixado${tit.data_pagamento ? ` em ${b.dataBr(tit.data_pagamento)}` : ''}.`);
 		if (Number(tit.agrup_destino) > 0) erros.push(`${ident} foi agrupado ou desmembrado e não é baixado diretamente.`);
-		if (Number(tit.agrup_origem) > 0) erros.push(`${ident} foi gerado por agrupamento/desmembramento: a baixa dele ainda é feita no SAX desktop.`);
 		if (Number(tit.boleto_api) > 0) erros.push(`${ident} tem boleto registrado no banco pela API: baixe-o pelo SAX desktop, que também comunica a baixa ao banco.`);
-		if (!tit.baixado && Number(tit.cartoes) > 0) erros.push(`${ident} é de venda no cartão: a baixa dele é feita pela conciliação de cartões.`);
+		if (!tit.baixado && !(Number(tit.agrup_origem) > 0) && Number(tit.cartoes) > 0) erros.push(`${ident} é de venda no cartão: a baixa dele é feita pela conciliação de cartões.`);
 	}
 	if (erros.length) throw new b.ErroBaixa(409, erros.join(' '), { erros });
 	return lidos;
@@ -245,6 +246,11 @@ async function preparar({ codigos, data, usuario }) {
 	const titulos = [...lidos.values()];
 	const regras = await juros.regras(null, titulos.map((x) => x.tipo_recebimento));
 	const params = await parametros(null, titulos.map((x) => x.filial));
+	// Título gerado por agrupamento/desmembramento: os originadores também são baixados (proporcionalmente)
+	const originais = new Map();
+	for (const tit of titulos.filter((x) => Number(x.agrup_origem) > 0)) {
+		originais.set(tit.codigo, (await titulo.originadores(null, tit.agrup_origem)).filter((o) => o.codigo !== tit.codigo));
+	}
 	const sessao = await caixa.abertaDoUsuario(null, usuario);
 	const saldos = sessao ? await caixa.saldosDaSessao(null, sessao.id) : null;
 	const clientes = [...new Set(titulos.map((x) => Number(x.pessoa)).filter((n) => n > 0))];
@@ -261,7 +267,6 @@ async function preparar({ codigos, data, usuario }) {
 			let bloqueio = '';
 			if (tit.baixado) bloqueio = `${ident} já está baixado.`;
 			else if (Number(tit.agrup_destino) > 0) bloqueio = `${ident} foi agrupado ou desmembrado e não é baixado diretamente.`;
-			else if (Number(tit.agrup_origem) > 0) bloqueio = `${ident} foi gerado por agrupamento/desmembramento: a baixa dele ainda é feita no SAX desktop.`;
 			else if (Number(tit.boleto_api) > 0) bloqueio = `${ident} tem boleto registrado no banco pela API: baixe-o pelo SAX desktop.`;
 			else if (Number(tit.cartoes) > 0) bloqueio = `${ident} é de venda no cartão: a baixa é feita pela conciliação de cartões.`;
 			return {
@@ -270,6 +275,7 @@ async function preparar({ codigos, data, usuario }) {
 				dias_atraso: sug.dias_atraso, tipo_recebimento: tit.tipo_recebimento, tipo_recebimento_nome: regra.nome || '',
 				antecipado: String(tit.antecipado || '').toUpperCase() === 'S' || String(regra.antecipado || '').toUpperCase() === 'S',
 				movimento_conta: String(regra.movimento_conta || 'S').toUpperCase() !== 'N', bloqueio,
+				originadores: (originais.get(tit.codigo) || []).map((o) => ({ codigo: o.codigo, documento: o.documento, valor: b.r2(o.valor), vencimento: o.vencimento, nota: o.chave_mvto })),
 				devido: b.r2((Number(tit.valor) || 0) - (Number(tit.desconto) || 0) + sug.juros + sug.multa + (Number(tit.acrescimo) || 0)),
 			};
 		}),
@@ -289,6 +295,50 @@ async function creditoDisponivel({ cliente, filial }) {
 	const params = await parametros(null, [filial]);
 	const empresa = params.empresas.get(Number(filial)) || {};
 	return { cliente: c.codigo, nome: c.nome, saldo: c.credito, liberado: c.liberado, disponivel: credito.disponivel(c, { bloqueado: !!empresa.bloq_cred_cli }) };
+}
+
+/**
+ * Baixa dos originadores de um título gerado por agrupamento/desmembramento (BAIXAR_RECEBER.pas, btnBaixarClick, bloco
+ * "if AGRUP > 0"): o título vai para um grupo novo (MAX(AGRUP_DESTINO) + 1) e cada originador do grupo antigo é baixado
+ * pela proporção do VALOR dele sobre o total do grupo: VALOR, VALOR_PAGO (valor − desconto + juros, sem multa, como o
+ * desktop), JUROS e DESCONTO rateados; PARCIAL = 'S', AGRUP_DESTINO = grupo novo. Na baixa parcial, VALOR = VALOR_PAGO =
+ * a parte do valor pago. Quando a parte é menor que o originador (desmembramento ou parcial), um título novo com o
+ * restante fica no grupo antigo, junto com os outros títulos dele — a menos que outro título do grupo antigo, agrupado de
+ * novo, já esteja pago (bContinue do desktop). Diferente do desktop, a última parte leva a sobra dos centavos.
+ */
+async function baixarAgrupamento(t, { l, pago, parcial, data, vencimentoRestante }) {
+	const tit = l.tit;
+	const antigo = Number(tit.agrup_origem);
+	const novo = await titulo.proximoGrupo(t);
+	await titulo.mudarAgrupOrigem(t, tit.codigo, novo);
+	const origs = (await titulo.originadores(t, antigo, { travar: true })).filter((o) => o.codigo !== tit.codigo);
+	const continuar = !(await titulo.segundoAgrupamentoPago(t, antigo, tit.codigo));
+	const valorDoc = b.r2(tit.valor);
+	const VALOR = parcial ? b.r2(pago) : valorDoc;
+	const VALOR_PAGO = parcial ? b.r2(pago) : b.r2(valorDoc - l.desconto + l.juros);
+	const pesos = origs.map((o) => Number(o.valor) || 0);
+	// Parte de cada originador = valor dele × VALOR / total do grupo; pago, juros e desconto na mesma proporção
+	const partes = ratear(VALOR, pesos);
+	const pagos = parcial ? partes : ratear(VALOR_PAGO, pesos);
+	const juros = ratear(l.juros, pesos);
+	const descontos = ratear(l.desconto, pesos);
+	const originadores = [];
+	for (const [i, o] of origs.entries()) {
+		const antes = { valor: b.r2(o.valor), valor_pago: b.r2(o.valor_pago), data_pagamento: o.data_pagamento, desconto: b.r2(o.desconto), juros: b.r2(o.juros), parcial: o.parcial, agrup_destino: o.agrup_destino };
+		await titulo.baixarOriginador(t, o.codigo, { valor: partes[i], valorPago: pagos[i], desconto: descontos[i], juros: juros[i], data, grupo: novo, idInterna: tit.id_interna, valorOriginal: valorDoc });
+		let restante = null;
+		const sobra = b.r2((Number(o.valor) || 0) - partes[i]);
+		if (continuar && sobra > TOL) {
+			const codigo = await titulo.inserirRestanteOriginador(t, o.codigo, { valor: sobra, vencimento: b.dataValida(vencimentoRestante) || data, grupo: antigo, idInterna: tit.id_interna });
+			restante = { codigo, valor: sobra };
+		}
+		originadores.push({
+			codigo: o.codigo, documento: o.documento, nota: o.chave_mvto, antes, restante,
+			depois: { valor: partes[i], valor_pago: pagos[i], data_pagamento: data, desconto: descontos[i], juros: juros[i], parcial: 'S', agrup_destino: novo },
+			titulo: { ...o, codigo: o.codigo, chave_mvto: o.chave_mvto },
+		});
+	}
+	return { grupo_antigo: antigo, grupo_novo: novo, originadores, restantes_gerados: continuar };
 }
 
 /**
@@ -438,15 +488,18 @@ async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = n
 			let divisao = null;
 			if (parcial) {
 				divisao = await titulo.dividirParcial(t, 'R', { ...l.tit, desconto: l.desconto, juros: l.juros, multa: l.multa }, {
-					pago, vencimentoRestante: params.atual_data_receb ? pedido.data : l.tit.vencimento,
+					pago, vencimentoRestante: params.atual_data_receb ? pedido.data : l.tit.vencimento, agrupado: Number(l.tit.agrup_origem) > 0,
 				});
 			}
 			await titulo.gravarBaixa(t, 'R', l.tit.codigo, {
 				data: pedido.data, valorPago, desconto: l.desconto, juros: l.juros, multa: l.multa, codCaixa: sessao ? sessao.id : 0,
 				extras: { RECEBIMENTO_ANTECIPADO: pedido.antecipar ? 'S' : 'N', CLIENTE_CREDITO_ID: (clienteCredito && clienteCredito.codigo) || Number(l.tit.pessoa) || 0, CARTORIO: 0, CAUCAO: 0, INADIMPLENCIA: 0, VALOR_ORIGINAL: b.r2(l.tit.valor) },
 			});
+			const agrupamento = Number(l.tit.agrup_origem) > 0
+				? await baixarAgrupamento(t, { l, pago, parcial, data: pedido.data, vencimentoRestante: params.atual_data_receb ? pedido.data : l.tit.vencimento })
+				: null;
 			feitos.push({
-				codigo: l.tit.codigo, documento: l.tit.documento, valor_pago: valorPago, parcial: divisao, lancamentos_caixa: [], lancamentos_conta: [], antes,
+				codigo: l.tit.codigo, documento: l.tit.documento, valor_pago: valorPago, parcial: divisao, agrupamento, lancamentos_caixa: [], lancamentos_conta: [], antes,
 				depois: { data_pagamento: pedido.data, valor_pago: valorPago, desconto: l.desconto, juros: l.juros, multa: l.multa, caixa: sessao ? sessao.id : '', ...(divisao ? { valor: divisao.valor_original } : {}) },
 				formas: { dinheiro: partes.D[i], pix: partes.X[i], cheques: partes.R[i], cartoes: partes.C[i] },
 			});
@@ -576,9 +629,17 @@ async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = n
 			creditos.push({ id, cliente: clienteUnico, tipo: 'C', valor: pago, antecipado: true });
 		}
 
-		// Comissão (baixa total): com cheque e liberação "ao compensar", fica para a compensação
+		// Agrupamento: os originadores ficam ligados aos mesmos lançamentos, cheques, cartões e créditos (como o desktop)
+		for (const f2 of feitos.filter((x) => x.agrupamento)) await titulo.vincularOriginadores(t, { titulo: f2.codigo, grupo: f2.agrupamento.grupo_novo, codBaixa });
+
+		// Comissão (baixa total): com cheque e liberação "ao compensar", fica para a compensação. Título gerado por
+		// agrupamento: a comissão é dos faturamentos de origem (originadores)
 		for (const [i, l] of linhas.entries()) {
-			if (!parcial) feitos[i].comissao = await comissao.liberarNaBaixa(t, l.tit, { comCheque: totalCheques > 0 });
+			if (parcial) continue;
+			if (feitos[i].agrupamento) {
+				feitos[i].comissao = [];
+				for (const o of feitos[i].agrupamento.originadores) feitos[i].comissao.push(await comissao.liberarNaBaixa(t, o.titulo, { comCheque: totalCheques > 0 }));
+			} else feitos[i].comissao = await comissao.liberarNaBaixa(t, l.tit, { comCheque: totalCheques > 0 });
 		}
 		if (sessao) destino.saldos = await caixa.gravarSaldos(t, sessao.id);
 		return {
@@ -623,22 +684,33 @@ async function estornar({ codigo }, { simular = false, transaction = null } = {}
 		if (!base) throw new b.ErroBaixa(404, `Título a receber ${codigo} não encontrado.`);
 		const identDe = (x) => `O título a receber ${x.codigo}${x.documento ? ` (doc. ${x.documento})` : ''}`;
 		if (!base.baixado) throw new b.ErroBaixa(409, `${identDe(base)} não está baixado.`);
+		if (Number(base.agrup_destino) > 0) {
+			// Originador de agrupamento: o desktop também não estorna direto (u_consultaReceber.pas, popEstornarBaixaClick)
+			const [gerado] = await b.consultar(`SELECT CODIGO AS codigo, TRIM(DOCUMENTO) AS documento FROM ${b.FIN()}.ct_receb WHERE AGRUP_ORIGEM = :g ORDER BY CODIGO LIMIT 1`, { g: Number(base.agrup_destino) }, t);
+			throw new b.ErroBaixa(409, `${identDe(base)} foi agrupado ou desmembrado: estorne a baixa do título gerado pelo agrupamento${gerado ? ` (título ${gerado.codigo}${gerado.documento ? `, doc. ${gerado.documento}` : ''})` : ''}, que desfaz também a dos títulos originais.`);
+		}
 		const { codBaixa, codigos } = await grupoDaBaixa(t, base.codigo);
 		const titulos = [];
 		for (const c of codigos) {
 			const x = c === base.codigo ? base : await titulo.ler(t, 'R', c, { travar: !simular });
-			if (x) titulos.push(x);
+			// Originadores entram pelo título gerado (ficam ligados com o mesmo COD_BAIXA)
+			if (x && !(Number(x.agrup_destino) > 0)) titulos.push(x);
 		}
+		const originaisPorTitulo = new Map();
+		for (const x of titulos.filter((y) => Number(y.agrup_origem) > 0)) {
+			originaisPorTitulo.set(x.codigo, (await titulo.originadores(t, x.agrup_origem, { travar: !simular })).filter((o) => o.codigo !== x.codigo));
+		}
+		const originais = [...originaisPorTitulo.values()].flat();
 		const ext = await extras(t, titulos.map((x) => x.codigo));
 		titulos.forEach((x) => Object.assign(x, ext.get(Number(x.codigo)) || {}));
 		const erros = [];
 		for (const x of titulos) {
 			if (!x.baixado) erros.push(`${identDe(x)}, baixado junto, não está baixado.`);
-			if (Number(x.agrup_origem) > 0) erros.push(`${identDe(x)} foi gerado por agrupamento/desmembramento: o estorno da baixa dele ainda é feito no SAX desktop.`);
 		}
 		if (erros.length) throw new b.ErroBaixa(409, erros.join(' '), { erros });
 
-		const lista = titulos.map((x) => x.codigo);
+		// Vínculos dos títulos e dos originadores (o desktop exclui os vínculos pelos lançamentos, cheques, cartões e créditos)
+		const lista = [...titulos.map((x) => x.codigo), ...originais.map((o) => o.codigo)];
 		const vCaixa = (await Promise.all(lista.map((c) => titulo.vinculosCaixa(t, 'R', c)))).flat();
 		const vConta = (await Promise.all(lista.map((c) => titulo.vinculosConta(t, 'R', c)))).flat();
 		const vCheques = await cheque.vinculos(t, lista);
@@ -689,6 +761,7 @@ async function estornar({ codigo }, { simular = false, transaction = null } = {}
 			cartoes: [...new Map(vCartoes.map((c) => [c.mvto, { codigo: c.mvto, conta: c.conta, cartao: c.cartao, valor: b.r2(c.valor), data_credito: c.data_credito }])).values()],
 			creditos: lancsCredito.map((v) => ({ codigo: Number(v.credito), cliente: v.cliente, tipo: v.tipo, valor: b.r2(v.valor) })),
 			antecipados: antecipados.map((x) => x.codigo),
+			originadores: originais.map((o) => ({ codigo: o.codigo, documento: o.documento, valor: b.r2(o.valor), valor_pago: b.r2(o.valor_pago), nota: o.chave_mvto })),
 		};
 		if (simular) return resumo;
 
@@ -713,14 +786,26 @@ async function estornar({ codigo }, { simular = false, transaction = null } = {}
 		for (const x of antecipados) {
 			await credito.lancar(t, { cliente: x.pessoa, tipo: 'D', valor: x.valor_pago, data: x.data_pagamento || b.agora().data, historico: `Estorno de crédito - Data : ${b.dataBr(b.agora().data)}` });
 		}
+		// Títulos e originadores voltam a ficar em aberto como no desktop (valor pago, data, desconto, juros e caixa zerados);
+		// os originadores continuam no grupo do título gerado
 		const feitos = [];
 		for (const x of titulos) {
-			await titulo.limparBaixa(t, 'R', x.codigo);
-			const comissaoEstorno = await comissao.bloquearNoEstorno(t, x);
+			await titulo.limparBaixaReceber(t, { codigos: [x.codigo], grupo: Number(x.agrup_origem) > 0 ? x.agrup_origem : 0 });
+			const orig = originaisPorTitulo.get(x.codigo) || [];
+			let comissaoEstorno;
+			if (orig.length) {
+				comissaoEstorno = [];
+				for (const o of orig) comissaoEstorno.push(await comissao.bloquearNoEstorno(t, o));
+			} else comissaoEstorno = await comissao.bloquearNoEstorno(t, x);
 			feitos.push({
 				codigo: x.codigo, documento: x.documento, comissao: comissaoEstorno,
-				antes: { data_pagamento: x.data_pagamento, valor_pago: b.r2(x.valor_pago), caixa: Number(x.cod_caixa) || '' },
-				depois: { data_pagamento: '', valor_pago: '', caixa: '' },
+				antes: { data_pagamento: x.data_pagamento, valor_pago: b.r2(x.valor_pago), desconto: b.r2(x.desconto), juros: b.r2(x.juros), caixa: Number(x.cod_caixa) || '' },
+				depois: { data_pagamento: '', valor_pago: '', desconto: 0, juros: 0, caixa: '' },
+				originadores: orig.map((o) => ({
+					codigo: o.codigo, documento: o.documento,
+					antes: { data_pagamento: o.data_pagamento, valor_pago: b.r2(o.valor_pago), desconto: b.r2(o.desconto), juros: b.r2(o.juros) },
+					depois: { data_pagamento: '', valor_pago: '', desconto: 0, juros: 0 },
+				})),
 			});
 		}
 		const saldos = {};
