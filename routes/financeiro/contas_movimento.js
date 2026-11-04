@@ -28,10 +28,26 @@ router.get('/', verificarjwt, (req, res) => {
 });
 
 /* GET Contas Movimento */
+/* GET catálogo do filtro avançado (antes de /:id) */
+router.get('/filtros', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Catálogo do filtro avançado da listagem de contas movimento: <code>campos</code> (rótulo, grupo, tipo, operadores e opções das listas) e <code>atalhos</code> (filtros prontos). A listagem aceita <code>avancado</code> (JSON; 422 se inválido), <code>somente_total=1</code> e <code>colunas=a,b,c</code> (catálogo em grid_preferencia/contas_movimento). Em toda leitura de contas (listagem, contagem, exportação, leitura de uma conta, filtros), quem não é supervisor nem acesso restrito vê só as contas liberadas a ele em Colaboradores &gt; Contas do colaborador, como a consulta do desktop, e só as das empresas liberadas (<code>liberadas_colaborador</code> é aceito sem efeito).` */
+    contas_movimento.filtros(req, res);
+});
+
+/* GET buscas do formulário: conta contábil (analíticas ativas) e histórico contábil (antes de /:id) */
+router.get('/busca/:tipo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Busca usada no cadastro de contas movimento: <code>tipo</code> = <b>conta_contabil</b> (plano de contas contábil, só contas analíticas ativas) ou <b>historico_contabil</b> (históricos da contabilidade). Aceita <code>texto</code> (ou "12," para o código exato), <code>offset</code> e <code>limit</code> (até 100). Responde <code>{ total, data: [{ codigo, nome, cod_contabil?, cod_relacional }] }</code>.` */
+    contas_movimento.buscaContabil(req, res);
+});
+
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Retorna uma conta de movimento pelo código, incluindo os dados da <b>filial</b> e do <b>banco</b> vinculados, e um bloco <b>movimentos</b> com o saldo anterior (conciliado até hoje) e as entradas/saídas lançadas no mês corrente, além do saldo atual resultante.` */
+        /* #swagger.description = `Retorna uma conta de movimento pelo código, incluindo os dados da <b>filial</b> e do <b>banco</b> vinculados, e um bloco <b>movimentos</b> com o saldo anterior (conciliado até hoje) e as entradas/saídas lançadas no mês corrente, além do saldo atual resultante. Traz também os campos do cadastro do desktop (limite, Pix, cobrança, contabilidade, OFX, TEF, BI, Nextop) com <b>desktop_descricoes</b> dos vínculos, <b>cobranca_homologada</b> (tipo de recebimento homologado que trava os dados da cobrança) e <b>tem_cartoes</b>. 404 para conta de empresa não liberada ou não liberada ao usuário em Contas do colaborador.` */
     contas_movimento.read(req, res);
 });
 
@@ -54,7 +70,7 @@ router.put('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Atualiza uma conta de movimento existente.<br><br>
-            Principais campos do body: <b>filial</b>, <b>nome</b>, <b>banco</b>, <b>agencia</b>, <b>conta</b>, <b>titular</b>, <b>tipo_conta</b> (B, C, F ou T), <b>saldo_sistema</b>, <b>saldo_conciliado</b> e <b>ativa</b>.<br>Conciliadora (opcionais, 0 = sem vínculo): <b>fornecedor_conciliadora_id</b>, <b>plano_financeiro_conciliadora_id</b>, <b>centro_custo_conciliadora_id</b>, <b>tipo_pagamento_conciliadora_id</b>, <b>plano_antecipacao_conciliadora_id</b> e <b>centro_antecipacao_conciliadora_id</b>.` */
+            Principais campos do body: <b>filial</b>, <b>nome</b>, <b>banco</b>, <b>agencia</b>, <b>conta</b>, <b>titular</b>, <b>tipo_conta</b> (B, C, F ou T), <b>saldo_sistema</b>, <b>saldo_conciliado</b> e <b>ativa</b>.<br>Conciliadora (opcionais, 0 = sem vínculo): <b>fornecedor_conciliadora_id</b>, <b>plano_financeiro_conciliadora_id</b>, <b>centro_custo_conciliadora_id</b>, <b>tipo_pagamento_conciliadora_id</b>, <b>plano_antecipacao_conciliadora_id</b> e <b>centro_antecipacao_conciliadora_id</b>.<br>Campos do desktop (opcionais; só os enviados são gravados): <b>id_interna</b>, <b>limite</b> (só conta bancária), <b>valor_automatico</b>, <b>pix</b> (S exige <b>plano_financeiro_pix_id</b> e <b>centro_custo_pix_id</b>), <b>tipo_carteira</b> (SR/RG), <b>codigo_carteira</b>, <b>codigo_convenio</b>, <b>conta_contabil_id</b>, <b>historico_recebimento_id</b>, <b>historico_pagamento_id</b>, <b>ofx_banco</b>, <b>ofx_agencia</b>, <b>ofx_conta</b>, <b>tef</b>, <b>gerar_bi</b> e <b>nextop_id</b> (0 a 999). Vínculos inexistentes respondem 422; conta usada por tipo de recebimento com cobrança homologada não muda tipo, banco, agência, conta, carteira e convênio; conta bancária com cartões não muda de tipo.` */
     contas_movimento.update(req, res);
 });
 
@@ -63,7 +79,7 @@ router.post('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Cria uma nova conta de movimento.<br><br>
-            Principais campos do body: <b>filial</b>, <b>nome</b>, <b>banco</b>, <b>agencia</b>, <b>conta</b>, <b>titular</b>, <b>tipo_conta</b> (B = Bancária, C = Caixa, F = Financeiro, T = Transição), <b>saldo_sistema</b> e <b>saldo_conciliado</b>. A data de cadastro é preenchida automaticamente com a data atual.` */
+            Principais campos do body: <b>filial</b>, <b>nome</b>, <b>banco</b>, <b>agencia</b>, <b>conta</b>, <b>titular</b> e <b>tipo_conta</b> (B = Bancária, C = Caixa, F = Financeiro, T = Transição), mais os campos do desktop e da Conciliadora descritos no PUT (os não enviados ficam com os padrões do desktop). Como o desktop, a conta nova fica liberada em Contas do colaborador aos supervisores e a quem a cadastrou.` */
     contas_movimento.create(req, res);
 });
 

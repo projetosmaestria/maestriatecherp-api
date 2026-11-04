@@ -30,6 +30,10 @@ router.get('/:id/fornecedores', verificarjwt, (req, res) => acoes.fornecedores(r
 router.put('/:id/fornecedores', verificarjwt, (req, res) => acoes.gravarFornecedores(req, res));
 router.get('/:id/conta_corrente', verificarjwt, (req, res) => acoes.contaCorrente(req, res));
 router.post('/:id/copiar_fornecedor', verificarjwt, (req, res) => acoes.copiarFornecedor(req, res));
+// Históricos (observações) do colaborador: consultar 202.01, incluir 202.02, excluir 202.03
+router.get('/:id/historicos', verificarjwt, (req, res) => acoes.historicos(req, res));
+router.post('/:id/historicos', verificarjwt, (req, res) => acoes.incluirHistorico(req, res));
+router.delete('/:id/historicos/:historico', verificarjwt, (req, res) => acoes.excluirHistorico(req, res));
 
 /* GET colaborador */
 router.get('/:id', verificarjwt, (req, res) => {

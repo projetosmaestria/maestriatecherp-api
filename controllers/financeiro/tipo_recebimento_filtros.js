@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const db_financeiro = require('../../databases/sq_financeiro');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const contasAcesso = require('../../services/financeiro/contas_acesso');
 
 /*
  * Filtro avançado e colunas da grid da listagem de Financeiro > Tipos de pagamento/recebimento
@@ -113,7 +114,8 @@ async function catalogo(req, res) {
 	try {
 		const [empresas, contas] = await Promise.all([
 			consultar(`SELECT FILIAL valor, CONCAT(FILIAL, ' - ', COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ)) texto FROM ${P()}_principal.empresas ORDER BY FILIAL`).catch(() => []),
-			consultar(`SELECT CODIGO valor, CONCAT(CODIGO, ' - ', TRIM(NOME)) texto FROM ${FIN()}.ct_mvto WHERE TRIM(NOME) <> '' ORDER BY NOME`).catch(() => []),
+			// Contas oferecidas: só as liberadas ao usuário (Contas do colaborador; supervisor: todas)
+			consultar(`SELECT CODIGO valor, CONCAT(CODIGO, ' - ', TRIM(NOME)) texto FROM ${FIN()}.ct_mvto WHERE TRIM(NOME) <> '' ${await contasAcesso.condicao(req, 'CODIGO')} ORDER BY NOME`).catch(() => []),
 		]);
 		const opcoes = {
 			filial: empresas, conta: contas,

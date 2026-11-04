@@ -22,6 +22,14 @@ router.get('/', verificarjwt, (req, res) => {
 	plano_financ.index(req, res);
 });
 
+/* GET catálogo do filtro avançado */
+router.get('/filtros', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Catálogo do filtro avançado da listagem do plano financeiro: <code>campos</code> (rótulo, grupo, tipo, operadores e opções das listas) e <code>atalhos</code> (filtros prontos). A listagem aceita <code>avancado</code> (JSON; 422 se inválido), <code>somente_total=1</code> e <code>colunas=a,b,c</code> (catálogo em grid_preferencia/planos_financeiros).` */
+	plano_financ.filtros(req, res);
+});
+
 /* GET plano */
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
@@ -34,7 +42,7 @@ router.get('/:id', verificarjwt, (req, res) => {
 router.post('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Cadastra um plano financeiro. Exige a permissão 064.02 (Novo). O código contábil define a posição na árvore (01.01.001 fica abaixo de 01.01), não pode repetir e o plano superior precisa existir.<br><br>
+        /* #swagger.description = `Cadastra um plano financeiro. Exige a permissão 064.02 (Novo). O código contábil define a posição na árvore (01.01.001 fica abaixo de 01.01), não pode repetir e o plano superior precisa existir, ser titular e ativo, com o mesmo tipo de conta. Receita/despesa só em conta de Resultado (422).<br><br>
             <b>Exemplo</b>: <code>{ "cod_contabil": "16.03.020", "nome": "MATERIAL DE ESCRITÓRIO", "tipo": "O", "tipo_conta": "R", "receita_despesa": "D" }</code>` */
 	plano_financ.create(req, res);
 });
@@ -43,8 +51,16 @@ router.post('/', verificarjwt, (req, res) => {
 router.put('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Altera um plano financeiro (descrição, tipos, situação etc.). Exige a permissão 064.03 (Alterar). O código contábil não muda (use o utilitário Renumerar plano financeiro do SAX). Não há exclusão: inative o plano com ativo=N.` */
+        /* #swagger.description = `Altera um plano financeiro (descrição, tipos, situação etc.). Exige a permissão 064.03 (Alterar). Com <code>cod_contabil</code> troca o código e/ou o plano superior (o superior é o código sem o último segmento) mantendo o mesmo ID, ao qual os lançamentos estão ligados: código único, superior existente, titular e ativo, sem ciclo e com o mesmo tipo de conta. Se o plano tiver planos abaixo, eles mudam junto (mesmo ID, código com o novo início) só com <code>levar_subplanos: true</code>; os modelos de DRE acompanham a troca. Receita/despesa só em conta de Resultado (422).` */
 	plano_financ.update(req, res);
+});
+
+/* DELETE planos */
+router.delete('/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Exclui um ou mais planos (permissão Excluir, 064.06), tudo ou nada: plano com lançamentos, vínculos (tipos de recebimento, fornecedores, clientes, integrações, modelos de DRE...) ou com planos abaixo que não estão entre os selecionados não é excluído (409 com <code>bloqueados</code>, nenhum excluído; o caminho é inativar). Ex.: <code>DELETE /plano_financeiro/12,13</code>` */
+	plano_financ.delete(req, res);
 });
 
 module.exports = router;

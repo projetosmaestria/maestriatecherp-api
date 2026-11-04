@@ -100,12 +100,28 @@ const TELAS = {
 		const f = require('../financeiro/faturamento_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	contas_movimento: () => {
+		const f = require('../financeiro/contas_movimento_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	formas_pagamento: () => {
 		const f = require('../financeiro/forma_pagamento_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	tipos_recebimento: () => {
 		const f = require('../financeiro/tipo_recebimento_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	planos_financeiros: () => {
+		const f = require('../financeiro/plano_financeiro_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	centros_custo: () => {
+		const f = require('../financeiro/centro_custo_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	bancos: () => {
+		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	caixa_balcao: () => {

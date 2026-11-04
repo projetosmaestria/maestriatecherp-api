@@ -40,7 +40,11 @@ function baixado(titulo) {
  * Grava a baixa no título: data e valor pagos, PROVISAO = 'N' e, quando vierem, desconto/juros/multa e o caixa
  * (COD_CAIXA = sessão de mov_caixa em que a baixa entrou).
  */
-async function gravarBaixa(t, tipo, codigo, { data, valorPago, desconto, juros, multa, codCaixa }) {
+// Colunas a mais que a baixa de recebimentos do desktop grava no título (BAIXAR_RECEBER.pas: CARTORIO, CAUCAO e
+// INADIMPLENCIA zerados, RECEBIMENTO_ANTECIPADO, CLIENTE_CREDITO_ID e VALOR_ORIGINAL)
+const EXTRAS_RECEBER = ['RECEBIMENTO_ANTECIPADO', 'CLIENTE_CREDITO_ID', 'CARTORIO', 'CAUCAO', 'INADIMPLENCIA', 'VALOR_ORIGINAL'];
+
+async function gravarBaixa(t, tipo, codigo, { data, valorPago, desconto, juros, multa, codCaixa, extras = {} }) {
 	const dia = b.dataValida(data);
 	if (!dia) throw new b.ErroBaixa(422, 'Informe a data do pagamento.');
 	const sets = ['DATA_PGTO = :data', 'VALOR_PAGO = :valor', "PROVISAO = 'N'"];
@@ -49,6 +53,9 @@ async function gravarBaixa(t, tipo, codigo, { data, valorPago, desconto, juros, 
 	if (juros !== undefined) { sets.push('JUROS = :juros'); repl.juros = b.r2(juros); }
 	if (multa !== undefined) { sets.push('VALOR_MULTA = :multa'); repl.multa = b.r2(multa); }
 	if (codCaixa !== undefined) { sets.push('COD_CAIXA = :caixa'); repl.caixa = Number(codCaixa) || 0; }
+	if (tipo === 'R') {
+		for (const c of EXTRAS_RECEBER.filter((x) => extras[x] !== undefined)) { sets.push(`${c} = :x_${c}`); repl[`x_${c}`] = extras[c]; }
+	}
 	return b.executar(`UPDATE ${tabela(tipo)} SET ${sets.join(', ')} WHERE CODIGO = :codigo`, repl, t);
 }
 

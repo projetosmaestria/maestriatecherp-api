@@ -5,6 +5,9 @@
  *   - UPDATE em ct_receb/ct_pagar que mexe em VALOR_PAGO, DATA_PGTO ou COD_CAIXA;
  *   - INSERT em ct_receb/ct_pagar que já grava VALOR_PAGO, DATA_PGTO ou COD_CAIXA;
  *   - INSERT, UPDATE, DELETE ou REPLACE nas tabelas da baixa e do caixa (contas_mvtos, caixas_mvtos, mv_caixa, mov_caixa);
+ *   - INSERT, UPDATE, DELETE ou REPLACE nas tabelas das espécies da baixa (cheques, contas_cheques, cartao_mvtos, contas_cartoes,
+ *     cred_clie, contas_cred, caixas_cred) e gravação pelos models de cheques/cartões a receber; exceção: a conciliadora de
+ *     cartões marca o recebível como baixado (UPDATE cartao_mvtos em services/financeiro/conciliadora/baixa.js);
  *   - gravação por model (create/update/upsert) com valor_pago, data_pagamento ou cod_caixa;
  *   - nome dessas tabelas em lista entre aspas (gravação dinâmica).
  * Falha (código 1) se encontrar.
@@ -29,6 +32,14 @@ const TITULOS = 'ct_receb|ct_pagar';
 const TABELAS = ['contas_mvtos', 'caixas_mvtos', 'mv_caixa', 'mov_caixa'];
 const COLUNAS = 'VALOR_PAGO|DATA_PGTO|COD_CAIXA';
 const T = TABELAS.join('|');
+// Tabelas das espécies da baixa de recebimentos (cheque, cartão e crédito do cliente): só gravação por SQL é procurada
+// (listas entre aspas de leitura, como as de "registro em uso", continuam permitidas)
+const TABELAS_ESPECIES = ['cheques', 'contas_cheques', 'cartao_mvtos', 'contas_cartoes', 'cred_clie', 'contas_cred', 'caixas_cred'];
+const TE = TABELAS_ESPECIES.join('|');
+// Gravações permitidas fora do serviço: arquivo → tabelas
+const PERMITIDOS = {
+	[path.join('services', 'financeiro', 'conciliadora', 'baixa.js')]: ['cartao_mvtos'],
+};
 
 const REGRAS = [
 	{ nome: 'UPDATE de baixa em título', re: new RegExp(`\\bUPDATE\\s+[\\w\`$.{}()'"]*\\b(${TITULOS})\\b[\\s\\S]{0,200}?\\bSET\\b[^;]{0,800}?\\b(${COLUNAS})\\s*=`, 'i') },
@@ -36,6 +47,8 @@ const REGRAS = [
 	{ nome: 'SQL que grava em tabela da baixa/caixa', re: new RegExp(`\\b(UPDATE|INSERT\\s+INTO|DELETE\\s+FROM|REPLACE\\s+INTO)\\s+[\\w\`$.{}()'"]*\\b(${T})\\b`, 'i') },
 	{ nome: 'nome de tabela da baixa/caixa em lista (gravação dinâmica)', re: new RegExp(`['"\`](${T})['"\`]`) },
 	{ nome: 'model gravando baixa', re: /\.(update|create|bulkCreate|upsert)\(\s*\{[^}]{0,400}\b(valor_pago|data_pagamento|cod_caixa)\s*:/i },
+	{ nome: 'SQL que grava em tabela de espécie da baixa (cheque, cartão, crédito)', re: new RegExp(`\\b(UPDATE|INSERT\\s+INTO|INSERT|DELETE\\s+FROM|REPLACE\\s+INTO)\\s+[\\w\`$.{}()'"]*\\b(${TE})\\b`, 'i'), tabelas: true },
+	{ nome: 'model de cheque/cartão a receber gravando', re: /\b(ChequeReceber|CartaoReceber)\s*\.\s*(create|update|destroy|bulkCreate|upsert)\s*\(/ },
 ];
 
 function arquivos(pasta) {
@@ -66,7 +79,9 @@ function verificar() {
 					const linha = linhas[numero - 1] || '';
 					const fim = texto.slice(0, m.index + m[0].length).split('\n').length;
 					const bloco = linhas.slice(Math.max(0, numero - 3), fim).join('\n');
-					if (!/baixas-somente-leitura/.test(bloco) && !/^\s*(\/\/|\*)/.test(linha)) {
+					const tabela = regra.tabelas ? String(m[2] || '').toLowerCase() : '';
+					const permitido = tabela && (PERMITIDOS[relativo] || []).includes(tabela);
+					if (!permitido && !/baixas-somente-leitura/.test(bloco) && !/^\s*(\/\/|\*)/.test(linha)) {
 						achados.push({ arquivo: relativo, linha: numero, regra: regra.nome, trecho: linha.trim().slice(0, 160) });
 					}
 					if (global.lastIndex === m.index) global.lastIndex++;
@@ -89,4 +104,4 @@ if (require.main === module) {
 	process.exit(1);
 }
 
-module.exports = { verificar, TABELAS };
+module.exports = { verificar, TABELAS, TABELAS_ESPECIES };

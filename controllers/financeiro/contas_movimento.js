@@ -7,6 +7,16 @@ const Banco = require("../../models/financeiro/banco");
 const { Sequelize } = require("sequelize");
 const auditoria = require("../../utils/auditoria");
 const bancoEmpresa = require('../../utils/banco_empresa');
+const filiais = require("../../utils/filiais_usuario");
+const contasAcesso = require("../../services/financeiro/contas_acesso");
+const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avancado");
+const colunasGrid = require("../../utils/colunas_grid");
+const filtrosConta = require("./contas_movimento_filtros");
+const { QueryTypes } = require("sequelize");
+const db_financeiro = require("../../databases/sq_financeiro");
+const consultar = (sql, replacements, transaction) => db_financeiro.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
+const P = () => bancoEmpresa.prefixo();
+const NAO_LIBERADA = "Conta movimento não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial e Contas do colaborador).";
 
 // Permissões (Cadastros > Colaboradores > Permissões de Acesso > Aba Financeiro > Cadastros > 122 - Contas movimento).
 // Habilitar o Open Finance usa a mesma permissão de Alterar.
@@ -33,6 +43,13 @@ const LOG = {
         fornecedor_conciliadora_id: "Fornecedor da taxa (Conciliadora)", plano_financeiro_conciliadora_id: "Plano financeiro da taxa (Conciliadora)",
         centro_custo_conciliadora_id: "Centro de custo da taxa (Conciliadora)", tipo_pagamento_conciliadora_id: "Tipo de pagamento da taxa (Conciliadora)",
         plano_antecipacao_conciliadora_id: "Plano financeiro da antecipação (Conciliadora)", centro_antecipacao_conciliadora_id: "Centro de custo da antecipação (Conciliadora)",
+        // Campos do desktop (DESKTOP, abaixo): mesmos rótulos da tela
+        limite: "Limite", valor_automatico: "Preencher o valor pago na baixa de recebimento", pix: "Movimenta Pix",
+        plano_financeiro_pix_id: "Plano financeiro do Pix", centro_custo_pix_id: "Centro de custo do Pix",
+        tipo_carteira: "Tipo da carteira", codigo_carteira: "Código da carteira", codigo_convenio: "Código do convênio",
+        conta_contabil_id: "Conta contábil", historico_recebimento_id: "Histórico padrão no recebimento", historico_pagamento_id: "Histórico padrão no pagamento",
+        ofx_banco: "ID do banco (OFX)", ofx_agencia: "ID da agência (OFX)", ofx_conta: "ID da conta (OFX)",
+        tef: "TEF", gerar_bi: "Gerar BI", nextop_id: "ID na Nextop",
     },
     // Saldos são recalculados pelos movimentos; o hash é técnico
     ignorar: ["saldo_sistema", "saldo_conciliado", "openfinance_hash"],
@@ -53,7 +70,7 @@ const TAMANHOS = { nome: 50, agencia: 10, conta: 20, titular: 100 };
 const textoCampo = (v) => (v === undefined || v === null ? "" : String(v).trim());
 
 // Monta e confere os dados da conta (inclusão: atual = null). Devolve { dados, problemas }.
-async function montarDados(corpo, atual) {
+async function montarDados(corpo, atual, req = null) {
     const b = corpo || {};
     const valor = (campo) => (b[campo] !== undefined ? b[campo] : atual ? atual[campo] : undefined);
     const problemas = [];
@@ -69,9 +86,24 @@ async function montarDados(corpo, atual) {
     };
     const ativa = b.ativa !== undefined ? b.ativa : b.ativo !== undefined ? b.ativo : atual ? atual.ativa : "S";
     dados.ativa = ativa === "N" || ativa === false || ativa === 0 ? "N" : "S";
+    // ID interna (Ledger): número inteiro, 0 = sem
+    const idInterna = textoCampo(valor("id_interna"));
+    dados.id_interna = idInterna === "" ? 0 : Number(idInterna);
+    if (!Number.isInteger(dados.id_interna) || dados.id_interna < 0 || dados.id_interna > 2147483647) problemas.push("ID interna: informe um número inteiro");
 
     if (!dados.nome) problemas.push("Descrição é obrigatória");
+    // Como o desktop (CadConta.pas): a descrição não se repete (sem diferenciar maiúsculas de minúsculas)
+    if (dados.nome) {
+        const [repetida] = await consultar(`SELECT CODIGO AS codigo FROM ${bancoEmpresa.banco("financeiro")}.ct_mvto WHERE TRIM(NOME) = :nome AND CODIGO <> :codigo LIMIT 1`,
+            { nome: dados.nome, codigo: atual ? Number(atual.codigo) || 0 : 0 });
+        if (repetida) problemas.push(`Já existe a conta movimento ${repetida.codigo} com a descrição "${dados.nome}"`);
+    }
     if (!TIPOS_CONTA[dados.tipo_conta]) problemas.push("Tipo de conta inválido (use Bancária, Caixa, Financeiro ou Transição)");
+    // Conta bancária: agência e número da conta obrigatórios (regra do desktop)
+    if (dados.tipo_conta === "B") {
+        if (!dados.agencia) problemas.push("Agência é obrigatória para contas bancárias");
+        if (!dados.conta) problemas.push("Conta corrente é obrigatória para contas bancárias");
+    }
     for (const [campo, max] of Object.entries(TAMANHOS)) {
         const rotulo = LOG.rotulos[campo];
         if (dados[campo].length > max) problemas.push(`${rotulo} aceita no máximo ${max} caracteres`);
@@ -81,6 +113,8 @@ async function montarDados(corpo, atual) {
         problemas.push("Empresa / Filial é obrigatória");
     } else if (!(await Filial.findOne({ where: { codigo: dados.filial }, attributes: ["codigo"] }))) {
         problemas.push(`Empresa / Filial ${dados.filial} não encontrada`);
+    } else if (req && !(await filiais.liberada(req, dados.filial))) {
+        problemas.push(`Empresa / Filial ${dados.filial} não está liberada para você (Cadastros > Colaboradores > Liberação de filial)`);
     }
 
     // Sem banco o SAX grava '000-0'
@@ -92,8 +126,26 @@ async function montarDados(corpo, atual) {
     }
 
     const conciliadora = await montarConciliadora(b, problemas);
+    const atualDesktop = atual ? await lerDesktop(Number(atual.codigo)) : {};
+    const desktop = await montarDesktop(b, atual, atualDesktop, dados.tipo_conta, problemas);
 
-    return { dados, conciliadora, problemas };
+    if (atual) {
+        // Como o desktop (CadConta.FormShow): conta usada por um tipo de recebimento com cobrança homologada não muda os dados da cobrança
+        const homologado = await cobrancaHomologada(Number(atual.codigo));
+        if (homologado) {
+            const mudou = Object.entries(TRAVADOS_HOMOLOGACAO).filter(([campo]) => {
+                if (DESKTOP[campo]) return campo in atualDesktop && desktop[campo] !== undefined && String(desktop[campo]) !== String(atualDesktop[campo]);
+                return textoCampo(atual[campo]).toUpperCase() !== String(dados[campo]).toUpperCase();
+            }).map(([, rotulo]) => rotulo);
+            if (mudou.length) problemas.push(`O tipo de pagamento/recebimento ${homologado.codigo} - ${homologado.nome} usa esta conta e já teve a cobrança homologada; não é possível alterar: ${mudou.join(", ")}`);
+        }
+        // Como o desktop (ComboBox9Change): conta bancária com cartões não muda de tipo
+        if (atual.tipo_conta === "B" && dados.tipo_conta !== "B" && (await temCartoes(Number(atual.codigo)))) {
+            problemas.push("Não é possível mudar o tipo de uma conta bancária que tem cartões cadastrados");
+        }
+    }
+
+    return { dados, conciliadora, desktop, atualDesktop, problemas };
 }
 
 // Conciliadora: contas da baixa dos cartões (taxa e antecipação). O desktop grava 0 para "sem vínculo".
@@ -185,8 +237,234 @@ async function descricoesConciliadora(conta) {
     return descricoes;
 }
 
+/** Conta existe, é de empresa liberada e está liberada ao usuário (Colaboradores > Liberação de filial e Contas do colaborador). */
+async function contaLiberada(req, codigo) {
+    const conta = await contasMovimento.findOne({ where: { codigo }, attributes: ["codigo", "filial"] });
+    return contasAcesso.visivel(req, conta && conta.get({ plain: true }));
+}
+
 const camposInvalidos = (res, problemas) =>
     res.status(422).json({ message: `Revise os campos: ${problemas.join("; ")}.`, campos: problemas });
+
+/*
+ * Demais campos que o cadastro do desktop grava (CadConta.pas, btnGravarClick): limite, valor automático, TEF, BI, Pix,
+ * cobrança bancária (carteira e convênio), contabilidade (conta contábil e históricos), identificação do extrato OFX e
+ * Nextop. Lidos e gravados por SQL (não estão no model, para a listagem não depender deles) e só as colunas que a base
+ * tem; só os campos enviados são gravados. Vínculos: 0 = "sem vínculo", como o desktop.
+ */
+const DESKTOP = {
+    limite: { coluna: "LIMITE", tipo: "moeda", rotulo: "Limite" },
+    valor_automatico: { coluna: "VLR_AUT", tipo: "sn", rotulo: "Preencher o valor pago na baixa de recebimento" },
+    pix: { coluna: "PIX", tipo: "sn", rotulo: "Movimenta Pix" },
+    plano_financeiro_pix_id: {
+        coluna: "ID_PLANOFINANCEIRO_PIX", tipo: "vinculo", rotulo: "Plano financeiro do Pix",
+        tabela: () => `${P()}_principal.plano_financeiro`, chave: "CODIGO", nome: "TRIM(NOME)", ativo: "ATIVO = 'S'",
+    },
+    centro_custo_pix_id: {
+        coluna: "ID_CENTROCUSTO_PIX", tipo: "vinculo", rotulo: "Centro de custo do Pix",
+        tabela: () => `${P()}_principal.centro_custo`, chave: "CODIGO", nome: "TRIM(NOME)", ativo: "IFNULL(ATIVO, 'S') <> 'N'",
+    },
+    tipo_carteira: { coluna: "TIPOCARTEIRA", tipo: "lista", valores: { SR: "Sem registro", RG: "Com registro" }, rotulo: "Tipo da carteira" },
+    codigo_carteira: { coluna: "CODIGOCARTEIRA", tipo: "texto", max: 20, rotulo: "Código da carteira" },
+    codigo_convenio: { coluna: "CODIGOCONVENIO", tipo: "texto", max: 20, rotulo: "Código do convênio" },
+    conta_contabil_id: {
+        coluna: "LIG_ID_CONTA_CONTABIL", tipo: "vinculo", rotulo: "Conta contábil",
+        tabela: () => `${P()}_principal.plano_contabil`, chave: "CODIGO", nome: "CONCAT(TRIM(COD_CONTABIL), ' ', TRIM(NOME))",
+        ativo: "ATIVA = 'S' AND ANA_SIN = 'A'", inativo: "inativa ou sintética (escolha uma conta analítica ativa)", feminino: true,
+    },
+    historico_recebimento_id: {
+        coluna: "LIG_ID_HISTORICO", tipo: "vinculo", rotulo: "Histórico padrão no recebimento",
+        tabela: () => `${P()}_principal.contabil_historico`, chave: "ID_HISTORICO", nome: "TRIM(DESCRICAO)",
+    },
+    historico_pagamento_id: {
+        coluna: "LIG_ID_HISTORICO_PAGAR", tipo: "vinculo", rotulo: "Histórico padrão no pagamento",
+        tabela: () => `${P()}_principal.contabil_historico`, chave: "ID_HISTORICO", nome: "TRIM(DESCRICAO)",
+    },
+    ofx_banco: { coluna: "BANKID", tipo: "texto", max: 10, rotulo: "ID do banco (OFX)" },
+    ofx_agencia: { coluna: "BRANCHID", tipo: "texto", max: 10, rotulo: "ID da agência (OFX)" },
+    ofx_conta: { coluna: "ACCTID", tipo: "texto", max: 20, rotulo: "ID da conta (OFX)" },
+    tef: { coluna: "TEF", tipo: "sn01", rotulo: "TEF" },
+    gerar_bi: { coluna: "GERAR_BI", tipo: "sn", rotulo: "Gerar BI" },
+    nextop_id: { coluna: "NEXTOP_ID", tipo: "inteiro", min: 0, max: 999, rotulo: "ID na Nextop" },
+};
+// Campos de cobrança que o desktop trava quando um tipo de recebimento com cobrança homologada usa a conta (CadConta.FormShow)
+const TRAVADOS_HOMOLOGACAO = { tipo_conta: "Tipo de conta", banco: "Banco", agencia: "Agência", conta: "Conta", codigo_convenio: "Código do convênio", codigo_carteira: "Código da carteira", tipo_carteira: "Tipo da carteira" };
+
+async function colunasDesktop() {
+    const existentes = await colunasDe("ct_mvto");
+    return Object.keys(DESKTOP).filter((c) => existentes.has(DESKTOP[c].coluna));
+}
+
+/** Valor normalizado de um campo do desktop, como a tela usa ("S"/"N", número, texto). */
+function normalizarDesktop(campo, v) {
+    const d = DESKTOP[campo];
+    if (d.tipo === "sn") return v === "S" ? "S" : "N";
+    if (d.tipo === "sn01") return Number(v) === 1 ? "S" : "N";
+    if (d.tipo === "moeda") return Math.round((Number(v) || 0) * 100) / 100;
+    if (d.tipo === "vinculo" || d.tipo === "inteiro") return Number(v) || 0;
+    if (d.tipo === "lista") return v === null || v === undefined ? "" : String(v).trim();
+    return v === null || v === undefined ? "" : String(v).trim();
+}
+
+/** Campos do desktop gravados na conta ({} se a base não tem nenhum). */
+async function lerDesktop(codigo) {
+    const campos = await colunasDesktop();
+    if (!campos.length) return {};
+    const [linha] = await consultar(`SELECT ${campos.map((c) => `${DESKTOP[c].coluna} AS ${c}`).join(", ")}
+        FROM ${bancoEmpresa.banco("financeiro")}.ct_mvto WHERE CODIGO = :codigo`, { codigo });
+    return linha ? Object.fromEntries(campos.map((c) => [c, normalizarDesktop(c, linha[c])])) : {};
+}
+
+async function vinculoDesktop(campo, codigo) {
+    const d = DESKTOP[campo];
+    const [linha] = await consultar(`SELECT ${d.nome} AS nome${d.ativo ? `, IF(${d.ativo}, 1, 0) AS ativo` : ""}
+        FROM ${d.tabela()} WHERE ${d.chave} = :codigo LIMIT 1`, { codigo });
+    return linha ? { nome: String(linha.nome ?? "").trim(), ativo: d.ativo ? Number(linha.ativo) === 1 : true } : null;
+}
+
+/** "código - nome" dos vínculos do desktop, no formato que a tela usa. */
+async function descricoesDesktop(valores) {
+    const descricoes = {};
+    for (const [campo, d] of Object.entries(DESKTOP)) {
+        const codigo = d.tipo === "vinculo" ? Number(valores[campo]) || 0 : 0;
+        if (codigo > 0) {
+            const v = await vinculoDesktop(campo, codigo);
+            descricoes[campo] = `${codigo} - ${v === null ? "(não encontrado)" : v.nome || "(sem nome)"}`;
+        }
+    }
+    return descricoes;
+}
+
+/** Tipo de recebimento com cobrança homologada que usa a conta ({ codigo, nome } ou null). */
+async function cobrancaHomologada(codigo) {
+    if (!codigo || !(await colunasDe("tip_rece")).has("COBRANCA_HOMOLOGADA")) return null;
+    const [t] = await consultar(`SELECT CODIGO AS codigo, TRIM(NOME) AS nome FROM ${bancoEmpresa.banco("financeiro")}.tip_rece
+        WHERE COBRANCA_HOMOLOGADA = 'S' AND CONTA = :codigo ORDER BY CODIGO LIMIT 1`, { codigo });
+    return t || null;
+}
+
+async function temCartoes(codigo) {
+    if (!codigo) return false;
+    const [c] = await consultar(`SELECT 1 AS ok FROM ${bancoEmpresa.banco("financeiro")}.ct_cartao WHERE CONTA = :codigo LIMIT 1`, { codigo });
+    return !!c;
+}
+
+/**
+ * Monta e confere os campos do desktop enviados (inclusão: atual = null, valem os padrões do desktop).
+ * `tipoConta` é o tipo já conferido da conta. Devolve os valores a gravar (só as colunas que a base tem).
+ */
+async function montarDesktop(corpo, atual, atualDesktop, tipoConta, problemas) {
+    const campos = await colunasDesktop();
+    const dados = {};
+    const anterior = (c) => (atual ? atualDesktop[c] : undefined);
+    for (const campo of campos) {
+        const d = DESKTOP[campo];
+        const enviado = corpo[campo] !== undefined;
+        if (!enviado && atual) continue;
+        const bruto = enviado ? corpo[campo] : null;
+        const texto = bruto === null || bruto === undefined ? "" : String(bruto).trim();
+        if (d.tipo === "sn" || d.tipo === "sn01") {
+            dados[campo] = bruto === true || texto.toUpperCase() === "S" || texto === "1" ? "S" : "N";
+        } else if (d.tipo === "moeda") {
+            const n = texto === "" ? 0 : Number(texto.replace(",", "."));
+            if (!Number.isFinite(n) || n < 0 || n > 99999999.99) problemas.push(`${d.rotulo}: informe um valor entre 0 e 99.999.999,99`);
+            else dados[campo] = Math.round(n * 100) / 100;
+        } else if (d.tipo === "inteiro") {
+            const n = texto === "" ? 0 : Number(texto);
+            if (!Number.isInteger(n) || n < d.min || n > d.max) problemas.push(`${d.rotulo}: informe um número inteiro de ${d.min} a ${d.max}`);
+            else dados[campo] = n;
+        } else if (d.tipo === "lista") {
+            // Sem escolha o desktop grava "Com registro" (RadioGroupTipoCarteira sem item marcado)
+            const v = texto.toUpperCase() || "RG";
+            if (!d.valores[v]) problemas.push(`${d.rotulo} inválido (use ${Object.values(d.valores).join(" ou ")})`);
+            else dados[campo] = v;
+        } else if (d.tipo === "texto") {
+            if (texto.length > d.max) problemas.push(`${d.rotulo} aceita no máximo ${d.max} caracteres`);
+            else dados[campo] = texto;
+        } else if (d.tipo === "vinculo") {
+            if (texto === "" || texto === "0") {
+                dados[campo] = 0;
+            } else if (!/^\d+$/.test(texto)) {
+                problemas.push(`${d.rotulo}: código inválido`);
+            } else {
+                const v = await vinculoDesktop(campo, Number(texto));
+                if (v === null) problemas.push(`${d.rotulo} ${texto} não encontrad${d.feminino ? "a" : "o"}`);
+                // Vínculo inativo só é recusado quando muda (o já gravado continua valendo, como no desktop)
+                else if (!v.ativo && Number(texto) !== Number(anterior(campo) || 0)) problemas.push(`${d.rotulo} ${texto} - ${v.nome}: ${d.inativo || "inativo"}`);
+                else dados[campo] = Number(texto);
+            }
+        }
+    }
+
+    const valor = (c) => (dados[c] !== undefined ? dados[c] : anterior(c));
+    // Limite só vale para conta bancária (o desktop só habilita o campo nela)
+    if (campos.includes("limite") && tipoConta !== "B" && Number(valor("limite") || 0) !== 0) dados.limite = 0;
+    // Pix: plano financeiro e centro de custo obrigatórios (CadConta.btnGravarClick)
+    if (valor("pix") === "S") {
+        if (campos.includes("plano_financeiro_pix_id") && !Number(valor("plano_financeiro_pix_id"))) problemas.push("Plano financeiro do Pix é obrigatório para contas que movimentam Pix");
+        if (campos.includes("centro_custo_pix_id") && !Number(valor("centro_custo_pix_id"))) problemas.push("Centro de custo do Pix é obrigatório para contas que movimentam Pix");
+    }
+    return dados;
+}
+
+async function gravarDesktop(codigo, valores, transaction = null) {
+    const campos = Object.keys(valores);
+    if (!campos.length) return;
+    const gravar = (c) => (DESKTOP[c].tipo === "sn01" ? (valores[c] === "S" ? 1 : 0) : valores[c]);
+    await db_financeiro.query(
+        `UPDATE ${bancoEmpresa.banco("financeiro")}.ct_mvto SET ${campos.map((c) => `${DESKTOP[c].coluna} = :${c}`).join(", ")} WHERE CODIGO = :codigo`,
+        { replacements: { ...Object.fromEntries(campos.map((c) => [c, gravar(c)])), codigo }, transaction });
+}
+
+/** Valores do desktop para o log: vínculos 0 aparecem vazios e flags "N" na inclusão não contam. */
+const desktopParaLog = (v) => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, DESKTOP[k] && DESKTOP[k].tipo === "vinculo" ? x || "" : x]));
+
+// Buscas da tela (conta contábil e históricos da contabilidade): { total, data } no formato do modal de busca
+const BUSCAS_CONTABEIS = {
+    conta_contabil: {
+        tabela: () => `${P()}_principal.plano_contabil`, chave: "CODIGO",
+        campos: "CODIGO AS codigo, TRIM(NOME) AS nome, TRIM(COD_CONTABIL) AS cod_contabil, TRIM(COD_RELACIONAL) AS cod_relacional",
+        filtro: "CODIGO IS NOT NULL AND CODIGO > 0 AND ATIVA = 'S' AND ANA_SIN = 'A'", texto: ["NOME", "COD_CONTABIL", "COD_RELACIONAL"], ordem: "COD_CONTABIL",
+    },
+    historico_contabil: {
+        tabela: () => `${P()}_principal.contabil_historico`, chave: "ID_HISTORICO",
+        campos: "ID_HISTORICO AS codigo, TRIM(DESCRICAO) AS nome, TRIM(COD_RELACIONAL) AS cod_relacional",
+        filtro: "ID_HISTORICO > 0", texto: ["DESCRICAO", "COD_RELACIONAL"], ordem: "DESCRICAO",
+    },
+};
+
+/** GET /contas_movimento/busca/:tipo?texto=&offset=&limit= — conta contábil (analíticas ativas) ou histórico contábil. */
+module.exports.buscaContabil = async function (req, res) {
+    const b = BUSCAS_CONTABEIS[req.params.tipo];
+    if (!b) return res.status(404).json({ message: "Busca não encontrada." });
+    try {
+        const q = req.query;
+        const offset = Math.max(parseInt(q.offset, 10) || 0, 0);
+        const limit = Math.min(Math.max(parseInt(q.limit, 10) || 20, 1), 100);
+        const texto = String(q.texto || "").trim();
+        const cond = [b.filtro];
+        const valores = { offset, limit };
+        // "12," busca o código exato, como os demais modais
+        const codigo = /^(\d+)\s*[^\w\s]$/.exec(texto);
+        if (codigo) {
+            cond.push(`${b.chave} = :codigo`);
+            valores.codigo = Number(codigo[1]);
+        } else if (texto) {
+            cond.push(`(${b.chave} = :numero OR ${b.texto.map((c) => `${c} LIKE :texto`).join(" OR ")})`);
+            valores.numero = /^\d+$/.test(texto) ? Number(texto) : -1;
+            valores.texto = `%${texto.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+        }
+        const onde = cond.join(" AND ");
+        const [[{ total }], data] = await Promise.all([
+            consultar(`SELECT COUNT(*) AS total FROM ${b.tabela()} WHERE ${onde}`, valores),
+            consultar(`SELECT ${b.campos} FROM ${b.tabela()} WHERE ${onde} ORDER BY ${b.ordem} LIMIT :offset, :limit`, valores),
+        ]);
+        res.json({ total: Number(total) || 0, data });
+    } catch (erro) {
+        console.error("Erro na busca contábil de contas movimento:", erro);
+        res.status(500).json({ message: "Erro ao buscar." });
+    }
+};
 
 async function getSaldosAgrupados(contasIds, dataInicial, tipoContaNin) {
     if (!dataInicial || !contasIds.length) {
@@ -331,86 +609,97 @@ async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal, tipoConta
     return resultados;
 }
 
+// Campos do cadastro aceitos na ordenação (as colunas extras da grid ordenam pela própria expressão)
+const CAMPOS_ORDENACAO = ["codigo", "nome", "filial", "banco", "agencia", "conta", "titular", "tipo_conta", "saldo_sistema", "saldo_conciliado", "ativa", "open_finance"];
+
+/*
+ * Condições da listagem (também usadas na contagem e na exportação). Visibilidade como no desktop, em todas as telas:
+ *  - só contas das empresas liberadas ao usuário (Colaboradores > Liberação de filial; supervisor e acesso restrito: todas);
+ *  - quem não é supervisor só vê as contas liberadas a ele em Colaboradores > Contas do colaborador (conta_vendedor),
+ *    como a consulta de contas do desktop (Contas.pas). Regra única em services/financeiro/contas_acesso.js; o antigo
+ *    parâmetro liberadas_colaborador=S é aceito e não muda nada.
+ */
+async function condicoesListagem(req) {
+    const q = req.query;
+    const cond = [];
+
+    const permitidas = await filiais.permitidas(req);
+    const pedidas = q.filial !== undefined && q.filial !== ""
+        ? String(q.filial).split(",").map((f) => parseInt(helper.verificarDecodificarPk(f), 10)).filter((f) => Number.isInteger(f))
+        : null;
+    if (pedidas) {
+        const visiveis = permitidas === null ? pedidas : pedidas.filter((f) => permitidas.includes(f));
+        cond.push({ filial: { [Op.in]: visiveis.length ? visiveis : [-1] } });
+    } else if (permitidas !== null) {
+        cond.push({ filial: { [Op.in]: permitidas.length ? permitidas : [-1] } });
+    }
+
+    const liberadas = await contasAcesso.where(req, "codigo");
+    if (Object.keys(liberadas).length) cond.push(liberadas);
+
+    // Ativas: 'S' e 'Z' (conta do sistema, que o desktop sempre mostra como ativa)
+    if (q.ativa === "S") cond.push({ ativa: { [Op.ne]: "N" } });
+    else if (q.ativa === "N") cond.push({ ativa: "N" });
+
+    if (typeof q.open_finance !== "undefined" && q.open_finance !== "") {
+        const ofVal = q.open_finance;
+        cond.push({ open_finance: ofVal === "true" || ofVal === "1" || ofVal === "S" });
+    }
+
+    if (q.tipo_conta) {
+        const tipos = String(q.tipo_conta).split(",").map((t) => t.trim()).filter(Boolean);
+        if (tipos.length) cond.push({ tipo_conta: { [Op.in]: tipos } });
+    }
+    if (q.tipo_conta__nin) {
+        const fora = String(q.tipo_conta__nin).split(",").map((t) => t.trim()).filter(Boolean);
+        if (fora.length) cond.push({ tipo_conta: { [Op.notIn]: fora } });
+    }
+
+    // Código (com pontuação no fim: só o código), descrição, titular, banco, agência ou número da conta
+    if (q.texto) helper.tratarBuscaTextoOuCodigo(q.texto, ["nome", "titular", "banco", "agencia", "conta"], cond);
+
+    // Filtro avançado (JSON, catálogo em ./contas_movimento_filtros.js)
+    if (q.avancado) {
+        const compilado = compilar(q.avancado, filtrosConta.campos(), { permitido: await filtrosConta.permitido(req) });
+        if (compilado.sql) cond.push(Sequelize.literal(sqlComValores(compilado, (v) => contasMovimento.sequelize.escape(v))));
+    }
+    return { [Op.and]: cond };
+}
+
 module.exports.index = async function (req, res) {
     try {
-        const offset = typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);
-        const limit = typeof req.query.limit === "undefined" ? 100 : parseInt(req.query.limit);
-        let campo = "codigo";
-        let ordem = "desc";
+        const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+        const limit = req.query.limit === undefined ? 100 : parseInt(req.query.limit, 10);
 
-        if (typeof req.query.ordem !== "undefined") {
-            const reqOrdem = JSON.parse(req.query.ordem);
-            if (reqOrdem[0].campo) campo = reqOrdem[0].campo;
-            if (reqOrdem[0].ordem) ordem = reqOrdem[0].ordem;
+        let where;
+        try {
+            where = await condicoesListagem(req);
+        } catch (erro) {
+            if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+            throw erro;
         }
+        if (req.query.somente_total === "1") return res.json({ total: await contasMovimento.count({ where }) });
 
-        // Construção do where dinamicamente
-        const where = {};
+        // Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
+        const catalogo = filtrosConta.colunas();
+        const extras = req.query.colunas ? colunasGrid.colunasValidas(catalogo, req.query.colunas).filter((c) => catalogo[c].sql) : [];
 
-        if (req.query.filial && req.query.filial !== "") {
-            where.filial = req.query.filial;
-        } else if (req.supervisor === 'N') {
-            const UsuarioFilial = require("../../models/vendas/usuario_filial");
-            const filiaisPermitidas = await UsuarioFilial.findAll({
-                where: { id_usuario: req.userId },
-                attributes: ['id_filial']
-            });
-            const idsFiliais = filiaisPermitidas.map(f => f.id_filial);
-            where.filial = { [Op.in]: idsFiliais.length > 0 ? idsFiliais : [-1] };
-        }
-
-        if (req.query.ativa && req.query.ativa !== "") {
-            where.ativa = req.query.ativa;
-        }
-
-        if (typeof req.query.open_finance !== "undefined" && req.query.open_finance !== "") {
-            const ofVal = req.query.open_finance;
-            where.open_finance = (ofVal === 'true' || ofVal === '1' || ofVal === 1 || ofVal === true);
-        }
-
-        if (req.query.tipo_conta && req.query.tipo_conta !== "") {
-            let tiposConta = req.query.tipo_conta;
-            // Se for string, pode ser single value ou múltiplos separados por vírgula
-            if (typeof tiposConta === 'string') {
-                tiposConta = tiposConta.split(',');
+        let order = [["codigo", "DESC"]];
+        try {
+            const pedida = JSON.parse(req.query.ordem || "[]")[0];
+            const direcao = pedida && String(pedida.ordem).toLowerCase() === "asc" ? "ASC" : "DESC";
+            if (pedida && CAMPOS_ORDENACAO.includes(pedida.campo)) {
+                order = [[pedida.campo, direcao], ["codigo", "DESC"]];
+            } else if (pedida && extras.includes(pedida.campo)) {
+                order = [[Sequelize.literal(`\`col_${pedida.campo}\``), direcao], ["codigo", "DESC"]];
             }
-            
-            if (tiposConta.length === 1) {
-                where.tipo_conta = tiposConta[0];
-            } else {
-                where.tipo_conta = { [Op.in]: tiposConta };
-            }
-        }
+        } catch (e) { /* ordem inválida: usa a padrão */ }
 
-        // Interpretação do parâmetro tipo_conta__nin
-        if (req.query.tipo_conta__nin) {
-            let tipoContaNin = req.query.tipo_conta__nin;
-            // Garantir que tipoContaNin seja um array
-            if (typeof tipoContaNin === 'string') {
-                tipoContaNin = tipoContaNin.split(',');
-            }
-            where.tipo_conta = { [Op.notIn]: tipoContaNin };
-        }
-
-        if (typeof req.query.texto !== "undefined" && req.query.texto !== "") {
-            let txt = req.query.texto;
-            if (['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))) {
-                where.codigo = helper.verificarDecodificarPk(txt.substring(0, txt.length - 1));
-            } else {
-                // buscaTexto devolve uma lista de condições (cada palavra em descrição ou titular)
-                where[Op.and] = helper.buscaTexto(txt, ["nome", "titular"]);
-            }
-        }
-
-        // Consulta principal
-        const queryOptions = {
-            where: where,
-            order: [[campo, ordem]]
-        };
-
+        const queryOptions = { where, order };
+        if (extras.length) queryOptions.attributes = { include: extras.map((c) => [Sequelize.literal(catalogo[c].sql), `col_${c}`]) };
         if (limit !== -1) {
             queryOptions.offset = offset;
-            queryOptions.limit = limit;
+            queryOptions.limit = limit > 0 ? limit : 100;
         }
 
         // Obter contas e contagem em paralelo
@@ -455,6 +744,9 @@ module.exports.index = async function (req, res) {
     }
 };
 
+/** GET /contas_movimento/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosConta.catalogo(req, res);
+
 
 module.exports.read = async function (req, res) {
     try {
@@ -462,8 +754,9 @@ module.exports.read = async function (req, res) {
             where: { codigo: helper.verificarDecodificarPk(req.params.id) },
         });
 
-        if (!conta) {
-            return res.status(404).json({ message: "Contas Movimento não encontrado." });
+        // Conta de empresa não liberada ou não liberada ao usuário (Contas do colaborador): como se não existisse
+        if (!conta || !(await contasAcesso.visivel(req, conta.get({ plain: true })))) {
+            return res.status(404).json({ message: conta ? NAO_LIBERADA : "Contas Movimento não encontrado." });
         }
 
         // Obtém saldo anterior usando a função existente getSaldosAgrupados
@@ -516,6 +809,7 @@ module.exports.read = async function (req, res) {
         }
 
         const conciliadoraDaConta = await lerConciliadora(conta.codigo);
+        const desktopDaConta = await lerDesktop(conta.codigo);
 
         // Calcula saldo atual
         const saldoAtual = saldoAnterior + totalEntradas - totalSaidas;
@@ -526,6 +820,11 @@ module.exports.read = async function (req, res) {
             banco: banco ? banco.toJSON() : null,
             ...conciliadoraDaConta,
             conciliadora_descricoes: await descricoesConciliadora(conciliadoraDaConta),
+            ...desktopDaConta,
+            desktop_descricoes: await descricoesDesktop(desktopDaConta),
+            campos_desktop: Object.keys(desktopDaConta),
+            cobranca_homologada: await cobrancaHomologada(conta.codigo),
+            tem_cartoes: await temCartoes(conta.codigo),
             movimentos: {
                 entradas: totalEntradas,
                 saidas: totalSaidas,
@@ -545,11 +844,20 @@ module.exports.create = async function (req, res) {
     if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, "cadastrar contas movimento", "Novo (122.02)");
 
     try {
-        const { dados, conciliadora, problemas } = await montarDados(req.body, null);
+        const { dados, conciliadora, desktop, problemas } = await montarDados(req.body, null, req);
         if (problemas.length) return camposInvalidos(res, problemas);
-        const contas_movimento = await contasMovimento.create(dados);
+        const contas_movimento = await db_financeiro.transaction(async (transaction) => {
+            const nova = await contasMovimento.create(dados, { transaction });
+            const codigo = nova.get("codigo");
+            await gravarDesktop(codigo, desktop, transaction);
+            // Como o desktop (CadConta.btnGravarClick): a conta nova fica liberada aos supervisores e a quem a cadastrou
+            await db_financeiro.query(`INSERT IGNORE INTO ${bancoEmpresa.banco("financeiro")}.conta_vendedor (VENDEDOR, CONTA, PADRAO)
+                SELECT CODIGO, :codigo, 'N' FROM ${bancoEmpresa.banco("publico")}.cad_vend WHERE SUPERVISOR = 'S' OR CODIGO = :usuario`,
+                { replacements: { codigo, usuario: Number(req.userId) || 0 }, transaction });
+            return nova;
+        });
         await gravarConciliadora(contas_movimento.get("codigo"), conciliadora);
-        await auditoria.registrar(req, { ...LOG, registroId: contas_movimento.get("codigo"), acao: "I", depois: { ...paraLog(contas_movimento), ...Object.fromEntries(Object.entries(conciliadora).map(([k, x]) => [k, x || ""])) }, descricao: contas_movimento.nome });
+        await auditoria.registrar(req, { ...LOG, registroId: contas_movimento.get("codigo"), acao: "I", depois: { ...paraLog(contas_movimento), ...desktopParaLog(desktop), ...Object.fromEntries(Object.entries(conciliadora).map(([k, x]) => [k, x || ""])) }, descricao: contas_movimento.nome });
         res.json(contas_movimento);
     } catch (erro) {
         console.log(erro);
@@ -565,20 +873,23 @@ module.exports.update = async function (req, res) {
         const foundItem = await contasMovimento.findOne({
             where: { codigo: helper.verificarDecodificarPk(id) },
         });
-        if (!foundItem) {
-            return res.status(404).send({ message: `Contas Movimento ${id} não encontrado.` });
+        if (!foundItem || !(await contasAcesso.visivel(req, foundItem.get({ plain: true })))) {
+            return res.status(404).send({ message: foundItem ? NAO_LIBERADA : `Contas Movimento ${id} não encontrado.` });
         }
 
-        const { dados, conciliadora, problemas } = await montarDados(req.body, foundItem.get({ plain: true }));
+        const { dados, conciliadora, desktop, atualDesktop, problemas } = await montarDados(req.body, foundItem.get({ plain: true }), req);
         if (problemas.length) return camposInvalidos(res, problemas);
 
         const conciliadoraAntes = await lerConciliadora(foundItem.get("codigo"));
         // No log, 0 ("sem vínculo" do desktop) aparece vazio
         const semZero = (v) => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x || ""]));
-        const antes = { ...paraLog(foundItem), ...semZero(conciliadoraAntes) };
-        await foundItem.update(dados);
+        const antes = { ...paraLog(foundItem), ...desktopParaLog(atualDesktop), ...semZero(conciliadoraAntes) };
+        await db_financeiro.transaction(async (transaction) => {
+            await foundItem.update(dados, { transaction });
+            await gravarDesktop(foundItem.get("codigo"), desktop, transaction);
+        });
         await gravarConciliadora(foundItem.get("codigo"), conciliadora);
-        const depois = { ...paraLog(foundItem), ...semZero({ ...conciliadoraAntes, ...conciliadora }) };
+        const depois = { ...paraLog(foundItem), ...desktopParaLog({ ...atualDesktop, ...desktop }), ...semZero({ ...conciliadoraAntes, ...conciliadora }) };
         await auditoria.registrar(req, { ...LOG, registroId: foundItem.get("codigo"), acao: "A", antes, depois, descricao: foundItem.nome });
         res.send({ message: `Contas Movimento ${id} atualizado.` });
     } catch (err) {
@@ -587,39 +898,109 @@ module.exports.update = async function (req, res) {
     }
 };
 
+/*
+ * Onde a conta movimento é usada: [banco, tabela, colunas, descrição]. Tabela ou coluna ausente na base é ignorada.
+ * O desktop (Contas.pas) barra a exclusão com lançamentos (mv_conta), caixa (mov_caixa) e cartões (cartao_mvtos); o
+ * SAX Web confere também os demais vínculos, para não deixar códigos órfãos (o desktop grava 0 = "sem vínculo").
+ */
+const USOS = [
+    ["financeiro", "mv_conta", ["CONTA"], "lançamentos da conta"],
+    // baixas-somente-leitura: lista de tabelas só consultada (COUNT) para barrar a exclusão da conta
+    ["financeiro", "mov_caixa", ["COD_CX"], "aberturas de caixa"],
+    ["financeiro", "cartao_mvtos", ["CONTA"], "lançamentos de cartões"],
+    ["financeiro", "ct_cartao", ["CONTA"], "cartões configurados na conta"],
+    ["financeiro", "antec_cartao", ["CONTA"], "antecipações de cartões"],
+    ["financeiro", "tip_rece", ["CONTA"], "tipos de pagamento/recebimento"],
+    ["financeiro", "depositos", ["CONTA"], "depósitos"],
+    ["financeiro", "desc_duplic", ["CONTA"], "descontos de duplicatas"],
+    ["financeiro", "desc_cheques", ["CONTA", "CONTA_ENTRADA", "CONTA_JUROS", "CONTA_IOF", "CONTA_TARIFAS"], "descontos de cheques"],
+    ["financeiro", "che_emit", ["CONTA", "CONTA_DESCONTO"], "cheques emitidos"],
+    ["financeiro", "cheques", ["CONTA", "CONTA_DEPOSITO", "CONTA_DESCONTO", "CONTA_ORIGEM", "CONTA_DESTINO"], "cheques recebidos"],
+    ["financeiro", "saldos_fech", ["CONTA"], "fechamentos de saldo"],
+    ["financeiro", "cad_solicitacao_viagem", ["CONTA_ID"], "solicitações de viagem"],
+    ["principal", "empresas", ["CONTA_CAIXA"], "conta caixa de empresa"],
+    ["principal", "tipo_lancamento_comis_marketplace", ["CONTA_ID"], "lançamentos de comissão de marketplace"],
+    ["publico", "cad_extratobanco_tabela", ["CONTA"], "extratos bancários importados"],
+];
+
+let colunasExistentes = null;
+async function colunasDoBanco() {
+    if (colunasExistentes && colunasExistentes.prefixo === P()) return colunasExistentes.lista;
+    const linhas = await consultar(
+        "SELECT TABLE_SCHEMA AS s, TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA IN (:bancos)",
+        { bancos: ["financeiro", "principal", "publico"].map((b) => `${P()}_${b}`) });
+    colunasExistentes = { prefixo: P(), lista: new Set(linhas.map((l) => `${l.s}.${l.t}.${l.c}`.toLowerCase())) };
+    return colunasExistentes.lista;
+}
+
+/** Usos de cada conta: { codigo: ["lançamentos da conta (12)", ...] }. */
+async function usosDasContas(codigos) {
+    const colunas = await colunasDoBanco();
+    const usos = {};
+    const somar = (codigo, descricao, qtd) => {
+        const lista = (usos[codigo] = usos[codigo] || []);
+        const existente = lista.find((u) => u.descricao === descricao);
+        if (existente) existente.qtd += qtd; else lista.push({ descricao, qtd });
+    };
+    for (const [banco, tabela, campos, descricao] of USOS) {
+        const nomeBanco = `${P()}_${banco}`;
+        for (const campo of campos.filter((c) => colunas.has(`${nomeBanco}.${tabela}.${c}`.toLowerCase()))) {
+            const linhas = await consultar(`SELECT ${campo} AS conta, COUNT(*) AS qtd FROM ${nomeBanco}.${tabela} WHERE ${campo} IN (:codigos) GROUP BY ${campo}`, { codigos });
+            for (const l of linhas) somar(Number(l.conta), descricao, Number(l.qtd) || 0);
+        }
+    }
+    const resultado = {};
+    for (const [codigo, lista] of Object.entries(usos)) resultado[codigo] = lista.map((u) => `${u.descricao} (${u.qtd.toLocaleString("pt-BR")})`);
+    return resultado;
+}
+
 module.exports.delete = async function (req, res) {
     if (!await helper.verificarPermissao(PERMISSAO_EXCLUIR, req.userId)) return semPermissao(res, "excluir contas movimento", "Excluir (122.04)");
 
-    const id = req.params.id;
-    const list_ids = id.split(",").map((value) => helper.verificarDecodificarPk(value));
-
+    const ids = [...new Set(String(req.params.id || "").split(",").map((v) => Number(helper.verificarDecodificarPk(v)) || 0).filter(Boolean))];
     try {
-        // Conta com movimentos não pode ser excluída: o caminho é inativar
-        const comMovimento = await mvConta.findAll({
-            attributes: ["conta", [Sequelize.fn("COUNT", Sequelize.col("conta")), "qtd"]],
-            where: { conta: { [Op.in]: list_ids } },
-            group: ["conta"],
-            raw: true,
-        });
-        if (comMovimento.length) {
-            const lista = comMovimento.map((m) => `conta ${m.conta} (${m.qtd} movimento${Number(m.qtd) === 1 ? "" : "s"})`).join(", ");
-            return res.status(409).json({ message: `Conta movimento com movimentos não pode ser excluída; inative-a. ${lista}` });
+        const liberadas = await contasAcesso.permitidas(req);
+        const visiveis = liberadas === null ? ids : ids.filter((c) => liberadas.includes(c));
+        const contas = visiveis.length ? await contasMovimento.findAll({ where: { codigo: { [Op.in]: visiveis }, ...(await filiais.where(req, "filial")) } }) : [];
+        if (!contas.length) return res.status(404).json({ message: "Conta movimento não encontrada." });
+        if (contas.length < ids.length) {
+            const achadas = new Set(contas.map((c) => Number(c.get("codigo"))));
+            const faltam = ids.filter((c) => !achadas.has(c));
+            return res.status(404).json({ message: `Conta(s) movimento ${faltam.join(", ")} não encontrada(s) ou não liberada(s) para você. Nada foi excluído.` });
         }
 
-        const excluidas = await contasMovimento.findAll({ where: { codigo: { [Op.in]: list_ids } } });
-        const num = await contasMovimento.destroy({ where: { codigo: { [Op.in]: list_ids } } });
-        for (const antes of excluidas) {
-            await auditoria.registrar(req, { ...LOG, registroId: antes.get("codigo"), acao: "E", antes: paraLog(antes), descricao: antes.nome });
+        // Conta em uso não é excluída (o caminho é inativar); com alguma em uso, nenhuma das selecionadas é excluída
+        const usos = await usosDasContas(ids);
+        const bloqueados = [];
+        for (const conta of contas) {
+            const codigo = Number(conta.get("codigo"));
+            const lista = [...(usos[codigo] || [])];
+            if (conta.get("open_finance")) lista.push("habilitada no Open Finance");
+            if (lista.length) bloqueados.push(`${codigo} - ${String(conta.get("nome") || "").trim()}: ${lista.join(", ")}`);
         }
-        if (num > 0) return res.send({ message: `Contas Movimento(s) ${id} removido(s).` });
-        res.status(404).send({ message: `Contas Movimento(s) ${id} não encontrado(s)!` });
+        if (bloqueados.length) {
+            const nenhuma = contas.length > 1 ? " Nenhuma das selecionadas foi excluída." : "";
+            return res.status(409).json({ message: `Conta movimento em uso não pode ser excluída; inative o cadastro.${nenhuma} ${bloqueados.join("; ")}`, bloqueados });
+        }
+
+        const antes = contas.map((c) => ({ codigo: Number(c.get("codigo")), dados: paraLog(c), descricao: c.get("nome") }));
+        await db_financeiro.transaction(async (transaction) => {
+            // Liberações da conta aos colaboradores (Colaboradores > Contas do colaborador) saem junto
+            await db_financeiro.query(`DELETE FROM ${bancoEmpresa.banco("financeiro")}.conta_vendedor WHERE CONTA IN (:ids)`, { replacements: { ids }, transaction });
+            await contasMovimento.destroy({ where: { codigo: { [Op.in]: ids } }, transaction });
+        });
+        for (const a of antes) {
+            await auditoria.registrar(req, { ...LOG, registroId: a.codigo, acao: "E", antes: a.dados, descricao: a.descricao });
+        }
+        res.json({ message: `${ids.length === 1 ? "Conta movimento excluída" : `${ids.length} contas movimento excluídas`}.` });
     } catch (err) {
-        // Conta usada em tipos de recebimento, depósitos, cartões etc. (chave estrangeira do banco)
-        if (err && err.name === "SequelizeForeignKeyConstraintError") {
-            return res.status(409).json({ message: "Conta movimento em uso (tipos de recebimento, depósitos, cartões ou antecipações) não pode ser excluída; inative-a." });
+        // Vínculo não previsto acima (chave estrangeira do banco): nada foi excluído
+        const msg = String((err && err.parent && err.parent.sqlMessage) || (err && err.message) || "");
+        if ((err && err.name === "SequelizeForeignKeyConstraintError") || /foreign key constraint fails/i.test(msg)) {
+            return res.status(409).json({ message: "A conta movimento ainda é usada em outro cadastro do SAX; inative-a em vez de excluir. Nada foi excluído." });
         }
-        console.log(err);
-        res.status(500).send({ message: "Erro na remoção do(s) Contas Movimento(s) " + id });
+        console.error("Erro ao excluir conta movimento:", err);
+        res.status(500).json({ message: "Erro ao excluir a conta movimento. Nada foi excluído." });
     }
 };
 
@@ -638,6 +1019,7 @@ module.exports.openFinance = async function (req, res) {
         if (!conta) {
             return res.status(404).json({ message: `Conta movimento ${id} não encontrada!` });
         }
+        if (!(await contasAcesso.visivel(req, conta.get({ plain: true })))) return res.status(404).json({ message: NAO_LIBERADA });
 
         // Só pode ativar e cadastrar no Open Finance contas do tipo B
         if (conta.tipo_conta !== 'B') {
@@ -831,6 +1213,7 @@ module.exports.confirmarOpenFinance = async function (req, res) {
     try {
         const id = helper.verificarDecodificarPk(req.params.id);
         const { accountHash, openfinanceId: openfinanceIdBody } = req.body || {};
+        if (!(await contaLiberada(req, id))) return res.status(404).json({ message: NAO_LIBERADA });
 
         let openfinanceIdFinal = openfinanceIdBody || null;
         let accountHashFinal = accountHash || null;
@@ -957,6 +1340,7 @@ async function cartoesDaConta(conta) {
 // GET /contas_movimento/:id/cartoes
 module.exports.cartoes = async function (req, res) {
     try {
+        if (!(await contaLiberada(req, helper.verificarDecodificarPk(req.params.id)))) return res.status(404).json({ message: NAO_LIBERADA });
         const { comConciliadora, cartoes } = await cartoesDaConta(helper.verificarDecodificarPk(req.params.id));
         res.json({ total: cartoes.length, conciliadora_disponivel: comConciliadora, data: cartoes });
     } catch (erro) {
@@ -970,6 +1354,7 @@ module.exports.salvarCartoes = async function (req, res) {
     if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, "alterar contas movimento", "Alterar (122.03)");
     try {
         const conta = helper.verificarDecodificarPk(req.params.id);
+        if (!(await contaLiberada(req, conta))) return res.status(404).json({ message: NAO_LIBERADA });
         const lista = Array.isArray((req.body || {}).cartoes) ? req.body.cartoes : [];
         const { comConciliadora, cartoes } = await cartoesDaConta(conta);
         if (!comConciliadora) return camposInvalidos(res, [SEM_COLUNAS]);

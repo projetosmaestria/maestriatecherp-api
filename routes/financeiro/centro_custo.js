@@ -14,12 +14,20 @@ router.get('/', verificarjwt, (req, res) => {
 
         /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular (paginação). Padrão: 0.', example: 0 } */
         /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima de registros retornados. Padrão: 100. Use -1 para trazer todos, sem paginar.', example: 100 } */
-        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação, em JSON válido (chaves e valores entre aspas duplas). Envie um array com um objeto contendo campo e ordem. Campos: codigo, nome, ativo, data_cadastro, qtd_lancamentos. Padrão: codigo desc.', example: '[{"campo":"nome","ordem":"asc"}]' } */
+        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação, em JSON válido (chaves e valores entre aspas duplas). Envie um array com um objeto contendo campo e ordem. Campos: codigo, nome, ativo, data_cadastro, data_alteracao, qtd_lancamentos ou uma das colunas pedidas em <code>colunas</code>. Padrão: codigo desc.', example: '[{"campo":"nome","ordem":"asc"}]' } */
         /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', description: 'Data inicial do intervalo de data_cadastro (AAAA-MM-DD).', example: '2026-01-01' } */
         /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date', description: 'Data final do intervalo de data_cadastro (AAAA-MM-DD).', example: '2026-12-31' } */
         /* #swagger.parameters['ativo'] = { in: 'query', type: 'string', description: 'Filtra por situação de ativo. Valores: S ou N.', example: 'S' } */
         /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Busca livre por nome. Termine o texto com vírgula, ponto, mais, menos, asterisco ou aspas para buscar por código exato em vez de texto.', example: 'Administrativo' } */
 	centro_custo.index(req, res);
+});
+
+/* GET catálogo do filtro avançado */
+router.get('/filtros', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Catálogo do filtro avançado da listagem de centros de custo: <code>campos</code> (rótulo, grupo, tipo e operadores) e <code>atalhos</code> (filtros prontos). A listagem aceita <code>avancado</code> (JSON; 422 se inválido), <code>somente_total=1</code> e <code>colunas=a,b,c</code> (catálogo em grid_preferencia/centros_custo). Os números de movimento (contas a pagar/receber, compras, notas) contam só as empresas liberadas para o usuário.` */
+	centro_custo.filtros(req, res);
 });
 
 /* GET centro de custo */
@@ -35,7 +43,7 @@ router.put('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Atualiza um centro de custo existente.<br><br>
-            <b>Corpo da requisição:</b> nome (até 50 caracteres, gravado em maiúsculas), ativo (S/N).<br><br>Exige a permissão 146.03 (403). Descrição vazia ou repetida responde 422. A alteração é registrada no log de auditoria.` */
+            <b>Corpo da requisição:</b> nome (até 50 caracteres, gravado como digitado), ativo (S/N).<br><br>Exige a permissão 146.03 (403). Descrição vazia ou repetida responde 422. A alteração é registrada no log de auditoria.` */
 	centro_custo.update(req, res);
 });
 

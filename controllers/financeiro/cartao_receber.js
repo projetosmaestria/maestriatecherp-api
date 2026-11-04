@@ -4,6 +4,18 @@ const ContasMovimento = require("../../models/financeiro/contas_movimento");
 const Cartoes = require("../../models/financeiro/cartoes");
 const Cliente = require("../../models/geral/cliente");
 const helper = require("../../utils/helper.util");
+const contasAcesso = require("../../services/financeiro/contas_acesso");
+const bancoEmpresa = require("../../utils/banco_empresa");
+const { QueryTypes } = require("sequelize");
+const db_financeiro = require("../../databases/sq_financeiro");
+
+/** Contas visíveis ao usuário (empresa liberada e conta liberada em Contas do colaborador); null = todas. */
+async function contasVisiveis(req) {
+  const cond = await contasAcesso.condicaoCompleta(req, "C");
+  if (!cond) return null;
+  const linhas = await db_financeiro.query(`SELECT C.CODIGO c FROM ${bancoEmpresa.banco("financeiro")}.ct_mvto C WHERE 1 = 1 ${cond}`, { type: QueryTypes.SELECT });
+  return linhas.map((l) => Number(l.c));
+}
 
 module.exports.index = async function (req, res) {
   try {
@@ -19,6 +31,9 @@ module.exports.index = async function (req, res) {
     }
 
     const where = {};
+    // Recebíveis só das contas visíveis ao usuário (empresa e conta liberadas)
+    const visiveis = await contasVisiveis(req);
+    if (visiveis) where.conta = { [Op.in]: visiveis.length ? visiveis : [-1] };
 
     if (req.query.baixado && req.query.baixado !== "") {
       where.baixado = req.query.baixado;
@@ -115,7 +130,8 @@ module.exports.read = async function (req, res) {
       where: { codigo: helper.verificarDecodificarPk(req.params.id) },
     });
 
-    if (!cartao_receber) {
+    const visiveis = cartao_receber ? await contasVisiveis(req) : null;
+    if (!cartao_receber || (visiveis && !visiveis.includes(Number(cartao_receber.conta)))) {
       return res
         .status(404)
         .json({ message: "Cartao a Receber não encontrado." });
@@ -138,67 +154,24 @@ module.exports.read = async function (req, res) {
   }
 };
 
+const GRAVACAO_FECHADA = 'Os recebíveis de cartão são lançados na baixa do recebimento (Financeiro > Recebimentos > Baixar) e baixados pela conciliação de cartões; a alteração e a exclusão são feitas no SAX desktop.';
+
+/*
+ * Gravação fechada: recebíveis de cartão (financeiro.cartao_mvtos) só são gravados pela baixa de títulos a receber (serviço único services/financeiro/baixa/,
+ * rota /baixa_titulos) e alterados pelo SAX desktop (depósito, devolução, conciliação). Ver "Baixa de títulos" no api/CLAUDE.md.
+ */
+function gravacaoFechada(res) {
+  return res.status(405).json({ message: GRAVACAO_FECHADA });
+}
+
 module.exports.create = async function (req, res) {
-  let data_cadastro = new Date();
-  req.body.data_cadastro = data_cadastro.toISOString().split("T")[0];
-  const cartao_receber = await CartaoReceber.create(req.body);
-  res.json(cartao_receber);
+  return gravacaoFechada(res);
 };
 
 module.exports.update = async function (req, res) {
-  const id = req.params.id;
-
-  const foundItem = await CartaoReceber.findOne({
-    where: { codigo: helper.verificarDecodificarPk(id) },
-  });
-  if (!foundItem) {
-    res.send({
-      message: `Cartao Receber ${id} não encontrado.`,
-    });
-  }
-
-  await foundItem
-    .update(req.body)
-    .then((num) => {
-      if (num) {
-        res.send({
-          message: `Cartao Receber ${id} atualizado.`,
-        });
-      } else {
-        res.send({
-          message: `Cartao Receber ${id} n�o foi encontrado ou algum dado n�o p�de ser alterado!`,
-        });
-      }
-    })
-    .catch((err) => {
-      res.status(500).send({
-        message: "Erro na atualiza��o do Cartao Receber " + id,
-      });
-    });
+  return gravacaoFechada(res);
 };
 
 module.exports.delete = async function (req, res) {
-  const id = req.params.id;
-  var list_ids = [];
-
-  id.split(",").forEach(function (value) {
-    list_ids.push(helper.verificarDecodificarPk(value));
-  });
-  await CartaoReceber.destroy({ where: { codigo: { [Op.in]: list_ids } } })
-    .then((num) => {
-      if (num > 0) {
-        res.send({
-          message: `Cartao Receber(s) ${id} removido(s).`,
-        });
-      } else {
-        res.send({
-          message: `Cartao Receber(s) ${id} não encontrado(s)!`,
-        });
-      }
-    })
-    .catch((err) => {
-      res.status(500).send({
-        message: "Erro na remo��o do(s) Cartao Receber(s) " + id,
-      });
-    });
+  return gravacaoFechada(res);
 };

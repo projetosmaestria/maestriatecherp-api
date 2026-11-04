@@ -18,6 +18,14 @@ router.get('/', verificarjwt, (req, res) => {
 	banco.index(req, res);
 });
 
+/* GET catálogo do filtro avançado */
+router.get('/filtros', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Catálogo do filtro avançado da listagem de bancos: <code>campos</code> (rótulo, grupo, tipo e operadores) e <code>atalhos</code> (filtros prontos). A listagem aceita <code>avancado</code> (JSON; 422 se inválido), <code>somente_total=1</code> e <code>colunas=a,b,c</code> (catálogo em grid_preferencia/bancos).` */
+	banco.filtros(req, res);
+});
+
 /* GET banco */
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
