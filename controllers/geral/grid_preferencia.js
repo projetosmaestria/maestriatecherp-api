@@ -57,6 +57,11 @@ const TELAS = {
 		const f = require('./ambiente_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Cadastros > Séries
+	series: () => {
+		const f = require('../vendas/serie_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Vendas > Cadastros > Produtos > Garantias
 	garantias: () => {
 		const f = require('./garantia_filtros');
