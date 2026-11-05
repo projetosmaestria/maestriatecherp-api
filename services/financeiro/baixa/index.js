@@ -221,7 +221,13 @@ async function baixar(pedidoBruto, { usuario, transaction = null } = {}) {
  * regravados (aberta ou fechada). Recusa (409): caixa encerrado (estorne o encerramento antes), lançamento de conta
  * já conciliado (desconcilie antes) e baixas com cheque, cartão ou crédito (estorne no SAX desktop).
  */
-async function estornar({ tipo, codigo }, { transaction = null } = {}) {
+async function estornar(pedido, opcoes = {}) {
+	// Mesma trava da baixa: estornos simultâneos no mesmo caixa regravariam os saldos da sessão sem ver um ao outro.
+	// Com transação de quem chama (conciliação), quem chama já ordena as gravações.
+	return opcoes.transaction ? estornarNaTransacao(pedido, opcoes) : b.comTravaCodBaixa(() => estornarNaTransacao(pedido, opcoes));
+}
+
+async function estornarNaTransacao({ tipo, codigo }, { transaction = null } = {}) {
 	if (!NOME[tipo]) throw new b.ErroBaixa(422, 'Tipo de título inválido (R = a receber, P = a pagar).');
 	return b.emTransacao(transaction, async (t) => {
 		const tit = await titulo.ler(t, tipo, codigo, { travar: true });

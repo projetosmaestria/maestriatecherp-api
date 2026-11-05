@@ -1,0 +1,40 @@
+# PROPOSTA (não ativa) de bitbucket-pipelines.yml para rodar os testes da baixa em todo push e pull request.
+# Para ativar: gere e faça o commit do arquivo de estrutura (test/integracao/README.md, "Execução automática") e copie
+# este conteúdo para bitbucket-pipelines.yml na raiz da API. As credenciais abaixo são só do MySQL descartável do CI.
+image: node:20
+
+definitions:
+  services:
+    mysql:
+      image: mysql:5.6
+      variables:
+        MYSQL_DATABASE: ci
+        MYSQL_ROOT_PASSWORD: ci-root
+        MYSQL_USER: ci
+        MYSQL_PASSWORD: ci
+      memory: 1024
+  steps:
+    - step: &testes
+        name: Testes da API (unidade + integração da baixa)
+        caches:
+          - node
+        services:
+          - mysql
+        script:
+          - npm ci
+          # .env mínimo exigido pelo dotenv-safe (valores de teste, sem segredos reais)
+          - cp .env.example .env
+          - npm test
+          # Usuário do CI com acesso aos bancos itbaixa_* (criados e apagados pelos testes)
+          - apt-get update -qq && apt-get install -y -qq default-mysql-client >/dev/null
+          - mysql -h127.0.0.1 -uroot -pci-root -e "GRANT ALL ON \`itbaixa\\_%\`.* TO 'ci'@'%'; FLUSH PRIVILEGES;"
+          - export INTEGRACAO_DB_HOST=127.0.0.1 INTEGRACAO_DB_PORT=3306 INTEGRACAO_DB_USER=ci INTEGRACAO_DB_PASSWORD=ci
+          - export INTEGRACAO_ESTRUTURA=test/integracao/estrutura.json.gz SECRET=segredo-do-ci
+          - scripts/testar_baixa.sh
+
+pipelines:
+  default:
+    - step: *testes
+  pull-requests:
+    '**':
+      - step: *testes

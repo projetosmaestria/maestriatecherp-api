@@ -36,7 +36,8 @@ const USOS = () => [
 ];
 const TABELA_AUSENTE = ['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR', 'ER_BAD_DB_ERROR'];
 
-const ORDENACOES = { codigo: 'codigo', descricao: 'descricao', setor: Sequelize.literal(filtros.SETOR()) };
+// Função: o SQL do setor usa o prefixo da empresa, que só existe durante a requisição (não no require)
+const ORDENACOES = () => ({ codigo: 'codigo', descricao: 'descricao', setor: Sequelize.literal(filtros.SETOR()) });
 
 const codigoReal = (valor) => Number(helper.verificarDecodificarPk(valor)) || 0;
 const consultar = (sql, replacements) => publico.query(sql, { replacements, type: QueryTypes.SELECT });
@@ -134,7 +135,8 @@ function ordenacao(ordemPedida, extras) {
 	try {
 		const pedida = JSON.parse(ordemPedida || '[]')[0];
 		const direcao = pedida && String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
-		if (pedida && ORDENACOES[pedida.campo]) return [[ORDENACOES[pedida.campo], direcao], ['codigo', 'ASC']];
+		const ordenacoes = ORDENACOES();
+		if (pedida && ordenacoes[pedida.campo]) return [[ordenacoes[pedida.campo], direcao], ['codigo', 'ASC']];
 		if (pedida && extras.includes(pedida.campo)) return [[Sequelize.literal(`\`col_${pedida.campo}\``), direcao], ['descricao', 'ASC']];
 	} catch (e) { /* ordem inválida: usa a padrão */ }
 	return [['descricao', 'ASC'], ['codigo', 'ASC']];
