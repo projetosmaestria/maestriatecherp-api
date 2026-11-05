@@ -73,6 +73,10 @@ const TELAS = {
 		const f = require('../imobiliaria/tipo_administracao_filtros');
 		return { nome: 'Tipos de administração', campos: f.campos(), permitido: f.permitido };
 	},
+	imoveis: () => {
+		const f = require('../imobiliaria/imovel_filtros');
+		return { nome: 'Imóveis', campos: f.campos(), permitido: f.permitido };
+	},
 	grupos_servicos: () => {
 		const f = require('../compra/grupo_servico_filtros');
 		return { nome: 'Grupos de serviços', campos: f.campos(), permitido: f.permitido };
