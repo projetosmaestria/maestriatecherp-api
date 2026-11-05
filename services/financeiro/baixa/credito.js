@@ -85,7 +85,14 @@ async function excluir(t, { vinculosIds = [], lancamentos = [] }) {
 async function reverter(t, { cliente, tipo, valor }) {
 	const v = b.r2(valor);
 	if (!(v > 0) || !(Number(cliente) > 0)) return;
-	await b.executar(`UPDATE ${b.PUB()}.cad_clie SET CREDITO = IFNULL(CREDITO, 0) ${tipo === 'C' ? '-' : '+'} :valor WHERE CODIGO = :cliente`, { valor: v, cliente: Number(cliente) }, t);
+	if (tipo === 'C') {
+		await b.executar(`UPDATE ${b.PUB()}.cad_clie SET CREDITO = IFNULL(CREDITO, 0) - :valor WHERE CODIGO = :cliente`, { valor: v, cliente: Number(cliente) }, t);
+	} else {
+		// O uso tirou o valor também do liberado (lancar): o estorno devolve aos dois (o liberado não passa do saldo;
+		// o MySQL aplica o SET da esquerda para a direita, então CREDITO já está atualizado na segunda expressão)
+		await b.executar(`UPDATE ${b.PUB()}.cad_clie SET CREDITO = IFNULL(CREDITO, 0) + :valor,
+			CRED_LIBERADO = LEAST(IFNULL(CRED_LIBERADO, 0) + :valor, GREATEST(CREDITO, 0)) WHERE CODIGO = :cliente`, { valor: v, cliente: Number(cliente) }, t);
+	}
 	await b.executar(`UPDATE ${b.PUB()}.cad_clie SET CRED_LIBERADO = GREATEST(CREDITO, 0) WHERE CODIGO = :cliente AND IFNULL(CRED_LIBERADO, 0) > GREATEST(CREDITO, 0)`, { cliente: Number(cliente) }, t);
 }
 

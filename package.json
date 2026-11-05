@@ -6,6 +6,7 @@
   "scripts": {
     "start": "nodemon app.js",
     "test": "jest",
+    "test:integracao": "node --no-turbo-escape node_modules/jest/bin/jest.js -c jest.integracao.config.js",
     "swagger-autogen": "node swagger.js"
   },
   "author": "",

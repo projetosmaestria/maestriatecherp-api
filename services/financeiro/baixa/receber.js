@@ -678,7 +678,13 @@ async function grupoDaBaixa(t, codigo) {
  * Estorno da baixa de um título a receber (e dos títulos baixados junto com ele). Com `simular`, só confere e devolve
  * o que seria desfeito (para a tela confirmar e o controller conferir o acesso a cada título).
  */
-async function estornar({ codigo }, { simular = false, transaction = null } = {}) {
+async function estornar(pedido, opcoes = {}) {
+	// Mesma trava da baixa (saldos do caixa e do crédito regravados sem que estornos simultâneos se vejam); a prévia
+	// (simular) não grava e quem passa a transação já ordena as gravações
+	return opcoes.transaction || opcoes.simular ? estornarNaTransacao(pedido, opcoes) : b.comTravaCodBaixa(() => estornarNaTransacao(pedido, opcoes));
+}
+
+async function estornarNaTransacao({ codigo }, { simular = false, transaction = null } = {}) {
 	return b.emTransacao(transaction, async (t) => {
 		const base = await titulo.ler(t, 'R', codigo, { travar: !simular });
 		if (!base) throw new b.ErroBaixa(404, `Título a receber ${codigo} não encontrado.`);

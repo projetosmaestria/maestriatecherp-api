@@ -36,8 +36,7 @@ const USOS = () => [
 ];
 const TABELA_AUSENTE = ['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR', 'ER_BAD_DB_ERROR'];
 
-// Função, não constante: SETOR() monta o SQL com o prefixo da empresa, que só existe durante a requisição
-// (calculado no carregamento do arquivo, derrubava a API ao subir com "Empresa não identificada")
+// Função: o SQL do setor usa o prefixo da empresa, que só existe durante a requisição (não no require)
 const ORDENACOES = () => ({ codigo: 'codigo', descricao: 'descricao', setor: Sequelize.literal(filtros.SETOR()) });
 
 const codigoReal = (valor) => Number(helper.verificarDecodificarPk(valor)) || 0;
