@@ -17,7 +17,8 @@ Os scripts são independentes entre si, exceto:
 
 1. `script_motoristas_caixas_permissoes.sql` antes de qualquer script de permissões da faixa 1000+ (ele amplia
    `permissoes_funcoes.ITEM_CODIGO` para 4 caracteres): `script_produtos_auxiliares_permissoes.sql`,
-   `script_status_dre_permissoes.sql`, `script_ppcp_permissoes.sql` e `script_integracao_empresa.sql`.
+   `script_status_dre_permissoes.sql`, `script_ppcp_permissoes.sql`, `script_integracao_empresa.sql` e
+   `script_separacao_ocorrencias_permissoes.sql`.
 2. `script_log_alteracao.sql` antes de usar telas com histórico/auditoria.
 3. `script_separacao_caixa_parametros.sql` antes de `script_faturamento_app_whatsapp.sql` (este acrescenta colunas
    em `empresa_parametros`, criada por aquele).
@@ -71,3 +72,5 @@ Atualize a coluna ao aplicar em um cliente.
 | script_financeiro_cadastros.sql | 04/11/2026 | Financeiro > Cadastros no padrão: índices `cad_nf.DEPART` (centros de custo), `cad_forn.BANCO` e `cheques.BANCO` (bancos) e a função **064.06 Excluir** do plano financeiro em `permissoes_funcoes` (o SAX Web só exclui plano sem nenhuma referência); reexecutável | Índices + catálogo de permissões | Nenhum na estrutura; a 064.06 também entrou no `PERMISSOES.xml` do newsax (6ª linha da chave 064) | engepad e demo em 04/11/2026 (eletran2015: pendente) |
 | script_ambientes_permissoes.sql | 04/11/2026 | Permissão 1015 (Ambientes: .01 Consultar, .02 Novo, .03 Alterar, .04 Excluir, .05 Relatórios) ao lado do 1003 em Cadastros; reexecutável. Rodar depois do `script_produtos_auxiliares_permissoes.sql` | Catálogo | Nenhum (o item também entrou no `PERMISSOES.xml` e no `VENDAS-TREEVIEW.TRV` do desktop) | Ainda não aplicado |
 | script_ambientes_indices.sql | 04/11/2026 | Índices `principal.pro_orca(AMBIENTE)` e `producao.ped_prod(AMBIENTE_ID)`, usados na conferência de uso antes de excluir um ambiente; reexecutável (só cria o que falta) | Índice | Nenhum na lógica; em bases grandes a criação na `pro_orca` leva alguns minutos (rodar fora do horário) | Ainda não aplicado |
+| script_separacao_ocorrencias.sql | 05/11/2026 | Tabelas `xlog.separacao_sessao` (uma linha por pedido aberto para separar: operador, estação, início/fim, resultado, leituras aceitas e ocorrências) e `xlog.separacao_ocorrencia` (uma linha por leitura recusada: tipo, código lido, produto, item do pedido, quantidades, mensagem), gravadas pela aplicação SAX Separação (Windows) e consultadas em Vendas > Relatórios gerenciais > Ocorrências da separação; reexecutável (`CREATE TABLE IF NOT EXISTS`) | Estrutura (tabelas novas) | Nenhum (tabelas só da aplicação nova) | engepad e demo em 05/11/2026 (eletran2015: pendente) |
+| script_separacao_ocorrencias_permissoes.sql | 05/11/2026 | Permissão 1016 (Ocorrências da separação: .01 Consultar, .02 Relatórios) em Relatório Gerencial de Vendas, ao lado do 474; reexecutável. Rodar depois do `script_motoristas_caixas_permissoes.sql` | Catálogo | Nenhum (o item também entrou no `PERMISSOES.xml` e no `VENDAS-TREEVIEW.TRV` do desktop) | engepad e demo em 05/11/2026, com backup `bkp_permissoes_item_20261105o` e `bkp_permissoes_funcoes_20261105o` (eletran2015: pendente) |
