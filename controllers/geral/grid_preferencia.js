@@ -57,9 +57,34 @@ const TELAS = {
 		const f = require('./ambiente_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Tributações > Receitas GNRe
+	receitas_gnre: () => {
+		const f = require('./receita_gnre_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Tributações > Produtos GNRe
+	produtos_gnre: () => {
+		const f = require('./produto_gnre_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Tributações > Campos extras GNRe
+	campos_extras_gnre: () => {
+		const f = require('./campo_extra_gnre_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Tributações > Detalhamentos GNRe
+	detalhamentos_gnre: () => {
+		const f = require('./detalhamento_gnre_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Cadastros > Centros de distribuição
 	centros_distribuicao: () => {
 		const f = require('./centro_distribuicao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Faturamento > Consulta de MDF-e
+	mdfe: () => {
+		const f = require('../vendas/mdfe_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Cadastros > Seguradoras
@@ -117,6 +142,10 @@ const TELAS = {
 	},
 	orcamentos_compra: () => {
 		const f = require('../compra/orcamento_compra_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	cotacoes_compra: () => {
+		const f = require('../compra/cotacao_compra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	contas_receber: () => {

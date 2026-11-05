@@ -257,6 +257,21 @@ const IMOBILIARIA_SISTEMA = {
 	PORTA_EXTERNO_SHOPPING: { tipo: 'texto', max: 10, rotulo: 'Shopping: porta da base externa', ajuda: 'Porta do servidor de banco de dados da base externa do shopping (em branco, 3306).' },
 };
 
+// Cotações de compra (Compras > Cotações; VENDAS/CadCotacao.pas e Cotacao.pas do desktop). Os marcados com
+// tabela: 'empresa_parametros' são só do SAX Web e ficam em principal.empresa_parametros (padrao = valor sem linha gravada)
+const COTACOES_SISTEMA = {
+	INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda} Nas cotações do SAX desktop, o preço cotado de produto indexado é multiplicado pelo índice ao gerar o orçamento. No SAX Web o preço da cotação é sempre em reais (o valor que o fornecedor vai cobrar) e não é multiplicado pelo índice.` },
+	COD_PROD_OUTROS: { tipo: 'lista', opcoes: { 0: 'Código do produto', 1: 'Nº do fabricante', 2: 'Nº original', 3: 'Outro código', 4: 'Referência' }, rotulo: 'Código digitado no campo de produto', ajuda: 'Qual código do produto o SAX desktop aceita ao digitar o produto na cotação (e em outras telas de lançamento). (Só no SAX desktop: no SAX Web a busca de produtos procura ao mesmo tempo por nome, código, referência, nº do fabricante e código de barras.)' },
+};
+const COTACOES_EMPRESA = {
+	DECIMAL_PROD_QTDE_COMPRAS: { ...PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS, ajuda: `${PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS.ajuda} Nas cotações (SAX desktop e SAX Web), é o número de casas das quantidades mostradas e digitadas.` },
+	DECIMAL_PROD_UNIT_COMPRAS: { ...PRECOS_EMPRESA.DECIMAL_PROD_UNIT_COMPRAS, ajuda: `${PRECOS_EMPRESA.DECIMAL_PROD_UNIT_COMPRAS.ajuda} Nas cotações (SAX desktop e SAX Web), é o número de casas dos preços digitados e do mapa comparativo.` },
+	REC_PADRAO: { ...FINANCEIRO_EMPRESA.REC_PADRAO, ajuda: `${FINANCEIRO_EMPRESA.REC_PADRAO.ajuda} Ao gerar orçamentos pela cotação (SAX desktop e SAX Web), as parcelas usam este tipo de pagamento; no SAX Web dá para escolher outro na hora de gerar, e sem ele configurado a escolha é obrigatória.` },
+	cotacao_prazo_resposta_dias: { tipo: 'numero', min: 1, max: 60, padrao: 3, tabela: 'empresa_parametros', rotulo: 'Prazo padrão para os fornecedores responderem (dias)', ajuda: 'Na cotação nova do SAX Web, o prazo para resposta já vem com hoje mais este número de dias, às 17h. O comprador pode mudar em cada cotação. (Só no SAX Web.)' },
+	cotacao_validade_link_dias: { tipo: 'numero', min: 1, max: 60, padrao: 30, tabela: 'empresa_parametros', rotulo: 'Validade máxima do link do fornecedor (dias)', ajuda: 'O link enviado ao fornecedor para responder a cotação vale até o prazo para resposta, sem passar deste número de dias depois de gerado (no máximo 60). Depois disso o comprador gera um link novo. (Só no SAX Web; vale quando o envio do link estiver disponível.)' },
+	cotacao_mensagem_padrao: { tipo: 'texto', max: 1000, padrao: '', tabela: 'empresa_parametros', rotulo: 'Mensagem padrão ao fornecedor', ajuda: 'Texto da mensagem de WhatsApp e e-mail que leva o link da cotação ao fornecedor. Marcadores: {fornecedor}, {empresa}, {cotacao}, {prazo} e {link}. Em branco, vale a mensagem do sistema. (Só no SAX Web; vale quando o envio do link estiver disponível.)' },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -269,6 +284,7 @@ const ASSUNTOS = {
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
 	vendas_compras: { rotulo: 'Orçamentos de venda e de compra', icone: 'fa-file-alt', sistema: VENDAS_COMPRAS_SISTEMA, empresa: VENDAS_COMPRAS_EMPRESA },
 	compras: { rotulo: 'Compras', icone: 'fa-shopping-cart', sistema: COMPRAS_SISTEMA, empresa: COMPRAS_EMPRESA },
+	cotacoes: { rotulo: 'Cotações de compra', icone: 'fa-balance-scale', sistema: COTACOES_SISTEMA, empresa: COTACOES_EMPRESA },
 	financeiro: { rotulo: 'Financeiro: plano financeiro e tipos de recebimento', icone: 'fa-coins', sistema: FINANCEIRO_SISTEMA, empresa: FINANCEIRO_EMPRESA },
 	caixa: { rotulo: 'Financeiro: caixa/balcão', icone: 'fa-cash-register', sistema: CAIXA_SISTEMA },
 	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },

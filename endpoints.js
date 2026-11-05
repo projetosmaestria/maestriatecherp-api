@@ -54,6 +54,10 @@ module.exports = function (app) {
     app.use('/ambiente', require('./routes/geral/ambiente'));
     app.use('/garantia', require('./routes/geral/garantia'));
     app.use('/centro_distribuicao', require('./routes/geral/centro_distribuicao'));
+    app.use('/receita_gnre', require('./routes/geral/receita_gnre'));
+    app.use('/produto_gnre', require('./routes/geral/produto_gnre'));
+    app.use('/detalhamento_gnre', require('./routes/geral/detalhamento_gnre'));
+    app.use('/campo_extra_gnre', require('./routes/geral/campo_extra_gnre'));
     app.use('/modelo_veic', require('./routes/geral/modelo_veic'));
     app.use('/tipo_veiculos', require('./routes/geral/tipo_veiculo'));
     app.use('/device', require('./routes/geral/device'));
@@ -110,6 +114,9 @@ module.exports = function (app) {
     app.use('/preco/reajuste', require('./routes/compra/reajuste_precos'));
     app.use('/fornecedor', require('./routes/compra/fornecedor'));
     app.use('/orcamentos_compra', require('./routes/compra/orcamentos_compra'));
+    app.use('/cotacoes_compra', require('./routes/compra/cotacoes_compra'));
+    // Página do fornecedor na cotação (sem login; só o front, com x-chave-front)
+    app.use('/cotacao_publica', require('./routes/compra/cotacao_publica'));
     app.use('/produto', require('./routes/compra/produto'));
     app.use('/padronizado', require('./routes/compra/padronizado'));
     app.use('/servico', require('./routes/compra/servico'));
@@ -142,6 +149,7 @@ module.exports = function (app) {
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
     app.use('/serie', require('./routes/vendas/serie'));
     app.use('/seguradora', require('./routes/vendas/seguradora'));
+    app.use('/mdfe', require('./routes/vendas/mdfe'));
     app.use('/expedicao', require('./routes/vendas/expedicao'));
     app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
     app.use('/status', require('./routes/vendas/status'));

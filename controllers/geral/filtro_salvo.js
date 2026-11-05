@@ -53,9 +53,29 @@ const TELAS = {
 		const f = require('./ambiente_filtros');
 		return { nome: 'Ambientes', campos: f.campos(), permitido: f.permitido };
 	},
+	receitas_gnre: () => {
+		const f = require('./receita_gnre_filtros');
+		return { nome: 'Receitas GNRe', campos: f.campos(), permitido: f.permitido };
+	},
+	produtos_gnre: () => {
+		const f = require('./produto_gnre_filtros');
+		return { nome: 'Produtos GNRe', campos: f.campos(), permitido: f.permitido };
+	},
+	campos_extras_gnre: () => {
+		const f = require('./campo_extra_gnre_filtros');
+		return { nome: 'Campos extras GNRe', campos: f.campos(), permitido: f.permitido };
+	},
+	detalhamentos_gnre: () => {
+		const f = require('./detalhamento_gnre_filtros');
+		return { nome: 'Detalhamentos GNRe', campos: f.campos(), permitido: f.permitido };
+	},
 	centros_distribuicao: () => {
 		const f = require('./centro_distribuicao_filtros');
 		return { nome: 'Centros de distribuição', campos: f.campos(), permitido: f.permitido };
+	},
+	mdfe: () => {
+		const f = require('../vendas/mdfe_filtros');
+		return { nome: 'Consulta de MDF-e', campos: f.campos(), permitido: f.permitido };
 	},
 	seguradoras: () => {
 		const f = require('../vendas/seguradora_filtros');
@@ -96,6 +116,10 @@ const TELAS = {
 	orcamentos_compra: () => {
 		const f = require('../compra/orcamento_compra_filtros');
 		return { nome: 'Orçamentos de compra', campos: f.campos(), permitido: f.permitido };
+	},
+	cotacoes_compra: () => {
+		const f = require('../compra/cotacao_compra_filtros');
+		return { nome: 'Cotações de compra', campos: f.campos(), permitido: f.permitido };
 	},
 	contas_receber: () => {
 		const f = require('../financeiro/contas_receber_filtros');
