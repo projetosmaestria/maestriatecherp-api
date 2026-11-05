@@ -339,7 +339,18 @@ module.exports.ordemServico = async function (req, res) {
 			FROM ped_prod pp
 			JOIN ${PRI()}.cad_orca o ON o.CODIGO = pp.PEDIDO
 			LEFT JOIN ${PUB()}.cad_clie c ON c.CODIGO = o.CLIENTE
-			WHERE pp.PRODUCAO = :id AND pp.PEDIDO > 0 ORDER BY o.CODIGO`, { id });
+			WHERE pp.PRODUCAO = :id AND pp.PEDIDO > 0
+			UNION
+			-- OP sem linha em ped_prod: o COD_PRODUCAO guarda o número do pedido (cad_orca.CODIGO)
+			SELECT o.CODIGO numero, TRIM(o.SITUACAO) situacao, o.TIPO tipo, o.CLIENTE cliente_codigo,
+				TRIM(c.NOME) cliente_nome, NULLIF(TRIM(c.APELIDO), '') cliente_apelido,
+				IF(o.DATA_PEDIDO > '1900-01-01', DATE_FORMAT(o.DATA_PEDIDO, '%Y-%m-%d'), IF(o.DATA_CADASTRO > '1900-01-01', DATE_FORMAT(o.DATA_CADASTRO, '%Y-%m-%d'), NULL)) data,
+				IF(o.PREVISAO_ENTREGA > '1900-01-01', DATE_FORMAT(o.PREVISAO_ENTREGA, '%Y-%m-%d'), NULL) previsao_entrega
+			FROM producoes pr
+			JOIN ${PRI()}.cad_orca o ON o.CODIGO = CAST(TRIM(pr.COD_PRODUCAO) AS UNSIGNED)
+			LEFT JOIN ${PUB()}.cad_clie c ON c.CODIGO = o.CLIENTE
+			WHERE pr.CODIGO = :id AND TRIM(pr.COD_PRODUCAO) REGEXP '^[0-9]+$' AND CAST(TRIM(pr.COD_PRODUCAO) AS UNSIGNED) > 0
+			ORDER BY numero`, { id });
 
 		const data = [];
 		for (const p of pedidos) {
@@ -351,7 +362,13 @@ module.exports.ordemServico = async function (req, res) {
 				consultar(`
 					SELECT pp.ITEM item, pr.CODIGO id, TRIM(pr.COD_PRODUCAO) cod_producao, pr.PRODUTO produto, pp.QUANTIDADE quantidade
 					FROM ped_prod pp JOIN producoes pr ON pr.CODIGO = pp.PRODUCAO
-					WHERE pp.PEDIDO = :pedido ORDER BY pr.CODIGO`, { pedido: p.numero }),
+					WHERE pp.PEDIDO = :pedido
+					UNION
+					SELECT NULL item, pr.CODIGO id, TRIM(pr.COD_PRODUCAO) cod_producao, pr.PRODUTO produto, pr.QUANTIDADE quantidade
+					FROM producoes pr
+					WHERE TRIM(pr.COD_PRODUCAO) = CAST(:pedido AS CHAR)
+						AND pr.CODIGO NOT IN (SELECT x.PRODUCAO FROM ped_prod x WHERE x.PEDIDO = :pedido)
+					ORDER BY id`, { pedido: p.numero }),
 			]);
 			const itensOs = itens.map((i) => {
 				let vinc = producoes.filter((x) => Number(x.item) === Number(i.item));
