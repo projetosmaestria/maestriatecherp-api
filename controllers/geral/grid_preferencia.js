@@ -57,6 +57,11 @@ const TELAS = {
 		const f = require('./ambiente_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Cadastros > Centros de distribuição
+	centros_distribuicao: () => {
+		const f = require('./centro_distribuicao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Cadastros > Seguradoras
 	seguradoras: () => {
 		const f = require('../vendas/seguradora_filtros');
