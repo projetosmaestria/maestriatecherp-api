@@ -203,6 +203,11 @@ async function listar(q, { permitido, liberadas = null }) {
 	const repl = {};
 	if (liberadas) where.push(liberadas.length ? `b.LIG_ID_FILIAL IN (${liberadas.map(Number).join(',')})` : '1 = 0');
 	if (parseInt(q.filial, 10) > 0) { where.push('b.LIG_ID_FILIAL = :filial'); repl.filial = parseInt(q.filial, 10); }
+	// Só os imóveis marcados na grid (relatórios dos selecionados)
+	if (q.ids) {
+		const ids = [...new Set(String(q.ids).split(',').map(codigoReal).filter((c) => c > 0))];
+		where.push(ids.length ? `b.ID_BOX IN (${ids.join(',')})` : '1 = 0');
+	}
 	if (q.ativo === 'S') where.push("b.ATIVO = 'True'");
 	if (q.ativo === 'N') where.push("b.ATIVO <> 'True'");
 	if (q.locacao === 'S') where.push(`${SQL.locacaoAtiva()} = 'S'`);
@@ -662,6 +667,37 @@ async function historico(id, liberadas = null) {
 	return linhas;
 }
 
+/**
+ * Dados dos relatórios da listagem (modelos do desktop relatorioImoveis.fr3 e relatorioBoxPorProprietario.fr3):
+ * os imóveis dos filtros da tela (ou só os selecionados, em ids), na ordem empresa + identificação, cada um com os
+ * proprietários (nome, documento, quota, taxa do 13º e principal). O agrupamento é feito na tela do relatório.
+ */
+async function relatorio(q, { permitido, liberadas = null }) {
+	const extras = ['coef_condominio', 'coef_publicidade', 'coef_chamada_capital', 'data_cadastro'].join(',');
+	const { data } = await listar({ ...q, colunas: extras, limit: -1, offset: 0, somente_total: undefined,
+		ordem: JSON.stringify([{ campo: 'filial', ordem: 'asc' }]) }, { permitido, liberadas });
+	const codigos = data.map((r) => codigoReal(r.codigo)).filter((c) => c > 0);
+	const socios = codigos.length
+		? await consultar(`SELECT s.LIG_ID_BOX imovel, s.LIG_CODIGO_SOCIO fornecedor, TRIM(f.RAZAO_SOCIAL) nome, TRIM(f.NOME_FANTASIA) fantasia, f.CNPJ cnpj,
+			s.QUOTA_SOCIO quota, s.TAXA_DECIMO_PERC taxa_decimo, IF(s.PRINCIPAL = 'True', 'S', 'N') principal
+			FROM box_socios s LEFT JOIN ${filtros.publico()}.cad_forn f ON f.CODIGO = s.LIG_CODIGO_SOCIO
+			WHERE s.LIG_ID_BOX IN (:codigos) ORDER BY s.PRINCIPAL = 'True' DESC, f.RAZAO_SOCIAL, s.ID_CONTROLE`, { codigos })
+		: [];
+	const porImovel = new Map();
+	socios.forEach((s) => {
+		const lista = porImovel.get(Number(s.imovel)) || [];
+		lista.push({ fornecedor: Number(s.fornecedor) || 0, nome: s.nome || '', fantasia: s.fantasia || '', cnpj: s.cnpj || '',
+			quota: Number(s.quota) || 0, taxa_decimo: Number(s.taxa_decimo) || 0, principal: s.principal });
+		porImovel.set(Number(s.imovel), lista);
+	});
+	const imoveis = data.sort((a, b) => a.filial - b.filial || a.identificacao.localeCompare(b.identificacao, 'pt-BR', { numeric: true }))
+		.map(({ col_coef_condominio: cc, col_coef_publicidade: cp, col_coef_chamada_capital: ch, col_data_cadastro: dc, ...r }) => ({
+			...r, coef_condominio: Number(cc) || 0, coef_publicidade: Number(cp) || 0, coef_chamada_capital: Number(ch) || 0, data_cadastro: dc || null,
+			proprietarios: porImovel.get(codigoReal(r.codigo)) || [],
+		}));
+	return { imoveis, shopping: await modulos.ativo('shopping') };
+}
+
 /** Resumo para a prévia da listagem. permissoes: { locacao, contrato, reajuste } (true = pode ver). */
 async function resumo(id, liberadas, permissoes) {
 	const codigo = codigoReal(id);
@@ -705,5 +741,5 @@ async function opcoes(empresas, filialDoLogin) {
 
 module.exports = {
 	ErroImovel, TIPOS, TIPOS_ANEXO, ler: lerOuFalhar, listar, lerDados, validar, repetidos, incluir, alterar, mudarSituacao, excluir, usos,
-	anexo, reajustes, historico, resumo, opcoes, totaisCoeficientes, descrever,
+	anexo, reajustes, historico, resumo, relatorio, opcoes, totaisCoeficientes, descrever,
 };

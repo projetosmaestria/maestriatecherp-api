@@ -58,6 +58,14 @@ router.get('/coeficientes', verificarjwt, (req, res) => {
     imovel.coeficientes(req, res);
 });
 
+router.get('/relatorio', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Dados dos relatórios de imóveis (Relação de imóveis e Imóveis por proprietário): os imóveis dos mesmos filtros da listagem (ou só os de <code>ids</code>), com os proprietários de cada um. Exige a permissão 445.05.` */
+    /* #swagger.parameters['ids'] = { in: 'query', type: 'string', description: 'Códigos dos imóveis selecionados, separados por vírgula.', example: '10,12' } */
+    imovel.relatorio(req, res);
+});
+
 router.get('/:id/resumo', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Imobiliária'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
