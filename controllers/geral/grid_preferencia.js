@@ -141,6 +141,10 @@ const TELAS = {
 		const f = require('../financeiro/plano_financeiro_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	separacao_ocorrencias: () => {
+		const f = require('../vendas/separacao_ocorrencia_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	centros_custo: () => {
 		const f = require('../financeiro/centro_custo_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
