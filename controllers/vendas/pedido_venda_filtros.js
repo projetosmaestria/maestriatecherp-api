@@ -53,6 +53,7 @@ function campos(tela) {
 		cliente_documento: { rotulo: 'CPF/CNPJ do cliente', grupo: 'Cliente', tipo: 'texto', normalizar: 'digitos', sql: "REPLACE(cl.CPF, '/', '')" },
 		cliente_cidade: { rotulo: 'Cidade do cliente', grupo: 'Cliente', tipo: 'texto', sql: 'cl.CIDADE' },
 		cliente_uf: { rotulo: 'UF do cliente', grupo: 'Cliente', tipo: 'lista', valorTexto: true, sql: 'cl.ESTADO' },
+		cliente_rede_grupo: { rotulo: 'Rede/grupo do cliente', grupo: 'Cliente', tipo: 'lista', sql: 'cl.REDE_GRUPO', semValor: '(COALESCE(cl.REDE_GRUPO, 0) = 0)' },
 		cidade_entrega: { rotulo: 'Cidade de entrega', grupo: 'Cliente', tipo: 'texto', sql: 'c.CIDADE_CLI' },
 		contato: { rotulo: 'Contato', grupo: 'Cliente', tipo: 'texto', sql: 'c.CONTATO' },
 		// Origem do cliente no CRM (cadastro do cliente; o desktop grava 0 para "sem vínculo")
@@ -136,12 +137,13 @@ function colunas(tela) {
 		status: { rotulo: 'Status', grupo: 'Identificação', tipo: 'status', dado: 'status_nome', ordem: 'status' },
 		tipo: pedidos ? { rotulo: 'Origem', grupo: 'Identificação', tipo: 'texto', dado: 'tipo_nome', ordem: false } : null,
 		empresa: { rotulo: 'Empresa', grupo: 'Identificação', tipo: 'texto', dado: 'empresa', ordem: 'empresa' },
-		id_interna: { rotulo: 'Identificação interna', grupo: 'Identificação', tipo: 'texto', dado: 'id_interna', ordem: 'id_interna' },
+		id_interna: { rotulo: 'Id. interna', grupo: 'Identificação', tipo: 'texto', dado: 'id_interna', ordem: 'id_interna' },
 		tipo_pedido: { rotulo: 'Tipo de pedido', grupo: 'Identificação', tipo: 'texto', dado: 'tipo_pedido_nome', ordem: false },
 		tipo_os: comOs ? { rotulo: 'Tipo de OS', grupo: 'Identificação', tipo: 'texto', dado: 'tipo_os_nome', ordem: false } : null,
 		cliente_documento: { rotulo: 'CPF/CNPJ', grupo: 'Cliente', tipo: 'texto', dado: 'cliente_documento', ordem: false },
 		cliente_cidade: { rotulo: 'Cidade/UF', grupo: 'Cliente', tipo: 'texto', sql: "NULLIF(CONCAT_WS('/', NULLIF(TRIM(cl.CIDADE), ''), NULLIF(TRIM(cl.ESTADO), '')), '')" },
 		cliente_telefone: { rotulo: 'Telefone', grupo: 'Cliente', tipo: 'telefone', dado: 'cliente_celular', ordem: false },
+		cliente_rede_grupo: { rotulo: 'Rede/grupo', grupo: 'Cliente', tipo: 'texto', sql: `(SELECT TRIM(rg.NOME) FROM ${P()}_publico.redes_grupos rg WHERE rg.CODIGO = cl.REDE_GRUPO AND cl.REDE_GRUPO > 0)` },
 		contato: { rotulo: 'Contato', grupo: 'Cliente', tipo: 'texto', sql: "NULLIF(TRIM(c.CONTATO), '')" },
 		cliente_midia: { rotulo: 'Mídia (CRM)', grupo: 'Cliente', tipo: 'texto', sql: descricaoCrm('crm_midias', 'cl.MIDIA_CRM_ID') },
 		cliente_campanha: { rotulo: 'Campanha (CRM)', grupo: 'Cliente', tipo: 'texto', sql: descricaoCrm('crm_campanhas', 'cl.CAMPANHA_CRM_ID') },
@@ -196,7 +198,7 @@ async function opcoes(tela) {
 	const coluna = tela === 'pedidos' ? 'EXIBIR_EM_PEDIDOS' : 'EXIBIR_EM_ORCAMENTOS';
 	const crm = (tabela) => consultar(`SELECT id valor, IF(COALESCE(ativo, 1) = 0, CONCAT(TRIM(descricao), ' (inativo)'), TRIM(descricao)) texto
 		FROM ${P()}_principal.${tabela} WHERE TRIM(descricao) <> '' ORDER BY COALESCE(ativo, 1) = 0, descricao`).catch(() => []);
-	const [status, empresas, colaboradores, tiposPedido, tiposOs, formas, grupos, midias, campanhas, eventos] = await Promise.all([
+	const [status, empresas, colaboradores, tiposPedido, tiposOs, formas, grupos, midias, campanhas, eventos, redes] = await Promise.all([
 		consultar(`SELECT CODIGO valor, IF(SITUACAO = 'False', CONCAT(TRIM(DESCRICAO), ' (inativo)'), TRIM(DESCRICAO)) texto
 			FROM ${pub}.cad_status WHERE COALESCE(${coluna}, 'S') <> 'N' ORDER BY DESCRICAO`).catch(() => []),
 		consultar(`SELECT FILIAL valor, CONCAT(FILIAL, ' - ', COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ)) texto FROM ${P()}_principal.empresas ORDER BY FILIAL`).catch(() => []),
@@ -207,6 +209,7 @@ async function opcoes(tela) {
 		consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(DESCRICAO), ' (inativa)'), TRIM(DESCRICAO)) texto FROM ${pub}.cad_fpgt ORDER BY ATIVO = 'N', DESCRICAO`).catch(() => []),
 		consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${pub}.cad_pgru ORDER BY NOME`).catch(() => []),
 		crm('crm_midias'), crm('crm_campanhas'), crm('crm_eventos'),
+		consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(NOME), ' (inativo)'), TRIM(NOME)) texto FROM ${pub}.redes_grupos WHERE TRIM(NOME) <> '' ORDER BY ATIVO = 'N', NOME`).catch(() => []),
 	]);
 	const doMapa = (mapa) => Object.entries(mapa).map(([valor, texto]) => ({ valor, texto }));
 	return {
@@ -217,6 +220,7 @@ async function opcoes(tela) {
 		cliente_uf: UFS.map((uf) => ({ valor: uf, texto: uf })),
 		frete: doMapa(FRETES), sit_separ: doMapa(SEPARACOES),
 		cliente_midia: midias, cliente_campanha: campanhas, cliente_evento: eventos,
+		cliente_rede_grupo: redes,
 	};
 }
 
