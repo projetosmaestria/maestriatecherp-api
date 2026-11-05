@@ -17,6 +17,7 @@ const PERMISSAO = {
 	novo: { codigo: '445.02', funcao: 'Novo (445.02)', acao: 'cadastrar', item: 'Cadastros &gt; 445 - Box/Imóvel' },
 	alterar: { codigo: '445.03', funcao: 'Alterar (445.03)', acao: 'alterar', item: 'Cadastros &gt; 445 - Box/Imóvel' },
 	excluir: { codigo: '445.04', funcao: 'Excluir (445.04)', acao: 'excluir', item: 'Cadastros &gt; 445 - Box/Imóvel' },
+	relatorios: { codigo: '445.05', funcao: 'Relatórios (445.05)', acao: 'emitir relatórios de', item: 'Cadastros &gt; 445 - Box/Imóvel' },
 	reajustes: { codigo: '454.01', funcao: 'Consultar (454.01)', acao: 'consultar os reajustes de aluguel', item: 'Contratos &gt; 449 - Contrato de Locação &gt; 454 - Reajuste de Aluguel' },
 	historico: { codigo: '705.01', funcao: 'Consultar (705.01)', acao: 'consultar o histórico do box', item: 'Cadastros &gt; 705 - Histórico Box', aba: 'Shopping' },
 };
@@ -156,6 +157,16 @@ module.exports.anexo = async function (req, res) {
 		res.send(a.conteudo);
 	} catch (erro) {
 		responderErro(res, erro, 'abrir o anexo');
+	}
+};
+
+/** GET /imovel/relatorio — dados dos relatórios (mesmos filtros da listagem, ids dos selecionados). Exige 445.05. */
+module.exports.relatorio = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.relatorios)) return;
+		res.json(await imoveis.relatorio(req.query, { permitido: await filtrosImovel.permitido(req), liberadas: await filiais.permitidas(req) }));
+	} catch (erro) {
+		responderErro(res, erro, 'montar o relatório de imóveis');
 	}
 };
 

@@ -149,6 +149,7 @@ module.exports = function (app) {
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
     app.use('/serie', require('./routes/vendas/serie'));
     app.use('/seguradora', require('./routes/vendas/seguradora'));
+    app.use('/mdfe', require('./routes/vendas/mdfe'));
     app.use('/expedicao', require('./routes/vendas/expedicao'));
     app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
     app.use('/status', require('./routes/vendas/status'));

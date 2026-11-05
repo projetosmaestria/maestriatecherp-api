@@ -82,6 +82,11 @@ const TELAS = {
 		const f = require('./centro_distribuicao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Faturamento > Consulta de MDF-e
+	mdfe: () => {
+		const f = require('../vendas/mdfe_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Cadastros > Seguradoras
 	seguradoras: () => {
 		const f = require('../vendas/seguradora_filtros');
