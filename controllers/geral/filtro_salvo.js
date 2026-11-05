@@ -53,6 +53,10 @@ const TELAS = {
 		const f = require('./ambiente_filtros');
 		return { nome: 'Ambientes', campos: f.campos(), permitido: f.permitido };
 	},
+	garantias: () => {
+		const f = require('./garantia_filtros');
+		return { nome: 'Garantias', campos: f.campos(), permitido: f.permitido };
+	},
 	grupos_servicos: () => {
 		const f = require('../compra/grupo_servico_filtros');
 		return { nome: 'Grupos de serviços', campos: f.campos(), permitido: f.permitido };

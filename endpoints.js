@@ -52,6 +52,7 @@ module.exports = function (app) {
     app.use('/veiculos', require('./routes/geral/veiculos'));
     app.use('/marca_veic', require('./routes/geral/marca_veic'));
     app.use('/ambiente', require('./routes/geral/ambiente'));
+    app.use('/garantia', require('./routes/geral/garantia'));
     app.use('/modelo_veic', require('./routes/geral/modelo_veic'));
     app.use('/tipo_veiculos', require('./routes/geral/tipo_veiculo'));
     app.use('/device', require('./routes/geral/device'));
