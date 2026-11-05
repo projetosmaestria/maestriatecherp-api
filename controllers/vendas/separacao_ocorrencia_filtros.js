@@ -20,7 +20,7 @@ function campos() {
 	return {
 		// Ocorrência
 		data_hora: { rotulo: 'Data da ocorrência', grupo: 'Ocorrência', tipo: 'data', sql: 'DATE(oc.DATA_HORA)' },
-		tipo: { rotulo: 'Tipo de ocorrência', grupo: 'Ocorrência', tipo: 'lista', sql: 'oc.TIPO' },
+		tipo: { rotulo: 'Tipo de ocorrência', grupo: 'Ocorrência', tipo: 'lista', valorTexto: true, sql: 'oc.TIPO' },
 		codigo_lido: { rotulo: 'Código lido', grupo: 'Ocorrência', tipo: 'texto', sql: 'oc.CODIGO_LIDO' },
 		mensagem: { rotulo: 'Mensagem mostrada ao operador', grupo: 'Ocorrência', tipo: 'texto', sql: 'oc.MENSAGEM' },
 		fora_pedido: {
@@ -47,7 +47,7 @@ function campos() {
 		empresa: { rotulo: 'Empresa', grupo: 'Pedido', tipo: 'lista', sql: 'oc.EMPRESA_ID' },
 
 		// Sessão
-		resultado: { rotulo: 'Resultado da separação', grupo: 'Sessão de separação', tipo: 'lista', sql: "COALESCE(s.RESULTADO, '')" },
+		resultado: { rotulo: 'Resultado da separação', grupo: 'Sessão de separação', tipo: 'lista', valorTexto: true, sql: "COALESCE(s.RESULTADO, '')" },
 		sessao_ocorrencias: { rotulo: 'Ocorrências na mesma separação', grupo: 'Sessão de separação', tipo: 'numero', sql: 'COALESCE(s.OCORRENCIAS, 0)' },
 		versao_app: { rotulo: 'Versão do SAX Separação', grupo: 'Sessão de separação', tipo: 'texto', sql: "COALESCE(s.VERSAO_APP, '')" },
 	};

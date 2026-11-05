@@ -23,6 +23,13 @@ router.get('/analise', verificarjwt, (req, res) => {
     orcamentos.analise(req, res);
 });
 
+router.get('/impressao', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Dados da impressão (PDF para enviar ao fornecedor) de até 10 orçamentos/pedidos (<code>codigos=1,2,3</code>, na ordem informada): empresa do orçamento (com logo e as casas decimais de compras de Empresa &gt; Parâmetros), fornecedor com contato, comprador, solicitante, setor, itens com o código do produto no fornecedor, referência e marca, serviços, parcelas, frete, transportadora, entrega, observações e totais. Exige 027.06 (Visualizar) para orçamentos e 028.04 (Visualizar) para pedidos, como no desktop. 404 se algum código não existir ou for de empresa não liberada.` */
+    require("../../controllers/compra/orcamento_compra_impressao").impressao(req, res);
+});
+
 router.get('/padroes', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
