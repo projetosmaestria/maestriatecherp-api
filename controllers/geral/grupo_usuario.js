@@ -9,12 +9,12 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
-// Parâmetros > Colaboradores > Configurar Permissões > 407 - Grupos de Usuários
+// Cadastros > Colaboradores > Configurar Permissões > 407 - Grupos de Usuários
 const PERMISSAO_NOVO = '407.02';
 const PERMISSAO_ALTERAR = '407.03';
 const PERMISSAO_EXCLUIR = '407.04';
 const PERMISSAO_PERMISSOES = '407.06';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 407 - Grupos de Usuários';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 407 - Grupos de Usuários';
 
 const PUBLICO = bancoEmpresa.banco('publico');
 const ORDENACOES = { codigo: 'codigo', descricao: 'descricao', ativo: 'ativo', data_cadastro: 'data_cadastro' };

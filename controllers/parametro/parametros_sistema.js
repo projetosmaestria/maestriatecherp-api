@@ -22,7 +22,7 @@ const { ASSUNTOS, todos } = require('../../utils/parametros_catalogo');
  */
 
 const consultar = (sql, replacements) => principal.query(sql, { replacements, type: QueryTypes.SELECT });
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor';
 const PERMISSOES = {
 	sistema: { codigo: '076.01', acao: 'alterar os parâmetros do sistema', item: '076 - Parâmetros do sistema &gt; Marcar Acessar (076.01)' },
 	empresa: { codigo: '315.03', acao: 'alterar os parâmetros das empresas', item: '315 - Cadastro/parâmetros de empresas &gt; Marcar Alterar (315.03)' },

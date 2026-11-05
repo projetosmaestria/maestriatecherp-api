@@ -17,7 +17,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const TAMANHO_MAX = 10 * 1024 * 1024;
 const MAX_ARQUIVOS = 20;
 const PERMISSAO_NOTA_ENTRADA = '032.01';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 032 - Entradas';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 032 - Entradas';
 const P = () => bancoEmpresa.prefixo();
 const LOG = { tabela: 'cad_nf', entidade: 'Faturamento', rotulos: { foto: 'Foto' } };
 

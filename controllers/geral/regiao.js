@@ -10,11 +10,11 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosRegiao = require('./regiao_filtros');
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 347 - Regiões
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 347 - Regiões
 const PERMISSAO_NOVO = '347.02';
 const PERMISSAO_ALTERAR = '347.03';
 const PERMISSAO_EXCLUIR = '347.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 347 - Regiões';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 347 - Regiões';
 
 const ORDENACOES = { codigo: 'codigo', nome: 'nome', qtd_subregioes: Sequelize.literal('qtd_subregioes') };
 // Sub-regiões da região (sem chave estrangeira: o desktop grava 0 para "sem região")

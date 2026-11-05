@@ -2,7 +2,7 @@ const { QueryTypes } = require('sequelize');
 const xlog = require('../../databases/sq_xlog');
 const helper = require('../../utils/helper.util');
 
-// Parâmetros > Colaboradores > Configurar Permissões > 065 - Monitoramento de usuários (LOG)
+// Cadastros > Colaboradores > Configurar Permissões > 065 - Monitoramento de usuários (LOG)
 const PERMISSAO_ACESSAR = '065.01';
 const LIMITE_EXPORTACAO = 50000;
 const ORDENACOES = { data_hora: 'DATA_HORA', apelido: 'APELIDO', tabela: 'TABELA', acao: 'ACAO', registro_id: 'REGISTRO_ID + 0' };
@@ -19,7 +19,7 @@ function comAlteracoes(linha) {
 async function semPermissao(req, res) {
 	if (await helper.verificarPermissao(PERMISSAO_ACESSAR, req.userId)) return false;
 	res.status(403).json({
-		message: 'Você não tem permissão para consultar o log de usuários.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; 065 - Monitoramento de usuários (LOG) &gt; Marcar Acessar</small>'
+		message: 'Você não tem permissão para consultar o log de usuários.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; 065 - Monitoramento de usuários (LOG) &gt; Marcar Acessar</small>'
 	});
 	return true;
 }

@@ -115,7 +115,7 @@ module.exports.list = async function(params) {
 			where.push({ departamento_id: params.departamento_id });
 		}
 
-		// Filtros da tela Parâmetros > Colaboradores (S/N)
+		// Filtros da tela Cadastros > Colaboradores (S/N)
 		for (const campo of ['bloqueado', 'acesso', 'supervisor', 'comissionado']) {
 			const valor = String(params[campo] || '').toUpperCase();
 			if (valor === 'S') where.push({ [campo]: 'S' });

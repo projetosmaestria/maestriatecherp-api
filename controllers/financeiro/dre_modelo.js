@@ -9,12 +9,12 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
-// Permissões de Parâmetros > Colaboradores > Configurar Permissões > Financeiro > Movimentação > 1005 - Modelos de DRE
+// Permissões de Cadastros > Colaboradores > Configurar Permissões > Financeiro > Movimentação > 1005 - Modelos de DRE
 // (a consulta não é barrada: a lista de modelos também é usada pelo relatório DRE Gerencial)
 const PERMISSAO_NOVO = '1005.02';
 const PERMISSAO_ALTERAR = '1005.03';
 const PERMISSAO_EXCLUIR = '1005.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação &gt; 1005 - Modelos de DRE';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação &gt; 1005 - Modelos de DRE';
 
 function semPermissao(res, acao, funcao) {
     return res.status(403).json({

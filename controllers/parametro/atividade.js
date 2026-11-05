@@ -16,11 +16,11 @@ const filtrosAtividade = require('./atividade_filtros');
  * (formato { total, data: [{ codigo, cnae, nome, ativo }] }, parâmetros texto, ativo e ordem).
  */
 
-// Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > 005 - Atividades / Profissões
+// Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > 005 - Atividades / Profissões
 const PERMISSAO_NOVO = '005.02';
 const PERMISSAO_ALTERAR = '005.03';
 const PERMISSAO_EXCLUIR = '005.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 005 - Atividades / Profissões';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 005 - Atividades / Profissões';
 
 const PRINCIPAL = bancoEmpresa.banco('principal');
 // Profissão sem CNAE: o desktop grava 0000-0/00

@@ -1,6 +1,7 @@
 const { QueryTypes, Op } = require("sequelize");
 const db_principal = require("../../databases/sq_principal");
 const db_financeiro = require("../../databases/sq_financeiro");
+const contasAcesso = require("../../services/financeiro/contas_acesso");
 
 module.exports.index = async function (req, res) {
   try {
@@ -29,16 +30,18 @@ module.exports.index = async function (req, res) {
       });
     }
 
-    // Buscar contas para o filtro
+    // Buscar contas para o filtro: só as liberadas ao usuário em Colaboradores > Contas do colaborador
+    // (supervisor e acesso restrito: todas), regra única de services/financeiro/contas_acesso.js
     const contasQuery = `
       SELECT DISTINCT CODIGO 
       FROM ct_mvto 
-      WHERE CODIGO IS NOT NULL
+      WHERE CODIGO IS NOT NULL ${await contasAcesso.condicao(req, "CODIGO")}
     `;
     const contasResult = await db_financeiro.query(contasQuery, {
       type: QueryTypes.SELECT,
     });
     const contas = contasResult.map((item) => item.CODIGO);
+    if (!contas.length) contas.push(-1); // nenhuma conta liberada: nenhum movimento
 
     //Condicional para o filtro TOTAL_RESULT
     let planosQuery = `

@@ -19,7 +19,7 @@ const servicoPrecos = require('../../services/precos');
  * A consulta GET /produto (usada por vendas, compras e financeiro) continua em controllers/compra/produto.js.
  */
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 009 - Cadastro
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 009 - Cadastro
 const PERMISSAO = {
 	novo: '009.02',
 	alterar: '009.03',
@@ -28,7 +28,7 @@ const PERMISSAO = {
 	custos: '009.11',
 	precos: '009.22',
 };
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro';
 const PRODUCAO = bancoEmpresa.banco('producao');
 const SEM_DATA = '1899-12-30';
 // Tipo do produto (TIPO): só os confirmados têm descrição; os demais aparecem como "Tipo N" (igual à tela)

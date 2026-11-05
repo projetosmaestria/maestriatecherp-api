@@ -38,7 +38,7 @@ const texto = (v) => (Buffer.isBuffer(v) ? v.toString('latin1') : String(v ?? ''
 const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 const agora = () => new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas';
 const PERMISSOES = {
 	novo: { codigo: '102.02', acao: 'duplicar títulos a receber', funcao: '102 - Geral &gt; Marcar Novo (102.02)' },
 	cobranca: { codigo: '102.06', acao: 'consultar e incluir históricos de cobrança', funcao: '102 - Geral &gt; Marcar Histórico de cobrança (102.06)' },
@@ -47,7 +47,7 @@ const PERMISSOES = {
 	reciboAberto: { codigo: '102.15', acao: 'emitir recibo de títulos ainda não baixados', funcao: '102 - Geral &gt; Marcar Emitir Recibo (não-baixados) (102.15)' },
 	reciboBaixado: { codigo: '142.02', acao: 'emitir recibo de títulos baixados', funcao: '142 - Baixados &gt; Marcar Emitir Recibo (142.02)' },
 	rateios: { codigo: '102.33', acao: 'ver o rateio de títulos', funcao: '102 - Geral &gt; Marcar Ratear (102.33)' },
-	baixa: { codigo: '120.08', acao: 'ver os detalhes da baixa', caminho: 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação &gt; Movimento de contas', funcao: '120 - Conciliação / Lançamentos &gt; Marcar Detalhes (120.08)' },
+	baixa: { codigo: '120.08', acao: 'ver os detalhes da baixa', caminho: 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação &gt; Movimento de contas', funcao: '120 - Conciliação / Lançamentos &gt; Marcar Detalhes (120.08)' },
 };
 const aviso = (p) => `Você não tem permissão para ${p.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${p.caminho || CAMINHO} &gt; ${p.funcao}</small>`;
 const pode = async (req, p) => req.supervisor === 'S' || req.restrito || helper.verificarPermissao(p.codigo, req.userId);

@@ -23,6 +23,8 @@ const doCliente = (coluna) => `(SELECT ${coluna} FROM ${P()}_publico.cad_clie c 
 const nomeEm = (tabela, banco, chave, coluna, nome = 'NOME') => `(SELECT TRIM(x.${nome}) FROM ${banco}.${tabela} x WHERE x.${chave} = ${coluna} AND ${coluna} > 0 LIMIT 1)`;
 const nomeColaborador = (coluna) => `(SELECT COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) FROM ${P()}_publico.cad_vend v WHERE v.CODIGO = ${coluna} AND ${coluna} > 0)`;
 const sn = (cond) => `IF(${cond}, 'S', 'N')`;
+// Forma de pagamento (cadastro 004) da nota que gerou o título; título lançado à mão não tem
+const FORMA_NOTA = () => `(SELECT n.FORMA_PAGAMENTO FROM ${P()}_principal.cad_nf n WHERE n.CODIGO = ct_receb.CHAVE_MVTO AND ct_receb.CHAVE_MVTO > 0)`;
 
 /** Campos do filtro avançado (inclusive os que não aparecem na grid). */
 function campos() {
@@ -60,6 +62,7 @@ function campos() {
 		plano_financeiro: { rotulo: 'Plano financeiro', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.CENTRO_CUSTO', semValor: '(ct_receb.CENTRO_CUSTO = 0)' },
 		centro_custo: { rotulo: 'Centro de custo', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.DEPART', semValor: '(ct_receb.DEPART = 0)' },
 		tipo_recebimento: { rotulo: 'Tipo de recebimento', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.TIPO_RECEBIMENTO', semValor: '(ct_receb.TIPO_RECEBIMENTO = 0)' },
+		get forma_pagamento() { return { rotulo: 'Forma de pagamento (do faturamento)', grupo: 'Classificação', tipo: 'lista', sql: FORMA_NOTA(), semValor: `(IFNULL(${FORMA_NOTA()}, 0) = 0)` }; },
 		projeto: { rotulo: 'Projeto', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.ID_PROJETO', semValor: '(IFNULL(ct_receb.ID_PROJETO, 0) = 0)' },
 
 		// Valores
@@ -110,6 +113,7 @@ function colunas() {
 		get plano_financeiro() { return { rotulo: 'Plano financeiro', grupo: 'Classificação', tipo: 'texto', sql: `(SELECT TRIM(SUBSTRING_INDEX(x.NOME, '\\r', 1)) FROM ${P()}_principal.plano_financeiro x WHERE x.CODIGO = ct_receb.CENTRO_CUSTO AND ct_receb.CENTRO_CUSTO > 0)` }; },
 		get centro_custo() { return { rotulo: 'Centro de custo', grupo: 'Classificação', tipo: 'texto', sql: nomeEm('centro_custo', `${P()}_principal`, 'CODIGO', 'ct_receb.DEPART') }; },
 		get tipo_recebimento() { return { rotulo: 'Tipo de recebimento', grupo: 'Classificação', tipo: 'texto', sql: nomeEm('tip_rece', FIN(), 'CODIGO', 'ct_receb.TIPO_RECEBIMENTO') }; },
+		get forma_pagamento() { return { rotulo: 'Forma de pagamento', grupo: 'Classificação', tipo: 'texto', sql: `(SELECT TRIM(f.DESCRICAO) FROM ${P()}_publico.cad_fpgt f WHERE f.CODIGO = ${FORMA_NOTA()})` }; },
 		get projeto() { return { rotulo: 'Projeto', grupo: 'Classificação', tipo: 'texto', sql: nomeEm('projeto', `${P()}_publico`, 'ID_PROJETO', 'ct_receb.ID_PROJETO', 'DESCRICAO') }; },
 		valor_pago: { rotulo: 'Valor recebido', grupo: 'Valores', tipo: 'moeda', sql: 'NULLIF(ct_receb.VALOR_PAGO, 0)' },
 		desconto: { rotulo: 'Desconto', grupo: 'Valores', tipo: 'moeda', sql: 'NULLIF(ct_receb.DESCONTO, 0)' },
@@ -151,7 +155,7 @@ async function catalogo(req, res) {
 	try {
 		const pub = `${P()}_publico`;
 		const prin = `${P()}_principal`;
-		const [empresas, planos, centros, tipos, projetos, colaboradores, series, redes] = await Promise.all([
+		const [empresas, planos, centros, tipos, projetos, colaboradores, series, redes, formas] = await Promise.all([
 			consultar(`SELECT FILIAL valor, CONCAT(FILIAL, ' - ', COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ)) texto FROM ${prin}.empresas ORDER BY FILIAL`).catch(() => []),
 			consultar(`SELECT CODIGO valor, TRIM(SUBSTRING_INDEX(NOME, '\\r', 1)) texto FROM ${prin}.plano_financeiro WHERE TRIM(NOME) <> '' ORDER BY NOME`).catch(() => []),
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(NOME), ' (inativo)'), TRIM(NOME)) texto FROM ${prin}.centro_custo WHERE TRIM(NOME) <> '' ORDER BY ATIVO = 'N', NOME`).catch(() => []),
@@ -161,10 +165,11 @@ async function catalogo(req, res) {
 				FROM ${pub}.cad_vend WHERE COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)) <> '' ORDER BY ATIVO = 'N', 2`).catch(() => []),
 			consultar(`SELECT CODIGO valor, CONCAT(TRIM(NOME), ' (empresa ', FILIAL, ')') texto FROM ${prin}.series WHERE TRIM(NOME) <> '' ORDER BY FILIAL, NOME`).catch(() => []),
 			consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${pub}.redes_grupos WHERE TRIM(NOME) <> '' ORDER BY NOME`).catch(() => []),
+			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(DESCRICAO), ' (inativa)'), TRIM(DESCRICAO)) texto FROM ${pub}.cad_fpgt WHERE TRIM(DESCRICAO) <> '' ORDER BY ATIVO = 'N', DESCRICAO`).catch(() => []),
 		]);
 		const opcoes = {
 			filial: empresas, plano_financeiro: planos, centro_custo: centros, tipo_recebimento: tipos, projeto: projetos,
-			vendedor: colaboradores, serie: series, rede: redes, cliente_uf: UFS.map((uf) => ({ valor: uf, texto: uf })),
+			vendedor: colaboradores, serie: series, rede: redes, forma_pagamento: formas, cliente_uf: UFS.map((uf) => ({ valor: uf, texto: uf })),
 		};
 		const lista = catalogoPublico(campos(), await permitido(req))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))

@@ -72,10 +72,8 @@ module.exports = function (app) {
     app.use('/contas_pagar', require('./routes/financeiro/contas_pagar.js'));
     app.use('/cheque_pagar', require('./routes/financeiro/cheque_pagar.js'));
     app.use('/talao_cheque', require('./routes/financeiro/talao_cheque.js'));
-    app.use('/conciliacoes/', require('./routes/financeiro/conciliacoes.js'));
+    app.use('/conciliacao_bancaria', require('./routes/financeiro/conciliacao_bancaria.js'));
     app.use('/lancamento_conta_corrente', require('./routes/financeiro/lancamento_conta_corrente.js'));
-    app.put('/conciliacoes/conciliar', require('./routes/financeiro/conciliacoes.js'));
-    app.put('/conciliacoes/desconciliar/', require('./routes/financeiro/conciliacoes.js'));
     app.use('/cheque_receber', require('./routes/financeiro/cheque_receber.js'));
     app.use('/cartao_receber', require('./routes/financeiro/cartao_receber.js'));
     app.use('/cartoes', require('./routes/financeiro/cartoes.js'));
@@ -165,6 +163,8 @@ module.exports = function (app) {
     app.use('/ordens_producao', require('./routes/ppcp/ordens_producao.js'));
     app.use('/motivo_perda', require('./routes/ppcp/motivo_perda.js'));
     // PPCP > Cadastros auxiliares (controllers/ppcp/cadastros)
+    // Impressora da célula do usuário (antes de /celula_trabalho/:id)
+    app.use('/celula_trabalho/impressora', require('./routes/ppcp/celula_impressora.js'));
     app.use('/celula_trabalho', require('./routes/ppcp/cadastro_auxiliar.js')('celulas'));
     app.use('/maquina', require('./routes/ppcp/cadastro_auxiliar.js')('maquinas'));
     app.use('/recurso', require('./routes/ppcp/cadastro_auxiliar.js')('recursos'));

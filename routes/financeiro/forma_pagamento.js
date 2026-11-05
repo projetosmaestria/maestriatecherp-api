@@ -20,6 +20,14 @@ router.get('/', verificarjwt, (req, res) => {
 	forma_pagamento.index(req, res);
 });
 
+/* GET catálogo do filtro avançado */
+router.get('/filtros', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Catálogo do filtro avançado da listagem de formas de pagamento: <code>campos</code> (rótulo, grupo, tipo, operadores e opções das listas) e <code>atalhos</code> (filtros prontos). A listagem aceita <code>avancado</code> (JSON; 422 se inválido), <code>somente_total=1</code> e <code>colunas=a,b,c</code> (catálogo em grid_preferencia/formas_pagamento).` */
+	forma_pagamento.filtros(req, res);
+});
+
 /* GET forma de pagamento */
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */

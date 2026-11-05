@@ -65,7 +65,7 @@ const PAGAR_SISTEMA = {
 	ATIVAR_TETO_GASTOS: { ...SN, rotulo: 'Ativar teto de gastos', ajuda: 'Com "Sim", o lançamento que passa do teto de gastos definido para o plano financeiro, centro de custo e projeto na competência exige a permissão "Lançar acima do teto" (115.22). No SAX Web esta conferência ainda não é feita; vale no SAX desktop.' },
 };
 const PAGAR_EMPRESA = {
-	PAG_ACEITE: { ...SN, rotulo: 'Só baixar pagamentos com aceite', ajuda: `O título só pode ser baixado depois de marcado como aceito.${SO_BAIXA_DESKTOP}` },
+	PAG_ACEITE: { ...SN, rotulo: 'Só baixar pagamentos com aceite', ajuda: 'O título só pode ser baixado depois de marcado como aceito. Vale na baixa do SAX desktop e na do SAX Web (baixa de pagamentos e conciliação bancária).' },
 };
 
 const AUX_SISTEMA = {
@@ -211,25 +211,42 @@ const PRECOS_EMPRESA = {
 	TIPO_DESC_TRIBUT: { tipo: 'lista', opcoes: { I: 'Desconto antes dos impostos (sobre o valor líquido)', E: 'Desconto depois dos impostos (sobre o valor cheio)' }, rotulo: 'Desconto e o IPI no custo da compra', ajuda: 'Como o desconto do item entra no cálculo do IPI no custo da compra (nota de entrada e Desbloqueio de produtos): sobre o valor já com desconto ou sobre o valor cheio.' },
 };
 
-const SO_BAIXA_RECEBER_DESKTOP = ' (Só no SAX desktop: a baixa do SAX Web é sempre total, em dinheiro ou Pix, e ainda não usa este parâmetro.)';
+const SO_BAIXA_RECEBER_DESKTOP = ' (Só no SAX desktop: a baixa do SAX Web ainda não usa este parâmetro.)';
+const NA_BAIXA_WEB = ' Vale na baixa de recebimentos do SAX desktop e do SAX Web (Financeiro > Recebimentos > Baixar).';
 const RECEBER_SISTEMA = {
 	TIPO_PGTO_COMIS: { tipo: 'lista', opcoes: { F: 'Por faturamento (todas as parcelas)', P: 'Por parcela do faturamento' }, rotulo: 'Comissão paga por', ajuda: 'Se a comissão do vendedor é liberada por parcela recebida ou só quando a nota inteira é recebida. Vale na baixa e no estorno de recebimentos do SAX desktop e do SAX Web.' },
-	LIBER_COMIS: { tipo: 'lista', opcoes: { AF: 'Automática, ao faturar', AP: 'Automática, ao receber', AC: 'Automática, ao compensar (cheque compensado)', ACC: 'Automática, pela conciliação do cartão', M: 'Manual' }, rotulo: 'Liberação da comissão', ajuda: 'Quando a comissão fica liberada para pagamento. "Ao receber" e "ao compensar" liberam na baixa do título e bloqueiam de novo no estorno (no SAX Web a baixa é em dinheiro ou Pix, que já vale como compensada); "pela conciliação do cartão" libera na conciliação de cartões; "ao faturar" e "manual" não mudam nada na baixa.' },
+	LIBER_COMIS: { tipo: 'lista', opcoes: { AF: 'Automática, ao faturar', AP: 'Automática, ao receber', AC: 'Automática, ao compensar (cheque compensado)', ACC: 'Automática, pela conciliação do cartão', M: 'Manual' }, rotulo: 'Liberação da comissão', ajuda: 'Quando a comissão fica liberada para pagamento. "Ao receber" libera na baixa do título e bloqueia de novo no estorno; "ao compensar" faz o mesmo, mas na baixa por parcela com cheque espera o cheque ser compensado (conciliação do depósito); "pela conciliação do cartão" libera na conciliação de cartões (no SAX Web, a baixa com cheque ou cartão de título com comissão, nesse caso, ainda é feita no SAX desktop, que divide a comissão por cheque e parcela); "ao faturar" e "manual" não mudam nada na baixa.' },
 	AVISAR_ULT_REC: { ...SN, rotulo: 'Avisar o último recebimento em aberto do cliente', ajuda: `Na baixa, avisa quando o título é o último em aberto do cliente.${SO_BAIXA_RECEBER_DESKTOP}` },
 	DESTACAR_TITULO_VENCIMENTO: { ...SN, rotulo: 'Destacar títulos vencidos na consulta', ajuda: 'Pinta de vermelho os títulos vencidos e de amarelo os que vencem hoje na consulta de recebimentos do SAX desktop. No SAX Web a situação (vencido, vence hoje, a vencer) aparece sempre na coluna de vencimento.' },
-	DESC_MAX_RECEB: { tipo: 'numero', min: 0, max: 100, rotulo: 'Desconto máximo na baixa (%)', ajuda: `Maior desconto, em % do valor do título, que pode ser dado na baixa sem a permissão "Descontos acima do máx. (Baixa)" (102.17). Zero bloqueia o desconto na baixa.${SO_BAIXA_RECEBER_DESKTOP}` },
+	DESC_MAX_RECEB: { tipo: 'numero', min: 0, max: 100, rotulo: 'Desconto máximo na baixa (%)', ajuda: `Maior desconto, em % do valor do título, que pode ser dado na baixa sem a permissão "Descontos acima do máx. (Baixa)" (102.17). Zero bloqueia o desconto para quem não tem essa permissão. Para dar qualquer desconto é preciso também "Conceder Desconto na Baixa de Recebimento" (102.25).${NA_BAIXA_WEB}` },
 	DESCONTO_TOTAL_BAIXA: { ...SN, rotulo: 'Permitir desconto total na baixa', ajuda: `Mostra na baixa de vários títulos um campo de desconto sobre o total, rateado entre eles.${SO_BAIXA_RECEBER_DESKTOP}` },
-	ATUAL_DATA_RECEB: { ...SN, rotulo: 'Vencimento do saldo da baixa parcial = data da baixa', ajuda: `Na baixa parcial, o título com o saldo fica com o vencimento na data da baixa ("Sim") ou mantém o vencimento original ("Não").${SO_BAIXA_RECEBER_DESKTOP}` },
-	CAMPO_CREDITO_BAIXA_RECEBER: { tipo: 'lista', opcoes: { C: 'Crédito do cliente', T: 'Troco' }, rotulo: 'Valor recebido a mais vira', ajuda: `Com o caixa aberto, quando o valor informado na baixa passa do valor a receber, a diferença vira crédito do cliente ou troco.${SO_BAIXA_RECEBER_DESKTOP}` },
-	CREDITO_OUTRO_CLIENTE_FORNECEDO: { ...SN, rotulo: 'Usar crédito de outro cliente/fornecedor na baixa', ajuda: `Permite baixar o título usando o crédito de outro cliente ou fornecedor.${SO_BAIXA_RECEBER_DESKTOP}` },
+	ATUAL_DATA_RECEB: { ...SN, rotulo: 'Vencimento do saldo da baixa parcial = data da baixa', ajuda: `Na baixa parcial, o título com o saldo fica com o vencimento na data da baixa ("Sim") ou mantém o vencimento original ("Não").${NA_BAIXA_WEB}` },
+	CAMPO_CREDITO_BAIXA_RECEBER: { tipo: 'lista', opcoes: { C: 'Crédito do cliente', T: 'Troco' }, rotulo: 'Valor recebido a mais vira', ajuda: `Quando o valor informado na baixa passa do valor a receber, a diferença já vem como crédito do cliente ou como troco (o usuário pode trocar). Gerar crédito exige a permissão "Permitir Gerar Crédito para o Cliente na baixa" (102.37); sem ela, a diferença só sai como troco.${NA_BAIXA_WEB}` },
+	CREDITO_OUTRO_CLIENTE_FORNECEDO: { ...SN, rotulo: 'Usar crédito de outro cliente/fornecedor na baixa', ajuda: `Permite baixar o título usando o crédito de outro cliente (no SAX Web, só de outro cliente; o crédito de fornecedor continua no desktop). Com "Não", só o crédito do próprio cliente do título.${NA_BAIXA_WEB}` },
+	CONCILIACAO_BAIXA: { ...SN, rotulo: 'Baixa já conciliada', ajuda: `Já vem marcada na baixa a opção "Conciliar": sem caixa aberto, o lançamento na conta nasce conciliado na data da baixa (sem passar pela conciliação bancária).${NA_BAIXA_WEB}` },
+	EMPRESA_CHEQUE_DESCONTADO: { ...SN, rotulo: 'Informar a empresa de depósito do cheque', ajuda: `Na entrada dos cheques recebidos na baixa, mostra a empresa em que o cheque será depositado.${NA_BAIXA_WEB}` },
+	ARMAZENAR_CHEQUES_TEMPORARIO: { ...SN, rotulo: 'Guardar os cheques digitados antes de baixar', ajuda: `Guarda os cheques digitados na baixa para recuperá-los se a baixa for interrompida.${SO_BAIXA_RECEBER_DESKTOP}` },
+	FOCAR_RECEB: { tipo: 'lista', opcoes: { C: 'Cheques', D: 'Dinheiro', V: 'Valor' }, rotulo: 'Campo que recebe o foco na baixa', ajuda: `Em qual campo a tela de baixa do desktop começa.${SO_BAIXA_RECEBER_DESKTOP}` },
 	UTILIZA_MULTIPLAS_MOEDAS: { ...SN, rotulo: 'Usar várias moedas nos títulos', ajuda: 'Mostra no cadastro do título a moeda, o índice e o valor convertido. (Só no SAX desktop: o SAX Web lança os títulos em reais.)' },
 };
 const RECEBER_EMPRESA = {
+	BLOQ_CRED_CLI: { ...SN, rotulo: 'Usar só o crédito liberado do cliente', ajuda: `Na baixa de títulos desta empresa, o crédito do cliente só pode ser usado até o valor liberado no cadastro dele (Crédito liberado), e não todo o saldo. Usar crédito exige a permissão 102.37.${NA_BAIXA_WEB}` },
+	DOC_OBRIGATORIO: { ...SN, rotulo: 'DOC obrigatório no cartão', ajuda: `Na baixa com cartão, o número do comprovante (DOC) passa a ser obrigatório para os cartões das contas desta empresa. Com a integração XKEY Conciliação ativa e o cartão marcado para integrar, o DOC é sempre obrigatório.${NA_BAIXA_WEB}` },
 	CODIGO_RECIBO_RECEBIMENTO: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Modelo do recibo de recebimento (código do relatório)', ajuda: 'Relatório personalizado usado no recibo do recebimento do SAX desktop nesta empresa. Zero usa o recibo padrão. O SAX Web emite o recibo em PDF no modelo próprio, com os dados da empresa e do cliente.' },
 	RECIBO_BAIXA: { ...SN, rotulo: 'Emitir recibo ao baixar', ajuda: `Ao concluir a baixa, já abre o recibo do recebimento.${SO_BAIXA_RECEBER_DESKTOP} No SAX Web o recibo sai pelo menu "Mais ações" do título.` },
 	ENVIAR_RECIBO_EMAIL: { ...SN, rotulo: 'Enviar o recibo por e-mail ao baixar', ajuda: `Envia o recibo da baixa para o e-mail do cliente.${SO_BAIXA_RECEBER_DESKTOP}` },
 	FATURAR_AO_RECEBER_PARCELA: { ...SN, rotulo: 'Faturar ao receber a parcela', ajuda: 'Libera no menu do título a ação "Gerar faturamento", que fatura o pedido quando a parcela é recebida. (Só no SAX desktop.)' },
 	TIPO_EQUIFAX: { tipo: 'lista', opcoes: { 0: 'Automático', 1: 'Dado positivo', 2: 'Débito pendente' }, rotulo: 'Tipo Equifax dos títulos novos', ajuda: 'Como os títulos novos desta empresa são informados ao Equifax. (Só no SAX desktop.)' },
+};
+
+// Conciliação bancária (Financeiro > Conciliação bancária; MOVCONTAS.pas e a conciliação do extrato do desktop)
+const CONCILIACAO_SISTEMA = {
+	LIBER_COMIS: { ...RECEBER_SISTEMA.LIBER_COMIS, ajuda: `${RECEBER_SISTEMA.LIBER_COMIS.ajuda} Na conciliação bancária (SAX desktop e SAX Web), "ao compensar" e "pela conciliação do cartão" liberam a comissão quando o depósito dos cheques é conciliado e bloqueiam de novo quando é desconciliado.` },
+	TIPO_PGTO_COMIS: { ...RECEBER_SISTEMA.TIPO_PGTO_COMIS, ajuda: `${RECEBER_SISTEMA.TIPO_PGTO_COMIS.ajuda} Na conciliação do depósito de cheques, "por faturamento" só libera quando todas as parcelas da nota estão pagas e todos os cheques conciliados.` },
+	LIBERAR_COMIS_REPASSE: { ...SN, rotulo: 'Cheque repassado conta como compensado para a comissão', ajuda: 'Com a liberação da comissão "ao compensar", trata o cheque repassado a terceiros como compensado ao conciliar o depósito dos outros cheques do mesmo recebimento. Vale no SAX desktop e na conciliação bancária do SAX Web.' },
+};
+const CONCILIACAO_EMPRESA = {
+	PAG_ACEITE: { ...PAGAR_EMPRESA.PAG_ACEITE, ajuda: 'O título a pagar só pode ser baixado depois de marcado como aceito. Vale na baixa do SAX desktop e na do SAX Web (baixa de pagamentos e conciliação bancária pelo extrato).' },
 };
 
 const ASSUNTOS = {
@@ -246,6 +263,7 @@ const ASSUNTOS = {
 	compras: { rotulo: 'Compras', icone: 'fa-shopping-cart', sistema: COMPRAS_SISTEMA, empresa: COMPRAS_EMPRESA },
 	financeiro: { rotulo: 'Financeiro: plano financeiro e tipos de recebimento', icone: 'fa-coins', sistema: FINANCEIRO_SISTEMA, empresa: FINANCEIRO_EMPRESA },
 	caixa: { rotulo: 'Financeiro: caixa/balcão', icone: 'fa-cash-register', sistema: CAIXA_SISTEMA },
+	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },
 	auxiliares: { rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs', sistema: AUX_SISTEMA },
 	ppcp: { rotulo: 'PPCP (produção)', icone: 'fa-industry', sistema: PPCP_SISTEMA },
 	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },

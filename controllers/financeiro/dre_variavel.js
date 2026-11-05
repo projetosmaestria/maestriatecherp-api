@@ -5,14 +5,14 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
-// Permissões de Parâmetros > Colaboradores > Configurar Permissões > Financeiro > Movimentação
+// Permissões de Cadastros > Colaboradores > Configurar Permissões > Financeiro > Movimentação
 //   1006 - Variáveis de DRE (gravação; a consulta não é barrada: o editor de modelos lista as variáveis)
 //   149 - Análise financeira > 149.01 Acessar (DRE): cálculo do CMV usado pelo relatório DRE Gerencial
 const PERMISSAO_NOVO = '1006.02';
 const PERMISSAO_ALTERAR = '1006.03';
 const PERMISSAO_EXCLUIR = '1006.04';
 const PERMISSAO_DRE = '149.01';
-const CAMINHO_ACESSO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação';
+const CAMINHO_ACESSO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação';
 
 function semPermissao(res, acao, item, funcao) {
     return res.status(403).json({

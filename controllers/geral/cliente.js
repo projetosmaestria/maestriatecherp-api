@@ -16,12 +16,12 @@ const filtrosCliente = require('./cliente_filtros');
 const cadastro = require('./cliente_cadastro');
 const parametrosCliente = require('../../utils/parametros_cliente');
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 001 - Cadastro
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 001 - Cadastro
 const P = {
 	novo: '001.02', alterar: '001.03', excluir: '001.04', contatos: '001.06', vendedor: '001.14', documento: '001.15',
 	outrosVendedores: '001.18', detalhesOutros: '001.22', redeGrupo: '001.35', limiteCredito: '001.21',
 };
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 001 - Cadastro';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 001 - Cadastro';
 
 const DOC_CORINGA = ['999.999.999-99', '99999999999', '00000000000', '00000000000000'];
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO', 'EX'];
@@ -328,7 +328,7 @@ module.exports.read = async function (req, res) {
 const PERMISSAO_FINANCEIRO = { codigo: '102.01', caminho: 'Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral &gt; Marcar Consultar (102.01)' }
 // Última compra de clientes de outros vendedores (477.02), como no desktop
 const PERMISSAO_ULTIMA_COMPRA = { codigo: '477.02', caminho: 'Gestão Vendas &gt; 477 - Clientes &gt; Marcar Visualizar Data da Última Compra, Outros Vendedores (477.02)' }
-const avisoPermissao = (acao, p) => `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${p.caminho}</small>`
+const avisoPermissao = (acao, p) => `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${p.caminho}</small>`
 
 /**
  * GET /cliente/:id/resumo — dados do painel de prévia da listagem de clientes: identificação, contatos, comercial,

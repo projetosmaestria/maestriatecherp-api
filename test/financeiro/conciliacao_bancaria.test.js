@@ -1,0 +1,162 @@
+/*
+ * Conciliação bancária (services/financeiro/conciliacao/): leitura do OFX, sugestão automática, classificação do Open
+ * Finance e as regras do lote de confirmação (tudo ou nada), sem banco (banco falso de test/financeiro/banco_falso.js).
+ * O tudo ou nada com o MySQL de verdade é conferido pelo roteiro demo/testar_conciliacao.js na API demo.
+ * Rodar: npx jest test/financeiro/conciliacao_bancaria.test.js
+ */
+jest.mock('../../services/financeiro/baixa/banco', () => {
+	const real = jest.requireActual('../../services/financeiro/baixa/banco');
+	const falso = require('./banco_falso').criar();
+	return {
+		...real, FIN: () => 'fin', PRI: () => 'pri', PUB: () => 'pub',
+		consultar: falso.consultar, executar: falso.executar, inserir: falso.inserir,
+		emTransacao: (t, rotina) => rotina(t || 'T'), comTravaCodBaixa: (trabalho) => trabalho(), proximoCodigoBaixa: async () => 777,
+		__falso: falso,
+	};
+});
+
+const ofx = require('../../services/financeiro/conciliacao/ofx');
+const { sugerir } = require('../../services/financeiro/conciliacao/sugestao');
+const of = require('../../services/financeiro/open_finance_service');
+const conciliacao = require('../../services/financeiro/conciliacao');
+const b = require('../../services/financeiro/baixa/banco');
+
+const falso = b.__falso;
+beforeEach(() => falso.limpar());
+
+const trn = (tipo, data, valor, fitid, memo) => `<STMTTRN><TRNTYPE>${tipo}<DTPOSTED>${data}120000[-3:BRT]<TRNAMT>${valor}${fitid ? `<FITID>${fitid}` : ''}<MEMO>${memo}</STMTTRN>`;
+const arquivo = (trns, extra = '') => `OFXHEADER:100\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKACCTFROM><BANKID>001<BRANCHID>3456-7<ACCTID>45678-9</BANKACCTFROM><BANKTRANLIST><DTSTART>20261001<DTEND>20261031${trns.join('')}</BANKTRANLIST>${extra}</STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`;
+
+describe('leitura do OFX', () => {
+	test('dois Pix iguais no mesmo dia são duas transações; FITID repetido ganha #2; sem FITID tem chave estável', () => {
+		const lido = ofx.ler(arquivo([
+			trn('CREDIT', '20261022', '150.00', 'A1', 'PIX RECEBIDO 123.456.789-09'),
+			trn('CREDIT', '20261022', '150.00', 'A2', 'PIX RECEBIDO 123.456.789-09'),
+			trn('DEBIT', '20261022', '12.50', 'A3', 'TARIFA PIX'),
+			trn('DEBIT', '20261022', '12.50', 'A3', 'TARIFA PIX'),
+			trn('CREDIT', '20261023', '10.00', '', 'RENDIMENTO'),
+			trn('CREDIT', '20261023', '10.00', '', 'RENDIMENTO'),
+		], '<LEDGERBAL><BALAMT>1234.56<DTASOF>20261031</LEDGERBAL>'));
+		expect(lido.transacoes).toHaveLength(6);
+		expect(lido.transacoes.map((t) => t.chave)).toEqual(['A1', 'A2', 'A3', 'A3#2', 'SEMID|2026-10-23|10.00|C|RENDIMENTO|1', 'SEMID|2026-10-23|10.00|C|RENDIMENTO|2']);
+		expect(lido.transacoes[0]).toMatchObject({ tipo: 'C', valor: 150, cnpjCpf: '12345678909' });
+		expect(lido.transacoes[2]).toMatchObject({ tipo: 'D', valor: 12.5 });
+		expect(lido).toMatchObject({ banco: '001', conta: '45678-9', inicio: '2026-10-01', fim: '2026-10-31', saldo: { valor: 1234.56, data: '2026-10-31' } });
+		// Reimportar o mesmo arquivo gera as mesmas chaves (a unicidade por conta + chave não duplica)
+		expect(ofx.ler(arquivo([trn('CREDIT', '20261023', '10.00', '', 'RENDIMENTO')])).transacoes[0].chave).toBe('SEMID|2026-10-23|10.00|C|RENDIMENTO|1');
+	});
+
+	test('valor negativo é saída mesmo com TRNTYPE CREDIT; DEBIT positivo é saída; arquivo sem transação é recusado', () => {
+		const lido = ofx.ler(arquivo([trn('CREDIT', '20261022', '-30,00', 'X', 'ESTORNO'), trn('DEBIT', '20261022', '30.00', 'Y', 'PGTO')]));
+		expect(lido.transacoes.map((t) => t.tipo)).toEqual(['D', 'D']);
+		expect(() => ofx.ler('texto qualquer')).toThrow(/não é um extrato OFX/);
+		expect(() => ofx.ler(arquivo([]))).toThrow(/Nenhuma transação/);
+	});
+
+	test('número da conta e banco como o desktop', () => {
+		expect(ofx.digitosConta('00045678-9')).toBe('456789');
+		expect(ofx.codigoBanco('0001')).toBe('001');
+		expect(ofx.codigoBanco('748')).toBe('748');
+	});
+});
+
+describe('sugestão automática', () => {
+	const conta = { codigo: 4, banco: '001-9' };
+	const linhas = [
+		{ codigo: 1, tipo: 'C', data: '2026-10-22', valor: 1101.06, descricao: 'PIX RECEBIDO 4136-2', cnpj_cpf: '' },
+		{ codigo: 2, tipo: 'C', data: '2026-10-23', valor: 3100, descricao: 'LIQ COBRANCA 4107-1' },
+		{ codigo: 3, tipo: 'D', data: '2026-10-22', valor: 12.5, descricao: 'TARIFA PIX' },
+		{ codigo: 4, tipo: 'C', data: '2026-10-26', valor: 18.37, descricao: 'RENDIMENTO APLIC' },
+		{ codigo: 5, tipo: 'D', data: '2026-10-24', valor: 45, descricao: 'DEB AUTOMATICO' },
+		{ codigo: 6, tipo: 'C', data: '2026-10-25', valor: 200, descricao: 'PIX MARIA 123.456.789-09', cnpj_cpf: '12345678909' },
+		{ codigo: 7, tipo: 'C', data: '2026-10-25', valor: 200, descricao: 'PIX MARIA 123.456.789-09', cnpj_cpf: '12345678909' },
+	];
+	const lancamentos = [{ id: 900, tipo: 'D', data: '2026-10-23', valor: 45 }, { id: 901, tipo: 'C', data: '2026-10-22', valor: 1101.06 }];
+	const titulos = [
+		{ tipo: 'R', codigo: 10, documento: '4136-2', valor: 1101.06, vencimento: '2026-10-21', pessoa: 'Cliente A' },
+		{ tipo: 'R', codigo: 11, documento: '4107-1', valor: 3052.97, vencimento: '2026-10-20', pessoa: 'Cliente B' },
+		{ tipo: 'R', codigo: 12, documento: '5000-1', valor: 200, vencimento: '2026-11-25', pessoa: 'Maria', pessoa_doc: '123.456.789-09' },
+		{ tipo: 'R', codigo: 13, documento: '5000-2', valor: 200, vencimento: '2026-12-25', pessoa: 'Maria', pessoa_doc: '12345678909' },
+	];
+	const regras = [{ codigo: 1, descricao: 'TARIFA', banco: '000' }, { codigo: 2, descricao: 'RENDIMENTO', banco: '237' }];
+
+	test('ordem: lançamento existente, depois título, depois regra; diferença até 10% vira "revisar"', () => {
+		const r = sugerir({ linhas, lancamentos, titulos, regras, conta });
+		expect(r.get(1)).toMatchObject({ tipo: 'L', id: 901, nivel: 'S' });
+		expect(r.get(2)).toMatchObject({ tipo: 'T', id: 11, nivel: 'V', diferenca: 47.03 });
+		expect(r.get(3)).toMatchObject({ tipo: 'R', id: 1, nivel: 'S' });
+		expect(r.get(4)).toBeNull(); // regra de outro banco não vale
+		expect(r.get(5)).toMatchObject({ tipo: 'L', id: 900, nivel: 'S' });
+	});
+
+	test('dois Pix iguais recebem títulos diferentes (CPF do Pix), nunca o mesmo duas vezes', () => {
+		const r = sugerir({ linhas, lancamentos, titulos, regras, conta });
+		expect([r.get(6).id, r.get(7).id].sort()).toEqual([12, 13]);
+		expect(r.get(6)).toMatchObject({ tipo: 'T', nivel: 'S' });
+	});
+
+	test('pares desfeitos pelo usuário e reservas manuais não são sugeridos', () => {
+		const r = sugerir({ linhas: [linhas[1]], titulos, conta, desvinculados: new Set(['2|R|11']) });
+		expect(r.get(2)).toBeNull();
+		const r2 = sugerir({ linhas: [linhas[0]], lancamentos, titulos, conta, reservados: { lancamentos: new Set([901]), titulos: new Set(['R|10']) } });
+		expect(r2.get(1)).toBeNull();
+	});
+});
+
+describe('Open Finance', () => {
+	test('crédito/débito: lista do provedor, depois tipo exato ("CREDIT" e "PIX" não viram saída)', () => {
+		expect(of.ladoDaTransacao({ type: 'CREDIT', amount: 10 })).toBe('C');
+		expect(of.ladoDaTransacao({ transactionType: 'PIX', amount: 10 })).toBe('C');
+		expect(of.ladoDaTransacao({ transactionType: 'PIX', amount: -10 })).toBe('D');
+		expect(of.ladoDaTransacao({ creditDebitType: 'DEBITO', amount: 10 })).toBe('D');
+		expect(of.ladoDaTransacao({ type: 'CREDIT', amount: 10 }, 'debit')).toBe('D');
+		const lista = of.extrairTransacoes({ data: { credit: [{ transactionId: 'c1', date: '2026-10-22', amount: 5, description: 'PIX RECEBIDO', type: 'PIX' }], debit: [{ transactionId: 'd1', date: '2026-10-22', amount: 7, description: 'CREDIT CARD BILL' }] } });
+		const n = lista.map((x) => of.normalizarTransacao(x.raw, x.lado));
+		expect(n.map((x) => [x.chave, x.tipo, x.valor])).toEqual([['OF:c1', 'C', 5], ['OF:d1', 'D', 7]]);
+	});
+
+	test('sem configuração, cabeçalhos recusam (503) — credenciais não ficam no código', () => {
+		const antes = { ...process.env };
+		process.env.MULTI_EMPRESA = 'N'; process.env.DB_PREFIX = 'teste';
+		delete process.env.OPEN_FINANCE_URL; delete process.env.OPEN_FINANCE_CNPJSH; delete process.env.OPEN_FINANCE_TOKENSH; delete process.env.OPEN_FINANCE_SIMULADO;
+		expect(() => of.cabecalhos('123')).toThrow(/não está configurado/);
+		process.env = antes;
+	});
+});
+
+describe('confirmação em lote (tudo ou nada)', () => {
+	const ctx = (extra = {}) => ({
+		usuario: 1, contas: [{ codigo: 4, nome: 'Banco do Brasil', filial: 1 }], filiais: null,
+		filialLiberada: async () => true, exigir: jest.fn(async () => {}), ...extra,
+	});
+	const linha = (x) => ({ codigo: 1, conta: 4, tipo: 'C', data: '2099-10-22', valor: 100, descricao: 'PIX', conciliado: 'N', ignorada: 'N', mv: null, pagar_id: 0, ...x });
+	const naLinha = (lista) => falso.quando(/FROM pub\.cad_extratobanco_linhas l LEFT JOIN pub\.cad_extratobanco_tabela tb[\s\S]*FOR UPDATE/, (r) => lista.filter((l) => l.codigo === Number(r.codigo)));
+
+	test('linha já conciliada, ignorada ou sem sugestão recusa o lote inteiro antes de gravar', async () => {
+		naLinha([linha({ codigo: 1, conciliado: 'S' }), linha({ codigo: 2, sug_tipo: 'R', sug_id: 1 })]);
+		await expect(conciliacao.confirmar(ctx(), { conta: 4, itens: [{ linha: 2 }, { linha: 1 }] })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/já está conciliada/) });
+		expect(falso.estado.gravacoes).toHaveLength(0);
+		naLinha([linha({ codigo: 2, ignorada: 'S' })]);
+		await expect(conciliacao.confirmar(ctx(), { conta: 4, itens: [{ linha: 2 }] })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/ignorada/) });
+		naLinha([linha({ codigo: 3 })]);
+		await expect(conciliacao.confirmar(ctx(), { conta: 4, itens: [{ linha: 3 }] })).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/não tem sugestão/) });
+	});
+
+	test('pagamento menor que o título sem escolha: 409 pedindo desconto ou parcial (nada é quitado)', async () => {
+		naLinha([linha({ codigo: 1, valor: 90, sug_tipo: 'T', sug_id: 10, sug_pr: 'R' })]);
+		falso.quando(/FROM fin\.ct_receb WHERE CODIGO = :codigo/, [{ codigo: 10, filial: 1, documento: 'D1', pessoa: 5, valor: 100, valor_pago: 0, data_pagamento: '0000-00-00', desconto: 0, juros: 0, multa: 0, acrescimo: 0, agrup_destino: 0, agrup_origem: 0 }]);
+		await expect(conciliacao.confirmar(ctx(), { conta: 4, itens: [{ linha: 1 }] })).rejects.toMatchObject({ status: 409, detalhes: expect.objectContaining({ precisa_escolha: true }) });
+		expect(falso.gravados(/UPDATE fin\.ct_receb SET DATA_PGTO/)).toHaveLength(0);
+	});
+
+	test('sem a permissão de baixa, o lote é recusado (403 vindo da conferência)', async () => {
+		naLinha([linha({ codigo: 1, sug_tipo: 'T', sug_id: 10, sug_pr: 'R' })]);
+		const negar = jest.fn(async (c) => { if (c === '102.08') throw new b.ErroBaixa(403, 'sem 102.08'); });
+		await expect(conciliacao.confirmar(ctx({ exigir: negar }), { conta: 4, itens: [{ linha: 1 }] })).rejects.toMatchObject({ status: 403 });
+		expect(negar).toHaveBeenCalledWith('102.08');
+	});
+
+	test('conta não liberada ao usuário: 403', async () => {
+		await expect(conciliacao.confirmar(ctx(), { conta: 99, itens: [{ linha: 1 }] })).rejects.toMatchObject({ status: 403 });
+	});
+});

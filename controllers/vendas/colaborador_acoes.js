@@ -23,13 +23,16 @@ const executar = (sql, replacements, transaction) => publico.query(sql, { replac
 const codigoDe = (req) => Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 const LOG = { tabela: 'cad_vend', entidade: 'Colaborador' };
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ';
 const PERMISSOES = {
 	tabelas: ['396.01', 'liberar tabelas de preço ao colaborador', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Tabelas de preço &gt; 396 - Tabela Preços do Funcionario`, 'Acessar (396.01)'],
 	fornecedores: ['002.20', 'gerar a lista de fornecedores do colaborador', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; 002 - Fornecedores`, 'Gerar lista de fornecedores bloqueados para o colaborador (002.20)'],
 	copiar: ['002.02', 'cadastrar fornecedores', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; 002 - Fornecedores`, 'Novo (002.02)'],
 	conta_corrente: ['464.01', 'consultar a conta corrente do vendedor', `${CAMINHO}Aba Venda e Faturamento &gt; 464 - Conta Corrente do Vendedor`, 'Acessar (464.01)'],
 	aprovacao: ['003.08', 'definir os vendedores com pedido aguardando aprovação', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 003 - Funcionários / Indicações`, 'Vendedores com pedido aguardando aprovação (003.08)'],
+	historicos: ['202.01', 'consultar os históricos do colaborador', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 202 - Histórico`, 'Consulta Histórico (202.01)'],
+	historico_incluir: ['202.02', 'incluir históricos no colaborador', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 202 - Histórico`, 'Inclui Histórico (202.02)'],
+	historico_excluir: ['202.03', 'excluir históricos do colaborador', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 202 - Histórico`, 'Exclui Histórico (202.03)'],
 };
 async function exigir(req, res, chave) {
 	const [codigo, acao, caminho, funcao] = PERMISSOES[chave];
@@ -401,4 +404,59 @@ module.exports.contaCorrente = async function (req, res) {
 			${base} ORDER BY l.DATA_LANCAMENTO DESC, l.ID DESC LIMIT ${limit} OFFSET ${offset}`, { codigo });
 		res.json({ saldo: Number(c.saldo) || 0, limite: Number(c.limite) || 0, total: Number(total.qtd) || 0, data: data.map((l) => ({ ...l, valor: Number(l.valor) })) });
 	} catch (erro) { falha(res, erro, 'carregar a conta corrente'); }
+};
+
+// ---------- Históricos (observações sobre o colaborador; HistoricoVend.pas do desktop, tabela cad_vend_auditoria) ----------
+
+const MAX_HISTORICO = 4000;
+
+/** GET /colaborador/:id/historicos — observações do colaborador, da mais recente para a mais antiga (202.01). */
+module.exports.historicos = async function (req, res) {
+	if (!await exigir(req, res, 'historicos')) return;
+	try {
+		const codigo = codigoDe(req);
+		if (!await colaborador(codigo)) return res.status(404).json({ message: 'Colaborador não encontrado.' });
+		const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+		const offset = Math.max(Number(req.query.offset) || 0, 0);
+		const [total] = await consultar('SELECT COUNT(*) qtd FROM cad_vend_auditoria WHERE LIG_ID_USUARIO_HIST = :codigo', { codigo });
+		const data = await consultar(`SELECT a.ID_AUDITORIA id, DATE_FORMAT(a.DATA_REGISTRO, '%Y-%m-%d') data, TIME_FORMAT(a.HORA_REGISTRO, '%H:%i') hora,
+			a.LIG_ID_USUARIO usuario_id, TRIM(COALESCE(NULLIF(TRIM(u.APELIDO), ''), u.NOME)) usuario, a.MENSAGEM mensagem
+			FROM cad_vend_auditoria a LEFT JOIN cad_vend u ON u.CODIGO = a.LIG_ID_USUARIO
+			WHERE a.LIG_ID_USUARIO_HIST = :codigo
+			ORDER BY a.DATA_REGISTRO DESC, a.HORA_REGISTRO DESC, a.ID_AUDITORIA DESC LIMIT ${limit} OFFSET ${offset}`, { codigo });
+		res.json({ total: Number(total.qtd) || 0, data });
+	} catch (erro) { falha(res, erro, 'carregar os históricos'); }
+};
+
+/** POST /colaborador/:id/historicos { mensagem } — inclui uma observação com data, hora e quem registrou (202.02). */
+module.exports.incluirHistorico = async function (req, res) {
+	if (!await exigir(req, res, 'historico_incluir')) return;
+	try {
+		const codigo = codigoDe(req);
+		const c = await colaborador(codigo);
+		if (!c) return res.status(404).json({ message: 'Colaborador não encontrado.' });
+		const mensagem = String((req.body || {}).mensagem || '').trim();
+		if (!mensagem) return res.status(422).json({ message: 'Escreva o histórico.', erros: ['Escreva o histórico.'] });
+		if (mensagem.length > MAX_HISTORICO) return res.status(422).json({ message: `O histórico pode ter até ${MAX_HISTORICO} caracteres.`, erros: [`O histórico pode ter até ${MAX_HISTORICO} caracteres.`] });
+		const [r] = await executar(`INSERT INTO cad_vend_auditoria (LIG_ID_USUARIO, LIG_ID_USUARIO_HIST, MENSAGEM, DATA_REGISTRO, HORA_REGISTRO)
+			VALUES (:usuario, :codigo, :mensagem, CURRENT_DATE, CURRENT_TIME)`, { usuario: Number(req.userId) || 0, codigo, mensagem });
+		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { historico: '' }, depois: { historico: mensagem }, rotulos: { historico: 'Histórico incluído' }, descricao: nomeLog(c) });
+		res.json({ message: 'Histórico incluído.', id: r });
+	} catch (erro) { falha(res, erro, 'incluir o histórico'); }
+};
+
+/** DELETE /colaborador/:id/historicos/:historico — exclui a observação (202.03), como o "Excluir histórico" do desktop. */
+module.exports.excluirHistorico = async function (req, res) {
+	if (!await exigir(req, res, 'historico_excluir')) return;
+	try {
+		const codigo = codigoDe(req);
+		const id = Number(req.params.historico) || 0;
+		const c = await colaborador(codigo);
+		if (!c) return res.status(404).json({ message: 'Colaborador não encontrado.' });
+		const [h] = await consultar('SELECT MENSAGEM mensagem FROM cad_vend_auditoria WHERE ID_AUDITORIA = :id AND LIG_ID_USUARIO_HIST = :codigo', { id, codigo });
+		if (!h) return res.status(404).json({ message: 'Histórico não encontrado neste colaborador.' });
+		await executar('DELETE FROM cad_vend_auditoria WHERE ID_AUDITORIA = :id AND LIG_ID_USUARIO_HIST = :codigo', { id, codigo });
+		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { historico: h.mensagem }, depois: { historico: '' }, rotulos: { historico: 'Histórico excluído' }, descricao: nomeLog(c) });
+		res.json({ message: 'Histórico excluído.' });
+	} catch (erro) { falha(res, erro, 'excluir o histórico'); }
 };

@@ -1,0 +1,54 @@
+{
+  "demo-itau-0001": {
+    "consentimento_ate": "2026-11-13",
+    "data": {
+      "credit": [
+        {
+          "transactionId": "itau-c-001",
+          "date": "2026-10-19",
+          "amount": 780,
+          "description": "PIX RECEBIDO BRUNO",
+          "type": "PIX",
+          "documentNumber": {
+            "value": "64143842408"
+          }
+        },
+        {
+          "transactionId": "itau-c-002",
+          "date": "2026-10-25",
+          "amount": 1200,
+          "description": "TED RECEBIDA CLIENTE",
+          "type": "CREDIT"
+        }
+      ],
+      "debit": [
+        {
+          "transactionId": "itau-d-001",
+          "date": "2026-10-20",
+          "amount": 640,
+          "description": "PIX ENVIADO FORNECEDOR",
+          "type": "PIX",
+          "participantReceiver": {
+            "documentNumber": {
+              "value": "10773792000190"
+            }
+          }
+        },
+        {
+          "transactionId": "itau-d-002",
+          "date": "2026-10-24",
+          "amount": 8.9,
+          "description": "TARIFA PIX",
+          "type": "DEBIT"
+        },
+        {
+          "transactionId": "itau-d-003",
+          "date": "2026-10-31",
+          "amount": 89.9,
+          "description": "TARIFA PACOTE SERVICOS",
+          "type": "DEBIT"
+        }
+      ]
+    }
+  }
+}

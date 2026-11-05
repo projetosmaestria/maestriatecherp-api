@@ -31,10 +31,10 @@ const consultar = (sql, replacements) => database.query(sql, { replacements, typ
 const P = () => bancoEmpresa.prefixo();
 
 const PERMISSAO = { consultar: '315.01', novo: '315.02', alterar: '315.03', excluir: '315.04', relatorios: '315.05' };
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 315 - Cadastro/parâmetros de empresas';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 315 - Cadastro/parâmetros de empresas';
 const avisoPermissao = (acao, funcao) => `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${funcao}</small>`;
 const semPermissao = (res, acao, funcao) => res.status(403).json({ message: avisoPermissao(acao, funcao) });
-const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Parâmetros > Colaboradores > Liberação de filial).';
+const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).';
 
 // Auditoria: rótulos iguais aos da tela; senhas aparecem só como "alterada"
 const LOG = { tabela: 'empresas', entidade: 'Empresa', rotulos: EmpresaService.ROTULOS };
@@ -330,7 +330,7 @@ module.exports.delete = async function (req, res) {
 const PERM_RECEBER = '102.01';
 const PERM_PAGAR = { codigo: '115.01', caminho: 'Aba Financeiro &gt; Pagamentos &gt; Lançamentos/baixas &gt; 115 - Geral &gt; Marcar Consultar (115.01)' };
 const PERM_FATURAMENTO = { codigo: '033.01', caminho: 'Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos &gt; Marcar Consultar (033.01)' };
-const avisoOutra = (acao, caminho) => `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${caminho}</small>`;
+const avisoOutra = (acao, caminho) => `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${caminho}</small>`;
 
 /** Integrações ativadas da empresa (ligadas no desktop ou ativadas na Loja de integrações): só o nome, nunca dados de acesso. */
 async function integracoesAtivas(codigo) {

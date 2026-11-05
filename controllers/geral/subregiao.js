@@ -10,11 +10,11 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosSubregiao = require('./subregiao_filtros');
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 348 - Subregiões
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 348 - Subregiões
 const PERMISSAO_NOVO = '348.02';
 const PERMISSAO_ALTERAR = '348.03';
 const PERMISSAO_EXCLUIR = '348.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 348 - Subregiões';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 348 - Subregiões';
 
 // Código IBGE da UF (2 primeiros dígitos do município) -> sigla
 const UFS = { 11: 'RO', 12: 'AC', 13: 'AM', 14: 'RR', 15: 'PA', 16: 'AP', 17: 'TO', 21: 'MA', 22: 'PI', 23: 'CE', 24: 'RN', 25: 'PB', 26: 'PE', 27: 'AL', 28: 'SE', 29: 'BA', 31: 'MG', 32: 'ES', 33: 'RJ', 35: 'SP', 41: 'PR', 42: 'SC', 43: 'RS', 50: 'MS', 51: 'MT', 52: 'GO', 53: 'DF', 99: 'EX' };

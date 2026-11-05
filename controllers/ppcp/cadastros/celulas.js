@@ -11,6 +11,9 @@ const { PRODUCAO, PUBLICO, comNome, simNao, opcoesDe, caseDe, calendarios, conta
 const TIPOS = { I: 'Interna', E: 'Externa (terceirizada)' };
 const TIPOS_TEMPO = { CONTINUO: 'Contínuo', UTIL: 'Horas úteis' };
 const DISPOSITIVOS = { IP: 'Rede (IP)', SERIAL: 'Serial' };
+const IMPRESSORAS = { LOCAL: 'Local', IP: 'Rede (IP)' };
+// As colunas de impressora só existem depois do script do SAX; antes dele o cadastro segue sem esse grupo
+const temImpressora = () => tem('celulas_trab', 'IMPRESSORA_TIPO') && tem('celulas_trab', 'IMPRESSORA_ENDERECO');
 
 const QTD_MAQUINAS = () => qtd(`${PRODUCAO}.maquinas m`, 'm.CELULA_TRAB = c.CODIGO');
 const QTD_ETAPAS = () => qtd(`${PRODUCAO}.itemoperacao i`, "i.CEL_TER = 'C' AND i.COD_CELULA_TER = c.CODIGO");
@@ -22,7 +25,8 @@ module.exports = {
 	item: '431',
 	tabela: 'celulas_trab',
 	alias: 'c',
-	colunasOpcionais: [['celulas_trab', 'ATIVO']],
+	// IMPRESSORA_*: script CELULA_TRABALHO_IMPRESSORA do SAX (PCP/script_atualizacao_bd); sem ele a célula funciona sem o grupo Impressora
+	colunasOpcionais: [['celulas_trab', 'ATIVO'], ['celulas_trab', 'IMPRESSORA_TIPO'], ['celulas_trab', 'IMPRESSORA_ENDERECO']],
 	nome: { singular: 'célula de trabalho', plural: 'células de trabalho', artigo: 'a' },
 	semUso: 'desmarque-a e exclua as demais, ou inative o cadastro (a célula inativa continua nas etapas e ordens que já a usam, mas não é oferecida em novos vínculos)',
 
@@ -30,7 +34,8 @@ module.exports = {
 		c.CALENDARIO calendario, TRIM(h.Descricao) nome_calendario, TIME_FORMAT(c.TEMPO_CELULA, '%H:%i') tempo_celula,
 		c.TIPO_TEMPO tipo_tempo, ${caseDe('c.TIPO_TEMPO', TIPOS_TEMPO)} tipo_tempo_texto, IF(c.INFORMAR_PERDA = 'N', 'N', 'S') informar_perda,
 		c.DISPOSITIVO dispositivo, c.DISPOSITIVO_TIPO dispositivo_tipo, c.DISPOSITIVO_ENDERECO dispositivo_endereco,
-		c.DISPOSITIVO_PORTA dispositivo_porta, ${QTD_MAQUINAS()} qtd_maquinas, ${QTD_ETAPAS()} qtd_etapas, ${ativoSql('c', 'celulas_trab')} ativo`,
+		c.DISPOSITIVO_PORTA dispositivo_porta, ${temImpressora() ? "IF(c.IMPRESSORA_TIPO = 'IP', 'IP', 'LOCAL') impressora_tipo, c.IMPRESSORA_ENDERECO impressora_endereco," : "'LOCAL' impressora_tipo, NULL impressora_endereco,"}
+		${QTD_MAQUINAS()} qtd_maquinas, ${QTD_ETAPAS()} qtd_etapas, ${ativoSql('c', 'celulas_trab')} ativo`,
 	joins: () => `LEFT JOIN ${PRODUCAO}.horario h ON h.CODIGO = c.CALENDARIO`,
 	busca: { textos: ['c.NOME'], codigos: ['c.CODIGO'] },
 	filtros: {
@@ -57,6 +62,10 @@ module.exports = {
 		dispositivo: { rotulo: 'Dispositivo conectado', grupo: 'Dispositivo', tipo: 'sn', sql: "IF(c.DISPOSITIVO = 'S', 'S', 'N')" },
 		dispositivo_tipo: { rotulo: 'Tipo de conexão', grupo: 'Dispositivo', tipo: 'lista', valorTexto: true, sql: 'c.DISPOSITIVO_TIPO' },
 		dispositivo_endereco: { rotulo: 'Endereço do dispositivo', grupo: 'Dispositivo', tipo: 'texto', sql: 'c.DISPOSITIVO_ENDERECO' },
+		...(temImpressora() ? {
+			impressora_tipo: { rotulo: 'Tipo da impressora', grupo: 'Impressora', tipo: 'lista', valorTexto: true, sql: "IF(c.IMPRESSORA_TIPO = 'IP', 'IP', 'LOCAL')" },
+			impressora_endereco: { rotulo: 'Endereço da impressora', grupo: 'Impressora', tipo: 'texto', sql: 'c.IMPRESSORA_ENDERECO' },
+		} : {}),
 		get qtd_maquinas() { return { rotulo: 'Quantidade de máquinas', grupo: 'Uso', tipo: 'numero', sql: QTD_MAQUINAS() }; },
 		get qtd_etapas() { return { rotulo: 'Etapas de roteiro que usam', grupo: 'Uso', tipo: 'numero', sql: QTD_ETAPAS() }; },
 	}),
@@ -70,6 +79,7 @@ module.exports = {
 		informar_perda: { rotulo: 'Informa perda', grupo: 'Apontamento', tipo: 'sn', padrao: true, dado: 'informar_perda', ordem: false },
 		dispositivo: { rotulo: 'Dispositivo', grupo: 'Dispositivo', tipo: 'sn', dado: 'dispositivo', ordem: false },
 		dispositivo_endereco: { rotulo: 'Endereço do dispositivo', grupo: 'Dispositivo', tipo: 'texto', sql: "NULLIF(CONCAT_WS(':', NULLIF(TRIM(c.DISPOSITIVO_ENDERECO), ''), IF(c.DISPOSITIVO_TIPO = 'IP', NULLIF(TRIM(c.DISPOSITIVO_PORTA), ''), NULL)), '')" },
+		...(temImpressora() ? { impressora_endereco: { rotulo: 'Impressora', grupo: 'Impressora', tipo: 'texto', sql: "NULLIF(TRIM(c.IMPRESSORA_ENDERECO), '')" } } : {}),
 		qtd_maquinas: { rotulo: 'Máquinas', grupo: 'Uso', tipo: 'numero', padrao: true, dado: 'qtd_maquinas', ordem: 'qtd_maquinas' },
 		qtd_etapas: { rotulo: 'Etapas de roteiro', grupo: 'Uso', tipo: 'numero', padrao: true, dado: 'qtd_etapas', ordem: 'qtd_etapas' },
 		ativo: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'situacao', padrao: true, dado: 'ativo', ordem: 'ativo' },
@@ -80,7 +90,7 @@ module.exports = {
 		{ nome: 'Com dispositivo conectado', definicao: { op: 'E', itens: [{ campo: 'dispositivo', operador: 'sim' }] } },
 	],
 	opcoes: async (ctx) => ({ calendarios: await calendarios(ctx) }),
-	opcoesFiltro: async (ctx) => ({ tipo: opcoesDe(TIPOS), tipo_tempo: opcoesDe(TIPOS_TEMPO), dispositivo_tipo: opcoesDe(DISPOSITIVOS), calendario: await calendarios(ctx) }),
+	opcoesFiltro: async (ctx) => ({ tipo: opcoesDe(TIPOS), tipo_tempo: opcoesDe(TIPOS_TEMPO), dispositivo_tipo: opcoesDe(DISPOSITIVOS), impressora_tipo: opcoesDe(IMPRESSORAS), calendario: await calendarios(ctx) }),
 
 	async montar(body, { v }) {
 		const dados = {
@@ -99,6 +109,11 @@ module.exports = {
 		if (!tempo) dados.TEMPO_CELULA = '00:00:00';
 		else if (/^\d{1,3}:[0-5]\d$/.test(tempo) && Number(tempo.split(':')[0]) <= 838) dados.TEMPO_CELULA = `${tempo.padStart(5, '0')}:00`;
 		else v.problema('Informe o tempo da célula no formato HH:MM (minutos de 00 a 59)');
+		// Impressora de etiquetas da célula (CadCelulaTrab.pas: LOCAL ou IP + endereço de até 100 caracteres)
+		if (temImpressora()) {
+			dados.IMPRESSORA_TIPO = v.opcao('impressora_tipo', 'o tipo da impressora (local ou rede)', IMPRESSORAS, { obrigatorio: false, padrao: 'LOCAL' });
+			dados.IMPRESSORA_ENDERECO = v.texto('impressora_endereco', 'o endereço da impressora', { max: 100 });
+		}
 		if (dados.DISPOSITIVO === 'S' && !dados.DISPOSITIVO_ENDERECO) v.problema('Informe o endereço do dispositivo conectado');
 		if (dados.DISPOSITIVO_TIPO === 'IP' && dados.DISPOSITIVO_PORTA && !/^\d{1,5}$/.test(dados.DISPOSITIVO_PORTA)) v.problema('A porta do dispositivo deve ter só números');
 		if (dados.DISPOSITIVO_TIPO === 'SERIAL') dados.DISPOSITIVO_PORTA = '';
@@ -117,6 +132,7 @@ module.exports = {
 		nome: 'Nome', tipo: 'Tipo', calendario: 'Calendário', tempo_celula: 'Tempo da célula', tipo_tempo: 'Contagem do tempo',
 		informar_perda: 'Informa perda no apontamento', dispositivo: 'Dispositivo conectado', dispositivo_tipo: 'Tipo de conexão',
 		dispositivo_endereco: 'Endereço do dispositivo', dispositivo_porta: 'Porta do dispositivo',
+		impressora_tipo: 'Tipo da impressora', impressora_endereco: 'Endereço da impressora',
 	},
 	ignorarNoLog: ['qtd_maquinas', 'qtd_etapas'],
 	paraLog: (r) => ({
@@ -125,6 +141,7 @@ module.exports = {
 		tipo_tempo: TIPOS_TEMPO[r.tipo_tempo] || r.tipo_tempo, informar_perda: simNao(r.informar_perda), dispositivo: simNao(r.dispositivo),
 		dispositivo_tipo: r.dispositivo === 'S' ? DISPOSITIVOS[r.dispositivo_tipo] || r.dispositivo_tipo : '',
 		dispositivo_endereco: r.dispositivo_endereco, dispositivo_porta: r.dispositivo_porta,
+		impressora_tipo: IMPRESSORAS[r.impressora_tipo] || r.impressora_tipo, impressora_endereco: r.impressora_endereco,
 	}),
 	descricao: (r) => r.nome,
 };

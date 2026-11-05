@@ -17,7 +17,7 @@ const { filiaisDoUsuario, consultar, dataValida, iso, n, r2, pri, pub } = comum;
  */
 
 const PERMISSAO = '027.01';
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Compra &gt; 027 - Orçamentos';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Compra &gt; 027 - Orçamentos';
 const SITUACOES = {
     EA: 'Em aberto', AI: 'Aprovado', AP: 'Aprovado parcial', FP: 'Faturado parcial', FI: 'Finalizado',
     BM: 'Baixado', RE: 'Reprovado', CA: 'Cancelado',

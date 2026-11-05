@@ -1,4 +1,5 @@
 const helper = require('../../utils/helper.util');
+const contasAcesso = require('../../services/financeiro/contas_acesso');
 const { comum } = require('../vendas/painel_vendas');
 
 const { filiaisDoUsuario, consultar, dataValida, iso, n, r2, P } = comum;
@@ -23,7 +24,7 @@ const { filiaisDoUsuario, consultar, dataValida, iso, n, r2, P } = comum;
  */
 
 const PERMISSAO = '150.01';
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação &gt; 150 - Fluxo de caixa';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação &gt; 150 - Fluxo de caixa';
 const TIPOS_CONTA = { B: 'Bancária', C: 'Caixa', F: 'Financeira', T: 'Transição' }; // como em Contas movimento
 const fin = () => `${P()}_financeiro`;
 const pri = () => `${P()}_principal`;
@@ -78,10 +79,10 @@ module.exports.painel = async function (req, res) {
         const r = { ini, fim, filiais: filiais || [] };
         const porFilial = (col) => (filiais ? ` AND ${col} IN (:filiais)` : '');
 
-        // Contas (com o filtro de empresa e as escolhidas)
+        // Contas (com o filtro de empresa, as liberadas ao usuário em Contas do colaborador e as escolhidas)
         const contasPedidas = String(q.contas || '').split(',').map((c) => c.trim()).filter((c) => /^\d+$/.test(c)).map(Number);
         const contas = await consultar(`SELECT c.CODIGO codigo, TRIM(c.NOME) nome, c.TIPO_CONTA tipo, c.FILIAL filial, c.ATIVA ativa
-              FROM ${fin()}.ct_mvto c WHERE c.CODIGO <> 0${porFilial('c.FILIAL')} ORDER BY c.ATIVA DESC, c.NOME`, r);
+              FROM ${fin()}.ct_mvto c WHERE c.CODIGO <> 0${porFilial('c.FILIAL')}${await contasAcesso.condicao(req, 'c.CODIGO')} ORDER BY c.ATIVA DESC, c.NOME`, r);
         const contasUsadas = contas.filter((c) => !contasPedidas.length || contasPedidas.includes(c.codigo)).map((c) => c.codigo);
         r.contas = contasUsadas.length ? contasUsadas : [-1];
 

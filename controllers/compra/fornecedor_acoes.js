@@ -29,7 +29,7 @@ const dataIso = (v) => {
 };
 const dataValida = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso';
 const PERMISSOES = {
 	credito: { codigo: '002.07', acao: 'consultar o crédito do fornecedor', caminho: 'Aba Venda e Faturamento &gt; Cadastros &gt; Fornecedores &gt; 002 - Fornecedores &gt; Marcar Crédito (002.07)' },
 	produtos: { codigo: '002.09', acao: 'ver os produtos comprados do fornecedor', caminho: 'Aba Venda e Faturamento &gt; Cadastros &gt; Fornecedores &gt; 002 - Fornecedores &gt; Marcar Produtos comprados deste fornecedor (002.09)' },

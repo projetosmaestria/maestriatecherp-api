@@ -10,11 +10,11 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosRede = require('./rede_grupo_filtros');
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 351 - Redes/Grupos
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 351 - Redes/Grupos
 const PERMISSAO_NOVO = '351.02';
 const PERMISSAO_ALTERAR = '351.03';
 const PERMISSAO_EXCLUIR = '351.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 351 - Redes/Grupos';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 351 - Redes/Grupos';
 
 const PRINCIPAL = bancoEmpresa.banco('principal');
 const ORDENACOES = { codigo: 'codigo', nome: 'nome', email: 'email', ativo: 'ativo', data_cadastro: 'data_cadastro', qtd_clientes: Sequelize.literal('qtd_clientes') };

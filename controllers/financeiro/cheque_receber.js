@@ -3,6 +3,23 @@ const ChequeReceber = require("../../models/financeiro/cheque_receber");
 const Cliente = require("../../models/geral/cliente");
 const Serie = require("../../models/vendas/serie");
 const helper = require("../../utils/helper.util");
+const filiais = require("../../utils/filiais_usuario");
+const bancoEmpresa = require("../../utils/banco_empresa");
+const sequelize = require("sequelize");
+
+/**
+ * Cheques só das empresas liberadas ao usuário: a empresa dos títulos recebidos com o cheque (contas_cheques) ou,
+ * sem título ligado, a empresa de depósito. null = sem restrição.
+ */
+async function condicaoEmpresas(req) {
+  const titulos = await filiais.condicao(req, "R.FILIAL");
+  if (!titulos) return null;
+  const deposito = await filiais.condicao(req, "cheques.FILIAL_DEPOSITO");
+  const F = bancoEmpresa.banco("financeiro");
+  const ligado = `SELECT 1 FROM ${F}.contas_cheques CC JOIN ${F}.ct_receb R ON R.CODIGO = CC.CT_PAGAR_RECEB
+    WHERE CC.CHEQ_EMIT_RECEB = cheques.CODIGO AND CC.EMIT_RECEB = 'R' AND CC.PAGAR_RECEB = 'R'`;
+  return sequelize.literal(`(EXISTS (${ligado} ${titulos}) OR (NOT EXISTS (${ligado}) AND 1 = 1 ${deposito}))`);
+}
 
 module.exports.index = async function (req, res) {
   try {
@@ -18,6 +35,8 @@ module.exports.index = async function (req, res) {
     }
 
     const where = {};
+    const empresas = await condicaoEmpresas(req);
+    if (empresas) where[Op.and] = [empresas];
     if (req.query.data_pgto) {
       where.data_pgto = req.query.data_pgto;
     }
@@ -113,8 +132,9 @@ module.exports.index = async function (req, res) {
 
 module.exports.read = async function (req, res) {
   try {
+    const empresas = await condicaoEmpresas(req);
     const cheque_receber = await ChequeReceber.findOne({
-      where: { codigo: helper.verificarDecodificarPk(req.params.id) },
+      where: { codigo: helper.verificarDecodificarPk(req.params.id), ...(empresas ? { [Op.and]: [empresas] } : {}) },
     });
 
     if (!cheque_receber) {
@@ -140,67 +160,24 @@ module.exports.read = async function (req, res) {
   }
 };
 
+const GRAVACAO_FECHADA = 'Os cheques recebidos são cadastrados na baixa do recebimento (Financeiro > Recebimentos > Baixar) e o depósito, a devolução e a exclusão são feitos no SAX desktop.';
+
+/*
+ * Gravação fechada: cheques recebidos (financeiro.cheques) só são gravados pela baixa de títulos a receber (serviço único services/financeiro/baixa/,
+ * rota /baixa_titulos) e alterados pelo SAX desktop (depósito, devolução, conciliação). Ver "Baixa de títulos" no api/CLAUDE.md.
+ */
+function gravacaoFechada(res) {
+  return res.status(405).json({ message: GRAVACAO_FECHADA });
+}
+
 module.exports.create = async function (req, res) {
-  let data_cadastro = new Date();
-  req.body.data_cadastro = data_cadastro.toISOString().split("T")[0];
-  const cheque_receber = await ChequeReceber.create(req.body);
-  res.json(cheque_receber);
+  return gravacaoFechada(res);
 };
 
 module.exports.update = async function (req, res) {
-  const id = req.params.id;
-
-  const foundItem = await ChequeReceber.findOne({
-    where: { codigo: helper.verificarDecodificarPk(id) },
-  });
-  if (!foundItem) {
-    res.send({
-      message: `Cheque Receber ${id} não encontrado.`,
-    });
-  }
-
-  await foundItem
-    .update(req.body)
-    .then((num) => {
-      if (num) {
-        res.send({
-          message: `Cheque Receber ${id} atualizado.`,
-        });
-      } else {
-        res.send({
-          message: `Cheque Receber ${id} não foi encontrado ou algum dado não pôde ser alterado!`,
-        });
-      }
-    })
-    .catch((err) => {
-      res.status(500).send({
-        message: "Erro na atualização do Cheque Receber " + id,
-      });
-    });
+  return gravacaoFechada(res);
 };
 
 module.exports.delete = async function (req, res) {
-  const id = req.params.id;
-  var list_ids = [];
-
-  id.split(",").forEach(function (value) {
-    list_ids.push(helper.verificarDecodificarPk(value));
-  });
-  await ChequeReceber.destroy({ where: { codigo: { [Op.in]: list_ids } } })
-    .then((num) => {
-      if (num > 0) {
-        res.send({
-          message: `Cheque Receber(s) ${id} removido(s).`,
-        });
-      } else {
-        res.send({
-          message: `Cheque Receber(s) ${id} não encontrado(s)!`,
-        });
-      }
-    })
-    .catch((err) => {
-      res.status(500).send({
-        message: "Erro na remoção do(s) Cheque Receber(s) " + id,
-      });
-    });
+  return gravacaoFechada(res);
 };

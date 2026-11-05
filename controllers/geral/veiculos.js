@@ -12,13 +12,13 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosVeiculo = require('./veiculo_filtros');
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Veículos > 006 - Cadastro
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > Veículos > 006 - Cadastro
 const PERMISSAO_NOVO = '006.02';
 const PERMISSAO_ALTERAR = '006.03';
 const PERMISSAO_EXCLUIR = '006.04';
 const PERMISSAO_OBS_CONSULTAR = '006.06';
 const PERMISSAO_OBS_EXCLUIR = '006.07';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Veículos &gt; 006 - Cadastro';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Veículos &gt; 006 - Cadastro';
 
 // Valores usados pelo SAX desktop
 const COMBUSTIVEIS = ['GASOLINA', 'ÁLCOOL', 'DIESEL', 'BI-COMBUSTÍVEL', 'GNV', 'ELÉTRICO', 'OUTRO'];

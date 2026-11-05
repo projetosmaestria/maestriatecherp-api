@@ -24,7 +24,8 @@ async function ler(t, tipo, codigo, { travar = false } = {}) {
 		       CENTRO_CUSTO AS plano, DEPART AS centro, IFNULL(COD_CAIXA, 0) AS cod_caixa,
 		       IFNULL(AGRUP_DESTINO, 0) AS agrup_destino, ${tipo === 'R' ? 'TIPO_RECEBIMENTO' : 'TIPO_PAGAMENTO'} AS tipo_recebimento,
 		       ${tipo === 'P' ? "IFNULL(LIBERADO_PAGAMENTO, 'S')" : "'S'"} AS liberado, ${tipo === 'R' ? 'VENDEDOR' : '0'} AS vendedor,
-		       ID_PROJETO AS projeto, ID_ATIVIDADE AS atividade, IFNULL(CHAVE_MVTO, 0) AS chave_mvto, IFNULL(AGRUP_ORIGEM, 0) AS agrup_origem
+		       ID_PROJETO AS projeto, ID_ATIVIDADE AS atividade, IFNULL(CHAVE_MVTO, 0) AS chave_mvto, IFNULL(AGRUP_ORIGEM, 0) AS agrup_origem,
+		       DATE_FORMAT(VENCIMENTO, '%Y-%m-%d') AS vencimento, ${tipo === 'P' ? "IFNULL(ACEITE, '')" : "''"} AS aceite
 		  FROM ${tabela(tipo)} WHERE CODIGO = :codigo ${travar ? 'FOR UPDATE' : ''}`, { codigo: Number(codigo) || 0 }, t);
 	if (!linha) return null;
 	return { ...linha, tipo, data_pagamento: b.dataValida(linha.data_pagamento), baixado: baixado(linha) };
@@ -39,7 +40,11 @@ function baixado(titulo) {
  * Grava a baixa no título: data e valor pagos, PROVISAO = 'N' e, quando vierem, desconto/juros/multa e o caixa
  * (COD_CAIXA = sessão de mov_caixa em que a baixa entrou).
  */
-async function gravarBaixa(t, tipo, codigo, { data, valorPago, desconto, juros, multa, codCaixa }) {
+// Colunas a mais que a baixa de recebimentos do desktop grava no título (BAIXAR_RECEBER.pas: CARTORIO, CAUCAO e
+// INADIMPLENCIA zerados, RECEBIMENTO_ANTECIPADO, CLIENTE_CREDITO_ID e VALOR_ORIGINAL)
+const EXTRAS_RECEBER = ['RECEBIMENTO_ANTECIPADO', 'CLIENTE_CREDITO_ID', 'CARTORIO', 'CAUCAO', 'INADIMPLENCIA', 'VALOR_ORIGINAL'];
+
+async function gravarBaixa(t, tipo, codigo, { data, valorPago, desconto, juros, multa, codCaixa, extras = {} }) {
 	const dia = b.dataValida(data);
 	if (!dia) throw new b.ErroBaixa(422, 'Informe a data do pagamento.');
 	const sets = ['DATA_PGTO = :data', 'VALOR_PAGO = :valor', "PROVISAO = 'N'"];
@@ -48,6 +53,9 @@ async function gravarBaixa(t, tipo, codigo, { data, valorPago, desconto, juros, 
 	if (juros !== undefined) { sets.push('JUROS = :juros'); repl.juros = b.r2(juros); }
 	if (multa !== undefined) { sets.push('VALOR_MULTA = :multa'); repl.multa = b.r2(multa); }
 	if (codCaixa !== undefined) { sets.push('COD_CAIXA = :caixa'); repl.caixa = Number(codCaixa) || 0; }
+	if (tipo === 'R') {
+		for (const c of EXTRAS_RECEBER.filter((x) => extras[x] !== undefined)) { sets.push(`${c} = :x_${c}`); repl[`x_${c}`] = extras[c]; }
+	}
 	return b.executar(`UPDATE ${tabela(tipo)} SET ${sets.join(', ')} WHERE CODIGO = :codigo`, repl, t);
 }
 
@@ -127,7 +135,157 @@ async function inserirPagar(t, { filial, documento, fornecedor, valor, data, his
 	}, t);
 }
 
+/** INSERT de um título a receber ainda em aberto (título novo criado pela conciliação do extrato); devolve o CODIGO. */
+async function inserirReceber(t, { filial, documento, cliente, valor, data, historico, plano, centro, tipoRecebimento, vendedor }) {
+	return b.inserir(`
+		INSERT INTO ${b.FIN()}.ct_receb (FILIAL, DOCUMENTO, CLIENTE, VALOR, VENCIMENTO, HISTORICO, CENTRO_CUSTO, SERIE, DEPART, VALOR_PAGO, DATA_PGTO,
+		       TIPO_RECEBIMENTO, COMPETENCIA, IMPRESSO, EM_REMESSA, PARCIAL, VENDEDOR, DATA_LANCAMENTO, DESCONTO, JUROS, ACRESCIMO, CHAVE_MVTO, PARCELA,
+		       PROVISAO, AGRUP_ORIGEM, AGRUP_DESTINO, COD_CAIXA)
+		VALUES (:filial, :documento, :cliente, :valor, :data, :historico, :plano, 0, :centro, 0, '0000-00-00',
+		       :tipoRecebimento, :competencia, 'N', 'N', 'N', :vendedor, :data, 0, 0, 0, 0, 1, 'N', 0, 0, 0)
+	`, {
+		filial, documento: String(documento || '').slice(0, 20), cliente, valor: b.r2(valor), data, historico: b.ascii(historico), plano: plano || 0,
+		centro: centro || 0, tipoRecebimento: tipoRecebimento || 0, competencia: b.competencia(data), vendedor: vendedor || 0,
+	}, t);
+}
+
+async function colunas(t, tipo) {
+	const linhas = await b.consultar(`SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = :tabela ORDER BY ORDINAL_POSITION`,
+		{ banco: String(b.FIN()).replace(/`/g, ''), tabela: TABELA[tipo] }, t);
+	return linhas.map((l) => l.c);
+}
+
+/**
+ * Baixa parcial como o desktop (BAIXAR_RECEBER.pas / BAIXAR_PAGAR.pas, Situacao = 'PARCIAL'): o título fica com o
+ * valor recebido/pago (PARCIAL = 'S') e o restante vira um título novo em aberto, cópia do original, com o vencimento
+ * informado. Só para título sem rateio e (a receber) sem comissão lançada: nesses casos o desktop também refaz o
+ * rateio e divide a comissão, o que a conciliação do SAX Web ainda não faz (409). Devolve o código do título novo.
+ */
+async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado = false }) {
+	const ident = `O título ${tipo === 'R' ? 'a receber' : 'a pagar'} ${tit.codigo}${tit.documento ? ` (doc. ${tit.documento})` : ''}`;
+	const devido = b.r2((Number(tit.valor) || 0) - (Number(tit.desconto) || 0) + (Number(tit.juros) || 0) + (Number(tit.multa) || 0) + (Number(tit.acrescimo) || 0));
+	const restante = b.r2(devido - b.r2(pago));
+	if (!(restante > 0) || !(b.r2(pago) > 0)) throw new b.ErroBaixa(422, `${ident}: a baixa parcial precisa de um valor menor que o total (R$ ${b.moeda(devido)}).`);
+	// Título gerado por agrupamento: só pela baixa de recebimentos (agrupado = true), que também baixa os originadores;
+	// o restante continua no grupo antigo (AGRUP_ORIGEM copiado), como o desktop
+	if (Number(tit.agrup_origem) > 0 && !agrupado) throw new b.ErroBaixa(409, `${ident} foi gerado por agrupamento: a baixa parcial dele é feita pela baixa de recebimentos.`);
+	const [rateio] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.FIN()}.ct_rateio WHERE ${tipo === 'R' ? 'RECEBER_ID' : 'PAGAR_ID'} = :c`, { c: tit.codigo }, t);
+	if (Number(rateio && rateio.qtd) > 0) throw new b.ErroBaixa(409, `${ident} é rateado: a baixa parcial dele é feita no SAX desktop (que refaz o rateio). Use desconto ou baixe no desktop.`);
+	if (tipo === 'R') {
+		const [comis] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.PRI()}.comis_pgto WHERE COD_REC = :c`, { c: tit.codigo }, t);
+		if (Number(comis && comis.qtd) > 0) throw new b.ErroBaixa(409, `${ident} tem comissão lançada: a baixa parcial dele é feita no SAX desktop (que divide a comissão). Use desconto ou baixe no desktop.`);
+	}
+	const venc = b.dataValida(vencimentoRestante) || b.dataValida(tit.vencimento) || b.agora().data;
+	const cols = (await colunas(t, tipo)).filter((c) => c !== 'CODIGO');
+	const sobrescrever = {
+		VALOR: ':restante', VENCIMENTO: ':venc', VALOR_PAGO: '0', DATA_PGTO: "'0000-00-00'", DESCONTO: '0', JUROS: '0', VALOR_MULTA: '0', ACRESCIMO: '0',
+		COD_CAIXA: '0', PARCIAL: "'N'", NUM_BLOQUETO: "''", LINHA_DIGITAVEL: "''", DATA_LANCAMENTO: ':hoje', SAXWEB_ID: 'NULL', MERCOS_ID: 'NULL', IMPRESSO: "'N'", EM_REMESSA: "'N'",
+	};
+	const novo = await b.inserir(`INSERT INTO ${tabela(tipo)} (${cols.map((c) => `\`${c}\``).join(', ')})
+		SELECT ${cols.map((c) => sobrescrever[c] || `\`${c}\``).join(', ')} FROM ${tabela(tipo)} WHERE CODIGO = :codigo`,
+	{ restante, venc, hoje: b.agora().data, codigo: tit.codigo }, t);
+	// O título original fica com o valor pago (mais desconto, menos juros/multa/acréscimo já gravados nele)
+	const valorOriginal = b.r2(b.r2(pago) + (Number(tit.desconto) || 0) - (Number(tit.juros) || 0) - (Number(tit.multa) || 0) - (Number(tit.acrescimo) || 0));
+	await b.executar(`UPDATE ${tabela(tipo)} SET VALOR = :valor, PARCIAL = 'S' WHERE CODIGO = :codigo`, { valor: valorOriginal, codigo: tit.codigo }, t);
+	return { novo, restante, vencimento: venc, valor_original: valorOriginal };
+}
+
+// ---------- agrupamento / desmembramento (títulos a receber) ----------
+// Desktop: BAIXAR_RECEBER.pas (btnBaixarClick, "if AGRUP > 0") e u_consultaReceber.pas (popEstornarBaixaClick).
+// Originadores: os títulos que foram agrupados/desmembrados (AGRUP_DESTINO = grupo); o título gerado tem AGRUP_ORIGEM = grupo.
+
+const COLUNAS_ORIGINADOR = `CODIGO AS codigo, FILIAL AS filial, TRIM(DOCUMENTO) AS documento, CLIENTE AS pessoa, VALOR AS valor, IFNULL(VALOR_PAGO, 0) AS valor_pago,
+	DATE_FORMAT(DATA_PGTO, '%Y-%m-%d') AS data_pagamento, IFNULL(DESCONTO, 0) AS desconto, IFNULL(JUROS, 0) AS juros, IFNULL(ACRESCIMO, 0) AS acrescimo,
+	IFNULL(CHAVE_MVTO, 0) AS chave_mvto, IFNULL(PARCELA, 0) AS parcela, VENDEDOR AS vendedor, IFNULL(AGRUP_ORIGEM, 0) AS agrup_origem,
+	IFNULL(AGRUP_DESTINO, 0) AS agrup_destino, DATE_FORMAT(VENCIMENTO, '%Y-%m-%d') AS vencimento, IFNULL(PARCIAL, 'N') AS parcial, IFNULL(COD_CAIXA, 0) AS cod_caixa`;
+
+/** Títulos originadores de um grupo (AGRUP_DESTINO = grupo), em ordem de código; `travar`: FOR UPDATE. */
+async function originadores(t, grupo, { travar = false } = {}) {
+	if (!(Number(grupo) > 0)) return [];
+	const linhas = await b.consultar(`SELECT ${COLUNAS_ORIGINADOR} FROM ${b.FIN()}.ct_receb WHERE AGRUP_DESTINO = :grupo ORDER BY CODIGO ${travar ? 'FOR UPDATE' : ''}`,
+		{ grupo: Number(grupo) }, t);
+	return linhas.map((l) => ({ ...l, data_pagamento: b.dataValida(l.data_pagamento) }));
+}
+
+/** Próximo número de grupo (MAX(AGRUP_DESTINO) + 1, como o desktop); use dentro da trava do COD_BAIXA. */
+async function proximoGrupo(t) {
+	const [r] = await b.consultar(`SELECT IFNULL(MAX(AGRUP_DESTINO), 0) + 1 AS grupo FROM ${b.FIN()}.ct_receb`, {}, t);
+	return Number(r && r.grupo) || 1;
+}
+
+/**
+ * Regra bContinue do desktop: outro título do mesmo grupo que foi agrupado de novo (segundo agrupamento) e já está pago
+ * impede gerar o título com o restante dos originadores.
+ */
+async function segundoAgrupamentoPago(t, grupo, exceto) {
+	const [r] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.FIN()}.ct_receb WHERE AGRUP_ORIGEM = :grupo AND AGRUP_DESTINO > 0 AND CODIGO <> :exceto
+		AND IFNULL(VALOR_PAGO, 0) > 0`, { grupo: Number(grupo), exceto: Number(exceto) || 0 }, t);
+	return Number(r && r.qtd) > 0;
+}
+
+/** Muda o grupo do título gerado (AGRUP_ORIGEM). */
+async function mudarAgrupOrigem(t, codigo, grupo) {
+	return b.executar(`UPDATE ${b.FIN()}.ct_receb SET AGRUP_ORIGEM = :grupo WHERE CODIGO = :codigo`, { grupo: Number(grupo), codigo: Number(codigo) }, t);
+}
+
+/** Baixa proporcional de um originador (VALOR, VALOR_PAGO, DESCONTO e JUROS da parte; PARCIAL = 'S'; vai para o grupo novo). */
+async function baixarOriginador(t, codigo, { valor, valorPago, desconto, juros, data, grupo, idInterna, valorOriginal }) {
+	return b.executar(`UPDATE ${b.FIN()}.ct_receb SET VALOR = :valor, VALOR_PAGO = :pago, DATA_PGTO = :data, PROVISAO = 'N', DESCONTO = :desconto, JUROS = :juros,
+		ACRESCIMO = 0, PARCIAL = 'S', AGRUP_DESTINO = :grupo, ID_INTERNA = :interna, VALOR_ORIGINAL = :original WHERE CODIGO = :codigo`, {
+		valor: b.r2(valor), pago: b.r2(valorPago), data, desconto: b.r2(desconto), juros: b.r2(juros), grupo: Number(grupo), interna: Number(idInterna) || 0,
+		original: b.r2(valorOriginal), codigo: Number(codigo),
+	}, t);
+}
+
+/** Título com o restante de um originador (Insert do desktop): em aberto, no grupo antigo, vencimento informado. */
+async function inserirRestanteOriginador(t, codigo, { valor, vencimento, grupo, idInterna }) {
+	return b.inserir(`INSERT INTO ${b.FIN()}.ct_receb (FILIAL, DOCUMENTO, CLIENTE, VALOR, VENCIMENTO, TIPO_EQUIFAX, HISTORICO, CENTRO_CUSTO, SERIE, DEPART,
+			VALOR_PAGO, DATA_PGTO, TIPO_RECEBIMENTO, IMPRESSO, EM_REMESSA, PARCIAL, VENDEDOR, DATA_LANCAMENTO, DESCONTO, JUROS, ACRESCIMO, CHAVE_MVTO,
+			PARCELA, NUM_BLOQUETO, CONTA_DESCONTO, DATA_DESCONTO, SITUACAO, INADIMPLENCIA, CARTORIO, CAUCAO, COMPETENCIA, OBS_PERDIDO, AGRUP_ORIGEM,
+			AGRUP_DESTINO, BOX, ID_INTERNA, PARCELA_ID)
+		SELECT FILIAL, DOCUMENTO, CLIENTE, :valor, :vencimento, TIPO_EQUIFAX, HISTORICO, CENTRO_CUSTO, SERIE, DEPART,
+			0, '0000-00-00', TIPO_RECEBIMENTO, 'N', 'N', 'N', VENDEDOR, DATA_LANCAMENTO, 0, 0, 0, CHAVE_MVTO,
+			PARCELA, '', 0, '0000-00-00', '', 0, 0, 0, COMPETENCIA, '', 0,
+			:grupo, BOX, :interna, NULLIF(PARCELA_ID, 0)
+		FROM ${b.FIN()}.ct_receb WHERE CODIGO = :codigo`, { valor: b.r2(valor), vencimento, grupo: Number(grupo), interna: Number(idInterna) || 0, codigo: Number(codigo) }, t); // baixas-somente-leitura: título novo em aberto (VALOR_PAGO 0)
+}
+
+/**
+ * Liga os originadores do grupo aos mesmos lançamentos, cheques, cartões e créditos da baixa do título gerado (como o
+ * desktop, que grava os vínculos também nos originadores, com o mesmo COD_BAIXA).
+ */
+async function vincularOriginadores(t, { titulo, grupo, codBaixa }) {
+	const p = { titulo: Number(titulo), grupo: Number(grupo), cod: Number(codBaixa) || 0 };
+	const orig = `JOIN ${b.FIN()}.ct_receb O ON O.AGRUP_DESTINO = :grupo AND O.CODIGO <> :titulo`;
+	await b.executar(`INSERT INTO ${b.FIN()}.caixas_mvtos (CT_PAGAR_RECEB, MVTO_CAIXA, PAGAR_RECEB, COD_BAIXA)
+		SELECT O.CODIGO, X.MVTO_CAIXA, 'R', X.COD_BAIXA FROM ${b.FIN()}.caixas_mvtos X ${orig} WHERE X.PAGAR_RECEB = 'R' AND X.CT_PAGAR_RECEB = :titulo AND X.COD_BAIXA = :cod`, p, t);
+	await b.executar(`INSERT INTO ${b.FIN()}.contas_mvtos (CT_PAGAR_RECEB, MVTO_CONTA, PAGAR_RECEB, COD_BAIXA)
+		SELECT O.CODIGO, X.MVTO_CONTA, 'R', X.COD_BAIXA FROM ${b.FIN()}.contas_mvtos X ${orig} WHERE X.PAGAR_RECEB = 'R' AND X.CT_PAGAR_RECEB = :titulo AND X.COD_BAIXA = :cod`, p, t);
+	await b.executar(`INSERT INTO ${b.FIN()}.contas_cheques (CT_PAGAR_RECEB, CHEQ_EMIT_RECEB, PAGAR_RECEB, EMIT_RECEB, COD_BAIXA)
+		SELECT O.CODIGO, X.CHEQ_EMIT_RECEB, 'R', X.EMIT_RECEB, X.COD_BAIXA FROM ${b.FIN()}.contas_cheques X ${orig} WHERE X.PAGAR_RECEB = 'R' AND X.CT_PAGAR_RECEB = :titulo AND X.COD_BAIXA = :cod`, p, t);
+	await b.executar(`INSERT INTO ${b.FIN()}.contas_cred (CT_PAGAR_RECEB, CREDITO, PAGAR_RECEB, COD_BAIXA)
+		SELECT O.CODIGO, X.CREDITO, 'R', X.COD_BAIXA FROM ${b.FIN()}.contas_cred X ${orig} WHERE X.PAGAR_RECEB = 'R' AND X.CT_PAGAR_RECEB = :titulo AND X.COD_BAIXA = :cod`, p, t);
+	await b.executar(`INSERT INTO ${b.FIN()}.caixas_cred (CT_PAGAR_RECEB, CREDITO, PAGAR_RECEB, COD_BAIXA)
+		SELECT O.CODIGO, X.CREDITO, 'R', X.COD_BAIXA FROM ${b.FIN()}.caixas_cred X ${orig} WHERE X.PAGAR_RECEB = 'R' AND X.CT_PAGAR_RECEB = :titulo AND X.COD_BAIXA = :cod`, p, t);
+	await b.executar(`INSERT INTO ${b.FIN()}.contas_cartoes (CT_RECEB, CARTAO)
+		SELECT O.CODIGO, X.CARTAO FROM ${b.FIN()}.contas_cartoes X ${orig} WHERE X.CT_RECEB = :titulo`, p, t);
+}
+
+/**
+ * Estorno da baixa de títulos a receber como o desktop: zera valor pago, data, desconto, juros e caixa e volta o VALOR
+ * de antes da atualização por índice (VALOR_SEM_ATUALIZACAO). Com `grupo`, faz o mesmo nos originadores do grupo
+ * (eles continuam no grupo do título gerado, como no desktop).
+ */
+async function limparBaixaReceber(t, { codigos = [], grupo = 0 }) {
+	const sets = `VALOR_PAGO = 0, DATA_PGTO = '0000-00-00', DESCONTO = 0, JUROS = 0, COD_CAIXA = 0, VALOR = COALESCE(VALOR_SEM_ATUALIZACAO, VALOR), VALOR_SEM_ATUALIZACAO = NULL`;
+	const lista = [...new Set(codigos.map(Number).filter((n) => n > 0))];
+	if (lista.length) await b.executar(`UPDATE ${b.FIN()}.ct_receb SET ${sets} WHERE CODIGO IN (:lista)`, { lista }, t);
+	if (Number(grupo) > 0) await b.executar(`UPDATE ${b.FIN()}.ct_receb SET ${sets} WHERE AGRUP_DESTINO = :grupo`, { grupo: Number(grupo) }, t);
+}
+
 module.exports = {
+	originadores, proximoGrupo, segundoAgrupamentoPago, mudarAgrupOrigem, baixarOriginador, inserirRestanteOriginador, vincularOriginadores, limparBaixaReceber,
+	inserirReceber, dividirParcial,
 	TABELA, ler, baixado, gravarBaixa, limparBaixa, soltarDoCaixa, vincularConta, vincularCaixa, vinculosConta, vinculosCaixa,
 	outrosUsos, desvincularConta, desvincularCaixa, excluirPagarGerado, inserirPagar,
 };

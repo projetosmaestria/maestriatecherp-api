@@ -5,11 +5,11 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 1003 - Unidades de medida
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 1003 - Unidades de medida
 const PERMISSAO_NOVO = '1003.02';
 const PERMISSAO_ALTERAR = '1003.03';
 const PERMISSAO_EXCLUIR = '1003.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 1003 - Unidades de medida';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 1003 - Unidades de medida';
 
 const ORDENACOES = { codigo: 'codigo', sigla: 'sigla', descricao: 'descricao', ativo: 'ativo', qtd_produtos: Sequelize.literal('qtd_produtos') };
 // Produtos que usam a unidade (unidades do produto em unid_prod)

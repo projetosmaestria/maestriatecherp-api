@@ -1,4 +1,5 @@
 const Op = require('sequelize').Op;
+const Sequelize = require('sequelize');
 const { QueryTypes } = require('sequelize');
 const FormaPgto = require('../../models/financeiro/forma_pagamento');
 const TiporecFpgto = require('../../models/financeiro/tiporec_fpgto');
@@ -8,11 +9,14 @@ const Cliente = require('../../models/geral/cliente');
 const ClienteFormaPagamento = require('../../models/geral/cliente_formas_pagamento');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
+const colunasGrid = require('../../utils/colunas_grid');
+const filtrosForma = require('./forma_pagamento_filtros');
 
 const P = () => bancoEmpresa.prefixo();
 const consultar = (sql, replacements, transaction) => db_publico.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 
-// Permissões de Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > 004 - Formas de pagamento
+// Permissões de Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > 004 - Formas de pagamento
 // (a consulta não é barrada: a lista é usada pelos modais de busca de vendas, compras, nota de entrada e fornecedores)
 const PERMISSAO = {
 	novo: { codigo: '004.02', nome: 'Novo' },
@@ -21,7 +25,7 @@ const PERMISSAO = {
 	incluirSite: { codigo: '004.06', nome: 'Incluir/atualizar forma de pagamento no site' },
 	removerSite: { codigo: '004.07', nome: 'Remover forma de pagamento do site' },
 };
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 004 - Formas de pagamento';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 004 - Formas de pagamento';
 
 function semPermissao(res, acao, permissao) {
 	return res.status(403).json({
@@ -42,7 +46,7 @@ const LOG = {
 	ignorar: ['codigo', 'data_cadastro', 'no_site'],
 };
 
-const CAMPOS_ORDENACAO = ['codigo', 'descricao', 'num_parcelas', 'prazo_medio', 'acrescimo', 'desconto', 'desc_maximo', 'ativo'];
+const CAMPOS_ORDENACAO = ['codigo', 'descricao', 'num_parcelas', 'dias_entrada', 'intervalo', 'prazo_medio', 'acrescimo', 'desconto', 'desc_maximo', 'ativo', 'codigo_externo', 'data_cadastro'];
 
 const numero = (v) => (v === null || v === undefined || v === '' ? NaN : Number(String(v).replace(',', '.')));
 const decimal = (v) => (Math.round(numero(v) * 100) / 100).toFixed(2);
@@ -90,14 +94,6 @@ module.exports.index = async function (req, res) {
 		const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
 		const limit = req.query.limit === undefined ? 100 : parseInt(req.query.limit, 10);
 
-		let campo = 'codigo';
-		let ordem = 'DESC';
-		try {
-			const pedida = JSON.parse(req.query.ordem || '[]')[0];
-			if (pedida && CAMPOS_ORDENACAO.includes(pedida.campo)) campo = pedida.campo;
-			if (pedida && pedida.ordem) ordem = String(pedida.ordem).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
-		} catch (e) { /* ordem inválida: usa a padrão */ }
-
 		let where = [];
 		const include = [];
 		where = helper.tratarBuscaTextoOuCodigo(req.query.texto, ['descricao'], where);
@@ -114,19 +110,51 @@ module.exports.index = async function (req, res) {
 			if (liberadas > 0) include.push({ model: Cliente, as: 'cliente', where: { codigo: req.query.cliente } });
 		}
 
-		const condicao = { where: { [Op.and]: where }, include, subQuery: false, order: [[campo, ordem], ['codigo', 'DESC']] };
+		// Filtro avançado (JSON, catálogo em ./forma_pagamento_filtros.js)
+		if (req.query.avancado) {
+			try {
+				const compilado = compilar(req.query.avancado, filtrosForma.campos(), { permitido: await filtrosForma.permitido(req) });
+				if (compilado.sql) where.push({ [Op.and]: Sequelize.literal(sqlComValores(compilado, (v) => FormaPgto.sequelize.escape(v))) });
+			} catch (erro) {
+				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+				throw erro;
+			}
+		}
+		const contarTotal = () => FormaPgto.count({ where: { [Op.and]: where }, include, distinct: true, col: 'codigo' });
+		if (req.query.somente_total === '1') return res.json({ total: await contarTotal() });
+
+		// Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
+		const catalogo = filtrosForma.colunas();
+		const extras = req.query.colunas ? colunasGrid.colunasValidas(catalogo, req.query.colunas).filter((c) => catalogo[c].sql) : [];
+
+		let order = [['codigo', 'DESC']];
+		try {
+			const pedida = JSON.parse(req.query.ordem || '[]')[0];
+			const direcao = pedida && String(pedida.ordem).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+			if (pedida && CAMPOS_ORDENACAO.includes(pedida.campo)) {
+				order = [[pedida.campo, direcao], ['codigo', 'DESC']];
+			} else if (pedida && extras.includes(pedida.campo)) {
+				order = [[Sequelize.literal(`\`col_${pedida.campo}\``), direcao], ['codigo', 'DESC']];
+			}
+		} catch (e) { /* ordem inválida: usa a padrão */ }
+
+		const condicao = { where: { [Op.and]: where }, include, subQuery: false, order };
+		if (extras.length) condicao.attributes = { include: extras.map((c) => [Sequelize.literal(catalogo[c].sql), `col_${c}`]) };
 		if (limit !== -1) {
 			condicao.offset = offset;
 			condicao.limit = limit > 0 ? limit : 100;
 		}
 		const formas = await FormaPgto.findAll(condicao);
-		const total = await FormaPgto.count({ where: { [Op.and]: where }, include, distinct: true, col: 'codigo' });
+		const total = await contarTotal();
 		res.json({ total, data: formas });
 	} catch (erro) {
 		console.error('Erro ao listar formas de pagamento:', erro);
 		res.status(500).json({ message: 'Erro ao listar as formas de pagamento.' });
 	}
 };
+
+/** GET /forma_pagamento/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosForma.catalogo(req, res);
 
 // Devolve null (200) quando não encontra: as telas de vendas tratam assim
 module.exports.read = async function (req, res) {

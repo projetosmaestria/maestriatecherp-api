@@ -25,13 +25,13 @@ const servicoPrecos = require('../../services/precos');
  * Os endpoints antigos /tabela_precos e /tab_precos (vendas e nota de entrada) continuam em routes/financeiro.
  */
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 024 - Tabelas de preços
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 024 - Tabelas de preços
 const PERMISSOES = {
 	consultar: ['024.01', 'Consultar'], novo: ['024.02', 'Novo'], alterar: ['024.03', 'Alterar'], excluir: ['024.04', 'Excluir'],
 	relatorios: ['024.05', 'Relatórios'], padrao: ['024.06', 'Marcar como padrão'], consulta: ['024.07', 'Marcar como Tabela de Consulta'],
 };
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 024 - Tabelas de preços';
-const CAMINHO_477 = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Gestão Vendas &gt; 477 - Clientes';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 024 - Tabelas de preços';
+const CAMINHO_477 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Gestão Vendas &gt; 477 - Clientes';
 
 const AJUSTES_CUSTO = filtros.AJUSTES_CUSTO;
 const AJUSTES_DESC = filtros.AJUSTES_DESC;

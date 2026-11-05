@@ -4,6 +4,7 @@ const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const caixa = require('../../services/financeiro/caixa_balcao');
+const contasAcesso = require('../../services/financeiro/contas_acesso');
 
 /*
  * Filtro avançado e colunas da grid de Financeiro > Resumo de caixa/balcão (controllers/financeiro/caixa_balcao.js).
@@ -93,7 +94,8 @@ async function permitido() {
 /** GET /caixa_balcao/filtros — campos, operadores, opções das listas, filtros prontos e o catálogo de colunas. */
 async function catalogo(req, res) {
 	try {
-		const condFilial = await filiais.condicao(req, 'C.FILIAL');
+		// Caixas e contas oferecidos: só os liberados ao usuário (Contas do colaborador) nas empresas liberadas
+		const condFilial = await contasAcesso.condicaoCompleta(req, 'C');
 		const condEmpresa = await filiais.condicao(req, 'FILIAL');
 		const [empresas, caixas, contas, operadores] = await Promise.all([
 			consultar(`SELECT FILIAL valor, CONCAT(FILIAL, ' - ', COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ)) texto FROM ${PRI()}.empresas WHERE 1 = 1 ${condEmpresa} ORDER BY FILIAL`).catch(() => []),

@@ -3,7 +3,7 @@ const publico = require('../../databases/sq_publico');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
- * Cadastro completo do colaborador (cad_vend) para a tela Parâmetros > Colaboradores. Leitura e gravação em SQL
+ * Cadastro completo do colaborador (cad_vend) para a tela Cadastros > Colaboradores. Leitura e gravação em SQL
  * com a lista branca de campos abaixo (nada que venha na requisição fora dela é gravado). Fica separado do model
  * principal (models/vendas/colaborador.js) para que os dados de recursos humanos não saiam nas respostas de outras
  * rotas nem no token do login. A senha e as credenciais de e-mail/integrações não estão aqui.

@@ -39,7 +39,7 @@ const dataIso = (v) => {
 };
 const texto = (v) => (/[\p{L}\p{N}]/u.test(String(v ?? '')) ? String(v).trim() : '');
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos';
 const PERMISSOES = {
 	outros: { codigo: '033.17', nome: 'Ver Faturamentos de outros compradores/vendedores' },
 	nfe: { codigo: '033.20', nome: 'Nota Fiscal Eletrônica (NF-e)' },

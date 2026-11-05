@@ -2,6 +2,7 @@ const { comum } = require('../vendas/painel_vendas');
 const filiaisUsuario = require('../../utils/filiais_usuario');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const helper = require('../../utils/helper.util');
+const erroBanco = require('../../utils/erro_banco');
 
 const { consultar, dataValida, iso, n, r2, P } = comum;
 
@@ -27,7 +28,7 @@ const { consultar, dataValida, iso, n, r2, P } = comum;
  * (FORNECEDOR_COLABORADOR). Supervisor e acesso restrito veem tudo.
  */
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Pagamentos &gt; Lançamentos/baixas &gt; 115 - Geral';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Pagamentos &gt; Lançamentos/baixas &gt; 115 - Geral';
 const fin = () => `${P()}_financeiro`;
 const pri = () => `${P()}_principal`;
 const pub = () => `${P()}_publico`;
@@ -64,7 +65,7 @@ module.exports.painel = async function (req, res) {
         // Empresas liberadas (Colaboradores > Liberação de filial); empresa pedida fora delas → 403
         const filial = /^\d+$/.test(String(q.filial || '')) ? Number(q.filial) : null;
         if (filial !== null && !(await filiaisUsuario.liberada(req, filial))) {
-            return res.status(403).json({ message: 'Esta empresa não está liberada para você (Parâmetros &gt; Colaboradores &gt; Liberação de filial).' });
+            return res.status(403).json({ message: 'Esta empresa não está liberada para você (Cadastros &gt; Colaboradores &gt; Liberação de filial).' });
         }
         const permitidas = await filiaisUsuario.permitidas(req);
         const semEmpresa = Array.isArray(permitidas) && !permitidas.length;
@@ -169,6 +170,10 @@ module.exports.painel = async function (req, res) {
             })),
         });
     } catch (erro) {
+        if (erroBanco.bancoOcupado(erro)) {
+            console.error('Erro em analise_contas_pagar: banco ocupado (Operation timeout)');
+            return res.status(503).json({ message: erroBanco.MENSAGEM_OCUPADO });
+        }
         console.error('Erro em analise_contas_pagar:', erro);
         res.status(500).json({ message: 'Erro ao montar a análise do contas a pagar.' });
     }

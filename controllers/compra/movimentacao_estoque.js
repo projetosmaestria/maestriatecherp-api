@@ -15,10 +15,10 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * Quantidades na unidade de estoque (QUANTIDADE * FATOR_QTDE).
  */
 
-// Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Estoque > Relatórios
+// Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Estoque > Relatórios
 const PERMISSAO_CONSULTAR = '051.01'; // 051 - Produtos nos setores > Consultar (a exportação, 051.02, é conferida no front)
 const PERMISSAO_CUSTOS = '009.11';    // 009 - Cadastro de produtos > Visualizar custos
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Estoque &gt; 051 - Produtos nos setores';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Estoque &gt; 051 - Produtos nos setores';
 
 const PRINCIPAL = () => '`' + bancoEmpresa.prefixo() + '_principal`';
 const PUBLICO = () => '`' + bancoEmpresa.prefixo() + '_publico`';

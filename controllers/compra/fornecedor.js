@@ -13,7 +13,7 @@ const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const parametrosCliente = require('../../utils/parametros_cliente');
 const { QueryTypes } = require('sequelize');
 
-// Permissões de Parâmetros > Colaboradores > Configurar Permissões > Cadastros > 002 - Fornecedores
+// Permissões de Cadastros > Colaboradores > Configurar Permissões > Cadastros > 002 - Fornecedores
 const PERMISSAO_NOVO = '002.02';
 const PERMISSAO_ALTERAR = '002.03';
 const PERMISSAO_EXCLUIR = '002.04';
@@ -106,7 +106,7 @@ const USOS = () => [
 
 const descricaoLog = (f) => (f ? String(f.nome_fantasia || f.razao_social || '').trim() : '');
 
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 002 - Fornecedores';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 002 - Fornecedores';
 
 function semPermissao(res, acao, funcao) {
 	return res.status(403).json({

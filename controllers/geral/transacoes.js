@@ -12,11 +12,11 @@ const principal = require('../../databases/sq_principal');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
-// Parâmetros > Colaboradores > Configurar Permissões > Cadastros > 035 - Transações
+// Cadastros > Colaboradores > Configurar Permissões > Cadastros > 035 - Transações
 const PERMISSAO_NOVO = '035.02';
 const PERMISSAO_ALTERAR = '035.03';
 const PERMISSAO_EXCLUIR = '035.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 035 - Transações';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 035 - Transações';
 
 // Etapa 1: só estes campos são gravados pelo SAX Web; as demais configurações seguem no SAX desktop
 const TIPOS = { L: 'Complemento', C: 'Compra/Aquisição', H: 'Conhecimento de transporte', D: 'Devolução', O: 'Outras entradas/saídas', T: 'Transferência', V: 'Venda/Prestação de serviços', P: 'Permuta' };

@@ -42,7 +42,7 @@ const PERMISSOES = {
 };
 const ULTIMA_COMPRA = '477.02';
 
-const mensagemPermissao = (p, extra = '') => `Você não tem permissão para ${p.acao}.${extra}<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${p.caminho} &gt; Marcar ${p.funcao} (${p.codigo})</small>`;
+const mensagemPermissao = (p, extra = '') => `Você não tem permissão para ${p.acao}.${extra}<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${p.caminho} &gt; Marcar ${p.funcao} (${p.codigo})</small>`;
 const pode = (codigo, req) => helper.verificarPermissao(codigo, req.userId);
 const escaparHtml = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

@@ -220,6 +220,9 @@ async function localizar(empresaId, pagamentos, {
     const diferenca = (l, valor) => Math.abs(centavos(valor) - centavos(l.valor_bruto));
     const foraDaMargem = (l, valor) => diferenca(l, valor) > 0 && diferenca(l, valor) > m;
     const naoLocalizado = (linhas, valor) => linhas.length !== 1 || foraDaMargem(linhas[0], valor);
+    const DIAS_ANTES_DA_VENDA = 30;
+    const lancadoAntesDaVenda = (l, p) => !!(l.data_lancamento && p.data_venda)
+        && (new Date(`${p.data_venda}T00:00:00Z`) - new Date(`${l.data_lancamento}T00:00:00Z`)) / 86400000 > DIAS_ANTES_DA_VENDA;
 
     const vistos = new Set();
     const itens = [];
@@ -291,8 +294,9 @@ async function localizar(empresaId, pagamentos, {
             item.diferenca = (centavos(p.valor_bruto) - centavos(escolhida.valor_bruto)) / 100;
         } else {
             item.ja_baixado = false;
-            // Motivo e candidato (só informativos: a situação é a mesma do desktop)
-            const base = manual ? linhas : encontradas;
+            // Motivo e candidato (só informativos: a situação é a mesma do desktop). O NSU curto se repete ao longo
+            // dos anos: lançamento de mais de 30 dias antes da venda não pode ser deste pagamento e não é oferecido
+            const base = (manual ? linhas : encontradas).filter((l) => manual || !lancadoAntesDaVenda(l, p));
             item.ocorrencias = base.length;
             if (!base.length) {
                 item.motivo = 'sem_lancamento';

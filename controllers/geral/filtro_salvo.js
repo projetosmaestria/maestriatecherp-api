@@ -77,6 +77,14 @@ const TELAS = {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { nome: 'Contas a receber', campos: f.campos(), permitido: f.permitido };
 	},
+	conciliacao_extrato: () => {
+		const f = require('../financeiro/conciliacao_bancaria_filtros');
+		return { nome: 'Conciliação bancária: extrato', campos: f.camposExtrato(), permitido: f.permitido };
+	},
+	conciliacao_lancamentos: () => {
+		const f = require('../financeiro/conciliacao_bancaria_filtros');
+		return { nome: 'Conciliação bancária: lançamentos', campos: f.camposLancamentos(), permitido: f.permitido };
+	},
 	contas_pagar: () => {
 		const f = require('../financeiro/contas_pagar_filtros');
 		return { nome: 'Pagamentos', campos: f.campos(), permitido: f.permitido };
@@ -85,9 +93,29 @@ const TELAS = {
 		const f = require('../financeiro/faturamento_filtros');
 		return { nome: 'Faturamentos', campos: f.campos(), permitido: f.permitido };
 	},
+	contas_movimento: () => {
+		const f = require('../financeiro/contas_movimento_filtros');
+		return { nome: 'Contas movimento', campos: f.campos(), permitido: f.permitido };
+	},
+	formas_pagamento: () => {
+		const f = require('../financeiro/forma_pagamento_filtros');
+		return { nome: 'Formas de pagamento', campos: f.campos(), permitido: f.permitido };
+	},
 	tipos_recebimento: () => {
 		const f = require('../financeiro/tipo_recebimento_filtros');
 		return { nome: 'Tipos de pagamento/recebimento', campos: f.campos(), permitido: f.permitido };
+	},
+	planos_financeiros: () => {
+		const f = require('../financeiro/plano_financeiro_filtros');
+		return { nome: 'Plano financeiro', campos: f.campos(), permitido: f.permitido };
+	},
+	centros_custo: () => {
+		const f = require('../financeiro/centro_custo_filtros');
+		return { nome: 'Centros de custo', campos: f.campos(), permitido: f.permitido };
+	},
+	bancos: () => {
+		const f = require('../financeiro/banco_filtros');
+		return { nome: 'Bancos', campos: f.campos(), permitido: f.permitido };
 	},
 	caixa_balcao: () => {
 		const f = require('../financeiro/caixa_balcao_filtros');

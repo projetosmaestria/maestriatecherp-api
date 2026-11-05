@@ -15,12 +15,12 @@ const filtrosNivel = require('./nivel_filtros');
  * O GET não confere permissão (listas de níveis de outras telas, como produtos e tabelas de preços).
  */
 
-// Parâmetros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > Produtos > 372 - Níveis
+// Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > Produtos > 372 - Níveis
 // (o desktop confere a 005 por engano; o SAX Web usa a 372, a do item do menu)
 const PERMISSAO_NOVO = '372.02';
 const PERMISSAO_ALTERAR = '372.03';
 const PERMISSAO_EXCLUIR = '372.04';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 372 - Níveis';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 372 - Níveis';
 
 const SELECT = `SELECT niveis.CODIGO codigo, TRIM(niveis.SIGLA) sigla, niveis.DESCRICAO descricao, niveis.ATIVO ativo,
 	IF(niveis.DATA_CADASTRO > '1900-01-01', niveis.DATA_CADASTRO, NULL) data_cadastro,
