@@ -53,6 +53,11 @@ module.exports = function (app) {
     app.use('/marca_veic', require('./routes/geral/marca_veic'));
     app.use('/ambiente', require('./routes/geral/ambiente'));
     app.use('/garantia', require('./routes/geral/garantia'));
+    app.use('/centro_distribuicao', require('./routes/geral/centro_distribuicao'));
+    app.use('/receita_gnre', require('./routes/geral/receita_gnre'));
+    app.use('/produto_gnre', require('./routes/geral/produto_gnre'));
+    app.use('/detalhamento_gnre', require('./routes/geral/detalhamento_gnre'));
+    app.use('/campo_extra_gnre', require('./routes/geral/campo_extra_gnre'));
     app.use('/modelo_veic', require('./routes/geral/modelo_veic'));
     app.use('/tipo_veiculos', require('./routes/geral/tipo_veiculo'));
     app.use('/device', require('./routes/geral/device'));
@@ -117,6 +122,7 @@ module.exports = function (app) {
     app.use('/servico', require('./routes/compra/servico'));
     app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tipo_administracao', require('./routes/imobiliaria/tipo_administracao'));
+    app.use('/imovel', require('./routes/imobiliaria/imovel'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tabela_preco_cadastro', require('./routes/compra/tabela_preco_cadastro'));
     app.use('/tab_preco_cliente', require('./routes/compra/tabela_preco_cliente'));
@@ -142,6 +148,7 @@ module.exports = function (app) {
     app.use('/grid_preferencia', require('./routes/geral/grid_preferencia'));
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
     app.use('/serie', require('./routes/vendas/serie'));
+    app.use('/seguradora', require('./routes/vendas/seguradora'));
     app.use('/expedicao', require('./routes/vendas/expedicao'));
     app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
     app.use('/status', require('./routes/vendas/status'));

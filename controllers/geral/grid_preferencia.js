@@ -57,6 +57,41 @@ const TELAS = {
 		const f = require('./ambiente_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Tributações > Receitas GNRe
+	receitas_gnre: () => {
+		const f = require('./receita_gnre_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Tributações > Produtos GNRe
+	produtos_gnre: () => {
+		const f = require('./produto_gnre_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Tributações > Campos extras GNRe
+	campos_extras_gnre: () => {
+		const f = require('./campo_extra_gnre_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Tributações > Detalhamentos GNRe
+	detalhamentos_gnre: () => {
+		const f = require('./detalhamento_gnre_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Centros de distribuição
+	centros_distribuicao: () => {
+		const f = require('./centro_distribuicao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Seguradoras
+	seguradoras: () => {
+		const f = require('../vendas/seguradora_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Séries
+	series: () => {
+		const f = require('../vendas/serie_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Vendas > Cadastros > Produtos > Garantias
 	garantias: () => {
 		const f = require('./garantia_filtros');
@@ -65,6 +100,11 @@ const TELAS = {
 	// Imobiliária > Cadastros > Tipos de administração
 	tipos_administracao: () => {
 		const f = require('../imobiliaria/tipo_administracao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Imobiliária > Cadastros > Imóveis (colunas de shopping só com o módulo)
+	imoveis: () => {
+		const f = require('../imobiliaria/imovel_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Vendas > Cadastros > Serviços > Grupos

@@ -352,6 +352,7 @@ module.exports.ordemServico = async function (req, res) {
 			WHERE pr.CODIGO = :id AND TRIM(pr.COD_PRODUCAO) REGEXP '^[0-9]+$' AND CAST(TRIM(pr.COD_PRODUCAO) AS UNSIGNED) > 0
 			ORDER BY numero`, { id });
 
+		console.log(`[LOG-TEMP ordem_servico] id=${id} prefixo=${bancoEmpresa.prefixo()} pedidos_achados=${pedidos.length} numeros=${pedidos.map((p) => p.numero).join(',')}`); // LOG-TEMP
 		const data = [];
 		for (const p of pedidos) {
 			const [itens, producoes] = await Promise.all([
