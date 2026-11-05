@@ -57,6 +57,26 @@ const TELAS = {
 		const f = require('./ambiente_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Tributações > Receitas GNRe
+	receitas_gnre: () => {
+		const f = require('./receita_gnre_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Tributações > Produtos GNRe
+	produtos_gnre: () => {
+		const f = require('./produto_gnre_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Tributações > Campos extras GNRe
+	campos_extras_gnre: () => {
+		const f = require('./campo_extra_gnre_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Tributações > Detalhamentos GNRe
+	detalhamentos_gnre: () => {
+		const f = require('./detalhamento_gnre_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Cadastros > Centros de distribuição
 	centros_distribuicao: () => {
 		const f = require('./centro_distribuicao_filtros');
