@@ -249,6 +249,11 @@ const CONCILIACAO_EMPRESA = {
 	PAG_ACEITE: { ...PAGAR_EMPRESA.PAG_ACEITE, ajuda: 'O título a pagar só pode ser baixado depois de marcado como aceito. Vale na baixa do SAX desktop e na do SAX Web (baixa de pagamentos e conciliação bancária pelo extrato).' },
 };
 
+// Imobiliária (IMOBILIARIA/forms_cadastro/u_cadastroTipoAdmin.pas e demais telas do desktop que pedem a empresa)
+const IMOBILIARIA_SISTEMA = {
+	EXIGIR_EMPRESA: { ...SN, rotulo: 'Exigir a empresa nos cadastros', ajuda: 'No SAX desktop, os cadastros que têm o campo Empresa (como Imobiliária > Tipos de administração, contratos e vários cadastros de outros módulos) só são gravados com a empresa informada, e o cadastro novo já vem com a empresa do login. No SAX Web, os tipos de administração sempre exigem a empresa, com este parâmetro em "Sim" ou em "Não", e o cadastro novo já vem com a empresa do login.' },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -267,6 +272,7 @@ const ASSUNTOS = {
 	auxiliares: { rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs', sistema: AUX_SISTEMA },
 	ppcp: { rotulo: 'PPCP (produção)', icone: 'fa-industry', sistema: PPCP_SISTEMA },
 	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },
+	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 };
 
 /** Todos os parâmetros de um nível ('sistema' | 'empresa'), de todos os assuntos. */
