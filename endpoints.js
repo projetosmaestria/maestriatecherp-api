@@ -139,6 +139,7 @@ module.exports = function (app) {
     app.use('/grid_preferencia', require('./routes/geral/grid_preferencia'));
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
     app.use('/serie', require('./routes/vendas/serie'));
+    app.use('/seguradora', require('./routes/vendas/seguradora'));
     app.use('/expedicao', require('./routes/vendas/expedicao'));
     app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
     app.use('/status', require('./routes/vendas/status'));
@@ -158,6 +159,7 @@ module.exports = function (app) {
     app.use('/empresa_parametros', require('./routes/parametro/empresa_parametros'));
     app.use('/whatsapp', require('./routes/integracao/whatsapp'));
     app.use('/caixa_carrinho', require('./routes/vendas/caixa_carrinho'));
+    app.use('/separacao_ocorrencia', require('./routes/vendas/separacao_ocorrencia'));
 
     // PPCP
     app.use('/operacoes', require('./routes/ppcp/operacoes.js'));

@@ -57,6 +57,16 @@ const TELAS = {
 		const f = require('./ambiente_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Cadastros > Seguradoras
+	seguradoras: () => {
+		const f = require('../vendas/seguradora_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Séries
+	series: () => {
+		const f = require('../vendas/serie_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Vendas > Cadastros > Produtos > Garantias
 	garantias: () => {
 		const f = require('./garantia_filtros');
@@ -134,6 +144,10 @@ const TELAS = {
 	},
 	planos_financeiros: () => {
 		const f = require('../financeiro/plano_financeiro_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	separacao_ocorrencias: () => {
+		const f = require('../vendas/separacao_ocorrencia_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	centros_custo: () => {
