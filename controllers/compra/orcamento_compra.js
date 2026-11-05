@@ -964,25 +964,42 @@ function responderErros(res, erros) {
 	});
 }
 
+/**
+ * Inclusão de orçamento em duas etapas, para outras rotinas gravarem pelo mesmo caminho do cadastro (ex.: geração
+ * pela cotação de compra, controllers/compra/cotacao_compra_acoes.js):
+ *   preparar(req, corpo)                    valida como o POST (montarOrcamento + empresa/fornecedor liberados)
+ *   gravar(preparado, usuario, transaction) grava cad_comp, pro_comp e par_comp na transação de quem chama e
+ *                                           devolve o número gerado pelo banco (INSERT, sem "último do dia")
+ */
+async function prepararInclusao(req, corpo) {
+	const preparado = await montarOrcamento(corpo);
+	preparado.erros.push(...(await conferirAcesso(req, preparado.dados)));
+	return preparado;
+}
+
+async function gravarInclusao({ dados, param }, usuario, transaction) {
+	const colunas = { ...colunasCabecalho(dados), DATA_CADASTRO: agora().data, SITUACAO: 'EA', OBSERVACOES2: Buffer.alloc(0), DIA_INTERVALO: 'I' };
+	// APROVAR_ORCAMENTO_COMPRA_AUTOMA: o orçamento já nasce aprovado (em aberto, com data e usuário da aprovação)
+	if (param.aprovar_automatico) Object.assign(colunas, { DATA_APROVACAO: agora().dataHora, USUARIO_APROVACAO_ID: Number(usuario) || 0 });
+	const nomes = Object.keys(colunas);
+	const [id] = await db_principal.query(
+		`INSERT INTO ${P()}_principal.cad_comp (${nomes.join(', ')}) VALUES (${nomes.map((n) => `:${n}`).join(', ')})`,
+		{ replacements: colunas, transaction, type: QueryTypes.INSERT });
+	await gravarItensEParcelas(id, dados, transaction);
+	return id;
+}
+
+module.exports.inclusao = { preparar: prepararInclusao, gravar: gravarInclusao, LOG: LOG_CADASTRO };
+
 /** POST /orcamentos_compra — novo orçamento em aberto (027.02). */
 module.exports.criar = async function (req, res) {
 	try {
 		if (!(await helper.verificarPermissao(PERMISSAO.novo.codigo, req.userId))) return semPermissao(res, 'incluir orçamentos de compra', PERMISSAO.novo);
-		const { erros, dados, log, param } = await montarOrcamento(req.body);
-		erros.push(...(await conferirAcesso(req, dados)));
+		const preparado = await prepararInclusao(req, req.body);
+		const { erros, log, param } = preparado;
 		if (erros.length) return responderErros(res, erros);
 
-		const colunas = { ...colunasCabecalho(dados), DATA_CADASTRO: agora().data, SITUACAO: 'EA', OBSERVACOES2: Buffer.alloc(0), DIA_INTERVALO: 'I' };
-		// APROVAR_ORCAMENTO_COMPRA_AUTOMA: o orçamento já nasce aprovado (em aberto, com data e usuário da aprovação)
-		if (param.aprovar_automatico) Object.assign(colunas, { DATA_APROVACAO: agora().dataHora, USUARIO_APROVACAO_ID: Number(req.userId) || 0 });
-		const nomes = Object.keys(colunas);
-		const codigo = await db_principal.transaction(async (transaction) => {
-			const [id] = await db_principal.query(
-				`INSERT INTO ${P()}_principal.cad_comp (${nomes.join(', ')}) VALUES (${nomes.map((n) => `:${n}`).join(', ')})`,
-				{ replacements: colunas, transaction, type: QueryTypes.INSERT });
-			await gravarItensEParcelas(id, dados, transaction);
-			return id;
-		});
+		const codigo = await db_principal.transaction((transaction) => gravarInclusao(preparado, req.userId, transaction));
 
 		await auditoria.registrar(req, { ...LOG_CADASTRO, registroId: codigo, acao: 'I', depois: log });
 		res.status(201).json({ message: `Orçamento de compra ${codigo} incluído${param.aprovar_automatico ? ' e aprovado (parâmetro do sistema)' : ''}.`, codigo });

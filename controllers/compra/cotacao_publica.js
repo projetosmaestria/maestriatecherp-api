@@ -1,0 +1,421 @@
+const crypto = require('crypto');
+const db_principal = require('../../databases/sq_principal');
+const bancoEmpresa = require('../../utils/banco_empresa');
+const auditoria = require('../../utils/auditoria');
+const notificacao = require('../../utils/notificacao');
+const limiteTaxa = require('../../utils/limite_taxa');
+const linkCalc = require('../../services/compras/cotacao_link');
+const { interno: c } = require('./cotacao_compra');
+const { interno: acoes } = require('./cotacao_compra_acoes');
+
+/*
+ * Página do fornecedor na cotação de compra (sem login): /cotacao_publica, fora do verificarjwt (endpoints.js).
+ *
+ * Quem chama é só o front do SAX Web (App\Controllers\CotacaoFornecedor), pelo servidor — o navegador do fornecedor
+ * nunca chama a API. O front decifra o código do link (CNPJ + token, AES-256-GCM com a chave dele), chama a API da
+ * empresa (/cnpj/<cnpj>/cotacao_publica/...) e manda:
+ *   x-chave-front          chave compartilhada (LINK_PUBLICO_CHAVE_FRONT no .env dos dois lados), comparada em tempo constante;
+ *                          sem ela configurada (ou diferente) nada é atendido
+ *   x-ip-visitante         IP do fornecedor (limites e registro de acesso)
+ *   x-navegador-visitante  user-agent do fornecedor (registro de acesso, truncado)
+ * e, no corpo JSON, o token do link (43 caracteres; nunca na URL, para não ir para logs).
+ *
+ *   POST /cotacao_publica/conferir   { token }              204 se o link vale (a página só abre com ele), sem registrar acesso
+ *   POST /cotacao_publica/abrir      { token }              dados da página; registra o acesso ("visto")
+ *   POST /cotacao_publica/rascunho   { token, resposta }    rascunho automático (só tabelas da web, não vai para o mapa)
+ *   POST /cotacao_publica/enviar     { token, resposta }    envia (ou corrige até o prazo) a proposta: grava como a resposta
+ *                                                           digitada pelo comprador (gravarRespostaFornecedor), com
+ *                                                           RESPONDIDO_POR = 'F', copia para valor_cota, log e aviso no sino
+ *   POST /cotacao_publica/recusar    { token, motivo, contato_nome }
+ *
+ * Link inexistente, alterado, revogado, vencido, de cotação fechada (aprovada, cancelada, com orçamento do fornecedor),
+ * de fornecedor que saiu da cotação ou de outra empresa: sempre a mesma resposta 404. Os itens da página têm uma chave
+ * opaca (chaveItem); a gravação só aceita os itens da própria cotação e só o par cotação × fornecedor do link.
+ * Nunca devolve custo, preço pago, outros fornecedores nem os preços deles.
+ */
+
+const P = () => bancoEmpresa.prefixo();
+const { consultar, executar, agora, numero } = c;
+
+const MENSAGEM_INVALIDO = 'Link inválido ou expirado. Peça um novo link ao comprador.';
+const MAX_CORPO = 200 * 1024;
+const LOGO_MAX = 400 * 1024;
+
+// Limites em memória (o front também limita por IP com o Throttler do CodeIgniter)
+const limites = {
+	porIp: limiteTaxa.criar({ limite: 300, janelaMs: 10 * 60000 }),
+	invalidosPorIp: limiteTaxa.criar({ limite: 20, janelaMs: 60 * 60000, bloqueioMs: 60 * 60000 }),
+	gravacoesPorLink: limiteTaxa.criar({ limite: 300, janelaMs: 60 * 60000 }),
+};
+
+const naoEncontrado = (res) => res.status(404).json({ message: MENSAGEM_INVALIDO });
+function muitasTentativas(res, segundos) {
+	if (segundos > 0) res.set('Retry-After', String(segundos));
+	return res.status(429).json({ message: 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.' });
+}
+
+/* ---------- Middlewares ---------- */
+
+const digest = (v) => crypto.createHash('sha256').update(String(v || ''), 'utf8').digest();
+
+/** Só o front, com a chave compartilhada; também fixa o IP do visitante para limites, registro e auditoria. */
+function chaveFront(req, res, next) {
+	const esperada = String(process.env.LINK_PUBLICO_CHAVE_FRONT || '');
+	const recebida = String(req.headers['x-chave-front'] || '');
+	const ok = esperada.length >= 32 && recebida.length > 0 && crypto.timingSafeEqual(digest(esperada), digest(recebida));
+	if (!ok) {
+		if (esperada.length < 32) console.error('[Cotação pública] LINK_PUBLICO_CHAVE_FRONT não configurada (mín. 32 caracteres): rota desligada.');
+		return res.status(403).json({ message: 'Acesso negado.' });
+	}
+	const ip = String(req.headers['x-ip-visitante'] || '').trim();
+	req.ipVisitante = /^[0-9a-fA-F:.]{2,45}$/.test(ip) ? ip : String(req.ip || '').replace(/^::ffff:/, '');
+	req.navegadorVisitante = String(req.headers['x-navegador-visitante'] || '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 255);
+	// A auditoria lê o IP de x-forwarded-for
+	req.headers['x-forwarded-for'] = req.ipVisitante;
+	if (Number(req.headers['content-length'] || 0) > MAX_CORPO) return res.status(413).json({ message: 'Resposta grande demais.' });
+	next();
+}
+
+function limitePorIp(req, res, next) {
+	const ip = req.ipVisitante;
+	if (limites.invalidosPorIp.bloqueado(ip)) return muitasTentativas(res, limites.invalidosPorIp.segundosRestantes(ip));
+	if (!limites.porIp.consumir(ip)) return muitasTentativas(res, limites.porIp.segundosRestantes(ip));
+	next();
+}
+
+/* ---------- Link ---------- */
+
+/** Link válido: { id, cotacao, fornecedor, hash, situacao, ... } ou null. */
+async function localizar(token) {
+	if (!linkCalc.tokenComFormato(token)) return null;
+	const hash = linkCalc.hashToken(token);
+	const p = `${P()}_principal`;
+	const [r] = await consultar(`
+		SELECT r.ID id, r.COTACAO cotacao, r.FORNECEDOR fornecedor, r.TOKEN_HASH hash, r.SITUACAO situacao,
+		       DATE_FORMAT(r.LINK_EXPIRA_EM, '%Y-%m-%d %H:%i:%s') expira, r.LINK_REVOGADO_EM revogado, r.LINK_CRIADO_POR criado_por,
+		       DATE_FORMAT(r.RESPONDIDO_EM, '%Y-%m-%d %H:%i:%s') respondido_em, r.RESPONDIDO_POR respondido_por,
+		       c.SITUACAO cotacao_situacao, DATE_FORMAT(cp.PRAZO_RESPOSTA, '%Y-%m-%d %H:%i:%s') prazo, cp.ENCERRADA_EM encerrada,
+		       (SELECT COALESCE(MAX(fc.ORCAMENTO), -1) FROM ${p}.for_cota fc WHERE fc.COTACAO = r.COTACAO AND fc.FORNECEDOR = r.FORNECEDOR) orcamento
+		  FROM ${p}.cotacao_fornecedor_resposta r
+		  JOIN ${p}.cad_cota c ON c.CODIGO = r.COTACAO
+		  LEFT JOIN ${p}.cotacao_complemento cp ON cp.COTACAO = r.COTACAO
+		 WHERE r.TOKEN_HASH = :hash`, { hash });
+	const t = agora().dataHora;
+	if (!r || !linkCalc.mesmoHash(r.hash, hash)) return null;
+	if (r.revogado || r.situacao === 'X' || !r.expira || r.expira <= t) return null;
+	if (r.cotacao_situacao !== 'EA' || Number(r.orcamento) !== 0 || r.encerrada) return null;
+	if (r.prazo && r.prazo < t) return null;
+	return { ...r, cotacao: Number(r.cotacao), fornecedor: Number(r.fornecedor), id: Number(r.id) };
+}
+
+/** Lê o token do corpo; inválido conta como tentativa errada do IP. Responde e devolve null quando não serve. */
+async function linkDaRequisicao(req, res) {
+	const link = await localizar(req.body && req.body.token);
+	if (link) return link;
+	const ip = req.ipVisitante;
+	limites.invalidosPorIp.consumir(ip);
+	if (limites.invalidosPorIp.bloqueado(ip)) muitasTentativas(res, limites.invalidosPorIp.segundosRestantes(ip));
+	else naoEncontrado(res);
+	return null;
+}
+
+async function registrarAcesso(req, link, acao, transaction) {
+	const p = `${P()}_principal`;
+	const t = agora().dataHora;
+	await executar(`INSERT INTO ${p}.cotacao_link_acesso (RESPOSTA_ID, DATA_HORA, IP, NAVEGADOR, ACAO) VALUES (:id, :t, :ip, :nav, :acao)`,
+		{ id: link.id, t, ip: req.ipVisitante.slice(0, 45), nav: req.navegadorVisitante, acao }, transaction);
+	await executar(`UPDATE ${p}.cotacao_fornecedor_resposta SET PRIMEIRO_ACESSO = COALESCE(PRIMEIRO_ACESSO, :t), ULTIMO_ACESSO = :t, ACESSOS = ACESSOS + 1,
+		SITUACAO = IF(SITUACAO IN ('N', 'E'), 'V', SITUACAO) WHERE ID = :id`, { id: link.id, t }, transaction);
+}
+
+/** Erro de banco/servidor: não confunde com link inválido. */
+function erroServidor(res, erro, onde) {
+	if (erro instanceof bancoEmpresa.ErroSemEmpresa) return naoEncontrado(res);
+	console.error(`[Cotação pública] ${onde}:`, erro && erro.message ? erro.message : erro);
+	return res.status(503).json({ message: 'Não foi possível atender agora. Tente de novo em alguns minutos.' });
+}
+
+/* ---------- Dados da página ---------- */
+
+function tipoImagem(buffer) {
+	const hex = buffer.subarray(0, 4).toString('hex').toUpperCase();
+	if (hex.startsWith('FFD8')) return 'image/jpeg';
+	if (hex.startsWith('89504E47')) return 'image/png';
+	if (hex.startsWith('47494638')) return 'image/gif';
+	return null;
+}
+
+const textoValido = (t) => (/[\p{L}\p{N}]/u.test(String(t ?? '')) ? String(t).trim() : '');
+const telefoneValido = (t) => (String(t || '').replace(/\D/g, '').replace(/^0+/, '').length >= 10 && !/^(\d)\1+$/.test(String(t).replace(/\D/g, '')) ? String(t).trim() : '');
+
+async function empresaDaCotacao(filial) {
+	const [e] = await consultar(`SELECT FILIAL filial, COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NULLIF(TRIM(NOME_REDUZ), ''), TRIM(RAZAO_SOCIAL)) nome,
+		TRIM(RAZAO_SOCIAL) razao_social, TRIM(CIDADE) cidade, TRIM(ESTADO) uf, TRIM(TELEFONE) telefone, LOGOMARCA logomarca, LOGONFE logonfe
+		FROM ${P()}_principal.empresas WHERE ${Number(filial) > 0 ? 'FILIAL = :filial' : "COALESCE(ATIVO, 'S') <> 'N'"} ORDER BY FILIAL LIMIT 1`, { filial: Number(filial) || 0 });
+	if (!e) return { nome: '', cidade: '', uf: '', telefone: '', logo: null };
+	const imagem = [e.logomarca, e.logonfe].map((b) => (b ? Buffer.from(b) : null)).find((b) => b && b.length > 0 && b.length <= LOGO_MAX && tipoImagem(b));
+	return {
+		nome: e.nome || '', razao_social: e.razao_social || '', cidade: textoValido(e.cidade), uf: textoValido(e.uf), telefone: telefoneValido(e.telefone),
+		logo: imagem ? `data:${tipoImagem(imagem)};base64,${imagem.toString('base64')}` : null,
+	};
+}
+
+/** Itens da cotação com a chave opaca do link (mesma ordem da cotação). */
+const itensComChave = (k, link) => k.itens.map((i, n) => ({ ...i, chave: linkCalc.chaveItem(link.hash, i.produto), rotulo: `Item ${n + 1} (${i.descricao})` }));
+
+/** POST /cotacao_publica/conferir — só diz se o link vale (a página do front abre ou responde 404). */
+async function conferir(req, res) {
+	try {
+		const link = await linkDaRequisicao(req, res);
+		if (link) res.status(204).send();
+	} catch (erro) {
+		erroServidor(res, erro, 'conferir');
+	}
+}
+
+/** POST /cotacao_publica/abrir — dados da página do fornecedor (só a própria cotação e a própria resposta). */
+async function abrir(req, res) {
+	try {
+		const link = await linkDaRequisicao(req, res);
+		if (!link) return;
+		const k = await c.carregar(link.cotacao);
+		const f = k && k.fornecedores.find((x) => x.fornecedor === link.fornecedor);
+		if (!k || !f) return naoEncontrado(res);
+		await registrarAcesso(req, link, 'V');
+
+		const p = `${P()}_principal`;
+		const [respostaItens, [comprador], empresa, regras] = await Promise.all([
+			consultar(`SELECT COD_PROD_SERV produto, DISPONIVEL disponivel, PRECO preco, DESCONTO desconto, PERC_IPI perc_ipi, PRAZO_ENTREGA_DIAS prazo_entrega_dias,
+				MARCA marca, CODIGO_FORNECEDOR codigo_fornecedor, OBSERVACAO observacao
+				FROM ${p}.cotacao_resposta_item WHERE COTACAO = :cotacao AND FORNECEDOR = :fornecedor AND PROD_SERV = 'P'`, { cotacao: k.codigo, fornecedor: f.fornecedor }),
+			k.comprador_codigo ? consultar(`SELECT COALESCE(NULLIF(TRIM(NOME), ''), APELIDO) nome, TRIM(EMAIL) email, TRIM(CELULAR) celular, TRIM(TELEFONE) telefone
+				FROM ${P()}_publico.cad_vend WHERE CODIGO = :codigo`, { codigo: k.comprador_codigo }) : Promise.resolve([]),
+			empresaDaCotacao(k.filial),
+			c.regrasDaEmpresa(k.filial),
+		]);
+		const porProduto = new Map(respostaItens.map((r) => [Number(r.produto), r]));
+		// Código do produto no fornecedor (do cadastro, for_prod) quando ele ainda não informou o dele
+		const doCadastro = new Map(k.ofertas.filter((o) => o.fornecedor === f.fornecedor).map((o) => [o.produto, o.codigo_fornecedor]));
+		const itens = itensComChave(k, link);
+		const r = f.resposta;
+		const emailComprador = comprador ? String(comprador.email || '').split(/[;,\s]+/)[0] : '';
+		res.set('Cache-Control', 'no-store');
+		res.json({
+			empresa: { nome: empresa.nome, cidade: empresa.cidade, uf: empresa.uf, telefone: empresa.telefone, logo: empresa.logo },
+			comprador: comprador ? {
+				nome: textoValido(comprador.nome), email: linkCalc.EMAIL_VALIDO.test(emailComprador) ? emailComprador : '',
+				telefone: telefoneValido(comprador.celular) || telefoneValido(comprador.telefone),
+			} : null,
+			fornecedor: { nome: f.nome },
+			cotacao: {
+				numero: k.codigo, data: k.data_cadastro, prazo_resposta: k.prazo_resposta || null, mensagem: k.mensagem_fornecedor || '',
+				casas_quantidade: regras.decimais_quantidade, casas_preco: Math.max(2, Math.min(regras.decimais_unitario, 6)),
+			},
+			itens: itens.map((i) => ({
+				item: i.chave, descricao: i.descricao, unidade: i.unidade, quantidade: i.quantidade, data_desejada: i.data_previsao || null,
+				referencia: [i.num_fabricante, i.num_original].filter(Boolean).join(' / '),
+				codigo_fornecedor: doCadastro.get(i.produto) || '',
+			})),
+			resposta: {
+				situacao: link.situacao === 'N' || link.situacao === 'E' ? 'V' : link.situacao,
+				enviada_em: ['C', 'D'].includes(link.situacao) ? link.respondido_em : null,
+				// C = registrada pelo comprador (ex.: por telefone); F = pelo próprio fornecedor
+				enviada_por: ['C', 'D'].includes(link.situacao) ? (link.respondido_por === 'C' ? 'comprador' : 'fornecedor') : null,
+				alterada_em: r.alterado_em || null,
+				contato_nome: r.contato_nome || '', contato_telefone: r.contato_telefone || '', contato_email: r.contato_email || '',
+				prazos_dias: r.prazos_dias || '', condicao_pagamento: r.condicao_pagamento || '', tipo_frete: r.tipo_frete || '',
+				valor_frete: numero(r.valor_frete), validade_proposta: r.validade_proposta || '', prazo_entrega_dias: numero(r.prazo_entrega_dias),
+				observacao: r.observacao || '', motivo_recusa: r.motivo_recusa || '',
+				itens: itens.filter((i) => porProduto.has(i.produto)).map((i) => {
+					const x = porProduto.get(i.produto);
+					return {
+						item: i.chave, disponivel: x.disponivel === 'N' ? 'N' : 'S', preco: numero(x.preco), desconto: numero(x.desconto), perc_ipi: numero(x.perc_ipi),
+						prazo_entrega_dias: numero(x.prazo_entrega_dias), marca: x.marca || '', codigo_fornecedor: x.codigo_fornecedor || '', observacao: x.observacao || '',
+					};
+				}),
+			},
+			limites: linkCalc.LIMITES,
+		});
+	} catch (erro) {
+		erroServidor(res, erro, 'abrir');
+	}
+}
+
+/* ---------- Gravação ---------- */
+
+/**
+ * Converte a resposta da página (itens pela chave opaca) para o formato de lerResposta (itens pelo produto).
+ * Chave que não é desta cotação/link vira erro.
+ */
+function respostaPorProduto(corpo, itens) {
+	const b = corpo && typeof corpo === 'object' ? corpo : {};
+	const porChave = new Map(itens.map((i) => [i.chave, i]));
+	const erros = [];
+	const lista = Array.isArray(b.itens) ? b.itens.slice(0, itens.length + 1) : [];
+	const convertidos = [];
+	for (const i of lista) {
+		const item = porChave.get(String((i && i.item) || ''));
+		if (!item) { erros.push('A cotação foi alterada pelo comprador. Recarregue a página.'); break; }
+		convertidos.push({ ...i, produto: item.produto });
+	}
+	return { erros, corpo: { ...b, itens: convertidos, recusou: false } };
+}
+
+/** Lê e valida a resposta enviada pela página; responde 422 e devolve null se houver problema. */
+function lerRespostaPublica(req, res, k, link, { completa }) {
+	const itens = itensComChave(k, link);
+	const conv = respostaPorProduto(req.body && req.body.resposta, itens);
+	if (conv.erros.length) { res.status(409).json({ message: conv.erros[0], recarregar: true }); return null; }
+	const resposta = linkCalc.lerResposta(conv.corpo, itens.map((i) => ({ produto: i.produto, descricao: i.descricao, rotulo: i.rotulo })), { hoje: agora().data });
+	const erros = [...resposta.erros];
+	if (completa && !erros.length) erros.push(...linkCalc.pendenciasEnvio(resposta, itens));
+	if (erros.length) { res.status(422).json({ message: 'Revise a proposta.', erros }); return null; }
+	return resposta;
+}
+
+/** Dentro da transação: o link continua o mesmo e válido (outra aba/comprador pode ter revogado). */
+const conferirNaTransacao = (link) => async (transaction) => {
+	const [r] = await consultar(`SELECT TOKEN_HASH h, LINK_REVOGADO_EM rv, SITUACAO s FROM ${P()}_principal.cotacao_fornecedor_resposta WHERE ID = :id FOR UPDATE`, { id: link.id }, transaction);
+	if (!r || !linkCalc.mesmoHash(r.h, link.hash) || r.rv || r.s === 'X') throw Object.assign(new Error('link'), { status: 404 });
+};
+
+/** Prepara o req para a auditoria: sem usuário do sistema, autor "Fornecedor (link)" e origem própria. */
+function autorFornecedor(req) {
+	req.userId = 0;
+	req._apelidoAuditoria = 'Fornecedor (link)';
+	req.origemAuditoria = 'LINK_FORNECEDOR';
+}
+
+async function avisarComprador(k, link, f, { titulo, mensagem, conferirTodos = true }) {
+	const destinos = [...new Set([Number(k.comprador_codigo) || 0, Number(link.criado_por) || 0].filter((x) => x > 0))];
+	for (const usuario of destinos) {
+		try {
+			await notificacao.criar(usuario, {
+				tipo: 'COTACAO', titulo, mensagem, link: `purchase/quotations/view/${k.codigo}`, registroTabela: 'cad_cota', registroId: k.codigo,
+			});
+		} catch (erro) {
+			console.error('[Cotação pública] aviso ao comprador:', erro.message);
+		}
+	}
+	// Todos responderam (ou recusaram): mais um aviso, só quando esta resposta foi a que faltava
+	if (!conferirTodos) return;
+	try {
+		const [t] = await consultar(`SELECT COUNT(*) n, SUM(r.SITUACAO IN ('C', 'D')) respondidos FROM ${P()}_principal.for_cota fc
+			LEFT JOIN ${P()}_principal.cotacao_fornecedor_resposta r ON r.COTACAO = fc.COTACAO AND r.FORNECEDOR = fc.FORNECEDOR WHERE fc.COTACAO = :codigo`, { codigo: k.codigo });
+		if (t && Number(t.n) > 1 && Number(t.respondidos) === Number(t.n)) {
+			for (const usuario of destinos) {
+				await notificacao.criar(usuario, {
+					tipo: 'COTACAO', titulo: `Cotação ${k.codigo}: todos os fornecedores responderam`,
+					mensagem: `Os ${t.n} fornecedores da cotação ${k.codigo} já responderam. Abra o mapa comparativo para escolher os preços.`,
+					link: `purchase/quotations/view/${k.codigo}`, registroTabela: 'cad_cota', registroId: k.codigo,
+				}).catch(() => {});
+			}
+		}
+	} catch (erro) { /* aviso extra: não interrompe */ }
+}
+
+async function carregarParaGravar(req, res) {
+	const link = await linkDaRequisicao(req, res);
+	if (!link) return null;
+	if (!limites.gravacoesPorLink.consumir(link.hash)) { muitasTentativas(res, limites.gravacoesPorLink.segundosRestantes(link.hash)); return null; }
+	const k = await c.carregar(link.cotacao);
+	const f = k && k.fornecedores.find((x) => x.fornecedor === link.fornecedor);
+	if (!k || !f) { naoEncontrado(res); return null; }
+	return { link, k, f };
+}
+
+function erroGravacao(res, erro, onde) {
+	if (erro && erro.status === 404) return naoEncontrado(res);
+	if (erro && erro.status === 409) return naoEncontrado(res);
+	return erroServidor(res, erro, onde);
+}
+
+/** POST /cotacao_publica/rascunho — salva sem enviar (o comprador vê "rascunho"; os preços não vão para o mapa). */
+async function rascunho(req, res) {
+	try {
+		const x = await carregarParaGravar(req, res);
+		if (!x) return;
+		const { link, k, f } = x;
+		if (['C', 'D'].includes(link.situacao)) {
+			return res.status(409).json({ message: 'Sua resposta já foi enviada. Para mudar, ajuste os campos e use "Enviar correção".', enviada: true });
+		}
+		const resposta = lerRespostaPublica(req, res, k, link, { completa: false });
+		if (!resposta) return;
+		await acoes.gravarRespostaFornecedor(k, f.fornecedor, resposta, { situacao: 'R', copiarValorCota: false, conferir: conferirNaTransacao(link) });
+		await registrarAcesso(req, link, 'R');
+		res.json({ message: 'Rascunho salvo.', salvo_em: agora().dataHora.slice(0, 16) });
+	} catch (erro) {
+		erroGravacao(res, erro, 'rascunho');
+	}
+}
+
+/** POST /cotacao_publica/enviar — envia (ou corrige) a proposta: vai para o mapa do comprador. */
+async function enviar(req, res) {
+	try {
+		const x = await carregarParaGravar(req, res);
+		if (!x) return;
+		const { link, k, f } = x;
+		const resposta = lerRespostaPublica(req, res, k, link, { completa: true });
+		if (!resposta) return;
+		const correcao = link.situacao === 'C' && link.respondido_por === 'F';
+		const t = agora().dataHora;
+		await acoes.gravarRespostaFornecedor(k, f.fornecedor, resposta, {
+			situacao: 'C', respondidoPor: 'F', usuario: 0, respondidoEm: correcao && link.respondido_em ? link.respondido_em : t,
+			conferir: conferirNaTransacao(link),
+		});
+		await registrarAcesso(req, link, 'E');
+		autorFornecedor(req);
+		await acoes.registrarLogResposta(req, k, f, resposta, 'C',
+			`${correcao ? 'proposta corrigida' : 'proposta enviada'} por Fornecedor ${f.fornecedor} - ${f.nome} (link)`);
+		const cotados = resposta.itens.filter((i) => i.preco > 0).length;
+		await avisarComprador(k, link, f, {
+			titulo: `Cotação ${k.codigo}: ${f.nome} ${correcao ? 'corrigiu a proposta' : 'enviou a proposta'}`,
+			mensagem: `${f.nome} ${correcao ? 'corrigiu a proposta' : 'respondeu'} pelo link: ${cotados} de ${k.itens.length} ${k.itens.length === 1 ? 'item cotado' : 'itens cotados'}.`,
+			conferirTodos: !['C', 'D'].includes(link.situacao),
+		});
+		res.json({ message: correcao ? 'Correção enviada. O comprador já recebeu a proposta atualizada.' : 'Proposta enviada. Obrigado!', enviada_em: t.slice(0, 16), situacao: 'C' });
+	} catch (erro) {
+		erroGravacao(res, erro, 'enviar');
+	}
+}
+
+/** POST /cotacao_publica/recusar — { motivo, contato_nome } — o fornecedor não vai cotar. */
+async function recusar(req, res) {
+	try {
+		const x = await carregarParaGravar(req, res);
+		if (!x) return;
+		const { link, k, f } = x;
+		const b = req.body || {};
+		const motivo = String(b.motivo ?? '').trim();
+		const nome = String(b.contato_nome ?? '').trim();
+		const erros = [];
+		if (motivo.length > linkCalc.LIMITES.motivo) erros.push(`Motivo: até ${linkCalc.LIMITES.motivo} caracteres.`);
+		if (nome.length > linkCalc.LIMITES.contato) erros.push(`Seu nome: até ${linkCalc.LIMITES.contato} caracteres.`);
+		if (erros.length) return res.status(422).json({ message: 'Revise a recusa.', erros });
+		// Mantém o que já estava (contato, prazos...) e zera os preços: o item sai do mapa
+		const r = f.resposta;
+		const itensAtuais = k.ofertas.filter((o) => o.fornecedor === f.fornecedor);
+		const resposta = linkCalc.lerResposta({
+			contato_nome: nome || r.contato_nome, prazos_dias: r.prazos_dias, condicao_pagamento: r.condicao_pagamento, tipo_frete: r.tipo_frete,
+			valor_frete: r.valor_frete, prazo_entrega_dias: r.prazo_entrega_dias, observacao: r.observacao, recusou: true, motivo_recusa: motivo,
+			itens: itensAtuais.map((o) => ({ produto: o.produto, disponivel: o.disponivel, marca: o.marca, codigo_fornecedor: o.codigo_fornecedor, observacao: o.observacao,
+				perc_ipi: o.perc_ipi, prazo_entrega_dias: o.prazo_entrega_dias })),
+		}, k.itens);
+		if (resposta.erros.length) return res.status(422).json({ message: 'Revise a recusa.', erros: resposta.erros });
+		const t = agora().dataHora;
+		await acoes.gravarRespostaFornecedor(k, f.fornecedor, resposta, { situacao: 'D', respondidoPor: 'F', usuario: 0, respondidoEm: t, conferir: conferirNaTransacao(link) });
+		await registrarAcesso(req, link, 'D');
+		autorFornecedor(req);
+		await acoes.registrarLogResposta(req, k, f, resposta, 'D', `cotação recusada por Fornecedor ${f.fornecedor} - ${f.nome} (link)`);
+		await avisarComprador(k, link, f, {
+			titulo: `Cotação ${k.codigo}: ${f.nome} recusou`,
+			mensagem: `${f.nome} recusou a cotação ${k.codigo} pelo link${motivo ? `: ${motivo}` : '.'}`,
+			conferirTodos: !['C', 'D'].includes(link.situacao),
+		});
+		res.json({ message: 'Recusa registrada. Obrigado por avisar.', situacao: 'D', enviada_em: t.slice(0, 16) });
+	} catch (erro) {
+		erroGravacao(res, erro, 'recusar');
+	}
+}
+
+module.exports = { chaveFront, limitePorIp, conferir, abrir, rascunho, enviar, recusar, localizar, limites, MENSAGEM_INVALIDO };

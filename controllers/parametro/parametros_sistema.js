@@ -34,7 +34,7 @@ async function permitido(req, res, p) {
 	return false;
 }
 
-const catalogo = (cat) => Object.entries(cat).map(([chave, { valores, ...d }]) => ({ chave, ...d, opcoes: d.opcoes || (d.tipo === 'sn' ? { S: 'Sim', N: 'Não' } : undefined) }));
+const catalogo = (cat) => Object.entries(cat).map(([chave, { valores, tabela, ...d }]) => ({ chave, ...d, opcoes: d.opcoes || (d.tipo === 'sn' ? { S: 'Sim', N: 'Não' } : undefined) }));
 
 /** Valor legível para o log (rótulo da opção, moeda com vírgula). */
 // Sim/Não lido do banco: S/N ou, quando o catálogo define "valores" (ex.: 'True'/'False'), o texto do desktop
@@ -95,6 +95,29 @@ const assuntosDo = (nivel) => Object.entries(ASSUNTOS).filter(([, a]) => Object.
 const rotulos = (cat) => Object.fromEntries(Object.entries(cat).map(([k, d]) => [k, d.rotulo]));
 const paraLog = (cat, linha) => Object.fromEntries(Object.entries(cat).map(([k, d]) => [k, legivel(d, linha[k])]));
 
+/*
+ * Parâmetros só do SAX Web, por empresa (catálogo com tabela: 'empresa_parametros' — ex.: os das Cotações): ficam na
+ * tabela empresa_parametros (uma linha por empresa, empresa_id = FILIAL), não em principal.empresas. Sem linha gravada
+ * vale o `padrao` do catálogo.
+ */
+const ehWeb = (d) => d && d.tabela === 'empresa_parametros';
+const chavesWeb = (cat) => Object.keys(cat).filter((k) => ehWeb(cat[k]));
+
+/** Função filial -> { chave: valor } com os parâmetros só da web das empresas informadas. */
+async function valoresWeb(cat, listaFiliais) {
+	const chaves = chavesWeb(cat);
+	const colunas = chaves.length ? await parametrosCliente.colunasExistentes('empresa_parametros', chaves) : [];
+	const mapa = new Map();
+	if (colunas.length && listaFiliais.length) {
+		const linhas = await consultar(`SELECT empresa_id, ${colunas.join(', ')} FROM empresa_parametros WHERE empresa_id IN (:filiais)`, { filiais: listaFiliais });
+		for (const l of linhas) mapa.set(Number(l.empresa_id), l);
+	}
+	return (filial) => Object.fromEntries(chaves.map((k) => {
+		const l = mapa.get(Number(filial));
+		return [k, l && l[k] !== undefined && l[k] !== null ? l[k] : (cat[k].padrao ?? null)];
+	}));
+}
+
 module.exports.index = async function (req, res) {
 	try {
 		const EMPRESA = todos('empresa');
@@ -105,6 +128,7 @@ module.exports.index = async function (req, res) {
 				${colunasEmpresa.length ? ', ' + colunasEmpresa.join(', ') : ''} FROM empresas ORDER BY COALESCE(ATIVO, 'S') = 'N', FILIAL`),
 			parametrosCliente.empresaDoLogin(),
 		]);
+		const web = await valoresWeb(EMPRESA, empresas.map((e) => Number(e.filial)));
 		res.json({
 			assuntos: Object.entries(ASSUNTOS).map(([chave, a]) => ({
 				chave, rotulo: a.rotulo, icone: a.icone, sistema: catalogo(a.sistema || {}), empresa: catalogo(a.empresa || {}),
@@ -112,7 +136,7 @@ module.exports.index = async function (req, res) {
 			sistema: normalizar(todos('sistema'), sistema),
 			empresas: empresas.map((e) => ({
 				filial: e.filial, nome: e.nome_fantasia || e.razao_social, razao_social: e.razao_social, cnpj: e.cnpj, ativo: e.ativo,
-				valores: normalizar(EMPRESA, e),
+				valores: normalizar(EMPRESA, { ...e, ...web(e.filial) }),
 			})),
 			filial_login: login ? login.filial : null,
 		});
@@ -132,9 +156,10 @@ module.exports.empresa = async function (req, res) {
 		const [linha] = await consultar(`SELECT FILIAL filial, TRIM(NOME_FANTASIA) nome, TRIM(RAZAO_SOCIAL) razao_social${colunas.length ? ', ' + colunas.join(', ') : ''} FROM empresas WHERE FILIAL = :filial`, { filial });
 		if (!linha) return res.status(404).json({ message: 'Empresa não encontrada.' });
 		const login = await parametrosCliente.empresaDoLogin();
+		const web = await valoresWeb(cat, [filial]);
 		res.json({
 			assuntos: assuntosDo('empresa'), filial: linha.filial, nome: linha.nome || linha.razao_social,
-			valores: normalizar(cat, linha), filial_login: login ? login.filial : null,
+			valores: normalizar(cat, { ...linha, ...web(filial) }), filial_login: login ? login.filial : null,
 		});
 	} catch (erro) {
 		console.error('Parâmetros da empresa:', erro);
@@ -172,14 +197,29 @@ module.exports.gravarEmpresa = async function (req, res) {
 		if (!(await require('../../services/parametro/empresa').liberada(req, filial))) return res.status(404).json({ message: 'Empresa não encontrada ou não liberada para você.' });
 		const cat = todos('empresa');
 		const colunas = await parametrosCliente.colunasExistentes('empresas', Object.keys(cat));
-		const ler = async () => (await consultar(`SELECT FILIAL filial, TRIM(NOME_FANTASIA) nome${colunas.length ? ', ' + colunas.join(', ') : ''} FROM empresas WHERE FILIAL = :filial`, { filial }))[0];
+		const ler = async () => {
+			const linha = (await consultar(`SELECT FILIAL filial, TRIM(NOME_FANTASIA) nome${colunas.length ? ', ' + colunas.join(', ') : ''} FROM empresas WHERE FILIAL = :filial`, { filial }))[0];
+			return linha ? { ...linha, ...(await valoresWeb(cat, [filial]))(filial) } : linha;
+		};
 		const antes = await ler();
 		if (!antes) return res.status(404).json({ message: 'Empresa não encontrada.' });
 		const { valores, problemas } = validar(cat, req.body || {});
-		Object.keys(valores).filter((c) => !colunas.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro não existe nesta base`));
+		// Os do desktop vão para principal.empresas; os só da web, para empresa_parametros
+		const web = Object.fromEntries(Object.entries(valores).filter(([k]) => ehWeb(cat[k])));
+		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !ehWeb(cat[k])));
+		const colunasWeb = await parametrosCliente.colunasExistentes('empresa_parametros', Object.keys(web));
+		Object.keys(desktop).filter((c) => !colunas.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro não existe nesta base`));
+		Object.keys(web).filter((c) => !colunasWeb.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro ainda não existe nesta base (peça ao suporte para aplicar o script do banco)`));
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 		if (!Object.keys(valores).length) return res.status(422).json({ message: 'Nada a gravar.' });
-		await principal.query(`UPDATE empresas SET ${Object.keys(valores).map((k) => `${k} = :${k}`).join(', ')} WHERE FILIAL = :filial`, { replacements: { ...valores, filial } });
+		if (Object.keys(desktop).length) {
+			await principal.query(`UPDATE empresas SET ${Object.keys(desktop).map((k) => `${k} = :${k}`).join(', ')} WHERE FILIAL = :filial`, { replacements: { ...desktop, filial } });
+		}
+		if (Object.keys(web).length) {
+			const nomes = Object.keys(web);
+			await principal.query(`INSERT INTO empresa_parametros (empresa_id, ${nomes.join(', ')}) VALUES (:filial, ${nomes.map((k) => `:${k}`).join(', ')})
+				ON DUPLICATE KEY UPDATE ${nomes.map((k) => `${k} = VALUES(${k})`).join(', ')}`, { replacements: { ...web, filial } });
+		}
 		await auditoria.registrar(req, {
 			tabela: 'empresas', entidade: 'Empresa', registroId: filial, acao: 'A', descricao: `Parâmetros da empresa ${filial} - ${antes.nome || ''}`.trim(),
 			antes: paraLog(cat, antes), depois: paraLog(cat, await ler()), rotulos: rotulos(cat),

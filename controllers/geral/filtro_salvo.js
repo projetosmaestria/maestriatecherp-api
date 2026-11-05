@@ -81,6 +81,10 @@ const TELAS = {
 		const f = require('../compra/orcamento_compra_filtros');
 		return { nome: 'Orçamentos de compra', campos: f.campos(), permitido: f.permitido };
 	},
+	cotacoes_compra: () => {
+		const f = require('../compra/cotacao_compra_filtros');
+		return { nome: 'Cotações de compra', campos: f.campos(), permitido: f.permitido };
+	},
 	contas_receber: () => {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { nome: 'Contas a receber', campos: f.campos(), permitido: f.permitido };

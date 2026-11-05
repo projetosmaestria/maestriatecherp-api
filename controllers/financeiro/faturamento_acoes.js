@@ -401,3 +401,5 @@ module.exports.visivel = visivel;
 module.exports.modoNome = modoNome;
 module.exports.nomes = nomes;
 module.exports.sqlNome = sqlNome;
+
+module.exports.smtpDaEmpresa = smtpDaEmpresa;
