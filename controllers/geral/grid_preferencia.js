@@ -144,6 +144,10 @@ const TELAS = {
 		const f = require('../compra/orcamento_compra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	cotacoes_compra: () => {
+		const f = require('../compra/cotacao_compra_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	contas_receber: () => {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
