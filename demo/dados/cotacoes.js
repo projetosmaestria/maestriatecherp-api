@@ -54,7 +54,7 @@ async function prepararCadastros() {
   const ids = [];
   for (const [produto, quantidade, solicitante] of solicitacoes) {
     const r = await u.sql(`INSERT INTO ${T('principal', 'solic_compra')} (DATA, FILIAL, SOLICITANTE, PRODUTO, QUANTIDADE, OBSERVACAO, SITUACAO, GERACAO, DATA_EXPEC_RECEB)
-      VALUES (?, 1, ?, ?, ?, ?, 'W', 'M', ?)`, [u.dia(-3), solicitante, produto, quantidade, `Demo cotação: reposição do estoque mínimo`, u.dia(15)]);
+      VALUES (?, 1, ?, ?, ?, CONVERT(? USING latin1), 'W', 'M', ?)`, [u.dia(-3), solicitante, produto, quantidade, `Demo cotação: reposição do estoque mínimo`, u.dia(15)]);
     ids.push(r.insertId);
   }
   return ids;
