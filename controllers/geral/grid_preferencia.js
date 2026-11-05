@@ -57,6 +57,16 @@ const TELAS = {
 		const f = require('./ambiente_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Cadastros > Produtos > Garantias
+	garantias: () => {
+		const f = require('./garantia_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Imobiliária > Cadastros > Tipos de administração
+	tipos_administracao: () => {
+		const f = require('../imobiliaria/tipo_administracao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Vendas > Cadastros > Serviços > Grupos
 	grupos_servicos: () => {
 		const f = require('../compra/grupo_servico_filtros');

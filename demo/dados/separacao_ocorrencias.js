@@ -121,10 +121,10 @@ async function gerar(ctx) {
       ocorrencias += linhas.length;
     }
   }
-  // Permissão 1016: Carla consulta e exporta; Rafael só consulta (o Exportar mostra o aviso). Demais sem acesso.
-  await u.sql(`DELETE FROM ${T('principal', 'permissoes')} WHERE VENDEDOR IN (2, 3) AND OPCOES IN ('1016.01', '1016.02')`);
+  // Permissão 1017: Carla consulta e exporta; Rafael só consulta (o Exportar mostra o aviso). Demais sem acesso.
+  await u.sql(`DELETE FROM ${T('principal', 'permissoes')} WHERE VENDEDOR IN (2, 3) AND OPCOES IN ('1017.01', '1017.02')`);
   await u.inserir('principal', 'permissoes', [
-    { VENDEDOR: 2, OPCOES: '1016.01' }, { VENDEDOR: 2, OPCOES: '1016.02' }, { VENDEDOR: 3, OPCOES: '1016.01' },
+    { VENDEDOR: 2, OPCOES: '1017.01' }, { VENDEDOR: 2, OPCOES: '1017.02' }, { VENDEDOR: 3, OPCOES: '1017.01' },
   ]);
   if (ctx && ctx.contagem) ctx.contagem['Ocorrências da separação'] = ocorrencias;
   return { sessoes, ocorrencias };

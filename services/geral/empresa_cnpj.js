@@ -166,7 +166,10 @@ async function localizar(valor, { atualizar = false } = {}) {
         if (!prefixoValido(dados.prefixo)) {
             throw new ErroEmpresa('O cadastro do banco desta empresa está incompleto. Entre em contato com o suporte.', 503);
         }
-        const empresa = { cnpj, prefixo: dados.prefixo, ip: dados.ip, nome: dados.nome || null, tokenApi: dados.tokenApi || null, urlApi: dados.urlApi || null };
+        // Desenvolvimento (DB_LOCAL_HOST): o url_node é ignorado e a empresa é atendida por esta API, no servidor
+        // de teste, em vez de mandar o front local para a API de produção do cliente
+        const urlApi = process.env.DB_LOCAL_HOST ? null : (dados.urlApi || null);
+        const empresa = { cnpj, prefixo: dados.prefixo, ip: dados.ip, nome: dados.nome || null, tokenApi: dados.tokenApi || null, urlApi };
         // Cliente com API própria (url_node): o front conecta nela; esta API não usa o banco dele
         if (!empresa.urlApi) servidorDaEmpresa(empresa);
         cache.set(cnpj, { empresa, expira: Date.now() + CACHE_MS });

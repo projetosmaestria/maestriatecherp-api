@@ -7,7 +7,7 @@
 -- separacao_ocorrencia: uma linha por leitura recusada (código não encontrado, item fora do pedido,
 --   quantidade acima do vendido, produto com lote...) — base das estatísticas dos itens que mais
 --   geram separação incorreta e de quem as fez. Consultadas em SAX Web > Vendas > Relatórios
---   gerenciais > Ocorrências da separação (permissão 1016).
+--   gerenciais > Ocorrências da separação (permissão 1017).
 --
 -- Gravadas pela aplicação SAX Separação (acesso direto ao banco, como o SAX desktop). Reexecutável
 -- (CREATE TABLE IF NOT EXISTS). Impacto no SAX desktop: nenhum (tabelas só da aplicação nova).

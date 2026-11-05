@@ -18,10 +18,10 @@ const { montarResumo, TIPOS, RESULTADOS } = require('../../services/vendas/separ
  * As sessões (leituras aceitas) seguem só os filtros que existem nelas: período, colaborador, pedido e empresa.
  */
 
-// Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Relatório Gerencial > 1016 - Ocorrências da separação
-const PERMISSAO_CONSULTAR = '1016.01';
-const PERMISSAO_RELATORIOS = '1016.02';
-const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Relatório Gerencial &gt; 1016 - Ocorrências da separação';
+// Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Relatório Gerencial > 1017 - Ocorrências da separação
+const PERMISSAO_CONSULTAR = '1017.01';
+const PERMISSAO_RELATORIOS = '1017.02';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Relatório Gerencial &gt; 1017 - Ocorrências da separação';
 
 function semPermissao(res, acao, funcao) {
 	return res.status(403).json({
@@ -107,7 +107,7 @@ async function condicoes(req) {
 
 async function podeConsultar(req, res) {
 	if (await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return true;
-	semPermissao(res, 'consultar', 'Consultar (1016.01)');
+	semPermissao(res, 'consultar', 'Consultar (1017.01)');
 	return false;
 }
 
@@ -127,7 +127,7 @@ module.exports.index = async function (req, res) {
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		// Sem paginação = exportação (XLSX, CSV e PDF): exige Relatórios
 		if (limit === -1 && !await helper.verificarPermissao(PERMISSAO_RELATORIOS, req.userId)) {
-			return semPermissao(res, 'exportar', 'Relatórios (1016.02)');
+			return semPermissao(res, 'exportar', 'Relatórios (1017.02)');
 		}
 
 		let filtro;

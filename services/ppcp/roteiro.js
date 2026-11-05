@@ -47,7 +47,12 @@ async function temColuna(tabela, coluna) {
     let existe = false;
     try {
         existe = (await dbProducao.query(`SHOW COLUMNS FROM ${tabela} LIKE :coluna`, { replacements: { coluna }, type: QueryTypes.SELECT })).length > 0;
-    } catch (e) { existe = false; }
+    } catch (e) {
+        // Não guarda no cache: uma falha de consulta não pode virar "coluna inexistente" por 5 minutos.
+        console.error(`[temColuna] Falha ao conferir ${tabela}.${coluna}:`, e && e.message);
+        return false;
+    }
+    if (!existe) console.warn(`[temColuna] Coluna ${tabela}.${coluna} não encontrada no banco desta empresa.`);
     cache.set(chave, { existe, em: Date.now() });
     return existe;
 }
