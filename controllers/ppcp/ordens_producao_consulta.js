@@ -320,6 +320,59 @@ module.exports.pedidos = async function (req, res) {
 	}
 };
 
+/**
+ * GET /ordens_producao/:id/ordem_servico
+ * OS (cad_orca) de origem da OP, ligada por ped_prod: cabeçalho (número = CODIGO, data, cliente) e todos os itens do
+ * orçamento (pro_orca) com a produção associada a cada item (ped_prod.ITEM = pro_orca.SEQUENCIA; na falta do vínculo
+ * por item, usa a produção do mesmo produto entre as OPs do orçamento).
+ */
+module.exports.ordemServico = async function (req, res) {
+	try {
+		const id = await idVisivel(req, res);
+		if (id === null) return;
+
+		const pedidos = await consultar(`
+			SELECT DISTINCT o.CODIGO numero, TRIM(o.SITUACAO) situacao, o.TIPO tipo, o.CLIENTE cliente_codigo,
+				TRIM(c.NOME) cliente_nome, NULLIF(TRIM(c.APELIDO), '') cliente_apelido,
+				IF(o.DATA_PEDIDO > '1900-01-01', DATE_FORMAT(o.DATA_PEDIDO, '%Y-%m-%d'), IF(o.DATA_CADASTRO > '1900-01-01', DATE_FORMAT(o.DATA_CADASTRO, '%Y-%m-%d'), NULL)) data,
+				IF(o.PREVISAO_ENTREGA > '1900-01-01', DATE_FORMAT(o.PREVISAO_ENTREGA, '%Y-%m-%d'), NULL) previsao_entrega
+			FROM ped_prod pp
+			JOIN ${PRI()}.cad_orca o ON o.CODIGO = pp.PEDIDO
+			LEFT JOIN ${PUB()}.cad_clie c ON c.CODIGO = o.CLIENTE
+			WHERE pp.PRODUCAO = :id AND pp.PEDIDO > 0 ORDER BY o.CODIGO`, { id });
+
+		const data = [];
+		for (const p of pedidos) {
+			const [itens, producoes] = await Promise.all([
+				consultar(`
+					SELECT i.SEQUENCIA item, i.PRODUTO produto, TRIM(d.DESCRICAO) descricao, TRIM(i.UNIDADE) unidade, i.QUANTIDADE quantidade
+					FROM ${PRI()}.pro_orca i LEFT JOIN ${PUB()}.cad_prod d ON d.CODIGO = i.PRODUTO
+					WHERE i.ORCAMENTO = :pedido ORDER BY i.SEQUENCIA`, { pedido: p.numero }),
+				consultar(`
+					SELECT pp.ITEM item, pr.CODIGO id, TRIM(pr.COD_PRODUCAO) cod_producao, pr.PRODUTO produto, pp.QUANTIDADE quantidade
+					FROM ped_prod pp JOIN producoes pr ON pr.CODIGO = pp.PRODUCAO
+					WHERE pp.PEDIDO = :pedido ORDER BY pr.CODIGO`, { pedido: p.numero }),
+			]);
+			const itensOs = itens.map((i) => {
+				let vinc = producoes.filter((x) => Number(x.item) === Number(i.item));
+				if (!vinc.length) vinc = producoes.filter((x) => Number(x.produto) === Number(i.produto) && !itens.some((o) => Number(o.item) === Number(x.item)));
+				return {
+					item: i.item, produto: i.produto, descricao: texto(i.descricao), unidade: texto(i.unidade), quantidade: numero(i.quantidade),
+					producoes: vinc.map((x) => ({ id: x.id, cod_producao: texto(x.cod_producao), atual: Number(x.id) === Number(id) })),
+				};
+			});
+			data.push({
+				numero: p.numero, data: p.data, previsao_entrega: p.previsao_entrega, situacao: texto(p.situacao), tipo: p.tipo,
+				cliente_codigo: p.cliente_codigo, cliente_nome: texto(p.cliente_nome) || texto(p.cliente_apelido), itens: itensOs,
+			});
+		}
+		res.json({ data, total: data.length });
+	} catch (erro) {
+		console.error('Erro ao consultar a OS da ordem de produção:', erro);
+		res.status(500).json({ message: 'Erro ao carregar a Ordem de Serviço da produção.' });
+	}
+};
+
 /** GET /ordens_producao/:id/apontamentos?limit=&offset= */
 module.exports.apontamentos = async function (req, res) {
 	try {
