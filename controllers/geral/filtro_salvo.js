@@ -49,6 +49,14 @@ const TELAS = {
 		const f = require('./marca_veic_filtros');
 		return { nome: 'Marcas de veículos', campos: f.campos(), permitido: f.permitido };
 	},
+	ambientes: () => {
+		const f = require('./ambiente_filtros');
+		return { nome: 'Ambientes', campos: f.campos(), permitido: f.permitido };
+	},
+	grupos_servicos: () => {
+		const f = require('../compra/grupo_servico_filtros');
+		return { nome: 'Grupos de serviços', campos: f.campos(), permitido: f.permitido };
+	},
 	camex: () => {
 		const f = require('./camex_filtros');
 		return { nome: 'Tabela Camex', campos: f.campos(), permitido: f.permitido };

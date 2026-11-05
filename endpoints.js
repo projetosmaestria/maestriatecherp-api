@@ -51,6 +51,7 @@ module.exports = function (app) {
     app.use('/tagliari_planilha', require('./routes/geral/tagliari_planilha'));
     app.use('/veiculos', require('./routes/geral/veiculos'));
     app.use('/marca_veic', require('./routes/geral/marca_veic'));
+    app.use('/ambiente', require('./routes/geral/ambiente'));
     app.use('/modelo_veic', require('./routes/geral/modelo_veic'));
     app.use('/tipo_veiculos', require('./routes/geral/tipo_veiculo'));
     app.use('/device', require('./routes/geral/device'));
@@ -70,6 +71,7 @@ module.exports = function (app) {
     app.use('/contas_receber', require('./routes/financeiro/contas_receber.js'));
     app.use('/contas_pagar', require('./routes/financeiro/contas_pagar.js'));
     app.use('/cheque_pagar', require('./routes/financeiro/cheque_pagar.js'));
+    app.use('/talao_cheque', require('./routes/financeiro/talao_cheque.js'));
     app.use('/conciliacao_bancaria', require('./routes/financeiro/conciliacao_bancaria.js'));
     app.use('/lancamento_conta_corrente', require('./routes/financeiro/lancamento_conta_corrente.js'));
     app.use('/cheque_receber', require('./routes/financeiro/cheque_receber.js'));
@@ -109,6 +111,7 @@ module.exports = function (app) {
     app.use('/produto', require('./routes/compra/produto'));
     app.use('/padronizado', require('./routes/compra/padronizado'));
     app.use('/servico', require('./routes/compra/servico'));
+    app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tabela_preco_cadastro', require('./routes/compra/tabela_preco_cadastro'));
     app.use('/tab_preco_cliente', require('./routes/compra/tabela_preco_cliente'));
@@ -160,6 +163,8 @@ module.exports = function (app) {
     app.use('/ordens_producao', require('./routes/ppcp/ordens_producao.js'));
     app.use('/motivo_perda', require('./routes/ppcp/motivo_perda.js'));
     // PPCP > Cadastros auxiliares (controllers/ppcp/cadastros)
+    // Impressora da célula do usuário (antes de /celula_trabalho/:id)
+    app.use('/celula_trabalho/impressora', require('./routes/ppcp/celula_impressora.js'));
     app.use('/celula_trabalho', require('./routes/ppcp/cadastro_auxiliar.js')('celulas'));
     app.use('/maquina', require('./routes/ppcp/cadastro_auxiliar.js')('maquinas'));
     app.use('/recurso', require('./routes/ppcp/cadastro_auxiliar.js')('recursos'));
