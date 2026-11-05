@@ -12,6 +12,11 @@ router.post('/empresa', (req, res) => {
 	auth.empresa(req, res);
 });
 
+/* POST restrito: "Acesso restrito" sem CNPJ — confere o login na Xkey e lista as empresas para escolher (sem login) */
+router.post('/restrito', (req, res) => {
+	auth.restrito(req, res);
+});
+
 /* POST trocar_senha: troca obrigatória da senha vencida ou em branco, antes de entrar (sem login) */
 router.post('/trocar_senha', (req, res) => {
 	auth.trocarSenha(req, res);

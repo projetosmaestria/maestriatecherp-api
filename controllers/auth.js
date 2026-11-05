@@ -3,7 +3,6 @@ var jwt = require('jsonwebtoken');
 const Permissoes = require('../models/vendas/permissoes');
 const Colaborador = require('../models/vendas/colaborador');
 const { createHash } = require('crypto');
-const fetch = require('node-fetch');
 const helper = require('../utils/helper.util');
 const { semCredenciais } = require('../utils/credenciais');
 
@@ -13,6 +12,7 @@ const bancoEmpresa = require('../utils/banco_empresa');
 const empresas = require('../services/geral/empresa_cnpj');
 const contexto = require('../utils/contexto_requisicao');
 const acessoColaborador = require('../services/vendas/colaborador_acesso');
+const acessoRestrito = require('../services/geral/acesso_restrito');
 
 // Nome da empresa do CNPJ no próprio banco (filial com o mesmo CNPJ ou, sem ela, a primeira)
 async function nomeDaEmpresa(cnpj) {
@@ -46,6 +46,22 @@ module.exports.empresa = async function(req, res) {
     }
 }
 
+/*
+ * POST /auth/restrito { usuario, senha }: "Acesso restrito" sem CNPJ. Confere o e-mail e a senha na Xkey e
+ * devolve as empresas habilitadas no SaxWeb para o front mostrar a escolha. Não entra em nenhuma empresa nem
+ * gera token: a entrada continua pelo POST /auth/empresa + POST /auth com modo 'admin'.
+ */
+module.exports.restrito = async function(req, res) {
+    try {
+        const lista = await acessoRestrito.listarEmpresas(req.body && req.body.usuario, req.body && req.body.senha);
+        return res.json({ auth: true, empresas: lista });
+    } catch (erro) {
+        if (erro.status) return res.status(erro.status).json({ auth: false, mensagem: erro.message, message: erro.message });
+        console.error('[Acesso restrito] Erro ao listar as empresas:', erro);
+        return res.status(503).json({ auth: false, mensagem: 'Não foi possível conferir o acesso agora. Tente novamente em instantes.' });
+    }
+}
+
 // Falha de banco no login responde ao front em vez de derrubar a API (que atende todas as empresas)
 module.exports.auth = async function(req, res) {
     try {
@@ -64,14 +80,19 @@ async function entrar(req, res) {
         return res.status(400).json({ auth: false, mensagem: 'Informe o CNPJ da empresa.' });
     }
     if(req.body.modo == 'admin'){
-        const params = new URLSearchParams();
-        params.append('email', req.body.usuario);
-        params.append('password', req.body.senha);
+        // Acesso restrito com CNPJ: a mesma conferência do Acesso restrito sem CNPJ (saxwebv2, saxweb_app/empresas),
+        // que só aceita usuários da Xkey nos grupos liberados. O api/v2/login.php não confere grupos.
+        let liberado = false;
+        try {
+            await acessoRestrito.listarEmpresas(req.body.usuario, req.body.senha);
+            liberado = true;
+        } catch (erro) {
+            if (!erro.status) throw erro;
+            const mensagem = erro.message;
+            return res.status(erro.status === 401 ? 200 : erro.status).json({ auth: false, mensagem, message: mensagem });
+        }
 
-        const response = await fetch("http://app.xkeysti.com.br/v2/api/v2/login.php", {method: 'post', body: params});
-        const json = await response.json();
-
-        if(json.login == 'success'){
+        if(liberado){
             usuario = await Colaborador.findOne({where: { codigo: 1 }});
             // Acesso restrito: acesso total (como supervisor), independente do cadastro do colaborador 1 no cliente.
             // O token leva "restrito" e o middleware verificarjwt libera todas as permissões.
