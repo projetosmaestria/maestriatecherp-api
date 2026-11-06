@@ -36,6 +36,7 @@ router.get('/:id/componentes', verificarjwt, exigir('424.01'), consulta.componen
 router.get('/:id/apontamentos', verificarjwt, exigir('424.01'), consulta.apontamentos);
 router.get('/:id/pedidos', verificarjwt, exigir('424.01'), consulta.pedidos);
 router.get('/:id/ordem_servico', verificarjwt, exigir('424.01'), consulta.ordemServico);
+router.get('/:id/albuns', verificarjwt, exigir('424.01'), consulta.albuns);
 router.get('/:id/encerramento', verificarjwt, exigir('424.06'), require('../../controllers/ppcp/ordens_producao_encerramento').previaHttp);
 router.get('/:id/relatorio',verificarjwt, exigir('424.04'), acoes.relatorio);
 router.get('/:id/etiquetas', verificarjwt, exigir('400.08'), acoes.etiquetasInfo);

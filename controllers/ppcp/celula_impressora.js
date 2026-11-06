@@ -4,6 +4,8 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const roteiro = require('../../services/ppcp/roteiro');
 const etiqueta = require('../../services/ppcp/etiqueta_termica');
 const fila = require('../../services/ppcp/fila_etiquetas');
+const albuns = require('../../services/ppcp/albuns_producao');
+const visibilidade = require('../../utils/visibilidade_producao');
 
 /*
  * Impressora de etiquetas da célula de trabalho do usuário logado.
@@ -46,16 +48,41 @@ module.exports.doUsuario = async function (req, res) {
 
 const texto = (v, max) => String(v === undefined || v === null ? '' : v).trim().slice(0, max);
 
+/** O que identifica a etiqueta na fila e no log: "Álbum 001 | arquivo.jpg" (vazio quando não é de álbum). */
+const identificacao = (e) => (e.album ? `Álbum ${e.album}${e.arquivo ? ` | ${e.arquivo}` : ''}`.slice(0, 80) : '');
+
 /**
  * POST /celula_trabalho/impressora/imprimir
- * { cod_barras, produto, producao, cliente ("código - nome"), os (número da OS = cad_orca.CODIGO), operacao, copias (1-500), linguagem: 'ZPL' | 'ESCPOS' | 'PPLA' }
- * Monta os comandos e envia para a impressora de rede da célula do usuário.
+ * A etiqueta é da OP/produto (não da etapa). Corpo:
+ *   { cod_barras, produto, cliente ("código - nome"), os (cad_orca.CODIGO), op (producoes.CODIGO), copias (1-500), linguagem }
+ *   modo (opcional):
+ *     'op' (padrão)    uma etiqueta da OP
+ *     'albuns'         uma etiqueta por álbum da pasta de produção (menos a PDF)
+ *     'album'          uma etiqueta do álbum `album`
+ *     'arquivos_album' uma etiqueta por arquivo (JPG/JPEG/PNG) do álbum `album`
+ *     'arquivos_todos' uma etiqueta por arquivo de todos os álbuns
+ *   Nos modos de álbum vale `producao_id` (a OP): a API lê a pasta do servidor, confere os nomes no disco e usa o ID da
+ *   produção como código de barras. `copias` é por etiqueta. Sem limite de quantidade: é o que existe na pasta.
+ * A linguagem (ZPL, ESC/POS ou PPLA) é a cadastrada na célula; só sem ela vale a enviada.
+ * Monta os comandos e envia (IP) ou coloca na fila do serviço (API) da impressora da célula do usuário.
  */
 module.exports.imprimir = async function (req, res) {
 	try {
 		const b = req.body || {};
-		const codBarras = texto(b.cod_barras, 60);
-		if (!/^[A-Za-z0-9._\-]{1,60}$/.test(codBarras)) return res.status(422).json({ message: 'Código de barras da operação inválido.' });
+		const modo = b.modo === undefined || b.modo === null || b.modo === '' ? 'op' : String(b.modo);
+		if (modo !== 'op' && !albuns.MODOS.includes(modo)) return res.status(422).json({ message: 'Tipo de impressão inválido.' });
+		const porAlbum = modo !== 'op';
+
+		let producaoId = 0;
+		let codBarras;
+		if (porAlbum) {
+			producaoId = Number(b.producao_id);
+			if (!Number.isSafeInteger(producaoId) || producaoId <= 0) return res.status(422).json({ message: 'Informe a ordem de produção (producao_id).' });
+			codBarras = String(producaoId);
+		} else {
+			codBarras = texto(b.cod_barras, 60);
+			if (!/^[A-Za-z0-9._\-]{1,60}$/.test(codBarras)) return res.status(422).json({ message: 'Código de barras da etiqueta inválido.' });
+		}
 		const copias = Math.min(Math.max(parseInt(b.copias, 10) || 1, 1), 500);
 
 		const imp = await impressoraDoUsuario(req.userId);
@@ -68,17 +95,28 @@ module.exports.imprimir = async function (req, res) {
 			return res.status(422).json({ message: `A impressora da célula "${imp.celula_nome}" é do tipo LOCAL (ligada a um computador): a API só envia para impressoras de rede (IP) ou para o serviço de impressão (API).` });
 		}
 
-		const dadosEtiqueta = {
+		const base = {
 			cod_barras: codBarras,
 			produto: texto(b.produto, 200),
-			producao: texto(b.producao, 60),
 			cliente: texto(b.cliente, 200),
-			operacao: texto(b.operacao, 80),
 			os: texto(b.os, 40),
+			op: texto(b.op, 20) || (porAlbum ? String(producaoId) : ''),
 		};
-		const bytes = etiqueta.montar(linguagem, dadosEtiqueta, copias);
 
-		// Tipo API: não envia na hora. A etiqueta entra na fila do serviço e o agente de impressão (agente-impressao)
+		let etiquetas = [base];
+		if (porAlbum) {
+			if (!(await visibilidade.liberada(req, producaoId, { proprias: true }))) {
+				return res.status(404).json({ message: `Ordem de produção ${producaoId} não encontrada.` });
+			}
+			const pedidos = await require('./ordens_producao_consulta').interno.lerPedidos(producaoId);
+			const lista = albuns.itens(await albuns.listar(producaoId, pedidos), modo, b.album);
+			etiquetas = lista.map((item) => ({ ...base, album: item.album, arquivo: item.arquivo }));
+		}
+		const comandos = etiquetas.map((e) => etiqueta.montar(linguagem, e, copias));
+		const total = etiquetas.length * copias;
+		const detalhe = porAlbum ? `${etiquetas.length} etiqueta(s) de álbum${copias > 1 ? `, ${copias} cópia(s) cada` : ''}` : `${copias} etiqueta(s)`;
+
+		// Tipo API: não envia na hora. As etiquetas entram na fila do serviço e o agente de impressão (agente-impressao)
 		// busca as pendentes, imprime na impressora local ou de rede dele e confirma.
 		if (imp.impressora_tipo === 'API') {
 			const servico = fila.nomeDoServico(imp.impressora_endereco);
@@ -88,22 +126,34 @@ module.exports.imprimir = async function (req, res) {
 			if (!(await fila.existeTabela())) {
 				return res.status(422).json({ message: 'O banco desta empresa ainda não tem a fila de etiquetas (scripts_banco/script_fila_etiquetas.sql).' });
 			}
-			const filaId = await fila.enfileirar({ servico, celulaId: imp.celula, usuarioId: req.userId, linguagem, etiqueta: dadosEtiqueta, copias, comandos: bytes });
+			const filaIds = [];
+			for (let k = 0; k < etiquetas.length; k++) {
+				const e = etiquetas[k];
+				const id = await fila.enfileirar({
+					servico, celulaId: imp.celula, usuarioId: req.userId, linguagem,
+					etiqueta: { cod_barras: e.cod_barras, produto: e.produto, producao: [e.os ? `OS ${e.os}` : '', e.op ? `OP ${e.op}` : ''].filter(Boolean).join('  '), cliente: e.cliente, operacao: identificacao(e) },
+					copias, comandos: comandos[k],
+				});
+				filaIds.push(Number(id));
+			}
 			return res.json({
 				success: true,
 				enfileirada: true,
-				fila_id: Number(filaId),
-				message: `${copias} etiqueta(s) na fila do serviço "${servico}" (célula ${imp.celula_nome}). Saem em até 1 minuto, quando o agente de impressão buscar a fila.`,
+				fila_id: filaIds[0],
+				fila_ids: filaIds,
+				etiquetas: etiquetas.length,
+				total,
+				message: `${detalhe} na fila do serviço "${servico}" (célula ${imp.celula_nome}). Saem em até 1 minuto, quando o agente de impressão buscar a fila.`,
 				celula: imp.celula_nome,
 				impressora: `serviço ${servico}`,
 			});
 		}
 
-		const destino = await etiqueta.enviar(imp.impressora_endereco, bytes);
-		res.json({ success: true, message: `${copias} etiqueta(s) enviada(s) para a impressora da célula ${imp.celula_nome}.`, celula: imp.celula_nome, impressora: `${destino.host}:${destino.porta}`, copias });
+		const destino = await etiqueta.enviar(imp.impressora_endereco, Buffer.concat(comandos));
+		res.json({ success: true, message: `${detalhe} enviada(s) para a impressora da célula ${imp.celula_nome}.`, celula: imp.celula_nome, impressora: `${destino.host}:${destino.porta}`, copias, etiquetas: etiquetas.length, total });
 	} catch (erro) {
-		if (erro instanceof etiqueta.ErroImpressora) return res.status(erro.status).json({ message: erro.message });
-		console.error('Erro ao imprimir a etiqueta da operação:', erro);
+		if (erro instanceof etiqueta.ErroImpressora || erro instanceof albuns.ErroAlbum) return res.status(erro.status).json({ message: erro.message });
+		console.error('Erro ao imprimir a etiqueta:', erro);
 		res.status(500).json({ message: 'Não foi possível enviar a etiqueta para a impressora.' });
 	}
 };
