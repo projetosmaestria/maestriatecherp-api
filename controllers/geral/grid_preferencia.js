@@ -92,6 +92,11 @@ const TELAS = {
 		const f = require('./regra_fcp_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Tributações > Documentos GNRe
+	documentos_gnre: () => {
+		const f = require('./documento_gnre_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Tributações > Tabela ANP
 	tabela_anp: () => {
 		const f = require('./tabela_anp_filtros');

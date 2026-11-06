@@ -62,6 +62,7 @@ module.exports = function (app) {
     app.use('/produto_gnre', require('./routes/geral/produto_gnre'));
     app.use('/detalhamento_gnre', require('./routes/geral/detalhamento_gnre'));
     app.use('/campo_extra_gnre', require('./routes/geral/campo_extra_gnre'));
+    app.use('/documento_gnre', require('./routes/geral/documento_gnre'));
     app.use('/modelo_veic', require('./routes/geral/modelo_veic'));
     app.use('/tipo_veiculos', require('./routes/geral/tipo_veiculo'));
     app.use('/device', require('./routes/geral/device'));
