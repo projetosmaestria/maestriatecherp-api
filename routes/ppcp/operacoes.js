@@ -50,6 +50,8 @@ router.get('/buscas/:tipo', verificarjwt, (req, res) => operacoes.buscasRoteiro(
 router.get('/proximo', verificarjwt, (req, res) => operacoes.proximoRoteiro(req, res));
 router.get('/:id/resumo', verificarjwt, (req, res) => operacoes.resumo(req, res));
 router.get('/:id/ordens', verificarjwt, (req, res) => operacoes.ordensDoRoteiro(req, res));
+router.get('/:id/produtos', verificarjwt, (req, res) => operacoes.produtosDoRoteiro(req, res));
+router.get('/:id/exclusao', verificarjwt, (req, res) => operacoes.previaExclusao(req, res));
 router.post('/:id/padrao', verificarjwt, exigir('1007.03'), (req, res) => operacoes.marcarPadrao(req, res));
 
 /* GET operacoes por ID */

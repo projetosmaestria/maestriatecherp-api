@@ -18,6 +18,7 @@ const FUNCOES = {
     '400.07': ['Alterar Célula', 'alterar a célula de trabalho da operação'],
     '400.09': ['Excluir Entradas/Apontamentos/Pausas', 'excluir entradas, apontamentos e pausas'],
     '400.10': ['Iniciar/Finalizar', 'iniciar e finalizar apontamentos'],
+    '400.12': ['Visualiza todas as produções', 'ver as ordens de produção de todos os usuários e escolher outro responsável pela produção'],
     '424.02': ['Inserir', 'criar ordens de produção'],
     '424.03': ['Alterar', 'alterar ordens de produção'],
     '424.05': ['Separar Estoque', 'separar e transferir estoque para a produção'],

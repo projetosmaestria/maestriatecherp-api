@@ -21,6 +21,11 @@ router.get('/arvore/:id', verificarjwt, (req, res) => {
     import_estrutura.getArvore(req, res);
 });
 
+/* GET etapas de outro roteiro do produto ou do grupo do produto ("Trocar roteiro" do Gerador de OPs) */
+router.get('/roteiro/:roteiroId/etapas', verificarjwt, (req, res) => {
+    import_estrutura.etapasRoteiro(req, res);
+});
+
 /* GET lista de células de trabalho (celula_trab) */
 router.get('/celulas', verificarjwt, (req, res) => {
     ordem_producao.listarCelulas(req, res);

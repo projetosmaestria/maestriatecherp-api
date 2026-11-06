@@ -7,6 +7,7 @@ const consulta = require("../../controllers/ppcp/ordens_producao_consulta");
 const acoes = require("../../controllers/ppcp/ordens_producao_acoes");
 const tagOp = require("../../controllers/ppcp/ordens_producao_tag");
 const filtros = require("../../controllers/ppcp/ordens_producao_filtros");
+const cadastro = require("../../controllers/ppcp/ordens_producao_cadastro");
 
 // GET ordens de produção (lista simples usada por outras telas)
 router.get('/', verificarjwt, (req, res) => {
@@ -16,6 +17,13 @@ router.get('/', verificarjwt, (req, res) => {
 // Tela PPCP > Ordens de produção: listagem com filtros, filtro avançado e colunas escolhidas (424.01)
 router.get('/lista', verificarjwt, exigir('424.01'), consulta.lista);
 router.get('/filtros', verificarjwt, exigir('424.01'), filtros.catalogo);
+
+// Formulário da OP (criar, editar, duplicar), pelo serviço único services/ppcp/ordem_producao.js (rotas fixas antes de /:id)
+router.get('/preparar', verificarjwt, cadastro.exigirCriarOuAlterar, cadastro.preparar);
+router.get('/busca_pedidos', verificarjwt, cadastro.exigirCriarOuAlterar, cadastro.buscaPedidos);
+router.get('/busca_etapas', verificarjwt, cadastro.exigirCriarOuAlterar, cadastro.buscaEtapas);
+router.get('/componentes_info', verificarjwt, cadastro.exigirCriarOuAlterar, cadastro.componentesInfo);
+router.get('/:id/edicao', verificarjwt, cadastro.exigirCriarOuAlterar, cadastro.edicao);
 
 // Tag RFID da OP (producoes.TAG): consulta pela tag lida e vínculo (a rota fixa vem antes de /:id)
 router.get('/tag/:hex', verificarjwt, exigir('424.01'), tagOp.consultar);
@@ -49,15 +57,11 @@ router.post('/:id/estornar', verificarjwt, exigir('424.07'), acoes.estornar);
 // POST nova OP com o saldo que faltou produzir (depois do encerramento), como o desktop
 router.post('/:id/saldo', verificarjwt, exigir('424.02'), acoes.criarSaldo);
 
-// PUT ordem de produção
-router.put('/:id', verificarjwt, exigir('424.03'), (req, res) => {
-    ordensProducao.update(req, res);
-});
+// PUT altera a OP pelo serviço único (validação 422, conflitos 409, auditoria); substitui o update genérico
+router.put('/:id', verificarjwt, exigir('424.03'), cadastro.alterar);
 
-// POST ordem de produção
-router.post('/', verificarjwt, exigir('424.02'), (req, res) => {
-    ordensProducao.create(req, res);
-});
+// POST cria a OP pelo serviço único (o mesmo do Gerador de OPs e da OP com o saldo); substitui o create genérico
+router.post('/', verificarjwt, exigir('424.02'), cadastro.criar);
 
 // DELETE ordens de produção sem uso (tudo ou nada; motivo obrigatório)
 router.delete('/:id', verificarjwt, exigir('424.11'), acoes.excluir);

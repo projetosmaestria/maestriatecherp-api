@@ -3,6 +3,7 @@ const Sequelize = require('sequelize');
 const Grupo = require('../../models/geral/grupo');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 
 // Cadastros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 011 - Grupos
@@ -32,6 +33,8 @@ const USOS = () => [
 	{ nome: 'padronizado(s)', sql: 'SELECT COUNT(*) qtd FROM cad_padr WHERE GRUPO_ID = :codigo' },
 	{ nome: 'balanço(s)', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.balancos WHERE GRUPO = :codigo` },
 	{ nome: 'foto(s) do grupo', sql: 'SELECT COUNT(*) qtd FROM fotos_grupo WHERE GRUPO = :codigo' },
+	// Roteiro de produção do grupo (PPCP, scripts_banco/script_roteiro_grupo.sql; sem a coluna, o uso é ignorado)
+	{ nome: 'roteiro(s) de produção do grupo', sql: `SELECT COUNT(*) qtd FROM ${bancoEmpresa.banco('producao')}.operacoes WHERE COD_PRODUTO = 0 AND GRUPO_ID = :codigo` },
 	{ nome: 'vínculo(s) de integração (VTEX/Plug4Market)', sql: 'SELECT (SELECT COUNT(*) FROM categoria_grupo_vtex_ids WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM categoria_grupo_p4m_ids WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM grupo_vtex_filial WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM grupo_plug4market_filial WHERE GRUPO_ID = :codigo) qtd' },
 ];
 

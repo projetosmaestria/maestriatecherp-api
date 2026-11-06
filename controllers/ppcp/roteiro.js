@@ -9,6 +9,8 @@ const colunasGrid = require('../../utils/colunas_grid');
 const filtrosRoteiro = require('./roteiro_filtros');
 const servico = require('../../services/ppcp/roteiro');
 
+const SQL = filtrosRoteiro.sql;
+
 /*
  * Cadastro PPCP > Roteiros de produção (equivalente web de u_consultaroteiroperacoes.pas e
  * u_cadastroroteirooperacoes.pas do desktop). Tabelas do banco _producao:
@@ -22,6 +24,12 @@ const servico = require('../../services/ppcp/roteiro');
  * de trabalho e recurso, ferramenta opcional; tempos no formato horas:minutos:segundos; o produto não muda depois de gravado.
  * Diferenças: a exclusão leva as etapas junto (o desktop apagava só o cabeçalho e deixava as etapas órfãs) e é
  * bloqueada quando há OP em aberto gerada pelo roteiro ou apontamento nas operações geradas por ele.
+ *
+ * Roteiro por grupo de produtos (só no SAX Web, scripts_banco/script_roteiro_grupo.sql): "Roteiro para" Produto
+ * (COD_PRODUTO > 0) ou Grupo de produtos (COD_PRODUTO = 0, GRUPO_ID > 0, numerado dentro do grupo, padrão em
+ * cad_pgru.ROTEIRO_PADRAO). Vale para os produtos do grupo que não têm roteiro próprio (regra em services/ppcp/roteiro.js).
+ * O tipo, o produto e o grupo não mudam depois de gravados (para outro produto ou grupo, "Duplicar"). Grupo inativo
+ * não é aceito em roteiro novo. Sem o script na base, o tipo Grupo responde 422 e o resto segue como antes.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -33,11 +41,17 @@ const MAX_HORAS = 999;
 
 // Auditoria (xlog.log_alteracao): nomes como aparecem na tela; as etapas entram como "Etapa 1", "Etapa 2"...
 const LOG = { tabela: 'operacoes', entidade: 'Roteiro de produção' };
-const ROTULOS = { produto: 'Produto', roteiro: 'Número do roteiro', setor: 'Setor de estoque' };
+const ROTULOS = { tipo: 'Roteiro para', produto: 'Produto', grupo: 'Grupo de produtos', roteiro: 'Número do roteiro', setor: 'Setor de estoque' };
+const TIPOS = { P: 'Produto', G: 'Grupo de produtos' };
+const SEM_SCRIPT = 'Para cadastrar roteiro por grupo de produtos, a base precisa do ajuste "roteiro por grupo" (avise o suporte); por enquanto cadastre o roteiro no produto';
 
+// "Aplica-se a": o nome do produto ou, no roteiro de grupo, o nome do grupo
+const APLICA = () => (servico.grupoNaBase() ? 'COALESCE(p.DESCRICAO, g.NOME)' : 'p.DESCRICAO');
 const ORDENACOES = {
-	produto: 'p.DESCRICAO', roteiro: 'o.ROTEIRO', setor: 's.NOME', etapas: 'e.etapas', tempo_total: 'e.tempo', setup_total: 'e.setup', codigo: 'o.CODIGO',
+	produto: APLICA, roteiro: 'o.ROTEIRO', setor: 's.NOME', etapas: 'e.etapas', tempo_total: 'e.tempo', setup_total: 'e.setup', codigo: 'o.CODIGO',
+	tipo: () => SQL.TIPO(), grupo: 'grupo_nome', produtos_usam: 'produtos_usam',
 };
+const ordemSql = (campo) => (typeof ORDENACOES[campo] === 'function' ? ORDENACOES[campo]() : ORDENACOES[campo]);
 
 const inteiro = (v) => Number(helper.verificarDecodificarPk(v)) || 0;
 const texto = (v) => String(v ?? '').trim();
@@ -53,15 +67,32 @@ function tempoValido(valor) {
 	return servico.hhmmss(Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] || 0));
 }
 
-/** Base da listagem: cabeçalho, produto, setor e o resumo das etapas de cada roteiro. */
+/*
+ * Colunas do cabeçalho com o produto e o grupo (o do roteiro de grupo, apelido g, ou o do produto, apelido gp).
+ * Chame servico.temRoteiroGrupo() antes: sem o script, o grupo é sempre o do produto.
+ */
+function camposCabecalho() {
+	const comGrupo = servico.grupoNaBase();
+	return {
+		campos: `o.CODIGO codigo, o.COD_PRODUTO produto_id, ${comGrupo ? 'IF(o.COD_PRODUTO = 0, o.GRUPO_ID, 0)' : '0'} grupo_id, ${SQL.TIPO()} tipo,
+		       o.ROTEIRO roteiro, o.SETOR setor_id,
+		       TRIM(p.DESCRICAO) produto, TRIM(p.NUM_ORIGINAL) referencia, p.ATIVO produto_ativo, p.ROTEIRO_PADRAO roteiro_padrao, p.GRUPO produto_grupo_id,
+		       TRIM(${comGrupo ? 'COALESCE(g.NOME, gp.NOME)' : 'gp.NOME'}) grupo_nome, ${comGrupo ? 'COALESCE(g.ATIVO, gp.ATIVO)' : 'gp.ATIVO'} grupo_ativo,
+		       ${comGrupo ? 'g.ROTEIRO_PADRAO' : 'NULL'} grupo_padrao, ${SQL.PRODUTOS_USAM()} produtos_usam, TRIM(s.NOME) setor`,
+		juncoes: `LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = o.COD_PRODUTO AND o.COD_PRODUTO > 0
+		  ${comGrupo ? `LEFT JOIN ${P()}_publico.cad_pgru g ON g.CODIGO = o.GRUPO_ID AND o.COD_PRODUTO = 0 AND o.GRUPO_ID > 0` : ''}
+		  LEFT JOIN ${P()}_publico.cad_pgru gp ON gp.CODIGO = p.GRUPO
+		  LEFT JOIN ${P()}_principal.setores s ON s.CODIGO = o.SETOR`,
+	};
+}
+
+/** Base da listagem: cabeçalho, produto ou grupo, setor e o resumo das etapas de cada roteiro. */
 function selectBase(extras = '') {
+	const { campos, juncoes } = camposCabecalho();
 	return `
-		SELECT o.CODIGO codigo, o.COD_PRODUTO produto_id, o.ROTEIRO roteiro, o.SETOR setor_id,
-		       TRIM(p.DESCRICAO) produto, TRIM(p.NUM_ORIGINAL) referencia, p.ATIVO produto_ativo, p.ROTEIRO_PADRAO roteiro_padrao,
-		       TRIM(s.NOME) setor, COALESCE(e.etapas, 0) etapas, COALESCE(e.tempo, 0) tempo_seg, COALESCE(e.setup, 0) setup_seg, e.celulas${extras}
+		SELECT ${campos}, COALESCE(e.etapas, 0) etapas, COALESCE(e.tempo, 0) tempo_seg, COALESCE(e.setup, 0) setup_seg, e.celulas${extras}
 		  FROM operacoes o
-		  LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = o.COD_PRODUTO
-		  LEFT JOIN ${P()}_principal.setores s ON s.CODIGO = o.SETOR
+		  ${juncoes}
 		  LEFT JOIN (
 		        SELECT i.OPERACAO, COUNT(*) etapas, SUM(${servico.segundosSql('i.TEMPO_PREV')}) tempo, SUM(${servico.segundosSql('i.SETUP')}) setup,
 		               GROUP_CONCAT(c.NOME ORDER BY i.SEQUENCIA, i.CODIGO SEPARATOR '||') celulas
@@ -70,14 +101,18 @@ function selectBase(extras = '') {
 		         GROUP BY i.OPERACAO) e ON e.OPERACAO = o.CODIGO`;
 }
 
+// Padrão: no produto, cad_prod.ROTEIRO_PADRAO (vazio = 1, como o desktop); no grupo, cad_pgru.ROTEIRO_PADRAO
+const ehPadrao = (l) => (l.tipo === 'G' ? Number(l.roteiro) === Number(l.grupo_padrao) : Number(l.roteiro) === (Number(l.roteiro_padrao) || 1));
+
 // Linha da listagem como a tela recebe
 function paraLista(l) {
 	const celulas = [...new Set(String(l.celulas || '').split('||').map((c) => c.trim()).filter(Boolean))];
-	const padrao = Number(l.roteiro) === (Number(l.roteiro_padrao) || 1);
 	const extras = Object.fromEntries(Object.entries(l).filter(([k]) => k.startsWith('col_')));
+	const grupo = l.tipo === 'G';
 	return {
-		codigo: helper.verificarCodificarPk(l.codigo), roteiro: Number(l.roteiro) || 0, roteiro_padrao: padrao,
-		produto_id: helper.verificarCodificarPk(l.produto_id), produto: l.produto || '', referencia: l.referencia || '', produto_ativo: l.produto_ativo !== 'N',
+		codigo: helper.verificarCodificarPk(l.codigo), roteiro: Number(l.roteiro) || 0, roteiro_padrao: ehPadrao(l), tipo: grupo ? 'G' : 'P',
+		produto_id: grupo ? '' : helper.verificarCodificarPk(l.produto_id), produto: l.produto || '', referencia: l.referencia || '', produto_ativo: l.produto_ativo !== 'N',
+		grupo_id: Number(l.grupo_id) || 0, grupo_nome: l.grupo_nome || '', grupo_ativo: l.grupo_ativo !== 'N', produtos_usam: Number(l.produtos_usam) || 0,
 		setor_id: Number(l.setor_id) || 0, setor: l.setor || '', etapas: Number(l.etapas) || 0,
 		tempo_total: servico.hhmmss(l.tempo_seg), setup_total: servico.hhmmss(l.setup_seg), celulas, ...extras,
 	};
@@ -90,7 +125,8 @@ module.exports.filtros = (req, res) => filtrosRoteiro.catalogo(req, res);
 module.exports.index = async function (req, res) {
 	try {
 		const q = req.query;
-		await servico.temTipoFerramenta(); // catálogo do filtro/colunas usa a coluna FERRAMENTA_TIPO quando existe
+		// Catálogo do filtro/colunas usa as colunas FERRAMENTA_TIPO e GRUPO_ID quando existem
+		const [, comGrupo] = await Promise.all([servico.temTipoFerramenta(), servico.temRoteiroGrupo()]);
 		const where = ['1 = 1'];
 		const repl = {};
 
@@ -98,6 +134,7 @@ module.exports.index = async function (req, res) {
 		if (busca) {
 			repl.busca = `%${busca}%`;
 			const partes = ['p.DESCRICAO LIKE :busca', 'p.NUM_ORIGINAL LIKE :busca', 'EXISTS (SELECT 1 FROM itemoperacao bi WHERE bi.OPERACAO = o.CODIGO AND bi.DESCRICAO LIKE :busca)'];
+			if (comGrupo) partes.push('g.NOME LIKE :busca');
 			if (/^\d+$/.test(busca)) {
 				repl.numero = Number(busca);
 				partes.push('o.COD_PRODUTO = :numero', 'o.CODIGO = :numero');
@@ -106,6 +143,10 @@ module.exports.index = async function (req, res) {
 		}
 		const produto = inteiro(q.produto_id || q.cod_produto || '');
 		if (produto) { where.push('o.COD_PRODUTO = :produto'); repl.produto = produto; }
+		// Roteiro para: P = produto, G = grupo de produtos; grupo_id = roteiros do grupo e dos produtos do grupo
+		if (q.tipo === 'P' || q.tipo === 'G') where.push(`${SQL.TIPO()} = '${q.tipo}'`);
+		const grupo = inteiro(q.grupo_id || '');
+		if (grupo) { where.push(`(p.GRUPO = :grupo${comGrupo ? ' OR g.CODIGO = :grupo' : ''})`); repl.grupo = grupo; }
 		const setor = inteiro(q.setor_id || '');
 		if (setor) { where.push('o.SETOR = :setor'); repl.setor = setor; }
 		const celula = inteiro(q.celula_id || '');
@@ -137,13 +178,14 @@ module.exports.index = async function (req, res) {
 		const escolhidas = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas) : [];
 		const extras = comEmpresas(colunasGrid.selectExtra(catalogo, escolhidas));
 
-		let ordem = 'p.DESCRICAO ASC, o.ROTEIRO ASC';
+		const desempate = `${APLICA()} ASC, o.ROTEIRO ASC`;
+		let ordem = desempate;
 		try {
 			const pedida = JSON.parse(q.ordem || '[]')[0];
 			const direcao = pedida && String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 			const extra = pedida && colunasGrid.ordemDa(catalogo, escolhidas, pedida.campo);
-			if (pedida && ORDENACOES[pedida.campo]) ordem = `${ORDENACOES[pedida.campo]} ${direcao}, p.DESCRICAO ASC, o.ROTEIRO ASC`;
-			else if (extra) ordem = `${extra} ${direcao}, p.DESCRICAO ASC, o.ROTEIRO ASC`;
+			if (pedida && ORDENACOES[pedida.campo]) ordem = `${ordemSql(pedida.campo)} ${direcao}, ${desempate}`;
+			else if (extra) ordem = `${extra} ${direcao}, ${desempate}`;
 		} catch (e) { /* ordem inválida: usa a padrão */ }
 
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
@@ -156,16 +198,30 @@ module.exports.index = async function (req, res) {
 	}
 };
 
-// Cabeçalho do roteiro com os nomes do produto e do setor
+// Cabeçalho do roteiro com os nomes do produto ou do grupo e do setor
 async function cabecalho(codigo, opcoes = {}) {
-	const [r] = await consultar(`
-		SELECT o.CODIGO codigo, o.COD_PRODUTO produto_id, o.ROTEIRO roteiro, o.SETOR setor_id,
-		       TRIM(p.DESCRICAO) produto, TRIM(p.NUM_ORIGINAL) referencia, p.ATIVO produto_ativo, p.ROTEIRO_PADRAO roteiro_padrao, TRIM(s.NOME) setor
-		  FROM operacoes o
-		  LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = o.COD_PRODUTO
-		  LEFT JOIN ${P()}_principal.setores s ON s.CODIGO = o.SETOR
-		 WHERE o.CODIGO = :codigo`, { codigo }, opcoes);
+	await servico.temRoteiroGrupo();
+	const { campos, juncoes } = camposCabecalho();
+	const [r] = await consultar(`SELECT ${campos} FROM operacoes o ${juncoes} WHERE o.CODIGO = :codigo`, { codigo }, opcoes);
 	return r || null;
+}
+
+// Nome do roteiro nas mensagens e no log: "Produto X - roteiro 1" ou "Grupo Y - roteiro 2"
+const nomeRoteiro = (r) => (r.tipo === 'G' ? `Grupo ${r.grupo_nome || r.grupo_id}` : (r.produto || `Produto ${r.produto_id}`)) + ` - roteiro ${r.roteiro}`;
+
+/*
+ * Produtos do grupo e o roteiro que cada um usa: total de produtos fabricados do grupo (ativos e com estrutura), os que têm roteiro próprio
+ * e, para o roteiro de grupo, os que o usam (sem roteiro próprio, quando ele é o padrão do grupo ou o de menor número).
+ */
+async function usoNoGrupo(r, opcoes = {}) {
+	if (r.tipo !== 'G') return null;
+	const grupo = Number(r.grupo_id);
+	const [u] = await consultar(`
+		SELECT COUNT(*) produtos, SUM(EXISTS (SELECT 1 FROM operacoes op4 WHERE op4.COD_PRODUTO = pu.CODIGO)) com_proprio
+		  FROM ${P()}_publico.cad_prod pu WHERE pu.GRUPO = :grupo AND ${SQL.FABRICADO('pu')}`, { grupo }, opcoes);
+	const produtos = Number(u.produtos) || 0;
+	const comProprio = Number(u.com_proprio) || 0;
+	return { produtos, com_proprio: comProprio, sem_proprio: produtos - comProprio, usam: Number(r.produtos_usam) || 0 };
 }
 
 // Uso do roteiro pelas OPs: total, em aberto (visíveis ou não) e operações com apontamento
@@ -196,13 +252,18 @@ function etapaParaTela(e) {
 	};
 }
 
-function roteiroParaTela(r, etapas, uso) {
+function roteiroParaTela(r, etapas, uso, grupoUso = null) {
 	const lista = etapas.map(etapaParaTela);
+	const ehGrupo = r.tipo === 'G';
 	return {
-		codigo: helper.verificarCodificarPk(r.codigo), roteiro: Number(r.roteiro) || 0,
-		roteiro_padrao: Number(r.roteiro) === (Number(r.roteiro_padrao) || 1),
-		produto_id: helper.verificarCodificarPk(r.produto_id),
-		produto: { codigo: helper.verificarCodificarPk(r.produto_id), descricao: r.produto || '', referencia: r.referencia || '', ativo: r.produto_ativo !== 'N' },
+		codigo: helper.verificarCodificarPk(r.codigo), roteiro: Number(r.roteiro) || 0, tipo: ehGrupo ? 'G' : 'P',
+		roteiro_padrao: ehPadrao(r),
+		produto_id: ehGrupo ? '' : helper.verificarCodificarPk(r.produto_id),
+		produto: ehGrupo ? { codigo: '', descricao: '', referencia: '', ativo: true }
+			: { codigo: helper.verificarCodificarPk(r.produto_id), descricao: r.produto || '', referencia: r.referencia || '', ativo: r.produto_ativo !== 'N' },
+		grupo_id: ehGrupo ? Number(r.grupo_id) : 0,
+		grupo: { codigo: ehGrupo ? Number(r.grupo_id) : Number(r.produto_grupo_id) || 0, nome: r.grupo_nome || '', ativo: r.grupo_ativo !== 'N', do_roteiro: ehGrupo },
+		produtos_grupo: grupoUso,
 		setor_id: Number(r.setor_id) || 0, setor: { codigo: Number(r.setor_id) || 0, nome: r.setor || '' },
 		etapas: lista,
 		tempo_total: servico.hhmmss(lista.reduce((s, e) => s + servico.segundos(e.tempo_prev), 0)),
@@ -214,8 +275,12 @@ function roteiroParaTela(r, etapas, uso) {
 // Roteiro no formato do log: vínculos pelo nome e cada etapa numa linha
 function paraLog(r, etapas) {
 	if (!r) return null;
+	const ehGrupo = r.tipo === 'G';
 	const log = {
-		produto: `${r.produto || 'Produto'} (${r.produto_id})`, roteiro: String(r.roteiro),
+		tipo: TIPOS[ehGrupo ? 'G' : 'P'],
+		produto: ehGrupo ? '' : `${r.produto || 'Produto'} (${r.produto_id})`,
+		grupo: ehGrupo ? `${r.grupo_nome || 'Grupo'} (${r.grupo_id})` : '',
+		roteiro: String(r.roteiro),
 		setor: r.setor_id ? `${r.setor || 'Setor'} (${r.setor_id})` : '',
 	};
 	etapas.map(etapaParaTela).forEach((e, i) => {
@@ -240,21 +305,35 @@ module.exports.read = async function (req, res) {
 		const codigo = inteiro(req.params.id);
 		const r = await cabecalho(codigo);
 		if (!r) return res.status(404).json({ message: 'Roteiro de produção não encontrado.' });
-		const [etapas, uso] = await Promise.all([servico.etapasDoRoteiro(codigo), usoEmOps(codigo)]);
-		res.json(roteiroParaTela(r, etapas, uso));
+		const [etapas, uso, grupoUso] = await Promise.all([servico.etapasDoRoteiro(codigo), usoEmOps(codigo), usoNoGrupo(r)]);
+		res.json(roteiroParaTela(r, etapas, uso, grupoUso));
 	} catch (erro) {
 		console.error('Roteiro de produção:', erro);
 		res.status(500).json({ message: 'Erro ao consultar o roteiro de produção.' });
 	}
 };
 
-/** GET /operacoes/proximo?produto_id= — número sugerido para o novo roteiro do produto e os roteiros que ele já tem. */
+/**
+ * GET /operacoes/proximo?produto_id= ou ?grupo_id= — número sugerido para o novo roteiro do produto ou do grupo e os
+ * roteiros que ele já tem; no grupo, também quantos produtos ativos do grupo não têm roteiro próprio (os que vão usá-lo).
+ */
 module.exports.proximo = async function (req, res) {
 	try {
 		const produto = inteiro(req.query.produto_id || '');
-		const roteiros = produto ? await consultar('SELECT CODIGO codigo, ROTEIRO roteiro FROM operacoes WHERE COD_PRODUTO = :produto ORDER BY ROTEIRO', { produto }) : [];
+		const grupo = produto ? 0 : inteiro(req.query.grupo_id || '');
+		const comGrupo = await servico.temRoteiroGrupo();
+		let roteiros = [];
+		let produtosGrupo = null;
+		if (produto) roteiros = await consultar('SELECT CODIGO codigo, ROTEIRO roteiro FROM operacoes WHERE COD_PRODUTO = :produto ORDER BY ROTEIRO', { produto });
+		else if (grupo && comGrupo) {
+			roteiros = await consultar('SELECT CODIGO codigo, ROTEIRO roteiro FROM operacoes WHERE COD_PRODUTO = 0 AND GRUPO_ID = :grupo ORDER BY ROTEIRO', { grupo });
+			produtosGrupo = await usoNoGrupo({ tipo: 'G', grupo_id: grupo, produtos_usam: 0 });
+		}
 		const maior = roteiros.reduce((m, r) => Math.max(m, Number(r.roteiro) || 0), 0);
-		res.json({ roteiro: maior + 1, roteiros: roteiros.map((r) => ({ codigo: helper.verificarCodificarPk(r.codigo), roteiro: Number(r.roteiro) })) });
+		res.json({
+			roteiro: maior + 1, roteiros: roteiros.map((r) => ({ codigo: helper.verificarCodificarPk(r.codigo), roteiro: Number(r.roteiro) })),
+			produtos_grupo: produtosGrupo, roteiro_grupo_disponivel: comGrupo,
+		});
 	} catch (erro) {
 		console.error('Próximo roteiro:', erro);
 		res.status(500).json({ message: 'Erro ao consultar os roteiros do produto.' });
@@ -268,27 +347,51 @@ async function existe(sql, codigo) {
 
 /**
  * Valida o corpo e monta o que será gravado: { cabecalho, etapas, problemas }.
- * atual: cabeçalho gravado (alteração) — o produto não muda; setor inativo já gravado continua aceito.
+ * Roteiro para: tipo P (produto_id) ou G (grupo_id); sem tipo, vale o que vier preenchido (produto, senão grupo).
+ * atual: cabeçalho gravado (alteração) — o tipo, o produto e o grupo não mudam; setor inativo já gravado continua aceito.
  */
 async function montar(body, atual = null) {
 	const problemas = [];
-	const cab = {};
+	const cab = { produto: 0, grupo: 0 };
+	const comGrupo = await servico.temRoteiroGrupo();
 
-	if (atual) cab.produto = Number(atual.produto_id);
-	else {
-		cab.produto = inteiro(body.produto_id ?? body.cod_produto ?? '');
-		if (!cab.produto) problemas.push('Informe o produto');
-		else if (!(await existe(`SELECT CODIGO FROM ${P()}_publico.cad_prod WHERE CODIGO = :codigo`, cab.produto))) problemas.push('Produto não encontrado');
+	if (atual) {
+		cab.tipo = atual.tipo === 'G' ? 'G' : 'P';
+		if (cab.tipo === 'G') cab.grupo = Number(atual.grupo_id);
+		else cab.produto = Number(atual.produto_id);
+	} else {
+		const pedido = String(body.tipo || '').toUpperCase();
+		cab.tipo = pedido === 'G' || (pedido !== 'P' && !inteiro(body.produto_id ?? body.cod_produto ?? '') && inteiro(body.grupo_id ?? '')) ? 'G' : 'P';
+		if (cab.tipo === 'P') {
+			cab.produto = inteiro(body.produto_id ?? body.cod_produto ?? '');
+			if (!cab.produto) problemas.push('Informe o produto');
+			else if (!(await existe(`SELECT CODIGO FROM ${P()}_publico.cad_prod WHERE CODIGO = :codigo`, cab.produto))) problemas.push('Produto não encontrado');
+		} else if (!comGrupo) {
+			problemas.push(SEM_SCRIPT);
+		} else {
+			cab.grupo = inteiro(body.grupo_id ?? '');
+			if (!cab.grupo) problemas.push('Informe o grupo de produtos');
+			else {
+				const g = await existe(`SELECT CODIGO, ATIVO ativo FROM ${P()}_publico.cad_pgru WHERE CODIGO = :codigo`, cab.grupo);
+				if (!g) problemas.push('Grupo de produtos não encontrado');
+				else if (g.ativo === 'N') problemas.push('O grupo de produtos escolhido está inativo; ative o grupo ou escolha outro');
+			}
+		}
 	}
 
 	const numero = body.roteiro === undefined && atual ? Number(atual.roteiro) : Number(body.roteiro);
 	if (!Number.isInteger(numero) || numero < 1 || numero > 9999) problemas.push('Número do roteiro inválido (de 1 a 9999)');
 	else {
 		cab.roteiro = numero;
+		const atualCodigo = atual ? Number(atual.codigo) : 0;
 		if (cab.produto) {
 			const [dup] = await consultar('SELECT CODIGO codigo FROM operacoes WHERE COD_PRODUTO = :produto AND ROTEIRO = :roteiro AND CODIGO <> :atual LIMIT 1',
-				{ produto: cab.produto, roteiro: numero, atual: atual ? Number(atual.codigo) : 0 });
+				{ produto: cab.produto, roteiro: numero, atual: atualCodigo });
 			if (dup) problemas.push(`O produto já tem o roteiro ${numero} (código ${dup.codigo}); escolha outro número`);
+		} else if (cab.grupo && comGrupo) {
+			const [dup] = await consultar('SELECT CODIGO codigo FROM operacoes WHERE COD_PRODUTO = 0 AND GRUPO_ID = :grupo AND ROTEIRO = :roteiro AND CODIGO <> :atual LIMIT 1',
+				{ grupo: cab.grupo, roteiro: numero, atual: atualCodigo });
+			if (dup) problemas.push(`O grupo já tem o roteiro ${numero} (código ${dup.codigo}); escolha outro número`);
 		}
 	}
 
@@ -383,7 +486,11 @@ module.exports.create = async function (req, res) {
 
 		let codigo = 0;
 		await dbProducao.transaction(async (transaction) => {
-			const [id] = await executar('INSERT INTO operacoes (COD_PRODUTO, ROTEIRO, SETOR) VALUES (:produto, :roteiro, :setor)', cab, { transaction });
+			// Roteiro do grupo: COD_PRODUTO = 0 e GRUPO_ID = grupo; do produto: GRUPO_ID = 0 (sem o script, a coluna não entra)
+			const sql = (await servico.temRoteiroGrupo())
+				? 'INSERT INTO operacoes (COD_PRODUTO, GRUPO_ID, ROTEIRO, SETOR) VALUES (:produto, :grupo, :roteiro, :setor)'
+				: 'INSERT INTO operacoes (COD_PRODUTO, ROTEIRO, SETOR) VALUES (:produto, :roteiro, :setor)';
+			const [id] = await executar(sql, cab, { transaction });
 			codigo = Number(id);
 			await gravarEtapas(codigo, etapas, transaction);
 		});
@@ -391,8 +498,8 @@ module.exports.create = async function (req, res) {
 		const r = await cabecalho(codigo);
 		const lista = await servico.etapasDoRoteiro(codigo);
 		const depois = paraLog(r, lista);
-		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'I', depois, rotulos: rotulos(depois), descricao: `${r.produto || ''} - roteiro ${r.roteiro}` });
-		res.json(roteiroParaTela(r, lista, { total: 0, abertas: 0, apontamentos: 0 }));
+		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'I', depois, rotulos: rotulos(depois), descricao: nomeRoteiro(r) });
+		res.json(roteiroParaTela(r, lista, { total: 0, abertas: 0, apontamentos: 0 }, await usoNoGrupo(r)));
 	} catch (erro) {
 		console.error('Inclusão de roteiro:', erro);
 		res.status(500).json({ message: 'Erro ao cadastrar o roteiro de produção.' });
@@ -419,10 +526,10 @@ module.exports.update = async function (req, res) {
 		});
 
 		const r = await cabecalho(codigo);
-		const [lista, uso] = await Promise.all([servico.etapasDoRoteiro(codigo), usoEmOps(codigo)]);
+		const [lista, uso, grupoUso] = await Promise.all([servico.etapasDoRoteiro(codigo), usoEmOps(codigo), usoNoGrupo(r)]);
 		const depois = paraLog(r, lista);
-		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes, depois, rotulos: rotulos(antes, depois), descricao: `${r.produto || ''} - roteiro ${r.roteiro}` });
-		res.json(roteiroParaTela(r, lista, uso));
+		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes, depois, rotulos: rotulos(antes, depois), descricao: nomeRoteiro(r) });
+		res.json(roteiroParaTela(r, lista, uso, grupoUso));
 	} catch (erro) {
 		console.error('Alteração de roteiro:', erro);
 		res.status(500).json({ message: 'Erro ao alterar o roteiro de produção.' });
@@ -433,43 +540,96 @@ module.exports.update = async function (req, res) {
  * DELETE /operacoes/:ids — exclui os roteiros e as etapas deles (1007.04), tudo ou nada: se algum tiver OP em aberto
  * gerada a partir dele ou apontamento nas operações geradas, nenhum é excluído (409 com a lista).
  */
+/*
+ * O que a exclusão faz com os produtos do grupo: para cada roteiro de grupo que hoje é o usado pelos produtos sem
+ * roteiro próprio, diz se eles passam a usar outro roteiro do grupo (o padrão, se sobrar, ou o de menor número) ou
+ * se ficam sem roteiro. A exclusão é permitida (só OP em aberto e apontamento bloqueiam).
+ */
+async function avisosDaExclusao(registros) {
+	const excluidos = new Set(registros.map((x) => x.codigo));
+	const avisos = [];
+	for (const x of registros.filter((y) => y.r.tipo === 'G' && Number(y.r.produtos_usam) > 0)) {
+		const qtd = Number(x.r.produtos_usam);
+		const restantes = (await consultar('SELECT CODIGO codigo, ROTEIRO roteiro FROM operacoes WHERE COD_PRODUTO = 0 AND GRUPO_ID = :grupo ORDER BY ROTEIRO, CODIGO',
+			{ grupo: Number(x.r.grupo_id) })).filter((o) => !excluidos.has(Number(o.codigo)));
+		const proximo = restantes.find((o) => Number(o.roteiro) === Number(x.r.grupo_padrao)) || restantes[0];
+		const produtos = `${qtd.toLocaleString('pt-BR')} produto${qtd === 1 ? '' : 's'} do grupo ${x.r.grupo_nome || x.r.grupo_id} sem roteiro próprio`;
+		avisos.push(proximo
+			? `${produtos} passa${qtd === 1 ? '' : 'm'} a usar o roteiro ${proximo.roteiro} do grupo`
+			: `${produtos} fica${qtd === 1 ? '' : 'm'} sem roteiro (a OP desses produtos só será gerada depois de cadastrar um roteiro para eles ou para o grupo)`);
+	}
+	return avisos;
+}
+
+// Roteiros pedidos com os bloqueios de exclusão (OP em aberto ou apontamento)
+async function prepararExclusao(param) {
+	const codigos = [...new Set(String(param || '').split(',').map(inteiro).filter((c) => c > 0))];
+	const registros = [];
+	const bloqueios = [];
+	for (const codigo of codigos) {
+		const r = await cabecalho(codigo);
+		if (!r) continue;
+		const uso = await usoEmOps(codigo);
+		const motivos = [];
+		if (uso.abertas) motivos.push(`${uso.abertas.toLocaleString('pt-BR')} OP(s) em aberto`);
+		if (uso.apontamentos) motivos.push(`${uso.apontamentos.toLocaleString('pt-BR')} apontamento(s) de produção`);
+		if (motivos.length) bloqueios.push(`${nomeRoteiro(r)} (código ${codigo}): ${motivos.join(' e ')}`);
+		registros.push({ codigo, r, etapas: await servico.etapasDoRoteiro(codigo) });
+	}
+	return { codigos, registros, bloqueios };
+}
+
+/** GET /operacoes/:ids/exclusao — prévia da exclusão para a confirmação da tela: bloqueios e avisos sobre os produtos do grupo. */
+module.exports.previaExclusao = async function (req, res) {
+	try {
+		const { registros, bloqueios } = await prepararExclusao(req.params.id);
+		if (!registros.length) return res.status(404).json({ message: 'Roteiro(s) de produção não encontrado(s).' });
+		res.json({ bloqueios, avisos: await avisosDaExclusao(registros) });
+	} catch (erro) {
+		console.error('Prévia da exclusão de roteiro:', erro);
+		res.status(500).json({ message: 'Erro ao conferir a exclusão do roteiro de produção.' });
+	}
+};
+
 module.exports.delete = async function (req, res) {
 	try {
-		const codigos = [...new Set(String(req.params.id || '').split(',').map(inteiro).filter((c) => c > 0))];
+		const { codigos, registros, bloqueios } = await prepararExclusao(req.params.id);
 		if (!codigos.length) return res.status(404).json({ message: 'Roteiro de produção não encontrado.' });
-
-		const registros = [];
-		const bloqueios = [];
-		for (const codigo of codigos) {
-			const r = await cabecalho(codigo);
-			if (!r) continue;
-			const uso = await usoEmOps(codigo);
-			const motivos = [];
-			if (uso.abertas) motivos.push(`${uso.abertas.toLocaleString('pt-BR')} OP(s) em aberto`);
-			if (uso.apontamentos) motivos.push(`${uso.apontamentos.toLocaleString('pt-BR')} apontamento(s) de produção`);
-			if (motivos.length) bloqueios.push(`${r.produto || `Produto ${r.produto_id}`} - roteiro ${r.roteiro} (código ${codigo}): ${motivos.join(' e ')}`);
-			registros.push({ codigo, r, etapas: await servico.etapasDoRoteiro(codigo) });
-		}
 		if (!registros.length) return res.status(404).json({ message: 'Roteiro(s) de produção não encontrado(s).' });
 		if (bloqueios.length) {
 			return res.status(409).json({
 				// Texto simples (a tela mostra 409 como texto): um bloqueio por item, separados por ponto e vírgula
 				message: `Nenhum roteiro foi excluído, porque já foram usados em ordens de produção: ${bloqueios.join('; ')}. `
-					+ 'Desmarque esses roteiros para excluir os demais. As OPs guardam uma cópia das etapas; para mudar a forma de produzir, altere o roteiro ou cadastre outro número de roteiro para o produto.',
+					+ 'Desmarque esses roteiros para excluir os demais. As OPs guardam uma cópia das etapas; para mudar a forma de produzir, altere o roteiro ou cadastre outro número de roteiro para o produto ou o grupo.',
 				bloqueios,
 			});
 		}
 
+		const avisos = await avisosDaExclusao(registros);
+		// Padrão do grupo que deixa de existir: limpa cad_pgru.ROTEIRO_PADRAO (o grupo passa a usar o de menor número).
+		// O padrão do produto não é limpo, como no desktop.
+		const padroes = registros.filter((x) => x.r.tipo === 'G' && x.r.grupo_padrao !== null && Number(x.r.roteiro) === Number(x.r.grupo_padrao));
 		await dbProducao.transaction(async (transaction) => {
 			const lista = registros.map((x) => x.codigo);
 			await executar('DELETE FROM itemoperacao WHERE OPERACAO IN (:lista)', { lista }, { transaction });
 			await executar('DELETE FROM operacoes WHERE CODIGO IN (:lista)', { lista }, { transaction });
+			for (const x of padroes) {
+				await executar(`UPDATE ${P()}_publico.cad_pgru SET ROTEIRO_PADRAO = NULL WHERE CODIGO = :grupo AND ROTEIRO_PADRAO = :roteiro`,
+					{ grupo: Number(x.r.grupo_id), roteiro: Number(x.r.roteiro) }, { transaction });
+			}
 		});
 		for (const x of registros) {
 			const antes = paraLog(x.r, x.etapas);
-			await auditoria.registrar(req, { ...LOG, registroId: x.codigo, acao: 'E', antes, rotulos: rotulos(antes), descricao: `${x.r.produto || ''} - roteiro ${x.r.roteiro}` });
+			await auditoria.registrar(req, { ...LOG, registroId: x.codigo, acao: 'E', antes, rotulos: rotulos(antes), descricao: nomeRoteiro(x.r) });
 		}
-		res.json({ message: `${registros.length === 1 ? 'Roteiro excluído' : `${registros.length} roteiros excluídos`}.` });
+		for (const x of padroes) {
+			await auditoria.registrar(req, {
+				tabela: 'cad_pgru', entidade: 'Grupo de produtos', registroId: x.r.grupo_id, acao: 'A',
+				antes: { roteiro_padrao: String(x.r.roteiro) }, depois: { roteiro_padrao: '' }, rotulos: { roteiro_padrao: 'Roteiro padrão' },
+				descricao: `${x.r.grupo_nome || ''} (roteiro ${x.r.roteiro} excluído)`,
+			});
+		}
+		res.json({ message: `${registros.length === 1 ? 'Roteiro excluído' : `${registros.length} roteiros excluídos`}.${avisos.length ? ` ${avisos.join('; ')}.` : ''}`, avisos });
 	} catch (erro) {
 		console.error('Exclusão de roteiro:', erro);
 		res.status(500).json({ message: 'Erro ao excluir o roteiro de produção.' });
@@ -504,22 +664,69 @@ async function opsDoRoteiro(req, codigo, limit, offset) {
 	};
 }
 
-/** GET /operacoes/:id/resumo — prévia da listagem: produto, setor, etapas e as últimas OPs geradas pelo roteiro. */
+// Produtos ativos do grupo que usam o roteiro de grupo (sem roteiro próprio), paginados
+async function produtosQueUsam(r, limit, offset, busca = '') {
+	if (r.tipo !== 'G' || !Number(r.produtos_usam)) return { total: 0, data: [] };
+	const t = texto(busca).slice(0, 100);
+	const repl = { grupo: Number(r.grupo_id), like: `%${t}%`, texto: t, numero: /^\d+$/.test(t) ? Number(t) : -1, limit, offset };
+	const base = `FROM ${P()}_publico.cad_prod pu WHERE pu.GRUPO = :grupo AND ${SQL.FABRICADO('pu')}
+		AND NOT EXISTS (SELECT 1 FROM operacoes op4 WHERE op4.COD_PRODUTO = pu.CODIGO)
+		AND (:texto = '' OR pu.DESCRICAO LIKE :like OR pu.NUM_ORIGINAL LIKE :like OR pu.CODIGO = :numero)`;
+	const [[tot], linhas] = await Promise.all([
+		consultar(`SELECT COUNT(*) total ${base}`, repl),
+		consultar(`SELECT pu.CODIGO codigo, TRIM(pu.DESCRICAO) descricao, NULLIF(TRIM(pu.NUM_ORIGINAL), '') referencia
+			${base} ORDER BY pu.DESCRICAO LIMIT :limit OFFSET :offset`, repl),
+	]);
+	return {
+		total: Number(tot.total) || 0,
+		data: linhas.map((l) => ({ codigo: helper.verificarCodificarPk(l.codigo), descricao: l.descricao || '', referencia: l.referencia || '' })),
+	};
+}
+
+/** GET /operacoes/:id/resumo — prévia da listagem: produto ou grupo, setor, etapas e as últimas OPs geradas pelo roteiro. */
 module.exports.resumo = async function (req, res) {
 	try {
 		const codigo = inteiro(req.params.id);
 		const r = await cabecalho(codigo);
 		if (!r) return res.status(404).json({ message: 'Roteiro de produção não encontrado.' });
-		const [etapas, ops, outros] = await Promise.all([
+		const comGrupo = servico.grupoNaBase();
+		const ehGrupo = r.tipo === 'G';
+		const [etapas, ops, outros, grupoUso, produtos, doGrupo] = await Promise.all([
 			servico.etapasDoRoteiro(codigo),
 			opsDoRoteiro(req, codigo, 5, 0),
-			consultar('SELECT ROTEIRO roteiro FROM operacoes WHERE COD_PRODUTO = :produto AND CODIGO <> :codigo ORDER BY ROTEIRO', { produto: r.produto_id, codigo }),
+			ehGrupo
+				? consultar('SELECT ROTEIRO roteiro FROM operacoes WHERE COD_PRODUTO = 0 AND GRUPO_ID = :grupo AND CODIGO <> :codigo ORDER BY ROTEIRO', { grupo: r.grupo_id, codigo })
+				: consultar('SELECT ROTEIRO roteiro FROM operacoes WHERE COD_PRODUTO = :produto AND CODIGO <> :codigo ORDER BY ROTEIRO', { produto: r.produto_id, codigo }),
+			usoNoGrupo(r),
+			produtosQueUsam(r, 6, 0),
+			// Roteiro de produto: o grupo do produto também tem roteiro (não usado por este produto, que tem roteiro próprio)
+			!ehGrupo && comGrupo && Number(r.produto_grupo_id)
+				? consultar('SELECT ROTEIRO roteiro FROM operacoes WHERE COD_PRODUTO = 0 AND GRUPO_ID = :grupo ORDER BY ROTEIRO', { grupo: Number(r.produto_grupo_id) })
+				: [],
 		]);
-		const dados = roteiroParaTela(r, etapas, { total: ops.total, abertas: ops.abertas });
-		res.json({ ...dados, ultimas_ops: ops.data, outros_roteiros: outros.map((o) => Number(o.roteiro)) });
+		const dados = roteiroParaTela(r, etapas, { total: ops.total, abertas: ops.abertas }, grupoUso);
+		res.json({
+			...dados, ultimas_ops: ops.data, outros_roteiros: outros.map((o) => Number(o.roteiro)),
+			produtos_que_usam: produtos, roteiros_do_grupo_do_produto: doGrupo.map((o) => Number(o.roteiro)),
+		});
 	} catch (erro) {
 		console.error('Resumo do roteiro:', erro);
 		res.status(500).json({ message: 'Erro ao montar o resumo do roteiro.' });
+	}
+};
+
+/** GET /operacoes/:id/produtos — produtos que usam o roteiro de grupo (sem roteiro próprio), paginados ("Mais ações"). */
+module.exports.produtos = async function (req, res) {
+	try {
+		const r = await cabecalho(inteiro(req.params.id));
+		if (!r) return res.status(404).json({ message: 'Roteiro de produção não encontrado.' });
+		const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
+		const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+		const lista = await produtosQueUsam(r, limit, offset, req.query.texto);
+		res.json({ ...lista, tipo: r.tipo, grupo: r.grupo_nome || '', produtos_grupo: await usoNoGrupo(r), padrao: ehPadrao(r) });
+	} catch (erro) {
+		console.error('Produtos do roteiro de grupo:', erro);
+		res.status(500).json({ message: 'Erro ao consultar os produtos que usam o roteiro.' });
 	}
 };
 
@@ -561,11 +768,26 @@ const BUSCAS = {
 		sql: `FROM ferramentas f LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = f.PRODUTO WHERE (:texto = '' OR p.DESCRICAO LIKE :like OR f.REFERENCIA LIKE :like OR f.CODIGO = :numero)${await servico.soAtivos('ferramentas', 'f')}`,
 		campos: "f.CODIGO codigo, TRIM(COALESCE(p.DESCRICAO, CONCAT('Ferramenta ', f.CODIGO))) nome, TRIM(f.REFERENCIA) referencia, f.VIDA_UTIL vida_util, f.TIPO_VIDA tipo_vida, f.QUANTIDADE quantidade, 'F' tipo_item", ordem: '2',
 	}),
-	roteiros: () => ({
-		sql: `FROM operacoes o LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = o.COD_PRODUTO WHERE (:texto = '' OR p.DESCRICAO LIKE :like OR p.NUM_ORIGINAL LIKE :like OR o.COD_PRODUTO = :numero)`,
-		campos: `o.CODIGO codigo, o.ROTEIRO roteiro, o.COD_PRODUTO produto_id, TRIM(p.DESCRICAO) produto, TRIM(p.NUM_ORIGINAL) referencia,
-			(SELECT COUNT(*) FROM itemoperacao i WHERE i.OPERACAO = o.CODIGO) etapas, (SELECT TRIM(s.NOME) FROM ${P()}_principal.setores s WHERE s.CODIGO = o.SETOR) setor`,
-		ordem: 'p.DESCRICAO, o.ROTEIRO',
+	// Roteiros de produto e de grupo (para copiar as etapas)
+	roteiros: async () => {
+		const comGrupo = await servico.temRoteiroGrupo();
+		const grupo = comGrupo ? ` LEFT JOIN ${P()}_publico.cad_pgru g ON g.CODIGO = o.GRUPO_ID AND o.COD_PRODUTO = 0` : '';
+		return {
+			sql: `FROM operacoes o LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = o.COD_PRODUTO AND o.COD_PRODUTO > 0${grupo}
+				WHERE (:texto = '' OR p.DESCRICAO LIKE :like OR p.NUM_ORIGINAL LIKE :like OR o.COD_PRODUTO = :numero${comGrupo ? ' OR g.NOME LIKE :like' : ''})`,
+			campos: `o.CODIGO codigo, o.ROTEIRO roteiro, o.COD_PRODUTO produto_id, TRIM(p.DESCRICAO) produto, TRIM(p.NUM_ORIGINAL) referencia,
+				${comGrupo ? "IF(o.COD_PRODUTO = 0 AND o.GRUPO_ID > 0, 'G', 'P') tipo, TRIM(g.NOME) grupo" : "'P' tipo, NULL grupo"},
+				(SELECT COUNT(*) FROM itemoperacao i WHERE i.OPERACAO = o.CODIGO) etapas, (SELECT TRIM(s.NOME) FROM ${P()}_principal.setores s WHERE s.CODIGO = o.SETOR) setor`,
+			ordem: `${comGrupo ? 'COALESCE(p.DESCRICAO, g.NOME)' : 'p.DESCRICAO'}, o.ROTEIRO`,
+		};
+	},
+	// Grupos de produtos do "Roteiro para: Grupo" (só os ativos; todos=1 traz os inativos, para o filtro da listagem)
+	grupos: async (q) => ({
+		sql: `FROM ${P()}_publico.cad_pgru g WHERE (:texto = '' OR g.NOME LIKE :like OR g.NOME_REDUZIDO LIKE :like OR g.CODIGO = :numero)${q.todos === '1' ? '' : " AND COALESCE(g.ATIVO, 'S') <> 'N'"}`,
+		campos: `g.CODIGO codigo, TRIM(g.NOME) nome, NULLIF(TRIM(g.NOME_REDUZIDO), '') nome_reduzido, g.ATIVO ativo,
+			(SELECT COUNT(*) FROM ${P()}_publico.cad_prod pg WHERE pg.GRUPO = g.CODIGO AND COALESCE(pg.ATIVO, 'S') <> 'N') produtos,
+			${(await servico.temRoteiroGrupo()) ? '(SELECT COUNT(*) FROM operacoes og WHERE og.COD_PRODUTO = 0 AND og.GRUPO_ID = g.CODIGO)' : '0'} roteiros`,
+		ordem: 'g.NOME',
 	}),
 };
 
@@ -575,7 +797,7 @@ module.exports.buscas = async function (req, res) {
 		const nome = req.params.tipo === 'ferramentas' && String(req.query.tipo || '').toUpperCase() === 'C' ? 'conjuntos' : req.params.tipo;
 		const tipo = BUSCAS[nome];
 		if (!tipo) return res.status(404).json({ message: 'Busca desconhecida.' });
-		const { sql, campos, ordem } = await tipo();
+		const { sql, campos, ordem } = await tipo(req.query);
 		const t = texto(req.query.texto).slice(0, 100);
 		const repl = { texto: t, like: `%${t}%`, numero: /^\d+$/.test(t) ? Number(t) : -1 };
 		const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
@@ -593,8 +815,9 @@ module.exports.buscas = async function (req, res) {
 
 /*
  * Roteiro gravado pelo importador de estrutura (controllers/auxiliares/import_estrutura.js): substitui as etapas do
- * roteiro que vale para o produto (padrão do produto ou o de menor número); sem roteiro, cria o roteiro 1 no setor
- * do produto acabado do PPCP (parâmetros do sistema), senão no primeiro setor ativo. Fica no log como alteração/inclusão.
+ * roteiro PRÓPRIO do produto (padrão do produto ou o de menor número); sem roteiro próprio, cria o roteiro 1 do produto
+ * no setor do produto acabado do PPCP (parâmetros do sistema), senão no primeiro setor ativo — mesmo que o grupo do
+ * produto tenha roteiro: o roteiro do grupo nunca é alterado a partir de um produto. Fica no log como alteração/inclusão.
  * etapas: [{ name: "12 - Corte", cod_celula_ter }] ou ["12 - Corte"] (o número antes do hífen é a célula).
  */
 async function salvarRoteiroEItens(produtoId, etapas, req = null) {
@@ -611,7 +834,7 @@ async function salvarRoteiroEItens(produtoId, etapas, req = null) {
 	if (!lista.length) return;
 
 	const produto = Number(produtoId);
-	const atual = await servico.roteiroDoProduto(produto);
+	const atual = await servico.roteiroProprio(produto);
 	let codigo = atual ? Number(atual.codigo) : 0;
 	const cabAntes = codigo ? await cabecalho(codigo) : null;
 	const etapasAntes = codigo ? await servico.etapasDoRoteiro(codigo) : [];
@@ -634,7 +857,7 @@ async function salvarRoteiroEItens(produtoId, etapas, req = null) {
 		const r = await cabecalho(codigo);
 		const depois = paraLog(r, await servico.etapasDoRoteiro(codigo));
 		const antes = cabAntes ? paraLog(cabAntes, etapasAntes) : null;
-		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: antes ? 'A' : 'I', antes, depois, rotulos: rotulos(antes, depois), descricao: `${r.produto || ''} - roteiro ${r.roteiro} (importador de estrutura)` });
+		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: antes ? 'A' : 'I', antes, depois, rotulos: rotulos(antes, depois), descricao: `${nomeRoteiro(r)} (importador de estrutura)` });
 	}
 }
 module.exports.salvarRoteiroEItens = salvarRoteiroEItens;
@@ -674,14 +897,25 @@ module.exports.gravarEtapaAvulsa = async function (req, res, acao) {
 
 /*
  * POST /operacoes/:id/padrao — marca o roteiro como padrão do produto (cad_prod.ROTEIRO_PADRAO = número do roteiro),
- * o roteiro usado ao gerar a OP quando nenhum outro é escolhido (e pelo lote de produção do desktop). Permissão 1007.03
- * na rota; o log fica no produto (tabela cad_prod).
+ * o roteiro usado ao gerar a OP quando nenhum outro é escolhido (e pelo lote de produção do desktop). No roteiro de
+ * grupo, marca o padrão do grupo (cad_pgru.ROTEIRO_PADRAO), usado pelos produtos do grupo sem roteiro próprio.
+ * Permissão 1007.03 na rota; o log fica no produto (cad_prod) ou no grupo (cad_pgru).
  */
 module.exports.marcarPadrao = async function (req, res) {
 	try {
 		const codigo = inteiro(req.params.id);
 		const r = await cabecalho(codigo);
 		if (!r) return res.status(404).json({ message: 'Roteiro de produção não encontrado.' });
+		if (r.tipo === 'G') {
+			const antesGrupo = r.grupo_padrao === null || r.grupo_padrao === undefined ? '' : String(r.grupo_padrao);
+			if (antesGrupo === String(r.roteiro)) return res.json({ message: 'Este já é o roteiro padrão do grupo.', roteiro: Number(r.roteiro) });
+			await executar(`UPDATE ${P()}_publico.cad_pgru SET ROTEIRO_PADRAO = :roteiro WHERE CODIGO = :grupo`, { roteiro: Number(r.roteiro), grupo: Number(r.grupo_id) });
+			await auditoria.registrar(req, {
+				tabela: 'cad_pgru', entidade: 'Grupo de produtos', registroId: r.grupo_id, acao: 'A',
+				antes: { roteiro_padrao: antesGrupo }, depois: { roteiro_padrao: String(r.roteiro) }, rotulos: { roteiro_padrao: 'Roteiro padrão' }, descricao: r.grupo_nome || '',
+			});
+			return res.json({ message: `Roteiro ${r.roteiro} marcado como padrão do grupo ${r.grupo_nome || ''}.`.replace(' .', '.'), roteiro: Number(r.roteiro) });
+		}
 		if (!(await servico.temColuna(`${P()}_publico.cad_prod`, 'ROTEIRO_PADRAO'))) {
 			return res.status(422).json({ message: 'Esta base não tem o campo de roteiro padrão no cadastro de produtos.' });
 		}

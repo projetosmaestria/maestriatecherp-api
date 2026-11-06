@@ -82,6 +82,16 @@ const TELAS = {
 		const f = require('./centro_distribuicao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Tributações > Regras de ISS
+	regras_iss: () => {
+		const f = require('./regra_iss_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Serviços > Tipos de serviços
+	tipos_servico: () => {
+		const f = require('./tipo_servico_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Faturamento > Consulta de MDF-e
 	mdfe: () => {
 		const f = require('../vendas/mdfe_filtros');
@@ -105,6 +115,11 @@ const TELAS = {
 	// Imobiliária > Cadastros > Tipos de administração
 	tipos_administracao: () => {
 		const f = require('../imobiliaria/tipo_administracao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Imobiliária > Cadastros > Tabela do imposto de renda - pessoa física
+	tabelas_irpf: () => {
+		const f = require('../imobiliaria/tabela_irpf_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Imobiliária > Cadastros > Imóveis (colunas de shopping só com o módulo)
@@ -191,6 +206,11 @@ const TELAS = {
 	},
 	centros_custo: () => {
 		const f = require('../financeiro/centro_custo_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Clientes > Créditos de clientes
+	creditos_clientes: () => {
+		const f = require('../financeiro/credito_cliente_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	bancos: () => {

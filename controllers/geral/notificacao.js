@@ -24,8 +24,15 @@ const HORAS_ARQUIVO = 48;
 const HORAS_PROCESSAMENTO = 3;
 const ARQUIVO = /^[a-f0-9]{32}\.(pdf|xlsx|csv)$/;
 
-const consultar = (sql, replacements) => xlog.query(sql, { replacements, type: QueryTypes.SELECT });
-const executar = (sql, replacements) => xlog.query(sql, { replacements, type: QueryTypes.UPDATE });
+// As colunas do SAX Web (TIPO, SITUACAO...) são criadas na primeira vez que a empresa é aberta (utils/notificacao.js)
+const consultar = async (sql, replacements) => {
+	await notificacao.garantirEstrutura();
+	return xlog.query(sql, { replacements, type: QueryTypes.SELECT });
+};
+const executar = async (sql, replacements) => {
+	await notificacao.garantirEstrutura();
+	return xlog.query(sql, { replacements, type: QueryTypes.UPDATE });
+};
 
 const CAMPOS = `ID id, TIPO tipo, TITULO titulo, HISTORICO mensagem, LINK link, SITUACAO situacao, NOME_ARQUIVO nome_arquivo,
 	ARQUIVO <> '' tem_arquivo, (EXPIRA_EM IS NOT NULL AND EXPIRA_EM < :agora) expirado, DATE_FORMAT(EXPIRA_EM, '%Y-%m-%d %H:%i') expira_em,
