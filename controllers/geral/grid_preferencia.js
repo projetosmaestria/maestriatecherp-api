@@ -87,6 +87,11 @@ const TELAS = {
 		const f = require('./regra_iss_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Serviços > Tipos de serviços
+	tipos_servico: () => {
+		const f = require('./tipo_servico_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Faturamento > Consulta de MDF-e
 	mdfe: () => {
 		const f = require('../vendas/mdfe_filtros');
