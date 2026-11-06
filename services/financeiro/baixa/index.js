@@ -5,6 +5,8 @@ const caixa = require('../caixa_balcao');
 const comissao = require('./comissao');
 // Crédito do cliente (lançamentos da tela Créditos de clientes; a baixa usa por receber.js)
 const creditoCliente = require('./credito');
+// Crédito do fornecedor (lançamentos da tela Créditos de fornecedores; a baixa de pagamentos com crédito ainda é do desktop)
+const creditoFornecedor = require('./credito_fornecedor');
 
 /*
  * Serviço único de baixa de títulos (contas a receber e a pagar). Regra do api/CLAUDE.md ("Baixa de títulos"):
@@ -381,7 +383,7 @@ async function baixarPeloExtrato(t, { conta: contaId, tipoLancamento, data, valo
 const receber = require('./receber');
 
 module.exports = {
-	banco: b, conta, titulo, caixa, credito: creditoCliente, ErroBaixa: b.ErroBaixa, receber,
+	banco: b, conta, titulo, caixa, credito: creditoCliente, creditoFornecedor, ErroBaixa: b.ErroBaixa, receber,
 	totalDevido, normalizarPedido, conferirTitulos, conferirBaixaMultipla, conferirAceite, baixar, estornar, comissao,
 	gerarPagamentoBaixado, excluirPagamentoGerado, baixarPeloExtrato,
 };

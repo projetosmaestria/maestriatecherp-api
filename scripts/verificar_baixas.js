@@ -6,7 +6,7 @@
  *   - INSERT em ct_receb/ct_pagar que já grava VALOR_PAGO, DATA_PGTO ou COD_CAIXA;
  *   - INSERT, UPDATE, DELETE ou REPLACE nas tabelas da baixa e do caixa (contas_mvtos, caixas_mvtos, mv_caixa, mov_caixa);
  *   - INSERT, UPDATE, DELETE ou REPLACE nas tabelas das espécies da baixa (cheques, contas_cheques, cartao_mvtos, contas_cartoes,
- *     cred_clie, contas_cred, caixas_cred) e gravação pelos models de cheques/cartões a receber; exceção: a conciliadora de
+ *     cred_clie, cred_forn, contas_cred, caixas_cred) e gravação pelos models de cheques/cartões a receber; exceção: a conciliadora de
  *     cartões marca o recebível como baixado (UPDATE cartao_mvtos em services/financeiro/conciliadora/baixa.js);
  *   - gravação por model (create/update/upsert) com valor_pago, data_pagamento ou cod_caixa;
  *   - nome dessas tabelas em lista entre aspas (gravação dinâmica).
@@ -34,7 +34,7 @@ const COLUNAS = 'VALOR_PAGO|DATA_PGTO|COD_CAIXA';
 const T = TABELAS.join('|');
 // Tabelas das espécies da baixa de recebimentos (cheque, cartão e crédito do cliente): só gravação por SQL é procurada
 // (listas entre aspas de leitura, como as de "registro em uso", continuam permitidas)
-const TABELAS_ESPECIES = ['cheques', 'contas_cheques', 'cartao_mvtos', 'contas_cartoes', 'cred_clie', 'contas_cred', 'caixas_cred'];
+const TABELAS_ESPECIES = ['cheques', 'contas_cheques', 'cartao_mvtos', 'contas_cartoes', 'cred_clie', 'cred_forn', 'contas_cred', 'caixas_cred'];
 const TE = TABELAS_ESPECIES.join('|');
 // Gravações permitidas fora do serviço: arquivo → tabelas
 const PERMITIDOS = {
