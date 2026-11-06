@@ -82,6 +82,11 @@ const TELAS = {
 		const f = require('./centro_distribuicao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Tributações > Regras de ISS
+	regras_iss: () => {
+		const f = require('./regra_iss_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Faturamento > Consulta de MDF-e
 	mdfe: () => {
 		const f = require('../vendas/mdfe_filtros');
