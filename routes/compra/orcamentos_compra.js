@@ -8,7 +8,7 @@ var orcamentos = require("../../controllers/compra/orcamento_compra");
 router.get('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Lista os orçamentos de compra (cad_comp) — padrão: em aberto (situacao=EA), os mais antigos primeiro. Filtros: <code>situacao</code> (lista, ex.: EA,AI, ou <code>todas</code>), <code>filial</code>, <code>fornecedor</code>, <code>comprador</code>, <code>data_inicio</code>/<code>data_fim</code> (cadastro), <code>texto</code> (fornecedor, comprador, número ou pedido do fornecedor), <code>ordem</code> (JSON [{campo, ordem}]: codigo, data_cadastro, data_recebimento, fornecedor, comprador, total_geral, situacao, empresa), <code>offset</code>, <code>limit</code> (até 100; -1 = todos, para exportação). Exige 027.01 (Consultar). Devolve <code>total</code>, <code>valor_total</code> e <code>permissoes: { aprovar, reprovar, alterar }</code> do usuário.` */
+    /* #swagger.description = `Lista os orçamentos de compra (cad_comp) — padrão: em aberto (situacao=EA), os mais antigos primeiro. Filtros: <code>situacao</code> (lista, ex.: EA,AI, ou <code>todas</code>), <code>filial</code>, <code>fornecedor</code>, <code>comprador</code>, <code>data_inicio</code>/<code>data_fim</code> (cadastro), <code>texto</code> (fornecedor, comprador, número ou pedido do fornecedor), <code>ordem</code> (JSON [{campo, ordem}]: codigo, data_cadastro, data_recebimento, fornecedor, comprador, total_geral, situacao, empresa), <code>offset</code>, <code>limit</code> (até 100; -1 = todos, para exportação). <code>tipo</code>: <code>orcamento</code> (EA, RE e cancelados sem data do pedido; exige 027.01) ou <code>pedido</code> (AI, AP, FP, FI, BM e cancelados com data do pedido; exige 028.01; período pela data do pedido), como as abas do desktop; com o tipo, sem <code>situacao</code> = todas as do tipo. Sem tipo exige 027.01 (Consultar). Devolve <code>total</code>, <code>valor_total</code> e <code>permissoes: { aprovar, reprovar, alterar }</code> do usuário.` */
     orcamentos.index(req, res);
 });
 
@@ -81,6 +81,7 @@ router.post('/:id/reprovar', verificarjwt, (req, res) => {
 
 /* Prévia e "Mais ações" da listagem (controllers/compra/orcamento_compra_acoes.js), com as permissões do desktop */
 const acoes = require('../../controllers/compra/orcamento_compra_acoes');
+router.get('/:id/tipo', verificarjwt, (req, res) => acoes.tipo(req, res));
 router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
 router.get('/:id/observacoes', verificarjwt, (req, res) => acoes.observacoes(req, res));
 router.post('/:id/observacoes', verificarjwt, (req, res) => acoes.incluirObservacao(req, res));

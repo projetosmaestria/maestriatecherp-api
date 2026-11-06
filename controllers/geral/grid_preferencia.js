@@ -154,8 +154,17 @@ const TELAS = {
 		const f = require('../compra/orcamento_compra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Compras > Pedidos de compra: mesmo catálogo dos orçamentos (o "Nº / data" mostra a data do pedido)
+	pedidos_compra: () => {
+		const f = require('../compra/orcamento_compra_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	cotacoes_compra: () => {
 		const f = require('../compra/cotacao_compra_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	solicitacoes_compra: () => {
+		const f = require('../compra/solicitacao_compra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	contas_receber: () => {

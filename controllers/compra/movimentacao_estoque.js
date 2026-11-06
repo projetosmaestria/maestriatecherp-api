@@ -705,3 +705,5 @@ module.exports.opcoes = async function (req, res) {
 module.exports.TIPOS = TIPOS;
 // Regras compartilhadas com a Evolução do estoque (CRM e BI): permissão, setores do usuário e consulta
 module.exports.comum = { semPermissao, lerFiltros, consultar, PERMISSAO_CUSTOS, CAMINHO_PERMISSAO, PRINCIPAL, PUBLICO, num, hoje, dataValida, inteiro };
+// Estoque atual e real (fórmula de Parâmetros) usados também pela prévia de Compras > Solicitações de compra
+module.exports.estoqueReal = { lerFormula, calcularPosicao };

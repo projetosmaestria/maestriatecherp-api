@@ -31,6 +31,7 @@ const ETAPAS = [
   ['Orçamentos de compra: observações, situações e status', require('./dados/compras_acoes')],
   ['Orçamentos de compra para a impressão: 36 itens com código no fornecedor, frete CIF e transportadora; um da empresa 2', require('./dados/compras_impressao')],
   ['Cotações de compra: aberta com respostas parciais, pronta para gerar, aprovada com orçamentos, cancelada, prazo vencido, empresa 3; solicitações pendentes e permissão 029 da Carla', require('./dados/cotacoes')],
+  ['Solicitações de compra: aguardando (vencida, repetida, empresa 2), atendida, rejeitada, automática e duas numa cotação aberta; permissão 343 da Carla', require('./dados/solicitacoes_compra')],
   ['Vendas: observações, históricos e status', require('./dados/vendas_acoes')],
   ['Faturamentos: NF-e autorizadas, XML e pedidos de origem', require('./dados/faturamento_acoes')],
   ['Conciliadora (integração da empresa, contas de taxa e cartões)', require('./dados/conciliadora')],
@@ -54,8 +55,8 @@ const ETAPAS = [
   ['Baixa de recebimentos com todas as espécies: contas Pix, cartão parcelado, planos de juros, permissões e baixas de exemplo (dinheiro, cheque, cartão, crédito, Pix, parcial, estorno)', require('./dados/baixa_especies')],
   ['Tabela Camex: versão da tabela, itens manuais (um alterado) e produtos importados com NCM da lista', require('./dados/camex')],
   ['Conciliação bancária: extrato OFX do BB (sugestões, diferenças, Pix iguais, regra) e Open Finance simulado do Itaú', require('./dados/conciliacao_bancaria')],
-];
   ['DRE Gerencial: modelo com variáveis digitadas e base do %, valores digitados, títulos com juros/desconto, devolução de venda e acesso da Juliana', require('./dados/dre')],
+];
 
 (async () => {
   const ctx = { avisos: [], contagem: {} };
