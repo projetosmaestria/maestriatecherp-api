@@ -11,7 +11,9 @@ const { PRODUCAO, PUBLICO, comNome, simNao, opcoesDe, caseDe, calendarios, conta
 const TIPOS = { I: 'Interna', E: 'Externa (terceirizada)' };
 const TIPOS_TEMPO = { CONTINUO: 'Contínuo', UTIL: 'Horas úteis' };
 const DISPOSITIVOS = { IP: 'Rede (IP)', SERIAL: 'Serial' };
-const IMPRESSORAS = { LOCAL: 'Local', IP: 'Rede (IP)' };
+const IMPRESSORAS = { LOCAL: 'Local', IP: 'Rede (IP)', API: 'API (serviço de impressão)' };
+// Tipo API: IMPRESSORA_ENDERECO guarda o NOME DO SERVIÇO de impressão (fila lida pelo agente-impressao)
+const SERVICO_IMPRESSAO = /^[A-Za-z0-9._-]{1,50}$/;
 // As colunas de impressora só existem depois do script do SAX; antes dele o cadastro segue sem esse grupo
 const temImpressora = () => tem('celulas_trab', 'IMPRESSORA_TIPO') && tem('celulas_trab', 'IMPRESSORA_ENDERECO');
 
@@ -34,7 +36,7 @@ module.exports = {
 		c.CALENDARIO calendario, TRIM(h.Descricao) nome_calendario, TIME_FORMAT(c.TEMPO_CELULA, '%H:%i') tempo_celula,
 		c.TIPO_TEMPO tipo_tempo, ${caseDe('c.TIPO_TEMPO', TIPOS_TEMPO)} tipo_tempo_texto, IF(c.INFORMAR_PERDA = 'N', 'N', 'S') informar_perda,
 		c.DISPOSITIVO dispositivo, c.DISPOSITIVO_TIPO dispositivo_tipo, c.DISPOSITIVO_ENDERECO dispositivo_endereco,
-		c.DISPOSITIVO_PORTA dispositivo_porta, ${temImpressora() ? "IF(c.IMPRESSORA_TIPO = 'IP', 'IP', 'LOCAL') impressora_tipo, c.IMPRESSORA_ENDERECO impressora_endereco," : "'LOCAL' impressora_tipo, NULL impressora_endereco,"}
+		c.DISPOSITIVO_PORTA dispositivo_porta, ${temImpressora() ? "IF(c.IMPRESSORA_TIPO IN ('IP', 'API'), c.IMPRESSORA_TIPO, 'LOCAL') impressora_tipo, c.IMPRESSORA_ENDERECO impressora_endereco," : "'LOCAL' impressora_tipo, NULL impressora_endereco,"}
 		${QTD_MAQUINAS()} qtd_maquinas, ${QTD_ETAPAS()} qtd_etapas, ${ativoSql('c', 'celulas_trab')} ativo`,
 	joins: () => `LEFT JOIN ${PRODUCAO}.horario h ON h.CODIGO = c.CALENDARIO`,
 	busca: { textos: ['c.NOME'], codigos: ['c.CODIGO'] },
@@ -63,7 +65,7 @@ module.exports = {
 		dispositivo_tipo: { rotulo: 'Tipo de conexão', grupo: 'Dispositivo', tipo: 'lista', valorTexto: true, sql: 'c.DISPOSITIVO_TIPO' },
 		dispositivo_endereco: { rotulo: 'Endereço do dispositivo', grupo: 'Dispositivo', tipo: 'texto', sql: 'c.DISPOSITIVO_ENDERECO' },
 		...(temImpressora() ? {
-			impressora_tipo: { rotulo: 'Tipo da impressora', grupo: 'Impressora', tipo: 'lista', valorTexto: true, sql: "IF(c.IMPRESSORA_TIPO = 'IP', 'IP', 'LOCAL')" },
+			impressora_tipo: { rotulo: 'Tipo da impressora', grupo: 'Impressora', tipo: 'lista', valorTexto: true, sql: "IF(c.IMPRESSORA_TIPO IN ('IP', 'API'), c.IMPRESSORA_TIPO, 'LOCAL')" },
 			impressora_endereco: { rotulo: 'Endereço da impressora', grupo: 'Impressora', tipo: 'texto', sql: 'c.IMPRESSORA_ENDERECO' },
 		} : {}),
 		get qtd_maquinas() { return { rotulo: 'Quantidade de máquinas', grupo: 'Uso', tipo: 'numero', sql: QTD_MAQUINAS() }; },
@@ -111,8 +113,12 @@ module.exports = {
 		else v.problema('Informe o tempo da célula no formato HH:MM (minutos de 00 a 59)');
 		// Impressora de etiquetas da célula (CadCelulaTrab.pas: LOCAL ou IP + endereço de até 100 caracteres)
 		if (temImpressora()) {
-			dados.IMPRESSORA_TIPO = v.opcao('impressora_tipo', 'o tipo da impressora (local ou rede)', IMPRESSORAS, { obrigatorio: false, padrao: 'LOCAL' });
-			dados.IMPRESSORA_ENDERECO = v.texto('impressora_endereco', 'o endereço da impressora', { max: 100 });
+			dados.IMPRESSORA_TIPO = v.opcao('impressora_tipo', 'o tipo da impressora (local, rede ou API)', IMPRESSORAS, { obrigatorio: false, padrao: 'LOCAL' });
+			dados.IMPRESSORA_ENDERECO = v.texto('impressora_endereco', dados.IMPRESSORA_TIPO === 'API' ? 'o nome do serviço de impressão' : 'o endereço da impressora', { max: 100 });
+			if (dados.IMPRESSORA_TIPO === 'API') {
+				if (!dados.IMPRESSORA_ENDERECO) v.problema('Informe o nome do serviço de impressão');
+				else if (!SERVICO_IMPRESSAO.test(dados.IMPRESSORA_ENDERECO)) v.problema('O nome do serviço de impressão aceita só letras, números, ponto, sublinhado e hífen (até 50 caracteres)');
+			}
 		}
 		if (dados.DISPOSITIVO === 'S' && !dados.DISPOSITIVO_ENDERECO) v.problema('Informe o endereço do dispositivo conectado');
 		if (dados.DISPOSITIVO_TIPO === 'IP' && dados.DISPOSITIVO_PORTA && !/^\d{1,5}$/.test(dados.DISPOSITIVO_PORTA)) v.problema('A porta do dispositivo deve ter só números');
@@ -132,7 +138,7 @@ module.exports = {
 		nome: 'Nome', tipo: 'Tipo', calendario: 'Calendário', tempo_celula: 'Tempo da célula', tipo_tempo: 'Contagem do tempo',
 		informar_perda: 'Informa perda no apontamento', dispositivo: 'Dispositivo conectado', dispositivo_tipo: 'Tipo de conexão',
 		dispositivo_endereco: 'Endereço do dispositivo', dispositivo_porta: 'Porta do dispositivo',
-		impressora_tipo: 'Tipo da impressora', impressora_endereco: 'Endereço da impressora',
+		impressora_tipo: 'Tipo da impressora', impressora_endereco: 'Endereço da impressora / serviço',
 	},
 	ignorarNoLog: ['qtd_maquinas', 'qtd_etapas'],
 	paraLog: (r) => ({
