@@ -117,6 +117,11 @@ const TELAS = {
 		const f = require('../imobiliaria/tipo_administracao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Cadastros > Tabela do imposto de renda - pessoa física
+	tabelas_irpf: () => {
+		const f = require('../imobiliaria/tabela_irpf_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Cadastros > Imóveis (colunas de shopping só com o módulo)
 	imoveis: () => {
 		const f = require('../imobiliaria/imovel_filtros');
