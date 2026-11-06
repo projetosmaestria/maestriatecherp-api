@@ -98,6 +98,7 @@ module.exports = function (app) {
     app.use('/baixa_titulos', require('./routes/financeiro/baixa_titulos.js'));
     app.use('/agrupamento_titulos', require('./routes/financeiro/agrupamento_titulos.js'));
     app.use('/recalculo', require('./routes/financeiro/recalculos.js'));
+    app.use('/recibo_avulso', require('./routes/financeiro/recibo_avulso.js'));
 
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));

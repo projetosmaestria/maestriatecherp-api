@@ -2,6 +2,23 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var contas_pagar = require("../../controllers/financeiro/contas_pagar");
+var importacao = require("../../controllers/financeiro/contas_pagar_importacao");
+
+// Financeiro > Utilitários > Importar contas a pagar (planilha no layout do desktop)
+router.post('/importacao/conferir', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro']
+           #swagger.description = `Confere a planilha da importação (uImportarContasPagar.pas): <b>cabecalho</b> (FILIAL; DOCUMENTO; FORNECEDOR; NOME; VALOR;
+           VENCIMENTO; HISTORICO; CENTRO_CUSTO; TIPO_PAGAMENTO; DATA_LANCAMENTO; SERIE; COMPETENCIA; PLANO_FINANCEIRO; CNPJ/CPF; PROJETO; ATIVIDADE) e
+           <b>linhas</b> (até 2.000). Devolve cada linha com os erros (impedem a importação) e os avisos (título repetido no arquivo ou já lançado),
+           sem gravar. Exige 115.18.` */
+        importacao.conferir(req, res);
+});
+router.post('/importacao', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro']
+           #swagger.description = `Importa a planilha (mesmo corpo da conferência): tudo numa transação; com qualquer linha com erro, nada é gravado (422 com
+           a lista). Os títulos nascem em aberto e sem aprovação, como no desktop, e cada um vai para o log de auditoria. Exige 115.18.` */
+        importacao.importar(req, res);
+});
 
 /* GET Contas Pagar */
 router.get('/', verificarjwt, (req, res) => {
