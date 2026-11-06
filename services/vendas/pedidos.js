@@ -621,6 +621,7 @@ module.exports.list = async function(params) {
 
 				pedidoItens.forEach(item => {
 					const temOp = vinculos.some(v =>
+						(v.ITEM !== null && String(v.ITEM) === String(item.sequencia)) ||
 						(v.ITEM !== null && String(v.ITEM) === String(item.codigo)) ||
 						(v.ITEM === null && String(v.PRODUTO) === String(item.produto))
 					);
