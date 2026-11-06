@@ -295,6 +295,11 @@ const DRE_EMPRESA = {
 	dre_regime_padrao: { tipo: 'lista', opcoes: { competencia: 'Competência', pagamento: 'Pagamento (caixa)', vencimento: 'Vencimento' }, padrao: 'competencia', tabela: 'empresa_parametros', rotulo: 'Regime padrão do DRE Gerencial', ajuda: 'Regime que o DRE Gerencial já traz marcado ao abrir: pela competência dos títulos (valor do título), pelo pagamento (regime de caixa: valor pago, com juros e descontos, na data do pagamento) ou pelo vencimento. O usuário pode trocar na hora de gerar. Vale a empresa do login. (Só no SAX Web.)' },
 };
 
+// Fluxo de caixa (FINANCEIRO/FluxoCaixa.pas do desktop)
+const FLUXO_CAIXA_SISTEMA = {
+	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No filtro "Empresas" do Fluxo de caixa (desktop e SAX Web), as empresas aparecem com este nome.` },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -312,6 +317,7 @@ const ASSUNTOS = {
 	financeiro: { rotulo: 'Financeiro: plano financeiro e tipos de recebimento', icone: 'fa-coins', sistema: FINANCEIRO_SISTEMA, empresa: FINANCEIRO_EMPRESA },
 	caixa: { rotulo: 'Financeiro: caixa/balcão', icone: 'fa-cash-register', sistema: CAIXA_SISTEMA },
 	dre: { rotulo: 'Financeiro: DRE Gerencial', icone: 'fa-chart-line', sistema: DRE_SISTEMA, empresa: DRE_EMPRESA },
+	fluxo_caixa: { rotulo: 'Financeiro: fluxo de caixa', icone: 'fa-water', sistema: FLUXO_CAIXA_SISTEMA },
 	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },
 	auxiliares: { rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs', sistema: AUX_SISTEMA },
 	ppcp: { rotulo: 'PPCP (produção)', icone: 'fa-industry', sistema: PPCP_SISTEMA },
