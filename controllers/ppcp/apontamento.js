@@ -8,6 +8,7 @@ const dbFinanceiro = require('../../databases/sq_financeiro');
 const Fornecedor = require('../../models/compra/fornecedor');
 const helper = require('../../utils/helper.util');
 const ordensProducaoController = require('./ordens_producao');
+const usuarioServico = require('../../services/usuario');
 
 /**
  * Controller do apontamento de produção no chão de fábrica (equivalente web de
@@ -360,6 +361,60 @@ module.exports.buscarPorCodigoBarras = async function (req, res) {
     } catch (err) {
         console.error('[APONTAMENTO CONTROLLER] Erro ao buscar operação por código de barras:', err);
         res.status(500).json({ success: false, message: 'Erro ao buscar operação.', error: err.message });
+    }
+};
+
+// GET /apontamento/rfid/:hex - leitura pelo RFID da ordem de produção (producoes.TAG). A OP é identificada pela tag
+// e a operação apontada é a etapa cuja célula de trabalho é a do usuário logado (cad_vend.CELULA_TRABALHO); pelo código
+// de barras (GET /barras/:codBarras) vale a célula da própria operação. Depois de achar a etapa, a resposta é a mesma
+// da consulta por código de barras e o apontamento segue pelas mesmas rotas e regras.
+module.exports.buscarPorRfid = async function (req, res) {
+    try {
+        const tagOp = require('./ordens_producao_tag');
+        const tag = tagOp.normalizar(req.params.hex);
+        if (!tag) {
+            return res.status(422).json({ success: false, message: 'Tag inválida: use o código hexadecimal lido (4 a 64 caracteres).' });
+        }
+        if (!(await tagOp.temTag())) {
+            return res.status(422).json({ success: false, message: tagOp.SEM_COLUNA_TAG });
+        }
+
+        const celula = await usuarioServico.celulaTrabalho(req);
+        if (!celula) {
+            return res.status(422).json({ success: false, message: 'O seu cadastro de usuário não tem célula de trabalho. Peça a um supervisor para informar a célula no seu cadastro.' });
+        }
+
+        const [ops] = await dbProducao.query(
+            `SELECT CODIGO, TRIM(COD_PRODUCAO) COD_PRODUCAO FROM producoes WHERE UPPER(TRIM(TAG)) = ? ORDER BY CODIGO DESC LIMIT 1;`,
+            { replacements: [tag] }
+        );
+        if (!ops || !ops.length) {
+            return res.status(404).json({ success: false, message: `Nenhuma ordem de produção está vinculada à tag ${tag}.` });
+        }
+        const producao = ops[0];
+
+        // Etapas da OP na célula do usuário: primeiro as que ainda não terminaram, na ordem de execução
+        const [etapas] = await dbProducao.query(
+            `SELECT a.COD_BARRAS, a.SITUACAO
+             FROM apontamento a
+             JOIN operacao_producao op ON op.ID = a.OPERACAO_PRODUCAO_ID
+             WHERE a.PRODUCAO = ? AND op.COD_CELULA_TER = ?
+             ORDER BY (a.SITUACAO = 'FINALIZADO'), a.PRIORIDADE, a.ID_REGISTRO;`,
+            { replacements: [producao.CODIGO, celula.id] }
+        );
+        const nomeCelula = celula.nome || `célula ${celula.id}`;
+        if (!etapas || !etapas.length) {
+            return res.status(404).json({ success: false, message: `A ordem de produção ${producao.CODIGO} não tem etapa na ${nomeCelula} (a célula do seu cadastro).` });
+        }
+        if (etapas[0].SITUACAO === 'FINALIZADO') {
+            return res.status(422).json({ success: false, message: `Todas as etapas da ordem de produção ${producao.CODIGO} na ${nomeCelula} já estão finalizadas.` });
+        }
+
+        req.params.codBarras = String(etapas[0].COD_BARRAS || '').trim();
+        return module.exports.buscarPorCodigoBarras(req, res);
+    } catch (err) {
+        console.error('[APONTAMENTO CONTROLLER] Erro ao buscar operação pelo RFID:', err);
+        res.status(500).json({ success: false, message: 'Erro ao buscar operação pelo RFID.', error: err.message });
     }
 };
 

@@ -54,6 +54,8 @@ module.exports = function (app) {
     app.use('/ambiente', require('./routes/geral/ambiente'));
     app.use('/garantia', require('./routes/geral/garantia'));
     app.use('/centro_distribuicao', require('./routes/geral/centro_distribuicao'));
+    app.use('/regra_iss', require('./routes/geral/regra_iss'));
+    app.use('/tipo_servico', require('./routes/geral/tipo_servico'));
     app.use('/receita_gnre', require('./routes/geral/receita_gnre'));
     app.use('/produto_gnre', require('./routes/geral/produto_gnre'));
     app.use('/detalhamento_gnre', require('./routes/geral/detalhamento_gnre'));
@@ -69,6 +71,7 @@ module.exports = function (app) {
     //financeiro
     app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
     app.use('/credito_cliente', require('./routes/financeiro/credito_cliente'));
+    app.use('/credito_fornecedor', require('./routes/financeiro/credito_fornecedor'));
     app.use('/banco', require('./routes/financeiro/banco'));
     app.use('/plano_financeiro', require('./routes/financeiro/plano_financeiro'));
     app.use('/forma_pagamento', require('./routes/financeiro/forma_pagamento'));
@@ -93,6 +96,7 @@ module.exports = function (app) {
     app.use('/dre_modelo', require('./routes/financeiro/dre_modelo.js'));
     app.use('/caixa_balcao', require('./routes/financeiro/caixa_balcao.js'));
     app.use('/baixa_titulos', require('./routes/financeiro/baixa_titulos.js'));
+    app.use('/agrupamento_titulos', require('./routes/financeiro/agrupamento_titulos.js'));
 
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));
@@ -124,6 +128,7 @@ module.exports = function (app) {
     app.use('/servico', require('./routes/compra/servico'));
     app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tipo_administracao', require('./routes/imobiliaria/tipo_administracao'));
+    app.use('/tabela_irpf', require('./routes/imobiliaria/tabela_irpf'));
     app.use('/imovel', require('./routes/imobiliaria/imovel'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tabela_preco_cadastro', require('./routes/compra/tabela_preco_cadastro'));
@@ -181,6 +186,8 @@ module.exports = function (app) {
     // PPCP > Cadastros auxiliares (controllers/ppcp/cadastros)
     // Impressora da célula do usuário (antes de /celula_trabalho/:id)
     app.use('/celula_trabalho/impressora', require('./routes/ppcp/celula_impressora.js'));
+    // Agente de impressão de etiquetas (fila da impressora tipo API): só token da aplicação, sem JWT
+    app.use('/impressao/etiquetas', require('./routes/ppcp/fila_etiquetas.js'));
     app.use('/celula_trabalho', require('./routes/ppcp/cadastro_auxiliar.js')('celulas'));
     app.use('/maquina', require('./routes/ppcp/cadastro_auxiliar.js')('maquinas'));
     app.use('/recurso', require('./routes/ppcp/cadastro_auxiliar.js')('recursos'));

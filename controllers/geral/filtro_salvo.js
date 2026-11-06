@@ -73,6 +73,14 @@ const TELAS = {
 		const f = require('./centro_distribuicao_filtros');
 		return { nome: 'Centros de distribuição', campos: f.campos(), permitido: f.permitido };
 	},
+	regras_iss: () => {
+		const f = require('./regra_iss_filtros');
+		return { nome: 'Regras de ISS', campos: f.campos(), permitido: f.permitido };
+	},
+	tipos_servico: () => {
+		const f = require('./tipo_servico_filtros');
+		return { nome: 'Tipos de serviços', campos: f.campos(), permitido: f.permitido };
+	},
 	mdfe: () => {
 		const f = require('../vendas/mdfe_filtros');
 		return { nome: 'Consulta de MDF-e', campos: f.campos(), permitido: f.permitido };
@@ -100,6 +108,10 @@ const TELAS = {
 	tipos_administracao: () => {
 		const f = require('../imobiliaria/tipo_administracao_filtros');
 		return { nome: 'Tipos de administração', campos: f.campos(), permitido: f.permitido };
+	},
+	tabelas_irpf: () => {
+		const f = require('../imobiliaria/tabela_irpf_filtros');
+		return { nome: 'Tabela do imposto de renda', campos: f.campos(), permitido: f.permitido };
 	},
 	imoveis: () => {
 		const f = require('../imobiliaria/imovel_filtros');
@@ -184,6 +196,10 @@ const TELAS = {
 	creditos_clientes: () => {
 		const f = require('../financeiro/credito_cliente_filtros');
 		return { nome: 'Créditos de clientes', campos: f.campos(), permitido: f.permitido };
+	},
+	creditos_fornecedores: () => {
+		const f = require('../financeiro/credito_fornecedor_filtros');
+		return { nome: 'Créditos de fornecedores', campos: f.campos(), permitido: f.permitido };
 	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');

@@ -1,0 +1,178 @@
+const b = require('./banco');
+
+/*
+ * Crédito do fornecedor, como o SAX desktop:
+ *   Lanca_CreditoFornec (DADOS.pas)    INSERT em financeiro.cred_forn (C = crédito, D = débito/uso)
+ *   Saldo_CreditoFornec                publico.cad_forn.CREDITO ± valor (o fornecedor não tem "crédito liberado")
+ *   Gravar_Contas_Cred / Caixa_Cred    vínculo título a pagar ↔ lançamento (contas_cred / caixas_cred com PAGAR_RECEB = 'P'),
+ *                                      gravado pela baixa de pagamentos do desktop (BAIXAR_PAGAR.pas)
+ *   Recalcular_Creditos('F')           saldo = soma dos créditos − soma dos débitos (RecalcCredito.pas)
+ *
+ * Lançamentos manuais da tela Financeiro > Fornecedores > Créditos de fornecedores (TForm_CreditosFornec /
+ * TCad_CreditoFornec do desktop): Novo com a data de hoje; Alterar só o histórico (como o desktop); Excluir só o
+ * lançamento que não veio de uma baixa de pagamento (o desktop excluía qualquer um e deixava o vínculo órfão).
+ * O SAX Web lança em reais: MOEDA_ID/INDICE_MOEDA (várias moedas, só no desktop) ficam nulos e só são mostrados.
+ * HISTORICO de cred_forn é BLOB lido pelo desktop em latin1: gravado convertido para latin1.
+ * O saldo do fornecedor é travado (SELECT ... FOR UPDATE) na transação antes de gravar.
+ */
+
+const HISTORICO_MAX = 255;
+const HISTORICO = 'CONVERT(CONVERT(cr.HISTORICO USING latin1) USING utf8)';
+
+/*
+ * Lançamentos gerados pelas notas (NF.pas e a exclusão da nota em FuncoesVendas.pas): cred_forn não guarda a nota,
+ * então a origem é reconhecida pelo histórico que o desktop grava.
+ */
+const PADROES_NOTA = [
+	'Crédito referente ao Faturamento%', 'Débito referente ao Faturamento%',
+	'Estorno do crédito referente a exclusão do Fatur%', 'Estorno do débito referente a exclusão do Fatur%',
+];
+const NOTA_SQL = (historico = HISTORICO) => `(${PADROES_NOTA.map((p) => `${historico} LIKE '${p}'`).join(' OR ')})`;
+// Como o LIKE do MySQL (utf8_general_ci): sem diferença de maiúsculas nem de acentos
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const ehDeNota = (historico) => PADROES_NOTA.some((p) => semAcento(historico).startsWith(semAcento(p.slice(0, -1))));
+
+/** Fornecedor e saldo de crédito (com `travar`, FOR UPDATE). */
+async function ler(t, fornecedor, { travar = false } = {}) {
+	const [f] = await b.consultar(`SELECT CODIGO AS codigo, COALESCE(NULLIF(TRIM(RAZAO_SOCIAL), ''), TRIM(NOME_FANTASIA)) AS nome,
+		IFNULL(CREDITO, 0) AS credito
+		FROM ${b.PUB()}.cad_forn WHERE CODIGO = :fornecedor ${travar ? 'FOR UPDATE' : ''}`, { fornecedor: Number(fornecedor) || 0 }, t);
+	return f ? { ...f, credito: b.r2(f.credito) } : null;
+}
+
+/** Lanca_CreditoFornec + Saldo_CreditoFornec: grava o lançamento e acerta o saldo. Devolve o CODIGO do cred_forn. */
+async function lancar(t, { fornecedor, valor, data, historico, tipo }) {
+	const v = b.r2(valor);
+	if (!(v > 0)) return 0;
+	if (!['C', 'D'].includes(tipo)) throw new b.ErroBaixa(422, 'Tipo do lançamento de crédito inválido.');
+	const id = await b.inserir(`INSERT INTO ${b.FIN()}.cred_forn (FORNECEDOR, VALOR, DATA, HISTORICO, CREDITO_DEBITO)
+		VALUES (:fornecedor, :valor, :data, CONVERT(:historico USING latin1), :tipo)`,
+	{ fornecedor: Number(fornecedor) || 0, valor: v, data: b.dataValida(data) || b.agora().data, historico: String(historico || '').slice(0, 1000), tipo }, t);
+	await b.executar(`UPDATE ${b.PUB()}.cad_forn SET CREDITO = IFNULL(CREDITO, 0) ${tipo === 'C' ? '+' : '-'} :valor WHERE CODIGO = :fornecedor`,
+		{ valor: v, fornecedor: Number(fornecedor) }, t);
+	return id;
+}
+
+/** Desfaz o efeito de um lançamento excluído no saldo do fornecedor (crédito tirado diminui, débito tirado devolve). */
+async function reverter(t, { fornecedor, tipo, valor }) {
+	const v = b.r2(valor);
+	if (!(v > 0) || !(Number(fornecedor) > 0)) return;
+	await b.executar(`UPDATE ${b.PUB()}.cad_forn SET CREDITO = IFNULL(CREDITO, 0) ${tipo === 'C' ? '-' : '+'} :valor WHERE CODIGO = :fornecedor`,
+		{ valor: v, fornecedor: Number(fornecedor) }, t);
+}
+
+/** Lançamentos (com `travar`, FOR UPDATE), histórico já como texto. */
+async function lancamentos(t, codigos, { travar = false } = {}) {
+	const ids = [...new Set((codigos || []).map(Number).filter((n) => n > 0))];
+	if (!ids.length) return [];
+	const linhas = await b.consultar(`SELECT cr.CODIGO AS codigo, cr.FORNECEDOR AS fornecedor, cr.VALOR AS valor, DATE_FORMAT(cr.DATA, '%Y-%m-%d') AS data,
+		${HISTORICO} AS historico, cr.CREDITO_DEBITO AS tipo, cr.MOEDA_ID AS moeda_id, cr.INDICE_MOEDA AS indice_moeda
+		FROM ${b.FIN()}.cred_forn cr WHERE cr.CODIGO IN (:ids) ${travar ? 'FOR UPDATE' : ''}`, { ids }, t);
+	return linhas.map((l) => ({
+		...l, valor: b.r2(l.valor), historico: l.historico || '', moeda_id: Number(l.moeda_id) > 0 ? Number(l.moeda_id) : null,
+		indice_moeda: l.indice_moeda === null || l.indice_moeda === undefined ? null : Number(l.indice_moeda),
+	}));
+}
+
+/** Baixas de pagamento em que cada lançamento foi gerado ou usado (contas_cred na conta, caixas_cred no caixa). */
+async function usos(t, codigos) {
+	const ids = [...new Set((codigos || []).map(Number).filter((n) => n > 0))];
+	const mapa = new Map(ids.map((id) => [id, { baixas: [] }]));
+	if (!ids.length) return mapa;
+	const baixas = await b.consultar(`
+		SELECT X.CREDITO AS credito, 'conta' AS origem, X.CT_PAGAR_RECEB AS titulo, X.COD_BAIXA AS cod_baixa, p.DOCUMENTO AS documento, p.FILIAL AS filial,
+		       DATE_FORMAT(p.DATA_PGTO, '%Y-%m-%d') AS data_pagamento
+		  FROM ${b.FIN()}.contas_cred X LEFT JOIN ${b.FIN()}.ct_pagar p ON p.CODIGO = X.CT_PAGAR_RECEB
+		 WHERE X.PAGAR_RECEB = 'P' AND X.CREDITO IN (:ids)
+		UNION ALL
+		SELECT X.CREDITO, 'caixa', X.CT_PAGAR_RECEB, X.COD_BAIXA, p.DOCUMENTO, p.FILIAL, DATE_FORMAT(p.DATA_PGTO, '%Y-%m-%d')
+		  FROM ${b.FIN()}.caixas_cred X LEFT JOIN ${b.FIN()}.ct_pagar p ON p.CODIGO = X.CT_PAGAR_RECEB
+		 WHERE X.PAGAR_RECEB = 'P' AND X.CREDITO IN (:ids)`, { ids }, t);
+	for (const x of baixas) {
+		const uso = mapa.get(Number(x.credito));
+		if (uso) uso.baixas.push({ ...x, credito: undefined, documento: (x.documento || '').trim(), existe: x.filial !== null && x.filial !== undefined });
+	}
+	return mapa;
+}
+
+/** Texto do bloqueio de um lançamento vinculado a uma baixa, ou '' quando pode ser excluído. */
+function motivoVinculo(uso) {
+	if (!uso || !uso.baixas.length) return '';
+	const docs = [...new Set(uso.baixas.map((x) => x.documento || `título ${x.titulo}`))].slice(0, 3).join(', ');
+	return `vinculado à baixa de ${docs} (estorne a baixa em Contas a pagar)`;
+}
+
+function validarHistorico(historico) {
+	const texto = String(historico ?? '').trim();
+	return { texto, problemas: texto.length > HISTORICO_MAX ? [`O histórico deve ter até ${HISTORICO_MAX} caracteres`] : [] };
+}
+
+/** Novo lançamento manual (crédito ou débito) com a data de hoje. Devolve o lançamento e o fornecedor antes e depois. */
+async function lancarManual({ fornecedor, tipo, valor, historico }, transaction = null) {
+	const { texto, problemas } = validarHistorico(historico);
+	const v = b.r2(valor);
+	if (!['C', 'D'].includes(tipo)) problemas.push('Informe se é crédito ou débito');
+	if (!(Number(fornecedor) > 0)) problemas.push('Informe o fornecedor');
+	if (!(v > 0)) problemas.push('Informe um valor maior que zero');
+	else if (v > 99999999.99) problemas.push('O valor deve ser de até 99.999.999,99');
+	if (problemas.length) throw new b.ErroBaixa(422, problemas.join('; '), problemas);
+	return b.emTransacao(transaction, async (t) => {
+		const dono = await ler(t, fornecedor, { travar: true });
+		if (!dono) throw new b.ErroBaixa(422, 'Fornecedor não encontrado', ['Fornecedor não encontrado']);
+		const id = await lancar(t, { fornecedor: dono.codigo, tipo, valor: v, data: b.agora().data, historico: texto });
+		const [gravado] = await lancamentos(t, [id]);
+		return { lancamento: gravado, antes: dono, depois: await ler(t, dono.codigo) };
+	});
+}
+
+/** Alterar: só o histórico (valor, tipo, fornecedor, data e moeda não mudam, como no desktop). */
+async function alterarManual(codigo, { historico }, transaction = null) {
+	const { texto, problemas } = validarHistorico(historico);
+	if (problemas.length) throw new b.ErroBaixa(422, problemas.join('; '), problemas);
+	return b.emTransacao(transaction, async (t) => {
+		const [antes] = await lancamentos(t, [codigo], { travar: true });
+		if (!antes) throw new b.ErroBaixa(404, 'Lançamento de crédito não encontrado.');
+		await b.executar(`UPDATE ${b.FIN()}.cred_forn SET HISTORICO = CONVERT(:historico USING latin1) WHERE CODIGO = :codigo`,
+			{ historico: historico === undefined ? antes.historico : texto, codigo: antes.codigo }, t);
+		const [depois] = await lancamentos(t, [codigo]);
+		return { antes, depois };
+	});
+}
+
+/**
+ * Exclui lançamentos, tudo ou nada: se algum veio de uma baixa de pagamento, nenhum é excluído (409 com a lista).
+ * O saldo do fornecedor volta pelo valor de cada lançamento (crédito tirado diminui, débito tirado devolve).
+ */
+async function excluirManual(codigos, transaction = null) {
+	return b.emTransacao(transaction, async (t) => {
+		const lista = await lancamentos(t, codigos, { travar: true });
+		if (!lista.length) throw new b.ErroBaixa(404, 'Lançamento(s) de crédito não encontrado(s).');
+		const mapa = await usos(t, lista.map((l) => l.codigo));
+		const bloqueados = lista.map((l) => ({ l, motivo: motivoVinculo(mapa.get(l.codigo)) })).filter((x) => x.motivo);
+		if (bloqueados.length) {
+			const detalhes = bloqueados.map((x) => `Lançamento ${x.l.codigo}: ${x.motivo}`);
+			throw new b.ErroBaixa(409, `Nenhum lançamento foi excluído: lançamento gerado ou usado por uma baixa de pagamento não pode ser excluído aqui; desmarque-o. ${detalhes.join('; ')}`, detalhes);
+		}
+		for (const fornecedor of [...new Set(lista.map((l) => l.fornecedor))].sort((x, y) => x - y)) await ler(t, fornecedor, { travar: true });
+		for (const l of lista) await reverter(t, { fornecedor: l.fornecedor, tipo: l.tipo, valor: l.valor });
+		await b.executar(`DELETE FROM ${b.FIN()}.cred_forn WHERE CODIGO IN (:ids)`, { ids: lista.map((l) => l.codigo) }, t);
+		return lista;
+	});
+}
+
+/** Recalcular_Creditos('F') do desktop para um fornecedor: saldo = créditos − débitos. Devolve o saldo antes e depois. */
+async function recalcular(fornecedor, transaction = null) {
+	return b.emTransacao(transaction, async (t) => {
+		const antes = await ler(t, fornecedor, { travar: true });
+		if (!antes) throw new b.ErroBaixa(404, 'Fornecedor não encontrado.');
+		const [s] = await b.consultar(`SELECT IFNULL(SUM(IF(CREDITO_DEBITO = 'C', VALOR, -VALOR)), 0) AS total FROM ${b.FIN()}.cred_forn WHERE FORNECEDOR = :fornecedor`, { fornecedor: antes.codigo }, t);
+		const total = b.r2(s.total);
+		await b.executar(`UPDATE ${b.PUB()}.cad_forn SET CREDITO = :total WHERE CODIGO = :fornecedor`, { total, fornecedor: antes.codigo }, t);
+		return { antes, depois: await ler(t, antes.codigo) };
+	});
+}
+
+module.exports = {
+	HISTORICO_MAX, PADROES_NOTA, NOTA_SQL, ehDeNota,
+	ler, lancar, reverter, lancamentos, usos, motivoVinculo, lancarManual, alterarManual, excluirManual, recalcular,
+};

@@ -1,6 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const publico = require('../../databases/sq_publico');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const roteiro = require('../ppcp/roteiro');
 
 /*
  * Cadastro completo do colaborador (cad_vend) para a tela Cadastros > Colaboradores. Leitura e gravação em SQL
@@ -59,6 +60,8 @@ const CAMPOS = {
 	gestor_equipe: { col: 'GESTOR_EQUIPE', tipo: 'sn', rotulo: 'Supervisor/gestor de equipe' },
 	colaborador_supervisor_id: { col: 'COLABORADOR_SUPERVISOR_ID', tipo: 'vinculo', nulo: true, rotulo: 'Colaborador supervisor' },
 	cod_barras: { col: 'COD_BARRAS', max: 13, rotulo: 'Código de barras' },
+	// Célula de trabalho do usuário (PPCP): o apontamento por RFID usa a etapa dela. Coluna cad_vend.CELULA_TRABALHO (a mesma da impressora de etiquetas da célula)
+	celula_trab_id: { col: 'CELULA_TRABALHO', tipo: 'vinculo', nulo: true, opcional: true, rotulo: 'Célula de trabalho (PPCP)' },
 
 	calculo_conta_corrente_ativa: { col: 'CALCULO_CONTA_CORRENTE_ATIVA', tipo: 'sn', rotulo: 'Conta corrente ativa (calcular)' },
 	limite_conta_corrente_negativo: { col: 'LIMITE_CONTA_CORRENTE_NEGATIVO', tipo: 'valor', rotulo: 'Limite de saldo negativo' },
@@ -91,6 +94,16 @@ const CAMPOS = {
 const ROTULOS = Object.fromEntries(Object.entries(CAMPOS).map(([k, c]) => [k, c.rotulo]));
 const CAMPOS_RH = Object.keys(CAMPOS).filter((k) => CAMPOS[k].rh);
 
+/** Campos opcionais (coluna criada por script) que ainda não existem no banco desta empresa. */
+async function camposAusentes() {
+	const tabela = `${bancoEmpresa.banco('publico')}.cad_vend`;
+	const ausentes = new Set();
+	for (const [k, c] of Object.entries(CAMPOS)) {
+		if (c.opcional && !(await roteiro.temColuna(tabela, c.col))) ausentes.add(k);
+	}
+	return ausentes;
+}
+
 function expressao(campo, c) {
 	if (c.tipo === 'data') return `IF(${c.col} > '1900-01-01', DATE_FORMAT(${c.col}, '%Y-%m-%d'), NULL) ${campo}`;
 	if (c.tipo === 'texto_longo') return `CONVERT(${c.col} USING utf8) ${campo}`;
@@ -99,7 +112,8 @@ function expressao(campo, c) {
 
 /** Lê o colaborador (sem RH quando `rh` é falso). Inclui código, cadastro, foto e o saldo da conta corrente. */
 async function ler(codigo, { rh = false } = {}) {
-	const lista = Object.entries(CAMPOS).filter(([, c]) => rh || !c.rh).map(([k, c]) => expressao(k, c));
+	const ausentes = await camposAusentes();
+	const lista = Object.entries(CAMPOS).filter(([k, c]) => (rh || !c.rh) && !ausentes.has(k)).map(([k, c]) => expressao(k, c));
 	const [linha] = await publico.query(`SELECT CODIGO codigo, IF(DATA_CADASTRO > '1900-01-01', DATE_FORMAT(DATA_CADASTRO, '%Y-%m-%d'), NULL) data_cadastro,
 		FOTO_PERFIL foto_perfil, SALDO_CONTA_CORRENTE saldo_conta_corrente, FORNECEDOR_COPIA_ID fornecedor_copia_id, PAG_INICIAL pag_inicial, PAG_UNICA pag_unica,
 		${lista.join(', ')} FROM cad_vend WHERE CODIGO = :codigo`, { replacements: { codigo: Number(codigo) || 0 }, type: QueryTypes.SELECT });
@@ -131,7 +145,8 @@ function normalizar(campo, valor) {
 /** Insere (sem senha: a senha inicial vem de fora) e devolve o código. */
 async function inserir(dados, extras) {
 	const valores = { ...dados, ...extras };
-	const colunas = Object.keys(valores);
+	const ausentes = await camposAusentes();
+	const colunas = Object.keys(valores).filter((k) => !ausentes.has(k));
 	const nomeColuna = (k) => (CAMPOS[k] ? CAMPOS[k].col : k);
 	const [id] = await publico.query(`INSERT INTO cad_vend (${colunas.map(nomeColuna).join(', ')}) VALUES (${colunas.map((k) => `:${k}`).join(', ')})`,
 		{ replacements: valores, type: QueryTypes.INSERT });
@@ -139,7 +154,8 @@ async function inserir(dados, extras) {
 }
 
 async function atualizar(codigo, dados) {
-	const colunas = Object.keys(dados);
+	const ausentes = await camposAusentes();
+	const colunas = Object.keys(dados).filter((k) => !ausentes.has(k));
 	if (!colunas.length) return;
 	await publico.query(`UPDATE cad_vend SET ${colunas.map((k) => `${CAMPOS[k].col} = :${k}`).join(', ')} WHERE CODIGO = :__codigo`,
 		{ replacements: { ...dados, __codigo: Number(codigo) } });
@@ -213,6 +229,7 @@ const VINCULOS = () => {
 		comissao_fornecedor_id: 'SELECT COUNT(*) qtd FROM cad_forn WHERE CODIGO = :v',
 		comissao_plano_contas_id: `SELECT COUNT(*) qtd FROM ${P}.plano_financeiro WHERE CODIGO = :v`,
 		colaborador_supervisor_id: 'SELECT COUNT(*) qtd FROM cad_vend WHERE CODIGO = :v',
+		celula_trab_id: `SELECT COUNT(*) qtd FROM ${bancoEmpresa.banco('producao')}.celulas_trab WHERE CODIGO = :v`,
 		_financeiro: F,
 	};
 };

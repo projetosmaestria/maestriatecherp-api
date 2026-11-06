@@ -149,8 +149,8 @@ cite o nome da tabela (ex.: lista de usos antes de excluir) leva o comentário `
 
 É **expressamente proibido** criar outro método, consulta ou rota que grave a baixa de um título ou o movimento do caixa:
 `${DB_PREFIX}_financeiro.ct_receb` / `ct_pagar` (colunas `VALOR_PAGO`, `DATA_PGTO`, `COD_CAIXA`), `contas_mvtos`, `caixas_mvtos`,
-`mv_caixa` e `mov_caixa`, nem as espécies da baixa de recebimentos (`cheques`, `contas_cheques`, `cartao_mvtos`, `contas_cartoes`,
-`cred_clie`, `contas_cred`, `caixas_cred`). **Toda baixa e todo estorno de baixa passam por `services/financeiro/baixa/`**, e toda gravação do
+`mv_caixa` e `mov_caixa`, nem as espécies da baixa (`cheques`, `contas_cheques`, `cartao_mvtos`, `contas_cartoes`,
+`cred_clie`, `cred_forn`, `contas_cred`, `caixas_cred`). **Toda baixa e todo estorno de baixa passam por `services/financeiro/baixa/`**, e toda gravação do
 caixa/balcão (abrir, fechar, reabrir, lançamentos, transferências, encerramento, exclusão) por `services/financeiro/caixa_balcao.js`.
 O serviço de baixa lança no **caixa aberto do usuário** quando existe (sessão `mov_caixa` com `STATUS = 'A'` e `COD_VEND` = usuário:
 `mv_caixa` + `caixas_mvtos` + `COD_CAIXA` no título, saldos da sessão regravados) e, sem caixa aberto, na conta informada (`mv_conta`
@@ -167,6 +167,7 @@ O gerador do ambiente demo (`demo/`) grava dados fictícios direto no banco e fi
 | `baixa.baixar(pedido, { usuario })` / `baixa.estornar({ tipo, codigo })` | Pagamentos: `POST /baixa_titulos` e `/baixa_titulos/estorno` (tipo P, `controllers/financeiro/baixa_titulos.js`) |
 | `baixa.gerarPagamentoBaixado` / `excluirPagamentoGerado`, `baixa.conta.lancar` / `excluir`, `baixa.banco.comTravaCodBaixa` | Conciliadora de cartões (`services/financeiro/conciliadora/baixa.js`) |
 | `baixa.baixarPeloExtrato` (lançamento conciliado + títulos, juros/multa, desconto ou parcial via `titulo.dividirParcial`), `baixa.conta.conciliar` / `desconciliar` (saldo conciliado, cheque emitido, linha do extrato), `baixa.comissao.liberarNaConciliacao` / `bloquearNaDesconciliacao`, `titulo.inserirReceber` / `inserirPagar`, `gerarPagamentoBaixado` / `excluirPagamentoGerado` (tarifa da regra de texto), `estornar` | Conciliação bancária (`services/financeiro/conciliacao/`, rota `/conciliacao_bancaria`) |
+| `baixa.credito.lancarManual` / `alterarManual` / `excluirManual` / `recalcular` e `baixa.creditoFornecedor.*` (as mesmas, em `credito_fornecedor.js`) | Créditos de clientes e de fornecedores (`controllers/financeiro/credito_cliente.js` e `credito_fornecedor.js`, rotas `/credito_cliente` e `/credito_fornecedor`): lançamentos manuais com o saldo do cadastro (`cad_clie` / `cad_forn`.`CREDITO`) acertado junto e o recálculo do saldo |
 | `caixa_balcao.*` (saldos, abrir, fechar, reabrir, transferências, encerrar, estornarEncerramento, excluir) | Resumo e Movimento de caixa/balcão (`controllers/financeiro/caixa_balcao.js`, rota `/caixa_balcao`) |
 
 **Trava contra regressão:** `node scripts/verificar_baixas.js` (e o teste `test/financeiro/baixa_trava.test.js`, no `npm test`)
@@ -199,3 +200,12 @@ await auditoria.registrar(req, { tabela: 'cad_forn', entidade: 'Fornecedor', reg
 ## Notas sobre testes
 
 Os testes ficam em `test/` (não ficam ao lado do código-fonte) e usam `supertest` contra o `app` exportado por `app.js`. A cobertura é baixa e vários arquivos de teste existentes são majoritariamente esqueleto comentado (veja `test/app.js`, `test/compra/fornecedor.test.js`) — trate-os como exemplos do formato pretendido, não como uma suíte de regressão confiável. `app.js` não chama `.listen()` quando `NODE_ENV=test`, então os testes podem dar `require('../app')` e testá-lo via supertest sem abrir uma porta.
+
+## Referência a arquivo `.pas` (SAX desktop)
+
+Quando o usuário citar um arquivo `.pas` (ex.: `uUsuario.pas`), procure-o no SAX desktop, dentro de `sax/Forms And Units` **e em todas as suas subpastas** (ex.: `sax/Forms And Units/_Shared/entidade/uUsuario.pas`, a partir da pasta `XKEY`). Não conclua que "não há referência" a um campo, tabela ou regra sem ter aberto o `.pas` citado.
+
+- Localize o arquivo pelo nome (`find sax -iname "<nome>*"`) em vez de varrer o desktop inteiro com `grep -r`: a pasta é grande e a busca recursiva estoura o tempo limite.
+- Cuidado com cópias do mesmo nome em outras pastas (ex.: `sax/Projetos/TryIcon/lib/Units/`): vale a de `Forms And Units`, salvo se o usuário indicar outra.
+- Os `.pas` estão em ISO-8859-1 com CRLF: pesquise por nome de coluna e de campo (ex.: `grep -niE "CELULA" uUsuario.pas`).
+- O desktop é a fonte das regras e dos nomes de coluna do banco: confira o `.pas` antes de criar ou renomear coluna, e confirme na base de testes (`192.168.100.241`, prefixo `zangraf_xkey`) quando houver dúvida.

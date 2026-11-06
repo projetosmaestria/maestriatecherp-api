@@ -13,6 +13,11 @@ router.get('/barras/:codBarras', verificarjwt, (req, res) => {
     apontamento.buscarPorCodigoBarras(req, res);
 });
 
+/* GET consulta de operação pelo RFID da OP: etapa da célula do usuário logado (cad_vend.CELULA_TRABALHO) */
+router.get('/rfid/:hex', verificarjwt, (req, res) => {
+    apontamento.buscarPorRfid(req, res);
+});
+
 /* DELETE excluir entrada de material */
 router.delete('/entradas/:id', verificarjwt, (req, res) => {
     apontamento.excluirEntrada(req, res);
