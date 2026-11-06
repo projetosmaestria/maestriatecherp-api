@@ -448,4 +448,22 @@ module.exports.apontamentos = async function (req, res) {
 	}
 };
 
+/**
+ * GET /ordens_producao/:id/albuns
+ * Álbuns da OP na pasta de produção do servidor (<PRODUCAO_DIR>/<cliente>/<OS>/<OP>/<álbum>): nome de cada álbum e dos
+ * arquivos JPG/JPEG/PNG dentro dele (a pasta PDF não é álbum). O caminho em disco não sai da API.
+ */
+module.exports.albuns = async function (req, res) {
+	try {
+		const id = await idVisivel(req, res);
+		if (id === null) return;
+		const listagem = await require('../../services/ppcp/albuns_producao').listar(id, await lerPedidos(id));
+		res.json({ success: true, ...listagem });
+	} catch (erro) {
+		if (erro && erro.status) return res.status(erro.status).json({ success: false, message: erro.message });
+		console.error('Erro ao listar os álbuns da ordem de produção:', erro);
+		res.status(500).json({ success: false, message: 'Não foi possível consultar os álbuns da ordem de produção.' });
+	}
+};
+
 module.exports.interno = { lerOperacoes, lerComponentes, lerPedidos, idVisivel, naoEncontrada, consultar };
