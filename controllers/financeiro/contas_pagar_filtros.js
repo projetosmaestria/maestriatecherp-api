@@ -64,7 +64,8 @@ function campos() {
 		},
 		data_lancamento: { rotulo: 'Lançamento', grupo: 'Datas', tipo: 'data', sql: 'ct_pagar.DATA_LANCAMENTO' },
 		data_pagamento: { rotulo: 'Pagamento', grupo: 'Datas', tipo: 'data', sql: 'ct_pagar.DATA_PGTO' },
-		competencia: { rotulo: 'Competência', grupo: 'Datas', tipo: 'data', sql: 'ct_pagar.COMPETENCIA' },
+		// COMPETENCIA é texto MM/AAAA: vira o 1º dia do mês para comparar como data (como em contas a receber)
+		competencia: { rotulo: 'Competência', grupo: 'Datas', tipo: 'data', sql: "STR_TO_DATE(CONCAT('01/', ct_pagar.COMPETENCIA), '%d/%m/%Y')" },
 	};
 }
 

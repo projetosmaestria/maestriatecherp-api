@@ -473,9 +473,88 @@ async function solicitacoes(req, res) {
 	}
 }
 
+const PERMISSAO_CUSTOS = { codigo: '009.11', nome: 'Visualizar custos' };
+const AVISO_CUSTOS = 'Você não tem permissão para ver os custos dos produtos.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br>'
+	+ '<small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Cadastros &gt; 009 - Produtos &gt; Marcar Visualizar custos (009.11)</small>';
+
+/**
+ * Unitário líquido da nota de compra por unidade de estoque, como o desktop grava em for_prod.ULT_CUSTO
+ * (FuncoesVendas.pas): VALOR_UNITARIO é gravado dividido por FATOR_QTDE; tira o desconto proporcional e divide por FATOR_VAL.
+ */
+function unitarioLiquido(m) {
+	const total = numero(m.total);
+	const desconto = total > 0 ? numero(m.valor_desconto) / total : 0;
+	const fatorQtde = numero(m.fator_qtde) || 1;
+	const fatorVal = numero(m.fator_val) > 0 ? numero(m.fator_val) : 1;
+	return Math.round(((numero(m.valor_unitario) * fatorQtde * (1 - desconto)) / fatorVal) * 1e6) / 1e6;
+}
+
+/**
+ * Última compra de cada produto por fornecedor: a última nota de entrada de compra válida (empresas liberadas ao usuário)
+ * e, sem ela, o "fornecedores do produto" do cadastro (ULT_COMPRA/ULT_CUSTO, marcado origem 'cadastro').
+ * Devolve Map(fornecedor => [{ produto, data, quantidade, unidade, unitario, nota, origem }]). unitario = null sem 009.11.
+ * A chave MAX(CONCAT(data, hora, nota, código do item)) escolhe a linha mais recente por par sem subconsulta correlacionada.
+ */
+async function ultimasCompras(req, fornecedoresLista, produtos, verCusto) {
+	const mapa = new Map();
+	const forns = [...new Set(fornecedoresLista.filter((f) => f > 0))];
+	if (!forns.length || !produtos.length) return mapa;
+	const [notas, cadastro] = await Promise.all([
+		consultar(`
+			SELECT u.fornecedor, u.produto, DATE_FORMAT(m.DATA_MVTO, '%Y-%m-%d') AS data, m.QUANTIDADE AS quantidade, m.VALOR_UNITARIO AS valor_unitario,
+			       m.FATOR_QTDE AS fator_qtde, m.FATOR_VAL AS fator_val, m.VALOR_DESCONTO AS valor_desconto, m.TOTAL AS total, n.NUMERO_NF AS nota,
+			       (SELECT TRIM(un.SIGLA) FROM ${P()}_publico.unid_prod un WHERE un.PRODUTO = u.produto ORDER BY un.ITEM LIMIT 1) AS unidade
+			  FROM (SELECT n.CODIGO_CLI_FOR AS fornecedor, m.PRODUTO AS produto,
+			               MAX(CONCAT(DATE_FORMAT(m.DATA_MVTO, '%Y%m%d'), TIME_FORMAT(COALESCE(m.HORA_MVTO, '00:00:00'), '%H%i%s'), LPAD(m.CHAVE_MVTO, 12, '0'), LPAD(m.CODIGO, 12, '0'))) AS chave
+			          FROM ${P()}_principal.mvto_produtos m
+			          JOIN ${P()}_principal.cad_nf n ON n.CODIGO = m.CHAVE_MVTO
+			          JOIN ${P()}_principal.transacoes t ON t.FILIAL = n.FILIAL AND t.CODIGO = n.TRANSACAO
+			         WHERE m.PRODUTO IN (:produtos) AND n.CODIGO_CLI_FOR IN (:forns) AND n.CLI_FOR = 'F' AND t.TIPO = 'C' AND t.ENT_SAI = 'E'
+			           AND m.TIPO = 'F' AND m.CANCELADA = 'N' AND n.CANCELADA = 'N'${await filiais.condicao(req, 'n.FILIAL')}
+			         GROUP BY n.CODIGO_CLI_FOR, m.PRODUTO) u
+			  JOIN ${P()}_principal.mvto_produtos m ON m.CODIGO = CAST(SUBSTRING(u.chave, 27, 12) AS UNSIGNED)
+			  JOIN ${P()}_principal.cad_nf n ON n.CODIGO = m.CHAVE_MVTO`, { produtos, forns }),
+		// for_prod tem pares repetidos: fica a data mais recente e o custo dela
+		consultar(`
+			SELECT fp.FORNECEDOR AS fornecedor, fp.PRODUTO AS produto, DATE_FORMAT(MAX(fp.ULT_COMPRA), '%Y-%m-%d') AS data,
+			       SUBSTRING_INDEX(GROUP_CONCAT(fp.ULT_CUSTO ORDER BY fp.ULT_COMPRA DESC SEPARATOR '|'), '|', 1) AS custo,
+			       (SELECT TRIM(un.SIGLA) FROM ${P()}_publico.unid_prod un WHERE un.PRODUTO = fp.PRODUTO ORDER BY un.ITEM LIMIT 1) AS unidade
+			  FROM ${P()}_principal.for_prod fp
+			 WHERE fp.PRODUTO IN (:produtos) AND fp.FORNECEDOR IN (:forns)
+			 GROUP BY fp.FORNECEDOR, fp.PRODUTO`, { produtos, forns }),
+	]);
+	const incluir = (fornecedor, item) => {
+		if (!mapa.has(fornecedor)) mapa.set(fornecedor, []);
+		mapa.get(fornecedor).push(item);
+	};
+	const vistos = new Set();
+	notas.forEach((l) => {
+		vistos.add(`${l.fornecedor}-${l.produto}`);
+		incluir(Number(l.fornecedor), {
+			produto: Number(l.produto), data: dataValida(l.data) || null, quantidade: numero(l.quantidade), unidade: l.unidade || '',
+			unitario: verCusto ? unitarioLiquido(l) : null, nota: Number(l.nota) || null, origem: 'nota',
+		});
+	});
+	cadastro.forEach((l) => {
+		if (vistos.has(`${l.fornecedor}-${l.produto}`)) return;
+		const data = dataValida(l.data) || null;
+		if (!data && !numero(l.custo)) return;
+		incluir(Number(l.fornecedor), {
+			produto: Number(l.produto), data, quantidade: null, unidade: l.unidade || '',
+			unitario: verCusto && numero(l.custo) ? numero(l.custo) : null, nota: null, origem: 'cadastro',
+		});
+	});
+	// Na ordem dos produtos da cotação
+	const ordem = new Map(produtos.map((p, i) => [p, i]));
+	mapa.forEach((lista) => lista.sort((a, b) => (ordem.get(a.produto) ?? 0) - (ordem.get(b.produto) ?? 0)));
+	return mapa;
+}
+
 /**
  * GET /cotacoes_compra/sugestao_fornecedores?produtos=1,2&excluir=3 — fornecedores ativos que já venderam os produtos
  * (cadastro "fornecedores do produto" e orçamentos/pedidos de compra dos últimos 2 anos), os que cobrem mais itens primeiro.
+ * Cada fornecedor traz `ultimas_compras`: a última compra de cada produto da cotação (nota de entrada ou, sem nota, o
+ * cadastro), com o preço só para quem tem 009.11 (`custo_bloqueado` = true sem ela).
  */
 async function sugestaoFornecedores(req, res) {
 	try {
@@ -497,9 +576,17 @@ async function sugestaoFornecedores(req, res) {
 			  JOIN ${P()}_publico.cad_forn f ON f.CODIGO = x.FORNECEDOR AND COALESCE(f.ATIVO, 'S') <> 'N'
 			 WHERE x.FORNECEDOR > 0 ${excluir.length ? 'AND x.FORNECEDOR NOT IN (:excluir)' : ''}${await fornecedorColaborador.condicao(req, 'x.FORNECEDOR')}
 			 GROUP BY x.FORNECEDOR ORDER BY produtos DESC, ultima_compra DESC LIMIT 20`, { produtos, excluir: excluir.length ? excluir : [0], desde });
+		// Preço da última compra de cada produto por fornecedor: só com 009.11 (Visualizar custos), como na prévia do produto
+		const verCusto = await helper.verificarPermissao(PERMISSAO_CUSTOS.codigo, req.userId);
+		const ultimas = await ultimasCompras(req, linhas.map((l) => Number(l.fornecedor)), produtos, verCusto);
 		res.json({
 			total: linhas.length,
-			data: linhas.map((l) => ({ ...l, produtos: Number(l.produtos), ultima_compra: l.ultima_compra ? String(l.ultima_compra instanceof Date ? l.ultima_compra.toISOString() : l.ultima_compra).slice(0, 10) : null })),
+			custo_bloqueado: !verCusto,
+			aviso_custo: verCusto ? '' : AVISO_CUSTOS,
+			data: linhas.map((l) => ({
+				...l, produtos: Number(l.produtos), ultima_compra: l.ultima_compra ? String(l.ultima_compra instanceof Date ? l.ultima_compra.toISOString() : l.ultima_compra).slice(0, 10) : null,
+				ultimas_compras: ultimas.get(Number(l.fornecedor)) || [],
+			})),
 		});
 	} catch (erro) {
 		console.error('Erro ao sugerir fornecedores para a cotação:', erro);
@@ -763,5 +850,6 @@ module.exports = {
 	interno: {
 		PERMISSAO, LOG, exigir, semPermissao, visibilidade, carregar, regrasDaEmpresa, permissoesDoUsuario, paraLog, gravarEstrutura,
 		responderErros, agora, dataBr, dataHoraBr, moedaBr, qtdBr, paraLatin1, consultar, executar, numero, SQL_NOME_FORNECEDOR,
+		unitarioLiquido, ultimasCompras,
 	},
 };

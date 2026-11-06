@@ -7,483 +7,320 @@ const DreModeloBlocoFormula = require('../../models/financeiro/dre_modelo_bloco_
 const DreVariavel = require('../../models/financeiro/dre_variavel');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
-const bancoEmpresa = require('../../utils/banco_empresa');
+const calculo = require('../../services/financeiro/dre_calculo');
+const dre = require('../../services/financeiro/dre');
+const listagem = require('../../services/financeiro/dre_listagem');
+const filtrosModelo = require('./dre_modelo_filtros');
 
-// Permissões de Cadastros > Colaboradores > Configurar Permissões > Financeiro > Movimentação > 1005 - Modelos de DRE
-// (a consulta não é barrada: a lista de modelos também é usada pelo relatório DRE Gerencial)
-const PERMISSAO_NOVO = '1005.02';
-const PERMISSAO_ALTERAR = '1005.03';
-const PERMISSAO_EXCLUIR = '1005.04';
-const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação &gt; 1005 - Modelos de DRE';
+const { ErroDre } = calculo;
 
-function semPermissao(res, acao, funcao) {
-    return res.status(403).json({
-        message: `Você não tem permissão para ${acao} modelos de DRE.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar ${funcao}</small>`
-    });
+/*
+ * Financeiro > Modelos de DRE (cadastro) e a apuração do DRE Gerencial de um modelo.
+ * A consulta (GET da lista e do modelo) não é barrada: a lista de modelos também serve ao DRE Gerencial.
+ * As contas de cada bloco ficam pelo código interno do plano financeiro (plano_financeiro.CODIGO).
+ */
+
+// Cadastros > Colaboradores > Configurar Permissões > Financeiro > Movimentação > 1005 - Modelos de DRE
+//   e 149 - Análise financeira > 149.01 Acessar (DRE Gerencial: apuração, títulos, valores digitados)
+const PERMISSAO = {
+	novo: { codigo: '1005.02', item: '1005 - Modelos de DRE', funcao: 'Novo (1005.02)', acao: 'cadastrar modelos de DRE' },
+	alterar: { codigo: '1005.03', item: '1005 - Modelos de DRE', funcao: 'Alterar (1005.03)', acao: 'alterar modelos de DRE' },
+	excluir: { codigo: '1005.04', item: '1005 - Modelos de DRE', funcao: 'Excluir (1005.04)', acao: 'excluir modelos de DRE' },
+	dre: { codigo: '149.01', item: '149 - Análise financeira', funcao: 'Acessar (149.01)', acao: 'acessar o DRE Gerencial' },
+};
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação';
+const STATUS = { invalido: 422, nao_encontrado: 404, proibido: 403, em_uso: 409 };
+const ORDENACOES = ['codigo', 'nome', 'descricao', 'data_cadastro', 'ativo'];
+
+/** 403 com o caminho da permissão; null quando o usuário pode. */
+async function barrar(req, res, p) {
+	if (await helper.verificarPermissao(p.codigo, req.userId)) return null;
+	return res.status(403).json({
+		message: `Você não tem permissão para ${p.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; ${p.item} &gt; Marcar ${p.funcao}</small>`,
+		permissao: p.codigo,
+	});
+}
+
+function responderErro(res, erro, contexto) {
+	if (erro instanceof ErroDre) return res.status(STATUS[erro.tipo] || 422).json({ message: erro.message, ...erro.detalhes });
+	console.error(`Modelos de DRE: erro ao ${contexto}:`, erro);
+	return res.status(500).json({ message: `Erro ao ${contexto}.` });
 }
 
 // Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela
 const LOG = {
-    tabela: 'dre_modelo',
-    entidade: 'Modelo de DRE',
-    rotulos: { nome: 'Nome do modelo', descricao: 'Descrição / Finalidade', ativo: 'Cadastro ativo', blocos: 'Estrutura e blocos do DRE' },
+	tabela: 'dre_modelo',
+	entidade: 'Modelo de DRE',
+	rotulos: { nome: 'Nome do modelo', descricao: 'Descrição / finalidade', ativo: 'Cadastro ativo', blocos: 'Estrutura e blocos do DRE' },
 };
-const TIPOS_BLOCO = { contas: 'Contas', variavel: 'Variável', formula: 'Fórmula' };
 
-// Modelo com os blocos em texto (um por linha da estrutura), para comparar antes e depois
+/** Modelo com os blocos em texto (um por linha da estrutura), para comparar antes e depois. */
 async function modeloParaLog(codigo) {
-    try {
-        return await lerModeloParaLog(codigo);
-    } catch (e) {
-        console.error('Auditoria: falha ao ler o modelo de DRE', codigo, e);
-        return null;
-    }
-}
-
-async function lerModeloParaLog(codigo) {
-    const modelo = await DreModelo.findOne({ where: { codigo } });
-    if (!modelo) return null;
-    const blocos = await DreModeloBloco.findAll({
-        where: { dre_modelo_id: codigo },
-        order: [['ordem', 'ASC']],
-        include: [
-            { model: DreModeloBlocoConta, as: 'contas_rel' },
-            { model: DreModeloBlocoFormula, as: 'formula_rel' },
-            { model: DreVariavel, as: 'variavel' }
-        ]
-    });
-    const dados = modelo.get({ plain: true });
-    dados.blocos = blocos.map((b) => {
-        let detalhe = '';
-        if (b.tipo === 'contas') detalhe = 'contas ' + (b.contas_rel || []).map((c) => c.cod_contabil).join(', ');
-        else if (b.tipo === 'variavel') detalhe = 'variável ' + (b.variavel ? b.variavel.identificador : b.variavel_id);
-        else if (b.tipo === 'formula') detalhe = (b.formula_rel || []).map((f) => `${f.operador}${f.bloco_ordem}`).join(' ');
-        return `${b.ordem}. ${b.nome} (${TIPOS_BLOCO[b.tipo] || b.tipo}, sinal ${b.sinal}${b.destaque === 'S' ? ', destaque' : ''}) ${detalhe}`.trim();
-    }).join('; ');
-    delete dados.data_cadastro;
-    return dados;
-}
-
-// Confere os blocos enviados; devolve a lista de problemas (resposta 422)
-async function validarBlocos(blocos) {
-    const problemas = [];
-    if (!Array.isArray(blocos)) return problemas;
-    const ordens = new Set();
-    for (let i = 0; i < blocos.length; i++) {
-        const b = blocos[i] || {};
-        const ordem = parseInt(b.ordem, 10) || (i + 1);
-        if (ordens.has(ordem)) problemas.push(`Há mais de um bloco na posição ${ordem}`);
-        ordens.add(ordem);
-        const tipo = b.tipo || 'contas';
-        if (!TIPOS_BLOCO[tipo]) problemas.push(`Bloco ${ordem}: tipo inválido`);
-        if (tipo === 'variavel') {
-            const variavel = b.variavel_id ? await DreVariavel.findOne({ where: { codigo: parseInt(b.variavel_id, 10) || 0 } }) : null;
-            if (!variavel) problemas.push(`Bloco ${ordem}: selecione uma variável cadastrada`);
-        }
-        if (tipo === 'contas' && Array.isArray(b.contas) && b.contas.length) {
-            // Contas do plano financeiro (outro banco, sem chave estrangeira): confere os códigos enviados
-            const codigos = [...new Set(b.contas.map((c) => String(c).trim()))];
-            const existentes = await dbFinanceiro.query(
-                `SELECT COD_CONTABIL FROM \`${bancoEmpresa.prefixo()}_principal\`.plano_financeiro WHERE COD_CONTABIL IN (:codigos)`,
-                { replacements: { codigos }, type: QueryTypes.SELECT }
-            );
-            const achados = new Set(existentes.map((e) => String(e.COD_CONTABIL).trim()));
-            const faltando = codigos.filter((c) => !achados.has(c));
-            if (faltando.length) problemas.push(`Bloco ${ordem}: conta(s) inexistente(s) no plano financeiro: ${faltando.join(', ')}`);
-        }
-        if (tipo === 'formula' && Array.isArray(b.formula)) {
-            const total = blocos.length;
-            b.formula.forEach((f) => {
-                const ref = parseInt(f && f.bloco_ordem, 10);
-                if (!ref || ref < 1 || ref > total) problemas.push(`Bloco ${ordem}: a fórmula usa um bloco que não existe (${f && f.bloco_ordem})`);
-            });
-        }
-    }
-    return problemas;
+	try {
+		const modelo = await dre.carregarModelo(codigo);
+		const planos = new Map((await dre.planos()).map((p) => [Number(p.CODIGO), p]));
+		return {
+			codigo: modelo.codigo, nome: modelo.nome, descricao: modelo.descricao || '', ativo: modelo.ativo,
+			blocos: modelo.blocos.map((b) => {
+				let detalhe = '';
+				if (b.tipo === 'contas') detalhe = 'contas ' + b.contas.map((c) => (planos.get(c) ? planos.get(c).COD_CONTABIL : c)).join(', ');
+				else if (b.tipo === 'variavel') detalhe = `variável ${b.variavel_identificador || b.variavel_id}`;
+				else detalhe = b.formula.map((f) => `${f.operador}${f.bloco_ordem}`).join(' ');
+				const marcas = [`sinal ${b.sinal}`, b.destaque ? 'destaque' : '', b.base_percentual ? 'base do %' : ''].filter(Boolean).join(', ');
+				return `${b.ordem}. ${b.nome} (${calculo.TIPOS_BLOCO[b.tipo] || b.tipo}, ${marcas}) ${detalhe}`.trim();
+			}).join('; '),
+		};
+	} catch (e) {
+		if (!(e instanceof ErroDre)) console.error('Auditoria: falha ao ler o modelo de DRE', codigo, e);
+		return null;
+	}
 }
 
 /**
- * Formata um registro de bloco para a estrutura consumida pelo front-end
+ * Lê e confere os blocos enviados; devolve os blocos prontos para gravar (contas pelo código interno do plano).
+ * Aceita a conta pelo código interno (número) ou pelo código contábil (texto com ponto, formato antigo).
+ * Conta e variável inativas já usadas continuam valendo (aparecem com o selo "inativa" na tela).
  */
-function formatarBlocoParaFront(bloco, contas = [], formula = []) {
-    let contasList = [];
-    if (contas && contas.length > 0) {
-        contasList = contas.map(c => c.cod_contabil || c.COD_CONTABIL);
-    } else if (bloco.contas) {
-        try {
-            contasList = typeof bloco.contas === 'string' ? JSON.parse(bloco.contas) : bloco.contas;
-        } catch (e) {
-            contasList = [];
-        }
-    }
+async function prepararBlocos(blocos) {
+	if (blocos === undefined) return undefined;
+	const problemas = calculo.validarBlocos(blocos);
+	if (!Array.isArray(blocos)) throw new ErroDre('invalido', problemas.join(' '), { erros: problemas });
 
-    let formulaList = [];
-    if (formula && formula.length > 0) {
-        formulaList = formula.map(f => ({
-            bloco_ordem: f.bloco_ordem || f.BLOCO_ORDEM,
-            operador: f.operador || f.OPERADOR || '+'
-        }));
-    } else if (bloco.formula) {
-        try {
-            formulaList = typeof bloco.formula === 'string' ? JSON.parse(bloco.formula) : bloco.formula;
-        } catch (e) {
-            formulaList = [];
-        }
-    }
+	const planos = await dre.planos();
+	const porCodigo = new Map(planos.map((p) => [Number(p.CODIGO), p]));
+	const porContabil = new Map(planos.map((p) => [String(p.COD_CONTABIL), p]));
+	const idsVariaveis = [...new Set(blocos.filter((b) => b && b.tipo === 'variavel').map((b) => parseInt(b.variavel_id, 10)).filter((v) => v > 0))];
+	const variaveis = idsVariaveis.length ? await DreVariavel.findAll({ where: { codigo: { [Op.in]: idsVariaveis } } }) : [];
+	const existentes = new Set(variaveis.map((v) => Number(v.codigo)));
+	if (blocos.filter((b) => b && (b.base_percentual === true || b.base_percentual === 'S')).length > 1) problemas.push('Marque só um bloco como base do percentual.');
 
-    return {
-        codigo: bloco.codigo,
-        ordem: bloco.ordem,
-        nome: bloco.nome,
-        tipo: bloco.tipo,
-        sinal: bloco.sinal || '+',
-        destaque: bloco.destaque === 'S',
-        variavel_id: bloco.variavel_id || null,
-        variavel_identificador: bloco.variavel ? bloco.variavel.identificador : null,
-        variavel_nome: bloco.variavel ? bloco.variavel.nome : null,
-        contas: contasList,
-        formula: formulaList
-    };
+	const prontos = blocos.map((b, i) => {
+		b = b || {};
+		const ordem = parseInt(b.ordem, 10) || (i + 1);
+		const tipo = b.tipo || 'contas';
+		const contas = [];
+		if (tipo === 'contas' && Array.isArray(b.contas)) {
+			const faltando = [];
+			b.contas.forEach((c) => {
+				const texto = String(c).trim();
+				const plano = /^\d+$/.test(texto) ? porCodigo.get(Number(texto)) : porContabil.get(texto);
+				if (plano) contas.push(Number(plano.CODIGO));
+				else faltando.push(texto);
+			});
+			if (faltando.length) problemas.push(`Bloco ${ordem}: conta(s) que não existem no plano financeiro: ${faltando.join(', ')}.`);
+		}
+		const variavelId = tipo === 'variavel' ? parseInt(b.variavel_id, 10) || null : null;
+		if (variavelId && !existentes.has(variavelId)) problemas.push(`Bloco ${ordem}: a variável escolhida não existe mais.`);
+		return {
+			ordem,
+			nome: String(b.nome || '').trim().slice(0, 150),
+			tipo,
+			sinal: b.sinal === '-' ? '-' : '+',
+			destaque: b.destaque === true || b.destaque === 'S' ? 'S' : 'N',
+			base_percentual: b.base_percentual === true || b.base_percentual === 'S' ? 'S' : 'N',
+			variavel_id: variavelId,
+			contas: [...new Set(contas)],
+			formula: tipo === 'formula' && Array.isArray(b.formula)
+				? b.formula.map((f) => ({ bloco_ordem: parseInt(f.bloco_ordem, 10), operador: f.operador === '-' ? '-' : '+' })) : [],
+		};
+	});
+	if (problemas.length) {
+		const lista = [...new Set(problemas)];
+		throw new ErroDre('invalido', lista.join(' '), { erros: lista });
+	}
+	return prontos.sort((a, b) => a.ordem - b.ordem);
 }
 
+async function gravarBlocos(codigo, blocos, transaction) {
+	await DreModeloBloco.destroy({ where: { dre_modelo_id: codigo }, transaction }); // contas e fórmulas vão junto (CASCADE)
+	for (const b of blocos) {
+		const bloco = await DreModeloBloco.create({
+			dre_modelo_id: codigo, ordem: b.ordem, nome: b.nome, tipo: b.tipo, sinal: b.sinal,
+			destaque: b.destaque, base_percentual: b.base_percentual, variavel_id: b.variavel_id,
+		}, { transaction });
+		if (b.contas.length) await DreModeloBlocoConta.bulkCreate(b.contas.map((plano) => ({ bloco_id: bloco.codigo, plano_id: plano })), { transaction });
+		if (b.formula.length) await DreModeloBlocoFormula.bulkCreate(b.formula.map((f) => ({ bloco_id: bloco.codigo, ...f })), { transaction });
+	}
+}
+
+/** Modelo no formato da tela: blocos com as contas (código, código contábil, nome, ativa) e a variável. */
+async function modeloParaTela(codigo) {
+	const modelo = await dre.carregarModelo(codigo);
+	const [completo] = await dbFinanceiro.query('SELECT DATA_CADASTRO data_cadastro FROM dre_modelo WHERE CODIGO = :codigo', { replacements: { codigo }, type: QueryTypes.SELECT });
+	const planos = new Map((await dre.planos()).map((p) => [Number(p.CODIGO), p]));
+	return {
+		codigo: modelo.codigo, nome: modelo.nome, descricao: modelo.descricao, ativo: modelo.ativo, data_cadastro: completo ? completo.data_cadastro : null,
+		blocos: modelo.blocos.map((b) => ({
+			codigo: b.codigo, ordem: b.ordem, nome: b.nome, tipo: b.tipo, sinal: b.sinal || '+', destaque: b.destaque, base_percentual: b.base_percentual,
+			variavel_id: b.variavel_id || null, variavel_identificador: b.variavel_identificador || null, variavel_nome: b.variavel_nome || null,
+			variavel_ativo: b.variavel_ativo || null, variavel_origem: b.variavel_origem || null,
+			contas: b.contas,
+			contas_detalhe: b.contas.map((c) => {
+				const p = planos.get(c);
+				return p ? { codigo: c, cod_contabil: p.COD_CONTABIL, nome: p.NOME, ativo: p.ATIVO === 'N' ? 'N' : 'S' } : { codigo: c, cod_contabil: '', nome: '(conta removida do plano)', ativo: 'N' };
+			}),
+			formula: b.formula,
+		})),
+	};
+}
+
+const codigoDe = (valor) => Number(helper.verificarDecodificarPk(valor)) || 0;
+
+/** GET /dre_modelo — listagem (texto, ativo, avancado, somente_total, colunas, ordem, offset, limit). */
 module.exports.index = async function (req, res) {
-    try {
-        let offset = 0;
-        if (typeof req.query.offset !== 'undefined') {
-            offset = parseInt(req.query.offset, 10) || 0;
-        }
+	try {
+		res.json(await listagem.listar(DreModelo, req.query, { filtros: filtrosModelo, textos: ['codigo', 'nome', 'descricao'], ordenacoes: ORDENACOES }));
+	} catch (erro) {
+		responderErro(res, erro, 'listar os modelos de DRE');
+	}
+};
 
-        let limit = 100;
-        if (typeof req.query.limit !== 'undefined') {
-            limit = parseInt(req.query.limit, 10);
-        }
+/** GET /dre_modelo/filtros — catálogo do filtro avançado. */
+module.exports.filtros = (req, res) => filtrosModelo.catalogo(req, res);
 
-        let campo = "codigo";
-        let ordem = "desc";
-        if (typeof req.query.ordem !== 'undefined') {
-            try {
-                const req_ordem = JSON.parse(req.query.ordem);
-                if (req_ordem && req_ordem[0] && req_ordem[0].campo) {
-                    campo = req_ordem[0].campo;
-                }
-                if (req_ordem && req_ordem[0] && req_ordem[0].ordem) {
-                    ordem = req_ordem[0].ordem;
-                }
-            } catch (e) {
-                // Mantém ordenação padrão
-            }
-        }
-
-        let where = [];
-        where = helper.tratarBuscaTextoOuCodigo(req.query.texto, ['codigo', 'nome', 'descricao'], where);
-
-        if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial !== '') ||
-            (typeof req.query.data_final !== 'undefined' && req.query.data_final !== '')) {
-            if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial !== '') {
-                where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial} 00:00:00` } } });
-            }
-            if (typeof req.query.data_final !== 'undefined' && req.query.data_final !== '') {
-                where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final} 23:59:59` } } });
-            }
-        }
-
-        if (typeof req.query.ativo !== 'undefined' && req.query.ativo !== '') {
-            where.push({ ativo: `${req.query.ativo}` });
-        }
-
-        let order_obj = [[campo, ordem]];
-        let modelos = null;
-
-        if (limit === -1) {
-            modelos = await DreModelo.findAll({ where: where, order: order_obj });
-        } else {
-            modelos = await DreModelo.findAll({ where: where, offset: offset, limit: limit, order: order_obj });
-        }
-
-        const total = await DreModelo.count({ where: where });
-        return res.json({ total: total, data: modelos });
-
-    } catch (error) {
-        console.error("Erro ao listar modelos de DRE:", error);
-        return res.status(500).json({ error: "Erro ao listar modelos de DRE", message: error.message });
-    }
+/** GET /dre_modelo/contas — plano financeiro inteiro (ativo e inativo) para o editor de blocos. */
+module.exports.contas = async function (req, res) {
+	try {
+		const planos = await dre.planos();
+		res.json({ total: planos.length, data: planos.map((p) => ({ codigo: Number(p.CODIGO), cod_contabil: p.COD_CONTABIL, nome: p.NOME, ativo: p.ATIVO === 'N' ? 'N' : 'S', tipo: p.TIPO, receita_despesa: p.RECEITA_DESPESA })) });
+	} catch (erro) {
+		responderErro(res, erro, 'carregar o plano financeiro');
+	}
 };
 
 module.exports.read = async function (req, res) {
-    try {
-        const codigo = helper.verificarDecodificarPk(req.params.id);
-        const modelo = await DreModelo.findOne({
-            where: { codigo: codigo }
-        });
-
-        if (!modelo) {
-            return res.status(404).json({ message: `Modelo de DRE #${req.params.id} não encontrado.` });
-        }
-
-        // Busca blocos ordenados por ordem ASC com suas contas e formulas relacionadas
-        const blocosDb = await DreModeloBloco.findAll({
-            where: { dre_modelo_id: codigo },
-            order: [['ordem', 'ASC']],
-            include: [
-                { model: DreModeloBlocoConta, as: 'contas_rel' },
-                { model: DreModeloBlocoFormula, as: 'formula_rel', order: [['codigo', 'ASC']] },
-                { model: DreVariavel, as: 'variavel' }
-            ]
-        });
-
-        const blocosFormatados = blocosDb.map(b => {
-            return formatarBlocoParaFront(b, b.contas_rel, b.formula_rel);
-        });
-
-        const resultado = modelo.toJSON();
-        resultado.blocos = blocosFormatados;
-
-        return res.json(resultado);
-    } catch (error) {
-        console.error("Erro ao buscar modelo de DRE:", error);
-        return res.status(500).json({ error: "Erro ao buscar modelo de DRE", message: error.message });
-    }
+	try {
+		res.json(await modeloParaTela(codigoDe(req.params.id)));
+	} catch (erro) {
+		responderErro(res, erro, 'carregar o modelo de DRE');
+	}
 };
 
 module.exports.create = async function (req, res) {
-    if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (1005.02)');
+	if (await barrar(req, res, PERMISSAO.novo)) return;
+	const transaction = await dbFinanceiro.transaction();
+	try {
+		const { nome, descricao, ativo } = req.body || {};
+		const problemas = [];
+		if (!String(nome || '').trim()) problemas.push('Informe o nome do modelo.');
+		let blocos = [];
+		try { blocos = (await prepararBlocos(req.body ? req.body.blocos || [] : [])) || []; } catch (e) { if (e instanceof ErroDre) problemas.push(...(e.detalhes.erros || [e.message])); else throw e; }
+		if (problemas.length) throw new ErroDre('invalido', problemas.join(' '), { erros: problemas });
 
-    const { nome, descricao, ativo, blocos } = req.body || {};
-    const problemas = [];
-    if (!nome || !String(nome).trim()) problemas.push('Informe o nome do modelo');
-    problemas.push(...await validarBlocos(blocos));
-    if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
-
-    const transaction = await dbFinanceiro.transaction();
-    try {
-
-        const novoModelo = await DreModelo.create({
-            nome: String(nome).trim(),
-            descricao: descricao ? String(descricao).trim() : null,
-            ativo: (ativo === 'N') ? 'N' : 'S',
-            data_cadastro: new Date()
-        }, { transaction });
-
-        if (Array.isArray(blocos) && blocos.length > 0) {
-            for (let i = 0; i < blocos.length; i++) {
-                const b = blocos[i];
-                const ordem = parseInt(b.ordem, 10) || (i + 1);
-                const nomeBloco = b.nome ? String(b.nome).trim() : `Bloco ${ordem}`;
-                const tipo = b.tipo || 'contas';
-                const sinal = (b.sinal === '-') ? '-' : '+';
-                const destaque = (b.destaque === true || b.destaque === 'S') ? 'S' : 'N';
-                const variavelId = (tipo === 'variavel' && b.variavel_id) ? parseInt(b.variavel_id, 10) : null;
-
-                const contasArray = (tipo === 'contas' && Array.isArray(b.contas)) ? b.contas : [];
-                const formulaArray = (tipo === 'formula' && Array.isArray(b.formula)) ? b.formula : [];
-
-                const blocoCriado = await DreModeloBloco.create({
-                    dre_modelo_id: novoModelo.codigo,
-                    ordem: ordem,
-                    nome: nomeBloco,
-                    tipo: tipo,
-                    sinal: sinal,
-                    destaque: destaque,
-                    variavel_id: variavelId,
-                    contas: contasArray.length > 0 ? JSON.stringify(contasArray) : null,
-                    formula: formulaArray.length > 0 ? JSON.stringify(formulaArray) : null
-                }, { transaction });
-
-                // Insere contas individualmente na tabela normalizada
-                if (contasArray.length > 0) {
-                    const contasToInsert = contasArray.map(cod => ({
-                        bloco_id: blocoCriado.codigo,
-                        cod_contabil: String(cod).trim()
-                    }));
-                    await DreModeloBlocoConta.bulkCreate(contasToInsert, { transaction });
-                }
-
-                // Insere formulas individualmente na tabela normalizada
-                if (formulaArray.length > 0) {
-                    const formulasToInsert = formulaArray.map(f => ({
-                        bloco_id: blocoCriado.codigo,
-                        bloco_ordem: parseInt(f.bloco_ordem, 10) || 1,
-                        operador: (f.operador === '-') ? '-' : '+'
-                    }));
-                    await DreModeloBlocoFormula.bulkCreate(formulasToInsert, { transaction });
-                }
-            }
-        }
-
-        await transaction.commit();
-        await auditoria.registrar(req, { ...LOG, registroId: novoModelo.codigo, acao: 'I', depois: await modeloParaLog(novoModelo.codigo), descricao: novoModelo.nome });
-
-        // Recarrega o modelo completo para retorno
-        const modeloCriado = await DreModelo.findOne({ where: { codigo: novoModelo.codigo } });
-        const blocosDb = await DreModeloBloco.findAll({
-            where: { dre_modelo_id: novoModelo.codigo },
-            order: [['ordem', 'ASC']],
-            include: [
-                { model: DreModeloBlocoConta, as: 'contas_rel' },
-                { model: DreModeloBlocoFormula, as: 'formula_rel', order: [['codigo', 'ASC']] },
-                { model: DreVariavel, as: 'variavel' }
-            ]
-        });
-
-        const resultado = modeloCriado.toJSON();
-        resultado.blocos = blocosDb.map(b => formatarBlocoParaFront(b, b.contas_rel, b.formula_rel));
-
-        return res.status(201).json(resultado);
-    } catch (error) {
-        await transaction.rollback();
-        console.error("Erro ao criar modelo de DRE:", error);
-        return res.status(500).json({ error: "Erro ao criar modelo de DRE", message: error.message });
-    }
+		const modelo = await DreModelo.create({
+			nome: String(nome).trim().slice(0, 150), descricao: descricao ? String(descricao).trim() : null,
+			ativo: ativo === 'N' ? 'N' : 'S', data_cadastro: new Date(),
+		}, { transaction });
+		await gravarBlocos(modelo.codigo, blocos, transaction);
+		await transaction.commit();
+		const depois = await modeloParaLog(modelo.codigo);
+		await auditoria.registrar(req, { ...LOG, registroId: modelo.codigo, acao: 'I', depois, descricao: modelo.nome });
+		res.status(201).json(await modeloParaTela(modelo.codigo));
+	} catch (erro) {
+		await transaction.rollback().catch(() => null);
+		responderErro(res, erro, 'cadastrar o modelo de DRE');
+	}
 };
 
 module.exports.update = async function (req, res) {
-    if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'alterar', 'Alterar (1005.03)');
+	if (await barrar(req, res, PERMISSAO.alterar)) return;
+	const codigo = codigoDe(req.params.id);
+	const transaction = await dbFinanceiro.transaction();
+	try {
+		const modelo = await DreModelo.findOne({ where: { codigo } });
+		if (!modelo) throw new ErroDre('nao_encontrado', `Modelo de DRE ${req.params.id} não encontrado.`);
+		const { nome, descricao, ativo, blocos } = req.body || {};
+		const problemas = [];
+		if (nome !== undefined && !String(nome || '').trim()) problemas.push('Informe o nome do modelo.');
+		let prontos;
+		try { prontos = await prepararBlocos(blocos); } catch (e) { if (e instanceof ErroDre) problemas.push(...(e.detalhes.erros || [e.message])); else throw e; }
+		if (problemas.length) throw new ErroDre('invalido', problemas.join(' '), { erros: problemas });
 
-    const { nome, descricao, ativo, blocos } = req.body || {};
-    const problemas = [];
-    if (typeof nome !== 'undefined' && !String(nome || '').trim()) problemas.push('Informe o nome do modelo');
-    problemas.push(...await validarBlocos(blocos));
-    if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
-
-    const transaction = await dbFinanceiro.transaction();
-    try {
-        const codigo = helper.verificarDecodificarPk(req.params.id);
-        const modelo = await DreModelo.findOne({ where: { codigo: codigo } });
-
-        if (!modelo) {
-            await transaction.rollback();
-            return res.status(404).json({ message: `Modelo de DRE #${req.params.id} não encontrado.` });
-        }
-
-        const antes = await modeloParaLog(codigo);
-        const dadosAtualizar = {};
-
-        if (typeof nome !== 'undefined') {
-            dadosAtualizar.nome = String(nome).trim();
-        }
-
-        if (typeof descricao !== 'undefined') {
-            dadosAtualizar.descricao = descricao ? String(descricao).trim() : null;
-        }
-
-        if (typeof ativo !== 'undefined') {
-            dadosAtualizar.ativo = (ativo === 'N') ? 'N' : 'S';
-        }
-
-        await modelo.update(dadosAtualizar, { transaction });
-
-        // Se blocos foram enviados, substitui os blocos existentes
-        if (typeof blocos !== 'undefined' && Array.isArray(blocos)) {
-            // Remove os blocos existentes (as tabelas filhas são excluídas via CASCADE)
-            await DreModeloBloco.destroy({
-                where: { dre_modelo_id: codigo },
-                transaction
-            });
-
-            for (let i = 0; i < blocos.length; i++) {
-                const b = blocos[i];
-                const ordem = parseInt(b.ordem, 10) || (i + 1);
-                const nomeBloco = b.nome ? String(b.nome).trim() : `Bloco ${ordem}`;
-                const tipo = b.tipo || 'contas';
-                const sinal = (b.sinal === '-') ? '-' : '+';
-                const destaque = (b.destaque === true || b.destaque === 'S') ? 'S' : 'N';
-                const variavelId = (tipo === 'variavel' && b.variavel_id) ? parseInt(b.variavel_id, 10) : null;
-
-                const contasArray = (tipo === 'contas' && Array.isArray(b.contas)) ? b.contas : [];
-                const formulaArray = (tipo === 'formula' && Array.isArray(b.formula)) ? b.formula : [];
-
-                const blocoCriado = await DreModeloBloco.create({
-                    dre_modelo_id: codigo,
-                    ordem: ordem,
-                    nome: nomeBloco,
-                    tipo: tipo,
-                    sinal: sinal,
-                    destaque: destaque,
-                    variavel_id: variavelId,
-                    contas: contasArray.length > 0 ? JSON.stringify(contasArray) : null,
-                    formula: formulaArray.length > 0 ? JSON.stringify(formulaArray) : null
-                }, { transaction });
-
-                // Insere contas individualmente
-                if (contasArray.length > 0) {
-                    const contasToInsert = contasArray.map(cod => ({
-                        bloco_id: blocoCriado.codigo,
-                        cod_contabil: String(cod).trim()
-                    }));
-                    await DreModeloBlocoConta.bulkCreate(contasToInsert, { transaction });
-                }
-
-                // Insere formulas individualmente
-                if (formulaArray.length > 0) {
-                    const formulasToInsert = formulaArray.map(f => ({
-                        bloco_id: blocoCriado.codigo,
-                        bloco_ordem: parseInt(f.bloco_ordem, 10) || 1,
-                        operador: (f.operador === '-') ? '-' : '+'
-                    }));
-                    await DreModeloBlocoFormula.bulkCreate(formulasToInsert, { transaction });
-                }
-            }
-        }
-
-        await transaction.commit();
-        await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes, depois: await modeloParaLog(codigo), descricao: dadosAtualizar.nome || modelo.nome });
-
-        // Recarrega os dados completos para retorno
-        const modeloAtualizado = await DreModelo.findOne({ where: { codigo: codigo } });
-        const blocosDb = await DreModeloBloco.findAll({
-            where: { dre_modelo_id: codigo },
-            order: [['ordem', 'ASC']],
-            include: [
-                { model: DreModeloBlocoConta, as: 'contas_rel' },
-                { model: DreModeloBlocoFormula, as: 'formula_rel', order: [['codigo', 'ASC']] },
-                { model: DreVariavel, as: 'variavel' }
-            ]
-        });
-
-        const resultado = modeloAtualizado.toJSON();
-        resultado.blocos = blocosDb.map(b => formatarBlocoParaFront(b, b.contas_rel, b.formula_rel));
-
-        return res.json({
-            message: `Modelo de DRE #${req.params.id} atualizado com sucesso.`,
-            data: resultado
-        });
-    } catch (error) {
-        await transaction.rollback();
-        console.error("Erro ao atualizar modelo de DRE:", error);
-        return res.status(500).json({ error: "Erro ao atualizar modelo de DRE", message: error.message });
-    }
+		const antes = await modeloParaLog(codigo);
+		const dados = {};
+		if (nome !== undefined) dados.nome = String(nome).trim().slice(0, 150);
+		if (descricao !== undefined) dados.descricao = descricao ? String(descricao).trim() : null;
+		if (ativo !== undefined) dados.ativo = ativo === 'N' ? 'N' : 'S';
+		await modelo.update(dados, { transaction });
+		if (prontos) await gravarBlocos(codigo, prontos, transaction);
+		await transaction.commit();
+		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes, depois: await modeloParaLog(codigo), descricao: dados.nome || modelo.nome });
+		res.json({ message: `Modelo de DRE ${codigo} atualizado.`, data: await modeloParaTela(codigo) });
+	} catch (erro) {
+		await transaction.rollback().catch(() => null);
+		responderErro(res, erro, 'alterar o modelo de DRE');
+	}
 };
 
+/**
+ * DELETE /dre_modelo/:id — um ou vários códigos separados por vírgula, tudo ou nada. O modelo não tem vínculo fora
+ * dele (blocos, contas, fórmulas e valores digitados vão junto); código inexistente: nenhum é excluído (404).
+ */
 module.exports.delete = async function (req, res) {
-    if (!await helper.verificarPermissao(PERMISSAO_EXCLUIR, req.userId)) return semPermissao(res, 'excluir', 'Excluir (1005.04)');
-
-    try {
-        const id = req.params.id;
-        const list_ids = [];
-
-        id.split(',').forEach(function (value) {
-            list_ids.push(helper.verificarDecodificarPk(value));
-        });
-
-        const excluidos = [];
-        for (const codigo of list_ids) {
-            const antes = await modeloParaLog(codigo);
-            if (antes) excluidos.push(antes);
-        }
-
-        // Graças ao ON DELETE CASCADE no banco, apagar o modelo remove blocos, contas e fórmulas
-        const num = await DreModelo.destroy({ where: { codigo: { [Op.in]: list_ids } } });
-        for (const antes of excluidos) {
-            await auditoria.registrar(req, { ...LOG, registroId: antes.codigo, acao: 'E', antes, descricao: antes.nome });
-        }
-
-        if (num > 0) {
-            return res.json({ message: `${num} modelo(s) de DRE removido(s) com sucesso.` });
-        } else {
-            return res.status(404).json({ message: `Modelo(s) de DRE #${id} não encontrado(s).` });
-        }
-    } catch (error) {
-        console.error("Erro ao remover modelo de DRE:", error);
-        return res.status(500).json({ error: "Erro ao remover modelo de DRE", message: error.message });
-    }
+	if (await barrar(req, res, PERMISSAO.excluir)) return;
+	try {
+		const codigos = [...new Set(String(req.params.id || '').split(',').map(codigoDe).filter((c) => c > 0))];
+		if (!codigos.length) throw new ErroDre('invalido', 'Escolha ao menos um modelo.');
+		const encontrados = await DreModelo.findAll({ where: { codigo: { [Op.in]: codigos } } });
+		const faltando = codigos.filter((c) => !encontrados.some((m) => Number(m.codigo) === c));
+		if (faltando.length) throw new ErroDre('nao_encontrado', `Nenhum modelo foi excluído: não encontrado(s) ${faltando.join(', ')}.`);
+		const antes = [];
+		for (const c of codigos) antes.push(await modeloParaLog(c));
+		await DreModelo.destroy({ where: { codigo: { [Op.in]: codigos } } });
+		for (const a of antes.filter(Boolean)) await auditoria.registrar(req, { ...LOG, registroId: a.codigo, acao: 'E', antes: a, descricao: a.nome });
+		res.json({ message: codigos.length === 1 ? `Modelo "${encontrados[0].nome}" excluído.` : `${codigos.length} modelos de DRE excluídos.` });
+	} catch (erro) {
+		responderErro(res, erro, 'excluir o(s) modelo(s) de DRE');
+	}
 };
+
+// ---------------------------------------------------------------------------------------------------------------
+// DRE Gerencial (149.01)
+
+/** GET /dre_modelo/opcoes — empresas liberadas, transações de venda e regime padrão para os filtros do DRE. */
+module.exports.opcoes = async function (req, res) {
+	if (await barrar(req, res, PERMISSAO.dre)) return;
+	try {
+		res.json(await dre.opcoes(req));
+	} catch (erro) {
+		responderErro(res, erro, 'carregar as opções do DRE');
+	}
+};
+
+/** GET /dre_modelo/:id/apurar — DRE do modelo no período (de, ate, regime, situacao, filial, projeto, centro_custo, transacoes, custo, descontar_devolucoes). */
+module.exports.apurar = async function (req, res) {
+	if (await barrar(req, res, PERMISSAO.dre)) return;
+	try {
+		res.json(await dre.apurar(req, codigoDe(req.params.id), req.query));
+	} catch (erro) {
+		responderErro(res, erro, 'apurar o DRE');
+	}
+};
+
+/** GET /dre_modelo/:id/titulos?bloco=&periodo= — títulos de contas a pagar/receber que compõem uma linha do DRE. */
+module.exports.titulos = async function (req, res) {
+	if (await barrar(req, res, PERMISSAO.dre)) return;
+	try {
+		res.json(await dre.titulos(req, codigoDe(req.params.id), req.query));
+	} catch (erro) {
+		responderErro(res, erro, 'carregar os títulos da linha do DRE');
+	}
+};
+
+/** PUT /dre_modelo/:id/valores — grava os valores das variáveis digitadas (por modelo, mês e empresa). */
+module.exports.valores = async function (req, res) {
+	if (await barrar(req, res, PERMISSAO.dre)) return;
+	try {
+		const { alteracoes, gravados } = await dre.gravarValores(req, codigoDe(req.params.id), req.body);
+		for (const a of alteracoes) {
+			await auditoria.registrar(req, {
+				tabela: 'dre_variavel_valor', entidade: 'Valor digitado no DRE', registroId: a.registroId, acao: a.antes ? 'A' : 'I',
+				antes: a.antes, depois: a.depois, descricao: a.descricao, rotulos: { valor: 'Valor', descricao: 'Modelo, variável, mês e empresa' },
+			});
+		}
+		res.json({ message: gravados ? `${gravados} valor(es) gravado(s).` : 'Nenhum valor mudou.', gravados });
+	} catch (erro) {
+		responderErro(res, erro, 'gravar os valores digitados do DRE');
+	}
+};
+

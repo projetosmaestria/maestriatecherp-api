@@ -172,7 +172,42 @@ async function recalcular(fornecedor, transaction = null) {
 	});
 }
 
+/**
+ * Conferência do Recalcular créditos dos fornecedores (RecalcCredito.pas, Tag 1): fornecedores cujo saldo gravado
+ * (cad_forn.CREDITO) difere da soma dos lançamentos (cred_forn). Com `fornecedor`, só ele.
+ */
+async function divergencias({ fornecedor = 0, limite = 5000 } = {}, transaction = null) {
+	const codigo = Number(fornecedor) || 0;
+	const linhas = await b.consultar(`
+		SELECT f.CODIGO AS codigo, COALESCE(NULLIF(TRIM(f.RAZAO_SOCIAL), ''), TRIM(f.NOME_FANTASIA)) AS nome, TRIM(f.NOME_FANTASIA) AS fantasia,
+		       IFNULL(f.CREDITO, 0) AS credito, IFNULL(s.total, 0) AS soma, IFNULL(s.qtd, 0) AS lancamentos
+		  FROM ${b.PUB()}.cad_forn f
+		  LEFT JOIN (SELECT FORNECEDOR, ROUND(SUM(IF(CREDITO_DEBITO = 'C', VALOR, -VALOR)), 2) AS total, COUNT(*) AS qtd
+		               FROM ${b.FIN()}.cred_forn ${codigo ? 'WHERE FORNECEDOR = :codigo' : ''} GROUP BY FORNECEDOR) s ON s.FORNECEDOR = f.CODIGO
+		 WHERE ABS(IFNULL(f.CREDITO, 0) - IFNULL(s.total, 0)) >= 0.01 ${codigo ? 'AND f.CODIGO = :codigo' : ''}
+		 ORDER BY nome, f.CODIGO LIMIT ${Number(limite) || 5000}`, { codigo }, transaction);
+	const [n] = codigo ? [{ qtd: 1 }] : await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.PUB()}.cad_forn`, {}, transaction);
+	return {
+		conferidos: Number(n && n.qtd) || 0,
+		data: linhas.map((l) => ({ codigo: l.codigo, nome: l.nome || '', fantasia: l.fantasia || '', credito: b.r2(l.credito), soma: b.r2(l.soma), diferenca: b.r2(b.r2(l.credito) - b.r2(l.soma)), lancamentos: Number(l.lancamentos) || 0 })),
+	};
+}
+
+/** Recalcula vários fornecedores numa transação. Devolve só os que mudaram: [{ antes, depois }]. */
+async function recalcularVarios(fornecedores, transaction = null) {
+	const lista = [...new Set((fornecedores || []).map(Number).filter((x) => x > 0))].sort((x, y) => x - y);
+	return b.emTransacao(transaction, async (t) => {
+		const alterados = [];
+		for (const fornecedor of lista) {
+			const r = await recalcular(fornecedor, t).catch((e) => { if (e.status === 404) return null; throw e; });
+			if (r && r.antes.credito !== r.depois.credito) alterados.push(r);
+		}
+		return alterados;
+	});
+}
+
 module.exports = {
+	divergencias, recalcularVarios,
 	HISTORICO_MAX, PADROES_NOTA, NOTA_SQL, ehDeNota,
 	ler, lancar, reverter, lancamentos, usos, motivoVinculo, lancarManual, alterarManual, excluirManual, recalcular,
 };

@@ -19,6 +19,12 @@ const DreVariavel = database.define('dre_variavel', {
         allowNull: false,
         field: 'IDENTIFICADOR'
     },
+    origem: {
+        type: Sequelize.CHAR(1),
+        allowNull: false,
+        defaultValue: 'D',
+        field: 'ORIGEM'
+    },
     descricao: {
         type: Sequelize.TEXT,
         allowNull: true,

@@ -212,8 +212,21 @@ const SQL_PEDIDOS = () => `
 	LEFT JOIN ${PUB()}.cad_clie c ON c.CODIGO = o.CLIENTE
 	WHERE pp.PRODUCAO = :id AND pp.PEDIDO > 0 ORDER BY pp.PEDIDO, pp.ITEM`;
 
+// OP sem linha em ped_prod (criada pelo SAX Web a partir da OS): o COD_PRODUCAO guarda o número da OS (cad_orca.CODIGO)
+const SQL_PEDIDOS_POR_COD_PRODUCAO = () => `
+	SELECT o.CODIGO pedido, NULLIF(o.ID_INTERNA, 0) numero, NULL item, pr.QUANTIDADE quantidade, o.TIPO tipo, TRIM(o.SITUACAO) situacao,
+		o.CLIENTE cliente, COALESCE(NULLIF(TRIM(c.APELIDO), ''), TRIM(c.NOME)) cliente_nome, TRIM(c.NOME) cliente_razao,
+		(SELECT COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) FROM ${PUB()}.cad_vend v WHERE v.CODIGO = o.VENDEDOR) vendedor,
+		IF(o.DATA_PEDIDO > '1900-01-01', DATE_FORMAT(o.DATA_PEDIDO, '%Y-%m-%d'), IF(o.DATA_CADASTRO > '1900-01-01', DATE_FORMAT(o.DATA_CADASTRO, '%Y-%m-%d'), NULL)) data,
+		IF(o.PREVISAO_ENTREGA > '1900-01-01', DATE_FORMAT(o.PREVISAO_ENTREGA, '%Y-%m-%d'), NULL) previsao_entrega
+	FROM producoes pr
+	JOIN ${PRI()}.cad_orca o ON o.CODIGO = CAST(TRIM(pr.COD_PRODUCAO) AS UNSIGNED)
+	LEFT JOIN ${PUB()}.cad_clie c ON c.CODIGO = o.CLIENTE
+	WHERE pr.CODIGO = :id AND TRIM(pr.COD_PRODUCAO) REGEXP '^[0-9]+$' AND CAST(TRIM(pr.COD_PRODUCAO) AS UNSIGNED) > 0`;
+
 async function lerPedidos(id) {
-	const lista = await consultar(SQL_PEDIDOS(), { id });
+	let lista = await consultar(SQL_PEDIDOS(), { id });
+	if (!lista.length) lista = await consultar(SQL_PEDIDOS_POR_COD_PRODUCAO(), { id });
 	lista.forEach((p) => { p.quantidade = p.quantidade === null ? null : numero(p.quantidade); });
 	return lista;
 }
@@ -432,6 +445,24 @@ module.exports.apontamentos = async function (req, res) {
 	} catch (erro) {
 		console.error('Erro ao listar os apontamentos da ordem de produção:', erro);
 		res.status(500).json({ message: 'Erro ao carregar os apontamentos.' });
+	}
+};
+
+/**
+ * GET /ordens_producao/:id/albuns
+ * Álbuns da OP na pasta de produção do servidor (<PRODUCAO_DIR>/<cliente>/<OS>/<OP>/<álbum>): nome de cada álbum e dos
+ * arquivos JPG/JPEG/PNG dentro dele (a pasta PDF não é álbum). O caminho em disco não sai da API.
+ */
+module.exports.albuns = async function (req, res) {
+	try {
+		const id = await idVisivel(req, res);
+		if (id === null) return;
+		const listagem = await require('../../services/ppcp/albuns_producao').listar(id, await lerPedidos(id));
+		res.json({ success: true, ...listagem });
+	} catch (erro) {
+		if (erro && erro.status) return res.status(erro.status).json({ success: false, message: erro.message });
+		console.error('Erro ao listar os álbuns da ordem de produção:', erro);
+		res.status(500).json({ success: false, message: 'Não foi possível consultar os álbuns da ordem de produção.' });
 	}
 };
 

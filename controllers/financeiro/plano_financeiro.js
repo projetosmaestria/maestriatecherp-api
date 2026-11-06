@@ -135,7 +135,7 @@ const USOS = () => {
 		conta('integração(ões) (Correios)', `${P}.integracao_cliente_correio_api`, ['PLANO_FINANCEIRO_ID']),
 		conta('integração(ões) (Increazy)', `${P}.integracao_increazy`, ['PLANO_FINANCEIRO_CREDITO_ORCAMENTO_ID']),
 		conta('integração(ões) (AnyMarket)', `${P}.integracao_anymarket`, ['PLANO_MAGALU_FULFILLMENT_ID']),
-		{ nome: 'bloco(s) de modelo de DRE', sql: `SELECT COUNT(*) qtd FROM ${F}.dre_modelo_bloco_conta WHERE COD_CONTABIL = :cod` },
+		{ nome: 'bloco(s) de modelo de DRE', sql: `SELECT COUNT(*) qtd FROM ${F}.dre_modelo_bloco_conta WHERE PLANO_ID = :codigo` },
 	];
 };
 // Lançamentos (para o aviso ao trocar o superior ou o código)
@@ -281,27 +281,6 @@ async function acertarTitular(ids, transaction) {
 	}
 }
 
-/** Modelos de DRE guardam as contas pelo código: acompanham a troca (tabela normalizada e lista do bloco). */
-async function acompanharDre(trocas, transaction) {
-	if (!trocas.length) return;
-	const mapa = new Map(trocas.map(([de, para]) => [de, para]));
-	try {
-		for (const [de, para] of trocas) {
-			await principal.query(`UPDATE ${FIN()}.dre_modelo_bloco_conta SET COD_CONTABIL = :para WHERE COD_CONTABIL = :de`, { replacements: { de, para }, transaction });
-		}
-		const blocos = await consultar(`SELECT CODIGO codigo, CONTAS contas FROM ${FIN()}.dre_modelo_bloco WHERE CONTAS IS NOT NULL AND CONTAS <> ''`, {}, transaction);
-		for (const b of blocos) {
-			let contas;
-			try { contas = JSON.parse(b.contas); } catch (e) { continue; }
-			if (!Array.isArray(contas) || !contas.some((c) => mapa.has(String(c).trim()))) continue;
-			const novas = contas.map((c) => mapa.get(String(c).trim()) || c);
-			await principal.query(`UPDATE ${FIN()}.dre_modelo_bloco SET CONTAS = :contas WHERE CODIGO = :codigo`, { replacements: { contas: JSON.stringify(novas), codigo: b.codigo }, transaction });
-		}
-	} catch (erro) {
-		const codigo = erro && erro.original ? erro.original.code : '';
-		if (!['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(codigo)) throw erro;
-	}
-}
 
 module.exports.index = async function (req, res) {
 	try {
@@ -438,7 +417,7 @@ module.exports.update = async function (req, res) {
 						{ replacements: { novo: d.novo, nivel: nivelSuperior(d.novo), codigo: d.codigo }, transaction });
 				}
 				await acertarTitular([id, ...mudanca.descendentes.map((d) => Number(d.codigo))], transaction);
-				await acompanharDre([[mudanca.de, mudanca.para], ...mudanca.descendentes.map((d) => [String(d.cod_contabil).trim(), d.novo])], transaction);
+				// Modelos de DRE guardam o código interno do plano (PLANO_ID): a troca do código contábil não os afeta
 			}
 		});
 

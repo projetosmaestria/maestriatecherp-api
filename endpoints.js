@@ -97,6 +97,9 @@ module.exports = function (app) {
     app.use('/dre_modelo', require('./routes/financeiro/dre_modelo.js'));
     app.use('/caixa_balcao', require('./routes/financeiro/caixa_balcao.js'));
     app.use('/baixa_titulos', require('./routes/financeiro/baixa_titulos.js'));
+    app.use('/agrupamento_titulos', require('./routes/financeiro/agrupamento_titulos.js'));
+    app.use('/recalculo', require('./routes/financeiro/recalculos.js'));
+    app.use('/recibo_avulso', require('./routes/financeiro/recibo_avulso.js'));
 
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));
@@ -120,6 +123,7 @@ module.exports = function (app) {
     app.use('/fornecedor', require('./routes/compra/fornecedor'));
     app.use('/orcamentos_compra', require('./routes/compra/orcamentos_compra'));
     app.use('/cotacoes_compra', require('./routes/compra/cotacoes_compra'));
+    app.use('/solicitacoes_compra', require('./routes/compra/solicitacoes_compra'));
     // Página do fornecedor na cotação (sem login; só o front, com x-chave-front)
     app.use('/cotacao_publica', require('./routes/compra/cotacao_publica'));
     app.use('/produto', require('./routes/compra/produto'));
@@ -185,6 +189,8 @@ module.exports = function (app) {
     // PPCP > Cadastros auxiliares (controllers/ppcp/cadastros)
     // Impressora da célula do usuário (antes de /celula_trabalho/:id)
     app.use('/celula_trabalho/impressora', require('./routes/ppcp/celula_impressora.js'));
+    // Agente de impressão de etiquetas (fila da impressora tipo API): só token da aplicação, sem JWT
+    app.use('/impressao/etiquetas', require('./routes/ppcp/fila_etiquetas.js'));
     app.use('/celula_trabalho', require('./routes/ppcp/cadastro_auxiliar.js')('celulas'));
     app.use('/maquina', require('./routes/ppcp/cadastro_auxiliar.js')('maquinas'));
     app.use('/recurso', require('./routes/ppcp/cadastro_auxiliar.js')('recursos'));

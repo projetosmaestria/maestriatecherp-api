@@ -25,7 +25,7 @@ RE reprovado · CA cancelado.
 
 ## `GET /orcamentos_compra`
 
-Parâmetros: `situacao` (padrão `EA`; lista `EA,AI` ou `todas`), `filial`, `fornecedor`, `comprador`, `data_inicio`/`data_fim`
+Parâmetros: `situacao` (padrão `EA`; lista `EA,AI` ou `todas`), `aprovacao` (`pendente` = ainda sem aprovação, usado na lista de aprovação do aplicativo; `aprovado` = já aprovados), `filial`, `fornecedor`, `comprador`, `data_inicio`/`data_fim`
 (cadastro), `texto` (fornecedor, comprador, número ou pedido do fornecedor), `ordem` (JSON `[{campo, ordem}]`), `offset`,
 `limit` (até 100; `-1` = todos, para exportação). Sem `ordem`: mais antigos primeiro. Devolve também `valor_total`. Cada registro: `codigo`, `filial`, `empresa`, `data_cadastro`, `dias_em_aberto`,
 `fornecedor_*`, `comprador_*`, `itens`, `total_produtos`, `total_geral`.
@@ -62,16 +62,26 @@ pagamento; totais), `parcelas`, `observacoes` e `observacoes_adicionais`, e `ite
 
 ## `POST /orcamentos_compra/:id/aprovar` e `/reprovar`
 
-Só orçamento em aberto (EA); senão 409. Numa transação, grava o mesmo que o SAX desktop:
+Só orçamento em aberto (EA); senão 409. Numa transação, grava o mesmo que o SAX desktop (`uAprovarOrdemCompra.pas`):
 
-- aprovar: `SITUACAO = 'AI'`, `DATA_PEDIDO` = hoje, `DATA_APROVACAO` = agora, `USUARIO_APROVACAO_ID` = usuário;
-- reprovar (corpo `{ "motivo": "..." }`, obrigatório, até 500 caracteres): `SITUACAO = 'RE'`, `DATA_APROVACAO`,
-  `USUARIO_APROVACAO_ID`.
+- aprovar (027.10): o orçamento **continua em aberto** (`SITUACAO = 'EA'`) e ganha `DATA_APROVACAO` = agora e
+  `USUARIO_APROVACAO_ID` = usuário (não grava `DATA_PEDIDO` nem AI). Já aprovado (EA com `DATA_APROVACAO`) responde 409.
+  Para virar pedido, o comprador usa o **Finalizar** (`POST /:id/finalizar`, exige EA com `DATA_APROVACAO`), que grava AI/AP e a
+  data do pedido, como o desktop;
+- reprovar (027.07, corpo `{ "motivo": "..." }`, obrigatório, até 500 caracteres): `SITUACAO = 'RE'`, `DATA_APROVACAO`,
+  `USUARIO_APROVACAO_ID` (vale também para um EA já aprovado, como no desktop).
 
-Acrescenta uma observação em `observacao_compras` ("Aprovado pelo aplicativo." / "Reprovado pelo aplicativo:
-motivo") e grava a auditoria (`cad_comp`, visível em Parâmetros > Log de usuário).
+Corpo opcional `origem`: `'web'` (SAX Web) ou `'app'` (aplicativo, o padrão). Acrescenta ao histórico do orçamento
+(`observacao_compras`, que não sai impresso — diferente de `cad_comp.OBSERVACOES`) "Aprovado por <nome> pelo SAX Web|aplicativo
+em dd/mm/aaaa hh:mm." ou "Reprovado por <nome> pelo SAX Web|aplicativo em dd/mm/aaaa hh:mm. Motivo: <motivo>" (até 600
+caracteres) e grava a auditoria (`cad_comp`, visível em Parâmetros > Log de usuário).
 
-Corpo opcional `{ "origem": "web" }`: a observação gravada diz "pelo SAX Web" em vez de "pelo aplicativo".
+Depois de gravar, avisa o comprador do orçamento no sino (`notificacao.criar`, tipo `COMPRA`, link
+`purchase/purchase_quotes/view/N`, registro `cad_comp`/N); a falha do aviso não desfaz a decisão. Não avisa quando o comprador é
+quem decidiu, está zerado, não existe, está inativo ou bloqueado (só registra no log do servidor). O e-mail ao comprador
+(parâmetros da empresa `ENVIA_EMAIL_APROVA_PED_COMPRA`/`ENVIA_STATUS_ORDEM_COMPRA`) hoje só é enviado pelo desktop.
+
+Resposta: `{ message, codigo, situacao: 'EA' | 'RE', data_aprovacao }`.
 
 ## Cadastro pelo SAX Web (Compras > Orçamentos)
 

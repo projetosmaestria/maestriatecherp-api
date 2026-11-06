@@ -36,7 +36,7 @@ const MOV = {
 	subplanos: () => `(SELECT COUNT(*) FROM ${PRI()}.plano_financeiro s WHERE s.COD_CONTABIL LIKE CONCAT(plano_financeiro.COD_CONTABIL, '.%')
 		AND (LENGTH(s.COD_CONTABIL) - LENGTH(REPLACE(s.COD_CONTABIL, '.', ''))) = (LENGTH(plano_financeiro.COD_CONTABIL) - LENGTH(REPLACE(plano_financeiro.COD_CONTABIL, '.', ''))) + 1)`,
 	superior: () => `(SELECT CONCAT(s.COD_CONTABIL, ' - ', TRIM(s.NOME)) FROM ${PRI()}.plano_financeiro s WHERE s.COD_CONTABIL = ${COD_SUPERIOR} LIMIT 1)`,
-	dre: () => `(SELECT COUNT(DISTINCT b.DRE_MODELO_ID) FROM ${FIN()}.dre_modelo_bloco_conta d JOIN ${FIN()}.dre_modelo_bloco b ON b.CODIGO = d.BLOCO_ID WHERE d.COD_CONTABIL = plano_financeiro.COD_CONTABIL)`,
+	dre: () => `(SELECT COUNT(DISTINCT b.DRE_MODELO_ID) FROM ${FIN()}.dre_modelo_bloco_conta d JOIN ${FIN()}.dre_modelo_bloco b ON b.CODIGO = d.BLOCO_ID WHERE d.PLANO_ID = plano_financeiro.CODIGO)`,
 };
 const lancamentos = (f) => `(${MOV.pagar(f)} + ${MOV.receber(f)} + ${MOV.conta(f)})`;
 
