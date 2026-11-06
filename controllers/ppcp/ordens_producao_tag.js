@@ -25,6 +25,9 @@ function normalizar(valor) {
 }
 
 const temTag = () => roteiro.temColuna('producoes', 'TAG');
+module.exports.normalizar = normalizar;
+module.exports.temTag = temTag;
+module.exports.SEM_COLUNA_TAG = 'O banco desta empresa ainda não tem a coluna TAG na tabela de produções.';
 const SEM_COLUNA = 'O banco desta empresa ainda não tem a coluna TAG na tabela de produções.';
 
 const SELECT_OP = () => `
