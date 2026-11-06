@@ -828,7 +828,10 @@ module.exports.details = async function(params) {
 							prod.produto.marca_nome = marcaObj.descricao;
 						}
 					}
+					// ped_prod.ITEM = pro_orca.SEQUENCIA (desktop e serviço services/ppcp/ordem_producao.js); OPs antigas do
+					// Gerador de OPs gravaram o código do item (pro_orca.CODIGO), também aceito
 					const temOp = vinculos.some(v =>
+						(v.ITEM !== null && String(v.ITEM) === String(pedidoItens[i].sequencia)) ||
 						(v.ITEM !== null && String(v.ITEM) === String(pedidoItens[i].codigo)) ||
 						(v.ITEM === null && String(v.PRODUTO) === String(pedidoItens[i].produto))
 					);

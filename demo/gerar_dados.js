@@ -40,6 +40,7 @@ const ETAPAS = [
   ['Serviços: 14 meses de notas de serviço com contratos mensais (CRM e BI > Vendas > Serviços)', require('./dados/servicos_analise')],
   ['PPCP: produtos fabricados, cadastros da produção, roteiros e ordens de produção', require('./dados/ppcp')],
   ['PPCP: roteiro por grupo de produtos (Esquadrias metálicas: roteiros do grupo e do produto, produtos sem roteiro e OPs)', require('./dados/ppcp_roteiro_grupo')],
+  ['PPCP: ordens de produção pela tela nova (pedidos fictícios, OP sem pedido, com pedidos, do grupo, duplicada, do gerador, apontada e encerrada)', require('./dados/ppcp_ordem_producao')],
   ['Colaboradores: cadastro completo, RH, bloqueado, primeiro acesso, senha MD5 e liberação de filial', require('./dados/colaboradores_cadastro')],
   ['Empresas (filiais) para Parâmetros > Empresas: certificado vencendo, inativa e sem uso', require('./dados/empresas')],
   ['Imobiliária: tipos de administração (Própria e Administrada da empresa 1, Própria da empresa 2) e imóveis usando os tipos', require('./dados/imobiliaria')],

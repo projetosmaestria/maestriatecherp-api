@@ -400,25 +400,20 @@ module.exports.criarSaldo = async function (req, res) {
 		const [existe] = await consultar(dbProducao, 'SELECT CODIGO FROM producoes WHERE OBSERVACOES LIKE :marca LIMIT 1', { marca: `${marca}%` });
 		if (existe) return res.status(409).json({ message: `A ordem ${existe.CODIGO} já foi criada com o saldo desta ordem.` });
 
-		// Mesmo serviço do Gerador de OPs (controllers/auxiliares/ordem_producao.js), com a resposta capturada
-		const gerador = require('../auxiliares/ordem_producao');
-		const resposta = await new Promise((resolve) => {
-			const captura = { codigo: 200, status(c) { this.codigo = c; return this; }, json(d) { resolve({ status: this.codigo, dados: d }); return this; } };
-			gerador.gerarOrdemProducao({ ...req, body: { produtos: [{ produtoId: op.PRODUTO, quantidade: restante }] } }, captura).catch((e) => resolve({ status: 500, dados: { message: e.message } }));
-		});
-		const nova = resposta.status === 200 && resposta.dados && resposta.dados.data && resposta.dados.data[0];
-		if (!nova) return res.status(resposta.status === 200 ? 500 : resposta.status).json({ message: (resposta.dados && resposta.dados.message) || 'Não foi possível criar a ordem com o saldo.' });
-
-		const codigo = Number(nova.producaoId);
-		const filial = (await filiaisLiberada(req, op.FILIAL)) ? op.FILIAL : null;
-		await executar(dbProducao, `UPDATE producoes SET OBSERVACOES = :obs${filial ? ', FILIAL = :filial' : ''} WHERE CODIGO = :codigo`,
-			{ obs: `${marca} (${qtd(restante)} de ${qtd(op.QUANTIDADE)}).`, filial, codigo });
-		// O gerador já numera o empenho como o desktop (ITEM 1, 2, 3... na ordem da estrutura) e usa o setor do roteiro
-		const depois = await lerProducao(codigo);
-		await auditoria.registrar(req, {
-			...LOG, registroId: codigo, acao: 'I', depois: { ...registroLog(depois), produto: `${op.PRODUTO} - ${op.DESCRICAO || ''}`, quantidade: qtd(restante), origem: `OP ${id}` },
-			rotulos: { ...ROTULOS, produto: 'Produto', quantidade: 'Quantidade', origem: 'Saldo da ordem' }, descricao: `saldo da OP ${id}`,
-		});
+		// Mesmo serviço da tela e do Gerador de OPs (services/ppcp/ordem_producao.js): roteiro, componentes e operações do
+		// produto pela regra de sempre, na empresa da OP de origem (se liberada; senão, a do login), com a auditoria de inclusão
+		const servico = require('../../services/ppcp/ordem_producao');
+		let nova;
+		try {
+			nova = await servico.criarOrdem({
+				produto: op.PRODUTO, quantidade: restante, filial: (await filiaisLiberada(req, op.FILIAL)) ? op.FILIAL : undefined,
+				inicio: servico.formatarDataHora(new Date()), observacoes: `${marca} (${qtd(restante)} de ${qtd(op.QUANTIDADE)}).`,
+			}, { req, origem: 'saldo', descricao: `saldo da OP ${id}`, extra: { origem: `OP ${id}` } });
+		} catch (erroServico) {
+			if (erroServico instanceof servico.ErroOrdem) return res.status(erroServico.status).json({ message: `Não foi possível criar a ordem com o saldo. ${erroServico.message}`, erros: erroServico.problemas });
+			throw erroServico;
+		}
+		const codigo = Number(nova.codigo);
 		res.json({ success: true, codigo, quantidade: restante, message: `Ordem de produção ${codigo} criada com o saldo de ${qtd(restante)} da ordem ${id}.` });
 	} catch (erro) {
 		console.error('Erro ao criar a ordem com o saldo:', erro);

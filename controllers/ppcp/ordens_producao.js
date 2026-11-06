@@ -229,53 +229,8 @@ module.exports.read = async function (req, res) {
     }
 };
 
-// Cria uma nova ordem de produção
-module.exports.create = async function (req, res) {
-    try {
-        if (req.body.produto) {
-            req.body.produto = helper.verificarDecodificarPk(req.body.produto);
-        }
-        if (req.body.filial) {
-            req.body.filial = helper.verificarDecodificarPk(req.body.filial);
-        }
-        if (!(await filiais.liberada(req, req.body.filial))) {
-            return res.status(403).json({ success: false, message: 'Esta empresa não está liberada para você (Cadastros &gt; Colaboradores &gt; Liberação de filial).' });
-        }
-        req.body.producao_usuario_id = Number(req.userId) || 0;
-        const novaOrdem = await OrdensProducao.create(req.body);
-        res.json(novaOrdem);
-    } catch (err) {
-        res.status(500).json({ message: 'Erro ao criar ordem de produção.', error: err.message });
-    }
-};
-
-// Atualiza dados de uma ordem de produção existente
-module.exports.update = async function (req, res) {
-    try {
-        const idDecodificado = helper.verificarDecodificarPk(req.params.id);
-        if (!(await visibilidade.liberada(req, idDecodificado, { proprias: true }))) return naoEncontrada(res, req.params.id);
-        const ordem = await OrdensProducao.findOne({ where: { codigo: idDecodificado } });
-        if (!ordem) {
-            return res.status(404).json({ message: `Ordem de produção ${req.params.id} não encontrada.` });
-        }
-
-        if (req.body.produto) {
-            req.body.produto = helper.verificarDecodificarPk(req.body.produto);
-        }
-        if (req.body.filial) {
-            req.body.filial = helper.verificarDecodificarPk(req.body.filial);
-            if (!(await filiais.liberada(req, req.body.filial))) {
-                return res.status(403).json({ success: false, message: 'Esta empresa não está liberada para você (Cadastros &gt; Colaboradores &gt; Liberação de filial).' });
-            }
-        }
-        delete req.body.producao_usuario_id;
-
-        await ordem.update(req.body);
-        res.json({ message: `Ordem de produção ${req.params.id} atualizada com sucesso.` });
-    } catch (err) {
-        res.status(500).json({ message: 'Erro ao atualizar ordem de produção.', error: err.message });
-    }
-};
+// Criar e alterar (POST /ordens_producao e PUT /ordens_producao/:id) ficam em ordens_producao_cadastro.js, pelo serviço
+// único services/ppcp/ordem_producao.js (o mesmo do Gerador de OPs e da OP com o saldo): validação, filiais e auditoria.
 
 // A exclusão (DELETE /ordens_producao/:ids) fica em ordens_producao_acoes.js: confere o uso (apontamentos, movimento,
 // separação), exige o motivo e apaga a OP com os dependentes numa transação, como o desktop.
