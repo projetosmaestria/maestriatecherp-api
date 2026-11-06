@@ -135,6 +135,7 @@ module.exports = function (app) {
     app.use('/servico', require('./routes/compra/servico'));
     app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tipo_administracao', require('./routes/imobiliaria/tipo_administracao'));
+    app.use('/ramo', require('./routes/imobiliaria/ramo'));
     app.use('/tabela_irpf', require('./routes/imobiliaria/tabela_irpf'));
     app.use('/imovel', require('./routes/imobiliaria/imovel'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));

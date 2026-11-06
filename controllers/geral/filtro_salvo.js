@@ -125,6 +125,10 @@ const TELAS = {
 		const f = require('../imobiliaria/tipo_administracao_filtros');
 		return { nome: 'Tipos de administração', campos: f.campos(), permitido: f.permitido };
 	},
+	ramos_atividade: () => {
+		const f = require('../imobiliaria/ramo_filtros');
+		return { nome: 'Ramos de atividade', campos: f.campos(), permitido: f.permitido };
+	},
 	tabelas_irpf: () => {
 		const f = require('../imobiliaria/tabela_irpf_filtros');
 		return { nome: 'Tabela do imposto de renda', campos: f.campos(), permitido: f.permitido };
