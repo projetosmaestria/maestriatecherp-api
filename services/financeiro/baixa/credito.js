@@ -29,14 +29,20 @@ function disponivel(cliente, { bloqueado = false } = {}) {
 	return bloqueado ? Math.min(saldo, Math.max(b.r2(cliente.liberado), 0)) : saldo;
 }
 
-/** LancaCreditoCliente + SaldoCreditoCliente: grava o lançamento e acerta o saldo. Devolve o CODIGO do cred_clie. */
-async function lancar(t, { cliente, valor, data, historico, tipo }) {
+/**
+ * LancaCreditoCliente + SaldoCreditoCliente: grava o lançamento e acerta o saldo. Devolve o CODIGO do cred_clie.
+ * caracteristica: N = Normal, E = Especial (CARAC_CREDITO); notaId: nota que gerou o crédito (NOTA_ID).
+ */
+async function lancar(t, { cliente, valor, data, historico, tipo, caracteristica = 'N', notaId = 0 }) {
 	const v = b.r2(valor);
 	if (!(v > 0)) return 0;
 	if (!['C', 'D'].includes(tipo)) throw new b.ErroBaixa(422, 'Tipo do lançamento de crédito inválido.');
 	const id = await b.inserir(`INSERT INTO ${b.FIN()}.cred_clie (CLIENTE, VALOR, DATA, HISTORICO, CREDITO_DEBITO, CARAC_CREDITO, NOTA_ID)
-		VALUES (:cliente, :valor, :data, CONVERT(:historico USING latin1), :tipo, 'N', 0)`,
-	{ cliente: Number(cliente) || 0, valor: v, data: b.dataValida(data) || b.agora().data, historico: String(historico || '').slice(0, 1000), tipo }, t);
+		VALUES (:cliente, :valor, :data, CONVERT(:historico USING latin1), :tipo, :carac, :nota)`,
+	{
+		cliente: Number(cliente) || 0, valor: v, data: b.dataValida(data) || b.agora().data, historico: String(historico || '').slice(0, 1000), tipo,
+		carac: caracteristica === 'E' ? 'E' : 'N', nota: Number(notaId) || 0,
+	}, t);
 	if (tipo === 'C') {
 		await b.executar(`UPDATE ${b.PUB()}.cad_clie SET CREDITO = IFNULL(CREDITO, 0) + :valor WHERE CODIGO = :cliente`, { valor: v, cliente: Number(cliente) }, t);
 	} else {
@@ -96,4 +102,136 @@ async function reverter(t, { cliente, tipo, valor }) {
 	await b.executar(`UPDATE ${b.PUB()}.cad_clie SET CRED_LIBERADO = GREATEST(CREDITO, 0) WHERE CODIGO = :cliente AND IFNULL(CRED_LIBERADO, 0) > GREATEST(CREDITO, 0)`, { cliente: Number(cliente) }, t);
 }
 
-module.exports = { ler, disponivel, lancar, vincular, vinculos, excluir, reverter };
+/*
+ * Lançamentos manuais da tela Financeiro > Créditos de clientes (TForm_CreditoCliente / TCad_CreditoCliente do desktop).
+ * Novo: crédito ou débito com a data de hoje; Alterar: só histórico e característica (como o desktop); Excluir: só o
+ * lançamento que não veio de uma baixa nem de uma nota (o desktop excluía qualquer um e deixava o vínculo órfão).
+ */
+const HISTORICO_MAX = 255;
+const HISTORICO = 'CONVERT(CONVERT(cr.HISTORICO USING latin1) USING utf8)';
+
+/** Lançamentos (com `travar`, FOR UPDATE), histórico já como texto. */
+async function lancamentos(t, codigos, { travar = false } = {}) {
+	const ids = [...new Set((codigos || []).map(Number).filter((n) => n > 0))];
+	if (!ids.length) return [];
+	const linhas = await b.consultar(`SELECT cr.CODIGO AS codigo, cr.CLIENTE AS cliente, cr.VALOR AS valor, DATE_FORMAT(cr.DATA, '%Y-%m-%d') AS data,
+		${HISTORICO} AS historico, cr.CREDITO_DEBITO AS tipo, cr.CARAC_CREDITO AS caracteristica, cr.NOTA_ID AS nota_id
+		FROM ${b.FIN()}.cred_clie cr WHERE cr.CODIGO IN (:ids) ${travar ? 'FOR UPDATE' : ''}`, { ids }, t);
+	return linhas.map((l) => ({ ...l, valor: b.r2(l.valor), historico: l.historico || '' }));
+}
+
+/** Onde cada lançamento foi gerado ou usado: nota (NOTA_ID) e baixas de recebimento (contas_cred / caixas_cred). */
+async function usos(t, codigos) {
+	const ids = [...new Set((codigos || []).map(Number).filter((n) => n > 0))];
+	const mapa = new Map(ids.map((id) => [id, { nota: null, baixas: [] }]));
+	if (!ids.length) return mapa;
+	const notas = await b.consultar(`SELECT cr.CODIGO AS codigo, n.CODIGO AS nota, TRIM(n.NUMERO) AS numero, n.SERIE AS serie, n.FILIAL AS filial,
+		DATE_FORMAT(n.DATA_EMISSAO, '%Y-%m-%d') AS emissao, cr.NOTA_ID AS nota_id
+		FROM ${b.FIN()}.cred_clie cr LEFT JOIN ${b.PRI()}.cad_nf n ON n.CODIGO = cr.NOTA_ID
+		WHERE cr.CODIGO IN (:ids) AND cr.NOTA_ID > 0`, { ids }, t);
+	for (const n of notas) mapa.get(n.codigo).nota = { codigo: n.nota_id, numero: n.numero || '', serie: n.serie, filial: n.filial, emissao: n.emissao, existe: !!n.nota };
+	const baixas = await b.consultar(`
+		SELECT X.CREDITO AS credito, 'conta' AS origem, X.CT_PAGAR_RECEB AS titulo, X.COD_BAIXA AS cod_baixa, r.DOCUMENTO AS documento, r.FILIAL AS filial,
+		       DATE_FORMAT(r.DATA_PGTO, '%Y-%m-%d') AS data_pagamento
+		  FROM ${b.FIN()}.contas_cred X LEFT JOIN ${b.FIN()}.ct_receb r ON r.CODIGO = X.CT_PAGAR_RECEB
+		 WHERE X.PAGAR_RECEB = 'R' AND X.CREDITO IN (:ids)
+		UNION ALL
+		SELECT X.CREDITO, 'caixa', X.CT_PAGAR_RECEB, X.COD_BAIXA, r.DOCUMENTO, r.FILIAL, DATE_FORMAT(r.DATA_PGTO, '%Y-%m-%d')
+		  FROM ${b.FIN()}.caixas_cred X LEFT JOIN ${b.FIN()}.ct_receb r ON r.CODIGO = X.CT_PAGAR_RECEB
+		 WHERE X.PAGAR_RECEB = 'R' AND X.CREDITO IN (:ids)`, { ids }, t);
+	for (const x of baixas) mapa.get(Number(x.credito)).baixas.push({ ...x, credito: undefined, documento: (x.documento || '').trim() });
+	return mapa;
+}
+
+/** Texto do bloqueio de um lançamento vinculado, ou '' quando ele é manual. */
+function motivoVinculo(uso) {
+	if (!uso) return '';
+	if (uso.nota) return `gerado pela nota ${uso.nota.numero || uso.nota.codigo} (exclua ou estorne a nota)`;
+	if (uso.baixas.length) {
+		const docs = [...new Set(uso.baixas.map((x) => x.documento || `título ${x.titulo}`))].slice(0, 3).join(', ');
+		return `vinculado à baixa de ${docs} (estorne a baixa em Contas a receber)`;
+	}
+	return '';
+}
+
+function validarManual({ historico, caracteristica }) {
+	const problemas = [];
+	const texto = String(historico ?? '').trim();
+	if (texto.length > HISTORICO_MAX) problemas.push(`O histórico deve ter até ${HISTORICO_MAX} caracteres`);
+	if (caracteristica !== undefined && !['N', 'E'].includes(caracteristica)) problemas.push('Característica inválida (use Normal ou Especial)');
+	return { texto, problemas };
+}
+
+/** Novo lançamento manual (crédito ou débito) com a data de hoje. Devolve o lançamento gravado. */
+async function lancarManual({ cliente, tipo, valor, historico, caracteristica = 'N' }, transaction = null) {
+	const { texto, problemas } = validarManual({ historico, caracteristica });
+	const v = b.r2(valor);
+	if (!['C', 'D'].includes(tipo)) problemas.push('Informe se é crédito ou débito');
+	if (!(Number(cliente) > 0)) problemas.push('Informe o cliente');
+	if (!(v > 0)) problemas.push('Informe um valor maior que zero');
+	else if (v > 99999999.99) problemas.push('O valor deve ser de até 99.999.999,99');
+	if (problemas.length) throw new b.ErroBaixa(422, problemas.join('; '), problemas);
+	return b.emTransacao(transaction, async (t) => {
+		const dono = await ler(t, cliente, { travar: true });
+		if (!dono) throw new b.ErroBaixa(422, 'Cliente não encontrado', ['Cliente não encontrado']);
+		const id = await lancar(t, { cliente: dono.codigo, tipo, valor: v, data: b.agora().data, historico: texto, caracteristica });
+		const [gravado] = await lancamentos(t, [id]);
+		return { lancamento: gravado, antes: dono, depois: await ler(t, dono.codigo) };
+	});
+}
+
+/** Alterar: só histórico e característica (valor, tipo, cliente e data não mudam, como no desktop). */
+async function alterarManual(codigo, { historico, caracteristica }, transaction = null) {
+	const { texto, problemas } = validarManual({ historico, caracteristica });
+	if (problemas.length) throw new b.ErroBaixa(422, problemas.join('; '), problemas);
+	return b.emTransacao(transaction, async (t) => {
+		const [antes] = await lancamentos(t, [codigo], { travar: true });
+		if (!antes) throw new b.ErroBaixa(404, 'Lançamento de crédito não encontrado.');
+		await b.executar(`UPDATE ${b.FIN()}.cred_clie SET HISTORICO = CONVERT(:historico USING latin1), CARAC_CREDITO = :carac WHERE CODIGO = :codigo`,
+			{ historico: historico === undefined ? antes.historico : texto, carac: caracteristica === undefined ? antes.caracteristica : caracteristica, codigo: antes.codigo }, t);
+		const [depois] = await lancamentos(t, [codigo]);
+		return { antes, depois };
+	});
+}
+
+/**
+ * Exclui lançamentos manuais, tudo ou nada: se algum veio de uma baixa ou de uma nota, nenhum é excluído (409 com a
+ * lista). O saldo do cliente volta pelo valor de cada lançamento (crédito tirado diminui, débito tirado devolve).
+ */
+async function excluirManual(codigos, transaction = null) {
+	return b.emTransacao(transaction, async (t) => {
+		const lista = await lancamentos(t, codigos, { travar: true });
+		if (!lista.length) throw new b.ErroBaixa(404, 'Lançamento(s) de crédito não encontrado(s).');
+		const mapa = await usos(t, lista.map((l) => l.codigo));
+		const bloqueados = lista.map((l) => ({ l, motivo: motivoVinculo(mapa.get(l.codigo)) })).filter((x) => x.motivo);
+		if (bloqueados.length) {
+			const detalhes = bloqueados.map((x) => `Lançamento ${x.l.codigo}: ${x.motivo}`);
+			throw new b.ErroBaixa(409, `Nenhum lançamento foi excluído: lançamento gerado ou usado por uma baixa ou nota não pode ser excluído aqui; desmarque-o. ${detalhes.join('; ')}`, detalhes);
+		}
+		for (const cliente of [...new Set(lista.map((l) => l.cliente))].sort((x, y) => x - y)) await ler(t, cliente, { travar: true });
+		for (const l of lista) await reverter(t, { cliente: l.cliente, tipo: l.tipo, valor: l.valor });
+		await b.executar(`DELETE FROM ${b.FIN()}.cred_clie WHERE CODIGO IN (:ids)`, { ids: lista.map((l) => l.codigo) }, t);
+		return lista;
+	});
+}
+
+/**
+ * Recalcular_Creditos do desktop para um cliente: saldo = soma dos créditos − soma dos débitos; o liberado não passa
+ * do saldo. Devolve o saldo antes e depois.
+ */
+async function recalcular(cliente, transaction = null) {
+	return b.emTransacao(transaction, async (t) => {
+		const antes = await ler(t, cliente, { travar: true });
+		if (!antes) throw new b.ErroBaixa(404, 'Cliente não encontrado.');
+		const [s] = await b.consultar(`SELECT IFNULL(SUM(IF(CREDITO_DEBITO = 'C', VALOR, -VALOR)), 0) AS total FROM ${b.FIN()}.cred_clie WHERE CLIENTE = :cliente`, { cliente: antes.codigo }, t);
+		const total = b.r2(s.total);
+		await b.executar(`UPDATE ${b.PUB()}.cad_clie SET CREDITO = :total, CRED_LIBERADO = LEAST(IFNULL(CRED_LIBERADO, 0), GREATEST(:total, 0)) WHERE CODIGO = :cliente`,
+			{ total, cliente: antes.codigo }, t);
+		return { antes, depois: await ler(t, antes.codigo) };
+	});
+}
+
+module.exports = {
+	ler, disponivel, lancar, vincular, vinculos, excluir, reverter,
+	HISTORICO_MAX, lancamentos, usos, motivoVinculo, lancarManual, alterarManual, excluirManual, recalcular,
+};
