@@ -42,20 +42,16 @@ const DreModeloBloco = database.define('dre_modelo_bloco', {
         defaultValue: 'N',
         field: 'DESTAQUE'
     },
+    base_percentual: {
+        type: Sequelize.CHAR(1),
+        allowNull: false,
+        defaultValue: 'N',
+        field: 'BASE_PERCENTUAL'
+    },
     variavel_id: {
         type: Sequelize.INTEGER,
         allowNull: true,
         field: 'VARIAVEL_ID'
-    },
-    contas: {
-        type: Sequelize.TEXT,
-        allowNull: true,
-        field: 'CONTAS'
-    },
-    formula: {
-        type: Sequelize.TEXT,
-        allowNull: true,
-        field: 'FORMULA'
     }
 }, {
     tableName: 'dre_modelo_bloco',

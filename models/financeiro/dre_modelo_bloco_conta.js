@@ -14,10 +14,11 @@ const DreModeloBlocoConta = database.define('dre_modelo_bloco_conta', {
         allowNull: false,
         field: 'BLOCO_ID'
     },
-    cod_contabil: {
-        type: Sequelize.STRING(50),
+    // Código interno do plano financeiro (principal.plano_financeiro.CODIGO; outro banco, sem chave estrangeira)
+    plano_id: {
+        type: Sequelize.INTEGER,
         allowNull: false,
-        field: 'COD_CONTABIL'
+        field: 'PLANO_ID'
     }
 }, {
     tableName: 'dre_modelo_bloco_conta',

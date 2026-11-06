@@ -77,6 +77,14 @@ const TELAS = {
 		const f = require('../vendas/mdfe_filtros');
 		return { nome: 'Consulta de MDF-e', campos: f.campos(), permitido: f.permitido };
 	},
+	dre_modelos: () => {
+		const f = require('../financeiro/dre_modelo_filtros');
+		return { nome: 'Modelos de DRE', campos: f.campos(), permitido: f.permitido };
+	},
+	dre_variaveis: () => {
+		const f = require('../financeiro/dre_variavel_filtros');
+		return { nome: 'Variáveis de DRE', campos: f.campos(), permitido: f.permitido };
+	},
 	seguradoras: () => {
 		const f = require('../vendas/seguradora_filtros');
 		return { nome: 'Seguradoras', campos: f.campos(), permitido: f.permitido };

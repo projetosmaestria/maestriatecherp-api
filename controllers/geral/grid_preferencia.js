@@ -87,6 +87,16 @@ const TELAS = {
 		const f = require('../vendas/mdfe_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Financeiro > Modelos de DRE
+	dre_modelos: () => {
+		const f = require('../financeiro/dre_modelo_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Variáveis de DRE
+	dre_variaveis: () => {
+		const f = require('../financeiro/dre_variavel_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Cadastros > Seguradoras
 	seguradoras: () => {
 		const f = require('../vendas/seguradora_filtros');
