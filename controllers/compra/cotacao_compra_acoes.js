@@ -7,6 +7,7 @@ const calculo = require('../../services/compras/cotacao_compra');
 const linkCalc = require('../../services/compras/cotacao_link');
 const orcamentoCompra = require('./orcamento_compra');
 const { interno: c } = require('./cotacao_compra');
+const solicitacoesAcoes = require('./solicitacao_compra_acoes');
 
 /*
  * Compras > Cotações: prévia, respostas digitadas pelo comprador, escolha dos vencedores (mapa comparativo),
@@ -399,6 +400,7 @@ async function gerarOrcamentos(req, res) {
 		const usuario = Number(req.userId) || 0;
 		const p = `${P()}_principal`;
 		const gerados = [];
+		const atendidas = [];
 		let situacaoNova = 'EA';
 		await db_principal.transaction(async (transaction) => {
 			const [trava] = await consultar(`SELECT SITUACAO s FROM ${p}.cad_cota WHERE CODIGO = :codigo FOR UPDATE`, { codigo }, transaction);
@@ -411,7 +413,8 @@ async function gerarOrcamentos(req, res) {
 				await executar(`UPDATE ${p}.for_cota SET ORCAMENTO = :id, TOTAL = :total WHERE COTACAO = :codigo AND FORNECEDOR = :fornecedor`,
 					{ id, total: preparado.dados.totalGeral, codigo, fornecedor: grupo.fornecedor }, transaction);
 				const itensGrupo = grupo.itens.map((i) => i.item.produto);
-				// Solicitações dos itens gerados ficam atendidas (como o desktop)
+				// Solicitações dos itens gerados ficam atendidas (como o desktop); o solicitante é avisado depois
+				atendidas.push(...(await solicitacoesAcoes.aguardandoDaCotacao(codigo, itensGrupo, transaction)).map((s) => ({ ...s, orcamento: id })));
 				await executar(`UPDATE ${p}.solic_compra SET SITUACAO = 'A' WHERE LIG_ID_COTACAO = :codigo AND PRODUTO IN (:itens) AND SITUACAO = 'W'`,
 					{ codigo, itens: itensGrupo }, transaction);
 				gerados.push({ codigo: id, fornecedor: grupo.fornecedor, nome: grupo.nome, total: preparado.dados.totalGeral, itens: itensGrupo.length, preparado });
@@ -431,6 +434,8 @@ async function gerarOrcamentos(req, res) {
 			}
 		});
 
+		await solicitacoesAcoes.atendidasPelaCotacao(req, atendidas, { cotacao: codigo, orcamentos: [...new Set(atendidas.map((s) => s.orcamento))] })
+			.catch((e) => console.error('Solicitações atendidas pela cotação:', e.message));
 		for (const g of gerados) {
 			await auditoria.registrar(req, { ...orcamentoCompra.inclusao.LOG, registroId: g.codigo, acao: 'I', depois: g.preparado.log, descricao: `gerado pela cotação de compra ${codigo}` });
 		}

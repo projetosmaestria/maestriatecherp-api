@@ -17,7 +17,8 @@ const db_financeiro = require('../../databases/sq_financeiro');
  *   (126 s para um mês de ct_receb na eletran2015, contra ~1,5 s lendo a tabela direto);
  * - `FILIAL + 0` pelo mesmo motivo (o índice FILIAL tem 4 ou 5 valores distintos);
  * - o valor pago do rateio (mv_conta_rateio) não entra no cálculo e não é mais lido: a junção duplicava
- *   o rateio a receber quando ele tinha mais de uma baixa.
+ *   o rateio a receber quando ele tinha mais de uma baixa; no regime de caixa o rateio leva a parte proporcional
+ *   do valor pago do título.
  */
 
 const MESES = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
@@ -72,13 +73,21 @@ function lerFiltros(query, { anual = false } = {}) {
     };
 }
 
-/** Filiais que o usuário pode ver quando não escolheu uma filial (null = todas, supervisor). */
-async function filiaisPermitidas({ filial, supervisor, userId }) {
-    if (filial || supervisor !== 'N') return null;
-    const UsuarioFilial = require('../../models/vendas/usuario_filial');
-    const filiais = await UsuarioFilial.findAll({ where: { id_usuario: userId }, attributes: ['id_filial'] });
-    const ids = filiais.map((f) => f.id_filial);
-    return ids.length > 0 ? ids : [-1]; // sem nenhuma filial liberada não vê nada
+class ErroAcesso extends Error {}
+
+/**
+ * Filiais consideradas (null = todas): as liberadas para o usuário em Colaboradores > Liberação de filial
+ * (supervisor e acesso restrito: todas). Filial escolhida que não está liberada é recusada (403).
+ */
+async function filiaisPermitidas(req, filial) {
+    const filiais = require('../../utils/filiais_usuario');
+    if (filial) {
+        if (!await filiais.liberada(req, filial)) throw new ErroAcesso(`A empresa ${filial} não está liberada para você. Peça a liberação em Colaboradores &gt; Liberação de filial.`);
+        return null; // o filtro da própria filial já restringe
+    }
+    const lista = await filiais.permitidas(req);
+    if (lista === null) return null;
+    return lista.length > 0 ? lista : [-1]; // sem nenhuma filial liberada não vê nada
 }
 
 function ultimoDiaDoMes(ano, mes) {
@@ -114,16 +123,21 @@ function sqlTitulos(tabela, colunaRateio, filtros, filiais) {
         ...(filtros.centrosCusto.length > 0 ? [`${centro} IN (:centrosCusto)`] : []),
     ];
     const onde = (lista) => lista.join('\n           AND ');
+    // Regime de caixa (data de pagamento): o valor pago (com juros e descontos), como o SAX desktop; o rateio
+    // leva a parte proporcional do valor pago
+    const doRateio = 'IF(ra.VALOR > 0, ra.VALOR, P.VALOR)';
+    const valorTitulo = filtros.porPagamento ? 'P.VALOR_PAGO' : 'P.VALOR';
+    const valorRateio = filtros.porPagamento ? `IF(P.VALOR > 0, ${doRateio} * P.VALOR_PAGO / P.VALOR, 0)` : doRateio;
 
     return `
-        SELECT ${mes} AS MES, P.CENTRO_CUSTO AS PLANO, SUM(P.VALOR) AS VALOR
+        SELECT ${mes} AS MES, P.CENTRO_CUSTO AS PLANO, SUM(${valorTitulo}) AS VALOR
           FROM ${tabela} P
           LEFT JOIN (SELECT DISTINCT ${colunaRateio} AS ID FROM ct_rateio WHERE ${colunaRateio} > 0) com_rateio ON com_rateio.ID = P.CODIGO
          WHERE com_rateio.ID IS NULL
            AND ${onde([...doTitulo, ...vinculos('P.CENTRO_CUSTO', 'P.ID_PROJETO', 'P.DEPART')])}
          GROUP BY MES, PLANO
         UNION ALL
-        SELECT ${mes} AS MES, ra.PLANO_ID AS PLANO, SUM(IF(ra.VALOR > 0, ra.VALOR, P.VALOR)) AS VALOR
+        SELECT ${mes} AS MES, ra.PLANO_ID AS PLANO, SUM(${valorRateio}) AS VALOR
           FROM ct_rateio ra
           STRAIGHT_JOIN ${tabela} P ON P.CODIGO = ra.${colunaRateio}
          WHERE ra.${colunaRateio} > 0
@@ -291,8 +305,8 @@ function montarMes(estrutura, despesasPorPlano, receitasPorPlano, competencia) {
 /**
  * Calcula o dashboard de cada mês dos filtros. Devolve [{ mes, competencia, planos, totalReceitas, totalDespesas }].
  */
-async function calcular(filtros, { supervisor, userId }) {
-    const filiais = await filiaisPermitidas({ filial: filtros.filial, supervisor, userId });
+async function calcular(filtros, req) {
+    const filiais = await filiaisPermitidas(req, filtros.filial);
     const planos = await buscarPlanos(filtros.todosPlanos);
 
     if (planos.length === 0) {
@@ -314,4 +328,4 @@ async function calcular(filtros, { supervisor, userId }) {
     }));
 }
 
-module.exports = { MESES, ErroParametro, lerFiltros, calcular, sqlTitulos, porMesEPlano, prepararPlanos, montarMes, ultimoDiaDoMes };
+module.exports = { MESES, ErroParametro, ErroAcesso, filiaisPermitidas, lerFiltros, calcular, sqlTitulos, porMesEPlano, prepararPlanos, montarMes, ultimoDiaDoMes };

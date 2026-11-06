@@ -97,6 +97,16 @@ const TELAS = {
 		const f = require('../vendas/mdfe_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Financeiro > Modelos de DRE
+	dre_modelos: () => {
+		const f = require('../financeiro/dre_modelo_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Variáveis de DRE
+	dre_variaveis: () => {
+		const f = require('../financeiro/dre_variavel_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Cadastros > Seguradoras
 	seguradoras: () => {
 		const f = require('../vendas/seguradora_filtros');
@@ -159,8 +169,17 @@ const TELAS = {
 		const f = require('../compra/orcamento_compra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Compras > Pedidos de compra: mesmo catálogo dos orçamentos (o "Nº / data" mostra a data do pedido)
+	pedidos_compra: () => {
+		const f = require('../compra/orcamento_compra_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	cotacoes_compra: () => {
 		const f = require('../compra/cotacao_compra_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	solicitacoes_compra: () => {
+		const f = require('../compra/solicitacao_compra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	contas_receber: () => {

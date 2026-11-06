@@ -7,6 +7,7 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosOrcamento = require('./orcamento_compra_filtros');
 const regras = require('./orcamento_compra_regras');
+const notificacao = require('../../utils/notificacao');
 
 /*
  * Aprovação de orçamentos de compra (aplicativo). Tabelas do SAX desktop: cad_comp (cabeçalho), pro_comp
@@ -80,7 +81,7 @@ const dataValida = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && String
 // Ordenação da listagem do SAX Web: campo -> expressão (desempate pelo número)
 const ORDENACOES = {
 	codigo: 'c.CODIGO', data_cadastro: 'c.DATA_CADASTRO', data_recebimento: 'c.DATA_RECEB', fornecedor: 'fornecedor_nome',
-	comprador: 'comprador_nome', total_geral: 'c.TOTAL_GERAL', situacao: 'c.SITUACAO', empresa: 'c.FILIAL',
+	comprador: 'comprador_nome', total_geral: 'c.TOTAL_GERAL', situacao: 'c.SITUACAO', empresa: 'c.FILIAL', data_pedido: 'c.DATA_PEDIDO',
 };
 
 /** ORDER BY pelo campo pedido: os fixos ou uma das colunas escolhidas na grid (catálogo da tela). */
@@ -103,13 +104,19 @@ module.exports.filtros = (req, res) => filtrosOrcamento.catalogo(req, res);
 
 module.exports.index = async function (req, res) {
 	try {
-		if (!(await helper.verificarPermissao(PERMISSAO.consultar.codigo, req.userId))) return semPermissao(res, 'consultar orçamentos de compra', PERMISSAO.consultar);
+		// tipo=orcamento|pedido: telas separadas do SAX Web (027.01 / 028.01); sem tipo, todos (aplicativo, 027.01)
+		const tipo = regras.tipoPedido(req.query.tipo);
+		const permissaoTipo = tipo ? regras.TIPOS[tipo].consultar : null;
+		if (permissaoTipo) {
+			if (!(await helper.verificarPermissao(permissaoTipo.codigo, req.userId))) return res.status(403).json({ message: regras.avisoPermissao(permissaoTipo) });
+		} else if (!(await helper.verificarPermissao(PERMISSAO.consultar.codigo, req.userId))) return semPermissao(res, 'consultar orçamentos de compra', PERMISSAO.consultar);
 
 		// Só as empresas liberadas ao usuário e os fornecedores da lista do colaborador (como o desktop)
 		const filtros = [`(1 = 1${await regras.visibilidade(req, 'c')})`];
 		const valores = {};
-		const pedidas = String(req.query.situacao ?? 'EA').toUpperCase().split(',').map((s) => s.trim()).filter((s) => SITUACOES[s]);
-		if (String(req.query.situacao || '').toLowerCase() !== 'todas') {
+		if (tipo) filtros.push(regras.TIPOS[tipo].condicao('c'));
+		const pedidas = String(req.query.situacao ?? (tipo ? 'todas' : 'EA')).toUpperCase().split(',').map((s) => s.trim()).filter((s) => SITUACOES[s]);
+		if (String(req.query.situacao ?? (tipo ? 'todas' : '')).toLowerCase() !== 'todas') {
 			filtros.push('c.SITUACAO IN (:situacoes)');
 			valores.situacoes = pedidas.length ? pedidas : ['EA'];
 		}
@@ -119,8 +126,14 @@ module.exports.index = async function (req, res) {
 		if (fornecedor > 0) { filtros.push('c.FORNECEDOR = :fornecedor'); valores.fornecedor = fornecedor; }
 		const comprador = parseInt(req.query.comprador, 10);
 		if (comprador > 0) { filtros.push('c.COMPRADOR = :comprador'); valores.comprador = comprador; }
-		if (dataValida(req.query.data_inicio)) { filtros.push('c.DATA_CADASTRO >= :dataInicio'); valores.dataInicio = dataValida(req.query.data_inicio); }
-		if (dataValida(req.query.data_fim)) { filtros.push('c.DATA_CADASTRO <= :dataFim'); valores.dataFim = dataValida(req.query.data_fim); }
+		// aprovacao=pendente|aprovado: em aberto ainda sem aprovação (lista de aprovação do aplicativo) ou já aprovados
+		const aprovacao = String(req.query.aprovacao || '').toLowerCase();
+		if (aprovacao === 'pendente') filtros.push("(c.DATA_APROVACAO IS NULL OR c.DATA_APROVACAO < '1900-01-02')");
+		else if (aprovacao === 'aprovado') filtros.push("c.DATA_APROVACAO >= '1900-01-02'");
+		// Período: data de cadastro (orçamentos) ou data do pedido (pedidos), como no desktop
+		const campoData = tipo === 'pedido' ? 'c.DATA_PEDIDO' : 'c.DATA_CADASTRO';
+		if (dataValida(req.query.data_inicio)) { filtros.push(`${campoData} >= :dataInicio`); valores.dataInicio = dataValida(req.query.data_inicio); }
+		if (dataValida(req.query.data_fim)) { filtros.push(`${campoData} <= :dataFim`); valores.dataFim = dataValida(req.query.data_fim); }
 		const texto = String(req.query.texto || '').trim();
 		if (texto) {
 			valores.texto = `%${texto}%`;
@@ -277,7 +290,10 @@ function giroDoProduto(compras, quantidadePedido, hoje, desde, saidas, estoque) 
 /** GET /orcamentos_compra/:id — cabeçalho, fornecedor, parcelas e itens com a comparação e o giro. */
 module.exports.read = async function (req, res) {
 	try {
-		if (!(await helper.verificarPermissao(PERMISSAO.consultar.codigo, req.userId))) return semPermissao(res, 'consultar orçamentos de compra', PERMISSAO.consultar);
+		// Orçamento exige 027.01 e pedido 028.01 (conferido depois de saber o que o registro é)
+		const podeOrcamento = await helper.verificarPermissao(PERMISSAO.consultar.codigo, req.userId);
+		const podePedido = await helper.verificarPermissao(regras.TIPOS.pedido.consultar.codigo, req.userId);
+		if (!podeOrcamento && !podePedido) return semPermissao(res, 'consultar orçamentos de compra', PERMISSAO.consultar);
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 		const [orc] = codigo ? await consultar(`
 			SELECT c.CODIGO AS codigo, c.FILIAL AS filial, COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.NOME_REDUZ) AS empresa, c.SITUACAO AS situacao,
@@ -298,7 +314,7 @@ module.exports.read = async function (req, res) {
 			       c.FORMA_PAGAMENTO AS forma_pagamento_codigo, c.QTDE_PGTO AS qtde_parcelas, c.PRIMEIRO_PGTO AS primeiro_pgto,
 			       c.INTERVALO_PGTO AS intervalo_pgto, c.DEPART AS centro_custo_codigo, cc.NOME AS centro_custo_nome,
 			       c.SETOR AS setor_codigo, se.NOME AS setor_nome, NULLIF(TRIM(c.NUMERO_PEDIDO_FORNECEDOR), '') AS numero_pedido_fornecedor,
-			       c.status AS status_codigo, st.DESCRICAO AS status_nome, st.COR AS status_cor
+			       c.status AS status_codigo, st.DESCRICAO AS status_nome, st.COR AS status_cor, c.DESTACAR AS destacar
 			  FROM ${P()}_principal.cad_comp c
 			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = c.FILIAL
 			  LEFT JOIN ${P()}_publico.cad_forn f ON f.CODIGO = c.FORNECEDOR
@@ -311,6 +327,9 @@ module.exports.read = async function (req, res) {
 			  LEFT JOIN ${P()}_publico.cad_status st ON st.CODIGO = c.status
 			 WHERE c.CODIGO = :codigo${await regras.visibilidade(req, 'c')}`, { codigo }) : [];
 		if (!orc) return res.status(404).json({ message: 'Orçamento de compra não encontrado.' });
+		const pedido = regras.ehPedido(orc.situacao, orc.data_pedido);
+		if (pedido && !podePedido) return res.status(403).json({ message: regras.avisoPermissao(regras.TIPOS.pedido.consultar) });
+		if (!pedido && !podeOrcamento) return semPermissao(res, 'consultar orçamentos de compra', PERMISSAO.consultar);
 
 		const itensBrutos = await consultar(`
 			SELECT p.SEQUENCIA AS sequencia, p.PRODUTO AS produto_codigo, TRIM(d.DESCRICAO) AS descricao, TRIM(p.UNIDADE) AS unidade,
@@ -366,6 +385,7 @@ module.exports.read = async function (req, res) {
 
 		res.json({
 			...orc,
+			tipo: pedido ? 'pedido' : 'orcamento',
 			situacao_nome: SITUACOES[orc.situacao] || orc.situacao,
 			observacoes: String(orc.observacoes || '').replace(/\0/g, '').trim(),
 			total_produtos: numero(orc.total_produtos), total_servicos: numero(orc.total_servicos), desconto_produtos: numero(orc.desconto_produtos),
@@ -478,6 +498,63 @@ async function nomeUsuario(codigo) {
 	return (u && u.nome) || `usuário ${codigo}`;
 }
 
+/** Data e hora "dd/mm/aaaa hh:mm" a partir de 'AAAA-MM-DD HH:MM:SS'. */
+const dataHoraTexto = (d) => `${String(d).slice(0, 10).split('-').reverse().join('/')} ${String(d).slice(11, 16)}`;
+
+/** Texto gravado em observacao_compras (histórico do orçamento, que não sai impresso), até 600 caracteres. */
+function textoDecisao({ aprovar, quem, onde, dataHora, motivo }) {
+	const base = `${aprovar ? 'Aprovado' : 'Reprovado'} por ${quem} ${onde} em ${dataHoraTexto(dataHora)}.`;
+	return paraLatin1(aprovar || !motivo ? base : `${base} Motivo: ${motivo}`).slice(0, 600);
+}
+
+/**
+ * Aviso no sino do comprador do orçamento (cad_comp.COMPRADOR = cad_vend.CODIGO), depois de gravar: falha não desfaz a
+ * decisão. Não avisa quando o comprador é quem decidiu, está zerado, não existe, está inativo ou bloqueado (só log).
+ */
+async function avisarComprador(codigo, { aprovar, usuario, quem, onde, motivo }) {
+	try {
+		const [o] = await consultar(`
+			SELECT c.COMPRADOR AS comprador, c.TOTAL_GERAL AS total_geral, ${SQL_NOME_FORNECEDOR('f')} AS fornecedor,
+			       v.CODIGO AS comprador_existe, v.ATIVO AS ativo, v.BLOQUEADO AS bloqueado
+			  FROM ${P()}_principal.cad_comp c
+			  LEFT JOIN ${P()}_publico.cad_forn f ON f.CODIGO = c.FORNECEDOR
+			  LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = c.COMPRADOR
+			 WHERE c.CODIGO = :codigo`, { codigo });
+		const comprador = Number(o && o.comprador) || 0;
+		let motivoSemAviso = '';
+		if (!comprador) motivoSemAviso = 'sem comprador';
+		else if (comprador === Number(usuario)) motivoSemAviso = 'o comprador é quem decidiu';
+		else if (!o.comprador_existe) motivoSemAviso = `comprador ${comprador} não cadastrado`;
+		else if (String(o.ativo || 'S').toUpperCase() === 'N') motivoSemAviso = `comprador ${comprador} inativo`;
+		else if (String(o.bloqueado || 'N').toUpperCase() === 'S') motivoSemAviso = `comprador ${comprador} bloqueado`;
+		if (motivoSemAviso) {
+			console.log(`[Orçamento de compra ${codigo}] aviso ao comprador não enviado: ${motivoSemAviso}.`);
+			return null;
+		}
+		const decisao = aprovar ? 'aprovado' : 'reprovado';
+		const mensagem = [
+			`O orçamento de compra ${codigo}${o.fornecedor ? ` do fornecedor ${String(o.fornecedor).trim()}` : ''}, no valor de ${moedaBr(o.total_geral)}, foi ${decisao} por ${quem} ${onde}.`,
+			!aprovar && motivo ? `Motivo: ${motivo}` : '',
+			aprovar ? 'Agora ele pode ser finalizado para virar pedido.' : '',
+		].filter(Boolean).join(' ');
+		return await notificacao.criar(comprador, {
+			tipo: 'COMPRA', titulo: `Orçamento de compra ${codigo} ${decisao}`, mensagem,
+			link: `purchase/purchase_quotes/view/${codigo}`, registroTabela: 'cad_comp', registroId: codigo,
+		});
+	} catch (erro) {
+		console.error(`[Orçamento de compra ${codigo}] aviso ao comprador:`, erro.message);
+		return null;
+	}
+}
+
+/**
+ * Aprovar/reprovar (aplicativo e SAX Web: { motivo, origem: 'web' | 'app' }), como o SAX desktop (uAprovarOrdemCompra.pas):
+ * - aprovar (027.10): o orçamento continua em aberto (EA) e ganha DATA_APROVACAO + USUARIO_APROVACAO_ID; a data do pedido
+ *   e a situação de pedido (AI/AP) só vêm no Finalizar (orcamento_compra_acoes.js), que exige EA com DATA_APROVACAO.
+ *   Já aprovado responde 409.
+ * - reprovar (027.07, motivo obrigatório): situação RE, também para um EA já aprovado (como no desktop).
+ * Nos dois: histórico em observacao_compras, auditoria e aviso no sino do comprador.
+ */
 async function decidir(req, res, { aprovar }) {
 	const permissao = aprovar ? PERMISSAO.aprovar : PERMISSAO.reprovar;
 	if (!(await helper.verificarPermissao(permissao.codigo, req.userId))) {
@@ -491,6 +568,7 @@ async function decidir(req, res, { aprovar }) {
 
 	const quando = agora();
 	const usuario = Number(req.userId) || 0;
+	const quem = await nomeUsuario(usuario);
 	let antes = null;
 	const visivel = await regras.visibilidade(req, 'c');
 	const resultado = await db_principal.transaction(async (transaction) => {
@@ -499,15 +577,17 @@ async function decidir(req, res, { aprovar }) {
 		if (orc.situacao !== 'EA') {
 			return { status: 409, message: `O orçamento ${codigo} não está mais em aberto (situação: ${SITUACOES[orc.situacao] || orc.situacao}). Atualize a lista.` };
 		}
+		if (aprovar && dataValida(String(orc.data_aprovacao || '').slice(0, 10))) {
+			return { status: 409, message: `O orçamento ${codigo} já foi aprovado em ${dataHoraBr(orc.data_aprovacao)}. Atualize a lista.` };
+		}
 		antes = orc;
-		// Mesmas colunas que o SAX desktop grava ao aprovar (AI) ou reprovar (RE)
+		// Mesmas colunas que o SAX desktop grava: aprovar mantém EA com a data e o usuário da aprovação; reprovar = RE
 		await db_principal.query(`
 			UPDATE ${P()}_principal.cad_comp
 			   SET SITUACAO = :situacao, DATA_APROVACAO = :dataHora, USUARIO_APROVACAO_ID = :usuario
-			       ${aprovar ? ', DATA_PEDIDO = :data' : ''}
 			 WHERE CODIGO = :codigo AND SITUACAO = 'EA'`,
-			{ replacements: { situacao: aprovar ? 'AI' : 'RE', dataHora: quando.dataHora, usuario, data: quando.data, codigo }, transaction });
-		const texto = `${aprovar ? 'Aprovado' : 'Reprovado'} ${onde}${motivo ? `: ${motivo}` : '.'}`.slice(0, 600);
+			{ replacements: { situacao: aprovar ? 'EA' : 'RE', dataHora: quando.dataHora, usuario, codigo }, transaction });
+		const texto = textoDecisao({ aprovar, quem, onde, dataHora: quando.dataHora, motivo });
 		await db_principal.query(`
 			INSERT INTO ${P()}_principal.observacao_compras (ORCAMENTO_ID, USUARIO_ID, DATA_CADASTRO, HORA_CADASTRO, OBSERVACAO)
 			VALUES (:codigo, :usuario, :data, :hora, :texto)`,
@@ -516,17 +596,20 @@ async function decidir(req, res, { aprovar }) {
 	});
 	if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
 
-	const quem = await nomeUsuario(usuario);
 	await auditoria.registrar(req, {
 		...LOG, registroId: codigo, acao: 'A',
-		antes: { situacao: SITUACOES.EA, data_pedido: dataBr(antes.data_pedido), data_aprovacao: dataHoraBr(antes.data_aprovacao), aprovado_por: '' },
+		antes: { situacao: SITUACOES.EA, data_aprovacao: dataHoraBr(antes.data_aprovacao), aprovado_por: '' },
 		depois: {
-			situacao: aprovar ? SITUACOES.AI : SITUACOES.RE, data_pedido: dataBr(aprovar ? quando.data : antes.data_pedido),
+			situacao: aprovar ? `${SITUACOES.EA} (aprovado)` : SITUACOES.RE,
 			data_aprovacao: dataHoraBr(quando.dataHora), aprovado_por: quem, motivo,
 		},
 		descricao: `nº ${codigo} ${aprovar ? 'aprovado' : 'reprovado'} ${onde}`,
 	});
-	res.json({ message: `Orçamento ${codigo} ${aprovar ? 'aprovado' : 'reprovado'}.`, codigo, situacao: aprovar ? 'AI' : 'RE' });
+	await avisarComprador(codigo, { aprovar, usuario, quem, onde, motivo });
+	res.json({
+		message: aprovar ? `Orçamento ${codigo} aprovado. Finalize-o para virar pedido.` : `Orçamento ${codigo} reprovado.`,
+		codigo, situacao: aprovar ? 'EA' : 'RE', data_aprovacao: quando.dataHora,
+	});
 }
 
 module.exports.aprovar = async function (req, res) {
