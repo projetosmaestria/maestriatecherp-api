@@ -125,9 +125,19 @@ module.exports.gerarOrdemProducao = async function(req, res) {
 
             const descProd = produtoInfo.descricao;
 
-            // Roteiro do produto como no desktop: o número pedido (item.roteiro), senão o roteiro padrão do produto
-            // (cad_prod.ROTEIRO_PADRAO), senão o de menor número. O SETOR do roteiro não entra na escolha.
-            const roteiroProduto = await roteiroServico.roteiroDoProduto(decProdId, item.roteiro);
+            // Roteiro (services/ppcp/roteiro.js): o escolhido na tela (item.roteiro_id, do produto ou do grupo do produto;
+            // senão 422), ou o número do roteiro do produto (item.roteiro, legado); sem escolha, o padrão do produto, o de
+            // menor número do produto, o padrão do grupo do produto e o de menor número do grupo. O SETOR não entra na escolha.
+            let roteiroProduto = null;
+            try {
+                roteiroProduto = await roteiroServico.roteiroDoProduto(decProdId, {
+                    roteiroId: item.roteiro_id ? Number(helper.verificarDecodificarPk(item.roteiro_id)) || 0 : 0,
+                    numero: item.roteiro,
+                });
+            } catch (erroRoteiro) {
+                if (erroRoteiro instanceof roteiroServico.ErroRoteiro) throw new ErroGeracao(`${descProd}: ${erroRoteiro.message}`);
+                throw erroRoteiro;
+            }
             const operacaoId = roteiroProduto ? Number(roteiroProduto.codigo) : null;
 
             // Insere na tabela producoes
@@ -204,7 +214,7 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                     if (!setorOk || !setorOk.length) throw new ErroGeracao(`Setor ${item.setor} não encontrado para os componentes de ${descProd}.`);
                 }
                 if (!setorComponentes) {
-                    throw new ErroGeracao(`${descProd}: não há setor para retirar os componentes. Cadastre o roteiro de produção do produto (PPCP > Cadastros > Roteiros de produção), que define o setor de estoque, ou informe o setor.`);
+                    throw new ErroGeracao(`${descProd}: não há setor para retirar os componentes. Cadastre o roteiro de produção do produto ou do grupo do produto (PPCP > Cadastros > Roteiros de produção), que define o setor de estoque, ou informe o setor.`);
                 }
                 let numeroItem = 0;
                 for (const comp of componentes) {
@@ -232,12 +242,17 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                 const itens = (await roteiroServico.etapasDoRoteiro(operacaoId)).map((e) => ({ ...e, CODIGO: e.codigo, FERRAMENTA: e.ferramenta }));
 
                 if (itens && itens.length > 0) {
-                    // Monta mapa de configurações editadas pelo usuário (tempos e vínculos)
+                    // Monta mapa de configurações editadas pelo usuário (tempos e vínculos), casadas pelo código da etapa
+                    // (opFront.etapa = itemoperacao.CODIGO); sem o código (tela antiga), pela posição. Etapa que não é do
+                    // roteiro usado (ex.: o roteiro mudou depois de abrir a tela) é ignorada e a etapa fica como no roteiro.
                     const configsEditadas = {};
                     if (Array.isArray(item.operacoes) && item.operacoes.length > 0) {
+                        const daEtapa = new Set(itens.map((e) => Number(e.CODIGO)));
                         item.operacoes.forEach((opFront, idx) => {
-                            if (itens[idx]) {
-                                configsEditadas[itens[idx].CODIGO] = {
+                            const etapa = Number(opFront.etapa) || 0;
+                            const alvo = etapa ? (daEtapa.has(etapa) ? etapa : null) : (itens[idx] ? itens[idx].CODIGO : null);
+                            if (alvo) {
+                                configsEditadas[alvo] = {
                                     time: opFront.time,
                                     celula: opFront.celula,
                                     maquina: opFront.maquina,
@@ -376,7 +391,8 @@ module.exports.gerarOrdemProducao = async function(req, res) {
                 codProducao,
                 produtoId: helper.verificarCodificarPk(decProdId),
                 descricao: descProd,
-                quantidade: qtd
+                quantidade: qtd,
+                roteiro: roteiroProduto ? { numero: roteiroProduto.numero, origem: roteiroProduto.origem, grupo: roteiroProduto.grupo ? roteiroProduto.grupo.nome : '' } : null
             });
         }
 

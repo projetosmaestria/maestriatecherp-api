@@ -218,6 +218,23 @@ async function lerPedidos(id) {
 	return lista;
 }
 
+/*
+ * Roteiro de origem da OP: operacao_producao.OPERACAO = operacoes.CODIGO (gravado pelo SAX Web; o desktop grava 0).
+ * Devolve { codigo, numero, origem: 'produto' | 'grupo', grupo, existe } ou null (OP do desktop ou sem operações).
+ */
+async function roteiroDaOrdem(id) {
+	const [o] = await consultar('SELECT MAX(OPERACAO) operacao FROM operacao_producao WHERE PRODUCAO = :id AND OPERACAO > 0', { id });
+	const codigo = numero(o && o.operacao);
+	if (!codigo) return null;
+	const comGrupo = await require('../../services/ppcp/roteiro').temRoteiroGrupo();
+	const [r] = await consultar(`SELECT r.ROTEIRO numero, r.COD_PRODUTO produto, ${comGrupo ? 'r.GRUPO_ID' : '0'} grupo,
+		${comGrupo ? `(SELECT TRIM(g.NOME) FROM ${PUB()}.cad_pgru g WHERE g.CODIGO = r.GRUPO_ID)` : 'NULL'} grupo_nome
+		FROM operacoes r WHERE r.CODIGO = :codigo`, { codigo });
+	if (!r) return { codigo: helper.verificarCodificarPk(codigo), numero: null, origem: null, grupo: '', existe: false };
+	const deGrupo = numero(r.produto) === 0 && numero(r.grupo) > 0;
+	return { codigo: helper.verificarCodificarPk(codigo), numero: numero(r.numero), origem: deGrupo ? 'grupo' : 'produto', grupo: deGrupo ? texto(r.grupo_nome) : '', existe: true };
+}
+
 const bloqueio = (codigo) => ({ bloqueado: true, mensagem: mensagem(codigo) });
 const horas = (segundos) => {
 	const s = Math.max(0, Math.round(numero(segundos)));
@@ -236,6 +253,7 @@ module.exports.resumo = async function (req, res) {
 			lerComponentes(id), lerPedidos(id), helper.verificarPermissao(PERMISSAO_OPERACOES, req.userId),
 		]);
 		op.pedidos = pedidos;
+		op.roteiro = await roteiroDaOrdem(id);
 		op.consumo = {
 			itens: componentes.length,
 			previsto: componentes.reduce((s, c) => s + c.previsto, 0),
@@ -286,8 +304,8 @@ module.exports.operacoes = async function (req, res) {
 		if (!(await helper.verificarPermissao(PERMISSAO_OPERACOES, req.userId))) return res.status(403).json({ message: mensagem(PERMISSAO_OPERACOES) });
 		const id = await idVisivel(req, res);
 		if (id === null) return;
-		const data = await lerOperacoes(id);
-		res.json({ data, total: data.length });
+		const [data, roteiro] = await Promise.all([lerOperacoes(id), roteiroDaOrdem(id)]);
+		res.json({ data, total: data.length, roteiro });
 	} catch (erro) {
 		console.error('Erro ao listar as operações da ordem de produção:', erro);
 		res.status(500).json({ message: 'Erro ao carregar as operações.' });

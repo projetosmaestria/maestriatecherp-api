@@ -17,10 +17,12 @@ module.exports.delete = (req, res) => roteiro.delete(req, res);
 module.exports.filtros = (req, res) => roteiro.filtros(req, res);
 module.exports.resumo = (req, res) => roteiro.resumo(req, res);
 module.exports.ordensDoRoteiro = (req, res) => roteiro.ordens(req, res);
+module.exports.produtosDoRoteiro = (req, res) => roteiro.produtos(req, res);
+module.exports.previaExclusao = (req, res) => roteiro.previaExclusao(req, res);
 module.exports.buscasRoteiro = (req, res) => roteiro.buscas(req, res);
 module.exports.proximoRoteiro = (req, res) => roteiro.proximo(req, res);
 module.exports.marcarPadrao = (req, res) => roteiro.marcarPadrao(req, res);
-// Importador de estrutura: grava as etapas no roteiro que vale para o produto (sem filtrar por setor)
+// Importador de estrutura: grava as etapas no roteiro próprio do produto (nunca no do grupo; sem filtrar por setor)
 module.exports.salvarRoteiroEItens = (produtoId, etapas, req = null) => roteiro.salvarRoteiroEItens(produtoId, etapas, req);
 
 // Consulta e monta os dados completos das operações ativas para o painel estilo Kanban e Lista

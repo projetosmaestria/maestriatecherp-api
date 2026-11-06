@@ -15,34 +15,72 @@ const ProdutoSetor = require('../../models/compra/produto_setor');
 const operacoesController = require('../ppcp/operacoes');
 const roteiroServico = require('../../services/ppcp/roteiro');
 
-// Obtém as operações (roteiro de produção) de um produto a partir do banco de dados
-async function obterOperacoesProduto(prodId) {
-    try {
-        // Roteiro que vale para o produto (padrão do produto ou o de menor número; o setor não entra na escolha),
-        // com as etapas na ordem de execução (SEQUENCIA) — a mesma regra da geração da OP
-        const roteiro = await roteiroServico.roteiroDoProduto(prodId);
+// Etapas do roteiro no formato da árvore do Gerador de OPs (itemoperacaoId = código da etapa, usado para casar as
+// operações editadas na geração)
+function etapasParaArvore(itens) {
+    return itens.map((it, idx) => ({
+        itemoperacaoId: it.codigo,
+        seq: String((idx + 1) * 10),
+        name: it.descricao || '',
+        time: it.tempo_prev || '',
+        setup: it.setup || '00:00:00',
+        resource: it.cod_recurso ? String(it.cod_recurso) : '',
+        cod_celula_ter: it.cod_celula_ter || null,
+        cod_maquina: it.cod_maquina || null
+    }));
+}
 
+// Roteiro no formato da tela: código codificado, número, origem (produto/grupo), grupo, padrão, setor, etapas e tempo
+function roteiroParaArvore(r) {
+    if (!r) return null;
+    return {
+        codigo: helper.verificarCodificarPk(r.codigo), numero: Number(r.numero), origem: r.origem, padrao: !!r.padrao,
+        grupo: r.grupo ? r.grupo.nome : '', grupo_ativo: r.grupo ? r.grupo.ativo : true,
+        setor: r.setor_nome || '', etapas: Number(r.etapas) || 0, tempo_total: r.tempo_total || '00:00:00',
+    };
+}
+
+/*
+ * Roteiro de produção sugerido para o produto e as etapas dele: o roteiro do produto (padrão ou o de menor número)
+ * ou, se o produto não tem roteiro próprio, o do grupo do produto (padrão do grupo ou o de menor número) — a mesma
+ * regra da geração da OP (services/ppcp/roteiro.js). roteiros = alternativas para "Trocar roteiro".
+ */
+async function obterRoteiroProduto(prodId) {
+    try {
+        const roteiro = await roteiroServico.roteiroDoProduto(prodId);
         if (roteiro) {
             const itens = await roteiroServico.etapasDoRoteiro(roteiro.codigo);
-
-            if (itens && itens.length > 0) {
-                return itens.map((it, idx) => ({
-                    itemoperacaoId: it.codigo,
-                    seq: String((idx + 1) * 10),
-                    name: it.descricao || '',
-                    time: it.tempo_prev || '',
-                    setup: it.setup || '00:00:00',
-                    resource: it.cod_recurso ? String(it.cod_recurso) : '',
-                    cod_celula_ter: it.cod_celula_ter || null,
-                    cod_maquina: it.cod_maquina || null
-                }));
-            }
+            return {
+                operations: etapasParaArvore(itens || []),
+                roteiro: roteiroParaArvore(roteiro),
+                roteiros: roteiro.alternativas.map(roteiroParaArvore),
+            };
         }
     } catch (err) {
-        console.error(`[ARVORE API] Erro ao obter operacoes para o produto ID ${prodId}:`, err);
+        console.error(`[ARVORE API] Erro ao obter o roteiro do produto ID ${prodId}:`, err);
     }
-    return [];
+    return { operations: [], roteiro: null, roteiros: [] };
 }
+
+/**
+ * GET /prod_engenharia/roteiro/:roteiroId/etapas?produto= — etapas de outro roteiro para o "Trocar roteiro" do
+ * Gerador de OPs. O roteiro precisa ser do produto ou do grupo do produto (422 se não for).
+ */
+module.exports.etapasRoteiro = async function(req, res) {
+    try {
+        const produto = Number(helper.verificarDecodificarPk(req.query.produto)) || 0;
+        const roteiroId = Number(helper.verificarDecodificarPk(req.params.roteiroId)) || 0;
+        if (!produto || !roteiroId) return res.status(422).json({ success: false, message: 'Informe o produto e o roteiro.' });
+        const roteiro = await roteiroServico.roteiroDoProduto(produto, { roteiroId });
+        if (!roteiro) return res.status(404).json({ success: false, message: 'Roteiro não encontrado.' });
+        const itens = await roteiroServico.etapasDoRoteiro(roteiro.codigo);
+        res.json({ success: true, operations: etapasParaArvore(itens || []), roteiro: roteiroParaArvore(roteiro), roteiros: roteiro.alternativas.map(roteiroParaArvore) });
+    } catch (erro) {
+        if (erro instanceof roteiroServico.ErroRoteiro) return res.status(422).json({ success: false, message: erro.message });
+        console.error('[ARVORE API] Erro ao trocar o roteiro:', erro);
+        res.status(500).json({ success: false, message: 'Erro ao carregar as etapas do roteiro.' });
+    }
+};
 
 module.exports.getImportacoes = async function(req, res) {
     try {
@@ -134,9 +172,13 @@ module.exports.getArvore = async function(req, res) {
                     num_original: prodDetails.num_original || '',
                     expanded: true,
                     checked: true,
-                    operations: await obterOperacoesProduto(subId),
+                    operations: [],
                     children: []
                 };
+                const roteiroNo = await obterRoteiroProduto(subId);
+                node.operations = roteiroNo.operations;
+                node.roteiro = roteiroNo.roteiro;
+                node.roteiros = roteiroNo.roteiros;
                 
                 node.children = await construirArvore(subId, node.qty, novosVisitados);
                 nos.push(node);
@@ -146,9 +188,9 @@ module.exports.getArvore = async function(req, res) {
         }
         
         const arvore = await construirArvore(produtoId, 1);
-        const rootOps = await obterOperacoesProduto(produtoId);
-        
-        res.json({ success: true, data: arvore, operations: rootOps });
+        const raiz = await obterRoteiroProduto(produtoId);
+
+        res.json({ success: true, data: arvore, operations: raiz.operations, roteiro: raiz.roteiro, roteiros: raiz.roteiros });
         
     } catch (error) {
         console.error("[ARVORE API] Erro ao construir árvore de engenharia:", error);
