@@ -92,6 +92,11 @@ const TELAS = {
 		const f = require('./regra_fcp_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Tributações > Tabela ANP
+	tabela_anp: () => {
+		const f = require('./tabela_anp_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Serviços > Tipos de serviços
 	tipos_servico: () => {
 		const f = require('./tipo_servico_filtros');
