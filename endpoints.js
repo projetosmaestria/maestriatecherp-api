@@ -54,6 +54,7 @@ module.exports = function (app) {
     app.use('/ambiente', require('./routes/geral/ambiente'));
     app.use('/garantia', require('./routes/geral/garantia'));
     app.use('/centro_distribuicao', require('./routes/geral/centro_distribuicao'));
+    app.use('/regra_iss', require('./routes/geral/regra_iss'));
     app.use('/receita_gnre', require('./routes/geral/receita_gnre'));
     app.use('/produto_gnre', require('./routes/geral/produto_gnre'));
     app.use('/detalhamento_gnre', require('./routes/geral/detalhamento_gnre'));

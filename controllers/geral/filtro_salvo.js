@@ -73,6 +73,10 @@ const TELAS = {
 		const f = require('./centro_distribuicao_filtros');
 		return { nome: 'Centros de distribuição', campos: f.campos(), permitido: f.permitido };
 	},
+	regras_iss: () => {
+		const f = require('./regra_iss_filtros');
+		return { nome: 'Regras de ISS', campos: f.campos(), permitido: f.permitido };
+	},
 	mdfe: () => {
 		const f = require('../vendas/mdfe_filtros');
 		return { nome: 'Consulta de MDF-e', campos: f.campos(), permitido: f.permitido };
