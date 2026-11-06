@@ -165,6 +165,10 @@ const TELAS = {
 		const f = require('../financeiro/centro_custo_filtros');
 		return { nome: 'Centros de custo', campos: f.campos(), permitido: f.permitido };
 	},
+	creditos_clientes: () => {
+		const f = require('../financeiro/credito_cliente_filtros');
+		return { nome: 'Créditos de clientes', campos: f.campos(), permitido: f.permitido };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { nome: 'Bancos', campos: f.campos(), permitido: f.permitido };

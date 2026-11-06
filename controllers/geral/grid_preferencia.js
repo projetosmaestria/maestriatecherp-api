@@ -193,6 +193,11 @@ const TELAS = {
 		const f = require('../financeiro/centro_custo_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Financeiro > Clientes > Créditos de clientes
+	creditos_clientes: () => {
+		const f = require('../financeiro/credito_cliente_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

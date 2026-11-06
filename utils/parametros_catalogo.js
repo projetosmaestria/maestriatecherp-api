@@ -137,7 +137,7 @@ const VENDAS_EMPRESA = {
 	CENTRO_CUSTO_OBRIGATORIO: { ...SN, rotulo: 'Centro de custo obrigatório', ajuda: 'O orçamento (não a OS) e os títulos a pagar e a receber só são gravados com o centro de custo informado, nesta empresa.' },
 	PROJETO_OBRIGATORIO: { ...SN, rotulo: 'Projeto obrigatório no orçamento', ajuda: `O orçamento só é gravado com um projeto.${SO_DESKTOP_VENDAS}` },
 	ATIVIDADE_OBRIGATORIA: { ...SN, rotulo: 'Atividade obrigatória no orçamento', ajuda: `O orçamento só é gravado com uma atividade do projeto.${SO_DESKTOP_VENDAS}` },
-	CLIENTE_PADRAO: { tipo: 'numero', min: 0, max: 99999999, rotulo: 'Cliente padrão (código)', ajuda: 'Cliente que já vem no orçamento novo. Zero = nenhum.' },
+	CLIENTE_PADRAO: { tipo: 'numero', min: 0, max: 99999999, rotulo: 'Cliente padrão (código)', ajuda: 'Cliente que já vem no orçamento novo e no lançamento novo de Financeiro > Clientes > Créditos de clientes. Zero = nenhum.' },
 	TABELA_PRECO_PADRAO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tabela de preços padrão (código)', ajuda: 'Tabela de preços usada no orçamento novo sem tabela.' },
 	VER_CLIENTE_INATIVO: { ...SN, rotulo: 'Bloquear cliente inativo', ajuda: 'Não deixa usar cliente inativo no orçamento ("Este Cliente está Inativo!").' },
 	EXIGIR_MIDIA: { ...SN, rotulo: 'Exigir mídia', ajuda: `Exige a mídia nos orçamentos e nas notas com comissão desta empresa.${SO_DESKTOP_VENDAS}` },

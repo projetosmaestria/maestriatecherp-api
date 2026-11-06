@@ -8,6 +8,7 @@
 -- Colunas novas têm valor padrão: os INSERTs do desktop (que citam as colunas) continuam valendo.
 -- Marcar como lida usa os mesmos campos da bandeja (VISUALIZADO_USUARIO, DATA_/HORA_VISUALIZADO).
 -- Reexecutável: cria a tabela se faltar e só acrescenta o que ainda não existe.
+-- A API faz o mesmo ajuste sozinha na primeira abertura de cada empresa (utils/notificacao.js): mantenha os dois iguais.
 -- Rode com o cliente em UTF-8 (mysql --default-character-set=utf8) para os comentários manterem os acentos.
 -- ==============================================================================
 
