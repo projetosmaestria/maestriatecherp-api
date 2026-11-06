@@ -97,6 +97,11 @@ const TELAS = {
 		const f = require('./documento_gnre_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Tributações > Tabela CEST
+	tabela_cest: () => {
+		const f = require('./tabela_cest_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Tributações > Tabela ANP
 	tabela_anp: () => {
 		const f = require('./tabela_anp_filtros');

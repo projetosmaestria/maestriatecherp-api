@@ -85,6 +85,10 @@ const TELAS = {
 		const f = require('./documento_gnre_filtros');
 		return { nome: 'Documentos GNRe', campos: f.campos(), permitido: f.permitido };
 	},
+	tabela_cest: () => {
+		const f = require('./tabela_cest_filtros');
+		return { nome: 'Tabela CEST', campos: f.campos(), permitido: f.permitido };
+	},
 	tabela_anp: () => {
 		const f = require('./tabela_anp_filtros');
 		return { nome: 'Tabela ANP', campos: f.campos(), permitido: f.permitido };
