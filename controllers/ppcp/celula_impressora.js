@@ -16,9 +16,10 @@ const PUBLICO = bancoEmpresa.banco('publico');
 const PRODUCAO = bancoEmpresa.banco('producao');
 
 async function impressoraDoUsuario(userId) {
+	const temLinguagem = await roteiro.temColuna('celulas_trab', 'IMPRESSORA_LINGUAGEM');
 	const temImpressora = (await roteiro.temColuna('celulas_trab', 'IMPRESSORA_TIPO')) && (await roteiro.temColuna('celulas_trab', 'IMPRESSORA_ENDERECO'));
 	const [r] = await producao.query(
-		`SELECT v.CELULA_TRABALHO celula, TRIM(c.NOME) celula_nome${temImpressora ? ", IF(c.IMPRESSORA_TIPO IN ('IP', 'API'), c.IMPRESSORA_TIPO, 'LOCAL') impressora_tipo, TRIM(c.IMPRESSORA_ENDERECO) impressora_endereco" : ''}
+		`SELECT v.CELULA_TRABALHO celula, TRIM(c.NOME) celula_nome${temImpressora ? ", IF(c.IMPRESSORA_TIPO IN ('IP', 'API'), c.IMPRESSORA_TIPO, 'LOCAL') impressora_tipo, TRIM(c.IMPRESSORA_ENDERECO) impressora_endereco" : ''}${temImpressora && temLinguagem ? ", IF(c.IMPRESSORA_LINGUAGEM IN ('ESCPOS', 'PPLA'), c.IMPRESSORA_LINGUAGEM, 'ZPL') impressora_linguagem" : ''}
 		 FROM ${PUBLICO}.cad_vend v LEFT JOIN ${PRODUCAO}.celulas_trab c ON c.CODIGO = v.CELULA_TRABALHO
 		 WHERE v.CODIGO = :usuario LIMIT 1`,
 		{ type: QueryTypes.SELECT, replacements: { usuario: Number(userId) || 0 } }
@@ -28,6 +29,8 @@ async function impressoraDoUsuario(userId) {
 		celula_nome: (r && r.celula_nome) || '',
 		impressora_tipo: (r && r.impressora_tipo) || '',
 		impressora_endereco: (r && r.impressora_endereco) || '',
+		// Padrão da célula (Células de trabalho > Impressora > Linguagem); vazio quando o banco ainda não tem a coluna
+		impressora_linguagem: (r && r.impressora_linguagem) || '',
 	};
 }
 
@@ -53,11 +56,12 @@ module.exports.imprimir = async function (req, res) {
 		const b = req.body || {};
 		const codBarras = texto(b.cod_barras, 60);
 		if (!/^[A-Za-z0-9._\-]{1,60}$/.test(codBarras)) return res.status(422).json({ message: 'Código de barras da operação inválido.' });
-		const linguagem = String(b.linguagem || 'ZPL').toUpperCase();
-		if (!etiqueta.LINGUAGENS.includes(linguagem)) return res.status(422).json({ message: 'Tipo de impressora inválido (use ZPL, ESCPOS ou PPLA).' });
 		const copias = Math.min(Math.max(parseInt(b.copias, 10) || 1, 1), 500);
 
 		const imp = await impressoraDoUsuario(req.userId);
+		// A linguagem é a cadastrada na célula; só sem ela (banco sem a coluna) vale a enviada pela tela
+		const linguagem = String(imp.impressora_linguagem || b.linguagem || 'ZPL').toUpperCase();
+		if (!etiqueta.LINGUAGENS.includes(linguagem)) return res.status(422).json({ message: 'Tipo de impressora inválido (use ZPL, ESCPOS ou PPLA).' });
 		if (!imp.celula) return res.status(422).json({ message: 'O seu usuário não tem célula de trabalho cadastrada (Colaboradores).' });
 		if (!imp.impressora_endereco) return res.status(422).json({ message: `A célula "${imp.celula_nome}" não tem impressora cadastrada (Células de trabalho > Impressora).` });
 		if (imp.impressora_tipo !== 'IP' && imp.impressora_tipo !== 'API') {

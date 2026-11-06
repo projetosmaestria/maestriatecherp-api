@@ -79,3 +79,35 @@ describe('imprimir com a célula em tipo API', () => {
 		expect(res.corpo.message).toMatch(/LOCAL/);
 	});
 });
+
+describe('linguagem padrão da célula', () => {
+	beforeEach(() => jest.clearAllMocks());
+	const celulaComLinguagem = (linguagem) => db.query.mockResolvedValue([{ celula: 4, celula_nome: 'UV', impressora_tipo: 'API', impressora_endereco: 'UV', impressora_linguagem: linguagem }]);
+
+	test('a linguagem da célula vale sobre a enviada pela tela', async () => {
+		celulaComLinguagem('PPLA');
+		const res = resposta();
+		await controller.imprimir(pedido({ linguagem: 'ZPL' }), res);
+		expect(res.statusCode).toBe(200);
+		const dados = fila.enfileirar.mock.calls[0][0];
+		expect(dados.linguagem).toBe('PPLA');
+		const texto = dados.comandos.toString('ascii');
+		expect(texto.startsWith('\x02m\r\x02L\r')).toBe(true);
+		expect(texto).toContain('ABC123');
+		expect(texto).toContain('Q0003\rE\r');
+	});
+
+	test('célula sem linguagem usa a da tela', async () => {
+		celulaComLinguagem('');
+		const res = resposta();
+		await controller.imprimir(pedido({ linguagem: 'ESCPOS' }), res);
+		expect(fila.enfileirar.mock.calls[0][0].linguagem).toBe('ESCPOS');
+	});
+
+	test('o PPLA tira acentos e não passa de 48 caracteres por linha', () => {
+		const b = etiqueta.montar('PPLA', { produto: 'LÂMINA ' + 'X'.repeat(80), producao: '', cliente: '', operacao: '', cod_barras: '123' }, 1).toString('ascii');
+		expect(b).toContain('LAMINA');
+		expect(b).not.toMatch(/[^\x00-\x7F]/);
+		expect(b.split('\r').find((l) => l.includes('LAMINA')).length).toBeLessThanOrEqual(15 + 48);
+	});
+});
