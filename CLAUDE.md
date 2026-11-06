@@ -149,8 +149,8 @@ cite o nome da tabela (ex.: lista de usos antes de excluir) leva o comentário `
 
 É **expressamente proibido** criar outro método, consulta ou rota que grave a baixa de um título ou o movimento do caixa:
 `${DB_PREFIX}_financeiro.ct_receb` / `ct_pagar` (colunas `VALOR_PAGO`, `DATA_PGTO`, `COD_CAIXA`), `contas_mvtos`, `caixas_mvtos`,
-`mv_caixa` e `mov_caixa`, nem as espécies da baixa de recebimentos (`cheques`, `contas_cheques`, `cartao_mvtos`, `contas_cartoes`,
-`cred_clie`, `contas_cred`, `caixas_cred`). **Toda baixa e todo estorno de baixa passam por `services/financeiro/baixa/`**, e toda gravação do
+`mv_caixa` e `mov_caixa`, nem as espécies da baixa (`cheques`, `contas_cheques`, `cartao_mvtos`, `contas_cartoes`,
+`cred_clie`, `cred_forn`, `contas_cred`, `caixas_cred`). **Toda baixa e todo estorno de baixa passam por `services/financeiro/baixa/`**, e toda gravação do
 caixa/balcão (abrir, fechar, reabrir, lançamentos, transferências, encerramento, exclusão) por `services/financeiro/caixa_balcao.js`.
 O serviço de baixa lança no **caixa aberto do usuário** quando existe (sessão `mov_caixa` com `STATUS = 'A'` e `COD_VEND` = usuário:
 `mv_caixa` + `caixas_mvtos` + `COD_CAIXA` no título, saldos da sessão regravados) e, sem caixa aberto, na conta informada (`mv_conta`
@@ -167,6 +167,7 @@ O gerador do ambiente demo (`demo/`) grava dados fictícios direto no banco e fi
 | `baixa.baixar(pedido, { usuario })` / `baixa.estornar({ tipo, codigo })` | Pagamentos: `POST /baixa_titulos` e `/baixa_titulos/estorno` (tipo P, `controllers/financeiro/baixa_titulos.js`) |
 | `baixa.gerarPagamentoBaixado` / `excluirPagamentoGerado`, `baixa.conta.lancar` / `excluir`, `baixa.banco.comTravaCodBaixa` | Conciliadora de cartões (`services/financeiro/conciliadora/baixa.js`) |
 | `baixa.baixarPeloExtrato` (lançamento conciliado + títulos, juros/multa, desconto ou parcial via `titulo.dividirParcial`), `baixa.conta.conciliar` / `desconciliar` (saldo conciliado, cheque emitido, linha do extrato), `baixa.comissao.liberarNaConciliacao` / `bloquearNaDesconciliacao`, `titulo.inserirReceber` / `inserirPagar`, `gerarPagamentoBaixado` / `excluirPagamentoGerado` (tarifa da regra de texto), `estornar` | Conciliação bancária (`services/financeiro/conciliacao/`, rota `/conciliacao_bancaria`) |
+| `baixa.credito.lancarManual` / `alterarManual` / `excluirManual` / `recalcular` e `baixa.creditoFornecedor.*` (as mesmas, em `credito_fornecedor.js`) | Créditos de clientes e de fornecedores (`controllers/financeiro/credito_cliente.js` e `credito_fornecedor.js`, rotas `/credito_cliente` e `/credito_fornecedor`): lançamentos manuais com o saldo do cadastro (`cad_clie` / `cad_forn`.`CREDITO`) acertado junto e o recálculo do saldo |
 | `caixa_balcao.*` (saldos, abrir, fechar, reabrir, transferências, encerrar, estornarEncerramento, excluir) | Resumo e Movimento de caixa/balcão (`controllers/financeiro/caixa_balcao.js`, rota `/caixa_balcao`) |
 
 **Trava contra regressão:** `node scripts/verificar_baixas.js` (e o teste `test/financeiro/baixa_trava.test.js`, no `npm test`)

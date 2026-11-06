@@ -69,6 +69,7 @@ module.exports = function (app) {
     //financeiro
     app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
     app.use('/credito_cliente', require('./routes/financeiro/credito_cliente'));
+    app.use('/credito_fornecedor', require('./routes/financeiro/credito_fornecedor'));
     app.use('/banco', require('./routes/financeiro/banco'));
     app.use('/plano_financeiro', require('./routes/financeiro/plano_financeiro'));
     app.use('/forma_pagamento', require('./routes/financeiro/forma_pagamento'));
