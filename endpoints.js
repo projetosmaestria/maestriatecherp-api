@@ -185,6 +185,8 @@ module.exports = function (app) {
     // PPCP > Cadastros auxiliares (controllers/ppcp/cadastros)
     // Impressora da célula do usuário (antes de /celula_trabalho/:id)
     app.use('/celula_trabalho/impressora', require('./routes/ppcp/celula_impressora.js'));
+    // Agente de impressão de etiquetas (fila da impressora tipo API): só token da aplicação, sem JWT
+    app.use('/impressao/etiquetas', require('./routes/ppcp/fila_etiquetas.js'));
     app.use('/celula_trabalho', require('./routes/ppcp/cadastro_auxiliar.js')('celulas'));
     app.use('/maquina', require('./routes/ppcp/cadastro_auxiliar.js')('maquinas'));
     app.use('/recurso', require('./routes/ppcp/cadastro_auxiliar.js')('recursos'));
