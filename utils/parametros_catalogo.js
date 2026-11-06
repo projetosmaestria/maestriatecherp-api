@@ -78,7 +78,8 @@ const AUX_SISTEMA = {
 };
 const FINANCEIRO_SISTEMA = {
 	VALIDAR_CODIGO_RELACIONAL_FINANCEIRO: { ...SN, rotulo: 'Exigir código relacional no plano financeiro', ajuda: 'Os planos financeiros operacionais só são gravados com o código relacional preenchido.' },
-	ATUALIZAR_TITULOS_INDICE_FINAN: { ...SN, rotulo: 'Atualizar títulos por índice financeiro', ajuda: 'Libera nos tipos de recebimento o índice financeiro (capitalizado ou simples) usado para corrigir o valor dos títulos a receber na baixa. (Só no SAX desktop.)' },
+	ATUALIZAR_TITULOS_INDICE_FINAN: { ...SN, rotulo: 'Atualizar títulos por índice financeiro', ajuda: 'Libera nos tipos de recebimento o índice financeiro (capitalizado ou simples) usado para corrigir o valor dos títulos a receber na baixa. Com "Sim", o agrupamento/desmembramento de recebimentos (valor atualizado e honorários) é feito só no SAX desktop.' },
+	SEGUNDO_AGRUPAMENTO: { ...SN, rotulo: 'Permitir agrupar de novo títulos gerados por agrupamento', ajuda: 'Com "Sim", o Agrupar/desmembrar (recebimentos e pagamentos, no SAX desktop e no SAX Web) também oferece os títulos que já foram gerados por um agrupamento, avisando que a operação não poderá ser desfeita pelo cancelamento do agrupamento anterior. Com "Não", só títulos que nunca participaram de um agrupamento.' },
 };
 const CAIXA_SISTEMA = {
 	TRANSFERENCIAS: { tipo: 'numero', min: 0, max: 9999999, rotulo: 'Plano financeiro das transferências do caixa (código)', ajuda: 'Código do plano financeiro (operacional e ativo) que já vem no encerramento do caixa, no lançamento que leva o dinheiro do caixa para a conta. Vale no Resumo de caixa/balcão do SAX Web e do SAX desktop; pode ser trocado na hora de encerrar. Zero deixa sem plano padrão (o encerramento pede o plano).' },
