@@ -77,6 +77,10 @@ const TELAS = {
 		const f = require('./regra_iss_filtros');
 		return { nome: 'Regras de ISS', campos: f.campos(), permitido: f.permitido };
 	},
+	regras_fcp: () => {
+		const f = require('./regra_fcp_filtros');
+		return { nome: 'Regras de FCP', campos: f.campos(), permitido: f.permitido };
+	},
 	tipos_servico: () => {
 		const f = require('./tipo_servico_filtros');
 		return { nome: 'Tipos de serviços', campos: f.campos(), permitido: f.permitido };
