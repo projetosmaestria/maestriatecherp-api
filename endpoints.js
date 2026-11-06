@@ -121,6 +121,7 @@ module.exports = function (app) {
     app.use('/fornecedor', require('./routes/compra/fornecedor'));
     app.use('/orcamentos_compra', require('./routes/compra/orcamentos_compra'));
     app.use('/cotacoes_compra', require('./routes/compra/cotacoes_compra'));
+    app.use('/solicitacoes_compra', require('./routes/compra/solicitacoes_compra'));
     // Página do fornecedor na cotação (sem login; só o front, com x-chave-front)
     app.use('/cotacao_publica', require('./routes/compra/cotacao_publica'));
     app.use('/produto', require('./routes/compra/produto'));

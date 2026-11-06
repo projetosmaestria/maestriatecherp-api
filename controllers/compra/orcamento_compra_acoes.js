@@ -9,7 +9,7 @@ const regras = require('./orcamento_compra_regras');
  * Prévia e "Mais ações" da listagem de Compras > Orçamentos (as do menu de contexto da consulta de orçamentos e
  * pedidos de compra do SAX desktop, VENDAS/ORCA_PED_COMPRA.pas), com as permissões e as regras do desktop:
  *
- *   GET    /orcamentos_compra/:id/resumo             027.01  prévia (fornecedor, valores, itens, parcelas, aprovação, observações, notas)
+ *   GET    /orcamentos_compra/:id/resumo             027.01 / 028.01  prévia (fornecedor, valores, itens, parcelas, aprovação, observações, notas)
  *   GET    /orcamentos_compra/:id/observacoes        027.11 / 028.11  observações adicionais (observacao_compras)
  *   POST   /orcamentos_compra/:id/observacoes        027.12 / 028.12  inclui uma observação
  *   DELETE /orcamentos_compra/:id/observacoes/:obs   027.13 / 028.13  exclui uma observação
@@ -71,6 +71,7 @@ const PERMISSOES = {
 	obsExcluir: p('027.13', 'Excluir observações adicionais', 'excluir observações de orçamentos de compra', ORC),
 	dadosEditar: p('027.14', 'Editar observações', 'editar os dados de orçamentos de compra', ORC),
 	cancelar: p('027.16', 'Cancelar', 'cancelar orçamentos e pedidos de compra', ORC),
+	pedConsultar: p('028.01', 'Consultar', 'consultar pedidos de compra', PED),
 	pedObsConsultar: p('028.11', 'Consultar dados do pedido', 'consultar as observações e os dados de pedidos de compra', PED),
 	pedObsInserir: p('028.12', 'Inserir observações adicionais', 'incluir observações (e destacar) pedidos de compra', PED),
 	pedObsExcluir: p('028.13', 'Excluir observações adicionais', 'excluir observações de pedidos de compra', PED),
@@ -142,15 +143,34 @@ function responder(res, erro, contexto) {
 	return null;
 }
 
+/* ---------- Tipo do registro ---------- */
+
+/**
+ * GET /orcamentos_compra/:id/tipo — se o registro é orçamento ou pedido (telas separadas no SAX Web, como as abas
+ * do desktop): os links antigos (purchase_quotes/view/:id) abrem a tela certa. Basta 027.01 ou 028.01.
+ */
+module.exports.tipo = async function (req, res) {
+	try {
+		if (!(await pode(req, PERMISSOES.consultar)) && !(await pode(req, PERMISSOES.pedConsultar))) return void (await exigir(req, res, PERMISSOES.consultar));
+		const c = await carregar(req, codigoDaRota(req));
+		if (!c) return naoEncontrado(res);
+		res.json({ codigo: c.codigo, situacao: c.situacao, tipo: c.pedido ? 'pedido' : 'orcamento' });
+	} catch (erro) {
+		responder(res, erro, 'Consultar o tipo do registro');
+	}
+};
+
 /* ---------- Prévia ---------- */
 
 /** GET /orcamentos_compra/:id/resumo — dados da prévia da listagem. */
 module.exports.resumo = async function (req, res) {
 	try {
-		if (!(await exigir(req, res, PERMISSOES.consultar))) return;
+		// Orçamento exige 027.01 e pedido 028.01 (telas separadas, como no desktop)
+		if (!(await pode(req, PERMISSOES.consultar)) && !(await pode(req, PERMISSOES.pedConsultar))) return void (await exigir(req, res, PERMISSOES.consultar));
 		const codigo = codigoDaRota(req);
 		const base = await carregar(req, codigo);
 		if (!base) return naoEncontrado(res);
+		if (!(await exigir(req, res, base.pedido ? PERMISSOES.pedConsultar : PERMISSOES.consultar))) return;
 
 		const [c] = await consultar(`
 			SELECT COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.NOME_REDUZ) empresa,
@@ -619,8 +639,14 @@ module.exports.alterarStatus = async function (req, res) {
 		const status = parseInt(req.body && req.body.status, 10) || 0;
 		let nome = 'Nenhum';
 		if (status) {
-			const [s] = await consultar(`SELECT DESCRICAO nome FROM ${PUB()}.cad_status WHERE CODIGO = :status`, { status });
+			// Como o desktop (_Shared/Status.pas): só status ativos marcados para orçamentos ou para pedidos
+			const [s] = await consultar(`SELECT DESCRICAO nome, SITUACAO situacao, EXIBIR_EM_ORCAMENTOS orcamentos, EXIBIR_EM_PEDIDOS pedidos
+				FROM ${PUB()}.cad_status WHERE CODIGO = :status`, { status });
 			if (!s) return res.status(422).json({ message: `Status ${status} não encontrado.`, erros: [`Status ${status} não encontrado.`] });
+			if (status !== (Number(c.status) || 0) && (s.situacao === 'False' || (c.pedido ? s.pedidos : s.orcamentos) !== 'S')) {
+				const msg = `O status ${String(s.nome || '').trim()} ${s.situacao === 'False' ? 'está inativo' : `não está marcado para ${c.pedido ? 'pedidos' : 'orçamentos'}`} no cadastro de status.`;
+				return res.status(422).json({ message: msg, erros: [msg] });
+			}
 			nome = String(s.nome || '').trim();
 		}
 		if ((Number(c.status) || 0) === status) return res.json({ message: 'O status já era este; nada mudou.' });

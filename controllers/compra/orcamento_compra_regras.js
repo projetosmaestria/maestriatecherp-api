@@ -59,4 +59,26 @@ function ehPedido(situacao, dataPedido) {
 	return true;
 }
 
-module.exports = { visibilidade, parametros, ehPedido, MENSAGEM_FORNECEDOR: fornecedorColaborador.MENSAGEM, fornecedorLiberado: fornecedorColaborador.liberado, filialLiberada: filiais.liberada };
+/*
+ * Telas separadas como no desktop (ORCA_PED_COMPRA: RadioButton Orçamentos / Pedidos): orçamentos = EA, RE e os
+ * cancelados sem data do pedido; pedidos = AI, AP, FP, FI, BM e os cancelados que já eram pedido (com data do pedido).
+ * Cada tela tem a sua permissão de consulta (027.01 / 028.01) e de relatórios (027.05 / 028.03).
+ */
+const TIPOS = {
+	orcamento: {
+		situacoes: ['EA', 'RE', 'CA'],
+		condicao: (a) => `(${a}.SITUACAO IN ('EA', 'RE') OR (${a}.SITUACAO = 'CA' AND IFNULL(${a}.DATA_PEDIDO, '1900-01-01') <= '1900-01-01'))`,
+		consultar: { codigo: '027.01', nome: 'Consultar', acao: 'consultar orçamentos de compra', grupo: 'Compra &gt; 027 - Orçamentos' },
+	},
+	pedido: {
+		situacoes: ['AI', 'AP', 'FP', 'FI', 'BM', 'CA'],
+		condicao: (a) => `(${a}.SITUACAO IN ('AI', 'AP', 'FP', 'FI', 'BM') OR (${a}.SITUACAO = 'CA' AND ${a}.DATA_PEDIDO > '1900-01-01'))`,
+		consultar: { codigo: '028.01', nome: 'Consultar', acao: 'consultar pedidos de compra', grupo: 'Compra &gt; 028 - Pedidos' },
+	},
+};
+/** 'orcamento' | 'pedido' | '' (sem tipo: comportamento antigo, usado pelo aplicativo). */
+const tipoPedido = (valor) => (TIPOS[String(valor || '').toLowerCase()] ? String(valor).toLowerCase() : '');
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento';
+const avisoPermissao = (x) => `Você não tem permissão para ${x.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; ${x.grupo} &gt; Marcar ${x.nome} (${x.codigo})</small>`;
+
+module.exports = { visibilidade, parametros, ehPedido, TIPOS, tipoPedido, avisoPermissao, MENSAGEM_FORNECEDOR: fornecedorColaborador.MENSAGEM, fornecedorLiberado: fornecedorColaborador.liberado, filialLiberada: filiais.liberada };

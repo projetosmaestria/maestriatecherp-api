@@ -85,6 +85,7 @@ function campos() {
 			// O pedido aprovado com a previsão vencida e ainda não recebido por inteiro
 			especiais: { atrasada: { rotulo: 'atrasada (já passou e não recebido)', sql: "c.DATA_RECEB > '1900-01-01' AND c.DATA_RECEB < CURDATE() AND c.SITUACAO IN ('EA', 'AI', 'AP', 'FP')" } },
 		},
+		data_pedido: { rotulo: 'Data do pedido', grupo: 'Datas', tipo: 'data', sql: 'c.DATA_PEDIDO' },
 		data_aprovacao: { rotulo: 'Data da aprovação', grupo: 'Datas', tipo: 'data', sql: 'c.DATA_APROVACAO' },
 		data_cancelamento: { rotulo: 'Data do cancelamento', grupo: 'Datas', tipo: 'data', sql: 'c.DATA_CANCELAMENTO' },
 	};
@@ -92,7 +93,8 @@ function campos() {
 
 /*
  * Colunas da grid: as padrão são as da listagem original. Tipos próprios da tela (desenhados no front):
- * numero_compra, fornecedor, total e situacao.
+ * numero_compra, fornecedor, total e situacao. Na tela Pedidos de compra o "Nº / data" mostra a data do pedido
+ * (desenhada no front); o mesmo catálogo vale para as duas telas.
  */
 function colunas() {
 	return {
@@ -123,13 +125,13 @@ function colunas() {
 		get transportadora() { return { rotulo: 'Transportadora', grupo: 'Pagamento e entrega', tipo: 'texto', sql: `(SELECT COALESCE(NULLIF(TRIM(t.NOME_FANTASIA), ''), TRIM(t.RAZAO_SOCIAL)) FROM ${P()}_publico.cad_forn t WHERE t.CODIGO = c.TRANSPORTADORA AND c.TRANSPORTADORA > 0)` }; },
 		observacoes: { rotulo: 'Observações', grupo: 'Pagamento e entrega', tipo: 'texto', sql: "NULLIF(TRIM(CAST(LEFT(c.OBSERVACOES, 200) AS CHAR)), '')", ordem: false },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
-		data_pedido: { rotulo: 'Data do pedido', grupo: 'Datas', tipo: 'data', dado: 'data_pedido', ordem: false },
+		data_pedido: { rotulo: 'Data do pedido', grupo: 'Datas', tipo: 'data', dado: 'data_pedido', ordem: 'data_pedido' },
 		data_aprovacao: { rotulo: 'Aprovação', grupo: 'Datas', tipo: 'data', sql: dataSql('c.DATA_APROVACAO') },
 		dias_em_aberto: { rotulo: 'Dias em aberto', grupo: 'Datas', tipo: 'numero', dado: 'dias_em_aberto', ordem: false },
 	};
 }
 
-// Filtros prontos
+// Filtros prontos (os de orçamentos; os de pedidos em ATALHOS_PEDIDO)
 const ATALHOS = [
 	{ nome: 'Entrega atrasada', definicao: { op: 'E', itens: [{ campo: 'data_recebimento', operador: 'atrasada' }] } },
 	{ nome: 'Em aberto há mais de 7 dias', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['EA'] }, { campo: 'data_cadastro', operador: 'mais_de_dias', valor: 7 }] } },
@@ -137,6 +139,14 @@ const ATALHOS = [
 	{ nome: 'Sem status', definicao: { op: 'E', itens: [{ campo: 'status', operador: 'vazio' }] } },
 	{ nome: 'Compra automática', definicao: { op: 'E', itens: [{ campo: 'compra_automatica', operador: 'sim' }] } },
 	{ nome: 'Cadastrados nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'ultimos_dias', valor: 30 }] } },
+];
+
+const ATALHOS_PEDIDO = [
+	{ nome: 'Entrega atrasada', definicao: { op: 'E', itens: [{ campo: 'data_recebimento', operador: 'atrasada' }] } },
+	{ nome: 'Faturados em parte', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['FP'] }] } },
+	{ nome: 'Acima de R$ 10.000', definicao: { op: 'E', itens: [{ campo: 'total_geral', operador: 'maior_igual', valor: 10000 }] } },
+	{ nome: 'Sem status', definicao: { op: 'E', itens: [{ campo: 'status', operador: 'vazio' }] } },
+	{ nome: 'Pedidos dos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_pedido', operador: 'ultimos_dias', valor: 30 }] } },
 ];
 
 /** Todos os campos valem para quem consulta a tela. */
@@ -158,14 +168,17 @@ async function catalogo(req, res) {
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(DESCRICAO), ' (inativa)'), TRIM(DESCRICAO)) texto FROM ${pub}.cad_fpgt ORDER BY ATIVO = 'N', DESCRICAO`).catch(() => []),
 			consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${pub}.cad_pgru ORDER BY NOME`).catch(() => []),
 		]);
+		// ?tipo=orcamento|pedido: só as situações e os status da tela (como o desktop)
+		const tipo = ['orcamento', 'pedido'].includes(req.query.tipo) ? req.query.tipo : '';
+		const situacoes = { orcamento: ['EA', 'RE', 'CA'], pedido: ['AI', 'AP', 'FP', 'FI', 'BM', 'CA'] }[tipo] || Object.keys(SITUACOES);
 		const opcoes = {
-			situacao: doMapa(SITUACOES), status, filial: empresas, comprador: colaboradores, solicitante: colaboradores, aprovador: colaboradores,
+			situacao: situacoes.map((valor) => ({ valor, texto: SITUACOES[valor] })), status, filial: empresas, comprador: colaboradores, solicitante: colaboradores, aprovador: colaboradores,
 			forma_pagamento: formas, grupo_produto: grupos, frete: doMapa(FRETES), fornecedor_uf: UFS.map((uf) => ({ valor: uf, texto: uf })),
 		};
 		const lista = catalogoPublico(campos(), await permitido(req))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))
 			.filter((c) => c.tipo !== 'lista' || c.busca || (c.opcoes && c.opcoes.length));
-		res.json({ campos: lista, atalhos: ATALHOS });
+		res.json({ campos: lista, atalhos: tipo === 'pedido' ? ATALHOS_PEDIDO : ATALHOS });
 	} catch (erro) {
 		console.error('Erro ao montar o catálogo de filtros de orçamentos de compra:', erro);
 		res.status(500).json({ message: 'Erro ao carregar os filtros avançados.' });

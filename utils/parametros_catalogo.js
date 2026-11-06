@@ -96,9 +96,9 @@ const COMPRAS_SISTEMA = {
 };
 const COMPRAS_EMPRESA = {
 	SEPAR_AUTO_COMPRA: { ...SN, rotulo: 'Separar automaticamente o pedido de compra', ajuda: 'Ao finalizar ou reabrir um pedido de compra, os produtos sem controle de lote/série já ficam separados.' },
-	ENVIA_EMAIL_APROVA_PED_COMPRA: { ...SN, rotulo: 'E-mail ao aprovar o pedido de compra', ajuda: `Envia e-mail ao comprador quando o orçamento de compra é aprovado.${SO_EMAIL_DESKTOP}` },
+	ENVIA_EMAIL_APROVA_PED_COMPRA: { ...SN, rotulo: 'E-mail ao aprovar o pedido de compra', ajuda: `Envia e-mail ao comprador quando o orçamento de compra é aprovado.${SO_EMAIL_DESKTOP} O aviso no sino do comprador (SAX Web e aplicativo) é sempre enviado quando o orçamento é aprovado ou reprovado pelo SAX Web ou pelo aplicativo, independente deste parâmetro.` },
 	ENVIA_EMAIL_FINALIZA_PED_COMPRA: { ...SN, rotulo: 'E-mail ao finalizar o pedido de compra', ajuda: `Envia e-mail ao comprador quando o orçamento vira pedido.${SO_EMAIL_DESKTOP}` },
-	ENVIA_STATUS_ORDEM_COMPRA: { ...SN, rotulo: 'E-mail com o status do pedido de compra', ajuda: `Liga o envio dos e-mails de status do pedido de compra (aprovação, finalização e cancelamento).${SO_EMAIL_DESKTOP}` },
+	ENVIA_STATUS_ORDEM_COMPRA: { ...SN, rotulo: 'E-mail com o status do pedido de compra', ajuda: `Liga o envio dos e-mails de status do pedido de compra (aprovação, finalização e cancelamento).${SO_EMAIL_DESKTOP} O aviso no sino do comprador (SAX Web e aplicativo) é sempre enviado quando o orçamento é aprovado ou reprovado pelo SAX Web ou pelo aplicativo, independente deste parâmetro.` },
 };
 const VENDAS_COMPRAS_SISTEMA = {
 	AGRUPA_PRODUTOS_VENDA: { ...SN, rotulo: 'Agrupar produto repetido', ajuda: 'Ao lançar de novo um produto que já está no orçamento, soma a quantidade na linha existente em vez de criar outra.' },
@@ -276,6 +276,25 @@ const COTACOES_EMPRESA = {
 	cotacao_mensagem_padrao: { tipo: 'texto', max: 1000, padrao: '', tabela: 'empresa_parametros', rotulo: 'Mensagem padrão ao fornecedor', ajuda: 'Texto da mensagem de WhatsApp e e-mail que leva o link da cotação ao fornecedor. Marcadores: {fornecedor}, {empresa}, {cotacao}, {prazo} e {link}. Em branco, vale a mensagem do sistema. (Só no SAX Web.)' },
 };
 
+// Solicitações de compra (Compras > Solicitações de compra; VENDAS/SolicCompra.pas e CadSolicCompra.pas do desktop)
+const SOLICITACOES_SISTEMA = {
+	FORMULA_ESTOQUE_REAL: { tipo: 'texto', max: 200, rotulo: 'Fórmula do estoque real', ajuda: 'O que compõe o estoque real: partes somadas (+) ou subtraídas (-), como "+funEstoqueGeral+funProdCompra-funProdVenda". Partes: funEstoqueGeral (estoque atual dos setores), funProdCompra (pedidos de compra a receber), funAcabEmMont (montagem a produzir), funProdVenda (pedidos de venda a entregar), funProdOrdemServico (ordens de serviço aprovadas), funProdOrcamentoVenda (orçamentos em aberto), funMvtoTransferenciaEnt e funMvtoTransferenciaSai (transferências a receber e a enviar), funAjusteEmpenhoProducao (empenho da produção), funSubEmMont e funSubEmPed (componentes de lotes e pedidos de montagem). Vale na aba Estoque da consulta de solicitações do desktop e, no SAX Web, na prévia das Solicitações de compra (estoque por setor) e em Compras > Movimentação de estoque. No SAX Web o estoque atual sempre entra na conta. Altere com cuidado: muda o estoque real em todo o sistema.' },
+	DESTACAR_PRODUTO_ESTOQUE: { ...SN, rotulo: 'Destacar produtos com solicitação de compra aguardando', ajuda: 'Na consulta de produtos do SAX desktop, pinta de cinza os produtos que têm solicitação de compra aguardando e de vermelho os sem estoque. (Só no SAX desktop: no SAX Web a prévia da solicitação mostra as outras solicitações aguardando do mesmo produto.)' },
+};
+const SOLICITACOES_EMPRESA = {
+	SOLIC_COMPRA_AUTOMATICA: { ...SN, rotulo: 'Gerar solicitação de compra automática', ajuda: 'Com "Sim", ao faturar uma saída nesta empresa pelo SAX desktop, o produto com estoque mínimo que ficar abaixo dele ganha uma solicitação de compra automática (origem "Automática") com a quantidade que falta para o mínimo. A geração acontece só no faturamento do desktop; o SAX Web mostra essas solicitações e a origem, mas não gera.' },
+};
+
+// DRE Gerencial (FINANCEIRO/DRE.pas e forms_relatorio/u_relAnaliseFinanceira.pas do desktop: Análise financeira)
+const DRE_SISTEMA = {
+	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} Na Análise financeira do desktop e no filtro "Empresa" do DRE Gerencial do SAX Web, as empresas aparecem com este nome.` },
+};
+const DRE_EMPRESA = {
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda} A Análise financeira do desktop lê este parâmetro da empresa escolhida, mas não mostra quantidades; o DRE Gerencial do SAX Web mostra só valores em reais (2 casas) e não o usa.` },
+	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda} A Análise financeira do desktop lê este parâmetro, mas o CMV sai sempre com 2 casas; o DRE Gerencial do SAX Web também mostra 2 casas.` },
+	dre_regime_padrao: { tipo: 'lista', opcoes: { competencia: 'Competência', pagamento: 'Pagamento (caixa)', vencimento: 'Vencimento' }, padrao: 'competencia', tabela: 'empresa_parametros', rotulo: 'Regime padrão do DRE Gerencial', ajuda: 'Regime que o DRE Gerencial já traz marcado ao abrir: pela competência dos títulos (valor do título), pelo pagamento (regime de caixa: valor pago, com juros e descontos, na data do pagamento) ou pelo vencimento. O usuário pode trocar na hora de gerar. Vale a empresa do login. (Só no SAX Web.)' },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -289,8 +308,10 @@ const ASSUNTOS = {
 	vendas_compras: { rotulo: 'Orçamentos de venda e de compra', icone: 'fa-file-alt', sistema: VENDAS_COMPRAS_SISTEMA, empresa: VENDAS_COMPRAS_EMPRESA },
 	compras: { rotulo: 'Compras', icone: 'fa-shopping-cart', sistema: COMPRAS_SISTEMA, empresa: COMPRAS_EMPRESA },
 	cotacoes: { rotulo: 'Cotações de compra', icone: 'fa-balance-scale', sistema: COTACOES_SISTEMA, empresa: COTACOES_EMPRESA },
+	solicitacoes_compra: { rotulo: 'Solicitações de compra', icone: 'fa-clipboard-list', sistema: SOLICITACOES_SISTEMA, empresa: SOLICITACOES_EMPRESA },
 	financeiro: { rotulo: 'Financeiro: plano financeiro e tipos de recebimento', icone: 'fa-coins', sistema: FINANCEIRO_SISTEMA, empresa: FINANCEIRO_EMPRESA },
 	caixa: { rotulo: 'Financeiro: caixa/balcão', icone: 'fa-cash-register', sistema: CAIXA_SISTEMA },
+	dre: { rotulo: 'Financeiro: DRE Gerencial', icone: 'fa-chart-line', sistema: DRE_SISTEMA, empresa: DRE_EMPRESA },
 	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },
 	auxiliares: { rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs', sistema: AUX_SISTEMA },
 	ppcp: { rotulo: 'PPCP (produção)', icone: 'fa-industry', sistema: PPCP_SISTEMA },
