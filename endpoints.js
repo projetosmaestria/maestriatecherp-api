@@ -97,6 +97,7 @@ module.exports = function (app) {
     app.use('/caixa_balcao', require('./routes/financeiro/caixa_balcao.js'));
     app.use('/baixa_titulos', require('./routes/financeiro/baixa_titulos.js'));
     app.use('/agrupamento_titulos', require('./routes/financeiro/agrupamento_titulos.js'));
+    app.use('/recalculo', require('./routes/financeiro/recalculos.js'));
 
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));
