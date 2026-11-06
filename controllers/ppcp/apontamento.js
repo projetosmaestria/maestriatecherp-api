@@ -365,7 +365,7 @@ module.exports.buscarPorCodigoBarras = async function (req, res) {
 };
 
 // GET /apontamento/rfid/:hex - leitura pelo RFID da ordem de produção (producoes.TAG). A OP é identificada pela tag
-// e a operação apontada é a etapa cuja célula de trabalho é a do usuário logado (cad_vend.CELULA_TRAB_ID); pelo código
+// e a operação apontada é a etapa cuja célula de trabalho é a do usuário logado (cad_vend.CELULA_TRABALHO); pelo código
 // de barras (GET /barras/:codBarras) vale a célula da própria operação. Depois de achar a etapa, a resposta é a mesma
 // da consulta por código de barras e o apontamento segue pelas mesmas rotas e regras.
 module.exports.buscarPorRfid = async function (req, res) {

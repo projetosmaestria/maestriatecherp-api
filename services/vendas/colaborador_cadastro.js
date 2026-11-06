@@ -60,8 +60,8 @@ const CAMPOS = {
 	gestor_equipe: { col: 'GESTOR_EQUIPE', tipo: 'sn', rotulo: 'Supervisor/gestor de equipe' },
 	colaborador_supervisor_id: { col: 'COLABORADOR_SUPERVISOR_ID', tipo: 'vinculo', nulo: true, rotulo: 'Colaborador supervisor' },
 	cod_barras: { col: 'COD_BARRAS', max: 13, rotulo: 'Código de barras' },
-	// Célula de trabalho do usuário (PPCP): o apontamento por RFID usa a etapa dela. Coluna criada por scripts_banco/script_celula_usuario.sql
-	celula_trab_id: { col: 'CELULA_TRAB_ID', tipo: 'vinculo', opcional: true, rotulo: 'Célula de trabalho (PPCP)' },
+	// Célula de trabalho do usuário (PPCP): o apontamento por RFID usa a etapa dela. Coluna cad_vend.CELULA_TRABALHO (a mesma da impressora de etiquetas da célula)
+	celula_trab_id: { col: 'CELULA_TRABALHO', tipo: 'vinculo', nulo: true, opcional: true, rotulo: 'Célula de trabalho (PPCP)' },
 
 	calculo_conta_corrente_ativa: { col: 'CALCULO_CONTA_CORRENTE_ATIVA', tipo: 'sn', rotulo: 'Conta corrente ativa (calcular)' },
 	limite_conta_corrente_negativo: { col: 'LIMITE_CONTA_CORRENTE_NEGATIVO', tipo: 'valor', rotulo: 'Limite de saldo negativo' },

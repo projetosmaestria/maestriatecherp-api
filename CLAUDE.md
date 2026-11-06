@@ -199,3 +199,12 @@ await auditoria.registrar(req, { tabela: 'cad_forn', entidade: 'Fornecedor', reg
 ## Notas sobre testes
 
 Os testes ficam em `test/` (não ficam ao lado do código-fonte) e usam `supertest` contra o `app` exportado por `app.js`. A cobertura é baixa e vários arquivos de teste existentes são majoritariamente esqueleto comentado (veja `test/app.js`, `test/compra/fornecedor.test.js`) — trate-os como exemplos do formato pretendido, não como uma suíte de regressão confiável. `app.js` não chama `.listen()` quando `NODE_ENV=test`, então os testes podem dar `require('../app')` e testá-lo via supertest sem abrir uma porta.
+
+## Referência a arquivo `.pas` (SAX desktop)
+
+Quando o usuário citar um arquivo `.pas` (ex.: `uUsuario.pas`), procure-o no SAX desktop, dentro de `sax/Forms And Units` **e em todas as suas subpastas** (ex.: `sax/Forms And Units/_Shared/entidade/uUsuario.pas`, a partir da pasta `XKEY`). Não conclua que "não há referência" a um campo, tabela ou regra sem ter aberto o `.pas` citado.
+
+- Localize o arquivo pelo nome (`find sax -iname "<nome>*"`) em vez de varrer o desktop inteiro com `grep -r`: a pasta é grande e a busca recursiva estoura o tempo limite.
+- Cuidado com cópias do mesmo nome em outras pastas (ex.: `sax/Projetos/TryIcon/lib/Units/`): vale a de `Forms And Units`, salvo se o usuário indicar outra.
+- Os `.pas` estão em ISO-8859-1 com CRLF: pesquise por nome de coluna e de campo (ex.: `grep -niE "CELULA" uUsuario.pas`).
+- O desktop é a fonte das regras e dos nomes de coluna do banco: confira o `.pas` antes de criar ou renomear coluna, e confirme na base de testes (`192.168.100.241`, prefixo `zangraf_xkey`) quando houver dúvida.
