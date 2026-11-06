@@ -48,7 +48,7 @@ const texto = (v, max) => String(v === undefined || v === null ? '' : v).trim().
 
 /**
  * POST /celula_trabalho/impressora/imprimir
- * { cod_barras, produto, producao, cliente, operacao, copias (1-500), linguagem: 'ZPL' | 'ESCPOS' | 'PPLA' }
+ * { cod_barras, produto, producao, cliente ("código - nome"), os (número da OS = cad_orca.CODIGO), operacao, copias (1-500), linguagem: 'ZPL' | 'ESCPOS' | 'PPLA' }
  * Monta os comandos e envia para a impressora de rede da célula do usuário.
  */
 module.exports.imprimir = async function (req, res) {
@@ -74,6 +74,7 @@ module.exports.imprimir = async function (req, res) {
 			producao: texto(b.producao, 60),
 			cliente: texto(b.cliente, 200),
 			operacao: texto(b.operacao, 80),
+			os: texto(b.os, 40),
 		};
 		const bytes = etiqueta.montar(linguagem, dadosEtiqueta, copias);
 

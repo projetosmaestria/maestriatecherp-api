@@ -26,9 +26,10 @@ function zpl(e, copias = 1) {
 		'^XA', '^CI28', `^PW${LARGURA_PONTOS}`, `^LL${ALTURA_PONTOS}`, '^LH0,0',
 		`^FO16,14^A0N,26,26^FB290,3,0,L,0^FD${zplTexto(e.produto)}^FS`,
 	];
-	if (e.producao) l.push(`^FO16,112^A0N,24,24^FD${zplTexto(e.producao)}^FS`);
-	if (e.cliente) l.push(`^FO16,144^A0N,22,22^FB290,2,0,L,0^FD${zplTexto(e.cliente)}^FS`);
-	if (e.operacao) l.push(`^FO16,208^A0N,18,18^FD${zplTexto(e.operacao)}^FS`);
+	if (e.os) l.push(`^FO16,108^A0N,22,22^FDOS ${zplTexto(e.os)}^FS`);
+	if (e.producao) l.push(`^FO16,132^A0N,22,22^FD${zplTexto(e.producao)}^FS`);
+	if (e.cliente) l.push(`^FO16,158^A0N,20,20^FB290,2,0,L,0^FD${zplTexto(e.cliente)}^FS`);
+	if (e.operacao) l.push(`^FO16,210^A0N,18,18^FD${zplTexto(e.operacao)}^FS`);
 	l.push(`^FO325,20^BQN,2,5^FDMA,${zplTexto(e.cod_barras)}^FS`, `^FO325,190^A0N,18,18^FD${zplTexto(e.cod_barras)}^FS`, `^PQ${copias}`, '^XZ');
 	return Buffer.from(l.join('\n') + '\n', 'utf8');
 }
@@ -57,6 +58,7 @@ function escpos(e, copias = 1) {
 		partes.push(Buffer.from([0x1B, 0x45, 0x01]));
 		quebrar(e.produto, 32).forEach((linha) => partes.push(latin1(`${linha}\n`)));
 		partes.push(Buffer.from([0x1B, 0x45, 0x00]));
+		if (e.os) partes.push(latin1(`OS ${e.os}\n`));
 		if (e.producao) partes.push(latin1(`${e.producao}\n`));
 		quebrar(e.cliente, 42).forEach((linha) => partes.push(latin1(`${linha}\n`)));
 		if (e.operacao) partes.push(latin1(`${e.operacao}\n`));
@@ -88,7 +90,7 @@ function ppla(e, copias = 1) {
 	const comandos = [
 		`\x02m${CR}`, `\x02L${CR}`, `D11${CR}`,
 		texto(15, pplaTexto(e.produto, 48)),
-		texto(55, pplaTexto([e.producao, e.operacao].filter(Boolean).join('  '), 48)),
+		texto(55, pplaTexto([e.os ? `OS ${e.os}` : '', e.producao, e.operacao].filter(Boolean).join('  '), 48)),
 		texto(95, pplaTexto(e.cliente, 48)),
 		codigo ? `1E22070${String(135).padStart(4, '0')}0020${codigo}${CR}` : '',
 		texto(222, codigo, 1),
