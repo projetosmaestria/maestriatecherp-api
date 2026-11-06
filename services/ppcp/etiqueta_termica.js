@@ -1,12 +1,12 @@
 const net = require('net');
 
 /*
- * Etiqueta de operação em impressora térmica: monta os comandos (Zebra ZPL ou Epson ESC/POS) e envia por TCP
+ * Etiqueta de operação em impressora térmica: monta os comandos (Zebra ZPL, Epson ESC/POS ou Argox PPLA) e envia por TCP
  * (porta 9100 por padrão) para a impressora de rede cadastrada na célula de trabalho do usuário.
- * Etiqueta de 60 x 30 mm a 203 dpi (480 x 240 pontos).
+ * ZPL e ESC/POS: etiqueta de 60 x 30 mm a 203 dpi (480 x 240 pontos). PPLA (Argox): etiqueta de 90 x 25 mm.
  */
 
-const LINGUAGENS = ['ZPL', 'ESCPOS'];
+const LINGUAGENS = ['ZPL', 'ESCPOS', 'PPLA'];
 const LARGURA_PONTOS = 480;
 const ALTURA_PONTOS = 240;
 
@@ -71,8 +71,36 @@ function escpos(e, copias = 1) {
 	return Buffer.concat(partes);
 }
 
+// PPLA (Argox): só ASCII; tira os acentos e os caracteres de controle do texto
+const pplaTexto = (t, max) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+
+/**
+ * PPLA (Argox, ex.: OS-214): etiqueta de 90 x 25 mm (largura 90, altura 25). Posições em décimos de milímetro (comando "m").
+ * Linhas: produto, produção + operação, cliente; código de barras Code 128 do COD_BARRAS e o número embaixo.
+ * Linha de texto: rotação(1) fonte(1) largura(1) altura(1) 000 linha(4) coluna(4) texto;
+ * código de barras: rotação(1) tipo(1: E = Code 128) estreita(1) larga(1) altura(3) linha(4) coluna(4) dado.
+ */
+function ppla(e, copias = 1) {
+	const CR = '\r';
+	const texto = (linha, valor, fonte = 2) => (valor ? `1${fonte}11000${String(linha).padStart(4, '0')}0020${valor}${CR}` : '');
+	const q = String(Math.min(Math.max(Number(copias) || 1, 1), 9999)).padStart(4, '0');
+	const codigo = pplaTexto(e.cod_barras, 40).replace(/ /g, '');
+	const comandos = [
+		`\x02m${CR}`, `\x02L${CR}`, `D11${CR}`,
+		texto(15, pplaTexto(e.produto, 48)),
+		texto(55, pplaTexto([e.producao, e.operacao].filter(Boolean).join('  '), 48)),
+		texto(95, pplaTexto(e.cliente, 48)),
+		codigo ? `1E22070${String(135).padStart(4, '0')}0020${codigo}${CR}` : '',
+		texto(222, codigo, 1),
+		`Q${q}${CR}`, `E${CR}`,
+	];
+	return Buffer.from(comandos.join(''), 'ascii');
+}
+
 function montar(linguagem, etiqueta, copias = 1) {
-	return linguagem === 'ESCPOS' ? escpos(etiqueta, copias) : zpl(etiqueta, copias);
+	if (linguagem === 'ESCPOS') return escpos(etiqueta, copias);
+	if (linguagem === 'PPLA') return ppla(etiqueta, copias);
+	return zpl(etiqueta, copias);
 }
 
 /** Aceita "192.168.0.60", "192.168.0.60:9100" ou "host:porta". */
@@ -106,4 +134,4 @@ function enviar(endereco, bytes, { timeoutMs = 6000 } = {}) {
 	});
 }
 
-module.exports = { LINGUAGENS, ErroImpressora, montar, zpl, escpos, interpretarEndereco, enviar };
+module.exports = { LINGUAGENS, ErroImpressora, montar, zpl, escpos, ppla, interpretarEndereco, enviar };

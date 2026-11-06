@@ -45,7 +45,7 @@ const texto = (v, max) => String(v === undefined || v === null ? '' : v).trim().
 
 /**
  * POST /celula_trabalho/impressora/imprimir
- * { cod_barras, produto, producao, cliente, operacao, copias (1-500), linguagem: 'ZPL' | 'ESCPOS' }
+ * { cod_barras, produto, producao, cliente, operacao, copias (1-500), linguagem: 'ZPL' | 'ESCPOS' | 'PPLA' }
  * Monta os comandos e envia para a impressora de rede da célula do usuário.
  */
 module.exports.imprimir = async function (req, res) {
@@ -54,7 +54,7 @@ module.exports.imprimir = async function (req, res) {
 		const codBarras = texto(b.cod_barras, 60);
 		if (!/^[A-Za-z0-9._\-]{1,60}$/.test(codBarras)) return res.status(422).json({ message: 'Código de barras da operação inválido.' });
 		const linguagem = String(b.linguagem || 'ZPL').toUpperCase();
-		if (!etiqueta.LINGUAGENS.includes(linguagem)) return res.status(422).json({ message: 'Tipo de impressora inválido (use ZPL ou ESCPOS).' });
+		if (!etiqueta.LINGUAGENS.includes(linguagem)) return res.status(422).json({ message: 'Tipo de impressora inválido (use ZPL, ESCPOS ou PPLA).' });
 		const copias = Math.min(Math.max(parseInt(b.copias, 10) || 1, 1), 500);
 
 		const imp = await impressoraDoUsuario(req.userId);
