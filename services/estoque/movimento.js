@@ -20,6 +20,9 @@ const { ErroEstoque } = require('./erro');
  *   await definirSaldo({ produto, setor, saldo, tipo, chave, item, ... }, opcoes)  acerto/balanço: grava a diferença
  *   await converterUnidade({ produto, idUnidade, fatorNovo, fatorAntigo }, opcoes)  troca da unidade de entrada
  *   await criarLinhasSetores(produto, opcoes)  linhas zeradas de prod_setor nos setores ativos (produto novo)
+ *   await reservarLotesMovint({ codigo, origem, itens }, opcoes)  lotes escolhidos da requisição/transferência
+ *                                           (lotes_series_movint, aplicados pelo desktop ao efetuar; não mexe em saldo)
+ *   await apagarLotesMovint(codigo, opcoes)
  *
  * mov = {
  *   tipo: 'F' | 'P' | 'PU' | 'A' | ...     (mvto_produtos.TIPO)
@@ -589,6 +592,22 @@ async function criarLinhasSetores(produto, opcoes = {}) {
 	return r && r.affectedRows !== undefined ? r.affectedRows : 0;
 }
 
+/**
+ * Requisição/transferência entre setores (movinterno): grava em lotes_series_movint os lotes escolhidos de cada item,
+ * validados como saída do setor de origem (services/estoque/lotes.js::reservarMovint). Não mexe em saldo: o desktop
+ * aplica esses lotes ao efetuar. dados = { codigo, origem, itens: [{ produto, quantidade, lotes }] }.
+ */
+async function reservarLotesMovint(dados, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	return lotesServico.reservarMovint(amb, { ...dados, opcoes });
+}
+
+/** Apaga os lotes escolhidos de uma requisição/transferência (exclusão antes de efetuar). */
+async function apagarLotesMovint(codigo, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	return lotesServico.apagarMovint(amb, codigo);
+}
+
 /** Resposta padrão do erro da rotina (422/409) para os controllers; devolve true quando tratou. */
 function responderErro(res, erro) {
 	if (!(erro instanceof ErroEstoque)) return false;
@@ -598,5 +617,5 @@ function responderErro(res, erro) {
 
 module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
-	quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
+	reservarLotesMovint, apagarLotesMovint, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };

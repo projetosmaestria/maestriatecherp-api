@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /*
  * Trava contra regressão da regra "estoque só pela rotina única" (api/CLAUDE.md) para lotes/séries: procura no código
- * da API gravações (INSERT, UPDATE, DELETE, REPLACE) em lote_serie_setor e mvto_lotes_series, e INSERT/UPDATE/REPLACE
- * em lotes_series, fora de services/estoque/movimento.js e services/estoque/lotes.js, e falha (código 1) se encontrar.
+ * da API gravações (INSERT, UPDATE, DELETE, REPLACE) em lote_serie_setor, mvto_lotes_series e lotes_series_movint
+ * (lotes escolhidos da requisição/transferência, que o desktop aplica ao efetuar), e INSERT/UPDATE/REPLACE em
+ * lotes_series, fora de services/estoque/movimento.js e services/estoque/lotes.js, e falha (código 1) se encontrar.
  *
  *   node scripts/verificar_lotes.js        (também roda no `npm test`, em test/estoque/lotes_trava.test.js)
  *
@@ -17,9 +18,9 @@ const IGNORAR = [path.join('services', 'estoque', 'movimento.js'), path.join('se
 
 const PREFIXO = "[\\w`$.{}()'\"]*";
 const REGRAS = [
-	{ nome: 'SQL que grava saldo ou movimento de lote', re: new RegExp(`\\b(UPDATE|INSERT\\s+(IGNORE\\s+)?INTO|DELETE\\s+FROM|REPLACE\\s+INTO)\\s+${PREFIXO}\\b(lote_serie_setor|mvto_lotes_series)\\b`, 'i') },
+	{ nome: 'SQL que grava saldo ou movimento de lote', re: new RegExp(`\\b(UPDATE|INSERT\\s+(IGNORE\\s+)?INTO|DELETE\\s+FROM|REPLACE\\s+INTO)\\s+${PREFIXO}\\b(lote_serie_setor|mvto_lotes_series|lotes_series_movint)\\b`, 'i') },
 	{ nome: 'SQL que cria ou altera lote/série', re: new RegExp(`\\b(UPDATE|INSERT\\s+(IGNORE\\s+)?INTO|REPLACE\\s+INTO)\\s+${PREFIXO}\\blotes_series\\b(?!_)`, 'i') },
-	{ nome: 'nome de tabela de lote em lista (gravação dinâmica)', re: /['"`](lote_serie_setor|mvto_lotes_series)['"`]/ },
+	{ nome: 'nome de tabela de lote em lista (gravação dinâmica)', re: /['"`](lote_serie_setor|mvto_lotes_series|lotes_series_movint)['"`]/ },
 ];
 
 function arquivos(pasta) {

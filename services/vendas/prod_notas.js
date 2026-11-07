@@ -4,6 +4,7 @@ const Prod_notas = require('../../models/vendas/prod_notas');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const estoque = require('../estoque/movimento');
 const unidadesEstoque = require('../estoque/unidades');
+const rastreabilidade = require('../financeiro/rastreabilidade_nfe');
 
 /*
  * POST /prod_notas: inclui um item (mvto_produtos tipo F) num faturamento já gravado, pela rotina única de estoque
@@ -76,23 +77,29 @@ module.exports.create = async function (prod_nota, { req } = {}) {
     const agora = new Date();
     const p2 = (n) => String(n).padStart(2, '0');
 
-    const r = await db_principal.transaction((transaction) => estoque.movimentar({
-        chave, item, tipo: 'F', entSai, produto, setor, quantidade, fatorQtde: fator, fatorVal: u ? Number(u.FATOR_VAL) || 1 : 1,
-        unidade: u ? u.SIGLA : (sigla || 'UN'), itemUnid: u ? Number(u.ITEM) || 0 : 0, valor: unitario / fator, movSaldo,
-        casasQtde, custoMedio: custo.custoMedio, ultCusto: custo.ultCusto,
-        dia: prod_nota.data_mvto || `${agora.getFullYear()}-${p2(agora.getMonth() + 1)}-${p2(agora.getDate())}`, hora: prod_nota.hora_mvto,
-        colunas: {
-            CFOP: String(prod_nota.cfop || '').trim() || '1.102', VALOR_DESCONTO: numero(prod_nota.valor_desconto) || 0,
-            TOTAL: Number.isFinite(numero(prod_nota.total)) ? numero(prod_nota.total) : quantidade * unitario,
-        },
-        documento: { tipo: 'NOTA', chave, item },
-        // Lotes/séries do item ([{ lote_serie_id | lote, serie, validade, fabricacao, quantidade }]): exigidos, validados e
-        // gravados pela rotina (services/estoque/lotes.js); o fornecedor da nota vai para o lote novo
-        ...(Array.isArray(prod_nota.lotes) ? { lotes: prod_nota.lotes } : {}),
-        fornecedor: String(nota.CLI_FOR || '').toUpperCase() === 'F' ? Number(nota.CODIGO_CLI_FOR) || 0 : 0,
-    }, { transaction, req, filial: nota.FILIAL }));
+    const r = await db_principal.transaction(async (transaction) => {
+        const mov = await estoque.movimentar({
+            chave, item, tipo: 'F', entSai, produto, setor, quantidade, fatorQtde: fator, fatorVal: u ? Number(u.FATOR_VAL) || 1 : 1,
+            unidade: u ? u.SIGLA : (sigla || 'UN'), itemUnid: u ? Number(u.ITEM) || 0 : 0, valor: unitario / fator, movSaldo,
+            casasQtde, custoMedio: custo.custoMedio, ultCusto: custo.ultCusto,
+            dia: prod_nota.data_mvto || `${agora.getFullYear()}-${p2(agora.getMonth() + 1)}-${p2(agora.getDate())}`, hora: prod_nota.hora_mvto,
+            colunas: {
+                CFOP: String(prod_nota.cfop || '').trim() || '1.102', VALOR_DESCONTO: numero(prod_nota.valor_desconto) || 0,
+                TOTAL: Number.isFinite(numero(prod_nota.total)) ? numero(prod_nota.total) : quantidade * unitario,
+            },
+            documento: { tipo: 'NOTA', chave, item },
+            // Lotes/séries do item ([{ lote_serie_id | lote, serie, validade, fabricacao, quantidade }]): exigidos, validados e
+            // gravados pela rotina (services/estoque/lotes.js); o fornecedor da nota vai para o lote novo
+            ...(Array.isArray(prod_nota.lotes) ? { lotes: prod_nota.lotes } : {}),
+            fornecedor: String(nota.CLI_FOR || '').toUpperCase() === 'F' ? Number(nota.CODIGO_CLI_FOR) || 0 : 0,
+        }, { transaction, req, filial: nota.FILIAL });
+        // Rastro da NF-e a partir do lote do item de saída (parametros.INFORMAR_RASTREABILIDADE_VENDAS = 'S')
+        const rastro = await rastreabilidade.gravarDoItem({ nota: chave, item, entSai, quantidade, lotes: mov.lotes, rotulo: `O item ${item} (produto ${produto})` }, { transaction });
+        return { ...mov, avisos: [...(mov.avisos || []), ...(rastro.aviso ? [rastro.aviso] : [])] };
+    });
 
-    return this.details({ codigo: r.codigo });
+    const detalhe = await this.details({ codigo: r.codigo });
+    return detalhe && r.avisos.length ? { ...detalhe, avisos: r.avisos } : detalhe;
 }
 
 module.exports.details = async function (params) {

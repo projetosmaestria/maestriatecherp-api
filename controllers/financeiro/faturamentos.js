@@ -596,7 +596,7 @@ module.exports.create = async function (req, res) {
         const origemApp = String(req.body.origem || '').toUpperCase() === 'APP';
         if (origemApp) req.origemAuditoria = 'APP';
 
-        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
+        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados, avisos } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
 
         // Auditoria: inclusão da nota e de cada título gerado
         const plano = nf.get({ plain: true });
@@ -648,6 +648,9 @@ module.exports.create = async function (req, res) {
             whatsapp,
             // Produtos que a transação bloqueou para recálculo de preço (Compras > Custos e preços > Desbloqueio de produtos)
             produtos_bloqueados: bloqueados || [],
+            // Avisos que não impedem a gravação: lote vencido na saída, validade diferente do lote já cadastrado e o
+            // rastro da NF-e que precisa ser informado pelo SAX desktop (services/financeiro/rastreabilidade_nfe.js)
+            avisos: avisos || [],
         });
     } catch (error) {
         if (error instanceof FaturamentoEntrada.ErroValidacao) {

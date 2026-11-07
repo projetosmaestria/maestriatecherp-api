@@ -4,7 +4,10 @@
 //   argamassa com lote sem validade; rejunte com lote a vencer e uma divergência (saldo do produto × soma dos lotes);
 //   furadeira controlada por série (uma unidade por série);
 // - notas de entrada e de saída lançadas PELA API (POST /faturamentos), que cria os lotes e grava os saldos por lote;
-// - uma tentativa de saída acima do saldo do lote (a API recusa com 422; nada é gravado).
+// - uma tentativa de saída acima do saldo do lote (a API recusa com 422; nada é gravado);
+// - etapa 3: solicitação de transferência com lotes pela API (POST /movinterno/transferencia, fica em aberto), uma
+//   transferência efetuada e um acerto com lote como o SAX desktop (pela rotina única de estoque) e uma venda com o
+//   rastro da NF-e preenchido pelo lote (INFORMAR_RASTREABILIDADE_VENDAS ligado só durante a gravação).
 // Reexecutável (os produtos e as notas só são criados quando ainda não existem):
 //   node demo/dados/lotes_series.js
 const u = require('./util');
@@ -109,9 +112,88 @@ async function gerar(ctx = { contagem: {} }) {
       VALUES (2, ?, 0, 2, '', ?, 1) ON DUPLICATE KEY UPDATE ESTOQUE = ESTOQUE + 2`, [cod.rejunte, await unidade(cod.rejunte)]);
   }
 
+  await etapa3(cod, serie, unidade);
+
   const [qtd] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('publico', 'lotes_series')}`);
   if (ctx.contagem) ctx.contagem['Lotes e séries'] = qtd.qtd;
   return qtd.qtd;
+}
+
+/**
+ * Roda a rotina única de estoque (services/estoque/movimento.js) neste processo, numa transação do banco demo:
+ * usada para o que o SAX desktop grava e o SAX Web ainda não tem tela (efetuar a transferência, acerto de estoque).
+ */
+async function comRotina(fn) {
+  process.env.MULTI_EMPRESA = 'N';
+  process.env.DB_PREFIX = u.PREFIXO;
+  const Sequelize = require('sequelize');
+  const seq = new Sequelize(`${u.PREFIXO}_principal`, process.env.DB_USER, process.env.DB_PASSWORD, {
+    host: process.env.DEMO_DB_HOST || '127.0.0.1', port: process.env.DEMO_DB_PORT || '3307', dialect: 'mysql', logging: false,
+  });
+  try {
+    const estoque = require('../../services/estoque/movimento');
+    return await seq.transaction((transaction) => fn(estoque, { transaction, origem: 'API', observacao: 'Demonstração (gerador do demo)' }));
+  } finally {
+    await new Promise((r) => setTimeout(r, 300)); // aviso às integrações depois do commit
+    await seq.close();
+  }
+}
+
+async function etapa3(cod, serie, unidade) {
+  const T = u.T;
+  const lote = async (p, nome) => (await u.sql(`SELECT CODIGO FROM ${T('publico', 'lotes_series')} WHERE PRODUTO = ? AND (LOTE = ? OR SERIE = ?)`, [cod[p], nome, nome]))[0].CODIGO;
+  const [ja] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('principal', 'movinterno')} WHERE HISTORICO LIKE 'Demonstração: transferência com lotes%'`);
+  if (!Number(ja.qtd)) {
+    // 1. Solicitação em aberto: rejunte do lote RJ-118, Loja → Depósito central (o SAX desktop efetua pelos lotes escolhidos)
+    await u.api('POST', '/movinterno/transferencia', {
+      origemSetorId: 1, destinoSetorId: 2, historico: 'Demonstração: transferência com lotes (em aberto, efetuar no SAX desktop)',
+      itens: [{ produto_id: cod.rejunte, quantidade: 5, unidade: 'UN', lotes: [{ lote_serie_id: await lote('rejunte', 'RJ-118'), quantidade: 5 }] }],
+    });
+
+    // 2. Transferência efetuada: tinta do lote TA-2610 da Loja para o Mostruário. Criada pela API com o lote e efetuada
+    //    como o desktop (TransferenciaEntreSetores.pas): saída na origem e entrada no destino, TIPO T com a mesma chave/item
+    const r = await u.api('POST', '/movinterno/transferencia', {
+      origemSetorId: 1, destinoSetorId: 3, historico: 'Demonstração: transferência com lotes (efetuada)',
+      itens: [{ produto_id: cod.tinta, quantidade: 2, unidade: 'GL', lotes: [{ lote_serie_id: await lote('tinta', 'TA-2610'), quantidade: 2 }] }],
+    });
+    const codigo = Number(r.codigo);
+    const escolhidos = await u.sql(`SELECT LOTE_SERIE, QUANTIDADE FROM ${T('principal', 'lotes_series_movint')} WHERE CODIGO = ?`, [codigo]);
+    const lotes = escolhidos.map((l) => ({ loteSerie: l.LOTE_SERIE, quantidade: Number(l.QUANTIDADE) }));
+    await comRotina(async (estoque, opcoes) => {
+      const base = { chave: codigo, item: 1, tipo: 'T', produto: cod.tinta, quantidade: 2, unidade: 'GL', dia: u.dia(-3), lotes, documento: { tipo: 'TRANSFERENCIA', chave: codigo, item: 1 } };
+      await estoque.movimentar({ ...base, entSai: 'S', setor: 1 }, opcoes);
+      await estoque.movimentar({ ...base, entSai: 'E', setor: 3 }, opcoes);
+    });
+    await u.sql(`UPDATE ${T('principal', 'movinterno')} SET SITUACAO = 'E', DATA_EFETUACAO = ?, RESPONSAVEL = 1 WHERE CODIGO = ?`, [u.dia(-3), codigo]);
+
+    // 3. Acerto de estoque com lote (CADACERTOS.pas: TIPO A, CHAVE 0, ITEM sequencial): entrada de 3 sacos no lote AC3-7790
+    const [{ item }] = await u.sql(`SELECT COALESCE(MAX(ITEM), 0) + 1 item FROM ${T('principal', 'mvto_produtos')} WHERE CHAVE_MVTO = 0 AND TIPO = 'A'`);
+    await comRotina((estoque, opcoes) => estoque.movimentar({
+      chave: 0, item: Number(item), tipo: 'A', entSai: 'E', produto: cod.argamassa, setor: 1, quantidade: 3, unidade: 'SC', dia: u.dia(-2),
+      lotes: [{ loteSerie: 0, lote: 'AC3-7790', quantidade: 3 }], documento: { tipo: 'ACERTO', chave: 0, item: Number(item) },
+    }, opcoes));
+  }
+
+  // 4. Venda com o rastro da NF-e: rejunte do lote RJ-118 (um lote, com fabricação e validade); o parâmetro
+  //    "Informar rastreabilidade nas vendas" fica ligado só durante a gravação
+  const [jaRastro] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('principal', 'mvto_produtos_rastreabilidade')}`);
+  if (!Number(jaRastro.qtd)) {
+    const [cli] = await u.sql(`SELECT ENDERECO, NUMERO, COMPLEMENTO, BAIRRO, CIDADE, ESTADO, CEP FROM ${T('publico', 'cad_clie')} WHERE CODIGO = 2`);
+    const [par] = await u.sql(`SELECT INFORMAR_RASTREABILIDADE_VENDAS v FROM ${T('principal', 'parametros')} LIMIT 1`);
+    await u.sql(`UPDATE ${T('principal', 'parametros')} SET INFORMAR_RASTREABILIDADE_VENDAS = 'S'`);
+    try {
+      await u.api('POST', '/faturamentos', {
+        filial: 1, serie: serie.CODIGO, transacao: 1, cli_for: 'C', codigo_cli_for: 2, setor_id: 1, vendedor_id: 1, contas_pagar: [],
+        endereco_cli_for: cli.ENDERECO, numero_cli_for: cli.NUMERO, complemento_cli_for: cli.COMPLEMENTO, bairro_cli_for: cli.BAIRRO,
+        cidade_cli_for: cli.CIDADE, estado_cli_for: cli.ESTADO, cep_cli_for: cli.CEP || '00000-000',
+        dt_saida_entrada: u.dia(-1), observacoes: 'Demonstração: venda com lote e rastro da NF-e',
+        itens: [{ produto_id: cod.rejunte, quantidade: 4, valor_unitario: 22, valor_desconto: 0, cfop: '5.102', unidade_id: await unidade(cod.rejunte),
+          lotes: [{ lote_serie_id: await lote('rejunte', 'RJ-118'), quantidade: 4 }] }],
+      });
+    } finally {
+      await u.sql(`UPDATE ${T('principal', 'parametros')} SET INFORMAR_RASTREABILIDADE_VENDAS = ?`, [(par && par.v) || 'N']);
+    }
+  }
 }
 
 if (require.main === module) {

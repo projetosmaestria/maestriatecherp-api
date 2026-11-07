@@ -12,6 +12,7 @@ const estoque = require('../estoque/movimento');
 const unidadesEstoque = require('../estoque/unidades');
 const lotesEstoque = require('../estoque/lotes');
 const precos = require('../precos');
+const rastreabilidade = require('./rastreabilidade_nfe');
 const Mvto_tributo = require('../../models/financeiro/mvto_tributo');
 const VendNf = require('../../models/financeiro/vend_nf');
 const helper = require('../../utils/helper.util');
@@ -233,7 +234,7 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
     const unid = item.unid || { item: 0, fatorQtde: 1, fatorVal: 1, sigla: item.unidade || 'UN' };
     // Custo médio e último custo do produto antes da nota, por unidade base (NF.pas: RoundDec(custo × fator / fator, 6))
     const custo = unidadesEstoque.custoDoMovimento(item.produto || {}, { indice: indiceCusto });
-    await estoque.movimentar({
+    const mov = await estoque.movimentar({
         chave: nf.codigo, item: indice + 1, tipo: 'F', entSai, produto: item.produtoId, setor,
         quantidade: item.quantidade, fatorQtde: unid.fatorQtde, fatorVal: unid.fatorVal, unidade: unid.sigla, itemUnid: unid.item,
         casasQtde, custoMedio: custo.custoMedio, ultCusto: custo.ultCusto,
@@ -246,12 +247,19 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
         fornecedor: fornecedor || 0,
     }, { transaction, req, filial });
 
+    // Rastro da NF-e (mvto_produtos_rastreabilidade) a partir dos lotes do item de saída, com INFORMAR_RASTREABILIDADE_VENDAS = 'S'
+    const rastro = await rastreabilidade.gravarDoItem({
+        nota: nf.codigo, item: indice + 1, entSai, quantidade: item.quantidade, lotes: mov.lotes,
+        rotulo: `Item ${item.numero || indice + 1} (produto ${item.produtoId})`,
+    }, { transaction });
+
     // Nota de entrada: tributos zerados (o fluxo do web também não calcula na API)
     await Mvto_tributo.create({
         chave_mvto: nf.codigo, prod_serv: 'P', ent_sai: transacao.ent_sai || 'E', produto_id: item.produtoId, item: indice + 1,
         base_ipi: 0, valor_ipi: 0, base_icms: 0, valor_icms: 0, valor_difer: 0, valor_pis: 0, valor_cofins: 0,
         base_pis: 0, base_cofins: 0, base_iss: 0, valor_iss: 0,
     }, { transaction });
+    return { avisos: [...(mov.avisos || []), ...(rastro.aviso ? [rastro.aviso] : [])] };
 }
 
 async function gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) {
@@ -371,15 +379,17 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
             await VendNf.create({ cod_nf: nf.codigo, vendedor: cabecalho.vendedor_id, seq: 1 }, { transaction });
         }
 
+        const avisos = [];
         for (let i = 0; i < dados.itens.length; i++) {
-            await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial, casasQtde: dados.casasQtde, indiceCusto: dados.indice, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0 });
+            const g = await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial, casasQtde: dados.casasQtde, indiceCusto: dados.indice, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0 });
+            avisos.push(...g.avisos);
         }
 
         // Nota de entrada de compra: a transação configurada para bloquear marca o produto para recálculo (services/precos/bloqueio.js)
         const bloqueados = await precos.bloqueio.marcarPelaNota(dados.itens, dados.transacao, { transaction });
 
         const parcelas = dados.geraFinanceiro ? await gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) : [];
-        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados };
+        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos };
     });
 }
 

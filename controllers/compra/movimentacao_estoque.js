@@ -225,6 +225,9 @@ async function lerFiltros(q, userId) {
 		situacao: SITUACOES.includes(q.situacao) ? q.situacao : '',
 		ativo: ['S', 'N'].includes(q.ativo) ? q.ativo : '', // cadastro do produto (só na posição por produto)
 		unidade: UNIDADES_EXIBICAO[q.unidade] ? q.unidade : 'base',
+		// Lote ou série (só nas movimentações): número digitado ou o código do lote (lote_serie)
+		lote: String(q.lote || '').trim().slice(0, 50),
+		lote_serie: inteiro(q.lote_serie),
 	};
 	if (!f.data_inicial) f.data_inicial = f.data_final.slice(0, 8) + '01';
 	if (f.data_inicial > f.data_final) [f.data_inicial, f.data_final] = [f.data_final, f.data_inicial];
@@ -651,6 +654,12 @@ module.exports.movimentos = async function (req, res) {
 			repl.texto_like = `%${f.texto}%`;
 			repl.texto_num = inteiro(f.texto) ?? -1;
 		}
+		// Lote/série: movimentos com esse lote em mvto_lotes_series (mesma ponta: setor e entrada/saída do movimento)
+		if (f.lote || f.lote_serie) {
+			where += ` AND EXISTS (SELECT 1 FROM ${PRINCIPAL()}.mvto_lotes_series mls JOIN ${PUBLICO()}.lotes_series ls ON ls.CODIGO = mls.LOTE_SERIE
+				WHERE ${LIGACAO_LOTES} AND ${f.lote_serie ? 'ls.CODIGO = :lote_serie' : '(ls.LOTE LIKE :lote_like OR ls.SERIE LIKE :lote_like)'})`;
+			repl.lote_like = `%${f.lote}%`;
+		}
 
 		const { campo, direcao } = ordemPedida(req.query, ORDENACOES_MOVIMENTOS, { campo: 'data', direcao: 'desc' });
 		const order = ORDENACOES_MOVIMENTOS[campo].replace(/\{d\}/g, direcao.toUpperCase());
@@ -671,6 +680,7 @@ module.exports.movimentos = async function (req, res) {
 			${joins} WHERE ${where} ORDER BY ${order}${limite}`, repl);
 
 		await documentos(linhas);
+		const lotes = await lotesDosMovimentos(linhas.map((l) => l.codigo));
 		const cadastro = await cadastroProdutos([...new Set(linhas.map((l) => l.produto))]);
 		res.json({
 			total: num(total),
@@ -689,6 +699,8 @@ module.exports.movimentos = async function (req, res) {
 					quantidade_mov: arred(l.quantidade_mov), quantidade: arred(num(l.quantidade) / un.fator), quantidade_base: arred(l.quantidade),
 					setor: l.setor, setor_nome: l.setor_nome || (l.setor ? `Setor ${l.setor}` : 'Sem setor'), filial: l.filial,
 					documento: l.documento, participante: l.participante || '', cfop: String(l.cfop || '').trim(),
+					// Lotes/séries do movimento (mvto_lotes_series), na unidade do documento
+					lotes: lotes.get(l.codigo) || [],
 				};
 				if (verCustos) {
 					item.total = Math.round(num(l.total) * 100) / 100;
@@ -702,6 +714,33 @@ module.exports.movimentos = async function (req, res) {
 		res.status(500).json({ message: 'Não foi possível carregar as movimentações.', erro: erro.message || String(erro) });
 	}
 };
+
+/*
+ * Ligação de mvto_lotes_series com o movimento (m): mesma CHAVE_MVTO/ITEM/TIPO e mesma ponta (a transferência T tem
+ * as duas pontas com a mesma chave). Linhas antigas sem SETOR/ENT_SAI valem para o movimento da chave, como no estorno
+ * (services/estoque/movimento.js) e no rastreio do lote.
+ */
+const LIGACAO_LOTES = `mls.CHAVE_MVTO = m.CHAVE_MVTO AND mls.ITEM = m.ITEM AND mls.TIPO = m.TIPO
+	AND (mls.SETOR IS NULL OR mls.SETOR = 0 OR mls.SETOR = m.SETOR) AND (mls.ENT_SAI IS NULL OR mls.ENT_SAI = '' OR mls.ENT_SAI = m.ENT_SAI)`;
+
+/** Lotes/séries de cada movimento (código do mvto_produtos → [{ lote_serie, lote, serie, validade, quantidade }]). */
+async function lotesDosMovimentos(codigos) {
+	const mapa = new Map();
+	if (!codigos.length) return mapa;
+	const linhas = await consultar(`SELECT m.CODIGO mvto, ls.CODIGO lote_serie, TRIM(ls.LOTE) lote, TRIM(ls.SERIE) serie,
+			IF(ls.DATA_VALID > '1900-01-01', DATE_FORMAT(ls.DATA_VALID, '%Y-%m-%d'), NULL) validade, SUM(ABS(mls.QUANTIDADE)) quantidade
+		FROM ${PRINCIPAL()}.mvto_produtos m
+		JOIN ${PRINCIPAL()}.mvto_lotes_series mls ON ${LIGACAO_LOTES}
+		LEFT JOIN ${PUBLICO()}.lotes_series ls ON ls.CODIGO = mls.LOTE_SERIE
+		WHERE m.CODIGO IN (:codigos)
+		GROUP BY m.CODIGO, mls.LOTE_SERIE
+		ORDER BY m.CODIGO, ls.DATA_VALID, ls.CODIGO`, { codigos });
+	for (const l of linhas) {
+		if (!mapa.has(l.mvto)) mapa.set(l.mvto, []);
+		mapa.get(l.mvto).push({ lote_serie: num(l.lote_serie), lote: l.lote || '', serie: l.serie || '', validade: l.validade || null, quantidade: arred(l.quantidade) });
+	}
+	return mapa;
+}
 
 /** Documento de origem de cada movimento: nota fiscal (com cliente/fornecedor) ou movimento interno. */
 async function documentos(linhas) {

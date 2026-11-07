@@ -13,7 +13,7 @@ const { ErroEstoque } = require('./erro');
  *   await rastreio(req, id)                                   cadastro do lote, saldo por setor e os movimentos (nota,
  *       fornecedor/cliente, data, quantidade, setor, entrada/saída)
  *   await recusarSeControla(produtos, fluxo)                  422 "faça pelo SAX desktop" quando algum produto controla lote
- *       (fluxos da web que ainda não informam lotes e não passam pela rotina, ex.: solicitação de transferência)
+ *       (fluxos da web que ainda não informam lotes e não passam pela rotina)
  *
  * Visibilidade por empresa: saldos e movimentos só dos setores das empresas liberadas ao usuário (utils/filiais_usuario.js).
  */

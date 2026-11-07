@@ -1838,10 +1838,15 @@ module.exports.estoqueProdutosSetor = async function (req, res) {
             estoquesMap[ps.produto] = parseFloat(ps.estoque) || 0;
         });
 
+        // Produtos com "Controla lote/série": a solicitação de transferência pede os lotes deles (modal compartilhado)
+        const controlados = await require('../../databases/sq_publico').query(`SELECT CODIGO FROM cad_prod WHERE CODIGO IN (:ids) AND CONTR_LOTE_SERIE = 'S'`,
+            { replacements: { ids: prodIds }, type: Sequelize.QueryTypes.SELECT }).catch(() => []);
+
         res.json({
             success: true,
             setorId: codSetor,
-            estoques: estoquesMap
+            estoques: estoquesMap,
+            lote_serie: controlados.map((p) => Number(p.CODIGO))
         });
     } catch (err) {
         console.error('[OPERACOES CONTROLLER] Erro ao obter estoques por setor:', err);

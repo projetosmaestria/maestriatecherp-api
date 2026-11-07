@@ -2,8 +2,8 @@ const { ErroEstoque } = require('./erro');
 
 /*
  * LOTES E SÉRIES NA ROTINA ÚNICA DE ESTOQUE. Chamado só por services/estoque/movimento.js (ver "Estoque: gravação só
- * pela rotina única" no CLAUDE.md da API): nenhum outro arquivo grava lotes_series, lote_serie_setor ou
- * mvto_lotes_series (trava: scripts/verificar_lotes.js e test/estoque/lotes_trava.test.js).
+ * pela rotina única" no CLAUDE.md da API): nenhum outro arquivo grava lotes_series, lote_serie_setor,
+ * mvto_lotes_series ou lotes_series_movint (trava: scripts/verificar_lotes.js e test/estoque/lotes_trava.test.js).
  *
  * Regras (desktop: NF.pas, _Shared/forms_cadastro/u_InsereLoteSerie.pas, _Shared/SelectLoteSerie.pas e
  * FuncoesProdutos.pas::AjustEstSetor; decisões de 07/11/2026):
@@ -257,4 +257,63 @@ async function preparar(amb, { mov, entSai, produto, setor, quantidadeSetor, opc
 	return { lotes: resolvidos, avisos };
 }
 
-module.exports = { preparar, conferirDistribuicao, repartir, normalizar, configuracao, produtoControla, TIPOS };
+/**
+ * Lotes/séries escolhidos numa requisição ou transferência entre setores (movinterno). Como o desktop
+ * (CadTransferenciaEntreSetores.pas 300-335): a escolha é gravada em lotes_series_movint ao criar e só é aplicada ao
+ * efetuar (TransferenciaEntreSetores.pas 500-560 e Requisicoes.pas lêem lotes_series_movint e chamam o AjustEstSetor com
+ * saída na origem e entrada no destino). Aqui nada muda de saldo: valida como uma saída do setor de origem (lote do
+ * produto, soma = quantidade do item, saldo do lote na origem, série = 1; vencido só gera aviso) e grava a reserva.
+ * Chamado só por movimento.js (reservarLotesMovint). itens: [{ produto, quantidade, lotes }].
+ * Devolve { avisos, lotes: [{ produto, lote_serie, lote, serie, quantidade }] }.
+ */
+async function reservarMovint(amb, { codigo, origem, itens = [], opcoes = {} }) {
+	codigo = parseInt(codigo, 10) || 0;
+	origem = parseInt(origem, 10) || 0;
+	if (!codigo) throw new Error('reservarMovint: informe o código da movimentação interna.');
+	const problemas = [];
+	const avisos = [];
+	const gravar = [];
+	for (const it of itens) {
+		const produto = parseInt(it.produto, 10) || 0;
+		if (!produto) continue;
+		const lotes = Array.isArray(it.lotes) ? it.lotes : [];
+		const ctrl = await produtoControla(amb, produto);
+		if (!ctrl.controla) {
+			if (lotes.length) problemas.push(`O produto ${produto}${ctrl.descricao ? ` - ${ctrl.descricao}` : ''} não controla lote/série (Cadastro de produtos > Estoque > Controla lote/série): retire os lotes do item.`);
+			continue;
+		}
+		if (!origem) { problemas.push(`O produto ${produto}${ctrl.descricao ? ` - ${ctrl.descricao}` : ''} controla lote/série: informe o setor de origem para escolher os lotes.`); continue; }
+		try {
+			// Quantidade do item na origem sem conversão de unidade, como a escolha do desktop (SelectLoteSerie limita
+			// a quantidade de cada lote ao saldo dele no setor); a conversão pelo fator é feita ao efetuar
+			const r = await preparar(amb, {
+				mov: { quantidade: numero(it.quantidade), lotes, documento: { tipo: 'TRANSFERENCIA' } },
+				entSai: 'S', produto, setor: origem, quantidadeSetor: numero(it.quantidade), opcoes,
+			});
+			avisos.push(...r.avisos);
+			for (const l of r.lotes) gravar.push({ produto, lote_serie: l.loteSerie, lote: l.lote, serie: l.serie, quantidade: l.quantidade });
+		} catch (erro) {
+			if (!(erro instanceof ErroEstoque)) throw erro;
+			problemas.push(erro.message);
+		}
+	}
+	if (problemas.length) throw new ErroEstoque(422, problemas.join(' '), problemas.map((motivo) => ({ motivo })));
+
+	// Regrava a escolha inteira (o desktop apaga e grava de novo ao alterar a transferência)
+	await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_movint WHERE CODIGO = :codigo`, { codigo });
+	for (const g of gravar) {
+		await amb.exec(`INSERT INTO ${amb.PRI}.lotes_series_movint (CODIGO, PRODUTO, LOTE_SERIE, QUANTIDADE, SINCRONIZADO)
+			VALUES (:codigo, :produto, :lote, :quantidade, 0)`, { codigo, produto: g.produto, lote: g.lote_serie, quantidade: arred(g.quantidade) });
+	}
+	return { avisos, lotes: gravar };
+}
+
+/** Apaga a escolha de lotes de uma requisição/transferência (exclusão da movimentação interna ainda não efetuada). */
+async function apagarMovint(amb, codigo) {
+	codigo = parseInt(codigo, 10) || 0;
+	if (!codigo) return 0;
+	const [r] = await amb.seq.query(`DELETE FROM ${amb.PRI}.lotes_series_movint WHERE CODIGO = :codigo`, { replacements: { codigo }, transaction: amb.transaction });
+	return r && r.affectedRows !== undefined ? r.affectedRows : 0;
+}
+
+module.exports = { preparar, conferirDistribuicao, repartir, normalizar, configuracao, produtoControla, reservarMovint, apagarMovint, TIPOS };

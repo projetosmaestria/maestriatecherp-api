@@ -6,8 +6,27 @@ const helper = require('../../utils/helper.util');
 const dbPrincipal = require('../../databases/sq_principal');
 const dbProducao = require('../../databases/sq_producao');
 const dbPublico = require('../../databases/sq_publico');
-const lotesConsultas = require('../../services/estoque/lotes_consultas');
+const estoque = require('../../services/estoque/movimento');
+const auditoria = require('../../utils/auditoria');
 const { ErroEstoque } = require('../../services/estoque/erro');
+
+/*
+ * Lotes/séries: cada item de produto com "Controla lote/série" leva `lotes: [{ lote_serie_id | lote, serie, quantidade }]`,
+ * escolhidos entre os lotes com saldo no setor de origem (modal compartilhado public/dist/js/helpers/buscas/lote_serie.js).
+ * Gravados em lotes_series_movint pela rotina única (services/estoque/movimento.js::reservarLotesMovint), como o
+ * CadTransferenciaEntreSetores do desktop; o desktop aplica esses lotes ao efetuar (TransferenciaEntreSetores.pas).
+ */
+const ROTULOS_AUDITORIA = { tipo_mov: 'Tipo', origem: 'Setor de origem', destino: 'Setor de destino', historico: 'Histórico', itens: 'Itens', lotes: 'Lotes/séries', situacao: 'Situação' };
+
+/** Itens com os lotes, para a reserva da rotina. */
+const itensDaReserva = (itens) => (itens || []).map((it) => ({
+    produto: parseInt(it && (it.produto_id || it.produto)) || 0,
+    quantidade: parseFloat(it && it.quantidade) || 0,
+    lotes: it && Array.isArray(it.lotes) ? it.lotes : undefined,
+}));
+
+const resumoItens = (itens) => (itens || []).map((it) => `${parseInt(it.produto_id || it.produto) || 0} × ${parseFloat(it.quantidade) || 0}`).join(', ');
+const resumoLotes = (lotes) => (lotes || []).map((l) => `${l.produto}: ${[l.lote, l.serie].filter(Boolean).join('/') || l.lote_serie} (${l.quantidade})`).join(', ');
 
 /**
  * Controller responsável pela Movimentação Interna (movinterno e prod_movint) no PPCP.
@@ -145,38 +164,45 @@ module.exports.create = async function (req, res) {
             body.data_mov = new Date().toISOString().slice(0, 10);
         }
 
-        // Produto com lote/série: o desktop efetua pelos lotes de lotes_series_movint, que a web ainda não grava
-        if (Array.isArray(body.itens)) {
-            await lotesConsultas.recusarSeControla(body.itens.map((it) => it && (it.produto_id || it.produto)), 'a requisição/transferência');
-        }
-
         // Nasce aberta: efetuar (que movimenta o estoque) é feito no SAX desktop
         body.situacao = 'A';
         delete body.data_efetuacao;
-        const novoMov = await Movinterno.create(body);
-        const movCodigo = helper.verificarDecodificarPk(novoMov.codigo);
+        const itens = Array.isArray(body.itens) ? body.itens : [];
 
-        // Se houver itens associados, insere em prod_movint
-        if (body.itens && Array.isArray(body.itens) && body.itens.length > 0) {
-            const bulkItens = body.itens.map((it, idx) => ({
-                codigo: movCodigo,
-                item: idx + 1,
-                produto: parseInt(it.produto_id || it.produto),
-                quantidade: parseFloat(it.quantidade || 0),
-                custo: parseFloat(it.custo || 0),
-                unidade: String(it.unidade || 'UN').substring(0, 5),
-                tipo_mov: body.tipo_mov || 'T',
-                sincronizado: 0,
-                ordem_producao_id: body.producao_id || null
-            }));
+        // Cabeçalho, itens e lotes escolhidos numa só transação (lote inválido desfaz tudo)
+        const { novoMov, movCodigo, reserva } = await dbPrincipal.transaction(async (transaction) => {
+            const novoMov = await Movinterno.create(body, { transaction });
+            const movCodigo = helper.verificarDecodificarPk(novoMov.codigo);
+            if (itens.length > 0) {
+                const bulkItens = itens.map((it, idx) => ({
+                    codigo: movCodigo,
+                    item: idx + 1,
+                    produto: parseInt(it.produto_id || it.produto),
+                    quantidade: parseFloat(it.quantidade || 0),
+                    custo: parseFloat(it.custo || 0),
+                    unidade: String(it.unidade || 'UN').substring(0, 5),
+                    tipo_mov: body.tipo_mov || 'T',
+                    sincronizado: 0,
+                    ordem_producao_id: body.producao_id || null
+                }));
+                await ProdMovint.bulkCreate(bulkItens, { transaction });
+            }
+            const reserva = await estoque.reservarLotesMovint({ codigo: movCodigo, origem: body.origem, itens: itensDaReserva(itens) }, { transaction, req });
+            return { novoMov, movCodigo, reserva };
+        });
 
-            await ProdMovint.bulkCreate(bulkItens);
-        }
+        auditoria.registrar(req, {
+            tabela: 'movinterno', entidade: (body.tipo_mov || 'T') === 'Q' ? 'Requisição' : 'Transferência entre setores', registroId: movCodigo, acao: 'I',
+            rotulos: ROTULOS_AUDITORIA,
+            depois: { tipo_mov: body.tipo_mov || 'T', origem: body.origem, destino: body.destino, historico: body.historico, itens: resumoItens(itens), lotes: resumoLotes(reserva.lotes), situacao: 'A' },
+        }).catch((e) => console.error('[MOVI_INTERNO CONTROLLER] auditoria:', e.message));
 
         res.json({
             success: true,
             codigo: movCodigo,
             data: novoMov,
+            lotes: reserva.lotes,
+            avisos: reserva.avisos,
             message: `Movimentação interna #${movCodigo} gravada com sucesso!`
         });
     } catch (err) {
@@ -215,7 +241,20 @@ module.exports.update = async function (req, res) {
             return res.status(409).json({ success: false, message: `A movimentação interna ${req.params.id} já foi efetuada (o estoque já foi movimentado) e não pode ser alterada.` });
         }
 
+        // Os lotes foram escolhidos com o saldo do setor de origem: trocar a origem exige escolher de novo
+        if (dados.origem !== undefined && String(parseInt(dados.origem) || 0) !== String(found.origem ?? 0)) {
+            const [[reservados]] = await dbPrincipal.query('SELECT COUNT(*) total FROM lotes_series_movint WHERE CODIGO = ?', { replacements: [id] });
+            if (Number(reservados && reservados.total) > 0) {
+                return res.status(422).json({ success: false, message: `A movimentação interna ${req.params.id} tem lotes/séries escolhidos no setor de origem atual. Para trocar a origem, exclua a movimentação e crie de novo escolhendo os lotes do novo setor.`, campos: ['origem'] });
+            }
+        }
+
+        const antes = { origem: found.origem, destino: found.destino, historico: found.historico };
         await found.update(dados);
+        auditoria.registrar(req, {
+            tabela: 'movinterno', entidade: found.tipo_mov === 'Q' ? 'Requisição' : 'Transferência entre setores', registroId: id, acao: 'A', rotulos: ROTULOS_AUDITORIA,
+            antes, depois: { origem: found.origem, destino: found.destino, historico: found.historico },
+        }).catch((e) => console.error('[MOVI_INTERNO CONTROLLER] auditoria:', e.message));
 
         res.json({
             success: true,
@@ -240,8 +279,18 @@ module.exports.delete = async function (req, res) {
             return res.status(409).json({ success: false, message: `A movimentação interna ${req.params.id} já foi efetuada (o estoque já foi movimentado) e não pode ser excluída.` });
         }
 
-        await ProdMovint.destroy({ where: { codigo: id } });
-        const deleted = await Movinterno.destroy({ where: { codigo: id } });
+        // Lotes escolhidos (lotes_series_movint, pela rotina), itens e cabeçalho numa só transação
+        const deleted = await dbPrincipal.transaction(async (transaction) => {
+            await estoque.apagarLotesMovint(id, { transaction, req });
+            await ProdMovint.destroy({ where: { codigo: id }, transaction });
+            return Movinterno.destroy({ where: { codigo: id }, transaction });
+        });
+        if (deleted && atual) {
+            auditoria.registrar(req, {
+                tabela: 'movinterno', entidade: atual.tipo_mov === 'Q' ? 'Requisição' : 'Transferência entre setores', registroId: id, acao: 'E', rotulos: ROTULOS_AUDITORIA,
+                antes: { origem: atual.origem, destino: atual.destino, historico: atual.historico, situacao: atual.situacao },
+            }).catch((e) => console.error('[MOVI_INTERNO CONTROLLER] auditoria:', e.message));
+        }
 
         if (deleted) {
             res.json({
@@ -312,8 +361,6 @@ module.exports.transferencia = async function (req, res) {
             });
         }
 
-        // Produto com lote/série: o desktop efetua pelos lotes de lotes_series_movint, que a web ainda não grava
-        await lotesConsultas.recusarSeControla(itensValidos.map((it) => it.produto_id || it.produto), 'a transferência entre setores');
 
         // 1. Identifica dados da Ordem de Produção e Pedido
         let producaoId = parseInt(req.body.producao_id || 0);
@@ -413,72 +460,7 @@ module.exports.transferencia = async function (req, res) {
 
         const dataAtual = new Date().toISOString().slice(0, 10);
 
-        // 4. Insere o registro na tabela movinterno com os dados exatos solicitados:
-        // data_mov: data atual
-        // requerente: código do usuário logado
-        // data_efetuacao: '0000-00-00'
-        // responsavel: 0
-        // centro_custo: 0
-        // origem: código do setor de origem
-        // destino: código do setor de destino
-        // situacao: 'A'
-        // tipo_mov: 'T'
-        // sincronizado: 0
-        // pedido_id: código do pedido da ordem de produção
-        // producao_id: código da ordem de produção
-        // data_aguardando: '0000-00-00'
-        const [resMov] = await dbPrincipal.query(
-            `INSERT INTO movinterno (
-                DATA_MOV,
-                REQUERENTE,
-                DATA_EFETUACAO,
-                RESPONSAVEL,
-                CENTRO_CUSTO,
-                ORIGEM,
-                DESTINO,
-                HISTORICO,
-                SITUACAO,
-                TIPO_MOV,
-                SINCRONIZADO,
-                PEDIDO_ID,
-                PRODUCAO_ID,
-                DATA_AGUARDANDO
-            ) VALUES (
-                ?,
-                ?,
-                '0000-00-00',
-                0,
-                0,
-                ?,
-                ?,
-                ?,
-                'A',
-                'T',
-                0,
-                ?,
-                ?,
-                '0000-00-00'
-            );`,
-            {
-                replacements: [
-                    dataAtual,
-                    requerenteId,
-                    codOrigem,
-                    codDestino,
-                    historico,
-                    pedidoId,
-                    producaoId
-                ]
-            }
-        );
-
-        const movinternoId = resMov.insertId || (typeof resMov === 'number' ? resMov : 0);
-
-        if (!movinternoId) {
-            throw new Error('Falha ao obter o identificador da movimentação interna criada.');
-        }
-
-        // 5. Busca custos médios dos produtos selecionados
+        // 5. Busca custos médios dos produtos selecionados (antes da transação)
         const prodIds = [...new Set(itensValidos.map(it => parseInt(it.produto_id || it.produto)).filter(Boolean))];
         let custosMap = {};
         if (prodIds.length > 0) {
@@ -493,41 +475,121 @@ module.exports.transferencia = async function (req, res) {
             } catch (eCusto) {}
         }
 
-        // 6. Insere os itens na tabela prod_movint
-        for (let i = 0; i < itensValidos.length; i++) {
-            const it = itensValidos[i];
-            const pId = parseInt(it.produto_id || it.produto);
-            const qtd = parseFloat(it.quantidade);
-            const unid = String(it.unidade || 'UN').trim().substring(0, 5);
-            const custo = it.custo !== undefined ? parseFloat(it.custo) : (custosMap[pId] || 0);
+        // Cabeçalho, itens e lotes escolhidos (lotes_series_movint) numa só transação: lote inválido desfaz tudo
+        const { movinternoId, reserva } = await dbPrincipal.transaction(async (transaction) => {
 
-            await dbPrincipal.query(
-                `INSERT INTO prod_movint (
-                    CODIGO,
-                    ITEM,
-                    PRODUTO,
-                    QUANTIDADE,
-                    CUSTO,
-                    UNIDADE,
+            // 4. Insere o registro na tabela movinterno com os dados exatos solicitados:
+            // data_mov: data atual
+            // requerente: código do usuário logado
+            // data_efetuacao: '0000-00-00'
+            // responsavel: 0
+            // centro_custo: 0
+            // origem: código do setor de origem
+            // destino: código do setor de destino
+            // situacao: 'A'
+            // tipo_mov: 'T'
+            // sincronizado: 0
+            // pedido_id: código do pedido da ordem de produção
+            // producao_id: código da ordem de produção
+            // data_aguardando: '0000-00-00'
+            const [resMov] = await dbPrincipal.query(
+                `INSERT INTO movinterno (
+                    DATA_MOV,
+                    REQUERENTE,
+                    DATA_EFETUACAO,
+                    RESPONSAVEL,
+                    CENTRO_CUSTO,
+                    ORIGEM,
+                    DESTINO,
+                    HISTORICO,
+                    SITUACAO,
                     TIPO_MOV,
                     SINCRONIZADO,
-                    ORDEM_PRODUCAO_ID
+                    PEDIDO_ID,
+                    PRODUCAO_ID,
+                    DATA_AGUARDANDO
                 ) VALUES (
-                    ?, ?, ?, ?, ?, ?, 'T', 0, ?
+                    ?,
+                    ?,
+                    '0000-00-00',
+                    0,
+                    0,
+                    ?,
+                    ?,
+                    ?,
+                    'A',
+                    'T',
+                    0,
+                    ?,
+                    ?,
+                    '0000-00-00'
                 );`,
                 {
                     replacements: [
-                        movinternoId,
-                        i + 1,
-                        pId,
-                        qtd,
-                        custo,
-                        unid,
+                        dataAtual,
+                        requerenteId,
+                        codOrigem,
+                        codDestino,
+                        historico,
+                        pedidoId,
                         producaoId
-                    ]
+                    ],
+                    transaction
                 }
             );
-        }
+
+            const movinternoId = resMov.insertId || (typeof resMov === 'number' ? resMov : 0);
+
+            if (!movinternoId) {
+                throw new Error('Falha ao obter o identificador da movimentação interna criada.');
+            }
+
+            // 6. Insere os itens na tabela prod_movint
+            for (let i = 0; i < itensValidos.length; i++) {
+                const it = itensValidos[i];
+                const pId = parseInt(it.produto_id || it.produto);
+                const qtd = parseFloat(it.quantidade);
+                const unid = String(it.unidade || 'UN').trim().substring(0, 5);
+                const custo = it.custo !== undefined ? parseFloat(it.custo) : (custosMap[pId] || 0);
+
+                await dbPrincipal.query(
+                    `INSERT INTO prod_movint (
+                        CODIGO,
+                        ITEM,
+                        PRODUTO,
+                        QUANTIDADE,
+                        CUSTO,
+                        UNIDADE,
+                        TIPO_MOV,
+                        SINCRONIZADO,
+                        ORDEM_PRODUCAO_ID
+                    ) VALUES (
+                        ?, ?, ?, ?, ?, ?, 'T', 0, ?
+                    );`,
+                    {
+                        replacements: [
+                            movinternoId,
+                            i + 1,
+                            pId,
+                            qtd,
+                            custo,
+                            unid,
+                            producaoId
+                        ],
+                        transaction
+                    }
+                );
+            }
+
+            // 7. Lotes/séries escolhidos no setor de origem (produto com "Controla lote/série"), pela rotina única
+            const reserva = await estoque.reservarLotesMovint({ codigo: movinternoId, origem: codOrigem, itens: itensDaReserva(itensValidos) }, { transaction, req });
+            return { movinternoId, reserva };
+        });
+
+        auditoria.registrar(req, {
+            tabela: 'movinterno', entidade: 'Transferência entre setores', registroId: movinternoId, acao: 'I', rotulos: ROTULOS_AUDITORIA,
+            depois: { tipo_mov: 'T', origem: codOrigem, destino: codDestino, historico, itens: resumoItens(itensValidos), lotes: resumoLotes(reserva.lotes), situacao: 'A' },
+        }).catch((e) => console.error('[MOVI_INTERNO CONTROLLER] auditoria:', e.message));
 
         res.json({
             success: true,
@@ -535,6 +597,8 @@ module.exports.transferencia = async function (req, res) {
             movinterno_id: movinternoId,
             pedido_id: pedidoId,
             producao_id: producaoId,
+            lotes: reserva.lotes,
+            avisos: reserva.avisos,
             message: `Solicitação de transferência #${movinternoId} gravada com sucesso com ${itensValidos.length} item(ns)!`
         });
     } catch (err) {
