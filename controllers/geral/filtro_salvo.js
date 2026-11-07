@@ -77,6 +77,22 @@ const TELAS = {
 		const f = require('./regra_iss_filtros');
 		return { nome: 'Regras de ISS', campos: f.campos(), permitido: f.permitido };
 	},
+	regras_fcp: () => {
+		const f = require('./regra_fcp_filtros');
+		return { nome: 'Regras de FCP', campos: f.campos(), permitido: f.permitido };
+	},
+	documentos_gnre: () => {
+		const f = require('./documento_gnre_filtros');
+		return { nome: 'Documentos GNRe', campos: f.campos(), permitido: f.permitido };
+	},
+	tabela_cest: () => {
+		const f = require('./tabela_cest_filtros');
+		return { nome: 'Tabela CEST', campos: f.campos(), permitido: f.permitido };
+	},
+	tabela_anp: () => {
+		const f = require('./tabela_anp_filtros');
+		return { nome: 'Tabela ANP', campos: f.campos(), permitido: f.permitido };
+	},
 	tipos_servico: () => {
 		const f = require('./tipo_servico_filtros');
 		return { nome: 'Tipos de serviços', campos: f.campos(), permitido: f.permitido };
@@ -108,6 +124,10 @@ const TELAS = {
 	tipos_administracao: () => {
 		const f = require('../imobiliaria/tipo_administracao_filtros');
 		return { nome: 'Tipos de administração', campos: f.campos(), permitido: f.permitido };
+	},
+	ramos_atividade: () => {
+		const f = require('../imobiliaria/ramo_filtros');
+		return { nome: 'Ramos de atividade', campos: f.campos(), permitido: f.permitido };
 	},
 	tabelas_irpf: () => {
 		const f = require('../imobiliaria/tabela_irpf_filtros');

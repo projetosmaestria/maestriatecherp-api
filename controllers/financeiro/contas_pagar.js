@@ -652,3 +652,6 @@ module.exports.aprovacao = async function (req, res) {
     res.status(500).json({ message: "Erro ao gravar a aprovação do pagamento." });
   }
 };
+
+// Regras do cadastro reaproveitadas pela importação de contas a pagar (contas_pagar_importacao.js)
+module.exports._cadastro = { validar, lerParaLog, erroDeBanco, LOG, PERMISSAO, CAMPOS_APROVACAO, CAMPOS_BAIXA };

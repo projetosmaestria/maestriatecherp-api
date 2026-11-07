@@ -231,7 +231,47 @@ async function recalcular(cliente, transaction = null) {
 	});
 }
 
+/**
+ * Conferência do Recalcular créditos dos clientes (RecalcCredito.pas): clientes cujo saldo gravado (cad_clie.CREDITO)
+ * difere da soma dos lançamentos (cred_clie) ou cujo crédito liberado passa do saldo. Com `cliente`, só ele.
+ * Devolve { conferidos, data: [{ codigo, nome, credito, liberado, soma, novo_liberado, diferenca, lancamentos }] }.
+ */
+async function divergencias({ cliente = 0, limite = 5000 } = {}, transaction = null) {
+	const codigo = Number(cliente) || 0;
+	const linhas = await b.consultar(`
+		SELECT c.CODIGO AS codigo, COALESCE(NULLIF(TRIM(c.NOME), ''), TRIM(c.APELIDO)) AS nome, IFNULL(c.CREDITO, 0) AS credito,
+		       IFNULL(c.CRED_LIBERADO, 0) AS liberado, IFNULL(s.total, 0) AS soma, IFNULL(s.qtd, 0) AS lancamentos
+		  FROM ${b.PUB()}.cad_clie c
+		  LEFT JOIN (SELECT CLIENTE, ROUND(SUM(IF(CREDITO_DEBITO = 'C', VALOR, -VALOR)), 2) AS total, COUNT(*) AS qtd
+		               FROM ${b.FIN()}.cred_clie ${codigo ? 'WHERE CLIENTE = :codigo' : ''} GROUP BY CLIENTE) s ON s.CLIENTE = c.CODIGO
+		 WHERE (ABS(IFNULL(c.CREDITO, 0) - IFNULL(s.total, 0)) >= 0.01 OR IFNULL(c.CRED_LIBERADO, 0) > GREATEST(IFNULL(s.total, 0), 0) + 0.005)
+		   ${codigo ? 'AND c.CODIGO = :codigo' : ''}
+		 ORDER BY nome, c.CODIGO LIMIT ${Number(limite) || 5000}`, { codigo }, transaction);
+	const [n] = codigo ? [{ qtd: 1 }] : await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.PUB()}.cad_clie`, {}, transaction);
+	return {
+		conferidos: Number(n && n.qtd) || 0,
+		data: linhas.map((l) => {
+			const soma = b.r2(l.soma);
+			const liberado = b.r2(l.liberado);
+			return { codigo: l.codigo, nome: l.nome || '', credito: b.r2(l.credito), liberado, soma, novo_liberado: b.r2(Math.min(liberado, Math.max(soma, 0))), diferenca: b.r2(b.r2(l.credito) - soma), lancamentos: Number(l.lancamentos) || 0 };
+		}),
+	};
+}
+
+/** Recalcula vários clientes (os da conferência), numa transação. Devolve só os que mudaram: [{ antes, depois }]. */
+async function recalcularVarios(clientes, transaction = null) {
+	const lista = [...new Set((clientes || []).map(Number).filter((x) => x > 0))].sort((x, y) => x - y);
+	return b.emTransacao(transaction, async (t) => {
+		const alterados = [];
+		for (const cliente of lista) {
+			const r = await recalcular(cliente, t).catch((e) => { if (e.status === 404) return null; throw e; });
+			if (r && (r.antes.credito !== r.depois.credito || r.antes.liberado !== r.depois.liberado)) alterados.push(r);
+		}
+		return alterados;
+	});
+}
+
 module.exports = {
-	ler, disponivel, lancar, vincular, vinculos, excluir, reverter,
+	ler, disponivel, lancar, vincular, vinculos, excluir, reverter, divergencias, recalcularVarios,
 	HISTORICO_MAX, lancamentos, usos, motivoVinculo, lancarManual, alterarManual, excluirManual, recalcular,
 };

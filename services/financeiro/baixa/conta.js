@@ -131,4 +131,58 @@ async function dados(t, conta) {
 	return c || null;
 }
 
-module.exports = { lancar, ajustarSaldo, ler, excluir, dados, conciliar, desconciliar, liberarLinhasDoExtrato };
+// ---------- Recalcular saldos das contas movimento (Recalcular_Saldos do FuncoesFinanceiro.pas) ----------
+// SALDO_SISTEMA = entradas − saídas de todos os lançamentos da conta; SALDO_CONCILIADO = o mesmo só dos conciliados.
+
+const SOMAS_CONTA = (filtro = '') => `SELECT CONTA, COUNT(*) AS qtd,
+		ROUND(SUM(IF(CREDITO_DEBITO = 'C', VALOR, -VALOR)), 2) AS sistema,
+		ROUND(SUM(IF(CONCILIADO = 'S', IF(CREDITO_DEBITO = 'C', VALOR, -VALOR), 0)), 2) AS conciliado
+	FROM ${b.FIN()}.mv_conta ${filtro} GROUP BY CONTA`;
+
+/**
+ * Contas com saldo gravado diferente da soma dos lançamentos. `conta` restringe a uma; `escopo` é a condição de
+ * empresas liberadas sobre o apelido c (ex.: " AND c.FILIAL IN (1,2)"). Devolve { conferidos, data }.
+ */
+async function divergenciasSaldos({ conta = 0, escopo = '' } = {}, transaction = null) {
+	const codigo = Number(conta) || 0;
+	const linhas = await b.consultar(`
+		SELECT c.CODIGO AS codigo, TRIM(c.NOME) AS nome, c.FILIAL AS filial, c.TIPO_CONTA AS tipo_conta, c.ATIVA AS ativa,
+		       c.SALDO_SISTEMA AS saldo_sistema, c.SALDO_CONCILIADO AS saldo_conciliado,
+		       IFNULL(s.sistema, 0) AS soma_sistema, IFNULL(s.conciliado, 0) AS soma_conciliado, IFNULL(s.qtd, 0) AS lancamentos
+		  FROM ${b.FIN()}.ct_mvto c LEFT JOIN (${SOMAS_CONTA(codigo ? 'WHERE CONTA = :codigo' : '')}) s ON s.CONTA = c.CODIGO
+		 WHERE (ABS(c.SALDO_SISTEMA - IFNULL(s.sistema, 0)) >= 0.01 OR ABS(c.SALDO_CONCILIADO - IFNULL(s.conciliado, 0)) >= 0.01)
+		   ${codigo ? 'AND c.CODIGO = :codigo' : ''} ${escopo || ''}
+		 ORDER BY c.NOME, c.CODIGO`, { codigo }, transaction);
+	const [n] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.FIN()}.ct_mvto c WHERE 1 = 1 ${codigo ? 'AND c.CODIGO = :codigo' : ''} ${escopo || ''}`, { codigo }, transaction);
+	return {
+		conferidos: Number(n && n.qtd) || 0,
+		data: linhas.map((l) => ({
+			codigo: l.codigo, nome: l.nome || '', filial: l.filial, tipo_conta: l.tipo_conta, ativa: l.ativa !== 'N', lancamentos: Number(l.lancamentos) || 0,
+			saldo_sistema: b.r2(l.saldo_sistema), soma_sistema: b.r2(l.soma_sistema), diferenca_sistema: b.r2(b.r2(l.saldo_sistema) - b.r2(l.soma_sistema)),
+			saldo_conciliado: b.r2(l.saldo_conciliado), soma_conciliado: b.r2(l.soma_conciliado), diferenca_conciliado: b.r2(b.r2(l.saldo_conciliado) - b.r2(l.soma_conciliado)),
+		})),
+	};
+}
+
+/** Recalcula os saldos das contas (travando cada uma). Devolve só as que mudaram: [{ codigo, nome, antes, depois }]. */
+async function recalcularSaldos(contas, transaction = null) {
+	const lista = [...new Set((contas || []).map(Number).filter((x) => x > 0))].sort((x, y) => x - y);
+	return b.emTransacao(transaction, async (t) => {
+		const alterados = [];
+		for (const conta of lista) {
+			const [c] = await b.consultar(`SELECT CODIGO AS codigo, TRIM(NOME) AS nome, SALDO_SISTEMA AS sistema, SALDO_CONCILIADO AS conciliado
+				FROM ${b.FIN()}.ct_mvto WHERE CODIGO = :conta FOR UPDATE`, { conta }, t);
+			if (!c) continue;
+			const [s] = await b.consultar(SOMAS_CONTA('WHERE CONTA = :conta'), { conta }, t);
+			const depois = { saldo_sistema: b.r2(s ? s.sistema : 0), saldo_conciliado: b.r2(s ? s.conciliado : 0) };
+			const antes = { saldo_sistema: b.r2(c.sistema), saldo_conciliado: b.r2(c.conciliado) };
+			if (antes.saldo_sistema === depois.saldo_sistema && antes.saldo_conciliado === depois.saldo_conciliado) continue;
+			await b.executar(`UPDATE ${b.FIN()}.ct_mvto SET SALDO_SISTEMA = :sistema, SALDO_CONCILIADO = :conciliado WHERE CODIGO = :conta`,
+				{ sistema: depois.saldo_sistema, conciliado: depois.saldo_conciliado, conta }, t);
+			alterados.push({ codigo: c.codigo, nome: c.nome || '', antes, depois });
+		}
+		return alterados;
+	});
+}
+
+module.exports = { lancar, ajustarSaldo, ler, excluir, dados, conciliar, desconciliar, liberarLinhasDoExtrato, divergenciasSaldos, recalcularSaldos };

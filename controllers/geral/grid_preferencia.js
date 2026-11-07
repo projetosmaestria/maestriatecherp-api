@@ -87,6 +87,26 @@ const TELAS = {
 		const f = require('./regra_iss_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Tributações > Regras de FCP
+	regras_fcp: () => {
+		const f = require('./regra_fcp_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Tributações > Documentos GNRe
+	documentos_gnre: () => {
+		const f = require('./documento_gnre_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Tributações > Tabela CEST
+	tabela_cest: () => {
+		const f = require('./tabela_cest_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Tributações > Tabela ANP
+	tabela_anp: () => {
+		const f = require('./tabela_anp_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Serviços > Tipos de serviços
 	tipos_servico: () => {
 		const f = require('./tipo_servico_filtros');
@@ -125,6 +145,11 @@ const TELAS = {
 	// Imobiliária > Cadastros > Tipos de administração
 	tipos_administracao: () => {
 		const f = require('../imobiliaria/tipo_administracao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Imobiliária > Cadastros > Ramos de atividade
+	ramos_atividade: () => {
+		const f = require('../imobiliaria/ramo_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Imobiliária > Cadastros > Tabela do imposto de renda - pessoa física

@@ -17,6 +17,7 @@ module.exports = function (app) {
     app.use('/dashboard_competence', require('./routes/financeiro/dashboard_competence.js'));
     app.use('/dashboard_caixa', require('./routes/financeiro/dashboard_caixa.js'));
     app.use('/fluxo_caixa_realizado', require('./routes/financeiro/fluxo_caixa_realizado'));
+    app.use('/fluxo_caixa', require('./routes/financeiro/fluxo_caixa'));
     app.use('/analise_contas_receber', require('./routes/financeiro/analise_contas_receber'));
     app.use('/analise_contas_pagar', require('./routes/financeiro/analise_contas_pagar'));
     app.use('/analise_cartoes', require('./routes/financeiro/analise_cartoes'));
@@ -55,11 +56,15 @@ module.exports = function (app) {
     app.use('/garantia', require('./routes/geral/garantia'));
     app.use('/centro_distribuicao', require('./routes/geral/centro_distribuicao'));
     app.use('/regra_iss', require('./routes/geral/regra_iss'));
+    app.use('/regra_fcp', require('./routes/geral/regra_fcp'));
+    app.use('/tabela_anp', require('./routes/geral/tabela_anp'));
+    app.use('/tabela_cest', require('./routes/geral/tabela_cest'));
     app.use('/tipo_servico', require('./routes/geral/tipo_servico'));
     app.use('/receita_gnre', require('./routes/geral/receita_gnre'));
     app.use('/produto_gnre', require('./routes/geral/produto_gnre'));
     app.use('/detalhamento_gnre', require('./routes/geral/detalhamento_gnre'));
     app.use('/campo_extra_gnre', require('./routes/geral/campo_extra_gnre'));
+    app.use('/documento_gnre', require('./routes/geral/documento_gnre'));
     app.use('/modelo_veic', require('./routes/geral/modelo_veic'));
     app.use('/tipo_veiculos', require('./routes/geral/tipo_veiculo'));
     app.use('/device', require('./routes/geral/device'));
@@ -97,6 +102,8 @@ module.exports = function (app) {
     app.use('/caixa_balcao', require('./routes/financeiro/caixa_balcao.js'));
     app.use('/baixa_titulos', require('./routes/financeiro/baixa_titulos.js'));
     app.use('/agrupamento_titulos', require('./routes/financeiro/agrupamento_titulos.js'));
+    app.use('/recalculo', require('./routes/financeiro/recalculos.js'));
+    app.use('/recibo_avulso', require('./routes/financeiro/recibo_avulso.js'));
 
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));
@@ -129,6 +136,7 @@ module.exports = function (app) {
     app.use('/servico', require('./routes/compra/servico'));
     app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tipo_administracao', require('./routes/imobiliaria/tipo_administracao'));
+    app.use('/ramo', require('./routes/imobiliaria/ramo'));
     app.use('/tabela_irpf', require('./routes/imobiliaria/tabela_irpf'));
     app.use('/imovel', require('./routes/imobiliaria/imovel'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
