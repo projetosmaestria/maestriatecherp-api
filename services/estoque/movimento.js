@@ -3,6 +3,9 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const helper = require('../../utils/helper.util');
 const contexto = require('../../utils/contexto_requisicao');
 const integracoes = require('./integracoes');
+const unidades = require('./unidades');
+const lotesServico = require('./lotes');
+const { ErroEstoque } = require('./erro');
 
 /*
  * ROTINA ÚNICA DE ESTOQUE (ver "Estoque: gravação só pela rotina única" no CLAUDE.md da API).
@@ -24,9 +27,16 @@ const integracoes = require('./integracoes');
  *   produto, setor                          (setor 0/nulo é recusado com 422 em E/S)
  *   quantidade                              na unidade do movimento (> 0)
  *   fatorQtde, fatorVal, unidade, itemUnid  unidade do movimento (fator 0/nulo vale 1); mvto.QUANTIDADE = quantidade × fatorQtde
+ *                                           (unidade base, ver services/estoque/unidades.js)
+ *   casasQtde                               casas decimais de mvto.QUANTIDADE (DEC_QTDE da transação/empresa,
+ *                                           unidades.casasQuantidade); sem ela, 7
  *   chave, item, dia, hora, valor, custoMedio, ultCusto, complemento, movSaldo
  *   colunas: { CFOP: '1.102', TOTAL: 10, LOTE_MONTAGEM_ID: 3, ... }   outras colunas de mvto_produtos
- *   lotes: [{ loteSerie, quantidade, producaoId }]                  lotes/séries (mvto_lotes_series + lote_serie_setor)
+ *   lotes: [{ loteSerie | lote, serie, validade, fabricacao, quantidade, producaoId }]
+ *                                           lotes/séries (lotes_series + mvto_lotes_series + lote_serie_setor), validados
+ *                                           e resolvidos por services/estoque/lotes.js: obrigatório (array) em E/S de
+ *                                           produto que controla lote; ausente nesse caso = 422 "faça pelo SAX desktop"
+ *   fornecedor                              fornecedor gravado no lote novo (entrada)
  *   documento: { tipo, chave, item }        origem para o log (senão opcoes.documento)
  * }
  * opcoes = {
@@ -51,13 +61,7 @@ const integracoes = require('./integracoes');
  *   - depois do commit, enfileira as integrações que a empresa usa (services/estoque/integracoes.js).
  */
 
-class ErroEstoque extends Error {
-	constructor(status, message, problemas = []) {
-		super(message);
-		this.status = status;
-		this.problemas = problemas;
-	}
-}
+// ErroEstoque fica em ./erro.js (compartilhado com ./lotes.js) e continua exportado por este módulo
 
 const numero = (v) => Number(v) || 0;
 const arred = (v, casas = 7) => Math.round(numero(v) * 10 ** casas) / 10 ** casas;
@@ -268,7 +272,7 @@ async function aplicarLotes(amb, { produto, setor, linha, lotes, fatorMovimento,
 				VALUES (:chave, :item, :tipo, :lote, :quantidade, :setor, :entSai, :producao)`,
 			{ chave, item, tipo, lote: loteSerie, quantidade: arred(l.quantidade), setor, entSai, producao: numero(l.producaoId) || null });
 		}
-		resumo.push({ lote_serie: loteSerie, quantidade: arred(l.quantidade), quantidade_setor: diferenca });
+		resumo.push({ lote_serie: loteSerie, quantidade: arred(l.quantidade), quantidade_setor: diferenca, ...(l.lote || l.serie ? { lote: l.lote || '', serie: l.serie || '' } : {}) });
 	}
 	return resumo;
 }
@@ -335,7 +339,9 @@ async function gravarMvto(amb, mov, entSai, fatorQtde) {
 	const base = {
 		CHAVE_MVTO: numero(mov.chave), ITEM: numero(mov.item), TIPO: mov.tipo, ENT_SAI: entSai, MOV_SALDO: mov.movSaldo === 'S' ? 'S' : 'N',
 		PRODUTO: numero(mov.produto), GRADE: 0, UNIDADE: String(mov.unidade || 'UND').slice(0, 6), ITEM_UNID: numero(mov.itemUnid),
-		FATOR_VAL: numero(mov.fatorVal) || 1, FATOR_QTDE: fatorQtde, QUANTIDADE: arred(numero(mov.quantidade) * fatorQtde),
+		// Unidade base, como o desktop (NF.pas): RoundDec(quantidade × fator, DEC_QTDE)
+		FATOR_VAL: numero(mov.fatorVal) || 1, FATOR_QTDE: fatorQtde,
+		QUANTIDADE: unidades.quantidadeBase(mov.quantidade, fatorQtde, mov.casasQtde === undefined || mov.casasQtde === null ? 7 : mov.casasQtde),
 		VALOR_UNITARIO: arred(mov.valor, 7), CUSTO_MEDIO: arred(mov.custoMedio, 7), ULT_CUSTO: arred(mov.ultCusto, 7),
 		DATA_MVTO: mov.dia || agora.dia, HORA_MVTO: mov.hora || agora.hora, SETOR: numero(mov.setor), COMPLEMENTO: mov.complemento || '', CANCELADA: 'N',
 	};
@@ -358,10 +364,13 @@ async function movimentarNaTransacao(amb, mov, opcoes, operacao = 'GRAVAR') {
 	let linha = null;
 	let qSetor = 0;
 	let diferenca = 0;
+	let preparoLotes = null;
 	if (entSai !== 'X') {
 		linha = await travarLinha(amb, produto, setor);
 		qSetor = quantidadeNoSetor({ quantidade: mov.quantidade, fatorMovimento: fatorQtde, entSai, tipoMovimento: mov.tipoMovimento || '', linha: linha.calc });
 		diferenca = entSai === 'E' ? qSetor : -qSetor;
+		// Lotes/séries: exigidos, validados (soma, saldo do lote, série) e resolvidos/criados antes de gravar
+		preparoLotes = await lotesServico.preparar(amb, { mov, entSai, produto, setor, quantidadeSetor: qSetor, opcoes });
 		if (!mov.ignorarNegativo) await conferirNegativo(amb, opcoes, { produto, setor, linha, diferenca, filial: mov.filial || opcoes.filial });
 	}
 	const codigo = mov.semMovimento ? null : await gravarMvto(amb, mov, entSai, fatorQtde);
@@ -370,14 +379,18 @@ async function movimentarNaTransacao(amb, mov, opcoes, operacao = 'GRAVAR') {
 	if (linha) {
 		await aplicarNoSetor(amb, linha, diferenca);
 		const idUnidade = (await amb.q(`SELECT ID_UNID_PROD FROM ${amb.PRI}.prod_setor WHERE CODIGO = :c`, { c: linha.codigo }))[0].ID_UNID_PROD;
-		lotes = await aplicarLotes(amb, { produto, setor, linha, lotes: mov.lotes, fatorMovimento: fatorQtde, sinal: entSai === 'E' ? 1 : -1, chave: numero(mov.chave), item: numero(mov.item), tipo: mov.tipo, entSai, gravarMovimento: !mov.semMovimento, idUnidade });
+		lotes = await aplicarLotes(amb, { produto, setor, linha, lotes: preparoLotes ? preparoLotes.lotes : [], fatorMovimento: fatorQtde, sinal: entSai === 'E' ? 1 : -1, chave: numero(mov.chave), item: numero(mov.item), tipo: mov.tipo, entSai, gravarMovimento: !mov.semMovimento, idUnidade });
 		agendarAviso(amb, produto, setor, linha.codigo);
 	}
 	await registrarLog(amb, opcoes, {
 		operacao, documento, mvto: codigo, tipo: mov.tipo, entSai, produto, setor, quantidade: mov.quantidade, fator: fatorQtde,
-		qtdSetor: diferenca, antes, depois: linha ? linha.estoque : 0, lotes, observacao: mov.observacao,
+		qtdSetor: diferenca, antes, depois: linha ? linha.estoque : 0, lotes,
+		observacao: [mov.observacao, ...(preparoLotes ? preparoLotes.avisos : [])].filter(Boolean).join(' '),
 	});
-	return { codigo, diferenca, quantidadeSetor: qSetor, saldoAntes: antes, saldoDepois: linha ? linha.estoque : 0, linhaCriada: !!(linha && linha.criada), prodSetor: linha ? linha.codigo : null };
+	return {
+		codigo, diferenca, quantidadeSetor: qSetor, saldoAntes: antes, saldoDepois: linha ? linha.estoque : 0, linhaCriada: !!(linha && linha.criada), prodSetor: linha ? linha.codigo : null,
+		lotes, avisos: preparoLotes ? preparoLotes.avisos : [],
+	};
 }
 
 /** Trava as linhas (produto, setor) em ordem fixa antes de gravar, para duas gravações nunca se esperarem em cruz. */
@@ -409,6 +422,21 @@ async function lerMovimento(amb, codigo) {
 	return m || null;
 }
 
+/**
+ * Quantidade que a gravação aplicou no setor, recalculada para o estorno de um movimento sem log próprio: a quantidade
+ * do documento (mvto.QUANTIDADE / FATOR_QTDE, pois mvto.QUANTIDADE está na unidade base) na mesma fórmula e no mesmo
+ * sentido (E/S) da gravação (AjustEstSetor). Diverge de propósito da exclusão de nota do desktop (DADOS.pas, que passa
+ * a quantidade base com o tipo ESTORNO_FATURAMENTO): com o fator do documento igual ao do setor ela devolvia a
+ * quantidade base inteira (ex.: 20 UND × 6,25 = 125 UND em vez de 20). Sempre positiva.
+ */
+function quantidadeDoEstorno({ quantidadeBase, fatorMovimento, entSaiOriginal, linha = {} }) {
+	const fm = numero(fatorMovimento) || 1;
+	return quantidadeNoSetor({ quantidade: numero(quantidadeBase) / fm, fatorMovimento: fm, entSai: entSaiOriginal, linha });
+}
+
+/** Linhas de mvto_lotes_series da mesma ponta do movimento (setor e E/S); as antigas, sem SETOR, valem para as duas. */
+const FILTRO_PONTA = '(SETOR IS NULL OR SETOR = 0 OR (SETOR = :setor AND (ENT_SAI IS NULL OR ENT_SAI = :entSai)))';
+
 /** O que o movimento aplicou no setor e nos lotes, para devolver. */
 async function diferencaDoEstorno(amb, m, linha) {
 	const quantidade = numero(m.QUANTIDADE);
@@ -425,17 +453,21 @@ async function diferencaDoEstorno(amb, m, linha) {
 		return { diferenca: -numero(log.QUANTIDADE_SETOR), lotes: lotes.map((l) => ({ loteSerie: l.lote_serie, quantidade: l.quantidade, quantidadeSetor: -numero(l.quantidade_setor) })), regra: 'log' };
 	}
 
-	const lotesMvto = await amb.q(`SELECT LOTE_SERIE, QUANTIDADE FROM ${amb.PRI}.mvto_lotes_series WHERE CHAVE_MVTO = :chave AND ITEM = :item AND TIPO = :tipo`,
-		{ chave: m.CHAVE_MVTO, item: m.ITEM, tipo: m.TIPO });
-	const lotes = lotesMvto.map((l) => ({ loteSerie: l.LOTE_SERIE, quantidade: numero(l.QUANTIDADE), quantidadeSetor: sinal * quantidadeLoteNoSetor({ quantidade: l.QUANTIDADE, fatorMovimento: fm, linha: linha.calc }) }));
+	const lotesMvto = await amb.q(`SELECT LOTE_SERIE, QUANTIDADE FROM ${amb.PRI}.mvto_lotes_series WHERE CHAVE_MVTO = :chave AND ITEM = :item AND TIPO = :tipo AND ${FILTRO_PONTA}`,
+		{ chave: m.CHAVE_MVTO, item: m.ITEM, tipo: m.TIPO, setor: numero(m.SETOR), entSai: m.ENT_SAI });
+	// Balanço do desktop grava QUANTIDADE com sinal: o sentido vem do movimento
+	const lotes = lotesMvto.map((l) => ({ loteSerie: l.LOTE_SERIE, quantidade: Math.abs(numero(l.QUANTIDADE)), quantidadeSetor: sinal * quantidadeLoteNoSetor({ quantidade: Math.abs(numero(l.QUANTIDADE)), fatorMovimento: fm, linha: linha.calc }) }));
+	const pelaGravacao = () => arred(sinal * quantidadeDoEstorno({ quantidadeBase: quantidade, fatorMovimento: fm, entSaiOriginal: m.ENT_SAI, linha: linha.calc }));
 
-	// 2. Nota (F) gravada fora da rotina: como a exclusão do desktop (DADOS.pas): por referência, ou o movimento inteiro como ESTORNO_FATURAMENTO
+	// 2. Nota (F) gravada fora da rotina: por referência, como a exclusão do desktop (DADOS.pas), ou o movimento inteiro
+	//    na quantidade do documento (quantidadeDoEstorno)
 	if (m.TIPO === 'F') {
 		const refs = await amb.q(`SELECT QUANTIDADE FROM ${amb.PRI}.ref_mvto WHERE MOVIMENTACAO = :chave AND ITEM = :item`, { chave: m.CHAVE_MVTO, item: m.ITEM });
-		const q = refs.length
-			? refs.reduce((s, r) => s + quantidadeNoSetor({ quantidade: r.QUANTIDADE, fatorMovimento: fm, entSai: oposto, linha: linha.calc }), 0)
-			: quantidadeNoSetor({ quantidade, fatorMovimento: fm, entSai: oposto, tipoMovimento: ESTORNO_FATURAMENTO, linha: linha.calc });
-		return { diferenca: arred(sinal * q), lotes, regra: refs.length ? 'desktop_referencias' : 'desktop_estorno_faturamento' };
+		if (refs.length) {
+			const q = refs.reduce((s, r) => s + quantidadeNoSetor({ quantidade: r.QUANTIDADE, fatorMovimento: fm, entSai: oposto, linha: linha.calc }), 0);
+			return { diferenca: arred(sinal * q), lotes, regra: 'desktop_referencias' };
+		}
+		return { diferenca: pelaGravacao(), lotes, regra: 'documento' };
 	}
 	// 3. Encerramento do PPCP gravado antes da rotina (P/PU): desfaz com a regra que o gravou
 	if (m.TIPO === 'P' || m.TIPO === 'PU') {
@@ -443,8 +475,8 @@ async function diferencaDoEstorno(amb, m, linha) {
 		const aplicada = diferencaSetorPpcpLegado({ entrada: m.ENT_SAI === 'E', quantidade: quantidade / fm, fatorMovimento: fm, fatorSetor: linha.fatorLinha, fatorEntrada: ent && ent.FATOR_QTDE });
 		return { diferenca: -aplicada, lotes, regra: 'ppcp_legado' };
 	}
-	// 4. Demais tipos: a quantidade do movimento, invertida
-	return { diferenca: arred(sinal * quantidade), lotes, regra: 'quantidade' };
+	// 4. Demais tipos (acerto, transferência... gravados pelo desktop): a quantidade do documento na fórmula da gravação
+	return { diferenca: pelaGravacao(), lotes, regra: 'documento' };
 }
 
 async function estornarNaTransacao(amb, codigo, opcoes) {
@@ -467,7 +499,10 @@ async function estornarNaTransacao(amb, codigo, opcoes) {
 		lotes = await aplicarLotes(amb, { produto, setor, linha, lotes: calculo.lotes, fatorMovimento: numero(m.FATOR_QTDE) || 1, sinal: 1, gravarMovimento: false, idUnidade: ps.ID_UNID_PROD });
 		agendarAviso(amb, produto, setor, linha.codigo);
 	}
-	await amb.exec(`DELETE FROM ${amb.PRI}.mvto_lotes_series WHERE CHAVE_MVTO = :chave AND ITEM = :item AND TIPO = :tipo`, { chave: m.CHAVE_MVTO, item: m.ITEM, tipo: m.TIPO });
+	// Só os lotes desta ponta (setor e E/S): a transferência T tem as duas pontas com a mesma CHAVE/ITEM/TIPO.
+	// Linhas antigas sem SETOR (gravadas antes do campo) continuam saindo pela chave, como antes.
+	await amb.exec(`DELETE FROM ${amb.PRI}.mvto_lotes_series WHERE CHAVE_MVTO = :chave AND ITEM = :item AND TIPO = :tipo AND ${FILTRO_PONTA}`,
+		{ chave: m.CHAVE_MVTO, item: m.ITEM, tipo: m.TIPO, setor: numero(m.SETOR), entSai: m.ENT_SAI });
 	await amb.exec(`DELETE FROM ${amb.PRI}.mvto_produtos WHERE CODIGO = :codigo`, { codigo: m.CODIGO });
 	await registrarLog(amb, opcoes, {
 		operacao: 'ESTORNAR', mvto: m.CODIGO, tipo: m.TIPO, entSai: m.ENT_SAI, produto, setor,
@@ -563,5 +598,5 @@ function responderErro(res, erro) {
 
 module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
-	quantidadeNoSetor, quantidadeLoteNoSetor, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
+	quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };

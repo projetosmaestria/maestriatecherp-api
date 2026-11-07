@@ -6,6 +6,8 @@ const helper = require('../../utils/helper.util');
 const dbPrincipal = require('../../databases/sq_principal');
 const dbProducao = require('../../databases/sq_producao');
 const dbPublico = require('../../databases/sq_publico');
+const lotesConsultas = require('../../services/estoque/lotes_consultas');
+const { ErroEstoque } = require('../../services/estoque/erro');
 
 /**
  * Controller responsável pela Movimentação Interna (movinterno e prod_movint) no PPCP.
@@ -143,6 +145,11 @@ module.exports.create = async function (req, res) {
             body.data_mov = new Date().toISOString().slice(0, 10);
         }
 
+        // Produto com lote/série: o desktop efetua pelos lotes de lotes_series_movint, que a web ainda não grava
+        if (Array.isArray(body.itens)) {
+            await lotesConsultas.recusarSeControla(body.itens.map((it) => it && (it.produto_id || it.produto)), 'a requisição/transferência');
+        }
+
         // Nasce aberta: efetuar (que movimenta o estoque) é feito no SAX desktop
         body.situacao = 'A';
         delete body.data_efetuacao;
@@ -173,6 +180,7 @@ module.exports.create = async function (req, res) {
             message: `Movimentação interna #${movCodigo} gravada com sucesso!`
         });
     } catch (err) {
+        if (err instanceof ErroEstoque) return res.status(err.status).json({ success: false, message: err.message, problemas: err.problemas });
         console.error('[MOVI_INTERNO CONTROLLER] Erro ao criar movimentação interna:', err);
         res.status(500).json({
             success: false,
@@ -303,6 +311,9 @@ module.exports.transferencia = async function (req, res) {
                 message: 'Todos os itens selecionados possuem quantidade zerada ou inválida.'
             });
         }
+
+        // Produto com lote/série: o desktop efetua pelos lotes de lotes_series_movint, que a web ainda não grava
+        await lotesConsultas.recusarSeControla(itensValidos.map((it) => it.produto_id || it.produto), 'a transferência entre setores');
 
         // 1. Identifica dados da Ordem de Produção e Pedido
         let producaoId = parseInt(req.body.producao_id || 0);
@@ -527,6 +538,7 @@ module.exports.transferencia = async function (req, res) {
             message: `Solicitação de transferência #${movinternoId} gravada com sucesso com ${itensValidos.length} item(ns)!`
         });
     } catch (err) {
+        if (err instanceof ErroEstoque) return res.status(err.status).json({ success: false, message: err.message, problemas: err.problemas });
         console.error('[MOVI_INTERNO CONTROLLER] Erro ao gravar transferência / pendência:', err);
         res.status(500).json({
             success: false,

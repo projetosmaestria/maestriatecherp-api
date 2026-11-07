@@ -3,6 +3,7 @@ const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const contexto = require('../../utils/contexto_requisicao');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const unidadesEstoque = require('../../services/estoque/unidades');
 
 /*
  * Compras > Movimentação de estoque (somente consulta): painel com a posição do estoque (atual e real),
@@ -12,7 +13,12 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * produtos porque o histórico antigo não está em mvto_produtos).
  * Estoque real = fórmula de Parâmetros (parametros.FORMULA_ESTOQUE_REAL), com as mesmas regras de
  * services/compras/setor.js::getEstoqueReal, mas calculada de uma vez para todos os produtos dos setores.
- * Quantidades na unidade de estoque (QUANTIDADE * FATOR_QTDE).
+ * Quantidades na unidade base do produto (a de fator 1): mvto_produtos.QUANTIDADE já está nela (o desktop grava
+ * quantidade do documento × fator); a quantidade do documento é QUANTIDADE / FATOR_QTDE (services/estoque/unidades.js).
+ * O saldo de prod_setor fica na unidade do setor (padrão de entrada): ESTOQUE × FATOR_QTDE da linha; linha com fator
+ * zerado usa o fator da unidade ligada a ela (ou 1), como a gravação do desktop (AjustEstSetor). A posição pode ser
+ * exibida na unidade base, de entrada ou de saída (filtro unidade = base | entrada | saida), como o "Exibir unidade"
+ * do relatório de estoque do desktop; os totais do painel somam as quantidades já convertidas de cada produto.
  */
 
 // Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Estoque > Relatórios
@@ -32,6 +38,9 @@ const TIPOS = {
 	PSD: 'Produção (substituído)', PST: 'Produção (substituto)', ORIGEM: 'Produto de origem',
 };
 
+// Unidade em que a posição é exibida: base (fator 1, padrão), padrão de entrada ou padrão de saída do produto
+const UNIDADES_EXIBICAO = { base: 'Unidade base (fator 1)', entrada: 'Unidade padrão de entrada', saida: 'Unidade padrão de saída' };
+
 const SITUACOES = ['', 'todos', 'positivo', 'negativo', 'zerado', 'real_negativo', 'abaixo_minimo', 'movimentados'];
 
 const qtdPedido = (t) => `IF(${t}.QTDE_SEPARADA > (${t}.QUANTIDADE - ${t}.QTDE_MOV), ${t}.QTDE_SEPARADA, (${t}.QUANTIDADE - ${t}.QTDE_MOV)) * ${t}.FATOR_QTDE`;
@@ -44,9 +53,11 @@ const COMPONENTES = [
 	{
 		chave: 'estoque_geral', tokens: ['funEstoqueGeral', 'funEstoqueAtual'], sinal: 1, nome: 'Estoque atual',
 		descricao: 'Estoque atual dos setores',
-		// FATOR_QTDE zerado em parte dos registros: vale 1 (o cálculo antigo multiplicava por 0)
-		sql: (p) => `SELECT ps.PRODUTO produto, SUM(ps.ESTOQUE * IF(ps.FATOR_QTDE = 0, 1, ps.FATOR_QTDE)) qtd
+		// FATOR_QTDE zerado em parte das linhas: vale o fator da unidade ligada ao setor (ou 1), como o AjustEstSetor
+		// do desktop ao gravar (a consulta de estoque do desktop multiplica por 0 e mostra essas linhas zeradas)
+		sql: (p) => `SELECT ps.PRODUTO produto, SUM(${unidadesEstoque.sql.saldoBase('ps', 'ups')}) qtd
 			FROM ${PRINCIPAL()}.prod_setor ps
+			LEFT JOIN ${PUBLICO()}.unid_prod ups ON ups.CODIGO = ps.ID_UNID_PROD
 			WHERE ps.LIG_COD_REFERENCIA = 0 AND ps.SETOR IN (:setores)${p('ps.PRODUTO')}
 			GROUP BY ps.PRODUTO`,
 	},
@@ -213,6 +224,7 @@ async function lerFiltros(q, userId) {
 		texto: String(q.texto || '').trim(),
 		situacao: SITUACOES.includes(q.situacao) ? q.situacao : '',
 		ativo: ['S', 'N'].includes(q.ativo) ? q.ativo : '', // cadastro do produto (só na posição por produto)
+		unidade: UNIDADES_EXIBICAO[q.unidade] ? q.unidade : 'base',
 	};
 	if (!f.data_inicial) f.data_inicial = f.data_final.slice(0, 8) + '01';
 	if (f.data_inicial > f.data_final) [f.data_inicial, f.data_final] = [f.data_final, f.data_inicial];
@@ -283,16 +295,17 @@ async function calcularPosicao(f, formula) {
 async function movimentosPorProduto(f) {
 	if (!f.setores.length) return new Map();
 	const condTipo = [f.tipo ? 'm.TIPO = :tipo' : '', f.ent_sai ? 'm.ENT_SAI = :ent_sai' : ''].filter(Boolean).join(' AND ') || '1 = 1';
-	const q = `IF(m.ENT_SAI = 'E', 1, -1) * m.QUANTIDADE * m.FATOR_QTDE`;
-	// Vendas do período (faturamento de saída) com o custo médio gravado no movimento, que já vem na unidade
-	// de estoque: base do custo de venda ponderado pela quantidade. Não depende dos filtros de tipo/entrada-saída.
+	// mvto_produtos.QUANTIDADE já está na unidade base: não multiplicar pelo fator de novo
+	const q = `IF(m.ENT_SAI = 'E', 1, -1) * m.QUANTIDADE`;
+	// Vendas do período (faturamento de saída) com o custo médio gravado no movimento, por unidade base:
+	// base do custo de venda ponderado pela quantidade. Não depende dos filtros de tipo/entrada-saída.
 	const venda = `m.DATA_MVTO <= :data_final AND m.TIPO = 'F' AND m.ENT_SAI = 'S' AND m.CUSTO_MEDIO > 0`;
 	const linhas = await consultar(`
 		SELECT m.PRODUTO produto,
-			SUM(IF(${venda}, m.QUANTIDADE * m.FATOR_QTDE, 0)) venda_quantidade,
-			SUM(IF(${venda}, m.QUANTIDADE * m.FATOR_QTDE * m.CUSTO_MEDIO, 0)) venda_custo,
-			SUM(IF(m.DATA_MVTO <= :data_final AND m.ENT_SAI = 'E' AND ${condTipo}, m.QUANTIDADE * m.FATOR_QTDE, 0)) entradas,
-			SUM(IF(m.DATA_MVTO <= :data_final AND m.ENT_SAI = 'S' AND ${condTipo}, m.QUANTIDADE * m.FATOR_QTDE, 0)) saidas,
+			SUM(IF(${venda}, m.QUANTIDADE, 0)) venda_quantidade,
+			SUM(IF(${venda}, m.QUANTIDADE * m.CUSTO_MEDIO, 0)) venda_custo,
+			SUM(IF(m.DATA_MVTO <= :data_final AND m.ENT_SAI = 'E' AND ${condTipo}, m.QUANTIDADE, 0)) entradas,
+			SUM(IF(m.DATA_MVTO <= :data_final AND m.ENT_SAI = 'S' AND ${condTipo}, m.QUANTIDADE, 0)) saidas,
 			SUM(IF(m.DATA_MVTO <= :data_final AND ${condTipo}, 1, 0)) movimentos,
 			SUM(IF(m.DATA_MVTO <= :data_final, ${q}, 0)) liquido_periodo,
 			SUM(IF(m.DATA_MVTO > :data_final, ${q}, 0)) liquido_depois
@@ -324,7 +337,7 @@ async function ultimosMovimentos(f, codigos) {
 	return mapa;
 }
 
-/** Dados de cadastro dos produtos (nome, referência, unidade de estoque, mínimo e custo). */
+/** Dados de cadastro dos produtos (nome, referência, unidades base/entrada/saída com o fator, mínimo e custo). */
 async function cadastroProdutos(codigos) {
 	const mapa = new Map();
 	for (let i = 0; i < codigos.length; i += 5000) {
@@ -333,13 +346,27 @@ async function cadastroProdutos(codigos) {
 			SELECT p.CODIGO codigo, p.DESCRICAO descricao, p.NUM_ORIGINAL referencia, p.OUTRO_COD outro_cod, p.NUM_FABRICANTE codigo_barras, p.ATIVO ativo,
 				p.ESTOQUE_MIN estoque_min, p.CUSTO_MEDIO custo_medio, g.NOME grupo_nome,
 				COALESCE((SELECT u.SIGLA FROM ${PUBLICO()}.unid_prod u WHERE u.PRODUTO = p.CODIGO AND u.FATOR_QTDE = 1 ORDER BY u.PADR_SAI = 'S' DESC, u.ITEM LIMIT 1),
-					(SELECT u.SIGLA FROM ${PUBLICO()}.unid_prod u WHERE u.PRODUTO = p.CODIGO ORDER BY u.ITEM LIMIT 1)) unidade
+					(SELECT u.SIGLA FROM ${PUBLICO()}.unid_prod u WHERE u.PRODUTO = p.CODIGO ORDER BY u.ITEM LIMIT 1)) unidade,
+				(SELECT CONCAT(TRIM(u.SIGLA), '|', u.FATOR_QTDE) FROM ${PUBLICO()}.unid_prod u WHERE u.PRODUTO = p.CODIGO AND u.PADR_ENT = 'S' ORDER BY u.ITEM LIMIT 1) unidade_entrada,
+				(SELECT CONCAT(TRIM(u.SIGLA), '|', u.FATOR_QTDE) FROM ${PUBLICO()}.unid_prod u WHERE u.PRODUTO = p.CODIGO AND u.PADR_SAI = 'S' ORDER BY u.ITEM LIMIT 1) unidade_saida
 			FROM ${PUBLICO()}.cad_prod p
 			LEFT JOIN ${PUBLICO()}.cad_pgru g ON g.CODIGO = p.GRUPO
 			WHERE p.CODIGO IN (:codigos)`, { codigos: parte });
 		for (const l of linhas) mapa.set(l.codigo, l);
 	}
 	return mapa;
+}
+
+/**
+ * Unidade em que as quantidades do produto são exibidas (filtro unidade): base = fator 1; entrada/saída = a padrão do
+ * cadastro (sem ela, a base). As quantidades em unidade base são divididas pelo fator; o custo por unidade, multiplicado.
+ */
+function unidadeExibida(c, escolha) {
+	const base = { sigla: String((c && c.unidade) || '').trim(), fator: 1 };
+	const texto = c && (escolha === 'entrada' ? c.unidade_entrada : escolha === 'saida' ? c.unidade_saida : null);
+	if (!texto) return base;
+	const [sigla, f] = String(texto).split('|');
+	return { sigla: sigla || base.sigla, fator: num(f) > 0 ? num(f) : 1 };
 }
 
 /** Monta a lista de produtos da posição já com cadastro, movimentos e saldos, aplicando situação e texto. */
@@ -355,6 +382,8 @@ async function montarPosicao(f, formula, verCustos) {
 		const c = cadastro.get(p.produto) || { descricao: `Produto ${p.produto}` };
 		const m = movimentos.get(p.produto) || {};
 		const saldoFinal = arred(p.estoque_atual - num(m.liquido_depois));
+		const un = unidadeExibida(c, f.unidade);
+		const conv = (v) => arred(num(v) / un.fator);
 		const item = {
 			produto: p.produto,
 			descricao: String(c.descricao || '').trim(),
@@ -362,26 +391,30 @@ async function montarPosicao(f, formula, verCustos) {
 			outro_cod: String(c.outro_cod || '').trim(),     // Identificação 2 (OUTRO_COD)
 			codigo_barras: String(c.codigo_barras || '').trim(),
 			grupo_nome: c.grupo_nome || '',
-			unidade: c.unidade || '',
+			unidade: un.sigla || c.unidade || '',
+			unidade_base: c.unidade || '',
+			fator_unidade: un.fator,
 			ativo: c.ativo || 'S',
-			estoque_min: num(c.estoque_min),
-			estoque_atual: p.estoque_atual,
-			estoque_real: p.estoque_real,
-			componentes: Object.fromEntries(Object.entries(p.componentes).map(([k, v]) => [k, arred(v)])),
-			entradas: arred(m.entradas),
-			saidas: arred(m.saidas),
+			// Mínimo do cadastro, tratado como unidade base (mesma unidade do estoque atual desta tela)
+			estoque_min: conv(c.estoque_min),
+			estoque_atual: conv(p.estoque_atual),
+			estoque_real: conv(p.estoque_real),
+			componentes: Object.fromEntries(Object.entries(p.componentes).map(([k, v]) => [k, conv(v)])),
+			entradas: conv(m.entradas),
+			saidas: conv(m.saidas),
 			movimentos: num(m.movimentos),
 			ultimo_movimento: null, // preenchida em produtos() (ultimosMovimentos)
-			saldo_inicial: arred(saldoFinal - num(m.liquido_periodo)),
-			saldo_final: saldoFinal,
+			saldo_inicial: conv(saldoFinal - num(m.liquido_periodo)),
+			saldo_final: conv(saldoFinal),
 			no_setor: !!p.no_setor,
 		};
 		if (verCustos) {
-			item.custo_medio = num(c.custo_medio);
-			item.valor_estoque = Math.round(Math.max(item.estoque_atual, 0) * item.custo_medio * 100) / 100;
+			// Custo do cadastro e do movimento por unidade base; na unidade exibida, × fator. O valor do estoque não muda
+			item.custo_medio = Math.round(num(c.custo_medio) * un.fator * 1e6) / 1e6;
+			item.valor_estoque = Math.round(Math.max(p.estoque_atual, 0) * num(c.custo_medio) * 100) / 100;
 			// Custo de venda: média do custo das vendas do período ponderada pela quantidade (null sem venda)
 			const qtdVendida = num(m.venda_quantidade);
-			item.custo_venda = qtdVendida > 0 ? Math.round(num(m.venda_custo) / qtdVendida * 10000) / 10000 : null;
+			item.custo_venda = qtdVendida > 0 ? Math.round(num(m.venda_custo) / qtdVendida * un.fator * 10000) / 10000 : null;
 		}
 
 		const temSaldo = item.estoque_atual !== 0 || item.estoque_real !== 0 || item.movimentos > 0
@@ -406,6 +439,24 @@ async function montarPosicao(f, formula, verCustos) {
 		lista.push(item);
 	}
 	return lista;
+}
+
+/** Junção e expressão da quantidade de mvto_produtos (alias m) na unidade exibida (base, entrada ou saída). */
+function quantidadeExibidaSql(escolha) {
+	if (escolha !== 'entrada' && escolha !== 'saida') return { join: '', q: unidadesEstoque.sql.base('m') };
+	const coluna = escolha === 'entrada' ? 'PADR_ENT' : 'PADR_SAI';
+	return {
+		join: `LEFT JOIN (SELECT PRODUTO, MIN(NULLIF(FATOR_QTDE, 0)) fator FROM ${PUBLICO()}.unid_prod WHERE ${coluna} = 'S' GROUP BY PRODUTO) ux ON ux.PRODUTO = m.PRODUTO`,
+		q: `(${unidadesEstoque.sql.base('m')} / IFNULL(ux.fator, 1))`,
+	};
+}
+
+/** Linhas de prod_setor com saldo e FATOR_QTDE = 0 nos setores filtrados (explicadas na tela). */
+async function linhasFatorZerado(f) {
+	if (!f.setores.length) return { linhas: 0, produtos: 0 };
+	const [r] = await consultar(`SELECT COUNT(*) linhas, COUNT(DISTINCT ps.PRODUTO) produtos FROM ${PRINCIPAL()}.prod_setor ps
+		WHERE ps.LIG_COD_REFERENCIA = 0 AND ps.FATOR_QTDE = 0 AND ps.ESTOQUE <> 0 AND ps.SETOR IN (:setores)${filtroProduto(f)('ps.PRODUTO')}`, f);
+	return { linhas: num(r && r.linhas), produtos: num(r && r.produtos) };
 }
 
 /** GET /movimentacao_estoque/resumo: indicadores do painel. */
@@ -446,17 +497,19 @@ module.exports.resumo = async function (req, res) {
 		let maisMovimentados = [];
 		if (f.setores.length) {
 			const where = movimentosWhere(f);
-			const q = 'm.QUANTIDADE * m.FATOR_QTDE';
+			// mvto_produtos.QUANTIDADE já está na unidade base; na unidade exibida, ÷ fator dela
+			const { join, q } = quantidadeExibidaSql(f.unidade);
 			[porTipo, porPeriodo] = await Promise.all([
 				consultar(`SELECT m.TIPO tipo, SUM(IF(m.ENT_SAI = 'E', ${q}, 0)) entradas, SUM(IF(m.ENT_SAI = 'S', ${q}, 0)) saidas, COUNT(*) movimentos
-					FROM ${PRINCIPAL()}.mvto_produtos m WHERE ${where} GROUP BY m.TIPO ORDER BY movimentos DESC`, f),
+					FROM ${PRINCIPAL()}.mvto_produtos m ${join} WHERE ${where} GROUP BY m.TIPO ORDER BY movimentos DESC`, f),
 				consultar(`SELECT DATE_FORMAT(m.DATA_MVTO, '${formatoData}') data, SUM(IF(m.ENT_SAI = 'E', ${q}, 0)) entradas, SUM(IF(m.ENT_SAI = 'S', ${q}, 0)) saidas, COUNT(*) movimentos
-					FROM ${PRINCIPAL()}.mvto_produtos m WHERE ${where} GROUP BY 1 ORDER BY 1`, f),
+					FROM ${PRINCIPAL()}.mvto_produtos m ${join} WHERE ${where} GROUP BY 1 ORDER BY 1`, f),
 			]);
 			maisMovimentados = lista.filter((p) => p.movimentos > 0)
 				.sort((a, b) => (b.entradas + b.saidas) - (a.entradas + a.saidas)).slice(0, 5)
 				.map((p) => ({ produto: p.produto, descricao: p.descricao, unidade: p.unidade, entradas: p.entradas, saidas: p.saidas, movimentos: p.movimentos }));
 		}
+		const fatorZerado = await linhasFatorZerado(f);
 		const periodo = porTipo.reduce((t, l) => ({
 			entradas: t.entradas + num(l.entradas), saidas: t.saidas + num(l.saidas), movimentos: t.movimentos + num(l.movimentos),
 		}), { entradas: 0, saidas: 0, movimentos: 0 });
@@ -468,6 +521,9 @@ module.exports.resumo = async function (req, res) {
 				componentes: formula.componentes.map((c) => ({ ...c, total: arred(componentes[c.chave]) })),
 			},
 			ver_custos: verCustos,
+			unidade: { escolha: f.unidade, nome: UNIDADES_EXIBICAO[f.unidade] },
+			// Linhas de setor com fator zerado e saldo: entram com o fator da unidade do setor (a consulta do desktop as zera)
+			fator_zerado: fatorZerado,
 			posicao: {
 				...contagem,
 				produtos: lista.filter((p) => p.no_setor || p.estoque_atual !== 0).length,
@@ -567,7 +623,7 @@ function movimentosWhere(f) {
 const ORDENACOES_MOVIMENTOS = {
 	data: 'm.DATA_MVTO {d}, m.HORA_MVTO {d}, m.CODIGO {d}',
 	produto: 'p.DESCRICAO {d}, m.DATA_MVTO DESC, m.CODIGO DESC',
-	quantidade: '(m.QUANTIDADE * m.FATOR_QTDE) {d}, m.CODIGO DESC',
+	quantidade: 'm.QUANTIDADE {d}, m.CODIGO DESC', // unidade base
 	tipo: 'm.TIPO {d}, m.DATA_MVTO DESC, m.CODIGO DESC',
 	setor: 's.NOME {d}, m.DATA_MVTO DESC, m.CODIGO DESC',
 };
@@ -610,29 +666,33 @@ module.exports.movimentos = async function (req, res) {
 		const linhas = await consultar(`
 			SELECT m.CODIGO codigo, m.CHAVE_MVTO chave, m.TIPO tipo, m.ENT_SAI ent_sai, DATE_FORMAT(m.DATA_MVTO, '%Y-%m-%d') data, TIME_FORMAT(m.HORA_MVTO, '%H:%i') hora,
 				m.PRODUTO produto, p.DESCRICAO descricao, p.NUM_ORIGINAL referencia, p.OUTRO_COD outro_cod, p.NUM_FABRICANTE codigo_barras, m.UNIDADE unidade_mov, m.FATOR_QTDE fator_qtde,
-				m.QUANTIDADE quantidade_mov, m.QUANTIDADE * m.FATOR_QTDE quantidade, m.CFOP cfop, m.TOTAL total, m.CUSTO_MEDIO custo_medio,
+				${unidadesEstoque.sql.documento('m')} quantidade_mov, m.QUANTIDADE quantidade, m.CFOP cfop, m.TOTAL total, m.CUSTO_MEDIO custo_medio,
 				m.SETOR setor, s.NOME setor_nome, s.FILIAL filial
 			${joins} WHERE ${where} ORDER BY ${order}${limite}`, repl);
 
 		await documentos(linhas);
-		const unidades = await cadastroProdutos([...new Set(linhas.map((l) => l.produto))]);
+		const cadastro = await cadastroProdutos([...new Set(linhas.map((l) => l.produto))]);
 		res.json({
 			total: num(total),
 			ver_custos: verCustos,
+			unidade: { escolha: f.unidade, nome: UNIDADES_EXIBICAO[f.unidade] },
 			data: linhas.map((l) => {
+				const c = cadastro.get(l.produto);
+				const un = c ? unidadeExibida(c, f.unidade) : { sigla: String(l.unidade_mov || '').trim(), fator: num(l.fator_qtde) || 1 };
 				const item = {
 					codigo: l.codigo, chave: l.chave, tipo: l.tipo, tipo_nome: TIPOS[l.tipo] || l.tipo, ent_sai: l.ent_sai, data: l.data, hora: l.hora,
 					produto: l.produto, descricao: String(l.descricao || `Produto ${l.produto}`).trim(), referencia: String(l.referencia || '').trim(),
 					outro_cod: String(l.outro_cod || '').trim(), codigo_barras: String(l.codigo_barras || '').trim(),
-					unidade: (unidades.get(l.produto) || {}).unidade || String(l.unidade_mov || '').trim(),
+					// quantidade: na unidade exibida (base por padrão); quantidade_mov: na unidade do documento; quantidade_base: fator 1
+					unidade: un.sigla || String(l.unidade_mov || '').trim(), fator_unidade: un.fator, unidade_base: (c && c.unidade) || '',
 					unidade_mov: String(l.unidade_mov || '').trim(), fator_qtde: num(l.fator_qtde),
-					quantidade_mov: arred(l.quantidade_mov), quantidade: arred(l.quantidade),
+					quantidade_mov: arred(l.quantidade_mov), quantidade: arred(num(l.quantidade) / un.fator), quantidade_base: arred(l.quantidade),
 					setor: l.setor, setor_nome: l.setor_nome || (l.setor ? `Setor ${l.setor}` : 'Sem setor'), filial: l.filial,
 					documento: l.documento, participante: l.participante || '', cfop: String(l.cfop || '').trim(),
 				};
 				if (verCustos) {
 					item.total = Math.round(num(l.total) * 100) / 100;
-					item.custo_medio = num(l.custo_medio);
+					item.custo_medio = num(l.custo_medio); // por unidade base, como o desktop grava
 				}
 				return item;
 			}),
@@ -695,7 +755,7 @@ module.exports.opcoes = async function (req, res) {
 	try {
 		if (await semPermissao(req, res)) return;
 		const formula = await lerFormula();
-		res.json({ tipos: Object.entries(TIPOS).map(([codigo, nome]) => ({ codigo, nome })), formula });
+		res.json({ tipos: Object.entries(TIPOS).map(([codigo, nome]) => ({ codigo, nome })), formula, unidades: UNIDADES_EXIBICAO });
 	} catch (erro) {
 		console.log(erro);
 		res.status(500).json({ message: 'Não foi possível carregar as opções.', erro: erro.message || String(erro) });

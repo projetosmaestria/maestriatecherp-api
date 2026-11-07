@@ -3,6 +3,7 @@ const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const estoqueUnidades = require('../../services/estoque/unidades');
 const filiais = require('../../utils/filiais_usuario');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const { empresaDoLogin } = require('../../utils/parametros_cliente');
@@ -493,6 +494,7 @@ function unitarioLiquido(m) {
  * Última compra de cada produto por fornecedor: a última nota de entrada de compra válida (empresas liberadas ao usuário)
  * e, sem ela, o "fornecedores do produto" do cadastro (ULT_COMPRA/ULT_CUSTO, marcado origem 'cadastro').
  * Devolve Map(fornecedor => [{ produto, data, quantidade, unidade, unitario, nota, origem }]). unitario = null sem 009.11.
+ * Quantidade (mvto_produtos.QUANTIDADE) e custo na unidade base do produto, com a sigla dela (a de fator 1).
  * A chave MAX(CONCAT(data, hora, nota, código do item)) escolhe a linha mais recente por par sem subconsulta correlacionada.
  */
 async function ultimasCompras(req, fornecedoresLista, produtos, verCusto) {
@@ -503,7 +505,7 @@ async function ultimasCompras(req, fornecedoresLista, produtos, verCusto) {
 		consultar(`
 			SELECT u.fornecedor, u.produto, DATE_FORMAT(m.DATA_MVTO, '%Y-%m-%d') AS data, m.QUANTIDADE AS quantidade, m.VALOR_UNITARIO AS valor_unitario,
 			       m.FATOR_QTDE AS fator_qtde, m.FATOR_VAL AS fator_val, m.VALOR_DESCONTO AS valor_desconto, m.TOTAL AS total, n.NUMERO_NF AS nota,
-			       (SELECT TRIM(un.SIGLA) FROM ${P()}_publico.unid_prod un WHERE un.PRODUTO = u.produto ORDER BY un.ITEM LIMIT 1) AS unidade
+			       ${estoqueUnidades.sql.siglaBase('u.produto')} AS unidade
 			  FROM (SELECT n.CODIGO_CLI_FOR AS fornecedor, m.PRODUTO AS produto,
 			               MAX(CONCAT(DATE_FORMAT(m.DATA_MVTO, '%Y%m%d'), TIME_FORMAT(COALESCE(m.HORA_MVTO, '00:00:00'), '%H%i%s'), LPAD(m.CHAVE_MVTO, 12, '0'), LPAD(m.CODIGO, 12, '0'))) AS chave
 			          FROM ${P()}_principal.mvto_produtos m
@@ -518,7 +520,7 @@ async function ultimasCompras(req, fornecedoresLista, produtos, verCusto) {
 		consultar(`
 			SELECT fp.FORNECEDOR AS fornecedor, fp.PRODUTO AS produto, DATE_FORMAT(MAX(fp.ULT_COMPRA), '%Y-%m-%d') AS data,
 			       SUBSTRING_INDEX(GROUP_CONCAT(fp.ULT_CUSTO ORDER BY fp.ULT_COMPRA DESC SEPARATOR '|'), '|', 1) AS custo,
-			       (SELECT TRIM(un.SIGLA) FROM ${P()}_publico.unid_prod un WHERE un.PRODUTO = fp.PRODUTO ORDER BY un.ITEM LIMIT 1) AS unidade
+			       ${estoqueUnidades.sql.siglaBase('fp.PRODUTO')} AS unidade
 			  FROM ${P()}_principal.for_prod fp
 			 WHERE fp.PRODUTO IN (:produtos) AND fp.FORNECEDOR IN (:forns)
 			 GROUP BY fp.FORNECEDOR, fp.PRODUTO`, { produtos, forns }),

@@ -446,8 +446,35 @@ function paraLog(produto) {
 	return p;
 }
 
+/**
+ * Como o desktop (CadProdutos.pas, "Fator quantidade"): o fator de uma unidade não muda quando já existe movimento de
+ * faturamento (mvto_produtos TIPO F) do produto com aquela unidade (ITEM_UNID) e o fator atual, porque a quantidade
+ * desses movimentos está gravada na unidade base calculada com ele. Recusa com 409 listando as unidades.
+ */
+async function conferirTrocaDeFator(codigo, unidades, atuais, transaction) {
+	const bloqueadas = [];
+	for (const u of unidades) {
+		const atual = u.codigo && atuais.find((a) => a.codigo === u.codigo);
+		if (!atual || Math.abs(Number(atual.fator_qtde) - Number(u.fator_qtde)) < 0.0000005) continue;
+		const [uso] = await consultar(`SELECT COUNT(*) qtd FROM ${PRINCIPAL}.mvto_produtos
+			WHERE TIPO = 'F' AND PRODUTO = :codigo AND ITEM_UNID = :item AND ABS(FATOR_QTDE - :fator) < 0.0000005`,
+		{ codigo, item: atual.item, fator: Number(atual.fator_qtde) }, transaction);
+		if (Number(uso.qtd) > 0) bloqueadas.push({ sigla: String(atual.sigla || u.sigla).trim(), fator: Number(atual.fator_qtde), movimentos: Number(uso.qtd) });
+	}
+	if (!bloqueadas.length) return;
+	const fmt = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 6 });
+	throw {
+		status: 409,
+		message: `Não é possível alterar o fator quantidade: existem movimentos de faturamento deste produto com este fator (${bloqueadas
+			.map((b) => `${b.sigla} com fator ${fmt(b.fator)}: ${b.movimentos} movimento${b.movimentos === 1 ? '' : 's'}`).join('; ')}). `
+			+ 'A quantidade desses movimentos foi gravada com o fator atual. Para outra embalagem, inclua uma nova unidade de medida com o fator desejado.',
+		problemas: bloqueadas,
+	};
+}
+
 async function gravarUnidades(codigo, unidades, transaction) {
-	const atuais = await consultar('SELECT CODIGO codigo, ITEM item FROM unid_prod WHERE PRODUTO = :codigo', { codigo }, transaction);
+	const atuais = await consultar('SELECT CODIGO codigo, ITEM item, SIGLA sigla, FATOR_QTDE fator_qtde FROM unid_prod WHERE PRODUTO = :codigo', { codigo }, transaction);
+	await conferirTrocaDeFator(codigo, unidades, atuais, transaction);
 	const mantidas = new Set(unidades.map((u) => u.codigo).filter(Boolean));
 	const removidas = atuais.filter((a) => !mantidas.has(a.codigo));
 	for (const r of removidas) {
@@ -740,6 +767,6 @@ module.exports.fotoRemover = async function (req, res) {
 
 module.exports.tipoImagem = tipoImagem;
 // Usados pelo cadastro de grades, que grava os produtos das variações com as mesmas regras
-module.exports.interno = { CAMPOS, USOS, consultar, executar, inserir, numero, texto, dataValida, montarUnidades, montarPrecos, gravarUnidades, gravarPrecos, lerProduto, hoje, SEM_DATA };
+module.exports.interno = { CAMPOS, USOS, consultar, executar, inserir, numero, texto, dataValida, montarUnidades, montarPrecos, gravarUnidades, gravarPrecos, lerProduto, hoje, SEM_DATA, conferirTrocaDeFator };
 module.exports.PERMISSAO = PERMISSAO;
 module.exports.semPermissao = semPermissao;

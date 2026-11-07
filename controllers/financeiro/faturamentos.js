@@ -17,6 +17,7 @@ const WhatsappAprovacao = require("../../services/financeiro/whatsapp_aprovacao"
 const FaturamentoFotos = require("./faturamento_fotos");
 const FaturamentoExclusao = require("../../services/financeiro/faturamento_exclusao");
 const EstoqueMovimento = require("../../services/estoque/movimento");
+const Unidades = require("../../services/estoque/unidades");
 const auditoria = require("../../utils/auditoria");
 const db_principal = require("../../databases/sq_principal");
 const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avancado");
@@ -504,8 +505,9 @@ async function detalhesDaNota(faturamento) {
     { t: faturamento.transacao, f: faturamento.filial }
   );
   const itens = await consultar(
-    `SELECT m.CODIGO AS codigo, m.ITEM AS item, m.PRODUTO AS produto_id, p.DESCRICAO AS descricao, m.UNIDADE AS unidade,
-            m.CFOP AS cfop, m.QUANTIDADE AS quantidade, m.VALOR_UNITARIO AS valor_unitario, m.VALOR_DESCONTO AS valor_desconto,
+    // Quantidade, unidade e unitário na unidade do documento (mvto_produtos guarda a quantidade na unidade base)
+    `SELECT m.CODIGO AS codigo, m.ITEM AS item, m.PRODUTO AS produto_id, p.DESCRICAO AS descricao,
+            m.CFOP AS cfop, ${Unidades.sql.colunasItem('m', { unitario: 'valor_unitario' })}, m.VALOR_DESCONTO AS valor_desconto,
             m.TOTAL AS total, m.SETOR AS setor
        FROM ${P()}_principal.mvto_produtos m
        LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = m.PRODUTO
@@ -513,11 +515,12 @@ async function detalhesDaNota(faturamento) {
       ORDER BY m.ITEM, m.CODIGO`,
     { codigo }
   ).catch(async () => consultar(
-    `SELECT m.ITEM AS item, m.PRODUTO AS produto_id, p.DESCRICAO AS descricao, m.UNIDADE AS unidade, m.CFOP AS cfop,
-            m.QUANTIDADE AS quantidade, m.TOTAL AS total
+    `SELECT m.ITEM AS item, m.PRODUTO AS produto_id, p.DESCRICAO AS descricao, m.CFOP AS cfop,
+            ${Unidades.sql.documento('m')} AS quantidade, TRIM(m.UNIDADE) AS unidade, m.QUANTIDADE AS quantidade_base, m.TOTAL AS total
        FROM ${P()}_principal.mvto_produtos m
        LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = m.PRODUTO
       WHERE m.CHAVE_MVTO = :codigo AND m.TIPO = 'F' ORDER BY m.ITEM`, { codigo }));
+  const itensDoc = itens.map((i) => ({ ...i, ...Unidades.camposItem(i) }));
 
   let parcelas = [];
   if (transacao && transacao.ent_sai === "S") {
@@ -541,7 +544,7 @@ async function detalhesDaNota(faturamento) {
 
   return {
     transacao_info: transacao || null,
-    itens,
+    itens: itensDoc,
     parcelas,
     fotos: await FaturamentoFotos.listar(codigo),
     whatsapp: await WhatsappAprovacao.envios(codigo),

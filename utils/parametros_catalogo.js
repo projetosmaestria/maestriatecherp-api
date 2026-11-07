@@ -42,7 +42,7 @@ const FORNECEDORES_SISTEMA = {
 const SO_DESKTOP = ' (Só no SAX desktop: a tela do SAX Web não tem este campo.)';
 const PRODUTOS_SISTEMA = {
 	CODIGO_BARRA_REPETIDO: { ...SN, rotulo: 'Permitir código de barras repetido', ajuda: 'Com "Sim", ao gravar um produto com um código de barras que outro produto já usa, o sistema avisa e pergunta se deve gravar assim mesmo. Com "Não", a gravação é recusada.' },
-	CONTR_LOTE_SERIE: { tipo: 'lista', opcoes: { L: 'Por lote', S: 'Por série', A: 'Por lote e série' }, rotulo: 'Controle de lote/série', ajuda: 'Como os produtos marcados com "Controla lote/série" são controlados. No controle por série, o produto só pode ter uma unidade de medida e ela não pode ser fracionável; na produção do desktop, cada série corresponde a uma unidade.' },
+	CONTR_LOTE_SERIE: { tipo: 'lista', opcoes: { L: 'Por lote', S: 'Por série', A: 'Por lote e série' }, rotulo: 'Controle de lote/série', ajuda: 'Como os produtos marcados com "Controla lote/série" são controlados. No controle por série, o produto só pode ter uma unidade de medida e ela não pode ser fracionável; na produção do desktop, cada série corresponde a uma unidade. Nas notas do SAX Web e do desktop, o produto que controla pede a distribuição da quantidade em lotes (por lote), em séries (uma unidade por série) ou em lotes e séries.' },
 	CHARCASE_PROD: { tipo: 'lista', opcoes: { N: 'Como digitado', U: 'Só maiúsculas' }, rotulo: 'Descrição do produto em maiúsculas', ajuda: 'No SAX desktop, "Só maiúsculas" converte a descrição do produto para letras maiúsculas ao digitar. O SAX Web grava a descrição como o usuário digitou, em maiúsculas e minúsculas.' },
 	EXIGIR_ESTQ_MIN: { ...SN, rotulo: 'Destacar o estoque mínimo no cadastro', ajuda: 'No cadastro de produtos do SAX desktop, o campo de estoque mínimo aparece em destaque para lembrar de preenchê-lo (não impede a gravação). Na prévia do produto no SAX Web, o estoque abaixo do mínimo aparece em alerta.' },
 	EXIGIR_NIVEL: { ...SN, rotulo: 'Exigir o nível do produto', ajuda: `Produto novo começa sem nível escolhido, obrigando a escolha.${SO_DESKTOP}` },
@@ -186,6 +186,9 @@ const PPCP_SISTEMA = {
 
 const ESTOQUE_EMPRESA = {
 	ESTOQUE_ZERADO: { tipo: 'sn', vazioSim: true, rotulo: 'Permitir estoque negativo', ajuda: 'Com "Não", nenhuma saída de estoque pode deixar o saldo de um produto negativo no setor: o SAX Web recusa a gravação (nota de saída, baixa de componentes no lote de montagem e no encerramento da produção) mostrando o produto, o setor e o saldo, e o SAX desktop bloqueia vendas, separação de pedidos, faturamentos e estornos de produção com "Estoque real insuficiente". No SAX desktop, nas requisições e transferências entre setores, quem tem a permissão "Efetuar com estoque insuficiente na origem" (053.07) passa mesmo assim. Com "Sim" (ou em branco), a saída é gravada e o saldo pode ficar negativo. No SAX desktop fica em Empresa > Parâmetros > Contratos/O.S./Orçamento de venda > Estoque negativo.' },
+	DECIMAL_PROD_QTDE_COMPRAS: { tipo: 'numero', min: 0, max: 7, rotulo: 'Casas decimais da quantidade nas compras', ajuda: 'Casas decimais das quantidades nas notas de compra desta empresa (transação do tipo Compra), quando a transação não define as suas (Transações > Casas decimais da quantidade). No SAX desktop e no SAX Web (nota de entrada e aplicativo), a quantidade digitada aceita no máximo estas casas e a quantidade gravada no movimento de estoque, já convertida para a unidade base do produto (quantidade × fator da unidade), é arredondada com elas. Unidade não fracionável (cadastro do produto) aceita só número inteiro.' },
+	DECIMAL_PROD_QTDE_VENDAS: { tipo: 'numero', min: 0, max: 7, rotulo: 'Casas decimais da quantidade nas vendas', ajuda: 'Casas decimais das quantidades nas notas de venda desta empresa (transação do tipo Venda), quando a transação não define as suas. A quantidade digitada aceita no máximo estas casas e a quantidade gravada no movimento de estoque (já na unidade base do produto) é arredondada com elas, no SAX desktop e no SAX Web.' },
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda} Nas notas de transações que não são de compra nem de venda (devolução, transferência, outras), sem casas definidas na transação, é o número de casas da quantidade digitada e da quantidade gravada no movimento de estoque (na unidade base do produto), no SAX desktop e no SAX Web.` },
 };
 
 // Colaboradores (cadastro de usuários) e acesso: principal.parametros (Parâmetros do sistema > Geral do desktop)
@@ -295,6 +298,17 @@ const DRE_EMPRESA = {
 	dre_regime_padrao: { tipo: 'lista', opcoes: { competencia: 'Competência', pagamento: 'Pagamento (caixa)', vencimento: 'Vencimento' }, padrao: 'competencia', tabela: 'empresa_parametros', rotulo: 'Regime padrão do DRE Gerencial', ajuda: 'Regime que o DRE Gerencial já traz marcado ao abrir: pela competência dos títulos (valor do título), pelo pagamento (regime de caixa: valor pago, com juros e descontos, na data do pagamento) ou pelo vencimento. O usuário pode trocar na hora de gerar. Vale a empresa do login. (Só no SAX Web.)' },
 };
 
+// Lotes e séries (rotina única de estoque, services/estoque/lotes.js; tela Compras > Estoque > Lotes e séries).
+// O tipo do controle (CONTR_LOTE_SERIE do sistema) fica no assunto Produtos.
+const LOTES_SISTEMA = {
+	EXIGIR_PRAZO_VALIDADE_LOTE_MONT: { ...SN, rotulo: 'Exigir prazo de validade do lote', ajuda: 'Com "Sim" e o controle por lote (Produtos > Controle de lote/série), o lote novo só é aceito com a data de validade: na distribuição em lotes da nota de entrada do SAX Web e do SAX desktop, no acerto de estoque e no lote de montagem do desktop. Lote que já existe é reaproveitado com a validade cadastrada. Com "Não", a validade é opcional.' },
+	INFORMAR_RASTREABILIDADE_VENDAS: { ...SN, rotulo: 'Informar rastreabilidade nas vendas (NF-e)', ajuda: 'Com "Sim", o SAX desktop pede o número do lote, a quantidade, a fabricação e a validade de cada item na nota de saída e envia o grupo "rastro" no XML da NF-e. Esses dados são digitados à parte e não saem dos lotes do estoque. (Só no SAX desktop: o SAX Web ainda não emite o rastro da NF-e.)' },
+	LISTAR_LOTE_SERIE_PEDIDO: { tipo: 'lista', opcoes: { TODOS: 'Listar todos os lotes com saldo', ENTER: 'Buscar pelo número digitado' }, rotulo: 'Escolha do lote no pedido e na nota', ajuda: 'No SAX desktop, define se a escolha dos lotes lista de uma vez todos os lotes com saldo no setor ou só busca o lote digitado (útil com muitos lotes ou leitor de código de barras). No SAX Web a escolha lista sempre todos os lotes com saldo, da validade mais próxima para a mais distante.' },
+};
+const LOTES_EMPRESA = {
+	CONTR_LOTE_SERIE: { tipo: 'sn', rotulo: 'Controla lote/série (registro da empresa)', ajuda: 'Marcação gravada pelo cadastro de empresas do SAX desktop. Ela não muda nenhum fluxo: o lote é exigido pelo produto ("Controla lote/série" no cadastro de produtos) e o tipo do controle vem de Parâmetros do sistema > Produtos > Controle de lote/série, no SAX desktop e no SAX Web.' },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -316,6 +330,7 @@ const ASSUNTOS = {
 	auxiliares: { rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs', sistema: AUX_SISTEMA },
 	ppcp: { rotulo: 'PPCP (produção)', icone: 'fa-industry', sistema: PPCP_SISTEMA },
 	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },
+	lotes_series: { rotulo: 'Estoque: lotes e séries', icone: 'fa-layer-group', sistema: LOTES_SISTEMA, empresa: LOTES_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 };
 

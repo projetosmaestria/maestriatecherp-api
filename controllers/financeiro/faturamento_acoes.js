@@ -6,6 +6,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const auditoria = require('../../utils/auditoria');
+const unidades = require('../../services/estoque/unidades');
 
 /*
  * Prévia, "Mais ações" e regras de visibilidade do Gerenciador de faturamentos (consulta de notas do SAX desktop,
@@ -192,8 +193,9 @@ module.exports.resumo = async function (req, res) {
 				FROM ${PUB()}.cad_clie c WHERE c.CODIGO = :c`, { c: nf.codigo_cli_for });
 
 		const [itens, [qtdItens], servicos, titulosBrutos, pedidosNf, xml] = await Promise.all([
-			consultar(`SELECT m.PRODUTO produto, COALESCE(NULLIF(TRIM(p.DESCRICAO), ''), CONCAT('Produto ', m.PRODUTO)) descricao, TRIM(m.UNIDADE) unidade,
-				m.QUANTIDADE quantidade, m.VALOR_UNITARIO unitario, m.TOTAL total
+			// Quantidade, unidade e unitário na unidade do documento (mvto_produtos guarda a quantidade na unidade base)
+			consultar(`SELECT m.PRODUTO produto, COALESCE(NULLIF(TRIM(p.DESCRICAO), ''), CONCAT('Produto ', m.PRODUTO)) descricao,
+				${unidades.sql.colunasItem('m')}, m.TOTAL total
 				FROM ${PRI()}.mvto_produtos m LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = m.PRODUTO
 				WHERE m.CHAVE_MVTO = :codigo AND m.TIPO = 'F' ORDER BY m.TOTAL DESC, m.ITEM LIMIT 6`, { codigo }),
 			consultar(`SELECT COUNT(*) itens FROM ${PRI()}.mvto_produtos m WHERE m.CHAVE_MVTO = :codigo AND m.TIPO = 'F'`, { codigo }),
@@ -263,7 +265,7 @@ module.exports.resumo = async function (req, res) {
 				frete: r2(nf.frete), seguro: r2(nf.seguro), outras: r2(nf.outras), icms: r2(nf.icms), icms_st: r2(nf.icms_st),
 				ipi: r2(nf.ipi), fcp: r2(n(nf.fcp) + n(nf.fcp_st)), iss: r2(nf.iss), total: r2(nf.total),
 			},
-			itens: itens.map((i) => ({ produto: i.produto, descricao: i.descricao, unidade: i.unidade || '', quantidade: Number(i.quantidade) || 0, unitario: r2(i.unitario), total: r2(i.total) })),
+			itens: itens.map((i) => ({ produto: i.produto, descricao: i.descricao, ...unidades.camposItem(i), unitario: r2(i.unitario), total: r2(i.total) })),
 			itens_total: n(qtdItens && qtdItens.itens),
 			servicos: servicos.map((s) => ({ servico: s.servico, descricao: s.descricao, quantidade: Number(s.quantidade) || 0, total: r2(s.total) })),
 			titulos: {

@@ -4,6 +4,8 @@ const Produto = require('../../models/compra/produto');
 const ProdutoGrupo = require('../../models/compra/produto_grupo');
 const ProdutoSubgrupo = require('../../models/compra/produto_subgrupo');
 const UnidadeProduto = require('../../models/compra/unidade_produto');
+const unidadesEstoque = require('../estoque/unidades');
+const dbPublico = require('../../databases/sq_publico');
 const Marca = require('../../models/compra/marca');
 const TabPreco = require('../../models/financeiro/tabela_preco')
 const TabPrecoProduto = require('../../models/financeiro/tabela_preco_produto')
@@ -244,10 +246,18 @@ module.exports.list = async function(params) {
         console.error("Erro ao buscar mapa de estoques:", errEstoqueMap);
     }
 
+    // Unidades de todos os produtos da página de uma vez (antes: findOne por produto, sem ordem)
+    let unidadesMap = new Map();
+    try {
+        unidadesMap = await unidadesEstoque.doProdutos(dbPublico, prodCodigos, { uso: 'entrada' });
+    } catch (errUnid) {
+        console.error("Erro ao buscar unidades dos produtos:", errUnid);
+    }
+
     let lista_produtos = []
     for(let i = 0; i < produtos.length; i++){
         let produto = await AddTabela(produtos[i].dataValues, params)
-        produto.unid_prod = await UnidadeProduto.findOne({ where: { produto: produto.codigo } })
+        adicionarUnidades(produto, unidadesMap.get(Number(helper.verificarDecodificarPk(produto.codigo))) || [])
         
         const codNum = Number(helper.verificarDecodificarPk(produto.codigo));
         const estqCalculado = estoqueMap.get(codNum) ?? 0;
@@ -276,6 +286,20 @@ module.exports.list = async function(params) {
     return lista_produtos
 }
 
+/**
+ * Unidades do produto na resposta: `unidades` (todas, padrão de entrada primeiro, com fator e fracionável),
+ * `unidade_entrada` (a padrão de entrada, usada pela nota de entrada da web e do aplicativo), `unidade_saida` e
+ * `unid_prod` (a unidade base, fator 1, como antes: vendas e lote de montagem leem a sigla e o fracionável dela).
+ */
+function adicionarUnidades(produto, lista) {
+    const comCodigo = (u) => (u ? { ...u, codigo: u.id, produto: produto.codigo } : null);
+    produto.unidades = lista.map(comCodigo);
+    produto.unidade_entrada = comCodigo(lista.find((u) => u.padr_ent === 'S') || lista[0]);
+    produto.unidade_saida = comCodigo(unidadesEstoque.ordenar(lista, 'saida')[0]);
+    produto.unid_prod = comCodigo(unidadesEstoque.ordenar(lista, 'base')[0]);
+    produto.unidade = produto.unid_prod ? produto.unid_prod.sigla : '';
+}
+
 module.exports.details = async function(params) {
 	try{
 		let produto = await Produto.findOne({ where: { codigo: params.codigo }});
@@ -290,7 +314,7 @@ module.exports.details = async function(params) {
 			produto.tabelas = await Tabelas(produto.codigo)
 			produto.ult_compra = await UltimaCompra(produto.codigo)
 			produto.estoque = await SetorEstoque(produto.codigo)
-			produto.unidades = await UnidadeProduto.findAll({ where: { produto: produto.codigo } })
+			adicionarUnidades(produto, (await unidadesEstoque.doProdutos(dbPublico, [helper.verificarDecodificarPk(produto.codigo)], { uso: 'entrada' })).get(Number(helper.verificarDecodificarPk(produto.codigo))) || [])
 
 			let setor = params.setor || params.setor_id;
 			let empresa = params.empresa || params.filial;

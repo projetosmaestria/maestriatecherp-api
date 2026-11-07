@@ -3,6 +3,7 @@ const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const estoqueUnidades = require('../../services/estoque/unidades');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosOrcamento = require('./orcamento_compra_filtros');
@@ -210,14 +211,18 @@ async function permissoesDoUsuario(req) {
 	};
 }
 
-/** Compras (notas de entrada de fornecedor) dos produtos, da mais recente para a mais antiga. */
+/**
+ * Compras (notas de entrada de fornecedor) dos produtos, da mais recente para a mais antiga. Quantidade, unidade e
+ * unitário na unidade da nota; quantidade_base/unitario_base na unidade base do produto (mvto_produtos guarda a
+ * quantidade na base: QUANTIDADE = quantidade da nota × fator), para comparar com um item em outra unidade.
+ */
 async function comprasDosProdutos(produtos) {
 	if (!produtos.length) return new Map();
 	const linhas = await consultar(`
 		SELECT m.PRODUTO AS produto, n.CODIGO AS nota_codigo, n.NUMERO_NF AS numero_nf, n.PEDIDO AS pedido,
 		       DATE_FORMAT(IF(n.DATA_EMISSAO > '1900-01-01', n.DATA_EMISSAO, n.DATA_SAIDA_ENTRADA), '%Y-%m-%d') AS data,
 		       n.CODIGO_CLI_FOR AS fornecedor_codigo, ${SQL_NOME_FORNECEDOR('f')} AS fornecedor_nome,
-		       m.UNIDADE AS unidade, m.QUANTIDADE AS quantidade, m.VALOR_UNITARIO AS unitario, m.VALOR_DESCONTO AS desconto, m.TOTAL AS total
+		       ${estoqueUnidades.sql.colunasItem('m')}, m.VALOR_UNITARIO AS unitario_base, m.VALOR_DESCONTO AS desconto, m.TOTAL AS total
 		  FROM ${P()}_principal.mvto_produtos m
 		  JOIN ${P()}_principal.cad_nf n ON n.CODIGO = m.CHAVE_MVTO
 		  JOIN ${P()}_principal.transacoes t ON t.CODIGO = n.TRANSACAO AND t.FILIAL = n.FILIAL
@@ -230,8 +235,8 @@ async function comprasDosProdutos(produtos) {
 		const lista = mapa.get(Number(l.produto)) || [];
 		lista.push({
 			nota_codigo: l.nota_codigo, numero_nf: String(l.numero_nf ?? ''), pedido: Number(l.pedido) || 0, data: l.data, fornecedor_codigo: l.fornecedor_codigo,
-			fornecedor_nome: l.fornecedor_nome || '', unidade: (l.unidade || '').trim(), quantidade: numero(l.quantidade),
-			unitario: arred(l.unitario, 4), desconto: arred(l.desconto), total: arred(l.total),
+			fornecedor_nome: l.fornecedor_nome || '', ...estoqueUnidades.camposItem(l),
+			unitario: arred(l.unitario, 4), unitario_base: arred(l.unitario_base, 7), desconto: arred(l.desconto), total: arred(l.total),
 		});
 		mapa.set(Number(l.produto), lista);
 	}
@@ -252,13 +257,36 @@ async function saidasDosProdutos(produtos, desde) {
 async function estoqueDosProdutos(produtos) {
 	if (!produtos.length) return new Map();
 	const linhas = await consultar(
-		`SELECT PRODUTO AS produto, SUM(ESTOQUE) AS estoque FROM ${P()}_principal.prod_setor WHERE PRODUTO IN (:produtos) GROUP BY PRODUTO`, { produtos });
+		// Na unidade base: o saldo do setor fica na unidade de entrada (ESTOQUE × fator da linha = base)
+		`SELECT ps.PRODUTO AS produto, SUM(${estoqueUnidades.sql.saldoBase('ps', 'ups')}) AS estoque
+		   FROM ${P()}_principal.prod_setor ps LEFT JOIN ${P()}_publico.unid_prod ups ON ups.CODIGO = ps.ID_UNID_PROD
+		  WHERE ps.PRODUTO IN (:produtos) GROUP BY ps.PRODUTO`, { produtos });
 	return new Map(linhas.map((l) => [Number(l.produto), numero(l.estoque)]));
 }
 
-/** Giro de compra nos últimos 180 dias, comparado com a quantidade deste pedido. */
-function giroDoProduto(compras, quantidadePedido, hoje, desde, saidas, estoque) {
-	const periodo = compras.filter((c) => c.data >= desde).slice().reverse(); // mais antiga primeiro
+/**
+ * Compra do histórico vista na unidade do item do orçamento: unitario_item e quantidade_item, para comparar preço e
+ * quantidade mesmo quando a nota foi lançada em outra unidade. Mesma sigla: os valores da nota; outra sigla: a
+ * unidade base convertida pelo fator do item (itens antigos podem ter a sigla com fator 1 gravado).
+ */
+function naUnidadeDoItem(compra, fatorItem, siglaItem = '') {
+	if (compra.quantidade_item !== undefined) return compra;
+	const f = numero(fatorItem) || 1;
+	const mesma = siglaItem && String(compra.unidade || '').trim().toUpperCase() === String(siglaItem).trim().toUpperCase();
+	return {
+		...compra,
+		unitario_item: mesma ? compra.unitario : arred(numero(compra.unitario_base) * f, 4),
+		quantidade_item: mesma ? compra.quantidade : estoqueUnidades.arredondar(numero(compra.quantidade_base) / f, 7),
+	};
+}
+
+/**
+ * Giro de compra nos últimos 180 dias, comparado com a quantidade deste pedido. Tudo na unidade do item (fatorItem):
+ * as compras (naUnidadeDoItem), as saídas e o estoque (lidos na unidade base) são divididos pelo fator do item.
+ */
+function giroDoProduto(compras, quantidadePedido, hoje, desde, saidas, estoque, fatorItem = 1, siglaItem = '') {
+	const f = numero(fatorItem) || 1;
+	const periodo = compras.filter((c) => c.data >= desde).map((c) => naUnidadeDoItem(c, f, siglaItem)).map((c) => ({ ...c, quantidade: c.quantidade_item })).reverse(); // mais antiga primeiro
 	const n = periodo.length;
 	const intervalo = n > 1 ? Math.round(diasEntre(periodo[0].data, periodo[n - 1].data) / (n - 1)) : null;
 	const ultima = compras[0] || null;
@@ -282,8 +310,8 @@ function giroDoProduto(compras, quantidadePedido, hoje, desde, saidas, estoque) 
 		variacao_quantidade: media ? variacao(quantidadePedido, media) : null,
 		quantidades: periodo.map((c) => c.quantidade),
 		quantidade_comprada: arred(periodo.reduce((s, c) => s + c.quantidade, 0), 3),
-		saidas: saidas ? saidas.quantidade : 0,
-		estoque_atual: estoque ?? null,
+		saidas: saidas ? estoqueUnidades.arredondar(saidas.quantidade / f, 7) : 0,
+		estoque_atual: estoque === null || estoque === undefined ? null : estoqueUnidades.arredondar(estoque / f, 7),
 	};
 }
 
@@ -365,7 +393,8 @@ module.exports.read = async function (req, res) {
 			const quantidade = numero(i.quantidade);
 			const unitario = arred(i.unitario, 4);
 			const desconto = arred(i.desconto);
-			const historico = compras.get(Number(i.produto_codigo)) || [];
+			const fatorItem = numero(i.fator) || 1;
+			const historico = (compras.get(Number(i.produto_codigo)) || []).map((c) => naUnidadeDoItem(c, fatorItem, i.unidade));
 			const ultima = historico[0] || null;
 			return {
 				sequencia: i.sequencia, produto_codigo: i.produto_codigo, descricao: i.descricao || `Produto ${i.produto_codigo}`,
@@ -375,11 +404,11 @@ module.exports.read = async function (req, res) {
 				ultima_compra: ultima ? {
 					...ultima,
 					dias: diasEntre(ultima.data, hoje),
-					variacao_preco: variacao(unitario, ultima.unitario),
+					variacao_preco: variacao(unitario, ultima.unitario_item),
 					fornecedor_diferente: Number(ultima.fornecedor_codigo) !== Number(orc.fornecedor_codigo),
 				} : null,
 				compras_anteriores: historico.slice(1, 1 + COMPRAS_ANTERIORES),
-				giro: analisar ? giroDoProduto(historico, quantidade, hoje, desde, saidas.get(Number(i.produto_codigo)), estoques.get(Number(i.produto_codigo))) : null,
+				giro: analisar ? giroDoProduto(historico, quantidade, hoje, desde, saidas.get(Number(i.produto_codigo)), estoques.get(Number(i.produto_codigo)), fatorItem, i.unidade) : null,
 			};
 		});
 
@@ -430,7 +459,7 @@ module.exports.analise = async function (req, res) {
 			 WHERE c.CODIGO IN (:codigos)${await regras.visibilidade(req, 'c')}`, { codigos });
 		const itensBrutos = await consultar(`
 			SELECT p.ORDEM AS orcamento, p.SEQUENCIA AS sequencia, p.PRODUTO AS produto_codigo, TRIM(d.DESCRICAO) AS descricao,
-			       TRIM(p.UNIDADE) AS unidade, p.QUANTIDADE AS quantidade, p.UNITARIO AS unitario, p.DESCONTO AS desconto
+			       TRIM(p.UNIDADE) AS unidade, p.QUANTIDADE AS quantidade, p.UNITARIO AS unitario, p.DESCONTO AS desconto, p.FATOR_QTDE AS fator
 			  FROM ${P()}_principal.pro_comp p
 			  LEFT JOIN ${P()}_publico.cad_prod d ON d.CODIGO = p.PRODUTO
 			 WHERE p.ORDEM IN (:codigos)
@@ -450,18 +479,21 @@ module.exports.analise = async function (req, res) {
 			const itens = itensBrutos.filter((i) => Number(i.orcamento) === codigo).map((i) => {
 				const quantidade = numero(i.quantidade);
 				const unitario = arred(i.unitario, 4);
-				const anteriores = (compras.get(Number(i.produto_codigo)) || []).filter((c) => c.pedido !== codigo);
+				// Última compra e giro na unidade do item (a nota pode ter sido lançada em outra unidade)
+				const fatorItem = numero(i.fator) || 1;
+				const anteriores = (compras.get(Number(i.produto_codigo)) || []).filter((c) => c.pedido !== codigo).map((c) => naUnidadeDoItem(c, fatorItem, i.unidade));
 				const ultima = anteriores[0] || null;
-				const giro = giroDoProduto(anteriores, quantidade, hoje, desde, null, null);
+				const giro = giroDoProduto(anteriores, quantidade, hoje, desde, null, null, fatorItem, i.unidade);
 				return {
 					sequencia: i.sequencia, produto_codigo: i.produto_codigo, descricao: i.descricao || `Produto ${i.produto_codigo}`,
 					unidade: i.unidade || '', quantidade, unitario,
 					total: arred(quantidade * numero(i.unitario) - numero(i.desconto)),
 					ultima_compra: ultima ? {
 						data: ultima.data, fornecedor_codigo: ultima.fornecedor_codigo, fornecedor_nome: ultima.fornecedor_nome,
-						unitario: ultima.unitario, numero_nf: ultima.numero_nf,
+						unitario: ultima.unitario_item, numero_nf: ultima.numero_nf,
+						quantidade_nota: ultima.quantidade, unidade_nota: ultima.unidade, unitario_nota: ultima.unitario,
 						dias: diasEntre(ultima.data, hoje),
-						variacao_preco: variacao(unitario, ultima.unitario),
+						variacao_preco: variacao(unitario, ultima.unitario_item),
 						fornecedor_diferente: Number(ultima.fornecedor_codigo) !== Number(orc.fornecedor_codigo),
 					} : null,
 					giro: {
@@ -739,7 +771,9 @@ module.exports.produto = async function (req, res) {
 			...prod,
 			ult_custo: numero(prod.ult_custo), custo_medio: numero(prod.custo_medio), com_grade: Number(prod.grade) > 0,
 			unidades: unidades.get(codigo) || [{ item: 1, sigla: 'UND', descricao: 'UNIDADE', fator_qtde: 1, fator_val: 1, padrao_entrada: true }],
+			// Estoque na unidade base (a de fator 1); as compras trazem unitario_base para o preço sugerido em qualquer unidade
 			estoque_atual: estoques.has(codigo) ? estoques.get(codigo) : null,
+			unidade_base: ((unidades.get(codigo) || []).find((u) => Math.abs(u.fator_qtde - 1) < 1e-7) || (unidades.get(codigo) || [])[0] || {}).sigla || '',
 			ultima_compra: historico[0] || null,
 			ultima_compra_fornecedor: fornecedor ? historico.find((c) => Number(c.fornecedor_codigo) === fornecedor) || null : null,
 		});

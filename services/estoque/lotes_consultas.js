@@ -1,0 +1,154 @@
+const { QueryTypes } = require('sequelize');
+const principal = require('../../databases/sq_principal');
+const bancoEmpresa = require('../../utils/banco_empresa');
+const filiais = require('../../utils/filiais_usuario');
+const { ErroEstoque } = require('./erro');
+
+/*
+ * Consultas de lotes/séries (somente leitura; a gravação é só pela rotina única, services/estoque/movimento.js + lotes.js).
+ *
+ *   await saldos(req, { produto, setor, somenteComSaldo })   lotes do produto com o saldo no setor, na ordem FEFO
+ *       (validade mais próxima primeiro, sem validade no fim, desempate pelo código = ordem de cadastro), com vencido e
+ *       dias para vencer; usado pelo modal compartilhado (public/dist/js/helpers/buscas/lote_serie.js) na saída e na entrada
+ *   await rastreio(req, id)                                   cadastro do lote, saldo por setor e os movimentos (nota,
+ *       fornecedor/cliente, data, quantidade, setor, entrada/saída)
+ *   await recusarSeControla(produtos, fluxo)                  422 "faça pelo SAX desktop" quando algum produto controla lote
+ *       (fluxos da web que ainda não informam lotes e não passam pela rotina, ex.: solicitação de transferência)
+ *
+ * Visibilidade por empresa: saldos e movimentos só dos setores das empresas liberadas ao usuário (utils/filiais_usuario.js).
+ */
+
+const PRI = () => `${bancoEmpresa.prefixo()}_principal`;
+const PUB = () => `${bancoEmpresa.prefixo()}_publico`;
+const consultar = (sql, replacements = {}) => principal.query(sql, { type: QueryTypes.SELECT, replacements });
+const numero = (v) => Number(v) || 0;
+const VALIDADE = (t = 'ls') => `IF(${t}.DATA_VALID > '1900-01-01', DATE_FORMAT(${t}.DATA_VALID, '%Y-%m-%d'), NULL)`;
+const FABRICACAO = (t = 'ls') => `IF(${t}.DATA_FABRIC > '1900-01-01', DATE_FORMAT(${t}.DATA_FABRIC, '%Y-%m-%d'), NULL)`;
+
+function hojeIso() {
+	const d = new Date();
+	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Dias até a validade (negativo = vencido); null sem validade. */
+function diasParaVencer(validade, hoje = hojeIso()) {
+	if (!validade) return null;
+	return Math.round((Date.parse(`${validade}T00:00:00Z`) - Date.parse(`${hoje}T00:00:00Z`)) / 86400000);
+}
+
+/** Ordem FEFO (pura, para testes e para o modal): validade mais próxima primeiro, sem validade no fim, depois o código. */
+function ordenarFefo(lista) {
+	return [...lista].sort((a, b) => {
+		if (!!a.validade !== !!b.validade) return a.validade ? -1 : 1;
+		if (a.validade && b.validade && a.validade !== b.validade) return a.validade < b.validade ? -1 : 1;
+		return numero(a.id) - numero(b.id);
+	});
+}
+
+/** Sugestão FEFO: distribui a quantidade pelos lotes na ordem, até o saldo de cada um. */
+function sugerirFefo(lotes, quantidade) {
+	let falta = numero(quantidade);
+	const sugestao = [];
+	for (const l of ordenarFefo(lotes)) {
+		if (falta <= 0.0000001) break;
+		const usar = Math.min(numero(l.saldo), falta);
+		if (usar > 0) {
+			sugestao.push({ id: l.id, quantidade: Math.round(usar * 1e7) / 1e7 });
+			falta -= usar;
+		}
+	}
+	return { sugestao, falta: Math.max(0, Math.round(falta * 1e7) / 1e7) };
+}
+
+/** Parâmetros do sistema: tipo do controle (L/S/A) e se a validade do lote é obrigatória. */
+async function configuracao() {
+	let [p] = await consultar(`SELECT CONTR_LOTE_SERIE c, EXIGIR_PRAZO_VALIDADE_LOTE_MONT v FROM ${PRI()}.parametros LIMIT 1`).catch(() => [null]);
+	if (!p) [p] = await consultar(`SELECT CONTR_LOTE_SERIE c FROM ${PRI()}.parametros LIMIT 1`).catch(() => [null]);
+	const tipo = String((p && p.c) || 'L').toUpperCase();
+	return { tipo: ['L', 'S', 'A'].includes(tipo) ? tipo : 'L', exigirValidade: String((p && p.v) || 'N').toUpperCase() === 'S' };
+}
+
+async function saldos(req, { produto, setor = 0, somenteComSaldo = false } = {}) {
+	produto = numero(produto);
+	setor = numero(setor);
+	if (!produto) throw new ErroEstoque(422, 'Informe o produto.');
+	const [p] = await consultar(`SELECT CODIGO, TRIM(DESCRICAO) DESCRICAO, CONTR_LOTE_SERIE FROM ${PUB()}.cad_prod WHERE CODIGO = :produto`, { produto });
+	if (!p) throw new ErroEstoque(404, `Produto ${produto} não encontrado.`);
+	const condFilial = await filiais.condicao(req, 's.FILIAL');
+	const linhas = await consultar(`SELECT ls.CODIGO id, TRIM(ls.LOTE) lote, TRIM(ls.SERIE) serie, ls.FORNECEDOR fornecedor,
+			TRIM(COALESCE(NULLIF(f.NOME_FANTASIA, ''), f.RAZAO_SOCIAL, '')) fornecedor_nome,
+			${FABRICACAO()} fabricacao, ${VALIDADE()} validade, COALESCE(ls.ATIVO, 'S') ativo,
+			COALESCE(SUM(${setor ? 'IF(lss.SETOR = :setor, lss.ESTOQUE, 0)' : 'lss.ESTOQUE'}), 0) saldo,
+			COALESCE(SUM(lss.ESTOQUE), 0) saldo_geral
+		FROM ${PUB()}.lotes_series ls
+		LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = ls.FORNECEDOR AND ls.FORNECEDOR > 0
+		LEFT JOIN (${PRI()}.lote_serie_setor lss JOIN ${PRI()}.setores s ON s.CODIGO = lss.SETOR${condFilial})
+			ON lss.LOTE_SERIE = ls.CODIGO
+		WHERE ls.PRODUTO = :produto
+		GROUP BY ls.CODIGO ${somenteComSaldo ? 'HAVING saldo > 0' : ''}`, { produto, setor });
+	const hoje = hojeIso();
+	const lotes = ordenarFefo(linhas.map((l) => {
+		const dias = diasParaVencer(l.validade, hoje);
+		return {
+			id: numero(l.id), lote: l.lote || '', serie: l.serie || '', fornecedor: numero(l.fornecedor), fornecedor_nome: l.fornecedor_nome || '',
+			fabricacao: l.fabricacao, validade: l.validade, ativo: l.ativo, saldo: numero(l.saldo), saldo_geral: numero(l.saldo_geral),
+			dias_para_vencer: dias, vencido: dias !== null && dias < 0,
+		};
+	}));
+	return {
+		produto: { codigo: numero(p.CODIGO), descricao: p.DESCRICAO || '', controla: String(p.CONTR_LOTE_SERIE || '').toUpperCase() === 'S' },
+		...(await configuracao().then((c) => ({ tipo_controle: c.tipo, exigir_validade: c.exigirValidade }))), setor, lotes,
+	};
+}
+
+async function rastreio(req, id) {
+	id = numero(id);
+	const [ls] = await consultar(`SELECT ls.CODIGO id, ls.PRODUTO produto, TRIM(p.DESCRICAO) produto_descricao, TRIM(ls.LOTE) lote, TRIM(ls.SERIE) serie,
+			ls.FORNECEDOR fornecedor, TRIM(COALESCE(NULLIF(f.NOME_FANTASIA, ''), f.RAZAO_SOCIAL, '')) fornecedor_nome,
+			${FABRICACAO()} fabricacao, ${VALIDADE()} validade, COALESCE(ls.ATIVO, 'S') ativo
+		FROM ${PUB()}.lotes_series ls LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = ls.PRODUTO
+		LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = ls.FORNECEDOR AND ls.FORNECEDOR > 0
+		WHERE ls.CODIGO = :id`, { id });
+	if (!ls) throw new ErroEstoque(404, `Lote/série ${id} não encontrado.`);
+	const condFilial = await filiais.condicao(req, 's.FILIAL');
+	const setores = await consultar(`SELECT lss.SETOR setor, TRIM(s.NOME) setor_nome, s.FILIAL filial, lss.ESTOQUE saldo
+		FROM ${PRI()}.lote_serie_setor lss JOIN ${PRI()}.setores s ON s.CODIGO = lss.SETOR${condFilial}
+		WHERE lss.LOTE_SERIE = :id ORDER BY lss.SETOR`, { id });
+	const movimentos = await consultar(`SELECT mls.CODIGO codigo, mls.TIPO tipo, mls.CHAVE_MVTO chave, mls.ITEM item, ABS(mls.QUANTIDADE) quantidade,
+			COALESCE(mls.ENT_SAI, m.ENT_SAI, IF(mls.QUANTIDADE < 0, 'S', 'E')) ent_sai, COALESCE(NULLIF(mls.SETOR, 0), m.SETOR) setor, TRIM(s.NOME) setor_nome,
+			DATE_FORMAT(m.DATA_MVTO, '%Y-%m-%d') data, TRIM(m.UNIDADE) unidade,
+			IF(mls.TIPO = 'F', n.NUMERO_NF, NULL) nota_numero, IF(mls.TIPO = 'F', n.CODIGO, NULL) nota_codigo, TRIM(se.SERIE) nota_serie,
+			IF(mls.TIPO = 'F', n.CLI_FOR, NULL) cli_for, IF(mls.TIPO = 'F', n.CODIGO_CLI_FOR, NULL) participante_codigo,
+			IF(mls.TIPO = 'F', TRIM(IF(n.CLI_FOR = 'F', COALESCE(NULLIF(f.NOME_FANTASIA, ''), f.RAZAO_SOCIAL), c.NOME)), NULL) participante
+		FROM ${PRI()}.mvto_lotes_series mls
+		LEFT JOIN ${PRI()}.mvto_produtos m ON m.CHAVE_MVTO = mls.CHAVE_MVTO AND m.ITEM = mls.ITEM AND m.TIPO = mls.TIPO
+			AND (mls.SETOR IS NULL OR mls.SETOR = 0 OR m.SETOR = mls.SETOR) AND (mls.ENT_SAI IS NULL OR m.ENT_SAI = mls.ENT_SAI)
+		LEFT JOIN ${PRI()}.setores s ON s.CODIGO = COALESCE(NULLIF(mls.SETOR, 0), m.SETOR)
+		LEFT JOIN ${PRI()}.cad_nf n ON mls.TIPO = 'F' AND n.CODIGO = mls.CHAVE_MVTO
+		LEFT JOIN ${PRI()}.series se ON se.CODIGO = n.SERIE
+		LEFT JOIN ${PUB()}.cad_forn f ON n.CLI_FOR = 'F' AND f.CODIGO = n.CODIGO_CLI_FOR
+		LEFT JOIN ${PUB()}.cad_clie c ON n.CLI_FOR = 'C' AND c.CODIGO = n.CODIGO_CLI_FOR
+		WHERE mls.LOTE_SERIE = :id ${condFilial.replace(/s\.FILIAL/g, 'COALESCE(s.FILIAL, 0)')}
+		GROUP BY mls.CODIGO
+		ORDER BY m.DATA_MVTO DESC, mls.CODIGO DESC LIMIT 500`, { id });
+	const dias = diasParaVencer(ls.validade);
+	return {
+		lote: { ...ls, id: numero(ls.id), produto: numero(ls.produto), fornecedor: numero(ls.fornecedor), dias_para_vencer: dias, vencido: dias !== null && dias < 0 },
+		setores: setores.map((s) => ({ ...s, setor: numero(s.setor), saldo: numero(s.saldo) })),
+		saldo: setores.reduce((t, s) => t + numero(s.saldo), 0),
+		movimentos: movimentos.map((m) => ({ ...m, quantidade: numero(m.quantidade), setor: numero(m.setor) })),
+	};
+}
+
+/** 422 quando algum dos produtos controla lote/série (fluxo da web que ainda não informa lotes). */
+async function recusarSeControla(produtos, fluxo = 'esta operação') {
+	const ids = [...new Set((produtos || []).map(numero).filter(Boolean))];
+	if (!ids.length) return;
+	const lista = await consultar(`SELECT CODIGO, TRIM(DESCRICAO) DESCRICAO FROM ${PUB()}.cad_prod WHERE CODIGO IN (:ids) AND CONTR_LOTE_SERIE = 'S'`, { ids });
+	if (!lista.length) return;
+	const nomes = lista.map((p) => `${p.CODIGO} - ${p.DESCRICAO}`);
+	throw new ErroEstoque(422, `${nomes.length > 1 ? 'Os produtos' : 'O produto'} ${nomes.join(', ')} ${nomes.length > 1 ? 'controlam' : 'controla'} lote/série e ${fluxo} do SAX Web ainda não informa os lotes: faça pelo SAX desktop.`,
+		lista.map((p) => ({ produto: numero(p.CODIGO), motivo: 'lote/série não informado' })));
+}
+
+module.exports = { saldos, rastreio, recusarSeControla, ordenarFefo, sugerirFefo, diasParaVencer, configuracao };

@@ -4,6 +4,7 @@ const auditoria = require('../../utils/auditoria');
 const notificacao = require('../../utils/notificacao');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
+const estoqueUnidades = require('../../services/estoque/unidades');
 const regras = require('../../services/compras/solicitacao_compra');
 const c = require('./solicitacao_compra');
 
@@ -258,8 +259,9 @@ async function resumo(req, res) {
 				FROM ${P()}_principal.solic_compra s LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = s.SOLICITANTE AND s.SOLICITANTE > 0
 				WHERE s.PRODUTO = :produto AND s.SITUACAO = 'W' AND s.CODIGO <> :codigo${await c.visibilidade(req)}
 				ORDER BY s.CODIGO DESC LIMIT 10`, { produto: s.produto, codigo: s.codigo }),
-			consultar(`SELECT nf.CODIGO nota_codigo, nf.NUMERO_NF numero, DATE_FORMAT(m.DATA_MVTO, '%Y-%m-%d') data, m.VALOR_UNITARIO unitario,
-				m.QUANTIDADE quantidade, TRIM(m.UNIDADE) unidade, IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-z]', TRIM(f.NOME_FANTASIA), TRIM(f.RAZAO_SOCIAL)) fornecedor
+			// Quantidade, unidade e unitário na unidade da nota (mvto_produtos guarda a quantidade na unidade base)
+			consultar(`SELECT nf.CODIGO nota_codigo, nf.NUMERO_NF numero, DATE_FORMAT(m.DATA_MVTO, '%Y-%m-%d') data,
+				${estoqueUnidades.sql.colunasItem('m')}, IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-z]', TRIM(f.NOME_FANTASIA), TRIM(f.RAZAO_SOCIAL)) fornecedor
 				FROM ${P()}_principal.mvto_produtos m
 				JOIN ${P()}_principal.cad_nf nf ON nf.CODIGO = m.CHAVE_MVTO
 				JOIN ${P()}_principal.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.TIPO = 'C'
@@ -281,7 +283,7 @@ async function resumo(req, res) {
 			produto_info: produto ? { grupo: produto.grupo || '', marca: produto.marca || '', estoque_min: numero(produto.estoque_min), ativo: produto.ativo } : null,
 			estoque,
 			outras_aguardando: outras.map((o) => ({ ...o, quantidade: numero(o.quantidade), cotacao: Number(o.cotacao) || null })),
-			ultima_compra: compra ? { ...compra, unitario: verCusto ? numero(compra.unitario) : null, quantidade: numero(compra.quantidade) } : null,
+			ultima_compra: compra ? { ...compra, ...estoqueUnidades.camposItem(compra), unitario: verCusto ? numero(compra.unitario) : null } : null,
 			custos: verCusto ? { ultimo_custo: numero(produto && produto.ult_custo) } : { bloqueado: true, mensagem: aviso },
 			cotacao_info: cotacao,
 			bloqueio_alteracao: regras.bloqueioAlteracao(s) || null,

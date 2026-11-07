@@ -985,22 +985,37 @@ module.exports.apontamentoLote = async function (req, res) {
                                         try {
                                             const UnidadeProduto = require('../../models/compra/unidade_produto');
 
-                                            // Busca a unidade padrão do produto que gerou o retalho
-                                            const unidOrigem = await UnidadeProduto.findOne({
+                                            // Unidade do produto que gerou o retalho, pela ordem certa: a de fator 1 (unidade base),
+                                            // depois a padrão de entrada (antes: findOne sem ordem, que podia pegar a de fator ≠ 1). O
+                                            // retalho nasce com essa única unidade, de entrada e de saída: fator 1 sempre (é a base dele)
+                                            const [unidOrigem] = await UnidadeProduto.findAll({
                                                 where: { produto: produtoEngenharia },
+                                                order: [
+                                                    [Sequelize.literal('ABS(FATOR_QTDE - 1) < 0.0000001'), 'DESC'],
+                                                    [Sequelize.literal("PADR_ENT = 'S'"), 'DESC'],
+                                                    [Sequelize.literal('ITEM'), 'ASC'],
+                                                ],
+                                                limit: 1,
                                                 raw: true
                                             });
+                                            const [codunidOrigem] = unidOrigem ? await require('../../databases/sq_publico').query(
+                                                `SELECT CODUNID FROM ${require('../../utils/banco_empresa').banco('publico')}.unid_prod WHERE CODIGO = :c`,
+                                                { replacements: { c: unidOrigem.codigo }, type: Sequelize.QueryTypes.SELECT }) : [];
 
-                                            await UnidadeProduto.create({
+                                            const novaUnidade = await UnidadeProduto.create({
                                                 produto: codNovoProduto,
                                                 descricao: unidOrigem ? unidOrigem.descricao : (unidRetalho || 'UN'),
-                                                sigla: unidOrigem ? unidOrigem.sigla : null,
+                                                sigla: unidOrigem ? unidOrigem.sigla : (unidRetalho || 'UND'),
                                                 fracionavel: unidOrigem ? unidOrigem.fracionavel : 'S',
-                                                fator_val: unidOrigem ? unidOrigem.fator_val : 1,
-                                                fator_qtde: unidOrigem ? unidOrigem.fator_qtde : 1,
+                                                fator_val: 1,
+                                                fator_qtde: 1,
                                                 padr_ent: 'S',
                                                 padr_sai: 'S'
                                             });
+                                            // ITEM e CODUNID (fora do model): primeira unidade do produto, ligada ao mesmo cadastro de unidade
+                                            await require('../../databases/sq_publico').query(
+                                                `UPDATE ${require('../../utils/banco_empresa').banco('publico')}.unid_prod SET ITEM = 1, CODUNID = :codunid WHERE CODIGO = :c`,
+                                                { replacements: { c: novaUnidade.codigo, codunid: (codunidOrigem && codunidOrigem.CODUNID) || null } });
                                         } catch (eUnidProd) {
                                             console.error('[OPERACOES CONTROLLER] Erro ao criar unid_prod para produto de retalho:', eUnidProd);
                                         }
