@@ -117,7 +117,8 @@ async function bloqueioBalanco(produto, setores) {
  * desmarca os apontamentos encerrados parcialmente. Tudo numa transação.
  * Diferenças do desktop (correções): o desktop apaga só os movimentos P/PU mas devolve também PP/PSD/PST/PED (e soma de
  * volta até as entradas PSD/PED); aqui cada movimento é desfeito no seu sentido e apagado. As situações das operações
- * não são alteradas (o desktop volta todas para "EM ANDAMENTO"). Com lote/série a OP é estornada só no desktop.
+ * não são alteradas (o desktop volta todas para "EM ANDAMENTO"). Com lote/série, a OP encerrada pelo SAX Web volta os lotes
+ * pelo log da rotina de estoque; a encerrada pelo desktop com lotes é estornada só no desktop.
  */
 module.exports.estornar = async function (req, res) {
 	try {
@@ -127,10 +128,14 @@ module.exports.estornar = async function (req, res) {
 		if (!antes) return consulta.interno.naoEncontrada(res, req.params.id);
 		if (antes.SITUACAO !== 'E') return res.status(409).json({ message: 'Esta ordem de produção está aberta: só é possível estornar uma ordem encerrada.' });
 
+		// Lotes/séries: o encerramento do SAX Web grava os lotes pela rotina única (mvto_lotes_series P/PU com a chave da
+		// OP e o log de estoque), e o estorno os devolve pelo log. O encerramento do desktop (TIPO A com CHAVE 0, ou a
+		// baixa dos componentes pelo ajuste de empenho sem movimento de lote) continua sendo estornado só no desktop.
 		const [lotes] = await consultar(dbPrincipal, `SELECT
-			(SELECT COUNT(*) FROM mvto_lotes_series WHERE PRODUCAO_ID = :id) movimentos,
-			(SELECT COUNT(*) FROM lotes_series_empenho WHERE LIG_ID_PRODUCAO = :id) empenhos`, { id }).catch(() => [{ movimentos: 0, empenhos: 0 }]);
-		if (numero(lotes.movimentos) + numero(lotes.empenhos) > 0) {
+			(SELECT COUNT(*) FROM mvto_lotes_series WHERE PRODUCAO_ID = :id AND NOT (CHAVE_MVTO = :id AND TIPO IN ('P', 'PU'))) desktop,
+			(SELECT COUNT(*) FROM mvto_lotes_series WHERE PRODUCAO_ID = :id AND CHAVE_MVTO = :id AND TIPO IN ('P', 'PU')) web,
+			(SELECT COUNT(*) FROM lotes_series_empenho WHERE LIG_ID_PRODUCAO = :id) empenhos`, { id }).catch(() => [{ desktop: 0, web: 0, empenhos: 0 }]);
+		if (numero(lotes.desktop) > 0 || (numero(lotes.empenhos) > 0 && !numero(lotes.web))) {
 			return res.status(409).json({ message: 'Esta ordem de produção movimentou lotes/séries. O estorno com lote/série ainda é feito só no SAX desktop (PPCP > Ordem de Produção > Estornar).' });
 		}
 

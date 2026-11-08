@@ -7,7 +7,11 @@
 // - uma tentativa de saída acima do saldo do lote (a API recusa com 422; nada é gravado);
 // - etapa 3: solicitação de transferência com lotes pela API (POST /movinterno/transferencia, fica em aberto), uma
 //   transferência efetuada e um acerto com lote como o SAX desktop (pela rotina única de estoque) e uma venda com o
-//   rastro da NF-e preenchido pelo lote (INFORMAR_RASTREABILIDADE_VENDAS ligado só durante a gravação).
+//   rastro da NF-e preenchido pelo lote (INFORMAR_RASTREABILIDADE_VENDAS ligado só durante a gravação);
+// - etapa 5: produto acabado com lote (kit de pintura) com estrutura de tinta e rejunte (com lote); uma ordem de
+//   produção encerrada PELA API (primeiro sem os lotes do acabado: 422 com os lotes pedidos; depois com eles, e os
+//   componentes pela escolha automática FIFO), outra em aberto para a tela; um lote de montagem com o componente
+//   separado como o desktop e finalizado PELA API com o lote do kit, e outro em aberto.
 // Reexecutável (os produtos e as notas só são criados quando ainda não existem):
 //   node demo/dados/lotes_series.js
 const u = require('./util');
@@ -113,6 +117,7 @@ async function gerar(ctx = { contagem: {} }) {
   }
 
   await etapa3(cod, serie, unidade);
+  await etapa5(cod, ctx);
 
   const [qtd] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('publico', 'lotes_series')}`);
   if (ctx.contagem) ctx.contagem['Lotes e séries'] = qtd.qtd;
@@ -193,6 +198,70 @@ async function etapa3(cod, serie, unidade) {
     } finally {
       await u.sql(`UPDATE ${T('principal', 'parametros')} SET INFORMAR_RASTREABILIDADE_VENDAS = ?`, [(par && par.v) || 'N']);
     }
+  }
+}
+
+async function etapa5(cod, ctx = {}) {
+  const T = u.T;
+  cod.kit = await criarProduto({ chave: 'kit', descricao: 'Kit pintura de fachada (lote)', sigla: 'KIT', unidade: 'Kit', fracionavel: 'N', custo: 360 });
+  const [estr] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('publico', 'com_prod')} WHERE PRODUTO = ?`, [cod.kit]);
+  if (!Number(estr.qtd)) {
+    await u.inserir('publico', 'com_prod', [{ PRODUTO: cod.kit, SEQ: 1, SUBPRODUTO: cod.tinta, QUANTIDADE: 1 }, { PRODUTO: cod.kit, SEQ: 2, SUBPRODUTO: cod.rejunte, QUANTIDADE: 2 }]);
+  }
+  // Roteiro do kit: cópia do roteiro da grade de proteção (PCP-08)
+  const [rot] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('producao', 'operacoes')} WHERE COD_PRODUTO = ?`, [cod.kit]);
+  if (!Number(rot.qtd)) {
+    const cols = (await u.sql(`SELECT COLUMN_NAME c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'operacoes' AND COLUMN_NAME NOT IN ('CODIGO', 'COD_PRODUTO') ORDER BY ORDINAL_POSITION`, [`${u.PREFIXO}_producao`])).map((l) => `\`${l.c}\``);
+    await u.sql(`INSERT INTO ${T('producao', 'operacoes')} (COD_PRODUTO, ${cols.join(', ')}) SELECT ?, ${cols.join(', ')} FROM ${T('producao', 'operacoes')}
+      WHERE COD_PRODUTO = (SELECT CODIGO FROM ${T('publico', 'cad_prod')} WHERE NUM_ORIGINAL = 'PCP-08' LIMIT 1) AND ROTEIRO = 1`, [cod.kit]);
+  }
+  const [opKit] = await u.sql(`SELECT o.CODIGO c, (SELECT COUNT(*) FROM ${T('producao', 'itemoperacao')} i WHERE i.OPERACAO = o.CODIGO) etapas
+    FROM ${T('producao', 'operacoes')} o WHERE o.COD_PRODUTO = ? AND o.ROTEIRO = 1 LIMIT 1`, [cod.kit]);
+  if (opKit && !Number(opKit.etapas)) {
+    const cols = (await u.sql(`SELECT COLUMN_NAME c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'itemoperacao' AND COLUMN_NAME NOT IN ('CODIGO', 'OPERACAO') ORDER BY ORDINAL_POSITION`, [`${u.PREFIXO}_producao`])).map((l) => `\`${l.c}\``);
+    await u.sql(`INSERT INTO ${T('producao', 'itemoperacao')} (OPERACAO, ${cols.join(', ')}) SELECT ?, ${cols.join(', ')} FROM ${T('producao', 'itemoperacao')}
+      WHERE OPERACAO = (SELECT o.CODIGO FROM ${T('producao', 'operacoes')} o JOIN ${T('publico', 'cad_prod')} p ON p.CODIGO = o.COD_PRODUTO WHERE p.NUM_ORIGINAL = 'PCP-08' AND o.ROTEIRO = 1 LIMIT 1)`, [opKit.c]);
+  }
+  const dia = (n, h) => `${u.dia(n)} ${h}`;
+  const [jaOp] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('producao', 'producoes')} WHERE PRODUTO = ?`, [cod.kit]);
+  if (!Number(jaOp.qtd)) {
+    const comps = [{ produto: cod.tinta, quantidade: 1, setor: 1 }, { produto: cod.rejunte, quantidade: 2, setor: 1 }];
+    // 1. OP encerrada pela API
+    const a = await u.api('POST', '/ordens_producao', { produto: cod.kit, quantidade: 1, inicio: dia(-2, '08:00'), lote: 'L-KIT-01', observacoes: 'Demonstração: ordem com lotes (encerrada pelo SAX Web).', componentes: comps });
+    await u.sql(`UPDATE ${T('producao', 'apontamento')} SET SITUACAO = 'FINALIZADO' WHERE PRODUCAO = ?`, [a.codigo]);
+    await u.sql(`UPDATE ${T('producao', 'operacao_producao')} SET SITUACAO = 'FINALIZADA' WHERE PRODUCAO = ?`, [a.codigo]);
+    const prev = await u.api('GET', `/ordens_producao/${a.codigo}/encerramento`);
+    const corpo = { setor_acabado: 1, alterar_custo_medio: false, componentes: prev.componentes.map((c) => ({ item: c.item, produto: c.produto, utilizado: c.previsto, perdido: 0, setor: c.setor || 1 })) };
+    const antes = u.falhas.length;
+    await u.api('POST', `/ordens_producao/${a.codigo}/encerrar`, corpo, { tolerar: true });
+    if (u.falhas.length > antes && /422/.test(u.falhas[u.falhas.length - 1])) u.falhas.pop();
+    else if (ctx.avisos) ctx.avisos.push('Lotes e séries: o encerramento sem os lotes do produto acabado deveria ter sido recusado (422).');
+    await u.api('POST', `/ordens_producao/${a.codigo}/encerrar`, { ...corpo, lotes_acabado: [{ lote: 'KIT-2611', fabricacao: u.dia(-1), validade: u.dia(365), quantidade: 1 }] });
+    // 2. OP em aberto (para a tela de encerramento com os lotes)
+    await u.api('POST', '/ordens_producao', { produto: cod.kit, quantidade: 1, inicio: dia(1, '08:00'), lote: 'L-KIT-02', observacoes: 'Demonstração: ordem com lotes (em aberto).', componentes: comps });
+  }
+
+  // Lotes de montagem do kit: separação do componente tinta como o desktop (SeparComp) e finalização pela API
+  const [jaLote] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('principal', 'pro_lote')} WHERE PRODUTO = ?`, [cod.kit]);
+  if (!Number(jaLote.qtd)) {
+    const [tinta] = await u.sql(`SELECT ls.CODIGO c FROM ${T('publico', 'lotes_series')} ls JOIN ${T('principal', 'lote_serie_setor')} s ON s.LOTE_SERIE = ls.CODIGO AND s.SETOR = 1
+      WHERE ls.PRODUTO = ? AND s.ESTOQUE >= 1 ORDER BY ls.CODIGO DESC LIMIT 1`, [cod.tinta]);
+    const [rej] = await u.sql(`SELECT ls.CODIGO c FROM ${T('publico', 'lotes_series')} ls JOIN ${T('principal', 'lote_serie_setor')} s ON s.LOTE_SERIE = ls.CODIGO AND s.SETOR = 1
+      WHERE ls.PRODUTO = ? AND s.ESTOQUE >= 2 ORDER BY ls.CODIGO LIMIT 1`, [cod.rejunte]);
+    const novo = async (dias) => {
+      const codigo = await u.inserir('principal', 'cad_lote', [{ DATA_ABERTURA: u.dia(dias), HORA_ABERTURA: '09:00:00', USUARIO: 1, SITUACAO: 'A', ORIGEM: 1 }]);
+      await u.inserir('principal', 'pro_lote', [{ LOTE: codigo, ITEM: 1, PRODUTO: cod.kit, QTDE: 1, OBSERVACAO: 'Demonstração: kit com lotes' }]);
+      await u.inserir('principal', 'comp_lote', [{ LOTE: codigo, ITEM: 1, SEQ: 1, SUBPRODUTO: cod.tinta, QUANTIDADE: 1, QTDE_SEPARADA: 1 }, { LOTE: codigo, ITEM: 1, SEQ: 2, SUBPRODUTO: cod.rejunte, QUANTIDADE: 2, QTDE_SEPARADA: 0 }]);
+      if (tinta) await u.inserir('principal', 'lotes_series_comp_lote', [{ LOTE: codigo, ITEM: 1, SEQ: 1, LOTE_SERIE: tinta.c, QTDE_SEPARADA: 1, QTDE_MONTADA: 0 }]);
+      return codigo;
+    };
+    const fin = await novo(-1);
+    // tinta: a separada no lote; rejunte: escolhido na finalização; kit: lote novo
+    await u.api('POST', `/lote_montagem/${fin}/efetivar`, { lotes: [
+      { tipo: 'P', item: 1, lotes: [{ lote: 'KIT-2611-M', validade: u.dia(365), quantidade: 1 }] },
+      ...(rej ? [{ tipo: 'PU', item: 1, seq: 2, lotes: [{ lote_serie_id: rej.c, quantidade: 2 }] }] : []),
+    ] });
+    await novo(0);
   }
 }
 

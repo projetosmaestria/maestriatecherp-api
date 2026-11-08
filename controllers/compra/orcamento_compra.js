@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const estoqueUnidades = require('../../services/estoque/unidades');
+const estoque = require('../../services/estoque/movimento');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosOrcamento = require('./orcamento_compra_filtros');
@@ -1245,6 +1246,8 @@ module.exports.alterar = async function (req, res) {
 			await db_principal.query(
 				`UPDATE ${P()}_principal.cad_comp SET ${Object.keys(colunas).map((n) => `${n} = :${n}`).join(', ')} WHERE CODIGO = :codigo AND SITUACAO = 'EA'`,
 				{ replacements: { ...colunas, codigo }, transaction });
+			// Lotes da separação do pedido saem com os itens, como CadOrdemCompras.btnGravarClick do desktop (2113-2134)
+			await estoque.lotesPedidoCompra({ ordem: codigo, acao: 'alterar' }, { transaction, req });
 			await db_principal.query(`DELETE FROM ${P()}_principal.pro_comp WHERE ORDEM = :codigo`, { replacements: { codigo }, transaction });
 			await db_principal.query(`DELETE FROM ${P()}_principal.ser_comp WHERE ORDEM = :codigo`, { replacements: { codigo }, transaction });
 			await db_principal.query(`DELETE FROM ${P()}_principal.par_comp WHERE ORDEM = :codigo`, { replacements: { codigo }, transaction });

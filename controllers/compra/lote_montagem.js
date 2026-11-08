@@ -365,7 +365,8 @@ module.exports.delete = async function (req, res) {
 };
 
 /* ------------------------------------------------------------------------------------------------------------------
- * POST /lote_montagem/:id/efetivar { composicao?: [{ item | produto, subproduto, quantidade }], itens_composicao?: [item] }  (063.07)
+ * POST /lote_montagem/:id/efetivar { composicao?: [{ item | produto, subproduto, quantidade }], itens_composicao?: [item],
+ *   lotes?: [{ tipo: 'P', item, lotes } | { tipo: 'PU', item, seq, lotes }] }  (063.07)
  *
  * Efetiva (finaliza) o lote de montagem numa única transação, pela rotina única de estoque
  * (services/estoque/movimento.js), como a montagem do desktop (uGerarLoteMontagem.pas / BaixaProducao.pas):
@@ -373,6 +374,15 @@ module.exports.delete = async function (req, res) {
  *   - saída PU/S de cada componente: a composição gravada no lote (comp_lote, quantidade total) ou, sem ela, a
  *     engenharia do produto (com_prod) × quantidade; `composicao` substitui a composição de um item antes de gravar;
  *   - pro_lote.PRODUZIDO = QTDE, comp_lote.QTDE_MONTADA = QUANTIDADE, cad_lote fechado (SITUACAO 'F').
+ * Lotes/séries (etapa 5), como o desktop (BaixaProducao.pas BaixarAntigo e SeparComp.pas):
+ *   - componente que controla lote sai pelos lotes informados em `lotes` ({ item, seq, lotes }) ou, sem eles, pelos
+ *     separados no lote (lotes_series_comp_lote.QTDE_SEPARADA, separação do desktop) quando somam a quantidade e têm
+ *     saldo no setor (senão a tela pergunta, com os separados como sugestão); não há
+ *     escolha automática (o desktop exige a separação manual de componente com lote, CadLote.pas 2324);
+ *   - produto montado que controla lote entra pelos lotes informados em `lotes` ({ item, tipo: 'P', lotes }), como a
+ *     distribuição do desktop (u_InsereLoteSerie com PRODUCAO);
+ *   - faltando lote: 422 com lotes_necessarios [{ tipo, ent_sai, item, seq, produto, descricao, quantidade, setor, lotes }];
+ *   - depois de movimentar: lotes_series_comp_lote.QTDE_MONTADA e lotes_series_lote (pela rotina de lotes).
  * Movimentos com CHAVE_MVTO = lote e LOTE_MONTAGEM_ID = lote. Saída que deixaria um setor negativo é recusada (422)
  * quando a empresa não permite estoque negativo. Lote já finalizado: 409. Nada é gravado em caso de erro.
  * ------------------------------------------------------------------------------------------------------------------ */
@@ -384,7 +394,7 @@ const estoque = require("../../services/estoque/movimento");
 const MSG_FINALIZAR = "Você não tem permissão para finalizar lote de montagem.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Compras &gt; Lotes de produção &gt; Marcar Finalizar lote (063.07)</small>";
 
 class ErroLote extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; }
 }
 
 async function unidadeBase(q, PUB, produto) {
@@ -444,6 +454,25 @@ module.exports.efetivar = async function (req, res) {
         }
       }
 
+      // Lotes/séries: produtos que controlam, lotes informados e lotes separados no lote (desktop)
+      const informados = Array.isArray(req.body && req.body.lotes) ? req.body.lotes : [];
+      const informadoDe = (tipo, item, seq) => {
+        const x = informados.find((l) => String(l.tipo || "PU").toUpperCase() === tipo && Number(l.item) === Number(item) && (tipo === "P" || Number(l.seq) === Number(seq)));
+        return x && Array.isArray(x.lotes) && x.lotes.length ? x.lotes : null;
+      };
+      const separados = await q(`SELECT ITEM, SEQ, LOTE_SERIE, QTDE_SEPARADA FROM ${PRI}.lotes_series_comp_lote WHERE LOTE = :codigo AND QTDE_SEPARADA > 0 ORDER BY LOTE_SERIE`, { codigo });
+      const controlaCache = new Map();
+      const controla = async (produto) => {
+        if (!controlaCache.has(produto)) {
+          const [cp] = await q(`SELECT TRIM(DESCRICAO) DESCRICAO, CONTR_LOTE_SERIE FROM ${PUB}.cad_prod WHERE CODIGO = :produto`, { produto });
+          controlaCache.set(produto, { controla: !!cp && String(cp.CONTR_LOTE_SERIE || "").toUpperCase() === "S", descricao: cp ? cp.DESCRICAO : "" });
+        }
+        return controlaCache.get(produto);
+      };
+      const pendentes = [];
+      const lotesComponentes = [];
+      const lotesAcabados = [];
+
       const movimentos = [];
       let itemPu = 0;
       for (const p of produtos) {
@@ -461,17 +490,53 @@ module.exports.efetivar = async function (req, res) {
           comps = await q(`SELECT SEQ, SUBPRODUTO, QUANTIDADE FROM ${PRI}.comp_lote WHERE LOTE = :codigo AND ITEM = :item ORDER BY SEQ`, { codigo, item: p.ITEM });
         }
         const base = { chave: codigo, setor, dia, hora, complemento: `Lote de montagem: ${codigo}`, colunas: { LOTE_MONTAGEM_ID: codigo } };
-        movimentos.push({ ...base, ...(await unidadeBase(q, PUB, p.PRODUTO)), item: Number(p.ITEM), tipo: "P", entSai: "E", produto: Number(p.PRODUTO), quantidade: qtde, documento: { tipo: "LOTE_MONTAGEM", chave: codigo, item: Number(p.ITEM) } });
+        const movP = { ...base, ...(await unidadeBase(q, PUB, p.PRODUTO)), item: Number(p.ITEM), tipo: "P", entSai: "E", produto: Number(p.PRODUTO), quantidade: qtde, documento: { tipo: "LOTE_MONTAGEM", chave: codigo, item: Number(p.ITEM) } };
+        const cP = await controla(Number(p.PRODUTO));
+        if (cP.controla) {
+          const lotes = informadoDe("P", p.ITEM);
+          if (lotes) { movP.lotes = lotes; lotesAcabados.push({ item: Number(p.ITEM), indice: movimentos.length }); } else pendentes.push({ tipo: "acabado", ent_sai: "E", item: Number(p.ITEM), produto: Number(p.PRODUTO), descricao: cP.descricao, unidade: movP.unidade, quantidade: qtde, setor, lotes: [] });
+        }
+        movimentos.push(movP);
         for (const c of comps) {
           const quantidade = Number(c.QUANTIDADE) || 0;
           if (!(quantidade > 0)) continue;
           itemPu++;
-          movimentos.push({ ...base, ...(await unidadeBase(q, PUB, c.SUBPRODUTO)), item: itemPu, tipo: "PU", entSai: "S", produto: Number(c.SUBPRODUTO), quantidade, documento: { tipo: "LOTE_MONTAGEM", chave: codigo, item: Number(p.ITEM) } });
+          const movPu = { ...base, ...(await unidadeBase(q, PUB, c.SUBPRODUTO)), item: itemPu, tipo: "PU", entSai: "S", produto: Number(c.SUBPRODUTO), quantidade, documento: { tipo: "LOTE_MONTAGEM", chave: codigo, item: Number(p.ITEM) } };
+          const cC = await controla(Number(c.SUBPRODUTO));
+          if (cC.controla) {
+            let lotes = informadoDe("PU", p.ITEM, c.SEQ);
+            if (!lotes) {
+              const sep = separados.filter((x) => Number(x.ITEM) === Number(p.ITEM) && Number(x.SEQ) === Number(c.SEQ)).map((x) => ({ lote_serie: Number(x.LOTE_SERIE), quantidade: Number(x.QTDE_SEPARADA) }));
+              const soma = Math.round(sep.reduce((t, x) => t + x.quantidade, 0) * 1e7) / 1e7;
+              // Separados no lote (desktop) valem quando somam a quantidade e ainda têm saldo no setor; senão a tela pergunta
+              let comSaldo = sep.length > 0;
+              if (sep.length) {
+                const saldos = await q(`SELECT LOTE_SERIE, ESTOQUE FROM ${PRI}.lote_serie_setor WHERE SETOR = :setor AND LOTE_SERIE IN (:ids)`, { setor, ids: sep.map((x) => x.lote_serie) });
+                comSaldo = sep.every((x) => { const l = saldos.find((y) => Number(y.LOTE_SERIE) === x.lote_serie); return l && Number(l.ESTOQUE) + 0.0000001 >= x.quantidade; });
+              }
+              if (sep.length && comSaldo && Math.abs(soma - quantidade) < 0.000001) lotes = sep;
+              else pendentes.push({ tipo: "componente", ent_sai: "S", item: Number(p.ITEM), seq: Number(c.SEQ), produto: Number(c.SUBPRODUTO), descricao: cC.descricao, unidade: movPu.unidade, quantidade, setor, lotes: sep.map((x) => ({ lote_serie_id: x.lote_serie, quantidade: x.quantidade })) });
+            }
+            if (lotes) { movPu.lotes = lotes; lotesComponentes.push({ item: Number(p.ITEM), seq: Number(c.SEQ), lotes }); }
+          }
+          movimentos.push(movPu);
         }
       }
       if (!movimentos.length) throw new ErroLote(422, "Nenhum produto do lote tem quantidade a montar.");
+      if (pendentes.length) {
+        const partes = pendentes.map((x) => `${x.tipo === "acabado" ? "do produto montado" : "do componente"} ${x.produto} - ${x.descricao} (${x.quantidade})`);
+        throw new ErroLote(422, `Para finalizar, informe os lotes/séries ${partes.join("; ")}.`, { lotes_necessarios: pendentes });
+      }
 
       const gravados = await estoque.movimentarVarios(movimentos, { transaction, req });
+      // Lotes usados dos componentes e lotes do produto montado (lotes_series_comp_lote e lotes_series_lote), pela rotina de lotes
+      if (lotesComponentes.length || lotesAcabados.length) {
+        await estoque.concluirLotesMontagem({
+          lote: codigo,
+          componentes: lotesComponentes.map((c) => ({ ...c, lotes: c.lotes.map((l) => ({ lote_serie: l.lote_serie ?? l.lote_serie_id ?? l.loteSerie, quantidade: l.quantidade })) })),
+          acabados: lotesAcabados.map((a) => ({ item: a.item, lotes: gravados[a.indice].lotes || [] })),
+        }, { transaction, req });
+      }
 
       await exec(`UPDATE ${PRI}.pro_lote SET PRODUZIDO = QTDE WHERE LOTE = :codigo`, { codigo });
       await exec(`UPDATE ${PRI}.comp_lote SET QTDE_MONTADA = QUANTIDADE, QTDE_SEPARADA = 0 WHERE LOTE = :codigo`, { codigo });
@@ -489,7 +554,7 @@ module.exports.efetivar = async function (req, res) {
     });
     res.json({ success: true, message: `Lote de montagem ${codigo} finalizado: ${entradas} produto(s) montado(s) e ${saidas} componente(s) baixado(s) no estoque.`, entradas, saidas });
   } catch (erro) {
-    if (erro instanceof ErroLote) return res.status(erro.status).json({ success: false, message: erro.message });
+    if (erro instanceof ErroLote) return res.status(erro.status).json({ success: false, message: erro.message, ...erro.extra });
     if (estoque.responderErro(res, erro)) return;
     console.error("Erro ao finalizar o lote de montagem:", erro);
     res.status(500).json({ success: false, message: "Não foi possível finalizar o lote de montagem agora. Nada foi gravado." });

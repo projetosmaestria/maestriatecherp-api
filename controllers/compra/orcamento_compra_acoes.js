@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const regras = require('./orcamento_compra_regras');
+const estoque = require('../../services/estoque/movimento');
 
 /*
  * Prévia e "Mais ações" da listagem de Compras > Orçamentos (as do menu de contexto da consulta de orçamentos e
@@ -487,13 +488,9 @@ module.exports.baixar = async function (req, res) {
 			}
 			antes = c;
 			await executar(`UPDATE ${PRI()}.cad_comp SET SITUACAO = 'BM', SIT_SEPAR = 'N' WHERE CODIGO = :codigo`, { codigo }, t);
-			// Lotes/séries do pedido sem movimento e sem estoque nos setores saem do cadastro, como no desktop
-			await executar(`
-				DELETE FROM ${PUB()}.lotes_series
-				 WHERE CODIGO NOT IN (SELECT LOTE_SERIE FROM ${PRI()}.lote_serie_setor
-				                       WHERE LOTE_SERIE IN (SELECT LOTE_SERIE FROM ${PRI()}.lotes_series_comp WHERE ORDEM = :codigo AND QTDE_MOV <= 0))
-				   AND CODIGO IN (SELECT LOTE_SERIE FROM ${PRI()}.lotes_series_comp WHERE ORDEM = :codigo AND QTDE_MOV <= 0)`, { codigo }, t);
-			await executar(`DELETE FROM ${PRI()}.lotes_series_comp WHERE ORDEM = :codigo`, { codigo }, t);
+			// Lotes/séries do pedido sem movimento e sem estoque nos setores saem do cadastro e a separação de lotes é
+			// apagada, como no desktop (Baixar1Click), pela rotina de lotes (services/estoque/lotes.js::lotesPedidoCompra)
+			await estoque.lotesPedidoCompra({ ordem: codigo, acao: 'baixar' }, { transaction: t, req });
 			await inserirObservacao(codigo, Number(req.userId) || 0, 'PEDIDO DE COMPRA BAIXADO MANUALMENTE pelo SAX Web', t);
 		});
 		await auditoria.registrar(req, {
@@ -527,11 +524,10 @@ module.exports.reabrir = async function (req, res) {
 			antes = c;
 			const params = await regras.parametros(c.filial);
 			await executar(`UPDATE ${PRI()}.pro_comp SET QTDE_MOV = 0, QTDE_FATURADA = 0 WHERE ORDEM = :codigo`, { codigo }, t);
-			await executar(`UPDATE ${PRI()}.lotes_series_comp SET QTDE_MOV = 0 WHERE ORDEM = :codigo`, { codigo }, t);
-			await executar(`DELETE FROM ${PRI()}.lotes_series_comp WHERE QTDE_MOV <= 0 AND QTDE_SEPARADA <= 0 AND ORDEM = :codigo`, { codigo }, t);
+			// Lotes do pedido (lotes_series_comp e lotes_series_ped_fatur), como ReabrirPedidos1Click do desktop
+			await estoque.lotesPedidoCompra({ ordem: codigo, acao: 'reabrir' }, { transaction: t, req });
 			await executar(`UPDATE ${PRI()}.ser_comp SET QTDE_MOV = 0, QTDE_FATURADA = 0 WHERE ORDEM = :codigo`, { codigo }, t);
 			await executar(`DELETE FROM ${PRI()}.itens_ped_fatur WHERE COMP_VEND = 'C' AND PEDIDO = :codigo`, { codigo }, t);
-			await executar(`DELETE FROM ${PRI()}.lotes_series_ped_fatur WHERE COMP_VEND = 'C' AND PEDIDO = :codigo`, { codigo }, t);
 			const situacao = await situacaoAprovada(codigo, t);
 			const sitSepar = await separacao(codigo, params.separar_automatico, t, { soAprovados: true });
 			await executar(`UPDATE ${PRI()}.cad_comp SET SITUACAO = :situacao, SIT_SEPAR = :sitSepar WHERE CODIGO = :codigo`, { situacao, sitSepar, codigo }, t);

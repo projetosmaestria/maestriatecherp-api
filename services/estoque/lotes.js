@@ -316,4 +316,174 @@ async function apagarMovint(amb, codigo) {
 	return r && r.affectedRows !== undefined ? r.affectedRows : 0;
 }
 
-module.exports = { preparar, conferirDistribuicao, repartir, normalizar, configuracao, produtoControla, reservarMovint, apagarMovint, TIPOS };
+/* ------------------------------------------------------------------------------------------------------------------
+ * ETAPA 5 (PPCP, lote de montagem e pedido de compra): reservas e vínculos de lote por documento. Só a rotina
+ * (movimento.js) chama; a trava (scripts/verificar_lotes.js) recusa gravação dessas tabelas em outro arquivo.
+ * ------------------------------------------------------------------------------------------------------------------ */
+
+/**
+ * Separação de lotes do pedido de venda/OP (lotes_series_orca): apagada no encerramento da OP (LIG_ID_PRODUCAO) e no
+ * estorno do pedido de venda para orçamento (ORCAMENTO), como o desktop (u_dm_ordem_producao.informarLoteSerieProducao
+ * e ORCAMENTOS.pas btnEstornarClick).
+ */
+async function apagarReservaOrca(amb, { orcamento = 0, producao = 0 } = {}) {
+	orcamento = parseInt(orcamento, 10) || 0;
+	producao = parseInt(producao, 10) || 0;
+	if (!orcamento && !producao) return 0;
+	const [r] = await amb.seq.query(`DELETE FROM ${amb.PRI}.lotes_series_orca WHERE ${orcamento ? 'ORCAMENTO = :orcamento' : 'LIG_ID_PRODUCAO = :producao'}`,
+		{ replacements: { orcamento, producao }, transaction: amb.transaction });
+	return r && r.affectedRows !== undefined ? r.affectedRows : 0;
+}
+
+/**
+ * Lotes do pedido de compra (lotes_series_comp e lotes_series_ped_fatur), como o desktop (ORCA_PED_COMPRA.pas):
+ *   'baixar' / 'alterar' (Baixar1Click 6236-6305, CadOrdemCompras.btnGravarClick 2113-2134): os lotes/séries criados
+ *       na separação do pedido, sem movimento (QTDE_MOV <= 0) e sem linha de estoque nos setores, saem do cadastro;
+ *       a separação de lotes do pedido é apagada;
+ *   'reabrir' (ReabrirPedidos1Click 5258-5322): QTDE_MOV volta a 0, saem as linhas sem separado nem movimento e o
+ *       vínculo com os faturamentos (lotes_series_ped_fatur, compra).
+ * Cancelar o pedido não mexe nos lotes (Cancelar1Click): a reserva deixa de contar pela situação do pedido.
+ */
+async function lotesPedidoCompra(amb, { ordem, acao }) {
+	ordem = parseInt(ordem, 10) || 0;
+	if (!ordem) throw new Error('lotesPedidoCompra: informe o pedido de compra.');
+	const exec = async (sql) => {
+		const [r] = await amb.seq.query(sql, { replacements: { ordem }, transaction: amb.transaction });
+		return r && r.affectedRows !== undefined ? r.affectedRows : 0;
+	};
+	if (acao === 'baixar' || acao === 'alterar') {
+		const lotes = await exec(`DELETE FROM ${amb.PUB}.lotes_series
+			WHERE CODIGO NOT IN (SELECT LOTE_SERIE FROM ${amb.PRI}.lote_serie_setor
+				WHERE LOTE_SERIE IN (SELECT LOTE_SERIE FROM ${amb.PRI}.lotes_series_comp WHERE ORDEM = :ordem AND QTDE_MOV <= 0))
+			AND CODIGO IN (SELECT LOTE_SERIE FROM ${amb.PRI}.lotes_series_comp WHERE ORDEM = :ordem AND QTDE_MOV <= 0)`);
+		const separacao = await exec(`DELETE FROM ${amb.PRI}.lotes_series_comp WHERE ORDEM = :ordem`);
+		return { lotes, separacao };
+	}
+	if (acao === 'reabrir') {
+		await exec(`UPDATE ${amb.PRI}.lotes_series_comp SET QTDE_MOV = 0 WHERE ORDEM = :ordem`);
+		const separacao = await exec(`DELETE FROM ${amb.PRI}.lotes_series_comp WHERE QTDE_MOV <= 0 AND QTDE_SEPARADA <= 0 AND ORDEM = :ordem`);
+		const faturamentos = await exec(`DELETE FROM ${amb.PRI}.lotes_series_ped_fatur WHERE COMP_VEND = 'C' AND PEDIDO = :ordem`);
+		return { separacao, faturamentos };
+	}
+	throw new Error(`lotesPedidoCompra: ação inválida (${acao}).`);
+}
+
+/**
+ * Lote de montagem finalizado (BaixaProducao.pas, BaixarAntigo): grava os lotes usados de cada componente em
+ * lotes_series_comp_lote (QTDE_MONTADA; o separado zera, 386-392) e os lotes do produto montado em lotes_series_lote
+ * (LOTE, ITEM do pro_lote, LOTE_SERIE, QTDE_MONTADA, 663-734). O saldo dos lotes já foi movimentado pela rotina.
+ *   componentes: [{ item, seq, lotes: [{ lote_serie, quantidade }] }], acabados: [{ item, lotes }]
+ */
+async function concluirMontagem(amb, { lote, componentes = [], acabados = [] }) {
+	lote = parseInt(lote, 10) || 0;
+	if (!lote) throw new Error('concluirMontagem: informe o lote de montagem.');
+	const exec = (sql, r) => amb.exec(sql, { lote, ...r });
+	for (const c of componentes) {
+		const item = parseInt(c.item, 10) || 0;
+		const seq = parseInt(c.seq, 10) || 0;
+		for (const l of c.lotes || []) {
+			const id = numero(l.lote_serie ?? l.loteSerie);
+			if (!id) continue;
+			await exec(`INSERT INTO ${amb.PRI}.lotes_series_comp_lote (LOTE, ITEM, SEQ, LOTE_SERIE, QTDE_SEPARADA, QTDE_MONTADA)
+				VALUES (:lote, :item, :seq, :id, 0, :qtd) ON DUPLICATE KEY UPDATE QTDE_MONTADA = COALESCE(QTDE_MONTADA, 0) + VALUES(QTDE_MONTADA), QTDE_SEPARADA = 0`,
+			{ item, seq, id, qtd: arred(l.quantidade) });
+		}
+		await exec(`UPDATE ${amb.PRI}.lotes_series_comp_lote SET QTDE_SEPARADA = 0 WHERE LOTE = :lote AND ITEM = :item AND SEQ = :seq`, { item, seq });
+	}
+	for (const a of acabados) {
+		const item = parseInt(a.item, 10) || 0;
+		for (const l of a.lotes || []) {
+			const id = numero(l.lote_serie ?? l.loteSerie);
+			if (!id) continue;
+			await exec(`INSERT INTO ${amb.PRI}.lotes_series_lote (LOTE, ITEM, LOTE_SERIE, QTDE_MONTADA) VALUES (:lote, :item, :id, :qtd)
+				ON DUPLICATE KEY UPDATE QTDE_MONTADA = COALESCE(QTDE_MONTADA, 0) + VALUES(QTDE_MONTADA)`, { item, id, qtd: arred(l.quantidade) });
+		}
+	}
+}
+
+module.exports = {
+	preparar, conferirDistribuicao, repartir, normalizar, configuracao, produtoControla, reservarMovint, apagarMovint, TIPOS,
+	apagarReservaOrca, lotesPedidoCompra, concluirMontagem,
+};
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * CADASTRO DE PRODUTOS: ligar e desligar o "Controla lote/série" (bloco acrescentado pela etapa 5 do cadastro de
+ * produtos; chamado só por controllers/compra/produto_lote.js, dentro da transação da gravação do produto).
+ * Como o desktop (CadProdutos.pas):
+ *   - desligar (5824-5860): só sem lote/série identificado (LOTE ou SERIE preenchidos; conferido também em 4999-5013);
+ *     apaga o que sobrou do produto (o lote vazio e o que aponta para ele) em lote_serie_setor, mvto_lotes_series,
+ *     lotes_series_balanco, lotes_series_comp, lotes_series_orca e lotes_series;
+ *   - ligar num produto já gravado (6619-6716): cria o lote vazio (LOTE e SERIE em branco, fornecedor 0, sem datas)
+ *     e liga a ele os itens de balanço (itens_balanco, digitação e redigitação), de pedido de compra (pro_comp), de
+ *     orçamento/pedido (pro_orca) e os movimentos do produto (mvto_produtos). O produto novo não ganha o lote vazio.
+ * Diferenças pontuais: o lote vazio que já exista é reaproveitado (chave única PRODUTO, LOTE, SERIE) e as cópias usam
+ * INSERT IGNORE (não duplicam); movimento com tipo que mvto_lotes_series não aceita (PED, I, ORIGEM) não é copiado
+ * (o desktop gravaria o tipo em branco); a cópia leva também o ENT_SAI do movimento.
+ * ------------------------------------------------------------------------------------------------------------------ */
+
+const TIPOS_MVTO_LOTE = ['A', 'B', 'E', 'F', 'P', 'PU', 'PP', 'PSD', 'PST', 'R', 'C', 'Q', 'T', 'J'];
+
+function ambienteCadastro(transaction) {
+	if (!transaction || !transaction.sequelize) throw new Error('O controle de lote do cadastro exige uma transação.');
+	const { QueryTypes } = require('sequelize');
+	const prefixo = require('../../utils/banco_empresa').prefixo();
+	const seq = transaction.sequelize;
+	return {
+		transaction, PRI: `${prefixo}_principal`, PUB: `${prefixo}_publico`,
+		q: (sql, replacements = {}) => seq.query(sql, { replacements, type: QueryTypes.SELECT, transaction }),
+		exec: async (sql, replacements = {}) => {
+			const [r] = await seq.query(sql, { replacements, transaction });
+			return r && r.affectedRows !== undefined ? r.affectedRows : 0;
+		},
+	};
+}
+
+/** Desliga o controle no cadastro: recusa (422) com lote/série identificado; senão apaga o lote vazio e os vínculos dele. */
+async function desligarControleCadastro({ produto, transaction }) {
+	produto = parseInt(produto, 10) || 0;
+	if (!produto) throw new Error('desligarControleCadastro: informe o produto.');
+	const amb = ambienteCadastro(transaction);
+	const [ident] = await amb.q(`SELECT COUNT(*) qtd FROM ${amb.PUB}.lotes_series WHERE PRODUTO = :produto AND (LOTE <> '' OR SERIE <> '')`, { produto });
+	if (numero(ident && ident.qtd) > 0) {
+		throw new ErroEstoque(422, 'Não é possível alterar o controle de lote/série de um produto que já possua lançamentos (lotes ou séries cadastrados).', [{ produto, motivo: 'lote/série identificado' }]);
+	}
+	const sub = `SELECT CODIGO FROM ${amb.PUB}.lotes_series WHERE PRODUTO = :produto`;
+	const apagados = {
+		lote_serie_setor: await amb.exec(`DELETE FROM ${amb.PRI}.lote_serie_setor WHERE LOTE_SERIE IN (${sub})`, { produto }),
+		mvto_lotes_series: await amb.exec(`DELETE FROM ${amb.PRI}.mvto_lotes_series WHERE LOTE_SERIE IN (${sub})`, { produto }),
+		lotes_series_balanco: await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_balanco WHERE PRODUTO = :produto`, { produto }),
+		lotes_series_comp: await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_comp WHERE LOTE_SERIE IN (${sub})`, { produto }),
+		lotes_series_orca: await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_orca WHERE LOTE_SERIE IN (${sub})`, { produto }),
+	};
+	apagados.lotes_series = await amb.exec(`DELETE FROM ${amb.PUB}.lotes_series WHERE PRODUTO = :produto`, { produto });
+	return apagados;
+}
+
+/** Liga o controle num produto já gravado: cria (ou reaproveita) o lote vazio e liga a ele balanços, pedidos e movimentos. */
+async function ligarControleCadastro({ produto, transaction }) {
+	produto = parseInt(produto, 10) || 0;
+	if (!produto) throw new Error('ligarControleCadastro: informe o produto.');
+	const amb = ambienteCadastro(transaction);
+	await amb.exec(`INSERT INTO ${amb.PUB}.lotes_series (PRODUTO, LOTE, SERIE, FORNECEDOR, DATA_FABRIC, DATA_VALID)
+		VALUES (:produto, '', '', 0, '0000-00-00', '0000-00-00') ON DUPLICATE KEY UPDATE CODIGO = CODIGO`, { produto });
+	const [vazio] = await amb.q(`SELECT CODIGO FROM ${amb.PUB}.lotes_series WHERE PRODUTO = :produto AND LOTE = '' AND SERIE = '' ORDER BY CODIGO LIMIT 1`, { produto });
+	const lote = numero(vazio && vazio.CODIGO);
+	if (!lote) throw new Error('ligarControleCadastro: o lote vazio não foi criado.');
+	const r = { produto, lote };
+	const balanco = (dig, coluna) => amb.exec(`INSERT IGNORE INTO ${amb.PRI}.lotes_series_balanco (BALANCO, SETOR, DIG_REDIG, PRODUTO, LOTE_SERIE,
+			LOTE, SERIE, FORNECEDOR, DATA_FABRIC, DATA_VALID, ESTOQUE, QTDE)
+		SELECT BALANCO, SETOR, '${dig}', :produto, :lote, '', '', 0, '0000-00-00', '0000-00-00', ESTOQUE, ${coluna}
+		FROM ${amb.PRI}.itens_balanco WHERE PRODUTO = :produto`, { produto, lote });
+	r.balanco = (await balanco('R', 'REDIGIT')) + (await balanco('D', 'DIGIT'));
+	r.compras = await amb.exec(`INSERT IGNORE INTO ${amb.PRI}.lotes_series_comp (ORDEM, SEQUENCIA, LOTE_SERIE, QTDE_SEPARADA, QTDE_MOV)
+		SELECT ORDEM, SEQUENCIA, :lote, QTDE_SEPARADA, QTDE_MOV FROM ${amb.PRI}.pro_comp WHERE PRODUTO = :produto`, { produto, lote });
+	r.pedidos = await amb.exec(`INSERT IGNORE INTO ${amb.PRI}.lotes_series_orca (ORCAMENTO, SEQUENCIA, LOTE_SERIE, QTDE_SEPARADA, QTDE_MOV)
+		SELECT ORCAMENTO, SEQUENCIA, :lote, QTDE_SEPARADA, QTDE_MOV FROM ${amb.PRI}.pro_orca WHERE PRODUTO = :produto`, { produto, lote });
+	r.movimentos = await amb.exec(`INSERT IGNORE INTO ${amb.PRI}.mvto_lotes_series (CHAVE_MVTO, ITEM, TIPO, LOTE_SERIE, QUANTIDADE, SETOR, ENT_SAI)
+		SELECT CHAVE_MVTO, ITEM, TIPO, :lote, QUANTIDADE, SETOR, ENT_SAI FROM ${amb.PRI}.mvto_produtos
+		WHERE PRODUTO = :produto AND TIPO IN (:tipos)`, { produto, lote, tipos: TIPOS_MVTO_LOTE });
+	return r;
+}
+
+module.exports.desligarControleCadastro = desligarControleCadastro;
+module.exports.ligarControleCadastro = ligarControleCadastro;

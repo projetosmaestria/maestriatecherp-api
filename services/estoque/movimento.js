@@ -23,6 +23,9 @@ const { ErroEstoque } = require('./erro');
  *   await reservarLotesMovint({ codigo, origem, itens }, opcoes)  lotes escolhidos da requisição/transferência
  *                                           (lotes_series_movint, aplicados pelo desktop ao efetuar; não mexe em saldo)
  *   await apagarLotesMovint(codigo, opcoes)
+ *   await apagarReservaLotesOrca({ orcamento | producao }, opcoes)   separação de lotes do pedido/OP (lotes_series_orca)
+ *   await lotesPedidoCompra({ ordem, acao }, opcoes)   lotes do pedido de compra ao baixar/alterar/reabrir
+ *   await concluirLotesMontagem({ lote, componentes, acabados }, opcoes)   lotes do lote de montagem finalizado
  *
  * mov = {
  *   tipo: 'F' | 'P' | 'PU' | 'A' | ...     (mvto_produtos.TIPO)
@@ -608,6 +611,23 @@ async function apagarLotesMovint(codigo, opcoes = {}) {
 	return lotesServico.apagarMovint(amb, codigo);
 }
 
+/* Etapa 5 de lotes/séries: reservas e vínculos de lote por documento (services/estoque/lotes.js) */
+
+/** Apaga a separação de lotes (lotes_series_orca) de um pedido de venda ({ orcamento }) ou de uma OP ({ producao }). */
+async function apagarReservaLotesOrca(dados, opcoes = {}) {
+	return lotesServico.apagarReservaOrca(ambiente(opcoes), dados);
+}
+
+/** Lotes do pedido de compra ao baixar, alterar ou reabrir ({ ordem, acao: 'baixar' | 'alterar' | 'reabrir' }). */
+async function lotesPedidoCompra(dados, opcoes = {}) {
+	return lotesServico.lotesPedidoCompra(ambiente(opcoes), dados);
+}
+
+/** Lote de montagem finalizado: lotes usados dos componentes e lotes do produto montado ({ lote, componentes, acabados }). */
+async function concluirLotesMontagem(dados, opcoes = {}) {
+	return lotesServico.concluirMontagem(ambiente(opcoes), dados);
+}
+
 /** Resposta padrão do erro da rotina (422/409) para os controllers; devolve true quando tratou. */
 function responderErro(res, erro) {
 	if (!(erro instanceof ErroEstoque)) return false;
@@ -617,5 +637,5 @@ function responderErro(res, erro) {
 
 module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
-	reservarLotesMovint, apagarLotesMovint, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
+	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, lotesPedidoCompra, concluirLotesMontagem, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };

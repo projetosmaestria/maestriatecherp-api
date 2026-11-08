@@ -12,6 +12,7 @@ const { ErroEstoque } = require('./erro');
  *       dias para vencer; usado pelo modal compartilhado (public/dist/js/helpers/buscas/lote_serie.js) na saída e na entrada
  *   await rastreio(req, id)                                   cadastro do lote, saldo por setor e os movimentos (nota,
  *       fornecedor/cliente, data, quantidade, setor, entrada/saída)
+ *   sugerirFifo(lotes, quantidade) / await saldosNoSetor(produto, setor, t)   escolha automática FIFO do PPCP (desktop)
  *   await recusarSeControla(produtos, fluxo)                  422 "faça pelo SAX desktop" quando algum produto controla lote
  *       (fluxos da web que ainda não informam lotes e não passam pela rotina)
  *
@@ -58,6 +59,33 @@ function sugerirFefo(lotes, quantidade) {
 		}
 	}
 	return { sugestao, falta: Math.max(0, Math.round(falta * 1e7) / 1e7) };
+}
+
+/**
+ * Escolha automática do PPCP no desktop (u_selectloteserie.LoteSerieAutomatico, chamada em PCP/CadProducao.pas): FIFO
+ * pela ordem da lista, que é a do código do lote (ordem de cadastro, sem ordenar por validade), até o saldo de cada um.
+ * lotes: [{ id, saldo }]. Devolve { sugestao: [{ id, quantidade }], falta }.
+ */
+function sugerirFifo(lotes, quantidade) {
+	let falta = numero(quantidade);
+	const sugestao = [];
+	for (const l of [...lotes].sort((a, b) => numero(a.id) - numero(b.id))) {
+		if (falta <= 0.0000001) break;
+		const usar = Math.min(numero(l.saldo), falta);
+		if (usar > 0) {
+			sugestao.push({ id: numero(l.id), quantidade: Math.round(usar * 1e7) / 1e7 });
+			falta -= usar;
+		}
+	}
+	return { sugestao, falta: Math.max(0, Math.round(falta * 1e7) / 1e7) };
+}
+
+/** Lotes do produto com saldo no setor (sem filtro de empresa: o setor já foi conferido pelo chamador), ordem do código. */
+async function saldosNoSetor(produto, setor, transaction = null) {
+	const linhas = await principal.query(`SELECT ls.CODIGO id, TRIM(ls.LOTE) lote, TRIM(ls.SERIE) serie, ${VALIDADE()} validade, lss.ESTOQUE saldo
+		FROM ${PUB()}.lotes_series ls JOIN ${PRI()}.lote_serie_setor lss ON lss.LOTE_SERIE = ls.CODIGO AND lss.SETOR = :setor
+		WHERE ls.PRODUTO = :produto AND lss.ESTOQUE > 0 ORDER BY ls.CODIGO`, { type: QueryTypes.SELECT, replacements: { produto: numero(produto), setor: numero(setor) }, transaction });
+	return linhas.map((l) => ({ ...l, id: numero(l.id), saldo: numero(l.saldo) }));
 }
 
 /** Parâmetros do sistema: tipo do controle (L/S/A) e se a validade do lote é obrigatória. */
@@ -151,4 +179,4 @@ async function recusarSeControla(produtos, fluxo = 'esta operação') {
 		lista.map((p) => ({ produto: numero(p.CODIGO), motivo: 'lote/série não informado' })));
 }
 
-module.exports = { saldos, rastreio, recusarSeControla, ordenarFefo, sugerirFefo, diasParaVencer, configuracao };
+module.exports = { saldos, rastreio, recusarSeControla, ordenarFefo, sugerirFefo, sugerirFifo, saldosNoSetor, diasParaVencer, configuracao };
