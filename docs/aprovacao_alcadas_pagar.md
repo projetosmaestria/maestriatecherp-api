@@ -52,7 +52,37 @@ Estrutura: `scripts_banco/script_alcadas_pagar.sql` e `script_alcadas_permissoes
     etapa e Financeiro), vencimento hoje/amanhã ou vencido sem autorização (aprovadores e Financeiro; reprovados só ao
     Financeiro) e dúvida sem resposta no prazo (quem perguntou, destinatários e Financeiro). Um aviso por pessoa e assunto,
     no máximo a cada 24 h por título (`SLA_ALERTADO_EM`, `VENC_ALERTADO_EM`, `aprovacao_pendencia.ALERTADO_EM`).
+14. **Visibilidade do aprovador** (`motor.titulosDoAprovador` / `aprovadorDoTitulo`): sem 115.23 (ver pagamentos sem aprovação), o
+    usuário enxerga na listagem, no título e na prévia de Pagamentos os títulos em que é aprovador vigente de alguma etapa do
+    ciclo atual (direto, substituto ou pleno acima; situação A, P ou R), em que já agiu (trilha) ou que têm dúvida endereçada
+    a ele. Abrir a tela Pagamentos continua exigindo 115.01.
 13. Filtro avançado de pagamentos: campo "Aprovação por alçada" e atalhos "Aguardando a cadeia de alçada" e "Reprovados na alçada".
+
+## Etapa 3: API do aplicativo
+
+15. **Fila** (`GET /alcadas/fila`, `services/financeiro/alcada/fila.js`): abas aprovar (etapa atual que o usuário decide),
+    pendentes (dúvida em aberto que ele decide ou que foi endereçada a ele) e decididos (aprovou/reprovou nos últimos 30 dias),
+    com contadores, filtros (empresa, centro de custo, projeto, natureza, tipo de pagamento, período, texto), ordem por
+    vencimento e `selecionavel` (seleção múltipla: o usuário decide o título sozinho). Opções dos filtros em `/alcadas/fila/filtros`.
+16. **Detalhe** (`GET /alcadas/titulos/:id`): além da cadeia e da trilha, `titulo` (nota, emissão, forma de pagamento, fornecedor,
+    banco/agência/conta/PIX, empresa, centro de custo, projeto, natureza, histórico e alertas: dados bancários alterados depois
+    da entrada, nível elevado pelas regras, sem aprovador), `anexos` e `documento_ausente` (regra quando não há documento).
+17. **Assinatura** (`assinatura.js`): PIN de 6 números por aparelho (`principal.app_dispositivo`, scrypt + sal; PINs óbvios
+    recusados; trocar exige o PIN atual ou a senha do login). Antes de decidir, o aplicativo pede `POST /alcadas/desafio`
+    (ação + títulos, 2 minutos, uso único) e manda `{ origem: 'APP', desafio_id, dispositivo_id, pin }` na decisão (aprovar,
+    reprovar, pendente, lote). 5 PINs errados bloqueiam o aparelho por 15 minutos. Decisão com origem APP sem assinatura: 401.
+    A trilha guarda `PIN|aparelho|desafio|sha256(nonce|ação|títulos|usuário)`. Na web vale a sessão do usuário.
+18. **Documento fiscal ausente** (`conferirDocumentoFiscal`): sem anexo, XML ou foto da nota, o parâmetro da empresa decide —
+    B bloqueia a aprovação (422 `sem_documento`), J exige `justificativa` (422 `justificativa_documento`), gravada na trilha.
+19. **Lote** (`POST /alcadas/aprovar_lote`): uma assinatura (ação `lote`) para os títulos escolhidos; só os que o usuário decide
+    sozinho; cada título na sua transação; devolve aprovados, soma e o resultado de cada um.
+20. **Anexos** (`anexos.js`): anexos do título (`anexo_conta_pagar`), XML da NF-e da nota (`nfe_destinadas` pela chave, ou
+    `xml_fatur`) e fotos da nota (`cad_nf_fotos`). `GET /alcadas/titulos/:id/anexos/:ref/link` devolve um caminho assinado
+    (HMAC do SECRET, 5 minutos, com a empresa e o usuário) aberto por `GET /alcadas/anexo/:token` sem JWT, inline e sem cache.
+21. **Push** (`push.js`): FCM HTTP v1 com a conta de serviço do projeto Firebase no caminho de `FCM_CREDENCIAIS`
+    (`bancoEmpresa.config`, por empresa: `EMPRESA_<PREFIXO>_FCM_CREDENCIAIS`). Sem a variável, só o sino. Todo aviso da alçada
+    (título na fila, dúvida, resposta, reprovação, alertas) vai também por push aos aparelhos ativos do usuário; token recusado
+    pelo FCM é apagado. Não entra no `.env.example` (o dotenv-safe derrubaria a API sem ela).
 
 ## Conexão do motor
 
@@ -71,5 +101,4 @@ gatilho aceitar a liberação. A variável é zerada no `finally`. Não use esse
 
 ## Etapas seguintes (proposta)
 
-Etapa 3: API do aplicativo (fila, filtros, lote, PIN com código de uso único, anexos por link temporário, push).
 Etapas 4 e 5: aplicativo. Etapa 6: homologação.

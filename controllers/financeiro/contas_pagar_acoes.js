@@ -66,7 +66,9 @@ async function tituloDaRota(req, res) {
 		res.status(404).json({ message: 'Título não encontrado.' });
 		return null;
 	}
-	if (t.LIBERADO_PAGAMENTO !== 'S' && !(await pode(req, PERMISSOES.semAprovacao))) {
+	// Aprovador da alçada vê os títulos da cadeia dele mesmo sem 115.23
+	if (t.LIBERADO_PAGAMENTO !== 'S' && !(await pode(req, PERMISSOES.semAprovacao))
+		&& !(await require('../../services/financeiro/alcada/motor').aprovadorDoTitulo(req.userId, t.CODIGO))) {
 		res.status(403).json({ message: aviso(PERMISSOES.semAprovacao) });
 		return null;
 	}

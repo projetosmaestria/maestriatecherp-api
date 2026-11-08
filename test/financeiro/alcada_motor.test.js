@@ -60,3 +60,30 @@ describe('hash da trilha', () => {
 		expect(hashDaLinha({ ...linha, DATA_HORA: '2026-11-08 10:00:00.000' })).toBe(hashDaLinha(linha));
 	});
 });
+
+describe('etapa 3: push, anexos e PIN', () => {
+	const crypto = require('crypto');
+	test('JWT da conta de serviço do Firebase assinado em RS256', () => {
+		const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+		const conta = { client_email: 'svc@projeto.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }), project_id: 'p' };
+		const jwt = require('../../services/financeiro/alcada/push')._internos.jwtDaConta(conta, 1000);
+		const [cab, corpo, sig] = jwt.split('.');
+		expect(JSON.parse(Buffer.from(cab, 'base64url'))).toEqual({ alg: 'RS256', typ: 'JWT' });
+		const c = JSON.parse(Buffer.from(corpo, 'base64url'));
+		expect(c).toMatchObject({ iss: conta.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', iat: 1000, exp: 4600 });
+		expect(crypto.createVerify('RSA-SHA256').update(`${cab}.${corpo}`).verify(publicKey, Buffer.from(sig, 'base64url'))).toBe(true);
+	});
+	test('tipo do anexo pelo conteúdo', () => {
+		const { mimeDoConteudo } = require('../../services/financeiro/alcada/anexos')._internos;
+		expect(mimeDoConteudo(Buffer.from('%PDF-1.4'), 'Word')).toBe('application/pdf');
+		expect(mimeDoConteudo(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg');
+		expect(mimeDoConteudo(Buffer.from('<?xml version'))).toBe('application/xml');
+		expect(mimeDoConteudo(null, 'Imagem')).toBe('image/jpeg');
+	});
+	test('PIN com sal: mesmo PIN e sal dão o mesmo hash; sal diferente, outro', () => {
+		const { hashPin, listaTitulos } = require('../../services/financeiro/alcada/assinatura')._internos;
+		expect(hashPin('482915', 'a')).toBe(hashPin('482915', 'a'));
+		expect(hashPin('482915', 'a')).not.toBe(hashPin('482915', 'b'));
+		expect(listaTitulos([3, '1', 3, 0, -2])).toEqual([1, 3]);
+	});
+});

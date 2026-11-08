@@ -312,9 +312,18 @@ async function montarCadeia(pagarId, t, contexto = {}) {
 	return lerAprovacao(pagarId, t);
 }
 
+/** Aviso no sino (avisoslog) e push no aplicativo (services/financeiro/alcada/push.js; sem credencial, só o sino). */
+async function notificar(usuarioId, dados) {
+	await notificacao.criar(usuarioId, dados);
+	await require('./push').enviarUsuario(usuarioId, {
+		titulo: dados.titulo, mensagem: dados.mensagem,
+		dados: { tipo: 'ALCADA', link: dados.link || '', codigo: dados.registroId || '' },
+	});
+}
+
 async function avisarAprovadores(tit, aprovadores, nivel) {
 	for (const a of aprovadores) {
-		await notificacao.criar(a.usuario, {
+		await notificar(a.usuario, {
 			tipo: 'ALCADA', titulo: `Título a pagar ${tit.codigo} aguardando aprovação (${nivel.codigo})`,
 			mensagem: `${tit.fornecedor_nome || 'Fornecedor'} — R$ ${b.moeda(tit.valor)}, vencimento ${b.dataBr(tit.vencimento)}.`,
 			link: `financial/payments?codigo=${tit.codigo}`, registroTabela: 'ct_pagar', registroId: tit.codigo,
@@ -374,11 +383,42 @@ async function decidir(pagarId, acao, ctx, t) {
 	const motivo = String(ctx.motivo || '').trim();
 	if (acao === 'reprovar' && !motivo) throw new ErroAlcada(422, 'Informe o motivo da reprovação.');
 	const { ap, etapa, tit, meus, doNivel } = await exigirDecisor(pagarId, ctx, t);
+	let motivoFinal = motivo;
+	if (acao === 'aprovar') motivoFinal = await conferirDocumentoFiscal(pagarId, tit, ctx, t);
 	const antes = await estadoParaDesfazer(pagarId, ap, t);
 	const agora = agoraTexto();
-	const r = await aplicarDecisao({ pagarId, acao, ctx, t, ap, etapa, tit, meus, doNivel, motivo, agora });
+	const r = await aplicarDecisao({ pagarId, acao, ctx, t, ap, etapa, tit, meus, doNivel, motivo: motivoFinal, agora });
 	await guardarDesfazer(pagarId, acao, ctx.usuarioId, antes, agora, t);
 	return r;
+}
+
+/**
+ * Documento fiscal ausente (nenhum anexo, XML ou foto da nota): pelo parâmetro da empresa alcada_documento_ausente,
+ * B bloqueia a aprovação e J exige justificativa (ctx.justificativa), que vai para a trilha. Devolve o texto da trilha.
+ */
+async function conferirDocumentoFiscal(pagarId, tit, ctx, t) {
+	const docs = await require('./anexos').listar(pagarId, t);
+	if (docs.length) return '';
+	const regra = (await parametros(tit.filial, t)).documento_ausente;
+	if (regra === 'B') {
+		throw new ErroAlcada(422, 'O título não tem documento fiscal (nota, XML ou boleto) anexado: a aprovação fica bloqueada até anexar.', { codigo: 'sem_documento' });
+	}
+	const justificativa = String(ctx.justificativa || '').trim();
+	if (justificativa.length < 5) {
+		throw new ErroAlcada(422, 'O título não tem documento fiscal anexado: escreva a justificativa para aprovar.', { codigo: 'justificativa_documento' });
+	}
+	return `Sem documento fiscal: ${justificativa.slice(0, 900)}`;
+}
+
+/** O usuário decide o título sozinho (alçada plena em nível igual ou acima do exigido)? Para a seleção múltipla. */
+async function decideSozinho(pagarId, usuarioId, t = null) {
+	const ap = await lerAprovacao(pagarId, t);
+	if (!ap || ap.situacao !== 'A' || ap.reabrir === 'S') return false;
+	const tit = await lerTitulo(pagarId, t);
+	if (!tit) return false;
+	const [nx] = await b.consultar(`SELECT ORDEM AS ordem FROM ${FIN()}.alcada_nivel WHERE ID = :n`, { n: ap.nivel_exigido_id }, t);
+	if (!nx) return false;
+	return (await vinculosDoUsuario(tit, usuarioId, t)).some((m) => m.plena && m.nivel.ordem >= Number(nx.ordem));
 }
 
 /**
@@ -536,7 +576,7 @@ async function usuariosFinanceiro(t = null) {
 
 async function avisar(usuarios, { titulo, mensagem, tit, link }) {
 	for (const u of [...new Set((usuarios || []).map(Number).filter((x) => x > 0))]) {
-		await notificacao.criar(u, {
+		await notificar(u, {
 			tipo: 'ALCADA', titulo, mensagem, link: link || `financial/payments?codigo=${tit.codigo}`,
 			registroTabela: tit ? 'ct_pagar' : '', registroId: tit ? tit.codigo : '',
 		}).catch(() => {});
@@ -790,7 +830,7 @@ async function alertar() {
 		for (const [assunto, itens] of Object.entries(cx)) {
 			if (!itens.length) continue;
 			const [texto, link] = TEXTOS[assunto];
-			await notificacao.criar(u, {
+			await notificar(u, {
 				tipo: 'ALCADA', titulo: `${itens.length} ${texto}`, link,
 				mensagem: itens.slice(0, 5).join('; ') + (itens.length > 5 ? ` e mais ${itens.length - 5}.` : '.'),
 			}).catch(() => {});
@@ -800,9 +840,54 @@ async function alertar() {
 	return { sla: sla.length, vencimento: venc.length, pendencias: pend.length, avisos };
 }
 
+// ---------- visibilidade para o aprovador ----------
+
+/**
+ * Títulos que o usuário enxerga por ser da cadeia, mesmo sem 115.23 (Visualizar pagamento sem aprovação): aqueles em que
+ * ele é aprovador vigente (direto, substituto ou pleno acima) de alguma etapa do ciclo atual (A, P ou R), em que já agiu
+ * (trilha) ou que têm dúvida endereçada a ele (pessoa ou comprador do título). Com `pagarId`, confere só aquele título.
+ * Base sem as tabelas da alçada: lista vazia.
+ */
+/**
+ * Vínculos vigentes do usuário :u (diretos e como substituto de titular afastado): NIVEL_ID, FILIAL, CENTRO_CUSTO_ID,
+ * PROJETO_ID, PLENA e ORDEM do nível. Use como tabela derivada com o parâmetro :u.
+ */
+function sqlVinculos() {
+	return `SELECT ap.NIVEL_ID, ap.FILIAL, ap.CENTRO_CUSTO_ID, ap.PROJETO_ID, ap.PLENA, n.ORDEM
+		FROM ${FIN()}.alcada_aprovador ap JOIN ${FIN()}.alcada_nivel n ON n.ID = ap.NIVEL_ID
+		WHERE ap.ATIVO = 'S' AND ap.VIGENCIA_INI <= CURDATE() AND (ap.VIGENCIA_FIM IS NULL OR ap.VIGENCIA_FIM >= CURDATE())
+		  AND (ap.USUARIO_ID = :u OR ap.USUARIO_ID IN (SELECT s.TITULAR_ID FROM ${FIN()}.alcada_substituto s
+		       WHERE s.CANCELADO = 'N' AND s.SUBSTITUTO_ID = :u AND s.INICIO <= CURDATE() AND s.FIM >= CURDATE()))`;
+}
+
+async function titulosDoAprovador(usuarioId, pagarId = 0, t = null) {
+	const u = Number(usuarioId) || 0;
+	if (!u) return [];
+	const so = (col) => (pagarId ? ` AND ${col} = :p` : '');
+	const vinculos = sqlVinculos();
+	const linhas = await b.consultar(`SELECT DISTINCT x.id FROM (
+			SELECT a.PAGAR_ID AS id FROM ${FIN()}.aprovacao_titulo a
+			  JOIN ${FIN()}.ct_pagar p ON p.CODIGO = a.PAGAR_ID
+			  JOIN ${FIN()}.aprovacao_etapa e ON e.PAGAR_ID = a.PAGAR_ID AND e.CICLO = a.CICLO
+			  JOIN ${FIN()}.alcada_nivel ne ON ne.ID = e.NIVEL_ID
+			  JOIN (${vinculos}) v ON (v.NIVEL_ID = e.NIVEL_ID OR (v.PLENA = 'S' AND v.ORDEM >= ne.ORDEM))
+			       AND v.FILIAL IN (0, p.FILIAL) AND v.CENTRO_CUSTO_ID IN (0, p.DEPART) AND v.PROJETO_ID IN (0, IFNULL(p.ID_PROJETO, 0))
+			 WHERE a.SITUACAO IN ('A', 'P', 'R')${so('a.PAGAR_ID')}
+			UNION SELECT r.PAGAR_ID FROM ${FIN()}.aprovacao_trilha r WHERE r.USUARIO_ID = :u${so('r.PAGAR_ID')}
+			UNION SELECT pd.PAGAR_ID FROM ${FIN()}.aprovacao_pendencia pd WHERE pd.DESTINATARIO_ID = :u${so('pd.PAGAR_ID')}
+			UNION SELECT pd.PAGAR_ID FROM ${FIN()}.aprovacao_pendencia pd JOIN ${FIN()}.ct_pagar c ON c.CODIGO = pd.PAGAR_ID
+			 WHERE pd.DESTINATARIO = 'COMPRADOR' AND c.COMPRADOR = :u${so('pd.PAGAR_ID')}
+		) x LIMIT 20000`, { u, p: Number(pagarId) || 0 }, t).catch((e) => (semTabela(e) ? [] : Promise.reject(e)));
+	return linhas.map((l) => Number(l.id));
+}
+
+async function aprovadorDoTitulo(usuarioId, pagarId, t = null) {
+	return (await titulosDoAprovador(usuarioId, pagarId, t)).includes(Number(pagarId));
+}
+
 module.exports = {
 	_internos: { indicePorValor, hashDaLinha },
 	ErroAlcada, comMotor, parametros, niveisAtivos, nivelExigido, aprovadoresDoNivel, lerTitulo, lerAprovacao, registrarTrilha, trilha,
 	montarCadeia, cadeia, vinculosDoUsuario, vinculoParaEtapa, decidir, desfazer, pendente, responder, destinatarios, pendenciaAberta,
-	usuariosFinanceiro, alertar, JANELA_DESFAZER_S, reenviar, sincronizar, bloqueioDoTitulo, herdarAutorizacao, agoraTexto,
+	usuariosFinanceiro, alertar, JANELA_DESFAZER_S, titulosDoAprovador, aprovadorDoTitulo, sqlVinculos, semTabela, decideSozinho, reenviar, sincronizar, bloqueioDoTitulo, herdarAutorizacao, agoraTexto,
 };

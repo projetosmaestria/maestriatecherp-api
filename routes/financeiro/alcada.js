@@ -28,6 +28,61 @@ router.post('/sincronizar', verificarjwt, (req, res) => {
 	alcada.sincronizar(req, res);
 });
 
+router.get('/fila', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Fila do aprovador (aplicativo): <code>?aba=aprovar|pendentes|decididos</code>, filtros filial, centro_custo, projeto, plano, tipo_pagamento (listas separadas por vírgula), vencimento_de, vencimento_ate, texto (fornecedor, documento ou código), offset e limit (padrão 50, até 200). Ordem: vencimento mais próximo primeiro. Devolve contadores das três abas, total e as linhas com fornecedor, documento, empresa, centro de custo, projeto, natureza, alçada (nível exigido), parcela/parcelas, valor, vencimento, prazo (SLA) e selecionavel (seleção múltipla: o usuário decide sozinho).` */
+	alcada.fila(req, res);
+});
+
+router.get('/fila/filtros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Opções dos filtros da fila (empresas, centros de custo, projetos, naturezas e tipos de pagamento dos títulos das abas A aprovar e Pendentes do usuário).` */
+	alcada.filaFiltros(req, res);
+});
+
+router.post('/dispositivo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Cadastra o aparelho do aplicativo: { dispositivo_id (8 a 64 letras, números, - ou _), nome, plataforma (android/ios), push_token? (FCM), pin? (6 números, não óbvio), pin_atual? ou senha? (do login, para trocar um PIN já definido) }. O PIN é guardado só como scrypt + sal.` */
+	alcada.dispositivo(req, res);
+});
+
+router.delete('/dispositivo/:dispositivo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Tira o aparelho do push e apaga o PIN (sair do aplicativo).` */
+	alcada.removerDispositivo(req, res);
+});
+
+router.post('/desafio', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Código de uso único para assinar a decisão no aplicativo: { dispositivo_id, acao: aprovar|reprovar|pendente|lote, titulos: [códigos] } → { desafio_id, nonce, expira_em } (2 minutos). Depois, a decisão vai com { origem: 'APP', desafio_id, dispositivo_id, pin }. 409 sem PIN cadastrado; 423 PIN bloqueado (5 erros: 15 minutos).` */
+	alcada.desafio(req, res);
+});
+
+router.post('/aprovar_lote', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Seleção múltipla: { titulos: [códigos], origem: 'APP', desafio_id, dispositivo_id, pin, justificativas?: { código: texto } }. Só títulos que o usuário decide sozinho (alçada plena até o nível exigido); cada um na sua transação. Devolve aprovados, soma e o resultado de cada título.` */
+	alcada.aprovarLote(req, res);
+});
+
+router.get('/anexo/:token', (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = `Abre o anexo pelo link assinado de GET /alcadas/titulos/:id/anexos/:ref/link (sem JWT; vale 5 minutos; inline e sem cache). 410 com o link vencido.` */
+	alcada.abrirAnexo(req, res);
+});
+
+router.get('/titulos/:id/anexos/:ref/link', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Link assinado (5 minutos) para abrir um anexo do título no visualizador: ref A<id> (anexo do título), X<nota> (XML da NF-e) ou F<id> (foto da nota). Devolve { caminho, expira_em }: some o caminho à URL da API.` */
+	alcada.linkAnexo(req, res);
+});
+
 router.get('/titulos/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
@@ -38,7 +93,7 @@ router.get('/titulos/:id', verificarjwt, (req, res) => {
 router.post('/titulos/:id/aprovar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Aprova a etapa atual do título. Só aprovador vigente do nível da etapa (cadastro de aprovadores; supervisor não tem atalho). Com alçada plena, dispensa as etapas seguintes até o nível dele. Concluída a cadeia, o título fica autorizado a pagar (LIBERADO_PAGAMENTO = S). Corpo opcional: origem (WEB/APP), dispositivo. 403 sem vínculo; 409 título alterado (cadeia refeita), já decidido ou fora da aprovação.` */
+	/* #swagger.description = `Aprova a etapa atual do título. Só aprovador vigente do nível da etapa (cadastro de aprovadores; supervisor não tem atalho). Com alçada plena, dispensa as etapas seguintes até o nível dele. Concluída a cadeia, o título fica autorizado a pagar (LIBERADO_PAGAMENTO = S). Corpo opcional: origem (WEB/APP), dispositivo, justificativa (título sem documento fiscal com o parâmetro "exigir justificativa"). Pelo aplicativo (origem APP), exige a assinatura: desafio_id, dispositivo_id e pin (ver POST /alcadas/desafio). 403 sem vínculo; 409 título alterado (cadeia refeita), já decidido ou fora da aprovação.` */
 	alcada.aprovar(req, res);
 });
 

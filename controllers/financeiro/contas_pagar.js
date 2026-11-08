@@ -10,6 +10,7 @@ const CentroCusto = require("../../models/financeiro/centro_custo.js");
 const Projeto = require("../../models/auxiliares/projeto.js");
 const Colaborador = require("../../models/vendas/colaborador.js");
 const Sequelize = require("sequelize");
+const alcada = require("../../services/financeiro/alcada/motor");
 const filiais = require("../../utils/filiais_usuario");
 const fornecedorColaborador = require("../../utils/fornecedor_colaborador");
 const db_financeiro = require("../../databases/sq_financeiro");
@@ -311,7 +312,9 @@ module.exports.index = async function (req, res) {
         condicoes.push({ liberado_pagamento: req.query.aprovado });
     }
     if (!(await veSemAprovacao(req))) {
-        condicoes.push({ liberado_pagamento: "S" });
+        // Aprovador da alçada vê os títulos da cadeia dele mesmo sem 115.23 (services/financeiro/alcada)
+        const daCadeia = await alcada.titulosDoAprovador(req.userId);
+        condicoes.push(daCadeia.length ? { [Op.or]: [{ liberado_pagamento: "S" }, { codigo: { [Op.in]: daCadeia } }] } : { liberado_pagamento: "S" });
     }
     // Planos financeiros que não entram no resultado (transferências) ficam de fora, filtrados no banco
     // para o total e a paginação baterem com a lista
@@ -457,7 +460,8 @@ module.exports.read = async function (req, res) {
         .json({ message: "Contas a Pagar não encontrado." });
     }
 
-    if (!req._respostaAprovacao && contas_pagar.liberado_pagamento !== "S" && !(await veSemAprovacao(req))) {
+    if (!req._respostaAprovacao && contas_pagar.liberado_pagamento !== "S" && !(await veSemAprovacao(req))
+      && !(await alcada.aprovadorDoTitulo(req.userId, contas_pagar.codigo))) {
       return semPermissao(res, "visualizar pagamentos sem aprovação", "Visualizar pagamento sem aprovação (115.23)");
     }
 
