@@ -195,10 +195,11 @@ async function funEstoqueGeral(produto, setor, ent_sai = 'S') {
     data_unid_prod = data_unid_prod[0];
 
     if (data_unid_prod.length > 0) {
-        fator = data_unid_prod[0].FATOR_QTDE;
+        // Fator 0 ou vazio vale 1 (regra do desktop e da rotina única de estoque)
+        fator = parseFloat(data_unid_prod[0].FATOR_QTDE) > 0 ? data_unid_prod[0].FATOR_QTDE : 1;
     }
 
-    query = 'SELECT SUM(COALESCE(PS.ESTOQUE * PS.FATOR_QTDE, 0)) AS ESTOQUE, PS.FATOR_QTDE ' +
+    query = 'SELECT SUM(COALESCE(PS.ESTOQUE * IF(PS.FATOR_QTDE > 0, PS.FATOR_QTDE, 1), 0)) AS ESTOQUE, PS.FATOR_QTDE ' +
         ' FROM ' + bancoEmpresa.prefixo() + '_principal.prod_setor PS ' +
         ' WHERE PS.PRODUTO = ' + produto +
         ' AND PS.LIG_COD_REFERENCIA = 0' +
@@ -239,7 +240,7 @@ async function funAcabEmMont(produto, setor) {
 async function funProdCompra(produto, setor) {
     var query = '';
 
-    query += 'SELECT SUM(If(PC.QTDE_SEPARADA > (PC.QUANTIDADE - PC.QTDE_MOV), PC.QTDE_SEPARADA, (PC.QUANTIDADE - PC.QTDE_MOV)) * PC.FATOR_QTDE) AS TOTAL ' +
+    query += 'SELECT SUM(If(PC.QTDE_SEPARADA > (PC.QUANTIDADE - PC.QTDE_MOV), PC.QTDE_SEPARADA, (PC.QUANTIDADE - PC.QTDE_MOV)) * IF(PC.FATOR_QTDE > 0, PC.FATOR_QTDE, 1)) AS TOTAL ' +
         ' FROM ' + bancoEmpresa.prefixo() + '_principal.cad_comp AS CC ' +
         ' LEFT OUTER JOIN pro_comp AS PC ON PC.ORDEM = CC.CODIGO ' +
         ' WHERE CC.SITUACAO IN ("AI", "AP", "FP") ' +
@@ -262,7 +263,7 @@ async function funProdVenda(produto, setor, empresa) {
     var query = '';
 
     query +=
-        ' Select Sum((If(PO.QTDE_SEPARADA > (PO.QUANTIDADE - PO.QTDE_MOV), PO.QTDE_SEPARADA, (PO.QUANTIDADE - PO.QTDE_MOV)) * PO.FATOR_QTDE) * If(CO.TIPO = "5", -1, 1)) As TOTAL ' +
+        ' Select Sum((If(PO.QTDE_SEPARADA > (PO.QUANTIDADE - PO.QTDE_MOV), PO.QTDE_SEPARADA, (PO.QUANTIDADE - PO.QTDE_MOV)) * IF(PO.FATOR_QTDE > 0, PO.FATOR_QTDE, 1)) * If(CO.TIPO = "5", -1, 1)) As TOTAL ' +
         ' From ' + bancoEmpresa.prefixo() + '_principal.cad_orca As CO ' +
         ' Left Outer Join pro_orca As PO On PO.ORCAMENTO = CO.CODIGO ' +
         ' Left Outer Join empresas As E On E.FILIAL = If(CO.FILIAL > 0, CO.FILIAL, ' + empresa + ') ' +
@@ -288,7 +289,7 @@ async function funProdOrdemServicoAprovada(produto, setor, empresa) {
     var query = '';
 
     query +=
-        ' Select Sum((If(PO.QTDE_SEPARADA > (PO.QUANTIDADE - PO.QTDE_MOV), PO.QTDE_SEPARADA, (PO.QUANTIDADE - PO.QTDE_MOV)) * PO.FATOR_QTDE) * If(CO.TIPO = "5", -1, 1)) As TOTAL ' +
+        ' Select Sum((If(PO.QTDE_SEPARADA > (PO.QUANTIDADE - PO.QTDE_MOV), PO.QTDE_SEPARADA, (PO.QUANTIDADE - PO.QTDE_MOV)) * IF(PO.FATOR_QTDE > 0, PO.FATOR_QTDE, 1)) * If(CO.TIPO = "5", -1, 1)) As TOTAL ' +
         ' From ' + bancoEmpresa.prefixo() + '_principal.cad_orca As CO ' +
         ' Left Outer Join pro_orca As PO On PO.ORCAMENTO = CO.CODIGO ' +
         ' Left Outer Join empresas As E On E.FILIAL = If(CO.FILIAL > 0, CO.FILIAL, ' + empresa + ') ' +
@@ -314,7 +315,7 @@ async function funProdOrdemServicoAprovada(produto, setor, empresa) {
 async function funProdOrcamentoVenda(produto, setor, empresa) {
     var query = '';
 
-    query += 'Select Sum((If(PO.QTDE_SEPARADA > (PO.QUANTIDADE - PO.QTDE_MOV), PO.QTDE_SEPARADA, (PO.QUANTIDADE - PO.QTDE_MOV)) * PO.FATOR_QTDE) * If(CO.TIPO = "5", -1, 1)) As TOTAL ' +
+    query += 'Select Sum((If(PO.QTDE_SEPARADA > (PO.QUANTIDADE - PO.QTDE_MOV), PO.QTDE_SEPARADA, (PO.QUANTIDADE - PO.QTDE_MOV)) * IF(PO.FATOR_QTDE > 0, PO.FATOR_QTDE, 1)) * If(CO.TIPO = "5", -1, 1)) As TOTAL ' +
         ' From ' + bancoEmpresa.prefixo() + '_principal.cad_orca As CO ' +
         ' Left Outer Join pro_orca As PO On PO.ORCAMENTO = CO.CODIGO ' +
         ' Left Outer Join empresas As E On E.FILIAL = If(CO.FILIAL > 0, CO.FILIAL, ' + empresa + ') ' +
@@ -430,7 +431,7 @@ async function funSubEmMont(produto, setor) {
 async function funSubEmPed(produto, setor) {
     var query = '';
 
-    query += 'Select Sum((CL.QUANTIDADE / (PO.QUANTIDADE * PO.FATOR_QTDE)) * (if(PO.QTDE_SEPARADA > (PO.QUANTIDADE - PO.QTDE_MOV), PO.QTDE_SEPARADA, (PO.QUANTIDADE - PO.QTDE_MOV)) * PO.FATOR_QTDE)) As TOTAL ' +
+    query += 'Select Sum((CL.QUANTIDADE / (PO.QUANTIDADE * IF(PO.FATOR_QTDE > 0, PO.FATOR_QTDE, 1))) * (if(PO.QTDE_SEPARADA > (PO.QUANTIDADE - PO.QTDE_MOV), PO.QTDE_SEPARADA, (PO.QUANTIDADE - PO.QTDE_MOV)) * IF(PO.FATOR_QTDE > 0, PO.FATOR_QTDE, 1))) As TOTAL ' +
         ' From comp_orca As CL ' +
         ' Left Outer Join pro_orca As PO On (PO.ORCAMENTO = CL.ORCAMENTO And PO.SEQUENCIA = CL.SEQUENCIA) ' +
         ' Left Outer Join cad_orca As CO On CO.CODIGO = PO.ORCAMENTO ' +

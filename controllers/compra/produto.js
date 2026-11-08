@@ -286,17 +286,20 @@ module.exports.upload_fotos = async (req, res) => {
 module.exports.read_by_codbarras = async function (req, res) {
 	try {
 		let tabela = null
-		if (req.query.tabela != undefined) {
-			tabela = helper.verificarDecodificarPk(req.body.tabela)
+		if (req.query.tabela != undefined && req.query.tabela !== '') {
+			tabela = helper.verificarDecodificarPk(req.query.tabela)
 		}
 
-		const produto = await ProdutoService.detailsCodbarras({ codigo: helper.verificarDecodificarPk(req.params.id), tabela })
+		// O código lido é o código de barras (não um código interno codificado)
+		const produto = await ProdutoService.detailsCodbarras({ codigo: String(req.params.id || '').trim(), tabela })
 		if (produto != null) {
 			produto.codigo = helper.verificarCodificarPk(produto.codigo)
-			produto.tabela.codigo = helper.verificarCodificarPk(produto.tabela.codigo)
+			if (produto.tabela && produto.tabela.codigo !== undefined) produto.tabela.codigo = helper.verificarCodificarPk(produto.tabela.codigo)
 		}
+		if (produto == null) return res.status(404).json({ message: 'Nenhum produto com este código de barras.' })
 		res.json(produto)
 	} catch (erro) {
-		res.status(500).send({ erro })
+		console.error('Produto por código de barras:', erro)
+		res.status(500).json({ message: 'Erro ao buscar o produto pelo código de barras.' })
 	}
 }

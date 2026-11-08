@@ -381,7 +381,7 @@ module.exports.duplicar = async function (req, res) {
 
 		// Setores do produto, sem o estoque (o produto novo começa zerado)
 		await publico.query(`INSERT INTO ${PRI()}.prod_setor (PRODUTO, SETOR, LOCAL_PRODUTO, FATOR_QTDE, ID_UNID_PROD, ESTOQUE)
-			SELECT :novo, SETOR, LOCAL_PRODUTO, FATOR_QTDE, ${unidadeMapeada('ID_UNID_PROD')}, 0 FROM ${PRI()}.prod_setor WHERE PRODUTO = :codigo AND IFNULL(LIG_COD_REFERENCIA, 0) = 0`,
+			SELECT :novo, SETOR, LOCAL_PRODUTO, IF(FATOR_QTDE > 0, FATOR_QTDE, 1), ${unidadeMapeada('ID_UNID_PROD')}, 0 FROM ${PRI()}.prod_setor WHERE PRODUTO = :codigo AND IFNULL(LIG_COD_REFERENCIA, 0) = 0`,
 		{ replacements: { novo, codigo }, transaction: t });
 
 		await t.commit();

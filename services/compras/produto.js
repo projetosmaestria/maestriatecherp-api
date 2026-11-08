@@ -127,6 +127,12 @@ async function SetorEstoque(codigo){
 	return lista
 }
 
+/** Condição "produto com unidade cujo código de barras é :codigo" (unid_prod.CODIGO_BARRAS), para buscas exatas. */
+function porCodigoBarrasUnidade(codigo) {
+	const pub = require('../../utils/banco_empresa').banco('publico');
+	return { codigo: { [Op.in]: require('sequelize').literal(`(SELECT u.PRODUTO FROM ${pub}.unid_prod u WHERE u.CODIGO_BARRAS = ${Produto.sequelize.escape(String(codigo))})`) } };
+}
+
 module.exports.list = async function(params) {
     var where = [];
     if (typeof params.texto !== 'undefined' && params.texto != '') {
@@ -144,7 +150,9 @@ module.exports.list = async function(params) {
                     { codigo: codDecod },
                     { num_fabricante: codePart },
                     { outro_cod: codePart },
-                    { num_original: codePart }
+                    { num_original: codePart },
+                    // Código de barras de qualquer unidade do produto (caixa, fardo...)
+                    porCodigoBarrasUnidade(codePart)
                 ]
             });
         } else {
@@ -168,6 +176,8 @@ module.exports.list = async function(params) {
                 camposBusca.forEach(campo => {
                     orConditions.push({ [campo]: { [Op.like]: `%${t}%` } });
                 });
+                // Termo que parece código de barras (só números, 8+ dígitos): também o de qualquer unidade do produto
+                if (/^\d{8,}$/.test(t)) orConditions.push(porCodigoBarrasUnidade(t));
                 if (marcaIds.length > 0) {
                     // Coluna real (MARCA): com o where em lista o Sequelize 5 não traduz o atributo marca_id
                     orConditions.push({ MARCA: { [Op.in]: marcaIds } });
@@ -304,7 +314,8 @@ module.exports.details = async function(params) {
 	try{
 		let produto = await Produto.findOne({ where: { codigo: params.codigo }});
 		if (produto != null) {
-			produto = await AddTabela(produto.dataValues)
+			// Tabela de preços pedida (?tabela=); sem ela, a padrão
+			produto = await AddTabela(produto.dataValues, params)
 			produto.marca = await Marca.findOne({ where: {codigo: produto.marca_id}})
 			produto.ult_fornecedor = await Fornecedor.findOne({ where: {codigo: produto.ult_fornecedor_id}})
 			produto.grupo = await ProdutoGrupo.findOne({ where: {codigo: produto.grupo_id}})
@@ -410,9 +421,13 @@ module.exports.delete = async function(ids) {
 
 module.exports.detailsCodbarras = async function (params) {
 	try {
-		let produto = await Produto.findOne({ where: { num_fabricante: params.codigo } });
+		// Código de barras do produto (NUM_FABRICANTE) ou de qualquer unidade dele (unid_prod.CODIGO_BARRAS)
+		const cod = String(params.codigo || '').trim();
+		if (!cod) return null;
+		let produto = await Produto.findOne({ where: { num_fabricante: cod } })
+			|| await Produto.findOne({ where: porCodigoBarrasUnidade(cod) });
 		if (produto != null) {
-			produto = await AddTabela(produto.dataValues)
+			produto = await AddTabela(produto.dataValues, params)
 			produto.marca = await Marca.findOne({ where: { codigo: produto.marca_id } })
 			produto.ult_fornecedor = await Fornecedor.findOne({ where: { codigo: produto.ult_fornecedor_id } })
 			produto.grupo = await ProdutoGrupo.findOne({ where: { codigo: produto.grupo_id } })
