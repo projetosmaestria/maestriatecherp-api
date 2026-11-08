@@ -257,6 +257,11 @@ const TELAS = {
 		const f = require('../compra/lote_serie_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Compras > Estoque > Acertos de estoque
+	acertos_estoque: () => {
+		const f = require('../compra/acerto_estoque_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Financeiro > Clientes > Créditos de clientes
 	creditos_clientes: () => {
 		const f = require('../financeiro/credito_cliente_filtros');

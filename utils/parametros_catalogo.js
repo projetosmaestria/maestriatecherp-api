@@ -193,7 +193,7 @@ const PPCP_SISTEMA = {
 };
 
 const ESTOQUE_EMPRESA = {
-	ESTOQUE_ZERADO: { tipo: 'sn', vazioSim: true, rotulo: 'Permitir estoque negativo', ajuda: 'Com "Não", nenhuma saída de estoque pode deixar o saldo de um produto negativo no setor: o SAX Web recusa a gravação (nota de saída, baixa de componentes no lote de montagem e no encerramento da produção) mostrando o produto, o setor e o saldo, e o SAX desktop bloqueia vendas, separação de pedidos, faturamentos e estornos de produção com "Estoque real insuficiente". No SAX desktop, nas requisições e transferências entre setores, quem tem a permissão "Efetuar com estoque insuficiente na origem" (053.07) passa mesmo assim. Com "Sim" (ou em branco), a saída é gravada e o saldo pode ficar negativo. No SAX desktop fica em Empresa > Parâmetros > Contratos/O.S./Orçamento de venda > Estoque negativo.' },
+	ESTOQUE_ZERADO: { tipo: 'sn', vazioSim: true, rotulo: 'Permitir estoque negativo', ajuda: 'Com "Não", nenhuma saída de estoque pode deixar o saldo de um produto negativo no setor: o SAX Web recusa a gravação (nota de saída, acerto de estoque, baixa de componentes no lote de montagem e no encerramento da produção) mostrando o produto, o setor e o saldo, e o SAX desktop bloqueia vendas, separação de pedidos, faturamentos e estornos de produção com "Estoque real insuficiente". No SAX desktop, nas requisições e transferências entre setores, quem tem a permissão "Efetuar com estoque insuficiente na origem" (053.07) passa mesmo assim. Com "Sim" (ou em branco), a saída é gravada e o saldo pode ficar negativo. No SAX desktop fica em Empresa > Parâmetros > Contratos/O.S./Orçamento de venda > Estoque negativo.' },
 	DECIMAL_PROD_QTDE_COMPRAS: { tipo: 'numero', min: 0, max: 7, rotulo: 'Casas decimais da quantidade nas compras', ajuda: 'Casas decimais das quantidades nas notas de compra desta empresa (transação do tipo Compra), quando a transação não define as suas (Transações > Casas decimais da quantidade). No SAX desktop e no SAX Web (nota de entrada e aplicativo), a quantidade digitada aceita no máximo estas casas e a quantidade gravada no movimento de estoque, já convertida para a unidade base do produto (quantidade × fator da unidade), é arredondada com elas. Unidade não fracionável (cadastro do produto) aceita só número inteiro.' },
 	DECIMAL_PROD_QTDE_VENDAS: { tipo: 'numero', min: 0, max: 7, rotulo: 'Casas decimais da quantidade nas vendas', ajuda: 'Casas decimais das quantidades nas notas de venda desta empresa (transação do tipo Venda), quando a transação não define as suas. A quantidade digitada aceita no máximo estas casas e a quantidade gravada no movimento de estoque (já na unidade base do produto) é arredondada com elas, no SAX desktop e no SAX Web.' },
 	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda} Nas notas de transações que não são de compra nem de venda (devolução, transferência, outras), sem casas definidas na transação, é o número de casas da quantidade digitada e da quantidade gravada no movimento de estoque (na unidade base do produto), no SAX desktop e no SAX Web.` },
@@ -317,6 +317,23 @@ const LOTES_EMPRESA = {
 	CONTR_LOTE_SERIE: { tipo: 'sn', rotulo: 'Controla lote/série (registro da empresa)', ajuda: 'Marcação gravada pelo cadastro de empresas do SAX desktop. Ela não muda nenhum fluxo: o lote é exigido pelo produto ("Controla lote/série" no cadastro de produtos) e o tipo do controle vem de Parâmetros do sistema > Produtos > Controle de lote/série, no SAX desktop e no SAX Web.' },
 };
 
+// Acertos de estoque (VENDAS/CADACERTOS.pas, ACERTOS.pas e RELACERTOS.pas do desktop; tela Compras > Estoque > Acertos
+// de estoque). Parâmetros que o acerto lê, cada um no nível em que o desktop grava.
+const NO_ACERTO = ' No acerto de estoque';
+const ACERTOS_SISTEMA = {
+	CONTR_LOTE_SERIE: { ...PRODUTOS_SISTEMA.CONTR_LOTE_SERIE, ajuda: `${PRODUTOS_SISTEMA.CONTR_LOTE_SERIE.ajuda}${NO_ACERTO} (SAX Web e desktop), o produto que controla pede os lotes/séries da quantidade: na entrada digita ou escolhe o lote; na saída escolhe entre os lotes com saldo no setor. No SAX Web os lotes são pedidos também nos produtos carregados pela grade (o desktop não atualizava os lotes no acerto por grade).` },
+	EXIGIR_PRAZO_VALIDADE_LOTE_MONT: { ...LOTES_SISTEMA.EXIGIR_PRAZO_VALIDADE_LOTE_MONT, ajuda: `${LOTES_SISTEMA.EXIGIR_PRAZO_VALIDADE_LOTE_MONT.ajuda}${NO_ACERTO} do SAX Web, o lote novo de uma entrada também só é aceito com a validade.` },
+	LISTAR_LOTE_SERIE_PEDIDO: { ...LOTES_SISTEMA.LISTAR_LOTE_SERIE_PEDIDO, ajuda: `${LOTES_SISTEMA.LISTAR_LOTE_SERIE_PEDIDO.ajuda}${NO_ACERTO} do desktop, com "Listar todos" a saída só escolhe entre os lotes existentes (sem o botão de acrescentar). (A diferença vale só no SAX desktop.)` },
+	COD_PROD_OUTROS: { tipo: 'lista', opcoes: { 0: 'Código do produto', 1: 'Nº do fabricante', 2: 'Nº original', 3: 'Outro código', 4: 'Referência' }, rotulo: 'Código digitado no campo de produto', ajuda: 'Qual código do produto o SAX desktop aceita ao digitar o produto no acerto de estoque (e em outras telas de lançamento). (Só no SAX desktop: no SAX Web o produto do acerto é escolhido na busca de produtos, que procura ao mesmo tempo por nome, código, referência, nº do fabricante e código de barras.)' },
+	INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda}${NO_ACERTO} (SAX Web e desktop), o custo médio e o último custo gravados no movimento de um produto indexado são multiplicados pelo índice (o acerto não altera o custo do produto). No SAX Web, com o índice 0 o custo é gravado sem correção (o desktop gravava zero).` },
+	ATIVAR_RECURSOS_WMS: { ...PRODUTOS_SISTEMA.ATIVAR_RECURSOS_WMS, ajuda: 'No SAX desktop, mostra na consulta de acertos o menu "Consultar endereçamento no armazém" (com a permissão 586.01) e destaca os acertos de produtos endereçados. (Só no SAX desktop: o SAX Web não tem o armazém.)' },
+};
+const ACERTOS_EMPRESA = {
+	ESTOQUE_ZERADO: { ...ESTOQUE_EMPRESA.ESTOQUE_ZERADO, ajuda: `${ESTOQUE_EMPRESA.ESTOQUE_ZERADO.ajuda} No acerto de estoque do SAX Web, com "Não" a saída que deixaria o saldo negativo no setor é recusada (com o produto, o setor e o saldo) e nada do acerto é gravado. O acerto do SAX desktop não confere este parâmetro: lá a saída é gravada mesmo deixando o saldo negativo.` },
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_ACERTO} (SAX Web e desktop), a quantidade digitada aceita no máximo estas casas (vale a empresa do setor no SAX Web e a do login no desktop); unidade não fracionável aceita só número inteiro.` },
+	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda} No relatório de acertos de estoque do desktop, os custos usam estas casas; no SAX Web o relatório mostra os valores em reais com 2 casas.` },
+};
+
 // Fluxo de caixa (FINANCEIRO/FluxoCaixa.pas do desktop)
 const FLUXO_CAIXA_SISTEMA = {
 	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No filtro "Empresas" do Fluxo de caixa (desktop e SAX Web), as empresas aparecem com este nome.` },
@@ -345,6 +362,7 @@ const ASSUNTOS = {
 	ppcp: { rotulo: 'PPCP (produção)', icone: 'fa-industry', sistema: PPCP_SISTEMA },
 	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },
 	lotes_series: { rotulo: 'Estoque: lotes e séries', icone: 'fa-layer-group', sistema: LOTES_SISTEMA, empresa: LOTES_EMPRESA },
+	acertos_estoque: { rotulo: 'Estoque: acertos de estoque', icone: 'fa-balance-scale-right', sistema: ACERTOS_SISTEMA, empresa: ACERTOS_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 };
 

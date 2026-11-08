@@ -6,6 +6,7 @@ const auditoria = require('../../utils/auditoria');
 const visibilidade = require('../../utils/visibilidade_producao');
 const estoque = require('../../services/estoque/movimento');
 const lotesConsultas = require('../../services/estoque/lotes_consultas');
+const balancoEstoque = require('../../services/estoque/balanco');
 
 /*
  * Encerramento da ordem de produção, porte do botão "Encerrar" da CONSULTA de ordens de produção do SAX desktop
@@ -125,16 +126,9 @@ async function quantidadeEntrada(op, t) {
 	return { quantidade: numero(op.QUANTIDADE), origem: 'ordem', parcial: 0 };
 }
 
+// Balanço de inventário aberto ou encerrado depois de agora (uFuncoesEstoque.pas): serviço compartilhado de estoque
 async function bloqueioBalanco(marca, grupo, setor, t) {
-	const r = { marca: numero(marca), grupo: numero(grupo), setor: numero(setor) };
-	const [aberto] = await q(`SELECT CODIGO FROM ${PRI()}.balancos WHERE SITUACAO = 'A'
-		AND (MARCA = 0 OR MARCA = :marca) AND (GRUPO = 0 OR GRUPO = :grupo) AND (SETOR = 0 OR SETOR = :setor) LIMIT 1`, r, t);
-	if (aberto) return `Há um balanço de inventário aberto para a marca ${r.marca}, o grupo ${r.grupo} e/ou o setor ${r.setor}: não é possível movimentar o estoque.`;
-	const [encerrado] = await q(`SELECT CODIGO FROM ${PRI()}.balancos WHERE SITUACAO IN ('E', 'R')
-		AND (MARCA = 0 OR MARCA = :marca) AND (GRUPO = 0 OR GRUPO = :grupo) AND (SETOR = 0 OR SETOR = :setor)
-		AND CONCAT(DATA_ENCER, ' ', HORA_ENCER) > NOW() LIMIT 1`, r, t);
-	if (encerrado) return `Não é possível movimentar o estoque com data anterior ao encerramento do último balanço (setor ${r.setor}).`;
-	return null;
+	return balancoEstoque.bloqueio({ marca, grupo, setor }, { transaction: t });
 }
 
 /** Lotes separados no ajuste de empenho do desktop (lotes_series_empenho: TIPO 1 utilizado, 2 perdido), por item. */

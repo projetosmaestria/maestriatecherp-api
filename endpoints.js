@@ -117,6 +117,7 @@ module.exports = function (app) {
     app.use('/lote_montagem', require('./routes/compra/lote_montagem'));
     app.use('/movimentacao_estoque', require('./routes/compra/movimentacao_estoque'));
     app.use('/lotes_series', require('./routes/compra/lotes_series'));
+    app.use('/acerto_estoque', require('./routes/compra/acerto_estoque'));
     app.use('/evolucao_estoque', require('./routes/compra/evolucao_estoque'));
     app.use('/analise_pedidos_compra', require('./routes/compra/analise_pedidos_compra'));
     app.use('/setor', require('./routes/compra/setor'));

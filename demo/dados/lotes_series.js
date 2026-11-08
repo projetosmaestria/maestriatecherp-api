@@ -177,6 +177,9 @@ async function etapa3(cod, serie, unidade) {
       chave: 0, item: Number(item), tipo: 'A', entSai: 'E', produto: cod.argamassa, setor: 1, quantidade: 3, unidade: 'SC', dia: u.dia(-2),
       lotes: [{ loteSerie: 0, lote: 'AC3-7790', quantidade: 3 }], documento: { tipo: 'ACERTO', chave: 0, item: Number(item) },
     }, opcoes));
+    // Histórico do acerto (ace_hist), como o desktop grava junto do movimento (CADACERTOS.pas: texto + " ENTRADA")
+    await u.sql(`INSERT IGNORE INTO ${T('principal', 'ace_hist')} (ITEM, TIPO, HISTORICO, USUARIO, SETOR) VALUES (?, 'A', ?, 1, 1)`,
+      [Number(item), 'Demonstração: entrada do lote AC3-7790 encontrado no inventário ENTRADA']);
   }
 
   // 4. Venda com o rastro da NF-e: rejunte do lote RJ-118 (um lote, com fabricação e validade); o parâmetro

@@ -673,7 +673,7 @@ module.exports.movimentos = async function (req, res) {
 
 		const [{ total }] = await consultar(`SELECT COUNT(*) total ${joins} WHERE ${where}`, repl);
 		const linhas = await consultar(`
-			SELECT m.CODIGO codigo, m.CHAVE_MVTO chave, m.TIPO tipo, m.ENT_SAI ent_sai, DATE_FORMAT(m.DATA_MVTO, '%Y-%m-%d') data, TIME_FORMAT(m.HORA_MVTO, '%H:%i') hora,
+			SELECT m.CODIGO codigo, m.CHAVE_MVTO chave, m.ITEM item, m.TIPO tipo, m.ENT_SAI ent_sai, DATE_FORMAT(m.DATA_MVTO, '%Y-%m-%d') data, TIME_FORMAT(m.HORA_MVTO, '%H:%i') hora,
 				m.PRODUTO produto, p.DESCRICAO descricao, p.NUM_ORIGINAL referencia, p.OUTRO_COD outro_cod, p.NUM_FABRICANTE codigo_barras, m.UNIDADE unidade_mov, m.FATOR_QTDE fator_qtde,
 				${unidadesEstoque.sql.documento('m')} quantidade_mov, m.QUANTIDADE quantidade, m.CFOP cfop, m.TOTAL total, m.CUSTO_MEDIO custo_medio,
 				m.SETOR setor, s.NOME setor_nome, s.FILIAL filial
@@ -746,6 +746,13 @@ async function lotesDosMovimentos(codigos) {
 async function documentos(linhas) {
 	const notas = [...new Set(linhas.filter((l) => l.tipo === 'F').map((l) => l.chave))];
 	const internos = [...new Set(linhas.filter((l) => ['T', 'Q'].includes(l.tipo)).map((l) => l.chave))];
+	// Acerto de estoque (TIPO A, CHAVE 0): o nº é o ITEM e o histórico fica em ace_hist (Compras > Estoque > Acertos de estoque)
+	const acertos = [...new Set(linhas.filter((l) => l.tipo === 'A' && !num(l.chave)).map((l) => l.item))];
+	const historicos = new Map();
+	if (acertos.length) {
+		const r = await consultar(`SELECT ITEM item, TRIM(HISTORICO) historico FROM ${PRINCIPAL()}.ace_hist WHERE TIPO = 'A' AND ITEM IN (:acertos)`, { acertos });
+		for (const a of r) historicos.set(num(a.item), a.historico || '');
+	}
 
 	const nf = new Map();
 	if (notas.length) {
@@ -783,6 +790,9 @@ async function documentos(linhas) {
 		} else if (m) {
 			l.documento = { tipo: 'interno', codigo: m.codigo, texto: `${l.tipo === 'T' ? 'Transferência' : 'Requisição'} nº ${m.codigo}` };
 			l.participante = l.tipo === 'T' ? `${m.origem_nome || 'Setor ' + m.origem} → ${m.destino_nome || 'Setor ' + m.destino}` : (m.origem_nome || '');
+		} else if (l.tipo === 'A' && !num(l.chave)) {
+			l.documento = { tipo: 'acerto', codigo: l.item, texto: `Acerto nº ${l.item}` };
+			l.participante = historicos.get(num(l.item)) || '';
 		} else {
 			l.documento = { tipo: 'outro', codigo: l.chave, texto: l.chave ? `Nº ${l.chave}` : '' };
 		}
