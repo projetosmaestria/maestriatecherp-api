@@ -66,7 +66,7 @@ router.post('/desafio', verificarjwt, (req, res) => {
 router.post('/aprovar_lote', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Seleção múltipla: { titulos: [códigos], origem: 'APP', desafio_id, dispositivo_id, pin, justificativas?: { código: texto } }. Só títulos que o usuário decide sozinho (alçada plena até o nível exigido); cada um na sua transação. Devolve aprovados, soma e o resultado de cada título.` */
+	/* #swagger.description = `Seleção múltipla: { titulos: [códigos], origem: 'APP', desafio_id, dispositivo_id, pin, justificativas?: { código: texto } }. Só títulos que o usuário decide sozinho (alçada plena até o nível exigido); cada um na sua transação. Devolve aprovados, soma e o resultado de cada título ({ codigo, ok, situacao | erro, codigo_erro }). Aprovar, reprovar e pendente devolvem desfazer_ate (horário do servidor).` */
 	alcada.aprovarLote(req, res);
 });
 

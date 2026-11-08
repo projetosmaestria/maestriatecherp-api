@@ -388,8 +388,8 @@ async function decidir(pagarId, acao, ctx, t) {
 	const antes = await estadoParaDesfazer(pagarId, ap, t);
 	const agora = agoraTexto();
 	const r = await aplicarDecisao({ pagarId, acao, ctx, t, ap, etapa, tit, meus, doNivel, motivo: motivoFinal, agora });
-	await guardarDesfazer(pagarId, acao, ctx.usuarioId, antes, agora, t);
-	return r;
+	const desfazerAte = await guardarDesfazer(pagarId, acao, ctx.usuarioId, antes, agora, t);
+	return { ...r, desfazer_ate: desfazerAte };
 }
 
 /**
@@ -603,6 +603,7 @@ async function estadoParaDesfazer(pagarId, ap, t) {
 async function guardarDesfazer(pagarId, acao, usuarioId, estado, agora, t, extra = {}) {
 	const dados = { acao, usuario: Number(usuarioId), em: agora, ate: somarHoras(agora, JANELA_DESFAZER_S / 3600), estado, ...extra };
 	await b.executar(`UPDATE ${FIN()}.aprovacao_titulo SET DESFAZER = :d WHERE PAGAR_ID = :p`, { d: JSON.stringify(dados), p: pagarId }, t);
+	return dados.ate;
 }
 
 /**
@@ -711,14 +712,14 @@ async function pendente(pagarId, dados, ctx, t) {
 	await registrarTrilha(t, { pagarId, ciclo: ap.ciclo, acao: 'PENDENTE', nivelId: etapa.nivel_id, usuarioId: ctx.usuarioId, titularId: doNivel.titular,
 		origem: ctx.origem, ip: ctx.ip, dispositivo: ctx.dispositivo, assinatura: ctx.assinatura, valor: tit.valor, fornecedor: tit.fornecedor,
 		fornecedorNome: tit.fornecedor_nome, motivo: duvida, detalhe: { destinatario: destino.rotulo, prazo }, dataHora: agora });
-	await guardarDesfazer(pagarId, 'pendente', ctx.usuarioId, antes, agora, t, { pendencia_criada: id });
+	const desfazerAte = await guardarDesfazer(pagarId, 'pendente', ctx.usuarioId, antes, agora, t, { pendencia_criada: id });
 	const [quem] = await b.consultar(`SELECT TRIM(NOME) AS nome FROM ${PUB()}.cad_vend WHERE CODIGO = :u`, { u: ctx.usuarioId }, t);
 	await avisar(destino.usuarios, {
 		titulo: `Dúvida na aprovação do título a pagar ${tit.codigo}`,
 		mensagem: `${(quem && quem.nome) || 'O aprovador'} pergunta: "${duvida}" — responda até ${b.dataBr(prazo.slice(0, 10))} ${prazo.slice(11, 16)}. ${tit.fornecedor_nome || ''} R$ ${b.moeda(tit.valor)}.`,
 		tit,
 	});
-	return { situacao: 'P', pendencia: id, prazo, destinatario: destino.rotulo };
+	return { situacao: 'P', pendencia: id, prazo, destinatario: destino.rotulo, desfazer_ate: desfazerAte };
 }
 
 /** Dúvida em aberto do título (para a tela e o aplicativo). */

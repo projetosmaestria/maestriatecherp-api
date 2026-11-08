@@ -366,7 +366,7 @@ module.exports.aprovarLote = async function (req, res) {
 					antes: { situacao: 'A' }, depois: { situacao: r.situacao }, rotulos: { situacao: 'Situação da aprovação' }, descricao: `Título a pagar ${codigo} - aprovado em lote` });
 			} catch (erro) {
 				if (!(erro instanceof motor.ErroAlcada)) console.error('[Alçadas] lote:', erro);
-				resultados.push({ codigo, ok: false, erro: erro instanceof motor.ErroAlcada ? erro.message : 'Erro ao aprovar.', ...(erro.detalhes || {}) });
+				resultados.push({ codigo, ok: false, erro: erro instanceof motor.ErroAlcada ? erro.message : 'Erro ao aprovar.', codigo_erro: (erro.detalhes && erro.detalhes.codigo) || null });
 			}
 		}
 		res.json({ aprovados: resultados.filter((r) => r.ok).length, soma: b.r2(soma), resultados });
