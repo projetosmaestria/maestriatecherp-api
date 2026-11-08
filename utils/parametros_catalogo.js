@@ -349,6 +349,13 @@ const PROJETOS_SISTEMA = {
 	PROJETO_CIDADES_IGUAIS: { ...SN, rotulo: 'Permitir a mesma cidade em mais de um projeto', ajuda: 'Na aba Cidades do cadastro de projetos, com "Não" uma cidade só pode estar em um projeto. (Só no SAX desktop: a tela do SAX Web não tem as cidades do projeto.)' },
 };
 
+// Aparência do SAX Web (só da web). tabela: 'parametros_web' = principal.parametros_web (chave/valor, utils/parametros_web.js;
+// padrao = valor sem linha gravada ou sem a tabela)
+const TAMANHOS_FONTE = { pequeno: 'Pequeno (90%)', normal: 'Normal (100%)', grande: 'Grande (112%)', muito_grande: 'Muito grande (125%)' };
+const APARENCIA_SISTEMA = {
+	tamanho_fonte_padrao: { tipo: 'lista', opcoes: TAMANHOS_FONTE, padrao: 'normal', tabela: 'parametros_web', rotulo: 'Tamanho das letras padrão', ajuda: 'Tamanho das letras do SAX Web para quem ainda não escolheu o seu. Cada usuário pode escolher outro tamanho no menu do usuário (canto superior direito) > Tamanho das letras, e a escolha dele vale em qualquer computador; quem escolher "Usar o padrão do sistema" volta a seguir este parâmetro. Vale para todas as empresas, a partir da próxima página aberta. (Só no SAX Web.)' },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -375,6 +382,7 @@ const ASSUNTOS = {
 	acertos_estoque: { rotulo: 'Estoque: acertos de estoque', icone: 'fa-balance-scale-right', sistema: ACERTOS_SISTEMA, empresa: ACERTOS_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },
+	aparencia: { rotulo: 'Aparência do SAX Web', icone: 'fa-text-height', sistema: APARENCIA_SISTEMA },
 };
 
 /** Todos os parâmetros de um nível ('sistema' | 'empresa'), de todos os assuntos. */
@@ -382,4 +390,4 @@ function todos(nivel) {
 	return Object.assign({}, ...Object.values(ASSUNTOS).map((a) => a[nivel] || {}));
 }
 
-module.exports = { ASSUNTOS, todos };
+module.exports = { ASSUNTOS, todos, TAMANHOS_FONTE };

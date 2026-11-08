@@ -164,6 +164,7 @@ module.exports = function (app) {
     app.use('/cross_sell_vendas', require('./routes/vendas/cross_sell_vendas'));
     app.use('/filtro_salvo', require('./routes/geral/filtro_salvo'));
     app.use('/grid_preferencia', require('./routes/geral/grid_preferencia'));
+    app.use('/preferencias_usuario', require('./routes/geral/preferencias_usuario'));
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
     app.use('/serie', require('./routes/vendas/serie'));
     app.use('/seguradora', require('./routes/vendas/seguradora'));

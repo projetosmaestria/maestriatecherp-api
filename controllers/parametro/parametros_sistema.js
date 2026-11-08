@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const parametrosCliente = require('../../utils/parametros_cliente');
 const { ASSUNTOS, todos } = require('../../utils/parametros_catalogo');
+const parametrosWeb = require('../../utils/parametros_web');
 
 /*
  * Tela Parâmetros > Parâmetros do sistema (SAX Web): parâmetros do desktop usados pelas telas do SAX Web, por
@@ -18,7 +19,8 @@ const { ASSUNTOS, todos } = require('../../utils/parametros_catalogo');
  * (/parametros_clientes continua respondendo pelo mesmo controller.)
  *
  * Os valores ficam nas mesmas tabelas do desktop (principal.parametros e principal.empresas): mudar aqui vale
- * também no SAX desktop. Toda alteração entra no log de alterações (Parâmetros > Log de usuário).
+ * também no SAX desktop. Os só do SAX Web ficam em principal.empresa_parametros (por empresa) e
+ * principal.parametros_web (para todas as empresas, utils/parametros_web.js). Toda alteração entra no log de alterações (Parâmetros > Log de usuário).
  */
 
 const consultar = (sql, replacements) => principal.query(sql, { replacements, type: QueryTypes.SELECT });
@@ -143,11 +145,13 @@ module.exports.index = async function (req, res) {
 			parametrosCliente.empresaDoLogin(),
 		]);
 		const web = await valoresWeb(EMPRESA, empresas.map((e) => Number(e.filial)));
+		const SISTEMA = todos('sistema');
+		const webSistema = await parametrosWeb.ler(SISTEMA);
 		res.json({
 			assuntos: Object.entries(ASSUNTOS).map(([chave, a]) => ({
 				chave, rotulo: a.rotulo, icone: a.icone, sistema: catalogo(a.sistema || {}), empresa: catalogo(a.empresa || {}),
 			})),
-			sistema: normalizar(todos('sistema'), sistema),
+			sistema: normalizar(SISTEMA, { ...sistema, ...webSistema }),
 			empresas: empresas.map((e) => ({
 				filial: e.filial, nome: e.nome_fantasia || e.razao_social, razao_social: e.razao_social, cnpj: e.cnpj, ativo: e.ativo,
 				valores: normalizar(EMPRESA, { ...e, ...web(e.filial) }),
@@ -186,13 +190,23 @@ module.exports.gravarSistema = async function (req, res) {
 		if (!(await permitido(req, res, PERMISSOES.sistema))) return;
 		const cat = todos('sistema');
 		const { valores, problemas } = validar(cat, req.body || {});
-		const existentes = await parametrosCliente.colunasExistentes('parametros', Object.keys(valores));
-		Object.keys(valores).filter((k) => !existentes.includes(k)).forEach((k) => problemas.push(`${cat[k].rotulo}: este parâmetro não existe nesta base`));
+		// Os do desktop vão para principal.parametros; os só da web (tabela: 'parametros_web'), para parametros_web
+		const web = Object.fromEntries(Object.entries(valores).filter(([k]) => parametrosWeb.ehWeb(cat[k])));
+		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !parametrosWeb.ehWeb(cat[k])));
+		const existentes = await parametrosCliente.colunasExistentes('parametros', Object.keys(desktop));
+		Object.keys(desktop).filter((k) => !existentes.includes(k)).forEach((k) => problemas.push(`${cat[k].rotulo}: este parâmetro não existe nesta base`));
+		if (Object.keys(web).length && !(await parametrosWeb.existe())) {
+			Object.keys(web).forEach((k) => problemas.push(`${cat[k].rotulo}: este parâmetro ainda não existe nesta base (peça ao suporte para aplicar o script do banco)`));
+		}
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 		if (!Object.keys(valores).length) return res.status(422).json({ message: 'Nada a gravar.' });
-		const antes = await parametrosCliente.sistema();
-		await principal.query(`UPDATE parametros SET ${Object.keys(valores).map((k) => `${k} = :${k}`).join(', ')}`, { replacements: valores });
-		const depois = await parametrosCliente.sistema();
+		const ler = async () => ({ ...(await parametrosCliente.sistema()), ...(await parametrosWeb.ler(cat)) });
+		const antes = await ler();
+		if (Object.keys(desktop).length) {
+			await principal.query(`UPDATE parametros SET ${Object.keys(desktop).map((k) => `${k} = :${k}`).join(', ')}`, { replacements: desktop });
+		}
+		if (Object.keys(web).length) await parametrosWeb.gravar(web, req.userId);
+		const depois = await ler();
 		await auditoria.registrar(req, {
 			tabela: 'parametros', entidade: 'Parâmetros do sistema', registroId: 1, acao: 'A', descricao: 'Parâmetros do sistema',
 			antes: paraLog(cat, antes), depois: paraLog(cat, depois), rotulos: rotulos(cat),
