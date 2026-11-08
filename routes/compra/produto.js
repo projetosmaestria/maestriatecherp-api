@@ -38,6 +38,10 @@ router.get('/:id/fornecedores', verificarjwt, (req, res) => acoes.fornecedores(r
 router.get('/:id/orcamentos', verificarjwt, (req, res) => acoes.orcamentos(req, res));
 router.get('/:id/regras', verificarjwt, (req, res) => acoes.regras(req, res));
 router.post('/:id/duplicar', verificarjwt, (req, res) => acoes.duplicar(req, res));
+router.get('/:id/lotes', verificarjwt, (req, res) => acoes.lotes(req, res));
+router.get('/:id/observacoes', verificarjwt, (req, res) => acoes.observacoes(req, res));
+router.post('/:id/observacoes', verificarjwt, (req, res) => acoes.incluirObservacao(req, res));
+router.delete('/:id/observacoes/:obs', verificarjwt, (req, res) => acoes.excluirObservacao(req, res));
 
 /* Estrutura (composição) do produto: consulta, onde é usado e custo pela composição (controllers/compra/produto_estrutura.js) */
 const estrutura = require('../../controllers/compra/produto_estrutura');

@@ -7,6 +7,8 @@ const filiais = require('../../utils/filiais_usuario');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const servicoPrecos = require('../../services/precos');
 const estoqueUnidades = require('../../services/estoque/unidades');
+const lotesConsultas = require('../../services/estoque/lotes_consultas');
+const { ErroEstoque } = require('../../services/estoque/erro');
 
 /*
  * Prévia e "Mais ações" da listagem de Cadastros > Produtos (as do menu de contexto da consulta de produtos do SAX
@@ -18,6 +20,10 @@ const estoqueUnidades = require('../../services/estoque/unidades');
  *   GET  /produto/:id/orcamentos    009.45  orçamentos de venda em aberto com o produto (PedVendaProd.pas)
  *   GET  /produto/:id/regras        009.20 (ICMS) / 009.30 (IPI e II) — regras de tributação que se aplicam ao produto
  *   POST /produto/:id/duplicar      009.21  novo produto com os dados, unidades, preços e setores (sem estoque)
+ *   GET  /produto/:id/lotes         009.23  distribuição do produto nos lotes/séries por setor (LotesSeriesProd.pas)
+ *   GET  /produto/:id/observacoes   009.27  histórico (observações) do produto (ObsProduto.pas)
+ *   POST /produto/:id/observacoes   009.28  inclui uma observação
+ *   DELETE /produto/:id/observacoes/:obs  009.29  exclui uma observação
  *
  * Estoque, compras e vendas seguem as empresas liberadas para o usuário (utils/filiais_usuario.js).
  */
@@ -44,6 +50,10 @@ const PERMISSOES = {
 	icms: { codigo: '009.20', acao: 'ver as regras de ICMS do produto', caminho: `${CAD} &gt; Marcar Regras de tributação do ICMS aplicáveis a este produto (009.20)` },
 	duplicar: { codigo: '009.21', acao: 'duplicar produtos', caminho: `${CAD} &gt; Marcar Duplicar produto (009.21)` },
 	ipi: { codigo: '009.30', acao: 'ver as regras de IPI e II do produto', caminho: `${CAD} &gt; Marcar Regras de tributação do IPI e II aplicáveis a este produto (009.30)` },
+	lotes: { codigo: '009.23', acao: 'ver a distribuição do produto nos lotes e séries', caminho: `${CAD} &gt; Marcar Distribuição do produto nas(os) Séries/Lotes (009.23)` },
+	obs_consultar: { codigo: '009.27', acao: 'consultar o histórico (observações) do produto', caminho: `${CAD} &gt; Marcar Consultar observações (009.27)` },
+	obs_inserir: { codigo: '009.28', acao: 'incluir observações no histórico do produto', caminho: `${CAD} &gt; Marcar Inserir observações (009.28)` },
+	obs_excluir: { codigo: '009.29', acao: 'excluir observações do histórico do produto', caminho: `${CAD} &gt; Marcar Excluir observações (009.29)` },
 	orcamentos: { codigo: '009.45', acao: 'ver os orçamentos com o produto', caminho: `${CAD} &gt; Marcar Consultar - Acesso Orçamentos (009.45)` },
 };
 const aviso = (p) => `Você não tem permissão para ${p.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; ${p.caminho}</small>`;
@@ -387,4 +397,111 @@ module.exports.duplicar = async function (req, res) {
 	}
 };
 
+// ---------- Distribuição em lotes e séries (009.23), como ppDistribLoteSerieClick do desktop ----------
+
+/** GET /produto/:id/lotes — saldo por lote/série e setor (só empresas liberadas); controla=false para produto sem lote. */
+module.exports.lotes = async function (req, res) {
+	if (!(await exigir(req, res, PERMISSOES.lotes))) return;
+	try {
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+		const d = await lotesConsultas.distribuicao(req, codigo);
+		res.json({ ...d, controla: d.produto.controla, ...(d.produto.controla ? {} : { message: 'Este produto não controla lote/série.' }) });
+	} catch (erro) {
+		if (erro instanceof ErroEstoque) return res.status(erro.status).json({ message: erro.message });
+		console.error('Lotes do produto:', erro);
+		res.status(500).json({ message: 'Erro ao consultar a distribuição do produto nos lotes e séries.' });
+	}
+};
+
+// ---------- Histórico (observações) do produto: 009.27 consultar, 009.28 inserir, 009.29 excluir (ObsProduto.pas) ----------
+
+// A tabela obs_prod é latin1 (desktop): troca a pontuação tipográfica comum e o que não couber vira "?"
+const TROCAS_LATIN1 = { '—': '-', '–': '-', '‘': "'", '’': "'", '“': '"', '”': '"', '…': '...', '•': '-' };
+const paraLatin1 = (t) => String(t ?? '').replace(/[^\x00-\xff]/gu, (c) => TROCAS_LATIN1[c] ?? '?');
+const LIMITE_OBS = 255;
+const ROTULOS_OBS = { observacao: 'Observação', data: 'Data', hora: 'Hora', usuario: 'Usuário' };
+const agoraSp = () => {
+	const [data, hora] = new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).split(' ');
+	return { data, hora };
+};
+
+/** Texto da observação validado (como o Memo do desktop: até 255 caracteres, sem só espaços); devolve { texto, erro }. */
+function validarObservacao(valor) {
+	const texto = paraLatin1(String(valor ?? '').replace(/\r\n?/g, '\n')).trim();
+	if (!texto) return { erro: 'Informe a observação.' };
+	if (texto.length > LIMITE_OBS) return { erro: `A observação tem ${texto.length} caracteres; o limite é ${LIMITE_OBS}.` };
+	return { texto };
+}
+
+/** GET /produto/:id/observacoes — mais recentes primeiro (data e hora), como o desktop; limit/offset. */
+module.exports.observacoes = async function (req, res) {
+	if (!(await exigir(req, res, PERMISSOES.obs_consultar))) return;
+	try {
+		const p = await produtoDaRota(req, res);
+		if (!p) return;
+		const { limit, offset } = paginacao(req.query);
+		const [data, [{ total }], podeInserir, podeExcluir] = await Promise.all([
+			consultar(`SELECT o.CODIGO codigo, DATE_FORMAT(o.DATA_CADASTRO, '%Y-%m-%d') data, TIME_FORMAT(o.HORA_CADASTRO, '%H:%i:%s') hora,
+				o.USUARIO usuario, TRIM(COALESCE(NULLIF(TRIM(v.APELIDO), ''), v.NOME, '')) usuario_nome, o.OBSERVACAO observacao
+				FROM ${PRI()}.obs_prod o LEFT JOIN cad_vend v ON v.CODIGO = o.USUARIO
+				WHERE o.PRODUTO = :produto ORDER BY o.DATA_CADASTRO DESC, o.HORA_CADASTRO DESC, o.CODIGO DESC LIMIT :limit OFFSET :offset`,
+			{ produto: p.codigo, limit, offset }),
+			consultar(`SELECT COUNT(*) total FROM ${PRI()}.obs_prod WHERE PRODUTO = :produto`, { produto: p.codigo }),
+			pode(req, PERMISSOES.obs_inserir), pode(req, PERMISSOES.obs_excluir),
+		]);
+		// Como o desktop, abrir as observações fica no log (ação 5); a tela pede só na abertura (registrar=1), não a cada recarga
+		if (!offset && String(req.query.registrar) === '1') auditoria.logDesktop(req, '5', `OBSERVAÇÕES DO PRODUTO - Cód.: ${p.codigo}`);
+		res.json({ data: data.map((o) => ({ ...o, data: dataIso(o.data), usuario: n(o.usuario) })), total: n(total), limite: LIMITE_OBS, pode_inserir: !!podeInserir, pode_excluir: !!podeExcluir });
+	} catch (erro) {
+		console.error('Observações do produto:', erro);
+		res.status(500).json({ message: 'Erro ao consultar o histórico do produto.' });
+	}
+};
+
+/** POST /produto/:id/observacoes — { observacao }: grava com a data, a hora e o usuário, como o botão Gravar do desktop. */
+module.exports.incluirObservacao = async function (req, res) {
+	if (!(await exigir(req, res, PERMISSOES.obs_inserir))) return;
+	try {
+		const p = await produtoDaRota(req, res);
+		if (!p) return;
+		const { texto, erro } = validarObservacao(req.body && req.body.observacao);
+		if (erro) return res.status(422).json({ message: erro, problemas: [{ campo: 'observacao', mensagem: erro }] });
+		const { data, hora } = agoraSp();
+		const usuario = parseInt(req.userId, 10) || 0;
+		const [codigo] = await publico.query(`INSERT INTO ${PRI()}.obs_prod (PRODUTO, DATA_CADASTRO, HORA_CADASTRO, USUARIO, OBSERVACAO) VALUES (:produto, :data, :hora, :usuario, :texto)`,
+			{ replacements: { produto: p.codigo, data, hora, usuario, texto }, type: QueryTypes.INSERT });
+		await auditoria.registrar(req, {
+			tabela: 'obs_prod', entidade: 'Histórico do produto', registroId: p.codigo, acao: 'I', descricao: `${p.descricao} · observação ${codigo}`,
+			depois: { observacao: texto, data, hora }, rotulos: ROTULOS_OBS,
+		});
+		res.status(201).json({ codigo, data, hora, usuario, observacao: texto, message: 'Observação gravada.' });
+	} catch (erro) {
+		console.error('Incluir observação do produto:', erro);
+		res.status(500).json({ message: 'Não foi possível gravar a observação agora.' });
+	}
+};
+
+/** DELETE /produto/:id/observacoes/:obs — exclui a observação do produto (qualquer uma, com 009.29, como o desktop). */
+module.exports.excluirObservacao = async function (req, res) {
+	if (!(await exigir(req, res, PERMISSOES.obs_excluir))) return;
+	try {
+		const p = await produtoDaRota(req, res);
+		if (!p) return;
+		const obs = Number(req.params.obs) || 0;
+		const [antes] = await consultar(`SELECT CODIGO codigo, OBSERVACAO observacao, DATE_FORMAT(DATA_CADASTRO, '%Y-%m-%d') data, TIME_FORMAT(HORA_CADASTRO, '%H:%i:%s') hora, USUARIO usuario
+			FROM ${PRI()}.obs_prod WHERE CODIGO = :obs AND PRODUTO = :produto`, { obs, produto: p.codigo });
+		if (!antes) return res.status(404).json({ message: 'Observação não encontrada neste produto.' });
+		await publico.query(`DELETE FROM ${PRI()}.obs_prod WHERE CODIGO = :obs AND PRODUTO = :produto`, { replacements: { obs, produto: p.codigo } });
+		await auditoria.registrar(req, {
+			tabela: 'obs_prod', entidade: 'Histórico do produto', registroId: p.codigo, acao: 'E', descricao: `${p.descricao} · observação ${obs}`,
+			antes: { observacao: antes.observacao, data: antes.data, hora: antes.hora, usuario: antes.usuario }, rotulos: ROTULOS_OBS,
+		});
+		res.json({ message: 'Observação excluída.' });
+	} catch (erro) {
+		console.error('Excluir observação do produto:', erro);
+		res.status(500).json({ message: 'Não foi possível excluir a observação agora.' });
+	}
+};
+
+module.exports.interno = { validarObservacao, paraLatin1 };
 module.exports.PERMISSOES = PERMISSOES;

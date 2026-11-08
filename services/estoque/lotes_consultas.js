@@ -10,6 +10,8 @@ const { ErroEstoque } = require('./erro');
  *   await saldos(req, { produto, setor, somenteComSaldo })   lotes do produto com o saldo no setor, na ordem FEFO
  *       (validade mais próxima primeiro, sem validade no fim, desempate pelo código = ordem de cadastro), com vencido e
  *       dias para vencer; usado pelo modal compartilhado (public/dist/js/helpers/buscas/lote_serie.js) na saída e na entrada
+ *   await distribuicao(req, produto)                         saldo do produto por lote/série e setor (janela "Distribuição em
+ *       lotes e séries" do Mais ações de Produtos, como LotesSeriesProd.pas do desktop)
  *   await rastreio(req, id)                                   cadastro do lote, saldo por setor e os movimentos (nota,
  *       fornecedor/cliente, data, quantidade, setor, entrada/saída)
  *   sugerirFifo(lotes, quantidade) / await saldosNoSetor(produto, setor, t)   escolha automática FIFO do PPCP (desktop)
@@ -129,6 +131,44 @@ async function saldos(req, { produto, setor = 0, somenteComSaldo = false } = {})
 	};
 }
 
+/**
+ * Distribuição do produto nos lotes/séries por setor, como _Shared/LotesSeriesProd.pas do desktop (aberto por
+ * Produtos.pas ppDistribLoteSerieClick com setor 0 e "Exibir estoque zero" desmarcado): uma linha por lote e setor,
+ * sem os saldos zerados, na ordem lote, série e código; só os setores das empresas liberadas ao usuário.
+ */
+async function distribuicao(req, produto) {
+	produto = numero(produto);
+	if (!produto) throw new ErroEstoque(422, 'Informe o produto.');
+	const [p] = await consultar(`SELECT CODIGO, TRIM(DESCRICAO) DESCRICAO, CONTR_LOTE_SERIE FROM ${PUB()}.cad_prod WHERE CODIGO = :produto`, { produto });
+	if (!p) throw new ErroEstoque(404, `Produto ${produto} não encontrado.`);
+	const info = { codigo: numero(p.CODIGO), descricao: p.DESCRICAO || '', controla: String(p.CONTR_LOTE_SERIE || '').toUpperCase() === 'S' };
+	const { tipo } = await configuracao();
+	if (!info.controla) return { produto: info, tipo_controle: tipo, linhas: [], total: 0 };
+	const condFilial = await filiais.condicao(req, 's.FILIAL');
+	const linhas = await consultar(`SELECT ls.CODIGO id, TRIM(ls.LOTE) lote, TRIM(ls.SERIE) serie, ls.FORNECEDOR fornecedor,
+			TRIM(COALESCE(NULLIF(f.NOME_FANTASIA, ''), f.RAZAO_SOCIAL, '')) fornecedor_nome,
+			${FABRICACAO()} fabricacao, ${VALIDADE()} validade, COALESCE(ls.ATIVO, 'S') ativo,
+			lss.SETOR setor, TRIM(s.NOME) setor_nome, s.FILIAL filial, TRIM(u.SIGLA) unidade, SUM(lss.ESTOQUE) saldo
+		FROM ${PUB()}.lotes_series ls
+		JOIN ${PRI()}.lote_serie_setor lss ON lss.LOTE_SERIE = ls.CODIGO
+		JOIN ${PRI()}.setores s ON s.CODIGO = lss.SETOR${condFilial}
+		LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = ls.FORNECEDOR AND ls.FORNECEDOR > 0
+		LEFT JOIN ${PUB()}.unid_prod u ON u.PRODUTO = ls.PRODUTO AND u.CODIGO = lss.ID_UNID_PROD
+		WHERE ls.PRODUTO = :produto
+		GROUP BY ls.CODIGO, lss.SETOR HAVING saldo <> 0
+		ORDER BY ls.LOTE, ls.SERIE, ls.CODIGO, lss.SETOR`, { produto });
+	const hoje = hojeIso();
+	const lista = linhas.map((l) => {
+		const dias = diasParaVencer(l.validade, hoje);
+		return {
+			id: numero(l.id), lote: l.lote || '', serie: l.serie || '', fornecedor: numero(l.fornecedor), fornecedor_nome: l.fornecedor_nome || '',
+			fabricacao: l.fabricacao, validade: l.validade, ativo: l.ativo, setor: numero(l.setor), setor_nome: l.setor_nome || '', filial: numero(l.filial),
+			unidade: l.unidade || '', saldo: numero(l.saldo), dias_para_vencer: dias, vencido: dias !== null && dias < 0,
+		};
+	});
+	return { produto: info, tipo_controle: tipo, linhas: lista, total: Math.round(lista.reduce((t, l) => t + l.saldo, 0) * 1e7) / 1e7 };
+}
+
 async function rastreio(req, id) {
 	id = numero(id);
 	const [ls] = await consultar(`SELECT ls.CODIGO id, ls.PRODUTO produto, TRIM(p.DESCRICAO) produto_descricao, TRIM(ls.LOTE) lote, TRIM(ls.SERIE) serie,
@@ -179,4 +219,4 @@ async function recusarSeControla(produtos, fluxo = 'esta operação') {
 		lista.map((p) => ({ produto: numero(p.CODIGO), motivo: 'lote/série não informado' })));
 }
 
-module.exports = { saldos, rastreio, recusarSeControla, ordenarFefo, sugerirFefo, sugerirFifo, saldosNoSetor, diasParaVencer, configuracao };
+module.exports = { saldos, distribuicao, rastreio, recusarSeControla, ordenarFefo, sugerirFefo, sugerirFifo, saldosNoSetor, diasParaVencer, configuracao };
