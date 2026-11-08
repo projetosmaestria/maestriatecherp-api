@@ -213,6 +213,10 @@ const TELAS = {
 		const f = require('../financeiro/centro_custo_filtros');
 		return { nome: 'Centros de custo', campos: f.campos(), permitido: f.permitido };
 	},
+	projetos: () => {
+		const f = require('./projeto_filtros');
+		return { nome: 'Projetos (obras)', campos: f.campos(), permitido: f.permitido };
+	},
 	lotes_series: () => {
 		const f = require('../compra/lote_serie_filtros');
 		return { nome: 'Lotes e séries', campos: f.campos(), permitido: f.permitido };

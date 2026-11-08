@@ -252,6 +252,11 @@ const TELAS = {
 		const f = require('../financeiro/centro_custo_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Financeiro > Cadastros > Projetos (obras)
+	projetos: () => {
+		const f = require('./projeto_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Compras > Estoque > Lotes e séries
 	lotes_series: () => {
 		const f = require('../compra/lote_serie_filtros');

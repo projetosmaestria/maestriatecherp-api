@@ -74,6 +74,10 @@ const PAGAR_SISTEMA = {
 };
 const PAGAR_EMPRESA = {
 	PAG_ACEITE: { ...SN, rotulo: 'Só baixar pagamentos com aceite', ajuda: 'O título só pode ser baixado depois de marcado como aceito. Vale na baixa do SAX desktop e na do SAX Web (baixa de pagamentos e conciliação bancária).' },
+	alcada_ativa: { ...SN, padrao: 'N', tabela: 'empresa_parametros', rotulo: 'Aprovação por alçadas', ajuda: 'Com "Sim", os títulos a pagar lançados nesta empresa a partir da data de corte passam pela cadeia de aprovação por alçadas (Financeiro > Cadastros > Alçadas) e só podem ser baixados depois de autorizados. Vale no SAX Web, no aplicativo e no SAX desktop (o banco recusa a baixa e a liberação do título fora da cadeia). Títulos que já nascem pagos ficam fora. Nem supervisor nem a permissão "Baixar sem aprovação" passam por cima da alçada.' },
+	alcada_data_corte: { tipo: 'data', padrao: null, tabela: 'empresa_parametros', rotulo: 'Alçadas: data de corte', ajuda: 'Só os títulos lançados a partir desta data entram na aprovação por alçadas; os anteriores seguem a regra de antes. Em branco, vale a partir do dia em que a alçada for ativada. (Só no SAX Web.)' },
+	alcada_documento_ausente: { tipo: 'lista', opcoes: { J: 'Exigir justificativa', B: 'Bloquear a aprovação' }, padrao: 'J', tabela: 'empresa_parametros', rotulo: 'Alçadas: título sem documento fiscal', ajuda: 'O que fazer quando o título não tem documento fiscal anexado (nota, XML ou boleto): bloquear a aprovação até anexar, ou deixar aprovar com uma justificativa registrada na trilha. (Só no SAX Web e no aplicativo.)' },
+	alcada_prazo_pendente_horas: { tipo: 'numero', min: 1, max: 720, padrao: 24, tabela: 'empresa_parametros', rotulo: 'Alçadas: prazo de retorno de uma dúvida (horas)', ajuda: 'Quando o aprovador envia o título para pendente, o prazo de resposta já vem com este número de horas. Vencido o prazo, o aprovador e o Financeiro recebem aviso. O título continua contando para o vencimento. (Só no SAX Web e no aplicativo.)' },
 };
 
 const AUX_SISTEMA = {
@@ -339,6 +343,12 @@ const FLUXO_CAIXA_SISTEMA = {
 	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No filtro "Empresas" do Fluxo de caixa (desktop e SAX Web), as empresas aparecem com este nome.` },
 };
 
+// Projetos (obras): PROJETO/forms_cadastro/u_cadastroprojeto.pas do desktop e Financeiro > Cadastros > Projetos (obras) do SAX Web
+const PROJETOS_SISTEMA = {
+	OBRIGATORIO_RESPONSAVEL_PROJETO: { ...SN, rotulo: 'Exigir o responsável pelo projeto', ajuda: 'O projeto (obra) só é gravado com um responsável (colaborador) informado. Vale no cadastro de projetos do SAX desktop e no do SAX Web (Financeiro > Cadastros > Projetos).' },
+	PROJETO_CIDADES_IGUAIS: { ...SN, rotulo: 'Permitir a mesma cidade em mais de um projeto', ajuda: 'Na aba Cidades do cadastro de projetos, com "Não" uma cidade só pode estar em um projeto. (Só no SAX desktop: a tela do SAX Web não tem as cidades do projeto.)' },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -364,6 +374,7 @@ const ASSUNTOS = {
 	lotes_series: { rotulo: 'Estoque: lotes e séries', icone: 'fa-layer-group', sistema: LOTES_SISTEMA, empresa: LOTES_EMPRESA },
 	acertos_estoque: { rotulo: 'Estoque: acertos de estoque', icone: 'fa-balance-scale-right', sistema: ACERTOS_SISTEMA, empresa: ACERTOS_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
+	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },
 };
 
 /** Todos os parâmetros de um nível ('sistema' | 'empresa'), de todos os assuntos. */

@@ -633,6 +633,10 @@ module.exports.aprovacao = async function (req, res) {
     const codigo = Number(helper.verificarDecodificarPk(req.params.id));
     const antes = await lerParaLog(codigo);
     if (!antes) return res.status(404).json({ message: `Título ${req.params.id} não encontrado.` });
+    // Título na aprovação por alçada: a liberação é da cadeia (Aprovação de pagamentos), não deste botão
+    if (await require("../../services/financeiro/alcada/motor").lerAprovacao(codigo)) {
+      return res.status(409).json({ message: "Este título está na aprovação por alçada: a liberação é feita pela cadeia de aprovação (aplicativo ou Financeiro > Pagamentos > Aprovação)." });
+    }
     if (!valor && ContasPagarService.baixado(antes)) {
       return res.status(409).json({ message: "O título já está baixado; a aprovação não pode ser retirada." });
     }

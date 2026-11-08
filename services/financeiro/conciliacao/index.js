@@ -84,6 +84,9 @@ async function exigirTitulo(t, ctx, tipo, codigo) {
 
 /** Regras de baixa do contas a pagar: aprovação (115.15) e aceite da empresa (PAG_ACEITE). */
 async function conferirPagar(t, ctx, tit) {
+	// Aprovação por alçada: título na cadeia só é baixado depois de autorizado (115.15 não passa por cima)
+	const bloqueio = await require('../alcada/motor').bloqueioDoTitulo(tit.codigo, t);
+	if (bloqueio) throw erro(409, bloqueio.mensagem);
 	if (String(tit.liberado || 'S').toUpperCase() === 'N') await ctx.exigir(PERM.semAprovacaoP);
 	const [e] = await b.consultar(`SELECT PAG_ACEITE AS v FROM ${b.PRI()}.empresas WHERE FILIAL = :f`, { f: tit.filial }, t).catch(() => []);
 	if (e && String(e.v || '').toUpperCase() === 'S' && String(tit.aceite || '').toUpperCase() !== 'S') {

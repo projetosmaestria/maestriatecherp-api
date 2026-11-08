@@ -90,6 +90,11 @@ module.exports.baixar = async function (req, res) {
 			if (!t) continue;
 			const bloqueio = await bloqueioDoTitulo(req, tipo, t, acesso || {});
 			if (bloqueio) return res.status(bloqueio.status).json({ message: bloqueio.message });
+			if (tipo === 'P') {
+				// Aprovação por alçada: nem 115.15 nem supervisor baixam título que ainda não foi autorizado
+				const alcada = await require('../../services/financeiro/alcada/motor').bloqueioDoTitulo(x.codigo);
+				if (alcada) return res.status(409).json({ message: alcada.mensagem });
+			}
 			if (tipo === 'P' && t.liberado === 'N') precisaAprovacao = true;
 		}
 		if (precisaAprovacao && !(await helper.verificarPermissao(p.semAprovacao[0], req.userId))) {

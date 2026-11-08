@@ -1,4 +1,5 @@
 const b = require('./banco');
+const alcada = require('../alcada/motor');
 const conta = require('./conta');
 const titulo = require('./titulo');
 const caixa = require('../caixa_balcao');
@@ -90,6 +91,20 @@ function conferirTitulos(pedido, lidos) {
 }
 
 /**
+ * Aprovação por alçada (services/financeiro/alcada): título a pagar que está na cadeia e ainda não foi autorizado (AP)
+ * não é baixado — nem com "Baixar sem aprovação" (115.15) nem por supervisor. O gatilho de ct_pagar também recusa.
+ */
+async function conferirAlcada(tipo, codigos, t) {
+	if (tipo !== 'P') return;
+	const erros = [];
+	for (const c of codigos) {
+		const bloqueio = await alcada.bloqueioDoTitulo(c, t);
+		if (bloqueio) erros.push(bloqueio.mensagem);
+	}
+	if (erros.length) throw new b.ErroBaixa(409, erros.join(' '), { erros });
+}
+
+/**
  * Parâmetro do sistema PERMITIR_BAIXA_MULTIPLA (desktop: consulta de recebimentos e de pagamentos): N = um título por vez;
  * SIM_MESMO_PLANO_FINANCEIRO = vários, desde que do mesmo plano financeiro (só nos recebimentos, como o desktop); S = livre.
  */
@@ -150,6 +165,7 @@ async function baixar(pedidoBruto, { usuario, transaction = null } = {}) {
 		conferirTitulos(pedido, lidos);
 		await conferirBaixaMultipla(pedido, lidos, t);
 		await conferirAceite(pedido, lidos, t);
+		await conferirAlcada(pedido.tipo, [...lidos.keys()], t);
 		if (pedido.tipo === 'R') {
 			// Título de venda no cartão (contas_cartoes) é baixado pela conciliação de cartões, não no caixa/conta
 			const cartao = await b.consultar(`SELECT DISTINCT CT_RECEB AS codigo FROM ${b.FIN()}.contas_cartoes WHERE CT_RECEB IN (:codigos)`, { codigos: [...lidos.keys()] }, t);
@@ -354,6 +370,7 @@ async function baixarPeloExtrato(t, { conta: contaId, tipoLancamento, data, valo
 			throw new b.ErroBaixa(409, `${ident}: o valor do banco (R$ ${b.moeda(pago)}) é diferente do total do título (R$ ${b.moeda(devido)}). Escolha como tratar a diferença (juros/multa, desconto ou baixa parcial).`, { diferenca: b.r2(pago - devido), titulo: tit.codigo });
 		}
 		if (x.parcial && !(pago < totalDevido(tit))) throw new b.ErroBaixa(422, `${ident}: baixa parcial só quando o valor do banco é menor que o total do título.`);
+		await conferirAlcada(x.tipo, [tit.codigo], t);
 		lidos.push({ x, tit, ajuste, pago });
 	}
 	const total = b.r2(lidos.reduce((s, l) => s + l.pago, 0));

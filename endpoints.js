@@ -74,6 +74,7 @@ module.exports = function (app) {
     app.use('/transacoes', require('./routes/geral/transacoes'));
 
     //financeiro
+    app.use('/alcadas', require('./routes/financeiro/alcada'));
     app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
     app.use('/credito_cliente', require('./routes/financeiro/credito_cliente'));
     app.use('/credito_fornecedor', require('./routes/financeiro/credito_fornecedor'));

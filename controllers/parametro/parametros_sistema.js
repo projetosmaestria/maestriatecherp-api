@@ -36,6 +36,13 @@ async function permitido(req, res, p) {
 
 const catalogo = (cat) => Object.entries(cat).map(([chave, { valores, tabela, ...d }]) => ({ chave, ...d, opcoes: d.opcoes || (d.tipo === 'sn' ? { S: 'Sim', N: 'Não' } : undefined) }));
 
+/** Data do banco ou da tela como AAAA-MM-DD ('' quando vazia ou inválida). */
+function dataIso(v) {
+	if (v === null || v === undefined || v === '') return '';
+	const t = v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : String(v).slice(0, 10);
+	return /^\d{4}-\d{2}-\d{2}$/.test(t) && t > '1900-01-01' && !Number.isNaN(Date.parse(`${t}T00:00:00Z`)) ? t : '';
+}
+
 /** Valor legível para o log (rótulo da opção, moeda com vírgula). */
 // Sim/Não lido do banco: S/N ou, quando o catálogo define "valores" (ex.: 'True'/'False'), o texto do desktop
 // (vazioSim: em branco vale Sim, como o desktop lê o campo — ex.: ESTOQUE_ZERADO só bloqueia com 'N')
@@ -46,6 +53,7 @@ function legivel(def, v) {
 	if (def.tipo === 'lista') return def.opcoes[v] ?? v;
 	if (def.tipo === 'moeda') return Number(v || 0).toFixed(2).replace('.', ',');
 	if (def.tipo === 'texto') return v === null || v === undefined ? '' : String(v);
+	if (def.tipo === 'data') return dataIso(v) ? dataIso(v).split('-').reverse().join('/') : '';
 	return v === null || v === undefined ? '' : String(v);
 }
 
@@ -66,6 +74,11 @@ function validar(cat, body) {
 		} else if (def.tipo === 'texto') {
 			v = String(v ?? '').trim();
 			if (v.length > (def.max || 255)) { problemas.push(`${def.rotulo}: até ${def.max || 255} caracteres`); continue; }
+		} else if (def.tipo === 'data') {
+			// Data (AAAA-MM-DD); vazio = sem data (NULL)
+			if (v === null || String(v).trim() === '') v = null;
+			else if (!dataIso(v)) { problemas.push(`${def.rotulo}: informe uma data válida`); continue; }
+			else v = dataIso(v);
 		} else {
 			v = Number(v === '' || v === null ? 0 : v);
 			if (!Number.isFinite(v) || v < def.min || v > def.max || (def.tipo === 'numero' && !Number.isInteger(v))) { problemas.push(`${def.rotulo}: informe um valor entre ${def.min} e ${def.max}`); continue; }
@@ -85,6 +98,7 @@ const normalizar = (cat, linha) => Object.fromEntries(Object.entries(cat).map(([
 	if (d.tipo === 'sn') return [k, ehSim(d, v) ? 'S' : 'N'];
 	if (d.tipo === 'lista') return [k, v === null || v === undefined || !Object.prototype.hasOwnProperty.call(d.opcoes, String(v)) ? Object.keys(d.opcoes)[0] : String(v)];
 	if (d.tipo === 'texto') return [k, v === null || v === undefined ? '' : String(v).trim()];
+	if (d.tipo === 'data') return [k, dataIso(v)];
 	return [k, Number(v) || 0];
 }));
 
