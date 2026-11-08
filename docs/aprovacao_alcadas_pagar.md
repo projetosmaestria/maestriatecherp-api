@@ -37,6 +37,23 @@ Estrutura: `scripts_banco/script_alcadas_pagar.sql` e `script_alcadas_permissoes
 8. **Trilha** (`aprovacao_trilha`): só inclusão (gatilhos recusam UPDATE/DELETE), cada linha com o hash da anterior do mesmo
    título; `GET /alcadas/titulos/:id` devolve a trilha com `integra` (conferência dos hashes).
 
+## Etapa 2: pendente, desfazer e alertas
+
+9. **Pendente** (`POST /alcadas/titulos/:id/pendente`): quem decide a etapa grava a dúvida, o destinatário (Financeiro =
+   usuários com 1022.02; comprador do título; ou uma pessoa `U:<código>`) e o prazo de retorno (padrão:
+   `alcada_prazo_pendente_horas` da empresa). O título fica P e sai da fila "A aprovar", mas o **SLA continua correndo**.
+   O destinatário recebe aviso no sino. A resposta (`/responder`, destinatário ou 1022.02) devolve o título para A e avisa
+   quem perguntou. Decidir com a dúvida em aberto encerra a dúvida sem resposta (E); refazer a cadeia também.
+10. **Desfazer** (`/desfazer`): cada decisão (aprovar, reprovar, pendente) guarda em `aprovacao_titulo.DESFAZER` o estado
+    anterior (etapas, situação, prazo, liberação e dúvidas). Só quem agiu desfaz, em até 10 s (3 s de folga para a rede), e
+    nunca título já baixado. Depois disso, só o Financeiro reenviando (ciclo novo). A trilha registra DESFEZ.
+11. **Reprovação** avisa o Financeiro (1022.02) com o motivo.
+12. **Alertas** (`motor.alertar`, rotina a cada 15 minutos e `POST /alcadas/alertas`): prazo de decisão vencido (aprovadores da
+    etapa e Financeiro), vencimento hoje/amanhã ou vencido sem autorização (aprovadores e Financeiro; reprovados só ao
+    Financeiro) e dúvida sem resposta no prazo (quem perguntou, destinatários e Financeiro). Um aviso por pessoa e assunto,
+    no máximo a cada 24 h por título (`SLA_ALERTADO_EM`, `VENC_ALERTADO_EM`, `aprovacao_pendencia.ALERTADO_EM`).
+13. Filtro avançado de pagamentos: campo "Aprovação por alçada" e atalhos "Aguardando a cadeia de alçada" e "Reprovados na alçada".
+
 ## Conexão do motor
 
 As gravações do motor em `ct_pagar` rodam com `SET @alcada_motor = 1` na conexão da transação (`motor.comMotor`), para o
@@ -54,6 +71,5 @@ gatilho aceitar a liberação. A variável é zerada no `finally`. Não use esse
 
 ## Etapas seguintes (proposta)
 
-Etapa 2: pendente com dono e prazo, SLA e alertas, desfazer (10 s), selo e trilha nas telas de Pagamentos.
 Etapa 3: API do aplicativo (fila, filtros, lote, PIN com código de uso único, anexos por link temporário, push).
 Etapas 4 e 5: aplicativo. Etapa 6: homologação.

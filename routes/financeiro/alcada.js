@@ -49,6 +49,41 @@ router.post('/titulos/:id/reprovar', verificarjwt, (req, res) => {
 	alcada.reprovar(req, res);
 });
 
+router.post('/titulos/:id/pendente', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Envia o título para pendente (dúvida): corpo { duvida (até 1000), destinatario: FINANCEIRO | COMPRADOR | U:<código do usuário>, prazo? (AAAA-MM-DD HH:MM; padrão: parâmetro da empresa, 24 h) }. Mesmas regras de quem decide do aprovar. O SLA continua correndo; o destinatário recebe aviso no sino.` */
+	alcada.pendente(req, res);
+});
+
+router.post('/titulos/:id/responder', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Responde a dúvida em aberto: corpo { resposta }. Só o destinatário ou quem tem 1022.02. O título volta para a fila do aprovador, que recebe aviso.` */
+	alcada.responder(req, res);
+});
+
+router.post('/titulos/:id/desfazer', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Desfaz a última ação (aprovar, reprovar ou pendente) do próprio usuário em até 10 segundos. Depois disso, 409: o Financeiro reenvia o título.` */
+	alcada.desfazer(req, res);
+});
+
+router.get('/titulos/:id/destinatarios', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Opções de destinatário da dúvida do título (Financeiro e o comprador, quando houver). Uma pessoa qualquer vai como U:<código>.` */
+	alcada.destinatarios(req, res);
+});
+
+router.post('/alertas', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Roda agora os alertas da aprovação (prazo de decisão vencido, vencimento sem autorização, dúvida sem resposta no prazo). A rotina agendada roda a cada 15 minutos. Exige 1021.03.` */
+	alcada.alertas(req, res);
+});
+
 router.post('/titulos/:id/reenviar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

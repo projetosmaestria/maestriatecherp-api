@@ -8,6 +8,7 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
  */
 
 let tarefa = null;
+let tarefaAlertas = null;
 let rodando = false;
 
 async function executar() {
@@ -30,11 +31,24 @@ async function executar() {
 	}
 }
 
+/** Alertas de prazo (SLA, vencimento sem autorização, dúvida sem resposta) a cada 15 minutos, em cada empresa. */
+async function alertas() {
+	try {
+		const motor = require('./motor');
+		const r = await bancoEmpresa.paraCadaEmpresa(() => motor.alertar().catch((e) => (/aprovacao_|alcada_/.test(e.message) ? null : Promise.reject(e))));
+		const avisos = r.filter(Boolean).reduce((s, x) => s + x.avisos, 0);
+		if (avisos) console.log(`[Alçadas] ${avisos} alerta(s) de prazo enviados.`);
+	} catch (erro) {
+		console.error('[Alçadas] Erro nos alertas:', erro.message || erro);
+	}
+}
+
 function iniciarCron() {
 	if (tarefa || process.env.SAX_SEM_CRON) return tarefa;
 	tarefa = cron.schedule('*/2 * * * *', executar, { scheduled: true, timezone: 'America/Sao_Paulo' });
-	console.log('[Alçadas] Sincronização registrada a cada 2 minutos.');
+	tarefaAlertas = cron.schedule('*/15 * * * *', alertas, { scheduled: true, timezone: 'America/Sao_Paulo' });
+	console.log('[Alçadas] Sincronização a cada 2 minutos e alertas de prazo a cada 15 minutos registrados.');
 	return tarefa;
 }
 
-module.exports = { iniciarCron, executar };
+module.exports = { iniciarCron, executar, alertas };

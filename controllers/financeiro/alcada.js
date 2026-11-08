@@ -169,13 +169,76 @@ module.exports.titulo = async function (req, res) {
 		if (!cadeia) return res.json({ codigo, na_alcada: false });
 		const meus = await motor.vinculosDoUsuario(tit, req.userId);
 		const atual = cadeia.etapas.find((e) => e.atual);
+		// Antes de mostrar, refaz a cadeia de título alterado (não espera a rotina agendada)
+		if (cadeia.reabrir === 'S') {
+			await b.emTransacao(null, (t) => motor.montarCadeia(codigo, t)).catch((e) => console.error('[Alçadas] remontar:', e.message));
+			return module.exports.titulo(req, res);
+		}
+		const [desf] = await b.consultar(`SELECT DESFAZER AS d FROM ${b.FIN()}.aprovacao_titulo WHERE PAGAR_ID = :p`, { p: codigo });
+		let desfazer = null;
+		try { desfazer = desf && desf.d ? JSON.parse(desf.d) : null; } catch (e) { desfazer = null; }
+		const pendencia = await motor.pendenciaAberta(codigo);
+		const financeiro = await helper.verificarPermissao(PERM.reenviar[0], req.userId);
 		res.json({
-			codigo, na_alcada: true, ...cadeia, trilha: await motor.trilha(codigo),
+			codigo, na_alcada: true, ...cadeia, trilha: await motor.trilha(codigo), pendencia,
+			pode_responder: !!pendencia && await podeResponderDuvida(req, codigo, pendencia, financeiro),
+			pode_reenviar: financeiro && ['R', 'A'].includes(cadeia.situacao),
+			desfazer_ate: desfazer && Number(desfazer.usuario) === Number(req.userId) && desfazer.ate > motor.agoraTexto() ? desfazer.ate : null,
 			pode_decidir: !!atual && ['A', 'P'].includes(cadeia.situacao) && cadeia.reabrir !== 'S' && !!motor.vinculoParaEtapa(meus, atual),
 			// Seleção múltipla (aplicativo): só títulos que o usuário decide sozinho (alçada plena até o nível exigido)
 			alcada_plena: meus.some((m) => m.plena && cadeia.etapas.every((e) => e.situacao !== 'A' || m.nivel.ordem >= e.ordem)),
 		});
 	} catch (erro) { responderErro(res, erro, 'consultar a aprovação do título'); }
+};
+
+async function podeResponderDuvida(req, codigo, pendencia, financeiro) {
+	if (financeiro) return true;
+	if (pendencia.destinatario === 'FINANCEIRO') return false;
+	if (pendencia.destinatario === 'COMPRADOR') {
+		const tit = await motor.lerTitulo(codigo);
+		return !!tit && Number(tit.comprador) === Number(req.userId);
+	}
+	return Number(pendencia.destinatario_id) === Number(req.userId);
+}
+
+/** Executa uma ação do título na transação e registra no log de auditoria. */
+async function acaoDoTitulo(req, res, nome, rotina, descricao) {
+	try {
+		const codigo = idDe(req.params.id);
+		const antes = await motor.lerAprovacao(codigo);
+		const r = await b.emTransacao(null, (t) => rotina(codigo, t));
+		const depois = await motor.lerAprovacao(codigo);
+		await auditoria.registrar(req, {
+			tabela: 'aprovacao_titulo', entidade: 'Aprovação de pagamento', registroId: codigo, acao: 'A',
+			antes: { situacao: antes && antes.situacao }, depois: { situacao: depois && depois.situacao }, rotulos: { situacao: 'Situação da aprovação' },
+			descricao: `Título a pagar ${codigo} - ${descricao(r)}`,
+		});
+		res.json(r);
+	} catch (erro) { responderErro(res, erro, nome); }
+}
+
+/** POST /alcadas/titulos/:id/pendente { duvida, destinatario: FINANCEIRO | COMPRADOR | U:<código>, prazo? } */
+module.exports.pendente = (req, res) => acaoDoTitulo(req, res, 'enviar o título para pendente',
+	(codigo, t) => motor.pendente(codigo, req.body || {}, contexto(req), t), (r) => `enviado para pendente (${r.destinatario})`);
+
+/** POST /alcadas/titulos/:id/responder { resposta } — destinatário da dúvida ou Financeiro (1022.02). */
+module.exports.responder = async (req, res) => {
+	const financeiro = await helper.verificarPermissao(PERM.reenviar[0], req.userId);
+	return acaoDoTitulo(req, res, 'responder a dúvida', (codigo, t) => motor.responder(codigo, req.body || {}, { ...contexto(req), financeiro }, t), () => 'dúvida respondida');
+};
+
+/** POST /alcadas/titulos/:id/desfazer — a última ação do próprio usuário, em até 10 segundos. */
+module.exports.desfazer = (req, res) => acaoDoTitulo(req, res, 'desfazer a ação', (codigo, t) => motor.desfazer(codigo, contexto(req), t), () => 'ação desfeita');
+
+/** GET /alcadas/titulos/:id/destinatarios — opções de destinatário da dúvida. */
+module.exports.destinatarios = async (req, res) => {
+	try { res.json(await motor.destinatarios(idDe(req.params.id))); } catch (erro) { responderErro(res, erro, 'listar os destinatários'); }
+};
+
+/** POST /alcadas/alertas — roda os alertas de prazo agora (a rotina agendada roda a cada 15 minutos). Exige 1021.03. */
+module.exports.alertas = async (req, res) => {
+	if (!(await exigir(req, res, PERM.alterar, 'rodar os alertas da aprovação'))) return;
+	try { res.json(await motor.alertar()); } catch (erro) { responderErro(res, erro, 'rodar os alertas'); }
 };
 
 async function decidir(req, res, acao) {

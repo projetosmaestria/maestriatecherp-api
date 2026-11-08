@@ -151,7 +151,8 @@ async function lerTitulo(pagarId, t = null) {
 	const [x] = await b.consultar(`SELECT p.CODIGO AS codigo, p.FILIAL AS filial, TRIM(p.DOCUMENTO) AS documento, p.FORNECEDOR AS fornecedor,
 			TRIM(f.RAZAO_SOCIAL) AS fornecedor_nome, p.VALOR AS valor, IFNULL(p.VALOR_PAGO, 0) AS valor_pago, p.CENTRO_CUSTO AS plano,
 			p.DEPART AS centro_custo, IFNULL(p.ID_PROJETO, 0) AS projeto, p.PARCELA AS parcela, IFNULL(p.AGRUP_DESTINO, 0) AS agrup_destino,
-			DATE_FORMAT(p.VENCIMENTO, '%Y-%m-%d') AS vencimento, p.LIBERADO_PAGAMENTO AS liberado,
+			DATE_FORMAT(p.VENCIMENTO, '%Y-%m-%d') AS vencimento, p.LIBERADO_PAGAMENTO AS liberado, IFNULL(p.COMPRADOR, 0) AS comprador,
+			DATE_FORMAT(p.DATA_APROVACAO, '%Y-%m-%d %H:%i:%s') AS data_aprovacao,
 			CONCAT_WS('|', TRIM(f.BANCO), TRIM(f.AGENCIA), TRIM(f.CONTA), TRIM(f.NOME_TITULAR_CONTA), TRIM(f.CHAVE_PIX)) AS dados_bancarios
 		FROM ${FIN()}.ct_pagar p LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = p.FORNECEDOR
 		WHERE p.CODIGO = :c`, { c: pagarId }, t);
@@ -252,6 +253,7 @@ async function montarCadeia(pagarId, t, contexto = {}) {
 
 	const ciclo = (Number(ap.ciclo) || 0) + 1;
 	await b.executar(`UPDATE ${FIN()}.aprovacao_etapa SET SITUACAO = 'C' WHERE PAGAR_ID = :p AND SITUACAO = 'A'`, { p: pagarId }, t);
+	await b.executar(`UPDATE ${FIN()}.aprovacao_pendencia SET SITUACAO = 'E' WHERE PAGAR_ID = :p AND SITUACAO = 'A'`, { p: pagarId }, t).catch(() => {});
 	const exigido = await nivelExigido(tit, t);
 	const hoje = agora.slice(0, 10);
 	const etapas = [];
@@ -282,7 +284,7 @@ async function montarCadeia(pagarId, t, contexto = {}) {
 
 	await b.executar(`UPDATE ${FIN()}.aprovacao_titulo SET SITUACAO = 'A', REABRIR = 'N', CICLO = :c, FILIAL = :f, NIVEL_EXIGIDO_ID = :n, ETAPA_ATUAL = :e,
 			PRAZO_SLA = :prazo, SEM_APROVADOR = :sem, VALOR = :v, FORNECEDOR = :forn, PLANO_ID = :pl, CENTRO_CUSTO_ID = :cc, PROJETO_ID = :pj,
-			DADOS_BANCARIOS_HASH = :h, AUTORIZADO_EM = NULL, ATUALIZADO_EM = :a WHERE PAGAR_ID = :p`, {
+			DADOS_BANCARIOS_HASH = :h, AUTORIZADO_EM = NULL, SLA_ALERTADO_EM = NULL, VENC_ALERTADO_EM = NULL, DESFAZER = NULL, ATUALIZADO_EM = :a WHERE PAGAR_ID = :p`, {
 		c: ciclo, f: tit.filial, n: exigido.nivel ? exigido.nivel.id : 0, e: etapaAtual, prazo, sem: semAprovador, v: tit.valor, forn: tit.fornecedor,
 		pl: tit.plano, cc: tit.centro_custo, pj: tit.projeto, h: tit.dados_bancarios_hash, a: agora, p: pagarId,
 	}, t);
@@ -371,12 +373,23 @@ async function decidir(pagarId, acao, ctx, t) {
 	if (!['aprovar', 'reprovar'].includes(acao)) throw new ErroAlcada(422, 'Ação inválida.');
 	const motivo = String(ctx.motivo || '').trim();
 	if (acao === 'reprovar' && !motivo) throw new ErroAlcada(422, 'Informe o motivo da reprovação.');
+	const { ap, etapa, tit, meus, doNivel } = await exigirDecisor(pagarId, ctx, t);
+	const antes = await estadoParaDesfazer(pagarId, ap, t);
+	const agora = agoraTexto();
+	const r = await aplicarDecisao({ pagarId, acao, ctx, t, ap, etapa, tit, meus, doNivel, motivo, agora });
+	await guardarDesfazer(pagarId, acao, ctx.usuarioId, antes, agora, t);
+	return r;
+}
+
+/**
+ * Confere se o título está aguardando decisão e se o usuário decide a etapa atual (próprio nível ou plena acima).
+ * Devolve { ap, etapa, tit, meus, doNivel } com o título travado.
+ */
+async function exigirDecisor(pagarId, ctx, t) {
 	const ap = await lerAprovacao(pagarId, t, true);
 	if (!ap) throw new ErroAlcada(404, `O título ${pagarId} não está na aprovação por alçada.`);
-	if (ap.reabrir === 'S') {
-		await montarCadeia(pagarId, t, { origem: 'SISTEMA' });
-		throw new ErroAlcada(409, 'O título foi alterado e a cadeia de aprovação foi refeita. Confira os dados e decida de novo.');
-	}
+	// Título alterado: a sincronização (a cada 2 minutos ou no próximo acesso à fila) refaz a cadeia
+	if (ap.reabrir === 'S') throw new ErroAlcada(409, 'O título foi alterado e a cadeia de aprovação está sendo refeita. Atualize a tela em instantes e confira os dados antes de decidir.');
 	const nomes = { AP: 'já está autorizado a pagar', R: 'foi reprovado', X: 'está fora da aprovação (agrupado ou pago)' };
 	if (!['A', 'P'].includes(ap.situacao)) throw new ErroAlcada(409, `O título ${pagarId} ${nomes[ap.situacao] || 'não está aguardando aprovação'}.`);
 	const [etapa] = await b.consultar(`SELECT ID AS id, NIVEL_ID AS nivel_id, ORDEM AS ordem FROM ${FIN()}.aprovacao_etapa WHERE ID = :e AND SITUACAO = 'A'`, { e: ap.etapa_atual }, t);
@@ -387,9 +400,13 @@ async function decidir(pagarId, acao, ctx, t) {
 	const meus = await vinculosDoUsuario(tit, ctx.usuarioId, t);
 	const doNivel = vinculoParaEtapa(meus, etapa);
 	if (!doNivel) throw new ErroAlcada(403, 'Você não é aprovador do nível que está decidindo este título (cadastro de aprovadores da alçada).');
+	return { ap, etapa, tit, meus, doNivel };
+}
 
-	const agora = agoraTexto();
+async function aplicarDecisao({ pagarId, acao, ctx, t, ap, etapa, tit, meus, doNivel, motivo, agora }) {
 	const sit = acao === 'aprovar' ? 'S' : 'R';
+	// Decidido com dúvida em aberto (pendente): a dúvida fica encerrada sem resposta
+	await b.executar(`UPDATE ${FIN()}.aprovacao_pendencia SET SITUACAO = 'E' WHERE PAGAR_ID = :p AND SITUACAO = 'A'`, { p: pagarId }, t);
 	// Aprovador pleno de nível acima da etapa atual: a decisão fica na etapa do nível dele (quando está na cadeia) e as
 	// etapas abaixo dela ficam dispensadas
 	let alvo = etapa;
@@ -406,6 +423,11 @@ async function decidir(pagarId, acao, ctx, t) {
 	if (acao === 'reprovar') {
 		await b.executar(`UPDATE ${FIN()}.aprovacao_titulo SET SITUACAO = 'R', ETAPA_ATUAL = 0, PRAZO_SLA = NULL, ATUALIZADO_EM = :a WHERE PAGAR_ID = :p`, { a: agora, p: pagarId }, t);
 		await b.executar(`UPDATE ${FIN()}.aprovacao_etapa SET SITUACAO = 'C' WHERE PAGAR_ID = :p AND CICLO = :c AND SITUACAO = 'A'`, { p: pagarId, c: ap.ciclo }, t);
+		await avisar(await usuariosFinanceiro(t), {
+			titulo: `Título a pagar ${tit.codigo} reprovado na alçada`,
+			mensagem: `${tit.fornecedor_nome || 'Fornecedor'} — R$ ${b.moeda(tit.valor)}. Motivo: ${motivo}. Corrija e reenvie para aprovação.`,
+			tit,
+		});
 		return { situacao: 'R', autorizado: false, proximo_nivel: null };
 	}
 
@@ -426,7 +448,7 @@ async function decidir(pagarId, acao, ctx, t) {
 		WHERE e.PAGAR_ID = :p AND e.CICLO = :c AND e.SITUACAO = 'A' ORDER BY e.ORDEM, e.ID LIMIT 1`, { p: pagarId, c: ap.ciclo }, t);
 	if (proxima) {
 		await b.executar(`UPDATE ${FIN()}.aprovacao_etapa SET INICIO = :a WHERE ID = :id`, { a: agora, id: proxima.id }, t);
-		await b.executar(`UPDATE ${FIN()}.aprovacao_titulo SET SITUACAO = 'A', ETAPA_ATUAL = :e, PRAZO_SLA = :prazo, ATUALIZADO_EM = :a WHERE PAGAR_ID = :p`,
+		await b.executar(`UPDATE ${FIN()}.aprovacao_titulo SET SITUACAO = 'A', ETAPA_ATUAL = :e, PRAZO_SLA = :prazo, SLA_ALERTADO_EM = NULL, ATUALIZADO_EM = :a WHERE PAGAR_ID = :p`,
 			{ e: proxima.id, prazo: somarHoras(agora, proxima.horas_sla), a: agora, p: pagarId }, t);
 		const aprov = await aprovadoresDoNivel(tit, proxima.nivel_id, agora.slice(0, 10), t);
 		await avisarAprovadores(tit, aprov, { codigo: proxima.codigo });
@@ -502,8 +524,285 @@ async function herdarAutorizacao(origemId, novoId, t) {
 	await registrarTrilha(t, { pagarId: novoId, ciclo: ap.ciclo, acao: 'ENTRADA', motivo: `Restante da baixa parcial do título ${origemId} (herda a situação dele).`, detalhe: { origem: origemId, situacao: ap.situacao } });
 }
 
+
+// ---------- avisos ----------
+
+/** Usuários do Financeiro: ativos com a permissão 1022.02 (Reenviar para aprovação) marcada. */
+async function usuariosFinanceiro(t = null) {
+	const linhas = await b.consultar(`SELECT DISTINCT p.VENDEDOR AS usuario FROM ${PRI()}.permissoes p JOIN ${PUB()}.cad_vend v ON v.CODIGO = p.VENDEDOR
+		WHERE p.OPCOES = '1022.02' AND ${SQL_USUARIO_ATIVO}`, {}, t).catch(() => []);
+	return linhas.map((l) => Number(l.usuario));
+}
+
+async function avisar(usuarios, { titulo, mensagem, tit, link }) {
+	for (const u of [...new Set((usuarios || []).map(Number).filter((x) => x > 0))]) {
+		await notificacao.criar(u, {
+			tipo: 'ALCADA', titulo, mensagem, link: link || `financial/payments?codigo=${tit.codigo}`,
+			registroTabela: tit ? 'ct_pagar' : '', registroId: tit ? tit.codigo : '',
+		}).catch(() => {});
+	}
+}
+
+// ---------- desfazer ----------
+
+const JANELA_DESFAZER_S = 10;
+
+/** Estado do título antes de uma ação (para o desfazer). */
+async function estadoParaDesfazer(pagarId, ap, t) {
+	const etapas = await b.consultar(`SELECT ID AS id, SITUACAO AS situacao, DECIDIDO_POR AS decidido_por,
+			DATE_FORMAT(DECIDIDO_EM, '%Y-%m-%d %H:%i:%s') AS decidido_em, DATE_FORMAT(INICIO, '%Y-%m-%d %H:%i:%s') AS inicio
+		FROM ${FIN()}.aprovacao_etapa WHERE PAGAR_ID = :p AND CICLO = :c`, { p: pagarId, c: ap.ciclo }, t);
+	const [x] = await b.consultar(`SELECT a.SITUACAO AS situacao, a.ETAPA_ATUAL AS etapa_atual, DATE_FORMAT(a.PRAZO_SLA, '%Y-%m-%d %H:%i:%s') AS prazo_sla,
+			DATE_FORMAT(a.AUTORIZADO_EM, '%Y-%m-%d %H:%i:%s') AS autorizado_em, DATE_FORMAT(a.SLA_ALERTADO_EM, '%Y-%m-%d %H:%i:%s') AS sla_alertado_em,
+			p.LIBERADO_PAGAMENTO AS liberado, DATE_FORMAT(p.DATA_APROVACAO, '%Y-%m-%d %H:%i:%s') AS data_aprovacao
+		FROM ${FIN()}.aprovacao_titulo a JOIN ${FIN()}.ct_pagar p ON p.CODIGO = a.PAGAR_ID WHERE a.PAGAR_ID = :p`, { p: pagarId }, t);
+	const pendencias = await b.consultar(`SELECT ID AS id, SITUACAO AS situacao FROM ${FIN()}.aprovacao_pendencia WHERE PAGAR_ID = :p AND SITUACAO = 'A'`, { p: pagarId }, t);
+	return { ciclo: ap.ciclo, etapas, titulo: x, pendencias };
+}
+
+async function guardarDesfazer(pagarId, acao, usuarioId, estado, agora, t, extra = {}) {
+	const dados = { acao, usuario: Number(usuarioId), em: agora, ate: somarHoras(agora, JANELA_DESFAZER_S / 3600), estado, ...extra };
+	await b.executar(`UPDATE ${FIN()}.aprovacao_titulo SET DESFAZER = :d WHERE PAGAR_ID = :p`, { d: JSON.stringify(dados), p: pagarId }, t);
+}
+
+/**
+ * Desfaz a última ação (aprovar, reprovar ou pendente) do próprio usuário em até 10 s (com 3 s de folga para a rede).
+ * Depois disso, só reenviando o título (nova cadeia). Título já baixado não volta.
+ */
+async function desfazer(pagarId, ctx, t) {
+	const ap = await lerAprovacao(pagarId, t, true);
+	if (!ap) throw new ErroAlcada(404, `O título ${pagarId} não está na aprovação por alçada.`);
+	const [linha] = await b.consultar(`SELECT DESFAZER AS d FROM ${FIN()}.aprovacao_titulo WHERE PAGAR_ID = :p`, { p: pagarId }, t);
+	let d = null;
+	try { d = linha && linha.d ? JSON.parse(linha.d) : null; } catch (e) { d = null; }
+	if (!d) throw new ErroAlcada(409, 'Não há ação para desfazer neste título.');
+	if (Number(d.usuario) !== Number(ctx.usuarioId)) throw new ErroAlcada(409, 'A última ação deste título não foi sua: não dá para desfazer.');
+	const agora = agoraTexto();
+	if (agora > somarHoras(d.ate, 3 / 3600)) throw new ErroAlcada(409, `O prazo para desfazer (${JANELA_DESFAZER_S} segundos) acabou. Para mudar a decisão, o Financeiro reenvia o título para aprovação.`);
+	const tit = await lerTitulo(pagarId, t);
+	if (!tit) throw new ErroAlcada(404, `O título ${pagarId} não foi encontrado.`);
+	if (tit.valor_pago > 0) throw new ErroAlcada(409, `O título ${pagarId} já foi baixado: a autorização não pode ser desfeita.`);
+	const e = d.estado;
+	for (const x of e.etapas) {
+		await b.executar(`UPDATE ${FIN()}.aprovacao_etapa SET SITUACAO = :s, DECIDIDO_POR = :u, DECIDIDO_EM = :de, INICIO = :i WHERE ID = :id`,
+			{ s: x.situacao, u: x.decidido_por, de: x.decidido_em, i: x.inicio, id: x.id }, t);
+	}
+	const T = e.titulo;
+	await b.executar(`UPDATE ${FIN()}.aprovacao_titulo SET SITUACAO = :s, ETAPA_ATUAL = :e, PRAZO_SLA = :prazo, AUTORIZADO_EM = :aut, SLA_ALERTADO_EM = :sla,
+			DESFAZER = NULL, ATUALIZADO_EM = :a WHERE PAGAR_ID = :p`,
+	{ s: T.situacao, e: T.etapa_atual, prazo: T.prazo_sla, aut: T.autorizado_em, sla: T.sla_alertado_em, a: agora, p: pagarId }, t);
+	await b.executar(`UPDATE ${FIN()}.aprovacao_pendencia SET SITUACAO = 'C' WHERE PAGAR_ID = :p AND ID = :id`, { p: pagarId, id: Number(d.pendencia_criada) || 0 }, t);
+	const abertas = (e.pendencias || []).map((x) => x.id);
+	if (abertas.length) await b.executar(`UPDATE ${FIN()}.aprovacao_pendencia SET SITUACAO = 'A' WHERE ID IN (:ids)`, { ids: abertas }, t);
+	if (tit.liberado !== T.liberado) {
+		const historico = b.ascii(`Autorizacao por alcada desfeita em ${b.dataBr(agora.slice(0, 10))} ${agora.slice(11, 16)}`);
+		await comMotor(t, () => b.executar(`UPDATE ${FIN()}.ct_pagar SET LIBERADO_PAGAMENTO = :l, DATA_APROVACAO = :da,
+				HISTORICO = CONCAT(IF(HISTORICO IS NULL OR HISTORICO = '', '', CONCAT(HISTORICO, '\\r\\n')), :h) WHERE CODIGO = :p`,
+		{ l: T.liberado, da: T.data_aprovacao, h: historico, p: pagarId }, t));
+	}
+	const nomes = { aprovar: 'aprovação', reprovar: 'reprovação', pendente: 'envio para pendente' };
+	await registrarTrilha(t, { pagarId, ciclo: ap.ciclo, acao: 'DESFEZ', usuarioId: ctx.usuarioId, origem: ctx.origem, ip: ctx.ip, dispositivo: ctx.dispositivo,
+		valor: tit.valor, fornecedor: tit.fornecedor, fornecedorNome: tit.fornecedor_nome, motivo: `Desfeita a ${nomes[d.acao] || d.acao} de ${d.em.slice(11, 19)}.`, dataHora: agora });
+	return lerAprovacao(pagarId, t);
+}
+
+// ---------- pendente (dúvida) ----------
+
+const GRUPOS_DESTINO = { FINANCEIRO: 'Financeiro', COMPRADOR: 'Comprador do título' };
+
+/** Opções de destinatário da dúvida para o título (a tela também deixa escolher uma pessoa: U:<código>). */
+async function destinatarios(pagarId, t = null) {
+	const tit = await lerTitulo(pagarId, t);
+	if (!tit) return [];
+	const lista = [{ codigo: 'FINANCEIRO', rotulo: 'Financeiro', pessoas: (await usuariosFinanceiro(t)).length }];
+	if (tit.comprador > 0) {
+		const [c] = await b.consultar(`SELECT TRIM(NOME) AS nome FROM ${PUB()}.cad_vend v WHERE v.CODIGO = :c AND ${SQL_USUARIO_ATIVO}`, { c: tit.comprador }, t);
+		if (c) lista.push({ codigo: 'COMPRADOR', rotulo: `Comprador: ${c.nome}`, pessoas: 1 });
+	}
+	return lista;
+}
+
+/** Destinatário escolhido → { codigo, rotulo, usuarios, pessoa }. */
+async function resolverDestinatario(codigo, tit, t) {
+	const c = String(codigo || '').trim().toUpperCase();
+	if (c === 'FINANCEIRO') {
+		const usuarios = await usuariosFinanceiro(t);
+		if (!usuarios.length) throw new ErroAlcada(422, 'Ninguém do Financeiro tem a permissão "Reenviar para aprovação" (1022.02) para receber a dúvida. Escolha uma pessoa.');
+		return { codigo: c, rotulo: 'Financeiro', usuarios, pessoa: 0 };
+	}
+	if (c === 'COMPRADOR') {
+		if (!(tit.comprador > 0)) throw new ErroAlcada(422, 'O título não tem comprador. Escolha outro destinatário.');
+		return { codigo: c, rotulo: GRUPOS_DESTINO.COMPRADOR, usuarios: [tit.comprador], pessoa: tit.comprador };
+	}
+	const m = c.match(/^U:(\d+)$/);
+	if (m) {
+		const [u] = await b.consultar(`SELECT v.CODIGO AS codigo, TRIM(v.NOME) AS nome FROM ${PUB()}.cad_vend v WHERE v.CODIGO = :c AND ${SQL_USUARIO_ATIVO}`, { c: Number(m[1]) }, t);
+		if (!u) throw new ErroAlcada(422, 'Destinatário não encontrado ou inativo.');
+		return { codigo: `U:${u.codigo}`, rotulo: u.nome, usuarios: [u.codigo], pessoa: u.codigo };
+	}
+	throw new ErroAlcada(422, 'Escolha para quem vai a dúvida (Financeiro, comprador ou uma pessoa).');
+}
+
+/**
+ * Envia o título para pendente: grava a dúvida, o destinatário e o prazo de retorno. O título sai da fila "A aprovar"
+ * do aprovador, mas o SLA continua correndo. dados: { duvida, destinatario, prazo? (AAAA-MM-DD HH:MM) }.
+ */
+async function pendente(pagarId, dados, ctx, t) {
+	const duvida = String((dados && dados.duvida) || '').trim();
+	if (!duvida) throw new ErroAlcada(422, 'Escreva a dúvida.');
+	if (duvida.length > 1000) throw new ErroAlcada(422, 'A dúvida deve ter até 1000 caracteres.');
+	const { ap, etapa, tit, doNivel } = await exigirDecisor(pagarId, ctx, t);
+	if (ap.situacao === 'P') throw new ErroAlcada(409, `O título ${pagarId} já tem uma dúvida em aberto.`);
+	const destino = await resolverDestinatario(dados && dados.destinatario, tit, t);
+	const agora = agoraTexto();
+	let prazo = String((dados && dados.prazo) || '').trim().replace('T', ' ');
+	if (prazo) {
+		if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(prazo)) throw new ErroAlcada(422, 'Prazo de retorno inválido.');
+		if (prazo.length === 16) prazo += ':00';
+		if (prazo <= agora) throw new ErroAlcada(422, 'O prazo de retorno precisa ser no futuro.');
+	} else {
+		prazo = somarHoras(agora, (await parametros(tit.filial, t)).prazo_pendente_horas);
+	}
+	const antes = await estadoParaDesfazer(pagarId, ap, t);
+	const id = await b.inserir(`INSERT INTO ${FIN()}.aprovacao_pendencia (PAGAR_ID, ETAPA_ID, SITUACAO, CRIADO_POR, CRIADO_EM, DUVIDA, DESTINATARIO, DESTINATARIO_ID, PRAZO)
+		VALUES (:p, :e, 'A', :u, :a, :d, :dest, :pessoa, :prazo)`,
+	{ p: pagarId, e: etapa.id, u: ctx.usuarioId, a: agora, d: duvida, dest: destino.codigo.slice(0, 30), pessoa: destino.pessoa, prazo }, t);
+	await b.executar(`UPDATE ${FIN()}.aprovacao_titulo SET SITUACAO = 'P', ATUALIZADO_EM = :a WHERE PAGAR_ID = :p`, { a: agora, p: pagarId }, t);
+	await registrarTrilha(t, { pagarId, ciclo: ap.ciclo, acao: 'PENDENTE', nivelId: etapa.nivel_id, usuarioId: ctx.usuarioId, titularId: doNivel.titular,
+		origem: ctx.origem, ip: ctx.ip, dispositivo: ctx.dispositivo, assinatura: ctx.assinatura, valor: tit.valor, fornecedor: tit.fornecedor,
+		fornecedorNome: tit.fornecedor_nome, motivo: duvida, detalhe: { destinatario: destino.rotulo, prazo }, dataHora: agora });
+	await guardarDesfazer(pagarId, 'pendente', ctx.usuarioId, antes, agora, t, { pendencia_criada: id });
+	const [quem] = await b.consultar(`SELECT TRIM(NOME) AS nome FROM ${PUB()}.cad_vend WHERE CODIGO = :u`, { u: ctx.usuarioId }, t);
+	await avisar(destino.usuarios, {
+		titulo: `Dúvida na aprovação do título a pagar ${tit.codigo}`,
+		mensagem: `${(quem && quem.nome) || 'O aprovador'} pergunta: "${duvida}" — responda até ${b.dataBr(prazo.slice(0, 10))} ${prazo.slice(11, 16)}. ${tit.fornecedor_nome || ''} R$ ${b.moeda(tit.valor)}.`,
+		tit,
+	});
+	return { situacao: 'P', pendencia: id, prazo, destinatario: destino.rotulo };
+}
+
+/** Dúvida em aberto do título (para a tela e o aplicativo). */
+async function pendenciaAberta(pagarId, t = null) {
+	const [p] = await b.consultar(`SELECT pd.ID AS id, pd.DUVIDA AS duvida, pd.DESTINATARIO AS destinatario, pd.DESTINATARIO_ID AS destinatario_id,
+			DATE_FORMAT(pd.PRAZO, '%Y-%m-%d %H:%i:%s') AS prazo, pd.CRIADO_POR AS criado_por, TRIM(v.NOME) AS criado_por_nome,
+			DATE_FORMAT(pd.CRIADO_EM, '%Y-%m-%d %H:%i:%s') AS criado_em, TRIM(d.NOME) AS destinatario_nome
+		FROM ${FIN()}.aprovacao_pendencia pd LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = pd.CRIADO_POR LEFT JOIN ${PUB()}.cad_vend d ON d.CODIGO = pd.DESTINATARIO_ID
+		WHERE pd.PAGAR_ID = :p AND pd.SITUACAO = 'A' ORDER BY pd.ID DESC LIMIT 1`, { p: pagarId }, t).catch(() => []);
+	if (!p) return null;
+	return { ...p, destinatario_rotulo: GRUPOS_DESTINO[p.destinatario] || p.destinatario_nome || p.destinatario, vencida: p.prazo < agoraTexto() };
+}
+
+/** O usuário pode responder a dúvida: é destinatário dela, ou tem 1022.02 (ctx.financeiro). */
+async function podeResponder(pend, tit, ctx, t) {
+	if (ctx.financeiro) return true;
+	const destino = await resolverDestinatario(pend.destinatario, tit, t).catch(() => ({ usuarios: [] }));
+	return destino.usuarios.map(Number).includes(Number(ctx.usuarioId));
+}
+
+/** Responde a dúvida: o título volta para a fila "A aprovar" do aprovador, que recebe aviso. */
+async function responder(pagarId, dados, ctx, t) {
+	const resposta = String((dados && dados.resposta) || '').trim();
+	if (!resposta) throw new ErroAlcada(422, 'Escreva a resposta.');
+	if (resposta.length > 1000) throw new ErroAlcada(422, 'A resposta deve ter até 1000 caracteres.');
+	const ap = await lerAprovacao(pagarId, t, true);
+	if (!ap) throw new ErroAlcada(404, `O título ${pagarId} não está na aprovação por alçada.`);
+	if (ap.situacao !== 'P') throw new ErroAlcada(409, `O título ${pagarId} não tem dúvida em aberto.`);
+	const pend = await pendenciaAberta(pagarId, t);
+	if (!pend) throw new ErroAlcada(409, `O título ${pagarId} não tem dúvida em aberto.`);
+	const tit = await lerTitulo(pagarId, t);
+	if (!(await podeResponder(pend, tit, ctx, t))) throw new ErroAlcada(403, 'Só o destinatário da dúvida ou o Financeiro (1022.02) responde.');
+	const agora = agoraTexto();
+	await b.executar(`UPDATE ${FIN()}.aprovacao_pendencia SET SITUACAO = 'R', RESPOSTA = :r, RESPONDIDO_POR = :u, RESPONDIDO_EM = :a WHERE ID = :id`,
+		{ r: resposta, u: ctx.usuarioId, a: agora, id: pend.id }, t);
+	await b.executar(`UPDATE ${FIN()}.aprovacao_titulo SET SITUACAO = 'A', DESFAZER = NULL, ATUALIZADO_EM = :a WHERE PAGAR_ID = :p`, { a: agora, p: pagarId }, t);
+	await registrarTrilha(t, { pagarId, ciclo: ap.ciclo, acao: 'RESPONDEU', usuarioId: ctx.usuarioId, origem: ctx.origem, ip: ctx.ip, dispositivo: ctx.dispositivo,
+		valor: tit.valor, fornecedor: tit.fornecedor, fornecedorNome: tit.fornecedor_nome, motivo: resposta, detalhe: { duvida: pend.duvida }, dataHora: agora });
+	await avisar([pend.criado_por], {
+		titulo: `Dúvida respondida: título a pagar ${tit.codigo}`,
+		mensagem: `Resposta: "${resposta}". O título voltou para a sua fila de aprovação.`,
+		tit,
+	});
+	return { situacao: 'A' };
+}
+
+// ---------- alertas (rotina agendada) ----------
+
+/**
+ * Alertas da aprovação (no sino, um resumo por pessoa e por assunto, no máximo uma vez a cada 24 h por título):
+ * - prazo de decisão (SLA) vencido: aprovadores da etapa atual e Financeiro;
+ * - vencimento hoje/amanhã ou vencido sem autorização: aprovadores da etapa atual (A/P) e Financeiro (A/P/R);
+ * - dúvida com prazo de retorno vencido: quem perguntou, destinatários e Financeiro.
+ */
+async function alertar() {
+	const agora = agoraTexto();
+	const hoje = agora.slice(0, 10);
+	const financeiro = await usuariosFinanceiro();
+	const caixas = new Map();
+	const anotar = (usuarios, assunto, item) => {
+		for (const u of [...new Set(usuarios.map(Number).filter((x) => x > 0))]) {
+			if (!caixas.has(u)) caixas.set(u, { sla: [], venc: [], pend: [] });
+			caixas.get(u)[assunto].push(item);
+		}
+	};
+	const aprovadoresAtuais = async (pagarId, etapaId) => {
+		const tit = await lerTitulo(pagarId);
+		const [e] = await b.consultar(`SELECT NIVEL_ID AS nivel_id FROM ${FIN()}.aprovacao_etapa WHERE ID = :e`, { e: etapaId });
+		return { tit, aprov: tit && e ? (await aprovadoresDoNivel(tit, e.nivel_id, hoje)).map((a) => a.usuario) : [] };
+	};
+	const descricao = (tit) => `${tit.codigo} ${tit.fornecedor_nome || ''} R$ ${b.moeda(tit.valor)} venc. ${b.dataBr(tit.vencimento)}`.trim();
+
+	const sla = await b.consultar(`SELECT PAGAR_ID AS p, ETAPA_ATUAL AS e FROM ${FIN()}.aprovacao_titulo
+		WHERE SITUACAO IN ('A', 'P') AND REABRIR = 'N' AND PRAZO_SLA < :a AND (SLA_ALERTADO_EM IS NULL OR SLA_ALERTADO_EM < :ontem) LIMIT 500`,
+	{ a: agora, ontem: somarHoras(agora, -24) });
+	for (const x of sla) {
+		const { tit, aprov } = await aprovadoresAtuais(x.p, x.e);
+		if (tit) anotar([...aprov, ...financeiro], 'sla', descricao(tit));
+		await b.executar(`UPDATE ${FIN()}.aprovacao_titulo SET SLA_ALERTADO_EM = :a WHERE PAGAR_ID = :p`, { a: agora, p: x.p });
+	}
+
+	const venc = await b.consultar(`SELECT a.PAGAR_ID AS p, a.ETAPA_ATUAL AS e, a.SITUACAO AS s FROM ${FIN()}.aprovacao_titulo a JOIN ${FIN()}.ct_pagar c ON c.CODIGO = a.PAGAR_ID
+		WHERE a.SITUACAO IN ('A', 'P', 'R') AND c.VALOR_PAGO = 0 AND c.VENCIMENTO <= DATE_ADD(:hoje, INTERVAL 1 DAY)
+		  AND (a.VENC_ALERTADO_EM IS NULL OR a.VENC_ALERTADO_EM < :ontem) LIMIT 500`, { hoje, ontem: somarHoras(agora, -24) });
+	for (const x of venc) {
+		const { tit, aprov } = await aprovadoresAtuais(x.p, x.e);
+		if (tit) anotar([...(x.s === 'R' ? [] : aprov), ...financeiro], 'venc', descricao(tit));
+		await b.executar(`UPDATE ${FIN()}.aprovacao_titulo SET VENC_ALERTADO_EM = :a WHERE PAGAR_ID = :p`, { a: agora, p: x.p });
+	}
+
+	const pend = await b.consultar(`SELECT ID AS id, PAGAR_ID AS p, CRIADO_POR AS criado_por, DESTINATARIO AS destinatario FROM ${FIN()}.aprovacao_pendencia
+		WHERE SITUACAO = 'A' AND PRAZO < :a AND (ALERTADO_EM IS NULL OR ALERTADO_EM < :ontem) LIMIT 500`, { a: agora, ontem: somarHoras(agora, -24) });
+	for (const x of pend) {
+		const tit = await lerTitulo(x.p);
+		if (tit) {
+			const destino = await resolverDestinatario(x.destinatario, tit).catch(() => ({ usuarios: [] }));
+			anotar([x.criado_por, ...destino.usuarios, ...financeiro], 'pend', descricao(tit));
+		}
+		await b.executar(`UPDATE ${FIN()}.aprovacao_pendencia SET ALERTADO_EM = :a WHERE ID = :id`, { a: agora, id: x.id });
+	}
+
+	const TEXTOS = {
+		sla: ['título(s) com prazo de decisão vencido na alçada', 'financial/payments?alcada=aguardando'],
+		venc: ['título(s) vencendo sem autorização da alçada', 'financial/payments?alcada=aguardando'],
+		pend: ['dúvida(s) da alçada sem resposta no prazo', 'financial/payments?alcada=pendentes'],
+	};
+	let avisos = 0;
+	for (const [u, cx] of caixas) {
+		for (const [assunto, itens] of Object.entries(cx)) {
+			if (!itens.length) continue;
+			const [texto, link] = TEXTOS[assunto];
+			await notificacao.criar(u, {
+				tipo: 'ALCADA', titulo: `${itens.length} ${texto}`, link,
+				mensagem: itens.slice(0, 5).join('; ') + (itens.length > 5 ? ` e mais ${itens.length - 5}.` : '.'),
+			}).catch(() => {});
+			avisos += 1;
+		}
+	}
+	return { sla: sla.length, vencimento: venc.length, pendencias: pend.length, avisos };
+}
+
 module.exports = {
 	_internos: { indicePorValor, hashDaLinha },
 	ErroAlcada, comMotor, parametros, niveisAtivos, nivelExigido, aprovadoresDoNivel, lerTitulo, lerAprovacao, registrarTrilha, trilha,
-	montarCadeia, cadeia, vinculosDoUsuario, vinculoParaEtapa, decidir, reenviar, sincronizar, bloqueioDoTitulo, herdarAutorizacao, agoraTexto,
+	montarCadeia, cadeia, vinculosDoUsuario, vinculoParaEtapa, decidir, desfazer, pendente, responder, destinatarios, pendenciaAberta,
+	usuariosFinanceiro, alertar, JANELA_DESFAZER_S, reenviar, sincronizar, bloqueioDoTitulo, herdarAutorizacao, agoraTexto,
 };
