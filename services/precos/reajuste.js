@@ -281,6 +281,10 @@ function planejar(ctx, i, f, { dependentes = true } = {}) {
 			[tabela]: {
 				preco: f.preco, lbv: f.lbv, lbc: f.lbc, comp: f.comp, promocao: f.promocao,
 				validProm: (i.validProm || '') !== (f.validProm || '') ? (f.validProm || '') : undefined, margemAlterada: f.margemAlterada,
+				// só o cadastro de produtos (precos/produto.js) preenche estes três; no reajuste ficam indefinidos
+				ajusteCusto: f.ajusteAlterado ? f.ajusteProduto : undefined,
+				promocional: f.promocionalAlterado ? f.promocional : undefined,
+				precoMinimo: f.precoMinimo,
 			},
 		},
 	});

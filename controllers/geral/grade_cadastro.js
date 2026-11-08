@@ -51,13 +51,13 @@ const CAMPOS = {
 const ROTULOS = {
 	descricao: 'Descrição', descr_reduz: 'Descrição reduzida', num_original: 'Referência', outro_cod: 'Outro código', tipo: 'Tipo', ativo: 'Situação',
 	grupo: 'Grupo', subgrupo: 'Subgrupo', marca: 'Marca', categoria: 'Categoria', class_fiscal: 'Classificação fiscal (NCM)', origem: 'Origem',
-	produto_sem_gtin: 'Sem GTIN na NF-e', mov_saldo: 'Movimenta estoque', contr_lote_serie: 'Controla lote/série', carac_descr: 'Características na descrição',
+	produto_sem_gtin: 'Sem GTIN na NF-e', mov_saldo: 'Movimenta M.P.T. (mercadoria em poder de terceiros)', contr_lote_serie: 'Controla lote/série', carac_descr: 'Características na descrição',
 	estoque_min: 'Estoque mínimo', estoque_max: 'Estoque máximo', peso: 'Peso (kg)', cm_cubico: 'Volume (cm³)', volumes: 'Volumes', garantia: 'Garantia (meses)',
 	msg_produto: 'Mensagem ao vender', observacoes: 'Observações', descricao_ecommerce: 'Descrição para e-commerce', informacao_html: 'Informações (HTML)',
 	unidades: 'Unidades', precos: 'Preços', variacoes: 'Variações',
 };
 const LOG = { tabela: 'grades', entidade: 'Grade de produtos', rotulos: ROTULOS };
-const TIPOS = { 1: 'Produto para revenda', 7: 'Produto acabado' };
+const { TIPOS } = require('../../utils/produto_tipos');
 const CARAC_DESCR = { C: 'Na descrição do produto', I: 'Só nas impressões', N: 'Não incluir' };
 
 function semPermissao(res, acao, funcao) {

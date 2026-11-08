@@ -20,6 +20,11 @@ router.get('/cadastro/filtros', verificarjwt, (req, res) => {
 	filtros.catalogo(req, res);
 });
 
+/* GET CEST do NCM de uma classificação fiscal (lista do campo CEST do cadastro) */
+router.get('/cadastro/cest/:classFiscal', verificarjwt, (req, res) => {
+	cadastro.cests(req, res);
+});
+
 /* GET produto completo para a tela de cadastro */
 router.get('/cadastro/:id', verificarjwt, (req, res) => {
 	cadastro.read(req, res);
@@ -33,6 +38,19 @@ router.get('/:id/fornecedores', verificarjwt, (req, res) => acoes.fornecedores(r
 router.get('/:id/orcamentos', verificarjwt, (req, res) => acoes.orcamentos(req, res));
 router.get('/:id/regras', verificarjwt, (req, res) => acoes.regras(req, res));
 router.post('/:id/duplicar', verificarjwt, (req, res) => acoes.duplicar(req, res));
+
+/* Estrutura (composição) do produto: consulta, onde é usado e custo pela composição (controllers/compra/produto_estrutura.js) */
+const estrutura = require('../../controllers/compra/produto_estrutura');
+router.get('/:id/estrutura', verificarjwt, (req, res) => estrutura.listar(req, res));
+router.get('/:id/estrutura/usos', verificarjwt, (req, res) => estrutura.usos(req, res));
+router.get('/:id/estrutura/custo', verificarjwt, (req, res) => estrutura.custo(req, res));
+router.post('/:id/estrutura/custo', verificarjwt, (req, res) => estrutura.atualizarCusto(req, res));
+
+/* Bloco de preços do cadastro: tabelas do usuário, demonstrativo e simulação (controllers/compra/produto_precos.js) */
+const precosProduto = require('../../controllers/compra/produto_precos');
+router.get('/:id/precos', verificarjwt, (req, res) => precosProduto.listar(req, res));
+router.get('/:id/precos/:tabela', verificarjwt, (req, res) => precosProduto.ler(req, res));
+router.post('/:id/precos/:tabela/simular', verificarjwt, (req, res) => precosProduto.simular(req, res));
 
 /* GET arquivo de uma foto (sem token, para <img>) */
 router.get('/foto/arquivo/:codigo', (req, res) => {

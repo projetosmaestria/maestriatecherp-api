@@ -106,10 +106,19 @@ function linhaDaTela(l, m, custo, antes) {
 	const validProm = m.validProm === undefined ? undefined : (m.validProm || '1899-12-30');
 	const mudouValidade = validProm !== undefined && (dataTexto(validProm) !== validAntes);
 	const percAdicionalVenda = m.margemAlterada ? comp : undefined;
+	// Cadastro de produtos (precos/produto.js): regra de ajuste pelo custo médio, promoção ativa e preço mínimo da linha
+	const ajusteCusto = m.ajusteCusto && m.ajusteCusto !== (l.AJUSTE_PELO_CUSTO_MEDIO || 'TABELA_PRECO') ? m.ajusteCusto : undefined;
+	const promocional = m.promocional === undefined || m.promocional === sn(l.PROMOCIONAL_MARCADO) ? undefined : !!m.promocional;
+	const precoMinimo = m.precoMinimo === undefined || Math.abs(num(m.precoMinimo) - num(l.PRECO_MINIMO)) < 1e-7 ? undefined : calculo.arredondar(num(m.precoMinimo), 7);
+	if (promocional && !promo) {
+		const lbvP = calculo.lbvPeloPreco(depois.promocao, custo, comp);
+		promo = { promocao: depois.promocao, lbv: lbvP, lbc: calculo.lbcPeloLbv(custo, lbvP) };
+	}
 	// o ponto de equilíbrio é derivado (pode estar desatualizado no banco): sozinho não conta como alteração
 	const alterou = ['preco', 'lbv', 'lbc', 'promocao'].some((c) => Math.abs(num(antes[c]) - num(depois[c])) > 1e-7)
-		|| mudouValidade || (percAdicionalVenda !== undefined && Math.abs(percAdicionalVenda - num(l.PERC_MARGEM_ADICIONAL_VENDA)) > 1e-7);
-	return { comp, depois, promo, validProm, percAdicionalVenda, alterou };
+		|| mudouValidade || (percAdicionalVenda !== undefined && Math.abs(percAdicionalVenda - num(l.PERC_MARGEM_ADICIONAL_VENDA)) > 1e-7)
+		|| ajusteCusto !== undefined || promocional !== undefined || precoMinimo !== undefined;
+	return { comp, depois, promo, validProm, percAdicionalVenda, ajusteCusto, promocional, precoMinimo, alterou };
 }
 
 /** Data 'AAAA-MM-DD' de um valor do banco ('' para vazia/1899/0000). */
@@ -129,7 +138,9 @@ function dataTexto(v) {
  * @param {{tabelas?:number[], precosManuais?:Object<number,number>, linhasManuais?:Object<number,object>}} [opcoes]
  *   tabelas: só essas; precosManuais: tabela → preço digitado;
  *   linhasManuais: tabela → valores finais já calculados pela tela (Reajuste de preços, services/precos/reajuste.js):
- *   { preco, lbv, lbc, comp, promocao?, validProm?, margemAlterada? } — gravados como vieram (sem recalcular pela regra)
+ *   { preco, lbv, lbc, comp, promocao?, validProm?, margemAlterada?, ajusteCusto?, promocional?, precoMinimo? } — gravados como
+ *   vieram (sem recalcular pela regra); os três últimos só pelo cadastro de produtos (AJUSTE_PELO_CUSTO_MEDIO,
+ *   PROMOCIONAL_MARCADO e PRECO_MINIMO da linha, como o desktop grava em InsereProdTabPreco, CadProdutos.pas:16291)
  * @returns {Array<object>} [{ codigo, tabela, descricao, regra, base, antes:{preco,lbv,lbc,pe,promocao}, depois:{...}, alterou }]
  */
 function recalcular(ctx, novoCusto, { tabelas = null, precosManuais = {}, linhasManuais = {} } = {}) {
@@ -154,7 +165,7 @@ function recalcular(ctx, novoCusto, { tabelas = null, precosManuais = {}, linhas
 			resultado.set(tabela, {
 				codigo: Number(l.CODIGO), tabela, descricao: l.TAB_DESCRICAO, regra, base: baseId || null, comp: r.comp, manual: true,
 				antes, depois: r.depois, promo: r.promo, linha: l, custo, validProm: r.validProm, percAdicionalVenda: r.percAdicionalVenda,
-				alterou: r.alterou,
+				ajusteCusto: r.ajusteCusto, promocional: r.promocional, precoMinimo: r.precoMinimo, alterou: r.alterou,
 			});
 			continue;
 		}
@@ -294,6 +305,9 @@ async function gravar(ctx, novas, { transaction, usuario = 0, origem, chave = 0,
 		}
 		let extraSql = '';
 		if (n.validProm !== undefined) { extraSql += ', VALID_PROM = :vp'; valores.vp = n.validProm || '1899-12-30'; }
+		if (n.ajusteCusto !== undefined) { extraSql += ', AJUSTE_PELO_CUSTO_MEDIO = :acm'; valores.acm = n.ajusteCusto; }
+		if (n.promocional !== undefined && temPromo) { extraSql += ', PROMOCIONAL_MARCADO = :pm'; valores.pm = n.promocional ? 'S' : 'N'; }
+		if (n.precoMinimo !== undefined) { extraSql += ', PRECO_MINIMO = :pmin'; valores.pmin = n.precoMinimo; }
 		if (novaMargem) {
 			extraSql += ', PERC_MARGEM_ADICIONAL_VENDA = :pav, PERC_MARGEM_ADICIONAL_CUSTO = :pac';
 			valores.pav = calculo.arredondar(percVenda, 7);
@@ -323,7 +337,8 @@ async function gravar(ctx, novas, { transaction, usuario = 0, origem, chave = 0,
  * Preço digitado de um produto numa tabela (cadastro de produtos, tabela de preços antiga):
  * grava preço, promoção e validade; LBV, LBC, ponto de equilíbrio e descontos máximos acompanham o preço.
  * Cria a linha se ainda não existir (com a unidade de venda informada). Log_prod com a origem 'P'.
- * @param {{produto:number, tabela:number, preco:number, promocao?:number, validProm?:string, unidProd?:number|null, criarSeZerado?:boolean}} d
+ * @param {{produto:number, tabela:number, preco:number, promocao?:number, validProm?:string, unidProd?:number|null, criarSeZerado?:boolean,
+ *          promocional?:boolean}} d promocional: marca/desmarca a promoção ativa (PROMOCIONAL_MARCADO; omitido mantém)
  * @param {{transaction:object, usuario?:number, origem?:string}} opcoes
  * @returns {Promise<'alterado'|'incluido'|'ignorado'>}
  */
@@ -340,9 +355,11 @@ async function gravarPrecoManual(d, { transaction, usuario = 0, origem = 'P' } =
 		if (!(preco > 0 || promocao > 0 || d.criarSeZerado)) return 'ignorado';
 		const comp = compDa(ctx, tabela);
 		const lbv = calculo.lbvPeloPreco(preco, ctx.produto.custo, comp);
-		await inserir(`INSERT INTO ${PUB()}.prod_tabprecos (TABELA, PRODUTO, PRECO, PROMOCAO, VALID_PROM, UNID_PROD, LBV, LBC, PONTO_EQUILIBRIO)
-			VALUES (:tabela, :produto, :preco, :promocao, :validProm, :unid, :lbv, :lbc, :pe)`, {
+		const pm = (await colunas(PUB(), 'prod_tabprecos', transaction)).has('PROMOCIONAL_MARCADO') ? ['PROMOCIONAL_MARCADO', ':pm'] : ['', ''];
+		await inserir(`INSERT INTO ${PUB()}.prod_tabprecos (TABELA, PRODUTO, PRECO, PROMOCAO, VALID_PROM, UNID_PROD, LBV, LBC, PONTO_EQUILIBRIO${pm[0] ? `, ${pm[0]}` : ''})
+			VALUES (:tabela, :produto, :preco, :promocao, :validProm, :unid, :lbv, :lbc, :pe${pm[1] ? `, ${pm[1]}` : ''})`, {
 			tabela, produto, preco: calculo.arredondar(preco, 7), promocao: calculo.arredondar(promocao, 7), validProm, unid: d.unidProd || null,
+			pm: d.promocional ? 'S' : 'N',
 			lbv: calculo.arredondar(preco ? lbv : 0, 7), lbc: calculo.arredondar(preco ? calculo.lbcPeloLbv(ctx.produto.custo, lbv) : 0, 7),
 			pe: calculo.arredondar(calculo.pontoEquilibrio(ctx.produto.custo, comp), 2),
 		}, transaction);
@@ -357,8 +374,11 @@ async function gravarPrecoManual(d, { transaction, usuario = 0, origem = 'P' } =
 		novas[0].depois.preco = calculo.arredondar(preco, 7);
 		await gravar(ctx, novas, { transaction, usuario, origem });
 	}
-	await executar(`UPDATE ${PUB()}.prod_tabprecos SET PROMOCAO = :promocao, VALID_PROM = :validProm WHERE CODIGO = :codigo`,
-		{ promocao: calculo.arredondar(promocao, 7), validProm, codigo: linha.CODIGO }, transaction);
+	// Promoção informada no cadastro de produtos: marca a linha como promocional (PROMOCIONAL_MARCADO), sem o que as vendas
+	// do desktop (NF.pas) não aplicam o preço promocional; d.promocional false desmarca
+	const marcar = d.promocional === undefined || !(await colunas(PUB(), 'prod_tabprecos', transaction)).has('PROMOCIONAL_MARCADO') ? '' : ', PROMOCIONAL_MARCADO = :pm';
+	await executar(`UPDATE ${PUB()}.prod_tabprecos SET PROMOCAO = :promocao, VALID_PROM = :validProm${marcar} WHERE CODIGO = :codigo`,
+		{ promocao: calculo.arredondar(promocao, 7), validProm, codigo: linha.CODIGO, pm: d.promocional ? 'S' : 'N' }, transaction);
 	return 'alterado';
 }
 
