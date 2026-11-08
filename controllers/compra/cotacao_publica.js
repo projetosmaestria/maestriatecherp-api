@@ -27,6 +27,12 @@ const { interno: acoes } = require('./cotacao_compra_acoes');
  *                                                           digitada pelo comprador (gravarRespostaFornecedor), com
  *                                                           RESPONDIDO_POR = 'F', copia para valor_cota, log e aviso no sino
  *   POST /cotacao_publica/recusar    { token, motivo, contato_nome }
+ *   POST /cotacao_publica/anexo      { token, anexo }       arquivo de uma solicitação de serviço marcado "enviar ao
+ *                                                           fornecedor" (base64), pela chave opaca do anexo
+ *
+ * Serviços: aparecem em `servicos` (escopo, local, data desejada) com a chave opaca própria (chaveItem com tipo 'S'); a
+ * resposta deles vem em `resposta.servicos` (preço, desconto, prazo de execução, observação) e grava valor_cota e
+ * cotacao_resposta_item com PROD_SERV = 'S'.
  *
  * Link inexistente, alterado, revogado, vencido, de cotação fechada (aprovada, cancelada, com orçamento do fornecedor),
  * de fornecedor que saiu da cotação ou de outra empresa: sempre a mesma resposta 404. Os itens da página têm uma chave
@@ -162,6 +168,21 @@ async function empresaDaCotacao(filial) {
 
 /** Itens da cotação com a chave opaca do link (mesma ordem da cotação). */
 const itensComChave = (k, link) => k.itens.map((i, n) => ({ ...i, chave: linkCalc.chaveItem(link.hash, i.produto), rotulo: `Item ${n + 1} (${i.descricao})` }));
+const servicosComChave = (k, link) => (k.servicos || []).map((i, n) => ({ ...i, chave: linkCalc.chaveItem(link.hash, i.servico, 'S'), rotulo: `Serviço ${n + 1} (${i.descricao})` }));
+
+/** Anexos das solicitações de serviço da cotação marcados para o fornecedor (sem o conteúdo), com a chave opaca. */
+async function anexosDoFornecedor(k, link) {
+	const ids = [...new Set((k.servicos || []).flatMap((x) => x.solicitacoes || []))];
+	if (!ids.length) return [];
+	const linhas = await consultar(`SELECT a.ID id, a.SOLICITACAO solicitacao, a.NOME_ORIGINAL nome, a.TAMANHO tamanho, ss.SERVICO servico
+		FROM ${P()}_principal.solic_servico_anexo a JOIN ${P()}_principal.solic_servico ss ON ss.CODIGO = a.SOLICITACAO
+		WHERE a.SOLICITACAO IN (:ids) AND a.ENVIAR_FORNECEDOR = 'S' ORDER BY a.ID`, { ids });
+	const chaves = new Map(servicosComChave(k, link).map((x) => [x.servico, x.chave]));
+	return linhas.map((a) => ({
+		chave: `a${require('crypto').createHash('sha256').update(`${link.hash}|A${a.id}`).digest('hex').slice(0, 16)}`,
+		id: Number(a.id), nome: a.nome, tamanho: Number(a.tamanho) || 0, servico: chaves.get(Number(a.servico)) || null,
+	}));
+}
 
 /** POST /cotacao_publica/conferir — só diz se o link vale (a página do front abre ou responde 404). */
 async function conferir(req, res) {
@@ -184,10 +205,13 @@ async function abrir(req, res) {
 		await registrarAcesso(req, link, 'V');
 
 		const p = `${P()}_principal`;
-		const [respostaItens, [comprador], empresa, regras] = await Promise.all([
+		const [respostaItens, respostaServicos, anexos, [comprador], empresa, regras] = await Promise.all([
 			consultar(`SELECT COD_PROD_SERV produto, DISPONIVEL disponivel, PRECO preco, DESCONTO desconto, PERC_IPI perc_ipi, PRAZO_ENTREGA_DIAS prazo_entrega_dias,
 				MARCA marca, CODIGO_FORNECEDOR codigo_fornecedor, OBSERVACAO observacao
 				FROM ${p}.cotacao_resposta_item WHERE COTACAO = :cotacao AND FORNECEDOR = :fornecedor AND PROD_SERV = 'P'`, { cotacao: k.codigo, fornecedor: f.fornecedor }),
+			consultar(`SELECT COD_PROD_SERV servico, DISPONIVEL disponivel, PRECO preco, DESCONTO desconto, PRAZO_ENTREGA_DIAS prazo_entrega_dias, OBSERVACAO observacao
+				FROM ${p}.cotacao_resposta_item WHERE COTACAO = :cotacao AND FORNECEDOR = :fornecedor AND PROD_SERV = 'S'`, { cotacao: k.codigo, fornecedor: f.fornecedor }),
+			anexosDoFornecedor(k, link),
 			k.comprador_codigo ? consultar(`SELECT COALESCE(NULLIF(TRIM(NOME), ''), APELIDO) nome, TRIM(EMAIL) email, TRIM(CELULAR) celular, TRIM(TELEFONE) telefone
 				FROM ${P()}_publico.cad_vend WHERE CODIGO = :codigo`, { codigo: k.comprador_codigo }) : Promise.resolve([]),
 			empresaDaCotacao(k.filial),
@@ -197,6 +221,8 @@ async function abrir(req, res) {
 		// Código do produto no fornecedor (do cadastro, for_prod) quando ele ainda não informou o dele
 		const doCadastro = new Map(k.ofertas.filter((o) => o.fornecedor === f.fornecedor).map((o) => [o.produto, o.codigo_fornecedor]));
 		const itens = itensComChave(k, link);
+		const servicos = servicosComChave(k, link);
+		const porServico = new Map(respostaServicos.map((x) => [Number(x.servico), x]));
 		const r = f.resposta;
 		const emailComprador = comprador ? String(comprador.email || '').split(/[;,\s]+/)[0] : '';
 		res.set('Cache-Control', 'no-store');
@@ -216,6 +242,11 @@ async function abrir(req, res) {
 				referencia: [i.num_fabricante, i.num_original].filter(Boolean).join(' / '),
 				codigo_fornecedor: doCadastro.get(i.produto) || '',
 			})),
+			servicos: servicos.map((i) => ({
+				item: i.chave, descricao: i.descricao, unidade: i.unidade || '', quantidade: i.quantidade, data_desejada: i.data_desejada || null,
+				escopo: i.escopo || '', local_execucao: i.local_execucao || '',
+			})),
+			anexos: anexos.map((a) => ({ anexo: a.chave, nome: a.nome, tamanho: a.tamanho, servico: a.servico })),
 			resposta: {
 				situacao: link.situacao === 'N' || link.situacao === 'E' ? 'V' : link.situacao,
 				enviada_em: ['C', 'D'].includes(link.situacao) ? link.respondido_em : null,
@@ -233,6 +264,13 @@ async function abrir(req, res) {
 						prazo_entrega_dias: numero(x.prazo_entrega_dias), marca: x.marca || '', codigo_fornecedor: x.codigo_fornecedor || '', observacao: x.observacao || '',
 					};
 				}),
+				servicos: servicos.filter((i) => porServico.has(i.servico)).map((i) => {
+					const x = porServico.get(i.servico);
+					return {
+						item: i.chave, disponivel: x.disponivel === 'N' ? 'N' : 'S', preco: numero(x.preco), desconto: numero(x.desconto),
+						prazo_entrega_dias: numero(x.prazo_entrega_dias), observacao: x.observacao || '',
+					};
+				}),
 			},
 			limites: linkCalc.LIMITES,
 		});
@@ -247,7 +285,7 @@ async function abrir(req, res) {
  * Converte a resposta da página (itens pela chave opaca) para o formato de lerResposta (itens pelo produto).
  * Chave que não é desta cotação/link vira erro.
  */
-function respostaPorProduto(corpo, itens) {
+function respostaPorProduto(corpo, itens, servicos = []) {
 	const b = corpo && typeof corpo === 'object' ? corpo : {};
 	const porChave = new Map(itens.map((i) => [i.chave, i]));
 	const erros = [];
@@ -258,17 +296,28 @@ function respostaPorProduto(corpo, itens) {
 		if (!item) { erros.push('A cotação foi alterada pelo comprador. Recarregue a página.'); break; }
 		convertidos.push({ ...i, produto: item.produto });
 	}
-	return { erros, corpo: { ...b, itens: convertidos, recusou: false } };
+	const porChaveServico = new Map(servicos.map((i) => [i.chave, i]));
+	const listaS = Array.isArray(b.servicos) ? b.servicos.slice(0, servicos.length + 1) : [];
+	const convertidosS = [];
+	for (const i of listaS) {
+		const item = porChaveServico.get(String((i && i.item) || ''));
+		if (!item) { if (!erros.length) erros.push('A cotação foi alterada pelo comprador. Recarregue a página.'); break; }
+		convertidosS.push({ ...i, servico: item.servico });
+	}
+	return { erros, corpo: { ...b, itens: convertidos, servicos: convertidosS, recusou: false } };
 }
 
 /** Lê e valida a resposta enviada pela página; responde 422 e devolve null se houver problema. */
 function lerRespostaPublica(req, res, k, link, { completa }) {
 	const itens = itensComChave(k, link);
-	const conv = respostaPorProduto(req.body && req.body.resposta, itens);
+	const servicos = servicosComChave(k, link);
+	const conv = respostaPorProduto(req.body && req.body.resposta, itens, servicos);
 	if (conv.erros.length) { res.status(409).json({ message: conv.erros[0], recarregar: true }); return null; }
-	const resposta = linkCalc.lerResposta(conv.corpo, itens.map((i) => ({ produto: i.produto, descricao: i.descricao, rotulo: i.rotulo })), { hoje: agora().data });
+	const resposta = linkCalc.lerResposta(conv.corpo, itens.map((i) => ({ produto: i.produto, descricao: i.descricao, rotulo: i.rotulo })), {
+		hoje: agora().data, servicos: servicos.map((i) => ({ servico: i.servico, descricao: i.descricao, rotulo: i.rotulo })),
+	});
 	const erros = [...resposta.erros];
-	if (completa && !erros.length) erros.push(...linkCalc.pendenciasEnvio(resposta, itens));
+	if (completa && !erros.length) erros.push(...linkCalc.pendenciasEnvio(resposta, itens, servicos));
 	if (erros.length) { res.status(422).json({ message: 'Revise a proposta.', erros }); return null; }
 	return resposta;
 }
@@ -367,10 +416,11 @@ async function enviar(req, res) {
 		autorFornecedor(req);
 		await acoes.registrarLogResposta(req, k, f, resposta, 'C',
 			`${correcao ? 'proposta corrigida' : 'proposta enviada'} por Fornecedor ${f.fornecedor} - ${f.nome} (link)`);
-		const cotados = resposta.itens.filter((i) => i.preco > 0).length;
+		const cotados = resposta.itens.filter((i) => i.preco > 0).length + (resposta.servicos || []).filter((i) => i.preco > 0).length;
+		const totalItens = k.itens.length + (k.servicos || []).length;
 		await avisarComprador(k, link, f, {
 			titulo: `Cotação ${k.codigo}: ${f.nome} ${correcao ? 'corrigiu a proposta' : 'enviou a proposta'}`,
-			mensagem: `${f.nome} ${correcao ? 'corrigiu a proposta' : 'respondeu'} pelo link: ${cotados} de ${k.itens.length} ${k.itens.length === 1 ? 'item cotado' : 'itens cotados'}.`,
+			mensagem: `${f.nome} ${correcao ? 'corrigiu a proposta' : 'respondeu'} pelo link: ${cotados} de ${totalItens} ${totalItens === 1 ? 'item cotado' : 'itens cotados'}.`,
 			conferirTodos: !['C', 'D'].includes(link.situacao),
 		});
 		res.json({ message: correcao ? 'Correção enviada. O comprador já recebeu a proposta atualizada.' : 'Proposta enviada. Obrigado!', enviada_em: t.slice(0, 16), situacao: 'C' });
@@ -394,13 +444,15 @@ async function recusar(req, res) {
 		if (erros.length) return res.status(422).json({ message: 'Revise a recusa.', erros });
 		// Mantém o que já estava (contato, prazos...) e zera os preços: o item sai do mapa
 		const r = f.resposta;
-		const itensAtuais = k.ofertas.filter((o) => o.fornecedor === f.fornecedor);
+		const itensAtuais = k.ofertas.filter((o) => o.fornecedor === f.fornecedor && o.tipo !== 'S');
+		const servicosAtuais = k.ofertas.filter((o) => o.fornecedor === f.fornecedor && o.tipo === 'S');
 		const resposta = linkCalc.lerResposta({
 			contato_nome: nome || r.contato_nome, prazos_dias: r.prazos_dias, condicao_pagamento: r.condicao_pagamento, tipo_frete: r.tipo_frete,
 			valor_frete: r.valor_frete, prazo_entrega_dias: r.prazo_entrega_dias, observacao: r.observacao, recusou: true, motivo_recusa: motivo,
 			itens: itensAtuais.map((o) => ({ produto: o.produto, disponivel: o.disponivel, marca: o.marca, codigo_fornecedor: o.codigo_fornecedor, observacao: o.observacao,
 				perc_ipi: o.perc_ipi, prazo_entrega_dias: o.prazo_entrega_dias })),
-		}, k.itens);
+			servicos: servicosAtuais.map((o) => ({ servico: o.servico, disponivel: o.disponivel, observacao: o.observacao, prazo_entrega_dias: o.prazo_entrega_dias })),
+		}, k.itens, { servicos: k.servicos });
 		if (resposta.erros.length) return res.status(422).json({ message: 'Revise a recusa.', erros: resposta.erros });
 		const t = agora().dataHora;
 		await acoes.gravarRespostaFornecedor(k, f.fornecedor, resposta, { situacao: 'D', respondidoPor: 'F', usuario: 0, respondidoEm: t, conferir: conferirNaTransacao(link) });
@@ -418,4 +470,24 @@ async function recusar(req, res) {
 	}
 }
 
-module.exports = { chaveFront, limitePorIp, conferir, abrir, rascunho, enviar, recusar, localizar, limites, MENSAGEM_INVALIDO };
+/** POST /cotacao_publica/anexo — { token, anexo } — arquivo de solicitação de serviço marcado para o fornecedor (base64). */
+async function anexo(req, res) {
+	try {
+		const link = await linkDaRequisicao(req, res);
+		if (!link) return;
+		const k = await c.carregar(link.cotacao);
+		if (!k || !k.fornecedores.some((x) => x.fornecedor === link.fornecedor)) return naoEncontrado(res);
+		const a = (await anexosDoFornecedor(k, link)).find((x) => x.chave === String((req.body && req.body.anexo) || ''));
+		// Link válido, só o anexo saiu (desmarcado ou apagado): 410, para a página avisar sem tratar como link inválido
+		const sumiu = () => res.status(410).json({ message: 'Este anexo não está mais disponível. Recarregue a página ou fale com o comprador.' });
+		if (!a) return sumiu();
+		const [arq] = await consultar(`SELECT NOME_ORIGINAL nome, TIPO tipo, CONTEUDO conteudo FROM ${P()}_principal.solic_servico_anexo WHERE ID = :id AND ENVIAR_FORNECEDOR = 'S'`, { id: a.id });
+		if (!arq) return sumiu();
+		res.set('Cache-Control', 'no-store');
+		res.json({ nome: arq.nome, tipo: arq.tipo || 'application/octet-stream', conteudo: Buffer.from(arq.conteudo || []).toString('base64') });
+	} catch (erro) {
+		erroServidor(res, erro, 'anexo');
+	}
+}
+
+module.exports = { chaveFront, limitePorIp, conferir, abrir, rascunho, enviar, recusar, anexo, localizar, limites, MENSAGEM_INVALIDO };

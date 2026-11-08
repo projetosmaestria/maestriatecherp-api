@@ -330,7 +330,7 @@ module.exports.read = async function (req, res) {
 			       IF(c.DATA_PEDIDO > '1900-01-01', DATE_FORMAT(c.DATA_PEDIDO, '%Y-%m-%d'), NULL) AS data_pedido,
 			       DATE_FORMAT(c.DATA_APROVACAO, '%Y-%m-%d %H:%i:%s') AS data_aprovacao,
 			       c.TOTAL_PRODUTOS AS total_produtos, c.TOTAL_SERVICOS AS total_servicos, c.DESC_PROD AS desconto_produtos,
-			       c.VALOR_FRETE AS frete, c.OUTRAS_DESPESAS AS outras_despesas, c.TOTAL_IPI AS ipi, c.TOTAL_ICMS_ST AS icms_st,
+			       c.DESC_SERV AS desconto_servicos, c.VALOR_FRETE AS frete, c.OUTRAS_DESPESAS AS outras_despesas, c.TOTAL_IPI AS ipi, c.TOTAL_ICMS_ST AS icms_st,
 			       c.TOTAL_GERAL AS total_geral, c.FRETE AS tipo_frete, c.CONTATO AS contato,
 			       CONVERT(c.OBSERVACOES USING latin1) AS observacoes,
 			       c.FORNECEDOR AS fornecedor_codigo, ${SQL_NOME_FORNECEDOR('f')} AS fornecedor_nome, TRIM(f.RAZAO_SOCIAL) AS fornecedor_razao_social,
@@ -367,6 +367,7 @@ module.exports.read = async function (req, res) {
 			  LEFT JOIN ${P()}_publico.cad_prod d ON d.CODIGO = p.PRODUTO
 			 WHERE p.ORDEM = :codigo
 			 ORDER BY p.SEQUENCIA`, { codigo });
+		const servicosBrutos = await servicosDoOrcamento(codigo);
 		const parcelas = await consultar(`
 			SELECT p.PARCELA AS parcela, p.VALOR AS valor, DATE_FORMAT(p.VENCIMENTO, '%Y-%m-%d') AS vencimento, r.NOME AS tipo_recebimento,
 			       p.TIPO_RECEB AS tipo_recebimento_codigo
@@ -418,11 +419,13 @@ module.exports.read = async function (req, res) {
 			situacao_nome: SITUACOES[orc.situacao] || orc.situacao,
 			observacoes: String(orc.observacoes || '').replace(/\0/g, '').trim(),
 			total_produtos: numero(orc.total_produtos), total_servicos: numero(orc.total_servicos), desconto_produtos: numero(orc.desconto_produtos),
+			desconto_servicos: numero(orc.desconto_servicos),
 			frete: numero(orc.frete), outras_despesas: numero(orc.outras_despesas), ipi: numero(orc.ipi), icms_st: numero(orc.icms_st),
 			total_geral: numero(orc.total_geral),
 			parcelas: parcelas.map((p) => ({ ...p, valor: numero(p.valor) })),
 			observacoes_adicionais: observacoes,
 			itens,
+			servicos: servicosBrutos,
 			giro_dias: DIAS_GIRO,
 			permissoes: await permissoesDoUsuario(req),
 		});
@@ -676,7 +679,7 @@ const LOG_CADASTRO = {
 		centro_custo: 'Centro de custo', status: 'Status', data_recebimento: 'Previsão de entrega', contato: 'Contato',
 		numero_pedido_fornecedor: 'Nº do pedido no fornecedor', tipo_frete: 'Frete', valor_frete: 'Valor do frete',
 		outras_despesas: 'Outras despesas', forma_pagamento: 'Forma de pagamento', tipo_recebimento: 'Tipo de pagamento',
-		observacoes: 'Observações', itens: 'Produtos', parcelas: 'Parcelas', total_geral: 'Total geral',
+		observacoes: 'Observações', itens: 'Produtos', servicos: 'Serviços', parcelas: 'Parcelas', total_geral: 'Total geral',
 	},
 };
 
@@ -734,6 +737,70 @@ module.exports.padroes = async function (req, res) {
 		res.status(500).json({ message: 'Erro ao carregar os dados iniciais do orçamento.' });
 	}
 };
+
+/**
+ * Serviços do orçamento/pedido (ser_comp, tabela do desktop): quantidade e unitário com 2 casas, desconto em valor
+ * total da linha (o VDESC_SERV do CadOrdemCompras.pas) e APROVADO 'A' (conta no total) ou 'R' (reprovado).
+ */
+async function servicosDoOrcamento(codigo, transaction) {
+	const linhas = await consultar(`
+		SELECT s.SEQUENCIA AS sequencia, s.SERVICO AS servico, TRIM(cs.APLICACAO) AS descricao, TRIM(g.NOME) AS grupo,
+		       s.QUANTIDADE AS quantidade, s.UNITARIO AS unitario, s.DESCONTO AS desconto, s.APROVADO AS aprovado,
+		       s.QTDE_MOV AS qtde_mov, s.QTDE_FATURADA AS qtde_faturada
+		  FROM ${P()}_principal.ser_comp s
+		  LEFT JOIN ${P()}_publico.cad_serv cs ON cs.CODIGO = s.SERVICO
+		  LEFT JOIN ${P()}_publico.cad_sgru g ON g.CODIGO = cs.GRUPO AND cs.GRUPO > 0
+		 WHERE s.ORDEM = :codigo ORDER BY s.SEQUENCIA, s.CODIGO`, { codigo }, transaction);
+	return linhas.map((l) => {
+		const quantidade = arred(l.quantidade);
+		const unitario = arred(l.unitario);
+		const desconto = arred(l.desconto);
+		return {
+			sequencia: Number(l.sequencia), servico: Number(l.servico), descricao: l.descricao || `Serviço ${l.servico}`, grupo: l.grupo || '',
+			quantidade, unitario, desconto, total: arred(quantidade * unitario - desconto),
+			aprovado: String(l.aprovado || '').toUpperCase() === 'R' ? 'R' : 'A',
+			qtde_mov: arred(l.qtde_mov), qtde_faturada: arred(l.qtde_faturada),
+		};
+	});
+}
+
+/**
+ * Valida os serviços do corpo (ser_comp): serviço do cadastro e ativo, quantidade e unitário com 2 casas (as colunas
+ * de ser_comp são decimal(10,2)), desconto em valor total da linha entre zero e o valor da linha, APROVADO A/R.
+ * `atuais` = códigos já gravados no orçamento (serviço inativo que já estava continua aceito).
+ */
+async function validarServicos(brutos, param, erros, atuais = new Set()) {
+	const lista = Array.isArray(brutos) ? brutos : [];
+	if (lista.length > LIMITE_ITENS) erros.push(`O orçamento pode ter até ${LIMITE_ITENS} serviços.`);
+	const inteiro = (v) => parseInt(v, 10) || 0;
+	const cadastro = await nomesPorCodigo(`SELECT CODIGO AS codigo, TRIM(APLICACAO) AS nome, ATIVO AS ativo FROM ${P()}_publico.cad_serv WHERE CODIGO IN (:codigos)`,
+		lista.map((i) => inteiro(i && i.servico)));
+	return lista.slice(0, LIMITE_ITENS).map((i, n) => {
+		const rotulo = `Serviço da linha ${n + 1}`;
+		const servico = inteiro(i && i.servico);
+		const sv = cadastro.get(servico);
+		if (!servico) { erros.push(`${rotulo}: escolha o serviço.`); return null; }
+		if (!sv) { erros.push(`${rotulo}: serviço ${servico} não encontrado.`); return null; }
+		if (sv.ativo === 'N' && !atuais.has(servico)) erros.push(`${rotulo}: o serviço ${servico} - ${sv.nome} está inativo.`);
+		const quantidade = Number(i.quantidade);
+		const unitario = Number(i.unitario);
+		const desconto = Number(i.desconto || 0);
+		if (!Number.isFinite(quantidade) || quantidade <= 0 || quantidade > 99999999) erros.push(`${rotulo}: a quantidade de ${servico} - ${sv.nome} deve ser maior que zero.`);
+		if (!Number.isFinite(unitario) || unitario < 0 || unitario > 99999999 || (unitario === 0 && !param.permitir_unitario_zero)) {
+			erros.push(`${rotulo}: informe o preço unitário de ${servico} - ${sv.nome} (o valor unitário deve ser maior que 0 (zero)).`);
+		}
+		// ser_comp.QUANTIDADE e UNITARIO são decimal(10,2): mais casas seriam cortadas pelo banco
+		const casas2 = (v) => Number.isFinite(v) && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
+		if (Number.isFinite(quantidade) && quantidade > 0 && !casas2(quantidade)) erros.push(`${rotulo}: a quantidade de ${servico} - ${sv.nome} aceita até 2 casas decimais.`);
+		if (Number.isFinite(unitario) && unitario > 0 && !casas2(unitario)) erros.push(`${rotulo}: o preço unitário de ${servico} - ${sv.nome} aceita até 2 casas decimais.`);
+		const q = arred(quantidade);
+		const u = arred(unitario);
+		const bruto = arred((Number.isFinite(q) ? q : 0) * (Number.isFinite(u) ? u : 0));
+		if (!Number.isFinite(desconto) || desconto < 0 || arred(desconto) > bruto) erros.push(`${rotulo}: o desconto de ${servico} - ${sv.nome} deve ficar entre zero e o valor do serviço.`);
+		const aprovado = String(i.aprovado || 'A').toUpperCase() === 'R' ? 'R' : 'A';
+		return { servico, nome: sv.nome, quantidade: q || 0, unitario: u || 0, desconto: arred(desconto) || 0, bruto, aprovado };
+	}).filter(Boolean);
+}
 
 /** Unidades de compra do produto (unid_prod), com a padrão de entrada primeiro. */
 async function unidadesDosProdutos(produtos) {
@@ -853,9 +920,10 @@ async function montarOrcamento(corpo) {
 	if (d.status && !status.has(d.status)) erros.push(`Status ${d.status} não encontrado.`);
 	if (d.forma_pagamento && !formas.has(d.forma_pagamento)) erros.push(`Forma de pagamento ${d.forma_pagamento} não encontrada.`);
 
-	// Itens
+	// Itens (produtos) e serviços: ao menos um dos dois (o orçamento pode ser só de serviços, como no desktop)
 	const brutos = Array.isArray(b.itens) ? b.itens : [];
-	if (!brutos.length) erros.push('Inclua ao menos um produto.');
+	const servicos = await validarServicos(b.servicos, param, erros, new Set((b._servicos_atuais || []).map(Number)));
+	if (!brutos.length && !(Array.isArray(b.servicos) && b.servicos.length)) erros.push('Inclua ao menos um produto ou um serviço.');
 	if (brutos.length > LIMITE_ITENS) erros.push(`O orçamento pode ter até ${LIMITE_ITENS} produtos.`);
 	const codigosProdutos = brutos.map((i) => inteiro(i && i.produto));
 	const [produtos, unidades] = await Promise.all([
@@ -918,7 +986,12 @@ async function montarOrcamento(corpo) {
 
 	const totalProdutos = arred(itens.reduce((s, i) => s + i.bruto, 0));
 	const descontoProdutos = arred(itens.reduce((s, i) => s + i.desconto, 0));
-	const totalGeral = arred(totalProdutos - descontoProdutos + d.valor_frete + d.outras_despesas);
+	// Serviços: só os aprovados (APROVADO 'A') entram nos totais, como o CadOrdemCompras.pas (TOTAL_SERVICOS e DESC_SERV)
+	const aprovados = servicos.filter((sv) => sv.aprovado === 'A');
+	const totalServicos = arred(aprovados.reduce((s, i) => s + i.bruto, 0));
+	const descontoServicos = arred(aprovados.reduce((s, i) => s + i.desconto, 0));
+	const totalGeral = arred(totalProdutos - descontoProdutos + totalServicos - descontoServicos + d.valor_frete + d.outras_despesas);
+	if (!itens.length && d.valor_frete > 0) erros.push('Valor do frete: o frete é rateado nos produtos; um orçamento só de serviços não tem frete.');
 
 	// Frete rateado nos itens pelo valor líquido; a diferença de arredondamento fica no último
 	let restante = d.valor_frete;
@@ -958,9 +1031,10 @@ async function montarOrcamento(corpo) {
 		outras_despesas: moedaBr(d.outras_despesas), forma_pagamento: nome(formas, d.forma_pagamento),
 		tipo_recebimento: parcelas.length ? nome(tipos, d.tipo_recebimento) : '', observacoes: d.observacoes,
 		itens: descreverItens(itens.map((i) => ({ produto: i.produto, nome: i.nome, quantidade: i.quantidade, sigla: i.unidade.sigla, unitario: i.unitario, desconto: i.desconto }))),
+		servicos: descreverServicos(servicos),
 		parcelas: descreverParcelas(parcelas), total_geral: moedaBr(totalGeral),
 	};
-	return { erros, dados: { ...d, itens, parcelas, totalProdutos, descontoProdutos, totalGeral }, log, param };
+	return { erros, dados: { ...d, itens, servicos, parcelas, totalProdutos, descontoProdutos, totalServicos, descontoServicos, totalGeral }, log, param };
 }
 
 /** Empresa liberada ao usuário e fornecedor da lista do colaborador (mensagem do desktop). */
@@ -973,6 +1047,10 @@ async function conferirAcesso(req, dados) {
 
 function descreverItens(itens) {
 	return itens.map((i) => `${qtdBr(i.quantidade)} ${i.sigla} ${i.produto} - ${i.nome} a ${moedaBr(i.unitario)}${numero(i.desconto) ? ` (desc. ${moedaBr(i.desconto)})` : ''}`).join('; ');
+}
+
+function descreverServicos(servicos) {
+	return (servicos || []).map((i) => `${qtdBr(i.quantidade)} ${i.servico} - ${i.nome || i.descricao || ''} a ${moedaBr(i.unitario)}${numero(i.desconto) ? ` (desc. ${moedaBr(i.desconto)})` : ''}${i.aprovado === 'R' ? ' [reprovado]' : ''}`).join('; ');
 }
 
 function descreverParcelas(parcelas) {
@@ -1003,6 +1081,7 @@ async function orcamentoParaLog(codigo, transaction, visivel = '') {
 		SELECT p.PRODUTO AS produto, TRIM(d.DESCRICAO) AS nome, p.QUANTIDADE AS quantidade, TRIM(p.UNIDADE) AS sigla, p.UNITARIO AS unitario, p.DESCONTO AS desconto
 		  FROM ${P()}_principal.pro_comp p LEFT JOIN ${P()}_publico.cad_prod d ON d.CODIGO = p.PRODUTO
 		 WHERE p.ORDEM = :codigo ORDER BY p.SEQUENCIA`, { codigo }, transaction);
+	const servicos = await servicosDoOrcamento(codigo, transaction);
 	const parcelas = await consultar(`
 		SELECT p.PARCELA AS parcela, DATE_FORMAT(p.VENCIMENTO, '%Y-%m-%d') AS vencimento, p.VALOR AS valor, p.TIPO_RECEB AS tipo, r.NOME AS tipo_nome
 		  FROM ${P()}_principal.par_comp p LEFT JOIN ${P()}_financeiro.tip_rece r ON r.CODIGO = p.TIPO_RECEB
@@ -1010,6 +1089,7 @@ async function orcamentoParaLog(codigo, transaction, visivel = '') {
 	const nome = (cod, texto) => (Number(cod) > 0 ? `${cod} - ${String(texto || '').trim()}` : '');
 	return {
 		situacao: c.situacao,
+		servicos,
 		log: {
 			empresa: nome(c.FILIAL, c.empresa), fornecedor: nome(c.FORNECEDOR, c.fornecedor), comprador: nome(c.COMPRADOR, c.comprador),
 			solicitante: nome(c.SOLICITANTE, c.solicitante), setor: nome(c.SETOR, c.setor), centro_custo: nome(c.DEPART, c.centro_custo),
@@ -1018,7 +1098,8 @@ async function orcamentoParaLog(codigo, transaction, visivel = '') {
 			valor_frete: moedaBr(c.valor_frete), outras_despesas: moedaBr(c.outras_despesas), forma_pagamento: nome(c.FORMA_PAGAMENTO, c.forma_pagamento),
 			tipo_recebimento: parcelas.length ? nome(parcelas[0].tipo, parcelas[0].tipo_nome) : '',
 			observacoes: String(c.observacoes || '').replace(/\0/g, '').trim(),
-			itens: descreverItens(itens), parcelas: descreverParcelas(parcelas), total_geral: moedaBr(c.total_geral),
+			itens: descreverItens(itens), servicos: descreverServicos(servicos.map((x) => ({ ...x, nome: x.descricao }))),
+			parcelas: descreverParcelas(parcelas), total_geral: moedaBr(c.total_geral),
 		},
 	};
 }
@@ -1054,6 +1135,15 @@ async function gravarItensEParcelas(codigo, d, transaction) {
 			transaction,
 		});
 	}
+	// Serviços como o CadOrdemCompras.pas grava (ORDEM, SEQUENCIA, SERVICO, QUANTIDADE, UNITARIO, DESCONTO, APROVADO); QTDE_MOV e
+	// QTDE_FATURADA nascem zeradas (a entrada da nota do desktop soma) e COBRAR_PROX fica no padrão 'N' (campo sem uso no desktop)
+	let seqServico = 0;
+	for (const sv of d.servicos || []) {
+		await db_principal.query(`
+			INSERT INTO ${P()}_principal.ser_comp (ORDEM, SEQUENCIA, SERVICO, QUANTIDADE, QTDE_MOV, QTDE_FATURADA, UNITARIO, DESCONTO, APROVADO, COBRAR_PROX)
+			VALUES (:codigo, :sequencia, :servico, :quantidade, 0, 0, :unitario, :desconto, :aprovado, 'N')`,
+		{ replacements: { codigo, sequencia: ++seqServico, servico: sv.servico, quantidade: sv.quantidade, unitario: sv.unitario, desconto: sv.desconto, aprovado: sv.aprovado }, transaction });
+	}
 	for (const p of d.parcelas) {
 		await db_principal.query(`
 			INSERT INTO ${P()}_principal.par_comp (ORDEM, PARCELA, VALOR, VENCIMENTO, TIPO_RECEB)
@@ -1069,7 +1159,8 @@ function colunasCabecalho(d) {
 		status: d.status, FORMA_PAGAMENTO: d.forma_pagamento, QTDE_PGTO: d.qtde_parcelas, PRIMEIRO_PGTO: d.primeiro_pgto,
 		INTERVALO_PGTO: d.intervalo_pgto, DATA_RECEB: d.data_recebimento || '0000-00-00', CONTATO: d.contato,
 		NUMERO_PEDIDO_FORNECEDOR: d.numero_pedido_fornecedor, FRETE: d.tipo_frete, VALOR_FRETE: d.valor_frete,
-		OUTRAS_DESPESAS: d.outras_despesas, TOTAL_PRODUTOS: d.totalProdutos, DESC_PROD: d.descontoProdutos, TOTAL_GERAL: d.totalGeral,
+		OUTRAS_DESPESAS: d.outras_despesas, TOTAL_PRODUTOS: d.totalProdutos, DESC_PROD: d.descontoProdutos,
+		TOTAL_SERVICOS: d.totalServicos || 0, DESC_SERV: d.descontoServicos || 0, TOTAL_GERAL: d.totalGeral,
 		OBSERVACOES: Buffer.from(d.observacoes, 'latin1'),
 	};
 }
@@ -1107,6 +1198,7 @@ async function gravarInclusao({ dados, param }, usuario, transaction) {
 }
 
 module.exports.inclusao = { preparar: prepararInclusao, gravar: gravarInclusao, LOG: LOG_CADASTRO };
+module.exports.interno = { montarOrcamento, validarServicos, servicosDoOrcamento, colunasCabecalho };
 
 /** POST /orcamentos_compra — novo orçamento em aberto (027.02). */
 module.exports.criar = async function (req, res) {
@@ -1131,7 +1223,12 @@ module.exports.alterar = async function (req, res) {
 	try {
 		if (!(await helper.verificarPermissao(PERMISSAO.alterar.codigo, req.userId))) return semPermissao(res, 'alterar orçamentos de compra', PERMISSAO.alterar);
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
-		const { erros, dados, log } = await montarOrcamento(req.body);
+		// Serviços gravados: sem `servicos` no corpo (tela ou aplicativo antigos), os do orçamento continuam como estão,
+		// nos totais e nas parcelas — antes a alteração recalculava o total sem eles e deixava TOTAL_SERVICOS antigo
+		const servicosAtuais = codigo ? await servicosDoOrcamento(codigo) : [];
+		const corpo = { ...(req.body || {}), _servicos_atuais: servicosAtuais.map((x) => x.servico) };
+		if (!Array.isArray(corpo.servicos)) corpo.servicos = servicosAtuais.map(({ servico, quantidade, unitario, desconto, aprovado }) => ({ servico, quantidade, unitario, desconto, aprovado }));
+		const { erros, dados, log } = await montarOrcamento(corpo);
 		erros.push(...(await conferirAcesso(req, dados)));
 		if (erros.length) return responderErros(res, erros);
 
@@ -1149,6 +1246,7 @@ module.exports.alterar = async function (req, res) {
 				`UPDATE ${P()}_principal.cad_comp SET ${Object.keys(colunas).map((n) => `${n} = :${n}`).join(', ')} WHERE CODIGO = :codigo AND SITUACAO = 'EA'`,
 				{ replacements: { ...colunas, codigo }, transaction });
 			await db_principal.query(`DELETE FROM ${P()}_principal.pro_comp WHERE ORDEM = :codigo`, { replacements: { codigo }, transaction });
+			await db_principal.query(`DELETE FROM ${P()}_principal.ser_comp WHERE ORDEM = :codigo`, { replacements: { codigo }, transaction });
 			await db_principal.query(`DELETE FROM ${P()}_principal.par_comp WHERE ORDEM = :codigo`, { replacements: { codigo }, transaction });
 			await gravarItensEParcelas(codigo, dados, transaction);
 			return { status: 200 };

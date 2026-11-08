@@ -85,10 +85,11 @@ async function permissoesDoUsuario(req) {
 
 /* ---------- Listagem ---------- */
 
+// Nº: produtos e serviços têm numerações próprias; a ordem pelo número segue a data e depois o número
 const ORDENACOES = {
-	codigo: 's.CODIGO', data: 's.DATA', produto: 'p.DESCRICAO', produto_codigo: 's.PRODUTO', quantidade: 's.QUANTIDADE',
-	solicitante: 'solicitante_nome', data_expec_receb: 's.DATA_EXPEC_RECEB', empresa: 's.FILIAL', cotacao: 'cotacao',
-	situacao: 's.SITUACAO', geracao: 's.GERACAO',
+	codigo: 'u.data', data: 'u.data', produto: 'u.descricao', produto_codigo: 'u.item', quantidade: 'u.quantidade',
+	solicitante: 'solicitante_nome', data_expec_receb: 'u.data_esperada', empresa: 'u.filial', cotacao: 'cotacao_num',
+	situacao: 'u.situacao', geracao: 'u.geracao', tipo: 'u.tipo',
 };
 
 function ordenacao(param, catalogo = {}, colunas = []) {
@@ -96,16 +97,16 @@ function ordenacao(param, catalogo = {}, colunas = []) {
 		const [o] = JSON.parse(param || '[]');
 		const campo = o && (ORDENACOES[o.campo] || colunasGrid.ordemDa(catalogo, colunas, o.campo));
 		const dir = o && String(o.ordem).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
-		if (campo) return `${campo} ${dir}, s.CODIGO ${dir}`;
+		if (campo) return `${campo} ${dir}, u.codigo ${dir}, u.tipo ${dir}`;
 	} catch (e) { /* ordem inválida: usa a padrão */ }
-	return 's.CODIGO DESC';
+	return 'u.data DESC, u.codigo DESC, u.tipo DESC';
 }
 
 const JUNCOES = () => `
 	LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = s.PRODUTO
 	LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = s.SOLICITANTE AND s.SOLICITANTE > 0`;
 
-/** Campos de uma solicitação (listagem, leitura e prévia). */
+/** Campos de uma solicitação de produto (leitura, prévia e ações). */
 const CAMPOS = () => `
 	s.CODIGO AS codigo, DATE_FORMAT(s.DATA, '%Y-%m-%d') AS data, s.FILIAL AS filial, ${nomeEmpresa('e')} AS empresa,
 	s.SOLICITANTE AS solicitante, ${nomeColaborador('v')} AS solicitante_nome,
@@ -122,6 +123,7 @@ function formatar(l) {
 	const cotacao = Number(l.cotacao_ligada) || Number(l.cotacao_item) || 0;
 	return {
 		...l,
+		tipo: 'P', chave: `P-${l.codigo}`, numero: String(l.codigo), servico: null,
 		quantidade: numero(l.quantidade),
 		cotacao: cotacao || null,
 		cotacao_ligada: undefined,
@@ -134,37 +136,91 @@ function formatar(l) {
 	};
 }
 
+/* Listagem unificada (produtos e serviços): colunas da subconsulta "u" (solicitacao_compra_filtros.SQL.unificada) */
+const CAMPOS_LISTAGEM = () => {
+	const S = filtrosSolicitacao.SQL;
+	return `
+	u.tipo AS tipo, u.codigo AS codigo, DATE_FORMAT(u.data, '%Y-%m-%d') AS data, u.filial AS filial, ${nomeEmpresa('e')} AS empresa,
+	u.solicitante AS solicitante, ${nomeColaborador('v')} AS solicitante_nome,
+	IF(u.tipo = 'P', u.item, NULL) AS produto, IF(u.tipo = 'S', u.item, NULL) AS servico, u.descricao AS descricao,
+	NULLIF(TRIM(u.referencia), '') AS referencia, NULLIF(TRIM(u.num_fabricante), '') AS num_fabricante, u.item_ativo AS produto_ativo,
+	${S.unidade()} AS unidade, u.quantidade AS quantidade,
+	IF(u.data_esperada > '1900-01-01', DATE_FORMAT(u.data_esperada, '%Y-%m-%d'), NULL) AS data_expec_receb,
+	TRIM(u.observacao) AS observacao, u.situacao AS situacao, u.geracao AS geracao, NULLIF(TRIM(u.motivo_rejeicao), '') AS motivo_rejeicao,
+	${S.cotacaoU()} AS cotacao_num, IF(${S.emCotacaoU()}, 1, 0) AS em_cotacao_sql, u.lig_cotacao AS cotacao_ligada,
+	(SELECT c.SITUACAO FROM ${P()}_principal.cad_cota c WHERE c.CODIGO = ${S.cotacaoU()}) AS cotacao_situacao,
+	IF(u.tipo = 'S', u.escopo, NULL) AS escopo, IF(u.tipo = 'S', u.local_execucao, NULL) AS local_execucao,
+	IF(u.tipo = 'S', u.nao_cadastrado = 'S', 0) AS nao_cadastrado, IF(u.tipo = 'S', u.descricao_livre, NULL) AS descricao_livre,
+	NULLIF(u.orcamento, 0) AS orcamento`;
+};
+
+function formatarListagem(l) {
+	const tipo = l.tipo === 'S' ? 'S' : 'P';
+	const cotacao = Number(l.cotacao_num) || 0;
+	const { cotacao_num, em_cotacao_sql, ...resto } = l;
+	return {
+		...resto,
+		tipo, chave: `${tipo}-${l.codigo}`, numero: tipo === 'S' ? `S-${l.codigo}` : String(l.codigo),
+		codigo: Number(l.codigo), produto: l.produto === null ? null : Number(l.produto), servico: l.servico === null ? null : Number(l.servico),
+		quantidade: numero(l.quantidade),
+		cotacao: cotacao || null,
+		cotacao_ligada: undefined,
+		em_cotacao: !!Number(em_cotacao_sql),
+		cotacao_perdida: !!(tipo === 'S' && Number(l.cotacao_ligada) && !cotacao && l.situacao === 'W'),
+		nao_cadastrado: !!Number(l.nao_cadastrado),
+		situacao_nome: regras.SITUACOES[l.situacao] || l.situacao,
+		geracao_nome: regras.GERACOES[l.geracao] || l.geracao,
+		unidade: l.unidade || (tipo === 'P' ? 'UND' : ''),
+		orcamento: Number(l.orcamento) || null,
+		data_vencida: !!(l.situacao === 'W' && l.data_expec_receb && l.data_expec_receb < hoje()),
+	};
+}
+
 /**
- * GET /solicitacoes_compra?situacao=W&filial=&solicitante=&produto=&em_cotacao=S|N&data_inicio=&data_fim=&texto=
- * &avancado=&colunas=&somente_total=1&ordem=&offset=&limit= — `situacao` aceita lista (W,A) ou "todas" (padrão: W);
- * limit=-1 = todas (até 50.000, para a exportação).
+ * GET /solicitacoes_compra?tipo=P|S|todos&situacao=W&filial=&solicitante=&produto=&servico=&em_cotacao=S|N&data_inicio=&data_fim=
+ * &texto=&avancado=&colunas=&somente_total=1&ordem=&offset=&limit= — produtos e serviços juntos (chave tipada "P-1"/"S-1");
+ * `situacao` aceita lista (W,A) ou "todas" (padrão: W); limit=-1 = todas (até 50.000, para a exportação).
  */
 async function index(req, res) {
 	try {
 		if (!(await exigir(req, res, 'consultar', 'consultar solicitações de compra'))) return;
-		const filtros = [`(1 = 1${await visibilidade(req)})`];
+		const S = filtrosSolicitacao.SQL;
 		const valores = {};
+		// Situação e empresas liberadas entram em cada lado da subconsulta (menos linhas para juntar)
+		let ondeP = await visibilidade(req, 's');
+		let ondeS = await visibilidade(req, 'ss');
 		const situacao = String(req.query.situacao || 'W');
 		if (situacao.toLowerCase() !== 'todas') {
-			const pedidas = situacao.toUpperCase().split(',').map((s) => s.trim()).filter((s) => regras.SITUACOES[s]);
-			filtros.push('s.SITUACAO IN (:situacoes)');
+			const pedidas = situacao.toUpperCase().split(',').map((x) => x.trim()).filter((x) => regras.SITUACOES[x]);
 			valores.situacoes = pedidas.length ? pedidas : ['W'];
+			ondeP += ' AND s.SITUACAO IN (:situacoes)';
+			ondeS += ' AND ss.SITUACAO IN (:situacoes)';
 		}
-		for (const [param, coluna] of [['filial', 's.FILIAL'], ['solicitante', 's.SOLICITANTE'], ['produto', 's.PRODUTO']]) {
+		const tipoPedido = String(req.query.tipo || '').toUpperCase();
+		let tipos = tipoPedido === 'P' || tipoPedido === 'S' ? [tipoPedido] : ['P', 'S'];
+		const filtros = ['1 = 1'];
+		for (const [param, coluna] of [['filial', 'u.filial'], ['solicitante', 'u.solicitante']]) {
 			const v = parseInt(req.query[param], 10);
 			if (v > 0) { filtros.push(`${coluna} = :${param}`); valores[param] = v; }
 		}
-		if (req.query.em_cotacao === 'S') filtros.push(filtrosSolicitacao.SQL.emCotacao());
-		if (req.query.em_cotacao === 'N') filtros.push(`NOT ${filtrosSolicitacao.SQL.emCotacao()}`);
-		if (regras.dataValida(req.query.data_inicio)) { filtros.push('s.DATA >= :dataInicio'); valores.dataInicio = req.query.data_inicio; }
-		if (regras.dataValida(req.query.data_fim)) { filtros.push('s.DATA <= :dataFim'); valores.dataFim = req.query.data_fim; }
+		const produto = parseInt(req.query.produto, 10);
+		if (produto > 0) { tipos = tipos.filter((t) => t === 'P'); filtros.push('u.item = :produto'); valores.produto = produto; }
+		const servico = parseInt(req.query.servico, 10);
+		if (servico > 0) { tipos = tipos.filter((t) => t === 'S'); filtros.push('u.item = :servico'); valores.servico = servico; }
+		if (!tipos.length) tipos = ['P'];
+		if (req.query.em_cotacao === 'S') filtros.push(S.emCotacaoU());
+		if (req.query.em_cotacao === 'N') filtros.push(`NOT ${S.emCotacaoU()}`);
+		if (regras.dataValida(req.query.data_inicio)) { filtros.push('u.data >= :dataInicio'); valores.dataInicio = req.query.data_inicio; }
+		if (regras.dataValida(req.query.data_fim)) { filtros.push('u.data <= :dataFim'); valores.dataFim = req.query.data_fim; }
 		const texto = String(req.query.texto || '').trim();
 		if (texto) {
 			valores.texto = `%${texto}%`;
-			const porCodigo = /^\d+$/.test(texto) ? ' OR s.CODIGO = :codigoTexto OR s.PRODUTO = :codigoTexto OR s.LIG_ID_COTACAO = :codigoTexto' : '';
-			if (porCodigo) valores.codigoTexto = Number(texto);
-			filtros.push(`(p.DESCRICAO LIKE :texto OR p.NUM_ORIGINAL LIKE :texto OR p.NUM_FABRICANTE LIKE :texto OR v.NOME LIKE :texto OR v.APELIDO LIKE :texto
-				OR CONVERT(s.OBSERVACAO USING latin1) LIKE :texto${porCodigo})`);
+			const m = texto.toUpperCase().match(/^([PS])-?(\d+)$/);
+			let porCodigo = '';
+			if (m) { porCodigo = ' OR (u.tipo = :tipoTexto AND u.codigo = :codigoTexto)'; valores.tipoTexto = m[1]; valores.codigoTexto = Number(m[2]); }
+			else if (/^\d+$/.test(texto)) { porCodigo = ' OR u.codigo = :codigoTexto OR u.item = :codigoTexto OR u.lig_cotacao = :codigoTexto'; valores.codigoTexto = Number(texto); }
+			filtros.push(`(u.descricao LIKE :texto OR u.referencia LIKE :texto OR u.num_fabricante LIKE :texto OR v.NOME LIKE :texto OR v.APELIDO LIKE :texto
+				OR u.observacao LIKE :texto OR u.escopo LIKE :texto OR u.descricao_livre LIKE :texto OR u.local_execucao LIKE :texto${porCodigo})`);
 		}
 		if (req.query.avancado) {
 			try {
@@ -181,18 +237,20 @@ async function index(req, res) {
 		const todos = String(req.query.limit) === '-1';
 		const limit = todos ? 50000 : Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 100);
 		const onde = filtros.join(' AND ');
+		const de = `${S.unificada({ ondeP, ondeS, tipos })} u
+			LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = u.solicitante AND u.solicitante > 0
+			LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = u.filial`;
 
-		const [{ total }] = await consultar(`SELECT COUNT(*) AS total FROM ${P()}_principal.solic_compra s ${JUNCOES()} WHERE ${onde}`, valores);
+		const [{ total }] = await consultar(`SELECT COUNT(*) AS total FROM ${de} WHERE ${onde}`, valores);
 		if (req.query.somente_total === '1') return res.json({ total: Number(total) });
 		const linhas = await consultar(`
-			SELECT ${CAMPOS()} ${colunasGrid.selectExtra(catalogoColunas, colunas)}
-			  FROM ${P()}_principal.solic_compra s ${JUNCOES()}
-			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = s.FILIAL
+			SELECT ${CAMPOS_LISTAGEM()} ${colunasGrid.selectExtra(catalogoColunas, colunas)}
+			  FROM ${de}
 			 WHERE ${onde}
 			 ORDER BY ${ordenacao(req.query.ordem, catalogoColunas, colunas)}
 			 LIMIT :limit OFFSET :offset`, { ...valores, limit, offset });
 
-		res.json({ total: Number(total), data: linhas.map(formatar), permissoes: await permissoesDoUsuario(req) });
+		res.json({ total: Number(total), data: linhas.map(formatarListagem), permissoes: await permissoesDoUsuario(req) });
 	} catch (erro) {
 		console.error('Erro ao listar solicitações de compra:', erro);
 		res.status(500).json({ message: 'Erro ao listar as solicitações de compra.' });
@@ -279,7 +337,21 @@ async function aguardando(req, res) {
 	try {
 		if (!(await exigir(req, res, 'consultar', 'consultar solicitações de compra'))) return;
 		const produtos = String(req.query.produtos || '').split(',').map((p) => regras.inteiro(p)).filter(Boolean).slice(0, 200);
-		if (!produtos.length) return res.json({ data: [] });
+		const servicos = String(req.query.servicos || '').split(',').map((p) => regras.inteiro(p)).filter(Boolean).slice(0, 200);
+		const excluirServico = regras.inteiro(req.query.excluir_servico);
+		// Serviços: o mesmo serviço já aguardando na empresa é só aviso (dois serviços iguais podem ser legítimos)
+		const doServico = servicos.length ? (await consultar(`
+			SELECT ss.CODIGO AS codigo, ss.SERVICO AS servico, TRIM(sv.APLICACAO) AS descricao, ss.FILIAL AS filial, ${nomeEmpresa('e')} AS empresa,
+			       ss.QUANTIDADE AS quantidade, ss.UNIDADE AS unidade, DATE_FORMAT(ss.DATA, '%Y-%m-%d') AS data, ${nomeColaborador('v')} AS solicitante_nome,
+			       ss.LIG_ID_COTACAO AS cotacao, LEFT(ss.ESCOPO, 200) AS escopo
+			  FROM ${P()}_principal.solic_servico ss
+			  LEFT JOIN ${P()}_publico.cad_serv sv ON sv.CODIGO = ss.SERVICO
+			  LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = ss.SOLICITANTE AND ss.SOLICITANTE > 0
+			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = ss.FILIAL
+			 WHERE ss.SITUACAO = 'W' AND ss.SERVICO IN (:servicos) AND ss.CODIGO <> :excluirServico${await visibilidade(req, 'ss')}
+			 ORDER BY ss.SERVICO, ss.CODIGO LIMIT 500`, { servicos, excluirServico }))
+			.map((l) => ({ ...l, tipo: 'S', numero: `S-${l.codigo}`, quantidade: numero(l.quantidade), cotacao: Number(l.cotacao) || null })) : [];
+		if (!produtos.length) return res.json({ data: [], servicos: doServico });
 		const excluir = regras.inteiro(req.query.excluir);
 		const linhas = await consultar(`
 			SELECT s.CODIGO AS codigo, s.PRODUTO AS produto, TRIM(p.DESCRICAO) AS descricao, s.FILIAL AS filial, ${nomeEmpresa('e')} AS empresa,
@@ -289,7 +361,7 @@ async function aguardando(req, res) {
 			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = s.FILIAL
 			 WHERE s.SITUACAO = 'W' AND s.PRODUTO IN (:produtos) AND s.CODIGO <> :excluir${await visibilidade(req)}
 			 ORDER BY s.PRODUTO, s.CODIGO LIMIT 500`, { produtos, excluir });
-		res.json({ data: linhas.map((l) => ({ ...l, quantidade: numero(l.quantidade), cotacao: Number(l.cotacao) || null })) });
+		res.json({ data: linhas.map((l) => ({ ...l, quantidade: numero(l.quantidade), cotacao: Number(l.cotacao) || null })), servicos: doServico });
 	} catch (erro) {
 		console.error('Erro ao consultar solicitações aguardando:', erro);
 		res.status(500).json({ message: 'Erro ao consultar as solicitações aguardando.' });
@@ -348,11 +420,23 @@ async function criar(req, res) {
 		const corpo = req.body || {};
 		const cab = await validarCabecalho(req, corpo);
 		if (cab.semPermissaoOutro) return res.status(403).json({ message: mensagemPermissao('fazer solicitações de compra em nome de outro colaborador', PERMISSAO.outro) });
-		const brutos = Array.isArray(corpo.itens) ? corpo.itens : [];
+		// Cada linha é um produto (tipo P, o padrão) ou um serviço (tipo S, tabela solic_servico)
+		const todas = Array.isArray(corpo.itens) ? corpo.itens : [];
+		const brutos = todas.filter((b) => String((b && b.tipo) || 'P').toUpperCase() !== 'S');
+		const brutosServicos = todas.filter((b) => String((b && b.tipo) || 'P').toUpperCase() === 'S');
 		const erros = [...cab.erros];
-		if (!brutos.length) erros.push('Inclua pelo menos um produto.');
-		if (brutos.length > regras.LIMITE_ITENS) erros.push(`No máximo ${regras.LIMITE_ITENS} produtos por vez.`);
+		if (!todas.length) erros.push('Inclua pelo menos um produto ou serviço.');
+		if (todas.length > regras.LIMITE_ITENS) erros.push(`No máximo ${regras.LIMITE_ITENS} itens por vez.`);
 		erros.push(...regras.repetidos(brutos));
+		const servicosCtrl = require('./solicitacao_servico');
+		const regrasServico = require('../../services/compras/solicitacao_servico');
+		const vs = await servicosCtrl.validarServicos(brutosServicos, { filial: cab.filial, rotuloUnico: brutosServicos.length === 1 && !brutos.length });
+		erros.push(...vs.erros);
+		vs.itens.forEach((i, n) => {
+			const lidos = regrasServico.lerAnexos(i.anexos_novos, { rotulo: brutosServicos.length > 1 ? `Anexos do serviço ${n + 1}` : 'Anexos' });
+			erros.push(...lidos.erros);
+			i.anexos = lidos.anexos;
+		});
 		const produtos = await produtosPorCodigo(brutos.map((b) => regras.inteiro(b && b.produto)));
 		const itens = brutos.slice(0, regras.LIMITE_ITENS).map((b, n) => {
 			const r = regras.validarItem(b, produtos.get(regras.inteiro(b && b.produto)) || null, { rotulo: brutos.length > 1 ? `Produto ${n + 1}` : 'Produto', hoje: hoje() });
@@ -363,7 +447,9 @@ async function criar(req, res) {
 
 		const data = hoje();
 		const criadas = [];
+		let servicosCriados = [];
 		await db_principal.transaction(async (transaction) => {
+			servicosCriados = await servicosCtrl.inserirServicos(cab, vs.itens, Number(req.userId) || 0, transaction);
 			for (const i of itens) {
 				const [id] = await inserir(`INSERT INTO ${P()}_principal.solic_compra
 					(DATA, FILIAL, SOLICITANTE, PRODUTO, QUANTIDADE, OBSERVACAO, SITUACAO, GERACAO, DATA_EXPEC_RECEB, LIG_ID_COTACAO)
@@ -379,10 +465,16 @@ async function criar(req, res) {
 				depois: regras.paraLog({ ...c, filial: cab.filial, empresa: cab.empresa.nome, solicitante: cab.solicitante, solicitante_nome: cab.colaborador.nome, descricao: p.descricao, situacao: 'W' }),
 			});
 		}
+		await servicosCtrl.registrarInclusao(req, cab, servicosCriados);
+		const chaves = [...criadas.map((x) => `P-${x.codigo}`), ...servicosCriados.map((x) => `S-${x.codigo}`)];
+		const numeros = [...criadas.map((x) => String(x.codigo)), ...servicosCriados.map((x) => `S-${x.codigo}`)];
 		res.status(201).json({
-			message: criadas.length === 1 ? `Solicitação de compra ${criadas[0].codigo} incluída.` : `${criadas.length} solicitações de compra incluídas.`,
+			message: chaves.length === 1 ? `Solicitação ${criadas.length ? 'de compra' : 'de serviço'} ${numeros[0]} incluída.` : `${chaves.length} solicitações incluídas (${numeros.join(', ')}).`,
 			codigos: criadas.map((c) => c.codigo),
-			codigo: criadas[0].codigo,
+			servicos: servicosCriados.map((c) => c.codigo),
+			chaves,
+			codigo: criadas.length ? criadas[0].codigo : null,
+			chave: chaves[0],
 		});
 	} catch (erro) {
 		console.error('Erro ao incluir solicitação de compra:', erro);
@@ -440,6 +532,6 @@ async function alterar(req, res) {
 
 module.exports = {
 	index, read, padroes, aguardando, criar, alterar,
-	carregar, carregarVarias, exigir, pode, mensagemPermissao, visibilidade, permissoesDoUsuario, decimaisDaEmpresa,
+	carregar, carregarVarias, exigir, pode, mensagemPermissao, visibilidade, permissoesDoUsuario, decimaisDaEmpresa, validarCabecalho,
 	PERMISSAO, LOG, hoje, paraLatin1, nomeColaborador, nomeEmpresa, SQL_UNIDADE,
 };

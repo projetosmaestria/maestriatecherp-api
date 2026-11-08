@@ -18,17 +18,21 @@ const RESPONDEU = (fc) => `(EXISTS (SELECT 1 FROM ${P()}_principal.cotacao_forne
 	OR EXISTS (SELECT 1 FROM ${P()}_principal.valor_cota vr WHERE vr.COTACAO = ${fc}.COTACAO AND vr.FORNECEDOR = ${fc}.FORNECEDOR AND vr.VALOR > 0))`;
 
 const SQL = {
-	itens: () => `(SELECT COUNT(*) FROM ${P()}_principal.pro_cota pi WHERE pi.COTACAO = c.CODIGO)`,
+	// Produtos e serviços (ser_cota) da cotação
+	itens: () => `((SELECT COUNT(*) FROM ${P()}_principal.pro_cota pi WHERE pi.COTACAO = c.CODIGO) + (SELECT COUNT(*) FROM ${P()}_principal.ser_cota si WHERE si.COTACAO = c.CODIGO))`,
 	fornecedores: () => `(SELECT COUNT(*) FROM ${P()}_principal.for_cota fc WHERE fc.COTACAO = c.CODIGO)`,
 	respondidos: () => `(SELECT COUNT(*) FROM ${P()}_principal.for_cota fc WHERE fc.COTACAO = c.CODIGO AND ${RESPONDEU('fc')})`,
 	orcamentos: () => `(SELECT COUNT(*) FROM ${P()}_principal.for_cota fc WHERE fc.COTACAO = c.CODIGO AND fc.ORCAMENTO > 0)`,
 	// Menor custo possível: por item, o menor (preço − desconto) com o IPI informado, entre os fornecedores que cotaram
-	melhorTotal: () => `(SELECT SUM(pm.QUANTIDADE * (SELECT MIN((vm.VALOR - vm.DESCONTO) * (1 + COALESCE((SELECT ri.PERC_IPI FROM ${P()}_principal.cotacao_resposta_item ri
+	melhorTotal: () => `(COALESCE((SELECT SUM(pm.QUANTIDADE * (SELECT MIN((vm.VALOR - vm.DESCONTO) * (1 + COALESCE((SELECT ri.PERC_IPI FROM ${P()}_principal.cotacao_resposta_item ri
 		WHERE ri.COTACAO = vm.COTACAO AND ri.FORNECEDOR = vm.FORNECEDOR AND ri.PROD_SERV = 'P' AND ri.COD_PROD_SERV = vm.COD_PROD_SERV), 0) / 100))
 		FROM ${P()}_principal.valor_cota vm WHERE vm.COTACAO = pm.COTACAO AND vm.PROD_SERV = 'P' AND vm.COD_PROD_SERV = pm.PRODUTO AND vm.VALOR > 0
 		AND NOT EXISTS (SELECT 1 FROM ${P()}_principal.cotacao_resposta_item rn WHERE rn.COTACAO = vm.COTACAO AND rn.FORNECEDOR = vm.FORNECEDOR
 		AND rn.PROD_SERV = 'P' AND rn.COD_PROD_SERV = vm.COD_PROD_SERV AND rn.DISPONIVEL = 'N')))
-		FROM ${P()}_principal.pro_cota pm WHERE pm.COTACAO = c.CODIGO)`,
+		FROM ${P()}_principal.pro_cota pm WHERE pm.COTACAO = c.CODIGO), 0)
+		+ COALESCE((SELECT SUM(sm.QUANTIDADE * (SELECT MIN(vs.VALOR - vs.DESCONTO) FROM ${P()}_principal.valor_cota vs
+			WHERE vs.COTACAO = sm.COTACAO AND vs.PROD_SERV = 'S' AND vs.COD_PROD_SERV = sm.SERVICO AND vs.VALOR > 0))
+			FROM ${P()}_principal.ser_cota sm WHERE sm.COTACAO = c.CODIGO), 0))`,
 	// Total dos itens já escolhidos (valor_cota.MARCADO, que o desktop também usa)
 	totalEscolhido: () => `(SELECT SUM(pe.QUANTIDADE * (ve.VALOR - ve.DESCONTO) * (1 + COALESCE((SELECT ri.PERC_IPI FROM ${P()}_principal.cotacao_resposta_item ri
 		WHERE ri.COTACAO = ve.COTACAO AND ri.FORNECEDOR = ve.FORNECEDOR AND ri.PROD_SERV = 'P' AND ri.COD_PROD_SERV = ve.COD_PROD_SERV), 0) / 100))

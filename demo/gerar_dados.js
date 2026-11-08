@@ -32,6 +32,7 @@ const ETAPAS = [
   ['Orçamentos de compra para a impressão: 36 itens com código no fornecedor, frete CIF e transportadora; um da empresa 2', require('./dados/compras_impressao')],
   ['Cotações de compra: aberta com respostas parciais, pronta para gerar, aprovada com orçamentos, cancelada, prazo vencido, empresa 3; solicitações pendentes e permissão 029 da Carla', require('./dados/cotacoes')],
   ['Solicitações de compra: aguardando (vencida, repetida, empresa 2), atendida, rejeitada, automática e duas numa cotação aberta; permissão 343 da Carla', require('./dados/solicitacoes_compra')],
+  ['Solicitações de serviço: fornecedores que já prestaram (for_serv), aguardando com anexo, repetida e não cadastrada, atendida, rejeitada, cotação mista respondida e pedido com serviço', require('./dados/solicitacoes_servico')],
   ['Vendas: observações, históricos e status', require('./dados/vendas_acoes')],
   ['Faturamentos: NF-e autorizadas, XML e pedidos de origem', require('./dados/faturamento_acoes')],
   ['Conciliadora (integração da empresa, contas de taxa e cartões)', require('./dados/conciliadora')],

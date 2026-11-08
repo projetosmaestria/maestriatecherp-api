@@ -68,7 +68,8 @@ describe('Cotação de compra: mapa comparativo', () => {
 
 	test('marcar menores preços: menor custo e, no empate, o menor prazo', () => {
 		const m = c.montarMapa({ itens, fornecedores, ofertas });
-		expect(c.menoresPrecos(m)).toEqual([{ produto: 1, fornecedor: 10 }, { produto: 2, fornecedor: 20 }, { produto: 3, fornecedor: null }]);
+		expect(c.menoresPrecos(m).map(({ produto, fornecedor }) => ({ produto, fornecedor }))).toEqual([{ produto: 1, fornecedor: 10 }, { produto: 2, fornecedor: 20 }, { produto: 3, fornecedor: null }]);
+		expect(c.menoresPrecos(m)[0]).toMatchObject({ tipo: 'P', chave: 'P:1' });
 	});
 
 	test('agrupa os vencedores por fornecedor; zero só bloqueia quando é o vencedor', () => {
