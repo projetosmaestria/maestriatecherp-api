@@ -81,6 +81,7 @@ const CAMPOS = {
 	lote_economico: { rotulo: 'Lote econômico', grupo: 'Estoque', tipo: 'numero', sql: 'p.LOTE_ECONOMICO' },
 	mov_saldo: { rotulo: 'Movimenta M.P.T. (mercadoria em poder de terceiros)', grupo: 'Estoque', tipo: 'sn', sql: 'p.MOV_SALDO' },
 	contr_lote_serie: { rotulo: 'Controla lote/série', grupo: 'Estoque', tipo: 'sn', sql: 'p.CONTR_LOTE_SERIE' },
+	prazo_dias_lote_mont: { rotulo: 'Prazo de validade do lote', grupo: 'Estoque', tipo: 'numero', unidade: 'dias', sql: 'p.PRAZO_DIAS_LOTE_MONT' },
 
 	// Preço e custo
 	nivel: { rotulo: 'Nível', grupo: 'Preço e custo', tipo: 'lista', valorTexto: true, sql: 'p.NIVEL', semValor: "(TRIM(p.NIVEL) = '')" },
@@ -173,6 +174,7 @@ const COLUNAS = {
 	lote_economico: { rotulo: 'Lote econômico', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.LOTE_ECONOMICO' },
 	mov_saldo: { rotulo: 'Movimenta M.P.T.', grupo: 'Estoque', tipo: 'sn', sql: 'p.MOV_SALDO' },
 	contr_lote_serie: { rotulo: 'Controla lote/série', grupo: 'Estoque', tipo: 'sn', sql: 'p.CONTR_LOTE_SERIE' },
+	prazo_dias_lote_mont: { rotulo: 'Prazo de validade do lote (dias)', grupo: 'Estoque', tipo: 'numero', sql: 'p.PRAZO_DIAS_LOTE_MONT' },
 	nivel: { rotulo: 'Nível', grupo: 'Preço e custo', tipo: 'texto', sql: "NULLIF(TRIM(p.NIVEL), '')" },
 	usar_desc: { rotulo: 'Ativar desconto máximo', grupo: 'Preço e custo', tipo: 'sn', sql: 'p.USAR_DESC' },
 	ult_custo: { rotulo: 'Último custo', grupo: 'Preço e custo', tipo: 'moeda', sql: 'p.ULT_CUSTO', permissao: PERMISSAO_CUSTOS },

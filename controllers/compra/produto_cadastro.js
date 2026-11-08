@@ -16,6 +16,8 @@ const vinculos = require('./produto_vinculos');
 const estrutura = require('./produto_estrutura');
 const precosProduto = require('./produto_precos');
 const { TIPOS, nomeTipo } = require('../../utils/produto_tipos');
+const fotos = require('./produto_fotos');
+const loteCadastro = require('./produto_lote');
 
 /*
  * Cadastro de produtos (tela Produtos do SAX Web): listagem, consulta completa, inclusão, alteração e exclusão.
@@ -62,6 +64,8 @@ const CAMPOS = {
 	// Movimenta M.P.T. (mercadoria em poder de terceiros); o produto novo começa pelo parâmetro MPT_PADRAO
 	mov_saldo: { coluna: 'MOV_SALDO', tipo: 'sn', padrao: 'N' },
 	contr_lote_serie: { coluna: 'CONTR_LOTE_SERIE', tipo: 'sn', padrao: 'N' },
+	// Prazo de validade do lote em dias (o lote de montagem calcula a validade com ele); regras em produto_lote.js
+	prazo_dias_lote_mont: { coluna: 'PRAZO_DIAS_LOTE_MONT', tipo: 'inteiro' },
 	peso: { coluna: 'peso', tipo: 'decimal' },
 	cm_cubico: { coluna: 'cm_cubico', tipo: 'decimal' },
 	volumes: { coluna: 'VOLUMES', tipo: 'decimal' },
@@ -88,7 +92,7 @@ const ROTULOS = {
 	marca: 'Marca', categoria: 'Categoria', class_fiscal: 'Classificação fiscal (NCM)', num_fabricante: 'Código de barras',
 	num_original: 'Referência', outro_cod: 'Outro código', produto_sem_gtin: 'Sem GTIN na NF-e', origem: 'Origem', cest: 'CEST',
 	cbenef: 'Código de benefício fiscal', estoque_min: 'Estoque mínimo', estoque_max: 'Estoque máximo', lote_economico: 'Lote econômico',
-	mov_saldo: 'Movimenta M.P.T. (mercadoria em poder de terceiros)', contr_lote_serie: 'Controla lote/série', peso: 'Peso', cm_cubico: 'Volume (cm³)', volumes: 'Volumes',
+	mov_saldo: 'Movimenta M.P.T. (mercadoria em poder de terceiros)', contr_lote_serie: 'Controla lote/série', prazo_dias_lote_mont: 'Prazo de validade do lote (dias)', peso: 'Peso', cm_cubico: 'Volume (cm³)', volumes: 'Volumes',
 	garantia: 'Garantia (meses)', msg_produto: 'Mensagem ao vender', observacoes: 'Observação 1', observacoes2: 'Observação 2', observacoes3: 'Observação 3',
 	aplicacao: 'Informação', nivel: 'Nível', usar_desc: 'Ativar desconto máximo', descricao_ecommerce: 'Descrição para e-commerce',
 	informacao_html: 'Informações (HTML)', url_video: 'Vídeo', unidades: 'Unidades', precos: 'Preços',
@@ -110,7 +114,8 @@ const USOS = () => [
 	{ nome: 'solicitação(ões) de compra', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.solic_compra WHERE PRODUTO = :codigo` },
 	{ nome: 'balanço(s)/inventário(s)', sql: `SELECT (SELECT COUNT(*) FROM ${PRINCIPAL}.itens_balanco WHERE PRODUTO = :codigo) + (SELECT COUNT(*) FROM ${PRINCIPAL}.itens_inventario WHERE PRODUTO = :codigo) qtd` },
 	{ nome: 'setor(es) com saldo', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.prod_setor WHERE PRODUTO = :codigo AND ESTOQUE <> 0` },
-	{ nome: 'lote(s)/série(s)', sql: 'SELECT COUNT(*) qtd FROM lotes_series WHERE PRODUTO = :codigo' },
+	// Só lote/série identificado: o lote vazio criado ao ligar o controle é apagado junto com o produto (produto_lote.js)
+	{ nome: 'lote(s)/série(s)', sql: "SELECT COUNT(*) qtd FROM lotes_series WHERE PRODUTO = :codigo AND (LOTE <> '' OR SERIE <> '')" },
 	{ nome: 'ordem(ns) de serviço', sql: 'SELECT COUNT(*) qtd FROM ordem_servico_item WHERE PRODUTO_ID = :codigo' },
 	{ nome: 'produção(ões)', sql: `SELECT COUNT(*) qtd FROM ${PRODUCAO}.producoes WHERE PRODUTO = :codigo` },
 	{ nome: 'grade(s)', sql: 'SELECT COUNT(*) qtd FROM itens_grade WHERE PRODUTO = :codigo' },
@@ -321,7 +326,7 @@ module.exports.read = async function (req, res) {
 		const extras = { regras, empresas, pode_precos: !!podePrecos, setores };
 		if (req.params.id === 'novo') {
 			const precos = await consultar("SELECT CODIGO tabela, DESCRICAO tabela_nome, PADRAO padrao FROM tab_precos WHERE ATIVO = 'S' ORDER BY PADRAO = 'S' DESC, DESCRICAO");
-			return res.json({ precos, ...extras });
+			return res.json({ precos, ...extras, lote_controle: await loteCadastro.resumo(req, 0), fotos_situacao: fotos.situacao(await fotos.configuracao()) });
 		}
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 		const produto = await lerProduto(codigo);
@@ -350,8 +355,12 @@ module.exports.read = async function (req, res) {
 			SELECT e.SETOR setor, st.NOME setor_nome, e.ESTOQUE estoque
 			FROM ${PRINCIPAL}.prod_setor e LEFT JOIN ${PRINCIPAL}.setores st ON st.CODIGO = e.SETOR
 			WHERE e.PRODUTO = :codigo AND e.ESTOQUE <> 0${await filiais.condicao(req, 'st.FILIAL')} ORDER BY st.NOME`, { codigo }).catch(() => []);
-		produto.fotos = await consultar('SELECT CODIGO codigo, SEQ seq, DESCRICAO descricao FROM fotos_prod WHERE PRODUTO = :codigo ORDER BY SEQ', { codigo });
+		produto.fotos = await listarFotos(codigo);
+		// Onde as fotos ficam (parâmetro GRAVAR_FOTO) e o aviso quando o SAX desktop não vai enxergá-las
+		produto.fotos_situacao = fotos.situacao(await fotos.configuracao());
 		produto.usos = await emUso(USOS(), { codigo });
+		// Controle de lote/série: se a marca pode mudar e os lotes com saldo (dos setores das empresas liberadas)
+		produto.lote_controle = await loteCadastro.resumo(req, codigo);
 		res.json(produto);
 	} catch (erro) {
 		console.log(erro);
@@ -736,6 +745,7 @@ module.exports.create = async function (req, res) {
 		const unidades = await montarUnidades(body.unidades, problemas);
 		conferirUnidadeBase(unidades, problemas);
 		await conferirSerie(dados, unidades, problemas);
+		await loteCadastro.preparar({ antes: null, dados }, problemas);
 		const precos = montarPrecos(body.precos, problemas);
 		const { beneficios, fornecedores, composicao } = await montarVinculos(body, dados, null, problemas);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), problemas });
@@ -782,6 +792,8 @@ module.exports.update = async function (req, res) {
 		const unidades = await montarUnidades(body.unidades === undefined ? antes.unidades : body.unidades, problemas);
 		if (body.unidades !== undefined) conferirUnidadeBase(unidades, problemas);
 		await conferirSerie(dados, unidades, problemas);
+		// Controla lote/série: só muda sem estoque e fora da grade; desligar só sem lote identificado (como o desktop)
+		const mudancaLote = await loteCadastro.preparar({ antes, dados }, problemas);
 		const precos = montarPrecos(body.precos, problemas);
 		const { beneficios, fornecedores, composicao } = await montarVinculos(body, dados, antes, problemas);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), problemas });
@@ -797,10 +809,13 @@ module.exports.update = async function (req, res) {
 			return e.funcoes ? precosProduto.interno.semPermissao(res, e.acao, e.funcoes) : res.status(e.status).json({ message: e.message });
 		}
 
+		let lotesAplicado = null;
 		await publico.transaction(async (transaction) => {
 			const campos = colunasProduto(dados);
 			const data = hoje();
 			await executar(`UPDATE cad_prod SET ${campos.map((c) => '`' + CAMPOS[c].coluna + '` = :' + c).join(', ')}, DATA_RECAD = :data WHERE CODIGO = :codigo`, { ...valoresGravacao(dados), data, codigo }, transaction);
+			// Ligou: cria o lote vazio e liga a ele balanços, pedidos e movimentos; desligou: apaga o lote vazio (desktop)
+			lotesAplicado = await loteCadastro.aplicar({ codigo, mudanca: mudancaLote, transaction });
 			await gravarUnidades(codigo, unidades, transaction);
 			if (precos) await gravarPrecos(codigo, precos, transaction, req.userId);
 			if (edicoesPreco.lista.length) await precosProduto.interno.gravar(codigo, edicoesPreco.lista, { transaction, usuario: req.userId });
@@ -814,7 +829,7 @@ module.exports.update = async function (req, res) {
 		const depois = await lerProduto(codigo);
 		await auditoria.registrar(req, { ...logCom(antes, depois), registroId: codigo, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: depois.descricao });
 		// A tela pergunta se atualiza o custo pela composição quando a estrutura mudou (como o desktop)
-		res.json({ ...depois, estrutura_alterada: composicao.mudou });
+		res.json({ ...depois, estrutura_alterada: composicao.mudou, lotes_aplicado: lotesAplicado });
 	} catch (erro) {
 		if (erro && erro.status) return res.status(erro.status).json({ message: erro.message });
 		const tabela = referenciaBloqueada(erro);
@@ -856,6 +871,8 @@ module.exports.delete = async function (req, res) {
 				await executar('DELETE FROM beneficio_fiscal_produto WHERE PRODUTO_ID = :codigo', repl, transaction);
 				// Estrutura e serviços do próprio produto (componente de outro produto já foi barrado nos usos)
 				await estrutura.interno.excluirEstrutura(produto.codigo, transaction);
+				// Lote vazio do controle de lote/série (lote identificado já foi barrado nos usos)
+				await loteCadastro.apagarNaExclusao(produto.codigo, transaction);
 				await executar('DELETE FROM cad_prod WHERE CODIGO = :codigo', repl, transaction);
 			}
 		});
@@ -870,39 +887,49 @@ module.exports.delete = async function (req, res) {
 }
 
 // ---------- Fotos ----------
-// Gravadas no próprio banco (fotos_prod.FOTO), como faz o SAX desktop; a de sequência 1 é a principal.
+// Gravadas como o SAX desktop grava, pelo parâmetro GRAVAR_FOTO (imagem no banco ou arquivo na pasta de fotos):
+// regras em controllers/compra/produto_fotos.js. A de sequência 1 é a principal.
 
 const TAMANHO_MAX_FOTO = 5 * 1024 * 1024;
+const tipoImagem = fotos.tipoImagem;
 
-/** Tipo da imagem pelos primeiros bytes (JPEG, PNG, GIF ou WebP); null quando não é imagem. */
-function tipoImagem(buffer) {
-	if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
-	if (buffer[0] === 0xff && buffer[1] === 0xd8) return 'image/jpeg';
-	if (buffer.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
-	if (buffer.slice(0, 3).toString('latin1') === 'GIF') return 'image/gif';
-	if (buffer.slice(0, 4).toString('latin1') === 'RIFF' && buffer.slice(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
-	return null;
-}
-
+// Nome do arquivo (modo "caminho na pasta") vem no campo arquivo; imagem no banco vem com arquivo vazio
 async function listarFotos(codigo, transaction) {
-	return consultar('SELECT CODIGO codigo, SEQ seq, DESCRICAO descricao FROM fotos_prod WHERE PRODUTO = :codigo ORDER BY SEQ', { codigo }, transaction);
+	const linhas = await consultar(`SELECT CODIGO codigo, SEQ seq, DESCRICAO descricao, IF(LENGTH(FOTO) <= 255, FOTO, NULL) curto
+		FROM fotos_prod WHERE PRODUTO = :codigo ORDER BY SEQ`, { codigo }, transaction);
+	return linhas.map(({ curto, ...f }) => {
+		const c = fotos.conteudoFoto(curto);
+		return { ...f, arquivo: c.tipo === 'arquivo' ? c.nome : '' };
+	});
 }
 
-/** Renumera as fotos (1, 2, 3...) na ordem pedida; a primeira vira a principal. */
+/**
+ * Renumera as fotos (1, 2, 3...) na ordem pedida; a primeira vira a principal. Os arquivos da pasta de fotos com o nome
+ * dado pelo cadastro (<produto>-<seq>.<ext>) acompanham a sequência nova, como o Renumerar do desktop.
+ */
 async function renumerarFotos(codigo, ordem, transaction) {
 	await executar('UPDATE fotos_prod SET SEQ = SEQ + 100000 WHERE PRODUTO = :codigo', { codigo }, transaction);
 	for (const [i, id] of ordem.entries()) {
 		await executar('UPDATE fotos_prod SET SEQ = :seq WHERE CODIGO = :id AND PRODUTO = :codigo', { seq: i + 1, id, codigo }, transaction);
 	}
+	const linhas = await consultar('SELECT CODIGO codigo, SEQ seq, IF(LENGTH(FOTO) <= 255, FOTO, NULL) foto FROM fotos_prod WHERE PRODUTO = :codigo ORDER BY SEQ', { codigo }, transaction);
+	const cfg = await fotos.configuracao(transaction);
+	for (const m of fotos.renomearArquivos(cfg, codigo, linhas)) {
+		await executar('UPDATE fotos_prod SET FOTO = :nome WHERE CODIGO = :id', { nome: m.nome, id: m.codigo }, transaction);
+	}
 }
 
 module.exports.fotoArquivo = async function (req, res) {
 	try {
-		const [foto] = await consultar('SELECT FOTO foto FROM fotos_prod WHERE CODIGO = :id', { id: Number(req.params.codigo) || 0 });
-		const tipo = foto && tipoImagem(foto.foto);
-		if (!tipo) return res.status(404).end();
-		res.writeHead(200, { 'Content-Type': tipo, 'Cache-Control': 'private, max-age=300' });
-		res.end(foto.foto);
+		const [foto] = await consultar('SELECT PRODUTO produto, FOTO foto FROM fotos_prod WHERE CODIGO = :id', { id: Number(req.params.codigo) || 0 });
+		const conteudo = foto ? fotos.conteudoFoto(foto.foto) : { tipo: 'vazia' };
+		let imagem = null;
+		if (conteudo.tipo === 'imagem') imagem = { buffer: conteudo.buffer, mime: conteudo.mime };
+		// Gravada pelo desktop (ou pelo SAX Web) como arquivo na pasta de fotos
+		else if (conteudo.tipo === 'arquivo') imagem = await fotos.lerArquivo(conteudo.nome);
+		if (!imagem) return res.status(404).end();
+		res.writeHead(200, { 'Content-Type': imagem.mime, 'Cache-Control': 'private, max-age=300' });
+		res.end(imagem.buffer);
 	} catch (erro) {
 		console.log(erro);
 		res.status(500).end();
@@ -918,19 +945,29 @@ module.exports.fotoEnviar = async function (req, res) {
 	const form = new formidable.IncomingForm({ maxFileSize: TAMANHO_MAX_FOTO });
 	form.parse(req, async (erroForm, campos, arquivos) => {
 		const arquivo = arquivos && (arquivos.foto || Object.values(arquivos)[0]);
+		let gravado = null;
+		let cfg = null;
 		try {
 			if (erroForm) return res.status(422).json({ message: 'A foto deve ter até 5 MB.' });
 			if (!arquivo) return res.status(422).json({ message: 'Escolha a foto.' });
 			const conteudo = fs.readFileSync(arquivo.filepath);
-			if (!tipoImagem(conteudo)) return res.status(422).json({ message: 'O arquivo não é uma imagem JPG, PNG, GIF ou WebP.' });
+			const mime = tipoImagem(conteudo);
+			cfg = await fotos.configuracao();
+			if (!mime) return res.status(422).json({ message: 'O arquivo não é uma imagem JPG ou PNG.' });
+			// Só os formatos que o SAX desktop abre no modo do parâmetro GRAVAR_FOTO
+			if (!fotos.formatosAceitos(cfg).includes(mime)) return res.status(422).json({ message: fotos.recusaFormato(cfg) });
 			const descricao = String(arquivo.originalFilename || 'FOTO').replace(/\.[^.]+$/, '').slice(0, 100);
 			await publico.transaction(async (transaction) => {
 				const [{ seq }] = await consultar('SELECT COALESCE(MAX(SEQ), 0) + 1 seq FROM fotos_prod WHERE PRODUTO = :codigo', { codigo }, transaction);
-				await inserir('INSERT INTO fotos_prod (PRODUTO, SEQ, DESCRICAO, FOTO) VALUES (:codigo, :seq, :descricao, :foto)', { codigo, seq, descricao, foto: conteudo }, transaction);
+				gravado = fotos.gravarNova(cfg, { produto: codigo, seq, buffer: conteudo, mime });
+				await inserir('INSERT INTO fotos_prod (PRODUTO, SEQ, DESCRICAO, FOTO) VALUES (:codigo, :seq, :descricao, :foto)', { codigo, seq, descricao, foto: gravado.valor }, transaction);
 			});
+			await fotos.gravarCopias(codigo);
 			await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { foto: '' }, depois: { foto: descricao }, rotulos: { foto: 'Foto incluída' }, descricao: produto.descricao });
 			res.json(await listarFotos(codigo));
 		} catch (erro) {
+			// Arquivo copiado para a pasta e gravação desfeita: não deixa o arquivo solto
+			if (gravado && gravado.arquivo && cfg) fotos.apagarArquivo(cfg, codigo, gravado.arquivo);
 			console.log(erro);
 			res.status(500).send({ erro: erro.message || erro });
 		} finally {
@@ -948,6 +985,7 @@ module.exports.fotoOrdenar = async function (req, res) {
 		const ordem = pedida.filter((id) => atuais.some((f) => f.codigo === id));
 		atuais.forEach((f) => { if (!ordem.includes(f.codigo)) ordem.push(f.codigo); });
 		await publico.transaction((transaction) => renumerarFotos(codigo, ordem, transaction));
+		await fotos.gravarCopias(codigo);
 		res.json(await listarFotos(codigo));
 	} catch (erro) {
 		console.log(erro);
@@ -965,8 +1003,11 @@ module.exports.fotoRemover = async function (req, res) {
 		if (!foto) return res.status(404).json({ message: 'Foto não encontrada.' });
 		await publico.transaction(async (transaction) => {
 			await executar('DELETE FROM fotos_prod WHERE CODIGO = :id AND PRODUTO = :codigo', { id, codigo }, transaction);
+			// Como o desktop ao excluir o item: o arquivo da foto na pasta também é apagado
+			if (foto.arquivo) fotos.apagarArquivo(await fotos.configuracao(transaction), codigo, foto.arquivo);
 			await renumerarFotos(codigo, atuais.filter((f) => f.codigo !== id).map((f) => f.codigo), transaction);
 		});
+		await fotos.gravarCopias(codigo);
 		const [produto] = await consultar('SELECT DESCRICAO descricao FROM cad_prod WHERE CODIGO = :codigo', { codigo });
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { foto: foto.descricao }, depois: { foto: '' }, rotulos: { foto: 'Foto removida' }, descricao: produto ? produto.descricao : '' });
 		res.json(await listarFotos(codigo));

@@ -178,6 +178,14 @@ module.exports.foto_download = async (req, res) => {
 			return res.end(foto.dataValues.foto);
 		}
 
+		// Foto gravada como arquivo na pasta de fotos (GRAVAR_FOTO = 'C'): CAMINHO_FOTOS ou parametros.FOTOS acessível
+		const conteudo = foto && foto.dataValues ? require('./produto_fotos').conteudoFoto(foto.dataValues.foto) : null;
+		const naPasta = conteudo && conteudo.tipo === 'arquivo' ? await require('./produto_fotos').lerArquivo(conteudo.nome) : null;
+		if (naPasta) {
+			res.writeHead(200, { 'Content-Type': naPasta.mime });
+			return res.end(naPasta.buffer);
+		}
+
 		if (foto != null && foto.dataValues && foto.dataValues.foto) {
 			const fotoNome = Buffer.isBuffer(foto.dataValues.foto) ? foto.dataValues.foto.toString('utf8') : foto.dataValues.foto;
 			console.log(">>> Foto encontrada no DB, nome:", fotoNome);
