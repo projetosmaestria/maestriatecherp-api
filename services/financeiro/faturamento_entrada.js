@@ -61,7 +61,7 @@ async function existe(Model, codigo, extra = {}) {
 }
 
 /** Lê e valida o corpo; devolve os dados prontos para gravar ou lança ErroValidacao com todos os problemas. */
-async function preparar(corpo, { origemApp = false } = {}) {
+async function preparar(corpo) {
     const erros = [];
     const filial = inteiro(corpo.filial);
     const serie = inteiro(corpo.serie);
@@ -170,7 +170,8 @@ async function preparar(corpo, { origemApp = false } = {}) {
     }
 
     // Lotes/séries (services/estoque/lotes.js; a rotina de estoque confere de novo e grava): produto com
-    // "Controla lote/série" em transação que movimenta o tipo dele. O aplicativo ainda não informa lotes.
+    // "Controla lote/série" em transação que movimenta o tipo dele. Vale igual para o SAX Web e o aplicativo
+    // (os dois informam itens[].lotes pelo componente de distribuição em lotes).
     const controlados = itens.filter((i) => i.produto && String(i.produto.contr_lote_serie || '').toUpperCase() === 'S'
         && transacao && ['E', 'S'].includes(String(transacao.ent_sai || '').toUpperCase())
         && String(transacao.mov_estoque || '').split('')[i.produto.tipo] !== 'N');
@@ -179,8 +180,7 @@ async function preparar(corpo, { origemApp = false } = {}) {
         const tipoControle = String((par && par.CONTR_LOTE_SERIE) || 'L').toUpperCase();
         for (const item of controlados) {
             const rotulo = `Item ${item.numero} (produto ${item.produtoId} - ${String(item.produto.descricao || '').trim()})`;
-            if (origemApp) erros.push(`${rotulo}: o produto controla lote/série e o aplicativo ainda não informa os lotes. Lance esta nota pelo SAX Web (Financeiro > Faturamento > Nota de entrada) ou pelo SAX desktop.`);
-            else erros.push(...lotesEstoque.conferirDistribuicao({ quantidade: item.quantidade, lotes: item.lotes, tipo: tipoControle, rotulo }));
+            erros.push(...lotesEstoque.conferirDistribuicao({ quantidade: item.quantidade, lotes: item.lotes, tipo: tipoControle, rotulo }));
         }
     }
     // Lotes num produto sem controle: recusa; produto com controle em transação que não movimenta o tipo: lotes ignorados
@@ -312,7 +312,7 @@ async function gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }
  * Lança ErroValidacao (422) ou o erro do banco (a transação é desfeita).
  */
 async function gravar(corpo, { usuarioId, origemApp, req }) {
-    const dados = await preparar(corpo, { origemApp });
+    const dados = await preparar(corpo);
     const hoje = hojeLocal();
     const setor = inteiro(corpo.setor_id) || inteiro(corpo.setor) || (dados.transacao && Number(dados.transacao.setor)) || 0;
     // Setor de estoque obrigatório quando algum item movimenta estoque (nunca grava movimento sem setor)

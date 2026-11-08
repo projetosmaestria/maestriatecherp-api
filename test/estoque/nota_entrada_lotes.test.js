@@ -1,7 +1,7 @@
 /*
- * Nota de entrada (POST /faturamentos) com produto que controla lote/série, sem banco: o aplicativo é recusado (422
- * "lance pelo SAX Web ou desktop"), a web confere a soma dos lotes antes de gravar e passa os lotes e o fornecedor
- * da nota à rotina única de estoque. Rodar: npx jest test/estoque/nota_entrada_lotes
+ * Nota de entrada (POST /faturamentos) com produto que controla lote/série, sem banco: a web e o aplicativo (origem APP)
+ * seguem a mesma regra (lotes obrigatórios, soma conferida antes de gravar) e passam os lotes e o fornecedor da nota à
+ * rotina única de estoque. Rodar: npx jest test/estoque/nota_entrada_lotes
  */
 process.env.MULTI_EMPRESA = 'N';
 process.env.DB_PREFIX = 'teste';
@@ -35,11 +35,21 @@ const corpo = (item) => ({ filial: 1, serie: 1, transacao: 5, cli_for: 'F', codi
 
 beforeEach(() => estoque.movimentar.mockClear());
 
-test('aplicativo: produto com lote é recusado (lance pelo SAX Web ou desktop)', async () => {
-	const e = await gravar(corpo({}), { usuarioId: 1, origemApp: true }).catch((x) => x);
-	expect(e).toBeInstanceOf(ErroValidacao);
-	expect(e.erros.join(' ')).toMatch(/aplicativo ainda não informa os lotes/);
+test('aplicativo: produto com lote segue a mesma regra da web (sem lotes ou soma diferente: 422 antes de gravar)', async () => {
+	const semLotes = await gravar(corpo({}), { usuarioId: 1, origemApp: true }).catch((x) => x);
+	expect(semLotes).toBeInstanceOf(ErroValidacao);
+	expect(semLotes.erros.join(' ')).toMatch(/controla lote: informe os lotes da quantidade 10/);
+	expect(semLotes.erros.join(' ')).not.toMatch(/aplicativo/);
+	const soma = await gravar(corpo({ lotes: [{ lote: 'L1', quantidade: 9 }] }), { usuarioId: 1, origemApp: true }).catch((x) => x);
+	expect(soma.erros.join(' ')).toMatch(/soma dos lotes \(9\) é diferente da quantidade do item \(10\)/);
 	expect(estoque.movimentar).not.toHaveBeenCalled();
+});
+
+test('aplicativo com lotes: grava pela rotina com os lotes e o fornecedor da nota', async () => {
+	const lotes = [{ lote: 'APP-1', validade: '2027-03-01', fabricacao: '2026-10-01', quantidade: 7 }, { lote_serie_id: 12, quantidade: 3 }];
+	await gravar({ ...corpo({ lotes }), origem: 'APP' }, { usuarioId: 1, origemApp: true });
+	expect(estoque.movimentar).toHaveBeenCalledTimes(1);
+	expect(estoque.movimentar.mock.calls[0][0]).toMatchObject({ lotes, fornecedor: 9, entSai: 'E', quantidade: 10 });
 });
 
 test('web sem lotes ou com soma diferente: 422 antes de gravar', async () => {

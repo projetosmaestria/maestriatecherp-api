@@ -466,7 +466,7 @@ module.exports.read = async function (req, res) {
         cliente = await Cliente.findOne({ where: { codigo: faturamento.codigo_cli_for}});
       }
     }
-    const extras = await detalhesDaNota(faturamento);
+    const extras = await detalhesDaNota(faturamento, req);
 
     let serie = null;
     if (faturamento.serie) {
@@ -495,8 +495,42 @@ module.exports.read = async function (req, res) {
   }
 };
 
-/** Transação, itens, parcelas (com aprovação), fotos e envios de WhatsApp da nota. */
-async function detalhesDaNota(faturamento) {
+/**
+ * Lotes/séries de cada item da nota (mvto_lotes_series TIPO F + lotes_series), na unidade do item. Só com
+ * 033.14 (Consultar séries/lotes do produto do faturamento), como o desktop; sem ela os itens que têm lotes trazem
+ * lotes: null e a resposta traz lotes_bloqueado com o caminho da liberação.
+ */
+const PERMISSAO_LOTES_NOTA = { codigo: '033.14', nome: 'Consultar séries/lotes do produto do faturamento' };
+async function lotesDaNota(codigo, req) {
+  const linhas = await db_principal.query(
+    `SELECT mls.ITEM AS item, mls.LOTE_SERIE AS lote_serie_id, TRIM(ls.LOTE) AS lote, TRIM(ls.SERIE) AS serie,
+            IF(ls.DATA_VALID > '1900-01-01', DATE_FORMAT(ls.DATA_VALID, '%Y-%m-%d'), NULL) AS validade,
+            IF(ls.DATA_FABRIC > '1900-01-01', DATE_FORMAT(ls.DATA_FABRIC, '%Y-%m-%d'), NULL) AS fabricacao,
+            ABS(mls.QUANTIDADE) AS quantidade
+       FROM ${P()}_principal.mvto_lotes_series mls
+       LEFT JOIN ${P()}_publico.lotes_series ls ON ls.CODIGO = mls.LOTE_SERIE
+      WHERE mls.CHAVE_MVTO = :codigo AND mls.TIPO = 'F'
+      ORDER BY mls.ITEM, mls.CODIGO`,
+    { type: Sequelize.QueryTypes.SELECT, replacements: { codigo } }
+  ).catch(() => []);
+  if (!linhas.length) return { porItem: new Map(), bloqueado: null };
+  if (req && !(await helper.verificarPermissao(PERMISSAO_LOTES_NOTA.codigo, req.userId))) {
+    return {
+      porItem: new Map(linhas.map((l) => [Number(l.item), null])),
+      bloqueado: `Você não tem permissão para ver os lotes/séries dos itens.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_FATURAMENTO} &gt; Marcar ${PERMISSAO_LOTES_NOTA.nome} (${PERMISSAO_LOTES_NOTA.codigo})</small>`,
+    };
+  }
+  const porItem = new Map();
+  for (const { item, ...l } of linhas) {
+    const lista = porItem.get(Number(item)) || [];
+    lista.push({ ...l, lote_serie_id: Number(l.lote_serie_id), quantidade: Number(l.quantidade) || 0 });
+    porItem.set(Number(item), lista);
+  }
+  return { porItem, bloqueado: null };
+}
+
+/** Transação, itens (com os lotes/séries), parcelas (com aprovação), fotos e envios de WhatsApp da nota. */
+async function detalhesDaNota(faturamento, req = null) {
   const codigo = faturamento.codigo;
   const consultar = (sql, replacements) => db_principal.query(sql, { type: Sequelize.QueryTypes.SELECT, replacements });
   const [transacao] = await consultar(
@@ -520,7 +554,11 @@ async function detalhesDaNota(faturamento) {
        FROM ${P()}_principal.mvto_produtos m
        LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = m.PRODUTO
       WHERE m.CHAVE_MVTO = :codigo AND m.TIPO = 'F' ORDER BY m.ITEM`, { codigo }));
-  const itensDoc = itens.map((i) => ({ ...i, ...Unidades.camposItem(i) }));
+  const lotes = await lotesDaNota(codigo, req);
+  const itensDoc = itens.map((i) => ({
+    ...i, ...Unidades.camposItem(i),
+    ...(lotes.porItem.has(Number(i.item)) ? { lotes: lotes.porItem.get(Number(i.item)) } : {}),
+  }));
 
   let parcelas = [];
   if (transacao && transacao.ent_sai === "S") {
@@ -545,6 +583,7 @@ async function detalhesDaNota(faturamento) {
   return {
     transacao_info: transacao || null,
     itens: itensDoc,
+    ...(lotes.bloqueado ? { lotes_bloqueado: lotes.bloqueado } : {}),
     parcelas,
     fotos: await FaturamentoFotos.listar(codigo),
     whatsapp: await WhatsappAprovacao.envios(codigo),
