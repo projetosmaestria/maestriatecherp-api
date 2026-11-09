@@ -257,6 +257,10 @@ const TELAS = {
 		const c = require('../../services/vendas/classificacao_produto/catalogo');
 		return { nome: 'Classificação de produtos', campos: c.campos(), permitido: async () => () => true };
 	},
+	localidades: () => {
+		const c = require('../../services/vendas/localidade/catalogo');
+		return { nome: 'Localidades', campos: c.campos(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { nome: 'Bancos', campos: f.campos(), permitido: f.permitido };

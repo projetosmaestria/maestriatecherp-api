@@ -142,6 +142,7 @@ module.exports = function (app) {
     app.use('/regra_comissao', require('./routes/vendas/regra_comissao'));
     app.use('/caracteristica_cadastro', require('./routes/vendas/caracteristica_cadastro'));
     app.use('/classificacao_produto', require('./routes/vendas/classificacao_produto'));
+    app.use('/localidade', require('./routes/vendas/localidade'));
     app.use('/servico', require('./routes/compra/servico'));
     app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tipo_administracao', require('./routes/imobiliaria/tipo_administracao'));
