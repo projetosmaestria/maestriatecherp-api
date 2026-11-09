@@ -59,6 +59,7 @@ module.exports = function (app) {
     app.use('/regra_fcp', require('./routes/geral/regra_fcp'));
     app.use('/tabela_anp', require('./routes/geral/tabela_anp'));
     app.use('/tabela_cest', require('./routes/geral/tabela_cest'));
+    app.use('/status_ordem_servico', require('./routes/vendas/status_ordem_servico'));
     app.use('/tipo_servico', require('./routes/geral/tipo_servico'));
     app.use('/receita_gnre', require('./routes/geral/receita_gnre'));
     app.use('/produto_gnre', require('./routes/geral/produto_gnre'));
