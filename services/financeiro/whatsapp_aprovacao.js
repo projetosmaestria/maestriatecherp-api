@@ -279,7 +279,10 @@ async function aprovarTitulos(envio, textoResposta, mensagemId) {
         const [atual] = await consultar(`SELECT STATUS FROM ${T_ENVIO()} WHERE ID = :id FOR UPDATE`, { id: envio.ID }, transaction);
         if (!atual || atual.STATUS === 'APROVADO') { jaAprovado = true; return; }
         antes = await lerTitulos(transaction);
-        const pendentes = antes.filter((t) => t.LIBERADO_PAGAMENTO !== 'S').map((t) => t.CODIGO);
+        // Títulos na aprovação por alçada não são liberados pelo fornecedor: seguem a cadeia de aprovação
+        const naAlcada = antes.length ? await consultar(`SELECT PAGAR_ID FROM ${P()}_financeiro.aprovacao_titulo WHERE PAGAR_ID IN (:c)`, { c: antes.map((t) => t.CODIGO) }, transaction).catch(() => []) : [];
+        const foraDaAlcada = new Set(antes.map((t) => t.CODIGO).filter((c) => !naAlcada.some((a) => Number(a.PAGAR_ID) === Number(c))));
+        const pendentes = antes.filter((t) => t.LIBERADO_PAGAMENTO !== 'S' && foraDaAlcada.has(t.CODIGO)).map((t) => t.CODIGO);
         await ContasPagarService.aprovar({ codigos: pendentes, aprovado: true, usuarioId: envio.USUARIO_ID, historico, transaction });
         await executar(`
             UPDATE ${T_ENVIO()} SET STATUS = 'APROVADO', RESPOSTA = :resposta, RESPOSTA_MENSAGEM_ID = :mensagemId, DATA_RESPOSTA = :data

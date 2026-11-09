@@ -30,6 +30,10 @@ const ULTIMO_PEDIDO = () => `(SELECT MAX(c.DATA_CADASTRO) FROM ${P()}_principal.
 const PEDIDOS = () => `(SELECT COUNT(*) FROM ${P()}_principal.cad_comp c WHERE c.FORNECEDOR = cad_forn.CODIGO)`;
 const A_PAGAR = () => `(SELECT COALESCE(SUM(cp.VALOR), 0) FROM ${FIN()}.ct_pagar cp
 	WHERE cp.FORNECEDOR = cad_forn.CODIGO AND (cp.DATA_PGTO IS NULL OR cp.DATA_PGTO <= '1900-01-01') AND IFNULL(cp.AGRUP_DESTINO, 0) = 0)`;
+// Dados para pagamento (como a remessa de pagamento decide: chave PIX; senão banco e conta; senão sem dados)
+const preenchido = (coluna) => `REPLACE(REPLACE(REPLACE(TRIM(IFNULL(${coluna}, '')), '-', ''), '.', ''), ' ', '') <> ''`;
+const FORMA_PAGAMENTO = `CASE WHEN ${preenchido('CHAVE_PIX')} THEN 'PIX' WHEN ${preenchido('BANCO')} AND ${preenchido('CONTA')} THEN 'CONTA' ELSE 'SEM' END`;
+const FORMAS_PAGAMENTO = { PIX: 'Chave PIX', CONTA: 'Conta bancária', SEM: 'Sem dados para pagamento' };
 const nomeEm = (tabela, coluna, banco = 'publico') => `(SELECT TRIM(x.NOME) FROM ${P()}_${banco}.${tabela} x WHERE x.CODIGO = ${coluna} AND ${coluna} > 0)`;
 
 /** Campos do filtro avançado. */
@@ -68,6 +72,10 @@ function campos() {
 		// Pagamento
 		chave_pix: { rotulo: 'Chave PIX', grupo: 'Pagamento', tipo: 'texto', sql: 'CHAVE_PIX' },
 		banco: { rotulo: 'Banco', grupo: 'Pagamento', tipo: 'texto', sql: 'BANCO' },
+		agencia: { rotulo: 'Agência', grupo: 'Pagamento', tipo: 'texto', sql: 'AGENCIA' },
+		conta: { rotulo: 'Conta', grupo: 'Pagamento', tipo: 'texto', sql: 'CONTA' },
+		dados_pagamento: { rotulo: 'Tem dados para pagamento (PIX ou conta)', grupo: 'Pagamento', tipo: 'sn', sql: `IF(${FORMA_PAGAMENTO} = 'SEM', 'N', 'S')` },
+		forma_pagamento: { rotulo: 'Forma de pagamento pelos dados', grupo: 'Pagamento', tipo: 'lista', valorTexto: true, sql: FORMA_PAGAMENTO },
 
 		// Movimento
 		pedidos_compra: { rotulo: 'Pedidos de compra (quantidade)', grupo: 'Movimento', tipo: 'numero', get sql() { return PEDIDOS(); } },
@@ -111,6 +119,11 @@ function colunas() {
 		get centro_custo() { return { rotulo: 'Centro de custo', grupo: 'Vínculos', tipo: 'texto', sql: nomeEm('centro_custo', 'cad_forn.DEPART', 'principal') }; },
 		get plano_financeiro() { return { rotulo: 'Plano financeiro', grupo: 'Vínculos', tipo: 'texto', sql: nomeEm('plano_financeiro', 'cad_forn.CENTRO_CUSTO', 'principal') }; },
 		chave_pix: { rotulo: 'Chave PIX', grupo: 'Pagamento', tipo: 'texto', sql: textoSql('CHAVE_PIX') },
+		banco: { rotulo: 'Banco', grupo: 'Pagamento', tipo: 'texto', sql: textoSql('BANCO') },
+		agencia: { rotulo: 'Agência', grupo: 'Pagamento', tipo: 'texto', sql: textoSql('AGENCIA') },
+		conta: { rotulo: 'Conta', grupo: 'Pagamento', tipo: 'texto', sql: textoSql('CONTA') },
+		dados_pagamento: { rotulo: 'Tem dados para pagamento', grupo: 'Pagamento', tipo: 'sn', sql: `IF(${FORMA_PAGAMENTO} = 'SEM', 'N', 'S')` },
+		forma_pagamento: { rotulo: 'Forma de pagamento', grupo: 'Pagamento', tipo: 'texto', sql: casos(FORMA_PAGAMENTO, FORMAS_PAGAMENTO) },
 		get pedidos_compra() { return { rotulo: 'Pedidos de compra', grupo: 'Movimento', tipo: 'quantidade', sql: PEDIDOS() }; },
 		get ultimo_pedido() { return { rotulo: 'Último pedido de compra', grupo: 'Movimento', tipo: 'data', sql: dataSql(ULTIMO_PEDIDO()) }; },
 		get a_pagar() { return { rotulo: 'A pagar em aberto', grupo: 'Movimento', tipo: 'moeda', sql: A_PAGAR() }; },
@@ -126,6 +139,7 @@ const ATALHOS = [
 	{ nome: 'Com contas a pagar em aberto', definicao: { op: 'E', itens: [{ campo: 'a_pagar', operador: 'maior', valor: 0 }] } },
 	{ nome: 'Sem e-mail', definicao: { op: 'E', itens: [{ campo: 'email', operador: 'vazio' }] } },
 	{ nome: 'Sem chave PIX', definicao: { op: 'E', itens: [{ campo: 'chave_pix', operador: 'vazio' }] } },
+	{ nome: 'Sem dados para pagamento (PIX ou conta)', definicao: { op: 'E', itens: [{ campo: 'dados_pagamento', operador: 'nao' }] } },
 	{ nome: 'Cadastrados nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'ultimos_dias', valor: 30 }] } },
 ];
 
@@ -148,7 +162,7 @@ async function catalogo(req, res) {
 		]);
 		const opcoes = {
 			fis_jur: doMapa(PESSOAS), ativ_empr: doMapa(ATIVIDADES), regime_tribut: doMapa(REGIMES),
-			estado: UFS.map((uf) => ({ valor: uf, texto: uf })), rede_grupo: redes, centro_custo: centros, plano_financeiro: planos,
+			forma_pagamento: doMapa(FORMAS_PAGAMENTO), estado: UFS.map((uf) => ({ valor: uf, texto: uf })), rede_grupo: redes, centro_custo: centros, plano_financeiro: planos,
 		};
 		const lista = catalogoPublico(campos(), await permitido(req))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))

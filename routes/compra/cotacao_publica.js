@@ -25,13 +25,18 @@ router.post('/rascunho', (req, res) => {
 });
 router.post('/enviar', (req, res) => {
     /* #swagger.tags = ['Compras'] */
-    /* #swagger.description = `Página do fornecedor: envia (ou corrige até o prazo) a proposta <code>{ token, resposta: { contato_nome, contato_telefone, contato_email, prazos_dias, condicao_pagamento, tipo_frete, valor_frete, validade_proposta, prazo_entrega_dias, observacao, itens: [{ item, disponivel, preco, desconto, perc_ipi, prazo_entrega_dias, marca, codigo_fornecedor, observacao }] } }</code>. Copia para valor_cota, registra o log e avisa o comprador no sino. 422 com o que falta.` */
+    /* #swagger.description = `Página do fornecedor: envia (ou corrige até o prazo) a proposta <code>{ token, resposta: { contato_nome, contato_telefone, contato_email, prazos_dias, condicao_pagamento, tipo_frete, valor_frete, validade_proposta, prazo_entrega_dias, observacao, itens: [{ item, disponivel, preco, desconto, perc_ipi, prazo_entrega_dias, marca, codigo_fornecedor, observacao }], servicos: [{ item, disponivel, preco, desconto, prazo_entrega_dias, observacao }] } }</code>. Copia para valor_cota, registra o log e avisa o comprador no sino. 422 com o que falta.` */
     publica.enviar(req, res);
 });
 router.post('/recusar', (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.description = `Página do fornecedor: recusa a cotação <code>{ token, motivo, contato_nome }</code>; avisa o comprador no sino.` */
     publica.recusar(req, res);
+});
+router.post('/anexo', (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Página do fornecedor: arquivo anexado a uma solicitação de serviço da cotação e marcado "enviar ao fornecedor" <code>{ token, anexo }</code> (chave opaca devolvida em <code>abrir</code>). Devolve { nome, tipo, conteudo (base64) }.` */
+    publica.anexo(req, res);
 });
 
 module.exports = router;

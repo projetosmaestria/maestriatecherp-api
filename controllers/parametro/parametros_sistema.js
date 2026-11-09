@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const parametrosCliente = require('../../utils/parametros_cliente');
 const { ASSUNTOS, todos } = require('../../utils/parametros_catalogo');
+const parametrosWeb = require('../../utils/parametros_web');
 
 /*
  * Tela Parâmetros > Parâmetros do sistema (SAX Web): parâmetros do desktop usados pelas telas do SAX Web, por
@@ -18,7 +19,8 @@ const { ASSUNTOS, todos } = require('../../utils/parametros_catalogo');
  * (/parametros_clientes continua respondendo pelo mesmo controller.)
  *
  * Os valores ficam nas mesmas tabelas do desktop (principal.parametros e principal.empresas): mudar aqui vale
- * também no SAX desktop. Toda alteração entra no log de alterações (Parâmetros > Log de usuário).
+ * também no SAX desktop. Os só do SAX Web ficam em principal.empresa_parametros (por empresa) e
+ * principal.parametros_web (para todas as empresas, utils/parametros_web.js). Toda alteração entra no log de alterações (Parâmetros > Log de usuário).
  */
 
 const consultar = (sql, replacements) => principal.query(sql, { replacements, type: QueryTypes.SELECT });
@@ -36,6 +38,13 @@ async function permitido(req, res, p) {
 
 const catalogo = (cat) => Object.entries(cat).map(([chave, { valores, tabela, ...d }]) => ({ chave, ...d, opcoes: d.opcoes || (d.tipo === 'sn' ? { S: 'Sim', N: 'Não' } : undefined) }));
 
+/** Data do banco ou da tela como AAAA-MM-DD ('' quando vazia ou inválida). */
+function dataIso(v) {
+	if (v === null || v === undefined || v === '') return '';
+	const t = v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : String(v).slice(0, 10);
+	return /^\d{4}-\d{2}-\d{2}$/.test(t) && t > '1900-01-01' && !Number.isNaN(Date.parse(`${t}T00:00:00Z`)) ? t : '';
+}
+
 /** Valor legível para o log (rótulo da opção, moeda com vírgula). */
 // Sim/Não lido do banco: S/N ou, quando o catálogo define "valores" (ex.: 'True'/'False'), o texto do desktop
 // (vazioSim: em branco vale Sim, como o desktop lê o campo — ex.: ESTOQUE_ZERADO só bloqueia com 'N')
@@ -46,6 +55,7 @@ function legivel(def, v) {
 	if (def.tipo === 'lista') return def.opcoes[v] ?? v;
 	if (def.tipo === 'moeda') return Number(v || 0).toFixed(2).replace('.', ',');
 	if (def.tipo === 'texto') return v === null || v === undefined ? '' : String(v);
+	if (def.tipo === 'data') return dataIso(v) ? dataIso(v).split('-').reverse().join('/') : '';
 	return v === null || v === undefined ? '' : String(v);
 }
 
@@ -66,6 +76,11 @@ function validar(cat, body) {
 		} else if (def.tipo === 'texto') {
 			v = String(v ?? '').trim();
 			if (v.length > (def.max || 255)) { problemas.push(`${def.rotulo}: até ${def.max || 255} caracteres`); continue; }
+		} else if (def.tipo === 'data') {
+			// Data (AAAA-MM-DD); vazio = sem data (NULL)
+			if (v === null || String(v).trim() === '') v = null;
+			else if (!dataIso(v)) { problemas.push(`${def.rotulo}: informe uma data válida`); continue; }
+			else v = dataIso(v);
 		} else {
 			v = Number(v === '' || v === null ? 0 : v);
 			if (!Number.isFinite(v) || v < def.min || v > def.max || (def.tipo === 'numero' && !Number.isInteger(v))) { problemas.push(`${def.rotulo}: informe um valor entre ${def.min} e ${def.max}`); continue; }
@@ -85,6 +100,7 @@ const normalizar = (cat, linha) => Object.fromEntries(Object.entries(cat).map(([
 	if (d.tipo === 'sn') return [k, ehSim(d, v) ? 'S' : 'N'];
 	if (d.tipo === 'lista') return [k, v === null || v === undefined || !Object.prototype.hasOwnProperty.call(d.opcoes, String(v)) ? Object.keys(d.opcoes)[0] : String(v)];
 	if (d.tipo === 'texto') return [k, v === null || v === undefined ? '' : String(v).trim()];
+	if (d.tipo === 'data') return [k, dataIso(v)];
 	return [k, Number(v) || 0];
 }));
 
@@ -129,11 +145,13 @@ module.exports.index = async function (req, res) {
 			parametrosCliente.empresaDoLogin(),
 		]);
 		const web = await valoresWeb(EMPRESA, empresas.map((e) => Number(e.filial)));
+		const SISTEMA = todos('sistema');
+		const webSistema = await parametrosWeb.ler(SISTEMA);
 		res.json({
 			assuntos: Object.entries(ASSUNTOS).map(([chave, a]) => ({
 				chave, rotulo: a.rotulo, icone: a.icone, sistema: catalogo(a.sistema || {}), empresa: catalogo(a.empresa || {}),
 			})),
-			sistema: normalizar(todos('sistema'), sistema),
+			sistema: normalizar(SISTEMA, { ...sistema, ...webSistema }),
 			empresas: empresas.map((e) => ({
 				filial: e.filial, nome: e.nome_fantasia || e.razao_social, razao_social: e.razao_social, cnpj: e.cnpj, ativo: e.ativo,
 				valores: normalizar(EMPRESA, { ...e, ...web(e.filial) }),
@@ -172,13 +190,23 @@ module.exports.gravarSistema = async function (req, res) {
 		if (!(await permitido(req, res, PERMISSOES.sistema))) return;
 		const cat = todos('sistema');
 		const { valores, problemas } = validar(cat, req.body || {});
-		const existentes = await parametrosCliente.colunasExistentes('parametros', Object.keys(valores));
-		Object.keys(valores).filter((k) => !existentes.includes(k)).forEach((k) => problemas.push(`${cat[k].rotulo}: este parâmetro não existe nesta base`));
+		// Os do desktop vão para principal.parametros; os só da web (tabela: 'parametros_web'), para parametros_web
+		const web = Object.fromEntries(Object.entries(valores).filter(([k]) => parametrosWeb.ehWeb(cat[k])));
+		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !parametrosWeb.ehWeb(cat[k])));
+		const existentes = await parametrosCliente.colunasExistentes('parametros', Object.keys(desktop));
+		Object.keys(desktop).filter((k) => !existentes.includes(k)).forEach((k) => problemas.push(`${cat[k].rotulo}: este parâmetro não existe nesta base`));
+		if (Object.keys(web).length && !(await parametrosWeb.existe())) {
+			Object.keys(web).forEach((k) => problemas.push(`${cat[k].rotulo}: este parâmetro ainda não existe nesta base (peça ao suporte para aplicar o script do banco)`));
+		}
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 		if (!Object.keys(valores).length) return res.status(422).json({ message: 'Nada a gravar.' });
-		const antes = await parametrosCliente.sistema();
-		await principal.query(`UPDATE parametros SET ${Object.keys(valores).map((k) => `${k} = :${k}`).join(', ')}`, { replacements: valores });
-		const depois = await parametrosCliente.sistema();
+		const ler = async () => ({ ...(await parametrosCliente.sistema()), ...(await parametrosWeb.ler(cat)) });
+		const antes = await ler();
+		if (Object.keys(desktop).length) {
+			await principal.query(`UPDATE parametros SET ${Object.keys(desktop).map((k) => `${k} = :${k}`).join(', ')}`, { replacements: desktop });
+		}
+		if (Object.keys(web).length) await parametrosWeb.gravar(web, req.userId);
+		const depois = await ler();
 		await auditoria.registrar(req, {
 			tabela: 'parametros', entidade: 'Parâmetros do sistema', registroId: 1, acao: 'A', descricao: 'Parâmetros do sistema',
 			antes: paraLog(cat, antes), depois: paraLog(cat, depois), rotulos: rotulos(cat),

@@ -47,9 +47,13 @@ async function resumo(req, res) {
 			setor: k.setor_nome || null, centro_custo: k.centro_custo_nome || null, observacoes: k.observacoes, mensagem_fornecedor: k.mensagem_fornecedor,
 			criado_por: k.criado_por_nome || null, cancelada_em: k.cancelada_em, motivo_cancelamento: k.motivo_cancelamento || '', origem_cotacao: k.origem_cotacao || 0,
 			total_itens: k.itens.length, total_servicos: k.servicos.length,
-			itens: m.itens.slice(0, 8).map((i) => ({
+			itens: m.itens.filter((i) => i.tipo !== 'S').slice(0, 8).map((i) => ({
 				produto: i.produto, descricao: i.descricao, quantidade: i.quantidade, unidade: i.unidade, cotacoes: i.cotacoes, menor_custo: i.menor_custo,
 				vencedor: i.vencedor ? (k.fornecedores.find((f) => f.fornecedor === i.vencedor) || {}).nome : null, solicitacao: i.solicitacao,
+			})),
+			servicos: m.itens.filter((i) => i.tipo === 'S').slice(0, 8).map((i) => ({
+				servico: i.servico, descricao: i.descricao, quantidade: i.quantidade, unidade: i.unidade, cotacoes: i.cotacoes, menor_custo: i.menor_custo,
+				vencedor: i.vencedor ? (k.fornecedores.find((f) => f.fornecedor === i.vencedor) || {}).nome : null, solicitacoes: i.solicitacoes || [],
 			})),
 			fornecedores: k.fornecedores.map((f) => {
 				const r = m.fornecedores.find((x) => x.fornecedor === f.fornecedor) || {};
@@ -107,7 +111,7 @@ const ROTULOS_GERAL = {
  * dentro da transação (ex.: o link continua válido) e lança erro com status para desistir.
  * Contato (telefone/e-mail) null mantém o que já estava gravado.
  */
-async function gravarRespostaFornecedor(k, fornecedor, { geral, itens }, opcoes) {
+async function gravarRespostaFornecedor(k, fornecedor, { geral, itens, servicos = [] }, opcoes) {
 	const { situacao, respondidoPor = null, usuario = 0, respondidoEm = null, copiarValorCota = true, conferir = null } = opcoes;
 	const p = `${P()}_principal`;
 	await db_principal.transaction(async (transaction) => {
@@ -147,13 +151,29 @@ async function gravarRespostaFornecedor(k, fornecedor, { geral, itens }, opcoes)
 				ON DUPLICATE KEY UPDATE VALOR = VALUES(VALOR), DESCONTO = VALUES(DESCONTO), MARCADO = IF(VALUES(VALOR) > 0, MARCADO, 'N')`,
 			{ codigo: k.codigo, produto: i.produto, fornecedor, seq, preco: i.preco, desconto: i.desconto }, transaction);
 		}
+		// Serviços: mesma tabela, PROD_SERV 'S' (o que o CadCotacao.pas lê em valor_cota); prazo = prazo de execução
+		for (const i of servicos) {
+			await executar(`INSERT INTO ${p}.cotacao_resposta_item (COTACAO, FORNECEDOR, PROD_SERV, COD_PROD_SERV, DISPONIVEL, PRECO, DESCONTO, PERC_IPI,
+					PRAZO_ENTREGA_DIAS, MARCA, CODIGO_FORNECEDOR, OBSERVACAO, ALTERADO_EM)
+				VALUES (:codigo, :fornecedor, 'S', :servico, :disponivel, :preco, :desconto, 0, :prazo, '', '', :obs, :agora)
+				ON DUPLICATE KEY UPDATE DISPONIVEL = VALUES(DISPONIVEL), PRECO = VALUES(PRECO), DESCONTO = VALUES(DESCONTO), PERC_IPI = 0,
+					PRAZO_ENTREGA_DIAS = VALUES(PRAZO_ENTREGA_DIAS), OBSERVACAO = VALUES(OBSERVACAO), ALTERADO_EM = VALUES(ALTERADO_EM)`, {
+				codigo: k.codigo, fornecedor, servico: i.servico, disponivel: i.disponivel, preco: i.preco, desconto: i.desconto,
+				prazo: i.prazo_entrega_dias, obs: i.observacao, agora: agora().dataHora,
+			}, transaction);
+			if (!copiarValorCota) continue;
+			await executar(`INSERT INTO ${p}.valor_cota (COTACAO, PROD_SERV, COD_PROD_SERV, FORNECEDOR, SEQ_FORN, VALOR, DESCONTO, MARCADO)
+				VALUES (:codigo, 'S', :servico, :fornecedor, :seq, :preco, :desconto, 'N')
+				ON DUPLICATE KEY UPDATE VALOR = VALUES(VALOR), DESCONTO = VALUES(DESCONTO), MARCADO = IF(VALUES(VALOR) > 0, MARCADO, 'N')`,
+			{ codigo: k.codigo, servico: i.servico, fornecedor, seq, preco: i.preco, desconto: i.desconto }, transaction);
+		}
 	});
 }
 
 /** Log da resposta: dados gerais e cada item, como a tela mostra (antes = o que estava gravado em `k`). */
-async function registrarLogResposta(req, k, f, { geral, itens }, situacao, descricao) {
+async function registrarLogResposta(req, k, f, { geral, itens, servicos = [] }, situacao, descricao) {
 	const produtos = new Map(k.itens.map((i) => [i.produto, i]));
-	const ofertasAntes = new Map(k.ofertas.filter((o) => o.fornecedor === f.fornecedor).map((o) => [o.produto, o]));
+	const ofertasAntes = new Map(k.ofertas.filter((o) => o.fornecedor === f.fornecedor && o.tipo !== 'S').map((o) => [o.produto, o]));
 	const rotulos = { ...ROTULOS_GERAL };
 	const antes = descreverGeral({ ...f.resposta });
 	const depois = descreverGeral({
@@ -164,6 +184,14 @@ async function registrarLogResposta(req, k, f, { geral, itens }, situacao, descr
 		const chave = `item_${i.produto}`;
 		rotulos[chave] = `${i.produto} - ${(produtos.get(i.produto) || {}).descricao || ''}`;
 		antes[chave] = descreverOferta(ofertasAntes.get(i.produto));
+		depois[chave] = descreverOferta(i);
+	}
+	const servicosCotacao = new Map((k.servicos || []).map((x) => [x.servico, x]));
+	const servicosAntes = new Map(k.ofertas.filter((o) => o.fornecedor === f.fornecedor && o.tipo === 'S').map((o) => [o.servico, o]));
+	for (const i of servicos) {
+		const chave = `servico_${i.servico}`;
+		rotulos[chave] = `Serviço ${i.servico} - ${(servicosCotacao.get(i.servico) || {}).descricao || ''}`;
+		antes[chave] = descreverOferta(servicosAntes.get(i.servico));
 		depois[chave] = descreverOferta(i);
 	}
 	await auditoria.registrar(req, { ...c.LOG, registroId: k.codigo, acao: 'A', antes, depois, rotulos, descricao });
@@ -188,10 +216,10 @@ async function gravarResposta(req, res) {
 		if (!f) return res.status(404).json({ message: 'Este fornecedor não está na cotação.' });
 		if (f.orcamento > 0) return res.status(409).json({ message: `O fornecedor ${f.nome} já tem o orçamento ${f.orcamento} gerado por esta cotação; as respostas dele não podem mais mudar.` });
 
-		const resposta = linkCalc.lerResposta(req.body, k.itens);
+		const resposta = linkCalc.lerResposta(req.body, k.itens, { servicos: k.servicos });
 		if (resposta.erros.length) return c.responderErros(res, resposta.erros, `Revise a resposta de ${f.nome}`);
-		const { recusou, itens } = resposta;
-		const comPreco = itens.some((i) => i.preco > 0);
+		const { recusou, itens, servicos } = resposta;
+		const comPreco = itens.some((i) => i.preco > 0) || servicos.some((i) => i.preco > 0);
 		const situacao = recusou ? 'D' : (comPreco ? 'C' : (f.resposta.situacao === 'C' || f.resposta.situacao === 'D' ? 'N' : f.resposta.situacao || 'N'));
 		const respondeu = situacao === 'C' || situacao === 'D';
 		const usuario = Number(req.userId) || 0;
@@ -222,7 +250,10 @@ async function encerrarLinks(codigo, transaction, fornecedores = null) {
 
 /* ---------- Vencedores (mapa comparativo) ---------- */
 
-/** Grava os vencedores { produto: fornecedor|null } em valor_cota.MARCADO (um por item) e registra o log. */
+/**
+ * Grava os vencedores em valor_cota.MARCADO (um por item) e registra o log. `escolhas` = [[chave, fornecedor|null]],
+ * chave 'P:<produto>' ou 'S:<servico>' (calculo.chaveDe).
+ */
 async function gravarVencedores(req, k, escolhas) {
 	const p = `${P()}_principal`;
 	const nomes = new Map(k.fornecedores.map((f) => [f.fornecedor, f.nome]));
@@ -232,14 +263,16 @@ async function gravarVencedores(req, k, escolhas) {
 	await db_principal.transaction(async (transaction) => {
 		const [trava] = await consultar(`SELECT SITUACAO s FROM ${p}.cad_cota WHERE CODIGO = :codigo FOR UPDATE`, { codigo: k.codigo }, transaction);
 		if (!trava || trava.s !== 'EA') throw Object.assign(new Error('fechada'), { status: 409 });
-		for (const [produto, fornecedor] of escolhas) {
-			const item = k.mapa.itens.find((i) => i.produto === produto);
-			const chave = `item_${produto}`;
-			rotulos[chave] = `${produto} - ${item.descricao}`;
+		for (const [chaveItem, fornecedor] of escolhas) {
+			const item = k.mapa.itens.find((i) => i.chave === chaveItem);
+			const tipo = item.tipo === 'S' ? 'S' : 'P';
+			const codigoItem = calculo.codigoDe(item);
+			const chave = tipo === 'S' ? `servico_${codigoItem}` : `item_${codigoItem}`;
+			rotulos[chave] = `${tipo === 'S' ? 'Serviço ' : ''}${codigoItem} - ${item.descricao}`;
 			antes[chave] = item.vencedores.map((x) => nomes.get(x)).join(', ');
 			depois[chave] = fornecedor ? nomes.get(fornecedor) : '';
-			await executar(`UPDATE ${p}.valor_cota SET MARCADO = IF(FORNECEDOR = :fornecedor, 'S', 'N') WHERE COTACAO = :codigo AND PROD_SERV = 'P' AND COD_PROD_SERV = :produto`,
-				{ codigo: k.codigo, produto, fornecedor: fornecedor || 0 }, transaction);
+			await executar(`UPDATE ${p}.valor_cota SET MARCADO = IF(FORNECEDOR = :fornecedor, 'S', 'N') WHERE COTACAO = :codigo AND PROD_SERV = :tipo AND COD_PROD_SERV = :item`,
+				{ codigo: k.codigo, tipo, item: codigoItem, fornecedor: fornecedor || 0 }, transaction);
 		}
 	});
 	await auditoria.registrar(req, { ...c.LOG, registroId: k.codigo, acao: 'A', antes, depois, rotulos, descricao: 'itens escolhidos no mapa comparativo' });
@@ -254,7 +287,7 @@ async function cotacaoParaVencedores(req, res) {
 	return k;
 }
 
-/** PUT /cotacoes_compra/:id/vencedores — { vencedores: [{ produto, fornecedor|null }] }; só fornecedor que cotou o item. */
+/** PUT /cotacoes_compra/:id/vencedores — { vencedores: [{ produto | servico, fornecedor|null }] }; só fornecedor que cotou o item. */
 async function vencedores(req, res) {
 	try {
 		const k = await cotacaoParaVencedores(req, res);
@@ -263,17 +296,19 @@ async function vencedores(req, res) {
 		const erros = [];
 		const escolhas = [];
 		for (const v of lista) {
+			const servico = parseInt(v && v.servico, 10) || 0;
 			const produto = parseInt(v && v.produto, 10) || 0;
+			const chave = servico ? calculo.chaveDe({ tipo: 'S', servico }) : calculo.chaveDe({ produto });
 			const fornecedor = parseInt(v && v.fornecedor, 10) || 0;
-			const item = k.mapa.itens.find((i) => i.produto === produto);
-			if (!item) { erros.push(`O produto ${produto} não está na cotação.`); continue; }
+			const item = k.mapa.itens.find((i) => i.chave === chave);
+			if (!item) { erros.push(servico ? `O serviço ${servico} não está na cotação.` : `O produto ${produto} não está na cotação.`); continue; }
 			if (fornecedor) {
 				const o = item.ofertas[fornecedor];
 				const f = k.fornecedores.find((x) => x.fornecedor === fornecedor);
 				if (!f) { erros.push(`O fornecedor ${fornecedor} não está na cotação.`); continue; }
-				if (!o || !o.cotado) { erros.push(`${f.nome} não informou preço para ${produto} - ${item.descricao}.`); continue; }
+				if (!o || !o.cotado) { erros.push(`${f.nome} não informou preço para ${calculo.rotuloDe(item)}.`); continue; }
 			}
-			escolhas.push([produto, fornecedor || null]);
+			escolhas.push([chave, fornecedor || null]);
 		}
 		if (erros.length) return c.responderErros(res, erros, 'Revise os itens escolhidos');
 		if (!escolhas.length) return res.status(422).json({ message: 'Nenhum item informado.' });
@@ -293,8 +328,8 @@ async function marcarMenores(req, res) {
 		if (!k) return;
 		const menores = calculo.menoresPrecos(k.mapa).filter((m) => m.fornecedor);
 		if (!menores.length) return res.status(422).json({ message: 'Nenhum fornecedor informou preço ainda. Digite as respostas antes de marcar os menores preços.' });
-		await gravarVencedores(req, k, menores.map((m) => [m.produto, m.fornecedor]));
-		const sem = k.itens.length - menores.length;
+		await gravarVencedores(req, k, menores.map((m) => [m.chave, m.fornecedor]));
+		const sem = k.mapa.itens.length - menores.length;
 		res.json({ message: `Menor preço marcado em ${menores.length} ${menores.length === 1 ? 'item' : 'itens'}${sem ? `; ${sem} sem nenhum preço` : ''}.` });
 	} catch (erro) {
 		if (erro.status === 409) return res.status(409).json({ message: 'A cotação não está mais em aberto.' });
@@ -322,7 +357,16 @@ async function corpoDoOrcamento(k, grupo, tipoRecebimento, unidades) {
 		status: null, data_recebimento: prazoEntrega ? calculo.somarDias(agora().data, prazoEntrega) : '', contato: String(r.contato_nome || '').slice(0, 20),
 		numero_pedido_fornecedor: '', observacoes: obs.join('\n'), tipo_frete: tipoFrete, valor_frete: tipoFrete === 'S' ? 0 : numero(r.valor_frete), outras_despesas: 0,
 		forma_pagamento: 0, primeiro_pgto: prazos[0] || 0, intervalo_pgto: prazos.length > 1 ? prazos[1] - prazos[0] : 0, tipo_recebimento: tipoRecebimento,
-		itens: grupo.itens.map(({ item, oferta }) => ({
+		// Serviços vão para ser_comp com o preço oferecido (valor_cota.VALOR, como o Cotacao.pas — não o ULT_CUSTO do cadastro,
+		// que o CadCotacao.pas usa) em 2 casas; o desconto da oferta é por unidade e ser_comp guarda o total da linha
+		servicos: grupo.itens.filter(({ item }) => item.tipo === 'S').map(({ item, oferta }) => ({
+			servico: item.servico,
+			quantidade: Math.round(numero(item.quantidade) * 100) / 100,
+			unitario: Math.round(numero(oferta.preco) * 100) / 100,
+			desconto: Math.round(numero(oferta.desconto) * numero(item.quantidade) * 100) / 100,
+			aprovado: 'A',
+		})),
+		itens: grupo.itens.filter(({ item }) => item.tipo !== 'S').map(({ item, oferta }) => ({
 			produto: item.produto,
 			item_unidade: (unidades.get(item.produto) || 0) || undefined,
 			quantidade: item.quantidade,
@@ -333,6 +377,8 @@ async function corpoDoOrcamento(k, grupo, tipoRecebimento, unidades) {
 		})),
 		parcelas: [],
 	};
+	// Orçamento só de serviços: o frete é rateado nos produtos, então fica sem frete
+	if (!corpo.itens.length) { corpo.tipo_frete = 'S'; corpo.valor_frete = 0; }
 	return { corpo, prazos };
 }
 
@@ -376,7 +422,7 @@ async function gerarOrcamentos(req, res) {
 		if (!tipoRecebimento) problemas.push('Informe o tipo de pagamento das parcelas (o tipo de recebimento padrão da empresa não está configurado em Empresa > Parâmetros).');
 
 		// Unidade de compra: a padrão de entrada (como o desktop)
-		const produtos = [...new Set(grupos.flatMap((g) => g.itens.map((i) => i.item.produto)))];
+		const produtos = [...new Set(grupos.flatMap((g) => g.itens.filter((i) => i.item.tipo !== 'S').map((i) => i.item.produto)))];
 		const unidades = new Map();
 		if (produtos.length) {
 			const linhas = await consultar(`SELECT PRODUTO p, ITEM i FROM ${P()}_publico.unid_prod WHERE PRODUTO IN (:produtos) ORDER BY PRODUTO, (PADR_ENT = 'S') DESC, ITEM`, { produtos });
@@ -412,12 +458,21 @@ async function gerarOrcamentos(req, res) {
 				const id = await orcamentoCompra.inclusao.gravar(preparado, usuario, transaction);
 				await executar(`UPDATE ${p}.for_cota SET ORCAMENTO = :id, TOTAL = :total WHERE COTACAO = :codigo AND FORNECEDOR = :fornecedor`,
 					{ id, total: preparado.dados.totalGeral, codigo, fornecedor: grupo.fornecedor }, transaction);
-				const itensGrupo = grupo.itens.map((i) => i.item.produto);
+				const itensGrupo = grupo.itens.filter((i) => i.item.tipo !== 'S').map((i) => i.item.produto);
+				const servicosGrupo = grupo.itens.filter((i) => i.item.tipo === 'S').map((i) => i.item.servico);
 				// Solicitações dos itens gerados ficam atendidas (como o desktop); o solicitante é avisado depois
-				atendidas.push(...(await solicitacoesAcoes.aguardandoDaCotacao(codigo, itensGrupo, transaction)).map((s) => ({ ...s, orcamento: id })));
-				await executar(`UPDATE ${p}.solic_compra SET SITUACAO = 'A' WHERE LIG_ID_COTACAO = :codigo AND PRODUTO IN (:itens) AND SITUACAO = 'W'`,
-					{ codigo, itens: itensGrupo }, transaction);
-				gerados.push({ codigo: id, fornecedor: grupo.fornecedor, nome: grupo.nome, total: preparado.dados.totalGeral, itens: itensGrupo.length, preparado });
+				if (itensGrupo.length) {
+					atendidas.push(...(await solicitacoesAcoes.aguardandoDaCotacao(codigo, itensGrupo, transaction)).map((s) => ({ ...s, orcamento: id })));
+					await executar(`UPDATE ${p}.solic_compra SET SITUACAO = 'A' WHERE LIG_ID_COTACAO = :codigo AND PRODUTO IN (:itens) AND SITUACAO = 'W'`,
+						{ codigo, itens: itensGrupo }, transaction);
+				}
+				// Solicitações de serviço também (o desktop não marca as de serviço; elas são só da web)
+				if (servicosGrupo.length) {
+					atendidas.push(...(await solicitacoesAcoes.servicosAguardandoDaCotacao(codigo, servicosGrupo, transaction)).map((s) => ({ ...s, orcamento: id })));
+					await executar(`UPDATE ${p}.solic_servico SET SITUACAO = 'A', LIG_ID_ORCAMENTO = :id, ALTERADO_POR = :usuario, ALTERADO_EM = NOW()
+						WHERE LIG_ID_COTACAO = :codigo AND SERVICO IN (:servicos) AND SITUACAO = 'W'`, { codigo, servicos: servicosGrupo, id, usuario }, transaction);
+				}
+				gerados.push({ codigo: id, fornecedor: grupo.fornecedor, nome: grupo.nome, total: preparado.dados.totalGeral, itens: itensGrupo.length, servicos: servicosGrupo.length, preparado });
 			}
 			// Quem já tem orçamento não responde mais pelo link
 			await encerrarLinks(codigo, transaction, gerados.map((g) => g.fornecedor));
@@ -478,6 +533,12 @@ async function reabrir(req, res) {
 			if (k.situacao === 'RE') {
 				await executar(`UPDATE ${p}.solic_compra s JOIN ${p}.pro_cota pc ON pc.LIG_ID_SOLICITACAO = s.CODIGO AND pc.COTACAO = :codigo
 					SET s.LIG_ID_COTACAO = :codigo WHERE s.SITUACAO = 'W' AND COALESCE(s.LIG_ID_COTACAO, 0) = 0`, { codigo }, transaction);
+				// Serviços: as solicitações juntadas em cada serviço (cotacao_servico_complemento.SOLICITACOES)
+				const ids = (k.servicos || []).flatMap((x) => x.solicitacoes || []);
+				if (ids.length) {
+					await executar(`UPDATE ${p}.solic_servico SET LIG_ID_COTACAO = :codigo WHERE CODIGO IN (:ids) AND SITUACAO = 'W' AND LIG_ID_COTACAO = 0`,
+						{ codigo, ids }, transaction);
+				}
 			}
 		});
 		await auditoria.registrar(req, { ...c.LOG, registroId: codigo, acao: 'A', descricao: 'reaberta', antes: { situacao: k.situacao_nome }, depois: { situacao: calculo.SITUACOES.EA } });
@@ -512,6 +573,7 @@ async function cancelar(req, res) {
 			{ codigo, agora: agora().dataHora, usuario, motivo }, transaction);
 			// As solicitações que aguardavam ficam livres para outra cotação (o item guarda o vínculo para reabrir)
 			await executar(`UPDATE ${p}.solic_compra SET LIG_ID_COTACAO = 0 WHERE LIG_ID_COTACAO = :codigo AND SITUACAO = 'W'`, { codigo }, transaction);
+			await executar(`UPDATE ${p}.solic_servico SET LIG_ID_COTACAO = 0 WHERE LIG_ID_COTACAO = :codigo AND SITUACAO = 'W'`, { codigo }, transaction);
 			await encerrarLinks(codigo, transaction);
 		});
 		await auditoria.registrar(req, {
@@ -544,9 +606,12 @@ async function duplicar(req, res) {
 			prazo_resposta: `${prazo.getFullYear()}-${pad(prazo.getMonth() + 1)}-${pad(prazo.getDate())} 17:00:00`, mensagem: k.mensagem_fornecedor || '',
 			observacoes: k.observacoes || '', origem,
 			itens: k.itens.filter((i) => !i.com_grade).map((i) => ({ produto: i.produto, nome: i.descricao, unidade: i.unidade, quantidade: i.quantidade, data_previsao: '', solicitacao: 0 })),
+			servicos: (k.servicos || []).filter((x) => x.ativo).map((x) => ({
+				servico: x.servico, nome: x.descricao, quantidade: x.quantidade, unidade: x.unidade, escopo: x.escopo, local_execucao: x.local_execucao, data_desejada: '', solicitacoes: [],
+			})),
 			fornecedores: k.fornecedores.filter((f) => f.ativo).map((f) => ({ fornecedor: f.fornecedor, nome: f.nome })),
 		};
-		if (!dados.itens.length) return res.status(422).json({ message: 'A cotação não tem produtos para duplicar.' });
+		if (!dados.itens.length && !dados.servicos.length) return res.status(422).json({ message: 'A cotação não tem produtos nem serviços para duplicar.' });
 		const codigo = await db_principal.transaction(async (transaction) => {
 			const [id] = await db_principal.query(`INSERT INTO ${P()}_principal.cad_cota (DATA_CADASTRO, COMPRADOR, CENTRO_CUSTO, FILIAL, SETOR, OBSERVACOES, SITUACAO)
 				VALUES (:data, :comprador, :centro, :filial, :setor, :observacoes, 'EA')`,
@@ -592,10 +657,11 @@ async function excluirLista(req, res, codigos) {
 	await db_principal.transaction(async (transaction) => {
 		const r = { codigos: lista };
 		await executar(`DELETE a FROM ${p}.cotacao_link_acesso a JOIN ${p}.cotacao_fornecedor_resposta x ON x.ID = a.RESPOSTA_ID WHERE x.COTACAO IN (:codigos)`, r, transaction);
-		for (const t of ['cotacao_fornecedor_resposta', 'cotacao_resposta_item', 'cotacao_complemento', 'valor_cota', 'for_cota', 'pro_cota', 'ser_cota']) {
+		for (const t of ['cotacao_fornecedor_resposta', 'cotacao_resposta_item', 'cotacao_complemento', 'cotacao_servico_complemento', 'valor_cota', 'for_cota', 'pro_cota', 'ser_cota']) {
 			await executar(`DELETE FROM ${p}.${t} WHERE COTACAO IN (:codigos)`, r, transaction);
 		}
 		await executar(`UPDATE ${p}.solic_compra SET SITUACAO = 'W', LIG_ID_COTACAO = 0 WHERE LIG_ID_COTACAO IN (:codigos)`, r, transaction);
+		await executar(`UPDATE ${p}.solic_servico SET LIG_ID_COTACAO = 0 WHERE LIG_ID_COTACAO IN (:codigos) AND SITUACAO = 'W'`, r, transaction);
 		await executar(`DELETE FROM ${p}.cad_cota WHERE CODIGO IN (:codigos)`, r, transaction);
 	});
 	for (const k of cotacoes) await auditoria.registrar(req, { ...c.LOG, registroId: k.codigo, acao: 'E', antes: c.paraLog(k) });

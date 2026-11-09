@@ -1,0 +1,489 @@
+const { ErroEstoque } = require('./erro');
+
+/*
+ * LOTES E SÉRIES NA ROTINA ÚNICA DE ESTOQUE. Chamado só por services/estoque/movimento.js (ver "Estoque: gravação só
+ * pela rotina única" no CLAUDE.md da API): nenhum outro arquivo grava lotes_series, lote_serie_setor,
+ * mvto_lotes_series ou lotes_series_movint (trava: scripts/verificar_lotes.js e test/estoque/lotes_trava.test.js).
+ *
+ * Regras (desktop: NF.pas, _Shared/forms_cadastro/u_InsereLoteSerie.pas, _Shared/SelectLoteSerie.pas e
+ * FuncoesProdutos.pas::AjustEstSetor; decisões de 07/11/2026):
+ *   - o lote é exigido em todo movimento E/S de produto com cad_prod.CONTR_LOTE_SERIE = 'S' (o chamador já passa 'X'
+ *     quando a transação não movimenta o tipo do produto); o tipo do controle vem de parametros.CONTR_LOTE_SERIE
+ *     (L = lote, S = série, A = lote e série). empresas.CONTR_LOTE_SERIE não muda nada, como no desktop;
+ *   - fluxo que ainda não informa lotes (mov.lotes ausente) é recusado com 422 "faça pelo SAX desktop";
+ *   - a soma dos lotes tem de ser igual à quantidade do movimento (o desktop só registra log: aqui é 422);
+ *   - o lote tem de ser do produto; lote repetido na lista é recusado;
+ *   - série (S, ou A com série): cada série vale 1; na entrada, série do produto que ainda tem saldo é recusada;
+ *   - entrada: lote existente (produto + lote + série, sem diferenciar maiúsculas) é reaproveitado (validade diferente só
+ *     gera aviso); lote novo nasce com o fornecedor da nota e a validade, que é obrigatória com
+ *     parametros.EXIGIR_PRAZO_VALIDADE_LOTE_MONT = 'S' (lote);
+ *   - saída: o lote tem de ter saldo no setor (sempre, independente de "Estoque negativo"); lote vencido só gera aviso;
+ *   - quantidade no setor: a do produto (quantidadeNoSetor, fórmula do desktop) repartida entre os lotes na proporção
+ *     da quantidade de cada um, para a soma dos lotes do setor andar junto com o saldo do produto.
+ */
+
+const numero = (v) => {
+	if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+	const n = parseFloat(String(v ?? '').replace(',', '.'));
+	return Number.isFinite(n) ? n : 0;
+};
+const arred = (v, casas = 7) => Math.round(numero(v) * 10 ** casas) / 10 ** casas;
+const qtd = (v) => numero(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+const texto = (v) => String(v ?? '').trim();
+const dataIso = (v) => {
+	const t = String(v || '').split('T')[0].slice(0, 10);
+	return /^\d{4}-\d{2}-\d{2}$/.test(t) && t !== '0000-00-00' && !Number.isNaN(Date.parse(t)) ? t : '';
+};
+const dataBr = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
+const hoje = () => {
+	const d = new Date();
+	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const TIPOS = { L: 'lote', S: 'série', A: 'lote e série' };
+
+const FLUXOS = {
+	NOTA: 'a nota', LOTE_MONTAGEM: 'o lote de montagem', PPCP: 'a ordem de produção', RETALHO: 'o retalho da produção',
+	ACERTO: 'o acerto de estoque', TRANSFERENCIA: 'a transferência entre setores', BALANCO: 'o balanço',
+};
+
+/** Tipo do controle (parametros.CONTR_LOTE_SERIE) e exigência de validade, uma vez por transação. */
+async function configuracao(amb) {
+	if (amb.estado.lotesCfg) return amb.estado.lotesCfg;
+	let linha = null;
+	try {
+		[linha] = await amb.q(`SELECT CONTR_LOTE_SERIE, EXIGIR_PRAZO_VALIDADE_LOTE_MONT FROM ${amb.PRI}.parametros LIMIT 1`);
+	} catch (e) {
+		[linha] = await amb.q(`SELECT CONTR_LOTE_SERIE FROM ${amb.PRI}.parametros LIMIT 1`).catch(() => []);
+	}
+	const tipo = String((linha && linha.CONTR_LOTE_SERIE) || 'L').toUpperCase();
+	amb.estado.lotesCfg = {
+		tipo: TIPOS[tipo] ? tipo : 'L',
+		exigirValidade: String((linha && linha.EXIGIR_PRAZO_VALIDADE_LOTE_MONT) || 'N').toUpperCase() === 'S',
+	};
+	return amb.estado.lotesCfg;
+}
+
+/** O produto controla lote/série? (cad_prod.CONTR_LOTE_SERIE = 'S'), com cache na transação. */
+async function produtoControla(amb, produto) {
+	if (!amb.estado.lotesProdutos) amb.estado.lotesProdutos = new Map();
+	if (amb.estado.lotesProdutos.has(produto)) return amb.estado.lotesProdutos.get(produto);
+	const [p] = await amb.q(`SELECT CODIGO, CONTR_LOTE_SERIE, TRIM(DESCRICAO) DESCRICAO FROM ${amb.PUB}.cad_prod WHERE CODIGO = :produto`, { produto });
+	const r = { controla: !!p && String(p.CONTR_LOTE_SERIE || '').toUpperCase() === 'S', descricao: p ? texto(p.DESCRICAO) : '' };
+	amb.estado.lotesProdutos.set(produto, r);
+	return r;
+}
+
+/** Linha de lote vinda do chamador (camelCase ou snake_case) no formato interno. */
+function normalizar(l = {}) {
+	return {
+		id: parseInt(l.loteSerie ?? l.lote_serie ?? l.lote_serie_id ?? l.codigo ?? 0, 10) || 0,
+		lote: texto(l.lote).slice(0, 50),
+		serie: texto(l.serie).slice(0, 50),
+		validade: dataIso(l.validade ?? l.data_validade ?? l.data_valid),
+		fabricacao: dataIso(l.fabricacao ?? l.data_fabricacao ?? l.data_fabric),
+		quantidade: arred(l.quantidade),
+		producaoId: parseInt(l.producaoId ?? l.producao_id ?? 0, 10) || null,
+	};
+}
+
+const nomeLote = (l) => [l.lote && `lote ${l.lote}`, l.serie && `série ${l.serie}`].filter(Boolean).join(' / ') || (l.id ? `lote/série ${l.id}` : 'lote/série sem identificação');
+
+/**
+ * Confere a distribuição (sem banco): quantidade de cada linha, identificação pelo tipo do controle, série = 1,
+ * repetidos e soma = quantidade do movimento. Devolve a lista de problemas (vazia quando está certo).
+ *   entSai 'E' exige lote/série digitado ou escolhido; 'S' exige o lote escolhido (código) ou o nome de um existente.
+ */
+function conferirDistribuicao({ quantidade, lotes, tipo = 'L', rotulo = 'O produto' }) {
+	const problemas = [];
+	const lista = (lotes || []).map(normalizar);
+	if (!lista.length) {
+		problemas.push(`${rotulo} controla ${TIPOS[tipo] || 'lote/série'}: informe ${tipo === 'S' ? 'as séries' : 'os lotes'} da quantidade ${qtd(quantidade)}.`);
+		return problemas;
+	}
+	const vistos = new Set();
+	lista.forEach((l, i) => {
+		const n = `${rotulo}, linha ${i + 1} dos lotes`;
+		if (!(l.quantidade > 0)) problemas.push(`${n}: a quantidade deve ser maior que zero.`);
+		if (!l.id) {
+			if (tipo === 'L' && !l.lote) problemas.push(`${n}: informe o lote.`);
+			if (tipo === 'S' && !l.serie) problemas.push(`${n}: informe a série.`);
+			if (tipo === 'A' && !l.lote && !l.serie) problemas.push(`${n}: informe o lote ou a série.`);
+		}
+		if (l.serie && tipo !== 'L' && Math.abs(l.quantidade - 1) > 1e-7) problemas.push(`${n}: cada série vale 1 (série ${l.serie} com ${qtd(l.quantidade)}).`);
+		const chave = l.id ? `id:${l.id}` : `t:${l.lote.toLowerCase()}|${l.serie.toLowerCase()}`;
+		if (vistos.has(chave)) problemas.push(`${n}: ${nomeLote(l)} informado mais de uma vez.`);
+		vistos.add(chave);
+	});
+	const soma = arred(lista.reduce((s, l) => s + l.quantidade, 0));
+	if (Math.abs(soma - arred(quantidade)) > 0.000001) {
+		problemas.push(`${rotulo}: a soma dos lotes (${qtd(soma)}) é diferente da quantidade do item (${qtd(quantidade)}).`);
+	}
+	return problemas;
+}
+
+/** Reparte a quantidade do setor (a do produto) entre os lotes, na proporção de cada um; a última fica com o resto. */
+function repartir(quantidadeSetor, lotes, quantidade) {
+	const total = numero(quantidade) || lotes.reduce((s, l) => s + numero(l.quantidade), 0) || 1;
+	let usado = 0;
+	return lotes.map((l, i) => {
+		const parte = i === lotes.length - 1 ? arred(numero(quantidadeSetor) - usado) : arred((numero(quantidadeSetor) * numero(l.quantidade)) / total);
+		usado = arred(usado + parte);
+		return parte;
+	});
+}
+
+function auditarLoteNovo(amb, opcoes, registro) {
+	const req = opcoes.req;
+	if (!req || typeof amb.transaction.afterCommit !== 'function') return;
+	amb.transaction.afterCommit(() => {
+		const auditoria = require('../../utils/auditoria');
+		return auditoria.registrar(req, {
+			tabela: 'lotes_series', entidade: 'Lote/série', registroId: registro.codigo, acao: 'I',
+			rotulos: { produto: 'Produto', lote: 'Lote', serie: 'Série', fornecedor: 'Fornecedor', fabricacao: 'Fabricação', validade: 'Validade', origem: 'Origem' },
+			depois: registro.dados, descricao: `${nomeLote(registro.dados)} do produto ${registro.dados.produto}`,
+		}).catch((erro) => console.error('[estoque] auditoria do lote novo:', erro.message));
+	});
+}
+
+/** Lote do produto pelo código ou pelo nome (produto + lote + série); null quando não existe. */
+async function localizar(amb, produto, l) {
+	if (l.id) {
+		const [r] = await amb.q(`SELECT CODIGO, PRODUTO, TRIM(LOTE) LOTE, TRIM(SERIE) SERIE, DATA_VALID, ATIVO FROM ${amb.PUB}.lotes_series WHERE CODIGO = :id`, { id: l.id });
+		return r || null;
+	}
+	const [r] = await amb.q(`SELECT CODIGO, PRODUTO, TRIM(LOTE) LOTE, TRIM(SERIE) SERIE, DATA_VALID, ATIVO FROM ${amb.PUB}.lotes_series
+		WHERE PRODUTO = :produto AND LOTE = :lote AND SERIE = :serie ORDER BY CODIGO LIMIT 1`, { produto, lote: l.lote, serie: l.serie });
+	return r || null;
+}
+
+const validadeDe = (r) => {
+	const v = r && r.DATA_VALID;
+	if (!v) return '';
+	if (v instanceof Date) return Number.isNaN(v.getTime()) ? '' : v.toISOString().slice(0, 10);
+	return dataIso(v);
+};
+
+/**
+ * Valida e resolve os lotes de um movimento E/S. Chamado só pela rotina (movimento.js), já com a linha do setor travada
+ * e a quantidade do setor calculada. Devolve null quando o produto não controla lote e nenhum lote veio; senão
+ * { lotes: [{ loteSerie, quantidade, quantidadeSetor (positiva), producaoId, lote, serie, validade }], avisos: [] }.
+ * Lança ErroEstoque 422 com todos os problemas encontrados.
+ */
+async function preparar(amb, { mov, entSai, produto, setor, quantidadeSetor, opcoes = {} }) {
+	const temLista = Array.isArray(mov.lotes);
+	const ctrl = await produtoControla(amb, produto);
+	const rotulo = `O produto ${produto}${ctrl.descricao ? ` - ${ctrl.descricao}` : ''}`;
+	if (!ctrl.controla) {
+		if (temLista && mov.lotes.length) {
+			throw new ErroEstoque(422, `${rotulo} não controla lote/série (Cadastro de produtos > Estoque > Controla lote/série): retire os lotes do item.`, [{ produto, setor, motivo: 'produto sem controle de lote' }]);
+		}
+		return null;
+	}
+	if (!temLista) {
+		const doc = mov.documento || opcoes.documento || {};
+		const fluxo = FLUXOS[String(doc.tipo || '').toUpperCase()] || opcoes.fluxo || 'esta operação';
+		throw new ErroEstoque(422, `${rotulo} controla lote/série e ${fluxo} do SAX Web ainda não informa os lotes: faça pelo SAX desktop.`, [{ produto, setor, motivo: 'lote/série não informado' }]);
+	}
+	const cfg = await configuracao(amb);
+	const problemas = conferirDistribuicao({ quantidade: mov.quantidade, lotes: mov.lotes, tipo: cfg.tipo, rotulo });
+	if (problemas.length) throw new ErroEstoque(422, problemas.join(' '), problemas.map((p) => ({ produto, setor, motivo: p })));
+
+	const lista = mov.lotes.map(normalizar);
+	const avisos = [];
+	const resolvidos = [];
+	const hojeIso = hoje();
+	for (const l of lista) {
+		let r = await localizar(amb, produto, l);
+		if (r && Number(r.PRODUTO) !== Number(produto)) problemas.push(`${rotulo}: o ${nomeLote(l)} é do produto ${r.PRODUTO}, não deste.`);
+		if (entSai === 'S' || l.id) {
+			if (!r) { problemas.push(`${rotulo}: o ${nomeLote(l)} não existe${entSai === 'S' ? ' (na saída escolha um lote com saldo)' : ''}.`); continue; }
+		}
+		if (entSai === 'E' && r && l.validade && validadeDe(r) && validadeDe(r) !== l.validade) {
+			avisos.push(`${rotulo}: o ${nomeLote({ lote: r.LOTE, serie: r.SERIE })} já está cadastrado com validade ${dataBr(validadeDe(r))}; a validade informada (${dataBr(l.validade)}) não altera o cadastro.`);
+		}
+		if (entSai === 'E' && !r) {
+			if (cfg.exigirValidade && cfg.tipo !== 'S' && l.lote && !l.validade) {
+				problemas.push(`${rotulo}: informe a validade do lote ${l.lote} (Parâmetros > Parâmetros do sistema > Exigir prazo de validade do lote).`);
+				continue;
+			}
+			if (problemas.length) continue;
+			const fornecedor = parseInt(mov.fornecedor ?? opcoes.fornecedor ?? 0, 10) || 0;
+			// Idempotente: lote igual criado por outra gravação ao mesmo tempo é reaproveitado (chave única PRODUTO, LOTE, SERIE)
+			const id = await amb.inserir(`INSERT INTO ${amb.PUB}.lotes_series (PRODUTO, LOTE, SERIE, FORNECEDOR, DATA_FABRIC, DATA_VALID, ATIVO)
+				VALUES (:produto, :lote, :serie, :fornecedor, :fabric, :valid, 'S') ON DUPLICATE KEY UPDATE CODIGO = LAST_INSERT_ID(CODIGO)`, {
+				produto, lote: l.lote, serie: l.serie, fornecedor, fabric: l.fabricacao || '0000-00-00', valid: l.validade || '0000-00-00',
+			});
+			r = { CODIGO: id, PRODUTO: produto, LOTE: l.lote, SERIE: l.serie, DATA_VALID: l.validade || null, ATIVO: 'S', novo: true };
+			auditarLoteNovo(amb, opcoes, { codigo: id, dados: { produto, lote: l.lote, serie: l.serie, fornecedor, fabricacao: l.fabricacao, validade: l.validade, origem: (mov.documento && mov.documento.tipo) || '' } });
+		}
+		if (!r) continue;
+		const validade = validadeDe(r);
+		if (entSai === 'S' && validade && validade < hojeIso) avisos.push(`${rotulo}: o ${nomeLote({ lote: r.LOTE, serie: r.SERIE })} venceu em ${dataBr(validade)}.`);
+		resolvidos.push({ loteSerie: Number(r.CODIGO), quantidade: l.quantidade, producaoId: l.producaoId, lote: texto(r.LOTE), serie: texto(r.SERIE), validade, novo: !!r.novo });
+	}
+	if (problemas.length) throw new ErroEstoque(422, problemas.join(' '), problemas.map((p) => ({ produto, setor, motivo: p })));
+
+	// Mesmo lote escolhido pelo código e pelo nome
+	const ids = resolvidos.map((r) => r.loteSerie);
+	if (new Set(ids).size !== ids.length) throw new ErroEstoque(422, `${rotulo}: o mesmo lote/série foi informado mais de uma vez.`, [{ produto, setor, motivo: 'lote repetido' }]);
+
+	const partes = repartir(quantidadeSetor, resolvidos, mov.quantidade);
+	resolvidos.forEach((r, i) => { r.quantidadeSetor = partes[i]; });
+
+	// Série na entrada: a mesma série do produto não pode ter saldo (em nenhum setor)
+	if (entSai === 'E') {
+		const series = resolvidos.filter((r) => r.serie && !r.novo);
+		if (series.length) {
+			const saldos = await amb.q(`SELECT ls.CODIGO, TRIM(ls.SERIE) SERIE, SUM(lss.ESTOQUE) saldo FROM ${amb.PUB}.lotes_series ls
+				JOIN ${amb.PRI}.lote_serie_setor lss ON lss.LOTE_SERIE = ls.CODIGO
+				WHERE ls.PRODUTO = :produto AND ls.SERIE IN (:series) AND ls.SERIE <> '' GROUP BY ls.CODIGO, ls.SERIE HAVING SUM(lss.ESTOQUE) > 0`,
+			{ produto, series: series.map((s) => s.serie) });
+			for (const s of saldos) problemas.push(`${rotulo}: a série ${s.SERIE} já está cadastrada e tem saldo ${qtd(s.saldo)}; uma série não entra duas vezes.`);
+		}
+	}
+
+	// Saída: saldo de cada lote no setor (sempre; o estorno não passa por aqui)
+	if (entSai === 'S' && !mov.ignorarSaldoLote) {
+		const linhas = await amb.q(`SELECT LOTE_SERIE, ESTOQUE FROM ${amb.PRI}.lote_serie_setor WHERE SETOR = :setor AND LOTE_SERIE IN (:ids) FOR UPDATE`, { setor, ids });
+		const saldo = new Map(linhas.map((x) => [Number(x.LOTE_SERIE), numero(x.ESTOQUE)]));
+		for (const r of resolvidos) {
+			const tem = saldo.get(r.loteSerie) || 0;
+			if (r.quantidadeSetor - tem > 0.0000001) {
+				problemas.push(`${rotulo}: o ${nomeLote(r)} tem saldo ${qtd(tem)} no setor ${setor} e a saída é de ${qtd(r.quantidadeSetor)}.`);
+			}
+		}
+	}
+	if (problemas.length) throw new ErroEstoque(422, problemas.join(' '), problemas.map((p) => ({ produto, setor, motivo: p })));
+	return { lotes: resolvidos, avisos };
+}
+
+/**
+ * Lotes/séries escolhidos numa requisição ou transferência entre setores (movinterno). Como o desktop
+ * (CadTransferenciaEntreSetores.pas 300-335): a escolha é gravada em lotes_series_movint ao criar e só é aplicada ao
+ * efetuar (TransferenciaEntreSetores.pas 500-560 e Requisicoes.pas lêem lotes_series_movint e chamam o AjustEstSetor com
+ * saída na origem e entrada no destino). Aqui nada muda de saldo: valida como uma saída do setor de origem (lote do
+ * produto, soma = quantidade do item, saldo do lote na origem, série = 1; vencido só gera aviso) e grava a reserva.
+ * Chamado só por movimento.js (reservarLotesMovint). itens: [{ produto, quantidade, lotes }].
+ * Devolve { avisos, lotes: [{ produto, lote_serie, lote, serie, quantidade }] }.
+ */
+async function reservarMovint(amb, { codigo, origem, itens = [], opcoes = {} }) {
+	codigo = parseInt(codigo, 10) || 0;
+	origem = parseInt(origem, 10) || 0;
+	if (!codigo) throw new Error('reservarMovint: informe o código da movimentação interna.');
+	const problemas = [];
+	const avisos = [];
+	const gravar = [];
+	for (const it of itens) {
+		const produto = parseInt(it.produto, 10) || 0;
+		if (!produto) continue;
+		const lotes = Array.isArray(it.lotes) ? it.lotes : [];
+		const ctrl = await produtoControla(amb, produto);
+		if (!ctrl.controla) {
+			if (lotes.length) problemas.push(`O produto ${produto}${ctrl.descricao ? ` - ${ctrl.descricao}` : ''} não controla lote/série (Cadastro de produtos > Estoque > Controla lote/série): retire os lotes do item.`);
+			continue;
+		}
+		if (!origem) { problemas.push(`O produto ${produto}${ctrl.descricao ? ` - ${ctrl.descricao}` : ''} controla lote/série: informe o setor de origem para escolher os lotes.`); continue; }
+		try {
+			// Quantidade do item na origem sem conversão de unidade, como a escolha do desktop (SelectLoteSerie limita
+			// a quantidade de cada lote ao saldo dele no setor); a conversão pelo fator é feita ao efetuar
+			const r = await preparar(amb, {
+				mov: { quantidade: numero(it.quantidade), lotes, documento: { tipo: 'TRANSFERENCIA' } },
+				entSai: 'S', produto, setor: origem, quantidadeSetor: numero(it.quantidade), opcoes,
+			});
+			avisos.push(...r.avisos);
+			for (const l of r.lotes) gravar.push({ produto, lote_serie: l.loteSerie, lote: l.lote, serie: l.serie, quantidade: l.quantidade });
+		} catch (erro) {
+			if (!(erro instanceof ErroEstoque)) throw erro;
+			problemas.push(erro.message);
+		}
+	}
+	if (problemas.length) throw new ErroEstoque(422, problemas.join(' '), problemas.map((motivo) => ({ motivo })));
+
+	// Regrava a escolha inteira (o desktop apaga e grava de novo ao alterar a transferência)
+	await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_movint WHERE CODIGO = :codigo`, { codigo });
+	for (const g of gravar) {
+		await amb.exec(`INSERT INTO ${amb.PRI}.lotes_series_movint (CODIGO, PRODUTO, LOTE_SERIE, QUANTIDADE, SINCRONIZADO)
+			VALUES (:codigo, :produto, :lote, :quantidade, 0)`, { codigo, produto: g.produto, lote: g.lote_serie, quantidade: arred(g.quantidade) });
+	}
+	return { avisos, lotes: gravar };
+}
+
+/** Apaga a escolha de lotes de uma requisição/transferência (exclusão da movimentação interna ainda não efetuada). */
+async function apagarMovint(amb, codigo) {
+	codigo = parseInt(codigo, 10) || 0;
+	if (!codigo) return 0;
+	const [r] = await amb.seq.query(`DELETE FROM ${amb.PRI}.lotes_series_movint WHERE CODIGO = :codigo`, { replacements: { codigo }, transaction: amb.transaction });
+	return r && r.affectedRows !== undefined ? r.affectedRows : 0;
+}
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * ETAPA 5 (PPCP, lote de montagem e pedido de compra): reservas e vínculos de lote por documento. Só a rotina
+ * (movimento.js) chama; a trava (scripts/verificar_lotes.js) recusa gravação dessas tabelas em outro arquivo.
+ * ------------------------------------------------------------------------------------------------------------------ */
+
+/**
+ * Separação de lotes do pedido de venda/OP (lotes_series_orca): apagada no encerramento da OP (LIG_ID_PRODUCAO) e no
+ * estorno do pedido de venda para orçamento (ORCAMENTO), como o desktop (u_dm_ordem_producao.informarLoteSerieProducao
+ * e ORCAMENTOS.pas btnEstornarClick).
+ */
+async function apagarReservaOrca(amb, { orcamento = 0, producao = 0 } = {}) {
+	orcamento = parseInt(orcamento, 10) || 0;
+	producao = parseInt(producao, 10) || 0;
+	if (!orcamento && !producao) return 0;
+	const [r] = await amb.seq.query(`DELETE FROM ${amb.PRI}.lotes_series_orca WHERE ${orcamento ? 'ORCAMENTO = :orcamento' : 'LIG_ID_PRODUCAO = :producao'}`,
+		{ replacements: { orcamento, producao }, transaction: amb.transaction });
+	return r && r.affectedRows !== undefined ? r.affectedRows : 0;
+}
+
+/**
+ * Lotes do pedido de compra (lotes_series_comp e lotes_series_ped_fatur), como o desktop (ORCA_PED_COMPRA.pas):
+ *   'baixar' / 'alterar' (Baixar1Click 6236-6305, CadOrdemCompras.btnGravarClick 2113-2134): os lotes/séries criados
+ *       na separação do pedido, sem movimento (QTDE_MOV <= 0) e sem linha de estoque nos setores, saem do cadastro;
+ *       a separação de lotes do pedido é apagada;
+ *   'reabrir' (ReabrirPedidos1Click 5258-5322): QTDE_MOV volta a 0, saem as linhas sem separado nem movimento e o
+ *       vínculo com os faturamentos (lotes_series_ped_fatur, compra).
+ * Cancelar o pedido não mexe nos lotes (Cancelar1Click): a reserva deixa de contar pela situação do pedido.
+ */
+async function lotesPedidoCompra(amb, { ordem, acao }) {
+	ordem = parseInt(ordem, 10) || 0;
+	if (!ordem) throw new Error('lotesPedidoCompra: informe o pedido de compra.');
+	const exec = async (sql) => {
+		const [r] = await amb.seq.query(sql, { replacements: { ordem }, transaction: amb.transaction });
+		return r && r.affectedRows !== undefined ? r.affectedRows : 0;
+	};
+	if (acao === 'baixar' || acao === 'alterar') {
+		const lotes = await exec(`DELETE FROM ${amb.PUB}.lotes_series
+			WHERE CODIGO NOT IN (SELECT LOTE_SERIE FROM ${amb.PRI}.lote_serie_setor
+				WHERE LOTE_SERIE IN (SELECT LOTE_SERIE FROM ${amb.PRI}.lotes_series_comp WHERE ORDEM = :ordem AND QTDE_MOV <= 0))
+			AND CODIGO IN (SELECT LOTE_SERIE FROM ${amb.PRI}.lotes_series_comp WHERE ORDEM = :ordem AND QTDE_MOV <= 0)`);
+		const separacao = await exec(`DELETE FROM ${amb.PRI}.lotes_series_comp WHERE ORDEM = :ordem`);
+		return { lotes, separacao };
+	}
+	if (acao === 'reabrir') {
+		await exec(`UPDATE ${amb.PRI}.lotes_series_comp SET QTDE_MOV = 0 WHERE ORDEM = :ordem`);
+		const separacao = await exec(`DELETE FROM ${amb.PRI}.lotes_series_comp WHERE QTDE_MOV <= 0 AND QTDE_SEPARADA <= 0 AND ORDEM = :ordem`);
+		const faturamentos = await exec(`DELETE FROM ${amb.PRI}.lotes_series_ped_fatur WHERE COMP_VEND = 'C' AND PEDIDO = :ordem`);
+		return { separacao, faturamentos };
+	}
+	throw new Error(`lotesPedidoCompra: ação inválida (${acao}).`);
+}
+
+/**
+ * Lote de montagem finalizado (BaixaProducao.pas, BaixarAntigo): grava os lotes usados de cada componente em
+ * lotes_series_comp_lote (QTDE_MONTADA; o separado zera, 386-392) e os lotes do produto montado em lotes_series_lote
+ * (LOTE, ITEM do pro_lote, LOTE_SERIE, QTDE_MONTADA, 663-734). O saldo dos lotes já foi movimentado pela rotina.
+ *   componentes: [{ item, seq, lotes: [{ lote_serie, quantidade }] }], acabados: [{ item, lotes }]
+ */
+async function concluirMontagem(amb, { lote, componentes = [], acabados = [] }) {
+	lote = parseInt(lote, 10) || 0;
+	if (!lote) throw new Error('concluirMontagem: informe o lote de montagem.');
+	const exec = (sql, r) => amb.exec(sql, { lote, ...r });
+	for (const c of componentes) {
+		const item = parseInt(c.item, 10) || 0;
+		const seq = parseInt(c.seq, 10) || 0;
+		for (const l of c.lotes || []) {
+			const id = numero(l.lote_serie ?? l.loteSerie);
+			if (!id) continue;
+			await exec(`INSERT INTO ${amb.PRI}.lotes_series_comp_lote (LOTE, ITEM, SEQ, LOTE_SERIE, QTDE_SEPARADA, QTDE_MONTADA)
+				VALUES (:lote, :item, :seq, :id, 0, :qtd) ON DUPLICATE KEY UPDATE QTDE_MONTADA = COALESCE(QTDE_MONTADA, 0) + VALUES(QTDE_MONTADA), QTDE_SEPARADA = 0`,
+			{ item, seq, id, qtd: arred(l.quantidade) });
+		}
+		await exec(`UPDATE ${amb.PRI}.lotes_series_comp_lote SET QTDE_SEPARADA = 0 WHERE LOTE = :lote AND ITEM = :item AND SEQ = :seq`, { item, seq });
+	}
+	for (const a of acabados) {
+		const item = parseInt(a.item, 10) || 0;
+		for (const l of a.lotes || []) {
+			const id = numero(l.lote_serie ?? l.loteSerie);
+			if (!id) continue;
+			await exec(`INSERT INTO ${amb.PRI}.lotes_series_lote (LOTE, ITEM, LOTE_SERIE, QTDE_MONTADA) VALUES (:lote, :item, :id, :qtd)
+				ON DUPLICATE KEY UPDATE QTDE_MONTADA = COALESCE(QTDE_MONTADA, 0) + VALUES(QTDE_MONTADA)`, { item, id, qtd: arred(l.quantidade) });
+		}
+	}
+}
+
+module.exports = {
+	preparar, conferirDistribuicao, repartir, normalizar, configuracao, produtoControla, reservarMovint, apagarMovint, TIPOS,
+	apagarReservaOrca, lotesPedidoCompra, concluirMontagem,
+};
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * CADASTRO DE PRODUTOS: ligar e desligar o "Controla lote/série" (bloco acrescentado pela etapa 5 do cadastro de
+ * produtos; chamado só por controllers/compra/produto_lote.js, dentro da transação da gravação do produto).
+ * Como o desktop (CadProdutos.pas):
+ *   - desligar (5824-5860): só sem lote/série identificado (LOTE ou SERIE preenchidos; conferido também em 4999-5013);
+ *     apaga o que sobrou do produto (o lote vazio e o que aponta para ele) em lote_serie_setor, mvto_lotes_series,
+ *     lotes_series_balanco, lotes_series_comp, lotes_series_orca e lotes_series;
+ *   - ligar num produto já gravado (6619-6716): cria o lote vazio (LOTE e SERIE em branco, fornecedor 0, sem datas)
+ *     e liga a ele os itens de balanço (itens_balanco, digitação e redigitação), de pedido de compra (pro_comp), de
+ *     orçamento/pedido (pro_orca) e os movimentos do produto (mvto_produtos). O produto novo não ganha o lote vazio.
+ * Diferenças pontuais: o lote vazio que já exista é reaproveitado (chave única PRODUTO, LOTE, SERIE) e as cópias usam
+ * INSERT IGNORE (não duplicam); movimento com tipo que mvto_lotes_series não aceita (PED, I, ORIGEM) não é copiado
+ * (o desktop gravaria o tipo em branco); a cópia leva também o ENT_SAI do movimento.
+ * ------------------------------------------------------------------------------------------------------------------ */
+
+const TIPOS_MVTO_LOTE = ['A', 'B', 'E', 'F', 'P', 'PU', 'PP', 'PSD', 'PST', 'R', 'C', 'Q', 'T', 'J'];
+
+function ambienteCadastro(transaction) {
+	if (!transaction || !transaction.sequelize) throw new Error('O controle de lote do cadastro exige uma transação.');
+	const { QueryTypes } = require('sequelize');
+	const prefixo = require('../../utils/banco_empresa').prefixo();
+	const seq = transaction.sequelize;
+	return {
+		transaction, PRI: `${prefixo}_principal`, PUB: `${prefixo}_publico`,
+		q: (sql, replacements = {}) => seq.query(sql, { replacements, type: QueryTypes.SELECT, transaction }),
+		exec: async (sql, replacements = {}) => {
+			const [r] = await seq.query(sql, { replacements, transaction });
+			return r && r.affectedRows !== undefined ? r.affectedRows : 0;
+		},
+	};
+}
+
+/** Desliga o controle no cadastro: recusa (422) com lote/série identificado; senão apaga o lote vazio e os vínculos dele. */
+async function desligarControleCadastro({ produto, transaction }) {
+	produto = parseInt(produto, 10) || 0;
+	if (!produto) throw new Error('desligarControleCadastro: informe o produto.');
+	const amb = ambienteCadastro(transaction);
+	const [ident] = await amb.q(`SELECT COUNT(*) qtd FROM ${amb.PUB}.lotes_series WHERE PRODUTO = :produto AND (LOTE <> '' OR SERIE <> '')`, { produto });
+	if (numero(ident && ident.qtd) > 0) {
+		throw new ErroEstoque(422, 'Não é possível alterar o controle de lote/série de um produto que já possua lançamentos (lotes ou séries cadastrados).', [{ produto, motivo: 'lote/série identificado' }]);
+	}
+	const sub = `SELECT CODIGO FROM ${amb.PUB}.lotes_series WHERE PRODUTO = :produto`;
+	const apagados = {
+		lote_serie_setor: await amb.exec(`DELETE FROM ${amb.PRI}.lote_serie_setor WHERE LOTE_SERIE IN (${sub})`, { produto }),
+		mvto_lotes_series: await amb.exec(`DELETE FROM ${amb.PRI}.mvto_lotes_series WHERE LOTE_SERIE IN (${sub})`, { produto }),
+		lotes_series_balanco: await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_balanco WHERE PRODUTO = :produto`, { produto }),
+		lotes_series_comp: await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_comp WHERE LOTE_SERIE IN (${sub})`, { produto }),
+		lotes_series_orca: await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_orca WHERE LOTE_SERIE IN (${sub})`, { produto }),
+	};
+	apagados.lotes_series = await amb.exec(`DELETE FROM ${amb.PUB}.lotes_series WHERE PRODUTO = :produto`, { produto });
+	return apagados;
+}
+
+/** Liga o controle num produto já gravado: cria (ou reaproveita) o lote vazio e liga a ele balanços, pedidos e movimentos. */
+async function ligarControleCadastro({ produto, transaction }) {
+	produto = parseInt(produto, 10) || 0;
+	if (!produto) throw new Error('ligarControleCadastro: informe o produto.');
+	const amb = ambienteCadastro(transaction);
+	await amb.exec(`INSERT INTO ${amb.PUB}.lotes_series (PRODUTO, LOTE, SERIE, FORNECEDOR, DATA_FABRIC, DATA_VALID)
+		VALUES (:produto, '', '', 0, '0000-00-00', '0000-00-00') ON DUPLICATE KEY UPDATE CODIGO = CODIGO`, { produto });
+	const [vazio] = await amb.q(`SELECT CODIGO FROM ${amb.PUB}.lotes_series WHERE PRODUTO = :produto AND LOTE = '' AND SERIE = '' ORDER BY CODIGO LIMIT 1`, { produto });
+	const lote = numero(vazio && vazio.CODIGO);
+	if (!lote) throw new Error('ligarControleCadastro: o lote vazio não foi criado.');
+	const r = { produto, lote };
+	const balanco = (dig, coluna) => amb.exec(`INSERT IGNORE INTO ${amb.PRI}.lotes_series_balanco (BALANCO, SETOR, DIG_REDIG, PRODUTO, LOTE_SERIE,
+			LOTE, SERIE, FORNECEDOR, DATA_FABRIC, DATA_VALID, ESTOQUE, QTDE)
+		SELECT BALANCO, SETOR, '${dig}', :produto, :lote, '', '', 0, '0000-00-00', '0000-00-00', ESTOQUE, ${coluna}
+		FROM ${amb.PRI}.itens_balanco WHERE PRODUTO = :produto`, { produto, lote });
+	r.balanco = (await balanco('R', 'REDIGIT')) + (await balanco('D', 'DIGIT'));
+	r.compras = await amb.exec(`INSERT IGNORE INTO ${amb.PRI}.lotes_series_comp (ORDEM, SEQUENCIA, LOTE_SERIE, QTDE_SEPARADA, QTDE_MOV)
+		SELECT ORDEM, SEQUENCIA, :lote, QTDE_SEPARADA, QTDE_MOV FROM ${amb.PRI}.pro_comp WHERE PRODUTO = :produto`, { produto, lote });
+	r.pedidos = await amb.exec(`INSERT IGNORE INTO ${amb.PRI}.lotes_series_orca (ORCAMENTO, SEQUENCIA, LOTE_SERIE, QTDE_SEPARADA, QTDE_MOV)
+		SELECT ORCAMENTO, SEQUENCIA, :lote, QTDE_SEPARADA, QTDE_MOV FROM ${amb.PRI}.pro_orca WHERE PRODUTO = :produto`, { produto, lote });
+	r.movimentos = await amb.exec(`INSERT IGNORE INTO ${amb.PRI}.mvto_lotes_series (CHAVE_MVTO, ITEM, TIPO, LOTE_SERIE, QUANTIDADE, SETOR, ENT_SAI)
+		SELECT CHAVE_MVTO, ITEM, TIPO, :lote, QUANTIDADE, SETOR, ENT_SAI FROM ${amb.PRI}.mvto_produtos
+		WHERE PRODUTO = :produto AND TIPO IN (:tipos)`, { produto, lote, tipos: TIPOS_MVTO_LOTE });
+	return r;
+}
+
+module.exports.desligarControleCadastro = desligarControleCadastro;
+module.exports.ligarControleCadastro = ligarControleCadastro;

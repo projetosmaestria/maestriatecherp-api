@@ -9,7 +9,10 @@ const Cliente = require('../../models/geral/cliente');
 const Colaborador = require('../../models/vendas/colaborador');
 const Produto = require('../../models/compra/produto');
 const estoque = require('../estoque/movimento');
+const unidadesEstoque = require('../estoque/unidades');
+const lotesEstoque = require('../estoque/lotes');
 const precos = require('../precos');
+const rastreabilidade = require('./rastreabilidade_nfe');
 const Mvto_tributo = require('../../models/financeiro/mvto_tributo');
 const VendNf = require('../../models/financeiro/vend_nf');
 const helper = require('../../utils/helper.util');
@@ -125,8 +128,10 @@ async function preparar(corpo) {
             if (!isNaN(total) && total < 0) erros.push(`Item ${n}: desconto maior que o valor do item.`);
             itens.push({
                 produto, produtoId, quantidade, unitario, desconto: isNaN(desconto) ? 0 : desconto, total: arred(total, 7),
-                cfop: String(bruto.cfop || '').trim() || '1.102', unidade: String(bruto.unidade || '').trim() || 'UN',
+                cfop: String(bruto.cfop || '').trim() || '1.102', unidade: String(bruto.unidade || '').trim(),
                 unidadeId: inteiro(bruto.unidade_id || bruto.id_unid_prod), numero: n,
+                // Lotes/séries do item: [{ lote_serie_id | lote, serie, validade, fabricacao, quantidade }]
+                lotes: Array.isArray(bruto.lotes) ? bruto.lotes : undefined,
             });
         });
         if (empresa && empresa.ver_repetido === 'S') {
@@ -138,24 +143,51 @@ async function preparar(corpo) {
         }
     }
 
-    // Unidade de cada item (fator da quantidade): a informada por código ou a sigla entre as unidades do produto
+    // Unidade de cada item (fator da quantidade), como a nota do desktop: a informada por código (unidade_id), a sigla
+    // entre as unidades do produto ou, sem nenhuma das duas, a padrão de entrada. Fracionável e casas decimais conferidos
+    // (unidade FRACIONAVEL = 'N' só inteiro; casas da transação ou da empresa, unidades.casasQuantidade)
+    const casasQtde = unidadesEstoque.casasQuantidade({ transacao, empresa });
     if (itens.length) {
-        const unidades = await db_principal.query(`SELECT CODIGO, PRODUTO, ITEM, TRIM(SIGLA) SIGLA, FATOR_QTDE, FATOR_VAL, PADR_ENT
-            FROM ${P()}_publico.unid_prod WHERE PRODUTO IN (:ids) ORDER BY PRODUTO, (PADR_ENT = 'S') DESC, ITEM`,
-        { type: QueryTypes.SELECT, replacements: { ids: [...new Set(itens.map((i) => i.produtoId))] } });
+        const unidades = await unidadesEstoque.doProdutos(db_principal, itens.map((i) => i.produtoId), { uso: 'entrada' });
         for (const item of itens) {
-            const doProduto = unidades.filter((u) => Number(u.PRODUTO) === item.produtoId);
+            const doProduto = unidades.get(item.produtoId) || [];
             const u = item.unidadeId
-                ? doProduto.find((x) => Number(x.CODIGO) === item.unidadeId)
-                : doProduto.find((x) => String(x.SIGLA).toUpperCase() === item.unidade.toUpperCase());
+                ? doProduto.find((x) => x.id === item.unidadeId)
+                : item.unidade ? doProduto.find((x) => x.sigla.toUpperCase() === item.unidade.toUpperCase()) : doProduto[0];
+            const lista = doProduto.map((x) => `${x.sigla} (1 ${x.sigla} = ${Number(x.fator_qtde).toLocaleString('pt-BR', { maximumFractionDigits: 6 })} na unidade base)`).join(', ');
             if (u) {
-                item.unid = { item: Number(u.ITEM) || 0, fatorQtde: Number(u.FATOR_QTDE) || 1, fatorVal: Number(u.FATOR_VAL) || 1, sigla: String(u.SIGLA) };
+                item.unid = { id: u.id, item: u.item, fatorQtde: u.fator_qtde, fatorVal: u.fator_val, sigla: u.sigla, fracionavel: u.fracionavel };
+                const problema = item.quantidade > 0 && unidadesEstoque.conferirQuantidade({ quantidade: item.quantidade, unidade: u, casas: casasQtde, rotulo: `Item ${item.numero}: a quantidade` });
+                if (problema) erros.push(problema);
             } else if (doProduto.length) {
-                erros.push(`Item ${item.numero}: a unidade "${item.unidade}" não é uma unidade do produto ${item.produtoId} (unidades: ${doProduto.map((x) => `${x.SIGLA} x${Number(x.FATOR_QTDE)}`).join(', ')}).`);
+                erros.push(item.unidadeId
+                    ? `Item ${item.numero}: a unidade escolhida (código ${item.unidadeId}) não é uma unidade do produto ${item.produtoId} (unidades: ${lista}).`
+                    : `Item ${item.numero}: a unidade "${item.unidade}" não é uma unidade do produto ${item.produtoId} (unidades: ${lista}).`);
             } else {
-                item.unid = { item: 0, fatorQtde: 1, fatorVal: 1, sigla: item.unidade };
+                item.unid = { item: 0, fatorQtde: 1, fatorVal: 1, sigla: item.unidade || 'UN' };
             }
         }
+    }
+
+    // Lotes/séries (services/estoque/lotes.js; a rotina de estoque confere de novo e grava): produto com
+    // "Controla lote/série" em transação que movimenta o tipo dele. Vale igual para o SAX Web e o aplicativo
+    // (os dois informam itens[].lotes pelo componente de distribuição em lotes).
+    const controlados = itens.filter((i) => i.produto && String(i.produto.contr_lote_serie || '').toUpperCase() === 'S'
+        && transacao && ['E', 'S'].includes(String(transacao.ent_sai || '').toUpperCase())
+        && String(transacao.mov_estoque || '').split('')[i.produto.tipo] !== 'N');
+    if (controlados.length) {
+        const [par] = await db_principal.query(`SELECT CONTR_LOTE_SERIE FROM ${P()}_principal.parametros LIMIT 1`, { type: QueryTypes.SELECT }).catch(() => []);
+        const tipoControle = String((par && par.CONTR_LOTE_SERIE) || 'L').toUpperCase();
+        for (const item of controlados) {
+            const rotulo = `Item ${item.numero} (produto ${item.produtoId} - ${String(item.produto.descricao || '').trim()})`;
+            erros.push(...lotesEstoque.conferirDistribuicao({ quantidade: item.quantidade, lotes: item.lotes, tipo: tipoControle, rotulo }));
+        }
+    }
+    // Lotes num produto sem controle: recusa; produto com controle em transação que não movimenta o tipo: lotes ignorados
+    for (const item of itens) {
+        if (!Array.isArray(item.lotes) || !item.lotes.length || controlados.includes(item)) continue;
+        if (item.produto && String(item.produto.contr_lote_serie || '').toUpperCase() === 'S') item.lotes = undefined;
+        else erros.push(`Item ${item.numero}: o produto ${item.produtoId} não controla lote/série; retire os lotes do item.`);
     }
 
     // Produto bloqueado para recálculo de preço não entra em nota de venda, compra, transferência ou permuta (como o desktop)
@@ -178,11 +210,18 @@ async function preparar(corpo) {
         });
     }
 
+    // Índice dos produtos indexados (parametros.INDICE): o custo gravado no movimento é custo × índice, como o desktop
+    let indice = 1;
+    if (itens.some((i) => i.produto && String(i.produto.indexado || '').toUpperCase() === 'S')) {
+        const [par] = await db_principal.query(`SELECT INDICE FROM ${P()}_principal.parametros LIMIT 1`, { type: QueryTypes.SELECT }).catch(() => []);
+        indice = Number(par && par.INDICE) || 1;
+    }
+
     if (erros.length) throw new ErroValidacao(erros);
-    return { filial, serie, serieReg, transacao, cliFor, codigoCliFor, fornecedor, vendedor, centroCusto, itens, itensCorpo, parcelas, geraFinanceiro, empresa };
+    return { filial, serie, serieReg, transacao, cliFor, codigoCliFor, fornecedor, vendedor, centroCusto, itens, itensCorpo, parcelas, geraFinanceiro, empresa, casasQtde, indice };
 }
 
-async function gravarItem({ nf, item, indice, transacao, setor, hoje, transaction, req, filial }) {
+async function gravarItem({ nf, item, indice, transacao, setor, hoje, transaction, req, filial, casasQtde = 7, indiceCusto = 1, fornecedor = 0 }) {
     // ENT_SAI da transação; 'X' quando a transação não movimenta o tipo do produto (só grava o movimento).
     // O estoque segue só a transação, como o desktop: cad_prod.MOV_SALDO vale só para o saldo do cliente (MOV_SALDO do movimento).
     let entSai = transacao.ent_sai;
@@ -192,15 +231,27 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
     let movSaldo = 'N';
     if (item.produto && transacao.mov_saldo !== 'N' && item.produto.mov_saldo === 'S') movSaldo = 'S';
 
-    const unid = item.unid || { item: 0, fatorQtde: 1, fatorVal: 1, sigla: item.unidade };
-    await estoque.movimentar({
+    const unid = item.unid || { item: 0, fatorQtde: 1, fatorVal: 1, sigla: item.unidade || 'UN' };
+    // Custo médio e último custo do produto antes da nota, por unidade base (NF.pas: RoundDec(custo × fator / fator, 6))
+    const custo = unidadesEstoque.custoDoMovimento(item.produto || {}, { indice: indiceCusto });
+    const mov = await estoque.movimentar({
         chave: nf.codigo, item: indice + 1, tipo: 'F', entSai, produto: item.produtoId, setor,
         quantidade: item.quantidade, fatorQtde: unid.fatorQtde, fatorVal: unid.fatorVal, unidade: unid.sigla, itemUnid: unid.item,
+        casasQtde, custoMedio: custo.custoMedio, ultCusto: custo.ultCusto,
         // Como o desktop: valor unitário e quantidade do movimento na unidade base (÷ e × fator)
         valor: item.unitario / (unid.fatorQtde || 1), movSaldo, dia: hoje.data, hora: hoje.hora,
         colunas: { CFOP: item.cfop, VALOR_DESCONTO: arred(item.desconto, 2), TOTAL: item.total },
         documento: { tipo: 'NOTA', chave: nf.codigo, item: indice + 1 },
+        // Lotes/séries (validados e gravados pela rotina); o fornecedor da nota vai para o lote novo
+        ...(Array.isArray(item.lotes) ? { lotes: item.lotes } : {}),
+        fornecedor: fornecedor || 0,
     }, { transaction, req, filial });
+
+    // Rastro da NF-e (mvto_produtos_rastreabilidade) a partir dos lotes do item de saída, com INFORMAR_RASTREABILIDADE_VENDAS = 'S'
+    const rastro = await rastreabilidade.gravarDoItem({
+        nota: nf.codigo, item: indice + 1, entSai, quantidade: item.quantidade, lotes: mov.lotes,
+        rotulo: `Item ${item.numero || indice + 1} (produto ${item.produtoId})`,
+    }, { transaction });
 
     // Nota de entrada: tributos zerados (o fluxo do web também não calcula na API)
     await Mvto_tributo.create({
@@ -208,6 +259,7 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
         base_ipi: 0, valor_ipi: 0, base_icms: 0, valor_icms: 0, valor_difer: 0, valor_pis: 0, valor_cofins: 0,
         base_pis: 0, base_cofins: 0, base_iss: 0, valor_iss: 0,
     }, { transaction });
+    return { avisos: [...(mov.avisos || []), ...(rastro.aviso ? [rastro.aviso] : [])] };
 }
 
 async function gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) {
@@ -327,15 +379,17 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
             await VendNf.create({ cod_nf: nf.codigo, vendedor: cabecalho.vendedor_id, seq: 1 }, { transaction });
         }
 
+        const avisos = [];
         for (let i = 0; i < dados.itens.length; i++) {
-            await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial });
+            const g = await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial, casasQtde: dados.casasQtde, indiceCusto: dados.indice, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0 });
+            avisos.push(...g.avisos);
         }
 
         // Nota de entrada de compra: a transação configurada para bloquear marca o produto para recálculo (services/precos/bloqueio.js)
         const bloqueados = await precos.bloqueio.marcarPelaNota(dados.itens, dados.transacao, { transaction });
 
         const parcelas = dados.geraFinanceiro ? await gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) : [];
-        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados };
+        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos };
     });
 }
 

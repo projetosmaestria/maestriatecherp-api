@@ -305,7 +305,36 @@ async function atualizarCompostos(materiaPrima, { transaction, usuario = 0, tipo
 	return { atualizados, pendencia: false };
 }
 
+/**
+ * Custo do produto pela composição (estrutura em com_prod + serviços em com_serv), como o cadastro de produtos do
+ * desktop ao gravar com a estrutura alterada (CadProdutos.pas: TotalizaProdServ 2047 e a pergunta "Deseja atualizar o
+ * Custo Médio do Produto?" 5255, permissão 009.24): Σ (quantidade + perda) × custo médio do componente (× índice se o
+ * componente é indexado, getCustoMedioEngenharia em UProdutoUtils.pas:234) + Σ quantidade × custo do serviço; o
+ * produto indexado grava o total ÷ índice. Leitura (a gravação é precos.atualizarCustoPelaComposicao).
+ * @returns {Promise<null|{produto:number, temEstrutura:boolean, componentes:number, servicos:number, total:number,
+ *          indexado:boolean, indice:number, custoAtual:number, novoCusto:number}>} valores em reais (total) e gravável (novoCusto)
+ */
+async function custoPelaComposicao(produto, { transaction = null } = {}) {
+	const [par] = await consultar(`SELECT INDICE FROM ${PRI()}.parametros LIMIT 1`, {}, transaction).catch(() => [{}]);
+	const indice = num(par && par.INDICE);
+	const [p] = await consultar(`SELECT CUSTO_MEDIO custo, INDEXADO indexado FROM ${PUB()}.cad_prod WHERE CODIGO = :produto`, { produto }, transaction);
+	if (!p) return null;
+	const [s] = await consultar(`SELECT COUNT(*) n, COALESCE(SUM((COALESCE(C.QUANTIDADE, 0) + COALESCE(C.PERDA, 0))
+			* IF(P.INDEXADO = 'S' AND :indice > 0, COALESCE(P.CUSTO_MEDIO, 0) * :indice, COALESCE(P.CUSTO_MEDIO, 0))), 0) c
+		FROM ${PUB()}.com_prod C LEFT JOIN ${PUB()}.cad_prod P ON P.CODIGO = C.SUBPRODUTO WHERE C.PRODUTO = :produto`, { produto, indice }, transaction);
+	const [sv] = await consultar(`SELECT COUNT(*) n, COALESCE(SUM(COALESCE(C.QUANTIDADE, 0) * COALESCE(S.CUSTO_MEDIO, 0)), 0) c
+		FROM ${PUB()}.com_serv C LEFT JOIN ${PUB()}.cad_serv S ON S.CODIGO = C.SERVICO WHERE C.PRODUTO = :produto`, { produto }, transaction).catch(() => [{ n: 0, c: 0 }]);
+	const componentes = calculo.arredondar(num(s.c), 7);
+	const servicos = calculo.arredondar(num(sv.c), 7);
+	const total = calculo.arredondar(componentes + servicos, 7);
+	const indexado = sn(p.indexado);
+	return {
+		produto: Number(produto), temEstrutura: num(s.n) + num(sv.n) > 0, componentes, servicos, total, indexado, indice,
+		custoAtual: num(p.custo), novoCusto: calculo.arredondar(indexado && indice > 0 ? total / indice : total, 7),
+	};
+}
+
 module.exports = {
-	ultimaCompra, componentesDaCompra, novoCustoPelaUltimaCompra, gravarCusto, excluirHistorico, marcarBloqueio, atualizarCompostos,
+	ultimaCompra, componentesDaCompra, novoCustoPelaUltimaCompra, gravarCusto, excluirHistorico, marcarBloqueio, atualizarCompostos, custoPelaComposicao,
 	estoqueAntes, CUSTO_PRODUTO_NOVO, CAMPOS_PROTEGIDOS, semCamposDeCusto,
 };

@@ -32,6 +32,7 @@ const ETAPAS = [
   ['Orçamentos de compra para a impressão: 36 itens com código no fornecedor, frete CIF e transportadora; um da empresa 2', require('./dados/compras_impressao')],
   ['Cotações de compra: aberta com respostas parciais, pronta para gerar, aprovada com orçamentos, cancelada, prazo vencido, empresa 3; solicitações pendentes e permissão 029 da Carla', require('./dados/cotacoes')],
   ['Solicitações de compra: aguardando (vencida, repetida, empresa 2), atendida, rejeitada, automática e duas numa cotação aberta; permissão 343 da Carla', require('./dados/solicitacoes_compra')],
+  ['Solicitações de serviço: fornecedores que já prestaram (for_serv), aguardando com anexo, repetida e não cadastrada, atendida, rejeitada, cotação mista respondida e pedido com serviço', require('./dados/solicitacoes_servico')],
   ['Vendas: observações, históricos e status', require('./dados/vendas_acoes')],
   ['Faturamentos: NF-e autorizadas, XML e pedidos de origem', require('./dados/faturamento_acoes')],
   ['Conciliadora (integração da empresa, contas de taxa e cartões)', require('./dados/conciliadora')],
@@ -56,6 +57,9 @@ const ETAPAS = [
   ['Tabela Camex: versão da tabela, itens manuais (um alterado) e produtos importados com NCM da lista', require('./dados/camex')],
   ['Conciliação bancária: extrato OFX do BB (sugestões, diferenças, Pix iguais, regra) e Open Finance simulado do Itaú', require('./dados/conciliacao_bancaria')],
   ['DRE Gerencial: modelo com variáveis digitadas e base do %, valores digitados, títulos com juros/desconto, devolução de venda e acesso da Juliana', require('./dados/dre')],
+  ['Lotes e séries: controle por lote e série, tinta com lote vencido e a vencer, argamassa sem validade, rejunte com divergência e furadeira por série (notas pela API)', require('./dados/lotes_series')],
+  ['Acertos de estoque: entrada por inventário, saída por avaria, bloco por milheiro e unidade, tinta e argamassa com lote, acerto pela grade e um estornado (pela API)', require('./dados/acertos_estoque')],
+  ['Pagamentos por remessa: conta Sicredi com convênio, fornecedores com PIX/TED/crédito, remessa com retorno (agendado, pago, recusado), aguardando liberação, cancelamento e pendentes', require('./dados/pagamento_remessa')],
 ];
 
 (async () => {

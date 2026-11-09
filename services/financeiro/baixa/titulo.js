@@ -181,12 +181,27 @@ async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado
 		VALOR: ':restante', VENCIMENTO: ':venc', VALOR_PAGO: '0', DATA_PGTO: "'0000-00-00'", DESCONTO: '0', JUROS: '0', VALOR_MULTA: '0', ACRESCIMO: '0',
 		COD_CAIXA: '0', PARCIAL: "'N'", NUM_BLOQUETO: "''", LINHA_DIGITAVEL: "''", DATA_LANCAMENTO: ':hoje', SAXWEB_ID: 'NULL', MERCOS_ID: 'NULL', IMPRESSO: "'N'", EM_REMESSA: "'N'",
 	};
-	const novo = await b.inserir(`INSERT INTO ${tabela(tipo)} (${cols.map((c) => `\`${c}\``).join(', ')})
-		SELECT ${cols.map((c) => sobrescrever[c] || `\`${c}\``).join(', ')} FROM ${tabela(tipo)} WHERE CODIGO = :codigo`,
-	{ restante, venc, hoje: b.agora().data, codigo: tit.codigo }, t);
-	// O título original fica com o valor pago (mais desconto, menos juros/multa/acréscimo já gravados nele)
-	const valorOriginal = b.r2(b.r2(pago) + (Number(tit.desconto) || 0) - (Number(tit.juros) || 0) - (Number(tit.multa) || 0) - (Number(tit.acrescimo) || 0));
-	await b.executar(`UPDATE ${tabela(tipo)} SET VALOR = :valor, PARCIAL = 'S' WHERE CODIGO = :codigo`, { valor: valorOriginal, codigo: tit.codigo }, t);
+	// A pagar com aprovação por alçada: a divisão não reabre a aprovação (conexão do motor) e o restante herda a
+	// autorização do título original (services/financeiro/alcada/motor.js)
+	const dividir = async () => {
+		const id = await b.inserir(`INSERT INTO ${tabela(tipo)} (${cols.map((c) => `\`${c}\``).join(', ')})
+			SELECT ${cols.map((c) => sobrescrever[c] || `\`${c}\``).join(', ')} FROM ${tabela(tipo)} WHERE CODIGO = :codigo`,
+		{ restante, venc, hoje: b.agora().data, codigo: tit.codigo }, t);
+		// O título original fica com o valor pago (mais desconto, menos juros/multa/acréscimo já gravados nele)
+		const valor = b.r2(b.r2(pago) + (Number(tit.desconto) || 0) - (Number(tit.juros) || 0) - (Number(tit.multa) || 0) - (Number(tit.acrescimo) || 0));
+		await b.executar(`UPDATE ${tabela(tipo)} SET VALOR = :valor, PARCIAL = 'S' WHERE CODIGO = :codigo`, { valor, codigo: tit.codigo }, t);
+		return { id, valor };
+	};
+	let feito;
+	if (tipo === 'P') {
+		const alcada = require('../alcada/motor');
+		feito = await alcada.comMotor(t, dividir);
+		await alcada.herdarAutorizacao(tit.codigo, feito.id, t);
+	} else {
+		feito = await dividir();
+	}
+	const novo = feito.id;
+	const valorOriginal = feito.valor;
 	return { novo, restante, vencimento: venc, valor_original: valorOriginal };
 }
 

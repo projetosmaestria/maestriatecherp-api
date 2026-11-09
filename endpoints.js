@@ -75,6 +75,8 @@ module.exports = function (app) {
     app.use('/transacoes', require('./routes/geral/transacoes'));
 
     //financeiro
+    app.use('/alcadas', require('./routes/financeiro/alcada'));
+    app.use('/pagamento_remessa', require('./routes/financeiro/pagamento_remessa'));
     app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
     app.use('/credito_cliente', require('./routes/financeiro/credito_cliente'));
     app.use('/credito_fornecedor', require('./routes/financeiro/credito_fornecedor'));
@@ -117,6 +119,8 @@ module.exports = function (app) {
     app.use('/departamento', require('./routes/compra/departamento'));
     app.use('/lote_montagem', require('./routes/compra/lote_montagem'));
     app.use('/movimentacao_estoque', require('./routes/compra/movimentacao_estoque'));
+    app.use('/lotes_series', require('./routes/compra/lotes_series'));
+    app.use('/acerto_estoque', require('./routes/compra/acerto_estoque'));
     app.use('/evolucao_estoque', require('./routes/compra/evolucao_estoque'));
     app.use('/analise_pedidos_compra', require('./routes/compra/analise_pedidos_compra'));
     app.use('/setor', require('./routes/compra/setor'));
@@ -136,6 +140,7 @@ module.exports = function (app) {
     app.use('/servico', require('./routes/compra/servico'));
     app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tipo_administracao', require('./routes/imobiliaria/tipo_administracao'));
+    app.use('/ramo', require('./routes/imobiliaria/ramo'));
     app.use('/tabela_irpf', require('./routes/imobiliaria/tabela_irpf'));
     app.use('/imovel', require('./routes/imobiliaria/imovel'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
@@ -161,6 +166,7 @@ module.exports = function (app) {
     app.use('/cross_sell_vendas', require('./routes/vendas/cross_sell_vendas'));
     app.use('/filtro_salvo', require('./routes/geral/filtro_salvo'));
     app.use('/grid_preferencia', require('./routes/geral/grid_preferencia'));
+    app.use('/preferencias_usuario', require('./routes/geral/preferencias_usuario'));
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
     app.use('/serie', require('./routes/vendas/serie'));
     app.use('/seguradora', require('./routes/vendas/seguradora'));

@@ -14,6 +14,10 @@ const executar = (sql, replacements) => publico.query(sql, { replacements });
 
 // Telas com colunas configuráveis: catálogo de colunas e quem pode ver cada uma
 const TELAS = {
+	pagamento_remessa: () => {
+		const f = require('../financeiro/pagamento_remessa_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	colaboradores: () => {
 		const f = require('../vendas/colaborador_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
@@ -147,6 +151,11 @@ const TELAS = {
 		const f = require('../imobiliaria/tipo_administracao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Cadastros > Ramos de atividade
+	ramos_atividade: () => {
+		const f = require('../imobiliaria/ramo_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Cadastros > Tabela do imposto de renda - pessoa física
 	tabelas_irpf: () => {
 		const f = require('../imobiliaria/tabela_irpf_filtros');
@@ -245,6 +254,21 @@ const TELAS = {
 	},
 	centros_custo: () => {
 		const f = require('../financeiro/centro_custo_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Cadastros > Projetos (obras)
+	projetos: () => {
+		const f = require('./projeto_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Compras > Estoque > Lotes e séries
+	lotes_series: () => {
+		const f = require('../compra/lote_serie_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Compras > Estoque > Acertos de estoque
+	acertos_estoque: () => {
+		const f = require('../compra/acerto_estoque_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Financeiro > Clientes > Créditos de clientes

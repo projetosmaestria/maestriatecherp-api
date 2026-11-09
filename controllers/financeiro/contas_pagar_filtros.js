@@ -36,6 +36,8 @@ function campos() {
 		historico: { rotulo: 'Histórico', grupo: 'Título', tipo: 'texto', sql: 'CAST(ct_pagar.HISTORICO AS CHAR)' },
 		aprovado: { rotulo: 'Aprovado para pagamento', grupo: 'Título', tipo: 'sn', sql: "IF(ct_pagar.LIBERADO_PAGAMENTO = 'S', 'S', 'N')" },
 		aprovador: { rotulo: 'Aprovado por', grupo: 'Título', tipo: 'lista', sql: 'ct_pagar.APROVADOR_ID', semValor: '(COALESCE(ct_pagar.APROVADOR_ID, 0) = 0)' },
+		// Aprovação por alçada (services/financeiro/alcada): situação em aprovacao_titulo; vazio = fora da alçada
+		get alcada() { return { rotulo: 'Aprovação por alçada', grupo: 'Título', tipo: 'lista', valorTexto: true, sql: `IFNULL((SELECT a.SITUACAO FROM ${FIN()}.aprovacao_titulo a WHERE a.PAGAR_ID = ct_pagar.CODIGO), '')`, semValor: `NOT EXISTS (SELECT 1 FROM ${FIN()}.aprovacao_titulo a WHERE a.PAGAR_ID = ct_pagar.CODIGO)`, opcoes: { A: 'A aprovar', P: 'Pendente (dúvida)', R: 'Reprovado', AP: 'Autorizado a pagar', X: 'Fora (agrupado)' } }; },
 		do_faturamento: { rotulo: 'Gerado por faturamento (nota)', grupo: 'Título', tipo: 'sn', sql: "IF(ct_pagar.CHAVE_MVTO > 0, 'S', 'N')" },
 		get transacao() { return { rotulo: 'Transação (do faturamento)', grupo: 'Título', tipo: 'lista', valorTexto: true, sql: TRANSACAO_NOTA(), semValor: `(${TRANSACAO_NOTA()} IS NULL)` }; },
 
@@ -108,6 +110,8 @@ function colunas() {
 const ATALHOS = [
 	{ nome: 'Vencidos e não pagos', definicao: { op: 'E', itens: [{ campo: 'vencimento', operador: 'vencido' }] } },
 	{ nome: 'Aguardando aprovação', definicao: { op: 'E', itens: [{ campo: 'aprovado', operador: 'nao' }] } },
+	{ nome: 'Aguardando a cadeia de alçada', definicao: { op: 'E', itens: [{ campo: 'alcada', operador: 'em', valor: ['A', 'P'] }] } },
+	{ nome: 'Reprovados na alçada', definicao: { op: 'E', itens: [{ campo: 'alcada', operador: 'em', valor: ['R'] }] } },
 	{ nome: 'Fornecedor sem chave PIX', definicao: { op: 'E', itens: [{ campo: 'fornecedor_pix', operador: 'nao' }] } },
 	{ nome: 'Sem plano financeiro', definicao: { op: 'E', itens: [{ campo: 'plano_financeiro', operador: 'vazio' }] } },
 	{ nome: 'Acima de R$ 10.000', definicao: { op: 'E', itens: [{ campo: 'valor', operador: 'maior_igual', valor: 10000 }] } },
@@ -143,7 +147,8 @@ async function catalogo(req, res) {
 		]);
 		const opcoes = {
 			filial: empresas, plano_financeiro: planos, centro_custo: centros, tipo_pagamento: tipos, projeto: projetos,
-			comprador: colaboradores, aprovador: colaboradores, transacao: transacoes, fornecedor_uf: UFS.map((uf) => ({ valor: uf, texto: uf })),
+			comprador: colaboradores, aprovador: colaboradores,
+			alcada: [['A', 'A aprovar'], ['P', 'Pendente (dúvida)'], ['R', 'Reprovado'], ['AP', 'Autorizado a pagar'], ['X', 'Fora (agrupado)']].map(([valor, texto]) => ({ valor, texto })), transacao: transacoes, fornecedor_uf: UFS.map((uf) => ({ valor: uf, texto: uf })),
 		};
 		const lista = catalogoPublico(campos(), await permitido(req))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))

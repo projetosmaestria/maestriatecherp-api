@@ -179,6 +179,32 @@ leitura legítima (ou um título que nasce em aberto com `VALOR_PAGO` 0) leva o 
 uma das duas linhas acima. Testes: `npx jest test/financeiro`; conferência dos saldos contra uma base (só leitura): compare
 `caixa_balcao.saldos` com os `SALDO_*` gravados pelo desktop nas sessões fechadas.
 
+## Aprovação de contas a pagar por alçadas (obrigatório)
+
+Nas empresas com `empresa_parametros.alcada_ativa = 'S'`, todo título a pagar novo em aberto entra no motor de alçadas
+(`services/financeiro/alcada/`, documentação em `docs/aprovacao_alcadas_pagar.md`) por gatilho de `ct_pagar`, e o banco recusa
+a baixa e a liberação (`LIBERADO_PAGAMENTO = 'S'`) do título até a cadeia terminar (situação AP em `aprovacao_titulo`).
+
+- Código novo que **baixa** título a pagar passa pelo serviço de baixa, que já confere a alçada (`conferirAlcada`); outra
+  porta de baixa precisa chamar `alcada.bloqueioDoTitulo` antes e dar a mensagem dele (409).
+- Código novo que **libera** pagamento (`LIBERADO_PAGAMENTO = 'S'`) não pode fazê-lo em título na alçada: confira com
+  `alcada.lerAprovacao` e responda 409 (ver `PUT /contas_pagar/:id/aprovacao` e `whatsapp_aprovacao.js`).
+- Só o motor (e a baixa parcial) grava com `@alcada_motor = 1` (`alcada.comMotor`). Supervisor e a permissão 115.15 não
+  passam por cima da alçada.
+
+## Pagamentos por remessa (CNAB 240 a pagar) (obrigatório)
+
+O título a pagar autorizado cujo tipo de pagamento está ligado a um convênio (`pagamento_convenio`) vai ao banco numa
+remessa CNAB 240 (`services/financeiro/remessa_pagamento/`, documentação em `docs/pagamento_remessa.md`; layout em
+`docs/manuais/bancos/sicredi/`). Enquanto está enviado ou agendado (`pagamento_titulo.SITUACAO` RE/AG), o banco de dados
+recusa a baixa e a exclusão do título (gatilhos de `ct_pagar` em `scripts_banco/script_ct_pagar_gatilhos.sql`); a baixa vem
+do retorno do banco por `baixa.baixarPeloRetornoBancario` (conexão com `@pagamento_retorno = 1`).
+
+- Gatilho novo em `ct_pagar` vai no `script_ct_pagar_gatilhos.sql` (o MySQL 5.6 aceita um por momento/evento; ali ficam a
+  alçada e a remessa juntas). Não recrie os gatilhos de `ct_pagar` em outro script.
+- Código novo que baixa ou exclui título a pagar trata o erro do gatilho (SQLSTATE 45000) como 409 com a mensagem dele.
+- Nenhum outro código grava `@pagamento_retorno = 1`.
+
 ## Log de auditoria (obrigatório em toda tela nova ou refeita)
 
 Toda inclusão, alteração e exclusão feita pelo usuário nos cadastros deve ser registrada com `utils/auditoria.js`:

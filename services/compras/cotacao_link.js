@@ -11,7 +11,7 @@ const calculo = require('./cotacao_compra');
  *   hashToken(token)             SHA-256 em hexadecimal: só ele vai para o banco (TOKEN_HASH)
  *   tokenComFormato(token)       confere o formato antes de qualquer consulta
  *   mesmoHash(a, b)              comparação em tempo constante
- *   chaveItem(hash, produto)     identificador opaco do item na página pública (não expõe o código do produto)
+ *   chaveItem(hash, codigo, tipo) identificador opaco do item (produto 'P' ou serviço 'S') na página pública (não expõe o código)
  *   preencherMensagem(modelo, v) marcadores {fornecedor} {empresa} {cotacao} {prazo} {link}
  *   celularWhatsapp(celular)     número para o wa.me (55 + DDD + número) ou '' se não for um celular válido
  *   lerResposta(corpo, itens, o) valida e normaliza a resposta (comprador e fornecedor), com os limites de cada campo
@@ -43,9 +43,13 @@ function mesmoHash(a, b) {
 	return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y);
 }
 
-/** Chave opaca e estável do item para a página do fornecedor: depende do link (hash) e do produto. */
-function chaveItem(tokenHash, produto) {
-	return `i${crypto.createHash('sha256').update(`${tokenHash}|${Number(produto)}`).digest('hex').slice(0, 16)}`;
+/**
+ * Chave opaca e estável do item para a página do fornecedor: depende do link (hash) e do produto ou serviço. A do
+ * produto continua a mesma de antes (links já enviados); a do serviço leva o "S" antes do código.
+ */
+function chaveItem(tokenHash, codigo, tipo = 'P') {
+	const base = tipo === 'S' ? `${tokenHash}|S${Number(codigo)}` : `${tokenHash}|${Number(codigo)}`;
+	return `${tipo === 'S' ? 's' : 'i'}${crypto.createHash('sha256').update(base).digest('hex').slice(0, 16)}`;
 }
 
 function preencherMensagem(modelo, valores = {}) {
@@ -69,10 +73,13 @@ function celularWhatsapp(celular) {
  *                      marca, codigo_fornecedor, observacao }] }
  *   itensCotacao: [{ produto, descricao }] — só esses produtos são aceitos
  *   opcoes.hoje (AAAA-MM-DD): com ela, a validade da proposta não pode ser passada (página pública)
- * Devolve { erros, recusou, geral, itens }. Campos ausentes (undefined) de contato_telefone/contato_email ficam null
+ *   opcoes.servicos: [{ servico, descricao, rotulo }] — serviços da cotação; a resposta deles vem em corpo.servicos:
+ *            [{ servico, disponivel, preco, desconto (R$ por unidade), prazo_entrega_dias (prazo de execução), observacao }],
+ *            com preço e desconto em 2 casas (ser_comp é decimal(10,2)); sem IPI, marca e código no fornecedor
+ * Devolve { erros, recusou, geral, itens, servicos }. Campos ausentes (undefined) de contato_telefone/contato_email ficam null
  * (quem grava mantém o que já havia).
  */
-function lerResposta(corpo, itensCotacao, { hoje = null } = {}) {
+function lerResposta(corpo, itensCotacao, { hoje = null, servicos: servicosCotacao = [] } = {}) {
 	const b = corpo || {};
 	const erros = [];
 	const texto = (v, max, rotulo) => {
@@ -148,14 +155,38 @@ function lerResposta(corpo, itensCotacao, { hoje = null } = {}) {
 			observacao: texto(i.observacao, LIMITES.observacaoItem, `Observação de ${rot}`),
 		});
 	}
-	return { erros, recusou, geral, itens };
+	const cadastro = new Map((servicosCotacao || []).map((x) => [Number(x.servico), x]));
+	const brutosS = Array.isArray(b.servicos) ? b.servicos : [];
+	if (brutosS.length > cadastro.size) erros.push('A resposta tem mais serviços do que a cotação.');
+	const vistosS = new Set();
+	const servicos = [];
+	for (const i of brutosS.slice(0, Math.max(cadastro.size, 1))) {
+		const servico = parseInt(i && i.servico, 10) || 0;
+		const item = cadastro.get(servico);
+		if (!item) { erros.push(`O serviço ${servico} não está na cotação.`); continue; }
+		if (vistosS.has(servico)) { erros.push(`O serviço ${item.descricao} está repetido na resposta.`); continue; }
+		vistosS.add(servico);
+		const rot = item.rotulo || `serviço ${servico} - ${item.descricao}`;
+		const disponivel = i.disponivel === 'N' || i.disponivel === false ? 'N' : 'S';
+		const zerar = disponivel === 'N' || recusou;
+		const preco = zerar ? 0 : valor(i.preco, LIMITES.preco, 2, `Preço de ${rot}`);
+		const desconto = zerar ? 0 : valor(i.desconto, LIMITES.desconto, 2, `Desconto de ${rot}`);
+		if (desconto > 0 && desconto >= preco) erros.push(`Desconto de ${rot}: precisa ser menor que o preço unitário.`);
+		servicos.push({
+			servico, disponivel, preco, desconto, perc_ipi: 0,
+			prazo_entrega_dias: inteiro(i.prazo_entrega_dias, LIMITES.prazo, `Prazo de execução de ${rot}`),
+			marca: '', codigo_fornecedor: '',
+			observacao: texto(i.observacao, LIMITES.observacaoItem, `Observação de ${rot}`),
+		});
+	}
+	return { erros, recusou, geral, itens, servicos };
 }
 
 /**
  * O que falta para o fornecedor enviar a proposta: cada item com preço ou marcado "não tenho", ao menos um item com
  * preço e o nome de quem responde. `itensCotacao` com { produto, rotulo }.
  */
-function pendenciasEnvio(resposta, itensCotacao) {
+function pendenciasEnvio(resposta, itensCotacao, servicosCotacao = []) {
 	const pend = [];
 	if (!resposta.geral.contato_nome) pend.push('Informe o seu nome (quem está respondendo).');
 	const porProduto = new Map(resposta.itens.map((i) => [i.produto, i]));
@@ -164,7 +195,13 @@ function pendenciasEnvio(resposta, itensCotacao) {
 		return !r || (r.disponivel !== 'N' && !(r.preco > 0));
 	});
 	for (const i of semPreco) pend.push(`${i.rotulo}: informe o preço ou marque "Não tenho".`);
-	if (!semPreco.length && !resposta.itens.some((i) => i.preco > 0)) {
+	const porServico = new Map((resposta.servicos || []).map((i) => [i.servico, i]));
+	const servicosSemPreco = (servicosCotacao || []).filter((i) => {
+		const r = porServico.get(Number(i.servico));
+		return !r || (r.disponivel !== 'N' && !(r.preco > 0));
+	});
+	for (const i of servicosSemPreco) pend.push(`${i.rotulo}: informe o preço ou marque "Não faço".`);
+	if (!semPreco.length && !servicosSemPreco.length && !resposta.itens.some((i) => i.preco > 0) && !(resposta.servicos || []).some((i) => i.preco > 0)) {
 		pend.push('Nenhum item tem preço. Se não vai cotar nenhum item, use "Recusar cotação".');
 	}
 	return pend;

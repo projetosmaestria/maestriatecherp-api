@@ -17,6 +17,10 @@ const executar = (sql, replacements) => db_principal.query(sql, { replacements }
 
 // Telas com filtros avançados: catálogo de campos e quem pode usar cada campo
 const TELAS = {
+	pagamento_remessa: () => {
+		const f = require('../financeiro/pagamento_remessa_filtros');
+		return { nome: 'Remessas de pagamento', campos: f.campos(), permitido: f.permitido };
+	},
 	colaboradores: () => {
 		const f = require('../vendas/colaborador_filtros');
 		return { nome: 'Colaboradores', campos: f.campos(), permitido: f.permitido };
@@ -125,6 +129,10 @@ const TELAS = {
 		const f = require('../imobiliaria/tipo_administracao_filtros');
 		return { nome: 'Tipos de administração', campos: f.campos(), permitido: f.permitido };
 	},
+	ramos_atividade: () => {
+		const f = require('../imobiliaria/ramo_filtros');
+		return { nome: 'Ramos de atividade', campos: f.campos(), permitido: f.permitido };
+	},
 	tabelas_irpf: () => {
 		const f = require('../imobiliaria/tabela_irpf_filtros');
 		return { nome: 'Tabela do imposto de renda', campos: f.campos(), permitido: f.permitido };
@@ -208,6 +216,18 @@ const TELAS = {
 	centros_custo: () => {
 		const f = require('../financeiro/centro_custo_filtros');
 		return { nome: 'Centros de custo', campos: f.campos(), permitido: f.permitido };
+	},
+	projetos: () => {
+		const f = require('./projeto_filtros');
+		return { nome: 'Projetos (obras)', campos: f.campos(), permitido: f.permitido };
+	},
+	lotes_series: () => {
+		const f = require('../compra/lote_serie_filtros');
+		return { nome: 'Lotes e séries', campos: f.campos(), permitido: f.permitido };
+	},
+	acertos_estoque: () => {
+		const f = require('../compra/acerto_estoque_filtros');
+		return { nome: 'Acertos de estoque', campos: f.campos(), permitido: f.permitido };
 	},
 	creditos_clientes: () => {
 		const f = require('../financeiro/credito_cliente_filtros');

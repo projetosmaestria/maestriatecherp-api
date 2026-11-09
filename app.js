@@ -57,6 +57,8 @@
         const openFinanceCron = require('./services/financeiro/open_finance_cron');
         openFinanceCron.iniciarCron();
         require('./services/financeiro/conciliadora/aviso_cron').iniciarCron();
+        require('./services/financeiro/alcada/cron').iniciarCron();
+        require('./services/financeiro/remessa_pagamento/cron').iniciarCron();
         
     }
 

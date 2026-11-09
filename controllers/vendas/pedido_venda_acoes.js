@@ -5,6 +5,7 @@ const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const regrasVenda = require('./pedido_venda_parametros');
 const servicoPrecos = require('../../services/precos');
+const estoque = require('../../services/estoque/movimento');
 const {
 	PERMISSAO, SITUACOES, LOG, consultar, executar, pode, semPermissao, entidade, agora, paraLatin1, dataBr, numero, arred,
 	registroParaAcao, podeVer, apelidoUsuario, gravarObservacao,
@@ -422,7 +423,8 @@ module.exports.baixar = async function (req, res) {
 			antes = r;
 			await executar(`UPDATE ${PRI()}.cad_orca SET SITUACAO = 'BM', SIT_SEPAR = 'N', DATA_BAIXA = :data, HORA_BAIXA = :hora WHERE CODIGO = :codigo AND SITUACAO IN ('AI', 'AP', 'FP')`,
 				{ data: quando.data, hora: quando.hora, codigo: r.codigo }, transaction);
-			await executar(`DELETE FROM ${PRI()}.lotes_series_orca WHERE ORCAMENTO = :codigo`, { codigo: r.codigo }, transaction);
+			// Separação de lotes do pedido (lotes_series_orca), como a baixa manual do desktop (ORCAMENTOS.pas), pela rotina de lotes
+			await estoque.apagarReservaLotesOrca({ orcamento: r.codigo }, { transaction, req });
 			return { status: 200 };
 		});
 		if (resultado.enviado) return;

@@ -1,5 +1,6 @@
 const helper = require('../../utils/helper.util');
 const { comum } = require('./movimentacao_estoque');
+const unidadesEstoque = require('../../services/estoque/unidades');
 
 const { semPermissao, lerFiltros, consultar, PERMISSAO_CUSTOS, PRINCIPAL, PUBLICO, num, hoje } = comum;
 
@@ -14,7 +15,7 @@ const { semPermissao, lerFiltros, consultar, PERMISSAO_CUSTOS, PRINCIPAL, PUBLIC
  *
  * Saldo numa data = estoque atual do setor (prod_setor.ESTOQUE, o saldo oficial, como em Compras > Movimentação de
  * estoque) menos as entradas e mais as saídas registradas depois dela (mvto_produtos, E/S, não canceladas), na
- * unidade de estoque (QUANTIDADE × FATOR_QTDE). Custo de cada mês: o custo médio (e o último custo) gravado no último
+ * unidade base (mvto_produtos.QUANTIDADE já está nela; saldo do setor = ESTOQUE × FATOR_QTDE). Custo de cada mês: o custo médio (e o último custo) gravado no último
  * movimento do produto até o fim do mês; sem movimento até ali, o custo atual do cadastro.
  *
  * Permissões: 051 - Produtos nos setores > Consultar (051.01) para ver; 009.11 (Visualizar custos) para os valores.
@@ -77,12 +78,14 @@ module.exports.painel = async function (req, res) {
 
         // Estoque atual por produto e setor, movimentos depois do início por mês e custos
         const [atuais, movimentos, custoAntes, custoMes] = await Promise.all([
-            consultar(`SELECT ps.PRODUTO produto, ps.SETOR setor, SUM(ps.ESTOQUE * IF(ps.FATOR_QTDE = 0, 1, ps.FATOR_QTDE)) qtd
+            // Unidade base: saldo × fator da linha (zerado: o da unidade do setor, ou 1); mvto_produtos.QUANTIDADE já está nela
+            consultar(`SELECT ps.PRODUTO produto, ps.SETOR setor, SUM(${unidadesEstoque.sql.saldoBase('ps', 'ups')}) qtd
                          FROM ${PRINCIPAL()}.prod_setor ps ${juntaProduto.replace('{col}', 'ps.PRODUTO')}
+                         LEFT JOIN ${PUBLICO()}.unid_prod ups ON ups.CODIGO = ps.ID_UNID_PROD
                         WHERE ps.LIG_COD_REFERENCIA = 0 AND ps.SETOR IN (:setores)
                         GROUP BY ps.PRODUTO, ps.SETOR`, f),
             consultar(`SELECT m.PRODUTO produto, m.SETOR setor, DATE_FORMAT(m.DATA_MVTO, '%Y-%m') mes,
-                              SUM(IF(m.ENT_SAI = 'E', 1, -1) * m.QUANTIDADE * m.FATOR_QTDE) liquido
+                              SUM(IF(m.ENT_SAI = 'E', 1, -1) * m.QUANTIDADE) liquido
                          FROM ${PRINCIPAL()}.mvto_produtos m ${juntaProduto.replace('{col}', 'm.PRODUTO')}
                         WHERE m.DATA_MVTO > :inicio AND m.CANCELADA = 'N' AND m.ENT_SAI IN ('E', 'S') AND m.SETOR IN (:setores)
                         GROUP BY m.PRODUTO, m.SETOR, mes`, f),

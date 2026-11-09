@@ -10,6 +10,7 @@ const CentroCusto = require("../../models/financeiro/centro_custo.js");
 const Projeto = require("../../models/auxiliares/projeto.js");
 const Colaborador = require("../../models/vendas/colaborador.js");
 const Sequelize = require("sequelize");
+const alcada = require("../../services/financeiro/alcada/motor");
 const filiais = require("../../utils/filiais_usuario");
 const fornecedorColaborador = require("../../utils/fornecedor_colaborador");
 const db_financeiro = require("../../databases/sq_financeiro");
@@ -146,8 +147,45 @@ function respostaValidacao(res, erros) {
 }
 
 async function completarTitulos(lista) {
-  const extras = await ContasPagarService.complementos(lista.map((t) => t.codigo));
-  return lista.map((t) => ({ ...t, ...(extras.get(Number(t.codigo)) || {}) }));
+  const codigos = lista.map((t) => t.codigo);
+  const [extras, alcadas] = await Promise.all([ContasPagarService.complementos(codigos), situacoesAlcada(codigos)]);
+  return lista.map((t) => ({ ...t, ...(extras.get(Number(t.codigo)) || {}), alcada: alcadas.get(Number(t.codigo)) || null }));
+}
+
+/**
+ * Situação da aprovação por alçada (selo da listagem e exportação): { situacao A|P|R|AP|X, nivel_exigido, nivel_atual,
+ * prazo_sla, prazo_vencido, sem_aprovador }. Título fora da alçada (ou base sem as tabelas da alçada) fica sem a chave.
+ */
+async function situacoesAlcada(codigos) {
+  const lista = [...new Set((codigos || []).map(Number).filter((c) => c > 0))];
+  const mapa = new Map();
+  if (!lista.length) return mapa;
+  const FIN = `${bancoEmpresa.prefixo()}_financeiro`;
+  const linhas = await db_financeiro.query(`SELECT a.PAGAR_ID AS codigo, a.SITUACAO AS situacao, a.SEM_APROVADOR AS sem_aprovador,
+        nx.CODIGO AS nivel_exigido, na.CODIGO AS nivel_atual, DATE_FORMAT(a.PRAZO_SLA, '%Y-%m-%d %H:%i:%s') AS prazo_sla,
+        (SELECT COUNT(*) FROM ${FIN}.aprovacao_pendencia pd WHERE pd.PAGAR_ID = a.PAGAR_ID AND pd.SITUACAO = 'A') AS duvidas
+      FROM ${FIN}.aprovacao_titulo a
+      LEFT JOIN ${FIN}.alcada_nivel nx ON nx.ID = a.NIVEL_EXIGIDO_ID
+      LEFT JOIN ${FIN}.aprovacao_etapa e ON e.ID = a.ETAPA_ATUAL
+      LEFT JOIN ${FIN}.alcada_nivel na ON na.ID = e.NIVEL_ID
+      WHERE a.PAGAR_ID IN (:lista)`, { type: Sequelize.QueryTypes.SELECT, replacements: { lista } })
+    // Base sem o script da alçada (a mesma API atende todos os clientes): todos fora da alçada
+    .catch(() => []);
+  if (!linhas.length) return mapa;
+  const agora = require("../../services/financeiro/alcada/motor").agoraTexto();
+  for (const l of linhas) {
+    const aguardando = ["A", "P"].includes(l.situacao);
+    mapa.set(Number(l.codigo), {
+      situacao: l.situacao,
+      nivel_exigido: l.nivel_exigido || "",
+      nivel_atual: aguardando ? l.nivel_atual || "" : "",
+      prazo_sla: aguardando ? l.prazo_sla || null : null,
+      prazo_vencido: aguardando && !!l.prazo_sla && l.prazo_sla < agora,
+      sem_aprovador: l.sem_aprovador === "S",
+      duvida_aberta: Number(l.duvidas) > 0,
+    });
+  }
+  return mapa;
 }
 
 // Usuário que não é supervisor só vê os títulos das empresas vinculadas a ele no cadastro do colaborador
@@ -274,7 +312,9 @@ module.exports.index = async function (req, res) {
         condicoes.push({ liberado_pagamento: req.query.aprovado });
     }
     if (!(await veSemAprovacao(req))) {
-        condicoes.push({ liberado_pagamento: "S" });
+        // Aprovador da alçada vê os títulos da cadeia dele mesmo sem 115.23 (services/financeiro/alcada)
+        const daCadeia = await alcada.titulosDoAprovador(req.userId);
+        condicoes.push(daCadeia.length ? { [Op.or]: [{ liberado_pagamento: "S" }, { codigo: { [Op.in]: daCadeia } }] } : { liberado_pagamento: "S" });
     }
     // Planos financeiros que não entram no resultado (transferências) ficam de fora, filtrados no banco
     // para o total e a paginação baterem com a lista
@@ -420,7 +460,8 @@ module.exports.read = async function (req, res) {
         .json({ message: "Contas a Pagar não encontrado." });
     }
 
-    if (!req._respostaAprovacao && contas_pagar.liberado_pagamento !== "S" && !(await veSemAprovacao(req))) {
+    if (!req._respostaAprovacao && contas_pagar.liberado_pagamento !== "S" && !(await veSemAprovacao(req))
+      && !(await alcada.aprovadorDoTitulo(req.userId, contas_pagar.codigo))) {
       return semPermissao(res, "visualizar pagamentos sem aprovação", "Visualizar pagamento sem aprovação (115.23)");
     }
 
@@ -633,6 +674,10 @@ module.exports.aprovacao = async function (req, res) {
     const codigo = Number(helper.verificarDecodificarPk(req.params.id));
     const antes = await lerParaLog(codigo);
     if (!antes) return res.status(404).json({ message: `Título ${req.params.id} não encontrado.` });
+    // Título na aprovação por alçada: a liberação é da cadeia (Aprovação de pagamentos), não deste botão
+    if (await require("../../services/financeiro/alcada/motor").lerAprovacao(codigo)) {
+      return res.status(409).json({ message: "Este título está na aprovação por alçada: a liberação é feita pela cadeia de aprovação (aplicativo ou Pagamentos > Mais ações > Aprovação por alçada)." });
+    }
     if (!valor && ContasPagarService.baixado(antes)) {
       return res.status(409).json({ message: "O título já está baixado; a aprovação não pode ser retirada." });
     }

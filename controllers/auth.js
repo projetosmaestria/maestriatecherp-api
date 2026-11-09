@@ -13,6 +13,7 @@ const empresas = require('../services/geral/empresa_cnpj');
 const contexto = require('../utils/contexto_requisicao');
 const acessoColaborador = require('../services/vendas/colaborador_acesso');
 const acessoRestrito = require('../services/geral/acesso_restrito');
+const preferenciasUsuario = require('../services/geral/preferencias_usuario');
 
 // Nome da empresa do CNPJ no próprio banco (filial com o mesmo CNPJ ou, sem ela, a primeira)
 async function nomeDaEmpresa(cnpj) {
@@ -207,12 +208,17 @@ module.exports.permisoes = async (req, res)=>{
 // então uma permissão liberada ou retirada vale na próxima página, sem novo login
 module.exports.acesso = async (req, res) => {
     try {
-        const permissoes = await Permissoes.findAll({ where: { colaborador: req.userId } });
+        const [permissoes, fonte] = await Promise.all([
+            Permissoes.findAll({ where: { colaborador: req.userId } }),
+            // Tamanho das letras (preferência do usuário ou padrão do sistema): o template já sai com ele (nunca falha)
+            preferenciasUsuario.tamanhoFonte(Number(req.userId) || 0),
+        ]);
         // Supervisor e acesso restrito (login "Acesso restrito") têm acesso total: o front libera tudo com supervisor = 'S'
         res.json({
             supervisor: req.supervisor === 'S' ? 'S' : 'N',
             restrito: req.restrito === true,
             permissoes: permissoes.map((p) => p.operacoes),
+            tamanho_fonte: fonte.tamanho,
         });
     } catch (erro) {
         console.error('Erro ao consultar as permissões do usuário:', erro);

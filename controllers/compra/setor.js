@@ -202,7 +202,7 @@ module.exports.create = async function(req, res) {
 			// Grade de produtos do setor (como o SAX desktop): todos os produtos, com estoque zero e a unidade de entrada
 			await principal.query(`
 				INSERT INTO ${PRINCIPAL}.prod_setor (SETOR, PRODUTO, ESTOQUE, LOCAL_PRODUTO, LIG_COD_REFERENCIA, ID_UNID_PROD, FATOR_QTDE, ESTOQUE_MINIMO)
-				SELECT :setor, p.CODIGO, 0, '', 0, u.CODIGO, COALESCE(u.FATOR_QTDE, 1), 0
+				SELECT :setor, p.CODIGO, 0, '', 0, u.CODIGO, IF(u.FATOR_QTDE > 0, u.FATOR_QTDE, 1), 0
 				FROM ${PUBLICO}.cad_prod p
 				LEFT JOIN ${PUBLICO}.unid_prod u ON u.CODIGO = (SELECT u2.CODIGO FROM ${PUBLICO}.unid_prod u2 WHERE u2.PRODUTO = p.CODIGO ORDER BY u2.PADR_ENT = 'S' DESC, u2.ITEM LIMIT 1)
 				WHERE NOT EXISTS (SELECT 1 FROM ${PRINCIPAL}.prod_setor x WHERE x.SETOR = :setor AND x.PRODUTO = p.CODIGO AND x.LIG_COD_REFERENCIA = 0)`,

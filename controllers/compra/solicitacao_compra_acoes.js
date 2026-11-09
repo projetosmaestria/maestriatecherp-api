@@ -4,8 +4,11 @@ const auditoria = require('../../utils/auditoria');
 const notificacao = require('../../utils/notificacao');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
+const estoqueUnidades = require('../../services/estoque/unidades');
 const regras = require('../../services/compras/solicitacao_compra');
+const regrasServico = require('../../services/compras/solicitacao_servico');
 const c = require('./solicitacao_compra');
+const sv = require('./solicitacao_servico');
 
 /*
  * Compras > Solicitações de compra: prévia (resumo), mudança de situação em lote (Atender, Rejeitar com motivo,
@@ -15,6 +18,9 @@ const c = require('./solicitacao_compra');
  *
  * notificarSituacao() também é usada por cotacao_compra_acoes.js quando a cotação gera o orçamento e marca as
  * solicitações como atendidas.
+ *
+ * As ações em lote recebem as chaves tipadas da grid ("P-123" produto, "S-12" serviço; número puro = produto) e valem
+ * para as duas tabelas (solic_compra e solic_servico), tudo ou nada.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -23,18 +29,28 @@ const executar = (sql, replacements, transaction) => db_principal.query(sql, { r
 const numero = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const LIMITE_LOTE = 500;
 
+/** Chaves do corpo ({ codigos: ['P-1', 'S-2', 3] }) separadas por tipo: { P: [..], S: [..], total }. */
 function codigosDoCorpo(req) {
-	const lista = Array.isArray(req.body && req.body.codigos) ? req.body.codigos : [];
-	return [...new Set(lista.map((x) => regras.inteiro(x)).filter(Boolean))];
+	const r = regrasServico.separarChaves(Array.isArray(req.body && req.body.codigos) ? req.body.codigos : []);
+	return { P: r.P, S: r.S, total: r.P.length + r.S.length };
 }
 
-/** Carrega as pedidas visíveis; as que não aparecem viram impedimento "não encontrada". */
-async function carregarPedidas(req, codigos, transaction) {
-	const visivel = await c.visibilidade(req);
-	const lista = await c.carregarVarias(codigos, { visivel, transaction, travar: !!transaction });
-	const porCodigo = new Map(lista.map((s) => [Number(s.codigo), s]));
-	const faltando = codigos.filter((x) => !porCodigo.has(x)).map((x) => ({ codigo: x, motivo: 'não encontrada (ou de empresa não liberada para você)' }));
-	return { lista, faltando };
+const impedimento = (tipo, codigo, motivo) => ({ codigo, tipo, chave: regrasServico.chave(tipo, codigo), numero: regrasServico.numeroExibido(tipo, codigo), motivo });
+const ordenarImpedidas = (lista) => lista.sort((a, b) => (a.tipo === b.tipo ? a.codigo - b.codigo : (a.tipo < b.tipo ? -1 : 1)));
+
+/** Carrega as pedidas visíveis (produtos e serviços); as que não aparecem viram impedimento "não encontrada". */
+async function carregarPedidas(req, pedidas, transaction) {
+	const [produtos, servicos] = await Promise.all([
+		pedidas.P.length ? c.carregarVarias(pedidas.P, { visivel: await c.visibilidade(req), transaction, travar: !!transaction }) : [],
+		pedidas.S.length ? sv.carregarVarias(pedidas.S, { visivel: await sv.visibilidade(req), transaction, travar: !!transaction }) : [],
+	]);
+	const faltando = [];
+	const motivo = 'não encontrada (ou de empresa não liberada para você)';
+	const temP = new Set(produtos.map((s) => Number(s.codigo)));
+	const temS = new Set(servicos.map((s) => Number(s.codigo)));
+	pedidas.P.filter((x) => !temP.has(x)).forEach((x) => faltando.push(impedimento('P', x, motivo)));
+	pedidas.S.filter((x) => !temS.has(x)).forEach((x) => faltando.push(impedimento('S', x, motivo)));
+	return { lista: [...produtos, ...servicos], produtos, servicos, faltando };
 }
 
 /**
@@ -42,7 +58,10 @@ async function carregarPedidas(req, codigos, transaction) {
  * Nunca derruba a gravação: falha só vai para o log.
  */
 async function notificarSituacao(lista, situacao, { usuario = 0, origem = '' } = {}) {
-	for (const n of regras.notificacoes(lista, situacao, { usuario, origem })) {
+	const produtos = (lista || []).filter((s) => s.tipo !== 'S');
+	const servicos = (lista || []).filter((s) => s.tipo === 'S');
+	const avisos = [...regras.notificacoes(produtos, situacao, { usuario, origem }), ...regrasServico.notificacoes(servicos, situacao, { usuario, origem })];
+	for (const n of avisos) {
 		try {
 			await notificacao.criar(n.usuario, n.dados);
 		} catch (erro) {
@@ -63,13 +82,23 @@ async function aguardandoDaCotacao(cotacao, produtos, transaction) {
 		WHERE s.LIG_ID_COTACAO = :cotacao AND s.PRODUTO IN (:produtos) AND s.SITUACAO = 'W'`, { cotacao, produtos }, transaction).catch(() => []);
 }
 
+/** Para cotacao_compra_acoes.js: solicitações de serviço aguardando de uma cotação e serviços (dentro da transação). */
+async function servicosAguardandoDaCotacao(cotacao, servicos, transaction) {
+	if (!cotacao || !servicos || !servicos.length) return [];
+	const linhas = await consultar(`SELECT ss.CODIGO codigo, ss.SOLICITANTE solicitante, ss.SERVICO servico, TRIM(cs.APLICACAO) descricao, ss.FILIAL filial,
+		ss.QUANTIDADE quantidade, ss.SITUACAO situacao
+		FROM ${P()}_principal.solic_servico ss LEFT JOIN ${P()}_publico.cad_serv cs ON cs.CODIGO = ss.SERVICO
+		WHERE ss.LIG_ID_COTACAO = :cotacao AND ss.SERVICO IN (:servicos) AND ss.SITUACAO = 'W'`, { cotacao, servicos }, transaction).catch(() => []);
+	return linhas.map((l) => ({ ...l, tipo: 'S' }));
+}
+
 /** Depois que a cotação gerou o orçamento: histórico de cada solicitação atendida e aviso aos solicitantes. */
 async function atendidasPelaCotacao(req, lista, { cotacao, orcamentos = [] } = {}) {
 	if (!lista || !lista.length) return;
 	const origem = `pela cotação ${cotacao}${orcamentos.length === 1 ? ` (orçamento ${orcamentos[0]})` : ''}`;
 	for (const s of lista) {
 		await auditoria.registrar(req, {
-			...c.LOG, registroId: s.codigo, acao: 'A', descricao: `atendida pela cotação ${cotacao}${s.orcamento ? `, orçamento ${s.orcamento}` : ''}`,
+			...(s.tipo === 'S' ? sv.LOG : c.LOG), registroId: s.codigo, acao: 'A', descricao: `atendida pela cotação ${cotacao}${s.orcamento ? `, orçamento ${s.orcamento}` : ''}`,
 			antes: { situacao: regras.SITUACOES.W }, depois: { situacao: regras.SITUACOES.A },
 		}).catch((e) => console.error('Auditoria da solicitação de compra:', e.message));
 	}
@@ -85,9 +114,9 @@ async function situacao(req, res) {
 		if (!(await c.exigir(req, res, 'situacao', 'alterar a situação de solicitações de compra'))) return;
 		const nova = String((req.body && req.body.situacao) || '').toUpperCase();
 		if (!regras.SITUACOES[nova]) return res.status(422).json({ message: 'Situação inválida.' });
-		const codigos = codigosDoCorpo(req);
-		if (!codigos.length) return res.status(422).json({ message: 'Marque pelo menos uma solicitação.' });
-		if (codigos.length > LIMITE_LOTE) return res.status(422).json({ message: `No máximo ${LIMITE_LOTE} solicitações por vez.` });
+		const pedidas = codigosDoCorpo(req);
+		if (!pedidas.total) return res.status(422).json({ message: 'Marque pelo menos uma solicitação.' });
+		if (pedidas.total > LIMITE_LOTE) return res.status(422).json({ message: `No máximo ${LIMITE_LOTE} solicitações por vez.` });
 		let motivo = '';
 		if (nova === 'R') {
 			const m = regras.validarMotivo(req.body && req.body.motivo);
@@ -98,23 +127,31 @@ async function situacao(req, res) {
 		let antes = [];
 		let impedidas = [];
 		await db_principal.transaction(async (transaction) => {
-			const { lista, faltando } = await carregarPedidas(req, codigos, transaction);
-			impedidas = [...faltando, ...lista.map((s) => ({ codigo: s.codigo, motivo: regras.bloqueioSituacao(s, nova) })).filter((x) => x.motivo)];
+			const { lista, faltando } = await carregarPedidas(req, pedidas, transaction);
+			impedidas = [...faltando, ...lista.map((s) => impedimento(s.tipo, s.codigo, regras.bloqueioSituacao(s, nova))).filter((x) => x.motivo)];
 			if (impedidas.length) return;
 			antes = lista;
-			await executar(`UPDATE ${P()}_principal.solic_compra SET SITUACAO = :nova, MOTIVO_REJEICAO = :motivo WHERE CODIGO IN (:codigos)`,
-				{ nova, motivo: nova === 'R' ? c.paraLatin1(motivo) : null, codigos }, transaction);
+			if (pedidas.P.length) {
+				await executar(`UPDATE ${P()}_principal.solic_compra SET SITUACAO = :nova, MOTIVO_REJEICAO = :motivo WHERE CODIGO IN (:codigos)`,
+					{ nova, motivo: nova === 'R' ? c.paraLatin1(motivo) : null, codigos: pedidas.P }, transaction);
+			}
+			if (pedidas.S.length) {
+				// Voltar para aguardando solta a ligação perdida com a cotação (o serviço já tinha saído dela)
+				await executar(`UPDATE ${P()}_principal.solic_servico SET SITUACAO = :nova, MOTIVO_REJEICAO = :motivo, ALTERADO_POR = :usuario, ALTERADO_EM = NOW(),
+					LIG_ID_COTACAO = IF(:nova = 'W', 0, LIG_ID_COTACAO) WHERE CODIGO IN (:codigos)`,
+				{ nova, motivo: nova === 'R' ? motivo : '', usuario: Number(req.userId) || 0, codigos: pedidas.S }, transaction);
+			}
 		});
 		const verbo = { A: 'atendida', R: 'rejeitada', W: 'voltou para aguardando' }[nova];
 		if (impedidas.length) {
 			return res.status(409).json({
 				message: `Nenhuma solicitação foi alterada: ${impedidas.length === 1 ? 'uma das marcadas não pode' : `${impedidas.length} das marcadas não podem`} mudar de situação.`,
-				impedidas: impedidas.sort((a, b) => a.codigo - b.codigo),
+				impedidas: ordenarImpedidas(impedidas),
 			});
 		}
 		for (const s of antes) {
 			await auditoria.registrar(req, {
-				...c.LOG, registroId: s.codigo, acao: 'A', descricao: verbo,
+				...(s.tipo === 'S' ? sv.LOG : c.LOG), registroId: s.codigo, acao: 'A', descricao: verbo,
 				antes: { situacao: s.situacao_nome, motivo_rejeicao: s.motivo_rejeicao || '' },
 				depois: { situacao: regras.SITUACOES[nova], motivo_rejeicao: nova === 'R' ? motivo : '' },
 			});
@@ -122,7 +159,7 @@ async function situacao(req, res) {
 		await notificarSituacao(antes.map((s) => ({ ...s, motivo })), nova, { usuario: Number(req.userId) || 0 });
 		const qtd = antes.length;
 		const plural = { A: 'atendidas', R: 'rejeitadas', W: 'voltaram para aguardando' }[nova];
-		res.json({ message: qtd === 1 ? `Solicitação ${antes[0].codigo} ${verbo}.` : `${qtd} solicitações ${plural}.`, codigos: antes.map((s) => s.codigo) });
+		res.json({ message: qtd === 1 ? `Solicitação ${antes[0].numero} ${verbo}.` : `${qtd} solicitações ${plural}.`, codigos: antes.map((s) => s.codigo), chaves: antes.map((s) => s.chave) });
 	} catch (erro) {
 		console.error('Erro ao alterar a situação de solicitações de compra:', erro);
 		res.status(500).json({ message: 'Erro ao alterar a situação. Nada foi gravado.' });
@@ -130,27 +167,36 @@ async function situacao(req, res) {
 }
 
 /** Exclui as solicitações (tudo ou nada); devolve a resposta HTTP. */
-async function excluirLista(req, res, codigos) {
-	if (!codigos.length) return res.status(422).json({ message: 'Marque pelo menos uma solicitação.' });
-	if (codigos.length > LIMITE_LOTE) return res.status(422).json({ message: `No máximo ${LIMITE_LOTE} solicitações por vez.` });
+async function excluirLista(req, res, pedidas) {
+	if (!pedidas.total) return res.status(422).json({ message: 'Marque pelo menos uma solicitação.' });
+	if (pedidas.total > LIMITE_LOTE) return res.status(422).json({ message: `No máximo ${LIMITE_LOTE} solicitações por vez.` });
 	let antes = [];
 	let impedidas = [];
+	let anexos = new Map();
 	await db_principal.transaction(async (transaction) => {
-		const { lista, faltando } = await carregarPedidas(req, codigos, transaction);
-		impedidas = [...faltando, ...lista.map((s) => ({ codigo: s.codigo, motivo: regras.bloqueioExclusao(s) })).filter((x) => x.motivo)];
+		const { lista, faltando } = await carregarPedidas(req, pedidas, transaction);
+		impedidas = [...faltando, ...lista.map((s) => impedimento(s.tipo, s.codigo, regras.bloqueioExclusao(s))).filter((x) => x.motivo)];
 		if (impedidas.length) return;
 		antes = lista;
-		await executar(`DELETE FROM ${P()}_principal.solic_compra WHERE CODIGO IN (:codigos)`, { codigos }, transaction);
+		if (pedidas.P.length) await executar(`DELETE FROM ${P()}_principal.solic_compra WHERE CODIGO IN (:codigos)`, { codigos: pedidas.P }, transaction);
+		if (pedidas.S.length) {
+			anexos = await sv.anexosDe(pedidas.S, transaction);
+			await executar(`DELETE FROM ${P()}_principal.solic_servico_anexo WHERE SOLICITACAO IN (:codigos)`, { codigos: pedidas.S }, transaction);
+			await executar(`DELETE FROM ${P()}_principal.solic_servico WHERE CODIGO IN (:codigos)`, { codigos: pedidas.S }, transaction);
+		}
 	});
 	if (impedidas.length) {
-		const uma = codigos.length === 1;
+		const uma = pedidas.total === 1;
 		return res.status(409).json({
-			message: uma ? `A solicitação ${impedidas[0].codigo} não pode ser excluída: ${impedidas[0].motivo}.` : `Nenhuma solicitação foi excluída: ${impedidas.length === 1 ? "uma das marcadas não pode" : `${impedidas.length} das marcadas não podem`} ser excluída${impedidas.length === 1 ? "" : "s"}.`,
-			impedidas: impedidas.sort((a, b) => a.codigo - b.codigo),
+			message: uma ? `A solicitação ${impedidas[0].numero} não pode ser excluída: ${impedidas[0].motivo}.` : `Nenhuma solicitação foi excluída: ${impedidas.length === 1 ? "uma das marcadas não pode" : `${impedidas.length} das marcadas não podem`} ser excluída${impedidas.length === 1 ? "" : "s"}.`,
+			impedidas: ordenarImpedidas(impedidas),
 		});
 	}
-	for (const s of antes) await auditoria.registrar(req, { ...c.LOG, registroId: s.codigo, acao: 'E', antes: regras.paraLog(s) });
-	return res.json({ message: antes.length === 1 ? `Solicitação ${antes[0].codigo} excluída.` : `${antes.length} solicitações excluídas.` });
+	for (const s of antes) {
+		if (s.tipo === 'S') await auditoria.registrar(req, { ...sv.LOG, registroId: s.codigo, acao: 'E', antes: regrasServico.paraLog({ ...s, anexos: anexos.get(s.codigo) || [] }) });
+		else await auditoria.registrar(req, { ...c.LOG, registroId: s.codigo, acao: 'E', antes: regras.paraLog(s) });
+	}
+	return res.json({ message: antes.length === 1 ? `Solicitação ${antes[0].numero} excluída.` : `${antes.length} solicitações excluídas.` });
 }
 
 /** POST /solicitacoes_compra/excluir — { codigos } (343.04). */
@@ -168,9 +214,22 @@ async function excluirVarias(req, res) {
 async function excluir(req, res) {
 	try {
 		if (!(await c.exigir(req, res, 'excluir', 'excluir solicitações de compra'))) return;
-		await excluirLista(req, res, [regras.inteiro(req.params.id)].filter(Boolean));
+		const codigo = regras.inteiro(req.params.id);
+		await excluirLista(req, res, { P: codigo ? [codigo] : [], S: [], total: codigo ? 1 : 0 });
 	} catch (erro) {
 		console.error('Erro ao excluir solicitação de compra:', erro);
+		res.status(500).json({ message: 'Erro ao excluir a solicitação.' });
+	}
+}
+
+/** DELETE /solicitacoes_compra/servico/:id (343.04). */
+async function excluirServico(req, res) {
+	try {
+		if (!(await c.exigir(req, res, 'excluir', 'excluir solicitações de compra'))) return;
+		const codigo = regras.inteiro(req.params.id);
+		await excluirLista(req, res, { P: [], S: codigo ? [codigo] : [], total: codigo ? 1 : 0 });
+	} catch (erro) {
+		console.error('Erro ao excluir solicitação de serviço:', erro);
 		res.status(500).json({ message: 'Erro ao excluir a solicitação.' });
 	}
 }
@@ -183,32 +242,38 @@ async function paraCotacao(req, res) {
 	try {
 		if (!(await c.exigir(req, res, 'consultar', 'consultar solicitações de compra'))) return;
 		if (!(await c.exigir(req, res, 'cotacao', 'incluir cotações de compra'))) return;
-		const codigos = codigosDoCorpo(req);
-		if (!codigos.length) return res.status(422).json({ message: 'Marque pelo menos uma solicitação.' });
-		if (codigos.length > LIMITE_LOTE) return res.status(422).json({ message: `No máximo ${LIMITE_LOTE} solicitações por vez.` });
-		const { lista, faltando } = await carregarPedidas(req, codigos);
+		const pedidas = codigosDoCorpo(req);
+		if (!pedidas.total) return res.status(422).json({ message: 'Marque pelo menos uma solicitação.' });
+		if (pedidas.total > LIMITE_LOTE) return res.status(422).json({ message: `No máximo ${LIMITE_LOTE} solicitações por vez.` });
+		const { lista: todas, produtos: lista, servicos, faltando } = await carregarPedidas(req, pedidas);
 		const grades = lista.length ? await consultar(`SELECT CODIGO c FROM ${P()}_publico.cad_prod WHERE CODIGO IN (:p) AND COALESCE(GRADE, 0) > 0`, { p: lista.map((s) => s.produto) }) : [];
 		const comGrade = new Set(grades.map((g) => Number(g.c)));
 		const impedidas = [...faltando];
 		for (const s of lista) {
-			if (s.situacao !== 'W') impedidas.push({ codigo: s.codigo, motivo: `está ${s.situacao_nome.toLowerCase()}` });
-			else if (s.em_cotacao) impedidas.push({ codigo: s.codigo, motivo: `já está na cotação ${s.cotacao}` });
-			else if (comGrade.has(Number(s.produto))) impedidas.push({ codigo: s.codigo, motivo: 'produto com grade (cotado pelo SAX desktop)' });
+			if (s.situacao !== 'W') impedidas.push(impedimento('P', s.codigo, `está ${s.situacao_nome.toLowerCase()}`));
+			else if (s.em_cotacao) impedidas.push(impedimento('P', s.codigo, `já está na cotação ${s.cotacao}`));
+			else if (comGrade.has(Number(s.produto))) impedidas.push(impedimento('P', s.codigo, 'produto com grade (cotado pelo SAX desktop)'));
 		}
-		const empresas = [...new Set(lista.map((s) => Number(s.filial)))];
+		// Serviço: só aguardando, sem cotação e associado ao cadastro; o mesmo serviço em várias solicitações vira uma
+		// linha da cotação (quantidades somadas e escopos juntados)
+		for (const s of servicos) {
+			const motivo = regrasServico.bloqueioCotacao(s);
+			if (motivo) impedidas.push(impedimento('S', s.codigo, motivo));
+		}
+		const empresas = [...new Set(todas.map((s) => Number(s.filial)))];
 		if (!impedidas.length && empresas.length > 1) {
 			return res.status(409).json({ message: `As marcadas são de ${empresas.length} empresas (${empresas.join(', ')}). Uma cotação é de uma empresa só: marque as solicitações de uma empresa por vez.` });
 		}
 		// Mesmo produto em duas solicitações: a cotação tem um item por produto (a tela da cotação soma e liga a primeira)
 		const porProduto = new Map();
 		for (const s of lista) {
-			if (porProduto.has(Number(s.produto))) impedidas.push({ codigo: s.codigo, motivo: `mesmo produto da solicitação ${porProduto.get(Number(s.produto))} (a cotação tem um item por produto; leve uma de cada vez)` });
+			if (porProduto.has(Number(s.produto))) impedidas.push(impedimento('P', s.codigo, `mesmo produto da solicitação ${porProduto.get(Number(s.produto))} (a cotação tem um item por produto; leve uma de cada vez)`));
 			else porProduto.set(Number(s.produto), s.codigo);
 		}
 		if (impedidas.length) {
-			return res.status(409).json({ message: 'Algumas das marcadas não podem ir para uma cotação nova.', impedidas: impedidas.sort((a, b) => a.codigo - b.codigo) });
+			return res.status(409).json({ message: 'Algumas das marcadas não podem ir para uma cotação nova.', impedidas: ordenarImpedidas(impedidas) });
 		}
-		res.json({ filial: empresas[0], codigos: lista.map((s) => s.codigo) });
+		res.json({ filial: empresas[0], codigos: lista.map((s) => s.codigo), servicos: servicos.map((s) => s.codigo) });
 	} catch (erro) {
 		console.error('Erro ao conferir solicitações para a cotação:', erro);
 		res.status(500).json({ message: 'Erro ao conferir as solicitações.' });
@@ -258,8 +323,9 @@ async function resumo(req, res) {
 				FROM ${P()}_principal.solic_compra s LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = s.SOLICITANTE AND s.SOLICITANTE > 0
 				WHERE s.PRODUTO = :produto AND s.SITUACAO = 'W' AND s.CODIGO <> :codigo${await c.visibilidade(req)}
 				ORDER BY s.CODIGO DESC LIMIT 10`, { produto: s.produto, codigo: s.codigo }),
-			consultar(`SELECT nf.CODIGO nota_codigo, nf.NUMERO_NF numero, DATE_FORMAT(m.DATA_MVTO, '%Y-%m-%d') data, m.VALOR_UNITARIO unitario,
-				m.QUANTIDADE quantidade, TRIM(m.UNIDADE) unidade, IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-z]', TRIM(f.NOME_FANTASIA), TRIM(f.RAZAO_SOCIAL)) fornecedor
+			// Quantidade, unidade e unitário na unidade da nota (mvto_produtos guarda a quantidade na unidade base)
+			consultar(`SELECT nf.CODIGO nota_codigo, nf.NUMERO_NF numero, DATE_FORMAT(m.DATA_MVTO, '%Y-%m-%d') data,
+				${estoqueUnidades.sql.colunasItem('m')}, IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-z]', TRIM(f.NOME_FANTASIA), TRIM(f.RAZAO_SOCIAL)) fornecedor
 				FROM ${P()}_principal.mvto_produtos m
 				JOIN ${P()}_principal.cad_nf nf ON nf.CODIGO = m.CHAVE_MVTO
 				JOIN ${P()}_principal.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.TIPO = 'C'
@@ -281,7 +347,7 @@ async function resumo(req, res) {
 			produto_info: produto ? { grupo: produto.grupo || '', marca: produto.marca || '', estoque_min: numero(produto.estoque_min), ativo: produto.ativo } : null,
 			estoque,
 			outras_aguardando: outras.map((o) => ({ ...o, quantidade: numero(o.quantidade), cotacao: Number(o.cotacao) || null })),
-			ultima_compra: compra ? { ...compra, unitario: verCusto ? numero(compra.unitario) : null, quantidade: numero(compra.quantidade) } : null,
+			ultima_compra: compra ? { ...compra, ...estoqueUnidades.camposItem(compra), unitario: verCusto ? numero(compra.unitario) : null } : null,
 			custos: verCusto ? { ultimo_custo: numero(produto && produto.ult_custo) } : { bloqueado: true, mensagem: aviso },
 			cotacao_info: cotacao,
 			bloqueio_alteracao: regras.bloqueioAlteracao(s) || null,
@@ -310,4 +376,4 @@ async function cotacaoLigada(s) {
 	return { ...k, quantidade: k.quantidade === null ? null : numero(k.quantidade), situacao_nome: nomes[k.situacao] || k.situacao, orcamentos };
 }
 
-module.exports = { situacao, excluir, excluirVarias, paraCotacao, resumo, notificarSituacao, aguardandoDaCotacao, atendidasPelaCotacao };
+module.exports = { situacao, excluir, excluirServico, excluirVarias, paraCotacao, resumo, notificarSituacao, aguardandoDaCotacao, servicosAguardandoDaCotacao, atendidasPelaCotacao };

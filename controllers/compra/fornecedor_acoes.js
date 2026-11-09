@@ -3,6 +3,7 @@ const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
+const estoqueUnidades = require('../../services/estoque/unidades');
 
 /*
  * Prévia e "Mais ações" da listagem de Cadastros > Fornecedores (as do menu de contexto da consulta de fornecedores
@@ -180,8 +181,8 @@ module.exports.compras = async function (req, res) {
 		const [param] = await consultar(`SELECT COD_PROD_COMPRA c FROM ${PRI()}.parametros LIMIT 1`);
 		const exibido = servicos ? 'm.SERVICO' : ({ 1: 'x.NUM_FABRICANTE', 2: 'x.NUM_ORIGINAL', 3: 'x.OUTRO_COD' }[n(param && param.c)] || 'm.PRODUTO');
 		const item = servicos
-			? { col: 'm.SERVICO', join: 'LEFT JOIN cad_serv x ON x.CODIGO = m.SERVICO', desc: "COALESCE(NULLIF(TRIM(x.APLICACAO), ''), TRIM(m.COMPLEMENTO))", un: "''", busca: "(COALESCE(NULLIF(TRIM(x.APLICACAO), ''), TRIM(m.COMPLEMENTO)) LIKE :texto OR m.SERVICO = :codigoTexto)" }
-			: { col: 'm.PRODUTO', join: 'LEFT JOIN cad_prod x ON x.CODIGO = m.PRODUTO', desc: 'TRIM(x.DESCRICAO)', un: 'm.UNIDADE', busca: '(x.DESCRICAO LIKE :texto OR m.PRODUTO = :codigoTexto OR x.NUM_FABRICANTE LIKE :texto OR x.NUM_ORIGINAL LIKE :texto)' };
+			? { col: 'm.SERVICO', join: 'LEFT JOIN cad_serv x ON x.CODIGO = m.SERVICO', desc: "COALESCE(NULLIF(TRIM(x.APLICACAO), ''), TRIM(m.COMPLEMENTO))", busca: "(COALESCE(NULLIF(TRIM(x.APLICACAO), ''), TRIM(m.COMPLEMENTO)) LIKE :texto OR m.SERVICO = :codigoTexto)" }
+			: { col: 'm.PRODUTO', join: 'LEFT JOIN cad_prod x ON x.CODIGO = m.PRODUTO', desc: 'TRIM(x.DESCRICAO)', busca: '(x.DESCRICAO LIKE :texto OR m.PRODUTO = :codigoTexto OR x.NUM_FABRICANTE LIKE :texto OR x.NUM_ORIGINAL LIKE :texto)' };
 		r.codigoTexto = /^\d+$/.test(String(req.query.texto || '').trim()) ? Number(req.query.texto) : -1;
 		const texto = String(req.query.texto || '').trim() ? `AND ${item.busca}` : '';
 		const base = `FROM ${PRI()}.${tabela} m
@@ -191,20 +192,24 @@ module.exports.compras = async function (req, res) {
 		if (agrupar) {
 			const [[tot], linhas] = await Promise.all([
 				consultar(`SELECT COUNT(DISTINCT ${item.col}) total ${base}`, r),
-				consultar(`SELECT ${item.col} codigo, MAX(TRIM(${exibido})) codigo_exibido, MAX(${item.desc}) descricao, MAX(${item.un}) unidade, COUNT(DISTINCT nf.CODIGO) compras,
+				// Produtos: notas em unidades diferentes só somam na unidade base (mvto_produtos.QUANTIDADE); a unidade e o
+				// último preço são os da unidade base
+				consultar(`SELECT ${item.col} codigo, MAX(TRIM(${exibido})) codigo_exibido, MAX(${item.desc}) descricao, ${servicos ? "''" : `MAX(${estoqueUnidades.sql.siglaBase('m.PRODUTO')})`} unidade, COUNT(DISTINCT nf.CODIGO) compras,
 					SUM(m.QUANTIDADE) quantidade, SUM(m.TOTAL) valor, MAX(nf.DATA_EMISSAO) ultima,
 					SUBSTRING_INDEX(GROUP_CONCAT(m.VALOR_UNITARIO ORDER BY nf.DATA_EMISSAO DESC, nf.CODIGO DESC), ',', 1) ultimo_preco
 					${base} GROUP BY ${item.col} ORDER BY ultima DESC LIMIT :limit OFFSET :offset`, r),
 			]);
-			return res.json({ total: n(tot.total), data: linhas.map((l) => ({ codigo: l.codigo, codigo_exibido: l.codigo_exibido || String(l.codigo), descricao: l.descricao || '', unidade: l.unidade || '', compras: n(l.compras), quantidade: n(l.quantidade), valor: r2(l.valor), ultimo_preco: r2(l.ultimo_preco), ultima: dataIso(l.ultima) })) });
+			return res.json({ total: n(tot.total), data: linhas.map((l) => ({ codigo: l.codigo, codigo_exibido: l.codigo_exibido || String(l.codigo), descricao: l.descricao || '', unidade: l.unidade || '', compras: n(l.compras), quantidade: n(l.quantidade), valor: r2(l.valor), ultimo_preco: estoqueUnidades.arredondar(l.ultimo_preco, 4), ultima: dataIso(l.ultima) })) });
 		}
 		const [[tot], linhas] = await Promise.all([
 			consultar(`SELECT COUNT(*) total ${base}`, r),
-			consultar(`SELECT ${item.col} codigo, TRIM(${exibido}) codigo_exibido, ${item.desc} descricao, ${item.un} unidade, m.QUANTIDADE quantidade, m.VALOR_UNITARIO unitario, m.TOTAL valor,
+			// Produtos: quantidade, unidade e unitário na unidade do documento (e a quantidade na unidade base ao lado)
+			consultar(`SELECT ${item.col} codigo, TRIM(${exibido}) codigo_exibido, ${item.desc} descricao,
+				${servicos ? "'' unidade, m.QUANTIDADE quantidade, m.VALOR_UNITARIO unitario, 1 fator, m.QUANTIDADE quantidade_base, '' unidade_base" : estoqueUnidades.sql.colunasItem('m')}, m.TOTAL valor,
 				nf.DATA_EMISSAO data, nf.CODIGO nota_codigo, nf.NUMERO_NF nota
 				${base} ORDER BY nf.DATA_EMISSAO DESC, nf.CODIGO DESC LIMIT :limit OFFSET :offset`, r),
 		]);
-		res.json({ total: n(tot.total), data: linhas.map((l) => ({ codigo: l.codigo, codigo_exibido: l.codigo_exibido || String(l.codigo), descricao: l.descricao || '', unidade: l.unidade || '', quantidade: n(l.quantidade), unitario: r2(l.unitario), valor: r2(l.valor), data: dataIso(l.data), nota_codigo: l.nota_codigo, nota: l.nota })) });
+		res.json({ total: n(tot.total), data: linhas.map((l) => ({ codigo: l.codigo, codigo_exibido: l.codigo_exibido || String(l.codigo), descricao: l.descricao || '', ...estoqueUnidades.camposItem(l), unitario: r2(l.unitario), valor: r2(l.valor), data: dataIso(l.data), nota_codigo: l.nota_codigo, nota: l.nota })) });
 	} catch (erro) {
 		console.error('Compras do fornecedor:', erro);
 		res.status(500).json({ message: 'Erro ao consultar as compras do fornecedor.' });

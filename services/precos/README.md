@@ -14,6 +14,7 @@ const precos = require('../../services/precos'); // index.js
 | `tabelas.js` | Contexto do produto, recálculo de todas as tabelas, gravação em `prod_tabprecos`/`descmax_prod`/`log_prod`, cadastros de preço |
 | `custo_medio.js` | Novo custo pela última compra (regra completa da transação), gravação do custo (`cad_prod`) e do histórico, compostos |
 | `bloqueio.js` | Bloqueio para recálculo pela transação (`BLOQ_RECALC`) e a conferência nos documentos |
+| `produto.js` | Bloco de preços do cadastro de produtos: estado de uma tabela, edições (preço, LBV, LBC, margem adicional, promoção, regra pelo custo, desconto por unidade), demonstrativo e `gravarEdicoes` (origem `P`) |
 | `extensoes.js` | `aoGravarPreco` / `aoGravarCusto`: ponto de extensão das integrações (vazio por enquanto) |
 | `banco.js` | Consultas na conexão da transação recebida, com o nome completo das tabelas |
 
@@ -76,6 +77,10 @@ await precos.reajuste.gravar(ctx, inicial, final, plano, { transaction, usuario,
 - `novoCustoPelaUltimaCompra(produto, { transaction, ctx })` → `{ custoAtual, custoAnterior, novoCusto, manual, compra, estoque, componentes, variacao }`.
 - `gravarCusto({ produto, custoMedio, ultCusto, ultRecalc, bloqueado, historico }, { transaction, origem })` — único ponto que altera
   `CUSTO_MEDIO`, `ULT_CUSTO`, `ULT_RECALC` e `BLOQ_RECALC`; `historico` = colunas de `historico_custo_produto`.
+- `custoPelaComposicao(produto, { transaction })` → `{ temEstrutura, componentes, servicos, total, indexado, indice, custoAtual, novoCusto }`:
+  Σ (quantidade + perda) × custo médio do componente (× índice no indexado) + serviços (`com_serv`); `novoCusto` ÷ índice no produto indexado.
+  Gravação: `precos.atualizarCustoPelaComposicao(produto, { transaction, usuario })` (custo, tabelas com origem `CP` e os compostos em cascata),
+  usada pelo cadastro de produtos (`compra/produto_estrutura.js`, permissão 009.24).
 - `excluirHistorico(id)`, `marcarBloqueio(produtos, bloqueado)`, `atualizarCompostos(materiaPrima, { transaction, usuario })`,
   `CUSTO_PRODUTO_NOVO`, `semCamposDeCusto(obj)`.
 
@@ -98,3 +103,18 @@ CalcAuto do desbloqueio podia levar o preço da linha anterior); o desbloqueio p
 tabela base e a gravar LBC, ponto de equilíbrio e descontos; os compostos somam todos os subprodutos (o desktop somava só
 um grupo, indexados ou não). Testes: `npx jest test/precos`; conferência em massa (só leitura):
 `node scripts/conferir_precos.js engepad`.
+
+## Bloco de preços do cadastro (`precos.produto`)
+
+```js
+const dados = await precos.produto.carregar(produto, tabela, { transaction });           // contexto + unidades + modo
+const i = precos.produto.estado(dados.ctx, { tabela, unidades: dados.unidades, modo: dados.modo });
+const f = precos.produto.aplicar(i, [{ campo: 'lbv', valor: 40 }, { campo: 'desconto_perc', unidade: 3, valor: 5 }]); // puro
+precos.produto.demonstrativo(f);                                                          // o que a tela mostra
+await precos.produto.gravarEdicoes(produto, tabela, edicoes, { transaction, usuario });   // o mesmo cálculo, gravado
+```
+
+- Modo pelo parâmetro `CALCULO_PONTO_EQUILIBRIO`: `VENDA` (preço = custo ÷ (100 − (LBV + margem adicional)) × 100) ou `CUSTO`
+  ("APENAS MARGEM ADICIONAL": preço = custo + margem adicional sobre o custo + LBC sobre (custo + margem)), como o
+  `UCalculadorPrecosProduto.pas` do desktop. Grava também `AJUSTE_PELO_CUSTO_MEDIO`, `PROMOCIONAL_MARCADO` e `PRECO_MINIMO`
+  (opções novas de `tabelas.recalcular`/`gravar` via `linhasManuais`) e as tabelas dependentes pelo preço novo.

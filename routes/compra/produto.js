@@ -20,6 +20,11 @@ router.get('/cadastro/filtros', verificarjwt, (req, res) => {
 	filtros.catalogo(req, res);
 });
 
+/* GET CEST do NCM de uma classificação fiscal (lista do campo CEST do cadastro) */
+router.get('/cadastro/cest/:classFiscal', verificarjwt, (req, res) => {
+	cadastro.cests(req, res);
+});
+
 /* GET produto completo para a tela de cadastro */
 router.get('/cadastro/:id', verificarjwt, (req, res) => {
 	cadastro.read(req, res);
@@ -33,13 +38,40 @@ router.get('/:id/fornecedores', verificarjwt, (req, res) => acoes.fornecedores(r
 router.get('/:id/orcamentos', verificarjwt, (req, res) => acoes.orcamentos(req, res));
 router.get('/:id/regras', verificarjwt, (req, res) => acoes.regras(req, res));
 router.post('/:id/duplicar', verificarjwt, (req, res) => acoes.duplicar(req, res));
+router.get('/:id/lotes', verificarjwt, (req, res) => acoes.lotes(req, res));
+router.get('/:id/observacoes', verificarjwt, (req, res) => acoes.observacoes(req, res));
+router.post('/:id/observacoes', verificarjwt, (req, res) => acoes.incluirObservacao(req, res));
+router.delete('/:id/observacoes/:obs', verificarjwt, (req, res) => acoes.excluirObservacao(req, res));
+
+/* Estrutura (composição) do produto: consulta, onde é usado e custo pela composição (controllers/compra/produto_estrutura.js) */
+const estrutura = require('../../controllers/compra/produto_estrutura');
+router.get('/:id/estrutura', verificarjwt, (req, res) => estrutura.listar(req, res));
+router.get('/:id/estrutura/usos', verificarjwt, (req, res) => estrutura.usos(req, res));
+router.get('/:id/estrutura/custo', verificarjwt, (req, res) => estrutura.custo(req, res));
+router.post('/:id/estrutura/custo', verificarjwt, (req, res) => estrutura.atualizarCusto(req, res));
+
+/* Bloco de preços do cadastro: tabelas do usuário, demonstrativo e simulação (controllers/compra/produto_precos.js) */
+const precosProduto = require('../../controllers/compra/produto_precos');
+router.get('/:id/precos', verificarjwt, (req, res) => precosProduto.listar(req, res));
+router.get('/:id/precos/:tabela', verificarjwt, (req, res) => precosProduto.ler(req, res));
+router.post('/:id/precos/:tabela/simular', verificarjwt, (req, res) => precosProduto.simular(req, res));
 
 /* GET arquivo de uma foto (sem token, para <img>) */
 router.get('/foto/arquivo/:codigo', (req, res) => {
+	/* #swagger.tags = ['Compras'] */
+	/* #swagger.description = `Uma foto do produto pelo código (fotos_prod.CODIGO, ver GET /produto/:id/fotos). Aceita <code>?largura=</code> (miniatura) e ETag/304 como GET /produto/foto/:id; 404 sem foto.` */
 	cadastro.fotoArquivo(req, res);
 });
 
 /* Fotos do produto na tela de cadastro: incluir, ordenar e remover */
+/* GET relação das fotos (sem conteúdo) */
+router.get('/:id/fotos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Compras'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Relação leve das fotos do produto: codigo (para GET /produto/foto/arquivo/:codigo), seq, descricao e principal. Sem o conteúdo das imagens.` */
+	cadastro.fotoListar(req, res);
+});
+
 router.post('/:id/fotos', verificarjwt, (req, res) => {
 	cadastro.fotoEnviar(req, res);
 });
@@ -54,6 +86,8 @@ router.delete('/:id/fotos/:foto', verificarjwt, (req, res) => {
 
 /* GET foto */
 router.get('/foto/:id', (req, res) => {
+	/* #swagger.tags = ['Compras'] */
+	/* #swagger.description = `Foto principal do produto (sem token, para <img>). <code>?largura=48..1200</code> devolve a miniatura JPEG reduzida (cache no servidor); a resposta leva ETag e devolve 304 com If-None-Match da mesma versão. Sem foto: a imagem padrão, ou 404 com <code>?sem_padrao=1</code>. A listagem (GET /produto/) informa tem_foto, foto_id e qtd_fotos.` */
 	produto.foto_download(req, res);
 });
 

@@ -3,6 +3,7 @@ const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const estoqueUnidades = require('../../services/estoque/unidades');
 const filiais = require('../../utils/filiais_usuario');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const { empresaDoLogin } = require('../../utils/parametros_cliente');
@@ -14,10 +15,12 @@ const calculo = require('../../services/compras/cotacao_compra');
 
 /*
  * Compras > Cotações (SAX Web): listagem, leitura e cadastro da cotação de compra, nas tabelas do SAX desktop
- * (VENDAS/Cotacao.pas e CadCotacao.pas): cad_cota (cabeçalho), pro_cota (produtos), ser_cota (serviços, só leitura),
- * for_cota (fornecedores, com o orçamento gerado) e valor_cota (preço de cada produto × fornecedor, MARCADO = escolhido).
- * O que é só da web fica em cotacao_complemento, cotacao_fornecedor_resposta e cotacao_resposta_item
- * (scripts_banco/script_cotacao_compra.sql). Respostas, mapa, geração de orçamentos e demais ações ficam em
+ * (VENDAS/Cotacao.pas e CadCotacao.pas): cad_cota (cabeçalho), pro_cota (produtos), ser_cota (serviços), for_cota
+ * (fornecedores, com o orçamento gerado) e valor_cota (preço de cada produto/serviço × fornecedor, PROD_SERV 'P'/'S',
+ * MARCADO = escolhido). O que é só da web fica em cotacao_complemento, cotacao_fornecedor_resposta, cotacao_resposta_item
+ * (scripts_banco/script_cotacao_compra.sql) e cotacao_servico_complemento (escopo, unidade, local, data desejada e as
+ * solicitações de serviço juntadas em cada serviço — scripts_banco/script_solicitacao_servico.sql). Um serviço por
+ * cotação, como o desktop (CadCotacao.pas, linha 608). Respostas, mapa, geração de orçamentos e demais ações ficam em
  * cotacao_compra_acoes.js. Permissão 029 - Cotação (gerar orçamentos exige também 027.02).
  *
  * Visibilidade: empresas liberadas ao usuário (Liberação de filial); as cotações antigas sem empresa (FILIAL 0)
@@ -66,7 +69,7 @@ const LOG = {
 	rotulos: {
 		empresa: 'Empresa', comprador: 'Comprador', setor: 'Setor de estoque', centro_custo: 'Centro de custo',
 		prazo_resposta: 'Prazo para resposta', mensagem: 'Mensagem ao fornecedor', observacoes: 'Observação interna',
-		itens: 'Produtos', fornecedores: 'Fornecedores', situacao: 'Situação', orcamentos: 'Orçamentos gerados',
+		itens: 'Produtos', servicos: 'Serviços', fornecedores: 'Fornecedores', situacao: 'Situação', orcamentos: 'Orçamentos gerados',
 		motivo_cancelamento: 'Motivo do cancelamento', vencedores: 'Itens escolhidos',
 	},
 };
@@ -297,8 +300,13 @@ async function carregar(codigo, { visivel = '', transaction, travar = false } = 
 			  LEFT JOIN ${P()}_publico.cad_vend so ON so.CODIGO = s.SOLICITANTE AND s.SOLICITANTE > 0
 			 WHERE p.COTACAO = :codigo ORDER BY p.SEQUENCIA, p.CODIGO`, { codigo }, transaction),
 		consultar(`
-			SELECT s.SERVICO AS servico, TRIM(cs.APLICACAO) AS descricao, s.QUANTIDADE AS quantidade
-			  FROM ${P()}_principal.ser_cota s LEFT JOIN ${P()}_publico.cad_serv cs ON cs.CODIGO = s.SERVICO
+			SELECT s.SEQUENCIA AS sequencia, s.SERVICO AS servico, TRIM(cs.APLICACAO) AS descricao, s.QUANTIDADE AS quantidade, cs.ATIVO AS ativo,
+			       TRIM(g.NOME) AS grupo, sc.ESCOPO AS escopo, sc.UNIDADE AS unidade, sc.LOCAL_EXECUCAO AS local_execucao,
+			       DATE_FORMAT(sc.DATA_DESEJADA, '%Y-%m-%d') AS data_desejada, sc.SOLICITACOES AS solicitacoes_lista
+			  FROM ${P()}_principal.ser_cota s
+			  LEFT JOIN ${P()}_publico.cad_serv cs ON cs.CODIGO = s.SERVICO
+			  LEFT JOIN ${P()}_publico.cad_sgru g ON g.CODIGO = cs.GRUPO AND cs.GRUPO > 0
+			  LEFT JOIN ${P()}_principal.cotacao_servico_complemento sc ON sc.COTACAO = s.COTACAO AND sc.SERVICO = s.SERVICO
 			 WHERE s.COTACAO = :codigo ORDER BY s.SEQUENCIA, s.CODIGO`, { codigo }, transaction),
 		consultar(`
 			SELECT fc.FORNECEDOR AS fornecedor, fc.SEQUENCIA AS sequencia, fc.ORCAMENTO AS orcamento, fc.TOTAL AS total_desktop,
@@ -323,14 +331,14 @@ async function carregar(codigo, { visivel = '', transaction, travar = false } = 
 			  LEFT JOIN ${P()}_publico.cad_vend ru ON ru.CODIGO = r.RESPONDIDO_USUARIO AND r.RESPONDIDO_USUARIO > 0
 			 WHERE fc.COTACAO = :codigo ORDER BY fc.SEQUENCIA, fc.CODIGO`, { codigo }, transaction),
 		consultar(`
-			SELECT v.COD_PROD_SERV AS produto, v.FORNECEDOR AS fornecedor, v.VALOR AS preco, v.DESCONTO AS desconto, v.MARCADO AS marcado,
+			SELECT v.PROD_SERV AS tipo, v.COD_PROD_SERV AS codigo, v.FORNECEDOR AS fornecedor, v.VALOR AS preco, v.DESCONTO AS desconto, v.MARCADO AS marcado,
 			       COALESCE(ri.PERC_IPI, 0) AS perc_ipi, COALESCE(ri.PRAZO_ENTREGA_DIAS, 0) AS prazo_entrega_dias, COALESCE(ri.MARCA, '') AS marca,
 			       ri.CODIGO_FORNECEDOR AS codigo_fornecedor, COALESCE(ri.OBSERVACAO, '') AS observacao, COALESCE(ri.DISPONIVEL, 'S') AS disponivel,
 			       (ri.ID IS NOT NULL) AS resposta_web
 			  FROM ${P()}_principal.valor_cota v
 			  LEFT JOIN ${P()}_principal.cotacao_resposta_item ri ON ri.COTACAO = v.COTACAO AND ri.FORNECEDOR = v.FORNECEDOR
 			        AND ri.PROD_SERV = v.PROD_SERV AND ri.COD_PROD_SERV = v.COD_PROD_SERV
-			 WHERE v.COTACAO = :codigo AND v.PROD_SERV = 'P'`, { codigo }, transaction),
+			 WHERE v.COTACAO = :codigo AND v.PROD_SERV IN ('P', 'S')`, { codigo }, transaction),
 	]);
 
 	// Código do produto no fornecedor (for_prod; repetido: o da compra mais recente)
@@ -350,12 +358,38 @@ async function carregar(codigo, { visivel = '', transaction, travar = false } = 
 		solicitacao_situacao: i.solicitacao_situacao || null, solicitacao_data: i.solicitacao_data || null, solicitante_nome: i.solicitante_nome || null,
 		num_fabricante: i.num_fabricante, num_original: i.num_original, ativo: i.ativo !== 'N', com_grade: Number(i.grade) > 0,
 	}));
-	const ofertas = ofertasBrutas.map((o) => ({
-		produto: Number(o.produto), fornecedor: Number(o.fornecedor), preco: numero(o.preco), desconto: numero(o.desconto), marcado: o.marcado === 'S' ? 'S' : 'N',
-		perc_ipi: numero(o.perc_ipi), prazo_entrega_dias: numero(o.prazo_entrega_dias), marca: o.marca || '',
-		codigo_fornecedor: o.codigo_fornecedor || codigosNoFornecedor.get(`${o.produto}|${o.fornecedor}`) || '',
-		observacao: o.observacao || '', disponivel: o.disponivel === 'N' ? 'N' : 'S', resposta_web: !!Number(o.resposta_web),
-	}));
+	// Ofertas de produto ({ produto }) e de serviço ({ tipo: 'S', servico }), como valor_cota.PROD_SERV
+	const ofertas = ofertasBrutas.map((o) => {
+		const servico = o.tipo === 'S';
+		return {
+			...(servico ? { tipo: 'S', servico: Number(o.codigo) } : { produto: Number(o.codigo) }),
+			fornecedor: Number(o.fornecedor), preco: numero(o.preco), desconto: numero(o.desconto), marcado: o.marcado === 'S' ? 'S' : 'N',
+			perc_ipi: servico ? 0 : numero(o.perc_ipi), prazo_entrega_dias: numero(o.prazo_entrega_dias), marca: servico ? '' : o.marca || '',
+			codigo_fornecedor: servico ? '' : o.codigo_fornecedor || codigosNoFornecedor.get(`${o.codigo}|${o.fornecedor}`) || '',
+			observacao: o.observacao || '', disponivel: o.disponivel === 'N' ? 'N' : 'S', resposta_web: !!Number(o.resposta_web),
+		};
+	});
+	// Serviços: escopo e solicitações juntadas (cotacao_servico_complemento); cotação do desktop não tem complemento
+	const idsSolicServ = [...new Set(servicos.flatMap((x) => String(x.solicitacoes_lista || '').split(',').map(Number).filter(Boolean)))];
+	const solicServ = idsSolicServ.length ? await consultar(`SELECT ss.CODIGO codigo, ss.SITUACAO situacao, ss.SERVICO servico, ss.LIG_ID_COTACAO cotacao,
+		DATE_FORMAT(ss.DATA, '%Y-%m-%d') data, ${nomeColaborador('so')} solicitante_nome
+		FROM ${P()}_principal.solic_servico ss LEFT JOIN ${P()}_publico.cad_vend so ON so.CODIGO = ss.SOLICITANTE AND ss.SOLICITANTE > 0
+		WHERE ss.CODIGO IN (:ids)`, { ids: idsSolicServ }, transaction) : [];
+	const solicPorCodigo = new Map(solicServ.map((x) => [Number(x.codigo), x]));
+	const servicosLista = servicos.map((x) => {
+		const ids = String(x.solicitacoes_lista || '').split(',').map(Number).filter(Boolean);
+		return {
+			tipo: 'S', sequencia: Number(x.sequencia), servico: Number(x.servico), descricao: x.descricao || `Serviço ${x.servico}`, grupo: x.grupo || '',
+			ativo: x.ativo !== 'N', quantidade: numero(x.quantidade), unidade: x.unidade || '', escopo: x.escopo || '', local_execucao: x.local_execucao || '',
+			data_desejada: dataValida(x.data_desejada) || '',
+			solicitacoes: ids,
+			solicitacoes_info: ids.map((id) => {
+				const so = solicPorCodigo.get(id);
+				return so ? { codigo: id, numero: `S-${id}`, situacao: so.situacao, data: so.data, solicitante_nome: so.solicitante_nome || '', ligada: Number(so.cotacao) === Number(c.codigo) }
+					: { codigo: id, numero: `S-${id}`, situacao: null, excluida: true };
+			}),
+		};
+	});
 	const comPreco = new Set(ofertas.filter((o) => o.preco > 0).map((o) => o.fornecedor));
 	const fornecedores = fornecedoresBrutos.map((f) => {
 		const situacaoResposta = f.resposta_situacao || (comPreco.has(Number(f.fornecedor)) ? 'C' : 'N');
@@ -386,13 +420,16 @@ async function carregar(codigo, { visivel = '', transaction, travar = false } = 
 			},
 		};
 	});
-	const mapa = calculo.montarMapa({ itens, fornecedores: fornecedores.map((f) => ({ fornecedor: f.fornecedor, nome: f.nome })), ofertas });
+	const mapa = calculo.montarMapa({
+		itens: [...itens, ...servicosLista.map(({ solicitacoes_info, ...x }) => x)],
+		fornecedores: fornecedores.map((f) => ({ fornecedor: f.fornecedor, nome: f.nome })), ofertas,
+	});
 	return {
 		...c,
 		tem_complemento: !!Number(c.tem_complemento),
 		situacao_nome: calculo.SITUACOES[c.situacao] || c.situacao,
 		mensagem_fornecedor: c.mensagem_fornecedor || '',
-		itens, servicos: servicos.map((s) => ({ ...s, quantidade: numero(s.quantidade) })), fornecedores, ofertas, mapa,
+		itens, servicos: servicosLista, fornecedores, ofertas, mapa,
 		orcamentos: fornecedores.filter((f) => f.orcamento > 0).map((f) => ({
 			codigo: f.orcamento, fornecedor: f.fornecedor, nome: f.nome, situacao: f.orcamento_situacao, total: f.orcamento_total,
 		})),
@@ -466,7 +503,27 @@ async function solicitacoes(req, res) {
 			 WHERE s.SITUACAO = 'W' AND (COALESCE(s.LIG_ID_COTACAO, 0) = 0 OR s.LIG_ID_COTACAO = :cotacao)
 			   ${filial ? 'AND s.FILIAL IN (0, :filial)' : ''}${await filiais.condicao(req, 's.FILIAL')}
 			 ORDER BY s.DATA, s.CODIGO LIMIT 500`, { filial, cotacao });
-		res.json({ total: linhas.length, data: linhas.map((l) => ({ ...l, quantidade: numero(l.quantidade), desta_cotacao: !!Number(l.desta_cotacao) })) });
+		// Serviços aguardando (solic_servico): as não associadas ao cadastro vêm marcadas (não entram na cotação)
+		const servicos = await consultar(`
+			SELECT ss.CODIGO AS codigo, DATE_FORMAT(ss.DATA, '%Y-%m-%d') AS data, ss.FILIAL AS filial, ss.SERVICO AS servico,
+			       COALESCE(NULLIF(TRIM(sv.APLICACAO), ''), ss.DESCRICAO_LIVRE) AS descricao, ss.DESCRICAO_LIVRE AS descricao_livre,
+			       ss.QUANTIDADE AS quantidade, ss.UNIDADE AS unidade, ss.ESCOPO AS escopo, ss.LOCAL_EXECUCAO AS local_execucao,
+			       DATE_FORMAT(ss.DATA_DESEJADA, '%Y-%m-%d') AS data_desejada, ss.SOLICITANTE AS solicitante_codigo, ${nomeColaborador('v')} AS solicitante_nome,
+			       (ss.LIG_ID_COTACAO = :cotacao AND :cotacao > 0) AS desta_cotacao, (ss.SERVICO = 0) AS nao_cadastrado
+			  FROM ${P()}_principal.solic_servico ss
+			  LEFT JOIN ${P()}_publico.cad_serv sv ON sv.CODIGO = ss.SERVICO AND ss.SERVICO > 0
+			  LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = ss.SOLICITANTE AND ss.SOLICITANTE > 0
+			 WHERE ss.SITUACAO = 'W' AND (ss.LIG_ID_COTACAO = :cotacao OR NOT ${require('./solicitacao_servico').SQL_EM_COTACAO('ss')})
+			   ${filial ? 'AND ss.FILIAL IN (0, :filial)' : ''}${await filiais.condicao(req, 'ss.FILIAL')}
+			 ORDER BY ss.DATA, ss.CODIGO LIMIT 500`, { filial, cotacao });
+		res.json({
+			total: linhas.length + servicos.length,
+			data: linhas.map((l) => ({ ...l, tipo: 'P', quantidade: numero(l.quantidade), desta_cotacao: !!Number(l.desta_cotacao) })),
+			servicos: servicos.map((l) => ({
+				...l, tipo: 'S', numero: `S-${l.codigo}`, servico: Number(l.servico) || 0, quantidade: numero(l.quantidade),
+				desta_cotacao: !!Number(l.desta_cotacao), nao_cadastrado: !!Number(l.nao_cadastrado),
+			})),
+		});
 	} catch (erro) {
 		console.error('Erro ao listar solicitações para a cotação:', erro);
 		res.status(500).json({ message: 'Erro ao listar as solicitações de compra.' });
@@ -493,6 +550,7 @@ function unitarioLiquido(m) {
  * Última compra de cada produto por fornecedor: a última nota de entrada de compra válida (empresas liberadas ao usuário)
  * e, sem ela, o "fornecedores do produto" do cadastro (ULT_COMPRA/ULT_CUSTO, marcado origem 'cadastro').
  * Devolve Map(fornecedor => [{ produto, data, quantidade, unidade, unitario, nota, origem }]). unitario = null sem 009.11.
+ * Quantidade (mvto_produtos.QUANTIDADE) e custo na unidade base do produto, com a sigla dela (a de fator 1).
  * A chave MAX(CONCAT(data, hora, nota, código do item)) escolhe a linha mais recente por par sem subconsulta correlacionada.
  */
 async function ultimasCompras(req, fornecedoresLista, produtos, verCusto) {
@@ -503,7 +561,7 @@ async function ultimasCompras(req, fornecedoresLista, produtos, verCusto) {
 		consultar(`
 			SELECT u.fornecedor, u.produto, DATE_FORMAT(m.DATA_MVTO, '%Y-%m-%d') AS data, m.QUANTIDADE AS quantidade, m.VALOR_UNITARIO AS valor_unitario,
 			       m.FATOR_QTDE AS fator_qtde, m.FATOR_VAL AS fator_val, m.VALOR_DESCONTO AS valor_desconto, m.TOTAL AS total, n.NUMERO_NF AS nota,
-			       (SELECT TRIM(un.SIGLA) FROM ${P()}_publico.unid_prod un WHERE un.PRODUTO = u.produto ORDER BY un.ITEM LIMIT 1) AS unidade
+			       ${estoqueUnidades.sql.siglaBase('u.produto')} AS unidade
 			  FROM (SELECT n.CODIGO_CLI_FOR AS fornecedor, m.PRODUTO AS produto,
 			               MAX(CONCAT(DATE_FORMAT(m.DATA_MVTO, '%Y%m%d'), TIME_FORMAT(COALESCE(m.HORA_MVTO, '00:00:00'), '%H%i%s'), LPAD(m.CHAVE_MVTO, 12, '0'), LPAD(m.CODIGO, 12, '0'))) AS chave
 			          FROM ${P()}_principal.mvto_produtos m
@@ -518,7 +576,7 @@ async function ultimasCompras(req, fornecedoresLista, produtos, verCusto) {
 		consultar(`
 			SELECT fp.FORNECEDOR AS fornecedor, fp.PRODUTO AS produto, DATE_FORMAT(MAX(fp.ULT_COMPRA), '%Y-%m-%d') AS data,
 			       SUBSTRING_INDEX(GROUP_CONCAT(fp.ULT_CUSTO ORDER BY fp.ULT_COMPRA DESC SEPARATOR '|'), '|', 1) AS custo,
-			       (SELECT TRIM(un.SIGLA) FROM ${P()}_publico.unid_prod un WHERE un.PRODUTO = fp.PRODUTO ORDER BY un.ITEM LIMIT 1) AS unidade
+			       ${estoqueUnidades.sql.siglaBase('fp.PRODUTO')} AS unidade
 			  FROM ${P()}_principal.for_prod fp
 			 WHERE fp.PRODUTO IN (:produtos) AND fp.FORNECEDOR IN (:forns)
 			 GROUP BY fp.FORNECEDOR, fp.PRODUTO`, { produtos, forns }),
@@ -562,6 +620,8 @@ async function sugestaoFornecedores(req, res) {
 		const lista = (v) => [...new Set(String(v || '').split(',').map((x) => parseInt(x, 10)).filter((x) => x > 0))].slice(0, LIMITE_ITENS);
 		const produtos = lista(req.query.produtos);
 		const excluir = lista(req.query.excluir);
+		const servicos = lista(req.query.servicos);
+		if (!produtos.length && servicos.length) return sugestaoPorServicos(req, res, servicos, excluir);
 		if (!produtos.length) return res.json({ total: 0, data: [] });
 		const desde = new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10);
 		const linhas = await consultar(`
@@ -594,6 +654,44 @@ async function sugestaoFornecedores(req, res) {
 	}
 }
 
+/**
+ * Sugestão de fornecedores dos serviços: os que já prestaram (for_serv, atualizado pela entrada da nota do desktop) e os
+ * de orçamentos/pedidos de compra dos últimos 2 anos (ser_comp). O último custo de cada um aparece só como referência,
+ * com 009.11 — não preenche o preço da cotação (o desktop preenche com for_serv.ULT_CUSTO; na web pareceria respondido).
+ */
+async function sugestaoPorServicos(req, res, servicos, excluir) {
+	const desde = new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10);
+	const linhas = await consultar(`
+		SELECT x.FORNECEDOR AS fornecedor, COUNT(DISTINCT x.SERVICO) AS servicos, MAX(x.DATA) AS ultima_compra,
+		       ${SQL_NOME_FORNECEDOR('f')} AS nome, TRIM(f.RAZAO_SOCIAL) AS razao_social, TRIM(f.CIDADE) AS cidade, TRIM(f.ESTADO) AS uf,
+		       TRIM(f.email) AS email, TRIM(f.CELULAR) AS celular, TRIM(f.TELEFONE) AS telefone
+		  FROM (SELECT fs.FORNECEDOR, fs.SERVICO, IF(fs.ULT_COMPRA > '1900-01-01', fs.ULT_COMPRA, NULL) AS DATA FROM ${P()}_principal.for_serv fs WHERE fs.SERVICO IN (:servicos)
+		        UNION ALL
+		        SELECT oc.FORNECEDOR, sc.SERVICO, oc.DATA_CADASTRO FROM ${P()}_principal.ser_comp sc
+		          JOIN ${P()}_principal.cad_comp oc ON oc.CODIGO = sc.ORDEM
+		         WHERE sc.SERVICO IN (:servicos) AND oc.DATA_CADASTRO >= :desde AND oc.SITUACAO NOT IN ('RE', 'CA')) x
+		  JOIN ${P()}_publico.cad_forn f ON f.CODIGO = x.FORNECEDOR AND COALESCE(f.ATIVO, 'S') <> 'N'
+		 WHERE x.FORNECEDOR > 0 ${excluir.length ? 'AND x.FORNECEDOR NOT IN (:excluir)' : ''}${await fornecedorColaborador.condicao(req, 'x.FORNECEDOR')}
+		 GROUP BY x.FORNECEDOR ORDER BY servicos DESC, ultima_compra DESC LIMIT 20`, { servicos, excluir: excluir.length ? excluir : [0], desde });
+	const verCusto = await helper.verificarPermissao(PERMISSAO_CUSTOS.codigo, req.userId);
+	const forns = linhas.map((l) => Number(l.fornecedor));
+	const custos = forns.length ? await consultar(`SELECT fs.FORNECEDOR fornecedor, fs.SERVICO servico, DATE_FORMAT(fs.ULT_COMPRA, '%Y-%m-%d') data, fs.ULT_CUSTO custo
+		FROM ${P()}_principal.for_serv fs WHERE fs.SERVICO IN (:servicos) AND fs.FORNECEDOR IN (:forns)`, { servicos, forns }) : [];
+	const porFornecedor = new Map();
+	for (const x of custos) {
+		if (!porFornecedor.has(Number(x.fornecedor))) porFornecedor.set(Number(x.fornecedor), []);
+		porFornecedor.get(Number(x.fornecedor)).push({ servico: Number(x.servico), data: dataValida(x.data) || null, unitario: verCusto && numero(x.custo) ? numero(x.custo) : null, origem: 'cadastro' });
+	}
+	res.json({
+		total: linhas.length, custo_bloqueado: !verCusto, aviso_custo: verCusto ? '' : AVISO_CUSTOS.replace('custos dos produtos', 'custos dos serviços'),
+		data: linhas.map((l) => ({
+			...l, produtos: 0, servicos: Number(l.servicos),
+			ultima_compra: l.ultima_compra ? String(l.ultima_compra instanceof Date ? l.ultima_compra.toISOString() : l.ultima_compra).slice(0, 10) : null,
+			ultimas_compras: [], ultimos_servicos: porFornecedor.get(Number(l.fornecedor)) || [],
+		})),
+	});
+}
+
 /* ---------- Cadastro (029.02 Novo, 029.03 Alterar) ---------- */
 
 async function nomesPorCodigo(sql, codigos) {
@@ -607,6 +705,9 @@ function descreverItens(itens) {
 	return itens.map((i) => `${qtdBr(i.quantidade)} ${i.unidade || ''} ${i.produto} - ${i.nome || i.descricao || ''}${i.data_previsao ? ` (para ${dataBr(i.data_previsao)})` : ''}${i.solicitacao ? ` [solicitação ${i.solicitacao}]` : ''}`.replace(/\s+/g, ' ').trim()).join('; ');
 }
 const descreverFornecedores = (lista) => lista.map((f) => `${f.fornecedor} - ${f.nome || ''}`.trim()).join('; ');
+function descreverServicos(servicos) {
+	return (servicos || []).map((i) => `${qtdBr(i.quantidade)} ${i.unidade || ''} serviço ${i.servico} - ${i.nome || i.descricao || ''}${i.data_desejada ? ` (para ${dataBr(i.data_desejada)})` : ''}${(i.solicitacoes || []).length ? ` [solicitações ${i.solicitacoes.map((x) => `S-${x}`).join(', ')}]` : ''}`.replace(/\s+/g, ' ').trim()).join('; ');
+}
 
 /** Cotação gravada no formato do log (antes/depois). */
 function paraLog(c) {
@@ -614,7 +715,7 @@ function paraLog(c) {
 	return {
 		empresa: nome(c.filial, c.empresa), comprador: nome(c.comprador_codigo, c.comprador_nome), setor: nome(c.setor_codigo, c.setor_nome),
 		centro_custo: nome(c.centro_custo_codigo, c.centro_custo_nome), prazo_resposta: dataHoraBr(c.prazo_resposta), mensagem: c.mensagem_fornecedor || '',
-		observacoes: c.observacoes || '', itens: descreverItens(c.itens), fornecedores: descreverFornecedores(c.fornecedores),
+		observacoes: c.observacoes || '', itens: descreverItens(c.itens), servicos: descreverServicos(c.servicos), fornecedores: descreverFornecedores(c.fornecedores),
 		situacao: calculo.SITUACOES[c.situacao] || c.situacao,
 	};
 }
@@ -663,7 +764,10 @@ async function montarCotacao(req, corpo, atual = null) {
 	// Produtos
 	const param = await regrasOrcamento.parametros(d.filial);
 	const brutos = Array.isArray(b.itens) ? b.itens : [];
-	if (!brutos.length) erros.push('Inclua ao menos um produto.');
+	// Serviços: sem `servicos` no corpo (tela antiga), os gravados continuam como estão
+	const brutosServicos = Array.isArray(b.servicos) ? b.servicos
+		: ((atual && atual.servicos) || []).map((x) => ({ ...x, solicitacoes: x.solicitacoes }));
+	if (!brutos.length && !brutosServicos.length) erros.push('Inclua ao menos um produto ou um serviço.');
 	if (brutos.length > LIMITE_ITENS) erros.push(`A cotação pode ter até ${LIMITE_ITENS} produtos.`);
 	const codigosProdutos = brutos.map((i) => inteiro(i && i.produto));
 	const produtos = await nomesPorCodigo(`SELECT p.CODIGO AS codigo, TRIM(p.DESCRICAO) AS nome, p.GRADE AS grade, p.ATIVO AS ativo,
@@ -702,6 +806,8 @@ async function montarCotacao(req, corpo, atual = null) {
 		return { produto, nome: p.nome, unidade: p.unidade || 'UND', quantidade: Math.round((quantidade || 0) * 1e6) / 1e6, data_previsao: previsao, solicitacao };
 	}).filter(Boolean);
 
+	const servicos = await validarServicosCotacao(brutosServicos, { filial: d.filial, atual, erros });
+
 	// Fornecedores
 	const brutosF = Array.isArray(b.fornecedores) ? b.fornecedores : [];
 	if (brutosF.length > LIMITE_FORNECEDORES) erros.push(`A cotação pode ter até ${LIMITE_FORNECEDORES} fornecedores.`);
@@ -729,9 +835,66 @@ async function montarCotacao(req, corpo, atual = null) {
 	const log = {
 		empresa: nome(empresas, d.filial), comprador: nome(colaboradores, d.comprador), setor: nome(setores, d.setor), centro_custo: nome(centros, d.centro_custo),
 		prazo_resposta: dataHoraBr(d.prazo_resposta), mensagem: d.mensagem, observacoes: d.observacoes, itens: descreverItens(itens),
-		fornecedores: descreverFornecedores(fornecedores), situacao: calculo.SITUACOES[(atual && atual.situacao) || 'EA'],
+		servicos: descreverServicos(servicos), fornecedores: descreverFornecedores(fornecedores), situacao: calculo.SITUACOES[(atual && atual.situacao) || 'EA'],
 	};
-	return { erros, dados: { ...d, itens, fornecedores }, log };
+	return { erros, dados: { ...d, itens, servicos, fornecedores }, log };
+}
+
+/**
+ * Serviços da cotação: { servico, quantidade, unidade, escopo, local_execucao, data_desejada, solicitacoes: [códigos de
+ * solic_servico] }. Um serviço por cotação (como o desktop); quantidade com 2 casas (vai para ser_comp); as solicitações
+ * precisam ser do mesmo serviço, aguardando, da mesma empresa e livres (ou já desta cotação).
+ */
+async function validarServicosCotacao(brutos, { filial, atual, erros }) {
+	const inteiro = (v) => parseInt(v, 10) || 0;
+	if (brutos.length > LIMITE_ITENS) erros.push(`A cotação pode ter até ${LIMITE_ITENS} serviços.`);
+	const cadastro = await nomesPorCodigo(`SELECT CODIGO AS codigo, TRIM(APLICACAO) AS nome, ATIVO AS ativo FROM ${P()}_publico.cad_serv WHERE CODIGO IN (:codigos)`,
+		brutos.map((i) => inteiro(i && i.servico)));
+	const idsSolic = brutos.flatMap((i) => (Array.isArray(i && i.solicitacoes) ? i.solicitacoes : [])).map(inteiro).filter(Boolean);
+	const solics = await nomesPorCodigo(`SELECT ss.CODIGO AS codigo, ss.SERVICO AS servico, ss.FILIAL AS filial, ss.SITUACAO AS situacao, ss.LIG_ID_COTACAO AS cotacao,
+		IF(${require('./solicitacao_servico').SQL_EM_COTACAO('ss')}, 1, 0) AS em_cotacao
+		FROM ${P()}_principal.solic_servico ss WHERE ss.CODIGO IN (:codigos)`, idsSolic);
+	const atuais = new Map(((atual && atual.servicos) || []).map((x) => [x.servico, x]));
+	const vistos = new Set();
+	const usadas = new Set();
+	return brutos.slice(0, LIMITE_ITENS).map((i, n) => {
+		const rotulo = `Serviço da linha ${n + 1}`;
+		const servico = inteiro(i && i.servico);
+		const sv = cadastro.get(servico);
+		if (!servico) { erros.push(`${rotulo}: escolha o serviço.`); return null; }
+		if (!sv) { erros.push(`${rotulo}: serviço ${servico} não encontrado.`); return null; }
+		if (vistos.has(servico)) { erros.push(`O serviço ${servico} - ${sv.nome} está repetido: a cotação tem uma linha por serviço (some as quantidades e junte os escopos).`); return null; }
+		vistos.add(servico);
+		if (sv.ativo === 'N' && !atuais.has(servico)) erros.push(`${rotulo}: o serviço ${servico} - ${sv.nome} está inativo.`);
+		const quantidade = Number(String(i.quantidade ?? '').replace(',', '.'));
+		if (!Number.isFinite(quantidade) || quantidade <= 0 || quantidade > 99999999.99) erros.push(`${rotulo}: a quantidade de ${servico} - ${sv.nome} deve ser maior que zero.`);
+		else if (Math.abs(quantidade * 100 - Math.round(quantidade * 100)) > 1e-6) erros.push(`${rotulo}: a quantidade de serviço aceita até 2 casas decimais.`);
+		const unidade = String(i.unidade ?? '').trim();
+		if (unidade.length > 10) erros.push(`${rotulo}: unidade com até 10 caracteres.`);
+		const escopo = String(i.escopo ?? '').replace(/\r\n/g, '\n').trim();
+		if (escopo.length > 20000) erros.push(`${rotulo}: escopo com até 20.000 caracteres.`);
+		const local = String(i.local_execucao ?? '').trim();
+		if (local.length > 255) erros.push(`${rotulo}: local de execução com até 255 caracteres.`);
+		const dataDesejada = dataValida(i.data_desejada);
+		if (i.data_desejada && !dataDesejada) erros.push(`${rotulo}: data desejada inválida.`);
+		const solicitacoes = [...new Set((Array.isArray(i.solicitacoes) ? i.solicitacoes : []).map(inteiro).filter(Boolean))];
+		for (const id of solicitacoes) {
+			const so = solics.get(id);
+			const minha = atual && Number(so && so.cotacao) === Number(atual.codigo);
+			if (usadas.has(id)) { erros.push(`${rotulo}: a solicitação S-${id} está em mais de uma linha.`); continue; }
+			usadas.add(id);
+			if (!so) erros.push(`${rotulo}: solicitação de serviço S-${id} não encontrada.`);
+			else if (!Number(so.servico)) erros.push(`${rotulo}: a solicitação S-${id} ainda não foi associada ao cadastro de serviços.`);
+			else if (Number(so.servico) !== servico) erros.push(`${rotulo}: a solicitação S-${id} é de outro serviço.`);
+			else if (!minha && so.situacao !== 'W') erros.push(`${rotulo}: a solicitação S-${id} não está mais aguardando (já foi atendida ou rejeitada).`);
+			else if (!minha && Number(so.em_cotacao)) erros.push(`${rotulo}: a solicitação S-${id} já está na cotação ${so.cotacao}.`);
+			else if (Number(so.filial) > 0 && filial && Number(so.filial) !== filial) erros.push(`${rotulo}: a solicitação S-${id} é da empresa ${so.filial}.`);
+		}
+		return {
+			servico, nome: sv.nome, quantidade: Math.round((quantidade || 0) * 100) / 100, unidade: unidade.slice(0, 10), escopo,
+			local_execucao: local.slice(0, 255), data_desejada: dataDesejada, solicitacoes: solicitacoes.filter((id) => solics.has(id)),
+		};
+	}).filter(Boolean);
 }
 
 /**
@@ -764,6 +927,27 @@ async function gravarEstrutura(codigo, d, usuario, transaction, { nova }) {
 	const ligadas = d.itens.filter((i) => i.solicitacao).map((i) => i.solicitacao);
 	if (ligadas.length) await executar(`UPDATE ${p}.solic_compra SET LIG_ID_COTACAO = :codigo WHERE CODIGO IN (:ligadas)`, { codigo, ligadas }, transaction);
 
+	// Serviços: ser_cota regravada na ordem da tela, como o desktop (a ligação web é COTACAO + SERVICO, nunca ser_cota.CODIGO);
+	// o escopo e as solicitações juntadas ficam em cotacao_servico_complemento
+	const servicos = (d.servicos || []).map((x) => x.servico);
+	await executar(`DELETE FROM ${p}.ser_cota WHERE COTACAO = :codigo`, { codigo }, transaction);
+	let seqServico = 0;
+	for (const sv of d.servicos || []) {
+		await executar(`INSERT INTO ${p}.ser_cota (COTACAO, SERVICO, SEQUENCIA, QUANTIDADE) VALUES (:codigo, :servico, :sequencia, :quantidade)`,
+			{ codigo, servico: sv.servico, sequencia: ++seqServico, quantidade: sv.quantidade }, transaction);
+		await executar(`INSERT INTO ${p}.cotacao_servico_complemento (COTACAO, SERVICO, ESCOPO, UNIDADE, LOCAL_EXECUCAO, DATA_DESEJADA, SOLICITACOES)
+			VALUES (:codigo, :servico, :escopo, :unidade, :local, :data, :solicitacoes)
+			ON DUPLICATE KEY UPDATE ESCOPO = VALUES(ESCOPO), UNIDADE = VALUES(UNIDADE), LOCAL_EXECUCAO = VALUES(LOCAL_EXECUCAO), DATA_DESEJADA = VALUES(DATA_DESEJADA),
+				SOLICITACOES = VALUES(SOLICITACOES)`, {
+			codigo, servico: sv.servico, escopo: sv.escopo || '', unidade: sv.unidade || '', local: sv.local_execucao || '', data: sv.data_desejada || null,
+			solicitacoes: (sv.solicitacoes || []).join(',').slice(0, 500),
+		}, transaction);
+	}
+	await executar(`DELETE FROM ${p}.cotacao_servico_complemento WHERE COTACAO = :codigo AND SERVICO NOT IN (:servicos)`, { codigo, servicos: lista(servicos) }, transaction);
+	await executar(`UPDATE ${p}.solic_servico SET LIG_ID_COTACAO = 0 WHERE LIG_ID_COTACAO = :codigo AND SITUACAO = 'W'`, { codigo }, transaction);
+	const ligadasServico = (d.servicos || []).flatMap((x) => x.solicitacoes || []);
+	if (ligadasServico.length) await executar(`UPDATE ${p}.solic_servico SET LIG_ID_COTACAO = :codigo WHERE CODIGO IN (:ligadas)`, { codigo, ligadas: ligadasServico }, transaction);
+
 	// Fornecedores que saíram: leva valores, respostas e acessos ao link
 	const saiu = `COTACAO = :codigo AND FORNECEDOR NOT IN (:fornecedores)`;
 	const rf = { codigo, fornecedores: lista(fornecedores) };
@@ -774,6 +958,9 @@ async function gravarEstrutura(codigo, d, usuario, transaction, { nova }) {
 	const rp = { codigo, produtos: lista(produtos) };
 	await executar(`DELETE FROM ${p}.valor_cota WHERE COTACAO = :codigo AND PROD_SERV = 'P' AND COD_PROD_SERV NOT IN (:produtos)`, rp, transaction);
 	await executar(`DELETE FROM ${p}.cotacao_resposta_item WHERE COTACAO = :codigo AND PROD_SERV = 'P' AND COD_PROD_SERV NOT IN (:produtos)`, rp, transaction);
+	const rs = { codigo, servicos: lista(servicos) };
+	await executar(`DELETE FROM ${p}.valor_cota WHERE COTACAO = :codigo AND PROD_SERV = 'S' AND COD_PROD_SERV NOT IN (:servicos)`, rs, transaction);
+	await executar(`DELETE FROM ${p}.cotacao_resposta_item WHERE COTACAO = :codigo AND PROD_SERV = 'S' AND COD_PROD_SERV NOT IN (:servicos)`, rs, transaction);
 
 	// Fornecedores na ordem da tela; valor_cota para cada produto × fornecedor (preço zerado = ainda não cotado)
 	for (const [n, f] of d.fornecedores.entries()) {
@@ -783,6 +970,12 @@ async function gravarEstrutura(codigo, d, usuario, transaction, { nova }) {
 			await executar(`INSERT INTO ${p}.valor_cota (COTACAO, PROD_SERV, COD_PROD_SERV, FORNECEDOR, SEQ_FORN, VALOR, DESCONTO, MARCADO)
 				VALUES (:codigo, 'P', :produto, :fornecedor, :seq, 0, 0, 'N') ON DUPLICATE KEY UPDATE SEQ_FORN = VALUES(SEQ_FORN)`,
 			{ codigo, produto, fornecedor: f.fornecedor, seq: n + 1 }, transaction);
+		}
+		// Serviço × fornecedor (PROD_SERV 'S', como CadCotacao.pas linha 1406); preço zerado = ainda não cotado
+		for (const servico of servicos) {
+			await executar(`INSERT INTO ${p}.valor_cota (COTACAO, PROD_SERV, COD_PROD_SERV, FORNECEDOR, SEQ_FORN, VALOR, DESCONTO, MARCADO)
+				VALUES (:codigo, 'S', :servico, :fornecedor, :seq, 0, 0, 'N') ON DUPLICATE KEY UPDATE SEQ_FORN = VALUES(SEQ_FORN)`,
+			{ codigo, servico, fornecedor: f.fornecedor, seq: n + 1 }, transaction);
 		}
 	}
 }
@@ -850,6 +1043,6 @@ module.exports = {
 	interno: {
 		PERMISSAO, LOG, exigir, semPermissao, visibilidade, carregar, regrasDaEmpresa, permissoesDoUsuario, paraLog, gravarEstrutura,
 		responderErros, agora, dataBr, dataHoraBr, moedaBr, qtdBr, paraLatin1, consultar, executar, numero, SQL_NOME_FORNECEDOR,
-		unitarioLiquido, ultimasCompras,
+		unitarioLiquido, ultimasCompras, descreverServicos,
 	},
 };

@@ -8,7 +8,17 @@
  *   montarMapa({ itens, fornecedores, ofertas })   mapa comparativo item × fornecedor com o menor preço
  *   menoresPrecos(mapa)                   vencedor de cada item pelo menor custo (desempate: menor prazo, ordem)
  *   gruposParaOrcamento(mapa, opcoes)     itens vencedores agrupados por fornecedor e os problemas que impedem gerar
+ *
+ * Itens e ofertas são de produto (tipo 'P', o padrão, com `produto`) ou de serviço (tipo 'S', com `servico`), como
+ * valor_cota.PROD_SERV; a chave de cada item é chaveDe(x) = 'P:<produto>' ou 'S:<servico>' (os códigos se repetem
+ * entre produtos e serviços).
  */
+
+/** Chave do item/oferta: 'P:<produto>' ou 'S:<servico>'. */
+const chaveDe = (x) => (x && x.tipo === 'S' ? `S:${Number(x.servico)}` : `P:${Number(x && x.produto)}`);
+/** Código do item (produto ou serviço) e o rótulo "código - descrição". */
+const codigoDe = (x) => (x && x.tipo === 'S' ? Number(x.servico) : Number(x && x.produto));
+const rotuloDe = (x) => `${x.tipo === 'S' ? 'serviço ' : ''}${codigoDe(x)} - ${x.descricao || ''}`.trim();
 
 const SITUACOES = { EA: 'Em aberto', AP: 'Aprovada', RE: 'Cancelada' };
 
@@ -85,7 +95,7 @@ const cotada = (o) => !!o && numero(o.preco) > 0 && o.disponivel !== 'N' && o.di
  * totais (cotado, itens cotados/não cotados, vencedor); totais gerais (menor possível e escolhido).
  */
 function montarMapa({ itens = [], fornecedores = [], ofertas = [] }) {
-	const porChave = new Map(ofertas.map((o) => [`${o.produto}|${o.fornecedor}`, o]));
+	const porChave = new Map(ofertas.map((o) => [`${chaveDe(o)}|${o.fornecedor}`, o]));
 	const resumo = new Map(fornecedores.map((f) => [Number(f.fornecedor), {
 		fornecedor: Number(f.fornecedor), itens_cotados: 0, itens_nao_cotados: 0, itens_indisponiveis: 0, total_cotado: 0,
 		itens_vencedor: 0, total_vencedor: 0,
@@ -99,7 +109,7 @@ function montarMapa({ itens = [], fornecedores = [], ofertas = [] }) {
 		const marcados = [];
 		for (const f of fornecedores) {
 			const cod = Number(f.fornecedor);
-			const o = porChave.get(`${item.produto}|${cod}`);
+			const o = porChave.get(`${chaveDe(item)}|${cod}`);
 			const r = resumo.get(cod);
 			const valida = cotada(o);
 			const custo = valida ? custoUnitario(o) : 0;
@@ -138,7 +148,7 @@ function montarMapa({ itens = [], fornecedores = [], ofertas = [] }) {
 			}
 		}
 		return {
-			...item, quantidade, ofertas: porFornecedor, menor_custo: menor ? menor.custo : null,
+			...item, tipo: item.tipo === 'S' ? 'S' : 'P', chave: chaveDe(item), quantidade, ofertas: porFornecedor, menor_custo: menor ? menor.custo : null,
 			vencedores: marcados, vencedor: marcados.length === 1 ? marcados[0] : null, cotacoes: Object.values(porFornecedor).filter((o) => o.cotado).length,
 		};
 	});
@@ -167,7 +177,10 @@ function menoresPrecos(mapa) {
 				melhor = { fornecedor: cod, custo: o.custo, prazo: o.prazo_entrega_dias || 0 };
 			}
 		}
-		return { produto: item.produto, fornecedor: melhor ? melhor.fornecedor : null };
+		return {
+			tipo: item.tipo === 'S' ? 'S' : 'P', produto: item.tipo === 'S' ? undefined : item.produto, servico: item.tipo === 'S' ? item.servico : undefined,
+			chave: chaveDe(item), fornecedor: melhor ? melhor.fornecedor : null,
+		};
 	});
 }
 
@@ -185,7 +198,7 @@ function gruposParaOrcamento(mapa, { fornecedores = null } = {}) {
 	for (const item of mapa.itens) {
 		const vencedores = item.vencedores.filter((c) => !filtro || filtro.has(Number(c)));
 		if (!vencedores.length) continue;
-		const rotulo = `${item.produto} - ${item.descricao || ''}`.trim();
+		const rotulo = rotuloDe(item);
 		if (item.vencedores.length > 1) {
 			problemas.push(`O item ${rotulo} está escolhido para mais de um fornecedor (${item.vencedores.map((c) => nomes.get(Number(c))).join(', ')}): deixe um só no mapa.`);
 			continue;
@@ -204,5 +217,5 @@ function gruposParaOrcamento(mapa, { fornecedores = null } = {}) {
 
 module.exports = {
 	SITUACOES, SITUACOES_RESPOSTA, lerPrazos, textoPrazos, parcelasPelosPrazos, custoUnitario, cotada, montarMapa, menoresPrecos,
-	gruposParaOrcamento, somarDias, arred,
+	gruposParaOrcamento, somarDias, arred, chaveDe, codigoDe, rotuloDe,
 };

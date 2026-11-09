@@ -3,6 +3,7 @@ const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const estoqueUnidades = require('../../services/estoque/unidades');
 
 /*
  * Ações do menu "Mais ações" da listagem de clientes (as mesmas do menu de contexto da consulta de clientes do
@@ -91,7 +92,9 @@ module.exports.posicao = async function (req, res) {
 			consultar(`SELECT CASE WHEN o.SITUACAO = 'EA' AND o.TIPO = 3 THEN 'os' WHEN o.SITUACAO = 'EA' THEN 'orcamentos' ELSE 'pedidos' END grupo,
 				       COUNT(*) quantidade, SUM(o.TOTAL_GERAL) valor
 				  FROM ${pri}.cad_orca o WHERE o.CLIENTE = :cliente AND o.SITUACAO IN ('EA', 'AI', 'AP', 'FP') GROUP BY 1`, r),
-			consultar(`SELECT mp.PRODUTO produto, TRIM(p.DESCRICAO) descricao, SUM(mp.QUANTIDADE) quantidade, SUM(mp.TOTAL) valor, MAX(mp.DATA_MVTO) ultima
+			// Soma na unidade base (mvto_produtos.QUANTIDADE), com a sigla dela
+			consultar(`SELECT mp.PRODUTO produto, TRIM(p.DESCRICAO) descricao, SUM(mp.QUANTIDADE) quantidade, MAX(${estoqueUnidades.sql.siglaBase('mp.PRODUTO')}) unidade,
+				       SUM(mp.TOTAL) valor, MAX(mp.DATA_MVTO) ultima
 				  FROM ${pri}.mvto_produtos mp
 				  JOIN ${pri}.cad_nf nf ON nf.CODIGO = mp.CHAVE_MVTO
 				  LEFT JOIN cad_prod p ON p.CODIGO = mp.PRODUTO
@@ -115,7 +118,7 @@ module.exports.posicao = async function (req, res) {
 			compras_12_meses: { notas: n(totais.notas), valor: r2(totais.valor), ticket: n(totais.notas) ? r2(n(totais.valor) / n(totais.notas)) : 0 },
 			mensal: meses,
 			em_aberto: { pedidos: grupo('pedidos'), orcamentos: grupo('orcamentos'), os: grupo('os') },
-			produtos: produtos.map((p) => ({ produto: p.produto, descricao: p.descricao || `Produto ${p.produto}`, quantidade: n(p.quantidade), valor: r2(p.valor), ultima: dataIso(p.ultima) })),
+			produtos: produtos.map((p) => ({ produto: p.produto, descricao: p.descricao || `Produto ${p.produto}`, quantidade: n(p.quantidade), unidade: p.unidade || '', valor: r2(p.valor), ultima: dataIso(p.ultima) })),
 			notas: notas.map((x) => ({ codigo: x.codigo, numero: x.numero, serie: x.serie || '', data: dataIso(x.data), valor: r2(x.valor) })),
 		});
 	} catch (erro) {
@@ -154,21 +157,23 @@ module.exports.compras = async function (req, res) {
 		let linhas;
 		if (agrupar) {
 			[{ total }] = await consultar(`SELECT COUNT(DISTINCT m.${item}) total ${base}`, r);
-			linhas = await consultar(`SELECT m.${item} codigo, MAX(${descricao}) descricao, ${servicos ? "''" : 'MAX(m.UNIDADE)'} unidade, COUNT(*) compras,
+			// Produtos: notas em unidades diferentes só somam na unidade base; unidade e último preço são os da unidade base
+			linhas = await consultar(`SELECT m.${item} codigo, MAX(${descricao}) descricao, ${servicos ? "''" : `MAX(${estoqueUnidades.sql.siglaBase('m.PRODUTO')})`} unidade, COUNT(*) compras,
 				SUM(m.QUANTIDADE) quantidade, SUM(m.TOTAL) valor, MAX(m.DATA_MVTO) ultima,
 				SUBSTRING_INDEX(GROUP_CONCAT(m.VALOR_UNITARIO ORDER BY m.DATA_MVTO DESC), ',', 1) ultimo_preco
 				${base} GROUP BY m.${item} ORDER BY ultima DESC, descricao LIMIT :limit OFFSET :offset`, r);
 		} else {
 			[{ total }] = await consultar(`SELECT COUNT(*) total ${base}`, r);
-			linhas = await consultar(`SELECT m.${item} codigo, ${descricao} descricao, ${servicos ? "''" : 'm.UNIDADE'} unidade, m.QUANTIDADE quantidade,
-				m.VALOR_UNITARIO unitario, m.VALOR_DESCONTO desconto, m.TOTAL valor, m.DATA_MVTO data, nf.CODIGO nota_codigo, nf.NUMERO_NF nota,
+			// Produtos: quantidade, unidade e unitário na unidade do documento (e a quantidade na unidade base ao lado)
+			linhas = await consultar(`SELECT m.${item} codigo, ${descricao} descricao,
+				${servicos ? "'' unidade, m.QUANTIDADE quantidade, m.VALOR_UNITARIO unitario" : estoqueUnidades.sql.colunasItem('m')}, m.VALOR_DESCONTO desconto, m.TOTAL valor, m.DATA_MVTO data, nf.CODIGO nota_codigo, nf.NUMERO_NF nota,
 				(SELECT TRIM(s.NOME) FROM ${pri}.series s WHERE s.CODIGO = nf.SERIE) serie
 				${base} ORDER BY m.DATA_MVTO DESC, nf.CODIGO DESC LIMIT :limit OFFSET :offset`, r);
 		}
 		res.json({
 			total: n(total), agrupado: agrupar,
 			data: linhas.map((l) => ({
-				...l, quantidade: n(l.quantidade), valor: r2(l.valor), unitario: l.unitario !== undefined ? n(l.unitario) : undefined,
+				...l, ...(l.quantidade_base !== undefined ? estoqueUnidades.camposItem(l) : {}), quantidade: n(l.quantidade), valor: r2(l.valor), unitario: l.unitario !== undefined ? n(l.unitario) : undefined,
 				desconto: l.desconto !== undefined ? r2(l.desconto) : undefined, ultimo_preco: l.ultimo_preco !== undefined ? n(l.ultimo_preco) : undefined,
 				compras: l.compras !== undefined ? n(l.compras) : undefined, data: dataIso(l.data), ultima: dataIso(l.ultima),
 			})),

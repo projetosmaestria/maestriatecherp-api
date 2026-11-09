@@ -404,10 +404,31 @@ async function enderecoDoCliente(cliente) {
 	};
 }
 
+/** Origem da gravação: aplicativo (corpo origem = APP ou header x-origem) ou SAX Web; vai para a auditoria e o log_status. */
+function marcarOrigem(req) {
+	const app = String((req.body && req.body.origem) || req.headers['x-origem'] || '').toUpperCase() === 'APP';
+	if (app) req.origemAuditoria = 'APP';
+	return app ? { nome: 'aplicativo', computador: 'SAX App' } : { nome: 'SAX Web', computador: 'SAX Web' };
+}
+
+/**
+ * Desconto máximo por item (bloq_venda.DESC_MAXIMO do desktop, também usado pela tela: GET /parametros). Confere o
+ * percentual de cada produto e serviço depois do rateio do desconto geral; 0 ou 100 = sem limite.
+ */
+async function conferirDescontoMaximo(produtos, servicos, erros) {
+	const [b] = await consultar(`SELECT DESC_MAXIMO m FROM ${prin()}.bloq_venda LIMIT 1`).catch(() => []);
+	const maximo = Number(b && b.m) || 0;
+	if (!(maximo > 0 && maximo < 100)) return;
+	const fora = (lista, nome, campo) => lista.filter((i) => i.bruto > 0 && (i.desconto / i.bruto) * 100 > maximo + 0.005)
+		.map((i) => `O desconto do ${nome} ${i[campo]} (${((i.desconto / i.bruto) * 100).toFixed(2).replace('.', ',')}%) passa do máximo permitido (${String(maximo).replace('.', ',')}%).`);
+	erros.push(...fora(produtos || [], 'produto', 'produto'), ...fora(servicos || [], 'serviço', 'servico'));
+}
+
 /** POST /pedidos_venda — novo orçamento ou OS (com "finalizar", já aprovado como pedido). */
 module.exports.criar = async function (req, res) {
 	try {
 		const corpo = req.body || {};
+		const origem = marcarOrigem(req);
 		const os = String(corpo.tipo) === '3';
 		const finalizar = corpo.finalizar === true || corpo.finalizar === 'S';
 		if (!(await pode(PERMISSAO.novo, req))) return semPermissao(res, `incluir ${os ? 'ordens de serviço' : 'orçamentos'}`, PERMISSAO.novo);
@@ -422,6 +443,7 @@ module.exports.criar = async function (req, res) {
 		await validarCodigos(cab, produtos, servicos, parcelas, erros, true);
 		ratearDesconto(produtos, corpo.desconto_produto !== undefined ? valorNumero(corpo.desconto_produto) : produtos.reduce((t, i) => t + i.desconto, 0));
 		ratearDesconto(servicos, corpo.desconto_servico !== undefined ? valorNumero(corpo.desconto_servico) : servicos.reduce((t, i) => t + i.desconto, 0));
+		await conferirDescontoMaximo(produtos, servicos, erros);
 		const t = totais(cab, produtos, servicos);
 		validarPagamento({ finalizar, os, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO }, erros);
 		await regrasVenda.validar(req, { efetivo: cab, os, produtos, servicos, clienteMudou: true }, erros);
@@ -445,7 +467,7 @@ module.exports.criar = async function (req, res) {
 			if (servicos.length) await gravarServicos(id, servicos, transaction, erros);
 			if (parcelas.length) await gravarParcelas(id, parcelas, transaction, erros);
 			if (erros.length) throw Object.assign(new Error('validacao'), { erros });
-			if (statusValido) await registrarStatus(id, status, statusValido.d, usuario, quando, transaction);
+			if (statusValido) await registrarStatus(id, status, statusValido.d, usuario, quando, transaction, origem.computador);
 			return id;
 		}).catch((e) => { if (e.erros) return { erros: e.erros }; throw e; });
 		if (codigo.erros) return erro422(res, codigo.erros);
@@ -453,7 +475,7 @@ module.exports.criar = async function (req, res) {
 		const depois = await resumoParaLog(codigo);
 		await auditoria.registrar(req, {
 			...LOG, rotulos: { ...LOG.rotulos, ...ROTULOS }, entidade: finalizar ? 'Pedido de venda' : (os ? 'Ordem de serviço' : 'Orçamento de venda'),
-			registroId: codigo, acao: 'I', depois, descricao: `nº ${codigo} incluído pelo SAX Web`,
+			registroId: codigo, acao: 'I', depois, descricao: `nº ${codigo} incluído pelo ${origem.nome}`,
 		});
 		const nome = finalizar ? 'Pedido' : (os ? 'Ordem de serviço' : 'Orçamento');
 		// VERIFICA_ORCAMENTO_ABERTO: só informa os outros orçamentos/pedidos em aberto do cliente
@@ -479,13 +501,13 @@ function validarPagamento({ finalizar, os, produtos, servicos, parcelas, total, 
 	if (!os && !forma && parcelas.length) erros.push('Informe a forma de pagamento.');
 }
 
-async function registrarStatus(codigo, status, descricao, usuario, quando, transaction) {
+async function registrarStatus(codigo, status, descricao, usuario, quando, transaction, computador = 'SAX Web') {
 	const quem = await apelidoUsuario(usuario);
 	await executar(`
 		INSERT INTO ${P()}_xlog.log_status (APELIDO, COMPUTADOR, DATA, HORA, STATUS, HISTORICO, ORC_OS_PED)
-		VALUES (:apelido, 'SAX Web', :data, :hora, :status, :historico, :codigo)`,
+		VALUES (:apelido, :computador, :data, :hora, :status, :historico, :codigo)`,
 	{
-		apelido: paraLatin1(quem.apelido).slice(0, 20), data: quando.data, hora: quando.hora, status, codigo,
+		apelido: paraLatin1(quem.apelido).slice(0, 20), computador, data: quando.data, hora: quando.hora, status, codigo,
 		historico: paraLatin1(`Alteração de status do Orçamento: ${codigo}(${status}/${descricao})`),
 	}, transaction);
 }
@@ -494,6 +516,7 @@ async function registrarStatus(codigo, status, descricao, usuario, quando, trans
 module.exports.alterar = async function (req, res) {
 	try {
 		const corpo = req.body || {};
+		const origem = marcarOrigem(req);
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 		const finalizar = corpo.finalizar === true || corpo.finalizar === 'S';
 		const r = codigo ? await registroParaAcao(codigo) : null;
@@ -554,6 +577,9 @@ module.exports.alterar = async function (req, res) {
 			const servicos = listas.servicos || gravadas.servicos;
 			if (listas.produtos) ratearDesconto(produtos, corpo.desconto_produto !== undefined ? valorNumero(corpo.desconto_produto) : produtos.reduce((t, i) => t + i.desconto, 0));
 			if (listas.servicos) ratearDesconto(servicos, corpo.desconto_servico !== undefined ? valorNumero(corpo.desconto_servico) : servicos.reduce((t, i) => t + i.desconto, 0));
+			// Desconto máximo só nos itens que vieram (os já gravados continuam como estão)
+			await conferirDescontoMaximo(listas.produtos ? produtos : [], listas.servicos ? servicos : [], erros);
+			if (erros.length) return { status: 422 };
 			const [despesas] = await consultar(`SELECT VALOR_FRETE, VALOR_SEGURO, OUTRAS_DESPESAS, TOTAL_IPI, VALOR_ICMS_SUB, ADIC_FINANCEIRO, FORMA_PAGAMENTO FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo }, transaction);
 			const t = totais({ ...despesas, ...cab }, produtos, servicos);
 			const parcelas = listas.parcelas || gravadas.parcelas;
@@ -576,7 +602,7 @@ module.exports.alterar = async function (req, res) {
 		const depois = await resumoParaLog(codigo);
 		await auditoria.registrar(req, {
 			...LOG, rotulos: { ...LOG.rotulos, ...ROTULOS }, entidade: entidade({ ...r, situacao: resultado.situacao, data_pedido: finalizar ? quando.data : r.data_pedido }),
-			registroId: codigo, acao: 'A', antes, depois, descricao: `nº ${codigo}${finalizar ? ' alterado e finalizado' : ''} pelo SAX Web`,
+			registroId: codigo, acao: 'A', antes, depois, descricao: `nº ${codigo}${finalizar ? ' alterado e finalizado' : ''} pelo ${origem.nome}`,
 		});
 		res.json({ message: `${nomeReg} salvo${finalizar ? ' e finalizado' : ''}.`, codigo, situacao: resultado.situacao, total_geral: resultado.total_geral });
 	} catch (erro) {

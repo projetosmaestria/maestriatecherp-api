@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const { PRINCIPAL } = require('../../utils/usos');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const { TIPOS, sqlNomeTipo } = require('../../utils/produto_tipos');
 
 /*
  * Filtros avançados da listagem de Produtos (tela Produtos do SAX Web): catálogo de campos que o usuário pode
@@ -14,7 +15,6 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const consultar = (sql, replacements) => publico.query(sql, { replacements, type: QueryTypes.SELECT });
 
 const PERMISSAO_CUSTOS = '009.11';
-const TIPOS = { 1: 'Produto para revenda', 7: 'Produto acabado' };
 const ORIGENS = {
 	0: '0 - Nacional', 1: '1 - Estrangeira (importação direta)', 2: '2 - Estrangeira (mercado interno)',
 	3: '3 - Nacional, conteúdo de importação acima de 40%', 4: '4 - Nacional, processos produtivos básicos',
@@ -25,6 +25,18 @@ const ORIGENS = {
 const ESTOQUE_TOTAL = () => `(SELECT COALESCE(SUM(e.ESTOQUE), 0) FROM ${PRINCIPAL}.prod_setor e WHERE e.PRODUTO = p.CODIGO)`;
 const PRECO_PADRAO = `(SELECT t.PRECO FROM prod_tabprecos t JOIN tab_precos tp ON tp.CODIGO = t.TABELA AND tp.PADRAO = 'S' WHERE t.PRODUTO = p.CODIGO AND t.LIG_PROD_REFERENCIA = 0 LIMIT 1)`;
 const UNIDADE_VENDA = `SELECT 1 FROM unid_prod u WHERE u.PRODUTO = p.CODIGO AND u.PADR_SAI = 'S'`;
+// Fornecedores do produto (principal.for_prod) e benefícios fiscais por empresa e CST (beneficio_fiscal_produto)
+const FOR_PROD = () => `FROM ${PRINCIPAL}.for_prod fp WHERE fp.PRODUTO = p.CODIGO`;
+const CODIGOS_FORNECEDOR = () => `(SELECT GROUP_CONCAT(DISTINCT TRIM(fp.COD_PROD) ORDER BY fp.COD_PROD SEPARATOR ', ') ${FOR_PROD()} AND TRIM(fp.COD_PROD) <> '')`;
+const CODIGOS_BENEFICIO = "(SELECT GROUP_CONCAT(DISTINCT TRIM(b.CODIGO_BENEFICIO_FISCAL) ORDER BY b.CODIGO_BENEFICIO_FISCAL SEPARATOR ', ') FROM beneficio_fiscal_produto b WHERE b.PRODUTO_ID = p.CODIGO)";
+// Estrutura (composição, com_prod): componentes do produto e produtos que o usam como componente
+const ESTRUTURA = 'FROM com_prod ce WHERE ce.PRODUTO = p.CODIGO';
+const USADO_EM = 'FROM com_prod cu WHERE cu.SUBPRODUTO = p.CODIGO';
+// Custo pela composição: Σ (quantidade + perda) × custo médio do componente (× índice no indexado), como o desktop
+const CUSTO_COMPOSICAO = () => `(SELECT SUM((COALESCE(ce.QUANTIDADE, 0) + COALESCE(ce.PERDA, 0)) * IF(cc.INDEXADO = 'S' AND COALESCE((SELECT pa.INDICE FROM ${PRINCIPAL}.parametros pa LIMIT 1), 0) > 0,
+	cc.CUSTO_MEDIO * (SELECT pa.INDICE FROM ${PRINCIPAL}.parametros pa LIMIT 1), cc.CUSTO_MEDIO)) FROM com_prod ce JOIN cad_prod cc ON cc.CODIGO = ce.SUBPRODUTO WHERE ce.PRODUTO = p.CODIGO)`;
+// "Informação" (APLICACAO) é blob gravado em latin1 pelo desktop
+const INFORMACAO = 'CONVERT(p.APLICACAO USING latin1)';
 
 const CAMPOS = {
 	// Identificação
@@ -38,7 +50,8 @@ const CAMPOS = {
 
 	// Classificação
 	ativo: { rotulo: 'Ativo', grupo: 'Classificação', tipo: 'sn', sql: 'p.ATIVO' },
-	tipo: { rotulo: 'Tipo', grupo: 'Classificação', tipo: 'lista', sql: 'p.TIPO', semValor: '(p.TIPO = 0)' },
+	// 0 é "Consumível" (não é "sem tipo")
+	tipo: { rotulo: 'Tipo', grupo: 'Classificação', tipo: 'lista', sql: 'p.TIPO', semValor: '(p.TIPO IS NULL)' },
 	grupo: { rotulo: 'Grupo', grupo: 'Classificação', tipo: 'lista', sql: 'p.GRUPO', semValor: '(p.GRUPO = 0)' },
 	// O código do subgrupo só vale dentro do grupo: o valor é "grupo:subgrupo"
 	subgrupo: { rotulo: 'Subgrupo', grupo: 'Classificação', tipo: 'lista', valorTexto: true, sql: "CONCAT(p.GRUPO, ':', p.SUBGRUPO)", semValor: '(p.SUBGRUPO = 0)' },
@@ -66,10 +79,13 @@ const CAMPOS = {
 	estoque_min: { rotulo: 'Estoque mínimo', grupo: 'Estoque', tipo: 'numero', sql: 'p.ESTOQUE_MIN' },
 	estoque_max: { rotulo: 'Estoque máximo', grupo: 'Estoque', tipo: 'numero', sql: 'p.ESTOQUE_MAX' },
 	lote_economico: { rotulo: 'Lote econômico', grupo: 'Estoque', tipo: 'numero', sql: 'p.LOTE_ECONOMICO' },
-	mov_saldo: { rotulo: 'Movimenta estoque', grupo: 'Estoque', tipo: 'sn', sql: 'p.MOV_SALDO' },
+	mov_saldo: { rotulo: 'Movimenta M.P.T. (mercadoria em poder de terceiros)', grupo: 'Estoque', tipo: 'sn', sql: 'p.MOV_SALDO' },
 	contr_lote_serie: { rotulo: 'Controla lote/série', grupo: 'Estoque', tipo: 'sn', sql: 'p.CONTR_LOTE_SERIE' },
+	prazo_dias_lote_mont: { rotulo: 'Prazo de validade do lote', grupo: 'Estoque', tipo: 'numero', unidade: 'dias', sql: 'p.PRAZO_DIAS_LOTE_MONT' },
 
 	// Preço e custo
+	nivel: { rotulo: 'Nível', grupo: 'Preço e custo', tipo: 'lista', valorTexto: true, sql: 'p.NIVEL', semValor: "(TRIM(p.NIVEL) = '')" },
+	usar_desc: { rotulo: 'Ativar desconto máximo', grupo: 'Preço e custo', tipo: 'sn', sql: 'p.USAR_DESC' },
 	preco: { rotulo: 'Preço (tabela padrão)', grupo: 'Preço e custo', tipo: 'numero', unidade: 'R$', sql: PRECO_PADRAO },
 	ult_custo: { rotulo: 'Último custo', grupo: 'Preço e custo', tipo: 'numero', unidade: 'R$', sql: 'p.ULT_CUSTO', permissao: PERMISSAO_CUSTOS },
 	custo_medio: { rotulo: 'Custo médio', grupo: 'Preço e custo', tipo: 'numero', unidade: 'R$', sql: 'p.CUSTO_MEDIO', permissao: PERMISSAO_CUSTOS },
@@ -80,6 +96,12 @@ const CAMPOS = {
 		busca: { endpoint: '/fornecedor/', titulo: 'Selecionar fornecedor' },
 	},
 	ult_compra: { rotulo: 'Data da última compra', grupo: 'Compras', tipo: 'data', sql: 'p.ULT_COMPRA' },
+	fornecedor_produto: {
+		rotulo: 'Fornecedor do produto', grupo: 'Compras', tipo: 'lista', sql: 'p.CODIGO', ajuda: 'Fornecedores cadastrados no produto (seção Fornecedores do cadastro).',
+		emLista: (valores) => `EXISTS (SELECT 1 ${FOR_PROD()} AND fp.FORNECEDOR IN (${valores}))`, get semValor() { return `(NOT EXISTS (SELECT 1 ${FOR_PROD()}))`; },
+		busca: { endpoint: '/fornecedor/', titulo: 'Selecionar fornecedor' },
+	},
+	codigo_fornecedor: { rotulo: 'Código do produto no fornecedor', grupo: 'Compras', tipo: 'texto', get sql() { return CODIGOS_FORNECEDOR(); } },
 
 	// Fiscal
 	ncm: {
@@ -89,14 +111,35 @@ const CAMPOS = {
 	cest: { rotulo: 'CEST', grupo: 'Fiscal', tipo: 'texto', sql: 'p.CEST', semValor: "(p.CEST IS NULL OR TRIM(p.CEST) IN ('', '0'))" },
 	origem: { rotulo: 'Origem da mercadoria', grupo: 'Fiscal', tipo: 'lista', valorTexto: true, sql: 'p.ORIGEM', semValor: "(p.ORIGEM IS NULL OR TRIM(p.ORIGEM) = '')" },
 	produto_sem_gtin: { rotulo: 'Sem GTIN na NF-e', grupo: 'Fiscal', tipo: 'sn', sql: 'p.PRODUTO_SEM_GTIN' },
-	cbenef: { rotulo: 'Código de benefício fiscal', grupo: 'Fiscal', tipo: 'texto', sql: 'p.CBENEF_PROD' },
+	cbenef: { rotulo: 'Código de benefício fiscal (cBenef)', grupo: 'Fiscal', tipo: 'texto', sql: CODIGOS_BENEFICIO, ajuda: 'Os códigos da seção Benefício fiscal do produto, de qualquer empresa e CST.' },
+
+	// Estrutura (composição)
+	tem_estrutura: { rotulo: 'Tem estrutura (componentes)', grupo: 'Estrutura', tipo: 'sn', sql: `IF(EXISTS (SELECT 1 ${ESTRUTURA}), 'S', 'N')` },
+	componentes: { rotulo: 'Quantidade de componentes', grupo: 'Estrutura', tipo: 'numero', sql: `(SELECT COUNT(*) ${ESTRUTURA})` },
+	usa_componente: {
+		rotulo: 'Usa o componente', grupo: 'Estrutura', tipo: 'lista', sql: 'p.CODIGO', ajuda: 'Produtos que têm o componente escolhido na estrutura (1º nível).',
+		emLista: (valores) => `EXISTS (SELECT 1 ${ESTRUTURA} AND ce.SUBPRODUTO IN (${valores}))`, semValor: `(NOT EXISTS (SELECT 1 ${ESTRUTURA}))`,
+		busca: { endpoint: '/produto/cadastro', titulo: 'Selecionar componente' },
+	},
+	usado_como_componente: { rotulo: 'É componente de outro produto', grupo: 'Estrutura', tipo: 'sn', sql: `IF(EXISTS (SELECT 1 ${USADO_EM}), 'S', 'N')` },
+	usado_em: { rotulo: 'Usado na estrutura de (quantidade de produtos)', grupo: 'Estrutura', tipo: 'numero', sql: `(SELECT COUNT(DISTINCT cu.PRODUTO) ${USADO_EM})` },
+	custo_composicao: { rotulo: 'Custo pela composição', grupo: 'Estrutura', tipo: 'numero', unidade: 'R$', get sql() { return CUSTO_COMPOSICAO(); }, permissao: PERMISSAO_CUSTOS },
+	valor_unidade_produzida: { rotulo: 'Valor por unidade produzida (PCP)', grupo: 'Estrutura', tipo: 'numero', unidade: 'R$', sql: 'p.VALOR_UNIDADE_PRODUZIDA' },
+	local_produto: { rotulo: 'Local do produto (PCP)', grupo: 'Estrutura', tipo: 'texto', sql: "NULLIF(TRIM(p.LOCAL_PRODUTO), '')" },
+
+	// Observações
+	aplicacao: { rotulo: 'Informação', grupo: 'Observações', tipo: 'texto', sql: INFORMACAO },
+	observacoes: { rotulo: 'Observação 1', grupo: 'Observações', tipo: 'texto', sql: 'p.OBSERVACOES1' },
+	observacoes2: { rotulo: 'Observação 2', grupo: 'Observações', tipo: 'texto', sql: 'p.OBSERVACOES2' },
+	observacoes3: { rotulo: 'Observação 3', grupo: 'Observações', tipo: 'texto', sql: 'p.OBSERVACOES3' },
+	msg_produto: { rotulo: 'Mensagem ao vender', grupo: 'Observações', tipo: 'texto', sql: 'p.MSG_PRODUTO' },
 
 	// Datas
 	data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Datas', tipo: 'data', sql: 'p.DATA_CADASTRO' },
 	data_recad: { rotulo: 'Data da última alteração', grupo: 'Datas', tipo: 'data', sql: 'p.DATA_RECAD' },
 
 	// Logística
-	peso: { rotulo: 'Peso', grupo: 'Logística', tipo: 'numero', unidade: 'kg', sql: 'p.peso' },
+	peso: { rotulo: 'Peso', grupo: 'Logística', tipo: 'numero', sql: 'p.peso' },
 	cm_cubico: { rotulo: 'Volume', grupo: 'Logística', tipo: 'numero', unidade: 'cm³', sql: 'p.cm_cubico' },
 	volumes: { rotulo: 'Volumes', grupo: 'Logística', tipo: 'numero', sql: 'p.VOLUMES' },
 	garantia: { rotulo: 'Garantia', grupo: 'Logística', tipo: 'numero', unidade: 'meses', sql: 'p.GARANTIA' },
@@ -123,14 +166,17 @@ const COLUNAS = {
 	foto: { rotulo: 'Possui foto', grupo: 'Identificação', tipo: 'sn', sql: CAMPOS.foto.sql },
 	tipo: {
 		rotulo: 'Tipo', grupo: 'Classificação', tipo: 'texto',
-		sql: `CASE p.TIPO ${Object.entries(TIPOS).map(([v, t]) => `WHEN ${Number(v)} THEN '${t}'`).join(' ')} WHEN 0 THEN '' ELSE CONCAT('Tipo ', p.TIPO) END`,
+		sql: sqlNomeTipo('p.TIPO'),
 	},
 	categoria: { rotulo: 'Categoria', grupo: 'Classificação', tipo: 'texto', dado: 'categoria_nome', ordem: false },
 	estoque_min: { rotulo: 'Estoque mínimo', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.ESTOQUE_MIN' },
 	estoque_max: { rotulo: 'Estoque máximo', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.ESTOQUE_MAX' },
 	lote_economico: { rotulo: 'Lote econômico', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.LOTE_ECONOMICO' },
-	mov_saldo: { rotulo: 'Movimenta estoque', grupo: 'Estoque', tipo: 'sn', sql: 'p.MOV_SALDO' },
+	mov_saldo: { rotulo: 'Movimenta M.P.T.', grupo: 'Estoque', tipo: 'sn', sql: 'p.MOV_SALDO' },
 	contr_lote_serie: { rotulo: 'Controla lote/série', grupo: 'Estoque', tipo: 'sn', sql: 'p.CONTR_LOTE_SERIE' },
+	prazo_dias_lote_mont: { rotulo: 'Prazo de validade do lote (dias)', grupo: 'Estoque', tipo: 'numero', sql: 'p.PRAZO_DIAS_LOTE_MONT' },
+	nivel: { rotulo: 'Nível', grupo: 'Preço e custo', tipo: 'texto', sql: "NULLIF(TRIM(p.NIVEL), '')" },
+	usar_desc: { rotulo: 'Ativar desconto máximo', grupo: 'Preço e custo', tipo: 'sn', sql: 'p.USAR_DESC' },
 	ult_custo: { rotulo: 'Último custo', grupo: 'Preço e custo', tipo: 'moeda', sql: 'p.ULT_CUSTO', permissao: PERMISSAO_CUSTOS },
 	custo_medio: { rotulo: 'Custo médio', grupo: 'Preço e custo', tipo: 'moeda', sql: 'p.CUSTO_MEDIO', permissao: PERMISSAO_CUSTOS },
 	ult_fornecedor: {
@@ -138,13 +184,26 @@ const COLUNAS = {
 		sql: "(SELECT IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-zÀ-ú]', TRIM(f.NOME_FANTASIA), TRIM(f.RAZAO_SOCIAL)) FROM cad_forn f WHERE f.CODIGO = p.ULT_FORNECEDOR AND p.ULT_FORNECEDOR <> 0)",
 	},
 	ult_compra: { rotulo: 'Última compra', grupo: 'Compras', tipo: 'data', sql: "IF(p.ULT_COMPRA > '1900-01-01', DATE_FORMAT(p.ULT_COMPRA, '%Y-%m-%d'), NULL)" },
+	fornecedores_produto: {
+		rotulo: 'Fornecedores do produto', grupo: 'Compras', tipo: 'texto',
+		get sql() { return `(SELECT GROUP_CONCAT(DISTINCT IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-zÀ-ú]', TRIM(f.NOME_FANTASIA), TRIM(f.RAZAO_SOCIAL)) SEPARATOR ', ') FROM ${PRINCIPAL}.for_prod fp JOIN cad_forn f ON f.CODIGO = fp.FORNECEDOR WHERE fp.PRODUTO = p.CODIGO)`; },
+	},
+	codigo_fornecedor: { rotulo: 'Código no fornecedor', grupo: 'Compras', tipo: 'texto', get sql() { return CODIGOS_FORNECEDOR(); } },
 	ncm: { rotulo: 'NCM', grupo: 'Fiscal', tipo: 'texto', sql: CAMPOS.ncm.sql },
 	cest: { rotulo: 'CEST', grupo: 'Fiscal', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(p.CEST), ''), '0')" },
 	origem: { rotulo: 'Origem', grupo: 'Fiscal', tipo: 'texto', sql: 'p.ORIGEM' },
 	produto_sem_gtin: { rotulo: 'Sem GTIN na NF-e', grupo: 'Fiscal', tipo: 'sn', sql: 'p.PRODUTO_SEM_GTIN' },
+	cbenef: { rotulo: 'Benefício fiscal (cBenef)', grupo: 'Fiscal', tipo: 'texto', sql: CODIGOS_BENEFICIO },
+	tem_estrutura: { rotulo: 'Tem estrutura', grupo: 'Estrutura', tipo: 'sn', sql: CAMPOS.tem_estrutura.sql },
+	componentes: { rotulo: 'Componentes', grupo: 'Estrutura', tipo: 'numero', sql: CAMPOS.componentes.sql },
+	usado_em: { rotulo: 'Usado em (produtos)', grupo: 'Estrutura', tipo: 'numero', sql: CAMPOS.usado_em.sql },
+	custo_composicao: { rotulo: 'Custo pela composição', grupo: 'Estrutura', tipo: 'moeda', get sql() { return CUSTO_COMPOSICAO(); }, permissao: PERMISSAO_CUSTOS },
+	valor_unidade_produzida: { rotulo: 'Valor por unid. produzida', grupo: 'Estrutura', tipo: 'moeda', sql: 'p.VALOR_UNIDADE_PRODUZIDA' },
+	local_produto: { rotulo: 'Local do produto (PCP)', grupo: 'Estrutura', tipo: 'texto', sql: CAMPOS.local_produto.sql },
+	aplicacao: { rotulo: 'Informação', grupo: 'Observações', tipo: 'texto', sql: `NULLIF(TRIM(${INFORMACAO}), '')` },
 	data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas', tipo: 'data', sql: "IF(p.DATA_CADASTRO > '1900-01-01', DATE_FORMAT(p.DATA_CADASTRO, '%Y-%m-%d'), NULL)" },
 	data_recad: { rotulo: 'Última alteração', grupo: 'Datas', tipo: 'data', sql: "IF(p.DATA_RECAD > '1900-01-01', DATE_FORMAT(p.DATA_RECAD, '%Y-%m-%d'), NULL)" },
-	peso: { rotulo: 'Peso (kg)', grupo: 'Logística', tipo: 'quantidade', sql: 'p.peso' },
+	peso: { rotulo: 'Peso', grupo: 'Logística', tipo: 'quantidade', sql: 'p.peso' },
 	cm_cubico: { rotulo: 'Volume (cm³)', grupo: 'Logística', tipo: 'quantidade', sql: 'p.cm_cubico' },
 	volumes: { rotulo: 'Volumes', grupo: 'Logística', tipo: 'quantidade', sql: 'p.VOLUMES' },
 	garantia: { rotulo: 'Garantia (meses)', grupo: 'Logística', tipo: 'numero', sql: 'p.GARANTIA' },
@@ -161,6 +220,7 @@ const ATALHOS = [
 	{ nome: 'Sem código de barras', definicao: { op: 'E', itens: [{ campo: 'ativo', operador: 'sim' }, { campo: 'num_fabricante', operador: 'vazio' }] } },
 	{ nome: 'Sem NCM', definicao: { op: 'E', itens: [{ campo: 'ncm', operador: 'vazio' }] } },
 	{ nome: 'Cadastrados nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'ultimos_dias', valor: 30 }] } },
+	{ nome: 'Com estrutura (fabricados)', definicao: { op: 'E', itens: [{ campo: 'ativo', operador: 'sim' }, { campo: 'tem_estrutura', operador: 'sim' }] } },
 ];
 
 /*
@@ -228,19 +288,20 @@ async function permissaoDosCampos(req) {
 
 /** Opções das listas pequenas (a de fornecedor é buscada na tela). */
 async function opcoes() {
-	const [grupos, subgrupos, marcas, categorias, unidades, tipos, setores] = await Promise.all([
+	const [grupos, subgrupos, marcas, categorias, unidades, niveis, setores] = await Promise.all([
 		consultar('SELECT CODIGO valor, TRIM(NOME) texto FROM cad_pgru ORDER BY NOME'),
 		consultar(`SELECT CONCAT(s.COD_GRUPO, ':', s.CODIGO) valor, CONCAT(TRIM(g.NOME), ' › ', TRIM(s.DESCRICAO)) texto
 			FROM subgrupos s JOIN cad_pgru g ON g.CODIGO = s.COD_GRUPO ORDER BY g.NOME, s.DESCRICAO`),
 		consultar('SELECT CODIGO valor, TRIM(DESCRICAO) texto FROM cad_pmar ORDER BY DESCRICAO'),
 		consultar('SELECT CODIGO valor, TRIM(DESCRICAO) texto FROM cad_categ ORDER BY DESCRICAO'),
 		consultar("SELECT DISTINCT TRIM(SIGLA) valor, TRIM(SIGLA) texto FROM unid_prod WHERE PADR_SAI = 'S' AND TRIM(SIGLA) <> '' ORDER BY 1"),
-		consultar('SELECT DISTINCT TIPO valor FROM cad_prod WHERE TIPO <> 0 ORDER BY TIPO'),
+		consultar("SELECT DISTINCT LEFT(TRIM(SIGLA), 1) valor, CONCAT(LEFT(TRIM(SIGLA), 1), IF(TRIM(COALESCE(DESCRICAO, '')) NOT IN ('', TRIM(SIGLA)), CONCAT(' - ', TRIM(DESCRICAO)), '')) texto FROM niveis WHERE TRIM(COALESCE(SIGLA, '')) <> '' ORDER BY 1").catch(() => []),
 		consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${PRINCIPAL}.setores ORDER BY NOME`).catch(() => []),
 	]);
 	return {
 		grupo: grupos, subgrupo: subgrupos, marca: marcas, categoria: categorias, unidade: unidades,
-		tipo: tipos.map((t) => ({ valor: t.valor, texto: TIPOS[t.valor] || `Tipo ${t.valor}` })),
+		tipo: Object.entries(TIPOS).map(([valor, texto]) => ({ valor: Number(valor), texto })),
+		nivel: niveis,
 		origem: Object.entries(ORIGENS).map(([valor, texto]) => ({ valor, texto })),
 		estoque_setor: setores,
 	};
