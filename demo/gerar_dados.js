@@ -59,6 +59,7 @@ const ETAPAS = [
   ['DRE Gerencial: modelo com variáveis digitadas e base do %, valores digitados, títulos com juros/desconto, devolução de venda e acesso da Juliana', require('./dados/dre')],
   ['Lotes e séries: controle por lote e série, tinta com lote vencido e a vencer, argamassa sem validade, rejunte com divergência e furadeira por série (notas pela API)', require('./dados/lotes_series')],
   ['Acertos de estoque: entrada por inventário, saída por avaria, bloco por milheiro e unidade, tinta e argamassa com lote, acerto pela grade e um estornado (pela API)', require('./dados/acertos_estoque')],
+  ['Pagamentos por remessa: conta Sicredi com convênio, fornecedores com PIX/TED/crédito, remessa com retorno (agendado, pago, recusado), aguardando liberação, cancelamento e pendentes', require('./dados/pagamento_remessa')],
 ];
 
 (async () => {

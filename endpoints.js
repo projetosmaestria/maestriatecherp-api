@@ -75,6 +75,7 @@ module.exports = function (app) {
 
     //financeiro
     app.use('/alcadas', require('./routes/financeiro/alcada'));
+    app.use('/pagamento_remessa', require('./routes/financeiro/pagamento_remessa'));
     app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
     app.use('/credito_cliente', require('./routes/financeiro/credito_cliente'));
     app.use('/credito_fornecedor', require('./routes/financeiro/credito_fornecedor'));

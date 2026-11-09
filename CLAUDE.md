@@ -192,6 +192,19 @@ a baixa e a liberação (`LIBERADO_PAGAMENTO = 'S'`) do título até a cadeia te
 - Só o motor (e a baixa parcial) grava com `@alcada_motor = 1` (`alcada.comMotor`). Supervisor e a permissão 115.15 não
   passam por cima da alçada.
 
+## Pagamentos por remessa (CNAB 240 a pagar) (obrigatório)
+
+O título a pagar autorizado cujo tipo de pagamento está ligado a um convênio (`pagamento_convenio`) vai ao banco numa
+remessa CNAB 240 (`services/financeiro/remessa_pagamento/`, documentação em `docs/pagamento_remessa.md`; layout em
+`docs/manuais/bancos/sicredi/`). Enquanto está enviado ou agendado (`pagamento_titulo.SITUACAO` RE/AG), o banco de dados
+recusa a baixa e a exclusão do título (gatilhos de `ct_pagar` em `scripts_banco/script_ct_pagar_gatilhos.sql`); a baixa vem
+do retorno do banco por `baixa.baixarPeloRetornoBancario` (conexão com `@pagamento_retorno = 1`).
+
+- Gatilho novo em `ct_pagar` vai no `script_ct_pagar_gatilhos.sql` (o MySQL 5.6 aceita um por momento/evento; ali ficam a
+  alçada e a remessa juntas). Não recrie os gatilhos de `ct_pagar` em outro script.
+- Código novo que baixa ou exclui título a pagar trata o erro do gatilho (SQLSTATE 45000) como 409 com a mensagem dele.
+- Nenhum outro código grava `@pagamento_retorno = 1`.
+
 ## Log de auditoria (obrigatório em toda tela nova ou refeita)
 
 Toda inclusão, alteração e exclusão feita pelo usuário nos cadastros deve ser registrada com `utils/auditoria.js`:

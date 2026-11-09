@@ -18,8 +18,7 @@
 --   8. aprovacao_pendencia   dúvida enviada para pendente: destinatário, prazo e resposta (usada na etapa 2)
 --   9. motivo_reprovacao     motivos de reprovação de uso frequente
 --  10. empresa_parametros    alcada_ativa, alcada_data_corte, alcada_documento_ausente, alcada_prazo_pendente_horas
---  11. Gatilhos              ct_pagar (entrada no motor, trava da liberação e da baixa, reabertura) e
---                            aprovacao_trilha (sem UPDATE/DELETE)
+--  11. Gatilhos              aprovacao_trilha (sem UPDATE/DELETE); os de ct_pagar estão em script_ct_pagar_gatilhos.sql
 --
 -- Impacto no SAX desktop: nenhuma coluna nova nas tabelas dele. Nas empresas com alcada_ativa = 'S', o título lançado
 -- a partir da data de corte entra no motor e, até a cadeia terminar, o banco recusa a baixa e a liberação feita fora
@@ -232,95 +231,13 @@ SET @sql := IF(@existe = 0,
 PREPARE comando FROM @sql; EXECUTE comando; DEALLOCATE PREPARE comando;
 
 -- 11. Gatilhos --------------------------------------------------------------------------------------------------
--- Para se ct_pagar já tiver gatilho de outra origem nos momentos usados aqui (o MySQL 5.6 aceita um por momento/evento)
-SET @outro := (SELECT GROUP_CONCAT(TRIGGER_NAME) FROM information_schema.TRIGGERS
-                WHERE EVENT_OBJECT_SCHEMA = '${DB_PREFIX}_financeiro' AND EVENT_OBJECT_TABLE = 'ct_pagar'
-                  AND CONCAT(ACTION_TIMING, ' ', EVENT_MANIPULATION) IN ('BEFORE INSERT', 'AFTER INSERT', 'BEFORE UPDATE')
-                  AND TRIGGER_NAME NOT IN ('alcada_ct_pagar_bi', 'alcada_ct_pagar_ai', 'alcada_ct_pagar_bu'));
-SET @sql := IF(@outro IS NULL, 'SELECT ''ct_pagar sem gatilhos de outra origem'' AS aviso',
-  CONCAT('SIGNAL SQLSTATE ''45000'' SET MESSAGE_TEXT = ''ct_pagar já tem gatilho de outra origem: ', @outro, ''''));
-PREPARE comando FROM @sql; EXECUTE comando; DEALLOCATE PREPARE comando;
-
-DROP TRIGGER IF EXISTS `alcada_ct_pagar_bi`;
-DROP TRIGGER IF EXISTS `alcada_ct_pagar_ai`;
-DROP TRIGGER IF EXISTS `alcada_ct_pagar_bu`;
+-- Os gatilhos de ct_pagar (entrada no motor, trava da liberação e da baixa, reabertura) ficam em
+-- script_ct_pagar_gatilhos.sql, junto com as travas do pagamento por remessa (o MySQL 5.6 aceita um gatilho por
+-- momento/evento): rode-o depois deste e do script_pagamento_remessa.sql. Aqui ficam só os da trilha.
 DROP TRIGGER IF EXISTS `aprovacao_trilha_bu`;
 DROP TRIGGER IF EXISTS `aprovacao_trilha_bd`;
 
 DELIMITER $$
-
--- Título novo em aberto (sem provisão, sem agrupamento) de empresa com a alçada ativa, a partir da data de corte:
--- nasce sem liberação (BEFORE) e entra no motor para montar a cadeia (AFTER, quando o código já existe).
--- Título que já nasce pago (conciliação, conciliadora) fica fora da alçada. Com @alcada_motor = 1 quem grava decide.
-CREATE TRIGGER `alcada_ct_pagar_bi` BEFORE INSERT ON `ct_pagar` FOR EACH ROW
-BEGIN
-  IF IFNULL(@alcada_motor, 0) = 0 AND NEW.VALOR_PAGO = 0 AND NEW.PROVISAO <> 'S' AND NEW.AGRUP_DESTINO = 0
-     AND EXISTS (SELECT 1 FROM `${DB_PREFIX}_principal`.`empresa_parametros` e
-                  WHERE e.empresa_id = NEW.FILIAL AND e.alcada_ativa = 'S'
-                    AND CURDATE() >= IFNULL(e.alcada_data_corte, CURDATE())) THEN
-    SET NEW.LIBERADO_PAGAMENTO = 'N';
-  END IF;
-END$$
-
-CREATE TRIGGER `alcada_ct_pagar_ai` AFTER INSERT ON `ct_pagar` FOR EACH ROW
-BEGIN
-  -- Com @alcada_motor = 1 (ex.: restante da baixa parcial de título autorizado) quem grava decide a aprovação
-  IF IFNULL(@alcada_motor, 0) = 0 AND NEW.VALOR_PAGO = 0 AND NEW.PROVISAO <> 'S' AND NEW.AGRUP_DESTINO = 0
-     AND EXISTS (SELECT 1 FROM `${DB_PREFIX}_principal`.`empresa_parametros` e
-                  WHERE e.empresa_id = NEW.FILIAL AND e.alcada_ativa = 'S'
-                    AND CURDATE() >= IFNULL(e.alcada_data_corte, CURDATE())) THEN
-    INSERT IGNORE INTO `aprovacao_titulo` (`PAGAR_ID`, `FILIAL`, `SITUACAO`, `REABRIR`, `VALOR`, `FORNECEDOR`, `CRIADO_EM`, `ATUALIZADO_EM`)
-    VALUES (NEW.CODIGO, NEW.FILIAL, 'A', 'S', NEW.VALOR, NEW.FORNECEDOR, NOW(), NOW());
-  END IF;
-END$$
-
--- Título na aprovação: (1) provisão que vira título entra no motor; (2) agrupado sai da fila e volta se o
--- agrupamento for desfeito; (3) valor, fornecedor, plano, centro de custo, projeto ou empresa alterados reabrem a
--- aprovação; (4) a liberação só é gravada pelo motor; (5) a baixa só depois de autorizado (AP).
--- A conexão do motor (SAX Web) marca @alcada_motor = 1 e grava a liberação; as conferências 3 a 5 não valem para ela.
-CREATE TRIGGER `alcada_ct_pagar_bu` BEFORE UPDATE ON `ct_pagar` FOR EACH ROW
-BEGIN
-  DECLARE v_sit VARCHAR(2);
-  DECLARE v_motor INT DEFAULT IFNULL(@alcada_motor, 0);
-  SET v_sit = (SELECT `SITUACAO` FROM `aprovacao_titulo` WHERE `PAGAR_ID` = OLD.CODIGO);
-
-  IF v_sit IS NULL AND OLD.PROVISAO = 'S' AND NEW.PROVISAO <> 'S' AND NEW.VALOR_PAGO = 0 AND NEW.AGRUP_DESTINO = 0
-     AND EXISTS (SELECT 1 FROM `${DB_PREFIX}_principal`.`empresa_parametros` e
-                  WHERE e.empresa_id = NEW.FILIAL AND e.alcada_ativa = 'S'
-                    AND CURDATE() >= IFNULL(e.alcada_data_corte, CURDATE())) THEN
-    INSERT IGNORE INTO `aprovacao_titulo` (`PAGAR_ID`, `FILIAL`, `SITUACAO`, `REABRIR`, `VALOR`, `FORNECEDOR`, `CRIADO_EM`, `ATUALIZADO_EM`)
-    VALUES (OLD.CODIGO, NEW.FILIAL, 'A', 'S', NEW.VALOR, NEW.FORNECEDOR, NOW(), NOW());
-    SET NEW.LIBERADO_PAGAMENTO = 'N';
-    SET v_sit = 'A';
-  END IF;
-
-  IF v_sit IS NOT NULL THEN
-    IF NEW.AGRUP_DESTINO <> 0 AND OLD.AGRUP_DESTINO = 0 THEN
-      UPDATE `aprovacao_titulo` SET `SITUACAO` = 'X', `ATUALIZADO_EM` = NOW() WHERE `PAGAR_ID` = OLD.CODIGO;
-      SET v_sit = 'X';
-    ELSEIF NEW.AGRUP_DESTINO = 0 AND OLD.AGRUP_DESTINO <> 0 AND v_sit = 'X' THEN
-      UPDATE `aprovacao_titulo` SET `SITUACAO` = 'A', `REABRIR` = 'S', `ATUALIZADO_EM` = NOW() WHERE `PAGAR_ID` = OLD.CODIGO;
-      SET NEW.LIBERADO_PAGAMENTO = 'N';
-      SET v_sit = 'A';
-    END IF;
-  END IF;
-
-  IF v_sit IS NOT NULL AND v_sit <> 'X' AND v_motor = 0 THEN
-    IF OLD.VALOR_PAGO = 0 AND NEW.VALOR_PAGO = 0
-       AND (NEW.VALOR <> OLD.VALOR OR NEW.FORNECEDOR <> OLD.FORNECEDOR OR NEW.CENTRO_CUSTO <> OLD.CENTRO_CUSTO
-            OR NEW.DEPART <> OLD.DEPART OR IFNULL(NEW.ID_PROJETO, 0) <> IFNULL(OLD.ID_PROJETO, 0) OR NEW.FILIAL <> OLD.FILIAL) THEN
-      UPDATE `aprovacao_titulo` SET `SITUACAO` = 'A', `REABRIR` = 'S', `ATUALIZADO_EM` = NOW() WHERE `PAGAR_ID` = OLD.CODIGO;
-      SET NEW.LIBERADO_PAGAMENTO = 'N';
-      SET v_sit = 'A';
-    END IF;
-    IF NEW.LIBERADO_PAGAMENTO = 'S' AND OLD.LIBERADO_PAGAMENTO <> 'S' THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Título com aprovação por alçada: a liberação é feita pela cadeia de aprovação.';
-    END IF;
-    IF v_sit <> 'AP' AND (NEW.VALOR_PAGO > OLD.VALOR_PAGO OR (NEW.COD_CAIXA <> OLD.COD_CAIXA AND NEW.COD_CAIXA <> 0)) THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Título aguardando aprovação por alçada: a baixa só é permitida depois da cadeia concluída.';
-    END IF;
-  END IF;
-END$$
 
 CREATE TRIGGER `aprovacao_trilha_bu` BEFORE UPDATE ON `aprovacao_trilha` FOR EACH ROW
 BEGIN

@@ -22,6 +22,8 @@ const creditoFornecedor = require('./credito_fornecedor');
  *   gerarPagamentoBaixado / excluirPagamentoGerado   título a pagar já baixado e conciliado (taxas da conciliadora)
  *   baixarPeloExtrato                                baixa pela conciliação do extrato (OFX/Open Finance): lançamento
  *                                                    conciliado + títulos (juros, desconto ou parcial)
+ *   baixarPeloRetornoBancario                        baixa pelo retorno da remessa de pagamento (CNAB): lançamento
+ *                                                    na conta do convênio, não conciliado (o extrato concilia depois)
  * Na baixa e no estorno de títulos a receber, a comissão é liberada/bloqueada como no desktop (comissao.js, parâmetros
  * TIPO_PGTO_COMIS e LIBER_COMIS); a baixa de vários títulos segue o parâmetro PERMITIR_BAIXA_MULTIPLA.
  * Primitivas para quem precisa compor (sempre na transação de quem chama): banco, conta, titulo.
@@ -399,8 +401,50 @@ async function baixarPeloExtrato(t, { conta: contaId, tipoLancamento, data, valo
 // Recebimentos com todas as espécies (dinheiro, Pix, cheque, cartão, crédito do cliente, troco, parcial): receber.js
 const receber = require('./receber');
 
+/**
+ * Baixa pelo retorno do banco (pagamento por remessa CNAB, services/financeiro/remessa_pagamento): o banco confirmou
+ * o pagamento (ocorrência 00). Um lançamento de débito por título na conta do convênio, na data real e com o valor
+ * real do pagamento, **sem conciliar** — a conciliação pelo extrato concilia esse lançamento com a linha do banco,
+ * sem baixar de novo. Pago a mais que o devido entra como juros; a menos, como desconto. A conexão marca
+ * @pagamento_retorno = 1: o gatilho de ct_pagar só aceita a baixa do título enviado ao banco por este caminho.
+ * Use dentro de comTravaCodBaixa (o código da baixa é reservado aqui) e da transação de quem chama.
+ * pedido: { conta, codigo, data, valorPago, historico } → { codigo, cod_baixa, lancamento, antes, depois } ou null (já baixado).
+ */
+async function baixarPeloRetornoBancario(t, { conta: contaId, codigo, data, valorPago, historico }) {
+	const dia = b.dataValida(data);
+	if (!dia) throw new b.ErroBaixa(422, 'Retorno sem a data do pagamento.');
+	const c = await conta.dados(t, contaId);
+	if (!c) throw new b.ErroBaixa(422, `Conta movimento ${contaId} do convênio não encontrada.`);
+	const tit = await titulo.ler(t, 'P', codigo, { travar: true });
+	if (!tit) throw new b.ErroBaixa(404, `Título a pagar ${codigo} não encontrado.`);
+	if (tit.baixado) return null;
+	await conferirAlcada('P', [tit.codigo], t);
+	const pago = b.r2(valorPago) || totalDevido(tit);
+	const devido = totalDevido(tit);
+	const ajustes = {};
+	if (pago > devido) ajustes.juros = b.r2((Number(tit.juros) || 0) + (pago - devido));
+	if (pago < devido) ajustes.desconto = b.r2((Number(tit.desconto) || 0) + (devido - pago));
+	const codBaixa = await b.proximoCodigoBaixa(t);
+	await b.executar('SET @pagamento_retorno = 1', {}, t);
+	try {
+		const mv = await conta.lancar(t, {
+			conta: c.codigo, tipo: 'D', valor: pago, plano: tit.plano, centro: tit.centro, data: dia,
+			historico: historico || `Pagamento pelo banco: ${tit.documento || tit.codigo}`,
+			extras: { ID_PROJETO: tit.projeto || null, ID_ATIVIDADE: tit.atividade || null },
+		});
+		await titulo.vincularConta(t, { tipo: 'P', titulo: tit.codigo, lancamento: mv, codBaixa });
+		await titulo.gravarBaixa(t, 'P', tit.codigo, { data: dia, valorPago: pago, ...ajustes });
+		return {
+			codigo: tit.codigo, cod_baixa: codBaixa, lancamento: mv,
+			antes: { data_pagamento: tit.data_pagamento, valor_pago: b.r2(tit.valor_pago) }, depois: { data_pagamento: dia, valor_pago: pago, ...ajustes },
+		};
+	} finally {
+		await b.executar('SET @pagamento_retorno = 0', {}, t);
+	}
+}
+
 module.exports = {
 	banco: b, conta, titulo, caixa, credito: creditoCliente, creditoFornecedor, ErroBaixa: b.ErroBaixa, receber,
 	totalDevido, normalizarPedido, conferirTitulos, conferirBaixaMultipla, conferirAceite, baixar, estornar, comissao,
-	gerarPagamentoBaixado, excluirPagamentoGerado, baixarPeloExtrato,
+	gerarPagamentoBaixado, excluirPagamentoGerado, baixarPeloExtrato, baixarPeloRetornoBancario,
 };
