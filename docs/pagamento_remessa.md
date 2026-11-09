@@ -52,6 +52,9 @@ bancária ou sem dados), além de banco, agência e conta (`controllers/compra/f
 `pagamento_titulo.SITUACAO` RE/AG: o gatilho `alcada_ct_pagar_bu` recusa a baixa (valor pago ou caixa) fora da conexão
 do retorno (`@pagamento_retorno = 1`) e `pagamento_ct_pagar_bd` recusa a exclusão — vale para o desktop e para a API.
 Alterar valor, fornecedor, vencimento, agrupamento ou desfazer a liberação marca `CANCELAR = 'S'`.
+Na tela Pagamentos, baixar ou remover um título RE/AG mostra o aviso antes (`avisarSeNoBanco` em
+`payments/utils/banco.js`). O motivo do título fica "Cancelamento gerado (aguardando envio ao banco)" até o arquivo da
+remessa de cancelamento ser baixado, quando passa a "Cancelamento enviado ao banco".
 
 ## Pendências conhecidas
 

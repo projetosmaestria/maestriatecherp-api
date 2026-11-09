@@ -284,7 +284,7 @@ function montarPagamento(l, { conv, hoje, hora, feriados = [], pagarHoje = false
 	if (l.alcada) {
 		if (l.alcada !== 'AP') pendencias.push({ codigo: 'APROVACAO', mensagem: 'Aguardando a aprovação por alçada.' });
 	} else if (l.liberado !== 'S') {
-		pendencias.push({ codigo: 'APROVACAO', mensagem: 'Não liberado para pagamento (Aprovar pagamento, 115.16).' });
+		pendencias.push({ codigo: 'APROVACAO', mensagem: 'Pagamento ainda não aprovado (use "Aprovar pagamento" no título).' });
 	}
 	const valor = b.r2((Number(l.valor) || 0) - (Number(l.desconto) || 0) + (Number(l.juros) || 0) + (Number(l.multa) || 0));
 	if (!(valor > 0)) pendencias.push({ codigo: 'VALOR', mensagem: 'Título sem valor a pagar.' });
@@ -467,7 +467,7 @@ async function gravarRemessa(t, { conv, tipo, pagamentos, usuario, titulosDe }) 
 				ON DUPLICATE KEY UPDATE FORMA = VALUES(FORMA), SITUACAO = 'RE', MOTIVO = '', CANCELAR = 'N', ITEM_ID = VALUES(ITEM_ID), DATA_AGENDADA = VALUES(DATA_AGENDADA),
 				ATUALIZADO_EM = VALUES(ATUALIZADO_EM), ATUALIZADO_POR = VALUES(ATUALIZADO_POR)`, { p: pagarId, forma: p.forma, item: itemId, data: p.data, agora, u: Number(usuario) || 0 }, t);
 		} else {
-			await b.executar(`UPDATE ${FIN()}.pagamento_titulo SET CANCELAR = 'S', MOTIVO = 'Cancelamento enviado ao banco', ATUALIZADO_EM = :agora, ATUALIZADO_POR = :u WHERE PAGAR_ID = :p`,
+			await b.executar(`UPDATE ${FIN()}.pagamento_titulo SET CANCELAR = 'S', MOTIVO = 'Cancelamento gerado (aguardando envio ao banco)', ATUALIZADO_EM = :agora, ATUALIZADO_POR = :u WHERE PAGAR_ID = :p`,
 				{ p: pagarId, agora, u: Number(usuario) || 0 }, t);
 		}
 	}
@@ -632,6 +632,9 @@ async function arquivo(id, usuario) {
 		if (rem.situacao === 'L') {
 			await conferirTitulosDaRemessa(rem, t);
 			await b.executar(`UPDATE ${FIN()}.pagamento_remessa SET SITUACAO = 'E', ENVIADA_EM = :agora, ENVIADA_POR = :u WHERE ID = :id`, { id: rem.id, agora: agoraTexto(), u: Number(usuario) || 0 }, t);
+			// Cancelamento: o motivo do título só diz "enviado" quando o arquivo sai para o banco
+			await b.executar(`UPDATE ${FIN()}.pagamento_titulo pt JOIN ${FIN()}.pagamento_remessa_item i ON i.PAGAR_ID = pt.PAGAR_ID AND i.REMESSA_ID = :id AND i.MOVIMENTO = 'C'
+				SET pt.MOTIVO = 'Cancelamento enviado ao banco' WHERE pt.CANCELAR = 'S'`, { id: rem.id }, t);
 		}
 		return { nome: rem.nome_arquivo, conteudo: rem.arquivo, primeira: rem.situacao === 'L', remessa: rem };
 	});
@@ -653,6 +656,9 @@ async function descartar(id, usuario, motivo = '') {
 			if (i.movimento === 'I') {
 				await b.executar(`UPDATE ${FIN()}.pagamento_titulo SET SITUACAO = 'NE', MOTIVO = 'Remessa descartada', ITEM_ID = 0, DATA_AGENDADA = NULL, ATUALIZADO_EM = :agora, ATUALIZADO_POR = :u
 					WHERE PAGAR_ID = :p AND ITEM_ID = :item`, { p: i.codigo, item: i.id, agora, u: Number(usuario) || 0 }, t);
+			} else {
+				await b.executar(`UPDATE ${FIN()}.pagamento_titulo SET MOTIVO = 'Remessa de cancelamento descartada', ATUALIZADO_EM = :agora, ATUALIZADO_POR = :u
+					WHERE PAGAR_ID = :p AND CANCELAR = 'S'`, { p: i.codigo, agora, u: Number(usuario) || 0 }, t);
 			}
 		}
 		await b.executar(`UPDATE ${FIN()}.pagamento_remessa_item SET SITUACAO = 'CA', MENSAGEM = 'Remessa descartada', ATUALIZADO_EM = :agora WHERE REMESSA_ID = :id`, { id: rem.id, agora }, t);
