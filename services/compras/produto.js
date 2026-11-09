@@ -256,6 +256,21 @@ module.exports.list = async function(params) {
         console.error("Erro ao buscar mapa de estoques:", errEstoqueMap);
     }
 
+    // Fotos da página de uma vez: código da principal (menor sequência) e quantidade, sem ler as imagens
+    // (o aplicativo baixa a miniatura por GET /produto/foto/:id?largura=200&sem_padrao=1)
+    const fotosMap = new Map();
+    if (prodCodigos.length) {
+        try {
+            const pub = require('../../utils/banco_empresa').banco('publico');
+            const [linhas] = await dbPublico.query(`SELECT f.PRODUTO produto, f.CODIGO codigo, m.n qtd FROM ${pub}.fotos_prod f
+                JOIN (SELECT PRODUTO, MIN(SEQ) s, COUNT(*) n FROM ${pub}.fotos_prod WHERE PRODUTO IN (:lista) GROUP BY PRODUTO) m
+                  ON m.PRODUTO = f.PRODUTO AND m.s = f.SEQ`, { replacements: { lista: prodCodigos.map(Number) } });
+            linhas.forEach((l) => fotosMap.set(Number(l.produto), { foto_id: Number(l.codigo), qtd_fotos: Number(l.qtd) }));
+        } catch (errFotos) {
+            console.error('Erro ao buscar as fotos dos produtos:', errFotos.message);
+        }
+    }
+
     // Unidades de todos os produtos da página de uma vez (antes: findOne por produto, sem ordem)
     let unidadesMap = new Map();
     try {
@@ -284,6 +299,11 @@ module.exports.list = async function(params) {
 		} else {
 			produto.estoque_real = estqCalculado;
 		}
+
+        const fotoInfo = fotosMap.get(codNum);
+        produto.tem_foto = !!fotoInfo;
+        produto.foto_id = fotoInfo ? fotoInfo.foto_id : null;
+        produto.qtd_fotos = fotoInfo ? fotoInfo.qtd_fotos : 0;
 
         const nomeMarca = marcaMap.get(produto.marca_id) || '-';
         produto.marca_nome = nomeMarca;

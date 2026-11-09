@@ -58,10 +58,20 @@ router.post('/:id/precos/:tabela/simular', verificarjwt, (req, res) => precosPro
 
 /* GET arquivo de uma foto (sem token, para <img>) */
 router.get('/foto/arquivo/:codigo', (req, res) => {
+	/* #swagger.tags = ['Compras'] */
+	/* #swagger.description = `Uma foto do produto pelo código (fotos_prod.CODIGO, ver GET /produto/:id/fotos). Aceita <code>?largura=</code> (miniatura) e ETag/304 como GET /produto/foto/:id; 404 sem foto.` */
 	cadastro.fotoArquivo(req, res);
 });
 
 /* Fotos do produto na tela de cadastro: incluir, ordenar e remover */
+/* GET relação das fotos (sem conteúdo) */
+router.get('/:id/fotos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Compras'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Relação leve das fotos do produto: codigo (para GET /produto/foto/arquivo/:codigo), seq, descricao e principal. Sem o conteúdo das imagens.` */
+	cadastro.fotoListar(req, res);
+});
+
 router.post('/:id/fotos', verificarjwt, (req, res) => {
 	cadastro.fotoEnviar(req, res);
 });
@@ -76,6 +86,8 @@ router.delete('/:id/fotos/:foto', verificarjwt, (req, res) => {
 
 /* GET foto */
 router.get('/foto/:id', (req, res) => {
+	/* #swagger.tags = ['Compras'] */
+	/* #swagger.description = `Foto principal do produto (sem token, para <img>). <code>?largura=48..1200</code> devolve a miniatura JPEG reduzida (cache no servidor); a resposta leva ETag e devolve 304 com If-None-Match da mesma versão. Sem foto: a imagem padrão, ou 404 com <code>?sem_padrao=1</code>. A listagem (GET /produto/) informa tem_foto, foto_id e qtd_fotos.` */
 	produto.foto_download(req, res);
 });
 

@@ -163,59 +163,41 @@ function getDiretorioFotos() {
 	return path.resolve(appDir, bancoEmpresa.config('CAMINHO_FOTOS'));
 }
 
+/**
+ * GET /produto/foto/:id — foto principal do produto (sem token, para <img>). ?largura=200 devolve a miniatura (cache e
+ * ETag em services/compras/produto_miniatura.js; 304 quando o aparelho já tem a versão). Sem foto: a imagem padrão, ou
+ * 404 com ?sem_padrao=1 (o aplicativo mostra o ícone sem baixar nada).
+ */
 module.exports.foto_download = async (req, res) => {
+	const miniatura = require('../../services/compras/produto_miniatura');
 	try {
-		const foto = await FotoProduto.findOne({where: { produto: helper.verificarDecodificarPk(req.params.id), seq: 1 }});
-		const appDir = path.dirname(require.main.filename);
-		const diretorioFotos = getDiretorioFotos();
-
-		let fileToLoad = null;
-
+		const foto = await FotoProduto.findOne({ where: { produto: helper.verificarDecodificarPk(req.params.id) }, order: [['seq', 'ASC']] });
+		let imagem = null;
+		const bruto = foto && foto.dataValues ? foto.dataValues.foto : null;
 		// Foto gravada no banco (padrão do SAX desktop e da tela de cadastro)
-		const tipo = foto && foto.dataValues && Cadastro.tipoImagem(foto.dataValues.foto);
-		if (tipo) {
-			res.writeHead(200, { 'Content-Type': tipo });
-			return res.end(foto.dataValues.foto);
-		}
-
+		const tipo = bruto && Cadastro.tipoImagem(bruto);
+		if (tipo) imagem = { buffer: Buffer.isBuffer(bruto) ? bruto : Buffer.from(bruto), mime: tipo };
 		// Foto gravada como arquivo na pasta de fotos (GRAVAR_FOTO = 'C'): CAMINHO_FOTOS ou parametros.FOTOS acessível
-		const conteudo = foto && foto.dataValues ? require('./produto_fotos').conteudoFoto(foto.dataValues.foto) : null;
-		const naPasta = conteudo && conteudo.tipo === 'arquivo' ? await require('./produto_fotos').lerArquivo(conteudo.nome) : null;
-		if (naPasta) {
-			res.writeHead(200, { 'Content-Type': naPasta.mime });
-			return res.end(naPasta.buffer);
-		}
-
-		if (foto != null && foto.dataValues && foto.dataValues.foto) {
-			const fotoNome = Buffer.isBuffer(foto.dataValues.foto) ? foto.dataValues.foto.toString('utf8') : foto.dataValues.foto;
-			console.log(">>> Foto encontrada no DB, nome:", fotoNome);
-			
-			const caminhoArquivo = path.join(diretorioFotos, fotoNome);
-			console.log("Tentando ler arquivo em:", caminhoArquivo);
-
-			if (fs.existsSync(caminhoArquivo)) {
-				console.log(">>> Arquivo fisico lido no diretorioFotos:", caminhoArquivo);
-				fileToLoad = fs.readFileSync(caminhoArquivo);
-			} else {
-				console.log(">>> ERRO: Arquivo nao existe no caminho fornecido pelo .env");
+		if (!imagem && bruto) {
+			const conteudo = require('./produto_fotos').conteudoFoto(bruto);
+			if (conteudo && conteudo.tipo === 'arquivo') imagem = await require('./produto_fotos').lerArquivo(conteudo.nome);
+			// Nome de arquivo antigo, relativo a CAMINHO_FOTOS
+			if (!imagem) {
+				const nome = Buffer.isBuffer(bruto) ? bruto.toString('utf8') : String(bruto);
+				const caminho = path.join(getDiretorioFotos(), path.basename(nome));
+				if (getDiretorioFotos() && fs.existsSync(caminho)) imagem = { buffer: fs.readFileSync(caminho), mime: 'image/jpeg' };
 			}
-		} else {
-			console.log(">>> ERRO: Foto nao retornou do banco de dados (findOne resultou vazio ou coluna foto em branco).");
 		}
-
-		if (!fileToLoad) {
-			console.log(">>> Carregando no_image.jpg como fallback.");
-			fileToLoad = fs.readFileSync(path.join(appDir, 'no_image.jpg'));
+		if (!imagem) {
+			if (miniatura.semPadrao(req.query)) return res.status(404).end();
+			imagem = { buffer: fs.readFileSync(path.join(path.dirname(require.main.filename), 'no_image.jpg')), mime: 'image/jpeg' };
 		}
-		
-		res.writeHead(200, {'Content-Type': 'image/jpeg' });
-		res.end(fileToLoad, 'binary');
+		return await miniatura.responder(req, res, imagem);
 	} catch (erro) {
-		console.error("Erro ao realizar download da foto:", erro);
-		const appDir = path.dirname(require.main.filename);
-		const fileToLoad = fs.readFileSync(path.join(appDir, 'no_image.jpg'));
-		res.writeHead(200, {'Content-Type': 'image/jpeg' });
-		res.end(fileToLoad, 'binary');
+		console.error('Erro ao realizar download da foto:', erro);
+		if (miniatura.semPadrao(req.query)) return res.status(404).end();
+		res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+		res.end(fs.readFileSync(path.join(path.dirname(require.main.filename), 'no_image.jpg')), 'binary');
 	}
 }
 

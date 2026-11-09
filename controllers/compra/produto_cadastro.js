@@ -919,6 +919,18 @@ async function renumerarFotos(codigo, ordem, transaction) {
 	}
 }
 
+/** GET /produto/:id/fotos — só a relação das fotos (código, sequência, descrição), sem o conteúdo. */
+module.exports.fotoListar = async function (req, res) {
+	try {
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+		const lista = await listarFotos(codigo);
+		res.json(lista.map((f) => ({ codigo: f.codigo, seq: f.seq, descricao: f.descricao || '', principal: f.seq === Math.min(...lista.map((x) => x.seq)) })));
+	} catch (erro) {
+		console.error('Fotos do produto:', erro);
+		res.status(500).json({ message: 'Erro ao listar as fotos do produto.' });
+	}
+};
+
 module.exports.fotoArquivo = async function (req, res) {
 	try {
 		const [foto] = await consultar('SELECT PRODUTO produto, FOTO foto FROM fotos_prod WHERE CODIGO = :id', { id: Number(req.params.codigo) || 0 });
@@ -928,8 +940,8 @@ module.exports.fotoArquivo = async function (req, res) {
 		// Gravada pelo desktop (ou pelo SAX Web) como arquivo na pasta de fotos
 		else if (conteudo.tipo === 'arquivo') imagem = await fotos.lerArquivo(conteudo.nome);
 		if (!imagem) return res.status(404).end();
-		res.writeHead(200, { 'Content-Type': imagem.mime, 'Cache-Control': 'private, max-age=300' });
-		res.end(imagem.buffer);
+		// ?largura= devolve a miniatura (cache e ETag: services/compras/produto_miniatura.js)
+		return await require('../../services/compras/produto_miniatura').responder(req, res, imagem);
 	} catch (erro) {
 		console.log(erro);
 		res.status(500).end();
