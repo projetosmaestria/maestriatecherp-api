@@ -143,6 +143,7 @@ module.exports = function (app) {
     app.use('/caracteristica_cadastro', require('./routes/vendas/caracteristica_cadastro'));
     app.use('/classificacao_produto', require('./routes/vendas/classificacao_produto'));
     app.use('/localidade', require('./routes/vendas/localidade'));
+    app.use('/tipo_os_cadastro', require('./routes/vendas/tipo_os_cadastro'));
     app.use('/servico', require('./routes/compra/servico'));
     app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tipo_administracao', require('./routes/imobiliaria/tipo_administracao'));
