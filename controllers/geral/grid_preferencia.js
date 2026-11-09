@@ -296,6 +296,11 @@ const TELAS = {
 		const c = require('../../services/vendas/regra_comissao/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Venda e Faturamento > Cadastros > Produtos > Características (sem as colunas de orçamento nos bancos sem carac_orca, ver consulta.opcoesBanco)
+	caracteristicas: () => {
+		const c = require('../../services/vendas/caracteristica/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

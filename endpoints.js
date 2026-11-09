@@ -140,6 +140,7 @@ module.exports = function (app) {
     app.use('/padronizado', require('./routes/compra/padronizado'));
     app.use('/padronizado_cadastro', require('./routes/vendas/padronizado_cadastro'));
     app.use('/regra_comissao', require('./routes/vendas/regra_comissao'));
+    app.use('/caracteristica_cadastro', require('./routes/vendas/caracteristica_cadastro'));
     app.use('/servico', require('./routes/compra/servico'));
     app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tipo_administracao', require('./routes/imobiliaria/tipo_administracao'));
