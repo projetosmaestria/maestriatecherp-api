@@ -237,6 +237,10 @@ const TELAS = {
 		const f = require('../financeiro/credito_fornecedor_filtros');
 		return { nome: 'Créditos de fornecedores', campos: f.campos(), permitido: f.permitido };
 	},
+	cheques_emitidos: () => {
+		const c = require('../../services/financeiro/cheque_emitido/catalogo');
+		return { nome: 'Cheques emitidos', campos: c.campos(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { nome: 'Bancos', campos: f.campos(), permitido: f.permitido };

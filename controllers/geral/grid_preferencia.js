@@ -281,6 +281,11 @@ const TELAS = {
 		const f = require('../financeiro/credito_fornecedor_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Financeiro > Pagamentos > Cheques emitidos
+	cheques_emitidos: () => {
+		const c = require('../../services/financeiro/cheque_emitido/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
