@@ -286,6 +286,11 @@ const TELAS = {
 		const c = require('../../services/financeiro/cheque_emitido/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Venda e Faturamento > Cadastros > Padronizados
+	padronizados: () => {
+		const c = require('../../services/vendas/padronizado/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

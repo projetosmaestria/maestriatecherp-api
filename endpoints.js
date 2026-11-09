@@ -138,6 +138,7 @@ module.exports = function (app) {
     app.use('/cotacao_publica', require('./routes/compra/cotacao_publica'));
     app.use('/produto', require('./routes/compra/produto'));
     app.use('/padronizado', require('./routes/compra/padronizado'));
+    app.use('/padronizado_cadastro', require('./routes/vendas/padronizado_cadastro'));
     app.use('/servico', require('./routes/compra/servico'));
     app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tipo_administracao', require('./routes/imobiliaria/tipo_administracao'));
