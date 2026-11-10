@@ -241,6 +241,70 @@ const TELAS = {
 		const f = require('../financeiro/credito_fornecedor_filtros');
 		return { nome: 'Créditos de fornecedores', campos: f.campos(), permitido: f.permitido };
 	},
+	cotacoes_sucata: () => {
+		const f = require('../financeiro/cotacao_sucata_filtros');
+		return { nome: 'Cotações de sucata', campos: f.campos(), permitido: f.permitido };
+	},
+	despesas_viagem: () => {
+		const f = require('../financeiro/despesa_viagem_filtros');
+		return { nome: 'Despesas de viagem', campos: f.campos(), permitido: f.permitido };
+	},
+	indices_financeiros: () => {
+		const f = require('../financeiro/indice_financeiro_filtros');
+		return { nome: 'Índices financeiros', campos: f.campos(), permitido: f.permitido };
+	},
+	feriados: () => {
+		const f = require('../financeiro/feriado_filtros');
+		return { nome: 'Feriados', campos: f.campos(), permitido: f.permitido };
+	},
+	bandeiras_cartao: () => {
+		const f = require('../financeiro/cartao_bandeira_filtros');
+		return { nome: 'Redes e bandeiras de cartão', campos: f.campos(), permitido: f.permitido };
+	},
+	descontos_duplicatas: () => {
+		const f = require('../financeiro/desconto_duplicata_filtros');
+		return { nome: 'Descontos de duplicatas', campos: f.campos(), permitido: f.permitido };
+	},
+	links_pagamento: () => {
+		const f = require('../financeiro/link_pagamento_filtros');
+		return { nome: 'Links de pagamento', campos: f.campos(), permitido: f.permitido };
+	},
+	cheques_emitidos: () => {
+		const c = require('../../services/financeiro/cheque_emitido/catalogo');
+		return { nome: 'Cheques emitidos', campos: c.campos(), permitido: async () => () => true };
+	},
+	padronizados: () => {
+		const c = require('../../services/vendas/padronizado/catalogo');
+		return { nome: 'Padronizados', campos: c.campos(), permitido: async () => () => true };
+	},
+	regras_comissao: () => {
+		const c = require('../../services/vendas/regra_comissao/catalogo');
+		return { nome: 'Regras de comissão', campos: c.campos(), permitido: async () => () => true };
+	},
+	caracteristicas: () => {
+		const c = require('../../services/vendas/caracteristica/catalogo');
+		return { nome: 'Características de produtos', campos: c.campos(), permitido: async () => () => true };
+	},
+	classificacao_produto: () => {
+		const c = require('../../services/vendas/classificacao_produto/catalogo');
+		return { nome: 'Classificação de produtos', campos: c.campos(), permitido: async () => () => true };
+	},
+	localidades: () => {
+		const c = require('../../services/vendas/localidade/catalogo');
+		return { nome: 'Localidades', campos: c.campos(), permitido: async () => () => true };
+	},
+	tipos_os: () => {
+		const c = require('../../services/vendas/tipo_os_cadastro/catalogo');
+		return { nome: 'Tipos de OS', campos: c.campos(), permitido: async () => () => true };
+	},
+	etiquetas_produto: () => {
+		const c = require('../../services/vendas/etiqueta_produto/catalogo');
+		return { nome: 'Etiquetas do produto', campos: c.campos(), permitido: async () => () => true };
+	},
+	modelos_produto: () => {
+		const c = require('../../services/vendas/modelo_produto/catalogo');
+		return { nome: 'Modelos de produto', campos: c.campos(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { nome: 'Bancos', campos: f.campos(), permitido: f.permitido };

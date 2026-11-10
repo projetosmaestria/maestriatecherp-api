@@ -287,6 +287,91 @@ const TELAS = {
 		const f = require('../financeiro/credito_fornecedor_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Financeiro > Cadastros > Cotação de sucata
+	cotacoes_sucata: () => {
+		const f = require('../financeiro/cotacao_sucata_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Cadastros > Despesas de viagem
+	despesas_viagem: () => {
+		const f = require('../financeiro/despesa_viagem_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Cadastros > Índice financeiro
+	indices_financeiros: () => {
+		const f = require('../financeiro/indice_financeiro_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Cadastros > Feriados
+	feriados: () => {
+		const f = require('../financeiro/feriado_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Cadastros > Redes e bandeiras de cartão
+	bandeiras_cartao: () => {
+		const f = require('../financeiro/cartao_bandeira_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Movimentação > Descontos de duplicatas
+	descontos_duplicatas: () => {
+		const f = require('../financeiro/desconto_duplicata_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Recebimentos > Links de pagamento
+	links_pagamento: () => {
+		const f = require('../financeiro/link_pagamento_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Pagamentos > Cheques emitidos
+	cheques_emitidos: () => {
+		const c = require('../../services/financeiro/cheque_emitido/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Venda e Faturamento > Cadastros > Padronizados
+	padronizados: () => {
+		const c = require('../../services/vendas/padronizado/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Venda e Faturamento > Cadastros > Regras de comissão
+	regras_comissao: () => {
+		const c = require('../../services/vendas/regra_comissao/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Venda e Faturamento > Cadastros > Produtos > Características (sem as colunas de orçamento nos bancos sem carac_orca, ver consulta.opcoesBanco)
+	caracteristicas: () => {
+		const c = require('../../services/vendas/caracteristica/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Venda e Faturamento > Produtos > Classificação de produtos
+	classificacao_produto: () => {
+		const c = require('../../services/vendas/classificacao_produto/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Venda e Faturamento > Cadastros > Localidades (a distância some nos bancos sem a coluna, ver consulta.estrutura)
+	localidades: () => {
+		const c = require('../../services/vendas/localidade/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Venda e Faturamento > Cadastros > Tipos de OS
+	tipos_os: () => {
+		const c = require('../../services/vendas/tipo_os_cadastro/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Venda e Faturamento > Produtos > Etiquetas do produto
+	etiquetas_produto: () => {
+		const c = require('../../services/vendas/etiqueta_produto/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Venda e Faturamento > Produtos > Modelos de produto
+	modelos_produto: () => {
+		const c = require('../../services/vendas/modelo_produto/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Venda e Faturamento > Produtos > Alteração dinâmica de produtos (passo 1, escolha dos produtos)
+	produtos_alteracao: () => {
+		const s = require('../../services/vendas/produto_alteracao');
+		return { colunas: async () => s.catalogo.colunas((await s.consulta.estrutura()).cad_prod), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

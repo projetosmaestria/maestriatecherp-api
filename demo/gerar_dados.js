@@ -62,6 +62,7 @@ const ETAPAS = [
   ['Acertos de estoque: entrada por inventário, saída por avaria, bloco por milheiro e unidade, tinta e argamassa com lote, acerto pela grade e um estornado (pela API)', require('./dados/acertos_estoque')],
   ['Transferências entre setores: em aberto (simples, com saldo insuficiente e com lote), efetuadas, cancelada, estornada, com OP e com pedido (pela API); Carla só consulta (053.01)', require('./dados/transferencias_setores')],
   ['Pagamentos por remessa: conta Sicredi com convênio, fornecedores com PIX/TED/crédito, remessa com retorno (agendado, pago, recusado), aguardando liberação, cancelamento e pendentes', require('./dados/pagamento_remessa')],
+  ['Financeiro > Cadastros: cotações de sucata, despesas de viagem (uma em solicitação), índices financeiros (IGP-M em títulos), feriados (um do Pedagógico) e redes e bandeiras (uma num cartão)', require('./dados/financeiro_cadastros')],
 ];
 
 (async () => {

@@ -24,6 +24,8 @@ const creditoFornecedor = require('./credito_fornecedor');
  *                                                    conciliado + títulos (juros, desconto ou parcial)
  *   baixarPeloRetornoBancario                        baixa pelo retorno da remessa de pagamento (CNAB): lançamento
  *                                                    na conta do convênio, não conciliado (o extrato concilia depois)
+ *   link.baixarTitulo / link.gerarTituloDoOrcamento  baixa pelo link de pagamento pago (XKEY Pagamentos / PIX Sicredi):
+ *                                                    conta do tipo de recebimento ou recebíveis do cartão (link_pagamento.js)
  * Na baixa e no estorno de títulos a receber, a comissão é liberada/bloqueada como no desktop (comissao.js, parâmetros
  * TIPO_PGTO_COMIS e LIBER_COMIS); a baixa de vários títulos segue o parâmetro PERMITIR_BAIXA_MULTIPLA.
  * Primitivas para quem precisa compor (sempre na transação de quem chama): banco, conta, titulo.
@@ -313,16 +315,17 @@ async function estornarNaTransacao({ tipo, codigo }, { transaction = null } = {}
 /**
  * GerarPagamento(..., Baixar = True, Concilia) + BaixarPagamento do desktop: título a pagar já baixado na conta
  * (lançamento de débito conciliado na data, saldos sistema e conciliado, contas_mvtos com COD_BAIXA próprio).
+ * conciliar: false lança sem conciliar (GerarPagamento(..., Concilia = False) do desktop, ex.: encargos do desconto de duplicatas).
  * Usado pelas taxas e antecipações da conciliadora. Devolve o CODIGO do ct_pagar; `logs` recebe as linhas do log do desktop.
  */
-async function gerarPagamentoBaixado(t, logs, { data, centro, valor, plano, filial, fornecedor, conta: contaId, tipoPagamento, documento, historico, dataLancamento, historicoLancamento }) {
-	const codigo = await titulo.inserirPagar(t, { filial, documento, fornecedor, valor, data, historico, plano, centro, tipoPagamento });
+async function gerarPagamentoBaixado(t, logs, { data, centro, valor, plano, filial, fornecedor, conta: contaId, tipoPagamento, documento, historico, dataLancamento, historicoLancamento, conciliar = true }) {
+	// Já nasce pago: fica fora da aprovação por alçada (inserido em aberto, o gatilho de ct_pagar recusaria a baixa)
+	const codigo = await titulo.inserirPagar(t, { filial, documento, fornecedor, valor, data, historico, plano, centro, tipoPagamento, pago: true });
 	logs.push(['1', `PAGAMENTO - Cód.: ${codigo}; Documento: ${documento}; Fornecedor: ${fornecedor}; Valor: ${b.moeda(valor)}`]);
-	await titulo.gravarBaixa(t, 'P', codigo, { data, valorPago: valor });
 	const [tipo] = await b.consultar(`SELECT NOME AS nome FROM ${b.FIN()}.tip_rece WHERE CODIGO = :tipoPagamento`, { tipoPagamento: tipoPagamento || 0 }, t);
 	logs.push(['5', `BAIXA DE PAGAMENTO - Documento: ${documento}; Valor Pago: ${b.moeda(valor)}; Data do Pgto.: ${b.dataBr(b.agora().data)}`]);
 	const lancamento = await conta.lancar(t, {
-		conta: contaId, tipo: 'D', valor, plano, centro, data: dataLancamento || b.agora().data, conciliacao: data,
+		conta: contaId, tipo: 'D', valor, plano, centro, data: dataLancamento || b.agora().data, conciliacao: conciliar ? data : '',
 		historico: historicoLancamento || `Baixa do Pagamento - Documento: ${documento}; Valor: ${b.moeda(valor)}; Fornecedor: ${fornecedor} ${tipo ? String(tipo.nome || '').trim() : ''}`,
 	});
 	await titulo.vincularConta(t, { tipo: 'P', titulo: codigo, lancamento, codBaixa: await b.proximoCodigoBaixa(t) });
@@ -447,4 +450,6 @@ module.exports = {
 	banco: b, conta, titulo, caixa, credito: creditoCliente, creditoFornecedor, ErroBaixa: b.ErroBaixa, receber,
 	totalDevido, normalizarPedido, conferirTitulos, conferirBaixaMultipla, conferirAceite, baixar, estornar, comissao,
 	gerarPagamentoBaixado, excluirPagamentoGerado, baixarPeloExtrato, baixarPeloRetornoBancario,
+	// Baixa pelo link de pagamento (XKEY Pagamentos / PIX Sicredi): services/financeiro/link_pagamento
+	link: require('./link_pagamento'),
 };
