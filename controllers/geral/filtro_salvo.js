@@ -301,6 +301,10 @@ const TELAS = {
 		const c = require('../../services/vendas/modelo_produto/catalogo');
 		return { nome: 'Modelos de produto', campos: c.campos(), permitido: async () => () => true };
 	},
+	servicos: () => {
+		const c = require('../../services/vendas/servico_cadastro/catalogo');
+		return { nome: 'Serviços', campos: c.campos(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { nome: 'Bancos', campos: f.campos(), permitido: f.permitido };

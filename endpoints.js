@@ -155,6 +155,7 @@ module.exports = function (app) {
     app.use('/modelo_produto', require('./routes/vendas/modelo_produto'));
     app.use('/produto_alteracao', require('./routes/vendas/produto_alteracao'));
     app.use('/servico', require('./routes/compra/servico'));
+    app.use('/servico_cadastro', require('./routes/vendas/servico_cadastro'));
     app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tipo_administracao', require('./routes/imobiliaria/tipo_administracao'));
     app.use('/ramo', require('./routes/imobiliaria/ramo'));

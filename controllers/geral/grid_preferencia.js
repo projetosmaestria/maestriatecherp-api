@@ -366,6 +366,11 @@ const TELAS = {
 		const s = require('../../services/vendas/produto_alteracao');
 		return { colunas: async () => s.catalogo.colunas((await s.consulta.estrutura()).cad_prod), permitido: async () => () => true };
 	},
+	// Venda e Faturamento > Serviços > Cadastro
+	servicos: () => {
+		const c = require('../../services/vendas/servico_cadastro/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
