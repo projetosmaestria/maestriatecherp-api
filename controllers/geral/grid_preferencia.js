@@ -306,6 +306,16 @@ const TELAS = {
 		const f = require('../financeiro/cartao_bandeira_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Financeiro > Movimentação > Descontos de duplicatas
+	descontos_duplicatas: () => {
+		const f = require('../financeiro/desconto_duplicata_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Recebimentos > Links de pagamento
+	links_pagamento: () => {
+		const f = require('../financeiro/link_pagamento_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Financeiro > Pagamentos > Cheques emitidos
 	cheques_emitidos: () => {
 		const c = require('../../services/financeiro/cheque_emitido/catalogo');

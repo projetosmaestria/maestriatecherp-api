@@ -84,6 +84,8 @@ module.exports = function (app) {
     app.use('/indice_financeiro', require('./routes/financeiro/indice_financeiro'));
     app.use('/feriado', require('./routes/financeiro/feriado'));
     app.use('/cartao_bandeira', require('./routes/financeiro/cartao_bandeira'));
+    app.use('/link_pagamento', require('./routes/financeiro/link_pagamento'));
+    app.use('/desconto_duplicata', require('./routes/financeiro/desconto_duplicata'));
     app.use('/credito_fornecedor', require('./routes/financeiro/credito_fornecedor'));
     app.use('/banco', require('./routes/financeiro/banco'));
     app.use('/plano_financeiro', require('./routes/financeiro/plano_financeiro'));

@@ -121,17 +121,23 @@ async function excluirPagarGerado(t, codigo) {
 	return b.executar(`DELETE FROM ${b.FIN()}.ct_pagar WHERE CODIGO = :codigo`, { codigo: Number(codigo) || 0 }, t);
 }
 
-/** INSERT de um título a pagar (GerarPagamento do desktop), ainda em aberto; devolve o CODIGO. */
-async function inserirPagar(t, { filial, documento, fornecedor, valor, data, historico, plano, centro, tipoPagamento }) {
+/**
+ * INSERT de um título a pagar (GerarPagamento do desktop); devolve o CODIGO. Em aberto, ou já pago com `pago: true`
+ * (valor pago = valor, na data, PROVISAO 'N'): o título que nasce pago fica fora da aprovação por alçada (gatilho de
+ * ct_pagar), o que não acontece quando ele é inserido em aberto e baixado em seguida.
+ */
+async function inserirPagar(t, { filial, documento, fornecedor, valor, data, historico, plano, centro, tipoPagamento, pago = false }) {
+	// baixas-somente-leitura: só a baixa (gerarPagamentoBaixado) insere o título já pago
 	return b.inserir(`
 		INSERT INTO ${b.FIN()}.ct_pagar (FILIAL, DOCUMENTO, FORNECEDOR, VALOR, VENCIMENTO, HISTORICO, CENTRO_CUSTO, SERIE, DEPART, VALOR_PAGO,
 		       DATA_PGTO, PARCIAL, PERC_MULTA, PERC_JUROS, DATA_LANCAMENTO, DESCONTO, JUROS, CHAVE_MVTO, PARCELA, ACEITE, TIPO_PAGAMENTO,
-		       COMPETENCIA, IMPRESSO, AGRUP_ORIGEM, AGRUP_DESTINO)
-		VALUES (:filial, :documento, :fornecedor, :valor, :data, :historico, :plano, 0, :centro, 0, '0000-00-00', 'N', 0, 0, :data, 0, 0, 0, 0, ' ',
-		       :tipoPagamento, :competencia, 'N', 0, 0)
+		       COMPETENCIA, IMPRESSO, AGRUP_ORIGEM, AGRUP_DESTINO, PROVISAO)
+		VALUES (:filial, :documento, :fornecedor, :valor, :data, :historico, :plano, 0, :centro, :valorPago, :dataPgto, 'N', 0, 0, :data, 0, 0, 0, 0, ' ',
+		       :tipoPagamento, :competencia, 'N', 0, 0, 'N')
 	`, {
 		filial, documento: String(documento || '').slice(0, 30), fornecedor, valor: b.r2(valor), data, historico: b.ascii(historico), plano: plano || 0,
 		centro: centro || 0, tipoPagamento: tipoPagamento || 0, competencia: b.competencia(data),
+		valorPago: pago ? b.r2(valor) : 0, dataPgto: pago ? data : '0000-00-00',
 	}, t);
 }
 

@@ -257,6 +257,14 @@ const TELAS = {
 		const f = require('../financeiro/cartao_bandeira_filtros');
 		return { nome: 'Redes e bandeiras de cartão', campos: f.campos(), permitido: f.permitido };
 	},
+	descontos_duplicatas: () => {
+		const f = require('../financeiro/desconto_duplicata_filtros');
+		return { nome: 'Descontos de duplicatas', campos: f.campos(), permitido: f.permitido };
+	},
+	links_pagamento: () => {
+		const f = require('../financeiro/link_pagamento_filtros');
+		return { nome: 'Links de pagamento', campos: f.campos(), permitido: f.permitido };
+	},
 	cheques_emitidos: () => {
 		const c = require('../../services/financeiro/cheque_emitido/catalogo');
 		return { nome: 'Cheques emitidos', campos: c.campos(), permitido: async () => () => true };
