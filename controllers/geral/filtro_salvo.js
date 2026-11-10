@@ -137,6 +137,10 @@ const TELAS = {
 		const f = require('../imobiliaria/tabela_irpf_filtros');
 		return { nome: 'Tabela do imposto de renda', campos: f.campos(), permitido: f.permitido };
 	},
+	tabelas_reducao: () => {
+		const f = require('../imobiliaria/tabela_reducao_filtros');
+		return { nome: 'Tabela de isenção e redução do IR', campos: f.campos(), permitido: f.permitido };
+	},
 	imoveis: () => {
 		const f = require('../imobiliaria/imovel_filtros');
 		return { nome: 'Imóveis', campos: f.campos(), permitido: f.permitido };

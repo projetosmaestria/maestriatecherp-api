@@ -161,6 +161,11 @@ const TELAS = {
 		const f = require('../imobiliaria/tabela_irpf_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Cadastros > Tabela de isenção e redução do IR
+	tabelas_reducao: () => {
+		const f = require('../imobiliaria/tabela_reducao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Cadastros > Imóveis (colunas de shopping só com o módulo)
 	imoveis: () => {
 		const f = require('../imobiliaria/imovel_filtros');
