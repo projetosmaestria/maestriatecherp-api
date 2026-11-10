@@ -259,7 +259,8 @@ const TELAS = {
 	// Financeiro > Cadastros > Projetos (obras)
 	projetos: () => {
 		const f = require('./projeto_filtros');
-		return { colunas: f.colunas(), permitido: f.permitido };
+		// VT, survey e projeto só nas bases com o script_projeto_vt_survey.sql
+		return { colunas: () => f.colunasDisponiveis(), permitido: f.permitido };
 	},
 	// Compras > Estoque > Lotes e séries
 	lotes_series: () => {
@@ -269,6 +270,11 @@ const TELAS = {
 	// Compras > Estoque > Acertos de estoque
 	acertos_estoque: () => {
 		const f = require('../compra/acerto_estoque_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Compras e Estoque > Transferências entre setores
+	transferencias_setores: () => {
+		const f = require('../compra/transferencia_setores_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Financeiro > Clientes > Créditos de clientes
@@ -405,6 +411,11 @@ const TELAS = {
 	},
 	subregioes: () => {
 		const f = require('./subregiao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// PPCP > Previsão de carregamento (colunas da grid de itens de cada pedido)
+	previsao_carregamento: () => {
+		const f = require('../ppcp/previsao_carregamento_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	ordens_producao: () => {
