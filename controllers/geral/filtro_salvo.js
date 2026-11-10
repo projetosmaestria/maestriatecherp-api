@@ -289,6 +289,10 @@ const TELAS = {
 		const c = require('../../services/vendas/etiqueta_produto/catalogo');
 		return { nome: 'Etiquetas do produto', campos: c.campos(), permitido: async () => () => true };
 	},
+	modelos_produto: () => {
+		const c = require('../../services/vendas/modelo_produto/catalogo');
+		return { nome: 'Modelos de produto', campos: c.campos(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { nome: 'Bancos', campos: f.campos(), permitido: f.permitido };

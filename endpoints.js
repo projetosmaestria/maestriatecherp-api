@@ -150,6 +150,7 @@ module.exports = function (app) {
     app.use('/localidade', require('./routes/vendas/localidade'));
     app.use('/tipo_os_cadastro', require('./routes/vendas/tipo_os_cadastro'));
     app.use('/etiqueta_produto', require('./routes/vendas/etiqueta_produto'));
+    app.use('/modelo_produto', require('./routes/vendas/modelo_produto'));
     app.use('/servico', require('./routes/compra/servico'));
     app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tipo_administracao', require('./routes/imobiliaria/tipo_administracao'));
