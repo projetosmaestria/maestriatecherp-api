@@ -6,7 +6,8 @@ const b = require('./banco');
  *   JUROS  % ao dia; TIPO_JUROS S = simples (valor × taxa × dias) | C = capitalizado (juros sobre juros, dia a dia)
  *   MULTA  % do valor, cobrada uma vez quando passa da carência
  *   DIAS_MULTA  carência em dias (descontada dos dias de atraso no juros e na multa)
- *   CONSIDERAR_APENAS_DIAS_UTEIS  S = conta só os dias úteis (aqui: segunda a sexta; o desktop desconta também os feriados)
+ *   CONSIDERAR_APENAS_DIAS_UTEIS  S = conta só os dias úteis: segunda a sexta, como o desktop (Dias_Uteis em Funcoes.pas
+ *     tira só sábado e domingo; o cadastro de feriados não entra no cálculo dos juros)
  * Só leitura: não grava nada.
  */
 
