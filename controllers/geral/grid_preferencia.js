@@ -351,6 +351,11 @@ const TELAS = {
 		const c = require('../../services/vendas/modelo_produto/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Venda e Faturamento > Produtos > Alteração dinâmica de produtos (passo 1, escolha dos produtos)
+	produtos_alteracao: () => {
+		const s = require('../../services/vendas/produto_alteracao');
+		return { colunas: async () => s.catalogo.colunas((await s.consulta.estrutura()).cad_prod), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
