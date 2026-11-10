@@ -95,7 +95,7 @@ async function parametros(t, filiais = []) {
 async function extras(t, codigos) {
 	if (!codigos.length) return new Map();
 	const linhas = await b.consultar(`SELECT R.CODIGO AS codigo, R.CLIENTE AS cliente, COALESCE(NULLIF(TRIM(C.NOME), ''), TRIM(C.APELIDO)) AS cliente_nome,
-		IFNULL(R.RECEBIMENTO_ANTECIPADO, 'N') AS antecipado, IF(R.DATA_REGISTRO_BOLETO_API > '1900-01-01', 1, 0) AS boleto_api,
+		IFNULL(R.RECEBIMENTO_ANTECIPADO, 'N') AS antecipado, IF(R.DATA_REGISTRO_BOLETO_API > '1900-01-01', 1, 0) AS boleto_api, IFNULL(R.CONTA_DESCONTO, 0) AS conta_desconto,
 		(SELECT COUNT(*) FROM ${b.FIN()}.contas_cartoes X WHERE X.CT_RECEB = R.CODIGO) AS cartoes, IFNULL(R.ID_INTERNA, 0) AS id_interna
 		FROM ${b.FIN()}.ct_receb R LEFT JOIN ${b.PUB()}.cad_clie C ON C.CODIGO = R.CLIENTE WHERE R.CODIGO IN (:codigos)`, { codigos }, t);
 	return new Map(linhas.map((l) => [Number(l.codigo), l]));
@@ -190,6 +190,8 @@ async function lerTitulos(t, codigos) {
 		if (tit.baixado) erros.push(`${ident} já está baixado${tit.data_pagamento ? ` em ${b.dataBr(tit.data_pagamento)}` : ''}.`);
 		if (Number(tit.agrup_destino) > 0) erros.push(`${ident} foi agrupado ou desmembrado e não é baixado diretamente.`);
 		if (Number(tit.boleto_api) > 0) erros.push(`${ident} tem boleto registrado no banco pela API: baixe-o pelo SAX desktop, que também comunica a baixa ao banco.`);
+		// Como o desktop (u_consultaReceber, baixa): título descontado no banco não entra na baixa de recebimentos
+		if (!tit.baixado && Number(tit.conta_desconto) > 0) erros.push(`${ident} foi descontado no banco (Desconto de duplicatas) e não é baixado pela baixa de recebimentos, como no SAX desktop. Se o banco devolveu o título, cancele o desconto dele antes.`);
 		if (!tit.baixado && !(Number(tit.agrup_origem) > 0) && Number(tit.cartoes) > 0) erros.push(`${ident} é de venda no cartão: a baixa dele é feita pela conciliação de cartões.`);
 	}
 	if (erros.length) throw new b.ErroBaixa(409, erros.join(' '), { erros });
@@ -268,6 +270,7 @@ async function preparar({ codigos, data, usuario }) {
 			if (tit.baixado) bloqueio = `${ident} já está baixado.`;
 			else if (Number(tit.agrup_destino) > 0) bloqueio = `${ident} foi agrupado ou desmembrado e não é baixado diretamente.`;
 			else if (Number(tit.boleto_api) > 0) bloqueio = `${ident} tem boleto registrado no banco pela API: baixe-o pelo SAX desktop.`;
+			else if (Number(tit.conta_desconto) > 0) bloqueio = `${ident} foi descontado no banco e não é baixado por aqui (se o banco devolveu o título, cancele o desconto antes).`;
 			else if (Number(tit.cartoes) > 0) bloqueio = `${ident} é de venda no cartão: a baixa é feita pela conciliação de cartões.`;
 			return {
 				codigo: tit.codigo, documento: tit.documento, filial: tit.filial, cliente: tit.pessoa, cliente_nome: tit.cliente_nome || '', vencimento: tit.vencimento,

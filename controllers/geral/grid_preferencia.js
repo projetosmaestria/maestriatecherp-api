@@ -264,7 +264,8 @@ const TELAS = {
 	// Financeiro > Cadastros > Projetos (obras)
 	projetos: () => {
 		const f = require('./projeto_filtros');
-		return { colunas: f.colunas(), permitido: f.permitido };
+		// VT, survey e projeto só nas bases com o script_projeto_vt_survey.sql
+		return { colunas: () => f.colunasDisponiveis(), permitido: f.permitido };
 	},
 	// Compras > Estoque > Lotes e séries
 	lotes_series: () => {
@@ -274,6 +275,11 @@ const TELAS = {
 	// Compras > Estoque > Acertos de estoque
 	acertos_estoque: () => {
 		const f = require('../compra/acerto_estoque_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Compras e Estoque > Transferências entre setores
+	transferencias_setores: () => {
+		const f = require('../compra/transferencia_setores_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Financeiro > Clientes > Créditos de clientes
@@ -309,6 +315,16 @@ const TELAS = {
 	// Financeiro > Cadastros > Redes e bandeiras de cartão
 	bandeiras_cartao: () => {
 		const f = require('../financeiro/cartao_bandeira_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Movimentação > Descontos de duplicatas
+	descontos_duplicatas: () => {
+		const f = require('../financeiro/desconto_duplicata_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Recebimentos > Links de pagamento
+	links_pagamento: () => {
+		const f = require('../financeiro/link_pagamento_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Financeiro > Pagamentos > Cheques emitidos
@@ -356,6 +372,16 @@ const TELAS = {
 		const c = require('../../services/vendas/modelo_produto/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Venda e Faturamento > Produtos > Alteração dinâmica de produtos (passo 1, escolha dos produtos)
+	produtos_alteracao: () => {
+		const s = require('../../services/vendas/produto_alteracao');
+		return { colunas: async () => s.catalogo.colunas((await s.consulta.estrutura()).cad_prod), permitido: async () => () => true };
+	},
+	// Venda e Faturamento > Serviços > Cadastro
+	servicos: () => {
+		const c = require('../../services/vendas/servico_cadastro/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
@@ -390,6 +416,11 @@ const TELAS = {
 	},
 	subregioes: () => {
 		const f = require('./subregiao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// PPCP > Previsão de carregamento (colunas da grid de itens de cada pedido)
+	previsao_carregamento: () => {
+		const f = require('../ppcp/previsao_carregamento_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	ordens_producao: () => {

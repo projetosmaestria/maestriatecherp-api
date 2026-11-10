@@ -1,0 +1,19 @@
+/*
+ * Financeiro > Recebimentos > Links de pagamento (SAX desktop: FINANCEIRO/u_consultaLinkPagamento.pas).
+ *   consulta.js     listagem, contagem por situação e detalhe
+ *   gateway.js      situação no XKEY Pagamentos (Increazy)
+ *   pix_sicredi.js  situação do PIX Sicredi (API Pix V2) e a cobrança
+ *   cartao.js       cartão da baixa (automático ou escolhido)
+ *   efetivacao.js   situação + efetivação do link pago (baixa, agrupamento, orçamento)
+ *   exclusao.js     exclusão do link e envio pelo WhatsApp
+ *   comum.js        erros, tabelas e leitura do link
+ */
+module.exports = {
+	...require('./comum'),
+	consulta: require('./consulta'),
+	gateway: require('./gateway'),
+	pix: require('./pix_sicredi'),
+	cartao: require('./cartao'),
+	efetivacao: require('./efetivacao'),
+	exclusao: require('./exclusao'),
+};

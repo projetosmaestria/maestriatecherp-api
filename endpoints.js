@@ -84,6 +84,8 @@ module.exports = function (app) {
     app.use('/indice_financeiro', require('./routes/financeiro/indice_financeiro'));
     app.use('/feriado', require('./routes/financeiro/feriado'));
     app.use('/cartao_bandeira', require('./routes/financeiro/cartao_bandeira'));
+    app.use('/link_pagamento', require('./routes/financeiro/link_pagamento'));
+    app.use('/desconto_duplicata', require('./routes/financeiro/desconto_duplicata'));
     app.use('/credito_fornecedor', require('./routes/financeiro/credito_fornecedor'));
     app.use('/banco', require('./routes/financeiro/banco'));
     app.use('/plano_financeiro', require('./routes/financeiro/plano_financeiro'));
@@ -127,6 +129,7 @@ module.exports = function (app) {
     app.use('/movimentacao_estoque', require('./routes/compra/movimentacao_estoque'));
     app.use('/lotes_series', require('./routes/compra/lotes_series'));
     app.use('/acerto_estoque', require('./routes/compra/acerto_estoque'));
+    app.use('/transferencia_setores', require('./routes/compra/transferencia_setores'));
     app.use('/evolucao_estoque', require('./routes/compra/evolucao_estoque'));
     app.use('/analise_pedidos_compra', require('./routes/compra/analise_pedidos_compra'));
     app.use('/setor', require('./routes/compra/setor'));
@@ -151,7 +154,9 @@ module.exports = function (app) {
     app.use('/tipo_os_cadastro', require('./routes/vendas/tipo_os_cadastro'));
     app.use('/etiqueta_produto', require('./routes/vendas/etiqueta_produto'));
     app.use('/modelo_produto', require('./routes/vendas/modelo_produto'));
+    app.use('/produto_alteracao', require('./routes/vendas/produto_alteracao'));
     app.use('/servico', require('./routes/compra/servico'));
+    app.use('/servico_cadastro', require('./routes/vendas/servico_cadastro'));
     app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tipo_administracao', require('./routes/imobiliaria/tipo_administracao'));
     app.use('/ramo', require('./routes/imobiliaria/ramo'));
@@ -211,6 +216,7 @@ module.exports = function (app) {
     app.use('/operacoes', require('./routes/ppcp/operacoes.js'));
     app.use('/itemoperacao', require('./routes/ppcp/itemoperacao.js'));
     app.use('/ordens_producao', require('./routes/ppcp/ordens_producao.js'));
+    app.use('/previsao_carregamento', require('./routes/ppcp/previsao_carregamento.js'));
     app.use('/motivo_perda', require('./routes/ppcp/motivo_perda.js'));
     // PPCP > Cadastros auxiliares (controllers/ppcp/cadastros)
     // Impressora da célula do usuário (antes de /celula_trabalho/:id)

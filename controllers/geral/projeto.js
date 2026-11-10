@@ -83,9 +83,11 @@ const USOS = () => [
 const ROTULOS = {
 	descricao: 'Descrição', ativo: 'Situação', cliente: 'Cliente', centro_custo: 'Centro de custo', responsavel: 'Responsável',
 	data_inicio_estimado: 'Início estimado', data_fim_estimado: 'Fim estimado', data_inicio_real: 'Início real', data_fim_real: 'Fim real',
+	data_visita_tecnica: 'Visita técnica (VT)', data_survey: 'Survey', data_projeto: 'Projeto concluído',
 	observacao: 'Observação',
 };
 const LOG = { tabela: 'projeto', entidade: 'Projeto (obra)', rotulos: ROTULOS };
+const DATAS_IMPLANTACAO = ['data_visita_tecnica', 'data_survey', 'data_projeto'];
 
 function semPermissao(res, acao, funcao) {
 	return res.status(403).json({
@@ -129,7 +131,7 @@ async function carregar(codigo, filial = '') {
 	const p = projeto.get({ plain: true });
 	p.observacao = lerObservacao(p.obs_descricao);
 	delete p.obs_descricao;
-	return p;
+	return { ...p, ...(await lerImplantacao(codigo)) };
 }
 
 const rotulo = (p) => `${p.id_projeto} - ${String(p.descricao || '').trim()}`;
@@ -145,6 +147,9 @@ const paraLog = (p) => ({
 	data_fim_estimado: dataBr(p.data_fim_estimado),
 	data_inicio_real: dataBr(p.data_inicio_real),
 	data_fim_real: dataBr(p.data_fim_real),
+	data_visita_tecnica: dataBr(p.data_visita_tecnica),
+	data_survey: dataBr(p.data_survey),
+	data_projeto: dataBr(p.data_projeto),
 	observacao: p.observacao || '',
 });
 
@@ -184,11 +189,19 @@ async function montarDados(body, atual = null) {
 	}
 
 	const datas = {};
-	for (const campo of ['data_inicio_estimado', 'data_fim_estimado', 'data_inicio_real', 'data_fim_real']) {
+	const implantacao = {};
+	for (const campo of ['data_inicio_estimado', 'data_fim_estimado', 'data_inicio_real', 'data_fim_real', ...DATAS_IMPLANTACAO]) {
 		const v = body[campo];
-		if (v === undefined || v === null || v === '') { datas[campo] = null; continue; }
+		const destino = DATAS_IMPLANTACAO.includes(campo) ? implantacao : datas;
+		// VT, survey e projeto: quem não manda o campo (outra tela, versão antiga) mantém o que está gravado
+		if (v === undefined && atual && destino === implantacao) { implantacao[campo] = dataValida(atual[campo]); continue; }
+		if (v === undefined || v === null || v === '') { destino[campo] = null; continue; }
 		if (!dataValida(v) || Number.isNaN(Date.parse(v))) { problemas.push(`${ROTULOS[campo]}: data inválida`); continue; }
-		datas[campo] = String(v).slice(0, 10);
+		destino[campo] = String(v).slice(0, 10);
+	}
+	// Base sem o script_projeto_vt_survey.sql: as datas de VT, survey e projeto ainda não podem ser gravadas
+	if (Object.values(implantacao).some(Boolean) && !(await filtrosProjeto.temDatasImplantacao())) {
+		problemas.push('As datas de visita técnica, survey e projeto ainda não estão disponíveis nesta base; peça ao suporte para atualizar o banco');
 	}
 	// O fim não pode ser antes do início (só confere quando uma das datas mudou: os registros antigos ficam)
 	const mudou = (a, b) => !atual || datas[a] !== dataValida(atual[a]) || datas[b] !== dataValida(atual[b]);
@@ -213,7 +226,24 @@ async function montarDados(body, atual = null) {
 		...datas,
 	};
 	if (!atual || observacao !== (atual.observacao || '').replace(/\s+$/, '')) dados.obs_descricao = gravarObservacao(observacao);
-	return { dados, problemas };
+	return { dados, implantacao, problemas };
+}
+
+/*
+ * Datas da implantação (VT, survey e projeto concluído), gravadas à parte do modelo do Sequelize: as colunas vêm do
+ * script_projeto_vt_survey.sql e o modelo é usado por várias telas, que não podem falhar nas bases sem o script.
+ */
+async function lerImplantacao(codigo) {
+	const vazio = Object.fromEntries(DATAS_IMPLANTACAO.map((c) => [c, null]));
+	if (!(await filtrosProjeto.temDatasImplantacao())) return vazio;
+	const [linha] = await consultar(`SELECT DATA_VISITA_TECNICA data_visita_tecnica, DATA_SURVEY data_survey, DATA_PROJETO data_projeto
+		FROM ${PUBLICO}.projeto WHERE ID_PROJETO = :codigo`, { codigo });
+	return Object.fromEntries(DATAS_IMPLANTACAO.map((c) => [c, linha ? dataValida(String(linha[c] || '')) : null]));
+}
+async function gravarImplantacao(codigo, implantacao) {
+	if (!(await filtrosProjeto.temDatasImplantacao())) return;
+	await Projeto.sequelize.query(`UPDATE ${PUBLICO}.projeto SET DATA_VISITA_TECNICA = :data_visita_tecnica, DATA_SURVEY = :data_survey,
+		DATA_PROJETO = :data_projeto WHERE ID_PROJETO = :codigo`, { replacements: { ...implantacao, codigo } });
 }
 
 module.exports.index = async function (req, res) {
@@ -233,7 +263,7 @@ module.exports.index = async function (req, res) {
 		// Filtro avançado (JSON, catálogo em ./projeto_filtros.js)
 		if (q.avancado) {
 			try {
-				const compilado = compilar(q.avancado, filtrosProjeto.campos(filial), { permitido: await filtrosProjeto.permitido(req) });
+				const compilado = compilar(q.avancado, await filtrosProjeto.camposDisponiveis(filial), { permitido: await filtrosProjeto.permitido(req) });
 				if (compilado.sql) where.push({ [Op.and]: Sequelize.literal(sqlComValores(compilado, (v) => Projeto.sequelize.escape(v))) });
 			} catch (erro) {
 				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
@@ -244,7 +274,7 @@ module.exports.index = async function (req, res) {
 		if (q.somente_total === '1') return res.json({ total });
 
 		// Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
-		const catalogo = filtrosProjeto.colunas(filial);
+		const catalogo = await filtrosProjeto.colunasDisponiveis(filial);
 		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas).filter((c) => catalogo[c].sql) : [];
 
 		// Ordem: JSON [{campo, ordem}] ou objeto (modais antigos); padrão: código decrescente (como antes)
@@ -308,11 +338,12 @@ module.exports.read = async function (req, res) {
 module.exports.create = async function (req, res) {
 	if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (1023.02)');
 	try {
-		const { dados, problemas } = await montarDados(req.body || {});
+		const { dados, implantacao, problemas } = await montarDados(req.body || {});
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 
 		dados.data_cadastro = hoje();
 		const criado = await Projeto.create(dados);
+		await gravarImplantacao(criado.get('id_projeto'), implantacao);
 		const projeto = await carregar(criado.get('id_projeto'));
 		await auditoria.registrar(req, { ...LOG, registroId: projeto.id_projeto, acao: 'I', depois: paraLog(projeto), descricao: rotulo(projeto) });
 		res.json(projeto);
@@ -330,11 +361,12 @@ module.exports.update = async function (req, res) {
 		const atual = codigo ? await carregar(codigo) : null;
 		if (!atual) return res.status(404).json({ message: `Projeto ${id} não encontrado.` });
 
-		const { dados, problemas } = await montarDados(req.body || {}, atual);
+		const { dados, implantacao, problemas } = await montarDados(req.body || {}, atual);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 
 		// Só os campos da tela: os demais campos do desktop ficam como estão
 		await Projeto.unscoped().update(dados, { where: { id_projeto: codigo } });
+		await gravarImplantacao(codigo, implantacao);
 		const projeto = await carregar(codigo);
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: paraLog(atual), depois: paraLog(projeto), descricao: rotulo(projeto) });
 		res.json(projeto);

@@ -150,7 +150,9 @@ describe('estorno da baixa', () => {
 		falso.quando(/FROM fin\.mv_conta WHERE CODIGO = :id/, [{ id: 300, conta: 4, tipo: 'C', valor: 100, conciliado: 'N' }]);
 		await baixa.estornar({ tipo: 'R', codigo: 10 });
 		expect(falso.gravados(/UPDATE fin\.ct_mvto SET SALDO_SISTEMA = SALDO_SISTEMA - :valor/)[0].repl).toMatchObject({ valor: 100, conta: 4 });
-		expect(falso.gravados(/DELETE FROM fin\.mv_conta/)).toHaveLength(1);
+		expect(falso.gravados(/DELETE FROM fin\.mv_conta WHERE/)).toHaveLength(1);
+		// O rateio do lançamento sai junto (TRateioUtils.excluirMovimentoRateio do desktop)
+		expect(falso.gravados(/DELETE FROM fin\.mv_conta_rateio/)).toHaveLength(1);
 		expect(falso.gravados(/DELETE FROM fin\.contas_mvtos/)).toHaveLength(1);
 	});
 
@@ -174,7 +176,9 @@ describe('baixas de outras rotinas pelo serviço', () => {
 		const logs = [];
 		await baixa.gerarPagamentoBaixado('T', logs, { data: '2026-11-01', centro: 2, valor: 3.5, plano: 8, filial: 1, fornecedor: 9, conta: 4, tipoPagamento: 1, documento: '123', historico: 'CONCILIAÇÃO' });
 		expect(falso.gravados(/INSERT INTO fin\.ct_pagar/)[0].repl).toMatchObject({ valor: 3.5, historico: 'CONCILIACAO' });
-		expect(falso.gravados(/UPDATE fin\.ct_pagar SET DATA_PGTO/)[0].repl).toMatchObject({ data: '2026-11-01', valor: 3.5 });
+		// Nasce pago (fora da aprovação por alçada): valor pago e data no próprio INSERT
+		expect(falso.gravados(/INSERT INTO fin\.ct_pagar/)[0].repl).toMatchObject({ valorPago: 3.5, dataPgto: '2026-11-01' });
+		expect(falso.gravados(/UPDATE fin\.ct_pagar SET DATA_PGTO/)).toHaveLength(0);
 		expect(falso.gravados(/INSERT INTO fin\.mv_conta/)[0].repl).toMatchObject({ tipo: 'D', conciliado: 'S', conciliacao: '2026-11-01' });
 		expect(falso.gravados(/UPDATE fin\.ct_mvto/)).toHaveLength(2);
 		expect(falso.gravados(/INSERT INTO fin\.contas_mvtos/)[0].repl).toMatchObject({ tipo: 'P', codBaixa: 777 });

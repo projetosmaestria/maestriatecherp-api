@@ -233,6 +233,10 @@ const TELAS = {
 		const f = require('../compra/acerto_estoque_filtros');
 		return { nome: 'Acertos de estoque', campos: f.campos(), permitido: f.permitido };
 	},
+	transferencias_setores: () => {
+		const f = require('../compra/transferencia_setores_filtros');
+		return { nome: 'Transferências entre setores', campos: f.campos(), permitido: f.permitido };
+	},
 	creditos_clientes: () => {
 		const f = require('../financeiro/credito_cliente_filtros');
 		return { nome: 'Créditos de clientes', campos: f.campos(), permitido: f.permitido };
@@ -260,6 +264,14 @@ const TELAS = {
 	bandeiras_cartao: () => {
 		const f = require('../financeiro/cartao_bandeira_filtros');
 		return { nome: 'Redes e bandeiras de cartão', campos: f.campos(), permitido: f.permitido };
+	},
+	descontos_duplicatas: () => {
+		const f = require('../financeiro/desconto_duplicata_filtros');
+		return { nome: 'Descontos de duplicatas', campos: f.campos(), permitido: f.permitido };
+	},
+	links_pagamento: () => {
+		const f = require('../financeiro/link_pagamento_filtros');
+		return { nome: 'Links de pagamento', campos: f.campos(), permitido: f.permitido };
 	},
 	cheques_emitidos: () => {
 		const c = require('../../services/financeiro/cheque_emitido/catalogo');
@@ -297,6 +309,10 @@ const TELAS = {
 		const c = require('../../services/vendas/modelo_produto/catalogo');
 		return { nome: 'Modelos de produto', campos: c.campos(), permitido: async () => () => true };
 	},
+	servicos: () => {
+		const c = require('../../services/vendas/servico_cadastro/catalogo');
+		return { nome: 'Serviços', campos: c.campos(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { nome: 'Bancos', campos: f.campos(), permitido: f.permitido };
@@ -332,6 +348,10 @@ const TELAS = {
 	subregioes: () => {
 		const f = require('./subregiao_filtros');
 		return { nome: 'Sub-regiões', campos: f.campos(), permitido: f.permitido };
+	},
+	previsao_carregamento: () => {
+		const f = require('../ppcp/previsao_carregamento_filtros');
+		return { nome: 'Previsão de carregamento', campos: f.campos(), permitido: f.permitido };
 	},
 	ordens_producao: () => {
 		const f = require('../ppcp/ordens_producao_filtros');
