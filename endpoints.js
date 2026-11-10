@@ -120,6 +120,7 @@ module.exports = function (app) {
     app.use('/movimentacao_estoque', require('./routes/compra/movimentacao_estoque'));
     app.use('/lotes_series', require('./routes/compra/lotes_series'));
     app.use('/acerto_estoque', require('./routes/compra/acerto_estoque'));
+    app.use('/transferencia_setores', require('./routes/compra/transferencia_setores'));
     app.use('/evolucao_estoque', require('./routes/compra/evolucao_estoque'));
     app.use('/analise_pedidos_compra', require('./routes/compra/analise_pedidos_compra'));
     app.use('/setor', require('./routes/compra/setor'));
@@ -195,6 +196,7 @@ module.exports = function (app) {
     app.use('/operacoes', require('./routes/ppcp/operacoes.js'));
     app.use('/itemoperacao', require('./routes/ppcp/itemoperacao.js'));
     app.use('/ordens_producao', require('./routes/ppcp/ordens_producao.js'));
+    app.use('/previsao_carregamento', require('./routes/ppcp/previsao_carregamento.js'));
     app.use('/motivo_perda', require('./routes/ppcp/motivo_perda.js'));
     // PPCP > Cadastros auxiliares (controllers/ppcp/cadastros)
     // Impressora da célula do usuário (antes de /celula_trabalho/:id)

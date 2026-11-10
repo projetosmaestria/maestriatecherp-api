@@ -43,6 +43,7 @@ const ETAPAS = [
   ['PPCP: produtos fabricados, cadastros da produção, roteiros e ordens de produção', require('./dados/ppcp')],
   ['PPCP: roteiro por grupo de produtos (Esquadrias metálicas: roteiros do grupo e do produto, produtos sem roteiro e OPs)', require('./dados/ppcp_roteiro_grupo')],
   ['PPCP: ordens de produção pela tela nova (pedidos fictícios, OP sem pedido, com pedidos, do grupo, duplicada, do gerador, apontada e encerrada)', require('./dados/ppcp_ordem_producao')],
+  ['PPCP: previsão de carregamento (pedidos de comunicação visual com projeto, dealers, OPs com a etapa CARREGAMENTO e insumos)', require('./dados/previsao_carregamento')],
   ['Colaboradores: cadastro completo, RH, bloqueado, primeiro acesso, senha MD5 e liberação de filial', require('./dados/colaboradores_cadastro')],
   ['Empresas (filiais) para Parâmetros > Empresas: certificado vencendo, inativa e sem uso', require('./dados/empresas')],
   ['Imobiliária: tipos de administração (Própria e Administrada da empresa 1, Própria da empresa 2) e imóveis usando os tipos', require('./dados/imobiliaria')],
@@ -59,6 +60,7 @@ const ETAPAS = [
   ['DRE Gerencial: modelo com variáveis digitadas e base do %, valores digitados, títulos com juros/desconto, devolução de venda e acesso da Juliana', require('./dados/dre')],
   ['Lotes e séries: controle por lote e série, tinta com lote vencido e a vencer, argamassa sem validade, rejunte com divergência e furadeira por série (notas pela API)', require('./dados/lotes_series')],
   ['Acertos de estoque: entrada por inventário, saída por avaria, bloco por milheiro e unidade, tinta e argamassa com lote, acerto pela grade e um estornado (pela API)', require('./dados/acertos_estoque')],
+  ['Transferências entre setores: em aberto (simples, com saldo insuficiente e com lote), efetuadas, cancelada, estornada, com OP e com pedido (pela API); Carla só consulta (053.01)', require('./dados/transferencias_setores')],
   ['Pagamentos por remessa: conta Sicredi com convênio, fornecedores com PIX/TED/crédito, remessa com retorno (agendado, pago, recusado), aguardando liberação, cancelamento e pendentes', require('./dados/pagamento_remessa')],
 ];
 

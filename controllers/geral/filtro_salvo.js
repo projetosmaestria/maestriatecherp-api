@@ -229,6 +229,10 @@ const TELAS = {
 		const f = require('../compra/acerto_estoque_filtros');
 		return { nome: 'Acertos de estoque', campos: f.campos(), permitido: f.permitido };
 	},
+	transferencias_setores: () => {
+		const f = require('../compra/transferencia_setores_filtros');
+		return { nome: 'Transferências entre setores', campos: f.campos(), permitido: f.permitido };
+	},
 	creditos_clientes: () => {
 		const f = require('../financeiro/credito_cliente_filtros');
 		return { nome: 'Créditos de clientes', campos: f.campos(), permitido: f.permitido };
@@ -272,6 +276,10 @@ const TELAS = {
 	subregioes: () => {
 		const f = require('./subregiao_filtros');
 		return { nome: 'Sub-regiões', campos: f.campos(), permitido: f.permitido };
+	},
+	previsao_carregamento: () => {
+		const f = require('../ppcp/previsao_carregamento_filtros');
+		return { nome: 'Previsão de carregamento', campos: f.campos(), permitido: f.permitido };
 	},
 	ordens_producao: () => {
 		const f = require('../ppcp/ordens_producao_filtros');

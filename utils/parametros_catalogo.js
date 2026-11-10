@@ -338,6 +338,23 @@ const ACERTOS_EMPRESA = {
 	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda} No relatório de acertos de estoque do desktop, os custos usam estas casas; no SAX Web o relatório mostra os valores em reais com 2 casas.` },
 };
 
+// Transferências entre setores (VENDAS/CadTransferenciaEntreSetores.pas e TransferenciaEntreSetores.pas do desktop; tela
+// Compras e Estoque > Transferências entre setores). Parâmetros que a transferência lê, cada um no nível em que o desktop grava.
+const NA_TRANSFERENCIA = ' Na transferência entre setores';
+const TRANSFERENCIAS_SISTEMA = {
+	FORMULA_ESTOQUE_REAL: { ...SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL, ajuda: `${SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL.ajuda}${NA_TRANSFERENCIA} (SAX desktop e SAX Web), o estoque real do setor de origem por esta fórmula é o limite da quantidade: acima dele, gravar e efetuar exigem a permissão 053.07 (Efetuar com estoque insuficiente na origem) e pedem confirmação. No SAX Web a própria transferência em aberto não é descontada duas vezes (o desktop contava a transferência que está sendo efetuada como "a enviar").` },
+	INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda}${NA_TRANSFERENCIA} (SAX desktop e SAX Web), o custo gravado no item e no movimento de estoque de um produto indexado é o custo médio multiplicado pelo índice (a transferência não altera o custo do produto). No SAX Web, com o índice 0 o custo é gravado sem correção (o desktop gravava zero).` },
+	CONTR_LOTE_SERIE: { ...PRODUTOS_SISTEMA.CONTR_LOTE_SERIE, ajuda: `${PRODUTOS_SISTEMA.CONTR_LOTE_SERIE.ajuda}${NA_TRANSFERENCIA} (SAX desktop e SAX Web), o produto que controla pede os lotes/séries da quantidade, escolhidos entre os que têm saldo no setor de origem; ao efetuar, os mesmos lotes saem da origem e entram no destino.` },
+	LISTAR_LOTE_SERIE_PEDIDO: { ...LOTES_SISTEMA.LISTAR_LOTE_SERIE_PEDIDO, ajuda: `${LOTES_SISTEMA.LISTAR_LOTE_SERIE_PEDIDO.ajuda}${NA_TRANSFERENCIA} do desktop, com "Listar todos" a escolha só mostra os lotes existentes (sem o botão de acrescentar). (A diferença vale só no SAX desktop.)` },
+	COD_PROD_OUTROS: { ...ACERTOS_SISTEMA.COD_PROD_OUTROS, ajuda: 'Qual código do produto o SAX desktop aceita ao digitar o produto na transferência entre setores (e em outras telas de lançamento). (Só no SAX desktop: no SAX Web o produto é escolhido na busca de produtos, que procura ao mesmo tempo por nome, código, referência, nº do fabricante e código de barras.)' },
+};
+const TRANSFERENCIAS_EMPRESA = {
+	ESTOQUE_ZERADO: { ...ESTOQUE_EMPRESA.ESTOQUE_ZERADO, ajuda: `${ESTOQUE_EMPRESA.ESTOQUE_ZERADO.ajuda}${NA_TRANSFERENCIA} do SAX Web, com "Não" a saída que deixaria o saldo negativo na origem é recusada ao efetuar, salvo para quem tem a permissão 053.07; no estorno, vale para a saída do destino. A transferência do desktop confere só o estoque real da origem e a permissão 053.07.` },
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NA_TRANSFERENCIA} (SAX desktop e SAX Web), a quantidade digitada aceita no máximo estas casas (no SAX Web vale a empresa do setor de origem; no desktop, a do login) e o relatório mostra as quantidades com elas; unidade não fracionável aceita só número inteiro.` },
+	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda} No relatório da transferência do desktop, o custo e o preço unitários usam estas casas; no SAX Web o relatório mostra os valores em reais com 2 casas.` },
+	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NA_TRANSFERENCIA} do desktop, ao trazer os produtos de um pedido, as quantidades aparecem com as casas da empresa do pedido. (No SAX Web as quantidades trazidas do pedido seguem as casas da empresa do setor de origem.)` },
+};
+
 // Fluxo de caixa (FINANCEIRO/FluxoCaixa.pas do desktop)
 const FLUXO_CAIXA_SISTEMA = {
 	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No filtro "Empresas" do Fluxo de caixa (desktop e SAX Web), as empresas aparecem com este nome.` },
@@ -380,6 +397,7 @@ const ASSUNTOS = {
 	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },
 	lotes_series: { rotulo: 'Estoque: lotes e séries', icone: 'fa-layer-group', sistema: LOTES_SISTEMA, empresa: LOTES_EMPRESA },
 	acertos_estoque: { rotulo: 'Estoque: acertos de estoque', icone: 'fa-balance-scale-right', sistema: ACERTOS_SISTEMA, empresa: ACERTOS_EMPRESA },
+	transferencias_setores: { rotulo: 'Estoque: transferências entre setores', icone: 'fa-exchange-alt', sistema: TRANSFERENCIAS_SISTEMA, empresa: TRANSFERENCIAS_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },
 	aparencia: { rotulo: 'Aparência do SAX Web', icone: 'fa-text-height', sistema: APARENCIA_SISTEMA },
