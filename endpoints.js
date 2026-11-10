@@ -79,6 +79,11 @@ module.exports = function (app) {
     app.use('/pagamento_remessa', require('./routes/financeiro/pagamento_remessa'));
     app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
     app.use('/credito_cliente', require('./routes/financeiro/credito_cliente'));
+    app.use('/cotacao_sucata', require('./routes/financeiro/cotacao_sucata'));
+    app.use('/despesa_viagem', require('./routes/financeiro/despesa_viagem'));
+    app.use('/indice_financeiro', require('./routes/financeiro/indice_financeiro'));
+    app.use('/feriado', require('./routes/financeiro/feriado'));
+    app.use('/cartao_bandeira', require('./routes/financeiro/cartao_bandeira'));
     app.use('/credito_fornecedor', require('./routes/financeiro/credito_fornecedor'));
     app.use('/banco', require('./routes/financeiro/banco'));
     app.use('/plano_financeiro', require('./routes/financeiro/plano_financeiro'));

@@ -237,6 +237,26 @@ const TELAS = {
 		const f = require('../financeiro/credito_fornecedor_filtros');
 		return { nome: 'Créditos de fornecedores', campos: f.campos(), permitido: f.permitido };
 	},
+	cotacoes_sucata: () => {
+		const f = require('../financeiro/cotacao_sucata_filtros');
+		return { nome: 'Cotações de sucata', campos: f.campos(), permitido: f.permitido };
+	},
+	despesas_viagem: () => {
+		const f = require('../financeiro/despesa_viagem_filtros');
+		return { nome: 'Despesas de viagem', campos: f.campos(), permitido: f.permitido };
+	},
+	indices_financeiros: () => {
+		const f = require('../financeiro/indice_financeiro_filtros');
+		return { nome: 'Índices financeiros', campos: f.campos(), permitido: f.permitido };
+	},
+	feriados: () => {
+		const f = require('../financeiro/feriado_filtros');
+		return { nome: 'Feriados', campos: f.campos(), permitido: f.permitido };
+	},
+	bandeiras_cartao: () => {
+		const f = require('../financeiro/cartao_bandeira_filtros');
+		return { nome: 'Redes e bandeiras de cartão', campos: f.campos(), permitido: f.permitido };
+	},
 	cheques_emitidos: () => {
 		const c = require('../../services/financeiro/cheque_emitido/catalogo');
 		return { nome: 'Cheques emitidos', campos: c.campos(), permitido: async () => () => true };
