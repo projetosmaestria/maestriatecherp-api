@@ -265,6 +265,10 @@ const TELAS = {
 		const c = require('../../services/vendas/tipo_os_cadastro/catalogo');
 		return { nome: 'Tipos de OS', campos: c.campos(), permitido: async () => () => true };
 	},
+	etiquetas_produto: () => {
+		const c = require('../../services/vendas/etiqueta_produto/catalogo');
+		return { nome: 'Etiquetas do produto', campos: c.campos(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { nome: 'Bancos', campos: f.campos(), permitido: f.permitido };
