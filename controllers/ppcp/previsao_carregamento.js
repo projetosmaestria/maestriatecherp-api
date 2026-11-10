@@ -8,13 +8,13 @@ const projetoFiltros = require('../geral/projeto_filtros');
 const filtros = require('./previsao_carregamento_filtros');
 
 /*
- * PPCP > Previsão de carregamento (1025): itens dos pedidos de venda com ordem de produção, agrupados por pedido,
+ * PPCP > Previsão de carregamento (1028): itens dos pedidos de venda com ordem de produção, agrupados por pedido,
  * com a situação de cada item (carregado, concluído, aguardando informações, pendente) e o checklist de carregamento.
  * Consulta base e regras em ./previsao_carregamento_filtros.js. Só os pedidos das empresas liberadas para o usuário.
  *
  *   GET /previsao_carregamento             pedidos da página com os itens + indicadores (modo=itens: itens sem agrupar, para exportar)
  *   GET /previsao_carregamento/filtros     catálogo do filtro avançado e listas dos filtros rápidos
- *   GET /previsao_carregamento/checklist   checklist dos pedidos informados (cabeçalho, itens e insumos)   1025.02
+ *   GET /previsao_carregamento/checklist   checklist dos pedidos informados (cabeçalho, itens e insumos)   1028.02
  */
 
 const PUB = () => bancoEmpresa.banco('publico');

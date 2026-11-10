@@ -48,12 +48,12 @@ const FUNCOES = {
     '1009.04': ['Excluir', 'excluir operadores'],
     '009.03': ['Alterar', 'alterar a estrutura (composição) do produto'],
     // PPCP > Previsão de carregamento (grupo Producao)
-    '1025.01': ['Consultar', 'consultar a previsão de carregamento'],
-    '1025.02': ['Checklist de carregamento', 'gerar o checklist de carregamento'],
-    '1025.03': ['Relatórios', 'exportar a previsão de carregamento'],
+    '1028.01': ['Consultar', 'consultar a previsão de carregamento'],
+    '1028.02': ['Checklist de carregamento', 'gerar o checklist de carregamento'],
+    '1028.03': ['Relatórios', 'exportar a previsão de carregamento'],
 };
 // Funções de fora do módulo PPCP usadas por estas rotas: caminho completo do item
-const FORA_DO_PPCP = { '703': 'Aba PPCP &gt; Producao &gt; 703 - Imprimir quantidade superior de etiquetas', '1025': 'Aba PPCP &gt; Producao &gt; 1025 - Previsão de carregamento', '009': 'Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro' };
+const FORA_DO_PPCP = { '703': 'Aba PPCP &gt; Producao &gt; 703 - Imprimir quantidade superior de etiquetas', '1028': 'Aba PPCP &gt; Producao &gt; 1028 - Previsão de carregamento', '009': 'Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro' };
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba PPCP &gt; Cadastro';
 
 function mensagem(codigo) {

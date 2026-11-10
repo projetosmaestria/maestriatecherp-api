@@ -6,7 +6,7 @@ const { catalogoPublico } = require('../../utils/filtro_avancado');
 const projetoFiltros = require('../geral/projeto_filtros');
 
 /*
- * PPCP > Previsão de carregamento (1025): consulta base, filtro avançado e colunas da grid de itens.
+ * PPCP > Previsão de carregamento (1028): consulta base, filtro avançado e colunas da grid de itens.
  *
  * Uma linha por item do pedido de venda (pro_orca) dos pedidos que têm ordem de produção (ped_prod). O item se liga às
  * OPs do mesmo pedido pelo produto (ped_prod.ITEM não é gravado; cada produto aparece uma vez por pedido). As datas da

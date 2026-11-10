@@ -1,4 +1,4 @@
-// PPCP > Previsão de carregamento (1025): consulta base, filtros rápidos, filtro avançado, catálogo e validações do
+// PPCP > Previsão de carregamento (1028): consulta base, filtros rápidos, filtro avançado, catálogo e validações do
 // checklist. As consultas ao banco são simuladas (o SQL real foi conferido na base de testes).
 process.env.MULTI_EMPRESA = 'N';
 process.env.DB_PREFIX = process.env.DB_PREFIX || 'teste';

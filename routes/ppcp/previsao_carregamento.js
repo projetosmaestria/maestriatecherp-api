@@ -4,9 +4,9 @@ const verificarjwt = require('../../middlewares/verificarjwt');
 const { exigir } = require('../../middlewares/permissao_ppcp');
 const previsao = require('../../controllers/ppcp/previsao_carregamento');
 
-// PPCP > Previsão de carregamento (1025): itens dos pedidos com OP agrupados por pedido, indicadores e checklist
+// PPCP > Previsão de carregamento (1028): itens dos pedidos com OP agrupados por pedido, indicadores e checklist
 
-router.get('/', verificarjwt, exigir('1025.01'), (req, res) => {
+router.get('/', verificarjwt, exigir('1028.01'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
 	/* #swagger.description = `Previsão de carregamento: pedidos de venda com ordem de produção (empresas liberadas para o usuário), cada um com os itens e a situação de cada item (carregado, concluido, aguardando, pendente), e os indicadores do filtro (pedidos, itens, quantidade por situação, atrasados).<br><br>
@@ -26,14 +26,14 @@ router.get('/', verificarjwt, exigir('1025.01'), (req, res) => {
 	previsao.lista(req, res);
 });
 
-router.get('/filtros', verificarjwt, exigir('1025.01'), (req, res) => {
+router.get('/filtros', verificarjwt, exigir('1028.01'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
 	/* #swagger.description = `Catálogo do filtro avançado da previsão de carregamento, filtros prontos e as listas de dealers e empresas.` */
 	previsao.filtros(req, res);
 });
 
-router.get('/checklist', verificarjwt, exigir('1025.02'), (req, res) => {
+router.get('/checklist', verificarjwt, exigir('1028.02'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
 	/* #swagger.description = `Checklist de carregamento de até 10 pedidos: cabeçalho (cliente, dealer, cidade/UF, região, VT, survey, projeto, empresa), todos os itens do pedido e os insumos empenhados nas OPs do pedido.` */
