@@ -68,6 +68,8 @@ async function excluir(t, id, { saldo = true } = {}) {
 		if (mv.conciliado === 'S') await ajustarSaldo(t, mv.conta, inverso, 'C', mv.valor);
 	}
 	await b.executar(`DELETE FROM ${b.FIN()}.mv_conta WHERE CODIGO = :id`, { id: mv.id }, t);
+	// Rateio do lançamento (TRateioUtils.excluirMovimentoRateio do desktop); banco sem a tabela segue sem erro
+	await b.executar(`DELETE FROM ${b.FIN()}.mv_conta_rateio WHERE MV_CONTA_ID = :id`, { id: mv.id }, t).catch((erro) => { if (!/doesn't exist/i.test(erro.message)) throw erro; });
 	// Linha do extrato ligada ao lançamento excluído volta a ficar pendente (sem sugerir o lançamento que sumiu)
 	await liberarLinhasDoExtrato(t, mv.id, { manterSugestao: false });
 	return mv;

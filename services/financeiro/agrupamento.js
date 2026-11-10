@@ -563,10 +563,68 @@ async function cancelar(tipo, codigo, { visivel = async () => true } = {}) {
 	}));
 }
 
+// ---------- agrupamento pelo link de pagamento ----------
+
+// Colunas que os títulos novos copiam do primeiro título de origem (TContaReceberUtils.agruparDesmembrar do desktop);
+// as que não existem no banco da empresa ficam de fora
+const COPIADAS_DA_ORIGEM = ['FILIAL', 'CLIENTE', 'TIPO_RECEBIMENTO', 'VENDEDOR', 'ACRESCIMO', 'TIPO_EQUIFAX', 'BOX', 'SERIE', 'DEPART', 'CENTRO_CUSTO',
+	'ID_PROJETO', 'ID_ATIVIDADE', 'INDICE_FINANCEIRO_ID', 'CALCULO_INDICE_FINANCEIRO', 'MOEDA_ID', 'RESPONSAVEL_FINANCEIRO_ID', 'RESPONSAVEL_ID',
+	'INSTRUCOES_BOLETO', 'VALORDESCONTOPONTUALIDADE', 'CARENCIADESCONTOPONTUALIDADE', 'VALOR_HONORARIO_CONTRATADO', 'VALOR_HONORARIO_DEVEDOR'];
+// Dados escolhidos para os títulos novos (0 = mantém o do título de origem)
+const SOBRESCREVER = { tipo_recebimento: 'TIPO_RECEBIMENTO', plano: 'CENTRO_CUSTO', centro: 'DEPART', projeto: 'ID_PROJETO', atividade: 'ID_ATIVIDADE' };
+
+/**
+ * Agrupa/desmembra títulos a receber pelo link de pagamento pago (TContaReceberUtils.agruparDesmembrar do desktop): os
+ * títulos novos copiam os dados do primeiro título de origem, com o histórico `prefixo` + o histórico dele, a competência,
+ * o documento, o valor, o vencimento e a parcela de cada um, e os dados de `sobrescrever` quando informados; os originais
+ * ficam com AGRUP_DESTINO = grupo e DESCONTO = 0. Origens do mesmo cliente e empresa, em aberto e fora de outro grupo.
+ * Use dentro de comTrava('R', ...) e da transação de quem chama. Devolve { grupo, gerados: [códigos na ordem de `novos`] }.
+ */
+async function agruparCopiandoOrigem(t, { origens, novos, prefixo = '', sobrescrever = {} }) {
+	const lista = inteiros(origens);
+	if (!lista.length) throw new ErroAgrupamento(409, 'Nenhum título de origem informado para o agrupamento.');
+	if (!Array.isArray(novos) || !novos.length) throw new ErroAgrupamento(409, 'Nenhum título novo informado para o agrupamento.');
+	const [r] = await b.consultar(`SELECT COUNT(*) AS qtde, COUNT(DISTINCT CLIENTE) AS clientes, COUNT(DISTINCT FILIAL) AS filiais,
+			IFNULL(SUM(IFNULL(VALOR_PAGO, 0) > 0), 0) AS pagos, IFNULL(SUM(IFNULL(AGRUP_DESTINO, 0) > 0), 0) AS agrupados
+		FROM ${tab('R')} WHERE CODIGO IN (:lista) FOR UPDATE`, { lista }, t);
+	if (n(r.qtde) !== lista.length) throw new ErroAgrupamento(409, 'Um ou mais títulos de origem não foram encontrados.');
+	if (n(r.clientes) !== 1 || n(r.filiais) !== 1) throw new ErroAgrupamento(409, 'Os títulos de origem devem ser do mesmo cliente e da mesma empresa.');
+	if (n(r.pagos) > 0) throw new ErroAgrupamento(409, 'Um ou mais títulos de origem já estão baixados.');
+	if (n(r.agrupados) > 0) throw new ErroAgrupamento(409, 'Um ou mais títulos de origem já foram usados em outro agrupamento.');
+
+	const existentes = new Set((await b.consultar(`SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'ct_receb'`,
+		{ banco: String(b.FIN()).replace(/`/g, '') }, t)).map((l) => l.c));
+	const copiadas = COPIADAS_DA_ORIGEM.filter((c) => existentes.has(c));
+	const grupo = await proximoGrupo(t, 'R');
+	const hoje = b.agora().data;
+	const gerados = [];
+	for (const novo of novos) {
+		// baixas-somente-leitura: título novo em aberto (sem valor pago), cópia do primeiro título de origem, como o desktop
+		const codigo = await b.inserir(`INSERT INTO ${tab('R')} (${copiadas.join(', ')}, HISTORICO, COMPETENCIA, DOCUMENTO, VALOR, VENCIMENTO, PARCELA,
+				DATA_LANCAMENTO, AGRUP_ORIGEM)
+			SELECT ${copiadas.join(', ')}, CONCAT(CONVERT(:prefixo USING latin1), IFNULL(HISTORICO, '')), :competencia, :documento, :valor, :vencimento,
+				:parcela, :hoje, :grupo
+			  FROM ${tab('R')} WHERE CODIGO = :origem`, {
+			prefixo: blob(prefixo), competencia: String(novo.competencia || '').trim(), documento: String(novo.documento || '').trim().slice(0, 50),
+			valor: r2(novo.valor), vencimento: b.dataValida(novo.vencimento), parcela: n(novo.parcela) || 1, hoje, grupo, origem: lista[0],
+		}, t);
+		gerados.push(codigo);
+	}
+	const sets = Object.entries(SOBRESCREVER).filter(([campo]) => n(sobrescrever[campo]) > 0);
+	if (sets.length) {
+		await b.executar(`UPDATE ${tab('R')} SET ${sets.map(([campo, coluna]) => `${coluna} = :${campo}`).join(', ')} WHERE CODIGO IN (:gerados)`,
+			{ ...Object.fromEntries(sets.map(([campo]) => [campo, n(sobrescrever[campo])])), gerados }, t);
+	}
+	await b.executar(`UPDATE ${tab('R')} SET AGRUP_DESTINO = :grupo, DESCONTO = 0 WHERE CODIGO IN (:lista)`, { grupo, lista }, t);
+	return { grupo, gerados };
+}
+
 module.exports = {
 	ErroAgrupamento, TIPOS, tipoDe,
 	// cálculos
 	dividir, gerarParcelas, prazoMedio, totalAgrupado, distribuirRateio, historicoDe, somarMeses, somarDias,
 	// banco
 	parametros, titulos, titulo, nomePlano, rateioOriginais, problemasDoPedido, problemasDosCadastros, efetivar, cancelar, condicaoLivre,
+	// link de pagamento
+	comTrava, agruparCopiandoOrigem,
 };
