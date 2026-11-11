@@ -11,7 +11,7 @@ var impostos = require('../../controllers/fiscal/impostos');
 router.post('/', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Fiscal']
 	// #swagger.summary = 'Calcula os impostos de uma operação (só calcula, não grava)'
-	// #swagger.description = 'Produtos (ICMS, ST, IPI, II, PIS/COFINS, FCP, DIFAL, desoneração, monofásico), serviços (ISS, PIS/COFINS/CSLL, retenções), IBS/CBS, devolução com a nota de origem, importação e permuta, como a NF-e do SAX desktop. Presença e frete com os códigos da NF-e (indPres 0-5 e 9; modFrete 0-4 e 9). A empresa precisa estar liberada ao usuário (Colaboradores > Liberação de filial), senão 404. Erros de entrada: 422 com a lista de todos os problemas. Contrato e exemplos em docs/fiscal/07_endpoint.md.'
+	// #swagger.description = 'Produtos (ICMS, ST, IPI, II, PIS/COFINS, FCP, DIFAL, desoneração, monofásico), serviços (ISS, PIS/COFINS/CSLL, retenções), IBS/CBS, devolução com a nota de origem, importação e permuta, como a NF-e do SAX desktop. Presença e frete com os códigos da NF-e (indPres 0-5 e 9; modFrete 0-4 e 9). A empresa precisa estar liberada ao usuário (Colaboradores > Liberação de filial), senão 404. tributos = N (caixa "Tributos" do pedido desmarcada): ICMS, IPI, PIS/COFINS, ISS e retenções zerados e IBS/CBS pela regra. Erros de entrada: 422 com a lista de todos os problemas. Contrato e exemplos em docs/fiscal/07_endpoint.md.'
 	/* #swagger.parameters['body'] = {
 		in: 'body',
 		required: true,
@@ -23,6 +23,7 @@ router.post('/', verificarjwt, (req, res) => {
 			presenca: 1,
 			frete: 9,
 			data_emissao: '2026-11-11',
+			tributos: 'S',
 			cabecalho: { desconto: 0, frete: 25, seguro: 0, outras: 0 },
 			produtos: [{ sequencia: 1, produto: 123, quantidade: 2, valor_unitario: 50, desconto: 0 }],
 			servicos: [{ sequencia: 1, servico: 39, quantidade: 1, valor_unitario: 1000 }],

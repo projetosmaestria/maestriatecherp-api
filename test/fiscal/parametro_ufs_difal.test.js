@@ -36,3 +36,25 @@ describe('validação', () => {
 		expect(t.normalizar({ difal_ufs_fcp_divisor: cat.difal_ufs_fcp_divisor }, { difal_ufs_fcp_divisor: null })).toEqual({ difal_ufs_fcp_divisor: '' });
 	});
 });
+
+describe('Cálculo do DIFAL interestadual (parametros.CALCULO_DIFAL_INTERESTADUAL, do desktop)', () => {
+	const def = cat.CALCULO_DIFAL_INTERESTADUAL;
+	test('catálogo: assunto fiscal, nível sistema, tabela do desktop (principal.parametros), lista REGRA/FIXO/ZERO', () => {
+		expect(ASSUNTOS.fiscal.sistema.CALCULO_DIFAL_INTERESTADUAL).toBeDefined();
+		expect(def).toMatchObject({ tipo: 'lista', rotulo: 'Cálculo do DIFAL interestadual' });
+		expect(def.tabela).toBeUndefined(); // vai para principal.parametros (o mesmo campo do desktop)
+		expect(Object.keys(def.opcoes)).toEqual(['REGRA', 'FIXO', 'ZERO']);
+		expect(def.ajuda).toMatch(/aba Venda/);
+	});
+	test('validação: só as três opções', () => {
+		expect(t.validar(cat, { CALCULO_DIFAL_INTERESTADUAL: 'ZERO' })).toEqual({ valores: { CALCULO_DIFAL_INTERESTADUAL: 'ZERO' }, problemas: [] });
+		expect(t.validar(cat, { CALCULO_DIFAL_INTERESTADUAL: 'OUTRO' }).problemas).toEqual(['Cálculo do DIFAL interestadual: opção inválida']);
+	});
+	test('leitura: vazio aparece como "pela regra" (o que o cálculo usa); valor do desktop como está; log legível', () => {
+		const c = { CALCULO_DIFAL_INTERESTADUAL: def };
+		expect(t.normalizar(c, { CALCULO_DIFAL_INTERESTADUAL: null })).toEqual({ CALCULO_DIFAL_INTERESTADUAL: 'REGRA' });
+		expect(t.normalizar(c, { CALCULO_DIFAL_INTERESTADUAL: '' })).toEqual({ CALCULO_DIFAL_INTERESTADUAL: 'REGRA' });
+		expect(t.normalizar(c, { CALCULO_DIFAL_INTERESTADUAL: 'FIXO' })).toEqual({ CALCULO_DIFAL_INTERESTADUAL: 'FIXO' });
+		expect(t.legivel(def, 'ZERO')).toBe('Não calcular (DIFAL zerado)');
+	});
+});

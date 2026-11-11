@@ -266,4 +266,20 @@ describe('calcularProdutos (banco simulado)', () => {
 		expect(m.itens[0].ibscbs).toMatchObject({ regraId: 5, base: 1000, cbs: { valor: 9 }, ibsEstadual: { valor: 1 } });
 		expect(m.totais.ibscbs).toMatchObject({ cbs: 9 });
 	});
+	test('caixa "Tributos" desmarcada (opcoes.tributos = false) na transação que tributa: sem aviso, como a transação sem tributos', async () => {
+		const { SEM_REGRA } = require('../../services/fiscal/tributacao/regras/ibscbs');
+		const comRegra = { ...regras({ ipi: { aliquota: 10 } }), ibscbs: {
+			...SEM_REGRA, regraId: 5, situacaoTributaria: '000', regimeTributacao: 'TRIBUTACAO_PADRAO', classificacaoTributariaId: 1,
+			classificacaoTributariaCodigo: '000001', aliquotaIbsEstadual: 0.1, aliquotaCbs: 0.9,
+		} };
+		const mapa = new Map([[200, comRegra]]);
+		const item = [{ produto: 200, quantidade: 1, valorUnitario: 1000 }];
+		const ligada = await calcularProdutos(ctxDe(), item, { parametros, regras: mapa });
+		expect(ligada.itens[0].ipi.valor).toBeGreaterThan(0);
+		const m = await calcularProdutos(ctxDe(), item, { parametros, regras: mapa, tributos: false });
+		expect(m.avisos).toEqual([]);
+		expect([m.itens[0].icms.valor, m.itens[0].ipi.valor, m.itens[0].pis.valor, m.itens[0].cofins.valor, m.itens[0].icmsSt.valor]).toEqual([0, 0, 0, 0, 0]);
+		expect(m.itens[0].ibscbs).toMatchObject({ regraId: 5, base: 1000, cbs: { valor: 9 }, ibsEstadual: { valor: 1 } });
+		expect(m.totais).toMatchObject({ ipi: 0, icms: 0, icmsSt: 0 });
+	});
 });

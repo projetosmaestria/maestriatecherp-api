@@ -169,6 +169,7 @@ function validarEntrada(entrada) {
 		problemas.push('Consumidor final inválido (use S ou N)');
 	}
 	if (informado(entrada.data_emissao) && Number.isNaN(Date.parse(entrada.data_emissao))) problemas.push(`Data de emissão inválida (${entrada.data_emissao})`);
+	if (informado(entrada.tributos) && sn(entrada.tributos) === undefined) problemas.push('Tributos inválido (use S ou N)');
 	const serv = entrada.servico || {};
 	if (informado(serv.responsavel_retencao_iss) && !['P', 'T'].includes(String(serv.responsavel_retencao_iss).toUpperCase().charAt(0))) {
 		problemas.push('Responsável pela retenção do ISS inválido (use P = prestador ou T = tomador)');
@@ -378,6 +379,9 @@ async function calcular(entradaRecebida, opcoes = {}) {
 	const listaProdutos = Array.isArray(entrada.produtos) ? entrada.produtos : [];
 	const listaServicos = Array.isArray(entrada.servicos) ? entrada.servicos : [];
 	const cab = entrada.cabecalho || {};
+	// Caixa "Tributos" do pedido (cad_orca.TRIBUTOS): N = como a transação que não calcula tributos, em produtos e
+	// serviços (ponto 14 do fiscal: ICMS, IPI, PIS/COFINS, ISS e retenções zerados; IBS/CBS pela regra)
+	const semTributos = sn(entrada.tributos) === false;
 
 	// Produtos (com ou sem permuta)
 	let produtos = null;
@@ -388,6 +392,7 @@ async function calcular(entradaRecebida, opcoes = {}) {
 		const r = await calcularPermuta(ctx, { venda: listaProdutos.map(itemProduto), entrada: itensTroca.map(itemProduto) }, {
 			...comuns,
 			devolucao,
+			...(semTributos ? { tributosVenda: false } : {}),
 			transacaoPermuta: Number(lerNumero(p.transacao)),
 			cabecalhoVenda: valoresCabecalho(cab),
 			cabecalhoEntrada: valoresCabecalho(p.cabecalho || {}),
@@ -404,7 +409,9 @@ async function calcular(entradaRecebida, opcoes = {}) {
 			};
 		}
 	} else if (listaProdutos.length) {
-		const r = await calcularProdutos(ctx, listaProdutos.map(itemProduto), { ...comuns, devolucao, cabecalho: valoresCabecalho(cab) });
+		const r = await calcularProdutos(ctx, listaProdutos.map(itemProduto), {
+			...comuns, devolucao, cabecalho: valoresCabecalho(cab), ...(semTributos ? { tributos: false } : {}),
+		});
 		avisar(r.avisos);
 		produtos = comSequencia(r, listaProdutos);
 	}
@@ -430,7 +437,7 @@ async function calcular(entradaRecebida, opcoes = {}) {
 			municipioIncidenciaIss: Number(lerNumero(s.municipio_incidencia_iss)) || 0,
 			...(informado(s.responsavel_retencao_iss) ? { responsavelRetencaoIss: String(s.responsavel_retencao_iss).toUpperCase().charAt(0) } : {}),
 			...(subtrair ? { subtrair } : {}),
-			...(sn(s.tributos) === false ? { tributos: false } : {}),
+			...(semTributos || sn(s.tributos) === false ? { tributos: false } : {}),
 			itemListaServico: Number(lerNumero(s.item_lista_servico)) || 0,
 			nbs: Number(lerNumero(s.nbs)) || 0,
 			cnae: Number(lerNumero(s.cnae)) || 0,

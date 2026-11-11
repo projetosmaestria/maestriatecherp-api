@@ -127,8 +127,9 @@ questão 13 e os pontos da seção 4 de `docs/fiscal/09_teste_dourado.md`). Nove
 Formato antigo e gravação do pedido: o `/pedido/imposto` não recebe nota de origem nem despesas de importação, então os
 pontos 16 e 17 não o alcançam; os demais saem nos mesmos campos (`valor_fcp`, `base_pis` etc.). Na gravação do pedido
 (`services/vendas/pedido_impostos.js`) o pedido não é devolução; com a transação sem tributos, o pedido passa a gravar o
-IBS/CBS dos itens (`pro_orca_ibscbs`/`ser_orca_ibscbs`); a caixa `TRIBUTOS = 'N'` do pedido continua zerando tudo sem
-chamar o cálculo.
+IBS/CBS dos itens (`pro_orca_ibscbs`/`ser_orca_ibscbs`). A caixa `TRIBUTOS = 'N'` do pedido também segue o ponto 14 (ajuste
+aprovado em 11/11/2026): a gravação chama o cálculo com `tributos: 'N'` (campo do topo do `POST /fiscal/impostos`) e
+grava o resultado, com o IBS/CBS dos itens; a tela do pedido manda a caixa ao cálculo para mostrar o mesmo que grava.
 
 Para a equipe do desktop (lista também no relatório da entrega): pontos 1, 3, 4, 5, 9, 10, 14, 16 e 17 divergem do desktop.
 

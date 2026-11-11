@@ -86,7 +86,8 @@ const { itens, totais, avisos } = await calcularProdutos(ctx, [
 - Pontos do fiscal aprovados em 11/11/2026 (`docs/fiscal/levantamento/00_decisoes.md`): ST sem `ALIQ_SUBTR` deduz o ICMS
   próprio (1); modo ZERO zera também o FCP do destino (3); FCP no divisor da base dupla para as UFs do parâmetro (4); FCP
   próprio só quando a UF de origem = UF de destino efetiva (5); PIS/COFINS CST 49 com alíquota 0 sem base (9); transação
-  sem tributos calcula o IBS/CBS pela regra (14).
+  sem tributos calcula o IBS/CBS pela regra (14), também com `tributos: 'N'` na entrada (caixa "Tributos" do pedido;
+  `opcoes.tributos = false` em `calcularProdutos`/`calcularServicos`).
 - Avisos: "Sem regra de ICMS para a transação X" (ICMS zerado, decisão 1 da etapa 1), produto não encontrado e
   transação que não calcula tributos (ICMS, IPI e PIS/COFINS zerados; IBS/CBS pela regra, com a base total − desconto).
 

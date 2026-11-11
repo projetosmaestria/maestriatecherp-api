@@ -221,6 +221,8 @@ function resumoRegra(regras = {}) {
  * @param {boolean} [opcoes.reterDesoneracao] subtrai o ICMS desonerado do total (padrão true)
  * @param {string|Date} [opcoes.data] data da emissão (alíquota mensal do Simples)
  * @param {boolean} [opcoes.incluirRegras] cada item traz também `regras` (as regras aplicadas inteiras)
+ * @param {boolean} [opcoes.tributos] false = caixa "Tributos" desmarcada (cad_orca.TRIBUTOS = 'N'): como a transação
+ *   que não calcula tributos — ICMS, IPI, PIS/COFINS zerados e o IBS/CBS pela regra (ponto 14 do fiscal)
  * @param {object} [opcoes.regras] Map código do produto → regras já buscadas (pula a busca; testes e conferência;
  *   sem `ibscbs` na entrada do Map = sem regra de IBS/CBS)
  * @returns {Promise<{ itens: object[], totais: object, avisos: string[] }>}
@@ -235,8 +237,9 @@ async function calcularProdutos(ctx, itens, opcoes = {}) {
 
 	const codigos = lista.map((it) => Number(campo(it, 'produto', 'produto_id', 'produtoId')) || 0);
 	const produtos = await contexto.carregarProdutos(codigos, { transaction });
-	const calculaTributos = !ctx.transacao || ctx.transacao.calculaTributos !== false;
-	if (!calculaTributos) avisar(`A transação ${ctx.transacao.codigo} não calcula tributos`);
+	// Transação que não calcula tributos ou caixa "Tributos" desmarcada no pedido (opcoes.tributos = false): ponto 14
+	const calculaTributos = (!ctx.transacao || ctx.transacao.calculaTributos !== false) && opcoes.tributos !== false;
+	if (ctx.transacao && ctx.transacao.calculaTributos === false) avisar(`A transação ${ctx.transacao.codigo} não calcula tributos`);
 
 	// Devolução/retorno com a nota de origem (etapa 4): item de origem de cada item
 	const devol = opcoes.devolucao || {};

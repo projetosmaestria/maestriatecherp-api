@@ -433,9 +433,8 @@ async function calcularImpostos(req, { efetivo, produtos, servicos, fiscal, grav
 	let presenca = fiscal.presenca ? fiscal.presenca.nfe : null;
 	if (presenca === null && gravado && !clienteMudou) presenca = impostosPedido.presencaParaTela(gravado.INDICADOR_PRESENCA);
 	const cabecalho = { TRANSACAO: Number(fiscal.transacao) || 0 };
-	const semTributos = String(efetivo.TRIBUTOS || 'S') === 'N' || (!produtos.length && !servicos.length);
-	if (semTributos) {
-		// TRIBUTOS = 'N' (caixa do desktop) ou sem itens: impostos zerados
+	if (!produtos.length && !servicos.length) {
+		// Sem itens: impostos zerados (a caixa "Tributos" desmarcada vai ao cálculo — ponto 14 do fiscal)
 		Object.assign(cabecalho, impostosPedido.CABECALHO_ZERADO, { CONSUMIDOR_FINAL: consumidor || await consumidorDoCadastro(efetivo.CLIENTE, transaction) });
 		if (presenca !== null) cabecalho.INDICADOR_PRESENCA = codigosFiscais.indiceDaPresenca(presenca);
 		return {
@@ -449,6 +448,8 @@ async function calcularImpostos(req, { efetivo, produtos, servicos, fiscal, grav
 	const entrada = impostosPedido.entradaDoCalculo({
 		filial: efetivo.FILIAL, cliente: efetivo.CLIENTE, transacao: fiscal.transacao, consumidorFinal: consumidor, presenca,
 		frete: efetivo.FRETE, despesas, produtos, servicos, data: agora().data,
+		// Caixa "Tributos" desmarcada (TRIBUTOS = 'N'): ICMS, IPI, PIS/COFINS, ISS e retenções zerados; IBS/CBS pela regra
+		tributos: String(efetivo.TRIBUTOS || 'S').toUpperCase() !== 'N',
 		// Caixas de retenção do pedido (o ISS retido sempre sai do total, como o desktop)
 		subtrair: { inss: efetivo.SUBTR_INSS === 'S', irrf: efetivo.SUBTR_IRRF === 'S', csll: efetivo.SUBTR_CSLL === 'S' },
 	});

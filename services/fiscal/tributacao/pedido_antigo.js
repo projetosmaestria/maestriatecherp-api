@@ -110,6 +110,8 @@ function converterEntrada(antigo = {}) {
 	if (informado(antigo.consumidor_final) && ['S', 'N'].includes(String(antigo.consumidor_final).toUpperCase())) {
 		entrada.consumidor_final = String(antigo.consumidor_final).toUpperCase();
 	}
+	// Caixa "Tributos" (não existia no Delphi; nenhum consumidor manda): N = ponto 14 do fiscal, como no POST /fiscal/impostos
+	if (informado(antigo.tributos) && ['S', 'N'].includes(String(antigo.tributos).toUpperCase())) entrada.tributos = String(antigo.tributos).toUpperCase();
 	return { entrada, avisos };
 }
 

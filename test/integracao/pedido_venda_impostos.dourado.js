@@ -177,15 +177,33 @@ describe('pedido de venda: impostos calculados e gravados pela API (etapa 6C, de
 			WHERE p.ORCAMENTO = ? GROUP BY p.SEQUENCIA`, [codigo]);
 		expect(linhas.map((l) => Number(l.n))).toEqual([1, 1]);
 
-		// Edição só do cabeçalho (sem listas): os itens gravados são recalculados (TRIBUTOS = N zera os impostos)
+		// Edição só do cabeçalho (sem listas): os itens gravados são recalculados. TRIBUTOS = N (caixa "Tributos"
+		// desmarcada) vai ao cálculo (ponto 14 do fiscal): ICMS, ST, IPI e PIS/COFINS zerados e o IBS/CBS pela regra, gravado
 		const semTributos = await enviar('put', `/pedidos_venda/${codigo}`, { tributos: 'N' });
 		expect(semTributos.status).toBe(200);
-		const zerado = await um(`SELECT VALOR_ICMS_SUB v, TOTAL_GERAL g, TOTAL_PRODUTOS tp, DESC_PROD d FROM ${P}_principal.cad_orca WHERE CODIGO = ?`, [codigo]);
-		expect(Number(zerado.v)).toBe(0);
+		const zerado = await um(`SELECT TRIBUTOS t, VALOR_ICMS_SUB v, TOTAL_IPI ipi, VALOR_FCPST fst, TOTAL_GERAL g, TOTAL_PRODUTOS tp, DESC_PROD d
+			FROM ${P}_principal.cad_orca WHERE CODIGO = ?`, [codigo]);
+		expect(zerado.t).toBe('N');
+		expect([Number(zerado.v), Number(zerado.ipi), Number(zerado.fst)]).toEqual([0, 0, 0]);
 		expect(Number(zerado.g)).toBeCloseTo(Number(zerado.tp) - Number(zerado.d), 2);
-		const regras = await sql(`SELECT REGRA_ICMS r FROM ${P}_principal.pro_orca WHERE ORCAMENTO = ?`, [codigo]);
-		expect(regras.every((x) => Number(x.r) === 0)).toBe(true);
-		expect(Number((await um(`SELECT COUNT(*) n FROM ${P}_principal.pro_orca_ibscbs i JOIN ${P}_principal.pro_orca p ON p.CODIGO = i.PRO_ORCA_ID WHERE p.ORCAMENTO = ?`, [codigo])).n)).toBe(0);
+		const esperadoSem = await tributacao.calcular(imp.entradaDoCalculo({
+			filial: EMPRESA, cliente: 9006, transacao: 901, presenca: imp.presencaParaTela((await um(`SELECT INDICADOR_PRESENCA p FROM ${P}_principal.cad_orca WHERE CODIGO = ?`, [codigo])).p),
+			frete: 'C', despesas: {}, produtos: itens2, servicos: [], tributos: false,
+		}), { incluirRegras: true });
+		expect(Number(zerado.g)).toBeCloseTo(esperadoSem.total.total, 2);
+		const regras = await sql(`SELECT REGRA_ICMS r, VALOR_ICMS v, ALIQ_SUBST s FROM ${P}_principal.pro_orca WHERE ORCAMENTO = ?`, [codigo]);
+		expect(regras.every((x) => Number(x.r) === 0 && Number(x.v) === 0 && Number(x.s) === 0)).toBe(true);
+		const ibs = await sql(`SELECT p.SEQUENCIA s, i.REGRA_IBSCBS_ID regra, i.VALOR_BASE_CALCULO base, i.VALOR_CBS cbs
+			FROM ${P}_principal.pro_orca p JOIN ${P}_principal.pro_orca_ibscbs i ON i.PRO_ORCA_ID = p.CODIGO WHERE p.ORCAMENTO = ? ORDER BY p.SEQUENCIA`, [codigo]);
+		expect(ibs).toHaveLength(2);
+		for (const l of ibs) {
+			const calc = esperadoSem.produtos.itens.find((x) => Number(x.sequencia) === l.s);
+			const col = imp.linhaIbsCbs(calc.ibscbs);
+			expect(l.regra === null ? null : Number(l.regra)).toBe(col.REGRA_IBSCBS_ID);
+			expect(Number(l.base)).toBeCloseTo(col.VALOR_BASE_CALCULO, 2);
+			expect(Number(l.base)).toBeGreaterThan(0);
+			expect(Number(l.cbs)).toBeCloseTo(col.VALOR_CBS, 2);
+		}
 	});
 
 	test('finalizar com parcelas pelo total da API (com ST) e pedido aprovado sem recálculo ao trocar o frete', async () => {

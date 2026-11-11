@@ -67,6 +67,7 @@ function consumidorDoCorpo(v) {
  * @param {object[]} p.servicos `{ sequencia, servico, quantidade, unitario, desconto }`
  * @param {object} [p.subtrair] caixas do pedido `{ iss, inss, irrf, csll }` (SUBTR_*)
  * @param {string} [p.data] data de emissão (AAAA-MM-DD)
+ * @param {boolean} [p.tributos] false = caixa "Tributos" desmarcada (cad_orca.TRIBUTOS = 'N')
  */
 function entradaDoCalculo(p) {
 	const entrada = {
@@ -85,6 +86,9 @@ function entradaDoCalculo(p) {
 	const modFrete = codigos.freteDaLetra(p.frete);
 	if (modFrete !== null) entrada.frete = modFrete;
 	if (p.data) entrada.data_emissao = p.data;
+	// Caixa "Tributos" desmarcada (cad_orca.TRIBUTOS = 'N'): o cálculo zera ICMS, IPI, PIS/COFINS, ISS e retenções e
+	// calcula o IBS/CBS pela regra (ponto 14 do fiscal)
+	if (p.tributos === false) entrada.tributos = 'N';
 	const d = p.despesas || {};
 	if (entrada.produtos.length) entrada.cabecalho = { frete: arred(num(d.frete)), seguro: arred(num(d.seguro)), outras: arred(num(d.outras)) };
 	if (entrada.servicos.length && p.subtrair) {
@@ -149,7 +153,7 @@ function colunasProduto(it) {
 	};
 }
 
-/** Colunas de impostos de pro_orca sem tributos (TRIBUTOS = 'N' ou item fora do cálculo): tudo zerado. Pura. */
+/** Colunas de impostos de pro_orca zeradas (item fora do cálculo, pedido sem cálculo): tudo zerado. Pura. */
 function colunasProdutoSemImpostos() {
 	return colunasProduto({});
 }
@@ -193,7 +197,7 @@ function linhaIbsCbs(calculado) {
 	};
 }
 
-/** Colunas de impostos de cad_orca zeradas (TRIBUTOS = 'N' ou pedido sem itens). Pura. */
+/** Colunas de impostos de cad_orca zeradas (pedido sem itens). Pura. */
 const CABECALHO_ZERADO = Object.freeze({
 	BASE_IPI: 0, TOTAL_IPI: 0, BASE_ICMS_SUB: 0, VALOR_ICMS_SUB: 0, VALOR_ICMS_REC: 0, BASE_FCP: 0, VALOR_FCP: 0, BASE_FCPST: 0, VALOR_FCPST: 0,
 	BASE_ISSQN: 0, ISSQN: 0, ISSQN_RETIDO: 0, INSS: 0, IRRF: 0, PIS_DEST: 0, COFINS_DEST: 0, CSLL_DEST: 0, PIS_SUBTR: 0, COFINS_SUBTR: 0, CSLL_SUBTR: 0,
@@ -219,7 +223,7 @@ function cabecalhoImpostos(r) {
 
 /**
  * TOTAL_GERAL do pedido (decisão 11). Com o cálculo: total da nota + acréscimo financeiro; frete, seguro e outras entram
- * pelo cálculo dos produtos (pedido só de serviços: somados aqui). Sem cálculo (TRIBUTOS = 'N'): produtos + serviços −
+ * pelo cálculo dos produtos (pedido só de serviços: somados aqui). Sem cálculo (pedido sem itens): produtos + serviços −
  * descontos + frete + seguro + outras + acréscimo. Pura.
  */
 function totalGeral({ resultado = null, totaisItens, despesas = {}, acrescimo = 0, temProdutos = true }) {

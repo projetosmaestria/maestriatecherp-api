@@ -112,6 +112,15 @@ describe('entrada do cálculo a partir do pedido', () => {
 		expect(s).not.toHaveProperty('transacao');
 		expect(s).not.toHaveProperty('presenca');
 		expect(s).not.toHaveProperty('cabecalho');
+		expect(s).not.toHaveProperty('tributos');
+		// Caixa "Tributos" desmarcada (TRIBUTOS = 'N'): vai ao cálculo (ponto 14 do fiscal)
+		expect(imp.entradaDoCalculo({ filial: 1, cliente: 10, produtos: [], servicos: [], tributos: false })).toMatchObject({ tributos: 'N' });
+		expect(imp.entradaDoCalculo({ filial: 1, cliente: 10, produtos: [], servicos: [], tributos: true })).not.toHaveProperty('tributos');
+	});
+	test('formato antigo (/pedido/imposto) repassa a caixa quando informada', () => {
+		const { converterEntrada } = require('../../services/fiscal/tributacao/pedido_antigo');
+		expect(converterEntrada({ filial_id: 1, cliente_id: 10, produtos: [], tributos: 'n' }).entrada.tributos).toBe('N');
+		expect(converterEntrada({ filial_id: 1, cliente_id: 10, produtos: [] }).entrada).not.toHaveProperty('tributos');
 	});
 });
 
@@ -172,6 +181,31 @@ describe('colunas gravadas a partir do cálculo (decisões 11 e 12)', () => {
 		expect(total).toBe(Math.round((500 + 20 + t.icmsSt + t.fcpStSomadoTotal + 3.5) * 100) / 100);
 	});
 
+	test('caixa "Tributos" desmarcada: ICMS, ST, FCP e PIS/COFINS zerados, IBS/CBS pela regra e gravado (ponto 14 do fiscal)', async () => {
+		const entrada = imp.entradaDoCalculo({
+			filial: 1, cliente: 10, transacao: 18, despesas: { frete: 20 }, tributos: false,
+			produtos: [{ sequencia: 5, produto: 100, quantidade: 10, unitario: 50, desconto: 0 }], servicos: [],
+		});
+		const r = await calcular(entrada, { incluirRegras: true, regras: new Map([[100, regras()]]), parametros: { calculoDifal: 'REGRA', vendaEstadualPresencial: false } });
+		const it = r.produtos.itens[0];
+		expect(r.avisos).toEqual([]);
+		expect([it.icms.valor, it.icmsSt.valor, it.fcpSt.valor, it.ipi.valor, it.pis.valor, it.cofins.valor]).toEqual([0, 0, 0, 0, 0, 0]);
+		const c = imp.colunasProduto(it);
+		expect(c).toMatchObject({ REGRA_ICMS: 0, VALOR_ICMS: 0, ALIQ_SUBST: 0, REGRA_COFINS: 0, FRETE: 20 });
+		// IBS/CBS: base = 500 + 20 de frete − 0 de ICMS; 0,9 % de CBS
+		const ib = imp.linhaIbsCbs(it.ibscbs);
+		expect(ib).toMatchObject({ REGRA_IBSCBS_ID: 3, SITUACAO_TRIBUTARIA_IBSCBS: '000', ALIQUOTA_CBS: 0.9 });
+		expect(ib.VALOR_CBS).toBeGreaterThan(0);
+		expect(imp.cabecalhoImpostos(r)).toMatchObject({ VALOR_ICMS_SUB: 0, VALOR_FCPST: 0, TOTAL_IPI: 0 });
+		// Total: produtos + frete (sem ST/FCP-ST), como o total sem cálculo
+		expect(imp.totalGeral({ resultado: r, despesas: { frete: 20 }, acrescimo: 0, temProdutos: true })).toBe(520);
+	});
+
+	test('tributos inválido na entrada do POST /fiscal/impostos: 422', async () => {
+		await expect(calcular({ empresa_id: 1, cliente_id: 10, transacao: 18, tributos: 'X', produtos: [{ produto: 100, quantidade: 1, valor_unitario: 1 }] }))
+			.rejects.toMatchObject({ detalhes: expect.arrayContaining(['Tributos inválido (use S ou N)']) });
+	});
+
 	test('sem regra: IBS/CBS com CST 000 e regra nula (como o desktop); item sem impostos zerado', () => {
 		expect(imp.linhaIbsCbs(null)).toMatchObject({ REGRA_IBSCBS_ID: null, SITUACAO_TRIBUTARIA_IBSCBS: '000', SITUACAO_TRIBUTARIA_REGULAR_ID: '000', VALOR_BASE_CALCULO: 0 });
 		expect(imp.colunasProdutoSemImpostos()).toMatchObject({ REGRA_ICMS: 0, ALIQ_ICMS: 0, CST_PIS: '99', CLASSE_ENQUADRAMENTO_LEGAL_IPI: null, FRETE: 0 });
@@ -181,7 +215,7 @@ describe('colunas gravadas a partir do cálculo (decisões 11 e 12)', () => {
 		});
 	});
 
-	test('total geral sem cálculo (TRIBUTOS = N) e pedido só de serviços (frete somado fora do cálculo)', () => {
+	test('total geral sem cálculo (pedido sem itens) e pedido só de serviços (frete somado fora do cálculo)', () => {
 		const itens = { TOTAL_PRODUTOS: 100, TOTAL_SERVICOS: 50, DESC_PROD: 10, DESC_SERV: 0 };
 		expect(imp.totalGeral({ totaisItens: itens, despesas: { frete: 5, seguro: 1, outras: 2 }, acrescimo: 1 })).toBe(149);
 		const r = { total: { total: 190 } };

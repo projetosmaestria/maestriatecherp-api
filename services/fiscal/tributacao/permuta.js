@@ -39,18 +39,21 @@ async function carregarTransacao(empresaId, codigo, transaction) {
  * @param {object} [opcoes.cabecalhoEntrada] frete, seguro e outras da entrada
  * @param {boolean} [opcoes.totalEntradaComoDesconto] padrão: transacoes.TOTAL_ENTRADA_DESCONTO_PERMUTA
  * @param {number} [opcoes.inss] @param {number} [opcoes.irrf] retenções da troca
+ * @param {boolean} [opcoes.tributosVenda] false = caixa "Tributos" desmarcada: a venda sem tributos (ponto 14); a entrada não muda
  *   As demais opções (transaction, parametros, somarOutrasDespesasBaseIcms...) valem para as duas operações.
  * @returns {Promise<{ venda: object, entrada: object, permuta: object, avisos: string[] }>}
  */
 async function calcularPermuta(ctxVenda, { venda = [], entrada = [] } = {}, opcoes = {}) {
-	const { transaction = null, cabecalhoVenda = {}, cabecalhoEntrada = {}, transacaoPermuta, inss = 0, irrf = 0, ...comuns } = opcoes;
+	const { transaction = null, cabecalhoVenda = {}, cabecalhoEntrada = {}, transacaoPermuta, inss = 0, irrf = 0, tributosVenda, ...comuns } = opcoes;
+	// Caixa "Tributos" desmarcada (tributosVenda = false): só a venda fica sem tributos; a entrada segue a transação de permuta
+	const opcVenda = tributosVenda === false ? { tributos: false } : {};
 	const avisos = [];
 	const linha = transacaoPermuta && typeof transacaoPermuta === 'object'
 		? transacaoPermuta
 		: await carregarTransacao(ctxVenda.empresaId, transacaoPermuta, transaction);
 	if (!linha) {
 		avisos.push(`Transação de permuta ${transacaoPermuta} não encontrada na empresa ${ctxVenda.empresaId}: só a venda foi calculada`);
-		const v = await calcularProdutos(ctxVenda, venda, { ...comuns, transaction, cabecalho: cabecalhoVenda });
+		const v = await calcularProdutos(ctxVenda, venda, { ...comuns, ...opcVenda, transaction, cabecalho: cabecalhoVenda });
 		return { venda: v, entrada: null, permuta: null, avisos: [...avisos, ...v.avisos] };
 	}
 	if (String(linha.TIPO || '').toUpperCase() !== 'P') avisos.push(`A transação ${linha.CODIGO} não é de permuta (tipo ${linha.TIPO})`);
@@ -82,7 +85,7 @@ async function calcularPermuta(ctxVenda, { venda = [], entrada = [] } = {}, opco
 	}
 
 	// 3. Venda
-	const v = await calcularProdutos(ctxVenda, itensVenda, { ...comuns, transaction, cabecalho: cabVenda });
+	const v = await calcularProdutos(ctxVenda, itensVenda, { ...comuns, ...opcVenda, transaction, cabecalho: cabVenda });
 	const totalVenda = calcularTotalNota({ produtos: v.totais }).total;
 	const t = calc.totaisPermuta({ totaisEntrada: e.totais, totalVenda, descontoAplicado: desconto.total, inss, irrf });
 
