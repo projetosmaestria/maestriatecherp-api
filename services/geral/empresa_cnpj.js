@@ -187,7 +187,8 @@ async function localizar(valor, { atualizar = false } = {}) {
         // Cliente com API própria (url_node): o front conecta nela; esta API não usa o banco dele.
         // No servidor próprio, o IP da Xkey é obrigatório (é o servidor de banco das empresas do cliente)
         if (!empresa.urlApi) servidorDaEmpresa(empresa);
-        cache.set(cnpj, { empresa, expira: Date.now() + CACHE_MS });
+        // Sem IP (servidor próprio ainda com IP 0 na Xkey) fica pouco no cache: a correção do cadastro vale logo
+        cache.set(cnpj, { empresa, expira: Date.now() + (empresa.ip ? CACHE_MS : CACHE_NEGATIVO_MS) });
         return empresa;
     } catch (erro) {
         if (erro.status === 404 || erro.status === 403) cache.set(cnpj, { erro, expira: Date.now() + CACHE_NEGATIVO_MS });
