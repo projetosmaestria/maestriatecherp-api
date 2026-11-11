@@ -120,6 +120,12 @@ async function chamar(metodo, rota, cnpj, corpo) {
 			: v && typeof v === 'object' ? Object.entries(v).map(([k, m]) => `${k}: ${Array.isArray(m) ? m.join(', ') : typeof m === 'object' ? JSON.stringify(m) : m}`).join('; ') : v || '');
 		const detalhe = json ? [lerErros(json.errors), lerErros(json.error), json.detail, json.data && json.data.message].filter((x) => x && typeof x === 'string').join('; ') : '';
 		const msg = [json && json.message, detalhe].filter(Boolean).join(' - ') || `HTTP ${resposta.status}`;
+		// A TecnoSpeed responde 404 "Nenhuma transação foi encontrada" para período (ou página) sem lançamentos: não é falha
+		if (resposta.status === 404 && /nenhuma transa/i.test(msg)) {
+			const vazio = new ErroOpenFinance(404, msg);
+			vazio.semTransacoes = true;
+			throw vazio;
+		}
 		// Resposta inteira no console para o suporte (sem as credenciais, que vão só nos cabeçalhos; o hash da conta é encurtado)
 		console.error(`[Open Finance] HTTP ${resposta.status} em ${metodo} ${rota.replace(/accountHash=([^&]{6})[^&]*/, 'accountHash=$1...')} (pagador ${String(cnpj || '').replace(/\D/g, '') || 'sem CNPJ'}):`, texto.slice(0, 2000));
 		throw new ErroOpenFinance(502, `O provedor do Open Finance recusou a consulta: ${msg}`);
@@ -131,7 +137,14 @@ async function chamar(metodo, rota, cnpj, corpo) {
 async function transacoesReais(conta, cnpj, inicio, fim) {
 	const todas = [];
 	for (let pagina = 1; pagina <= MAX_PAGINAS; pagina += 1) {
-		const json = await chamar('GET', `/statement/transactions/openfinance?accountHash=${encodeURIComponent(conta.hash)}&dateStart=${inicio}&dateEnd=${fim}&pageLimit=${PAGINA}&page=${pagina}`, cnpj);
+		let json;
+		try {
+			json = await chamar('GET', `/statement/transactions/openfinance?accountHash=${encodeURIComponent(conta.hash)}&dateStart=${inicio}&dateEnd=${fim}&pageLimit=${PAGINA}&page=${pagina}`, cnpj);
+		} catch (erro) {
+			if (!erro.semTransacoes) throw erro;
+			// Página depois da última (total múltiplo de PAGINA) ou período sem lançamentos no banco
+			return { transacoes: todas, consentimento: null, ...(pagina === 1 ? { vazio: true } : {}) };
+		}
 		const lista = extrairTransacoes(json);
 		todas.push(...lista);
 		const totalPaginas = Number(json && (json.totalPages || (json.pagination && json.pagination.totalPages))) || 0;
@@ -221,10 +234,12 @@ async function sincronizarConta(codigo, { usuario = null, filiais = null } = {})
 			const s = g.novas ? await sugestao.recalcular(t, { conta: conta.codigo, inicio, fim, filiais: filiais === null ? [Number(conta.filial)] : filiais }) : { sugeridas: 0 };
 			return { ...g, sugeridas: s.sugeridas || 0 };
 		});
-		const mensagem = `${r.novas} ${r.novas === 1 ? 'transação nova' : 'transações novas'}${r.repetidas ? `, ${r.repetidas} já importada(s)` : ''}${r.novas ? `, ${r.sugeridas} com sugestão` : ''}${lido.truncado ? ' (limite de páginas atingido: sincronize de novo)' : ''}.`;
+		const mensagem = lido.vazio ? `Nenhuma transação no banco de ${b.dataBr(inicio)} a ${b.dataBr(fim)}.`
+			: `${r.novas} ${r.novas === 1 ? 'transação nova' : 'transações novas'}${r.repetidas ? `, ${r.repetidas} já importada(s)` : ''}${r.novas ? `, ${r.sugeridas} com sugestão` : ''}${lido.truncado ? ' (limite de páginas atingido: sincronize de novo)' : ''}.`;
 		await marcar(conta.codigo, {
 			OPENFINANCE_SITUACAO: 'O', OPENFINANCE_MENSAGEM: mensagem.slice(0, 255), OPENFINANCE_ULTIMA_SINC: `${b.agora().data} ${b.agora().hora}`,
-			...(lido.truncado ? {} : { OPENFINANCE_SINCRONIZADO_ATE: fim }), ...(lido.consentimento ? { OPENFINANCE_CONSENTIMENTO_ATE: lido.consentimento } : {}),
+			// Sem transação nenhuma a data não avança: consentimento novo pode ainda estar trazendo o histórico do banco
+			...(lido.truncado || lido.vazio ? {} : { OPENFINANCE_SINCRONIZADO_ATE: fim }), ...(lido.consentimento ? { OPENFINANCE_CONSENTIMENTO_ATE: lido.consentimento } : {}),
 		});
 		if (usuario) await avisar(quem, { titulo: `Open Finance: ${conta.nome}`, mensagem: `Sincronização concluída: ${mensagem}`, registroId: conta.codigo });
 		const venc = lido.consentimento || conta.consentimento_ate;
