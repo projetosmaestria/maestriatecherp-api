@@ -40,8 +40,11 @@ O SAX Web já traz modelos prontos, iguais em todos os clientes: **Correios 106,
 - **Prévia**: clique numa linha para ver ao lado a **miniatura da etiqueta** com dados de exemplo, a mídia, a quantidade, a
   empresa e quantas vezes o modelo já foi usado. Duplo clique (ou Enter) abre o modelo; ↑/↓ percorre a lista; Esc fecha.
 - **Mais ações** (▾ ao lado de "Ver" e no rodapé da prévia): Copiar, Pré-visualizar PDF (dados de exemplo), Folha de
-  calibração, Tornar padrão, Ativar/Inativar e Excluir.
+  calibração, Exportar configuração (.json), Tornar padrão, Ativar/Inativar e Excluir.
 - **Exportar**: planilha (XLSX), CSV (com as colunas da grid) e relatório em PDF, com todos os modelos dos filtros atuais.
+- **Exportar > Configuração para outra base**: gera um arquivo `.json` com os modelos marcados na grid (ou, sem marcar
+  nenhum, com os dos filtros atuais), para importar em outra base — veja "Levar modelos para outra base" abaixo.
+- **Importar configuração**: cria modelos a partir de um arquivo exportado de outra base.
 - **Remover selecionados**: marque as caixas da primeira coluna. É tudo ou nada: se algum modelo já foi usado, nenhum é
   excluído e a mensagem diz quais impedem.
 
@@ -89,6 +92,26 @@ O mais rápido é **copiar** um modelo pronto (ex.: o dos Correios) e ajustar. "
 Ao salvar, o SAX Web confere tudo e lista numa mensagem só o que falta (nome repetido, variável que não existe no tipo
 de etiqueta, medida que não cabe no papel…). Elementos que passam da borda da etiqueta são avisados (saem cortados).
 
+### Levar modelos para outra base (exportar e importar)
+
+Um modelo montado para um cliente pode ser levado para a base de outro, sem desenhar de novo.
+
+1. **Exportar**, na base de origem: marque os modelos na grid e use **Exportar > Configuração dos selecionados (.json)**
+   (sem marcar nenhum, saem os modelos dos filtros atuais). Para um modelo só, use **Mais ações > Exportar
+   configuração** na linha ou na prévia, ou o botão **Exportar configuração** na tela do modelo. O navegador baixa um
+   arquivo como `etiqueta-correios-do-cliente.json` (um modelo) ou `etiquetas-3-modelos-2026-11-11.json` (vários).
+2. **Importar**, na outra base: em Parâmetros > Configurações de etiquetas clique em **Importar configuração** e escolha
+   o arquivo. Antes de gravar, a tela mostra cada modelo do arquivo com o tipo de etiqueta, o tamanho, a quantidade de
+   elementos e os avisos, e se ele será **Novo**, **Novo, com outro nome** ou **Recusado** (com o motivo). Confirme em
+   **Importar**.
+3. No fim, a tela lista os modelos criados (clique no nome para abrir) e os recusados. Confira cada modelo com
+   **Pré-visualizar PDF** e a **folha de calibração** antes de imprimir.
+
+O que vai no arquivo: nome, descrição, tipo de etiqueta, quantidade de etiquetas, mídia (gabarito e medidas), o layout
+inteiro com as **imagens embutidas** e o ajuste horizontal/vertical. O que **não** vai: empresa, padrão, situação, quem
+cadastrou ou alterou, datas e o histórico de uso — isso é de cada base. Os modelos prontos do sistema também podem ser
+exportados e entram na outra base como modelos comuns (que podem ser alterados).
+
 ### Consultar e alterar
 
 "Ver" mostra o modelo sem edição (com a prévia e a calibração); "Editar" libera as mudanças. Nos modelos prontos do
@@ -115,14 +138,29 @@ mudaram ou saíram); aparece para quem tem a permissão do Log de usuário.
 - **Código de barras EAN** com dígito errado não vira barra errada: a prévia e a geração avisam.
 - **DANFE simplificado em etiqueta**: o modelo pronto só sai para NF-e **autorizada**; nota cancelada ou sem chave de
   acesso é recusada (nos outros modelos de faturamento isso só gera aviso).
+- **Importar nunca altera um modelo que já existe**: cada modelo do arquivo entra como um modelo **novo**, ativo, **sem
+  ser padrão** e para **todas as empresas**. Se já existir um com o mesmo nome no mesmo tipo de etiqueta, o novo ganha
+  "(importado)" no fim do nome ("(importado 2)", "(importado 3)"... se importar de novo). Depois, ajuste empresa e
+  padrão no próprio modelo.
+- **Logo da empresa**: o elemento "Logo da empresa" usa a logo cadastrada na base onde a etiqueta é impressa, não a da
+  base de origem. Imagens enviadas no modelo (arquivo) vão junto no arquivo exportado.
+- **Variáveis que a outra base não conhece** (arquivo de uma versão mais nova do SAX Web): o modelo é importado com um
+  aviso e esses campos saem **em branco** no PDF (código de barras ou QR Code sem valor não é impresso). Para salvar uma
+  alteração nesse modelo, troque ou remova essas variáveis.
+- **Recusados**: o modelo com erro no layout (tipo de elemento desconhecido, medida fora da etiqueta, variável de item
+  em modelo que não é por item...) não é importado; os demais do mesmo arquivo são. Se nenhum for válido, nada é gravado.
+- **Limites**: arquivo de até **2 MB** e até **50 modelos** por arquivo. Modelos com muitas imagens: exporte em partes.
+  O arquivo precisa ser o gerado pelo SAX Web; arquivo de uma versão mais nova pede para atualizar o SAX Web antes.
+- **Ajuste X/Y** vai no arquivo, mas a impressora da outra base pode precisar de outro: imprima a folha de calibração.
 - **Permissões** (Cadastros > Colaboradores > Busque o Vendedor > Coluna de Ações > Permissões de Acesso > Aba Venda e
-  Faturamento > Configurações > **085 - Configurações de etiquetas**): Consultar (085.01), Novo e Copiar (085.02),
+  Faturamento > Configurações > **085 - Configurações de etiquetas**): Consultar e Exportar configuração (085.01), Novo,
+  Copiar e Importar configuração (085.02),
   Alterar, Ativar/Inativar e Tornar padrão (085.03), Excluir (085.04), Relatórios/Exportar (085.05). Sem a permissão o
   botão continua visível e o clique mostra o caminho para liberar.
 
 ### No celular
 
-A listagem, os filtros, a prévia e a exportação funcionam no celular. O editor do layout precisa de tela com pelo menos
+A listagem, os filtros, a prévia, a exportação e a importação da configuração funcionam no celular. O editor do layout precisa de tela com pelo menos
 1024 px; no celular e no tablet em pé o modelo aparece só para ver, com a "Pré-visualizar PDF".
 
 ### Prints a capturar (demo, dados fictícios)
@@ -143,6 +181,9 @@ A listagem, os filtros, a prévia e a exportação funcionam no celular. O edito
 13. Histórico de alterações aberto (inclusão e alteração do layout).
 14. Acesso negado (usuário Carla, sem 085.01) ao abrir a tela.
 15. Celular (390 px): listagem e o modelo aberto só para ver.
+16. Menu "Exportar" com "Configuração dos 2 selecionados (.json)" e dois modelos marcados.
+17. Prévia da importação com um modelo "Novo", um "Novo, com outro nome" e um "Recusado" (arquivo de teste do demo).
+18. Resultado da importação com os links dos modelos criados.
 
 ---
 

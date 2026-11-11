@@ -5,7 +5,7 @@ var etiquetas = require('../../controllers/geral/etiquetas');
 
 /*
  * Etiquetas do SAX Web (controllers/geral/etiquetas.js, docs/etiquetas/02_fase1_api.md). Permissões conferidas no
- * controller: modelos 085.02/.03/.04; geração de pedido/caixa 322.01 ou 017.27, de faturamento 112.01 ou 033.11.
+ * controller: modelos 085.02/.03/.04 (exportar a configuração 085.01, importar 085.02); geração de pedido/caixa 322.01 ou 017.27, de faturamento 112.01 ou 033.11.
  */
 
 router.get('/gabaritos', verificarjwt, (req, res) => {
@@ -27,6 +27,16 @@ router.get('/modelos/filtros', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Etiquetas']
 	// #swagger.description = 'Catálogo do filtro avançado da listagem de modelos (campos, operadores, opções e filtros prontos).'
 	etiquetas.filtros(req, res);
+});
+router.get('/modelos/exportar', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'Arquivo .json com a configuração dos modelos para importar em outra base: ids=1,2,3 ou os filtros da listagem (até 50). Sem código, empresa, padrão, usuários nem datas; imagens embutidas. 085.01.'
+	etiquetas.exportar(req, res);
+});
+router.post('/modelos/importar', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'Importa o arquivo exportado { arquivo, nome_arquivo, bytes, simular }: simular=true só analisa; sem simular cria modelos novos (nome repetido ganha " (importado)"), nunca sobrescreve. Até 2 MB e 50 modelos. 085.02.'
+	etiquetas.importar(req, res);
 });
 router.get('/modelos/:id', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Etiquetas']

@@ -99,6 +99,8 @@ em servidor remoto (o script usa procedure e `DELIMITER`: converter antes, confo
 | `PUT /modelos/:id` | 085.03 | campos a mudar | modelo; pronto do sistema: só `padrao`, `ativo`, `filial`, `ajuste_x`, `ajuste_y` (outro campo → 422 "use Copiar") |
 | `DELETE /modelos/:id` | 085.04 | | `{ ok }`; 422 pronto; 409 com emissões ou no parâmetro ao faturar |
 | `POST /modelos/:id/copiar` | 085.02 | `{ nome?, filial? }` | 201 + cópia (`modelo_origem_id`, padrão N) |
+| `GET /modelos/exportar` | 085.01 | `ids=1,2,3` ou os filtros da listagem (`texto, origem, unidade, ativo, sistema, avancado`) | arquivo da seção 3.1 (`X-Arquivo` e `Content-Disposition` com o nome sugerido); 404 modelo de empresa não liberada; 422 acima de 50 |
+| `POST /modelos/importar` | 085.02 | `{ arquivo, nome_arquivo?, bytes?, simular? }` | seção 3.1 |
 | `POST /gerar` | PEDIDO/CAIXA: 322.01 **ou** 017.27; FATURAMENTO: 112.01 **ou** 033.11 | ver abaixo | `application/pdf` inline |
 | `POST /previa` | 085.01/.02/.03 ou a da origem | `{ modelo_id }` e/ou layout em edição (`origem, unidade, gabarito|midia, layout, ajuste_x/y`), `registro?`, `volumes?`, `quantidade?` (exemplos, até 1 página), `posicao_inicial?` | PDF; sem histórico |
 | `POST /calibracao` | 085.01/.02/.03 ou de geração | `{ modelo_id | gabarito | midia, ajuste_x?, ajuste_y? }` | PDF com borda, cruz e número de cada etiqueta |
@@ -134,6 +136,53 @@ não liberada ou inexistente `{ message, faltam: [ids] }`; 422 `{ message }` (mo
 outra empresa que a do modelo, sem volumes `{ sem_volume: ['Nota 1-2114'] }`, posição inicial, limite de 2.000 etiquetas
 ou 500 documentos, caixa inexistente).
 
+### 3.1 Exportar e importar a configuração (outra base de cliente)
+
+Serviço sem banco: `services/etiquetas/transferencia.js`; testes em `test/etiquetas/transferencia.test.js` e
+`test/integracao/etiquetas_transferencia_demo.dourado.js`. Tela: "Exportar configuração" (Mais ações da linha e da
+prévia, menu Exportar com os selecionados ou os filtrados, tela do modelo) e "Importar configuração" (cabeçalho).
+
+Arquivo (`.json`, UTF-8; o front grava indentado e, se passar de 2 MB, compacto):
+
+```json
+{
+  "formato": "saxweb-etiqueta", "versao": 1, "aplicacao": "SAX Web", "exportado_em": "2026-11-11T14:30:05-03:00", "quantidade": 1,
+  "modelos": [{
+    "nome": "Correios do cliente", "descricao": "", "origem": "PEDIDO", "unidade": "VOLUME", "gabarito": "ROLO_CORREIOS_106X138",
+    "midia": { "tipo": "rolo", "papel": { "largura": 106.36, "altura": 138.11 }, "etiqueta": { "largura": 106.36, "altura": 138.11 },
+               "colunas": 1, "linhas": 1, "margem": { "superior": 0, "esquerda": 0 }, "espaco": { "horizontal": 0, "vertical": 0 } },
+    "layout": { "versao": 1, "elementos": [
+      { "id": "e1", "tipo": "texto", "x": 3, "y": 3, "largura": 60, "altura": 8, "texto": "Pedido {pedido.numero}", "...": "..." },
+      { "id": "e2", "tipo": "imagem", "origem": "arquivo", "dados": "data:image/png;base64,iVBORw0...", "x": 70, "y": 3, "largura": 30, "altura": 15 } ] },
+    "ajuste_x_mm": 0, "ajuste_y_mm": 0, "volumes_produto": "N"
+  }]
+}
+```
+
+- **Não vai** o que é da base do cliente: `id`, `filial`, `padrao`, `ativo`, `sistema`/`chave_sistema`, usuários, datas,
+  `modelo_origem_id`, emissões, `TIPO_ETIQ_DESKTOP`. Modelo pronto do sistema sai como modelo comum.
+- **Imagens**: o layout já guarda a imagem "arquivo" como data URI (PNG/JPG até ~300 KB), que vai no arquivo; a "logo da
+  empresa" vai só como referência e usa a logo da base onde for impressa (aviso na importação).
+- **Limites**: 2 MB por arquivo (`bytes` = tamanho do arquivo informado pela tela; sem ele, o JSON compacto) e 50 modelos.
+  `versao` maior que a da instalação → 422 pedindo para atualizar; `formato` diferente → 422 "não é uma configuração".
+
+Importação (`POST /modelos/importar`):
+
+- Cada modelo passa por `layout.validarModelo` (a mesma do cadastro) com `desconhecidas: 'aviso'`: variável fora do
+  catálogo vira **aviso** (no PDF sai em branco; barras/QR sem valor não são impressos) — mas um `PUT` posterior do
+  modelo volta a exigir que ela seja trocada ou removida. Os demais problemas recusam o modelo.
+- Gabarito desconhecido com `midia` no arquivo: aviso e fica com as medidas (mídia personalizada); sem `midia`, recusado.
+- Avisos também para logo da empresa e variáveis de custo (009.11).
+- Sempre modelos **novos** (`INSERT`; nunca altera um existente): `filial` NULL (todas), `padrao` N, `ativo` S,
+  `modelo_origem_id` NULL. Nome repetido na origem (sem diferenciar maiúsculas nem acentos, como a coluna) ou repetido
+  dentro do arquivo ganha ` (importado)`, ` (importado 2)`… (cabendo nos 100 caracteres).
+- `simular: true` → 200 `{ arquivo: { nome, versao, exportado_em, quantidade }, total, validos, renomeados, recusados,
+  modelos: [{ indice, nome_original, nome, renomeado, origem, origem_rotulo, unidade, unidade_rotulo, tamanho,
+  gabarito_nome, elementos, imagens, avisos: [], problemas: [], situacao: 'criar'|'recusado' }] }` sem gravar.
+- Sem `simular` → 201 com o mesmo corpo + `criados` e o `id` de cada modelo criado (uma transação para todos os válidos;
+  os recusados ficam de fora). Nenhum válido → 422 `{ message, problemas: ['Modelo 1 ("A"): ...'], modelos }`.
+- Auditoria `I` em cada modelo criado, com o campo "Importado do arquivo" = `<nome do arquivo> (exportado em ...)`.
+
 ## 4. Formato do modelo, da mídia e do layout
 
 Modelo (`POST/PUT /modelos`): `{ nome, descricao, origem, unidade, gabarito | midia, layout, ajuste_x, ajuste_y,
@@ -163,7 +212,8 @@ desenhada — em 90/270 o texto corre ao longo da altura):
 | `retangulo` | `espessura`, `preenchido` (faixa preta para texto branco), `raio`, `cor` |
 
 Fontes: Helvetica, Times e Courier padrão do PDF (WinAnsi: acentos do português ok). O texto é impresso como está no
-cadastro. Variável desconhecida, variável de item fora de modelo por item/quantidade e campos inválidos → 422.
+cadastro. Variável desconhecida, variável de item fora de modelo por item/quantidade e campos inválidos → 422 (na
+importação de arquivo, a variável desconhecida é só aviso — seção 3.1).
 
 ## 5. Variáveis (resumo; lista completa em `GET /catalogo/:origem`)
 

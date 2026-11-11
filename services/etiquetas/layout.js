@@ -82,14 +82,19 @@ function chavesDoElemento(e) {
 	return [...variaveis.usadas(e.texto), ...variaveis.usadas(e.valor), ...variaveis.usadas(e.prefixo), ...variaveis.usadas(e.sufixo)];
 }
 
-/** Layout normalizado (elementos com os valores padrão) e a lista de problemas, conferindo as variáveis pela origem/unidade. */
-function validarLayout(entrada, { origem, unidade, midia } = {}) {
+/**
+ * Layout normalizado (elementos com os valores padrão) e a lista de problemas, conferindo as variáveis pela origem/unidade.
+ * `desconhecidas: 'aviso'` (importação de arquivo de outra base): variável fora do catálogo vai para `avisos` em vez de
+ * `problemas` — no PDF ela sai em branco (services/etiquetas/variaveis.js `aplicar`).
+ */
+function validarLayout(entrada, { origem, unidade, midia, desconhecidas: tratarDesconhecidas = 'problema' } = {}) {
 	const problemas = [];
+	const avisos = [];
 	let layout = entrada;
 	if (typeof layout === 'string') {
-		try { layout = JSON.parse(layout); } catch (e) { return { layout: null, problemas: ['Layout: JSON inválido'] }; }
+		try { layout = JSON.parse(layout); } catch (e) { return { layout: null, problemas: ['Layout: JSON inválido'], avisos }; }
 	}
-	if (!layout || typeof layout !== 'object' || !Array.isArray(layout.elementos)) return { layout: null, problemas: ['Layout: informe a lista de elementos'] };
+	if (!layout || typeof layout !== 'object' || !Array.isArray(layout.elementos)) return { layout: null, problemas: ['Layout: informe a lista de elementos'], avisos };
 	if (layout.elementos.length > MAX_ELEMENTOS) problemas.push(`Layout: no máximo ${MAX_ELEMENTOS} elementos`);
 
 	const W = midia && midia.etiqueta ? midia.etiqueta.largura : 1000;
@@ -177,19 +182,22 @@ function validarLayout(entrada, { origem, unidade, midia } = {}) {
 
 	if (desconhecidas.size) {
 		const rotulo = (variaveis.ORIGENS[origem] || {}).rotulo || origem;
-		problemas.push(`Variáveis que não existem nas etiquetas de ${String(rotulo).toLowerCase()}: ${[...desconhecidas].map((c) => `{${c}}`).join(', ')}`);
+		const lista = [...desconhecidas].map((c) => `{${c}}`).join(', ');
+		if (tratarDesconhecidas === 'aviso') {
+			avisos.push(`Variáveis que não existem nas etiquetas de ${String(rotulo).toLowerCase()} desta versão: ${lista}. No PDF elas saem em branco (código de barras ou QR sem valor não é impresso). Ao alterar o modelo, troque ou remova essas variáveis`);
+		} else problemas.push(`Variáveis que não existem nas etiquetas de ${String(rotulo).toLowerCase()}: ${lista}`);
 	}
 	if (deItem.size && !['ITEM', 'QUANTIDADE'].includes(unidade)) {
 		problemas.push(`As variáveis do item (${[...deItem].map((c) => `{${c}}`).join(', ')}) só valem em modelos com uma etiqueta por item ou por quantidade`);
 	}
-	return { layout: { versao: 1, elementos }, problemas };
+	return { layout: { versao: 1, elementos }, problemas, avisos };
 }
 
 /**
  * Dados do modelo vindos da tela, validados: { dados, problemas }. `atual` = modelo gravado (alteração: os campos
  * ausentes ficam como estão).
  */
-function validarModelo(body = {}, atual = null) {
+function validarModelo(body = {}, atual = null, { desconhecidas = 'problema' } = {}) {
 	const problemas = [];
 	const pega = (campo) => (body[campo] !== undefined ? body[campo] : atual ? atual[campo] : undefined);
 	const dados = {};
@@ -214,8 +222,9 @@ function validarModelo(body = {}, atual = null) {
 	problemas.push(...m.problemas);
 	dados.midia = m.midia;
 
-	const l = validarLayout(pega('layout'), { origem: dados.origem, unidade: dados.unidade, midia: dados.midia });
+	const l = validarLayout(pega('layout'), { origem: dados.origem, unidade: dados.unidade, midia: dados.midia, desconhecidas });
 	problemas.push(...l.problemas);
+	const avisos = [...l.avisos];
 	dados.layout = l.layout;
 
 	for (const campo of ['ajuste_x', 'ajuste_y']) {
@@ -231,7 +240,7 @@ function validarModelo(body = {}, atual = null) {
 	if (dados.padrao === 'S' && dados.ativo === 'N') problemas.push('Um modelo inativo não pode ser o padrão');
 	dados.volumes_produto = ['S', true].includes(pega('volumes_produto')) ? 'S' : 'N';
 	if (dados.volumes_produto === 'S' && dados.unidade !== 'ITEM') problemas.push('"Multiplicar pelos volumes do produto" só vale em modelos com uma etiqueta por item');
-	return { dados, problemas };
+	return { dados, problemas, avisos };
 }
 
 module.exports = { TIPOS, FONTES, SIMBOLOGIAS, validarMidia, validarLayout, validarModelo, chavesDoElemento };

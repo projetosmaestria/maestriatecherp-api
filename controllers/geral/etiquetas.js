@@ -4,7 +4,8 @@
  * Contrato e formato do layout: docs/etiquetas/02_fase1_api.md. Rotas: routes/geral/etiquetas.js (/etiquetas).
  *
  * Permissões (as do desktop, decisão 15 da análise — nenhum código novo):
- *   085 Configurações de etiquetas: .02 Novo (incluir e copiar), .03 Alterar, .04 Excluir. A consulta dos modelos não é
+ *   085 Configurações de etiquetas: .01 Consultar (exportar a configuração em arquivo), .02 Novo (incluir, copiar e
+ *       importar a configuração de outra base), .03 Alterar, .04 Excluir. A consulta dos modelos não é
  *       barrada (as telas de geração listam os modelos para escolher).
  *   Geração: pedido e caixa da separação com 322.01 (Etiquetas – Pedidos) ou 017.27 (Orçamentos › Etiquetas);
  *            faturamento com 112.01 (Etiquetas – Faturamentos) ou 033.11 (Gerenciador de faturamentos › Etiquetas).
@@ -24,6 +25,7 @@ const modelos = require('../../services/etiquetas/modelos');
 const geracao = require('../../services/etiquetas/geracao');
 const expansao = require('../../services/etiquetas/expansao');
 const dadosSvc = require('../../services/etiquetas/dados');
+const transferencia = require('../../services/etiquetas/transferencia');
 const { gerarPdf } = require('../../services/etiquetas/pdf');
 const { ErroFiltro } = require('../../utils/filtro_avancado');
 const etiquetaFiltros = require('./etiqueta_filtros');
@@ -80,7 +82,7 @@ const LOG = {
 	rotulos: {
 		nome: 'Nome', descricao: 'Descrição', origem: 'Origem', unidade: 'Quantidade de etiquetas', midia: 'Mídia', layout: 'Layout',
 		ajuste_x: 'Ajuste horizontal (mm)', ajuste_y: 'Ajuste vertical (mm)', volumes_produto: 'Multiplicar pelos volumes do produto',
-		filial: 'Empresa', padrao: 'Padrão', ativo: 'Ativo', copiado_de: 'Copiado do modelo',
+		filial: 'Empresa', padrao: 'Padrão', ativo: 'Ativo', copiado_de: 'Copiado do modelo', importado_de: 'Importado do arquivo',
 	},
 };
 const textoMidia = (m) => (m ? `${m.tipo === 'rolo' ? 'Rolo' : 'Folha'} ${m.papel.largura} × ${m.papel.altura} mm, etiqueta ${m.etiqueta.largura} × ${m.etiqueta.altura} mm, ${m.colunas} × ${m.linhas}` : '');
@@ -238,6 +240,86 @@ module.exports.excluir = async function (req, res) {
 		await publico.transaction(async (t) => { for (const m of atuais) await modelos.excluir(m.id, t); });
 		for (const m of atuais) await auditoria.registrar(req, { ...LOG, registroId: m.id, acao: 'E', antes: paraLog(m), descricao: m.nome });
 		res.json({ ok: true, excluidos: atuais.length });
+	} catch (erro) { responderErro(res, erro); }
+};
+
+// ------------------------------------------------------------------ exportar / importar a configuração (outra base)
+
+/**
+ * GET /modelos/exportar?ids=1,2,3 (ou sem ids: os modelos dos filtros da listagem — texto, origem, unidade, ativo,
+ * sistema, avancado) — arquivo .json com o envelope de services/etiquetas/transferencia.js. 085.01. Só modelos de
+ * todas as empresas ou das liberadas; no máximo 50 por arquivo (422 acima disso).
+ */
+module.exports.exportar = async function (req, res) {
+	if (!await helper.verificarPermissao('085.01', req.userId)) return semPermissao(res, 'exportar a configuração dos modelos de etiqueta', '085.01');
+	try {
+		const ids = [...new Set(String(req.query.ids || '').split(',').map(decodificar).filter((n) => n > 0))];
+		let lista = [];
+		if (ids.length) {
+			if (ids.length > transferencia.MAX_MODELOS) return res.status(422).json({ message: `No máximo ${transferencia.MAX_MODELOS} modelos por arquivo (foram escolhidos ${ids.length}).` });
+			for (const id of ids) {
+				const m = await lerLiberado(req, id);
+				if (!m) return res.status(404).json({ message: `Modelo de etiqueta ${id} não encontrado.` });
+				lista.push(m);
+			}
+		} else {
+			const { limit, offset, somente_total, colunas, ids: _ids, ...filtrosLista } = req.query;
+			const r = await modelos.listar({ ...filtrosLista, layout: '1', limit: transferencia.MAX_MODELOS + 1 }, await filiais.permitidas(req));
+			if (r.total > transferencia.MAX_MODELOS) return res.status(422).json({ message: `Os filtros trazem ${r.total} modelos; o arquivo leva no máximo ${transferencia.MAX_MODELOS}. Marque os modelos na grid ou refine os filtros.` });
+			lista = r.data;
+		}
+		if (!lista.length) return res.status(404).json({ message: 'Nenhum modelo de etiqueta para exportar.' });
+		const arquivo = transferencia.nomeArquivo(lista);
+		res.set('Content-Disposition', `attachment; filename="${arquivo}"`);
+		res.set('X-Arquivo', arquivo);
+		res.json(transferencia.envelope(lista));
+	} catch (erro) {
+		if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+		responderErro(res, erro);
+	}
+};
+
+/**
+ * POST /modelos/importar { arquivo: <envelope>, nome_arquivo?, bytes?, simular? } — 085.02.
+ * simular=true: só a análise (200) para a tela mostrar a prévia; sem simular: cria como modelos NOVOS os que passaram
+ * na validação (201 { criados, recusados, modelos }), com auditoria em cada um. Envelope inválido ou nenhum modelo
+ * válido: 422 { message, problemas, modelos: [{ indice, nome, problemas }] }.
+ */
+module.exports.importar = async function (req, res) {
+	if (!await helper.verificarPermissao('085.02', req.userId)) return semPermissao(res, 'importar modelos de etiqueta', '085.02');
+	try {
+		const corpo = req.body || {};
+		const arq = corpo.arquivo;
+		const problemasArquivo = transferencia.conferirEnvelope(arq, corpo.bytes);
+		if (problemasArquivo.length) return res.status(422).json({ message: problemasArquivo.join('; '), problemas: problemasArquivo, modelos: [] });
+		const nomeArquivo = String(corpo.nome_arquivo || '').replace(/[^\p{L}\p{N}_ .()\-]/gu, '').slice(0, 120) || 'arquivo';
+		const origens = arq.modelos.map((m) => origemDe(m && m.origem)).filter((o) => variaveis.ORIGENS[o]);
+		const analise = transferencia.analisar(arq, await modelos.nomesPorOrigem(origens));
+		const validos = analise.filter((m) => m.situacao === 'criar');
+		const resumo = {
+			arquivo: { nome: nomeArquivo, versao: Number(arq.versao), exportado_em: arq.exportado_em || null, quantidade: arq.modelos.length },
+			total: analise.length, validos: validos.length, renomeados: validos.filter((m) => m.renomeado).length, recusados: analise.length - validos.length,
+		};
+		if (corpo.simular === true || corpo.simular === 'S' || corpo.simular === '1') {
+			return res.json({ ...resumo, modelos: analise.map(transferencia.publico) });
+		}
+		if (!validos.length) {
+			const problemas = analise.map((m) => `Modelo ${m.indice}${m.nome ? ` ("${m.nome}")` : ''}: ${m.problemas.join('; ')}`);
+			return res.status(422).json({ message: `Nenhum modelo do arquivo pôde ser importado. ${problemas.join(' | ')}`, problemas, modelos: analise.map(transferencia.publico) });
+		}
+		const ids = await publico.transaction(async (t) => {
+			const criados = [];
+			for (const m of validos) criados.push(await modelos.incluir(m.dados, req.userId, t));
+			return criados;
+		});
+		const exportadoEm = arq.exportado_em ? ` (exportado em ${String(arq.exportado_em).slice(0, 16).replace('T', ' ')})` : '';
+		for (let i = 0; i < validos.length; i++) {
+			const m = await modelos.ler(ids[i]);
+			validos[i].id = ids[i];
+			await auditoria.registrar(req, { ...LOG, registroId: ids[i], acao: 'I', depois: { ...paraLog(m), importado_de: `${nomeArquivo}${exportadoEm}` }, descricao: m ? m.nome : validos[i].nome });
+		}
+		const lista = analise.map(transferencia.publico);
+		res.status(201).json({ ...resumo, criados: validos.length, modelos: lista });
 	} catch (erro) { responderErro(res, erro); }
 };
 

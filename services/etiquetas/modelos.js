@@ -116,6 +116,16 @@ async function nomeRepetido(nome, origem, id, transaction) {
 	return !!r;
 }
 
+/** Nomes já usados por origem ({ PEDIDO: Set, ... }), para a importação dar nome livre a cada modelo. */
+async function nomesPorOrigem(origens, transaction) {
+	const lista = [...new Set(origens)].filter(Boolean);
+	const mapa = Object.fromEntries(lista.map((o) => [o, new Set()]));
+	if (!lista.length) return mapa;
+	const linhas = await consultar(`SELECT NOME, ORIGEM FROM ${PUB()}.etiqueta_modelo WHERE ORIGEM IN (:origens)`, { origens: lista }, transaction);
+	linhas.forEach((l) => mapa[l.ORIGEM] && mapa[l.ORIGEM].add(l.NOME));
+	return mapa;
+}
+
 /** Desmarca o padrão dos outros modelos da mesma origem e empresa (um padrão por origem + empresa). */
 async function unicoPadrao(id, origem, filial, transaction) {
 	await executar(`UPDATE ${PUB()}.etiqueta_modelo SET PADRAO = 'N' WHERE ORIGEM = :origem AND FILIAL <=> :filial AND ID <> :id AND PADRAO = 'S'`, { origem, filial, id }, transaction);
@@ -163,4 +173,4 @@ async function padraoDaOrigem(origem, filial) {
 	return paraApi(r);
 }
 
-module.exports = { agora, ler, listar, incluir, alterar, excluir, nomeRepetido, emissoesDoModelo, padraoDaOrigem, paraApi, executar, consultar };
+module.exports = { agora, ler, listar, incluir, alterar, excluir, nomeRepetido, nomesPorOrigem, emissoesDoModelo, padraoDaOrigem, paraApi, executar, consultar };
