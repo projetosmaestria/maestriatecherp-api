@@ -64,6 +64,8 @@ const ETAPAS = [
   ['Requisições: em aberto, aguardando entrada de saldo, saldo insuficiente, com pedido, efetuadas (uma com lote), estornada, cancelada e uma pelo aplicativo do Rafael para a Juliana (pela API); Rafael só baixa da Loja', require('./dados/requisicoes')],
   ['Pagamentos por remessa: conta Sicredi com convênio, fornecedores com PIX/TED/crédito, remessa com retorno (agendado, pago, recusado), aguardando liberação, cancelamento e pendentes', require('./dados/pagamento_remessa')],
   ['Financeiro > Cadastros: cotações de sucata, despesas de viagem (uma em solicitação), índices financeiros (IGP-M em títulos), feriados (um do Pedagógico) e redes e bandeiras (uma num cartão)', require('./dados/financeiro_cadastros')],
+  ['Etiquetas: pedidos com volumes e transportadora, um sem volumes, caixas da separação (uma faturada), NF-e com volumes e rastreio (uma sem volumes), modelo copiado dos Correios e emissões; Carla só 322.01', require('./dados/etiquetas')],
+  ['Teste dourado dos impostos: empresas 11–13 em SP (normal, Simples, desconto implícito), clientes 9001–9008 e produtos 9001–9010 inativos, regras de ICMS/ST/DIFAL/FCP/IPI/PIS/COFINS/IBS/CBS e nota de origem 99001', require('./dados/fiscal_dourado')],
 ];
 
 (async () => {

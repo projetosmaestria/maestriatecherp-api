@@ -359,9 +359,6 @@ const TRANSFERENCIAS_EMPRESA = {
 	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NA_TRANSFERENCIA} do desktop, ao trazer os produtos de um pedido, as quantidades aparecem com as casas da empresa do pedido. (No SAX Web as quantidades trazidas do pedido seguem as casas da empresa do setor de origem.)` },
 };
 
-// Fluxo de caixa (FINANCEIRO/FluxoCaixa.pas do desktop)
-const FLUXO_CAIXA_SISTEMA = {
-	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No filtro "Empresas" do Fluxo de caixa (desktop e SAX Web), as empresas aparecem com este nome.` },
 // Requisições (VENDAS/Requisicoes.pas, CadRequisicoes.pas e SetorBaixa.pas do desktop; tela Compras e Estoque >
 // Requisições e o aplicativo). Parâmetros que a requisição lê, cada um no nível em que o desktop grava.
 const NA_REQUISICAO = ' Na requisição';
@@ -379,6 +376,9 @@ const REQUISICOES_EMPRESA = {
 	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NA_REQUISICAO} do desktop, ao trazer os produtos de um pedido, as quantidades aparecem com as casas da empresa do pedido. (No SAX Web as quantidades trazidas do pedido seguem as casas da empresa do setor requisitante.)` },
 };
 
+// Fluxo de caixa (FINANCEIRO/FluxoCaixa.pas do desktop)
+const FLUXO_CAIXA_SISTEMA = {
+	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No filtro "Empresas" do Fluxo de caixa (desktop e SAX Web), as empresas aparecem com este nome.` },
 };
 
 // Projetos (obras): PROJETO/forms_cadastro/u_cadastroprojeto.pas do desktop e Financeiro > Cadastros > Projetos (obras) do SAX Web
@@ -394,6 +394,20 @@ const APARENCIA_SISTEMA = {
 	tamanho_fonte_padrao: { tipo: 'lista', opcoes: TAMANHOS_FONTE, padrao: 'normal', tabela: 'parametros_web', rotulo: 'Tamanho das letras padrão', ajuda: 'Tamanho das letras do SAX Web para quem ainda não escolheu o seu. Cada usuário pode escolher outro tamanho no menu do usuário (canto superior direito) > Tamanho das letras, e a escolha dele vale em qualquer computador; quem escolher "Usar o padrão do sistema" volta a seguir este parâmetro. Vale para todas as empresas, a partir da próxima página aberta. (Só no SAX Web.)' },
 };
 
+// Etiquetas (configurador e geração do SAX Web: docs/etiquetas/; no desktop CadTipoEtiqueta, EtiqPedidos, EtiqFatur e
+// EtiquetaOrc). O desktop não tem parâmetro próprio de etiqueta: lê as casas decimais da empresa e o WMS (tipo Armazém).
+const NA_ETIQUETA = ' Nas etiquetas (SAX desktop e SAX Web)';
+const ETIQUETAS_SISTEMA = {
+	ATIVAR_RECURSOS_WMS: { ...PRODUTOS_SISTEMA.ATIVAR_RECURSOS_WMS, ajuda: `${PRODUTOS_SISTEMA.ATIVAR_RECURSOS_WMS.ajuda} Nas Configurações de etiquetas do desktop, também libera o tipo de etiqueta Armazém. (As etiquetas de armazém ainda não existem no SAX Web.)` },
+};
+const ETIQUETAS_EMPRESA = {
+	etiqueta_imprimir_faturar: { ...SN, padrao: 'N', tabela: 'empresa_parametros', rotulo: 'Imprimir etiquetas ao faturar', ajuda: 'Com "Sim", ao faturar uma nota desta empresa o SAX Web gera as etiquetas da nota com o modelo abaixo (por volume, como o modelo define). Enquanto a impressão direta na impressora térmica não existe, o SAX Web abre o PDF das etiquetas para conferir e imprimir. (Só no SAX Web.)' },
+	// tipo 'etiqueta_modelo': lista dos modelos de faturamento ativos (controllers/parametro/parametros_sistema.js); 0 = o padrão
+	etiqueta_modelo_faturar: { tipo: 'etiqueta_modelo', min: 0, max: 99999999, padrao: null, tabela: 'empresa_parametros', rotulo: 'Modelo de etiqueta ao faturar', ajuda: 'Modelo de etiqueta de faturamento usado ao faturar (cadastrado em Parâmetros > Configurações de etiquetas; a lista mostra os de faturamento ativos de todas as empresas e os desta). "Modelo padrão de faturamento": vale o modelo marcado como padrão de faturamento — de início, o "DANFE simplificado - etiqueta". Se o modelo escolhido for inativado depois, também vale o padrão. (Só no SAX Web.)' },
+	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NA_ETIQUETA}, as quantidades dos itens aparecem com estas casas (no SAX Web, a quantidade inteira sai sem casas decimais). Em branco, vale a casa decimal da quantidade da empresa.` },
+	DECIMAL_PROD_UNIT_VENDAS: { tipo: 'numero', min: 0, max: 7, rotulo: 'Casas decimais do valor unitário nas vendas', ajuda: `Casas decimais dos valores unitários (preços e custos) nas vendas desta empresa.${NA_ETIQUETA}, o preço de venda, o preço unitário e os custos dos itens aparecem com estas casas; em branco, vale a casa decimal do valor unitário da empresa.` },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -404,6 +418,7 @@ const ASSUNTOS = {
 	contas_receber: { rotulo: 'Contas a receber', icone: 'fa-hand-holding-usd', sistema: RECEBER_SISTEMA, empresa: RECEBER_EMPRESA },
 	vendas: { rotulo: 'Vendas (orçamentos, OS e pedidos)', icone: 'fa-file-signature', sistema: VENDAS_SISTEMA, empresa: VENDAS_EMPRESA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
+	etiquetas: { rotulo: 'Etiquetas (pedidos, faturamentos e caixas)', icone: 'fa-tags', sistema: ETIQUETAS_SISTEMA, empresa: ETIQUETAS_EMPRESA },
 	vendas_compras: { rotulo: 'Orçamentos de venda e de compra', icone: 'fa-file-alt', sistema: VENDAS_COMPRAS_SISTEMA, empresa: VENDAS_COMPRAS_EMPRESA },
 	compras: { rotulo: 'Compras', icone: 'fa-shopping-cart', sistema: COMPRAS_SISTEMA, empresa: COMPRAS_EMPRESA },
 	cotacoes: { rotulo: 'Cotações de compra', icone: 'fa-balance-scale', sistema: COTACOES_SISTEMA, empresa: COTACOES_EMPRESA },
@@ -419,6 +434,7 @@ const ASSUNTOS = {
 	lotes_series: { rotulo: 'Estoque: lotes e séries', icone: 'fa-layer-group', sistema: LOTES_SISTEMA, empresa: LOTES_EMPRESA },
 	acertos_estoque: { rotulo: 'Estoque: acertos de estoque', icone: 'fa-balance-scale-right', sistema: ACERTOS_SISTEMA, empresa: ACERTOS_EMPRESA },
 	transferencias_setores: { rotulo: 'Estoque: transferências entre setores', icone: 'fa-exchange-alt', sistema: TRANSFERENCIAS_SISTEMA, empresa: TRANSFERENCIAS_EMPRESA },
+	requisicoes: { rotulo: 'Estoque: requisições', icone: 'fa-dolly', sistema: REQUISICOES_SISTEMA, empresa: REQUISICOES_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },
 	aparencia: { rotulo: 'Aparência do SAX Web', icone: 'fa-text-height', sistema: APARENCIA_SISTEMA },
@@ -430,4 +446,3 @@ function todos(nivel) {
 }
 
 module.exports = { ASSUNTOS, todos, TAMANHOS_FONTE };
-	requisicoes: { rotulo: 'Estoque: requisições', icone: 'fa-dolly', sistema: REQUISICOES_SISTEMA, empresa: REQUISICOES_EMPRESA },

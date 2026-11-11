@@ -53,6 +53,11 @@ const TELAS = {
 		const f = require('./marca_veic_filtros');
 		return { nome: 'Marcas de veículos', campos: f.campos(), permitido: f.permitido };
 	},
+	// Parâmetros > Configurações de etiquetas (modelos)
+	modelos_etiqueta: () => {
+		const f = require('./etiqueta_filtros');
+		return { nome: 'Configurações de etiquetas', campos: f.campos(), permitido: f.permitido };
+	},
 	ambientes: () => {
 		const f = require('./ambiente_filtros');
 		return { nome: 'Ambientes', campos: f.campos(), permitido: f.permitido };
@@ -233,15 +238,15 @@ const TELAS = {
 		const f = require('../compra/transferencia_setores_filtros');
 		return { nome: 'Transferências entre setores', campos: f.campos(), permitido: f.permitido };
 	},
+	requisicoes: () => {
+		const f = require('../compra/requisicoes_filtros');
+		return { nome: 'Requisições', campos: f.campos(), permitido: f.permitido };
+	},
 	creditos_clientes: () => {
 		const f = require('../financeiro/credito_cliente_filtros');
 		return { nome: 'Créditos de clientes', campos: f.campos(), permitido: f.permitido };
 	},
 	creditos_fornecedores: () => {
-	requisicoes: () => {
-		const f = require('../compra/requisicoes_filtros');
-		return { nome: 'Requisições', campos: f.campos(), permitido: f.permitido };
-	},
 		const f = require('../financeiro/credito_fornecedor_filtros');
 		return { nome: 'Créditos de fornecedores', campos: f.campos(), permitido: f.permitido };
 	},

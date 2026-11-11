@@ -1,0 +1,86 @@
+var express = require('express');
+var router = express.Router();
+var verificarjwt = require('../../middlewares/verificarjwt');
+var etiquetas = require('../../controllers/geral/etiquetas');
+
+/*
+ * Etiquetas do SAX Web (controllers/geral/etiquetas.js, docs/etiquetas/02_fase1_api.md). Permissões conferidas no
+ * controller: modelos 085.02/.03/.04; geração de pedido/caixa 322.01 ou 017.27, de faturamento 112.01 ou 033.11.
+ */
+
+router.get('/gabaritos', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'Gabaritos de mídia (rolos térmicos, Correios 106,36 × 138,11, folhas Pimaco Carta e A4; conferir: true = medidas a conferir com a folha física).'
+	etiquetas.gabaritos(req, res);
+});
+router.get('/catalogo/:origem', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'Variáveis da origem (PEDIDO, FATURAMENTO, CAIXA) por grupo, com exemplo; restritas sem permissão vêm com bloqueado e mensagem.'
+	etiquetas.catalogo(req, res);
+});
+router.get('/modelos', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'texto, origem (lista), unidade (lista), ativo (S padrão, N, vazio = todos), sistema, padrao=S, filial, codigos, ordem, offset, limit, somente_total=1, layout=1. Só modelos de todas as empresas ou das liberadas.'
+	etiquetas.listar(req, res);
+});
+router.get('/modelos/filtros', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'Catálogo do filtro avançado da listagem de modelos (campos, operadores, opções e filtros prontos).'
+	etiquetas.filtros(req, res);
+});
+router.get('/modelos/:id', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	etiquetas.ler(req, res);
+});
+router.post('/modelos', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'Inclui um modelo { nome, descricao, origem, unidade, gabarito | midia, layout, ajuste_x, ajuste_y, volumes_produto, filial, padrao, ativo }. 085.02; 422 com a lista dos problemas.'
+	etiquetas.criar(req, res);
+});
+router.put('/modelos/:id', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'Altera o modelo (085.03). Modelo pronto do sistema: só padrao, ativo, filial e ajuste X/Y.'
+	etiquetas.alterar(req, res);
+});
+router.delete('/modelos/:id', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'Exclui o modelo (085.04). 409 se já foi usado em emissões ou é o modelo do parâmetro ao faturar; modelo do sistema não é excluído.'
+	etiquetas.excluir(req, res);
+});
+router.post('/modelos/:id/copiar', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'Copia o modelo (inclusive os prontos do sistema) com outro nome { nome, filial }. 085.02.'
+	etiquetas.copiar(req, res);
+});
+router.post('/gerar', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'PDF das etiquetas { modelo_id | origem, registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }], caixas: [ids] }], copias, posicao_inicial, extras: { texto1, texto2, texto3 }, setor, incluir_faturadas, simular }. simular=true devolve só a contagem. Cabeçalhos X-Etiquetas-Total, -Paginas, -Geracao, -Avisos.'
+	etiquetas.gerar(req, res);
+});
+router.post('/previa', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'PDF de prévia do layout em edição ou do modelo (modelo_id), com os dados de exemplo ou de um documento (registro); quantidade, posicao_inicial. Não grava histórico.'
+	etiquetas.previa(req, res);
+});
+router.post('/calibracao', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'Folha de calibração { modelo_id | gabarito | midia, ajuste_x, ajuste_y }: bordas, cruz e número de cada etiqueta.'
+	etiquetas.calibracao(req, res);
+});
+router.get('/documentos/:origem', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'Documentos para a tela de geração: ids=1,2,3, setor (local do produto), incluir_faturadas=S (caixas). Itens, volumes e caixas.'
+	etiquetas.documentos(req, res);
+});
+router.get('/emissoes', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'Histórico das emissões: origem, registros=1,2,3, limit.'
+	etiquetas.emissoes(req, res);
+});
+router.get('/parametros/faturar', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Etiquetas']
+	// #swagger.description = 'Parâmetro "imprimir etiquetas ao faturar" da empresa (filial): imprimir S/N e o modelo (o do parâmetro ou o padrão de faturamento).'
+	etiquetas.parametroFaturar(req, res);
+});
+
+module.exports = router;

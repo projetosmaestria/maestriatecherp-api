@@ -131,8 +131,8 @@ module.exports = function (app) {
     app.use('/lotes_series', require('./routes/compra/lotes_series'));
     app.use('/acerto_estoque', require('./routes/compra/acerto_estoque'));
     app.use('/transferencia_setores', require('./routes/compra/transferencia_setores'));
-    app.use('/evolucao_estoque', require('./routes/compra/evolucao_estoque'));
     app.use('/requisicoes', require('./routes/compra/requisicoes'));
+    app.use('/evolucao_estoque', require('./routes/compra/evolucao_estoque'));
     app.use('/analise_pedidos_compra', require('./routes/compra/analise_pedidos_compra'));
     app.use('/setor', require('./routes/compra/setor'));
     app.use('/unidade_medida', require('./routes/compra/unidade_medida'));
@@ -155,6 +155,8 @@ module.exports = function (app) {
     app.use('/localidade', require('./routes/vendas/localidade'));
     app.use('/tipo_os_cadastro', require('./routes/vendas/tipo_os_cadastro'));
     app.use('/etiqueta_produto', require('./routes/vendas/etiqueta_produto'));
+    // Etiquetas do configurador (modelos em mm, PDF de pedidos, faturamentos e caixas da separação): docs/etiquetas/02_fase1_api.md
+    app.use('/etiquetas', require('./routes/geral/etiquetas'));
     app.use('/modelo_produto', require('./routes/vendas/modelo_produto'));
     app.use('/produto_alteracao', require('./routes/vendas/produto_alteracao'));
     app.use('/servico', require('./routes/compra/servico'));
@@ -176,11 +178,11 @@ module.exports = function (app) {
     app.use('/permissoes_funcoes', require('./routes/vendas/permissoes_funcoes'));
     app.use('/permissoes_arvore', require('./routes/vendas/permissoes_arvore'));
     app.use('/pedido', require('./routes/vendas/pedido'));
+    // Fiscal: cálculo de impostos (services/fiscal/tributacao; o /pedido/imposto usa o mesmo serviço)
+    app.use('/fiscal/impostos', require('./routes/fiscal/impostos'));
     app.use('/pedidos_venda', require('./routes/vendas/pedidos_venda'));
     app.use('/painel_vendas', require('./routes/vendas/painel_vendas'));
     app.use('/lucratividade_vendas', require('./routes/vendas/lucratividade_vendas'));
-    // Fiscal: cálculo de impostos (services/fiscal/tributacao; o /pedido/imposto usa o mesmo serviço)
-    app.use('/fiscal/impostos', require('./routes/fiscal/impostos'));
     app.use('/clientes_vendas', require('./routes/vendas/clientes_vendas'));
     app.use('/analise_servicos', require('./routes/vendas/analise_servicos'));
     app.use('/produtos_vendas', require('./routes/vendas/produtos_vendas'));

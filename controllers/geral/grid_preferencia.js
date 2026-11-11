@@ -56,6 +56,11 @@ const TELAS = {
 		const f = require('./marca_veic_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Parâmetros > Configurações de etiquetas (modelos)
+	modelos_etiqueta: () => {
+		const f = require('./etiqueta_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Vendas > Cadastros > Ambientes
 	ambientes: () => {
 		const f = require('./ambiente_filtros');
@@ -277,14 +282,14 @@ const TELAS = {
 		const f = require('../compra/transferencia_setores_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// Financeiro > Clientes > Créditos de clientes
-	creditos_clientes: () => {
-		const f = require('../financeiro/credito_cliente_filtros');
-		return { colunas: f.colunas(), permitido: f.permitido };
-	},
 	// Compras e Estoque > Requisições
 	requisicoes: () => {
 		const f = require('../compra/requisicoes_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Clientes > Créditos de clientes
+	creditos_clientes: () => {
+		const f = require('../financeiro/credito_cliente_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Financeiro > Fornecedores > Créditos de fornecedores

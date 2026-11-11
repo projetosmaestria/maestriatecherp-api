@@ -5,6 +5,7 @@ const auditoria = require('../../utils/auditoria');
 const parametrosCliente = require('../../utils/parametros_cliente');
 const { ASSUNTOS, todos } = require('../../utils/parametros_catalogo');
 const parametrosWeb = require('../../utils/parametros_web');
+const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda');
 
 /*
  * Tela Parâmetros > Parâmetros do sistema (SAX Web): parâmetros do desktop usados pelas telas do SAX Web, por
@@ -56,6 +57,8 @@ function legivel(def, v) {
 	if (def.tipo === 'moeda') return Number(v || 0).toFixed(2).replace('.', ',');
 	if (def.tipo === 'texto') return v === null || v === undefined ? '' : String(v);
 	if (def.tipo === 'data') return dataIso(v) ? dataIso(v).split('-').reverse().join('/') : '';
+	if (def.tipo === 'transacao') return Number(v) > 0 ? String(Number(v)) : 'Em branco';
+	if (def.tipo === 'etiqueta_modelo') return Number(v) > 0 ? String(Number(v)) : 'Modelo padrão de faturamento';
 	return v === null || v === undefined ? '' : String(v);
 }
 
@@ -81,6 +84,16 @@ function validar(cat, body) {
 			if (v === null || String(v).trim() === '') v = null;
 			else if (!dataIso(v)) { problemas.push(`${def.rotulo}: informe uma data válida`); continue; }
 			else v = dataIso(v);
+		} else if (def.tipo === 'transacao') {
+			// Código de transações da empresa (conferido em gravarEmpresa); vazio ou 0 = sem transação (NULL)
+			v = v === null || String(v).trim() === '' ? 0 : Number(v);
+			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha uma transação da lista`); continue; }
+			if (v === 0) v = null;
+		} else if (def.tipo === 'etiqueta_modelo') {
+			// Código de um modelo de etiqueta de faturamento (conferido em gravarEmpresa); vazio ou 0 = o padrão (NULL)
+			v = v === null || String(v).trim() === '' ? 0 : Number(v);
+			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha um modelo da lista`); continue; }
+			if (v === 0) v = null;
 		} else {
 			v = Number(v === '' || v === null ? 0 : v);
 			if (!Number.isFinite(v) || v < def.min || v > def.max || (def.tipo === 'numero' && !Number.isInteger(v))) { problemas.push(`${def.rotulo}: informe um valor entre ${def.min} e ${def.max}`); continue; }
@@ -134,6 +147,55 @@ async function valoresWeb(cat, listaFiliais) {
 	}));
 }
 
+/**
+ * Parâmetros do tipo 'transacao' (etapa 6 do cálculo de impostos): `opcoes` com as transações de saída para cliente,
+ * ativas, de venda/outras saídas/transferência da empresa (transacao_venda.js), "Em branco" (0) e a gravada, mesmo que
+ * não sirva mais, para a tela mostrar o valor atual. Sem `opcoes` a tela desenha um campo numérico.
+ */
+async function comOpcoesDeTransacao(assuntos, filial, valores) {
+	const temTransacao = assuntos.some((a) => (a.empresa || []).some((c) => c.tipo === 'transacao'));
+	if (!temTransacao) return assuntos;
+	const lista = await transacaoVenda.listar(null, filial);
+	const opcoesBase = { 0: 'Em branco (o vendedor escolhe a transação)', ...Object.fromEntries(lista.map((t) => [t.codigo, `${t.codigo} - ${t.nome}`])) };
+	return assuntos.map((a) => ({
+		...a,
+		empresa: (a.empresa || []).map((c) => {
+			if (c.tipo !== 'transacao') return c;
+			const atual = Number(valores && valores[c.chave]) || 0;
+			const opcoes = { ...opcoesBase };
+			if (atual && !opcoes[atual]) opcoes[atual] = `${atual} - transação que não serve mais (escolha outra)`;
+			return { ...c, opcoes };
+		}),
+	}));
+}
+
+/**
+ * Parâmetros do tipo 'etiqueta_modelo' (imprimir etiquetas ao faturar): `opcoes` com os modelos de etiqueta de
+ * faturamento ativos de todas as empresas ou desta (Parâmetros > Configurações de etiquetas), "Modelo padrão" (0) e o
+ * gravado, mesmo inativo, para a tela mostrar o valor atual.
+ */
+async function comOpcoesDeEtiqueta(assuntos, filial, valores) {
+	const tem = assuntos.some((a) => (a.empresa || []).some((c) => c.tipo === 'etiqueta_modelo'));
+	if (!tem) return assuntos;
+	const modelosEtiqueta = require('../../services/etiquetas/modelos');
+	const { data: lista } = await modelosEtiqueta.listar({ origem: 'FATURAMENTO', ativo: 'S', filial }).catch(() => ({ data: [] }));
+	const padrao = lista.find((m) => m.padrao === 'S' && Number(m.filial) === Number(filial)) || lista.find((m) => m.padrao === 'S' && !m.filial);
+	const opcoesBase = {
+		0: `Modelo padrão de faturamento${padrao ? ` (hoje: ${padrao.nome})` : ''}`,
+		...Object.fromEntries(lista.map((m) => [m.id, `${m.id} - ${m.nome}${m.filial ? '' : ' (todas as empresas)'}`])),
+	};
+	return assuntos.map((a) => ({
+		...a,
+		empresa: (a.empresa || []).map((c) => {
+			if (c.tipo !== 'etiqueta_modelo') return c;
+			const atual = Number(valores && valores[c.chave]) || 0;
+			const opcoes = { ...opcoesBase };
+			if (atual && !opcoes[atual]) opcoes[atual] = `${atual} - modelo inativo ou que não é de faturamento (vale o padrão; escolha outro)`;
+			return { ...c, opcoes };
+		}),
+	}));
+}
+
 module.exports.index = async function (req, res) {
 	try {
 		const EMPRESA = todos('empresa');
@@ -176,7 +238,7 @@ module.exports.empresa = async function (req, res) {
 		const login = await parametrosCliente.empresaDoLogin();
 		const web = await valoresWeb(cat, [filial]);
 		res.json({
-			assuntos: assuntosDo('empresa'), filial: linha.filial, nome: linha.nome || linha.razao_social,
+			assuntos: await comOpcoesDeEtiqueta(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), filial: linha.filial, nome: linha.nome || linha.razao_social,
 			valores: normalizar(cat, { ...linha, ...web(filial) }), filial_login: login ? login.filial : null,
 		});
 	} catch (erro) {
@@ -238,6 +300,21 @@ module.exports.gravarEmpresa = async function (req, res) {
 		const colunasWeb = await parametrosCliente.colunasExistentes('empresa_parametros', Object.keys(web));
 		Object.keys(desktop).filter((c) => !colunas.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro não existe nesta base`));
 		Object.keys(web).filter((c) => !colunasWeb.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro ainda não existe nesta base (peça ao suporte para aplicar o script do banco)`));
+		// Transação (tipo 'transacao'): de saída para cliente, ativa e de venda/outras saídas/transferência desta empresa
+		for (const [chave, v] of Object.entries(valores)) {
+			if (cat[chave].tipo !== 'transacao' || !v) continue;
+			const erros = await transacaoVenda.validar({ codigo: v, filial, conferirVendedor: false });
+			erros.forEach((e) => problemas.push(`${cat[chave].rotulo}: ${e}`));
+		}
+		// Modelo de etiqueta (tipo 'etiqueta_modelo'): de faturamento, ativo, de todas as empresas ou desta
+		for (const [chave, v] of Object.entries(valores)) {
+			if (cat[chave].tipo !== 'etiqueta_modelo' || !v) continue;
+			const m = await require('../../services/etiquetas/modelos').ler(v);
+			if (!m) problemas.push(`${cat[chave].rotulo}: modelo ${v} não encontrado`);
+			else if (m.origem !== 'FATURAMENTO') problemas.push(`${cat[chave].rotulo}: o modelo "${m.nome}" não é de faturamento`);
+			else if (m.ativo !== 'S') problemas.push(`${cat[chave].rotulo}: o modelo "${m.nome}" está inativo`);
+			else if (m.filial && Number(m.filial) !== Number(filial)) problemas.push(`${cat[chave].rotulo}: o modelo "${m.nome}" é de outra empresa`);
+		}
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 		if (!Object.keys(valores).length) return res.status(422).json({ message: 'Nada a gravar.' });
 		if (Object.keys(desktop).length) {
