@@ -64,7 +64,7 @@ router.get('/:codigo', verificarjwt, (req, res) => {
 });
 router.post('/', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Transferências entre setores']
-	// #swagger.description = '{ data_mov, requerente, centro_custo, origem, destino, pedido, producao, historico, itens: [{ produto, quantidade, unidade, ordem_producao, lotes }], confirmar_saldo }. Nasce em aberto. Permissão 053.02.'
+	// #swagger.description = '{ data_mov, requerente, centro_custo, origem, destino, pedido, producao, historico, itens: [{ produto, quantidade, unidade, ordem_producao, lotes }], confirmar_saldo, canal }. Nasce em aberto. Aplicativo (canal: "APP" no corpo ou header x-origem: APP): data de hoje, sem pedido e sem lotes, saldo só como aviso. Permissão 053.02.'
 	transf.criar(req, res);
 });
 router.put('/:codigo', verificarjwt, (req, res) => {

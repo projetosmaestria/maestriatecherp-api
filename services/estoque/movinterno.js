@@ -6,14 +6,21 @@ const { ErroEstoque } = require('./erro');
 
 /*
  * MOVIMENTAÇÃO INTERNA (principal.movinterno + prod_movint + lotes_series_movint): serviço comum da transferência entre
- * setores (TIPO_MOV 'T', Compras e Estoque > Transferências entre setores) e da requisição (TIPO_MOV 'Q', tela de
- * Requisições, ainda por fazer). Regras do desktop: VENDAS/CadTransferenciaEntreSetores.pas, TransferenciaEntreSetores.pas
- * e Requisicoes.pas. O ESTOQUE é gravado SEMPRE pela rotina única (services/estoque/movimento.js); os lotes escolhidos
+ * setores (TIPO_MOV 'T', Compras e Estoque > Transferências entre setores) e da requisição (TIPO_MOV 'Q', Compras e
+ * Estoque > Requisições). Regras do desktop: VENDAS/CadTransferenciaEntreSetores.pas, TransferenciaEntreSetores.pas,
+ * Requisicoes.pas e CadRequisicoes.pas. O ESTOQUE é gravado SEMPRE pela rotina única (services/estoque/movimento.js); os lotes escolhidos
  * ficam em lotes_series_movint, gravados só pela rotina (reservarLotesMovint/apagarLotesMovint).
  *
  *   await ler(codigo, { transaction, travar })         cabeçalho, itens (com a unidade e o fator) e lotes escolhidos
- *   await gravar(dados, { transaction, req })          novo (sem codigo) ou alteração (só em aberto): cabeçalho, itens e
- *                                                      lotes (tudo regravado, como o desktop); devolve { codigo, lotes, avisos }
+ *   await gravar(dados, { transaction, req })          novo (sem codigo) ou alteração (só em aberto; a requisição também
+ *                                                      "aguardando entrada de saldo"): cabeçalho, itens e lotes (tudo
+ *                                                      regravado, como o desktop); devolve { codigo, lotes, avisos }.
+ *                                                      Q: sem setor da baixa (ORIGEM 0, como o desktop) e sem lotes, que
+ *                                                      são escolhidos ao efetuar (definirBaixa)
+ *   await definirBaixa(codigo, { transaction, req, setor, itens })   Q, antes de efetuar: grava o setor da baixa em ORIGEM
+ *                                                      e os lotes escolhidos nele (itens: [{ produto, quantidade, lotes }])
+ *   await aguardar(codigo, { transaction, marcar })     Q: A → R ("Aguardando entrada de saldo", DATA_AGUARDANDO = hoje) ou
+ *                                                      R → A (marcar = false)
  *   await efetuar(codigo, { transaction, req, responsavel, liberarNegativo, indice })
  *       T: para cada item, saída na origem e entrada no destino (mvto TIPO 'T', CHAVE = código, ITEM sequencial);
  *       Q: só a saída na origem (mvto TIPO 'Q'). Quantidade na unidade do item (fator da unid_prod pela sigla), lotes
@@ -24,9 +31,11 @@ const { ErroEstoque } = require('./erro');
  *       origem), com o mesmo TIPO, a mesma unidade/fator e os mesmos lotes, ITEM depois dos originais e o complemento
  *       "ESTORNO DA TRANSFERÊNCIA N". Os movimentos originais ficam (o kardex mostra a ida e a volta). O desktop marcava
  *       os originais como cancelados (CANCELADA = 'S') e acertava o saldo sem movimento; aqui o estorno é movimento.
- *   await cancelar(codigo, { transaction, responsavel })   A → C (não mexe no estoque; os lotes escolhidos ficam, como o desktop)
+ *   await cancelar(codigo, { transaction, responsavel })   A (e R na requisição) → C (não mexe no estoque; os lotes
+ *                                                      escolhidos ficam, como o desktop)
  *   await copiar(codigo, { transaction, req, historico })   nova em aberto com os itens (inclusive a OP de cada um) e os
- *                                                      lotes; lote sem saldo na origem → cópia sem os lotes, com aviso
+ *                                                      lotes; lote sem saldo na origem → cópia sem os lotes, com aviso.
+ *                                                      Q: sem o setor da baixa e sem lotes
  *   unidadeDoItem(unidadesDoProduto, sigla)            unidade da unid_prod pela sigla (como o desktop), ou null
  */
 
@@ -40,6 +49,11 @@ const hoje = () => {
 const MAX_HISTORICO = 1000;
 const ROTULO_TIPO = { T: 'transferência', Q: 'requisição' };
 const DOCUMENTO = { T: 'TRANSFERENCIA', Q: 'REQUISICAO' };
+// Situações em que a movimentação ainda não mexeu no estoque (pode ser alterada, efetuada e cancelada): a requisição
+// também em R ("Aguardando entrada de saldo", marcador manual do desktop)
+const ABERTAS = { T: ['A'], Q: ['A', 'R'] };
+const aberta = (tipo, situacao) => (ABERTAS[tipo] || ['A']).includes(situacao);
+const textoAberta = (tipo) => (tipo === 'Q' ? 'em aberto (ou aguardando entrada de saldo)' : 'em aberto');
 
 function ambiente(transaction) {
 	if (!transaction || !transaction.sequelize) throw new Error('A movimentação interna exige uma transação.');
@@ -70,7 +84,8 @@ async function ler(codigo, { transaction, travar = false } = {}) {
 	const [cab] = await amb.q(`SELECT CODIGO codigo, DATE_FORMAT(DATA_MOV, '%Y-%m-%d') data_mov, REQUERENTE requerente,
 			IF(DATA_EFETUACAO > '1900-01-01', DATE_FORMAT(DATA_EFETUACAO, '%Y-%m-%d'), NULL) data_efetuacao, RESPONSAVEL responsavel,
 			CENTRO_CUSTO centro_custo, IFNULL(ORIGEM, 0) origem, IFNULL(DESTINO, 0) destino, HISTORICO historico, SITUACAO situacao,
-			TIPO_MOV tipo_mov, PEDIDO_ID pedido, PRODUCAO_ID producao
+			TIPO_MOV tipo_mov, PEDIDO_ID pedido, PRODUCAO_ID producao,
+			IF(DATA_AGUARDANDO > '1900-01-01', DATE_FORMAT(DATA_AGUARDANDO, '%Y-%m-%d'), NULL) data_aguardando
 		FROM ${amb.PRI}.movinterno WHERE CODIGO = :codigo${travar ? ' FOR UPDATE' : ''}`, { codigo });
 	if (!cab) return null;
 	const itens = await amb.q(`SELECT pm.ID id, pm.ITEM item, pm.PRODUTO produto, pm.QUANTIDADE quantidade, pm.CUSTO custo, TRIM(pm.UNIDADE) unidade,
@@ -103,14 +118,16 @@ async function gravar(dados, { transaction, req, exigirLotes = true } = {}) {
 	const tipoMov = dados.tipoMov === 'Q' ? 'Q' : 'T';
 	const cab = {
 		data: dados.dataMov || hoje(), requerente: numero(dados.requerente), centro: numero(dados.centroCusto),
-		origem: numero(dados.origem) || null, destino: numero(dados.destino) || null, pedido: numero(dados.pedido), producao: numero(dados.producao),
+		// Requisição: o setor da baixa só é escolhido ao efetuar (o desktop grava ORIGEM = 0 ao incluir e ao alterar)
+		origem: tipoMov === 'Q' ? 0 : numero(dados.origem) || null, destino: numero(dados.destino) || null, pedido: numero(dados.pedido), producao: numero(dados.producao),
 		historico: texto(dados.historico).slice(0, MAX_HISTORICO), tipo: tipoMov,
 	};
 	let codigo = numero(dados.codigo);
 	if (codigo) {
 		const [atual] = await amb.q(`SELECT SITUACAO, TIPO_MOV FROM ${amb.PRI}.movinterno WHERE CODIGO = :codigo FOR UPDATE`, { codigo });
 		if (!atual) throw new ErroEstoque(404, `A ${ROTULO_TIPO[tipoMov]} ${codigo} não existe.`);
-		if (atual.SITUACAO !== 'A') throw new ErroEstoque(409, `A ${ROTULO_TIPO[tipoMov]} ${codigo} não está em aberto e não pode ser alterada.`);
+		if (atual.TIPO_MOV !== tipoMov) throw new ErroEstoque(409, `O registro ${codigo} não é uma ${ROTULO_TIPO[tipoMov]}.`);
+		if (!aberta(tipoMov, atual.SITUACAO)) throw new ErroEstoque(409, `A ${ROTULO_TIPO[tipoMov]} ${codigo} não está ${textoAberta(tipoMov)} e não pode ser alterada.`);
 		await amb.exec(`UPDATE ${amb.PRI}.movinterno SET DATA_MOV = :data, REQUERENTE = :requerente, CENTRO_CUSTO = :centro, ORIGEM = :origem,
 			DESTINO = :destino, PEDIDO_ID = :pedido, PRODUCAO_ID = :producao, HISTORICO = :historico WHERE CODIGO = :codigo`, { ...cab, codigo });
 		await amb.exec(`DELETE FROM ${amb.PRI}.prod_movint WHERE CODIGO = :codigo`, { codigo });
@@ -130,7 +147,8 @@ async function gravar(dados, { transaction, req, exigirLotes = true } = {}) {
 	}
 	// Lotes escolhidos no setor de origem (validados como saída da origem e regravados), pela rotina única
 	// (exigirLotes = false, só na cópia sem lotes: os itens sem lotes ficam de fora da conferência e são escolhidos ao alterar)
-	const daReserva = exigirLotes ? itens : itens.filter((it) => Array.isArray(it.lotes));
+	// (requisição: nenhum lote antes de efetuar; a chamada só apaga os que houver)
+	const daReserva = tipoMov === 'Q' ? [] : exigirLotes ? itens : itens.filter((it) => Array.isArray(it.lotes));
 	const reserva = await estoque.reservarLotesMovint({
 		codigo, origem: cab.origem,
 		itens: daReserva.map((it) => ({ produto: numero(it.produto), quantidade: arred(it.quantidade), lotes: Array.isArray(it.lotes) ? it.lotes : undefined })),
@@ -146,8 +164,8 @@ async function efetuar(codigo, { transaction, req, responsavel, liberarNegativo 
 	const mov = await ler(codigo, { transaction, travar: true });
 	if (!mov) throw new ErroEstoque(404, `A movimentação interna ${codigo} não existe.`);
 	const rotulo = ROTULO_TIPO[mov.tipo_mov] || 'movimentação';
-	if (mov.situacao !== 'A') throw new ErroEstoque(409, `A ${rotulo} ${mov.codigo} não está em aberto: só é possível efetuar uma ${rotulo} em aberto.`);
-	if (!mov.origem) throw new ErroEstoque(422, `A ${rotulo} ${mov.codigo} não tem o setor de origem.`);
+	if (!aberta(mov.tipo_mov, mov.situacao)) throw new ErroEstoque(409, `A ${rotulo} ${mov.codigo} não está ${textoAberta(mov.tipo_mov)}: só é possível efetuar uma ${rotulo} ${textoAberta(mov.tipo_mov)}.`);
+	if (!mov.origem) throw new ErroEstoque(422, mov.tipo_mov === 'Q' ? `A ${rotulo} ${mov.codigo} não tem o setor da baixa.` : `A ${rotulo} ${mov.codigo} não tem o setor de origem.`);
 	if (mov.tipo_mov === 'T' && !mov.destino) throw new ErroEstoque(422, `A ${rotulo} ${mov.codigo} não tem o setor de destino.`);
 	if (!mov.itens.length) throw new ErroEstoque(422, `A ${rotulo} ${mov.codigo} não tem produtos.`);
 	const problemas = [];
@@ -158,7 +176,10 @@ async function efetuar(codigo, { transaction, req, responsavel, liberarNegativo 
 		const nome = `${it.produto}${it.descricao ? ` - ${it.descricao}` : ''}`;
 		if (it.ativo === 'X') { problemas.push(`O produto ${it.produto} não existe mais.`); return; }
 		if (!u) { problemas.push(`O produto ${nome} não tem a unidade ${it.unidade || '(vazia)'}: altere a ${rotulo} e escolha uma unidade do produto.`); return; }
-		if (it.controla_lote === 'S' && !it.lotes.length) { problemas.push(`O produto ${nome} controla lote/série e a ${rotulo} não tem os lotes escolhidos: altere a ${rotulo} e escolha os lotes no setor de origem.`); return; }
+		if (it.controla_lote === 'S' && !it.lotes.length) {
+			problemas.push(mov.tipo_mov === 'Q' ? `O produto ${nome} controla lote/série: escolha os lotes no setor da baixa.` : `O produto ${nome} controla lote/série e a ${rotulo} não tem os lotes escolhidos: altere a ${rotulo} e escolha os lotes no setor de origem.`);
+			return;
+		}
 		const custo = unidades.custoDoMovimento(it, { indice });
 		custos.push({ id: it.id, custo: custo.custoMedio });
 		const lotes = it.controla_lote === 'S' ? it.lotes.map((l) => ({ loteSerie: numero(l.lote_serie), quantidade: arred(l.quantidade) })) : undefined;
@@ -236,10 +257,47 @@ async function cancelar(codigo, { transaction, responsavel } = {}) {
 	const [m] = await amb.q(`SELECT CODIGO, SITUACAO, TIPO_MOV FROM ${amb.PRI}.movinterno WHERE CODIGO = :codigo FOR UPDATE`, { codigo: numero(codigo) });
 	if (!m) throw new ErroEstoque(404, `A movimentação interna ${codigo} não existe.`);
 	const rotulo = ROTULO_TIPO[m.TIPO_MOV] || 'movimentação';
-	if (m.SITUACAO !== 'A') throw new ErroEstoque(409, `A ${rotulo} ${m.CODIGO} não está em aberto: só é possível cancelar uma ${rotulo} em aberto (a efetuada é estornada).`);
+	if (!aberta(m.TIPO_MOV, m.SITUACAO)) throw new ErroEstoque(409, `A ${rotulo} ${m.CODIGO} não está ${textoAberta(m.TIPO_MOV)}: só é possível cancelar uma ${rotulo} ${textoAberta(m.TIPO_MOV)} (a efetuada é estornada).`);
 	await amb.exec(`UPDATE ${amb.PRI}.movinterno SET SITUACAO = 'C', DATA_EFETUACAO = :hoje, RESPONSAVEL = :responsavel WHERE CODIGO = :codigo`,
 		{ hoje: hoje(), responsavel: numero(responsavel), codigo: m.CODIGO });
 	return { codigo: numero(m.CODIGO) };
+}
+
+/**
+ * Requisição (Q) antes de efetuar: grava o setor da baixa (ORIGEM, como o desktop ao efetuar) e os lotes escolhidos nele,
+ * validados pela rotina única como saída do setor. itens: [{ produto, quantidade, lotes }] (os da requisição; quem chama
+ * confere). Na mesma transação do efetuar: se ele falhar, o setor e os lotes voltam ao que eram.
+ */
+async function definirBaixa(codigo, { transaction, req, setor, itens = [] } = {}) {
+	const amb = ambiente(transaction);
+	const [m] = await amb.q(`SELECT CODIGO, SITUACAO, TIPO_MOV FROM ${amb.PRI}.movinterno WHERE CODIGO = :codigo FOR UPDATE`, { codigo: numero(codigo) });
+	if (!m) throw new ErroEstoque(404, `A requisição ${codigo} não existe.`);
+	if (m.TIPO_MOV !== 'Q') throw new ErroEstoque(409, `O registro ${m.CODIGO} não é uma requisição.`);
+	if (!aberta('Q', m.SITUACAO)) throw new ErroEstoque(409, `A requisição ${m.CODIGO} não está ${textoAberta('Q')}.`);
+	if (!numero(setor)) throw new ErroEstoque(422, 'Escolha o setor da baixa.');
+	await amb.exec(`UPDATE ${amb.PRI}.movinterno SET ORIGEM = :setor WHERE CODIGO = :codigo`, { setor: numero(setor), codigo: numero(m.CODIGO) });
+	const reserva = await estoque.reservarLotesMovint({
+		codigo: numero(m.CODIGO), origem: numero(setor),
+		itens: itens.map((it) => ({ produto: numero(it.produto), quantidade: arred(it.quantidade), lotes: Array.isArray(it.lotes) ? it.lotes : undefined })),
+	}, { transaction, req });
+	return { codigo: numero(m.CODIGO), lotes: reserva.lotes || [], avisos: reserva.avisos || [] };
+}
+
+/** Requisição: marca (A → R, DATA_AGUARDANDO = hoje) ou desmarca (R → A) "Aguardando entrada de saldo". Não mexe no estoque. */
+async function aguardar(codigo, { transaction, marcar = true } = {}) {
+	const amb = ambiente(transaction);
+	const [m] = await amb.q(`SELECT CODIGO, SITUACAO, TIPO_MOV FROM ${amb.PRI}.movinterno WHERE CODIGO = :codigo FOR UPDATE`, { codigo: numero(codigo) });
+	if (!m) throw new ErroEstoque(404, `A requisição ${codigo} não existe.`);
+	if (m.TIPO_MOV !== 'Q') throw new ErroEstoque(409, `O registro ${m.CODIGO} não é uma requisição.`);
+	const de = marcar ? 'A' : 'R';
+	if (m.SITUACAO !== de) {
+		throw new ErroEstoque(409, marcar
+			? `A requisição ${m.CODIGO} não está em aberto: só a requisição em aberto pode ficar aguardando entrada de saldo.`
+			: `A requisição ${m.CODIGO} não está aguardando entrada de saldo.`);
+	}
+	await amb.exec(`UPDATE ${amb.PRI}.movinterno SET SITUACAO = :para, DATA_AGUARDANDO = :data WHERE CODIGO = :codigo`,
+		{ para: marcar ? 'R' : 'A', data: marcar ? hoje() : '0000-00-00', codigo: numero(m.CODIGO) });
+	return { codigo: numero(m.CODIGO), situacao: marcar ? 'R' : 'A' };
 }
 
 async function copiar(codigo, { transaction, req, historico } = {}) {
@@ -252,6 +310,12 @@ async function copiar(codigo, { transaction, req, historico } = {}) {
 		historico: historico || `Cópia da ${rotulo} ${mov.codigo}: ${mov.historico}`,
 		itens: mov.itens.map((it) => ({ produto: it.produto, quantidade: it.quantidade, unidade: it.unidade, custo: it.custo, ordemProducao: it.ordem_producao, lotes: it.controla_lote === 'S' && it.lotes.length ? it.lotes.map((l) => ({ lote_serie_id: l.lote_serie, quantidade: l.quantidade })) : undefined })),
 	};
+	// Requisição: a cópia nasce sem o setor da baixa e sem lotes (escolhidos ao efetuar)
+	if (mov.tipo_mov === 'Q') {
+		dados.origem = 0;
+		dados.itens.forEach((it) => { delete it.lotes; });
+		return gravar(dados, { transaction, req, exigirLotes: false });
+	}
 	const avisos = [];
 	// Savepoint: lote que não tem mais saldo na origem (ex.: a transferência copiada já foi efetuada) faz a cópia sair sem os lotes
 	const comLotes = dados.itens.some((it) => it.lotes);
@@ -273,4 +337,4 @@ async function copiar(codigo, { transaction, req, historico } = {}) {
 	return { ...r, avisos: [...avisos, ...r.avisos] };
 }
 
-module.exports = { ler, gravar, efetuar, estornar, cancelar, copiar, unidadeDoItem, pontas, MAX_HISTORICO };
+module.exports = { ler, gravar, efetuar, estornar, cancelar, copiar, definirBaixa, aguardar, unidadeDoItem, pontas, aberta, MAX_HISTORICO };

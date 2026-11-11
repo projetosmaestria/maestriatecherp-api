@@ -33,6 +33,11 @@ const filtros = require('./transferencia_setores_filtros');
  *   POST /transferencia_setores                 nova (053.02)       PUT /:codigo  alterar em aberto (053.03)
  *   POST /:codigo/efetuar   (053.06 + 053.11)   POST /:codigo/cancelar (053.05)   POST /:codigo/estornar (053.05, { motivo })
  *   POST /:codigo/copiar    (053.02)
+ *   Aplicativo (corpo canal: 'APP' ou header x-origem: APP): o POST só solicita a transferência em aberto, com a data de
+ *   hoje, sem pedido e sem lotes (quem efetua no SAX Web altera e escolhe os lotes da origem; efetuar sem os lotes = 422);
+ *   o saldo só avisa (não bloqueia nem pede confirmação: a regra vale ao efetuar); OP como na web. As consultas de apoio
+ *   (setores, centros_custo, produtos, ops, ops/:id/itens) aceitam 053.01 ou 053.02. Lista do aplicativo com as
+ *   requisições e as transferências do usuário: GET /requisicoes/minhas?tipo=T|Q.
  *   Corpo da gravação: { data_mov, requerente, centro_custo, origem, destino, pedido, producao, historico,
  *     itens: [{ produto, quantidade, unidade, ordem_producao, lotes }], confirmar_saldo }
  *
@@ -92,6 +97,26 @@ async function exigir(req, res, codigo, acao) {
 	if (await tem(req, codigo)) return true;
 	res.status(403).json({ message: `Você não tem permissão para ${acao}.${caminho(codigo)}`, permissao: codigo });
 	return false;
+}
+
+/**
+ * Consultas de apoio do formulário e do aplicativo (setores, centros de custo, produtos, OP e empenho): basta poder
+ * consultar (053.01) ou incluir (053.02) transferências — o aplicativo só solicita (cria em aberto).
+ */
+async function exigirConsultaOuNovo(req, res) {
+	if (await tem(req, P.CONSULTAR) || await tem(req, P.NOVO)) return true;
+	res.status(403).json({ message: `Você não tem permissão para consultar nem incluir transferências entre setores.${caminho(P.NOVO)}`, permissao: P.NOVO });
+	return false;
+}
+
+/**
+ * Aplicativo: corpo canal = APP ou header x-origem = APP (vai para a auditoria e o log). Aqui não é o campo "origem" do
+ * corpo, que na transferência é o setor de origem.
+ */
+function marcarOrigemApp(req) {
+	const app = String((req.body && req.body.canal) || (req.headers && req.headers['x-origem']) || '').toUpperCase() === 'APP';
+	if (app) req.origemAuditoria = 'APP';
+	return app;
 }
 
 function responderErro(res, e, contexto) {
@@ -228,9 +253,15 @@ async function dadosProdutos(ids, origem, codigo = 0) {
 	});
 }
 
+/** Tira o custo das respostas de produtos para quem não tem a 053.08 (as telas não usam; o custo fica para a gravação). */
+async function semCusto(req, lista) {
+	if (await tem(req, P.CUSTO)) return lista;
+	return lista.map(({ custo_medio, ult_custo, ...p }) => p); // eslint-disable-line no-unused-vars
+}
+
 module.exports.produtos = async function (req, res) {
 	try {
-		if (!await exigir(req, res, P.CONSULTAR, 'consultar as transferências entre setores')) return;
+		if (!await exigirConsultaOuNovo(req, res)) return;
 		const origem = numero(req.query.origem);
 		let casas = 7;
 		if (origem) {
@@ -238,7 +269,7 @@ module.exports.produtos = async function (req, res) {
 			if (s) casas = await casasDaEmpresa(s.FILIAL);
 		}
 		const ids = String(req.query.produtos || '').split(',').map((x) => pk(x.trim()));
-		res.json({ casas, data: await dadosProdutos(ids, origem, pk(req.query.transferencia)) });
+		res.json({ casas, data: await semCusto(req, await dadosProdutos(ids, origem, pk(req.query.transferencia))) });
 	} catch (e) {
 		responderErro(res, e, 'consultar os produtos da transferência');
 	}
@@ -246,7 +277,7 @@ module.exports.produtos = async function (req, res) {
 
 module.exports.setores = async function (req, res) {
 	try {
-		if (!await exigir(req, res, P.CONSULTAR, 'consultar as transferências entre setores')) return;
+		if (!await exigirConsultaOuNovo(req, res)) return;
 		res.json({ data: await setoresDoUsuario(req) });
 	} catch (e) {
 		responderErro(res, e, 'consultar os setores');
@@ -255,7 +286,7 @@ module.exports.setores = async function (req, res) {
 
 module.exports.centrosCusto = async function (req, res) {
 	try {
-		if (!await exigir(req, res, P.CONSULTAR, 'consultar as transferências entre setores')) return;
+		if (!await exigirConsultaOuNovo(req, res)) return;
 		res.json({ data: await consultar(`SELECT CODIGO codigo, TRIM(NOME) nome, IF(ATIVO = 'N', 'N', 'S') ativo FROM ${PRI()}.centro_custo ORDER BY NOME`) });
 	} catch (e) {
 		responderErro(res, e, 'consultar os centros de custo');
@@ -268,7 +299,7 @@ const escLike = (t) => `%${String(t).replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 
 module.exports.ops = async function (req, res) {
 	try {
-		if (!await exigir(req, res, P.CONSULTAR, 'consultar as transferências entre setores')) return;
+		if (!await exigirConsultaOuNovo(req, res)) return;
 		const t = texto(req.query.texto).slice(0, 60);
 		const repl = { t: escLike(t), n: numero(t), lim: Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100), off: Math.max(parseInt(req.query.offset, 10) || 0, 0) };
 		// OP de empresa liberada (ou sem empresa gravada)
@@ -313,12 +344,12 @@ const textoOp = (o) => `Ordem de Produção: ${o.cod_producao || o.codigo}, Prod
 
 module.exports.itensOp = async function (req, res) {
 	try {
-		if (!await exigir(req, res, P.CONSULTAR, 'consultar as transferências entre setores')) return;
+		if (!await exigirConsultaOuNovo(req, res)) return;
 		const op = await lerOp(pk(req.params.id));
 		if (!op) return res.status(404).json({ message: 'Ordem de produção não encontrada.' });
 		const empenho = await empenhoDaOp(op.codigo, pk(req.query.transferencia));
 		const dados = await dadosProdutos([...empenho.keys()], numero(req.query.origem), pk(req.query.transferencia));
-		const itens = dados.map((p) => ({ ...p, ...empenho.get(p.codigo) }));
+		const itens = (await semCusto(req, dados)).map((p) => ({ ...p, ...empenho.get(p.codigo) }));
 		res.json({ op: { ...op, quantidade: n7(op.quantidade), historico: textoOp(op) }, data: itens.filter((i) => i.disponivel > 0), indisponiveis: itens.filter((i) => i.disponivel <= 0).map((i) => `${i.codigo} - ${i.descricao}`) });
 	} catch (e) {
 		responderErro(res, e, 'consultar os itens da ordem de produção');
@@ -534,15 +565,18 @@ const ROTULOS = {
 const textoItens = (itens) => (itens || []).map((it) => `${it.produto} - ${it.descricao || ''}: ${qtd(it.quantidade)} ${it.unidade || ''}${numero(it.ordem_producao || it.ordemProducao) ? ` (OP ${numero(it.ordem_producao || it.ordemProducao)})` : ''}`).join('; ');
 const textoLotes = (itens) => (itens || []).flatMap((it) => (it.lotes || []).map((l) => `${it.produto}: ${[l.lote, l.serie].filter(Boolean).join(' / ') || l.lote_serie || l.lote_serie_id} (${qtd(l.quantidade)})`)).join('; ');
 
+/** Data AAAA-MM-DD como dd/mm/aaaa para o histórico de alterações (o que a tela mostra). */
+const dataBr = (d) => (/^\d{4}-\d{2}-\d{2}/.test(String(d || '')) ? `${String(d).slice(8, 10)}/${String(d).slice(5, 7)}/${String(d).slice(0, 4)}` : (d || ''));
+
 /** Retrato da transferência para a auditoria (mesmos nomes da tela). */
 async function retrato(req, codigo) {
 	const t = await lerTransferencia(req, codigo);
 	if (!t) return null;
 	return {
-		data_mov: t.data_mov, requerente: t.requerente ? `${t.requerente} - ${t.requerente_nome || ''}` : '', centro_custo: t.centro_custo ? `${t.centro_custo} - ${t.centro_custo_nome || ''}` : '',
+		data_mov: dataBr(t.data_mov), requerente: t.requerente ? `${t.requerente} - ${t.requerente_nome || ''}` : '', centro_custo: t.centro_custo ? `${t.centro_custo} - ${t.centro_custo_nome || ''}` : '',
 		origem: t.origem ? `${t.origem} - ${t.origem_nome || ''}` : '', destino: t.destino ? `${t.destino} - ${t.destino_nome || ''}` : '',
 		pedido: t.pedido || '', producao: t.producao || '', historico: t.historico, itens: textoItens(t.itens), lotes: textoLotes(t.itens),
-		situacao: t.situacao_texto, responsavel: t.responsavel ? `${t.responsavel} - ${t.responsavel_nome || ''}` : '', data_efetuacao: t.data_efetuacao || '',
+		situacao: t.situacao_texto, responsavel: t.responsavel ? `${t.responsavel} - ${t.responsavel_nome || ''}` : '', data_efetuacao: dataBr(t.data_efetuacao),
 	};
 }
 
@@ -570,7 +604,7 @@ async function conferirSetores(req, origem, destino, problemas, contexto = 'grav
  * Confere os itens (produto existente, ativo, sem repetir, quantidade, unidade, casas, lotes) e a OP. Devolve as linhas
  * prontas para o serviço e acrescenta os problemas.
  */
-async function conferirItens(req, { itens, casas, producao, codigo, problemas, contexto = 'gravar' }) {
+async function conferirItens(req, { itens, casas, producao, codigo, problemas, contexto = 'gravar', semLotes = false }) {
 	const ids = itens.map((it) => pk(it.produto));
 	const dados = new Map((await dadosProdutos(ids, 0)).map((p) => [p.codigo, p]));
 	const vistos = new Map();
@@ -591,12 +625,17 @@ async function conferirItens(req, { itens, casas, producao, codigo, problemas, c
 		if (!u) { problemas.push(`${rotulo}: a unidade ${texto(it.unidade) || '(vazia)'} não é uma unidade do produto (Cadastro de produtos > Unidades de medida).`); return; }
 		const msg = unidades.conferirQuantidade({ quantidade, unidade: u, casas, rotulo: `${rotulo}: a quantidade` });
 		if (msg) problemas.push(msg);
-		const lotes = Array.isArray(it.lotes) && it.lotes.length ? it.lotes : null;
-		if (p.controla_lote === 'S' && !lotes) problemas.push(`${rotulo}: o produto controla lote/série; escolha os lotes da quantidade ${qtd(quantidade)} no setor de origem.`);
+		// Solicitação pelo aplicativo (semLotes): fica sem lotes; quem efetua no SAX Web altera e escolhe os lotes da origem
+		const lotes = !semLotes && Array.isArray(it.lotes) && it.lotes.length ? it.lotes : null;
+		if (p.controla_lote === 'S' && !lotes && !semLotes) {
+			problemas.push(contexto === 'efetuar'
+				? `${rotulo}: o produto controla lote/série e a transferência não tem os lotes escolhidos: altere a transferência e escolha os lotes da quantidade ${qtd(quantidade)} no setor de origem antes de efetuar.`
+				: `${rotulo}: o produto controla lote/série; escolha os lotes da quantidade ${qtd(quantidade)} no setor de origem.`);
+		}
 		if (p.controla_lote !== 'S' && lotes) problemas.push(`${rotulo}: o produto não controla lote/série; retire os lotes.`);
 		const op = numero(it.ordem_producao) || numero(producao);
 		linhas.push({
-			produto: p.codigo, descricao: p.descricao, marca: p.marca, grupo: p.grupo, quantidade: n7(quantidade), unidade: u.sigla,
+			produto: p.codigo, descricao: p.descricao, marca: p.marca, grupo: p.grupo, controlaLote: p.controla_lote, quantidade: n7(quantidade), unidade: u.sigla,
 			fator: numero(u.fator_qtde) || 1, quantidadeBase: n7(quantidade * (numero(u.fator_qtde) || 1)), unidadeBase: p.unidade_base || u.sigla,
 			custo: unidades.custoDoMovimento(p, { indice }).custoMedio, ordemProducao: op, lotes: p.controla_lote === 'S' ? lotes : undefined,
 		});
@@ -618,10 +657,14 @@ async function conferirItens(req, { itens, casas, producao, codigo, problemas, c
 }
 
 /** Valida o corpo da gravação e devolve os dados para o serviço (ou lança 422 com a lista). */
-async function prepararGravacao(req, b, codigo = 0) {
+/**
+ * app = true (solicitação pelo aplicativo): data de hoje, sem pedido e sem lotes (quem efetua no SAX Web altera e
+ * escolhe os lotes da origem); a OP segue a mesma regra da web (obrigatória sem a 053.12, item no empenho e no disponível).
+ */
+async function prepararGravacao(req, b, codigo = 0, { app = false } = {}) {
 	const problemas = [];
 	const historico = texto(b.historico);
-	const data = b.data_mov === undefined || b.data_mov === '' ? hoje() : dataIso(b.data_mov);
+	const data = app || b.data_mov === undefined || b.data_mov === '' ? hoje() : dataIso(b.data_mov);
 	if (!data) problemas.push('Informe uma data válida.');
 	const requerente = pk(b.requerente) || numero(req.userId);
 	const [rq] = requerente ? await consultar(`SELECT CODIGO FROM ${PUB()}.cad_vend WHERE CODIGO = :c`, { c: requerente }) : [];
@@ -634,7 +677,7 @@ async function prepararGravacao(req, b, codigo = 0) {
 	if (!historico) problemas.push('Informe o histórico da transferência.');
 	if (historico.length > movinterno.MAX_HISTORICO) problemas.push(`O histórico aceita até ${movinterno.MAX_HISTORICO} caracteres.`);
 	const setores = await conferirSetores(req, b.origem, b.destino, problemas);
-	const pedido = pk(b.pedido);
+	const pedido = app ? 0 : pk(b.pedido);
 	if (pedido && !(await lerPedido(req, pedido))) problemas.push(`O pedido ${pedido} não existe ou é de uma empresa não liberada para você.`);
 	const producao = pk(b.producao);
 	if (!producao && !(await tem(req, P.OP_DISPENSADA))) {
@@ -644,7 +687,7 @@ async function prepararGravacao(req, b, codigo = 0) {
 	if (!itens.length) problemas.push('Informe ao menos um produto.');
 	if (itens.length > MAX_ITENS) problemas.push(`Uma transferência aceita até ${MAX_ITENS} produtos.`);
 	const casas = setores.origem ? await casasDaEmpresa(setores.origem.filial) : 7;
-	const linhas = itens.length && itens.length <= MAX_ITENS ? await conferirItens(req, { itens, casas, producao, codigo, problemas }) : [];
+	const linhas = itens.length && itens.length <= MAX_ITENS ? await conferirItens(req, { itens, casas, producao, codigo, problemas, semLotes: app }) : [];
 	if (problemas.length) throw new ErroTransf(422, problemas.join(' '), { problemas });
 	return {
 		setores, linhas,
@@ -657,14 +700,24 @@ async function prepararGravacao(req, b, codigo = 0) {
 
 module.exports.criar = async function (req, res) {
 	try {
+		const app = marcarOrigemApp(req);
 		if (!await exigir(req, res, P.NOVO, 'incluir transferências entre setores')) return;
 		const b = req.body || {};
-		const { linhas, dados } = await prepararGravacao(req, b);
-		const saldo = await regraDoSaldo(req, { origem: dados.origem, itens: linhas, codigo: 0, confirmado: !!b.confirmar_saldo, acao: 'gravar a transferência' });
-		const r = await principal.transaction((transaction) => movinterno.gravar(dados, { transaction, req }));
+		const { linhas, dados } = await prepararGravacao(req, b, 0, { app });
+		let saldo;
+		if (app) {
+			// Aplicativo: é só a solicitação; o saldo não bloqueia nem pede confirmação (a regra vale ao efetuar), só avisa
+			const conf = await conferirSaldo(dados.origem, linhas, 0);
+			saldo = { avisos: [...conf.insuficientes.map((t) => `Estoque insuficiente hoje: ${t}`), ...conf.abaixoReservado] };
+			const semLote = linhas.filter((l) => l.controlaLote === 'S').map((l) => `${l.produto} - ${l.descricao}`);
+			if (semLote.length) saldo.avisos.push(`Controla lote/série (os lotes da origem são escolhidos no SAX Web antes de efetuar): ${semLote.join(', ')}.`);
+		} else {
+			saldo = await regraDoSaldo(req, { origem: dados.origem, itens: linhas, codigo: 0, confirmado: !!b.confirmar_saldo, acao: 'gravar a transferência' });
+		}
+		const r = await principal.transaction((transaction) => movinterno.gravar(dados, { transaction, req, exigirLotes: !app }));
 		const depois = await retrato(req, r.codigo);
-		await auditoria.registrar(req, { tabela: 'movinterno', entidade: 'Transferência entre setores', registroId: r.codigo, acao: 'I', rotulos: ROTULOS, depois, descricao: `transferência ${r.codigo} incluída` });
-		res.status(201).json({ message: `Transferência ${r.codigo} gravada em aberto.`, codigo: r.codigo, avisos: [...saldo.avisos, ...r.avisos] });
+		await auditoria.registrar(req, { tabela: 'movinterno', entidade: 'Transferência entre setores', registroId: r.codigo, acao: 'I', rotulos: ROTULOS, depois, descricao: `transferência ${r.codigo} incluída${app ? ' pelo aplicativo' : ''}` });
+		res.status(201).json({ message: `Transferência ${r.codigo} gravada em aberto.`, codigo: r.codigo, situacao: 'A', avisos: [...saldo.avisos, ...r.avisos] });
 	} catch (e) {
 		responderErro(res, e, 'gravar a transferência');
 	}
@@ -836,4 +889,6 @@ module.exports.relatorio = async function (req, res) {
 };
 
 module.exports.PERMISSOES = P;
+// Apoios usados também pela requisição (controllers/compra/requisicoes.js): posição no setor, produtos, casas, índice, balanço, pedido
+module.exports.apoio = { dadosProdutos, semCusto, posicaoOrigem, casasDaEmpresa, indiceSistema, conferirBalanco, lerPedido, setoresDoUsuario, unidadePadrao, escLike };
 module.exports._teste = { conferirItens, prepararGravacao, regraDoSaldo, conferirSaldo, empenhoDaOp, unidadePadrao, ErroTransf, posicaoOrigem };

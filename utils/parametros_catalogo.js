@@ -359,6 +359,23 @@ const TRANSFERENCIAS_EMPRESA = {
 // Fluxo de caixa (FINANCEIRO/FluxoCaixa.pas do desktop)
 const FLUXO_CAIXA_SISTEMA = {
 	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No filtro "Empresas" do Fluxo de caixa (desktop e SAX Web), as empresas aparecem com este nome.` },
+// Requisições (VENDAS/Requisicoes.pas, CadRequisicoes.pas e SetorBaixa.pas do desktop; tela Compras e Estoque >
+// Requisições e o aplicativo). Parâmetros que a requisição lê, cada um no nível em que o desktop grava.
+const NA_REQUISICAO = ' Na requisição';
+const REQUISICOES_SISTEMA = {
+	FORMULA_ESTOQUE_REAL: { ...SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL, ajuda: `${SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL.ajuda}${NA_REQUISICAO} (SAX desktop e SAX Web), o estoque real do setor da baixa por esta fórmula é o limite da quantidade ao efetuar: acima dele, só quem tem a permissão 053.07 (Efetuar com estoque insuficiente na origem) efetua, e o SAX Web pede confirmação. No desktop, ao incluir o produto, a tela mostra o estoque real somando todos os setores.` },
+	INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda}${NA_REQUISICAO} (SAX desktop e SAX Web), o custo gravado no item e no movimento de estoque de um produto indexado é o custo médio multiplicado pelo índice (a requisição não altera o custo do produto). No SAX Web, com o índice 0 o custo é gravado sem correção (o desktop gravava zero).` },
+	CONTR_LOTE_SERIE: { ...PRODUTOS_SISTEMA.CONTR_LOTE_SERIE, ajuda: `${PRODUTOS_SISTEMA.CONTR_LOTE_SERIE.ajuda}${NA_REQUISICAO} do SAX Web, o produto que controla pede os lotes/séries ao efetuar, escolhidos entre os que têm saldo no setor da baixa (no desktop eram escolhidos ao digitar, no setor requisitante).` },
+	LISTAR_LOTE_SERIE_PEDIDO: { ...LOTES_SISTEMA.LISTAR_LOTE_SERIE_PEDIDO, ajuda: `${LOTES_SISTEMA.LISTAR_LOTE_SERIE_PEDIDO.ajuda}${NA_REQUISICAO} do desktop, com "Listar todos" a escolha só mostra os lotes existentes (sem o botão de acrescentar). (A diferença vale só no SAX desktop.)` },
+	COD_PROD_OUTROS: { ...ACERTOS_SISTEMA.COD_PROD_OUTROS, ajuda: 'Qual código do produto o SAX desktop aceita ao digitar o produto na requisição (e em outras telas de lançamento). (Só no SAX desktop: no SAX Web e no aplicativo o produto é escolhido na busca de produtos, que procura ao mesmo tempo por nome, código, referência, nº do fabricante e código de barras.)' },
+};
+const REQUISICOES_EMPRESA = {
+	ESTOQUE_ZERADO: { ...ESTOQUE_EMPRESA.ESTOQUE_ZERADO, ajuda: `${ESTOQUE_EMPRESA.ESTOQUE_ZERADO.ajuda}${NA_REQUISICAO} do SAX Web, com "Não" a saída que deixaria o saldo negativo no setor da baixa é recusada ao efetuar, salvo para quem tem a permissão 053.07. A requisição do desktop confere só o estoque real do setor da baixa e a permissão 053.07.` },
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NA_REQUISICAO} (SAX desktop e SAX Web), a quantidade digitada aceita no máximo estas casas (no SAX Web vale a empresa do setor requisitante ao gravar e a do setor da baixa ao efetuar; no desktop, a do login) e o relatório mostra as quantidades com elas; unidade não fracionável aceita só número inteiro.` },
+	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda} No relatório da requisição do desktop, o custo e o preço unitários usam estas casas; no SAX Web o relatório mostra os valores em reais com 2 casas.` },
+	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NA_REQUISICAO} do desktop, ao trazer os produtos de um pedido, as quantidades aparecem com as casas da empresa do pedido. (No SAX Web as quantidades trazidas do pedido seguem as casas da empresa do setor requisitante.)` },
+};
+
 };
 
 // Projetos (obras): PROJETO/forms_cadastro/u_cadastroprojeto.pas do desktop e Financeiro > Cadastros > Projetos (obras) do SAX Web
@@ -410,3 +427,4 @@ function todos(nivel) {
 }
 
 module.exports = { ASSUNTOS, todos, TAMANHOS_FONTE };
+	requisicoes: { rotulo: 'Estoque: requisições', icone: 'fa-dolly', sistema: REQUISICOES_SISTEMA, empresa: REQUISICOES_EMPRESA },

@@ -131,6 +131,7 @@ module.exports = function (app) {
     app.use('/acerto_estoque', require('./routes/compra/acerto_estoque'));
     app.use('/transferencia_setores', require('./routes/compra/transferencia_setores'));
     app.use('/evolucao_estoque', require('./routes/compra/evolucao_estoque'));
+    app.use('/requisicoes', require('./routes/compra/requisicoes'));
     app.use('/analise_pedidos_compra', require('./routes/compra/analise_pedidos_compra'));
     app.use('/setor', require('./routes/compra/setor'));
     app.use('/unidade_medida', require('./routes/compra/unidade_medida'));
