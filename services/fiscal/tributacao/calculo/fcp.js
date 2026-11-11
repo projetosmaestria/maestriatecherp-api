@@ -17,6 +17,10 @@ const { num, arred } = require('../numero');
  *   ficava preenchida com valor zero e inflava o total).
  * - A base do ICMS usada é a do próprio item (no desktop, `BASE_TEMP` podia ser a base da ST com MVA).
  * - FCP-ST soma no total da nota por item, quando a regra de FCP daquele item manda (D-15; ver totais.js).
+ * - Ponto 5 do fiscal (aprovado em 11/11/2026): FCP próprio (vFCP, sem ST e sem DIFAL) só na operação interna, UF de
+ *   origem = UF de destino efetiva. A regra de FCP (regras_fcp) não tem a UF do emitente, então uma regra "destino RJ"
+ *   valia também para a empresa de SP vendendo ao RJ; na venda interestadual a contribuinte não há FCP do remetente. O
+ *   desktop calcula o que a regra manda (aviso para a equipe do desktop). O FCP-ST e o FCP do destino não mudam.
  */
 
 /**
@@ -26,9 +30,10 @@ const { num, arred } = require('../numero');
  * @param {object} p.st resultado de st.calcularST
  * @param {boolean} p.temDifal o item tem DIFAL (difal.aplica)
  * @param {number} [p.incidenciaDifal] incidência do DIFAL da regra de ICMS (padrão 100)
+ * @param {boolean} [p.operacaoInterna] UF de origem = UF de destino efetiva (padrão true); false = sem FCP próprio
  * @returns {{ fcp: { regraId, base, aliquota, valor }, fcpSt: { base, aliquota, valor, somarTotalNota } }}
  */
-function calcularFCP({ regraFcp, icms, st, temDifal = false, incidenciaDifal = 100 }) {
+function calcularFCP({ regraFcp, icms, st, temDifal = false, incidenciaDifal = 100, operacaoInterna = true }) {
 	const r = regraFcp || {};
 	const aliquota = num(r.aliquota);
 	const res = {
@@ -42,6 +47,7 @@ function calcularFCP({ regraFcp, icms, st, temDifal = false, incidenciaDifal = 1
 		return res;
 	}
 	if (temDifal) return res; // vai para o FCP do destino (difal.js)
+	if (!operacaoInterna) return res; // ponto 5: sem FCP próprio na operação interestadual
 	let base = num(icms && icms.base);
 	if (r.baseAliquota === 'BASE_ICMSST_DIFAL') base = (base * num(incidenciaDifal === undefined ? 100 : incidenciaDifal)) / 100;
 	if (!(base > 0)) return res;
@@ -49,4 +55,15 @@ function calcularFCP({ regraFcp, icms, st, temDifal = false, incidenciaDifal = 1
 	return res;
 }
 
-module.exports = { calcularFCP };
+/**
+ * A operação é interna para o FCP próprio? UF de origem = UF de destino efetiva (consumidor final presencial sem frete
+ * conta como interna). Sem uma das UFs, vale interna (como antes). Pura.
+ */
+function operacaoInterna(ctx) {
+	const ufOrigem = String((ctx && ctx.origem && ctx.origem.uf) || '').toUpperCase();
+	const ufDestino = String(ctx && ctx.ufDestinoEfetiva !== undefined ? ctx.ufDestinoEfetiva : (ctx && ctx.destino && ctx.destino.uf) || '').toUpperCase();
+	if (!ufOrigem || !ufDestino) return true;
+	return ufOrigem === ufDestino;
+}
+
+module.exports = { calcularFCP, operacaoInterna };

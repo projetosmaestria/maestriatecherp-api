@@ -17,6 +17,9 @@ const importacaoCalc = require('./importacao');
  *
  * O rateio do cabeçalho (desconto, frete, seguro, outras) acontece ANTES, em rateio.js: o item já chega com a sua parte.
  * Arredondamento: cada valor final uma vez (numero.arred, meio para cima), nos pontos em que o XML grava 2 casas.
+ *
+ * Diferença do desktop (ponto 17 do fiscal, 11/11/2026): o IPI devolvido (vIPIDevol) entra nas bases do ICMS, da ST e do
+ * presumido como o IPI destacado entraria (a devolução repete as bases da venda de origem); o desktop só via o vIPI.
  */
 
 /**
@@ -35,7 +38,7 @@ const importacaoCalc = require('./importacao');
  * @param {boolean} [entrada.ipiDevolvido] IPI devolvido (devolução, etapa 4)
  * @param {object} [entrada.ibsCbsDevolvido] tributo devolvido `{ ibsEstadual, ibsMunicipal, cbs }` (devolução, etapa 4)
  * @param {object} [entrada.despesasImportacao] `{ aduaneiras, iof, siscomex, afrmm }` do item (importação, etapa 4;
- *   informativas: fora das bases e do total, salvo `opcoes.despesasImportacaoNaBaseIcms`)
+ *   aduaneiras, Siscomex e AFRMM na base do ICMS por padrão, o IOF fora; ver `opcoes.despesasImportacaoNaBaseIcms`)
  * @param {object} regras resultados já buscados: `{ icms, ipi, fcp, cofins, cfop, ibscbs? }` (regras/*.js; sem `ibscbs` =
  *   sem regra de IBS/CBS, tudo zerado)
  * @param {object} [opcoes]
@@ -43,10 +46,12 @@ const importacaoCalc = require('./importacao');
  * @param {boolean} [opcoes.somarIpiBaseIcmsDevolucao] cad_nf.SOMAR_IPI_BASE_ICMS_DEVOLUCAO
  * @param {'REGRA'|'FIXO'|'ZERO'} [opcoes.calculoDifal] parametros.CALCULO_DIFAL_INTERESTADUAL
  * @param {boolean} [opcoes.vendaEstadualPresencial] param_nfe.VENDA_ESTADUAL_OP_PRESENCIAL = 'S'
+ * @param {string|string[]} [opcoes.ufsFcpDivisorDifal] UFs de destino com o FCP no divisor da base dupla do DIFAL
+ *   (parametros_web.difal_ufs_fcp_divisor; ponto 4 do fiscal)
  * @param {string} [opcoes.origem] origem da mercadoria (padrão: a do produto da regra de ICMS)
  * @param {boolean} [opcoes.reterDesoneracao] subtrai o ICMS desonerado do total (padrão true, como o desktop)
- * @param {boolean|string[]} [opcoes.despesasImportacaoNaBaseIcms] despesas de importação na base do ICMS (padrão false,
- *   questão fiscal 13; ver importacao.js)
+ * @param {boolean|string[]} [opcoes.despesasImportacaoNaBaseIcms] despesas de importação na base do ICMS (padrão:
+ *   aduaneiras, Siscomex e AFRMM — ponto 16 do fiscal; false = nenhuma; ver importacao.js)
  * @returns {object} valores por imposto (ver README do serviço)
  */
 function calcularItem(ctx, entrada, regras, opcoes = {}) {
@@ -70,8 +75,11 @@ function calcularItem(ctx, entrada, regras, opcoes = {}) {
 	const ipi = ipiCalc.calcularIPI({
 		...comum, quantidade, frete, seguro, outras, iiParaBase: ii.paraBaseIpi, devolvido: !!entrada.ipiDevolvido, regraIpi: regras.ipi,
 	});
+	// IPI das bases (ICMS, ST, presumido): o destacado ou o devolvido — a devolução com vIPIDevol (ponto 17 do fiscal) mantém
+	// as bases da operação de origem
+	const ipiDasBases = ipi.valor + ipi.valorDevolvido;
 	const ipiBaseIcms = ipiCalc.ipiNaBaseIcms({
-		valorIpi: ipi.valor, ctx, csosn: String(rIcms.tratamento || ''), somarIpiBaseIcmsDevolucao: !!opcoes.somarIpiBaseIcmsDevolucao,
+		valorIpi: ipiDasBases, ctx, csosn: String(rIcms.tratamento || ''), somarIpiBaseIcmsDevolucao: !!opcoes.somarIpiBaseIcmsDevolucao,
 	});
 
 	// 2. ICMS próprio
@@ -87,9 +95,9 @@ function calcularItem(ctx, entrada, regras, opcoes = {}) {
 
 	// 3. ICMS a subtrair e ST
 	const outrasIcms = opcoes.somarOutrasDespesasBaseIcms ? outras : 0;
-	const subtracao = stCalc.calcularSubtracao({ valor, desconto, frete, seguro, outrasIcms, valorIpi: ipi.valor, regraIcms: rIcms });
+	const subtracao = stCalc.calcularSubtracao({ valor, desconto, frete, seguro, outrasIcms, valorIpi: ipiDasBases, regraIcms: rIcms });
 	const st = stCalc.calcularST({
-		valor, desconto, quantidade, frete, seguro, outrasIcms, valorIpi: ipi.valor, icms, subtracao, regraIcms: rIcms,
+		valor, desconto, quantidade, frete, seguro, outrasIcms, valorIpi: ipiDasBases, icms, subtracao, regraIcms: rIcms,
 		aliquotaFcp: rFcp.aliquota, ctmPercentual: entrada.ctmPercentual,
 	});
 
@@ -104,10 +112,14 @@ function calcularItem(ctx, entrada, regras, opcoes = {}) {
 		: difalCalc.calcularDIFAL({
 			ctx, baseIcms: icms.base, aliquotaIcms: icms.aliquota, origem, regraIcms: rIcms, aliquotaFcp: rFcp.aliquota,
 			modo: opcoes.calculoDifal, vendaEstadualPresencial: !!opcoes.vendaEstadualPresencial,
+			ufsFcpNoDivisor: opcoes.ufsFcpDivisorDifal || [],
 		});
 
 	// 4. FCP e FCP-ST (base do ICMS antes do crédito do Simples, como o desktop)
-	const fcps = fcpCalc.calcularFCP({ regraFcp: rFcp, icms, st, temDifal: difal.aplica, incidenciaDifal: rIcms.incidenciaDifal });
+	// Ponto 5 do fiscal: FCP próprio só na operação interna
+	const fcps = fcpCalc.calcularFCP({
+		regraFcp: rFcp, icms, st, temDifal: difal.aplica, incidenciaDifal: rIcms.incidenciaDifal, operacaoInterna: fcpCalc.operacaoInterna(ctx),
+	});
 
 	// 7. Crédito do Simples
 	icmsCalc.creditoSimples(icms);

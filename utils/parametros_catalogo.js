@@ -419,6 +419,14 @@ const SEPARACAO_EMPRESA = {
 	etiqueta_modelo_separacao: { tipo: 'etiqueta_modelo', etiqueta: { origem: 'PEDIDO', unidade: 'VOLUME', padraoTexto: 'Modelo padrão de pedido por volume' }, min: 0, max: 99999999, padrao: null, tabela: 'empresa_parametros', rotulo: 'Modelo de etiqueta da separação', ajuda: 'Modelo das etiquetas de volume que o SAX Separação gera ao terminar a conferência e informar os volumes (uma por volume, n/total, com o peso e as medidas de cada volume quando o modelo as mostra). A lista mostra os modelos de pedido por volume ativos de todas as empresas e os desta (Parâmetros > Configurações de etiquetas). "Modelo padrão de pedido por volume": vale o modelo marcado como padrão de pedido — de início, o "Correios - pedido (por volume)" — e, se o padrão não for por volume, o primeiro modelo de pedido por volume. Se o modelo escolhido for inativado depois, também vale o padrão. (Só no SAX Web e no SAX Separação.)' },
 };
 
+// Cálculo de impostos do SAX Web (services/fiscal/tributacao/; docs/fiscal/levantamento/00_decisoes.md, pontos do fiscal
+// aprovados em 11/11/2026). formato 'ufs' = texto com siglas de UF separadas por vírgula, conferidas e gravadas em
+// maiúsculas (controllers/parametro/parametros_sistema.js).
+const UFS_BRASIL = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
+const FISCAL_SISTEMA = {
+	difal_ufs_fcp_divisor: { tipo: 'texto', formato: 'ufs', max: 110, padrao: '', tabela: 'parametros_web', rotulo: 'UFs que somam o FCP na alíquota do divisor da base dupla do DIFAL', ajuda: 'Siglas das UFs de destino, separadas por vírgula (ex.: RJ, MG), em que o DIFAL com base dupla (LC 190/2022) é calculado dividindo pela alíquota interna somada ao FCP do destino. Vale na venda a consumidor final não contribuinte de outro estado, quando a regra de ICMS do produto pede o DIFAL com base dupla e há regra de FCP para a UF: a base fica (valor − ICMS interestadual) ÷ (1 − (alíquota interna + FCP)), e o DIFAL e o FCP do destino são calculados sobre ela. Nas UFs fora da lista (e com o campo em branco, o padrão), o divisor é 1 − alíquota interna, sem o FCP. Confira com o contador a regra de cada estado de destino. Vale para todas as empresas, nos orçamentos, pedidos e no cálculo de impostos do SAX Web e do aplicativo. (Só no SAX Web: o SAX desktop sempre divide sem o FCP.)' },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -428,6 +436,7 @@ const ASSUNTOS = {
 	contas_pagar: { rotulo: 'Contas a pagar', icone: 'fa-file-invoice-dollar', sistema: PAGAR_SISTEMA, empresa: PAGAR_EMPRESA },
 	contas_receber: { rotulo: 'Contas a receber', icone: 'fa-hand-holding-usd', sistema: RECEBER_SISTEMA, empresa: RECEBER_EMPRESA },
 	vendas: { rotulo: 'Vendas (orçamentos, OS e pedidos)', icone: 'fa-file-signature', sistema: VENDAS_SISTEMA, empresa: VENDAS_EMPRESA },
+	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
 	etiquetas: { rotulo: 'Etiquetas (pedidos, faturamentos e caixas)', icone: 'fa-tags', sistema: ETIQUETAS_SISTEMA, empresa: ETIQUETAS_EMPRESA },
 	separacao: { rotulo: 'Separação e conferência de pedidos', icone: 'fa-dolly-flatbed', empresa: SEPARACAO_EMPRESA },
@@ -457,4 +466,4 @@ function todos(nivel) {
 	return Object.assign({}, ...Object.values(ASSUNTOS).map((a) => a[nivel] || {}));
 }
 
-module.exports = { ASSUNTOS, todos, TAMANHOS_FONTE };
+module.exports = { ASSUNTOS, todos, TAMANHOS_FONTE, UFS_BRASIL };

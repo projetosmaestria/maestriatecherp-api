@@ -4,7 +4,8 @@ Decisão 9 da etapa 5 (`levantamento/00_decisoes.md`): conferir ST, DIFAL e FCP 
 antes de ligar o cálculo Node em cliente. A base de testes (engepad) não tem ICMS tributado, ST, DIFAL, FCP, CTM,
 desoneração, monofásico nem Simples; por decisão do usuário (10/11/2026) esses casos são montados com dados FICTÍCIOS
 nos bancos `demo_*` (MySQL local, container `mysql56`). Nenhum dado de cliente foi usado; nada foi gravado na engepad
-nem em servidor remoto. Executado em 11/11/2026.
+nem em servidor remoto. Executado em 11/11/2026; refeito em 11/11/2026 com os pontos do fiscal aprovados nesse dia
+(`levantamento/00_decisoes.md`, seção "Pontos do fiscal aprovados em 11/11/2026").
 
 | Peça | Arquivo |
 |---|---|
@@ -29,9 +30,9 @@ aparecerem nas listagens dos prints da wiki (o cálculo não confere a situaçã
 | Cadastro | Registros |
 |---|---|
 | Empresas | 11 Exemplo Comércio Paulista (SP, regime normal, desconto **explícito**); 12 Exemplo Simples Paulista (SP, **Simples**); 13 Exemplo Atacado Paulista (SP, regime normal, desconto **implícito**); `param_nfe` com `VENDA_ESTADUAL_OP_PRESENCIAL = N`; liberadas ao supervisor |
-| Transações (em cada empresa) | 901 venda (V, saída, `TRIBUT = S`); 902 devolução de venda (D, entrada); sem CFOP (as transações do demo têm `TRIBUT = N`, não calculam tributos) |
+| Transações (em cada empresa) | 901 venda (V, saída, `TRIBUT = S`); 902 devolução de venda (D, entrada); 903 venda sem tributos (`TRIBUT = N`, inativa para não aparecer na lista de transações dos pedidos); sem CFOP (as transações do demo têm `TRIBUT = N`, não calculam tributos) |
 | Clientes | 9001 revendedor SP (contribuinte); 9002 distribuidor MG (contribuinte); 9003 construtora MG (contribuinte, consumidor final — uso e consumo); 9004 pessoa física MG (não contribuinte); 9005 pessoa física RJ (não contribuinte); 9006 revendedor RJ (contribuinte); 9007 pessoa física SP (não contribuinte); 9008 revendedor SP com o CNAE 4744-0/99 (CTM) |
-| Produtos (NCM do catálogo) | 9001 parafuso 7318.15.00; 9002 esmerilhadeira **origem 1** 8467.11.10; 9003 piso 6907.21.00; 9004 e 9005 tintas 3209.10.10 (CEST 24.001.00); 9006 tubo de PVC 3917.23.00; 9007 fonte 8504.40.10; 9008 diesel 2710.19.21; 9009 dobradiça 7318.15.00; 9010 massa corrida 3209.10.10 |
+| Produtos (NCM do catálogo) | 9001 parafuso 7318.15.00; 9002 esmerilhadeira **origem 1** 8467.11.10; 9003 piso 6907.21.00; 9004 e 9005 tintas 3209.10.10 (CEST 24.001.00); 9006 tubo de PVC 3917.23.00; 9007 fonte 8504.40.10; 9008 diesel 2710.19.21; 9009 dobradiça 7318.15.00; 9010 massa corrida 3209.10.10; 9011 selador acrílico 3209.10.10 |
 | Alíquota mensal do Simples (empresa 12) | outubro/2026 2,31 %; novembro/2026 2,56 %; dezembro/2026 9,99 % (mês futuro, não pode ser usado) |
 | Nota de origem | `cad_nf` 99001 (empresa 11, venda 901, cliente 9001) com o item `mvto_produtos` 990001: 10 parafusos a R$ 100,00, ICMS 000 18 %, IPI 50 10 %, PIS/COFINS 01 1,65 %/7,6 % (incidência 1) e o IBS/CBS em `mvto_produtos_ibscbs` |
 
@@ -54,9 +55,10 @@ Regras (descrição "Teste dourado: …"; ICMS só para emitente de SP e por pro
 | ICMS p8Monofasico | 9008 | todas | CST 61, incidência 0, R$ 1,12 por unidade |
 | ICMS p9Ctm | 9009 | SP | CST 10, 18 %; ST 18 %, **CTM** (`regras_ativ` CNAE 4744-0/99 = 5 %) |
 | ICMS p10StComIpi | 9010 | SP | CST 10, 18 %; ST 18 %, MVA 40 %, subtrair 18 %, **IPI na base da ST** |
+| ICMS p11StSemSubtracao | 9011 | SP | CST 10, 18 %; ST 18 %, MVA 40 %, **sem alíquota de subtração** |
 | IPI | 9001 / 9010 | todas | saída, regime normal, CST 50, 10 % / 5 %, sem frete e sem subtrair o desconto |
 | FCP (RJ) | 9001 / 9006 / 9004 | RJ | 2 %: base do ICMS / base ST-DIFAL / base ST-DIFAL somando no total |
-| PIS/COFINS | 9001–9007, 9009, 9010 | todas | regime normal, CST 01, 1,65 % / 7,6 %, ICMS fora da base (incidência 1), CFOP e transação gerais |
+| PIS/COFINS | 9001–9007, 9009–9011 | todas | regime normal, CST 01, 1,65 % / 7,6 %, ICMS fora da base (incidência 1), CFOP e transação gerais |
 | PIS/COFINS | 9008 | todas | regime normal, CST 04 (monofásico), sem alíquota |
 | PIS/COFINS | todos | todas | Simples, CST 49, sem alíquota |
 | IBS/CBS | todos | todas | emitente de SP do regime normal, CST 000, cClassTrib 000001, IBS estadual 0,10 %, IBS municipal 0, CBS 0,90 % |
@@ -152,16 +154,17 @@ Empresa 11, cliente 9004, transação 901, presença 2, frete 0; itens: 9002 × 
 Empresa 11, cliente 9005, transação 901, presença 2, frete 0; itens: 9006 × 10 a R$ 100; opções {"parametros":{"calculoDifal":"ZERO"}}.
 
 - Decisão 6: ZERO = base e alíquotas informadas, valor 0 → base 1.000,00, 18 % e 12 %, DIFAL 0,00
-- FCP do destino: calculado (20,00) até o fiscal confirmar (decisão 6 da etapa 2)
+- FCP do destino: base 1.000,00 e alíquota 2 % informadas, valor 0,00 (ponto 3 do fiscal; antes: 20,00)
 
-### S10 — RJ contribuinte revendedor: FCP-ST 2 % da tinta (somado no total) e FCP próprio 2 % do parafuso
+### S10 — RJ contribuinte revendedor: FCP-ST 2 % da tinta (somado no total); parafuso sem FCP próprio na interestadual (ponto 5)
 
 Empresa 11, cliente 9006, transação 901, presença 9, frete 0; itens: 9004 × 10 a R$ 50; 9001 × 10 a R$ 100.
 
 - Tinta: ICMS = 500,00 × 12 % = 60,00; base ST = 500,00 × 1,40 = 700,00; ST = 700,00 × 20 % − 60,00 = 80,00
 - Tinta: FCP-ST = 700,00 × 2 % = 14,00 (regra manda somar no total); total do item = 500,00 + 80,00 + 14,00 = 594,00
 - Tinta: PIS = 440,00 × 1,65 % = 7,26; COFINS = 440,00 × 7,6 % = 33,44
-- Parafuso: IPI 100,00 fora da base; ICMS = 1.000,00 × 12 % = 120,00; FCP = 1.000,00 × 2 % = 20,00
+- Parafuso: IPI 100,00 fora da base; ICMS = 1.000,00 × 12 % = 120,00; FCP próprio 0,00: SP → RJ é interestadual (ponto 5
+  do fiscal; antes: 1.000,00 × 2 % = 20,00)
 - Parafuso: PIS = 880,00 × 1,65 % = 14,52; COFINS = 66,88; total do item = 1.100,00
 - Total da nota = 594,00 + 1.100,00 = 1.694,00
 
@@ -171,7 +174,8 @@ Empresa 12, cliente 9001, transação 901, presença 9, frete 0; itens: 9001 × 
 
 - Regra do Simples com alíquota mensal: último mês até a emissão (10/11/2026) = novembro, 2,56 % (dezembro, 9,99 %, é futuro)
 - Crédito = 1.000,00 × 2,56 % = 25,60; ICMS destacado 0 (base 0)
-- IPI: regra só do regime normal → sem IPI; PIS/COFINS CST 49 sem alíquota → 0,00 (base 1.000,00, CST 49 não está entre os sem base)
+- IPI: regra só do regime normal → sem IPI; PIS/COFINS CST 49 sem alíquota → base 0,00 e valor 0,00 (ponto 9 do fiscal;
+  antes: base 1.000,00)
 - IBS/CBS: sem regra para o Simples → base calculada (1.000,00) e valores 0 (decisão 9 da etapa 3)
 - Total = 1.000,00
 
@@ -219,7 +223,8 @@ Empresa 13, cliente 9001, transação 901, presença 9, frete 0; itens: 9001 × 
 Empresa 11, cliente 9001, transação 902, presença 9, frete 9; itens: 9001 × 2 (origem nota 99001 item 1).
 
 - Quantidade 2, unitário da origem 100,00 → 200,00; desconto proporcional 0
-- IPI copiado com o CST invertido (50 → 00): 200,00 × 10 % = 20,00
+- IPI copiado com o CST invertido (50 → 00): 200,00 × 10 % = 20,00, como IPI devolvido (vIPIDevol; ponto 17 do fiscal;
+  antes em vIPI); vIPI 0,00
 - ICMS copiado (CST 000, 18 %): 200,00 × 18 % = 36,00
 - PIS = (200,00 − 36,00) × 1,65 % = 164,00 × 1,65 % = 2,706 → 2,71; COFINS = 164,00 × 7,6 % = 12,464 → 12,46
 - IBS/CBS copiado do item de origem: base 164,00 → 0,164 → 0,16 / 1,476 → 1,48
@@ -229,7 +234,7 @@ Empresa 11, cliente 9001, transação 902, presença 9, frete 9; itens: 9001 × 
 
 Empresa 11, cliente 9001, transação 902, presença 9, frete 9; itens: 9001 × 12 (origem nota 99001 item 1).
 
-- 12 × 100,00 = 1.200,00; ICMS 216,00; IPI 120,00; aviso "maior que o saldo"
+- 12 × 100,00 = 1.200,00; ICMS 216,00; IPI devolvido 120,00; aviso "maior que o saldo"
 
 ### S16 — Consumidor final não contribuinte em SP, presencial (NFC-e): IPI na base do ICMS
 
@@ -283,11 +288,42 @@ Empresa 11, cliente 9001, transação 901, presença 9, frete 0; itens: 9010 × 
 - Base ST = (1.000,00 + 50,00) × 1,40 = 1.470,00; ST = 1.470,00 × 18 % − 180,00 = 264,60 − 180,00 = 84,60
 - PIS = 820,00 × 1,65 % = 13,53; COFINS = 62,32; total = 1.000,00 + 50,00 + 84,60 = 1.134,60
 
+### S22 — ST por MVA sem alíquota de subtração na regra: deduz o ICMS próprio (ponto 1 do fiscal)
+
+Empresa 11, cliente 9001, transação 901, presença 9, frete 0; itens: 9011 × 10 a R$ 50.
+
+- ICMS próprio = 500,00 × 18 % = 90,00; regra sem `ALIQ_SUBTR` → dedução = ICMS próprio (antes: nenhuma, ST 126,00)
+- Base ST = 500,00 × 1,40 = 700,00; ST = 700,00 × 18 % − 90,00 = 36,00
+- PIS = 410,00 × 1,65 % = 6,77; COFINS = 31,16; IBS/CBS 0,41 / 3,69; total 536,00
+
+### S23a — DIFAL base dupla SP → RJ com FCP do destino 2 %, RJ fora do parâmetro: divisor sem o FCP
+
+Empresa 11, cliente 9005, transação 901, presença 2, frete 0; itens: 9001 × 10 a R$ 100; parâmetro "UFs que somam o FCP
+no divisor" vazio.
+
+- IPI 100,00 na base (consumidor final); ICMS = 1.100,00 × 12 % = 132,00
+- Base dupla = 968,00 ÷ 0,82 = 1.180,4878 → 1.180,49; DIFAL = 212,4878 − 132,00 = 80,49
+- FCP do destino = 1.180,4878 × 2 % = 23,6098 → 23,61; total 1.100,00
+
+### S23b — Mesma nota com o RJ no parâmetro (ponto 4 do fiscal): divisor 1 − (18 % + 2 %)
+
+- Base dupla = (1.100,00 − 132,00) ÷ 0,80 = 1.210,00; DIFAL = 1.210,00 × 18 % − 132,00 = 217,80 − 132,00 = 85,80
+- FCP do destino = 1.210,00 × 2 % = 24,20; total 1.100,00
+
+### S24 — Transação que não calcula tributos (903): IBS/CBS pela regra (ponto 14 do fiscal)
+
+Empresa 11, cliente 9001, transação 903, presença 9, frete 0; itens: 9001 × 10 a R$ 100.
+
+- ICMS, IPI e PIS/COFINS 0 (aviso "A transação 903 não calcula tributos")
+- IBS/CBS: base 1.000,00 − 0 − 0 = 1.000,00 → IBS 1,00 / CBS 9,00 (antes: zerados); total 1.000,00
+
 ## 3. Resultado
 
-`npm run test:dourado` em 11/11/2026: **23 de 23 cenários iguais ao esperado** e o `POST /fiscal/impostos` igual ao
-`calcular()` (24 testes, 2,7 s). Em cada cenário foram conferidos os campos listados em
-`fiscal_dourado_cenarios.js` (bases, alíquotas, valores, CST, total do item, totais da nota e avisos) — 375 conferências, mais as do endpoint.
+`npm run test:dourado` em 11/11/2026, depois dos pontos do fiscal: **27 de 27 cenários iguais ao esperado** e o
+`POST /fiscal/impostos` igual ao `calcular()`. Em cada cenário foram conferidos os campos listados em
+`fiscal_dourado_cenarios.js` (bases, alíquotas, valores, CST, total do item, totais da nota e avisos) — 442 conferências,
+mais as do endpoint. Mudaram com os pontos do fiscal: S09 (3), S10 (5), S11 (9), S15 e S15b (17); novos: S22 (1), S23a
+e S23b (4), S24 (14). Os pontos 10 e 16 (serviços e importação) não têm cenário no demo e ficam nos testes sem banco.
 
 | Cenário | O que confere | Resultado |
 |---|---|---|
@@ -299,19 +335,22 @@ Empresa 11, cliente 9001, transação 901, presença 9, frete 0; itens: 9010 × 
 | S06 | DIFAL base dupla (LC 190/2022) com IPI na base | igual |
 | S07 | DIFAL base única + FCP do destino 2 % | igual |
 | S08 | origem 1: ICMS 4 % e DIFAL com 4 % pela origem (decisão 6) | igual |
-| S09 | modo ZERO: base e alíquotas informadas, DIFAL 0, FCP do destino calculado | igual |
-| S10 | FCP-ST somado no total e FCP próprio | igual |
-| S11 | Simples CSOSN 101, crédito pela alíquota de novembro (não a de dezembro) | igual |
+| S09 | modo ZERO: base e alíquotas informadas, DIFAL 0 e FCP do destino 0 (ponto 3) | igual |
+| S10 | FCP-ST somado no total; sem FCP próprio na interestadual (ponto 5) | igual |
+| S11 | Simples CSOSN 101, crédito pela alíquota de novembro (não a de dezembro); CST 49 sem base (ponto 9) | igual |
 | S12 | desoneração CST 40 sem valor no cabeçalho (decisão 3 da etapa 2), total deduzido | igual |
 | S13 | frete do cabeçalho rateado, redução CST 20, PIS/COFINS sem o ICMS por item | igual |
 | S14a / S14b | desconto explícito × implícito (IPI 100,00 × 90,00) | igual |
-| S15 / S15b | devolução com a nota de origem (regras copiadas, CST do IPI invertido, IBS/CBS copiado) e aviso acima do saldo | igual |
+| S15 / S15b | devolução com a nota de origem (regras copiadas, CST do IPI invertido, IPI devolvido — ponto 17, IBS/CBS copiado) e aviso acima do saldo | igual |
 | S16 | consumidor final presencial em SP, IPI na base | igual |
 | S17 | não contribuinte de outra UF, presencial sem frete = operação interna | igual |
 | S18 | ST pela CTM | igual |
 | S19 | monofásico CST 61 em R$ por unidade, PIS/COFINS CST 04 sem base | igual |
 | S20 | desconto do cabeçalho truncado com a sobra no último item | igual |
 | S21 | IPI na base da ST | igual |
+| S22 | ST sem alíquota de subtração deduz o ICMS próprio (ponto 1) | igual |
+| S23a / S23b | DIFAL base dupla com FCP do destino, sem e com o FCP no divisor (ponto 4) | igual |
+| S24 | transação sem tributos com IBS/CBS pela regra (ponto 14) | igual |
 | Endpoint | `POST /fiscal/impostos` (S06) = `calcular()` | igual |
 
 **Diferenças entre o Node e a conta à mão: nenhuma.** Nenhuma correção no código do cálculo foi necessária.
@@ -320,6 +359,12 @@ A conta à mão segue a regra cadastrada e as decisões aprovadas. Onde a regra 
 legislação, o ponto vai para a seção 4 (o teste confere a mecânica; o fiscal confirma o enquadramento).
 
 ## 4. Pontos para decisão (dúvidas fiscais e de cadastro)
+
+Decididos em 11/11/2026 ("como recomendado"; `levantamento/00_decisoes.md`): 1 (FCP próprio só na operação interna —
+aplicado), 2 (FCP no divisor por UF de destino, parâmetro do sistema — aplicado), 3 (IPI devolvido por padrão —
+aplicado), 4 (CST 49 sem base — aplicado), 5 (IBS/CBS no Simples — como está), 6 (ST sem alíquota de subtração deduz o
+ICMS próprio — aplicado, cenário S22), 7 (FCP do destino zerado no modo ZERO — aplicado), 8 (CTM — conferir com caso
+real). A tabela abaixo fica como registro.
 
 | # | Ponto | Onde apareceu | Hoje | Recomendação |
 |---|---|---|---|---|

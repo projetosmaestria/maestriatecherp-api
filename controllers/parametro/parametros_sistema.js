@@ -3,7 +3,7 @@ const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const parametrosCliente = require('../../utils/parametros_cliente');
-const { ASSUNTOS, todos } = require('../../utils/parametros_catalogo');
+const { ASSUNTOS, todos, UFS_BRASIL } = require('../../utils/parametros_catalogo');
 const parametrosWeb = require('../../utils/parametros_web');
 const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda');
 
@@ -86,6 +86,13 @@ function validar(cat, body) {
 		} else if (def.tipo === 'lista') {
 			v = String(v);
 			if (!Object.prototype.hasOwnProperty.call(def.opcoes, v)) { problemas.push(`${def.rotulo}: opção inválida`); continue; }
+		} else if (def.tipo === 'texto' && def.formato === 'ufs') {
+			// Siglas de UF separadas por vírgula (ou espaço/ponto e vírgula): conferidas, sem repetir, em maiúsculas
+			const itens = String(v ?? '').split(/[^A-Za-z]+/).map((u) => u.trim().toUpperCase()).filter(Boolean);
+			const invalidas = itens.filter((u) => !UFS_BRASIL.includes(u));
+			if (invalidas.length) { problemas.push(`${def.rotulo}: UF inválida (${[...new Set(invalidas)].join(', ')})`); continue; }
+			v = [...new Set(itens)].join(', ');
+			if (v.length > (def.max || 255)) { problemas.push(`${def.rotulo}: até ${def.max || 255} caracteres`); continue; }
 		} else if (def.tipo === 'texto') {
 			v = String(v ?? '').trim();
 			if (v.length > (def.max || 255)) { problemas.push(`${def.rotulo}: até ${def.max || 255} caracteres`); continue; }

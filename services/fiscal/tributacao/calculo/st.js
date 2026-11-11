@@ -13,8 +13,9 @@ const { valorNaBase } = require('./desconto');
  * Decisão 1: o ICMS próprio (ou o presumido) é subtraído UMA vez, aqui; o valor devolvido é o líquido que vai ao XML
  * (vICMSST) e ao total da nota.
  *   dedução = ICMS a subtrair      se INCID_SUBTR > 0 e ALIQ_SUBTR > 0
- *           = ICMS próprio do item se ALIQ_SUBTR > 0 (sem incidência de subtração)
- *           = 0                    sem ALIQ_SUBTR (caso C: como o desktop — o fiscal confirma)
+ *           = ICMS próprio do item nos demais casos (sem incidência de subtração ou sem ALIQ_SUBTR)
+ *   Ponto 1 do fiscal (aprovado em 11/11/2026): regra de ST sem alíquota de subtração (ALIQ_SUBTR 0/vazio) deduz o
+ *   ICMS próprio do item (regra legal: a ST é o imposto da operação seguinte menos o da própria operação).
  *   única: vST = max(0, base × alíq. ST − dedução); base dupla: a fórmula já deduz o interestadual, sem nova dedução.
  *
  * Diferenças do desktop (defeitos do levantamento 03, seção 13):
@@ -29,6 +30,7 @@ const { valorNaBase } = require('./desconto');
  * 12. Bases arredondadas em 2 casas.
  * 13. Base do ICMS a subtrair gravada já reduzida (INCID_SUBTR) e arredondada nos dois ramos.
  * 15. O IPI somado é o IPI efetivo do item (ipi.calcularIPI), e não um segundo cálculo.
+ * 16. Sem ALIQ_SUBTR a ST deduz o ICMS próprio (o desktop não deduzia nada e a ST saía cheia — caso C).
  * Mantido como o desktop (confirmar com o fiscal): a pauta não aplica a incidência da ST; no CTM com aplicação 'A' a
  * margem não entra; as bases duplas deduzem "base com MVA × alíquota do ICMS" (defeito 4).
  */
@@ -149,7 +151,7 @@ function calcularST({ valor, desconto, quantidade, frete = 0, seguro = 0, outras
 		const aliqSubtr = num(r.aliquotaSubtracao);
 		let deducao = 0;
 		if (aliqSubtr > 0 && num(r.incidenciaSubtracao) > 0) deducao = num(subtracao && subtracao.valor);
-		else if (aliqSubtr > 0) deducao = num(icms && icms.valor);
+		else deducao = num(icms && icms.valor); // inclusive sem ALIQ_SUBTR (ponto 1 do fiscal; diferença 16)
 		res.deducao = deducao;
 		bruto = arred((arred(base) * aliquota) / 100) - deducao;
 	}

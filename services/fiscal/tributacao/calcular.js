@@ -367,8 +367,10 @@ async function calcular(entradaRecebida, opcoes = {}) {
 		somarOutrasDespesasBaseIcms: sn(opc.somar_outras_despesas_base_icms) === true,
 		somarIpiBaseIcmsDevolucao: sn(opc.somar_ipi_base_icms_devolucao) === true,
 		...(sn(opc.reter_desoneracao) !== undefined ? { reterDesoneracao: sn(opc.reter_desoneracao) } : {}),
-		despesasImportacaoNaBaseIcms: Array.isArray(opc.despesas_importacao_na_base_icms)
-			? opc.despesas_importacao_na_base_icms : sn(opc.despesas_importacao_na_base_icms) === true,
+		// Ponto 16 do fiscal: sem a opção, aduaneiras, Siscomex e AFRMM entram na base do ICMS (IOF fora); N = nenhuma
+		...(Array.isArray(opc.despesas_importacao_na_base_icms)
+			? { despesasImportacaoNaBaseIcms: opc.despesas_importacao_na_base_icms }
+			: (sn(opc.despesas_importacao_na_base_icms) !== undefined ? { despesasImportacaoNaBaseIcms: sn(opc.despesas_importacao_na_base_icms) } : {})),
 	};
 
 	const devolucao = opcoesDevolucao(entrada.devolucao, ctx);

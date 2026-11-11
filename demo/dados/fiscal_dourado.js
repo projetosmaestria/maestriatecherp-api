@@ -4,9 +4,10 @@
 // 4 %, FCP e FCP-ST, Simples com crédito, desoneração, monofásico, IPI, PIS/COFINS e IBS/CBS). Tudo por SQL (são
 // tabelas de configuração fiscal sem endpoint de inclusão no SAX Web), com códigos fixos e isolados do restante do demo:
 //   empresas 11 (SP, regime normal, desconto explícito), 12 (SP, Simples) e 13 (SP, regime normal, desconto implícito),
-//   transações 901 (venda) e 902 (devolução de venda) em cada uma, clientes 9001–9008, produtos 9001–9010, nota 99001,
-//   regras com a descrição começando por "Teste dourado:" (ICMS e IBS/CBS só para emitente de SP; IPI, FCP e PIS/COFINS
-//   só para os produtos 9001–9010).
+//   transações 901 (venda), 902 (devolução de venda) e 903 (venda que não calcula tributos, inativa para não aparecer
+//   na lista de transações dos pedidos) em cada uma, clientes 9001–9008, produtos 9001–9011, nota 99001, regras com a
+//   descrição começando por "Teste dourado:" (ICMS e IBS/CBS só para emitente de SP; IPI, FCP e PIS/COFINS só para os
+//   produtos 9001–9011).
 // Empresas, clientes e produtos ficam inativos para não aparecerem nas listagens dos prints da wiki (o cálculo não
 // confere a situação). Reexecutável: apaga e recria só o que esta etapa grava.
 //
@@ -17,7 +18,7 @@ const u = require('./util');
 const PREFIXO_REGRA = 'Teste dourado:';
 const EMPRESAS = [11, 12, 13];
 const CLIENTES = [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008];
-const PRODUTOS = [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009, 9010];
+const PRODUTOS = [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009, 9010, 9011];
 const NOTA_ORIGEM = 99001;
 const MOVIMENTO_ORIGEM = 990001;
 const CNAE_CTM = '4744-0/99'; // comércio varejista de ferragens e materiais de construção (cad_ativ, catálogo)
@@ -74,6 +75,7 @@ const PRODUTOS_DADOS = [
   { CODIGO: 9008, DESCRICAO: 'Óleo diesel S10 (teste fiscal)', CLASS_FISCAL: 1352, ORIGEM: '0', CEST: '' }, // 2710.19.21
   { CODIGO: 9009, DESCRICAO: 'Dobradiça de aço 3" (teste fiscal)', CLASS_FISCAL: 7032, ORIGEM: '0', CEST: '' },
   { CODIGO: 9010, DESCRICAO: 'Massa corrida PVA 25 kg (teste fiscal)', CLASS_FISCAL: 3880, ORIGEM: '0', CEST: '2400100' },
+  { CODIGO: 9011, DESCRICAO: 'Selador acrílico 18 L (teste fiscal)', CLASS_FISCAL: 3880, ORIGEM: '0', CEST: '2400100' },
 ];
 
 // Regras de ICMS: emitente de SP, específicas por produto (itens TIPO 'P'), UFs de destino em itens_regra_icms_uf.
@@ -93,6 +95,8 @@ const ICMS = {
   p7Desoneracao: { produtos: [9007], ufs: ['SP'], REGIME_EMIT: 'N', TRAT_TRIBUT: '40', ALIQ_ICMS: 18, INCID_ICMS: 100, USAR_DESONERACAO: 'S' },
   p8Monofasico: { produtos: [9008], ufs: ['*'], REGIME_EMIT: 'N', TRAT_TRIBUT: '61', ALIQ_ICMS: 0, INCID_ICMS: 0, ALIQUOTA_ICMS_MONOFASICO: 1.12 },
   p10StComIpi: { produtos: [9010], ufs: ['SP'], REGIME_EMIT: 'N', TRAT_TRIBUT: '10', ALIQ_ICMS: 18, INCID_ICMS: 100, ALIQ_SUBST: 18, MARG_SUBST: 40, ALIQ_SUBTR: 18, SOMAR_TOTAL_IPI_BASE_ICMSST: 'S' },
+  // ST sem alíquota de subtração (ALIQ_SUBTR vazio): deduz o ICMS próprio (ponto 1 do fiscal, 11/11/2026)
+  p11StSemSubtracao: { produtos: [9011], ufs: ['SP'], REGIME_EMIT: 'N', TRAT_TRIBUT: '10', ALIQ_ICMS: 18, INCID_ICMS: 100, ALIQ_SUBST: 18, MARG_SUBST: 40 },
   p9Ctm: { produtos: [9009], ufs: ['SP'], REGIME_EMIT: 'N', TRAT_TRIBUT: '10', ALIQ_ICMS: 18, INCID_ICMS: 100, ALIQ_SUBST: 18, MARG_SUBST: 0, CTM: 'C', ctm: 5 },
 };
 
@@ -195,12 +199,14 @@ async function gerar(ctx = { avisos: [], contagem: {} }) {
   await u.inserir('principal', 'param_nfe', EMPRESAS.map((f) => ({ FILIAL: f, VENDA_ESTADUAL_OP_PRESENCIAL: 'N' })));
   await u.inserir('principal', 'usuario_filial', EMPRESAS.map((f, i) => ({ LIG_ID_USUARIO: 1, LIG_ID_FILIAL: f, PRIORIDADE: 10 + i })));
 
-  // Transações que calculam tributos (as do demo são TRIBUT = 'N'): 901 venda e 902 devolução de venda, sem CFOP
+  // Transações que calculam tributos (as do demo são TRIBUT = 'N'): 901 venda e 902 devolução de venda, sem CFOP; 903
+  // venda que não calcula tributos (IBS/CBS pela regra, ponto 14 do fiscal), inativa
   const transacoes = [];
   for (const f of EMPRESAS) {
     transacoes.push(
       { FILIAL: f, CODIGO: 901, NOME: 'Venda de mercadoria (teste fiscal)', TIPO: 'V', ENT_SAI: 'S', CLI_FOR: 'C', TRIBUT: 'S', TRANSF_IMPOSTOS: 'N', SOMAR_FRETE_DEVOLUCAO: 'N' },
       { FILIAL: f, CODIGO: 902, NOME: 'Devolução de venda (teste fiscal)', TIPO: 'D', ENT_SAI: 'E', CLI_FOR: 'C', TRIBUT: 'S', TRANSF_IMPOSTOS: 'N', SOMAR_FRETE_DEVOLUCAO: 'N' },
+      { FILIAL: f, CODIGO: 903, NOME: 'Venda sem tributos (teste fiscal)', TIPO: 'V', ENT_SAI: 'S', CLI_FOR: 'C', TRIBUT: 'N', TRANSF_IMPOSTOS: 'N', SOMAR_FRETE_DEVOLUCAO: 'N', ATIVA: 'N' },
     );
   }
   const semCfop = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((i) => [`CFOP0${i}`, 0]));
@@ -271,7 +277,7 @@ async function gerar(ctx = { avisos: [], contagem: {} }) {
   // PIS/COFINS: regime normal 1,65 % / 7,6 % com o ICMS fora da base (incidência 1); diesel monofásico (CST 04);
   // Simples (CST 49, sem alíquota)
   const cofins = [
-    ['normal', [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9009, 9010], { REGIME_EMIT: 'N', CST_PIS: '01', CST_COFINS: '01', ALIQ_PIS: 1.65, ALIQ_COFINS: 7.6, INCIDENCIA_PIS: 1, INCIDENCIA_COFINS: 1 }],
+    ['normal', [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9009, 9010, 9011], { REGIME_EMIT: 'N', CST_PIS: '01', CST_COFINS: '01', ALIQ_PIS: 1.65, ALIQ_COFINS: 7.6, INCIDENCIA_PIS: 1, INCIDENCIA_COFINS: 1 }],
     ['monofasico', [9008], { REGIME_EMIT: 'N', CST_PIS: '04', CST_COFINS: '04', ALIQ_PIS: 0, ALIQ_COFINS: 0, INCIDENCIA_PIS: 0, INCIDENCIA_COFINS: 0 }],
     ['simples', PRODUTOS, { REGIME_EMIT: 'S', CST_PIS: '49', CST_COFINS: '49', ALIQ_PIS: 0, ALIQ_COFINS: 0, INCIDENCIA_PIS: 0, INCIDENCIA_COFINS: 0 }],
   ];

@@ -155,11 +155,13 @@ describe('linha de serviço (calculo/servico.js)', () => {
 		const regra = servicoCalc.calcularServicoItem({ quantidade: 1, valorUnitario: 200 }, regrasServico({ iss: { reter: true } }));
 		expect(regra.iss.retido).toBe(10);
 	});
-	test('linha não considerada (cortesia sem custeio) e transação sem tributos: tudo zero (D6, D30)', () => {
+	test('linha não considerada (cortesia sem custeio): tudo zero (D6); transação sem tributos: ISS e PIS/COFINS 0, IBS/CBS pela regra (ponto 14 do fiscal)', () => {
 		const c = servicoCalc.calcularServicoItem({ quantidade: 1, valorUnitario: 300, considerado: false }, regrasServico());
 		expect(c).toMatchObject({ considerado: false, iss: { valor: 0 }, pis: { valor: 0 }, ibscbs: { base: 0, cbs: { valor: 0 } } });
 		const s = servicoCalc.calcularServicoItem({ quantidade: 1, valorUnitario: 300 }, regrasServico(), { calculaTributos: false });
-		expect(s).toMatchObject({ liquido: 300, iss: { valor: 0, aliquota: 0 }, cofins: { valor: 0, cst: '99' }, ibscbs: { cbs: { valor: 0 } } });
+		// IBS/CBS sobre 300 − 0 de ISS: CBS 0,9 % = 2,70; IBS estadual 0,1 % = 0,30
+		expect(s).toMatchObject({ liquido: 300, iss: { valor: 0, aliquota: 0 }, cofins: { valor: 0, cst: '99' }, inss: { base: 0 },
+			ibscbs: { base: 300, cbs: { valor: 2.7 }, ibsEstadual: { valor: 0.3 } } });
 	});
 	test('contribuição previdenciária 1 % da regra: 1.000 × 1 % = 10,00 (informativa)', () => {
 		const r = servicoCalc.calcularServicoItem({ quantidade: 1, valorUnitario: 1000 }, regrasServico({ contribuicao: { regraId: 3, aliquota: 1 } }));
@@ -177,12 +179,13 @@ describe('linha de serviço (calculo/servico.js)', () => {
 		const custeio = { cortesia: true, garantia: false, repasse: true };
 		expect(['A', '', 'C', 'G', 'D', 'P'].map((s) => servicoCalc.linhaConsiderada(s, custeio))).toEqual([true, true, true, false, true, false]);
 	});
-	test('percentual: informado vale; senão o do cliente na saída; município de incidência zera (D7, como o desktop) ou mantém com a opção', () => {
+	test('percentual: informado vale; senão o do cliente na saída; município de incidência mantém (ponto 10 do fiscal) ou zera com a opção do desktop', () => {
 		expect(servicoCalc.percentualDaLinha({ informado: 30, cadastro: 60 })).toBe(30);
 		expect(servicoCalc.percentualDaLinha({ cadastro: 60 })).toBe(60);
 		expect(servicoCalc.percentualDaLinha({ cadastro: 60, saida: false })).toBe(0);
-		expect(servicoCalc.percentualDaLinha({ informado: 30, municipioIncidencia: 4113700 })).toBe(0);
-		expect(servicoCalc.percentualDaLinha({ informado: 30, municipioIncidencia: 4113700, manterComMunicipioIncidencia: true })).toBe(30);
+		expect(servicoCalc.percentualDaLinha({ informado: 30, municipioIncidencia: 4113700 })).toBe(30);
+		expect(servicoCalc.percentualDaLinha({ cadastro: 60, municipioIncidencia: 4113700 })).toBe(60);
+		expect(servicoCalc.percentualDaLinha({ informado: 30, municipioIncidencia: 4113700, manterComMunicipioIncidencia: false })).toBe(0);
 	});
 });
 
@@ -265,14 +268,24 @@ describe('calcularServicos (banco simulado)', () => {
 		expect(r.totais.issCabecalho).toMatchObject({ responsavelRetencao: 'P' });
 		expect(r.avisos).toEqual([]);
 	});
-	test('município de incidência informado zera o percentual do cliente (D7) e a dedução 20,00 vai toda para a única linha: (400 − 20) × 5 % = 19,00', async () => {
+	test('município de incidência informado: percentual do cliente nesse município (ponto 10 do fiscal); a dedução 20,00 vai toda para a única linha: 400 × 60 % − 20 = 220 × 5 % = 11,00', async () => {
 		const mapa = new Map([[39, regrasServico()]]);
 		const r = await calcularServicos(ctxDe(), [{ servico: 39, quantidade: 1, valorUnitario: 400 }],
 			{ parametros, regras: mapa, municipioIncidenciaIss: 4113700, cabecalho: { deducoesIss: 20 } });
+		expect(r.itens[0]).toMatchObject({ percentualServico: 60, iss: { base: 220, deducao: 20, valor: 11 } });
+		// o percentual é lido pelo IBGE do município de incidência
+		const leitura = banco.primeira.mock.calls.find((c) => /cidades_cliente/.test(c[0]));
+		expect(JSON.stringify(leitura[1])).toContain('4113700');
+		// IBS/CBS sobre 400 − 11 = 389: CBS 3,501 → 3,50; IBS 0,389 → 0,39
+		expect(r.itens[0].ibscbs).toMatchObject({ base: 389, cbs: { valor: 3.5 }, ibsEstadual: { valor: 0.39 } });
+		expect(r.totais.ibscbs).toMatchObject({ cbs: 3.5, ibs: 0.39 });
+	});
+	test('município de incidência com a opção do desktop (manterPercentualComMunicipioIncidencia: false) zera o percentual: (400 − 20) × 5 % = 19,00', async () => {
+		const mapa = new Map([[39, regrasServico()]]);
+		const r = await calcularServicos(ctxDe(), [{ servico: 39, quantidade: 1, valorUnitario: 400 }],
+			{ parametros, regras: mapa, municipioIncidenciaIss: 4113700, cabecalho: { deducoesIss: 20 }, manterPercentualComMunicipioIncidencia: false });
 		expect(r.itens[0]).toMatchObject({ percentualServico: 0, iss: { base: 380, deducao: 20, valor: 19 } });
-		// IBS/CBS sobre 400 − 19 = 381: CBS 3,429 → 3,43; IBS 0,381 → 0,38
 		expect(r.itens[0].ibscbs).toMatchObject({ base: 381, cbs: { valor: 3.43 }, ibsEstadual: { valor: 0.38 } });
-		expect(r.totais.ibscbs).toMatchObject({ cbs: 3.43, ibs: 0.38 });
 	});
 	test('busca as regras quando não há Map: CFOP, PIS/COFINS com o CFOP, ISS com o município, contribuição e IBS/CBS pelo serviço', async () => {
 		await calcularServicos(ctxDe(), [{ servico: 39, quantidade: 1, valorUnitario: 100, percentualServico: 100 }], { parametros });
@@ -288,7 +301,16 @@ describe('calcularServicos (banco simulado)', () => {
 		const ctx = { ...ctxDe(), transacao: { ...ctxDe().transacao, calculaTributos: false } };
 		const s = await calcularServicos(ctx, [{ servico: 39, quantidade: 1, valorUnitario: 100 }], { parametros, regras: new Map([[39, regrasServico()]]) });
 		expect(s.avisos).toEqual(['A transação 19 não calcula tributos']);
-		expect([s.itens[0].iss.valor, s.totais.irrf.valor, s.totais.totalNota]).toEqual([0, 0, 100]);
+		expect([s.itens[0].iss.valor, s.totais.irrf.valor, s.totais.inss.valor, s.totais.retencoes.total, s.totais.totalNota]).toEqual([0, 0, 0, 0, 100]);
+		// Ponto 14 do fiscal: IBS/CBS pela regra do Map (100 × 0,9 % = 0,90; 100 × 0,1 % = 0,10)
+		expect(s.itens[0].ibscbs).toMatchObject({ base: 100, cbs: { valor: 0.9 }, ibsEstadual: { valor: 0.1 } });
+		expect(s.totais.ibscbs).toMatchObject({ cbs: 0.9 });
+		// sem Map: busca só a regra de IBS/CBS (nem ISS, nem PIS/COFINS)
+		banco.consultar.mockClear();
+		await calcularServicos(ctx, [{ servico: 39, quantidade: 1, valorUnitario: 100 }], { parametros });
+		const sqls = banco.consultar.mock.calls.map((c) => c[0]);
+		expect(sqls.some((q) => /regra_ibscbs/.test(q))).toBe(true);
+		expect(sqls.some((q) => /regras_issqn|regras_cofins/.test(q))).toBe(false);
 	});
 	test('lê IRRF, INSS e o custeio do banco quando não informados', async () => {
 		banco.primeira.mockImplementation(async (sql) => {

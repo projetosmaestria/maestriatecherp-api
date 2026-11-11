@@ -57,7 +57,7 @@ Objetivo: substituir o `/sax/imposto` do ServiceAPI Delphi (`uDmService.pas` →
 8. Trava do preço mínimo no rateio do desconto: na gravação do pedido, não no cálculo.
 9. Cadastro da engepad local: ligar a transação 19 da filial 2 às regras de PIS/COFINS 10 e IPI 7 e cadastrar regras de ICMS para as transações sem regra, a partir do que as notas gravaram. Aplicado na engepad local em 11/11/2026 (PIS/COFINS 10 ← T19 f2; IPI 7 T19 passou a FILIAL 0, valendo para todas as empresas (confirmado pelo usuário em 11/11/2026); ICMS 8 ← T34 f1 e T12 f2; ICMS 4 ← T20 f1). Fora: transações 13, 35 e 62 (CST copiado da origem ou vazio).
 
-Pendências com o fiscal: pontos 4, 5 e 6 desta etapa; 8 e 9 da etapa 1; questão 13 (aduaneiras e IOF).
+Pendências com o fiscal: pontos 4, 5 e 6 desta etapa; 8 e 9 da etapa 1; questão 13 (aduaneiras e IOF). Decididas em 11/11/2026 (seção "Pontos do fiscal aprovados em 11/11/2026").
 
 ## Decisões da etapa 3 (serviços, retenções, IBS/CBS), aprovadas em 11/11/2026
 1. Município de incidência: hoje zera o percentual de serviço (como o desktop); depois de o fiscal confirmar, usar o percentual do cliente no município de incidência (opção `manterPercentualComMunicipioIncidencia`).
@@ -97,6 +97,43 @@ Pendências com o fiscal acrescidas: pontos 5 e 8 desta etapa.
 7. Saída do endpoint novo em camelCase, entrada em snake_case.
 8. Campos a mais no formato antigo (avisos, total_nota, sequencia, tipo_tributo_ipi) mantidos.
 9. Teste dourado com notas fictícias de ST, DIFAL e FCP no demo antes de ligar em cliente.
+
+## Pontos do fiscal aprovados em 11/11/2026
+
+O usuário aprovou "como recomendado" a lista de 17 pontos que estavam pendentes com o fiscal (pendências das etapas 1 a 4,
+questão 13 e os pontos da seção 4 de `docs/fiscal/09_teste_dourado.md`). Nove mudaram o cálculo (implementados em
+11/11/2026, com "Diferença do desktop" no JSDoc quando divergem do desktop); os demais ficam como estão.
+
+| # | Ponto | Decisão | Cálculo |
+|---|---|---|---|
+| 1 | ST sem alíquota de subtração na regra (`ALIQ_SUBTR` 0/vazio) — pendência 4 da etapa 2 | Deduz o ICMS próprio do item (regra legal), em vez de a ST sair cheia | **Mudou** (`calculo/st.js`; dourado S22) |
+| 2 | CTM: base da ST = (ICMS próprio + CTM) ÷ alíquota da ST; pauta sem a incidência da ST; CTM com MVA "A" sem a margem — pendência 5 da etapa 2 | Conferir com um caso real de CTM; até lá, como o desktop | Como está |
+| 3 | FCP do destino no modo ZERO do `CALCULO_DIFAL_INTERESTADUAL` — pendência 6 da etapa 2 | Zera também (base e alíquota informadas, valor 0), como o DIFAL | **Mudou** (`calculo/difal.js`; S09) |
+| 4 | FCP no divisor da base dupla do DIFAL — decisão 6 | Depende da UF de destino: parâmetro do sistema do SAX Web "UFs que somam o FCP na alíquota do divisor da base dupla do DIFAL" (`parametros_web.difal_ufs_fcp_divisor`, Parâmetros > Parâmetros do sistema, assunto "Fiscal: cálculo de impostos"; vazio = como antes). UF de destino na lista: divisor = 1 − (alíquota interna + FCP) | **Mudou** (`calculo/difal.js`, `produtos.js`; S23a/S23b) |
+| 5 | FCP próprio em operação interestadual (a regra de FCP não tem a UF do emitente) | FCP próprio só quando a UF de origem = UF de destino efetiva; o FCP-ST e o FCP do destino não mudam | **Mudou** (`calculo/fcp.js`; S10) |
+| 6 | PIS/COFINS padronizado também com os filtros de CFOP e de transação — decisão 8 da etapa 1 | Confirmado como está | Como está |
+| 7 | PIS/COFINS sem a troca de UF do consumidor presencial sem frete — decisão 9 da etapa 1 | Confirmado como está (como o desktop) | Como está |
+| 8 | CST de PIS/COFINS copiado sem converter na devolução com a origem — decisão 5 da etapa 4 | Continua como o desktop até o fiscal decidir | Como está |
+| 9 | PIS/COFINS com CST 49 e alíquota 0 (Simples) saía com base | Base zerada, como já é para os CST 04 a 09 | **Mudou** (`calculo/pis_cofins.js`; S11) |
+| 10 | Município de incidência do ISS zerava o percentual de serviço — decisão 1 da etapa 3 (D7) | Usa o percentual do cliente no município de incidência (`manterPercentualComMunicipioIncidencia` passa a ser o padrão; `false` volta ao desktop) | **Mudou** (`calculo/servico.js`, `servicos.js`) |
+| 11 | Base do IBS/CBS de serviço = líquido − ISS da linha — decisão 5 da etapa 3 (D27) | Confirmado como está | Como está |
+| 12 | INSS retido pelo parâmetro do sistema; regra de contribuição previdenciária só informativa — decisão 6 da etapa 3 | Continua como o desktop até o fiscal decidir | Como está |
+| 13 | IBS/CBS na operação invertida: consumidor final como o desktop — decisão 11 da etapa 1 | Confirmado como está | Como está |
+| 14 | Transação que não calcula tributos (ou caixa "Tributos" desmarcada) — decisão 2 da etapa 3 (D30) | Zera ICMS, IPI, PIS/COFINS, ISS e retenções, mas calcula o IBS/CBS pela regra (o grupo vai no XML de toda NF-e), em produtos e serviços | **Mudou** (`produtos.js`, `servicos.js`, `calculo/servico.js`; S24) |
+| 15 | IBS/CBS no Simples sem regra: base calculada e valores 0 (decisão 9 da etapa 3) | Confirmado como está; cadastrar a regra do Simples quando a empresa precisar emitir o grupo | Como está |
+| 16 | Aduaneiras, IOF, Siscomex e AFRMM na importação — questão 13 e decisão 8 da etapa 4 | Aduaneiras, Siscomex e AFRMM entram na base do ICMS por padrão (LC 87/96, art. 13, V); o IOF continua fora. Opção `despesasImportacaoNaBaseIcms` / `opcoes.despesas_importacao_na_base_icms`: omitida ou S = as três; N = nenhuma; lista = só as escolhidas | **Mudou** (`calculo/importacao.js`, `calcular.js`) |
+| 17 | IPI na devolução de venda com a nota de origem (seção 4 do teste dourado, ponto 3) | Sai como IPI devolvido (vIPIDevol) por padrão, em vez de copiar `IPI_DEVOLVIDO` da origem; o `ipi_devolvido` do item prevalece; o IPI devolvido continua nas bases do ICMS/ST como o IPI da venda; retorno e devolução de compra seguem copiando | **Mudou** (`calculo/devolucao.js`, `produtos.js`, `calculo/item.js`; S15/S15b) |
+
+Formato antigo e gravação do pedido: o `/pedido/imposto` não recebe nota de origem nem despesas de importação, então os
+pontos 16 e 17 não o alcançam; os demais saem nos mesmos campos (`valor_fcp`, `base_pis` etc.). Na gravação do pedido
+(`services/vendas/pedido_impostos.js`) o pedido não é devolução; com a transação sem tributos, o pedido passa a gravar o
+IBS/CBS dos itens (`pro_orca_ibscbs`/`ser_orca_ibscbs`); a caixa `TRIBUTOS = 'N'` do pedido continua zerando tudo sem
+chamar o cálculo.
+
+Para a equipe do desktop (lista também no relatório da entrega): pontos 1, 3, 4, 5, 9, 10, 14, 16 e 17 divergem do desktop.
+
+Pendências com o fiscal que continuam: 2 (CTM, com caso real), 8 e 12 (como o desktop até o fiscal decidir); da etapa 1,
+decisão 10 (ISS em nota de entrada de serviço, até haver caso real).
 
 ## Testes
 - Teste com notas emitidas da engepad (só leitura) para o que ela tem; ST, DIFAL e FCP com notas fictícias geradas no ambiente demo (decisão de 10/11/2026).

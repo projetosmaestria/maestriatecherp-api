@@ -126,12 +126,15 @@ describe('devolução com a nota de origem — funções puras', () => {
 describe('devolução com a nota de origem — calcularProdutos', () => {
 	const ctxDevVenda = () => montarCabecalho({ empresa: EMPRESA, parceiro: cliente(), tipoParceiro: 'C', transacao: transacao({}) });
 
-	test('devolução de venda de 5 de 10 (4 já devolvidos): vProd 500, desconto 25, IPI 00 10 % = 50, ICMS 18 % = 90, PIS (475 − 90) × 1,65 % = 6,35, COFINS 29,26; total 525', async () => {
+	test('devolução de venda de 5 de 10 (4 já devolvidos): vProd 500, desconto 25, IPI devolvido 00 10 % = 50 (ponto 17), ICMS 18 % = 90, PIS (475 − 90) × 1,65 % = 6,35, COFINS 29,26; total 525', async () => {
 		simular({ devolvidas: [{ ORIGEM: 500, PRODUTO: 123, GRADE: 0, QUANTIDADE: 4 }] });
 		const r = await calcularProdutos(ctxDevVenda(), [{ produto: 123, quantidade: 5, origem: { nota: 500, item: 1 } }], { parametros: PARAMETROS });
 		const it = r.itens[0];
 		expect(it).toMatchObject({ valorProdutos: 500, desconto: 25, total: 525 });
-		expect(it.ipi).toMatchObject({ regraId: 2, cst: '00', base: 500, valor: 50 });
+		// Ponto 17 do fiscal: devolução de venda com origem → vIPIDevol (a origem tem IPI_DEVOLVIDO = N)
+		expect(it.ipi).toMatchObject({ regraId: 2, cst: '00', base: 500, valor: 0, valorDevolvido: 50 });
+		expect(it.devolucao.ipiDevolvido).toBe(true);
+		expect(r.totais).toMatchObject({ ipi: 0, ipiDevolvido: 50, totalNota: 525 });
 		expect(it.icms).toMatchObject({ regraId: 1, cst: '000', base: 500, valor: 90 });
 		expect([it.pis.base, it.pis.valor, it.cofins.valor]).toEqual([385, 6.35, 29.26]);
 		expect(it.devolucao).toMatchObject({ nota: 500, item: 1, movimento: 9001, quantidadeOrigem: 10, devolvida: 4, saldo: 6, regimeDiferente: false });
@@ -139,6 +142,21 @@ describe('devolução com a nota de origem — calcularProdutos', () => {
 		// IBS/CBS copiado: base 475 − 90 = 385; CBS 0,9 % = 3,465 → 3,47
 		expect(it.ibscbs).toMatchObject({ regraId: 3, base: 385, cbs: { valor: 3.47 } });
 		expect(r.avisos).toEqual([]);
+	});
+	test('IPI devolvido: o informado no item prevalece; devolução de compra copia a marcação da origem; o IPI devolvido continua nas bases', async () => {
+		simular({ devolvidas: [] });
+		const r = await calcularProdutos(ctxDevVenda(), [{ produto: 123, quantidade: 5, origem: { nota: 500, item: 1 }, ipiDevolvido: false }], { parametros: PARAMETROS });
+		expect(r.itens[0].ipi).toMatchObject({ valor: 50, valorDevolvido: 0 });
+		expect(r.itens[0].devolucao.ipiDevolvido).toBe(false);
+		expect(dev.ipiDevolvidoNaDevolucao({ transacao: { tipo: 'D', entSai: 'E' } }, false)).toBe(true);
+		expect(dev.ipiDevolvidoNaDevolucao({ transacao: { tipo: 'D', entSai: 'S' } }, false)).toBe(false);
+		expect(dev.ipiDevolvidoNaDevolucao({ transacao: { tipo: 'R', entSai: 'E' } }, true)).toBe(true);
+		// IPI devolvido na base do ICMS do consumidor final (como o IPI da venda de origem): (500 + 50) × 18 % = 99
+		const ctxCf = montarCabecalho({ empresa: EMPRESA, parceiro: cliente({ CONSUMIDOR_FINAL: 'S' }), tipoParceiro: 'C', transacao: transacao({}) });
+		simular({ devolvidas: [] });
+		const cf = await calcularProdutos(ctxCf, [{ produto: 123, quantidade: 5, origem: { nota: 500, item: 1 } }], { parametros: PARAMETROS });
+		expect(cf.itens[0].ipi.valorDevolvido).toBe(50);
+		expect(cf.itens[0].icms).toMatchObject({ base: 550, valor: 99 });
 	});
 	test('quantidade maior que o saldo: avisa (7 > 6) e calcula; sem o item, liga pelo produto; sem quantidade, devolve o saldo', async () => {
 		simular({ devolvidas: [{ ORIGEM: 500, PRODUTO: 123, GRADE: 0, QUANTIDADE: 4 }] });
@@ -218,9 +236,10 @@ describe('importação completa', () => {
 		const r = imp.ratearDespesas([300, 700], { aduaneiras: 100, iof: 10.01 }, [{ siscomex: 5 }, {}]);
 		expect(r).toEqual([{ aduaneiras: 30, iof: 3, siscomex: 5, afrmm: 0 }, { aduaneiras: 70, iof: 7.01, siscomex: 0, afrmm: 0 }]);
 	});
-	test('despesas na base do ICMS só com a opção: todas 30 + 3 + 5 + 2 = 40; só aduaneiras e Siscomex = 35; desligada = 0', () => {
+	test('despesas na base do ICMS (ponto 16 do fiscal): padrão e true = aduaneiras + Siscomex + AFRMM 30 + 5 + 2 = 37 (IOF fora); lista escolhe; false = 0', () => {
 		const d = { aduaneiras: 30, iof: 3, siscomex: 5, afrmm: 2 };
-		expect([imp.despesasNaBaseIcms(d, true), imp.despesasNaBaseIcms(d, ['aduaneiras', 'siscomex']), imp.despesasNaBaseIcms(d, false)]).toEqual([40, 35, 0]);
+		expect([imp.despesasNaBaseIcms(d), imp.despesasNaBaseIcms(d, true), imp.despesasNaBaseIcms(d, ['aduaneiras', 'siscomex']),
+			imp.despesasNaBaseIcms(d, ['iof']), imp.despesasNaBaseIcms(d, false)]).toEqual([37, 37, 35, 3, 0]);
 	});
 
 	const ctxImportacao = () => montarCabecalho({ empresa: EMPRESA, parceiro: fornecedor({ ESTADO: 'EX', CONTRIB: 'N', COD_CIDADE_IBGE: 9999999 }), tipoParceiro: 'F', transacao: transacao({ CODIGO: 45, TIPO: 'C', ENT_SAI: 'E', CLI_FOR: 'F' }) });
@@ -232,14 +251,18 @@ describe('importação completa', () => {
 		cfop: { regraId: 0, cfop: '3102' },
 		ibscbs: { ...regraIbsCbs.SEM_REGRA },
 	});
-	test('importação 1.100 com II por dentro (TEC 10 %): II 100 sobre 1.000; ICMS por dentro 1.100 ÷ 0,82 = 1.341,46 → 241,46; despesas fora da base e do total (como hoje)', () => {
+	test('importação 1.100 com II por dentro (TEC 10 %): II 100 sobre 1.000; padrão (ponto 16): (1.100 + 50 + 32) ÷ 0,82 = 1.441,46 → 259,46; despesas fora do total', () => {
 		const ctx = ctxImportacao();
 		expect(ctx.importacao).toBe(true);
-		const r = calcularItem(ctx, { quantidade: 1, valorUnitario: 1100, despesasImportacao: { aduaneiras: 50, siscomex: 32 } }, regrasImportacao());
+		const r = calcularItem(ctx, { quantidade: 1, valorUnitario: 1100, despesasImportacao: { aduaneiras: 50, siscomex: 32, iof: 10 } }, regrasImportacao());
 		expect(r.ii).toMatchObject({ base: 1000, valor: 100 });
-		expect(r.icms).toMatchObject({ base: 1341.46, valor: 241.46 });
-		expect(r.importacao).toMatchObject({ aduaneiras: 50, siscomex: 32, naBaseIcms: 0, totalIgualBaseIcms: false });
+		expect(r.icms).toMatchObject({ base: 1441.46, valor: 259.46 });
+		expect(r.importacao).toMatchObject({ aduaneiras: 50, siscomex: 32, iof: 10, naBaseIcms: 82, totalIgualBaseIcms: false });
 		expect(r.total).toBe(1100);
+		// opção desligada (false): fora da base, como antes: 1.100 ÷ 0,82 = 1.341,46 → 241,46
+		const fora = calcularItem(ctx, { quantidade: 1, valorUnitario: 1100, despesasImportacao: { aduaneiras: 50, siscomex: 32 } }, regrasImportacao(), { despesasImportacaoNaBaseIcms: false });
+		expect(fora.icms).toMatchObject({ base: 1341.46, valor: 241.46 });
+		expect(fora.importacao.naBaseIcms).toBe(0);
 	});
 	test('com a opção ligada: base (1.100 + 50 + 32) ÷ 0,82 = 1.441,46 → ICMS 259,46; com "total da nota = base do ICMS" o item vale 1.441,46', () => {
 		const r = calcularItem(ctxImportacao(), { quantidade: 1, valorUnitario: 1100, despesasImportacao: { aduaneiras: 50, siscomex: 32 } },

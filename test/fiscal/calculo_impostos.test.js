@@ -175,8 +175,12 @@ describe('ICMS-ST', () => {
 	test('dedução pelo ICMS a subtrair (incidência 50 %): base 500 × 12 % = 60; ST 252 − 60 = 192,00', () => {
 		expect(itemSt({ incidenciaSubtracao: 50 })).toMatchObject({ valor: 192, deducao: 60 });
 	});
-	test('sem alíquota de subtração não deduz (caso C, como o desktop)', () => {
-		expect(itemSt({ aliquotaSubtracao: 0 })).toMatchObject({ valor: 252, deducao: 0 });
+	test('sem alíquota de subtração deduz o ICMS próprio (ponto 1 do fiscal): 252 − 120 = 132,00', () => {
+		expect(itemSt({ aliquotaSubtracao: 0 })).toMatchObject({ valor: 132, deducao: 120 });
+		// incidência de subtração sem alíquota: também o ICMS próprio
+		expect(itemSt({ aliquotaSubtracao: 0, incidenciaSubtracao: 50 })).toMatchObject({ valor: 132, deducao: 120 });
+		// com redução (incidência 70 %): 1.400 × 70 % = 980 × 18 % = 176,40 − 120 = 56,40
+		expect(itemSt({ aliquotaSubtracao: 0, incidenciaSt: 70 })).toMatchObject({ base: 980, valor: 56.4, deducao: 120 });
 	});
 	test('IPI na base da ST só com o flag: (1000 + 100) × 1,4 = 1.540 × 18 % = 277,20 − 120 = 157,20', () => {
 		expect(itemSt({ somarIpiBaseSt: true }, { valorIpi: 100 })).toMatchObject({ base: 1540, valor: 157.2 });
@@ -221,6 +225,17 @@ describe('FCP e FCP-ST', () => {
 		expect(fcp.calcularFCP({ regraFcp: { aliquota: 0 }, icms: base, st: {} }).fcp.valor).toBe(0);
 		expect(fcp.calcularFCP({ regraFcp: { aliquota: 2, baseAliquota: 'BASE_ICMS' }, icms: base, st: {}, temDifal: true }).fcp.valor).toBe(0);
 	});
+	test('FCP próprio só na operação interna (ponto 5 do fiscal); o FCP-ST continua na interestadual', () => {
+		const inter = fcp.calcularFCP({ regraFcp: { regraId: 3, aliquota: 2, baseAliquota: 'BASE_ICMS' }, icms: base, st: { base: 0 }, operacaoInterna: false });
+		expect(inter.fcp).toEqual({ regraId: 3, base: 0, aliquota: 0, valor: 0 });
+		const comSt = fcp.calcularFCP({ regraFcp: { aliquota: 2, baseAliquota: 'BASE_ICMSST_DIFAL' }, icms: base, st: { base: 1400, valor: 132 }, operacaoInterna: false });
+		expect(comSt.fcpSt.valor).toBe(28);
+		// SP → RJ: interestadual; RJ → RJ: interna; consumidor final presencial sem frete: interna (UF efetiva = origem)
+		expect(fcp.operacaoInterna(ctxDe({ ESTADO: 'RJ' }))).toBe(false);
+		expect(fcp.operacaoInterna(ctxDe({ ESTADO: 'SP' }))).toBe(true);
+		expect(fcp.operacaoInterna(ctxDe({ ESTADO: 'RJ', CONTRIB: 'N', CONSUMIDOR_FINAL: 'S' }, {}, { presenca: 1, frete: 9 }))).toBe(true);
+		expect(fcp.operacaoInterna({ origem: { uf: '' }, destino: { uf: 'RJ' } })).toBe(true);
+	});
 });
 
 describe('DIFAL (decisão 6)', () => {
@@ -241,9 +256,18 @@ describe('DIFAL (decisão 6)', () => {
 	test('incidência do DIFAL entra na alíquota interna: 18 × 50 % = 9 < 12 → nunca negativo', () => {
 		expect(calc({ incidenciaDifal: 50 })).toMatchObject({ aplica: true, aliquotaInterna: 9, valor: 0 });
 	});
-	test('ZERO: base e alíquotas informadas, valor 0; FIXO igual a REGRA', () => {
-		expect(calc({}, { modo: 'ZERO' })).toMatchObject({ aplica: true, base: 1000, aliquotaInterna: 18, aliquotaInterestadual: 12, valor: 0 });
-		expect(calc({}, { modo: 'FIXO' }).valor).toBe(60);
+	test('ZERO: base e alíquotas informadas, DIFAL e FCP do destino 0 (ponto 3 do fiscal); FIXO igual a REGRA', () => {
+		expect(calc({}, { modo: 'ZERO' })).toMatchObject({ aplica: true, base: 1000, aliquotaInterna: 18, aliquotaInterestadual: 12, valor: 0, fcp: { base: 1000, aliquota: 2, valor: 0 } });
+		expect(calc({}, { modo: 'FIXO' })).toMatchObject({ valor: 60, fcp: { valor: 20 } });
+	});
+	test('FCP no divisor da base dupla para as UFs do parâmetro (ponto 4): (1000 − 120) ÷ (1 − 0,20) = 1.100; × 18 % − 120 = 78,00; FCP 22,00', () => {
+		expect(calc({ baseDifal: 'DUPLA' }, { ufsFcpNoDivisor: 'RJ, MG' })).toMatchObject({ base: 1100, valor: 78, fcpNoDivisor: true, fcp: { base: 1100, valor: 22 } });
+		// UF de destino (MG) fora da lista: como antes, sem o FCP (1.073,17)
+		expect(calc({ baseDifal: 'DUPLA' }, { ufsFcpNoDivisor: ['RJ'] })).toMatchObject({ base: 1073.17, valor: 73.17, fcpNoDivisor: false });
+		// base única e sem alíquota de FCP: o parâmetro não muda nada
+		expect(calc({}, { ufsFcpNoDivisor: 'MG' })).toMatchObject({ base: 1000, valor: 60, fcpNoDivisor: false });
+		expect(calc({ baseDifal: 'DUPLA' }, { ufsFcpNoDivisor: 'MG', aliquotaFcp: 0 })).toMatchObject({ base: 1073.17, fcpNoDivisor: false });
+		expect([...difal.listaUfs('rj;mg, x, SPP, ex')]).toEqual(['RJ', 'MG', 'EX']);
 	});
 	test('sem DIFAL: contribuinte, mesma UF, exterior, base zero, regra sem o flag, presencial com o parâmetro', () => {
 		const contribuinte = ctxDe({ ESTADO: 'MG', CONTRIB: 'S', CONSUMIDOR_FINAL: 'S' });
@@ -295,6 +319,12 @@ describe('PIS/COFINS (decisão 4)', () => {
 		const r = pisCofins.calcularPisCofins({ valor: 1000, regraCofins: regra({ cstPis: '06', cstCofins: '08', aliquotaPis: 0, aliquotaCofins: 0 }) });
 		expect([r.pis.base, r.cofins.base, r.pis.valor]).toEqual([0, 0, 0]);
 		expect(pisCofins.calcularPisCofins({ valor: 1000, regraCofins: regra({ cstPis: '01' }) }).pis.base).toBe(1000);
+	});
+	test('CST 49 com alíquota 0 vai sem base (ponto 9 do fiscal); CST 49 com alíquota mantém a base', () => {
+		const r = pisCofins.calcularPisCofins({ valor: 1000, regraCofins: regra({ cstPis: '49', cstCofins: '49', aliquotaPis: 0, aliquotaCofins: 0 }) });
+		expect([r.pis.base, r.cofins.base, r.pis.valor, r.cofins.valor]).toEqual([0, 0, 0, 0]);
+		const comAliquota = pisCofins.calcularPisCofins({ valor: 1000, valorIcms: 0, regraCofins: regra({ cstPis: '49', cstCofins: '49', aliquotaPis: 0.65, aliquotaCofins: 0 }) });
+		expect([comAliquota.pis.base, comAliquota.pis.valor, comAliquota.cofins.base]).toEqual([1000, 6.5, 0]);
 	});
 	test('sem regra: CST 99 e nada a recolher', () => {
 		const r = pisCofins.calcularPisCofins({ valor: 1000, regraCofins: { aliquotaPis: 0, aliquotaCofins: 0, ipiNaBasePis: true, ipiNaBaseCofins: true, iiNaBasePis: true, iiNaBaseCofins: true, outrasDespesasNaBasePis: true, outrasDespesasNaBaseCofins: true } });

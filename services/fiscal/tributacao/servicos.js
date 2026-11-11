@@ -101,11 +101,13 @@ async function buscarRegras(ctx, servico, { transaction = null, municipioInciden
  * @param {number} [opcoes.municipioIncidenciaIss] IBGE do município de incidência do ISS (D10: só ISS e percentual)
  * @param {'P'|'T'} [opcoes.responsavelRetencaoIss] PRESTADOR / TOMADOR (prevalece sobre a regra, D9)
  * @param {object} [opcoes.subtrair] caixas `{ iss, inss, irrf, csll }` (decisão 8: só decidem o que sai do total)
- * @param {boolean} [opcoes.tributos] false = caixa "Tributos" desmarcada (sem ISS, PIS/COFINS/CSLL, retenções e IBS/CBS)
+ * @param {boolean} [opcoes.tributos] false = caixa "Tributos" desmarcada (sem ISS, PIS/COFINS/CSLL e retenções; o IBS/CBS
+ *   continua pela regra — ponto 14 do fiscal)
  * @param {number} [opcoes.itemListaServico] item da lista do cabeçalho (vale para o serviço sem item no cadastro)
  * @param {number} [opcoes.nbs] NBS do cabeçalho (`lista_servicos_nbs.ID`; vale para a linha sem NBS)
  * @param {number} [opcoes.cnae] CNAE para a regra de contribuição previdenciária
- * @param {boolean} [opcoes.manterPercentualComMunicipioIncidencia] D7: não zerar o percentual (padrão: como o desktop)
+ * @param {boolean} [opcoes.manterPercentualComMunicipioIncidencia] D7 / ponto 10 do fiscal: percentual do cliente no
+ *   município de incidência (padrão true); false = zera, como o desktop
  * @param {string|Date} [opcoes.data] data da emissão (vigência da contribuição previdenciária)
  * @param {object} [opcoes.regras] Map código do serviço → regras já buscadas (pula a busca; testes e conferência)
  * @param {object} [opcoes.percentuais] Map código do cliente|IBGE → percentual (pula a leitura de cidades_cliente)
@@ -152,11 +154,20 @@ async function calcularServicos(ctx, itens, opcoes = {}) {
 			regrasLinhas.push(semRegras());
 			continue;
 		}
-		if (!calculaTributos || !base[i].considerado) {
+		if (!base[i].considerado) {
 			regrasLinhas.push(semRegras());
 			continue;
 		}
 		const nbs = Number(campo(lista[i], 'nbs')) || Number(opcoes.nbs) || 0;
+		if (!calculaTributos) {
+			// Ponto 14 do fiscal: sem tributos, só a regra de IBS/CBS (o grupo vai no XML de toda NF-e)
+			const doMapa = cache.get(`${codigos[i]}|${nbs}`) || cache.get(codigos[i]);
+			const ibscbs = doMapa ? (doMapa.ibscbs || { ...regraIbsCbs.SEM_REGRA }) : await regraIbsCbs.buscar(ctx, {
+				servico: { codigo: servico.codigo, itemLista: servico.itemLista || Number(opcoes.itemListaServico) || 0, nbs },
+			}, { transaction, cache: cacheIbsCbs });
+			regrasLinhas.push({ ...semRegras(), ibscbs });
+			continue;
+		}
 		const chave = `${codigos[i]}|${nbs}`;
 		if (!cache.has(chave) && !cache.has(codigos[i])) {
 			cache.set(chave, await buscarRegras(ctx, servico, {
@@ -171,7 +182,8 @@ async function calcularServicos(ctx, itens, opcoes = {}) {
 	for (let i = 0; i < lista.length; i += 1) {
 		const informadoLinha = num(campo(lista[i], 'percentualServico', 'percentual_servico'));
 		let cadastro = 0;
-		const manter = !!opcoes.manterPercentualComMunicipioIncidencia;
+		// Ponto 10 do fiscal: o padrão é usar o percentual do cliente no município de incidência (false = como o desktop)
+		const manter = opcoes.manterPercentualComMunicipioIncidencia !== false;
 		const ibge = (manter && municipioIncidencia) || Number(ctx.destino && ctx.destino.ibge) || 0;
 		if (saida && !(informadoLinha > 0) && (!municipioIncidencia || manter) && calculaTributos && base[i].considerado && ctx.clienteId > 0 && ibge > 0) {
 			const chave = `${ctx.clienteId}|${ibge}`;

@@ -22,9 +22,9 @@ como "Diferença do desktop").
 | `calculo/desconto.js` | Desconto na base de cada imposto (`TIPO_DESC_TRIBUT` implícito × explícito, decisão 2) |
 | `calculo/ipi.js` | II básico, IPI (alíquota ou por unidade) e o IPI que entra na base do ICMS |
 | `calculo/icms.js` | ICMS próprio (base, redução, diferimento, CST 51, importação por dentro), recolhido, desoneração do item, crédito do Simples (CSOSN 101/201), monofásico (CST 61, R$ por unidade) |
-| `calculo/st.js` | ICMS a subtrair e ICMS-ST: MVA, pauta, redução, bases duplas 1–4, CTM; ICMS próprio subtraído uma vez (decisão 1) |
-| `calculo/fcp.js` | FCP próprio e FCP-ST |
-| `calculo/difal.js` | DIFAL e FCP do destino (decisão 6) |
+| `calculo/st.js` | ICMS a subtrair e ICMS-ST: MVA, pauta, redução, bases duplas 1–4, CTM; ICMS próprio subtraído uma vez (decisão 1), também sem `ALIQ_SUBTR` (ponto 1 do fiscal) |
+| `calculo/fcp.js` | FCP próprio (só na operação interna, ponto 5 do fiscal) e FCP-ST |
+| `calculo/difal.js` | DIFAL e FCP do destino (decisão 6; FCP zerado no modo ZERO e FCP no divisor da base dupla por UF, pontos 3 e 4 do fiscal) |
 | `calculo/pis_cofins.js` | PIS/COFINS de produto com o ICMS fora da base, por item (decisão 4) |
 | `calculo/item.js` | Orquestra um item de produto: recebe o cabeçalho, os valores do item e as regras já buscadas e devolve tudo por imposto |
 | `calculo/totais.js` | Totais da nota (ICMSTot e total da nota) como soma dos itens; `calcularTotalNota` junta produtos e serviços (retenções, IBS/CBS) |
@@ -34,7 +34,7 @@ como "Diferença do desktop").
 | `servicos.js` | `calcularServicos(ctx, itens, opcoes)`: carrega os serviços, busca as regras (CFOP, PIS/COFINS 'S', ISSQN, contribuição previdenciária, IBS/CBS), lê os parâmetros e aplica o cálculo (só leitura) |
 | `calculo/devolucao.js` | Devolução/retorno com a nota de origem: regras copiadas do item de origem (ICMS, IPI com o CST invertido, FCP, PIS/COFINS, IBS/CBS), regra de devolução no regime diferente, valores e saldo da devolução, tributos de origem proporcionais |
 | `devolucao.js` | `carregarOrigens(ctx, itens, opcoes)`: lê o item da nota de origem (mvto_produtos, mvto_tributos, mvto_produtos_ibscbs) e o já devolvido (só leitura) |
-| `calculo/importacao.js` | Reajuste do valor pela TEC, rateio de aduaneiras/IOF/Siscomex/AFRMM, despesas na base do ICMS (opção desligada) |
+| `calculo/importacao.js` | Reajuste do valor pela TEC, rateio de aduaneiras/IOF/Siscomex/AFRMM, despesas na base do ICMS (aduaneiras, Siscomex e AFRMM por padrão; IOF fora — ponto 16 do fiscal) |
 | `calculo/permuta.js` | Cabeçalho da entrada da permuta (cliente → empresa), desconto da permuta e total/crédito da entrada |
 | `permuta.js` | `calcularPermuta(ctxVenda, { venda, entrada }, opcoes)`: venda e entrada dos itens de troca (só leitura) |
 | `calcular.js` | `calcular(entrada, { transaction, req })` (etapa 5): valida a entrada (422 com todos os problemas), confere a empresa nas filiais liberadas (404), monta o cabeçalho, chama produtos/serviços/permuta e junta totais e avisos |
@@ -80,10 +80,15 @@ const { itens, totais, avisos } = await calcularProdutos(ctx, [
 - Totais: soma dos itens já arredondados; `totalNota` = produtos − descontos + frete + seguro + outras + IPI + IPI
   devolvido + ST + FCP-ST (itens que mandam somar) + ICMS recolhido − desonerado (com "reter") + PIS/COFINS marcados.
 - Parâmetros lidos (somente leitura): `parametros.CALCULO_DIFAL_INTERESTADUAL`, `param_nfe.VENDA_ESTADUAL_OP_PRESENCIAL`,
-  `empresas.TIPO_DESC_TRIBUT` (quando o cabeçalho não traz), `regras_ativ.CTM` (regra com CTM) e o ICMS-ST da última
-  entrada (PIS/COFINS sem a ST).
+  `empresas.TIPO_DESC_TRIBUT` (quando o cabeçalho não traz), `parametros_web.difal_ufs_fcp_divisor` (UFs que somam o FCP
+  no divisor da base dupla do DIFAL; catálogo `utils/parametros_catalogo.js`, assunto `fiscal`, nível sistema; sem a
+  tabela ou vazio = nenhuma), `regras_ativ.CTM` (regra com CTM) e o ICMS-ST da última entrada (PIS/COFINS sem a ST).
+- Pontos do fiscal aprovados em 11/11/2026 (`docs/fiscal/levantamento/00_decisoes.md`): ST sem `ALIQ_SUBTR` deduz o ICMS
+  próprio (1); modo ZERO zera também o FCP do destino (3); FCP no divisor da base dupla para as UFs do parâmetro (4); FCP
+  próprio só quando a UF de origem = UF de destino efetiva (5); PIS/COFINS CST 49 com alíquota 0 sem base (9); transação
+  sem tributos calcula o IBS/CBS pela regra (14).
 - Avisos: "Sem regra de ICMS para a transação X" (ICMS zerado, decisão 1 da etapa 1), produto não encontrado e
-  transação que não calcula tributos.
+  transação que não calcula tributos (ICMS, IPI e PIS/COFINS zerados; IBS/CBS pela regra, com a base total − desconto).
 
 ## Serviços e IBS/CBS (etapa 3)
 
@@ -103,14 +108,16 @@ const total = calcularTotalNota({ produtos: p.totais, servicos: s.totais });
   previdenciária (regra `regras_contribprev`) informativa; IBS/CBS com a base líquido − ISS da linha (decisão 10).
 - Linhas consideradas: aprovadas (A) e cortesia/garantia/repasse com `transacoes.CUSTO_*_SERV = 'S'`; as demais ficam
   zeradas e fora do total.
-- Percentual de serviço: o informado; senão `cidades_cliente` (cliente × IBGE do destino) na saída; município de
-  incidência informado zera, como o desktop (D7; `manterPercentualComMunicipioIncidencia` muda).
+- Percentual de serviço: o informado; senão `cidades_cliente` (cliente × IBGE do destino) na saída; com o município de
+  incidência informado, o do cliente nesse município (ponto 10 do fiscal; `manterPercentualComMunicipioIncidencia: false`
+  zera, como o desktop — D7).
 - Nota: IRRF = líquido × `parametros.IRRF` (prestador regime normal e tomador PJ); INSS = Σ base da linha (com o
   percentual da linha) × `parametros.INSS`; PIS/COFINS/CSLL retidos (regra com "reter valor") só se a soma ≥ o maior
   valor mínimo de retenção das regras retidas (abaixo, retenção 0 e aviso; os tributos próprios continuam).
 - Decisão 8: tudo é sempre calculado; `subtrair.{iss, inss, irrf, csll}` só decide o que sai do total (padrão: só o ISS
   retido). PIS/COFINS/CSLL retidos pela regra sempre saem; a caixa CSLL sem CSLL retido subtrai o CSLL total.
-- Transação sem tributos (ou `tributos: false`): ISS, PIS/COFINS/CSLL, retenções e IBS/CBS = 0 (D30, a confirmar).
+- Transação sem tributos (ou `tributos: false`): ISS, PIS/COFINS/CSLL e retenções = 0; IBS/CBS da linha considerada
+  pela regra, com a base líquido − 0 de ISS (D30, ponto 14 do fiscal).
 - IBS/CBS (`calculo/ibscbs.js`): alíquota efetiva = alíquota − alíquota × redução (4 casas); valor cheio, diferido,
   devolvido (só com a flag da regra; nunca negativo) e regular com 2 casas por item; regime NENHUM zera a base. Produto:
   base = total − desconto − ICMS (decisão 5), em `calcularItem` (`ibscbs`) e em `calcularTotais` (`totais.ibscbs`);
@@ -137,7 +144,7 @@ await calcularProdutos(ctx, [
 
 // Importação: TEC com que o valor foi formado e despesas (informativas; na base só com a opção)
 await calcularProdutos(ctx, [{ produto: 9, quantidade: 2, valorUnitario: 550, tecInformada: 10 }], {
-	cabecalho: { importacao: { aduaneiras: 90, iof: 0, siscomex: 154.23, afrmm: 6.12 } }, despesasImportacaoNaBaseIcms: false,
+	cabecalho: { importacao: { aduaneiras: 90, iof: 0, siscomex: 154.23, afrmm: 6.12 } }, // despesasImportacaoNaBaseIcms: padrão = aduaneiras, Siscomex e AFRMM
 });
 
 // Permuta: venda + entrada dos itens de troca
@@ -148,6 +155,9 @@ await calcularPermuta(ctxVenda, { venda: [...], entrada: [...] }, { transaction,
 - **Devolução com origem**: regras de todos os impostos copiadas do item de origem (`mvto_produtos`; IBS/CBS de
   `mvto_produtos_ibscbs`; CST do IPI convertido entre entrada e saída); CFOP buscado; valores recalculados com as
   alíquotas copiadas sobre a quantidade devolvida; desconto proporcional à quantidade; sem quantidade = o saldo.
+  Devolução de venda (D de entrada): IPI como IPI devolvido (vIPIDevol) por padrão, ponto 17 do fiscal (`ipi_devolvido`
+  do item prevalece; retorno e devolução de compra copiam `IPI_DEVOLVIDO` da origem); o IPI devolvido continua nas
+  bases do ICMS e da ST como o IPI da venda.
   Regime diferente na devolução de saída: ICMS da regra de devolução (sem ela, o copiado e aviso). Origem sem CST de
   ICMS: ICMS pela busca. Avisos: item de origem não achado (→ busca de regras), quantidade acima do saldo. Saída extra
   no item: `devolucao { nota, item, movimento, quantidadeOrigem, devolvida, saldo, regimeDiferente, icmsBuscado,
@@ -155,8 +165,9 @@ await calcularPermuta(ctxVenda, { venda: [...], entrada: [...] }, { transaction,
 - **Devolução sem origem** (decisão 3): regra de ICMS de devolução com a mesma busca e a mesma ordem da venda, só com o
   tipo de transação exato; regra de IPI no sentido da operação original (`regras/ipi.sentido`) com o CST convertido.
 - **Importação**: reajuste pela TEC (`importacao.reajusteTec` no item), aduaneiras/IOF/Siscomex/AFRMM no item
-  (`importacao`) e em `totais.importacao`, fora das bases e do total (questão fiscal 13) salvo
-  `despesasImportacaoNaBaseIcms` (`true` ou lista); "total da nota = base do ICMS" por item marcado.
+  (`importacao`) e em `totais.importacao`, fora do total; aduaneiras, Siscomex e AFRMM na base do ICMS por padrão (LC
+  87/96, art. 13, V — ponto 16 do fiscal; o IOF fora); `despesasImportacaoNaBaseIcms`: `false` = nenhuma, lista = só as
+  escolhidas; "total da nota = base do ICMS" por item marcado.
 - **Permuta**: entrada com origem = cliente e destino = empresa, transação de permuta (ID próprio), despesas próprias e o
   mesmo cálculo de item; `permuta { transacao, totalEntrada, retencoesEntrada, totalVenda, credito, desconto }`; com
   `TOTAL_ENTRADA_DESCONTO_PERMUTA` (ou `totalEntradaComoDesconto`) o total da entrada vira desconto na venda.
@@ -192,11 +203,12 @@ const antigo = await tributacao.pedidoAntigo.calcular(corpoDoPedido, { req }); /
 
 ## Teste dourado (dados fictícios no demo)
 
-`npm run test:dourado` (`jest.dourado.config.js`, `test/integracao/fiscal_dourado.dourado.js`): 23 cenários com o
+`npm run test:dourado` (`jest.dourado.config.js`, `test/integracao/fiscal_dourado.dourado.js`): 27 cenários com o
 resultado feito à mão (`test/integracao/fiscal_dourado_cenarios.js`) — ICMS tributado e com redução, ST por MVA (com
-redução, com IPI na base, base dupla, CTM), DIFAL com base dupla e única, origem importada com 4 %, modo ZERO, FCP,
-FCP-ST e FCP do destino, Simples CSOSN 101 com alíquota mensal, desoneração, monofásico, desconto implícito × explícito,
-rateio do cabeçalho, devolução com a nota de origem — contra os bancos `demo_*` (dados de `demo/dados/fiscal_dourado.js`,
+redução, com IPI na base, base dupla, CTM, sem alíquota de subtração), DIFAL com base dupla e única (com e sem o FCP no
+divisor), origem importada com 4 %, modo ZERO, FCP, FCP-ST e FCP do destino, Simples CSOSN 101 com alíquota mensal,
+desoneração, monofásico, desconto implícito × explícito, rateio do cabeçalho, devolução com a nota de origem (IPI
+devolvido), transação sem tributos (IBS/CBS) — contra os bancos `demo_*` (dados de `demo/dados/fiscal_dourado.js`,
 recriados a cada execução) e o `POST /fiscal/impostos` em processo. Contas, resultado e pontos para decisão:
 `docs/fiscal/09_teste_dourado.md`.
 

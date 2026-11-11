@@ -38,10 +38,12 @@ const ibsCbsCalc = require('./ibscbs');
  * - D19: INSS com o percentual de serviço de cada linha (o desktop usava o da última).
  * - D27: base do IBS/CBS = líquido − ISS da linha (o desktop: bruto − bruto × alíquota do ISS, sem percentual nem
  *   dedução) — a confirmar com o fiscal.
- * - D30: transação sem tributos: ISS, PIS/COFINS/CSLL, retenções e IBS/CBS = 0 (o desktop mantinha a alíquota do ISS
- *   na grade) — a confirmar com o fiscal.
- * Mantido como o desktop (D7, a confirmar): município de incidência do ISS informado na saída zera o percentual de
- * serviço (ver `percentualDaLinha`).
+ * - D30 / ponto 14 do fiscal (aprovado em 11/11/2026): transação sem tributos (ou caixa "Tributos" desmarcada): ISS,
+ *   PIS/COFINS/CSLL e retenções = 0, mas o IBS/CBS é calculado pela regra (o grupo vai no XML de toda NF-e), com a base
+ *   líquido − 0 de ISS (o desktop mantinha a alíquota do ISS na grade).
+ * - D7 / ponto 10 do fiscal (aprovado em 11/11/2026): município de incidência do ISS informado na saída NÃO zera o
+ *   percentual de serviço: vale o percentual do cliente no município de incidência (`cidades_cliente`). O desktop
+ *   zerava (NF.pas:19212-19217); `manterComMunicipioIncidencia: false` volta ao desktop.
  */
 
 const texto = (v) => String(v === null || v === undefined ? '' : v).trim().toUpperCase();
@@ -64,11 +66,12 @@ function linhaConsiderada(status, custeio = {}) {
  * Percentual de serviço da linha (base do ISS). Pura.
  * - Informado na linha (> 0): vale o informado.
  * - Senão, na saída: o do cadastro do cliente no município (cidades_cliente.PERC_SERVICO).
- * - Município de incidência do ISS informado na saída: 0 (como o desktop, NF.pas:19212-19217 — D7, a confirmar com o
- *   fiscal; `manterComMunicipioIncidencia` liga o comportamento proposto, que não zera).
- * @param {object} p `{ informado, cadastro, saida, municipioIncidencia, manterComMunicipioIncidencia }`
+ * - Município de incidência do ISS informado na saída: vale o percentual do cliente nesse município (quem chama lê o
+ *   `cadastro` pelo IBGE de incidência; ponto 10 do fiscal). `manterComMunicipioIncidencia: false` = como o desktop
+ *   (NF.pas:19212-19217), que zera.
+ * @param {object} p `{ informado, cadastro, saida, municipioIncidencia, manterComMunicipioIncidencia (padrão true) }`
  */
-function percentualDaLinha({ informado = 0, cadastro = 0, saida = true, municipioIncidencia = 0, manterComMunicipioIncidencia = false }) {
+function percentualDaLinha({ informado = 0, cadastro = 0, saida = true, municipioIncidencia = 0, manterComMunicipioIncidencia = true }) {
 	if (saida && num(municipioIncidencia) > 0 && !manterComMunicipioIncidencia) return 0;
 	if (num(informado) > 0) return num(informado);
 	return saida ? naoNegativo(cadastro) : 0;
@@ -122,6 +125,8 @@ function calcularServicoItem(entrada, regras = {}, opcoes = {}) {
 	const liquido = arred(valor - desconto);
 	const considerado = entrada.considerado !== false;
 	const tributa = considerado && opcoes.calculaTributos !== false;
+	// Ponto 14 do fiscal: sem tributos, o IBS/CBS da linha considerada continua pela regra
+	const calculaIbsCbs = considerado;
 	const rIss = (tributa && regras.issqn) || {};
 	const rCofins = (tributa && regras.cofins) || {};
 	const rContrib = (tributa && regras.contribuicao) || {};
@@ -144,9 +149,9 @@ function calcularServicoItem(entrada, regras = {}, opcoes = {}) {
 	// Contribuição previdenciária sobre a receita bruta (regras_contribprev): informativa
 	const contribuicao = { regraId: num(rContrib.regraId), base: arred(base), aliquota: num(rContrib.aliquota), valor: imposto(base, rContrib.aliquota) };
 
-	// IBS/CBS: líquido − ISS da linha (decisão 10; D27)
-	const ibscbs = tributa
-		? ibsCbsCalc.calcularIbsCbs({ base: base - valorIss, regra: regras.ibscbs })
+	// IBS/CBS: líquido − ISS da linha (decisão 10; D27); sem tributos, ISS 0 e IBS/CBS pela regra (ponto 14)
+	const ibscbs = calculaIbsCbs
+		? ibsCbsCalc.calcularIbsCbs({ base: naoNegativo(liquido) - valorIss, regra: regras.ibscbs })
 		: ibsCbsCalc.zerado();
 
 	return {

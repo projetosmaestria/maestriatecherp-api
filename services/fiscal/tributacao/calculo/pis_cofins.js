@@ -49,6 +49,9 @@ function calcularPisCofins({ valor, desconto, frete = 0, seguro = 0, outras = 0,
 		// Decisão de 11/11/2026 (etapa 4, ponto 11): CST 04 a 09 (monofásico, ST, alíquota zero, isenta, sem
 		// incidência, suspensão) não têm base nem valor. Diferença do desktop: ele deixava a base calculada.
 		if (CST_SEM_BASE.includes(String(cst).padStart(2, '0'))) base = 0;
+		// Ponto 9 do fiscal (aprovado em 11/11/2026): CST 49 (outras operações de saída, ex.: Simples) com alíquota 0 também
+		// vai sem base. Diferença do desktop: ele deixava a base calculada com valor 0.
+		if (String(cst).padStart(2, '0') === '49' && !(num(aliquota) > 0)) base = 0;
 		return { cst, base, aliquota: num(aliquota), valor: arred((base * num(aliquota)) / 100), somarTotalNota: !!somar };
 	};
 

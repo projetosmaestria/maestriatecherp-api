@@ -13,6 +13,10 @@ const { calcularTotais } = require('./calculo/totais');
 const devolucaoCalc = require('./calculo/devolucao');
 const importacaoCalc = require('./calculo/importacao');
 const devolucaoBanco = require('./devolucao');
+const difalCalc = require('./calculo/difal');
+
+/** Chave do parâmetro do sistema do SAX Web (utils/parametros_catalogo.js, assunto fiscal). */
+const CHAVE_UFS_FCP_DIVISOR = 'difal_ufs_fcp_divisor';
 
 /*
  * Cálculo dos itens de PRODUTO de uma operação (etapa 2): carrega o cadastro dos produtos, busca as regras de cada
@@ -41,7 +45,9 @@ const campo = (item, ...nomes) => {
  * Parâmetros do cálculo de produtos (somente leitura):
  * - `parametros.CALCULO_DIFAL_INTERESTADUAL` (REGRA | FIXO | ZERO; padrão REGRA);
  * - `param_nfe.VENDA_ESTADUAL_OP_PRESENCIAL` da empresa (sem DIFAL na venda presencial);
- * - `empresas.TIPO_DESC_TRIBUT` quando o cabeçalho não o trouxer.
+ * - `empresas.TIPO_DESC_TRIBUT` quando o cabeçalho não o trouxer;
+ * - `parametros_web.difal_ufs_fcp_divisor` (UFs que somam o FCP no divisor da base dupla do DIFAL, ponto 4 do fiscal;
+ *   sem a tabela ou sem a linha = nenhuma).
  * Valores informados em `informados` têm prioridade (testes, simulação).
  */
 async function lerParametros(ctx, informados = {}, transaction = null) {
@@ -54,6 +60,15 @@ async function lerParametros(ctx, informados = {}, transaction = null) {
 		const linha = await banco.primeira(`SELECT VENDA_ESTADUAL_OP_PRESENCIAL FROM ${banco.PRI()}.param_nfe WHERE FILIAL = :filial LIMIT 1`,
 			{ filial: Number(ctx.empresaId) || 0 }, transaction);
 		p.vendaEstadualPresencial = texto(linha && linha.VENDA_ESTADUAL_OP_PRESENCIAL).toUpperCase() === 'S';
+	}
+	if (p.ufsFcpDivisorDifal === undefined) {
+		let linha = null;
+		try {
+			linha = await banco.primeira(`SELECT VALOR FROM ${banco.PRI()}.parametros_web WHERE CHAVE = :chave`, { chave: CHAVE_UFS_FCP_DIVISOR }, transaction);
+		} catch (erro) {
+			if ((erro && (erro.original || erro).errno) !== 1146) throw erro; // base sem a tabela parametros_web: nenhuma UF
+		}
+		p.ufsFcpDivisorDifal = [...difalCalc.listaUfs(linha && linha.VALOR)];
 	}
 	if (p.tipoDescontoTributos === undefined) {
 		if (ctx.empresa && ctx.empresa.tipoDescontoTributos) p.tipoDescontoTributos = ctx.empresa.tipoDescontoTributos;
@@ -139,6 +154,8 @@ async function buscarRegras(ctx, produto, { transaction, data, padronizado, cach
  */
 async function regrasDaDevolucao(ctx, produto, origem, { transaction, data, cache }) {
 	let regras = devolucaoCalc.regrasDaOrigem(origem);
+	// Ponto 17 do fiscal: devolução de venda com origem sai com IPI devolvido (vIPIDevol) por padrão
+	regras = { ...regras, ipiDevolvidoOrigem: regras.ipiDevolvido, ipiDevolvido: devolucaoCalc.ipiDevolvidoNaDevolucao(ctx, regras.ipiDevolvido) };
 	const regimeDiferente = regraIcms.usaRegraDevolucao(ctx);
 	let semRegraDevolucao = false;
 	let icmsBuscado = false;
@@ -197,8 +214,8 @@ function resumoRegra(regras = {}) {
  * @param {object} [opcoes.devolucao] `{ notaOrigem (cad_nf.NF_DEVOLVIDA de todos os itens), ignorarNota (nota sendo
  *   editada, fora do já devolvido), despesasDaOrigem (frete/seguro/outras proporcionais do item de origem; padrão false,
  *   como o desktop) }`
- * @param {boolean|string[]} [opcoes.despesasImportacaoNaBaseIcms] aduaneiras/IOF/Siscomex/AFRMM na base do ICMS da
- *   importação (padrão false — questão fiscal 13; lista = só as escolhidas)
+ * @param {boolean|string[]} [opcoes.despesasImportacaoNaBaseIcms] despesas de importação na base do ICMS: omitida ou
+ *   true = aduaneiras, Siscomex e AFRMM (ponto 16 do fiscal; IOF fora); false = nenhuma; lista = só as escolhidas
  * @param {boolean} [opcoes.somarOutrasDespesasBaseIcms] cad_nf.SOMAR_OUTRAS_DESPESAS_BASE_ICMS
  * @param {boolean} [opcoes.somarIpiBaseIcmsDevolucao] cad_nf.SOMAR_IPI_BASE_ICMS_DEVOLUCAO
  * @param {boolean} [opcoes.reterDesoneracao] subtrai o ICMS desonerado do total (padrão true)
@@ -274,7 +291,12 @@ async function calcularProdutos(ctx, itens, opcoes = {}) {
 			continue;
 		}
 		if (!calculaTributos) {
-			regrasItens.push(semRegras(produto.origem));
+			// Ponto 14 do fiscal (aprovado em 11/11/2026): sem tributos, ICMS/IPI/PIS/COFINS zerados, mas o IBS/CBS pela
+			// regra (o grupo vai no XML de toda NF-e), com a base total − desconto. Igual ao desktop, que calcula o IBS/CBS
+			// com a caixa "Tributos" desmarcada.
+			const doMapa = cache.get(`${codigo}|${Number(campo(lista[i], 'padronizado')) || 0}`) || cache.get(codigo);
+			const ibscbs = doMapa ? (doMapa.ibscbs || { ...regraIbsCbs.SEM_REGRA }) : await regraIbsCbs.buscar(ctxCalc, { produto }, { transaction, cache: cacheIbsCbs });
+			regrasItens.push({ ...semRegras(produto.origem), ibscbs });
 			continue;
 		}
 		const o = origens[i].origem;
@@ -286,7 +308,8 @@ async function calcularProdutos(ctx, itens, opcoes = {}) {
 			const s = devolucaoCalc.saldo(o, base[i].quantidade);
 			devolucoes[i] = {
 				nota: o.notaId, item: o.item, movimento: o.movimentoId, quantidadeOrigem: s.quantidadeOrigem,
-				devolvida: s.devolvida, saldo: s.saldo, regimeDiferente: r.regimeDiferente, icmsBuscado: r.icmsBuscado, ipiDevolvido: r.regras.ipiDevolvido,
+				devolvida: s.devolvida, saldo: s.saldo, regimeDiferente: r.regimeDiferente, icmsBuscado: r.icmsBuscado,
+				ipiDevolvido: campo(lista[i], 'ipiDevolvido') !== undefined ? !!campo(lista[i], 'ipiDevolvido') : r.regras.ipiDevolvido,
 				tributosOrigemProporcionais: devolucaoCalc.tributosProporcionais(o.tributos, o.quantidade > 0 ? base[i].quantidade / o.quantidade : 0),
 			};
 			continue;
@@ -361,7 +384,8 @@ async function calcularProdutos(ctx, itens, opcoes = {}) {
 			calculoDifal: parametros.calculoDifal,
 			vendaEstadualPresencial: parametros.vendaEstadualPresencial,
 			reterDesoneracao: opcoes.reterDesoneracao,
-			despesasImportacaoNaBaseIcms: opcoes.despesasImportacaoNaBaseIcms || false,
+			despesasImportacaoNaBaseIcms: opcoes.despesasImportacaoNaBaseIcms,
+			ufsFcpDivisorDifal: parametros.ufsFcpDivisorDifal,
 			origem: regras.icms && regras.icms.copiadaDaOrigem ? regras.icms.origem : (produto ? produto.origem : ''),
 		});
 		for (const a of r.ibscbs.avisos) avisar(`Item ${i + 1}: ${a}`);

@@ -227,10 +227,43 @@ describe('calcularProdutos (banco simulado)', () => {
 		expect(r.itens[0].difal).toMatchObject({ aplica: true, base: 1000, aliquotaInterna: 18, aliquotaInterestadual: 4, valor: 0 });
 		expect(r.totais.difal).toBe(0);
 	});
-	test('transação que não calcula tributos: aviso e itens sem impostos', async () => {
+	test('parâmetro das UFs com o FCP no divisor da base dupla (parametros_web; ponto 4 do fiscal) e base sem a tabela', async () => {
+		const ctx = ctxDe({ ESTADO: 'MG', CONTRIB: 'N', CONSUMIDOR_FINAL: 'S', FIS_JUR: 'F' });
+		const mapa = new Map([[200, regras({ icms: { aliquota: 12, calcularDifal: true, aliquotaDifal: 18, incidenciaDifal: 100, baseDifal: 'DUPLA' }, fcp: { aliquota: 2, baseAliquota: 'BASE_ICMS' } })]]);
+		const item = [{ produto: 200, quantidade: 1, valorUnitario: 1000 }];
+		const base = { calculoDifal: 'REGRA', vendaEstadualPresencial: false, tipoDescontoTributos: 'E' };
+		banco.primeira.mockImplementation(async (sql, rep) => (/parametros_web/.test(sql) && rep.chave === 'difal_ufs_fcp_divisor' ? { VALOR: 'rj, MG' } : null));
+		const r = await calcularProdutos(ctx, item, { parametros: base, regras: mapa });
+		// origem do produto 200 = 1 (4 %): (1000 − 40) ÷ (1 − 0,20) = 1.200; × 18 % − 40 = 176,00; FCP do destino 24,00
+		expect(r.itens[0].difal).toMatchObject({ base: 1200, valor: 176, fcpNoDivisor: true, fcp: { base: 1200, valor: 24 } });
+		const erro = Object.assign(new Error('tabela não existe'), { errno: 1146 });
+		banco.primeira.mockImplementation(async (sql) => { if (/parametros_web/.test(sql)) throw erro; return null; });
+		const s = await calcularProdutos(ctx, item, { parametros: base, regras: mapa });
+		// (1000 − 40) ÷ 0,82 = 1.170,73
+		expect(s.itens[0].difal).toMatchObject({ base: 1170.73, fcpNoDivisor: false });
+		banco.primeira.mockImplementation(async (sql) => { if (/parametros_web/.test(sql)) throw new Error('outra falha'); return null; });
+		await expect(calcularProdutos(ctx, item, { parametros: base, regras: mapa })).rejects.toThrow('outra falha');
+	});
+	test('transação que não calcula tributos: aviso, itens sem ICMS/IPI/PIS/COFINS e IBS/CBS pela regra (ponto 14 do fiscal)', async () => {
 		const ctx = { ...ctxDe(), transacao: { ...ctxDe().transacao, calculaTributos: false } };
 		const r = await calcularProdutos(ctx, [{ produto: 100, quantidade: 1, valorUnitario: 10 }], { parametros });
 		expect(r.avisos).toEqual(['A transação 18 não calcula tributos']);
 		expect(r.itens[0].icms.valor).toBe(0);
+		// sem Map: só a regra de IBS/CBS é buscada (sem regra no banco simulado: base 10, valores 0)
+		const sqls = banco.consultar.mock.calls.map((c) => c[0]);
+		expect(sqls.some((q) => /regra_ibscbs/.test(q))).toBe(true);
+		expect(sqls.some((q) => /regras_icms|regras_cofins/.test(q))).toBe(false);
+		expect(r.itens[0].ibscbs.base).toBe(10);
+		// com a regra no Map: IBS/CBS calculado sobre total − desconto − 0 de ICMS
+		const { SEM_REGRA } = require('../../services/fiscal/tributacao/regras/ibscbs');
+		const comRegra = { ...regras({ ipi: { aliquota: 10 } }), ibscbs: {
+			...SEM_REGRA, regraId: 5, situacaoTributaria: '000', regimeTributacao: 'TRIBUTACAO_PADRAO', classificacaoTributariaId: 1,
+			classificacaoTributariaCodigo: '000001', aliquotaIbsEstadual: 0.1, aliquotaCbs: 0.9,
+		} };
+		const m = await calcularProdutos(ctx, [{ produto: 200, quantidade: 1, valorUnitario: 1000 }], { parametros, regras: new Map([[200, comRegra]]) });
+		expect([m.itens[0].icms.valor, m.itens[0].ipi.valor, m.itens[0].pis.valor]).toEqual([0, 0, 0]);
+		// 1.000 × 0,9 % = 9,00; × 0,1 % = 1,00
+		expect(m.itens[0].ibscbs).toMatchObject({ regraId: 5, base: 1000, cbs: { valor: 9 }, ibsEstadual: { valor: 1 } });
+		expect(m.totais.ibscbs).toMatchObject({ cbs: 9 });
 	});
 });

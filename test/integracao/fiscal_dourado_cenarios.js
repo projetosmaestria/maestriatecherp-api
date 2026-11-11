@@ -2,7 +2,11 @@
  * Cenários do teste dourado do cálculo de impostos (docs/fiscal/09_teste_dourado.md), com o resultado ESPERADO feito
  * à mão (a conta está em `conta`, a mesma do documento). Dados fictícios do ambiente demo, gravados por
  * demo/dados/fiscal_dourado.js: empresas 11 (SP, regime normal, desconto explícito), 12 (SP, Simples) e 13 (SP, regime
- * normal, desconto implícito); transações 901 (venda) e 902 (devolução de venda); clientes 9001–9008; produtos 9001–9009.
+ * normal, desconto implícito); transações 901 (venda), 902 (devolução de venda) e 903 (venda sem tributos); clientes
+ * 9001–9008; produtos 9001–9011. Pontos do fiscal aprovados em 11/11/2026 (docs/fiscal/levantamento/00_decisoes.md):
+ * S09 (FCP do destino zerado no modo ZERO), S10 (sem FCP próprio na interestadual), S11 (CST 49 sem base), S15/S15b
+ * (IPI devolvido) e os cenários novos S22 (ST sem alíquota de subtração), S23a/S23b (FCP no divisor da base dupla) e
+ * S24 (transação sem tributos com IBS/CBS).
  *
  * `esperado.itens[i]` e `esperado.totais` usam caminhos com ponto sobre a saída de calcular() (produtos.itens[i] e
  * produtos.totais); `esperado.total` = total.total (nota); `esperado.avisos` = trechos que precisam aparecer.
@@ -183,34 +187,34 @@ const CENARIOS = [
 		opcoes: { parametros: { calculoDifal: 'ZERO' } },
 		conta: [
 			'Decisão 6: ZERO = base e alíquotas informadas, valor 0 → base 1.000,00, 18 % e 12 %, DIFAL 0,00',
-			'FCP do destino: calculado (20,00) até o fiscal confirmar (decisão 6 da etapa 2)',
+			'FCP do destino: base 1.000,00 e alíquota 2 % informadas, valor 0,00 (ponto 3 do fiscal, aprovado em 11/11/2026)',
 		],
 		esperado: {
 			itens: [{
 				'difal.aplica': true, 'difal.base': 1000, 'difal.aliquotaInterna': 18, 'difal.aliquotaInterestadual': 12,
-				'difal.valor': 0, 'difal.fcp.valor': 20, 'icms.valor': 120, total: 1000,
+				'difal.valor': 0, 'difal.fcp.base': 1000, 'difal.fcp.aliquota': 2, 'difal.fcp.valor': 0, 'icms.valor': 120, total: 1000,
 			}],
-			totais: { difal: 0, fcpDestino: 20, totalNota: 1000 },
+			totais: { difal: 0, fcpDestino: 0, totalNota: 1000 },
 		},
 	},
 	{
 		id: 'S10',
-		nome: 'RJ contribuinte revendedor: FCP-ST 2 % da tinta (somado no total) e FCP próprio 2 % do parafuso',
+		nome: 'RJ contribuinte revendedor: FCP-ST 2 % da tinta (somado no total); parafuso sem FCP próprio na interestadual (ponto 5)',
 		entrada: venda(11, 9006, [item(9004, 10, 50), item(9001, 10, 100)]),
 		conta: [
 			'Tinta: ICMS = 500,00 × 12 % = 60,00; base ST = 500,00 × 1,40 = 700,00; ST = 700,00 × 20 % − 60,00 = 80,00',
 			'Tinta: FCP-ST = 700,00 × 2 % = 14,00 (regra manda somar no total); total do item = 500,00 + 80,00 + 14,00 = 594,00',
 			'Tinta: PIS = 440,00 × 1,65 % = 7,26; COFINS = 440,00 × 7,6 % = 33,44',
-			'Parafuso: IPI 100,00 fora da base; ICMS = 1.000,00 × 12 % = 120,00; FCP = 1.000,00 × 2 % = 20,00',
+			'Parafuso: IPI 100,00 fora da base; ICMS = 1.000,00 × 12 % = 120,00; FCP próprio 0,00: SP → RJ é interestadual (ponto 5 do fiscal: a regra de FCP do RJ vale só na operação interna)',
 			'Parafuso: PIS = 880,00 × 1,65 % = 14,52; COFINS = 66,88; total do item = 1.100,00',
 			'Total da nota = 594,00 + 1.100,00 = 1.694,00',
 		],
 		esperado: {
 			itens: [
 				{ 'icms.valor': 60, 'icmsSt.base': 700, 'icmsSt.aliquota': 20, 'icmsSt.valor': 80, 'fcpSt.base': 700, 'fcpSt.aliquota': 2, 'fcpSt.valor': 14, 'fcpSt.somarTotalNota': true, 'fcp.valor': 0, 'pis.valor': 7.26, 'cofins.valor': 33.44, total: 594 },
-				{ 'icms.valor': 120, 'fcp.base': 1000, 'fcp.aliquota': 2, 'fcp.valor': 20, 'fcpSt.valor': 0, 'ipi.valor': 100, 'pis.valor': 14.52, 'cofins.valor': 66.88, total: 1100 },
+				{ 'icms.valor': 120, 'fcp.base': 0, 'fcp.aliquota': 0, 'fcp.valor': 0, 'fcpSt.valor': 0, 'ipi.valor': 100, 'pis.valor': 14.52, 'cofins.valor': 66.88, total: 1100 },
 			],
-			totais: { icms: 180, icmsSt: 80, baseFcpSt: 700, fcpSt: 14, fcpStSomadoTotal: 14, baseFcp: 1000, fcp: 20, ipi: 100, totalNota: 1694 },
+			totais: { icms: 180, icmsSt: 80, baseFcpSt: 700, fcpSt: 14, fcpStSomadoTotal: 14, baseFcp: 0, fcp: 0, ipi: 100, totalNota: 1694 },
 		},
 	},
 	{
@@ -220,14 +224,14 @@ const CENARIOS = [
 		conta: [
 			'Regra do Simples com alíquota mensal: último mês até a emissão (10/11/2026) = novembro, 2,56 % (dezembro, 9,99 %, é futuro)',
 			'Crédito = 1.000,00 × 2,56 % = 25,60; ICMS destacado 0 (base 0)',
-			'IPI: regra só do regime normal → sem IPI; PIS/COFINS CST 49 sem alíquota → 0,00 (base 1.000,00, CST 49 não está entre os sem base)',
+			'IPI: regra só do regime normal → sem IPI; PIS/COFINS CST 49 sem alíquota → base 0,00 e valor 0,00 (ponto 9 do fiscal, aprovado em 11/11/2026)',
 			'IBS/CBS: sem regra para o Simples → base calculada (1.000,00) e valores 0 (decisão 9 da etapa 3)',
 			'Total = 1.000,00',
 		],
 		esperado: {
 			itens: [{
 				'icms.cst': '0101', 'icms.base': 0, 'icms.valor': 0, 'icms.creditoSimples.aliquota': 2.56, 'icms.creditoSimples.valor': 25.6,
-				'ipi.valor': 0, 'pis.cst': '49', 'pis.valor': 0, 'cofins.valor': 0, 'ibscbs.regraId': 0, 'ibscbs.base': 1000, 'ibscbs.cbs.valor': 0, total: 1000,
+				'ipi.valor': 0, 'pis.cst': '49', 'pis.base': 0, 'pis.valor': 0, 'cofins.cst': '49', 'cofins.base': 0, 'cofins.valor': 0, 'ibscbs.regraId': 0, 'ibscbs.base': 1000, 'ibscbs.cbs.valor': 0, total: 1000,
 			}],
 			totais: { icms: 0, creditoSimples: 25.6, totalNota: 1000 },
 		},
@@ -316,7 +320,7 @@ const CENARIOS = [
 		},
 		conta: [
 			'Quantidade 2, unitário da origem 100,00 → 200,00; desconto proporcional 0',
-			'IPI copiado com o CST invertido (50 → 00): 200,00 × 10 % = 20,00',
+			'IPI copiado com o CST invertido (50 → 00): 200,00 × 10 % = 20,00, informado como IPI devolvido (vIPIDevol; ponto 17 do fiscal), vIPI 0,00',
 			'ICMS copiado (CST 000, 18 %): 200,00 × 18 % = 36,00',
 			'PIS = (200,00 − 36,00) × 1,65 % = 164,00 × 1,65 % = 2,706 → 2,71; COFINS = 164,00 × 7,6 % = 12,464 → 12,46',
 			'IBS/CBS copiado do item de origem: base 164,00 → 0,164 → 0,16 / 1,476 → 1,48',
@@ -324,10 +328,10 @@ const CENARIOS = [
 		],
 		esperado: {
 			itens: [{
-				valorProdutos: 200, 'ipi.cst': '00', 'ipi.valor': 20, 'icms.cst': '000', 'icms.valor': 36, 'pis.valor': 2.71,
+				valorProdutos: 200, 'ipi.cst': '00', 'ipi.base': 200, 'ipi.valor': 0, 'ipi.valorDevolvido': 20, 'devolucao.ipiDevolvido': true, 'icms.cst': '000', 'icms.valor': 36, 'pis.valor': 2.71,
 				'cofins.valor': 12.46, ...ibs(164, 0.16, 1.48), 'devolucao.nota': 99001, 'devolucao.saldo': 10, total: 220,
 			}],
-			totais: { icms: 36, ipi: 20, totalNota: 220 },
+			totais: { icms: 36, ipi: 0, ipiDevolvido: 20, totalNota: 220 },
 		},
 	},
 	{
@@ -337,9 +341,9 @@ const CENARIOS = [
 			empresa_id: 11, cliente_id: 9001, transacao: 902, data_emissao: DATA, presenca: 9, frete: 9,
 			produtos: [{ produto: 9001, quantidade: 12, origem: { nota: 99001, item: 1 } }],
 		},
-		conta: ['12 × 100,00 = 1.200,00; ICMS 216,00; IPI 120,00; aviso "maior que o saldo"'],
+		conta: ['12 × 100,00 = 1.200,00; ICMS 216,00; IPI devolvido 120,00 (ponto 17); aviso "maior que o saldo"'],
 		esperado: {
-			itens: [{ valorProdutos: 1200, 'icms.valor': 216, 'ipi.valor': 120 }],
+			itens: [{ valorProdutos: 1200, 'icms.valor': 216, 'ipi.valor': 0, 'ipi.valorDevolvido': 120 }],
 			avisos: ['maior que o saldo'],
 		},
 	},
@@ -436,6 +440,81 @@ const CENARIOS = [
 		esperado: {
 			itens: [{ 'ipi.valor': 50, 'icms.base': 1000, 'icms.valor': 180, 'icmsSt.base': 1470, 'icmsSt.valor': 84.6, 'pis.valor': 13.53, 'cofins.valor': 62.32, total: 1134.6 }],
 			totais: { icmsSt: 84.6, totalNota: 1134.6 },
+		},
+	},
+	{
+		id: 'S22',
+		nome: 'ST por MVA sem alíquota de subtração na regra: deduz o ICMS próprio (ponto 1 do fiscal)',
+		entrada: venda(11, 9001, [item(9011, 10, 50)]),
+		conta: [
+			'V = 10 × 50,00 = 500,00; ICMS próprio = 500,00 × 18 % = 90,00',
+			'Regra sem ALIQ_SUBTR: dedução = ICMS próprio do item (antes: nenhuma, ST cheia de 126,00)',
+			'Base ST = 500,00 × 1,40 = 700,00; ST = 700,00 × 18 % − 90,00 = 126,00 − 90,00 = 36,00',
+			'PIS = 410,00 × 1,65 % = 6,765 → 6,77; COFINS = 410,00 × 7,6 % = 31,16; IBS/CBS base 410,00 → 0,41 / 3,69',
+			'Total = 500,00 + 36,00 = 536,00',
+		],
+		esperado: {
+			itens: [{
+				'icms.cst': '010', 'icms.valor': 90, 'icmsSubtracao.aliquota': 0, 'icmsSt.base': 700, 'icmsSt.aliquota': 18,
+				'icmsSt.deducao': 90, 'icmsSt.valor': 36, 'pis.valor': 6.77, 'cofins.valor': 31.16, ...ibs(410, 0.41, 3.69), total: 536,
+			}],
+			totais: { icmsSt: 36, totalNota: 536 },
+		},
+	},
+	{
+		id: 'S23a',
+		nome: 'DIFAL base dupla SP → RJ com FCP do destino 2 %, sem o RJ no parâmetro: divisor sem o FCP (como antes)',
+		entrada: venda(11, 9005, [item(9001, 10, 100)], { presenca: 2 }),
+		opcoes: { parametros: { ufsFcpDivisorDifal: [] } },
+		conta: [
+			'IPI = 100,00 na base (consumidor final); ICMS = 1.100,00 × 12 % = 132,00',
+			'Base dupla = (1.100,00 − 132,00) ÷ (1 − 18 %) = 968,00 ÷ 0,82 = 1.180,4878 → 1.180,49',
+			'DIFAL = 1.180,4878 × 18 % − 132,00 = 212,4878 − 132,00 = 80,4878 → 80,49',
+			'FCP do destino = 1.180,4878 × 2 % = 23,6098 → 23,61; sem FCP próprio (o FCP vai para o destino)',
+			'PIS = 868,00 × 1,65 % = 14,32; COFINS = 65,97; total = 1.100,00',
+		],
+		esperado: {
+			itens: [{
+				'icms.base': 1100, 'icms.valor': 132, 'difal.aplica': true, 'difal.tipoBase': 'DUPLA', 'difal.fcpNoDivisor': false,
+				'difal.base': 1180.49, 'difal.valor': 80.49, 'difal.fcp.base': 1180.49, 'difal.fcp.aliquota': 2, 'difal.fcp.valor': 23.61,
+				'fcp.valor': 0, 'pis.valor': 14.32, 'cofins.valor': 65.97, total: 1100,
+			}],
+			totais: { difal: 80.49, fcpDestino: 23.61, totalNota: 1100 },
+		},
+	},
+	{
+		id: 'S23b',
+		nome: 'DIFAL base dupla SP → RJ com o RJ no parâmetro "UFs que somam o FCP no divisor" (ponto 4 do fiscal)',
+		entrada: venda(11, 9005, [item(9001, 10, 100)], { presenca: 2 }),
+		opcoes: { parametros: { ufsFcpDivisorDifal: ['RJ'] } },
+		conta: [
+			'ICMS = 1.100,00 × 12 % = 132,00',
+			'Base dupla = (1.100,00 − 132,00) ÷ (1 − (18 % + 2 %)) = 968,00 ÷ 0,80 = 1.210,00',
+			'DIFAL = 1.210,00 × 18 % − 132,00 = 217,80 − 132,00 = 85,80',
+			'FCP do destino = 1.210,00 × 2 % = 24,20',
+			'Total = 1.100,00 (o DIFAL e o FCP do destino não entram no total da nota)',
+		],
+		esperado: {
+			itens: [{
+				'difal.fcpNoDivisor': true, 'difal.base': 1210, 'difal.valor': 85.8, 'difal.fcp.base': 1210, 'difal.fcp.valor': 24.2, total: 1100,
+			}],
+			totais: { difal: 85.8, fcpDestino: 24.2, totalNota: 1100 },
+		},
+	},
+	{
+		id: 'S24',
+		nome: 'Transação que não calcula tributos (903): ICMS, IPI e PIS/COFINS zerados e IBS/CBS pela regra (ponto 14 do fiscal)',
+		entrada: venda(11, 9001, [item(9001, 10, 100)], { transacao: 903 }),
+		conta: [
+			'Transação 903 com TRIBUT = N: sem ICMS, IPI, PIS/COFINS (aviso "não calcula tributos")',
+			'IBS/CBS pela regra "Teste dourado: IBS/CBS 2026": base = 1.000,00 − 0 − 0 de ICMS = 1.000,00; IBS 1,00; CBS 9,00',
+			'Total = 1.000,00',
+		],
+		esperado: {
+			itens: [{ 'icms.valor': 0, 'ipi.valor': 0, 'pis.valor': 0, 'cofins.valor': 0, 'ibscbs.cst': '000', ...ibs(1000, 1, 9), total: 1000 }],
+			totais: { icms: 0, ipi: 0, totalNota: 1000 },
+			total: 1000,
+			avisos: ['não calcula tributos'],
 		},
 	},
 ];

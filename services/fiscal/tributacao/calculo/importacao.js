@@ -21,12 +21,15 @@ const rateio = require('./rateio');
  *   Com CALCULO_IMPORTACAO_TOTAL_NF também marcado (no 1º item), o total da nota passa a ser a base do ICMS
  *   (TotalizaNF l. 19451-19460).
  *
- * Aqui (questão fiscal 13: "aduaneiras e IOF ficam como hoje, fora das bases, até o usuário verificar"):
+ * Aqui (ponto 16 do fiscal, aprovado em 11/11/2026; antes questão fiscal 13):
  * - Aduaneiras, IOF, Siscomex e AFRMM podem ser informados no cabeçalho (rateados pelo líquido do item, como frete) ou no
- *   item; saem no item e nos totais (para o XML: vDespAdu, vIOF; AFRMM da DI) e NÃO entram em base nem no total da nota.
- * - Opção `despesasImportacaoNaBaseIcms` (desligada): true soma aduaneiras + Siscomex + AFRMM + IOF na base do ICMS da
- *   importação (antes do "por dentro"); uma lista (ex.: ['aduaneiras', 'siscomex', 'afrmm']) escolhe quais. Ponto para
- *   decisão do usuário.
+ *   item; saem no item e nos totais (para o XML: vDespAdu, vIOF; AFRMM da DI) e não entram no total da nota.
+ * - Aduaneiras, Siscomex e AFRMM entram na base do ICMS da importação (LC 87/96, art. 13, V: "quaisquer despesas
+ *   aduaneiras"), antes do "por dentro", POR PADRÃO; o IOF continua fora. Opção `despesasImportacaoNaBaseIcms`:
+ *   omitida ou true = essas três; false = nenhuma (como antes); lista (ex.: ['aduaneiras']) = só as escolhidas (o IOF
+ *   só entra quando listado).
+ * - Diferença do desktop: o desktop não tem as colunas preenchidas (sempre 0) e só põe essas despesas na base quando o
+ *   usuário as lança em "outras despesas" com "somar outras despesas na base do ICMS".
  *
  * Diferenças do desktop:
  * - Reajuste pela TEC só quando o II incide no total dos produtos (II_INCIDE_TOTAL_PRODUTOS): sem isso o II não está
@@ -38,6 +41,8 @@ const rateio = require('./rateio');
  */
 
 const DESPESAS = ['aduaneiras', 'iof', 'siscomex', 'afrmm'];
+/** Despesas que entram na base do ICMS da importação por padrão (ponto 16 do fiscal; o IOF fica fora). */
+const DESPESAS_NA_BASE_PADRAO = ['aduaneiras', 'siscomex', 'afrmm'];
 
 /**
  * Reajuste do valor do item pela TEC da regra (pura).
@@ -96,13 +101,14 @@ function ratearDespesas(liquidos, cabecalho = {}, doItem = []) {
 /**
  * Parte das despesas de importação que entra na base do ICMS (pura). Só na importação (ctx.importacao).
  * @param {object} despesas `{ aduaneiras, iof, siscomex, afrmm }` do item
- * @param {boolean|string[]} opcao `despesasImportacaoNaBaseIcms` (false = nenhuma, como hoje)
+ * @param {boolean|string[]} [opcao] `despesasImportacaoNaBaseIcms`: omitida ou true = aduaneiras, Siscomex e AFRMM;
+ *   false = nenhuma; lista = só as escolhidas
  * @returns {number}
  */
 function despesasNaBaseIcms(despesas, opcao) {
-	if (!opcao || !despesas) return 0;
-	const lista = Array.isArray(opcao) ? opcao.filter((k) => DESPESAS.includes(k)) : DESPESAS;
+	if (opcao === false || opcao === null || !despesas) return 0;
+	const lista = Array.isArray(opcao) ? opcao.filter((k) => DESPESAS.includes(k)) : DESPESAS_NA_BASE_PADRAO;
 	return arred(lista.reduce((s, k) => s + num(despesas[k]), 0));
 }
 
-module.exports = { DESPESAS, reajustarPelaTec, ratearDespesas, despesasNaBaseIcms };
+module.exports = { DESPESAS, DESPESAS_NA_BASE_PADRAO, reajustarPelaTec, ratearDespesas, despesasNaBaseIcms };

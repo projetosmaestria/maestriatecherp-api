@@ -38,7 +38,7 @@ nomes em camelCase do serviço.
 | `servico` | não | `municipio_incidencia_iss`, `responsavel_retencao_iss` (P/T), `subtrair: { iss, inss, irrf, csll }`, `tributos` (N = sem tributos), `item_lista_servico`, `nbs`, `cnae` |
 | `devolucao` | não | `nota_origem` (vale para todos os itens), `ignorar_nota` (nota em edição), `despesas_da_origem` (S/N; padrão = `transacoes.SOMAR_FRETE_DEVOLUCAO`) |
 | `permuta` | não | `transacao` (de permuta, TIPO P), `itens[]` (itens de troca, mesmo formato de produtos), `cabecalho: { frete, seguro, outras }` da entrada, `total_entrada_como_desconto` (padrão `transacoes.TOTAL_ENTRADA_DESCONTO_PERMUTA`), `inss`, `irrf`. Só com produtos |
-| `opcoes` | não | `somar_outras_despesas_base_icms`, `somar_ipi_base_icms_devolucao`, `reter_desoneracao` (padrão S), `despesas_importacao_na_base_icms` (S/N ou lista) |
+| `opcoes` | não | `somar_outras_despesas_base_icms`, `somar_ipi_base_icms_devolucao`, `reter_desoneracao` (padrão S), `despesas_importacao_na_base_icms` (S/N ou lista; omitida ou S = aduaneiras, Siscomex e AFRMM na base do ICMS da importação, IOF fora; N = nenhuma — ponto 16 do fiscal) |
 
 Limite: 500 itens por lista.
 

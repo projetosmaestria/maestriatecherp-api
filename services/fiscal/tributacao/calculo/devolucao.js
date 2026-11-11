@@ -45,6 +45,10 @@ const regraIbsCbs = require('../regras/ibscbs');
  * 7. IBS/CBS: copiado de `mvto_produtos_ibscbs` do item de origem (decisão 2: todos os impostos). O desktop buscava a
  *    regra de IBS/CBS de novo na devolução (calcularIBSCBS não lê a nota de origem). Sem o registro (notas antes de
  *    28/10/2025), vale a busca da regra.
+ * 8. Ponto 17 do fiscal (aprovado em 11/11/2026): na devolução de VENDA com a nota de origem (transação D de entrada),
+ *    o IPI sai como IPI devolvido (vIPIDevol, grupo impostoDevol da NF-e) por padrão; o desktop copiava a marcação
+ *    IPI_DEVOLVIDO do item de origem (que na venda é sempre N, então a devolução saía com o IPI em vIPI). O
+ *    `ipi_devolvido` informado no item prevalece. Retorno e devolução de compra continuam copiando a marcação.
  */
 
 const texto = (v) => String(v === null || v === undefined ? '' : v).trim();
@@ -357,7 +361,20 @@ function tributosProporcionais(tributos, fator) {
 	return r;
 }
 
+/**
+ * IPI devolvido na devolução com a nota de origem (diferença 8): devolução de venda (tipo D, entrada) = sim; nos demais
+ * casos, a marcação copiada do item de origem. Pura.
+ * @param {object} ctx cabeçalho (transacao.tipo, transacao.entSai)
+ * @param {boolean} copiado IPI_DEVOLVIDO do item de origem
+ */
+function ipiDevolvidoNaDevolucao(ctx, copiado) {
+	const t = (ctx && ctx.transacao) || {};
+	if (t.tipo === 'D' && t.entSai === 'E') return true;
+	return !!copiado;
+}
+
 module.exports = {
+	ipiDevolvidoNaDevolucao,
 	inverterCstIpi, normalizarOrigem, regrasDaOrigem, aplicarRegraDevolucao, valoresDaDevolucao, saldo, tributosProporcionais,
 	distribuirDevolvido,
 	icmsDaOrigem, ipiDaOrigem, cofinsDaOrigem, fcpDaOrigem, ibsCbsDaOrigem,
