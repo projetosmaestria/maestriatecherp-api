@@ -82,6 +82,19 @@ const VOLUME = [
 	v('volume.texto', 'Volume n/total', 'texto', '1/3', { desktop: 'V07 / A3', sql: 'contador da geração' }),
 ];
 
+// Volumes informados na cotação de frete do pedido (SAX Separação ao conferir e embalar, ou o desktop em "Cotação de
+// Volumes DataFrete"): o volume n da etiqueta é o ITEM n da cotação. Só na origem PEDIDO.
+const SQL_VOLUME_COTACAO = 'item_cotacao_frete_pedido (ITEM = número do volume) da cotacao_frete_pedido do pedido';
+const VOLUME_PEDIDO = [
+	...VOLUME,
+	v('volume.peso', 'Peso do volume (kg)', 'quantidade', '12,50', { sql: `${SQL_VOLUME_COTACAO}.PESO` }),
+	v('volume.largura', 'Largura do volume', 'quantidade', '40,00', { sql: `${SQL_VOLUME_COTACAO}.LARGURA (cm ou m, conforme a integração Datafrete)` }),
+	v('volume.altura', 'Altura do volume', 'quantidade', '30,00', { sql: `${SQL_VOLUME_COTACAO}.ALTURA` }),
+	v('volume.comprimento', 'Comprimento do volume', 'quantidade', '60,00', { sql: `${SQL_VOLUME_COTACAO}.COMPRIMENTO` }),
+	v('volume.medidas', 'Medidas do volume (L x A x C)', 'texto', '40 x 30 x 60 cm', { sql: `${SQL_VOLUME_COTACAO}: largura x altura x comprimento e a unidade` }),
+	v('volume.cubagem', 'Cubagem do volume (m³)', 'quantidade', '0,0720', { sql: `${SQL_VOLUME_COTACAO}: largura × altura × comprimento em m³` }),
+];
+
 const GERAL = [
 	v('geral.data', 'Data de hoje', 'data', '11/11/2026', { desktop: 'G1', sql: 'data da geração' }),
 	v('geral.data_extenso', 'Data de hoje por extenso', 'texto', '11 de novembro de 2026', { desktop: 'G2', sql: 'data da geração' }),
@@ -228,7 +241,7 @@ const CATALOGO = {
 		...comGrupo('Cliente', 'documento', pessoa('cliente', DESK_CLIENTE_PEDIDO)),
 		...comGrupo('Entrega', 'documento', ENTREGA({}, ENTREGA_PEDIDO_SQL)),
 		...comGrupo('Item', 'item', ITEM_PEDIDO),
-		...comGrupo('Volume', 'volume', VOLUME),
+		...comGrupo('Volume', 'volume', VOLUME_PEDIDO),
 		...comGrupo('Empresa', 'documento', EMPRESA),
 		...comGrupo('Textos digitados', 'extra', EXTRAS),
 		...comGrupo('Outros', 'geral', GERAL),

@@ -30,7 +30,7 @@ const LOG = {
     entidade: 'Parâmetros da empresa',
     rotulos: {
         separacao_cegas: 'Separação às cegas', permitir_encerrar_pendente: 'Permitir encerrar com pendência',
-        habilitar_separacao_caixa: 'Separação com caixa/carrinho', nomenclatura_caixa: 'Nomenclatura do caixa',
+        habilitar_separacao_caixa: 'Separação com carrinho obrigatória', nomenclatura_caixa: 'Nomenclatura do caixa',
         status_iniciar_separacao: 'Status ao iniciar a separação', status_finalizar_separacao: 'Status ao finalizar a separação',
         whatsapp_faturamento_entrada: 'Enviar WhatsApp no faturamento de entrada (app)',
         mensagem_whatsapp_faturamento: 'Mensagem do WhatsApp',

@@ -188,15 +188,52 @@ function valoresItemPedido(i, casas, podeCusto) {
 	};
 }
 
+const VARIAVEIS_VOLUME_COTACAO = ['volume.peso', 'volume.largura', 'volume.altura', 'volume.comprimento', 'volume.medidas', 'volume.cubagem'];
+
+/**
+ * Volumes da cotação de frete dos pedidos (cotacao_frete_pedido + item_cotacao_frete_pedido, a primeira cotação de cada
+ * pedido, como o desktop) e a unidade das medidas da integração Datafrete da empresa (METRO; senão centímetros).
+ * Sem as tabelas (base antiga), nenhum volume.
+ */
+async function lerVolumesCotacao(ids) {
+	if (!ids.length) return [];
+	return consultar(`SELECT Q.PEDIDO_ID, I.ITEM, I.PESO, I.LARGURA, I.ALTURA, I.COMPRIMENTO,
+			(SELECT D.CARACTERISTICA_UNIDADEMEDIDA FROM ${PRI()}.integracao_datafrete D WHERE D.EMPRESA_ID = CO.FILIAL AND D.ATIVO = 'S' LIMIT 1) UNIDADE
+		FROM ${PRI()}.cotacao_frete_pedido Q
+		JOIN ${PRI()}.item_cotacao_frete_pedido I ON I.COTACAO_FRETE_PEDIDO_ID = Q.ID
+		JOIN ${PRI()}.cad_orca CO ON CO.CODIGO = Q.PEDIDO_ID
+		WHERE Q.PEDIDO_ID IN (:ids) AND Q.ID = (SELECT MIN(Q2.ID) FROM ${PRI()}.cotacao_frete_pedido Q2 WHERE Q2.PEDIDO_ID = Q.PEDIDO_ID)
+		ORDER BY Q.PEDIDO_ID, I.ITEM`, { ids }).catch(() => []);
+}
+
+/** Valores de um volume da cotação (peso em kg; medidas na unidade da integração; cubagem em m³). */
+function valoresVolumeCotacao(i) {
+	const metro = String(i.UNIDADE || '').trim().toUpperCase() === 'METRO';
+	const l = Number(i.LARGURA) || 0, a = Number(i.ALTURA) || 0, c = Number(i.COMPRIMENTO) || 0;
+	const cubagem = l * a * c / (metro ? 1 : 1000000);
+	const med = (x) => (Number.isInteger(x) ? String(x) : numero(x, 2));
+	return {
+		'volume.peso': Number(i.PESO) > 0 ? numero(i.PESO, 2) : '',
+		'volume.largura': l > 0 ? numero(l, 2) : '', 'volume.altura': a > 0 ? numero(a, 2) : '', 'volume.comprimento': c > 0 ? numero(c, 2) : '',
+		'volume.medidas': l > 0 && a > 0 && c > 0 ? `${med(l)} x ${med(a)} x ${med(c)} ${metro ? 'm' : 'cm'}` : '',
+		'volume.cubagem': cubagem > 0 ? numero(cubagem, 4) : '',
+	};
+}
+
 /** Documentos de pedido (cada um com os itens) no formato de services/etiquetas/expansao.js. */
 async function pedidos(req, ids, { setor, usadas = new Set(), podeCusto = false } = {}) {
 	const linhas = await lerPedidos(req, ids, usadas);
 	const precisaItens = [...usadas].some((c) => c.startsWith('item.')) || usadas.has('*itens');
 	const itens = precisaItens ? await lerItensPedido(linhas.map((l) => l.CODIGO), setor) : [];
+	const precisaVolumes = VARIAVEIS_VOLUME_COTACAO.some((c) => usadas.has(c));
+	const volumesCotacao = precisaVolumes ? await lerVolumesCotacao(linhas.map((l) => l.CODIGO)) : [];
 	return linhas.map((r) => {
 		const casas = casasDe(r);
+		const doPedido = volumesCotacao.filter((v) => Number(v.PEDIDO_ID) === Number(r.CODIGO));
 		return {
-			id: r.CODIGO, filial: r.FILIAL, rotulo: `Pedido ${r.CODIGO}`, volumes: Number(r.VOLUMES) || 0,
+			id: r.CODIGO, filial: r.FILIAL, rotulo: `Pedido ${r.CODIGO}`, volumes: Number(r.VOLUMES) || doPedido.length,
+			// volume n da etiqueta = ITEM n da cotação de frete (sem a cotação, as variáveis ficam em branco)
+			...(doPedido.length ? { volumesDetalhe: doPedido.map(valoresVolumeCotacao) } : {}),
 			valores: { ...valoresPedido(r), _filial: r.FILIAL },
 			itens: itens.filter((i) => i.ORCAMENTO === r.CODIGO).map((i) => ({
 				seq: i.SEQUENCIA, quantidade: Number(i.QUANTIDADE) || 0, volumesProduto: Number(i.VOLUMES) || 0,
@@ -363,5 +400,5 @@ async function logoEmpresa(filial) {
 module.exports = {
 	pedidos, notas, caixas, logoEmpresa,
 	// puras (testes)
-	limpo, numero, quantidade, chaveFormatada, numeroNota, geral, extras, valoresPedido, valoresItemPedido, valoresNota, valoresItemNota, dataHoraXml, enderecoCompleto,
+	limpo, numero, quantidade, valoresVolumeCotacao, chaveFormatada, numeroNota, geral, extras, valoresPedido, valoresItemPedido, valoresNota, valoresItemNota, dataHoraXml, enderecoCompleto,
 };

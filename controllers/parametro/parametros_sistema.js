@@ -58,9 +58,19 @@ function legivel(def, v) {
 	if (def.tipo === 'texto') return v === null || v === undefined ? '' : String(v);
 	if (def.tipo === 'data') return dataIso(v) ? dataIso(v).split('-').reverse().join('/') : '';
 	if (def.tipo === 'transacao') return Number(v) > 0 ? String(Number(v)) : 'Em branco';
-	if (def.tipo === 'etiqueta_modelo') return Number(v) > 0 ? String(Number(v)) : 'Modelo padrão de faturamento';
+	if (def.tipo === 'etiqueta_modelo') return Number(v) > 0 ? String(Number(v)) : (def.etiqueta && def.etiqueta.padraoTexto) || 'Modelo padrão de faturamento';
+	if (def.tipo === 'status_lista') return listaCodigos(v).length ? listaCodigos(v).join(', ') : 'Todos os status';
 	return v === null || v === undefined ? '' : String(v);
 }
+
+/** Códigos de uma lista "1,3,5" (ou array), sem repetidos, em ordem. */
+function listaCodigos(v) {
+	const itens = Array.isArray(v) ? v : String(v ?? '').split(',');
+	return [...new Set(itens.map((x) => Number(String(x).trim())).filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b);
+}
+
+/** Origem e unidade do modelo de etiqueta de um parâmetro (padrão: faturamento, qualquer unidade). */
+const etiquetaDe = (def) => ({ origem: 'FATURAMENTO', unidade: null, padraoTexto: 'Modelo padrão de faturamento', ...(def.etiqueta || {}) });
 
 /** Valida o corpo pelo catálogo; devolve { valores, problemas } só com as chaves conhecidas que vieram. */
 function validar(cat, body) {
@@ -94,6 +104,13 @@ function validar(cat, body) {
 			v = v === null || String(v).trim() === '' ? 0 : Number(v);
 			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha um modelo da lista`); continue; }
 			if (v === 0) v = null;
+		} else if (def.tipo === 'status_lista') {
+			// Códigos de status (conferidos em gravarEmpresa); vazio = todos os status
+			const itens = Array.isArray(v) ? v : String(v ?? '').split(',').filter((x) => String(x).trim() !== '');
+			const codigos = listaCodigos(itens);
+			if (codigos.length !== new Set(itens.map((x) => String(x).trim())).size) { problemas.push(`${def.rotulo}: escolha os status da lista`); continue; }
+			if (codigos.length > (def.max || 100)) { problemas.push(`${def.rotulo}: no máximo ${def.max || 100} status`); continue; }
+			v = codigos.join(',');
 		} else {
 			v = Number(v === '' || v === null ? 0 : v);
 			if (!Number.isFinite(v) || v < def.min || v > def.max || (def.tipo === 'numero' && !Number.isInteger(v))) { problemas.push(`${def.rotulo}: informe um valor entre ${def.min} e ${def.max}`); continue; }
@@ -114,6 +131,7 @@ const normalizar = (cat, linha) => Object.fromEntries(Object.entries(cat).map(([
 	if (d.tipo === 'lista') return [k, v === null || v === undefined || !Object.prototype.hasOwnProperty.call(d.opcoes, String(v)) ? Object.keys(d.opcoes)[0] : String(v)];
 	if (d.tipo === 'texto') return [k, v === null || v === undefined ? '' : String(v).trim()];
 	if (d.tipo === 'data') return [k, dataIso(v)];
+	if (d.tipo === 'status_lista') return [k, listaCodigos(v).join(',')];
 	return [k, Number(v) || 0];
 }));
 
@@ -132,6 +150,16 @@ const paraLog = (cat, linha) => Object.fromEntries(Object.entries(cat).map(([k, 
 const ehWeb = (d) => d && d.tabela === 'empresa_parametros';
 const chavesWeb = (cat) => Object.keys(cat).filter((k) => ehWeb(cat[k]));
 
+/*
+ * Status disponíveis para separação (tipo 'status_lista', tabela empresa_param_status_separacao): uma linha por
+ * status escolhido (empresa_id, status_id), a mesma lista que Empresas > Parâmetros da empresa > aba do aplicativo
+ * grava pelo POST /empresa_parametros. Lista vazia = todos os status.
+ */
+const ehStatusSeparacao = (d) => d && d.tipo === 'status_lista' && d.tabela === 'empresa_param_status_separacao';
+const chavesStatus = (cat) => Object.keys(cat).filter((k) => ehStatusSeparacao(cat[k]));
+const bancoPublico = () => `${require('../../utils/banco_empresa').prefixo() || 'homologacao'}_publico`;
+const statusTabelaExiste = async () => (await consultar("SHOW TABLES LIKE 'empresa_param_status_separacao'")).length > 0;
+
 /** Função filial -> { chave: valor } com os parâmetros só da web das empresas informadas. */
 async function valoresWeb(cat, listaFiliais) {
 	const chaves = chavesWeb(cat);
@@ -141,9 +169,39 @@ async function valoresWeb(cat, listaFiliais) {
 		const linhas = await consultar(`SELECT empresa_id, ${colunas.join(', ')} FROM empresa_parametros WHERE empresa_id IN (:filiais)`, { filiais: listaFiliais });
 		for (const l of linhas) mapa.set(Number(l.empresa_id), l);
 	}
-	return (filial) => Object.fromEntries(chaves.map((k) => {
-		const l = mapa.get(Number(filial));
-		return [k, l && l[k] !== undefined && l[k] !== null ? l[k] : (cat[k].padrao ?? null)];
+	const status = new Map();
+	if (chavesStatus(cat).length && listaFiliais.length && (await statusTabelaExiste())) {
+		const linhas = await consultar('SELECT empresa_id, status_id FROM empresa_param_status_separacao WHERE empresa_id IN (:filiais) ORDER BY status_id', { filiais: listaFiliais });
+		for (const l of linhas) status.set(Number(l.empresa_id), [...(status.get(Number(l.empresa_id)) || []), Number(l.status_id)]);
+	}
+	return (filial) => ({
+		...Object.fromEntries(chaves.map((k) => {
+			const l = mapa.get(Number(filial));
+			return [k, l && l[k] !== undefined && l[k] !== null ? l[k] : (cat[k].padrao ?? null)];
+		})),
+		...Object.fromEntries(chavesStatus(cat).map((k) => [k, (status.get(Number(filial)) || []).join(',')])),
+	});
+}
+
+/** `opcoes` dos parâmetros 'status_lista': os status ativos (publico.cad_status) e os gravados, mesmo inativos. */
+async function comOpcoesDeStatus(assuntos, valores) {
+	const tem = assuntos.some((a) => (a.empresa || []).some((c) => c.tipo === 'status_lista'));
+	if (!tem) return assuntos;
+	const lista = await consultar(`SELECT CODIGO codigo, DESCRICAO descricao, SITUACAO situacao FROM ${bancoPublico()}.cad_status ORDER BY DESCRICAO`).catch(() => []);
+	return assuntos.map((a) => ({
+		...a,
+		empresa: (a.empresa || []).map((c) => {
+			if (c.tipo !== 'status_lista') return c;
+			const atuais = listaCodigos(valores && valores[c.chave]);
+			const opcoes = {};
+			for (const st of lista) {
+				const d = st;
+				const ativo = String(d.situacao ?? 'True') !== 'False';
+				if (ativo || atuais.includes(Number(d.codigo))) opcoes[d.codigo] = `${d.codigo} - ${d.descricao}${ativo ? '' : ' (inativo)'}`;
+			}
+			atuais.filter((x) => !opcoes[x]).forEach((x) => { opcoes[x] = `${x} - status que não existe mais (retire da lista)`; });
+			return { ...c, opcoes };
+		}),
 	}));
 }
 
@@ -178,22 +236,35 @@ async function comOpcoesDeEtiqueta(assuntos, filial, valores) {
 	const tem = assuntos.some((a) => (a.empresa || []).some((c) => c.tipo === 'etiqueta_modelo'));
 	if (!tem) return assuntos;
 	const modelosEtiqueta = require('../../services/etiquetas/modelos');
-	const { data: lista } = await modelosEtiqueta.listar({ origem: 'FATURAMENTO', ativo: 'S', filial }).catch(() => ({ data: [] }));
-	const padrao = lista.find((m) => m.padrao === 'S' && Number(m.filial) === Number(filial)) || lista.find((m) => m.padrao === 'S' && !m.filial);
-	const opcoesBase = {
-		0: `Modelo padrão de faturamento${padrao ? ` (hoje: ${padrao.nome})` : ''}`,
-		...Object.fromEntries(lista.map((m) => [m.id, `${m.id} - ${m.nome}${m.filial ? '' : ' (todas as empresas)'}`])),
+	const cache = new Map();
+	// Uma lista por origem/unidade do parâmetro (faturamento; pedido por volume na separação)
+	const opcoesDe = async (def) => {
+		const { origem, unidade, padraoTexto } = etiquetaDe(def);
+		const chave = `${origem}|${unidade || ''}`;
+		if (!cache.has(chave)) {
+			const { data } = await modelosEtiqueta.listar({ origem, ...(unidade ? { unidade } : {}), ativo: 'S', filial }).catch(() => ({ data: [] }));
+			const lista = (data || []).filter((m) => !unidade || m.unidade === unidade);
+			const padrao = lista.find((m) => m.padrao === 'S' && Number(m.filial) === Number(filial)) || lista.find((m) => m.padrao === 'S' && !m.filial);
+			cache.set(chave, {
+				0: `${padraoTexto}${padrao ? ` (hoje: ${padrao.nome})` : ''}`,
+				...Object.fromEntries(lista.map((m) => [m.id, `${m.id} - ${m.nome}${m.filial ? '' : ' (todas as empresas)'}`])),
+			});
+		}
+		return cache.get(chave);
 	};
-	return assuntos.map((a) => ({
-		...a,
-		empresa: (a.empresa || []).map((c) => {
-			if (c.tipo !== 'etiqueta_modelo') return c;
+	const saida = [];
+	for (const a of assuntos) {
+		const empresa = [];
+		for (const c of a.empresa || []) {
+			if (c.tipo !== 'etiqueta_modelo') { empresa.push(c); continue; }
 			const atual = Number(valores && valores[c.chave]) || 0;
-			const opcoes = { ...opcoesBase };
-			if (atual && !opcoes[atual]) opcoes[atual] = `${atual} - modelo inativo ou que não é de faturamento (vale o padrão; escolha outro)`;
-			return { ...c, opcoes };
-		}),
-	}));
+			const opcoes = { ...(await opcoesDe(c)) };
+			if (atual && !opcoes[atual]) opcoes[atual] = `${atual} - modelo inativo ou de outro tipo (vale o padrão; escolha outro)`;
+			empresa.push({ ...c, opcoes });
+		}
+		saida.push({ ...a, empresa });
+	}
+	return saida;
 }
 
 module.exports.index = async function (req, res) {
@@ -238,7 +309,8 @@ module.exports.empresa = async function (req, res) {
 		const login = await parametrosCliente.empresaDoLogin();
 		const web = await valoresWeb(cat, [filial]);
 		res.json({
-			assuntos: await comOpcoesDeEtiqueta(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), filial: linha.filial, nome: linha.nome || linha.razao_social,
+			assuntos: await comOpcoesDeStatus(await comOpcoesDeEtiqueta(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), web(filial)),
+			filial: linha.filial, nome: linha.nome || linha.razao_social,
 			valores: normalizar(cat, { ...linha, ...web(filial) }), filial_login: login ? login.filial : null,
 		});
 	} catch (erro) {
@@ -296,7 +368,8 @@ module.exports.gravarEmpresa = async function (req, res) {
 		const { valores, problemas } = validar(cat, req.body || {});
 		// Os do desktop vão para principal.empresas; os só da web, para empresa_parametros
 		const web = Object.fromEntries(Object.entries(valores).filter(([k]) => ehWeb(cat[k])));
-		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !ehWeb(cat[k])));
+		const statusSep = Object.fromEntries(Object.entries(valores).filter(([k]) => ehStatusSeparacao(cat[k])));
+		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !ehWeb(cat[k]) && !ehStatusSeparacao(cat[k])));
 		const colunasWeb = await parametrosCliente.colunasExistentes('empresa_parametros', Object.keys(web));
 		Object.keys(desktop).filter((c) => !colunas.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro não existe nesta base`));
 		Object.keys(web).filter((c) => !colunasWeb.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro ainda não existe nesta base (peça ao suporte para aplicar o script do banco)`));
@@ -306,17 +379,42 @@ module.exports.gravarEmpresa = async function (req, res) {
 			const erros = await transacaoVenda.validar({ codigo: v, filial, conferirVendedor: false });
 			erros.forEach((e) => problemas.push(`${cat[chave].rotulo}: ${e}`));
 		}
-		// Modelo de etiqueta (tipo 'etiqueta_modelo'): de faturamento, ativo, de todas as empresas ou desta
+		// Modelo de etiqueta (tipo 'etiqueta_modelo'): da origem (e unidade) do parâmetro, ativo, de todas as empresas ou desta
 		for (const [chave, v] of Object.entries(valores)) {
 			if (cat[chave].tipo !== 'etiqueta_modelo' || !v) continue;
+			const { origem, unidade } = etiquetaDe(cat[chave]);
 			const m = await require('../../services/etiquetas/modelos').ler(v);
 			if (!m) problemas.push(`${cat[chave].rotulo}: modelo ${v} não encontrado`);
-			else if (m.origem !== 'FATURAMENTO') problemas.push(`${cat[chave].rotulo}: o modelo "${m.nome}" não é de faturamento`);
+			else if (m.origem !== origem) problemas.push(`${cat[chave].rotulo}: o modelo "${m.nome}" não é ${origem === 'PEDIDO' ? 'de pedido' : 'de faturamento'}`);
+			else if (unidade && m.unidade !== unidade) problemas.push(`${cat[chave].rotulo}: o modelo "${m.nome}" não é por volume`);
 			else if (m.ativo !== 'S') problemas.push(`${cat[chave].rotulo}: o modelo "${m.nome}" está inativo`);
 			else if (m.filial && Number(m.filial) !== Number(filial)) problemas.push(`${cat[chave].rotulo}: o modelo "${m.nome}" é de outra empresa`);
 		}
+		// Status disponíveis para separação: precisam existir no cadastro de status
+		if (Object.keys(statusSep).length) {
+			if (!(await statusTabelaExiste())) {
+				Object.keys(statusSep).forEach((k) => problemas.push(`${cat[k].rotulo}: este parâmetro ainda não existe nesta base (peça ao suporte para aplicar o script do banco)`));
+			} else {
+				for (const [k, v] of Object.entries(statusSep)) {
+					const codigos = listaCodigos(v);
+					if (!codigos.length) continue;
+					const existentes = (await consultar(`SELECT CODIGO codigo FROM ${bancoPublico()}.cad_status WHERE CODIGO IN (:codigos)`, { codigos })).map((x) => Number(x.codigo));
+					const faltam = codigos.filter((c) => !existentes.includes(c));
+					if (faltam.length) problemas.push(`${cat[k].rotulo}: status ${faltam.join(', ')} não existe${faltam.length > 1 ? 'm' : ''}`);
+				}
+			}
+		}
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 		if (!Object.keys(valores).length) return res.status(422).json({ message: 'Nada a gravar.' });
+		for (const v of Object.values(statusSep)) {
+			// Troca a lista da empresa (o mesmo que o POST /empresa_parametros faz com status_separacao)
+			await principal.query('DELETE FROM empresa_param_status_separacao WHERE empresa_id = :filial', { replacements: { filial } });
+			const codigos = listaCodigos(v);
+			if (codigos.length) {
+				await principal.query(`INSERT INTO empresa_param_status_separacao (empresa_id, status_id) VALUES ${codigos.map((_, i) => `(:filial, :s${i})`).join(', ')}`,
+					{ replacements: { filial, ...Object.fromEntries(codigos.map((c, i) => [`s${i}`, c])) } });
+			}
+		}
 		if (Object.keys(desktop).length) {
 			await principal.query(`UPDATE empresas SET ${Object.keys(desktop).map((k) => `${k} = :${k}`).join(', ')} WHERE FILIAL = :filial`, { replacements: { ...desktop, filial } });
 		}
@@ -335,3 +433,6 @@ module.exports.gravarEmpresa = async function (req, res) {
 		res.status(500).json({ message: 'Não foi possível gravar os parâmetros da empresa agora.' });
 	}
 };
+
+// Para os testes (sem banco)
+module.exports._teste = { validar, legivel, normalizar, listaCodigos, comOpcoesDeEtiqueta, comOpcoesDeStatus };

@@ -408,6 +408,17 @@ const ETIQUETAS_EMPRESA = {
 	DECIMAL_PROD_UNIT_VENDAS: { tipo: 'numero', min: 0, max: 7, rotulo: 'Casas decimais do valor unitário nas vendas', ajuda: `Casas decimais dos valores unitários (preços e custos) nas vendas desta empresa.${NA_ETIQUETA}, o preço de venda, o preço unitário e os custos dos itens aparecem com estas casas; em branco, vale a casa decimal do valor unitário da empresa.` },
 };
 
+// Separação e conferência de pedidos: aplicativo de celular (separação com o carrinho) e SAX Separação (conferência e
+// embalagem no Windows). Ficam em empresa_parametros e empresa_param_status_separacao (só do SAX Web); a aba do
+// aplicativo em Empresas > Parâmetros da empresa grava os mesmos campos.
+const SEPARACAO_EMPRESA = {
+	habilitar_separacao_caixa: { ...SN, padrao: 'S', tabela: 'empresa_parametros', rotulo: 'Separação com carrinho obrigatória', ajuda: 'Sim: o separador precisa ler o carrinho (caixa) no aplicativo de celular para começar a separação, e a conferência e a embalagem no SAX Separação começam pela leitura desse carrinho, que fica "aguardando conferência" quando a separação é encerrada no celular. Não: separa sem carrinho — o aplicativo não pede nem vincula carrinho e o SAX Separação separa pelo número do pedido, como o SAX desktop. Sem configuração vale Sim. (Só no SAX Web, no aplicativo e no SAX Separação.)' },
+	// tipo 'status_lista': linhas de empresa_param_status_separacao (controllers/parametro/parametros_sistema.js); vazio = todos
+	status_separacao: { tipo: 'status_lista', max: 100, padrao: '', tabela: 'empresa_param_status_separacao', rotulo: 'Status disponíveis para separação (aplicativo e SAX Separação)', ajuda: 'Status dos pedidos que aparecem para separar na lista do aplicativo de celular e do SAX Separação. Em branco, todos os pedidos liberados aparecem. No SAX Separação, F4 mostra também os pedidos dos outros status; separar um deles exige a permissão "Separar pedido fora dos status disponíveis" (580.04) ou a autorização de quem a tem. A conferência de um carrinho que já foi separado no celular não depende destes status.' },
+	// tipo 'etiqueta_modelo' com etiqueta.origem/unidade: só os modelos de pedido por volume
+	etiqueta_modelo_separacao: { tipo: 'etiqueta_modelo', etiqueta: { origem: 'PEDIDO', unidade: 'VOLUME', padraoTexto: 'Modelo padrão de pedido por volume' }, min: 0, max: 99999999, padrao: null, tabela: 'empresa_parametros', rotulo: 'Modelo de etiqueta da separação', ajuda: 'Modelo das etiquetas de volume que o SAX Separação gera ao terminar a conferência e informar os volumes (uma por volume, n/total, com o peso e as medidas de cada volume quando o modelo as mostra). A lista mostra os modelos de pedido por volume ativos de todas as empresas e os desta (Parâmetros > Configurações de etiquetas). "Modelo padrão de pedido por volume": vale o modelo marcado como padrão de pedido — de início, o "Correios - pedido (por volume)" — e, se o padrão não for por volume, o primeiro modelo de pedido por volume. Se o modelo escolhido for inativado depois, também vale o padrão. (Só no SAX Web e no SAX Separação.)' },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -419,6 +430,7 @@ const ASSUNTOS = {
 	vendas: { rotulo: 'Vendas (orçamentos, OS e pedidos)', icone: 'fa-file-signature', sistema: VENDAS_SISTEMA, empresa: VENDAS_EMPRESA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
 	etiquetas: { rotulo: 'Etiquetas (pedidos, faturamentos e caixas)', icone: 'fa-tags', sistema: ETIQUETAS_SISTEMA, empresa: ETIQUETAS_EMPRESA },
+	separacao: { rotulo: 'Separação e conferência de pedidos', icone: 'fa-dolly-flatbed', empresa: SEPARACAO_EMPRESA },
 	vendas_compras: { rotulo: 'Orçamentos de venda e de compra', icone: 'fa-file-alt', sistema: VENDAS_COMPRAS_SISTEMA, empresa: VENDAS_COMPRAS_EMPRESA },
 	compras: { rotulo: 'Compras', icone: 'fa-shopping-cart', sistema: COMPRAS_SISTEMA, empresa: COMPRAS_EMPRESA },
 	cotacoes: { rotulo: 'Cotações de compra', icone: 'fa-balance-scale', sistema: COTACOES_SISTEMA, empresa: COTACOES_EMPRESA },
