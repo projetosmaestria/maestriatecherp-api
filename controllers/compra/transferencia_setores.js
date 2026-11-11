@@ -62,7 +62,7 @@ const NOMES_PERMISSAO = {
 	'053.01': 'Consultar', '053.02': 'Novo', '053.03': 'Alterar', '053.04': 'Relatórios', '053.05': 'Cancelar', '053.06': 'Efetuar',
 	'053.07': 'Efetuar com estoque insuficiente na origem', '053.08': 'Visualizar relatório com o custo médio do produto',
 	'053.09': 'Visualizar relatório com o preço de venda do produto', '053.11': 'Efetuar transferência sendo o Responsável',
-	'053.12': 'Obrigatório informar ordem de produção para efetuar transferência entre setores',
+	'053.12': 'Não Obrigatório informar ordem de produção para efetuar transferência entre setores',
 };
 const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Estoque &gt; Movimentação interna &gt; 053 - Requisições e Transferências';
 const caminho = (codigo) => `<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; ${codigo} - ${NOMES_PERMISSAO[codigo] || ''}</small>`;
