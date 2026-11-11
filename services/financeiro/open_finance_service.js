@@ -24,8 +24,9 @@ const fetchHttp = (...a) => (globalThis.fetch || require('node-fetch'))(...a);
  *   - falha de sincronização e consentimento vencendo (até 15 dias) avisam no sino o usuário da conta.
  */
 
-const PAGINA = 100;
-const MAX_PAGINAS = 50;
+// A TecnoSpeed recusa pageLimit acima de 50 (422); 100 páginas mantêm até 5.000 transações por sincronização
+const PAGINA = 50;
+const MAX_PAGINAS = 100;
 const DIAS_PRIMEIRA = 90;
 const DIAS_FOLGA = 3;
 const DIAS_AVISO_CONSENTIMENTO = 15;
