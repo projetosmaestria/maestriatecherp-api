@@ -114,7 +114,13 @@ async function chamar(metodo, rota, cnpj, corpo) {
 	let json = null;
 	try { json = JSON.parse(texto); } catch (e) { json = null; }
 	if (!resposta.ok) {
-		const msg = json && (json.message || (Array.isArray(json.errors) && json.errors.map((e) => e.message).join('; '))) || `HTTP ${resposta.status}`;
+		// O motivo da recusa costuma vir em errors/error/detail (o message do 422 é só "Unprocessable Entity")
+		const lerErros = (v) => (Array.isArray(v) ? v.map((e) => (e && typeof e === 'object' ? [e.field || e.param, e.message || e.msg || e.description].filter(Boolean).join(': ') : e)).join('; ')
+			: v && typeof v === 'object' ? Object.entries(v).map(([k, m]) => `${k}: ${Array.isArray(m) ? m.join(', ') : typeof m === 'object' ? JSON.stringify(m) : m}`).join('; ') : v || '');
+		const detalhe = json ? [lerErros(json.errors), lerErros(json.error), json.detail, json.data && json.data.message].filter((x) => x && typeof x === 'string').join('; ') : '';
+		const msg = [json && json.message, detalhe].filter(Boolean).join(' - ') || `HTTP ${resposta.status}`;
+		// Resposta inteira no console para o suporte (sem as credenciais, que vão só nos cabeçalhos; o hash da conta é encurtado)
+		console.error(`[Open Finance] HTTP ${resposta.status} em ${metodo} ${rota.replace(/accountHash=([^&]{6})[^&]*/, 'accountHash=$1...')} (pagador ${String(cnpj || '').replace(/\D/g, '') || 'sem CNPJ'}):`, texto.slice(0, 2000));
 		throw new ErroOpenFinance(502, `O provedor do Open Finance recusou a consulta: ${msg}`);
 	}
 	return json;
