@@ -166,6 +166,11 @@ const TELAS = {
 		const f = require('../imobiliaria/tabela_irpf_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Cadastros > Tabela de isenção e redução do IR
+	tabelas_reducao: () => {
+		const f = require('../imobiliaria/tabela_reducao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Cadastros > Imóveis (colunas de shopping só com o módulo)
 	imoveis: () => {
 		const f = require('../imobiliaria/imovel_filtros');
@@ -381,6 +386,11 @@ const TELAS = {
 	produtos_alteracao: () => {
 		const s = require('../../services/vendas/produto_alteracao');
 		return { colunas: async () => s.catalogo.colunas((await s.consulta.estrutura()).cad_prod), permitido: async () => () => true };
+	},
+	// Venda e Faturamento > Serviços > Cadastro
+	servicos: () => {
+		const c = require('../../services/vendas/servico_cadastro/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');

@@ -142,6 +142,10 @@ const TELAS = {
 		const f = require('../imobiliaria/tabela_irpf_filtros');
 		return { nome: 'Tabela do imposto de renda', campos: f.campos(), permitido: f.permitido };
 	},
+	tabelas_reducao: () => {
+		const f = require('../imobiliaria/tabela_reducao_filtros');
+		return { nome: 'Tabela de isenção e redução do IR', campos: f.campos(), permitido: f.permitido };
+	},
 	imoveis: () => {
 		const f = require('../imobiliaria/imovel_filtros');
 		return { nome: 'Imóveis', campos: f.campos(), permitido: f.permitido };
@@ -313,6 +317,10 @@ const TELAS = {
 	modelos_produto: () => {
 		const c = require('../../services/vendas/modelo_produto/catalogo');
 		return { nome: 'Modelos de produto', campos: c.campos(), permitido: async () => () => true };
+	},
+	servicos: () => {
+		const c = require('../../services/vendas/servico_cadastro/catalogo');
+		return { nome: 'Serviços', campos: c.campos(), permitido: async () => () => true };
 	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
