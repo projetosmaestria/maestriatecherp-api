@@ -6,6 +6,7 @@ const parametrosCliente = require('../../utils/parametros_cliente');
 const { ASSUNTOS, todos, UFS_BRASIL } = require('../../utils/parametros_catalogo');
 const parametrosWeb = require('../../utils/parametros_web');
 const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda');
+const statusEmpresa = require('../../services/parametro/status_empresa');
 
 /*
  * Tela Parâmetros > Parâmetros do sistema (SAX Web): parâmetros do desktop usados pelas telas do SAX Web, por
@@ -158,14 +159,14 @@ const ehWeb = (d) => d && d.tabela === 'empresa_parametros';
 const chavesWeb = (cat) => Object.keys(cat).filter((k) => ehWeb(cat[k]));
 
 /*
- * Status disponíveis para separação (tipo 'status_lista', tabela empresa_param_status_separacao): uma linha por
- * status escolhido (empresa_id, status_id), a mesma lista que Empresas > Parâmetros da empresa > aba do aplicativo
- * grava pelo POST /empresa_parametros. Lista vazia = todos os status.
+ * Listas de status por empresa (tipo 'status_lista', `tabela` empresa_param_status_separacao ou
+ * empresa_param_status_conferencia; services/parametro/status_empresa.js): uma linha por status escolhido, a mesma
+ * lista que Empresas > Parâmetros da empresa > aba do aplicativo grava pelo POST /empresa_parametros. Lista vazia =
+ * todos os status.
  */
-const ehStatusSeparacao = (d) => d && d.tipo === 'status_lista' && d.tabela === 'empresa_param_status_separacao';
-const chavesStatus = (cat) => Object.keys(cat).filter((k) => ehStatusSeparacao(cat[k]));
+const ehStatusLista = (d) => d && d.tipo === 'status_lista' && statusEmpresa.NOMES.includes(d.tabela);
+const chavesStatus = (cat) => Object.keys(cat).filter((k) => ehStatusLista(cat[k]));
 const bancoPublico = () => `${require('../../utils/banco_empresa').prefixo() || 'homologacao'}_publico`;
-const statusTabelaExiste = async () => (await consultar("SHOW TABLES LIKE 'empresa_param_status_separacao'")).length > 0;
 
 /** Função filial -> { chave: valor } com os parâmetros só da web das empresas informadas. */
 async function valoresWeb(cat, listaFiliais) {
@@ -176,17 +177,17 @@ async function valoresWeb(cat, listaFiliais) {
 		const linhas = await consultar(`SELECT empresa_id, ${colunas.join(', ')} FROM empresa_parametros WHERE empresa_id IN (:filiais)`, { filiais: listaFiliais });
 		for (const l of linhas) mapa.set(Number(l.empresa_id), l);
 	}
+	// Uma leitura por tabela de status (Map filial -> códigos)
 	const status = new Map();
-	if (chavesStatus(cat).length && listaFiliais.length && (await statusTabelaExiste())) {
-		const linhas = await consultar('SELECT empresa_id, status_id FROM empresa_param_status_separacao WHERE empresa_id IN (:filiais) ORDER BY status_id', { filiais: listaFiliais });
-		for (const l of linhas) status.set(Number(l.empresa_id), [...(status.get(Number(l.empresa_id)) || []), Number(l.status_id)]);
+	for (const k of chavesStatus(cat)) {
+		if (!status.has(cat[k].tabela)) status.set(cat[k].tabela, await statusEmpresa.ler(cat[k].tabela, listaFiliais));
 	}
 	return (filial) => ({
 		...Object.fromEntries(chaves.map((k) => {
 			const l = mapa.get(Number(filial));
 			return [k, l && l[k] !== undefined && l[k] !== null ? l[k] : (cat[k].padrao ?? null)];
 		})),
-		...Object.fromEntries(chavesStatus(cat).map((k) => [k, (status.get(Number(filial)) || []).join(',')])),
+		...Object.fromEntries(chavesStatus(cat).map((k) => [k, (status.get(cat[k].tabela).get(Number(filial)) || []).join(',')])),
 	});
 }
 
@@ -375,8 +376,8 @@ module.exports.gravarEmpresa = async function (req, res) {
 		const { valores, problemas } = validar(cat, req.body || {});
 		// Os do desktop vão para principal.empresas; os só da web, para empresa_parametros
 		const web = Object.fromEntries(Object.entries(valores).filter(([k]) => ehWeb(cat[k])));
-		const statusSep = Object.fromEntries(Object.entries(valores).filter(([k]) => ehStatusSeparacao(cat[k])));
-		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !ehWeb(cat[k]) && !ehStatusSeparacao(cat[k])));
+		const listasStatus = Object.fromEntries(Object.entries(valores).filter(([k]) => ehStatusLista(cat[k])));
+		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !ehWeb(cat[k]) && !ehStatusLista(cat[k])));
 		const colunasWeb = await parametrosCliente.colunasExistentes('empresa_parametros', Object.keys(web));
 		Object.keys(desktop).filter((c) => !colunas.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro não existe nesta base`));
 		Object.keys(web).filter((c) => !colunasWeb.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro ainda não existe nesta base (peça ao suporte para aplicar o script do banco)`));
@@ -397,31 +398,20 @@ module.exports.gravarEmpresa = async function (req, res) {
 			else if (m.ativo !== 'S') problemas.push(`${cat[chave].rotulo}: o modelo "${m.nome}" está inativo`);
 			else if (m.filial && Number(m.filial) !== Number(filial)) problemas.push(`${cat[chave].rotulo}: o modelo "${m.nome}" é de outra empresa`);
 		}
-		// Status disponíveis para separação: precisam existir no cadastro de status
-		if (Object.keys(statusSep).length) {
-			if (!(await statusTabelaExiste())) {
-				Object.keys(statusSep).forEach((k) => problemas.push(`${cat[k].rotulo}: este parâmetro ainda não existe nesta base (peça ao suporte para aplicar o script do banco)`));
-			} else {
-				for (const [k, v] of Object.entries(statusSep)) {
-					const codigos = listaCodigos(v);
-					if (!codigos.length) continue;
-					const existentes = (await consultar(`SELECT CODIGO codigo FROM ${bancoPublico()}.cad_status WHERE CODIGO IN (:codigos)`, { codigos })).map((x) => Number(x.codigo));
-					const faltam = codigos.filter((c) => !existentes.includes(c));
-					if (faltam.length) problemas.push(`${cat[k].rotulo}: status ${faltam.join(', ')} não existe${faltam.length > 1 ? 'm' : ''}`);
-				}
+		// Listas de status (separação no celular, conferência no SAX Separação): a tabela precisa existir e os
+		// status, no cadastro de status
+		for (const [k, v] of Object.entries(listasStatus)) {
+			if (!(await statusEmpresa.existe(cat[k].tabela))) {
+				problemas.push(`${cat[k].rotulo}: este parâmetro ainda não existe nesta base (peça ao suporte para aplicar o script do banco)`);
+				continue;
 			}
+			const erro = statusEmpresa.mensagemInexistentes(await statusEmpresa.inexistentes(listaCodigos(v)));
+			if (erro) problemas.push(`${cat[k].rotulo}: ${erro}`);
 		}
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 		if (!Object.keys(valores).length) return res.status(422).json({ message: 'Nada a gravar.' });
-		for (const v of Object.values(statusSep)) {
-			// Troca a lista da empresa (o mesmo que o POST /empresa_parametros faz com status_separacao)
-			await principal.query('DELETE FROM empresa_param_status_separacao WHERE empresa_id = :filial', { replacements: { filial } });
-			const codigos = listaCodigos(v);
-			if (codigos.length) {
-				await principal.query(`INSERT INTO empresa_param_status_separacao (empresa_id, status_id) VALUES ${codigos.map((_, i) => `(:filial, :s${i})`).join(', ')}`,
-					{ replacements: { filial, ...Object.fromEntries(codigos.map((c, i) => [`s${i}`, c])) } });
-			}
-		}
+		// Troca a lista da empresa (o mesmo que o POST /empresa_parametros faz com status_separacao/status_conferencia)
+		for (const [k, v] of Object.entries(listasStatus)) await statusEmpresa.gravar(cat[k].tabela, filial, listaCodigos(v));
 		if (Object.keys(desktop).length) {
 			await principal.query(`UPDATE empresas SET ${Object.keys(desktop).map((k) => `${k} = :${k}`).join(', ')} WHERE FILIAL = :filial`, { replacements: { ...desktop, filial } });
 		}
@@ -442,4 +432,4 @@ module.exports.gravarEmpresa = async function (req, res) {
 };
 
 // Para os testes (sem banco)
-module.exports._teste = { validar, legivel, normalizar, listaCodigos, comOpcoesDeEtiqueta, comOpcoesDeStatus };
+module.exports._teste = { validar, legivel, normalizar, listaCodigos, comOpcoesDeEtiqueta, comOpcoesDeStatus, valoresWeb };

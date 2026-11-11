@@ -408,6 +408,7 @@ module.exports.excluir = async function (codigos) {
 	await principal.transaction(async (t) => {
 		await principal.query('DELETE FROM parametro_web_campos WHERE id_empresa IN (:codigos)', { replacements: { codigos }, transaction: t }).catch(() => null);
 		await principal.query('DELETE FROM empresa_param_status_separacao WHERE empresa_id IN (:codigos)', { replacements: { codigos }, transaction: t }).catch(() => null);
+		await principal.query('DELETE FROM empresa_param_status_conferencia WHERE empresa_id IN (:codigos)', { replacements: { codigos }, transaction: t }).catch(() => null);
 		await principal.query('DELETE FROM empresa_parametros WHERE empresa_id IN (:codigos)', { replacements: { codigos }, transaction: t }).catch(() => null);
 		await principal.query('DELETE FROM empresas WHERE FILIAL IN (:codigos)', { replacements: { codigos }, transaction: t });
 	});

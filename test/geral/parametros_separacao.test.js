@@ -1,7 +1,8 @@
 /*
  * Parâmetros da empresa do assunto "Separação e conferência de pedidos" (utils/parametros_catalogo.js) na tela
  * Empresas > Parâmetros da empresa > Regras das telas (controllers/parametro/parametros_sistema.js): carrinho
- * obrigatório (S/N), status disponíveis (lista de status, tabela empresa_param_status_separacao) e modelo de etiqueta
+ * obrigatório (S/N), status disponíveis para separação no celular (empresa_param_status_separacao) e para conferência
+ * no SAX Separação (empresa_param_status_conferencia) e modelo de etiqueta
  * da separação (só modelos de pedido por volume). Sem banco. Rodar: npx jest test/geral/parametros_separacao
  */
 jest.mock('../../databases/sq_principal', () => ({ query: jest.fn(async () => []) }));
@@ -25,9 +26,14 @@ const { _teste: t } = require('../../controllers/parametro/parametros_sistema');
 const cat = todos('empresa');
 
 describe('catálogo', () => {
-	test('os três parâmetros da separação, por empresa, com rótulo e explicação', () => {
+	test('os parâmetros da separação e da conferência, por empresa, com rótulo e explicação', () => {
 		expect(cat.habilitar_separacao_caixa).toMatchObject({ tipo: 'sn', padrao: 'S', tabela: 'empresa_parametros', rotulo: 'Separação com carrinho obrigatória' });
-		expect(cat.status_separacao).toMatchObject({ tipo: 'status_lista', tabela: 'empresa_param_status_separacao', rotulo: 'Status disponíveis para separação (aplicativo e SAX Separação)' });
+		expect(cat.status_separacao).toMatchObject({ tipo: 'status_lista', padrao: '', tabela: 'empresa_param_status_separacao', rotulo: 'Status disponíveis para separação (aplicativo de celular)' });
+		expect(cat.status_separacao.ajuda).not.toMatch(/F4|580\.04/);
+		expect(cat.status_conferencia).toMatchObject({ tipo: 'status_lista', padrao: '', tabela: 'empresa_param_status_conferencia', rotulo: 'Status disponíveis para conferência (SAX Separação)' });
+		expect(cat.status_conferencia.ajuda).toMatch(/F4/);
+		expect(cat.status_conferencia.ajuda).toMatch(/580\.04/);
+		expect(cat.status_conferencia.ajuda).toMatch(/Em branco, todos os pedidos liberados/);
 		expect(cat.etiqueta_modelo_separacao).toMatchObject({ tipo: 'etiqueta_modelo', etiqueta: { origem: 'PEDIDO', unidade: 'VOLUME' } });
 		expect(cat.habilitar_separacao_caixa.ajuda).toMatch(/Sim: o separador precisa ler o carrinho/);
 	});
@@ -42,6 +48,28 @@ describe('status disponíveis (lista)', () => {
 		expect(t.legivel(cat.status_separacao, '')).toBe('Todos os status');
 		expect(t.legivel(cat.status_separacao, '1,3')).toBe('1, 3');
 		expect(t.normalizar({ status_separacao: cat.status_separacao }, { status_separacao: '5,2' }).status_separacao).toBe('2,5');
+		expect(t.validar(cat, { status_conferencia: '9,4' }).valores.status_conferencia).toBe('4,9');
+		expect(t.legivel(cat.status_conferencia, '')).toBe('Todos os status');
+	});
+	test('valores: cada lista lê a sua tabela (sem as linhas nulas)', async () => {
+		principal.query.mockImplementation(async (sql) => {
+			if (/SHOW TABLES/.test(sql)) return [{ t: 1 }];
+			if (/FROM empresa_param_status_separacao/.test(sql)) return [{ empresa_id: 1, status_id: 1 }, { empresa_id: 1, status_id: 3 }];
+			if (/FROM empresa_param_status_conferencia/.test(sql)) return [{ empresa_id: 1, status_id: 7 }];
+			return [];
+		});
+		const v = (await t.valoresWeb({ status_separacao: cat.status_separacao, status_conferencia: cat.status_conferencia }, [1]))(1);
+		expect(v).toEqual({ status_separacao: '1,3', status_conferencia: '7' });
+		expect(principal.query.mock.calls.filter(([sql]) => /status_id IS NOT NULL/.test(sql))).toHaveLength(2);
+		principal.query.mockReset();
+		principal.query.mockImplementation(async () => []);
+	});
+	test('sem a tabela da conferência (script não aplicado), a lista vem vazia (todos)', async () => {
+		principal.query.mockImplementation(async (sql) => (/SHOW TABLES LIKE 'empresa_param_status_separacao'/.test(sql) ? [{ t: 1 }] : /FROM empresa_param_status_separacao/.test(sql) ? [{ empresa_id: 2, status_id: 5 }] : []));
+		const v = (await t.valoresWeb({ status_separacao: cat.status_separacao, status_conferencia: cat.status_conferencia }, [2]))(2);
+		expect(v).toEqual({ status_separacao: '5', status_conferencia: '' });
+		principal.query.mockReset();
+		principal.query.mockImplementation(async () => []);
 	});
 	test('opções: status ativos e os gravados mesmo inativos', async () => {
 		principal.query.mockResolvedValueOnce([
