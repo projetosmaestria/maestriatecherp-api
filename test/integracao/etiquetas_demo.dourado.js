@@ -8,7 +8,7 @@
  *   ETIQUETAS_SAIDA=/pasta  grava os PDFs gerados nessa pasta (para conferir)
  *
  * O que o teste grava (modelo copiado e emissões) é apagado no fim; os dados do demo/dados/etiquetas.js são refeitos
- * no início.
+ * no início. Os pedidos não são fixos: o gerador escolhe os que servem (dadosDemo.pedidos) e o teste usa esses códigos.
  */
 const path = require('path');
 
@@ -33,6 +33,13 @@ let token;
 const geracoes = [];
 const criados = [];
 const ids = {};
+// Pedidos escolhidos pelo gerador: P1 (3 volumes, 3 caixas, 1 faturada), P2 (2 volumes, 2 caixas), P3 (1 volume),
+// SEM (sem volumes) e OUTRA (empresa 2, não liberada ao Rafael)
+let P1;
+let P2;
+let P3;
+let SEM;
+let OUTRA;
 
 async function chamar(usuario, metodo, rota, corpo) {
 	let r = request(app)[metodo](rota).set('token-api-sax', token).set('x-access-token', jwt.sign({ codigo: usuario }, process.env.SECRET));
@@ -54,6 +61,9 @@ beforeAll(async () => {
 	if (u.PREFIXO !== 'demo') throw new Error('Só nos bancos demo_*.');
 	await u.prepararApi().catch(() => {}); // API demo no ar: o gerador copia o modelo de exemplo por ela (sem ela, só avisa)
 	await dadosDemo.gerar();
+	[P1, P2, P3] = dadosDemo.pedidos.comVolume.map((p) => p.codigo);
+	SEM = dadosDemo.pedidos.semVolume;
+	OUTRA = dadosDemo.pedidos.outraEmpresa;
 	app = require('../../app');
 	token = await tokenAplicacao();
 	for (const m of await u.sql(`SELECT ID, CHAVE_SISTEMA FROM ${u.T('publico', 'etiqueta_modelo')} WHERE SISTEMA = 'S'`)) ids[m.CHAVE_SISTEMA] = m.ID;
@@ -81,7 +91,7 @@ test('modelos prontos listados (os 6, com 3 padrões)', async () => {
 });
 
 test('PDF de pedidos no rolo dos Correios: 3 + 2 volumes = 5 etiquetas do tamanho do rolo', async () => {
-	const r = await chamar(1, 'post', '/etiquetas/gerar', { modelo_id: ids.CORREIOS_PEDIDO, registros: [{ id: 43 }, { id: 51 }], extras: { texto1: 'Frágil – manuseie com cuidado' } });
+	const r = await chamar(1, 'post', '/etiquetas/gerar', { modelo_id: ids.CORREIOS_PEDIDO, registros: [{ id: P1 }, { id: P2 }], extras: { texto1: 'Frágil – manuseie com cuidado' } });
 	expect(r.status).toBe(200);
 	expect(r.headers['content-type']).toMatch(/application\/pdf/);
 	expect(r.headers['x-etiquetas-total']).toBe('5');
@@ -93,10 +103,10 @@ test('PDF de pedidos no rolo dos Correios: 3 + 2 volumes = 5 etiquetas do tamanh
 });
 
 test('pedido sem volumes: 422 pedindo a quantidade; com a quantidade informada, gera', async () => {
-	let r = await chamar(1, 'post', '/etiquetas/gerar', { modelo_id: ids.CORREIOS_PEDIDO, registros: [{ id: dadosDemo.PEDIDO_SEM_VOLUME }] });
+	let r = await chamar(1, 'post', '/etiquetas/gerar', { modelo_id: ids.CORREIOS_PEDIDO, registros: [{ id: SEM }] });
 	expect(r.status).toBe(422);
-	expect(json(r).sem_volume).toEqual([`Pedido ${dadosDemo.PEDIDO_SEM_VOLUME}`]);
-	r = await chamar(1, 'post', '/etiquetas/gerar', { modelo_id: ids.CORREIOS_PEDIDO, registros: [{ id: dadosDemo.PEDIDO_SEM_VOLUME, volumes: 2 }], simular: true });
+	expect(json(r).sem_volume).toEqual([`Pedido ${SEM}`]);
+	r = await chamar(1, 'post', '/etiquetas/gerar', { modelo_id: ids.CORREIOS_PEDIDO, registros: [{ id: SEM, volumes: 2 }], simular: true });
 	expect(r.status).toBe(200);
 	expect(json(r).total).toBe(2);
 });
@@ -120,25 +130,25 @@ test('PDF de notas (Correios) e do DANFE simplificado em etiqueta', async () => 
 });
 
 test('caixas da separação: só as não faturadas, numeradas entre todas as caixas do pedido', async () => {
-	let r = await chamar(1, 'post', '/etiquetas/gerar', { modelo_id: ids.CAIXA_SEPARACAO, registros: [{ id: 43 }], simular: true });
+	let r = await chamar(1, 'post', '/etiquetas/gerar', { modelo_id: ids.CAIXA_SEPARACAO, registros: [{ id: P1 }], simular: true });
 	expect(json(r).total).toBe(2);
-	r = await chamar(1, 'get', '/etiquetas/documentos/CAIXA?ids=43');
+	r = await chamar(1, 'get', `/etiquetas/documentos/CAIXA?ids=${P1}`);
 	expect(json(r).data[0].caixas.map((c) => c.numero)).toEqual(['2/3', '3/3']);
-	r = await chamar(1, 'post', '/etiquetas/gerar', { modelo_id: ids.CAIXA_SEPARACAO, registros: [{ id: 43 }, { id: 51 }] });
+	r = await chamar(1, 'post', '/etiquetas/gerar', { modelo_id: ids.CAIXA_SEPARACAO, registros: [{ id: P1 }, { id: P2 }] });
 	expect(r.status).toBe(200);
 	expect(r.headers['x-etiquetas-total']).toBe('4');
 	guardar('caixas_separacao.pdf', r);
 });
 
 test('item do pedido e endereçamento em folha Pimaco a partir da posição 9', async () => {
-	let r = await chamar(1, 'get', '/etiquetas/documentos/PEDIDO?ids=43');
+	let r = await chamar(1, 'get', `/etiquetas/documentos/PEDIDO?ids=${P1}`);
 	const itens = json(r).data[0].itens;
 	expect(itens.length).toBeGreaterThan(0);
-	r = await chamar(1, 'post', '/etiquetas/gerar', { modelo_id: ids.ITEM_PEDIDO_100X50, registros: [{ id: 43, itens: [{ seq: itens[0].seq, copias: 2 }] }] });
+	r = await chamar(1, 'post', '/etiquetas/gerar', { modelo_id: ids.ITEM_PEDIDO_100X50, registros: [{ id: P1, itens: [{ seq: itens[0].seq, copias: 2 }] }] });
 	expect(r.status).toBe(200);
 	expect(r.headers['x-etiquetas-total']).toBe('2');
 	guardar('itens_pedido.pdf', r);
-	r = await chamar(1, 'post', '/etiquetas/gerar', { modelo_id: ids.ENDERECO_PEDIDO_PIMACO_6183, registros: [{ id: 43 }, { id: 51 }, { id: 66 }], posicao_inicial: 9 });
+	r = await chamar(1, 'post', '/etiquetas/gerar', { modelo_id: ids.ENDERECO_PEDIDO_PIMACO_6183, registros: [{ id: P1 }, { id: P2 }, { id: P3 }], posicao_inicial: 9 });
 	expect(r.status).toBe(200);
 	expect(r.headers['x-etiquetas-paginas']).toBe('2');
 	expect(paginas(r.body)[0].map(Math.round)).toEqual([612, 792]); // Carta
@@ -149,12 +159,12 @@ test('permissões e empresa não liberada: Carla e Rafael só têm 322.01', asyn
 	let r = await chamar(2, 'post', '/etiquetas/gerar', { modelo_id: ids.DANFE_SIMPLIFICADO_ETIQUETA, registros: [{ id: ids.NF2111 }] });
 	expect(r.status).toBe(403);
 	expect(json(r).message).toMatch(/112 - Faturamentos/);
-	r = await chamar(2, 'post', '/etiquetas/gerar', { modelo_id: ids.CORREIOS_PEDIDO, registros: [{ id: 43 }], simular: true });
+	r = await chamar(2, 'post', '/etiquetas/gerar', { modelo_id: ids.CORREIOS_PEDIDO, registros: [{ id: P1 }], simular: true });
 	expect(r.status).toBe(200);
-	// Pedido 76 é da empresa 2, não liberada para o Rafael (Carla tem as empresas 1 e 2)
-	r = await chamar(3, 'post', '/etiquetas/gerar', { modelo_id: ids.CORREIOS_PEDIDO, registros: [{ id: 76, volumes: 1 }] });
+	// O pedido OUTRA é da empresa 2, não liberada para o Rafael (Carla tem as empresas 1 e 2)
+	r = await chamar(3, 'post', '/etiquetas/gerar', { modelo_id: ids.CORREIOS_PEDIDO, registros: [{ id: OUTRA, volumes: 1 }] });
 	expect(r.status).toBe(404);
-	expect(json(r).faltam).toEqual([76]);
+	expect(json(r).faltam).toEqual([OUTRA]);
 	r = await chamar(2, 'post', `/etiquetas/modelos/${ids.CORREIOS_PEDIDO}/copiar`, { nome: 'Cópia da Carla' });
 	expect(r.status).toBe(403);
 });
@@ -190,8 +200,8 @@ test('prévia com dados de exemplo, folha de calibração, parâmetro ao faturar
 	expect(r.headers['x-etiquetas-total']).toBe('30');
 	r = await chamar(1, 'get', '/etiquetas/parametros/faturar?filial=1');
 	expect(json(r)).toMatchObject({ imprimir: 'N', modelo: { id: ids.DANFE_SIMPLIFICADO_ETIQUETA } });
-	r = await chamar(1, 'get', '/etiquetas/emissoes?origem=PEDIDO&registros=43');
+	r = await chamar(1, 'get', `/etiquetas/emissoes?origem=PEDIDO&registros=${P1}`);
 	const minhas = json(r).data.filter((e) => geracoes.includes(e.geracao));
 	expect(minhas.length).toBeGreaterThan(0);
-	expect(minhas[0]).toMatchObject({ origem: 'PEDIDO', registro_id: 43, formato: 'PDF' });
+	expect(minhas[0]).toMatchObject({ origem: 'PEDIDO', registro_id: P1, formato: 'PDF' });
 });
