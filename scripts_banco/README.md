@@ -9,6 +9,8 @@ Regras (ver também a seção "Revisão do banco de dados" do CLAUDE.md do front
 - todo script novo fica nesta pasta e entra na tabela abaixo, na mesma entrega;
 - faça backup das tabelas alteradas antes de aplicar e avise o impacto no SAX desktop;
 - não crie chave estrangeira em campo que o desktop grava com `0` para "sem vínculo";
+- não exclua registros órfãos: o campo que faz o vínculo com o registro que não existe mais recebe `NULL` (se a coluna
+  for `NOT NULL`, o script antes a altera para aceitar nulo);
 - rode com o cliente em UTF-8 para os comentários e textos manterem os acentos.
 
 ## Ordem de aplicação
@@ -34,6 +36,44 @@ Os scripts são independentes entre si, exceto:
    as da remessa; é o único script que cria gatilhos em `ct_pagar` — os da alçada saíram do `script_alcadas_pagar.sql`)
    → `script_bancos_ispb.sql` → `script_pagamento_remessa_permissoes.sql` (depois do `script_alcadas_permissoes.sql`).
    Num cliente novo, rode o `script_alcadas_pagar.sql` antes do `script_ct_pagar_gatilhos.sql`, mesmo sem usar a alçada.
+9. `script_etiquetas.sql` depois do `script_separacao_caixa_parametros.sql` (a seção 3 acrescenta o parâmetro "imprimir
+   etiquetas ao faturar" em `empresa_parametros`; sem a tabela, só essa seção não faz nada) e antes de subir a API com
+   as rotas `/etiquetas`.
+
+## Atualização pelo desktop (versao_script_sax)
+
+O desktop aplica nos clientes os scripts da tabela `versao_script_sax` (banco `xkeyhosts17`, ver `uExecutaScripts.pas`):
+comandos diretos, cada um com `/***descrição***/` e `/***IGNORAR_FALHA***/`, bancos como `banco_principal`,
+`banco_publico`... (o desktop troca pelo nome real), sem `USE`, sem procedure e sem `DELIMITER`; um `ALTER` por
+coluna ou índice; nada de `;` dentro de textos. Gatilho só no modo `/***TRIGGER***/` (o script inteiro passa a ser
+dividido por esse marcador), numa versão separada. Todo script novo desta pasta precisa entrar também na tabela.
+
+Em 10/11/2026 entraram os scripts desta pasta que faltavam (convertidos e testados num banco com a estrutura do demo
+sem os objetos, como num cliente novo, e de novo sobre o resultado):
+
+| Versão | Scripts |
+|---|---|
+| 4.2.8.2 | motoristas_caixas_permissoes, modelos_veiculos, redes_subregioes, tipos_pedido_grupos_usuario, produtos_grades_permissoes, status_dre_permissoes, colaboradores, alteracao_dinamica_clientes, atividades, parametro_web_campos, integracao_empresa, separacao_ocorrencias_permissoes |
+| 4.2.8.3 | log_estoque, margens_niveis, tabelas_precos, precos, caixa_balcao_indices, formas_pagamento, foto_obrigatoria_faturamento, separacao_ocorrencias, movinterno_indices |
+| 4.2.8.4 | contas_receber, conciliacao_bancaria, financeiro_cadastros, dre_tabelas, dre_revisao |
+| 4.2.8.5 | ppcp_indices, roteiro_grupo, ppcp_ordem_producao_indices, previsao_carregamento_permissoes |
+| 4.2.8.6 | cotacao_compra, cotacao_link_publico, solicitacao_servico |
+| 4.2.8.7 | alcadas_pagar (sem os gatilhos), alcadas_pagar_etapa2, alcadas_pagar_etapa3, alcadas_permissoes, pagamento_remessa, bancos_ispb, pagamento_remessa_permissoes, projetos_permissoes, projeto_vt_survey |
+| 4.2.8.8 | bandeiras_feriados_permissoes, cartao_bandeiras, link_pagamento_permissoes, agrupamento, credito_cliente, desconto_duplicata_indice, despesas_viagem_indices, fluxo_caixa |
+| 4.2.8.9 | ambientes_permissoes, ambientes_indices, garantias_permissoes, seguradoras_permissoes, centros_distribuicao_permissoes, detalhamentos_gnre, documentos_gnre_indices, produtos_gnre_indices, receitas_gnre_indices, regras_iss, regras_fcp_indices, series_indices, status_ordem_servico_indices, tabela_anp_indices, tabela_cest_indices |
+| 4.2.9.0 | tipos_administracao, imoveis_indices, ramos_indices |
+| 4.2.9.1 | gatilhos de `aprovacao_trilha` (alcadas_pagar) e de `ct_pagar` (ct_pagar_gatilhos), modo `/***TRIGGER***/` (regravada em 11/11/2026, id 3317, depois de apagada da tabela) |
+| 4.2.9.2 | itens_regra_ibscbs_tipo |
+| 4.2.9.3 | gravada por outra sessão em 11/11/2026 (id 3319): gatilhos de `aprovacao_trilha` e `ct_pagar` de novo, em outro formato |
+| 4.2.9.4 | transacao_venda_web (id 3320, 11/11/2026) |
+| 4.2.9.5 | etiquetas (id 3321, 11/11/2026; sem o `SET NAMES`, que estragaria os acentos da semente vinda do texto latin1) |
+
+Já estavam na tabela (versões de 4.2.4.6 a 4.2.8.0): separacao_caixa_parametros, log_alteracao, vinculos_fornecedor,
+contas_movimento_open_finance, faturamento_app_whatsapp, filtro_salvo, integracao_conciliadora_unica,
+cliente_vinculos_unicos, notificacoes, ppcp_permissoes, ppcp_cadastros_ativo_indices, roteiro_ferramenta_conjunto,
+parametros_web, produtos_auxiliares_permissoes, fila_etiquetas e celula_impressora_linguagem. O tabela_irpf_indices
+não entrou: a tabela criada pelo desktop já tem o índice `IDX_TABELA_FAIXA` (LIG_ID_TABELA, FAIXA), e o script não faz
+nada nesse caso.
 
 ## Scripts
 
@@ -130,3 +170,7 @@ Atualize a coluna ao aplicar em um cliente.
 | script_projeto_vt_survey.sql | 10/11/2026 | Cadastro de projetos (obras): colunas `publico.projeto.DATA_VISITA_TECNICA`, `DATA_SURVEY` e `DATA_PROJETO` (datas da visita técnica, do survey e da conclusão do projeto; vazio = não feito), preenchidas em Financeiro > Cadastros > Projetos (obras) e lidas pela PPCP > Previsão de carregamento pelo projeto do pedido (`cad_orca.ID_PROJETO`); reexecutável | 3 colunas | Nenhum: o desktop lê o projeto com `select *` e campos persistentes e grava só os campos dele; as colunas aceitam NULL | engepad e demo em 10/11/2026 (backup `bkp_projeto_20261110` no `_publico`); não aplicado na eletran2015 |
 | script_previsao_carregamento_permissoes.sql | 10/11/2026 | Permissão 1028 - Previsão de carregamento (PPCP > Producao, depois de 703): 01 Consultar, 02 Checklist de carregamento, 03 Relatórios; reexecutável. Rodar depois do `script_motoristas_caixas_permissoes.sql` | Catálogo de permissões | Também no PERMISSOES.xml e na PPCP-TREEVIEW.TRV do desktop (newsax, 10/11/2026) | engepad e demo em 10/11/2026 (backups `bkp_permissoes_item_20261110` e `bkp_permissoes_funcoes_20261110` no `_principal`; o de funções já inclui as 3 linhas novas); não aplicado na eletran2015 |
 | script_movinterno_indices.sql | 10/11/2026 | Compras e Estoque > Transferências entre setores (e, depois, Requisições): índices em `principal.movinterno` `(TIPO_MOV, SITUACAO, CODIGO)` (listagem por tipo e situação na ordem do código), `(DATA_MOV)` (período) e `(PRODUCAO_ID)` (transferências da OP) e em `principal.prod_movint` `(ORDEM_PRODUCAO_ID, PRODUTO)` (quantidade já transferida do empenho da OP); só índices, sem coluna nova (quem incluiu fica na auditoria `log_alteracao`); reexecutável. A tela funciona sem ele (mais lenta) | Índice | Nenhum (consultas mais rápidas; nenhuma gravação muda) | engepad e demo em 10/11/2026 (backup `bkp_movinterno_20261110` no `_principal`, feito antes); não aplicado na eletran2015 |
+| script_itens_regra_ibscbs_tipo.sql | 11/11/2026 | Regras de IBS/CBS: acrescenta os tipos `G` (grupo) e `N` (CEST) ao ENUM `principal.itens_regra_ibscbs.TIPO` (a tela do desktop grava esses tipos, e sem eles o MySQL guardava ''); itens já gravados com '' ficam como estão; reexecutável | Coluna (ENUM) | Nenhum na lógica; a tela do desktop passa a gravar G e N como já pretendia | engepad e demo em 11/11/2026 (backup só no scratchpad da sessão); desktop: versão 4.2.9.2 |
+| script_conciliacao_marketplace.sql | 11/11/2026 | Conciliação marketplace (Mercado Livre / Mercado Pago), etapa 1: tabelas novas no `_principal` — `marketplace_conta` (contas conectadas por OAuth, várias por empresa, acessos criptografados pela API, conta movimento, conta do saque, fornecedor, tipo de pagamento e tolerância da conta), `marketplace_arquivo` (relatórios trazidos ou importados, hash único), `marketplace_movimento` (linhas do relatório de liberações e do faturamento, chave única por conta e fonte, situação e vínculos com pedido, título e lote) e `marketplace_parametro` (plano, centro de custo e fornecedor padrão por tipo de movimento, por empresa ou por conta); ENUM `conciliacao_financeiro_marketplace.MARKETPLACE` + `MERCADO_PAGO` e `tipo_lancamento_comis_marketplace.LAYOUT_MARKETPLACE_CONCILIACAO` + `PAGAR.ME`, `WEBCONTINENTAL`, `SHOPEE`, `MERCADO_PAGO` (só acrescenta no fim); colunas anuláveis no fim de `conciliacao_financeiro_marketplace` (`MARKETPLACE_CONTA_ID`), `conciliacao_mktp_conta_receber` e `conciliacao_mktp_conciliacao_sax` (`MARKETPLACE_MOVIMENTO_ID`); `CONTA_RECEBER_ID` e `CONCILIACAO_ID` passam a aceitar nulo; índices nos vínculos (lote, título, lançamento, comissão); órfãos viram NULL; `empresa_parametros.marketplace_tolerancia`; funções 465.01 a 465.03 (se faltarem) e a nova 465.04 Conectar conta; reexecutável. Depois do `script_separacao_caixa_parametros.sql` | Estrutura (tabelas, colunas, ENUM, índices) + catálogo de permissões | Nenhum na lógica: colunas novas no fim e anuláveis, valores de ENUM só acrescentados (o desktop já grava `MERCADO_PAGO`, que hoje falha ou fica vazio). A 465.04 também entrou no `PERMISSOES.xml` do desktop (newsax, 11/11/2026, sem commit; o `FINANCEIRO-TREEVIEW.TRV` já tinha o 465). Testado num banco descartável (estrutura do demo, rodado duas vezes) | dp (192.168.100.241) em 11/11/2026, com backup das tabelas alteradas no scratchpad da sessão (891 vínculos de lançamento órfãos passaram a NULL) |
+| script_transacao_venda_web.sql | 11/11/2026 | Etapa 6 do cálculo de impostos (6A, `docs/fiscal/08_etapa6_proposta.md`): coluna `principal.empresa_parametros.transacao_venda` (INT NULL; código de `transacoes.CODIGO` da empresa usada nos orçamentos, pedidos e OS do SAX Web e do aplicativo; NULL = o vendedor escolhe; Empresas > Parâmetros da empresa > Vendas, gravação com 315.03) e chaves únicas `UK_PRO_ORCA_IBSCBS_ITEM (PRO_ORCA_ID)` em `pro_orca_ibscbs` e `UK_SER_ORCA_IBSCBS_SERVICO (SER_ORCA_ID)` em `ser_orca_ibscbs` (só se a tabela existir), uma linha de IBS/CBS por item; antes de cada chave, as linhas repetidas do mesmo item são removidas (fica a de maior ID); sem órfãos possíveis (chave estrangeira com ON DELETE CASCADE); reexecutável. Rodar depois do `script_separacao_caixa_parametros.sql`. Testado num banco descartável (estrutura do demo, com linhas repetidas, rodado duas vezes e sem a tabela `ser_orca_ibscbs`) | Estrutura (coluna e 2 chaves únicas) | Nenhum: `empresa_parametros` é só do SAX Web; o desktop já grava uma linha de IBS/CBS por item (apaga e regrava o item) e não grava `cad_orca.TRANSACAO` | engepad e demo em 11/11/2026 (backup `mysqldump` de `empresa_parametros`, `pro_orca_ibscbs` e `ser_orca_ibscbs` no scratchpad da sessão; engepad: 2.002 linhas de IBS/CBS, 0 repetidas; demo: 0); não aplicado na eletran2015 nem em cliente; **versão da `versao_script_sax` pendente** (comando direto: um `ALTER TABLE ... ADD COLUMN` e dois `ALTER TABLE ... ADD UNIQUE KEY`, com `/***IGNORAR_FALHA***/`; só com autorização) |
+| script_etiquetas.sql | 11/11/2026 | Etiquetas do SAX Web, fase 1 (`docs/etiquetas/`): tabela nova `publico.etiqueta_modelo` (modelos do configurador: layout e mídia em JSON com medidas em mm, gabarito, unidade documento/volume/item/quantidade, origem pedido/faturamento/caixa da separação, padrão por origem e empresa, `SISTEMA = 'S'` nos modelos prontos, empresa opcional, quem/quando; utf8mb4, nome único por origem), `xlog.etiqueta_emissao` (histórico das emissões) e as colunas `etiqueta_imprimir_faturar` / `etiqueta_modelo_faturar` em `principal.empresa_parametros`; semente dos 6 modelos prontos iguais em todos os clientes (Correios 106,36 × 138,11 de pedido e de faturamento, DANFE simplificado – etiqueta NT 2020.004, caixa da separação 100 × 70, item do pedido 100 × 50, endereçamento Pimaco 6183), gerada de `services/etiquetas/modelos_sistema.js` por `node scripts/gerar_semente_etiquetas.js`; órfãos (empresa, modelo de origem, modelo do parâmetro) viram NULL; reexecutável (os prontos só têm layout/mídia/descrição atualizados; padrão, ativo e ajuste do cliente ficam) | Tabelas + colunas + semente | Nenhum (tabelas novas; `tipos_etiq` do desktop intocada; `empresa_parametros` é só do SAX Web) | engepad e demo (locais) em 11/11/2026, duas vezes cada, com backup de `empresa_parametros` antes; **não** está em `versao_script_sax` (tem procedure e `DELIMITER`: converter antes de gravar lá) |
