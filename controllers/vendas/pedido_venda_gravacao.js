@@ -9,6 +9,10 @@ const {
 } = require('./pedido_venda').interno;
 const regrasVenda = require('./pedido_venda_parametros');
 const servicoPrecos = require('../../services/precos');
+const tributacao = require('../../services/fiscal/tributacao');
+const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda');
+const impostosPedido = require('../../services/vendas/pedido_impostos');
+const codigosFiscais = require('../../services/fiscal/tributacao/codigos');
 
 /*
  * Gravação do formulário de Vendas (orçamento, ordem de serviço e pedido) do SAX Web:
@@ -20,8 +24,16 @@ const servicoPrecos = require('../../services/precos');
  * Só entram as colunas listadas aqui (e que existem no banco do cliente). Os totais são recalculados como o desktop:
  * TOTAL_PRODUTOS/TOTAL_SERVICOS = soma bruta dos itens, DESC_PROD/DESC_SERV = soma dos descontos dos itens (o desconto
  * geral da tela é rateado nos itens), TOTAL_LIQ = bruto - desconto; as parcelas precisam fechar com o total geral.
- * Os impostos vêm do cálculo do SAX desktop feito na tela (/pedido/imposto). Itens já existentes mantêm as quantidades
- * separada, movimentada e faturada, a unidade e o complemento; itens novos recebem a unidade de venda padrão do produto.
+ * Itens já existentes mantêm as quantidades separada, movimentada e faturada, a unidade e o complemento; itens novos
+ * recebem a unidade de venda padrão do produto.
+ *
+ * Impostos (etapa 6C do cálculo de impostos, docs/fiscal/08_etapa6_proposta.md): a API recalcula na gravação, dentro da
+ * mesma transação, pelo serviço de tributação (services/fiscal/tributacao, o mesmo do POST /fiscal/impostos) e ignora
+ * os impostos que a tela ou o aplicativo mandarem (decisão 7). Grava a transação (cad_orca.TRANSACAO: o parâmetro da
+ * empresa, senão a escolhida; a edição mantém a gravada — decisões 5 e 6), o consumidor final, a presença no índice do
+ * desktop (9 → 6, decisão 10), os totais de impostos e o TOTAL_GERAL pela fórmula do desktop (decisão 11), as regras e
+ * alíquotas de cada item em pro_orca/ser_orca e o IBS/CBS em pro_orca_ibscbs/ser_orca_ibscbs (decisão 12; mapeamento em
+ * services/vendas/pedido_impostos.js). Transação obrigatória só para finalizar. Pedido aprovado não recalcula (17).
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -34,7 +46,6 @@ const CABECALHO = {
 	filial_id: ['FILIAL', 'codigo'], cliente_id: ['CLIENTE', 'codigo'], vendedor_id: ['VENDEDOR', 'codigo'], setor_id: ['SETOR', 'codigo'],
 	centro_custo_id: ['DEPART', 'codigo'], tabela_id: ['TABELA_PRECO_ID', 'codigo'], tipo_pedido_id: ['TIPO_PEDIDO', 'codigo'],
 	forma_pagamento_id: ['FORMA_PAGAMENTO', 'codigo'], serie_id: ['SERIE', 'codigo'], transportadora_id: ['TRANSPORTADORA', 'codigo'],
-	indicador_presenca: ['INDICADOR_PRESENCA', 'codigo'],
 	intermediador_marketplace_id: ['MARKETPLACE_INTERMEDIADOR_ID', 'codigo'], intermediador_pagamento_id: ['INTERMEDIADOR_PAGAMENTO_ID', 'codigo'],
 	contato: ['CONTATO', 'texto', 100], previsao_entrega: ['PREVISAO_ENTREGA', 'data'],
 	observacoes: ['OBSERVACOES', 'texto', 60000], observacoes2: ['OBSERVACOES2', 'texto', 60000], complemento: ['COMPLEMENTO', 'texto', 255],
@@ -45,15 +56,12 @@ const CABECALHO = {
 	placa_veiculo: ['PLACA_VEICULO', 'texto', 8], estado_veiculo: ['ESTADO_VEICULO', 'texto', 2], rntc_veiculo: ['RNTC_VEICULO', 'texto', 20],
 	placa_reboque_1: ['PLACA_REBOQUE_1', 'texto', 8], estado_reboque_1: ['ESTADO_REBOQUE_1', 'texto', 2], rntc_reboque_1: ['RNTC_REBOQUE_1', 'texto', 20],
 	placa_reboque_2: ['PLACA_REBOQUE_2', 'texto', 8], estado_reboque_2: ['ESTADO_REBOQUE_2', 'texto', 2], rntc_reboque_2: ['RNTC_REBOQUE_2', 'texto', 20],
-	// Despesas e impostos do cabeçalho (cálculo do SAX desktop na tela)
+	// Despesas e caixas dos impostos (os valores dos impostos são calculados pela API: services/vendas/pedido_impostos.js;
+	// os que a tela mandar — base_ipi, total_ipi, valor_icms_sub... — são ignorados)
 	outras_despesas: ['OUTRAS_DESPESAS', 'valor'], adic_financeiro: ['ADIC_FINANCEIRO', 'valor'],
 	per_desconto_produto: ['PER_DESCONTO_PRODUTO', 'valor'], per_desconto_servico: ['PER_DESCONTO_SERVICO', 'valor'],
 	tributos: ['TRIBUTOS', 'sn'], subtr_irff: ['SUBTR_IRRF', 'sn'], subtr_inss: ['SUBTR_INSS', 'sn'],
-	base_ipi: ['BASE_IPI', 'valor'], total_ipi: ['TOTAL_IPI', 'valor'], irrf: ['IRRF', 'valor'], inss: ['INSS', 'valor'],
-	pis_dest: ['PIS_DEST', 'valor'], confins_dest: ['COFINS_DEST', 'valor'], csll_dest: ['CSLL_DEST', 'valor'],
-	base_icms_sub: ['BASE_ICMS_SUB', 'valor'], valor_icms_sub: ['VALOR_ICMS_SUB', 'valor'], valor_icms_rec: ['VALOR_ICMS_REC', 'valor'],
-	base_fcp: ['BASE_FCP', 'valor'], valor_fcp: ['VALOR_FCP', 'valor'],
-	base_issqn: ['BASE_ISSQN', 'valor'], issqn: ['ISSQN', 'valor'], issqn_retido: ['ISSQN_RETIDO', 'valor'],
+	subtr_issqn: ['SUBTR_ISSQN', 'sn'], subtr_csll: ['SUBTR_CSLL', 'sn'],
 	// Ordem de serviço
 	ext_int_os: ['EXT_INT_OS', 'opcao', ['E', 'I']], tipo_os: ['TIPO_OS', 'codigo'],
 	tecnico_orcamento_os_id: ['TECNICO_ORCAMENTO_OS_ID', 'codigo'], tecnico_execucao_os_id: ['TECNICO_EXECUCAO_OS_ID', 'codigo'],
@@ -68,24 +76,16 @@ const DADOS_GERAIS = [
 	'placa_reboque_2', 'estado_reboque_2', 'rntc_reboque_2',
 ];
 
-// Impostos do item (cálculo do SAX desktop) -> coluna de pro_orca
-const IMPOSTOS_ITEM = {
-	regra_pis_cofins: ['REGRA_COFINS', 'codigo'], aliquota_pis: ['ALIQ_PIS', 'valor'], incidencia_pis: ['INCIDENCIA_PIS', 'valor'], cst_pis: ['CST_PIS', 'texto', 2],
-	aliquota_cofins: ['ALIQ_COFINS', 'valor'], incidencia_cofins: ['INCIDENCIA_COFINS', 'valor'], cst_cofins: ['CST_COFINS', 'texto', 2],
-	aliquota_difal: ['ALIQUOTA_DIFAL', 'valor'], regra_icms: ['REGRA_ICMS', 'codigo'], aliquota_icms: ['ALIQ_ICMS', 'valor'],
-	incidencia_icms: ['INCI_ICMS', 'valor'], base_icms: ['BASE_ICMS', 'valor'], valor_icms: ['VALOR_ICMS', 'valor'], cst: ['CST', 'texto', 4],
-	aliquota_icms_subtracao: ['ALIQ_SUBTR', 'valor'], incidencia_icms_subtracao: ['INCID_SUBTR', 'valor'],
-	aliquota_icmsst: ['ALIQ_SUBST', 'valor'], incidencia_icmsst: ['INCID_SUBST', 'valor'], margem_icmsst: ['MARG_SUBST', 'valor'], pauta_icmsst: ['PAUTA_SUBST', 'valor'],
-	regra_ipi: ['REGRA_IPI', 'codigo'], cst_ipi: ['CST_IPI', 'texto', 2], tipo_tributo_ipi: ['TIPO_TRIBUT_IPI', 'opcao', ['A', 'V']],
-	aliq_val_ipi: ['ALIQ_VAL_IPI', 'valor'], subtrai_desconto_base_ipi: ['SUBTRAI_DESCONTO_BASE_IPI', 'sn'],
-	regra_fcp: ['REGRA_FCP', 'codigo'], aliquota_fcp: ['ALIQ_FCP', 'valor'], difer: ['DIFER', 'valor'], peso: ['PESO', 'valor'],
-};
+// Dados do item que vêm do corpo além de produto/quantidade/valores (os impostos do item são calculados pela API)
+const EXTRAS_ITEM = { peso: ['PESO', 'valor'] };
 
 const ROTULOS = {
 	situacao: 'Situação', cliente: 'Cliente', vendedor: 'Vendedor', filial: 'Empresa', setor: 'Setor de estoque', forma_pagamento: 'Forma de pagamento',
 	previsao_entrega: 'Previsão de entrega', contato: 'Contato', observacoes: 'Observações', total_produtos: 'Total dos produtos',
 	total_servicos: 'Total dos serviços', descontos: 'Descontos', total_geral: 'Total geral', itens: 'Produtos', servicos: 'Serviços', parcelas: 'Parcelas',
 	frete: 'Frete', transportadora: 'Transportadora', tipo_os: 'Tipo de OS', tecnicos: 'Técnicos', ext_int_os: 'Local da OS',
+	transacao: 'Transação', consumidor_final: 'Consumidor final', indicador_presenca: 'Indicador de presença', tributos: 'Calcular tributos',
+	ipi: 'IPI', icms_st: 'ICMS ST', fcp_st: 'FCP ST',
 };
 
 /* ---------- conversões ---------- */
@@ -199,7 +199,7 @@ function lerListas(corpo, erros) {
 	const produtos = lista('produtos') && lista('produtos').map((p, i) => {
 		const item = {
 			sequencia: parseInt(p.sequencia, 10) || i + 1, produto: parseInt(helper.verificarDecodificarPk(p.produto), 10) || 0,
-			quantidade: valorNumero(p.quantidade), unitario: valorNumero(p.unitario), desconto: valorNumero(p.desconto), impostos: {},
+			quantidade: valorNumero(p.quantidade), unitario: valorNumero(p.unitario), desconto: valorNumero(p.desconto), extras: {},
 		};
 		if (!item.produto) erros.push(`Produto da linha ${i + 1} sem código.`);
 		if (!(item.quantidade > 0)) erros.push(`Informe a quantidade do produto ${item.produto || i + 1}.`);
@@ -207,7 +207,7 @@ function lerListas(corpo, erros) {
 		if (!(item.desconto >= 0)) item.desconto = 0;
 		item.bruto = arred(item.quantidade * item.unitario);
 		if (item.desconto > item.bruto + 0.005) erros.push(`O desconto do produto ${item.produto} é maior que o valor do item.`);
-		for (const [chave, def] of Object.entries(IMPOSTOS_ITEM)) if (p[chave] !== undefined) item.impostos[def[0]] = converter(chave, def, p[chave], erros);
+		for (const [chave, def] of Object.entries(EXTRAS_ITEM)) if (p[chave] !== undefined) item.extras[def[0]] = converter(chave, def, p[chave], erros);
 		return item;
 	});
 	const servicos = lista('servicos') && lista('servicos').map((s, i) => {
@@ -254,17 +254,14 @@ function ratearDesconto(itens, descontoTotal) {
 	});
 }
 
-function totais(cab, produtos, servicos) {
-	const t = {
+/** Totais brutos dos itens (TOTAL_GERAL vem do cálculo dos impostos: calcularImpostos). */
+function totais(produtos, servicos) {
+	return {
 		TOTAL_PRODUTOS: arred(produtos.reduce((s, i) => s + i.bruto, 0)),
 		DESC_PROD: arred(produtos.reduce((s, i) => s + i.desconto, 0)),
 		TOTAL_SERVICOS: arred(servicos.reduce((s, i) => s + i.bruto, 0)),
 		DESC_SERV: arred(servicos.reduce((s, i) => s + i.desconto, 0)),
 	};
-	t.TOTAL_GERAL = arred(t.TOTAL_PRODUTOS + t.TOTAL_SERVICOS - t.DESC_PROD - t.DESC_SERV
-		+ numero(cab.VALOR_FRETE) + numero(cab.VALOR_SEGURO) + numero(cab.OUTRAS_DESPESAS) + numero(cab.TOTAL_IPI)
-		+ numero(cab.VALOR_ICMS_SUB) + numero(cab.ADIC_FINANCEIRO));
-	return t;
 }
 
 /* ---------- itens ---------- */
@@ -298,7 +295,7 @@ async function gravarProdutos(codigo, produtos, tabela, transaction, erros) {
 	for (const p of produtos) {
 		const valores = {
 			PRODUTO: p.produto, QUANTIDADE: arred(p.quantidade, 7), UNITARIO: arred(p.unitario, 7), DESCONTO: p.desconto,
-			TOTAL_LIQ: arred(p.bruto - p.desconto), TABELA: tabela || 0, ...p.impostos,
+			TOTAL_LIQ: arred(p.bruto - p.desconto), TABELA: tabela || 0, ...(p.extras || {}),
 		};
 		const atual = porSeq.get(p.sequencia);
 		if (atual && Number(atual.p) === p.produto) {
@@ -360,17 +357,149 @@ async function resumoParaLog(codigo, transaction) {
 		       TRIM(c.CONTATO) contato, CAST(c.OBSERVACOES AS CHAR) observacoes, c.TOTAL_PRODUTOS total_produtos, c.TOTAL_SERVICOS total_servicos,
 		       c.DESC_PROD + c.DESC_SERV descontos, c.TOTAL_GERAL total_geral, c.FRETE frete, c.TRANSPORTADORA transportadora,
 		       c.TIPO_OS tipo_os, CONCAT(c.TECNICO_ORCAMENTO_OS_ID, '/', c.TECNICO_EXECUCAO_OS_ID) tecnicos, c.EXT_INT_OS ext_int_os,
+		       c.TRANSACAO transacao, TRIM(tr.NOME) transacao_nome, c.CONSUMIDOR_FINAL consumidor_final, c.INDICADOR_PRESENCA indicador_presenca,
+		       c.TRIBUTOS tributos, c.TOTAL_IPI ipi, c.VALOR_ICMS_SUB icms_st, c.VALOR_FCPST fcp_st,
 		       (SELECT GROUP_CONCAT(CONCAT(p.PRODUTO, ' × ', ROUND(p.QUANTIDADE, 3)) ORDER BY p.SEQUENCIA SEPARATOR '; ') FROM ${prin()}.pro_orca p WHERE p.ORCAMENTO = c.CODIGO) itens,
 		       (SELECT GROUP_CONCAT(CONCAT(s.SERVICO, ' × ', ROUND(s.QUANTIDADE, 2)) ORDER BY s.SEQUENCIA SEPARATOR '; ') FROM ${prin()}.ser_orca s WHERE s.ORCAMENTO = c.CODIGO) servicos,
 		       (SELECT GROUP_CONCAT(CONCAT(x.PARCELA, ': ', x.VALOR, ' em ', DATE_FORMAT(x.VENCIMENTO, '%d/%m/%Y')) ORDER BY x.PARCELA SEPARATOR '; ') FROM ${prin()}.par_orca x WHERE x.ORCAMENTO = c.CODIGO) parcelas
 		  FROM ${prin()}.cad_orca c LEFT JOIN ${pub()}.cad_clie cl ON cl.CODIGO = c.CLIENTE
+		  LEFT JOIN ${prin()}.transacoes tr ON tr.FILIAL = c.FILIAL AND tr.CODIGO = c.TRANSACAO AND c.TRANSACAO > 0
 		 WHERE c.CODIGO = :codigo`, { codigo }, transaction);
 	if (!c) return null;
 	return {
 		...c, situacao: SITUACOES[c.situacao] || c.situacao, cliente: `${c.cliente} - ${c.cliente_nome || ''}`.trim(), cliente_nome: undefined,
 		previsao_entrega: dataBr(c.previsao_entrega), total_produtos: numero(c.total_produtos), total_servicos: numero(c.total_servicos),
 		descontos: numero(c.descontos), total_geral: numero(c.total_geral),
+		transacao: Number(c.transacao) > 0 ? `${c.transacao} - ${c.transacao_nome || ''}`.trim() : 'Sem transação', transacao_nome: undefined,
+		consumidor_final: c.consumidor_final === 'S' ? 'Sim' : 'Não',
+		indicador_presenca: impostosPedido.ROTULOS_PRESENCA[impostosPedido.presencaParaTela(c.indicador_presenca)] || String(c.indicador_presenca ?? ''),
+		tributos: c.tributos === 'N' ? 'Não' : 'Sim', ipi: numero(c.ipi), icms_st: numero(c.icms_st), fcp_st: numero(c.fcp_st),
 	};
+}
+
+/* ---------- impostos (etapa 6C do cálculo de impostos) ---------- */
+
+/**
+ * Transação, presença e consumidor final do corpo, resolvidos e conferidos antes de abrir a transação do banco
+ * (decisões 5, 6 e 10). `gravado` = linha atual de cad_orca na edição (FILIAL, TRANSACAO).
+ */
+async function resolverFiscal(req, { corpo, filial, gravado = null, finalizar }, erros) {
+	let informada = 0;
+	if (corpo.transacao !== undefined && corpo.transacao !== null && String(corpo.transacao).trim() !== '') {
+		informada = parseInt(helper.verificarDecodificarPk(corpo.transacao), 10);
+		if (!(informada >= 0)) { erros.push('Transação inválida.'); informada = 0; }
+	}
+	// Empresa trocada na edição: a transação gravada era da outra empresa; vale como num registro novo
+	const edicao = !!gravado && Number(gravado.FILIAL) === Number(filial);
+	const parametro = Number(filial) > 0 ? await transacaoVenda.codigoDoParametro(filial) : 0;
+	const r = transacaoVenda.resolver({ parametro, informada, gravada: gravado ? gravado.TRANSACAO : 0, edicao });
+	if (r.codigo && r.origem !== 'gravada' && Number(filial) > 0) {
+		const problemas = await transacaoVenda.validar({ codigo: r.codigo, filial, req, conferirVendedor: r.origem === 'informada' });
+		erros.push(...problemas.map((x) => (r.origem === 'parametro' ? `${x} Corrija a transação padrão em Empresas > Parâmetros da empresa > Vendas.` : x)));
+	}
+	if (finalizar && !r.codigo) erros.push('Escolha a transação para finalizar (ou preencha a transação padrão em Empresas > Parâmetros da empresa > Vendas).');
+	let presenca = null;
+	if (corpo.indicador_presenca !== undefined) {
+		presenca = impostosPedido.presencaDoCorpo(corpo.indicador_presenca);
+		if (presenca === false) { erros.push('Indicador de presença inválido (use 0 a 5 ou 9).'); presenca = null; }
+	}
+	let consumidor = null;
+	if (corpo.consumidor_final !== undefined) {
+		consumidor = impostosPedido.consumidorDoCorpo(corpo.consumidor_final);
+		if (consumidor === false) { erros.push('Consumidor final inválido (use S ou N).'); consumidor = null; }
+	}
+	return { transacao: r.codigo, origemTransacao: r.origem, presenca, consumidor };
+}
+
+async function consumidorDoCadastro(cliente, transaction) {
+	if (!Number(cliente)) return 'N';
+	const [c] = await consultar(`SELECT CONSUMIDOR_FINAL cf FROM ${pub()}.cad_clie WHERE CODIGO = :cliente`, { cliente: Number(cliente) }, transaction);
+	return c && String(c.cf || '').trim().toUpperCase() === 'S' ? 'S' : 'N';
+}
+
+/**
+ * Recalcula os impostos do pedido pelo serviço de tributação, na transação do banco (decisão 7: os impostos do corpo
+ * são ignorados). `efetivo` = cabeçalho como fica gravado (o enviado sobre o gravado); `gravado` = linha atual na edição.
+ * Devolve as colunas de cad_orca, as de cada item (por sequência), o TOTAL_GERAL e os avisos do cálculo.
+ * Erro de cálculo (transação/cliente/produto) = 422 com os problemas.
+ */
+async function calcularImpostos(req, { efetivo, produtos, servicos, fiscal, gravado = null, transaction }) {
+	const despesas = { frete: numero(efetivo.VALOR_FRETE), seguro: numero(efetivo.VALOR_SEGURO), outras: numero(efetivo.OUTRAS_DESPESAS) };
+	const clienteMudou = !!gravado && Number(efetivo.CLIENTE) !== Number(gravado.CLIENTE);
+	// Consumidor final: o informado; na edição sem troca de cliente, o gravado; senão o do cadastro do cliente
+	let consumidor = fiscal.consumidor;
+	if (!consumidor && gravado && !clienteMudou && ['S', 'N'].includes(gravado.CONSUMIDOR_FINAL)) consumidor = gravado.CONSUMIDOR_FINAL;
+	// Presença (código da NF-e): a informada; na edição, a gravada (índice do desktop); senão a do cliente/empresa
+	let presenca = fiscal.presenca ? fiscal.presenca.nfe : null;
+	if (presenca === null && gravado && !clienteMudou) presenca = impostosPedido.presencaParaTela(gravado.INDICADOR_PRESENCA);
+	const cabecalho = { TRANSACAO: Number(fiscal.transacao) || 0 };
+	const semTributos = String(efetivo.TRIBUTOS || 'S') === 'N' || (!produtos.length && !servicos.length);
+	if (semTributos) {
+		// TRIBUTOS = 'N' (caixa do desktop) ou sem itens: impostos zerados
+		Object.assign(cabecalho, impostosPedido.CABECALHO_ZERADO, { CONSUMIDOR_FINAL: consumidor || await consumidorDoCadastro(efetivo.CLIENTE, transaction) });
+		if (presenca !== null) cabecalho.INDICADOR_PRESENCA = codigosFiscais.indiceDaPresenca(presenca);
+		return {
+			cabecalho,
+			produtos: new Map(produtos.map((p) => [p.sequencia, { colunas: impostosPedido.colunasProdutoSemImpostos(), ibscbs: null }])),
+			servicos: new Map(servicos.map((x) => [x.sequencia, { colunas: impostosPedido.colunasServico({}), ibscbs: null }])),
+			totalGeral: impostosPedido.totalGeral({ totaisItens: totais(produtos, servicos), despesas, acrescimo: efetivo.ADIC_FINANCEIRO }),
+			avisos: [],
+		};
+	}
+	const entrada = impostosPedido.entradaDoCalculo({
+		filial: efetivo.FILIAL, cliente: efetivo.CLIENTE, transacao: fiscal.transacao, consumidorFinal: consumidor, presenca,
+		frete: efetivo.FRETE, despesas, produtos, servicos, data: agora().data,
+		// Caixas de retenção do pedido (o ISS retido sempre sai do total, como o desktop)
+		subtrair: { inss: efetivo.SUBTR_INSS === 'S', irrf: efetivo.SUBTR_IRRF === 'S', csll: efetivo.SUBTR_CSLL === 'S' },
+	});
+	let r;
+	try {
+		// Sem transação (orçamento em aberto, parâmetro vazio): o cálculo usa a venda sem código e devolve o aviso
+		r = await tributacao.calcular(entrada, { transaction, req, incluirRegras: true });
+	} catch (e) {
+		if (e instanceof tributacao.ErroCalculo) throw Object.assign(new Error('validacao'), { erros: (e.detalhes.length ? e.detalhes : [e.message]).map((d) => `Impostos: ${d}`) });
+		throw e;
+	}
+	Object.assign(cabecalho, impostosPedido.cabecalhoImpostos(r), { CONSUMIDOR_FINAL: r.cabecalho.consumidorFinal === 'S' ? 'S' : 'N' });
+	const indice = codigosFiscais.indiceDaPresenca(r.cabecalho.presenca);
+	if (indice !== null) cabecalho.INDICADOR_PRESENCA = indice;
+	const porSequencia = (lista, fn) => new Map(((lista && lista.itens) || []).map((it) => [Number(it.sequencia), fn(it)]));
+	return {
+		cabecalho,
+		produtos: porSequencia(r.produtos, (it) => ({ colunas: impostosPedido.colunasProduto(it), ibscbs: impostosPedido.linhaIbsCbs(it.ibscbs) })),
+		// IBS/CBS do serviço só com regra, como o desktop (servicoTemIBSCBS)
+		servicos: porSequencia(r.servicos, (it) => ({
+			colunas: impostosPedido.colunasServico(it), ibscbs: it.ibscbs && it.ibscbs.regraId > 0 ? impostosPedido.linhaIbsCbs(it.ibscbs) : null,
+		})),
+		totalGeral: impostosPedido.totalGeral({ resultado: r, despesas, acrescimo: efetivo.ADIC_FINANCEIRO, temProdutos: produtos.length > 0 }),
+		avisos: r.avisos || [],
+	};
+}
+
+/** Textos (justificativas) para as tabelas latin1 do desktop. */
+const latin1 = (colunas) => Object.fromEntries(Object.entries(colunas).map(([k, v]) => [k, typeof v === 'string' ? paraLatin1(v) : v]));
+
+/**
+ * Grava os impostos de cada item (pro_orca/ser_orca, por sequência) e regrava o IBS/CBS (pro_orca_ibscbs/ser_orca_ibscbs:
+ * apaga os do pedido e insere de novo, como o desktop pelo cascade). Tabela de IBS/CBS ausente no cliente: só os itens.
+ */
+async function gravarImpostosItens(codigo, imp, transaction) {
+	for (const [tabela, tabelaIbsCbs, chave, mapa] of [
+		['pro_orca', 'pro_orca_ibscbs', 'PRO_ORCA_ID', imp.produtos],
+		['ser_orca', 'ser_orca_ibscbs', 'SER_ORCA_ID', imp.servicos],
+	]) {
+		const linhas = await consultar(`SELECT CODIGO c, SEQUENCIA s FROM ${prin()}.${tabela} WHERE ORCAMENTO = :codigo`, { codigo }, transaction);
+		for (const l of linhas) {
+			const i = mapa.get(Number(l.s));
+			if (i) await atualizar(tabela, latin1(i.colunas), { CODIGO: Number(l.c) }, transaction);
+		}
+		if (!linhas.length || !(await colunasDe(tabelaIbsCbs)).size) continue;
+		await executar(`DELETE FROM ${prin()}.${tabelaIbsCbs} WHERE ${chave} IN (:ids)`, { ids: linhas.map((l) => Number(l.c)) }, transaction);
+		for (const l of linhas) {
+			const i = mapa.get(Number(l.s));
+			if (i && i.ibscbs) await inserir(tabelaIbsCbs, { [chave]: Number(l.c), ...latin1(i.ibscbs) }, transaction);
+		}
+	}
 }
 
 /* ---------- gravação ---------- */
@@ -444,8 +573,8 @@ module.exports.criar = async function (req, res) {
 		ratearDesconto(produtos, corpo.desconto_produto !== undefined ? valorNumero(corpo.desconto_produto) : produtos.reduce((t, i) => t + i.desconto, 0));
 		ratearDesconto(servicos, corpo.desconto_servico !== undefined ? valorNumero(corpo.desconto_servico) : servicos.reduce((t, i) => t + i.desconto, 0));
 		await conferirDescontoMaximo(produtos, servicos, erros);
-		const t = totais(cab, produtos, servicos);
-		validarPagamento({ finalizar, os, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO }, erros);
+		// Transação, presença e consumidor final (etapa 6C); os impostos são calculados na transação do banco
+		const fiscal = await resolverFiscal(req, { corpo, filial: cab.FILIAL, finalizar }, erros);
 		await regrasVenda.validar(req, { efetivo: cab, os, produtos, servicos, clienteMudou: true }, erros);
 		// Produto bloqueado para recálculo de preço não entra (como o desktop; services/precos/bloqueio.js)
 		erros.push(...await servicoPrecos.bloqueio.conferir(produtos.map((p) => p.produto)));
@@ -455,18 +584,27 @@ module.exports.criar = async function (req, res) {
 		const usuario = Number(req.userId) || 0;
 		const status = parseInt(corpo.status, 10) || 0;
 		const [statusValido] = status ? await consultar(`SELECT TRIM(DESCRICAO) d FROM ${pub()}.cad_status WHERE CODIGO = :status`, { status }) : [];
+		let t = null;
+		let avisosImpostos = [];
 		const codigo = await db_principal.transaction(async (transaction) => {
+			// Impostos recalculados pela API (os do corpo são ignorados) e o total geral pela fórmula do desktop
+			const imp = await calcularImpostos(req, { efetivo: cab, produtos, servicos, fiscal, transaction });
+			t = { ...totais(produtos, servicos), TOTAL_GERAL: imp.totalGeral };
+			validarPagamento({ finalizar, os, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO }, erros);
+			if (erros.length) throw Object.assign(new Error('validacao'), { erros });
 			const id = await inserir('cad_orca', {
 				TIPO: os ? '3' : '1', SITUACAO: finalizar ? 'AI' : 'EA', DATA_CADASTRO: quando.data, HORA_CADASTRO: quando.hora,
 				...(finalizar ? { DATA_PEDIDO: quando.data, HORA_PEDIDO: quando.hora, DATA_APROV: quando.data, HORA_APROV: quando.hora } : {}),
 				LIG_ID_USUARIO: usuario, TABELA: 'P', STATUS: statusValido ? status : 0, QTDE_PARCELAS: parcelas.length,
 				...(os ? { DATA_INICIO: quando.data, HORA_INICIO: quando.hora } : {}),
-				...(await enderecoDoCliente(cab.CLIENTE)), ...cab, ...t,
+				...(await enderecoDoCliente(cab.CLIENTE)), ...cab, ...t, ...imp.cabecalho,
 			}, transaction);
 			if (produtos.length) await gravarProdutos(id, produtos, cab.TABELA_PRECO_ID, transaction, erros);
 			if (servicos.length) await gravarServicos(id, servicos, transaction, erros);
 			if (parcelas.length) await gravarParcelas(id, parcelas, transaction, erros);
 			if (erros.length) throw Object.assign(new Error('validacao'), { erros });
+			await gravarImpostosItens(id, imp, transaction);
+			avisosImpostos = imp.avisos;
 			if (statusValido) await registrarStatus(id, status, statusValido.d, usuario, quando, transaction, origem.computador);
 			return id;
 		}).catch((e) => { if (e.erros) return { erros: e.erros }; throw e; });
@@ -482,7 +620,7 @@ module.exports.criar = async function (req, res) {
 		const aviso = await regrasVenda.avisoOrcamentoAberto(req, cab.CLIENTE, codigo).catch(() => '');
 		res.status(201).json({
 			message: `${nome} ${codigo} ${os && !finalizar ? 'incluída' : 'incluído'}.${aviso ? ` ${aviso}` : ''}`,
-			codigo, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL, aviso,
+			codigo, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL, aviso, avisos_impostos: avisosImpostos,
 		});
 	} catch (erro) {
 		console.error('Erro ao incluir registro de venda:', erro);
@@ -544,7 +682,7 @@ module.exports.alterar = async function (req, res) {
 		await validarCodigos(cab, listas.produtos || [], listas.servicos || [], listas.parcelas || [], erros, false);
 		// Regras dos parâmetros com o que fica gravado (o enviado sobre o que já estava)
 		const [gravado] = await consultar(`
-			SELECT FILIAL, CLIENTE, CONTATO, FRETE, TRANSPORTADORA, TIPO_PEDIDO, ID_INTERNA, DEPART FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo });
+			SELECT FILIAL, CLIENTE, CONTATO, FRETE, TRANSPORTADORA, TIPO_PEDIDO, ID_INTERNA, DEPART, TRANSACAO FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo });
 		const gravados = listas.produtos
 			? (await consultar(`SELECT SEQUENCIA s, PRODUTO p FROM ${prin()}.pro_orca WHERE ORCAMENTO = :codigo`, { codigo })).map((x) => ({ sequencia: Number(x.s), produto: Number(x.p) }))
 			: [];
@@ -558,7 +696,11 @@ module.exports.alterar = async function (req, res) {
 			const jaGravados = new Set(gravados.map((g) => g.produto));
 			erros.push(...await servicoPrecos.bloqueio.conferir(listas.produtos.map((p) => p.produto).filter((p) => !jaGravados.has(p))));
 		}
+		// Transação, presença e consumidor final (etapa 6C): só em aberto; pedido aprovado não recalcula impostos (decisão 17)
+		const fiscal = aprovado ? null : await resolverFiscal(req, { corpo, filial: cab.FILIAL ?? gravado.FILIAL, gravado, finalizar }, erros);
 		if (erros.length) return erro422(res, erros);
+		const avisoFrete = aprovado && cab.FRETE !== undefined && String(cab.FRETE) !== String(gravado.FRETE || '')
+			? 'A modalidade do frete mudou, mas os impostos do pedido aprovado não são recalculados (para recalcular, estorne o pedido).' : '';
 
 		const quando = agora();
 		const usuario = Number(req.userId) || 0;
@@ -580,13 +722,18 @@ module.exports.alterar = async function (req, res) {
 			// Desconto máximo só nos itens que vieram (os já gravados continuam como estão)
 			await conferirDescontoMaximo(listas.produtos ? produtos : [], listas.servicos ? servicos : [], erros);
 			if (erros.length) return { status: 422 };
-			const [despesas] = await consultar(`SELECT VALOR_FRETE, VALOR_SEGURO, OUTRAS_DESPESAS, TOTAL_IPI, VALOR_ICMS_SUB, ADIC_FINANCEIRO, FORMA_PAGAMENTO FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo }, transaction);
-			const t = totais({ ...despesas, ...cab }, produtos, servicos);
+			const [despesas] = await consultar(`
+				SELECT VALOR_FRETE, VALOR_SEGURO, OUTRAS_DESPESAS, ADIC_FINANCEIRO, FORMA_PAGAMENTO, FILIAL, CLIENTE, FRETE, TRIBUTOS,
+				       SUBTR_IRRF, SUBTR_INSS, SUBTR_CSLL, TRANSACAO, CONSUMIDOR_FINAL, INDICADOR_PRESENCA
+				  FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo }, transaction);
+			// Impostos recalculados com o que fica gravado (o enviado sobre o gravado); os do corpo são ignorados
+			const imp = await calcularImpostos(req, { efetivo: { ...despesas, ...cab }, produtos, servicos, fiscal, gravado: despesas, transaction });
+			const t = { ...totais(produtos, servicos), TOTAL_GERAL: imp.totalGeral };
 			const parcelas = listas.parcelas || gravadas.parcelas;
 			validarPagamento({ finalizar, os, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO ?? despesas.FORMA_PAGAMENTO }, erros);
 			if (erros.length) return { status: 422 };
 
-			const valores = { ...cab, ...t, QTDE_PARCELAS: parcelas.length };
+			const valores = { ...cab, ...t, ...imp.cabecalho, QTDE_PARCELAS: parcelas.length };
 			if (cab.CLIENTE && Number(cab.CLIENTE) !== Number(gravadas.cliente)) Object.assign(valores, await enderecoDoCliente(cab.CLIENTE));
 			if (finalizar) Object.assign(valores, { SITUACAO: 'AI', DATA_PEDIDO: quando.data, HORA_PEDIDO: quando.hora, DATA_APROV: quando.data, HORA_APROV: quando.hora });
 			await atualizar('cad_orca', valores, { CODIGO: codigo }, transaction);
@@ -594,8 +741,13 @@ module.exports.alterar = async function (req, res) {
 			if (listas.servicos) await gravarServicos(codigo, servicos, transaction, erros);
 			if (listas.parcelas) await gravarParcelas(codigo, parcelas, transaction, erros);
 			if (erros.length) throw Object.assign(new Error('validacao'), { erros });
-			return { status: 200, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL };
-		}).catch((e) => { if (e.erros) return { status: 422 }; throw e; });
+			await gravarImpostosItens(codigo, imp, transaction);
+			return { status: 200, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL, avisos_impostos: imp.avisos };
+		}).catch((e) => {
+			if (!e.erros) throw e;
+			for (const x of e.erros) if (!erros.includes(x)) erros.push(x);
+			return { status: 422 };
+		});
 		if (resultado.status === 422) return erro422(res, erros);
 		if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
 
@@ -604,7 +756,10 @@ module.exports.alterar = async function (req, res) {
 			...LOG, rotulos: { ...LOG.rotulos, ...ROTULOS }, entidade: entidade({ ...r, situacao: resultado.situacao, data_pedido: finalizar ? quando.data : r.data_pedido }),
 			registroId: codigo, acao: 'A', antes, depois, descricao: `nº ${codigo}${finalizar ? ' alterado e finalizado' : ''} pelo ${origem.nome}`,
 		});
-		res.json({ message: `${nomeReg} salvo${finalizar ? ' e finalizado' : ''}.`, codigo, situacao: resultado.situacao, total_geral: resultado.total_geral });
+		res.json({
+			message: `${nomeReg} salvo${finalizar ? ' e finalizado' : ''}.${avisoFrete ? ` ${avisoFrete}` : ''}`, codigo, situacao: resultado.situacao,
+			total_geral: resultado.total_geral, avisos_impostos: resultado.avisos_impostos || [], ...(avisoFrete ? { aviso: avisoFrete } : {}),
+		});
 	} catch (erro) {
 		console.error('Erro ao alterar registro de venda:', erro);
 		res.status(500).json({ message: 'Erro ao salvar. Nada foi gravado; os dados continuam na tela.' });

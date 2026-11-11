@@ -178,6 +178,8 @@ module.exports = function (app) {
     app.use('/pedidos_venda', require('./routes/vendas/pedidos_venda'));
     app.use('/painel_vendas', require('./routes/vendas/painel_vendas'));
     app.use('/lucratividade_vendas', require('./routes/vendas/lucratividade_vendas'));
+    // Fiscal: cálculo de impostos (services/fiscal/tributacao; o /pedido/imposto usa o mesmo serviço)
+    app.use('/fiscal/impostos', require('./routes/fiscal/impostos'));
     app.use('/clientes_vendas', require('./routes/vendas/clientes_vendas'));
     app.use('/analise_servicos', require('./routes/vendas/analise_servicos'));
     app.use('/produtos_vendas', require('./routes/vendas/produtos_vendas'));

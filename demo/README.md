@@ -146,6 +146,14 @@ de antecipação; 1 com o título sem plano financeiro), 2 em atenção (diferen
 possíveis), 2 não localizados e 3 já baixados num lote de conciliação gravado. Sozinho:
 `node demo/dados/conciliadora_previa.js --limpar`.
 
+**Teste dourado dos impostos** (`demo/dados/fiscal_dourado.js`, por SQL; `docs/fiscal/09_teste_dourado.md`): empresas
+11 (SP, regime normal, desconto explícito), 12 (SP, Simples, alíquota mensal) e 13 (SP, desconto implícito), cópias da
+filial 1 com transações 901 (venda) e 902 (devolução de venda) que calculam tributos; clientes 9001–9008 (SP, MG e RJ,
+contribuintes e não contribuintes) e produtos 9001–9010, todos **inativos** para não aparecerem nos prints; regras com a
+descrição "Teste dourado: …" (ICMS e IBS/CBS só para emitente de SP; IPI, FCP e PIS/COFINS só para esses produtos) e a
+nota de origem 99001 para a devolução. Nas listagens do demo esses registros só aparecem com o filtro de inativos. O teste
+(`npm run test:dourado`) recria esses dados a cada execução. Sozinho: `node demo/dados/fiscal_dourado.js [--limpar]`.
+
 ## O que foi copiado de engepad (só catálogos)
 
 `demo/copiar_catalogos.sh` copia apenas tabelas públicas ou técnicas, sem dados de empresa ou pessoa:

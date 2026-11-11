@@ -1398,7 +1398,24 @@ module.exports.controlePedidos = async function(params) {
     return lista_pedidos;
 }
 
-module.exports.imposto = async function (params) {
+/*
+ * POST /pedido/imposto (formato antigo do cálculo de impostos do pedido; contrato em docs/fiscal/07_endpoint.md, seção 4).
+ * Padrão: serviço de tributação da API (services/fiscal/tributacao, o mesmo do POST /fiscal/impostos) com a resposta no
+ * formato do Delphi. Saída de emergência, desligada por padrão: IMPOSTO_DELPHI=S no .env (ou EMPRESA_<PREFIXO>_IMPOSTO_DELPHI)
+ * volta a repassar ao ServiceAPI Delphi (/sax/imposto) como antes (impostoDelphi abaixo).
+ */
+module.exports.imposto = async function (params, opcoes = {}) {
+    if (String(bancoEmpresa.config('IMPOSTO_DELPHI') || '').trim().toUpperCase() === 'S') {
+        // Decisão 21 da etapa 6: registrar cada uso da saída de emergência (a remoção espera 30 dias sem nenhum)
+        console.warn(`[pedido/imposto] IMPOSTO_DELPHI=S: cálculo repassado ao ServiceAPI Delphi (empresa ${bancoEmpresa.prefixo()}, ${new Date().toISOString()})`);
+        return module.exports.impostoDelphi(params);
+    }
+    const tributacao = require('../fiscal/tributacao');
+    return tributacao.pedidoAntigo.calcular(params, { req: opcoes.req || null });
+}
+
+/** Repasse ao ServiceAPI Delphi (/sax/imposto), como era até a etapa 5 do serviço de tributação. */
+module.exports.impostoDelphi = async function (params) {
 
     // Valida dados obrigatórios
     if (!params.filial_id) {

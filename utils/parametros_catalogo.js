@@ -155,6 +155,9 @@ const VENDAS_EMPRESA = {
 	TABELA_PRECO_PADRAO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tabela de preços padrão (código)', ajuda: 'Tabela de preços usada no orçamento novo sem tabela.' },
 	VER_CLIENTE_INATIVO: { ...SN, rotulo: 'Bloquear cliente inativo', ajuda: 'Não deixa usar cliente inativo no orçamento ("Este Cliente está Inativo!").' },
 	EXIGIR_MIDIA: { ...SN, rotulo: 'Exigir mídia', ajuda: `Exige a mídia nos orçamentos e nas notas com comissão desta empresa.${SO_DESKTOP_VENDAS}` },
+	// Etapa 6 do cálculo de impostos (docs/fiscal/08_etapa6_proposta.md): tipo 'transacao' = código de uma transação de
+	// saída para cliente, ativa, de venda/outras saídas/transferência da empresa (0/vazio = NULL), conferido na gravação
+	transacao_venda: { tipo: 'transacao', min: 0, max: 99999, padrao: null, tabela: 'empresa_parametros', rotulo: 'Transação dos orçamentos e pedidos do SAX Web e do aplicativo', ajuda: 'Transação fiscal usada para calcular os impostos (CFOP, regras de ICMS, IPI, PIS/COFINS, FCP e IBS/CBS) dos orçamentos, pedidos e ordens de serviço lançados no SAX Web e no aplicativo, gravada no pedido. Em branco, a tela mostra o campo Transação para o vendedor escolher (só as transações liberadas a ele) e ela passa a ser obrigatória para finalizar o pedido. Preenchida, o campo fica oculto e vale esta. Mudar a transação aqui vale para os orçamentos novos; os já gravados mantêm a deles. (Só no SAX Web e no aplicativo; o SAX desktop continua sem transação no orçamento.)' },
 };
 const FATURAMENTOS_SISTEMA = {
 	EXIBIR_NOME_CLI_FOR_GERENC: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia', RF: 'Razão social e fantasia', FR: 'Fantasia e razão social' }, rotulo: 'Nome do cliente/fornecedor nos faturamentos', ajuda: 'Qual nome aparece na listagem e na prévia das notas: a razão social (ou o nome do cliente), o nome fantasia (ou o apelido), ou os dois, nessa ordem.' },

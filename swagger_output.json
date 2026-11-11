@@ -55,6 +55,10 @@
     {
       "name": "Zxing",
       "description": "Leitura de código de barras via ZXing"
+    },
+    {
+      "name": "Fiscal",
+      "description": "Cálculo de impostos (produtos, serviços, IBS/CBS, devolução, importação e permuta)"
     }
   ],
   "schemes": [
@@ -13444,7 +13448,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Calcula e grava os tributos (ICMS, IPI, PIS, COFINS, DIFAL) de cada item de um faturamento (chave_mvto), um registro por produto em mvto_tributo.<br><br>  O cálculo dos impostos é delegado ao service de pedidos (PedidoService.imposto), a partir do corpo enviado. Além de gravar os tributos, o CFOP de cada item em mvto_produtos é atualizado com o valor calculado, e o total de base/valor de ICMS do faturamento correspondente (faturamentos) é somado ao já existente.<br><br>  <b>Corpo esperado (JSON)</b> — <code>chave_mvto</code> (código do faturamento) e <code>produtos</code> (array com, no mínimo, <code>produto_id</code> e <code>sequencia</code> de cada item), além dos demais campos exigidos pelo cálculo de impostos.",
+        "description": "<b>Descontinuado</b>: responde 410. Os tributos da nota são gravados pela própria gravação da nota (faturamento); o cálculo fica em POST /fiscal/impostos.",
         "parameters": [
           {
             "name": "token-api-sax",
@@ -17336,7 +17340,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "",
+        "description": "Formato antigo do cálculo de impostos do pedido (corpo e resposta do ServiceAPI Delphi /sax/imposto), calculado pelo serviço de tributação da API (o mesmo do POST /fiscal/impostos). Entrada: filial_id, cliente_id ou fornecedor_id, codigo_transacao (opcional; sem ela, venda com código 0 como o Delphi), indicador_presenca (índice do desktop), frete (letra), valor_frete_total, valor_seguro_total e produtos[] (sequencia, produto_id, quantidade, valor_unitario, desconto). Resposta: totais (base_icms, valor_icms, base_icmsst... valor_recolhimento) e produtos[] por item, mais avisos e total_nota. Erros: 422 { erro, erros }, 404 empresa não liberada. IMPOSTO_DELPHI=S no .env volta ao Delphi. Mapeamento em docs/fiscal/07_endpoint.md.",
         "parameters": [
           {
             "name": "cliente",
@@ -17396,6 +17400,194 @@
             "tokenApiSax": []
           }
         ]
+      }
+    },
+    "/fiscal/impostos/": {
+      "post": {
+        "tags": [
+          "Fiscal"
+        ],
+        "summary": "Calcula os impostos de uma operação (só calcula, não grava)",
+        "description": "Produtos (ICMS, ST, IPI, II, PIS/COFINS, FCP, DIFAL, desoneração, monofásico), serviços (ISS, PIS/COFINS/CSLL, retenções), IBS/CBS, devolução com a nota de origem, importação e permuta, como a NF-e do SAX desktop. Presença e frete com os códigos da NF-e (indPres 0-5 e 9; modFrete 0-4 e 9). A empresa precisa estar liberada ao usuário (Colaboradores > Liberação de filial), senão 404. Erros de entrada: 422 com a lista de todos os problemas. Contrato e exemplos em docs/fiscal/07_endpoint.md.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "empresa_id": {
+                  "type": "number",
+                  "example": 1
+                },
+                "cliente_id": {
+                  "type": "number",
+                  "example": 1234
+                },
+                "transacao": {
+                  "type": "number",
+                  "example": 18
+                },
+                "consumidor_final": {
+                  "type": "string",
+                  "example": "N"
+                },
+                "presenca": {
+                  "type": "number",
+                  "example": 1
+                },
+                "frete": {
+                  "type": "number",
+                  "example": 9
+                },
+                "data_emissao": {
+                  "type": "string",
+                  "example": "2026-11-11"
+                },
+                "cabecalho": {
+                  "type": "object",
+                  "properties": {
+                    "desconto": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "frete": {
+                      "type": "number",
+                      "example": 25
+                    },
+                    "seguro": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "outras": {
+                      "type": "number",
+                      "example": 0
+                    }
+                  }
+                },
+                "produtos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "sequencia": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "produto": {
+                        "type": "number",
+                        "example": 123
+                      },
+                      "quantidade": {
+                        "type": "number",
+                        "example": 2
+                      },
+                      "valor_unitario": {
+                        "type": "number",
+                        "example": 50
+                      },
+                      "desconto": {
+                        "type": "number",
+                        "example": 0
+                      }
+                    }
+                  }
+                },
+                "servicos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "sequencia": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "servico": {
+                        "type": "number",
+                        "example": 39
+                      },
+                      "quantidade": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "valor_unitario": {
+                        "type": "number",
+                        "example": 1000
+                      }
+                    }
+                  }
+                },
+                "servico": {
+                  "type": "object",
+                  "properties": {
+                    "municipio_incidencia_iss": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "responsavel_retencao_iss": {
+                      "type": "string",
+                      "example": "P"
+                    },
+                    "subtrair": {
+                      "type": "object",
+                      "properties": {
+                        "iss": {
+                          "type": "boolean",
+                          "example": true
+                        },
+                        "inss": {
+                          "type": "boolean",
+                          "example": false
+                        },
+                        "irrf": {
+                          "type": "boolean",
+                          "example": false
+                        },
+                        "csll": {
+                          "type": "boolean",
+                          "example": false
+                        }
+                      }
+                    }
+                  }
+                },
+                "devolucao": {
+                  "type": "object",
+                  "properties": {
+                    "nota_origem": {
+                      "type": "number",
+                      "example": 0
+                    }
+                  }
+                },
+                "opcoes": {
+                  "type": "object",
+                  "properties": {
+                    "somar_outras_despesas_base_icms": {
+                      "type": "boolean",
+                      "example": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cálculo: { cabecalho, produtos: { itens, totais }, servicos: { itens, totais }, permuta, total: { produtos, servicos, retencoes, ibscbs, total }, avisos }"
+          },
+          "404": {
+            "description": "Empresa não encontrada ou não liberada ao usuário"
+          },
+          "422": {
+            "description": "{ message, erros: [lista de todos os problemas] }"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
       }
     },
     "/pedido/{id}": {
