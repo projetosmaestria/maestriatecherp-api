@@ -53,6 +53,11 @@ const TELAS = {
 		const f = require('./marca_veic_filtros');
 		return { nome: 'Marcas de veículos', campos: f.campos(), permitido: f.permitido };
 	},
+	// Parâmetros > Configurações de etiquetas (modelos)
+	modelos_etiqueta: () => {
+		const f = require('./etiqueta_filtros');
+		return { nome: 'Configurações de etiquetas', campos: f.campos(), permitido: f.permitido };
+	},
 	ambientes: () => {
 		const f = require('./ambiente_filtros');
 		return { nome: 'Ambientes', campos: f.campos(), permitido: f.permitido };
@@ -137,9 +142,21 @@ const TELAS = {
 		const f = require('../imobiliaria/tabela_irpf_filtros');
 		return { nome: 'Tabela do imposto de renda', campos: f.campos(), permitido: f.permitido };
 	},
+	tabelas_reducao: () => {
+		const f = require('../imobiliaria/tabela_reducao_filtros');
+		return { nome: 'Tabela de isenção e redução do IR', campos: f.campos(), permitido: f.permitido };
+	},
 	imoveis: () => {
 		const f = require('../imobiliaria/imovel_filtros');
 		return { nome: 'Imóveis', campos: f.campos(), permitido: f.permitido };
+	},
+	contratos_adm: () => {
+		const f = require('../imobiliaria/contrato_adm_filtros');
+		return { nome: 'Contratos de administração', campos: f.campos(), permitido: f.permitido };
+	},
+	extras_contrato_adm: () => {
+		const f = require('../imobiliaria/contrato_adm_extra_filtros');
+		return { nome: 'Lançamentos extras do proprietário', campos: f.campos(), permitido: f.permitido };
 	},
 	grupos_servicos: () => {
 		const f = require('../compra/grupo_servico_filtros');
@@ -229,6 +246,14 @@ const TELAS = {
 		const f = require('../compra/acerto_estoque_filtros');
 		return { nome: 'Acertos de estoque', campos: f.campos(), permitido: f.permitido };
 	},
+	transferencias_setores: () => {
+		const f = require('../compra/transferencia_setores_filtros');
+		return { nome: 'Transferências entre setores', campos: f.campos(), permitido: f.permitido };
+	},
+	requisicoes: () => {
+		const f = require('../compra/requisicoes_filtros');
+		return { nome: 'Requisições', campos: f.campos(), permitido: f.permitido };
+	},
 	creditos_clientes: () => {
 		const f = require('../financeiro/credito_cliente_filtros');
 		return { nome: 'Créditos de clientes', campos: f.campos(), permitido: f.permitido };
@@ -237,9 +262,73 @@ const TELAS = {
 		const f = require('../financeiro/credito_fornecedor_filtros');
 		return { nome: 'Créditos de fornecedores', campos: f.campos(), permitido: f.permitido };
 	},
+	cotacoes_sucata: () => {
+		const f = require('../financeiro/cotacao_sucata_filtros');
+		return { nome: 'Cotações de sucata', campos: f.campos(), permitido: f.permitido };
+	},
+	despesas_viagem: () => {
+		const f = require('../financeiro/despesa_viagem_filtros');
+		return { nome: 'Despesas de viagem', campos: f.campos(), permitido: f.permitido };
+	},
+	indices_financeiros: () => {
+		const f = require('../financeiro/indice_financeiro_filtros');
+		return { nome: 'Índices financeiros', campos: f.campos(), permitido: f.permitido };
+	},
+	feriados: () => {
+		const f = require('../financeiro/feriado_filtros');
+		return { nome: 'Feriados', campos: f.campos(), permitido: f.permitido };
+	},
+	bandeiras_cartao: () => {
+		const f = require('../financeiro/cartao_bandeira_filtros');
+		return { nome: 'Redes e bandeiras de cartão', campos: f.campos(), permitido: f.permitido };
+	},
+	descontos_duplicatas: () => {
+		const f = require('../financeiro/desconto_duplicata_filtros');
+		return { nome: 'Descontos de duplicatas', campos: f.campos(), permitido: f.permitido };
+	},
+	links_pagamento: () => {
+		const f = require('../financeiro/link_pagamento_filtros');
+		return { nome: 'Links de pagamento', campos: f.campos(), permitido: f.permitido };
+	},
 	cheques_emitidos: () => {
 		const c = require('../../services/financeiro/cheque_emitido/catalogo');
 		return { nome: 'Cheques emitidos', campos: c.campos(), permitido: async () => () => true };
+	},
+	padronizados: () => {
+		const c = require('../../services/vendas/padronizado/catalogo');
+		return { nome: 'Padronizados', campos: c.campos(), permitido: async () => () => true };
+	},
+	regras_comissao: () => {
+		const c = require('../../services/vendas/regra_comissao/catalogo');
+		return { nome: 'Regras de comissão', campos: c.campos(), permitido: async () => () => true };
+	},
+	caracteristicas: () => {
+		const c = require('../../services/vendas/caracteristica/catalogo');
+		return { nome: 'Características de produtos', campos: c.campos(), permitido: async () => () => true };
+	},
+	classificacao_produto: () => {
+		const c = require('../../services/vendas/classificacao_produto/catalogo');
+		return { nome: 'Classificação de produtos', campos: c.campos(), permitido: async () => () => true };
+	},
+	localidades: () => {
+		const c = require('../../services/vendas/localidade/catalogo');
+		return { nome: 'Localidades', campos: c.campos(), permitido: async () => () => true };
+	},
+	tipos_os: () => {
+		const c = require('../../services/vendas/tipo_os_cadastro/catalogo');
+		return { nome: 'Tipos de OS', campos: c.campos(), permitido: async () => () => true };
+	},
+	etiquetas_produto: () => {
+		const c = require('../../services/vendas/etiqueta_produto/catalogo');
+		return { nome: 'Etiquetas do produto', campos: c.campos(), permitido: async () => () => true };
+	},
+	modelos_produto: () => {
+		const c = require('../../services/vendas/modelo_produto/catalogo');
+		return { nome: 'Modelos de produto', campos: c.campos(), permitido: async () => () => true };
+	},
+	servicos: () => {
+		const c = require('../../services/vendas/servico_cadastro/catalogo');
+		return { nome: 'Serviços', campos: c.campos(), permitido: async () => () => true };
 	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
@@ -276,6 +365,10 @@ const TELAS = {
 	subregioes: () => {
 		const f = require('./subregiao_filtros');
 		return { nome: 'Sub-regiões', campos: f.campos(), permitido: f.permitido };
+	},
+	previsao_carregamento: () => {
+		const f = require('../ppcp/previsao_carregamento_filtros');
+		return { nome: 'Previsão de carregamento', campos: f.campos(), permitido: f.permitido };
 	},
 	ordens_producao: () => {
 		const f = require('../ppcp/ordens_producao_filtros');

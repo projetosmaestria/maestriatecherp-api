@@ -53,11 +53,12 @@ echo "API demo: http://localhost:$PORTA_API (PID $(cat "$RUN/api.pid"), log $RUN
 # --- Front ---
 # O endereço da API que o navegador usa vem do API_URL_PUBLICA (api_config.js lê window.SAX_API, preenchido pelo
 # template); as variáveis do container prevalecem sobre o .env do front, então o demo aponta sempre para a API demo,
-# com uma empresa só (MULTI_EMPRESA=N, login sem CNPJ).
+# com uma empresa só (MULTI_EMPRESA=N, login sem CNPJ). SCHEMA=demo libera os recursos exclusivos de empresa que
+# incluem o demo em app/Config/Empresas.php (ex.: Previsão de carregamento), para os prints da wiki.
 docker rm -f saxweb-demo >/dev/null 2>&1 || true
 docker run -d --name saxweb-demo -p "$PORTA_FRONT":80 \
   -v "$FRONT_DIR":/var/www/html -v "$VOLUME_VENDOR":/var/www/html/vendor \
   -e API_URL="http://host.docker.internal:$PORTA_API" -e API_URL_PUBLICA="http://localhost:$PORTA_API" \
-  -e MULTI_EMPRESA=N "$IMAGEM_FRONT" >/dev/null
+  -e MULTI_EMPRESA=N -e SCHEMA=demo "$IMAGEM_FRONT" >/dev/null
 echo "Front demo: http://localhost:$PORTA_FRONT (container saxweb-demo)"
 echo "Sessão logada: $(dirname "$0")/sessao.sh [SID]   — ou entre com o usuário demo / senha Demo@2026"

@@ -79,6 +79,13 @@ module.exports = function (app) {
     app.use('/pagamento_remessa', require('./routes/financeiro/pagamento_remessa'));
     app.use('/centro_custo', require('./routes/financeiro/centro_custo'));
     app.use('/credito_cliente', require('./routes/financeiro/credito_cliente'));
+    app.use('/cotacao_sucata', require('./routes/financeiro/cotacao_sucata'));
+    app.use('/despesa_viagem', require('./routes/financeiro/despesa_viagem'));
+    app.use('/indice_financeiro', require('./routes/financeiro/indice_financeiro'));
+    app.use('/feriado', require('./routes/financeiro/feriado'));
+    app.use('/cartao_bandeira', require('./routes/financeiro/cartao_bandeira'));
+    app.use('/link_pagamento', require('./routes/financeiro/link_pagamento'));
+    app.use('/desconto_duplicata', require('./routes/financeiro/desconto_duplicata'));
     app.use('/credito_fornecedor', require('./routes/financeiro/credito_fornecedor'));
     app.use('/banco', require('./routes/financeiro/banco'));
     app.use('/plano_financeiro', require('./routes/financeiro/plano_financeiro'));
@@ -98,6 +105,7 @@ module.exports = function (app) {
     app.use('/cartoes', require('./routes/financeiro/cartoes.js'));
     app.use('/contas_movimento', require('./routes/financeiro/contas_movimento.js'));
     app.use('/conciliacao_cartao', require('./routes/financeiro/conciliacao_cartao.js'));
+    app.use('/conciliacao_marketplace', require('./routes/financeiro/conciliacao_marketplace.js'));
     app.use('/mv_conta', require('./routes/financeiro/mv_conta.js'));
     app.use('/mvto_tributo', require('./routes/financeiro/mvto_tributo.js'));
     app.use('/dashboard_permissoes', require('./routes/financeiro/dashboard_permissoes.js'));
@@ -122,6 +130,8 @@ module.exports = function (app) {
     app.use('/movimentacao_estoque', require('./routes/compra/movimentacao_estoque'));
     app.use('/lotes_series', require('./routes/compra/lotes_series'));
     app.use('/acerto_estoque', require('./routes/compra/acerto_estoque'));
+    app.use('/transferencia_setores', require('./routes/compra/transferencia_setores'));
+    app.use('/requisicoes', require('./routes/compra/requisicoes'));
     app.use('/evolucao_estoque', require('./routes/compra/evolucao_estoque'));
     app.use('/analise_pedidos_compra', require('./routes/compra/analise_pedidos_compra'));
     app.use('/setor', require('./routes/compra/setor'));
@@ -138,12 +148,27 @@ module.exports = function (app) {
     app.use('/cotacao_publica', require('./routes/compra/cotacao_publica'));
     app.use('/produto', require('./routes/compra/produto'));
     app.use('/padronizado', require('./routes/compra/padronizado'));
+    app.use('/padronizado_cadastro', require('./routes/vendas/padronizado_cadastro'));
+    app.use('/regra_comissao', require('./routes/vendas/regra_comissao'));
+    app.use('/caracteristica_cadastro', require('./routes/vendas/caracteristica_cadastro'));
+    app.use('/classificacao_produto', require('./routes/vendas/classificacao_produto'));
+    app.use('/localidade', require('./routes/vendas/localidade'));
+    app.use('/tipo_os_cadastro', require('./routes/vendas/tipo_os_cadastro'));
+    app.use('/etiqueta_produto', require('./routes/vendas/etiqueta_produto'));
+    // Etiquetas do configurador (modelos em mm, PDF de pedidos, faturamentos e caixas da separação): docs/etiquetas/02_fase1_api.md
+    app.use('/etiquetas', require('./routes/geral/etiquetas'));
+    app.use('/modelo_produto', require('./routes/vendas/modelo_produto'));
+    app.use('/produto_alteracao', require('./routes/vendas/produto_alteracao'));
     app.use('/servico', require('./routes/compra/servico'));
+    app.use('/servico_cadastro', require('./routes/vendas/servico_cadastro'));
     app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tipo_administracao', require('./routes/imobiliaria/tipo_administracao'));
     app.use('/ramo', require('./routes/imobiliaria/ramo'));
     app.use('/tabela_irpf', require('./routes/imobiliaria/tabela_irpf'));
+    app.use('/tabela_reducao', require('./routes/imobiliaria/tabela_reducao'));
     app.use('/imovel', require('./routes/imobiliaria/imovel'));
+    app.use('/contrato_adm', require('./routes/imobiliaria/contrato_adm'));
+    app.use('/contrato_adm_extra', require('./routes/imobiliaria/contrato_adm_extra'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tabela_preco_cadastro', require('./routes/compra/tabela_preco_cadastro'));
     app.use('/tab_preco_cliente', require('./routes/compra/tabela_preco_cliente'));
@@ -157,6 +182,8 @@ module.exports = function (app) {
     app.use('/permissoes_funcoes', require('./routes/vendas/permissoes_funcoes'));
     app.use('/permissoes_arvore', require('./routes/vendas/permissoes_arvore'));
     app.use('/pedido', require('./routes/vendas/pedido'));
+    // Fiscal: cálculo de impostos (services/fiscal/tributacao; o /pedido/imposto usa o mesmo serviço)
+    app.use('/fiscal/impostos', require('./routes/fiscal/impostos'));
     app.use('/pedidos_venda', require('./routes/vendas/pedidos_venda'));
     app.use('/painel_vendas', require('./routes/vendas/painel_vendas'));
     app.use('/lucratividade_vendas', require('./routes/vendas/lucratividade_vendas'));
@@ -197,6 +224,7 @@ module.exports = function (app) {
     app.use('/operacoes', require('./routes/ppcp/operacoes.js'));
     app.use('/itemoperacao', require('./routes/ppcp/itemoperacao.js'));
     app.use('/ordens_producao', require('./routes/ppcp/ordens_producao.js'));
+    app.use('/previsao_carregamento', require('./routes/ppcp/previsao_carregamento.js'));
     app.use('/motivo_perda', require('./routes/ppcp/motivo_perda.js'));
     // PPCP > Cadastros auxiliares (controllers/ppcp/cadastros)
     // Impressora da célula do usuário (antes de /celula_trabalho/:id)

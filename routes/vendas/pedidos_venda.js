@@ -22,15 +22,22 @@ router.get('/filtros/:tela', verificarjwt, (req, res) => {
 router.post('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Inclui orçamento (tipo 1) ou ordem de serviço (<code>tipo</code>=3) com <code>produtos</code>, <code>servicos</code> e <code>parcelas</code>, numa transação. Exige 017.05; com <code>finalizar</code>=true já grava aprovado (pedido) e exige 017.11. Usuário = o logado; totais recalculados (desconto geral rateado nos itens, como o desktop) e parcelas conferidas com o total (422 com a lista dos problemas). Endereço de entrega copiado do cliente.` */
+    /* #swagger.description = `Inclui orçamento (tipo 1) ou ordem de serviço (<code>tipo</code>=3) com <code>produtos</code>, <code>servicos</code> e <code>parcelas</code>, numa transação. Exige 017.05; com <code>finalizar</code>=true já grava aprovado (pedido) e exige 017.11. Usuário = o logado; totais recalculados (desconto geral rateado nos itens, como o desktop) e parcelas conferidas com o total (422 com a lista dos problemas). Endereço de entrega copiado do cliente. <b>Impostos calculados pela API</b> (serviço de tributação, na mesma transação; os impostos do corpo são ignorados) e gravados em cad_orca, pro_orca, ser_orca e pro_orca_ibscbs/ser_orca_ibscbs; TOTAL_GERAL pela fórmula do desktop (com ICMS ST, FCP-ST, ICMS recolhido e retenções). Campos fiscais: <code>transacao</code> (código; com a transação padrão da empresa preenchida vale ela — GET /pedidos_venda/transacoes), <code>consumidor_final</code> (S/N; sem ele, o do cliente), <code>indicador_presenca</code> (código da NF-e 0–5 ou 9; gravado no índice do desktop), <code>tributos</code> (N = caixa "Tributos" desmarcada: ICMS, IPI, PIS/COFINS, ISS e retenções zerados; IBS/CBS pela regra), <code>subtr_irff</code>/<code>subtr_inss</code>/<code>subtr_issqn</code>/<code>subtr_csll</code>. Transação obrigatória para finalizar. A resposta traz <code>avisos_impostos</code>.` */
     require('../../controllers/vendas/pedido_venda_gravacao').criar(req, res);
 });
 
 router.put('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Altera um registro. Em aberto (EA, 017.06): cabeçalho, itens (por sequência, sem perder o separado/faturado), serviços e parcelas — lista ausente no corpo fica como está; <code>finalizar</code>=true aprova (017.11). Pedido aprovado (AI/AP, 019.05): só dados gerais (contato, previsão de entrega, observações, frete/transportadora, volumes e veículo). Demais situações: 409.` */
+    /* #swagger.description = `Altera um registro. Em aberto (EA, 017.06): cabeçalho, itens (por sequência, sem perder o separado/faturado), serviços e parcelas — lista ausente no corpo fica como está; <code>finalizar</code>=true aprova (017.11). Pedido aprovado (AI/AP, 019.05): só dados gerais (contato, previsão de entrega, observações, frete/transportadora, volumes e veículo), <b>sem recalcular os impostos</b> (trocar o frete devolve <code>aviso</code>). Demais situações: 409. Em aberto, os impostos são recalculados como no POST (a transação gravada é mantida; com a transação padrão da empresa vazia, <code>transacao</code> pode trocá-la).` */
     require('../../controllers/vendas/pedido_venda_gravacao').alterar(req, res);
+});
+
+router.get('/transacoes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Campo Transação do orçamento/pedido/OS (SAX Web e aplicativo) da empresa <code>filial</code>: <code>parametro</code> (transação padrão de Empresas > Parâmetros da empresa > Vendas; preenchido = a tela esconde o campo e vale ela) e <code>transacoes</code> (saída para cliente, ativas, de venda/outras saídas/transferência, liberadas ao vendedor em transacoes_vendedor como o desktop; supervisor vê todas). 404 para empresa não liberada ao usuário.` */
+	require('../../controllers/vendas/pedido_venda_transacoes').listar(req, res);
 });
 
 /* Prévia e "Mais ações" das listagens (controllers/vendas/pedido_venda_acoes.js) */

@@ -7,6 +7,7 @@ const colunasGrid = require('../../utils/colunas_grid');
 const filtrosVenda = require('./pedido_venda_filtros');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const regrasVenda = require('./pedido_venda_parametros');
+const formularioVenda = require('./pedido_venda_formulario');
 
 /*
  * Vendas > Orçamentos, Ordens de serviço e Pedidos (SAX Web). Uma tabela só no SAX desktop: cad_orca (cabeçalho),
@@ -581,6 +582,9 @@ module.exports.read = async function (req, res) {
 			       c.EXT_INT_OS AS os_local, c.TECNICO_ORCAMENTO_OS_ID AS tecnico_orcamento_codigo, ${nomeColaborador('t1')} AS tecnico_orcamento_nome,
 			       c.TECNICO_EXECUCAO_OS_ID AS tecnico_execucao_codigo, ${nomeColaborador('t2')} AS tecnico_execucao_nome,
 			       NULLIF(TRIM(c.ID_INTERNA), '') AS id_interna, c.SIT_SEPAR AS separacao,
+			       c.TRANSACAO AS transacao_codigo, TRIM(tr.NOME) AS transacao_nome, c.CONSUMIDOR_FINAL AS consumidor_final,
+			       c.INDICADOR_PRESENCA AS indicador_presenca_indice, c.TRIBUTOS AS tributos, c.VALOR_ICMS_REC AS icms_recolhido,
+			       c.VALOR_FCPST AS fcp_st,
 			       CONVERT(c.OBSERVACOES USING latin1) AS observacoes
 			  FROM ${P()}_principal.cad_orca c
 			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = c.FILIAL
@@ -592,6 +596,7 @@ module.exports.read = async function (req, res) {
 			  LEFT JOIN ${P()}_publico.cad_fpgt fp ON fp.CODIGO = c.FORMA_PAGAMENTO AND c.FORMA_PAGAMENTO > 0
 			  LEFT JOIN ${P()}_publico.tipos_pedidos tp ON tp.CODIGO = c.TIPO_PEDIDO AND c.TIPO_PEDIDO > 0
 			  LEFT JOIN ${P()}_publico.tipos_os tos ON tos.CODIGO = c.TIPO_OS AND c.TIPO_OS > 0
+			  LEFT JOIN ${P()}_principal.transacoes tr ON tr.FILIAL = c.FILIAL AND tr.CODIGO = c.TRANSACAO AND c.TRANSACAO > 0
 			 WHERE c.CODIGO = :codigo`, { codigo }) : [];
 		const resumo = c ? await registroParaAcao(codigo) : null;
 		if (!c || !(await podeVer(req, resumo))) return res.status(404).json({ message: 'Registro de venda não encontrado.' });
@@ -619,7 +624,7 @@ module.exports.read = async function (req, res) {
 				 WHERE s.ORCAMENTO = :codigo ORDER BY s.SEQUENCIA`, { codigo }),
 			consultar(`
 				SELECT p.PARCELA AS parcela, p.VALOR AS valor, DATE_FORMAT(p.VENCIMENTO, '%Y-%m-%d') AS vencimento, r.NOME AS tipo_recebimento,
-				       p.FATURADO AS faturado
+				       p.TIPO_RECEB AS tipo_recebimento_codigo, p.FATURADO AS faturado
 				  FROM ${P()}_principal.par_orca p
 				  LEFT JOIN ${P()}_financeiro.tip_rece r ON r.CODIGO = p.TIPO_RECEB
 				 WHERE p.ORCAMENTO = :codigo ORDER BY p.PARCELA`, { codigo }),
@@ -639,19 +644,28 @@ module.exports.read = async function (req, res) {
 		const faturado = numero(resumo.faturado) > 0;
 		const separado = resumo.separacao !== 'N' || numero(resumo.separado) > 0;
 		const total = (q, u, d) => arred(numero(q) * numero(u) - numero(d));
+		// Etapa 6 do cálculo de impostos: transação, consumidor final e presença no código da NF-e (o banco guarda o índice
+		// do desktop: 6 → 9)
+		const { transacao_codigo: transacaoCodigo, transacao_nome: transacaoNome, indicador_presenca_indice: presencaIndice, ...cabecalho } = c;
 		res.json({
-			...c,
+			...cabecalho,
+			transacao: Number(transacaoCodigo) > 0 ? { codigo: Number(transacaoCodigo), nome: transacaoNome || '' } : null,
+			consumidor_final: c.consumidor_final === 'S' ? 'S' : 'N',
+			indicador_presenca: require('../../services/vendas/pedido_impostos').presencaParaTela(presencaIndice),
+			tributos: c.tributos === 'N' ? 'N' : 'S',
 			tipo_nome: TIPOS[c.tipo] || c.tipo,
 			entidade: entidade(c),
 			situacao_nome: SITUACOES[c.situacao] || c.situacao,
 			observacoes: String(c.observacoes || '').replace(/\0/g, '').trim(),
-			...Object.fromEntries(['total_produtos', 'total_servicos', 'desconto_produtos', 'desconto_servicos', 'frete', 'seguro', 'outras_despesas', 'ipi', 'icms_st', 'iss', 'total_geral']
+			...Object.fromEntries(['total_produtos', 'total_servicos', 'desconto_produtos', 'desconto_servicos', 'frete', 'seguro', 'outras_despesas', 'ipi', 'icms_st', 'iss', 'total_geral', 'icms_recolhido', 'fcp_st']
 				.map((k) => [k, numero(c[k])])),
 			itens: itens.map((i) => ({ ...i, quantidade: numero(i.quantidade), unitario: arred(i.unitario, 4), desconto: numero(i.desconto),
 				separado: numero(i.separado), faturado: numero(i.faturado), total: total(i.quantidade, i.unitario, i.desconto) })),
 			servicos: servicos.map((s) => ({ ...s, quantidade: numero(s.quantidade), unitario: arred(s.unitario, 4), desconto: numero(s.desconto),
 				faturado: numero(s.faturado), total: total(s.quantidade, s.unitario, s.desconto) })),
 			parcelas: parcelas.map((p) => ({ ...p, valor: numero(p.valor) })),
+			// ?formulario=1: dados do formulário de edição/visualização do SAX Web (cadastros mesmo inativos; ver pedido_venda_formulario.js)
+			...(String(req.query.formulario || '') === '1' ? { formulario: await formularioVenda.carregar(codigo) } : {}),
 			observacoes_adicionais: observacoes,
 			historico_status: historico,
 			faturado,

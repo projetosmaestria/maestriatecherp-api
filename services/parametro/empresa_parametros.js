@@ -1,5 +1,5 @@
 const EmpresaParametros = require('../../models/parametro/empresa_parametros');
-const EmpresaParamStatusSeparacao = require('../../models/parametro/empresa_param_status_separacao');
+const statusEmpresa = require('./status_empresa');
 const Status = require('../../models/vendas/status');
 const helper = require('../../utils/helper.util');
 const crypto = require('crypto');
@@ -38,6 +38,63 @@ async function gravarFotoObrigatoria(idEmpresa, valor) {
     }
     await EmpresaParametros.sequelize.query(
         `UPDATE ${tabelaParametros()} SET ${COLUNA_FOTO} = :valor WHERE empresa_id = :id`, { replacements: { id: idEmpresa, valor } });
+}
+
+/*
+ * Listas de status da empresa (services/parametro/status_empresa.js): separação no aplicativo de celular e
+ * conferência no SAX Separação. No GET vêm com código, descrição e cor; no POST, a lista enviada troca a gravada
+ * (campo não enviado mantém a lista atual).
+ */
+const LISTAS_STATUS = {
+    status_separacao: { tabela: statusEmpresa.TABELAS.separacao, rotulo: 'Status disponíveis para separação (aplicativo de celular)' },
+    status_conferencia: { tabela: statusEmpresa.TABELAS.conferencia, rotulo: 'Status disponíveis para conferência (SAX Separação)' },
+};
+
+async function lerListasStatus(idEmpresa) {
+    const codigos = {};
+    for (const [campo, { tabela }] of Object.entries(LISTAS_STATUS)) {
+        codigos[campo] = (await statusEmpresa.ler(tabela, [idEmpresa])).get(idEmpresa) || [];
+    }
+    const todos = [...new Set(Object.values(codigos).flat())];
+    const detalhes = new Map();
+    if (todos.length) {
+        for (const st of await Status.findAll({ where: { codigo: todos } })) {
+            detalhes.set(Number(st.codigo), { id: st.codigo, codigo: st.codigo, descricao: st.descricao, cor: st.cor });
+        }
+    }
+    // Só os status que ainda existem (os demais a tela não mostra e somem na próxima gravação)
+    return Object.fromEntries(Object.entries(codigos).map(([campo, lista]) => [campo, lista.filter((c) => detalhes.has(c)).map((c) => detalhes.get(c))]));
+}
+
+/** Códigos enviados pela tela (números ou objetos { codigo | id | status_id }). */
+function codigosEnviados(lista) {
+    return [...new Set(lista
+        .map((item) => (typeof item === 'object' && item !== null ? parseInt(item.codigo || item.id || item.status_id, 10) : parseInt(item, 10)))
+        .filter((id) => !isNaN(id) && id >= 0))];
+}
+
+/** Listas enviadas, conferidas antes de gravar qualquer campo (422 com todos os problemas). */
+async function conferirListasStatus(dados) {
+    const listas = {};
+    const problemas = [];
+    for (const [campo, { tabela, rotulo }] of Object.entries(LISTAS_STATUS)) {
+        if (!Array.isArray(dados[campo])) continue;
+        const codigos = codigosEnviados(dados[campo]);
+        if (!(await statusEmpresa.existe(tabela))) {
+            // Sem o script do banco: lista vazia não muda nada; com status, recusa
+            if (codigos.length) problemas.push(`${rotulo}: este parâmetro ainda não existe nesta base (peça ao suporte para aplicar o script do banco)`);
+            continue;
+        }
+        const erro = statusEmpresa.mensagemInexistentes(await statusEmpresa.inexistentes(codigos));
+        if (erro) problemas.push(`${rotulo}: ${erro}`);
+        listas[tabela] = codigos;
+    }
+    if (problemas.length) {
+        const erro = new Error(problemas.join('; '));
+        erro.status = 422;
+        throw erro;
+    }
+    return listas;
 }
 
 function novaChave() {
@@ -79,24 +136,8 @@ module.exports.obterPorEmpresa = async function (empresaId, baseUrl) {
             where: { empresa_id: idEmpresa }
         });
 
-        // Busca os status configurados no grid para separação desta empresa
-        const statusConfigurados = await EmpresaParamStatusSeparacao.findAll({
-            where: { empresa_id: idEmpresa }
-        });
-
-        const listaStatusIds = statusConfigurados.map(s => s.status_id);
-        let listaStatusDetalhes = [];
-        if (listaStatusIds.length > 0) {
-            const todosStatus = await Status.findAll({
-                where: { codigo: listaStatusIds }
-            });
-            listaStatusDetalhes = todosStatus.map(st => ({
-                id: st.codigo,
-                codigo: st.codigo,
-                descricao: st.descricao,
-                cor: st.cor
-            }));
-        }
+        // Status disponíveis para separação (celular) e para conferência (SAX Separação) desta empresa
+        const listasStatus = await lerListasStatus(idEmpresa);
 
         const whatsapp = await dadosWhatsapp(idEmpresa, params, baseUrl);
         // O registro pode ter sido criado agora (chave do webhook)
@@ -114,7 +155,7 @@ module.exports.obterPorEmpresa = async function (empresaId, baseUrl) {
                 status_iniciar_separacao: null,
                 status_finalizar_separacao: null,
                 foto_obrigatoria_faturamento_entrada: 'N',
-                status_separacao: listaStatusDetalhes
+                ...listasStatus
             };
         }
 
@@ -122,7 +163,7 @@ module.exports.obterPorEmpresa = async function (empresaId, baseUrl) {
             ...params.dataValues,
             ...whatsapp,
             foto_obrigatoria_faturamento_entrada: await lerFotoObrigatoria(idEmpresa),
-            status_separacao: listaStatusDetalhes
+            ...listasStatus
         };
         delete resultado.whatsapp_webhook_chave;
 
@@ -139,6 +180,9 @@ module.exports.salvar = async function (dados, baseUrl) {
         if (isNaN(idEmpresa) || idEmpresa <= 0) {
             throw new Error("Identificador da empresa inválido.");
         }
+
+        // Listas de status conferidas antes de gravar qualquer campo
+        const listasStatus = await conferirListasStatus(dados);
 
         let params = await EmpresaParametros.findOne({
             where: { empresa_id: idEmpresa }
@@ -209,36 +253,8 @@ module.exports.salvar = async function (dados, baseUrl) {
 
         if (fotoObrigatoria !== null) await gravarFotoObrigatoria(idEmpresa, fotoObrigatoria);
 
-        // Sincroniza grid de status de separação se enviado
-        if (Array.isArray(dados.status_separacao)) {
-            const novosStatusIds = [
-                ...new Set(
-                    dados.status_separacao
-                        .map(item => {
-                            if (typeof item === 'object' && item !== null) {
-                                return parseInt(item.codigo || item.id || item.status_id, 10);
-                            }
-                            return parseInt(item, 10);
-                        })
-                        .filter(id => !isNaN(id) && id >= 0)
-                )
-            ];
-
-            // Remove os que não estão mais na lista
-            await EmpresaParamStatusSeparacao.destroy({
-                where: { empresa_id: idEmpresa }
-            });
-
-            // Insere os novos selecionados
-            if (novosStatusIds.length > 0) {
-                const registrosParaCriar = novosStatusIds.map(stId => ({
-                    empresa_id: idEmpresa,
-                    status_id: stId,
-                    data_cadastro: new Date()
-                }));
-                await EmpresaParamStatusSeparacao.bulkCreate(registrosParaCriar);
-            }
-        }
+        // Troca as listas de status enviadas (separação no celular, conferência no SAX Separação)
+        for (const [tabela, codigos] of Object.entries(listasStatus)) await statusEmpresa.gravar(tabela, idEmpresa, codigos);
 
         const retornoCompleto = await module.exports.obterPorEmpresa(idEmpresa, baseUrl);
 

@@ -7,12 +7,14 @@
     "start": "nodemon app.js",
     "test": "jest",
     "test:integracao": "node --no-turbo-escape node_modules/jest/bin/jest.js -c jest.integracao.config.js",
+    "test:dourado": "node --no-turbo-escape node_modules/jest/bin/jest.js -c jest.dourado.config.js",
     "swagger-autogen": "node swagger.js"
   },
   "author": "",
   "license": "ISC",
   "dependencies": {
     "body-parser": "^1.20.0",
+    "bwip-js": "^4.11.4",
     "cors": "^2.8.5",
     "decimal.js": "10.4.3",
     "dotenv-safe": "^8.2.0",
@@ -29,6 +31,7 @@
     "node-fetch": "^2.6.12",
     "nodemailer": "^6.9.14",
     "nodemon": "^2.0.19",
+    "pdfkit": "^0.20.2",
     "request": "^2.88.2",
     "sequelize": "^5.22.5",
     "sharp": "^0.33.5",

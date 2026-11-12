@@ -1,5 +1,7 @@
+const { QueryTypes } = require('sequelize');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const dbPublico = require('../../databases/sq_publico');
 
 /*
  * Filtro avançado e colunas da grid da listagem de Financeiro > Cadastros > Projetos (obras)
@@ -61,6 +63,11 @@ function campos(f = '') {
 		inicio_real: { rotulo: 'Início real', grupo: 'Prazos', tipo: 'data', sql: data('projeto.DATA_INICIO_REAL') },
 		fim_real: { rotulo: 'Fim real', grupo: 'Prazos', tipo: 'data', sql: data('projeto.DATA_FIM_REAL') },
 
+		// Implantação (script_projeto_vt_survey.sql; vazio = ainda não feito)
+		visita_tecnica: { rotulo: 'Visita técnica (VT)', grupo: 'Implantação', tipo: 'data', sql: 'projeto.DATA_VISITA_TECNICA', implantacao: true },
+		survey: { rotulo: 'Survey', grupo: 'Implantação', tipo: 'data', sql: 'projeto.DATA_SURVEY', implantacao: true },
+		projeto_concluido: { rotulo: 'Projeto concluído', grupo: 'Implantação', tipo: 'data', sql: 'projeto.DATA_PROJETO', implantacao: true },
+
 		// Movimento (só das empresas liberadas para o usuário)
 		lancamentos: { rotulo: 'Lançamentos (contas a pagar e a receber)', grupo: 'Movimento', tipo: 'numero', sql: `(${MOV.pagar(f)} + ${MOV.receber(f)})`, ajuda: 'Quantidade de contas a pagar e a receber deste projeto, nas empresas liberadas para você.' },
 		qtd_pagar: { rotulo: 'Contas a pagar', grupo: 'Movimento', tipo: 'numero', sql: MOV.pagar(f) },
@@ -87,6 +94,9 @@ function colunas(f = '') {
 		fim_estimado: { rotulo: 'Fim estimado', grupo: 'Prazos', tipo: 'data', padrao: true, dado: 'data_fim_estimado', ordem: 'data_fim_estimado' },
 		inicio_real: { rotulo: 'Início real', grupo: 'Prazos', tipo: 'data', dado: 'data_inicio_real', ordem: 'data_inicio_real' },
 		fim_real: { rotulo: 'Fim real', grupo: 'Prazos', tipo: 'data', dado: 'data_fim_real', ordem: 'data_fim_real' },
+		visita_tecnica: { rotulo: 'Visita técnica (VT)', grupo: 'Implantação', tipo: 'data', sql: 'projeto.DATA_VISITA_TECNICA', implantacao: true },
+		survey: { rotulo: 'Survey', grupo: 'Implantação', tipo: 'data', sql: 'projeto.DATA_SURVEY', implantacao: true },
+		projeto_concluido: { rotulo: 'Projeto concluído', grupo: 'Implantação', tipo: 'data', sql: 'projeto.DATA_PROJETO', implantacao: true },
 		qtd_lancamentos: { rotulo: 'Lançamentos', grupo: 'Movimento', tipo: 'numero', padrao: true, dado: 'qtd_lancamentos', ordem: 'qtd_lancamentos' },
 		ativo: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'situacao', padrao: true, dado: 'ativo', ordem: 'ativo' },
 
@@ -109,7 +119,29 @@ const ATALHOS = [
 	{ nome: 'Com contas a pagar em aberto', definicao: { op: 'E', itens: [{ campo: 'pagar_aberto', operador: 'maior', valor: 0 }] } },
 	{ nome: 'Sem lançamentos', definicao: { op: 'E', itens: [{ campo: 'lancamentos', operador: 'igual', valor: 0 }] } },
 	{ nome: 'Cadastrados nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'ultimos_dias', valor: 30 }] } },
+	{ nome: 'Ativos com VT, survey ou projeto pendente', implantacao: true, definicao: { op: 'E', itens: [{ campo: 'ativo', operador: 'sim' }, { op: 'OU', itens: [{ campo: 'visita_tecnica', operador: 'vazio' }, { campo: 'survey', operador: 'vazio' }, { campo: 'projeto_concluido', operador: 'vazio' }] }] } },
 ];
+
+// As colunas da implantação (VT, survey, projeto) só existem depois do script_projeto_vt_survey.sql: conferidas a cada
+// 5 minutos por empresa; sem elas, os campos e colunas saem do catálogo e a tela funciona como antes.
+const cacheColunas = bancoEmpresa.porEmpresa(() => ({ existe: false, em: 0 }));
+async function temDatasImplantacao() {
+	const cache = cacheColunas();
+	if (cache.em && Date.now() - cache.em < 300000) return cache.existe;
+	try {
+		const linhas = await dbPublico.query(`SHOW COLUMNS FROM ${PUB()}.projeto LIKE 'DATA_PROJETO'`, { type: QueryTypes.SELECT });
+		cache.existe = linhas.length > 0;
+		cache.em = Date.now();
+	} catch (erro) {
+		// Falha de consulta não vira "coluna inexistente" por 5 minutos
+		console.error('[Projeto] Falha ao conferir as colunas de VT/survey/projeto:', erro && erro.message);
+		return false;
+	}
+	return cache.existe;
+}
+const semImplantacao = (catalogo) => Object.fromEntries(Object.entries(catalogo).filter(([, c]) => !c.implantacao));
+const camposDisponiveis = async (f = '') => ((await temDatasImplantacao()) ? campos(f) : semImplantacao(campos(f)));
+const colunasDisponiveis = async (f = '') => ((await temDatasImplantacao()) ? colunas(f) : semImplantacao(colunas(f)));
 
 /** Todos os campos valem para quem consulta a tela. */
 async function permitido() {
@@ -119,11 +151,15 @@ async function permitido() {
 /** GET /projeto/filtros — campos, operadores e filtros prontos. */
 async function catalogo(req, res) {
 	try {
-		res.json({ campos: catalogoPublico(campos(), await permitido(req)), atalhos: ATALHOS });
+		const tem = await temDatasImplantacao();
+		res.json({
+			campos: catalogoPublico(await camposDisponiveis(), await permitido(req)),
+			atalhos: ATALHOS.filter((a) => tem || !a.implantacao).map(({ nome, definicao }) => ({ nome, definicao })),
+		});
 	} catch (erro) {
 		console.error('Erro ao montar o catálogo de filtros de projetos:', erro);
 		res.status(500).json({ message: 'Erro ao carregar os filtros avançados.' });
 	}
 }
 
-module.exports = { campos, colunas, permitido, catalogo, NOME };
+module.exports = { campos, colunas, camposDisponiveis, colunasDisponiveis, temDatasImplantacao, permitido, catalogo, NOME };

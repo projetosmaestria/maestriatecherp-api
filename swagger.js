@@ -24,6 +24,7 @@ const doc = {
         { name: "Integração", description: "Integrações com sistemas externos" },
         { name: "Upload", description: "Upload e busca de fotos" },
         { name: "Zxing", description: "Leitura de código de barras via ZXing" },
+        { name: "Fiscal", description: "Cálculo de impostos (produtos, serviços, IBS/CBS, devolução, importação e permuta)" },
     ],
     schemes: ['http', 'https'],
     consumes: ['application/json'],

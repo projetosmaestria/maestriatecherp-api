@@ -30,18 +30,23 @@ const LOG = {
     entidade: 'Parâmetros da empresa',
     rotulos: {
         separacao_cegas: 'Separação às cegas', permitir_encerrar_pendente: 'Permitir encerrar com pendência',
-        habilitar_separacao_caixa: 'Separação com caixa/carrinho', nomenclatura_caixa: 'Nomenclatura do caixa',
+        habilitar_separacao_caixa: 'Separação com carrinho obrigatória', nomenclatura_caixa: 'Nomenclatura do caixa',
         status_iniciar_separacao: 'Status ao iniciar a separação', status_finalizar_separacao: 'Status ao finalizar a separação',
         whatsapp_faturamento_entrada: 'Enviar WhatsApp no faturamento de entrada (app)',
         mensagem_whatsapp_faturamento: 'Mensagem do WhatsApp',
         foto_obrigatoria_faturamento_entrada: 'Foto obrigatória no faturamento de entrada (app)',
+        status_separacao: 'Status disponíveis para separação (aplicativo de celular)',
+        status_conferencia: 'Status disponíveis para conferência (SAX Separação)',
     },
 };
+
+// Listas de status no log: "1 - Aguardando, 3 - Liberado" ou "Todos os status"
+const listaParaLog = (lista) => (lista.length ? lista.map((s) => `${s.codigo}${s.descricao ? ` - ${String(s.descricao).trim()}` : ''}`).join(', ') : 'Todos os status');
 
 function paraLog(p) {
     if (!p) return null;
     const campos = Object.keys(LOG.rotulos);
-    return Object.fromEntries(campos.map((c) => [c, p[c] ?? '']));
+    return Object.fromEntries(campos.map((c) => [c, Array.isArray(p[c]) ? listaParaLog(p[c]) : (p[c] ?? '')]));
 }
 
 function responderErro(res, erro, padrao) {
@@ -95,6 +100,8 @@ module.exports.novaChaveWebhook = async function (req, res) {
         responderErro(res, erro, "Erro ao gerar a chave do webhook.");
     }
 };
+
+module.exports._teste = { paraLog };
 
 // POST /empresa_parametros/:empresa_id/whatsapp_previa { mensagem } — pré-visualização com dados de exemplo
 module.exports.previaWhatsapp = async function (req, res) {

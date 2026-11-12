@@ -69,7 +69,7 @@ function empresasFixas() {
         const [cnpj, destino] = item.split('=');
         if (!cnpj || !destino) return;
         const [prefixo, ip] = destino.split('@');
-        mapa.set(normalizarCnpj(cnpj), { prefixo: (prefixo || '').trim(), ip: (ip || '').trim() });
+        mapa.set(normalizarCnpj(cnpj), { prefixo: (prefixo || '').trim(), ip: (ip || '').trim(), fixa: true });
     });
     return mapa;
 }
@@ -79,6 +79,14 @@ function lerUrlApi(valor) {
     const url = String(valor || '').trim().replace(/\/+$/, '');
     return /^https?:\/\/[^\s/]+/i.test(url) ? url : null;
 }
+
+/*
+ * Esta API é o servidor próprio de um cliente: URL_NODE_PROPRIA lista (separadas por ";") as URLs com que ela
+ * está cadastrada como url_node na Xkey. Aí o url_node dessas URLs não manda o front para outra API: a empresa
+ * é atendida aqui, no banco do prefixo e do IP da Xkey (várias empresas do cliente no mesmo servidor).
+ */
+const urlsProprias = () => String(process.env.URL_NODE_PROPRIA || '').split(';')
+    .map(lerUrlApi).filter(Boolean).map((url) => url.toLowerCase());
 
 // A resposta da Xkey traz unidade, prefixo_banco, ip, token_api e, para clientes com servidor próprio,
 // url_node (aceita também os dados dentro de "dados"/"data" ou numa lista)
@@ -169,16 +177,24 @@ async function localizar(valor, { atualizar = false } = {}) {
         if (!prefixoValido(dados.prefixo)) {
             throw new ErroEmpresa('O cadastro do banco desta empresa está incompleto. Entre em contato com o suporte.', 503);
         }
+        // Servidor próprio do cliente (URL_NODE_PROPRIA): só atende as empresas cujo url_node é esta API
+        // (ou as de EMPRESAS_FIXAS deste servidor); as demais ficam de fora, mesmo existindo na Xkey
+        const proprias = urlsProprias();
+        if (proprias.length && !dados.fixa && !(dados.urlApi && proprias.includes(dados.urlApi.toLowerCase()))) {
+            throw new ErroEmpresa('Esta empresa não é atendida por este servidor.', 403);
+        }
         // Desenvolvimento (DB_LOCAL_HOST): o url_node é ignorado e a empresa é atendida por esta API, no servidor
         // de teste, em vez de mandar o front local para a API de produção do cliente
-        const urlApi = process.env.DB_LOCAL_HOST ? null : (dados.urlApi || null);
+        const urlApi = process.env.DB_LOCAL_HOST || proprias.length ? null : (dados.urlApi || null);
         const empresa = { cnpj, prefixo: dados.prefixo, ip: dados.ip, nome: dados.nome || null, tokenApi: dados.tokenApi || null, urlApi };
-        // Cliente com API própria (url_node): o front conecta nela; esta API não usa o banco dele
+        // Cliente com API própria (url_node): o front conecta nela; esta API não usa o banco dele.
+        // No servidor próprio, o IP da Xkey é obrigatório (é o servidor de banco das empresas do cliente)
         if (!empresa.urlApi) servidorDaEmpresa(empresa);
-        cache.set(cnpj, { empresa, expira: Date.now() + CACHE_MS });
+        // Sem IP (servidor próprio ainda com IP 0 na Xkey) fica pouco no cache: a correção do cadastro vale logo
+        cache.set(cnpj, { empresa, expira: Date.now() + (empresa.ip ? CACHE_MS : CACHE_NEGATIVO_MS) });
         return empresa;
     } catch (erro) {
-        if (erro.status === 404) cache.set(cnpj, { erro, expira: Date.now() + CACHE_NEGATIVO_MS });
+        if (erro.status === 404 || erro.status === 403) cache.set(cnpj, { erro, expira: Date.now() + CACHE_NEGATIVO_MS });
         // Xkey fora do ar: quem já estava em uso continua com os últimos dados, em vez de parar
         if (erro.status === 503 && guardado && guardado.empresa) {
             guardado.expira = Date.now() + CACHE_NEGATIVO_MS;

@@ -186,74 +186,19 @@ module.exports.delete = async function(req, res) {
 	}
 }
 
-/*module.exports.imposto = async function(req, res) {
-	try{
-		// let options = {
-		// 	host: '168.205.190.10',
-		// 	port: '8081',
-		// 	path: '/sax/imposto',
-		// 	method: 'POST',
-		// 	headers: {
-		// 		'Accept': 'application/json',
-		// 		'Content-Type': 'application/json',
-		// 		'Access-Control-Allow-Origin': '*',
-		// 		'Access-Control-Allow-Headers': "Origin, X-Request-Width, Content-Type, Accept",
-		// 		'token': "gEXnkNZ8PeF1V6xZkbaQZDLKz.kSEze1WkcvJitimNhDuJ4uadu"
-		// 	}
-		// };
-		
-		let options = {
-			host: bancoEmpresa.config('API_HOST'),
-			port: bancoEmpresa.config('API_PORT'),
-			path: '/sax/imposto?token=' + bancoEmpresa.config('API_TOKEN'),
-			method: 'POST',
-			headers: {
-				'Accept': 'application/json',
-				'Content-Type': 'application/json',
-				'Access-Control-Allow-Origin': '*',
-				'Access-Control-Allow-Headers': "Origin, X-Request-Width, Content-Type, Accept",
-			}
-		};
-	
-		// Set up the request
-		let request = http.request(options, response=>{
-			response.setEncoding('utf8');
-
-			let data = ''
-			response.on('data', (chunk) => {
-				data += chunk;
-			});
-
-			response.on('close', () => {
-				try {
-					console.log(data)
-					res.json(JSON.parse(data!=''?data.replaceAll("\\","/"):'') );
-				} catch (erro) {
-					console.log(erro)
-					res.json('')
-				}
-			});
-		});
-
-		request.on('error', function (e) {
-			console.log('IMPOSTO: ' + e.message);
-		});
-	
-		// post the data
-		request.write(JSON.stringify(req.body));
-		request.end();
-	}catch(error){
-		res.json( JSON.parse({erro: true}) );
-	}
-} */
-
  module.exports.imposto = async function (req, res) {
 	try {
-		let imposto = await PedidoService.imposto(req.body);
+		let imposto = await PedidoService.imposto(req.body, { req });
 
 		res.json(imposto);
 	} catch (erro) {
-		res.status(500).send(erro)
+		// Erro do cálculo (services/fiscal/tributacao): 422 com a lista dos problemas, 404 para empresa não liberada;
+		// `erro` preenchido porque os consumidores antigos (web e app) conferem esse campo
+		if (erro && erro.status && Array.isArray(erro.detalhes)) {
+			return res.status(erro.status).json({ erro: erro.message, message: erro.message, erros: erro.detalhes });
+		}
+		console.error('[pedido/imposto]', erro && erro.message ? erro.message : erro);
+		res.status(503).json({ erro: 'Não foi possível calcular os impostos. Tente novamente.', message: 'Não foi possível calcular os impostos. Tente novamente.' });
 	}
  } 
 

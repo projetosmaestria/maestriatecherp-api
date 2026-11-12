@@ -11,6 +11,25 @@ const EmpresaParametros = require('../../models/parametro/empresa_parametros');
 const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
+/**
+ * Parâmetro da empresa "Separação com carrinho obrigatória" (empresa_parametros.habilitar_separacao_caixa):
+ * S = o operador precisa ler o carrinho; N = separa sem carrinho (nenhum carrinho é vinculado, reservado ou
+ * liberado pela separação). Sem linha gravada vale S (padrão da tela de parâmetros).
+ */
+function separacaoComCarrinho(paramsEmpresa) {
+    if (!paramsEmpresa) return true;
+    return String(paramsEmpresa.habilitar_separacao_caixa || 'S').trim().toUpperCase() !== 'N';
+}
+module.exports.separacaoComCarrinho = separacaoComCarrinho;
+
+/** Parâmetros da empresa do pedido (null sem pedido ou sem linha gravada). */
+async function parametrosDoPedido(orcamentoId, transaction) {
+    const pedido = await Pedido.findOne({ where: { codigo: orcamentoId }, transaction });
+    if (!pedido) return null;
+    const empresaId = pedido.filial || pedido.filial_id || 1;
+    return EmpresaParametros.findOne({ where: { empresa_id: empresaId }, transaction });
+}
+
 module.exports.list = async function (params) {
     try {
         if (!params.orcamento_id && !params.orcamento) {
@@ -952,10 +971,11 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
 
         let separacaoIniciada = false;
         let caixaAtual = null;
+        const comCarrinho = parametros.habilitar_separacao_caixa !== 'N';
 
         if (movExistente && movExistente.data_inicio_separacao && !movExistente.data_fim_separacao) {
             separacaoIniciada = true;
-            if (movExistente.caixa_id) {
+            if (movExistente.caixa_id && comCarrinho) {
                 try {
                     const CaixaCarrinho = require('../../models/vendas/caixa_carrinho');
                     const caixa = await CaixaCarrinho.findOne({ where: { id: movExistente.caixa_id } });
@@ -980,7 +1000,7 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
             parametros: {
                 separacao_cegas: parametros.separacao_cegas === 'S',
                 permitir_encerrar_pendente: parametros.permitir_encerrar_pendente === 'S',
-                habilitar_separacao_caixa: parametros.habilitar_separacao_caixa === 'S',
+                habilitar_separacao_caixa: comCarrinho,
                 nomenclatura_caixa: parametros.nomenclatura_caixa || 'Caixa'
             },
             produtos: itens.map(item => ({
@@ -1004,7 +1024,7 @@ module.exports.iniciarSeparacaoApp = async function (dados, usuarioId) {
     try {
         const orcamentoId = parseInt(helper.verificarDecodificarPk(dados.orcamento_id), 10);
         const idUsuario = parseInt(usuarioId || dados.usuario_id || 0, 10);
-        const caixaId = dados.caixa_id ? parseInt(helper.verificarDecodificarPk(dados.caixa_id), 10) : null;
+        let caixaId = dados.caixa_id ? parseInt(helper.verificarDecodificarPk(dados.caixa_id), 10) : null;
 
         if (isNaN(orcamentoId) || orcamentoId <= 0) {
             throw new Error("Identificador do pedido inválido.");
@@ -1038,6 +1058,8 @@ module.exports.iniciarSeparacaoApp = async function (dados, usuarioId) {
             where: { empresa_id: empresaId },
             transaction: t
         });
+        // "Separação com carrinho obrigatória" = N: o carrinho enviado é ignorado (não vincula nem reserva)
+        if (!separacaoComCarrinho(paramsEmpresa)) caixaId = null;
 
         if (paramsEmpresa && paramsEmpresa.status_iniciar_separacao && parseInt(paramsEmpresa.status_iniciar_separacao, 10) > 0) {
             const statusInicio = parseInt(paramsEmpresa.status_iniciar_separacao, 10);
@@ -1195,7 +1217,7 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
     try {
         const orcamentoId = parseInt(helper.verificarDecodificarPk(dados.orcamento_id), 10);
         const idUsuario = parseInt(usuarioId || dados.usuario_id || 0, 10);
-        const caixaId = dados.caixa_id ? parseInt(helper.verificarDecodificarPk(dados.caixa_id), 10) : null;
+        let caixaId = dados.caixa_id ? parseInt(helper.verificarDecodificarPk(dados.caixa_id), 10) : null;
         const itensSeparados = Array.isArray(dados.itens) ? dados.itens : [];
 
         if (isNaN(orcamentoId) || orcamentoId <= 0) {
@@ -1217,6 +1239,8 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
             transaction: t
         });
         const permitirPendente = paramsEmpresa ? paramsEmpresa.permitir_encerrar_pendente === 'S' : false;
+        const comCarrinho = separacaoComCarrinho(paramsEmpresa);
+        if (!comCarrinho) caixaId = null;
 
         // 2. Validação se pode encerrar faltando itens
         const itensOrcamento = await database.query(
@@ -1302,6 +1326,7 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
         const CaixaCarrinho = require('../../models/vendas/caixa_carrinho');
         const CaixaCarrinhoHistorico = require('../../models/vendas/caixa_carrinho_historico');
 
+        // Sem carrinho obrigatório não se mexe em carrinho (o do movimento só se a separação começou com carrinho)
         let idCaixaFinalizar = caixaId || (movExistente ? movExistente.caixa_id : null);
         if (idCaixaFinalizar && idCaixaFinalizar > 0) {
             await CaixaCarrinho.update({
@@ -1315,7 +1340,7 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
         }
 
         // Garante a liberação de qualquer carrinho que esteja vinculado a este operador
-        await CaixaCarrinho.update({
+        if (comCarrinho) await CaixaCarrinho.update({
             situacao: 'AC',
             usuario_atual_id: null,
             data_alteracao: dataAgora
@@ -1407,7 +1432,9 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
             orcamento_id: orcamentoId,
             itens_separados: itensSeparados.length,
             itens_pendentes: itensFaltando.length,
-            message: "Caixa enviado para aguardando liberação"
+            message: idCaixaFinalizar && idCaixaFinalizar > 0
+                ? `${(paramsEmpresa && paramsEmpresa.nomenclatura_caixa) || 'Caixa'} enviado para aguardando conferência.`
+                : 'Separação encerrada.'
         };
     } catch (erro) {
         await t.rollback();
@@ -1421,12 +1448,13 @@ module.exports.salvarProgressoSeparacaoApp = async function (dados, usuarioId) {
     try {
         const orcamentoId = parseInt(helper.verificarDecodificarPk(dados.orcamento_id), 10);
         const idUsuario = parseInt(usuarioId || dados.usuario_id || 0, 10);
-        const caixaId = dados.caixa_id ? parseInt(helper.verificarDecodificarPk(dados.caixa_id), 10) : null;
+        let caixaId = dados.caixa_id ? parseInt(helper.verificarDecodificarPk(dados.caixa_id), 10) : null;
         const itens = Array.isArray(dados.itens) ? dados.itens : [];
 
         if (isNaN(orcamentoId) || orcamentoId <= 0) {
             throw new Error("Identificador do pedido inválido.");
         }
+        if (caixaId && !separacaoComCarrinho(await parametrosDoPedido(orcamentoId, t))) caixaId = null;
 
         const dataAgora = new Date();
 
