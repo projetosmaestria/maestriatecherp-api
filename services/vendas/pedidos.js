@@ -1398,7 +1398,11 @@ module.exports.controlePedidos = async function(params) {
     return lista_pedidos;
 }
 
-module.exports.imposto = async function (params) {
+/*
+ * Cálculo de impostos pelo serviço do SAX desktop (POST /sax/imposto). Mantido como está; quem chama é `imposto`, que escolhe o motor da
+ * empresa (IMPOSTOS_MOTOR = delphi | comparar | node; padrão delphi). Plano: docs/plano_calculo_impostos.md.
+ */
+async function impostoDelphi(params) {
 
     // Valida dados obrigatórios
     if (!params.filial_id) {
@@ -1519,3 +1523,16 @@ module.exports.imposto = async function (params) {
         throw new Error(`Falha ao calcular impostos: ${error.message}`);
     }
 }
+
+
+/**
+ * Cálculo de impostos de um documento (pedido, orçamento, nota). Escolhe o motor da empresa:
+ *   delphi (padrão) -> serviço do SAX desktop, como sempre;
+ *   comparar        -> o desktop responde e o Node calcula em segundo plano (diferenças em logs/impostos_comparar.log);
+ *   node            -> só a CalculadoraImpostos.
+ * Ver services/impostos/motor.js e docs/plano_calculo_impostos.md.
+ */
+module.exports.imposto = async function (params) {
+    const { motor } = require('../impostos');
+    return motor.calcular(params, impostoDelphi);
+};

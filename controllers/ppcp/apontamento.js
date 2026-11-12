@@ -9,6 +9,7 @@ const Fornecedor = require('../../models/compra/fornecedor');
 const helper = require('../../utils/helper.util');
 const ordensProducaoController = require('./ordens_producao');
 const usuarioServico = require('../../services/usuario');
+const { etapaDaCelula } = require('../../services/ppcp/etapa_celula');
 
 /**
  * Controller do apontamento de produção no chão de fábrica (equivalente web de
@@ -393,24 +394,17 @@ module.exports.buscarPorRfid = async function (req, res) {
         }
         const producao = ops[0];
 
-        // Etapas da OP na célula do usuário: primeiro as que ainda não terminaram, na ordem de execução
-        const [etapas] = await dbProducao.query(
-            `SELECT a.COD_BARRAS, a.SITUACAO
-             FROM apontamento a
-             JOIN operacao_producao op ON op.ID = a.OPERACAO_PRODUCAO_ID
-             WHERE a.PRODUCAO = ? AND op.COD_CELULA_TER = ?
-             ORDER BY (a.SITUACAO = 'FINALIZADO'), a.PRIORIDADE, a.ID_REGISTRO;`,
-            { replacements: [producao.CODIGO, celula.id] }
-        );
+        // Etapa da OP na célula do usuário: a primeira que ainda não terminou, na ordem de execução (services/ppcp/etapa_celula.js)
+        const etapa = await etapaDaCelula(producao.CODIGO, celula.id);
         const nomeCelula = celula.nome || `célula ${celula.id}`;
-        if (!etapas || !etapas.length) {
+        if (!etapa) {
             return res.status(404).json({ success: false, message: `A ordem de produção ${producao.CODIGO} não tem etapa na ${nomeCelula} (a célula do seu cadastro).` });
         }
-        if (etapas[0].SITUACAO === 'FINALIZADO') {
+        if (etapa.finalizada) {
             return res.status(422).json({ success: false, message: `Todas as etapas da ordem de produção ${producao.CODIGO} na ${nomeCelula} já estão finalizadas.` });
         }
 
-        req.params.codBarras = String(etapas[0].COD_BARRAS || '').trim();
+        req.params.codBarras = etapa.cod_barras;
         return module.exports.buscarPorCodigoBarras(req, res);
     } catch (err) {
         console.error('[APONTAMENTO CONTROLLER] Erro ao buscar operação pelo RFID:', err);

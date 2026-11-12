@@ -145,7 +145,7 @@ describe('layout da etiqueta com álbum', () => {
 
 	test('PPLA: linha do álbum e OS/OP ao lado do código de barras, sem operação', () => {
 		const t = etiqueta.montar('PPLA', { ...base, album: '001', arquivo: 'IMG_1.jpg' }, 2).toString('ascii');
-		expect(t).toContain('Album 001 | IMG_1.jpg');
+		expect(t).toContain('Album 001 | IMG_1\r'); // sem a extensão
 		expect(t).toContain('OS 126663');
 		expect(t).toContain('OP 282697');
 		expect(t).toContain('Q0002\rE\r');
@@ -156,18 +156,21 @@ describe('layout da etiqueta com álbum', () => {
 		expect(t).not.toContain('Album');
 		expect(etiqueta.linhaAlbum(base, 40)).toBe('');
 	});
-	test('nome de arquivo comprido mantém a extensão', () => {
+	test('o nome do arquivo sai sem a extensão e, se comprido, é cortado com ~', () => {
+		expect(etiqueta.linhaAlbum({ album: '001', arquivo: 'IMG_0001.jpg' }, 48)).toBe('Álbum 001 | IMG_0001');
+		expect(etiqueta.linhaAlbum({ album: '001', arquivo: 'foto.v2.PNG' }, 48)).toBe('Álbum 001 | foto.v2');
 		const linha = etiqueta.linhaAlbum({ album: '001', arquivo: `${'A'.repeat(80)}.jpg` }, 48);
 		expect(linha.length).toBeLessThanOrEqual(48);
-		expect(linha.endsWith('~.jpg')).toBe(true);
+		expect(linha.endsWith('~')).toBe(true);
+		expect(linha).not.toContain('.jpg');
 	});
 	test('ZPL e ESC/POS levam álbum, arquivo, OS e OP', () => {
 		const dados = { ...base, album: '002', arquivo: 'foto.png' };
 		const zpl = etiqueta.montar('ZPL', dados, 1).toString();
-		expect(zpl).toContain('Álbum 002 | foto.png');
+		expect(zpl).toContain('Álbum 002 | foto^FS');
 		expect(zpl).toContain('OS 126663   OP 282697');
 		const esc = etiqueta.montar('ESCPOS', dados, 1).toString('latin1');
-		expect(esc).toContain('Álbum 002 | foto.png');
+		expect(esc).toContain('Álbum 002 | foto\n');
 		expect(esc).toContain('OS 126663   OP 282697');
 	});
 });
@@ -196,7 +199,7 @@ describe('imprimir por álbum (API de fila)', () => {
 		expect(chamadas.map((c) => c.etiqueta.operacao)).toEqual(['Álbum 001 | a.jpg', 'Álbum 001 | B.PNG', 'Álbum 001 | c.jpeg']);
 		expect(chamadas[0]).toMatchObject({ servico: 'UV', linguagem: 'PPLA', copias: 2 });
 		expect(chamadas[0].etiqueta.cod_barras).toBe('282697'); // o código é o ID da produção
-		expect(chamadas[0].comandos.toString('ascii')).toContain('Album 001 | a.jpg');
+		expect(chamadas[0].comandos.toString('ascii')).toContain('Album 001 | a\r'); // na etiqueta, sem a extensão
 	});
 
 	test('uma por álbum, de todos os álbuns', async () => {
@@ -222,8 +225,8 @@ describe('imprimir por álbum (API de fila)', () => {
 		expect(etiqueta.enviar).toHaveBeenCalledTimes(1);
 		const bytes = etiqueta.enviar.mock.calls[0][1].toString();
 		expect(bytes.match(/\^XA/g)).toHaveLength(2);
-		expect(bytes).toContain('2.jpg');
-		expect(bytes).toContain('10.jpg');
+		expect(bytes).toContain('Álbum 002 | 2^FS');
+		expect(bytes).toContain('Álbum 002 | 10^FS');
 	});
 
 	test('álbum inexistente, pasta inexistente e nome de caminho são recusados e nada vai para a fila', async () => {
