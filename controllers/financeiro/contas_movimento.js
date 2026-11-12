@@ -1294,6 +1294,8 @@ module.exports.confirmarOpenFinance = async function (req, res) {
 
         await conta.reload();
         await auditoria.registrar(req, { ...LOG, registroId: conta.get("codigo"), acao: "A", antes, depois: paraLog(conta), descricao: conta.nome });
+        // A empresa passa a ser atendida pelas rotinas agendadas do Open Finance (open_finance_empresas.js)
+        await openFinanceConfig.conferirEmpresa().catch((e) => console.error("[Open Finance] lista de empresas:", e.message || e));
 
         // Gera automaticamente o protocolo de busca de extrato (POST /statement/openfinance) ao concluir o vínculo
         const resultadoProtocolo = await openFinanceConfig.gerarProtocoloExtrato(
@@ -1301,7 +1303,8 @@ module.exports.confirmarOpenFinance = async function (req, res) {
             cnpjLimpo,
             null,
             null,
-            { forcar: true }
+            // Com a conta: avisa no sino a situação da liberação no banco (pendente, liberado...), sem repetir
+            { forcar: true, conta: { codigo: id, nome: String(conta.nome || "").trim() }, aposVinculo: true }
         );
 
         if (resultadoProtocolo.ok) {
@@ -1315,6 +1318,8 @@ module.exports.confirmarOpenFinance = async function (req, res) {
             ? (resultadoProtocolo.jaAtivo
                 ? "Vínculo com o Open Finance concluído com sucesso! O protocolo de busca de extrato já está ativo."
                 : "Vínculo com o Open Finance concluído e protocolo de busca de extrato gerado com sucesso!")
+            : resultadoProtocolo.situacaoBanco
+            ? `Vínculo com o Open Finance concluído. ${resultadoProtocolo.mensagem} O SAX Web confere a cada 30 minutos e avisa no sino quando o banco liberar.`
             : `Vínculo com o Open Finance concluído com sucesso, porém não foi possível gerar o protocolo de extrato neste momento (${resultadoProtocolo.mensagem}). Ele será gerado automaticamente na próxima sincronização.`;
 
         return res.json({
