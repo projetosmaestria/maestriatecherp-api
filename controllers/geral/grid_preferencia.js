@@ -407,6 +407,11 @@ const TELAS = {
 		const c = require('../../services/vendas/padronizado/catalogo');
 		return { colunas: c.colunas('S'), permitido: async () => () => true };
 	},
+	// Venda e Faturamento > Cadastros > Regras de desconto
+	regras_desconto: () => {
+		const c = require('../../services/vendas/regra_desconto/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
