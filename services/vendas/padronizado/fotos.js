@@ -72,7 +72,7 @@ async function arquivo(id) {
 }
 
 async function exigirPadronizado(t, codigo) {
-	const [p] = await b.consultar(`SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS descricao FROM ${PUB()}.cad_padr WHERE CODIGO = :codigo AND PROD_SERV = 'P' FOR UPDATE`, { codigo: Number(codigo) || 0 }, t);
+	const [p] = await b.consultar(`SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS descricao FROM ${PUB()}.cad_padr WHERE CODIGO = :codigo FOR UPDATE`, { codigo: Number(codigo) || 0 }, t);
 	if (!p) throw regras.erro(404, 'Padronizado não encontrado.');
 	return p;
 }

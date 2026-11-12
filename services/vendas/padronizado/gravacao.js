@@ -16,7 +16,9 @@ const { PUB, PRI } = require('./catalogo');
  *     itens que não mudaram ficam como estão, mesmo com o preço da tabela tendo mudado depois;
  *   - alterar a informação HTML limpa o RTF, e o desktop refaz o RTF a partir do HTML ao abrir o editor;
  *   - a exclusão leva as fotos, as características e as configurações das integrações, e é recusada para o padronizado
- *     usado em vendas ou já publicado em algum marketplace (o desktop apagava só os itens e deixava o resto órfão).
+ *     usado em vendas ou já publicado em algum marketplace (o desktop apagava só os itens e deixava o resto órfão);
+ *   - nos padronizados de serviços, o item é conferido no cadastro de serviços, sem unidade e sem tabela de preço (o
+ *     desktop conferia o preço e o desconto máximo no cadastro de produtos, com o código do serviço).
  */
 
 const CHAVES_LOG = ['descricao', 'identificacao', 'ativo', 'permitir_venda_sax', 'destacar', 'integrar_wapstore', 'codigo_barras', 'numero_original',
@@ -67,26 +69,37 @@ const SQL_CAMPOS = `DESCRICAO = :descricao, IDENTIFICACAO = :identificacao, VALO
 	CLASSIFICACAO_FISCAL_ID = :classificacao_fiscal, ORIGEM = :origem, INFORMACAO_HTML = CONVERT(:informacao_html USING latin1),
 	DESCRICAO_ECOMMERCE = :descricao_ecommerce, PERMITIR_VENDA_SAX = :permitir_venda_sax, INTEGRAR_WAPSTORE = :integrar_wapstore, DESTACAR = :destacar`;
 
+/** Itens de serviço: o serviço precisa existir no cadastro de serviços. */
+async function conferirServicos(t, lista) {
+	const codigos = lista.map((i) => i.produto);
+	const existentes = new Set((await b.consultar(`SELECT CODIGO AS c FROM ${PUB()}.cad_serv WHERE CODIGO IN (:codigos)`, { codigos }, t)).map((l) => Number(l.c)));
+	const problemas = lista.filter((i) => !existentes.has(i.produto)).map((i) => `Item ${String(i.seq).padStart(3, '0')}: o serviço ${i.produto} não existe.`);
+	if (problemas.length) throw regras.erro(422, problemas.join(' '), problemas);
+}
+
 /**
- * Grava o padronizado (novo sem `codigo`). dados: cabeçalho + itens + caracteristicas. opcoes: { usuario, permissoes,
+ * Grava o padronizado (novo sem `codigo`; o tipo do novo vem em dados.tipo: 'S' serviços, senão produtos; o do
+ * existente é o gravado). dados: cabeçalho + itens + caracteristicas. opcoes: { usuario, permissoes,
  * confirmarIdentificacao }. Identificação repetida volta 409 { tipo: 'identificacao' } para a tela confirmar (como o
  * desktop pergunta "Deseja continuar?"); descrição repetida é recusada. Devolve { antes, depois, pendencias }.
  */
 async function gravar(codigo, dados, { usuario, permissoes = {}, confirmarIdentificacao = false } = {}) {
 	const c = regras.cabecalho(dados);
-	const lista = regras.itens(dados.itens);
-	const total = regras.totalPadronizado(lista);
 	return b.emTransacao(null, async (t) => {
 		const antes = codigo ? await consulta.cabecalho(codigo, t, { travar: true }) : null;
 		if (codigo && !antes) throw regras.erro(404, `Padronizado ${codigo} não encontrado.`);
-		const itensAntes = antes ? await consulta.itens(antes.codigo, t) : [];
-		const rep = await consulta.repetidos({ descricao: c.descricao, identificacao: c.identificacao, codigo: antes ? antes.codigo : 0 }, t);
+		const tipo = antes ? antes.prod_serv : regras.tipoDe(dados.tipo);
+		const lista = regras.itens(dados.itens, tipo);
+		const total = regras.totalPadronizado(lista);
+		const itensAntes = antes ? await consulta.itens(antes.codigo, t, tipo) : [];
+		const rep = await consulta.repetidos({ descricao: c.descricao, identificacao: c.identificacao, codigo: antes ? antes.codigo : 0, tipo }, t);
 		if (rep.descricao.length) throw regras.erro(409, `Já existe outro padronizado com esta descrição: cód. ${rep.descricao.join(', ')}.`);
 		if (rep.identificacao.length && !confirmarIdentificacao) {
 			throw regras.erro(409, `Já existe outro padronizado com esta identificação: cód. ${rep.identificacao.join(', ')}. Deseja gravar mesmo assim?`, { tipo: 'identificacao', codigos: rep.identificacao });
 		}
 		await conferirReferencias(t, c);
-		await conferirItens(t, lista, itensAntes, { tabelaPadrao: await consulta.tabelaPadrao(usuario, t), permissoes });
+		if (tipo === 'S') await conferirServicos(t, lista);
+		else await conferirItens(t, lista, itensAntes, { tabelaPadrao: await consulta.tabelaPadrao(usuario, t), permissoes });
 		const caracCatalogo = await consulta.caracteristicas(0, t);
 		const carac = regras.caracteristicas(dados.caracteristicas, caracCatalogo);
 
@@ -96,7 +109,7 @@ async function gravar(codigo, dados, { usuario, permissoes = {}, confirmarIdenti
 			const limparRtf = (antes.informacao_html || '') !== c.informacao_html;
 			await b.executar(`UPDATE ${PUB()}.cad_padr SET ${SQL_CAMPOS}${limparRtf ? ", INFORMACAO_RTF = ''" : ''} WHERE CODIGO = :id`, { ...valores, id }, t);
 		} else {
-			id = Number(await b.inserir(`INSERT INTO ${PUB()}.cad_padr SET ${SQL_CAMPOS}, PROD_SERV = 'P', DATA_CADASTRO = :hoje, INFORMACAO_RTF = ''`, { ...valores, hoje: b.agora().data }, t));
+			id = Number(await b.inserir(`INSERT INTO ${PUB()}.cad_padr SET ${SQL_CAMPOS}, PROD_SERV = :tipo, DATA_CADASTRO = :hoje, INFORMACAO_RTF = ''`, { ...valores, tipo, hoje: b.agora().data }, t));
 		}
 		await b.executar(`DELETE FROM ${PUB()}.ite_padr WHERE PADRONIZADO = :id`, { id }, t);
 		for (const i of lista) {
@@ -112,7 +125,7 @@ async function gravar(codigo, dados, { usuario, permissoes = {}, confirmarIdenti
 		const depois = await consulta.cabecalho(id, t);
 		return {
 			antes: antes ? { ...antes, itens: itensAntes } : null,
-			depois: { ...depois, itens: await consulta.itens(id, t) },
+			depois: { ...depois, itens: await consulta.itens(id, t, tipo) },
 			pendencias,
 		};
 	});
@@ -133,7 +146,7 @@ const banco = (nome) => (nome === 'publico' ? PUB() : PRI());
 
 /** Motivo para não excluir (usado em vendas ou publicado num marketplace) ou ''. */
 async function motivoParaManter(t, p, existe) {
-	const u = await consulta.uso(p.codigo, t);
+	const u = await consulta.uso(p.codigo, t, p.prod_serv);
 	if (u.orcamentos || u.notas) return `está em ${[u.orcamentos && `${u.orcamentos} orçamento(s)/pedido(s)`, u.notas && `${u.notas} nota(s)`].filter(Boolean).join(' e ')}`;
 	if (p.wapstore_id > 0) return 'já foi criado na Wapstore';
 	for (const [nomeBanco, tabela] of PUBLICADOS) {
@@ -161,7 +174,7 @@ async function excluir(codigos) {
 			if (!p) { recusados.push(`Padronizado ${codigo}: não encontrado.`); continue; }
 			const motivo = await motivoParaManter(t, p, existe);
 			if (motivo) recusados.push(`${p.codigo} - ${p.descricao}: ${motivo}. Para tirá-lo das vendas, inative-o.`);
-			else alvos.push({ ...p, itens: await consulta.itens(p.codigo, t) });
+			else alvos.push({ ...p, itens: await consulta.itens(p.codigo, t, p.prod_serv) });
 		}
 		if (recusados.length) {
 			throw regras.erro(409, lista.length === 1 ? `Não é possível excluir o padronizado ${recusados[0]}` : `${recusados.length} padronizado(s) não podem ser excluídos, então nenhum foi: ${recusados.join(' ')}`, recusados);

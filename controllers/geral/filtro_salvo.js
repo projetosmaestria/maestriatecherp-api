@@ -330,6 +330,10 @@ const TELAS = {
 		const c = require('../../services/vendas/servico_cadastro/catalogo');
 		return { nome: 'Serviços', campos: c.campos(), permitido: async () => () => true };
 	},
+	padronizados_servicos: () => {
+		const c = require('../../services/vendas/padronizado/catalogo');
+		return { nome: 'Serviços padronizados', campos: c.campos('S'), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { nome: 'Bancos', campos: f.campos(), permitido: f.permitido };

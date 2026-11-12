@@ -16,10 +16,11 @@ const PRI = cat.PRI;
 const dataIso = (v) => (v && String(v) > '1900-01-01' ? String(v).slice(0, 10) : null);
 const hoje = () => b.agora().data;
 
-/** Condições da listagem: só produtos; ativos (ou todos com mostrar_inativos); texto em descrição, identificação e códigos. */
+/** Condições da listagem: um tipo (q.tipo 'S' serviços, senão produtos); ativos (ou todos com mostrar_inativos); texto. */
 function condicoes(q) {
-	const where = ["p.PROD_SERV = 'P'"];
-	const repl = {};
+	const tipo = regras.tipoDe(q.tipo);
+	const where = ['p.PROD_SERV = :tipo'];
+	const repl = { tipo };
 	if (q.mostrar_inativos !== '1') where.push("IFNULL(p.ATIVO, 'S') <> 'N'");
 	String(q.texto || '').trim().split(/\s+/).filter(Boolean).slice(0, 8).forEach((palavra, i) => {
 		repl[`t${i}`] = `%${palavra.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
@@ -28,7 +29,7 @@ function condicoes(q) {
 		where.push(`(${ou.join(' OR ')})`);
 	});
 	if (q.avancado) {
-		const compilado = compilar(q.avancado, cat.campos(), { permitido: () => true });
+		const compilado = compilar(q.avancado, cat.campos(tipo), { permitido: () => true });
 		if (compilado.sql) where.push(sqlComValores(compilado, (v) => db_financeiro.escape(v)));
 	}
 	return { where: where.join(' AND '), repl };
@@ -47,7 +48,7 @@ function ordem(q, extras) {
 /** Listagem: { total, data, resumo: { ativos, inativos } }. `extras`: colunas do catálogo com SQL próprio. */
 async function listar(q, { extras = [] } = {}) {
 	const cond = condicoes(q);
-	const catalogo = cat.colunas();
+	const catalogo = cat.colunas(regras.tipoDe(q.tipo));
 	const semAtivo = condicoes({ ...q, mostrar_inativos: '1' });
 	const [[contagem], [porSituacao]] = await Promise.all([
 		b.consultar(`SELECT COUNT(*) AS total ${cat.FROM()} WHERE ${cond.where}`, cond.repl),
@@ -69,7 +70,7 @@ async function listar(q, { extras = [] } = {}) {
 	};
 }
 
-/** Cabeçalho gravado (cad_padr) no formato da API; null quando não existe ou não é de produtos. */
+/** Cabeçalho gravado (cad_padr) no formato da API, com o tipo em prod_serv ('P' ou 'S'); null quando não existe. */
 async function cabecalho(codigo, t = null, { travar = false } = {}) {
 	const [p] = await b.consultar(`SELECT p.CODIGO AS codigo, TRIM(p.DESCRICAO) AS descricao, TRIM(p.IDENTIFICACAO) AS identificacao, p.PROD_SERV AS prod_serv,
 			DATE_FORMAT(IF(p.DATA_CADASTRO > '1900-01-01', p.DATA_CADASTRO, NULL), '%Y-%m-%d') AS cadastro, p.VALOR_TOTAL AS valor_total,
@@ -82,17 +83,37 @@ async function cabecalho(codigo, t = null, { travar = false } = {}) {
 			IFNULL(NULLIF(TRIM(p.ORIGEM), ''), '0') AS origem, IFNULL(p.DESCRICAO_ECOMMERCE, '') AS descricao_ecommerce, IFNULL(${cat.HTML}, '') AS informacao_html,
 			IFNULL(CONVERT(CONVERT(p.APLICACAO USING latin1) USING utf8), '') AS aplicacao, IFNULL(p.OBSERVACOES1, '') AS observacao1,
 			IFNULL(p.OBSERVACOES2, '') AS observacao2, IFNULL(p.OBSERVACOES3, '') AS observacao3
-		${cat.FROM()} WHERE p.CODIGO = :codigo AND p.PROD_SERV = 'P' ${travar ? 'FOR UPDATE' : ''}`, { codigo: Number(codigo) || 0 }, t);
+		${cat.FROM()} WHERE p.CODIGO = :codigo ${travar ? 'FOR UPDATE' : ''}`, { codigo: Number(codigo) || 0 }, t);
 	if (!p) return null;
 	return {
-		...p, codigo: Number(p.codigo), valor_total: b.r2(p.valor_total), marca: Number(p.marca) || 0, grupo: Number(p.grupo) || 0, subgrupo: Number(p.subgrupo) || 0,
+		...p, prod_serv: regras.tipoDe(p.prod_serv), codigo: Number(p.codigo), valor_total: b.r2(p.valor_total), marca: Number(p.marca) || 0, grupo: Number(p.grupo) || 0, subgrupo: Number(p.subgrupo) || 0,
 		garantia: Number(p.garantia) || 0, peso: regras.arredondar(p.peso, 4), classificacao_fiscal: Number(p.classificacao_fiscal) || 0, wapstore_id: Number(p.wapstore_id) || 0,
 		origem_texto: (regras.ORIGENS.find((o) => o.codigo === p.origem) || {}).texto || p.origem,
 	};
 }
 
-/** Itens com a descrição do produto, a sigla da unidade, a tabela e o preço atual nela (para comparar). */
-async function itens(codigo, t = null) {
+/**
+ * Itens dos padronizados de serviços: o serviço (cad_serv) no lugar do produto, no mesmo formato dos de produtos (o
+ * código fica em "produto"), com o preço de venda atual do serviço para comparar. Sem unidade e sem tabela de preço.
+ */
+async function itensServicos(codigo, t = null) {
+	const linhas = await b.consultar(`SELECT i.SEQ AS seq, i.PROD_SERV AS produto, TRIM(s.APLICACAO) AS produto_nome, IF(s.ATIVO = 'N', 'N', 'S') AS produto_ativo,
+			i.QUANTIDADE AS quantidade, i.VALOR_UNITARIO AS valor_unitario, i.VALOR_SUBTOTAL AS valor_subtotal, i.PERCENTUAL_DESCONTO AS percentual_desconto,
+			i.VALOR_DESCONTO AS valor_desconto, i.VALOR_TOTAL AS valor_total, s.VALOR AS preco_servico
+		FROM ${PUB()}.ite_padr i LEFT JOIN ${PUB()}.cad_serv s ON s.CODIGO = i.PROD_SERV
+		WHERE i.PADRONIZADO = :codigo ORDER BY i.SEQ`, { codigo: Number(codigo) || 0 }, t);
+	return linhas.map((l) => ({
+		seq: Number(l.seq), produto: Number(l.produto), produto_nome: l.produto_nome || `Serviço ${l.produto} (não encontrado)`, produto_ativo: l.produto_ativo,
+		unidade: 0, unidade_sigla: '', fracionavel: 'S', tabela: 0, tabela_nome: '',
+		quantidade: regras.arredondar(l.quantidade, 7), valor_unitario: b.r2(l.valor_unitario), valor_subtotal: b.r2(l.valor_subtotal),
+		percentual_desconto: b.r2(l.percentual_desconto), valor_desconto: b.r2(l.valor_desconto), valor_total: b.r2(l.valor_total),
+		preco_tabela: l.preco_servico === null ? null : b.r2(l.preco_servico),
+	}));
+}
+
+/** Itens com a descrição do produto, a sigla da unidade, a tabela e o preço atual nela (para comparar). tipo 'S': itensServicos. */
+async function itens(codigo, t = null, tipo = 'P') {
+	if (regras.tipoDe(tipo) === 'S') return itensServicos(codigo, t);
 	const linhas = await b.consultar(`SELECT i.SEQ AS seq, i.PROD_SERV AS produto, TRIM(cp.DESCRICAO) AS produto_nome, IFNULL(cp.ATIVO, 'S') AS produto_ativo,
 			i.UNIDADE AS unidade, TRIM(u.SIGLA) AS unidade_sigla, IFNULL(u.FATOR_VAL, 1) AS fator_val, IFNULL(u.FRACIONAVEL, 'S') AS fracionavel,
 			i.TABELA_PRECOS AS tabela, TRIM(tp.DESCRICAO) AS tabela_nome, i.QUANTIDADE AS quantidade, i.VALOR_UNITARIO AS valor_unitario,
@@ -162,8 +183,15 @@ async function integracoes(codigo, t = null) {
 	return saida;
 }
 
-/** Uso em vendas: quantos itens de orçamento/pedido e de notas usam o padronizado (impede a exclusão). */
-async function uso(codigo, t = null) {
+/**
+ * Uso em vendas (impede a exclusão): os de produtos em orçamentos/pedidos e notas; os de serviços nos serviços do
+ * orçamento (ser_orca.PADRONIZADO; o movimento de serviços da nota não guarda o padronizado).
+ */
+async function uso(codigo, t = null, tipo = 'P') {
+	if (regras.tipoDe(tipo) === 'S') {
+		const [s] = await b.consultar(`SELECT COUNT(DISTINCT o.ORCAMENTO) AS orcamentos FROM ${PRI()}.ser_orca o WHERE o.PADRONIZADO = :codigo`, { codigo: Number(codigo) || 0 }, t);
+		return { orcamentos: Number(s.orcamentos) || 0, notas: 0 };
+	}
 	const [u] = await b.consultar(`SELECT (SELECT COUNT(DISTINCT o.ORCAMENTO) FROM ${PRI()}.pro_orca o WHERE o.PADRONIZADO = :codigo) AS orcamentos,
 			(SELECT COUNT(DISTINCT m.CHAVE_MVTO) FROM ${PRI()}.mvto_produtos m WHERE m.PADRONIZADO = :codigo) AS notas`, { codigo: Number(codigo) || 0 }, t);
 	return { orcamentos: Number(u.orcamentos) || 0, notas: Number(u.notas) || 0 };
@@ -174,7 +202,7 @@ async function ler(codigo) {
 	const p = await cabecalho(codigo);
 	if (!p) return null;
 	const [lista, carac, integ, emUso, fotos] = await Promise.all([
-		itens(p.codigo), caracteristicas(p.codigo), integracoes(p.codigo), uso(p.codigo),
+		itens(p.codigo, null, p.prod_serv), caracteristicas(p.codigo), integracoes(p.codigo), uso(p.codigo, null, p.prod_serv),
 		b.consultar(`SELECT COUNT(*) AS qtd FROM ${PUB()}.fotos_padronizados WHERE PADRONIZADO = :codigo`, { codigo: p.codigo }),
 	]);
 	return { ...p, itens: lista, caracteristicas: carac, integracoes: integ, uso: emUso, qtd_fotos: Number(fotos[0].qtd) };
@@ -223,11 +251,18 @@ async function produtoItem({ produto, unidade = 0, tabela = 0 }, t = null) {
 	};
 }
 
-/** Padronizados com a mesma descrição ou identificação (as duas conferências do desktop antes de gravar). */
-async function repetidos({ descricao, identificacao, codigo = 0 }, t = null) {
+/** Serviço para o item: descrição, situação e o preço de venda (cad_serv.VALOR), que vira o valor unitário. */
+async function servicoItem(servico, t = null) {
+	const [s] = await b.consultar(`SELECT CODIGO AS codigo, TRIM(APLICACAO) AS descricao, IF(ATIVO = 'N', 'N', 'S') AS ativo, VALOR AS preco
+		FROM ${PUB()}.cad_serv WHERE CODIGO = :servico AND CODIGO <> 0`, { servico: Number(servico) || 0 }, t);
+	return s ? { servico: { codigo: Number(s.codigo), descricao: s.descricao, ativo: s.ativo }, preco: b.r2(s.preco) } : null;
+}
+
+/** Padronizados do mesmo tipo com a mesma descrição ou identificação (as duas conferências do desktop antes de gravar). */
+async function repetidos({ descricao, identificacao, codigo = 0, tipo = 'P' }, t = null) {
 	const linhas = await b.consultar(`SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS descricao, TRIM(IDENTIFICACAO) AS identificacao FROM ${PUB()}.cad_padr
-		WHERE PROD_SERV = 'P' AND CODIGO <> :codigo AND (DESCRICAO = :descricao OR IDENTIFICACAO = :identificacao) LIMIT 10`,
-	{ descricao, identificacao, codigo: Number(codigo) || 0 }, t);
+		WHERE PROD_SERV = :tipo AND CODIGO <> :codigo AND (DESCRICAO = :descricao OR IDENTIFICACAO = :identificacao) LIMIT 10`,
+	{ descricao, identificacao, codigo: Number(codigo) || 0, tipo: regras.tipoDe(tipo) }, t);
 	return {
 		descricao: linhas.filter((l) => l.descricao.toLowerCase() === String(descricao).toLowerCase()).map((l) => Number(l.codigo)),
 		identificacao: linhas.filter((l) => l.identificacao.toLowerCase() === String(identificacao).toLowerCase()).map((l) => Number(l.codigo)),
@@ -235,6 +270,6 @@ async function repetidos({ descricao, identificacao, codigo = 0 }, t = null) {
 }
 
 module.exports = {
-	LIMITE_LISTA, condicoes, listar, cabecalho, itens, caracteristicas, integracoes, uso, ler, tabelaPadrao, tabelas, produtoItem, repetidos,
+	LIMITE_LISTA, condicoes, listar, cabecalho, itens, caracteristicas, integracoes, uso, ler, tabelaPadrao, tabelas, produtoItem, servicoItem, repetidos,
 	tabelasExistentes, dataIso,
 };

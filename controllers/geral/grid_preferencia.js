@@ -402,6 +402,11 @@ const TELAS = {
 		const c = require('../../services/vendas/servico_cadastro/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Venda e Faturamento > Serviços > Serviços padronizados (mesmo cadastro, tipo S)
+	padronizados_servicos: () => {
+		const c = require('../../services/vendas/padronizado/catalogo');
+		return { colunas: c.colunas('S'), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
