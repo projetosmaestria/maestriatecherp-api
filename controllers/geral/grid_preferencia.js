@@ -412,6 +412,11 @@ const TELAS = {
 		const c = require('../../services/vendas/regra_desconto/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Tributações > Regras de IPI e II
+	regras_ipi: () => {
+		const c = require('../../services/geral/regra_ipi/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
