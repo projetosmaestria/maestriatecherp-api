@@ -113,6 +113,50 @@ describe('Open Finance', () => {
 		const lista = of.extrairTransacoes({ data: { credit: [{ transactionId: 'c1', date: '2026-10-22', amount: 5, description: 'PIX RECEBIDO', type: 'PIX' }], debit: [{ transactionId: 'd1', date: '2026-10-22', amount: 7, description: 'CREDIT CARD BILL' }] } });
 		const n = lista.map((x) => of.normalizarTransacao(x.raw, x.lado));
 		expect(n.map((x) => [x.chave, x.tipo, x.valor])).toEqual([['OF:c1', 'C', 5], ['OF:d1', 'D', 7]]);
+		const listaProtocolo = of.extrairTransacoes({ statement: { uniqueId: 'u1', status: 'SUCCESS', credit: [{ transactionId: 'c2', date: '2026-10-23', amount: 15, description: 'TED' }], debit: [] } });
+		expect(listaProtocolo).toHaveLength(1);
+		expect(of.normalizarTransacao(listaProtocolo[0].raw, listaProtocolo[0].lado)).toMatchObject({ chave: 'OF:c2', tipo: 'C', valor: 15 });
+	});
+
+	test('geração automática de protocolo (POST /statement/openfinance) e rate limit de 6h', async () => {
+		const antes = { ...process.env };
+		const fetchOriginal = globalThis.fetch;
+		process.env.MULTI_EMPRESA = 'N';
+		process.env.DB_PREFIX = 'teste';
+		process.env.OPEN_FINANCE_URL = 'https://staging.pagamentobancario.com.br/api/v1';
+		process.env.OPEN_FINANCE_CNPJSH = '11222333000181';
+		process.env.OPEN_FINANCE_TOKENSH = 'tok123';
+		delete process.env.OPEN_FINANCE_SIMULADO;
+
+		const chamadas = [];
+		globalThis.fetch = jest.fn(async (url, opts) => {
+			chamadas.push({ url, method: opts.method, body: opts.body ? JSON.parse(opts.body) : null, headers: opts.headers });
+			return {
+				ok: true,
+				status: 201,
+				text: async () => JSON.stringify({ uniqueId: 'prot_abc_123' }),
+			};
+		});
+
+		try {
+			const r1 = await of.gerarProtocoloExtrato('hash_conta_1', '12.345.678/0001-90', '2026-08-01', '2026-10-31', { forcar: true });
+			expect(r1).toMatchObject({ ok: true, uniqueId: 'prot_abc_123', jaAtivo: false });
+			expect(chamadas).toHaveLength(1);
+			expect(chamadas[0]).toMatchObject({
+				url: 'https://staging.pagamentobancario.com.br/api/v1/statement/openfinance',
+				method: 'POST',
+				body: { accountHash: 'hash_conta_1', dateStart: '2026-08-01', dateEnd: '2026-10-31', statementType: 'BANK' },
+			});
+			expect(chamadas[0].headers.payercpfcnpj).toBe('12345678000190');
+
+			// Segunda chamada automática dentro da janela de 6h reutiliza o protocolo ativo sem consumir cota
+			const r2 = await of.gerarProtocoloExtrato('hash_conta_1', '12.345.678/0001-90', '2026-08-01', '2026-10-31');
+			expect(r2).toMatchObject({ ok: true, uniqueId: 'prot_abc_123', jaAtivo: true });
+			expect(chamadas).toHaveLength(1);
+		} finally {
+			globalThis.fetch = fetchOriginal;
+			process.env = antes;
+		}
 	});
 
 	test('sem configuração, cabeçalhos recusam (503) — credenciais não ficam no código', () => {

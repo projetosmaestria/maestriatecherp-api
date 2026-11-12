@@ -14,14 +14,32 @@ async function sincronizar(empresa) {
     }
 }
 
+async function gerarProtocolosIniciais(empresa) {
+    try {
+        const resultado = await openFinanceService.gerarProtocolosContasVinculadas();
+        if (resultado && Array.isArray(resultado.contas) && resultado.contas.length > 0) {
+            console.log(`[Open Finance Cron] Geração automática de protocolos para contas já vinculadas${empresa}:`, JSON.stringify(resultado));
+        }
+    } catch (error) {
+        console.error(`[Open Finance Cron] Erro ao gerar protocolos iniciais${empresa}:`, error);
+    }
+}
+
 /**
- * Inicializa a cron que roda às 4h, 10h e 14h todos os dias no horário de Brasília.
+ * Inicializa a cron que roda às 4h, 10h e 14h todos os dias no horário de Brasília
+ * e garante em segundo plano o protocolo das contas que já estavam vinculadas.
  */
 function iniciarCron() {
     if (cronJob) {
         console.log('[Open Finance Cron] Cron já inicializada anteriormente.');
         return cronJob;
     }
+
+    // Garante automaticamente o protocolo das contas já vinculadas ao iniciar o serviço
+    setImmediate(() => {
+        bancoEmpresa.paraCadaEmpresa((empresa) => gerarProtocolosIniciais(empresa ? ` (${empresa.prefixo})` : ''))
+            .catch((e) => console.error('[Open Finance Cron] Falha na verificação inicial de protocolos:', e));
+    });
 
     // Expressão cron para executar às 04:00, 10:00 e 14:00 todos os dias:
     const cronSchedule = '0 4,10,14 * * *';

@@ -734,6 +734,10 @@ module.exports.index = async function (req, res) {
             return contaJson;
         });
 
+        if (contasCompleto.some((c) => c.open_finance === true || c.open_finance === 1 || c.open_finance === "1" || c.open_finance === "S")) {
+            openFinanceConfig.garantirProtocolosSegundoPlano();
+        }
+
         res.json({
             total: contasMovimentoCount,
             data: contasCompleto,
@@ -1218,24 +1222,21 @@ module.exports.confirmarOpenFinance = async function (req, res) {
         let openfinanceIdFinal = openfinanceIdBody || null;
         let accountHashFinal = accountHash || null;
 
-        // Se accountHash não veio no payload, busca na conta previamente gravada
-        if (!accountHashFinal) {
-            const contaExistente = await contasMovimento.findOne({ where: { codigo: id } });
-            if (contaExistente && contaExistente.openfinance_hash) {
-                accountHashFinal = contaExistente.openfinance_hash;
-            }
+        const conta = await contasMovimento.findOne({ where: { codigo: id } });
+        if (!conta) {
+            return res.status(404).json({ message: `Conta movimento ${id} não encontrada!` });
         }
+
+        // Se accountHash não veio no payload, busca na conta previamente gravada
+        if (!accountHashFinal && conta.openfinance_hash) {
+            accountHashFinal = conta.openfinance_hash;
+        }
+
+        const empresa = await Filial.findOne({ where: { codigo: conta.filial } });
+        const cnpjLimpo = empresa ? String(empresa.cnpj || '').replace(/\D/g, '') : '';
 
         // Se ainda não temos o openfinanceId recebido via payload/evento, consulta a TecnoSpeed via GET /account/:accountHash
         if (!openfinanceIdFinal && accountHashFinal) {
-            const conta = await contasMovimento.findOne({ where: { codigo: id } });
-            if (!conta) {
-                return res.status(404).json({ message: `Conta movimento ${id} não encontrada!` });
-            }
-
-            const empresa = await Filial.findOne({ where: { codigo: conta.filial } });
-            const cnpjLimpo = empresa ? String(empresa.cnpj || '').replace(/\D/g, '') : '';
-
             let headers;
             try {
                 headers = openFinanceConfig.cabecalhos(cnpjLimpo);
@@ -1268,6 +1269,8 @@ module.exports.confirmarOpenFinance = async function (req, res) {
         if (!openfinanceIdFinal) {
             return res.status(400).json({
                 success: false,
+                vinculoConcluido: false,
+                protocoloGerado: false,
                 message: "A habilitação do Open Finance não foi concluída. Necessário realizar todos os passos para habilitação."
             });
         }
@@ -1282,24 +1285,48 @@ module.exports.confirmarOpenFinance = async function (req, res) {
             dadosAtualizacao.openfinance_hash = accountHashFinal;
         }
 
-        const contaAntes = await contasMovimento.findOne({ where: { codigo: id } });
-        const antes = paraLog(contaAntes);
+        const antes = paraLog(conta);
 
         await contasMovimento.update(
             dadosAtualizacao,
             { where: { codigo: id } }
         );
 
-        if (contaAntes) {
-            await contaAntes.reload();
-            await auditoria.registrar(req, { ...LOG, registroId: contaAntes.get("codigo"), acao: "A", antes, depois: paraLog(contaAntes), descricao: contaAntes.nome });
+        await conta.reload();
+        await auditoria.registrar(req, { ...LOG, registroId: conta.get("codigo"), acao: "A", antes, depois: paraLog(conta), descricao: conta.nome });
+
+        // Gera automaticamente o protocolo de busca de extrato (POST /statement/openfinance) ao concluir o vínculo
+        const resultadoProtocolo = await openFinanceConfig.gerarProtocoloExtrato(
+            accountHashFinal,
+            cnpjLimpo,
+            null,
+            null,
+            { forcar: true }
+        );
+
+        if (resultadoProtocolo.ok) {
+            setImmediate(() => {
+                openFinanceConfig.sincronizarConta(id, { usuario: req.userId })
+                    .catch((e) => console.error("[Open Finance] sincronização inicial pós-vínculo:", e.message || e));
+            });
         }
+
+        const mensagemRetorno = resultadoProtocolo.ok
+            ? (resultadoProtocolo.jaAtivo
+                ? "Vínculo com o Open Finance concluído com sucesso! O protocolo de busca de extrato já está ativo."
+                : "Vínculo com o Open Finance concluído e protocolo de busca de extrato gerado com sucesso!")
+            : `Vínculo com o Open Finance concluído com sucesso, porém não foi possível gerar o protocolo de extrato neste momento (${resultadoProtocolo.mensagem}). Ele será gerado automaticamente na próxima sincronização.`;
 
         return res.json({
             success: true,
+            vinculoConcluido: true,
+            protocoloGerado: Boolean(resultadoProtocolo.ok),
+            protocoloJaAtivo: Boolean(resultadoProtocolo.jaAtivo),
+            protocoloId: resultadoProtocolo.uniqueId || null,
+            protocoloMensagem: resultadoProtocolo.mensagem || "",
             openfinanceId: openfinanceIdFinal,
             accountHash: accountHashFinal,
-            message: "Conta habilitada no Open Finance com sucesso!"
+            message: mensagemRetorno
         });
 
     } catch (error) {
