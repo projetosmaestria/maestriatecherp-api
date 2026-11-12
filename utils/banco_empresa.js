@@ -65,10 +65,12 @@ function porEmpresa(criar) {
  * ROTINAS_EMPRESAS (separados por vírgula), cada uma no banco dela. Erro numa empresa não impede as outras.
  * Devolve a lista com o resultado de cada execução.
  */
-async function paraCadaEmpresa(rotina) {
+async function paraCadaEmpresa(rotina, { cnpjsExtras = [] } = {}) {
     if (!multiEmpresa()) return [await rotina(null)];
     const empresas = require('../services/geral/empresa_cnpj');
-    const cnpjs = String(process.env.ROTINAS_EMPRESAS || '').split(',').map((c) => c.trim()).filter(Boolean);
+    // cnpjsExtras: empresas que a própria rotina sabe que precisam dela (ex.: as com Open Finance), além de ROTINAS_EMPRESAS
+    const cnpjs = [...new Set([...String(process.env.ROTINAS_EMPRESAS || '').split(','), ...cnpjsExtras]
+        .map((c) => empresas.normalizarCnpj(c)).filter(Boolean))];
     const resultados = [];
     for (const cnpj of cnpjs) {
         try {
