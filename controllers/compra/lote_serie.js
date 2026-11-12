@@ -41,7 +41,11 @@ function erro(res, e, contexto) {
 module.exports.saldos = async function (req, res) {
 	try {
 		const produto = helper.verificarDecodificarPk(req.query.produto);
-		res.json(await consultas.saldos(req, { produto, setor: req.query.setor, somenteComSaldo: ['1', 'S', 'true'].includes(String(req.query.com_saldo || '')) }));
+		// orcamento (opcional, com setor): separação do pedido de venda — o saldo desconta o separado em outros pedidos
+		res.json(await consultas.saldos(req, {
+			produto, setor: req.query.setor, somenteComSaldo: ['1', 'S', 'true'].includes(String(req.query.com_saldo || '')),
+			orcamento: req.query.orcamento ? helper.verificarDecodificarPk(req.query.orcamento) : 0,
+		}));
 	} catch (e) {
 		erro(res, e, 'os lotes do produto');
 	}

@@ -921,6 +921,7 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
                 COALESCE(mpo.qtde_separada, po.QTDE_SEPARADA, 0) AS quantidade_separada,
                 po.UNIDADE AS unidade,
                 cp.DESCRICAO AS produto_descricao,
+                IF(UPPER(cp.CONTR_LOTE_SERIE) = 'S', 1, 0) AS controla_lote,
                 cp.NUM_FABRICANTE AS num_fabricante,
                 cp.NUM_ORIGINAL AS num_original,
                 cp.NUM_ORIGINAL AS identificacao_1,
@@ -957,6 +958,22 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
             return endA.localeCompare(endB, undefined, { numeric: true, sensitivity: 'base' });
         });
 
+        // 4.1 Lotes/séries já separados (lotes_series_orca, só leitura): o app abre a escolha de lotes já preenchida
+        const lotesPorSequencia = new Map();
+        if (itens.some((i) => Number(i.controla_lote) === 1)) {
+            const separados = await database.query(`
+                SELECT lso.SEQUENCIA AS sequencia, ls.CODIGO AS lote_serie_id, TRIM(ls.LOTE) AS lote, TRIM(ls.SERIE) AS serie,
+                    IF(ls.DATA_VALID > '1900-01-01', DATE_FORMAT(ls.DATA_VALID, '%Y-%m-%d'), '') AS validade, lso.QTDE_SEPARADA AS quantidade
+                FROM lotes_series_orca lso JOIN ${dbPublico}.lotes_series ls ON ls.CODIGO = lso.LOTE_SERIE
+                WHERE lso.ORCAMENTO = ? AND lso.LIG_ID_PRODUCAO IS NULL AND lso.QTDE_SEPARADA > 0
+                ORDER BY lso.CODIGO`, { replacements: [idOrca], type: database.QueryTypes.SELECT });
+            for (const l of separados) {
+                const k = Number(l.sequencia);
+                if (!lotesPorSequencia.has(k)) lotesPorSequencia.set(k, []);
+                lotesPorSequencia.get(k).push({ lote_serie_id: Number(l.lote_serie_id), lote: l.lote || '', serie: l.serie || '', validade: l.validade || '', quantidade: parseFloat(l.quantidade) || 0 });
+            }
+        }
+
         // 5. Verifica se já existe separação em andamento ou registrada para este pedido
         let movExistente = null;
         try {
@@ -992,6 +1009,8 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
             id_interna: pedido.id_interna,
             cliente_id: pedido.cliente,
             filial_id: empresaId,
+            // Setor do pedido: de onde saem os lotes da separação (saldo e reserva)
+            setor_id: pedido.setor_id || 0,
             situacao_pedido: pedido.situacao,
             status_pedido: pedido.status,
             separacao_iniciada: separacaoIniciada,
@@ -1010,7 +1029,9 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
                 quantidade_orcada: parseFloat(item.quantidade_orcada || 0),
                 quantidade_separada: parseFloat(item.quantidade_separada || 0),
                 quantidade_bipada_app: 0,
-                codigo_barras: item.codigo_barras || String(item.produto_id)
+                codigo_barras: item.codigo_barras || String(item.produto_id),
+                controla_lote: Number(item.controla_lote) === 1,
+                lotes: lotesPorSequencia.get(Number(item.sequencia_pro_orca)) || []
             }))
         };
     } catch (erro) {
@@ -1244,7 +1265,7 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
 
         // 2. Validação se pode encerrar faltando itens
         const itensOrcamento = await database.query(
-            'SELECT CODIGO AS codigo, QUANTIDADE AS quantidade, PRODUTO AS produto_id FROM pro_orca WHERE ORCAMENTO = ?',
+            'SELECT CODIGO AS codigo, SEQUENCIA AS sequencia, QUANTIDADE AS quantidade, PRODUTO AS produto_id FROM pro_orca WHERE ORCAMENTO = ?',
             { replacements: [orcamentoId], type: database.QueryTypes.SELECT, transaction: t }
         );
 
@@ -1268,6 +1289,24 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
         if (itensFaltando.length > 0 && !permitirPendente) {
             throw new Error(`Não é permitido encerrar a separação com itens pendentes. Há ${itensFaltando.length} produto(s) com quantidade pendente.`);
         }
+
+        // 2.1 Lotes/séries da separação (lotes_series_orca) pela rotina única de estoque: item de produto que controla
+        // lote informa os lotes da quantidade separada; o disponível é o saldo do lote no setor do pedido menos o separado
+        // em outros pedidos (422 com os problemas). Não mexe em saldo: a baixa do lote é feita pela nota.
+        const estoque = require('../estoque/movimento');
+        const reservaLotes = await estoque.reservarLotesOrca({
+            orcamento: orcamentoId,
+            setor: pedido.setor_id,
+            itens: itensOrcamento.map((itemOrca) => {
+                const sepItem = itensSeparados.find(i => parseInt(helper.verificarDecodificarPk(i.pro_orca_id), 10) === itemOrca.codigo);
+                return {
+                    sequencia: itemOrca.sequencia,
+                    produto: itemOrca.produto_id,
+                    quantidade: sepItem ? parseFloat(sepItem.quantidade_separada) || 0 : 0,
+                    lotes: sepItem && Array.isArray(sepItem.lotes) ? sepItem.lotes : [],
+                };
+            }),
+        }, { transaction: t });
 
         // 3. Atualiza os registros na mesma tabela de separação pendente do saxweb (movimento_pro_orca)
         const movExistente = await MovimentoProOrca.findOne({
@@ -1432,6 +1471,8 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
             orcamento_id: orcamentoId,
             itens_separados: itensSeparados.length,
             itens_pendentes: itensFaltando.length,
+            lotes: reservaLotes.lotes,
+            avisos: reservaLotes.avisos,
             message: idCaixaFinalizar && idCaixaFinalizar > 0
                 ? `${(paramsEmpresa && paramsEmpresa.nomenclatura_caixa) || 'Caixa'} enviado para aguardando conferência.`
                 : 'Separação encerrada.'

@@ -1,4 +1,5 @@
 const service = require('../../services/vendas/movimento_pro_orca');
+const { ErroEstoque } = require('../../services/estoque/erro');
 
 module.exports.list = async function (req, res) {
     try {
@@ -149,6 +150,10 @@ module.exports.encerrarSeparacaoApp = async function (req, res) {
         const resultado = await service.encerrarSeparacaoApp(req.body, usuarioId);
         res.status(200).json(resultado);
     } catch (erro) {
+        // Lotes da separação recusados pela rotina única de estoque (422 com a lista de problemas)
+        if (erro instanceof ErroEstoque) {
+            return res.status(erro.status).json({ error: true, message: erro.message, problemas: erro.problemas || [] });
+        }
         console.error("Erro no controller movimento_pro_orca.encerrarSeparacaoApp:", erro);
         res.status(400).json({ error: true, message: erro.message || "Erro ao encerrar separação pelo aplicativo." });
     }
