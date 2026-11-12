@@ -181,6 +181,11 @@ const TELAS = {
 		const f = require('../imobiliaria/contrato_adm_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Lançamentos extras do proprietário
+	extras_contrato_adm: () => {
+		const f = require('../imobiliaria/contrato_adm_extra_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Vendas > Cadastros > Serviços > Grupos
 	grupos_servicos: () => {
 		const f = require('../compra/grupo_servico_filtros');
