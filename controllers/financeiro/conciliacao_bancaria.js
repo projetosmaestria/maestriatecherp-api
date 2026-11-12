@@ -96,6 +96,9 @@ module.exports.contas = rota('120.01', 'carregar as contas', async (req, res) =>
 		WHERE IFNULL(l.CONCILIADO, 'N') <> 'S' AND IFNULL(l.IGNORADA, 'N') <> 'S' AND COALESCE(l.CT_MOVTO_ID, tb.CT_MOVTO_ID) IN (:ids) GROUP BY 1`, { ids }) : [];
 	const mapa = new Map(pend.map((p) => [Number(p.conta), Number(p.pendentes)]));
 	const cfg = openFinance.configuracao();
+	if (cfg.configurado && lista.some((c) => Number(c.open_finance) === 1)) {
+		openFinance.garantirProtocolosSegundoPlano();
+	}
 	res.json({
 		contas: lista.map((c) => ({ ...c, pendentes: mapa.get(Number(c.codigo)) || 0 })),
 		open_finance: { configurado: cfg.configurado, simulado: cfg.simulado },
