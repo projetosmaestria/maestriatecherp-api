@@ -98,9 +98,10 @@ async function configuracao() {
 	return { tipo: ['L', 'S', 'A'].includes(tipo) ? tipo : 'L', exigirValidade: String((p && p.v) || 'N').toUpperCase() === 'S' };
 }
 
-async function saldos(req, { produto, setor = 0, somenteComSaldo = false } = {}) {
+async function saldos(req, { produto, setor = 0, somenteComSaldo = false, orcamento = 0 } = {}) {
 	produto = numero(produto);
 	setor = numero(setor);
+	orcamento = numero(orcamento);
 	if (!produto) throw new ErroEstoque(422, 'Informe o produto.');
 	const [p] = await consultar(`SELECT CODIGO, TRIM(DESCRICAO) DESCRICAO, CONTR_LOTE_SERIE FROM ${PUB()}.cad_prod WHERE CODIGO = :produto`, { produto });
 	if (!p) throw new ErroEstoque(404, `Produto ${produto} não encontrado.`);
@@ -116,15 +117,26 @@ async function saldos(req, { produto, setor = 0, somenteComSaldo = false } = {})
 			ON lss.LOTE_SERIE = ls.CODIGO
 		WHERE ls.PRODUTO = :produto
 		GROUP BY ls.CODIGO ${somenteComSaldo ? 'HAVING saldo > 0' : ''}`, { produto, setor });
+	// Separação do pedido de venda: reservado pelos outros pedidos em aberto do setor (regra do desktop, lotes.sqlReservaPedidos)
+	const reservado = new Map();
+	if (orcamento && setor && linhas.length) {
+		const { sqlReservaPedidos } = require('./lotes');
+		const reservas = await consultar(sqlReservaPedidos(PRI()), { setor, orcamento, ids: linhas.map((l) => numero(l.id)) });
+		reservas.forEach((r) => reservado.set(numero(r.lote_serie), Math.max(0, numero(r.reservado))));
+	}
 	const hoje = hojeIso();
 	const lotes = ordenarFefo(linhas.map((l) => {
 		const dias = diasParaVencer(l.validade, hoje);
+		const res = reservado.get(numero(l.id)) || 0;
 		return {
 			id: numero(l.id), lote: l.lote || '', serie: l.serie || '', fornecedor: numero(l.fornecedor), fornecedor_nome: l.fornecedor_nome || '',
-			fabricacao: l.fabricacao, validade: l.validade, ativo: l.ativo, saldo: numero(l.saldo), saldo_geral: numero(l.saldo_geral),
-			dias_para_vencer: dias, vencido: dias !== null && dias < 0,
+			fabricacao: l.fabricacao, validade: l.validade, ativo: l.ativo,
+			// Com o pedido informado, "saldo" é o disponível para ele (saldo do setor menos o separado em outros pedidos)
+			saldo: orcamento ? Math.max(0, Math.round((numero(l.saldo) - res) * 1e7) / 1e7) : numero(l.saldo),
+			...(orcamento ? { saldo_setor: numero(l.saldo), reservado_outros: res } : {}),
+			saldo_geral: numero(l.saldo_geral), dias_para_vencer: dias, vencido: dias !== null && dias < 0,
 		};
-	}));
+	})).filter((l) => !(orcamento && somenteComSaldo && !(l.saldo > 0)));
 	return {
 		produto: { codigo: numero(p.CODIGO), descricao: p.DESCRICAO || '', controla: String(p.CONTR_LOTE_SERIE || '').toUpperCase() === 'S' },
 		...(await configuracao().then((c) => ({ tipo_controle: c.tipo, exigir_validade: c.exigirValidade }))), setor, lotes,

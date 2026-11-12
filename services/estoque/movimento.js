@@ -24,6 +24,7 @@ const { ErroEstoque } = require('./erro');
  *                                           (lotes_series_movint, aplicados pelo desktop ao efetuar; não mexe em saldo)
  *   await apagarLotesMovint(codigo, opcoes)
  *   await apagarReservaLotesOrca({ orcamento | producao }, opcoes)   separação de lotes do pedido/OP (lotes_series_orca)
+ *   await reservarLotesOrca({ orcamento, setor, itens }, opcoes)   lotes da separação do pedido de venda (lotes_series_orca)
  *   await lotesPedidoCompra({ ordem, acao }, opcoes)   lotes do pedido de compra ao baixar/alterar/reabrir
  *   await concluirLotesMontagem({ lote, componentes, acabados }, opcoes)   lotes do lote de montagem finalizado
  *
@@ -618,6 +619,14 @@ async function apagarReservaLotesOrca(dados, opcoes = {}) {
 	return lotesServico.apagarReservaOrca(ambiente(opcoes), dados);
 }
 
+/**
+ * Separação de lotes do pedido de venda ao encerrar a separação (lotes_series_orca; não mexe em saldo):
+ * { orcamento, setor, itens: [{ sequencia, produto, quantidade, lotes }] }. Ver lotes.reservarOrca.
+ */
+async function reservarLotesOrca(dados, opcoes = {}) {
+	return lotesServico.reservarOrca(ambiente(opcoes), { ...dados, opcoes });
+}
+
 /** Lotes do pedido de compra ao baixar, alterar ou reabrir ({ ordem, acao: 'baixar' | 'alterar' | 'reabrir' }). */
 async function lotesPedidoCompra(dados, opcoes = {}) {
 	return lotesServico.lotesPedidoCompra(ambiente(opcoes), dados);
@@ -637,5 +646,5 @@ function responderErro(res, erro) {
 
 module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
-	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, lotesPedidoCompra, concluirLotesMontagem, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
+	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, concluirLotesMontagem, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };

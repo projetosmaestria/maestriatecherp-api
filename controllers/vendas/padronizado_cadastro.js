@@ -11,10 +11,14 @@ const padronizados = require('../../services/vendas/padronizado');
  * Venda e Faturamento > Cadastros > Padronizados (TForm_Padronizados / TCad_Padronizado do desktop): só a parte HTTP
  * (permissão, leitura da requisição, resposta e log). As regras ficam em services/vendas/padronizado.
  *
- *   GET    /padronizado_cadastro                    listagem (015.01)
- *   GET    /padronizado_cadastro/filtros            catálogo do filtro avançado
+ * Os de produtos e os de serviços (Serviços padronizados) usam as mesmas rotas: tipo=S na listagem, nos filtros e no
+ * novo; as rotas por código seguem o tipo gravado.
+ *
+ *   GET    /padronizado_cadastro                    listagem (015.01; ?tipo=S serviços)
+ *   GET    /padronizado_cadastro/filtros            catálogo do filtro avançado (?tipo=S serviços)
  *   GET    /padronizado_cadastro/tabelas            tabelas de preço e a padrão do usuário
  *   GET    /padronizado_cadastro/produto_item       produto para o item (?produto=&unidade=&tabela=)
+ *   GET    /padronizado_cadastro/servico_item       serviço para o item (?servico=): descrição e preço de venda
  *   GET    /padronizado_cadastro/caracteristicas    características cadastradas
  *   GET    /padronizado_cadastro/foto/:foto         imagem de uma foto (sem token, para <img>; ?largura= miniatura)
  *   GET    /padronizado_cadastro/:id                padronizado completo (015.01)
@@ -83,7 +87,7 @@ const rotulo = (p) => `${p.codigo} - ${p.descricao}`;
 module.exports.index = async function (req, res) {
 	if (!await permitido(req, res, 'consultar')) return;
 	try {
-		const catalogo = padronizados.catalogo.colunas();
+		const catalogo = padronizados.catalogo.colunas(padronizados.regras.tipoDe(req.query.tipo));
 		const pedidas = req.query.colunas ? colunasGrid.colunasValidas(catalogo, req.query.colunas) : colunasGrid.colunasPadrao(catalogo);
 		res.json(await padronizados.listar(req.query, { extras: pedidas.filter((c) => catalogo[c].sql) }));
 	} catch (erro) {
@@ -94,7 +98,7 @@ module.exports.index = async function (req, res) {
 module.exports.filtros = function (req, res) {
 	try {
 		const c = padronizados.catalogo;
-		res.json({ campos: catalogoPublico(c.campos()), atalhos: c.ATALHOS, origens: padronizados.regras.ORIGENS });
+		res.json({ campos: catalogoPublico(c.campos(padronizados.regras.tipoDe(req.query.tipo))), atalhos: c.ATALHOS, origens: padronizados.regras.ORIGENS });
 	} catch (erro) {
 		responderErro(res, erro, 'carregar os filtros avançados');
 	}
@@ -121,6 +125,17 @@ module.exports.produtoItem = async function (req, res) {
 		res.json(r);
 	} catch (erro) {
 		responderErro(res, erro, 'carregar o produto');
+	}
+};
+
+module.exports.servicoItem = async function (req, res) {
+	if (!await permitido(req, res, 'consultar')) return;
+	try {
+		const r = await padronizados.servicoItem(codigoDe(req.query.servico));
+		if (!r) return res.status(404).json({ message: 'Serviço não encontrado.' });
+		res.json(r);
+	} catch (erro) {
+		responderErro(res, erro, 'carregar o serviço');
 	}
 };
 
@@ -154,7 +169,7 @@ async function gravar(req, res, codigo) {
 			abaixoMinimo: await helper.verificarPermissao('017.14', req.userId),
 		};
 		const dados = {
-			...corpo, marca: codigoDe(corpo.marca), grupo: codigoDe(corpo.grupo), subgrupo: Number(corpo.subgrupo) || 0, classificacao_fiscal: codigoDe(corpo.classificacao_fiscal),
+			...corpo, tipo: padronizados.regras.tipoDe(corpo.tipo), marca: codigoDe(corpo.marca), grupo: codigoDe(corpo.grupo), subgrupo: Number(corpo.subgrupo) || 0, classificacao_fiscal: codigoDe(corpo.classificacao_fiscal),
 			itens: (Array.isArray(corpo.itens) ? corpo.itens : []).map((i) => ({ ...i, produto: codigoDe(i.produto) })),
 		};
 		const { antes, depois, pendencias } = await padronizados.gravar(codigo, dados, { usuario: req.userId, permissoes, confirmarIdentificacao: corpo.confirmar_identificacao === true });

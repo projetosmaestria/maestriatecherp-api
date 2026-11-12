@@ -402,6 +402,21 @@ const TELAS = {
 		const c = require('../../services/vendas/servico_cadastro/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Venda e Faturamento > Serviços > Serviços padronizados (mesmo cadastro, tipo S)
+	padronizados_servicos: () => {
+		const c = require('../../services/vendas/padronizado/catalogo');
+		return { colunas: c.colunas('S'), permitido: async () => () => true };
+	},
+	// Venda e Faturamento > Cadastros > Regras de desconto
+	regras_desconto: () => {
+		const c = require('../../services/vendas/regra_desconto/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Tributações > Regras de IPI e II
+	regras_ipi: () => {
+		const c = require('../../services/geral/regra_ipi/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

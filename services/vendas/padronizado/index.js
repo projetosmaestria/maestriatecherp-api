@@ -1,6 +1,7 @@
 /*
  * Venda e Faturamento > Cadastros > Padronizados (SAX desktop: VENDAS/Padronizados.pas e CadPadronizado.pas,
- * permissão 015). Só os padronizados de produtos (PROD_SERV = 'P'); os de serviços não são usados.
+ * permissão 015). Os de produtos (PROD_SERV = 'P', menu Padronizados) e os de serviços ('S', menu Serviços
+ * padronizados), com o mesmo cadastro, como no desktop; o tipo vem em tipo=S (listagem e novo) ou do próprio registro.
  *   regras.js       conferência do cabeçalho, itens (totais, preço mínimo) e características (funções puras)
  *   catalogo.js     expressões SQL, filtro avançado e colunas da grid
  *   consulta.js     listagem, padronizado completo, dados do produto para o item, tabelas de preço
@@ -18,6 +19,6 @@ const integracoes = require('./integracoes');
 
 module.exports = {
 	regras, catalogo, fotos, integracoes,
-	listar: consulta.listar, ler: consulta.ler, tabelas: consulta.tabelas, produtoItem: consulta.produtoItem, caracteristicas: consulta.caracteristicas,
+	listar: consulta.listar, ler: consulta.ler, tabelas: consulta.tabelas, produtoItem: consulta.produtoItem, servicoItem: consulta.servicoItem, caracteristicas: consulta.caracteristicas,
 	gravar: gravacao.gravar, excluir: gravacao.excluir, CHAVES_LOG: gravacao.CHAVES_LOG,
 };

@@ -57,6 +57,7 @@ module.exports = function (app) {
     app.use('/centro_distribuicao', require('./routes/geral/centro_distribuicao'));
     app.use('/regra_iss', require('./routes/geral/regra_iss'));
     app.use('/regra_fcp', require('./routes/geral/regra_fcp'));
+    app.use('/regra_ipi', require('./routes/geral/regra_ipi'));
     app.use('/tabela_anp', require('./routes/geral/tabela_anp'));
     app.use('/tabela_cest', require('./routes/geral/tabela_cest'));
     app.use('/status_ordem_servico', require('./routes/vendas/status_ordem_servico'));
@@ -150,6 +151,7 @@ module.exports = function (app) {
     app.use('/padronizado', require('./routes/compra/padronizado'));
     app.use('/padronizado_cadastro', require('./routes/vendas/padronizado_cadastro'));
     app.use('/regra_comissao', require('./routes/vendas/regra_comissao'));
+    app.use('/regra_desconto', require('./routes/vendas/regra_desconto'));
     app.use('/caracteristica_cadastro', require('./routes/vendas/caracteristica_cadastro'));
     app.use('/classificacao_produto', require('./routes/vendas/classificacao_produto'));
     app.use('/localidade', require('./routes/vendas/localidade'));
