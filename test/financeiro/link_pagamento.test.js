@@ -148,6 +148,28 @@ describe('baixa do título pelo link', () => {
 		expect(falso.gravados(/comis_pgto/).length).toBe(1);
 		expect(logs.join('\n')).toMatch(/BAIXA DE RECEBIMENTO VIA LINK DE PAGAMENTO - Cod\.: 50/);
 	});
+	test('XKEY Pagamentos: o título de outro tipo assume o primeiro tipo marcado para link da filial antes da baixa', async () => {
+		falso.quando(/FROM fin\.tip_rece\s+WHERE INCREAZY/, [{ tipo: 12 }]);
+		const logs = [];
+		await baixaLink.baixarTitulo('T', { codigo: 50, link: { id: 1, metodo: 'PIX' }, codBaixa: 1, logs });
+		expect(falso.gravados(/UPDATE fin\.ct_receb SET TIPO_RECEBIMENTO/)[0].repl).toMatchObject({ tipo: 12, codigo: 50 });
+		expect(logs.join('\n')).toMatch(/TIPO DE RECEBIMENTO ALTERADO PELO LINK DE PAGAMENTO - Titulo: 50; Link: 1; Tipo anterior: 4; Tipo do link: 12/);
+	});
+	test('XKEY Pagamentos: título que já tem o tipo marcado não muda de tipo', async () => {
+		falso.quando(/FROM fin\.tip_rece\s+WHERE INCREAZY/, [{ tipo: 4 }]);
+		await baixaLink.baixarTitulo('T', { codigo: 50, link: { id: 1, metodo: 'PIX' }, codBaixa: 1 });
+		expect(falso.gravados(/UPDATE fin\.ct_receb SET TIPO_RECEBIMENTO/)).toHaveLength(0);
+	});
+	test('PIX Sicredi: o título assume o tipo de recebimento da cobrança Pix', async () => {
+		falso.quando(/FROM fin\.conta_receber_pix/, [{ tipo: 21 }]);
+		await baixaLink.baixarTitulo('T', { codigo: 50, link: { id: 1, metodo: 'PIX', pix_id: 8 }, codBaixa: 1 });
+		expect(falso.gravados(/UPDATE fin\.ct_receb SET TIPO_RECEBIMENTO/)[0].repl).toMatchObject({ tipo: 21, codigo: 50 });
+	});
+	test('sem tipo marcado na filial o título segue com o seu tipo e a baixa acontece', async () => {
+		const r = await baixaLink.baixarTitulo('T', { codigo: 50, link: { id: 1, metodo: 'PIX' }, codBaixa: 1 });
+		expect(falso.gravados(/UPDATE fin\.ct_receb SET TIPO_RECEBIMENTO/)).toHaveLength(0);
+		expect(r).toMatchObject({ destino: 'conta', tipo_anterior: 4 });
+	});
 	test('título já baixado não é baixado de novo', async () => {
 		falso.quando(/FROM fin\.ct_receb R\s+LEFT JOIN fin\.tip_rece/, [titulo({ valor_pago: 100 })]);
 		const r = await baixaLink.baixarTitulo('T', { codigo: 50, link: { id: 1, metodo: 'PIX' }, codBaixa: 1 });
