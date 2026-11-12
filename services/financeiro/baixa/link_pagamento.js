@@ -17,6 +17,8 @@ const comissao = require('./comissao');
  *   - uLinkPagamentoOrcamento.pas: título gerado pelo link de um orçamento/pedido, já baixado, com o crédito antecipado
  *     do cliente quando o tipo de recebimento usa recebimento antecipado (USA_PAG_REC_ANTECIPADO = 'S').
  * Título já baixado não é baixado de novo (nova tentativa depois de falha, ou baixa feita por outra rotina).
+ * Qualquer título em aberto pode gerar link (XKEY Pagamentos ou PIX Sicredi): ao ser pago, o título assume o tipo de
+ * recebimento do link (tipoDoLink) antes da baixa, e é nele que a conta/cartão e as regras da baixa são lidas.
  *
  * Diferenças em relação ao desktop (correções):
  *   - tudo na transação de quem chama: uma falha desfaz o título e os lançamentos juntos (o desktop gravava o título e
@@ -45,6 +47,24 @@ async function lerTitulo(t, codigo) {
 		  LEFT JOIN ${b.PUB()}.cad_clie C ON C.CODIGO = R.CLIENTE
 		 WHERE R.CODIGO = :codigo FOR UPDATE`, { codigo: Number(codigo) || 0 }, t);
 	return l ? { ...l, baixado: titulo.baixado(l) } : null;
+}
+
+/**
+ * Tipo de recebimento que o título passa a ter quando é pago pelo link (0 = não muda):
+ *   - PIX Sicredi: o tipo da cobrança (conta_receber_pix.PIX_TIPO_RECEBIMENTO_ID, o tipo cujos dados do Sicredi geraram o PIX);
+ *   - XKEY Pagamentos: o do próprio título quando ele já é marcado para o link (tip_rece.INCREAZY = 'S'); senão o primeiro
+ *     tipo ativo marcado da filial do título. Sem tipo marcado na filial o título segue com o seu (o pagamento já aconteceu).
+ */
+async function tipoDoLink(t, link, tit) {
+	if (Number(link.pix_id) > 0) {
+		const [c] = await b.consultar(`SELECT IFNULL(PIX_TIPO_RECEBIMENTO_ID, 0) AS tipo FROM ${b.FIN()}.conta_receber_pix
+			WHERE ID = :id AND PIX_TIPO = 'COBRANCA'`, { id: Number(link.pix_id) }, t);
+		return Number(c && c.tipo) || 0;
+	}
+	const [marcado] = await b.consultar(`SELECT CODIGO AS tipo FROM ${b.FIN()}.tip_rece
+		WHERE INCREAZY = 'S' AND IFNULL(ATIVO, 'S') <> 'N' AND (CODIGO = :atual OR FILIAL = :filial)
+		ORDER BY (CODIGO = :atual) DESC, CODIGO LIMIT 1`, { atual: Number(tit.tipo_recebimento) || 0, filial: Number(tit.filial) || 0 }, t);
+	return Number(marcado && marcado.tipo) || 0;
 }
 
 async function conciliarNaBaixa(t) {
@@ -112,11 +132,19 @@ async function lancarCartao(t, { tit, cartaoId, link, valor, data }) {
  * Devolve { codigo, documento, valor_pago, destino: 'cartao'|'conta'|'sem_movimento', lancamento?, mvtos?, ja_baixado? }.
  */
 async function baixarTitulo(t, { codigo, link, juros = 0, desconto = 0, cartaoId = 0, codBaixa, logs = [] }) {
-	const tit = await lerTitulo(t, codigo);
+	let tit = await lerTitulo(t, codigo);
 	if (!tit) throw new b.ErroBaixa(404, `Título ${codigo} não encontrado para a baixa.`);
 	if (tit.baixado) return { codigo: tit.codigo, documento: tit.documento, ja_baixado: true };
 	if (Number(tit.agrup_destino) > 0) {
 		throw new b.ErroBaixa(409, `O título ${tit.documento} foi substituído por um agrupamento/desmembramento e não pode ser baixado pelo link.`);
+	}
+	// qualquer título em aberto pode gerar o link: ao ser pago, ele assume o tipo de recebimento do link (conta e regras da baixa)
+	const tipoAnterior = Number(tit.tipo_recebimento) || 0;
+	const tipoNovo = await tipoDoLink(t, link, tit);
+	if (tipoNovo > 0 && tipoNovo !== tipoAnterior) {
+		await b.executar(`UPDATE ${b.FIN()}.ct_receb SET TIPO_RECEBIMENTO = :tipo WHERE CODIGO = :codigo`, { tipo: tipoNovo, codigo: tit.codigo }, t);
+		logs.push(`TIPO DE RECEBIMENTO ALTERADO PELO LINK DE PAGAMENTO - Titulo: ${tit.codigo}; Link: ${link.id}; Tipo anterior: ${tipoAnterior}; Tipo do link: ${tipoNovo}`);
+		tit = await lerTitulo(t, codigo);
 	}
 	const j = b.r2(juros);
 	const d = b.r2(desconto);
@@ -133,7 +161,7 @@ async function baixarTitulo(t, { codigo, link, juros = 0, desconto = 0, cartaoId
 		data: hoje, valorPago, juros: j > 0 ? j : undefined, desconto: d > 0 ? d : undefined,
 		extras: { RECEBIMENTO_ANTECIPADO: 'N', VALOR_ORIGINAL: b.r2(tit.valor) },
 	});
-	const resultado = { codigo: tit.codigo, documento: tit.documento, valor_pago: valorPago, destino: 'sem_movimento' };
+	const resultado = { codigo: tit.codigo, documento: tit.documento, valor_pago: valorPago, destino: 'sem_movimento', tipo_recebimento: Number(tit.tipo_recebimento) || 0, tipo_anterior: tipoAnterior };
 	if (comCartao) {
 		const lanc = await lancarCartao(t, { tit, cartaoId, link, valor: valorPago, data: hoje });
 		Object.assign(resultado, { destino: 'cartao', mvtos: lanc.mvtos, cartao_nome: lanc.cartao.nome });

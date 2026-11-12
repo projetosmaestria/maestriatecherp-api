@@ -196,8 +196,8 @@ const antigo = await tributacao.pedidoAntigo.calcular(corpoDoPedido, { req }); /
   com origem (`opcoesDevolucao`; `devolucao.despesas_da_origem` prevalece). Decisão 7: acima do saldo, só aviso.
 - Cada item de produto traz `regra` (`produtos.resumoRegra`): incidências do PIS/COFINS, "subtrair desconto da base do
   IPI", alíquota e incidência do DIFAL e a incidência da ST como estão na regra (o formato antigo devolve).
-- `/pedido/imposto` (`services/vendas/pedidos.js` `imposto`) usa o adaptador; `IMPOSTO_DELPHI=S` (ou
-  `EMPRESA_<PREFIXO>_IMPOSTO_DELPHI=S`) volta ao repasse ao Delphi (`impostoDelphi`), desligado por padrão.
+- `/pedido/imposto` (`services/vendas/pedidos.js` `imposto`) usa só o adaptador; não há repasse ao Delphi (o SAX desktop é
+  apenas referência de regra; a antiga chave `IMPOSTO_DELPHI` foi removida).
 - Opções só para testes/conferência: `regras`, `regrasServicos`, `parametros`, `parametrosServicos`, `percentuais`.
 - Testes: `test/fiscal/endpoint_impostos.test.js` (validação, resposta, filiais, adaptador com os corpos reais da web e
   do app, controller) e `test/fiscal/pedido_imposto_rota.test.js` (troca Node/Delphi e erros do `/pedido/imposto`).
@@ -234,6 +234,6 @@ impostosPedido.totalGeral({ resultado: r, despesas, acrescimo, temProdutos }); /
 - `GET /pedidos_venda/transacoes?filial=`: `{ parametro, transacoes, restrita_ao_vendedor }` (decisão 4).
 - Parâmetro no catálogo `utils/parametros_catalogo.js` (assunto Vendas, por empresa, tipo `transacao`); o
   `GET /parametros_sistema/empresa/:filial` manda `opcoes` com as transações da empresa e a gravação confere a escolhida.
-- `IMPOSTO_DELPHI=S` registra cada uso no log (`console.warn`, decisão 21). `POST /mvto_tributo` responde 410 (decisão 18).
+- `POST /mvto_tributo` responde 410 (decisão 18). A saída de emergência `IMPOSTO_DELPHI` (decisão 21) foi removida: o Node não usa o Delphi.
 - Testes: `test/fiscal/etapa6_pedido.test.js` (sem banco) e `test/integracao/pedido_venda_impostos.dourado.js` (gravação
   contra o demo, no `npm run test:dourado`).
