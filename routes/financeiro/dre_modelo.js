@@ -37,6 +37,14 @@ router.get('/contas', verificarjwt, (req, res) => {
     dre_modelo.contas(req, res);
 });
 
+/* GET empresas liberadas (card "Filtros padrão no DRE" do cadastro) */
+router.get('/empresas', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Empresas liberadas ao usuário (Colaboradores > Liberação de filial), para escolher os filtros padrão do modelo no DRE.` */
+    dre_modelo.empresas(req, res);
+});
+
 /* GET opções do DRE Gerencial */
 router.get('/opcoes', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
@@ -55,13 +63,22 @@ router.get('/:id/apurar', verificarjwt, (req, res) => {
     /* #swagger.parameters['ate'] = { in: 'query', type: 'string', description: 'Mês final (AAAA-MM); até 24 meses.', example: '2025-06' } */
     /* #swagger.parameters['regime'] = { in: 'query', type: 'string', description: 'competencia, pagamento (valor pago) ou vencimento. Padrão: o da empresa.', example: 'competencia' } */
     /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'todos, pagos ou abertos (no regime de pagamento, sempre pagos).', example: 'todos' } */
-    /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', description: 'Empresa (precisa estar liberada); sem ela, as liberadas.', example: 1 } */
-    /* #swagger.parameters['projeto'] = { in: 'query', type: 'integer', description: 'Projeto.', example: 3 } */
+    /* #swagger.parameters['filial'] = { in: 'query', type: 'string', description: 'Empresas separadas por vírgula (todas precisam estar liberadas); sem elas, as liberadas. Os valores digitados ficam na empresa quando só uma é escolhida; com várias ou nenhuma, em "todas as empresas".', example: '1,3' } */
+    /* #swagger.parameters['projeto'] = { in: 'query', type: 'string', description: 'Projetos separados por vírgula.', example: '3,8' } */
     /* #swagger.parameters['centro_custo'] = { in: 'query', type: 'string', description: 'Centros de custo separados por vírgula.', example: '1,2' } */
     /* #swagger.parameters['transacoes'] = { in: 'query', type: 'string', description: 'Transações do CMV (filial:código, separadas por vírgula). Padrão: as de venda/saída ativas.', example: '1:2,1:6' } */
     /* #swagger.parameters['custo'] = { in: 'query', type: 'string', description: 'medio ou ultimo (custo do CMV).', example: 'medio' } */
     /* #swagger.parameters['descontar_devolucoes'] = { in: 'query', type: 'string', description: 'N para não abater as devoluções de venda do CMV.', example: 'S' } */
     dre_modelo.apurar(req, res);
+});
+
+/* GET filtros padrão do modelo para o DRE Gerencial */
+router.get('/:id/filtros_padrao', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Empresas, projetos e centros de custo que o DRE Gerencial preenche ao escolher o modelo: só as empresas liberadas ao usuário (as demais contadas em empresas_ignoradas) e os códigos que ainda existem. Exige 149.01.<br><br>
+        <b>Resposta</b>: <code>{ disponivel, tem_filtros, empresas: [{ codigo, nome, ativo }], projetos, centros_custo, empresas_ignoradas }</code>` */
+    dre_modelo.filtrosPadrao(req, res);
 });
 
 /* GET títulos de uma linha do DRE */
@@ -95,7 +112,7 @@ router.put('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Atualiza um modelo de DRE e sincroniza seus blocos, contas e fórmulas.<br><br>
-        <b>Corpo da requisição:</b> nome, descricao, ativo (S/N), blocos (array).` */
+        <b>Corpo da requisição:</b> nome, descricao, ativo (S/N), blocos (array), filtros_padrao: { empresas, projetos, centros_custo } (listas de códigos; empresa só das liberadas — as não liberadas já gravadas são mantidas; 422 com a lista dos códigos inexistentes).` */
     dre_modelo.update(req, res);
 });
 
@@ -104,7 +121,7 @@ router.post('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Cria um novo modelo de DRE e seus respectivos blocos, contas e fórmulas no banco _financeiro.<br><br>
-        <b>Corpo da requisição:</b> nome (obrigatório), descricao, ativo (S/N), blocos: [{ ordem, nome, tipo (contas|variavel|formula), sinal (+|-), destaque, base_percentual, contas: [código interno do plano], variavel_id, formula: [{ bloco_ordem (só blocos anteriores), operador }] }].` */
+        <b>Corpo da requisição:</b> nome (obrigatório), descricao, ativo (S/N), blocos: [{ ordem, nome, tipo (contas|variavel|formula), sinal (+|-), destaque, base_percentual, contas: [código interno do plano], variavel_id, formula: [{ bloco_ordem (só blocos anteriores), operador }] }], filtros_padrao: { empresas, projetos, centros_custo } (opcional: o DRE Gerencial já preenche esses filtros ao escolher o modelo).` */
     dre_modelo.create(req, res);
 });
 

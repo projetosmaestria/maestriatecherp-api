@@ -68,23 +68,29 @@ async function transacoesDeVenda(filiaisLista) {
 		WHERE TIPO IN ('V', 'P') AND ATIVA = 'S' AND ENT_SAI = 'S' ${filtro} ORDER BY FILIAL, NOME`, {});
 }
 
-/** Empresas consideradas: a escolhida (se liberada) ou as liberadas (null = todas). */
-async function empresasDaApuracao(req, filial) {
-	if (filial) {
-		if (!await filiais.liberada(req, filial)) {
-			throw new ErroDre('proibido', `A empresa ${filial} não está liberada para você. Peça a liberação em Colaboradores &gt; Liberação de filial.`);
+/**
+ * Empresas consideradas: as escolhidas (uma ou uma lista; todas precisam estar liberadas) ou, sem escolha, as
+ * liberadas (null = todas).
+ */
+async function empresasDaApuracao(req, escolhidas) {
+	const lista = (Array.isArray(escolhidas) ? escolhidas : [escolhidas]).map(Number).filter((f) => Number.isInteger(f) && f > 0);
+	if (lista.length) {
+		const negadas = [];
+		for (const f of lista) if (!await filiais.liberada(req, f)) negadas.push(f);
+		if (negadas.length) {
+			throw new ErroDre('proibido', `${negadas.length > 1 ? `As empresas ${negadas.join(', ')} não estão liberadas` : `A empresa ${negadas[0]} não está liberada`} para você. Peça a liberação em Colaboradores &gt; Liberação de filial.`);
 		}
-		return [filial];
+		return [...new Set(lista)];
 	}
 	return filiais.permitidas(req);
 }
 
 /**
  * CMV por período: { periodos: { 'AAAA-MM': { valor, vendas, devolucoes, notas, itens, notas_devolucao } }, total, transacoes }.
- * filtros: os de dre_calculo.lerFiltros() (periodos, filial, transacoes, custo, descontarDevolucoes).
+ * filtros: os de dre_calculo.lerFiltros() (periodos, empresas/filial, transacoes, custo, descontarDevolucoes).
  */
 async function calcular(req, filtros) {
-	const lista = await empresasDaApuracao(req, filtros.filial);
+	const lista = await empresasDaApuracao(req, filtros.empresas && filtros.empresas.length ? filtros.empresas : filtros.filial);
 	let transacoes = filtros.transacoes;
 	if (transacoes === null) transacoes = await transacoesDeVenda(lista);
 	else if (lista !== null) transacoes = transacoes.filter((t) => lista.includes(Number(t.filial)));
