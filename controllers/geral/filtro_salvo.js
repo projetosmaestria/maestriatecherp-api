@@ -351,6 +351,10 @@ const TELAS = {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
 		return { nome: 'Tipos de veículo', campos: c.campos(), permitido: async () => () => true };
 	},
+	excecoes_bloqueio: () => {
+		const c = require('../../services/vendas/excecao_bloqueio/catalogo');
+		return { nome: 'Exceções de bloqueio de vendas', campos: c.campos(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { nome: 'Bancos', campos: f.campos(), permitido: f.permitido };

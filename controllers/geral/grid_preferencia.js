@@ -427,6 +427,11 @@ const TELAS = {
 		const { estrutura } = require('../../services/geral/tipo_veiculo/consulta');
 		return { colunas: async () => c.colunas(await estrutura()), permitido: async () => () => true };
 	},
+	// Venda e Faturamento > Cadastros > Exceções de bloqueio de vendas
+	excecoes_bloqueio: () => {
+		const c = require('../../services/vendas/excecao_bloqueio/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
