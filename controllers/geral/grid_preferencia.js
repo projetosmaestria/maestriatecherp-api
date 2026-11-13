@@ -239,6 +239,10 @@ const TELAS = {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	cobranca: () => {
+		const f = require('../financeiro/cobranca_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Financeiro > Conciliação bancária: abas Extrato e Lançamentos
 	conciliacao_extrato: () => {
 		const f = require('../financeiro/conciliacao_bancaria_filtros');
@@ -423,6 +427,22 @@ const TELAS = {
 	// Tributações > Regras de IPI e II
 	regras_ipi: () => {
 		const c = require('../../services/geral/regra_ipi/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Venda e Faturamento > Cadastros > Tipos de veículo (sem o valor por km nos bancos que não têm a coluna)
+	tipos_veiculo: () => {
+		const c = require('../../services/geral/tipo_veiculo/catalogo');
+		const { estrutura } = require('../../services/geral/tipo_veiculo/consulta');
+		return { colunas: async () => c.colunas(await estrutura()), permitido: async () => () => true };
+	},
+	// Venda e Faturamento > Cadastros > Exceções de bloqueio de vendas
+	excecoes_bloqueio: () => {
+		const c = require('../../services/vendas/excecao_bloqueio/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Venda e Faturamento > Cadastros > Metas de vendas
+	metas_vendas: () => {
+		const c = require('../../services/vendas/meta_venda/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
 	bancos: () => {

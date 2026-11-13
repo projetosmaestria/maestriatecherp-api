@@ -199,6 +199,10 @@ const TELAS = {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { nome: 'Contas a receber', campos: f.campos(), permitido: f.permitido };
 	},
+	cobranca: () => {
+		const f = require('../financeiro/cobranca_filtros');
+		return { nome: 'Cobranças', campos: f.campos(), permitido: f.permitido };
+	},
 	conciliacao_extrato: () => {
 		const f = require('../financeiro/conciliacao_bancaria_filtros');
 		return { nome: 'Conciliação bancária: extrato', campos: f.camposExtrato(), permitido: f.permitido };
@@ -346,6 +350,18 @@ const TELAS = {
 	regras_ipi: () => {
 		const c = require('../../services/geral/regra_ipi/catalogo');
 		return { nome: 'Regras de IPI e II', campos: c.campos(), permitido: async () => () => true };
+	},
+	tipos_veiculo: () => {
+		const c = require('../../services/geral/tipo_veiculo/catalogo');
+		return { nome: 'Tipos de veículo', campos: c.campos(), permitido: async () => () => true };
+	},
+	excecoes_bloqueio: () => {
+		const c = require('../../services/vendas/excecao_bloqueio/catalogo');
+		return { nome: 'Exceções de bloqueio de vendas', campos: c.campos(), permitido: async () => () => true };
+	},
+	metas_vendas: () => {
+		const c = require('../../services/vendas/meta_venda/catalogo');
+		return { nome: 'Metas de vendas', campos: c.campos(), permitido: async () => () => true };
 	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
