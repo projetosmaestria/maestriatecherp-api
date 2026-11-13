@@ -186,6 +186,11 @@ const TELAS = {
 		const f = require('../imobiliaria/contrato_adm_extra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Contratos de locação
+	locacoes: () => {
+		const f = require('../imobiliaria/locacao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Vendas > Cadastros > Serviços > Grupos
 	grupos_servicos: () => {
 		const f = require('../compra/grupo_servico_filtros');
@@ -251,6 +256,10 @@ const TELAS = {
 	conciliacao_lancamentos: () => {
 		const f = require('../financeiro/conciliacao_bancaria_filtros');
 		return { colunas: f.colunasLancamentos(), permitido: f.permitido };
+	},
+	conciliacao_saldos: () => {
+		const f = require('../financeiro/conciliacao_bancaria_filtros');
+		return { colunas: f.colunasSaldos(), permitido: f.permitido };
 	},
 	contas_pagar: () => {
 		const f = require('../financeiro/contas_pagar_filtros');

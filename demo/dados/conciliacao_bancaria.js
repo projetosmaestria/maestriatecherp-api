@@ -88,6 +88,8 @@ async function gerar(ctx) {
 	const simulado = {
 		[HASH_ITAU]: {
 			consentimento_ate: D(10),
+			// Saldo disponível do banco (GET /balance/openfinance/realtime no simulado: aba Saldos)
+			saldo: { balance: 18341.2 },
 			data: {
 				credit: [
 					{ transactionId: 'itau-c-001', date: D(-15), amount: 780, description: `PIX RECEBIDO ${c5.NOME.split(' ')[0].toUpperCase()}`, type: 'PIX', documentNumber: { value: cpf5 } },

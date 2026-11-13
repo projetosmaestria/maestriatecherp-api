@@ -81,7 +81,7 @@ async function extrato(conta, q) {
 		IFNULL(l.CONCILIADO, 'N') AS conciliado, IFNULL(l.IGNORADA, 'N') AS ignorada, l.IGNORADA_MOTIVO AS ignorada_motivo, l.MV_CONTA_ID AS mv, IFNULL(l.PAGAR_ID, 0) AS pagar_id,
 		l.SUGESTAO_TIPO AS sug_tipo, l.SUGESTAO_ID AS sug_id, l.SUGESTAO_PAGAR_RECEB AS sug_pr, l.SUGESTAO_NIVEL AS sug_nivel, l.SUGESTAO_DIFERENCA AS sug_diferenca,
 		l.SUGESTAO_MOTIVO AS sug_motivo, l.SUGESTAO_MANUAL AS sug_manual, l.CONCILIACAO_ACAO AS acao, DATE_FORMAT(l.CONCILIACAO_EM, '%Y-%m-%d %H:%i') AS conciliada_em,
-		l.CHAVE_BANCO AS chave, l.ID_REGISTRO AS fitid
+		l.CHAVE_BANCO AS chave, l.ID_REGISTRO AS fitid, IFNULL(l.SITUACAO_BANCO, '') AS situacao_banco
 		${base} AND ${SITUACOES_EXTRATO[situacao]}
 		ORDER BY ${ordemDe(q.ordem, ORDEM_EXTRATO, 'l.DATA ASC')}, l.CODIGO ASC LIMIT :offset, :limite`, { ...repl, offset: Math.max(Number(q.offset) || 0, 0), limite });
 	await completar(linhas);

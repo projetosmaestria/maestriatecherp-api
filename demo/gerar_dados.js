@@ -58,6 +58,7 @@ const ETAPAS = [
   ['Baixa de recebimentos com todas as espécies: contas Pix, cartão parcelado, planos de juros, permissões e baixas de exemplo (dinheiro, cheque, cartão, crédito, Pix, parcial, estorno)', require('./dados/baixa_especies')],
   ['Tabela Camex: versão da tabela, itens manuais (um alterado) e produtos importados com NCM da lista', require('./dados/camex')],
   ['Conciliação bancária: extrato OFX do BB (sugestões, diferenças, Pix iguais, regra) e Open Finance simulado do Itaú', require('./dados/conciliacao_bancaria')],
+  ['Conciliação bancária, aba Saldos: Bradesco com dois OFX e buraco, saldo à mão, data trocada, valor diferente, ignorada e cheque sem compensar; Itaú com saldo do Open Finance e transação pendente', require('./dados/conciliacao_saldos')],
   ['DRE Gerencial: modelo com variáveis digitadas e base do %, valores digitados, títulos com juros/desconto, devolução de venda e acesso da Juliana', require('./dados/dre')],
   ['Lotes e séries: controle por lote e série, tinta com lote vencido e a vencer, argamassa sem validade, rejunte com divergência e furadeira por série (notas pela API)', require('./dados/lotes_series')],
   ['Acertos de estoque: entrada por inventário, saída por avaria, bloco por milheiro e unidade, tinta e argamassa com lote, acerto pela grade e um estornado (pela API)', require('./dados/acertos_estoque')],

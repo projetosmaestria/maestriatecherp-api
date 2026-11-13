@@ -14,6 +14,7 @@ const extrato = require('../../services/financeiro/conciliacao/extrato');
 const listagem = require('../../services/financeiro/conciliacao/listagem');
 const sugestao = require('../../services/financeiro/conciliacao/sugestao');
 const regras = require('../../services/financeiro/conciliacao/regras');
+const saldos = require('../../services/financeiro/conciliacao/saldos');
 const openFinance = require('../../services/financeiro/open_finance_service');
 const filtrosConc = require('./conciliacao_bancaria_filtros');
 
@@ -26,6 +27,8 @@ const filtrosConc = require('./conciliacao_bancaria_filtros');
  *         .07 desconciliar, .08 detalhes da baixa, .09 origem, .10 conciliar em data diferente de hoje (aba Lançamentos),
  *         .12 meses anteriores ao atual, .13 alterar documento
  *   122.03 Contas movimento - Alterar: cadastro das regras de texto ("Textos padrão")
+ *   Aba Saldos (decisão 9 de docs/conciliacao_bancaria/02_aba_saldos.md): 120.01 ver, 120.05 exportar (no front), 120.02 informar
+ *   saldo à mão e buscar o saldo no Open Finance, 120.04 excluir saldo informado à mão, 131.01 recalcular (rota /recalculo/contas)
  *   102.08/115.07 baixar, 102.09/115.08 estornar, 102.02/115.02 título novo, 102.22 juros, 102.25 desconto,
  *   115.15 pagamento sem aprovação, 125.01 transferências.
  * Visibilidade: só as contas liberadas ao colaborador (conta_vendedor, como o desktop) das empresas liberadas a ele.
@@ -49,6 +52,7 @@ function responderErro(res, erro, contexto) {
 	if (erro instanceof b.ErroBaixa || erro instanceof extrato.ErroExtrato || erro instanceof openFinance.ErroOpenFinance) {
 		return res.status(erro.status || 422).json({ success: false, message: erro.message, ...(erro.detalhes || {}), ...(erro.precisa_conta ? { precisa_conta: true } : {}) });
 	}
+	if (erro instanceof saldos.ErroSaldos) return res.status(erro.status).json({ success: false, message: erro.message, erros: [erro.message] });
 	if (erro instanceof ErroFiltro) return res.status(422).json({ success: false, message: erro.message, erros: [erro.message] });
 	console.error(`Conciliação bancária (${contexto}):`, erro);
 	return res.status(500).json({ success: false, message: `Não foi possível ${contexto} agora. Tente de novo.` });
@@ -177,7 +181,8 @@ module.exports.importarOfx = rota('120.02', 'importar o arquivo OFX', async (req
 			descricao: `OFX ${corpo.arquivo}: ${r.novas} transação(ões) nova(s)`,
 		});
 	}
-	res.json({ success: true, ...r, message: r.novas ? `${r.novas} transação(ões) nova(s) na conta ${r.conta.nome}${r.repetidas ? `; ${r.repetidas} já estavam importadas` : ''}. ${r.sugeridas} com sugestão.` : `Nenhuma transação nova: o período ${b.dataBr(r.inicio)} a ${b.dataBr(r.fim)} já estava importado na conta ${r.conta.nome}.` });
+	const textoSaldo = r.saldos_guardados ? ` Saldo do banco${r.saldo ? ` em ${b.dataBr(r.saldo.data)}: R$ ${b.moeda(r.saldo.valor)}` : ''} guardado (aba Saldos).` : '';
+	res.json({ success: true, ...r, message: (r.novas ? `${r.novas} transação(ões) nova(s) na conta ${r.conta.nome}${r.repetidas ? `; ${r.repetidas} já estavam importadas` : ''}. ${r.sugeridas} com sugestão.` : `Nenhuma transação nova: o período ${b.dataBr(r.inicio)} a ${b.dataBr(r.fim)} já estava importado na conta ${r.conta.nome}.`) + textoSaldo });
 });
 
 module.exports.recalcularSugestoes = rota('120.01', 'atualizar as sugestões', async (req, res) => {
@@ -335,4 +340,77 @@ module.exports.sincronizarOpenFinance = rota('120.02', 'sincronizar o Open Finan
 	const lista = await filiais.permitidas(req);
 	res.status(202).json({ success: true, message: `Sincronização da conta ${conta.nome} iniciada. Você recebe o aviso no sino ao terminar.` });
 	setImmediate(() => { openFinance.sincronizarConta(conta.codigo, { usuario: req.userId, filiais: lista }).catch((e) => console.error('[Open Finance]', e)); });
+});
+
+// ---------- aba Saldos ----------
+const ROT_SALDO = { conta: 'Conta', data: 'Data', tipo: 'Tipo do saldo', saldo: 'Saldo', observacao: 'Observação' };
+const paraLogSaldo = (p, conta) => (p ? {
+	conta: conta ? conta.nome : p.conta, data: b.dataBr(p.data), tipo: p.tipo === 'D' ? 'Disponível' : 'Contábil', saldo: `R$ ${b.moeda(p.saldo)}`, observacao: p.observacao || '',
+} : null);
+
+/** Conta da aba Saldos: só as liberadas ao usuário; outra empresa ou conta não liberada responde 404 (seção 4.2 do documento). */
+async function contaSaldos(req, valor) {
+	const codigo = Number(helper.verificarDecodificarPk(valor)) || 0;
+	if (!codigo) throw new saldos.ErroSaldos(422, 'Escolha a conta.');
+	const conta = await acesso.conta(req, codigo);
+	if (!conta) throw new saldos.ErroSaldos(404, 'Conta não encontrada entre as contas liberadas para você (contas do colaborador e liberação de filial).');
+	return conta;
+}
+
+module.exports.saldos = rota('120.01', 'calcular os saldos', async (req, res) => {
+	const conta = await contaSaldos(req, req.query.conta);
+	res.json({ conta, ...(await saldos.consultar(conta, req.query)) });
+});
+
+module.exports.saldosDia = rota('120.01', 'carregar o dia', async (req, res) => {
+	const conta = await contaSaldos(req, req.query.conta);
+	res.json({ conta, ...(await saldos.dia(conta, String(req.query.data || ''), req.query)) });
+});
+
+/** Um saldo informado (link do Log de usuário): o saldo e a conta, se estiver liberada. */
+module.exports.saldoInformado = rota('120.01', 'carregar o saldo informado', async (req, res) => {
+	const p = await saldos.lerPonto(req.params.id);
+	if (!p) return res.status(404).json({ message: 'Saldo informado não encontrado (pode ter sido excluído).' });
+	const conta = await contaSaldos(req, p.conta);
+	res.json({ ...p, conta });
+});
+
+module.exports.informarSaldo = rota('120.02', 'informar o saldo do banco', async (req, res) => {
+	const c = req.body || {};
+	const conta = await contaSaldos(req, c.conta);
+	const erros = [];
+	const data = /^\d{4}-\d{2}-\d{2}$/.test(String(c.data || '')) ? String(c.data) : '';
+	if (!data) erros.push('Informe a data do saldo.');
+	else if (data > b.agora().data) erros.push('A data do saldo não pode ser depois de hoje.');
+	const valor = typeof c.saldo === 'string' ? Number(c.saldo.includes(',') ? c.saldo.replace(/\./g, '').replace(',', '.') : c.saldo) : Number(c.saldo);
+	if (c.saldo === '' || c.saldo === null || c.saldo === undefined || !Number.isFinite(valor)) erros.push('Informe o saldo (pode ser negativo).');
+	else if (Math.abs(valor) >= 1e15) erros.push('Saldo grande demais.');
+	const tipo = c.tipo === 'D' ? 'D' : 'C';
+	if (erros.length) return res.status(422).json({ success: false, message: erros.join('<br>'), erros });
+	const r = await b.emTransacao(null, (t) => saldos.informar(t, { conta: conta.codigo, data, tipo, saldo: valor, observacao: c.observacao, usuario: req.userId }));
+	await auditoria.registrar(req, {
+		tabela: 'cad_extratobanco_saldo', entidade: 'Saldo do banco informado', registroId: r.codigo, acao: r.antes ? 'A' : 'I',
+		antes: paraLogSaldo(r.antes, conta), depois: paraLogSaldo(r.depois, conta), rotulos: ROT_SALDO,
+		descricao: `${conta.nome}: saldo ${tipo === 'D' ? 'disponível' : 'contábil'} de ${b.dataBr(data)} = R$ ${b.moeda(valor)}`,
+	});
+	res.status(r.antes ? 200 : 201).json({ success: true, codigo: r.codigo, ponto: r.depois, message: r.antes ? 'Saldo informado alterado.' : 'Saldo informado guardado.' });
+});
+
+module.exports.excluirSaldo = rota('120.04', 'excluir o saldo informado', async (req, res) => {
+	const p = await saldos.lerPonto(req.params.id);
+	if (!p) return res.status(404).json({ message: 'Saldo informado não encontrado.' });
+	const conta = await contaSaldos(req, p.conta);
+	if (p.origem !== 'M') {
+		return res.status(409).json({ success: false, message: `Só o saldo informado à mão pode ser excluído. Este veio do ${p.origem === 'F' ? 'Open Finance' : 'arquivo OFX'} e fica como registro do que o banco informou.` });
+	}
+	await b.emTransacao(null, (t) => saldos.excluir(t, p.codigo));
+	await auditoria.registrar(req, { tabela: 'cad_extratobanco_saldo', entidade: 'Saldo do banco informado', registroId: p.codigo, acao: 'E', antes: paraLogSaldo(p, conta), rotulos: ROT_SALDO, descricao: `${conta.nome}: saldo de ${b.dataBr(p.data)} excluído` });
+	res.json({ success: true });
+});
+
+/** "Buscar saldo agora": lê o saldo disponível no Open Finance (respeita o nextUpdate). */
+module.exports.buscarSaldo = rota('120.02', 'buscar o saldo no Open Finance', async (req, res) => {
+	const conta = await contaSaldos(req, (req.body || {}).conta);
+	const r = await openFinance.lerSaldo(conta.codigo, { usuario: req.userId });
+	res.json({ success: true, ...r });
 });
