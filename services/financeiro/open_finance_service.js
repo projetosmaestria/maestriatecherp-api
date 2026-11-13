@@ -7,6 +7,7 @@ const extrato = require('./conciliacao/extrato');
 const sugestao = require('./conciliacao/sugestao');
 const saldos = require('./conciliacao/saldos');
 const empresasOpenFinance = require('./open_finance_empresas');
+const limites = require('./open_finance_limites');
 
 const fetchHttp = (...a) => (globalThis.fetch || require('node-fetch'))(...a);
 
@@ -37,10 +38,7 @@ const MAX_PAGINAS = 100;
 const DIAS_PRIMEIRA = 90;
 const DIAS_FOLGA = 3;
 const DIAS_AVISO_CONSENTIMENTO = 15;
-// Limite da TecnoSpeed no Open Finance: 1 geração de protocolo de sucesso a cada 6 horas por conta
-const INTERVALO_PROTOCOLO_MS = 6 * 60 * 60 * 1000;
-
-const cacheProtocolos = bancoEmpresa.porEmpresa(() => new Map());
+// Limites da TecnoSpeed (protocolo a cada 6 horas por conta, chamadas por minuto): open_finance_limites.js
 const verificandoProtocolos = bancoEmpresa.porEmpresa(() => ({ emAndamento: false, ultimaVerificacao: 0 }));
 
 class ErroOpenFinance extends Error {
@@ -196,6 +194,19 @@ async function registrarSituacaoBanco(conta, resultado, { aposVinculo = false } 
 // ---------- provedor ----------
 
 async function chamar(metodo, rota, cnpj, corpo) {
+	for (let tentativa = 1; ; tentativa += 1) {
+		try {
+			return await chamarUmaVez(metodo, rota, cnpj, corpo);
+		} catch (erro) {
+			// "Limite de 3 chamadas por minuto atingido": espera um minuto e tenta de novo (consultas, até 3 vezes)
+			if (!(erro.limitePorMinuto && metodo === 'GET' && tentativa < 3)) throw erro;
+			console.warn(`[Open Finance] limite de chamadas por minuto em ${rota.split('?')[0]}: nova tentativa em 1 minuto.`);
+			await new Promise((ok) => setTimeout(ok, limites.ESPERA_LIMITE_MS));
+		}
+	}
+}
+
+async function chamarUmaVez(metodo, rota, cnpj, corpo) {
 	const resposta = await fetchHttp(`${urlBase()}${rota}`, { method: metodo, headers: cabecalhos(cnpj), body: corpo ? JSON.stringify(corpo) : undefined });
 	const texto = await resposta.text();
 	let json = null;
@@ -221,6 +232,17 @@ async function chamar(metodo, rota, cnpj, corpo) {
 			vazio.semTransacoes = true;
 			vazio.statusHttp = 404;
 			throw vazio;
+		}
+		// Limites da TecnoSpeed (internalCode 4005): recusa esperada, tratada por quem chamou (sem a resposta inteira no log)
+		if (limites.ehLimiteProtocolo(msg) || limites.ehLimitePorMinuto(msg)) {
+			const limite = new ErroOpenFinance(429, limites.ehLimiteProtocolo(msg)
+				? 'O Open Finance só libera uma nova busca de extrato a cada 6 horas por conta (a contagem recomeça à meia-noite).'
+				: 'O Open Finance recusou por excesso de consultas (limite de chamadas por minuto). Tente de novo em instantes.');
+			limite.limiteProtocolo = limites.ehLimiteProtocolo(msg);
+			limite.limitePorMinuto = limites.ehLimitePorMinuto(msg);
+			limite.statusHttp = resposta.status;
+			limite.motivoProvedor = msg;
+			throw limite;
 		}
 		// Resposta inteira no console para o suporte (sem as credenciais, que vão só nos cabeçalhos; o hash da conta é encurtado)
 		console.error(`[Open Finance] HTTP ${resposta.status} em ${metodo} ${rota.replace(/accountHash=([^&]{6})[^&]*/, 'accountHash=$1...')} (pagador ${String(cnpj || '').replace(/\D/g, '') || 'sem CNPJ'}):`, texto.slice(0, 2000));
@@ -257,14 +279,15 @@ async function gerarProtocolo(accountHash, cnpj, inicio, fim, { forcar = false }
 		return { ok: true, uniqueId: 'SIMULADO', jaAtivo: false, situacaoBanco: SITUACAO_LIBERADO, mensagem: 'Protocolo de busca de extrato gerado com sucesso.' };
 	}
 
-	const mapa = cacheProtocolos();
 	const agoraMs = Date.now();
-	const anterior = mapa.get(hashLimpo);
-	if (!forcar && anterior && (agoraMs - anterior.em) < INTERVALO_PROTOCOLO_MS) {
+	// Protocolo pedido há menos de 6 horas (e antes da meia-noite): não pede de novo, usa o último
+	const anterior = limites.ultimoProtocolo(hashLimpo);
+	if (!forcar && anterior && anterior.proximo > agoraMs) {
 		return {
 			ok: true,
 			uniqueId: anterior.uniqueId || null,
 			jaAtivo: true,
+			proximo: anterior.proximo,
 			situacaoBanco: SITUACAO_LIBERADO,
 			mensagem: 'O protocolo de busca de extrato já está ativo.',
 		};
@@ -283,7 +306,7 @@ async function gerarProtocolo(accountHash, cnpj, inicio, fim, { forcar = false }
 	try {
 		const json = await chamar('POST', '/statement/openfinance', cnpj, corpo);
 		const uniqueId = (json && (json.uniqueId || (json.statement && json.statement.uniqueId) || (json.data && json.data.uniqueId))) || null;
-		mapa.set(hashLimpo, { em: agoraMs, uniqueId });
+		limites.registrarProtocolo(hashLimpo, { uniqueId, emMs: agoraMs });
 		return {
 			ok: true,
 			uniqueId,
@@ -297,13 +320,16 @@ async function gerarProtocolo(accountHash, cnpj, inicio, fim, { forcar = false }
 		if (erro.situacaoBanco) {
 			return { ok: false, uniqueId: null, jaAtivo: false, status: 409, situacaoBanco: erro.situacaoBanco, mensagem: erro.message };
 		}
-		// Se o provedor indicar rate limit (1 requisição a cada 6 horas) ou protocolo já existente no período, o protocolo já está ativo
-		if (erro.statusHttp === 429 || /limite|rate\s*limit|6\s*hora|aguarde|recente|intervalo|cota|cr[eé]dito|already|j[aá]\s*(existe|foi\s*gerado|solicitado|possui)/i.test(msg)) {
-			mapa.set(hashLimpo, { em: agoraMs, uniqueId: anterior ? anterior.uniqueId : null });
+		// Limite de 6 horas (internalCode 4005) ou protocolo já existente: o protocolo já está ativo. Sem a hora do último
+		// (ex.: pedido antes de a API reiniciar), vale a mais conservadora: agora + 6 h, ou a meia-noite
+		if (erro.limiteProtocolo || erro.statusHttp === 429 || /rate\s*limit|aguarde|already|j[aá]\s*(existe|foi\s*gerado|solicitado|possui)/i.test(msg)) {
+			const proximo = anterior && anterior.proximo > agoraMs ? anterior.proximo : limites.liberadoEm(agoraMs);
+			limites.registrarProtocolo(hashLimpo, { uniqueId: anterior ? anterior.uniqueId : null, emMs: anterior ? anterior.em : agoraMs, proximo });
 			return {
 				ok: true,
 				uniqueId: anterior ? anterior.uniqueId : null,
 				jaAtivo: true,
+				proximo,
 				situacaoBanco: SITUACAO_LIBERADO,
 				mensagem: 'O protocolo de busca de extrato já está ativo.',
 			};
@@ -325,6 +351,7 @@ async function transacoesPorProtocolo(uniqueId, cnpj) {
 	for (let pagina = 1; pagina <= MAX_PAGINAS; pagina += 1) {
 		let json;
 		try {
+			await limites.aguardarVez(`${String(cnpj || '').replace(/\D/g, '')}|paginated`);
 			json = await chamar('GET', `/statement/openfinance/${encodeURIComponent(uniqueId)}/paginated?pageLimit=${PAGINA}&page=${pagina}`, cnpj);
 		} catch (erro) {
 			if (erro.semTransacoes) break;
@@ -411,7 +438,8 @@ function transacoesSimuladas(conta, inicio, fim) {
 async function lerConta(codigo) {
 	const [c] = await b.consultar(`SELECT CODIGO AS codigo, TRIM(NOME) AS nome, BANCO AS banco, AGENCIA AS agencia, CONTA AS conta, FILIAL AS filial,
 		IFNULL(OPEN_FINANCE, 0) AS open_finance, OPENFINANCE_HASH AS hash, DATE_FORMAT(OPENFINANCE_SINCRONIZADO_ATE, '%Y-%m-%d') AS sincronizado_ate,
-		OPENFINANCE_USUARIO_ID AS usuario, DATE_FORMAT(OPENFINANCE_CONSENTIMENTO_ATE, '%Y-%m-%d') AS consentimento_ate, OPENFINANCE_SITUACAO AS situacao
+		OPENFINANCE_USUARIO_ID AS usuario, DATE_FORMAT(OPENFINANCE_CONSENTIMENTO_ATE, '%Y-%m-%d') AS consentimento_ate, OPENFINANCE_SITUACAO AS situacao,
+		DATE_FORMAT(OPENFINANCE_ULTIMA_SINC, '%Y-%m-%d %H:%i:%s') AS ultima_sinc
 		FROM ${b.FIN()}.ct_mvto WHERE CODIGO = :c`, { c: Number(codigo) || 0 });
 	return c || null;
 }
@@ -432,6 +460,14 @@ async function iniciar(codigo, usuario) {
 	if (!conta) throw new ErroOpenFinance(404, `Conta ${codigo} não encontrada.`);
 	if (!(Number(conta.open_finance) === 1 && conta.hash)) throw new ErroOpenFinance(422, `A conta ${conta.nome} não está habilitada no Open Finance (Financeiro > Contas movimento > Open Finance).`);
 	if (!configuracao().configurado) cabecalhos();
+	if (!configuracao().simulado) {
+		const sit = limites.situacaoSincronizacao(conta);
+		if (!sit.liberada) {
+			const aguardar = new ErroOpenFinance(429, sit.mensagem);
+			aguardar.detalhes = { proxima_sincronizacao: sit.proxima };
+			throw aguardar;
+		}
+	}
 	const n = await b.executar(`UPDATE ${b.FIN()}.ct_mvto SET OPENFINANCE_SITUACAO = 'P', OPENFINANCE_USUARIO_ID = :u, OPENFINANCE_MENSAGEM = 'Sincronizando...'
 		WHERE CODIGO = :c AND NOT (IFNULL(OPENFINANCE_SITUACAO, '') = 'P' AND OPENFINANCE_ULTIMA_SINC > DATE_SUB(NOW(), INTERVAL 10 MINUTE))`, { u: Number(usuario) || null, c: conta.codigo });
 	if (!n) throw new ErroOpenFinance(409, `A conta ${conta.nome} já está sincronizando. Aguarde o aviso no sino.`);
@@ -547,7 +583,7 @@ function saldoSimulado(conta) {
 	const dados = fs.existsSync(arquivo) ? JSON.parse(fs.readFileSync(arquivo, 'utf8'))[conta.hash] : null;
 	if (!dados || !dados.saldo) throw new ErroOpenFinance(502, 'O provedor simulado não tem o saldo desta conta.');
 	const r = lerRespostaSaldo(dados.saldo);
-	const seis = new Date(Date.now() + INTERVALO_PROTOCOLO_MS).toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 19);
+	const seis = new Date(Date.now() + limites.INTERVALO_PROTOCOLO_MS).toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 19);
 	return { saldo: r.saldo, momento: dados.saldo.updateDateTime ? r.momento : agoraSp(), proxima: dados.saldo.nextUpdate ? r.proxima : seis };
 }
 
@@ -582,9 +618,16 @@ async function lerSaldo(codigo, { usuario = null, contaLida = null } = {}) {
 /** Rotina agendada: todas as contas habilitadas da empresa, uma de cada vez. */
 async function sincronizarTodas() {
 	if (!configuracao().configurado) return { mensagem: 'Open Finance não configurado.', contas: [] };
-	const contas = await b.consultar(`SELECT CODIGO AS codigo FROM ${b.FIN()}.ct_mvto WHERE ATIVA = 'S' AND IFNULL(OPEN_FINANCE, 0) = 1 AND IFNULL(OPENFINANCE_HASH, '') <> ''`);
+	const contas = await b.consultar(`SELECT CODIGO AS codigo, OPENFINANCE_HASH AS hash, OPENFINANCE_SITUACAO AS situacao,
+		DATE_FORMAT(OPENFINANCE_ULTIMA_SINC, '%Y-%m-%d %H:%i:%s') AS ultima_sinc
+		FROM ${b.FIN()}.ct_mvto WHERE ATIVA = 'S' AND IFNULL(OPEN_FINANCE, 0) = 1 AND IFNULL(OPENFINANCE_HASH, '') <> ''`);
 	const resultados = [];
-	for (const c of contas) resultados.push(await sincronizarConta(c.codigo));
+	for (const c of contas) {
+		// Extrato do último protocolo já lido e o próximo ainda não liberado (6 horas): nada a buscar agora
+		const sit = configuracao().simulado ? { liberada: true } : limites.situacaoSincronizacao(c);
+		if (!sit.liberada) { resultados.push({ conta: c.codigo, situacao: 'aguardando', proxima: sit.proxima }); continue; }
+		resultados.push(await sincronizarConta(c.codigo));
+	}
 	return { contas: resultados };
 }
 
@@ -656,6 +699,8 @@ module.exports = {
 	configuracao, cabecalhos, urlBase, normalizarTransacao, extrairTransacoes, ladoDaTransacao,
 	gerarProtocoloExtrato, gerarProtocolosContasVinculadas, garantirProtocolosSegundoPlano, registrarSituacaoBanco, situacaoDaMensagem,
 	iniciar, sincronizarConta, sincronizarTodas, ErroOpenFinance, lerSaldo, lerRespostaSaldo, momentoLocal, retirarPendentesSumidas,
+	situacaoSincronizacao: limites.situacaoSincronizacao,
+	_interno: { chamar },
 	// compatibilidade com a rotina agendada antiga
 	sincronizarExtratosOpenFinance: sincronizarTodas,
 };

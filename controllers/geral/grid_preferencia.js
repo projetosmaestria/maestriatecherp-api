@@ -186,6 +186,11 @@ const TELAS = {
 		const f = require('../imobiliaria/contrato_adm_extra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Contratos de locação
+	locacoes: () => {
+		const f = require('../imobiliaria/locacao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Vendas > Cadastros > Serviços > Grupos
 	grupos_servicos: () => {
 		const f = require('../compra/grupo_servico_filtros');
@@ -427,6 +432,16 @@ const TELAS = {
 	// Tributações > Regras de IPI e II
 	regras_ipi: () => {
 		const c = require('../../services/geral/regra_ipi/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Tributações > Regras de ICMS
+	regras_icms: () => {
+		const c = require('../../services/geral/regra_icms/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Tributações > Regras de IBS e CBS
+	regras_ibscbs: () => {
+		const c = require('../../services/geral/regra_ibscbs/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
 	// Venda e Faturamento > Cadastros > Tipos de veículo (sem o valor por km nos bancos que não têm a coluna)

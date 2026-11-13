@@ -158,6 +158,10 @@ const TELAS = {
 		const f = require('../imobiliaria/contrato_adm_extra_filtros');
 		return { nome: 'Lançamentos extras do proprietário', campos: f.campos(), permitido: f.permitido };
 	},
+	locacoes: () => {
+		const f = require('../imobiliaria/locacao_filtros');
+		return { nome: 'Contratos de locação', campos: f.campos(), permitido: f.permitido };
+	},
 	grupos_servicos: () => {
 		const f = require('../compra/grupo_servico_filtros');
 		return { nome: 'Grupos de serviços', campos: f.campos(), permitido: f.permitido };
@@ -350,6 +354,14 @@ const TELAS = {
 	regras_ipi: () => {
 		const c = require('../../services/geral/regra_ipi/catalogo');
 		return { nome: 'Regras de IPI e II', campos: c.campos(), permitido: async () => () => true };
+	},
+	regras_icms: () => {
+		const c = require('../../services/geral/regra_icms/catalogo');
+		return { nome: 'Regras de ICMS', campos: c.campos(), permitido: async () => () => true };
+	},
+	regras_ibscbs: () => {
+		const c = require('../../services/geral/regra_ibscbs/catalogo');
+		return { nome: 'Regras de IBS e CBS', campos: c.campos(), permitido: async () => () => true };
 	},
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');

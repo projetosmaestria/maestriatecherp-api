@@ -58,6 +58,8 @@ module.exports = function (app) {
     app.use('/regra_iss', require('./routes/geral/regra_iss'));
     app.use('/regra_fcp', require('./routes/geral/regra_fcp'));
     app.use('/regra_ipi', require('./routes/geral/regra_ipi'));
+    app.use('/regra_icms', require('./routes/geral/regra_icms'));
+    app.use('/regra_ibscbs', require('./routes/geral/regra_ibscbs'));
     app.use('/tabela_anp', require('./routes/geral/tabela_anp'));
     app.use('/tabela_cest', require('./routes/geral/tabela_cest'));
     app.use('/status_ordem_servico', require('./routes/vendas/status_ordem_servico'));
@@ -155,6 +157,7 @@ module.exports = function (app) {
     app.use('/regra_comissao', require('./routes/vendas/regra_comissao'));
     app.use('/regra_desconto', require('./routes/vendas/regra_desconto'));
     app.use('/excecao_bloqueio', require('./routes/vendas/excecao_bloqueio'));
+    app.use('/bloqueio_venda', require('./routes/vendas/bloqueio_venda'));
     app.use('/meta_venda', require('./routes/vendas/meta_venda'));
     app.use('/caracteristica_cadastro', require('./routes/vendas/caracteristica_cadastro'));
     app.use('/classificacao_produto', require('./routes/vendas/classificacao_produto'));
@@ -174,6 +177,7 @@ module.exports = function (app) {
     app.use('/tabela_reducao', require('./routes/imobiliaria/tabela_reducao'));
     app.use('/imovel', require('./routes/imobiliaria/imovel'));
     app.use('/contrato_adm', require('./routes/imobiliaria/contrato_adm'));
+    app.use('/locacao', require('./routes/imobiliaria/locacao'));
     app.use('/contrato_adm_extra', require('./routes/imobiliaria/contrato_adm_extra'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tabela_preco_cadastro', require('./routes/compra/tabela_preco_cadastro'));

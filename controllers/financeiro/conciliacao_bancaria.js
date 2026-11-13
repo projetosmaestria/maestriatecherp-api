@@ -95,16 +95,43 @@ async function contaDaRequisicao(req, valor) {
 module.exports.contas = rota('120.01', 'carregar as contas', async (req, res) => {
 	const lista = await acesso.contas(req);
 	const ids = lista.map((c) => c.codigo);
-	const pend = ids.length ? await b.consultar(`SELECT COALESCE(l.CT_MOVTO_ID, tb.CT_MOVTO_ID) AS conta, COUNT(*) AS pendentes
+	// Pendências por conta, com a data da primeira e da última linha pendente (a tela abre a conta nesse período, para o
+	// usuário continuar de onde parou)
+	const pend = ids.length ? await b.consultar(`SELECT COALESCE(l.CT_MOVTO_ID, tb.CT_MOVTO_ID) AS conta, COUNT(*) AS pendentes,
+		DATE_FORMAT(MIN(l.DATA), '%Y-%m-%d') AS desde, DATE_FORMAT(MAX(l.DATA), '%Y-%m-%d') AS ate
 		FROM ${b.PUB()}.cad_extratobanco_linhas l LEFT JOIN ${b.PUB()}.cad_extratobanco_tabela tb ON tb.CODIGO = l.CAD_EXTRATOBANCO_ID
 		WHERE IFNULL(l.CONCILIADO, 'N') <> 'S' AND IFNULL(l.IGNORADA, 'N') <> 'S' AND COALESCE(l.CT_MOVTO_ID, tb.CT_MOVTO_ID) IN (:ids) GROUP BY 1`, { ids }) : [];
 	const mapa = new Map(pend.map((p) => [Number(p.conta), Number(p.pendentes)]));
+	const periodoPendente = new Map(pend.map((p) => [Number(p.conta), { desde: p.desde, ate: p.ate }]));
+	// Período da última sincronização do Open Finance de cada conta (importação com origem F): depois de sincronizar, a
+	// tela lista exatamente o que foi trazido
+	const ultimasSinc = ids.length ? await b.consultar(`SELECT tb.CT_MOVTO_ID AS conta, DATE_FORMAT(tb.DATA_INICIO, '%Y-%m-%d') AS inicio, DATE_FORMAT(tb.DATA_FINAL, '%Y-%m-%d') AS fim
+		FROM ${b.PUB()}.cad_extratobanco_tabela tb
+		JOIN (SELECT CT_MOVTO_ID, MAX(CODIGO) AS ultimo FROM ${b.PUB()}.cad_extratobanco_tabela WHERE ORIGEM = 'F' AND CT_MOVTO_ID IN (:ids) GROUP BY CT_MOVTO_ID) u ON u.ultimo = tb.CODIGO`, { ids })
+		.catch(() => []) : [];
+	const periodoSinc = new Map(ultimasSinc.map((s) => [Number(s.conta), { inicio: s.inicio, fim: s.fim }]));
 	const cfg = openFinance.configuracao();
-	if (cfg.configurado && lista.some((c) => Number(c.open_finance) === 1)) {
+	// Limite da TecnoSpeed (1 busca de extrato a cada 6 horas por conta): quando o extrato do último protocolo já foi lido,
+	// o botão "Sincronizar" fica bloqueado até of_proxima_sinc (o hash da conta não vai para a tela)
+	const bloqueios = new Map();
+	const comOpenFinance = lista.filter((c) => Number(c.open_finance) === 1);
+	if (cfg.configurado && !cfg.simulado && comOpenFinance.length) {
+		const hashes = await b.consultar(`SELECT CODIGO AS codigo, OPENFINANCE_HASH AS hash FROM ${b.FIN()}.ct_mvto WHERE CODIGO IN (:ids)`, { ids: comOpenFinance.map((c) => c.codigo) });
+		hashes.forEach((h) => {
+			const c = comOpenFinance.find((x) => Number(x.codigo) === Number(h.codigo));
+			const sit = openFinance.situacaoSincronizacao({ hash: h.hash, of_situacao: c.of_situacao, of_ultima_sinc: c.of_ultima_sinc });
+			if (!sit.liberada) bloqueios.set(Number(h.codigo), sit);
+		});
+	}
+	if (cfg.configurado && comOpenFinance.length) {
 		openFinance.garantirProtocolosSegundoPlano();
 	}
 	res.json({
-		contas: lista.map((c) => ({ ...c, pendentes: mapa.get(Number(c.codigo)) || 0 })),
+		contas: lista.map((c) => {
+			const bloqueio = bloqueios.get(Number(c.codigo));
+			return { ...c, pendentes: mapa.get(Number(c.codigo)) || 0, pendentes_periodo: periodoPendente.get(Number(c.codigo)) || null,
+				of_periodo: periodoSinc.get(Number(c.codigo)) || null, of_proxima_sinc: bloqueio ? bloqueio.proxima : null, of_aguardar: bloqueio ? bloqueio.mensagem : '' };
+		}),
 		open_finance: { configurado: cfg.configurado, simulado: cfg.simulado },
 		aviso: lista.length ? '' : 'Nenhuma conta liberada para você. Peça a liberação das contas em Colaboradores (contas do colaborador) e das empresas em Liberação de filial.',
 	});
