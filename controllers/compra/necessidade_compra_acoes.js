@@ -185,7 +185,7 @@ async function cotacao(req, res) {
 }
 
 /**
- * POST /necessidade_compra/orcamentos — { filial, setor, comprador, grupos: [{ fornecedor, itens: [{ produto, quantidade }] }] }:
+ * POST /necessidade_compra/orcamentos — { filial, setor, comprador, vincular_solicitacoes, grupos: [{ fornecedor, itens: [{ produto, quantidade }] }] }:
  * um orçamento em aberto (EA) por fornecedor, com o unitário zerado (decisão de 12/11/2026: o comprador negocia).
  * Tudo ou nada: com qualquer problema, nada é gravado (422 com a lista).
  */
@@ -226,15 +226,33 @@ async function orcamentos(req, res) {
 
 		const usuario = numero(req.userId);
 		const gerados = [];
+		// Com vincular_solicitacoes, as solicitações de compra aguardando dos produtos (mesma empresa, fora de cotação) ficam
+		// ligadas ao orçamento gerado (vínculo direto, decisão 8 de 13/11/2026) e passam a "Em compra"
+		const vincular = corpo.vincular_solicitacoes === true || corpo.vincular_solicitacoes === 'S';
+		const vinculo = require('./solicitacao_compra_vinculo');
+		const ligadas = [];
 		await db_principal.transaction(async (transaction) => {
-			for (const x of preparados) gerados.push({ codigo: await orcamentoCompra.inclusao.gravar(x.preparado, usuario, transaction), fornecedor: x.g.fornecedor, nome: x.nome, itens: x.g.itens.length, aprovado: x.preparado.param.aprovar_automatico });
+			for (const x of preparados) {
+				const codigo = await orcamentoCompra.inclusao.gravar(x.preparado, usuario, transaction);
+				gerados.push({ codigo, fornecedor: x.g.fornecedor, nome: x.nome, itens: x.g.itens.length, aprovado: x.preparado.param.aprovar_automatico, solicitacoes: [] });
+				if (vincular) {
+					const lista = await vinculo.vincularPelaNecessidade(req, { orcamento: codigo, filial: inteiro(corpo.filial), produtos: x.g.itens.map((i) => i.produto) }, transaction);
+					gerados[gerados.length - 1].solicitacoes = lista.map((s) => s.codigo);
+					ligadas.push({ codigo, lista });
+				}
+			}
 		});
 		for (const [n, x] of preparados.entries()) {
 			await auditoria.registrar(req, { ...orcamentoCompra.inclusao.LOG, registroId: gerados[n].codigo, acao: 'I', depois: x.preparado.log, descricao: `orçamento ${gerados[n].codigo} gerado pela Necessidade de compra` });
 		}
+		for (const l of ligadas) {
+			await vinculo.avisarEntrada(req, l.lista, { numero: l.codigo, pedido: false, descricao: `vinculada ao orçamento ${l.codigo} gerado pela Necessidade de compra` })
+				.catch((e) => console.error('Solicitações vinculadas pela necessidade de compra:', e.message));
+		}
 		res.status(201).json({
 			message: gerados.length === 1 ? `Orçamento de compra ${gerados[0].codigo} gerado (${gerados[0].nome}), com os preços zerados para negociar.` : `${gerados.length} orçamentos de compra gerados (${gerados.map((x) => x.codigo).join(', ')}), com os preços zerados para negociar.`,
 			codigos: gerados.map((x) => x.codigo), orcamentos: gerados,
+			solicitacoes_vinculadas: ligadas.reduce((t, l) => t + l.lista.length, 0),
 		});
 	} catch (erro) {
 		console.error('Erro ao gerar orçamentos pela necessidade de compra:', erro);

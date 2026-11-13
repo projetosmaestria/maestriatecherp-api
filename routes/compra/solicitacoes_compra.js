@@ -5,6 +5,7 @@ var solicitacoes = require("../../controllers/compra/solicitacao_compra");
 var acoes = require("../../controllers/compra/solicitacao_compra_acoes");
 var filtros = require("../../controllers/compra/solicitacao_compra_filtros");
 var servicos = require("../../controllers/compra/solicitacao_servico");
+var vinculo = require("../../controllers/compra/solicitacao_compra_vinculo");
 
 /* Compras > Solicitações de compra (343): produtos na tabela principal.solic_compra do SAX desktop (VENDAS/SolicCompra.pas) e
    serviços na tabela só da web principal.solic_servico. Chaves tipadas nas ações em lote: "P-123" (produto) e "S-12" (serviço).
@@ -14,23 +15,55 @@ var servicos = require("../../controllers/compra/solicitacao_servico");
 router.get('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Lista as solicitações de compra. Produtos e serviços juntos (cada linha com <code>tipo</code> P|S e <code>chave</code> P-1|S-1). Filtros: <code>tipo</code> (P, S ou todos), <code>servico</code>, <code>situacao</code> (W, A, R, lista ou <code>todas</code>; padrão W), <code>filial</code>, <code>solicitante</code>, <code>produto</code>, <code>em_cotacao</code> (S|N), <code>data_inicio</code>/<code>data_fim</code> (data da solicitação), <code>texto</code> (número, produto, referência, solicitante, observação, cotação), <code>avancado</code>, <code>colunas</code>, <code>somente_total=1</code>, <code>ordem</code>, <code>offset</code>, <code>limit</code> (até 100; -1 = todas). Só empresas liberadas ao usuário. Exige 343.01.` */
+    /* #swagger.description = `Lista as solicitações de compra. Produtos e serviços juntos (cada linha com <code>tipo</code> P|S e <code>chave</code> P-1|S-1). Filtros: <code>tipo</code> (P, S ou todos), <code>servico</code>, <code>situacao</code> calculada (W aguardando, C em compra, A atendida, R rejeitada; lista, <code>pendentes</code> = W,C ou <code>todas</code>; padrão pendentes), <code>filial</code>, <code>solicitante</code>, <code>produto</code>, <code>em_cotacao</code> (S|N), <code>data_inicio</code>/<code>data_fim</code> (data da solicitação), <code>texto</code> (número, produto, referência, solicitante, observação, cotação), <code>avancado</code>, <code>colunas</code>, <code>somente_total=1</code>, <code>ordem</code>, <code>offset</code>, <code>limit</code> (até 100; -1 = todas). Cada linha traz <code>situacao_calculada</code>, <code>compra</code> (orçamento/pedido: número, tipo, situação, fornecedor, previsão de entrega, recebido X de Y), <code>atendimento</code> (nota e data) e os textos <code>linha_situacao</code>/<code>aviso_compra</code>. Só empresas liberadas ao usuário. Exige 343.01.` */
     solicitacoes.index(req, res);
+});
+// Aplicativo: as solicitações do próprio usuário (343.01 ou 343.02, decisão 11)
+router.get('/minhas', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Solicitações do usuário (SOLICITANTE = usuário do token), produtos e serviços, com a situação calculada: <code>situacao</code> (padrão <code>pendentes</code> = W,C; <code>todas</code>, A, R...), <code>tipo</code> P|S, <code>texto</code>, <code>offset</code>, <code>limit</code> (até 100), <code>ordem</code>. Mesmos campos da listagem (<code>situacao_calculada</code>, <code>compra</code>, <code>atendimento</code>, <code>linha_situacao</code>). Exige 343.01 ou 343.02.` */
+    solicitacoes.minhas(req, res);
+});
+router.get('/minhas/:chave', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Uma solicitação do usuário pela chave (<code>P-123</code> ou <code>123</code> produto, <code>S-12</code> serviço): dados, situação calculada, <code>compra</code>, <code>faturamento</code> (notas de entrada: série-número, emissão, entrada, fornecedor, quantidade) e, no serviço, <code>anexos</code>. 404 se não for do usuário. Exige 343.01 ou 343.02.` */
+    solicitacoes.minha(req, res);
+});
+router.get('/minhas/:chave/anexo/:anexo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Conteúdo de um anexo (foto, PDF...) de uma solicitação de serviço do usuário. Exige 343.01 ou 343.02.` */
+    solicitacoes.minhaAnexo(req, res);
+});
+// Vínculo direto com orçamento/pedido, sem cotação (decisão 8): 343.03
+router.get('/vinculo/candidatas', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Orçamentos e pedidos em aberto (EA, AI, AP, FP) da empresa da solicitação <code>chave</code> (P-1 ou S-1) que têm o produto/serviço dela, das empresas e fornecedores liberados: <code>texto</code> (número, fornecedor, nº no fornecedor), <code>offset</code>, <code>limit</code>. Exige 343.03.` */
+    vinculo.candidatas(req, res);
+});
+router.post('/vinculo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Vincula <code>{ chave: 'P-12' | 'S-3', orcamento }</code>: só aguardando, sem orçamento ativo, fora de cotação, mesma empresa, orçamento/pedido em aberto com o produto/serviço (409 com o motivo). A solicitação passa a "Em compra" (gravada A, como a cotação faz). Auditoria e aviso ao solicitante. Exige 343.03.` */
+    vinculo.vincular(req, res);
+});
+router.post('/vinculo/desvincular', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Desfaz o vínculo direto de <code>{ chave }</code> e volta a solicitação para aguardando (o vínculo pela cotação se desfaz cancelando o orçamento/pedido). Não vale para a atendida pela nota (409). Exige 343.03.` */
+    vinculo.desvincular(req, res);
 });
 router.get('/filtros', verificarjwt, (req, res) => filtros.catalogo(req, res));
 router.get('/padroes', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
-    /* #swagger.description = `Empresa do login, empresas liberadas, o usuário como solicitante e as permissões da tela. Exige 343.01.` */
+    /* #swagger.description = `Empresa do login, empresas liberadas (com as casas decimais da quantidade), o usuário como solicitante, a data de hoje e as permissões da tela (<code>novo</code>, <code>outro</code>...). Exige 343.01 ou 343.02 (quem só inclui também abre o formulário).` */
     solicitacoes.padroes(req, res);
 });
 router.get('/aguardando', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
-    /* #swagger.description = `Outras solicitações aguardando dos <code>produtos</code> (1,2,3), menos <code>excluir</code>, e dos <code>servicos</code>, menos <code>excluir_servico</code> (devolvidas em <code>servicos</code>) — aviso sem bloqueio no cadastro. Exige 343.01.` */
+    /* #swagger.description = `Outras solicitações aguardando dos <code>produtos</code> (1,2,3), menos <code>excluir</code>, e dos <code>servicos</code>, menos <code>excluir_servico</code> (devolvidas em <code>servicos</code>) — aviso sem bloqueio no cadastro. Exige 343.01 ou 343.02.` */
     solicitacoes.aguardando(req, res);
 });
 router.post('/situacao', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
-    /* #swagger.description = `Muda a situação de <code>{ codigos: ['P-1', 'S-2'], situacao: A|R|W, motivo }</code>: atender/rejeitar só aguardando (motivo obrigatório ao rejeitar); voltar para aguardando só sem cotação ligada. Tudo ou nada (409 com <code>impedidas</code>). Avisa o solicitante no sino. Exige 343.06.` */
+    /* #swagger.description = `Muda a situação de <code>{ codigos: ['P-1', 'S-2'], situacao: A|R|W, motivo }</code>: atender/rejeitar só aguardando e fora de compra (motivo obrigatório ao rejeitar); voltar para aguardando desfaz o vínculo com o orçamento/pedido cancelado, reprovado, baixado sem nota ou excluído (bloqueado em compra e na atendida pela nota). Tudo ou nada (409 com <code>impedidas</code>). Avisa o solicitante no sino. Exige 343.06.` */
     acoes.situacao(req, res);
 });
 router.post('/excluir', verificarjwt, (req, res) => {

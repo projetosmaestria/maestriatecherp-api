@@ -558,6 +558,7 @@ module.exports.cancelar = async function (req, res) {
 		if (motivo.length > 500) return res.status(422).json({ message: 'O motivo deve ter até 500 caracteres.', erros: ['O motivo deve ter até 500 caracteres.'] });
 		const quando = agora();
 		let antes = null;
+		let devolvidas = [];
 		await db_principal.transaction(async (t) => {
 			const c = await carregar(req, codigo, t);
 			if (!c) throw new ErroAcao(404, 'Orçamento de compra não encontrado.');
@@ -571,6 +572,8 @@ module.exports.cancelar = async function (req, res) {
 			antes = c;
 			await executar(`UPDATE ${PRI()}.cad_comp SET SITUACAO = 'CA', DATA_CANCELAMENTO = :quando WHERE CODIGO = :codigo`, { quando: quando.dataHora, codigo }, t);
 			await inserirObservacao(codigo, Number(req.userId) || 0, `PEDIDO CANCELADO MANUALMENTE pelo SAX Web. Motivo: ${motivo}`, t);
+			// As solicitações de compra ligadas voltam para aguardando na hora (decisão 5 de 13/11/2026)
+			devolvidas = await require('./solicitacao_compra_vinculo').devolverDoOrcamento(codigo, t);
 		});
 		await auditoria.registrar(req, {
 			...LOG, registroId: codigo, acao: 'A',
@@ -578,7 +581,14 @@ module.exports.cancelar = async function (req, res) {
 			depois: { situacao: SITUACOES.CA, data_cancelamento: dataBr(quando.data), motivo },
 			descricao: `nº ${codigo} cancelado: ${motivo}`.slice(0, 200),
 		});
-		res.json({ message: `${antes.pedido ? 'Pedido' : 'Orçamento'} ${codigo} cancelado.`, situacao: 'CA' });
+		if (devolvidas.length) {
+			await require('./solicitacao_compra_vinculo').depoisDeDevolver(req, devolvidas, { orcamento: codigo, pedido: antes.pedido, motivo: 'cancelado' })
+				.catch((e) => console.error(`[Orçamento de compra ${codigo}] solicitações devolvidas:`, e.message));
+		}
+		res.json({
+			message: `${antes.pedido ? 'Pedido' : 'Orçamento'} ${codigo} cancelado.${devolvidas.length ? ` ${devolvidas.length === 1 ? 'A solicitação de compra ligada voltou' : `${devolvidas.length} solicitações de compra ligadas voltaram`} para aguardando.` : ''}`,
+			situacao: 'CA', solicitacoes_devolvidas: devolvidas.map((s) => s.chave),
+		});
 	} catch (erro) {
 		responder(res, erro, 'Cancelar o orçamento');
 	}

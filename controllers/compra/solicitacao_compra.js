@@ -9,6 +9,8 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosSolicitacao = require('./solicitacao_compra_filtros');
 const regras = require('../../services/compras/solicitacao_compra');
+const situacaoCalc = require('../../services/compras/solicitacao_situacao');
+const estrutura = require('../../services/compras/solicitacao_estrutura');
 
 /*
  * Compras > Solicitações de compra (SAX Web): listagem, leitura e cadastro, na tabela do SAX desktop
@@ -83,13 +85,88 @@ async function permissoesDoUsuario(req) {
 	return Object.fromEntries(chaves.map((k, i) => [k, valores[i]]));
 }
 
+/** Confere uma das permissões (ex.: 343.01 ou 343.02, decisão 11); sem nenhuma responde 403 com o caminho das duas. */
+async function exigirAlguma(req, res, chaves, acao) {
+	for (const chave of chaves) if (await pode(req, chave)) return true;
+	const marcar = chaves.map((k) => `${PERMISSAO[k].nome} (${PERMISSAO[k].codigo})`).join(' ou ');
+	res.status(403).json({ message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; 343 - Solicitações de compra &gt; Marcar ${marcar}</small>` });
+	return false;
+}
+
+/* ---------- Situação calculada (W/C/A/R) ---------- */
+
+// Colunas da subconsulta calculada (filtros.SQL.calculada) lidas por situacaoCalc.formatarCalculo
+const CAMPOS_CALCULO = `u.orc AS orc, u.origem_vinculo AS origem_vinculo, u.sc AS sc, u.compra_sit AS compra_sit, u.compra_existe AS compra_existe,
+	u.compra_filial AS compra_filial, u.compra_fornecedor AS compra_fornecedor, u.compra_fornecedor_nome AS compra_fornecedor_nome,
+	DATE_FORMAT(u.compra_data_pedido, '%Y-%m-%d') AS compra_data_pedido, DATE_FORMAT(u.compra_data, '%Y-%m-%d') AS compra_data,
+	DATE_FORMAT(u.previsao, '%Y-%m-%d') AS previsao, u.previsao_hora AS previsao_hora, u.notas AS notas,
+	DATE_FORMAT(u.data_nota, '%Y-%m-%d') AS data_nota, u.nota AS nota, u.qtd_pedida AS qtd_pedida, u.qtd_faturada AS qtd_faturada,
+	u.compra_unidade AS compra_unidade`;
+
+/**
+ * Situação calculada de várias solicitações do mesmo tipo ('P' produto, 'S' serviço): Map código → campos de
+ * situacaoCalc.formatarCalculo (situacao_calculada, compra, atendimento, textos).
+ */
+async function calculoDe(tipo, codigos, transaction) {
+	const lista = [...new Set((codigos || []).map((x) => regras.inteiro(x)).filter(Boolean))];
+	if (!lista.length) return new Map();
+	await estrutura.garantir();
+	const de = filtrosSolicitacao.SQL.calculada({ ondeP: ' AND s.CODIGO IN (:lista)', ondeS: ' AND ss.CODIGO IN (:lista)', tipos: [tipo === 'S' ? 'S' : 'P'] });
+	const linhas = await consultar(`SELECT u.codigo AS codigo, u.situacao AS situacao, ${CAMPOS_CALCULO} FROM ${de} u`, { lista }, transaction);
+	return new Map(linhas.map((l) => [Number(l.codigo), situacaoCalc.formatarCalculo(l)]));
+}
+
+/** Acrescenta a situação calculada a uma lista de solicitações já formatadas (produtos e serviços). */
+async function comCalculo(lista, transaction) {
+	const itens = lista || [];
+	const [p, sv] = await Promise.all([
+		calculoDe('P', itens.filter((x) => x.tipo !== 'S').map((x) => x.codigo), transaction),
+		calculoDe('S', itens.filter((x) => x.tipo === 'S').map((x) => x.codigo), transaction),
+	]);
+	return itens.map((x) => ({ ...x, ...((x.tipo === 'S' ? sv : p).get(Number(x.codigo)) || situacaoCalc.formatarCalculo({ situacao: x.situacao, sc: x.situacao })) }));
+}
+
+/**
+ * Notas de entrada do orçamento/pedido da solicitação (bloco "Faturamento"): série-número, emissão, entrada, fornecedor,
+ * quantidade do produto/serviço na nota e cancelada. Só as notas das empresas liberadas.
+ */
+async function faturamentoDe(req, s) {
+	const orc = s && s.compra ? Number(s.compra.numero) : 0;
+	if (!orc) return [];
+	const servico = s.tipo === 'S';
+	const item = Number(servico ? s.servico : s.produto) || 0;
+	const linhas = await consultar(`
+		SELECT nf.CODIGO codigo, nf.SERIE serie, nf.NUMERO_NF numero, nf.FILIAL filial,
+		       IF(nf.DATA_EMISSAO > '1900-01-01', DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m-%d'), NULL) emissao,
+		       IF(nf.DATA_SAIDA_ENTRADA > '1900-01-01', DATE_FORMAT(nf.DATA_SAIDA_ENTRADA, '%Y-%m-%d'), NULL) entrada,
+		       IF(COALESCE(nf.CANCELADA, 'N') = 'S', 1, 0) cancelada,
+		       IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-z]', TRIM(f.NOME_FANTASIA), TRIM(f.RAZAO_SOCIAL)) fornecedor,
+		       ${servico
+		? `(SELECT SUM(ms.QUANTIDADE) FROM ${P()}_principal.mvto_servicos ms WHERE ms.CHAVE_MVTO = nf.CODIGO AND ms.SERVICO = :item)`
+		: `(SELECT SUM(m.QUANTIDADE) FROM ${P()}_principal.mvto_produtos m WHERE m.CHAVE_MVTO = nf.CODIGO AND m.TIPO = 'F' AND m.PRODUTO = :item)`} quantidade
+		  FROM ${P()}_principal.pedidos_nf pn
+		  JOIN ${P()}_principal.cad_nf nf ON nf.CODIGO = pn.NF
+		  LEFT JOIN ${P()}_publico.cad_forn f ON f.CODIGO = nf.CODIGO_CLI_FOR AND nf.CLI_FOR = 'F'
+		 WHERE pn.PEDIDO = :orc AND pn.COMP_VEND = 'C'${await filiais.condicao(req, 'nf.FILIAL')}
+		 ORDER BY IF(nf.DATA_SAIDA_ENTRADA > '1900-01-01', nf.DATA_SAIDA_ENTRADA, nf.DATA_EMISSAO), nf.CODIGO`, { orc, item }).catch((e) => {
+		console.error('Faturamento da solicitação de compra:', e.message);
+		return [];
+	});
+	return linhas.map((l) => ({
+		...l, codigo: Number(l.codigo), cancelada: !!Number(l.cancelada), quantidade: l.quantidade === null ? null : numero(l.quantidade),
+		nota: `${l.serie}-${l.numero}`, data_atendimento: l.entrada || l.emissao,
+	}));
+}
+
 /* ---------- Listagem ---------- */
 
 // Nº: produtos e serviços têm numerações próprias; a ordem pelo número segue a data e depois o número
 const ORDENACOES = {
 	codigo: 'u.data', data: 'u.data', produto: 'u.descricao', produto_codigo: 'u.item', quantidade: 'u.quantidade',
 	solicitante: 'solicitante_nome', data_expec_receb: 'u.data_esperada', empresa: 'u.filial', cotacao: 'cotacao_num',
-	situacao: 'u.situacao', geracao: 'u.geracao', tipo: 'u.tipo',
+	situacao: 'u.sc', geracao: 'u.geracao', tipo: 'u.tipo',
+	compra_numero: 'u.orc', compra_tipo: 'u.compra_data_pedido', compra_situacao: 'u.compra_sit', compra_fornecedor: 'u.compra_fornecedor_nome',
+	previsao_entrega: "IF(u.sc = 'C', u.previsao, NULL)", nota_entrada: 'u.nota', data_atendimento: 'u.data_atendimento', qtde_recebida: 'u.qtd_faturada',
 };
 
 function ordenacao(param, catalogo = {}, colunas = []) {
@@ -151,15 +228,17 @@ const CAMPOS_LISTAGEM = () => {
 	(SELECT c.SITUACAO FROM ${P()}_principal.cad_cota c WHERE c.CODIGO = ${S.cotacaoU()}) AS cotacao_situacao,
 	IF(u.tipo = 'S', u.escopo, NULL) AS escopo, IF(u.tipo = 'S', u.local_execucao, NULL) AS local_execucao,
 	IF(u.tipo = 'S', u.nao_cadastrado = 'S', 0) AS nao_cadastrado, IF(u.tipo = 'S', u.descricao_livre, NULL) AS descricao_livre,
-	NULLIF(u.orcamento, 0) AS orcamento`;
+	NULLIF(u.orcamento, 0) AS orcamento, ${CAMPOS_CALCULO}`;
 };
 
 function formatarListagem(l) {
 	const tipo = l.tipo === 'S' ? 'S' : 'P';
 	const cotacao = Number(l.cotacao_num) || 0;
-	const { cotacao_num, em_cotacao_sql, ...resto } = l;
+	const { cotacao_num, em_cotacao_sql, orc, origem_vinculo, sc, compra_sit, compra_existe, compra_filial, compra_fornecedor, compra_fornecedor_nome,
+		compra_data_pedido, compra_data, previsao, previsao_hora, notas, data_nota, nota, qtd_pedida, qtd_faturada, compra_unidade, ...resto } = l;
 	return {
 		...resto,
+		...situacaoCalc.formatarCalculo(l),
 		tipo, chave: `${tipo}-${l.codigo}`, numero: tipo === 'S' ? `S-${l.codigo}` : String(l.codigo),
 		codigo: Number(l.codigo), produto: l.produto === null ? null : Number(l.produto), servico: l.servico === null ? null : Number(l.servico),
 		quantidade: numero(l.quantidade),
@@ -168,37 +247,68 @@ function formatarListagem(l) {
 		em_cotacao: !!Number(em_cotacao_sql),
 		cotacao_perdida: !!(tipo === 'S' && Number(l.cotacao_ligada) && !cotacao && l.situacao === 'W'),
 		nao_cadastrado: !!Number(l.nao_cadastrado),
-		situacao_nome: regras.SITUACOES[l.situacao] || l.situacao,
 		geracao_nome: regras.GERACOES[l.geracao] || l.geracao,
 		unidade: l.unidade || (tipo === 'P' ? 'UND' : ''),
 		orcamento: Number(l.orcamento) || null,
-		data_vencida: !!(l.situacao === 'W' && l.data_expec_receb && l.data_expec_receb < hoje()),
+		data_vencida: !!(l.sc === 'W' && l.data_expec_receb && l.data_expec_receb < hoje()),
 	};
 }
 
 /**
- * GET /solicitacoes_compra?tipo=P|S|todos&situacao=W&filial=&solicitante=&produto=&servico=&em_cotacao=S|N&data_inicio=&data_fim=
+ * GET /solicitacoes_compra?tipo=P|S|todos&situacao=W,C&filial=&solicitante=&produto=&servico=&em_cotacao=S|N&data_inicio=&data_fim=
  * &texto=&avancado=&colunas=&somente_total=1&ordem=&offset=&limit= — produtos e serviços juntos (chave tipada "P-1"/"S-1");
- * `situacao` aceita lista (W,A) ou "todas" (padrão: W); limit=-1 = todas (até 50.000, para a exportação).
+ * `situacao` é a situação CALCULADA (W aguardando, C em compra, A atendida, R rejeitada), em lista, "pendentes" (W,C) ou
+ * "todas" (padrão: pendentes); limit=-1 = todas (até 50.000, para a exportação).
  */
 async function index(req, res) {
 	try {
 		if (!(await exigir(req, res, 'consultar', 'consultar solicitações de compra'))) return;
+		await listar(req, res);
+	} catch (erro) {
+		console.error('Erro ao listar solicitações de compra:', erro);
+		res.status(500).json({ message: 'Erro ao listar as solicitações de compra.' });
+	}
+}
+
+/**
+ * GET /solicitacoes_compra/minhas?situacao=W,C&tipo=&texto=&offset=&limit= — só as do usuário (SOLICITANTE = usuário),
+ * para o aplicativo: 343.01 ou 343.02 (decisão 11). Mesma situação calculada e mesmos campos da listagem.
+ */
+async function minhas(req, res) {
+	try {
+		if (!(await exigirAlguma(req, res, ['consultar', 'novo'], 'consultar as suas solicitações de compra'))) return;
+		await listar(req, res, { solicitante: Number(req.userId) || -1, permissoesNaResposta: false });
+	} catch (erro) {
+		console.error('Erro ao listar as solicitações do usuário:', erro);
+		res.status(500).json({ message: 'Erro ao listar as suas solicitações de compra.' });
+	}
+}
+
+async function listar(req, res, { solicitante = 0, permissoesNaResposta = true } = {}) {
+	{
+		await estrutura.garantir();
 		const S = filtrosSolicitacao.SQL;
 		const valores = {};
-		// Situação e empresas liberadas entram em cada lado da subconsulta (menos linhas para juntar)
+		// Situação gravada (pré-filtro) e empresas liberadas entram em cada lado da subconsulta (menos linhas para juntar);
+		// a situação calculada é filtrada depois
 		let ondeP = await visibilidade(req, 's');
 		let ondeS = await visibilidade(req, 'ss');
-		const situacao = String(req.query.situacao || 'W');
-		if (situacao.toLowerCase() !== 'todas') {
-			const pedidas = situacao.toUpperCase().split(',').map((x) => x.trim()).filter((x) => regras.SITUACOES[x]);
-			valores.situacoes = pedidas.length ? pedidas : ['W'];
-			ondeP += ' AND s.SITUACAO IN (:situacoes)';
-			ondeS += ' AND ss.SITUACAO IN (:situacoes)';
+		const calculadas = situacaoCalc.situacoesPedidas(req.query.situacao);
+		const gravadas = situacaoCalc.gravadasPara(calculadas);
+		if (gravadas) {
+			valores.gravadas = gravadas;
+			ondeP += ' AND s.SITUACAO IN (:gravadas)';
+			ondeS += ' AND ss.SITUACAO IN (:gravadas)';
+		}
+		if (solicitante) {
+			valores.dono = solicitante;
+			ondeP += ' AND s.SOLICITANTE = :dono';
+			ondeS += ' AND ss.SOLICITANTE = :dono';
 		}
 		const tipoPedido = String(req.query.tipo || '').toUpperCase();
 		let tipos = tipoPedido === 'P' || tipoPedido === 'S' ? [tipoPedido] : ['P', 'S'];
 		const filtros = ['1 = 1'];
+		if (calculadas.length) { filtros.push('u.sc IN (:calculadas)'); valores.calculadas = calculadas; }
 		for (const [param, coluna] of [['filial', 'u.filial'], ['solicitante', 'u.solicitante']]) {
 			const v = parseInt(req.query[param], 10);
 			if (v > 0) { filtros.push(`${coluna} = :${param}`); valores[param] = v; }
@@ -218,7 +328,7 @@ async function index(req, res) {
 			const m = texto.toUpperCase().match(/^([PS])-?(\d+)$/);
 			let porCodigo = '';
 			if (m) { porCodigo = ' OR (u.tipo = :tipoTexto AND u.codigo = :codigoTexto)'; valores.tipoTexto = m[1]; valores.codigoTexto = Number(m[2]); }
-			else if (/^\d+$/.test(texto)) { porCodigo = ' OR u.codigo = :codigoTexto OR u.item = :codigoTexto OR u.lig_cotacao = :codigoTexto'; valores.codigoTexto = Number(texto); }
+			else if (/^\d+$/.test(texto)) { porCodigo = ' OR u.codigo = :codigoTexto OR u.item = :codigoTexto OR u.lig_cotacao = :codigoTexto OR u.orc = :codigoTexto'; valores.codigoTexto = Number(texto); }
 			filtros.push(`(u.descricao LIKE :texto OR u.referencia LIKE :texto OR u.num_fabricante LIKE :texto OR v.NOME LIKE :texto OR v.APELIDO LIKE :texto
 				OR u.observacao LIKE :texto OR u.escopo LIKE :texto OR u.descricao_livre LIKE :texto OR u.local_execucao LIKE :texto${porCodigo})`);
 		}
@@ -237,7 +347,7 @@ async function index(req, res) {
 		const todos = String(req.query.limit) === '-1';
 		const limit = todos ? 50000 : Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 100);
 		const onde = filtros.join(' AND ');
-		const de = `${S.unificada({ ondeP, ondeS, tipos })} u
+		const de = `${S.calculada({ ondeP, ondeS, tipos })} u
 			LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = u.solicitante AND u.solicitante > 0
 			LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = u.filial`;
 
@@ -250,10 +360,9 @@ async function index(req, res) {
 			 ORDER BY ${ordenacao(req.query.ordem, catalogoColunas, colunas)}
 			 LIMIT :limit OFFSET :offset`, { ...valores, limit, offset });
 
-		res.json({ total: Number(total), data: linhas.map(formatarListagem), permissoes: await permissoesDoUsuario(req) });
-	} catch (erro) {
-		console.error('Erro ao listar solicitações de compra:', erro);
-		res.status(500).json({ message: 'Erro ao listar as solicitações de compra.' });
+		const dados = { total: Number(total), data: linhas.map(formatarListagem) };
+		if (permissoesNaResposta) dados.permissoes = await permissoesDoUsuario(req);
+		res.json(dados);
 	}
 }
 
@@ -280,12 +389,15 @@ async function carregar(codigo, opcoes) {
 async function read(req, res) {
 	try {
 		if (!(await exigir(req, res, 'consultar', 'consultar solicitações de compra'))) return;
-		const s = await carregar(req.params.id, { visivel: await visibilidade(req) });
-		if (!s) return res.status(404).json({ message: 'Solicitação de compra não encontrada.' });
-		const [permissoes, decimais] = await Promise.all([permissoesDoUsuario(req), decimaisDaEmpresa(s.filial)]);
+		const lida = await carregar(req.params.id, { visivel: await visibilidade(req) });
+		if (!lida) return res.status(404).json({ message: 'Solicitação de compra não encontrada.' });
+		const [s] = await comCalculo([lida]);
+		const [permissoes, decimais, faturamento] = await Promise.all([permissoesDoUsuario(req), decimaisDaEmpresa(s.filial), faturamentoDe(req, s)]);
 		res.json({
 			...s,
+			faturamento,
 			bloqueio_alteracao: regras.bloqueioAlteracao({ ...s, cotacao: s.cotacao }) || null,
+			bloqueio_voltar_aguardando: situacaoCalc.bloqueioVoltarAguardando(s) || null,
 			permissoes, decimais_quantidade: decimais,
 		});
 	} catch (erro) {
@@ -307,7 +419,8 @@ async function decimaisDaEmpresa(filial) {
  */
 async function padroes(req, res) {
 	try {
-		if (!(await exigir(req, res, 'consultar', 'consultar solicitações de compra'))) return;
+		// 343.01 ou 343.02: quem só inclui também abre o formulário (decisão 11; web e aplicativo)
+		if (!(await exigirAlguma(req, res, ['consultar', 'novo'], 'incluir ou consultar solicitações de compra'))) return;
 		const liberadas = await filiais.condicao(req, 'FILIAL');
 		const empresas = await consultar(`SELECT FILIAL codigo, ${nomeEmpresa('e')} nome, DECIMAL_PROD_QTDE_COMPRAS decimais
 			FROM ${P()}_principal.empresas e WHERE COALESCE(ATIVO, 'S') <> 'N'${liberadas} ORDER BY FILIAL`);
@@ -335,7 +448,7 @@ async function padroes(req, res) {
  */
 async function aguardando(req, res) {
 	try {
-		if (!(await exigir(req, res, 'consultar', 'consultar solicitações de compra'))) return;
+		if (!(await exigirAlguma(req, res, ['consultar', 'novo'], 'incluir ou consultar solicitações de compra'))) return;
 		const produtos = String(req.query.produtos || '').split(',').map((p) => regras.inteiro(p)).filter(Boolean).slice(0, 200);
 		const servicos = String(req.query.servicos || '').split(',').map((p) => regras.inteiro(p)).filter(Boolean).slice(0, 200);
 		const excluirServico = regras.inteiro(req.query.excluir_servico);
@@ -530,8 +643,67 @@ async function alterar(req, res) {
 	}
 }
 
+/* ---------- Aplicativo: as minhas (343.01 ou 343.02) ---------- */
+
+/** Solicitação do próprio usuário pela chave ("P-123" / "S-12" / 123); null se não existir, não for dele ou de empresa não liberada. */
+async function minhaPelaChave(req, valor) {
+	const regrasServico = require('../../services/compras/solicitacao_servico');
+	const chave = regrasServico.lerChave(valor);
+	if (!chave) return null;
+	const sv = require('./solicitacao_servico');
+	const lida = chave.tipo === 'S'
+		? await sv.carregar(chave.codigo, { visivel: await sv.visibilidade(req) })
+		: await carregar(chave.codigo, { visivel: await visibilidade(req) });
+	if (!lida || Number(lida.solicitante) !== Number(req.userId)) return null;
+	const [s] = await comCalculo([lida]);
+	return s;
+}
+
+/**
+ * GET /solicitacoes_compra/minhas/:chave — uma solicitação do usuário (produto "P-123" ou "123", serviço "S-12") com a
+ * situação calculada e os blocos Compra (compra) e Faturamento (faturamento); serviço com os anexos. 404 se não for dele.
+ */
+async function minha(req, res) {
+	try {
+		if (!(await exigirAlguma(req, res, ['consultar', 'novo'], 'consultar as suas solicitações de compra'))) return;
+		const s = await minhaPelaChave(req, req.params.chave);
+		if (!s) return res.status(404).json({ message: 'Solicitação não encontrada entre as suas.' });
+		let anexos = [];
+		if (s.tipo === 'S') {
+			const sv = require('./solicitacao_servico');
+			anexos = (await sv.anexosDe([s.codigo])).get(s.codigo) || [];
+		}
+		const [faturamento, decimais] = await Promise.all([faturamentoDe(req, s), s.tipo === 'S' ? 2 : decimaisDaEmpresa(s.filial)]);
+		res.json({ ...s, anexos, faturamento, decimais_quantidade: decimais });
+	} catch (erro) {
+		console.error('Erro ao ler a solicitação do usuário:', erro);
+		res.status(500).json({ message: 'Erro ao carregar a solicitação.' });
+	}
+}
+
+/** GET /solicitacoes_compra/minhas/:chave/anexo/:anexo — anexo (foto, PDF...) de uma solicitação de serviço do usuário. */
+async function minhaAnexo(req, res) {
+	try {
+		if (!(await exigirAlguma(req, res, ['consultar', 'novo'], 'consultar as suas solicitações de compra'))) return;
+		const s = await minhaPelaChave(req, req.params.chave);
+		if (!s || s.tipo !== 'S') return res.status(404).json({ message: 'Solicitação não encontrada entre as suas.' });
+		const [a] = await consultar(`SELECT NOME_ORIGINAL nome, TIPO tipo, CONTEUDO conteudo FROM ${P()}_principal.solic_servico_anexo WHERE ID = :id AND SOLICITACAO = :s`,
+			{ id: regras.inteiro(req.params.anexo), s: s.codigo });
+		if (!a) return res.status(404).json({ message: 'Anexo não encontrado.' });
+		const nome = String(a.nome || 'anexo').replace(/["\\\r\n]/g, '_');
+		res.set('Content-Type', a.tipo || 'application/octet-stream');
+		res.set('Content-Disposition', `inline; filename="${nome.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(nome)}`);
+		res.set('X-Content-Type-Options', 'nosniff');
+		res.send(Buffer.from(a.conteudo || []));
+	} catch (erro) {
+		console.error('Erro ao abrir anexo da solicitação do usuário:', erro);
+		res.status(500).json({ message: 'Erro ao abrir o anexo.' });
+	}
+}
+
 module.exports = {
-	index, read, padroes, aguardando, criar, alterar,
-	carregar, carregarVarias, exigir, pode, mensagemPermissao, visibilidade, permissoesDoUsuario, decimaisDaEmpresa, validarCabecalho,
+	index, read, padroes, aguardando, criar, alterar, minhas, minha, minhaAnexo,
+	carregar, carregarVarias, exigir, exigirAlguma, pode, mensagemPermissao, visibilidade, permissoesDoUsuario, decimaisDaEmpresa, validarCabecalho,
+	calculoDe, comCalculo, faturamentoDe,
 	PERMISSAO, LOG, hoje, paraLatin1, nomeColaborador, nomeEmpresa, SQL_UNIDADE,
 };

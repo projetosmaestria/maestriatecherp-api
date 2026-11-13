@@ -59,6 +59,7 @@
         require('./services/financeiro/conciliadora/aviso_cron').iniciarCron();
         require('./services/financeiro/alcada/cron').iniciarCron();
         require('./services/financeiro/remessa_pagamento/cron').iniciarCron();
+        require('./services/compras/solicitacao_aviso_cron').iniciarCron();
         
     }
 

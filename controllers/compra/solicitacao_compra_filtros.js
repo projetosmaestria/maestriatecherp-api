@@ -3,7 +3,10 @@ const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
-const { SITUACOES, GERACOES } = require('../../services/compras/solicitacao_compra');
+const { GERACOES } = require('../../services/compras/solicitacao_compra');
+const situacaoCalc = require('../../services/compras/solicitacao_situacao');
+
+const { SITUACOES, SITUACOES_COMPRA } = situacaoCalc;
 
 /*
  * Filtro avançado e colunas da grid da listagem de Compras > Solicitações de compra (controllers/compra/solicitacao_compra.js).
@@ -47,7 +50,8 @@ const SQL = {
 				s.DATA_EXPEC_RECEB AS data_esperada, ${U('p.NUM_ORIGINAL')} AS referencia, ${U('p.NUM_FABRICANTE')} AS num_fabricante, p.GRUPO AS grupo_produto,
 				p.MARCA AS marca, p.ESTOQUE_MIN AS estoque_min, p.ULT_CUSTO AS ult_custo, ${U('p.ATIVO')} AS item_ativo,
 				${U("''")} AS unidade_servico, ${U("''")} AS escopo, ${U("''")} AS local_execucao, 0 AS setor_execucao,
-				0 AS centro_custo, ${U("'N'")} AS nao_cadastrado, 0 AS grupo_servico, ${U("''")} AS descricao_livre, 0 AS orcamento
+				0 AS centro_custo, ${U("'N'")} AS nao_cadastrado, 0 AS grupo_servico, ${U("''")} AS descricao_livre, 0 AS orcamento,
+				${situacaoCalc.SQL.orcamentoProduto('s')} AS orc, ${U(situacaoCalc.SQL.origemVinculo('P', 's'))} AS origem_vinculo
 			  FROM ${P()}_principal.solic_compra s LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = s.PRODUTO
 			 WHERE 1 = 1${ondeP}`);
 		}
@@ -60,12 +64,24 @@ const SQL = {
 				NULL AS marca, NULL AS estoque_min, NULL AS ult_custo, ${U('sv.ATIVO')} AS item_ativo,
 				ss.UNIDADE AS unidade_servico, ss.ESCOPO AS escopo, ss.LOCAL_EXECUCAO AS local_execucao, ss.SETOR AS setor_execucao,
 				ss.CENTRO_CUSTO AS centro_custo, ${U("IF(ss.SERVICO = 0, 'S', 'N')")} AS nao_cadastrado, sv.GRUPO AS grupo_servico,
-				ss.DESCRICAO_LIVRE AS descricao_livre, ss.LIG_ID_ORCAMENTO AS orcamento
+				ss.DESCRICAO_LIVRE AS descricao_livre, ss.LIG_ID_ORCAMENTO AS orcamento,
+				${situacaoCalc.SQL.orcamentoServico('ss')} AS orc, ${U(situacaoCalc.SQL.origemVinculo('S', 'ss'))} AS origem_vinculo
 			  FROM ${P()}_principal.solic_servico ss LEFT JOIN ${P()}_publico.cad_serv sv ON sv.CODIGO = ss.SERVICO AND ss.SERVICO > 0
 			 WHERE 1 = 1${ondeS}`);
 		}
 		return `(${partes.join('\n UNION ALL \n')})`;
 	},
+
+	/**
+	 * A subconsulta unificada com a situação calculada (services/compras/solicitacao_situacao.js): as mesmas colunas de
+	 * unificada() e mais orc (orçamento/pedido), origem_vinculo, os fatos do pedido e das notas (compra_*, previsao, notas,
+	 * data_nota, nota, qtd_pedida, qtd_faturada), sc (W/C/A/R) e data_atendimento.
+	 */
+	calculada: (opcoes = {}) => `(SELECT u2.*, ${situacaoCalc.SQL.situacao('u2')} AS sc,
+			IF(${situacaoCalc.SQL.atendidaPorNota('u2')}, u2.data_nota, NULL) AS data_atendimento
+		  FROM (SELECT u1.*, ${situacaoCalc.SQL.fatos()}
+		          FROM ${SQL.unificada(opcoes)} u1
+		          LEFT JOIN ${P()}_principal.cad_comp k ON k.CODIGO = u1.orc AND u1.orc > 0) u2)`,
 
 	// Sobre a subconsulta unificada (apelido u)
 	cotacaoItemU: () => `(SELECT MAX(pc.COTACAO) FROM ${P()}_principal.pro_cota pc JOIN ${P()}_principal.cad_cota cc ON cc.CODIGO = pc.COTACAO AND cc.SITUACAO <> 'RE'
@@ -95,7 +111,8 @@ function campos() {
 		// Identificação
 		codigo: { rotulo: 'Número', grupo: 'Identificação', tipo: 'numero', sql: 'u.codigo' },
 		tipo: { rotulo: 'Tipo do item', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'u.tipo' },
-		situacao: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'u.situacao' },
+		situacao: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'u.sc' },
+		situacao_gravada: { rotulo: 'Situação gravada (a que o SAX desktop mostra)', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'u.situacao' },
 		filial: { rotulo: 'Empresa', grupo: 'Identificação', tipo: 'lista', sql: 'u.filial', semValor: '(u.filial = 0)' },
 		solicitante: { rotulo: 'Solicitante', grupo: 'Identificação', tipo: 'lista', sql: 'u.solicitante', semValor: '(u.solicitante = 0)' },
 		geracao: { rotulo: 'Origem', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'u.geracao' },
@@ -137,6 +154,29 @@ function campos() {
 			get semValor() { return `(${SQL.cotacaoU()} IS NULL)`; },
 		},
 
+		// Compra (orçamento/pedido e faturamento): situação calculada, decisões de 13/11/2026
+		em_compra: { rotulo: 'Está em compra', grupo: 'Compra', tipo: 'sn', sql: "IF(u.sc = 'C', 'S', 'N')" },
+		compra_numero: { rotulo: 'Nº do orçamento/pedido', grupo: 'Compra', tipo: 'numero', sql: 'NULLIF(u.orc, 0)' },
+		compra_tipo: {
+			rotulo: 'Orçamento ou pedido', grupo: 'Compra', tipo: 'lista', valorTexto: true,
+			sql: "IF(u.orc > 0, IF(u.compra_existe = 0 OR u.compra_data_pedido IS NOT NULL OR u.compra_sit NOT IN ('EA', 'RE', 'CA'), 'P', 'O'), NULL)",
+			semValor: '(u.orc = 0)',
+		},
+		compra_situacao: { rotulo: 'Situação do orçamento/pedido', grupo: 'Compra', tipo: 'lista', valorTexto: true, sql: 'u.compra_sit', semValor: '(u.orc = 0)' },
+		compra_fornecedor: { rotulo: 'Fornecedor do orçamento/pedido', grupo: 'Compra', tipo: 'texto', sql: 'u.compra_fornecedor_nome' },
+		compra_vinculo_direto: { rotulo: 'Vinculada direto ao orçamento/pedido (sem cotação)', grupo: 'Compra', tipo: 'sn', sql: "IF(u.origem_vinculo = 'V', 'S', 'N')" },
+		previsao_entrega: {
+			rotulo: 'Previsão de entrega', grupo: 'Compra', tipo: 'data', sql: "IF(u.sc = 'C', u.previsao, NULL)",
+			especiais: { vencida: { rotulo: 'em compra com a previsão de entrega vencida', sql: "u.sc = 'C' AND u.previsao IS NOT NULL AND u.previsao < CURDATE()" } },
+		},
+		previsao_vencida: { rotulo: 'Previsão de entrega vencida', grupo: 'Compra', tipo: 'sn', sql: "IF(u.sc = 'C' AND u.previsao IS NOT NULL AND u.previsao < CURDATE(), 'S', 'N')" },
+		qtde_recebida: { rotulo: 'Quantidade recebida (faturada no pedido)', grupo: 'Compra', tipo: 'numero', sql: 'u.qtd_faturada' },
+		recebido_parcial: { rotulo: 'Recebida em parte', grupo: 'Compra', tipo: 'sn', sql: "IF(u.sc = 'C' AND u.qtd_faturada > 0, 'S', 'N')" },
+		nota_entrada: { rotulo: 'Nota de entrada (série-número)', grupo: 'Faturamento', tipo: 'texto', sql: 'u.nota' },
+		data_atendimento: { rotulo: 'Atendida em (data da nota)', grupo: 'Faturamento', tipo: 'data', sql: 'u.data_atendimento' },
+		atendida_faturamento: { rotulo: 'Atendida pelo faturamento (e não marcada à mão)', grupo: 'Faturamento', tipo: 'sn', sql: "IF(u.data_atendimento IS NOT NULL, 'S', 'N')" },
+		compra_desfeita: { rotulo: 'Orçamento/pedido cancelado, reprovado ou baixado sem entrada', grupo: 'Compra', tipo: 'sn', sql: "IF(u.sc = 'W' AND u.orc > 0, 'S', 'N')" },
+
 		// Datas
 		data: { rotulo: 'Data da solicitação', grupo: 'Datas', tipo: 'data', sql: 'u.data' },
 		data_expec_receb: {
@@ -161,9 +201,17 @@ function colunas() {
 		data_expec_receb: { rotulo: 'Data esperada', grupo: 'Datas', tipo: 'data', padrao: true, dado: 'data_expec_receb', ordem: 'data_expec_receb' },
 		empresa: { rotulo: 'Empresa', grupo: 'Identificação', tipo: 'texto', padrao: true, dado: 'empresa', ordem: 'empresa' },
 		cotacao: { rotulo: 'Cotação', grupo: 'Cotação', tipo: 'cotacao_ligada', padrao: true, dado: 'cotacao', ordem: 'cotacao' },
-		situacao: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'situacao_solicitacao', padrao: true, dado: 'situacao', ordem: 'situacao' },
+		situacao: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'situacao_solicitacao', padrao: true, dado: 'situacao_calculada', ordem: 'situacao' },
+		compra_numero: { rotulo: 'Orçamento/pedido', grupo: 'Compra', tipo: 'compra_ligada', padrao: true, dado: 'compra_numero', ordem: 'compra_numero' },
+		previsao_entrega: { rotulo: 'Previsão de entrega', grupo: 'Compra', tipo: 'previsao_entrega', padrao: true, dado: 'previsao_entrega', ordem: 'previsao_entrega' },
 
 		geracao: { rotulo: 'Origem', grupo: 'Identificação', tipo: 'geracao', dado: 'geracao', ordem: 'geracao' },
+		compra_tipo: { rotulo: 'Orçamento ou pedido', grupo: 'Compra', tipo: 'texto', dado: 'compra_tipo', ordem: 'compra_tipo' },
+		compra_situacao: { rotulo: 'Situação do orçamento/pedido', grupo: 'Compra', tipo: 'texto', dado: 'compra_situacao', ordem: 'compra_situacao' },
+		compra_fornecedor: { rotulo: 'Fornecedor da compra', grupo: 'Compra', tipo: 'texto', dado: 'compra_fornecedor', ordem: 'compra_fornecedor' },
+		qtde_recebida: { rotulo: 'Recebido (X de Y)', grupo: 'Compra', tipo: 'recebido', dado: 'qtde_recebida', ordem: 'qtde_recebida' },
+		nota_entrada: { rotulo: 'Nota de entrada', grupo: 'Faturamento', tipo: 'texto', dado: 'nota_entrada', ordem: 'nota_entrada' },
+		data_atendimento: { rotulo: 'Atendida em', grupo: 'Faturamento', tipo: 'data', dado: 'data_atendimento', ordem: 'data_atendimento' },
 		data: { rotulo: 'Data da solicitação', grupo: 'Datas', tipo: 'data', dado: 'data', ordem: 'data' },
 		observacao: { rotulo: 'Observação', grupo: 'Identificação', tipo: 'texto', dado: 'observacao', ordem: false },
 		motivo_rejeicao: { rotulo: 'Motivo da rejeição', grupo: 'Identificação', tipo: 'texto', dado: 'motivo_rejeicao', ordem: false },
@@ -198,6 +246,10 @@ function colunas() {
 
 // Filtros prontos
 const ATALHOS = [
+	{ nome: 'Em compra com a previsão de entrega vencida', definicao: { op: 'E', itens: [{ campo: 'previsao_entrega', operador: 'vencida' }] } },
+	{ nome: 'Em compra recebidas em parte', definicao: { op: 'E', itens: [{ campo: 'recebido_parcial', operador: 'sim' }] } },
+	{ nome: 'Voltaram a aguardar (pedido cancelado, reprovado ou baixado sem entrada)', definicao: { op: 'E', itens: [{ campo: 'compra_desfeita', operador: 'sim' }] } },
+	{ nome: 'Atendidas pelo faturamento nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_atendimento', operador: 'ultimos_dias', valor: 30 }] } },
 	{ nome: 'Aguardando com a data esperada vencida', definicao: { op: 'E', itens: [{ campo: 'data_expec_receb', operador: 'vencida' }] } },
 	{ nome: 'Aguardando sem cotação', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['W'] }, { campo: 'em_cotacao', operador: 'nao' }] } },
 	{ nome: 'Serviços não cadastrados (associar ao cadastro)', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['W'] }, { campo: 'nao_cadastrado', operador: 'sim' }] } },
@@ -231,7 +283,8 @@ async function catalogo(req, res) {
 			consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${P()}_principal.centro_custo ORDER BY NOME`).catch(() => []),
 		]);
 		const opcoes = {
-			tipo: doMapa(TIPOS), situacao: doMapa(SITUACOES), geracao: doMapa(GERACOES), filial: empresas, solicitante: colaboradores, grupo_produto: grupos, marca: marcas,
+			tipo: doMapa(TIPOS), situacao: doMapa(SITUACOES), situacao_gravada: doMapa({ W: 'Aguardando', A: 'Atendida', R: 'Rejeitada' }),
+			compra_tipo: doMapa({ O: 'Orçamento', P: 'Pedido' }), compra_situacao: doMapa(SITUACOES_COMPRA), geracao: doMapa(GERACOES), filial: empresas, solicitante: colaboradores, grupo_produto: grupos, marca: marcas,
 			servico: servicos, grupo_servico: gruposServico, setor_execucao: setores, centro_custo: centros,
 			cotacao_situacao: doMapa({ EA: 'Em aberto', AP: 'Aprovada', RE: 'Cancelada' }),
 		};

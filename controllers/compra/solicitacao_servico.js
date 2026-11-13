@@ -216,11 +216,13 @@ async function registrarInclusao(req, cab, criadas) {
 async function read(req, res) {
 	try {
 		if (!(await c.exigir(req, res, 'consultar', 'consultar solicitações de compra'))) return;
-		const s = await carregar(req.params.id, { visivel: await visibilidade(req) });
-		if (!s) return res.status(404).json({ message: 'Solicitação de serviço não encontrada.' });
-		const [anexos, permissoes] = await Promise.all([anexosDe([s.codigo]), c.permissoesDoUsuario(req)]);
+		const lida = await carregar(req.params.id, { visivel: await visibilidade(req) });
+		if (!lida) return res.status(404).json({ message: 'Solicitação de serviço não encontrada.' });
+		const [s] = await c.comCalculo([lida]);
+		const [anexos, permissoes, faturamento] = await Promise.all([anexosDe([s.codigo]), c.permissoesDoUsuario(req), c.faturamentoDe(req, s)]);
 		res.json({
-			...s, anexos: anexos.get(s.codigo) || [],
+			...s, anexos: anexos.get(s.codigo) || [], faturamento,
+			bloqueio_voltar_aguardando: require('../../services/compras/solicitacao_situacao').bloqueioVoltarAguardando(s) || null,
 			bloqueio_alteracao: base.bloqueioAlteracao({ ...s, codigo: s.numero }) || null,
 			permissoes: { ...permissoes, cadastrar_servico: await helper.verificarPermissao('013.02', req.userId) },
 			unidades: regras.UNIDADES, escopo_minimo: regras.MIN_ESCOPO,
@@ -399,8 +401,10 @@ async function cadastrarServico(req, res) {
 async function resumo(req, res) {
 	try {
 		if (!(await c.exigir(req, res, 'consultar', 'consultar solicitações de compra'))) return;
-		const s = await carregar(req.params.id, { visivel: await visibilidade(req) });
-		if (!s) return res.status(404).json({ message: 'Solicitação de serviço não encontrada.' });
+		const lida = await carregar(req.params.id, { visivel: await visibilidade(req) });
+		if (!lida) return res.status(404).json({ message: 'Solicitação de serviço não encontrada.' });
+		const [s] = await c.comCalculo([lida]);
+		const faturamento = await c.faturamentoDe(req, s);
 		const verCusto = await c.pode(req, 'custos');
 		const servico = Number(s.servico) || 0;
 		const nomeForn = (a) => `IF(${a}.NOME_FANTASIA REGEXP '[0-9A-Za-z]', TRIM(${a}.NOME_FANTASIA), TRIM(${a}.RAZAO_SOCIAL))`;
@@ -429,13 +433,14 @@ async function resumo(req, res) {
 		res.json({
 			...s,
 			anexos: anexos.get(s.codigo) || [],
+			faturamento,
 			ultimas_contratacoes: contratacoes.map((x) => ({ ...x, quantidade: numero(x.quantidade), unitario: verCusto ? numero(x.unitario) : null, desconto: verCusto ? numero(x.desconto) : null })),
 			fornecedores_servico: fornecedores.map((x) => ({ ...x, ultimo_custo: verCusto ? numero(x.ultimo_custo) || null : null })),
 			custos: verCusto ? { bloqueado: false } : { bloqueado: true, mensagem: aviso },
 			outras_aguardando: outras.map((o) => ({ ...o, numero: regras.numeroExibido('S', o.codigo), quantidade: numero(o.quantidade), cotacao: Number(o.cotacao) || null })),
 			cotacao_info: cotacao,
 			bloqueio_alteracao: base.bloqueioAlteracao({ ...s, codigo: s.numero }) || null,
-			bloqueio_exclusao: base.bloqueioExclusao(s) || null,
+			bloqueio_exclusao: require('./solicitacao_compra_acoes').bloqueioDaExclusao(s) || null,
 			bloqueio_cotacao: regras.bloqueioCotacao(s) || null,
 			permissoes: { ...permissoes, cadastrar_servico: podeCadastrar },
 		});
