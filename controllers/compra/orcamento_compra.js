@@ -606,6 +606,7 @@ async function decidir(req, res, { aprovar }) {
 	const usuario = Number(req.userId) || 0;
 	const quem = await nomeUsuario(usuario);
 	let antes = null;
+	let devolvidas = [];
 	const visivel = await regras.visibilidade(req, 'c');
 	const resultado = await db_principal.transaction(async (transaction) => {
 		const orc = codigo ? await orcamentoEmAberto(codigo, transaction, visivel) : null;
@@ -628,6 +629,8 @@ async function decidir(req, res, { aprovar }) {
 			INSERT INTO ${P()}_principal.observacao_compras (ORCAMENTO_ID, USUARIO_ID, DATA_CADASTRO, HORA_CADASTRO, OBSERVACAO)
 			VALUES (:codigo, :usuario, :data, :hora, :texto)`,
 			{ replacements: { codigo, usuario, data: quando.data, hora: quando.hora, texto }, transaction });
+		// Reprovado: as solicitações de compra ligadas a ele voltam para aguardando na hora (decisão 5 de 13/11/2026)
+		if (!aprovar) devolvidas = await require('./solicitacao_compra_vinculo').devolverDoOrcamento(codigo, transaction);
 		return { status: 200 };
 	});
 	if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
@@ -642,6 +645,10 @@ async function decidir(req, res, { aprovar }) {
 		descricao: `nº ${codigo} ${aprovar ? 'aprovado' : 'reprovado'} ${onde}`,
 	});
 	await avisarComprador(codigo, { aprovar, usuario, quem, onde, motivo });
+	if (devolvidas.length) {
+		await require('./solicitacao_compra_vinculo').depoisDeDevolver(req, devolvidas, { orcamento: codigo, pedido: false, motivo: 'reprovado' })
+			.catch((e) => console.error(`[Orçamento de compra ${codigo}] solicitações devolvidas:`, e.message));
+	}
 	res.json({
 		message: aprovar ? `Orçamento ${codigo} aprovado. Finalize-o para virar pedido.` : `Orçamento ${codigo} reprovado.`,
 		codigo, situacao: aprovar ? 'EA' : 'RE', data_aprovacao: quando.dataHora,
@@ -864,7 +871,7 @@ async function nomesPorCodigo(sql, codigos) {
  * produtos = Σ quantidade × unitário; desconto = Σ desconto dos itens; total = produtos − desconto + frete +
  * outras despesas. O frete é rateado nos itens pelo valor. As parcelas precisam somar o total.
  */
-async function montarOrcamento(corpo) {
+async function montarOrcamento(corpo, { unitarioZero = false } = {}) {
 	const erros = [];
 	const b = corpo || {};
 	const inteiro = (v) => parseInt(v, 10) || 0;
@@ -948,7 +955,7 @@ async function montarOrcamento(corpo) {
 		const desconto = Number(i.desconto || 0);
 		if (!Number.isFinite(quantidade) || quantidade <= 0) erros.push(`${rotulo}: a quantidade de ${produto} - ${p.nome} deve ser maior que zero.`);
 		// UNIT_ZERADO = N: o valor unitário deve ser maior que zero; S: aceita zero
-		if (!Number.isFinite(unitario) || unitario < 0 || (unitario === 0 && !param.permitir_unitario_zero)) {
+		if (!Number.isFinite(unitario) || unitario < 0 || (unitario === 0 && !param.permitir_unitario_zero && !unitarioZero)) {
 			erros.push(`${rotulo}: informe o preço unitário de ${produto} - ${p.nome} (o valor unitário deve ser maior que 0 (zero)).`);
 		}
 		const bruto = arred((Number(quantidade) || 0) * (Number(unitario) || 0));
@@ -1180,8 +1187,10 @@ function responderErros(res, erros) {
  *   gravar(preparado, usuario, transaction) grava cad_comp, pro_comp e par_comp na transação de quem chama e
  *                                           devolve o número gerado pelo banco (INSERT, sem "último do dia")
  */
-async function prepararInclusao(req, corpo) {
-	const preparado = await montarOrcamento(corpo);
+async function prepararInclusao(req, corpo, opcoes = {}) {
+	// opcoes.unitarioZero: aceita unitário zerado mesmo com UNIT_ZERADO = N (orçamentos gerados pela Necessidade de compra,
+	// que nascem sem preço para o comprador negociar; decisão de 12/11/2026). Nunca vem do corpo da requisição.
+	const preparado = await montarOrcamento(corpo, opcoes);
 	preparado.erros.push(...(await conferirAcesso(req, preparado.dados)));
 	return preparado;
 }

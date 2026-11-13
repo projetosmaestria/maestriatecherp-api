@@ -3,6 +3,7 @@ const router = express.Router();
 const verificarjwt = require('../../middlewares/verificarjwt');
 const { exigir } = require('../../middlewares/permissao_ppcp');
 const previsao = require('../../controllers/ppcp/previsao_carregamento');
+const datas = require('../../controllers/ppcp/previsao_carregamento_datas');
 
 // PPCP > Previsão de carregamento (1028): itens dos pedidos com OP agrupados por pedido, indicadores e checklist
 
@@ -39,6 +40,33 @@ router.get('/checklist', verificarjwt, exigir('1028.02'), (req, res) => {
 	/* #swagger.description = `Checklist de carregamento de até 10 pedidos: cabeçalho (cliente, dealer, cidade/UF, região, VT, survey, projeto, empresa), todos os itens do pedido e os insumos empenhados nas OPs do pedido.` */
 	/* #swagger.parameters['pedidos'] = { in: 'query', type: 'string', description: 'Códigos dos pedidos, separados por vírgula (até 10).', required: true } */
 	previsao.checklist(req, res);
+});
+
+router.get('/historico_datas', verificarjwt, exigir('1028.01'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Histórico simplificado de uma data da previsão de carregamento: prazo original (o valor antes da primeira alteração ou o atual), quantas vezes foi alterada e a lista (data e hora, usuário, de, para), mais recente primeiro.<br><br>
+		<code>campo=survey</code>: survey do projeto do pedido. <code>campo=programada</code>: data programada do item (previsão das OPs do pedido e do produto), com as OPs e a situação de cada uma.` */
+	/* #swagger.parameters['campo'] = { in: 'query', type: 'string', description: 'survey ou programada.', required: true } */
+	/* #swagger.parameters['pedido'] = { in: 'query', type: 'integer', description: 'Código do pedido.', required: true } */
+	/* #swagger.parameters['produto'] = { in: 'query', type: 'integer', description: 'Produto do item (campo=programada).' } */
+	datas.historico(req, res);
+});
+
+router.put('/data_programada', verificarjwt, exigir('1028.01'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Altera a data programada do item: grava a previsão (PREVISAO) de todas as OPs do pedido com o produto, mantendo a hora. Exige 424.03 (Alterar ordem de produção). OP encerrada: 422 e nada é gravado. Log por OP alterada.` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { pedido: 123, produto: 456, data: '2026-11-20' } } */
+	datas.dataProgramada(req, res);
+});
+
+router.put('/survey', verificarjwt, exigir('1028.01'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Grava (ou limpa, com data vazia) o survey do projeto (obra) do pedido: DATA_SURVEY de publico.projeto, o mesmo campo do cadastro de projetos. Exige 1023.03 (Alterar projetos). Pedido sem projeto: 422.` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { pedido: 123, data: '2026-11-20' } } */
+	datas.survey(req, res);
 });
 
 module.exports = router;

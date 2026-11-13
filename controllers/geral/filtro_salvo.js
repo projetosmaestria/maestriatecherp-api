@@ -190,6 +190,11 @@ const TELAS = {
 		const f = require('../compra/solicitacao_compra_filtros');
 		return { nome: 'Solicitações de compra', campos: f.campos(), permitido: async () => () => true };
 	},
+	// Compras > Necessidade de compra: filtro aplicado em memória (campos com valor(), utils/filtro_avancado_memoria.js)
+	necessidade_compra: () => {
+		const f = require('../compra/necessidade_compra_filtros');
+		return { nome: 'Necessidade de compra', campos: f.campos(), permitido: f.permitido };
+	},
 	contas_receber: () => {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { nome: 'Contas a receber', campos: f.campos(), permitido: f.permitido };

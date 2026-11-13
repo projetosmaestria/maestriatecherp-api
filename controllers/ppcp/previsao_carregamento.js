@@ -5,16 +5,20 @@ const filiais = require('../../utils/filiais_usuario');
 const colunasGrid = require('../../utils/colunas_grid');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const projetoFiltros = require('../geral/projeto_filtros');
+const redeFiltros = require('../geral/rede_grupo_filtros');
 const filtros = require('./previsao_carregamento_filtros');
+const datas = require('./previsao_carregamento_datas');
 
 /*
  * PPCP > Previsão de carregamento (1028): itens dos pedidos de venda com ordem de produção, agrupados por pedido,
  * com a situação de cada item (carregado, concluído, aguardando informações, pendente) e o checklist de carregamento.
  * Consulta base e regras em ./previsao_carregamento_filtros.js. Só os pedidos das empresas liberadas para o usuário.
  *
- *   GET /previsao_carregamento             pedidos da página com os itens + indicadores (modo=itens: itens sem agrupar, para exportar)
+ *   GET /previsao_carregamento             pedidos da página com os itens + indicadores (modo=itens: itens sem agrupar, para exportar;
+ *                                          ordem=carregamento: por data programada, pedido e item, para a planilha de carregamento)
  *   GET /previsao_carregamento/filtros     catálogo do filtro avançado e listas dos filtros rápidos
  *   GET /previsao_carregamento/checklist   checklist dos pedidos informados (cabeçalho, itens e insumos)   1028.02
+ * Edição do survey e da data programada na grid e o histórico simplificado: ./previsao_carregamento_datas.js.
  */
 
 const PUB = () => bancoEmpresa.banco('publico');
@@ -70,13 +74,15 @@ async function montarConsulta(req) {
 			Object.assign(repl, avancado.repl);
 		}
 	}
-	const base = filtros.base({ comDatas: await projetoFiltros.temDatasImplantacao(), filial: await filiais.condicao(req, 'o.FILIAL') });
+	const base = filtros.base({ comDatas: await projetoFiltros.temDatasImplantacao(), comCores: await redeFiltros.temCores(), comLogo: await redeFiltros.temLogo(), filial: await filiais.condicao(req, 'o.FILIAL') });
 	return { from: `FROM (${base}) b`, where: where.length ? `WHERE ${where.join(' AND ')}` : '', repl };
 }
 
 function tratarItem(r) {
 	NUMERICOS.forEach((c) => { r[c] = Number(r[c]) || 0; });
 	r.situacao_texto = filtros.SITUACOES[r.situacao] || '';
+	r.etapa_atual = filtros.etapaAtual(r);
+	r.projeto_planilha = filtros.projetoPlanilha(r);
 	return r;
 }
 
@@ -99,7 +105,8 @@ function cabecalho(itens) {
 		pedido: p.pedido, pedido_numero: p.pedido_numero, filial: p.filial, situacao_pedido: p.situacao_pedido,
 		situacao_pedido_texto: filtros.SITUACOES_PEDIDO[p.situacao_pedido] || p.situacao_pedido, data_pedido: p.data_pedido,
 		cliente_id: p.cliente_id, cliente_nome: p.cliente_nome, cliente_apelido: p.cliente_apelido, cidade: p.cidade, uf: p.uf, regiao: p.regiao,
-		dealer_id: p.dealer_id, dealer: p.dealer, projeto_id: p.projeto_id, projeto: p.projeto,
+		dealer_id: p.dealer_id, dealer: p.dealer, dealer_cor_fundo: p.dealer_cor_fundo, dealer_cor_texto: p.dealer_cor_texto,
+		rede_tem_logo: p.rede_tem_logo || 'N', rede_logo_versao: p.rede_logo_versao || null, projeto_id: p.projeto_id, projeto: p.projeto,
 		data_vt: p.data_vt, data_survey: p.data_survey, data_projeto: p.data_projeto,
 		qtd_itens: itens.length, contagem, atrasados: itens.filter((i) => i.atrasado === 'S').length,
 		proxima_data: itens.map((i) => i.data_programada).filter(Boolean).sort()[0] || null,
@@ -114,6 +121,11 @@ module.exports.lista = async function (req, res) {
 
 		// Itens sem agrupar (exportação): todos os filtrados, na ordem do pedido e do item
 		if (q.modo === 'itens') {
+			// Planilha de carregamento: por dia programado, dentro do dia por pedido e pela sequência do item
+			if (q.ordem === 'carregamento') {
+				const data = (await consultar(`SELECT b.* ${from} ${where} ORDER BY b.data_programada IS NULL, b.data_programada, b.pedido, b.sequencia`, repl)).map(tratarItem);
+				return res.json({ total: data.length, data });
+			}
 			const ordem = ORDENS_PEDIDO[q.ordem] ? q.ordem : 'pedido';
 			const direcao = q.direcao === 'asc' ? 'ASC' : 'DESC';
 			const campoPedido = { pedido: 'b.pedido', data_pedido: 'b.data_pedido', cliente: 'b.cliente_nome', data_programada: 'b.data_programada IS NULL, b.data_programada' }[ordem];
@@ -143,6 +155,8 @@ module.exports.lista = async function (req, res) {
 				const doPedido = itens.filter((i) => i.pedido === p);
 				return { ...cabecalho(doPedido), itens: doPedido };
 			});
+			// Ícone de "data já alterada" (survey e data programada): uma consulta ao log para a página
+			await datas.marcarAlteradas(data);
 		}
 		res.json({ total: indicadores.pedidos, indicadores, data });
 	} catch (erro) {
@@ -164,7 +178,7 @@ module.exports.checklist = async function (req, res) {
 		if (!codigos.length) return res.status(422).json({ message: 'Escolha ao menos um pedido para o checklist.' });
 		if (codigos.length > MAX_CHECKLIST) return res.status(422).json({ message: `Gere o checklist de até ${MAX_CHECKLIST} pedidos por vez.` });
 
-		const base = filtros.base({ comDatas: await projetoFiltros.temDatasImplantacao(), filial: await filiais.condicao(req, 'o.FILIAL') });
+		const base = filtros.base({ comDatas: await projetoFiltros.temDatasImplantacao(), comCores: await redeFiltros.temCores(), comLogo: await redeFiltros.temLogo(), filial: await filiais.condicao(req, 'o.FILIAL') });
 		const itens = (await consultar(`SELECT b.* FROM (${base}) b WHERE b.pedido IN (:codigos) ORDER BY b.pedido, b.sequencia`, { codigos })).map(tratarItem);
 		const encontrados = [...new Set(itens.map((i) => i.pedido))];
 		// Pedido de empresa não liberada ou sem OP: não encontrado

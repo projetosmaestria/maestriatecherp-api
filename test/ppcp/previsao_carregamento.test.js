@@ -5,6 +5,10 @@ process.env.DB_PREFIX = process.env.DB_PREFIX || 'teste';
 jest.mock('../../databases/sq_producao', () => ({ query: jest.fn() }));
 jest.mock('../../utils/filiais_usuario', () => ({ condicao: jest.fn(async () => ' AND o.FILIAL IN (1)') }));
 jest.mock('../../controllers/geral/projeto_filtros', () => ({ temDatasImplantacao: jest.fn(async () => true) }));
+jest.mock('../../controllers/geral/rede_grupo_filtros', () => ({ temCores: jest.fn(async () => true), temLogo: jest.fn(async () => true) }));
+// Log das datas alteradas (ícone de histórico): sem alterações registradas
+jest.mock('../../databases/sq_xlog', () => ({ query: jest.fn(async () => []) }));
+jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn() }));
 const db = require('../../databases/sq_producao');
 const projetoFiltros = require('../../controllers/geral/projeto_filtros');
 const filtros = require('../../controllers/ppcp/previsao_carregamento_filtros');
@@ -42,6 +46,30 @@ describe('Previsão de carregamento: consulta base', () => {
 
 	test('empresas liberadas entram na consulta', () => {
 		expect(filtros.base({ comDatas: true, filial: ' AND o.FILIAL IN (2)' })).toContain('AND o.FILIAL IN (2)');
+	});
+
+	test('cores da rede (dealer) só com as colunas do script_redes_cores.sql', () => {
+		expect(filtros.base({ comDatas: true, comCores: true })).toContain('rg.COR_FUNDO');
+		const sem = filtros.base({ comDatas: true });
+		expect(sem).toContain('NULL dealer_cor_fundo, NULL dealer_cor_texto');
+		expect(sem).not.toContain('COR_FUNDO');
+	});
+
+	test('logo da rede: só "tem logo" e a versão (sem o binário), com as colunas do script_redes_logo.sql', () => {
+		const com = filtros.base({ comDatas: true, comLogo: true });
+		expect(com).toContain("IF(rg.LOGO IS NULL, 'N', 'S') rede_tem_logo");
+		expect(com).toContain('rg.LOGO_ALTERADA_EM');
+		expect(com).not.toMatch(/rg\.LOGO[ ,]+rede_logo\b|rg\.LOGO\s*,/);
+		const sem = filtros.base({ comDatas: true });
+		expect(sem).toContain("'N' rede_tem_logo, NULL rede_logo_versao");
+		expect(sem).not.toContain('rg.LOGO');
+	});
+
+	test('etapa pendente: primeira não finalizada pela OP e pela sequência do roteiro', () => {
+		const sql = filtros.base({ comDatas: true });
+		expect(sql).toContain("a.SITUACAO <> 'FINALIZADO'");
+		expect(sql).toMatch(/ORDER BY p\.CODIGO, e\.SEQUENCIA, a\.ID_REGISTRO/);
+		expect(sql).toContain('op.etapa_pendente');
 	});
 
 	test('região pela UF', () => {
@@ -106,6 +134,78 @@ describe('Previsão de carregamento: listagem', () => {
 		await previsao.lista({ query: { modo: 'itens', ids: '10,abc,10' } }, res);
 		expect(res.json.mock.calls[0][0].total).toBe(2);
 		expect(db.query.mock.calls[0][1].replacements.ids).toEqual([10]);
+		expect(res.json.mock.calls[0][0].data[0]).toMatchObject({ etapa_atual: 'Carregado', projeto_planilha: '2026-09-10' });
+	});
+
+	test('ordem=carregamento: por data programada, pedido e item', async () => {
+		db.query.mockResolvedValueOnce([item(10, 1, 'pendente')]);
+		const res = resposta();
+		await previsao.lista({ query: { modo: 'itens', ordem: 'carregamento', data_de: '2026-11-01' } }, res);
+		expect(db.query.mock.calls[0][0]).toMatch(/ORDER BY b\.data_programada IS NULL, b\.data_programada, b\.pedido, b\.sequencia$/);
+		expect(db.query.mock.calls[0][1].replacements.data_de).toBe('2026-11-01');
+	});
+});
+
+describe('Previsão de carregamento: etapa atual e projeto da planilha', () => {
+	const { etapaAtual, projetoPlanilha } = filtros;
+
+	test('etapa atual: carregado, etapa pendente, sem roteiro e finalizado', () => {
+		expect(etapaAtual({ situacao: 'carregado', etapa_pendente: 'PINTURA', etapas: 4 })).toBe('Carregado');
+		expect(etapaAtual({ situacao: 'pendente', etapa_pendente: 'PINTURA', etapas: 4 })).toBe('PINTURA');
+		expect(etapaAtual({ situacao: 'concluido', etapa_pendente: 'CARREGAMENTO', etapas: 4, etapas_carregamento: 1 })).toBe('CARREGAMENTO');
+		expect(etapaAtual({ situacao: 'pendente', etapa_pendente: null, etapas: '0', etapas_carregamento: '0' })).toBe('Sem roteiro');
+		expect(etapaAtual({ situacao: 'aguardando', etapas: 0, etapas_carregamento: 0 })).toBe('Sem roteiro');
+		// OPs encerradas sem apontamento: concluído, não "sem roteiro"
+		expect(etapaAtual({ situacao: 'concluido', etapas: 0, etapas_carregamento: 0 })).toBe('Finalizado');
+		expect(etapaAtual({ situacao: 'pendente', etapa_pendente: null, etapas: 3, etapas_carregamento: 0 })).toBe('Finalizado');
+	});
+
+	test('projeto: a data do projeto, Entregue (carregado ou concluído) ou FALTA PROJETO', () => {
+		expect(projetoPlanilha({ situacao: 'pendente', data_projeto: '2026-09-10' })).toBe('2026-09-10');
+		expect(projetoPlanilha({ situacao: 'carregado', data_projeto: '2026-09-10T00:00:00.000Z' })).toBe('2026-09-10');
+		expect(projetoPlanilha({ situacao: 'carregado', data_projeto: null })).toBe('Entregue');
+		expect(projetoPlanilha({ situacao: 'concluido', data_projeto: '' })).toBe('Entregue');
+		expect(projetoPlanilha({ situacao: 'aguardando', data_projeto: null })).toBe('FALTA PROJETO');
+		expect(projetoPlanilha({ situacao: 'pendente', data_projeto: '0000-00-00' })).toBe('FALTA PROJETO');
+	});
+});
+
+describe('Previsão de carregamento: coluna "Projeto" em SQL (filtro avançado e ordem)', () => {
+	// Avalia o CASE do catálogo como o MySQL faria, para comparar com projetoPlanilha() caso a caso
+	const avaliar = (sql, b) => {
+		const casos = [...sql.matchAll(/WHEN (.+?) THEN (.+?)(?= WHEN| ELSE)/g)].map((m) => [m[1], m[2]]);
+		const senao = /ELSE '(.+?)' END/.exec(sql)[1];
+		for (const [cond, valor] of casos) {
+			const ok = cond === 'b.data_projeto IS NOT NULL' ? b.data_projeto !== null : ['carregado', 'concluido'].includes(b.situacao);
+			if (ok) return valor.startsWith('DATE_FORMAT') ? b.data_projeto : valor.replace(/'/g, '');
+		}
+		return senao;
+	};
+	// A consulta base já entrega data_projeto nula para data vazia ou de preenchimento (IF(> '1900-01-01'))
+	const casos = [
+		{ situacao: 'pendente', data_projeto: '2026-09-10' }, { situacao: 'carregado', data_projeto: '2026-09-10' },
+		{ situacao: 'carregado', data_projeto: null }, { situacao: 'concluido', data_projeto: null },
+		{ situacao: 'aguardando', data_projeto: null }, { situacao: 'pendente', data_projeto: null },
+	];
+
+	test('o CASE da coluna dá o mesmo valor de projetoPlanilha()', () => {
+		for (const b of casos) expect(avaliar(filtros.PROJETO_PLANILHA_SQL, b)).toBe(filtros.projetoPlanilha(b));
+	});
+
+	test('o campo do filtro avançado separa data, Entregue e FALTA PROJETO como a coluna', () => {
+		const grupo = { data: /^\d{4}-/, entregue: /^Entregue$/, falta: /^FALTA PROJETO$/ };
+		for (const b of casos) expect(filtros.projetoPlanilha(b)).toMatch(grupo[avaliar(filtros.PROJETO_PLANILHA_SITUACAO, b)]);
+		expect(filtros.campos().projeto_planilha).toMatchObject({ tipo: 'lista', valorTexto: true, sql: filtros.PROJETO_PLANILHA_SITUACAO });
+	});
+
+	test('filtro avançado pelo projeto entra no WHERE com o CASE', async () => {
+		db.query.mockResolvedValueOnce([{ pedidos: 0, itens: 0 }]);
+		const res = resposta();
+		const avancado = JSON.stringify({ op: 'E', itens: [{ campo: 'projeto_planilha', operador: 'em', valor: ['falta'] }] });
+		await previsao.lista({ query: { avancado, somente_total: '1' } }, res);
+		const sql = db.query.mock.calls[0][0];
+		expect(sql).toContain("WHEN b.situacao IN ('carregado', 'concluido') THEN 'entregue' ELSE 'falta' END");
+		db.query.mockReset();
 	});
 });
 
@@ -157,7 +257,12 @@ describe('Previsão de carregamento: catálogo', () => {
 		const colunas = filtros.colunas();
 		expect(colunas.situacao.fixa).toBe(true);
 		expect(colunas.descricao.fixa).toBe(true);
-		expect(Object.values(colunas).every((c) => c.dado && c.ordem.startsWith('b.'))).toBe(true);
+		expect(Object.values(colunas).every((c) => c.dado && c.ordem.includes('b.'))).toBe(true);
+		// Colunas padrão na ordem da planilha de carregamento (o código do produto continua padrão)
+		expect(Object.entries(colunas).filter(([, c]) => c.padrao).map(([k]) => k)).toEqual(['sequencia', 'produto', 'ops_lista', 'projeto_planilha', 'tipo', 'descricao',
+			'unidade', 'quantidade', 'etapa_atual', 'data_programada', 'data_finalizada', 'situacao', 'observacoes']);
+		const projeto = corpo.campos.find((c) => c.campo === 'projeto_planilha');
+		expect(projeto.opcoes.map((o) => o.valor)).toEqual(['data', 'entregue', 'falta']);
 		expect(projetoFiltros.temDatasImplantacao).toHaveBeenCalled();
 	});
 });

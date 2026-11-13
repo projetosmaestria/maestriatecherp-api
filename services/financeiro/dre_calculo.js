@@ -94,8 +94,9 @@ function lerFiltros(q, { regimePadrao = 'competencia' } = {}) {
 	// No regime de caixa só entram os títulos pagos (o valor é o pago)
 	if (regime === 'pagamento') situacao = 'pagos';
 
-	const filial = parseInt(q.filial, 10);
-	const projeto = parseInt(q.projeto, 10);
+	// Empresas e projetos: um código ou uma lista separada por vírgula (filtros padrão do modelo, vários na tela)
+	const empresas = listaDeInteiros(q.filial).filter((c) => c > 0);
+	const projetos = listaDeInteiros(q.projeto).filter((c) => c > 0);
 	const custo = String(q.custo || 'medio');
 	if (!CUSTOS[custo]) throw new ErroDre('invalido', 'Custo do CMV inválido: use médio ou último.');
 
@@ -105,8 +106,11 @@ function lerFiltros(q, { regimePadrao = 'competencia' } = {}) {
 		periodos,
 		regime,
 		situacao,
-		filial: Number.isInteger(filial) && filial > 0 ? filial : null,
-		projeto: Number.isInteger(projeto) && projeto > 0 ? projeto : null,
+		// filial: a empresa quando só uma foi escolhida (chave dos valores digitados); com várias ou nenhuma, null
+		filial: empresas.length === 1 ? empresas[0] : null,
+		empresas,
+		projeto: projetos.length === 1 ? projetos[0] : null,
+		projetos,
 		centrosCusto: listaDeInteiros(q.centro_custo),
 		transacoes: lerTransacoes(q.transacoes),
 		custo,

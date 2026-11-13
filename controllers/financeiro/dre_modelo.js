@@ -11,6 +11,7 @@ const calculo = require('../../services/financeiro/dre_calculo');
 const dre = require('../../services/financeiro/dre');
 const listagem = require('../../services/financeiro/dre_listagem');
 const filtrosModelo = require('./dre_modelo_filtros');
+const filtrosPadrao = require('../../services/financeiro/dre_filtros_padrao');
 
 const { ErroDre } = calculo;
 
@@ -51,14 +52,15 @@ function responderErro(res, erro, contexto) {
 const LOG = {
 	tabela: 'dre_modelo',
 	entidade: 'Modelo de DRE',
-	rotulos: { nome: 'Nome do modelo', descricao: 'Descrição / finalidade', ativo: 'Cadastro ativo', blocos: 'Estrutura e blocos do DRE' },
+	rotulos: { nome: 'Nome do modelo', descricao: 'Descrição / finalidade', ativo: 'Cadastro ativo', blocos: 'Estrutura e blocos do DRE', ...filtrosPadrao.ROTULOS_LOG },
 };
 
-/** Modelo com os blocos em texto (um por linha da estrutura), para comparar antes e depois. */
+/** Modelo com os blocos em texto (um por linha da estrutura) e os filtros padrão (com os nomes), para comparar antes e depois. */
 async function modeloParaLog(codigo) {
 	try {
 		const modelo = await dre.carregarModelo(codigo);
 		const planos = new Map((await dre.planos()).map((p) => [Number(p.CODIGO), p]));
+		const filtros = await filtrosPadrao.paraLog(await filtrosPadrao.ler(codigo));
 		return {
 			codigo: modelo.codigo, nome: modelo.nome, descricao: modelo.descricao || '', ativo: modelo.ativo,
 			blocos: modelo.blocos.map((b) => {
@@ -69,6 +71,7 @@ async function modeloParaLog(codigo) {
 				const marcas = [`sinal ${b.sinal}`, b.destaque ? 'destaque' : '', b.base_percentual ? 'base do %' : ''].filter(Boolean).join(', ');
 				return `${b.ordem}. ${b.nome} (${calculo.TIPOS_BLOCO[b.tipo] || b.tipo}, ${marcas}) ${detalhe}`.trim();
 			}).join('; '),
+			...filtros,
 		};
 	} catch (e) {
 		if (!(e instanceof ErroDre)) console.error('Auditoria: falha ao ler o modelo de DRE', codigo, e);
@@ -143,13 +146,19 @@ async function gravarBlocos(codigo, blocos, transaction) {
 	}
 }
 
-/** Modelo no formato da tela: blocos com as contas (código, código contábil, nome, ativa) e a variável. */
-async function modeloParaTela(codigo) {
+/**
+ * Modelo no formato da tela: blocos com as contas (código, código contábil, nome, ativa) e a variável, e os filtros
+ * padrão do DRE com os nomes (filtros_padrao null e filtros_padrao_disponivel false em base sem as colunas).
+ */
+async function modeloParaTela(req, codigo) {
 	const modelo = await dre.carregarModelo(codigo);
 	const [completo] = await dbFinanceiro.query('SELECT DATA_CADASTRO data_cadastro FROM dre_modelo WHERE CODIGO = :codigo', { replacements: { codigo }, type: QueryTypes.SELECT });
 	const planos = new Map((await dre.planos()).map((p) => [Number(p.CODIGO), p]));
+	const filtros = await filtrosPadrao.detalhar(req, await filtrosPadrao.ler(codigo));
 	return {
 		codigo: modelo.codigo, nome: modelo.nome, descricao: modelo.descricao, ativo: modelo.ativo, data_cadastro: completo ? completo.data_cadastro : null,
+		filtros_padrao: filtros,
+		filtros_padrao_disponivel: await filtrosPadrao.temColunas(),
 		blocos: modelo.blocos.map((b) => ({
 			codigo: b.codigo, ordem: b.ordem, nome: b.nome, tipo: b.tipo, sinal: b.sinal || '+', destaque: b.destaque, base_percentual: b.base_percentual,
 			variavel_id: b.variavel_id || null, variavel_identificador: b.variavel_identificador || null, variavel_nome: b.variavel_nome || null,
@@ -169,6 +178,7 @@ const codigoDe = (valor) => Number(helper.verificarDecodificarPk(valor)) || 0;
 /** GET /dre_modelo — listagem (texto, ativo, avancado, somente_total, colunas, ordem, offset, limit). */
 module.exports.index = async function (req, res) {
 	try {
+		await filtrosPadrao.temColunas(); // a coluna e o campo "Filtros padrão" só entram no catálogo com as colunas no banco
 		res.json(await listagem.listar(DreModelo, req.query, { filtros: filtrosModelo, textos: ['codigo', 'nome', 'descricao'], ordenacoes: ORDENACOES }));
 	} catch (erro) {
 		responderErro(res, erro, 'listar os modelos de DRE');
@@ -176,7 +186,20 @@ module.exports.index = async function (req, res) {
 };
 
 /** GET /dre_modelo/filtros — catálogo do filtro avançado. */
-module.exports.filtros = (req, res) => filtrosModelo.catalogo(req, res);
+module.exports.filtros = async (req, res) => {
+	await filtrosPadrao.temColunas().catch(() => false);
+	return filtrosModelo.catalogo(req, res);
+};
+
+/** GET /dre_modelo/empresas — empresas liberadas ao usuário, para o card "Filtros padrão no DRE" do cadastro. */
+module.exports.empresas = async function (req, res) {
+	try {
+		const { empresas, todas_liberadas } = await dre.empresasLiberadas(req);
+		res.json({ total: empresas.length, todas_liberadas, filtros_padrao_disponivel: await filtrosPadrao.temColunas(), data: empresas });
+	} catch (erro) {
+		responderErro(res, erro, 'carregar as empresas');
+	}
+};
 
 /** GET /dre_modelo/contas — plano financeiro inteiro (ativo e inativo) para o editor de blocos. */
 module.exports.contas = async function (req, res) {
@@ -190,7 +213,7 @@ module.exports.contas = async function (req, res) {
 
 module.exports.read = async function (req, res) {
 	try {
-		res.json(await modeloParaTela(codigoDe(req.params.id)));
+		res.json(await modeloParaTela(req, codigoDe(req.params.id)));
 	} catch (erro) {
 		responderErro(res, erro, 'carregar o modelo de DRE');
 	}
@@ -205,6 +228,8 @@ module.exports.create = async function (req, res) {
 		if (!String(nome || '').trim()) problemas.push('Informe o nome do modelo.');
 		let blocos = [];
 		try { blocos = (await prepararBlocos(req.body ? req.body.blocos || [] : [])) || []; } catch (e) { if (e instanceof ErroDre) problemas.push(...(e.detalhes.erros || [e.message])); else throw e; }
+		let filtros;
+		try { filtros = await filtrosPadrao.preparar(req, req.body ? req.body.filtros_padrao : undefined, null); } catch (e) { if (e instanceof ErroDre) problemas.push(...(e.detalhes.erros || [e.message])); else throw e; }
 		if (problemas.length) throw new ErroDre('invalido', problemas.join(' '), { erros: problemas });
 
 		const modelo = await DreModelo.create({
@@ -212,10 +237,11 @@ module.exports.create = async function (req, res) {
 			ativo: ativo === 'N' ? 'N' : 'S', data_cadastro: new Date(),
 		}, { transaction });
 		await gravarBlocos(modelo.codigo, blocos, transaction);
+		await filtrosPadrao.gravar(modelo.codigo, filtros, transaction);
 		await transaction.commit();
 		const depois = await modeloParaLog(modelo.codigo);
 		await auditoria.registrar(req, { ...LOG, registroId: modelo.codigo, acao: 'I', depois, descricao: modelo.nome });
-		res.status(201).json(await modeloParaTela(modelo.codigo));
+		res.status(201).json(await modeloParaTela(req, modelo.codigo));
 	} catch (erro) {
 		await transaction.rollback().catch(() => null);
 		responderErro(res, erro, 'cadastrar o modelo de DRE');
@@ -234,6 +260,8 @@ module.exports.update = async function (req, res) {
 		if (nome !== undefined && !String(nome || '').trim()) problemas.push('Informe o nome do modelo.');
 		let prontos;
 		try { prontos = await prepararBlocos(blocos); } catch (e) { if (e instanceof ErroDre) problemas.push(...(e.detalhes.erros || [e.message])); else throw e; }
+		let filtros;
+		try { filtros = await filtrosPadrao.preparar(req, (req.body || {}).filtros_padrao, await filtrosPadrao.ler(codigo)); } catch (e) { if (e instanceof ErroDre) problemas.push(...(e.detalhes.erros || [e.message])); else throw e; }
 		if (problemas.length) throw new ErroDre('invalido', problemas.join(' '), { erros: problemas });
 
 		const antes = await modeloParaLog(codigo);
@@ -243,9 +271,10 @@ module.exports.update = async function (req, res) {
 		if (ativo !== undefined) dados.ativo = ativo === 'N' ? 'N' : 'S';
 		await modelo.update(dados, { transaction });
 		if (prontos) await gravarBlocos(codigo, prontos, transaction);
+		await filtrosPadrao.gravar(codigo, filtros, transaction);
 		await transaction.commit();
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes, depois: await modeloParaLog(codigo), descricao: dados.nome || modelo.nome });
-		res.json({ message: `Modelo de DRE ${codigo} atualizado.`, data: await modeloParaTela(codigo) });
+		res.json({ message: `Modelo de DRE ${codigo} atualizado.`, data: await modeloParaTela(req, codigo) });
 	} catch (erro) {
 		await transaction.rollback().catch(() => null);
 		responderErro(res, erro, 'alterar o modelo de DRE');
@@ -287,7 +316,20 @@ module.exports.opcoes = async function (req, res) {
 	}
 };
 
-/** GET /dre_modelo/:id/apurar — DRE do modelo no período (de, ate, regime, situacao, filial, projeto, centro_custo, transacoes, custo, descontar_devolucoes). */
+/**
+ * GET /dre_modelo/:id/filtros_padrao — filtros padrão do modelo para o DRE Gerencial preencher ao escolher o modelo:
+ * só as empresas liberadas ao usuário (as demais contadas em empresas_ignoradas) e os códigos que ainda existem.
+ */
+module.exports.filtrosPadrao = async function (req, res) {
+	if (await barrar(req, res, PERMISSAO.dre)) return;
+	try {
+		res.json(await filtrosPadrao.paraDashboard(req, codigoDe(req.params.id)));
+	} catch (erro) {
+		responderErro(res, erro, 'carregar os filtros padrão do modelo');
+	}
+};
+
+/** GET /dre_modelo/:id/apurar — DRE do modelo no período (de, ate, regime, situacao, filial e projeto (listas), centro_custo, transacoes, custo, descontar_devolucoes). */
 module.exports.apurar = async function (req, res) {
 	if (await barrar(req, res, PERMISSAO.dre)) return;
 	try {

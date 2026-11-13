@@ -7,6 +7,7 @@ const filiais = require('../../utils/filiais_usuario');
 const estoqueUnidades = require('../../services/estoque/unidades');
 const regras = require('../../services/compras/solicitacao_compra');
 const regrasServico = require('../../services/compras/solicitacao_servico');
+const situacaoCalc = require('../../services/compras/solicitacao_situacao');
 const c = require('./solicitacao_compra');
 const sv = require('./solicitacao_servico');
 
@@ -50,7 +51,9 @@ async function carregarPedidas(req, pedidas, transaction) {
 	const temS = new Set(servicos.map((s) => Number(s.codigo)));
 	pedidas.P.filter((x) => !temP.has(x)).forEach((x) => faltando.push(impedimento('P', x, motivo)));
 	pedidas.S.filter((x) => !temS.has(x)).forEach((x) => faltando.push(impedimento('S', x, motivo)));
-	return { lista: [...produtos, ...servicos], produtos, servicos, faltando };
+	// Situação calculada (em compra, atendida pela nota, pedido cancelado...) para as regras das ações
+	const lista = await c.comCalculo([...produtos, ...servicos], transaction);
+	return { lista, produtos: lista.filter((x) => x.tipo !== 'S'), servicos: lista.filter((x) => x.tipo === 'S'), faltando };
 }
 
 /**
@@ -92,17 +95,80 @@ async function servicosAguardandoDaCotacao(cotacao, servicos, transaction) {
 	return linhas.map((l) => ({ ...l, tipo: 'S' }));
 }
 
-/** Depois que a cotação gerou o orçamento: histórico de cada solicitação atendida e aviso aos solicitantes. */
-async function atendidasPelaCotacao(req, lista, { cotacao, orcamentos = [] } = {}) {
+/**
+ * Depois que a cotação gerou o orçamento: histórico de cada solicitação ("entrou no orçamento X pela cotação Y") e o aviso
+ * "entrou no orçamento X" aos solicitantes, um por orçamento (decisão 4). A gravada continua 'A' (decisão 3: o desktop não
+ * oferece a solicitação de novo); a tela mostra "Em compra" pela situação calculada.
+ */
+async function atendidasPelaCotacao(req, lista, { cotacao } = {}) {
 	if (!lista || !lista.length) return;
-	const origem = `pela cotação ${cotacao}${orcamentos.length === 1 ? ` (orçamento ${orcamentos[0]})` : ''}`;
+	const vinculo = require('./solicitacao_compra_vinculo');
+	const porOrcamento = new Map();
 	for (const s of lista) {
-		await auditoria.registrar(req, {
-			...(s.tipo === 'S' ? sv.LOG : c.LOG), registroId: s.codigo, acao: 'A', descricao: `atendida pela cotação ${cotacao}${s.orcamento ? `, orçamento ${s.orcamento}` : ''}`,
-			antes: { situacao: regras.SITUACOES.W }, depois: { situacao: regras.SITUACOES.A },
-		}).catch((e) => console.error('Auditoria da solicitação de compra:', e.message));
+		const k = Number(s.orcamento) || 0;
+		if (!porOrcamento.has(k)) porOrcamento.set(k, []);
+		porOrcamento.get(k).push({ ...s, tipo: s.tipo === 'S' ? 'S' : 'P', situacao_calculada_nome: regras.SITUACOES.W });
 	}
-	await notificarSituacao(lista, 'A', { usuario: Number(req.userId) || 0, origem });
+	for (const [orcamento, itens] of porOrcamento) {
+		await vinculo.avisarEntrada(req, itens, { numero: orcamento, pedido: false, descricao: `entrou no orçamento ${orcamento} pela cotação ${cotacao}` });
+	}
+}
+
+/** Motivo que impede a mudança de situação, com a situação calculada (em compra, atendida pela nota). */
+function bloqueioDaSituacao(s, nova) {
+	if (nova === 'W') return situacaoCalc.bloqueioVoltarAguardando(s);
+	const motivo = regras.bloqueioSituacao(s, nova);
+	if (motivo) return motivo;
+	if (s.situacao_calculada === 'C' && s.compra) return `está em compra no ${s.compra.tipo === 'P' ? 'pedido' : 'orçamento'} ${s.compra.numero}`;
+	if (s.situacao_calculada === 'A') return 'já foi atendida pelo faturamento';
+	return '';
+}
+
+/**
+ * Grava "aguardando" (dentro da transação) e desfaz os vínculos com o orçamento/pedido: LIG_ID_COTACAO = 0 e o item da
+ * cotação deixa de apontar para a solicitação (pro_cota.LIG_ID_SOLICITACAO = 0, o mesmo que o desktop faz ao excluir a
+ * cotação), o vínculo direto sai e, no serviço, LIG_ID_ORCAMENTO = 0. Na cotação em aberto sem orçamento para o item, a
+ * solicitação continua ligada a ela (só a situação muda).
+ */
+async function voltarParaAguardando(lista, usuario, transaction) {
+	for (const s of lista) {
+		const manterCotacao = !s.compra && s.em_cotacao && s.cotacao_situacao === 'EA';
+		if (s.tipo === 'S') {
+			await executar(`UPDATE ${P()}_principal.solic_servico SET SITUACAO = 'W', MOTIVO_REJEICAO = '', ALTERADO_POR = :usuario, ALTERADO_EM = NOW(),
+				LIG_ID_COTACAO = IF(:manter, LIG_ID_COTACAO, 0), LIG_ID_ORCAMENTO = 0 WHERE CODIGO = :codigo`,
+			{ usuario, manter: manterCotacao ? 1 : 0, codigo: s.codigo }, transaction);
+		} else {
+			await executar(`UPDATE ${P()}_principal.solic_compra SET SITUACAO = 'W', MOTIVO_REJEICAO = NULL,
+				LIG_ID_COTACAO = IF(:manter, LIG_ID_COTACAO, 0) WHERE CODIGO = :codigo`, { manter: manterCotacao ? 1 : 0, codigo: s.codigo }, transaction);
+			if (s.compra) await executar(`UPDATE ${P()}_principal.pro_cota SET LIG_ID_SOLICITACAO = 0 WHERE LIG_ID_SOLICITACAO = :codigo`, { codigo: s.codigo }, transaction);
+		}
+		await executar(`DELETE FROM ${P()}_principal.solic_compra_vinculo WHERE TIPO = :tipo AND SOLICITACAO = :codigo`, { tipo: s.tipo === 'S' ? 'S' : 'P', codigo: s.codigo }, transaction);
+	}
+}
+
+/** Agrupa as solicitações pelo orçamento/pedido (para um aviso por compra). */
+function porCompra(lista) {
+	const grupos = new Map();
+	for (const s of lista) {
+		const k = s.compra.numero;
+		if (!grupos.has(k)) {
+			const motivo = s.compra.situacao === 'RE' ? 'reprovado' : 'cancelado';
+			grupos.set(k, { opcoes: { numero: k, pedido: s.compra.tipo === 'P', motivo, porque: s.aviso_compra || '' }, lista: [] });
+		}
+		grupos.get(k).lista.push(s);
+	}
+	return [...grupos.values()];
+}
+
+/** Grava os avisos no sino; falha só vai para o log. */
+async function enviarAvisos(avisos) {
+	for (const n of avisos) {
+		try {
+			await notificacao.criar(n.usuario, n.dados);
+		} catch (erro) {
+			console.error('Notificação da solicitação de compra:', erro.message);
+		}
+	}
 }
 
 /**
@@ -128,17 +194,22 @@ async function situacao(req, res) {
 		let impedidas = [];
 		await db_principal.transaction(async (transaction) => {
 			const { lista, faltando } = await carregarPedidas(req, pedidas, transaction);
-			impedidas = [...faltando, ...lista.map((s) => impedimento(s.tipo, s.codigo, regras.bloqueioSituacao(s, nova))).filter((x) => x.motivo)];
+			impedidas = [...faltando, ...lista.map((s) => impedimento(s.tipo, s.codigo, bloqueioDaSituacao(s, nova))).filter((x) => x.motivo)];
 			if (impedidas.length) return;
 			antes = lista;
+			if (nova === 'W') {
+				// Voltar para aguardando (decisão 5): desfaz os vínculos com o orçamento/pedido cancelado, reprovado, baixado sem
+				// nota ou excluído; numa cotação ainda em aberto sem orçamento para o item, continua ligada a ela
+				await voltarParaAguardando(lista, Number(req.userId) || 0, transaction);
+				return;
+			}
 			if (pedidas.P.length) {
 				await executar(`UPDATE ${P()}_principal.solic_compra SET SITUACAO = :nova, MOTIVO_REJEICAO = :motivo WHERE CODIGO IN (:codigos)`,
 					{ nova, motivo: nova === 'R' ? c.paraLatin1(motivo) : null, codigos: pedidas.P }, transaction);
 			}
 			if (pedidas.S.length) {
-				// Voltar para aguardando solta a ligação perdida com a cotação (o serviço já tinha saído dela)
-				await executar(`UPDATE ${P()}_principal.solic_servico SET SITUACAO = :nova, MOTIVO_REJEICAO = :motivo, ALTERADO_POR = :usuario, ALTERADO_EM = NOW(),
-					LIG_ID_COTACAO = IF(:nova = 'W', 0, LIG_ID_COTACAO) WHERE CODIGO IN (:codigos)`,
+				await executar(`UPDATE ${P()}_principal.solic_servico SET SITUACAO = :nova, MOTIVO_REJEICAO = :motivo, ALTERADO_POR = :usuario, ALTERADO_EM = NOW()
+					WHERE CODIGO IN (:codigos)`,
 				{ nova, motivo: nova === 'R' ? motivo : '', usuario: Number(req.userId) || 0, codigos: pedidas.S }, transaction);
 			}
 		});
@@ -150,13 +221,19 @@ async function situacao(req, res) {
 			});
 		}
 		for (const s of antes) {
+			const desfeito = nova === 'W' && s.aviso_compra ? ` (${s.aviso_compra})` : '';
 			await auditoria.registrar(req, {
-				...(s.tipo === 'S' ? sv.LOG : c.LOG), registroId: s.codigo, acao: 'A', descricao: verbo,
-				antes: { situacao: s.situacao_nome, motivo_rejeicao: s.motivo_rejeicao || '' },
+				...(s.tipo === 'S' ? sv.LOG : c.LOG), registroId: s.codigo, acao: 'A', descricao: `${verbo}${desfeito}`,
+				antes: { situacao: s.situacao_calculada_nome || s.situacao_nome, motivo_rejeicao: s.motivo_rejeicao || '' },
 				depois: { situacao: regras.SITUACOES[nova], motivo_rejeicao: nova === 'R' ? motivo : '' },
 			});
 		}
-		await notificarSituacao(antes.map((s) => ({ ...s, motivo })), nova, { usuario: Number(req.userId) || 0 });
+		if (nova === 'W') {
+			// Aviso "voltou para aguardando: pedido X cancelado" só quando havia orçamento/pedido desfeito
+			for (const grupo of porCompra(antes.filter((s) => s.compra))) {
+				await enviarAvisos(situacaoCalc.avisos(grupo.lista, 'voltou', { usuario: Number(req.userId) || 0, ...grupo.opcoes }));
+			}
+		} else await notificarSituacao(antes.map((s) => ({ ...s, motivo })), nova, { usuario: Number(req.userId) || 0 });
 		const qtd = antes.length;
 		const plural = { A: 'atendidas', R: 'rejeitadas', W: 'voltaram para aguardando' }[nova];
 		res.json({ message: qtd === 1 ? `Solicitação ${antes[0].numero} ${verbo}.` : `${qtd} solicitações ${plural}.`, codigos: antes.map((s) => s.codigo), chaves: antes.map((s) => s.chave) });
@@ -164,6 +241,15 @@ async function situacao(req, res) {
 		console.error('Erro ao alterar a situação de solicitações de compra:', erro);
 		res.status(500).json({ message: 'Erro ao alterar a situação. Nada foi gravado.' });
 	}
+}
+
+/** Motivo que impede a exclusão: em cotação (regras) ou em compra / atendida pelo faturamento (o caminho é rejeitar). */
+function bloqueioDaExclusao(s) {
+	const motivo = regras.bloqueioExclusao(s);
+	if (motivo) return motivo;
+	if (s.situacao_calculada === 'C' && s.compra) return `está em compra no ${s.compra.tipo === 'P' ? 'pedido' : 'orçamento'} ${s.compra.numero}`;
+	if (s.situacao_calculada === 'A' && s.atendimento && s.atendimento.por_nota) return 'foi atendida pelo faturamento';
+	return '';
 }
 
 /** Exclui as solicitações (tudo ou nada); devolve a resposta HTTP. */
@@ -175,9 +261,12 @@ async function excluirLista(req, res, pedidas) {
 	let anexos = new Map();
 	await db_principal.transaction(async (transaction) => {
 		const { lista, faltando } = await carregarPedidas(req, pedidas, transaction);
-		impedidas = [...faltando, ...lista.map((s) => impedimento(s.tipo, s.codigo, regras.bloqueioExclusao(s))).filter((x) => x.motivo)];
+		impedidas = [...faltando, ...lista.map((s) => impedimento(s.tipo, s.codigo, bloqueioDaExclusao(s))).filter((x) => x.motivo)];
 		if (impedidas.length) return;
 		antes = lista;
+		for (const [tipo, codigos] of [['P', pedidas.P], ['S', pedidas.S]]) {
+			if (codigos.length) await executar(`DELETE FROM ${P()}_principal.solic_compra_vinculo WHERE TIPO = :tipo AND SOLICITACAO IN (:codigos)`, { tipo, codigos }, transaction);
+		}
 		if (pedidas.P.length) await executar(`DELETE FROM ${P()}_principal.solic_compra WHERE CODIGO IN (:codigos)`, { codigos: pedidas.P }, transaction);
 		if (pedidas.S.length) {
 			anexos = await sv.anexosDe(pedidas.S, transaction);
@@ -312,8 +401,10 @@ async function estoquePorSetor(req, produto) {
 async function resumo(req, res) {
 	try {
 		if (!(await c.exigir(req, res, 'consultar', 'consultar solicitações de compra'))) return;
-		const s = await c.carregar(req.params.id, { visivel: await c.visibilidade(req) });
-		if (!s) return res.status(404).json({ message: 'Solicitação de compra não encontrada.' });
+		const lida = await c.carregar(req.params.id, { visivel: await c.visibilidade(req) });
+		if (!lida) return res.status(404).json({ message: 'Solicitação de compra não encontrada.' });
+		const [s] = await c.comCalculo([lida]);
+		const faturamento = await c.faturamentoDe(req, s);
 		const verCusto = await c.pode(req, 'custos');
 		const ff = await filiais.condicao(req, 'nf.FILIAL');
 		const [estoque, outras, [compra], [produto], cotacao, permissoes, decimais] = await Promise.all([
@@ -350,8 +441,10 @@ async function resumo(req, res) {
 			ultima_compra: compra ? { ...compra, ...estoqueUnidades.camposItem(compra), unitario: verCusto ? numero(compra.unitario) : null } : null,
 			custos: verCusto ? { ultimo_custo: numero(produto && produto.ult_custo) } : { bloqueado: true, mensagem: aviso },
 			cotacao_info: cotacao,
+			faturamento,
 			bloqueio_alteracao: regras.bloqueioAlteracao(s) || null,
-			bloqueio_exclusao: regras.bloqueioExclusao(s) || null,
+			bloqueio_voltar_aguardando: situacaoCalc.bloqueioVoltarAguardando(s) || null,
+			bloqueio_exclusao: bloqueioDaExclusao(s) || null,
 			permissoes,
 			decimais_quantidade: decimais,
 		});
@@ -376,4 +469,4 @@ async function cotacaoLigada(s) {
 	return { ...k, quantidade: k.quantidade === null ? null : numero(k.quantidade), situacao_nome: nomes[k.situacao] || k.situacao, orcamentos };
 }
 
-module.exports = { situacao, excluir, excluirServico, excluirVarias, paraCotacao, resumo, notificarSituacao, aguardandoDaCotacao, servicosAguardandoDaCotacao, atendidasPelaCotacao };
+module.exports = { situacao, excluir, excluirServico, excluirVarias, paraCotacao, resumo, notificarSituacao, aguardandoDaCotacao, servicosAguardandoDaCotacao, atendidasPelaCotacao, bloqueioDaExclusao };

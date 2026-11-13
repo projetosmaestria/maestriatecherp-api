@@ -231,6 +231,10 @@ const TELAS = {
 		const f = require('../compra/solicitacao_compra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	necessidade_compra: () => {
+		const f = require('../compra/necessidade_compra_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	contas_receber: () => {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
@@ -449,7 +453,8 @@ const TELAS = {
 	},
 	redes_grupos: () => {
 		const f = require('./rede_grupo_filtros');
-		return { colunas: f.colunas(), permitido: f.permitido };
+		// Colunas das cores só com o script_redes_cores.sql aplicado
+		return { colunas: f.colunasDisponiveis, permitido: f.permitido };
 	},
 	regioes: () => {
 		const f = require('./regiao_filtros');

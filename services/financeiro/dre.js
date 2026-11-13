@@ -100,7 +100,7 @@ function condicoes(filtros, filiaisLista, rateio) {
 	if (filiaisLista !== null) lista.push('P.FILIAL + 0 IN (:filiais)');
 	const [plano, projeto, centro] = rateio ? ['ra.PLANO_ID', 'ra.PROJETO_ID', 'ra.CENTROCUSTO_ID'] : ['P.CENTRO_CUSTO', 'P.ID_PROJETO', 'P.DEPART'];
 	lista.push(`${plano} IN (:planos)`);
-	if (filtros.projeto) lista.push(`${projeto} = :projeto`);
+	if (filtros.projetos && filtros.projetos.length) lista.push(`${projeto} IN (:projetos)`);
 	if (filtros.centrosCusto.length) lista.push(`${centro} IN (:centrosCusto)`);
 	return lista.join('\n           AND ');
 }
@@ -134,7 +134,7 @@ function substituicoes(filtros, filiaisLista, planoIds) {
 		competencias: filtros.periodos.map(calculo.competenciaDoTitulo),
 		inicio: `${filtros.periodos[0]}-01`,
 		fim: calculo.ultimoDia(filtros.periodos[filtros.periodos.length - 1]),
-		projeto: filtros.projeto,
+		projetos: filtros.projetos && filtros.projetos.length ? filtros.projetos : [-1],
 		centrosCusto: filtros.centrosCusto.length ? filtros.centrosCusto : [-1],
 		filiais: filiaisLista && filiaisLista.length ? filiaisLista : [-1],
 	};
@@ -204,7 +204,7 @@ async function regimePadrao() {
  */
 async function apurar(req, codigo, query) {
 	const filtros = await filtrosDaRequisicao(query);
-	const lista = await cmv.empresasDaApuracao(req, filtros.filial);
+	const lista = await cmv.empresasDaApuracao(req, filtros.empresas);
 	const modelo = await carregarModelo(codigo);
 	const todosPlanos = await planos();
 	const avisos = [];
@@ -244,6 +244,8 @@ async function apurar(req, codigo, query) {
 	return {
 		modelo: { codigo: modelo.codigo, nome: modelo.nome, descricao: modelo.descricao, ativo: modelo.ativo },
 		filtros: { ...filtros, filiais: lista },
+		// Nomes das empresas, projetos e centros de custo escolhidos (descrição dos filtros na exportação)
+		rotulos: await rotulosDosFiltros(req, filtros),
 		periodos: filtros.periodos,
 		base,
 		linhas: linhas.map((l) => ({
@@ -297,7 +299,7 @@ async function titulos(req, codigo, query) {
 		if (!filtros.periodos.includes(periodo)) throw new ErroDre('invalido', 'O mês escolhido está fora do período do DRE.');
 		filtros.periodos = [periodo];
 	}
-	const lista = await cmv.empresasDaApuracao(req, filtros.filial);
+	const lista = await cmv.empresasDaApuracao(req, filtros.empresas);
 	const modelo = await carregarModelo(codigo);
 	const bloco = modelo.blocos.find((b) => b.ordem === Number(query.bloco));
 	if (!bloco) throw new ErroDre('nao_encontrado', 'Linha do DRE não encontrada.');
@@ -335,7 +337,7 @@ async function titulos(req, codigo, query) {
 		planos: (contaEscolhida ? [planoId] : bloco.contas).map((id) => porCodigo.get(id)).filter(Boolean).map((p) => ({ codigo: Number(p.CODIGO), cod_contabil: p.COD_CONTABIL, nome: p.NOME })),
 		// Contas escolhidas e subcontas (para abrir Contas a pagar/receber já filtradas pelo plano)
 		planos_todos: ids.map((id) => porCodigo.get(id)).filter(Boolean).map((p) => ({ codigo: Number(p.CODIGO), rotulo: `${p.COD_CONTABIL} - ${p.NOME}` })),
-		filtros: { regime: filtros.regime, situacao: filtros.situacao, de: filtros.periodos[0], ate: filtros.periodos[filtros.periodos.length - 1], filial: filtros.filial },
+		filtros: { regime: filtros.regime, situacao: filtros.situacao, de: filtros.periodos[0], ate: filtros.periodos[filtros.periodos.length - 1], filial: filtros.filial, empresas: filtros.empresas, projetos: filtros.projetos },
 		data: data.map((t) => {
 			const plano = porCodigo.get(Number(t.plano));
 			return {
@@ -401,8 +403,15 @@ async function gravarValores(req, codigo, body) {
 // ---------------------------------------------------------------------------------------------------------------
 // Opções da tela
 
-/** Empresas liberadas (nome conforme o parâmetro "Nome das empresas nas listas"), transações de venda e regime padrão. */
-async function opcoes(req) {
+/** Nomes dos filtros escolhidos: { empresas: ['1 - Matriz'], projetos: [...], centros_custo: [...] }. */
+async function rotulosDosFiltros(req, filtros) {
+	const detalhe = await require('./dre_filtros_padrao').detalhar(req, { empresas: filtros.empresas, projetos: filtros.projetos, centros_custo: filtros.centrosCusto });
+	const texto = (lista) => lista.map((i) => `${i.codigo} - ${i.nome}`);
+	return { empresas: texto(detalhe.empresas), projetos: texto(detalhe.projetos), centros_custo: texto(detalhe.centros_custo) };
+}
+
+/** Empresas liberadas ao usuário, com o nome conforme o parâmetro "Nome das empresas nas listas". */
+async function empresasLiberadas(req) {
 	const lista = await filiais.permitidas(req);
 	let exibir = 'Z';
 	try {
@@ -413,6 +422,12 @@ async function opcoes(req) {
 	const filtro = lista === null ? '' : `WHERE FILIAL IN (${lista.length ? lista.join(',') : '-1'})`;
 	const empresas = await consultarPrincipal(`SELECT FILIAL codigo, TRIM(COALESCE(NULLIF(TRIM(${coluna}), ''), NULLIF(TRIM(NOME_FANTASIA), ''), RAZAO_SOCIAL)) nome,
 		COALESCE(ATIVO, 'S') ativo FROM empresas ${filtro} ORDER BY FILIAL`, {});
+	return { lista, empresas, todas_liberadas: lista === null };
+}
+
+/** Empresas liberadas, transações de venda e regime padrão. */
+async function opcoes(req) {
+	const { lista, empresas } = await empresasLiberadas(req);
 	const transacoes = await cmv.transacoesDeVenda(lista);
 	return {
 		empresas,
@@ -428,5 +443,5 @@ async function opcoes(req) {
 
 module.exports = {
 	CALCULADAS, ErroDre, planos, carregarModelo, sqlSomaTitulos, sqlListaTitulos, somarTitulos, apurar, titulos,
-	gravarValores, opcoes, valoresDigitados, regimePadrao, expressoesValor,
+	gravarValores, opcoes, empresasLiberadas, rotulosDosFiltros, valoresDigitados, regimePadrao, expressoesValor,
 };

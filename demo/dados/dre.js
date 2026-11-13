@@ -6,11 +6,15 @@
 //   - variável "Pró-labore" em uso (exclusão bloqueada com 409) e "Bonificações concedidas" sem uso (pode excluir);
 //   - títulos pagos/recebidos com juros e desconto (valor pago diferente do valor: regime de caixa);
 //   - uma nota de devolução de venda com itens de produto (abatida do CMV);
-//   - Juliana (colaboradora 4, liberada só na empresa 1) com acesso ao DRE (149.01), para o filtro de empresas.
+//   - Juliana (colaboradora 4, liberada só na empresa 1) com acesso ao DRE (149.01), para o filtro de empresas;
+//   - modelo "DRE por obra (projetos)" com filtros padrão (empresas 1 e 2, projetos 1 a 3, centros de custo Loja e
+//     Administrativo): o DRE Gerencial já preenche os filtros ao escolher o modelo; para a Juliana a empresa 2 é
+//     ignorada com aviso. Precisa de scripts_banco/script_dre_modelo_filtros.sql.
 // Reexecutável: o que já existe não é criado de novo.
 const u = require('./util');
 
 const NOME_MODELO = 'DRE com variáveis digitadas';
+const NOME_MODELO_FILTROS = 'DRE por obra (projetos)';
 const mes = (deslocamento) => {
   const d = new Date();
   d.setDate(1);
@@ -64,6 +68,31 @@ async function gerar(ctx) {
       if (atual && atual.blocos) {
         const blocos = atual.blocos.map((b) => ({ ...b, base_percentual: /receita l[ií]quida/i.test(b.nome) }));
         await u.api('PUT', `/dre_modelo/${mensal.codigo}`, { nome: atual.nome, descricao: atual.descricao, ativo: atual.ativo, blocos }, { tolerar: true });
+      }
+    }
+  }
+
+  // Modelo com filtros padrão no DRE (mesma estrutura do mensal), cadastrado pela API para o histórico registrar
+  let comFiltros = 0;
+  const [temColunas] = await u.sql(`SELECT COUNT(*) qtd FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'dre_modelo' AND COLUMN_NAME = 'FILTRO_PROJETOS'`, [`${u.PREFIXO}_financeiro`]);
+  const [jaFiltros] = await u.sql(`SELECT CODIGO codigo FROM ${T('financeiro', 'dre_modelo')} WHERE NOME = ?`, [NOME_MODELO_FILTROS]);
+  if (!temColunas.qtd) {
+    ctx.avisos.push('DRE: colunas FILTRO_* ausentes em dre_modelo — aplique scripts_banco/script_dre_modelo_filtros.sql no demo');
+  } else if (!jaFiltros && mensal) {
+    const base = await u.api('GET', `/dre_modelo/${mensal.codigo}`, undefined, { tolerar: true });
+    if (base && base.blocos) {
+      const r = await u.api('POST', '/dre_modelo', {
+        nome: NOME_MODELO_FILTROS,
+        descricao: 'Resultado das obras: já abre filtrado pelas empresas, projetos e centros de custo das obras',
+        ativo: 'S',
+        blocos: base.blocos.map((b) => ({ ...b, contas: b.contas })),
+        filtros_padrao: { empresas: [1, 2], projetos: [1, 2, 3], centros_custo: [1, 3] },
+      }, { tolerar: true });
+      const codigo = r ? u.idDe(r) : null;
+      // Uma alteração depois do cadastro, para o histórico mostrar o filtro padrão mudando
+      if (codigo) {
+        await u.api('PUT', `/dre_modelo/${codigo}`, { filtros_padrao: { empresas: [1, 2], projetos: [1, 2, 3, 6], centros_custo: [1, 3] } }, { tolerar: true });
+        comFiltros = 1;
       }
     }
   }
@@ -131,7 +160,7 @@ async function gerar(ctx) {
   await u.sql(`INSERT INTO ${T('principal', 'permissoes')} (VENDEDOR, OPCOES) SELECT 4, '149.01' FROM DUAL
     WHERE NOT EXISTS (SELECT 1 FROM ${T('principal', 'permissoes')} WHERE VENDEDOR = 4 AND OPCOES = '149.01')`);
 
-  Object.assign(ctx.contagem, { 'DRE: valores digitados': valores, 'DRE: títulos com juros/desconto': titulos, 'DRE: devoluções de venda': devolucao });
+  Object.assign(ctx.contagem, { 'DRE: modelo com filtros padrão': comFiltros, 'DRE: valores digitados': valores, 'DRE: títulos com juros/desconto': titulos, 'DRE: devoluções de venda': devolucao });
 }
 
 module.exports = { gerar };

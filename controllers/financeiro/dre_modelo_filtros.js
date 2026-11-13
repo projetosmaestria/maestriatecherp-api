@@ -1,4 +1,5 @@
 const { catalogoPublico } = require('../../utils/filtro_avancado');
+const filtrosPadrao = require('../../services/financeiro/dre_filtros_padrao');
 
 /*
  * Filtro avançado e colunas da grid de Financeiro > Modelos de DRE (controllers/financeiro/dre_modelo.js).
@@ -11,6 +12,13 @@ const CONTAS = '(SELECT COUNT(DISTINCT c.PLANO_ID) FROM dre_modelo_bloco_conta c
 const VARIAVEIS = "(SELECT GROUP_CONCAT(DISTINCT v.NOME ORDER BY b.ORDEM SEPARATOR ', ') FROM dre_modelo_bloco b JOIN dre_variavel v ON v.CODIGO = b.VARIAVEL_ID WHERE b.DRE_MODELO_ID = dre_modelo.CODIGO)";
 const COM_VARIAVEL = (origem) => `IF(EXISTS (SELECT 1 FROM dre_modelo_bloco b JOIN dre_variavel v ON v.CODIGO = b.VARIAVEL_ID WHERE b.DRE_MODELO_ID = dre_modelo.CODIGO AND v.ORIGEM = '${origem}'), 'S', 'N')`;
 const BASE = "(SELECT b.NOME FROM dre_modelo_bloco b WHERE b.DRE_MODELO_ID = dre_modelo.CODIGO AND b.BASE_PERCENTUAL = 'S' LIMIT 1)";
+// Filtros padrão no DRE (script_dre_modelo_filtros.sql): só entram no catálogo quando a base tem as colunas
+const COM_FILTRO = (coluna) => `IF(TRIM(IFNULL(dre_modelo.${coluna}, '')) <> '', 'S', 'N')`;
+const QTD_FILTRO = (coluna) => `IF(TRIM(IFNULL(dre_modelo.${coluna}, '')) = '', 0, LENGTH(dre_modelo.${coluna}) - LENGTH(REPLACE(dre_modelo.${coluna}, ',', '')) + 1)`;
+const RESUMO_FILTROS = `TRIM(BOTH ' · ' FROM CONCAT_WS(' · ',
+	IF(${QTD_FILTRO('FILTRO_EMPRESAS')} > 0, CONCAT(${QTD_FILTRO('FILTRO_EMPRESAS')}, ' empresa(s)'), NULL),
+	IF(${QTD_FILTRO('FILTRO_PROJETOS')} > 0, CONCAT(${QTD_FILTRO('FILTRO_PROJETOS')}, ' projeto(s)'), NULL),
+	IF(${QTD_FILTRO('FILTRO_CENTROS_CUSTO')} > 0, CONCAT(${QTD_FILTRO('FILTRO_CENTROS_CUSTO')}, ' centro(s) de custo'), NULL)))`;
 
 /** Campos do filtro avançado (inclusive os que não aparecem na grid). */
 function campos() {
@@ -27,6 +35,11 @@ function campos() {
 		usa_calculada: { rotulo: 'Usa variável calculada pelo sistema (CMV)', grupo: 'Variáveis', tipo: 'sn', sql: COM_VARIAVEL('C') },
 		usa_digitada: { rotulo: 'Usa variável digitada no DRE', grupo: 'Variáveis', tipo: 'sn', sql: COM_VARIAVEL('D') },
 		com_base: { rotulo: 'Base do % definida', grupo: 'Estrutura', tipo: 'sn', sql: `IF(${BASE} IS NULL, 'N', 'S')` },
+		...(filtrosPadrao.colunasConhecidas() ? {
+			filtro_empresas: { rotulo: 'Tem empresas no filtro padrão', grupo: 'Filtros padrão no DRE', tipo: 'sn', sql: COM_FILTRO('FILTRO_EMPRESAS') },
+			filtro_projetos: { rotulo: 'Tem projetos no filtro padrão', grupo: 'Filtros padrão no DRE', tipo: 'sn', sql: COM_FILTRO('FILTRO_PROJETOS') },
+			filtro_centros_custo: { rotulo: 'Tem centros de custo no filtro padrão', grupo: 'Filtros padrão no DRE', tipo: 'sn', sql: COM_FILTRO('FILTRO_CENTROS_CUSTO') },
+		} : {}),
 	};
 }
 
@@ -44,6 +57,9 @@ function colunas() {
 		contas: { rotulo: 'Contas do plano', grupo: 'Estrutura', tipo: 'contagem', sql: CONTAS },
 		base: { rotulo: 'Base do %', grupo: 'Estrutura', tipo: 'texto', sql: BASE },
 		descricao: { rotulo: 'Descrição', grupo: 'Identificação', tipo: 'texto', dado: 'descricao', ordem: 'descricao' },
+		...(filtrosPadrao.colunasConhecidas() ? {
+			filtros_padrao: { rotulo: 'Filtros padrão no DRE', grupo: 'Filtros padrão no DRE', tipo: 'texto', sql: `NULLIF(${RESUMO_FILTROS}, '')` },
+		} : {}),
 	};
 }
 

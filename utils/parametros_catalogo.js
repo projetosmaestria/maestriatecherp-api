@@ -98,6 +98,7 @@ const CAIXA_SISTEMA = {
 };
 const FINANCEIRO_EMPRESA = {
 	REC_PADRAO: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tipo de recebimento padrão (código)', ajuda: 'Código do tipo de pagamento/recebimento que já vem nas parcelas de vendas e notas desta empresa. O tipo padrão não pode ser inativado.' },
+	REC_PADRAO_DESC: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tipo de recebimento padrão do desconto de duplicatas (código)', ajuda: 'Código do tipo de pagamento/recebimento que já vem no filtro dos títulos ao montar um desconto de duplicatas e que fica nos títulos a pagar gerados na efetivação do desconto (juros, IOF, contrato e documento) e no cancelamento do desconto de um título. Vale no SAX desktop e no SAX Web (Financeiro > Descontos de duplicatas). Zero deixa sem tipo.' },
 	SETOR_PADRAO_PEDIDO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Setor padrão do pedido (código)', ajuda: 'Código do setor que já vem nos pedidos e nas notas desta empresa quando a configuração de vendas não define outro. Zero deixa sem setor padrão.' },
 };
 
@@ -154,6 +155,9 @@ const VENDAS_EMPRESA = {
 	TABELA_PRECO_PADRAO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tabela de preços padrão (código)', ajuda: 'Tabela de preços usada no orçamento novo sem tabela.' },
 	VER_CLIENTE_INATIVO: { ...SN, rotulo: 'Bloquear cliente inativo', ajuda: 'Não deixa usar cliente inativo no orçamento ("Este Cliente está Inativo!").' },
 	EXIGIR_MIDIA: { ...SN, rotulo: 'Exigir mídia', ajuda: `Exige a mídia nos orçamentos e nas notas com comissão desta empresa.${SO_DESKTOP_VENDAS}` },
+	// Etapa 6 do cálculo de impostos (docs/fiscal/08_etapa6_proposta.md): tipo 'transacao' = código de uma transação de
+	// saída para cliente, ativa, de venda/outras saídas/transferência da empresa (0/vazio = NULL), conferido na gravação
+	transacao_venda: { tipo: 'transacao', min: 0, max: 99999, padrao: null, tabela: 'empresa_parametros', rotulo: 'Transação dos orçamentos e pedidos do SAX Web e do aplicativo', ajuda: 'Transação fiscal usada para calcular os impostos (CFOP, regras de ICMS, IPI, PIS/COFINS, FCP e IBS/CBS) dos orçamentos, pedidos e ordens de serviço lançados no SAX Web e no aplicativo, gravada no pedido. Em branco, a tela mostra o campo Transação para o vendedor escolher (só as transações liberadas a ele) e ela passa a ser obrigatória para finalizar o pedido. Preenchida, o campo fica oculto e vale esta. Mudar a transação aqui vale para os orçamentos novos; os já gravados mantêm a deles. (Só no SAX Web e no aplicativo; o SAX desktop continua sem transação no orçamento.)' },
 };
 const FATURAMENTOS_SISTEMA = {
 	EXIBIR_NOME_CLI_FOR_GERENC: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia', RF: 'Razão social e fantasia', FR: 'Fantasia e razão social' }, rotulo: 'Nome do cliente/fornecedor nos faturamentos', ajuda: 'Qual nome aparece na listagem e na prévia das notas: a razão social (ou o nome do cliente), o nome fantasia (ou o apelido), ou os dois, nessa ordem.' },
@@ -338,6 +342,56 @@ const ACERTOS_EMPRESA = {
 	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda} No relatório de acertos de estoque do desktop, os custos usam estas casas; no SAX Web o relatório mostra os valores em reais com 2 casas.` },
 };
 
+// Transferências entre setores (VENDAS/CadTransferenciaEntreSetores.pas e TransferenciaEntreSetores.pas do desktop; tela
+// Compras e Estoque > Transferências entre setores). Parâmetros que a transferência lê, cada um no nível em que o desktop grava.
+const NA_TRANSFERENCIA = ' Na transferência entre setores';
+const TRANSFERENCIAS_SISTEMA = {
+	FORMULA_ESTOQUE_REAL: { ...SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL, ajuda: `${SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL.ajuda}${NA_TRANSFERENCIA} (SAX desktop e SAX Web), o estoque real do setor de origem por esta fórmula é o limite da quantidade: acima dele, gravar e efetuar exigem a permissão 053.07 (Efetuar com estoque insuficiente na origem) e pedem confirmação. No SAX Web a própria transferência em aberto não é descontada duas vezes (o desktop contava a transferência que está sendo efetuada como "a enviar").` },
+	INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda}${NA_TRANSFERENCIA} (SAX desktop e SAX Web), o custo gravado no item e no movimento de estoque de um produto indexado é o custo médio multiplicado pelo índice (a transferência não altera o custo do produto). No SAX Web, com o índice 0 o custo é gravado sem correção (o desktop gravava zero).` },
+	CONTR_LOTE_SERIE: { ...PRODUTOS_SISTEMA.CONTR_LOTE_SERIE, ajuda: `${PRODUTOS_SISTEMA.CONTR_LOTE_SERIE.ajuda}${NA_TRANSFERENCIA} (SAX desktop e SAX Web), o produto que controla pede os lotes/séries da quantidade, escolhidos entre os que têm saldo no setor de origem; ao efetuar, os mesmos lotes saem da origem e entram no destino.` },
+	LISTAR_LOTE_SERIE_PEDIDO: { ...LOTES_SISTEMA.LISTAR_LOTE_SERIE_PEDIDO, ajuda: `${LOTES_SISTEMA.LISTAR_LOTE_SERIE_PEDIDO.ajuda}${NA_TRANSFERENCIA} do desktop, com "Listar todos" a escolha só mostra os lotes existentes (sem o botão de acrescentar). (A diferença vale só no SAX desktop.)` },
+	COD_PROD_OUTROS: { ...ACERTOS_SISTEMA.COD_PROD_OUTROS, ajuda: 'Qual código do produto o SAX desktop aceita ao digitar o produto na transferência entre setores (e em outras telas de lançamento). (Só no SAX desktop: no SAX Web o produto é escolhido na busca de produtos, que procura ao mesmo tempo por nome, código, referência, nº do fabricante e código de barras.)' },
+};
+const TRANSFERENCIAS_EMPRESA = {
+	ESTOQUE_ZERADO: { ...ESTOQUE_EMPRESA.ESTOQUE_ZERADO, ajuda: `${ESTOQUE_EMPRESA.ESTOQUE_ZERADO.ajuda}${NA_TRANSFERENCIA} do SAX Web, com "Não" a saída que deixaria o saldo negativo na origem é recusada ao efetuar, salvo para quem tem a permissão 053.07; no estorno, vale para a saída do destino. A transferência do desktop confere só o estoque real da origem e a permissão 053.07.` },
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NA_TRANSFERENCIA} (SAX desktop e SAX Web), a quantidade digitada aceita no máximo estas casas (no SAX Web vale a empresa do setor de origem; no desktop, a do login) e o relatório mostra as quantidades com elas; unidade não fracionável aceita só número inteiro.` },
+	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda} No relatório da transferência do desktop, o custo e o preço unitários usam estas casas; no SAX Web o relatório mostra os valores em reais com 2 casas.` },
+	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NA_TRANSFERENCIA} do desktop, ao trazer os produtos de um pedido, as quantidades aparecem com as casas da empresa do pedido. (No SAX Web as quantidades trazidas do pedido seguem as casas da empresa do setor de origem.)` },
+};
+
+// Requisições (VENDAS/Requisicoes.pas, CadRequisicoes.pas e SetorBaixa.pas do desktop; tela Compras e Estoque >
+// Requisições e o aplicativo). Parâmetros que a requisição lê, cada um no nível em que o desktop grava.
+const NA_REQUISICAO = ' Na requisição';
+const REQUISICOES_SISTEMA = {
+	FORMULA_ESTOQUE_REAL: { ...SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL, ajuda: `${SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL.ajuda}${NA_REQUISICAO} (SAX desktop e SAX Web), o estoque real do setor da baixa por esta fórmula é o limite da quantidade ao efetuar: acima dele, só quem tem a permissão 053.07 (Efetuar com estoque insuficiente na origem) efetua, e o SAX Web pede confirmação. No desktop, ao incluir o produto, a tela mostra o estoque real somando todos os setores.` },
+	INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda}${NA_REQUISICAO} (SAX desktop e SAX Web), o custo gravado no item e no movimento de estoque de um produto indexado é o custo médio multiplicado pelo índice (a requisição não altera o custo do produto). No SAX Web, com o índice 0 o custo é gravado sem correção (o desktop gravava zero).` },
+	CONTR_LOTE_SERIE: { ...PRODUTOS_SISTEMA.CONTR_LOTE_SERIE, ajuda: `${PRODUTOS_SISTEMA.CONTR_LOTE_SERIE.ajuda}${NA_REQUISICAO} do SAX Web, o produto que controla pede os lotes/séries ao efetuar, escolhidos entre os que têm saldo no setor da baixa (no desktop eram escolhidos ao digitar, no setor requisitante).` },
+	LISTAR_LOTE_SERIE_PEDIDO: { ...LOTES_SISTEMA.LISTAR_LOTE_SERIE_PEDIDO, ajuda: `${LOTES_SISTEMA.LISTAR_LOTE_SERIE_PEDIDO.ajuda}${NA_REQUISICAO} do desktop, com "Listar todos" a escolha só mostra os lotes existentes (sem o botão de acrescentar). (A diferença vale só no SAX desktop.)` },
+	COD_PROD_OUTROS: { ...ACERTOS_SISTEMA.COD_PROD_OUTROS, ajuda: 'Qual código do produto o SAX desktop aceita ao digitar o produto na requisição (e em outras telas de lançamento). (Só no SAX desktop: no SAX Web e no aplicativo o produto é escolhido na busca de produtos, que procura ao mesmo tempo por nome, código, referência, nº do fabricante e código de barras.)' },
+};
+const REQUISICOES_EMPRESA = {
+	ESTOQUE_ZERADO: { ...ESTOQUE_EMPRESA.ESTOQUE_ZERADO, ajuda: `${ESTOQUE_EMPRESA.ESTOQUE_ZERADO.ajuda}${NA_REQUISICAO} do SAX Web, com "Não" a saída que deixaria o saldo negativo no setor da baixa é recusada ao efetuar, salvo para quem tem a permissão 053.07. A requisição do desktop confere só o estoque real do setor da baixa e a permissão 053.07.` },
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NA_REQUISICAO} (SAX desktop e SAX Web), a quantidade digitada aceita no máximo estas casas (no SAX Web vale a empresa do setor requisitante ao gravar e a do setor da baixa ao efetuar; no desktop, a do login) e o relatório mostra as quantidades com elas; unidade não fracionável aceita só número inteiro.` },
+	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda} No relatório da requisição do desktop, o custo e o preço unitários usam estas casas; no SAX Web o relatório mostra os valores em reais com 2 casas.` },
+	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NA_REQUISICAO} do desktop, ao trazer os produtos de um pedido, as quantidades aparecem com as casas da empresa do pedido. (No SAX Web as quantidades trazidas do pedido seguem as casas da empresa do setor requisitante.)` },
+};
+
+// Necessidade de compra (VENDAS/NecCompra.pas e uTransferenciaNecessidadeCompra.pas do desktop; tela Compras > Necessidade
+// de compra do SAX Web). Parâmetros que a necessidade lê, cada um no nível em que o desktop grava. Meses de consumo, dias
+// para cobrir e segurança % não são parâmetros: ficam na própria tela (decisão 7 de 12/11/2026).
+const NA_NECESSIDADE = ' Na Necessidade de compra do SAX Web';
+const NECESSIDADE_SISTEMA = {
+	FORMULA_ESTOQUE_REAL: { ...SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL, ajuda: `${SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL.ajuda}${NA_NECESSIDADE}, o disponível projetado de cada produto é o estoque real por esta fórmula, somando os setores escolhidos na tela, e cada parte aparece separada na prévia. A necessidade de compra do desktop não usa esta fórmula: ela tem uma conta própria, ligada pelas caixas da tela.` },
+	FORNECEDOR_COLABORADOR: { ...FORNECEDORES_SISTEMA.FORNECEDOR_COLABORADOR, ajuda: `${FORNECEDORES_SISTEMA.FORNECEDOR_COLABORADOR.ajuda} Na necessidade de compra (SAX desktop e SAX Web), a lista vale na escolha do fornecedor do filtro e dos fornecedores sugeridos para a cotação e os orçamentos.` },
+	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} Na Transferência Necessidade de Compra do desktop, as empresas aparecem com este nome. (O SAX Web mostra o nome fantasia.)` },
+};
+const NECESSIDADE_EMPRESA = {
+	CONSID_COMPRAS: { ...SN, rotulo: 'Contar os pedidos de compra a receber na necessidade de compra', ajuda: 'No SAX desktop, deixa marcada a caixa "Comprado" ao abrir a Necessidade de compra (os pedidos de compra aprovados e ainda não recebidos diminuem a necessidade). No SAX Web, quando a fórmula do estoque real (Parâmetros do sistema > Estoque real) não tem os pedidos de compra, "Sim" faz o saldo a receber entrar à parte no disponível projetado, aparecendo separado na prévia; com "Não", o a receber só é mostrado. Se a fórmula já tem os pedidos de compra, eles contam uma vez só. Vale a empresa do CNPJ do login (ou a primeira ativa).' },
+	DECIMAL_PROD_QTDE_COMPRAS: { ...PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS, ajuda: `${PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS.ajuda} Na Necessidade de compra (SAX desktop e SAX Web), é o número de casas da quantidade sugerida: no SAX Web, a sugestão de uma unidade fracionável de fator 1 é arredondada para cima nestas casas (unidade com fator maior que 1 ou não fracionável sai sempre inteira).` },
+	DECIMAL_PROD_UNIT_COMPRAS: { ...PRECOS_EMPRESA.DECIMAL_PROD_UNIT_COMPRAS, ajuda: `${PRECOS_EMPRESA.DECIMAL_PROD_UNIT_COMPRAS.ajuda} Na Necessidade de compra do desktop, formata o último custo e o custo médio da grade. (O SAX Web mostra os valores em reais.)` },
+	SISTEMA: { tipo: 'lista', opcoes: { P: 'Padrão', L: 'Livraria', O: 'Oficina', E: 'Educação' }, rotulo: 'Tipo de sistema da empresa', ajuda: 'Ramo da empresa no cadastro de empresas do desktop. Com "Livraria", a Necessidade de compra do desktop chama a marca de "Editora": é só o nome do campo na tela e não muda a conta. (Na necessidade de compra, só no SAX desktop: o SAX Web sempre mostra "Marca".)' },
+};
+
 // Fluxo de caixa (FINANCEIRO/FluxoCaixa.pas do desktop)
 const FLUXO_CAIXA_SISTEMA = {
 	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No filtro "Empresas" do Fluxo de caixa (desktop e SAX Web), as empresas aparecem com este nome.` },
@@ -356,6 +410,44 @@ const APARENCIA_SISTEMA = {
 	tamanho_fonte_padrao: { tipo: 'lista', opcoes: TAMANHOS_FONTE, padrao: 'normal', tabela: 'parametros_web', rotulo: 'Tamanho das letras padrão', ajuda: 'Tamanho das letras do SAX Web para quem ainda não escolheu o seu. Cada usuário pode escolher outro tamanho no menu do usuário (canto superior direito) > Tamanho das letras, e a escolha dele vale em qualquer computador; quem escolher "Usar o padrão do sistema" volta a seguir este parâmetro. Vale para todas as empresas, a partir da próxima página aberta. (Só no SAX Web.)' },
 };
 
+// Etiquetas (configurador e geração do SAX Web: docs/etiquetas/; no desktop CadTipoEtiqueta, EtiqPedidos, EtiqFatur e
+// EtiquetaOrc). O desktop não tem parâmetro próprio de etiqueta: lê as casas decimais da empresa e o WMS (tipo Armazém).
+const NA_ETIQUETA = ' Nas etiquetas (SAX desktop e SAX Web)';
+const ETIQUETAS_SISTEMA = {
+	ATIVAR_RECURSOS_WMS: { ...PRODUTOS_SISTEMA.ATIVAR_RECURSOS_WMS, ajuda: `${PRODUTOS_SISTEMA.ATIVAR_RECURSOS_WMS.ajuda} Nas Configurações de etiquetas do desktop, também libera o tipo de etiqueta Armazém. (As etiquetas de armazém ainda não existem no SAX Web.)` },
+};
+const ETIQUETAS_EMPRESA = {
+	etiqueta_imprimir_faturar: { ...SN, padrao: 'N', tabela: 'empresa_parametros', rotulo: 'Imprimir etiquetas ao faturar', ajuda: 'Com "Sim", ao faturar uma nota desta empresa o SAX Web gera as etiquetas da nota com o modelo abaixo (por volume, como o modelo define). Enquanto a impressão direta na impressora térmica não existe, o SAX Web abre o PDF das etiquetas para conferir e imprimir. (Só no SAX Web.)' },
+	// tipo 'etiqueta_modelo': lista dos modelos de faturamento ativos (controllers/parametro/parametros_sistema.js); 0 = o padrão
+	etiqueta_modelo_faturar: { tipo: 'etiqueta_modelo', min: 0, max: 99999999, padrao: null, tabela: 'empresa_parametros', rotulo: 'Modelo de etiqueta ao faturar', ajuda: 'Modelo de etiqueta de faturamento usado ao faturar (cadastrado em Parâmetros > Configurações de etiquetas; a lista mostra os de faturamento ativos de todas as empresas e os desta). "Modelo padrão de faturamento": vale o modelo marcado como padrão de faturamento — de início, o "DANFE simplificado - etiqueta". Se o modelo escolhido for inativado depois, também vale o padrão. (Só no SAX Web.)' },
+	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NA_ETIQUETA}, as quantidades dos itens aparecem com estas casas (no SAX Web, a quantidade inteira sai sem casas decimais). Em branco, vale a casa decimal da quantidade da empresa.` },
+	DECIMAL_PROD_UNIT_VENDAS: { tipo: 'numero', min: 0, max: 7, rotulo: 'Casas decimais do valor unitário nas vendas', ajuda: `Casas decimais dos valores unitários (preços e custos) nas vendas desta empresa.${NA_ETIQUETA}, o preço de venda, o preço unitário e os custos dos itens aparecem com estas casas; em branco, vale a casa decimal do valor unitário da empresa.` },
+};
+
+// Separação e conferência de pedidos: aplicativo de celular (separação com o carrinho) e SAX Separação (conferência e
+// embalagem no Windows). Ficam em empresa_parametros, empresa_param_status_separacao e empresa_param_status_conferencia
+// (só do SAX Web); a aba do aplicativo em Empresas > Parâmetros da empresa grava os mesmos campos.
+const SEPARACAO_EMPRESA = {
+	habilitar_separacao_caixa: { ...SN, padrao: 'S', tabela: 'empresa_parametros', rotulo: 'Separação com carrinho obrigatória', ajuda: 'Sim: o separador precisa ler o carrinho (caixa) no aplicativo de celular para começar a separação, e a conferência e a embalagem no SAX Separação começam pela leitura desse carrinho, que fica "aguardando conferência" quando a separação é encerrada no celular. Não: separa sem carrinho — o aplicativo não pede nem vincula carrinho e o SAX Separação separa pelo número do pedido, como o SAX desktop. Sem configuração vale Sim. (Só no SAX Web, no aplicativo e no SAX Separação.)' },
+	// tipo 'status_lista': uma linha por status na `tabela` (controllers/parametro/parametros_sistema.js); vazio = todos
+	status_separacao: { tipo: 'status_lista', max: 100, padrao: '', tabela: 'empresa_param_status_separacao', rotulo: 'Status disponíveis para separação (aplicativo de celular)', ajuda: 'Status dos pedidos que aparecem para separar (buscar os produtos no estoque) na lista do aplicativo de celular. Em branco, todos os pedidos liberados aparecem. Não vale para a conferência e a embalagem no SAX Separação, que seguem os "Status disponíveis para conferência". (Só no SAX Web e no aplicativo.)' },
+	status_conferencia: { tipo: 'status_lista', max: 100, padrao: '', tabela: 'empresa_param_status_conferencia', rotulo: 'Status disponíveis para conferência (SAX Separação)', ajuda: 'Status dos pedidos que aparecem para conferir e embalar no SAX Separação (Windows), na lista e na busca pelo número do pedido. Em branco, todos os pedidos liberados aparecem. F4 mostra também os pedidos dos outros status; abrir um deles exige a permissão "Separar pedido fora dos status disponíveis" (580.04) ou a autorização de quem a tem. A conferência pela leitura de um carrinho que já foi separado no celular ("aguardando conferência") não depende destes status. Quando o parâmetro foi criado, recebeu a mesma lista dos status disponíveis para separação. (Só no SAX Web e no SAX Separação.)' },
+	// tipo 'etiqueta_modelo' com etiqueta.origem/unidade: só os modelos de pedido por volume
+	etiqueta_modelo_separacao: { tipo: 'etiqueta_modelo', etiqueta: { origem: 'PEDIDO', unidade: 'VOLUME', padraoTexto: 'Modelo padrão de pedido por volume' }, min: 0, max: 99999999, padrao: null, tabela: 'empresa_parametros', rotulo: 'Modelo de etiqueta da separação', ajuda: 'Modelo das etiquetas de volume que o SAX Separação gera ao terminar a conferência e informar os volumes (uma por volume, n/total, com o peso e as medidas de cada volume quando o modelo as mostra). A lista mostra os modelos de pedido por volume ativos de todas as empresas e os desta (Parâmetros > Configurações de etiquetas). "Modelo padrão de pedido por volume": vale o modelo marcado como padrão de pedido — de início, o "Correios - pedido (por volume)" — e, se o padrão não for por volume, o primeiro modelo de pedido por volume. Se o modelo escolhido for inativado depois, também vale o padrão. (Só no SAX Web e no SAX Separação.)' },
+};
+
+// Cálculo de impostos do SAX Web (services/fiscal/tributacao/; docs/fiscal/levantamento/00_decisoes.md, pontos do fiscal
+// aprovados em 11/11/2026). formato 'ufs' = texto com siglas de UF separadas por vírgula, conferidas e gravadas em
+// maiúsculas (controllers/parametro/parametros_sistema.js).
+const UFS_BRASIL = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
+const FISCAL_SISTEMA = {
+	// Desktop: Parâmetros do sistema > aba Venda, "Cálculo DIFAL Interestadual" (Parametros.pas: rgCalculoDIFAL, FIXO/REGRA/
+	// ZERO). Vazio no banco: o cálculo usa REGRA (services/fiscal/tributacao/produtos.js); a tela do desktop o mostra
+	// como ZERO e, ao gravar, grava ZERO. Aqui a opção "por regra" vem primeiro para o vazio aparecer como o cálculo usa.
+	CALCULO_DIFAL_INTERESTADUAL: { tipo: 'lista', opcoes: { REGRA: 'Calcular pela regra de ICMS', FIXO: 'Alíquota fixa (calcula como "pela regra")', ZERO: 'Não calcular (DIFAL zerado)' }, rotulo: 'Cálculo do DIFAL interestadual', ajuda: 'Como calcular o DIFAL (diferencial de alíquota do ICMS que vai para o estado de destino) na venda a consumidor final não contribuinte de outro estado, quando a regra de ICMS do produto pede o DIFAL. "Calcular pela regra de ICMS": a alíquota interna, a incidência e a base (única ou dupla) vêm da regra de ICMS do produto; o DIFAL e o FCP do destino são calculados e somados na nota. "Alíquota fixa": no cálculo de impostos do SAX Web e do aplicativo vale igual a "pela regra" (a alíquota do DIFAL é sempre a da regra). "Não calcular": a nota leva a base e as alíquotas do DIFAL, mas o valor do DIFAL e o do FCP do destino ficam zerados — use só se a empresa não precisar recolher o DIFAL (confira com o contador). Vale para todas as empresas, nos orçamentos, pedidos e no cálculo de impostos do SAX Web e do aplicativo. É o mesmo parâmetro do SAX desktop (Parâmetros do sistema > aba Venda, "Cálculo DIFAL Interestadual"), que o usa na nota fiscal; lá, "Alíquota fixa" troca a alíquota da regra pela alíquota interna do estado de destino e "Não calcular" zera também a alíquota interna. Sem valor gravado, o SAX Web calcula pela regra, mas a tela do SAX desktop mostra "ZERO" e, se for gravada lá, passa a gravar "ZERO".' },
+	difal_ufs_fcp_divisor: { tipo: 'texto', formato: 'ufs', max: 110, padrao: '', tabela: 'parametros_web', rotulo: 'UFs que somam o FCP na alíquota do divisor da base dupla do DIFAL', ajuda: 'Siglas das UFs de destino, separadas por vírgula (ex.: RJ, MG), em que o DIFAL com base dupla (LC 190/2022) é calculado dividindo pela alíquota interna somada ao FCP do destino. Vale na venda a consumidor final não contribuinte de outro estado, quando a regra de ICMS do produto pede o DIFAL com base dupla e há regra de FCP para a UF: a base fica (valor − ICMS interestadual) ÷ (1 − (alíquota interna + FCP)), e o DIFAL e o FCP do destino são calculados sobre ela. Nas UFs fora da lista (e com o campo em branco, o padrão), o divisor é 1 − alíquota interna, sem o FCP. Confira com o contador a regra de cada estado de destino. Vale para todas as empresas, nos orçamentos, pedidos e no cálculo de impostos do SAX Web e do aplicativo. (Só no SAX Web: o SAX desktop sempre divide sem o FCP.)' },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -365,7 +457,10 @@ const ASSUNTOS = {
 	contas_pagar: { rotulo: 'Contas a pagar', icone: 'fa-file-invoice-dollar', sistema: PAGAR_SISTEMA, empresa: PAGAR_EMPRESA },
 	contas_receber: { rotulo: 'Contas a receber', icone: 'fa-hand-holding-usd', sistema: RECEBER_SISTEMA, empresa: RECEBER_EMPRESA },
 	vendas: { rotulo: 'Vendas (orçamentos, OS e pedidos)', icone: 'fa-file-signature', sistema: VENDAS_SISTEMA, empresa: VENDAS_EMPRESA },
+	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
+	etiquetas: { rotulo: 'Etiquetas (pedidos, faturamentos e caixas)', icone: 'fa-tags', sistema: ETIQUETAS_SISTEMA, empresa: ETIQUETAS_EMPRESA },
+	separacao: { rotulo: 'Separação e conferência de pedidos', icone: 'fa-dolly-flatbed', empresa: SEPARACAO_EMPRESA },
 	vendas_compras: { rotulo: 'Orçamentos de venda e de compra', icone: 'fa-file-alt', sistema: VENDAS_COMPRAS_SISTEMA, empresa: VENDAS_COMPRAS_EMPRESA },
 	compras: { rotulo: 'Compras', icone: 'fa-shopping-cart', sistema: COMPRAS_SISTEMA, empresa: COMPRAS_EMPRESA },
 	cotacoes: { rotulo: 'Cotações de compra', icone: 'fa-balance-scale', sistema: COTACOES_SISTEMA, empresa: COTACOES_EMPRESA },
@@ -380,6 +475,9 @@ const ASSUNTOS = {
 	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },
 	lotes_series: { rotulo: 'Estoque: lotes e séries', icone: 'fa-layer-group', sistema: LOTES_SISTEMA, empresa: LOTES_EMPRESA },
 	acertos_estoque: { rotulo: 'Estoque: acertos de estoque', icone: 'fa-balance-scale-right', sistema: ACERTOS_SISTEMA, empresa: ACERTOS_EMPRESA },
+	transferencias_setores: { rotulo: 'Estoque: transferências entre setores', icone: 'fa-exchange-alt', sistema: TRANSFERENCIAS_SISTEMA, empresa: TRANSFERENCIAS_EMPRESA },
+	requisicoes: { rotulo: 'Estoque: requisições', icone: 'fa-dolly', sistema: REQUISICOES_SISTEMA, empresa: REQUISICOES_EMPRESA },
+	necessidade_compra: { rotulo: 'Compras: necessidade de compra', icone: 'fa-cart-arrow-down', sistema: NECESSIDADE_SISTEMA, empresa: NECESSIDADE_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },
 	aparencia: { rotulo: 'Aparência do SAX Web', icone: 'fa-text-height', sistema: APARENCIA_SISTEMA },
@@ -390,4 +488,4 @@ function todos(nivel) {
 	return Object.assign({}, ...Object.values(ASSUNTOS).map((a) => a[nivel] || {}));
 }
 
-module.exports = { ASSUNTOS, todos, TAMANHOS_FONTE };
+module.exports = { ASSUNTOS, todos, TAMANHOS_FONTE, UFS_BRASIL };
