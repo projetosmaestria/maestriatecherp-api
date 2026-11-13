@@ -221,6 +221,10 @@ const TELAS = {
 		const f = require('../compra/solicitacao_compra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	necessidade_compra: () => {
+		const f = require('../compra/necessidade_compra_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	contas_receber: () => {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

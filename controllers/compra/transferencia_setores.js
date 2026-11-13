@@ -891,4 +891,6 @@ module.exports.relatorio = async function (req, res) {
 module.exports.PERMISSOES = P;
 // Apoios usados também pela requisição (controllers/compra/requisicoes.js): posição no setor, produtos, casas, índice, balanço, pedido
 module.exports.apoio = { dadosProdutos, semCusto, posicaoOrigem, casasDaEmpresa, indiceSistema, conferirBalanco, lerPedido, setoresDoUsuario, unidadePadrao, escLike };
+// Gravação de uma transferência em aberto por outra tela (Compras > Necessidade de compra): mesma validação, saldo e auditoria
+module.exports.gravacao = { prepararGravacao, conferirSaldo, retrato, responderErro, ErroTransf, ROTULOS: () => ROTULOS };
 module.exports._teste = { conferirItens, prepararGravacao, regraDoSaldo, conferirSaldo, empenhoDaOp, unidadePadrao, ErroTransf, posicaoOrigem };

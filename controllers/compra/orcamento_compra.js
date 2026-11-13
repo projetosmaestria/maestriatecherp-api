@@ -864,7 +864,7 @@ async function nomesPorCodigo(sql, codigos) {
  * produtos = Σ quantidade × unitário; desconto = Σ desconto dos itens; total = produtos − desconto + frete +
  * outras despesas. O frete é rateado nos itens pelo valor. As parcelas precisam somar o total.
  */
-async function montarOrcamento(corpo) {
+async function montarOrcamento(corpo, { unitarioZero = false } = {}) {
 	const erros = [];
 	const b = corpo || {};
 	const inteiro = (v) => parseInt(v, 10) || 0;
@@ -948,7 +948,7 @@ async function montarOrcamento(corpo) {
 		const desconto = Number(i.desconto || 0);
 		if (!Number.isFinite(quantidade) || quantidade <= 0) erros.push(`${rotulo}: a quantidade de ${produto} - ${p.nome} deve ser maior que zero.`);
 		// UNIT_ZERADO = N: o valor unitário deve ser maior que zero; S: aceita zero
-		if (!Number.isFinite(unitario) || unitario < 0 || (unitario === 0 && !param.permitir_unitario_zero)) {
+		if (!Number.isFinite(unitario) || unitario < 0 || (unitario === 0 && !param.permitir_unitario_zero && !unitarioZero)) {
 			erros.push(`${rotulo}: informe o preço unitário de ${produto} - ${p.nome} (o valor unitário deve ser maior que 0 (zero)).`);
 		}
 		const bruto = arred((Number(quantidade) || 0) * (Number(unitario) || 0));
@@ -1180,8 +1180,10 @@ function responderErros(res, erros) {
  *   gravar(preparado, usuario, transaction) grava cad_comp, pro_comp e par_comp na transação de quem chama e
  *                                           devolve o número gerado pelo banco (INSERT, sem "último do dia")
  */
-async function prepararInclusao(req, corpo) {
-	const preparado = await montarOrcamento(corpo);
+async function prepararInclusao(req, corpo, opcoes = {}) {
+	// opcoes.unitarioZero: aceita unitário zerado mesmo com UNIT_ZERADO = N (orçamentos gerados pela Necessidade de compra,
+	// que nascem sem preço para o comprador negociar; decisão de 12/11/2026). Nunca vem do corpo da requisição.
+	const preparado = await montarOrcamento(corpo, opcoes);
 	preparado.erros.push(...(await conferirAcesso(req, preparado.dados)));
 	return preparado;
 }

@@ -376,6 +376,22 @@ const REQUISICOES_EMPRESA = {
 	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NA_REQUISICAO} do desktop, ao trazer os produtos de um pedido, as quantidades aparecem com as casas da empresa do pedido. (No SAX Web as quantidades trazidas do pedido seguem as casas da empresa do setor requisitante.)` },
 };
 
+// Necessidade de compra (VENDAS/NecCompra.pas e uTransferenciaNecessidadeCompra.pas do desktop; tela Compras > Necessidade
+// de compra do SAX Web). Parâmetros que a necessidade lê, cada um no nível em que o desktop grava. Meses de consumo, dias
+// para cobrir e segurança % não são parâmetros: ficam na própria tela (decisão 7 de 12/11/2026).
+const NA_NECESSIDADE = ' Na Necessidade de compra do SAX Web';
+const NECESSIDADE_SISTEMA = {
+	FORMULA_ESTOQUE_REAL: { ...SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL, ajuda: `${SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL.ajuda}${NA_NECESSIDADE}, o disponível projetado de cada produto é o estoque real por esta fórmula, somando os setores escolhidos na tela, e cada parte aparece separada na prévia. A necessidade de compra do desktop não usa esta fórmula: ela tem uma conta própria, ligada pelas caixas da tela.` },
+	FORNECEDOR_COLABORADOR: { ...FORNECEDORES_SISTEMA.FORNECEDOR_COLABORADOR, ajuda: `${FORNECEDORES_SISTEMA.FORNECEDOR_COLABORADOR.ajuda} Na necessidade de compra (SAX desktop e SAX Web), a lista vale na escolha do fornecedor do filtro e dos fornecedores sugeridos para a cotação e os orçamentos.` },
+	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} Na Transferência Necessidade de Compra do desktop, as empresas aparecem com este nome. (O SAX Web mostra o nome fantasia.)` },
+};
+const NECESSIDADE_EMPRESA = {
+	CONSID_COMPRAS: { ...SN, rotulo: 'Contar os pedidos de compra a receber na necessidade de compra', ajuda: 'No SAX desktop, deixa marcada a caixa "Comprado" ao abrir a Necessidade de compra (os pedidos de compra aprovados e ainda não recebidos diminuem a necessidade). No SAX Web, quando a fórmula do estoque real (Parâmetros do sistema > Estoque real) não tem os pedidos de compra, "Sim" faz o saldo a receber entrar à parte no disponível projetado, aparecendo separado na prévia; com "Não", o a receber só é mostrado. Se a fórmula já tem os pedidos de compra, eles contam uma vez só. Vale a empresa do CNPJ do login (ou a primeira ativa).' },
+	DECIMAL_PROD_QTDE_COMPRAS: { ...PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS, ajuda: `${PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS.ajuda} Na Necessidade de compra (SAX desktop e SAX Web), é o número de casas da quantidade sugerida: no SAX Web, a sugestão de uma unidade fracionável de fator 1 é arredondada para cima nestas casas (unidade com fator maior que 1 ou não fracionável sai sempre inteira).` },
+	DECIMAL_PROD_UNIT_COMPRAS: { ...PRECOS_EMPRESA.DECIMAL_PROD_UNIT_COMPRAS, ajuda: `${PRECOS_EMPRESA.DECIMAL_PROD_UNIT_COMPRAS.ajuda} Na Necessidade de compra do desktop, formata o último custo e o custo médio da grade. (O SAX Web mostra os valores em reais.)` },
+	SISTEMA: { tipo: 'lista', opcoes: { P: 'Padrão', L: 'Livraria', O: 'Oficina', E: 'Educação' }, rotulo: 'Tipo de sistema da empresa', ajuda: 'Ramo da empresa no cadastro de empresas do desktop. Com "Livraria", a Necessidade de compra do desktop chama a marca de "Editora": é só o nome do campo na tela e não muda a conta. (Na necessidade de compra, só no SAX desktop: o SAX Web sempre mostra "Marca".)' },
+};
+
 // Fluxo de caixa (FINANCEIRO/FluxoCaixa.pas do desktop)
 const FLUXO_CAIXA_SISTEMA = {
 	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No filtro "Empresas" do Fluxo de caixa (desktop e SAX Web), as empresas aparecem com este nome.` },
@@ -461,6 +477,7 @@ const ASSUNTOS = {
 	acertos_estoque: { rotulo: 'Estoque: acertos de estoque', icone: 'fa-balance-scale-right', sistema: ACERTOS_SISTEMA, empresa: ACERTOS_EMPRESA },
 	transferencias_setores: { rotulo: 'Estoque: transferências entre setores', icone: 'fa-exchange-alt', sistema: TRANSFERENCIAS_SISTEMA, empresa: TRANSFERENCIAS_EMPRESA },
 	requisicoes: { rotulo: 'Estoque: requisições', icone: 'fa-dolly', sistema: REQUISICOES_SISTEMA, empresa: REQUISICOES_EMPRESA },
+	necessidade_compra: { rotulo: 'Compras: necessidade de compra', icone: 'fa-cart-arrow-down', sistema: NECESSIDADE_SISTEMA, empresa: NECESSIDADE_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },
 	aparencia: { rotulo: 'Aparência do SAX Web', icone: 'fa-text-height', sistema: APARENCIA_SISTEMA },
