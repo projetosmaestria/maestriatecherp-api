@@ -18,6 +18,12 @@ const PRI = () => b.PRI();
 const CFOPS = ['CFOP01', 'CFOP02', 'CFOP03', 'CFOP04', 'CFOP05', 'CFOP06', 'CFOP07', 'CFOP08'];
 const NOME_EMPRESA = (a) => `COALESCE(NULLIF(TRIM(${a}.NOME_REDUZ), ''), TRIM(${a}.NOME_FANTASIA))`;
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+const TABELA_AUSENTE = ['ER_NO_SUCH_TABLE', 'ER_BAD_DB_ERROR'];
+const codigoDoErro = (e) => e && ((e.original && e.original.code) || (e.parent && e.parent.code) || e.code);
+/** Banco sem principal.transacoes (há 2 assim): a consulta vale como vazia. */
+async function semTabela(promessa, vazio) {
+	try { return await promessa; } catch (e) { if (TABELA_AUSENTE.includes(codigoDoErro(e))) return vazio; throw e; }
+}
 const escaparLike = (p) => `%${p.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 
 /*
@@ -92,8 +98,8 @@ function textos(c, qtd = {}) {
 async function transacoesDas(codigos, tr = null) {
 	const mapa = new Map();
 	if (!codigos.length) return mapa;
-	const linhas = await b.consultar(`SELECT FILIAL AS filial, CODIGO AS codigo, TRIM(NOME) AS nome, LEFT(ENT_SAI, 1) AS ent_sai, ${CFOPS.join(', ')}
-		FROM ${PRI()}.transacoes WHERE ${CFOPS.map((c) => `${c} IN (:codigos)`).join(' OR ')} ORDER BY FILIAL, CODIGO`, { codigos }, tr);
+	const linhas = await semTabela(b.consultar(`SELECT FILIAL AS filial, CODIGO AS codigo, TRIM(NOME) AS nome, LEFT(ENT_SAI, 1) AS ent_sai, ${CFOPS.join(', ')}
+		FROM ${PRI()}.transacoes WHERE ${CFOPS.map((c) => `${c} IN (:codigos)`).join(' OR ')} ORDER BY FILIAL, CODIGO`, { codigos }, tr), []);
 	for (const l of linhas) {
 		const regrasDaLinha = new Set(CFOPS.map((c) => Number(l[c])).filter((n) => codigos.includes(n)));
 		for (const r of regrasDaLinha) {
@@ -246,7 +252,7 @@ async function ler(codigo, tr = null) {
  */
 async function proximoCodigo(tr) {
 	const [r] = await b.consultar(`SELECT COALESCE(MAX(CODIGO), 0) AS maior FROM ${PUB()}.regras_cfop FOR UPDATE`, {}, tr);
-	const [u] = await b.consultar(`SELECT GREATEST(${CFOPS.map((c) => `COALESCE(MAX(${c}), 0)`).join(', ')}) AS maior FROM ${PRI()}.transacoes`, {}, tr);
+	const [u] = await semTabela(b.consultar(`SELECT GREATEST(${CFOPS.map((c) => `COALESCE(MAX(${c}), 0)`).join(', ')}) AS maior FROM ${PRI()}.transacoes`, {}, tr), [{ maior: 0 }]);
 	return Math.max(Number(r.maior) || 0, Number(u.maior) || 0) + 1;
 }
 
