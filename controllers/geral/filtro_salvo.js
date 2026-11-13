@@ -355,6 +355,10 @@ const TELAS = {
 		const c = require('../../services/vendas/excecao_bloqueio/catalogo');
 		return { nome: 'Exceções de bloqueio de vendas', campos: c.campos(), permitido: async () => () => true };
 	},
+	metas_vendas: () => {
+		const c = require('../../services/vendas/meta_venda/catalogo');
+		return { nome: 'Metas de vendas', campos: c.campos(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { nome: 'Bancos', campos: f.campos(), permitido: f.permitido };

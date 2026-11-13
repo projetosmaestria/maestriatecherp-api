@@ -154,6 +154,7 @@ module.exports = function (app) {
     app.use('/regra_comissao', require('./routes/vendas/regra_comissao'));
     app.use('/regra_desconto', require('./routes/vendas/regra_desconto'));
     app.use('/excecao_bloqueio', require('./routes/vendas/excecao_bloqueio'));
+    app.use('/meta_venda', require('./routes/vendas/meta_venda'));
     app.use('/caracteristica_cadastro', require('./routes/vendas/caracteristica_cadastro'));
     app.use('/classificacao_produto', require('./routes/vendas/classificacao_produto'));
     app.use('/localidade', require('./routes/vendas/localidade'));

@@ -432,6 +432,11 @@ const TELAS = {
 		const c = require('../../services/vendas/excecao_bloqueio/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Venda e Faturamento > Cadastros > Metas de vendas
+	metas_vendas: () => {
+		const c = require('../../services/vendas/meta_venda/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
