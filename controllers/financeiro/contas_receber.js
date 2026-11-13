@@ -837,4 +837,9 @@ module.exports.competenciaDesktop = competenciaDesktop;
 module.exports.baixado = baixado;
 module.exports.PERMISSAO = PERMISSAO;
 module.exports.avisoPermissao = avisoPermissao;
+// Montagem das linhas da listagem (reaproveitada por Recebimentos > Cobranças)
+module.exports.complementos = complementos;
+module.exports.formatarTitulo = formatarTitulo;
+module.exports.dataOuVazio = dataOuVazio;
+module.exports.parametroSistema = parametroSistema;
 module.exports._interno = { normalizar, travasDeEdicao, iguais };

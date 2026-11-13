@@ -239,6 +239,10 @@ const TELAS = {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	cobranca: () => {
+		const f = require('../financeiro/cobranca_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Financeiro > Conciliação bancária: abas Extrato e Lançamentos
 	conciliacao_extrato: () => {
 		const f = require('../financeiro/conciliacao_bancaria_filtros');
