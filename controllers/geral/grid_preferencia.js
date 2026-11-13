@@ -417,6 +417,12 @@ const TELAS = {
 		const c = require('../../services/geral/regra_ipi/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Venda e Faturamento > Cadastros > Tipos de veículo (sem o valor por km nos bancos que não têm a coluna)
+	tipos_veiculo: () => {
+		const c = require('../../services/geral/tipo_veiculo/catalogo');
+		const { estrutura } = require('../../services/geral/tipo_veiculo/consulta');
+		return { colunas: async () => c.colunas(await estrutura()), permitido: async () => () => true };
+	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

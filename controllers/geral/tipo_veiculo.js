@@ -1,120 +1,88 @@
-const Op = require('sequelize').Op;
-const Tipo_Veiculo = require('../../models/geral/tipo_veiculo');
 const helper = require('../../utils/helper.util');
+const auditoria = require('../../utils/auditoria');
+const colunasGrid = require('../../utils/colunas_grid');
+const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
+const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
+const servico = require('../../services/geral/tipo_veiculo');
+
+/*
+ * Venda e Faturamento > Cadastros > Tipos de veículo (TfrmTipoVeiculo / TfrmCadTipoVeiculos do desktop): só a parte
+ * HTTP (leitura da requisição, resposta e log). Sem permissão própria, como no desktop: vale o login. As regras ficam
+ * em services/geral/tipo_veiculo. A busca do cadastro de veículos usa a mesma listagem (data[].codigo e descricao).
+ *
+ *   GET    /tipo_veiculos            listagem
+ *   GET    /tipo_veiculos/filtros    catálogo do filtro avançado e se o banco tem o valor por km
+ *   GET    /tipo_veiculos/:id        tipo completo (com os veículos que o usam)
+ *   POST   /tipo_veiculos            novo
+ *   PUT    /tipo_veiculos/:id        alterar
+ *   DELETE /tipo_veiculos/:ids       excluir, tudo ou nada
+ */
+
+const LOG = { tabela: 'cad_tipoveiculo', entidade: 'Tipo de veículo', rotulos: { descricao: 'Descrição', valor_km: 'Valor por km' } };
+const SEM_TABELA = 'Este banco ainda não tem o cadastro de tipos de veículo. Atualize o SAX desktop e abra a tela de novo.';
+
+function responderErro(res, erro, contexto) {
+	if (erro instanceof ErroBaixa) {
+		const extra = erro.detalhes && !Array.isArray(erro.detalhes) ? erro.detalhes : {};
+		return res.status(erro.status).json({ message: erro.message, erros: Array.isArray(erro.detalhes) ? erro.detalhes : [erro.message], ...extra });
+	}
+	if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+	if (/cad_tipoveiculo/.test(String(erro && erro.message)) && /doesn't exist/.test(String(erro && erro.message))) return res.status(422).json({ message: SEM_TABELA, erros: [SEM_TABELA] });
+	console.error(`Tipos de veículo: erro ao ${contexto}:`, erro);
+	return res.status(500).json({ message: `Não foi possível ${contexto}.` });
+}
+
+const codigoDe = (v) => Number(helper.verificarDecodificarPk(v)) || 0;
+const moeda = (v) => `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const paraLog = (r) => (r ? { descricao: r.descricao, ...(r.tem_valor_km ? { valor_km: moeda(r.valor_km) } : {}) } : null);
 
 module.exports.index = async function (req, res) {
-	if (typeof req.query.offset === 'undefined') {
-		var offset = 0;
-	} else {
-		var offset = parseInt(req.query.offset);
+	try {
+		const catalogo = servico.catalogo.colunas(await servico.estrutura());
+		const pedidas = req.query.colunas ? colunasGrid.colunasValidas(catalogo, req.query.colunas) : colunasGrid.colunasPadrao(catalogo);
+		res.json(await servico.listar(req.query, { extras: pedidas.filter((c) => catalogo[c].sql) }));
+	} catch (erro) {
+		responderErro(res, erro, 'carregar os tipos de veículo');
 	}
-	if (typeof req.query.limit === 'undefined') {
-		var limit = 100;
-	} else {
-		var limit = parseInt(req.query.limit);
-	}
+};
 
-	var campo = "id";
-	var ordem = "desc";
-	if (typeof req.query.ordem !== 'undefined') {
-		var req_ordem = JSON.parse(req.query.ordem);
-		if (typeof req_ordem[0].campo !== 'undefined') {
-			campo = req_ordem[0].campo;
-		}
-		if (typeof req_ordem[0].ordem !== 'undefined') {
-			var ordem = req_ordem[0].ordem;
-		}
+module.exports.filtros = async function (req, res) {
+	try {
+		const est = await servico.estrutura();
+		res.json({ campos: catalogoPublico(servico.catalogo.campos(est)), atalhos: servico.catalogo.ATALHOS.filter((a) => est.valorKm || !/km/i.test(a.nome)), valor_km: est.valorKm });
+	} catch (erro) {
+		responderErro(res, erro, 'carregar os filtros avançados');
 	}
-
-	var where = [];
-	if (typeof req.query.texto !== 'undefined' && req.query.texto != '') {
-		where.push({ [Op.or]: { id: { [Op.like]: `%${helper.verificarDecodificarPk(req.query.texto)}%` }, descricao: { [Op.like]: `%${req.query.texto}%` } } });
-	}
-	if ((typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') || (typeof req.query.data_final !== 'undefined' && req.query.data_final != '')) {
-		if (typeof req.query.data_inicial !== 'undefined' && req.query.data_inicial != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.gte]: `${req.query.data_inicial}` } } });
-		}
-		if (typeof req.query.data_final !== 'undefined' && req.query.data_final != '') {
-			where.push({ [Op.and]: { data_cadastro: { [Op.lte]: `${req.query.data_final}` } } });
-		}
-	}
-	if (typeof req.query.ativo !== 'undefined' && req.query.ativo != '') {
-		where.push({ ativo: `${req.query.ativo}` });
-	}
-
-	let tipo_veiculo = null;
-	if (limit == -1)
-		tipo_veiculo = await Tipo_Veiculo.findAll({ where: where, order: [[campo, ordem]] });
-	else
-		tipo_veiculo = await Tipo_Veiculo.findAll({ where: where, offset: offset, limit: limit, order: [[campo, ordem]] });
-
-	const tipo_veiculo_count = await Tipo_Veiculo.count({ where });
-	res.json({ "total": tipo_veiculo_count, "data": tipo_veiculo });
-}
+};
 
 module.exports.read = async function (req, res) {
-	const Tipo = await Tipo_Veiculo.findOne({ where: { id: helper.verificarDecodificarPk(req.params.id) } });
-	res.json(Tipo);
-}
-
-module.exports.create = async function (req, res) {
-	let data_cadastro = new Date();
-	req.body.data_cadastro = data_cadastro.toISOString().split('T')[0];
-	const Tipo = await Tipo_Veiculo.create(req.body);
-	res.json(Tipo);
-}
-
-module.exports.update = async function (req, res) {
-	const id = req.params.id;
-
-	const foundItem = await Tipo_Veiculo.findOne({ where: { id: helper.verificarDecodificarPk(id) } });
-	if (!foundItem) {
-		res.send({
-			message: `Tipo de Veículo ${id} n�o encontrado.`
-		});
+	try {
+		const r = await servico.ler(codigoDe(req.params.id));
+		if (!r) return res.status(404).json({ message: 'Tipo de veículo não encontrado.' });
+		res.json({ ...r, historico_id: helper.verificarCodificarPk(r.codigo) });
+	} catch (erro) {
+		responderErro(res, erro, 'carregar o tipo de veículo');
 	}
-	await foundItem.update(req.body)
-		.then(num => {
-			if (num) {
-				res.send({
-					message: `Tipo de Veículo ${id} atualizado.`
-				});
-			} else {
-				res.send({
-					message: `Tipo de Veículo ${id} n�o foi encontrada ou algum dado n�o p�de ser alterado!`
-				});
-			}
-		})
-		.catch(err => {
-			res.status(500).send({
-				message: "Erro na atualiza��o do tipo de veículo " + id
-			});
-		});
+};
+
+async function gravar(req, res, id) {
+	try {
+		const { antes, depois } = await servico.gravar(id, req.body || {});
+		await auditoria.registrar(req, { ...LOG, registroId: depois.codigo, acao: antes ? 'A' : 'I', antes: paraLog(antes), depois: paraLog(depois), descricao: `${depois.codigo} - ${depois.descricao}` });
+		res.status(antes ? 200 : 201).json({ codigo: depois.codigo, historico_id: helper.verificarCodificarPk(depois.codigo), message: `Tipo de veículo ${depois.codigo} - ${depois.descricao} gravado.` });
+	} catch (erro) {
+		responderErro(res, erro, 'gravar o tipo de veículo');
+	}
 }
+module.exports.create = (req, res) => gravar(req, res, 0);
+module.exports.update = (req, res) => gravar(req, res, codigoDe(req.params.id));
 
 module.exports.delete = async function (req, res) {
-	const id = req.params.id;
-	var list_ids = [];
-
-	id.split(',').forEach(function (value) {
-		list_ids.push(helper.verificarDecodificarPk(value));
-	});
-
-	await Tipo.destroy({ where: { id: { [Op.in]: list_ids } } })
-		.then(num => {
-			if (num > 0) {
-				res.send({
-					message: `Tipo(s) de Veículo ${id} removido(s).`
-				});
-			} else {
-				res.send({
-					message: `Tipo(s) de Veículo ${id} n�o encontrado(s)!`
-				});
-			}
-		})
-		.catch(err => {
-			res.status(500).send({
-				message: "Erro na remo��o do(s) tipo(s) de veículos " + id
-			});
-		});
-}
+	try {
+		const excluidos = await servico.excluir(String(req.params.id).split(',').map(codigoDe).filter((n) => n > 0));
+		for (const r of excluidos) await auditoria.registrar(req, { ...LOG, registroId: r.codigo, acao: 'E', antes: paraLog(r), descricao: `${r.codigo} - ${r.descricao}` });
+		res.json({ message: `${excluidos.length} tipo(s) de veículo excluído(s).`, excluidos: excluidos.map((r) => r.codigo) });
+	} catch (erro) {
+		responderErro(res, erro, 'excluir os tipos de veículo');
+	}
+};
