@@ -60,6 +60,7 @@ module.exports = function (app) {
     app.use('/regra_ipi', require('./routes/geral/regra_ipi'));
     app.use('/regra_icms', require('./routes/geral/regra_icms'));
     app.use('/regra_ibscbs', require('./routes/geral/regra_ibscbs'));
+    app.use('/regra_cfop', require('./routes/geral/regra_cfop'));
     app.use('/tabela_anp', require('./routes/geral/tabela_anp'));
     app.use('/tabela_cest', require('./routes/geral/tabela_cest'));
     app.use('/status_ordem_servico', require('./routes/vendas/status_ordem_servico'));

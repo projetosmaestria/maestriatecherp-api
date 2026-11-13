@@ -444,6 +444,11 @@ const TELAS = {
 		const c = require('../../services/geral/regra_ibscbs/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Tributações > Regras de CFOP
+	regras_cfop: () => {
+		const c = require('../../services/geral/regra_cfop/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Venda e Faturamento > Cadastros > Tipos de veículo (sem o valor por km nos bancos que não têm a coluna)
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
