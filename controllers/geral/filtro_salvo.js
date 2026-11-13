@@ -351,6 +351,10 @@ const TELAS = {
 		const c = require('../../services/geral/regra_ipi/catalogo');
 		return { nome: 'Regras de IPI e II', campos: c.campos(), permitido: async () => () => true };
 	},
+	regras_ibscbs: () => {
+		const c = require('../../services/geral/regra_ibscbs/catalogo');
+		return { nome: 'Regras de IBS e CBS', campos: c.campos(), permitido: async () => () => true };
+	},
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
 		return { nome: 'Tipos de veículo', campos: c.campos(), permitido: async () => () => true };
