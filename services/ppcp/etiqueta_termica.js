@@ -25,16 +25,13 @@ class ErroImpressora extends Error {
 /** "OS 126706   OP 282791" (só o que existir). */
 const osOp = (e, separador = '   ') => [e.os ? `OS ${e.os}` : '', e.op ? `OP ${e.op}` : ''].filter(Boolean).join(separador);
 
-/** Nome do arquivo cortado no tamanho, mantendo a extensão ("IMG_00~.jpg"). */
+/** Nome do arquivo sem a extensão ("IMG_0001.jpg" -> "IMG_0001"), cortado no tamanho com "~" no fim se não couber. */
 function nomeCurto(nome, max) {
-	const t = String(nome || '');
-	if (t.length <= max) return t;
-	const ext = path.extname(t);
-	const base = t.slice(0, t.length - ext.length);
-	return `${base.slice(0, Math.max(max - ext.length - 1, 1))}~${ext}`.slice(0, max);
+	const t = path.parse(String(nome || '')).name;
+	return t.length <= max ? t : `${t.slice(0, Math.max(max - 1, 1))}~`;
 }
 
-/** "Álbum 001 | IMG_0001.jpg" (ou só "Álbum 001"), em até `max` caracteres. Vazio quando a etiqueta não é de álbum. */
+/** "Álbum 001 | IMG_0001" (ou só "Álbum 001"), em até `max` caracteres; o nome do arquivo vai sem a extensão. Vazio quando a etiqueta não é de álbum. */
 function linhaAlbum(e, max, palavra = 'Álbum') {
 	if (!e.album) return '';
 	const inicio = `${palavra} ${e.album}`;
@@ -105,7 +102,7 @@ const pplaTexto = (t, max) => String(t || '').normalize('NFD').replace(/[\u0300-
 /**
  * PPLA (Argox, ex.: OS-214): etiqueta de 90 x 25 mm (largura 90, altura 25). Posições em décimos de milímetro (comando "m").
  * Linhas: produto, cliente e "Album <nome> | <arquivo>"; embaixo o código de barras Code 128 (ID da produção) com
- * "OS" e "OP" ao lado e o número do código abaixo.
+ * "OS" e "OP" ao lado (a coluna depende do tamanho do código) e o número do código abaixo.
  * Linha de texto: rotação(1) fonte(1) largura(1) altura(1) 000 linha(4) coluna(4) texto;
  * código de barras: rotação(1) tipo(1: E = Code 128) estreita(1) larga(1) altura(3) linha(4) coluna(4) dado.
  */
@@ -114,14 +111,16 @@ function ppla(e, copias = 1) {
 	const texto = (linha, coluna, valor, fonte = 2) => (valor ? `1${fonte}11000${String(linha).padStart(4, '0')}${String(coluna).padStart(4, '0')}${valor}${CR}` : '');
 	const q = String(Math.min(Math.max(Number(copias) || 1, 1), 9999)).padStart(4, '0');
 	const codigo = pplaTexto(e.cod_barras, 40).replace(/ /g, '');
+	// Coluna do OS/OP: depois do código de barras (largura no pior caso, Code 128 com 11 módulos por caractere de 0,25 mm) e uma folga
+	const colunaOsOp = Math.min(20 + Math.round((codigo.length * 11 + 35) * 2.5) + 40, 700);
 	const comandos = [
 		`\x02m${CR}`, `\x02L${CR}`, `D11${CR}`,
 		texto(15, 20, pplaTexto(e.produto, 48)),
 		texto(55, 20, pplaTexto(e.cliente, 48)),
 		texto(95, 20, pplaTexto(linhaAlbum(e, 48, 'Album'), 48)),
 		codigo ? `1E22070${String(135).padStart(4, '0')}0020${codigo}${CR}` : '',
-		texto(140, 400, e.os ? pplaTexto(`OS ${e.os}`, 24) : ''),
-		texto(180, 400, e.op ? pplaTexto(`OP ${e.op}`, 24) : ''),
+		texto(140, colunaOsOp, e.os ? pplaTexto(`OS ${e.os}`, 24) : ''),
+		texto(180, colunaOsOp, e.op ? pplaTexto(`OP ${e.op}`, 24) : ''),
 		texto(222, 20, codigo, 1),
 		`Q${q}${CR}`, `E${CR}`,
 	];

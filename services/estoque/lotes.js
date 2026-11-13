@@ -401,9 +401,108 @@ async function concluirMontagem(amb, { lote, componentes = [], acabados = [] }) 
 	}
 }
 
+/**
+ * Reserva dos lotes pelos pedidos de venda, como o desktop (uEstoqueReal.funLoteSerieVenda): soma do separado
+ * (lotes_series_orca.QTDE_SEPARADA) dos pedidos em aberto (cad_orca.SITUACAO AI, AP ou FP) do setor, com o tipo B
+ * (devolução) negativo. Sem o pedido informado (o que está sendo separado não conta contra ele mesmo).
+ * Só leitura: também usado pela consulta de saldos (lotes_consultas.js) para mostrar o disponível na separação.
+ */
+function sqlReservaPedidos(PRI) {
+	return `SELECT LSO.LOTE_SERIE AS lote_serie, SUM(LSO.QTDE_SEPARADA * IF(CO.TIPO = 'B', -1, 1)) AS reservado
+		FROM ${PRI}.lotes_series_orca LSO JOIN ${PRI}.cad_orca CO ON CO.CODIGO = LSO.ORCAMENTO
+		WHERE CO.SITUACAO IN ('AI', 'AP', 'FP') AND CO.SETOR = :setor AND LSO.ORCAMENTO <> :orcamento AND LSO.LOTE_SERIE IN (:ids)
+		GROUP BY LSO.LOTE_SERIE`;
+}
+
+/**
+ * Separação de lotes do pedido de venda (lotes_series_orca), gravada ao encerrar a separação (aplicativo e SAX
+ * Separação pela API). Como o desktop (SeparPedidoComLeitor.pas 2340-2500 e SelectLoteSerie.pas):
+ *   - cada item cujo produto controla lote/série e tem quantidade separada informa os lotes, com a soma igual à
+ *     quantidade separada (série vale 1; lote repetido recusado); o lote tem de existir e ser do produto;
+ *   - disponível do lote = saldo no setor do pedido (lote_serie_setor) menos o reservado pelos outros pedidos em aberto
+ *     do setor (sqlReservaPedidos); acima disso é 422 (o desktop limita a escolha a esse valor); vencido só gera aviso;
+ *   - regrava a separação do pedido: as linhas já faturadas (QTDE_MOV > 0) ficam com QTDE_SEPARADA = 0, as demais
+ *     saem, e cada lote escolhido é gravado (ou atualizado) com QTDE_SEPARADA e a SEQUENCIA do item (pro_orca);
+ *   - nada muda de saldo: a baixa do lote é feita pela nota (rotina única), que marca QTDE_MOV.
+ * itens: [{ sequencia, produto, quantidade, lotes: [{ loteSerie | lote, serie, quantidade }] }].
+ * Devolve { avisos, lotes: [{ sequencia, produto, lote_serie, lote, serie, quantidade }] }.
+ */
+async function reservarOrca(amb, { orcamento, setor, itens = [], opcoes = {} }) {
+	orcamento = parseInt(orcamento, 10) || 0;
+	setor = parseInt(setor, 10) || 0;
+	if (!orcamento) throw new Error('reservarOrca: informe o pedido.');
+	const cfg = await configuracao(amb);
+	const problemas = [];
+	const avisos = [];
+	const gravar = [];
+	const hojeIso = hoje();
+	for (const it of itens) {
+		const produto = parseInt(it.produto, 10) || 0;
+		const sequencia = parseInt(it.sequencia, 10) || 0;
+		const quantidade = arred(it.quantidade);
+		if (!produto || !sequencia) continue;
+		const lotes = Array.isArray(it.lotes) ? it.lotes : [];
+		const ctrl = await produtoControla(amb, produto);
+		const rotulo = `O produto ${produto}${ctrl.descricao ? ` - ${ctrl.descricao}` : ''}`;
+		if (!ctrl.controla) {
+			if (lotes.length) problemas.push(`${rotulo} não controla lote/série (Cadastro de produtos > Estoque > Controla lote/série): retire os lotes do item.`);
+			continue;
+		}
+		if (!(quantidade > 0)) continue;
+		if (!setor) { problemas.push(`${rotulo} controla lote/série: o pedido não tem setor para escolher os lotes.`); continue; }
+		const erros = conferirDistribuicao({ quantidade, lotes, tipo: cfg.tipo, rotulo });
+		if (erros.length) { problemas.push(...erros); continue; }
+		for (const l of lotes.map(normalizar)) {
+			const r = await localizar(amb, produto, l);
+			if (!r) { problemas.push(`${rotulo}: o ${nomeLote(l)} não existe (escolha um lote com saldo no setor).`); continue; }
+			if (Number(r.PRODUTO) !== Number(produto)) { problemas.push(`${rotulo}: o ${nomeLote(l)} é do produto ${r.PRODUTO}, não deste.`); continue; }
+			const validade = validadeDe(r);
+			if (validade && validade < hojeIso) avisos.push(`${rotulo}: o ${nomeLote({ lote: r.LOTE, serie: r.SERIE })} venceu em ${dataBr(validade)}.`);
+			gravar.push({ sequencia, produto, rotulo, lote_serie: Number(r.CODIGO), lote: texto(r.LOTE), serie: texto(r.SERIE), quantidade: l.quantidade });
+		}
+	}
+	if (problemas.length) throw new ErroEstoque(422, problemas.join(' '), problemas.map((motivo) => ({ motivo })));
+
+	// Disponível: saldo do lote no setor (linhas travadas) menos o reservado pelos outros pedidos do setor
+	const ids = [...new Set(gravar.map((g) => g.lote_serie))];
+	if (ids.length) {
+		const saldos = await amb.q(`SELECT LOTE_SERIE, ESTOQUE FROM ${amb.PRI}.lote_serie_setor WHERE SETOR = :setor AND LOTE_SERIE IN (:ids) FOR UPDATE`, { setor, ids });
+		const reservas = await amb.q(sqlReservaPedidos(amb.PRI), { setor, orcamento, ids });
+		const saldo = new Map(saldos.map((x) => [Number(x.LOTE_SERIE), numero(x.ESTOQUE)]));
+		const reservado = new Map(reservas.map((x) => [Number(x.lote_serie), numero(x.reservado)]));
+		const pedido = new Map();
+		for (const g of gravar) pedido.set(g.lote_serie, arred((pedido.get(g.lote_serie) || 0) + g.quantidade));
+		for (const [id, quantidade] of pedido) {
+			const g = gravar.find((x) => x.lote_serie === id);
+			const disponivel = arred((saldo.get(id) || 0) - Math.max(0, reservado.get(id) || 0));
+			if (quantidade - disponivel > 0.0000001) {
+				const res = reservado.get(id) || 0;
+				problemas.push(`${g.rotulo}: o ${nomeLote(g)} tem ${qtd(Math.max(0, disponivel))} disponível no setor ${setor} (saldo ${qtd(saldo.get(id) || 0)}${res > 0 ? `, ${qtd(res)} já separado em outros pedidos` : ''}) e a separação pede ${qtd(quantidade)}.`);
+			}
+		}
+	}
+	if (problemas.length) throw new ErroEstoque(422, problemas.join(' '), problemas.map((motivo) => ({ motivo })));
+
+	// Regrava a separação do pedido (linhas do pedido de venda; as da OP têm LIG_ID_PRODUCAO)
+	await amb.exec(`UPDATE ${amb.PRI}.lotes_series_orca SET QTDE_SEPARADA = 0 WHERE ORCAMENTO = :orcamento AND LIG_ID_PRODUCAO IS NULL AND QTDE_MOV > 0`, { orcamento });
+	await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_orca WHERE ORCAMENTO = :orcamento AND LIG_ID_PRODUCAO IS NULL AND QTDE_MOV <= 0`, { orcamento });
+	for (const g of gravar) {
+		const chave = { orcamento, sequencia: g.sequencia, lote: g.lote_serie, quantidade: arred(g.quantidade) };
+		// Linha já faturada do mesmo lote e item continua (QTDE_MOV); senão uma linha nova
+		const [existe] = await amb.q(`SELECT CODIGO FROM ${amb.PRI}.lotes_series_orca
+			WHERE ORCAMENTO = :orcamento AND SEQUENCIA = :sequencia AND LOTE_SERIE = :lote AND LIG_ID_PRODUCAO IS NULL ORDER BY CODIGO LIMIT 1`, chave);
+		if (existe) await amb.exec(`UPDATE ${amb.PRI}.lotes_series_orca SET QTDE_SEPARADA = :quantidade WHERE CODIGO = :codigo`, { ...chave, codigo: existe.CODIGO });
+		else {
+			await amb.exec(`INSERT INTO ${amb.PRI}.lotes_series_orca (ORCAMENTO, SEQUENCIA, LOTE_SERIE, QTDE_SEPARADA, QTDE_MOV, SINCRONIZADO)
+				VALUES (:orcamento, :sequencia, :lote, :quantidade, 0, 0)`, chave);
+		}
+	}
+	return { avisos, lotes: gravar.map(({ rotulo, ...g }) => g) };
+}
+
 module.exports = {
 	preparar, conferirDistribuicao, repartir, normalizar, configuracao, produtoControla, reservarMovint, apagarMovint, TIPOS,
-	apagarReservaOrca, lotesPedidoCompra, concluirMontagem,
+	apagarReservaOrca, reservarOrca, sqlReservaPedidos, lotesPedidoCompra, concluirMontagem,
 };
 
 /* ------------------------------------------------------------------------------------------------------------------

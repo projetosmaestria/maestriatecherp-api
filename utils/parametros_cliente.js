@@ -23,17 +23,25 @@ const EMPRESA = ASSUNTOS.clientes.empresa;
 const consultar = (sql, replacements) => principal.query(sql, { replacements, type: QueryTypes.SELECT });
 const soDigitos = (v) => String(v || '').replace(/\D/g, '');
 
-// Colunas do catálogo que existem na base (bases antigas podem não ter alguma): consulta com cache por banco
+// Colunas do catálogo que existem na base (bases antigas podem não ter alguma): consulta com cache por banco.
+// Faltando alguma coluna pedida, confere o banco de novo (no máximo a cada minuto): o script aplicado com a API
+// no ar passa a valer sem reiniciar
 const cacheColunas = new Map();
+const RECONFERIR_MS = 60 * 1000;
 async function colunasExistentes(tabela, lista) {
 	const banco = `${bancoEmpresa.prefixo()}_principal`;
 	const chave = `${banco}.${tabela}`;
-	if (!cacheColunas.has(chave)) {
+	const ler = async () => {
 		const linhas = await consultar('SELECT COLUMN_NAME c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = :tabela', { banco, tabela });
-		cacheColunas.set(chave, new Set(linhas.map((l) => String(l.c).toUpperCase())));
+		cacheColunas.set(chave, { colunas: new Set(linhas.map((l) => String(l.c).toUpperCase())), em: Date.now() });
+	};
+	if (!cacheColunas.has(chave)) await ler();
+	let guardado = cacheColunas.get(chave);
+	if (lista.some((c) => !guardado.colunas.has(String(c).toUpperCase())) && Date.now() - guardado.em > RECONFERIR_MS) {
+		await ler();
+		guardado = cacheColunas.get(chave);
 	}
-	const existentes = cacheColunas.get(chave);
-	return lista.filter((c) => existentes.has(String(c).toUpperCase()));
+	return lista.filter((c) => guardado.colunas.has(String(c).toUpperCase()));
 }
 
 async function sistema() {

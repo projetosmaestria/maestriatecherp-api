@@ -5,6 +5,12 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 
 let cronJob = null;
 
+/*
+ * Rotinas do Open Finance em TODAS as empresas com conta movimento ativa no Open Finance (lista mantida por
+ * open_finance_empresas.js), além das de ROTINAS_EMPRESAS. Cada empresa roda no banco dela, uma de cada vez.
+ */
+const emCadaEmpresa = (rotina) => bancoEmpresa.paraCadaEmpresa(rotina, { cnpjsExtras: openFinanceService.listarEmpresas() });
+
 async function sincronizar(empresa) {
     try {
         const resultado = await openFinanceService.sincronizarExtratosOpenFinance();
@@ -14,8 +20,23 @@ async function sincronizar(empresa) {
     }
 }
 
+async function gerarProtocolosIniciais(empresa) {
+    try {
+        const resultado = await openFinanceService.gerarProtocolosContasVinculadas();
+        if (resultado && Array.isArray(resultado.contas) && resultado.contas.length > 0) {
+            console.log(`[Open Finance Cron] Geração automática de protocolos para contas já vinculadas${empresa}:`, JSON.stringify(resultado));
+        }
+    } catch (error) {
+        console.error(`[Open Finance Cron] Erro ao gerar protocolos iniciais${empresa}:`, error);
+    }
+}
+
 /**
- * Inicializa a cron que roda às 4h, 10h e 14h todos os dias no horário de Brasília.
+ * Inicializa as rotinas (horário de Brasília):
+ *   - ao subir a API e a cada 30 minutos: confere a liberação do Open Finance pelo banco (ex.: PENDENTE_VALIDACAO), avisa
+ *     no sino só quando a situação muda e gera o protocolo assim que liberar (contas já liberadas usam o protocolo guardado
+ *     por 6 horas, sem nova chamada à TecnoSpeed);
+ *   - às 04:00, 10:00 e 14:00: sincroniza os extratos.
  */
 function iniciarCron() {
     if (cronJob) {
@@ -23,24 +44,32 @@ function iniciarCron() {
         return cronJob;
     }
 
-    // Expressão cron para executar às 04:00, 10:00 e 14:00 todos os dias:
-    const cronSchedule = '0 4,10,14 * * *';
+    const prefixo = (empresa) => (empresa ? ` (${empresa.prefixo})` : '');
+
+    // Garante automaticamente o protocolo das contas já vinculadas ao iniciar o serviço
+    setImmediate(() => {
+        emCadaEmpresa((empresa) => gerarProtocolosIniciais(prefixo(empresa)))
+            .catch((e) => console.error('[Open Finance Cron] Falha na verificação inicial de protocolos:', e));
+    });
 
     console.log('[Open Finance Cron] Registrando rotina cron às 04:00, 10:00 e 14:00 (Horário de Brasília)...');
 
     cronJob = cron.schedule(
-        cronSchedule,
+        '0 4,10,14 * * *',
         async () => {
             const dataHoraBrasilia = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
             console.log(`[Open Finance Cron] Executando sincronização programada de extratos em: ${dataHoraBrasilia}`);
-
-            // Várias empresas na mesma API: uma de cada vez, cada uma no seu banco (ROTINAS_EMPRESAS)
-            await bancoEmpresa.paraCadaEmpresa((empresa) => sincronizar(empresa ? ` (${empresa.prefixo})` : ''));
+            await emCadaEmpresa((empresa) => sincronizar(prefixo(empresa)));
         },
-        {
-            scheduled: true,
-            timezone: 'America/Sao_Paulo'
-        }
+        { scheduled: true, timezone: 'America/Sao_Paulo' }
+    );
+
+    cron.schedule(
+        '*/30 * * * *',
+        async () => {
+            await emCadaEmpresa((empresa) => gerarProtocolosIniciais(prefixo(empresa)));
+        },
+        { scheduled: true, timezone: 'America/Sao_Paulo' }
     );
 
     console.log('[Open Finance Cron] Rotina cron ativada com sucesso.');

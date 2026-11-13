@@ -29,6 +29,11 @@ router.get('/produto_item', verificarjwt, (req, res) => {
 	   #swagger.description = 'Produto para o item do padronizado (?produto=&unidade=&tabela=): unidades, preço na tabela para a unidade e preço mínimo.' */
 	padronizado.produtoItem(req, res);
 });
+router.get('/servico_item', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Padronizados']
+	   #swagger.description = 'Serviço para o item do padronizado de serviços (?servico=): descrição, situação e o preço de venda. Exige 015.01.' */
+	padronizado.servicoItem(req, res);
+});
 router.get('/caracteristicas', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Padronizados']
 	   #swagger.description = 'Características cadastradas (para marcar no padronizado).' */

@@ -598,6 +598,9 @@ module.exports.criar = async function (req, res) {
 				...(finalizar ? { DATA_PEDIDO: quando.data, HORA_PEDIDO: quando.hora, DATA_APROV: quando.data, HORA_APROV: quando.hora } : {}),
 				LIG_ID_USUARIO: usuario, TABELA: 'P', STATUS: statusValido ? status : 0, QTDE_PARCELAS: parcelas.length,
 				...(os ? { DATA_INICIO: quando.data, HORA_INICIO: quando.hora } : {}),
+				// OBSERVACOES e OBSERVACOES2 são MEDIUMTEXT NOT NULL sem padrão (o MySQL não aceita padrão em TEXT): no modo
+				// estrito o INSERT sem elas é recusado ("doesn't have a default value"). Vazias como o desktop; o cab substitui
+				OBSERVACOES: '', OBSERVACOES2: '',
 				...(await enderecoDoCliente(cab.CLIENTE)), ...cab, ...t, ...imp.cabecalho,
 			}, transaction);
 			if (produtos.length) await gravarProdutos(id, produtos, cab.TABELA_PRECO_ID, transaction, erros);

@@ -5,6 +5,7 @@ const roteiro = require('../../services/ppcp/roteiro');
 const etiqueta = require('../../services/ppcp/etiqueta_termica');
 const fila = require('../../services/ppcp/fila_etiquetas');
 const albuns = require('../../services/ppcp/albuns_producao');
+const { etapaDaCelula } = require('../../services/ppcp/etapa_celula');
 const visibilidade = require('../../utils/visibilidade_producao');
 
 /*
@@ -61,8 +62,11 @@ const identificacao = (e) => (e.album ? `Álbum ${e.album}${e.arquivo ? ` | ${e.
  *     'album'          uma etiqueta do álbum `album`
  *     'arquivos_album' uma etiqueta por arquivo (JPG/JPEG/PNG) do álbum `album`
  *     'arquivos_todos' uma etiqueta por arquivo de todos os álbuns
- *   Nos modos de álbum vale `producao_id` (a OP): a API lê a pasta do servidor, confere os nomes no disco e usa o ID da
- *   produção como código de barras. `copias` é por etiqueta. Sem limite de quantidade: é o que existe na pasta.
+ *   Nos modos de álbum vale `producao_id` (a OP): a API lê a pasta do servidor e confere os nomes no disco.
+ *   `copias` é por etiqueta. Sem limite de quantidade: é o que existe na pasta.
+ * Código de barras: se a célula do usuário (cad_vend.CELULA_TRABALHO) tem etapa na OP, vale o código dessa etapa
+ * (apontamento.COD_BARRAS, mesmo finalizada; uma só); senão, o ID da OP. É a API que decide: o `cod_barras` enviado só
+ * vale quando não há OP informada ou a célula não está na OP.
  * A linguagem (ZPL, ESC/POS ou PPLA) é a cadastrada na célula; só sem ela vale a enviada.
  * Monta os comandos e envia (IP) ou coloca na fila do serviço (API) da impressora da célula do usuário.
  */
@@ -93,6 +97,18 @@ module.exports.imprimir = async function (req, res) {
 		if (!imp.impressora_endereco) return res.status(422).json({ message: `A célula "${imp.celula_nome}" não tem impressora cadastrada (Células de trabalho > Impressora).` });
 		if (imp.impressora_tipo !== 'IP' && imp.impressora_tipo !== 'API') {
 			return res.status(422).json({ message: `A impressora da célula "${imp.celula_nome}" é do tipo LOCAL (ligada a um computador): a API só envia para impressoras de rede (IP) ou para o serviço de impressão (API).` });
+		}
+
+		// Código de barras: o da etapa da célula do usuário nesta OP; sem ela (usuário sem célula ou célula fora da OP), o ID da OP
+		let origemCodigo = 'op';
+		const opId = porAlbum ? producaoId : Number(b.producao_id) || Number(b.op) || 0;
+		if (opId > 0 && imp.celula && (porAlbum || (await visibilidade.liberada(req, opId, { proprias: true })))) {
+			const etapa = await etapaDaCelula(opId, imp.celula);
+			const codigoEtapa = etapa ? texto(etapa.cod_barras, 60) : '';
+			if (/^[A-Za-z0-9._\-]{1,60}$/.test(codigoEtapa)) {
+				codBarras = codigoEtapa;
+				origemCodigo = 'etapa';
+			}
 		}
 
 		const base = {
@@ -143,6 +159,8 @@ module.exports.imprimir = async function (req, res) {
 				fila_ids: filaIds,
 				etiquetas: etiquetas.length,
 				total,
+				codigo_barras: codBarras,
+				origem_codigo: origemCodigo,
 				message: `${detalhe} na fila do serviço "${servico}" (célula ${imp.celula_nome}). Saem em até 1 minuto, quando o agente de impressão buscar a fila.`,
 				celula: imp.celula_nome,
 				impressora: `serviço ${servico}`,
@@ -150,7 +168,7 @@ module.exports.imprimir = async function (req, res) {
 		}
 
 		const destino = await etiqueta.enviar(imp.impressora_endereco, Buffer.concat(comandos));
-		res.json({ success: true, message: `${detalhe} enviada(s) para a impressora da célula ${imp.celula_nome}.`, celula: imp.celula_nome, impressora: `${destino.host}:${destino.porta}`, copias, etiquetas: etiquetas.length, total });
+		res.json({ success: true, message: `${detalhe} enviada(s) para a impressora da célula ${imp.celula_nome}.`, celula: imp.celula_nome, impressora: `${destino.host}:${destino.porta}`, copias, etiquetas: etiquetas.length, total, codigo_barras: codBarras, origem_codigo: origemCodigo });
 	} catch (erro) {
 		if (erro instanceof etiqueta.ErroImpressora || erro instanceof albuns.ErroAlbum) return res.status(erro.status).json({ message: erro.message });
 		console.error('Erro ao imprimir a etiqueta:', erro);

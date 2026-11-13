@@ -104,12 +104,29 @@ describe('catálogo e listagem', () => {
 		expect(r.sql).toMatch(/EXISTS \(SELECT 1 FROM publico\.ite_padr i WHERE i\.PADRONIZADO = p\.CODIGO AND i\.PROD_SERV IN/);
 	});
 
-	test('só produtos, ativos por padrão; texto busca nos códigos e número no código', () => {
+	test('um tipo por vez (produtos por padrão, tipo=S serviços), ativos por padrão; texto busca nos códigos e número no código', () => {
 		const c = consulta.condicoes({ texto: '123 kit' });
-		expect(c.where).toMatch(/p\.PROD_SERV = 'P'/);
+		expect(c.where).toMatch(/p\.PROD_SERV = :tipo/);
+		expect(c.repl.tipo).toBe('P');
+		expect(consulta.condicoes({ tipo: 's' }).repl.tipo).toBe('S');
 		expect(c.where).toMatch(/IFNULL\(p\.ATIVO, 'S'\) <> 'N'/);
 		expect(c.where).toMatch(/p\.OUTRO_COD LIKE :t0/);
 		expect(c.repl.n0).toBe(123);
 		expect(consulta.condicoes({ mostrar_inativos: '1' }).where).not.toMatch(/ATIVO/);
+	});
+});
+
+describe('padronizados de serviços', () => {
+	test('tipoDe: S é serviço; o resto é produto', () => {
+		expect(['S', 's', 'P', '', undefined, 'X'].map(regras.tipoDe)).toEqual(['S', 'S', 'P', 'P', 'P', 'P']);
+	});
+
+	test('itens de serviço: sem unidade e sem tabela, mensagens falam em serviço', () => {
+		const [i] = regras.itens([{ produto: 9, unidade: 4, tabela: 2, quantidade: '2', valor_unitario: '150,00', percentual_desconto: '10' }], 'S');
+		expect(i).toMatchObject({ produto: 9, unidade: 0, tabela: 0, valor_subtotal: 300, valor_desconto: 30, valor_total: 270 });
+		expect(() => regras.itens([], 'S')).toThrow('Inclua ao menos um serviço no padronizado.');
+		let erros = [];
+		try { regras.itens([{ produto: 9, quantidade: 1 }, { produto: 9, quantidade: 1 }], 'S'); } catch (e) { erros = e.detalhes; }
+		expect(erros[0]).toBe('Item 002: o serviço 9 já está no item 001.');
 	});
 });

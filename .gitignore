@@ -56,3 +56,6 @@ uploads/
 # Pagamentos fictícios do simulador da Conciliadora (gerados por demo/dados/conciliadora_previa.js)
 demo/conciliadora_pagamentos.json
 .env.example
+
+# Empresas com Open Finance atendidas pelas rotinas agendadas (services/financeiro/open_finance_empresas.js)
+dados/open_finance_empresas.json

@@ -1,3 +1,4 @@
+const bancoEmpresa = require('../../../utils/banco_empresa');
 const { PRODUCAO, PUBLICO, comNome, simNao, opcoesDe, caseDe, calendarios, contar, qtd, ativoSql, filtroAtivo, tem } = require('./util');
 
 /*
@@ -21,6 +22,12 @@ const temImpressora = () => tem('celulas_trab', 'IMPRESSORA_TIPO') && tem('celul
 // IMPRESSORA_LINGUAGEM: script_celula_impressora_linguagem.sql (scripts_banco)
 const temLinguagem = () => temImpressora() && tem('celulas_trab', 'IMPRESSORA_LINGUAGEM');
 
+// DEPARTAMENTO_ID: script_celula_departamento.sql (scripts_banco). Departamento do SAX (departamento.ID): o Food agrupa as estações da cozinha por ele
+// e o usuário de um departamento vê na cozinha só as células dele. Antes do script o cadastro segue sem o campo.
+const temDepartamento = () => tem('celulas_trab', 'DEPARTAMENTO_ID');
+const PRINCIPAL = () => bancoEmpresa.banco('principal');
+const departamentos = ({ consultar }) => consultar(`SELECT ID valor, TRIM(DESCRICAO) texto FROM ${PRINCIPAL()}.departamento WHERE ATIVO <> 0 ORDER BY DESCRICAO`).catch(() => []);
+
 const QTD_MAQUINAS = () => qtd(`${PRODUCAO}.maquinas m`, 'm.CELULA_TRAB = c.CODIGO');
 const QTD_ETAPAS = () => qtd(`${PRODUCAO}.itemoperacao i`, "i.CEL_TER = 'C' AND i.COD_CELULA_TER = c.CODIGO");
 const MINUTOS = 'ROUND(TIME_TO_SEC(c.TEMPO_CELULA) / 60)';
@@ -32,7 +39,7 @@ module.exports = {
 	tabela: 'celulas_trab',
 	alias: 'c',
 	// IMPRESSORA_*: script CELULA_TRABALHO_IMPRESSORA do SAX (PCP/script_atualizacao_bd); sem ele a célula funciona sem o grupo Impressora
-	colunasOpcionais: [['celulas_trab', 'ATIVO'], ['celulas_trab', 'IMPRESSORA_TIPO'], ['celulas_trab', 'IMPRESSORA_ENDERECO'], ['celulas_trab', 'IMPRESSORA_LINGUAGEM']],
+	colunasOpcionais: [['celulas_trab', 'ATIVO'], ['celulas_trab', 'IMPRESSORA_TIPO'], ['celulas_trab', 'IMPRESSORA_ENDERECO'], ['celulas_trab', 'IMPRESSORA_LINGUAGEM'], ['celulas_trab', 'DEPARTAMENTO_ID']],
 	nome: { singular: 'célula de trabalho', plural: 'células de trabalho', artigo: 'a' },
 	semUso: 'desmarque-a e exclua as demais, ou inative o cadastro (a célula inativa continua nas etapas e ordens que já a usam, mas não é oferecida em novos vínculos)',
 
@@ -42,16 +49,18 @@ module.exports = {
 		c.DISPOSITIVO dispositivo, c.DISPOSITIVO_TIPO dispositivo_tipo, c.DISPOSITIVO_ENDERECO dispositivo_endereco,
 		c.DISPOSITIVO_PORTA dispositivo_porta, ${temImpressora() ? "IF(c.IMPRESSORA_TIPO IN ('IP', 'API'), c.IMPRESSORA_TIPO, 'LOCAL') impressora_tipo, c.IMPRESSORA_ENDERECO impressora_endereco," : "'LOCAL' impressora_tipo, NULL impressora_endereco,"}
 		${temLinguagem() ? "IF(c.IMPRESSORA_LINGUAGEM IN ('ESCPOS', 'PPLA'), c.IMPRESSORA_LINGUAGEM, 'ZPL')" : "'ZPL'"} impressora_linguagem,
+		${temDepartamento() ? 'COALESCE(c.DEPARTAMENTO_ID, 0) departamento, TRIM(dep.DESCRICAO) nome_departamento,' : '0 departamento, NULL nome_departamento,'}
 		${QTD_MAQUINAS()} qtd_maquinas, ${QTD_ETAPAS()} qtd_etapas, ${ativoSql('c', 'celulas_trab')} ativo`,
-	joins: () => `LEFT JOIN ${PRODUCAO}.horario h ON h.CODIGO = c.CALENDARIO`,
+	joins: () => `LEFT JOIN ${PRODUCAO}.horario h ON h.CODIGO = c.CALENDARIO${temDepartamento() ? ` LEFT JOIN ${PRINCIPAL()}.departamento dep ON dep.ID = c.DEPARTAMENTO_ID` : ''}`,
 	busca: { textos: ['c.NOME'], codigos: ['c.CODIGO'] },
 	filtros: {
 		ativo: filtroAtivo('c', 'celulas_trab'),
 		tipo: (v) => (TIPOS[v] ? ['c.TIPO = :tipo', { tipo: v }] : null),
 		calendario: (v) => (/^\d+$/.test(v) ? ['c.CALENDARIO = :calendario', { calendario: Number(v) }] : null),
+		departamento: (v) => (temDepartamento() && /^\d+$/.test(v) ? ['c.DEPARTAMENTO_ID = :departamento', { departamento: Number(v) }] : null),
 	},
 	ordenacoes: {
-		ativo: 'ativo',
+		ativo: 'ativo', nome_departamento: 'dep.DESCRICAO',
 		codigo: 'c.CODIGO', nome: 'c.NOME', tipo: 'c.TIPO', nome_calendario: 'h.Descricao', tempo_celula: 'c.TEMPO_CELULA',
 		qtd_maquinas: 'qtd_maquinas', qtd_etapas: 'qtd_etapas',
 	},
@@ -69,6 +78,7 @@ module.exports = {
 		dispositivo: { rotulo: 'Dispositivo conectado', grupo: 'Dispositivo', tipo: 'sn', sql: "IF(c.DISPOSITIVO = 'S', 'S', 'N')" },
 		dispositivo_tipo: { rotulo: 'Tipo de conexão', grupo: 'Dispositivo', tipo: 'lista', valorTexto: true, sql: 'c.DISPOSITIVO_TIPO' },
 		dispositivo_endereco: { rotulo: 'Endereço do dispositivo', grupo: 'Dispositivo', tipo: 'texto', sql: 'c.DISPOSITIVO_ENDERECO' },
+		...(temDepartamento() ? { departamento: { rotulo: 'Departamento', grupo: 'Identificação', tipo: 'lista', sql: 'c.DEPARTAMENTO_ID', semValor: '(COALESCE(c.DEPARTAMENTO_ID, 0) = 0)' } } : {}),
 		...(temImpressora() ? {
 			impressora_tipo: { rotulo: 'Tipo da impressora', grupo: 'Impressora', tipo: 'lista', valorTexto: true, sql: "IF(c.IMPRESSORA_TIPO IN ('IP', 'API'), c.IMPRESSORA_TIPO, 'LOCAL')" },
 			impressora_endereco: { rotulo: 'Endereço da impressora', grupo: 'Impressora', tipo: 'texto', sql: 'c.IMPRESSORA_ENDERECO' },
@@ -80,6 +90,7 @@ module.exports = {
 		codigo: { rotulo: 'Cód.', tipo: 'numero', padrao: true, dado: 'codigo', ordem: 'codigo' },
 		nome: { rotulo: 'Célula', grupo: 'Identificação', tipo: 'titulo', fixa: true, padrao: true, dado: 'nome', ordem: 'nome' },
 		tipo: { rotulo: 'Tipo', grupo: 'Identificação', tipo: 'texto', padrao: true, dado: 'tipo_texto', ordem: 'tipo' },
+		...(temDepartamento() ? { departamento: { rotulo: 'Departamento', grupo: 'Identificação', tipo: 'texto', dado: 'nome_departamento', ordem: 'nome_departamento' } } : {}),
 		calendario: { rotulo: 'Calendário', grupo: 'Tempo', tipo: 'texto', dado: 'nome_calendario', ordem: 'nome_calendario' },
 		tempo_celula: { rotulo: 'Tempo (HH:MM)', grupo: 'Tempo', tipo: 'texto', padrao: true, dado: 'tempo_celula', ordem: 'tempo_celula' },
 		tipo_tempo: { rotulo: 'Contagem do tempo', grupo: 'Tempo', tipo: 'texto', dado: 'tipo_tempo_texto', ordem: false },
@@ -96,8 +107,8 @@ module.exports = {
 		{ nome: 'Sem máquinas', definicao: { op: 'E', itens: [{ campo: 'qtd_maquinas', operador: 'igual', valor: 0 }] } },
 		{ nome: 'Com dispositivo conectado', definicao: { op: 'E', itens: [{ campo: 'dispositivo', operador: 'sim' }] } },
 	],
-	opcoes: async (ctx) => ({ calendarios: await calendarios(ctx) }),
-	opcoesFiltro: async (ctx) => ({ tipo: opcoesDe(TIPOS), tipo_tempo: opcoesDe(TIPOS_TEMPO), dispositivo_tipo: opcoesDe(DISPOSITIVOS), impressora_tipo: opcoesDe(IMPRESSORAS), calendario: await calendarios(ctx) }),
+	opcoes: async (ctx) => ({ calendarios: await calendarios(ctx), departamentos: temDepartamento() ? await departamentos(ctx) : [] }),
+	opcoesFiltro: async (ctx) => ({ tipo: opcoesDe(TIPOS), tipo_tempo: opcoesDe(TIPOS_TEMPO), dispositivo_tipo: opcoesDe(DISPOSITIVOS), impressora_tipo: opcoesDe(IMPRESSORAS), calendario: await calendarios(ctx), departamento: temDepartamento() ? await departamentos(ctx) : [] }),
 
 	async montar(body, { v }) {
 		const dados = {
@@ -111,6 +122,7 @@ module.exports = {
 			DISPOSITIVO_ENDERECO: v.texto('dispositivo_endereco', 'o endereço do dispositivo', { max: 50 }),
 			DISPOSITIVO_PORTA: v.texto('dispositivo_porta', 'a porta do dispositivo', { max: 5 }),
 		};
+		if (temDepartamento()) dados.DEPARTAMENTO_ID = await v.vinculo('departamento', 'o departamento', `SELECT ID FROM ${PRINCIPAL()}.departamento WHERE ID = :codigo`);
 		// Tempo da célula: HH:MM (como o desktop, minutos até 59; vazio = 00:00)
 		const tempo = String(body.tempo_celula || '').trim();
 		if (!tempo) dados.TEMPO_CELULA = '00:00:00';
@@ -141,7 +153,7 @@ module.exports = {
 	],
 	rotulos: {
 		ativo: 'Situação',
-		nome: 'Nome', tipo: 'Tipo', calendario: 'Calendário', tempo_celula: 'Tempo da célula', tipo_tempo: 'Contagem do tempo',
+		nome: 'Nome', tipo: 'Tipo', departamento: 'Departamento', calendario: 'Calendário', tempo_celula: 'Tempo da célula', tipo_tempo: 'Contagem do tempo',
 		informar_perda: 'Informa perda no apontamento', dispositivo: 'Dispositivo conectado', dispositivo_tipo: 'Tipo de conexão',
 		dispositivo_endereco: 'Endereço do dispositivo', dispositivo_porta: 'Porta do dispositivo',
 		impressora_tipo: 'Tipo da impressora', impressora_endereco: 'Endereço da impressora / serviço', impressora_linguagem: 'Linguagem da impressora',
@@ -149,7 +161,7 @@ module.exports = {
 	ignorarNoLog: ['qtd_maquinas', 'qtd_etapas'],
 	paraLog: (r) => ({
 		ativo: r.ativo === 'N' ? 'Inativo' : 'Ativo',
-		nome: r.nome, tipo: TIPOS[r.tipo] || r.tipo, calendario: comNome(r.calendario, r.nome_calendario), tempo_celula: r.tempo_celula,
+		nome: r.nome, tipo: TIPOS[r.tipo] || r.tipo, departamento: comNome(r.departamento, r.nome_departamento), calendario: comNome(r.calendario, r.nome_calendario), tempo_celula: r.tempo_celula,
 		tipo_tempo: TIPOS_TEMPO[r.tipo_tempo] || r.tipo_tempo, informar_perda: simNao(r.informar_perda), dispositivo: simNao(r.dispositivo),
 		dispositivo_tipo: r.dispositivo === 'S' ? DISPOSITIVOS[r.dispositivo_tipo] || r.dispositivo_tipo : '',
 		dispositivo_endereco: r.dispositivo_endereco, dispositivo_porta: r.dispositivo_porta,

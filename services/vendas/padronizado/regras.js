@@ -1,9 +1,14 @@
 const b = require('../../financeiro/baixa/banco');
 
 /*
- * Regras do cadastro de padronizados (kits de produtos) — SAX desktop: VENDAS/CadPadronizado.pas. Funções puras:
- * conferem e normalizam o cabeçalho e os itens e calculam os totais; quem grava é gravacao.js.
+ * Regras do cadastro de padronizados (kits) — SAX desktop: VENDAS/CadPadronizado.pas. Funções puras: conferem e
+ * normalizam o cabeçalho e os itens e calculam os totais; quem grava é gravacao.js. O desktop usa o mesmo cadastro para
+ * os padronizados de produtos (PROD_SERV = 'P', menu Padronizados) e os de serviços ('S', menu Serviços padronizados).
  */
+
+/** Tipo do padronizado: 'S' (serviços) ou 'P' (produtos, o padrão). */
+const tipoDe = (v) => (String(v ?? '').toUpperCase() === 'S' ? 'S' : 'P');
+const NOME_ITEM = { P: 'produto', S: 'serviço' };
 
 const ORIGENS = [
 	'0 - Nacional', '1 - Estrangeira (importação direta)', '2 - Estrangeira (adquirida no mercado interno)',
@@ -88,18 +93,21 @@ function totaisItem(i) {
  * Itens conferidos e numerados (SEQ 1, 2, 3...): produto, unidade (CODUNID de unid_prod), tabela, quantidade, unitário e
  * desconto. Produto repetido, quantidade zero, desconto maior que o subtotal e valores inválidos são recusados.
  */
-function itens(lista) {
-	if (!Array.isArray(lista) || !lista.length) throw erro(422, 'Inclua ao menos um produto no padronizado.');
+function itens(lista, tipo = 'P') {
+	const nome = NOME_ITEM[tipoDe(tipo)];
+	if (!Array.isArray(lista) || !lista.length) throw erro(422, `Inclua ao menos um ${nome} no padronizado.`);
 	if (lista.length > MAX_ITENS) throw erro(422, `O padronizado aceita até ${MAX_ITENS} itens.`);
 	const problemas = [];
 	const vistos = new Map();
 	const saida = lista.map((bruto, indice) => {
 		const seq = indice + 1;
 		const produto = inteiro(bruto.produto);
-		const item = { seq, produto, unidade: inteiro(bruto.unidade), tabela: inteiro(bruto.tabela), ...totaisItem(bruto) };
+		// Serviço não tem unidade nem tabela de preço (o desktop gravava as do produto que estivesse na tela)
+		const servico = tipoDe(tipo) === 'S';
+		const item = { seq, produto, unidade: servico ? 0 : inteiro(bruto.unidade), tabela: servico ? 0 : inteiro(bruto.tabela), ...totaisItem(bruto) };
 		const n = String(seq).padStart(3, '0');
-		if (!produto) problemas.push(`Item ${n}: escolha o produto.`);
-		else if (vistos.has(produto)) problemas.push(`Item ${n}: o produto ${produto} já está no item ${String(vistos.get(produto)).padStart(3, '0')}.`);
+		if (!produto) problemas.push(`Item ${n}: escolha o ${nome}.`);
+		else if (vistos.has(produto)) problemas.push(`Item ${n}: o ${nome} ${produto} já está no item ${String(vistos.get(produto)).padStart(3, '0')}.`);
 		else vistos.set(produto, seq);
 		if (!Number.isFinite(numero(bruto.quantidade)) || !(item.quantidade > 0)) problemas.push(`Item ${n}: a quantidade deve ser maior que zero.`);
 		if (!Number.isFinite(numero(bruto.valor_unitario)) || item.valor_unitario < 0) problemas.push(`Item ${n}: informe um valor unitário válido.`);
@@ -153,6 +161,6 @@ function caracteristicas(lista, catalogo) {
 }
 
 module.exports = {
-	ORIGENS, TAMANHOS, CASAS_QUANTIDADE, MAX_ITENS, erro, texto, inteiro, sn, numero, arredondar, cabecalho, totaisItem, itens,
+	ORIGENS, TAMANHOS, CASAS_QUANTIDADE, MAX_ITENS, NOME_ITEM, tipoDe, erro, texto, inteiro, sn, numero, arredondar, cabecalho, totaisItem, itens,
 	totalPadronizado, itemAlterado, precoMinimo, caracteristicas,
 };

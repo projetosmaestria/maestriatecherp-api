@@ -150,6 +150,14 @@ const TELAS = {
 		const f = require('../imobiliaria/imovel_filtros');
 		return { nome: 'Imóveis', campos: f.campos(), permitido: f.permitido };
 	},
+	contratos_adm: () => {
+		const f = require('../imobiliaria/contrato_adm_filtros');
+		return { nome: 'Contratos de administração', campos: f.campos(), permitido: f.permitido };
+	},
+	extras_contrato_adm: () => {
+		const f = require('../imobiliaria/contrato_adm_extra_filtros');
+		return { nome: 'Lançamentos extras do proprietário', campos: f.campos(), permitido: f.permitido };
+	},
 	grupos_servicos: () => {
 		const f = require('../compra/grupo_servico_filtros');
 		return { nome: 'Grupos de serviços', campos: f.campos(), permitido: f.permitido };
@@ -326,6 +334,18 @@ const TELAS = {
 	servicos: () => {
 		const c = require('../../services/vendas/servico_cadastro/catalogo');
 		return { nome: 'Serviços', campos: c.campos(), permitido: async () => () => true };
+	},
+	padronizados_servicos: () => {
+		const c = require('../../services/vendas/padronizado/catalogo');
+		return { nome: 'Serviços padronizados', campos: c.campos('S'), permitido: async () => () => true };
+	},
+	regras_desconto: () => {
+		const c = require('../../services/vendas/regra_desconto/catalogo');
+		return { nome: 'Regras de desconto', campos: c.campos(), permitido: async () => () => true };
+	},
+	regras_ipi: () => {
+		const c = require('../../services/geral/regra_ipi/catalogo');
+		return { nome: 'Regras de IPI e II', campos: c.campos(), permitido: async () => () => true };
 	},
 	bancos: () => {
 		const f = require('../financeiro/banco_filtros');

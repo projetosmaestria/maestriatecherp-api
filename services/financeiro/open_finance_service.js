@@ -5,6 +5,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const notificacao = require('../../utils/notificacao');
 const extrato = require('./conciliacao/extrato');
 const sugestao = require('./conciliacao/sugestao');
+const empresasOpenFinance = require('./open_finance_empresas');
 
 const fetchHttp = (...a) => (globalThis.fetch || require('node-fetch'))(...a);
 
@@ -30,6 +31,11 @@ const MAX_PAGINAS = 100;
 const DIAS_PRIMEIRA = 90;
 const DIAS_FOLGA = 3;
 const DIAS_AVISO_CONSENTIMENTO = 15;
+// Limite da TecnoSpeed no Open Finance: 1 geração de protocolo de sucesso a cada 6 horas por conta
+const INTERVALO_PROTOCOLO_MS = 6 * 60 * 60 * 1000;
+
+const cacheProtocolos = bancoEmpresa.porEmpresa(() => new Map());
+const verificandoProtocolos = bancoEmpresa.porEmpresa(() => ({ emAndamento: false, ultimaVerificacao: 0 }));
 
 class ErroOpenFinance extends Error {
 	constructor(status, mensagem) { super(mensagem); this.status = status; }
@@ -102,9 +108,82 @@ function extrairTransacoes(json) {
 	};
 	const a = lados(json.data);
 	const c = lados(json.transaction);
-	if (a || c) return lista;
-	const plano = [json.data, json.transactions, json.statement, json.items].find(Array.isArray) || (Array.isArray(json) ? json : []);
+	const s = lados(json.statement);
+	if (a || c || s) return lista;
+	const plano = [json.data, json.transactions, json.transaction, json.statement, json.items].find(Array.isArray) || (Array.isArray(json) ? json : []);
 	return plano.map((t) => ({ raw: t, lado: null }));
+}
+
+// ---------- situação da liberação do Open Finance no banco ----------
+// A TecnoSpeed recusa o protocolo enquanto o banco não libera a conta (internalCode 40056: "Openfinance na função BANK
+// não disponível. Status atual: PENDENTE_VALIDACAO"); com o protocolo gerado, a conta está liberada (LIBERADO).
+const SITUACAO_LIBERADO = 'LIBERADO';
+const ROTULOS_SITUACAO = { PENDENTE_VALIDACAO: 'pendente de validação pelo banco', [SITUACAO_LIBERADO]: 'liberado' };
+
+function situacaoDaMensagem(msg) {
+	const m = /status\s+atual\s*:?\s*([A-Z][A-Z_]+)/i.exec(String(msg || ''));
+	return m ? m[1].toUpperCase() : null;
+}
+
+const rotuloSituacao = (s) => ROTULOS_SITUACAO[s] || String(s || '').toLowerCase().replace(/_/g, ' ');
+
+// Quem é avisado: quem tem acesso a Contas movimento (122.xx), supervisores e o usuário do "Acesso restrito" (colaborador 1)
+async function destinatariosSituacao() {
+	const linhas = await b.consultar(`SELECT v.CODIGO AS usuario FROM ${b.PUB()}.cad_vend v
+		WHERE v.ATIVO = 'S' AND IFNULL(v.BLOQUEADO, 'N') <> 'S'
+		AND (UPPER(TRIM(IFNULL(v.SUPERVISOR, ''))) = 'S'
+			OR EXISTS (SELECT 1 FROM ${b.PRI()}.permissoes p WHERE p.VENDEDOR = v.CODIGO AND p.OPCOES LIKE '122.%'))`).catch(() => []);
+	return [...new Set([1, ...linhas.map((l) => Number(l.usuario))].filter((x) => x > 0))];
+}
+
+// Situação já avisada da conta: a da última notificação OPEN_FINANCE_STATUS (guardada em PARAMETROS), sem tabela nova
+async function situacaoAvisada(codigo) {
+	await notificacao.garantirEstrutura();
+	const [u] = await b.consultar(`SELECT PARAMETROS AS parametros FROM ${bancoEmpresa.banco('xlog')}.avisoslog
+		WHERE TIPO = 'OPEN_FINANCE_STATUS' AND REGISTRO_TABELA = 'ct_mvto' AND REGISTRO_ID = :c ORDER BY ID DESC LIMIT 1`, { c: String(codigo) });
+	try { return u && u.parametros ? JSON.parse(u.parametros).situacao || null : null; } catch (e) { return null; }
+}
+
+const avisandoSituacao = bancoEmpresa.porEmpresa(() => new Map());
+
+/**
+ * Avisa no sino a situação da liberação do Open Finance da conta, só quando muda (sem notificação repetida).
+ * A primeira situação "liberado" só é avisada logo após o vínculo; nas conferências seguintes, só depois de uma pendência.
+ */
+async function registrarSituacaoBanco(conta, resultado, { aposVinculo = false } = {}) {
+	const situacao = resultado && resultado.situacaoBanco;
+	if (!conta || !conta.codigo || !situacao) return;
+	const travas = avisandoSituacao();
+	const chave = String(conta.codigo);
+	const anterior = travas.get(chave) || Promise.resolve();
+	const atual = anterior.then(async () => {
+		const avisada = await situacaoAvisada(conta.codigo);
+		if (avisada === situacao) return;
+		if (!avisada && situacao === SITUACAO_LIBERADO && !aposVinculo) return;
+		const nome = conta.nome || `conta ${conta.codigo}`;
+		let titulo, mensagem, sit;
+		if (situacao === SITUACAO_LIBERADO) {
+			titulo = `Open Finance liberado: ${nome}`;
+			mensagem = `O banco liberou o Open Finance da conta ${nome}. A busca do extrato foi iniciada e as transações aparecem na Conciliação bancária.`;
+			sit = 'C';
+		} else {
+			const recusa = /REJEIT|RECUS|NEGAD|CANCEL|ERRO|FALH|INATIV|EXPIR|REVOG|BLOQ/.test(situacao);
+			titulo = `Open Finance ${recusa ? 'não liberado' : 'pendente'}: ${nome}`;
+			mensagem = recusa
+				? `O banco não liberou o Open Finance da conta ${nome} (situação: ${rotuloSituacao(situacao)}). Confira o vínculo em Financeiro > Contas movimento > Open Finance.`
+				: `O Open Finance da conta ${nome} está ${rotuloSituacao(situacao)}. O SAX Web confere de novo a cada 30 minutos e avisa aqui quando a situação mudar; até lá o extrato não é importado.`;
+			sit = recusa ? 'E' : 'P';
+		}
+		for (const usuario of await destinatariosSituacao()) {
+			await notificacao.criar(usuario, {
+				tipo: 'OPEN_FINANCE_STATUS', titulo, mensagem, link: 'financial/movement_accounts', registroTabela: 'ct_mvto',
+				registroId: conta.codigo, situacao: sit, parametros: { situacao },
+			}).catch((e) => console.error('[Open Finance] aviso de situação:', e.message));
+		}
+	}).catch((e) => console.error(`[Open Finance] situação da conta ${conta.codigo}:`, e.message || e));
+	travas.set(chave, atual);
+	await atual;
+	if (travas.get(chave) === atual) travas.delete(chave);
 }
 
 // ---------- provedor ----------
@@ -120,21 +199,157 @@ async function chamar(metodo, rota, cnpj, corpo) {
 			: v && typeof v === 'object' ? Object.entries(v).map(([k, m]) => `${k}: ${Array.isArray(m) ? m.join(', ') : typeof m === 'object' ? JSON.stringify(m) : m}`).join('; ') : v || '');
 		const detalhe = json ? [lerErros(json.errors), lerErros(json.error), json.detail, json.data && json.data.message].filter((x) => x && typeof x === 'string').join('; ') : '';
 		const msg = [json && json.message, detalhe].filter(Boolean).join(' - ') || `HTTP ${resposta.status}`;
+		// Conta ainda não liberada pelo banco ("... Status atual: PENDENTE_VALIDACAO"): situação esperada, avisada no sino
+		const situacaoBanco = situacaoDaMensagem(msg);
+		if (situacaoBanco) {
+			const pendente = new ErroOpenFinance(409, `O banco ainda não liberou o Open Finance desta conta (situação: ${rotuloSituacao(situacaoBanco)}).`);
+			pendente.situacaoBanco = situacaoBanco;
+			pendente.statusHttp = resposta.status;
+			pendente.motivoProvedor = msg;
+			throw pendente;
+		}
 		// A TecnoSpeed responde 404 "Nenhuma transação foi encontrada" para período (ou página) sem lançamentos: não é falha
 		if (resposta.status === 404 && /nenhuma transa/i.test(msg)) {
 			const vazio = new ErroOpenFinance(404, msg);
 			vazio.semTransacoes = true;
+			vazio.statusHttp = 404;
 			throw vazio;
 		}
 		// Resposta inteira no console para o suporte (sem as credenciais, que vão só nos cabeçalhos; o hash da conta é encurtado)
 		console.error(`[Open Finance] HTTP ${resposta.status} em ${metodo} ${rota.replace(/accountHash=([^&]{6})[^&]*/, 'accountHash=$1...')} (pagador ${String(cnpj || '').replace(/\D/g, '') || 'sem CNPJ'}):`, texto.slice(0, 2000));
-		throw new ErroOpenFinance(502, `O provedor do Open Finance recusou a consulta: ${msg}`);
+		const falha = new ErroOpenFinance(502, `O provedor do Open Finance recusou a consulta: ${msg}`);
+		falha.statusHttp = resposta.status;
+		falha.motivoProvedor = msg;
+		throw falha;
 	}
 	return json;
 }
 
-/** Todas as páginas de transações da conta no período (provedor real). */
+/**
+ * 1ª Etapa Assíncrona da TecnoSpeed: gera o protocolo (POST /statement/openfinance) para localizar e replicar
+ * as movimentações bancárias no Open Finance antes da consulta de transações.
+ * Respeita o rate limit de 6 horas por conta e trata quando um protocolo já foi gerado recentemente.
+ */
+async function gerarProtocoloExtrato(accountHash, cnpj, inicio = null, fim = null, { forcar = false, conta = null, aposVinculo = false } = {}) {
+	const resultado = await gerarProtocolo(accountHash, cnpj, inicio, fim, { forcar });
+	// Com a conta informada, avisa no sino a situação da liberação no banco (só quando muda)
+	if (conta) await registrarSituacaoBanco(conta, resultado, { aposVinculo });
+	return resultado;
+}
+
+async function gerarProtocolo(accountHash, cnpj, inicio, fim, { forcar = false } = {}) {
+	const hashLimpo = String(accountHash || '').trim();
+	if (!hashLimpo) {
+		return { ok: false, uniqueId: null, jaAtivo: false, status: 422, mensagem: 'Hash da conta Open Finance não informado.' };
+	}
+	const cfg = configuracao();
+	if (!cfg.configurado) {
+		return { ok: false, uniqueId: null, jaAtivo: false, status: 503, mensagem: 'O Open Finance não está configurado nesta instalação.' };
+	}
+	if (cfg.simulado) {
+		return { ok: true, uniqueId: 'SIMULADO', jaAtivo: false, situacaoBanco: SITUACAO_LIBERADO, mensagem: 'Protocolo de busca de extrato gerado com sucesso.' };
+	}
+
+	const mapa = cacheProtocolos();
+	const agoraMs = Date.now();
+	const anterior = mapa.get(hashLimpo);
+	if (!forcar && anterior && (agoraMs - anterior.em) < INTERVALO_PROTOCOLO_MS) {
+		return {
+			ok: true,
+			uniqueId: anterior.uniqueId || null,
+			jaAtivo: true,
+			situacaoBanco: SITUACAO_LIBERADO,
+			mensagem: 'O protocolo de busca de extrato já está ativo.',
+		};
+	}
+
+	const fimFinal = fim || hojeBr();
+	const inicioFinal = inicio || somaDias(fimFinal, -DIAS_PRIMEIRA);
+	const corpo = {
+		accountHash: hashLimpo,
+		today: inicioFinal === fimFinal && fimFinal === hojeBr(),
+		dateStart: inicioFinal,
+		dateEnd: fimFinal,
+		statementType: 'BANK',
+	};
+
+	try {
+		const json = await chamar('POST', '/statement/openfinance', cnpj, corpo);
+		const uniqueId = (json && (json.uniqueId || (json.statement && json.statement.uniqueId) || (json.data && json.data.uniqueId))) || null;
+		mapa.set(hashLimpo, { em: agoraMs, uniqueId });
+		return {
+			ok: true,
+			uniqueId,
+			jaAtivo: false,
+			situacaoBanco: SITUACAO_LIBERADO,
+			mensagem: 'Protocolo de busca de extrato gerado com sucesso.',
+		};
+	} catch (erro) {
+		const msg = String(erro.motivoProvedor || erro.message || '');
+		// Banco ainda não liberou a conta (ex.: PENDENTE_VALIDACAO): não gera protocolo; tenta de novo na próxima conferência
+		if (erro.situacaoBanco) {
+			return { ok: false, uniqueId: null, jaAtivo: false, status: 409, situacaoBanco: erro.situacaoBanco, mensagem: erro.message };
+		}
+		// Se o provedor indicar rate limit (1 requisição a cada 6 horas) ou protocolo já existente no período, o protocolo já está ativo
+		if (erro.statusHttp === 429 || /limite|rate\s*limit|6\s*hora|aguarde|recente|intervalo|cota|cr[eé]dito|already|j[aá]\s*(existe|foi\s*gerado|solicitado|possui)/i.test(msg)) {
+			mapa.set(hashLimpo, { em: agoraMs, uniqueId: anterior ? anterior.uniqueId : null });
+			return {
+				ok: true,
+				uniqueId: anterior ? anterior.uniqueId : null,
+				jaAtivo: true,
+				situacaoBanco: SITUACAO_LIBERADO,
+				mensagem: 'O protocolo de busca de extrato já está ativo.',
+			};
+		}
+		return {
+			ok: false,
+			uniqueId: null,
+			jaAtivo: false,
+			status: erro.status || 502,
+			mensagem: erro.message || 'Falha ao gerar o protocolo de extrato no Open Finance.',
+		};
+	}
+}
+
+/** Consulta paginada por protocolo (GET /statement/openfinance/{uniqueId}/paginated) como complemento quando recém-gerado. */
+async function transacoesPorProtocolo(uniqueId, cnpj) {
+	if (!uniqueId || uniqueId === 'SIMULADO') return { transacoes: [], consentimento: null };
+	const todas = [];
+	for (let pagina = 1; pagina <= MAX_PAGINAS; pagina += 1) {
+		let json;
+		try {
+			json = await chamar('GET', `/statement/openfinance/${encodeURIComponent(uniqueId)}/paginated?pageLimit=${PAGINA}&page=${pagina}`, cnpj);
+		} catch (erro) {
+			if (erro.semTransacoes) break;
+			return { transacoes: todas, consentimento: null };
+		}
+		const statusProt = String((json && json.statement && json.statement.status) || (json && json.status) || '').toUpperCase();
+		if (statusProt && statusProt !== 'SUCCESS' && statusProt !== 'COMPLETED' && statusProt !== 'DONE') {
+			break;
+		}
+		const lista = extrairTransacoes(json);
+		todas.push(...lista);
+		const totalPaginas = Number(json && (json.totalPages || (json.pagination && json.pagination.totalPages) || (json.statement && json.statement.totalPages))) || 0;
+		if (lista.length < PAGINA || (totalPaginas && pagina >= totalPaginas)) {
+			const consentimento = json && (json.consentExpirationDate || json.expirationDate || (json.consent && json.consent.expirationDate));
+			return { transacoes: todas, consentimento: consentimento ? String(consentimento).slice(0, 10) : null };
+		}
+	}
+	return { transacoes: todas, consentimento: null };
+}
+
+/** Todas as páginas de transações da conta no período (provedor real). Gera o protocolo automaticamente antes da busca. */
 async function transacoesReais(conta, cnpj, inicio, fim) {
+	// 1ª Etapa: garante automaticamente a geração do protocolo (POST /statement/openfinance) para a conta vinculada
+	const protocolo = await gerarProtocoloExtrato(conta.hash, cnpj, inicio, fim, { conta });
+	// Banco ainda não liberou a conta: não adianta consultar as transações (o aviso de situação já foi para o sino)
+	if (!protocolo.ok && protocolo.situacaoBanco) {
+		const pendente = new ErroOpenFinance(409, protocolo.mensagem);
+		pendente.situacaoBanco = protocolo.situacaoBanco;
+		throw pendente;
+	}
+
+	// 2ª Etapa: consulta as transações replicadas no período
 	const todas = [];
 	for (let pagina = 1; pagina <= MAX_PAGINAS; pagina += 1) {
 		let json;
@@ -142,13 +357,24 @@ async function transacoesReais(conta, cnpj, inicio, fim) {
 			json = await chamar('GET', `/statement/transactions/openfinance?accountHash=${encodeURIComponent(conta.hash)}&dateStart=${inicio}&dateEnd=${fim}&pageLimit=${PAGINA}&page=${pagina}`, cnpj);
 		} catch (erro) {
 			if (!erro.semTransacoes) throw erro;
+			if (pagina === 1 && protocolo.uniqueId) {
+				const doProtocolo = await transacoesPorProtocolo(protocolo.uniqueId, cnpj);
+				if (doProtocolo.transacoes.length) return doProtocolo;
+			}
+			if (pagina === 1 && !protocolo.ok) {
+				throw new ErroOpenFinance(protocolo.status || 502, protocolo.mensagem);
+			}
 			// Página depois da última (total múltiplo de PAGINA) ou período sem lançamentos no banco
 			return { transacoes: todas, consentimento: null, ...(pagina === 1 ? { vazio: true } : {}) };
 		}
 		const lista = extrairTransacoes(json);
 		todas.push(...lista);
-		const totalPaginas = Number(json && (json.totalPages || (json.pagination && json.pagination.totalPages))) || 0;
+		const totalPaginas = Number(json && (json.totalPages || (json.pagination && json.pagination.totalPages) || (json.statement && json.statement.totalPages))) || 0;
 		if (lista.length < PAGINA || (totalPaginas && pagina >= totalPaginas)) {
+			if (!todas.length && protocolo.uniqueId) {
+				const doProtocolo = await transacoesPorProtocolo(protocolo.uniqueId, cnpj);
+				if (doProtocolo.transacoes.length) return doProtocolo;
+			}
 			const consentimento = json && (json.consentExpirationDate || json.expirationDate || (json.consent && json.consent.expirationDate));
 			return { transacoes: todas, consentimento: consentimento ? String(consentimento).slice(0, 10) : null };
 		}
@@ -254,6 +480,8 @@ async function sincronizarConta(codigo, { usuario = null, filiais = null } = {})
 		const mensagem = String(erro.message || erro).slice(0, 250);
 		console.error(`[Open Finance] conta ${conta.codigo}:`, mensagem);
 		await marcar(conta.codigo, { OPENFINANCE_SITUACAO: 'E', OPENFINANCE_MENSAGEM: mensagem, OPENFINANCE_ULTIMA_SINC: `${b.agora().data} ${b.agora().hora}` }).catch(() => {});
+		// Conta aguardando o banco: a notificação de situação (sem repetição) já avisou; não é falha de sincronização
+		if (erro.situacaoBanco) return { conta: conta.codigo, situacao: 'E', mensagem, situacaoBanco: erro.situacaoBanco };
 		await avisar(quem, { titulo: `Open Finance: falha na conta ${conta.nome}`, mensagem: `A sincronização do extrato falhou: ${mensagem}`, registroId: conta.codigo, situacao: 'E' });
 		return { conta: conta.codigo, situacao: 'E', mensagem };
 	}
@@ -268,8 +496,74 @@ async function sincronizarTodas() {
 	return { contas: resultados };
 }
 
+/**
+ * Gera automaticamente o protocolo de busca de extrato (POST /statement/openfinance) para todas as contas ativas
+ * já vinculadas ao Open Finance na empresa, sem exigir intervenção do usuário.
+ */
+async function gerarProtocolosContasVinculadas() {
+	if (!configuracao().configurado) return { contas: [] };
+	const contas = await b.consultar(
+		`SELECT c.CODIGO AS codigo, TRIM(c.NOME) AS nome, c.OPENFINANCE_HASH AS hash, c.FILIAL AS filial,
+		DATE_FORMAT(c.OPENFINANCE_SINCRONIZADO_ATE, '%Y-%m-%d') AS sincronizado_ate, e.CNPJ AS cnpj
+		FROM ${b.FIN()}.ct_mvto c
+		LEFT JOIN ${b.PRI()}.empresas e ON e.FILIAL = c.FILIAL
+		WHERE c.ATIVA = 'S' AND IFNULL(c.OPEN_FINANCE, 0) = 1 AND IFNULL(c.OPENFINANCE_HASH, '') <> ''`
+	);
+	// Lista das empresas atendidas pelas rotinas agendadas (open_finance_empresas.js): sai quando não tem mais conta
+	empresasOpenFinance.marcarEmpresaAtual(contas.length > 0);
+	const fim = hojeBr();
+	const resultados = [];
+	for (const c of contas) {
+		const inicio = c.sincronizado_ate ? somaDias(c.sincronizado_ate, -DIAS_FOLGA) : somaDias(fim, -DIAS_PRIMEIRA);
+		const prot = await gerarProtocoloExtrato(c.hash, c.cnpj || '', inicio, fim, { conta: { codigo: c.codigo, nome: c.nome } });
+		// Se a conta já vinculada nunca foi sincronizada, dispara também a sincronização automática inicial
+		if (prot.ok && !c.sincronizado_ate) {
+			await sincronizarConta(c.codigo).catch((e) => console.error(`[Open Finance] sincronização inicial conta ${c.codigo}:`, e.message || e));
+		}
+		resultados.push({ conta: c.codigo, hash: c.hash, ...prot });
+	}
+	return { contas: resultados };
+}
+
+/**
+ * Dispara em segundo plano a verificação e geração automática de protocolos para contas já vinculadas
+ * (com proteção contra execuções simultâneas na mesma empresa).
+ */
+function garantirProtocolosSegundoPlano() {
+	try {
+		if (!configuracao().configurado) return;
+		const ctrl = verificandoProtocolos();
+		const agoraMs = Date.now();
+		if (ctrl.emAndamento || (agoraMs - ctrl.ultimaVerificacao) < 15 * 60 * 1000) return;
+		ctrl.emAndamento = true;
+		ctrl.ultimaVerificacao = agoraMs;
+		setImmediate(() => {
+			gerarProtocolosContasVinculadas()
+				.catch((e) => console.error('[Open Finance] geração automática de protocolos em segundo plano:', e.message || e))
+				.finally(() => { ctrl.emAndamento = false; });
+		});
+	} catch (e) {
+		// Sem empresa no contexto ou não configurado: ignora silenciosamente
+	}
+}
+
+/** Põe ou tira a empresa atual da lista das rotinas agendadas, conforme tenha conta movimento ativa no Open Finance. */
+async function conferirEmpresa() {
+	const [r] = await b.consultar(`SELECT COUNT(*) AS n FROM ${b.FIN()}.ct_mvto WHERE ATIVA = 'S' AND IFNULL(OPEN_FINANCE, 0) = 1 AND IFNULL(OPENFINANCE_HASH, '') <> ''`);
+	empresasOpenFinance.marcarEmpresaAtual(Number(r && r.n) > 0);
+}
+
+// Primeira vez que cada empresa é aberta (primeira requisição dela desde que a API subiu): entra na lista se tiver Open Finance
+require('../../databases/fachada').aoAbrirEmpresa(() => {
+	if (!bancoEmpresa.multiEmpresa()) return;
+	conferirEmpresa().catch((e) => console.error('[Open Finance] conferência da empresa:', e.message || e));
+});
+
 module.exports = {
-	configuracao, cabecalhos, urlBase, normalizarTransacao, extrairTransacoes, ladoDaTransacao, iniciar, sincronizarConta, sincronizarTodas, ErroOpenFinance,
+	conferirEmpresa, listarEmpresas: empresasOpenFinance.listar,
+	configuracao, cabecalhos, urlBase, normalizarTransacao, extrairTransacoes, ladoDaTransacao,
+	gerarProtocoloExtrato, gerarProtocolosContasVinculadas, garantirProtocolosSegundoPlano, registrarSituacaoBanco, situacaoDaMensagem,
+	iniciar, sincronizarConta, sincronizarTodas, ErroOpenFinance,
 	// compatibilidade com a rotina agendada antiga
 	sincronizarExtratosOpenFinance: sincronizarTodas,
 };

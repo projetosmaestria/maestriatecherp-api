@@ -1,0 +1,138 @@
+{
+ "gravado_em": "2026-11-09",
+ "itens": {
+  "_Shared/objetos/uImpostosPedido.pas": {
+   "hash": "1eb79ecb64c6a3f2a87cc433098209646c01b1aa66d9fa77a043b2c43a144360",
+   "linhas": 1290,
+   "espelho_igual": true
+  },
+  "_Shared/uFuncoesRegrasImpostos.pas": {
+   "hash": "296f7157ac09c1081d88bb172499e8a9f26a2bef7dd3da0f7d95b6c62648ee97",
+   "linhas": 1697
+  },
+  "_Shared/Classes/uCalculadoraIBSCBS.pas": {
+   "hash": "20bd43107ced9049cb3e452abc0f25cbef0d10045d99bdcf2cdcfa44743e73dd",
+   "linhas": 538
+  },
+  "_Shared/entidade/uRegraIBSCBS.pas": {
+   "hash": "398fa3e72b8352a7e891e5950a8b0fbb96df3ee9a5355fe4036e2747d3e406c2",
+   "linhas": 1032
+  },
+  "_Shared/entidade/uSituacaoTributariaIBSCBS.pas": {
+   "hash": "fd9c8a1e4957e33942cb61f552aeb5044ffd9510e15077c6e5fb68afe49fed61",
+   "linhas": 195
+  },
+  "_Shared/entidade/uClassificacaoTributariaIBSCBS.pas": {
+   "hash": "5500c60eb4a33a7f2754a5e43859e5bf72b1b5a3cec557e2c62b05e76c256eff",
+   "linhas": 251
+  },
+  "VENDAS/entidades/uPedidoProduto.pas": {
+   "rotinas": {
+    "TPedidoProduto.CreateJSON": {
+     "hash": "924fc41309df715d9e1646b380e744d3caebbd268656fe938c84625a98bfa8b3",
+     "linhas": 89
+    }
+   }
+  },
+  "_Shared/Funcoes.pas": {
+   "rotinas": {
+    "RoundDec": {
+     "hash": "f993f50bee74ba8602ae1d6851a471de5604b832bdece86b77c251bec717e494",
+     "linhas": 40
+    }
+   }
+  },
+  "VENDAS/FuncoesVendas.pas": {
+   "rotinas": {
+    "getValorDIFAL": {
+     "hash": "e4945a308c0db1bc971d66e8a25a92eadd34ea90e61c6ba45c594d154f097b25",
+     "linhas": 42
+    },
+    "getValorUnitarioICMSSTUltimaNotaEntrada": {
+     "hash": "e328b4962bc5d4c67506d1de9ce5e01704a1346d92dfa2e4b9daf263ead8319e",
+     "linhas": 33
+    }
+   }
+  },
+  "VENDAS/NF.pas": {
+   "rotinas": {
+    "TForm_NF.RecalcTributos": {
+     "hash": "ce5abe75da6b2b283bc5db54b9a22d93cff35a80d2cfbd6fdba484b14bd2ac1b",
+     "linhas": 774
+    },
+    "TForm_NF.getValorDIFAL": {
+     "hash": "49127fc33a836d99c794aa3c65d5f3d43fd31d9ba8b12861d371373bd5556d9a",
+     "linhas": 46
+    },
+    "TForm_NF.getBaseCalculoICMSST": {
+     "hash": "94918263948b620517a0e35c930793271c65e1ff60eeec25c395d00d69ca1c22",
+     "linhas": 42
+    },
+    "TForm_NF.getValorICMSST": {
+     "hash": "6b40836c87a3a6ba1b46dddd0a81ebfaeab7dee7922c7fbf181ddf7b15a3d00d",
+     "linhas": 42
+    },
+    "TForm_NF.calcularIBSCBS": {
+     "hash": "0be4bfbad58b5673ab489eade24cfcfeda84c58a5e306c1782d4eb5a263136db",
+     "linhas": 123
+    },
+    "TForm_NF.calcularIBSCBSServico": {
+     "hash": "f0e6fa4f82d0e3fe25cf52a6ee855569516ee8c00ec473914bf91bae7d588f21",
+     "linhas": 115
+    },
+    "TForm_NF.totalizaIBSCBS": {
+     "hash": "0f57f2a27de05bcaa066924f835408d584ddf1cf0b455ecfff991b9e7a4bb439",
+     "linhas": 52
+    },
+    "TForm_NF.totalizaIBSCBSServico": {
+     "hash": "3ad05f8115dfb05008abb4560eba736b768180b5f2365c9c47708843408196f8",
+     "linhas": 54
+    },
+    "TForm_NF.TotalizaServ": {
+     "hash": "5e13991c90b3b7ecb2e982701fcfae9145350dc10745ed22d39e18e7e6ae2c95",
+     "linhas": 216
+    },
+    "TForm_NF.DadosCliente": {
+     "hash": "739d2e6654600c5f34fb62b481a499d2e747d4a7222b4aae0205d945879cb536",
+     "linhas": 3000
+    },
+    "TForm_NF.DadosFornecedor": {
+     "hash": "e324751f5a5431c39f85e9b4e45fb2ef501d203d4a88545cad564a16fe71a07d",
+     "linhas": 1382
+    }
+   }
+  },
+  "VENDAS/CadOrcamentos.pas": {
+   "rotinas": {
+    "TCad_Orcamentos.RecalcTributos": {
+     "hash": "f31e0f9c98c838c44c90b6b223a41b567b85fb84da033ef5d121b9d438d75899",
+     "linhas": 505
+    },
+    "TCad_Orcamentos.RecalcularNEW": {
+     "hash": "b84d65ae4a4a5bccea1fedd23dd3b8d661d295c68a46ef5a339f15c6dd48f5c1",
+     "linhas": 408
+    },
+    "TCad_Orcamentos.Recalcular_": {
+     "hash": "3afb716ec33160a869f53e6b5287265e3f8a53f6937c88c77606b2aa78d8c025",
+     "linhas": 501
+    },
+    "TCad_Orcamentos.calcularIBSCBSServicos": {
+     "hash": "a19f30c2e3ce8cad628b415a31c4eaf56bef79b99b07f1fff053b1d67c82fc62",
+     "linhas": 78
+    },
+    "TCad_Orcamentos.totalizarIBSCBSServicos": {
+     "hash": "0385c7217eb3ef3a8e17cc1f99c21199d558572ced53d7c590157b8c60f5044d",
+     "linhas": 111
+    }
+   }
+  },
+  "_Shared/uFaturamentoUtils.pas": {
+   "rotinas": {
+    "TFaturamentoUtils.Faturar": {
+     "hash": "a6df05d43f3d3b232dd0b568e0890b296a10b1e2297587e60f6e4bbfb36ec274",
+     "linhas": 7639
+    }
+   }
+  }
+ }
+}

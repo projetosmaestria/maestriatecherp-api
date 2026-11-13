@@ -141,6 +141,9 @@ async function consultarXkey(cnpj) {
  */
 async function consultarEmpresa(cnpj) {
     const fixa = empresasFixas().get(cnpj);
+    // Desenvolvimento (DB_LOCAL_HOST): o CNPJ listado em EMPRESAS_FIXAS vale sem consultar a Xkey. Cliente com servidor
+    // próprio vem de lá com prefixo "0" (banco que não existe no servidor de teste); a entrada fixa aponta o banco de teste
+    if (fixa && process.env.DB_LOCAL_HOST) return fixa;
     try {
         return (await consultarXkey(cnpj)) || fixa || null;
     } catch (erro) {
