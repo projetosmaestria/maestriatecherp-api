@@ -186,6 +186,11 @@ const TELAS = {
 		const f = require('../imobiliaria/contrato_adm_extra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Lançamentos extras da locação
+	extras_locacao: () => {
+		const f = require('../imobiliaria/locacao_extra_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Contratos de locação
 	locacoes: () => {
 		const f = require('../imobiliaria/locacao_filtros');
