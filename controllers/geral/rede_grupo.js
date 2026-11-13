@@ -9,6 +9,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosRede = require('./rede_grupo_filtros');
+const { tipoImagem } = require('../compra/produto_fotos');
 
 // Cadastros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 351 - Redes/Grupos
 const PERMISSAO_NOVO = '351.02';
@@ -21,14 +22,25 @@ const ORDENACOES = { codigo: 'codigo', nome: 'nome', email: 'email', ativo: 'ati
 // Cadastros que usam a rede (sem chave estrangeira: o desktop grava 0 para "sem rede")
 const QTD_CLIENTES = Sequelize.literal('(SELECT COUNT(*) FROM cad_clie c WHERE c.REDE_GRUPO = redes_grupos.CODIGO)');
 const CENTRO_CUSTO_NOME = () => Sequelize.literal(`(SELECT cc.NOME FROM ${PRINCIPAL}.centro_custo cc WHERE cc.CODIGO = redes_grupos.CENTRO_CUSTO_ID)`);
-const EXTRAS = () => [[QTD_CLIENTES, 'qtd_clientes'], [CENTRO_CUSTO_NOME(), 'centro_custo_nome']];
+// Cores da marca (script_redes_cores.sql) fora do model: lidas e gravadas só quando as colunas existem
+const CORES = [[Sequelize.literal('redes_grupos.COR_FUNDO'), 'cor_fundo'], [Sequelize.literal('redes_grupos.COR_TEXTO'), 'cor_texto']];
+// Logo / imagem (script_redes_logo.sql): a listagem e o formulário recebem só tem_logo (S/N) e logo_versao, nunca o binário
+const LOGO = () => [[Sequelize.literal(filtrosRede.TEM_LOGO_SQL()), 'tem_logo'], [Sequelize.literal(filtrosRede.LOGO_VERSAO_SQL()), 'logo_versao']];
+const EXTRAS = async () => [
+	[QTD_CLIENTES, 'qtd_clientes'], [CENTRO_CUSTO_NOME(), 'centro_custo_nome'],
+	...((await filtrosRede.temCores()) ? CORES : []), ...((await filtrosRede.temLogo()) ? LOGO() : []),
+];
 
 const LOG = {
 	tabela: 'redes_grupos',
 	entidade: 'Rede/grupo',
-	rotulos: { nome: 'Nome', email: 'E-mail', ativo: 'Situação', centro_custo_id: 'Centro de custo' },
-	ignorar: ['qtd_clientes', 'centro_custo_nome', 'data_cadastro'],
+	rotulos: { nome: 'Nome', email: 'E-mail', ativo: 'Situação', centro_custo_id: 'Centro de custo', cor_fundo: 'Cor de fundo', cor_texto: 'Cor da letra' },
+	ignorar: ['qtd_clientes', 'centro_custo_nome', 'data_cadastro', 'tem_logo', 'logo_versao'],
 };
+// Logo / imagem: até 1 MB (a tela reduz a imagem antes de enviar), conferida pelos bytes; SVG não é aceito
+const LOGO_LIMITE = 1024 * 1024;
+const LOGO_FORMATOS = { 'image/jpeg': 'JPG', 'image/png': 'PNG', 'image/webp': 'WebP', 'image/gif': 'GIF' };
+const LOG_LOGO = { tabela: 'redes_grupos', entidade: 'Rede/grupo', rotulos: { logo: 'Logo / imagem' } };
 
 function semPermissao(res, acao, funcao) {
 	return res.status(403).json({
@@ -47,7 +59,18 @@ async function paraLog(rede) {
 	} else {
 		r.centro_custo_id = '';
 	}
+	if (await filtrosRede.temCores()) {
+		const [cores] = await publico.query('SELECT COR_FUNDO cor_fundo, COR_TEXTO cor_texto FROM redes_grupos WHERE CODIGO = :c', { replacements: { c: rede.getDataValue('codigo') }, type: QueryTypes.SELECT });
+		r.cor_fundo = (cores && cores.cor_fundo) || '';
+		r.cor_texto = (cores && cores.cor_texto) || '';
+	}
 	return r;
+}
+
+/** Grava as cores da marca (null = padrão da planilha). */
+async function gravarCores(codigo, cores) {
+	if (!cores) return;
+	await publico.query('UPDATE redes_grupos SET COR_FUNDO = :fundo, COR_TEXTO = :texto WHERE CODIGO = :codigo', { replacements: { ...cores, codigo }, type: QueryTypes.UPDATE });
 }
 
 async function montarDados(body, codigoAtual = null) {
@@ -78,7 +101,15 @@ async function montarDados(body, codigoAtual = null) {
 		}
 	}
 
-	return { dados: { nome, email, centro_custo_id: centro, ativo: body.ativo === 'N' ? 'N' : 'S' }, problemas };
+	// Cores da marca (#RRGGBB): só quando a tela envia (quem não manda as cores não as apaga)
+	let cores = null;
+	if (('cor_fundo' in body || 'cor_texto' in body) && await filtrosRede.temCores()) {
+		cores = { fundo: filtrosRede.normalizarCor(body.cor_fundo), texto: filtrosRede.normalizarCor(body.cor_texto) };
+		if (cores.fundo === undefined) problemas.push('Cor de fundo inválida: use o formato #RRGGBB (ex.: #BFBFBF)');
+		if (cores.texto === undefined) problemas.push('Cor da letra inválida: use o formato #RRGGBB (ex.: #000000)');
+	}
+
+	return { dados: { nome, email, centro_custo_id: centro, ativo: body.ativo === 'N' ? 'N' : 'S' }, cores, problemas };
 }
 
 /** GET /rede_grupo/filtros — catálogo do filtro avançado da listagem. */
@@ -99,10 +130,10 @@ module.exports.index = async function (req, res) {
 		if (q.data_inicial) where.push({ data_cadastro: { [Op.gte]: q.data_inicial } });
 		if (q.data_final) where.push({ data_cadastro: { [Op.lte]: q.data_final } });
 
-		// Filtro avançado (JSON, catálogo em ./rede_grupo_filtros.js)
+		// Filtro avançado (JSON, catálogo em ./rede_grupo_filtros.js; sem os campos de colunas que a base não tem)
 		if (q.avancado) {
 			try {
-				const compilado = compilar(q.avancado, filtrosRede.campos(), { permitido: await filtrosRede.permitido(req) });
+				const compilado = compilar(q.avancado, await filtrosRede.camposDisponiveis(), { permitido: await filtrosRede.permitido(req) });
 				if (compilado.sql) where.push({ [Op.and]: Sequelize.literal(sqlComValores(compilado, (v) => RedeGrupo.sequelize.escape(v))) });
 			} catch (erro) {
 				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
@@ -111,21 +142,23 @@ module.exports.index = async function (req, res) {
 		}
 		if (q.somente_total === '1') return res.json({ total: await RedeGrupo.count({ where: { [Op.and]: where } }) });
 		// Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
-		const catalogo = filtrosRede.colunas();
+		const catalogo = await filtrosRede.colunasDisponiveis();
 		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas).filter((c) => catalogo[c].sql) : [];
 
 		let order = [['nome', 'ASC']];
 		try {
 			const pedida = JSON.parse(q.ordem || '[]')[0];
 			const direcao = pedida && String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
-			if (pedida && ORDENACOES[pedida.campo]) {
+			if (pedida && ['cor_fundo', 'cor_texto'].includes(pedida.campo) && await filtrosRede.temCores()) {
+				order = [[Sequelize.literal(pedida.campo === 'cor_fundo' ? 'redes_grupos.COR_FUNDO' : 'redes_grupos.COR_TEXTO'), direcao], ['codigo', 'ASC']];
+			} else if (pedida && ORDENACOES[pedida.campo]) {
 				order = [[ORDENACOES[pedida.campo], direcao], ['codigo', 'ASC']];
 			} else if (pedida && extras.includes(pedida.campo)) {
 				order = [[Sequelize.literal(`\`col_${pedida.campo}\``), direcao], ['codigo', 'ASC']];
 			}
 		} catch (e) { /* ordem inválida: usa a padrão */ }
 
-		const condicao = { where: { [Op.and]: where }, order, attributes: { include: [...EXTRAS(), ...extras.map((c) => [Sequelize.literal(catalogo[c].sql), `col_${c}`])] } };
+		const condicao = { where: { [Op.and]: where }, order, attributes: { include: [...(await EXTRAS()), ...extras.map((c) => [Sequelize.literal(catalogo[c].sql), `col_${c}`])] } };
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
 			condicao.limit = limit;
@@ -142,7 +175,7 @@ module.exports.index = async function (req, res) {
 
 module.exports.read = async function (req, res) {
 	try {
-		const rede = await RedeGrupo.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }, attributes: { include: EXTRAS() } });
+		const rede = await RedeGrupo.findOne({ where: { codigo: helper.verificarDecodificarPk(req.params.id) }, attributes: { include: await EXTRAS() } });
 		if (!rede) return res.status(404).json({ message: 'Rede/grupo não encontrado.' });
 		res.json(rede);
 	} catch (erro) {
@@ -154,11 +187,12 @@ module.exports.read = async function (req, res) {
 module.exports.create = async function (req, res) {
 	if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (351.02)');
 	try {
-		const { dados, problemas } = await montarDados(req.body || {});
+		const { dados, cores, problemas } = await montarDados(req.body || {});
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
 
 		dados.data_cadastro = hoje();
 		const rede = await RedeGrupo.create(dados);
+		await gravarCores(rede.getDataValue('codigo'), cores);
 		await auditoria.registrar(req, { ...LOG, registroId: rede.get('codigo'), acao: 'I', depois: await paraLog(rede), descricao: rede.nome });
 		res.json(rede);
 	} catch (erro) {
@@ -175,11 +209,12 @@ module.exports.update = async function (req, res) {
 		const rede = await RedeGrupo.findOne({ where: { codigo } });
 		if (!rede) return res.status(404).json({ message: `Rede/grupo ${id} não encontrado.` });
 
-		const { dados, problemas } = await montarDados(req.body || {}, codigo);
+		const { dados, cores, problemas } = await montarDados(req.body || {}, codigo);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
 
 		const antes = await paraLog(rede);
 		await rede.update(dados);
+		await gravarCores(codigo, cores);
 		await auditoria.registrar(req, { ...LOG, registroId: rede.get('codigo'), acao: 'A', antes, depois: await paraLog(rede), descricao: rede.nome });
 		res.json(rede);
 	} catch (erro) {
@@ -216,6 +251,137 @@ module.exports.delete = async function (req, res) {
 		await RedeGrupo.destroy({ where: { codigo: { [Op.in]: codigos } } });
 		for (const l of logs) await auditoria.registrar(req, { ...LOG, registroId: l.codigo, acao: 'E', antes: l.antes, descricao: l.nome });
 		res.json({ message: `${excluidas.length} rede(s)/grupo(s) removido(s).` });
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
+}
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Logo / imagem da rede (script_redes_logo.sql): LOGO (MEDIUMBLOB), LOGO_TIPO (mime) e LOGO_ALTERADA_EM (versão/cache).
+ * Gravada no banco porque uma instalação atende várias empresas e o servidor da API não enxerga a pasta do desktop.
+ * Base sem as colunas: GET responde 204 (sem logo) e PUT/DELETE respondem 422 com a orientação.
+ * ------------------------------------------------------------------------------------------------------------------ */
+
+const SEM_COLUNAS_LOGO = 'A logo das redes/grupos ainda não está disponível nesta base: peça ao suporte para aplicar a atualização do banco de dados (script_redes_logo.sql).';
+const tamanhoTexto = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+/** Descrição da imagem para o histórico (nunca o binário): "PNG, 35 KB". */
+const descreverLogo = (tipo, bytes) => `${LOGO_FORMATOS[tipo] || tipo || 'imagem'}, ${tamanhoTexto(bytes)}`;
+
+/** Situação da logo de uma rede, sem o binário: { existe, codigo, nome, data_cadastro, tipo, bytes, versao } ou null. */
+async function situacaoLogo(codigo) {
+	const [r] = await publico.query(
+		`SELECT CODIGO codigo, NOME nome, DATE_FORMAT(DATA_CADASTRO, '%Y-%m-%d') data_cadastro, LOGO_TIPO tipo,
+		        IF(LOGO IS NULL, 0, LENGTH(LOGO)) bytes, ${filtrosRede.LOGO_VERSAO_SQL('redes_grupos')} versao
+		   FROM redes_grupos WHERE CODIGO = :codigo`,
+		{ replacements: { codigo }, type: QueryTypes.SELECT }
+	);
+	return r ? { ...r, bytes: Number(r.bytes) || 0, existe: Number(r.bytes) > 0 } : null;
+}
+
+/**
+ * Alterar a logo pede a função Alterar (351.03). Quem só tem Novo (351.02) pode incluir a logo da rede que acabou de
+ * cadastrar (cadastro de hoje, ainda sem logo): na inclusão a tela envia a imagem logo depois de gravar a rede.
+ */
+async function podeAlterarLogo(req, situacao, incluindo) {
+	if (await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return true;
+	return incluindo && !situacao.existe && situacao.data_cadastro === hoje() && await helper.verificarPermissao(PERMISSAO_NOVO, req.userId);
+}
+
+/** Imagem enviada em base64 (com ou sem o prefixo data:...;base64,) -> { buffer, tipo } ou { problema }. */
+function lerImagem(body) {
+	const texto = String((body && (body.imagem ?? body.logo)) || '').trim();
+	if (!texto) return { problema: 'Escolha a imagem da logo.' };
+	const prefixo = /^data:([^;,]*)(;base64)?,/i.exec(texto);
+	if (prefixo && /svg/i.test(prefixo[1])) return { problema: 'Imagem SVG não é aceita, por segurança. Envie a logo em JPG, PNG, WebP ou GIF.' };
+	const base64 = (prefixo ? texto.slice(prefixo[0].length) : texto).replace(/\s/g, '');
+	// Confere o tamanho antes de decodificar (base64 ocupa 4/3 do arquivo)
+	if (base64.length > Math.ceil(LOGO_LIMITE / 3) * 4 + 4) return { problema: `A imagem deve ter até 1 MB (enviada: ${tamanhoTexto(Math.floor(base64.length * 3 / 4))}). Reduza a imagem e envie de novo.` };
+	if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return { problema: 'Imagem inválida: envie um arquivo JPG, PNG, WebP ou GIF.' };
+	const buffer = Buffer.from(base64, 'base64');
+	if (buffer.length > LOGO_LIMITE) return { problema: `A imagem deve ter até 1 MB (enviada: ${tamanhoTexto(buffer.length)}). Reduza a imagem e envie de novo.` };
+	const tipo = tipoImagem(buffer);
+	if (!tipo || !LOGO_FORMATOS[tipo]) {
+		const inicio = buffer.slice(0, 256).toString('latin1').trim().toLowerCase();
+		const svg = inicio.startsWith('<svg') || (inicio.startsWith('<?xml') && inicio.includes('<svg'));
+		return { problema: svg ? 'Imagem SVG não é aceita, por segurança. Envie a logo em JPG, PNG, WebP ou GIF.' : 'Formato não aceito: envie a logo em JPG, PNG, WebP ou GIF.' };
+	}
+	return { buffer, tipo };
+}
+
+/** GET /rede_grupo/:id/logo — a imagem (binária) com o Content-Type; 204 sem logo; ETag/Last-Modified pela versão. */
+module.exports.logo = async function (req, res) {
+	try {
+		if (!(await filtrosRede.temLogo())) return res.status(204).end();
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+		const [r] = await publico.query(
+			`SELECT LOGO logo, LOGO_TIPO tipo, ${filtrosRede.LOGO_VERSAO_SQL('redes_grupos')} versao, UNIX_TIMESTAMP(LOGO_ALTERADA_EM) alterada
+			   FROM redes_grupos WHERE CODIGO = :codigo`,
+			{ replacements: { codigo }, type: QueryTypes.SELECT }
+		);
+		if (!r) return res.status(404).json({ message: 'Rede/grupo não encontrado.' });
+		const buffer = r.logo ? (Buffer.isBuffer(r.logo) ? r.logo : Buffer.from(r.logo)) : null;
+		if (!buffer || !buffer.length) return res.status(204).end();
+		const tipo = tipoImagem(buffer) || r.tipo || 'application/octet-stream';
+		const etag = `"rg${codigo}-${r.versao || '0'}"`;
+		res.set('ETag', etag);
+		if (r.alterada) res.set('Last-Modified', new Date(Number(r.alterada) * 1000).toUTCString());
+		// Com a versão na URL (?v=) a imagem não muda: cache longo; sem ela, o navegador confere a cada uso
+		res.set('Cache-Control', req.query && req.query.v ? 'private, max-age=31536000' : 'private, no-cache');
+		res.set('X-Content-Type-Options', 'nosniff');
+		if (req.headers && req.headers['if-none-match'] === etag) return res.status(304).end();
+		res.type(tipo).send(buffer);
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
+}
+
+/** PUT /rede_grupo/:id/logo — { imagem: base64 } (JPG, PNG, WebP ou GIF, até 1 MB). */
+module.exports.logoGravar = async function (req, res) {
+	try {
+		if (!(await filtrosRede.temLogo())) return res.status(422).json({ message: SEM_COLUNAS_LOGO });
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+		const atual = await situacaoLogo(codigo);
+		if (!atual) return res.status(404).json({ message: `Rede/grupo ${req.params.id} não encontrado.` });
+		if (!(await podeAlterarLogo(req, atual, true))) return semPermissao(res, 'alterar a logo de', 'Alterar (351.03)');
+
+		const { buffer, tipo, problema } = lerImagem(req.body);
+		if (problema) return res.status(422).json({ message: problema, erros: [problema] });
+
+		await publico.query('UPDATE redes_grupos SET LOGO = :logo, LOGO_TIPO = :tipo, LOGO_ALTERADA_EM = NOW() WHERE CODIGO = :codigo',
+			{ replacements: { logo: buffer, tipo, codigo }, type: QueryTypes.UPDATE });
+		const depois = await situacaoLogo(codigo);
+		await auditoria.registrar(req, {
+			...LOG_LOGO, registroId: helper.verificarCodificarPk(codigo), acao: 'A', descricao: atual.nome,
+			antes: { logo: atual.existe ? `imagem anterior (${descreverLogo(atual.tipo, atual.bytes)})` : '' },
+			depois: { logo: `${atual.existe ? 'trocada' : 'incluída'} (${descreverLogo(tipo, buffer.length)})` },
+		});
+		res.json({ codigo: helper.verificarCodificarPk(codigo), tem_logo: 'S', logo_versao: depois ? depois.versao : null, logo_tipo: tipo, logo_bytes: buffer.length });
+	} catch (erro) {
+		console.log(erro);
+		res.status(500).send({ erro: erro.message || erro });
+	}
+}
+
+/** DELETE /rede_grupo/:id/logo — remove a logo (Alterar 351.03). */
+module.exports.logoRemover = async function (req, res) {
+	try {
+		if (!(await filtrosRede.temLogo())) return res.status(422).json({ message: SEM_COLUNAS_LOGO });
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+		const atual = await situacaoLogo(codigo);
+		if (!atual) return res.status(404).json({ message: `Rede/grupo ${req.params.id} não encontrado.` });
+		if (!(await podeAlterarLogo(req, atual, false))) return semPermissao(res, 'alterar a logo de', 'Alterar (351.03)');
+		if (atual.existe) {
+			await publico.query('UPDATE redes_grupos SET LOGO = NULL, LOGO_TIPO = NULL, LOGO_ALTERADA_EM = NOW() WHERE CODIGO = :codigo',
+				{ replacements: { codigo }, type: QueryTypes.UPDATE });
+			await auditoria.registrar(req, {
+				...LOG_LOGO, registroId: helper.verificarCodificarPk(codigo), acao: 'A', descricao: atual.nome,
+				antes: { logo: `imagem (${descreverLogo(atual.tipo, atual.bytes)})` },
+				depois: { logo: 'removida' },
+			});
+		}
+		res.json({ codigo: helper.verificarCodificarPk(codigo), tem_logo: 'N', logo_versao: null });
 	} catch (erro) {
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });

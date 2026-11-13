@@ -422,7 +422,8 @@ const TELAS = {
 	},
 	redes_grupos: () => {
 		const f = require('./rede_grupo_filtros');
-		return { colunas: f.colunas(), permitido: f.permitido };
+		// Colunas das cores só com o script_redes_cores.sql aplicado
+		return { colunas: f.colunasDisponiveis, permitido: f.permitido };
 	},
 	regioes: () => {
 		const f = require('./regiao_filtros');

@@ -10,8 +10,9 @@ module.exports = [
   {
     codigo: 2, nome: 'Carla Menezes Duarte', apelido: 'Carla Menezes', supervisor: 'N', funcao: 'Vendedora interna',
     email: 'carla.duarte@exemplo.com.br', celular: '(44) 99731-2208',
-    // Vendas: consulta clientes e produtos, cadastra clientes; não altera nem exclui
-    permissoes: ['001.01', '001.02', '009.01', '010.01', '011.01', '012.01', '1002.01', '1003.01', '1004.01', '432.01'],
+    // Vendas: consulta clientes e produtos, cadastra clientes; não altera nem exclui.
+    // PPCP: consulta a previsão de carregamento (1028.01) sem alterar OP nem projeto (prints do "Acesso Negado" da edição)
+    permissoes: ['001.01', '001.02', '009.01', '010.01', '011.01', '012.01', '1002.01', '1003.01', '1004.01', '432.01', '1028.01'],
   },
   {
     codigo: 3, nome: 'Rafael Tavares Lima', apelido: 'Rafael Tavares', supervisor: 'N', funcao: 'Comprador',

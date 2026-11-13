@@ -11,11 +11,25 @@
 //       PVC-203 sem projeto e um item ainda sem OP
 //       PVC-204 tudo carregado
 //       PVC-205 em produção com a data programada vencida
+//       PVC-206 e PVC-207 programados no mês seguinte (faixa de mês na planilha de carregamento), um item com OP sem
+//               roteiro ("Sem roteiro" na etapa atual)
+//   - edição na grid pela API (histórico real): data programada do 1º item do PVC-205 alterada duas vezes e o survey
+//     do projeto do PVC-201 alterado uma vez (ícone de histórico e "Prazo original");
+//   - cores da marca (planilha de carregamento) em "Rede Auto Prime" e "Concessionárias Vale Sul", pela API (com
+//     histórico); "Banco Horizonte" fica sem cor (cinza padrão).
 // Rodar depois de dados/ppcp.js. Sozinho: node demo/dados/previsao_carregamento.js (refaz só o que este módulo criou).
 const u = require('./util');
 
 const PREFIXO = () => process.env.DEMO_PREFIX || 'demo';
-const PROJETOS = ['Fachada Auto Prime Centro', 'Showroom Vale Sul Joinville', 'Agência Horizonte Savassi', 'Loja Auto Prime Goiânia', 'Reforma Vale Sul Londrina'];
+const PROJETOS = ['Fachada Auto Prime Centro', 'Showroom Vale Sul Joinville', 'Agência Horizonte Savassi', 'Loja Auto Prime Goiânia', 'Reforma Vale Sul Londrina', 'Ampliação Auto Prime Campinas'];
+// Cores da marca de cada rede (cabeçalho do bloco na planilha de carregamento); sem cor = cinza padrão
+const CORES_REDE = { 'Rede Auto Prime': ['#C00000', '#FFFFFF'], 'Concessionárias Vale Sul': ['#1F4E79', '#FFFFFF'] };
+// Dias de hoje até o primeiro dia do mês seguinte (datas que caem no outro mês, para a faixa de mês da planilha)
+function diasAteProximoMes() {
+	const hoje = new Date(`${u.dia(0)}T12:00:00`);
+	const primeiro = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 1, 12);
+	return Math.round((primeiro - hoje) / 86400000);
+}
 
 async function colunas(banco, tabela) {
 	return (await u.sql(`SELECT COLUMN_NAME c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND EXTRA NOT LIKE '%auto_increment%'`,
@@ -41,6 +55,7 @@ async function limpar() {
 	const pedidos = (await u.sql(`SELECT CODIGO c FROM ${T('principal', 'cad_orca')} WHERE ID_INTERNA LIKE 'PVC-2%'`)).map((l) => l.c);
 	const ops = (await u.sql(`SELECT CODIGO c FROM ${T('producao', 'producoes')} WHERE LOTE LIKE 'PVC-%'`)).map((l) => l.c);
 	if (ops.length) {
+		await u.sql(`DELETE FROM ${T('xlog', 'log_alteracao')} WHERE TABELA = 'producoes' AND REGISTRO_ID IN (?)`, [ops.map(String)]).catch(() => {});
 		for (const t of ['ajuste_empenho', 'ped_prod', 'operacao_producao', 'apontamento']) await u.sql(`DELETE FROM ${T('producao', t)} WHERE PRODUCAO IN (?)`, [ops]);
 		await u.sql(`DELETE FROM ${T('producao', 'producoes')} WHERE CODIGO IN (?)`, [ops]);
 	}
@@ -109,6 +124,12 @@ async function gerar(ctx) {
 		let [r] = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'redes_grupos')} WHERE NOME = ?`, [nome]);
 		if (!r) r = { c: await u.inserir('publico', 'redes_grupos', [{ NOME: nome, ATIVO: 'S', DATA_CADASTRO: u.dia(-60) }]) };
 		redes[nome] = r.c;
+		// Cores pela API (o histórico da rede mostra a alteração)
+		const [atual] = await u.sql(`SELECT COR_FUNDO f, COR_TEXTO t FROM ${T('publico', 'redes_grupos')} WHERE CODIGO = ?`, [r.c]);
+		if (CORES_REDE[nome] && !(atual.f === CORES_REDE[nome][0] && atual.t === CORES_REDE[nome][1])) {
+			const [fundo, texto] = CORES_REDE[nome];
+			await u.api('PUT', `/rede_grupo/${r.c}`, { nome, email: '', centro_custo_id: null, ativo: 'S', cor_fundo: fundo, cor_texto: texto });
+		}
 	}
 	const [modeloCliente] = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_clie')} WHERE CODIGO = 2`);
 	const CLIENTES = [
@@ -136,18 +157,23 @@ async function gerar(ctx) {
 		null,
 		await projeto(PROJETOS[3], cli[3], u.dia(-50), u.dia(-45), u.dia(-38)),
 		await projeto(PROJETOS[4], cli[4], u.dia(-20), u.dia(-16), u.dia(-10)),
+		await projeto(PROJETOS[5], cli[0], u.dia(-8), u.dia(-5), u.dia(-2)),
 	];
+	const mes = diasAteProximoMes();
 
 	// Pedidos (cópia do cabeçalho e de um item de um pedido de venda aprovado do demo)
 	const [modeloPedido] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'cad_orca')} WHERE TIPO = '1' AND SITUACAO = 'AI' AND ID_INTERNA NOT LIKE 'PVC-%' AND ID_INTERNA NOT LIKE 'OPD-%' ORDER BY CODIGO LIMIT 1`);
 	const [modeloItem] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'pro_orca')} WHERE ORCAMENTO = ? ORDER BY SEQUENCIA LIMIT 1`, [modeloPedido.c]);
-	// [produto, quantidade, unidade, situação da OP: carregado | concluido | producao | sem_op, dias até a data programada]
+	// [produto, quantidade, unidade, situação da OP: carregado | concluido | producao | sem_roteiro | sem_op, dias até a data programada]
 	const PEDIDOS = [
 		{ marca: 'PVC-201', cliente: 0, projeto: 0, dias: -18, itens: [['PVC-FAC1', 1, 'UN', 'carregado', -4], ['PVC-TOT1', 1, 'UN', 'carregado', -4], ['PVC-LET1', 2, 'UN', 'concluido', 2], ['PVC-ADE1', 6.5, 'M2', 'producao', 5]] },
 		{ marca: 'PVC-202', cliente: 1, projeto: 1, dias: -10, itens: [['PVC-FAC2', 1, 'UN', 'producao', 8], ['PVC-POR1', 1, 'UN', 'producao', 10], ['PVC-PLA1', 12, 'UN', 'concluido', 3]] },
 		{ marca: 'PVC-203', cliente: 2, projeto: 2, dias: -6, itens: [['PVC-LET1', 1, 'UN', 'producao', 12], ['PVC-ADE1', 3.2, 'M2', 'sem_op', null]] },
 		{ marca: 'PVC-204', cliente: 3, projeto: 3, dias: -30, itens: [['PVC-FAC1', 2, 'UN', 'carregado', -8], ['PVC-TOT1', 1, 'UN', 'carregado', -8], ['PVC-PLA1', 20, 'UN', 'carregado', -9]] },
 		{ marca: 'PVC-205', cliente: 4, projeto: 4, dias: -14, itens: [['PVC-POR1', 1, 'UN', 'producao', -3], ['PVC-LET1', 1, 'UN', 'producao', -2], ['PVC-FAC2', 1, 'UN', 'concluido', -1]] },
+		// Mês seguinte: faixa do mês na planilha de carregamento
+		{ marca: 'PVC-206', cliente: 0, projeto: 5, dias: -5, itens: [['PVC-FAC2', 1, 'UN', 'producao', mes], ['PVC-TOT1', 2, 'UN', 'producao', mes], ['PVC-PLA1', 8, 'UN', 'sem_roteiro', mes + 2]] },
+		{ marca: 'PVC-207', cliente: 2, projeto: 2, dias: -3, itens: [['PVC-POR1', 1, 'UN', 'producao', mes + 1], ['PVC-ADE1', 4.5, 'M2', 'producao', mes + 1]] },
 	];
 	const ETAPAS = ['Corte e dobra', 'Montagem da estrutura', 'Pintura e acabamento', 'Elétrica e testes', 'CARREGAMENTO'];
 	const pedidos = {};
@@ -171,9 +197,9 @@ async function gerar(ctx) {
 			}]);
 			ops += 1;
 			await u.inserir('producao', 'ped_prod', [{ PRODUCAO: op, PEDIDO: pedido, ITEM: null, QUANTIDADE: qtd }]);
-			for (const [s, etapa] of ETAPAS.entries()) {
+			for (const [s, etapa] of (situacao === 'sem_roteiro' ? [] : ETAPAS.entries())) {
 				const carregamento = etapa === 'CARREGAMENTO';
-				const feita = situacao === 'carregado' || (situacao === 'concluido' && !carregamento) || (situacao === 'producao' && s === 0);
+				const feita = situacao === 'carregado' || (situacao === 'concluido' && !carregamento) || (situacao === 'producao' && s <= i % 3);
 				const opp = await u.inserir('producao', 'operacao_producao', [{ PRODUCAO: op, SEQUENCIA: s + 1, CODIGO_OP: s + 1, DESCRICAO: etapa, SITUACAO: feita ? 'FINALIZADA' : 'NÃO INICIADA' }]);
 				await u.inserir('producao', 'apontamento', [{
 					PRODUCAO: op, PRIORIDADE: s + 1, COD_BARRAS: `PVC${op}${s + 1}`, SITUACAO: feita ? 'FINALIZADO' : 'NAO INICIADA', OPERACAO_PRODUCAO_ID: opp,
@@ -185,7 +211,12 @@ async function gerar(ctx) {
 			}
 		}
 	}
-	if (ctx && ctx.contagem) ctx.contagem['previsão de carregamento'] = `5 pedidos, ${ops} OPs`;
+	// Edição direta na grid (PUT /previsao_carregamento/...), como o usuário faria: gera o histórico simplificado
+	await u.api('PUT', '/previsao_carregamento/data_programada', { pedido: pedidos['PVC-205'], produto: prod['PVC-POR1'], data: u.dia(1) });
+	await u.api('PUT', '/previsao_carregamento/data_programada', { pedido: pedidos['PVC-205'], produto: prod['PVC-POR1'], data: u.dia(4) });
+	await u.api('PUT', '/previsao_carregamento/survey', { pedido: pedidos['PVC-201'], data: u.dia(-28) });
+
+	if (ctx && ctx.contagem) ctx.contagem['previsão de carregamento'] = `${PEDIDOS.length} pedidos, ${ops} OPs`;
 	return { pedidos, ops };
 }
 
