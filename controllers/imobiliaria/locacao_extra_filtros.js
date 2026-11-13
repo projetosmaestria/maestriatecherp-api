@@ -84,7 +84,7 @@ function colunas() {
 		valor: { rotulo: 'Valor', grupo: 'Lançamento', tipo: 'valor_dc', padrao: true, dado: 'valor', ordem: 'valor' },
 		situacao: { rotulo: 'Situação', grupo: 'Lançamento', tipo: 'situacao_extra', padrao: true, dado: 'situacao', ordem: 'situacao' },
 		repassar: { rotulo: 'Repassar', grupo: 'Lançamento', tipo: 'sn', padrao: true, dado: 'repassar', ordem: 'repassar' },
-		codigo: { rotulo: 'Lançamento nº', grupo: 'Lançamento', tipo: 'codigo', dado: 'codigo', ordem: 'codigo' },
+		codigo: { rotulo: 'Lançamento nº', grupo: 'Lançamento', tipo: 'codigo', dado: 'numero', ordem: 'codigo' },
 		deb_cre: { rotulo: 'Cobrança/desconto', grupo: 'Lançamento', tipo: 'deb_cre', dado: 'deb_cre', ordem: 'deb_cre' },
 		soma_base_ir: { rotulo: 'Somar na base do IR', grupo: 'Lançamento', tipo: 'sn', dado: 'soma_base_ir', ordem: 'soma_base_ir' },
 		observacao: { rotulo: 'Observação', grupo: 'Lançamento', tipo: 'texto', sql: "COALESCE(E.OBSERVACAO, '')" },
