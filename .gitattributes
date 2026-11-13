@@ -1,0 +1,2 @@
+# O git não converte quebras de linha: cada arquivo fica como foi gravado (há arquivos CRLF e LF no projeto).
+* -text
