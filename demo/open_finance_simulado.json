@@ -47,8 +47,19 @@
           "amount": 89.9,
           "description": "TARIFA PACOTE SERVICOS",
           "type": "DEBIT"
+        },
+        {
+          "transactionId": "itau-d-pend",
+          "date": "2026-11-13",
+          "amount": 250,
+          "description": "PIX AGENDADO FORNECEDOR",
+          "type": "PIX",
+          "status": "PENDING"
         }
       ]
+    },
+    "saldo": {
+      "balance": 18341.2
     }
   }
 }

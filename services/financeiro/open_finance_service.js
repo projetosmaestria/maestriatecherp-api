@@ -5,6 +5,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const notificacao = require('../../utils/notificacao');
 const extrato = require('./conciliacao/extrato');
 const sugestao = require('./conciliacao/sugestao');
+const saldos = require('./conciliacao/saldos');
 const empresasOpenFinance = require('./open_finance_empresas');
 
 const fetchHttp = (...a) => (globalThis.fetch || require('node-fetch'))(...a);
@@ -22,7 +23,12 @@ const fetchHttp = (...a) => (globalThis.fetch || require('node-fetch'))(...a);
  *   - entrada/saída pela lista do provedor (credit/debit) ou pelo tipo exato (CREDIT/CREDITO, DEBIT/DEBITO); só sem
  *     isso, pelo sinal (antes "CREDIT" e "PIX" viravam saída porque o teste por "D"/"P" vinha antes);
  *   - linhas gravadas pela mesma rotina do OFX (únicas por conta + id do provedor) e sugestões recalculadas;
- *   - falha de sincronização e consentimento vencendo (até 15 dias) avisam no sino o usuário da conta.
+ *   - falha de sincronização e consentimento vencendo (até 15 dias) avisam no sino o usuário da conta;
+ *   - transação PENDING fica gravada como pendente (fora do saldo e da sugestão), passa a lançada quando volta POSTED e
+ *     sai do extrato se sumir do banco;
+ *   - ao fim de cada sincronização (e no "Buscar saldo agora" da aba Saldos) lê o saldo disponível da conta
+ *     (GET /balance/openfinance/realtime), respeitando o nextUpdate (o banco só atualiza o saldo a cada 6 horas), e
+ *     guarda em cad_extratobanco_saldo; falha na leitura do saldo só avisa, não derruba a sincronização.
  */
 
 // A TecnoSpeed recusa pageLimit acima de 50 (422); 100 páginas mantêm até 5.000 transações por sincronização
@@ -92,7 +98,8 @@ function normalizarTransacao(raw, lista) {
 		raw.participantPayer && raw.participantPayer.documentNumber && raw.participantPayer.documentNumber.value, raw.cpfCnpj, raw.cnpjCpf, raw.counterpartCpfCnpj]
 		.map((x) => String(x || '').replace(/\D/g, '')).find((x) => x.length === 11 || x.length === 14) || '';
 	const chave = id ? `OF:${id}` : `OF:SEMID|${data}|${valor.toFixed(2)}|${tipo}|${descricao.toUpperCase().slice(0, 50)}`;
-	return { chave: chave.slice(0, 120), fitid: id ? String(id).slice(0, 100) : '', tipo, data, valor, descricao, documento, cnpjCpf: contraparte };
+	const pendente = /^(PENDING|PENDENTE)$/i.test(String(raw.status || raw.situacao || '').trim());
+	return { chave: chave.slice(0, 120), fitid: id ? String(id).slice(0, 100) : '', tipo, data, valor, descricao, documento, cnpjCpf: contraparte, pendente };
 }
 
 /** Lista de transações com o lado (credit/debit) de cada uma, nos formatos conhecidos da TecnoSpeed. */
@@ -457,11 +464,22 @@ async function sincronizarConta(codigo, { usuario = null, filiais = null } = {})
 		const unicas = transacoes.filter((x) => (vistas.has(x.chave) ? false : vistas.add(x.chave)));
 		const r = await b.emTransacao(null, async (t) => {
 			const g = await extrato.gravar(t, { conta, origem: 'F', arquivo: `Open Finance ${b.dataBr(inicio)} a ${b.dataBr(fim)}`, transacoes: unicas, inicio, fim, usuario: quem });
-			const s = g.novas ? await sugestao.recalcular(t, { conta: conta.codigo, inicio, fim, filiais: filiais === null ? [Number(conta.filial)] : filiais }) : { sugeridas: 0 };
-			return { ...g, sugeridas: s.sugeridas || 0 };
+			const retiradas = lido.truncado ? 0 : await retirarPendentesSumidas(t, conta.codigo, inicio, fim, unicas.map((x) => x.chave));
+			const s = g.novas || g.promovidas ? await sugestao.recalcular(t, { conta: conta.codigo, inicio, fim, filiais: filiais === null ? [Number(conta.filial)] : filiais }) : { sugeridas: 0 };
+			return { ...g, retiradas, sugeridas: s.sugeridas || 0 };
 		});
-		const mensagem = lido.vazio ? `Nenhuma transação no banco de ${b.dataBr(inicio)} a ${b.dataBr(fim)}.`
-			: `${r.novas} ${r.novas === 1 ? 'transação nova' : 'transações novas'}${r.repetidas ? `, ${r.repetidas} já importada(s)` : ''}${r.novas ? `, ${r.sugeridas} com sugestão` : ''}${lido.truncado ? ' (limite de páginas atingido: sincronize de novo)' : ''}.`;
+		// Saldo do banco depois de gravar as transações (o movimento do dia já está no extrato)
+		let textoSaldo = '';
+		try {
+			const sd = await lerSaldo(conta.codigo, { usuario: quem, contaLida: conta });
+			textoSaldo = sd.lido ? ` Saldo do banco: R$ ${b.moeda(sd.ponto.saldo)}.` : '';
+		} catch (e) {
+			console.error(`[Open Finance] saldo da conta ${conta.codigo}:`, e.message || e);
+			textoSaldo = ' Não foi possível ler o saldo do banco agora.';
+		}
+		const pend = unicas.filter((x) => x.pendente).length;
+		const mensagem = (lido.vazio ? `Nenhuma transação no banco de ${b.dataBr(inicio)} a ${b.dataBr(fim)}.`
+			: `${r.novas} ${r.novas === 1 ? 'transação nova' : 'transações novas'}${r.repetidas ? `, ${r.repetidas} já importada(s)` : ''}${r.novas ? `, ${r.sugeridas} com sugestão` : ''}${pend ? `, ${pend} pendente(s) no banco` : ''}${r.retiradas ? `, ${r.retiradas} pendente(s) que saíram do banco retirada(s)` : ''}${lido.truncado ? ' (limite de páginas atingido: sincronize de novo)' : ''}.`) + textoSaldo;
 		await marcar(conta.codigo, {
 			OPENFINANCE_SITUACAO: 'O', OPENFINANCE_MENSAGEM: mensagem.slice(0, 255), OPENFINANCE_ULTIMA_SINC: `${b.agora().data} ${b.agora().hora}`,
 			// Sem transação nenhuma a data não avança: consentimento novo pode ainda estar trazendo o histórico do banco
@@ -485,6 +503,80 @@ async function sincronizarConta(codigo, { usuario = null, filiais = null } = {})
 		await avisar(quem, { titulo: `Open Finance: falha na conta ${conta.nome}`, mensagem: `A sincronização do extrato falhou: ${mensagem}`, registroId: conta.codigo, situacao: 'E' });
 		return { conta: conta.codigo, situacao: 'E', mensagem };
 	}
+}
+
+/**
+ * Transações pendentes que não vieram mais na leitura do período (o banco desistiu ou lançou com outro id): saem do
+ * extrato, com os pares desfeitos delas. Nunca uma linha conciliada.
+ */
+async function retirarPendentesSumidas(t, conta, inicio, fim, chaves) {
+	const lista = (chaves || []).map((c) => String(c).slice(0, 120));
+	const filtro = lista.length ? ' AND CHAVE_BANCO NOT IN (:chaves)' : '';
+	const sumidas = await b.consultar(`SELECT CODIGO AS codigo FROM ${b.PUB()}.cad_extratobanco_linhas WHERE CT_MOVTO_ID = :conta AND ORIGEM_EXTRATO = 'F' AND SITUACAO_BANCO = 'P'
+		AND IFNULL(CONCILIADO, 'N') <> 'S' AND DATA BETWEEN :inicio AND :fim${filtro}`, { conta, inicio, fim, chaves: lista }, t);
+	if (!sumidas.length) return 0;
+	const ids = sumidas.map((x) => x.codigo);
+	await b.executar(`DELETE FROM ${b.PUB()}.cad_extratobanco_desvinculados WHERE LINHA_ID IN (:ids)`, { ids }, t);
+	return b.executar(`DELETE FROM ${b.PUB()}.cad_extratobanco_linhas WHERE CODIGO IN (:ids)`, { ids }, t);
+}
+
+// ---------- saldo da conta ----------
+
+const agoraSp = () => new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 19);
+
+/** Data e hora do provedor (ISO com fuso ou "AAAA-MM-DD HH:MM:SS") na hora de Brasília, "AAAA-MM-DD HH:MM:SS". */
+function momentoLocal(texto) {
+	const t = String(texto || '').trim();
+	if (!t) return '';
+	if (/([zZ]|[+-]\d{2}:?\d{2})$/.test(t) && !Number.isNaN(Date.parse(t))) return new Date(t).toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 19);
+	const m = t.match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2})?))?/);
+	return m ? `${m[1]} ${m[2] ? (m[2].length === 5 ? `${m[2]}:00` : m[2]) : '00:00:00'}` : '';
+}
+
+/** Resposta de GET /balance/openfinance/realtime -> { saldo, momento, proxima }. */
+function lerRespostaSaldo(json) {
+	const d = json && json.data && !Array.isArray(json.data) ? json.data : json || {};
+	const bruto = d.balance !== undefined ? d.balance : d.availableAmount !== undefined ? d.availableAmount : d.saldo;
+	const saldo = bruto === undefined || bruto === null || bruto === '' ? NaN : Number(typeof bruto === 'object' ? bruto.amount : bruto);
+	return { saldo, momento: momentoLocal(d.updateDateTime || d.updatedAt || d.dataHora) || agoraSp(), proxima: momentoLocal(d.nextUpdate) || null };
+}
+
+/** Provedor simulado: "saldo" da conta em demo/open_finance_simulado.json ({ balance, updateDateTime?, nextUpdate? }). */
+function saldoSimulado(conta) {
+	const arquivo = bancoEmpresa.config('OPEN_FINANCE_ARQUIVO_SIMULADO') || path.join(__dirname, '..', '..', 'demo', 'open_finance_simulado.json');
+	const dados = fs.existsSync(arquivo) ? JSON.parse(fs.readFileSync(arquivo, 'utf8'))[conta.hash] : null;
+	if (!dados || !dados.saldo) throw new ErroOpenFinance(502, 'O provedor simulado não tem o saldo desta conta.');
+	const r = lerRespostaSaldo(dados.saldo);
+	const seis = new Date(Date.now() + INTERVALO_PROTOCOLO_MS).toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 19);
+	return { saldo: r.saldo, momento: dados.saldo.updateDateTime ? r.momento : agoraSp(), proxima: dados.saldo.nextUpdate ? r.proxima : seis };
+}
+
+/**
+ * Lê o saldo disponível da conta no Open Finance e guarda no histórico (aba Saldos). Antes do nextUpdate da última
+ * leitura não chama o provedor (o banco só atualiza a cada 6 horas) e devolve a última leitura com lido = false.
+ */
+async function lerSaldo(codigo, { usuario = null, contaLida = null } = {}) {
+	const conta = contaLida || await lerConta(codigo);
+	if (!conta) throw new ErroOpenFinance(404, `Conta ${codigo} não encontrada.`);
+	if (!(Number(conta.open_finance) === 1 && conta.hash)) throw new ErroOpenFinance(422, `A conta ${conta.nome} não está habilitada no Open Finance (Financeiro > Contas movimento > Open Finance). Informe o saldo à mão ou importe o OFX.`);
+	const cfg = configuracao();
+	if (!cfg.configurado) cabecalhos();
+	const ultimo = await saldos.ultimoOpenFinance(conta.codigo);
+	if (ultimo && ultimo.proxima && ultimo.proxima > agoraSp()) {
+		return {
+			lido: false, ponto: ultimo, proxima: ultimo.proxima,
+			mensagem: `O banco só atualiza o saldo a cada 6 horas. Último saldo: R$ ${b.moeda(ultimo.saldo)} em ${b.dataBr(ultimo.momento)} ${String(ultimo.momento).slice(11, 16)}; a próxima atualização fica disponível a partir de ${b.dataBr(ultimo.proxima)} ${String(ultimo.proxima).slice(11, 16)}.`,
+		};
+	}
+	let r;
+	if (cfg.simulado) r = saldoSimulado(conta);
+	else {
+		const [e] = await b.consultar(`SELECT CNPJ AS cnpj FROM ${b.PRI()}.empresas WHERE FILIAL = :f`, { f: conta.filial });
+		r = lerRespostaSaldo(await chamar('GET', `/balance/openfinance/realtime?accountHash=${encodeURIComponent(conta.hash)}`, e ? e.cnpj : ''));
+	}
+	if (!Number.isFinite(r.saldo)) throw new ErroOpenFinance(502, 'O provedor do Open Finance não informou o saldo da conta.');
+	const ponto = await saldos.registrarOpenFinance(null, { conta: conta.codigo, saldo: r.saldo, momento: r.momento, proxima: r.proxima, usuario });
+	return { lido: true, ponto, proxima: r.proxima, mensagem: `Saldo disponível no banco: R$ ${b.moeda(r.saldo)} em ${b.dataBr(r.momento)} ${String(r.momento).slice(11, 16)}.` };
 }
 
 /** Rotina agendada: todas as contas habilitadas da empresa, uma de cada vez. */
@@ -563,7 +655,7 @@ module.exports = {
 	conferirEmpresa, listarEmpresas: empresasOpenFinance.listar,
 	configuracao, cabecalhos, urlBase, normalizarTransacao, extrairTransacoes, ladoDaTransacao,
 	gerarProtocoloExtrato, gerarProtocolosContasVinculadas, garantirProtocolosSegundoPlano, registrarSituacaoBanco, situacaoDaMensagem,
-	iniciar, sincronizarConta, sincronizarTodas, ErroOpenFinance,
+	iniciar, sincronizarConta, sincronizarTodas, ErroOpenFinance, lerSaldo, lerRespostaSaldo, momentoLocal, retirarPendentesSumidas,
 	// compatibilidade com a rotina agendada antiga
 	sincronizarExtratosOpenFinance: sincronizarTodas,
 };

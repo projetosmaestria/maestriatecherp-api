@@ -11,7 +11,8 @@ const { digitosConta, codigoBanco } = require('./ofx');
  * "Revisar" (V) = diferença de até 10% (como a faixa do desktop) com data, documento ou CPF/CNPJ batendo, ou valor
  * exato com até 30 dias de diferença. Um lançamento/título só é sugerido para uma linha (dois Pix iguais no mesmo
  * dia recebem dois títulos diferentes, ou um fica sem par). Linhas com a sugestão escolhida pelo usuário
- * (SUGESTAO_MANUAL = 'S') não são recalculadas e reservam o que escolheram.
+ * (SUGESTAO_MANUAL = 'S') não são recalculadas e reservam o que escolheram. Transações pendentes no banco
+ * (SITUACAO_BANCO = 'P', Open Finance PENDING) não recebem sugestão até serem lançadas.
  */
 
 const DIAS_SUGERIDA = 3;
@@ -137,7 +138,8 @@ async function recalcular(t, { conta, inicio, fim, filiais = null }) {
 		CONVERT(DESCRICAO USING utf8) AS descricao, NUMERO_DOCUMENTO AS documento, CNPJ_CPF AS cnpj_cpf, SUGESTAO_MANUAL AS manual,
 		SUGESTAO_TIPO AS sug_tipo, SUGESTAO_ID AS sug_id, SUGESTAO_PAGAR_RECEB AS sug_pr
 		FROM ${b.PUB()}.cad_extratobanco_linhas
-		WHERE CT_MOVTO_ID = :conta AND DATA BETWEEN :inicio AND :fim AND IFNULL(CONCILIADO, 'N') <> 'S' AND IFNULL(IGNORADA, 'N') <> 'S' AND TIPO IN ('C', 'D')`, cond, t);
+		WHERE CT_MOVTO_ID = :conta AND DATA BETWEEN :inicio AND :fim AND IFNULL(CONCILIADO, 'N') <> 'S' AND IFNULL(IGNORADA, 'N') <> 'S' AND TIPO IN ('C', 'D')
+		  AND IFNULL(SITUACAO_BANCO, '') <> 'P'`, cond, t);
 	const linhas = todas.filter((l) => l.manual !== 'S');
 	if (!linhas.length) return { linhas: 0 };
 	const reservados = { lancamentos: new Set(), titulos: new Set() };

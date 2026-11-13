@@ -1,6 +1,7 @@
 const b = require('../baixa/banco');
 const ofx = require('./ofx');
 const sugestao = require('./sugestao');
+const saldos = require('./saldos');
 
 /*
  * Linhas do extrato bancário (cad_extratobanco_tabela / cad_extratobanco_linhas, banco público, tabelas do desktop):
@@ -10,7 +11,10 @@ const sugestao = require('./sugestao');
  *   - cada transação é única por conta + identificador do banco (CHAVE_BANCO, índice único do script
  *     script_conciliacao_bancaria.sql): reimportar o mesmo período não duplica;
  *   - o valor é gravado com sinal (saída negativa), como o desktop; a leitura usa ABS(VALOR) + TIPO;
- *   - depois de gravar, as sugestões da conta no período são recalculadas no servidor.
+ *   - depois de gravar, as sugestões da conta no período são recalculadas no servidor;
+ *   - transação pendente no banco (Open Finance PENDING, `pendente: true`) grava SITUACAO_BANCO = 'P' (fora do saldo e da
+ *     sugestão); quando volta lançada com o mesmo id, a linha passa a lançada (`promovidas`);
+ *   - o saldo do OFX (contábil e disponível) vai para cad_extratobanco_saldo mesmo quando o arquivo não traz linha nova.
  */
 
 class ErroExtrato extends Error {
@@ -48,7 +52,11 @@ async function chavesExistentes(t, conta, inicio, fim) {
 async function gravar(t, { conta, origem, arquivo, transacoes, inicio, fim, saldo = null, usuario = 0, dadosBanco = {} }) {
 	const existentes = await chavesExistentes(t, conta.codigo, inicio, fim);
 	const novas = transacoes.filter((x) => !existentes.has(x.chave) && !(x.fitid && existentes.has(x.fitid)));
-	if (!novas.length) return { extrato: 0, novas: 0, repetidas: transacoes.length };
+	// Pendentes que o banco já lançou (mesmo id): passam a lançadas
+	const lancadas = transacoes.filter((x) => !x.pendente && existentes.has(x.chave)).map((x) => String(x.chave).slice(0, 120));
+	const promovidas = lancadas.length ? await b.executar(`UPDATE ${b.PUB()}.cad_extratobanco_linhas SET SITUACAO_BANCO = NULL
+		WHERE CT_MOVTO_ID = :conta AND SITUACAO_BANCO = 'P' AND CHAVE_BANCO IN (:chaves)`, { conta: conta.codigo, chaves: lancadas }, t) : 0;
+	if (!novas.length) return { extrato: 0, novas: 0, repetidas: transacoes.length, promovidas };
 	const totalC = novas.filter((x) => x.tipo === 'C').reduce((s, x) => s + x.valor, 0);
 	const totalD = novas.filter((x) => x.tipo === 'D').reduce((s, x) => s + x.valor, 0);
 	const extrato = await b.inserir(`INSERT INTO ${b.PUB()}.cad_extratobanco_tabela
@@ -73,14 +81,14 @@ async function gravar(t, { conta, origem, arquivo, transacoes, inicio, fim, sald
 	for (const x of novas) {
 		gravadas += await b.executar(`INSERT IGNORE INTO ${b.PUB()}.cad_extratobanco_linhas
 			(CAD_EXTRATOBANCO_ID, ID_REGISTRO, TIPO, DATA, VALOR, DESCRICAO, NUMERO_DOCUMENTO, CONCILIADO, MV_CONTA_ID, TIPO_TEXTO_ID, PAGAR_ID, CNPJ_CPF,
-			 CT_MOVTO_ID, CHAVE_BANCO, ORIGEM_EXTRATO)
-			VALUES (:extrato, :fitid, :tipo, :data, :valor, :descricao, :documento, 'N', NULL, :tipoTexto, 0, :cnpj, :conta, :chave, :origem)`, {
+			 CT_MOVTO_ID, CHAVE_BANCO, ORIGEM_EXTRATO, SITUACAO_BANCO)
+			VALUES (:extrato, :fitid, :tipo, :data, :valor, :descricao, :documento, 'N', NULL, :tipoTexto, 0, :cnpj, :conta, :chave, :origem, :situacao)`, {
 			extrato, fitid: String(x.fitid || x.chave).slice(0, 100), tipo: x.tipo, data: x.data, valor: x.tipo === 'D' ? -b.r2(x.valor) : b.r2(x.valor),
 			descricao: String(x.descricao || '').slice(0, 255), documento: String(x.documento || '').slice(0, 15), tipoTexto: tipoTexto(x.descricao),
-			cnpj: x.cnpjCpf ? String(x.cnpjCpf).slice(0, 18) : null, conta: conta.codigo, chave: String(x.chave).slice(0, 120), origem,
+			cnpj: x.cnpjCpf ? String(x.cnpjCpf).slice(0, 18) : null, conta: conta.codigo, chave: String(x.chave).slice(0, 120), origem, situacao: x.pendente ? 'P' : null,
 		}, t);
 	}
-	return { extrato, novas: gravadas, repetidas: transacoes.length - gravadas };
+	return { extrato, novas: gravadas, repetidas: transacoes.length - gravadas, promovidas };
 }
 
 /**
@@ -111,7 +119,10 @@ async function importarOfx({ conteudo, arquivo, contaEscolhida, contasPermitidas
 		}
 		const gravado = await gravar(t, { conta, origem: 'O', arquivo, transacoes: lido.transacoes, inicio: lido.inicio, fim: lido.fim, saldo: lido.saldo, usuario, dadosBanco: lido });
 		const sug = gravado.novas ? await sugestao.recalcular(t, { conta: conta.codigo, inicio: lido.inicio, fim: lido.fim, filiais }) : { linhas: 0, sugeridas: 0 };
-		return { conta: { codigo: conta.codigo, nome: conta.nome }, inicio: lido.inicio, fim: lido.fim, transacoes: lido.transacoes.length, ...gravado, sugeridas: sug.sugeridas || 0, saldo: lido.saldo };
+		// Saldo do banco no histórico (aba Saldos), mesmo sem linha nova
+		const saldosGuardados = (await saldos.registrarOfx(t, { conta: conta.codigo, saldo: lido.saldo, tipo: 'C', extrato: gravado.extrato, usuario }) ? 1 : 0)
+			+ (await saldos.registrarOfx(t, { conta: conta.codigo, saldo: lido.disponivel, tipo: 'D', extrato: gravado.extrato, usuario }) ? 1 : 0);
+		return { conta: { codigo: conta.codigo, nome: conta.nome }, inicio: lido.inicio, fim: lido.fim, transacoes: lido.transacoes.length, ...gravado, sugeridas: sug.sugeridas || 0, saldo: lido.saldo, disponivel: lido.disponivel, saldos_guardados: saldosGuardados };
 	});
 }
 

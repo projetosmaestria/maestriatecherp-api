@@ -175,6 +175,44 @@ router.delete('/regras/:id', verificarjwt, (req, res) => {
 	c.excluirRegra(req, res);
 });
 
+router.get('/saldos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = `Aba Saldos: saldo do banco (reconstruído a partir dos saldos informados + transações do extrato), saldo conciliado (data da conciliação) e lançado, diferença e pendências por dia.<br>
+		Parâmetros: <code>conta</code> (obrigatório; conta não liberada = 404), <code>data_inicial</code>, <code>data_final</code> (até 366 dias; padrão 30), <code>comparar</code> (conciliado|lancado),
+		<code>so_diferenca=1</code>, <code>detalhes=1</code> (causas de cada dia). Permissão 120.01.` */
+	c.saldos(req, res);
+});
+
+router.get('/saldos/dia', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Prévia de um dia da aba Saldos (conta, data, comparar): conta do banco e do sistema e as causas agrupadas por categoria. Permissão 120.01.' */
+	c.saldosDia(req, res);
+});
+
+router.get('/saldos/informados/:id(\\d+)', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Um saldo informado e a conta (link do Log de usuário). Permissão 120.01.' */
+	c.saldoInformado(req, res);
+});
+
+router.post('/saldos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Informa o saldo do banco à mão ({ conta, data, saldo, tipo: C contábil|D disponível, observacao }); um por conta, dia e tipo (informar de novo altera). Auditoria. Permissão 120.02.' */
+	c.informarSaldo(req, res);
+});
+
+router.delete('/saldos/:id(\\d+)', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Exclui um saldo informado à mão (409 para o do OFX ou do Open Finance). Auditoria. Permissão 120.04.' */
+	c.excluirSaldo(req, res);
+});
+
+router.post('/saldos/buscar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Lê agora o saldo disponível da conta no Open Finance ({ conta }), respeitando o nextUpdate (6 horas): antes dele devolve a última leitura com lido = false. Permissão 120.02.' */
+	c.buscarSaldo(req, res);
+});
+
 router.post('/open_finance/sincronizar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.description = 'Sincroniza o extrato da conta pelo Open Finance em segundo plano ({ conta }); responde 202 e avisa no sino. Permissão 120.02.' */

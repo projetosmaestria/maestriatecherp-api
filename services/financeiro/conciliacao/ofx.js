@@ -56,7 +56,7 @@ function lado(tipo, valor) {
 const limpar = (t) => String(t || '').replace(/\s+/g, ' ').trim();
 
 /**
- * Lê o conteúdo do OFX. Devolve { banco, agencia, conta, inicio, fim, saldo: { valor, data } | null, transacoes }
+ * Lê o conteúdo do OFX. Devolve { banco, agencia, conta, inicio, fim, saldo (contábil, LEDGERBAL) e disponivel (AVAILBAL): { valor, data } | null, transacoes }
  * com cada transação { chave, fitid, tipo: 'C'|'D', data, valor (positivo), descricao, documento, cnpjCpf }.
  * Lança Error quando o conteúdo não é um extrato.
  */
@@ -96,15 +96,21 @@ function ler(conteudo) {
 	if (!transacoes.length) throw new Error('Nenhuma transação encontrada no arquivo OFX.');
 
 	const datas = transacoes.map((t) => t.data).sort();
-	const saldoValor = numero(tag('BALAMT', (conteudo.match(/<LEDGERBAL>([\s\S]*?)(?:<\/LEDGERBAL>|<AVAILBAL>|<\/STMTRS>)/i) || [])[1]));
-	const saldoData = data(tag('DTASOF', (conteudo.match(/<LEDGERBAL>([\s\S]*?)(?:<\/LEDGERBAL>|<AVAILBAL>|<\/STMTRS>)/i) || [])[1]));
+	// Saldo contábil (LEDGERBAL) e disponível (AVAILBAL), no fim do dia DTASOF
+	const saldoDo = (bloco) => {
+		const trecho = (conteudo.match(new RegExp(`<${bloco}>([\\s\\S]*?)(?:<\\/${bloco}>|<LEDGERBAL>|<AVAILBAL>|<\\/STMTRS>)`, 'i')) || [])[1];
+		if (!trecho) return null;
+		const v = numero(tag('BALAMT', trecho));
+		return Number.isNaN(v) ? null : { valor: Math.round(v * 100) / 100, data: data(tag('DTASOF', trecho)) || datas[datas.length - 1] };
+	};
 	return {
 		banco: tag('BANKID', conteudo),
 		agencia: tag('BRANCHID', conteudo),
 		conta: tag('ACCTID', conteudo),
 		inicio: data(tag('DTSTART', conteudo)) || datas[0],
 		fim: data(tag('DTEND', conteudo)) || datas[datas.length - 1],
-		saldo: Number.isNaN(saldoValor) ? null : { valor: Math.round(saldoValor * 100) / 100, data: saldoData || datas[datas.length - 1] },
+		saldo: saldoDo('LEDGERBAL'),
+		disponivel: saldoDo('AVAILBAL'),
 		transacoes,
 	};
 }

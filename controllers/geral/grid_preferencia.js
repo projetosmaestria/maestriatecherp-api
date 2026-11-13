@@ -248,6 +248,10 @@ const TELAS = {
 		const f = require('../financeiro/conciliacao_bancaria_filtros');
 		return { colunas: f.colunasLancamentos(), permitido: f.permitido };
 	},
+	conciliacao_saldos: () => {
+		const f = require('../financeiro/conciliacao_bancaria_filtros');
+		return { colunas: f.colunasSaldos(), permitido: f.permitido };
+	},
 	contas_pagar: () => {
 		const f = require('../financeiro/contas_pagar_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

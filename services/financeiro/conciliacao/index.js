@@ -52,7 +52,7 @@ async function lerLinha(t, codigo) {
 	const [l] = await b.consultar(`SELECT l.CODIGO AS codigo, COALESCE(l.CT_MOVTO_ID, tb.CT_MOVTO_ID) AS conta, l.TIPO AS tipo, DATE_FORMAT(l.DATA, '%Y-%m-%d') AS data,
 		ABS(l.VALOR) AS valor, CONVERT(l.DESCRICAO USING utf8) AS descricao, l.NUMERO_DOCUMENTO AS documento, l.CNPJ_CPF AS cnpj_cpf, IFNULL(l.CONCILIADO, 'N') AS conciliado,
 		l.MV_CONTA_ID AS mv, IFNULL(l.PAGAR_ID, 0) AS pagar_id, IFNULL(l.IGNORADA, 'N') AS ignorada, l.IGNORADA_MOTIVO AS ignorada_motivo, l.ID_REGISTRO AS fitid,
-		l.CHAVE_BANCO AS chave, l.SUGESTAO_TIPO AS sug_tipo, l.SUGESTAO_ID AS sug_id, l.SUGESTAO_PAGAR_RECEB AS sug_pr, l.CONCILIACAO_ACAO AS acao
+		l.CHAVE_BANCO AS chave, IFNULL(l.SITUACAO_BANCO, '') AS situacao_banco, l.SUGESTAO_TIPO AS sug_tipo, l.SUGESTAO_ID AS sug_id, l.SUGESTAO_PAGAR_RECEB AS sug_pr, l.CONCILIACAO_ACAO AS acao
 		FROM ${b.PUB()}.cad_extratobanco_linhas l LEFT JOIN ${b.PUB()}.cad_extratobanco_tabela tb ON tb.CODIGO = l.CAD_EXTRATOBANCO_ID
 		WHERE l.CODIGO = :codigo FOR UPDATE`, { codigo: Number(codigo) || 0 }, t);
 	if (l) l.valor = b.r2(l.valor);
@@ -262,6 +262,7 @@ async function confirmar(ctx, { conta: contaId, itens }) {
 			if (Number(l.conta) !== Number(conta.codigo)) throw erro(422, `A linha ${l.codigo} não é da conta ${conta.nome}.`);
 			if (l.conciliado === 'S') throw erro(409, `A linha ${l.codigo} (${l.descricao}, ${valorBr(l.valor)}) já está conciliada.`);
 			if (l.ignorada === 'S') throw erro(409, `A linha ${l.codigo} (${l.descricao}) está ignorada: desfaça o "ignorar" antes.`);
+			if (l.situacao_banco === 'P') throw erro(409, `A linha ${l.codigo} (${l.descricao}, ${valorBr(l.valor)}) ainda está pendente no banco: só pode ser conciliada depois que o banco lançar a transação (próxima sincronização do Open Finance).`);
 			if (!['C', 'D'].includes(l.tipo)) throw erro(422, `A linha ${l.codigo} não é entrada nem saída.`);
 			if (l.data < inicioDoMes()) await ctx.exigir(PERM.mesesAnteriores);
 			let acao = item.acao || 'sugestao';

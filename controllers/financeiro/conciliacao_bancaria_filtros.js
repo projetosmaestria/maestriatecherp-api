@@ -5,6 +5,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * Filtro avançado e colunas da Conciliação bancária (controllers/financeiro/conciliacao_bancaria.js):
  *   aba Extrato     linhas do extrato (cad_extratobanco_linhas, apelido "l") — tela "conciliacao_extrato"
  *   aba Lançamentos lançamentos de conta (mv_conta, apelido "MC") — tela "conciliacao_lancamentos"
+ *   aba Saldos      só colunas (dias calculados, sem filtro avançado) — tela "conciliacao_saldos"
  * As expressões usam os apelidos das consultas de services/financeiro/conciliacao/listagem.js. Mantenha CAMPOS e
  * COLUNAS alinhados ao incluir campos.
  */
@@ -95,6 +96,24 @@ function colunasLancamentos() {
 	};
 }
 
+// ---------- Saldos (dia a dia; sem filtro avançado: decisão 11, exceção aprovada) ----------
+function colunasSaldos() {
+	return {
+		data: { rotulo: 'Data', grupo: 'Dia', tipo: 'data', fixa: true, padrao: true, dado: 'data', ordem: false },
+		banco_entradas: { rotulo: 'Entradas do banco', grupo: 'Banco', tipo: 'moeda', padrao: true, dado: 'banco_entradas', ordem: false },
+		banco_saidas: { rotulo: 'Saídas do banco', grupo: 'Banco', tipo: 'moeda', padrao: true, dado: 'banco_saidas', ordem: false },
+		banco_saldo: { rotulo: 'Saldo do banco', grupo: 'Banco', tipo: 'saldo_banco', fixa: true, padrao: true, dado: 'banco_saldo', ordem: false },
+		conc_entradas: { rotulo: 'Entradas conciliadas', grupo: 'Sistema', tipo: 'moeda', dado: 'conc_entradas', ordem: false },
+		conc_saidas: { rotulo: 'Saídas conciliadas', grupo: 'Sistema', tipo: 'moeda', dado: 'conc_saidas', ordem: false },
+		conc_saldo: { rotulo: 'Saldo conciliado', grupo: 'Sistema', tipo: 'moeda', padrao: true, dado: 'conc_saldo', ordem: false },
+		diferenca: { rotulo: 'Diferença', grupo: 'Comparação', tipo: 'diferenca', fixa: true, padrao: true, dado: 'diferenca', ordem: false },
+		mudanca: { rotulo: 'Mudança no dia', grupo: 'Comparação', tipo: 'diferenca', padrao: true, dado: 'mudanca', ordem: false },
+		lanc_saldo: { rotulo: 'Lançado no sistema', grupo: 'Sistema', tipo: 'moeda', dado: 'lanc_saldo', ordem: false },
+		a_conciliar: { rotulo: 'A conciliar', grupo: 'Sistema', tipo: 'moeda', dado: 'a_conciliar', ordem: false },
+		pendencias: { rotulo: 'Pendências', grupo: 'Comparação', tipo: 'pendencias', padrao: true, dado: 'pendencias', ordem: false },
+	};
+}
+
 const ATALHOS_EXTRATO = [
 	{ nome: 'Pix (com CPF/CNPJ)', definicao: { op: 'E', itens: [{ campo: 'cnpj_cpf', operador: 'preenchido' }] } },
 	{ nome: 'Sugestões para revisar', definicao: { op: 'E', itens: [{ campo: 'sugestao_nivel', operador: 'em', valor: ['V'], rotulos: { V: 'Revisar' } }] } },
@@ -124,6 +143,6 @@ async function catalogoLancamentos(req, res) {
 }
 
 module.exports = {
-	camposExtrato, colunasExtrato, camposLancamentos, colunasLancamentos, permitido, catalogoExtrato, catalogoLancamentos,
+	camposExtrato, colunasExtrato, camposLancamentos, colunasLancamentos, colunasSaldos, permitido, catalogoExtrato, catalogoLancamentos,
 	SITUACAO_LINHA, ACOES, PR, TIT, DOCUMENTO, PESSOA, CONCILIADO,
 };
