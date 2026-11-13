@@ -98,6 +98,7 @@ const CAIXA_SISTEMA = {
 };
 const FINANCEIRO_EMPRESA = {
 	REC_PADRAO: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tipo de recebimento padrão (código)', ajuda: 'Código do tipo de pagamento/recebimento que já vem nas parcelas de vendas e notas desta empresa. O tipo padrão não pode ser inativado.' },
+	REC_PADRAO_DESC: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tipo de recebimento padrão do desconto de duplicatas (código)', ajuda: 'Código do tipo de pagamento/recebimento que já vem no filtro dos títulos ao montar um desconto de duplicatas e que fica nos títulos a pagar gerados na efetivação do desconto (juros, IOF, contrato e documento) e no cancelamento do desconto de um título. Vale no SAX desktop e no SAX Web (Financeiro > Descontos de duplicatas). Zero deixa sem tipo.' },
 	SETOR_PADRAO_PEDIDO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Setor padrão do pedido (código)', ajuda: 'Código do setor que já vem nos pedidos e nas notas desta empresa quando a configuração de vendas não define outro. Zero deixa sem setor padrão.' },
 };
 
@@ -154,6 +155,9 @@ const VENDAS_EMPRESA = {
 	TABELA_PRECO_PADRAO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tabela de preços padrão (código)', ajuda: 'Tabela de preços usada no orçamento novo sem tabela.' },
 	VER_CLIENTE_INATIVO: { ...SN, rotulo: 'Bloquear cliente inativo', ajuda: 'Não deixa usar cliente inativo no orçamento ("Este Cliente está Inativo!").' },
 	EXIGIR_MIDIA: { ...SN, rotulo: 'Exigir mídia', ajuda: `Exige a mídia nos orçamentos e nas notas com comissão desta empresa.${SO_DESKTOP_VENDAS}` },
+	// Etapa 6 do cálculo de impostos (docs/fiscal/08_etapa6_proposta.md): tipo 'transacao' = código de uma transação de
+	// saída para cliente, ativa, de venda/outras saídas/transferência da empresa (0/vazio = NULL), conferido na gravação
+	transacao_venda: { tipo: 'transacao', min: 0, max: 99999, padrao: null, tabela: 'empresa_parametros', rotulo: 'Transação dos orçamentos e pedidos do SAX Web e do aplicativo', ajuda: 'Transação fiscal usada para calcular os impostos (CFOP, regras de ICMS, IPI, PIS/COFINS, FCP e IBS/CBS) dos orçamentos, pedidos e ordens de serviço lançados no SAX Web e no aplicativo, gravada no pedido. Em branco, a tela mostra o campo Transação para o vendedor escolher (só as transações liberadas a ele) e ela passa a ser obrigatória para finalizar o pedido. Preenchida, o campo fica oculto e vale esta. Mudar a transação aqui vale para os orçamentos novos; os já gravados mantêm a deles. (Só no SAX Web e no aplicativo; o SAX desktop continua sem transação no orçamento.)' },
 };
 const FATURAMENTOS_SISTEMA = {
 	EXIBIR_NOME_CLI_FOR_GERENC: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia', RF: 'Razão social e fantasia', FR: 'Fantasia e razão social' }, rotulo: 'Nome do cliente/fornecedor nos faturamentos', ajuda: 'Qual nome aparece na listagem e na prévia das notas: a razão social (ou o nome do cliente), o nome fantasia (ou o apelido), ou os dois, nessa ordem.' },
@@ -406,6 +410,44 @@ const APARENCIA_SISTEMA = {
 	tamanho_fonte_padrao: { tipo: 'lista', opcoes: TAMANHOS_FONTE, padrao: 'normal', tabela: 'parametros_web', rotulo: 'Tamanho das letras padrão', ajuda: 'Tamanho das letras do SAX Web para quem ainda não escolheu o seu. Cada usuário pode escolher outro tamanho no menu do usuário (canto superior direito) > Tamanho das letras, e a escolha dele vale em qualquer computador; quem escolher "Usar o padrão do sistema" volta a seguir este parâmetro. Vale para todas as empresas, a partir da próxima página aberta. (Só no SAX Web.)' },
 };
 
+// Etiquetas (configurador e geração do SAX Web: docs/etiquetas/; no desktop CadTipoEtiqueta, EtiqPedidos, EtiqFatur e
+// EtiquetaOrc). O desktop não tem parâmetro próprio de etiqueta: lê as casas decimais da empresa e o WMS (tipo Armazém).
+const NA_ETIQUETA = ' Nas etiquetas (SAX desktop e SAX Web)';
+const ETIQUETAS_SISTEMA = {
+	ATIVAR_RECURSOS_WMS: { ...PRODUTOS_SISTEMA.ATIVAR_RECURSOS_WMS, ajuda: `${PRODUTOS_SISTEMA.ATIVAR_RECURSOS_WMS.ajuda} Nas Configurações de etiquetas do desktop, também libera o tipo de etiqueta Armazém. (As etiquetas de armazém ainda não existem no SAX Web.)` },
+};
+const ETIQUETAS_EMPRESA = {
+	etiqueta_imprimir_faturar: { ...SN, padrao: 'N', tabela: 'empresa_parametros', rotulo: 'Imprimir etiquetas ao faturar', ajuda: 'Com "Sim", ao faturar uma nota desta empresa o SAX Web gera as etiquetas da nota com o modelo abaixo (por volume, como o modelo define). Enquanto a impressão direta na impressora térmica não existe, o SAX Web abre o PDF das etiquetas para conferir e imprimir. (Só no SAX Web.)' },
+	// tipo 'etiqueta_modelo': lista dos modelos de faturamento ativos (controllers/parametro/parametros_sistema.js); 0 = o padrão
+	etiqueta_modelo_faturar: { tipo: 'etiqueta_modelo', min: 0, max: 99999999, padrao: null, tabela: 'empresa_parametros', rotulo: 'Modelo de etiqueta ao faturar', ajuda: 'Modelo de etiqueta de faturamento usado ao faturar (cadastrado em Parâmetros > Configurações de etiquetas; a lista mostra os de faturamento ativos de todas as empresas e os desta). "Modelo padrão de faturamento": vale o modelo marcado como padrão de faturamento — de início, o "DANFE simplificado - etiqueta". Se o modelo escolhido for inativado depois, também vale o padrão. (Só no SAX Web.)' },
+	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NA_ETIQUETA}, as quantidades dos itens aparecem com estas casas (no SAX Web, a quantidade inteira sai sem casas decimais). Em branco, vale a casa decimal da quantidade da empresa.` },
+	DECIMAL_PROD_UNIT_VENDAS: { tipo: 'numero', min: 0, max: 7, rotulo: 'Casas decimais do valor unitário nas vendas', ajuda: `Casas decimais dos valores unitários (preços e custos) nas vendas desta empresa.${NA_ETIQUETA}, o preço de venda, o preço unitário e os custos dos itens aparecem com estas casas; em branco, vale a casa decimal do valor unitário da empresa.` },
+};
+
+// Separação e conferência de pedidos: aplicativo de celular (separação com o carrinho) e SAX Separação (conferência e
+// embalagem no Windows). Ficam em empresa_parametros, empresa_param_status_separacao e empresa_param_status_conferencia
+// (só do SAX Web); a aba do aplicativo em Empresas > Parâmetros da empresa grava os mesmos campos.
+const SEPARACAO_EMPRESA = {
+	habilitar_separacao_caixa: { ...SN, padrao: 'S', tabela: 'empresa_parametros', rotulo: 'Separação com carrinho obrigatória', ajuda: 'Sim: o separador precisa ler o carrinho (caixa) no aplicativo de celular para começar a separação, e a conferência e a embalagem no SAX Separação começam pela leitura desse carrinho, que fica "aguardando conferência" quando a separação é encerrada no celular. Não: separa sem carrinho — o aplicativo não pede nem vincula carrinho e o SAX Separação separa pelo número do pedido, como o SAX desktop. Sem configuração vale Sim. (Só no SAX Web, no aplicativo e no SAX Separação.)' },
+	// tipo 'status_lista': uma linha por status na `tabela` (controllers/parametro/parametros_sistema.js); vazio = todos
+	status_separacao: { tipo: 'status_lista', max: 100, padrao: '', tabela: 'empresa_param_status_separacao', rotulo: 'Status disponíveis para separação (aplicativo de celular)', ajuda: 'Status dos pedidos que aparecem para separar (buscar os produtos no estoque) na lista do aplicativo de celular. Em branco, todos os pedidos liberados aparecem. Não vale para a conferência e a embalagem no SAX Separação, que seguem os "Status disponíveis para conferência". (Só no SAX Web e no aplicativo.)' },
+	status_conferencia: { tipo: 'status_lista', max: 100, padrao: '', tabela: 'empresa_param_status_conferencia', rotulo: 'Status disponíveis para conferência (SAX Separação)', ajuda: 'Status dos pedidos que aparecem para conferir e embalar no SAX Separação (Windows), na lista e na busca pelo número do pedido. Em branco, todos os pedidos liberados aparecem. F4 mostra também os pedidos dos outros status; abrir um deles exige a permissão "Separar pedido fora dos status disponíveis" (580.04) ou a autorização de quem a tem. A conferência pela leitura de um carrinho que já foi separado no celular ("aguardando conferência") não depende destes status. Quando o parâmetro foi criado, recebeu a mesma lista dos status disponíveis para separação. (Só no SAX Web e no SAX Separação.)' },
+	// tipo 'etiqueta_modelo' com etiqueta.origem/unidade: só os modelos de pedido por volume
+	etiqueta_modelo_separacao: { tipo: 'etiqueta_modelo', etiqueta: { origem: 'PEDIDO', unidade: 'VOLUME', padraoTexto: 'Modelo padrão de pedido por volume' }, min: 0, max: 99999999, padrao: null, tabela: 'empresa_parametros', rotulo: 'Modelo de etiqueta da separação', ajuda: 'Modelo das etiquetas de volume que o SAX Separação gera ao terminar a conferência e informar os volumes (uma por volume, n/total, com o peso e as medidas de cada volume quando o modelo as mostra). A lista mostra os modelos de pedido por volume ativos de todas as empresas e os desta (Parâmetros > Configurações de etiquetas). "Modelo padrão de pedido por volume": vale o modelo marcado como padrão de pedido — de início, o "Correios - pedido (por volume)" — e, se o padrão não for por volume, o primeiro modelo de pedido por volume. Se o modelo escolhido for inativado depois, também vale o padrão. (Só no SAX Web e no SAX Separação.)' },
+};
+
+// Cálculo de impostos do SAX Web (services/fiscal/tributacao/; docs/fiscal/levantamento/00_decisoes.md, pontos do fiscal
+// aprovados em 11/11/2026). formato 'ufs' = texto com siglas de UF separadas por vírgula, conferidas e gravadas em
+// maiúsculas (controllers/parametro/parametros_sistema.js).
+const UFS_BRASIL = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
+const FISCAL_SISTEMA = {
+	// Desktop: Parâmetros do sistema > aba Venda, "Cálculo DIFAL Interestadual" (Parametros.pas: rgCalculoDIFAL, FIXO/REGRA/
+	// ZERO). Vazio no banco: o cálculo usa REGRA (services/fiscal/tributacao/produtos.js); a tela do desktop o mostra
+	// como ZERO e, ao gravar, grava ZERO. Aqui a opção "por regra" vem primeiro para o vazio aparecer como o cálculo usa.
+	CALCULO_DIFAL_INTERESTADUAL: { tipo: 'lista', opcoes: { REGRA: 'Calcular pela regra de ICMS', FIXO: 'Alíquota fixa (calcula como "pela regra")', ZERO: 'Não calcular (DIFAL zerado)' }, rotulo: 'Cálculo do DIFAL interestadual', ajuda: 'Como calcular o DIFAL (diferencial de alíquota do ICMS que vai para o estado de destino) na venda a consumidor final não contribuinte de outro estado, quando a regra de ICMS do produto pede o DIFAL. "Calcular pela regra de ICMS": a alíquota interna, a incidência e a base (única ou dupla) vêm da regra de ICMS do produto; o DIFAL e o FCP do destino são calculados e somados na nota. "Alíquota fixa": no cálculo de impostos do SAX Web e do aplicativo vale igual a "pela regra" (a alíquota do DIFAL é sempre a da regra). "Não calcular": a nota leva a base e as alíquotas do DIFAL, mas o valor do DIFAL e o do FCP do destino ficam zerados — use só se a empresa não precisar recolher o DIFAL (confira com o contador). Vale para todas as empresas, nos orçamentos, pedidos e no cálculo de impostos do SAX Web e do aplicativo. É o mesmo parâmetro do SAX desktop (Parâmetros do sistema > aba Venda, "Cálculo DIFAL Interestadual"), que o usa na nota fiscal; lá, "Alíquota fixa" troca a alíquota da regra pela alíquota interna do estado de destino e "Não calcular" zera também a alíquota interna. Sem valor gravado, o SAX Web calcula pela regra, mas a tela do SAX desktop mostra "ZERO" e, se for gravada lá, passa a gravar "ZERO".' },
+	difal_ufs_fcp_divisor: { tipo: 'texto', formato: 'ufs', max: 110, padrao: '', tabela: 'parametros_web', rotulo: 'UFs que somam o FCP na alíquota do divisor da base dupla do DIFAL', ajuda: 'Siglas das UFs de destino, separadas por vírgula (ex.: RJ, MG), em que o DIFAL com base dupla (LC 190/2022) é calculado dividindo pela alíquota interna somada ao FCP do destino. Vale na venda a consumidor final não contribuinte de outro estado, quando a regra de ICMS do produto pede o DIFAL com base dupla e há regra de FCP para a UF: a base fica (valor − ICMS interestadual) ÷ (1 − (alíquota interna + FCP)), e o DIFAL e o FCP do destino são calculados sobre ela. Nas UFs fora da lista (e com o campo em branco, o padrão), o divisor é 1 − alíquota interna, sem o FCP. Confira com o contador a regra de cada estado de destino. Vale para todas as empresas, nos orçamentos, pedidos e no cálculo de impostos do SAX Web e do aplicativo. (Só no SAX Web: o SAX desktop sempre divide sem o FCP.)' },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -415,7 +457,10 @@ const ASSUNTOS = {
 	contas_pagar: { rotulo: 'Contas a pagar', icone: 'fa-file-invoice-dollar', sistema: PAGAR_SISTEMA, empresa: PAGAR_EMPRESA },
 	contas_receber: { rotulo: 'Contas a receber', icone: 'fa-hand-holding-usd', sistema: RECEBER_SISTEMA, empresa: RECEBER_EMPRESA },
 	vendas: { rotulo: 'Vendas (orçamentos, OS e pedidos)', icone: 'fa-file-signature', sistema: VENDAS_SISTEMA, empresa: VENDAS_EMPRESA },
+	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
+	etiquetas: { rotulo: 'Etiquetas (pedidos, faturamentos e caixas)', icone: 'fa-tags', sistema: ETIQUETAS_SISTEMA, empresa: ETIQUETAS_EMPRESA },
+	separacao: { rotulo: 'Separação e conferência de pedidos', icone: 'fa-dolly-flatbed', empresa: SEPARACAO_EMPRESA },
 	vendas_compras: { rotulo: 'Orçamentos de venda e de compra', icone: 'fa-file-alt', sistema: VENDAS_COMPRAS_SISTEMA, empresa: VENDAS_COMPRAS_EMPRESA },
 	compras: { rotulo: 'Compras', icone: 'fa-shopping-cart', sistema: COMPRAS_SISTEMA, empresa: COMPRAS_EMPRESA },
 	cotacoes: { rotulo: 'Cotações de compra', icone: 'fa-balance-scale', sistema: COTACOES_SISTEMA, empresa: COTACOES_EMPRESA },
@@ -443,4 +488,4 @@ function todos(nivel) {
 	return Object.assign({}, ...Object.values(ASSUNTOS).map((a) => a[nivel] || {}));
 }
 
-module.exports = { ASSUNTOS, todos, TAMANHOS_FONTE };
+module.exports = { ASSUNTOS, todos, TAMANHOS_FONTE, UFS_BRASIL };
