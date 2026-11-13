@@ -65,3 +65,16 @@ dados/open_finance_protocolos.json
 # Claude Code e editor: configuração pessoal fica fora
 .claude/settings.local.json
 *.code-workspace
+test/
+_BACKUP_3078.gitignore
+_BACKUP_3128.gitignore
+_BACKUP_3181.gitignore
+_BASE_3078.gitignore
+_BASE_3128.gitignore
+_BASE_3181.gitignore
+_LOCAL_3078.gitignore
+_LOCAL_3128.gitignore
+_LOCAL_3181.gitignore
+_REMOTE_3078.gitignore
+_REMOTE_3128.gitignore
+_REMOTE_3181.gitignore
