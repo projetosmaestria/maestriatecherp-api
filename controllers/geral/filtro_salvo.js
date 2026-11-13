@@ -199,6 +199,10 @@ const TELAS = {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { nome: 'Contas a receber', campos: f.campos(), permitido: f.permitido };
 	},
+	cobranca: () => {
+		const f = require('../financeiro/cobranca_filtros');
+		return { nome: 'Cobranças', campos: f.campos(), permitido: f.permitido };
+	},
 	conciliacao_extrato: () => {
 		const f = require('../financeiro/conciliacao_bancaria_filtros');
 		return { nome: 'Conciliação bancária: extrato', campos: f.camposExtrato(), permitido: f.permitido };
