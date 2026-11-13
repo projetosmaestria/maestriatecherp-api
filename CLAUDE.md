@@ -63,11 +63,11 @@ As associações entre models (hasMany/belongsToMany) são centralizadas em `mod
 
 Baseada em JWT. `POST /auth` (`controllers/auth.js`) valida credenciais contra `models/vendas/colaborador` (hash de senha SHA-256) ou, no `modo: 'admin'`, delega para um endpoint de login legado externo. Em caso de sucesso, assina o registro completo do usuário em um JWT usando `SECRET`.
 
-Rotas protegidas usam `middlewares/verificarjwt.js`, que também exige um header `token-api-sax` validado contra `services/geral/api_sax` (com várias empresas, o padrão, o navegador não envia o token: vale o `token_api` da empresa devolvido pela Xkey, guardado só na API, com as mesmas restrições; JWT sem empresa responde 401 `sessao_expirada`). Atenção: a maior parte da lógica de verificação de permissões dentro de `verificarjwt.js` está atualmente comentada — hoje ele autoriza qualquer par de token/JWT válido, sem checar as `permissoes` granulares.
+Rotas protegidas usam `middlewares/verificarjwt.js`, que também exige um header `token-api-sax` validado contra `services/geral/api_sax` (com várias empresas, o padrão, o navegador não envia o token: vale o `token_api` da empresa devolvido pela Xkey, guardado só na API, com as mesmas restrições; JWT sem empresa responde 401 `sessao_expirada`). O middleware resolve `req.supervisor` e `req.restrito` (acesso restrito também vale como supervisor); a permissão de cada função é conferida no controller com `helper.verificarPermissao()`, que responde 403 com o caminho da permissão.
 
 `models/vendas/colaborador.js` mapeia a tabela `cad_vend` (banco `sq_publico`) — esse é o cadastro de usuários do sistema. Neste projeto, "usuário" e "vendedor" são o mesmo conceito: se um prompt/tarefa mencionar "usuário", entenda como um registro de `cad_vend`, o mesmo cadastro referenciado como `colaborador`/`vendedor` no código (campo `VENDEDOR` em tabelas como `permissoes`, `ct_receb`, `pedido`, etc.).
 
-**Regra de acesso do supervisor**: em qualquer endpoint que implemente restrição de acesso a dados por usuário (row-level scoping — ex.: um vendedor só vê os próprios registros), um colaborador com `SUPERVISOR = 'S'` (exposto como `req.supervisor` após `verificarjwt`) nunca deve sofrer essa restrição — supervisor sempre enxerga todos os registros, independente de outras permissões ou filtros aplicados aos demais usuários. Ao implementar ou revisar autorização em um novo endpoint, sempre bypasse checagens de escopo quando `req.supervisor === 'S'`.
+**Regra de acesso do supervisor**: em qualquer endpoint que implemente restrição de acesso a dados por usuário (row-level scoping — ex.: um vendedor só vê os próprios registros), um colaborador com `SUPERVISOR = 'S'` (exposto como `req.supervisor` após `verificarjwt`) nunca deve sofrer essa restrição — supervisor sempre enxerga todos os registros, independente de outras permissões ou filtros aplicados aos demais usuários. Ao implementar ou revisar autorização em um novo endpoint, sempre dispense as checagens de escopo para o supervisor — use `helper.ehSupervisor()` (cobre também o acesso restrito) em vez de comparar o campo direto.
 
 ### Hashing de chave primária
 
@@ -106,7 +106,7 @@ Cuidados:
 
 - O SAX desktop usa o mesmo banco e grava `0` para "sem vínculo": não crie chave estrangeira nesses campos. Valide os códigos na API ao gravar (resposta 422 com a lista dos problemas).
 - Mudanças de estrutura vão num script SQL na pasta `scripts_banco/` deste repositório (registrado no `scripts_banco/README.md`: o que faz, ordem de aplicação, impacto no desktop e onde já foi aplicado), parametrizado com `${DB_PREFIX}` e com `USE` em cada seção (o MySQL 5.6 exige banco selecionado em `DELETE` com apelido). Exemplo: `scripts_banco/script_vinculos_fornecedor.sql`.
-- Script que cria permissão (`permissoes_item` / `permissoes_funcoes`) não basta: a permissão também precisa entrar na árvore do desktop (`/Users/rodneyfarias/newsax/Resources/Permissoes/PERMISSOES.xml` e o `<MÓDULO>-TREEVIEW.TRV`), senão some do catálogo quando o desktop regerar as tabelas de permissão a partir desses arquivos. Regras (posição de cada função, TRV do módulo, códigos de 4 dígitos na faixa 1000+) estão na seção de Permissões do CLAUDE.md do saxweb3.0.
+- Script que cria permissão (`permissoes_item` / `permissoes_funcoes`) não basta: a permissão também precisa entrar na árvore do desktop (`../newsax/Resources/Permissoes/PERMISSOES.xml` e o `<MÓDULO>-TREEVIEW.TRV`), senão some do catálogo quando o desktop regerar as tabelas de permissão a partir desses arquivos. Regras (posição de cada função, TRV do módulo, códigos de 4 dígitos na faixa 1000+) estão na seção de Permissões do CLAUDE.md do saxweb3.0.
 - Faça backup das tabelas antes de aplicar no banco local e avise o impacto no desktop.
 
 ## Estoque: gravação só pela rotina única (obrigatório)
@@ -227,13 +227,24 @@ await auditoria.registrar(req, { tabela: 'cad_forn', entidade: 'Fornecedor', reg
 
 ## Notas sobre testes
 
-Os testes ficam em `test/` (não ficam ao lado do código-fonte) e usam `supertest` contra o `app` exportado por `app.js`. A cobertura é baixa e vários arquivos de teste existentes são majoritariamente esqueleto comentado (veja `test/app.js`, `test/compra/fornecedor.test.js`) — trate-os como exemplos do formato pretendido, não como uma suíte de regressão confiável. `app.js` não chama `.listen()` quando `NODE_ENV=test`, então os testes podem dar `require('../app')` e testá-lo via supertest sem abrir uma porta.
+Os testes ficam em `test/<módulo>/` (não ao lado do código-fonte) e seguem o padrão jest com modelos simulados (`jest.mock`), sem banco, sem `.env` e sem subir o `app`: a suíte inteira (`npm test`) roda no pipeline e precisa passar. Modelo e conjunto mínimo de cada gravação na skill `teste-api` do `saxweb-ia`. Testes com banco ficam em `test/integracao/` (`npm run test:integracao`, `npm run test:dourado`).
+
+## Trabalho em equipe (obrigatório)
+
+- **Pastas lado a lado**: todos os repositórios ficam na mesma pasta, com estes nomes: `api`, `saxweb3.0`, `saxweb-aplicativo`, `sax-separacao`, `newsax` (desktop, só consulta: será descontinuado e não recebe testes) e `saxweb-ia`. Use caminhos relativos entre eles (`../api`, `../newsax`), nunca o caminho da máquina de alguém.
+- **Skills e decisões da equipe**: ficam no repositório `saxweb-ia` (plugin do Claude Code: `/plugin marketplace add` + `/plugin install saxweb-ia@xkey`). Procedimentos (ambiente, levantamento do desktop, revisão do banco, script de banco, permissão nova, tela de listagem/cadastro, testes, post da wiki, entrega) e o conhecimento de cada módulo (`dominio-*`) estão lá. Decisão aprovada e regra nova entram por pull request em `saxweb-ia/decisoes/` (ou em `api/docs/<assunto>/`), não na memória pessoal.
+- **Numeração reservada antes de usar**: código de permissão (faixa 1000+) em `saxweb-ia/registro/permissoes.md` e versão de script do desktop em `saxweb-ia/registro/versoes_script.md`.
+- **Ramo por tarefa e pull request**: nada vai direto para o ramo principal. Ramo `tarefa/<assunto>`, pull request no Bitbucket, pipeline verde (`bitbucket-pipelines.yml`) e revisão de outro programador antes do merge.
+- **Verificações antes do envio**: `npm test` precisa passar inteiro (o pipeline roda a mesma suíte, sem banco e sem `.env`). Toda gravação nova tem teste de 403 (sem permissão), 422 (campos inválidos), 409 (vínculo), filial não liberada e auditoria — ver a skill `teste-api`. Teste que quebrou por mudança sua é corrigido na mesma entrega.
+- **Quebras de linha**: o `.gitattributes` (`* -text`) impede o git de converter; mantenha cada arquivo como está (CRLF ou LF) e confira o diff com e sem espaços antes do commit.
 
 ## Referência a arquivo `.pas` (SAX desktop)
 
-Quando o usuário citar um arquivo `.pas` (ex.: `uUsuario.pas`), procure-o no SAX desktop, dentro de `sax/Forms And Units` **e em todas as suas subpastas** (ex.: `sax/Forms And Units/_Shared/entidade/uUsuario.pas`, a partir da pasta `XKEY`). Não conclua que "não há referência" a um campo, tabela ou regra sem ter aberto o `.pas` citado.
+O desktop (Delphi) fica em `../newsax` (ramo `develop`, arquivos em ISO-8859-1). Ele é a fonte das regras e dos nomes de coluna do banco, **só para consulta**: será descontinuado, não recebe testes nem recursos novos além do indispensável.
 
-- Localize o arquivo pelo nome (`find sax -iname "<nome>*"`) em vez de varrer o desktop inteiro com `grep -r`: a pasta é grande e a busca recursiva estoura o tempo limite.
-- Cuidado com cópias do mesmo nome em outras pastas (ex.: `sax/Projetos/TryIcon/lib/Units/`): vale a de `Forms And Units`, salvo se o usuário indicar outra.
+Quando o usuário citar um arquivo `.pas` (ex.: `uUsuario.pas`), procure-o em `../newsax/Forms And Units` **e em todas as suas subpastas** (ex.: `../newsax/Forms And Units/_Shared/entidade/uUsuario.pas`). Não conclua que "não há referência" a um campo, tabela ou regra sem ter aberto o `.pas` citado.
+
+- Localize o arquivo pelo nome (`find ../newsax -iname "<nome>*"`) em vez de varrer o desktop inteiro com `grep -r`: a pasta é grande e a busca recursiva estoura o tempo limite.
+- Cuidado com cópias do mesmo nome em outras pastas (ex.: `../newsax/Projetos/TryIcon/lib/Units/`): vale a de `Forms And Units`, salvo se o usuário indicar outra.
 - Os `.pas` estão em ISO-8859-1 com CRLF: pesquise por nome de coluna e de campo (ex.: `grep -niE "CELULA" uUsuario.pas`).
-- O desktop é a fonte das regras e dos nomes de coluna do banco: confira o `.pas` antes de criar ou renomear coluna, e confirme na base de testes (`192.168.100.241`, prefixo `zangraf_xkey`) quando houver dúvida.
+- Confira o `.pas` antes de criar ou renomear coluna, e confirme na base de testes quando houver dúvida.

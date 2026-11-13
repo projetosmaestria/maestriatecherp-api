@@ -5,13 +5,13 @@
 #  - Conciliadora simulada na porta 3099 (demo/conciliadora_simulada.js)
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
 #
-# Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (/Users/rodneyfarias/saxweb3.0),
+# Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (../saxweb3.0, ao lado da pasta da API),
 #                      IMAGEM_FRONT (saxweb30-app), VOLUME_VENDOR (saxweb30_vendor)
 set -euo pipefail
 
 PORTA_API="${PORTA_API:-3030}"
 PORTA_FRONT="${PORTA_FRONT:-8095}"
-FRONT_DIR="${FRONT_DIR:-/Users/rodneyfarias/saxweb3.0}"
+FRONT_DIR="${FRONT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)/saxweb3.0}"
 IMAGEM_FRONT="${IMAGEM_FRONT:-saxweb30-app}"
 VOLUME_VENDOR="${VOLUME_VENDOR:-saxweb30_vendor}"
 PASTA_API="$(cd "$(dirname "$0")/.." && pwd)"

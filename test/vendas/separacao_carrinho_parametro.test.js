@@ -24,6 +24,8 @@ jest.mock('../../models/vendas/log_status', () => ({ create: jest.fn() }));
 jest.mock('../../models/vendas/pedido_item', () => ({ update: jest.fn() }));
 jest.mock('../../utils/helper.util', () => ({ verificarDecodificarPk: (v) => v, verificarCodificarPk: (v) => v }));
 jest.mock('../../utils/banco_empresa', () => ({ prefixo: () => 'demo' }));
+// A reserva de lotes da separação (rotina única de estoque) tem teste próprio; aqui só o carrinho interessa
+jest.mock('../../services/estoque/movimento', () => ({ reservarLotesOrca: jest.fn(async () => ({ lotes: [], avisos: [] })) }));
 
 const Pedido = require('../../models/vendas/pedido');
 const EmpresaParametros = require('../../models/parametro/empresa_parametros');

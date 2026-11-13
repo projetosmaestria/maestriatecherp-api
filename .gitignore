@@ -61,3 +61,7 @@ demo/conciliadora_pagamentos.json
 dados/open_finance_empresas.json
 # Hora do último protocolo de extrato de cada conta (limite de 6 horas da TecnoSpeed; services/financeiro/open_finance_limites.js)
 dados/open_finance_protocolos.json
+
+# Claude Code e editor: configuração pessoal fica fora
+.claude/settings.local.json
+*.code-workspace
