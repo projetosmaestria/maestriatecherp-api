@@ -434,6 +434,11 @@ const TELAS = {
 		const c = require('../../services/geral/regra_ipi/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Tributações > Regras de ICMS
+	regras_icms: () => {
+		const c = require('../../services/geral/regra_icms/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Tributações > Regras de IBS e CBS
 	regras_ibscbs: () => {
 		const c = require('../../services/geral/regra_ibscbs/catalogo');
