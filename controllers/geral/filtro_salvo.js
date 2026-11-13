@@ -158,6 +158,10 @@ const TELAS = {
 		const f = require('../imobiliaria/contrato_adm_extra_filtros');
 		return { nome: 'Lançamentos extras do proprietário', campos: f.campos(), permitido: f.permitido };
 	},
+	locacoes: () => {
+		const f = require('../imobiliaria/locacao_filtros');
+		return { nome: 'Contratos de locação', campos: f.campos(), permitido: f.permitido };
+	},
 	grupos_servicos: () => {
 		const f = require('../compra/grupo_servico_filtros');
 		return { nome: 'Grupos de serviços', campos: f.campos(), permitido: f.permitido };
