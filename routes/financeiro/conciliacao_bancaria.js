@@ -215,7 +215,7 @@ router.post('/saldos/buscar', verificarjwt, (req, res) => {
 
 router.post('/open_finance/sincronizar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Sincroniza o extrato da conta pelo Open Finance em segundo plano ({ conta }); responde 202 e avisa no sino. Permissão 120.02.' */
+	/* #swagger.description = 'Sincroniza o extrato da conta pelo Open Finance em segundo plano ({ conta }); responde 202 e avisa no sino. Responde 429 (com proxima_sincronizacao) quando o extrato do último protocolo já foi lido e o Open Finance ainda não libera outro (1 busca de extrato a cada 6 horas por conta; a contagem recomeça à meia-noite); 409 se a conta já está sincronizando. Permissão 120.02.' */
 	c.sincronizarOpenFinance(req, res);
 });
 
