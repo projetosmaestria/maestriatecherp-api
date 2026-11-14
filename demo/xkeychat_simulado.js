@@ -28,13 +28,17 @@ const uuid = () => crypto.randomUUID();
 function dadosIniciais() {
   return {
     canais: [
-      { id: 'c0a8b1e2-0000-4000-8000-000000000001', name: 'Comercial (fictício)', identity: '5543990000001', active: true },
-      { id: 'c0a8b1e2-0000-4000-8000-000000000002', name: 'Cobrança (fictício)', identity: '5543990000002', active: true },
+      { id: 'c0a8b1e2-0000-4000-8000-000000000001', name: 'Comercial (fictício)', identity: '5543990000001', active: true, type: 'CLOUDAPI_WHATSAPP' },
+      { id: 'c0a8b1e2-0000-4000-8000-000000000002', name: 'Cobrança (fictício)', identity: '5543990000002', active: true, type: 'CLOUDAPI_WHATSAPP' },
+      // Canal não oficial (modelo de mensagem): os modelos dele servem ao formato "WhatsApp - modelo de mensagem" da carta
+      { id: 'c0a8b1e2-0000-4000-8000-000000000003', name: 'Atendimento (fictício)', identity: '5543990000003', active: true, type: 'ZAPI_WHATSAPP' },
     ],
     templates: [
-      { id: 'a1000000-0000-4000-8000-000000000001', name: 'cobranca_vencida', text: 'Olá {{nome}}, o título {{documento}} de {{valor}} venceu em {{vencimento}}.', status: 'APPROVED', fileType: null },
-      { id: 'a1000000-0000-4000-8000-000000000002', name: 'boleto_disponivel', text: 'Olá {{nome}}, segue o boleto do documento {{documento}}.', status: 'APPROVED', fileType: 'DOCUMENT' },
-      { id: 'a1000000-0000-4000-8000-000000000003', name: 'aviso_geral', text: 'Olá {{nome}}! {{mensagem}}', status: 'APPROVED', fileType: null },
+      { id: 'a1000000-0000-4000-8000-000000000001', name: 'cobranca_vencida', text: 'Olá {{nome}}, o título {{documento}} de {{valor}} venceu em {{vencimento}}.', status: 'APPROVED', fileType: null, active: true, channelId: 'c0a8b1e2-0000-4000-8000-000000000002' },
+      { id: 'a1000000-0000-4000-8000-000000000002', name: 'boleto_disponivel', text: 'Olá {{nome}}, segue o boleto do documento {{documento}}.', status: 'APPROVED', fileType: 'DOCUMENT', active: true, channelId: 'c0a8b1e2-0000-4000-8000-000000000002' },
+      { id: 'a1000000-0000-4000-8000-000000000003', name: 'aviso_geral', text: 'Olá {{nome}}! {{mensagem}}', status: 'APPROVED', fileType: null, active: true, channelId: 'c0a8b1e2-0000-4000-8000-000000000001' },
+      { id: 'a1000000-0000-4000-8000-000000000004', name: 'lembrete_pagamento', text: 'Oi {{nome}}, lembrete: o documento {{documento}} vence em {{vencimento}}. Pix: {{pix}}', status: 'APPROVED', fileType: null, active: true, channelId: 'c0a8b1e2-0000-4000-8000-000000000003' },
+      { id: 'a1000000-0000-4000-8000-000000000005', name: 'campanha_antiga', text: 'Promoção encerrada {{nome}}', status: 'APPROVED', fileType: null, active: false, channelId: 'c0a8b1e2-0000-4000-8000-000000000001' },
     ],
     equipes: [{ id: 'd1000000-0000-4000-8000-000000000001', name: 'Financeiro' }, { id: 'd1000000-0000-4000-8000-000000000002', name: 'Vendas' }],
     atendentes: [{ id: 'e1000000-0000-4000-8000-000000000001', name: 'Atendente Demo 1', email: 'atendente1@exemplo.com' }, { id: 'e1000000-0000-4000-8000-000000000002', name: 'Atendente Demo 2', email: 'atendente2@exemplo.com' }],

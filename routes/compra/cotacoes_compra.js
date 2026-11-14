@@ -79,6 +79,11 @@ router.post('/:id/link/:fornecedor/email', verificarjwt, (req, res) => {
     /* #swagger.description = `Envia o link <code>{ link, para }</code> por e-mail pelo SMTP da empresa da cotação (o da NF-e), com cópia para o comprador. Sem SMTP: 422 com <code>sem_smtp</code>, assunto e corpo para o mailto. Exige 029.03.` */
     link.email(req, res);
 });
+router.post('/:id/link/:fornecedor/whatsapp', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Envia o link <code>{ link, para }</code> por WhatsApp pelo XKEYchat da empresa da cotação (fila de envios, origem cotação; o atendente é o do comprador). Sem o XKEYchat ativo: 409 com <code>sem_xkeychat</code> (o front abre o WhatsApp Web). Fornecedor sem celular válido: 422. Exige 029.03.` */
+    link.whatsapp(req, res);
+});
 router.post('/:id/link/:fornecedor/revogar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.description = `Revoga o link do fornecedor (o fornecedor passa a ver "link inválido"). Exige 029.03.` */

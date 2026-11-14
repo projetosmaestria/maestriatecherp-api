@@ -81,7 +81,8 @@ describe('limitador', () => {
 
 describe('chamadas ao simulador', () => {
     test('canais, modelos, equipes, atendentes, robôs e carteiras com Bearer', async () => {
-        expect((await xkeychat.canais(conf)).map((c) => c.telefone)).toEqual(['5543990000001', '5543990000002']);
+        expect((await xkeychat.canais(conf)).map((c) => c.telefone)).toEqual(['5543990000001', '5543990000002', '5543990000003']);
+        expect((await xkeychat.canais(conf))[2]).toMatchObject({ tipo: 'ZAPI_WHATSAPP' });
         expect((await xkeychat.templates(conf))[0]).toMatchObject({ nome: 'cobranca_vencida', parametros: ['nome', 'documento', 'valor', 'vencimento'] });
         expect((await xkeychat.equipes(conf)).length).toBe(2);
         expect((await xkeychat.atendentes(conf)).length).toBe(2);

@@ -29,6 +29,7 @@ function campos() {
         destinatario: { rotulo: 'Destinatário', grupo: 'Destinatário', tipo: 'texto', sql: SQL.DESTINATARIO },
         telefone: { rotulo: 'Telefone', grupo: 'Destinatário', tipo: 'texto', sql: 'x.TELEFONE' },
         cliente: { rotulo: 'Código do cliente', grupo: 'Destinatário', tipo: 'numero', sql: 'x.CLIENTE_ID' },
+        carta: { rotulo: 'Código do modelo de carta de cobrança', grupo: 'Documento', tipo: 'numero', sql: 'x.CARTA_COBRANCA_ID' },
         registro: { rotulo: 'Código do documento', grupo: 'Documento', tipo: 'numero', sql: 'x.REGISTRO_ID', ajuda: 'Ex.: o código do título a receber, da nota ou do pedido.' },
         usuario: { rotulo: 'Código do usuário que enviou', grupo: 'Envio', tipo: 'numero', sql: 'x.USUARIO_ID' },
     };

@@ -346,14 +346,29 @@ async function canais(conf) {
         id: texto(c.id), nome: texto(c.name || c.title || c.identity || c.id),
         telefone: telefone(c.identity || c.phoneNumber || c.number || '') || texto(c.identity || c.phoneNumber || ''),
         ativo: c.active !== false && texto(c.status).toUpperCase() !== 'INACTIVE',
+        // Tipo do canal (CLOUDAPI_WHATSAPP = oficial; ZAPI_WHATSAPP / EVOLUTIONAPI_WHATSAPP = modelo de mensagem), como o desktop
+        tipo: texto(c.type || c.channelType).toUpperCase(),
     })).filter((c) => c.id);
+}
+
+/** Variáveis do texto do modelo: {{nome}} (XKEYchat) ou [nome] (como o desktop lia, ExtractTextBetweenBrackets). */
+function parametrosDoTexto(valor) {
+    const vistos = [];
+    const t = texto(valor);
+    for (const m of t.matchAll(/\{\{\s*([\w.]+)\s*\}\}|\[([^\[\]\r\n]{1,60})\]/g)) {
+        const id = texto(m[1] || m[2]);
+        if (id && !vistos.includes(id)) vistos.push(id);
+    }
+    return vistos;
 }
 
 async function templates(conf) {
     const itens = await todasAsPaginas(conf, '/chat/v1/template');
     return itens.map((t) => ({
         id: texto(t.id), nome: texto(t.name || t.id), texto: texto(t.text || t.body), situacao: texto(t.status), canal: texto(t.channelId || t.ChannelId),
-        tipo_arquivo: texto(t.fileType), parametros: (texto(t.text || t.body).match(/\{\{\s*([\w.]+)\s*\}\}/g) || []).map((p) => p.replace(/[{}\s]/g, '')),
+        tipo_arquivo: texto(t.fileType), parametros: parametrosDoTexto(t.text || t.body),
+        // O desktop só lista os modelos ativos (active); sem o campo, vale como ativo
+        ativo: t.active !== false,
     })).filter((t) => t.id);
 }
 
@@ -379,6 +394,6 @@ const _zerarLimitador = () => contas.clear();
 module.exports = {
     URL_PADRAO, ErroXkeychat, chamadaPermitida, telefone, configuracao, situacao, ativo, confAtiva, chaveConta,
     enviarMensagem, enviarTexto, obterMensagem, situacaoMensagem, enviarArquivo,
-    contatoPorTelefone, criarContato, atualizarContato, canais, templates, equipes, atendentes, chatbots, carteiras, testarConexao,
+    contatoPorTelefone, criarContato, atualizarContato, canais, templates, parametrosDoTexto, equipes, atendentes, chatbots, carteiras, testarConexao,
     _interno: { espera, aguardarVez, pararConta, retryAfter, lista, LIMITES, _zerarLimitador, chamar },
 };

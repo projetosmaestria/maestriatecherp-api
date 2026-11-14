@@ -69,7 +69,7 @@ async function gravarHistorico(req, codigo, texto) {
 async function modeloParaEnvio(id, canal, filiais) {
 	const m = await carta.modelo(id);
 	if (!m) return { erro: 'Modelo de carta de cobrança não encontrado.' };
-	if (!t(m.texto)) return { erro: `O modelo "${m.descricao}" está vazio. Preencha o texto no SAX desktop (Recebimentos > Cobranças > configuração da carta).` };
+	if (!t(m.texto)) return { erro: `O modelo "${m.descricao}" está vazio. Preencha o texto em Financeiro > Modelos de carta de cobrança.` };
 	if (!carta.FORMATOS_WEB.includes(m.formato)) return { erro: `O modelo "${m.descricao}" é do formato ${m.formato_nome}, que o SAX Web não envia.` };
 	if (canal === 'whatsapp' && !carta.FORMATOS_WHATSAPP.includes(m.formato)) return { erro: `O modelo "${m.descricao}" é de e-mail (HTML). Para WhatsApp, escolha um modelo de WhatsApp.` };
 	if (canal === 'email' && m.modelo_aprovado) return { erro: `O modelo "${m.descricao}" é um modelo aprovado do XKEYchat (só WhatsApp). Para e-mail, escolha um modelo de e-mail ou de texto.` };
@@ -195,7 +195,7 @@ module.exports.previa = async function (req, res) {
 		if (!titulos) return;
 		const m = await carta.modelo(req.body.carta);
 		if (!m) return res.status(422).json({ message: 'Escolha o modelo de carta de cobrança.' });
-		if (!t(m.texto)) return res.status(422).json({ message: `O modelo "${m.descricao}" está vazio. Preencha o texto no SAX desktop.` });
+		if (!t(m.texto)) return res.status(422).json({ message: `O modelo "${m.descricao}" está vazio. Preencha o texto em Financeiro > Modelos de carta de cobrança.` });
 		const apoio = await dados.apoio(titulos);
 		const lista = [];
 		const bloqueados = await fila.clientesBloqueados(titulos.map((x) => x.cliente));

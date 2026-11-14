@@ -281,6 +281,9 @@ async function telefoneDoCanal(conf, canalId) {
     return canal ? xkeychat.telefone(canal.telefone) || '' : '';
 }
 
+/** Troca os endereços (http/https) do texto pelo aviso de link oculto. */
+const ocultarLinks = (valor) => String(valor || '').replace(/https?:\/\/[^\s]+/g, '[link pessoal enviado, oculto por segurança]');
+
 const opcoesDo = (envio) => { try { return JSON.parse(envio.OPCOES || '{}') || {}; } catch (e) { return {}; } };
 
 /** Envia um envio já reivindicado (situação ENVIANDO). Devolve a situação final. */
@@ -306,6 +309,10 @@ async function enviarUm(envio) {
         await executar(`UPDATE ${T.envio()} SET SITUACAO = 'ENVIADO', TENTATIVAS = :t, MENSAGEM_ID = :m, SESSAO_ID = :s, ERRO = NULL, DATA_ENVIO = :a, DATA_SITUACAO = :a, PROXIMA_TENTATIVA = NULL
             WHERE ID = :id`, { id: envio.ID, t: tentativa, m: r.id, s: r.sessionId, a: agora() });
         await executar(`DELETE FROM ${T.arquivo()} WHERE ENVIO_ID = :id`, { id: envio.ID });
+        // Link pessoal (ex.: cotação de compra ao fornecedor): depois de enviado, o histórico guarda o texto sem o endereço
+        if (opcoes.ocultar_links && envio.TEXTO) {
+            await executar(`UPDATE ${T.envio()} SET TEXTO = :t WHERE ID = :id`, { id: envio.ID, t: ocultarLinks(envio.TEXTO) });
+        }
         await apagarPendencia(envio);
         await aoEnviar(envio, opcoes);
         return 'ENVIADO';
@@ -447,5 +454,5 @@ async function cancelar(ids) {
 module.exports = {
     SITUACOES, NOMES_SITUACAO, ORIGENS, MOTIVO_OPT_OUT, ESPERAS_MIN, MAX_TENTATIVAS,
     enfileirar, processar, processarAgora, atualizarPorWebhook, consultarSituacao, reenviar, cancelar, clientesBloqueados, travar, liberar,
-    _interno: { nomeContato, payload, enviarUm, agora, garantirContato, atendente, aplicarSituacao },
+    _interno: { nomeContato, payload, enviarUm, agora, garantirContato, atendente, aplicarSituacao, ocultarLinks },
 };
