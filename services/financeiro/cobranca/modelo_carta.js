@@ -22,9 +22,12 @@ const filtros = require('../../../controllers/financeiro/modelo_carta_filtros');
  *     DOCUMENTO_BOLETO); o texto (CONFIGURACAO) fica como estava, como no desktop (linhas 122-145);
  *   - textos como o usuário digitou; a descrição não repete na mesma empresa (sem diferenciar maiúsculas);
  *   - empresa: só as liberadas ao usuário (Liberação de filial); modelo de empresa não liberada responde 404;
+ *   - situação (ATIVO, coluna do SAX Web — script_carta_cobranca_ajustes.sql): o modelo inativo não aparece para escolha
+ *     nas regras de cobrança automática nem no envio manual, mas continua valendo onde já é usado; o desktop não conhece
+ *     a coluna (mostra todos). Base sem o script: todo modelo é ativo e a situação não é gravada;
  *   - exclusão tudo ou nada: em uso por regra de cobrança automática, integração (BB Pay, Increazy) ou com envios
  *     (cartas enviadas, envios de boleto, fila do XKEYchat) não é excluído (o desktop excluía sem conferir); o caminho é
- *     trocar o modelo nas regras ou renomear o modelo (a tabela não tem "inativo").
+ *     inativar o modelo ou trocá-lo nas regras.
  * As regras quebradas viram ErroModeloCarta com o tipo do problema.
  */
 
@@ -110,7 +113,7 @@ function lerVariaveis(valor) {
 
 // ---------------------------------------------------------------------------------------------- leitura
 
-const CAMPOS = () => `m.ID id, m.FILIAL filial, m.FORMATO formato, TRIM(m.DESCRICAO) descricao, CONVERT(m.CONFIGURACAO USING latin1) texto_bruto,
+const CAMPOS = (ativo) => `m.ID id, m.FILIAL filial, ${ativo} ativo, m.FORMATO formato, TRIM(m.DESCRICAO) descricao, CONVERT(m.CONFIGURACAO USING latin1) texto_bruto,
 	TRIM(CONVERT(m.WHATSAPP_OFICIAL_NOME USING utf8)) template_nome, TRIM(CONVERT(m.WHATSAPP_OFICIAL_TEMPLATE_ID USING utf8)) template_id,
 	CONVERT(m.WHATSAPP_OFICIAL_VARIAVEIS USING utf8) variaveis, IFNULL(m.WHATSAPP_OFICIAL_ANEXO, 'SEM_ANEXO') anexo,
 	TRIM(CONVERT(m.WHATSAPP_OFICIAL_CHANNEL_ID USING utf8)) canal_id,
@@ -125,7 +128,7 @@ function formatar(l) {
 	const { texto_bruto: _x, ...resto } = l;
 	return {
 		...resto,
-		codigo: helper.verificarCodificarPk(l.id), id: n(l.id), filial: n(l.filial), empresa_nome: t(l.empresa_nome),
+		codigo: helper.verificarCodificarPk(l.id), id: n(l.id), filial: n(l.filial), empresa_nome: t(l.empresa_nome), ativo: l.ativo !== 'N',
 		formato_nome: FORMATOS[l.formato] || l.formato || '', modelo_aprovado: ehModelo, whatsapp: carta.FORMATOS_WHATSAPP.includes(l.formato),
 		texto: ehModelo ? '' : texto, texto_guardado: ehModelo ? texto : undefined,
 		template_id: t(l.template_id), template_nome: t(l.template_nome), canal_id: t(l.canal_id),
@@ -138,7 +141,7 @@ function formatar(l) {
 }
 
 async function lerSemFilial(id) {
-	const [linha] = await consultar(`SELECT ${CAMPOS()} ${DE()} WHERE m.ID = :id`, { id: n(id) });
+	const [linha] = await consultar(`SELECT ${CAMPOS(await carta.sqlAtivo('m.'))} ${DE()} WHERE m.ID = :id`, { id: n(id) });
 	return linha ? formatar(linha) : null;
 }
 
@@ -204,7 +207,8 @@ function condicaoTexto(texto, repl) {
 	return condicao;
 }
 
-const ORDENACOES = { codigo: 'm.ID', descricao: 'm.DESCRICAO', formato: 'm.FORMATO', empresa: 'm.FILIAL', regras: 'regras', modelo: 'template_nome' };
+const ORDENACOES = { codigo: 'm.ID', descricao: 'm.DESCRICAO', formato: 'm.FORMATO', empresa: 'm.FILIAL', regras: 'regras', modelo: 'template_nome', situacao: 'ativo' };
+const SITUACOES = { A: 'S', I: 'N' };
 
 function ordenacao(ordemPedida, extras) {
 	try {
@@ -216,15 +220,17 @@ function ordenacao(ordemPedida, extras) {
 	return 'm.FILIAL ASC, m.DESCRICAO ASC, m.ID ASC';
 }
 
-/** Listagem: texto, filial, formato (um ou vários), filtro avançado, colunas, ordem e página (só empresas liberadas). */
+/** Listagem: texto, filial, formato (um ou vários), situação (A/I), filtro avançado, colunas, ordem e página (só empresas liberadas). */
 async function listar(req, q) {
 	const where = [];
 	const repl = {};
+	const ativo = await carta.sqlAtivo('m.');
 	const texto = condicaoTexto(q.texto, repl);
 	if (texto) where.push(texto);
 	if (/^\d+$/.test(t(q.filial))) { where.push('m.FILIAL = :filial'); repl.filial = n(q.filial); }
 	const formatos = t(q.formato).split(',').map(t).filter((f) => FORMATOS[f]);
 	if (formatos.length) { where.push('m.FORMATO IN (:formatos)'); repl.formatos = formatos; }
+	if (SITUACOES[t(q.situacao)]) { where.push(`${ativo} = :situacao`); repl.situacao = SITUACOES[t(q.situacao)]; }
 	if (q.avancado) {
 		try {
 			const compilado = compilar(q.avancado, filtros.campos(), { permitido: await filtros.permitido(req) });
@@ -243,7 +249,7 @@ async function listar(req, q) {
 	const selectExtras = extras.map((c) => `, ${catalogo[c].sql} col_${c}`).join('');
 	const limite = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 	const pagina = limite > 0 ? `LIMIT ${limite} OFFSET ${Math.max(parseInt(q.offset, 10) || 0, 0)}` : '';
-	const linhas = await consultar(`SELECT ${CAMPOS()}${selectExtras} ${DE()} ${condicao} ORDER BY ${ordenacao(q.ordem, extras)} ${pagina}`, repl);
+	const linhas = await consultar(`SELECT ${CAMPOS(ativo)}${selectExtras} ${DE()} ${condicao} ORDER BY ${ordenacao(q.ordem, extras)} ${pagina}`, repl);
 	return { total: n(total), data: linhas.map(formatar) };
 }
 
@@ -262,6 +268,8 @@ async function validar(req, corpo = {}, atual = null) {
 		canal_id: t(corpo.canal_id),
 		anexo: t(corpo.anexo) || 'SEM_ANEXO',
 		variaveis: lerVariaveis(corpo.variaveis),
+		// Situação: sem o campo, o modelo novo entra ativo e o alterado fica como estava
+		ativo: corpo.ativo === undefined || corpo.ativo === null || corpo.ativo === '' ? (atual ? atual.ativo !== false : true) : ['S', true, 'true', 1, '1'].includes(corpo.ativo),
 	};
 	const ehModelo = carta.FORMATOS_MODELO.includes(formato);
 	const problemas = [];
@@ -311,8 +319,9 @@ async function validar(req, corpo = {}, atual = null) {
 	return { ...dados, ehModelo };
 }
 
-function colunasGravacao(d, atual) {
+function colunasGravacao(d, atual, temAtivo) {
 	const c = { FILIAL: d.filial, DESCRICAO: d.descricao, FORMATO: d.formato };
+	if (temAtivo) c.ATIVO = d.ativo ? 'S' : 'N';
 	if (!d.ehModelo) c.CONFIGURACAO = codificar(d.texto);
 	else {
 		c.WHATSAPP_OFICIAL_TEMPLATE_ID = latin1(d.template_id, 100);
@@ -327,7 +336,7 @@ function colunasGravacao(d, atual) {
 
 async function incluir(req, corpo) {
 	const d = await validar(req, corpo);
-	const c = colunasGravacao(d, null);
+	const c = colunasGravacao(d, null, await carta.temColunaAtivo());
 	const nomes = Object.keys(c);
 	const [id] = await executar(`INSERT INTO ${T()} (${nomes.join(', ')}) VALUES (${nomes.map((k) => `:${k}`).join(', ')})`, c, QueryTypes.INSERT);
 	return lerSemFilial(id);
@@ -337,7 +346,7 @@ async function incluir(req, corpo) {
 async function alterar(req, id, corpo) {
 	const antes = await ler(req, id);
 	const d = await validar(req, corpo, antes);
-	const c = colunasGravacao(d, antes);
+	const c = colunasGravacao(d, antes, await carta.temColunaAtivo());
 	await executar(`UPDATE ${T()} SET ${Object.keys(c).map((k) => `${k} = :${k}`).join(', ')} WHERE ID = :id`, { ...c, id: antes.id }, QueryTypes.UPDATE);
 	return { antes, depois: await lerSemFilial(antes.id) };
 }
@@ -360,7 +369,7 @@ async function excluir(req, ids) {
 	const bloqueados = registros.map((r) => ({ codigo: r.codigo, nome: r.descricao, usos: descreverUsos(u.get(r.id)) })).filter((b) => b.usos.length);
 	if (bloqueados.length) {
 		const lista = bloqueados.map((b) => `${b.nome}, cód. ${b.codigo}: ${b.usos.join(', ')}`).join('; ');
-		throw new ErroModeloCarta('em_uso', `Nenhum modelo foi excluído. Em uso: ${lista}. Troque o modelo nas regras de cobrança automática (Integrações > XKEYchat) ou, se ele já foi enviado, mantenha-o e mude a descrição (ex.: "Não usar").`, { bloqueados });
+		throw new ErroModeloCarta('em_uso', `Nenhum modelo foi excluído. Em uso: ${lista}. Para deixar de usar, inative o modelo (Editar > desligue "Modelo ativo"): ele some da escolha nas regras de cobrança automática e no envio de cobranças, e os envios já feitos continuam com ele. Desmarque os modelos em uso para excluir os demais.`, { bloqueados, sugestao: 'inativar' });
 	}
 	await executar(`DELETE FROM ${T()} WHERE ID IN (:codigos)`, { codigos }, QueryTypes.DELETE);
 	return registros;

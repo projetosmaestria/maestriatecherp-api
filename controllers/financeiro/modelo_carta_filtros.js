@@ -23,6 +23,12 @@ const SQL = {
 	MODELO: "IF(m.FORMATO IN ('WHATSAPP_OFICIAL', 'WHATSAPP_MODELO_MENSAGEM'), TRIM(CONVERT(m.WHATSAPP_OFICIAL_NOME USING utf8)), '')",
 	PREENCHIDO: "IF(IF(m.FORMATO IN ('WHATSAPP_OFICIAL', 'WHATSAPP_MODELO_MENSAGEM'), IFNULL(TRIM(m.WHATSAPP_OFICIAL_TEMPLATE_ID), ''), IFNULL(m.CONFIGURACAO, '')) <> '', 'S', 'N')",
 	LACOS: "IF(CONVERT(m.CONFIGURACAO USING latin1) LIKE '%»»[LOOP%', 'S', 'N')",
+	// Situação do modelo (coluna do SAX Web, script_carta_cobranca_ajustes.sql)
+	ATIVO: "IFNULL(m.ATIVO, 'S')",
+	// Envios com o modelo: cartas enviadas, envios de boleto e fila do XKEYchat (índices em CARTA_COBRANCA_ID, mesmo script)
+	ENVIOS: () => `((SELECT COUNT(*) FROM ${bancoEmpresa.banco('financeiro')}.cobranca_conta_receber ccr WHERE ccr.CARTA_COBRANCA_ID = m.ID)
+		+ (SELECT COUNT(*) FROM ${bancoEmpresa.banco('financeiro')}.ct_receb_envios cre WHERE cre.CARTA_COBRANCA_ID = m.ID)
+		+ (SELECT COUNT(*) FROM ${P()}_principal.xkeychat_envio xe WHERE xe.CARTA_COBRANCA_ID = m.ID))`,
 };
 
 function campos() {
@@ -30,17 +36,19 @@ function campos() {
 		descricao: { rotulo: 'Descrição', grupo: 'Modelo', tipo: 'texto', sql: 'm.DESCRICAO' },
 		formato: { rotulo: 'Formato', grupo: 'Modelo', tipo: 'lista', valorTexto: true, sql: 'm.FORMATO' },
 		empresa: { rotulo: 'Empresa', grupo: 'Modelo', tipo: 'lista', sql: 'm.FILIAL' },
+		ativo: { rotulo: 'Ativo', grupo: 'Modelo', tipo: 'sn', sql: SQL.ATIVO },
 		preenchido: { rotulo: 'Preenchido (texto ou modelo escolhido)', grupo: 'Modelo', tipo: 'sn', sql: SQL.PREENCHIDO },
 		texto: { rotulo: 'Texto da carta', grupo: 'Texto', tipo: 'texto', sql: SQL.TEXTO },
 		lacos: { rotulo: 'Repete os títulos vencidos/a vencer', grupo: 'Texto', tipo: 'sn', sql: SQL.LACOS },
 		modelo: { rotulo: 'Modelo aprovado do XKEYchat', grupo: 'XKEYchat', tipo: 'texto', sql: SQL.MODELO },
 		anexo: { rotulo: 'Anexo do modelo aprovado', grupo: 'XKEYchat', tipo: 'lista', valorTexto: true, sql: "IFNULL(m.WHATSAPP_OFICIAL_ANEXO, 'SEM_ANEXO')" },
 		regras: { rotulo: 'Regras de cobrança automática', grupo: 'Uso', tipo: 'numero', sql: SQL.REGRAS() },
+		envios: { rotulo: 'Envios (cartas, boletos e XKEYchat)', grupo: 'Uso', tipo: 'numero', sql: SQL.ENVIOS() },
 		codigo: { rotulo: 'Código', grupo: 'Modelo', tipo: 'numero', sql: 'm.ID' },
 	};
 }
 
-/* Colunas da grid. Tipos próprios da tela (desenhados no front): codigo, modelo_carta, formato_carta, empresa e contagem. */
+/* Colunas da grid. Tipos próprios da tela (desenhados no front): codigo, modelo_carta, formato_carta, empresa, situacao_modelo e contagem. */
 function colunas() {
 	return {
 		codigo: { rotulo: 'Cód.', grupo: 'Modelo', tipo: 'codigo', padrao: true, dado: 'codigo', ordem: 'codigo' },
@@ -50,6 +58,8 @@ function colunas() {
 		modelo: { rotulo: 'Modelo do XKEYchat', grupo: 'XKEYchat', tipo: 'texto', padrao: true, dado: 'template_nome', ordem: 'modelo' },
 		anexo: { rotulo: 'Anexo', grupo: 'XKEYchat', tipo: 'texto', dado: 'anexo_nome' },
 		regras: { rotulo: 'Regras automáticas', grupo: 'Uso', tipo: 'contagem', padrao: true, dado: 'regras', ordem: 'regras' },
+		envios: { rotulo: 'Envios', grupo: 'Uso', tipo: 'contagem', padrao: true, sql: SQL.ENVIOS() },
+		situacao: { rotulo: 'Situação', grupo: 'Modelo', tipo: 'situacao_modelo', dado: 'ativo', ordem: 'situacao' },
 		preenchido: { rotulo: 'Preenchido', grupo: 'Modelo', tipo: 'sn', sql: SQL.PREENCHIDO },
 		lacos: { rotulo: 'Repete títulos', grupo: 'Texto', tipo: 'sn', sql: SQL.LACOS },
 		resumo: { rotulo: 'Início do texto', grupo: 'Texto', tipo: 'texto', dado: 'resumo' },
@@ -59,6 +69,8 @@ function colunas() {
 const ATALHOS = [
 	{ nome: 'Modelos de WhatsApp', definicao: { op: 'E', itens: [{ campo: 'formato', operador: 'em', valor: ['WHATSAPP_TEXT', 'WHATSAPP_OFICIAL', 'WHATSAPP_MODELO_MENSAGEM'] }] } },
 	{ nome: 'Usados na cobrança automática', definicao: { op: 'E', itens: [{ campo: 'regras', operador: 'maior', valor: 0 }] } },
+	{ nome: 'Inativos', definicao: { op: 'E', itens: [{ campo: 'ativo', operador: 'nao' }] } },
+	{ nome: 'Ativos sem uso (sem regra e sem envio)', definicao: { op: 'E', itens: [{ campo: 'ativo', operador: 'sim' }, { campo: 'regras', operador: 'igual', valor: 0 }, { campo: 'envios', operador: 'igual', valor: 0 }] } },
 	{ nome: 'Vazios (sem texto ou sem modelo escolhido)', definicao: { op: 'E', itens: [{ campo: 'preenchido', operador: 'nao' }] } },
 	{ nome: 'Com o boleto anexo', definicao: { op: 'E', itens: [{ campo: 'anexo', operador: 'em', valor: ['DOCUMENTO_BOLETO'] }] } },
 ];

@@ -6,6 +6,7 @@
 //   - WhatsApp texto sem uso (pode ser excluído);
 //   - modelo de mensagem do XKEYchat (canal não oficial do simulador) com as variáveis preenchidas;
 //   - e-mail da empresa 2 (aparece só para quem tem a empresa 2 liberada);
+//   - WhatsApp texto inativo (filtro "Inativos" e selo na grid; some da escolha nas regras e no envio);
 //   - o link da cotação aberta da empresa 1 enviado ao fornecedor pelo XKEYchat (a cotação da empresa 3 segue pelo
 //     WhatsApp Web, sem XKEYchat).
 // Sozinho: node demo/dados/modelos_carta.js [--limpar]   (com a API demo e o simulador no ar: demo/subir.sh)
@@ -44,6 +45,10 @@ async function gerar(ctx) {
   });
   const [e2] = await u.sql(`SELECT FILIAL FROM ${u.T('principal', 'empresas')} WHERE FILIAL = 2`);
   if (e2) await criar({ descricao: `${PREFIXO} carta por e-mail`, filial: 2, formato: 'EMAIL_HTML', texto: '<p>Prezado(a) »C1[000],</p><p>O título »N0[000] venceu em »G3[000].</p><p>»E1[000]</p>' });
+  await criar({
+    descricao: `${PREFIXO} cobrança antiga (inativa)`, filial: 1, formato: 'WHATSAPP_TEXT', ativo: 'N',
+    texto: 'Olá, »C1[000]. O documento »N0[000] venceu em »G3[000]. Entre em contato com o financeiro.\n»E1[000]',
+  });
   // Alteração (histórico)
   if (email && email.id) {
     await u.api('PUT', `/modelo_carta/${email.id}`, { descricao: `${PREFIXO} carta por e-mail (5 dias após o vencimento)`, filial: 1, formato: 'EMAIL_HTML', texto: EMAIL.replace('Prezado(a)', 'Olá,') }, { tolerar: true });

@@ -57,7 +57,7 @@ module.exports.obter = async function (req, res) {
         if (!await inicio(req, res)) return;
         const empresa = n(req.params.empresa);
         const [conf, regras, modelos, tipos] = await Promise.all([
-            servico.configuracao(empresa), servico.regras(empresa), carta.modelos(empresa),
+            servico.configuracao(empresa), servico.regras(empresa), carta.modelos(empresa, { inativos: true }),
             db_principal.query(`SELECT CODIGO codigo, TRIM(NOME) nome FROM ${P()}_financeiro.tip_rece WHERE IFNULL(ATIVO, 'S') <> 'N' AND (FILIAL = :e OR IFNULL(FILIAL, 0) = 0) ORDER BY NOME`,
                 { type: QueryTypes.SELECT, replacements: { e: empresa } }).catch(() => []),
         ]);

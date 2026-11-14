@@ -9,13 +9,16 @@ const filtrosModelo = require('./modelo_carta_filtros');
  * Financeiro > Modelos de carta de cobrança: só a parte HTTP (permissão, leitura da requisição, resposta e auditoria).
  * As regras ficam em services/financeiro/cobranca/modelo_carta.js.
  *
- * Permissão: 110.01 (Aba Financeiro > Configurações > 110 - Configurar Carta de Cobrança > Acessar), a única que o desktop
- * tem para a tela (uMenuSax.pas linha 3079 e u_menuconfiguracao.pas linha 307): vale para consultar, cadastrar, alterar,
- * excluir e exportar. A tela de Cobranças escolhe o modelo por GET /cobranca/cartas (113.01), que não passa por aqui.
+ * Permissão 110 (Aba Financeiro > Configurações > 110 - Configurar Carta de Cobrança), separada por função em 14/11/2026
+ * (script_carta_cobranca_ajustes.sql): 110.01 Acessar (consultar), .02 Novo, .03 Alterar, .04 Excluir e .05 Relatórios
+ * (a exportação é feita pelo front, que confere a .05). O desktop só confere a 110.01 (uMenuSax.pas linha 3079 e
+ * u_menuconfiguracao.pas linha 307). A tela de Cobranças escolhe o modelo por GET /cobranca/cartas (113.01), que não
+ * passa por aqui.
  */
 
-const PERMISSAO = '110.01';
-const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Configurações &gt; 110 - Configurar Carta de Cobrança &gt; Marcar Acessar (110.01)';
+const PERMISSAO = { consultar: '110.01', novo: '110.02', alterar: '110.03', excluir: '110.04', relatorios: '110.05' };
+const NOME_FUNCAO = { '110.01': 'Acessar', '110.02': 'Novo', '110.03': 'Alterar', '110.04': 'Excluir', '110.05': 'Relatórios' };
+const caminhoPermissao = (codigo) => `Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Configurações &gt; 110 - Configurar Carta de Cobrança &gt; Marcar ${NOME_FUNCAO[codigo]} (${codigo})`;
 const STATUS_DO_ERRO = { invalido: 422, nao_encontrado: 404, em_uso: 409 };
 
 // Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela
@@ -23,11 +26,11 @@ const LOG = {
 	tabela: 'configuracao_carta_cobranca', entidade: 'Modelo de carta de cobrança',
 	rotulos: {
 		descricao: 'Descrição', empresa: 'Empresa', formato: 'Formato', texto: 'Texto da carta', modelo: 'Modelo aprovado do XKEYchat',
-		canal: 'Canal do XKEYchat', variaveis: 'Variáveis do modelo', anexo: 'Anexo',
+		canal: 'Canal do XKEYchat', variaveis: 'Variáveis do modelo', anexo: 'Anexo', situacao: 'Situação',
 	},
 };
 function paraLog(m) {
-	const log = { descricao: m.descricao, empresa: `${m.filial}${m.empresa_nome ? ` - ${m.empresa_nome}` : ''}`, formato: m.formato_nome };
+	const log = { descricao: m.descricao, empresa: `${m.filial}${m.empresa_nome ? ` - ${m.empresa_nome}` : ''}`, formato: m.formato_nome, situacao: m.ativo === false ? 'Inativo' : 'Ativo' };
 	if (m.modelo_aprovado) {
 		Object.assign(log, {
 			modelo: m.template_nome || m.template_id, canal: m.canal_id, anexo: m.anexo_nome,
@@ -37,12 +40,12 @@ function paraLog(m) {
 	return log;
 }
 
-/** 403 com o caminho da permissão; null quando o usuário pode. */
-async function barrarSemPermissao(req, res, acao) {
-	if (await helper.verificarPermissao(PERMISSAO, req.userId)) return null;
+/** 403 com o caminho da permissão da função; null quando o usuário pode. */
+async function barrarSemPermissao(req, res, acao, codigo) {
+	if (await helper.verificarPermissao(codigo, req.userId)) return null;
 	return res.status(403).json({
-		message: `Você não tem permissão para ${acao} modelos de carta de cobrança.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO}</small>`,
-		permissao: PERMISSAO,
+		message: `Você não tem permissão para ${acao} modelos de carta de cobrança.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${caminhoPermissao(codigo)}</small>`,
+		permissao: codigo,
 	});
 }
 
@@ -55,7 +58,7 @@ function responderErro(res, erro, contexto) {
 /** GET /modelo_carta — listagem (texto, filial, formato, avancado, somente_total, colunas, ordem, offset, limit). */
 module.exports.index = async function (req, res) {
 	try {
-		if (await barrarSemPermissao(req, res, 'consultar')) return;
+		if (await barrarSemPermissao(req, res, 'consultar', PERMISSAO.consultar)) return;
 		res.json(await modelos.listar(req, req.query));
 	} catch (erro) {
 		responderErro(res, erro, 'carregar os modelos de carta de cobrança');
@@ -76,7 +79,7 @@ module.exports.variaveis = function (req, res) {
  */
 module.exports.xkeychat = async function (req, res) {
 	try {
-		if (await barrarSemPermissao(req, res, 'consultar')) return;
+		if (await barrarSemPermissao(req, res, 'consultar', PERMISSAO.consultar)) return;
 		const filial = Number(req.query.filial) || 0;
 		if (!filial || !(await filiais.liberada(req, filial))) return res.status(404).json({ message: 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).' });
 		if (!(await xkeychat.ativo(filial))) {
@@ -96,7 +99,7 @@ module.exports.xkeychat = async function (req, res) {
 /** POST /modelo_carta/previa — { filial, formato, texto, variaveis, template_texto } montado com um título fictício. */
 module.exports.previa = async function (req, res) {
 	try {
-		if (await barrarSemPermissao(req, res, 'consultar')) return;
+		if (await barrarSemPermissao(req, res, 'consultar', PERMISSAO.consultar)) return;
 		res.json(await modelos.previa(req, req.body || {}));
 	} catch (erro) {
 		responderErro(res, erro, 'montar a prévia');
@@ -105,7 +108,7 @@ module.exports.previa = async function (req, res) {
 
 module.exports.read = async function (req, res) {
 	try {
-		if (await barrarSemPermissao(req, res, 'consultar')) return;
+		if (await barrarSemPermissao(req, res, 'consultar', PERMISSAO.consultar)) return;
 		res.json(await modelos.detalhar(req, req.params.id));
 	} catch (erro) {
 		responderErro(res, erro, 'carregar o modelo de carta de cobrança');
@@ -114,7 +117,7 @@ module.exports.read = async function (req, res) {
 
 module.exports.create = async function (req, res) {
 	try {
-		if (await barrarSemPermissao(req, res, 'cadastrar')) return;
+		if (await barrarSemPermissao(req, res, 'cadastrar', PERMISSAO.novo)) return;
 		const m = await modelos.incluir(req, req.body || {});
 		await auditoria.registrar(req, { ...LOG, registroId: m.id, acao: 'I', depois: paraLog(m), descricao: m.descricao });
 		res.status(201).json(m);
@@ -125,7 +128,7 @@ module.exports.create = async function (req, res) {
 
 module.exports.update = async function (req, res) {
 	try {
-		if (await barrarSemPermissao(req, res, 'alterar')) return;
+		if (await barrarSemPermissao(req, res, 'alterar', PERMISSAO.alterar)) return;
 		const { antes, depois } = await modelos.alterar(req, req.params.id, req.body || {});
 		await auditoria.registrar(req, { ...LOG, registroId: depois.id, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: depois.descricao });
 		res.json(depois);
@@ -137,7 +140,7 @@ module.exports.update = async function (req, res) {
 /** DELETE /modelo_carta/:id — um ou vários códigos separados por vírgula, tudo ou nada (409 com os que estão em uso). */
 module.exports.delete = async function (req, res) {
 	try {
-		if (await barrarSemPermissao(req, res, 'excluir')) return;
+		if (await barrarSemPermissao(req, res, 'excluir', PERMISSAO.excluir)) return;
 		const excluidos = await modelos.excluir(req, req.params.id);
 		for (const m of excluidos) await auditoria.registrar(req, { ...LOG, registroId: m.id, acao: 'E', antes: paraLog(m), descricao: m.descricao });
 		res.json({ message: excluidos.length === 1 ? `Modelo "${excluidos[0].descricao}" excluído.` : `${excluidos.length} modelos excluídos.` });
@@ -146,4 +149,4 @@ module.exports.delete = async function (req, res) {
 	}
 };
 
-module.exports._interno = { PERMISSAO, paraLog };
+module.exports._interno = { PERMISSAO, caminhoPermissao, paraLog };

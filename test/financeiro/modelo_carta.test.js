@@ -1,9 +1,9 @@
 /*
  * Testes do cadastro de modelos de carta de cobrança (services/financeiro/cobranca/modelo_carta.js e
- * controllers/financeiro/modelo_carta.js), sem banco e sem XKEYchat: permissão 110.01 (403 sem gravar), 422 com a lista
+ * controllers/financeiro/modelo_carta.js), sem banco e sem XKEYchat: permissão 110 por função (403 sem gravar), 422 com a lista
  * dos problemas, texto gravado como o desktop (latin1, ¤ e ¥), caracteres que o desktop não guarda, descrição repetida na
  * empresa, filial não liberada (404), exclusão tudo ou nada com os usos (409), auditoria, prévia com título fictício e
- * modelos aprovados do XKEYchat filtrados pelo tipo do canal.
+ * modelos aprovados do XKEYchat filtrados pelo tipo do canal, situação (ativo/inativo) com e sem a coluna no banco.
  * Rodar: npx jest test/financeiro/modelo_carta
  */
 jest.mock('../../databases/sq_principal', () => ({ query: jest.fn(), escape: (v) => `'${v}'` }));
@@ -25,6 +25,8 @@ jest.mock('../../services/integracao/xkeychat', () => {
 });
 
 const principal = require('../../databases/sq_principal');
+const financeiro = require('../../databases/sq_financeiro');
+const carta = require('../../services/financeiro/cobranca/carta');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const xkeychat = require('../../services/integracao/xkeychat');
@@ -54,6 +56,8 @@ beforeEach(() => {
 	regras = [];
 	executados = [];
 	jest.clearAllMocks();
+	carta.limparCacheAtivo();
+	financeiro.query.mockImplementation(async () => []);
 	helper.verificarPermissao.mockImplementation(async () => true);
 	principal.query.mockImplementation(async (sql, opcoes = {}) => {
 		executados.push({ sql, repl: opcoes.replacements || {} });
@@ -66,17 +70,88 @@ beforeEach(() => {
 	quando(/FROM dp_principal\.empresas WHERE FILIAL = :f/, (r) => ([1, 2, 9].includes(r.f) ? [{ FILIAL: r.f, razao_social: 'Comercial Exemplo Ltda', cnpj: '11.222.333/0001-81' }] : []));
 });
 
-describe('permissão 110.01', () => {
+// Coluna ATIVO presente no banco (script_carta_cobranca_ajustes.sql)
+const comColunaAtivo = () => financeiro.query.mockImplementation(async (sql) => (/information_schema\.COLUMNS/.test(sql) ? [{ q: 1 }] : []));
+
+describe('permissão 110 por função', () => {
 	test.each([
-		['index', {}], ['read', { params: { id: 1 } }], ['create', { body: {} }], ['update', { params: { id: 1 }, body: {} }], ['delete', { params: { id: 1 } }],
-	])('%s sem a permissão: 403 com o caminho, sem gravar nem auditar', async (acao, req) => {
-		helper.verificarPermissao.mockImplementation(async () => false);
+		['index', '110.01', 'Acessar', {}], ['read', '110.01', 'Acessar', { params: { id: 1 } }], ['create', '110.02', 'Novo', { body: {} }],
+		['update', '110.03', 'Alterar', { params: { id: 1 }, body: {} }], ['delete', '110.04', 'Excluir', { params: { id: 1 } }],
+	])('%s sem a %s (%s): 403 com o caminho, sem gravar nem auditar', async (acao, codigo, funcao, req) => {
+		helper.verificarPermissao.mockImplementation(async (c) => c !== codigo);
 		const r = await pedir(controller[acao], req);
 		expect(r.status).toBe(403);
-		expect(r.corpo.permissao).toBe('110.01');
+		expect(r.corpo.permissao).toBe(codigo);
 		expect(r.corpo.message).toContain('110 - Configurar Carta de Cobrança');
+		expect(r.corpo.message).toContain(`Marcar ${funcao} (${codigo})`);
 		expect(gravacoes()).toEqual([]);
 		expect(auditoria.registrar).not.toHaveBeenCalled();
+	});
+
+	test('cadastrar só com a 110.02 (sem a 110.03) passa', async () => {
+		helper.verificarPermissao.mockImplementation(async (c) => c === '110.02');
+		quando(/^INSERT INTO dp_principal\.configuracao_carta_cobranca/, [7, 1]);
+		prepararModelos([LINHA(7)]);
+		const r = await pedir(controller.create, { body: { descricao: 'Nova', filial: 1, formato: 'WHATSAPP_TEXT', texto: 'oi' } });
+		expect(r.status).toBe(201);
+	});
+});
+
+describe('situação (ativo/inativo)', () => {
+	test('com a coluna: grava ATIVO = N, devolve ativo false e audita a situação', async () => {
+		comColunaAtivo();
+		quando(/^INSERT INTO dp_principal\.configuracao_carta_cobranca/, [8, 1]);
+		prepararModelos([LINHA(8, { ativo: 'N' })]);
+		const r = await pedir(controller.create, { body: { descricao: 'Antigo', filial: 1, formato: 'WHATSAPP_TEXT', texto: 'oi', ativo: 'N' } });
+		expect(r.status).toBe(201);
+		expect(gravacoes()[0].repl.ATIVO).toBe('N');
+		expect(r.corpo.ativo).toBe(false);
+		expect(auditoria.registrar.mock.calls[0][1].depois).toMatchObject({ situacao: 'Inativo' });
+		const leitura = executados.find((e) => /WHERE m\.ID = :id/.test(e.sql));
+		expect(leitura.sql).toContain("IFNULL(m.ATIVO, 'S') ativo");
+	});
+
+	test('alterar sem informar a situação mantém a do modelo', async () => {
+		comColunaAtivo();
+		prepararModelos([LINHA(9, { ativo: 'N' })]);
+		const r = await pedir(controller.update, { params: { id: 9 }, body: { descricao: 'Modelo 9', filial: 1, formato: 'WHATSAPP_TEXT', texto: 'oi' } });
+		expect(r.status).toBe(200);
+		expect(gravacoes()[0].repl.ATIVO).toBe('N');
+	});
+
+	test('sem a coluna (base sem o script): todo modelo é ativo e a situação não é gravada', async () => {
+		quando(/^INSERT INTO dp_principal\.configuracao_carta_cobranca/, [10, 1]);
+		prepararModelos([LINHA(10)]);
+		const r = await pedir(controller.create, { body: { descricao: 'X', filial: 1, formato: 'WHATSAPP_TEXT', texto: 'oi', ativo: 'N' } });
+		expect(r.status).toBe(201);
+		expect(gravacoes()[0].sql).not.toContain('ATIVO');
+		expect(r.corpo.ativo).toBe(true);
+		const leitura = executados.find((e) => /WHERE m\.ID = :id/.test(e.sql));
+		expect(leitura.sql).not.toContain('m.ATIVO');
+	});
+
+	test('listagem filtra pela situação (A = ativos, I = inativos; sem o filtro, todos)', async () => {
+		comColunaAtivo();
+		quando(/SELECT COUNT\(\*\) total/, [{ total: 0 }]);
+		await pedir(controller.index, { query: { situacao: 'I' } });
+		let contagem = executados.find((e) => /COUNT\(\*\) total/.test(e.sql));
+		expect(contagem.sql).toContain("IFNULL(m.ATIVO, 'S') = :situacao");
+		expect(contagem.repl.situacao).toBe('N');
+		executados = [];
+		await pedir(controller.index, { query: {} });
+		contagem = executados.find((e) => /COUNT\(\*\) total/.test(e.sql));
+		expect(contagem.sql).not.toContain(':situacao');
+	});
+
+	test('cobranças: modelos inativos não aparecem para escolha; a tela de regras pede todos', async () => {
+		financeiro.query.mockImplementation(async (sql) => {
+			if (/information_schema\.COLUMNS/.test(sql)) return [{ q: 1 }];
+			const todos = [{ id: 1, filial: 1, formato: 'WHATSAPP_TEXT', descricao: 'Ativo', tamanho: 10, ativo: 'S' }, { id: 2, filial: 1, formato: 'WHATSAPP_TEXT', descricao: 'Velho', tamanho: 10, ativo: 'N' }];
+			return /AND IFNULL\(ATIVO, 'S'\) = 'S'/.test(sql) ? todos.filter((m) => m.ativo === 'S') : todos;
+		});
+		expect((await carta.modelos(1)).map((m) => m.id)).toEqual([1]);
+		const todos = await carta.modelos(1, { inativos: true });
+		expect(todos.map((m) => [m.id, m.ativo])).toEqual([[1, true], [2, false]]);
 	});
 });
 
@@ -179,6 +254,8 @@ describe('exclusão', () => {
 		const r = await pedir(controller.delete, { params: { id: '1,2' } });
 		expect(r.status).toBe(409);
 		expect(r.corpo.bloqueados).toEqual([{ codigo: 2, nome: 'Modelo 2', usos: ['1 regra de cobrança automática', '30 cartas enviadas'] }]);
+		expect(r.corpo.sugestao).toBe('inativar');
+		expect(r.corpo.message).toContain('inative o modelo');
 		expect(gravacoes()).toEqual([]);
 		expect(auditoria.registrar).not.toHaveBeenCalled();
 	});

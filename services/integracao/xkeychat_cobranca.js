@@ -142,9 +142,14 @@ async function gravarConfiguracao(empresaId, { ligada, hora_inicio, hora_fim }, 
 /** Grava uma regra (nova ou existente). Com a cobrança na web, "ativo" vai para SAXWEB_ATIVO e ATIVO fica 'N'. */
 async function gravarRegra(empresaId, r, id = null) {
     const conf = await configuracao(empresaId);
-    const [c] = await consultar(`SELECT ID, FORMATO FROM ${PRI()}.configuracao_carta_cobranca WHERE ID = :c AND FILIAL = :e`, { c: n(r.carta), e: n(empresaId) });
+    const [c] = await consultar(`SELECT ID, FORMATO, TRIM(DESCRICAO) DESCRICAO, ${await carta.sqlAtivo()} ATIVO FROM ${PRI()}.configuracao_carta_cobranca WHERE ID = :c AND FILIAL = :e`, { c: n(r.carta), e: n(empresaId) });
     const erros = [];
     if (!c) erros.push('Modelo de carta: escolha um modelo da empresa.');
+    else if (c.ATIVO === 'N') {
+        // Modelo inativo não é escolhido de novo; a regra que já o usa continua valendo (pode ser alterada sem trocá-lo)
+        const [atual] = n(id) ? await consultar(`SELECT CARTA_COBRANCA_ID carta FROM ${PRI()}.parametros_cobranca_automatica WHERE ID = :id`, { id: n(id) }) : [];
+        if (!atual || n(atual.carta) !== n(c.ID)) erros.push(`Modelo de carta: o modelo "${c.DESCRICAO}" está inativo. Escolha um modelo ativo (ou reative-o em Financeiro > Modelos de carta de cobrança).`);
+    }
     if (!['ANTES', 'DEPOIS', 'VENCIMENTO'].includes(r.condicao)) erros.push('Quando: escolha antes, depois ou no vencimento.');
     if (!['VENCIMENTO', 'CADASTRO'].includes(r.parametro || 'VENCIMENTO')) erros.push('Contar a partir de: vencimento ou cadastro.');
     if (r.condicao !== 'VENCIMENTO' && !(n(r.dias) >= 0 && n(r.dias) <= 365)) erros.push('Dias: de 0 a 365.');

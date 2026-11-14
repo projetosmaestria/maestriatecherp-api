@@ -69,6 +69,7 @@ async function gravarHistorico(req, codigo, texto) {
 async function modeloParaEnvio(id, canal, filiais) {
 	const m = await carta.modelo(id);
 	if (!m) return { erro: 'Modelo de carta de cobrança não encontrado.' };
+	if (m.ativo === false) return { erro: `O modelo "${m.descricao}" está inativo. Escolha um modelo ativo (ou reative-o em Financeiro > Modelos de carta de cobrança).` };
 	if (!t(m.texto)) return { erro: `O modelo "${m.descricao}" está vazio. Preencha o texto em Financeiro > Modelos de carta de cobrança.` };
 	if (!carta.FORMATOS_WEB.includes(m.formato)) return { erro: `O modelo "${m.descricao}" é do formato ${m.formato_nome}, que o SAX Web não envia.` };
 	if (canal === 'whatsapp' && !carta.FORMATOS_WHATSAPP.includes(m.formato)) return { erro: `O modelo "${m.descricao}" é de e-mail (HTML). Para WhatsApp, escolha um modelo de WhatsApp.` };
@@ -336,3 +337,5 @@ module.exports.enviarBoleto = async function (req, res) {
 		res.status(500).json({ message: 'Erro ao enviar o boleto.' });
 	}
 };
+
+module.exports._interno = { modeloParaEnvio };
