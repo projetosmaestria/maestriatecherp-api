@@ -135,7 +135,12 @@ const INTEGRACOES = [
     desktop('poscontrole', 'XKEY PDV', 'erp', 'Frente de caixa da Xkey ligada ao SAX.', '#1f4e79', [tab('integracao_poscontrole')], MENU + 'XKEY PDV', { logo: 'xkey' }),
     desktop('balanca', 'Balança', 'erp', 'Leitura do peso das balanças da empresa.', '#607d8b', [tab('integracao_balanca', 'INTEGRACAO_ATIVA', ['S'], 'FILIAL')], MENU + 'Balança'),
     desktop('nextop', 'Nextop', 'erp', 'Integração com o sistema Nextop.', '#3949ab', [tab('integracao_nextop')], MENU + 'Nextop'),
-    desktop('projuris', 'ProJuris', 'erp', 'Integração com o sistema jurídico ProJuris.', '#283593', [tab('integracao_projuris', 'INTEGRACAO_ATIVA')], MENU + 'ProJuris'),
+    {
+        chave: 'projuris', nome: 'ProJuris', bloco: 'erp', logo: 'projuris', cor: '#283593', nivel: 'empresa', web: 'refeita',
+        descricao: 'Traz do sistema jurídico ProJuris os clientes, as unidades e os títulos a receber e devolve a ele as baixas e os estornos.',
+        flag: [tab('integracao_projuris', 'INTEGRACAO_ATIVA')], tela: 'param/integracoes/projuris', icone: 'fa-balance-scale',
+        caminhoDesktop: MENU + 'ProJuris', permissoes: ['1014.01', '315.01', '433.106', '433.107', '433.108', '433.112'],
+    },
     informativa('api_sax', 'API SAX', 'erp', 'Acesso de outros sistemas ao SAX pela API, com token próprio.', '#1f4e79', 'sistema',
         'servidor da Xkey', { logo: 'xkey', caminhoDesktop: 'Liberado pelo suporte da Xkey (token de acesso por sistema).', icone: 'fa-key' }),
 

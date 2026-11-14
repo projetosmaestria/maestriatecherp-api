@@ -1,4 +1,6 @@
 const b = require('./banco');
+// ProJuris: título com vínculo ganha a pendência da baixa/estorno na mesma transação (services/financeiro/projuris/fila.js)
+const projuris = () => require('../projuris/fila');
 
 /*
  * Gravações da baixa no título (ct_receb / ct_pagar) e nos vínculos da baixa (contas_mvtos: título ↔ lançamento
@@ -56,13 +58,17 @@ async function gravarBaixa(t, tipo, codigo, { data, valorPago, desconto, juros, 
 	if (tipo === 'R') {
 		for (const c of EXTRAS_RECEBER.filter((x) => extras[x] !== undefined)) { sets.push(`${c} = :x_${c}`); repl[`x_${c}`] = extras[c]; }
 	}
-	return b.executar(`UPDATE ${tabela(tipo)} SET ${sets.join(', ')} WHERE CODIGO = :codigo`, repl, t);
+	const linhas = await b.executar(`UPDATE ${tabela(tipo)} SET ${sets.join(', ')} WHERE CODIGO = :codigo`, repl, t);
+	if (tipo === 'R') await projuris().marcar(t, { codigos: [codigo], evento: 'baixa' });
+	return linhas;
 }
 
 /** Desfaz a baixa no título: volta a ficar em aberto (e sai do caixa). */
 async function limparBaixa(t, tipo, codigo, { ajustes = false } = {}) {
-	return b.executar(`UPDATE ${tabela(tipo)} SET DATA_PGTO = '0000-00-00', VALOR_PAGO = 0, COD_CAIXA = 0
+	const linhas = await b.executar(`UPDATE ${tabela(tipo)} SET DATA_PGTO = '0000-00-00', VALOR_PAGO = 0, COD_CAIXA = 0
 		${ajustes ? ', DESCONTO = 0, JUROS = 0, VALOR_MULTA = 0' : ''} WHERE CODIGO = :codigo`, { codigo: Number(codigo) || 0 }, t);
+	if (tipo === 'R') await projuris().marcar(t, { codigos: [codigo], evento: 'estorno' });
+	return linhas;
 }
 
 /** Tira de títulos o vínculo com uma sessão de caixa (exclusão de sessão do desktop). */
@@ -208,6 +214,8 @@ async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado
 	}
 	const novo = feito.id;
 	const valorOriginal = feito.valor;
+	// ProJuris: anota o título do restante (o ProJuris cria uma parcela nova com ele, que é ligada a este título)
+	if (tipo === 'R') await projuris().marcar(t, { codigos: [tit.codigo], evento: 'baixa', residual: novo });
 	return { novo, restante, vencimento: venc, valor_original: valorOriginal };
 }
 
@@ -251,11 +259,13 @@ async function mudarAgrupOrigem(t, codigo, grupo) {
 
 /** Baixa proporcional de um originador (VALOR, VALOR_PAGO, DESCONTO e JUROS da parte; PARCIAL = 'S'; vai para o grupo novo). */
 async function baixarOriginador(t, codigo, { valor, valorPago, desconto, juros, data, grupo, idInterna, valorOriginal }) {
-	return b.executar(`UPDATE ${b.FIN()}.ct_receb SET VALOR = :valor, VALOR_PAGO = :pago, DATA_PGTO = :data, PROVISAO = 'N', DESCONTO = :desconto, JUROS = :juros,
+	const linhas = await b.executar(`UPDATE ${b.FIN()}.ct_receb SET VALOR = :valor, VALOR_PAGO = :pago, DATA_PGTO = :data, PROVISAO = 'N', DESCONTO = :desconto, JUROS = :juros,
 		ACRESCIMO = 0, PARCIAL = 'S', AGRUP_DESTINO = :grupo, ID_INTERNA = :interna, VALOR_ORIGINAL = :original WHERE CODIGO = :codigo`, {
 		valor: b.r2(valor), pago: b.r2(valorPago), data, desconto: b.r2(desconto), juros: b.r2(juros), grupo: Number(grupo), interna: Number(idInterna) || 0,
 		original: b.r2(valorOriginal), codigo: Number(codigo),
 	}, t);
+	await projuris().marcar(t, { codigos: [codigo], evento: 'baixa' });
+	return linhas;
 }
 
 /** Título com o restante de um originador (Insert do desktop): em aberto, no grupo antigo, vencimento informado. */
@@ -302,6 +312,7 @@ async function limparBaixaReceber(t, { codigos = [], grupo = 0 }) {
 	const lista = [...new Set(codigos.map(Number).filter((n) => n > 0))];
 	if (lista.length) await b.executar(`UPDATE ${b.FIN()}.ct_receb SET ${sets} WHERE CODIGO IN (:lista)`, { lista }, t);
 	if (Number(grupo) > 0) await b.executar(`UPDATE ${b.FIN()}.ct_receb SET ${sets} WHERE AGRUP_DESTINO = :grupo`, { grupo: Number(grupo) }, t);
+	await projuris().marcar(t, { codigos: lista, grupo: Number(grupo) || 0, evento: 'estorno' });
 }
 
 module.exports = {

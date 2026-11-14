@@ -61,6 +61,8 @@
         require('./services/financeiro/remessa_pagamento/cron').iniciarCron();
         require('./services/compras/solicitacao_aviso_cron').iniciarCron();
         require('./services/compras/avaliacao_fornecedor/cron').iniciarCron();
+        // ProJuris: só com PROJURIS_AGENDADO=S (services/financeiro/projuris/cron.js)
+        require('./services/financeiro/projuris/cron').iniciarCron();
         
     }
 
