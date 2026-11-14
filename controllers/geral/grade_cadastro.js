@@ -734,18 +734,23 @@ async function gravarVariacoes(grade, dados, eixos, variacoes, ctx, transaction)
 
 const resumoUnidades = (lista) => (lista || []).map((u) => `${String(u.sigla).trim()} x${Number(u.fator_qtde)}${u.padr_ent === 'S' ? ' (entrada)' : ''}${u.padr_sai === 'S' ? ' (saída)' : ''}${u.codigo_barras ? ` [${u.codigo_barras}]` : ''}`).join('; ');
 const REGRA_CUSTO = { LUCRO_BRUTO: 'mantém o preço', PRECO_VENDA: 'mantém o lucro' };
+const moedaLog = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const resumoPrecos = (lista) => (lista || []).filter((p) => p.codigo || p.preco).map((p) => {
-	const promo = Number(p.promocao) > 0 ? ` (promoção ${Number(p.promocao).toFixed(2)} ${p.valid_prom ? `até ${p.valid_prom}` : 'sem prazo'}${p.promocional === 'N' ? ', desligada' : ''})` : '';
-	const margem = Number(p.margem_adicional) > 0 ? `, margem adicional ${Number(p.margem_adicional).toFixed(2)}%` : '';
+	const promo = Number(p.promocao) > 0 ? ` (promoção ${moedaLog(p.promocao)} ${p.valid_prom ? `até ${p.valid_prom}` : 'sem prazo'}${p.promocional === 'N' ? ', desligada' : ''})` : '';
+	const margem = Number(p.margem_adicional) > 0 ? `, margem adicional ${Number(p.margem_adicional).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%` : '';
 	const regra = REGRA_CUSTO[p.ajuste_custo] ? `, custo médio: ${REGRA_CUSTO[p.ajuste_custo]}` : '';
 	const desc = p.descontos ? `, desconto máximo ${p.descontos}` : '';
-	return `${String(p.tabela_nome || p.nome).trim()}: ${Number(p.preco || 0).toFixed(2)}${promo}${margem}${regra}${desc}`;
+	return `${String(p.tabela_nome || p.nome).trim()}: ${moedaLog(p.preco)}${promo}${margem}${regra}${desc}`;
 }).join('; ');
 
 function paraLog(g) {
 	if (!g) return null;
 	const p = {};
-	Object.keys(CAMPOS).forEach((campo) => { p[campo] = CAMPOS[campo].tipo === 'sn' ? SIM_NAO[g[campo]] || g[campo] : g[campo]; });
+	const decimal = (v, casas = 4) => (v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: casas }));
+	Object.keys(CAMPOS).forEach((campo) => {
+		const t = CAMPOS[campo].tipo;
+		p[campo] = t === 'sn' ? SIM_NAO[g[campo]] || g[campo] : t === 'decimal' ? decimal(g[campo]) : g[campo];
+	});
 	const nomeado = (cod, nome) => (Number(cod) ? `${cod} - ${nome || '?'}` : '');
 	p.ativo = g.ativo === 'N' ? 'Inativa' : 'Ativa';
 	p.tipo = TIPOS[g.tipo] || `Tipo ${g.tipo}`;
@@ -758,8 +763,8 @@ function paraLog(g) {
 	p.class_fiscal = g.ncm || nomeado(g.class_fiscal, '');
 	p.id_projeto = Number(g.id_projeto) ? String(g.id_projeto) : '';
 	p.id_atividade = Number(g.id_atividade) ? String(g.id_atividade) : '';
-	p.custo_medio = Number(g.custo_medio || 0).toFixed(4);
-	p.ult_custo = Number(g.ult_custo || 0).toFixed(4);
+	p.custo_medio = decimal(g.custo_medio || 0);
+	p.ult_custo = decimal(g.ult_custo || 0);
 	p.unidades = resumoUnidades(g.unidades);
 	p.precos = resumoPrecos(g.precos);
 	p.variacoes = (g.variacoes || []).map((v) => `${v.produto}: ${(g.eixos || []).map((e) => v.valores[e.carac]).join(' / ')}${v.num_fabricante ? ` [${String(v.num_fabricante).trim()}]` : ''}${v.ativo === 'N' ? ' (inativa)' : ''}`).join('; ');
@@ -932,7 +937,7 @@ module.exports.delete = async function (req, res) {
 				if (usos.length) { bloqueadas.push(`${g.descricao} (produto ${v.produto}): ${usos.join(', ')}`); break; }
 			}
 		}
-		if (bloqueadas.length) return res.status(409).json({ message: `Grade com produtos movimentados não pode ser excluída; inative a grade. ${bloqueadas.join('; ')}` });
+		if (bloqueadas.length) return res.status(409).json({ message: `Grade com produtos movimentados não pode ser excluída; inative a grade. ${bloqueadas.join('; ')}`, bloqueados: bloqueadas });
 		await publico.transaction(async (transaction) => {
 			for (const g of grades) {
 				for (const v of g.variacoes) {

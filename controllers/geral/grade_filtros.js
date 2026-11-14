@@ -47,11 +47,11 @@ const NOME_FORNECEDOR = "(SELECT IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-zÀ-ú]', T
 async function rotulos() {
 	const s = await require('../../utils/parametros_cliente').sistema().catch(() => ({}));
 	const t = (v) => String(v ?? '').trim();
-	return { id1: t(s && s.DESCRICAO_IDENTIFICACAO_1) || 'Referência', id2: t(s && s.DESCRICAO_IDENTIFICACAO_2) || 'Outro código' };
+	return { id1: t(s && s.DESCRICAO_IDENTIFICACAO_1) || 'Identificação 1', id2: t(s && s.DESCRICAO_IDENTIFICACAO_2) || 'Identificação 2' };
 }
 
 /** Campos do filtro avançado. */
-function campos(filtroSetor = '', r = { id1: 'Referência', id2: 'Outro código' }) {
+function campos(filtroSetor = '', r = { id1: 'Identificação 1', id2: 'Identificação 2' }) {
 	return {
 		// Identificação
 		codigo: { rotulo: 'Código', grupo: 'Identificação', tipo: 'numero', sql: 'g.CODIGO' },
@@ -143,7 +143,7 @@ function campos(filtroSetor = '', r = { id1: 'Referência', id2: 'Outro código'
  * Colunas da grid (utils/colunas_grid.js): as padrão são as da listagem anterior; as com `dado` já vêm no SELECT
  * da listagem (grade_cadastro.js, index), as com `sql` são acrescentadas só quando escolhidas.
  */
-function colunas(filtroSetor = '', r = { id1: 'Referência', id2: 'Outro código' }) {
+function colunas(filtroSetor = '', r = { id1: 'Identificação 1', id2: 'Identificação 2' }) {
 	const c = campos(filtroSetor, r);
 	return {
 		grade: { rotulo: 'Grade', tipo: 'grade', fixa: true, padrao: true, dado: 'descricao', ordem: 'descricao' },

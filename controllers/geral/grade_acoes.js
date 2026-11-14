@@ -155,7 +155,7 @@ async function resumo(req, res) {
 		const t = (v) => String(v ?? '').trim();
 		res.json({
 			...g, codigo: g.codigo, tipo_nome: nomeTipo(g.tipo), estoque_min: n(g.estoque_min), estoque_max: n(g.estoque_max),
-			rotulo_identificacao_1: t(s && s.DESCRICAO_IDENTIFICACAO_1) || 'Referência', rotulo_identificacao_2: t(s && s.DESCRICAO_IDENTIFICACAO_2) || 'Outro código',
+			rotulo_identificacao_1: t(s && s.DESCRICAO_IDENTIFICACAO_1) || 'Identificação 1', rotulo_identificacao_2: t(s && s.DESCRICAO_IDENTIFICACAO_2) || 'Identificação 2',
 			variacoes: variacoes.map((v) => ({ codigo: v.codigo, descricao: v.descricao, ativo: v.ativo, valores: v.valores || '', estoque: n(v.estoque) })),
 			total_variacoes: n(totais.variacoes), variacoes_ativas: n(totais.ativas), estoque_total: n(totais.estoque), limite_variacoes: LIMITE_VARIACOES,
 			precos, composicao: estrutura,
