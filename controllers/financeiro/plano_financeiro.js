@@ -12,6 +12,7 @@ const { emUso, referenciaBloqueada } = require('../../utils/usos');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosPlano = require('./plano_financeiro_filtros');
+const projuris = require('../../utils/projuris_campo');
 
 // Permissões (Cadastros > Colaboradores > Permissões de Acesso > Aba Financeiro > Cadastros > 064 - Plano financeiro).
 // Excluir (064.06, criada pelo SAX Web em scripts_banco/script_financeiro_cadastros.sql): só planos sem nenhuma referência.
@@ -37,7 +38,7 @@ const LOG = {
 	rotulos: {
 		cod_contabil: 'Código', superior_cod: 'Plano superior', nome: 'Descrição', tipo: 'Tipo (titular/operacional)', tipo_conta: 'Tipo de conta',
 		receita_despesa: 'Receita/despesa', plano_contas: 'Plano de contas', total_result: 'Totaliza no relatório de previsão',
-		cod_relacional: 'Código relacional', ativo: 'Situação',
+		cod_relacional: 'Código relacional', ativo: 'Situação', projuris_id: projuris.ROTULO,
 	},
 	ignorar: ['superior', 'id_codigo_contabil', 'receita_id', 'plano_contabil', 'plano_contabil_receita'],
 };
@@ -266,8 +267,15 @@ async function montarDados(body, criando, atual = null) {
 		}
 	}
 
-	return { dados, problemas, mudanca };
+	const pj = projuris.doCorpo(body, 'texto');
+	if (pj.problema) problemas.push(pj.problema);
+
+	return { dados, problemas, mudanca, projuris: pj };
 }
+
+// Plano de contas do ProJuris (aba ProJuris do desktop): fora do model, ver utils/projuris_campo.js
+const lerProjuris = (codigo, transaction) => projuris.ler(principal, `${PRI()}.plano_financeiro`, 'CODIGO', codigo, transaction);
+const gravarProjuris = (codigo, valor, transaction) => projuris.gravar(principal, `${PRI()}.plano_financeiro`, 'CODIGO', codigo, valor, transaction);
 
 /** Atualiza ID_CONTA_TITULAR (código do pai, como grava o desktop) dos planos informados; coluna ausente é ignorada. */
 async function acertarTitular(ids, transaction) {
@@ -356,7 +364,7 @@ module.exports.read = async function (req, res) {
 		const cod = String(plano.cod_contabil || '').trim();
 		// Lançamentos e planos abaixo: o cadastro avisa quantos ficam ligados ao trocar o superior ou o código
 		const [lancamentos, abaixo] = await Promise.all([emUso(LANCAMENTOS(), { codigo: idDe(plano) }), descendentes(cod)]);
-		res.json({ ...plano.toJSON(), lancamentos, qtd_descendentes: abaixo.length });
+		res.json({ ...plano.toJSON(), projuris_id: await lerProjuris(idDe(plano)), lancamentos, qtd_descendentes: abaixo.length });
 	} catch (erro) {
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
@@ -370,7 +378,7 @@ module.exports.create = async function (req, res) {
 	// Valores iniciais antes da validação (o tipo de conta e receita/despesa entram nas regras)
 	body.tipo_conta = body.tipo_conta || 'A';
 	if (body.receita_despesa === undefined || body.receita_despesa === null) body.receita_despesa = '';
-	const { dados, problemas } = await montarDados(body, true);
+	const { dados, problemas, projuris: pj } = await montarDados(body, true);
 	if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 
 	try {
@@ -382,9 +390,10 @@ module.exports.create = async function (req, res) {
 		const plano = await principal.transaction(async (transaction) => {
 			const novo = await PlanoFinanc.create(dados, { transaction });
 			await acertarTitular([idDe(novo)], transaction);
+			if (pj.veio && pj.valor !== null) await gravarProjuris(idDe(novo), pj.valor, transaction);
 			return novo;
 		});
-		await auditoria.registrar(req, { ...LOG, registroId: idDe(plano), acao: 'I', depois: paraLog(plano), descricao: rotulo(plano) });
+		await auditoria.registrar(req, { ...LOG, registroId: idDe(plano), acao: 'I', depois: { ...paraLog(plano), projuris_id: pj.valor }, descricao: rotulo(plano) });
 		res.json(plano);
 	} catch (erro) {
 		if (erro && erro.name === 'SequelizeUniqueConstraintError') {
@@ -403,13 +412,15 @@ module.exports.update = async function (req, res) {
 		if (!plano) return res.status(404).json({ message: `Plano financeiro ${req.params.id} não encontrado.` });
 		const id = idDe(plano);
 
-		const { dados, problemas, mudanca } = await montarDados(req.body || {}, false, plano.toJSON());
+		const { dados, problemas, mudanca, projuris: pj } = await montarDados(req.body || {}, false, plano.toJSON());
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 
 		// Lê antes de gravar para o log ter o "antes"
-		const antes = paraLog(plano);
+		const projurisAntes = await lerProjuris(id);
+		const antes = { ...paraLog(plano), projuris_id: projurisAntes };
 		await principal.transaction(async (transaction) => {
 			await plano.update(dados, { transaction });
+			if (pj.veio) await gravarProjuris(id, pj.valor, transaction);
 			if (mudanca) {
 				// Planos abaixo: mesmo ID, código com o novo início e o nível recalculado
 				for (const d of mudanca.descendentes) {
@@ -422,7 +433,7 @@ module.exports.update = async function (req, res) {
 		});
 
 		const motivo = mudanca ? ` (código ${mudanca.de} → ${mudanca.para})` : '';
-		await auditoria.registrar(req, { ...LOG, registroId: id, acao: 'A', antes, depois: paraLog(plano), descricao: rotulo(plano) + motivo });
+		await auditoria.registrar(req, { ...LOG, registroId: id, acao: 'A', antes, depois: { ...paraLog(plano), projuris_id: pj.veio ? pj.valor : projurisAntes }, descricao: rotulo(plano) + motivo });
 		if (mudanca) {
 			for (const d of mudanca.descendentes) {
 				const de = String(d.cod_contabil).trim();

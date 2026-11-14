@@ -59,6 +59,39 @@ receitas por rodada → `projuris_diferenca` (nada é excluído; o usuário conf
 (`tip_rece.FILIAL`, regra atual do desktop); sem empresa no tipo, a da integração. Medição na estefani: os títulos
 antigos ficaram quase todos na empresa 1 (regra anterior do desktop) e os recentes seguem o tipo de recebimento.
 
+## Campo "Código no ProJuris" nos cadastros (etapa 5)
+
+Como as abas ProJuris do desktop (`CadConta.pas`, `u_cadastroplanofinanceiro.pas`, `CadVendedores.pas`,
+`CadTipoRecebimento.pas`, visíveis só com `integracaoAtivaLogin`), o campo só aparece quando alguma empresa liberada ao
+usuário tem a integração ligada (`GET /projuris/ativa`). Marcação única em `app/Views/includes/campo_projuris.php` e
+`public/dist/js/helpers/projuris_campo.js` (front); validação, leitura e gravação em `utils/projuris_campo.js` (API).
+
+| Cadastro (tela web) | Coluna | Tipo | Lupa (`GET /projuris/cadastros/:tipo`, modal `abrirBusca`) |
+|---|---|---|---|
+| Tipos de pagamento/recebimento (`financial/receipt_type`) | `tip_rece.PROJURIS_ID` | texto | `tipos_pagamento` (BOLETO, PIX...; textos antigos do desktop, ex. "Cartão de crédito", viram o código ao gravar) |
+| Contas movimento (`financial/movement_accounts`) | `ct_mvto.PROJURIS_ID` | texto (número) | `contas` |
+| Plano financeiro (`financial/financial_plan`) | `plano_financeiro.PROJURIS_ID` | texto (número) | `planos` |
+| Colaboradores (`general/collaborators`) | `cad_vend.PROJURIS_ID` | texto (número) | `usuarios` |
+| Centros de custo (`financial/costs_center`) | `centro_custo.PROJURIS_ID` | int | `unidades`, nível 1 |
+| Projetos (obras) (`financial/projects`) | `projeto.PROJURIS_ID` | int | `unidades`, nível 2 |
+| Clientes (`general/clients`, alterar/visualizar) | `cad_clie.PROJURIS_ID` | int | sem lupa (o ProJuris não tem consulta de pessoas na API; a sincronização liga) |
+| Atividades do projeto | `projeto_atividades.PROJURIS_ID` | int | **pendente**: não há tela de cadastro de atividades no SAX Web (a sincronização liga, nível 3) |
+
+- Gravado só quando `projuris_id` vem no corpo (campo visível): telas e chamadas que não o mandam mantêm o código.
+  Vazio grava `NULL`. Formato conferido na API (422 "Código no ProJuris: ..."); permissão = a de alterar a própria tela.
+- Leitura e gravação em SQL próprio (fora dos models): base com desktop anterior a 05/2026 sem a coluna continua
+  funcionando (leitura `null`, gravação ignorada). No colaborador entra como campo `opcional` de `colaborador_cadastro`;
+  na conta movimento, como campo do desktop (`DESKTOP`, conferido em `information_schema`).
+- Auditoria com o rótulo "Código no ProJuris" (antes/depois). Coluna e campo do filtro avançado "Código no ProJuris"
+  (grupo Integração) nos catálogos das sete listagens; a exportação XLSX/CSV segue as colunas escolhidas.
+- `GET /projuris/cadastros/:tipo` aceita `texto` (modal padrão) além de `busca`.
+
+## Pendências de integração: colunas e filtro avançado
+
+Catálogo em `controllers/geral/pendencias_integracao_filtros.js` (CAMPOS + COLUNAS + filtros prontos), `avancado` e
+`somente_total=1` na listagem, telas registradas em `grid_preferencia.js` e `filtro_salvo.js`; a exportação XLSX/CSV
+segue as colunas do usuário (o PDF mantém o layout).
+
 ## Defeitos do desktop não copiados
 
 Filtro "vencimento" que filtrava por pagamento; reconciliação que excluía títulos e procurava cliente pelo nome;

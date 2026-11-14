@@ -7,8 +7,13 @@ const pendencias = require('../../controllers/geral/pendencias_integracao');
 
 router.get('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integrações']
-	   #swagger.description = 'Pendências de integração das empresas liberadas. Filtros: api (ex.: PROJURIS), empresa, situacao (erro | aguardando), busca (código do título, documento, cliente ou mensagem); offset/limit; ordem (JSON [{campo, ordem}]). Consultar: 433.108, 433.112 ou 1014.01.' */
+	   #swagger.description = 'Pendências de integração das empresas liberadas. Filtros: api (ex.: PROJURIS), empresa, situacao (erro | aguardando), busca (código do título, documento, cliente ou mensagem), avancado (JSON do filtro avançado; 422 se inválido), somente_total=1; offset/limit; ordem (JSON [{campo, ordem}]). Consultar: 433.108, 433.112 ou 1014.01.' */
 	pendencias.listar(req, res);
+});
+router.get('/filtros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integrações']
+	   #swagger.description = 'Catálogo do filtro avançado da tela (campos, operadores, opções das listas e filtros prontos). O filtro vai na listagem em `avancado` (JSON); `somente_total=1` só conta.' */
+	pendencias.filtros(req, res);
 });
 router.get('/apis', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integrações']

@@ -11,6 +11,7 @@ const fila = require('../../services/financeiro/projuris/fila');
 const sinc = require('../../services/financeiro/projuris/sincronizacao');
 const cronProjuris = require('../../services/financeiro/projuris/cron');
 const c = require('../../services/financeiro/projuris/conversao');
+const projurisCampo = require('../../utils/projuris_campo');
 
 /*
  * Parâmetros e Configurações > Integrações > ProJuris (no desktop: Supervisor > Cadastro/parâmetros de empresas >
@@ -25,6 +26,7 @@ const c = require('../../services/financeiro/projuris/conversao');
  *   GET  /projuris/diferencas                            diferenças da conferência SAX × ProJuris
  *   PUT  /projuris/diferencas/confirmar                  marca como conferidas (nada é excluído)             433.107
  *   GET  /projuris/cadastros/:tipo                       busca no ProJuris (contas, planos, usuarios, unidades, tipos_pagamento)
+ *   GET  /projuris/ativa                                 alguma empresa liberada tem a integração ligada (campo dos cadastros)
  */
 
 const PERMISSOES = {
@@ -421,7 +423,7 @@ const cacheCadastros = bancoEmpresa.porEmpresa(() => new Map());
 module.exports.cadastros = async function (req, res) {
     try {
         const tipo = texto(req.params.tipo);
-        const busca = c.semAcento(texto(req.query.busca)).toLowerCase();
+        const busca = c.semAcento(texto(req.query.busca ?? req.query.texto)).toLowerCase(); // texto: modal de busca padrão do SAX Web
         if (tipo === 'tipos_pagamento') {
             const nomes = { CHEQUE: 'Cheque', BOLETO: 'Boleto', DUPLICATA: 'Duplicata', TRANSFERENCIA: 'Transferência', CARTAO: 'Cartão de crédito', OUTROS: 'Outros', DINHEIRO: 'Dinheiro',
                 DEBITO_EM_CONTA: 'Débito em conta', DEPOSITO_BANCARIO: 'Depósito bancário', PIX: 'Pix', CARTAO_DEBITO: 'Cartão de débito' };
@@ -468,6 +470,16 @@ module.exports.cadastros = async function (req, res) {
         if (erro instanceof http.ErroProJuris) return res.status(502).json({ message: `Não foi possível buscar a lista no ProJuris: ${erro.message}.` });
         console.error('Erro em integracao_projuris.cadastros:', erro);
         res.status(500).json({ message: 'Erro ao buscar a lista no ProJuris.' });
+    }
+};
+
+/** GET /projuris/ativa — alguma empresa liberada ao usuário tem a integração ligada (campo "Código no ProJuris" dos cadastros). */
+module.exports.ativa = async function (req, res) {
+    try {
+        res.json({ ativa: await projurisCampo.integracaoAtiva(req) });
+    } catch (erro) {
+        console.error('Erro em integracao_projuris.ativa:', erro);
+        res.status(500).json({ message: 'Erro ao consultar a integração com o ProJuris.' });
     }
 };
 

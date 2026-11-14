@@ -38,6 +38,7 @@ function campos(f = '') {
 		ativo: { rotulo: 'Ativo', grupo: 'Identificação', tipo: 'sn', sql: sn('centro_custo.ATIVO') },
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Identificação', tipo: 'data', sql: "NULLIF(centro_custo.DATA_CADASTRO, '0000-00-00')" },
 		data_alteracao: { rotulo: 'Data da última alteração', grupo: 'Identificação', tipo: 'data', sql: "NULLIF(centro_custo.DATA_ALTERACAO, '0000-00-00')" },
+		projuris_id: { rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: 'CAST(NULLIF(centro_custo.PROJURIS_ID, 0) AS CHAR)', ajuda: 'Unidade (nível 1) do ProJuris ligada ao centro de custo. Vazio: sem vínculo.' },
 
 		// Movimento (só das empresas liberadas para o usuário)
 		lancamentos: { rotulo: 'Lançamentos (contas a pagar e a receber)', grupo: 'Movimento', tipo: 'numero', sql: `(${MOV.pagar(f)} + ${MOV.receber(f)})`, ajuda: 'Quantidade de contas a pagar e a receber com este centro de custo, nas empresas liberadas para você.' },
@@ -70,6 +71,7 @@ function colunas(f = '') {
 		qtd_notas: { rotulo: 'Notas fiscais', grupo: 'Movimento', tipo: 'numero', sql: `NULLIF(${MOV.notas(f)}, 0)` },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Identificação', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
 		data_alteracao: { rotulo: 'Última alteração', grupo: 'Identificação', tipo: 'data', dado: 'data_alteracao', ordem: 'data_alteracao' },
+		projuris_id: { rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: 'NULLIF(centro_custo.PROJURIS_ID, 0)' },
 	};
 }
 

@@ -11,6 +11,7 @@ const parametros = require('../../utils/parametros_cliente');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosProjeto = require('./projeto_filtros');
+const projuris = require('../../utils/projuris_campo');
 
 /*
  * Financeiro > Cadastros > Projetos (obras) — publico.projeto, o mesmo cadastro do desktop (u_cadastroprojeto.pas).
@@ -84,7 +85,7 @@ const ROTULOS = {
 	descricao: 'Descrição', ativo: 'Situação', cliente: 'Cliente', centro_custo: 'Centro de custo', responsavel: 'Responsável',
 	data_inicio_estimado: 'Início estimado', data_fim_estimado: 'Fim estimado', data_inicio_real: 'Início real', data_fim_real: 'Fim real',
 	data_visita_tecnica: 'Visita técnica (VT)', data_survey: 'Survey', data_projeto: 'Projeto concluído',
-	observacao: 'Observação',
+	observacao: 'Observação', projuris_id: projuris.ROTULO,
 };
 const LOG = { tabela: 'projeto', entidade: 'Projeto (obra)', rotulos: ROTULOS };
 const DATAS_IMPLANTACAO = ['data_visita_tecnica', 'data_survey', 'data_projeto'];
@@ -131,7 +132,8 @@ async function carregar(codigo, filial = '') {
 	const p = projeto.get({ plain: true });
 	p.observacao = lerObservacao(p.obs_descricao);
 	delete p.obs_descricao;
-	return { ...p, ...(await lerImplantacao(codigo)) };
+	// Código no ProJuris (unidade de nível 2): fora do model, ver utils/projuris_campo.js
+	return { ...p, ...(await lerImplantacao(codigo)), projuris_id: await projuris.ler(Projeto.sequelize, `${PUBLICO}.projeto`, 'ID_PROJETO', codigo) };
 }
 
 const rotulo = (p) => `${p.id_projeto} - ${String(p.descricao || '').trim()}`;
@@ -151,6 +153,7 @@ const paraLog = (p) => ({
 	data_survey: dataBr(p.data_survey),
 	data_projeto: dataBr(p.data_projeto),
 	observacao: p.observacao || '',
+	projuris_id: p.projuris_id,
 });
 
 /**
@@ -226,7 +229,9 @@ async function montarDados(body, atual = null) {
 		...datas,
 	};
 	if (!atual || observacao !== (atual.observacao || '').replace(/\s+$/, '')) dados.obs_descricao = gravarObservacao(observacao);
-	return { dados, implantacao, problemas };
+	const pj = projuris.doCorpo(body, 'numero');
+	if (pj.problema) problemas.push(pj.problema);
+	return { dados, implantacao, problemas, projuris: pj };
 }
 
 /*
@@ -338,12 +343,13 @@ module.exports.read = async function (req, res) {
 module.exports.create = async function (req, res) {
 	if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (1023.02)');
 	try {
-		const { dados, implantacao, problemas } = await montarDados(req.body || {});
+		const { dados, implantacao, problemas, projuris: pj } = await montarDados(req.body || {});
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 
 		dados.data_cadastro = hoje();
 		const criado = await Projeto.create(dados);
 		await gravarImplantacao(criado.get('id_projeto'), implantacao);
+		if (pj.veio && pj.valor !== null) await projuris.gravar(Projeto.sequelize, `${PUBLICO}.projeto`, 'ID_PROJETO', criado.get('id_projeto'), pj.valor);
 		const projeto = await carregar(criado.get('id_projeto'));
 		await auditoria.registrar(req, { ...LOG, registroId: projeto.id_projeto, acao: 'I', depois: paraLog(projeto), descricao: rotulo(projeto) });
 		res.json(projeto);
@@ -361,12 +367,13 @@ module.exports.update = async function (req, res) {
 		const atual = codigo ? await carregar(codigo) : null;
 		if (!atual) return res.status(404).json({ message: `Projeto ${id} não encontrado.` });
 
-		const { dados, implantacao, problemas } = await montarDados(req.body || {}, atual);
+		const { dados, implantacao, problemas, projuris: pj } = await montarDados(req.body || {}, atual);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 
 		// Só os campos da tela: os demais campos do desktop ficam como estão
 		await Projeto.unscoped().update(dados, { where: { id_projeto: codigo } });
 		await gravarImplantacao(codigo, implantacao);
+		if (pj.veio) await projuris.gravar(Projeto.sequelize, `${PUBLICO}.projeto`, 'ID_PROJETO', codigo, pj.valor);
 		const projeto = await carregar(codigo);
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: paraLog(atual), depois: paraLog(projeto), descricao: rotulo(projeto) });
 		res.json(projeto);

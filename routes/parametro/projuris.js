@@ -26,6 +26,11 @@ router.put('/diferencas/confirmar', verificarjwt, (req, res) => {
 	   #swagger.description = 'Confirma (marca como conferidas) as diferenças escolhidas: { ids, observacao }. Nada é alterado nem excluído nos títulos. 433.107.' */
 	projuris.confirmarDiferencas(req, res);
 });
+router.get('/ativa', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integrações']
+	   #swagger.description = 'Se alguma empresa liberada ao usuário tem a integração com o ProJuris ligada: { ativa }. Os cadastros mostram o campo "Código no ProJuris" só quando ativa (como as abas ProJuris do desktop).' */
+	projuris.ativa(req, res);
+});
 router.get('/cadastros/:tipo', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integrações']
 	   #swagger.description = 'Lista do ProJuris para os campos "Código ProJuris" dos cadastros: contas, planos, usuarios, unidades (nivel 1 centro de custo, 2 projeto, 3 atividade) e tipos_pagamento. Filtros: busca, empresa, start/length. Guardada por 10 minutos.' */

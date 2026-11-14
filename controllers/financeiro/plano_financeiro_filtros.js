@@ -74,6 +74,10 @@ function campos(f = SEM) {
 		cod_relacional: {
 			rotulo: 'Código relacional', grupo: 'Natureza', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(plano_financeiro.COD_RELACIONAL), '0'), '')",
 		},
+		projuris_id: {
+			rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(plano_financeiro.PROJURIS_ID), '0'), '')",
+			ajuda: 'Plano de contas do ProJuris ligado a este plano. Vazio: sem vínculo.',
+		},
 		conta_contabil: { rotulo: 'Com conta contábil vinculada', grupo: 'Natureza', tipo: 'sn', sql: "IF(COALESCE(plano_financeiro.ID_CODIGO_CONTABIL, 0) > 0, 'S', 'N')" },
 		dre: { rotulo: 'Modelos de DRE que usam o plano', grupo: 'Natureza', tipo: 'numero', sql: MOV.dre() },
 
@@ -112,6 +116,7 @@ function colunas(f = SEM) {
 		total_result: { rotulo: 'Totaliza na previsão', grupo: 'Natureza', tipo: 'sn', dado: 'total_result', ordem: false },
 		cod_relacional: { rotulo: 'Código relacional', grupo: 'Natureza', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(plano_financeiro.COD_RELACIONAL), '0'), '')", ordem: false },
 		dre: { rotulo: 'Modelos de DRE', grupo: 'Natureza', tipo: 'numero', sql: `NULLIF(${MOV.dre()}, 0)`, ordem: false },
+		projuris_id: { rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(plano_financeiro.PROJURIS_ID), '0'), '')", ordem: false },
 
 		lancamentos: { rotulo: 'Lançamentos', grupo: 'Movimento', tipo: 'numero', sql: `NULLIF(${lancamentos(f)}, 0)`, ordem: false },
 		qtd_pagar: { rotulo: 'Contas a pagar', grupo: 'Movimento', tipo: 'numero', sql: `NULLIF(${MOV.pagar(f)}, 0)`, ordem: false },

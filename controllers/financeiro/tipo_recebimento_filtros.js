@@ -66,6 +66,12 @@ function campos() {
 		negativacao_automatica: { rotulo: 'Negativação automática', grupo: 'Cobrança bancária', tipo: 'sn', sql: sn('tip_rece.NEGATIVACAO_AUTOMATICA') },
 
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Datas', tipo: 'data', sql: 'tip_rece.DATA_CADASTRO' },
+
+		// Integração com o ProJuris (aba ProJuris do desktop)
+		projuris_id: {
+			rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(TRIM(tip_rece.PROJURIS_ID), '')",
+			ajuda: 'Tipo de pagamento do ProJuris (BOLETO, PIX, CARTAO, TRANSFERENCIA, DINHEIRO...). Vazio: sem vínculo.',
+		},
 	};
 }
 
@@ -93,6 +99,7 @@ function colunas() {
 		get conta_cartao() { return { rotulo: 'Conta do cartão', grupo: 'Contas e movimento', tipo: 'texto', sql: nomeConta('tip_rece.CONTA_CARTAO') }; },
 		no_site: { rotulo: 'No site', grupo: 'Identificação', tipo: 'sn', dado: 'no_site', ordem: false },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
+		projuris_id: { rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(TRIM(tip_rece.PROJURIS_ID), '')" },
 	};
 }
 
