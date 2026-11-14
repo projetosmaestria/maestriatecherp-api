@@ -17,6 +17,7 @@ const regras = require('./regras');
  *   - avarias e itens fora do pedido: ocorrências da conferência (xlog.separacao_ocorrencia, TIPO_PEDIDO = 'C');
  *   - preço: preço pago × referência = média das cotações do produto nos 12 meses anteriores dos OUTROS fornecedores ou, sem
  *     cotação, o último preço pago a OUTRO fornecedor (nota de compra) — decisão 7; nota pela faixa 'preco'.
+ *     Os dois lados são líquidos do desconto (cotação: VALOR - DESCONTO por unidade; nota: VALOR_DESCONTO da linha).
  * A categoria vem do grupo do produto/serviço (Parametrização; sem ligação, a categoria padrão). A justificativa de
  * atraso causado pela empresa (ATRASO_EMPRESA) é preservada ao recalcular. Só pedidos com nota a partir do início.
  */
@@ -69,14 +70,14 @@ function criarReferencias() {
 	return async function referencia({ tipo, codigo, fornecedor, data }) {
 		const chave = `${tipo}:${codigo}:${fornecedor}:${String(data).slice(0, 7)}`;
 		if (cache.has(chave)) return cache.get(chave);
-		const [cot] = await consultar(`SELECT AVG(v.VALOR) media, COUNT(*) qtd
+		const [cot] = await consultar(`SELECT AVG(v.VALOR - v.DESCONTO) media, COUNT(*) qtd
 			FROM ${PRI()}.valor_cota v JOIN ${PRI()}.cad_cota k ON k.CODIGO = v.COTACAO
-			WHERE v.PROD_SERV = :tipo AND v.COD_PROD_SERV = :codigo AND v.VALOR > 0 AND v.FORNECEDOR <> :fornecedor
+			WHERE v.PROD_SERV = :tipo AND v.COD_PROD_SERV = :codigo AND v.VALOR - v.DESCONTO > 0 AND v.FORNECEDOR <> :fornecedor
 			  AND k.DATA_CADASTRO BETWEEN DATE_SUB(:data, INTERVAL 12 MONTH) AND :data`, { tipo, codigo, fornecedor, data });
 		let r = null;
 		if (cot && n(cot.qtd) > 0 && n(cot.media) > 0) r = { valor: n(cot.media), origem: 'cotacao' };
 		else if (tipo === 'P') {
-			const [u] = await consultar(`SELECT mp.VALOR_UNITARIO / IF(mp.FATOR_QTDE > 0, mp.FATOR_QTDE, 1) valor
+			const [u] = await consultar(`SELECT (mp.VALOR_UNITARIO - IF(mp.QUANTIDADE > 0, mp.VALOR_DESCONTO / mp.QUANTIDADE, 0)) / IF(mp.FATOR_QTDE > 0, mp.FATOR_QTDE, 1) valor
 				FROM ${PRI()}.mvto_produtos mp
 				JOIN ${PRI()}.cad_nf n ON n.CODIGO = mp.CHAVE_MVTO AND n.CANCELADA <> 'S'
 				JOIN ${PRI()}.transacoes t ON t.CODIGO = n.TRANSACAO AND t.TIPO = 'C' AND t.ENT_SAI = 'E'
@@ -85,7 +86,7 @@ function criarReferencias() {
 				ORDER BY n.DATA_SAIDA_ENTRADA DESC, n.CODIGO DESC LIMIT 1`, { codigo, fornecedor, data });
 			if (u && n(u.valor) > 0) r = { valor: n(u.valor), origem: 'ultima_compra' };
 		} else {
-			const [u] = await consultar(`SELECT ms.VALOR_UNITARIO valor
+			const [u] = await consultar(`SELECT ms.VALOR_UNITARIO - IF(ms.QUANTIDADE > 0, ms.VALOR_DESCONTO / ms.QUANTIDADE, 0) valor
 				FROM ${PRI()}.mvto_servicos ms
 				JOIN ${PRI()}.cad_nf n ON n.CODIGO = ms.CHAVE_MVTO AND n.CANCELADA <> 'S'
 				JOIN ${PRI()}.transacoes t ON t.CODIGO = n.TRANSACAO AND t.TIPO = 'C' AND t.ENT_SAI = 'E'
@@ -120,10 +121,10 @@ async function montar(lista, ctx) {
 	]);
 	const notas = [...new Set(notasPedido.map((x) => Number(x.nota)))];
 	const [nfP, nfS, devol] = notas.length ? await Promise.all([
-		consultar(`SELECT mp.CHAVE_MVTO nota, mp.PRODUTO codigo, mp.QUANTIDADE qtd, mp.FATOR_QTDE fator, mp.VALOR_UNITARIO unitario, cp.GRUPO grupo
+		consultar(`SELECT mp.CHAVE_MVTO nota, mp.PRODUTO codigo, mp.QUANTIDADE qtd, mp.FATOR_QTDE fator, mp.VALOR_UNITARIO unitario, mp.VALOR_DESCONTO desconto, cp.GRUPO grupo
 			FROM ${PRI()}.mvto_produtos mp LEFT JOIN ${PUB()}.cad_prod cp ON cp.CODIGO = mp.PRODUTO
 			WHERE mp.CHAVE_MVTO IN (:notas) AND mp.TIPO = 'F' AND mp.CANCELADA <> 'S'`, { notas }),
-		consultar(`SELECT ms.CHAVE_MVTO nota, ms.SERVICO codigo, ms.QUANTIDADE qtd, ms.VALOR_UNITARIO unitario, cs.GRUPO grupo
+		consultar(`SELECT ms.CHAVE_MVTO nota, ms.SERVICO codigo, ms.QUANTIDADE qtd, ms.VALOR_UNITARIO unitario, ms.VALOR_DESCONTO desconto, cs.GRUPO grupo
 			FROM ${PRI()}.mvto_servicos ms LEFT JOIN ${PUB()}.cad_serv cs ON cs.CODIGO = ms.SERVICO
 			WHERE ms.CHAVE_MVTO IN (:notas) AND ms.CANCELADA <> 'S'`, { notas }).catch(() => []),
 		consultar(`SELECT COALESCE(NULLIF(mp.CODIGO_NF_REFERENCIADA, 0), n.NF_DEVOLVIDA) origem, mp.PRODUTO codigo,
@@ -186,9 +187,12 @@ async function montar(lista, ctx) {
 				const pedBase = n(ped.unitario) / fator(ped.fator);
 				if (pedBase > 0 && Math.abs(unitBase - pedBase) / pedBase > 0.01) c.divergentes.add(chave);
 			}
-			if (unitBase > 0) {
+			// Preço pago líquido do desconto da nota (o desconto do item é o total da linha), como a referência.
+			const liquido = n(it.qtd) > 0 ? n(it.unitario) - n(it.desconto) / n(it.qtd) : n(it.unitario);
+			const liquidoBase = liquido / fator(it.fator);
+			if (liquidoBase > 0) {
 				const ref = await ctx.referencia({ tipo: it.tipo, codigo: Number(it.codigo), fornecedor: Number(p.fornecedor), data: entrega });
-				if (ref) c.preco.push({ valor: n(it.qtd) * n(it.unitario), relativo: (unitBase / ref.valor) * 100 });
+				if (ref) c.preco.push({ valor: n(it.qtd) * liquido, relativo: (liquidoBase / ref.valor) * 100 });
 			}
 		}
 		for (const [chave, q] of somaNota) {

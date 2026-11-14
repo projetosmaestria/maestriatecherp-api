@@ -110,4 +110,33 @@ async function gravarPeriodo(fornecedor, categoria, periodo, r, janela) {
 	});
 }
 
-module.exports = { fechar, fimDoPeriodo, inicioDaJanela, periodoAtual };
+/** Meses (AAAA-MM) de um mês até o corrente, no máximo 60. */
+function mesesDesde(desde, hoje = new Date()) {
+	const lista = [];
+	const d = new Date(`${String(desde).slice(0, 7)}-01T12:00:00Z`);
+	const fim = periodoAtual(hoje);
+	while (lista.length < 60) {
+		const p = `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}`;
+		if (p > fim) break;
+		lista.push(p);
+		d.setUTCMonth(d.getUTCMonth() + 1);
+	}
+	return lista;
+}
+
+/**
+ * Recalcula um fornecedor depois de uma mudança que afeta a nota (ocorrência, nota manual, justificativa de atraso):
+ * do mês da data informada (nunca antes do início do parâmetro) até o mês corrente — a janela móvel de cada mês
+ * seguinte também enxerga a mudança. Não faz nada com a avaliação desligada.
+ */
+async function recalcularFornecedor(fornecedor, desde) {
+	const par = await config.parametros();
+	if (!par.ativa || !par.inicio || !(Number(fornecedor) > 0)) return 0;
+	let inicio = desde && /^\d{4}-\d{2}/.test(String(desde)) ? String(desde).slice(0, 10) : periodoAtual();
+	if (inicio < par.inicio) inicio = par.inicio;
+	const meses = mesesDesde(inicio);
+	for (const periodo of meses) await fechar({ periodo, fornecedores: [Number(fornecedor)] });
+	return meses.length;
+}
+
+module.exports = { fechar, fimDoPeriodo, inicioDaJanela, periodoAtual, mesesDesde, recalcularFornecedor };

@@ -29,6 +29,24 @@ router.post('/recalcular', verificarjwt, (req, res) => {
     /* #swagger.description = `Coleta os recebimentos desde o início e recalcula todos os meses em segundo plano; avisa no sino ao terminar (1029.03). 202; 409 com a avaliação desligada.` */
     avaliacao.recalcular(req, res);
 });
+router.get('/pedido/:pedido/notas', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Notas manuais de 1 a 5 do pedido de compra (A = atendimento, C = conformidade da entrega), se são obrigatórias e se o usuário pode dar cada uma (028.01 / 028.09 ou 1029.01).` */
+    avaliacao.notasPedido(req, res);
+});
+router.put('/pedido/:pedido/notas', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Grava (ou troca) a nota do usuário: <code>{ tipo: A|C, nota: 1..5, observacao }</code>. 409 com a avaliação desligada ou orçamento não finalizado; 422 nota inválida (1 e 2 pedem comentário quando a nota é obrigatória).` */
+    avaliacao.gravarNotaPedido(req, res);
+});
+router.put('/pedido/:pedido/justificativa', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Justifica o atraso do recebimento como causado pela empresa (não penaliza o fornecedor) ou retira a justificativa: <code>{ atraso_empresa: S|N, justificativa }</code> (1029.04). Recalcula o fornecedor em segundo plano.` */
+    avaliacao.justificarAtraso(req, res);
+});
 router.get('/:fornecedor/resumo', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

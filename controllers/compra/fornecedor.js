@@ -125,6 +125,14 @@ async function tiposPermitidos(req) {
 }
 
 /** GET /fornecedor/filtros — catálogo do filtro avançado da listagem. */
+const seloAvaliacao = require('../../services/compras/avaliacao_fornecedor/selo');
+/** Classe da avaliação de fornecedores para a listagem, a prévia e o cadastro. */
+const resumoSelo = (s) => ({
+	classe: (s && s.classe) || '', rotulo: (s && s.rotulo) || 'Sem avaliação', iqf: s ? s.iqf : null, periodo: s ? s.periodo : null,
+	eliminatorio: (s && s.eliminatorio) || '', homologacao: (s && s.homologacao) || '', homologacao_rotulo: (s && s.homologacao_rotulo) || 'Sem homologação',
+});
+module.exports.resumoSelo = resumoSelo;
+
 module.exports.filtros = (req, res) => filtrosFornecedor.catalogo(req, res);
 
 module.exports.index = async function(req, res) {
@@ -148,12 +156,15 @@ module.exports.index = async function(req, res) {
 		params.somente_total = req.query.somente_total === '1';
 		if (req.query.colunas) {
 			const catalogo = filtrosFornecedor.colunas();
-			params.colunas_extra = colunasGrid.colunasValidas(catalogo, req.query.colunas)
+			params.colunas_extra = colunasGrid.colunasValidas(catalogo, req.query.colunas, await filtrosFornecedor.permitido(req))
 				.filter((c) => catalogo[c].sql).map((c) => [catalogo[c].sql, `col_${c}`]);
 		}
 
 		const fornecedores = await FornecedorService.list(params)
 		if (params.somente_total) return res.json({ total: fornecedores.count })
+		// Avaliação de fornecedores ligada: classe e IQF de cada um (sem o parâmetro, o campo não vem)
+		const selos = await seloAvaliacao.selosSeAtiva(fornecedores.data.map((f) => f.codigo)).catch(() => null)
+		if (selos) fornecedores.data.forEach((f) => { const av = resumoSelo(selos.get(Number(f.codigo))); if (typeof f.setDataValue === 'function') f.setDataValue('avaliacao', av); else f.avaliacao = av })
 		for(let i = 0; i < fornecedores.data.length; i++){
 			fornecedores.data[i].codigo = helper.verificarCodificarPk(fornecedores.data[i].codigo)
 		}
@@ -170,7 +181,11 @@ module.exports.read = async function(req, res) {
 		const tipos = await tiposPermitidos(req)
 		if(fornecedor && tipos && !tipos.includes(fornecedor.ativ_empr)) return res.json(null)
 		if(fornecedor && !(await fornecedorColaborador.liberado(req, fornecedor.codigo))) return res.status(403).json({ message: fornecedorColaborador.MENSAGEM })
-		if(fornecedor) fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
+		if(fornecedor) {
+			const selos = await seloAvaliacao.selosSeAtiva([fornecedor.codigo]).catch(() => null)
+			if (selos) fornecedor.avaliacao = resumoSelo(selos.get(Number(fornecedor.codigo)))
+			fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
+		}
 		res.json(fornecedor)
 	}catch(erro){
 		console.log(erro)

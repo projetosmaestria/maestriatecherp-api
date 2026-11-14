@@ -6,7 +6,8 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
  *   - a cada 10 minutos: coleta os pedidos com nota de entrada cadastrada (pelo SAX desktop ou pela web) ou conferência
  *     encerrada na última hora e recalcula o mês corrente desses fornecedores;
  *   - às 02:30: coleta tudo desde o início (tira recebimento de nota cancelada) e recalcula o mês corrente de todos
- *     (e, no dia 1, fecha o mês anterior).
+ *     (e, no dia 1, fecha o mês anterior);
+ *   - às 07:15: avisa no sino os documentos de homologação que vencem ou venceram (homologacao.avisarVencimentos).
  * Com demo/sem-cron.js (SAX_SEM_CRON) não roda sozinha.
  */
 
@@ -51,6 +52,7 @@ function iniciarCron() {
 	tarefas = [
 		cron.schedule('*/10 * * * *', () => executar(incremental), { scheduled: true, timezone: 'America/Sao_Paulo' }),
 		cron.schedule('30 2 * * *', () => executar(() => noturno()), { scheduled: true, timezone: 'America/Sao_Paulo' }),
+		cron.schedule('15 7 * * *', () => executar(() => require('./homologacao').avisarVencimentos()), { scheduled: true, timezone: 'America/Sao_Paulo' }),
 	];
 	return tarefas;
 }

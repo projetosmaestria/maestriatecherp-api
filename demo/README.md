@@ -165,6 +165,14 @@ Fixapro e Mãos à Obra **B** (serviços, com um atraso justificado como da empr
 **em observação** (2 recebimentos) e Construmax Atacado **D** por fraude (indicadores de classe A). Reexecutável (marca
 `demo:avaliacao`). Sozinho: `node demo/dados/avaliacao_fornecedores.js [--limpar] [--sem-calculo]`.
 
+**Conferência do recebimento** (`demo/dados/conferencia_recebimento.js`, pedidos por SQL e conferências pela API;
+`docs/conferencia_recebimento.md`): quatro pedidos de compra aprovados (marca `demo:conferencia`) com previsão perto de hoje:
+Norte Paraná (não conferido: cimento, lâmpada com o código da caixa com 12 do fornecedor, parafuso, argamassa com lote e
+furadeira com série), Ferragens Âncora (conferido em parte pelo Marcos Antunes no aplicativo, sessão aberta, avaria com foto
+fictícia), Hidrotec (leitura do tubo de 40 mm registrada como fora do pedido) e Cimentex (encerrado com falta de argamassa).
+O Marcos (5) recebe a 028.09 sem a 028.10; a conferência às cegas fica desligada. Reexecutável. Sozinho:
+`node demo/dados/conferencia_recebimento.js [--limpar]`.
+
 ## O que foi copiado de engepad (só catálogos)
 
 `demo/copiar_catalogos.sh` copia apenas tabelas públicas ou técnicas, sem dados de empresa ou pessoa:

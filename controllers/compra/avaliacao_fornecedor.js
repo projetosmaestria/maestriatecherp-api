@@ -9,6 +9,9 @@ const filtros = require('./avaliacao_fornecedor_filtros');
 const config = require('../../services/compras/avaliacao_fornecedor/config');
 const coleta = require('../../services/compras/avaliacao_fornecedor/coleta');
 const calculo = require('../../services/compras/avaliacao_fornecedor/calculo');
+const notas = require('../../services/compras/avaliacao_fornecedor/notas');
+const auditoria = require('../../utils/auditoria');
+const regrasCompra = require('./orcamento_compra_regras');
 
 /*
  * Compras > Avaliação de fornecedores (IQF). Decisões de 13/11/2026 (saxweb-ia/decisoes/compras/avaliacao_fornecedores.md);
@@ -22,6 +25,10 @@ const calculo = require('../../services/compras/avaliacao_fornecedor/calculo');
  *                                                   evolução de 12 meses e últimos recebimentos (1029.01)
  *   GET  /avaliacao_fornecedor/:fornecedor/recebimentos  recebimentos da janela (1029.01)
  *   POST /avaliacao_fornecedor/recalcular           coleta e recalcula em segundo plano, avisa no sino (1029.03)
+ *   GET  /avaliacao_fornecedor/pedido/:pedido/notas         notas manuais do pedido e se são obrigatórias
+ *   PUT  /avaliacao_fornecedor/pedido/:pedido/notas         { tipo: A|C, nota 1–5, observacao } (A: 028.01 ou 1029.01;
+ *                                                           C: 028.09 ou 1029.01)
+ *   PUT  /avaliacao_fornecedor/pedido/:pedido/justificativa { atraso_empresa: S|N, justificativa } (1029.04)
  * Recurso opcional: com o parâmetro "Usar a avaliação de fornecedores" desligado, o painel responde ativa = false.
  */
 
@@ -30,7 +37,14 @@ const PERMISSOES = {
 	consultar: { codigo: '1029.01', nome: 'Consultar', acao: 'consultar a avaliação de fornecedores' },
 	relatorios: { codigo: '1029.02', nome: 'Relatórios e scorecard', acao: 'exportar a avaliação de fornecedores' },
 	recalcular: { codigo: '1029.03', nome: 'Recalcular', acao: 'recalcular a avaliação de fornecedores' },
+	justificar: { codigo: '1029.04', nome: 'Justificar atraso causado pela empresa', acao: 'justificar o atraso de um recebimento como causado pela empresa' },
 };
+const CAMINHO_PEDIDOS = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Compra &gt; 028 - Pedidos';
+/** Quem pode dar a nota: atendimento = quem consulta pedidos de compra (028.01); conformidade = quem confere (028.09); ou 1029.01. */
+const PERMISSAO_NOTA = { A: { codigo: '028.01', nome: 'Consultar' }, C: { codigo: '028.09', nome: 'Separar produtos' } };
+async function podeNota(req, tipo) {
+	return (await helper.verificarPermissao(PERMISSAO_NOTA[tipo].codigo, req.userId)) || (await helper.verificarPermissao(PERMISSOES.consultar.codigo, req.userId));
+}
 async function exigir(req, res, p) {
 	if (await helper.verificarPermissao(p.codigo, req.userId)) return true;
 	res.status(403).json({ message: `Você não tem permissão para ${p.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${p.nome} (${p.codigo})</small>` });
@@ -156,6 +170,7 @@ module.exports.situacao = async function (req, res) {
 			permissoes: {
 				relatorios: await helper.verificarPermissao(PERMISSOES.relatorios.codigo, req.userId),
 				recalcular: await helper.verificarPermissao(PERMISSOES.recalcular.codigo, req.userId),
+				justificar: await helper.verificarPermissao(PERMISSOES.justificar.codigo, req.userId),
 			},
 		});
 	} catch (e) {
@@ -183,7 +198,7 @@ module.exports.resumo = async function (req, res) {
 			consultar(`SELECT PERIODO periodo, IQF iqf, CLASSE classe, SITUACAO situacao, RECEBIMENTOS recebimentos FROM ${PRI()}.fornecedor_avaliacao_periodo
 				WHERE FORNECEDOR = :fornecedor AND CATEGORIA_ID = 0 AND PERIODO <= :periodo ORDER BY PERIODO DESC LIMIT 12`, { fornecedor, periodo }),
 			consultar(`SELECT PEDIDO pedido, NOTA nota, CATEGORIA_ID categoria_id, DATE_FORMAT(DATA_PREVISTA, '%Y-%m-%d') prevista,
-				DATE_FORMAT(DATA_ENTREGA, '%Y-%m-%d') entrega, ORIGEM_ENTREGA origem, DIAS_ATRASO dias_atraso, ATRASO_EMPRESA atraso_empresa,
+				DATE_FORMAT(DATA_ENTREGA, '%Y-%m-%d') entrega, ORIGEM_ENTREGA origem, DIAS_ATRASO dias_atraso, ATRASO_EMPRESA atraso_empresa, JUSTIFICATIVA justificativa,
 				COMPLETO completo, ITENS_DIVERGENTES divergentes, AVARIAS avarias, FORA_PEDIDO fora_pedido, VALOR valor, PRECO_RELATIVO preco_relativo
 				FROM ${PRI()}.fornecedor_avaliacao_item WHERE FORNECEDOR = :fornecedor ORDER BY DATA_ENTREGA DESC, PEDIDO DESC LIMIT 10`, { fornecedor }),
 			consultar(`SELECT SITUACAO situacao, CRITICIDADE criticidade FROM ${PRI()}.fornecedor_homologacao WHERE FORNECEDOR = :fornecedor`, { fornecedor }).catch(() => []),
@@ -275,6 +290,113 @@ module.exports.recalcular = async function (req, res) {
 	} catch (e) {
 		console.error('[avaliacao_fornecedor] recalcular:', e);
 		res.status(500).json({ message: 'Erro ao iniciar o recálculo.' });
+	}
+};
+
+/** Pedido de compra visível ao usuário (empresas liberadas, fornecedores do colaborador); null se não existir. */
+async function pedidoVisivel(req, pedido) {
+	if (!(pedido > 0)) return null;
+	const [c] = await consultar(`SELECT c.CODIGO codigo, c.FORNECEDOR fornecedor, c.SITUACAO situacao,
+			IF(c.DATA_PEDIDO > '1900-01-01', DATE_FORMAT(c.DATA_PEDIDO, '%Y-%m-%d'), NULL) data_pedido, ${filtros.FORNECEDOR} fornecedor_nome
+		FROM ${PRI()}.cad_comp c JOIN ${PUB()}.cad_forn f ON f.CODIGO = c.FORNECEDOR
+		WHERE c.CODIGO = :pedido${await regrasCompra.visibilidade(req, 'c')}`, { pedido });
+	return c || null;
+}
+const pedidoDaRota = (req) => parseInt(helper.verificarDecodificarPk(req.params.pedido), 10) || 0;
+
+module.exports.notasPedido = async function (req, res) {
+	try {
+		if (!(await podeNota(req, 'A')) && !(await podeNota(req, 'C'))) return void (await exigir(req, res, PERMISSOES.consultar));
+		const c = await pedidoVisivel(req, pedidoDaRota(req));
+		if (!c) return res.status(404).json({ message: 'Pedido de compra não encontrado.' });
+		const lista = await notas.doPedido(c.codigo);
+		const usuario = Number(req.userId) || 0;
+		res.json({
+			pedido: Number(c.codigo), fornecedor: { codigo: Number(c.fornecedor), nome: c.fornecedor_nome },
+			pedido_finalizado: regrasCompra.ehPedido(c.situacao, c.data_pedido),
+			tipos: { A: await notas.situacao('A'), C: await notas.situacao('C') },
+			pode: { A: await podeNota(req, 'A'), C: await podeNota(req, 'C') },
+			notas: lista.map((x) => ({ ...x, minha: x.usuario === usuario })),
+		});
+	} catch (e) {
+		console.error('[avaliacao_fornecedor] notas do pedido:', e);
+		res.status(500).json({ message: 'Erro ao consultar as notas do pedido.' });
+	}
+};
+
+module.exports.gravarNotaPedido = async function (req, res) {
+	try {
+		const b = req.body || {};
+		const tipo = String(b.tipo || '').toUpperCase();
+		if (!notas.TIPOS[tipo]) return res.status(422).json({ message: 'Informe o tipo da nota: A (atendimento) ou C (conformidade da entrega).' });
+		if (!(await podeNota(req, tipo))) {
+			const p = PERMISSAO_NOTA[tipo];
+			return res.status(403).json({ message: `Você não tem permissão para dar a nota de ${notas.TIPOS[tipo].rotulo.toLowerCase()}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PEDIDOS} &gt; Marcar ${p.nome} (${p.codigo})</small>` });
+		}
+		const sit = await notas.situacao(tipo);
+		if (!sit.ativa) return res.status(409).json({ message: 'A avaliação de fornecedores está desligada (Parâmetros > Parâmetros do sistema).' });
+		const c = await pedidoVisivel(req, pedidoDaRota(req));
+		if (!c) return res.status(404).json({ message: 'Pedido de compra não encontrado.' });
+		if (!regrasCompra.ehPedido(c.situacao, c.data_pedido)) return res.status(409).json({ message: 'Só pedidos de compra (orçamento finalizado) recebem nota.' });
+		let valor;
+		try {
+			valor = await notas.conferir(tipo, { nota: b.nota, observacao: b.observacao });
+		} catch (e) {
+			if (e.status === 422) return res.status(422).json({ message: e.message });
+			throw e;
+		}
+		if (!valor) return res.status(422).json({ message: 'Escolha uma nota de 1 a 5.' });
+		const usuario = Number(req.userId) || 0;
+		const [antes] = await consultar(`SELECT NOTA nota, OBSERVACAO observacao FROM ${PRI()}.fornecedor_avaliacao_nota WHERE PEDIDO = :pedido AND TIPO = :tipo AND USUARIO = :usuario`,
+			{ pedido: Number(c.codigo), tipo, usuario });
+		await notas.gravar({ fornecedor: c.fornecedor, pedido: c.codigo, tipo, ...valor, usuario });
+		const texto = (x) => (x ? `${x.nota} - ${notas.ESCALA[Number(x.nota)]}${x.observacao ? ` (${x.observacao})` : ''}` : '');
+		await auditoria.registrar(req, {
+			tabela: 'fornecedor_avaliacao_nota', entidade: 'Nota do fornecedor no pedido de compra', registroId: Number(c.codigo), acao: antes ? 'A' : 'I',
+			antes: antes ? { [tipo]: texto(antes) } : null, depois: { [tipo]: texto(valor) },
+			rotulos: { A: 'Nota de atendimento', C: 'Nota de conformidade da entrega' },
+			descricao: `pedido ${c.codigo}, fornecedor ${c.fornecedor_nome}`,
+		}).catch((e) => console.error('[avaliacao_fornecedor] auditoria da nota:', e.message));
+		notas.recalcularDepois(c.fornecedor, null);
+		res.json({ message: `Nota de ${notas.TIPOS[tipo].rotulo.toLowerCase()} gravada. A avaliação do fornecedor será atualizada em instantes.` });
+	} catch (e) {
+		console.error('[avaliacao_fornecedor] gravar nota do pedido:', e);
+		res.status(500).json({ message: 'Erro ao gravar a nota. Nada foi gravado.' });
+	}
+};
+
+/** Justificativa de atraso (decisão 13): atraso causado pela empresa não penaliza o fornecedor. Vale para o pedido inteiro. */
+module.exports.justificarAtraso = async function (req, res) {
+	try {
+		if (!await exigir(req, res, PERMISSOES.justificar)) return;
+		const b = req.body || {};
+		const empresa = String(b.atraso_empresa || 'S').toUpperCase() === 'N' ? 'N' : 'S';
+		const justificativa = String(b.justificativa || '').trim();
+		if (empresa === 'S' && justificativa.length < 10) return res.status(422).json({ message: 'Conte o motivo do atraso causado pela empresa (pelo menos 10 caracteres).' });
+		if (justificativa.length > 255) return res.status(422).json({ message: 'A justificativa vai até 255 caracteres.' });
+		const c = await pedidoVisivel(req, pedidoDaRota(req));
+		if (!c) return res.status(404).json({ message: 'Pedido de compra não encontrado.' });
+		const itens = await consultar(`SELECT ID id, DATE_FORMAT(DATA_ENTREGA, '%Y-%m-%d') entrega, DIAS_ATRASO dias, ATRASO_EMPRESA empresa, JUSTIFICATIVA justificativa
+			FROM ${PRI()}.fornecedor_avaliacao_item WHERE PEDIDO = :pedido`, { pedido: Number(c.codigo) });
+		if (!itens.length) return res.status(409).json({ message: 'Este pedido ainda não foi avaliado (precisa da nota de entrada).' });
+		if (empresa === 'S' && !itens.some((i) => Number(i.dias) > 0)) return res.status(409).json({ message: 'Este recebimento não teve atraso.' });
+		const antes = itens[0];
+		await principal.query(`UPDATE ${PRI()}.fornecedor_avaliacao_item SET ATRASO_EMPRESA = :empresa, JUSTIFICATIVA = :justificativa,
+			JUSTIFICADO_POR = :usuario, JUSTIFICADO_EM = NOW() WHERE PEDIDO = :pedido`,
+		{ replacements: { empresa, justificativa: empresa === 'S' ? justificativa : '', usuario: Number(req.userId) || 0, pedido: Number(c.codigo) } });
+		const sn = (v) => (v === 'S' ? 'Sim' : 'Não');
+		await auditoria.registrar(req, {
+			tabela: 'fornecedor_avaliacao_item', entidade: 'Recebimento avaliado do fornecedor', registroId: Number(c.codigo), acao: 'A',
+			antes: { atraso_empresa: sn(antes.empresa), justificativa: antes.justificativa || '' },
+			depois: { atraso_empresa: sn(empresa), justificativa: empresa === 'S' ? justificativa : '' },
+			rotulos: { atraso_empresa: 'Atraso causado pela empresa', justificativa: 'Justificativa do atraso' },
+			descricao: `pedido ${c.codigo}, fornecedor ${c.fornecedor_nome}`,
+		}).catch((e) => console.error('[avaliacao_fornecedor] auditoria da justificativa:', e.message));
+		notas.recalcularDepois(c.fornecedor, itens.map((i) => i.entrega).filter(Boolean).sort()[0] || null);
+		res.json({ message: empresa === 'S' ? 'Atraso justificado: o recebimento passa a contar como no prazo. A avaliação será atualizada em instantes.' : 'Justificativa retirada: o atraso volta a contar.' });
+	} catch (e) {
+		console.error('[avaliacao_fornecedor] justificar atraso:', e);
+		res.status(500).json({ message: 'Erro ao gravar a justificativa. Nada foi gravado.' });
 	}
 };
 

@@ -309,6 +309,11 @@ const TELAS = {
 		const f = require('../compra/avaliacao_fornecedor_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Compras > Ocorrências de fornecedor
+	fornecedor_ocorrencia: () => {
+		const f = require('../compra/fornecedor_ocorrencia_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Compras > Estoque > Lotes e séries
 	lotes_series: () => {
 		const f = require('../compra/lote_serie_filtros');

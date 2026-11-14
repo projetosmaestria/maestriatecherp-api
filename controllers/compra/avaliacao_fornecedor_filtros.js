@@ -81,7 +81,7 @@ const ATALHOS = [
 	{ nome: 'Entregas no prazo abaixo de 90%', definicao: { op: 'E', itens: [{ campo: 'otd', operador: 'menor', valor: 90 }] } },
 	{ nome: 'IQF caiu 5 pontos ou mais no mês', definicao: { op: 'E', itens: [{ campo: 'tendencia', operador: 'menor_igual', valor: -5 }] } },
 	{ nome: 'Em observação (poucos recebimentos)', definicao: { op: 'E', itens: [{ campo: 'classe', operador: 'em', valor: ['O'] }] } },
-	{ nome: 'Com critério eliminatório', definicao: { op: 'E', itens: [{ campo: 'eliminatorio', operador: 'igual', valor: 'S' }] } },
+	{ nome: 'Com critério eliminatório', definicao: { op: 'E', itens: [{ campo: 'eliminatorio', operador: 'sim' }] } },
 ];
 
 async function permitido() {

@@ -117,3 +117,99 @@ test('parametrização: pesos somam 100, nome único, uma padrão, grupo em uma 
 		.toMatch(/deve diminuir de A para D/);
 	expect(param.conferirFaixas({ ...FAIXAS, otd: [] }).join(' ')).toMatch(/OTD %\): informe ao menos uma faixa/);
 });
+
+describe('notas manuais e recálculo por fornecedor (etapa 2)', () => {
+	const config = require('../../services/compras/avaliacao_fornecedor/config');
+	const notas = require('../../services/compras/avaliacao_fornecedor/notas');
+	const calculo = require('../../services/compras/avaliacao_fornecedor/calculo');
+	afterEach(() => jest.restoreAllMocks());
+	const ligar = (extra = {}) => jest.spyOn(config, 'parametros').mockResolvedValue({ ativa: true, inicio: '2026-01-01', notaAtendimentoObrigatoria: false, notaConformidadeObrigatoria: false, ...extra });
+
+	test('avaliação desligada: nenhuma nota é pedida nem gravada', async () => {
+		ligar({ ativa: false });
+		expect(await notas.conferir('C', { nota: 3 })).toBeNull();
+		expect((await notas.situacao('A')).obrigatoria).toBe(false);
+	});
+
+	test('opcional: sem nota passa; nota fora de 1 a 5 é recusada', async () => {
+		ligar();
+		expect(await notas.conferir('A', undefined)).toBeNull();
+		expect(await notas.conferir('A', { nota: '' })).toBeNull();
+		await expect(notas.conferir('A', { nota: 6 })).rejects.toMatchObject({ status: 422 });
+		await expect(notas.conferir('A', { nota: 2.5 })).rejects.toMatchObject({ status: 422 });
+		expect(await notas.conferir('A', { nota: 2 })).toEqual({ nota: 2, observacao: '' });
+	});
+
+	test('obrigatória: falta a nota → 422; nota 1 ou 2 pede comentário', async () => {
+		ligar({ notaConformidadeObrigatoria: true });
+		await expect(notas.conferir('C', null)).rejects.toMatchObject({ status: 422, campo: 'nota_conformidade' });
+		await expect(notas.conferir('C', { nota: 1 })).rejects.toMatchObject({ status: 422 });
+		expect(await notas.conferir('C', { nota: 1, observacao: ' caixa molhada ' })).toEqual({ nota: 1, observacao: 'caixa molhada' });
+		expect(await notas.conferir('C', 5)).toEqual({ nota: 5, observacao: '' });
+		expect(await notas.conferir('A', null)).toBeNull();
+	});
+
+	test('meses a recalcular: do mês da mudança até o corrente', () => {
+		const hoje = new Date(2026, 10, 14);
+		expect(calculo.mesesDesde('2026-09-20', hoje)).toEqual(['2026-09', '2026-10', '2026-11']);
+		expect(calculo.mesesDesde('2026-11-01', hoje)).toEqual(['2026-11']);
+		expect(calculo.mesesDesde('2027-01-01', hoje)).toEqual([]);
+	});
+
+	test('recalcularFornecedor não faz nada com a avaliação desligada ou sem fornecedor', async () => {
+		ligar({ ativa: false });
+		expect(await calculo.recalcularFornecedor(5, '2026-10-01')).toBe(0);
+		ligar();
+		expect(await calculo.recalcularFornecedor(0, '2026-10-01')).toBe(0);
+	});
+});
+
+describe('homologação e documentos (etapa 3)', () => {
+	const h = require('../../services/compras/avaliacao_fornecedor/homologacao');
+	const DOCS = [
+		{ id: 1, nome: 'Cartão CNPJ', exige_validade: 'N', ativo: 'S' },
+		{ id: 2, nome: 'CND federal', exige_validade: 'S', ativo: 'S' },
+		{ id: 3, nome: 'FGTS', exige_validade: 'S', ativo: 'S' },
+		{ id: 4, nome: 'Inativo', exige_validade: 'S', ativo: 'N' },
+	];
+
+	test('validade: em dia, vence logo (dias de aviso), vencido e sem validade', () => {
+		expect(h.situacaoValidade('2026-12-31', 15, '2026-11-14')).toEqual({ situacao: 'em_dia', dias: 47 });
+		expect(h.situacaoValidade('2026-11-20', 15, '2026-11-14')).toEqual({ situacao: 'vence', dias: 6 });
+		expect(h.situacaoValidade('2026-11-14', 0, '2026-11-14')).toEqual({ situacao: 'vence', dias: 0 });
+		expect(h.situacaoValidade('2026-11-13', 15, '2026-11-14')).toEqual({ situacao: 'vencido', dias: -1 });
+		expect(h.situacaoValidade('0000-00-00', 15, '2026-11-14').situacao).toBe('sem_validade');
+	});
+
+	test('pendências: não entregue, sem validade, vencido; vale a maior validade; inativo não conta', () => {
+		const entregues = [
+			{ documento_id: 2, validade: '2026-10-01' }, { documento_id: 2, validade: '2027-01-01' },
+			{ documento_id: 3, validade: '2026-11-01' },
+		];
+		const p = h.pendencias([1, 2, 3, 4], entregues, DOCS, '2026-11-14');
+		expect(p.map((x) => [x.documento_id, x.motivo])).toEqual([[1, 'não entregue'], [3, 'vencido desde 01/11/2026']]);
+		expect(h.pendencias([3], [{ documento_id: 3, validade: null }], DOCS, '2026-11-14')[0].motivo).toBe('sem validade informada');
+		expect(h.pendencias([1], [{ documento_id: 1, validade: null }], DOCS, '2026-11-14')).toEqual([]);
+	});
+
+	test('documentos exigidos: os das categorias informadas, só os ativos', () => {
+		const param = { categorias: [{ id: 1, documentos: [1, 2, 4] }, { id: 2, documentos: [3] }], documentos: DOCS };
+		expect(h.exigidosPara([1], param).sort()).toEqual([1, 2]);
+		expect(h.exigidosPara([1, 2], param).sort()).toEqual([1, 2, 3]);
+		expect(h.exigidosPara([], param)).toEqual([]);
+	});
+});
+
+test('cotação: fornecedor sem avaliação ou em observação usa o IQF neutro (mínimo da classe B)', () => {
+	const selo = require('../../services/compras/avaliacao_fornecedor/selo');
+	expect(selo.iqfNeutroDe({ faixas: { classe: [{ rotulo: 'A', limite: 85 }, { rotulo: 'B', limite: 70 }, { rotulo: 'C', limite: 50 }] } })).toBe(70);
+	expect(selo.iqfNeutroDe({ faixas: {} })).toBeNull();
+	const itens = [{ tipo: 'P', produto: 7, ofertas: { 1: { cotado: true, custo: 100 }, 2: { cotado: true, custo: 95 }, 3: { cotado: true, custo: 98 } } }];
+	const selos = new Map([[1, { classe: 'A', iqf: 95 }], [2, { classe: '', iqf: null }], [3, { classe: 'O', iqf: 80 }]]);
+	const notas = selo.notasCotacao(itens, selos, 60, 70);
+	const de = (f) => notas.find((x) => x.fornecedor === f);
+	expect(de(2)).toMatchObject({ iqf_neutro: true, iqf: 70, nota: 88 });
+	expect(de(3)).toMatchObject({ iqf_neutro: true, iqf: 70 });
+	expect(de(1)).toMatchObject({ iqf_neutro: false, iqf: 95, melhor: true });
+	expect(selo.notasCotacao(itens, selos, 60, null).find((x) => x.fornecedor === 2)).toMatchObject({ iqf: null, nota: 100 });
+});

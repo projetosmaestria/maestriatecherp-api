@@ -156,6 +156,8 @@ async function limpar() {
     for (const t of ['fornecedor_avaliacao_item', 'fornecedor_avaliacao_nota', 'fornecedor_ocorrencia']) {
       await u.sql(`DELETE FROM ${T('principal', t)} WHERE PEDIDO IN (?)`, [pedidos]);
     }
+    // Ocorrências sem pedido dos fornecedores do demo (as auditorias abaixo)
+    await u.sql(`DELETE FROM ${T('principal', 'fornecedor_ocorrencia')} WHERE PEDIDO = 0 AND FORNECEDOR IN (?)`, [FORNECEDORES.map((f) => f.codigo)]);
     await u.sql(`DELETE FROM ${T('xlog', 'separacao_ocorrencia')} WHERE TIPO_PEDIDO = 'C' AND ORCAMENTO IN (?)`, [pedidos]);
     await u.sql(`DELETE FROM ${T('xlog', 'separacao_sessao')} WHERE TIPO_PEDIDO = 'C' AND ORCAMENTO IN (?)`, [pedidos]);
     await u.sql(`DELETE FROM ${T('principal', 'cad_comp')} WHERE CODIGO IN (?)`, [pedidos]);
@@ -335,6 +337,20 @@ async function gerar(ctx = { contagem: {}, avisos: [] }, { calcular = true } = {
       }
     }
   }
+
+  // Ocorrências sem pedido que não mudam a nota (auditoria): uma encerrada com o resultado e uma aberta com o plano no prazo
+  const br = (iso) => iso.split('-').reverse().join('/');
+  await u.inserir('principal', 'fornecedor_ocorrencia', [
+    { FORNECEDOR: 4, PEDIDO: 0, NOTA: 0, TIPO: 'AUDITORIA', GRAVIDADE: '', DATA: u.dia(-60),
+      DESCRICAO: 'Auditoria de processo no depósito do fornecedor: armazenagem, rastreabilidade dos lotes e controle de validade das certidões.',
+      PLANO_ACAO: `Enviar o relatório da auditoria e acompanhar os dois pontos de melhoria (identificação das prateleiras e registro de temperatura).\n\nResultado (${br(u.dia(-40))}): pontos corrigidos e conferidos por fotos; sem pendências.`,
+      PRAZO_PLANO: u.dia(-30), SITUACAO: 'E', ENCERRADO_EM: `${u.dia(-40)} 11:00:00`, ENCERRADO_POR: COMPRADOR, USUARIO: COMPRADOR, DATA_CADASTRO: `${u.dia(-60)} 14:10:00` },
+    { FORNECEDOR: 3, PEDIDO: 0, NOTA: 0, TIPO: 'AUDITORIA', GRAVIDADE: '', DATA: u.dia(-5),
+      DESCRICAO: 'Visita técnica à fábrica para acompanhar a mudança de fórmula da tinta acrílica fosca.',
+      PLANO_ACAO: 'Receber o laudo de cobertura e a ficha técnica da fórmula nova antes do próximo pedido.',
+      PRAZO_PLANO: u.dia(20), SITUACAO: 'A', ENCERRADO_EM: null, ENCERRADO_POR: 0, USUARIO: COMPRADOR, DATA_CADASTRO: `${u.dia(-5)} 16:45:00` },
+  ]);
+  ocorrencias += 2;
 
   let resultado = `${FORNECEDORES.length} fornecedores, ${pedidos} pedidos com nota, ${conferencias} conferências (${ocorrConf} ocorrências), `
     + `${cotacoes} cotações, ${notasManuais} notas manuais, ${ocorrencias} ocorrências, ${justificados} atraso justificado`;
