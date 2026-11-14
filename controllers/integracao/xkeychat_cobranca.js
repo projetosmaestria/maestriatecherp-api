@@ -76,7 +76,8 @@ module.exports.configurar = async function (req, res) {
         await servico.gravarConfiguracao(empresa, { ligada, hora_inicio: b.hora_inicio || antes.hora_inicio, hora_fim: b.hora_fim || antes.hora_fim }, req.userId);
         const depois = await servico.configuracao(empresa);
         await auditoria.registrar(req, {
-            tabela: 'xkeychat_configuracao', entidade: 'Cobrança automática (XKEYchat)', registroId: empresa, acao: 'A',
+            // Mesmo registro da configuração (integracao_helena, por empresa): aparece no histórico da tela do XKEYchat
+            tabela: 'integracao_helena', entidade: 'Cobrança automática (XKEYchat)', registroId: empresa, acao: 'A',
             rotulos: { ligada: 'Cobrança automática pelo SAX Web', hora_inicio: 'Início', hora_fim: 'Fim' },
             antes: { ligada: antes.ligada ? 'S' : 'N', hora_inicio: antes.hora_inicio, hora_fim: antes.hora_fim },
             depois: { ligada: depois.ligada ? 'S' : 'N', hora_inicio: depois.hora_inicio, hora_fim: depois.hora_fim }, descricao: `empresa ${empresa}`,

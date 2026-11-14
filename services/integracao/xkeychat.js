@@ -11,7 +11,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * Configuração por empresa na tabela do SAX desktop ${DB_PREFIX}_principal.integracao_helena (o nome da tabela e das
  * colunas é do desktop e fica só nesta camada): EMPRESA_ID, ATIVO, URL, TOKEN, CANAL (telefone do canal; '<NENHUM>' =
  * canal padrão da conta), NOME_CONTATO (modelo do nome do contato com as variáveis do desktop) e INTEGRACAO_AUTOMATICA.
- * Desktop: newsax/Forms And Units/_Shared/integracoes/helena/uIntegracaoHelena.pas. URL padrão https://api.wts.chat.
+ * Desktop: newsax/Forms And Units/_Shared/integracoes/helena/uIntegracaoHelena.pas. URL padrão https://api.painel.xkeysti.com.br (a mesma das bases que usam o XKEYchat).
  *
  * Segurança (não há conta de teste do XKEYchat):
  *   XKEYCHAT_LIBERADO=S  libera chamadas a endereço que não seja local (127.0.0.1/localhost). Sem ela nenhuma chamada sai
@@ -26,7 +26,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  *   - nunca lança erro com o token na mensagem.
  */
 
-const URL_PADRAO = 'https://api.wts.chat';
+const URL_PADRAO = 'https://api.painel.xkeysti.com.br';
 const TEMPO_LIMITE_MS = 30000;
 const ESPERA_MAXIMA_MS = Number(process.env.XKEYCHAT_ESPERA_MAXIMA_MS) || 8000;
 const LIMITES = [

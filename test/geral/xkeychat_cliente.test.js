@@ -45,14 +45,14 @@ describe('telefone', () => {
 describe('liberação do ambiente', () => {
     test('endereço que não é local fica bloqueado sem XKEYCHAT_LIBERADO (nenhuma chamada sai)', async () => {
         const fetch = jest.spyOn(require('node-fetch'), 'default').mockImplementation(() => { throw new Error('não deveria chamar'); });
-        await expect(xkeychat.canais({ url: 'https://api.wts.chat', token: 'x' })).rejects.toMatchObject({ desligado: true });
+        await expect(xkeychat.canais({ url: 'https://api.painel.xkeysti.com.br', token: 'x' })).rejects.toMatchObject({ desligado: true });
         expect(xkeychat.chamadaPermitida('https://api.painel.xkeysti.com.br')).toBe(false);
         expect(xkeychat.chamadaPermitida('http://127.0.0.1:3097')).toBe(true);
         fetch.mockRestore();
     });
     test('com XKEYCHAT_LIBERADO=S passa a permitir', () => {
         process.env.XKEYCHAT_LIBERADO = 'S';
-        expect(xkeychat.chamadaPermitida('https://api.wts.chat')).toBe(true);
+        expect(xkeychat.chamadaPermitida('https://api.painel.xkeysti.com.br')).toBe(true);
         delete process.env.XKEYCHAT_LIBERADO;
     });
 });

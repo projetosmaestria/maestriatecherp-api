@@ -199,8 +199,11 @@ module.exports.ativo = async function (req, res) {
             if (!(await filiais.liberada(req, empresa))) return res.json({ ativo: false });
             return res.json({ ativo: await xkeychat.ativo(empresa) });
         }
-        const linhas = await consultar(`SELECT EMPRESA_ID e FROM ${P()}_principal.integracao_helena WHERE ATIVO = 'S' AND IFNULL(TOKEN, '') <> '' ${await filiais.condicao(req, 'EMPRESA_ID')}`);
-        res.json({ ativo: linhas.length > 0, empresas: linhas.map((l) => n(l.e)) });
+        const linhas = await consultar(`SELECT x.EMPRESA_ID e, TRIM(COALESCE(NULLIF(TRIM(em.NOME_FANTASIA), ''), em.RAZAO_SOCIAL)) nome
+            FROM ${P()}_principal.integracao_helena x LEFT JOIN ${P()}_principal.empresas em ON em.FILIAL = x.EMPRESA_ID
+            WHERE x.ATIVO = 'S' AND IFNULL(x.TOKEN, '') <> '' ${await filiais.condicao(req, 'x.EMPRESA_ID')}`);
+        // empresas: só os códigos (formato usado pelas telas); empresas_nomes: código e nome para as listas de escolha
+        res.json({ ativo: linhas.length > 0, empresas: linhas.map((l) => n(l.e)), empresas_nomes: linhas.map((l) => ({ codigo: n(l.e), nome: l.nome || '' })) });
     } catch (erro) { erroInterno(res, 'ativo', erro, 'Erro ao consultar o XKEYchat.'); }
 };
 
@@ -273,7 +276,7 @@ async function consultarEnvios(req, { todas = false } = {}) {
         id: n(l.id), empresa: n(l.empresa), empresa_nome: l.empresa_nome || '', destinatario: texto(l.destinatario) || 'Sem nome',
         origem_nome: fila.ORIGENS[l.origem] || l.origem, situacao_nome: fila.NOMES_SITUACAO[l.situacao] || l.situacao,
         resumo: l.tipo === 'ARQUIVO' ? `Arquivo: ${texto(l.arquivo_nome)}` : (l.tipo === 'MODELO' ? `Modelo aprovado${texto(l.texto) ? `: ${texto(l.texto)}` : ''}` : texto(l.texto)),
-        documento: l.registro_tabela && n(l.registro_id) ? `${{ ct_receb: 'Título', cad_nf: 'Nota', pedido: 'Pedido', orcamento: 'Orçamento', link_pagamento: 'Link' }[l.registro_tabela] || l.registro_tabela} ${l.registro_id}` : '',
+        documento: l.registro_tabela && n(l.registro_id) ? `${{ ct_receb: 'Título', cad_nf: 'Nota', pedido: 'Pedido', orcamento: 'Orçamento', link_pagamento: 'Link', cad_clie: 'Cliente', cad_cota: 'Cotação', cad_forn: 'Fornecedor', cad_orca: 'Pedido', cad_comp: 'Pedido de compra' }[l.registro_tabela] || l.registro_tabela} ${l.registro_id}` : '',
         pode_reenviar: ['FALHA', 'CANCELADO'].includes(l.situacao), pode_cancelar: l.situacao === 'PENDENTE',
     }));
     return { total: Number(total), data };

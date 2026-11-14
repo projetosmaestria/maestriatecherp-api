@@ -255,7 +255,7 @@ Campos novos:
   "mensagem_whatsapp_padrao": "texto padrão",
   "marcadores_mensagem": ["{fornecedor}", "{empresa}", "{numero_nf}", "{valor_total}", "{parcelas}", "{chave_pix}"],
   "whatsapp_webhook_url": "https://<api>/whatsapp/xkeychat/webhook/<chave>",
-  "xkeychat": { "configurado": true, "ativo": "S", "url": "https://api.wts.chat", "acesso_configurado": true }
+  "xkeychat": { "configurado": true, "ativo": "S", "url": "https://api.painel.xkeysti.com.br", "acesso_configurado": true }
 }
 ```
 
