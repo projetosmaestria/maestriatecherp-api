@@ -492,6 +492,11 @@ const TELAS = {
 		const f = require('../compra/produto_filtros');
 		return { colunas: f.colunasCompletas, permitido: f.permissaoDosCampos };
 	},
+	// Cadastros > Produtos > Grades
+	grades: () => {
+		const f = require('./grade_filtros');
+		return { colunas: () => f.colunasCompletas(), permitido: f.permitido };
+	},
 	atividades: () => {
 		const f = require('../parametro/atividade_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

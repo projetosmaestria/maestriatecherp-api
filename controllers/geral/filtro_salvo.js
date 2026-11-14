@@ -403,6 +403,11 @@ const TELAS = {
 		const f = require('../compra/produto_filtros');
 		return { nome: 'Produtos', campos: f.camposCompletos, permitido: f.permissaoDosCampos };
 	},
+	// Cadastros > Produtos > Grades
+	grades: () => {
+		const f = require('./grade_filtros');
+		return { nome: 'Grades', campos: () => f.camposCompletos(), permitido: f.permitido };
+	},
 	atividades: () => {
 		const f = require('../parametro/atividade_filtros');
 		return { nome: 'Atividades e profissões', campos: f.campos(), permitido: f.permitido };

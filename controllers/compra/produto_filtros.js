@@ -63,6 +63,11 @@ const CAMPOS = {
 		semValor: `(NOT EXISTS (${UNIDADE_VENDA}))`,
 	},
 	grade: { rotulo: 'Produto de grade', grupo: 'Classificação', tipo: 'sn', sql: "IF(p.GRADE <> 0, 'S', 'N')" },
+	// Variações de uma grade (Grades > Mais ações > Produtos da grade abre Produtos com este filtro)
+	grade_codigo: {
+		rotulo: 'Grade', grupo: 'Classificação', tipo: 'lista', sql: 'p.GRADE', semValor: '(p.GRADE = 0)',
+		busca: { endpoint: '/grade/', titulo: 'Selecionar grade' },
+	},
 
 	// Estoque
 	estoque: {
@@ -169,6 +174,7 @@ const COLUNAS = {
 		sql: sqlNomeTipo('p.TIPO'),
 	},
 	categoria: { rotulo: 'Categoria', grupo: 'Classificação', tipo: 'texto', dado: 'categoria_nome', ordem: false },
+	grade_codigo: { rotulo: 'Grade', grupo: 'Classificação', tipo: 'texto', sql: '(SELECT TRIM(gr.DESCRICAO) FROM grades gr WHERE gr.CODIGO = p.GRADE AND p.GRADE <> 0)' },
 	estoque_min: { rotulo: 'Estoque mínimo', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.ESTOQUE_MIN' },
 	estoque_max: { rotulo: 'Estoque máximo', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.ESTOQUE_MAX' },
 	lote_economico: { rotulo: 'Lote econômico', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.LOTE_ECONOMICO' },

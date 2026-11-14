@@ -454,7 +454,7 @@ async function avaliacaoDoOrcamento(req, orc, pedido) {
 	try {
 		const podeD = await helper.verificarPermissao('1029.05', req.userId);
 		const podeC = await helper.verificarPermissao('1029.06', req.userId);
-		const r = await seloAvaliacao.regrasDaCompra({ orcamento: Number(orc.codigo), fornecedor: Number(orc.fornecedor_codigo), podeD, podeC, justificativa: 'x'.repeat(10) });
+		const r = await seloAvaliacao.regrasDaCompra({ orcamento: Number(orc.codigo), fornecedor: Number(orc.fornecedor_codigo), podeD, podeC, justificativa: '' });
 		if (!r.ativa) return { ativa: false };
 		return { ativa: true, selo: r.selo, avisos: pedido ? [] : r.problemas.map((x) => x.mensagem), pode_classe_d: podeD, pode_classe_c: podeC };
 	} catch (e) {

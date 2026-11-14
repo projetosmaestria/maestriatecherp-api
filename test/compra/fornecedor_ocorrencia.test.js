@@ -6,7 +6,7 @@ process.env.MULTI_EMPRESA = 'N';
 process.env.DB_PREFIX = 'teste';
 jest.mock('../../databases/sq_principal', () => ({ query: jest.fn(), transaction: jest.fn(), escape: (v) => `'${v}'` }));
 
-const { validar, planoComResultado } = require('../../controllers/compra/fornecedor_ocorrencia');
+const { validar } = require('../../controllers/compra/fornecedor_ocorrencia');
 
 describe('Ocorrências de fornecedor: validação do corpo', () => {
 	const base = { fornecedor: 5, tipo: 'RECLAMACAO', data: '2026-11-10', descricao: 'Entrega com embalagem rasgada' };
@@ -38,12 +38,5 @@ describe('Ocorrências de fornecedor: validação do corpo', () => {
 	test('tipo desconhecido e vínculo não numérico', () => {
 		const { problemas } = validar({ ...base, tipo: 'OUTRO', pedido: 'abc', nota: -1 }, '2026-11-14');
 		expect(problemas).toEqual(expect.arrayContaining(['Escolha o tipo da ocorrência.', 'Pedido de compra inválido.', 'Nota fiscal inválida.']));
-	});
-});
-
-describe('Ocorrências de fornecedor: resultado do encerramento', () => {
-	test('acrescenta o resultado ao plano com a data', () => {
-		expect(planoComResultado('Trocar a transportadora', 'Trocada', '2026-11-14')).toBe('Trocar a transportadora\n\nResultado (14/11/2026): Trocada');
-		expect(planoComResultado('', 'Sem reincidência', '2026-11-14')).toBe('Resultado (14/11/2026): Sem reincidência');
 	});
 });

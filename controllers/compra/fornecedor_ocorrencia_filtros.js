@@ -31,6 +31,7 @@ function campos() {
 		plano_acao: { rotulo: 'Plano de ação', grupo: 'Plano de ação', tipo: 'texto', sql: 'o.PLANO_ACAO' },
 		prazo_plano: { rotulo: 'Prazo do plano', grupo: 'Plano de ação', tipo: 'data', sql: 'o.PRAZO_PLANO' },
 		atrasada: { rotulo: 'Plano com prazo vencido (aberta)', grupo: 'Plano de ação', tipo: 'sn', sql: ATRASADO },
+		resultado: { rotulo: 'Resultado', grupo: 'Plano de ação', tipo: 'texto', sql: 'o.RESULTADO' },
 		encerrada_em: { rotulo: 'Data do encerramento', grupo: 'Plano de ação', tipo: 'data', sql: 'DATE(o.ENCERRADO_EM)' },
 		// Vínculos
 		pedido: { rotulo: 'Pedido de compra', grupo: 'Vínculos', tipo: 'numero', sql: 'o.PEDIDO' },
@@ -58,6 +59,7 @@ function colunas() {
 		gravidade: { rotulo: 'Gravidade', grupo: 'Ocorrência', tipo: 'texto', dado: 'gravidade_rotulo', ordem: 'gravidade' },
 		nota: { rotulo: 'Nota fiscal', grupo: 'Vínculos', tipo: 'texto', dado: 'nota_texto', ordem: 'nota' },
 		plano_acao: { rotulo: 'Plano de ação', grupo: 'Plano de ação', tipo: 'texto', dado: 'plano_resumo', ordem: false },
+		resultado: { rotulo: 'Resultado', grupo: 'Plano de ação', tipo: 'texto', dado: 'resultado_resumo', ordem: false },
 		encerrada_em: { rotulo: 'Encerrada em', grupo: 'Plano de ação', tipo: 'data', dado: 'encerrada_em', ordem: 'encerrada_em' },
 		fornecedor_documento: { rotulo: 'CNPJ/CPF', grupo: 'Fornecedor', tipo: 'texto', dado: 'fornecedor_documento', ordem: false },
 		fornecedor_cidade: { rotulo: 'Cidade/UF', grupo: 'Fornecedor', tipo: 'texto', dado: 'fornecedor_cidade_uf', ordem: 'fornecedor_cidade' },

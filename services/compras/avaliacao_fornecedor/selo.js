@@ -133,7 +133,7 @@ async function regrasDaCompra({ orcamento, fornecedor, podeD = false, podeC = fa
 	}
 	if (selo.classe === 'D' && par.bloquearD) {
 		if (!podeD) problemas.push({ codigo: 'classe_d', permissao: '1029.05', mensagem: `O fornecedor está na classe D (${selo.eliminatorio || `IQF ${selo.iqf}`}): a compra é bloqueada pelo parâmetro "Bloquear compra de fornecedor classe D".` });
-		else if (String(justificativa || '').trim().length < 10) problemas.push({ codigo: 'classe_d', exige_justificativa: true, mensagem: 'O fornecedor está na classe D: conte por que a compra precisa ser feita com ele (pelo menos 10 caracteres).' });
+		else if (String(justificativa || '').trim().length < 10) problemas.push({ codigo: 'classe_d', exige_justificativa: true, mensagem: 'O fornecedor está na classe D: ao finalizar, informe por que a compra precisa ser feita com ele (pelo menos 10 caracteres).' });
 	}
 	if (selo.classe === 'C' && par.bloquearC && !podeC) {
 		problemas.push({ codigo: 'classe_c', permissao: '1029.06', mensagem: `O fornecedor está na classe C (IQF ${selo.iqf}): a compra precisa da aprovação de quem tem a permissão "Aprovar compra de fornecedor classe C".` });

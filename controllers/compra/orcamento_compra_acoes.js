@@ -139,7 +139,7 @@ async function inserirObservacao(codigo, usuario, texto, transaction) {
 async function avaliacaoDoResumo(req, base) {
 	try {
 		const r = await seloAvaliacao.regrasDaCompra({
-			orcamento: base.codigo, fornecedor: base.fornecedor, justificativa: 'x'.repeat(10),
+			orcamento: base.codigo, fornecedor: base.fornecedor, justificativa: '',
 			podeD: await helper.verificarPermissao('1029.05', req.userId), podeC: await helper.verificarPermissao('1029.06', req.userId),
 		});
 		if (!r.ativa) return { ativa: false };

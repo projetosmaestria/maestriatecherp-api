@@ -19,6 +19,8 @@ do sistema "Usar a avaliação de fornecedores". Decisões: `saxweb-ia/decisoes/
 - **Ocorrências** (`/fornecedor_ocorrencia`, 1030): reclamação e não conformidade descontam pontos da qualidade (faixa
   `penalidade`); não conformidade gravíssima e fraude são eliminatórias; elogio e auditoria não mudam a nota. Gravar ou
   excluir recalcula o fornecedor (`calculo.recalcularFornecedor`, do mês da ocorrência até o corrente).
+  Encerrar pede o resultado do plano de ação, gravado em `RESULTADO` (`script_fornecedor_ocorrencia_resultado.sql`,
+  desktop 4.3.0.8); reabrir mantém o resultado, que pode ser revisto no próximo encerramento.
 - **Notas manuais** (`services/compras/avaliacao_fornecedor/notas.js`): 1 a 5, uma por pedido, tipo e usuário.
   Atendimento (A) ao finalizar o orçamento (`nota_atendimento` no corpo de `/orcamentos_compra/:id/finalizar`) ou em
   "Avaliar o fornecedor" do pedido; conformidade da entrega (C) ao encerrar a conferência do recebimento
@@ -46,7 +48,8 @@ tem 1029.01) os documentos que vencem dentro dos dias de aviso do tipo ou vencer
   `avaliacao_iqf`), `GET /orcamentos_compra/:id` e `/:id/resumo` (`avaliacao_fornecedor`: selo e avisos do que vai
   impedir a finalização), `GET /cotacoes_compra/:id` (`avaliacao`: selo por fornecedor e `notas`).
 - Nota da cotação (decisão 12): no item, o menor custo líquido do mapa (desconto e IPI) vale 100; nota = peso do preço
-  (parâmetro, padrão 60%) × nota do preço + o restante × IQF. Fornecedor sem avaliação ou em observação: só o preço.
+  (parâmetro, padrão 60%) × nota do preço + o restante × IQF. Fornecedor sem avaliação ou em observação: IQF neutro = mínimo da
+  classe B (decisão de 14/11/2026), para não ficar acima de um fornecedor bem avaliado só pelo preço.
 - Ao finalizar o orçamento (`regrasDaCompra`): categoria que não aceita fornecedor sem homologação → só fornecedor H
   (409); classe D com o bloqueio ligado → 403 sem 1029.05, 422 `campo: justificativa_classe_d` sem justificativa; classe
   C com a aprovação ligada → 403 sem 1029.06. A classe e a justificativa ficam na auditoria do orçamento.

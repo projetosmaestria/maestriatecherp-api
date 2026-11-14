@@ -52,7 +52,7 @@ const GRAVIDADES = Object.fromEntries(filtros.GRAVIDADES.map((t) => [t.valor, t.
 const SITUACOES = { A: 'Aberta', E: 'Encerrada' };
 const ROTULOS = {
 	fornecedor: 'Fornecedor', pedido: 'Pedido de compra', nota: 'Nota fiscal', tipo: 'Tipo', gravidade: 'Gravidade', data: 'Data',
-	descricao: 'Descrição', plano_acao: 'Plano de ação', prazo_plano: 'Prazo do plano', situacao: 'Situação',
+	descricao: 'Descrição', plano_acao: 'Plano de ação', prazo_plano: 'Prazo do plano', resultado: 'Resultado', situacao: 'Situação',
 };
 const LOG = { tabela: 'fornecedor_ocorrencia', entidade: 'Ocorrência de fornecedor', rotulos: ROTULOS };
 
@@ -154,7 +154,7 @@ function condicoes(q) {
 	const palavras = String(q.texto || '').trim().split(/\s+/).filter(Boolean).slice(0, 8);
 	palavras.forEach((t, i) => {
 		repl[`t${i}`] = `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-		const ou = [`f.RAZAO_SOCIAL LIKE :t${i}`, `f.NOME_FANTASIA LIKE :t${i}`, `f.CNPJ LIKE :t${i}`, `o.DESCRICAO LIKE :t${i}`, `o.PLANO_ACAO LIKE :t${i}`];
+		const ou = [`f.RAZAO_SOCIAL LIKE :t${i}`, `f.NOME_FANTASIA LIKE :t${i}`, `f.CNPJ LIKE :t${i}`, `o.DESCRICAO LIKE :t${i}`, `o.PLANO_ACAO LIKE :t${i}`, `o.RESULTADO LIKE :t${i}`];
 		if (/^\d+$/.test(t)) { repl[`n${i}`] = Number(t); ou.push(`o.ID = :n${i}`, `o.PEDIDO = :n${i}`, `o.FORNECEDOR = :n${i}`, `n.NUMERO_NF = :n${i}`); }
 		where.push(`(${ou.join(' OR ')})`);
 	});
@@ -196,6 +196,7 @@ function linha(l) {
 		eliminatoria: l.tipo === 'FRAUDE' || (l.tipo === 'NAO_CONFORMIDADE' && l.gravidade === 'GRAVISSIMA'),
 		data: l.data, descricao: l.descricao || '', descricao_resumo: resumo(l.descricao),
 		plano_acao: l.plano_acao || '', plano_resumo: resumo(l.plano_acao), prazo_plano: l.prazo_plano || null,
+		resultado: l.resultado || '', resultado_resumo: resumo(l.resultado),
 		atrasada: l.atrasada === 'S', situacao: l.situacao, situacao_rotulo: SITUACOES[l.situacao] || l.situacao,
 		encerrada_em: l.encerrada_em || null, encerrada_por: l.encerrada_por || '',
 		usuario_nome: l.usuario_nome || '', data_cadastro: l.data_cadastro || null,
@@ -205,7 +206,7 @@ function linha(l) {
 const COLUNAS_SQL = () => `o.ID id, o.FORNECEDOR fornecedor, ${filtros.FORNECEDOR} fornecedor_nome, TRIM(f.RAZAO_SOCIAL) fornecedor_razao,
 	TRIM(f.CNPJ) fornecedor_documento, TRIM(f.CIDADE) fornecedor_cidade, TRIM(f.ESTADO) fornecedor_uf,
 	o.PEDIDO pedido, o.NOTA nota, n.NUMERO_NF nota_numero, n.SERIE nota_serie, o.TIPO tipo, o.GRAVIDADE gravidade,
-	DATE_FORMAT(o.DATA, '%Y-%m-%d') data, o.DESCRICAO descricao, o.PLANO_ACAO plano_acao,
+	DATE_FORMAT(o.DATA, '%Y-%m-%d') data, o.DESCRICAO descricao, o.PLANO_ACAO plano_acao, o.RESULTADO resultado,
 	DATE_FORMAT(o.PRAZO_PLANO, '%Y-%m-%d') prazo_plano, ${filtros.ATRASADO} atrasada, o.SITUACAO situacao,
 	DATE_FORMAT(o.ENCERRADO_EM, '%Y-%m-%d %H:%i') encerrada_em, TRIM(ve.NOME) encerrada_por, TRIM(v.NOME) usuario_nome,
 	DATE_FORMAT(o.DATA_CADASTRO, '%Y-%m-%d %H:%i') data_cadastro`;
@@ -259,7 +260,7 @@ function paraLog(r) {
 	return {
 		fornecedor: r.fornecedor ? `${r.fornecedor} - ${r.fornecedor_nome}` : '', pedido: r.pedido || '', nota: r.nota_texto || '',
 		tipo: TIPOS[r.tipo] || r.tipo, gravidade: GRAVIDADES[r.gravidade] || '', data: br(r.data), descricao: r.descricao,
-		plano_acao: r.plano_acao, prazo_plano: br(r.prazo_plano), situacao: SITUACOES[r.situacao] || r.situacao,
+		plano_acao: r.plano_acao, prazo_plano: br(r.prazo_plano), resultado: r.resultado || '', situacao: SITUACOES[r.situacao] || r.situacao,
 	};
 }
 
@@ -353,14 +354,6 @@ module.exports.destroy = async function (req, res) {
 	}
 };
 
-/** Texto do plano de ação com o resultado do encerramento acrescentado (a tabela não tem coluna própria). */
-function planoComResultado(plano, resultado, quando = hojeIso()) {
-	const r = String(resultado || '').trim();
-	if (!r) return plano || '';
-	const data = quando.split('-').reverse().join('/');
-	return `${String(plano || '').trim()}${plano ? '\n\n' : ''}Resultado (${data}): ${r}`;
-}
-
 module.exports.encerrar = async function (req, res) {
 	try {
 		if (!await exigir(req, res, PERMISSOES.encerrar)) return;
@@ -371,8 +364,8 @@ module.exports.encerrar = async function (req, res) {
 		const resultado = String((req.body || {}).resultado || '').trim();
 		if (!resultado) return res.status(422).json({ message: 'Informe o resultado do plano de ação para encerrar.', erros: ['Informe o resultado do plano de ação para encerrar.'] });
 		if (resultado.length > 2000) return res.status(422).json({ message: 'O resultado vai até 2.000 caracteres.', erros: ['O resultado vai até 2.000 caracteres.'] });
-		await executar(`UPDATE ${PRI()}.fornecedor_ocorrencia SET SITUACAO = 'E', ENCERRADO_EM = NOW(), ENCERRADO_POR = :usuario, PLANO_ACAO = :plano WHERE ID = :id`,
-			{ id, usuario: Number(req.userId) || 0, plano: planoComResultado(antes.plano_acao, resultado) });
+		await executar(`UPDATE ${PRI()}.fornecedor_ocorrencia SET SITUACAO = 'E', ENCERRADO_EM = NOW(), ENCERRADO_POR = :usuario, RESULTADO = :resultado WHERE ID = :id`,
+			{ id, usuario: Number(req.userId) || 0, resultado });
 		const depois = await ler(id);
 		await auditoria.registrar(req, { ...LOG, registroId: id, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: `Encerrada: ${antes.tipo_rotulo} - ${antes.fornecedor_nome}` });
 		res.json(depois);
@@ -473,5 +466,4 @@ module.exports.notas = async function (req, res) {
 };
 
 module.exports.validar = validar;
-module.exports.planoComResultado = planoComResultado;
 module.exports.PERMISSOES = PERMISSOES;

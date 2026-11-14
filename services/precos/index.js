@@ -10,6 +10,7 @@ const bloqueio = require('./bloqueio');
 const extensoes = require('./extensoes');
 const reajuste = require('./reajuste');
 const produto = require('./produto');
+const grade = require('./grade');
 const { emTransacao } = require('./banco');
 
 /**
@@ -51,7 +52,7 @@ async function atualizarCustoPelaComposicao(produto, { transaction = null, usuar
 }
 
 module.exports = {
-	calculo, tabelas, custoMedio, bloqueio, extensoes, reajuste, produto,
+	calculo, tabelas, custoMedio, bloqueio, extensoes, reajuste, produto, grade,
 	// atalhos mais usados
 	atualizarCustoEPrecos,
 	atualizarCustoPelaComposicao,
