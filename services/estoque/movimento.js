@@ -632,6 +632,14 @@ async function lotesPedidoCompra(dados, opcoes = {}) {
 	return lotesServico.lotesPedidoCompra(ambiente(opcoes), dados);
 }
 
+/**
+ * Conferência do recebimento do pedido de compra (lotes_series_comp; cria o lote novo com o fornecedor do pedido, não
+ * mexe em saldo): { ordem, fornecedor, itens: [{ sequencia, produto, quantidade, lotes }] }. Ver lotes.separarCompra.
+ */
+async function separarLotesCompra(dados, opcoes = {}) {
+	return lotesServico.separarCompra(ambiente(opcoes), { ...dados, opcoes });
+}
+
 /** Lote de montagem finalizado: lotes usados dos componentes e lotes do produto montado ({ lote, componentes, acabados }). */
 async function concluirLotesMontagem(dados, opcoes = {}) {
 	return lotesServico.concluirMontagem(ambiente(opcoes), dados);
@@ -646,5 +654,5 @@ function responderErro(res, erro) {
 
 module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
-	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, concluirLotesMontagem, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
+	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };

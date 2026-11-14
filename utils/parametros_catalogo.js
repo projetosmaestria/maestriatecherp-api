@@ -424,6 +424,20 @@ const ETIQUETAS_EMPRESA = {
 	DECIMAL_PROD_UNIT_VENDAS: { tipo: 'numero', min: 0, max: 7, rotulo: 'Casas decimais do valor unitário nas vendas', ajuda: `Casas decimais dos valores unitários (preços e custos) nas vendas desta empresa.${NA_ETIQUETA}, o preço de venda, o preço unitário e os custos dos itens aparecem com estas casas; em branco, vale a casa decimal do valor unitário da empresa.` },
 };
 
+// Compras > Pedidos: conferência do recebimento (separação do pedido de compra; VENDAS/SeparPedido.pas com COMP_VEND = 'C'
+// no desktop). Feita pelo aplicativo e pelo SAX Web (services/compra/conferencia_recebimento.js); grava nos mesmos campos
+// que a nota de entrada do desktop lê. Decisões de 13/11/2026.
+const CONFERENCIA_SISTEMA = {
+	SEPAR_SUPERIOR_COMPRA: { ...SN, rotulo: 'Conferir acima da quantidade do pedido de compra', ajuda: 'Com "Sim", a conferência do recebimento (aplicativo, SAX Web e a separação do pedido de compra do SAX desktop) aceita uma quantidade conferida maior que o saldo do item (pedido menos o que já entrou por nota). Com "Não", o conferido fica limitado ao saldo e a leitura que passa dele é recusada e registrada como ocorrência. Vale para todas as empresas.' },
+	EXIGIR_PRAZO_VALIDADE_LOTE_MONT: { ...LOTES_SISTEMA.EXIGIR_PRAZO_VALIDADE_LOTE_MONT, ajuda: `${LOTES_SISTEMA.EXIGIR_PRAZO_VALIDADE_LOTE_MONT.ajuda} Na conferência do recebimento, o lote novo informado também só é aceito com a validade.` },
+};
+const CONFERENCIA_EMPRESA = {
+	conferencia_cega_compra: { ...SN, padrao: 'N', tabela: 'empresa_parametros', rotulo: 'Conferência do recebimento às cegas', ajuda: 'Com "Sim", o aplicativo e o SAX Web não mostram a quantidade pedida nem o saldo dos itens durante a conferência do recebimento: o conferente conta o que chegou sem saber quanto era esperado, e só no resumo final aparecem as diferenças (faltou, sobrou). Separado da separação cega dos pedidos de venda.' },
+	SETOR_PADRAO_SEPAR_PED: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Setor padrão da separação e da conferência (código)', ajuda: 'Código do setor que já vem na conferência do recebimento (e na separação de pedidos do SAX desktop) quando o pedido não tem setor. Trocar o setor na conferência exige a permissão 028.10 (Alterar setor da separação). Zero deixa sem setor padrão.' },
+	UTILIZA_LEITOR: { ...SN, rotulo: 'Usar leitor de código de barras na separação (SAX desktop)', ajuda: 'Só no SAX desktop: com "Sim", a separação de pedidos abre a tela com leitor. No aplicativo e no SAX Web, a conferência do recebimento sempre aceita a leitura do código de barras e também a digitação da quantidade.' },
+	SEPAR_AUTO_COMPRA: { ...COMPRAS_EMPRESA.SEPAR_AUTO_COMPRA, ajuda: `${COMPRAS_EMPRESA.SEPAR_AUTO_COMPRA.ajuda} Itens reprovados nunca são separados. Com a separação automática, a conferência do recebimento já abre com esses itens conferidos.` },
+};
+
 // Separação e conferência de pedidos: aplicativo de celular (separação com o carrinho) e SAX Separação (conferência e
 // embalagem no Windows). Ficam em empresa_parametros, empresa_param_status_separacao e empresa_param_status_conferencia
 // (só do SAX Web); a aba do aplicativo em Empresas > Parâmetros da empresa grava os mesmos campos.
@@ -477,6 +491,7 @@ const ASSUNTOS = {
 	acertos_estoque: { rotulo: 'Estoque: acertos de estoque', icone: 'fa-balance-scale-right', sistema: ACERTOS_SISTEMA, empresa: ACERTOS_EMPRESA },
 	transferencias_setores: { rotulo: 'Estoque: transferências entre setores', icone: 'fa-exchange-alt', sistema: TRANSFERENCIAS_SISTEMA, empresa: TRANSFERENCIAS_EMPRESA },
 	requisicoes: { rotulo: 'Estoque: requisições', icone: 'fa-dolly', sistema: REQUISICOES_SISTEMA, empresa: REQUISICOES_EMPRESA },
+	conferencia_recebimento: { rotulo: 'Compras: conferência do recebimento', icone: 'fa-clipboard-check', sistema: CONFERENCIA_SISTEMA, empresa: CONFERENCIA_EMPRESA },
 	necessidade_compra: { rotulo: 'Compras: necessidade de compra', icone: 'fa-cart-arrow-down', sistema: NECESSIDADE_SISTEMA, empresa: NECESSIDADE_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },
