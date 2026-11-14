@@ -11,7 +11,8 @@ const { catalogoPublico } = require('../../utils/filtro_avancado');
 
 const SQL = {
     SITUACAO: "IF(IFNULL(p.RESULTADO, '') <> '', 'erro', 'aguardando')",
-    ORIGEM: "IF(IFNULL(p.CONTEUDO_JSON, '') LIKE '%\"origem\":\"SAXWEB\"%', 'SAXWEB', 'DESKTOP')",
+    // SAX Web: marcadas pela web (ProJuris) ou de integração que só a web envia (XKEYchat)
+    ORIGEM: "IF(p.API = 'XKEYCHAT' OR IFNULL(p.CONTEUDO_JSON, '') LIKE '%\"origem\":\"SAXWEB\"%', 'SAXWEB', 'DESKTOP')",
     CLIENTE: "IFNULL(NULLIF(TRIM(cl.APELIDO), ''), cl.NOME)",
     RECEBIDO: "IF(IFNULL(cr.VALOR_PAGO, 0) > 0, 'S', 'N')",
 };

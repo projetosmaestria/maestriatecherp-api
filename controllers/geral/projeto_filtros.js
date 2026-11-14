@@ -48,7 +48,7 @@ function campos(f = '') {
 		ativo: { rotulo: 'Ativo', grupo: 'Identificação', tipo: 'sn', sql: sn('projeto.ATIVO') },
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Identificação', tipo: 'data', sql: data('projeto.DATA_CADASTRO') },
 		observacao: { rotulo: 'Observação', grupo: 'Identificação', tipo: 'texto', sql: 'CAST(projeto.OBS_DESCRICAO AS CHAR)' },
-		projuris_id: { rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: 'CAST(NULLIF(projeto.PROJURIS_ID, 0) AS CHAR)', ajuda: 'Unidade (nível 2) do ProJuris ligada ao projeto. Vazio: sem vínculo.' },
+		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: 'CAST(NULLIF(projeto.PROJURIS_ID, 0) AS CHAR)', ajuda: 'Unidade (nível 2) do ProJuris ligada ao projeto. Vazio: sem vínculo.' },
 
 		// Vínculos
 		cliente: { rotulo: 'Cliente (nome)', grupo: 'Vínculos', tipo: 'texto', sql: NOME.cliente(), semValor: '(projeto.LIG_ID_CLIENTE IS NULL OR projeto.LIG_ID_CLIENTE = 0)' },
@@ -109,7 +109,7 @@ function colunas(f = '') {
 		ultimo_lancamento: { rotulo: 'Último lançamento', grupo: 'Movimento', tipo: 'data', sql: MOV.ultimo(f) },
 		qtd_atividades: { rotulo: 'Atividades', grupo: 'Movimento', tipo: 'numero', sql: `NULLIF(${MOV.atividades()}, 0)` },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Identificação', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
-		projuris_id: { rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: 'NULLIF(projeto.PROJURIS_ID, 0)' },
+		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: 'NULLIF(projeto.PROJURIS_ID, 0)' },
 	};
 }
 
@@ -145,9 +145,9 @@ const semImplantacao = (catalogo) => Object.fromEntries(Object.entries(catalogo)
 const camposDisponiveis = async (f = '') => ((await temDatasImplantacao()) ? campos(f) : semImplantacao(campos(f)));
 const colunasDisponiveis = async (f = '') => ((await temDatasImplantacao()) ? colunas(f) : semImplantacao(colunas(f)));
 
-/** Todos os campos valem para quem consulta a tela. */
-async function permitido() {
-	return () => true;
+/** Todos os campos valem para quem consulta a tela, menos o código no ProJuris sem a integração ligada (utils/projuris_campo.js). */
+async function permitido(req) {
+	return require('../../utils/projuris_campo').permitido(req);
 }
 
 /** GET /projeto/filtros — campos, operadores e filtros prontos. */

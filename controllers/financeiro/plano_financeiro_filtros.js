@@ -74,7 +74,7 @@ function campos(f = SEM) {
 		cod_relacional: {
 			rotulo: 'Código relacional', grupo: 'Natureza', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(plano_financeiro.COD_RELACIONAL), '0'), '')",
 		},
-		projuris_id: {
+		projuris_id: { projuris: true,
 			rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(plano_financeiro.PROJURIS_ID), '0'), '')",
 			ajuda: 'Plano de contas do ProJuris ligado a este plano. Vazio: sem vínculo.',
 		},
@@ -116,7 +116,7 @@ function colunas(f = SEM) {
 		total_result: { rotulo: 'Totaliza na previsão', grupo: 'Natureza', tipo: 'sn', dado: 'total_result', ordem: false },
 		cod_relacional: { rotulo: 'Código relacional', grupo: 'Natureza', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(plano_financeiro.COD_RELACIONAL), '0'), '')", ordem: false },
 		dre: { rotulo: 'Modelos de DRE', grupo: 'Natureza', tipo: 'numero', sql: `NULLIF(${MOV.dre()}, 0)`, ordem: false },
-		projuris_id: { rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(plano_financeiro.PROJURIS_ID), '0'), '')", ordem: false },
+		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(plano_financeiro.PROJURIS_ID), '0'), '')", ordem: false },
 
 		lancamentos: { rotulo: 'Lançamentos', grupo: 'Movimento', tipo: 'numero', sql: `NULLIF(${lancamentos(f)}, 0)`, ordem: false },
 		qtd_pagar: { rotulo: 'Contas a pagar', grupo: 'Movimento', tipo: 'numero', sql: `NULLIF(${MOV.pagar(f)}, 0)`, ordem: false },
@@ -146,9 +146,9 @@ const ATALHOS = [
 	},
 ];
 
-/** Todos os campos valem para quem consulta a tela. */
-async function permitido() {
-	return () => true;
+/** Todos os campos valem para quem consulta a tela, menos o código no ProJuris sem a integração ligada (utils/projuris_campo.js). */
+async function permitido(req) {
+	return require('../../utils/projuris_campo').permitido(req);
 }
 
 /** GET /plano_financeiro/filtros — campos, operadores, opções das listas e filtros prontos. */

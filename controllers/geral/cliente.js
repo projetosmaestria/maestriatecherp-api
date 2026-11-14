@@ -289,7 +289,7 @@ module.exports.index = async function (req, res) {
 		params.somente_total = req.query.somente_total === '1'
 		if (req.query.colunas) {
 			const catalogo = filtrosCliente.colunas()
-			params.colunas_extra = colunasGrid.colunasValidas(catalogo, req.query.colunas)
+			params.colunas_extra = colunasGrid.colunasValidas(catalogo, req.query.colunas, await filtrosCliente.permitido(req))
 				.filter((c) => catalogo[c].sql).map((c) => [catalogo[c].sql, `col_${c}`])
 		}
 		const clientes = await ClienteService.list(params)

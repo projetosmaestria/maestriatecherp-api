@@ -340,7 +340,7 @@ module.exports.index = async function (req, res) {
 
 		// Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
 		const catalogo = filtrosPlano.colunas(filial);
-		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas).filter((c) => catalogo[c].sql) : [];
+		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas, await filtrosPlano.permitido(req)).filter((c) => catalogo[c].sql) : [];
 
 		const opcoes = { where: { [Op.and]: where }, order: [[campo, ordem]] };
 		if (extras.length) opcoes.attributes = { include: extras.map((c) => [Sequelize.literal(catalogo[c].sql), `col_${c}`]) };

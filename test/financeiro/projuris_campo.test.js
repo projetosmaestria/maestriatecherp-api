@@ -170,3 +170,61 @@ describe('catálogos de colunas e filtro avançado', () => {
 		expect(colunas.projuris_id.padrao).toBeFalsy();
 	});
 });
+
+describe('coluna e filtro "Código no ProJuris" escondidos sem a integração ligada', () => {
+	const colunasGrid = require('../../utils/colunas_grid');
+	const { compilar, catalogoPublico, ErroFiltro } = require('../../utils/filtro_avancado');
+	const filiais = require('../../utils/filiais_usuario');
+	const catalogos = {
+		centro_custo: require('../../controllers/financeiro/centro_custo_filtros'),
+		tipo_recebimento: require('../../controllers/financeiro/tipo_recebimento_filtros'),
+		contas_movimento: require('../../controllers/financeiro/contas_movimento_filtros'),
+		plano_financeiro: require('../../controllers/financeiro/plano_financeiro_filtros'),
+		cliente: require('../../controllers/geral/cliente_filtros'),
+		projeto: require('../../controllers/geral/projeto_filtros'),
+		projeto_atividade: require('../../controllers/geral/projeto_atividade_filtros'),
+		colaborador: require('../../controllers/vendas/colaborador_filtros'),
+	};
+	const req = { userId: 1, headers: {} };
+
+	test.each(Object.keys(catalogos))('%s: projuris_id marcado nos dois catálogos', (nome) => {
+		const m = catalogos[nome];
+		expect(m.campos('').projuris_id).toMatchObject({ projuris: true, rotulo: 'Código no ProJuris' });
+		expect(m.colunas('').projuris_id).toMatchObject({ projuris: true, rotulo: 'Código no ProJuris' });
+	});
+
+	test.each(Object.keys(catalogos))('%s: nenhuma empresa com a integração = fora da grid, do catálogo e do filtro', async (nome) => {
+		http.empresasAtivas.mockResolvedValueOnce([]);
+		const m = catalogos[nome];
+		const permitido = await m.permitido(req);
+		expect(colunasGrid.colunasValidas(m.colunas(''), 'projuris_id', permitido)).not.toContain('projuris_id');
+		expect(colunasGrid.catalogoPublico(m.colunas(''), permitido).map((c) => c.coluna)).not.toContain('projuris_id');
+		expect(catalogoPublico(m.campos(''), permitido).map((c) => c.campo)).not.toContain('projuris_id');
+		expect(() => compilar({ op: 'E', itens: [{ campo: 'projuris_id', operador: 'preenchido' }] }, m.campos(''), { permitido })).toThrow(ErroFiltro);
+		// os outros campos continuam
+		expect(catalogoPublico(m.campos(''), permitido).length).toBe(Object.keys(m.campos('')).length - 1);
+	});
+
+	test.each(Object.keys(catalogos))('%s: com a integração numa empresa liberada, a coluna e o filtro aparecem', async (nome) => {
+		http.empresasAtivas.mockResolvedValueOnce([{ empresaId: 1 }]);
+		filiais.permitidas.mockResolvedValueOnce([1]);
+		const m = catalogos[nome];
+		const permitido = await m.permitido(req);
+		expect(colunasGrid.colunasValidas(m.colunas(''), 'projuris_id', permitido)).toContain('projuris_id');
+		expect(compilar({ op: 'E', itens: [{ campo: 'projuris_id', operador: 'preenchido' }] }, m.campos(''), { permitido }).sql).toMatch(/PROJURIS_ID/);
+	});
+
+	test('integração só em empresa não liberada ao usuário: escondido', async () => {
+		http.empresasAtivas.mockResolvedValueOnce([{ empresaId: 2 }]);
+		filiais.permitidas.mockResolvedValueOnce([1]);
+		const permitido = await catalogos.cliente.permitido(req);
+		expect(permitido('projuris_id', catalogos.cliente.colunas('').projuris_id)).toBe(false);
+		expect(permitido('nome', { rotulo: 'Nome' })).toBe(true);
+	});
+
+	test('falha ao consultar a integração (base sem a tabela): escondido, sem erro', async () => {
+		http.empresasAtivas.mockRejectedValueOnce(Object.assign(new Error("Table 'integracao_projuris' doesn't exist"), { original: { code: 'ER_NO_SUCH_TABLE' } }));
+		const permitido = await catalogos.centro_custo.permitido(req);
+		expect(permitido('projuris_id', { projuris: true })).toBe(false);
+	});
+});

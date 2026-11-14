@@ -68,7 +68,7 @@ function campos() {
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Datas', tipo: 'data', sql: 'tip_rece.DATA_CADASTRO' },
 
 		// Integração com o ProJuris (aba ProJuris do desktop)
-		projuris_id: {
+		projuris_id: { projuris: true,
 			rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(TRIM(tip_rece.PROJURIS_ID), '')",
 			ajuda: 'Tipo de pagamento do ProJuris (BOLETO, PIX, CARTAO, TRANSFERENCIA, DINHEIRO...). Vazio: sem vínculo.',
 		},
@@ -99,7 +99,7 @@ function colunas() {
 		get conta_cartao() { return { rotulo: 'Conta do cartão', grupo: 'Contas e movimento', tipo: 'texto', sql: nomeConta('tip_rece.CONTA_CARTAO') }; },
 		no_site: { rotulo: 'No site', grupo: 'Identificação', tipo: 'sn', dado: 'no_site', ordem: false },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
-		projuris_id: { rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(TRIM(tip_rece.PROJURIS_ID), '')" },
+		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(TRIM(tip_rece.PROJURIS_ID), '')" },
 	};
 }
 
@@ -111,9 +111,9 @@ const ATALHOS = [
 	{ nome: 'Disponíveis no site', definicao: { op: 'E', itens: [{ campo: 'no_site', operador: 'sim' }] } },
 ];
 
-/** Todos os campos valem para quem consulta a tela. */
-async function permitido() {
-	return () => true;
+/** Todos os campos valem para quem consulta a tela, menos o código no ProJuris sem a integração ligada (utils/projuris_campo.js). */
+async function permitido(req) {
+	return require('../../utils/projuris_campo').permitido(req);
 }
 
 /** GET /tipo_recebimento/filtros — campos, operadores, opções das listas e filtros prontos. */

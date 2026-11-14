@@ -50,6 +50,17 @@ async function integracaoAtiva(req) {
     return ativas.some((a) => permitidas === null || permitidas.includes(a.empresaId));
 }
 
+/*
+ * Coluna e filtro "Código no ProJuris" das listagens: marcados com `projuris: true` nos catálogos (COLUNAS e CAMPOS) e
+ * escondidos quando nenhuma empresa liberada ao usuário tem a integração ligada (a mesma regra do campo no cadastro).
+ * Falha ao consultar (base sem a tabela da integração) = escondido.
+ *   permitido(req) => (chave, campo) => boolean     para o `permitido` dos catálogos
+ */
+async function permitido(req) {
+    const ativa = await integracaoAtiva(req).catch(() => false);
+    return (chave, c) => ativa || !(c && c.projuris);
+}
+
 const colunaFaltando = (e) => /Unknown column|ER_BAD_FIELD_ERROR/i.test(String((e && (e.original && e.original.code)) || '') + String((e && e.message) || ''));
 const limpar = (v) => (v === null || v === undefined || String(v).trim() === '' || String(v).trim() === '0' ? null : String(v).trim());
 
@@ -91,4 +102,4 @@ async function lerVarios(db, tabela, chave, ids) {
     }
 }
 
-module.exports = { ROTULO, validar, doCorpo, integracaoAtiva, ler, gravar, lerVarios, limpar };
+module.exports = { ROTULO, validar, doCorpo, integracaoAtiva, permitido, ler, gravar, lerVarios, limpar };

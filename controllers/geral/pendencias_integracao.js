@@ -32,7 +32,11 @@ const PERMISSOES = {
     excluir: { codigos: ['433.112'], funcao: 'Excluir Pendências ProJuris (433.112)', caminho: CAMINHO_433 },
 };
 const NOMES_API = { XKEYCHAT: 'XKEYchat', PROJURIS: 'ProJuris', XKEY: 'SAX Web (antigo)', MERCOS: 'Mercos', CONCILIADORA: 'Conciliadora', ONVIO: 'Onvio' };
-const NOMES_OBJETO = { CONTA_RECEBER: 'Título a receber', CONTA_PAGAR: 'Título a pagar', CLIENTE: 'Cliente', PRODUTO: 'Produto', NOTA_FISCAL: 'Nota fiscal', PEDIDO_VENDA: 'Pedido de venda' };
+const NOMES_OBJETO_FIXOS = { CONTA_RECEBER: 'Título a receber', CONTA_PAGAR: 'Título a pagar', CLIENTE: 'Cliente', PRODUTO: 'Produto', NOTA_FISCAL: 'Nota fiscal', PEDIDO_VENDA: 'Pedido de venda',
+	CARACTERISTICA_GRADE: 'Característica de grade', ESTOQUE_PRODUTO: 'Estoque do produto', GRADE: 'Grade', PRECO_PRODUTO: 'Preço do produto', PEDIDO: 'Pedido',
+	ORCAMENTO: 'Orçamento', MENSAGEM: 'Mensagem', COBRANCA: 'Cobrança', FATURAMENTO: 'Faturamento', LINK_PAGAMENTO: 'Link de pagamento', FORNECEDOR: 'Fornecedor' };
+// Tipo de registro sem nome cadastrado: o código em texto ("ESTOQUE_PRODUTO" → "Estoque produto")
+const NOMES_OBJETO = new Proxy(NOMES_OBJETO_FIXOS, { get: (t, k) => (typeof k !== 'string' || !k ? t[k] : t[k] || (k.charAt(0) + k.slice(1).toLowerCase()).replace(/_/g, ' ')) });
 const nomeApi = (a) => NOMES_API[a] || String(a || '').replace(/_/g, ' ').toLowerCase().replace(/(^|\s)\S/g, (x) => x.toUpperCase());
 
 async function pode(req, tipo) {
@@ -112,7 +116,7 @@ async function consultar(req, { todas = false } = {}) {
             id: l.id, api: l.api, api_nome: nomeApi(l.api), objeto: l.objeto, objeto_nome: NOMES_OBJETO[l.objeto] || l.objeto, id_objeto: l.id_objeto,
             empresa: l.empresa, empresa_nome: l.empresa_nome || '', data_cadastro: l.data_cadastro, data_integracao: l.data_integracao,
             situacao: texto(l.resultado) ? 'erro' : 'aguardando', resultado: texto(l.resultado), tentativas: Number(conteudo.tentativas) || 0,
-            origem: conteudo.origem === 'SAXWEB' ? 'SAX Web' : 'SAX desktop', ultimo_evento: eventos.length ? eventos[eventos.length - 1].evento : '',
+            origem: conteudo.origem === 'SAXWEB' || l.api === 'XKEYCHAT' ? 'SAX Web' : 'SAX desktop', ultimo_evento: eventos.length ? eventos[eventos.length - 1].evento : '',
             documento: l.documento || '', cliente_nome: l.cliente_nome || '', valor: l.valor === null ? null : Number(l.valor), valor_pago: Number(l.valor_pago) || 0, vencimento: l.vencimento,
             reprocessa_na_web: l.api === 'PROJURIS' && l.objeto === 'CONTA_RECEBER',
         };

@@ -74,8 +74,10 @@ const ETAPAS = [
   ['Avaliação de fornecedores (IQF): avaliação ligada, grupos nas categorias, 63 pedidos com nota de 8 fornecedores (A, dois B, dois C, D, em observação e eliminatório por fraude), conferências, devolução, cotações, notas manuais, ocorrências e recálculo pela API', require('./dados/avaliacao_fornecedores')],
   ['Conferência do recebimento: pedido da Norte Paraná a conferir (caixa com 12 pelo código do fornecedor, lote e série), Ferragens Âncora em parte pelo Marcos no aplicativo com avaria e foto, Hidrotec com leitura fora do pedido e Cimentex encerrado com falta; Marcos com 028.09 sem 028.10 (pela API)', require('./dados/conferencia_recebimento')],
   ['Teste dourado dos impostos: empresas 11–13 em SP (normal, Simples, desconto implícito), clientes 9001–9008 e produtos 9001–9010 inativos, regras de ICMS/ST/DIFAL/FCP/IPI/PIS/COFINS/IBS/CBS e nota de origem 99001', require('./dados/fiscal_dourado')],
+  ['Atividades do projeto: duas obras com atividades concluídas, em andamento (uma com o fim estimado vencido) e não iniciadas, tipos de atividade, uma alterada e uma usada num título a receber (pela API)', require('./dados/projeto_atividades')],
   ['ProJuris (simulador): integração da empresa 1, códigos do ProJuris nos cadastros, unidades, clientes e títulos sincronizados, baixa enviada, parcial na fila, títulos com erro (transferência sem tipo ligado) e diferenças na conferência', require('./dados/projuris')],
   ['XKEYchat (simulador): integração da empresa 1, webhook, atendente/carteira no vendedor, clientes que não aceitam WhatsApp, modelos de carta (texto e aprovado), cobrança automática na web e envios (enviados, falha, bloqueados, na fila, cancelado)', require('./dados/xkeychat')],
+  ['Modelos de carta de cobrança: e-mail com repetição dos títulos (alterado), WhatsApp texto sem uso, modelo de mensagem do XKEYchat, e-mail da empresa 2; cotação aberta da empresa 1 enviada ao fornecedor pelo XKEYchat', require('./dados/modelos_carta')],
 ];
 
 (async () => {

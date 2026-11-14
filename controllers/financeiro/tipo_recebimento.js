@@ -296,7 +296,7 @@ module.exports.index = async function (req, res) {
 		if (q.somente_total === '1') return res.json({ total: await TipoReceb.count({ where: { [Op.and]: where } }) });
 		// Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
 		const catalogo = filtrosTipo.colunas();
-		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas).filter((c) => catalogo[c].sql) : [];
+		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas, await filtrosTipo.permitido(req)).filter((c) => catalogo[c].sql) : [];
 
 		let order = [['codigo', 'DESC']];
 		try {

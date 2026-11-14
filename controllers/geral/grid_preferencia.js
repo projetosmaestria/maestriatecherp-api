@@ -314,6 +314,11 @@ const TELAS = {
 		// VT, survey e projeto só nas bases com o script_projeto_vt_survey.sql
 		return { colunas: () => f.colunasDisponiveis(), permitido: f.permitido };
 	},
+	// Financeiro > Cadastros > Atividades do projeto (código no ProJuris só com a integração ligada)
+	projeto_atividades: () => {
+		const f = require('./projeto_atividade_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Compras > Avaliação de fornecedores
 	avaliacao_fornecedor: () => {
 		const f = require('../compra/avaliacao_fornecedor_filtros');
@@ -372,6 +377,11 @@ const TELAS = {
 	// Financeiro > Cadastros > Feriados
 	feriados: () => {
 		const f = require('../financeiro/feriado_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Modelos de carta de cobrança
+	modelos_carta_cobranca: () => {
+		const f = require('../financeiro/modelo_carta_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Financeiro > Cadastros > Redes e bandeiras de cartão

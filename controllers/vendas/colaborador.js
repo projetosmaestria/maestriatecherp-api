@@ -88,7 +88,7 @@ module.exports.index = async function (req, res) {
 		params.somente_total = req.query.somente_total === '1';
 		if (req.query.colunas) {
 			const catalogo = filtrosColaborador.colunas();
-			params.colunas_extra = colunasGrid.colunasValidas(catalogo, req.query.colunas)
+			params.colunas_extra = colunasGrid.colunasValidas(catalogo, req.query.colunas, await filtrosColaborador.permitido(req))
 				.filter((c) => catalogo[c].sql).map((c) => [catalogo[c].sql, `col_${c}`]);
 		}
 		const colab = await ColaboradoresService.list(params);

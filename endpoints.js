@@ -99,6 +99,7 @@ module.exports = function (app) {
     app.use('/faturamentos', require('./routes/financeiro/faturamentos.js'));
     app.use('/contas_receber', require('./routes/financeiro/contas_receber.js'));
     app.use('/cobranca', require('./routes/financeiro/cobranca.js'));
+    app.use('/modelo_carta', require('./routes/financeiro/modelo_carta'));
     app.use('/contas_pagar', require('./routes/financeiro/contas_pagar.js'));
     app.use('/cheque_pagar', require('./routes/financeiro/cheque_pagar.js'));
     app.use('/talao_cheque', require('./routes/financeiro/talao_cheque.js'));

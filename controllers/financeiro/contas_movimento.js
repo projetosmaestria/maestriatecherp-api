@@ -689,7 +689,7 @@ module.exports.index = async function (req, res) {
 
         // Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
         const catalogo = filtrosConta.colunas();
-        const extras = req.query.colunas ? colunasGrid.colunasValidas(catalogo, req.query.colunas).filter((c) => catalogo[c].sql) : [];
+        const extras = req.query.colunas ? colunasGrid.colunasValidas(catalogo, req.query.colunas, await filtrosConta.permitido(req)).filter((c) => catalogo[c].sql) : [];
 
         let order = [["codigo", "DESC"]];
         try {

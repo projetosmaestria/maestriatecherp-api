@@ -263,6 +263,10 @@ const TELAS = {
 		const f = require('./projeto_filtros');
 		return { nome: 'Projetos (obras)', campos: f.campos(), permitido: f.permitido };
 	},
+	projeto_atividades: () => {
+		const f = require('./projeto_atividade_filtros');
+		return { nome: 'Atividades do projeto', campos: f.campos(), permitido: f.permitido };
+	},
 	avaliacao_fornecedor: () => {
 		const f = require('../compra/avaliacao_fornecedor_filtros');
 		return { nome: 'Avaliação de fornecedores', campos: f.campos(), permitido: f.permitido };
@@ -310,6 +314,10 @@ const TELAS = {
 	feriados: () => {
 		const f = require('../financeiro/feriado_filtros');
 		return { nome: 'Feriados', campos: f.campos(), permitido: f.permitido };
+	},
+	modelos_carta_cobranca: () => {
+		const f = require('../financeiro/modelo_carta_filtros');
+		return { nome: 'Modelos de carta de cobrança', campos: f.campos(), permitido: f.permitido };
 	},
 	bandeiras_cartao: () => {
 		const f = require('../financeiro/cartao_bandeira_filtros');

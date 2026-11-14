@@ -106,7 +106,7 @@ function campos() {
 		observacoes: { rotulo: 'Observações', grupo: 'Datas e observações', tipo: 'texto', sql: 'cad_clie.OBSERVACOES' },
 
 		// Integração com o ProJuris (a sincronização liga o cliente à pessoa do ProJuris)
-		projuris_id: { rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: 'CAST(NULLIF(cad_clie.PROJURIS_ID, 0) AS CHAR)', ajuda: 'Código da pessoa no ProJuris. Vazio: cliente não ligado ao ProJuris.' },
+		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: 'CAST(NULLIF(cad_clie.PROJURIS_ID, 0) AS CHAR)', ajuda: 'Código da pessoa no ProJuris. Vazio: cliente não ligado ao ProJuris.' },
 		nao_receber_whatsapp: { rotulo: 'Não receber mensagens por WhatsApp', grupo: 'Integração', tipo: 'sn', sql: "IF(cad_clie.NAO_RECEBER_WHATSAPP = 'S', 'S', 'N')", ajuda: 'O cliente pediu para não receber mensagens por WhatsApp (XKEYchat).' },
 	};
 }
@@ -159,7 +159,7 @@ function colunas() {
 		data_nasc: { rotulo: 'Nascimento / fundação', grupo: 'Datas e observações', tipo: 'data', sql: dataSql('cad_clie.DATA_NASC') },
 		data_recad: { rotulo: 'Recadastro', grupo: 'Datas e observações', tipo: 'data', sql: dataSql('cad_clie.DATA_RECAD') },
 		observacoes: { rotulo: 'Observações', grupo: 'Datas e observações', tipo: 'texto', sql: `NULLIF(TRIM(CAST(LEFT(cad_clie.OBSERVACOES, 200) AS CHAR)), '')`, ordem: false },
-		projuris_id: { rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: 'NULLIF(cad_clie.PROJURIS_ID, 0)' },
+		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: 'NULLIF(cad_clie.PROJURIS_ID, 0)' },
 		nao_receber_whatsapp: { rotulo: 'Não recebe WhatsApp', grupo: 'Integração', tipo: 'sn', sql: "IF(cad_clie.NAO_RECEBER_WHATSAPP = 'S', 'S', 'N')" },
 	};
 }
@@ -175,9 +175,9 @@ const ATALHOS = [
 	{ nome: 'Cadastrados nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'ultimos_dias', valor: 30 }] } },
 ];
 
-/** Todos os campos valem para quem consulta a tela (a carteira do vendedor é aplicada pela listagem). */
-async function permitido() {
-	return () => true;
+/** Todos os campos valem para quem consulta a tela (a carteira do vendedor é aplicada pela listagem), menos o código no ProJuris sem a integração ligada. */
+async function permitido(req) {
+	return require('../../utils/projuris_campo').permitido(req);
 }
 
 const doMapa = (mapa) => Object.entries(mapa).map(([valor, texto]) => ({ valor, texto }));

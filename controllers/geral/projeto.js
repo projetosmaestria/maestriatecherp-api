@@ -280,7 +280,7 @@ module.exports.index = async function (req, res) {
 
 		// Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
 		const catalogo = await filtrosProjeto.colunasDisponiveis(filial);
-		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas).filter((c) => catalogo[c].sql) : [];
+		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas, await filtrosProjeto.permitido(req)).filter((c) => catalogo[c].sql) : [];
 
 		// Ordem: JSON [{campo, ordem}] ou objeto (modais antigos); padrão: código decrescente (como antes)
 		let order = [['id_projeto', 'DESC']];
