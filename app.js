@@ -63,6 +63,8 @@
         require('./services/compras/avaliacao_fornecedor/cron').iniciarCron();
         // ProJuris: só com PROJURIS_AGENDADO=S (services/financeiro/projuris/cron.js)
         require('./services/financeiro/projuris/cron').iniciarCron();
+        // XKEYchat (fila de envios e cobrança automática): só com XKEYCHAT_AGENDADO=S (services/integracao/xkeychat_cron.js)
+        require('./services/integracao/xkeychat_cron').iniciarCron();
         
     }
 

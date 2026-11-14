@@ -15,5 +15,4 @@ process.env.DB_HOST = host;
 process.env.DB_PORT = process.env.DEMO_DB_PORT || '3307';
 process.env.DB_PREFIX = 'demo';
 process.env.COD_HASHED = '0';
-for (const v of ['PLUGZAPI_INSTANCIA', 'PLUGZAPI_TOKEN', 'PLUGZAPI_CLIENT_TOKEN', 'PLUGZAPI_TEST']) if (process.env[v] === undefined) process.env[v] = '';
 require('dotenv').config({ path: path.join(__dirname, '..', '..', '.env') });

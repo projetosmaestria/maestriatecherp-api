@@ -104,7 +104,7 @@ async function conferir(req, res, acao) {
         return null;
     }
     // Desativar vale também para uma integração ainda não refeita (ex.: registrada pela carga inicial e já desligada no desktop)
-    if (integracao.web === 'informativa' || (integracao.web === 'a_refatorar' && acao === 'ativar')) {
+    if (integracao.web === 'informativa' || (['a_refatorar', 'descontinuada'].includes(integracao.web) && acao === 'ativar')) {
         const onde = integracao.web === 'informativa'
             ? `Ela não é ativada por empresa: fica configurada em ${integracao.local}.`
             : integracao.aviso || `Esta integração ainda é configurada no SAX desktop (${integracao.caminhoDesktop}) e será refeita no SAX Web em breve.`;

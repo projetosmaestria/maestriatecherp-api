@@ -45,6 +45,7 @@ const ETAPAS = [
   ['PPCP: ordens de produção pela tela nova (pedidos fictícios, OP sem pedido, com pedidos, do grupo, duplicada, do gerador, apontada e encerrada)', require('./dados/ppcp_ordem_producao')],
   ['PPCP: previsão de carregamento (pedidos de comunicação visual com projeto, dealers, OPs com a etapa CARREGAMENTO e insumos)', require('./dados/previsao_carregamento')],
   ['Grades: uniforme com 35 variações, portão com composição e serviços, sem preço na tabela padrão, sem NCM, inativa com variação ativa, sem variação e estoque fora do estoque atual', require('./dados/grades')],
+  ['Características de grade: Estampa enviada ao site (valor com estrutura do item, valor sem uso, valor renomeado pelo desktop com variações fora da lista) na grade Camiseta estampada com modelo de nome, e Sabor sem uso (pela API)', require('./dados/caracteristicas_grade')],
   ['Redes/grupos: logos fictícias (iniciais na cor da marca) em Rede Auto Prime e Concessionárias Vale Sul, pela API', require('./dados/redes_logo')],
   ['Colaboradores: cadastro completo, RH, bloqueado, primeiro acesso, senha MD5 e liberação de filial', require('./dados/colaboradores_cadastro')],
   ['Empresas (filiais) para Parâmetros > Empresas: certificado vencendo, inativa e sem uso', require('./dados/empresas')],
@@ -74,6 +75,7 @@ const ETAPAS = [
   ['Conferência do recebimento: pedido da Norte Paraná a conferir (caixa com 12 pelo código do fornecedor, lote e série), Ferragens Âncora em parte pelo Marcos no aplicativo com avaria e foto, Hidrotec com leitura fora do pedido e Cimentex encerrado com falta; Marcos com 028.09 sem 028.10 (pela API)', require('./dados/conferencia_recebimento')],
   ['Teste dourado dos impostos: empresas 11–13 em SP (normal, Simples, desconto implícito), clientes 9001–9008 e produtos 9001–9010 inativos, regras de ICMS/ST/DIFAL/FCP/IPI/PIS/COFINS/IBS/CBS e nota de origem 99001', require('./dados/fiscal_dourado')],
   ['ProJuris (simulador): integração da empresa 1, códigos do ProJuris nos cadastros, unidades, clientes e títulos sincronizados, baixa enviada, parcial na fila, títulos com erro (transferência sem tipo ligado) e diferenças na conferência', require('./dados/projuris')],
+  ['XKEYchat (simulador): integração da empresa 1, webhook, atendente/carteira no vendedor, clientes que não aceitam WhatsApp, modelos de carta (texto e aprovado), cobrança automática na web e envios (enviados, falha, bloqueados, na fila, cancelado)', require('./dados/xkeychat')],
 ];
 
 (async () => {

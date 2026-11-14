@@ -236,6 +236,7 @@ module.exports = function (app) {
     app.use('/metas', require('./routes/vendas/metas'));
     app.use('/empresa_parametros', require('./routes/parametro/empresa_parametros'));
     app.use('/whatsapp', require('./routes/integracao/whatsapp'));
+    app.use('/xkeychat', require('./routes/integracao/xkeychat'));
     app.use('/caixa_carrinho', require('./routes/vendas/caixa_carrinho'));
     app.use('/separacao_ocorrencia', require('./routes/vendas/separacao_ocorrencia'));
 

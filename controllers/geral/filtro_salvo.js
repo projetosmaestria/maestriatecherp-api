@@ -17,6 +17,14 @@ const executar = (sql, replacements) => db_principal.query(sql, { replacements }
 
 // Telas com filtros avançados: catálogo de campos e quem pode usar cada campo
 const TELAS = {
+	xkeychat_envios: () => {
+		const f = require('../integracao/xkeychat_filtros');
+		return { nome: 'Envios do XKEYchat', campos: f.campos(), permitido: f.permitido };
+	},
+	pendencias_integracao: () => {
+		const f = require('./pendencias_integracao_filtros');
+		return { nome: 'Pendências de integração', campos: f.campos(), permitido: f.permitido };
+	},
 	pagamento_remessa: () => {
 		const f = require('../financeiro/pagamento_remessa_filtros');
 		return { nome: 'Remessas de pagamento', campos: f.campos(), permitido: f.permitido };
@@ -407,6 +415,11 @@ const TELAS = {
 	grades: () => {
 		const f = require('./grade_filtros');
 		return { nome: 'Grades', campos: () => f.camposCompletos(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Características de grade
+	caracteristicas_grade: () => {
+		const f = require('./carac_grade_filtros');
+		return { nome: 'Características de grade', campos: f.campos(), permitido: f.permitido };
 	},
 	atividades: () => {
 		const f = require('../parametro/atividade_filtros');

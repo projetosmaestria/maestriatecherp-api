@@ -4,6 +4,7 @@
 #  - front saxweb-demo (container) na porta 8095 apontando para essa API
 #  - Conciliadora simulada na porta 3099 (demo/conciliadora_simulada.js)
 #  - ProJuris simulado na porta 3098 (demo/projuris_simulado.js)
+#  - XKEYchat simulado na porta 3097 (demo/xkeychat_simulado.js; o webhook de situação volta para a API demo)
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
 #
 # Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (../saxweb3.0, ao lado da pasta da API),
@@ -34,6 +35,16 @@ fi
 nohup node "$(dirname "$0")/projuris_simulado.js" "$PORTA_PROJURIS" > "$RUN/projuris.log" 2>&1 &
 echo $! > "$RUN/projuris.pid"
 
+# --- XKEYchat simulado (não há conta de teste: a API demo nunca chama o XKEYchat de verdade) ---
+PORTA_XKEYCHAT="${PORTA_XKEYCHAT:-3097}"
+if [ -f "$RUN/xkeychat.pid" ] && kill -0 "$(cat "$RUN/xkeychat.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/xkeychat.pid")"; sleep 1
+fi
+# Situação das mensagens volta pelo webhook da empresa 1 do demo (chave fixa gravada por demo/dados/xkeychat.js)
+XKEYCHAT_SIMULADO_WEBHOOK="http://127.0.0.1:$PORTA_API/whatsapp/xkeychat/webhook/demo0xkeychat0webhook0empresa01" \
+  nohup node "$(dirname "$0")/xkeychat_simulado.js" "$PORTA_XKEYCHAT" > "$RUN/xkeychat.log" 2>&1 &
+echo $! > "$RUN/xkeychat.pid"
+
 # --- API ---
 if [ -f "$RUN/api.pid" ] && kill -0 "$(cat "$RUN/api.pid")" 2>/dev/null; then
   kill "$(cat "$RUN/api.pid")"; sleep 1
@@ -46,9 +57,9 @@ fi
 cd "$PASTA_API"
 # As variáveis do ambiente prevalecem sobre o .env (dotenv não sobrescreve): o demo usa sempre o MySQL local
 # (DEMO_DB_HOST/DEMO_DB_PORT) com uma empresa só (MULTI_EMPRESA=N), mesmo com o .env apontando para outra
-# base ou com várias empresas; as PLUGZAPI_* são exigidas
-# pelo dotenv-safe e ficam vazias na demonstração (sem envio de WhatsApp)
-PLUGZAPI_INSTANCIA= PLUGZAPI_TOKEN= PLUGZAPI_CLIENT_TOKEN= PLUGZAPI_TEST= \
+# base ou com várias empresas. O XKEYchat do demo aponta para o simulador (demo/dados/xkeychat.js grava a URL local);
+# XKEYCHAT_LIBERADO e XKEYCHAT_AGENDADO ficam vazios (nada sai da máquina; sem rotinas agendadas)
+XKEYCHAT_LIBERADO= XKEYCHAT_AGENDADO= \
 CONCILIADORA_URL_SIMULADA="http://127.0.0.1:$PORTA_CONCILIADORA/api" OPEN_FINANCE_SIMULADO=S \
 PROJURIS_URL_API="http://127.0.0.1:$PORTA_PROJURIS" PROJURIS_URL_AUTH="http://127.0.0.1:$PORTA_PROJURIS/auth/token" PROJURIS_LIBERADO= PROJURIS_AGENDADO= \
 MULTI_EMPRESA=N DB_HOST="${DEMO_DB_HOST:-127.0.0.1}" DB_PORT="${DEMO_DB_PORT:-3307}" DB_PREFIX=demo PORT="$PORTA_API" nohup node -r ./demo/sem-cron.js app.js > "$RUN/api.log" 2>&1 &

@@ -36,7 +36,7 @@ jest.mock('../../models/vendas/status', () => ({
 jest.mock('../../services/financeiro/whatsapp_aprovacao', () => ({ MENSAGEM_PADRAO: 'x', MARCADORES: [] }));
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn() }));
 jest.mock('../../services/parametro/empresa', () => ({ liberada: jest.fn(async () => true) }));
-jest.mock('../../services/integracao/helena', () => ({ situacao: jest.fn(async () => null) }));
+jest.mock('../../services/integracao/xkeychat', () => ({ situacao: jest.fn(async () => null) }));
 
 const statusEmpresa = require('../../services/parametro/status_empresa');
 const service = require('../../services/parametro/empresa_parametros');

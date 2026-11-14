@@ -14,5 +14,4 @@ process.env.DB_PASSWORD = c.password || '';
 process.env.DB_PREFIX = c.prefixo;
 process.env.DB_POOL_MAX = process.env.DB_POOL_MAX_INTEGRACAO || '10';
 process.env.COD_HASHED = '0';
-for (const v of ['PLUGZAPI_INSTANCIA', 'PLUGZAPI_TOKEN', 'PLUGZAPI_CLIENT_TOKEN', 'PLUGZAPI_TEST']) if (process.env[v] === undefined) process.env[v] = '';
 if (!process.env.SECRET) process.env.SECRET = 'segredo-dos-testes-de-integracao';

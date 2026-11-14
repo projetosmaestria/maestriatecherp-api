@@ -14,6 +14,16 @@ const executar = (sql, replacements) => publico.query(sql, { replacements });
 
 // Telas com colunas configuráveis: catálogo de colunas e quem pode ver cada uma
 const TELAS = {
+	// Parâmetros e Configurações > Integrações > Envios do XKEYchat
+	xkeychat_envios: () => {
+		const f = require('../integracao/xkeychat_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Parâmetros e Configurações > Pendências de integração
+	pendencias_integracao: () => {
+		const f = require('./pendencias_integracao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	pagamento_remessa: () => {
 		const f = require('../financeiro/pagamento_remessa_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
@@ -496,6 +506,11 @@ const TELAS = {
 	grades: () => {
 		const f = require('./grade_filtros');
 		return { colunas: () => f.colunasCompletas(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Características de grade
+	caracteristicas_grade: () => {
+		const f = require('./carac_grade_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	atividades: () => {
 		const f = require('../parametro/atividade_filtros');

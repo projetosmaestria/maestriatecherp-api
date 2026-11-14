@@ -13,6 +13,7 @@ const ColaboradoresService = require('../../services/vendas/colaboradores');
 const cadastro = require('../../services/vendas/colaborador_cadastro');
 const acesso = require('../../services/vendas/colaborador_acesso');
 const senhas = require('../../utils/senha_sax');
+const projuris = require('../../utils/projuris_campo');
 
 /*
  * Cadastros > Colaboradores (cad_vend). Regras do SAX desktop (CadVendedores.pas / Vendedores.pas):
@@ -159,6 +160,11 @@ async function prepararGravacao(req, corpo, antes) {
 
 	const registro = { ...(antes || {}), ...dados };
 	const erros = cadastro.obrigatorios(registro);
+	// Usuário do ProJuris: só números (código do usuário no ProJuris)
+	if (corpo && corpo.projuris_id !== undefined) {
+		const pj = projuris.validar(corpo.projuris_id, 'texto');
+		if (pj.problema) erros.push(`${pj.problema}.`);
+	}
 	if (dados.apelido !== undefined && String(dados.apelido).trim().toLowerCase() !== String(antes ? antes.apelido : '').trim().toLowerCase()) {
 		const outro = await cadastro.apelidoEmUso(dados.apelido, antes ? antes.codigo : 0);
 		if (outro) erros.push(`Apelido (usuário): "${dados.apelido}" já é usado pelo colaborador ${outro.codigo} - ${String(outro.nome).trim()}. O apelido é o nome de entrada no sistema e não pode se repetir.`);

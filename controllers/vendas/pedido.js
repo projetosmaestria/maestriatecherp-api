@@ -4,7 +4,7 @@ const http = require('http')
 const Hashids = require("hashids/cjs");
 const Parametros = require('../../models/parametro/parametros');
 const fs = require('fs');
-const PlugzapiService = require("../../services/integracao/plugzapi");
+const xkeychatFila = require("../../services/integracao/xkeychat_fila");
 const { send } = require('process');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const PedidoItem = require('../../models/vendas/pedido_item');
@@ -330,81 +330,42 @@ module.exports.configuracao_impressao = async function (req, res) {
 	}
 }
 
-module.exports.imprimir = async function (req, res) {    
+/**
+ * GET /pedido/imprimir/:id/:config[?whatsapp=true] — HTML da impressão (serviço do SAX desktop). Com whatsapp=true, o
+ * PDF da impressão vai para o celular do cliente pelo XKEYchat da empresa do pedido (fila de envios; cliente com
+ * "Não receber mensagens por WhatsApp" fica de fora).
+ */
+module.exports.imprimir = async function (req, res) {
     try {
-        var enviar_documento = "";
-        let enviarWhatsapp = req.query.whatsapp === 'true';
-        
-        if (bancoEmpresa.config('PLUGZAPI_INSTANCIA') != "" && bancoEmpresa.config('PLUGZAPI_TEST') == "" && enviarWhatsapp) {
-            let pedido = await PedidoService.details({ codigo: req.params.id })
-            if (pedido.cliente != null) {
-                enviar_documento = pedido.cliente.telefone.trim();
-                enviar_documento = enviar_documento.replace("(", "");
-                enviar_documento = enviar_documento.replace(")", "");
-                enviar_documento = enviar_documento.replace("-", "");
-            }
-        }
-
-        let options = {
+        const enviarWhatsapp = req.query.whatsapp === 'true';
+        const options = {
             host: bancoEmpresa.config('API_HOST'),
             port: bancoEmpresa.config('API_PORT'),
             path: '/sax/imprimirPedido?token=' + bancoEmpresa.config('API_TOKEN') + '&id=' + req.params.id + '&configuracao_impressao_id=' + req.params.config + '&imprimir_totais=True',
             method: 'GET'
         };
 
-        let request = http.request(options, response => {
+        const request = http.request(options, response => {
             response.setEncoding('utf8');
-
             let data = '';
-            response.on('data', function (chunk) {
-                data += chunk;
-            });
-
+            response.on('data', (chunk) => { data += chunk; });
             response.on('close', () => {
                 try {
                     res.json(data);
-
-                    if (enviarWhatsapp && bancoEmpresa.config('PLUGZAPI_INSTANCIA') != "" && 
-                        (bancoEmpresa.config('PLUGZAPI_TEST') != "" || enviar_documento != "")) {
-                        
-                        var pdf = require('html-pdf');
-                        var options = { format: 'A4' };
-                        pdf.create(data, options).toFile('./print-' + req.params.id +'.pdf', function (err, res) {
-                            if (err) return console.log('erro gerar pdf '+err);
-
-                            const fs = require('fs');
-                            const fileData = fs.readFileSync(res.filename);
-                            const base64String = fileData.toString('base64');
-                            const contents = `data:application/pdf;base64,${base64String}`;
-                            
-                            var phone = "";
-                            if (bancoEmpresa.config('PLUGZAPI_TEST') != "") {
-                                phone = bancoEmpresa.config('PLUGZAPI_TEST');
-                            } else {
-                                phone = "55" + enviar_documento;
-                            }
-                            
-                            const sendDocument = PlugzapiService.sendDocument({
-                                "phone": phone,
-                                "document": contents,
-                                "fileName": "Impressão nº " + req.params.id
-                            });
-
-                            fs.unlink(res.filename, (err) => {
-                                if (err) throw err;
-                            });
-                        });
-                    }
-
                 } catch (erro) {
                     console.log(erro);
-                    res.json('');
+                    if (!res.headersSent) res.json('');
+                }
+                if (enviarWhatsapp && data) {
+                    enviarImpressaoWhatsapp(req, data).catch((erro) => console.error('Pedido por WhatsApp (XKEYchat):', erro.message));
                 }
             });
         });
 
+        request.setTimeout(20000, () => request.destroy(new Error('sem resposta do SAX em 20 s')));
         request.on('error', function (e) {
             console.log('Problem with request: ' + e.message);
+            if (!res.headersSent) res.status(502).json({ erro: true, message: 'O SAX não respondeu ao imprimir o pedido.' });
         });
 
         request.write(JSON.stringify(req.body));
@@ -412,8 +373,24 @@ module.exports.imprimir = async function (req, res) {
 
     } catch (error) {
         console.log(error.message);
-        res.json({ erro: true });
+        if (!res.headersSent) res.json({ erro: true });
     }
+}
+
+/** PDF da impressão do pedido para o cliente pelo XKEYchat (na fila; a situação fica em Envios do XKEYchat). */
+async function enviarImpressaoWhatsapp(req, html) {
+    const pedido = await PedidoService.details({ codigo: req.params.id });
+    if (!pedido || !pedido.cliente) return;
+    const pdf = await new Promise((ok, falha) => require('html-pdf').create(html, { format: 'A4' }).toBuffer((err, buffer) => (err ? falha(err) : ok(buffer))));
+    const cliente = pedido.cliente;
+    const r = await xkeychatFila.enfileirar([{
+        empresaId: Number(pedido.filial_id) || 0, origem: 'pedido', registroTabela: 'pedido', registroId: Number(req.params.id) || 0,
+        clienteId: Number(cliente.codigo) || 0, destinatario: String(cliente.nome || '').trim(), telefone: cliente.celular || cliente.telefone,
+        opcoes: { vendedor: Number(pedido.vendedor_id || pedido.vendedor) || 0 },
+        arquivo: { conteudo: pdf, nome: `pedido-${req.params.id}.pdf`, tipo: 'application/pdf' },
+    }], { usuarioId: req.userId });
+    if (r[0] && r[0].situacao === 'PENDENTE') xkeychatFila.processarAgora(r[0].ids);
+    else if (r[0]) console.log(`Pedido ${req.params.id} não enviado por WhatsApp: ${r[0].motivo}`);
 }
 
 module.exports.enviar_email = async function (req, res) {

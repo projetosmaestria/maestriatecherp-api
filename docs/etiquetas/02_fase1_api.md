@@ -253,7 +253,7 @@ transportadora), Caixa da separação 100 × 70 ✔, Item do pedido 100 × 50, E
   folhas Carta), Carla sem 112.01 (403), Rafael sem a empresa 2 (404), copiar/alterar/excluir com log (I e A, "alterados:
   extra1"), prévia, calibração, parâmetro ao faturar e histórico. Apaga o que gravou. `ETIQUETAS_SAIDA=/pasta` guarda os PDFs.
 - `npx jest test/fiscal test/marketplace` e a suíte inteira: sem regressão (a única falha, `test/compra/fornecedor.test.js`,
-  já existia: `expect.toEqual` e variáveis PLUGZAPI).
+  já existia: `expect.toEqual` e variáveis de ambiente do antigo envio de WhatsApp, removido em 14/11/2026).
 
 ## 8. O que a parte B (front) precisa
 

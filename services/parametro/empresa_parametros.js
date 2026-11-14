@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const { QueryTypes } = require('sequelize');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const WhatsappAprovacao = require('../financeiro/whatsapp_aprovacao');
-const helena = require('../integracao/helena');
+const xkeychat = require('../integracao/xkeychat');
 
 const TAMANHO_MAX_MENSAGEM = 2000;
 
@@ -121,7 +121,7 @@ async function dadosWhatsapp(idEmpresa, params, baseUrl) {
         mensagem_whatsapp_padrao: WhatsappAprovacao.MENSAGEM_PADRAO,
         marcadores_mensagem: WhatsappAprovacao.MARCADORES,
         whatsapp_webhook_url: `${String(baseUrl || '').replace(/\/+$/, '')}/whatsapp/xkeychat/webhook/${chave}`,
-        helena: await helena.situacao(idEmpresa),
+        xkeychat: await xkeychat.situacao(idEmpresa),
     };
 }
 

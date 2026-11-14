@@ -1,9 +1,9 @@
-# Faturamento de entrada pelo app, fotos, aprovação de pagamentos e WhatsApp (Helena)
+# Faturamento de entrada pelo app, fotos, aprovação de pagamentos e WhatsApp (XKEYchat)
 
 Contrato da API usado pelo SAX Web (Gerenciador de faturamentos, Pagamentos, Parâmetros > Empresas)
 e pelo aplicativo (Compras e Estoque > Faturamento de entrada).
 
-Todas as rotas exigem os headers `token-api-sax` e `x-access-token`, exceto o webhook do Helena.
+Todas as rotas exigem os headers `token-api-sax` e `x-access-token`, exceto o webhook do XKEYchat.
 Erros sempre em JSON `{ "message": "..." }` (texto em pt-BR, pode conter HTML simples `<br>`, `<b>`, `<small>`):
 
 | Código | Quando |
@@ -255,12 +255,12 @@ Campos novos:
   "mensagem_whatsapp_padrao": "texto padrão",
   "marcadores_mensagem": ["{fornecedor}", "{empresa}", "{numero_nf}", "{valor_total}", "{parcelas}", "{chave_pix}"],
   "whatsapp_webhook_url": "https://<api>/whatsapp/xkeychat/webhook/<chave>",
-  "helena": { "configurado": true, "ativo": "S", "url": "https://api.wts.chat", "acesso_configurado": true }
+  "xkeychat": { "configurado": true, "ativo": "S", "url": "https://api.wts.chat", "acesso_configurado": true }
 }
 ```
 
 A chave do webhook é criada na primeira consulta e fica gravada (`empresa_parametros.whatsapp_webhook_chave`).
-O token do Helena nunca é devolvido (`acesso_configurado` diz se há token; o filtro de credenciais da API remove campos com "token" no nome). A URL usa `API_URL_PUBLICA` do `.env` se existir, senão o host da requisição.
+O token do XKEYchat nunca é devolvido (`acesso_configurado` diz se há token; o filtro de credenciais da API remove campos com "token" no nome). A URL usa `API_URL_PUBLICA` do `.env` se existir, senão o host da requisição.
 
 ### `POST|PUT /empresa_parametros`
 
@@ -278,7 +278,7 @@ Corpo `{ "mensagem": "texto com marcadores" }` → `{ "texto": "mensagem com exe
 
 ---
 
-## 4. WhatsApp (Helena / FlwChat)
+## 4. WhatsApp (XKEYchat)
 
 Configuração por empresa em `integracao_xkeychat_v2` (desktop): `ATIVO='S'`, `URL` (padrão `https://api.wts.chat`), `TOKEN`.
 
@@ -290,9 +290,9 @@ Cada envio fica em `whatsapp_aprovacao_pagamento` (status `ENVIADO`, `RESPONDIDO
 Marcadores do texto: `{fornecedor}`, `{empresa}`, `{numero_nf}`, `{valor_total}`, `{parcelas}` (uma linha por parcela:
 `1/2 - vence 28/11/2026 - R$ 100,00`), `{chave_pix}` (ou "não cadastrada").
 
-### `POST /whatsapp/xkeychat/webhook/:chave` (público, sem token; o antigo `/whatsapp/helena/webhook/:chave` continua valendo)
+### `POST /whatsapp/xkeychat/webhook/:chave` (público, sem token; o endereço antigo continua valendo, fora da documentação)
 
-Configurar no Helena (Integrações > Webhooks) a URL exibida em Parâmetros > Empresas, evento `MESSAGE_RECEIVED`.
+Configurar no XKEYchat (Integrações > Webhooks) a URL exibida em Parâmetros > Empresas, evento `MESSAGE_RECEIVED`.
 Responde **200 na hora** (`{ "recebido": true }`) e processa depois. Chave desconhecida → 404 (sem processar).
 
 Processamento de `MESSAGE_RECEIVED` (`content` pode ser a mensagem ou vir em `content.message` / `content.lastMessage`):
@@ -300,13 +300,13 @@ Processamento de `MESSAGE_RECEIVED` (`content` pode ser a mensagem ou vir em `co
 2. Idempotente: a mesma mensagem (`id`) nunca é processada duas vezes.
 3. Localiza o envio pendente mais recente (`ENVIADO`/`RESPONDIDO`/`RECUSADO`) da empresa pelo `sessionId`
    (ou pelo telefone do contato, se vier).
-4. **Confirma a mensagem no Helena** (`GET {URL}/chat/v1/message/{id}`): precisa existir, ser da mesma sessão e `TO_HUB`;
-   o texto usado é o devolvido pelo Helena.
+4. **Confirma a mensagem no XKEYchat** (`GET {URL}/chat/v1/message/{id}`): precisa existir, ser da mesma sessão e `TO_HUB`;
+   o texto usado é o devolvido pelo XKEYchat.
 5. Texto normalizado (sem acento, pontuação, emoji e espaços, minúsculo — `Sim.`, `SIM`, `sim 👍` viram `sim`;
    só um 👍 não aprova): `sim` ou `s` → **APROVADO**: títulos do faturamento
    com `LIBERADO_PAGAMENTO='S'`, `DATA_APROVACAO`=agora, `APROVADOR_ID` = usuário que lançou; acrescenta ao `HISTORICO`
    `Pagamento liberado pelo WhatsApp do fornecedor (<telefone>) em dd/mm/aaaa hh:mm - resposta: "<texto>"`; auditoria
-   (origem `WHATSAPP`, "liberado pelo WhatsApp do fornecedor"); responde agradecendo pelo Helena.
+   (origem `WHATSAPP`, "liberado pelo WhatsApp do fornecedor"); responde agradecendo pelo XKEYchat.
    `nao`/`n` → **RECUSADO** (sem aprovar). Outro texto → **RESPONDIDO** (continua aguardando).
    Um "sim" depois de RESPONDIDO/RECUSADO ainda aprova; depois de APROVADO nada muda.
 

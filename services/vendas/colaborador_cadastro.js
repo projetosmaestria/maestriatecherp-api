@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const publico = require('../../databases/sq_publico');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const roteiro = require('../ppcp/roteiro');
+const projuris = require('../../utils/projuris_campo');
 
 /*
  * Cadastro completo do colaborador (cad_vend) para a tela Cadastros > Colaboradores. Leitura e gravação em SQL
@@ -62,6 +63,13 @@ const CAMPOS = {
 	cod_barras: { col: 'COD_BARRAS', max: 13, rotulo: 'Código de barras' },
 	// Célula de trabalho do usuário (PPCP): o apontamento por RFID usa a etapa dela. Coluna cad_vend.CELULA_TRABALHO (a mesma da impressora de etiquetas da célula)
 	celula_trab_id: { col: 'CELULA_TRABALHO', tipo: 'vinculo', nulo: true, opcional: true, rotulo: 'Célula de trabalho (PPCP)' },
+	// Usuário do ProJuris (aba ProJuris do desktop, CadVendedores.pas): código numérico guardado em texto; a tela só
+	// envia com a integração ligada. Opcional: a coluna veio com o desktop de 05/2026
+	projuris_id: { col: 'PROJURIS_ID', tipo: 'projuris', opcional: true, rotulo: projuris.ROTULO },
+	// XKEYchat (aba XKEY Chat Oficial do desktop): atendente (usuário) e carteira do colaborador no XKEYchat. A fila de envios usa
+	// o atendente do vendedor do título e cria o contato do cliente na carteira dele. Ids escolhidos da lista do XKEYchat
+	xkeychat_atendente: { col: 'HELENA_ID', max: 64, opcional: true, rotulo: 'Atendente no XKEYchat' },
+	xkeychat_carteira: { col: 'CARTEIRA_HELENA_ID', max: 64, opcional: true, rotulo: 'Carteira no XKEYchat' },
 
 	calculo_conta_corrente_ativa: { col: 'CALCULO_CONTA_CORRENTE_ATIVA', tipo: 'sn', rotulo: 'Conta corrente ativa (calcular)' },
 	limite_conta_corrente_negativo: { col: 'LIMITE_CONTA_CORRENTE_NEGATIVO', tipo: 'valor', rotulo: 'Limite de saldo negativo' },
@@ -138,6 +146,7 @@ function normalizar(campo, valor) {
 		case 'vinculo': { const n = Number.parseInt(valor, 10) || 0; return c.nulo && !n ? null : n; }
 		case 'lista': return valor === null || valor === '' ? null : String(valor).trim();
 		case 'texto_longo': return String(valor ?? '');
+		case 'projuris': return projuris.validar(valor, 'texto').valor;
 		default: return String(valor ?? '').trim().slice(0, c.max || 255);
 	}
 }

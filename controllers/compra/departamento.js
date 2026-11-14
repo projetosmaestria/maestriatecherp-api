@@ -2,6 +2,7 @@ const Op = require('sequelize').Op;
 const Sequelize = require('sequelize');
 const Departamento = require('../../models/compra/departamento');
 const helper = require('../../utils/helper.util');
+const xkeychatVinculos = require('../../services/integracao/xkeychat_vinculos');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 const bancoEmpresa = require('../../utils/banco_empresa');
@@ -27,7 +28,7 @@ const ORDENACOES = {
 	qtd_colaboradores: Sequelize.literal('qtd_colaboradores'),
 };
 const EXTRAS = () => [[Sequelize.literal(SQL_COLABORADORES()), 'qtd_colaboradores']];
-// HELENA_ID (departamento no chat Helena) não é lido nem gravado por esta tela
+// HELENA_ID (equipe do departamento no XKEYchat) fica fora do model: xkeychat_equipe, services/integracao/xkeychat_vinculos.js
 const ATRIBUTOS = ['codigo', 'descricao', 'ativo', 'cor', 'data_cadastro'];
 
 // Onde o departamento é usado: com algum deles ele não pode ser excluído (o caminho é inativar).
@@ -42,7 +43,7 @@ const USOS = () => [
 const LOG = {
 	tabela: 'departamento',
 	entidade: 'Departamento',
-	rotulos: { descricao: 'Descrição', cor: 'Cor', ativo: 'Situação' },
+	rotulos: { descricao: 'Descrição', cor: 'Cor', ativo: 'Situação', xkeychat_equipe: 'Equipe no XKEYchat' },
 	ignorar: ['qtd_colaboradores', 'data_cadastro', 'sincronizado'],
 };
 
@@ -138,6 +139,7 @@ module.exports.read = async function (req, res) {
 		if (!departamento) return res.status(404).json({ message: 'Departamento não encontrado.' });
 		const dados = departamento.toJSON();
 		dados.usos = await emUso(USOS(), { codigo: Number(codigo) });
+		dados.xkeychat_equipe = await xkeychatVinculos.lerDepartamento(codigo);
 		res.json(dados);
 	} catch (erro) {
 		console.log(erro);
@@ -154,7 +156,8 @@ module.exports.create = async function (req, res) {
 		dados.data_cadastro = hoje();
 		const criado = await Departamento.create(dados);
 		const departamento = await Departamento.findOne({ where: { codigo: criado.get('codigo') }, attributes: ATRIBUTOS });
-		await auditoria.registrar(req, { ...LOG, registroId: departamento.get('codigo'), acao: 'I', depois: paraLog(departamento), descricao: rotulo(departamento) });
+		if ((req.body || {}).xkeychat_equipe !== undefined) await xkeychatVinculos.gravarDepartamento(departamento.get('codigo'), req.body.xkeychat_equipe);
+		await auditoria.registrar(req, { ...LOG, registroId: departamento.get('codigo'), acao: 'I', depois: { ...paraLog(departamento), xkeychat_equipe: await xkeychatVinculos.lerDepartamento(departamento.get('codigo')) }, descricao: rotulo(departamento) });
 		res.json(departamento);
 	} catch (erro) {
 		console.log(erro);
@@ -173,9 +176,10 @@ module.exports.update = async function (req, res) {
 		const { dados, problemas } = await montarDados(req.body || {}, codigo);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
 
-		const antes = paraLog(departamento);
+		const antes = { ...paraLog(departamento), xkeychat_equipe: await xkeychatVinculos.lerDepartamento(codigo) };
 		await departamento.update(dados, { fields: Object.keys(dados) });
-		await auditoria.registrar(req, { ...LOG, registroId: departamento.get('codigo'), acao: 'A', antes, depois: paraLog(departamento), descricao: rotulo(departamento) });
+		if ((req.body || {}).xkeychat_equipe !== undefined) await xkeychatVinculos.gravarDepartamento(codigo, req.body.xkeychat_equipe);
+		await auditoria.registrar(req, { ...LOG, registroId: departamento.get('codigo'), acao: 'A', antes, depois: { ...paraLog(departamento), xkeychat_equipe: await xkeychatVinculos.lerDepartamento(codigo) }, descricao: rotulo(departamento) });
 		res.json(departamento);
 	} catch (erro) {
 		console.log(erro);

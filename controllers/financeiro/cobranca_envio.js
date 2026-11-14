@@ -4,7 +4,9 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const email = require('../../utils/email_financeiro');
-const plugzapi = require('../../services/integracao/plugzapi');
+const xkeychat = require('../../services/integracao/xkeychat');
+const fila = require('../../services/integracao/xkeychat_fila');
+const cobrancaWhats = require('../../services/integracao/xkeychat_cobranca');
 const carta = require('../../services/financeiro/cobranca/carta');
 const dados = require('../../services/financeiro/cobranca/dados');
 const boletoPdf = require('../../services/financeiro/cobranca/boleto_pdf');
@@ -16,10 +18,13 @@ const acoes = require('./cobranca_acoes');
  * Desktop: ImprimeDuplicatas (Opcao_CartaCobranca, Opcao_CartaCobrancaWhats, Opcao_BoletoBancario,
  * Opcao_BoletoBancarioWhats) e FuncoesFinanceiro (enviarBoletoPorEmail, inserirHistoricoDeCobranca).
  *
- * - E-mail pelo servidor do financeiro da empresa (utils/email_financeiro.js); WhatsApp pelo PlugZap da empresa.
+ * - E-mail pelo servidor do financeiro da empresa (utils/email_financeiro.js); WhatsApp pelo XKEYchat da empresa do título
+ *   (fila services/integracao/xkeychat_fila.js: a mensagem vai para a fila na hora e é enviada sem esperar; a situação
+ *   aparece em Integrações > Envios do XKEYchat). Cliente com "Não receber mensagens por WhatsApp" não recebe.
  * - Um envio por título, como o desktop; o assunto é "Documento <documento>".
  * - Limite por envio: parâmetro do sistema ENVIO_MAX_SIMULTANEIO_EMAIL (Parâmetros > E-mail no desktop).
- * - O que é gravado (só quando o envio dá certo; o desktop gravava parte disso mesmo com falha no SMTP):
+ * - O que é gravado (e-mail: só quando o envio dá certo; WhatsApp: quando entra na fila — DATA_ENVIADO e o STATUS de
+ *   ct_receb_envios são preenchidos pela fila quando o XKEYchat aceita a mensagem):
  *     carta: ct_receb.DATA_ULTIMA_COBRANCA = hoje e cobranca_conta_receber (ENVIO_ID 0 = enviada pela tela);
  *     boleto por e-mail: DATA_ENVIO_BOLETO_EMAIL, STATUS_ENVIO_EMAIL = 'ENVIADO' e IMPRESSO = 'S';
  *     boleto por WhatsApp: ct_receb_envios (TIPO WHATSAPP) e IMPRESSO = 'S';
@@ -65,8 +70,9 @@ async function modeloParaEnvio(id, canal, filiais) {
 	const m = await carta.modelo(id);
 	if (!m) return { erro: 'Modelo de carta de cobrança não encontrado.' };
 	if (!t(m.texto)) return { erro: `O modelo "${m.descricao}" está vazio. Preencha o texto no SAX desktop (Recebimentos > Cobranças > configuração da carta).` };
-	if (!carta.FORMATOS_WEB.includes(m.formato)) return { erro: `O modelo "${m.descricao}" é do formato ${m.formato_nome}, enviado só pelo SAX desktop (integração Helena).` };
-	if (canal === 'whatsapp' && m.formato !== 'WHATSAPP_TEXT') return { erro: `O modelo "${m.descricao}" é de e-mail (HTML). Para WhatsApp, escolha um modelo do formato WhatsApp (texto).` };
+	if (!carta.FORMATOS_WEB.includes(m.formato)) return { erro: `O modelo "${m.descricao}" é do formato ${m.formato_nome}, que o SAX Web não envia.` };
+	if (canal === 'whatsapp' && !carta.FORMATOS_WHATSAPP.includes(m.formato)) return { erro: `O modelo "${m.descricao}" é de e-mail (HTML). Para WhatsApp, escolha um modelo de WhatsApp.` };
+	if (canal === 'email' && m.modelo_aprovado) return { erro: `O modelo "${m.descricao}" é um modelo aprovado do XKEYchat (só WhatsApp). Para e-mail, escolha um modelo de e-mail ou de texto.` };
 	const outras = [...new Set(filiais.filter((f) => f !== m.filial))];
 	if (outras.length) return { erro: `O modelo "${m.descricao}" é da empresa ${m.filial} e há títulos da empresa ${outras.join(', ')}. Envie cada empresa com um modelo dela.` };
 	return m;
@@ -88,9 +94,13 @@ async function prepararLote(req, res, canal) {
 	}
 	const titulos = await cobranca.titulosDaSelecao(req, res, codigos, limite);
 	if (!titulos) return null;
-	if (canal === 'whatsapp' && !plugzapi.configurado()) {
-		res.status(422).json({ message: 'O envio por WhatsApp (PlugZap) não está configurado para esta empresa no SAX Web. Fale com o suporte da Xkey.' });
-		return null;
+	if (canal === 'whatsapp') {
+		const inativas = [];
+		for (const f of [...new Set(titulos.map((x) => n(x.filial)))]) if (!(await xkeychat.ativo(f))) inativas.push(f);
+		if (inativas.length) {
+			res.status(422).json({ message: `O envio por WhatsApp usa o XKEYchat, que não está ativo para a empresa ${inativas.join(', ')} (Parâmetros > Integrações > XKEYchat).` });
+			return null;
+		}
 	}
 	return { titulos, limite };
 }
@@ -99,7 +109,7 @@ async function prepararLote(req, res, canal) {
 function contato(titulo, apoio, canal) {
 	const c = apoio.clientes.get(n(titulo.cliente)) || {};
 	if (canal === 'email') return String(c.email_cobranca || '').split(/[;,\s]+/).map(t).filter((e) => email.EMAIL_VALIDO.test(e)).join(', ');
-	return plugzapi.telefone(c.celular);
+	return xkeychat.telefone(c.celular);
 }
 
 function resposta(res, enviados, falhas, objeto) {
@@ -110,11 +120,67 @@ function resposta(res, enviados, falhas, objeto) {
 	res.status(enviados.length ? 200 : 422).json({ message: partes.join(' '), enviados, falhas });
 }
 
+/**
+ * Cobrança por WhatsApp (carta ou boleto) pelo XKEYchat: um envio por título na fila, sem esperar. Grava na hora o que
+ * o desktop grava (cobranca_conta_receber / ct_receb_envios "AGUARDANDO", última cobrança, impresso, histórico); a fila
+ * completa a data de envio quando o XKEYchat aceita a mensagem. Responde enviados (na fila) e falhas (com o motivo).
+ */
+async function enviarPeloXkeychat(req, res, { titulos, apoio, modelo, anexarBoleto, objeto, origem }) {
+	const enviados = [];
+	const falhas = [];
+	const historico = new Map();
+	const hoje = agora().slice(0, 10);
+	const ids = [];
+	for (const x of titulos) {
+		const { item, motivo } = await cobrancaWhats.itemDaCobranca({ titulos: [x], modelo, anexarBoleto, origem, apoio });
+		if (motivo) { falhas.push({ codigo: n(x.codigo), titulo: nomeTitulo(x), motivo }); continue; }
+		if (anexarBoleto && !item.arquivo) { falhas.push({ codigo: n(x.codigo), titulo: nomeTitulo(x), motivo: modelo && modelo.modelo_aprovado && !modelo.anexo_boleto ? `o modelo aprovado "${modelo.descricao}" não leva anexo; escolha um modelo com o boleto` : (dados.motivoSemBoleto(x) || 'título sem boleto') }); continue; }
+		const momento = agora();
+		const registros = {};
+		const [r] = await fila.enfileirar([item], { usuarioId: req.userId });
+		if (r.situacao !== 'PENDENTE') { falhas.push({ codigo: n(x.codigo), titulo: nomeTitulo(x), motivo: r.motivo, bloqueado: r.situacao === 'BLOQUEADO' }); continue; }
+		ids.push(...(r.ids || [r.id]));
+		const destino = xkeychat.telefone(item.telefone);
+		if (objeto === 'carta') {
+			await db_financeiro.query(`UPDATE ${FIN()}.ct_receb SET DATA_ULTIMA_COBRANCA = :hoje WHERE CODIGO = :c`, { replacements: { hoje, c: n(x.codigo) } });
+			const [idCob] = await db_financeiro.query(`INSERT INTO ${FIN()}.cobranca_conta_receber (CONTA_RECEBER_ID, ENVIO_ID, MENSAGEM, DATA_ENVIADO, DATA_CADASTRO, CARTA_COBRANCA_ID, DESCRICAO_PARAMETRO_COBRANCA)
+				VALUES (:c, 0, :mensagem, NULL, :momento, :carta, '')`, { replacements: { c: n(x.codigo), mensagem: String(item.texto || '').slice(0, 60000), momento, carta: modelo.id } });
+			registros.cobranca_conta_receber = n(idCob);
+		} else {
+			await db_financeiro.query(`UPDATE ${FIN()}.ct_receb SET IMPRESSO = 'S' WHERE CODIGO = :c`, { replacements: { c: n(x.codigo) } });
+			const [idEnv] = await db_financeiro.query(`INSERT INTO ${FIN()}.ct_receb_envios (CT_RECEB_ID, CARTA_COBRANCA_ID, DATA_ENVIO, HORA_ENVIO, TIPO, CONTATO, STATUS, data_cadastro, hora_cadastro)
+				VALUES (:c, :carta, :data, :hora, 'WHATSAPP', :contato, 'AGUARDANDO', :data, :hora)`, { replacements: { c: n(x.codigo), carta: modelo ? modelo.id : 0, data: momento.slice(0, 10), hora: momento.slice(11), contato: destino } });
+			registros.ct_receb_envios = n(idEnv);
+			if (!historico.has(n(x.filial))) historico.set(n(x.filial), await historicoAutomatico(n(x.filial)));
+			if (historico.get(n(x.filial))) await gravarHistorico(req, n(x.codigo), 'O BOLETO FOI ENVIADO POR WHATSAPP');
+		}
+		// A fila marca os registros quando o XKEYchat aceitar a mensagem (último envio do título: o anexo, se houver)
+		const ultimo = (r.ids || [r.id]).slice(-1)[0];
+		await db_financeiro.query(`UPDATE ${PRI()}.xkeychat_envio SET OPCOES = :o WHERE ID = :id`, { replacements: { id: ultimo, o: JSON.stringify({ ...(item.opcoes || {}), registros }) } });
+		await auditoria.registrar(req, {
+			tabela: 'ct_receb', entidade: 'Conta a receber', registroId: x.codigo, acao: 'A',
+			rotulos: objeto === 'carta' ? { carta_cobranca: 'Carta de cobrança enviada', data_ultima_cobranca: 'Última cobrança' } : { boleto_enviado: 'Boleto enviado' },
+			antes: objeto === 'carta' ? { carta_cobranca: '', data_ultima_cobranca: dados.dataIso(x.data_ultima_cobranca) || '' } : { boleto_enviado: '' },
+			depois: objeto === 'carta'
+				? { carta_cobranca: `${modelo.id}/${modelo.descricao} por WhatsApp (XKEYchat) para ${destino}`, data_ultima_cobranca: hoje }
+				: { boleto_enviado: `2ª via por WhatsApp (XKEYchat) para ${destino}${modelo ? ` (modelo ${modelo.id}/${modelo.descricao})` : ''}` },
+			descricao: `doc. ${t(x.documento)} - Cobranças`,
+		});
+		enviados.push({ codigo: n(x.codigo), titulo: nomeTitulo(x), para: destino, envio: r.id });
+	}
+	if (ids.length) fila.processarAgora(ids);
+	const a = objeto === 'carta' ? 'a' : 'o';
+	const partes = [];
+	if (enviados.length) partes.push(`${enviados.length === 1 ? `1 ${objeto} na fila de envio do XKEYchat` : `${enviados.length} ${objeto}s na fila de envio do XKEYchat`} (acompanhe em Integrações > Envios do XKEYchat).`);
+	if (falhas.length) partes.push(`${falhas.length === 1 ? `1 não será enviad${a}` : `${falhas.length} não serão enviad${a}s`}.`);
+	res.status(enviados.length ? 200 : 422).json({ message: partes.join(' '), enviados, falhas, xkeychat: true });
+}
+
 /** GET /cobranca/cartas?filial= — modelos de carta de cobrança da empresa. */
 module.exports.cartas = async function (req, res) {
 	try {
 		if (!(await cobranca.exigir(req, res, cobranca.PERMISSAO.acessar))) return;
-		res.json({ data: await carta.modelos(n(req.query.filial)), limite: await limiteEnvio(), whatsapp: plugzapi.configurado() });
+		res.json({ data: await carta.modelos(n(req.query.filial)), limite: await limiteEnvio(), whatsapp: await xkeychat.ativo(n(req.query.filial)) });
 	} catch (erro) {
 		console.error('Modelos de carta de cobrança:', erro);
 		res.status(500).json({ message: 'Erro ao carregar os modelos de carta de cobrança.' });
@@ -132,12 +198,15 @@ module.exports.previa = async function (req, res) {
 		if (!t(m.texto)) return res.status(422).json({ message: `O modelo "${m.descricao}" está vazio. Preencha o texto no SAX desktop.` });
 		const apoio = await dados.apoio(titulos);
 		const lista = [];
+		const bloqueados = await fila.clientesBloqueados(titulos.map((x) => x.cliente));
 		for (const x of titulos) {
-			const texto = await carta.cartaDoTitulo(m, x);
+			const texto = m.modelo_aprovado
+				? `Modelo aprovado do XKEYchat: ${m.template_nome || m.template_id}\n${Object.entries(await carta.parametrosDoModelo(m, x)).map(([k, v]) => `${k}: ${v}`).join('\n')}`
+				: await carta.cartaDoTitulo(m, x);
 			const c = apoio.clientes.get(n(x.cliente)) || {};
 			lista.push({
 				codigo: helper.verificarCodificarPk(x.codigo), titulo: nomeTitulo(x), cliente: t(c.nome) || t(c.apelido),
-				email: contato(x, apoio, 'email'), celular: t(c.celular), formato: m.formato,
+				email: contato(x, apoio, 'email'), celular: t(c.celular), formato: m.formato, nao_receber_whatsapp: bloqueados.has(n(x.cliente)),
 				html: m.formato === 'EMAIL_HTML' ? texto : htmlDoTexto(texto),
 			});
 		}
@@ -163,6 +232,8 @@ module.exports.enviarCarta = async function (req, res) {
 		const falhas = [];
 		const hoje = agora().slice(0, 10);
 
+		if (canal === 'whatsapp') return enviarPeloXkeychat(req, res, { titulos, apoio, modelo: m, anexarBoleto: false, objeto: 'carta', origem: 'cobranca_carta' });
+
 		for (const x of titulos) {
 			const destino = contato(x, apoio, canal);
 			if (!destino) { falhas.push({ codigo: n(x.codigo), titulo: nomeTitulo(x), motivo: canal === 'email' ? 'cliente sem e-mail válido no cadastro' : 'cliente sem celular no cadastro' }); continue; }
@@ -173,8 +244,6 @@ module.exports.enviarCarta = async function (req, res) {
 				const smtp = smtps.get(n(x.filial));
 				if (smtp.erro) { falhas.push({ codigo: n(x.codigo), titulo: nomeTitulo(x), motivo: smtp.erro }); continue; }
 				r = await email.enviar(smtp, { para: destino, assunto: `Documento ${t(x.documento)}`, ...(m.formato === 'EMAIL_HTML' ? { html: texto } : { texto }) });
-			} else {
-				r = await plugzapi.enviarTexto(destino, texto);
 			}
 			if (!r.ok) { falhas.push({ codigo: n(x.codigo), titulo: nomeTitulo(x), motivo: r.erro }); continue; }
 
@@ -216,6 +285,7 @@ module.exports.enviarBoleto = async function (req, res) {
 			m = await modeloParaEnvio(req.body.carta, canal, titulos.map((x) => n(x.filial)));
 			if (m.erro) return res.status(422).json({ message: m.erro });
 		}
+		if (canal === 'whatsapp') return enviarPeloXkeychat(req, res, { titulos, apoio, modelo: m, anexarBoleto: true, objeto: 'boleto', origem: 'cobranca_boleto' });
 		const smtps = new Map();
 		const historico = new Map();
 		const enviados = [];
@@ -239,9 +309,6 @@ module.exports.enviarBoleto = async function (req, res) {
 					para: destino, assunto: `Documento ${t(x.documento)}`, html: m && m.formato === 'EMAIL_HTML' ? texto : htmlDoTexto(texto),
 					anexos: [{ filename: arquivo, content: pdf, contentType: 'application/pdf' }],
 				});
-			} else {
-				r = await plugzapi.enviarTexto(destino, texto);
-				if (r.ok) r = await plugzapi.enviarPdf(destino, pdf, arquivo.replace(/\.pdf$/, ''));
 			}
 			if (!r.ok) { falhas.push({ codigo: n(x.codigo), titulo: nomeTitulo(x), motivo: r.erro }); continue; }
 

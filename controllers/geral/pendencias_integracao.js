@@ -5,13 +5,17 @@ const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const fila = require('../../services/financeiro/projuris/fila');
+const filtrosTela = require('./pendencias_integracao_filtros');
+const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 
 /*
  * Pendências de integração (${DB_PREFIX}_principal.pendencias_integracao, a fila de integrações do SAX desktop), no
  * painel de Integrações SAX do desktop (u_IntegracaoSAXWeb.pas). Lista as de qualquer integração; reprocessar e excluir
  * pela web, por enquanto, só as do ProJuris (as demais continuam no desktop).
  *
- *   GET    /pendencias_integracao              listagem (filtros: api, empresa, situacao = erro | aguardando, busca)
+ *   GET    /pendencias_integracao              listagem (filtros: api, empresa, situacao = erro | aguardando, busca, avancado;
+ *                                               somente_total=1; colunas e ordem pelo catálogo de pendencias_integracao_filtros.js)
+ *   GET    /pendencias_integracao/filtros      catálogo do filtro avançado (campos, opções das listas e filtros prontos)
  *   GET    /pendencias_integracao/apis         integrações que têm pendências (filtro da tela)
  *   POST   /pendencias_integracao/reprocessar  { ids }  envia de novo (ProJuris: 433.108 - Dados ProJuris)
  *   DELETE /pendencias_integracao              { ids }  exclui (ProJuris: 433.112 - Excluir Pendências ProJuris), tudo ou nada
@@ -27,7 +31,7 @@ const PERMISSOES = {
     reprocessar: { codigos: ['433.108'], funcao: 'Dados ProJuris (433.108)', caminho: CAMINHO_433 },
     excluir: { codigos: ['433.112'], funcao: 'Excluir Pendências ProJuris (433.112)', caminho: CAMINHO_433 },
 };
-const NOMES_API = { PROJURIS: 'ProJuris', XKEY: 'SAX Web (antigo)', MERCOS: 'Mercos', CONCILIADORA: 'Conciliadora', ONVIO: 'Onvio' };
+const NOMES_API = { XKEYCHAT: 'XKEYchat', PROJURIS: 'ProJuris', XKEY: 'SAX Web (antigo)', MERCOS: 'Mercos', CONCILIADORA: 'Conciliadora', ONVIO: 'Onvio' };
 const NOMES_OBJETO = { CONTA_RECEBER: 'Título a receber', CONTA_PAGAR: 'Título a pagar', CLIENTE: 'Cliente', PRODUTO: 'Produto', NOTA_FISCAL: 'Nota fiscal', PEDIDO_VENDA: 'Pedido de venda' };
 const nomeApi = (a) => NOMES_API[a] || String(a || '').replace(/_/g, ' ').toLowerCase().replace(/(^|\s)\S/g, (x) => x.toUpperCase());
 
@@ -45,7 +49,10 @@ function semPermissao(res, acao, tipo) {
 
 const ORDEM = {
     id: 'p.ID', api: 'p.API', objeto: 'p.OBJETO', id_objeto: 'p.ID_OBJETO', empresa: 'p.EMPRESA_ID', data_cadastro: 'p.DATA_CADASTRO', data_integracao: 'p.DATA_INTEGRACAO',
+    situacao: filtrosTela.SQL.SITUACAO, origem: filtrosTela.SQL.ORIGEM, documento: 'TRIM(cr.DOCUMENTO)', cliente: filtrosTela.SQL.CLIENTE, valor: 'cr.VALOR', vencimento: 'cr.VENCIMENTO',
 };
+
+class ErroAvancado extends Error {}
 
 async function montarFiltro(req) {
     const q = req.query || {};
@@ -63,6 +70,16 @@ async function montarFiltro(req) {
         onde.push('(CAST(p.ID_OBJETO AS CHAR) = :exato OR p.RESULTADO LIKE :busca OR TRIM(cr.DOCUMENTO) LIKE :busca OR cl.NOME LIKE :busca OR cl.APELIDO LIKE :busca)');
         repl.exato = busca; repl.busca = `%${busca}%`;
     }
+    // Filtro avançado: só campos do catálogo (pendencias_integracao_filtros.js); valores como parâmetros (:fa0, :fa1...)
+    if (q.avancado) {
+        try {
+            const compilado = compilar(q.avancado, filtrosTela.campos(), { permitido: await filtrosTela.permitido(req) });
+            if (compilado.sql) { onde.push(`(${compilado.sql})`); Object.assign(repl, compilado.repl); }
+        } catch (erro) {
+            if (erro instanceof ErroFiltro) throw new ErroAvancado(erro.message);
+            throw erro;
+        }
+    }
     return { sql: `WHERE ${onde.join(' AND ')} ${await filiais.condicao(req, 'p.EMPRESA_ID')}`, repl };
 }
 
@@ -74,6 +91,7 @@ async function consultar(req, { todas = false } = {}) {
     const q = req.query || {};
     const { sql, repl } = await montarFiltro(req);
     const [{ total }] = await db_principal.query(`SELECT COUNT(*) total FROM ${P()}_principal.pendencias_integracao p ${JUNCOES()} ${sql}`, { type: QueryTypes.SELECT, replacements: repl });
+    if (String(q.somente_total) === '1') return { total: Number(total) };
     let ordem = 'p.DATA_CADASTRO DESC, p.ID DESC';
     try {
         const o = JSON.parse(q.ordem || '[]')[0];
@@ -107,6 +125,7 @@ module.exports.listar = async function (req, res) {
         if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar as pendências de integração', 'consultar');
         res.json(await consultar(req));
     } catch (erro) {
+        if (erro instanceof ErroAvancado) return res.status(422).json({ message: erro.message, erros: [erro.message] });
         console.error('Erro em pendencias_integracao.listar:', erro);
         res.status(500).json({ message: 'Erro ao consultar as pendências de integração.' });
     }
@@ -122,6 +141,31 @@ module.exports.apis = async function (req, res) {
     } catch (erro) {
         console.error('Erro em pendencias_integracao.apis:', erro);
         res.status(500).json({ message: 'Erro ao consultar as integrações.' });
+    }
+};
+
+/** GET /pendencias_integracao/filtros — campos do filtro avançado, com integrações, tipos de registro e empresas que têm pendências. */
+module.exports.filtros = async function (req, res) {
+    try {
+        if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar as pendências de integração', 'consultar');
+        const condicao = await filiais.condicao(req, 'p.EMPRESA_ID');
+        const [apis, objetos, empresas] = await Promise.all([
+            db_principal.query(`SELECT DISTINCT p.API api FROM ${P()}_principal.pendencias_integracao p WHERE 1 = 1 ${condicao} ORDER BY p.API`, { type: QueryTypes.SELECT }),
+            db_principal.query(`SELECT DISTINCT p.OBJETO objeto FROM ${P()}_principal.pendencias_integracao p WHERE 1 = 1 ${condicao} ORDER BY p.OBJETO`, { type: QueryTypes.SELECT }),
+            db_principal.query(`SELECT DISTINCT p.EMPRESA_ID empresa, e.NOME_FANTASIA nome FROM ${P()}_principal.pendencias_integracao p
+				LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = p.EMPRESA_ID WHERE 1 = 1 ${condicao} ORDER BY p.EMPRESA_ID`, { type: QueryTypes.SELECT }),
+        ]);
+        // ProJuris e Título a receber sempre aparecem (a fila pode estar vazia agora)
+        const codigosApi = [...new Set(['PROJURIS', ...apis.map((l) => l.api).filter(Boolean)])];
+        const codigosObjeto = [...new Set(['CONTA_RECEBER', ...objetos.map((l) => l.objeto).filter(Boolean)])];
+        res.json(await filtrosTela.montarCatalogo(req, {
+            integracoes: codigosApi.map((codigo) => ({ codigo, nome: nomeApi(codigo) })),
+            objetos: codigosObjeto.map((codigo) => ({ codigo, nome: NOMES_OBJETO[codigo] || codigo })),
+            empresas: empresas.map((l) => ({ codigo: l.empresa, nome: texto(l.nome) })),
+        }));
+    } catch (erro) {
+        console.error('Erro em pendencias_integracao.filtros:', erro);
+        res.status(500).json({ message: 'Erro ao carregar os filtros avançados.' });
     }
 };
 
@@ -141,7 +185,7 @@ module.exports.reprocessar = async function (req, res) {
         if (linhas.length !== ids.length) return res.status(404).json({ message: 'Alguma pendência não existe mais ou é de empresa não liberada para você. Atualize a lista.' });
         const outras = linhas.filter((l) => !(l.api === 'PROJURIS' && l.objeto === 'CONTA_RECEBER'));
         if (outras.length) {
-            return res.status(422).json({ message: `Pelo SAX Web só são enviadas as pendências do ProJuris. As de ${[...new Set(outras.map((l) => nomeApi(l.api)))].join(', ')} continuam no SAX desktop (Integrações SAX).`, ids: outras.map((l) => l.id) });
+            return res.status(422).json({ message: `Pelo SAX Web só são enviadas as pendências do ProJuris. As de ${[...new Set(outras.map((l) => nomeApi(l.api)))].join(', ')} continuam no SAX desktop (Integrações SAX)${outras.some((l) => l.api === 'XKEYCHAT') ? '; as do XKEYchat são reenviadas em Integrações > Envios do XKEYchat' : ''}.`, ids: outras.map((l) => l.id) });
         }
         const r = await fila.processar({ ids, manual: true, req });
         if (r.ocupado) return res.status(409).json({ message: 'A fila do ProJuris está sendo enviada agora pela rotina automática. Tente de novo em instantes.' });
@@ -183,4 +227,4 @@ module.exports.excluir = async function (req, res) {
     }
 };
 
-module.exports._interno = { PERMISSOES, nomeApi };
+module.exports._interno = { PERMISSOES, nomeApi, montarFiltro, ORDEM };

@@ -314,6 +314,16 @@ async function titulosDaSelecao(req, res, codigos, limite = 500) {
 	return lista.map((c) => porCodigo.get(c));
 }
 
+/** Títulos pelos códigos, com os campos da cobrança (rotinas sem requisição, ex.: cobrança automática do XKEYchat). */
+async function titulosPorCodigo(codigos) {
+	const lista = [...new Set((codigos || []).map(inteiro).filter((c) => c !== null && c > 0))];
+	if (!lista.length) return [];
+	const linhas = await ContasReceber.findAll({ where: { codigo: { [Op.in]: lista } }, raw: true, attributes: { include: ATRIBUTOS_COBRANCA() } });
+	const porCodigo = new Map(linhas.map((t) => [n(t.codigo), t]));
+	return lista.map((c) => porCodigo.get(c)).filter(Boolean);
+}
+
+module.exports.titulosPorCodigo = titulosPorCodigo;
 module.exports.PERMISSAO = PERMISSAO;
 module.exports.exigir = exigir;
 module.exports.aviso = aviso;
