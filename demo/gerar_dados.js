@@ -69,6 +69,7 @@ const ETAPAS = [
   ['Pagamentos por remessa: conta Sicredi com convênio, fornecedores com PIX/TED/crédito, remessa com retorno (agendado, pago, recusado), aguardando liberação, cancelamento e pendentes', require('./dados/pagamento_remessa')],
   ['Financeiro > Cadastros: cotações de sucata, despesas de viagem (uma em solicitação), índices financeiros (IGP-M em títulos), feriados (um do Pedagógico) e redes e bandeiras (uma num cartão)', require('./dados/financeiro_cadastros')],
   ['Etiquetas: pedidos com volumes e transportadora, um sem volumes, caixas da separação (uma faturada), NF-e com volumes e rastreio (uma sem volumes), modelo copiado dos Correios e emissões; Carla só 322.01', require('./dados/etiquetas')],
+  ['Avaliação de fornecedores (IQF): avaliação ligada, grupos nas categorias, 63 pedidos com nota de 8 fornecedores (A, dois B, dois C, D, em observação e eliminatório por fraude), conferências, devolução, cotações, notas manuais, ocorrências e recálculo pela API', require('./dados/avaliacao_fornecedores')],
   ['Teste dourado dos impostos: empresas 11–13 em SP (normal, Simples, desconto implícito), clientes 9001–9008 e produtos 9001–9010 inativos, regras de ICMS/ST/DIFAL/FCP/IPI/PIS/COFINS/IBS/CBS e nota de origem 99001', require('./dados/fiscal_dourado')],
 ];
 

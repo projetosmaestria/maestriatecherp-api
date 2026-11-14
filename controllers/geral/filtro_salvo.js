@@ -255,6 +255,10 @@ const TELAS = {
 		const f = require('./projeto_filtros');
 		return { nome: 'Projetos (obras)', campos: f.campos(), permitido: f.permitido };
 	},
+	avaliacao_fornecedor: () => {
+		const f = require('../compra/avaliacao_fornecedor_filtros');
+		return { nome: 'Avaliação de fornecedores', campos: f.campos(), permitido: f.permitido };
+	},
 	lotes_series: () => {
 		const f = require('../compra/lote_serie_filtros');
 		return { nome: 'Lotes e séries', campos: f.campos(), permitido: f.permitido };

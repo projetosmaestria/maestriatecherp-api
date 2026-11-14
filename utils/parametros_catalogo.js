@@ -438,6 +438,24 @@ const CONFERENCIA_EMPRESA = {
 	SEPAR_AUTO_COMPRA: { ...COMPRAS_EMPRESA.SEPAR_AUTO_COMPRA, ajuda: `${COMPRAS_EMPRESA.SEPAR_AUTO_COMPRA.ajuda} Itens reprovados nunca são separados. Com a separação automática, a conferência do recebimento já abre com esses itens conferidos.` },
 };
 
+// Compras: avaliação de fornecedores (IQF; services/compras/avaliacao_fornecedor/, decisões de 13/11/2026). Só do SAX Web
+// (principal.parametros_web); as categorias, pesos, faixas, classes e documentos ficam em Compras > Parametrização da
+// avaliação de fornecedores. Todo o processo é opcional: sem "Usar a avaliação de fornecedores" nada é calculado nem exigido.
+const AVALIACAO_SISTEMA = {
+	avaliacao_fornecedor_ativa: { ...SN, padrao: 'N', tabela: 'parametros_web', rotulo: 'Usar a avaliação de fornecedores', ajuda: 'Liga o processo de avaliação de fornecedores (IQF): o SAX Web passa a registrar cada recebimento dos pedidos de compra (prazo, quantidade, qualidade, preço e divergências), calcula a nota e a classe (A, B, C, D) de cada fornecedor e as mostra em Compras > Avaliação de fornecedores, na cotação e no orçamento de compra. Com "Não", nada é calculado nem exigido e os demais parâmetros deste bloco não valem. (Só no SAX Web.)' },
+	avaliacao_fornecedor_inicio: { tipo: 'data', padrao: '', tabela: 'parametros_web', rotulo: 'Início do cálculo', ajuda: 'Data a partir da qual os recebimentos (notas de entrada dos pedidos de compra) entram na avaliação. Recebimentos anteriores não contam, mesmo que estejam dentro da janela. Obrigatória para ligar a avaliação.' },
+	avaliacao_fornecedor_janela_meses: { tipo: 'numero', min: 3, max: 36, padrao: 12, tabela: 'parametros_web', rotulo: 'Janela da avaliação (meses)', ajuda: 'Quantos meses de recebimentos entram na nota de cada fornecedor (janela móvel que termina no mês avaliado).' },
+	avaliacao_fornecedor_peso_recentes: { tipo: 'numero', min: 1, max: 5, padrao: 2, tabela: 'parametros_web', rotulo: 'Peso dos últimos 3 meses', ajuda: 'Quantas vezes um recebimento dos últimos 3 meses vale mais que os antigos (1 = todos valem igual), para a nota acompanhar o desempenho recente.' },
+	avaliacao_fornecedor_minimo: { tipo: 'numero', min: 1, max: 100, padrao: 5, tabela: 'parametros_web', rotulo: 'Mínimo de recebimentos para a nota valer', ajuda: 'Abaixo deste número de recebimentos na janela, o fornecedor fica "em observação": a nota aparece como provisória e ele não recebe classe (exceto a classe D por fraude ou não conformidade gravíssima).' },
+	compra_previsao_entrega_obrigatoria: { ...SN, padrao: 'N', tabela: 'parametros_web', rotulo: 'Previsão de entrega obrigatória no pedido de compra', ajuda: 'Com "Sim" (e a avaliação ligada), o orçamento e o pedido de compra do SAX Web só são gravados com a previsão de entrega informada e diferente do dia do pedido, para a nota de prazo ser justa. Pedidos sem previsão não contam no prazo.' },
+	compra_tolerancia_atraso_dias: { tipo: 'numero', min: 0, max: 30, padrao: 0, tabela: 'parametros_web', rotulo: 'Tolerância de atraso (dias)', ajuda: 'Entrega até esse número de dias depois da previsão ainda conta como no prazo. A data da entrega é a da conferência do recebimento; sem conferência, a entrada da nota.' },
+	avaliacao_nota_atendimento_obrigatoria: { ...SN, padrao: 'N', tabela: 'parametros_web', rotulo: 'Nota de atendimento obrigatória para quem compra', ajuda: 'Com "Sim", ao baixar ou finalizar o pedido de compra o comprador dá uma nota de 1 a 5 ao atendimento do fornecedor (resposta, negociação, suporte). Com "Não", a nota é opcional; sem notas, o critério Atendimento não entra no cálculo e o peso dele se redistribui.' },
+	avaliacao_nota_conformidade_obrigatoria: { ...SN, padrao: 'N', tabela: 'parametros_web', rotulo: 'Nota de conformidade obrigatória para quem recebe', ajuda: 'Com "Sim", ao encerrar a conferência do recebimento (aplicativo e SAX Web) o conferente dá uma nota de 1 a 5 à entrega (embalagem, documentação, identificação). Com "Não", a nota é opcional.' },
+	avaliacao_bloquear_classe_c: { ...SN, padrao: 'N', tabela: 'parametros_web', rotulo: 'Exigir aprovação para comprar de fornecedor classe C', ajuda: 'Com "Sim", o orçamento de compra de um fornecedor classe C só vira pedido com a aprovação de quem tem a permissão 1029.06. Com "Não" (padrão), a classe só aparece como aviso.' },
+	avaliacao_bloquear_classe_d: { ...SN, padrao: 'N', tabela: 'parametros_web', rotulo: 'Bloquear compra de fornecedor classe D', ajuda: 'Com "Sim", o orçamento de compra de um fornecedor classe D só vira pedido com justificativa e a permissão 1029.05. Com "Não" (padrão), a classe só aparece como aviso.' },
+	avaliacao_peso_preco_cotacao: { tipo: 'numero', min: 0, max: 100, padrao: 60, tabela: 'parametros_web', rotulo: 'Peso do preço na nota da cotação (%)', ajuda: 'Na cotação, a nota de cada fornecedor = este peso × nota do preço (o menor preço vale 100) + o restante × IQF do fornecedor. Ex.: 60 = 60% preço e 40% avaliação. A tela mostra como cada nota foi calculada.' },
+};
+
 // Separação e conferência de pedidos: aplicativo de celular (separação com o carrinho) e SAX Separação (conferência e
 // embalagem no Windows). Ficam em empresa_parametros, empresa_param_status_separacao e empresa_param_status_conferencia
 // (só do SAX Web); a aba do aplicativo em Empresas > Parâmetros da empresa grava os mesmos campos.
@@ -492,6 +510,7 @@ const ASSUNTOS = {
 	transferencias_setores: { rotulo: 'Estoque: transferências entre setores', icone: 'fa-exchange-alt', sistema: TRANSFERENCIAS_SISTEMA, empresa: TRANSFERENCIAS_EMPRESA },
 	requisicoes: { rotulo: 'Estoque: requisições', icone: 'fa-dolly', sistema: REQUISICOES_SISTEMA, empresa: REQUISICOES_EMPRESA },
 	conferencia_recebimento: { rotulo: 'Compras: conferência do recebimento', icone: 'fa-clipboard-check', sistema: CONFERENCIA_SISTEMA, empresa: CONFERENCIA_EMPRESA },
+	avaliacao_fornecedores: { rotulo: 'Compras: avaliação de fornecedores', icone: 'fa-star-half-alt', sistema: AVALIACAO_SISTEMA },
 	necessidade_compra: { rotulo: 'Compras: necessidade de compra', icone: 'fa-cart-arrow-down', sistema: NECESSIDADE_SISTEMA, empresa: NECESSIDADE_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },

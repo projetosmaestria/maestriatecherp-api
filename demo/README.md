@@ -154,6 +154,17 @@ descrição "Teste dourado: …" (ICMS e IBS/CBS só para emitente de SP; IPI, F
 nota de origem 99001 para a devolução. Nas listagens do demo esses registros só aparecem com o filtro de inativos. O teste
 (`npm run test:dourado`) recria esses dados a cada execução. Sozinho: `node demo/dados/fiscal_dourado.js [--limpar]`.
 
+**Avaliação de fornecedores (IQF)** (`demo/dados/avaliacao_fornecedores.js`, por SQL; `docs/avaliacao_fornecedores.md`): liga a
+avaliação (`parametros_web`, início há ~14 meses), liga grupos às categorias (Insumo crítico: cimento, tubos, fios e disjuntores;
+Material de consumo: tintas, parafusos e EPI; Serviço: instalação e montagem) e grava 63 pedidos de compra dos últimos 12 meses com a
+nota de entrada ligada ao pedido, conferências do recebimento (avarias e item fora do pedido), uma devolução, duas cotações (referência
+de preço), notas avulsas da Norte Paraná (referência "último preço pago" da tinta 3,6 L), notas manuais e ocorrências. No fim chama
+`POST /avaliacao_fornecedor/recalcular` e espera. Resultado: Brilho Elétrica **A** (inclui um pedido sem previsão válida e um elogio),
+Fixapro e Mãos à Obra **B** (serviços, com um atraso justificado como da empresa e uma reclamação), Tintas Aurora e Hidrotec **C**
+(atrasos, parciais, devolução, avaria, divergência de preço, item fora do pedido, não conformidade média), Protege EPI **D**, Luminar
+**em observação** (2 recebimentos) e Construmax Atacado **D** por fraude (indicadores de classe A). Reexecutável (marca
+`demo:avaliacao`). Sozinho: `node demo/dados/avaliacao_fornecedores.js [--limpar] [--sem-calculo]`.
+
 ## O que foi copiado de engepad (só catálogos)
 
 `demo/copiar_catalogos.sh` copia apenas tabelas públicas ou técnicas, sem dados de empresa ou pessoa:

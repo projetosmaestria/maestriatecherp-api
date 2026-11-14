@@ -148,6 +148,8 @@ module.exports = function (app) {
     app.use('/fornecedor', require('./routes/compra/fornecedor'));
     app.use('/orcamentos_compra', require('./routes/compra/orcamentos_compra'));
     app.use('/conferencia_recebimento', require('./routes/compra/conferencia_recebimento'));
+    app.use('/avaliacao_fornecedor', require('./routes/compra/avaliacao_fornecedor'));
+    app.use('/avaliacao_fornecedor_parametros', require('./routes/compra/avaliacao_fornecedor_parametros'));
     app.use('/cotacoes_compra', require('./routes/compra/cotacoes_compra'));
     app.use('/solicitacoes_compra', require('./routes/compra/solicitacoes_compra'));
     app.use('/necessidade_compra', require('./routes/compra/necessidade_compra'));

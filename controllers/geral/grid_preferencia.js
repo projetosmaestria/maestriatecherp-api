@@ -304,6 +304,11 @@ const TELAS = {
 		// VT, survey e projeto só nas bases com o script_projeto_vt_survey.sql
 		return { colunas: () => f.colunasDisponiveis(), permitido: f.permitido };
 	},
+	// Compras > Avaliação de fornecedores
+	avaliacao_fornecedor: () => {
+		const f = require('../compra/avaliacao_fornecedor_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Compras > Estoque > Lotes e séries
 	lotes_series: () => {
 		const f = require('../compra/lote_serie_filtros');
