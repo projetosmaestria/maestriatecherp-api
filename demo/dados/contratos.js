@@ -105,19 +105,19 @@ async function gerar(ctx) {
   ids.trimestral = await criarContrato({ ...base, vendedor: 5, cliente: 28, inicio: -30, fim: 335, periodicidade: 'T', dia: 1, servicos: [[10, 1, 1500]] });
   await u.api('POST', `/pedidos_venda/${ids.trimestral}/aprovar`, {});
   // 10. Reprovado
-  ids.reprovado = await criarContrato({ ...base, cliente: 9024, inicio: 10, fim: 375, dia: 10, servicos: [[1, 1, 260]] });
+  ids.reprovado = await criarContrato({ ...base, cliente: 22, inicio: 10, fim: 375, dia: 10, servicos: [[1, 1, 260]] });
   await u.api('POST', `/pedidos_venda/${ids.reprovado}/reprovar`, { motivo: 'Cliente achou o valor acima do orçamento previsto.' });
   // 11. Enviado para assinatura (aguardando) e o vigente assinado pelo simulador
   const estado = await fetch(`${SIM}/_simulador/estado`).then((r) => r.json()).catch(() => null);
   if (estado) {
-    ids.assinatura = await criarContrato({ ...base, cliente: 9026, inicio: 1, fim: 366, dia: 10, servicos: [[9, 1, 720]] });
+    ids.assinatura = await criarContrato({ ...base, cliente: 24, inicio: 1, fim: 366, dia: 10, servicos: [[9, 1, 720]] });
     await u.api('POST', `/pedidos_venda/${ids.assinatura}/contrato/assinatura`, { pdf: PDF, signatarios: [{ nome: 'Lívia Moraes Teixeira', email: 'livia.moraes@exemplo.com.br' }] });
     await u.api('POST', `/pedidos_venda/${ids.vigente}/contrato/assinatura`, { pdf: PDF, signatarios: [{ nome: 'Helena Prado Siqueira', email: 'helena.siqueira@exemplo.com.br' }] });
     const [a] = await u.sql(`SELECT DOCUMENTO_ID d FROM ${T('principal', 'contrato_assinatura')} WHERE CONTRATO_ID = ? ORDER BY ID DESC LIMIT 1`, [ids.vigente]);
     await fetch(`${SIM}/_simulador/assinar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ documento: a.d, situacao: 'assinado' }) });
   } else if (ctx && ctx.avisos) ctx.avisos.push(`Contratos: simulador de assinatura fora do ar em ${SIM} (rode demo/subir.sh)`);
   // 12. Em aberto sem aprovar (pode ser excluído)
-  ids.aberto = await criarContrato({ ...base, cliente: 9025, inicio: 15, fim: 380, dia: 10, servicos: [[2, 1, 300]] });
+  ids.aberto = await criarContrato({ ...base, cliente: 21, inicio: 15, fim: 380, dia: 10, servicos: [[2, 1, 300]] });
 
   const qtd = Object.keys(ids).length;
   if (ctx && ctx.contagem) ctx.contagem.contratos = qtd;

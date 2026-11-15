@@ -131,11 +131,18 @@ async function gerar(codigo, opcoes, transaction) {
 /**
  * Títulos do contrato sem nada pago (os que o cancelamento e a exclusão apagam) e os que impedem: título baixado ou
  * parcial fica (não é apagado); título em remessa, agrupado ou com boleto registrado impede (409).
+ *
+ * Boleto registrado: o que foi registrado no banco pela API de cobrança (ct_receb.DATA_REGISTRO_BOLETO_API preenchida)
+ * e ainda não teve a baixa comunicada ao banco (BAIXADO_API <> 'S'). Ao excluir um título assim, o SAX desktop
+ * pergunta se baixa o boleto no banco e chama a API do banco (u_consultaReceber.pas btnExcluirClick, baixarBoletoAPI);
+ * o SAX Web não fala com o banco, então impede, e o caminho é baixar o boleto pelo desktop antes. Título em remessa
+ * (EM_REMESSA = 'S') já foi mandado ao banco no arquivo de cobrança e também impede.
  */
 async function abertos(codigo, transaction) {
 	const linhas = await consultar(`
 		SELECT t.CODIGO codigo, TRIM(t.DOCUMENTO) documento, t.VALOR valor, t.VALOR_PAGO pago, t.EM_REMESSA remessa, -- baixas-somente-leitura
 		       t.AGRUP_DESTINO agrupado, t.AGRUP_ORIGEM agrupou, NULLIF(TRIM(COALESCE(t.NUM_BLOQUETO, '')), '') boleto,
+		       IF(t.DATA_REGISTRO_BOLETO_API > '1900-01-01' AND IFNULL(t.BAIXADO_API, 'N') <> 'S', 1, 0) boleto_registrado,
 		       DATE_FORMAT(t.VENCIMENTO, '%Y-%m-%d') vencimento, DATE_FORMAT(t.DATA_PGTO, '%Y-%m-%d') pagamento
 		  FROM ${FIN()}.ct_receb t JOIN ${PRI()}.par_orca p ON p.CODIGO = t.PARCELA_ID
 		 WHERE p.ORCAMENTO = :codigo`, { codigo }, transaction);
@@ -146,10 +153,16 @@ async function abertos(codigo, transaction) {
 		const pago = numero(t.pago) > 0 || (dataIso(t.pagamento) !== null);
 		if (pago) { baixados.push(t); continue; }
 		if (t.remessa === 'S') impedem.push({ ...t, motivo: 'está em remessa de cobrança no banco' });
+		else if (numero(t.boleto_registrado) > 0) impedem.push({ ...t, motivo: 'tem boleto registrado no banco (baixe o boleto pelo SAX desktop, que comunica a baixa ao banco)' });
 		else if (numero(t.agrupado) > 0 || numero(t.agrupou) > 0) impedem.push({ ...t, motivo: 'faz parte de um agrupamento de títulos' });
 		else emAberto.push(t);
 	}
 	return { emAberto, baixados, impedem };
+}
+
+/** Lista dos títulos que impedem, para a mensagem 409 (um por linha). */
+function textoImpedem(impedem) {
+	return impedem.map((x) => `título ${x.documento} ${x.motivo}`).join('<br>• ');
 }
 
 async function excluirAbertos(ids, transaction) {
@@ -174,4 +187,4 @@ async function incluirAvulso(t, transaction) {
 	return id;
 }
 
-module.exports = { gerar, listar, abertos, excluirAbertos, incluirAvulso, documento, competencia, situacaoTitulo, parcelasComTitulo };
+module.exports = { gerar, listar, abertos, textoImpedem, excluirAbertos, incluirAvulso, documento, competencia, situacaoTitulo, parcelasComTitulo };

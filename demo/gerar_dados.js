@@ -10,6 +10,8 @@ const u = require('./dados/util');
 
 const ETAPAS = [
   ['Base (empresa, colaboradores, permissões, tabelas auxiliares)', require('./dados/base')],
+  // Logo depois da base: cotações, solicitações e outras etapas gravam pela API registros das filiais 2 e 3
+  ['Empresas (filiais) para Parâmetros > Empresas: certificado vencendo, inativa e sem uso', require('./dados/empresas')],
   ['Produtos, grades e auxiliares', require('./dados/produtos')],
   ['Características da engenharia (valores por produto)', require('./dados/caracteristicas')],
   ['Clientes, fornecedores, regiões e redes', require('./dados/pessoas')],
@@ -24,6 +26,8 @@ const ETAPAS = [
   ['Origem dos clientes no CRM (mídias, campanhas e eventos)', require('./dados/crm_origem')],
   ['Clientes: crédito, históricos, trocas de vendedor e movimentos de saldo/R.M.A.', require('./dados/clientes_acoes')],
   ['Clientes: atividades, formas de pagamento e contatos (relatório de clientes)', require('./dados/clientes_relatorio')],
+  // Antes das alterações dinâmicas de clientes, que passam clientes para a Patrícia (7) pela API (o vendedor precisa existir)
+  ['Colaboradores: cadastro completo, RH, bloqueado, primeiro acesso, senha MD5 e liberação de filial', require('./dados/colaboradores_cadastro')],
   ['Clientes: vendedores, redes e tabelas para as alterações dinâmicas', require('./dados/clientes_alteracao')],
   ['Fornecedores, produtos e veículos: crédito, produtos vinculados, ordens de serviço e observações', require('./dados/cadastros_acoes')],
   ['Contas a pagar: rateio, históricos e agrupamento', require('./dados/pagar_acoes')],
@@ -48,8 +52,6 @@ const ETAPAS = [
   ['Características de grade: Estampa enviada ao site (valor com estrutura do item, valor sem uso, valor renomeado pelo desktop com variações fora da lista) na grade Camiseta estampada com modelo de nome, e Sabor sem uso (pela API)', require('./dados/caracteristicas_grade')],
   ['Cadastros auxiliares de produtos: marca, grupo, categoria e unidade sem uso, marca e grupo inativos com produtos ativos, Site e Gera lote de produção, subgrupo sem grupo e a unidade CX numa grade (pela API)', require('./dados/cadastros_produto')],
   ['Redes/grupos: logos fictícias (iniciais na cor da marca) em Rede Auto Prime e Concessionárias Vale Sul, pela API', require('./dados/redes_logo')],
-  ['Colaboradores: cadastro completo, RH, bloqueado, primeiro acesso, senha MD5 e liberação de filial', require('./dados/colaboradores_cadastro')],
-  ['Empresas (filiais) para Parâmetros > Empresas: certificado vencendo, inativa e sem uso', require('./dados/empresas')],
   ['Imobiliária: tipos de administração (Própria e Administrada da empresa 1, Própria da empresa 2) e imóveis usando os tipos', require('./dados/imobiliaria')],
   ['Atividades e profissões: usadas por clientes e fornecedor, CNAE da empresa, inativa e sem uso', require('./dados/atividades')],
   ['Aniversariantes: nascimento/fundação de clientes, contatos e sócios (hoje, semana, virada do ano, sem data)', require('./dados/aniversariantes')],
@@ -89,6 +91,12 @@ const ETAPAS = [
   if (vazio.qtd > 0) {
     console.error('Os bancos demo já têm dados. Recrie-os antes (demo/criar_bancos.sh, depois demo/subir.sh) ou use demo/recriar.sh.');
     process.exit(1);
+  }
+  // Históricos de uma geração anterior: os bancos demo_* estavam sem ser recriados desde 28/10 (o DROP DATABASE do
+  // criar_bancos.sh falhava sem parar o script; agora ele confere), e o histórico antigo aparecia nos registros novos
+  // de mesmo código. Apaga o log de alterações (e o resumo do desktop e o histórico de status) antes de gerar.
+  for (const tabela of ['log_alteracao', 'log', 'log_status']) {
+    await u.sql(`DELETE FROM ${u.T('xlog', tabela)}`).catch(() => {});
   }
   for (const [nome, etapa] of ETAPAS) {
     process.stdout.write(`- ${nome}... `);

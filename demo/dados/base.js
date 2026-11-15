@@ -12,6 +12,8 @@ const EMPRESA = {
   CNPJ: '11.222.333/0001-81', INSCRICAO: '123.45678-50', CMC: '45.678-9', CONTRIB: 'S', CNAE: '4744-0/99', REGIME_TRIBUT: 3,
   DECIMAL_PROD_UNIT: 2, DECIMAL_PROD_QTDE: 2, DECIMAL_PROD_UNIT_COMPRAS: 2, DECIMAL_PROD_QTDE_COMPRAS: 2, DECIMAL_PROD_UNIT_VENDAS: 2, DECIMAL_PROD_QTDE_VENDAS: 2,
   DATA_CADASTRO: '2020-03-02',
+  // O padrão da coluna é S (cliente só com endereço completo e telefone fixo); os clientes pessoa física do demo têm só celular
+  ENDERECO_CLIENTE_OBRIGATORIO: 'N',
 };
 
 async function gerar(ctx) {
@@ -28,7 +30,13 @@ async function gerar(ctx) {
     { CODIGO: 1, FILIAL: 1, NOME: 'Loja', PADRAO_VENDA: 'S', PADRAO_COMPRA: 'N', ATIVO: 'S', DATA_CADASTRO: '2020-03-02' },
     { CODIGO: 2, FILIAL: 1, NOME: 'Depósito', PADRAO_VENDA: 'N', PADRAO_COMPRA: 'S', ATIVO: 'S', DATA_CADASTRO: '2020-03-02' },
     { CODIGO: 3, FILIAL: 1, NOME: 'Mostruário', PADRAO_VENDA: 'N', PADRAO_COMPRA: 'N', ATIVO: 'S', DATA_CADASTRO: '2021-05-10' },
+    // Setores das transferências, requisições, grades e necessidade de compra (prod_setor.SETOR tem chave estrangeira)
+    { CODIGO: 4, FILIAL: 1, NOME: 'Produção', PADRAO_VENDA: 'N', PADRAO_COMPRA: 'N', ATIVO: 'S', DATA_CADASTRO: '2021-08-02' },
+    { CODIGO: 5, FILIAL: 1, NOME: 'Avarias', PADRAO_VENDA: 'N', PADRAO_COMPRA: 'N', ATIVO: 'S', DATA_CADASTRO: '2021-08-02' },
+    { CODIGO: 6, FILIAL: 1, NOME: 'Depósito externo', PADRAO_VENDA: 'N', PADRAO_COMPRA: 'N', ATIVO: 'S', DATA_CADASTRO: '2022-02-01' },
   ]);
+  // Avarias fica fora do estoque atual (EST_ATUAL vazio)
+  await u.sql(`UPDATE ${u.T('principal', 'setores')} SET EST_ATUAL = '' WHERE CODIGO = 5`);
   await u.inserir('principal', 'series', [
     { FILIAL: 1, CODIGO: 1, NOME: 'NF-e', SERIE: '1', MODELO: '55' },
     { FILIAL: 1, CODIGO: 2, NOME: 'NFC-e', SERIE: '1', MODELO: '65' },
@@ -74,12 +82,16 @@ async function gerar(ctx) {
   ].map(([n, din, car, cob], k) => ({ FILIAL: 1, CODIGO: k + 1, NOME: n, DINHEIRO: din, CARTAO: car, COBRANCA: cob, ATIVO: 'S', INSTRUCOES_JUROS: '', CONFIGURACAO: '' })));
   // Contas, encargos e integração (fictícios) para as listagens e filtros de tipos de recebimento mostrarem casos reais
   const tipoRece = (codigo, campos) => u.sql(`UPDATE ${u.T('financeiro', 'tip_rece')} SET ${Object.keys(campos).map((c) => `${c} = ?`).join(', ')} WHERE CODIGO = ?`, [...Object.values(campos), codigo]);
+  // tip_rece.CONTA tem chave estrangeira para ct_mvto (tip_rece_ibfk_2, vinda da engepad), e as contas movimento só são
+  // gravadas depois (dados/financeiro.js): os códigos ficam válidos ao fim da geração
+  await u.sql('SET FOREIGN_KEY_CHECKS = 0');
   await tipoRece(1, { CONTA: 1, MOVIMENTO_CONTA: 'S', DATA_CADASTRO: '2020-03-02' });
   await tipoRece(2, { CONTA: 4, JUROS: 0.033, MULTA: 2, DIAS_MULTA: 1, TARIFA_BANCARIA: 2.9, INTEGRACAO_BB_ATIVO: 'S', PROTESTAR: 'S', DATA_CADASTRO: '2020-03-02' });
   await tipoRece(3, { CONTA: 9, MOVIMENTO_CONTA: 'S', NO_SITE: 'S', DATA_CADASTRO: '2021-06-14' });
   await tipoRece(4, { CONTA: 13, CONTA_CARTAO: 13, DIAS_PARA_COMPENSACAO: 30, NO_SITE: 'S', DATA_CADASTRO: '2020-03-02' });
   await tipoRece(5, { CONTA: 13, CONTA_CARTAO: 13, DIAS_PARA_COMPENSACAO: 1, DATA_CADASTRO: '2020-03-02' });
   await tipoRece(6, { DATA_CADASTRO: '2022-01-10' });
+  await u.sql('SET FOREIGN_KEY_CHECKS = 1');
   // Tipos de recebimento aceitos em cada forma, com a taxa (cartão de crédito com a taxa da operadora)
   const taxas = { 1: [[1, 0], [3, 0], [5, 1.49]], 2: [[2, 0], [3, 0]], 3: [[2, 0], [4, 3.29]], 4: [[2, 0], [4, 3.99]], 5: [[1, 0], [2, 0], [3, 0]], 6: [[2, 0]] };
   await u.inserir('publico', 'tiporec_fpgto', Object.entries(taxas).flatMap(([forma, tipos]) =>

@@ -62,17 +62,19 @@ async function estoque(grade, setores) {
   const linhas = [];
   for (const p of produtos) {
     for (const [setor, min, max] of setores) {
+      if (!setor) continue; // setor que não existe no demo (prod_setor.SETOR tem chave estrangeira para setores)
       const [ja] = await u.sql(`SELECT 1 FROM ${T('principal', 'prod_setor')} WHERE SETOR = ? AND PRODUTO = ?`, [setor, p.codigo]);
       if (!ja) linhas.push({ SETOR: setor, PRODUTO: p.codigo, ESTOQUE: u.inteiro(min, max), LOCAL_PRODUTO: '' });
     }
   }
-  await u.inserir('principal', 'prod_setor', linhas);
+  if (linhas.length) await u.inserir('principal', 'prod_setor', linhas);
 }
 
 async function gerar(ctx) {
   const contagem = { novas: 0 };
   const setor = async (nome) => codigo(`SELECT CODIGO FROM ${T('principal', 'setores')} WHERE NOME = ? LIMIT 1`, [nome]);
-  const [loja, deposito, avarias] = [await setor('Loja'), await setor('Depósito central'), await setor('Avarias')];
+  // A base do demo cria Loja, Depósito e Mostruário; "Depósito central" e "Avarias" só existem se alguém os cadastrou
+  const [loja, deposito, avarias] = [await setor('Loja'), (await setor('Depósito central')) || (await setor('Depósito')), await setor('Avarias')];
 
   // 1. Uniforme com 35 variações (a prévia mostra até 30 e avisa o restante)
   const tamanho = await caracteristica('Tamanho de roupa', ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XXG']);

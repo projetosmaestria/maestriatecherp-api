@@ -107,6 +107,11 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
   await u.inserir('principal', 'pro_comp_cod_barras', [{ PRODUTO: 9062, ORCAMENTO: codigos.norte, COD_BARRAS: CAIXA_LAMPADA, UNIDADE: 'CX', SEQUENCIA: 2 }]);
 
   const foto = await fotoAvaria();
+  // Pasta das fotos (parametros.FOTOS): copiar_catalogos.sh a deixa vazia; no demo, uma pasta temporária da máquina
+  const [param] = await u.sql(`SELECT CAST(FOTOS AS CHAR) f FROM ${T('principal', 'parametros')}`);
+  if (!param || !String(param.f || '').trim()) {
+    await u.sql(`UPDATE ${T('principal', 'parametros')} SET FOTOS = ?`, [require('path').join(require('os').tmpdir(), 'saxweb-demo', 'fotos')]);
+  }
   // Ferragens Âncora: Marcos conferiu prego e parte das buchas pelo aplicativo, registrou avaria com foto e salvou
   const ancora = codigos.ancora;
   let s = await apiComo(RECEBEDOR, 'POST', `/conferencia_recebimento/${ancora}/iniciar`, { origem: 'APLICATIVO', estacao: 'Galaxy A54', versao_app: '2.5.0' });

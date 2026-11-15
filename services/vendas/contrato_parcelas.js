@@ -154,6 +154,8 @@ function gerar(p) {
 		if (dias.length && per !== 'Q') {
 			while (vencimentos.length < dias.length) vencimentos.push(noDia(somarMeses(noDia(vencimentos[vencimentos.length - 1] || base, 1), PERIODOS[per]), dia));
 			vencimentos.length = dias.length;
+			// A parcela que passaria do fim da vigência (o período a mais do dia limite) vence no fim da vigência
+			for (let i = 0; i < vencimentos.length; i++) if (vencimentos[i] > p.fim) vencimentos[i] = p.fim;
 		}
 		valores = vencimentos.map(() => arred(valor));
 		if (vencimentos.length === 1) {
@@ -161,6 +163,14 @@ function gerar(p) {
 		} else if (vencimentos.length > 1) {
 			valores[0] = valorProporcional(valor, dias[0] ?? 30);
 			valores[valores.length - 1] = valorProporcional(valor, dias[dias.length - 1] ?? 30);
+		}
+		// Parcelas levadas para o fim da vigência no mesmo dia viram uma só, com a soma (sem duas cobranças no mesmo dia)
+		for (let i = vencimentos.length - 1; i > 0; i--) {
+			if (vencimentos[i] === vencimentos[i - 1]) {
+				valores[i - 1] = arred(valores[i - 1] + valores[i]);
+				vencimentos.splice(i, 1);
+				valores.splice(i, 1);
+			}
 		}
 	}
 	if (!vencimentos.length) erros.push('Nenhum vencimento cabe na vigência: confira o dia de vencimento e as datas.');
@@ -183,4 +193,23 @@ function conferirValores(parcelas, total, proporcional) {
 		: '';
 }
 
-module.exports = { gerar, conferirValores, diasProporcionais, valorProporcional, somarMeses, PERIODOS, NOMES_PERIODO };
+/**
+ * Segundo dia de vencimento do contrato quinzenal. O desktop não grava esse dia (edtDiaVenctoParcela de
+ * CadOrcamentos.pas não é ligado a coluna: ao escolher "Quinzenal" ele vira o dia de vencimento + 15); aqui ele é
+ * lido das parcelas gravadas: o dia de vencimento mais frequente, fora o primeiro. Sem parcelas, o dia + 15 do desktop.
+ * @param {number[]} diasParcelas  dia do mês de cada vencimento (par_orca.VENCIMENTO)
+ * @param {number} dia  dia de vencimento gravado (INTERVALO_PARCELAS)
+ */
+function segundoDia(diasParcelas, dia) {
+	const d1 = parseInt(dia, 10) || 0;
+	const contagem = new Map();
+	for (const x of diasParcelas || []) {
+		const d = parseInt(x, 10) || 0;
+		if (d >= 1 && d <= 31 && d !== d1) contagem.set(d, (contagem.get(d) || 0) + 1);
+	}
+	const [maisFrequente] = [...contagem.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+	if (maisFrequente) return maisFrequente[0];
+	return d1 ? Math.min(d1 + 15, 30) : null; // no desktop o segundo dia vai até 30 (MaxValue do edtDiaVenctoParcela)
+}
+
+module.exports = { gerar, conferirValores, diasProporcionais, valorProporcional, somarMeses, segundoDia, PERIODOS, NOMES_PERIODO };

@@ -139,6 +139,32 @@ describe('parcelas do contrato (CadOrcamentos.pas GeraParcelas)', () => {
 		expect(anual[0]).toBe(5);
 		expect(anual[12]).toBe(26);
 	});
+	test('proporcional com dia limite: a última parcela não vence depois do fim da vigência', () => {
+		// 10/01 a 30/06 com dia limite 20: sete períodos; a última parcela vencia em 10/07 e passa a vencer em 30/06
+		const r = parcelas.gerar({ inicio: '2027-01-10', fim: '2027-06-30', periodicidade: 'M', dia: 10, diaLimite: 20, valor: 300, proporcional: true });
+		expect(r.erros).toEqual([]);
+		expect(r.parcelas.map((p) => p.vencimento)).toEqual(['2027-01-10', '2027-02-10', '2027-03-10', '2027-04-10', '2027-05-10', '2027-06-10', '2027-06-30']);
+		expect(r.parcelas.map((p) => p.valor)).toEqual([100, 300, 300, 300, 300, 300, 110]);
+		for (const dia of [1, 5, 25, 31]) {
+			const outra = parcelas.gerar({ inicio: '2027-01-10', fim: '2027-06-30', periodicidade: 'M', dia, diaLimite: 20, valor: 300, proporcional: true });
+			expect(outra.parcelas.every((p) => p.vencimento <= '2027-06-30')).toBe(true);
+		}
+	});
+	test('quinzenal: o segundo dia vem das parcelas gravadas (o desktop não grava; sem parcelas, dia + 15)', () => {
+		expect(parcelas.segundoDia([5, 20, 5, 20, 5], 5)).toBe(20);
+		expect(parcelas.segundoDia([], 5)).toBe(20);
+		expect(parcelas.segundoDia([], 0)).toBeNull();
+		// dia 30 cortado para 28 em fevereiro não vira o segundo dia
+		expect(parcelas.segundoDia([15, 30, 15, 28, 15, 30], 30)).toBe(15);
+	});
+	test('proporcional: parcelas levadas ao fim da vigência no mesmo dia viram uma só, com a soma', () => {
+		const r = parcelas.gerar({ inicio: '2027-01-10', fim: '2027-06-30', periodicidade: 'M', dia: 5, diaLimite: 20, valor: 300, proporcional: true });
+		const datas = r.parcelas.map((x) => x.vencimento);
+		expect(new Set(datas).size).toBe(datas.length);
+		expect(datas[datas.length - 1]).toBe('2027-06-30');
+		expect(r.parcelas[r.parcelas.length - 1].valor).toBe(410);
+		expect(r.parcelas.reduce((s, x) => s + x.valor, 0)).toBe(1710);
+	});
 	test('vigência, periodicidade, dia e valor obrigatórios: todos os problemas de uma vez (422)', () => {
 		const r = parcelas.gerar({ inicio: '', fim: '', periodicidade: 'X', dia: 0, valor: 0 });
 		expect(r.erros).toHaveLength(4);
@@ -235,7 +261,7 @@ describe('cancelar contrato (u_cancelamentocontrato.pas)', () => {
 	const corpoOk = { motivo_id: 2, motivo: 'teste', plano: 3 };
 	beforeEach(() => {
 		quando(/motivo_cancelamento_contrato WHERE ID_MOTIVO/, [{ d: 'Troca de fornecedor' }]);
-		quando(/FROM teste_principal\.cad_orca WHERE CODIGO = :codigo/, [{ filial: 1, cliente: 7, cf: 0, vendedor: 3 }]);
+		quando(/FROM teste_principal\.cad_orca WHERE CODIGO = :codigo/, [{ filial: 1, cliente: 7, cf: 0, vendedor: 8 }]);
 		quando(/tip_rece WHERE CODIGO/, [{ ok: 1 }]);
 	});
 	test('sem 019.25: 403', async () => {
@@ -255,6 +281,19 @@ describe('cancelar contrato (u_cancelamentocontrato.pas)', () => {
 		expect(res.statusCode).toBe(409);
 		expect(gravados(/DELETE|SITUACAO = 'CA'/)).toHaveLength(0);
 	});
+	test('título com boleto registrado no banco (API) e não baixado: 409 com a lista e nada gravado', async () => {
+		quando(/JOIN teste_principal\.par_orca p ON p\.CODIGO = t\.PARCELA_ID/, [
+			{ codigo: 1, documento: 'D1', valor: 10, pago: 0, remessa: 'N', boleto_registrado: 1, agrupado: 0, agrupou: 0 },
+			{ codigo: 2, documento: 'D2', valor: 10, pago: 0, remessa: 'S', boleto_registrado: 0, agrupado: 0, agrupou: 0 },
+			{ codigo: 3, documento: 'D3', valor: 10, pago: 0, remessa: 'N', boleto_registrado: 0, agrupado: 0, agrupou: 0 },
+		]);
+		const res = await pedir(contrato.cancelar, { body: corpoOk });
+		expect(res.statusCode).toBe(409);
+		expect(res.corpo.message).toMatch(/D1 tem boleto registrado/);
+		expect(res.corpo.message).toMatch(/D2 está em remessa/);
+		expect(res.corpo.bloqueados.map((b) => b.codigo)).toEqual(['D1', 'D2']);
+		expect(gravados(/DELETE|SITUACAO = 'CA'|INSERT/)).toHaveLength(0);
+	});
 	test('apaga os títulos sem nada pago, mantém os pagos, grava o motivo, a multa e SEMPRE marca CA', async () => {
 		quando(/JOIN teste_principal\.par_orca p ON p\.CODIGO = t\.PARCELA_ID/, [
 			{ codigo: 1, documento: 'D1', valor: 10, pago: 0, remessa: 'N', agrupado: 0, agrupou: 0, vencimento: '2027-01-10' },
@@ -267,6 +306,8 @@ describe('cancelar contrato (u_cancelamentocontrato.pas)', () => {
 		const multa = gravados(/INSERT INTO teste_financeiro\.ct_receb/);
 		expect(multa.map((m) => m.repl.DOCUMENTO)).toEqual(['C000000010/01-02', 'C000000010/02-02']);
 		expect(multa.map((m) => m.repl.VALOR)).toEqual([150, 150]);
+		// Vendedor dos títulos da multa: o do contrato (8), não o usuário logado (3)
+		expect(multa.map((m) => m.repl.VENDEDOR)).toEqual([8, 8]);
 		expect(gravados(/SET SITUACAO = 'CA'/)).toHaveLength(1);
 		expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ acao: 'A', registroId: 10 }));
 	});
@@ -287,6 +328,18 @@ describe('excluir contratos (tudo ou nada)', () => {
 		await contrato.excluir({ userId: 3, query: {} }, res, [10], '');
 		expect(res.statusCode).toBe(409);
 		expect(res.corpo.bloqueados[0].motivo).toMatch(/pago/);
+		expect(gravados(/DELETE/)).toHaveLength(0);
+	});
+	test('título com boleto registrado ou em remessa: 409 listando todos e nenhum excluído', async () => {
+		quando(/adendos,\s*\(SELECT COUNT/, [{ adendos: 0, renovacoes: 0 }]);
+		quando(/JOIN teste_principal\.par_orca p ON p\.CODIGO = t\.PARCELA_ID/, [
+			{ codigo: 1, documento: 'D1', valor: 10, pago: 0, remessa: 'N', boleto_registrado: 1, agrupado: 0, agrupou: 0 },
+			{ codigo: 2, documento: 'D2', valor: 10, pago: 0, remessa: 'S', boleto_registrado: 0, agrupado: 0, agrupou: 0 },
+		]);
+		const res = resposta();
+		await contrato.excluir({ userId: 3, query: {} }, res, [10], '');
+		expect(res.statusCode).toBe(409);
+		expect(res.corpo.bloqueados[0].motivo).toMatch(/D1 tem boleto registrado.*D2 está em remessa/);
 		expect(gravados(/DELETE/)).toHaveLength(0);
 	});
 	test('com adendo: 409', async () => {

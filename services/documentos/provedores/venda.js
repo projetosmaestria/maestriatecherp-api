@@ -29,7 +29,12 @@ const t = (v) => String(v === undefined || v === null ? '' : v).replace(/\0/g, '
 const arred = (v) => Math.round(n(v) * 100) / 100;
 const juntar = (partes, sep = ', ') => partes.map(t).filter(Boolean).join(sep);
 const telefoneValido = (v) => (/^[\s()0-]*$/.test(t(v)) ? '' : t(v));
-const FRETES = { 0: 'Emitente', 1: 'Destinatário', 2: 'Terceiros', 3: 'Próprio (emitente)', 4: 'Próprio (destinatário)', 9: 'Sem frete' };
+// cad_orca.FRETE é enum('C','F','T','R','D','S') (desktop: StrToFreteCompradorSax em FuncoesVendas.pas); os números são
+// os da modalidade da NF-e, aceitos também
+const FRETES = {
+	C: 'Emitente', F: 'Destinatário', T: 'Terceiros', R: 'Próprio (emitente)', D: 'Próprio (destinatário)', S: 'Sem frete',
+	0: 'Emitente', 1: 'Destinatário', 2: 'Terceiros', 3: 'Próprio (emitente)', 4: 'Próprio (destinatário)', 9: 'Sem frete',
+};
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
 function hoje() {

@@ -157,6 +157,10 @@ async function dadosDoContrato(codigo, c) {
 	return {
 		...d,
 		dia_vencimento: d.dia_vencimento ? Number(d.dia_vencimento) : null,
+		// Quinzenal: o segundo dia não é gravado (nem no desktop); vem dos vencimentos das parcelas
+		dia_vencimento_2: String(d.periodicidade) === 'Q'
+			? parcelasContrato.segundoDia(listaTitulos.map((p) => Number(String(p.vencimento || '').slice(8, 10))), d.dia_vencimento)
+			: null,
 		dia_limite: d.dia_limite ? Number(d.dia_limite) : null,
 		desconto_vencimento: numero(d.desconto_vencimento),
 		adendos: adendos.map((a) => ({ ...a, total: numero(a.total) })),
@@ -297,7 +301,8 @@ module.exports.aprovar = async function (req, res) {
  * Como o cancelamento do desktop (u_cancelamentocontrato.pas btnGravarClick:449-790), numa transação: apaga os títulos
  * do contrato sem nada pago (os pagos ou parciais ficam), grava motivo_can_contrato, inclui os títulos da multa
  * (documento C000000123/01-02, plano financeiro escolhido), registra na auditoria do cliente e SEMPRE marca CA (o
- * desktop só marcava com o parâmetro pedagógico). Título em remessa ou agrupado impede (409).
+ * desktop só marcava com o parâmetro pedagógico). Título em remessa, com boleto registrado no banco ou agrupado impede
+ * (409 com a lista; o desktop apagava sem conferir). Os títulos da multa levam o vendedor do contrato.
  */
 module.exports.cancelar = async function (req, res) {
 	try {
@@ -343,15 +348,17 @@ module.exports.cancelar = async function (req, res) {
 			const atual = await registroParaAcao(r.codigo, transaction);
 			if (atual.situacao === 'CA') return { status: 409, message: `O contrato ${r.codigo} já está cancelado.` };
 			const t = await titulos.abertos(r.codigo, transaction);
-			// Em aberto: só depois de aprovado (com títulos), como o desktop ("contrato não foi aprovado")
+			// Em aberto: só com títulos a receber (gerados ao aprovar). O desktop não cancela contrato em aberto ("contrato
+			// que não foi aprovado"); no SAX Web o Aprovar mantém EA e gera os títulos, então eles é que contam. Aprovado
+			// numa empresa sem "Criar parcelas ao aprovar contrato" fica sem títulos: não há o que cancelar.
 			if (atual.situacao === 'EA' && !t.emAberto.length && !t.baixados.length && !t.impedem.length) {
-				return { status: 409, message: `O contrato ${r.codigo} ainda não foi aprovado: para desistir dele use Reprovar ou Excluir.` };
+				return { status: 409, message: `O contrato ${r.codigo} está em aberto e não tem títulos a receber, então não há o que cancelar: para desistir dele use Reprovar ou Excluir.` };
 			}
 			if (!['EA', 'AI', 'AP', 'FP'].includes(atual.situacao)) {
 				return { status: 409, message: `O contrato ${r.codigo} está ${String(SITUACOES[atual.situacao] || atual.situacao).toLowerCase()} e não pode ser cancelado.` };
 			}
 			if (t.impedem.length) {
-				return { status: 409, message: `Nenhum título foi excluído e o contrato não foi cancelado:<br>• ${t.impedem.map((x) => `título ${x.documento} ${x.motivo}`).join('<br>• ')}<br>Tire o título da remessa/agrupamento antes.` };
+				return { status: 409, message: `Nenhum título foi excluído e o contrato não foi cancelado:<br>• ${titulos.textoImpedem(t.impedem)}<br>Resolva esses títulos antes (remessa, boleto no banco ou agrupamento).`, bloqueados: t.impedem.map((x) => ({ codigo: x.documento, motivo: x.motivo })) };
 			}
 			await titulos.excluirAbertos(t.emAberto.map((x) => Number(x.codigo)), transaction);
 			await executar(`
@@ -366,9 +373,10 @@ module.exports.cancelar = async function (req, res) {
 					const valor = i === m.parcelas - 1 ? arred(m.valor - valorParcela * (m.parcelas - 1)) : valorParcela;
 					const vencimento = i === 0 ? m.vencimento : parcelasContrato.somarMeses(m.vencimento, i);
 					const documento = `C${titulos.documento(r.codigo, i + 1, m.parcelas)}`;
+					// Vendedor do contrato (o desktop gravava o usuário logado: CAD.Tag)
 					const id = await titulos.incluirAvulso({
 						filial: c.filial, cliente: numero(c.cf) > 0 ? c.cf : c.cliente, valor, vencimento, tipo_receb: m.tipo_receb, plano,
-						historico: `Contrato..: ${r.codigo} - multa do cancelamento`, documento, parcela: i + 1, vendedor: usuario,
+						historico: `Contrato..: ${r.codigo} - multa do cancelamento`, documento, parcela: i + 1, vendedor: c.vendedor,
 					}, transaction);
 					multas.push({ codigo: id, documento, valor, vencimento });
 				}
@@ -388,7 +396,7 @@ module.exports.cancelar = async function (req, res) {
 			}
 			return { status: 200, excluidos: t.emAberto, mantidos: t.baixados, multas, situacao: atual.situacao };
 		});
-		if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
+		if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message, ...(resultado.bloqueados ? { bloqueados: resultado.bloqueados } : {}) });
 		await auditoria.registrar(req, {
 			...LOG, rotulos: ROTULOS, entidade: 'Contrato', registroId: r.codigo, acao: 'A',
 			antes: { situacao: SITUACOES[resultado.situacao], motivo_cancelamento: '', titulos_excluidos: '', multa: '' },
@@ -544,9 +552,9 @@ module.exports.renovar = async function (req, res) {
 		// Dia de vencimento: o gravado; contratos antigos sem ele usam o dia do primeiro vencimento
 		let dia = Number(c.dia) || 0;
 		let dia2 = 0;
-		const dias = await consultar(`SELECT DISTINCT DAY(VENCIMENTO) d FROM ${PRI()}.par_orca WHERE ORCAMENTO = :codigo ORDER BY 1`, { codigo: r.codigo });
-		if (!dia && dias.length) dia = Number(dias[0].d);
-		if (String(c.periodicidade) === 'Q') dia2 = Number((dias.find((x) => Number(x.d) !== dia) || {}).d) || Math.min(dia + 15, 28);
+		const diasParcelas = await consultar(`SELECT DAY(VENCIMENTO) d FROM ${PRI()}.par_orca WHERE ORCAMENTO = :codigo ORDER BY VENCIMENTO`, { codigo: r.codigo });
+		if (!dia && diasParcelas.length) dia = Number(diasParcelas[0].d);
+		if (String(c.periodicidade) === 'Q') dia2 = parcelasContrato.segundoDia(diasParcelas.map((x) => x.d), dia) || 0;
 		const [tipo] = await consultar(`SELECT TIPO_RECEB t FROM ${PRI()}.par_orca WHERE ORCAMENTO = :codigo AND TIPO_RECEB > 0 ORDER BY PARCELA LIMIT 1`, { codigo: r.codigo });
 		if (!tipo) erros.push('O contrato não tem parcelas com tipo de recebimento para repetir na renovação.');
 		const p = await parametros(r.filial);
@@ -749,7 +757,7 @@ const PARTES_EXCLUSAO = ['pro_orca', 'ser_orca', 'par_orca', 'obs_orc', 'grad_or
 
 /**
  * Exclusão de contratos (chamada pelo DELETE /pedidos_venda/:ids). Tudo ou nada numa transação: 409 se algum tiver
- * título pago/parcial, título em remessa/agrupado, situação AI/AP/FP/FI/BM, adendos, renovação ou nota (faturado);
+ * título pago/parcial, título em remessa/com boleto registrado/agrupado, situação AI/AP/FP/FI/BM, adendos, renovação ou nota (faturado);
  * o caminho é cancelar. Os títulos em aberto do contrato são apagados junto. Excluir uma renovação devolve o
  * contrato anterior para "Novo" (pode ser renovado de novo).
  */
@@ -769,7 +777,7 @@ async function excluir(req, res, codigos, motivo) {
 		if (Number(v.renovacoes)) { bloqueados.push({ codigo, motivo: 'já foi renovado — o contrato da renovação depende dele' }); continue; }
 		const t = await titulos.abertos(codigo);
 		if (t.baixados.length) { bloqueados.push({ codigo, motivo: `tem ${t.baixados.length} título(s) pago(s) ou parcial(is) — use Cancelar contrato` }); continue; }
-		if (t.impedem.length) { bloqueados.push({ codigo, motivo: `título ${t.impedem[0].documento} ${t.impedem[0].motivo}` }); continue; }
+		if (t.impedem.length) { bloqueados.push({ codigo, motivo: titulos.textoImpedem(t.impedem).replace(/<br>• /g, '; ') }); continue; }
 		registros.push({ ...r, titulos: t.emAberto });
 	}
 	if (bloqueados.length) return res.status(409).json({ message: codigos.length > 1 ? 'Nenhum contrato foi excluído.' : 'O contrato não foi excluído.', bloqueados });

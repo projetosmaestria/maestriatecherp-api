@@ -38,6 +38,11 @@ const TU = () => `${P()}_principal.documento_modelo_usuario`;
 const consultar = (sql, replacements, transaction) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 const executar = (sql, replacements, type, transaction) => db_principal.query(sql, { replacements, type, transaction });
 const n = (v) => Number(v) || 0;
+/** Tipos de documento do catálogo por extenso, para as mensagens: "orçamento de venda, ... ou devolução de venda". */
+function listaTipos() {
+	const nomes = Object.values(catalogo.TIPOS).map((x) => x.nome.toLowerCase());
+	return nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} ou ${nomes[nomes.length - 1]}` : nomes.join('');
+}
 const t = (v) => String(v === undefined || v === null ? '' : v).trim();
 const codigoReal = (v) => Number(helper.verificarDecodificarPk(v)) || 0;
 const ehSupervisor = (req) => !!(req && (req.restrito || helper.ehSupervisor(req.supervisor)));
@@ -177,7 +182,7 @@ async function validar(req, corpo = {}, atual = null) {
 	const problemas = [];
 	if (!dados.descricao) problemas.push('Informe a descrição do modelo.');
 	else if (dados.descricao.length > TAMANHO.descricao) problemas.push(`A descrição deve ter até ${TAMANHO.descricao} caracteres.`);
-	if (!catalogo.TIPOS[tipo]) problemas.push('Escolha o tipo de documento (orçamento, pedido ou contrato de venda).');
+	if (!catalogo.TIPOS[tipo]) problemas.push(`Escolha o tipo de documento (${listaTipos()}).`);
 	else if (atual && atual.tipo !== tipo) problemas.push('O tipo de documento não muda depois de criado: duplique o modelo e escolha o outro tipo.');
 	if (dados.filial) {
 		const [e] = await consultar(`SELECT FILIAL FROM ${P()}_principal.empresas WHERE FILIAL = :f`, { f: dados.filial });

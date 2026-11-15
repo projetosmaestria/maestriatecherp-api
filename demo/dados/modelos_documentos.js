@@ -58,10 +58,14 @@ const ORCAMENTO = `${bloco('orcamento_venda', 'cabecalho_empresa')}
 ${bloco('orcamento_venda', 'dados_cliente')}${bloco('orcamento_venda', 'tabela_itens')}${bloco('orcamento_venda', 'tabela_servicos')}${bloco('orcamento_venda', 'totais')}
 <p data-se="documento.observacoes" data-se-op="preenchido"><strong>Observações:</strong> {{documento.observacoes}}</p>`;
 
+// Pedido: frete e forma de pagamento com "Mostrar só se…" (o frete some no pedido sem frete; a forma de pagamento, no
+// pedido sem ela); a forma de pagamento sai do bloco de totais para não aparecer duas vezes
 const PEDIDO = `${bloco('pedido_venda', 'cabecalho_empresa')}
 <h2>Pedido de venda nº {{documento.numero}}</h2>
-<p>Aprovado em {{documento.data_aprovacao}} · entrega prevista {{documento.previsao_entrega}} · frete: {{documento.tipo_frete}}</p>
-${bloco('pedido_venda', 'dados_cliente')}${bloco('pedido_venda', 'tabela_itens')}${bloco('pedido_venda', 'totais')}${bloco('pedido_venda', 'tabela_parcelas')}`;
+<p>Aprovado em {{documento.data_aprovacao}} · entrega prevista {{documento.previsao_entrega}}</p>
+<p data-se="documento.tipo_frete" data-se-op="diferente" data-se-valor="Sem frete"><strong>Frete por conta de:</strong> {{documento.tipo_frete}}</p>
+<p data-se="documento.forma_pagamento" data-se-op="preenchido"><strong>Forma de pagamento:</strong> {{documento.forma_pagamento}}</p>
+${bloco('pedido_venda', 'dados_cliente')}${bloco('pedido_venda', 'tabela_itens')}${bloco('pedido_venda', 'totais').replace('<strong>Forma de pagamento:</strong> {{documento.forma_pagamento}}', '')}${bloco('pedido_venda', 'tabela_parcelas')}`;
 
 const RODAPE = bloco('contrato_venda', 'rodape_pagina');
 

@@ -24,7 +24,9 @@ const filtrosModelo = require('./documento_modelo_filtros');
 
 const PERMISSAO = { consultar: '1034.01', novo: '1034.02', alterar: '1034.03', excluir: '1034.04', relatorios: '1034.05', importar: '1034.06', padrao: '1034.07' };
 const NOME_FUNCAO = { '1034.01': 'Consultar', '1034.02': 'Novo', '1034.03': 'Alterar', '1034.04': 'Excluir', '1034.05': 'Relatórios', '1034.06': 'Importar do desktop', '1034.07': 'Definir como padrão' };
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 1034 - Modelos de documentos';
+// Mesmo caminho da tela (mensagem_sem_permissao + permissoes_grupos() de app/Helpers/Permission_helper.php do front)
+const INICIO_CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso';
+const CAMINHO = `${INICIO_CAMINHO} &gt; Aba Venda e Faturamento &gt; Configurações &gt; 1034 - Modelos de documentos`;
 const caminhoPermissao = (codigo) => `${CAMINHO} &gt; Marcar ${NOME_FUNCAO[codigo]} (${codigo})`;
 const CAMINHO_017 = 'Aba Venda e Faturamento &gt; Venda &gt; 017 - Contratos (em aberto)/Orçamentos/Ordens de serviço &gt; Marcar Visualizar (017.09)';
 const CAMINHO_019 = 'Aba Venda e Faturamento &gt; Venda &gt; 019 - Contratos (finalizados)/Pedidos &gt; Marcar Visualizar (019.08)';
@@ -268,10 +270,10 @@ module.exports.disponiveis = async function (req, res) {
 module.exports.render = async function (req, res) {
 	try {
 		const b = { ...(req.query || {}), ...(req.body || {}) };
-		if (!b.registro) return res.status(422).json({ message: 'Informe o registro (código do orçamento, pedido ou contrato).', erros: ['Informe o registro.'] });
+		if (!b.registro) return res.status(422).json({ message: 'Informe o registro (código do orçamento, pedido, contrato, ordem de serviço ou devolução).', erros: ['Informe o registro.'] });
 		const { dados, registro: r, tipo, impressao } = await dadosDoRegistro(req, b.registro);
 		if (!(await helper.verificarPermissao(impressao.codigo, req.userId))) {
-			return res.status(403).json({ message: `Você não tem permissão para imprimir ${catalogo.TIPOS[tipo].nome.toLowerCase()}s.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${impressao.caminho}</small>`, permissao: impressao.codigo });
+			return res.status(403).json({ message: `Você não tem permissão para imprimir ${catalogo.TIPOS[tipo].nome.toLowerCase()}s.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${INICIO_CAMINHO} &gt; ${impressao.caminho}</small>`, permissao: impressao.codigo });
 		}
 		const modelo = await modelos.escolher(req, tipo, r.filial, b.modelo);
 		const montado = motor.montar(modelo, tipo, dados, titulo(tipo, r));
