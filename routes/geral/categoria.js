@@ -8,6 +8,16 @@ router.get('/', verificarjwt, (req, res) => {
 	categoria.index(req, res);
 });
 
+/* GET catálogo do filtro avançado da listagem (antes de /:id) */
+router.get('/filtros', verificarjwt, (req, res) => {
+	categoria.filtros(req, res);
+});
+
+/* GET integrações ligadas que mostram campos no cadastro (antes de /:id) */
+router.get('/contexto', verificarjwt, (req, res) => {
+	categoria.contexto(req, res);
+});
+
 /* GET categoria */
 router.get('/:id', verificarjwt, (req, res) => {
 	categoria.read(req, res);

@@ -46,6 +46,7 @@ const ETAPAS = [
   ['PPCP: previsão de carregamento (pedidos de comunicação visual com projeto, dealers, OPs com a etapa CARREGAMENTO e insumos)', require('./dados/previsao_carregamento')],
   ['Grades: uniforme com 35 variações, portão com composição e serviços, sem preço na tabela padrão, sem NCM, inativa com variação ativa, sem variação e estoque fora do estoque atual', require('./dados/grades')],
   ['Características de grade: Estampa enviada ao site (valor com estrutura do item, valor sem uso, valor renomeado pelo desktop com variações fora da lista) na grade Camiseta estampada com modelo de nome, e Sabor sem uso (pela API)', require('./dados/caracteristicas_grade')],
+  ['Cadastros auxiliares de produtos: marca, grupo, categoria e unidade sem uso, marca e grupo inativos com produtos ativos, Site e Gera lote de produção, subgrupo sem grupo e a unidade CX numa grade (pela API)', require('./dados/cadastros_produto')],
   ['Redes/grupos: logos fictícias (iniciais na cor da marca) em Rede Auto Prime e Concessionárias Vale Sul, pela API', require('./dados/redes_logo')],
   ['Colaboradores: cadastro completo, RH, bloqueado, primeiro acesso, senha MD5 e liberação de filial', require('./dados/colaboradores_cadastro')],
   ['Empresas (filiais) para Parâmetros > Empresas: certificado vencendo, inativa e sem uso', require('./dados/empresas')],

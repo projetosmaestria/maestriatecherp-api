@@ -8,6 +8,16 @@ router.get('/', verificarjwt, (req, res) => {
 	unidade_medida.index(req, res);
 });
 
+/* GET catálogo do filtro avançado da listagem (antes de /:id) */
+router.get('/filtros', verificarjwt, (req, res) => {
+	unidade_medida.filtros(req, res);
+});
+
+/* GET integrações ligadas que mostram campos no cadastro (antes de /:id) */
+router.get('/contexto', verificarjwt, (req, res) => {
+	unidade_medida.contexto(req, res);
+});
+
 /* GET unidade_medida */
 router.get('/:id', verificarjwt, (req, res) => {
 	unidade_medida.read(req, res);

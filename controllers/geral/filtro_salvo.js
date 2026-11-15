@@ -429,6 +429,31 @@ const TELAS = {
 		const f = require('./carac_grade_filtros');
 		return { nome: 'Características de grade', campos: f.campos(), permitido: f.permitido };
 	},
+	// Cadastros > Produtos > Marcas
+	marcas_produtos: () => {
+		const f = require('./marca_filtros');
+		return { nome: 'Marcas de produtos', campos: f.campos(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Grupos
+	grupos_produtos: () => {
+		const f = require('./grupo_filtros');
+		return { nome: 'Grupos de produtos', campos: f.campos(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Subgrupos
+	subgrupos_produtos: () => {
+		const f = require('./subgrupo_filtros');
+		return { nome: 'Subgrupos de produtos', campos: f.campos(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Categorias
+	categorias_produtos: () => {
+		const f = require('./categoria_filtros');
+		return { nome: 'Categorias de produtos', campos: f.campos(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Unidades de medida
+	unidades_medida: () => {
+		const f = require('../compra/unidade_medida_filtros');
+		return { nome: 'Unidades de medida', campos: f.campos(), permitido: f.permitido };
+	},
 	atividades: () => {
 		const f = require('../parametro/atividade_filtros');
 		return { nome: 'Atividades e profissões', campos: f.campos(), permitido: f.permitido };

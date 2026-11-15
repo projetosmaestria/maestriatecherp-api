@@ -522,6 +522,31 @@ const TELAS = {
 		const f = require('./carac_grade_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Cadastros > Produtos > Marcas
+	marcas_produtos: () => {
+		const f = require('./marca_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Grupos
+	grupos_produtos: () => {
+		const f = require('./grupo_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Subgrupos
+	subgrupos_produtos: () => {
+		const f = require('./subgrupo_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Categorias
+	categorias_produtos: () => {
+		const f = require('./categoria_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Unidades de medida
+	unidades_medida: () => {
+		const f = require('../compra/unidade_medida_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	atividades: () => {
 		const f = require('../parametro/atividade_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
