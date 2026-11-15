@@ -149,7 +149,7 @@ const VENDAS_SISTEMA = {
 	EXIGIR_MIDIA: { ...SN, rotulo: 'Exigir mídia no orçamento sem empresa', ajuda: `Exige a mídia (como o cliente chegou) nos orçamentos sem empresa.${SO_DESKTOP_VENDAS}` },
 	QUANTIDADE_ZERO_ORCAMENTO: { ...SN, rotulo: 'Permitir quantidade zero no orçamento', ajuda: `Com "Sim", o item pode ficar com quantidade zero; com "Não", zerar a quantidade exclui o item.${SO_DESKTOP_VENDAS}` },
 	VERIFICA_ESTOQ_GRAVAR_ORCAMENTO: { ...SN, rotulo: 'Conferir o estoque ao gravar o orçamento', ajuda: `Ao gravar um orçamento novo, avisa os itens sem estoque suficiente (só o supervisor confirma).${SO_DESKTOP_VENDAS}` },
-	VENDEDOR_PRINC: { tipo: 'lista', opcoes: { O: 'Usuário logado', C: 'Vendedor do cliente', L: 'Usuário logado (troca com o cliente)', V: 'Escolher sempre' }, rotulo: 'Vendedor principal do orçamento novo', ajuda: `De onde vem o vendedor principal de um orçamento novo.${SO_DESKTOP_VENDAS}` },
+	VENDEDOR_PRINC: { tipo: 'lista', opcoes: { O: 'Usuário logado', C: 'Vendedor do cliente', L: 'Usuário logado (troca com o cliente)', V: 'Escolher sempre' }, rotulo: 'Vendedor principal do orçamento novo', ajuda: `De onde vem o vendedor principal de um orçamento, contrato ou renovação de assinatura novos.${SO_DESKTOP_VENDAS}` },
 	VENDEDOR_SEC: { tipo: 'lista', opcoes: { V: 'Nenhum', L: 'Usuário logado', C: 'Vendedor do cliente' }, rotulo: 'Vendedor secundário do orçamento novo', ajuda: `Quem entra como vendedor secundário em um orçamento novo.${SO_DESKTOP_VENDAS}` },
 };
 const VENDAS_EMPRESA = {
@@ -164,6 +164,19 @@ const VENDAS_EMPRESA = {
 	// Etapa 6 do cálculo de impostos (docs/fiscal/08_etapa6_proposta.md): tipo 'transacao' = código de uma transação de
 	// saída para cliente, ativa, de venda/outras saídas/transferência da empresa (0/vazio = NULL), conferido na gravação
 	transacao_venda: { tipo: 'transacao', min: 0, max: 99999, padrao: null, tabela: 'empresa_parametros', rotulo: 'Transação dos orçamentos e pedidos do SAX Web e do aplicativo', ajuda: 'Transação fiscal usada para calcular os impostos (CFOP, regras de ICMS, IPI, PIS/COFINS, FCP e IBS/CBS) dos orçamentos, pedidos e ordens de serviço lançados no SAX Web e no aplicativo, gravada no pedido. Em branco, a tela mostra o campo Transação para o vendedor escolher (só as transações liberadas a ele) e ela passa a ser obrigatória para finalizar o pedido. Preenchida, o campo fica oculto e vale esta. Mudar a transação aqui vale para os orçamentos novos; os já gravados mantêm a deles. (Só no SAX Web e no aplicativo; o SAX desktop continua sem transação no orçamento.)' },
+};
+// Vendas > Contratos (cad_orca TIPO 4): CadOrcamentos.pas Tag 4, u_consultacontrato.pas e o aviso de vencimento (Funcoes.pas)
+const SO_DESKTOP_CONTRATOS = ' (Só no SAX desktop: o SAX Web não usa este parâmetro.)';
+const CONTRATOS_SISTEMA = {
+	PARCELA_PROPORCIONAL_CONTRATO: { ...SN, rotulo: 'Parcela proporcional no contrato', ajuda: 'Com "Sim", a primeira e a última parcela do contrato são proporcionais aos dias do período (valor do contrato / 30 × dias; cheia a partir de 30 dias), contados pelo "dia limite" do contrato. Com "Não", toda parcela tem o valor do contrato e a gravação confere isso.' },
+	PRAZO_AVISO_VENCIMENTO_CONTRATO: { tipo: 'numero', min: 0, max: 365, rotulo: 'Prazo do aviso de vencimento do contrato (dias)', ajuda: 'Quantos dias antes do fim da vigência o contrato aparece como "vencendo": selo na listagem de Contratos, filtro pronto "Vencendo no prazo de aviso" e, no SAX desktop, a janela de aviso ao entrar. Zero = 30 dias no SAX Web; no desktop, sem aviso.' },
+	GERAR_CONTRATO_PEDAGOGICO_LEAD: { ...SN, rotulo: 'Contrato pedagógico só pelo lead', ajuda: `Com "Sim", o botão Novo da consulta de contratos fica desligado no desktop (o contrato pedagógico nasce do lead).${SO_DESKTOP_CONTRATOS}` },
+	PERMITIR_FATURAR_CONTRATOS_VENC: { ...SN, rotulo: 'Permitir faturar contrato vencido', ajuda: `Deixa faturar um contrato com a vigência vencida.${SO_DESKTOP_CONTRATOS}` },
+};
+const CONTRATOS_EMPRESA = {
+	CRIAR_PARCELA_APROVAR_CONTRATO: { ...SN, rotulo: 'Criar os títulos a receber ao aprovar o contrato', ajuda: 'Com "Sim", aprovar o contrato (Vendas > Contratos > Mais ações > Aprovar) gera um título a receber para cada parcela, sem repetir os que já existem. Também vale para a renovação com "gerar os títulos". Com "Não", aprovar não gera títulos.' },
+	CANCELAMENTO_CONTRATO_SAXWEB: { ...SN, rotulo: 'Enviar o cancelamento de contrato ao SAXWEB antigo', ajuda: `Integração legada do cancelamento de contrato.${SO_DESKTOP_CONTRATOS}` },
+	INTEGRAR_CONTRAT_OPORTUN_SAXWEB: { ...SN, rotulo: 'Integrar contratos e oportunidades com o SAXWEB antigo', ajuda: `Envio de contratos e oportunidades ao SAXWEB antigo (integração legada).${SO_DESKTOP_CONTRATOS}` },
 };
 const FATURAMENTOS_SISTEMA = {
 	EXIBIR_NOME_CLI_FOR_GERENC: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia', RF: 'Razão social e fantasia', FR: 'Fantasia e razão social' }, rotulo: 'Nome do cliente/fornecedor nos faturamentos', ajuda: 'Qual nome aparece na listagem e na prévia das notas: a razão social (ou o nome do cliente), o nome fantasia (ou o apelido), ou os dois, nessa ordem.' },
@@ -495,6 +508,7 @@ const ASSUNTOS = {
 	contas_pagar: { rotulo: 'Contas a pagar', icone: 'fa-file-invoice-dollar', sistema: PAGAR_SISTEMA, empresa: PAGAR_EMPRESA },
 	contas_receber: { rotulo: 'Contas a receber', icone: 'fa-hand-holding-usd', sistema: RECEBER_SISTEMA, empresa: RECEBER_EMPRESA },
 	vendas: { rotulo: 'Vendas (orçamentos, OS e pedidos)', icone: 'fa-file-signature', sistema: VENDAS_SISTEMA, empresa: VENDAS_EMPRESA },
+	contratos: { rotulo: 'Contratos de venda', icone: 'fa-file-contract', sistema: CONTRATOS_SISTEMA, empresa: CONTRATOS_EMPRESA },
 	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
 	etiquetas: { rotulo: 'Etiquetas (pedidos, faturamentos e caixas)', icone: 'fa-tags', sistema: ETIQUETAS_SISTEMA, empresa: ETIQUETAS_EMPRESA },

@@ -79,6 +79,8 @@ const ETAPAS = [
   ['ProJuris (simulador): integração da empresa 1, códigos do ProJuris nos cadastros, unidades, clientes e títulos sincronizados, baixa enviada, parcial na fila, títulos com erro (transferência sem tipo ligado) e diferenças na conferência', require('./dados/projuris')],
   ['XKEYchat (simulador): integração da empresa 1, webhook, atendente/carteira no vendedor, clientes que não aceitam WhatsApp, modelos de carta (texto e aprovado), cobrança automática na web e envios (enviados, falha, bloqueados, na fila, cancelado)', require('./dados/xkeychat')],
   ['Modelos de carta de cobrança: e-mail com repetição dos títulos (alterado), WhatsApp texto sem uso, modelo de mensagem do XKEYchat, e-mail da empresa 2; cotação aberta da empresa 1 enviada ao fornecedor pelo XKEYchat', require('./dados/modelos_carta')],
+  ['Contratos de venda: vigente aprovado com títulos (um pago) e assinado, vencendo, vencido e renovado com reajuste, vencido não renovado, cancelado com motivo e multa, adendo, reajustado, quinzenal, trimestral convertido em pedido, reprovado, aguardando assinatura (simulador) e em aberto (pela API)', require('./dados/contratos')],
+  ['Modelos de documentos: contrato (padrão, alterado: versão 2), orçamento da empresa 1 (padrão, liberado para todos), pedido liberado a um vendedor, pedido inativo um modelo HTML do desktop (config_impressao PV) importado com marcadores a revisar, ordem de serviço (com produto do cliente e check-lists na OS do demo), devolução e um modelo HTML de OS do desktop (pela API)', require('./dados/modelos_documentos')],
 ];
 
 (async () => {

@@ -15,7 +15,90 @@ const P = () => bancoEmpresa.prefixo();
 const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements });
 
 // Telas do SAX Web (filtro_salvo / grid_preferencia) -> tela da API
-const TELAS_GRID = { vendas_pedidos: 'pedidos', vendas_orcamentos: 'orcamentos', vendas_os: 'os' };
+const TELAS_GRID = { vendas_pedidos: 'pedidos', vendas_orcamentos: 'orcamentos', vendas_os: 'os', vendas_contratos: 'contratos' };
+
+// Contratos (TIPO 4)
+const PERIODICIDADES = { Q: 'Quinzenal', M: 'Mensal', B: 'Bimestral', T: 'Trimestral', S: 'Semestral', A: 'Anual' };
+const RENOVACOES = { NOVO: 'Não renovado', RENOVADO: 'Renovado', NAORENOVAR: 'Não renovar' };
+const ASSINATURAS = { ENVIADO: 'Enviado para assinatura', ASSINADO: 'Assinado', RECUSADO: 'Recusado', CANCELADO: 'Cancelado' };
+const dataContrato = (coluna) => `IF(${coluna} > '1900-01-01', DATE_FORMAT(${coluna}, '%Y-%m-%d'), NULL)`;
+const assinaturaSql = () => `(SELECT x.SITUACAO FROM ${P()}_principal.contrato_assinatura x WHERE x.CONTRATO_ID = c.CODIGO ORDER BY x.ID DESC LIMIT 1)`;
+const titulosSql = (extra = '') => `(SELECT COUNT(*) FROM ${P()}_principal.par_orca pt JOIN ${P()}_financeiro.ct_receb tt ON tt.PARCELA_ID = pt.CODIGO WHERE pt.ORCAMENTO = c.CODIGO${extra})`;
+
+/** Campos do filtro avançado só dos contratos (todos os campos de contrato de cad_orca). */
+function camposContrato() {
+	const vig = require('../../services/vendas/contrato_vigencia');
+	return {
+		inicio_vigencia: { rotulo: 'Início da vigência', grupo: 'Contrato', tipo: 'data', sql: 'c.INICIO_VIGENCIA' },
+		fim_vigencia: {
+			rotulo: 'Fim da vigência', grupo: 'Contrato', tipo: 'data', sql: 'c.FIM_VIGENCIA',
+			especiais: {
+				vencendo: { rotulo: 'vencendo no prazo de aviso', sql: vig.condicao('vencendo', 'c') },
+				vencido: { rotulo: 'vencido (e não renovado)', sql: vig.condicao('vencidos', 'c') },
+			},
+		},
+		periodicidade: { rotulo: 'Periodicidade', grupo: 'Contrato', tipo: 'lista', valorTexto: true, sql: 'c.FORMA_PAGTO_CONTRATO', semValor: '(c.FORMA_PAGTO_CONTRATO IS NULL)' },
+		dia_vencimento: { rotulo: 'Dia de vencimento', grupo: 'Contrato', tipo: 'numero', sql: "IF(c.DIA_INTERVALO = 'D', c.INTERVALO_PARCELAS, NULL)" },
+		dia_limite: { rotulo: 'Dia limite (parcela proporcional)', grupo: 'Contrato', tipo: 'numero', sql: 'c.DIA_LIMITE_PARCELAS_CONTRATO' },
+		desconto_vencimento: { rotulo: 'Desconto até o vencimento', grupo: 'Contrato', tipo: 'numero', unidade: 'R$', sql: 'c.DESC_CONTR' },
+		data_fechamento: { rotulo: 'Data de fechamento', grupo: 'Contrato', tipo: 'data', sql: 'c.DATA_FECHAMENTO_CONTRATO' },
+		ultimo_reajuste: { rotulo: 'Último reajuste', grupo: 'Contrato', tipo: 'data', sql: 'c.ULTIMO_REAJUSTE' },
+		renovacao: { rotulo: 'Renovação', grupo: 'Contrato', tipo: 'lista', valorTexto: true, sql: "COALESCE(c.STATUS_RENOVACAO_CONTRATO, 'NOVO')" },
+		renovado_de: { rotulo: 'Renovação de outro contrato', grupo: 'Contrato', tipo: 'sn', sql: "IF(COALESCE(c.ASSINATURA_ORIGEM_ID, 0) > 0, 'S', 'N')" },
+		eh_adendo: { rotulo: 'É adendo', grupo: 'Contrato', tipo: 'sn', sql: "IF(COALESCE(c.CODIGO_ORCAMENTO_PAI, 0) > 0, 'S', 'N')" },
+		contrato_pai: { rotulo: 'Contrato principal (do adendo)', grupo: 'Contrato', tipo: 'numero', sql: 'c.CODIGO_ORCAMENTO_PAI' },
+		adendos: { rotulo: 'Quantidade de adendos', grupo: 'Contrato', tipo: 'numero', sql: `(SELECT COUNT(*) FROM ${P()}_principal.cad_orca ad WHERE ad.CODIGO_ORCAMENTO_PAI = c.CODIGO)` },
+		titulos: { rotulo: 'Títulos gerados', grupo: 'Contrato', tipo: 'numero', sql: titulosSql() },
+		titulos_abertos: { rotulo: 'Títulos em aberto', grupo: 'Contrato', tipo: 'numero', sql: titulosSql(' AND NOT (tt.VALOR_PAGO > 0)') }, // baixas-somente-leitura
+		assinatura: { rotulo: 'Assinatura eletrônica', grupo: 'Contrato', tipo: 'lista', valorTexto: true, sql: `COALESCE(${assinaturaSql()}, '')`, semValor: `(${assinaturaSql()} IS NULL)` },
+		// Partes
+		cliente_financeiro: { rotulo: 'Cliente financeiro', grupo: 'Partes', tipo: 'lista', sql: 'c.CLIENTE_FINANC', busca: { endpoint: '/cliente/', titulo: 'Selecionar cliente' }, semValor: '(COALESCE(c.CLIENTE_FINANC, 0) = 0)' },
+		responsavel_financeiro: { rotulo: 'Responsável financeiro', grupo: 'Partes', tipo: 'lista', sql: 'c.CODIGO_RESPONSAVEL_FINANCEIRO', busca: { endpoint: '/cliente/', titulo: 'Selecionar responsável' }, semValor: '(c.CODIGO_RESPONSAVEL_FINANCEIRO IS NULL)' },
+		represent_legal: { rotulo: 'Representante legal', grupo: 'Partes', tipo: 'texto', sql: 'c.REPRESENT_LEGAL' },
+		cpf_repres: { rotulo: 'CPF do representante', grupo: 'Partes', tipo: 'texto', normalizar: 'digitos', sql: "REPLACE(REPLACE(c.CPF_REPRES, '.', ''), '-', '')" },
+		rg_repres: { rotulo: 'RG do representante', grupo: 'Partes', tipo: 'texto', sql: 'c.RG_REPRES' },
+		testemunha_1: { rotulo: 'Testemunha 1', grupo: 'Partes', tipo: 'texto', sql: 'c.TESTEMUNHA_1' },
+		cpf_test_1: { rotulo: 'CPF da testemunha 1', grupo: 'Partes', tipo: 'texto', normalizar: 'digitos', sql: "REPLACE(REPLACE(c.CPF_TEST_1, '.', ''), '-', '')" },
+		rg_test_1: { rotulo: 'RG da testemunha 1', grupo: 'Partes', tipo: 'texto', sql: 'c.RG_TEST_1' },
+		testemunha_2: { rotulo: 'Testemunha 2', grupo: 'Partes', tipo: 'texto', sql: 'c.TESTEMUNHA_2' },
+		cpf_test_2: { rotulo: 'CPF da testemunha 2', grupo: 'Partes', tipo: 'texto', normalizar: 'digitos', sql: "REPLACE(REPLACE(c.CPF_TEST_2, '.', ''), '-', '')" },
+		rg_test_2: { rotulo: 'RG da testemunha 2', grupo: 'Partes', tipo: 'texto', sql: 'c.RG_TEST_2' },
+	};
+}
+
+/** Colunas da grid só dos contratos (`dado` = devolvido pela listagem de contratos: services/vendas/contrato_vigencia.js). */
+function colunasContrato() {
+	return {
+		vigencia: { rotulo: 'Vigência', grupo: 'Contrato', tipo: 'vigencia', padrao: true, dado: 'fim_vigencia', ordem: 'fim_vigencia' },
+		adendos: { rotulo: 'Adendos', grupo: 'Contrato', tipo: 'adendos', padrao: true, dado: 'adendos', ordem: false },
+		inicio_vigencia: { rotulo: 'Início da vigência', grupo: 'Contrato', tipo: 'data', dado: 'inicio_vigencia', ordem: 'inicio_vigencia' },
+		fim_vigencia: { rotulo: 'Fim da vigência', grupo: 'Contrato', tipo: 'data', dado: 'fim_vigencia', ordem: 'fim_vigencia' },
+		dias_para_vencer: { rotulo: 'Dias para vencer', grupo: 'Contrato', tipo: 'numero', dado: 'dias_para_vencer', ordem: false },
+		periodicidade: { rotulo: 'Periodicidade', grupo: 'Contrato', tipo: 'texto', sql: casos('c.FORMA_PAGTO_CONTRATO', PERIODICIDADES) },
+		dia_vencimento: { rotulo: 'Dia de vencimento', grupo: 'Contrato', tipo: 'numero', sql: "IF(c.DIA_INTERVALO = 'D', NULLIF(c.INTERVALO_PARCELAS, 0), NULL)" },
+		dia_limite: { rotulo: 'Dia limite', grupo: 'Contrato', tipo: 'numero', sql: 'NULLIF(c.DIA_LIMITE_PARCELAS_CONTRATO, 0)' },
+		desconto_vencimento: { rotulo: 'Desconto até o vencimento', grupo: 'Contrato', tipo: 'moeda', sql: 'NULLIF(c.DESC_CONTR, 0)' },
+		data_fechamento: { rotulo: 'Fechamento', grupo: 'Contrato', tipo: 'data', sql: dataContrato('c.DATA_FECHAMENTO_CONTRATO') },
+		ultimo_reajuste: { rotulo: 'Último reajuste', grupo: 'Contrato', tipo: 'data', dado: 'ultimo_reajuste', ordem: false },
+		renovacao: { rotulo: 'Renovação', grupo: 'Contrato', tipo: 'texto', sql: casos("COALESCE(c.STATUS_RENOVACAO_CONTRATO, 'NOVO')", RENOVACOES) },
+		renovado_de: { rotulo: 'Renovação de', grupo: 'Contrato', tipo: 'numero', dado: 'renovado_de', ordem: false },
+		renovado_para: { rotulo: 'Renovado por', grupo: 'Contrato', tipo: 'numero', dado: 'renovado_para', ordem: false },
+		contrato_pai: { rotulo: 'Adendo do contrato', grupo: 'Contrato', tipo: 'numero', dado: 'contrato_pai', ordem: false },
+		titulos: { rotulo: 'Títulos', grupo: 'Contrato', tipo: 'quantidade', dado: 'titulos', ordem: false },
+		assinatura: { rotulo: 'Assinatura', grupo: 'Contrato', tipo: 'assinatura', dado: 'assinatura_situacao', ordem: false },
+		cliente_financeiro: { rotulo: 'Cliente financeiro', grupo: 'Partes', tipo: 'texto', dado: 'cliente_financeiro_nome', ordem: false },
+		responsavel_financeiro: { rotulo: 'Responsável financeiro', grupo: 'Partes', tipo: 'texto', dado: 'responsavel_nome', ordem: false },
+		represent_legal: { rotulo: 'Representante legal', grupo: 'Partes', tipo: 'texto', sql: "NULLIF(TRIM(c.REPRESENT_LEGAL), '')" },
+		cpf_repres: { rotulo: 'CPF do representante', grupo: 'Partes', tipo: 'texto', sql: "NULLIF(TRIM(c.CPF_REPRES), '')" },
+		rg_repres: { rotulo: 'RG do representante', grupo: 'Partes', tipo: 'texto', sql: "NULLIF(TRIM(c.RG_REPRES), '')" },
+		testemunha_1: { rotulo: 'Testemunha 1', grupo: 'Partes', tipo: 'texto', sql: "NULLIF(TRIM(c.TESTEMUNHA_1), '')" },
+		cpf_test_1: { rotulo: 'CPF da testemunha 1', grupo: 'Partes', tipo: 'texto', sql: "NULLIF(TRIM(c.CPF_TEST_1), '')" },
+		rg_test_1: { rotulo: 'RG da testemunha 1', grupo: 'Partes', tipo: 'texto', sql: "NULLIF(TRIM(c.RG_TEST_1), '')" },
+		testemunha_2: { rotulo: 'Testemunha 2', grupo: 'Partes', tipo: 'texto', sql: "NULLIF(TRIM(c.TESTEMUNHA_2), '')" },
+		cpf_test_2: { rotulo: 'CPF da testemunha 2', grupo: 'Partes', tipo: 'texto', sql: "NULLIF(TRIM(c.CPF_TEST_2), '')" },
+		rg_test_2: { rotulo: 'RG da testemunha 2', grupo: 'Partes', tipo: 'texto', sql: "NULLIF(TRIM(c.RG_TEST_2), '')" },
+	};
+}
 
 const ORIGENS = { 1: 'Orçamento', 2: 'Orçamento (gerado fora do sistema)', 3: 'Ordem de serviço' };
 const FRETES = { C: 'Por conta do emitente (CIF)', F: 'Por conta do destinatário (FOB)', T: 'Por conta de terceiros', R: 'Próprio do remetente', D: 'Próprio do destinatário', S: 'Sem frete' };
@@ -30,6 +113,7 @@ const descricaoCrm = (tabela, coluna) => `(SELECT TRIM(x.descricao) FROM ${P()}_
 
 /** Campos do filtro avançado da tela (orcamentos | os | pedidos). */
 function campos(tela) {
+	const contratos = tela === 'contratos';
 	const pedidos = tela === 'pedidos';
 	const os = tela === 'os';
 	const comOs = tela !== 'orcamentos';
@@ -110,7 +194,10 @@ function campos(tela) {
 		data_inicio: comOs ? { rotulo: 'Início do serviço', grupo: 'Datas', tipo: 'data', sql: 'c.DATA_INICIO' } : null,
 		data_termino: comOs ? { rotulo: 'Término do serviço', grupo: 'Datas', tipo: 'data', sql: 'c.DATA_TERMINO' } : null,
 		data_cancelamento: { rotulo: 'Data do cancelamento', grupo: 'Datas', tipo: 'data', sql: 'c.DATA_CANCELAMENTO' },
+		...(contratos ? camposContrato() : {}),
 	};
+	// Contratos: sem os campos de OS, entrega e validade de orçamento
+	if (contratos) for (const k of ['tipo_os', 'tecnico_execucao', 'tecnico_orcamento', 'data_inicio', 'data_termino', 'data_validade', 'previsao_entrega', 'cidade_entrega', 'frete', 'valor_frete']) delete lista[k];
 	return Object.fromEntries(Object.entries(lista).filter(([, c]) => c));
 }
 
@@ -120,6 +207,7 @@ function campos(tela) {
  * total, situacao, status e telefone.
  */
 function colunas(tela) {
+	const contratos = tela === 'contratos';
 	const pedidos = tela === 'pedidos';
 	const comOs = tela !== 'orcamentos';
 	const lista = {
@@ -172,6 +260,16 @@ function colunas(tela) {
 		data_cancelamento: { rotulo: 'Cancelado em', grupo: 'Datas', tipo: 'data', dado: 'data_cancelamento', ordem: 'data_cancelamento' },
 		dias_em_aberto: !pedidos ? { rotulo: 'Dias em aberto', grupo: 'Datas', tipo: 'numero', dado: 'dias_em_aberto', ordem: false } : null,
 	};
+	if (contratos) {
+		// Padrão da tela de contratos: nº, empresa, cliente (com o responsável financeiro), vigência, situação, status, vendedor, total, adendos
+		for (const k of ['tipo_os', 'tecnico_execucao', 'tecnico_orcamento', 'data_inicio', 'data_termino', 'data_validade', 'previsao_entrega', 'cidade_entrega', 'frete', 'valor_frete', 'dias_em_aberto']) delete lista[k];
+		lista.cliente = { ...lista.cliente, tipo: 'cliente_contrato' };
+		lista.empresa = { ...lista.empresa, padrao: true };
+		lista.status = { ...lista.status, padrao: true };
+		const extra = Object.fromEntries(Object.entries(colunasContrato()).filter(([, c]) => c));
+		const { numero, empresa, cliente, ...resto } = lista;
+		return { numero, empresa, cliente, vigencia: extra.vigencia, ...Object.fromEntries(Object.entries(resto).filter(([, c]) => c)), ...extra };
+	}
 	return Object.fromEntries(Object.entries(lista).filter(([, c]) => c));
 }
 
@@ -181,9 +279,14 @@ const ATALHOS = [
 	{ telas: ['pedidos'], nome: 'Separação pendente', definicao: { op: 'E', itens: [{ campo: 'sit_separ', operador: 'em', valor: ['N', 'P'] }] } },
 	{ telas: ['orcamentos', 'os'], nome: 'Validade vencida', definicao: { op: 'E', itens: [{ campo: 'data_validade', operador: 'vencida' }] } },
 	{ telas: ['orcamentos', 'os'], nome: 'Em aberto há mais de 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'mais_de_dias', valor: 30 }] } },
-	{ telas: ['orcamentos', 'os', 'pedidos'], nome: 'Sem status', definicao: { op: 'E', itens: [{ campo: 'status', operador: 'vazio' }] } },
-	{ telas: ['orcamentos', 'os', 'pedidos'], nome: 'Acima de R$ 10.000', definicao: { op: 'E', itens: [{ campo: 'total_geral', operador: 'maior_igual', valor: 10000 }] } },
-	{ telas: ['orcamentos', 'os', 'pedidos'], nome: 'Cadastrados nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'ultimos_dias', valor: 30 }] } },
+	{ telas: ['contratos'], nome: 'Vencendo no prazo de aviso', definicao: { op: 'E', itens: [{ campo: 'fim_vigencia', operador: 'vencendo' }] } },
+	{ telas: ['contratos'], nome: 'Vencidos e não renovados', definicao: { op: 'E', itens: [{ campo: 'fim_vigencia', operador: 'vencido' }] } },
+	{ telas: ['contratos'], nome: 'Sem títulos gerados', definicao: { op: 'E', itens: [{ campo: 'titulos', operador: 'igual', valor: 0 }] } },
+	{ telas: ['contratos'], nome: 'Aguardando assinatura', definicao: { op: 'E', itens: [{ campo: 'assinatura', operador: 'em', valor: ['ENVIADO'] }] } },
+	{ telas: ['contratos'], nome: 'Adendos', definicao: { op: 'E', itens: [{ campo: 'eh_adendo', operador: 'sim' }] } },
+	{ telas: ['orcamentos', 'os', 'pedidos', 'contratos'], nome: 'Sem status', definicao: { op: 'E', itens: [{ campo: 'status', operador: 'vazio' }] } },
+	{ telas: ['orcamentos', 'os', 'pedidos', 'contratos'], nome: 'Acima de R$ 10.000', definicao: { op: 'E', itens: [{ campo: 'total_geral', operador: 'maior_igual', valor: 10000 }] } },
+	{ telas: ['orcamentos', 'os', 'pedidos', 'contratos'], nome: 'Cadastrados nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'ultimos_dias', valor: 30 }] } },
 ];
 
 /** Todos os campos e colunas valem para quem consulta a tela (a visibilidade por vendedor é da listagem). */
@@ -195,7 +298,7 @@ async function permitido() {
 async function opcoes(tela) {
 	const { SITUACOES, TELAS } = require('./pedido_venda');
 	const pub = `${P()}_publico`;
-	const coluna = tela === 'pedidos' ? 'EXIBIR_EM_PEDIDOS' : 'EXIBIR_EM_ORCAMENTOS';
+	const coluna = tela === 'pedidos' ? 'EXIBIR_EM_PEDIDOS' : tela === 'contratos' ? 'EXIBIR_EM_ORCAMENTOS' : 'EXIBIR_EM_ORCAMENTOS';
 	const crm = (tabela) => consultar(`SELECT id valor, IF(COALESCE(ativo, 1) = 0, CONCAT(TRIM(descricao), ' (inativo)'), TRIM(descricao)) texto
 		FROM ${P()}_principal.${tabela} WHERE TRIM(descricao) <> '' ORDER BY COALESCE(ativo, 1) = 0, descricao`).catch(() => []);
 	const [status, empresas, colaboradores, tiposPedido, tiposOs, formas, grupos, midias, campanhas, eventos, redes] = await Promise.all([
@@ -221,6 +324,7 @@ async function opcoes(tela) {
 		frete: doMapa(FRETES), sit_separ: doMapa(SEPARACOES),
 		cliente_midia: midias, cliente_campanha: campanhas, cliente_evento: eventos,
 		cliente_rede_grupo: redes,
+		periodicidade: doMapa(PERIODICIDADES), renovacao: doMapa(RENOVACOES), assinatura: doMapa(ASSINATURAS),
 	};
 }
 
@@ -228,7 +332,7 @@ async function opcoes(tela) {
 module.exports.catalogo = async function (req, res) {
 	try {
 		const tela = String(req.params.tela || '');
-		if (!['pedidos', 'orcamentos', 'os'].includes(tela)) return res.status(422).json({ message: 'Informe a tela: orcamentos, os ou pedidos.' });
+		if (!['pedidos', 'orcamentos', 'os', 'contratos'].includes(tela)) return res.status(422).json({ message: 'Informe a tela: orcamentos, os, pedidos ou contratos.' });
 		const lista = await opcoes(tela);
 		const catalogo = campos(tela);
 		// Lista sem nenhuma opção cadastrada (ex.: tipos de OS) não entra

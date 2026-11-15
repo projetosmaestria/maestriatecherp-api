@@ -47,6 +47,11 @@ const PERMISSAO = {
 	relatorios_pedidos: { codigo: '019.07', nome: 'Relatórios', caminho: CAMINHO_019 },
 	outros_pedidos: { codigo: '019.09', nome: 'Ver Contratos/Pedidos de outros vendedores/técnicos', caminho: CAMINHO_019 },
 	cancelar: { codigo: '019.25', nome: 'Cancelar Pedidos/Serviços/Contratos/Devoluções', caminho: CAMINHO_019 },
+	// Contratos (TIPO 4): consulta separada por fase, como o desktop (017.01 em aberto / 019.01 finalizados)
+	consultar_contratos: { codigo: '017.01', nome: 'Consultar Contratos (em aberto)', caminho: CAMINHO_017 },
+	consultar_contratos_finalizados: { codigo: '019.01', nome: 'Consultar Contratos (finalizados)', caminho: CAMINHO_019 },
+	aprovar_contrato: { codigo: '017.26', nome: 'Aprovar/Não aprovar', caminho: CAMINHO_017 },
+	alterar_status_contrato: { codigo: '017.56', nome: 'Alterar status do contrato manualmente', caminho: CAMINHO_017 },
 	estornar_separado: { codigo: '019.31', nome: 'Estornar Pedido Separado', caminho: CAMINHO_019 },
 };
 
@@ -65,6 +70,7 @@ const SITUACOES = {
 	BM: 'Baixado', CA: 'Cancelado',
 };
 const TIPOS = { 1: 'Orçamento', 2: 'Orçamento (gerado fora do sistema)', 3: 'Ordem de serviço', 4: 'Contrato', 5: 'Devolução' };
+const ehContrato = (r) => String(r && r.tipo) === '4';
 
 const SQL_FASE_ABERTA = (a) => `(${a}.SITUACAO IN ('EA', 'RE') OR (${a}.SITUACAO = 'CA' AND ${a}.DATA_PEDIDO <= '1900-01-01'))`;
 const SQL_FASE_PEDIDO = (a) => `(${a}.SITUACAO IN ('AI', 'AP', 'FP', 'FI', 'BM') OR (${a}.SITUACAO = 'CA' AND ${a}.DATA_PEDIDO > '1900-01-01'))`;
@@ -74,6 +80,8 @@ const TELAS = {
 	orcamentos: { tipos: ['1', '2'], fase: SQL_FASE_ABERTA, situacoes: ['EA', 'RE', 'CA'], padrao: ['EA'], outros: PERMISSAO.outros_orcamentos },
 	os: { tipos: ['3'], fase: SQL_FASE_ABERTA, situacoes: ['EA', 'RE', 'CA'], padrao: ['EA'], outros: PERMISSAO.outros_orcamentos },
 	pedidos: { tipos: ['1', '2', '3'], fase: SQL_FASE_PEDIDO, situacoes: ['AI', 'AP', 'FP', 'FI', 'BM', 'CA'], padrao: ['AI', 'AP', 'FP'], outros: PERMISSAO.outros_pedidos },
+	// Contratos de venda (TIPO 4) nas duas fases: em aberto (017.01) e finalizados (019.01); o desktop só filtrava EA
+	contratos: { tipos: ['4'], fase: () => '1 = 1', situacoes: ['EA', 'RE', 'AI', 'AP', 'FP', 'FI', 'BM', 'CA'], padrao: ['EA', 'AI', 'AP', 'FP'], outros: null },
 };
 
 const LOG = {
@@ -110,6 +118,7 @@ function diasEntre(inicio, fim) {
 
 /** Nome do registro conforme o tipo e a fase (para mensagens e auditoria). */
 function entidade(r) {
+	if (ehContrato(r)) return 'Contrato';
 	if (['AI', 'AP', 'FP', 'FI', 'BM'].includes(r.situacao) || (r.situacao === 'CA' && r.data_pedido)) return 'Pedido de venda';
 	return String(r.tipo) === '3' ? 'Ordem de serviço' : 'Orçamento de venda';
 }
@@ -118,7 +127,7 @@ function entidade(r) {
 const ORDENACOES = {
 	codigo: 'c.CODIGO', data_cadastro: 'c.DATA_CADASTRO', data_pedido: 'c.DATA_PEDIDO', previsao_entrega: 'c.PREVISAO_ENTREGA',
 	cliente: 'cliente_nome', vendedor: 'vendedor_nome', total_geral: 'c.TOTAL_GERAL', situacao: 'c.SITUACAO', status: 'status_nome',
-	empresa: 'c.FILIAL', data_validade: 'c.DATA_VALIDADE', data_cancelamento: 'c.DATA_CANCELAMENTO', id_interna: 'c.ID_INTERNA',
+	empresa: 'c.FILIAL', data_validade: 'c.DATA_VALIDADE', inicio_vigencia: 'c.INICIO_VIGENCIA', fim_vigencia: 'c.FIM_VIGENCIA', data_cancelamento: 'c.DATA_CANCELAMENTO', id_interna: 'c.ID_INTERNA',
 	total_produtos: 'c.TOTAL_PRODUTOS', total_servicos: 'c.TOTAL_SERVICOS', itens: 'itens', servicos: 'servicos',
 };
 
@@ -139,7 +148,7 @@ function ordenacao(param, catalogo = {}, colunas = []) {
  */
 async function filtrosDaTela(req, tela) {
 	const t = TELAS[tela];
-	if (!t) return { erro: { status: 422, message: 'Informe a tela: orcamentos, os ou pedidos.' } };
+	if (!t) return { erro: { status: 422, message: 'Informe a tela: orcamentos, os, pedidos ou contratos.' } };
 	const filtros = [`c.TIPO IN (:tipos)`, t.fase('c')];
 	const valores = { tipos: t.tipos };
 
@@ -164,7 +173,21 @@ async function filtrosDaTela(req, tela) {
 		valores.tipos = tipos.length ? tipos : ['0'];
 	}
 
-	if (!(await pode(t.outros, req))) {
+	if (tela === 'contratos') {
+		// Em aberto (EA, RE e CA sem data do pedido) com 017.01; finalizados (convertidos em pedido) com 019.01. Sem "ver de
+		// outros vendedores" da fase (017.13 / 019.09), só os contratos em que o usuário é o vendedor
+		const abertos = await pode(PERMISSAO.consultar_contratos, req);
+		const finalizados = await pode(PERMISSAO.consultar_contratos_finalizados, req);
+		if (!abertos && !finalizados) {
+			return { erro: { negado: ['consultar contratos de venda', PERMISSAO.consultar_contratos, PERMISSAO.consultar_contratos_finalizados] } };
+		}
+		valores.usuario = Number(req.userId) || 0;
+		const fase = (sql, outros) => `(${sql}${outros ? '' : ' AND c.VENDEDOR = :usuario'})`;
+		const partes = [];
+		if (abertos) partes.push(fase(SQL_FASE_ABERTA('c'), await pode(PERMISSAO.outros_orcamentos, req)));
+		if (finalizados) partes.push(fase(SQL_FASE_PEDIDO('c'), await pode(PERMISSAO.outros_pedidos, req)));
+		filtros.push(`(${partes.join(' OR ')})`);
+	} else if (!(await pode(t.outros, req))) {
 		filtros.push('(c.VENDEDOR = :usuario OR c.TECNICO_EXECUCAO_OS_ID = :usuario OR c.TECNICO_ORCAMENTO_OS_ID = :usuario)');
 		valores.usuario = Number(req.userId) || 0;
 	}
@@ -198,7 +221,11 @@ module.exports.index = async function (req, res) {
 		const status = String(req.query.status || '').split(',').map((s) => parseInt(s, 10)).filter((s) => s > 0);
 		if (status.length) { filtros.push('c.STATUS IN (:status)'); valores.status = status; }
 
-		const colunaData = { pedido: 'c.DATA_PEDIDO', entrega: 'c.PREVISAO_ENTREGA' }[req.query.data_tipo] || 'c.DATA_CADASTRO';
+		const colunaData = { pedido: 'c.DATA_PEDIDO', entrega: 'c.PREVISAO_ENTREGA', inicio_vigencia: 'c.INICIO_VIGENCIA', fim_vigencia: 'c.FIM_VIGENCIA' }[req.query.data_tipo] || 'c.DATA_CADASTRO';
+		// Contratos: vencendo no prazo de aviso (PRAZO_AVISO_VENCIMENTO_CONTRATO) ou já vencidos (regra do aviso do desktop)
+		if (tela === 'contratos' && ['vencendo', 'vencidos', 'vigentes'].includes(req.query.vencimento)) {
+			filtros.push(require('../../services/vendas/contrato_vigencia').condicao(req.query.vencimento, 'c'));
+		}
 		if (dataValida(req.query.data_inicio)) { filtros.push(`${colunaData} >= :dataInicio`); valores.dataInicio = req.query.data_inicio; }
 		if (dataValida(req.query.data_fim)) { filtros.push(`${colunaData} <= :dataFim`); valores.dataFim = req.query.data_fim; }
 
@@ -234,6 +261,8 @@ module.exports.index = async function (req, res) {
 		const juncoes = `
 			  LEFT JOIN ${P()}_publico.cad_clie cl ON cl.CODIGO = c.CLIENTE
 			  LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = c.VENDEDOR`;
+		// Contratos: vigência, responsável e cliente financeiro, adendos, renovação, títulos e assinatura eletrônica
+		const extrasContrato = tela === 'contratos' ? await require('../../services/vendas/contrato_vigencia').selectListagem('c') : '';
 
 		const [{ total, valor_total }] = await consultar(
 			`SELECT COUNT(*) AS total, COALESCE(SUM(c.TOTAL_GERAL), 0) AS valor_total FROM ${P()}_principal.cad_orca c ${juncoes} WHERE ${onde}`, valores);
@@ -251,6 +280,7 @@ module.exports.index = async function (req, res) {
 			       NULLIF(TRIM(c.ID_INTERNA), '') AS id_interna, tp.TIPO AS tipo_pedido_nome, tos.DESCRICAO AS tipo_os_nome,
 			       (SELECT COUNT(*) FROM ${P()}_principal.pro_orca p WHERE p.ORCAMENTO = c.CODIGO) AS itens,
 			       (SELECT COUNT(*) FROM ${P()}_principal.ser_orca s WHERE s.ORCAMENTO = c.CODIGO) AS servicos
+			       ${extrasContrato}
 			       ${colunasGrid.selectExtra(catalogoColunas, colunas)}
 			  FROM ${P()}_principal.cad_orca c ${juncoes}
 			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = c.FILIAL
@@ -271,7 +301,8 @@ module.exports.index = async function (req, res) {
 				situacao_nome: SITUACOES[l.situacao] || l.situacao,
 				total_produtos: numero(l.total_produtos), total_servicos: numero(l.total_servicos), total_geral: numero(l.total_geral),
 				itens: Number(l.itens), servicos: Number(l.servicos),
-				dias_em_aberto: l.situacao === 'EA' && l.data_cadastro > '1900-01-01' ? diasEntre(l.data_cadastro, hoje) : null,
+				dias_em_aberto: l.situacao === 'EA' && l.data_cadastro > '1900-01-01' && tela !== 'contratos' ? diasEntre(l.data_cadastro, hoje) : null,
+				...(tela === 'contratos' ? require('../../services/vendas/contrato_vigencia').linha(l, hoje) : {}),
 			})),
 			permissoes: await permissoesDoUsuario(req),
 		});
@@ -299,7 +330,8 @@ async function registroParaAcao(codigo, transaction) {
 		     + (SELECT COUNT(*) FROM ${P()}_principal.par_orca x WHERE x.ORCAMENTO = c.CODIGO AND x.FATURADO = 'S') AS faturado,
 		       (SELECT COALESCE(SUM(p.QTDE_SEPARADA), 0) FROM ${P()}_principal.pro_orca p WHERE p.ORCAMENTO = c.CODIGO) AS separado,
 		       (SELECT COUNT(*) FROM ${P()}_principal.pro_orca p WHERE p.ORCAMENTO = c.CODIGO)
-		     + (SELECT COUNT(*) FROM ${P()}_principal.ser_orca s WHERE s.ORCAMENTO = c.CODIGO) AS linhas
+		     + (SELECT COUNT(*) FROM ${P()}_principal.ser_orca s WHERE s.ORCAMENTO = c.CODIGO) AS linhas,
+		       c.CODIGO_ORCAMENTO_PAI AS contrato_pai
 		  FROM ${P()}_principal.cad_orca c
 		 WHERE c.CODIGO = :codigo
 		 ${transaction ? 'FOR UPDATE' : ''}`, { codigo }, transaction);
@@ -314,8 +346,21 @@ async function podeVer(req, r) {
 	if (!(await regrasVenda.visivel(req, r))) return false;
 	const usuario = Number(req.userId) || 0;
 	if ([r.vendedor, r.tecnico_execucao, r.tecnico_orcamento].map(Number).includes(usuario)) return true;
-	const pedido = entidade(r) === 'Pedido de venda';
+	const pedido = ehContrato(r) ? contratoFinalizado(r) : entidade(r) === 'Pedido de venda';
 	return pode(pedido ? PERMISSAO.outros_pedidos : PERMISSAO.outros_orcamentos, req);
+}
+
+/** Contrato já convertido em pedido (Finalizar): AI, AP, FP, FI, BM ou cancelado depois disso. */
+function contratoFinalizado(r) {
+	return ['AI', 'AP', 'FP', 'FI', 'BM'].includes(r.situacao) || (r.situacao === 'CA' && !!r.data_pedido);
+}
+
+/** Permissão de consulta do registro conforme o tipo e a fase (a mesma da tela em que ele aparece). */
+function permissaoConsulta(r) {
+	if (ehContrato(r)) return contratoFinalizado(r) ? PERMISSAO.consultar_contratos_finalizados : PERMISSAO.consultar_contratos;
+	const pedido = entidade(r) === 'Pedido de venda';
+	if (pedido) return String(r.tipo) === '3' ? PERMISSAO.consultar_pedidos_os : PERMISSAO.consultar_pedidos_orcamento;
+	return String(r.tipo) === '3' ? PERMISSAO.consultar_os : PERMISSAO.consultar_orcamentos;
 }
 
 async function apelidoUsuario(usuario) {
@@ -364,6 +409,10 @@ async function mudarSituacao(req, res, nome) {
 		const r = codigo ? await registroParaAcao(codigo, transaction) : null;
 		if (!r || !(await podeVer(req, r))) return { status: 404, message: 'Registro de venda não encontrado.' };
 		const nomeReg = `${entidade(r).replace(' de venda', '')} ${codigo}`;
+		// Contrato: cancelar é a ação própria (motivo do cadastro, títulos em aberto e multa: POST /:id/contrato/cancelar)
+		if (ehContrato(r) && nome === 'cancelar') {
+			return { status: 409, message: `Use "Cancelar contrato" para o contrato ${codigo}: ele pede o motivo do cadastro de motivos e trata os títulos em aberto.` };
+		}
 		if (!acao.de.includes(r.situacao)) {
 			return { status: 409, message: `Não é possível ${acao.verbo}: ${nomeReg.toLowerCase()} está ${String(SITUACOES[r.situacao] || r.situacao).toLowerCase()}. Atualize a tela.` };
 		}
@@ -433,52 +482,68 @@ for (const nome of Object.keys(ACOES)) {
 }
 
 /**
+ * Troca o status (cad_orca.STATUS) com o registro em log_status no formato do desktop e a auditoria. Usada pela rota
+ * de status e pelas trocas automáticas (ex.: assinatura eletrônica, ALTERA_STATUS da integração D4Sign).
+ * opcoes.verificarAcesso = false dispensa o "ver de outros"/filial (troca feita pelo sistema, não pelo usuário);
+ * opcoes.apelido = quem aparece no log_status quando não há usuário (retorno da plataforma).
+ * Devolve { status: 200|404|422, message, igual, descricao }.
+ */
+async function trocarStatus(req, codigo, status, { verificarAcesso = true, apelido } = {}) {
+	const [novo] = status ? await consultar(`
+		SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS descricao, EXIBIR_EM_ORCAMENTOS AS orcamentos, EXIBIR_EM_PEDIDOS AS pedidos
+		  FROM ${P()}_publico.cad_status WHERE CODIGO = :status`, { status }) : [];
+	if (!novo) return { status: 422, message: 'Escolha um status válido.' };
+
+	const quando = agora();
+	const usuario = Number(req.userId) || 0;
+	const quem = apelido !== undefined ? { apelido } : await apelidoUsuario(usuario);
+	let antes = null;
+	const resultado = await db_principal.transaction(async (transaction) => {
+		const r = codigo ? await registroParaAcao(codigo, transaction) : null;
+		if (!r || (verificarAcesso && !(await podeVer(req, r)))) return { status: 404, message: 'Registro de venda não encontrado.' };
+		const pedido = ehContrato(r) ? contratoFinalizado(r) : entidade(r) === 'Pedido de venda';
+		if ((pedido && novo.pedidos === 'N') || (!pedido && novo.orcamentos === 'N')) {
+			return { status: 422, message: `O status "${novo.descricao}" não é usado em ${pedido ? 'pedidos' : 'orçamentos e ordens de serviço'}.` };
+		}
+		if (Number(r.status) === status) return { status: 200, igual: true };
+		antes = r;
+		await executar(`UPDATE ${P()}_principal.cad_orca SET STATUS = :status WHERE CODIGO = :codigo`, { status, codigo }, transaction);
+		await executar(`
+			INSERT INTO ${P()}_xlog.log_status (APELIDO, COMPUTADOR, DATA, HORA, STATUS, HISTORICO, ORC_OS_PED)
+			VALUES (:apelido, 'SAX Web', :data, :hora, :status, :historico, :codigo)`,
+		{
+			apelido: paraLatin1(quem.apelido).slice(0, 20), data: quando.data, hora: quando.hora, status, codigo,
+			historico: paraLatin1(`Alteração de status do Orçamento: ${codigo}(${status}/${novo.descricao})`),
+		}, transaction);
+		return { status: 200 };
+	});
+	if (resultado.status !== 200 || resultado.igual) return { ...resultado, descricao: novo.descricao };
+
+	const [anterior] = antes.status > 0 ? await consultar(`SELECT TRIM(DESCRICAO) AS d FROM ${P()}_publico.cad_status WHERE CODIGO = :s`, { s: antes.status }) : [];
+	await auditoria.registrar(req, {
+		...LOG, entidade: entidade(antes), registroId: codigo, acao: 'A',
+		antes: { status: anterior ? anterior.d : '' }, depois: { status: novo.descricao },
+		descricao: `nº ${codigo}`,
+	});
+	return { status: 200, descricao: novo.descricao };
+}
+
+/**
  * PUT /pedidos_venda/:id/status { status } — troca só o status (cad_orca.STATUS), com o registro em log_status
  * no mesmo formato do desktop. Os demais dados do registro não são tocados.
  */
 module.exports.status = async function (req, res) {
 	try {
-		if (!(await pode(PERMISSAO.alterar_status, req))) return semPermissao(res, 'alterar o status de orçamentos, ordens de serviço e pedidos', PERMISSAO.alterar_status);
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+		// Contrato: 017.56 (Alterar status do contrato manualmente); demais: 017.53
+		const [tipoReg] = codigo ? await consultar(`SELECT TIPO AS tipo FROM ${P()}_principal.cad_orca WHERE CODIGO = :codigo`, { codigo }) : [];
+		const permStatus = ehContrato(tipoReg) ? PERMISSAO.alterar_status_contrato : PERMISSAO.alterar_status;
+		if (!(await pode(permStatus, req))) return semPermissao(res, ehContrato(tipoReg) ? 'alterar o status de contratos' : 'alterar o status de orçamentos, ordens de serviço e pedidos', permStatus);
 		const status = parseInt(req.body && req.body.status, 10) || 0;
-		const [novo] = status ? await consultar(`
-			SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS descricao, EXIBIR_EM_ORCAMENTOS AS orcamentos, EXIBIR_EM_PEDIDOS AS pedidos
-			  FROM ${P()}_publico.cad_status WHERE CODIGO = :status`, { status }) : [];
-		if (!novo) return res.status(422).json({ message: 'Escolha um status válido.', erros: ['Escolha um status válido.'] });
-
-		const quando = agora();
-		const usuario = Number(req.userId) || 0;
-		const quem = await apelidoUsuario(usuario);
-		let antes = null;
-		const resultado = await db_principal.transaction(async (transaction) => {
-			const r = codigo ? await registroParaAcao(codigo, transaction) : null;
-			if (!r || !(await podeVer(req, r))) return { status: 404, message: 'Registro de venda não encontrado.' };
-			const pedido = entidade(r) === 'Pedido de venda';
-			if ((pedido && novo.pedidos === 'N') || (!pedido && novo.orcamentos === 'N')) {
-				return { status: 422, message: `O status "${novo.descricao}" não é usado em ${pedido ? 'pedidos' : 'orçamentos e ordens de serviço'}.` };
-			}
-			if (Number(r.status) === status) return { status: 200, igual: true };
-			antes = r;
-			await executar(`UPDATE ${P()}_principal.cad_orca SET STATUS = :status WHERE CODIGO = :codigo`, { status, codigo }, transaction);
-			await executar(`
-				INSERT INTO ${P()}_xlog.log_status (APELIDO, COMPUTADOR, DATA, HORA, STATUS, HISTORICO, ORC_OS_PED)
-				VALUES (:apelido, 'SAX Web', :data, :hora, :status, :historico, :codigo)`,
-			{
-				apelido: paraLatin1(quem.apelido).slice(0, 20), data: quando.data, hora: quando.hora, status, codigo,
-				historico: paraLatin1(`Alteração de status do Orçamento: ${codigo}(${status}/${novo.descricao})`),
-			}, transaction);
-			return { status: 200 };
-		});
-		if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
+		const resultado = await trocarStatus(req, codigo, status);
+		if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message, ...(resultado.status === 422 ? { erros: [resultado.message] } : {}) });
 		if (resultado.igual) return res.json({ message: 'O status já era esse; nada mudou.', codigo, status });
-
-		const [anterior] = antes.status > 0 ? await consultar(`SELECT TRIM(DESCRICAO) AS d FROM ${P()}_publico.cad_status WHERE CODIGO = :s`, { s: antes.status }) : [];
-		await auditoria.registrar(req, {
-			...LOG, entidade: entidade(antes), registroId: codigo, acao: 'A',
-			antes: { status: anterior ? anterior.d : '' }, depois: { status: novo.descricao },
-			descricao: `nº ${codigo}`,
-		});
-		res.json({ message: `Status alterado para "${novo.descricao}".`, codigo, status, status_nome: novo.descricao });
+		res.json({ message: `Status alterado para "${resultado.descricao}".`, codigo, status, status_nome: resultado.descricao });
 	} catch (erro) {
 		console.error('Erro ao alterar status de venda:', erro);
 		res.status(500).json({ message: 'Erro ao alterar o status. Nada foi gravado.' });
@@ -504,6 +569,12 @@ module.exports.excluir = async function (req, res) {
 			return res.status(422).json({ message: m, erros: [m] });
 		}
 
+		// Contratos: exclusão própria (títulos em aberto, adendos, renovação; tudo ou nada) em contrato_venda.js
+		const [tipos] = await consultar(`SELECT SUM(TIPO = '4') contratos, COUNT(*) total FROM ${P()}_principal.cad_orca WHERE CODIGO IN (:codigos)`, { codigos });
+		if (Number(tipos && tipos.contratos) > 0) {
+			if (Number(tipos.contratos) !== Number(tipos.total)) return res.status(422).json({ message: 'Exclua os contratos separados dos orçamentos e pedidos.' });
+			return require('./contrato_venda').excluir(req, res, codigos, motivo);
+		}
 		const bloqueados = [];
 		const registros = [];
 		for (const codigo of codigos) {
@@ -602,10 +673,7 @@ module.exports.read = async function (req, res) {
 		if (!c || !(await podeVer(req, resumo))) return res.status(404).json({ message: 'Registro de venda não encontrado.' });
 
 		// A mesma permissão de consulta da tela em que o registro aparece
-		const pedido = entidade(c) === 'Pedido de venda';
-		const consulta = pedido
-			? (String(c.tipo) === '3' ? PERMISSAO.consultar_pedidos_os : PERMISSAO.consultar_pedidos_orcamento)
-			: (String(c.tipo) === '3' ? PERMISSAO.consultar_os : PERMISSAO.consultar_orcamentos);
+		const consulta = permissaoConsulta(c);
 		if (!(await pode(consulta, req))) return semPermissao(res, `consultar ${entidade(c).toLowerCase()}`, consulta);
 
 		const [itens, servicos, parcelas, observacoes, historico] = await Promise.all([
@@ -666,6 +734,8 @@ module.exports.read = async function (req, res) {
 			parcelas: parcelas.map((p) => ({ ...p, valor: numero(p.valor) })),
 			// ?formulario=1: dados do formulário de edição/visualização do SAX Web (cadastros mesmo inativos; ver pedido_venda_formulario.js)
 			...(String(req.query.formulario || '') === '1' ? { formulario: await formularioVenda.carregar(codigo) } : {}),
+			// Contrato: vigência, cobrança, partes, adendos, títulos e o que a tela pode fazer (empresa Educação = só consulta)
+			...(ehContrato(c) ? { contrato: await require('./contrato_venda').dadosDoContrato(codigo, c) } : {}),
 			observacoes_adicionais: observacoes,
 			historico_status: historico,
 			faturado,
@@ -684,5 +754,6 @@ module.exports.SITUACOES = SITUACOES;
 // Auxiliares usados pela gravação do formulário (pedido_venda_gravacao.js)
 module.exports.interno = {
 	PERMISSAO, SITUACOES, LOG, consultar, executar, pode, semPermissao, entidade, agora, paraLatin1, dataBr, numero, arred,
-	registroParaAcao, podeVer, apelidoUsuario, gravarObservacao,
+	registroParaAcao, podeVer, apelidoUsuario, gravarObservacao, ehContrato, contratoFinalizado, permissaoConsulta, TIPOS,
+	trocarStatus,
 };

@@ -315,6 +315,10 @@ const TELAS = {
 		const f = require('../financeiro/feriado_filtros');
 		return { nome: 'Feriados', campos: f.campos(), permitido: f.permitido };
 	},
+	modelos_documentos: () => {
+		const f = require('./documento_modelo_filtros');
+		return { nome: 'Modelos de documentos', campos: f.campos(), permitido: f.permitido };
+	},
 	modelos_carta_cobranca: () => {
 		const f = require('../financeiro/modelo_carta_filtros');
 		return { nome: 'Modelos de carta de cobrança', campos: f.campos(), permitido: f.permitido };
@@ -486,7 +490,7 @@ const TELAS = {
 		const f = require('../ppcp/ordens_producao_filtros');
 		return { nome: 'Ordens de produção', campos: f.campos(), permitido: f.permitido };
 	},
-	...Object.fromEntries(Object.entries({ vendas_pedidos: 'Pedidos de venda', vendas_orcamentos: 'Orçamentos de venda', vendas_os: 'Ordens de serviço' })
+	...Object.fromEntries(Object.entries({ vendas_pedidos: 'Pedidos de venda', vendas_orcamentos: 'Orçamentos de venda', vendas_os: 'Ordens de serviço', vendas_contratos: 'Contratos de venda' })
 		.map(([chave, nome]) => [chave, () => {
 			const f = require('../vendas/pedido_venda_filtros');
 			return { nome, campos: f.campos(f.TELAS_GRID[chave]), permitido: f.permitido };

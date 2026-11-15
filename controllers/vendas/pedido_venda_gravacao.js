@@ -67,7 +67,20 @@ const CABECALHO = {
 	tecnico_orcamento_os_id: ['TECNICO_ORCAMENTO_OS_ID', 'codigo'], tecnico_execucao_os_id: ['TECNICO_EXECUCAO_OS_ID', 'codigo'],
 	data_inicio: ['DATA_INICIO', 'data'], hora_inicio: ['HORA_INICIO', 'hora'], data_termino: ['DATA_TERMINO', 'data'], hora_termino: ['HORA_TERMINO', 'hora'],
 	cod_prod_os: ['COD_PROD_OS', 'codigo'], caminho_fotos: ['CAMINHO_FOTOS', 'texto', 60000],
+	// Contrato (TIPO 4; CadOrcamentos.pas Tag 4, aba Contrato)
+	inicio_vigencia: ['INICIO_VIGENCIA', 'data'], fim_vigencia: ['FIM_VIGENCIA', 'data'],
+	periodicidade: ['FORMA_PAGTO_CONTRATO', 'opcao', ['Q', 'M', 'B', 'T', 'S', 'A']], dia_vencimento: ['INTERVALO_PARCELAS', 'codigo'],
+	dia_limite: ['DIA_LIMITE_PARCELAS_CONTRATO', 'codigo'], desconto_vencimento: ['DESC_CONTR', 'valor'], data_fechamento: ['DATA_FECHAMENTO_CONTRATO', 'data'],
+	cliente_financeiro_id: ['CLIENTE_FINANC', 'codigo'], responsavel_financeiro_id: ['CODIGO_RESPONSAVEL_FINANCEIRO', 'codigo'],
+	represent_legal: ['REPRESENT_LEGAL', 'texto', 100], cpf_repres: ['CPF_REPRES', 'texto', 20], rg_repres: ['RG_REPRES', 'texto', 20],
+	testemunha_1: ['TESTEMUNHA_1', 'texto', 100], cpf_test_1: ['CPF_TEST_1', 'texto', 20], rg_test_1: ['RG_TEST_1', 'texto', 20],
+	testemunha_2: ['TESTEMUNHA_2', 'texto', 100], cpf_test_2: ['CPF_TEST_2', 'texto', 20], rg_test_2: ['RG_TEST_2', 'texto', 20],
 };
+const CAMPOS_CONTRATO = ['inicio_vigencia', 'fim_vigencia', 'periodicidade', 'dia_vencimento', 'dia_limite', 'desconto_vencimento', 'data_fechamento',
+	'cliente_financeiro_id', 'responsavel_financeiro_id', 'represent_legal', 'cpf_repres', 'rg_repres', 'testemunha_1', 'cpf_test_1', 'rg_test_1',
+	'testemunha_2', 'cpf_test_2', 'rg_test_2'];
+// Campos de cada tipo: OS só na OS, contrato só no contrato
+const camposDoTipo = (os, contrato) => Object.keys(CABECALHO).filter((c) => (os || !CAMPOS_OS.includes(c)) && (contrato || !CAMPOS_CONTRATO.includes(c)));
 const CAMPOS_OS = ['ext_int_os', 'tipo_os', 'tecnico_orcamento_os_id', 'tecnico_execucao_os_id', 'data_inicio', 'hora_inicio', 'data_termino', 'hora_termino', 'cod_prod_os', 'caminho_fotos'];
 // Pedido aprovado: só o que não mexe em valores, itens nem pagamento
 const DADOS_GERAIS = [
@@ -86,6 +99,10 @@ const ROTULOS = {
 	frete: 'Frete', transportadora: 'Transportadora', tipo_os: 'Tipo de OS', tecnicos: 'Técnicos', ext_int_os: 'Local da OS',
 	transacao: 'Transação', consumidor_final: 'Consumidor final', indicador_presenca: 'Indicador de presença', tributos: 'Calcular tributos',
 	ipi: 'IPI', icms_st: 'ICMS ST', fcp_st: 'FCP ST',
+	inicio_vigencia: 'Início da vigência', fim_vigencia: 'Fim da vigência', periodicidade: 'Periodicidade', dia_vencimento: 'Dia de vencimento',
+	dia_limite: 'Dia limite', desconto_vencimento: 'Desconto até o vencimento', data_fechamento: 'Data de fechamento',
+	cliente_financeiro: 'Cliente financeiro', responsavel_financeiro: 'Responsável financeiro', represent_legal: 'Representante legal',
+	testemunhas: 'Testemunhas',
 };
 
 /* ---------- conversões ---------- */
@@ -180,6 +197,8 @@ async function validarCodigos(cab, itens, servicos, parcelas, erros, obrigatorio
 	await confere(cab.TIPO_OS, `SELECT 1 FROM ${pub()}.tipos_os WHERE CODIGO = :codigo`, 'o tipo de OS', false);
 	await confere(cab.TECNICO_ORCAMENTO_OS_ID, `SELECT 1 FROM ${pub()}.cad_vend WHERE CODIGO = :codigo`, 'o técnico do orçamento', false);
 	await confere(cab.TECNICO_EXECUCAO_OS_ID, `SELECT 1 FROM ${pub()}.cad_vend WHERE CODIGO = :codigo`, 'o técnico da execução', false);
+	await confere(cab.CLIENTE_FINANC, `SELECT 1 FROM ${pub()}.cad_clie WHERE CODIGO = :codigo`, 'o cliente financeiro', false);
+	await confere(cab.CODIGO_RESPONSAVEL_FINANCEIRO, `SELECT 1 FROM ${pub()}.cad_clie WHERE CODIGO = :codigo`, 'o responsável financeiro', false);
 
 	const faltando = async (lista, sql, rotulo) => {
 		const codigos = [...new Set(lista)].filter(Boolean);
@@ -359,6 +378,12 @@ async function resumoParaLog(codigo, transaction) {
 		       c.TIPO_OS tipo_os, CONCAT(c.TECNICO_ORCAMENTO_OS_ID, '/', c.TECNICO_EXECUCAO_OS_ID) tecnicos, c.EXT_INT_OS ext_int_os,
 		       c.TRANSACAO transacao, TRIM(tr.NOME) transacao_nome, c.CONSUMIDOR_FINAL consumidor_final, c.INDICADOR_PRESENCA indicador_presenca,
 		       c.TRIBUTOS tributos, c.TOTAL_IPI ipi, c.VALOR_ICMS_SUB icms_st, c.VALOR_FCPST fcp_st,
+		       IF(c.INICIO_VIGENCIA > '1900-01-01', DATE_FORMAT(c.INICIO_VIGENCIA, '%d/%m/%Y'), '') inicio_vigencia,
+		       IF(c.FIM_VIGENCIA > '1900-01-01', DATE_FORMAT(c.FIM_VIGENCIA, '%d/%m/%Y'), '') fim_vigencia, c.FORMA_PAGTO_CONTRATO periodicidade,
+		       IF(c.DIA_INTERVALO = 'D', c.INTERVALO_PARCELAS, '') dia_vencimento, c.DIA_LIMITE_PARCELAS_CONTRATO dia_limite, c.DESC_CONTR desconto_vencimento,
+		       IF(c.DATA_FECHAMENTO_CONTRATO > '1900-01-01', DATE_FORMAT(c.DATA_FECHAMENTO_CONTRATO, '%d/%m/%Y'), '') data_fechamento,
+		       c.CLIENTE_FINANC cliente_financeiro, c.CODIGO_RESPONSAVEL_FINANCEIRO responsavel_financeiro, TRIM(c.REPRESENT_LEGAL) represent_legal,
+		       CONCAT_WS(' / ', NULLIF(TRIM(c.TESTEMUNHA_1), ''), NULLIF(TRIM(c.TESTEMUNHA_2), '')) testemunhas, c.TIPO tipo_registro,
 		       (SELECT GROUP_CONCAT(CONCAT(p.PRODUTO, ' × ', ROUND(p.QUANTIDADE, 3)) ORDER BY p.SEQUENCIA SEPARATOR '; ') FROM ${prin()}.pro_orca p WHERE p.ORCAMENTO = c.CODIGO) itens,
 		       (SELECT GROUP_CONCAT(CONCAT(s.SERVICO, ' × ', ROUND(s.QUANTIDADE, 2)) ORDER BY s.SEQUENCIA SEPARATOR '; ') FROM ${prin()}.ser_orca s WHERE s.ORCAMENTO = c.CODIGO) servicos,
 		       (SELECT GROUP_CONCAT(CONCAT(x.PARCELA, ': ', x.VALOR, ' em ', DATE_FORMAT(x.VENCIMENTO, '%d/%m/%Y')) ORDER BY x.PARCELA SEPARATOR '; ') FROM ${prin()}.par_orca x WHERE x.ORCAMENTO = c.CODIGO) parcelas
@@ -374,6 +399,10 @@ async function resumoParaLog(codigo, transaction) {
 		consumidor_final: c.consumidor_final === 'S' ? 'Sim' : 'Não',
 		indicador_presenca: impostosPedido.ROTULOS_PRESENCA[impostosPedido.presencaParaTela(c.indicador_presenca)] || String(c.indicador_presenca ?? ''),
 		tributos: c.tributos === 'N' ? 'Não' : 'Sim', ipi: numero(c.ipi), icms_st: numero(c.icms_st), fcp_st: numero(c.fcp_st),
+		// Campos do contrato só no log do contrato
+		...(String(c.tipo_registro) === '4' ? {} : Object.fromEntries(['inicio_vigencia', 'fim_vigencia', 'periodicidade', 'dia_vencimento', 'dia_limite', 'desconto_vencimento',
+			'data_fechamento', 'cliente_financeiro', 'responsavel_financeiro', 'represent_legal', 'testemunhas'].map((k) => [k, undefined]))),
+		...(String(c.tipo_registro) === '4' ? { desconto_vencimento: numero(c.desconto_vencimento) } : {}), tipo_registro: undefined,
 	};
 }
 
@@ -505,6 +534,34 @@ async function gravarImpostosItens(codigo, imp, transaction) {
 
 /* ---------- gravação ---------- */
 
+/**
+ * Regras do contrato na gravação (CadOrcamentos.pas Tag 4): vigência obrigatória e coerente (MSG_070), periodicidade
+ * válida, tipo de recebimento em todas as parcelas (MSG_069/076) e, sem a parcela proporcional, cada parcela com o
+ * valor do contrato (MSG_079: a média das parcelas é o total do contrato). Também ajusta o cabeçalho: dia de vencimento
+ * como "dia fixo" (DIA_INTERVALO = 'D') e responsável financeiro vazio = NULL (chave estrangeira em cad_clie).
+ */
+function regrasContrato(corpo, cab, efetivo, erros) {
+	if (corpo.periodicidade !== undefined && !['Q', 'M', 'B', 'T', 'S', 'A'].includes(String(corpo.periodicidade).toUpperCase())) {
+		erros.push('Escolha a periodicidade do contrato (quinzenal, mensal, bimestral, trimestral, semestral ou anual).');
+	}
+	if (cab.INTERVALO_PARCELAS !== undefined) {
+		if (!(cab.INTERVALO_PARCELAS >= 1 && cab.INTERVALO_PARCELAS <= 31)) erros.push('Informe o dia de vencimento do contrato (1 a 31).');
+		cab.DIA_INTERVALO = 'D';
+	}
+	if (cab.DIA_LIMITE_PARCELAS_CONTRATO !== undefined && cab.DIA_LIMITE_PARCELAS_CONTRATO > 30) erros.push('O dia limite vai de 1 a 30 (vazio = sem limite).');
+	if (cab.CODIGO_RESPONSAVEL_FINANCEIRO === 0) cab.CODIGO_RESPONSAVEL_FINANCEIRO = null;
+	const inicio = String(efetivo.INICIO_VIGENCIA || '').slice(0, 10);
+	const fim = String(efetivo.FIM_VIGENCIA || '').slice(0, 10);
+	if (!(inicio > '1900-01-01') || !(fim > '1900-01-01')) erros.push('É necessário informar o período de vigência para poder gravar.');
+	else if (fim < inicio) erros.push('O fim da vigência não pode ser antes do início.');
+}
+
+function regrasParcelasContrato(parcelas, total, proporcional, erros) {
+	if (parcelas.some((p) => !(Number(p.tipo_receb) > 0))) erros.push('É necessário informar o Tipo de Recebimento de todas as Parcelas para poder gravar.');
+	const msg = require('../../services/vendas/contrato_parcelas').conferirValores(parcelas, total, proporcional);
+	if (msg) erros.push(msg);
+}
+
 function erro422(res, erros) {
 	const lista = [...new Set(erros)];
 	return res.status(422).json({ message: `Corrija antes de salvar:<br>• ${lista.join('<br>• ')}`, erros: lista });
@@ -560,13 +617,20 @@ module.exports.criar = async function (req, res) {
 		const corpo = req.body || {};
 		const origem = marcarOrigem(req);
 		const os = String(corpo.tipo) === '3';
+		const contrato = String(corpo.tipo) === '4';
 		const finalizar = corpo.finalizar === true || corpo.finalizar === 'S';
-		if (!(await pode(PERMISSAO.novo, req))) return semPermissao(res, `incluir ${os ? 'ordens de serviço' : 'orçamentos'}`, PERMISSAO.novo);
+		if (!(await pode(PERMISSAO.novo, req))) return semPermissao(res, `incluir ${os ? 'ordens de serviço' : contrato ? 'contratos' : 'orçamentos'}`, PERMISSAO.novo);
 		if (finalizar && !(await pode(PERMISSAO.aprovar, req))) return semPermissao(res, 'finalizar (aprovar) orçamentos e ordens de serviço', PERMISSAO.aprovar);
 
 		const erros = [];
-		const permitidas = Object.keys(CABECALHO).filter((c) => os || !CAMPOS_OS.includes(c));
+		const permitidas = camposDoTipo(os, contrato);
 		const cab = lerCabecalho(corpo, permitidas, erros);
+		let regrasDoContrato = null;
+		if (contrato) {
+			regrasDoContrato = await require('./contrato_venda').parametros(cab.FILIAL);
+			if (regrasDoContrato.educacao) return res.status(409).json({ message: 'Contrato de empresa Educação (pedagógico): o cadastro continua no SAX desktop.' });
+			regrasContrato(corpo, cab, cab, erros);
+		}
 		const { produtos = [], servicos = [], parcelas = [] } = Object.fromEntries(Object.entries(lerListas(corpo, erros)).map(([k, v]) => [k, v || []]));
 		// Valores iniciais dos parâmetros (cliente, tipo de pedido, tabela, observações, recebimento e validade)
 		await regrasVenda.preencherPadroes(req, { cab, parcelas, os, dataCadastro: agora().data, paraLatin1 });
@@ -591,10 +655,11 @@ module.exports.criar = async function (req, res) {
 			// Impostos recalculados pela API (os do corpo são ignorados) e o total geral pela fórmula do desktop
 			const imp = await calcularImpostos(req, { efetivo: cab, produtos, servicos, fiscal, transaction });
 			t = { ...totais(produtos, servicos), TOTAL_GERAL: imp.totalGeral };
-			validarPagamento({ finalizar, os, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO }, erros);
+			validarPagamento({ finalizar, os, contrato, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO }, erros);
+			if (contrato) regrasParcelasContrato(parcelas, t.TOTAL_GERAL, regrasDoContrato.proporcional, erros);
 			if (erros.length) throw Object.assign(new Error('validacao'), { erros });
 			const id = await inserir('cad_orca', {
-				TIPO: os ? '3' : '1', SITUACAO: finalizar ? 'AI' : 'EA', DATA_CADASTRO: quando.data, HORA_CADASTRO: quando.hora,
+				TIPO: contrato ? '4' : os ? '3' : '1', SITUACAO: finalizar ? 'AI' : 'EA', DATA_CADASTRO: quando.data, HORA_CADASTRO: quando.hora,
 				...(finalizar ? { DATA_PEDIDO: quando.data, HORA_PEDIDO: quando.hora, DATA_APROV: quando.data, HORA_APROV: quando.hora } : {}),
 				LIG_ID_USUARIO: usuario, TABELA: 'P', STATUS: statusValido ? status : 0, QTDE_PARCELAS: parcelas.length,
 				...(os ? { DATA_INICIO: quando.data, HORA_INICIO: quando.hora } : {}),
@@ -616,10 +681,10 @@ module.exports.criar = async function (req, res) {
 
 		const depois = await resumoParaLog(codigo);
 		await auditoria.registrar(req, {
-			...LOG, rotulos: { ...LOG.rotulos, ...ROTULOS }, entidade: finalizar ? 'Pedido de venda' : (os ? 'Ordem de serviço' : 'Orçamento de venda'),
+			...LOG, rotulos: { ...LOG.rotulos, ...ROTULOS }, entidade: contrato ? 'Contrato' : finalizar ? 'Pedido de venda' : (os ? 'Ordem de serviço' : 'Orçamento de venda'),
 			registroId: codigo, acao: 'I', depois, descricao: `nº ${codigo} incluído pelo ${origem.nome}`,
 		});
-		const nome = finalizar ? 'Pedido' : (os ? 'Ordem de serviço' : 'Orçamento');
+		const nome = contrato ? 'Contrato' : finalizar ? 'Pedido' : (os ? 'Ordem de serviço' : 'Orçamento');
 		// VERIFICA_ORCAMENTO_ABERTO: só informa os outros orçamentos/pedidos em aberto do cliente
 		const aviso = await regrasVenda.avisoOrcamentoAberto(req, cab.CLIENTE, codigo).catch(() => '');
 		res.status(201).json({
@@ -632,8 +697,13 @@ module.exports.criar = async function (req, res) {
 	}
 };
 
-function validarPagamento({ finalizar, os, produtos, servicos, parcelas, total, forma }, erros) {
+function validarPagamento({ finalizar, os, contrato = false, produtos, servicos, parcelas, total, forma }, erros) {
 	if (finalizar && !produtos.length && !servicos.length) erros.push('Inclua ao menos um produto ou serviço para finalizar.');
+	// Contrato: cada parcela vale o contrato (regrasParcelasContrato); a forma de pagamento é a periodicidade
+	if (contrato) {
+		if (finalizar && total > 0 && !parcelas.length) erros.push('Gere as parcelas do contrato para finalizar.');
+		return;
+	}
 	if (parcelas.length) {
 		const soma = arred(parcelas.reduce((s, p) => s + p.valor, 0));
 		if (Math.abs(soma - total) > 0.05) erros.push(`As parcelas somam ${soma.toFixed(2).replace('.', ',')} e o total é ${total.toFixed(2).replace('.', ',')}. Gere as parcelas de novo.`);
@@ -664,6 +734,11 @@ module.exports.alterar = async function (req, res) {
 		const r = codigo ? await registroParaAcao(codigo) : null;
 		if (!r || !(await podeVer(req, r))) return res.status(404).json({ message: 'Registro de venda não encontrado.' });
 		const os = String(r.tipo) === '3';
+		const contrato = String(r.tipo) === '4';
+		if (contrato) {
+			const bloqueio = await require('./contrato_venda').somenteConsulta(codigo, r.filial);
+			if (bloqueio) return res.status(409).json({ message: bloqueio });
+		}
 		const aberto = r.situacao === 'EA';
 		const aprovado = ['AI', 'AP'].includes(r.situacao);
 		const nomeReg = `${entidade(r).replace(' de venda', '')} ${codigo}`;
@@ -679,8 +754,14 @@ module.exports.alterar = async function (req, res) {
 		}
 
 		const erros = [];
-		const permitidas = aprovado ? DADOS_GERAIS : Object.keys(CABECALHO).filter((c) => os || !CAMPOS_OS.includes(c));
+		const permitidas = aprovado ? DADOS_GERAIS : camposDoTipo(os, contrato);
 		const cab = lerCabecalho(corpo, permitidas, erros);
+		let regrasDoContrato = null;
+		if (contrato && !aprovado) {
+			const [vig] = await consultar(`SELECT DATE_FORMAT(INICIO_VIGENCIA, '%Y-%m-%d') INICIO_VIGENCIA, DATE_FORMAT(FIM_VIGENCIA, '%Y-%m-%d') FIM_VIGENCIA FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo });
+			regrasContrato(corpo, cab, { ...vig, ...cab }, erros);
+			regrasDoContrato = await require('./contrato_venda').parametros(cab.FILIAL || r.filial);
+		}
 		// Pedido aprovado: itens e pagamento ficam como estão (para mudar, estorna)
 		const listas = aprovado ? { produtos: null, servicos: null, parcelas: null } : lerListas(corpo, erros);
 		await validarCodigos(cab, listas.produtos || [], listas.servicos || [], listas.parcelas || [], erros, false);
@@ -734,7 +815,8 @@ module.exports.alterar = async function (req, res) {
 			const imp = await calcularImpostos(req, { efetivo: { ...despesas, ...cab }, produtos, servicos, fiscal, gravado: despesas, transaction });
 			const t = { ...totais(produtos, servicos), TOTAL_GERAL: imp.totalGeral };
 			const parcelas = listas.parcelas || gravadas.parcelas;
-			validarPagamento({ finalizar, os, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO ?? despesas.FORMA_PAGAMENTO }, erros);
+			validarPagamento({ finalizar, os, contrato, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO ?? despesas.FORMA_PAGAMENTO }, erros);
+			if (contrato && regrasDoContrato) regrasParcelasContrato(parcelas, t.TOTAL_GERAL, regrasDoContrato.proporcional, erros);
 			if (erros.length) return { status: 422 };
 
 			const valores = { ...cab, ...t, ...imp.cabecalho, QTDE_PARCELAS: parcelas.length };
@@ -777,10 +859,12 @@ async function itensGravados(codigo, transaction) {
 		.map((i) => ({ sequencia: Number(i.s), produto: Number(i.p), quantidade: numero(i.q), unitario: numero(i.u), desconto: numero(i.d), bruto: arred(numero(i.q) * numero(i.u)) }));
 	const servicos = (await consultar(`SELECT SEQUENCIA s, SERVICO v, QUANTIDADE q, UNITARIO u, DESCONTO d FROM ${prin()}.ser_orca WHERE ORCAMENTO = :codigo`, { codigo }, transaction))
 		.map((i) => ({ sequencia: Number(i.s), servico: Number(i.v), quantidade: numero(i.q), unitario: numero(i.u), desconto: numero(i.d), bruto: arred(numero(i.q) * numero(i.u)) }));
-	const parcelas = (await consultar(`SELECT PARCELA parcela, VALOR valor FROM ${prin()}.par_orca WHERE ORCAMENTO = :codigo`, { codigo }, transaction))
-		.map((p) => ({ parcela: Number(p.parcela), valor: numero(p.valor) }));
+	const parcelas = (await consultar(`SELECT PARCELA parcela, VALOR valor, TIPO_RECEB tipo_receb FROM ${prin()}.par_orca WHERE ORCAMENTO = :codigo`, { codigo }, transaction))
+		.map((p) => ({ parcela: Number(p.parcela), valor: numero(p.valor), tipo_receb: Number(p.tipo_receb) || 0 }));
 	return { cliente: cab && cab.cliente, tabela: cab && cab.tabela, produtos, servicos, parcelas };
 }
 
 module.exports.CABECALHO = CABECALHO;
 module.exports.DADOS_GERAIS = DADOS_GERAIS;
+module.exports.CAMPOS_CONTRATO = CAMPOS_CONTRATO;
+module.exports.interno = { regrasContrato, regrasParcelasContrato, validarPagamento };

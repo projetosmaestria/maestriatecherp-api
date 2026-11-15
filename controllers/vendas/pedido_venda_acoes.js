@@ -8,7 +8,7 @@ const servicoPrecos = require('../../services/precos');
 const estoque = require('../../services/estoque/movimento');
 const {
 	PERMISSAO, SITUACOES, LOG, consultar, executar, pode, semPermissao, entidade, agora, paraLatin1, dataBr, numero, arred,
-	registroParaAcao, podeVer, apelidoUsuario, gravarObservacao,
+	registroParaAcao, podeVer, apelidoUsuario, gravarObservacao, permissaoConsulta, ehContrato, contratoFinalizado,
 } = require('./pedido_venda').interno;
 
 /*
@@ -46,7 +46,8 @@ const ACOES = {
 	baixar: { codigo: '019.12', nome: 'Baixar', caminho: CAMINHO_019 },
 };
 
-const ehPedido = (r) => entidade(r) === 'Pedido de venda';
+// Contrato convertido em pedido (finalizado) segue as permissões de pedido (019); em aberto, as de orçamento (017)
+const ehPedido = (r) => (ehContrato(r) ? contratoFinalizado(r) : entidade(r) === 'Pedido de venda');
 const nomeRegistro = (r) => `${entidade(r).replace(' de venda', '').toLowerCase()} ${r.codigo}`;
 const dataIso = (v) => {
 	if (!v) return null;
@@ -57,6 +58,7 @@ const limpo = (t) => String(t ?? '').replace(/\0/g, '').trim();
 
 /** Permissão de consulta da tela em que o registro aparece (a mesma do GET /pedidos_venda/:id). */
 function consultaDo(r) {
+	if (ehContrato(r)) return permissaoConsulta(r);
 	if (ehPedido(r)) return String(r.tipo) === '3' ? PERMISSAO.consultar_pedidos_os : PERMISSAO.consultar_pedidos_orcamento;
 	return String(r.tipo) === '3' ? PERMISSAO.consultar_os : PERMISSAO.consultar_orcamentos;
 }
@@ -167,6 +169,8 @@ module.exports.resumo = async function (req, res) {
 			faturado: numero(r.faturado) > 0,
 			separado: r.separacao !== 'N' || numero(r.separado) > 0,
 			ultima_observacao: ultimaObservacao,
+			// Contrato: vigência, partes, adendos, títulos com a situação, renovação e assinatura
+			...(ehContrato(r) ? { contrato: await require('./contrato_venda').blocoResumo(codigo, r.situacao, r.filial) } : {}),
 			observacoes_bloqueadas: ultimaObservacao === null && !(await pode(permObs, req))
 				? { bloqueado: true, mensagem: mensagemPermissao(`consultar as observações de ${ehPedido(r) ? 'pedidos' : 'orçamentos'}`, permObs) }
 				: null,
@@ -289,6 +293,10 @@ const COPIA_CABECALHO = [
 	'EMPENHO_SOLICITANTE_PRODUTO', 'EMPENHO_SOLICITANTE_SERVICO', 'DATA_GARANTIA', 'DIAS_GARANTIA', 'PEDIDO_OS', 'TIPO_PEDIDO', 'TABELA_PRECO_ID',
 	'TECNICO_ORCAMENTO_OS_ID', 'TECNICO_EXECUCAO_OS_ID', 'INDICADOR_PRESENCA', 'PER_DESCONTO_PRODUTO', 'PER_DESCONTO_SERVICO',
 ];
+// Contrato (TIPO 4): o que o "Duplicar Contrato" do desktop leva além do cabeçalho comum (sem adendo nem renovação)
+const COPIA_CONTRATO = ['FORMA_PAGTO_CONTRATO', 'DIA_LIMITE_PARCELAS_CONTRATO', 'DESC_CONTR', 'CLIENTE_FINANC', 'CODIGO_RESPONSAVEL_FINANCEIRO',
+	'REPRESENT_LEGAL', 'CPF_REPRES', 'RG_REPRES', 'TESTEMUNHA_1', 'CPF_TEST_1', 'RG_TEST_1', 'TESTEMUNHA_2', 'CPF_TEST_2', 'RG_TEST_2',
+	'CONFIG_IMPRES_H', 'CONFIG_IMPRES_M', 'CONFIG_IMPRES_T', 'ID_PROJETO', 'ID_ATIVIDADE'];
 // Partes copiadas: tabela, coluna que liga ao cabeçalho e colunas que não vão para a cópia (recomeçam com o padrão do banco)
 const COPIA_PARTES = [
 	['grad_orca', 'ORCAMENTO', ['QTDE_FATURADA']],
@@ -324,7 +332,7 @@ module.exports.duplicar = async function (req, res) {
 		const quando = agora();
 		const usuario = Number(req.userId) || 0;
 		const colunas = new Set(await colunasDe('cad_orca'));
-		const copiar = COPIA_CABECALHO.filter((c) => colunas.has(c));
+		const copiar = [...COPIA_CABECALHO, ...(ehContrato(r) ? COPIA_CONTRATO : [])].filter((c) => colunas.has(c));
 		const valores = {
 			DATA_CADASTRO: quando.data, HORA_CADASTRO: quando.hora, SITUACAO: 'EA', SIT_SEPAR: 'N', DATA_PEDIDO: DATA_VAZIA, HORA_PEDIDO: '00:00:00',
 			DATA_APROV: DATA_VAZIA, HORA_APROV: '00:00:00', DATA_ENTREGA: DATA_VAZIA, HORA_ENTREGA: '00:00:00', DATA_BAIXA: DATA_VAZIA, HORA_BAIXA: '00:00:00',
@@ -352,12 +360,13 @@ module.exports.duplicar = async function (req, res) {
 			return id;
 		});
 
-		const tipo = String(r.tipo) === '3' ? 'Ordem de serviço' : 'Orçamento de venda';
+		const tipo = ehContrato(r) ? 'Contrato' : String(r.tipo) === '3' ? 'Ordem de serviço' : 'Orçamento de venda';
 		await auditoria.registrar(req, {
 			...LOG, entidade: tipo, registroId: novo, acao: 'I', depois: { situacao: SITUACOES.EA, origem: r.codigo },
 			rotulos: { ...LOG.rotulos, origem: 'Duplicado de' },
 			descricao: `${String(r.tipo) === '3' ? 'ORDEM DE SERVIÇO' : 'ORÇAMENTO DE VENDA'} - Cód.: ${r.codigo}; DUPLICAD${String(r.tipo) === '3' ? 'A' : 'O'} PARA - Cód.: ${novo}`,
 		});
+		if (ehContrato(r)) return res.status(201).json({ message: `Contrato cód. ${r.codigo} duplicado para cód. ${novo}.`, codigo: novo });
 		res.status(201).json({ message: `${String(r.tipo) === '3' ? 'Ordem de serviço' : 'Orçamento'} cód. ${r.codigo} duplicad${String(r.tipo) === '3' ? 'a' : 'o'} para cód. ${novo}.`, codigo: novo });
 	} catch (erro) {
 		console.error('Erro ao duplicar registro de venda:', erro);
