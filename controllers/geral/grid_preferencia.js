@@ -504,6 +504,11 @@ const TELAS = {
 		const c = require('../../services/geral/regra_pis_cofins_cte/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Tributações > Itens da lista de serviços (LC 116)
+	itens_lista_servico: () => {
+		const c = require('../../services/geral/item_lista_servico/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Venda e Faturamento > Cadastros > Tipos de veículo (sem o valor por km nos bancos que não têm a coluna)
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
