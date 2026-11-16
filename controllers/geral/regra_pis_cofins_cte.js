@@ -19,13 +19,13 @@ const servico = require('../../services/geral/regra_pis_cofins_cte');
  */
 
 const PERMISSOES = {
-	consultar: ['713.01', 'Consultar', 'consultar as regras de PIS/COFINS do CT-e'],
+	consultar: ['713.01', 'Consulta', 'consultar as regras de PIS/COFINS do CT-e'],
 	nova: ['713.02', 'Nova', 'cadastrar regras de PIS/COFINS do CT-e'],
 	alterar: ['713.03', 'Alterar', 'alterar regras de PIS/COFINS do CT-e'],
 	excluir: ['713.04', 'Excluir', 'excluir regras de PIS/COFINS do CT-e'],
 };
-// A permissão 713 não aparece na árvore de Permissões de Acesso do desktop: hoje só o supervisor tem acesso
-const CAMINHO = 'A permissão 713 (Regras de PIS/COFINS do CT-e) ainda não aparece na tela de Permissões de Acesso do SAX desktop: hoje só usuários supervisores usam esta tela';
+// 713 entra na árvore de Permissões de Acesso do SAX Web pelo scripts_banco/script_permissoes_cte_itens_servico.sql
+const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Legislações &gt; Federais &gt; 713 - Regras de PIS/COFINS do CT-e';
 const SEM_TABELA = 'Este banco ainda não tem as tabelas das regras de PIS/COFINS do CT-e. Atualize o SAX desktop e abra a tela de novo.';
 
 const ROTULOS = { descricao: 'Descrição', empresa: 'Empresa', aliquotas: 'Alíquotas', emitente: 'Emitente', destinatario: 'Destinatário', ufs: 'UFs de fim' };
@@ -35,7 +35,7 @@ const t = servico.tabelas;
 async function permitido(req, res, chave) {
 	const [codigo, funcao, acao] = PERMISSOES[chave];
 	if (await helper.verificarPermissao(codigo, req.userId)) return true;
-	res.status(403).json({ message: `Você não tem permissão para ${acao}.<br><br><small>${CAMINHO} (${funcao}: ${codigo}).</small>`, permissao: codigo });
+	res.status(403).json({ message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${funcao} (${codigo})</small>`, permissao: codigo });
 	return false;
 }
 

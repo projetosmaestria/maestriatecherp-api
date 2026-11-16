@@ -19,13 +19,13 @@ const servico = require('../../services/geral/regra_icms_cte');
  */
 
 const PERMISSOES = {
-	consultar: ['712.01', 'Consultar', 'consultar as regras de ICMS do CT-e'],
+	consultar: ['712.01', 'Consulta', 'consultar as regras de ICMS do CT-e'],
 	nova: ['712.02', 'Nova', 'cadastrar regras de ICMS do CT-e'],
 	alterar: ['712.03', 'Alterar', 'alterar regras de ICMS do CT-e'],
 	excluir: ['712.04', 'Excluir', 'excluir regras de ICMS do CT-e'],
 };
-// A permissão 712 não aparece na árvore de Permissões de Acesso do desktop: hoje só o supervisor tem acesso
-const CAMINHO = 'A permissão 712 (Regras de ICMS do CT-e) ainda não aparece na tela de Permissões de Acesso do SAX desktop: hoje só usuários supervisores usam esta tela';
+// 712 entra na árvore de Permissões de Acesso do SAX Web pelo scripts_banco/script_permissoes_cte_itens_servico.sql
+const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Legislações &gt; Estaduais &gt; 712 - Regras de ICMS do CT-e';
 const SEM_TABELA = 'Este banco ainda não tem as tabelas das regras de ICMS do CT-e. Atualize o SAX desktop e abra a tela de novo.';
 
 const ROTULOS = {
@@ -38,7 +38,7 @@ const t = servico.tabelas;
 async function permitido(req, res, chave) {
 	const [codigo, funcao, acao] = PERMISSOES[chave];
 	if (await helper.verificarPermissao(codigo, req.userId)) return true;
-	res.status(403).json({ message: `Você não tem permissão para ${acao}.<br><br><small>${CAMINHO} (${funcao}: ${codigo}).</small>`, permissao: codigo });
+	res.status(403).json({ message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${funcao} (${codigo})</small>`, permissao: codigo });
 	return false;
 }
 
