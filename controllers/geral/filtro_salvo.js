@@ -198,6 +198,10 @@ const TELAS = {
 		const f = require('../imobiliaria/locacao_filtros');
 		return { nome: 'Contratos de locação vencidos', campos: f.campos(), permitido: f.permitido };
 	},
+	reajuste_aluguel: () => {
+		const f = require('../imobiliaria/reajuste_aluguel_filtros');
+		return { nome: 'Reajuste anual de aluguel', campos: f.campos(), permitido: f.permitido };
+	},
 	grupos_servicos: () => {
 		const f = require('../compra/grupo_servico_filtros');
 		return { nome: 'Grupos de serviços', campos: f.campos(), permitido: f.permitido };

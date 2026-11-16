@@ -232,6 +232,11 @@ const TELAS = {
 		const f = require('../imobiliaria/locacao_filtros');
 		return { colunas: f.colunasVencidas(), permitido: f.permitido };
 	},
+	// Imobiliária > Reajuste anual de aluguel
+	reajuste_aluguel: () => {
+		const f = require('../imobiliaria/reajuste_aluguel_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Vendas > Cadastros > Serviços > Grupos
 	grupos_servicos: () => {
 		const f = require('../compra/grupo_servico_filtros');
