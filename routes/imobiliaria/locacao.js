@@ -14,6 +14,7 @@ router.get('/', verificarjwt, (req, res) => {
     /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'A (ativos), I (inativos) ou C (cancelados).', example: 'A' } */
     /* #swagger.parameters['aprovacao'] = { in: 'query', type: 'string', description: 'S (aprovados) ou N (pendentes de aprovação).', example: 'N' } */
     /* #swagger.parameters['vigencia'] = { in: 'query', type: 'string', description: 'vigente, a_vencer (próximos 90 dias) ou vencida.', example: 'vigente' } */
+    /* #swagger.parameters['vencida_ate'] = { in: 'query', type: 'string', description: 'Contratos de locação vencidos: fim da vigência até esta data, inclusive (AAAA-MM-DD); contrato sem fim de vigência não entra.', example: '2026-11-16' } */
     /* #swagger.parameters['locatario'] = { in: 'query', type: 'integer', description: 'Código do cliente locatário.' } */
     /* #swagger.parameters['imovel'] = { in: 'query', type: 'integer', description: 'Código do imóvel (box).' } */
     /* #swagger.parameters['ids'] = { in: 'query', type: 'string', description: 'Só estes contratos (códigos separados por vírgula).' } */

@@ -140,7 +140,8 @@ async function ler(codigo, liberadas = null) {
 
 	const [imoveis, descontos, parcelas, decimos, luvas, anexos, [canceladas]] = await Promise.all([
 		consultar(`SELECT ID_CONTROLE controle, LIG_ID_IMOVEL imovel, TIPO_IMOVEL tipo_imovel, VALOR_LOCACAO valor_locacao, COALESCE(MENSAL_ANUAL, 'M') mensal_anual,
-			VALOR_ULTIMO_REAJUSTE valor_ultimo_reajuste, ${dataSql('DATA_ULTIMO_REAJUSTE')} data_ultimo_reajuste, LIG_ID_REAJUSTE reajuste
+			VALOR_ULTIMO_REAJUSTE valor_ultimo_reajuste, ${dataSql('DATA_ULTIMO_REAJUSTE')} data_ultimo_reajuste, LIG_ID_REAJUSTE reajuste,
+			(SELECT ra.VALOR_INDICE FROM reajuste_aluguel ra WHERE ra.ID_REAJUSTE = locacao_imoveis.LIG_ID_REAJUSTE) indice_reajuste
 			FROM locacao_imoveis WHERE LIG_ID_LOCACAO = :codigo ORDER BY ID_CONTROLE`, { codigo }),
 		consultar(`SELECT ID_CONTROLE controle, LIG_ID_IMOVEL imovel, TIPO_IMOVEL tipo_imovel, ${dataSql('VIGENCIA_INICIAL')} vigencia_inicial,
 			${dataSql('VIGENCIA_FINAL')} vigencia_final, VALOR_DESCONTO valor_desconto, PERC_DESCONTO perc_desconto, SITUACAO situacao
@@ -204,6 +205,7 @@ async function ler(codigo, liberadas = null) {
 			controle: Number(i.controle), imovel: Number(i.imovel), tipo_imovel: tipoImovel(i.tipo_imovel), nome: nomeImovel(i),
 			valor_locacao: Number(i.valor_locacao) || 0, mensal_anual: i.mensal_anual === 'A' ? 'A' : 'M',
 			valor_ultimo_reajuste: Number(i.valor_ultimo_reajuste) || 0, data_ultimo_reajuste: i.data_ultimo_reajuste, reajuste: Number(i.reajuste) || 0,
+			indice_reajuste: i.indice_reajuste === null || i.indice_reajuste === undefined ? null : Number(i.indice_reajuste),
 		})),
 		descontos: descontos.map((d) => ({
 			controle: Number(d.controle), imovel: Number(d.imovel), tipo_imovel: tipoImovel(d.tipo_imovel), imovel_nome: nomeImovel(d),
@@ -281,6 +283,11 @@ async function listar(q, { permitido, liberadas = null }) {
 	if (q.vigencia === 'vigente') where.push('L.DATA_VIGENCIA_INICIAL <= CURDATE() AND L.DATA_VIGENCIA_FINAL >= CURDATE()');
 	if (q.vigencia === 'a_vencer') where.push('L.DATA_VIGENCIA_FINAL BETWEEN CURDATE() AND CURDATE() + INTERVAL 90 DAY');
 	if (q.vigencia === 'vencida') where.push(`${dataValida('L.DATA_VIGENCIA_FINAL')} AND L.DATA_VIGENCIA_FINAL < CURDATE()`);
+	// Contratos de locação vencidos (u_consultaLocacoesVencidas): fim da vigência até a data (inclusive); sem fim de vigência não entra
+	if (dataIso(q.vencida_ate)) {
+		where.push(`${dataValida('L.DATA_VIGENCIA_FINAL')} AND L.DATA_VIGENCIA_FINAL <= :vencidaAte`);
+		repl.vencidaAte = dataIso(q.vencida_ate);
+	}
 	if (parseInt(q.locatario, 10) > 0) { where.push('L.LIG_ID_LOCATARIO = :locatario'); repl.locatario = parseInt(q.locatario, 10); }
 	if (parseInt(q.imovel, 10) > 0) {
 		where.push("EXISTS (SELECT 1 FROM locacao_imoveis lf WHERE lf.LIG_ID_LOCACAO = L.ID_LOCACAO AND lf.LIG_ID_IMOVEL = :imovel AND lf.TIPO_IMOVEL = 'B')");
