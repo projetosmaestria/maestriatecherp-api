@@ -407,6 +407,10 @@ const TELAS = {
 		const c = require('../../services/geral/regra_icms_cte/catalogo');
 		return { nome: 'Regras de ICMS do CT-e', campos: c.campos(), permitido: async () => () => true };
 	},
+	regras_pis_cofins_cte: () => {
+		const c = require('../../services/geral/regra_pis_cofins_cte/catalogo');
+		return { nome: 'Regras de PIS/COFINS do CT-e', campos: c.campos(), permitido: async () => () => true };
+	},
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
 		return { nome: 'Tipos de veículo', campos: c.campos(), permitido: async () => () => true };
