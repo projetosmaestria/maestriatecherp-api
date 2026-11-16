@@ -45,7 +45,8 @@ function totalDevido(t, ajuste = {}) {
 	const desconto = ajuste.desconto !== undefined ? Number(ajuste.desconto) || 0 : Number(t.desconto) || 0;
 	const juros = ajuste.juros !== undefined ? Number(ajuste.juros) || 0 : Number(t.juros) || 0;
 	const multa = ajuste.multa !== undefined ? Number(ajuste.multa) || 0 : Number(t.multa) || 0;
-	return b.r2((Number(t.valor) || 0) - desconto + juros + multa + (Number(t.acrescimo) || 0));
+	const acrescimo = ajuste.acrescimo !== undefined ? Number(ajuste.acrescimo) || 0 : Number(t.acrescimo) || 0;
+	return b.r2((Number(t.valor) || 0) - desconto + juros + multa + acrescimo);
 }
 
 /**
@@ -370,15 +371,17 @@ async function baixarPeloExtrato(t, { conta: contaId, tipoLancamento, data, valo
 			const [cartao] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.FIN()}.contas_cartoes WHERE CT_RECEB = :c`, { c: tit.codigo }, t);
 			if (Number(cartao && cartao.qtd) > 0) throw new b.ErroBaixa(409, `${ident} é de venda no cartão: a baixa dele é feita pela conciliação de cartões.`);
 		}
-		const ajuste = { desconto: x.desconto, juros: x.juros, multa: x.multa };
+		// Acréscimo (outros valores) só existe no título a receber
+		const ajuste = { desconto: x.desconto, juros: x.juros, multa: x.multa, acrescimo: x.tipo === 'R' ? x.acrescimo : undefined };
 		Object.keys(ajuste).forEach((k) => { if (ajuste[k] === undefined || ajuste[k] === null || ajuste[k] === '') delete ajuste[k]; else ajuste[k] = b.r2(ajuste[k]); });
+		if (Object.values(ajuste).some((v) => v < 0)) throw new b.ErroBaixa(422, `${ident}: desconto, juros, multa e outros valores não podem ser negativos.`);
 		const devido = totalDevido(tit, ajuste);
 		const pago = b.r2(x.valorPago);
 		if (!(pago > 0)) throw new b.ErroBaixa(422, `${ident}: informe o valor pago.`);
 		if (!x.parcial && Math.abs(pago - devido) > 0.004) {
 			throw new b.ErroBaixa(409, `${ident}: o valor do banco (R$ ${b.moeda(pago)}) é diferente do total do título (R$ ${b.moeda(devido)}). Escolha como tratar a diferença (juros/multa, desconto ou baixa parcial).`, { diferenca: b.r2(pago - devido), titulo: tit.codigo });
 		}
-		if (x.parcial && !(pago < totalDevido(tit))) throw new b.ErroBaixa(422, `${ident}: baixa parcial só quando o valor do banco é menor que o total do título.`);
+		if (x.parcial && !(pago < devido)) throw new b.ErroBaixa(422, `${ident}: baixa parcial só quando o valor do banco é menor que o total do título.`);
 		await conferirAlcada(x.tipo, [tit.codigo], t);
 		await cartaoCorporativo.conferirAvulsa(x.tipo, [tit.codigo], t);
 		lidos.push({ x, tit, ajuste, pago });
@@ -392,9 +395,10 @@ async function baixarPeloExtrato(t, { conta: contaId, tipoLancamento, data, valo
 	});
 	const feitos = [];
 	for (const { x, tit, ajuste, pago } of lidos) {
-		const antes = { data_pagamento: tit.data_pagamento, valor_pago: b.r2(tit.valor_pago), desconto: b.r2(tit.desconto), juros: b.r2(tit.juros), multa: b.r2(tit.multa), valor: b.r2(tit.valor) };
+		const antes = { data_pagamento: tit.data_pagamento, valor_pago: b.r2(tit.valor_pago), desconto: b.r2(tit.desconto), juros: b.r2(tit.juros), multa: b.r2(tit.multa), valor: b.r2(tit.valor), ...(x.tipo === 'R' ? { acrescimo: b.r2(tit.acrescimo) } : {}) };
 		let parcial = null;
-		if (x.parcial) parcial = await titulo.dividirParcial(t, x.tipo, tit, { pago, vencimentoRestante: x.parcial.vencimentoRestante });
+		// Parcial com ajuste: o restante é calculado sobre o total já com o desconto/juros/multa/acréscimo informados
+		if (x.parcial) parcial = await titulo.dividirParcial(t, x.tipo, { ...tit, ...ajuste }, { pago, vencimentoRestante: x.parcial.vencimentoRestante });
 		await titulo.vincularConta(t, { tipo: x.tipo, titulo: tit.codigo, lancamento, codBaixa });
 		await titulo.gravarBaixa(t, x.tipo, tit.codigo, { data, valorPago: pago, ...ajuste });
 		const comissaoFeita = x.tipo === 'R' && !x.parcial ? await comissao.liberarNaBaixa(t, tit) : null;

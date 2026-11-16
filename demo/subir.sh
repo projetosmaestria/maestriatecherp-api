@@ -101,12 +101,16 @@ echo "API demo: http://localhost:$PORTA_API (PID $(cat "$RUN/api.pid"), log $RUN
 # com uma empresa só (MULTI_EMPRESA=N, login sem CNPJ). SCHEMA=demo libera os recursos exclusivos de empresa que
 # incluem o demo em app/Config/Empresas.php (ex.: Previsão de carregamento), para os prints da wiki.
 docker rm -f saxweb-demo >/dev/null 2>&1 || true
+# Token da aplicação da base demo (parametro_api_sax): o .env do front pode estar com o de outra base (ex.: a de teste),
+# e o front montado aqui lê esse .env — sem isto, a API demo recusa as chamadas (401)
+TOKEN_DEMO="$(node -e "require('./demo/token').tokenAplicacao().then((t) => console.log(t || ''))" 2>/dev/null || true)"
+[ -n "$TOKEN_DEMO" ] || echo "Aviso: token da aplicação da base demo não encontrado (parametro_api_sax); o front usa o API_TOKEN do .env." >&2
 # Módulos instalados: a pasta fica ao lado do front no container (/var/www/saxweb-modulos, o padrão do front)
 MONTAR_MODULOS=()
 if [ -d "$MODULOS_DIR" ]; then MONTAR_MODULOS=(-v "$MODULOS_DIR":/var/www/saxweb-modulos:ro); fi
 docker run -d --name saxweb-demo -p "$PORTA_FRONT":80 \
   -v "$FRONT_DIR":/var/www/html -v "$VOLUME_VENDOR":/var/www/html/vendor ${MONTAR_MODULOS[@]+"${MONTAR_MODULOS[@]}"} \
   -e API_URL="http://host.docker.internal:$PORTA_API" -e API_URL_PUBLICA="http://localhost:$PORTA_API" \
-  -e MULTI_EMPRESA=N -e SCHEMA=demo "$IMAGEM_FRONT" >/dev/null
+  ${TOKEN_DEMO:+-e API_TOKEN="$TOKEN_DEMO"} -e MULTI_EMPRESA=N -e SCHEMA=demo "$IMAGEM_FRONT" >/dev/null
 echo "Front demo: http://localhost:$PORTA_FRONT (container saxweb-demo)"
 echo "Sessão logada: $(dirname "$0")/sessao.sh [SID]   — ou entre com o usuário demo / senha Demo@2026"

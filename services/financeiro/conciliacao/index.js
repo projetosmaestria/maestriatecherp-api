@@ -23,8 +23,8 @@ const b = baixa.banco;
 
 const ROT_LINHA = { conciliado: 'Conciliado', lancamento: 'Lançamento de conta', titulo: 'Título vinculado', acao: 'Como foi conciliada', ignorada: 'Ignorada', motivo: 'Motivo', sugestao: 'Sugestão' };
 const ROT_MV = { conciliado: 'Conciliado', data_conciliacao: 'Data da conciliação', historico: 'Histórico', plano: 'Plano financeiro', centro: 'Centro de custo', valor: 'Valor', conta: 'Conta', data: 'Data' };
-const ROT_TITULO = { data_pagamento: 'Data do pagamento', valor_pago: 'Valor pago', desconto: 'Desconto', juros: 'Juros', multa: 'Multa', valor: 'Valor', documento: 'Documento' };
-const ACOES = { L: 'Lançamento já existente', T: 'Baixa de título', N: 'Título novo', D: 'Lançamento direto (regra)', P: 'Conta a pagar da regra (tarifa)', X: 'Transferência' };
+const ROT_TITULO = { data_pagamento: 'Data do pagamento', valor_pago: 'Valor pago', desconto: 'Desconto', juros: 'Juros', multa: 'Multa', acrescimo: 'Outros valores (acréscimo)', valor: 'Valor', documento: 'Documento' };
+const ACOES = { L: 'Lançamento já existente', J: 'Já conciliado no SAX', T: 'Baixa de título', N: 'Título novo', D: 'Lançamento direto (regra)', P: 'Conta a pagar da regra (tarifa)', X: 'Transferência' };
 const NOME_TIPO = { R: 'a receber', P: 'a pagar' };
 
 const PERM = {
@@ -101,6 +101,38 @@ async function pessoaDoTitulo(t, tipo, tit) {
 	return p ? String(p.nome || '').trim() : String(tit.pessoa);
 }
 
+/**
+ * Revisão da diferença com os valores do título informados pelo usuário (como a tela antiga "Ajustar" e a baixa do
+ * desktop): ajuste = { desconto, juros, multa, acrescimo } são os valores finais do título (acréscimo = outros valores,
+ * só no título a receber). O total ajustado precisa fechar com o banco; se ficar maior que o banco, só com baixa parcial.
+ */
+async function aplicarAjuste(ctx, l, tit, pr, pedido, p) {
+	const num = (v, atual) => (v === undefined || v === null || v === '' ? b.r2(atual) : b.r2(Number(String(v).replace(',', '.'))));
+	const a = {
+		desconto: num(pedido.ajuste.desconto, tit.desconto), juros: num(pedido.ajuste.juros, tit.juros), multa: num(pedido.ajuste.multa, tit.multa),
+		acrescimo: pr === 'R' ? num(pedido.ajuste.acrescimo, tit.acrescimo) : 0,
+	};
+	if (Object.values(a).some((v) => !Number.isFinite(v) || v < 0)) throw erro(422, `Linha ${l.codigo}: desconto, juros, multa e outros valores precisam ser números maiores ou iguais a zero.`);
+	if (pr === 'R') {
+		if (a.juros > b.r2(tit.juros) + 0.004 || a.multa > b.r2(tit.multa) + 0.004 || a.acrescimo > b.r2(tit.acrescimo) + 0.004) await ctx.exigir(PERM.jurosR);
+		if (a.desconto > b.r2(tit.desconto) + 0.004) await ctx.exigir(PERM.descontoR);
+	}
+	const ajustado = baixa.totalDevido(tit, a);
+	if (!(ajustado > 0)) throw erro(422, `Linha ${l.codigo}: o desconto deixa o título ${tit.documento || tit.codigo} sem valor a pagar.`);
+	const resto = b.r2(l.valor - ajustado);
+	if (resto > 0.004) {
+		throw erro(422, `Linha ${l.codigo}: o banco (${valorBr(l.valor)}) tem ${valorBr(resto)} a mais que o título ajustado (${valorBr(ajustado)}). Distribua a diferença em juros, multa${pr === 'R' ? ' ou outros valores' : ''}.`, { linha: l.codigo, diferenca: resto });
+	}
+	if (resto < -0.004) {
+		if (pedido.diferenca !== 'parcial') {
+			throw erro(422, `Linha ${l.codigo}: o banco (${valorBr(l.valor)}) tem ${valorBr(-resto)} a menos que o título ajustado (${valorBr(ajustado)}). Lance a diferença como desconto ou escolha baixa parcial.`, { linha: l.codigo, diferenca: resto, precisa_escolha: true });
+		}
+		p.parcial = { vencimentoRestante: pedido.vencimento_restante || '' };
+	}
+	p.desconto = a.desconto; p.juros = a.juros; p.multa = a.multa;
+	if (pr === 'R') p.acrescimo = a.acrescimo;
+}
+
 /** Baixa de um ou mais títulos pela linha (acao T / N). */
 async function baixarTitulos(t, ctx, l, conta, pedido, logs, acao) {
 	const pr = l.tipo === 'C' ? 'R' : 'P';
@@ -120,7 +152,9 @@ async function baixarTitulos(t, ctx, l, conta, pedido, logs, acao) {
 		const devido = baixa.totalDevido(tit);
 		const dif = b.r2(l.valor - devido);
 		const p = { tipo: pr, codigo: tit.codigo, valorPago: l.valor };
-		if (dif > 0.004) {
+		if (pedido.ajuste && typeof pedido.ajuste === 'object') {
+			await aplicarAjuste(ctx, l, tit, pr, pedido, p);
+		} else if (dif > 0.004) {
 			const comoMulta = pedido.diferenca === 'multa';
 			if (pr === 'R') await ctx.exigir(PERM.jurosR);
 			if (comoMulta) p.multa = b.r2((Number(tit.multa) || 0) + dif); else p.juros = b.r2((Number(tit.juros) || 0) + dif);
@@ -214,13 +248,25 @@ async function tituloNovo(t, ctx, l, conta, novo, logs) {
 		const [c] = await b.consultar(`SELECT CODIGO FROM ${b.PRI()}.centro_custo WHERE CODIGO = :c`, { c: Number(n.centro) }, t);
 		if (!c) erros.push(`Centro de custo ${n.centro} não encontrado.`);
 	}
+	// Projeto e atividade (módulo de projetos): a atividade precisa ser do projeto escolhido
+	const projeto = Number(n.projeto) || 0;
+	const atividade = Number(n.atividade) || 0;
+	if (atividade && !projeto) erros.push('Escolha o projeto da atividade.');
+	if (projeto) {
+		const [p] = await b.consultar(`SELECT ID_PROJETO FROM ${b.PUB()}.projeto WHERE ID_PROJETO = :p`, { p: projeto }, t);
+		if (!p) erros.push(`Projeto ${projeto} não encontrado.`);
+		else if (atividade) {
+			const [a] = await b.consultar(`SELECT ID_ATIVIDADE FROM ${b.PUB()}.projeto_atividades WHERE ID_ATIVIDADE = :a AND LIG_ID_PROJETO = :p`, { a: atividade, p: projeto }, t);
+			if (!a) erros.push(`A atividade ${atividade} não é do projeto ${projeto}.`);
+		}
+	}
 	if (erros.length) throw erro(422, `Linha ${l.codigo}: ${erros.join(' ')}`, { erros });
 	if (!(await ctx.filialLiberada(filial))) throw erro(403, `Linha ${l.codigo}: a empresa ${filial} não está liberada para você.`);
 	const documento = String(n.documento || l.documento || l.fitid || `EXT${l.codigo}`).trim();
 	const historico = String(n.historico || l.descricao || '').trim();
 	const codigo = pr === 'R'
-		? await baixa.titulo.inserirReceber(t, { filial, documento, cliente: pessoa, valor: l.valor, data: l.data, historico, plano, centro: Number(n.centro) || 0, tipoRecebimento: Number(n.tipo_recebimento) || 0, vendedor: Number(n.vendedor) || 0 })
-		: await baixa.titulo.inserirPagar(t, { filial, documento, fornecedor: pessoa, valor: l.valor, data: l.data, historico, plano, centro: Number(n.centro) || 0, tipoPagamento: Number(n.tipo_recebimento) || 0 });
+		? await baixa.titulo.inserirReceber(t, { filial, documento, cliente: pessoa, valor: l.valor, data: l.data, historico, plano, centro: Number(n.centro) || 0, tipoRecebimento: Number(n.tipo_recebimento) || 0, vendedor: Number(n.vendedor) || 0, projeto, atividade })
+		: await baixa.titulo.inserirPagar(t, { filial, documento, fornecedor: pessoa, valor: l.valor, data: l.data, historico, plano, centro: Number(n.centro) || 0, tipoPagamento: Number(n.tipo_recebimento) || 0, projeto, atividade });
 	logs.push(logTitulo(pr, codigo, null, { valor: l.valor, documento }, `título criado pela conciliação bancária (linha ${l.codigo} do extrato)`, 'I'));
 	return baixarTitulos(t, ctx, l, conta, { titulos: [{ tipo: pr, codigo }] }, logs, 'N');
 }
@@ -244,7 +290,8 @@ async function transferencia(t, ctx, l, conta, dados, logs) {
 
 /**
  * Confirma linhas do extrato (tudo ou nada). itens: [{ linha, acao?: 'sugestao'|'lancamento'|'titulos'|'regra'|'novo'|'transferencia',
- * lancamento?, titulos?: [{ tipo, codigo, valor? }], diferenca?: 'juros'|'multa'|'desconto'|'parcial', vencimento_restante?, regra?, novo?, transferencia? }]
+ * lancamento?, titulos?: [{ tipo, codigo, valor? }], diferenca?: 'juros'|'multa'|'desconto'|'parcial', ajuste?: { desconto, juros, multa,
+ * acrescimo } (valores finais do título, com diferenca 'parcial' quando sobra saldo), vencimento_restante?, regra?, novo?, transferencia? }]
  */
 async function confirmar(ctx, { conta: contaId, itens }) {
 	const lista = Array.isArray(itens) ? itens : [];
