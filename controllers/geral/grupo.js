@@ -5,6 +5,9 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
+const listagem = require('../../utils/listagem_cadastro');
+const integracoes = require('../../services/geral/cadastro_integracoes');
+const filtrosGrupo = require('./grupo_filtros');
 
 // Cadastros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 011 - Grupos
 const PERMISSAO_NOVO = '011.02';
@@ -12,12 +15,15 @@ const PERMISSAO_ALTERAR = '011.03';
 const PERMISSAO_EXCLUIR = '011.04';
 const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 011 - Grupos';
 
-const ORDENACOES = { codigo: 'codigo', nome: 'nome', ativo: 'ativo', qtd_produtos: Sequelize.literal('qtd_produtos'), qtd_subgrupos: Sequelize.literal('qtd_subgrupos') };
+const ORDENACOES = {
+	codigo: 'codigo', nome: 'nome', ativo: 'ativo',
+	qtd_produtos: Sequelize.literal(filtrosGrupo.PRODUTOS), qtd_subgrupos: Sequelize.literal(filtrosGrupo.SUBGRUPOS), categoria_nome: Sequelize.literal(filtrosGrupo.CATEGORIA_NOME),
+};
 // Produtos e subgrupos do grupo
 const EXTRAS = [
-	[Sequelize.literal('(SELECT COUNT(*) FROM cad_prod p WHERE p.GRUPO = cad_pgru.CODIGO)'), 'qtd_produtos'],
-	[Sequelize.literal('(SELECT COUNT(*) FROM subgrupos s WHERE s.COD_GRUPO = cad_pgru.CODIGO)'), 'qtd_subgrupos'],
-	[Sequelize.literal('(SELECT c.DESCRICAO FROM cad_categ c WHERE c.CODIGO = cad_pgru.CATEGORIA_PRODUTO_ID)'), 'categoria_nome'],
+	[Sequelize.literal(filtrosGrupo.PRODUTOS), 'qtd_produtos'],
+	[Sequelize.literal(filtrosGrupo.SUBGRUPOS), 'qtd_subgrupos'],
+	[Sequelize.literal(filtrosGrupo.CATEGORIA_NOME), 'categoria_nome'],
 ];
 
 // Cadastros e regras que usam o grupo: com algum deles o grupo não pode ser excluído
@@ -38,7 +44,15 @@ const USOS = () => [
 	{ nome: 'vínculo(s) de integração (VTEX/Plug4Market)', sql: 'SELECT (SELECT COUNT(*) FROM categoria_grupo_vtex_ids WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM categoria_grupo_p4m_ids WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM grupo_vtex_filial WHERE GRUPO_ID = :codigo) + (SELECT COUNT(*) FROM grupo_plug4market_filial WHERE GRUPO_ID = :codigo) qtd' },
 ];
 
-const LOG = { tabela: 'cad_pgru', entidade: 'Grupo de produtos', rotulos: { nome: 'Nome', nome_reduzido: 'Nome reduzido', categoria_produto_id: 'Categoria', ativo: 'Situação' }, ignorar: ['qtd_produtos', 'qtd_subgrupos', 'data_cadastro', 'categoria_nome'] };
+const LOG = {
+	tabela: 'cad_pgru',
+	entidade: 'Grupo de produtos',
+	rotulos: {
+		nome: 'Nome', nome_reduzido: 'Nome reduzido', categoria_produto_id: 'Categoria', ativo: 'Situação', no_site: 'Site (integrações)',
+		gerar_loteproducao: 'Gera lote de produção', plug4market_id: 'Código no Xkey Marketplace',
+	},
+	ignorar: ['qtd_produtos', 'qtd_subgrupos', 'data_cadastro', 'categoria_nome'],
+};
 
 function semPermissao(res, acao, funcao) {
 	return res.status(403).json({
@@ -51,8 +65,17 @@ const paraLog = (grupo) => {
 	const m = { ...grupo.get({ plain: true }) };
 	m.ativo = m.ativo === 'N' ? 'Inativo' : 'Ativo';
 	m.categoria_produto_id = m.categoria_produto_id ? `${m.categoria_produto_id} - ${m.categoria_nome || ''}`.trim() : '';
+	m.no_site = m.no_site === 'S' ? 'Sim' : 'Não';
+	m.gerar_loteproducao = m.gerar_loteproducao === 'S' ? 'Sim' : 'Não';
 	return m;
 };
+
+/** Pendências de integração do grupo gravado (como o desktop; falha vai ao log e não desfaz a gravação). */
+async function filaIntegracoes(codigo) {
+	const [registro] = await Grupo.sequelize.query('SELECT CODIGO ID_OBJETO, NO_SITE, WAPSTORE_ID, TRAYCORP_ID, TRAY_ID, INTEGRADO_INTEGRACOMMERCE FROM cad_pgru WHERE CODIGO = :codigo',
+		{ replacements: { codigo }, type: Sequelize.QueryTypes.SELECT }).catch(() => []);
+	if (registro) await integracoes.pendencias('GRUPO_PRODUTO', registro);
+}
 
 async function montarDados(body, codigoAtual = null) {
 	const nome = String(body.nome || '').trim();
@@ -75,6 +98,14 @@ async function montarDados(body, codigoAtual = null) {
 	}
 	const dados = { nome, nome_reduzido: nomeReduzido || null, ativo: body.ativo === 'N' ? 'N' : 'S' };
 	if (body.categoria_produto_id !== undefined) dados.categoria_produto_id = categoria;
+	if (body.no_site !== undefined) dados.no_site = body.no_site === 'S' ? 'S' : 'N';
+	if (body.gerar_loteproducao !== undefined) dados.gerar_loteproducao = body.gerar_loteproducao === 'S' ? 'S' : 'N';
+	// Código no Xkey Marketplace: só quando a tela o mostrou (integração ligada); sem ele, fica como está
+	if (body.plug4market_id !== undefined) {
+		const externo = String(body.plug4market_id ?? '').trim();
+		if (externo.length > 50) problemas.push('O código no Xkey Marketplace deve ter até 50 caracteres');
+		dados.plug4market_id = externo || null;
+	}
 	return { dados, problemas };
 }
 
@@ -89,20 +120,25 @@ module.exports.index = async function (req, res) {
 			if (/^\d+$/.test(texto)) busca.push({ codigo: Number(helper.verificarDecodificarPk(texto)) });
 			where.push({ [Op.or]: busca });
 		}
-		if (['S', 'N'].includes(q.ativo)) where.push({ ativo: q.ativo });
+		if (['S', 'N'].includes(q.ativo)) where.push(q.ativo === 'S' ? { ativo: { [Op.or]: ['S', null] } } : { ativo: 'N' });
 		if (q.data_inicial) where.push({ data_cadastro: { [Op.gte]: q.data_inicial } });
 		if (q.data_final) where.push({ data_cadastro: { [Op.lte]: q.data_final } });
-
-		let order = [['nome', 'ASC']];
+		// Filtro avançado (JSON, catálogo em controllers/geral/grupo_filtros.js)
 		try {
-			const pedida = JSON.parse(q.ordem || '[]')[0];
-			if (pedida && ORDENACOES[pedida.campo]) {
-				const direcao = String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
-				order = [[ORDENACOES[pedida.campo], direcao], ['codigo', 'ASC']];
-			}
-		} catch (e) { /* ordem inválida: usa a padrão */ }
+			const avancado = await listagem.condicaoAvancada(q, filtrosGrupo, req, (v) => Grupo.sequelize.escape(v));
+			if (avancado) where.push(avancado);
+		} catch (erro) {
+			if (listagem.respondeuFiltroInvalido(erro, res)) return;
+			throw erro;
+		}
+		if (q.somente_total === '1') return res.json({ total: await Grupo.count({ where: { [Op.and]: where } }) });
 
-		const condicao = { where: { [Op.and]: where }, order, attributes: { include: EXTRAS } };
+		// Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
+		const catalogo = filtrosGrupo.colunas();
+		const extras = listagem.colunasExtras(catalogo, q.colunas);
+		const order = listagem.ordem(q, ORDENACOES, extras, [['nome', 'ASC']], ['codigo', 'ASC']);
+
+		const condicao = { where: { [Op.and]: where }, order, attributes: { include: [...EXTRAS, ...listagem.atributosExtras(catalogo, extras)] } };
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
 			condicao.limit = limit;
@@ -115,6 +151,14 @@ module.exports.index = async function (req, res) {
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
 	}
+}
+
+/** GET /grupo/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosGrupo.catalogo(req, res);
+
+/** GET /grupo/contexto — integrações ligadas (código no Xkey Marketplace na tela). */
+module.exports.contexto = async function (req, res) {
+	res.json({ integracoes: await integracoes.ativas() });
 }
 
 module.exports.read = async function (req, res) {
@@ -132,12 +176,13 @@ module.exports.create = async function (req, res) {
 	if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (011.02)');
 	try {
 		const { dados, problemas } = await montarDados(req.body || {});
-		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 
 		dados.data_cadastro = hoje();
 		const grupo = await Grupo.create(dados);
 		await grupo.reload({ attributes: { include: EXTRAS } });
 		await auditoria.registrar(req, { ...LOG, registroId: grupo.get('codigo'), acao: 'I', depois: paraLog(grupo), descricao: grupo.nome });
+		await filaIntegracoes(Number(helper.verificarDecodificarPk(grupo.codigo)));
 		res.json(grupo);
 	} catch (erro) {
 		console.log(erro);
@@ -154,12 +199,13 @@ module.exports.update = async function (req, res) {
 		if (!grupo) return res.status(404).json({ message: `Grupo ${id} não encontrado.` });
 
 		const { dados, problemas } = await montarDados(req.body || {}, codigo);
-		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 
 		const antes = paraLog(grupo);
 		await grupo.update(dados);
 		await grupo.reload({ attributes: { include: EXTRAS } });
 		await auditoria.registrar(req, { ...LOG, registroId: grupo.get('codigo'), acao: 'A', antes, depois: paraLog(grupo), descricao: grupo.nome });
+		await filaIntegracoes(Number(codigo));
 		res.json(grupo);
 	} catch (erro) {
 		console.log(erro);
@@ -170,9 +216,9 @@ module.exports.update = async function (req, res) {
 module.exports.delete = async function (req, res) {
 	if (!await helper.verificarPermissao(PERMISSAO_EXCLUIR, req.userId)) return semPermissao(res, 'excluir', 'Excluir (011.04)');
 	const id = req.params.id;
-	const codigos = String(id).split(',').map((valor) => Number(helper.verificarDecodificarPk(valor)) || 0);
+	const codigos = listagem.codigosDaUrl(id, helper.verificarDecodificarPk);
 	try {
-		const grupos = await Grupo.findAll({ where: { codigo: { [Op.in]: codigos } } });
+		const grupos = codigos.length ? await Grupo.findAll({ where: { codigo: { [Op.in]: codigos } } }) : [];
 		if (!grupos.length) return res.status(404).json({ message: `Grupo(s) ${id} não encontrado(s).` });
 
 		// Grupo em uso não é excluído: o caminho é inativar
@@ -181,10 +227,14 @@ module.exports.delete = async function (req, res) {
 			const usos = await emUso(USOS(), { codigo: Number(helper.verificarDecodificarPk(grupo.codigo)) });
 			if (usos.length) bloqueadas.push(`${grupo.nome}: ${usos.join(', ')}`);
 		}
-		if (bloqueadas.length) return res.status(409).json({ message: `Grupo em uso não pode ser excluído; inative o cadastro. ${bloqueadas.join('; ')}` });
+		if (bloqueadas.length) return res.status(409).json({ message: `Grupo em uso não pode ser excluído; inative o cadastro. ${bloqueadas.join('; ')}`, bloqueados: bloqueadas });
 
+		// Código de cada grupo na Mercos (lido antes de excluir): a exclusão também vai para a integração
+		const mercos = await Grupo.sequelize.query('SELECT CODIGO ID_OBJETO, MERCOS_ID FROM cad_pgru WHERE CODIGO IN (:codigos) AND MERCOS_ID > 0',
+			{ replacements: { codigos }, type: Sequelize.QueryTypes.SELECT }).catch(() => []);
 		await Grupo.destroy({ where: { codigo: { [Op.in]: codigos } } });
 		for (const grupo of grupos) await auditoria.registrar(req, { ...LOG, registroId: grupo.get('codigo'), acao: 'E', antes: paraLog(grupo), descricao: grupo.nome });
+		for (const registro of mercos) await integracoes.pendenciasExclusao('GRUPO_PRODUTO', registro);
 		res.json({ message: `${grupos.length} grupo(s) removido(s).` });
 	} catch (erro) {
 		// Chave estrangeira do banco (ex.: balanços do desktop) ainda aponta para o registro

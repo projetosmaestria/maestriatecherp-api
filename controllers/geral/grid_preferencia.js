@@ -14,6 +14,16 @@ const executar = (sql, replacements) => publico.query(sql, { replacements });
 
 // Telas com colunas configuráveis: catálogo de colunas e quem pode ver cada uma
 const TELAS = {
+	// Parâmetros e Configurações > Integrações > Envios do XKEYchat
+	xkeychat_envios: () => {
+		const f = require('../integracao/xkeychat_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Parâmetros e Configurações > Pendências de integração
+	pendencias_integracao: () => {
+		const f = require('./pendencias_integracao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	pagamento_remessa: () => {
 		const f = require('../financeiro/pagamento_remessa_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
@@ -304,6 +314,21 @@ const TELAS = {
 		// VT, survey e projeto só nas bases com o script_projeto_vt_survey.sql
 		return { colunas: () => f.colunasDisponiveis(), permitido: f.permitido };
 	},
+	// Financeiro > Cadastros > Atividades do projeto (código no ProJuris só com a integração ligada)
+	projeto_atividades: () => {
+		const f = require('./projeto_atividade_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Compras > Avaliação de fornecedores
+	avaliacao_fornecedor: () => {
+		const f = require('../compra/avaliacao_fornecedor_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Compras > Ocorrências de fornecedor
+	fornecedor_ocorrencia: () => {
+		const f = require('../compra/fornecedor_ocorrencia_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Compras > Estoque > Lotes e séries
 	lotes_series: () => {
 		const f = require('../compra/lote_serie_filtros');
@@ -352,6 +377,16 @@ const TELAS = {
 	// Financeiro > Cadastros > Feriados
 	feriados: () => {
 		const f = require('../financeiro/feriado_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Parâmetros > Modelos de documentos
+	modelos_documentos: () => {
+		const f = require('./documento_modelo_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Modelos de carta de cobrança
+	modelos_carta_cobranca: () => {
+		const f = require('../financeiro/modelo_carta_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Financeiro > Cadastros > Redes e bandeiras de cartão
@@ -482,6 +517,41 @@ const TELAS = {
 		const f = require('../compra/produto_filtros');
 		return { colunas: f.colunasCompletas, permitido: f.permissaoDosCampos };
 	},
+	// Cadastros > Produtos > Grades
+	grades: () => {
+		const f = require('./grade_filtros');
+		return { colunas: () => f.colunasCompletas(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Características de grade
+	caracteristicas_grade: () => {
+		const f = require('./carac_grade_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Marcas
+	marcas_produtos: () => {
+		const f = require('./marca_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Grupos
+	grupos_produtos: () => {
+		const f = require('./grupo_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Subgrupos
+	subgrupos_produtos: () => {
+		const f = require('./subgrupo_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Categorias
+	categorias_produtos: () => {
+		const f = require('./categoria_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Unidades de medida
+	unidades_medida: () => {
+		const f = require('../compra/unidade_medida_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	atividades: () => {
 		const f = require('../parametro/atividade_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
@@ -516,7 +586,7 @@ const TELAS = {
 		const f = require('../ppcp/ordens_producao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	...Object.fromEntries(['vendas_pedidos', 'vendas_orcamentos', 'vendas_os'].map((chave) => [chave, () => {
+	...Object.fromEntries(['vendas_pedidos', 'vendas_orcamentos', 'vendas_os', 'vendas_contratos'].map((chave) => [chave, () => {
 		const f = require('../vendas/pedido_venda_filtros');
 		return { colunas: f.colunas(f.TELAS_GRID[chave]), permitido: f.permitido };
 	}])),

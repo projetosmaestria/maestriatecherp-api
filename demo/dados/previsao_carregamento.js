@@ -103,16 +103,18 @@ async function gerar(ctx) {
 		if (ctx) ctx.avisos.push('Previsão de carregamento: rode antes dados/ppcp.js (etapa ignorada).');
 		return { ignorado: true };
 	}
+	// [referência, descrição, tipo, preço de venda]
 	const PRODUTOS = [
-		['PVC-FAC1', 'Fachada em ACM prata 6,00 x 1,20 m', 'Fachada'],
-		['PVC-FAC2', 'Fachada iluminada em ACM preto 8,40 x 1,50 m', 'Fachada'],
-		['PVC-TOT1', 'Totem luminoso dupla face 5,00 m', 'Totem'],
-		['PVC-LET1', 'Letreiro em acrílico com LED 3,20 x 0,60 m', 'Letreiro'],
-		['PVC-POR1', 'Pórtico de entrada em estrutura metálica 4,00 x 3,20 m', 'Pórtico'],
-		['PVC-ADE1', 'Adesivo recortado jateado para vidro (m²)', 'Adesivo recortado'],
-		['PVC-PLA1', 'Placa de sinalização interna em PS 0,40 x 0,20 m', 'Placa interna'],
+		['PVC-FAC1', 'Fachada em ACM prata 6,00 x 1,20 m', 'Fachada', 18500],
+		['PVC-FAC2', 'Fachada iluminada em ACM preto 8,40 x 1,50 m', 'Fachada', 26900],
+		['PVC-TOT1', 'Totem luminoso dupla face 5,00 m', 'Totem', 14800],
+		['PVC-LET1', 'Letreiro em acrílico com LED 3,20 x 0,60 m', 'Letreiro', 6900],
+		['PVC-POR1', 'Pórtico de entrada em estrutura metálica 4,00 x 3,20 m', 'Pórtico', 21500],
+		['PVC-ADE1', 'Adesivo recortado jateado para vidro (m²)', 'Adesivo recortado', 189],
+		['PVC-PLA1', 'Placa de sinalização interna em PS 0,40 x 0,20 m', 'Placa interna', 85],
 	];
 	const prod = {};
+	const preco = Object.fromEntries(PRODUTOS.map(([ref, , , valor]) => [ref, valor]));
 	for (const [ref, descricao, tipo] of PRODUTOS) {
 		prod[ref] = await copiar('publico', 'cad_prod', 'CODIGO', modeloProduto.c, { DESCRICAO: descricao, NUM_ORIGINAL: ref, GRUPO: grupo.c, SUBGRUPO: sub[tipo] });
 	}
@@ -184,10 +186,15 @@ async function gerar(ctx) {
 			DATA_PEDIDO: u.dia(p.dias), DATA_CADASTRO: u.dia(p.dias), PREVISAO_ENTREGA: u.dia(15),
 		});
 		pedidos[p.marca] = pedido;
+		let totalPedido = 0;
 		for (const [i, [ref, qtd, unidade, situacao, dias]] of p.itens.entries()) {
+			// Preço do produto e total do item (o item copiado trazia o unitário e o total do modelo)
+			const totalItem = Math.round(qtd * preco[ref] * 100) / 100;
+			totalPedido += totalItem;
 			await copiar('principal', 'pro_orca', 'CODIGO', modeloItem.c, {
 				ORCAMENTO: pedido, SEQUENCIA: i + 1, PRODUTO: prod[ref], QUANTIDADE: qtd, UNIDADE: unidade, QTDE_FATURADA: 0, QTDE_SEPARADA: 0, QTDE_MOV: 0,
 				AMBIENTE: 0, CONTATO_ID: null, COMPLEMENTO: '',
+				UNITARIO: preco[ref], UNIT_ORIG: preco[ref], PRECO_TABELA: preco[ref], DESCONTO: 0, TOTAL_LIQ: totalItem,
 			});
 			if (situacao === 'sem_op') continue;
 			const op = await u.inserir('producao', 'producoes', [{
@@ -210,6 +217,10 @@ async function gerar(ctx) {
 				await u.inserir('producao', 'ajuste_empenho', [{ PRODUCAO: op, PRODUTO: insumo, ITEM: k + 1, QUANTIDADE: (k + 1) * qtd * 2, UTILIZADO: 0 }]);
 			}
 		}
+		// Totais do pedido = soma dos itens (o cabeçalho copiado trazia os totais do pedido modelo)
+		totalPedido = Math.round(totalPedido * 100) / 100;
+		await u.sql(`UPDATE ${T('principal', 'cad_orca')} SET TOTAL_PRODUTOS = ?, VAL_PROD_MANIP = ?, DESC_PROD = 0, TOTAL_SERVICOS = 0, DESC_SERV = 0,
+			VALOR_FRETE = 0, TOTAL_GERAL = ? WHERE CODIGO = ?`, [totalPedido, totalPedido, totalPedido, pedido]);
 	}
 	// Edição direta na grid (PUT /previsao_carregamento/...), como o usuário faria: gera o histórico simplificado
 	await u.api('PUT', '/previsao_carregamento/data_programada', { pedido: pedidos['PVC-205'], produto: prod['PVC-POR1'], data: u.dia(1) });

@@ -14,6 +14,7 @@ const bancoEmpresa = require('./banco_empresa');
  *   cor            cor da marca (monograma e detalhe do cartão)
  *   nivel          empresa | sistema | conta
  *   web            refeita (tem tela no SAX Web) | a_refatorar (só no desktop) | informativa (nível sistema/conta: só mostra onde fica)
+ *                  | descontinuada (versão antiga sem migração automática: o aviso diz para qual passar)
  *   flag           como ler o "ligado" no desktop: lista de { tabela, coluna, valores, empresa } (tabela integracao_*) ou { empresas: coluna, valores }
  *   tela           rota do SAX Web (refeita / informativa com tela)
  *   caminhoDesktop caminho do menu do SAX desktop (aviso das a refatorar); nas informativas sem tela, o texto do aviso
@@ -115,14 +116,19 @@ const INTEGRACOES = [
     desktop('questor', 'Questor', 'fiscal', 'Envio de lançamentos para a contabilidade no Questor.', '#00529b', [tab('integracao_questor')], MENU + 'Questor'),
 
     // Mensageria e CRM
-    desktop('xkeychat', 'XKEYchat', 'mensageria', 'WhatsApp oficial da Xkey: mensagens, cobranças e atendimento.', '#1f4e79', [tab('integracao_helena')], MENU + 'XKEY Chat > Xkey Chat Oficial', { logo: 'xkey' }),
-    desktop('xkeychat_v2', 'XKEYchat V2', 'mensageria', 'Versão 2 do XKEYchat (anterior ao oficial).', '#1f4e79', [tab('integracao_xkeychat_v2')], MENU + 'XKEY Chat > XKEY Chat V2', { logo: 'xkey' }),
-    desktop('xkeychat_v1', 'XKEYchat v1', 'mensageria', 'Primeira versão do XKEYchat.', '#1f4e79', [tab('integracao_xkeychat')], MENU + 'XKEY Chat > Xkey Chat', { logo: 'xkey' }),
+    {
+        chave: 'xkeychat', nome: 'XKEYchat', bloco: 'mensageria', logo: 'xkey', cor: '#1f4e79', nivel: 'empresa', web: 'refeita',
+        descricao: 'WhatsApp oficial da Xkey: cobranças (manuais e automáticas), boletos, pedidos, links de pagamento e mensagens aos clientes.',
+        flag: [tab('integracao_helena')], tela: 'param/integracoes/xkeychat', icone: 'fa-comments',
+        caminhoDesktop: MENU + 'XKEY Chat > Xkey Chat Oficial', permissoes: ['1032.01', '1032.02', '1014.01', '315.01'],
+    },
+    desktop('xkeychat_v2', 'XKEYchat V2', 'mensageria', 'Versão 2 do XKEYchat (anterior ao oficial).', '#1f4e79', [tab('integracao_xkeychat_v2')], MENU + 'XKEY Chat > XKEY Chat V2',
+        { logo: 'xkey', web: 'descontinuada', aviso: 'O XKEYchat V2 foi descontinuado: as mensagens passam a ser enviadas pelo XKEYchat (WhatsApp oficial). Não há migração automática; fale com o suporte da Xkey para passar a empresa para o XKEYchat.' }),
+    desktop('xkeychat_v1', 'XKEYchat v1', 'mensageria', 'Primeira versão do XKEYchat.', '#1f4e79', [tab('integracao_xkeychat')], MENU + 'XKEY Chat > Xkey Chat',
+        { logo: 'xkey', web: 'descontinuada', aviso: 'O XKEYchat v1 foi descontinuado: as mensagens passam a ser enviadas pelo XKEYchat (WhatsApp oficial). Não há migração automática; fale com o suporte da Xkey para passar a empresa para o XKEYchat.' }),
     desktop('mktzap', 'MKTZAP', 'mensageria', 'Atendimento e campanhas pelo WhatsApp com a MKTZAP.', '#25d366', [tab('integracao_mktzap', 'INTEGRACAO_ATIVA')], MENU + 'MKTZAP'),
     desktop('rdstation', 'RD Station', 'mensageria', 'Leads e oportunidades no RD Station.', '#00c4cc', [tab('integracao_rdstation', 'INTEGRACAO_ATIVA')], MENU + 'RDStation'),
     desktop('bonifiq', 'BonifiQ', 'mensageria', 'Programa de fidelidade e cashback BonifiQ.', '#7b2ff7', [tab('integracao_bonifiq')], MENU + 'BonifiQ'),
-    informativa('plugzapi', 'WhatsApp dos pedidos', 'mensageria', 'Avisos de pedidos pelo WhatsApp, configurados no servidor da Xkey.', '#25d366', 'sistema',
-        'servidor da Xkey', { logo: 'whatsapp', caminhoDesktop: 'Configurado pelo suporte da Xkey no servidor do SAX Web (não há tela de configuração).', icone: 'fa-comment-dots' }),
     informativa('servidor_whatsapp', 'Servidor de WhatsApp', 'mensageria', 'Servidor usado pelo SAX para enviar mensagens de WhatsApp.', '#25d366', 'sistema',
         'Parâmetros do sistema', { logo: 'whatsapp', tela: 'param/parameters', icone: 'fa-server' }),
     informativa('email_smtp', 'E-mail (SMTP)', 'mensageria', 'Servidor de e-mail usado para enviar notas, boletos e avisos.', '#546e7a', 'sistema',
@@ -135,7 +141,12 @@ const INTEGRACOES = [
     desktop('poscontrole', 'XKEY PDV', 'erp', 'Frente de caixa da Xkey ligada ao SAX.', '#1f4e79', [tab('integracao_poscontrole')], MENU + 'XKEY PDV', { logo: 'xkey' }),
     desktop('balanca', 'Balança', 'erp', 'Leitura do peso das balanças da empresa.', '#607d8b', [tab('integracao_balanca', 'INTEGRACAO_ATIVA', ['S'], 'FILIAL')], MENU + 'Balança'),
     desktop('nextop', 'Nextop', 'erp', 'Integração com o sistema Nextop.', '#3949ab', [tab('integracao_nextop')], MENU + 'Nextop'),
-    desktop('projuris', 'ProJuris', 'erp', 'Integração com o sistema jurídico ProJuris.', '#283593', [tab('integracao_projuris', 'INTEGRACAO_ATIVA')], MENU + 'ProJuris'),
+    {
+        chave: 'projuris', nome: 'ProJuris', bloco: 'erp', logo: 'projuris', cor: '#283593', nivel: 'empresa', web: 'refeita',
+        descricao: 'Traz do sistema jurídico ProJuris os clientes, as unidades e os títulos a receber e devolve a ele as baixas e os estornos.',
+        flag: [tab('integracao_projuris', 'INTEGRACAO_ATIVA')], tela: 'param/integracoes/projuris', icone: 'fa-balance-scale',
+        caminhoDesktop: MENU + 'ProJuris', permissoes: ['1014.01', '315.01', '433.106', '433.107', '433.108', '433.112'],
+    },
     informativa('api_sax', 'API SAX', 'erp', 'Acesso de outros sistemas ao SAX pela API, com token próprio.', '#1f4e79', 'sistema',
         'servidor da Xkey', { logo: 'xkey', caminhoDesktop: 'Liberado pelo suporte da Xkey (token de acesso por sistema).', icone: 'fa-key' }),
 

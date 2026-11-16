@@ -156,9 +156,9 @@ module.exports.enviar = async function (req, res) {
 		if (await barrarSemPermissao(req, res, PERMISSAO.enviar)) return;
 		const detalhe = await detalheVisivel(req, idDa(req));
 		const link = await servico.lerLink(null, detalhe.id);
-		const r = await servico.exclusao.enviar(link, detalhe.cliente_celular);
-		await servico.logDesktop(req, `LINK DE PAGAMENTO ${link.id} (SLUG ${link.slug}) ENVIADO PELO WHATSAPP PARA ${r.telefone}`);
-		res.json({ message: 'Envio realizado com sucesso.', telefone: r.telefone });
+		const r = await servico.exclusao.enviar(link, detalhe.cliente_celular, { clienteId: Number(detalhe.cliente) || null, destinatario: detalhe.cliente_nome || '', usuarioId: req.userId });
+		await servico.logDesktop(req, `LINK DE PAGAMENTO ${link.id} (SLUG ${link.slug}) ENVIADO PELO WHATSAPP (XKEYCHAT, ENVIO ${r.id}) PARA ${r.telefone}`);
+		res.json({ message: 'Mensagem na fila de envio do XKEYchat (acompanhe em Integrações > Envios do XKEYchat).', telefone: r.telefone, envio: r.id });
 	} catch (erro) {
 		responderErro(res, erro, 'enviar o link de pagamento');
 	}

@@ -9,6 +9,7 @@ const filiais = require('../../utils/filiais_usuario');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosCentro = require('./centro_custo_filtros');
+const projuris = require('../../utils/projuris_campo');
 
 // Cadastros > Colaboradores > Configurar Permissões > Financeiro > Cadastros > 146 - Centros de custo
 const PERMISSAO_NOVO = '146.02';
@@ -46,7 +47,7 @@ const USOS = () => [
 	{ nome: 'liberação(ões) da API SAX', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.parametro_api_sax_centro_custo WHERE CENTRO_CUSTO_ID = :codigo` },
 ];
 
-const LOG = { tabela: 'centro_custo', entidade: 'Centro de custo', rotulos: { nome: 'Descrição', ativo: 'Situação' }, ignorar: ['data_cadastro', 'data_alteracao', 'qtd_lancamentos'] };
+const LOG = { tabela: 'centro_custo', entidade: 'Centro de custo', rotulos: { nome: 'Descrição', ativo: 'Situação', projuris_id: projuris.ROTULO }, ignorar: ['data_cadastro', 'data_alteracao', 'qtd_lancamentos'] };
 
 function semPermissao(res, acao, funcao) {
 	return res.status(403).json({
@@ -60,6 +61,10 @@ const paraLog = (centro) => {
 	c.ativo = c.ativo === 'N' ? 'Inativo' : 'Ativo';
 	return c;
 };
+
+// Código no ProJuris (unidade de nível 1; a sincronização também grava): fora do model, ver utils/projuris_campo.js
+const TABELA = () => `${PRINCIPAL}.centro_custo`;
+const lerProjuris = (codigo) => projuris.ler(CentroCusto.sequelize, TABELA(), 'CODIGO', codigo);
 
 const rotulo = (centro) => `${centro.codigo} - ${String(centro.nome || '').trim()}`;
 
@@ -75,7 +80,9 @@ async function montarDados(body, codigoAtual = null) {
 		if (codigoAtual) where.push({ codigo: { [Op.ne]: codigoAtual } });
 		if (await CentroCusto.count({ where: { [Op.and]: where } })) problemas.push('Já existe um centro de custo com esta descrição');
 	}
-	return { dados: { nome, ativo: body.ativo === 'N' ? 'N' : 'S' }, problemas };
+	const pj = projuris.doCorpo(body, 'numero');
+	if (pj.problema) problemas.push(pj.problema);
+	return { dados: { nome, ativo: body.ativo === 'N' ? 'N' : 'S' }, problemas, projuris: pj };
 }
 
 module.exports.index = async function (req, res) {
@@ -105,7 +112,7 @@ module.exports.index = async function (req, res) {
 
 		// Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
 		const catalogo = filtrosCentro.colunas(filial);
-		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas).filter((c) => catalogo[c].sql) : [];
+		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas, await filtrosCentro.permitido(req)).filter((c) => catalogo[c].sql) : [];
 
 		let order = [['codigo', 'DESC']];
 		try {
@@ -142,7 +149,7 @@ module.exports.read = async function (req, res) {
 		const centro = await CentroCusto.findOne({ where: { codigo }, attributes: { include: EXTRAS(await filiais.condicao(req, 'x.FILIAL')) } });
 		if (!centro) return res.status(404).json({ message: 'Centro de custo não encontrado.' });
 		// Onde é usado, para o "Em uso" da tela de cadastro
-		res.json({ ...centro.toJSON(), usos: await emUso(USOS(), { codigo }) });
+		res.json({ ...centro.toJSON(), projuris_id: await lerProjuris(codigo), usos: await emUso(USOS(), { codigo }) });
 	} catch (erro) {
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
@@ -152,13 +159,14 @@ module.exports.read = async function (req, res) {
 module.exports.create = async function (req, res) {
 	if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (146.02)');
 	try {
-		const { dados, problemas } = await montarDados(req.body || {});
+		const { dados, problemas, projuris: pj } = await montarDados(req.body || {});
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
 
 		dados.data_cadastro = hoje();
 		dados.data_alteracao = dados.data_cadastro;
 		const centro = await CentroCusto.create(dados);
-		await auditoria.registrar(req, { ...LOG, registroId: centro.get('codigo'), acao: 'I', depois: paraLog(centro), descricao: rotulo(centro) });
+		if (pj.veio && pj.valor !== null) await projuris.gravar(CentroCusto.sequelize, TABELA(), 'CODIGO', centro.get('codigo'), pj.valor);
+		await auditoria.registrar(req, { ...LOG, registroId: centro.get('codigo'), acao: 'I', depois: { ...paraLog(centro), projuris_id: pj.valor }, descricao: rotulo(centro) });
 		res.json(centro);
 	} catch (erro) {
 		console.log(erro);
@@ -174,13 +182,15 @@ module.exports.update = async function (req, res) {
 		const centro = await CentroCusto.findOne({ where: { codigo } });
 		if (!centro) return res.status(404).json({ message: `Centro de custo ${id} não encontrado.` });
 
-		const { dados, problemas } = await montarDados(req.body || {}, codigo);
+		const { dados, problemas, projuris: pj } = await montarDados(req.body || {}, codigo);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
 
-		const antes = paraLog(centro);
+		const projurisAntes = await lerProjuris(codigo);
+		const antes = { ...paraLog(centro), projuris_id: projurisAntes };
 		dados.data_alteracao = hoje();
 		await centro.update(dados);
-		await auditoria.registrar(req, { ...LOG, registroId: centro.get('codigo'), acao: 'A', antes, depois: paraLog(centro), descricao: rotulo(centro) });
+		if (pj.veio) await projuris.gravar(CentroCusto.sequelize, TABELA(), 'CODIGO', codigo, pj.valor);
+		await auditoria.registrar(req, { ...LOG, registroId: centro.get('codigo'), acao: 'A', antes, depois: { ...paraLog(centro), projuris_id: pj.veio ? pj.valor : projurisAntes }, descricao: rotulo(centro) });
 		res.json(centro);
 	} catch (erro) {
 		console.log(erro);

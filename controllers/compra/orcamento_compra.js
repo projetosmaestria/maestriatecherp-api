@@ -10,6 +10,7 @@ const colunasGrid = require('../../utils/colunas_grid');
 const filtrosOrcamento = require('./orcamento_compra_filtros');
 const regras = require('./orcamento_compra_regras');
 const notificacao = require('../../utils/notificacao');
+const seloAvaliacao = require('../../services/compras/avaliacao_fornecedor/selo');
 
 /*
  * Aprovação de orçamentos de compra (aplicativo). Tabelas do SAX desktop: cad_comp (cabeçalho), pro_comp
@@ -187,11 +188,15 @@ module.exports.index = async function (req, res) {
 			 ORDER BY ${ordenacao(req.query.ordem, catalogoColunas, colunas)}
 			 LIMIT :limit OFFSET :offset`, { ...valores, limit, offset });
 
+		// Selo da avaliação de fornecedores (classe e IQF do mês mais recente; vazio com a avaliação desligada)
+		const selos = await avaliacaoAtiva() ? await seloAvaliacao.dosFornecedores(linhas.map((l) => l.fornecedor_codigo)).catch(() => new Map()) : new Map();
 		res.json({
 			total: Number(total),
 			valor_total: numero(valor_total),
 			data: linhas.map((l) => ({
 				...l,
+				avaliacao_classe: (selos.get(Number(l.fornecedor_codigo)) || {}).classe || '',
+				avaliacao_iqf: selos.has(Number(l.fornecedor_codigo)) ? selos.get(Number(l.fornecedor_codigo)).iqf : null,
 				total_produtos: numero(l.total_produtos), total_geral: numero(l.total_geral), itens: Number(l.itens),
 				situacao_nome: SITUACOES[l.situacao] || l.situacao,
 				dias_em_aberto: l.data_cadastro > '1900-01-01' ? diasEntre(l.data_cadastro, agora().data) : null,
@@ -429,12 +434,34 @@ module.exports.read = async function (req, res) {
 			servicos: servicosBrutos,
 			giro_dias: DIAS_GIRO,
 			permissoes: await permissoesDoUsuario(req),
+			avaliacao_fornecedor: await avaliacaoDoOrcamento(req, orc, pedido),
 		});
 	} catch (erro) {
 		console.error('Erro ao consultar orçamento de compra:', erro);
 		res.status(500).json({ message: 'Erro ao consultar o orçamento de compra.' });
 	}
 };
+
+async function avaliacaoAtiva() {
+	return (await require('../../services/compras/avaliacao_fornecedor/config').parametros().catch(() => ({}))).ativa === true;
+}
+
+/**
+ * Avaliação do fornecedor no orçamento (etapa 4): selo e, para orçamento ainda não finalizado, o que vai impedir a
+ * finalização (homologação, classe C/D pelos parâmetros), já com as permissões do usuário. { ativa: false } desligada.
+ */
+async function avaliacaoDoOrcamento(req, orc, pedido) {
+	try {
+		const podeD = await helper.verificarPermissao('1029.05', req.userId);
+		const podeC = await helper.verificarPermissao('1029.06', req.userId);
+		const r = await seloAvaliacao.regrasDaCompra({ orcamento: Number(orc.codigo), fornecedor: Number(orc.fornecedor_codigo), podeD, podeC, justificativa: '' });
+		if (!r.ativa) return { ativa: false };
+		return { ativa: true, selo: r.selo, avisos: pedido ? [] : r.problemas.map((x) => x.mensagem), pode_classe_d: podeD, pode_classe_c: podeC };
+	} catch (e) {
+		console.error('[orcamento_compra] avaliação do fornecedor:', e.message);
+		return { ativa: false };
+	}
+}
 
 /** Lê o orçamento travado na transação; só orçamento em aberto pode ser aprovado ou reprovado. */
 const LIMITE_ANALISE = 10;

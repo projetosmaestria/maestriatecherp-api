@@ -3,6 +3,9 @@
 #  - API demo na porta 3030 (DB_PREFIX=demo, sem as rotinas agendadas — sem-cron.js)
 #  - front saxweb-demo (container) na porta 8095 apontando para essa API
 #  - Conciliadora simulada na porta 3099 (demo/conciliadora_simulada.js)
+#  - ProJuris simulado na porta 3098 (demo/projuris_simulado.js)
+#  - XKEYchat simulado na porta 3097 (demo/xkeychat_simulado.js; o webhook de situação volta para a API demo)
+#  - Assinatura eletrônica simulada na porta 3096 (demo/assinatura_simulado.js; XKEY Assinatura e D4Sign, com retorno)
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
 #
 # Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (../saxweb3.0, ao lado da pasta da API),
@@ -25,6 +28,32 @@ fi
 nohup node "$(dirname "$0")/conciliadora_simulada.js" "$PORTA_CONCILIADORA" > "$RUN/conciliadora.log" 2>&1 &
 echo $! > "$RUN/conciliadora.pid"
 
+# --- ProJuris simulado (o cliente só tem produção: a API demo nunca chama o ProJuris de verdade) ---
+PORTA_PROJURIS="${PORTA_PROJURIS:-3098}"
+if [ -f "$RUN/projuris.pid" ] && kill -0 "$(cat "$RUN/projuris.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/projuris.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/projuris_simulado.js" "$PORTA_PROJURIS" > "$RUN/projuris.log" 2>&1 &
+echo $! > "$RUN/projuris.pid"
+
+# --- XKEYchat simulado (não há conta de teste: a API demo nunca chama o XKEYchat de verdade) ---
+PORTA_XKEYCHAT="${PORTA_XKEYCHAT:-3097}"
+if [ -f "$RUN/xkeychat.pid" ] && kill -0 "$(cat "$RUN/xkeychat.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/xkeychat.pid")"; sleep 1
+fi
+# Situação das mensagens volta pelo webhook da empresa 1 do demo (chave fixa gravada por demo/dados/xkeychat.js)
+XKEYCHAT_SIMULADO_WEBHOOK="http://127.0.0.1:$PORTA_API/whatsapp/xkeychat/webhook/demo0xkeychat0webhook0empresa01" \
+  nohup node "$(dirname "$0")/xkeychat_simulado.js" "$PORTA_XKEYCHAT" > "$RUN/xkeychat.log" 2>&1 &
+echo $! > "$RUN/xkeychat.pid"
+
+# --- Assinatura eletrônica simulada (XKEY Assinatura e D4Sign: a API demo nunca chama as plataformas de verdade) ---
+PORTA_ASSINATURA="${PORTA_ASSINATURA:-3096}"
+if [ -f "$RUN/assinatura.pid" ] && kill -0 "$(cat "$RUN/assinatura.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/assinatura.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/assinatura_simulado.js" "$PORTA_ASSINATURA" > "$RUN/assinatura.log" 2>&1 &
+echo $! > "$RUN/assinatura.pid"
+
 # --- API ---
 if [ -f "$RUN/api.pid" ] && kill -0 "$(cat "$RUN/api.pid")" 2>/dev/null; then
   kill "$(cat "$RUN/api.pid")"; sleep 1
@@ -37,10 +66,12 @@ fi
 cd "$PASTA_API"
 # As variáveis do ambiente prevalecem sobre o .env (dotenv não sobrescreve): o demo usa sempre o MySQL local
 # (DEMO_DB_HOST/DEMO_DB_PORT) com uma empresa só (MULTI_EMPRESA=N), mesmo com o .env apontando para outra
-# base ou com várias empresas; as PLUGZAPI_* são exigidas
-# pelo dotenv-safe e ficam vazias na demonstração (sem envio de WhatsApp)
-PLUGZAPI_INSTANCIA= PLUGZAPI_TOKEN= PLUGZAPI_CLIENT_TOKEN= PLUGZAPI_TEST= \
+# base ou com várias empresas. O XKEYchat do demo aponta para o simulador (demo/dados/xkeychat.js grava a URL local);
+# XKEYCHAT_LIBERADO e XKEYCHAT_AGENDADO ficam vazios (nada sai da máquina; sem rotinas agendadas)
+XKEYCHAT_LIBERADO= XKEYCHAT_AGENDADO= \
+ASSINATURA_LIBERADA= ASSINATURA_RETORNO_URL="http://127.0.0.1:$PORTA_API" \
 CONCILIADORA_URL_SIMULADA="http://127.0.0.1:$PORTA_CONCILIADORA/api" OPEN_FINANCE_SIMULADO=S \
+PROJURIS_URL_API="http://127.0.0.1:$PORTA_PROJURIS" PROJURIS_URL_AUTH="http://127.0.0.1:$PORTA_PROJURIS/auth/token" PROJURIS_LIBERADO= PROJURIS_AGENDADO= \
 MULTI_EMPRESA=N DB_HOST="${DEMO_DB_HOST:-127.0.0.1}" DB_PORT="${DEMO_DB_PORT:-3307}" DB_PREFIX=demo PORT="$PORTA_API" nohup node -r ./demo/sem-cron.js app.js > "$RUN/api.log" 2>&1 &
 echo $! > "$RUN/api.pid"
 for i in $(seq 1 30); do

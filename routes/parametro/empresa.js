@@ -3,6 +3,7 @@ var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var empresa = require("../../controllers/parametro/empresa");
 var integracaoConciliadora = require("../../controllers/parametro/integracao_conciliadora");
+var integracaoProjuris = require("../../controllers/parametro/integracao_projuris");
 
 /* GET empresas (formato antigo: selects de empresa das telas, PDFs e aplicativo — não muda) */
 router.get('/', verificarjwt, (req, res) => {
@@ -63,6 +64,28 @@ router.get('/:id/logo', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Empresas']
 	   #swagger.description = 'Retorna a logo da empresa em base64 (campo LOGOMARCA; na falta dela, LOGONFE). Responde 204 quando a empresa não tem logo.' */
 	empresa.logo(req, res);
+});
+
+/* Integração com o ProJuris (Parâmetros e Configurações > Integrações > ProJuris) */
+router.get('/:id/integracao_projuris', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Configuração da integração com o ProJuris (tabela integracao_projuris do SAX desktop), com as contagens (fila, títulos com erro, diferenças) e a última execução de cada rotina. Client ID, client secret, usuário e senha nunca são devolvidos: só se estão configurados. Permissão 1014.01 (ou 315.01).' */
+	integracaoProjuris.obter(req, res);
+});
+router.put('/:id/integracao_projuris', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Grava a integração com o ProJuris (1014.03 ou 315.03). Corpo: ativo (S/N), automatica (S/N, integração automática do desktop), client_id, client_secret, usuario, senha (vazios mantêm os atuais; trocar o acesso apaga o token). Para ligar, o acesso precisa estar completo (422).' */
+	integracaoProjuris.salvar(req, res);
+});
+router.post('/:id/integracao_projuris/testar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Testa o acesso ao ProJuris (1014.06 ou 315.03): autentica e consulta usuários e contas. Campos do corpo (client_id, client_secret, usuario, senha) substituem os gravados no teste, sem gravar.' */
+	integracaoProjuris.testar(req, res);
+});
+router.post('/:id/integracao_projuris/sincronizar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Sincroniza agora, em segundo plano (202; aviso no sino ao terminar). Corpo: tipos (UNIDADES, CLIENTES, TITULOS, CONFERENCIA), de/ate (AAAA-MM-DD, emissão no ProJuris; sem eles, desde a última passada). Clientes: 433.106; os demais: 433.107.' */
+	integracaoProjuris.sincronizar(req, res);
 });
 
 /* Integração com a Conciliadora (Parâmetros e Configurações > Integrações > Conciliadora) */

@@ -66,6 +66,12 @@ async function criarPedido(modelo, p, produtos, ambiente, contato) {
 		vals.push(item.c);
 		await u.sql(`INSERT INTO ${T('principal', 'pro_orca')} (${colsItem.map((c) => `\`${c}\``).join(',')}) SELECT ${sel.join(',')} FROM ${T('principal', 'pro_orca')} WHERE CODIGO = ?`, vals);
 	}
+	// O item e o cabeçalho copiados traziam o total do pedido modelo: total do item = quantidade × unitário e o do
+	// pedido = soma dos itens
+	await u.sql(`UPDATE ${T('principal', 'pro_orca')} SET DESCONTO = 0, TOTAL_LIQ = ROUND(QUANTIDADE * UNITARIO, 2) WHERE ORCAMENTO = ?`, [pedido]);
+	await u.sql(`UPDATE ${T('principal', 'cad_orca')} c
+		JOIN (SELECT ORCAMENTO, SUM(TOTAL_LIQ) t FROM ${T('principal', 'pro_orca')} WHERE ORCAMENTO = ? GROUP BY ORCAMENTO) i ON i.ORCAMENTO = c.CODIGO
+		SET c.TOTAL_PRODUTOS = i.t, c.VAL_PROD_MANIP = i.t, c.DESC_PROD = 0, c.TOTAL_SERVICOS = 0, c.DESC_SERV = 0, c.VALOR_FRETE = 0, c.TOTAL_GERAL = i.t`, [pedido]);
 	return pedido;
 }
 

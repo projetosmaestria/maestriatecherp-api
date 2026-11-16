@@ -443,7 +443,12 @@ async function read(req, res) {
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 		const cotacao = await carregar(codigo, { visivel: await visibilidade(req, 'c') });
 		if (!cotacao) return res.status(404).json({ message: 'Cotação de compra não encontrada.' });
-		res.json({ ...cotacao, regras: await regrasDaEmpresa(cotacao.filial), permissoes: await permissoesDoUsuario(req) });
+		// Avaliação de fornecedores (etapa 4, decisão 12): selo de cada fornecedor e nota ponderada (preço × IQF) de cada oferta
+		const avaliacao = await require('../../services/compras/avaliacao_fornecedor/selo').paraCotacao(cotacao).catch((e) => {
+			console.error('[cotacao_compra] avaliação dos fornecedores:', e.message);
+			return { ativa: false };
+		});
+		res.json({ ...cotacao, avaliacao, regras: await regrasDaEmpresa(cotacao.filial), permissoes: await permissoesDoUsuario(req) });
 	} catch (erro) {
 		console.error('Erro ao consultar cotação de compra:', erro);
 		res.status(500).json({ message: 'Erro ao consultar a cotação de compra.' });

@@ -1,6 +1,6 @@
 const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
-const helena = require('../integracao/helena');
+const xkeychat = require('../integracao/xkeychat');
 const ContasPagarService = require('./contas_pagar');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
@@ -111,7 +111,7 @@ async function parametros(empresaId) {
 async function podeEnviar(empresaId) {
     const param = await parametros(empresaId);
     if (param.whatsapp_faturamento_entrada !== 'S') return { ok: false, motivo: 'Envio de WhatsApp desligado nos parâmetros da empresa.' };
-    const conf = await helena.configuracao(empresaId);
+    const conf = await xkeychat.configuracao(empresaId);
     if (!conf) return { ok: false, motivo: 'Integração XKEYchat não cadastrada para a empresa.' };
     if (!conf.ativo) return { ok: false, motivo: 'Integração XKEYchat inativa para a empresa.' };
     if (!conf.tokenConfigurado) return { ok: false, motivo: 'Integração XKEYchat sem token.' };
@@ -175,9 +175,9 @@ async function enviar({ nfId, empresaId, usuarioId, modelo }) {
             return registrarEnvio({ ...base, texto, status: 'FALHA', erro: 'Fornecedor sem celular/telefone válido no cadastro.' });
         }
         try {
-            const enviado = await helena.enviarTexto({ empresaId, telefone, texto });
-            if (!enviado.id) throw new helena.ErroHelena(`O XKEYchat não devolveu o id da mensagem${enviado.failedReason ? `: ${enviado.failedReason}` : ''}.`);
-            if (enviado.status === 'FAILED') throw new helena.ErroHelena(`O XKEYchat recusou o envio: ${enviado.failedReason || 'FAILED'}`);
+            const enviado = await xkeychat.enviarTexto({ empresaId, telefone, texto });
+            if (!enviado.id) throw new xkeychat.ErroXkeychat(`O XKEYchat não devolveu o id da mensagem${enviado.failedReason ? `: ${enviado.failedReason}` : ''}.`);
+            if (enviado.status === 'FAILED') throw new xkeychat.ErroXkeychat(`O XKEYchat recusou o envio: ${enviado.failedReason || 'FAILED'}`);
             return registrarEnvio({ ...base, telefone, texto, status: 'ENVIADO', mensagemId: enviado.id, sessionId: enviado.sessionId });
         } catch (erro) {
             return registrarEnvio({ ...base, telefone, texto, status: 'FALHA', erro: erro.message || String(erro) });
@@ -308,7 +308,7 @@ async function aprovarTitulos(envio, textoResposta, mensagemId) {
     try {
         const [nf] = await consultar(`SELECT NUMERO_NF FROM ${P()}_principal.cad_nf WHERE CODIGO = :id`, { id: envio.NF_ID });
         const texto = AGRADECIMENTO.replace('{numero_nf}', nf ? String(nf.NUMERO_NF) : '');
-        await helena.enviarTexto({ empresaId: envio.EMPRESA_ID, telefone, texto, sessionId: envio.SESSION_ID || undefined });
+        await xkeychat.enviarTexto({ empresaId: envio.EMPRESA_ID, telefone, texto, sessionId: envio.SESSION_ID || undefined });
     } catch (erro) {
         console.warn('WhatsApp faturamento: agradecimento não enviado', envio.ID, erro.message);
     }
@@ -334,7 +334,7 @@ async function processarWebhook(empresaId, corpo) {
         // Confirma a mensagem na API do XKEYchat (não confia só no corpo do webhook)
         let confirmada;
         try {
-            confirmada = await helena.obterMensagem(empresaId, msg.id);
+            confirmada = await xkeychat.obterMensagem(empresaId, msg.id);
         } catch (erro) {
             if (erro.status === 404) return { ignorado: 'mensagem não encontrada no XKEYchat' };
             await liberar(msg.id); // falha temporária: uma nova entrega do webhook pode reprocessar

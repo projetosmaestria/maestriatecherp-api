@@ -99,6 +99,8 @@ module.exports = function (app) {
     app.use('/faturamentos', require('./routes/financeiro/faturamentos.js'));
     app.use('/contas_receber', require('./routes/financeiro/contas_receber.js'));
     app.use('/cobranca', require('./routes/financeiro/cobranca.js'));
+    app.use('/modelo_carta', require('./routes/financeiro/modelo_carta'));
+    app.use('/documento_modelo', require('./routes/geral/documento_modelo'));
     app.use('/contas_pagar', require('./routes/financeiro/contas_pagar.js'));
     app.use('/cheque_pagar', require('./routes/financeiro/cheque_pagar.js'));
     app.use('/talao_cheque', require('./routes/financeiro/talao_cheque.js'));
@@ -125,6 +127,8 @@ module.exports = function (app) {
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));
     app.use('/integracoes', require('./routes/parametro/integracoes'));
+    app.use('/projuris', require('./routes/parametro/projuris'));
+    app.use('/pendencias_integracao', require('./routes/geral/pendencias_integracao'));
     app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
     app.use('/campos', require('./routes/parametro/parametro_web_campos'));
     app.use('/atividade', require('./routes/parametro/atividade'));
@@ -148,6 +152,10 @@ module.exports = function (app) {
     app.use('/fornecedor', require('./routes/compra/fornecedor'));
     app.use('/orcamentos_compra', require('./routes/compra/orcamentos_compra'));
     app.use('/conferencia_recebimento', require('./routes/compra/conferencia_recebimento'));
+    app.use('/avaliacao_fornecedor', require('./routes/compra/avaliacao_fornecedor'));
+    app.use('/avaliacao_fornecedor_parametros', require('./routes/compra/avaliacao_fornecedor_parametros'));
+    app.use('/fornecedor_homologacao', require('./routes/compra/fornecedor_homologacao'));
+    app.use('/fornecedor_ocorrencia', require('./routes/compra/fornecedor_ocorrencia'));
     app.use('/cotacoes_compra', require('./routes/compra/cotacoes_compra'));
     app.use('/solicitacoes_compra', require('./routes/compra/solicitacoes_compra'));
     app.use('/necessidade_compra', require('./routes/compra/necessidade_compra'));
@@ -230,6 +238,7 @@ module.exports = function (app) {
     app.use('/metas', require('./routes/vendas/metas'));
     app.use('/empresa_parametros', require('./routes/parametro/empresa_parametros'));
     app.use('/whatsapp', require('./routes/integracao/whatsapp'));
+    app.use('/xkeychat', require('./routes/integracao/xkeychat'));
     app.use('/caixa_carrinho', require('./routes/vendas/caixa_carrinho'));
     app.use('/separacao_ocorrencia', require('./routes/vendas/separacao_ocorrencia'));
 

@@ -1,4 +1,5 @@
 const { QueryTypes } = require('sequelize');
+const notasAvaliacao = require('../compras/avaliacao_fornecedor/notas');
 const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
@@ -352,6 +353,8 @@ async function obter(req, ordem) {
 		setores: podeSetor ? setores : setores.filter((s) => Number(s.codigo) === setor),
 		sessao_em_andamento: sessao ? { ...sessao, minha: Number(sessao.usuario_id) === Number(req.userId) } : null,
 		parametros: par,
+		// Nota de conformidade da entrega (avaliação de fornecedores, decisão 8): pedida ao encerrar
+		nota_conformidade: await notasAvaliacao.situacao('C'),
 		permissoes: { trocar_setor: !!podeSetor },
 		itens: itens.map((i) => {
 			const disponivel = arred(Math.max(0, n(i.quantidade) - n(i.qtde_mov)));
@@ -507,6 +510,15 @@ async function registrarOcorrencias(req, ordem, dados = {}) {
  */
 async function gravar(req, ordem, dados = {}) {
 	await exigir(req, PERMISSOES.conferir);
+	let notaConformidade = null;
+	if (dados.encerrar) {
+		try {
+			notaConformidade = await notasAvaliacao.conferir('C', dados.nota_conformidade);
+		} catch (e) {
+			if (e.status === 422) throw new ErroConferencia(422, e.message, { campo: e.campo || 'nota_conformidade' });
+			throw e;
+		}
+	}
 	const enviados = Array.isArray(dados.itens) ? dados.itens : [];
 	let antes = null;
 	let depois = null;
@@ -581,6 +593,9 @@ async function gravar(req, ordem, dados = {}) {
 					}), t);
 				}
 				await executar(`UPDATE ${XLOG()}.separacao_sessao SET FIM = NOW(), RESULTADO = :r WHERE ID = :id`, { r: situacao === 'I' ? 'I' : 'P', id: sessao.id }, t);
+				if (notaConformidade) {
+					await notasAvaliacao.gravar({ fornecedor: c.fornecedor, pedido: ordem, tipo: 'C', ...notaConformidade, usuario: req.userId }, t);
+				}
 			}
 		}
 
@@ -595,6 +610,7 @@ async function gravar(req, ordem, dados = {}) {
 		}
 		return {
 			codigo: ordem,
+			fornecedor: Number(c.fornecedor) || 0,
 			situacao_conferencia: situacao,
 			conferencia_rotulo: NOMES_CONFERENCIA[situacao],
 			setor,
@@ -606,7 +622,12 @@ async function gravar(req, ordem, dados = {}) {
 		};
 	});
 
+	if (notaConformidade) {
+		depois.nota_conformidade = `${notaConformidade.nota} - ${notasAvaliacao.ESCALA[notaConformidade.nota]}${notaConformidade.observacao ? ` (${notaConformidade.observacao})` : ''}`;
+		notasAvaliacao.recalcularDepois(resultado.fornecedor, null);
+	}
 	const rotulos = { situacao_conferencia: 'Conferência do recebimento', setor: 'Setor' };
+	rotulos.nota_conformidade = 'Nota de conformidade da entrega';
 	Object.keys(depois).filter((k) => k.startsWith('item_')).forEach((k) => { rotulos[k] = `Conferido do item ${k.slice(5)}`; });
 	await auditoria.registrar(req, {
 		tabela: 'cad_comp', entidade: 'Conferência do recebimento do pedido de compra', registroId: ordem, acao: 'A',

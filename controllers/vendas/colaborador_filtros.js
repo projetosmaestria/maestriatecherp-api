@@ -64,6 +64,12 @@ function campos() {
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Datas e observações', tipo: 'data', sql: 'cad_vend.DATA_CADASTRO' },
 		data_ativacao: { rotulo: 'Data de ativação', grupo: 'Datas e observações', tipo: 'data', sql: 'cad_vend.DATA_ATIVACAO' },
 		observacoes: { rotulo: 'Observações', grupo: 'Datas e observações', tipo: 'texto', sql: 'CONVERT(cad_vend.OBSERVACOES USING utf8)' },
+		projuris_id: { projuris: true,
+			rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(cad_vend.PROJURIS_ID), '0'), '')",
+			ajuda: 'Usuário do ProJuris ligado ao colaborador. Vazio: sem vínculo.',
+		},
+		xkeychat_atendente: { rotulo: 'Tem atendente no XKEYchat', grupo: 'Integração', tipo: 'sn', sql: "IF(IFNULL(CONVERT(cad_vend.HELENA_ID USING utf8), '') <> '', 'S', 'N')" },
+		xkeychat_carteira: { rotulo: 'Tem carteira no XKEYchat', grupo: 'Integração', tipo: 'sn', sql: "IF(IFNULL(CONVERT(cad_vend.CARTEIRA_HELENA_ID USING utf8), '') <> '', 'S', 'N')" },
 	};
 }
 
@@ -97,6 +103,8 @@ function colunas() {
 		get ultima_venda() { return { rotulo: 'Última nota de venda', grupo: 'Movimento', tipo: 'data', sql: dataSql(ULTIMA_VENDA()) }; },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas e observações', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
 		data_ativacao: { rotulo: 'Ativação', grupo: 'Datas e observações', tipo: 'data', dado: 'data_ativacao', ordem: 'data_ativacao' },
+		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(cad_vend.PROJURIS_ID), '0'), '')" },
+		xkeychat_atendente: { rotulo: 'Atendente no XKEYchat', grupo: 'Integração', tipo: 'sn', sql: "IF(IFNULL(CONVERT(cad_vend.HELENA_ID USING utf8), '') <> '', 'S', 'N')" },
 	};
 }
 
@@ -109,8 +117,9 @@ const ATALHOS = [
 	{ nome: 'Cadastrados nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'ultimos_dias', valor: 30 }] } },
 ];
 
-async function permitido() {
-	return () => true;
+/** Todos os campos valem, menos o código no ProJuris sem a integração ligada (utils/projuris_campo.js). */
+async function permitido(req) {
+	return require('../../utils/projuris_campo').permitido(req);
 }
 
 const doMapa = (mapa) => Object.entries(mapa).map(([valor, texto]) => ({ valor, texto }));

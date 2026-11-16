@@ -84,4 +84,25 @@ async function regras() {
 	};
 }
 
-module.exports = { SISTEMA, EMPRESA, sistema, empresaDoLogin, regras, colunasExistentes };
+/*
+ * Empresa do login é livraria (empresas.SISTEMA = 'L', ZCAD_EMPRSISTEMA no desktop): o cadastro de marcas se chama
+ * "Editoras / Marcas". Consultado a cada página (GET /auth/acesso), por isso guarda a resposta por 5 minutos.
+ */
+let cacheLivraria = null;
+async function livraria() {
+	if (!cacheLivraria) cacheLivraria = bancoEmpresa.porEmpresa(() => new Map());
+	let cnpj = '';
+	try { cnpj = soDigitos(bancoEmpresa.atual().cnpj); } catch (e) { cnpj = ''; }
+	const cache = cacheLivraria();
+	const guardado = cache.get(cnpj);
+	if (guardado && Date.now() - guardado.em < 5 * 60 * 1000) return guardado.valor;
+	let valor = false;
+	try {
+		const e = await empresaDoLogin();
+		valor = !!e && String(e.SISTEMA || '').trim().toUpperCase() === 'L';
+	} catch (erro) { valor = false; }
+	cache.set(cnpj, { em: Date.now(), valor });
+	return valor;
+}
+
+module.exports = { SISTEMA, EMPRESA, sistema, empresaDoLogin, regras, colunasExistentes, livraria };

@@ -132,7 +132,9 @@ module.exports.resumo = async function (req, res) {
 			credito = { saldo: r2(c.saldo), lancamentos: n(c.lancamentos) };
 		}
 
-		res.json({ ...f, codigo: helper.verificarCodificarPk(f.codigo), contato: contato || null, compras, financeiro, credito });
+		const selos = await require('../../services/compras/avaliacao_fornecedor/selo').selosSeAtiva([codigo]).catch(() => null);
+		const avaliacao = selos ? require('./fornecedor').resumoSelo(selos.get(codigo)) : undefined;
+		res.json({ ...f, codigo: helper.verificarCodificarPk(f.codigo), contato: contato || null, compras, financeiro, credito, avaliacao });
 	} catch (erro) {
 		console.error('Resumo do fornecedor:', erro);
 		res.status(500).json({ message: 'Erro ao montar o resumo do fornecedor.' });

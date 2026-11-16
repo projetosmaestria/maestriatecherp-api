@@ -8,8 +8,8 @@ const UNIDADES = [
   ['M', 'Metro', 'M', 'Metro', 'Comprimento'], ['M2', 'Metro quadrado', 'M2', 'Metro quadrado', 'Área'], ['M3', 'Metro cúbico', 'M3', 'Metro cúbico', 'Volume'],
   ['L', 'Litro', 'L', 'Litro', 'Volume'], ['GL', 'Galão 3,6 L', 'UN', 'Unidade', 'Volume'], ['LT', 'Lata 18 L', 'UN', 'Unidade', 'Volume'],
   ['SC', 'Saco', 'SC', 'Saco', 'Quantidade'], ['RL', 'Rolo', 'RL', 'Rolo', 'Comprimento'], ['BR', 'Barra 6 m', 'UN', 'Unidade', 'Comprimento'],
-  ['PAR', 'Par', 'PAR', 'Par', 'Quantidade'], ['JG', 'Jogo', 'JG', 'Jogo', 'Quantidade'], ['MIL', 'Milheiro', 'MIL', 'Milheiro', 'Quantidade'],
-  ['TB', 'Tubo (bisnaga)', 'UN', 'Unidade', 'Quantidade'], ['KIT', 'Kit', 'UN', 'Unidade', 'Quantidade'],
+  ['PAR', 'Par (2 unidades)', 'PAR', 'Par', 'Quantidade'], ['JG', 'Jogo', 'JG', 'Jogo', 'Quantidade'], ['MIL', 'Milheiro', 'MIL', 'Milheiro', 'Quantidade'],
+  ['TB', 'Tubo (bisnaga)', 'UN', 'Unidade', 'Quantidade'], ['KIT', 'Kit (conjunto)', 'UN', 'Unidade', 'Quantidade'],
 ];
 
 const MARCAS = ['Ferrabrás', 'Construmax', 'Aço Forte', 'Hidrotec', 'Tintas Aurora', 'Brilho Elétrica', 'Ponta Fina Ferramentas', 'Cimentex', 'Vedamais',
@@ -235,7 +235,11 @@ async function gerar(ctx) {
     saldos.push({ SETOR: 1, PRODUTO: p.codigo, ESTOQUE: u.inteiro(0, 60), LOCAL_PRODUTO: '' });
     if (u.chance(0.6)) saldos.push({ SETOR: 2, PRODUTO: p.codigo, ESTOQUE: u.inteiro(10, 400), LOCAL_PRODUTO: `Rua ${u.inteiro(1, 8)} - prateleira ${u.inteiro(1, 20)}` });
   }
-  await u.inserir('principal', 'prod_setor', saldos);
+  // A gravação do produto pela API já cria a linha do setor (saldo zero): atualiza em vez de repetir
+  if (saldos.length) {
+    await u.sql(`INSERT INTO ${u.T('principal', 'prod_setor')} (SETOR, PRODUTO, ESTOQUE, LOCAL_PRODUTO) VALUES ?
+      ON DUPLICATE KEY UPDATE ESTOQUE = VALUES(ESTOQUE), LOCAL_PRODUTO = VALUES(LOCAL_PRODUTO)`, [saldos.map((l) => [l.SETOR, l.PRODUTO, l.ESTOQUE, l.LOCAL_PRODUTO])]);
+  }
 
   ctx.produtos = id;
   ctx.contagem.unidades = UNIDADES.length; ctx.contagem.marcas = MARCAS.length; ctx.contagem.categorias = CATEGORIAS.length;

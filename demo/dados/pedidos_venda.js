@@ -14,7 +14,7 @@ const PRODUTOS = {
 };
 
 // [tipo (1 orçamento / 3 OS), cliente, vendedor, dias desde o cadastro, forma de pagamento, tipo de pedido, status,
-//  itens [produto, quantidade, desconto], destino, motivo]
+//  itens [produto, quantidade, desconto], destino, motivo, empresa (1 se omitida)]
 // destino: aberto | reprovar | aprovar | faturar | faturar_parcial | separar | cancelar
 const REGISTROS = [
   [1, 2, 2, 1, 3, 3, 12, [[1, 80, 0], [2, 40, 0], [8, 600, 120]], 'aberto'],
@@ -33,6 +33,8 @@ const REGISTROS = [
   [3, 1, 4, 3, 1, 0, 1, [[35, 1, 0], [17, 2, 0]], 'aberto'],
   [3, 8, 2, 7, 1, 0, 5, [[12, 2, 0], [11, 6, 0]], 'aberto'],
   [3, 3, 4, 14, 2, 0, 2, [[15, 2, 0], [14, 1, 0]], 'aprovar'],
+  // Orçamento da empresa 2 (Exemplo Londrina), para os bloqueios por empresa não liberada (etiquetas, Rafael)
+  [1, 6, 2, 5, 1, 1, 1, [[4, 6, 0], [17, 10, 0]], 'aberto', undefined, 2],
 ];
 
 // Tipos de OS (o catálogo do demo vem vazio) e o tipo de cada OS de REGISTROS, na ordem em que aparecem
@@ -108,7 +110,7 @@ async function gerar(ctx) {
   const clientes = new Map((await u.sql(`SELECT CODIGO, ENDERECO, NUMERO, BAIRRO, CIDADE, ESTADO, CEP, TRIM(APELIDO) APELIDO FROM ${T('publico', 'cad_clie')}`)).map((c) => [c.CODIGO, c]));
   let qtd = 0;
 
-  for (const [tipo, cliente, vendedor, dias, forma, tipoPedido, status, itens, destino, motivo] of REGISTROS) {
+  for (const [tipo, cliente, vendedor, dias, forma, tipoPedido, status, itens, destino, motivo, filial = 1] of REGISTROS) {
     const cli = clientes.get(cliente) || {};
     const cadastro = u.dia(-dias);
     const linhas = itens.map(([produto, quantidade, desconto], i) => {
@@ -123,13 +125,13 @@ async function gerar(ctx) {
     const total = arred(totalProdutos - descontos + frete);
     const [qtdeParc, primeira, intervalo] = PAGAMENTOS[forma] || [1, 0, 0];
 
-    const r = await u.sql(`INSERT INTO ${T('principal', 'cad_orca')} SET TIPO = ?, FILIAL = 1, CLIENTE = ?, VENDEDOR = ?, SITUACAO = 'EA', STATUS = ?,
+    const r = await u.sql(`INSERT INTO ${T('principal', 'cad_orca')} SET TIPO = ?, FILIAL = ?, CLIENTE = ?, VENDEDOR = ?, SITUACAO = 'EA', STATUS = ?,
         DATA_CADASTRO = ?, HORA_CADASTRO = ?, DATA_VALIDADE = ?, PREVISAO_ENTREGA = ?, FORMA_PAGAMENTO = ?, TIPO_PEDIDO = ?,
         QTDE_PARCELAS = ?, DIAS_PRIMEIRA = ?, INTERVALO_PARCELAS = ?, TOTAL_PRODUTOS = ?, DESC_PROD = ?, VALOR_FRETE = ?, TOTAL_GERAL = ?,
         VAL_PROD_MANIP = ?, FRETE = ?, ENDERECO_CLI = ?, NUMERO_CLI = ?, BAIRRO_CLI = ?, CIDADE_CLI = ?, ESTADO_CLI = ?, CEP_CLI = ?,
         CONTATO = ?, EXT_INT_OS = ?, TECNICO_ORCAMENTO_OS_ID = ?, TECNICO_EXECUCAO_OS_ID = ?, DATA_INICIO = ?, LIG_ID_USUARIO = ?,
         SIT_SEPAR = 'N', OBSERVACOES = ?, OBSERVACOES2 = '', SETOR = ?, TIPO_OS = ?`,
-    [String(tipo), cliente, vendedor, status, cadastro, '09:' + String(10 + dias).padStart(2, '0') + ':00', somaDias(cadastro, 15), somaDias(cadastro, tipo === 3 ? 5 : 7),
+    [String(tipo), filial, cliente, vendedor, status, cadastro, '09:' + String(10 + dias).padStart(2, '0') + ':00', somaDias(cadastro, 15), somaDias(cadastro, tipo === 3 ? 5 : 7),
       forma, tipoPedido, qtdeParc, primeira, intervalo, totalProdutos, descontos, frete, total, totalProdutos, frete ? 'C' : 'S',
       cli.ENDERECO || '', cli.NUMERO || '', cli.BAIRRO || '', cli.CIDADE || '', cli.ESTADO || '', cli.CEP || '', cli.APELIDO || '',
       tipo === 3 ? 'E' : 'I', tipo === 3 ? vendedor : 0, tipo === 3 ? vendedor : 0, tipo === 3 ? cadastro : '0000-00-00', vendedor,

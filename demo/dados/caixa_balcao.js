@@ -12,7 +12,9 @@ const DEMONSTRACAO = 1;
 const JULIANA = 4;
 // Juliana opera o caixa das entregas sem supervisor: consulta o resumo (só os caixas dela), abre/fecha, vê saldos,
 // baixa e estorna recebimentos; não transfere nem encerra (prints de "Acesso Negado")
-const PERMISSOES_JULIANA = ['155.01', '156.01', '156.02', '156.03', '102.01', '102.08', '102.09', '102.14'];
+// 102.24: as baixas de exemplo dela são em dias anteriores (alterar a data da baixa); 102.39: ela baixa títulos de
+// vendedores de outro departamento (os títulos de balcão do demo são do supervisor e da Carla)
+const PERMISSOES_JULIANA = ['155.01', '156.01', '156.02', '156.03', '102.01', '102.08', '102.09', '102.14', '102.24', '102.39'];
 const HISTORICOS_DEMO = ['PIX Transferência do caixa%', 'Transferência do caixa%', 'Saída - Transferência da Conta%', 'Encerramento do caixa%', '%referente a Reabertura do Caixa%'];
 
 async function limpar() {
@@ -93,6 +95,9 @@ async function gerar(ctx) {
   const transferir = (usuario, s, corpo) => apiComo(usuario, 'POST', `/caixa_balcao/${s.id}/transferencias`, { data: u.dia(s.dia), plano: plano.CODIGO, ...corpo });
   const fechar = (usuario, s) => apiComo(usuario, 'POST', `/caixa_balcao/${s.id}/fechar`);
 
+  // A baixa em Pix exige a conta com "Movimenta Pix" (baixa_especies.js marca as contas Pix depois desta etapa)
+  const [planoPix] = await u.sql(`SELECT CODIGO FROM ${T('principal', 'plano_financeiro')} WHERE TIPO = 'O' AND ATIVO = 'S' AND CODIGO IN (SELECT CENTRO_CUSTO FROM ${T('financeiro', 'ct_receb')}) ORDER BY CODIGO LIMIT 1`);
+  await u.sql(`UPDATE ${T('financeiro', 'ct_mvto')} SET PIX = 'S', ID_PLANOFINANCEIRO_PIX = ?, ID_CENTROCUSTO_PIX = 1 WHERE CODIGO = ?`, [(planoPix || plano).CODIGO, CONTAS.bb]);
   // 1. Seis dias atrás, caixa da loja: fundo de troco, vendas em dinheiro e Pix, um pagamento, sangria; fechado e encerrado
   const s1 = await abrir(DEMONSTRACAO, CONTAS.loja, -6);
   await transferir(DEMONSTRACAO, s1, { tipo: 'conta_para_caixa', conta: CONTAS.sicredi, valor: 200, historico: 'Fundo de troco do dia' });

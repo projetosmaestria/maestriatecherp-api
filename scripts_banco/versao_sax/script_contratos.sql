@@ -1,0 +1,74 @@
+/*** SAX WEB: script_contratos.sql ***/
+
+/***INDICE DO FIM DA VIGENCIA EM CAD_ORCA***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cad_orca` ADD INDEX `IDX_FIM_VIGENCIA` (`FIM_VIGENCIA`);
+
+/***INDICE DO INICIO DA VIGENCIA EM CAD_ORCA***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cad_orca` ADD INDEX `IDX_INICIO_VIGENCIA` (`INICIO_VIGENCIA`);
+
+/***INDICE DO CLIENTE FINANCEIRO EM CAD_ORCA***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cad_orca` ADD INDEX `IDX_CLIENTE_FINANC` (`CLIENTE_FINANC`);
+
+/***CLIENTE_FINANC DE CAD_ORCA ACEITA NULO (PADRAO 0 MANTIDO)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cad_orca` MODIFY `CLIENTE_FINANC` int(10) NULL DEFAULT '0';
+
+/***CLIENTE FINANCEIRO QUE NAO EXISTE VIRA NULO***/
+/***IGNORAR_FALHA***/
+UPDATE `banco_principal`.`cad_orca` o SET o.`CLIENTE_FINANC` = NULL WHERE o.`CLIENTE_FINANC` > 0 AND NOT EXISTS (SELECT 1 FROM `banco_publico`.`cad_clie` c WHERE c.`CODIGO` = o.`CLIENTE_FINANC`);
+
+/***MOTIVO DE CANCELAMENTO DE CONTRATO QUE NAO EXISTE MAIS VIRA NULO***/
+/***IGNORAR_FALHA***/
+UPDATE `banco_principal`.`motivo_can_contrato` m SET m.`LIG_ID_CONTRATO` = NULL WHERE m.`LIG_ID_CONTRATO` > 0 AND NOT EXISTS (SELECT 1 FROM `banco_principal`.`cad_orca` o WHERE o.`CODIGO` = m.`LIG_ID_CONTRATO`);
+
+/***MOTIVO DO CADASTRO QUE NAO EXISTE MAIS VIRA NULO***/
+/***IGNORAR_FALHA***/
+UPDATE `banco_principal`.`motivo_can_contrato` m SET m.`LIG_ID_MOTIVO_CANCELAMENTO_CONTRATO` = NULL WHERE m.`LIG_ID_MOTIVO_CANCELAMENTO_CONTRATO` > 0 AND NOT EXISTS (SELECT 1 FROM `banco_principal`.`motivo_cancelamento_contrato` x WHERE x.`ID_MOTIVO_CANCELAMENTO_CONTRATO` = m.`LIG_ID_MOTIVO_CANCELAMENTO_CONTRATO`);
+
+/***TABELA CONTRATO_REAJUSTE (SAX WEB)***/
+/***IGNORAR_FALHA***/
+CREATE TABLE IF NOT EXISTS `banco_principal`.`contrato_reajuste` (
+  `ID` int(10) NOT NULL AUTO_INCREMENT,
+  `CONTRATO_ID` int(10) NOT NULL COMMENT 'cad_orca.CODIGO (TIPO 4)',
+  `DATA` date NOT NULL,
+  `HORA` time NOT NULL,
+  `USUARIO_ID` int(10) DEFAULT NULL COMMENT 'cad_vend.CODIGO de quem reajustou',
+  `PERCENTUAL` decimal(9,4) NOT NULL DEFAULT '0.0000',
+  `INDICE` varchar(60) DEFAULT NULL COMMENT 'Indice informado - so referencia',
+  `VALOR_ANTES` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `VALOR_DEPOIS` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `PARCELAS` int(10) NOT NULL DEFAULT '0' COMMENT 'Parcelas reajustadas',
+  `TITULOS` int(10) NOT NULL DEFAULT '0' COMMENT 'Titulos em aberto reajustados',
+  `OBSERVACAO` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`ID`),
+  KEY `IDX_CONTRATO_REAJUSTE_CONTRATO` (`CONTRATO_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='SAX Web: historico dos reajustes de contratos de venda';
+
+/***TABELA CONTRATO_ASSINATURA (SAX WEB)***/
+/***IGNORAR_FALHA***/
+CREATE TABLE IF NOT EXISTS `banco_principal`.`contrato_assinatura` (
+  `ID` int(10) NOT NULL AUTO_INCREMENT,
+  `CONTRATO_ID` int(10) NOT NULL COMMENT 'cad_orca.CODIGO (TIPO 4)',
+  `PLATAFORMA` enum('XKEY','D4SIGN') NOT NULL,
+  `DOCUMENTO_ID` varchar(200) NOT NULL DEFAULT '' COMMENT 'document_key (XKEY) ou uuid (D4Sign)',
+  `CHAVE_ASSINATURA` varchar(200) NOT NULL DEFAULT '' COMMENT 'signing_key (XKEY) ou key_signer (D4Sign)',
+  `SITUACAO` enum('ENVIADO','ASSINADO','RECUSADO','CANCELADO','ERRO') NOT NULL DEFAULT 'ENVIADO',
+  `SIGNATARIOS` text COMMENT 'JSON com nome, email e celular',
+  `RETORNO_CHAVE` char(32) NOT NULL COMMENT 'Chave secreta do retorno deste envio',
+  `ENVIADO_EM` datetime NOT NULL,
+  `ATUALIZADO_EM` datetime DEFAULT NULL,
+  `USUARIO_ID` int(10) DEFAULT NULL,
+  `MENSAGEM` varchar(500) DEFAULT NULL,
+  `URL` varchar(500) DEFAULT NULL,
+  PRIMARY KEY (`ID`),
+  UNIQUE KEY `UK_CONTRATO_ASSINATURA_RETORNO` (`RETORNO_CHAVE`),
+  KEY `IDX_CONTRATO_ASSINATURA_CONTRATO` (`CONTRATO_ID`),
+  KEY `IDX_CONTRATO_ASSINATURA_DOCUMENTO` (`DOCUMENTO_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='SAX Web: envios de contratos de venda para assinatura eletronica';
+
+/***PERMISSOES 017.84 A 017.86 (REAJUSTAR, RENOVAR E ASSINATURA DE CONTRATOS)***/
+/***IGNORAR_FALHA***/
+INSERT IGNORE INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) VALUES (0, '017', 'Vendas - Orcamentos', 'Reajustar contratos', '84', '017.84', NULL), (0, '017', 'Vendas - Orcamentos', 'Renovar contratos', '85', '017.85', NULL), (0, '017', 'Vendas - Orcamentos', 'Enviar contrato para assinatura eletronica', '86', '017.86', NULL);

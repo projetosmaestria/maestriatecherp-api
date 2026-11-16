@@ -234,12 +234,13 @@ function recalcular(ctx, novoCusto, { tabelas = null, precosManuais = {}, linhas
 
 /** Atualiza os descontos máximos (descmax_prod) do produto nas tabelas informadas, pelo preço já gravado. */
 async function atualizarDescontos(ctx, precosPorTabela, transaction) {
+	const destino = ctx.alvo === 'grade' ? 'descmax_grade' : 'descmax_prod';
 	for (const d of ctx.descontos) {
 		const preco = precosPorTabela[d.TABELA];
 		if (preco === undefined) continue;
 		const novo = calculo.descontoMaximo({ preco, fatorVal: d.FATOR_VAL, perc: d.PERC, valor: d.VALOR, ajuste: d.AJUSTE_DESC });
 		if (Math.abs(novo.perc - num(d.PERC)) > 0.001 || Math.abs(novo.valor - num(d.VALOR)) > 0.000001) {
-			await executar(`UPDATE ${PUB()}.descmax_prod SET PERC = :perc, VALOR = :valor WHERE CODIGO = :codigo`, { perc: novo.perc, valor: novo.valor, codigo: d.CODIGO }, transaction);
+			await executar(`UPDATE ${PUB()}.${destino} SET PERC = :perc, VALOR = :valor WHERE CODIGO = :codigo`, { perc: novo.perc, valor: novo.valor, codigo: d.CODIGO }, transaction);
 		}
 	}
 }
@@ -269,7 +270,10 @@ async function registrarLog({ produto, tabela, origem, chave = 0, usuario = 0, c
  */
 async function gravar(ctx, novas, { transaction, usuario = 0, origem, chave = 0, somenteAlteradas = false, ultCusto } = {}) {
 	if (!transaction) throw new Error('services/precos/tabelas.gravar: informe a transação.');
-	const temPromo = (await colunas(PUB(), 'prod_tabprecos', transaction)).has('PROMOCIONAL_MARCADO');
+	// Contexto de grade (services/precos/grade.js): grava em grade_tabprecos, sem log_prod (o log é por produto)
+	const grade = ctx.alvo === 'grade';
+	const destino = grade ? 'grade_tabprecos' : 'prod_tabprecos';
+	const temPromo = (await colunas(PUB(), destino, transaction)).has('PROMOCIONAL_MARCADO');
 	const precos = {};
 	let gravadas = 0;
 	for (const n of novas) {
@@ -313,21 +317,22 @@ async function gravar(ctx, novas, { transaction, usuario = 0, origem, chave = 0,
 			valores.pav = calculo.arredondar(percVenda, 7);
 			valores.pac = calculo.arredondar(percCusto, 2);
 		}
-		await executar(`UPDATE ${PUB()}.prod_tabprecos SET LBV = :lbv, PRECO = :preco, LBC = :lbc, PONTO_EQUILIBRIO = :pe,
+		await executar(`UPDATE ${PUB()}.${destino} SET LBV = :lbv, PRECO = :preco, LBC = :lbc, PONTO_EQUILIBRIO = :pe,
 				PERC_MARGEMLUCRO_TOTAL_CUSTO = :ptc, PERC_MARGEMLUCRO_TOTAL_VENDA = :ptv, VALOR_TOTAL_MARGEM_ADICIONAL = :vma,
 				VALOR_TOTAL_LUCRO = :vl, VALOR_TOTAL_MAGEMLUCRO = :vml${promoSql}${extraSql}
 			WHERE CODIGO = :codigo`, valores, transaction);
 		precos[n.tabela] = n.depois.preco;
+		gravadas++;
+		if (grade) continue;
 		await registrarLog({
 			produto: ctx.produto.codigo, tabela: n.tabela, origem, chave, usuario, custo: n.custo,
 			ultCusto: ultCusto !== undefined ? ultCusto : ctx.produto.ultCusto, preco: n.depois.preco, comp: n.comp,
 			lbv: n.depois.lbv, promocao: n.promo ? n.promo.promocao : n.antes.promocao,
 			validProm: n.validProm !== undefined ? (n.validProm || '1899-12-30') : l.VALID_PROM, indice: ctx.indice,
 		}, transaction);
-		gravadas++;
 	}
 	await atualizarDescontos(ctx, precos, transaction);
-	if (gravadas) await extensoes.aoGravarPreco({ produto: ctx.produto.codigo, tabelas: Object.keys(precos).map(Number), origem, transaction });
+	if (gravadas) await extensoes.aoGravarPreco({ [grade ? 'grade' : 'produto']: ctx.produto.codigo, tabelas: Object.keys(precos).map(Number), origem, transaction });
 	return gravadas;
 }
 
@@ -463,9 +468,11 @@ async function gravarPrecoGrade({ grade, tabela, preco, promocao, validProm, cod
 	return 'incluido';
 }
 
-/** Apaga os preços de uma grade excluída. */
+/** Apaga os preços, os descontos máximos e as margens de uma grade excluída. */
 async function excluirPrecosGrade(grade, { transaction } = {}) {
 	await executar(`DELETE FROM ${PUB()}.grade_tabprecos WHERE GRADE = :grade`, { grade }, transaction);
+	await executar(`DELETE FROM ${PUB()}.descmax_grade WHERE GRADE = :grade`, { grade }, transaction);
+	await executar(`DELETE FROM ${PUB()}.margem_grade WHERE GRADE = :grade`, { grade }, transaction);
 }
 
 /**

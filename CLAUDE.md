@@ -18,7 +18,7 @@ Não há script de lint configurado.
 
 ### Variáveis de ambiente
 
-Copie `.env.example` para `.env` e preencha com valores reais antes de rodar localmente (`SECRET`, `PORT`, credenciais de e-mail/PlugZap, etc.). O banco vem do CNPJ do login: a Xkey devolve prefixo e IP, e a API conecta nesse IP com `DB_USER`/`DB_PASSWORD`/`DB_PORT` (iguais para todos os servidores). Em desenvolvimento, `DB_LOCAL_HOST` troca o IP de toda empresa por um servidor de teste (ex.: 192.168.100.241, que tem os bancos de teste de todos os clientes); `DB_HOST`/`DB_PREFIX` só valem no banco único (`MULTI_EMPRESA=N`, legado, usado pelo demo e a ser removido). O `dotenv-safe` valida a presença dessas variáveis na inicialização — variáveis ausentes derrubam o boot.
+Copie `.env.example` para `.env` e preencha com valores reais antes de rodar localmente (`SECRET`, `PORT`, credenciais de e-mail, etc.). O banco vem do CNPJ do login: a Xkey devolve prefixo e IP, e a API conecta nesse IP com `DB_USER`/`DB_PASSWORD`/`DB_PORT` (iguais para todos os servidores). Em desenvolvimento, `DB_LOCAL_HOST` troca o IP de toda empresa por um servidor de teste (ex.: 192.168.100.241, que tem os bancos de teste de todos os clientes); `DB_HOST`/`DB_PREFIX` só valem no banco único (`MULTI_EMPRESA=N`, legado, usado pelo demo e a ser removido). O `dotenv-safe` valida a presença dessas variáveis na inicialização — variáveis ausentes derrubam o boot.
 
 ## Arquitetura
 
@@ -51,7 +51,7 @@ Uma só API atende todas as empresas, cada uma com os seus bancos. O banco únic
 - **Regras para código novo** (`utils/banco_empresa.js`):
   - nunca `process.env.DB_PREFIX` no SQL: use `bancoEmpresa.prefixo()` ou, em constante, `const PUBLICO = bancoEmpresa.banco('publico')` (calculado a cada uso);
   - nada no topo do arquivo que monte SQL com o prefixo ou consulte o banco no `require` (o carregamento não tem empresa): use função (`const USOS = () => [...]`, `const EXTRAS = () => [[Sequelize.literal(...), 'x']]`) ou `get sql()`; rotina que cria/ajusta tabela no início usa `require('../../databases/fachada').aoAbrirEmpresa(rotina)` (roda uma vez por empresa);
-  - configuração que varia por cliente (`PASTA_SAX`, `API_HOST`/`API_PORT`/`API_TOKEN` do serviço do desktop, `PLUGZAPI_*`, `MAIL_*`, `COD_HASHED`, `CAMINHO_FOTOS*`, `API_URL_PUBLICA`) vem de `bancoEmpresa.config('NOME')` (`EMPRESA_<PREFIXO>_NOME` no `.env`, senão `NOME`), lida dentro da função, nunca no topo do arquivo;
+  - configuração que varia por cliente (`PASTA_SAX`, `API_HOST`/`API_PORT`/`API_TOKEN` do serviço do desktop, `MAIL_*`, `COD_HASHED`, `CAMINHO_FOTOS*`, `API_URL_PUBLICA`) vem de `bancoEmpresa.config('NOME')` (`EMPRESA_<PREFIXO>_NOME` no `.env`, senão `NOME`), lida dentro da função, nunca no topo do arquivo;
   - cache em memória com dados do banco é separado por empresa: `const cache = bancoEmpresa.porEmpresa(() => ({}))` e `cache()` no uso;
   - rotina fora de requisição (cron) roda por `bancoEmpresa.paraCadaEmpresa(rotina)` (uma vez por CNPJ de `ROTINAS_EMPRESAS`, cada uma no banco dela; ver `services/financeiro/open_finance_cron.js`).
 
@@ -83,7 +83,7 @@ Rotas protegidas usam `middlewares/verificarjwt.js`, que também exige um header
 
 ### E-mail e mensageria
 
-`templates/emailsTemplate.js` contém templates HTML de e-mail enviados via `nodemailer` (config: variáveis `MAIL_*`). As variáveis `PLUGZAPI_*` configuram o envio de mensagens via WhatsApp pela API do PlugZap.
+`templates/emailsTemplate.js` contém templates HTML de e-mail enviados via `nodemailer` (config: variáveis `MAIL_*`). O WhatsApp é enviado só pelo XKEYchat da empresa (fila `services/integracao/xkeychat_fila.js`; configuração em Parâmetros > Integrações > XKEYchat; chamadas reais só com `XKEYCHAT_LIBERADO=S` e rotinas só com `XKEYCHAT_AGENDADO=S` — ver `docs/xkeychat/README.md`).
 
 ## Idioma
 
