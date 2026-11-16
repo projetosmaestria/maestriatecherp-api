@@ -52,6 +52,7 @@ function camposCartoes() {
 		portador_nomes: { rotulo: 'Nome de um portador', grupo: 'Portadores', tipo: 'texto', sql: `(SELECT GROUP_CONCAT(COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) SEPARATOR ' | ') FROM ${FIN()}.cartao_portador po JOIN ${PUB()}.cad_vend v ON v.CODIGO = po.COLABORADOR_ID WHERE po.CARTAO_ID = cc.ID)` },
 		comprovante_obrigatorio: { rotulo: 'Comprovante obrigatório', grupo: 'Regras', tipo: 'sn', sql: 'cc.COMPROVANTE_OBRIGATORIO' },
 		bloqueia_limite: { rotulo: 'Bloqueia compra acima do limite', grupo: 'Regras', tipo: 'sn', sql: "IF(cc.LIMITE_ACAO = 'B', 'S', 'N')" },
+		aprovacao_fatura: { rotulo: 'Aprovação por alçada pela fatura', grupo: 'Regras', tipo: 'sn', sql: "IF(cc.APROVACAO_ALCADA = 'F', 'S', 'N')", ajuda: 'Sim: as compras ficam fora da alçada e só a fatura fechada é aprovada. Não: aprovação a cada título (compra).' },
 		data_inicio: { rotulo: 'Início do controle', grupo: 'Regras', tipo: 'data', sql: 'cc.DATA_INICIO' },
 		ativo: { rotulo: 'Ativo', grupo: 'Cartão', tipo: 'sn', sql: 'cc.ATIVO' },
 	};
@@ -75,6 +76,7 @@ function colunasCartoes() {
 		tipo_pagamento: { rotulo: 'Tipo de pagamento ligado', grupo: 'Pagamento', tipo: 'texto', sql: `(SELECT TRIM(tr.NOME) FROM ${FIN()}.tip_rece tr WHERE tr.CODIGO = cc.TIPO_PAGAMENTO_ID)` },
 		comprovante_obrigatorio: { rotulo: 'Comprovante obrigatório', grupo: 'Regras', tipo: 'sn', sql: 'cc.COMPROVANTE_OBRIGATORIO' },
 		bloqueia_limite: { rotulo: 'Bloqueia acima do limite', grupo: 'Regras', tipo: 'sn', sql: "IF(cc.LIMITE_ACAO = 'B', 'S', 'N')" },
+		aprovacao_fatura: { rotulo: 'Aprovação pela fatura', grupo: 'Regras', tipo: 'sn', sql: "IF(cc.APROVACAO_ALCADA = 'F', 'S', 'N')" },
 		data_inicio: { rotulo: 'Início do controle', grupo: 'Regras', tipo: 'data', sql: "DATE_FORMAT(cc.DATA_INICIO, '%Y-%m-%d')" },
 	};
 }

@@ -2,7 +2,7 @@
 //   - dois emissores fictícios (Banco Exemplo e Cooperativa Exemplo) e dois tipos de pagamento ligados aos cartões;
 //   - Visa Empresarial (empresa 1, fecha dia 3 e vence dia 10, só avisa acima do limite): titular Demonstração e adicional
 //     Rafael (limite próprio); Mastercard Viagens (fecha 25, vence 5, comprovante obrigatório, bloqueia acima do limite):
-//     titular Patrícia;
+//     titular Patrícia, com aprovação por alçada pela fatura;
 //   - compras à vista e parceladas pela API (uma com comprovante), uma parcelada na fatura anterior;
 //   - a fatura anterior do Visa fechada (título agrupado com rateio por plano) e paga em parte: o saldo foi para a fatura
 //     aberta, com juros do rotativo e IOF lançados nela, uma tarifa e um estorno;
@@ -100,7 +100,7 @@ async function gerar(ctx) {
   const master = u.idDe(await u.api('POST', '/cartao_corporativo/', {
     filial: 1, descricao: 'Mastercard Viagens', emissor: coop, final: '3390', bandeira: 'Mastercard', limite: 8000, dia_fechamento: 25, dia_vencimento: 5,
     conta: 5, tipo_pagamento: tipoMaster, plano_compras: 29, plano_juros: 37, plano_iof: 36, plano_multa: 37, plano_tarifa: 36,
-    comprovante_obrigatorio: 'S', limite_acao: 'B', data_inicio: u.dia(-75), ativo: 'S',
+    comprovante_obrigatorio: 'S', limite_acao: 'B', aprovacao_alcada: 'F', data_inicio: u.dia(-75), ativo: 'S',
     portadores: [{ colaborador: 7, titular: 'S', final: '3390', limite: 5000 }],
   }));
   // Alteração (histórico de alterações com mudança real): limite do Visa aumentado

@@ -229,6 +229,67 @@ async function trilha(pagarId, t = null) {
 	};
 }
 
+// ---------- cartão corporativo com aprovação pela fatura ----------
+
+/*
+ * Cartão corporativo (Financeiro > Cartões corporativos) com APROVACAO_ALCADA = 'F' ("aprovação pela fatura"): as compras,
+ * parcelas, encargos e tarifas do cartão ficam fora da alçada (SITUACAO 'X') e só o título da fatura fechada passa
+ * pela aprovação. Vale para os itens já lançados no cartão e para o título que ainda vai ser trazido para ele (tipo de
+ * pagamento ligado ao cartão, mesma empresa, lançado desde o início do controle e que não é o título de uma fatura nem
+ * resultado de agrupamento). Com 'T' (padrão, "aprovação a cada título") nada muda. O gatilho de ct_pagar continua
+ * pondo todo título novo na fila; é a montagem da cadeia que tira estes (sem cadeia, sem aviso aos aprovadores).
+ */
+const SQL_CARTAO_PELA_FATURA = () => `SELECT 1 AS sim FROM ${FIN()}.cartao_corporativo cc
+	 WHERE cc.APROVACAO_ALCADA = 'F' AND (
+	       EXISTS (SELECT 1 FROM ${FIN()}.cartao_fatura_item i JOIN ${FIN()}.cartao_fatura f ON f.ID = i.FATURA_ID WHERE i.TITULO_ID = :p AND f.CARTAO_ID = cc.ID)
+	    OR EXISTS (SELECT 1 FROM ${FIN()}.ct_pagar p WHERE p.CODIGO = :p AND p.TIPO_PAGAMENTO = cc.TIPO_PAGAMENTO_ID AND p.FILIAL = cc.FILIAL AND cc.ATIVO = 'S'
+	                 AND IFNULL(p.AGRUP_ORIGEM, 0) = 0 AND p.DATA_LANCAMENTO >= cc.DATA_INICIO
+	                 AND NOT EXISTS (SELECT 1 FROM ${FIN()}.cartao_fatura x WHERE x.TITULO_ID = p.CODIGO)))
+	 LIMIT 1`;
+
+/** O título é compra/encargo de cartão com aprovação pela fatura? (base sem as tabelas/coluna: não) */
+async function foraPeloCartao(pagarId, t = null) {
+	const [r] = await b.consultar(SQL_CARTAO_PELA_FATURA(), { p: Number(pagarId) || 0 }, t)
+		.catch((e) => (semTabela(e) || /Unknown column|ER_BAD_FIELD_ERROR/i.test(`${(e && e.original && e.original.code) || ''} ${(e && e.message) || ''}`) ? [] : Promise.reject(e)));
+	return !!r;
+}
+
+/**
+ * Tira da fila os títulos lançados/trazidos para um cartão com aprovação pela fatura (na transação de quem grava):
+ * SITUACAO 'X', etapas abertas canceladas e a trilha com o motivo. Título sem aprovação (empresa sem alçada) fica como está.
+ */
+async function retirarPeloCartao(pagarIds, t, { motivo = 'Compra de cartão corporativo com aprovação pela fatura: só o título da fatura passa pela alçada.' } = {}) {
+	const lista = [...new Set((pagarIds || []).map(Number).filter((x) => x > 0))];
+	if (!lista.length) return 0;
+	let fila;
+	try {
+		fila = await b.consultar(`SELECT PAGAR_ID AS p, CICLO AS ciclo FROM ${FIN()}.aprovacao_titulo WHERE PAGAR_ID IN (:lista) AND SITUACAO <> 'X'`, { lista }, t);
+	} catch (e) {
+		if (semTabela(e)) return 0;
+		throw e;
+	}
+	if (!fila.length) return 0;
+	const ids = fila.map((x) => Number(x.p));
+	const agora = agoraTexto();
+	await b.executar(`UPDATE ${FIN()}.aprovacao_etapa SET SITUACAO = 'C' WHERE PAGAR_ID IN (:ids) AND SITUACAO = 'A'`, { ids }, t);
+	await b.executar(`UPDATE ${FIN()}.aprovacao_titulo SET SITUACAO = 'X', REABRIR = 'N', ETAPA_ATUAL = 0, PRAZO_SLA = NULL, ATUALIZADO_EM = :a WHERE PAGAR_ID IN (:ids)`, { a: agora, ids }, t);
+	for (const x of fila) await registrarTrilha(t, { pagarId: Number(x.p), ciclo: x.ciclo, acao: 'FORA', motivo });
+	return ids.length;
+}
+
+/**
+ * Mudou o modo de aprovação do cartão: os títulos dos itens ainda em aberto e fora de agrupamento (menos o saldo levado)
+ * voltam para a montagem da cadeia (REABRIR), que decide pelo modo novo.
+ */
+async function reavaliarCartao(cartaoId, t) {
+	return b.executar(`UPDATE ${FIN()}.aprovacao_titulo a
+		  JOIN ${FIN()}.cartao_fatura_item i ON i.TITULO_ID = a.PAGAR_ID AND i.TIPO <> 'saldo'
+		  JOIN ${FIN()}.cartao_fatura f ON f.ID = i.FATURA_ID AND f.CARTAO_ID = :c
+		  JOIN ${FIN()}.ct_pagar p ON p.CODIGO = a.PAGAR_ID AND IFNULL(p.VALOR_PAGO, 0) = 0 AND IFNULL(p.AGRUP_DESTINO, 0) = 0
+		   SET a.REABRIR = 'S', a.ATUALIZADO_EM = NOW()`, { c: Number(cartaoId) || 0 }, t)
+		.catch((e) => (semTabela(e) ? 0 : Promise.reject(e)));
+}
+
 // ---------- cadeia ----------
 
 /**
@@ -248,6 +309,12 @@ async function montarCadeia(pagarId, t, contexto = {}) {
 	if (tit.agrup_destino > 0 || tit.valor_pago > 0) {
 		await b.executar(`UPDATE ${FIN()}.aprovacao_titulo SET SITUACAO = IF(:pago, SITUACAO, 'X'), REABRIR = 'N', ETAPA_ATUAL = 0, PRAZO_SLA = NULL, ATUALIZADO_EM = :a WHERE PAGAR_ID = :p`,
 			{ pago: tit.valor_pago > 0 ? 1 : 0, a: agora, p: pagarId }, t);
+		return lerAprovacao(pagarId, t);
+	}
+	// Compra de cartão corporativo com aprovação pela fatura: fora da alçada (só o título da fatura é aprovado)
+	if (await foraPeloCartao(pagarId, t)) {
+		await retirarPeloCartao([pagarId], t);
+		await b.executar(`UPDATE ${FIN()}.aprovacao_titulo SET REABRIR = 'N' WHERE PAGAR_ID = :p`, { p: pagarId }, t);
 		return lerAprovacao(pagarId, t);
 	}
 
@@ -891,4 +958,6 @@ module.exports = {
 	ErroAlcada, comMotor, parametros, niveisAtivos, nivelExigido, aprovadoresDoNivel, lerTitulo, lerAprovacao, registrarTrilha, trilha,
 	montarCadeia, cadeia, vinculosDoUsuario, vinculoParaEtapa, decidir, desfazer, pendente, responder, destinatarios, pendenciaAberta,
 	usuariosFinanceiro, alertar, JANELA_DESFAZER_S, titulosDoAprovador, aprovadorDoTitulo, sqlVinculos, semTabela, decideSozinho, reenviar, sincronizar, bloqueioDoTitulo, herdarAutorizacao, agoraTexto,
+	// Cartão corporativo com aprovação pela fatura
+	foraPeloCartao, retirarPeloCartao, reavaliarCartao,
 };

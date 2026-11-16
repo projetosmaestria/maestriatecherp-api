@@ -91,6 +91,12 @@ async function simular(t, cartao, d, { excetoCompra = 0 } = {}) {
 const historicoParcela = (cartao, d, p, compraId) => `Cartao corporativo ${cartao.descricao}${cartao.final ? ` final ${cartao.final}` : ''} - compra ${compraId} - ${d.descricao}${p.parcelas > 1 ? ` - parcela ${p.parcela}/${p.parcelas}` : ''}`;
 const documentoParcela = (compraId, p) => `CC${compraId}${p.parcelas > 1 ? `-${p.parcela}/${p.parcelas}` : ''}`;
 
+/** Cartão com aprovação pela fatura: os títulos dos itens saem da fila da alçada (o gatilho de ct_pagar os pôs lá). */
+async function retirarDaAlcada(t, cartao, titulos) {
+	if (cartao.aprovacao_alcada !== 'F') return 0;
+	return require('../alcada/motor').retirarPeloCartao(titulos, t);
+}
+
 /** Gera os títulos e os itens das parcelas de uma compra (dentro da transação). */
 async function gerarParcelas(t, cartao, d, compraId, { usuario = 0, origem = 'M' } = {}) {
 	const parcelas = cal.parcelasDaCompra(cartao, d);
@@ -111,6 +117,7 @@ async function gerarParcelas(t, cartao, d, compraId, { usuario = 0, origem = 'M'
 		}, t);
 		gerados.push({ ...p, item, titulo, fatura: fatura.id, competencia: fatura.competencia, vencimento: fatura.vencimento, deslocada });
 	}
+	await retirarDaAlcada(t, cartao, gerados.map((g) => g.titulo));
 	return gerados;
 }
 
@@ -358,6 +365,7 @@ async function capturar({ cartao: soCartao = 0, transaction = null } = {}) {
 					descricao: descricao.slice(0, 120), valor: c.r2(x.valor), plano: n(x.plano) || null, centro: n(x.centro) || null, agora: c.agoraTexto(),
 				}, t);
 			}
+			await retirarDaAlcada(t, cartao, lista.map((x) => n(x.titulo)));
 			return { compra, cartao: cartao.id, titulos: lista.map((x) => n(x.titulo)), valor: total, data };
 		});
 		if (feito) criadas.push(feito);
@@ -365,4 +373,4 @@ async function capturar({ cartao: soCartao = 0, transaction = null } = {}) {
 	return criadas;
 }
 
-module.exports = { ROTULOS, normalizar, problemas, simular, lancar, alterar, excluir, detalhe, anexar, lerAnexo, removerAnexo, capturar, MAX_PARCELAS, historicoParcela };
+module.exports = { retirarDaAlcada, ROTULOS, normalizar, problemas, simular, lancar, alterar, excluir, detalhe, anexar, lerAnexo, removerAnexo, capturar, MAX_PARCELAS, historicoParcela };

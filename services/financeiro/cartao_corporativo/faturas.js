@@ -296,6 +296,7 @@ async function lancarAvulso(faturaId, corpo, { usuario = 0, visivel = async () =
 				historico: `Cartao corporativo ${cartao.descricao} - fatura ${c.competenciaBr(f.competencia)} - ${texto}`, plano, centro, tipoPagamento: cartao.tipo_pagamento,
 				competencia: cal.competenciaTitulo(data),
 			});
+			await compras.retirarDaAlcada(t, cartao, [titulo]);
 		}
 		const compra = n(corpo.compra) > 0 ? n(corpo.compra) : null;
 		const item = await b.inserir(`INSERT INTO ${c.T.item()} (FATURA_ID, COMPRA_ID, TITULO_ID, TIPO, ENCARGO, PARCELA, PARCELAS, DATA, DESCRICAO, VALOR, PLANO_ID, CENTRO_CUSTO_ID,

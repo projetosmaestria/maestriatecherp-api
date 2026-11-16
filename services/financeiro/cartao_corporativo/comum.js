@@ -36,7 +36,7 @@ const COLUNAS_CARTAO = `c.ID AS id, c.FILIAL AS filial, TRIM(c.DESCRICAO) AS des
 	c.LIMITE AS limite, c.DIA_FECHAMENTO AS dia_fechamento, c.DIA_VENCIMENTO AS dia_vencimento, c.CONTA_ID AS conta, c.TIPO_PAGAMENTO_ID AS tipo_pagamento,
 	c.PLANO_COMPRAS_ID AS plano_compras, c.CENTRO_CUSTO_ID AS centro_custo, c.PLANO_JUROS_ID AS plano_juros, c.PLANO_IOF_ID AS plano_iof,
 	c.PLANO_MULTA_ID AS plano_multa, c.PLANO_TARIFA_ID AS plano_tarifa, c.COMPROVANTE_OBRIGATORIO AS comprovante_obrigatorio,
-	c.LIMITE_ACAO AS limite_acao, DATE_FORMAT(c.DATA_INICIO, '%Y-%m-%d') AS data_inicio, c.ATIVO AS ativo, c.OBSERVACAO AS observacao`;
+	c.LIMITE_ACAO AS limite_acao, c.APROVACAO_ALCADA AS aprovacao_alcada, DATE_FORMAT(c.DATA_INICIO, '%Y-%m-%d') AS data_inicio, c.ATIVO AS ativo, c.OBSERVACAO AS observacao`;
 
 /** Cartão (ou null). `travar`: FOR UPDATE (serializa compras e fechamentos do mesmo cartão). */
 async function lerCartao(t, id, { travar = false } = {}) {

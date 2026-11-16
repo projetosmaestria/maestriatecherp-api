@@ -90,7 +90,8 @@ function paraLog(x) {
 		descricao: x.descricao, filial: x.filial, emissor: x.emissor, final: x.final, bandeira: x.bandeira, limite: x.limite, dia_fechamento: x.dia_fechamento,
 		dia_vencimento: x.dia_vencimento, conta: x.conta || '', tipo_pagamento: x.tipo_pagamento || '', plano_compras: x.plano_compras || '', centro_custo: x.centro_custo || '',
 		plano_juros: x.plano_juros || '', plano_iof: x.plano_iof || '', plano_multa: x.plano_multa || '', plano_tarifa: x.plano_tarifa || '',
-		comprovante_obrigatorio: sn(x.comprovante_obrigatorio), limite_acao: x.limite_acao === 'B' ? 'Bloqueia' : 'Só avisa', data_inicio: x.data_inicio,
+		comprovante_obrigatorio: sn(x.comprovante_obrigatorio), limite_acao: x.limite_acao === 'B' ? 'Bloqueia' : 'Só avisa',
+		aprovacao_alcada: x.aprovacao_alcada === 'F' ? 'Pela fatura' : 'A cada título (compra)', data_inicio: x.data_inicio,
 		ativo: SITUACAO[x.ativo] || x.ativo, observacao: x.observacao, portadores: servico.cartoes.textoPortadores(x.portadores),
 	};
 }

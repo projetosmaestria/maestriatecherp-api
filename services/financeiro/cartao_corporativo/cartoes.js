@@ -3,6 +3,8 @@ const c = require('./comum');
 
 /*
  * Cadastro do cartão corporativo e dos portadores (titular e adicionais). Regras:
+ *   - aprovação por alçada (APROVACAO_ALCADA): T = a cada título (padrão: compras, encargos, tarifas e a fatura entram
+ *     na aprovação), F = pela fatura (só o título da fatura fechada; services/financeiro/alcada/motor.js foraPeloCartao);
  *   - o cartão é de uma empresa só (FILIAL) e o emissor (banco/administradora) é um fornecedor;
  *   - dias de fechamento e de vencimento de 1 a 31 (dia que não existe no mês vira o último); limite ≥ 0;
  *   - o tipo de pagamento ligado (tip_rece) é único entre os cartões: títulos com ele entram como compras do cartão;
@@ -16,7 +18,7 @@ const ROTULOS = {
 	dia_fechamento: 'Dia de fechamento', dia_vencimento: 'Dia de vencimento', conta: 'Conta de pagamento', tipo_pagamento: 'Tipo de pagamento ligado',
 	plano_compras: 'Plano das compras', centro_custo: 'Centro de custo', plano_juros: 'Plano dos juros', plano_iof: 'Plano do IOF',
 	plano_multa: 'Plano da multa', plano_tarifa: 'Plano das tarifas', comprovante_obrigatorio: 'Comprovante obrigatório',
-	limite_acao: 'Compra acima do limite', data_inicio: 'Início do controle', ativo: 'Ativo', observacao: 'Observação', portadores: 'Portadores',
+	limite_acao: 'Compra acima do limite', aprovacao_alcada: 'Aprovação por alçada', data_inicio: 'Início do controle', ativo: 'Ativo', observacao: 'Observação', portadores: 'Portadores',
 };
 
 const PLANOS = ['plano_compras', 'plano_juros', 'plano_iof', 'plano_multa', 'plano_tarifa'];
@@ -31,6 +33,7 @@ function normalizar(corpo = {}) {
 		bandeira: texto(corpo.bandeira), limite: c.r2(String(corpo.limite ?? '0').replace(',', '.')), dia_fechamento: inteiro(corpo.dia_fechamento),
 		dia_vencimento: inteiro(corpo.dia_vencimento), conta: inteiro(corpo.conta), tipo_pagamento: inteiro(corpo.tipo_pagamento),
 		centro_custo: inteiro(corpo.centro_custo), comprovante_obrigatorio: sn(corpo.comprovante_obrigatorio), limite_acao: corpo.limite_acao === 'B' ? 'B' : 'A',
+		aprovacao_alcada: corpo.aprovacao_alcada === 'F' ? 'F' : 'T',
 		data_inicio: b.dataValida(corpo.data_inicio) || b.agora().data, ativo: sn(corpo.ativo, 'S'), observacao: texto(corpo.observacao),
 	};
 	PLANOS.forEach((p) => { d[p] = inteiro(corpo[p]); });
@@ -104,7 +107,7 @@ function valoresBanco(d) {
 		filial: d.filial, descricao: d.descricao, emissor: d.emissor, final: d.final, bandeira: d.bandeira, limite: d.limite,
 		fech: d.dia_fechamento, venc: d.dia_vencimento, conta: nulo(d.conta), tipo: nulo(d.tipo_pagamento), plano_compras: nulo(d.plano_compras),
 		centro: nulo(d.centro_custo), plano_juros: nulo(d.plano_juros), plano_iof: nulo(d.plano_iof), plano_multa: nulo(d.plano_multa),
-		plano_tarifa: nulo(d.plano_tarifa), comprovante: d.comprovante_obrigatorio, acao: d.limite_acao, inicio: d.data_inicio, ativo: d.ativo,
+		plano_tarifa: nulo(d.plano_tarifa), comprovante: d.comprovante_obrigatorio, acao: d.limite_acao, aprovacao: d.aprovacao_alcada, inicio: d.data_inicio, ativo: d.ativo,
 		observacao: d.observacao,
 	};
 }
@@ -157,9 +160,9 @@ async function incluir(corpo, { usuario = 0 } = {}) {
 		const agora = c.agoraTexto();
 		const id = await b.inserir(`INSERT INTO ${c.T.cartao()} (FILIAL, DESCRICAO, EMISSOR_ID, FINAL, BANDEIRA, LIMITE, DIA_FECHAMENTO, DIA_VENCIMENTO, CONTA_ID,
 				TIPO_PAGAMENTO_ID, PLANO_COMPRAS_ID, CENTRO_CUSTO_ID, PLANO_JUROS_ID, PLANO_IOF_ID, PLANO_MULTA_ID, PLANO_TARIFA_ID, COMPROVANTE_OBRIGATORIO,
-				LIMITE_ACAO, DATA_INICIO, ATIVO, OBSERVACAO, CRIADO_EM, CRIADO_POR, ATUALIZADO_EM)
+				LIMITE_ACAO, APROVACAO_ALCADA, DATA_INICIO, ATIVO, OBSERVACAO, CRIADO_EM, CRIADO_POR, ATUALIZADO_EM)
 			VALUES (:filial, :descricao, :emissor, :final, :bandeira, :limite, :fech, :venc, :conta, :tipo, :plano_compras, :centro, :plano_juros, :plano_iof,
-				:plano_multa, :plano_tarifa, :comprovante, :acao, :inicio, :ativo, :observacao, :agora, :usuario, :agora)`, { ...valoresBanco(d), agora, usuario: n(usuario) || null }, t);
+				:plano_multa, :plano_tarifa, :comprovante, :acao, :aprovacao, :inicio, :ativo, :observacao, :agora, :usuario, :agora)`, { ...valoresBanco(d), agora, usuario: n(usuario) || null }, t);
 		await gravarPortadores(t, id, d.portadores);
 		return { id, depois: await detalhe(t, id) };
 	});
@@ -182,9 +185,11 @@ async function alterar(id, corpo) {
 		await b.executar(`UPDATE ${c.T.cartao()} SET FILIAL = :filial, DESCRICAO = :descricao, EMISSOR_ID = :emissor, FINAL = :final, BANDEIRA = :bandeira,
 				LIMITE = :limite, DIA_FECHAMENTO = :fech, DIA_VENCIMENTO = :venc, CONTA_ID = :conta, TIPO_PAGAMENTO_ID = :tipo, PLANO_COMPRAS_ID = :plano_compras,
 				CENTRO_CUSTO_ID = :centro, PLANO_JUROS_ID = :plano_juros, PLANO_IOF_ID = :plano_iof, PLANO_MULTA_ID = :plano_multa, PLANO_TARIFA_ID = :plano_tarifa,
-				COMPROVANTE_OBRIGATORIO = :comprovante, LIMITE_ACAO = :acao, DATA_INICIO = :inicio, ATIVO = :ativo, OBSERVACAO = :observacao, ATUALIZADO_EM = :agora
+				COMPROVANTE_OBRIGATORIO = :comprovante, LIMITE_ACAO = :acao, APROVACAO_ALCADA = :aprovacao, DATA_INICIO = :inicio, ATIVO = :ativo, OBSERVACAO = :observacao, ATUALIZADO_EM = :agora
 			WHERE ID = :id`, { ...valoresBanco(d), agora: c.agoraTexto(), id: n(id) }, t);
 		await gravarPortadores(t, n(id), d.portadores);
+		// Mudou o modo de aprovação: os itens em aberto voltam para a montagem da cadeia da alçada, que decide pelo modo novo
+		if ((antes.aprovacao_alcada || 'T') !== d.aprovacao_alcada) await require('../alcada/motor').reavaliarCartao(n(id), t);
 		return { antes, depois: await detalhe(t, id) };
 	});
 }
