@@ -57,7 +57,7 @@ module.exports.getByExpedicao = async function(req, res) {
             if (nota && nota.pedido && parseInt(nota.pedido, 10) > 0) {
                 pedidoVinculado = parseInt(nota.pedido, 10);
                 fotosSeparacao = await FotosSeparacao.findAll({
-                    where: { orcamento_id: pedidoVinculado },
+                    where: { orcamento_id: pedidoVinculado, tipo_pedido: 'V' },
                     order: [['codigo', 'ASC']]
                 });
             }
@@ -409,7 +409,7 @@ module.exports.index = async function(req, res) {
 
 			if (nota && nota.pedido && parseInt(nota.pedido, 10) > 0) {
 				const fotosSep = await FotosSeparacao.findAll({
-					where: { orcamento_id: parseInt(nota.pedido, 10) },
+					where: { orcamento_id: parseInt(nota.pedido, 10), tipo_pedido: 'V' },
 					order: [['codigo', 'ASC']]
 				});
 

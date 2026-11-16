@@ -31,6 +31,8 @@ function campos() {
 		// Identificação
 		codigo: { rotulo: 'Número', grupo: 'Identificação', tipo: 'numero', sql: 'c.CODIGO' },
 		situacao: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'c.SITUACAO' },
+		// Conferência do recebimento (separação do pedido de compra; services/compra/conferencia_recebimento.js)
+		conferencia: { rotulo: 'Conferência do recebimento', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'c.SIT_SEPAR' },
 		status: { rotulo: 'Status', grupo: 'Identificação', tipo: 'lista', sql: 'c.status', semValor: '(COALESCE(c.status, 0) = 0)' },
 		filial: { rotulo: 'Empresa', grupo: 'Identificação', tipo: 'lista', sql: 'c.FILIAL' },
 		numero_pedido_fornecedor: { rotulo: 'Nº do pedido no fornecedor', grupo: 'Identificação', tipo: 'texto', sql: 'c.NUMERO_PEDIDO_FORNECEDOR' },
@@ -107,6 +109,7 @@ function colunas() {
 		situacao: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'situacao', padrao: true, dado: 'situacao', ordem: 'situacao' },
 
 		empresa: { rotulo: 'Empresa', grupo: 'Identificação', tipo: 'texto', dado: 'empresa', ordem: 'empresa' },
+		conferencia: { rotulo: 'Conferência do recebimento', grupo: 'Identificação', tipo: 'texto', sql: "CASE c.SIT_SEPAR WHEN 'I' THEN 'Conferido' WHEN 'P' THEN 'Conferido em parte' ELSE 'Não conferido' END" },
 		numero_pedido_fornecedor: { rotulo: 'Nº no fornecedor', grupo: 'Identificação', tipo: 'texto', dado: 'numero_pedido_fornecedor', ordem: false },
 		identificacao_interna: { rotulo: 'Identificação interna', grupo: 'Identificação', tipo: 'texto', sql: "NULLIF(TRIM(c.IDENTIFICACAO_INTERNA), '')" },
 		fornecedor_documento: { rotulo: 'CNPJ/CPF', grupo: 'Fornecedor', tipo: 'texto', dado: 'fornecedor_documento', ordem: false },
@@ -172,7 +175,7 @@ async function catalogo(req, res) {
 		const tipo = ['orcamento', 'pedido'].includes(req.query.tipo) ? req.query.tipo : '';
 		const situacoes = { orcamento: ['EA', 'RE', 'CA'], pedido: ['AI', 'AP', 'FP', 'FI', 'BM', 'CA'] }[tipo] || Object.keys(SITUACOES);
 		const opcoes = {
-			situacao: situacoes.map((valor) => ({ valor, texto: SITUACOES[valor] })), status, filial: empresas, comprador: colaboradores, solicitante: colaboradores, aprovador: colaboradores,
+			situacao: situacoes.map((valor) => ({ valor, texto: SITUACOES[valor] })), conferencia: [{ valor: 'N', texto: 'Não conferido' }, { valor: 'P', texto: 'Conferido em parte' }, { valor: 'I', texto: 'Conferido' }], status, filial: empresas, comprador: colaboradores, solicitante: colaboradores, aprovador: colaboradores,
 			forma_pagamento: formas, grupo_produto: grupos, frete: doMapa(FRETES), fornecedor_uf: UFS.map((uf) => ({ valor: uf, texto: uf })),
 		};
 		const lista = catalogoPublico(campos(), await permitido(req))

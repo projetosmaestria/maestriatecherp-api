@@ -404,14 +404,15 @@ async function situacaoAprovada(codigo, t) {
 
 /**
  * Separação automática (empresa > SEPAR_AUTO_COMPRA): produtos sem controle de lote/série já nascem separados;
- * SIT_SEPAR = I (todos), P (parte) ou N (nenhum). Sem o parâmetro, N (ou I sem produtos), como o desktop.
+ * SIT_SEPAR = I (todos), P (parte) ou N (nenhum). Sem o parâmetro, N (ou I sem produtos), como o desktop. Itens
+ * reprovados nunca são separados (o desktop os separava ao finalizar; decisão 9 de 13/11/2026).
  */
-async function separacao(codigo, separarAuto, t, { soAprovados }) {
+async function separacao(codigo, separarAuto, t) {
 	if (!separarAuto) {
 		const [r] = await consultar(`SELECT COUNT(*) qtd FROM ${PRI()}.pro_comp WHERE ORDEM = :codigo`, { codigo }, t);
 		return n(r.qtd) ? 'N' : 'I';
 	}
-	const filtroAprovado = soAprovados ? " AND PO.APROVADO NOT IN ('R')" : '';
+	const filtroAprovado = " AND PO.APROVADO NOT IN ('R')";
 	const semLote = await consultar(`SELECT PO.SEQUENCIA seq FROM ${PRI()}.pro_comp PO LEFT JOIN ${PUB()}.cad_prod P ON P.CODIGO = PO.PRODUTO
 		WHERE P.CONTR_LOTE_SERIE <> 'S' AND PO.ORDEM = :codigo${filtroAprovado}`, { codigo }, t);
 	if (semLote.length) {
@@ -448,7 +449,7 @@ module.exports.finalizar = async function (req, res) {
 				await executar(`UPDATE ${PRI()}.par_comp SET VENCIMENTO = DATE_ADD(VENCIMENTO, INTERVAL :dias DAY) WHERE ORDEM = :codigo`, { dias: diferenca, codigo }, t);
 			}
 			const dataPedido = c.data_pedido && b.atualizar_data_pedido === false ? c.data_pedido : hoje;
-			const sitSepar = await separacao(codigo, params.separar_automatico, t, { soAprovados: false });
+			const sitSepar = await separacao(codigo, params.separar_automatico, t);
 			const situacao = await situacaoAprovada(codigo, t);
 			let previsao = c.data_recebimento;
 			if (c.data_cadastro !== hoje && b.atualizar_previsao) {
@@ -488,6 +489,8 @@ module.exports.baixar = async function (req, res) {
 			}
 			antes = c;
 			await executar(`UPDATE ${PRI()}.cad_comp SET SITUACAO = 'BM', SIT_SEPAR = 'N' WHERE CODIGO = :codigo`, { codigo }, t);
+			// A quantidade separada (conferência do recebimento) dos itens zera junto (o desktop a deixava; decisão 10 de 13/11/2026)
+			await executar(`UPDATE ${PRI()}.pro_comp SET QTDE_SEPARADA = 0 WHERE ORDEM = :codigo AND QTDE_SEPARADA <> 0`, { codigo }, t);
 			// Lotes/séries do pedido sem movimento e sem estoque nos setores saem do cadastro e a separação de lotes é
 			// apagada, como no desktop (Baixar1Click), pela rotina de lotes (services/estoque/lotes.js::lotesPedidoCompra)
 			await estoque.lotesPedidoCompra({ ordem: codigo, acao: 'baixar' }, { transaction: t, req });
@@ -529,7 +532,7 @@ module.exports.reabrir = async function (req, res) {
 			await executar(`UPDATE ${PRI()}.ser_comp SET QTDE_MOV = 0, QTDE_FATURADA = 0 WHERE ORDEM = :codigo`, { codigo }, t);
 			await executar(`DELETE FROM ${PRI()}.itens_ped_fatur WHERE COMP_VEND = 'C' AND PEDIDO = :codigo`, { codigo }, t);
 			const situacao = await situacaoAprovada(codigo, t);
-			const sitSepar = await separacao(codigo, params.separar_automatico, t, { soAprovados: true });
+			const sitSepar = await separacao(codigo, params.separar_automatico, t);
 			await executar(`UPDATE ${PRI()}.cad_comp SET SITUACAO = :situacao, SIT_SEPAR = :sitSepar WHERE CODIGO = :codigo`, { situacao, sitSepar, codigo }, t);
 			await inserirObservacao(codigo, Number(req.userId) || 0, 'PEDIDO DE COMPRA REABERTO pelo SAX Web', t);
 			depois = { situacao, sitSepar };
