@@ -8,6 +8,7 @@ const filtrosVenda = require('./pedido_venda_filtros');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const regrasVenda = require('./pedido_venda_parametros');
 const formularioVenda = require('./pedido_venda_formulario');
+const pedidoVersao = require('../../services/vendas/pedido_versao');
 
 /*
  * Vendas > Orçamentos, Ordens de serviço e Pedidos (SAX Web). Uma tabela só no SAX desktop: cad_orca (cabeçalho),
@@ -680,7 +681,7 @@ module.exports.read = async function (req, res) {
 			consultar(`
 				SELECT p.SEQUENCIA AS sequencia, p.PRODUTO AS produto_codigo, TRIM(d.DESCRICAO) AS descricao, TRIM(p.COMPLEMENTO) AS complemento,
 				       TRIM(p.UNIDADE) AS unidade, p.QUANTIDADE AS quantidade, p.UNITARIO AS unitario, p.DESCONTO AS desconto,
-				       p.QTDE_SEPARADA AS separado, p.QTDE_FATURADA AS faturado
+				       p.QTDE_SEPARADA AS separado, p.QTDE_MOV AS movimentado, p.QTDE_FATURADA AS faturado
 				  FROM ${P()}_principal.pro_orca p
 				  LEFT JOIN ${P()}_publico.cad_prod d ON d.CODIGO = p.PRODUTO
 				 WHERE p.ORCAMENTO = :codigo ORDER BY p.SEQUENCIA`, { codigo }),
@@ -728,7 +729,7 @@ module.exports.read = async function (req, res) {
 			...Object.fromEntries(['total_produtos', 'total_servicos', 'desconto_produtos', 'desconto_servicos', 'frete', 'seguro', 'outras_despesas', 'ipi', 'icms_st', 'iss', 'total_geral', 'icms_recolhido', 'fcp_st']
 				.map((k) => [k, numero(c[k])])),
 			itens: itens.map((i) => ({ ...i, quantidade: numero(i.quantidade), unitario: arred(i.unitario, 4), desconto: numero(i.desconto),
-				separado: numero(i.separado), faturado: numero(i.faturado), total: total(i.quantidade, i.unitario, i.desconto) })),
+				separado: numero(i.separado), movimentado: numero(i.movimentado), faturado: numero(i.faturado), total: total(i.quantidade, i.unitario, i.desconto) })),
 			servicos: servicos.map((s) => ({ ...s, quantidade: numero(s.quantidade), unitario: arred(s.unitario, 4), desconto: numero(s.desconto),
 				faturado: numero(s.faturado), total: total(s.quantidade, s.unitario, s.desconto) })),
 			parcelas: parcelas.map((p) => ({ ...p, valor: numero(p.valor) })),
@@ -740,6 +741,8 @@ module.exports.read = async function (req, res) {
 			historico_status: historico,
 			faturado,
 			separado,
+			// Proteção contra alteração simultânea: o formulário guarda e manda de volta no PUT (services/vendas/pedido_versao.js)
+			versao: (await pedidoVersao.calcular(codigo) || {}).versao || null,
 			permissoes: await permissoesDoUsuario(req),
 		});
 	} catch (erro) {

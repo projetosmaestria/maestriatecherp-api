@@ -13,12 +13,19 @@ const tributacao = require('../../services/fiscal/tributacao');
 const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda');
 const impostosPedido = require('../../services/vendas/pedido_impostos');
 const codigosFiscais = require('../../services/fiscal/tributacao/codigos');
+const pedidoVersao = require('../../services/vendas/pedido_versao');
 
 /*
  * Gravação do formulário de Vendas (orçamento, ordem de serviço e pedido) do SAX Web:
  *   POST /pedidos_venda        cria (017.05 Novo; com "finalizar", também 017.11 e já vira pedido)
  *   PUT  /pedidos_venda/:id    altera — em aberto (EA) tudo, com 017.06; pedido aprovado (AI/AP) só os dados gerais,
- *                              com 019.05 (itens e pagamento só estornando); faturado, baixado, cancelado ou reprovado não.
+ *                              com 019.05 (itens e pagamento só estornando: produtos, serviços ou parcelas no corpo = 409);
+ *                              faturado, baixado, cancelado ou reprovado não.
+ *
+ * Alteração simultânea (decisões de 16/11/2026): o GET devolve `versao` (services/vendas/pedido_versao.js) e o PUT
+ * pode trazê-la. Com ela, a API confere antes e de novo dentro da transação, com a linha de cad_orca travada
+ * (FOR UPDATE): diferente = 409 { codigo: 'alterado' } (outra pessoa alterou) ou { codigo: 'situacao' } (mudou de
+ * situação, ex.: aprovado e virou pedido), sem gravar nada. Sem `versao` no corpo, como antes.
  *
  * Tudo numa transação (cad_orca + pro_orca + ser_orca + par_orca), com o usuário logado, auditoria e log_status.
  * Só entram as colunas listadas aqui (e que existem no banco do cliente). Os totais são recalculados como o desktop:
@@ -690,6 +697,7 @@ module.exports.criar = async function (req, res) {
 		res.status(201).json({
 			message: `${nome} ${codigo} ${os && !finalizar ? 'incluída' : 'incluído'}.${aviso ? ` ${aviso}` : ''}`,
 			codigo, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL, aviso, avisos_impostos: avisosImpostos,
+			versao: (await pedidoVersao.calcular(codigo).catch(() => null) || {}).versao || null,
 		});
 	} catch (erro) {
 		console.error('Erro ao incluir registro de venda:', erro);
@@ -742,9 +750,20 @@ module.exports.alterar = async function (req, res) {
 		const aberto = r.situacao === 'EA';
 		const aprovado = ['AI', 'AP'].includes(r.situacao);
 		const nomeReg = `${entidade(r).replace(' de venda', '')} ${codigo}`;
+		// Alteração simultânea: confere a versão já aqui (mensagem certa mesmo sem a permissão da nova situação)
+		const versaoCliente = String(corpo.versao || '').trim();
+		const conflito = await pedidoVersao.conferir(codigo, versaoCliente, { nome: nomeReg });
+		if (conflito) return res.status(409).json(conflito);
 
 		if (!aberto && !aprovado) {
-			return res.status(409).json({ message: `${nomeReg} está ${String(SITUACOES[r.situacao] || r.situacao).toLowerCase()} e não pode ser alterado.` });
+			return res.status(409).json({ codigo: 'situacao', situacao: r.situacao, message: `${nomeReg} está ${String(SITUACOES[r.situacao] || r.situacao).toLowerCase()} e não pode ser alterado.` });
+		}
+		// Pedido aprovado com itens ou pagamento no corpo: antes a API ignorava as listas e respondia 200
+		if (aprovado && ['produtos', 'servicos', 'parcelas'].some((k) => Array.isArray(corpo[k]))) {
+			return res.status(409).json({
+				codigo: 'situacao', situacao: r.situacao,
+				message: `${nomeReg} já é um pedido aprovado: produtos, serviços e parcelas só mudam estornando o pedido. Nada foi gravado.`,
+			});
 		}
 		if (aberto && !(await pode(PERMISSAO.alterar, req))) return semPermissao(res, 'alterar orçamentos e ordens de serviço', PERMISSAO.alterar);
 		if (aprovado && !(await pode(PERMISSAO.alterar_pedido, req))) return semPermissao(res, 'alterar pedidos de venda', PERMISSAO.alterar_pedido);
@@ -792,7 +811,12 @@ module.exports.alterar = async function (req, res) {
 		const antes = await resumoParaLog(codigo);
 		const resultado = await db_principal.transaction(async (transaction) => {
 			const atual = await registroParaAcao(codigo, transaction);
-			if (!atual || atual.situacao !== r.situacao) return { status: 409, message: `${nomeReg} mudou de situação enquanto você editava. Recarregue a tela.` };
+			if (!atual || atual.situacao !== r.situacao) {
+				return { status: 409, corpo: { codigo: 'situacao', situacao: atual ? atual.situacao : null, message: `${nomeReg} mudou de situação enquanto você editava. Suas alterações não foram gravadas: recarregue a tela.` } };
+			}
+			// Versão de novo, com a linha travada (FOR UPDATE): ninguém grava entre a conferência e a gravação
+			const conflitoTx = await pedidoVersao.conferir(codigo, versaoCliente, { nome: nomeReg, transaction });
+			if (conflitoTx) return { status: 409, corpo: conflitoTx };
 			if (aprovado) {
 				if (Object.keys(cab).length) await atualizar('cad_orca', cab, { CODIGO: codigo }, transaction);
 				return { status: 200, situacao: r.situacao };
@@ -835,7 +859,7 @@ module.exports.alterar = async function (req, res) {
 			return { status: 422 };
 		});
 		if (resultado.status === 422) return erro422(res, erros);
-		if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
+		if (resultado.status !== 200) return res.status(resultado.status).json(resultado.corpo || { message: resultado.message });
 
 		const depois = await resumoParaLog(codigo);
 		await auditoria.registrar(req, {
@@ -845,6 +869,8 @@ module.exports.alterar = async function (req, res) {
 		res.json({
 			message: `${nomeReg} salvo${finalizar ? ' e finalizado' : ''}.${avisoFrete ? ` ${avisoFrete}` : ''}`, codigo, situacao: resultado.situacao,
 			total_geral: resultado.total_geral, avisos_impostos: resultado.avisos_impostos || [], ...(avisoFrete ? { aviso: avisoFrete } : {}),
+			// Versão nova: quem continua na tela pode salvar de novo sem recarregar
+			versao: (await pedidoVersao.calcular(codigo).catch(() => null) || {}).versao || null,
 		});
 	} catch (erro) {
 		console.error('Erro ao alterar registro de venda:', erro);
