@@ -3,6 +3,7 @@ const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const parametros = require('../../utils/parametros_cliente');
 const locacoes = require('../../services/imobiliaria/locacao');
+const parcelasLocacao = require('../../services/imobiliaria/locacao_parcelas');
 const filtrosLocacao = require('./locacao_filtros');
 
 /*
@@ -239,6 +240,30 @@ module.exports.parcelas = async function (req, res) {
 		res.json({ data, descontos: r.descontos });
 	} catch (erro) {
 		responderErro(res, erro, 'carregar as parcelas');
+	}
+};
+/**
+ * PUT /locacao/:id/parcelas — altera número, tipo de recebimento, valor bruto (449.12), desconto e vencimento das parcelas em
+ * aberto ou em prévia (u_cadastroParcelasLocacao). Exige 449.03. Corpo: { parcelas: [...], confirmar_repetidas }.
+ */
+module.exports.alterarParcelas = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.alterar)) return;
+		const ctx = await contexto(req);
+		const r = await parcelasLocacao.alterar(id(req), req.body, ctx);
+		await auditoria.registrar(req, {
+			tabela: LOG.tabela, entidade: LOG.entidade, registroId: r.contrato.codigo, acao: 'A', antes: r.antes, depois: r.depois, rotulos: r.rotulos,
+			descricao: locacoes.descrever(r.contrato),
+		});
+		res.json({ message: `${r.alteradas} parcela(s) alterada(s).`, alteradas: r.alteradas });
+	} catch (erro) {
+		if (erro instanceof locacoes.ErroLocacao && erro.tipo === 'sem_permissao') {
+			return res.status(403).json({
+				message: `${erro.message}<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${caminho(PERMISSAO.alterarValor)}</small>`,
+				permissao: PERMISSAO.alterarValor.codigo,
+			});
+		}
+		responderErro(res, erro, 'gravar as parcelas');
 	}
 };
 module.exports.decimos = consulta('decimosDe', 'carregar o 13º');
