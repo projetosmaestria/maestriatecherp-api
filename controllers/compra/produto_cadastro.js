@@ -18,6 +18,8 @@ const precosProduto = require('./produto_precos');
 const { TIPOS, nomeTipo } = require('../../utils/produto_tipos');
 const fotos = require('./produto_fotos');
 const loteCadastro = require('./produto_lote');
+// Campos que os módulos instalados acrescentam ao cadastro (só com a licença da empresa e as colunas na base)
+const extensoes = require('../../utils/extensoes_produto');
 
 /*
  * Cadastro de produtos (tela Produtos do SAX Web): listagem, consulta completa, inclusão, alteração e exclusão.
@@ -100,8 +102,11 @@ const ROTULOS = {
 	valor_unidade_produzida: 'Valor por unidade produzida (PCP)', local_produto: 'Local do produto (PCP)',
 };
 const LOG = { tabela: 'cad_prod', entidade: 'Produto', rotulos: ROTULOS };
-// Rótulos do log com uma linha por componente da estrutura ("Estrutura: 123 - Parafuso")
-const logCom = (...produtos) => ({ ...LOG, rotulos: { ...ROTULOS, ...estrutura.interno.rotulosLog(...produtos.map((p) => (p && p.estrutura) || [])) } });
+// Rótulos do log com uma linha por componente da estrutura ("Estrutura: 123 - Parafuso") e os campos dos módulos instalados
+const logCom = (...produtos) => ({ ...LOG, rotulos: { ...ROTULOS, ...extensoes.rotulos(), ...estrutura.interno.rotulosLog(...produtos.map((p) => (p && p.estrutura) || [])) } });
+const rotuloDe = (nome) => ROTULOS[nome] || extensoes.rotulos()[nome] || nome;
+// Campo do cadastro pelo nome (os dos módulos só chegam aqui depois de validados em montarProduto)
+const campoDe = (nome) => CAMPOS[nome] || extensoes.todosCampos()[nome];
 
 // Movimentos e cadastros que impedem a exclusão (o caminho é inativar)
 const USOS = () => [
@@ -268,7 +273,8 @@ module.exports.index = async function (req, res) {
 }
 
 async function lerProduto(codigo, transaction) {
-	const colunas = Object.entries(CAMPOS).map(([nome, c]) => `p.\`${c.coluna}\` \`${nome}\``).join(', ');
+	const extras = extensoes.campos(await extensoes.ativos());
+	const colunas = Object.entries({ ...CAMPOS, ...extras }).map(([nome, c]) => `p.\`${c.coluna}\` \`${nome}\``).join(', ');
 	const [produto] = await consultar(`
 		SELECT p.CODIGO codigo, p.GRADE grade, ${colunas}, p.DATA_CADASTRO data_cadastro, p.DATA_RECAD data_recad,
 			p.ULT_CUSTO ult_custo, p.CUSTO_MEDIO custo_medio, p.ULT_COMPRA ult_compra,
@@ -283,6 +289,7 @@ async function lerProduto(codigo, transaction) {
 		LEFT JOIN grades gr ON gr.CODIGO = p.GRADE AND p.GRADE <> 0
 		WHERE p.CODIGO = :codigo`, { codigo }, transaction);
 	if (!produto) return null;
+	extensoes.aplicarPadroes(produto, extras);
 
 	if (produto.cest === '0') produto.cest = '';
 	for (const campo of ['observacoes', 'observacoes2', 'observacoes3', 'aplicacao', 'descricao_ecommerce', 'informacao_html']) {
@@ -396,17 +403,19 @@ async function montarProduto(body, atual = null, transaction, regras = null) {
 	const dados = {};
 	const problemas = [];
 	let confirmar = null;
-	for (const [nome, c] of Object.entries(CAMPOS)) {
+	// Módulos instalados ativos na empresa: os campos deles entram na mesma leitura, validação, gravação e log
+	const modulos = await extensoes.ativos();
+	for (const [nome, c] of Object.entries({ ...CAMPOS, ...extensoes.campos(modulos) })) {
 		const valor = body[nome] === undefined && atual ? atual[nome] : body[nome];
 		if (c.tipo === 'texto' || c.tipo === 'blob') {
 			let v = texto(valor);
-			if (v.length > c.max) problemas.push(`${ROTULOS[nome]}: até ${c.max} caracteres`);
+			if (v.length > c.max) problemas.push(`${rotuloDe(nome)}: até ${c.max} caracteres`);
 			dados[nome] = v;
 		} else if (c.tipo === 'sn') {
 			dados[nome] = ['S', 'N'].includes(valor) ? valor : c.padrao;
 		} else {
 			const n = numero(valor);
-			if (Number.isNaN(n) || n < 0) problemas.push(`${ROTULOS[nome]}: valor inválido`);
+			if (Number.isNaN(n) || n < 0) problemas.push(`${rotuloDe(nome)}: valor inválido`);
 			dados[nome] = c.tipo === 'inteiro' ? Math.trunc(n || 0) : (n || 0);
 		}
 	}
@@ -479,7 +488,8 @@ async function montarProduto(body, atual = null, transaction, regras = null) {
 		const rotulo = (regras && regras.rotulo_identificacao_1) || 'Referência';
 		if (outro) confirmar = { chave: 'referencia', titulo: `${rotulo} repetida`, mensagem: `Já existe um produto cadastrado com esta ${rotulo.toLowerCase()} (${outro.codigo} - ${outro.descricao}). Deseja prosseguir com a gravação?` };
 	}
-	return { dados, problemas, confirmar };
+	extensoes.conferir(modulos, dados, problemas, atual);
+	return { dados, problemas, confirmar, modulos };
 }
 
 /**
@@ -597,6 +607,8 @@ function paraLog(produto) {
 	p.beneficios = vinculos.resumoBeneficios(produto.beneficios);
 	p.fornecedores = vinculos.resumoFornecedores(produto.fornecedores);
 	Object.assign(p, estrutura.interno.camposLog(produto.estrutura));
+	// Campos dos módulos instalados (só os que vieram no produto lido, isto é, com o módulo ativo)
+	extensoes.paraLog(produto, p);
 	return p;
 }
 
@@ -705,7 +717,7 @@ async function padraoSemPreco(precos) {
 	return padrao.filter((t) => !(precos || []).some((p) => p.tabela === Number(t.codigo))).map((t) => ({ tabela: Number(t.codigo), preco: 0, promocao: 0, valid_prom: SEM_DATA }));
 }
 
-const colunasProduto = (dados) => Object.keys(CAMPOS).filter((campo) => dados[campo] !== undefined);
+const colunasProduto = (dados) => Object.keys({ ...CAMPOS, ...extensoes.todosCampos() }).filter((campo) => dados[campo] !== undefined);
 
 async function precosAlterados(codigo, precos) {
 	if (!precos) return false;
@@ -721,12 +733,16 @@ async function precosAlterados(codigo, precos) {
  * Benefícios fiscais e fornecedores da tela (só quando vêm no corpo) e o cBenef único do produto (CBENEF_PROD), que
  * acompanha o código da primeira linha da grade, como o desktop (a NF-e usa a grade, por empresa e CST).
  */
-async function montarVinculos(body, dados, antes, problemas) {
+async function montarVinculos(body, dados, antes, problemas, modulos = []) {
 	const beneficios = await vinculos.montarBeneficios(body.beneficios, antes ? antes.beneficios : [], problemas);
 	const fornecedores = await vinculos.montarFornecedores(body.fornecedores, antes ? antes.fornecedores : [], antes ? antes.codigo : 0, problemas);
 	if (beneficios.beneficios) dados.cbenef = beneficios.beneficios.length ? beneficios.beneficios[0].codigo : '';
-	// Estrutura (composição, com_prod): só quando vem no corpo
-	const composicao = await estrutura.interno.montarEstrutura(body.estrutura, antes ? antes.estrutura : [], antes ? antes.codigo : 0, problemas);
+	// Estrutura (composição, com_prod): só quando vem no corpo; com as colunas extras dos módulos ativos
+	const modulosEstrutura = await extensoes.estruturaAtiva(modulos);
+	const extensao = modulosEstrutura.length ? { modulos: modulosEstrutura, contexto: { dados, antes } } : null;
+	const composicao = await estrutura.interno.montarEstrutura(body.estrutura, antes ? antes.estrutura : [], antes ? antes.codigo : 0, problemas, undefined, extensao);
+	composicao.colunas = extensao ? extensoes.colunasEstrutura(modulosEstrutura) : null;
+	composicao.mudouExtras = !!(composicao.mudouModulos && composicao.mudouModulos.size);
 	return { beneficios, fornecedores, composicao };
 }
 
@@ -741,21 +757,24 @@ module.exports.create = async function (req, res) {
 		if (body.mov_saldo === undefined) body.mov_saldo = regras.mov_saldo_padrao;
 		if (body.nivel === undefined) body.nivel = regras.nivel_padrao;
 		if (body.usar_desc === undefined) body.usar_desc = regras.usar_desc_padrao;
-		const { dados, problemas, confirmar } = await montarProduto(body, null, undefined, regras);
+		const { dados, problemas, confirmar, modulos } = await montarProduto(body, null, undefined, regras);
 		const unidades = await montarUnidades(body.unidades, problemas);
 		conferirUnidadeBase(unidades, problemas);
 		await conferirSerie(dados, unidades, problemas);
 		await loteCadastro.preparar({ antes: null, dados }, problemas);
 		const precos = montarPrecos(body.precos, problemas);
-		const { beneficios, fornecedores, composicao } = await montarVinculos(body, dados, null, problemas);
+		const { beneficios, fornecedores, composicao } = await montarVinculos(body, dados, null, problemas, modulos);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), problemas });
 		if (confirmar) return respostaConfirmar(res, confirmar);
 		if (await precosAlterados(0, precos) && !await podeAlterarPrecos(req.userId)) return semPermissaoPrecos(res, 'informar preços de produtos');
+		// Permissão própria de cada módulo instalado para os campos dele
+		const negadoModulo = await extensoes.semPermissao(req, modulos, dados, null, composicao.mudouModulos);
+		if (negadoModulo) return res.status(403).json({ message: negadoModulo });
 
 		const codigo = await publico.transaction(async (transaction) => {
 			const campos = colunasProduto(dados);
 			const data = hoje();
-			const id = await inserir(`INSERT INTO cad_prod (${campos.map((c) => '`' + CAMPOS[c].coluna + '`').join(', ')}, DATA_CADASTRO, DATA_RECAD, DATA_LANCAMENTO)
+			const id = await inserir(`INSERT INTO cad_prod (${campos.map((c) => '`' + campoDe(c).coluna + '`').join(', ')}, DATA_CADASTRO, DATA_RECAD, DATA_LANCAMENTO)
 				VALUES (${campos.map((c) => ':' + c).join(', ')}, :data, :data, :data)`, { ...valoresGravacao(dados), data }, transaction);
 			await gravarUnidades(id, unidades, transaction);
 			if (precos) await gravarPrecos(id, precos, transaction, req.userId);
@@ -763,7 +782,7 @@ module.exports.create = async function (req, res) {
 			await gravarPrecos(id, await padraoSemPreco(precos), transaction, req.userId);
 			if (beneficios.beneficios && beneficios.beneficios.length) await vinculos.gravarBeneficios(id, beneficios.beneficios, transaction);
 			if (fornecedores.fornecedores && fornecedores.fornecedores.length) await vinculos.gravarFornecedores(id, fornecedores.fornecedores, [], transaction);
-			if (composicao.estrutura && composicao.estrutura.length) await estrutura.interno.gravarEstrutura(id, composicao.estrutura, [], transaction);
+			if (composicao.estrutura && composicao.estrutura.length) await estrutura.interno.gravarEstrutura(id, composicao.estrutura, [], transaction, composicao.colunas);
 			// Como o desktop: o produto novo já nasce nos setores ativos (saldo zero, unidade de entrada)
 			await estoque.criarLinhasSetores(id, { transaction, req });
 			return id;
@@ -787,7 +806,7 @@ module.exports.update = async function (req, res) {
 		if (!antes) return res.status(404).json({ message: `Produto ${req.params.id} não encontrado.` });
 
 		const regras = await vinculos.regras();
-		const { dados, problemas, confirmar } = await montarProduto(body, antes, undefined, regras);
+		const { dados, problemas, confirmar, modulos } = await montarProduto(body, antes, undefined, regras);
 		// Sem a lista de unidades no corpo, mantém as gravadas (a unidade base é conferida quando a tela manda as unidades)
 		const unidades = await montarUnidades(body.unidades === undefined ? antes.unidades : body.unidades, problemas);
 		if (body.unidades !== undefined) conferirUnidadeBase(unidades, problemas);
@@ -795,9 +814,12 @@ module.exports.update = async function (req, res) {
 		// Controla lote/série: só muda sem estoque e fora da grade; desligar só sem lote identificado (como o desktop)
 		const mudancaLote = await loteCadastro.preparar({ antes, dados }, problemas);
 		const precos = montarPrecos(body.precos, problemas);
-		const { beneficios, fornecedores, composicao } = await montarVinculos(body, dados, antes, problemas);
+		const { beneficios, fornecedores, composicao } = await montarVinculos(body, dados, antes, problemas, modulos);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), problemas });
 		if (confirmar) return respostaConfirmar(res, confirmar);
+		// Permissão própria de cada módulo instalado para os campos dele
+		const negadoModulo = await extensoes.semPermissao(req, modulos, dados, antes, composicao.mudouModulos);
+		if (negadoModulo) return res.status(403).json({ message: negadoModulo });
 		const mudouMargem = dados.nivel !== texto(antes.nivel) || dados.usar_desc !== antes.usar_desc;
 		if ((mudouMargem || await precosAlterados(codigo, precos)) && !await podeAlterarPrecos(req.userId)) {
 			return semPermissaoPrecos(res, mudouMargem ? 'alterar o nível ou o desconto máximo de produtos' : 'alterar preços de produtos');
@@ -813,7 +835,7 @@ module.exports.update = async function (req, res) {
 		await publico.transaction(async (transaction) => {
 			const campos = colunasProduto(dados);
 			const data = hoje();
-			await executar(`UPDATE cad_prod SET ${campos.map((c) => '`' + CAMPOS[c].coluna + '` = :' + c).join(', ')}, DATA_RECAD = :data WHERE CODIGO = :codigo`, { ...valoresGravacao(dados), data, codigo }, transaction);
+			await executar(`UPDATE cad_prod SET ${campos.map((c) => '`' + campoDe(c).coluna + '` = :' + c).join(', ')}, DATA_RECAD = :data WHERE CODIGO = :codigo`, { ...valoresGravacao(dados), data, codigo }, transaction);
 			// Ligou: cria o lote vazio e liga a ele balanços, pedidos e movimentos; desligou: apaga o lote vazio (desktop)
 			lotesAplicado = await loteCadastro.aplicar({ codigo, mudanca: mudancaLote, transaction });
 			await gravarUnidades(codigo, unidades, transaction);
@@ -821,7 +843,7 @@ module.exports.update = async function (req, res) {
 			if (edicoesPreco.lista.length) await precosProduto.interno.gravar(codigo, edicoesPreco.lista, { transaction, usuario: req.userId });
 			if (beneficios.mudou) await vinculos.gravarBeneficios(codigo, beneficios.beneficios, transaction);
 			if (fornecedores.mudou) await vinculos.gravarFornecedores(codigo, fornecedores.fornecedores, antes.fornecedores, transaction);
-			if (composicao.mudou) await estrutura.interno.gravarEstrutura(codigo, composicao.estrutura, antes.estrutura, transaction);
+			if (composicao.mudou || composicao.mudouExtras) await estrutura.interno.gravarEstrutura(codigo, composicao.estrutura, antes.estrutura, transaction, composicao.colunas);
 			await sincronizarUnidadeEntrada(codigo, antes.unidades, { transaction, req });
 			// Registro 0205 do SPED: a descrição anterior, como o desktop
 			await vinculos.gravarReg205({ produto: codigo, descricaoAnterior: antes.descricao, descricaoNova: dados.descricao, dataCadastro: antes.data_cadastro, hoje: data }, transaction);

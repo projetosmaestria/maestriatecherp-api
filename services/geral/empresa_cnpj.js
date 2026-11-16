@@ -88,8 +88,26 @@ function lerUrlApi(valor) {
 const urlsProprias = () => String(process.env.URL_NODE_PROPRIA || '').split(';')
     .map(lerUrlApi).filter(Boolean).map((url) => url.toLowerCase());
 
-// A resposta da Xkey traz unidade, prefixo_banco, ip, token_api e, para clientes com servidor próprio,
-// url_node (aceita também os dados dentro de "dados"/"data" ou numa lista)
+/*
+ * Módulos contratados à parte liberados ao cliente no cadastro da Xkey (habilitação do SAX Web): lista de nomes
+ * (["Exemplo"]) ou de objetos ({ nome | chave, status }); status "L" (liberado), "S" ou vazio vale, "B"/"C"/"N" não.
+ * Devolve as chaves em minúsculas (utils/modulos_cliente.js chaveModulo) ou null quando a Xkey não informou.
+ */
+function lerModulos(valor) {
+    if (!Array.isArray(valor)) return null;
+    const { chaveModulo } = require('../../utils/modulos_cliente');
+    const nomes = valor.map((m) => {
+        if (m && typeof m === 'object') {
+            const status = String(m.status ?? 'L').trim().toUpperCase();
+            return ['L', 'S', 'T', 'TRUE', ''].includes(status) ? chaveModulo(m.chave || m.nome) : '';
+        }
+        return chaveModulo(m);
+    }).filter(Boolean);
+    return [...new Set(nomes)];
+}
+
+// A resposta da Xkey traz unidade, prefixo_banco, ip, token_api, os módulos liberados e, para clientes com servidor
+// próprio, url_node (aceita também os dados dentro de "dados"/"data" ou numa lista)
 function lerResposta(json) {
     let dados = json && (json.dados || json.data || json.empresa || json);
     if (Array.isArray(dados)) dados = dados[0];
@@ -106,6 +124,7 @@ function lerResposta(json) {
         nome: dados.unidade || dados.nome || dados.razao_social || dados.fantasia || null,
         tokenApi: token ? String(token).trim() : null,
         urlApi,
+        modulos: lerModulos(dados.modulos),
     };
 }
 
@@ -153,7 +172,7 @@ async function consultarEmpresa(cnpj) {
 }
 
 /**
- * Empresa do CNPJ: { cnpj, prefixo, ip, nome, tokenApi, urlApi }. Erros com status 422 (CNPJ inválido),
+ * Empresa do CNPJ: { cnpj, prefixo, ip, nome, tokenApi, urlApi, modulos }. Erros com status 422 (CNPJ inválido),
  * 404 (não cadastrado) ou 503 (Xkey fora do ar / servidor de banco não configurado).
  * O tokenApi (token-api-sax da empresa) fica só na API: não vai para o JWT nem para o navegador.
  * { atualizar: true } consulta a Xkey de novo, sem o cache (login: o url_node pode ter acabado de mudar);
@@ -186,7 +205,8 @@ async function localizar(valor, { atualizar = false } = {}) {
         // Desenvolvimento (DB_LOCAL_HOST): o url_node é ignorado e a empresa é atendida por esta API, no servidor
         // de teste, em vez de mandar o front local para a API de produção do cliente
         const urlApi = process.env.DB_LOCAL_HOST || proprias.length ? null : (dados.urlApi || null);
-        const empresa = { cnpj, prefixo: dados.prefixo, ip: dados.ip, nome: dados.nome || null, tokenApi: dados.tokenApi || null, urlApi };
+        // modulos: os contratados à parte (licença, utils/modulos_cliente.js); guardados com a empresa, como o resto
+        const empresa = { cnpj, prefixo: dados.prefixo, ip: dados.ip, nome: dados.nome || null, tokenApi: dados.tokenApi || null, urlApi, modulos: dados.modulos || null };
         // Cliente com API própria (url_node): o front conecta nela; esta API não usa o banco dele.
         // No servidor próprio, o IP da Xkey é obrigatório (é o servidor de banco das empresas do cliente)
         if (!empresa.urlApi) servidorDaEmpresa(empresa);
@@ -209,4 +229,4 @@ async function tokenApi(cnpj) {
     return (await localizar(cnpj)).tokenApi || null;
 }
 
-module.exports = { ErroEmpresa, localizar, tokenApi, cnpjValido, normalizarCnpj, prefixoValido, servidorDaEmpresa };
+module.exports = { ErroEmpresa, localizar, tokenApi, cnpjValido, normalizarCnpj, prefixoValido, servidorDaEmpresa, lerResposta };

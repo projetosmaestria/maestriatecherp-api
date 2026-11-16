@@ -56,7 +56,7 @@ function lado(tipo, valor) {
 const limpar = (t) => String(t || '').replace(/\s+/g, ' ').trim();
 
 /**
- * Lê o conteúdo do OFX. Devolve { banco, agencia, conta, inicio, fim, saldo (contábil, LEDGERBAL) e disponivel (AVAILBAL): { valor, data } | null, transacoes }
+ * Lê o conteúdo do OFX (extrato de conta, STMTRS, ou fatura de cartão, CCSTMTRS). Devolve { cartao, banco, agencia, conta, inicio, fim, saldo (contábil, LEDGERBAL) e disponivel (AVAILBAL): { valor, data } | null, transacoes }
  * com cada transação { chave, fitid, tipo: 'C'|'D', data, valor (positivo), descricao, documento, cnpjCpf }.
  * Lança Error quando o conteúdo não é um extrato.
  */
@@ -98,12 +98,14 @@ function ler(conteudo) {
 	const datas = transacoes.map((t) => t.data).sort();
 	// Saldo contábil (LEDGERBAL) e disponível (AVAILBAL), no fim do dia DTASOF
 	const saldoDo = (bloco) => {
-		const trecho = (conteudo.match(new RegExp(`<${bloco}>([\\s\\S]*?)(?:<\\/${bloco}>|<LEDGERBAL>|<AVAILBAL>|<\\/STMTRS>)`, 'i')) || [])[1];
+		const trecho = (conteudo.match(new RegExp(`<${bloco}>([\\s\\S]*?)(?:<\\/${bloco}>|<LEDGERBAL>|<AVAILBAL>|<\\/STMTRS>|<\\/CCSTMTRS>)`, 'i')) || [])[1];
 		if (!trecho) return null;
 		const v = numero(tag('BALAMT', trecho));
 		return Number.isNaN(v) ? null : { valor: Math.round(v * 100) / 100, data: data(tag('DTASOF', trecho)) || datas[datas.length - 1] };
 	};
 	return {
+		// Fatura de cartão de crédito (CREDITCARDMSGSRSV1 / CCSTMTRS, conta em CCACCTFROM): débito = compra, crédito = pagamento/estorno
+		cartao: /<CCSTMTRS>/i.test(conteudo),
 		banco: tag('BANKID', conteudo),
 		agencia: tag('BRANCHID', conteudo),
 		conta: tag('ACCTID', conteudo),

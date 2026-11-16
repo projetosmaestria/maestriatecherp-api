@@ -1,11 +1,11 @@
 -- ==============================================================================
--- Célula de trabalho x departamento do SAX (Food: cozinha e bar)
+-- Célula de trabalho x departamento do SAX
 -- Banco Alvo: MySQL 5.6+ — substitua ${DB_PREFIX} pelo prefixo do cliente (ex.: zangraf_xkey)
 -- Executar com o cliente em UTF-8:  sed "s/\${DB_PREFIX}/zangraf_xkey/g" script_celula_departamento.sql | mysql --default-character-set=utf8
 --
 -- Acrescenta ${DB_PREFIX}_producao.celulas_trab.DEPARTAMENTO_ID (departamento do SAX, ${DB_PREFIX}_principal.departamento, o mesmo de
--- cad_vend.DEPARTAMENTO_ID). O Food usa para agrupar as estações da cozinha por departamento ("Cozinha": Chapa e Fritadeira;
--- "Bar": Chopeira) e para o usuário de um departamento ver na tela da cozinha só os itens das células dele.
+-- cad_vend.DEPARTAMENTO_ID): agrupa as células de trabalho por departamento e permite que o usuário de um departamento
+-- veja só o que é das células dele.
 --
 -- Impacto no SAX desktop: nenhum (coluna nova com padrão 0 = sem departamento; o desktop não a lê nem a grava e o INSERT dele
 -- continua valendo). Sem chave estrangeira: o desktop grava 0 para "sem vínculo"; a API valida o código ao gravar.

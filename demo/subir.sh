@@ -9,7 +9,9 @@
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
 #
 # Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (../saxweb3.0, ao lado da pasta da API),
-#                      IMAGEM_FRONT (saxweb30-app), VOLUME_VENDOR (saxweb30_vendor)
+#                      IMAGEM_FRONT (saxweb30-app), VOLUME_VENDOR (saxweb30_vendor),
+#                      MODULOS_DIR (../saxweb-modulos: módulos contratados à parte, montados no front e lidos pela API; a licença
+#                      de cada um no demo é a variável <MODULO>_ATIVO=S, passada ao rodar este script)
 set -euo pipefail
 
 PORTA_API="${PORTA_API:-3030}"
@@ -17,6 +19,7 @@ PORTA_FRONT="${PORTA_FRONT:-8095}"
 FRONT_DIR="${FRONT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)/saxweb3.0}"
 IMAGEM_FRONT="${IMAGEM_FRONT:-saxweb30-app}"
 VOLUME_VENDOR="${VOLUME_VENDOR:-saxweb30_vendor}"
+MODULOS_DIR="${MODULOS_DIR:-$(cd "$(dirname "$0")/../.." && pwd)/saxweb-modulos}"
 PASTA_API="$(cd "$(dirname "$0")/.." && pwd)"
 RUN="${TMPDIR:-/tmp}/saxweb-demo"; mkdir -p "$RUN"
 
@@ -54,6 +57,17 @@ fi
 nohup node "$(dirname "$0")/assinatura_simulado.js" "$PORTA_ASSINATURA" > "$RUN/assinatura.log" 2>&1 &
 echo $! > "$RUN/assinatura.pid"
 
+# --- Módulos contratados à parte: cada módulo pode trazer <módulo>/api/demo/ambiente.sh, lido aqui antes de subir a API
+# (sobe os simuladores do módulo e exporta as variáveis que a API demo usa; recebe RUN, PORTA_API e PASTA_API). Nada daqui
+# chama serviço de verdade: os simuladores ficam nesta máquina.
+if [ -d "$MODULOS_DIR" ]; then
+  for AMBIENTE_MODULO in "$MODULOS_DIR"/*/api/demo/ambiente.sh; do
+    [ -f "$AMBIENTE_MODULO" ] || continue
+    # shellcheck source=/dev/null
+    . "$AMBIENTE_MODULO"
+  done
+fi
+
 # --- API ---
 if [ -f "$RUN/api.pid" ] && kill -0 "$(cat "$RUN/api.pid")" 2>/dev/null; then
   kill "$(cat "$RUN/api.pid")"; sleep 1
@@ -87,8 +101,11 @@ echo "API demo: http://localhost:$PORTA_API (PID $(cat "$RUN/api.pid"), log $RUN
 # com uma empresa só (MULTI_EMPRESA=N, login sem CNPJ). SCHEMA=demo libera os recursos exclusivos de empresa que
 # incluem o demo em app/Config/Empresas.php (ex.: Previsão de carregamento), para os prints da wiki.
 docker rm -f saxweb-demo >/dev/null 2>&1 || true
+# Módulos instalados: a pasta fica ao lado do front no container (/var/www/saxweb-modulos, o padrão do front)
+MONTAR_MODULOS=()
+if [ -d "$MODULOS_DIR" ]; then MONTAR_MODULOS=(-v "$MODULOS_DIR":/var/www/saxweb-modulos:ro); fi
 docker run -d --name saxweb-demo -p "$PORTA_FRONT":80 \
-  -v "$FRONT_DIR":/var/www/html -v "$VOLUME_VENDOR":/var/www/html/vendor \
+  -v "$FRONT_DIR":/var/www/html -v "$VOLUME_VENDOR":/var/www/html/vendor ${MONTAR_MODULOS[@]+"${MONTAR_MODULOS[@]}"} \
   -e API_URL="http://host.docker.internal:$PORTA_API" -e API_URL_PUBLICA="http://localhost:$PORTA_API" \
   -e MULTI_EMPRESA=N -e SCHEMA=demo "$IMAGEM_FRONT" >/dev/null
 echo "Front demo: http://localhost:$PORTA_FRONT (container saxweb-demo)"

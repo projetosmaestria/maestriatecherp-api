@@ -525,7 +525,17 @@ async function cancelar(tipo, codigo, { visivel = async () => true } = {}) {
 	if (!base || !(await visivel(base))) throw new ErroAgrupamento(404, `Título ${T.titulo} não encontrado.`);
 	const grupo = n(base.agrup_origem);
 	if (!(grupo > 0)) throw new ErroAgrupamento(422, 'Este título não é resultado de um agrupamento/desmembramento.');
-	return comTrava(T.codigo, () => b.emTransacao(null, async (t) => {
+	return comTrava(T.codigo, () => b.emTransacao(null, (t) => cancelarNaTransacao(t, T.codigo, grupo)));
+}
+
+/**
+ * Parte do cancelamento que roda dentro da transação (e da trava comTrava) de quem chama: confere os títulos gerados do
+ * grupo, devolve os originais e exclui os gerados com o rateio. Usada também pela reabertura da fatura do cartão
+ * corporativo (services/financeiro/cartao_corporativo/faturas.js).
+ */
+async function cancelarNaTransacao(t, tipo, grupo) {
+	const T = tipoDe(tipo);
+	{
 		const gerados = await b.consultar(`SELECT ${colunasTitulo(T.codigo)}, ${T.codigo === 'R' ? 'IFNULL(C.CONTA_DESCONTO, 0)' : '0'} AS conta_desconto,
 			${T.codigo === 'R' ? "IFNULL(C.EM_REMESSA, 'N')" : "'N'"} AS em_remessa
 			FROM ${tab(T.codigo)} C WHERE C.AGRUP_ORIGEM = :grupo ORDER BY C.CODIGO FOR UPDATE`, { grupo }, t);
@@ -560,7 +570,7 @@ async function cancelar(tipo, codigo, { visivel = async () => true } = {}) {
 		}
 		const resumo = (x) => ({ codigo: n(x.codigo), documento: texto(x.documento), valor: r2(x.valor), vencimento: x.vencimento, pessoa: n(x.pessoa), filial: n(x.filial) });
 		return { grupo, excluidos: gerados.map(resumo), originais: originais.map(resumo) };
-	}));
+	}
 }
 
 // ---------- agrupamento pelo link de pagamento ----------
@@ -619,6 +629,57 @@ async function agruparCopiandoOrigem(t, { origens, novos, prefixo = '', sobrescr
 	return { grupo, gerados };
 }
 
+// ---------- fatura do cartão corporativo (contas a pagar) ----------
+
+/**
+ * Agrupa os títulos a pagar de uma fatura de cartão corporativo num título só (o da fatura), como o agrupamento de contas
+ * a pagar do desktop: o título novo nasce em aberto com AGRUP_ORIGEM = grupo (entra na alçada pelo gatilho de ct_pagar),
+ * os originais ficam com AGRUP_DESTINO = grupo e DESCONTO = 0 e o rateio por plano/centro/projeto vai para o título novo
+ * (os originais sem rateio ganham a linha de 100%, como o desktop). `desconto` = estornos/créditos da fatura (o total é a
+ * soma dos originais menos ele). Use dentro de comTrava('P', ...) e da transação de quem chama.
+ * dados: { filial, fornecedor, tipoPagamento, plano, centro, documento, vencimento, competencia (MM/AAAA), historico }
+ * rateio: [{ plano, centro, projeto, atividade, valor }] (soma = total). Devolve { grupo, codigo, total }.
+ */
+async function agruparPagarCartao(t, { origens, dados, desconto = 0, rateio = [], usuario = 0 }) {
+	const lista = inteiros(origens);
+	if (!lista.length) throw new ErroAgrupamento(409, 'A fatura não tem títulos para agrupar.');
+	const [r] = await b.consultar(`SELECT COUNT(*) AS qtde, COUNT(DISTINCT FILIAL) AS filiais, IFNULL(SUM(VALOR), 0) AS soma,
+			IFNULL(SUM(IFNULL(VALOR_PAGO, 0) > 0), 0) AS pagos, IFNULL(SUM(IFNULL(AGRUP_DESTINO, 0) > 0), 0) AS agrupados
+		FROM ${tab('P')} WHERE CODIGO IN (:lista) FOR UPDATE`, { lista }, t);
+	if (n(r.qtde) !== lista.length) throw new ErroAgrupamento(409, 'Um ou mais títulos da fatura não foram encontrados (excluídos no contas a pagar?).');
+	if (n(r.filiais) !== 1) throw new ErroAgrupamento(409, 'Os títulos da fatura devem ser da mesma empresa.');
+	if (n(r.pagos) > 0) throw new ErroAgrupamento(409, 'Um ou mais títulos da fatura já foram baixados.');
+	if (n(r.agrupados) > 0) throw new ErroAgrupamento(409, 'Um ou mais títulos da fatura já foram usados em outro agrupamento.');
+	const total = r2(n(r.soma) - n(desconto));
+	if (!(total > 0)) throw new ErroAgrupamento(409, 'O total da fatura precisa ser maior que zero para gerar o título.');
+	const grupo = await proximoGrupo(t, 'P');
+	const hoje = b.agora().data;
+	const codigos = lista;
+	const historico = `${dados.historico || 'Fatura do cartao corporativo'} (origem: ${codigos.join(', ')})`;
+	// baixas-somente-leitura: título novo em aberto (VALOR_PAGO 0, sem data de pagamento), como o agrupamento do desktop
+	const codigo = await b.inserir(`INSERT INTO ${tab('P')} (FILIAL, FORNECEDOR, TIPO_PAGAMENTO, PERC_MULTA, PERC_JUROS, ACEITE, COMPETENCIA, SERIE, DEPART, DOCUMENTO,
+			VALOR, VENCIMENTO, HISTORICO, CENTRO_CUSTO, PARCIAL, DATA_LANCAMENTO, DESCONTO, JUROS, CHAVE_MVTO, PARCELA, AGRUP_ORIGEM, AGRUP_DESTINO, IMPRESSO, PROVISAO)
+		VALUES (:filial, :fornecedor, :tipo, 0, 0, ' ', :competencia, 0, :centro, :documento, :valor, :vencimento, :historico, :plano, 'N', :hoje,
+			0, 0, 0, 1, :grupo, 0, 'N', 'N')`, {
+		filial: n(dados.filial), fornecedor: n(dados.fornecedor), tipo: n(dados.tipoPagamento), competencia: String(dados.competencia || '').trim(),
+		centro: n(dados.centro), documento: String(dados.documento || '').trim().slice(0, 30), valor: total, vencimento: b.dataValida(dados.vencimento),
+		historico: blob(b.ascii(historico)), plano: n(dados.plano), hoje, grupo,
+	}, t);
+	await b.executar(`UPDATE ${tab('P')} SET AGRUP_DESTINO = :grupo, DESCONTO = 0 WHERE CODIGO IN (:lista)`, { grupo, lista: codigos }, t);
+	const linhas = (Array.isArray(rateio) ? rateio : []).filter((l) => r2(l.valor) > 0);
+	if (linhas.length) {
+		await marcarRateioOriginais(t, codigos, { grupo, usuario });
+		let acumulado = 0;
+		for (let i = 0; i < linhas.length; i++) {
+			const l = linhas[i];
+			const percentual = i < linhas.length - 1 ? Math.round((r2(l.valor) / total) * 100000) / 1000 : Math.round((100 - acumulado) * 1000) / 1000;
+			acumulado = Math.round((acumulado + percentual) * 1000) / 1000;
+			await inserirRateio(t, { ...l, percentual, parcela: 1, base: total }, { titulo: codigo, grupo, usuario });
+		}
+	}
+	return { grupo, codigo, total };
+}
+
 module.exports = {
 	ErroAgrupamento, TIPOS, tipoDe,
 	// cálculos
@@ -627,4 +688,6 @@ module.exports = {
 	parametros, titulos, titulo, nomePlano, rateioOriginais, problemasDoPedido, problemasDosCadastros, efetivar, cancelar, condicaoLivre,
 	// link de pagamento
 	comTrava, agruparCopiandoOrigem,
+	// cartão corporativo (fatura)
+	agruparPagarCartao, cancelarNaTransacao, proximoGrupo,
 };

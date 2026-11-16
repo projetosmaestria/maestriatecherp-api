@@ -222,6 +222,8 @@ module.exports.acesso = async (req, res) => {
             permissoes: permissoes.map((p) => p.operacoes),
             tamanho_fonte: fonte.tamanho,
             livraria,
+            // Módulos contratados à parte (instalados e liberados à empresa): o front mostra o módulo só com a licença (nunca falha)
+            modulos: await require('../utils/modulos_instalados').licenciados().catch(() => []),
         });
     } catch (erro) {
         console.error('Erro ao consultar as permissões do usuário:', erro);

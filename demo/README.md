@@ -237,7 +237,7 @@ nas 30 telas (só coincidências genéricas: nomes de bancos do catálogo, de es
 | `recriar.sh` | recria tudo (bancos, API, front e dados) |
 | `criar_bancos.sh` | estrutura dos `demo_*` a partir dos `engepad_*` + catálogos |
 | `copiar_catalogos.sh` | cópia dos catálogos públicos/técnicos |
-| `subir.sh` | sobe a API 3030 e o container `saxweb-demo` (8095) |
+| `subir.sh` | sobe a API 3030 e o container `saxweb-demo` (8095); lê antes o `<módulo>/api/demo/ambiente.sh` de cada módulo contratado à parte instalado (simuladores do módulo e as variáveis que a API demo usa) |
 | `conciliadora_simulada.js` | simulador da API da Conciliadora (porta 3099), usado pela API demo |
 | `sessao.sh`, `sessao.php`, `token.js` | sessão logada no front e JWT dos colaboradores fictícios |
 | `sem-cron.js` | desliga as rotinas agendadas na API demo |

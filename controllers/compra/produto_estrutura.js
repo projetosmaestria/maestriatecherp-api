@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const servicoPrecos = require('../../services/precos');
 const { PRINCIPAL } = require('../../utils/usos');
+const extensoes = require('../../utils/extensoes_produto');
 
 /*
  * Estrutura (composição) do produto: subprodutos em com_prod, como Engenharia > Estrutura do cadastro de produtos do
@@ -21,6 +22,9 @@ const { PRINCIPAL } = require('../../utils/usos');
  * número inteiro (4040-4050). A gravação apaga e regrava com o item 1..n e ORIGEM 'ESTRUTURA' na linha nova (6306-6331).
  * A mais que o desktop: recusa ciclo (o componente não pode ter este produto na estrutura dele), que travaria a
  * explosão da OP e o custo em cascata; e mantém o CODIGO das linhas que ficam (o desktop apagava e reinseria).
+ *
+ * Módulos instalados (utils/extensoes_produto.js) podem acrescentar colunas às linhas (produto.estrutura.colunas): só com
+ * a licença da empresa e a coluna criada na base. Sem eles, essas colunas não são lidas nem gravadas.
  */
 
 // Cadastros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 009 - Cadastro
@@ -73,6 +77,12 @@ const SELECT_LINHAS = `
 	LEFT JOIN cad_prod p ON p.CODIGO = c.SUBPRODUTO
 	LEFT JOIN unid_prod u ON u.CODIGO = (SELECT u2.CODIGO FROM unid_prod u2 WHERE u2.PRODUTO = c.SUBPRODUTO AND u2.PADR_SAI = 'S' ORDER BY u2.ITEM LIMIT 1)`;
 
+/** SELECT das linhas com as colunas extras dos módulos (`colunas`: campo → coluna do com_prod). */
+const selectLinhas = (colunas) => {
+	const extras = Object.entries(colunas || {}).map(([campo, coluna]) => `c.\`${coluna}\` \`${campo}\`, `).join('');
+	return extras ? SELECT_LINHAS.replace('c.ORIGEM origem,', `c.ORIGEM origem, ${extras}`) : SELECT_LINHAS;
+};
+
 function linhaDaConsulta(l) {
 	const quantidade = num(l.quantidade);
 	const perda = num(l.perda);
@@ -91,8 +101,16 @@ function linhaDaConsulta(l) {
 /** Linhas da estrutura do produto na ordem do item (SEQ), com unidade de saída, custos (× índice no indexado) e totais. */
 async function lerEstrutura(produto, transaction, indice = null) {
 	const i = indice === null ? await indiceFinanceiro(transaction) : indice;
-	const linhas = await consultar(`${SELECT_LINHAS} WHERE c.PRODUTO = :produto ORDER BY c.SEQ, c.CODIGO`, { produto, indice: i }, transaction);
-	return linhas.map(linhaDaConsulta);
+	const modulos = await extensoes.estruturaAtiva();
+	const colunas = extensoes.colunasEstrutura(modulos);
+	const linhas = await consultar(`${selectLinhas(colunas)} WHERE c.PRODUTO = :produto ORDER BY c.SEQ, c.CODIGO`, { produto, indice: i }, transaction);
+	return linhas.map((l) => {
+		const linha = linhaDaConsulta(l);
+		if (!modulos.length) return linha;
+		for (const campo of Object.keys(colunas)) linha[campo] = l[campo] === undefined ? null : l[campo];
+		for (const m of modulos) if (typeof m.produto.estrutura.lerLinha === 'function') m.produto.estrutura.lerLinha(linha);
+		return linha;
+	});
 }
 
 /** Totais como o rodapé do desktop: custo médio total, último custo total e quantidade total (soma das quantidades). */
@@ -272,15 +290,29 @@ async function caminhoAte(componente, produto, transaction) {
  * Confere a lista da tela e devolve as linhas normalizadas (`estrutura`) e se mudou em relação à gravada. Linhas que
  * não mudaram não são conferidas de novo (há componentes inativos e unidades antigas no banco); quantidade > 0,
  * perda ≥ 0, componente repetido e o próprio produto valem para todas. `lista` ausente = mantém a gravada.
+ *
+ * `extensao` ({ modulos, contexto } com os módulos de extensoes.estruturaAtiva(), senão null): as linhas levam também as
+ * colunas extras dos módulos (a que a tela não mandou numa linha gravada fica como está), cada módulo confere as suas e
+ * `mudouModulos` diz de quais módulos alguma coluna mudou, entrou ou saiu (a permissão própria de cada um é conferida
+ * pelo cadastro).
  */
-async function montarEstrutura(lista, atuais, produto, problemas, transaction) {
-	if (!Array.isArray(lista)) return { estrutura: null, mudou: false };
+async function montarEstrutura(lista, atuais, produto, problemas, transaction, extensao = null) {
+	const modulos = (extensao && extensao.modulos) || [];
+	const contexto = { ...((extensao && extensao.contexto) || {}), atuais };
+	if (!Array.isArray(lista)) {
+		for (const m of modulos) if (typeof m.produto.estrutura.semLista === 'function') m.produto.estrutura.semLista(contexto, problemas);
+		return modulos.length ? { estrutura: null, mudou: false, mudouModulos: new Set() } : { estrutura: null, mudou: false };
+	}
+	const colunas = extensoes.colunasEstrutura(modulos);
 	const linhas = [];
 	for (const [i, l] of lista.entries()) {
 		const item = { id: Number(l && l.id) || 0, subproduto: Number(helper.verificarDecodificarPk(l && l.subproduto)) || 0, quantidade: numero(l && l.quantidade), perda: numero(l && l.perda) };
 		const atual = item.id ? atuais.find((a) => a.id === item.id) : null;
 		item.atual = atual || null;
 		item.origem = atual ? atual.origem : 'ESTRUTURA';
+		for (const campo of Object.keys(colunas)) {
+			item[campo] = l && l[campo] !== undefined ? l[campo] : (atual && atual[campo] !== undefined ? atual[campo] : null);
+		}
 		linhas.push(item);
 		const rotulo = `Estrutura, item ${i + 1}`;
 		if (!item.subproduto) { problemas.push(`${rotulo}: escolha o componente`); continue; }
@@ -312,28 +344,45 @@ async function montarEstrutura(lista, atuais, produto, problemas, transaction) {
 	const repetidos = linhas.filter((l, i) => l.subproduto && linhas.findIndex((o) => o.subproduto === l.subproduto) !== i);
 	[...new Set(repetidos.map((l) => l.subproduto))].forEach((s) => problemas.push(`Estrutura: o componente ${s} aparece mais de uma vez; some as quantidades em uma linha só`));
 	const mudou = linhas.length !== atuais.length || linhas.some((l, i) => !l.atual || l.atual.id !== (atuais[i] && atuais[i].id) || chave(l.atual) !== chave(l));
-	return { estrutura: linhas, mudou };
+	if (!modulos.length) return { estrutura: linhas, mudou };
+
+	const mudouModulos = new Set();
+	const valor = (v) => (v === null || v === undefined ? '' : String(v));
+	for (const m of modulos) {
+		if (typeof m.produto.estrutura.conferir === 'function') m.produto.estrutura.conferir(linhas, contexto, problemas);
+		const campos = Object.keys(m.produto.estrutura.colunas);
+		const alterada = linhas.some((l) => campos.some((c) => valor(l[c]) !== valor(l.atual ? l.atual[c] : null)))
+			|| atuais.some((a) => !linhas.some((l) => l.atual && l.atual.id === a.id) && campos.some((c) => valor(a[c]) !== ''));
+		if (alterada) mudouModulos.add(m.nome);
+	}
+	return { estrutura: linhas, mudou, mudouModulos };
 }
 
 /**
  * Grava a lista na ordem da tela (item 1..n, como o desktop). As linhas mantidas são alteradas no lugar (mesmo CODIGO,
  * mesma ORIGEM), as removidas saem e as novas entram com ORIGEM 'ESTRUTURA'. O SEQ provisório negativo evita a chave
- * única (PRODUTO, SEQ, SUBPRODUTO) ao trocar a ordem.
+ * única (PRODUTO, SEQ, SUBPRODUTO) ao trocar a ordem. `colunas` (campo → coluna, dos módulos ativos): grava também as
+ * colunas extras; sem elas, o que estiver gravado nessas colunas fica como está.
  */
-async function gravarEstrutura(produto, linhas, atuais, transaction) {
+async function gravarEstrutura(produto, linhas, atuais, transaction, colunas = null) {
+	const extras = Object.entries(colunas || {});
+	const setExtras = extras.map(([campo, coluna]) => `, \`${coluna}\` = :x_${campo}`).join('');
+	const colunasInsert = extras.map(([, coluna]) => `, \`${coluna}\``).join('');
+	const valoresInsert = extras.map(([campo]) => `, :x_${campo}`).join('');
 	const mantidas = new Set(linhas.filter((l) => l.atual).map((l) => l.id));
 	const removidas = atuais.filter((a) => !mantidas.has(a.id)).map((a) => a.id);
 	if (removidas.length) await executar('DELETE FROM com_prod WHERE PRODUTO = :produto AND CODIGO IN (:removidas)', { produto, removidas }, transaction);
 	if (mantidas.size) await executar('UPDATE com_prod SET SEQ = -CODIGO WHERE PRODUTO = :produto AND CODIGO IN (:mantidas)', { produto, mantidas: [...mantidas] }, transaction);
 	for (const [i, l] of linhas.entries()) {
 		const valores = { produto, seq: i + 1, subproduto: l.subproduto, quantidade: l.quantidade, perda: l.perda, id: l.id };
+		for (const [campo] of extras) valores[`x_${campo}`] = l[campo] === undefined || l[campo] === '' ? null : l[campo];
 		if (l.atual) {
 			const igual = chave(l.atual) === chave(l);
-			await executar(`UPDATE com_prod SET SEQ = :seq, SUBPRODUTO = :subproduto, QUANTIDADE = :quantidade, PERDA = :perda${igual ? '' : ', SINCRONIZADO = 0'}
+			await executar(`UPDATE com_prod SET SEQ = :seq, SUBPRODUTO = :subproduto, QUANTIDADE = :quantidade, PERDA = :perda${igual ? '' : ', SINCRONIZADO = 0'}${setExtras}
 				WHERE CODIGO = :id AND PRODUTO = :produto`, valores, transaction);
 		} else {
-			await executar(`INSERT INTO com_prod (PRODUTO, SEQ, SUBPRODUTO, QUANTIDADE, SINCRONIZADO, PERDA, ORIGEM)
-				VALUES (:produto, :seq, :subproduto, :quantidade, 0, :perda, 'ESTRUTURA')`, valores, transaction);
+			await executar(`INSERT INTO com_prod (PRODUTO, SEQ, SUBPRODUTO, QUANTIDADE, SINCRONIZADO, PERDA, ORIGEM${colunasInsert})
+				VALUES (:produto, :seq, :subproduto, :quantidade, 0, :perda, 'ESTRUTURA'${valoresInsert})`, valores, transaction);
 		}
 	}
 }
@@ -353,7 +402,8 @@ const qtdTexto = (v) => Number(r7(v)).toLocaleString('pt-BR', { maximumFractionD
 function camposLog(linhas) {
 	const campos = {};
 	for (const l of linhas || []) {
-		campos[`estrutura_${l.subproduto}`] = `${qtdTexto(l.quantidade)}${l.unidade ? ` ${l.unidade}` : ''}${num(l.perda) ? ` + perda ${qtdTexto(l.perda)}` : ''}`;
+		// Os módulos instalados acrescentam o que é deles (extensoes_produto.textoLogLinha)
+		campos[`estrutura_${l.subproduto}`] = `${qtdTexto(l.quantidade)}${l.unidade ? ` ${l.unidade}` : ''}${num(l.perda) ? ` + perda ${qtdTexto(l.perda)}` : ''}${extensoes.textoLogLinha(l)}`;
 	}
 	return campos;
 }
