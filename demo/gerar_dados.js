@@ -53,6 +53,7 @@ const ETAPAS = [
   ['Cadastros auxiliares de produtos: marca, grupo, categoria e unidade sem uso, marca e grupo inativos com produtos ativos, Site e Gera lote de produção, subgrupo sem grupo e a unidade CX numa grade (pela API)', require('./dados/cadastros_produto')],
   ['Redes/grupos: logos fictícias (iniciais na cor da marca) em Rede Auto Prime e Concessionárias Vale Sul, pela API', require('./dados/redes_logo')],
   ['Imobiliária: tipos de administração (Própria e Administrada da empresa 1, Própria da empresa 2) e imóveis usando os tipos', require('./dados/imobiliaria')],
+  ['Imobiliária: faturamento de loja (3 locações com mínimo e %, meses faturados, em prévia e em aberto, 13º dobrado, abaixo do mínimo)', require('./dados/faturamento_loja')],
   ['Atividades e profissões: usadas por clientes e fornecedor, CNAE da empresa, inativa e sem uso', require('./dados/atividades')],
   ['Aniversariantes: nascimento/fundação de clientes, contatos e sócios (hoje, semana, virada do ano, sem data)', require('./dados/aniversariantes')],
   ['Níveis de margem e margens adicionais: LBV por tabela, produtos com nível, margem ligada a produto e inativas', require('./dados/margens_niveis')],
