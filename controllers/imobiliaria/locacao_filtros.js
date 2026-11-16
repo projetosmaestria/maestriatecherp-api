@@ -43,6 +43,10 @@ const SQL = {
 	// Situação na grid: C (cancelado), I (inativo), A (ativo)
 	situacao: () => `IF(${dataValida('L.DATA_CANCELAMENTO')}, 'C', IF(L.ATIVO = 'True', 'A', 'I'))`,
 	diasParaVencer: () => 'DATEDIFF(L.DATA_VIGENCIA_FINAL, CURDATE())',
+	// Dias desde o fim da vigência (0 enquanto não venceu ou sem fim de vigência) — Contratos de locação vencidos
+	diasVencida: () => `IF(${dataValida('L.DATA_VIGENCIA_FINAL')} AND L.DATA_VIGENCIA_FINAL < CURDATE(), DATEDIFF(CURDATE(), L.DATA_VIGENCIA_FINAL), 0)`,
+	// Último reajuste dos imóveis do contrato (gravado em locacao_imoveis pelo reajuste de aluguel)
+	ultimoReajuste: () => `(SELECT MAX(li.DATA_ULTIMO_REAJUSTE) FROM locacao_imoveis li WHERE li.LIG_ID_LOCACAO = L.ID_LOCACAO AND ${dataValida('li.DATA_ULTIMO_REAJUSTE')})`,
 };
 
 /** Campos do filtro avançado. */
@@ -65,6 +69,8 @@ function campos() {
 		vigencia_inicial: { rotulo: 'Início da vigência', grupo: 'Vigência', tipo: 'data', sql: 'L.DATA_VIGENCIA_INICIAL' },
 		vigencia_final: { rotulo: 'Fim da vigência', grupo: 'Vigência', tipo: 'data', sql: 'L.DATA_VIGENCIA_FINAL' },
 		dias_para_vencer: { rotulo: 'Dias para o fim da vigência', grupo: 'Vigência', tipo: 'numero', sql: SQL.diasParaVencer() },
+		dias_vencida: { rotulo: 'Dias desde o fim da vigência (vencido há)', grupo: 'Vigência', tipo: 'numero', sql: SQL.diasVencida() },
+		ultimo_reajuste: { rotulo: 'Data do último reajuste dos imóveis', grupo: 'Imóveis', tipo: 'data', sql: SQL.ultimoReajuste() },
 		duracao: { rotulo: 'Duração (anos)', grupo: 'Vigência', tipo: 'numero', sql: 'L.DURACAO_CONTRATO' },
 		imovel: { rotulo: 'Imóvel (identificação)', grupo: 'Imóveis', tipo: 'texto', sql: `COALESCE(${SQL.imoveis()}, '')` },
 		qtd_imoveis: { rotulo: 'Quantidade de imóveis', grupo: 'Imóveis', tipo: 'numero', sql: SQL.qtdImoveis() },
@@ -108,6 +114,8 @@ function colunas() {
 		empresa: { rotulo: 'Empresa', grupo: 'Contrato', tipo: 'empresa', dado: 'empresa_nome', ordem: 'filial' },
 		dia_vencimento: { rotulo: 'Dia de vencimento', grupo: 'Parcelas', tipo: 'numero', dado: 'dia_vencimento', ordem: 'dia_vencimento' },
 		vigencia_inicial: { rotulo: 'Início da vigência', grupo: 'Vigência', tipo: 'data', dado: 'vigencia_inicial', ordem: 'vigencia_inicial' },
+		dias_vencida: { rotulo: 'Vencido há (dias)', grupo: 'Vigência', tipo: 'numero', sql: SQL.diasVencida() },
+		ultimo_reajuste: { rotulo: 'Último reajuste', grupo: 'Imóveis', tipo: 'data', sql: dataSql(SQL.ultimoReajuste()) },
 		duracao: { rotulo: 'Duração (anos)', grupo: 'Vigência', tipo: 'numero', sql: 'L.DURACAO_CONTRATO' },
 		qtd_imoveis: { rotulo: 'Qtde. imóveis', grupo: 'Imóveis', tipo: 'contagem', sql: SQL.qtdImoveis() },
 		parcelas_abertas: { rotulo: 'Parcelas em aberto', grupo: 'Parcelas', tipo: 'contagem', sql: SQL.parcelas("= 'A'") },
@@ -166,4 +174,16 @@ async function catalogo(req, res) {
 	}
 }
 
-module.exports = { campos, colunas, permitido, catalogo, empresasLiberadas, SQL, dataSql, dataValida, publico, financeiro, nomeImovel };
+/*
+ * Colunas de Imobiliária > Contratos de locação vencidos (mesma listagem, GET /locacao?situacao=A&vencida_ate=...):
+ * o mesmo catálogo, com outro padrão inicial (o que a consulta do desktop mostra: contrato, locatário, imóveis,
+ * vigência e há quantos dias venceu, último reajuste, valor e empresa).
+ */
+const PADRAO_VENCIDAS = ['contrato', 'locatario', 'imoveis', 'vigencia', 'dias_vencida', 'ultimo_reajuste', 'valor_total', 'empresa'];
+function colunasVencidas() {
+	const todas = colunas();
+	const ordem = [...PADRAO_VENCIDAS, ...Object.keys(todas).filter((k) => !PADRAO_VENCIDAS.includes(k))];
+	return Object.fromEntries(ordem.map((chave) => [chave, { ...todas[chave], padrao: PADRAO_VENCIDAS.includes(chave) }]));
+}
+
+module.exports = { campos, colunas, colunasVencidas, permitido, catalogo, empresasLiberadas, SQL, dataSql, dataValida, publico, financeiro, nomeImovel };

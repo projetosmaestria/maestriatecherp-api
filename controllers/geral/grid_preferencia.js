@@ -206,6 +206,11 @@ const TELAS = {
 		const f = require('../imobiliaria/locacao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Contratos de locação vencidos (mesmo catálogo, outro padrão)
+	locacoes_vencidas: () => {
+		const f = require('../imobiliaria/locacao_filtros');
+		return { colunas: f.colunasVencidas(), permitido: f.permitido };
+	},
 	// Vendas > Cadastros > Serviços > Grupos
 	grupos_servicos: () => {
 		const f = require('../compra/grupo_servico_filtros');
