@@ -45,5 +45,22 @@ module.exports = {
 			textoLog: (l) => (l.exemplo_opcao ? ` [opção ${l.exemplo_opcao}]` : ''),
 		},
 	},
+	// Rotinas agendadas (utils/modulos_rotinas.js): uma ligada pela trava EXEMPLO_AGENDADO, outra com trava própria
+	rotinas: [
+		{ nome: 'fila', quando: '*/30 * * * * *', executar: async () => { module.exports._execucoes.push('fila'); } },
+		{ nome: 'diaria', quando: '0 3 * * *', trava: 'EXEMPLO_DIARIA', executar: async () => { module.exports._execucoes.push('diaria'); } },
+		{ nome: 'sem_executar', quando: '* * * * *' },
+	],
+	_execucoes: [],
+	// Pendências de integração (utils/modulos_pendencias.js)
+	pendencias: {
+		api: 'EXEMPLO',
+		nome: 'Exemplo',
+		objetos: { PEDIDO_VENDA: 'Pedido do Exemplo' },
+		permissoes: { consultar: ['9999.01'], reprocessar: ['9999.02'], excluir: ['9999.03'], caminho: 'Aba Exemplo &gt; 9999 - Exemplo' },
+		reprocessar: async (req, linhas) => ({ enviadas: linhas.length, erros: 0, itens: linhas.map((l) => ({ id: l.id, ok: true })) }),
+		aoExcluir: async (req, linhas) => { module.exports._excluidas.push(...linhas.map((l) => l.id)); },
+	},
+	_excluidas: [],
 	_rotas: rotas,
 };

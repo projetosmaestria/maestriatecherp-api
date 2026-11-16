@@ -17,6 +17,9 @@ const executar = (sql, replacements) => db_principal.query(sql, { replacements }
 
 // Telas com filtros avançados: catálogo de campos e quem pode usar cada campo
 const TELAS = {
+	// Telas dos módulos instalados (saxweb-modulos), pela chave `telas` do modulo.js de cada um (utils/modulos_telas.js);
+	// vêm primeiro para uma tela da API nunca ser trocada pela de um módulo
+	...require('../../utils/modulos_telas').telas('filtros'),
 	// Financeiro > Cartões corporativos (Cartões, Compras e Faturas)
 	cartoes_corporativos: () => {
 		const f = require('../financeiro/cartao_corporativo_filtros');

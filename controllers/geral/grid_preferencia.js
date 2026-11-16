@@ -14,6 +14,9 @@ const executar = (sql, replacements) => publico.query(sql, { replacements });
 
 // Telas com colunas configuráveis: catálogo de colunas e quem pode ver cada uma
 const TELAS = {
+	// Telas dos módulos instalados (saxweb-modulos), pela chave `telas` do modulo.js de cada um (utils/modulos_telas.js);
+	// vêm primeiro para uma tela da API nunca ser trocada pela de um módulo
+	...require('../../utils/modulos_telas').telas('grid'),
 	// Financeiro > Cartões corporativos (Cartões, Compras e Faturas)
 	cartoes_corporativos: () => {
 		const f = require('../financeiro/cartao_corporativo_filtros');

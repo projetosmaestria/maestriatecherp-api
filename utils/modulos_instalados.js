@@ -12,7 +12,10 @@ const path = require('path');
  *     rotasSemJwt: () => ({ '/impressao/exemplo': router }), // só o token da aplicação (agentes) e a licença
  *     parametrosEmpresa: { ler(req, res), gravar(req, res) }, // GET/PUT /modulos/<nome>/parametros (routes/geral/modulos.js)
  *     produto: { ... },                // contribuições ao cadastro de produtos (utils/extensoes_produto.js)
+ *     rotinas: [{ nome, quando, trava, executar }],  // rotinas agendadas por empresa, com trava por servidor (utils/modulos_rotinas.js)
+ *     pendencias: { api, nome, ... },  // pendências de integração na fila e na tela do SAX (utils/modulos_pendencias.js)
  *   };
+ * No ambiente demo, <pasta>/api/demo/ambiente.sh (se existir) é lido pelo demo/subir.sh antes de subir a API (simuladores).
  *
  * A pasta vem de MODULOS_DIR (relativa à pasta da API ou absoluta; padrão ../saxweb-modulos). Sem a pasta, sem módulos:
  * a API funciona igual. Nos testes (NODE_ENV=test) só há módulos com MODULOS_DIR informado, para a suíte não depender da

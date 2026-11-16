@@ -57,6 +57,17 @@ fi
 nohup node "$(dirname "$0")/assinatura_simulado.js" "$PORTA_ASSINATURA" > "$RUN/assinatura.log" 2>&1 &
 echo $! > "$RUN/assinatura.pid"
 
+# --- Módulos contratados à parte: cada módulo pode trazer <módulo>/api/demo/ambiente.sh, lido aqui antes de subir a API
+# (sobe os simuladores do módulo e exporta as variáveis que a API demo usa; recebe RUN, PORTA_API e PASTA_API). Nada daqui
+# chama serviço de verdade: os simuladores ficam nesta máquina.
+if [ -d "$MODULOS_DIR" ]; then
+  for AMBIENTE_MODULO in "$MODULOS_DIR"/*/api/demo/ambiente.sh; do
+    [ -f "$AMBIENTE_MODULO" ] || continue
+    # shellcheck source=/dev/null
+    . "$AMBIENTE_MODULO"
+  done
+fi
+
 # --- API ---
 if [ -f "$RUN/api.pid" ] && kill -0 "$(cat "$RUN/api.pid")" 2>/dev/null; then
   kill "$(cat "$RUN/api.pid")"; sleep 1
