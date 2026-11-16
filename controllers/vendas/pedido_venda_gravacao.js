@@ -893,4 +893,9 @@ async function itensGravados(codigo, transaction) {
 module.exports.CABECALHO = CABECALHO;
 module.exports.DADOS_GERAIS = DADOS_GERAIS;
 module.exports.CAMPOS_CONTRATO = CAMPOS_CONTRATO;
-module.exports.interno = { regrasContrato, regrasParcelasContrato, validarPagamento };
+// Peças da gravação reaproveitadas por quem gera o pedido sem passar pela tela (contratos e os módulos instalados ao lado da API)
+module.exports.interno = {
+	regrasContrato, regrasParcelasContrato, validarPagamento,
+	inserir, atualizar, gravarProdutos, gravarServicos, gravarParcelas, totais, ratearDesconto, validarCodigos, enderecoDoCliente,
+	resumoParaLog, calcularImpostos, gravarImpostosItens, valorNumero,
+};

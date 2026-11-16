@@ -5,6 +5,7 @@ const { catalogoPublico } = require('../../utils/filtro_avancado');
 const { PRINCIPAL } = require('../../utils/usos');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const { TIPOS, sqlNomeTipo } = require('../../utils/produto_tipos');
+const extensoes = require('../../utils/extensoes_produto');
 
 /*
  * Filtros avançados da listagem de Produtos (tela Produtos do SAX Web): catálogo de campos que o usuário pode
@@ -280,7 +281,8 @@ async function camposCompletos() {
 			}
 			: { rotulo: rotuloCaracteristica(c), grupo: GRUPO_CARACTERISTICAS, tipo: 'texto', sql: VALOR_TEXTO(c.codigo), semValor: `(NOT ${POSSUI(c.codigo, false)})` };
 	}
-	return { ...CAMPOS, ...extras };
+	// Campos dos módulos instalados ativos na empresa (licença + colunas na base; utils/extensoes_produto.js)
+	return { ...CAMPOS, ...extras, ...await extensoes.camposFiltro() };
 }
 
 /** Colunas da grid: as fixas + uma por característica da engenharia. */
@@ -292,13 +294,19 @@ async function colunasCompletas() {
 			sql: c.tipo === 'TEXTO' ? VALOR_TEXTO(c.codigo) : VALOR_NUMERO(c.codigo),
 		};
 	}
-	return { ...COLUNAS, ...extras };
+	// Colunas dos módulos instalados ativos na empresa (licença + colunas na base; utils/extensoes_produto.js)
+	return { ...COLUNAS, ...extras, ...await extensoes.colunasGrid() };
 }
 
 /** (chave, campo) => o usuário pode usar o campo. */
 async function permissaoDosCampos(req) {
 	const custos = await helper.verificarPermissao(PERMISSAO_CUSTOS, req.userId);
-	return (chave, campo) => !campo.permissao || (campo.permissao === PERMISSAO_CUSTOS && custos);
+	// Permissões próprias dos campos dos módulos instalados (conferidas uma vez)
+	const outras = {};
+	for (const c of Object.values({ ...await extensoes.camposFiltro(), ...await extensoes.colunasGrid() })) {
+		if (c.permissao && c.permissao !== PERMISSAO_CUSTOS && outras[c.permissao] === undefined) outras[c.permissao] = await helper.verificarPermissao(c.permissao, req.userId);
+	}
+	return (chave, campo) => !campo.permissao || (campo.permissao === PERMISSAO_CUSTOS ? custos : !!outras[campo.permissao]);
 }
 
 /** Opções das listas pequenas (a de fornecedor é buscada na tela). */

@@ -11,6 +11,9 @@ const b = require('./banco');
  * HISTORICO de cred_clie é BLOB lido pelo desktop em latin1: gravado convertido para latin1.
  */
 
+/** A base tem cred_clie.ORCAMENTO_ID (pedido do lançamento)? Conferido com cache de 5 minutos por empresa. */
+const temColunaPedido = () => require('../../ppcp/roteiro').temColuna(`${b.FIN()}.cred_clie`, 'ORCAMENTO_ID');
+
 /** Cliente e saldo de crédito (com `travar`, FOR UPDATE). */
 async function ler(t, cliente, { travar = false } = {}) {
 	const [c] = await b.consultar(`SELECT CODIGO AS codigo, COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)) AS nome,
@@ -31,17 +34,21 @@ function disponivel(cliente, { bloqueado = false } = {}) {
 
 /**
  * LancaCreditoCliente + SaldoCreditoCliente: grava o lançamento e acerta o saldo. Devolve o CODIGO do cred_clie.
- * caracteristica: N = Normal, E = Especial (CARAC_CREDITO); notaId: nota que gerou o crédito (NOTA_ID).
+ * caracteristica: N = Normal, E = Especial (CARAC_CREDITO); notaId: nota que gerou o crédito (NOTA_ID);
+ * orcamento: pedido (cad_orca) a que o lançamento se refere (cred_clie.ORCAMENTO_ID, opcional): só é gravado quando há
+ * pedido e a coluna existe na base (bases sem ela, e o desktop, seguem iguais).
  */
-async function lancar(t, { cliente, valor, data, historico, tipo, caracteristica = 'N', notaId = 0 }) {
+async function lancar(t, { cliente, valor, data, historico, tipo, caracteristica = 'N', notaId = 0, orcamento = 0 }) {
 	const v = b.r2(valor);
 	if (!(v > 0)) return 0;
 	if (!['C', 'D'].includes(tipo)) throw new b.ErroBaixa(422, 'Tipo do lançamento de crédito inválido.');
-	const id = await b.inserir(`INSERT INTO ${b.FIN()}.cred_clie (CLIENTE, VALOR, DATA, HISTORICO, CREDITO_DEBITO, CARAC_CREDITO, NOTA_ID)
-		VALUES (:cliente, :valor, :data, CONVERT(:historico USING latin1), :tipo, :carac, :nota)`,
+	const pedido = Number(orcamento) || 0;
+	const comPedido = pedido > 0 && await temColunaPedido();
+	const id = await b.inserir(`INSERT INTO ${b.FIN()}.cred_clie (CLIENTE, VALOR, DATA, HISTORICO, CREDITO_DEBITO, CARAC_CREDITO, NOTA_ID${comPedido ? ', ORCAMENTO_ID' : ''})
+		VALUES (:cliente, :valor, :data, CONVERT(:historico USING latin1), :tipo, :carac, :nota${comPedido ? ', :pedido' : ''})`,
 	{
 		cliente: Number(cliente) || 0, valor: v, data: b.dataValida(data) || b.agora().data, historico: String(historico || '').slice(0, 1000), tipo,
-		carac: caracteristica === 'E' ? 'E' : 'N', nota: Number(notaId) || 0,
+		carac: caracteristica === 'E' ? 'E' : 'N', nota: Number(notaId) || 0, pedido,
 	}, t);
 	if (tipo === 'C') {
 		await b.executar(`UPDATE ${b.PUB()}.cad_clie SET CREDITO = IFNULL(CREDITO, 0) + :valor WHERE CODIGO = :cliente`, { valor: v, cliente: Number(cliente) }, t);

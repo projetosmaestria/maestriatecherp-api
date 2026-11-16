@@ -282,5 +282,10 @@ module.exports = function (app) {
     //zxing
     app.use('/lerCodigoBarras', require('./routes/zxing/lerCodigoBarras'));
 
+    // Módulos contratados à parte, instalados ao lado da API (MODULOS_DIR, padrão ../saxweb-modulos; ver utils/modulos_instalados.js):
+    // licença e parâmetros da empresa de cada um em /modulos e as rotas que cada módulo registra, sempre com a licença conferida
+    app.use('/modulos', require('./routes/geral/modulos'));
+    require('./utils/modulos_instalados').montarRotas(app);
+
     return app
 }
