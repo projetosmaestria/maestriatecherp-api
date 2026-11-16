@@ -16,6 +16,7 @@ const ms = (iso) => Date.parse(iso);
 let servico;
 beforeAll(() => { servico = require('../../services/financeiro/open_finance_service'); }, 60000);
 
+afterEach(() => jest.restoreAllMocks());
 afterAll(() => { try { fs.unlinkSync(arquivo); } catch (e) { /* já removido */ } });
 
 describe('limites do Open Finance', () => {
@@ -31,6 +32,8 @@ describe('limites do Open Finance', () => {
 	});
 
 	test('guarda o protocolo em arquivo e libera a sincronização até o extrato ser lido', () => {
+		// A gravação descarta protocolos antigos em relação ao relógio: fixa a data para o teste não vencer
+		jest.spyOn(Date, 'now').mockReturnValue(ms('2026-11-13T09:30:00-03:00'));
 		const em = ms('2026-11-13T09:00:00-03:00');
 		limites.registrarProtocolo('HASH1', { uniqueId: 'U1', emMs: em });
 		expect(limites.ultimoProtocolo('HASH1')).toEqual({ em, uniqueId: 'U1', proximo: ms('2026-11-13T15:00:00-03:00') });
