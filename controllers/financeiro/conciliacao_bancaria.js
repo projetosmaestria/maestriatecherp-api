@@ -126,7 +126,16 @@ module.exports.contas = rota('120.01', 'carregar as contas', async (req, res) =>
 	if (cfg.configurado && comOpenFinance.length) {
 		openFinance.garantirProtocolosSegundoPlano();
 	}
+	// Empresas liberadas ao usuário (com o nome, para o título novo) e o módulo de projetos do cliente: como no contas a
+	// pagar do desktop (CADPAGAR.pas, VerificaEmpresas_liberacao('PROJETO')), projeto e atividade só aparecem com ele
+	const liberadas = await filiais.permitidas(req);
+	const empresas = await b.consultar(`SELECT FILIAL AS codigo, COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NULLIF(TRIM(NOME_REDUZ), ''), TRIM(RAZAO_SOCIAL)) AS nome
+		FROM ${PRI()}.empresas WHERE IFNULL(ATIVO, 'S') <> 'N' ${liberadas === null ? '' : (liberadas.length ? `AND FILIAL IN (${liberadas.map(Number).join(',')})` : 'AND 1 = 0')} ORDER BY FILIAL`)
+		.catch(() => []);
+	const projetos = await require('../../utils/modulos_cliente').ativo('projeto').catch(() => false);
 	res.json({
+		empresas: empresas.map((e) => ({ codigo: Number(e.codigo), nome: String(e.nome || '').trim() })),
+		projetos,
 		contas: lista.map((c) => {
 			const bloqueio = bloqueios.get(Number(c.codigo));
 			return { ...c, pendentes: mapa.get(Number(c.codigo)) || 0, pendentes_periodo: periodoPendente.get(Number(c.codigo)) || null,
@@ -139,6 +148,13 @@ module.exports.contas = rota('120.01', 'carregar as contas', async (req, res) =>
 
 module.exports.extrato = rota('120.01', 'carregar o extrato', async (req, res) => {
 	const conta = await contaDaRequisicao(req, req.query.conta);
+	// Linhas cujo título já foi baixado e conciliado fora daqui (desktop, cartões, aba Lançamentos) passam a "Conciliadas"
+	// ao abrir a conta; período da tela (sem datas, os últimos 120 dias). Falha aqui não impede a lista.
+	const dataOk = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? String(d) : null);
+	const fimRec = dataOk(req.query.data_final) || b.agora().data;
+	const iniRec = dataOk(req.query.data_inicial) || sugestao.somaDias(fimRec, -120);
+	await b.emTransacao(null, (t) => sugestao.reconhecerNoPeriodo(t, { conta: conta.codigo, inicio: iniRec, fim: fimRec }))
+		.catch((e) => console.error('[Conciliação] reconhecer linhas já conciliadas:', e.message));
 	res.json({ conta, ...(await listagem.extrato(conta, req.query)) });
 });
 
@@ -257,6 +273,8 @@ module.exports.titulos = rota('120.01', 'buscar os títulos', async (req, res) =
 	const texto = String(q.texto || q.busca || '').trim();
 	const repl = { limite: Math.min(Number(q.limit) || 30, 100), offset: Math.max(Number(q.offset) || 0, 0) };
 	let filtro = '';
+	// Um título só (revisão da diferença): devolve também valor, desconto, juros, multa e acréscimo separados
+	if (Number(q.codigo) > 0) { filtro = ' AND t.CODIGO = :codigo'; repl.codigo = Number(q.codigo); }
 	if (texto) {
 		const valor = listagem.valorDaBusca(texto);
 		repl.texto = `%${texto}%`;
@@ -272,9 +290,11 @@ module.exports.titulos = rota('120.01', 'buscar os títulos', async (req, res) =
 	const [tot] = await b.consultar(`SELECT COUNT(*) AS total ${base}`, repl);
 	const data = await b.consultar(`SELECT t.CODIGO AS codigo, t.FILIAL AS filial, TRIM(t.DOCUMENTO) AS documento, DATE_FORMAT(t.VENCIMENTO, '%Y-%m-%d') AS vencimento,
 		(t.VALOR - IFNULL(t.DESCONTO, 0) + IFNULL(t.JUROS, 0) + IFNULL(t.VALOR_MULTA, 0) ${tipo === 'R' ? '+ IFNULL(t.ACRESCIMO, 0)' : ''}) AS valor,
-		${tipo === 'R' ? 'p.NOME' : "COALESCE(NULLIF(TRIM(p.NOME_FANTASIA), ''), p.RAZAO_SOCIAL)"} AS pessoa, ${tipo === 'R' ? 'p.CPF' : 'p.CNPJ'} AS documento_pessoa
+		${tipo === 'R' ? 'p.NOME' : "COALESCE(NULLIF(TRIM(p.NOME_FANTASIA), ''), p.RAZAO_SOCIAL)"} AS pessoa, ${tipo === 'R' ? 'p.CPF' : 'p.CNPJ'} AS documento_pessoa,
+		t.VALOR AS valor_titulo, IFNULL(t.DESCONTO, 0) AS desconto, IFNULL(t.JUROS, 0) AS juros, IFNULL(t.VALOR_MULTA, 0) AS multa, ${tipo === 'R' ? 'IFNULL(t.ACRESCIMO, 0)' : '0'} AS acrescimo
 		${base} ORDER BY ${texto ? 't.VENCIMENTO DESC' : 't.VENCIMENTO DESC'}, t.CODIGO DESC LIMIT :offset, :limite`, repl);
-	res.json({ total: Number(tot.total) || 0, data: data.map((x) => ({ ...x, valor: b.r2(x.valor), tipo })) });
+	const r2 = (x, c) => b.r2(x[c]);
+	res.json({ total: Number(tot.total) || 0, data: data.map((x) => ({ ...x, valor: r2(x, 'valor'), valor_titulo: r2(x, 'valor_titulo'), desconto: r2(x, 'desconto'), juros: r2(x, 'juros'), multa: r2(x, 'multa'), acrescimo: r2(x, 'acrescimo'), tipo })) });
 });
 
 /** Lançamentos não conciliados da conta (para escolher como sugestão da linha). */

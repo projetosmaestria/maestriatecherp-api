@@ -16,7 +16,7 @@ jest.mock('../../services/financeiro/baixa/banco', () => {
 });
 
 const ofx = require('../../services/financeiro/conciliacao/ofx');
-const { sugerir } = require('../../services/financeiro/conciliacao/sugestao');
+const { sugerir, parearJaConciliadas } = require('../../services/financeiro/conciliacao/sugestao');
 const of = require('../../services/financeiro/open_finance_service');
 const conciliacao = require('../../services/financeiro/conciliacao');
 const b = require('../../services/financeiro/baixa/banco');
@@ -202,5 +202,27 @@ describe('confirmação em lote (tudo ou nada)', () => {
 
 	test('conta não liberada ao usuário: 403', async () => {
 		await expect(conciliacao.confirmar(ctx(), { conta: 99, itens: [{ linha: 1 }] })).rejects.toMatchObject({ status: 403 });
+	});
+});
+
+describe('linha cujo título já foi baixado e conciliado fora da conciliação bancária', () => {
+	const linhas = [
+		{ codigo: 1, tipo: 'C', data: '2026-11-10', valor: 150 },
+		{ codigo: 2, tipo: 'C', data: '2026-11-10', valor: 150 },
+		{ codigo: 3, tipo: 'D', data: '2026-11-10', valor: 80 },
+		{ codigo: 4, tipo: 'C', data: '2026-11-10', valor: 99.9 },
+	];
+	test('liga ao lançamento conciliado de mesmo valor e tipo, o mais próximo primeiro, um lançamento por linha', () => {
+		const pares = parearJaConciliadas(linhas, [
+			{ id: 10, tipo: 'C', data: '2026-11-12', valor: '150.00' },
+			{ id: 11, tipo: 'C', data: '2026-11-10', valor: '150.00' },
+			{ id: 12, tipo: 'C', data: '2026-11-10', valor: '80.00' },
+			{ id: 13, tipo: 'C', data: '2026-11-20', valor: '99.90' },
+		]);
+		expect([...pares.entries()]).toEqual([[1, 11], [2, 10]]);
+	});
+	test('sem lançamento a mais: a segunda linha de mesmo valor continua pendente', () => {
+		const pares = parearJaConciliadas(linhas, [{ id: 11, tipo: 'C', data: '2026-11-11', valor: 150 }]);
+		expect([...pares.entries()]).toEqual([[1, 11]]);
 	});
 });

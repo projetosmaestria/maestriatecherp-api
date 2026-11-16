@@ -46,7 +46,7 @@ function baixado(titulo) {
 // INADIMPLENCIA zerados, RECEBIMENTO_ANTECIPADO, CLIENTE_CREDITO_ID e VALOR_ORIGINAL)
 const EXTRAS_RECEBER = ['RECEBIMENTO_ANTECIPADO', 'CLIENTE_CREDITO_ID', 'CARTORIO', 'CAUCAO', 'INADIMPLENCIA', 'VALOR_ORIGINAL'];
 
-async function gravarBaixa(t, tipo, codigo, { data, valorPago, desconto, juros, multa, codCaixa, extras = {} }) {
+async function gravarBaixa(t, tipo, codigo, { data, valorPago, desconto, juros, multa, acrescimo, codCaixa, extras = {} }) {
 	const dia = b.dataValida(data);
 	if (!dia) throw new b.ErroBaixa(422, 'Informe a data do pagamento.');
 	const sets = ['DATA_PGTO = :data', 'VALOR_PAGO = :valor', "PROVISAO = 'N'"];
@@ -54,6 +54,7 @@ async function gravarBaixa(t, tipo, codigo, { data, valorPago, desconto, juros, 
 	if (desconto !== undefined) { sets.push('DESCONTO = :desconto'); repl.desconto = b.r2(desconto); }
 	if (juros !== undefined) { sets.push('JUROS = :juros'); repl.juros = b.r2(juros); }
 	if (multa !== undefined) { sets.push('VALOR_MULTA = :multa'); repl.multa = b.r2(multa); }
+	if (acrescimo !== undefined && tipo === 'R') { sets.push('ACRESCIMO = :acrescimo'); repl.acrescimo = b.r2(acrescimo); }
 	if (codCaixa !== undefined) { sets.push('COD_CAIXA = :caixa'); repl.caixa = Number(codCaixa) || 0; }
 	if (tipo === 'R') {
 		for (const c of EXTRAS_RECEBER.filter((x) => extras[x] !== undefined)) { sets.push(`${c} = :x_${c}`); repl[`x_${c}`] = extras[c]; }
@@ -132,32 +133,33 @@ async function excluirPagarGerado(t, codigo) {
  * (valor pago = valor, na data, PROVISAO 'N'): o título que nasce pago fica fora da aprovação por alçada (gatilho de
  * ct_pagar), o que não acontece quando ele é inserido em aberto e baixado em seguida.
  */
-async function inserirPagar(t, { filial, documento, fornecedor, valor, data, historico, plano, centro, tipoPagamento, pago = false }) {
+async function inserirPagar(t, { filial, documento, fornecedor, valor, data, historico, plano, centro, tipoPagamento, projeto = 0, atividade = 0, pago = false }) {
 	// baixas-somente-leitura: só a baixa (gerarPagamentoBaixado) insere o título já pago
 	return b.inserir(`
 		INSERT INTO ${b.FIN()}.ct_pagar (FILIAL, DOCUMENTO, FORNECEDOR, VALOR, VENCIMENTO, HISTORICO, CENTRO_CUSTO, SERIE, DEPART, VALOR_PAGO,
 		       DATA_PGTO, PARCIAL, PERC_MULTA, PERC_JUROS, DATA_LANCAMENTO, DESCONTO, JUROS, CHAVE_MVTO, PARCELA, ACEITE, TIPO_PAGAMENTO,
-		       COMPETENCIA, IMPRESSO, AGRUP_ORIGEM, AGRUP_DESTINO, PROVISAO)
+		       COMPETENCIA, IMPRESSO, AGRUP_ORIGEM, AGRUP_DESTINO, PROVISAO, ID_PROJETO, ID_ATIVIDADE)
 		VALUES (:filial, :documento, :fornecedor, :valor, :data, :historico, :plano, 0, :centro, :valorPago, :dataPgto, 'N', 0, 0, :data, 0, 0, 0, 0, ' ',
-		       :tipoPagamento, :competencia, 'N', 0, 0, 'N')
+		       :tipoPagamento, :competencia, 'N', 0, 0, 'N', :projeto, :atividade)
 	`, {
 		filial, documento: String(documento || '').slice(0, 30), fornecedor, valor: b.r2(valor), data, historico: b.ascii(historico), plano: plano || 0,
 		centro: centro || 0, tipoPagamento: tipoPagamento || 0, competencia: b.competencia(data),
-		valorPago: pago ? b.r2(valor) : 0, dataPgto: pago ? data : '0000-00-00',
+		valorPago: pago ? b.r2(valor) : 0, dataPgto: pago ? data : '0000-00-00', projeto: Number(projeto) || null, atividade: Number(atividade) || null,
 	}, t);
 }
 
 /** INSERT de um título a receber ainda em aberto (título novo criado pela conciliação do extrato); devolve o CODIGO. */
-async function inserirReceber(t, { filial, documento, cliente, valor, data, historico, plano, centro, tipoRecebimento, vendedor }) {
+async function inserirReceber(t, { filial, documento, cliente, valor, data, historico, plano, centro, tipoRecebimento, vendedor, projeto = 0, atividade = 0 }) {
 	return b.inserir(`
 		INSERT INTO ${b.FIN()}.ct_receb (FILIAL, DOCUMENTO, CLIENTE, VALOR, VENCIMENTO, HISTORICO, CENTRO_CUSTO, SERIE, DEPART, VALOR_PAGO, DATA_PGTO,
 		       TIPO_RECEBIMENTO, COMPETENCIA, IMPRESSO, EM_REMESSA, PARCIAL, VENDEDOR, DATA_LANCAMENTO, DESCONTO, JUROS, ACRESCIMO, CHAVE_MVTO, PARCELA,
-		       PROVISAO, AGRUP_ORIGEM, AGRUP_DESTINO, COD_CAIXA)
+		       PROVISAO, AGRUP_ORIGEM, AGRUP_DESTINO, COD_CAIXA, ID_PROJETO, ID_ATIVIDADE)
 		VALUES (:filial, :documento, :cliente, :valor, :data, :historico, :plano, 0, :centro, 0, '0000-00-00',
-		       :tipoRecebimento, :competencia, 'N', 'N', 'N', :vendedor, :data, 0, 0, 0, 0, 1, 'N', 0, 0, 0)
+		       :tipoRecebimento, :competencia, 'N', 'N', 'N', :vendedor, :data, 0, 0, 0, 0, 1, 'N', 0, 0, 0, :projeto, :atividade)
 	`, {
 		filial, documento: String(documento || '').slice(0, 20), cliente, valor: b.r2(valor), data, historico: b.ascii(historico), plano: plano || 0,
 		centro: centro || 0, tipoRecebimento: tipoRecebimento || 0, competencia: b.competencia(data), vendedor: vendedor || 0,
+		projeto: Number(projeto) || null, atividade: Number(atividade) || null,
 	}, t);
 }
 

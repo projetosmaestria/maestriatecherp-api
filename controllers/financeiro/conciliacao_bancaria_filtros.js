@@ -15,7 +15,7 @@ const PUB = () => bancoEmpresa.banco('publico');
 const PRI = () => bancoEmpresa.banco('principal');
 
 const SITUACAO_LINHA = "CASE WHEN IFNULL(l.CONCILIADO, 'N') = 'S' THEN 'C' WHEN IFNULL(l.IGNORADA, 'N') = 'S' THEN 'I' ELSE 'P' END";
-const ACOES = { L: 'Lançamento já existente', T: 'Baixa de título', N: 'Título novo', D: 'Lançamento direto (regra)', P: 'Conta a pagar da regra', X: 'Transferência' };
+const ACOES = { L: 'Lançamento já existente', J: 'Já conciliado no SAX', T: 'Baixa de título', N: 'Título novo', D: 'Lançamento direto (regra)', P: 'Conta a pagar da regra', X: 'Transferência' };
 
 function camposExtrato() {
 	return {
