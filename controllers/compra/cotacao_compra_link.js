@@ -4,6 +4,8 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const linkCalc = require('../../services/compras/cotacao_link');
+const xkeychat = require('../../services/integracao/xkeychat');
+const fila = require('../../services/integracao/xkeychat_fila');
 const { smtpDaEmpresa } = require('../financeiro/faturamento_acoes');
 const { interno: c } = require('./cotacao_compra');
 const { interno: acoes } = require('./cotacao_compra_acoes');
@@ -15,6 +17,8 @@ const { interno: acoes } = require('./cotacao_compra_acoes');
  *                                                         vez — o banco guarda só o SHA-256. O front (Quotations::link) cifra
  *                                                         o token com o CNPJ (chave LINK_PUBLICO_CHAVE do front) e monta a URL.
  *   POST /cotacoes_compra/:id/link/:fornecedor/envio      registra o envio (W WhatsApp, C link copiado, E e-mail por mailto:)
+ *   POST /cotacoes_compra/:id/link/:fornecedor/whatsapp   envia o link pelo XKEYchat da empresa da cotação (fila de envios), quando
+ *                                                         ativo; sem ele o front abre o WhatsApp Web (wa.me) e registra com /envio
  *   POST /cotacoes_compra/:id/link/:fornecedor/email      envia o link por e-mail pelo SMTP da empresa (o mesmo da NF-e), com
  *                                                         cópia para o comprador; sem SMTP, 422 com sem_smtp (o front usa mailto:)
  *   POST /cotacoes_compra/:id/link/:fornecedor/revogar    encerra o link
@@ -26,7 +30,7 @@ const { interno: acoes } = require('./cotacao_compra_acoes');
 
 const P = () => bancoEmpresa.prefixo();
 const { consultar, executar, agora, dataHoraBr } = c;
-const CANAIS = { W: 'WhatsApp', C: 'link copiado', E: 'e-mail' };
+const CANAIS = { W: 'WhatsApp', X: 'WhatsApp pelo XKEYchat', C: 'link copiado', E: 'e-mail' };
 const LINK_FORMATO = /^https?:\/\/[^\s"'<>]{1,400}\/cotacao\/[A-Za-z0-9_-]{60,200}$/;
 
 const codigoDe = (req) => Number(helper.verificarDecodificarPk(req.params.id)) || 0;
@@ -136,6 +140,8 @@ async function gerar(req, res) {
 				celular: f.celular || '', whatsapp: linkCalc.celularWhatsapp(f.celular),
 			},
 			comprador_email: await emailDoComprador(k),
+			// Caminho do WhatsApp: pelo XKEYchat da empresa (fila de envios) ou, sem ele, o WhatsApp Web (wa.me)
+			xkeychat: !!(k.filial && (await xkeychat.ativo(k.filial))),
 		});
 	} catch (erro) {
 		if (erro.status === 409) return res.status(409).json({ message: 'A cotação não está mais em aberto.' });
@@ -156,6 +162,48 @@ async function gravarEnvio(req, k, f, canal, para) {
 		antes: { envio: f.link.enviado_em ? `${dataHoraBr(f.link.enviado_em)} (${CANAIS[f.link.enviado_canal] || ''})` : '' },
 		depois: { envio: `${dataHoraBr(agora().dataHora)} (${CANAIS[canal]}${para ? ` para ${para}` : ''})` },
 	});
+}
+
+/**
+ * POST /cotacoes_compra/:id/link/:fornecedor/whatsapp — { link, para } — envia o link pelo XKEYchat da empresa da cotação:
+ * a mensagem padrão (Empresas > Parâmetros da empresa) com o link entra na fila de envios (origem "cotacao", fornecedor no
+ * envio) e sai sem esperar; o atendente é o do comprador (cad_vend.HELENA_ID), para a resposta cair com ele. Fornecedor não
+ * tem "não receber WhatsApp" (o opt-out é só do cliente). Depois de enviado, o histórico do envio guarda o texto sem o link.
+ * Sem o XKEYchat ativo: 409 com sem_xkeychat (o front abre o WhatsApp Web).
+ */
+async function whatsapp(req, res) {
+	try {
+		const ok = await cotacaoEFornecedor(req, res, 'enviar o link da cotação ao fornecedor');
+		if (!ok) return;
+		const { k, f } = ok;
+		if (!podeTerLink(res, k, f)) return;
+		if (!f.link.ativo) return res.status(409).json({ message: `${f.nome} não tem link ativo. Gere o link antes de enviar.` });
+		if (!k.filial || !(await xkeychat.ativo(k.filial))) {
+			return res.status(409).json({ message: `O XKEYchat não está ativo para a empresa ${k.filial || 'da cotação'}: o envio abre o WhatsApp Web.`, sem_xkeychat: true });
+		}
+		const link = String((req.body && req.body.link) || '').trim();
+		if (!LINK_FORMATO.test(link)) return res.status(422).json({ message: 'Link da cotação inválido. Gere o link de novo.' });
+		const telefone = xkeychat.telefone((req.body && req.body.para) || f.celular);
+		if (!telefone) return res.status(422).json({ message: `${f.nome} não tem celular válido no cadastro (DDD + número). Corrija o celular do fornecedor ou envie por e-mail.`, erros: ['Celular do fornecedor inválido ou vazio.'] });
+
+		const { texto } = await mensagemDoEnvio(k, f);
+		let mensagem = linkCalc.preencherMensagem(texto, { link });
+		if (!mensagem.includes(link)) mensagem = `${mensagem.trim()}\n${link}`;
+		const [r] = await fila.enfileirar([{
+			empresaId: k.filial, origem: 'cotacao', registroTabela: 'cad_cota', registroId: k.codigo, fornecedorId: f.fornecedor,
+			destinatario: f.nome, telefone, texto: mensagem, opcoes: { vendedor: k.comprador_codigo || 0, ocultar_links: true },
+		}], { usuarioId: req.userId });
+		if (!r || r.situacao !== 'PENDENTE') return res.status(422).json({ message: (r && r.motivo) || 'O XKEYchat não aceitou o envio.' });
+		fila.processarAgora(r.ids || [r.id]);
+		await gravarEnvio(req, k, f, 'X', telefone);
+		res.json({
+			message: `Link na fila de envio do XKEYchat para ${f.nome} (${telefone}). Acompanhe em Integrações > Envios do XKEYchat.`,
+			envio: r.id, para: telefone, xkeychat: true,
+		});
+	} catch (erro) {
+		console.error('Erro ao enviar o link da cotação pelo XKEYchat:', erro);
+		res.status(500).json({ message: 'Erro ao enviar o link pelo XKEYchat.' });
+	}
 }
 
 /** POST /cotacoes_compra/:id/link/:fornecedor/envio — { canal: W|C|E, para } (WhatsApp aberto, link copiado ou mailto:). */
@@ -252,4 +300,4 @@ async function revogar(req, res) {
 	}
 }
 
-module.exports = { gerar, envio, email, revogar };
+module.exports = { gerar, envio, email, whatsapp, revogar };

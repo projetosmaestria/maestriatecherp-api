@@ -63,6 +63,17 @@ const UnidadeMedida = database.define('cad_unid', {
         defaultValue: 'tpvPeso',
         field: 'UNIDADE_BALANCA'
     },
+    // Unidade no XKEY PDV (POSControle): código e nome (só aparecem na tela com a integração ligada)
+    poscontrole_id: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'POSCONTROLE_ID'
+    },
+    poscontrole_name: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'POSCONTROLE_NAME'
+    },
 })
 
 module.exports = UnidadeMedida;

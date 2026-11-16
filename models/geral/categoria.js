@@ -29,6 +29,13 @@ const Categoria = database.define('cad_categ', {
         type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
+    },
+    // Enviar às integrações de loja virtual/marketplace (desktop: "Site")
+    no_site: {
+        type: Sequelize.ENUM(['N', 'S']),
+        allowNull: true,
+        defaultValue: 'N',
+        field: 'NO_SITE'
     }
 })
 

@@ -17,10 +17,16 @@ const TIPOS = {
 	ACIMA_DO_VENDIDO: 'Acima do vendido',
 	LOTE_SERIE: 'Lote / série',
 	PRODUTO_INATIVO: 'Produto inativo',
+	// Conferência do recebimento (pedido de compra)
+	AVARIA: 'Avaria',
+	FALTA: 'Falta no recebimento',
 	OUTRO: 'Outro',
 };
 
 const RESULTADOS = { A: 'Em andamento', I: 'Completa', P: 'Parcial', C: 'Cancelada' };
+
+// Separação do pedido de venda (SAX Separação e aplicativo) ou conferência do recebimento do pedido de compra
+const TIPOS_PEDIDO = { V: 'Venda (separação)', C: 'Compra (conferência do recebimento)' };
 
 const num = (v) => Number(v) || 0;
 const arred = (v, casas = 2) => Math.round(v * 10 ** casas) / 10 ** casas;
@@ -32,7 +38,8 @@ function taxaErro(ocorrencias, leituras, ocorrenciasSessoes = ocorrencias) {
 	return denominador > 0 ? arred((oc / denominador) * 100) : 0;
 }
 
-const rotuloTipo = (tipo) => TIPOS[tipo] || (tipo ? String(tipo) : 'Outro');
+// Na conferência do recebimento (compra), "acima do vendido" é acima do pedido
+const rotuloTipo = (tipo, tipoPedido) => (tipoPedido === 'C' && tipo === 'ACIMA_DO_VENDIDO' ? 'Acima do pedido' : TIPOS[tipo] || (tipo ? String(tipo) : 'Outro'));
 
 /**
  * Junta as consultas em um resumo.
@@ -45,7 +52,7 @@ const rotuloTipo = (tipo) => TIPOS[tipo] || (tipo ? String(tipo) : 'Outro');
  *   colabSessoes: [{ usuario, nome, apelido, sessoes, leituras, ocorrencias }]
  *   diasOcorrencias: [{ dia, qtd }], diasSessoes: [{ dia, leituras, ocorrencias }]
  */
-function montarResumo({ sessoes = {}, totalOcorrencias = 0, porTipo = [], produtos = [], produtosTipos = [], colabOcorrencias = [], colabSessoes = [], diasOcorrencias = [], diasSessoes = [], limite = 10, filtrosSoOcorrencia = false } = {}) {
+function montarResumo({ sessoes = {}, totalOcorrencias = 0, porTipo = [], produtos = [], produtosTipos = [], colabOcorrencias = [], colabSessoes = [], diasOcorrencias = [], diasSessoes = [], limite = 10, filtrosSoOcorrencia = false, tipoPedido = '' } = {}) {
 	const totais = {
 		sessoes: num(sessoes.sessoes),
 		leituras: num(sessoes.leituras),
@@ -56,7 +63,7 @@ function montarResumo({ sessoes = {}, totalOcorrencias = 0, porTipo = [], produt
 	totais.media_por_sessao = totais.sessoes ? arred(totais.ocorrencias / totais.sessoes) : 0;
 
 	const tipos = porTipo
-		.map((t) => ({ tipo: t.tipo, rotulo: rotuloTipo(t.tipo), qtd: num(t.qtd) }))
+		.map((t) => ({ tipo: t.tipo, rotulo: rotuloTipo(t.tipo, tipoPedido), qtd: num(t.qtd) }))
 		.filter((t) => t.qtd > 0)
 		.sort((a, b) => b.qtd - a.qtd || a.rotulo.localeCompare(b.rotulo));
 	tipos.forEach((t) => { t.percentual = totais.ocorrencias ? arred((t.qtd / totais.ocorrencias) * 100, 1) : 0; });
@@ -66,7 +73,7 @@ function montarResumo({ sessoes = {}, totalOcorrencias = 0, porTipo = [], produt
 	for (const linha of produtosTipos) {
 		const chave = num(linha.produto);
 		if (!tiposDoProduto.has(chave)) tiposDoProduto.set(chave, []);
-		tiposDoProduto.get(chave).push({ tipo: linha.tipo, rotulo: rotuloTipo(linha.tipo), qtd: num(linha.qtd) });
+		tiposDoProduto.get(chave).push({ tipo: linha.tipo, rotulo: rotuloTipo(linha.tipo, tipoPedido), qtd: num(linha.qtd) });
 	}
 	const rankingProdutos = produtos
 		.filter((p) => num(p.produto) > 0) // código não encontrado não é um item
@@ -131,4 +138,4 @@ function montarResumo({ sessoes = {}, totalOcorrencias = 0, porTipo = [], produt
 	return { totais, por_tipo: tipos, produtos: rankingProdutos, colaboradores: rankingColaboradores, evolucao, filtros_so_ocorrencia: !!filtrosSoOcorrencia };
 }
 
-module.exports = { montarResumo, taxaErro, rotuloTipo, TIPOS, RESULTADOS };
+module.exports = { montarResumo, taxaErro, rotuloTipo, TIPOS, RESULTADOS, TIPOS_PEDIDO };

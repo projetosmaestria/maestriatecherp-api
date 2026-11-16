@@ -15,6 +15,8 @@ const colunasGrid = require('../../utils/colunas_grid');
 const filtrosCliente = require('./cliente_filtros');
 const cadastro = require('./cliente_cadastro');
 const parametrosCliente = require('../../utils/parametros_cliente');
+const projuris = require('../../utils/projuris_campo');
+const xkeychatVinculos = require('../../services/integracao/xkeychat_vinculos');
 
 // Cadastros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 001 - Cadastro
 const P = {
@@ -65,8 +67,13 @@ const LOG = {
 		cep: 'CEP', endereco: 'Endereço', numero: 'Número', complemento: 'Complemento', bairro: 'Bairro', cidade: 'Cidade', estado: 'UF', codigo_ibge: 'Código IBGE', pais: 'País',
 		vendedor_id: 'Vendedor', rede_grupo_id: 'Rede/grupo', subregioes: 'Sub-regiões', contatos: 'Contatos',
 		...cadastro.ROTULOS,
+		projuris_id: projuris.ROTULO,
+		nao_receber_whatsapp: xkeychatVinculos.ROTULO_OPT_OUT,
 	},
 };
+// Código da pessoa no ProJuris (a sincronização grava; a tela corrige): fora do model, ver utils/projuris_campo.js
+const TABELA_CLIENTE = () => `${bancoEmpresa.banco('publico')}.cad_clie`;
+const lerProjuris = (codigo) => projuris.ler(publico, TABELA_CLIENTE(), 'CODIGO', Number(helper.verificarDecodificarPk(codigo)) || 0);
 const CAMPOS_LOG = Object.keys(LOG.rotulos).filter((c) => !['subregioes', 'contatos'].includes(c) && !cadastro.ROTULOS[c]);
 const CAMPOS_TEXTO = { nome: 100, apelido: 100, rg: 20, telefone: 15, telefone_res: 15, celular: 15, site: 50, cep: 9, endereco: 100, numero: 10, complemento: 100, bairro: 50, cidade: 50, codigo_ibge: 7, pais: 50 };
 
@@ -138,6 +145,8 @@ async function paraLog(cliente) {
 	dados.subregioes = n.subregioes.map((s) => s.nome).join(', ');
 	dados.contatos = n.contatos.map((ct) => [ct.nome, ct.setor, ct.telefone || ct.celular, ct.ramal ? `ramal ${ct.ramal}` : '', ct.fax ? `fax ${ct.fax}` : '', ct.email, String(ct.data_nasc || '').slice(0, 10) > '1900-01-01' ? `nasc. ${String(ct.data_nasc).slice(0, 10).split('-').reverse().join('/')}` : '', ct.comprador === 'S' ? 'comprador' : '', ct.receber_catalogo === 'S' ? 'recebe catálogo' : '', ct.ativo === 'N' ? 'inativo' : ''].filter(Boolean).join(' · ')).sort().join('; ');
 	Object.assign(dados, cadastro.paraLog(c, await cadastro.listasDoCliente(Number(helper.verificarDecodificarPk(c.codigo)))));
+	dados.projuris_id = await lerProjuris(c.codigo);
+	dados.nao_receber_whatsapp = (await xkeychatVinculos.lerCliente(helper.verificarDecodificarPk(c.codigo))) === 'S' ? 'Sim' : 'Não';
 	return dados;
 }
 
@@ -228,7 +237,9 @@ async function montarDados(body, atual, regras) {
 		const tabelas = listas.tabelas || (atual ? await publico.query('SELECT COD_TABELA tabela FROM tabprecos_cliente WHERE CLIENTE = :c', { replacements: { c: Number(helper.verificarDecodificarPk(atual.codigo)) }, type: QueryTypes.SELECT }) : []);
 		cadastro.conferirObrigatorios(regras, final, tabelas, problemas);
 	}
-	return { dados, problemas, listas };
+	const pj = projuris.doCorpo(body, 'numero');
+	if (pj.problema) problemas.push(pj.problema);
+	return { dados, problemas, listas, projuris: pj };
 }
 
 // Permissões especiais: só quando o valor realmente muda
@@ -278,7 +289,7 @@ module.exports.index = async function (req, res) {
 		params.somente_total = req.query.somente_total === '1'
 		if (req.query.colunas) {
 			const catalogo = filtrosCliente.colunas()
-			params.colunas_extra = colunasGrid.colunasValidas(catalogo, req.query.colunas)
+			params.colunas_extra = colunasGrid.colunasValidas(catalogo, req.query.colunas, await filtrosCliente.permitido(req))
 				.filter((c) => catalogo[c].sql).map((c) => [catalogo[c].sql, `col_${c}`])
 		}
 		const clientes = await ClienteService.list(params)
@@ -310,6 +321,8 @@ module.exports.read = async function (req, res) {
 		cliente.subregioes_dados = (await nomes(cliente)).subregioes
 		const codigoCliente = Number(helper.verificarDecodificarPk(cliente.codigo))
 		cliente.listas = await cadastro.listasDoCliente(codigoCliente)
+		cliente.projuris_id = await lerProjuris(codigoCliente)
+		cliente.nao_receber_whatsapp = await xkeychatVinculos.lerCliente(codigoCliente)
 		cliente.data_nasc = /^\d{4}-\d{2}-\d{2}/.test(String(cliente.data_nasc || '')) && String(cliente.data_nasc).slice(0, 10) > '1900-01-01' ? String(cliente.data_nasc).slice(0, 10) : ''
 		// Cadastro antigo com o tipo de recebimento só no campo TIPO_REC: sugerido como padrão (gravado no campo novo ao salvar)
 		if (!cliente.listas.tipos.length && !Number(cliente.tipo_recebimento_id)) {
@@ -443,7 +456,7 @@ module.exports.create = async function (req, res) {
 		if (!body.pais) body.pais = '1058'
 		if (body.limite_credito === undefined && regras.limite_credito_padrao) body.limite_credito = regras.limite_credito_padrao
 
-		const { dados, problemas, listas } = await montarDados(body, null, regras)
+		const { dados, problemas, listas, projuris: pj } = await montarDados(body, null, regras)
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') })
 		const negado = await conferirPermissoesEspeciais(req, res, dados, null)
 		if (negado) return negado
@@ -458,6 +471,9 @@ module.exports.create = async function (req, res) {
 		if (!Array.isArray(dados.contatos)) dados.contatos = []
 		const cliente = await ClienteService.create(dados)
 		await cadastro.gravarListas(cliente.codigo, listas)
+		if (pj.veio && pj.valor !== null) await projuris.gravar(publico, TABELA_CLIENTE(), 'CODIGO', Number(helper.verificarDecodificarPk(cliente.codigo)) || 0, pj.valor)
+		const optOut = xkeychatVinculos.optOutDoCorpo(body)
+		if (optOut.veio) await xkeychatVinculos.gravarCliente(helper.verificarDecodificarPk(cliente.codigo), optOut.valor)
 		await auditoria.registrar(req, { ...LOG, registroId: cliente.codigo, acao: 'I', depois: await paraLog(cliente), descricao: cliente.apelido || cliente.nome })
 		res.json(cliente)
 	}catch(erro){
@@ -477,7 +493,7 @@ module.exports.update = async function (req, res) {
 		}
 
 		const regras = await parametrosCliente.regras()
-		const { dados, problemas, listas } = await montarDados(req.body || {}, atual, regras)
+		const { dados, problemas, listas, projuris: pj } = await montarDados(req.body || {}, atual, regras)
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') })
 		const negado = await conferirPermissoesEspeciais(req, res, dados, atual)
 		if (negado) return negado
@@ -486,6 +502,10 @@ module.exports.update = async function (req, res) {
 		dados.codigo = codigo
 		let cliente = await ClienteService.update(dados)
 		await cadastro.gravarListas(codigo, listas)
+		if (pj.veio) await projuris.gravar(publico, TABELA_CLIENTE(), 'CODIGO', codigo, pj.valor)
+		// "Não receber mensagens por WhatsApp" (XKEYchat): fora do model, ver services/integracao/xkeychat_vinculos.js
+		const optOut = xkeychatVinculos.optOutDoCorpo(req.body || {})
+		if (optOut.veio) await xkeychatVinculos.gravarCliente(codigo, optOut.valor)
 		// Troca de vendedor entra no mesmo histórico que o desktop grava
 		const depois = await Cliente.findOne({ where: { codigo }, raw: true })
 		await require('./cliente_acoes').registrarTrocaVendedor(req, codigo, atual.vendedor_id, depois && depois.vendedor_id).catch((e) => console.error('Histórico de vendedor:', e.message))

@@ -17,6 +17,14 @@ const executar = (sql, replacements) => db_principal.query(sql, { replacements }
 
 // Telas com filtros avançados: catálogo de campos e quem pode usar cada campo
 const TELAS = {
+	xkeychat_envios: () => {
+		const f = require('../integracao/xkeychat_filtros');
+		return { nome: 'Envios do XKEYchat', campos: f.campos(), permitido: f.permitido };
+	},
+	pendencias_integracao: () => {
+		const f = require('./pendencias_integracao_filtros');
+		return { nome: 'Pendências de integração', campos: f.campos(), permitido: f.permitido };
+	},
 	pagamento_remessa: () => {
 		const f = require('../financeiro/pagamento_remessa_filtros');
 		return { nome: 'Remessas de pagamento', campos: f.campos(), permitido: f.permitido };
@@ -158,6 +166,10 @@ const TELAS = {
 		const f = require('../imobiliaria/contrato_adm_extra_filtros');
 		return { nome: 'Lançamentos extras do proprietário', campos: f.campos(), permitido: f.permitido };
 	},
+	extras_locacao: () => {
+		const f = require('../imobiliaria/locacao_extra_filtros');
+		return { nome: 'Lançamentos extras da locação', campos: f.campos(), permitido: f.permitido };
+	},
 	locacoes: () => {
 		const f = require('../imobiliaria/locacao_filtros');
 		return { nome: 'Contratos de locação', campos: f.campos(), permitido: f.permitido };
@@ -251,6 +263,18 @@ const TELAS = {
 		const f = require('./projeto_filtros');
 		return { nome: 'Projetos (obras)', campos: f.campos(), permitido: f.permitido };
 	},
+	projeto_atividades: () => {
+		const f = require('./projeto_atividade_filtros');
+		return { nome: 'Atividades do projeto', campos: f.campos(), permitido: f.permitido };
+	},
+	avaliacao_fornecedor: () => {
+		const f = require('../compra/avaliacao_fornecedor_filtros');
+		return { nome: 'Avaliação de fornecedores', campos: f.campos(), permitido: f.permitido };
+	},
+	fornecedor_ocorrencia: () => {
+		const f = require('../compra/fornecedor_ocorrencia_filtros');
+		return { nome: 'Ocorrências de fornecedor', campos: f.campos(), permitido: f.permitido };
+	},
 	lotes_series: () => {
 		const f = require('../compra/lote_serie_filtros');
 		return { nome: 'Lotes e séries', campos: f.campos(), permitido: f.permitido };
@@ -290,6 +314,14 @@ const TELAS = {
 	feriados: () => {
 		const f = require('../financeiro/feriado_filtros');
 		return { nome: 'Feriados', campos: f.campos(), permitido: f.permitido };
+	},
+	modelos_documentos: () => {
+		const f = require('./documento_modelo_filtros');
+		return { nome: 'Modelos de documentos', campos: f.campos(), permitido: f.permitido };
+	},
+	modelos_carta_cobranca: () => {
+		const f = require('../financeiro/modelo_carta_filtros');
+		return { nome: 'Modelos de carta de cobrança', campos: f.campos(), permitido: f.permitido };
 	},
 	bandeiras_cartao: () => {
 		const f = require('../financeiro/cartao_bandeira_filtros');
@@ -395,6 +427,41 @@ const TELAS = {
 		const f = require('../compra/produto_filtros');
 		return { nome: 'Produtos', campos: f.camposCompletos, permitido: f.permissaoDosCampos };
 	},
+	// Cadastros > Produtos > Grades
+	grades: () => {
+		const f = require('./grade_filtros');
+		return { nome: 'Grades', campos: () => f.camposCompletos(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Características de grade
+	caracteristicas_grade: () => {
+		const f = require('./carac_grade_filtros');
+		return { nome: 'Características de grade', campos: f.campos(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Marcas
+	marcas_produtos: () => {
+		const f = require('./marca_filtros');
+		return { nome: 'Marcas de produtos', campos: f.campos(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Grupos
+	grupos_produtos: () => {
+		const f = require('./grupo_filtros');
+		return { nome: 'Grupos de produtos', campos: f.campos(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Subgrupos
+	subgrupos_produtos: () => {
+		const f = require('./subgrupo_filtros');
+		return { nome: 'Subgrupos de produtos', campos: f.campos(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Categorias
+	categorias_produtos: () => {
+		const f = require('./categoria_filtros');
+		return { nome: 'Categorias de produtos', campos: f.campos(), permitido: f.permitido };
+	},
+	// Cadastros > Produtos > Unidades de medida
+	unidades_medida: () => {
+		const f = require('../compra/unidade_medida_filtros');
+		return { nome: 'Unidades de medida', campos: f.campos(), permitido: f.permitido };
+	},
 	atividades: () => {
 		const f = require('../parametro/atividade_filtros');
 		return { nome: 'Atividades e profissões', campos: f.campos(), permitido: f.permitido };
@@ -427,7 +494,7 @@ const TELAS = {
 		const f = require('../ppcp/ordens_producao_filtros');
 		return { nome: 'Ordens de produção', campos: f.campos(), permitido: f.permitido };
 	},
-	...Object.fromEntries(Object.entries({ vendas_pedidos: 'Pedidos de venda', vendas_orcamentos: 'Orçamentos de venda', vendas_os: 'Ordens de serviço' })
+	...Object.fromEntries(Object.entries({ vendas_pedidos: 'Pedidos de venda', vendas_orcamentos: 'Orçamentos de venda', vendas_os: 'Ordens de serviço', vendas_contratos: 'Contratos de venda' })
 		.map(([chave, nome]) => [chave, () => {
 			const f = require('../vendas/pedido_venda_filtros');
 			return { nome, campos: f.campos(f.TELAS_GRID[chave]), permitido: f.permitido };

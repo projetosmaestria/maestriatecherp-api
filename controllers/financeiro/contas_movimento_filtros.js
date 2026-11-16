@@ -91,6 +91,7 @@ function campos() {
 		get plano_pix() { return { rotulo: 'Plano financeiro do Pix', grupo: 'Integrações', tipo: 'texto', sql: `IFNULL(${NOME_PLANO_PIX()}, '')` }; },
 		get centro_pix() { return { rotulo: 'Centro de custo do Pix', grupo: 'Integrações', tipo: 'texto', sql: `IFNULL(${NOME_CENTRO_PIX()}, '')` }; },
 		nextop_id: { rotulo: 'ID na Nextop', grupo: 'Integrações', tipo: 'numero', sql: 'IFNULL(ct_mvto.NEXTOP_ID, 0)' },
+		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integrações', tipo: 'texto', sql: "NULLIF(TRIM(ct_mvto.PROJURIS_ID), '')", ajuda: 'Conta do ProJuris ligada a esta conta. Vazio: sem vínculo.' },
 		id_interna: { rotulo: 'ID interna', grupo: 'Integrações', tipo: 'numero', sql: 'IFNULL(ct_mvto.ID_INTERNA, 0)' },
 
 		// Contabilidade
@@ -158,6 +159,7 @@ function colunas() {
 		get plano_pix() { return { rotulo: 'Plano financeiro do Pix', grupo: 'Integrações', tipo: 'texto', sql: NOME_PLANO_PIX() }; },
 		get centro_pix() { return { rotulo: 'Centro de custo do Pix', grupo: 'Integrações', tipo: 'texto', sql: NOME_CENTRO_PIX() }; },
 		nextop_id: { rotulo: 'ID na Nextop', grupo: 'Integrações', tipo: 'numero', sql: 'NULLIF(ct_mvto.NEXTOP_ID, 0)' },
+		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integrações', tipo: 'texto', sql: "NULLIF(TRIM(ct_mvto.PROJURIS_ID), '')" },
 		get conta_contabil() { return { rotulo: 'Conta contábil', grupo: 'Contabilidade', tipo: 'texto', sql: NOME_CONTA_CONTABIL() }; },
 	};
 }
@@ -172,9 +174,9 @@ const ATALHOS = [
 	{ nome: 'Sem colaborador liberado', definicao: { op: 'E', itens: [{ campo: 'colaboradores', operador: 'igual', valor: 0 }] } },
 ];
 
-/** Todos os campos valem para quem consulta a tela. */
-async function permitido() {
-	return () => true;
+/** Todos os campos valem para quem consulta a tela, menos o código no ProJuris sem a integração ligada (utils/projuris_campo.js). */
+async function permitido(req) {
+	return require('../../utils/projuris_campo').permitido(req);
 }
 
 /** GET /contas_movimento/filtros — campos, operadores, opções das listas e filtros prontos. */

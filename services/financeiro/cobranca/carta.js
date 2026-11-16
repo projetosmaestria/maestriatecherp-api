@@ -13,7 +13,9 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
  *   »»[LOOPVENCIDAS]: a linha seguinte se repete para cada título vencido do cliente (»N1, »G4 parcela, »G5, »G6);
  *   »»[LOOPAVENCER]: idem para os títulos a vencer (»N2, »G7, »G8, »G9). No desktop o laço "a vencer" lia a consulta
  *   errada; aqui ele traz os títulos a vencer.
- * Formatos WHATSAPP_OFICIAL e WHATSAPP_MODELO_MENSAGEM (templates da Helena) não são enviados pelo SAX Web.
+ * Formatos WHATSAPP_OFICIAL e WHATSAPP_MODELO_MENSAGEM (modelos aprovados do XKEYchat): o texto é o do modelo no XKEYchat;
+ * cada variável do modelo (WHATSAPP_OFICIAL_VARIAVEIS, JSON [{ id, value }]) recebe o valor com os mesmos marcadores »XX
+ * (parametrosDoModelo). Anexo: WHATSAPP_OFICIAL_ANEXO = DOCUMENTO_BOLETO manda o boleto junto com o modelo.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -25,9 +27,11 @@ const n = (v) => Number(v) || 0;
 const t = (v) => String(v === undefined || v === null ? '' : v).trim();
 
 const FORMATOS = {
-	EMAIL_HTML: 'E-mail (HTML)', WHATSAPP_TEXT: 'WhatsApp (texto)', WHATSAPP_OFICIAL: 'WhatsApp oficial (Helena)', WHATSAPP_MODELO_MENSAGEM: 'WhatsApp modelo de mensagem (Helena)',
+	EMAIL_HTML: 'E-mail (HTML)', WHATSAPP_TEXT: 'WhatsApp (texto)', WHATSAPP_OFICIAL: 'WhatsApp oficial (XKEYchat)', WHATSAPP_MODELO_MENSAGEM: 'WhatsApp modelo de mensagem (XKEYchat)',
 };
-const FORMATOS_WEB = ['EMAIL_HTML', 'WHATSAPP_TEXT'];
+const FORMATOS_WEB = ['EMAIL_HTML', 'WHATSAPP_TEXT', 'WHATSAPP_OFICIAL', 'WHATSAPP_MODELO_MENSAGEM'];
+const FORMATOS_MODELO = ['WHATSAPP_OFICIAL', 'WHATSAPP_MODELO_MENSAGEM'];
+const FORMATOS_WHATSAPP = ['WHATSAPP_TEXT', ...FORMATOS_MODELO];
 const MESES = ['JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
 
 const dataIso = (d) => {
@@ -50,21 +54,61 @@ function decodificar(valor) {
 	return texto.split('¤').join('"').split('¥').join(String.fromCharCode(92));
 }
 
-/** Modelos de carta da empresa (sem o texto). */
-async function modelos(filial) {
-	const linhas = await consultar(`SELECT ID id, FILIAL filial, FORMATO formato, TRIM(DESCRICAO) descricao, LENGTH(CONFIGURACAO) tamanho
-		FROM ${PRI()}.configuracao_carta_cobranca WHERE FILIAL = :filial ORDER BY ID`, { filial });
-	return linhas.map((m) => ({
-		id: n(m.id), filial: n(m.filial), formato: m.formato, formato_nome: FORMATOS[m.formato] || m.formato, descricao: m.descricao,
-		vazio: !n(m.tamanho), disponivel_web: FORMATOS_WEB.includes(m.formato) && n(m.tamanho) > 0,
-	}));
+/*
+ * Coluna ATIVO do modelo (script_carta_cobranca_ajustes.sql). Base que ainda não rodou o script: todo modelo é ativo.
+ * Conferida uma vez por prefixo (uma instalação atende várias empresas).
+ */
+const temAtivoCache = new Map();
+async function temColunaAtivo() {
+	const prefixo = P();
+	if (!temAtivoCache.has(prefixo)) {
+		const [l] = await consultar(`SELECT COUNT(*) q FROM information_schema.COLUMNS
+			WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'configuracao_carta_cobranca' AND COLUMN_NAME = 'ATIVO'`, { banco: PRI() }).catch(() => [{ q: 0 }]);
+		temAtivoCache.set(prefixo, n(l && l.q) > 0);
+	}
+	return temAtivoCache.get(prefixo);
+}
+/** Expressão SQL da situação do modelo ('S'/'N'), com o apelido da tabela (ex.: 'm.'). */
+const sqlAtivo = async (apelido = '') => ((await temColunaAtivo()) ? `IFNULL(${apelido}ATIVO, 'S')` : "'S'");
+
+/**
+ * Modelos de carta da empresa (sem o texto). Os inativos não aparecem para escolha (envio manual); a tela de regras
+ * da cobrança automática pede todos ({ inativos: true }) para mostrar o modelo inativo que a regra já usa.
+ */
+async function modelos(filial, { inativos = false } = {}) {
+	const ativo = await sqlAtivo();
+	const linhas = await consultar(`SELECT ID id, FILIAL filial, FORMATO formato, TRIM(DESCRICAO) descricao, LENGTH(CONFIGURACAO) tamanho,
+		TRIM(CONVERT(WHATSAPP_OFICIAL_TEMPLATE_ID USING utf8)) template, WHATSAPP_OFICIAL_ANEXO anexo, ${ativo} ativo
+		FROM ${PRI()}.configuracao_carta_cobranca WHERE FILIAL = :filial ${inativos ? '' : `AND ${ativo} = 'S'`} ORDER BY ID`, { filial });
+	return linhas.map((m) => {
+		const ehModelo = FORMATOS_MODELO.includes(m.formato);
+		const vazio = ehModelo ? !t(m.template) : !n(m.tamanho);
+		return {
+			id: n(m.id), filial: n(m.filial), formato: m.formato, formato_nome: FORMATOS[m.formato] || m.formato, descricao: m.descricao,
+			vazio, disponivel_web: FORMATOS_WEB.includes(m.formato) && !vazio, whatsapp: FORMATOS_WHATSAPP.includes(m.formato),
+			modelo_aprovado: ehModelo, anexo_boleto: ehModelo && m.anexo === 'DOCUMENTO_BOLETO', ativo: m.ativo !== 'N',
+		};
+	});
 }
 
 async function modelo(id) {
-	const [m] = await consultar(`SELECT ID id, FILIAL filial, FORMATO formato, TRIM(DESCRICAO) descricao, CONFIGURACAO configuracao
+	const [m] = await consultar(`SELECT ID id, FILIAL filial, FORMATO formato, TRIM(DESCRICAO) descricao, CONFIGURACAO configuracao, ${await sqlAtivo()} ativo,
+		TRIM(CONVERT(WHATSAPP_OFICIAL_NOME USING utf8)) template_nome, TRIM(CONVERT(WHATSAPP_OFICIAL_TEMPLATE_ID USING utf8)) template_id,
+		CONVERT(WHATSAPP_OFICIAL_VARIAVEIS USING utf8) variaveis, WHATSAPP_OFICIAL_ANEXO anexo, TRIM(CONVERT(WHATSAPP_OFICIAL_CHANNEL_ID USING utf8)) canal_id
 		FROM ${PRI()}.configuracao_carta_cobranca WHERE ID = :id`, { id: n(id) });
 	if (!m) return null;
-	return { id: n(m.id), filial: n(m.filial), formato: m.formato, formato_nome: FORMATOS[m.formato] || m.formato, descricao: m.descricao, texto: decodificar(m.configuracao) };
+	let variaveis = [];
+	try { variaveis = JSON.parse(m.variaveis || '[]'); } catch (e) { variaveis = []; }
+	if (!Array.isArray(variaveis)) variaveis = [];
+	const ehModelo = FORMATOS_MODELO.includes(m.formato);
+	return {
+		id: n(m.id), filial: n(m.filial), formato: m.formato, formato_nome: FORMATOS[m.formato] || m.formato, descricao: m.descricao,
+		// Nos modelos aprovados o "texto" é o nome do modelo (as telas conferem se o modelo está preenchido)
+		texto: ehModelo ? t(m.template_id) && (t(m.template_nome) || t(m.template_id)) : decodificar(m.configuracao),
+		modelo_aprovado: ehModelo, template_id: t(m.template_id), template_nome: t(m.template_nome), canal_id: t(m.canal_id),
+		variaveis: variaveis.map((v) => ({ id: t(v && v.id), valor: String((v && (v.value ?? v.valor)) ?? '') })).filter((v) => v.id),
+		anexo_boleto: ehModelo && m.anexo === 'DOCUMENTO_BOLETO', ativo: m.ativo !== 'N',
+	};
 }
 
 /** Completa com espaços até o tamanho (E = à esquerda, D = à direita), como Espacos() do desktop. */
@@ -177,4 +221,13 @@ async function cartaDoTitulo(modeloCarta, titulo) {
 	return montar(modeloCarta.texto, titulo, ctx, { html: modeloCarta.formato === 'EMAIL_HTML' });
 }
 
-module.exports = { FORMATOS, FORMATOS_WEB, modelos, modelo, cartaDoTitulo, montar, substituir, decodificar, contexto, valoresDoTitulo };
+/** Variáveis do modelo aprovado do XKEYchat com os marcadores trocados pelos dados do título: { id: valor }. */
+async function parametrosDoModelo(modeloCarta, titulo) {
+	if (!modeloCarta.variaveis || !modeloCarta.variaveis.length) return {};
+	const ctx = await contexto(titulo, { lacos: modeloCarta.variaveis.some((v) => usaLacos(v.valor)) });
+	const saida = {};
+	for (const v of modeloCarta.variaveis) saida[v.id] = montar(v.valor, titulo, ctx).replace(/\r\n/g, '\n').trim();
+	return saida;
+}
+
+module.exports = { FORMATOS, FORMATOS_WEB, FORMATOS_MODELO, FORMATOS_WHATSAPP, temColunaAtivo, sqlAtivo, limparCacheAtivo: () => temAtivoCache.clear(), modelos, modelo, cartaDoTitulo, parametrosDoModelo, montar, substituir, decodificar, contexto, valoresDoTitulo };

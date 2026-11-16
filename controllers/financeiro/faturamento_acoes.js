@@ -397,6 +397,48 @@ module.exports.email = async function (req, res) {
 	}
 };
 
+/* ------------------------------------------------------------------ POST /faturamentos/:id/whatsapp */
+
+/**
+ * XML da NF-e autorizada para o celular do cliente pelo XKEYchat da empresa da nota (fila de envios; o DANFE em PDF não tem
+ * gerador no SAX Web e continua no SAX desktop). Corpo: { mensagem }. Exige 033.20 (como o e-mail) e 1032.03.
+ */
+module.exports.whatsapp = async function (req, res) {
+	try {
+		if (!(await helper.verificarPermissao(PERMISSOES.nfe.codigo, req.userId))) {
+			return res.status(403).json({ message: aviso('enviar a NF-e pelo WhatsApp', PERMISSOES.nfe) });
+		}
+		const xk = require('../integracao/xkeychat')._interno;
+		if (!(await xk.pode(req, 'enviar'))) return xk.semPermissao(res, 'enviar mensagens pelo XKEYchat', 'enviar');
+		const nota = await notaDaRota(req, res);
+		if (!nota) return;
+		if (nota.cli_for !== 'C') return res.status(422).json({ message: 'Só é possível enviar pelo WhatsApp a NF-e de um cliente.' });
+		const [x] = await consultar(`SELECT XML_NFE xml FROM ${PRI()}.xml_fatur WHERE FATUR = :codigo ORDER BY CODIGO DESC LIMIT 1`, { codigo: nota.codigo });
+		const motivo = motivoSemXml(nota, { nfe: !!(x && x.xml) }, true);
+		if (motivo) return res.status(422).json({ message: motivo.replace('por e-mail', 'pelo WhatsApp') });
+		const xkeychat = require('../../services/integracao/xkeychat');
+		if (!(await xkeychat.ativo(nota.filial))) return res.status(409).json({ message: 'O XKEYchat não está ativo para a empresa da nota (Parâmetros > Integrações > XKEYchat).' });
+		const [cli] = await consultar(`SELECT CODIGO codigo, TRIM(NOME) nome, TRIM(CELULAR) celular, VENDEDOR vendedor FROM ${P()}_publico.cad_clie WHERE CODIGO = :c`, { c: nota.codigo_cli_for });
+		if (!cli) return res.status(422).json({ message: 'Cliente da nota não encontrado.' });
+		const numero = String(nota.numero);
+		const mensagem = String((req.body && req.body.mensagem) || '').trim().slice(0, 2000)
+			|| `Olá! Segue o XML da NF-e nº ${numero}${nota.chave_nfe ? ` (chave ${nota.chave_nfe})` : ''}.`;
+		const fila = require('../../services/integracao/xkeychat_fila');
+		const [r] = await fila.enfileirar([{
+			empresaId: nota.filial, origem: 'nfe', registroTabela: 'cad_nf', registroId: nota.codigo, clienteId: cli.codigo, destinatario: cli.nome, telefone: cli.celular,
+			texto: mensagem, opcoes: { vendedor: n(cli.vendedor) },
+			arquivo: { conteudo: Buffer.from(String(x.xml), 'utf8'), nome: `${nota.chave_nfe || `nfe-${numero}`}-nfe.xml`, tipo: 'application/xml' },
+		}], { usuarioId: req.userId });
+		if (r.situacao !== 'PENDENTE') return res.status(r.situacao === 'BLOQUEADO' ? 409 : 422).json({ message: r.motivo });
+		fila.processarAgora(r.ids);
+		await auditoria.logDesktop(req, '5', `NF-E ${numero} (EMPRESA ${nota.filial}) ENVIADA PELO WHATSAPP (XKEYCHAT) AO CLIENTE ${cli.codigo}`);
+		res.json({ message: `XML da NF-e nº ${numero} na fila de envio do XKEYchat para ${cli.nome}.`, envio: r.id });
+	} catch (erro) {
+		console.error('WhatsApp do faturamento:', erro);
+		res.status(500).json({ message: 'Erro ao enviar a NF-e pelo WhatsApp.' });
+	}
+};
+
 module.exports.condicao = condicao;
 module.exports.visiveis = visiveis;
 module.exports.visivel = visivel;

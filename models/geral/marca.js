@@ -29,6 +29,24 @@ const Marca = database.define('cad_pmar', {
         type: Sequelize.DATEONLY,
         allowNull: false,
         field: 'DATA_CADASTRO'
+    },
+    // Enviar às integrações de loja virtual/marketplace (desktop: "Site")
+    no_site: {
+        type: Sequelize.ENUM(['N', 'S']),
+        allowNull: true,
+        defaultValue: 'N',
+        field: 'NO_SITE'
+    },
+    // Códigos nas integrações (só aparecem na tela com a integração ligada)
+    wapstore_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'WAPSTORE_ID'
+    },
+    vtex_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'VTEX_ID'
     }
 })
 

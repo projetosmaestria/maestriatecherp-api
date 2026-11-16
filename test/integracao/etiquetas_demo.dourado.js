@@ -16,7 +16,6 @@ const path = require('path');
 const host = process.env.DEMO_DB_HOST || '127.0.0.1';
 if (!['127.0.0.1', 'localhost'].includes(host)) throw new Error('Este teste só roda no MySQL local do demo.');
 Object.assign(process.env, { NODE_ENV: 'test', SAX_SEM_CRON: '1', MULTI_EMPRESA: 'N', DB_HOST: host, DB_PORT: process.env.DEMO_DB_PORT || '3307', DB_PREFIX: 'demo', COD_HASHED: '0' });
-for (const v of ['PLUGZAPI_INSTANCIA', 'PLUGZAPI_TOKEN', 'PLUGZAPI_CLIENT_TOKEN', 'PLUGZAPI_TEST']) if (process.env[v] === undefined) process.env[v] = '';
 require('dotenv').config({ path: path.join(__dirname, '..', '..', '.env') });
 
 const fs = require('fs');

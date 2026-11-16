@@ -41,6 +41,10 @@ for b in $BANCOS; do
   o="${ORIGEM}_$b"; d="${DESTINO}_$b"
   if mysql_c -N -e "SHOW DATABASES LIKE '$o'" | grep -q "$o"; then
     mysql_c -e "SET FOREIGN_KEY_CHECKS=0; DROP DATABASE IF EXISTS \`$d\`; CREATE DATABASE \`$d\` DEFAULT CHARACTER SET latin1"
+    # mysql_c não para no erro: se o DROP falhou, o banco antigo (com dados e histórico) continuaria aí
+    if [ "$(mysql_c -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$d'")" != "0" ]; then
+      echo "Não foi possível apagar o banco $d (o DROP DATABASE falhou): confira e rode de novo." >&2; exit 1
+    fi
   else
     echo "Banco de origem $o não existe — ignorado." >&2
   fi

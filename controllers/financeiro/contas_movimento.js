@@ -12,6 +12,7 @@ const contasAcesso = require("../../services/financeiro/contas_acesso");
 const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avancado");
 const colunasGrid = require("../../utils/colunas_grid");
 const filtrosConta = require("./contas_movimento_filtros");
+const projuris = require("../../utils/projuris_campo");
 const { QueryTypes } = require("sequelize");
 const db_financeiro = require("../../databases/sq_financeiro");
 const consultar = (sql, replacements, transaction) => db_financeiro.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
@@ -49,7 +50,7 @@ const LOG = {
         tipo_carteira: "Tipo da carteira", codigo_carteira: "Código da carteira", codigo_convenio: "Código do convênio",
         conta_contabil_id: "Conta contábil", historico_recebimento_id: "Histórico padrão no recebimento", historico_pagamento_id: "Histórico padrão no pagamento",
         ofx_banco: "ID do banco (OFX)", ofx_agencia: "ID da agência (OFX)", ofx_conta: "ID da conta (OFX)",
-        tef: "TEF", gerar_bi: "Gerar BI", nextop_id: "ID na Nextop",
+        tef: "TEF", gerar_bi: "Gerar BI", nextop_id: "ID na Nextop", projuris_id: projuris.ROTULO,
     },
     // Saldos são recalculados pelos movimentos; o hash é técnico
     ignorar: ["saldo_sistema", "saldo_conciliado", "openfinance_hash"],
@@ -286,6 +287,8 @@ const DESKTOP = {
     tef: { coluna: "TEF", tipo: "sn01", rotulo: "TEF" },
     gerar_bi: { coluna: "GERAR_BI", tipo: "sn", rotulo: "Gerar BI" },
     nextop_id: { coluna: "NEXTOP_ID", tipo: "inteiro", min: 0, max: 999, rotulo: "ID na Nextop" },
+    // Conta do ProJuris (aba ProJuris do desktop, CadConta.pas): código numérico guardado em texto
+    projuris_id: { coluna: "PROJURIS_ID", tipo: "projuris", rotulo: projuris.ROTULO },
 };
 // Campos de cobrança que o desktop trava quando um tipo de recebimento com cobrança homologada usa a conta (CadConta.FormShow)
 const TRAVADOS_HOMOLOGACAO = { tipo_conta: "Tipo de conta", banco: "Banco", agencia: "Agência", conta: "Conta", codigo_convenio: "Código do convênio", codigo_carteira: "Código da carteira", tipo_carteira: "Tipo da carteira" };
@@ -378,6 +381,10 @@ async function montarDesktop(corpo, atual, atualDesktop, tipoConta, problemas) {
             const v = texto.toUpperCase() || "RG";
             if (!d.valores[v]) problemas.push(`${d.rotulo} inválido (use ${Object.values(d.valores).join(" ou ")})`);
             else dados[campo] = v;
+        } else if (d.tipo === "projuris") {
+            const r = projuris.validar(texto, "texto");
+            if (r.problema) problemas.push(r.problema);
+            else dados[campo] = r.valor;
         } else if (d.tipo === "texto") {
             if (texto.length > d.max) problemas.push(`${d.rotulo} aceita no máximo ${d.max} caracteres`);
             else dados[campo] = texto;
@@ -682,7 +689,7 @@ module.exports.index = async function (req, res) {
 
         // Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
         const catalogo = filtrosConta.colunas();
-        const extras = req.query.colunas ? colunasGrid.colunasValidas(catalogo, req.query.colunas).filter((c) => catalogo[c].sql) : [];
+        const extras = req.query.colunas ? colunasGrid.colunasValidas(catalogo, req.query.colunas, await filtrosConta.permitido(req)).filter((c) => catalogo[c].sql) : [];
 
         let order = [["codigo", "DESC"]];
         try {

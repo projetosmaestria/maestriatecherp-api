@@ -40,6 +40,26 @@ const Grupo = database.define('cad_pgru', {
         type: Sequelize.INTEGER,
         allowNull: true,
         field: 'CATEGORIA_PRODUTO_ID'
+    },
+    // Enviar às integrações de loja virtual/marketplace (desktop: "Site")
+    no_site: {
+        type: Sequelize.ENUM(['N', 'S']),
+        allowNull: true,
+        defaultValue: 'N',
+        field: 'NO_SITE'
+    },
+    // Produtos do grupo geram lote de produção (PPCP)
+    gerar_loteproducao: {
+        type: Sequelize.ENUM(['N', 'S']),
+        allowNull: true,
+        defaultValue: 'N',
+        field: 'GERAR_LOTEPRODUCAO'
+    },
+    // Código externo no Xkey Marketplace (só aparece na tela com a integração ligada)
+    plug4market_id: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'PLUG4MARKET_ID'
     }
 })
 

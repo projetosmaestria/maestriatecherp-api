@@ -34,6 +34,10 @@ const A_PAGAR = () => `(SELECT COALESCE(SUM(cp.VALOR), 0) FROM ${FIN()}.ct_pagar
 const preenchido = (coluna) => `REPLACE(REPLACE(REPLACE(TRIM(IFNULL(${coluna}, '')), '-', ''), '.', ''), ' ', '') <> ''`;
 const FORMA_PAGAMENTO = `CASE WHEN ${preenchido('CHAVE_PIX')} THEN 'PIX' WHEN ${preenchido('BANCO')} AND ${preenchido('CONTA')} THEN 'CONTA' ELSE 'SEM' END`;
 const FORMAS_PAGAMENTO = { PIX: 'Chave PIX', CONTA: 'Conta bancária', SEM: 'Sem dados para pagamento' };
+// Avaliação de fornecedores: classe e IQF do mês mais recente calculado (só aparecem com a avaliação ligada)
+const ULTIMA_AVALIACAO = (campo) => `(SELECT ${campo} FROM ${P()}_principal.fornecedor_avaliacao_periodo av WHERE av.FORNECEDOR = cad_forn.CODIGO AND av.CATEGORIA_ID = 0 ORDER BY av.PERIODO DESC LIMIT 1)`;
+const CLASSE_AVALIACAO = () => `COALESCE(NULLIF(${ULTIMA_AVALIACAO("IF(av.SITUACAO = 'O' AND IFNULL(av.CLASSE, '') = '', 'O', av.CLASSE)")}, ''), 'SEM')`;
+const CLASSES = { A: 'A - Preferencial', B: 'B - Aprovado', C: 'C - Aprovado com restrição', D: 'D - Bloqueado ou em reavaliação', O: 'Em observação', SEM: 'Sem avaliação' };
 const nomeEm = (tabela, coluna, banco = 'publico') => `(SELECT TRIM(x.NOME) FROM ${P()}_${banco}.${tabela} x WHERE x.CODIGO = ${coluna} AND ${coluna} > 0)`;
 
 /** Campos do filtro avançado. */
@@ -82,6 +86,10 @@ function campos() {
 		ultimo_pedido: { rotulo: 'Último pedido de compra', grupo: 'Movimento', tipo: 'data', get sql() { return ULTIMO_PEDIDO(); } },
 		a_pagar: { rotulo: 'Contas a pagar em aberto', grupo: 'Movimento', tipo: 'numero', unidade: 'R$', get sql() { return A_PAGAR(); } },
 
+		// Avaliação de fornecedores (com o parâmetro ligado)
+		avaliacao_classe: { rotulo: 'Classe da avaliação', grupo: 'Avaliação', tipo: 'lista', valorTexto: true, avaliacao: true, get sql() { return CLASSE_AVALIACAO(); } },
+		avaliacao_iqf: { rotulo: 'IQF (nota da avaliação)', grupo: 'Avaliação', tipo: 'numero', avaliacao: true, get sql() { return ULTIMA_AVALIACAO('av.IQF'); } },
+
 		// Datas e observações
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Datas e observações', tipo: 'data', sql: 'DATA_CADASTRO' },
 		observacoes: { rotulo: 'Observações', grupo: 'Datas e observações', tipo: 'texto', sql: "CONCAT_WS(' ', OBSERVACOES, OBSERVACOES2)" },
@@ -127,6 +135,8 @@ function colunas() {
 		get pedidos_compra() { return { rotulo: 'Pedidos de compra', grupo: 'Movimento', tipo: 'quantidade', sql: PEDIDOS() }; },
 		get ultimo_pedido() { return { rotulo: 'Último pedido de compra', grupo: 'Movimento', tipo: 'data', sql: dataSql(ULTIMO_PEDIDO()) }; },
 		get a_pagar() { return { rotulo: 'A pagar em aberto', grupo: 'Movimento', tipo: 'moeda', sql: A_PAGAR() }; },
+		get avaliacao_classe() { return { rotulo: 'Classe da avaliação', grupo: 'Avaliação', tipo: 'avaliacao', avaliacao: true, sql: CLASSE_AVALIACAO() }; },
+		get avaliacao_iqf() { return { rotulo: 'IQF', grupo: 'Avaliação', tipo: 'numero', avaliacao: true, sql: ULTIMA_AVALIACAO('av.IQF') }; },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas e observações', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
 		observacoes: { rotulo: 'Observações', grupo: 'Datas e observações', tipo: 'texto', sql: `NULLIF(TRIM(CONCAT_WS(' ', ${textoSql('OBSERVACOES')}, ${textoSql('OBSERVACOES2')})), '')`, ordem: false },
 	};
@@ -143,9 +153,14 @@ const ATALHOS = [
 	{ nome: 'Cadastrados nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'ultimos_dias', valor: 30 }] } },
 ];
 
-/** Todos os campos valem para quem consulta a tela (a restrição por tipo de fornecedor é da listagem). */
+/**
+ * Todos os campos valem para quem consulta a tela (a restrição por tipo de fornecedor é da listagem), menos os da
+ * avaliação de fornecedores com o parâmetro desligado.
+ */
 async function permitido() {
-	return () => true;
+	const par = await require('../../services/compras/avaliacao_fornecedor/config').parametros().catch(() => null);
+	const avaliacao = !!(par && par.ativa);
+	return (chave, c) => avaliacao || !(c && c.avaliacao);
 }
 
 const doMapa = (mapa) => Object.entries(mapa).map(([valor, texto]) => ({ valor, texto }));
@@ -162,7 +177,7 @@ async function catalogo(req, res) {
 		]);
 		const opcoes = {
 			fis_jur: doMapa(PESSOAS), ativ_empr: doMapa(ATIVIDADES), regime_tribut: doMapa(REGIMES),
-			forma_pagamento: doMapa(FORMAS_PAGAMENTO), estado: UFS.map((uf) => ({ valor: uf, texto: uf })), rede_grupo: redes, centro_custo: centros, plano_financeiro: planos,
+			forma_pagamento: doMapa(FORMAS_PAGAMENTO), avaliacao_classe: doMapa(CLASSES), estado: UFS.map((uf) => ({ valor: uf, texto: uf })), rede_grupo: redes, centro_custo: centros, plano_financeiro: planos,
 		};
 		const lista = catalogoPublico(campos(), await permitido(req))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))

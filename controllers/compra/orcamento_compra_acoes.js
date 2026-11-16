@@ -1,4 +1,7 @@
 const { QueryTypes } = require('sequelize');
+const avaliacaoConfig = require('../../services/compras/avaliacao_fornecedor/config');
+const notasAvaliacao = require('../../services/compras/avaliacao_fornecedor/notas');
+const seloAvaliacao = require('../../services/compras/avaliacao_fornecedor/selo');
 const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
@@ -96,7 +99,7 @@ const LOG = {
 	rotulos: {
 		situacao: 'Situação', data_pedido: 'Data do pedido', data_cancelamento: 'Data do cancelamento', motivo: 'Motivo',
 		data_recebimento: 'Previsão de entrega', hora_recebimento: 'Hora da entrega', info_entrega: 'Informações da entrega',
-		observacoes: 'Observações', observacoes2: 'Observações internas', vencimentos: 'Vencimentos das parcelas',
+		observacoes: 'Observações', observacoes2: 'Observações internas', vencimentos: 'Vencimentos das parcelas', nota_atendimento: 'Nota de atendimento do fornecedor', classe_fornecedor: 'Compra de fornecedor classe C/D (avaliação)',
 		status: 'Status', destacar: 'Destacado', separacao: 'Separação', observacao_adicional: 'Observação adicional',
 		duplicado_de: 'Duplicado do orçamento',
 	},
@@ -132,13 +135,28 @@ async function inserirObservacao(codigo, usuario, texto, transaction) {
 		VALUES (:codigo, :usuario, :data, :hora, :texto)`, { codigo, usuario, data: t.data, hora: t.hora, texto: paraLatin1(texto).slice(0, 600) }, transaction);
 }
 
+/** Selo da avaliação do fornecedor e, no orçamento, o que vai impedir a finalização (etapa 4). { ativa: false } desligada. */
+async function avaliacaoDoResumo(req, base) {
+	try {
+		const r = await seloAvaliacao.regrasDaCompra({
+			orcamento: base.codigo, fornecedor: base.fornecedor, justificativa: '',
+			podeD: await helper.verificarPermissao('1029.05', req.userId), podeC: await helper.verificarPermissao('1029.06', req.userId),
+		});
+		if (!r.ativa) return { ativa: false };
+		return { ativa: true, selo: r.selo, avisos: base.pedido ? [] : r.problemas.map((x) => x.mensagem) };
+	} catch (e) {
+		console.error('[orcamento_compra] avaliação do fornecedor no resumo:', e.message);
+		return { ativa: false };
+	}
+}
+
 /** Erros esperados das ações: { status, message } devolvidos ao front. */
 class ErroAcao extends Error {
-	constructor(status, message) { super(message); this.status = status; }
+	constructor(status, message, extra = null) { super(message); this.status = status; this.extra = extra; }
 }
 
 function responder(res, erro, contexto) {
-	if (erro instanceof ErroAcao) return res.status(erro.status).json({ message: erro.message });
+	if (erro instanceof ErroAcao) return res.status(erro.status).json({ message: erro.message, ...(erro.extra || {}) });
 	console.error(`${contexto}:`, erro);
 	if (!res.headersSent) res.status(500).json({ message: `Erro ao ${contexto.toLowerCase()}. Nada foi gravado.` });
 	return null;
@@ -265,6 +283,7 @@ module.exports.resumo = async function (req, res) {
 			observacoes, notas,
 			observacoes_texto: base.observacoes.slice(0, 600),
 			regras: { data_parcelas: params.data_parcelas },
+			avaliacao_fornecedor: await avaliacaoDoResumo(req, base),
 		});
 	} catch (erro) {
 		console.error('Resumo do orçamento de compra:', erro);
@@ -360,6 +379,10 @@ module.exports.gravarDados = async function (req, res) {
 		const obs = paraLatin1(b.observacoes).trim();
 		const obs2 = paraLatin1(b.observacoes2).trim();
 		if (obs.length > 5000 || obs2.length > 5000) erros.push('Observações: até 5.000 caracteres em cada campo.');
+		if (previa.pedido && !erros.length) {
+			const semPrevisao = await problemaPrevisao(data, previa.data_pedido);
+			if (semPrevisao) erros.push(semPrevisao);
+		}
 		if (erros.length) return res.status(422).json({ message: erros.join('<br>'), erros });
 
 		const params = await regras.parametros(previa.filial);
@@ -404,14 +427,15 @@ async function situacaoAprovada(codigo, t) {
 
 /**
  * Separação automática (empresa > SEPAR_AUTO_COMPRA): produtos sem controle de lote/série já nascem separados;
- * SIT_SEPAR = I (todos), P (parte) ou N (nenhum). Sem o parâmetro, N (ou I sem produtos), como o desktop.
+ * SIT_SEPAR = I (todos), P (parte) ou N (nenhum). Sem o parâmetro, N (ou I sem produtos), como o desktop. Itens
+ * reprovados nunca são separados (o desktop os separava ao finalizar; decisão 9 de 13/11/2026).
  */
-async function separacao(codigo, separarAuto, t, { soAprovados }) {
+async function separacao(codigo, separarAuto, t) {
 	if (!separarAuto) {
 		const [r] = await consultar(`SELECT COUNT(*) qtd FROM ${PRI()}.pro_comp WHERE ORDEM = :codigo`, { codigo }, t);
 		return n(r.qtd) ? 'N' : 'I';
 	}
-	const filtroAprovado = soAprovados ? " AND PO.APROVADO NOT IN ('R')" : '';
+	const filtroAprovado = " AND PO.APROVADO NOT IN ('R')";
 	const semLote = await consultar(`SELECT PO.SEQUENCIA seq FROM ${PRI()}.pro_comp PO LEFT JOIN ${PUB()}.cad_prod P ON P.CODIGO = PO.PRODUTO
 		WHERE P.CONTR_LOTE_SERIE <> 'S' AND PO.ORDEM = :codigo${filtroAprovado}`, { codigo }, t);
 	if (semLote.length) {
@@ -423,6 +447,20 @@ async function separacao(codigo, separarAuto, t, { soAprovados }) {
 }
 
 /**
+ * Previsão de entrega obrigatória (parâmetro do sistema da avaliação de fornecedores, decisão 4 de 13/11/2026): com a
+ * avaliação ligada e o parâmetro em "Sim", o pedido precisa de previsão posterior ao dia do pedido. Devolve a mensagem
+ * do problema ou ''.
+ */
+async function problemaPrevisao(previsao, dataPedido) {
+	const par = await avaliacaoConfig.parametros().catch(() => null);
+	if (!par || !par.ativa || !par.previsaoObrigatoria) return '';
+	const p = String(previsao || '').slice(0, 10);
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(p) || p <= '1900-01-01') return 'Informe a previsão de entrega do pedido (obrigatória pelo parâmetro "Previsão de entrega obrigatória no pedido de compra").';
+	if (dataPedido && p <= String(dataPedido).slice(0, 10)) return 'A previsão de entrega precisa ser depois do dia do pedido (obrigatória pelo parâmetro "Previsão de entrega obrigatória no pedido de compra"), para a nota de prazo do fornecedor ser justa.';
+	return '';
+}
+
+/**
  * POST /orcamentos_compra/:id/finalizar — { recalcular_vencimentos, atualizar_data_pedido, atualizar_previsao }
  * Só orçamento aprovado (EA com data de aprovação). Situação AP/AI, data do pedido e separação, como o desktop.
  */
@@ -431,9 +469,18 @@ module.exports.finalizar = async function (req, res) {
 		if (!(await exigir(req, res, PERMISSOES.finalizar))) return;
 		const codigo = codigoDaRota(req);
 		const b = req.body || {};
+		// Nota de atendimento do fornecedor (avaliação de fornecedores, decisão 8): obrigatória pelo parâmetro
+		let notaAtendimento = null;
+		try {
+			notaAtendimento = await notasAvaliacao.conferir('A', b.nota_atendimento);
+		} catch (e) {
+			if (e.status === 422) return res.status(422).json({ message: e.message, campo: e.campo || 'nota_atendimento' });
+			throw e;
+		}
 		const hoje = agora().data;
 		let antes = null;
 		let depois = null;
+		let avaliacaoCompra = null;
 		await db_principal.transaction(async (t) => {
 			const c = await carregar(req, codigo, t);
 			if (!c) throw new ErroAcao(404, 'Orçamento de compra não encontrado.');
@@ -448,16 +495,35 @@ module.exports.finalizar = async function (req, res) {
 				await executar(`UPDATE ${PRI()}.par_comp SET VENCIMENTO = DATE_ADD(VENCIMENTO, INTERVAL :dias DAY) WHERE ORDEM = :codigo`, { dias: diferenca, codigo }, t);
 			}
 			const dataPedido = c.data_pedido && b.atualizar_data_pedido === false ? c.data_pedido : hoje;
-			const sitSepar = await separacao(codigo, params.separar_automatico, t, { soAprovados: false });
+			const sitSepar = await separacao(codigo, params.separar_automatico, t);
 			const situacao = await situacaoAprovada(codigo, t);
 			let previsao = c.data_recebimento;
 			if (c.data_cadastro !== hoje && b.atualizar_previsao) {
 				const [f] = await consultar(`SELECT COALESCE(PRAZO_PREVISAO_ENTREGA_DIAS, 0) prazo FROM ${PUB()}.cad_forn WHERE CODIGO = :f`, { f: c.fornecedor }, t);
 				if (f && n(f.prazo) > 0) previsao = somarDias(hoje, n(f.prazo));
 			}
+			// Regras da avaliação de fornecedores (etapa 4): homologação por categoria e classes C/D pelos parâmetros
+			const regrasCompra = await seloAvaliacao.regrasDaCompra({
+				orcamento: codigo, fornecedor: c.fornecedor, justificativa: b.justificativa_classe_d,
+				podeD: await helper.verificarPermissao('1029.05', req.userId), podeC: await helper.verificarPermissao('1029.06', req.userId),
+			}, t);
+			if (regrasCompra.problemas.length) {
+				const caminho = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Compra &gt; 1029 - Avaliação de fornecedores';
+				const comPermissao = regrasCompra.problemas.filter((x) => x.permissao);
+				const html = regrasCompra.problemas.map((x) => x.mensagem).join('<br>');
+				if (comPermissao.length) {
+					throw new ErroAcao(403, `${html}<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${comPermissao.map((x) => `${caminho} &gt; Marcar ${x.permissao === '1029.05' ? 'Comprar de fornecedor classe D' : 'Aprovar compra de fornecedor classe C'} (${x.permissao})`).join('<br>')}</small>`);
+				}
+				const soJustificativa = regrasCompra.problemas.every((x) => x.exige_justificativa);
+				throw new ErroAcao(soJustificativa ? 422 : 409, html, soJustificativa ? { campo: 'justificativa_classe_d', classe: 'D' } : null);
+			}
+			avaliacaoCompra = regrasCompra.ativa ? regrasCompra.selo : null;
+			const semPrevisao = await problemaPrevisao(previsao, dataPedido);
+			if (semPrevisao) throw new ErroAcao(422, `${semPrevisao} Ajuste em "Dados do orçamento" e finalize de novo.`);
 			await executar(`UPDATE ${PRI()}.cad_comp SET SITUACAO = :situacao, DATA_PEDIDO = :dataPedido, SIT_SEPAR = :sitSepar${previsao !== c.data_recebimento ? ', DATA_RECEB = :previsao' : ''} WHERE CODIGO = :codigo`,
 				{ situacao, dataPedido, sitSepar, previsao, codigo }, t);
 			depois = { situacao, dataPedido, sitSepar, previsao, deslocamento };
+			if (notaAtendimento) await notasAvaliacao.gravar({ fornecedor: c.fornecedor, pedido: codigo, tipo: 'A', ...notaAtendimento, usuario: req.userId }, t);
 		});
 		await auditoria.registrar(req, {
 			...LOG, registroId: codigo, acao: 'A',
@@ -465,9 +531,12 @@ module.exports.finalizar = async function (req, res) {
 			depois: {
 				situacao: SITUACOES[depois.situacao], data_pedido: dataBr(depois.dataPedido), separacao: NOMES_SEPARACAO[depois.sitSepar] || '', data_recebimento: dataBr(depois.previsao),
 				...(depois.deslocamento ? { vencimentos: `+${depois.deslocamento} dia(s) até a data do pedido` } : {}),
+				...(notaAtendimento ? { nota_atendimento: `${notaAtendimento.nota} - ${notasAvaliacao.ESCALA[notaAtendimento.nota]}${notaAtendimento.observacao ? ` (${notaAtendimento.observacao})` : ''}` } : {}),
+				...(avaliacaoCompra && ['C', 'D'].includes(avaliacaoCompra.classe) ? { classe_fornecedor: `${avaliacaoCompra.classe} (IQF ${avaliacaoCompra.iqf ?? '—'})${avaliacaoCompra.classe === 'D' && b.justificativa_classe_d ? `: ${String(b.justificativa_classe_d).trim().slice(0, 300)}` : ''}` } : {}),
 			},
 			descricao: `nº ${codigo} finalizado (orçamento virou pedido)`,
 		});
+		if (notaAtendimento) notasAvaliacao.recalcularDepois(antes.fornecedor, null);
 		res.json({ message: `Orçamento ${codigo} finalizado: agora é um pedido (${SITUACOES[depois.situacao].toLowerCase()}).`, situacao: depois.situacao });
 	} catch (erro) {
 		responder(res, erro, 'Finalizar o orçamento');
@@ -488,6 +557,8 @@ module.exports.baixar = async function (req, res) {
 			}
 			antes = c;
 			await executar(`UPDATE ${PRI()}.cad_comp SET SITUACAO = 'BM', SIT_SEPAR = 'N' WHERE CODIGO = :codigo`, { codigo }, t);
+			// A quantidade separada (conferência do recebimento) dos itens zera junto (o desktop a deixava; decisão 10 de 13/11/2026)
+			await executar(`UPDATE ${PRI()}.pro_comp SET QTDE_SEPARADA = 0 WHERE ORDEM = :codigo AND QTDE_SEPARADA <> 0`, { codigo }, t);
 			// Lotes/séries do pedido sem movimento e sem estoque nos setores saem do cadastro e a separação de lotes é
 			// apagada, como no desktop (Baixar1Click), pela rotina de lotes (services/estoque/lotes.js::lotesPedidoCompra)
 			await estoque.lotesPedidoCompra({ ordem: codigo, acao: 'baixar' }, { transaction: t, req });
@@ -529,7 +600,7 @@ module.exports.reabrir = async function (req, res) {
 			await executar(`UPDATE ${PRI()}.ser_comp SET QTDE_MOV = 0, QTDE_FATURADA = 0 WHERE ORDEM = :codigo`, { codigo }, t);
 			await executar(`DELETE FROM ${PRI()}.itens_ped_fatur WHERE COMP_VEND = 'C' AND PEDIDO = :codigo`, { codigo }, t);
 			const situacao = await situacaoAprovada(codigo, t);
-			const sitSepar = await separacao(codigo, params.separar_automatico, t, { soAprovados: true });
+			const sitSepar = await separacao(codigo, params.separar_automatico, t);
 			await executar(`UPDATE ${PRI()}.cad_comp SET SITUACAO = :situacao, SIT_SEPAR = :sitSepar WHERE CODIGO = :codigo`, { situacao, sitSepar, codigo }, t);
 			await inserirObservacao(codigo, Number(req.userId) || 0, 'PEDIDO DE COMPRA REABERTO pelo SAX Web', t);
 			depois = { situacao, sitSepar };

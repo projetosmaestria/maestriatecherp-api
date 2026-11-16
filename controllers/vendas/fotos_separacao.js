@@ -80,7 +80,8 @@ module.exports.list = async function (req, res) {
         const sequencia = req.query.sequencia !== undefined ? parseInt(req.query.sequencia, 10) : null;
         const movimentoId = req.query.movimento_pro_orca_id ? parseInt(req.query.movimento_pro_orca_id, 10) : null;
 
-        let where = {};
+        // Só fotos de pedido de venda: as da conferência do recebimento (compra) têm rota própria
+        let where = { tipo_pedido: 'V' };
         if (orcamentoId) where.orcamento_id = orcamentoId;
         if (sequencia !== null && !isNaN(sequencia)) where.sequencia = sequencia;
         if (movimentoId) where.movimento_pro_orca_id = movimentoId;
@@ -137,6 +138,7 @@ module.exports.create = async function (req, res) {
                 orcamento_id: helper.verificarDecodificarPk(orcamento_id),
                 sequencia: parseInt(sequencia || 0, 10),
                 movimento_pro_orca_id: parseInt(movimento_pro_orca_id || 0, 10),
+                tipo_pedido: 'V',
                 nome_arquivo,
                 caminho_arquivo: caminhoArquivo
             };
@@ -165,6 +167,7 @@ module.exports.create = async function (req, res) {
                         orcamento_id: helper.verificarDecodificarPk(orcamento_id),
                         sequencia: parseInt(sequencia || 0, 10),
                         movimento_pro_orca_id: parseInt(movimento_pro_orca_id || 0, 10),
+                        tipo_pedido: 'V',
                         nome_arquivo,
                         caminho_arquivo: caminhoArquivo
                     };
@@ -229,3 +232,7 @@ module.exports.delete = async function (req, res) {
         });
     }
 };
+
+// Gravação e leitura do arquivo da foto, usadas também pela conferência do recebimento (compra)
+module.exports.salvarImagemNoSistema = salvarImagemNoSistema;
+module.exports.buscarImagemBase64 = buscarImagemBase64;

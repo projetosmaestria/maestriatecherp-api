@@ -1,5 +1,6 @@
 const b = require('../baixa/banco');
-const helena = require('../../integracao/helena');
+const xkeychat = require('../../integracao/xkeychat');
+const fila = require('../../integracao/xkeychat_fila');
 const pix = require('./pix_sicredi');
 const gateway = require('./gateway');
 const { ErroLink, T, n, lerLink, textoDoLink } = require('./comum');
@@ -88,21 +89,25 @@ function telefoneWhatsApp(valor) {
 	return d.length >= 12 && d.length <= 13 ? d : '';
 }
 
-/** Envia o link ao celular do cliente pelo XKEYchat. Devolve { telefone, id }. */
-async function enviar(link, celular) {
+/**
+ * Envia o link ao celular do cliente pelo XKEYchat (fila de envios: entra na hora e é enviado sem esperar; a situação fica
+ * em Integrações > Envios do XKEYchat). Cliente com "Não receber mensagens por WhatsApp" não recebe (409).
+ * Devolve { telefone, id } (id = envio na fila).
+ */
+async function enviar(link, celular, { clienteId = null, destinatario = '', usuarioId = null } = {}) {
 	if (link.status !== 'WAITING') throw new ErroLink(409, 'Só é possível enviar um link aguardando pagamento.');
 	const telefone = telefoneWhatsApp(celular);
 	if (!telefone) throw new ErroLink(422, 'Cliente sem telefone celular válido no cadastro.');
 	const texto = textoDoLink(link);
 	if (!texto) throw new ErroLink(409, 'O link não tem endereço nem Pix Copia e Cola para enviar.');
-	try {
-		const r = await helena.enviarTexto({ empresaId: link.empresa_id, telefone, texto });
-		if (r.status === 'FAILED') throw new ErroLink(502, `O XKEYchat recusou o envio: ${r.failedReason || 'FAILED'}`);
-		return { telefone, id: r.id };
-	} catch (erro) {
-		if (erro instanceof ErroLink) throw erro;
-		throw new ErroLink(erro instanceof helena.ErroHelena && !erro.status ? 409 : 502, `Falha no envio: ${erro.message}`);
-	}
+	if (!(await xkeychat.ativo(link.empresa_id))) throw new ErroLink(409, 'O XKEYchat não está ativo para a empresa do link (Parâmetros > Integrações > XKEYchat).');
+	const [r] = await fila.enfileirar([{
+		empresaId: link.empresa_id, origem: 'link_pagamento', registroTabela: 'link_pagamento', registroId: link.id, clienteId, destinatario, telefone, texto,
+	}], { usuarioId });
+	if (r.situacao === 'BLOQUEADO') throw new ErroLink(409, fila.MOTIVO_OPT_OUT);
+	if (r.situacao !== 'PENDENTE') throw new ErroLink(422, r.motivo || 'Não foi possível pôr a mensagem na fila.');
+	fila.processarAgora(r.ids);
+	return { telefone, id: r.id };
 }
 
 module.exports = { excluir, enviar, telefoneWhatsApp, conferirAntesDeExcluir };

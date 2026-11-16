@@ -10,6 +10,8 @@ const u = require('./dados/util');
 
 const ETAPAS = [
   ['Base (empresa, colaboradores, permissões, tabelas auxiliares)', require('./dados/base')],
+  // Logo depois da base: cotações, solicitações e outras etapas gravam pela API registros das filiais 2 e 3
+  ['Empresas (filiais) para Parâmetros > Empresas: certificado vencendo, inativa e sem uso', require('./dados/empresas')],
   ['Produtos, grades e auxiliares', require('./dados/produtos')],
   ['Características da engenharia (valores por produto)', require('./dados/caracteristicas')],
   ['Clientes, fornecedores, regiões e redes', require('./dados/pessoas')],
@@ -24,6 +26,8 @@ const ETAPAS = [
   ['Origem dos clientes no CRM (mídias, campanhas e eventos)', require('./dados/crm_origem')],
   ['Clientes: crédito, históricos, trocas de vendedor e movimentos de saldo/R.M.A.', require('./dados/clientes_acoes')],
   ['Clientes: atividades, formas de pagamento e contatos (relatório de clientes)', require('./dados/clientes_relatorio')],
+  // Antes das alterações dinâmicas de clientes, que passam clientes para a Patrícia (7) pela API (o vendedor precisa existir)
+  ['Colaboradores: cadastro completo, RH, bloqueado, primeiro acesso, senha MD5 e liberação de filial', require('./dados/colaboradores_cadastro')],
   ['Clientes: vendedores, redes e tabelas para as alterações dinâmicas', require('./dados/clientes_alteracao')],
   ['Fornecedores, produtos e veículos: crédito, produtos vinculados, ordens de serviço e observações', require('./dados/cadastros_acoes')],
   ['Contas a pagar: rateio, históricos e agrupamento', require('./dados/pagar_acoes')],
@@ -44,9 +48,10 @@ const ETAPAS = [
   ['PPCP: roteiro por grupo de produtos (Esquadrias metálicas: roteiros do grupo e do produto, produtos sem roteiro e OPs)', require('./dados/ppcp_roteiro_grupo')],
   ['PPCP: ordens de produção pela tela nova (pedidos fictícios, OP sem pedido, com pedidos, do grupo, duplicada, do gerador, apontada e encerrada)', require('./dados/ppcp_ordem_producao')],
   ['PPCP: previsão de carregamento (pedidos de comunicação visual com projeto, dealers, OPs com a etapa CARREGAMENTO e insumos)', require('./dados/previsao_carregamento')],
+  ['Grades: uniforme com 35 variações, portão com composição e serviços, sem preço na tabela padrão, sem NCM, inativa com variação ativa, sem variação e estoque fora do estoque atual', require('./dados/grades')],
+  ['Características de grade: Estampa enviada ao site (valor com estrutura do item, valor sem uso, valor renomeado pelo desktop com variações fora da lista) na grade Camiseta estampada com modelo de nome, e Sabor sem uso (pela API)', require('./dados/caracteristicas_grade')],
+  ['Cadastros auxiliares de produtos: marca, grupo, categoria e unidade sem uso, marca e grupo inativos com produtos ativos, Site e Gera lote de produção, subgrupo sem grupo e a unidade CX numa grade (pela API)', require('./dados/cadastros_produto')],
   ['Redes/grupos: logos fictícias (iniciais na cor da marca) em Rede Auto Prime e Concessionárias Vale Sul, pela API', require('./dados/redes_logo')],
-  ['Colaboradores: cadastro completo, RH, bloqueado, primeiro acesso, senha MD5 e liberação de filial', require('./dados/colaboradores_cadastro')],
-  ['Empresas (filiais) para Parâmetros > Empresas: certificado vencendo, inativa e sem uso', require('./dados/empresas')],
   ['Imobiliária: tipos de administração (Própria e Administrada da empresa 1, Própria da empresa 2) e imóveis usando os tipos', require('./dados/imobiliaria')],
   ['Atividades e profissões: usadas por clientes e fornecedor, CNAE da empresa, inativa e sem uso', require('./dados/atividades')],
   ['Aniversariantes: nascimento/fundação de clientes, contatos e sócios (hoje, semana, virada do ano, sem data)', require('./dados/aniversariantes')],
@@ -69,7 +74,15 @@ const ETAPAS = [
   ['Pagamentos por remessa: conta Sicredi com convênio, fornecedores com PIX/TED/crédito, remessa com retorno (agendado, pago, recusado), aguardando liberação, cancelamento e pendentes', require('./dados/pagamento_remessa')],
   ['Financeiro > Cadastros: cotações de sucata, despesas de viagem (uma em solicitação), índices financeiros (IGP-M em títulos), feriados (um do Pedagógico) e redes e bandeiras (uma num cartão)', require('./dados/financeiro_cadastros')],
   ['Etiquetas: pedidos com volumes e transportadora, um sem volumes, caixas da separação (uma faturada), NF-e com volumes e rastreio (uma sem volumes), modelo copiado dos Correios e emissões; Carla só 322.01', require('./dados/etiquetas')],
+  ['Avaliação de fornecedores (IQF): avaliação ligada, grupos nas categorias, 63 pedidos com nota de 8 fornecedores (A, dois B, dois C, D, em observação e eliminatório por fraude), conferências, devolução, cotações, notas manuais, ocorrências e recálculo pela API', require('./dados/avaliacao_fornecedores')],
+  ['Conferência do recebimento: pedido da Norte Paraná a conferir (caixa com 12 pelo código do fornecedor, lote e série), Ferragens Âncora em parte pelo Marcos no aplicativo com avaria e foto, Hidrotec com leitura fora do pedido e Cimentex encerrado com falta; Marcos com 028.09 sem 028.10 (pela API)', require('./dados/conferencia_recebimento')],
   ['Teste dourado dos impostos: empresas 11–13 em SP (normal, Simples, desconto implícito), clientes 9001–9008 e produtos 9001–9010 inativos, regras de ICMS/ST/DIFAL/FCP/IPI/PIS/COFINS/IBS/CBS e nota de origem 99001', require('./dados/fiscal_dourado')],
+  ['Atividades do projeto: duas obras com atividades concluídas, em andamento (uma com o fim estimado vencido) e não iniciadas, tipos de atividade, uma alterada e uma usada num título a receber (pela API)', require('./dados/projeto_atividades')],
+  ['ProJuris (simulador): integração da empresa 1, códigos do ProJuris nos cadastros, unidades, clientes e títulos sincronizados, baixa enviada, parcial na fila, títulos com erro (transferência sem tipo ligado) e diferenças na conferência', require('./dados/projuris')],
+  ['XKEYchat (simulador): integração da empresa 1, webhook, atendente/carteira no vendedor, clientes que não aceitam WhatsApp, modelos de carta (texto e aprovado), cobrança automática na web e envios (enviados, falha, bloqueados, na fila, cancelado)', require('./dados/xkeychat')],
+  ['Modelos de carta de cobrança: e-mail com repetição dos títulos (alterado), WhatsApp texto sem uso, modelo de mensagem do XKEYchat, e-mail da empresa 2; cotação aberta da empresa 1 enviada ao fornecedor pelo XKEYchat', require('./dados/modelos_carta')],
+  ['Contratos de venda: vigente aprovado com títulos (um pago) e assinado, vencendo, vencido e renovado com reajuste, vencido não renovado, cancelado com motivo e multa, adendo, reajustado, quinzenal, trimestral convertido em pedido, reprovado, aguardando assinatura (simulador) e em aberto (pela API)', require('./dados/contratos')],
+  ['Modelos de documentos: contrato (padrão, alterado: versão 2), orçamento da empresa 1 (padrão, liberado para todos), pedido liberado a um vendedor, pedido inativo um modelo HTML do desktop (config_impressao PV) importado com marcadores a revisar, ordem de serviço (com produto do cliente e check-lists na OS do demo), devolução e um modelo HTML de OS do desktop (pela API)', require('./dados/modelos_documentos')],
 ];
 
 (async () => {
@@ -78,6 +91,12 @@ const ETAPAS = [
   if (vazio.qtd > 0) {
     console.error('Os bancos demo já têm dados. Recrie-os antes (demo/criar_bancos.sh, depois demo/subir.sh) ou use demo/recriar.sh.');
     process.exit(1);
+  }
+  // Históricos de uma geração anterior: os bancos demo_* estavam sem ser recriados desde 28/10 (o DROP DATABASE do
+  // criar_bancos.sh falhava sem parar o script; agora ele confere), e o histórico antigo aparecia nos registros novos
+  // de mesmo código. Apaga o log de alterações (e o resumo do desktop e o histórico de status) antes de gerar.
+  for (const tabela of ['log_alteracao', 'log', 'log_status']) {
+    await u.sql(`DELETE FROM ${u.T('xlog', tabela)}`).catch(() => {});
   }
   for (const [nome, etapa] of ETAPAS) {
     process.stdout.write(`- ${nome}... `);

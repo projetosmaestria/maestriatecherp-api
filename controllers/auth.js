@@ -208,10 +208,12 @@ module.exports.permisoes = async (req, res)=>{
 // então uma permissão liberada ou retirada vale na próxima página, sem novo login
 module.exports.acesso = async (req, res) => {
     try {
-        const [permissoes, fonte] = await Promise.all([
+        const [permissoes, fonte, livraria] = await Promise.all([
             Permissoes.findAll({ where: { colaborador: req.userId } }),
             // Tamanho das letras (preferência do usuário ou padrão do sistema): o template já sai com ele (nunca falha)
             preferenciasUsuario.tamanhoFonte(Number(req.userId) || 0),
+            // Empresa do login é livraria: o menu e a tela de marcas mostram "Editoras / Marcas" (nunca falha)
+            require('../utils/parametros_cliente').livraria().catch(() => false),
         ]);
         // Supervisor e acesso restrito (login "Acesso restrito") têm acesso total: o front libera tudo com supervisor = 'S'
         res.json({
@@ -219,6 +221,7 @@ module.exports.acesso = async (req, res) => {
             restrito: req.restrito === true,
             permissoes: permissoes.map((p) => p.operacoes),
             tamanho_fonte: fonte.tamanho,
+            livraria,
         });
     } catch (erro) {
         console.error('Erro ao consultar as permissões do usuário:', erro);

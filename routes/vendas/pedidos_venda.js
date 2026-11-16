@@ -8,7 +8,7 @@ var pedidos = require("../../controllers/vendas/pedido_venda");
 router.get('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Lista orçamentos, ordens de serviço ou pedidos de venda conforme <code>tela</code>: <code>orcamentos</code> (tipo 1/2 em aberto, reprovados ou cancelados sem data do pedido; exige 017.03), <code>os</code> (tipo 3 na mesma fase; exige 017.04) ou <code>pedidos</code> (aprovados em diante, origem orçamento ou OS; exige 019.03 e/ou 019.04, e <code>origem</code>=orcamento|os filtra). Filtros: <code>situacao</code> (lista ou <code>todas</code>; padrão EA, ou AI,AP,FP em pedidos), <code>filial</code>, <code>vendedor</code>, <code>cliente</code>, <code>status</code> (lista), <code>data_tipo</code> (cadastro, pedido ou entrega) com <code>data_inicio</code>/<code>data_fim</code>, <code>texto</code> (cliente, documento, vendedor, número, identificação interna ou código externo), <code>ordem</code> (JSON [{campo, ordem}]: codigo, data_cadastro, data_pedido, previsao_entrega, cliente, vendedor, total_geral, situacao, status, empresa), <code>offset</code>, <code>limit</code> (até 100; -1 = todos, para exportação). Sem 017.13/019.09, só os registros em que o usuário é vendedor ou técnico. Devolve <code>total</code>, <code>valor_total</code> e as <code>permissoes</code> das ações.` */
+    /* #swagger.description = `Lista orçamentos, ordens de serviço, pedidos ou contratos conforme <code>tela</code> (<code>contratos</code>: TIPO 4 nas duas fases, 017.01 em aberto e 019.01 finalizados; <code>vencimento</code>=vencendo|vencidos|vigentes; <code>data_tipo</code> também inicio_vigencia e fim_vigencia): <code>orcamentos</code> (tipo 1/2 em aberto, reprovados ou cancelados sem data do pedido; exige 017.03), <code>os</code> (tipo 3 na mesma fase; exige 017.04) ou <code>pedidos</code> (aprovados em diante, origem orçamento ou OS; exige 019.03 e/ou 019.04, e <code>origem</code>=orcamento|os filtra). Filtros: <code>situacao</code> (lista ou <code>todas</code>; padrão EA, ou AI,AP,FP em pedidos), <code>filial</code>, <code>vendedor</code>, <code>cliente</code>, <code>status</code> (lista), <code>data_tipo</code> (cadastro, pedido ou entrega) com <code>data_inicio</code>/<code>data_fim</code>, <code>texto</code> (cliente, documento, vendedor, número, identificação interna ou código externo), <code>ordem</code> (JSON [{campo, ordem}]: codigo, data_cadastro, data_pedido, previsao_entrega, cliente, vendedor, total_geral, situacao, status, empresa), <code>offset</code>, <code>limit</code> (até 100; -1 = todos, para exportação). Sem 017.13/019.09, só os registros em que o usuário é vendedor ou técnico. Devolve <code>total</code>, <code>valor_total</code> e as <code>permissoes</code> das ações.` */
     pedidos.index(req, res);
 });
 
@@ -87,6 +87,100 @@ router.post('/:id/email', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.description = `Envia o resumo do registro por e-mail { email } (sem e-mail, o do cliente), pelo serviço de e-mail da API. 502 se o envio falhar.` */
 	acoes.email(req, res);
+});
+
+/* Vendas > Contratos (TIPO 4): ações próprias do contrato (controllers/vendas/contrato_venda.js e contrato_assinatura.js) */
+const contratos = require('../../controllers/vendas/contrato_venda');
+const assinatura = require('../../controllers/vendas/contrato_assinatura');
+router.get('/contratos/parametros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Regras da tela de contratos para a empresa <code>filial</code>: <code>proporcional</code> (PARCELA_PROPORCIONAL_CONTRATO), <code>prazo_aviso</code> (PRAZO_AVISO_VENCIMENTO_CONTRATO), <code>criar_titulos_ao_aprovar</code> (empresas.CRIAR_PARCELA_APROVAR_CONTRATO), <code>educacao</code> (empresa Educação: só consulta) e as permissões das ações.` */
+	contratos.parametrosTela(req, res);
+});
+router.post('/contratos/parcelas', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Gera (sem gravar) as parcelas do contrato pela vigência { inicio, fim, periodicidade (Q/M/B/T/S/A), dia, dia2 (quinzenal), dia_limite, valor, tipo_receb, filial }, como o desktop: cada parcela vale o valor do contrato; com PARCELA_PROPORCIONAL_CONTRATO = S, a primeira e a última são proporcionais. 422 com a lista dos problemas.` */
+	contratos.simularParcelas(req, res);
+});
+router.get('/contratos/motivos_cancelamento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Motivos do cadastro de motivos de cancelamento de contrato (motivo_cancelamento_contrato).` */
+	contratos.motivosCancelamento(req, res);
+});
+router.post('/contratos/reajuste/previa', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Prévia do reajuste { ids, percentual, indice, a_partir_de }: por contrato, o valor antes/depois, as parcelas e os títulos em aberto que mudam e os que ficam (pagos, em remessa, faturados). Exige 017.84.` */
+	contratos.reajustePrevia(req, res);
+});
+router.post('/contratos/reajuste', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Reajusta os contratos { ids, percentual, indice, a_partir_de }: itens e valor do contrato, parcelas a vencer e títulos em aberto ligados a elas (pagos não mudam). Tudo ou nada (409 com <code>bloqueados</code>). Grava ULTIMO_REAJUSTE, o histórico, a observação e a auditoria. Exige 017.84.` */
+	contratos.reajustar(req, res);
+});
+router.post('/contratos/assinatura/retorno/:chave', assinatura.lerFormulario, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Retorno (webhook) da plataforma de assinatura eletrônica, sem login: a chave secreta da URL é de cada envio. D4Sign (cadastrado no envio por POST /documents/{uuid}/webhooks; form-data, urlencoded ou JSON): <code>uuid</code>, <code>type_post</code> (1 finalizado → ASSINADO, 3 cancelado → CANCELADO, 2 e-mail não entregue e 4 um signatário assinou → só a mensagem), <code>message</code>, <code>email</code>; o uuid precisa ser o do envio (409). XKEY Assinatura: { document_key, status }. Idempotente (retorno repetido não grava de novo); com ALTERA_STATUS = S na integração D4Sign, ASSINADO troca o status do contrato para STATUS_ASSINATURA_CONCLUIDA. Resposta só { ok }.` */
+	assinatura.retorno(req, res);
+});
+router.get('/:id/contrato/titulos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Parcelas do contrato com o título a receber gerado e a situação dele (sem título, aberto, vencido, parcial, baixado).` */
+	contratos.titulos(req, res);
+});
+router.get('/:id/contrato/impressao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Dados do PDF do contrato (empresa, partes, vigência, itens, parcelas, representante e testemunhas). Exige 017.08 (em aberto) ou 019.07 (finalizado).` */
+	contratos.impressao(req, res);
+});
+router.post('/:id/contrato/aprovar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Aprova o contrato em aberto, como o desktop (continua EA); com CRIAR_PARCELA_APROVAR_CONTRATO = S na empresa gera um título a receber por parcela, sem repetir (409 se já gerados). { plano } = plano financeiro dos títulos. Exige 017.26.` */
+	contratos.aprovar(req, res);
+});
+router.post('/:id/contrato/cancelar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Cancela o contrato { motivo_id, motivo, data, plano, multa: { valor, vencimento, tipo_receb, parcelas } } numa transação: apaga os títulos em aberto, grava o motivo, inclui a multa e marca CA. 409 com título em remessa/agrupado. Exige 019.25.` */
+	contratos.cancelar(req, res);
+});
+router.post('/:id/contrato/adendo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Inclui um adendo (CODIGO_ORCAMENTO_PAI) { itens, parcelas, partes, observacoes } (o que copiar). 409 para adendo de adendo. Exige 017.12.` */
+	contratos.adendo(req, res);
+});
+router.post('/:id/contrato/renovar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Renova o contrato { inicio, fim, percentual, indice, gerar_titulos, plano }: novo contrato ligado pela ASSINATURA_ORIGEM_ID, com as parcelas da nova vigência; o anterior fica RENOVADO. Exige 017.85.` */
+	contratos.renovar(req, res);
+});
+router.get('/:id/contrato/assinatura', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Situação e histórico da assinatura eletrônica do contrato, a plataforma ativa (sem segredos) e os signatários sugeridos.` */
+	assinatura.consultar(req, res);
+});
+router.post('/:id/contrato/assinatura', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Envia o PDF do contrato { pdf (base64), signatarios: [{ nome, email, celular }] } para a plataforma da empresa (XKEY Assinatura ou D4Sign). D4Sign: cofre (GET /safes), upload, webhook do documento (com ASSINATURA_RETORNO_URL), createlist e sendtosigner, com tokenAPI/cryptKey. Com SALVA_CONTRATO = S guarda o PDF enviado (assinatura_eletronica.CONTRATO_B64) e, com ALTERA_STATUS = S (D4Sign), troca o status do contrato para STATUS_SOLICITACAO_ASSINATURA, como o desktop. Fora do endereço local só com ASSINATURA_LIBERADA=S no servidor. Exige 017.86.` */
+	assinatura.enviar(req, res);
+});
+router.post('/:id/contrato/assinatura/reenviar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Reenvia o lembrete aos signatários. D4Sign: POST /documents/{uuid}/resend { email, key_signer } para cada signatário que ainda não assinou (lidos em GET /documents/{uuid}/list); a D4Sign limita o intervalo entre reenvios (1, 5, 30 e depois 60 minutos). Exige 017.86.` */
+	assinatura.reenviar(req, res);
+});
+router.post('/:id/contrato/assinatura/cancelar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Cancela a solicitação de assinatura (D4Sign: POST /documents/{uuid}/cancel { comment }; XKEY: /requests/cancelled). Exige 017.86.` */
+	assinatura.cancelar(req, res);
+});
+router.post('/:id/contrato/assinatura/atualizar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Consulta a situação da assinatura na plataforma (D4Sign GET /documents/{uuid}: fase 4 finalizado ou 5 arquivado → ASSINADO, 6 → CANCELADO; a XKEY Assinatura depende do retorno). Com ASSINADO aplica o status automático da integração.` */
+	assinatura.atualizar(req, res);
+});
+router.get('/:id/contrato/assinatura/documento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `PDF do contrato assinado { nome, pdf (base64) }, baixado na hora da D4Sign (POST /documents/{uuid}/download → link temporário). Só para contrato com a assinatura concluída (409). Exige a consulta do contrato.` */
+	assinatura.documento(req, res);
 });
 
 router.get('/:id', verificarjwt, (req, res) => {

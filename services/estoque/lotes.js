@@ -500,9 +500,110 @@ async function reservarOrca(amb, { orcamento, setor, itens = [], opcoes = {} }) 
 	return { avisos, lotes: gravar.map(({ rotulo, ...g }) => g) };
 }
 
+/**
+ * Conferência do recebimento (separação do pedido de compra, lotes_series_comp), gravada pela conferência do aplicativo
+ * e do SAX Web (services/compra/conferencia_recebimento.js). Como o desktop (SeparPedido.pas com COMP_VEND = 'C',
+ * 995-1180, e u_InsereLoteSerie.pas na compra), com as correções aprovadas em 13/11/2026:
+ *   - cada item cujo produto controla lote/série e tem quantidade conferida informa os lotes, com a soma igual à
+ *     quantidade conferida (série vale 1; repetido recusado); é uma ENTRADA: o lote pode ser novo;
+ *   - lote existente do produto (código ou produto + lote + série) é reaproveitado; lote novo nasce com o FORNECEDOR do
+ *     pedido (o desktop grava 0), a fabricação e a validade (obrigatória com EXIGIR_PRAZO_VALIDADE_LOTE_MONT, por lote);
+ *     série nova que já existe com saldo é recusada, como na nota;
+ *   - regrava a separação do pedido: linhas já faturadas (QTDE_MOV > 0) ficam com QTDE_SEPARADA = 0, as demais saem;
+ *     os lotes criados para o pedido que deixaram de ser usados saem do cadastro quando não têm saldo, movimento nem
+ *     outro documento (o desktop apaga sem conferir os outros documentos);
+ *   - nada muda de saldo: a entrada do lote é feita pela nota de entrada, que marca QTDE_MOV.
+ * itens: TODOS os itens conferíveis do pedido [{ sequencia, produto, quantidade, lotes }] (a gravação substitui tudo).
+ * Devolve { avisos, lotes: [{ sequencia, produto, lote_serie, lote, serie, validade, quantidade, novo }] }.
+ */
+async function separarCompra(amb, { ordem, fornecedor = 0, itens = [], opcoes = {} }) {
+	ordem = parseInt(ordem, 10) || 0;
+	fornecedor = parseInt(fornecedor, 10) || 0;
+	if (!ordem) throw new Error('separarCompra: informe o pedido de compra.');
+	const cfg = await configuracao(amb);
+	const problemas = [];
+	const avisos = [];
+	const gravar = [];
+	for (const it of itens) {
+		const produto = parseInt(it.produto, 10) || 0;
+		const sequencia = parseInt(it.sequencia, 10) || 0;
+		const quantidade = arred(it.quantidade);
+		if (!produto || !sequencia) continue;
+		const lotes = Array.isArray(it.lotes) ? it.lotes.filter((l) => numero(l && l.quantidade) > 0) : [];
+		const ctrl = await produtoControla(amb, produto);
+		const rotulo = `Item ${sequencia} (produto ${produto}${ctrl.descricao ? ` - ${ctrl.descricao}` : ''})`;
+		if (!ctrl.controla) {
+			if (lotes.length) problemas.push(`${rotulo}: o produto não controla lote/série (Cadastro de produtos > Estoque > Controla lote/série); retire os lotes do item.`);
+			continue;
+		}
+		if (!(quantidade > 0)) continue;
+		const erros = conferirDistribuicao({ quantidade, lotes, tipo: cfg.tipo, rotulo });
+		if (erros.length) { problemas.push(...erros); continue; }
+		const doItem = [];
+		for (const l of lotes.map(normalizar)) {
+			let r = await localizar(amb, produto, l);
+			if (l.id && !r) { problemas.push(`${rotulo}: o ${nomeLote(l)} não existe.`); continue; }
+			if (r && Number(r.PRODUTO) !== Number(produto)) { problemas.push(`${rotulo}: o ${nomeLote(l)} é do produto ${r.PRODUTO}, não deste.`); continue; }
+			if (r && l.validade && validadeDe(r) && validadeDe(r) !== l.validade) {
+				avisos.push(`${rotulo}: o ${nomeLote({ lote: r.LOTE, serie: r.SERIE })} já está cadastrado com validade ${dataBr(validadeDe(r))}; a validade informada (${dataBr(l.validade)}) não altera o cadastro.`);
+			}
+			if (!r) {
+				if (cfg.exigirValidade && cfg.tipo !== 'S' && l.lote && !l.validade) {
+					problemas.push(`${rotulo}: informe a validade do lote ${l.lote} (Parâmetros > Parâmetros do sistema > Exigir prazo de validade do lote).`);
+					continue;
+				}
+				if (problemas.length) continue;
+				const id = await amb.inserir(`INSERT INTO ${amb.PUB}.lotes_series (PRODUTO, LOTE, SERIE, FORNECEDOR, DATA_FABRIC, DATA_VALID, ATIVO)
+					VALUES (:produto, :lote, :serie, :fornecedor, :fabric, :valid, 'S') ON DUPLICATE KEY UPDATE CODIGO = LAST_INSERT_ID(CODIGO)`, {
+					produto, lote: l.lote, serie: l.serie, fornecedor, fabric: l.fabricacao || '0000-00-00', valid: l.validade || '0000-00-00',
+				});
+				r = { CODIGO: id, PRODUTO: produto, LOTE: l.lote, SERIE: l.serie, DATA_VALID: l.validade || null, novo: true };
+				auditarLoteNovo(amb, opcoes, { codigo: id, dados: { produto, lote: l.lote, serie: l.serie, fornecedor, fabricacao: l.fabricacao, validade: l.validade, origem: `Conferência do recebimento do pedido de compra ${ordem}` } });
+			}
+			doItem.push({ sequencia, produto, rotulo, lote_serie: Number(r.CODIGO), lote: texto(r.LOTE), serie: texto(r.SERIE), validade: validadeDe(r), quantidade: l.quantidade, novo: !!r.novo });
+		}
+		const ids = doItem.map((g) => g.lote_serie);
+		if (new Set(ids).size !== ids.length) problemas.push(`${rotulo}: o mesmo lote/série foi informado mais de uma vez.`);
+		gravar.push(...doItem);
+	}
+	if (problemas.length) throw new ErroEstoque(422, problemas.join(' '), problemas.map((motivo) => ({ motivo })));
+
+	// Série que entra de novo: a mesma série do produto não pode ter saldo (como na entrada pela nota)
+	for (const g of gravar.filter((x) => x.serie && !x.novo)) {
+		const [s] = await amb.q(`SELECT SUM(ESTOQUE) saldo FROM ${amb.PRI}.lote_serie_setor WHERE LOTE_SERIE = :id`, { id: g.lote_serie });
+		if (s && numero(s.saldo) > 0) problemas.push(`${g.rotulo}: a série ${g.serie} já está cadastrada e tem saldo ${qtd(s.saldo)}; uma série não entra duas vezes.`);
+	}
+	if (problemas.length) throw new ErroEstoque(422, problemas.join(' '), problemas.map((motivo) => ({ motivo })));
+
+	// Regrava a separação do pedido; os lotes deste pedido que deixaram de ser usados e não têm saldo, movimento nem outro
+	// documento saem do cadastro
+	const novos = [...new Set(gravar.map((g) => g.lote_serie))];
+	const antigos = (await amb.q(`SELECT DISTINCT LOTE_SERIE FROM ${amb.PRI}.lotes_series_comp WHERE ORDEM = :ordem AND QTDE_MOV <= 0`, { ordem }))
+		.map((x) => Number(x.LOTE_SERIE)).filter((id) => id && !novos.includes(id));
+	await amb.exec(`UPDATE ${amb.PRI}.lotes_series_comp SET QTDE_SEPARADA = 0 WHERE ORDEM = :ordem AND QTDE_MOV > 0`, { ordem });
+	await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_comp WHERE ORDEM = :ordem AND QTDE_MOV <= 0`, { ordem });
+	if (antigos.length) {
+		await amb.exec(`DELETE FROM ${amb.PUB}.lotes_series WHERE CODIGO IN (:antigos)
+			AND CODIGO NOT IN (SELECT LOTE_SERIE FROM ${amb.PRI}.lote_serie_setor WHERE LOTE_SERIE IN (:antigos))
+			AND CODIGO NOT IN (SELECT LOTE_SERIE FROM ${amb.PRI}.mvto_lotes_series WHERE LOTE_SERIE IN (:antigos))
+			AND CODIGO NOT IN (SELECT LOTE_SERIE FROM ${amb.PRI}.lotes_series_comp WHERE LOTE_SERIE IN (:antigos))
+			AND CODIGO NOT IN (SELECT LOTE_SERIE FROM ${amb.PRI}.lotes_series_orca WHERE LOTE_SERIE IN (:antigos))`, { antigos });
+	}
+	for (const g of gravar) {
+		const chave = { ordem, sequencia: g.sequencia, lote: g.lote_serie, quantidade: arred(g.quantidade) };
+		const [existe] = await amb.q(`SELECT CODIGO FROM ${amb.PRI}.lotes_series_comp WHERE ORDEM = :ordem AND SEQUENCIA = :sequencia AND LOTE_SERIE = :lote`, chave);
+		if (existe) await amb.exec(`UPDATE ${amb.PRI}.lotes_series_comp SET QTDE_SEPARADA = :quantidade WHERE CODIGO = :codigo`, { ...chave, codigo: existe.CODIGO });
+		else {
+			await amb.exec(`INSERT INTO ${amb.PRI}.lotes_series_comp (ORDEM, SEQUENCIA, LOTE_SERIE, QTDE_SEPARADA, QTDE_MOV, SINCRONIZADO)
+				VALUES (:ordem, :sequencia, :lote, :quantidade, 0, 0)`, chave);
+		}
+	}
+	return { avisos, lotes: gravar.map(({ rotulo, ...g }) => g) };
+}
+
 module.exports = {
 	preparar, conferirDistribuicao, repartir, normalizar, configuracao, produtoControla, reservarMovint, apagarMovint, TIPOS,
-	apagarReservaOrca, reservarOrca, sqlReservaPedidos, lotesPedidoCompra, concluirMontagem,
+	apagarReservaOrca, reservarOrca, sqlReservaPedidos, lotesPedidoCompra, concluirMontagem, separarCompra,
 };
 
 /* ------------------------------------------------------------------------------------------------------------------

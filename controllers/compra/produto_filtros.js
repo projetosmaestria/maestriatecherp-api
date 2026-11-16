@@ -62,7 +62,20 @@ const CAMPOS = {
 		emLista: (valores) => `EXISTS (${UNIDADE_VENDA} AND u.SIGLA IN (${valores}))`,
 		semValor: `(NOT EXISTS (${UNIDADE_VENDA}))`,
 	},
+	// Qualquer unidade do produto (entrada, saída ou embalagem), pelo cadastro de unidades de medida
+	// (Unidades de medida > Mais ações > Produtos desta unidade abre Produtos com este filtro)
+	unidade_medida: {
+		rotulo: 'Usa a unidade de medida', grupo: 'Classificação', tipo: 'lista', sql: 'p.CODIGO',
+		ajuda: 'Produtos que têm a unidade em qualquer uma das unidades do cadastro (não só a de venda).',
+		emLista: (valores) => `EXISTS (SELECT 1 FROM unid_prod um WHERE um.PRODUTO = p.CODIGO AND um.CODUNID IN (${valores}))`,
+		semValor: '(NOT EXISTS (SELECT 1 FROM unid_prod um WHERE um.PRODUTO = p.CODIGO))',
+	},
 	grade: { rotulo: 'Produto de grade', grupo: 'Classificação', tipo: 'sn', sql: "IF(p.GRADE <> 0, 'S', 'N')" },
+	// Variações de uma grade (Grades > Mais ações > Produtos da grade abre Produtos com este filtro)
+	grade_codigo: {
+		rotulo: 'Grade', grupo: 'Classificação', tipo: 'lista', sql: 'p.GRADE', semValor: '(p.GRADE = 0)',
+		busca: { endpoint: '/grade/', titulo: 'Selecionar grade' },
+	},
 
 	// Estoque
 	estoque: {
@@ -169,6 +182,8 @@ const COLUNAS = {
 		sql: sqlNomeTipo('p.TIPO'),
 	},
 	categoria: { rotulo: 'Categoria', grupo: 'Classificação', tipo: 'texto', dado: 'categoria_nome', ordem: false },
+	unidade_medida: { rotulo: 'Unidades do produto', grupo: 'Classificação', tipo: 'texto', sql: "(SELECT GROUP_CONCAT(DISTINCT TRIM(um.SIGLA) ORDER BY um.ITEM SEPARATOR ', ') FROM unid_prod um WHERE um.PRODUTO = p.CODIGO)" },
+	grade_codigo: { rotulo: 'Grade', grupo: 'Classificação', tipo: 'texto', sql: '(SELECT TRIM(gr.DESCRICAO) FROM grades gr WHERE gr.CODIGO = p.GRADE AND p.GRADE <> 0)' },
 	estoque_min: { rotulo: 'Estoque mínimo', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.ESTOQUE_MIN' },
 	estoque_max: { rotulo: 'Estoque máximo', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.ESTOQUE_MAX' },
 	lote_economico: { rotulo: 'Lote econômico', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.LOTE_ECONOMICO' },
@@ -288,7 +303,7 @@ async function permissaoDosCampos(req) {
 
 /** Opções das listas pequenas (a de fornecedor é buscada na tela). */
 async function opcoes() {
-	const [grupos, subgrupos, marcas, categorias, unidades, niveis, setores] = await Promise.all([
+	const [grupos, subgrupos, marcas, categorias, unidades, niveis, setores, cadastroUnidades] = await Promise.all([
 		consultar('SELECT CODIGO valor, TRIM(NOME) texto FROM cad_pgru ORDER BY NOME'),
 		consultar(`SELECT CONCAT(s.COD_GRUPO, ':', s.CODIGO) valor, CONCAT(TRIM(g.NOME), ' › ', TRIM(s.DESCRICAO)) texto
 			FROM subgrupos s JOIN cad_pgru g ON g.CODIGO = s.COD_GRUPO ORDER BY g.NOME, s.DESCRICAO`),
@@ -297,9 +312,10 @@ async function opcoes() {
 		consultar("SELECT DISTINCT TRIM(SIGLA) valor, TRIM(SIGLA) texto FROM unid_prod WHERE PADR_SAI = 'S' AND TRIM(SIGLA) <> '' ORDER BY 1"),
 		consultar("SELECT DISTINCT LEFT(TRIM(SIGLA), 1) valor, CONCAT(LEFT(TRIM(SIGLA), 1), IF(TRIM(COALESCE(DESCRICAO, '')) NOT IN ('', TRIM(SIGLA)), CONCAT(' - ', TRIM(DESCRICAO)), '')) texto FROM niveis WHERE TRIM(COALESCE(SIGLA, '')) <> '' ORDER BY 1").catch(() => []),
 		consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${PRINCIPAL}.setores ORDER BY NOME`).catch(() => []),
+		consultar("SELECT CODIGO valor, CONCAT(TRIM(SIGLA), ' - ', TRIM(DESCRICAO)) texto FROM cad_unid ORDER BY SIGLA"),
 	]);
 	return {
-		grupo: grupos, subgrupo: subgrupos, marca: marcas, categoria: categorias, unidade: unidades,
+		grupo: grupos, subgrupo: subgrupos, marca: marcas, categoria: categorias, unidade: unidades, unidade_medida: cadastroUnidades,
 		tipo: Object.entries(TIPOS).map(([valor, texto]) => ({ valor: Number(valor), texto })),
 		nivel: niveis,
 		origem: Object.entries(ORIGENS).map(([valor, texto]) => ({ valor, texto })),

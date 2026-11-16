@@ -59,6 +59,12 @@ router.post('/:id/email', verificarjwt, (req, res) => {
 	acoes.email(req, res);
 });
 
+router.post('/:id/whatsapp', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Envia o XML da NF-e autorizada ao celular do cliente pelo XKEYchat da empresa da nota (fila de envios; o DANFE continua no SAX desktop). Corpo: { mensagem }. Exige 033.20 e 1032.03 (403); cliente com "Não receber mensagens por WhatsApp" ou XKEYchat inativo: 409; sem XML ou celular: 422.' */
+	acoes.whatsapp(req, res);
+});
+
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

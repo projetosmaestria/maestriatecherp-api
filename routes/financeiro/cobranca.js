@@ -68,7 +68,7 @@ router.get('/tipos_recebimento', verificarjwt, (req, res) => {
 router.get('/cartas', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Modelos de carta de cobrança da empresa (configuracao_carta_cobranca), com o formato e se podem ser enviados pelo SAX Web (e-mail HTML e WhatsApp texto); <code>limite</code> de envios por vez e <code>whatsapp</code> (PlugZap configurado). Exige 113.01.` */
+    /* #swagger.description = `Modelos de carta de cobrança da empresa (configuracao_carta_cobranca), com o formato e se podem ser enviados pelo SAX Web (e-mail HTML, WhatsApp texto e modelos aprovados do XKEYchat); <code>limite</code> de envios por vez e <code>whatsapp</code> (XKEYchat ativo para a empresa). Exige 113.01.` */
     /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', required: true } */
     envio.cartas(req, res);
 });
@@ -84,7 +84,7 @@ router.post('/carta/previa', verificarjwt, (req, res) => {
 router.post('/carta/enviar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Envia a carta de cobrança por e-mail (servidor do financeiro da empresa) ou WhatsApp (PlugZap), uma por título. Em cada envio certo grava a última cobrança no título e o registro em cobranca_conta_receber. Responde <code>enviados</code> e <code>falhas</code> (422 quando nenhum foi enviado). Limite: parâmetro ENVIO_MAX_SIMULTANEIO_EMAIL. Exige 113.01.` */
+    /* #swagger.description = `Envia a carta de cobrança por e-mail (servidor do financeiro da empresa) ou WhatsApp (XKEYchat, pela fila de envios: a mensagem entra na fila na hora e a situação aparece em Envios do XKEYchat; cliente com "Não receber mensagens por WhatsApp" fica de fora), uma por título. Em cada envio certo (ou na fila) grava a última cobrança no título e o registro em cobranca_conta_receber. Responde <code>enviados</code> e <code>falhas</code> (422 quando nenhum foi enviado). Limite: parâmetro ENVIO_MAX_SIMULTANEIO_EMAIL. Exige 113.01.` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { codigos: [101, 102], carta: 5, canal: 'email' } } */
     envio.enviarCarta(req, res);
 });

@@ -6,11 +6,13 @@ const filiais = require('../../utils/filiais_usuario');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosOcorrencia = require('./separacao_ocorrencia_filtros');
-const { montarResumo, TIPOS, RESULTADOS } = require('../../services/vendas/separacao_ocorrencia_resumo');
+const { montarResumo, TIPOS, RESULTADOS, TIPOS_PEDIDO, rotuloTipo } = require('../../services/vendas/separacao_ocorrencia_resumo');
 
 /*
  * Vendas > Relatórios gerenciais > Ocorrências da separação: consulta do log gravado pela aplicação SAX Separação
- * (xlog.separacao_sessao e xlog.separacao_ocorrencia, script_separacao_ocorrencias.sql). Só leitura.
+ * (xlog.separacao_sessao e xlog.separacao_ocorrencia, script_separacao_ocorrencias.sql). Só leitura. Desde 13/11/2026
+ * também as ocorrências da conferência do recebimento do pedido de compra (TIPO_PEDIDO = 'C', fornecedor no lugar do
+ * cliente; script_conferencia_recebimento.sql); filtro tipo_pedido = V | C.
  *
  * Filtros (querystring, combináveis; valem para a listagem e para o resumo):
  *   data_inicial / data_final (AAAA-MM-DD), tipo (lista separada por vírgula), usuario (lista), produto, orcamento,
@@ -36,7 +38,7 @@ const ORDENACOES = {
 	id: 'oc.ID', data_hora: 'oc.DATA_HORA', tipo: 'oc.TIPO', produto: 'oc.PRODUTO', produto_descricao: 'p.DESCRICAO',
 	produto_referencia: 'p.REFERENCIA', colaborador: 'v.NOME', orcamento: 'oc.ORCAMENTO', mensagem: 'oc.MENSAGEM',
 	codigo_lido: 'oc.CODIGO_LIDO', sequencia: 'oc.SEQUENCIA', qtde_pedido: 'oc.QTDE_PEDIDO', qtde_separada: 'oc.QTDE_SEPARADA',
-	fator_qtde: 'oc.FATOR_QTDE', cliente_nome: 'c.NOME', empresa_id: 'oc.EMPRESA_ID', estacao: 'oc.ESTACAO',
+	fator_qtde: 'oc.FATOR_QTDE', cliente_nome: 'cliente_nome', tipo_pedido: 'oc.TIPO_PEDIDO', empresa_id: 'oc.EMPRESA_ID', estacao: 'oc.ESTACAO',
 	resultado: 's.RESULTADO', sessao_id: 'oc.SESSAO_ID',
 };
 
@@ -44,8 +46,10 @@ const FROM = () => `
 	  FROM ${P()}_xlog.separacao_ocorrencia oc
 	  LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = oc.PRODUTO AND oc.PRODUTO > 0
 	  LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = oc.USUARIO_ID
-	  LEFT JOIN ${P()}_principal.cad_orca o ON o.CODIGO = oc.ORCAMENTO
+	  LEFT JOIN ${P()}_principal.cad_orca o ON o.CODIGO = oc.ORCAMENTO AND oc.TIPO_PEDIDO = 'V'
 	  LEFT JOIN ${P()}_publico.cad_clie c ON c.CODIGO = o.CLIENTE
+	  LEFT JOIN ${P()}_principal.cad_comp cc ON cc.CODIGO = oc.ORCAMENTO AND oc.TIPO_PEDIDO = 'C'
+	  LEFT JOIN ${P()}_publico.cad_forn f ON f.CODIGO = cc.FORNECEDOR
 	  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = oc.EMPRESA_ID
 	  LEFT JOIN ${P()}_xlog.separacao_sessao s ON s.ID = oc.SESSAO_ID`;
 
@@ -81,6 +85,9 @@ async function condicoes(req) {
 	if (orcamento > 0) { repl.orcamento = orcamento; oc.push('oc.ORCAMENTO = :orcamento'); sessao.push('s.ORCAMENTO = :orcamento'); }
 	const empresa = parseInt(q.empresa, 10);
 	if (empresa > 0) { repl.empresa = empresa; oc.push('oc.EMPRESA_ID = :empresa'); sessao.push('s.EMPRESA_ID = :empresa'); }
+	// Venda (separação) ou compra (conferência do recebimento)
+	const tipoPedido = String(q.tipo_pedido || '').trim().toUpperCase();
+	if (TIPOS_PEDIDO[tipoPedido]) { repl.tipoPedido = tipoPedido; oc.push('oc.TIPO_PEDIDO = :tipoPedido'); sessao.push('s.TIPO_PEDIDO = :tipoPedido'); }
 	const sessaoId = parseInt(q.sessao, 10);
 	if (sessaoId > 0) { repl.sessao = sessaoId; oc.push('oc.SESSAO_ID = :sessao'); sessao.push('s.ID = :sessao'); }
 
@@ -93,7 +100,7 @@ async function condicoes(req) {
 	const texto = String(q.texto || '').trim().slice(0, 100);
 	if (texto) {
 		repl.texto = `%${escaparLike(texto)}%`;
-		const partes = ['oc.CODIGO_LIDO LIKE :texto', 'p.DESCRICAO LIKE :texto', 'p.REFERENCIA LIKE :texto', 'c.NOME LIKE :texto', 'oc.MENSAGEM LIKE :texto'];
+		const partes = ['oc.CODIGO_LIDO LIKE :texto', 'p.DESCRICAO LIKE :texto', 'p.REFERENCIA LIKE :texto', 'c.NOME LIKE :texto', 'f.RAZAO_SOCIAL LIKE :texto', 'f.NOME_FANTASIA LIKE :texto', 'oc.MENSAGEM LIKE :texto'];
 		if (/^\d{1,9}$/.test(texto)) { repl.textoNumero = Number(texto); partes.push('oc.ORCAMENTO = :textoNumero', 'oc.PRODUTO = :textoNumero'); }
 		oc.push(`(${partes.join(' OR ')})`);
 		soOcorrencia = true;
@@ -157,7 +164,8 @@ module.exports.index = async function (req, res) {
 			       oc.USUARIO_ID usuario_id, oc.APELIDO apelido, v.NOME colaborador, oc.ESTACAO estacao,
 			       oc.CODIGO_LIDO codigo_lido, oc.PRODUTO produto, p.DESCRICAO produto_descricao, p.REFERENCIA produto_referencia,
 			       oc.SEQUENCIA sequencia, oc.QTDE_PEDIDO qtde_pedido, oc.QTDE_SEPARADA qtde_separada, oc.FATOR_QTDE fator_qtde,
-			       oc.MENSAGEM mensagem, o.CLIENTE cliente_id, c.NOME cliente_nome, s.RESULTADO resultado, s.VERSAO_APP versao_app
+			       oc.MENSAGEM mensagem, oc.TIPO_PEDIDO tipo_pedido, COALESCE(o.CLIENTE, cc.FORNECEDOR) cliente_id,
+			       COALESCE(c.NOME, NULLIF(TRIM(f.NOME_FANTASIA), ''), f.RAZAO_SOCIAL) cliente_nome, s.RESULTADO resultado, s.VERSAO_APP versao_app
 			${FROM()}
 			 WHERE ${filtro.oc}
 			 ORDER BY ${ordem}${paginacao}`, filtro.repl);
@@ -165,7 +173,8 @@ module.exports.index = async function (req, res) {
 		const data = linhas.map((l) => ({
 			...l,
 			id: helper.verificarCodificarPk(l.id),
-			tipo_rotulo: TIPOS[l.tipo] || l.tipo,
+			tipo_rotulo: rotuloTipo(l.tipo, l.tipo_pedido),
+			tipo_pedido_rotulo: TIPOS_PEDIDO[l.tipo_pedido] || '',
 			colaborador: String(l.colaborador || l.apelido || '').trim(),
 			produto_descricao: l.produto_descricao ? String(l.produto_descricao).trim() : '',
 			produto_referencia: l.produto_referencia ? String(l.produto_referencia).trim() : '',
@@ -229,6 +238,8 @@ module.exports.resumo = async function (req, res) {
 		res.json(montarResumo({
 			sessoes, totalOcorrencias: total, porTipo, produtos, produtosTipos, colabOcorrencias, colabSessoes,
 			diasOcorrencias, diasSessoes, limite, filtrosSoOcorrencia: filtro.soOcorrencia,
+			// Só compra: "acima do vendido" aparece como "acima do pedido"
+			tipoPedido: String(req.query.tipo_pedido || '').toUpperCase(),
 		}));
 	} catch (erro) {
 		console.error('Erro ao montar o resumo das ocorrências da separação:', erro);

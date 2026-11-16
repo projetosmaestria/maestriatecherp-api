@@ -26,6 +26,13 @@ const FotosSeparacao = database.define('fotos_separacao', {
         defaultValue: 0,
         field: 'ORCAMENTO_ID'
     },
+    // V = pedido de venda (cad_orca), C = pedido de compra (cad_comp: conferência do recebimento)
+    tipo_pedido: {
+        type: Sequelize.CHAR(1),
+        allowNull: false,
+        defaultValue: 'V',
+        field: 'TIPO_PEDIDO'
+    },
     sequencia: {
         type: Sequelize.INTEGER,
         allowNull: false,

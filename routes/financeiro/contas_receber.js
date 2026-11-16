@@ -3,6 +3,7 @@ var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var contas_receber = require("../../controllers/financeiro/contas_receber");
 var acoes = require("../../controllers/financeiro/contas_receber_acoes");
+var vinculoProjuris = require("../../controllers/financeiro/contas_receber_projuris");
 
 /* GET Contas Receber */
 router.get('/', verificarjwt, (req, res) => {
@@ -48,6 +49,23 @@ router.get('/filtros', verificarjwt, (req, res) => {
 /* GET Verificar permissão antes de redirecionar (telas antigas) */
 router.get('/permissao/:acao', verificarjwt, (req, res) => {
     contas_receber.verificarPermissaoAcao(req, res);
+});
+
+/* Vínculo ProJuris do título (Mais ações; controllers/financeiro/contas_receber_projuris.js) */
+router.get('/:id/projuris', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Vínculo do título com o ProJuris (título e parcela, data da baixa enviada, pendência na fila e a parcela como está no ProJuris). Visibilidade do contas a receber (102.01).' */
+	vinculoProjuris.obter(req, res);
+});
+router.put('/:id/projuris', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Liga ou corrige o vínculo com o ProJuris: { projuris_id, parcela_projuris_id } (102.38 - Alterar Projuris). Com a integração ligada, confere a parcela no ProJuris (422 se não existir); parcela já ligada a outro título: 409.' */
+	vinculoProjuris.salvar(req, res);
+});
+router.delete('/:id/projuris', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Desliga o título do ProJuris (102.38): apaga o vínculo e a pendência dele na fila.' */
+	vinculoProjuris.excluir(req, res);
 });
 
 /* Prévia e "Mais ações" da listagem (controllers/financeiro/contas_receber_acoes.js) */

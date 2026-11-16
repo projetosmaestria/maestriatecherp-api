@@ -1,0 +1,115 @@
+/*** SAX WEB: script_xkeychat.sql ***/
+
+/***CRIANDO CHAVE UNICA POR EMPRESA EM INTEGRACAO_HELENA (FALHA SE HOUVER EMPRESA REPETIDA - NADA E APAGADO)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`integracao_helena` ADD UNIQUE KEY `UNQ_INTEGRACAO_HELENA_EMPRESA` (`EMPRESA_ID`);
+
+/***ADICIONANDO CAMPO SAXWEB_ATIVO EM PARAMETROS_COBRANCA_AUTOMATICA***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`parametros_cobranca_automatica` ADD COLUMN `SAXWEB_ATIVO` CHAR(1) DEFAULT NULL COMMENT 'SAX Web: S/N = regra ativa na web enquanto a empresa usa a cobranca automatica do SAX Web (ATIVO fica N para o desktop pular). NULL = regra do desktop';
+
+/***ADICIONANDO XKEYCHAT NA LISTA DE INTEGRACOES DE PENDENCIAS_INTEGRACAO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`pendencias_integracao` MODIFY `API` ENUM('XKEY','SOLUMOBI','PRECODE','MKX','MERCOS','VIPP','TOTAL_EXPRESS','CORREIOS','VIRTUEMART','MAGENTO','CORPEM','WAPSTORE','INTEGRA_COMMERCE','SKYHUB','DATAFRETE','ANYMARKET','COMMERCEPLUS','SSW','SIEG','TRAY','ONVIO','LOJA_INTEGRADA','MAGENTO2','SISECOMMERCE','PLUG4MARKET','TRAYCORP','PROTHEUS_WMS','INTELIPOST','CONCILIADORA','RDSTATION','WEBCONTINENTAL','POSCONTROLE','BALANCA','DISTRIBUIDOR','GDPLACE','ESTOCA','DEMANDER','VTEX','BONIFIQ','PROJURIS','LOGGI','XKEYCHAT') DEFAULT 'XKEY';
+
+/***CRIANDO TABELA XKEYCHAT_CONFIGURACAO***/
+/***IGNORAR_FALHA***/
+CREATE TABLE IF NOT EXISTS `banco_principal`.`xkeychat_configuracao` (
+  `EMPRESA_ID` int(10) NOT NULL,
+  `COBRANCA_AUTOMATICA` char(1) NOT NULL DEFAULT 'N' COMMENT 'S = a cobranca automatica da empresa e feita pelo SAX Web',
+  `HORA_INICIO` time NOT NULL DEFAULT '09:00:00',
+  `HORA_FIM` time NOT NULL DEFAULT '18:00:00',
+  `ULTIMA_COBRANCA` date DEFAULT NULL,
+  `ULTIMA_EXECUCAO` datetime DEFAULT NULL,
+  `ULTIMA_MENSAGEM` text,
+  `USUARIO_ID` int(10) DEFAULT NULL,
+  `DATA_ALTERACAO` datetime DEFAULT NULL,
+  PRIMARY KEY (`EMPRESA_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='XKEYchat: configuracoes do SAX Web por empresa';
+
+/***CRIANDO TABELA XKEYCHAT_ENVIO***/
+/***IGNORAR_FALHA***/
+CREATE TABLE IF NOT EXISTS `banco_principal`.`xkeychat_envio` (
+  `ID` int(11) NOT NULL AUTO_INCREMENT,
+  `EMPRESA_ID` int(10) NOT NULL DEFAULT '0',
+  `ORIGEM` varchar(30) NOT NULL DEFAULT '',
+  `REGISTRO_TABELA` varchar(40) NOT NULL DEFAULT '',
+  `REGISTRO_ID` int(11) NOT NULL DEFAULT '0',
+  `CLIENTE_ID` int(11) DEFAULT NULL,
+  `FORNECEDOR_ID` int(11) DEFAULT NULL,
+  `DESTINATARIO` varchar(150) NOT NULL DEFAULT '',
+  `TELEFONE` varchar(20) NOT NULL DEFAULT '',
+  `TIPO` varchar(10) NOT NULL DEFAULT 'TEXTO',
+  `TEXTO` mediumtext,
+  `MODELO_ID` varchar(64) DEFAULT NULL,
+  `PARAMETROS` text,
+  `ARQUIVO_NOME` varchar(150) DEFAULT NULL,
+  `ARQUIVO_TIPO` varchar(80) DEFAULT NULL,
+  `CANAL` varchar(20) DEFAULT NULL,
+  `OPCOES` text,
+  `CARTA_COBRANCA_ID` int(10) DEFAULT NULL,
+  `REGRA_COBRANCA_ID` int(10) DEFAULT NULL,
+  `LOTE` varchar(36) DEFAULT NULL,
+  `SITUACAO` varchar(12) NOT NULL DEFAULT 'PENDENTE',
+  `TENTATIVAS` tinyint(3) NOT NULL DEFAULT '0',
+  `PROXIMA_TENTATIVA` datetime DEFAULT NULL,
+  `MENSAGEM_ID` varchar(64) DEFAULT NULL,
+  `SESSAO_ID` varchar(64) DEFAULT NULL,
+  `ERRO` text,
+  `USUARIO_ID` int(10) DEFAULT NULL,
+  `DATA_CADASTRO` datetime NOT NULL,
+  `DATA_ENVIO` datetime DEFAULT NULL,
+  `DATA_SITUACAO` datetime DEFAULT NULL,
+  PRIMARY KEY (`ID`),
+  KEY `IDX_XKEYCHAT_ENVIO_FILA` (`SITUACAO`, `PROXIMA_TENTATIVA`),
+  KEY `IDX_XKEYCHAT_ENVIO_MENSAGEM` (`MENSAGEM_ID`),
+  KEY `IDX_XKEYCHAT_ENVIO_REGISTRO` (`REGISTRO_TABELA`, `REGISTRO_ID`),
+  KEY `IDX_XKEYCHAT_ENVIO_CLIENTE` (`CLIENTE_ID`),
+  KEY `IDX_XKEYCHAT_ENVIO_DATA` (`EMPRESA_ID`, `DATA_CADASTRO`),
+  KEY `IDX_XKEYCHAT_ENVIO_LOTE` (`LOTE`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='XKEYchat: fila e historico dos envios de WhatsApp (SAX Web)';
+
+/***CRIANDO TABELA XKEYCHAT_ENVIO_ARQUIVO***/
+/***IGNORAR_FALHA***/
+CREATE TABLE IF NOT EXISTS `banco_principal`.`xkeychat_envio_arquivo` (
+  `ENVIO_ID` int(11) NOT NULL,
+  `CONTEUDO` mediumblob NOT NULL,
+  PRIMARY KEY (`ENVIO_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='XKEYchat: anexo do envio ate ser enviado (SAX Web)';
+
+/***CRIANDO TABELA XKEYCHAT_TRAVA***/
+/***IGNORAR_FALHA***/
+CREATE TABLE IF NOT EXISTS `banco_principal`.`xkeychat_trava` (
+  `NOME` varchar(40) NOT NULL,
+  `DONO` varchar(60) NOT NULL DEFAULT '',
+  `ATE` datetime NOT NULL,
+  PRIMARY KEY (`NOME`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='XKEYchat: trava das rotinas agendadas (SAX Web)';
+
+/***PERMISSAO 1032 - XKEYCHAT***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_item` (modulo_id, nome, opcao, tipo, metodo_requisicao, ITEM_PAI_ID, ITEM_IDX)
+SELECT i.modulo_id, CONCAT(SUBSTRING(i.nome, 1, LOCATE(i.opcao, i.nome) - 1), '1032 - XKEYchat'), '1032', 'funcao', 'GET', i.ITEM_PAI_ID, i.ITEM_IDX
+  FROM `banco_principal`.`permissoes_item` i
+ WHERE i.opcao IN ('433', '1014', '315')
+   AND NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_item` x WHERE x.opcao = '1032')
+ ORDER BY FIELD(i.opcao, '433', '1014', '315')
+ LIMIT 1;
+
+/***FUNCOES DA PERMISSAO 1032***/
+/***IGNORAR_FALHA***/
+INSERT IGNORE INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) VALUES
+  (0, '1032', 'XKEYchat', 'Consultar envios', '01', '1032.01', NULL),
+  (0, '1032', 'XKEYchat', 'Configurar a integracao', '02', '1032.02', NULL),
+  (0, '1032', 'XKEYchat', 'Enviar mensagens', '03', '1032.03', NULL),
+  (0, '1032', 'XKEYchat', 'Reenviar e cancelar envios', '04', '1032.04', NULL),
+  (0, '1032', 'XKEYchat', 'Relatorios', '05', '1032.05', NULL),
+  (0, '1032', 'XKEYchat', 'Configurar a cobranca automatica', '06', '1032.06', NULL);
+
+/***CRIANDO INDICE IDX_CAD_CLIE_HELENA_ID***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_publico`.`cad_clie` ADD INDEX `IDX_CAD_CLIE_HELENA_ID` (`HELENA_ID`(40));
+
+/***ADICIONANDO CAMPO NAO_RECEBER_WHATSAPP EM CAD_CLIE***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_publico`.`cad_clie` ADD COLUMN `NAO_RECEBER_WHATSAPP` CHAR(1) NOT NULL DEFAULT 'N' COMMENT 'S = o cliente pediu para nao receber mensagens por WhatsApp (respeitado pelo SAX Web)';
