@@ -55,6 +55,7 @@ const ETAPAS = [
   ['Imobiliária: tipos de administração (Própria e Administrada da empresa 1, Própria da empresa 2) e imóveis usando os tipos', require('./dados/imobiliaria')],
   ['Imobiliária: contratos de locação vencidos (4 ativos vencidos com reajuste nos imóveis, 1 inativo vencido e 1 vigente)', require('./dados/locacoes_vencidas')],
   ['Imobiliária: faturamento de loja (3 locações com mínimo e %, meses faturados, em prévia e em aberto, 13º dobrado, abaixo do mínimo)', require('./dados/faturamento_loja')],
+  ['Imobiliária: reajuste anual de aluguel (índices demo com 12 meses, 7 contratos com aniversário no mês, reajuste em prévia, em aberto e definitivo)', require('./dados/reajuste_aluguel')],
   ['Atividades e profissões: usadas por clientes e fornecedor, CNAE da empresa, inativa e sem uso', require('./dados/atividades')],
   ['Aniversariantes: nascimento/fundação de clientes, contatos e sócios (hoje, semana, virada do ano, sem data)', require('./dados/aniversariantes')],
   ['Níveis de margem e margens adicionais: LBV por tabela, produtos com nível, margem ligada a produto e inativas', require('./dados/margens_niveis')],
