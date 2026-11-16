@@ -173,16 +173,22 @@ async function colunas(t, tipo) {
  * informado. Só para título sem rateio e (a receber) sem comissão lançada: nesses casos o desktop também refaz o
  * rateio e divide a comissão, o que a conciliação do SAX Web ainda não faz (409). Devolve o código do título novo.
  */
-async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado = false }) {
+async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado = false, cartao = false }) {
 	const ident = `O título ${tipo === 'R' ? 'a receber' : 'a pagar'} ${tit.codigo}${tit.documento ? ` (doc. ${tit.documento})` : ''}`;
 	const devido = b.r2((Number(tit.valor) || 0) - (Number(tit.desconto) || 0) + (Number(tit.juros) || 0) + (Number(tit.multa) || 0) + (Number(tit.acrescimo) || 0));
 	const restante = b.r2(devido - b.r2(pago));
 	if (!(restante > 0) || !(b.r2(pago) > 0)) throw new b.ErroBaixa(422, `${ident}: a baixa parcial precisa de um valor menor que o total (R$ ${b.moeda(devido)}).`);
 	// Título gerado por agrupamento: só pela baixa de recebimentos (agrupado = true), que também baixa os originadores;
 	// o restante continua no grupo antigo (AGRUP_ORIGEM copiado), como o desktop
-	if (Number(tit.agrup_origem) > 0 && !agrupado) throw new b.ErroBaixa(409, `${ident} foi gerado por agrupamento: a baixa parcial dele é feita pela baixa de recebimentos.`);
+	// Fatura do cartão corporativo (título gerado pelo agrupamento da fatura, com rateio): divide também o rateio, como
+	// o desktop (services/financeiro/cartao_corporativo); só para o título que é de fato o de uma fatura
+	if (cartao) {
+		const [fatura] = tipo === 'P' ? await b.consultar(`SELECT ID AS id FROM ${b.FIN()}.cartao_fatura WHERE TITULO_ID = :c`, { c: tit.codigo }, t) : [];
+		if (!fatura) throw new b.ErroBaixa(409, `${ident} não é o título de uma fatura de cartão corporativo.`);
+	}
+	if (Number(tit.agrup_origem) > 0 && !agrupado && !cartao) throw new b.ErroBaixa(409, `${ident} foi gerado por agrupamento: a baixa parcial dele é feita pela baixa de recebimentos.`);
 	const [rateio] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.FIN()}.ct_rateio WHERE ${tipo === 'R' ? 'RECEBER_ID' : 'PAGAR_ID'} = :c`, { c: tit.codigo }, t);
-	if (Number(rateio && rateio.qtd) > 0) throw new b.ErroBaixa(409, `${ident} é rateado: a baixa parcial dele é feita no SAX desktop (que refaz o rateio). Use desconto ou baixe no desktop.`);
+	if (Number(rateio && rateio.qtd) > 0 && !cartao) throw new b.ErroBaixa(409, `${ident} é rateado: a baixa parcial dele é feita no SAX desktop (que refaz o rateio). Use desconto ou baixe no desktop.`);
 	if (tipo === 'R') {
 		const [comis] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.PRI()}.comis_pgto WHERE COD_REC = :c`, { c: tit.codigo }, t);
 		if (Number(comis && comis.qtd) > 0) throw new b.ErroBaixa(409, `${ident} tem comissão lançada: a baixa parcial dele é feita no SAX desktop (que divide a comissão). Use desconto ou baixe no desktop.`);
@@ -214,9 +220,65 @@ async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado
 	}
 	const novo = feito.id;
 	const valorOriginal = feito.valor;
+	if (cartao && Number(rateio && rateio.qtd) > 0) await dividirRateio(t, tit.codigo, novo, { valorOriginal, restante });
 	// ProJuris: anota o título do restante (o ProJuris cria uma parcela nova com ele, que é ligada a este título)
 	if (tipo === 'R') await projuris().marcar(t, { codigos: [tit.codigo], evento: 'baixa', residual: novo });
 	return { novo, restante, vencimento: venc, valor_original: valorOriginal };
+}
+
+/** Valores das linhas pelos percentuais, somando exatamente o total (a última fecha a diferença). */
+function valoresPorPercentual(linhas, total) {
+	let soma = 0;
+	return linhas.map((l, i) => {
+		const v = i < linhas.length - 1 ? b.r2((Number(l.percentual) || 0) * total / 100) : b.r2(total - soma);
+		soma = b.r2(soma + v);
+		return v;
+	});
+}
+
+/**
+ * Rateio da baixa parcial da fatura do cartão (como o desktop refaz o rateio): o título pago fica com as linhas
+ * recalculadas sobre o valor dele e o título do restante ganha a cópia das linhas (mesmos percentuais) sobre o restante.
+ */
+async function dividirRateio(t, original, novo, { valorOriginal, restante }) {
+	const linhas = await b.consultar(`SELECT ID AS id, PERCENTUAL AS percentual FROM ${b.FIN()}.ct_rateio WHERE PAGAR_ID = :c ORDER BY ID`, { c: original }, t);
+	if (!linhas.length) return;
+	const doRestante = valoresPorPercentual(linhas, restante);
+	const doOriginal = valoresPorPercentual(linhas, valorOriginal);
+	for (let i = 0; i < linhas.length; i++) {
+		await b.executar(`INSERT INTO ${b.FIN()}.ct_rateio (PAGAR_ID, PLANO_ID, CENTROCUSTO_ID, PROJETO_ID, ATIVIDADE_ID, VALOR, PERCENTUAL, RECEBER_ID, PARCELA_PAGAR,
+				USUARIO_ID, ORDEM_COMPRA_ID, BASE_CALCULO, FATURA_ID, AGRUP_DESTINO, AGRUP_ORIGEM)
+			SELECT :novo, PLANO_ID, CENTROCUSTO_ID, PROJETO_ID, ATIVIDADE_ID, :valor, PERCENTUAL, 0, PARCELA_PAGAR, USUARIO_ID, ORDEM_COMPRA_ID, :base, FATURA_ID, 0, AGRUP_ORIGEM
+			  FROM ${b.FIN()}.ct_rateio WHERE ID = :id`, { novo, valor: doRestante[i], base: b.r2(restante), id: linhas[i].id }, t);
+		await b.executar(`UPDATE ${b.FIN()}.ct_rateio SET VALOR = :valor, BASE_CALCULO = :base WHERE ID = :id`, { valor: doOriginal[i], base: b.r2(valorOriginal), id: linhas[i].id }, t);
+	}
+}
+
+/**
+ * Desfaz a baixa parcial da fatura do cartão (estorno do pagamento): o título original volta a ter o valor inteiro
+ * (o dele + o do restante, PARCIAL = 'N'), com o rateio recalculado, e o título do restante sai com o rateio e a
+ * aprovação dele. O restante precisa estar em aberto e fora de agrupamento (quem chama confere a fatura seguinte).
+ */
+async function juntarParcial(t, original, restanteId) {
+	const [r] = await b.consultar(`SELECT CODIGO AS codigo, VALOR AS valor, IFNULL(VALOR_PAGO, 0) AS valor_pago, IFNULL(AGRUP_DESTINO, 0) AS agrup_destino
+		FROM ${b.FIN()}.ct_pagar WHERE CODIGO = :c FOR UPDATE`, { c: Number(restanteId) || 0 }, t);
+	if (!r) return null;
+	if (Number(r.valor_pago) > 0 || Number(r.agrup_destino) > 0) {
+		throw new b.ErroBaixa(409, `O saldo levado (título ${r.codigo}) já foi pago ou entrou numa fatura fechada: reabra a fatura seguinte antes de estornar este pagamento.`);
+	}
+	const [o] = await b.consultar(`SELECT VALOR AS valor FROM ${b.FIN()}.ct_pagar WHERE CODIGO = :c FOR UPDATE`, { c: Number(original) || 0 }, t);
+	const total = b.r2(Number(o && o.valor) + Number(r.valor));
+	// Pela conexão do motor da alçada: voltar ao valor de antes não reabre a aprovação do título (já autorizado)
+	await require('../alcada/motor').comMotor(t, () => b.executar(`UPDATE ${b.FIN()}.ct_pagar SET VALOR = :total, PARCIAL = 'N' WHERE CODIGO = :c`, { total, c: Number(original) }, t));
+	const linhas = await b.consultar(`SELECT ID AS id, PERCENTUAL AS percentual FROM ${b.FIN()}.ct_rateio WHERE PAGAR_ID = :c ORDER BY ID`, { c: Number(original) }, t);
+	const valores = valoresPorPercentual(linhas, total);
+	for (let i = 0; i < linhas.length; i++) {
+		await b.executar(`UPDATE ${b.FIN()}.ct_rateio SET VALOR = :valor, BASE_CALCULO = :base WHERE ID = :id`, { valor: valores[i], base: total, id: linhas[i].id }, t);
+	}
+	await b.executar(`DELETE FROM ${b.FIN()}.ct_rateio WHERE PAGAR_ID = :c`, { c: r.codigo }, t);
+	await b.executar(`DELETE FROM ${b.FIN()}.aprovacao_titulo WHERE PAGAR_ID = :c`, { c: r.codigo }, t).catch((erro) => { if (!/doesn't exist/i.test(erro.message)) throw erro; });
+	await b.executar(`DELETE FROM ${b.FIN()}.ct_pagar WHERE CODIGO = :c`, { c: r.codigo }, t);
+	return { original: Number(original), valor: total, restante: r.codigo, valor_restante: b.r2(r.valor) };
 }
 
 // ---------- agrupamento / desmembramento (títulos a receber) ----------
@@ -317,7 +379,7 @@ async function limparBaixaReceber(t, { codigos = [], grupo = 0 }) {
 
 module.exports = {
 	originadores, proximoGrupo, segundoAgrupamentoPago, mudarAgrupOrigem, baixarOriginador, inserirRestanteOriginador, vincularOriginadores, limparBaixaReceber,
-	inserirReceber, dividirParcial,
+	inserirReceber, dividirParcial, juntarParcial,
 	TABELA, ler, baixado, gravarBaixa, limparBaixa, soltarDoCaixa, vincularConta, vincularCaixa, vinculosConta, vinculosCaixa,
 	outrosUsos, desvincularConta, desvincularCaixa, excluirPagarGerado, inserirPagar,
 };

@@ -17,6 +17,19 @@ const executar = (sql, replacements) => db_principal.query(sql, { replacements }
 
 // Telas com filtros avançados: catálogo de campos e quem pode usar cada campo
 const TELAS = {
+	// Financeiro > Cartões corporativos (Cartões, Compras e Faturas)
+	cartoes_corporativos: () => {
+		const f = require('../financeiro/cartao_corporativo_filtros');
+		return { nome: 'Cartões corporativos', campos: f.camposCartoes(), permitido: f.permitido };
+	},
+	cartoes_corporativos_compras: () => {
+		const f = require('../financeiro/cartao_corporativo_filtros');
+		return { nome: 'Compras no cartão corporativo', campos: f.camposCompras(), permitido: f.permitido };
+	},
+	cartoes_corporativos_faturas: () => {
+		const f = require('../financeiro/cartao_corporativo_filtros');
+		return { nome: 'Faturas do cartão corporativo', campos: f.camposFaturas(), permitido: f.permitido };
+	},
 	xkeychat_envios: () => {
 		const f = require('../integracao/xkeychat_filtros');
 		return { nome: 'Envios do XKEYchat', campos: f.campos(), permitido: f.permitido };

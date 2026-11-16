@@ -14,6 +14,19 @@ const executar = (sql, replacements) => publico.query(sql, { replacements });
 
 // Telas com colunas configuráveis: catálogo de colunas e quem pode ver cada uma
 const TELAS = {
+	// Financeiro > Cartões corporativos (Cartões, Compras e Faturas)
+	cartoes_corporativos: () => {
+		const f = require('../financeiro/cartao_corporativo_filtros');
+		return { colunas: f.colunasCartoes(), permitido: f.permitido };
+	},
+	cartoes_corporativos_compras: () => {
+		const f = require('../financeiro/cartao_corporativo_filtros');
+		return { colunas: f.colunasCompras(), permitido: f.permitido };
+	},
+	cartoes_corporativos_faturas: () => {
+		const f = require('../financeiro/cartao_corporativo_filtros');
+		return { colunas: f.colunasFaturas(), permitido: f.permitido };
+	},
 	// Parâmetros e Configurações > Integrações > Envios do XKEYchat
 	xkeychat_envios: () => {
 		const f = require('../integracao/xkeychat_filtros');

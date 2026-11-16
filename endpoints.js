@@ -91,6 +91,8 @@ module.exports = function (app) {
     app.use('/link_pagamento', require('./routes/financeiro/link_pagamento'));
     app.use('/desconto_duplicata', require('./routes/financeiro/desconto_duplicata'));
     app.use('/credito_fornecedor', require('./routes/financeiro/credito_fornecedor'));
+    // Financeiro > Cartões corporativos (cartões, compras e faturas do cartão de crédito da empresa)
+    app.use('/cartao_corporativo', require('./routes/financeiro/cartao_corporativo'));
     app.use('/banco', require('./routes/financeiro/banco'));
     app.use('/plano_financeiro', require('./routes/financeiro/plano_financeiro'));
     app.use('/forma_pagamento', require('./routes/financeiro/forma_pagamento'));

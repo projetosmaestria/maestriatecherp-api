@@ -8,6 +8,8 @@ const comissao = require('./comissao');
 const creditoCliente = require('./credito');
 // Crédito do fornecedor (lançamentos da tela Créditos de fornecedores; a baixa de pagamentos com crédito ainda é do desktop)
 const creditoFornecedor = require('./credito_fornecedor');
+// Fatura do cartão corporativo (pagamento total/parcial, estorno e a trava da baixa avulsa das compras)
+const cartaoCorporativo = require('./cartao_corporativo');
 
 /*
  * Serviço único de baixa de títulos (contas a receber e a pagar). Regra do api/CLAUDE.md ("Baixa de títulos"):
@@ -170,6 +172,8 @@ async function baixar(pedidoBruto, { usuario, transaction = null } = {}) {
 		await conferirBaixaMultipla(pedido, lidos, t);
 		await conferirAceite(pedido, lidos, t);
 		await conferirAlcada(pedido.tipo, [...lidos.keys()], t);
+		// Compra, parcela, encargo ou saldo de cartão corporativo: só pela fatura (cartao_corporativo.js)
+		await cartaoCorporativo.conferirAvulsa(pedido.tipo, [...lidos.keys()], t);
 		if (pedido.tipo === 'R') {
 			// Título de venda no cartão (contas_cartoes) é baixado pela conciliação de cartões, não no caixa/conta
 			const cartao = await b.consultar(`SELECT DISTINCT CT_RECEB AS codigo FROM ${b.FIN()}.contas_cartoes WHERE CT_RECEB IN (:codigos)`, { codigos: [...lidos.keys()] }, t);
@@ -376,6 +380,7 @@ async function baixarPeloExtrato(t, { conta: contaId, tipoLancamento, data, valo
 		}
 		if (x.parcial && !(pago < totalDevido(tit))) throw new b.ErroBaixa(422, `${ident}: baixa parcial só quando o valor do banco é menor que o total do título.`);
 		await conferirAlcada(x.tipo, [tit.codigo], t);
+		await cartaoCorporativo.conferirAvulsa(x.tipo, [tit.codigo], t);
 		lidos.push({ x, tit, ajuste, pago });
 	}
 	const total = b.r2(lidos.reduce((s, l) => s + l.pago, 0));
@@ -452,4 +457,6 @@ module.exports = {
 	gerarPagamentoBaixado, excluirPagamentoGerado, baixarPeloExtrato, baixarPeloRetornoBancario,
 	// Baixa pelo link de pagamento (XKEY Pagamentos / PIX Sicredi): services/financeiro/link_pagamento
 	link: require('./link_pagamento'),
+	// Fatura do cartão corporativo: services/financeiro/cartao_corporativo
+	cartaoCorporativo,
 };
