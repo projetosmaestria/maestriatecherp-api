@@ -235,6 +235,35 @@ async function reconhecerNoPeriodo(t, { conta, inicio, fim }) {
 	return (await reconhecerJaConciliadas(t, { conta, linhas, inicio, fim, reservados })).size;
 }
 
+// Linha pendente da conta que entra no reprocessamento (as pendentes no banco, SITUACAO_BANCO = 'P', só têm a sugestão limpa)
+const PENDENTE_DA_CONTA = `CT_MOVTO_ID = :conta AND IFNULL(CONCILIADO, 'N') <> 'S' AND IFNULL(IGNORADA, 'N') <> 'S' AND TIPO IN ('C', 'D')`;
+
+/**
+ * Botão "Reprocessar extrato" da tela: a importação e a abertura da conta só procuram os pares no período sincronizado ou
+ * filtrado, então linhas importadas antes (ou fora do período da tela) ficavam sem procurar de novo. Aqui vale toda
+ * linha pendente da conta, de qualquer data: as sugestões automáticas são limpas e refeitas pelo recalcular (primeiro
+ * as linhas cujo lançamento já foi conciliado fora daqui passam a "Conciliadas", depois lançamento, título e regra).
+ * Não muda: linhas conciliadas e ignoradas, a sugestão escolhida pelo usuário (SUGESTAO_MANUAL = 'S'), os pares que
+ * ele desfez (cad_extratobanco_desvinculados) e as linhas importadas (nada é apagado nem importado de novo).
+ * Devolve { pendentes, inicio, fim, ja_conciliadas, sugeridas, revisar, sem_sugestao }.
+ */
+async function reprocessar(t, { conta, filiais = null }) {
+	const [p] = await b.consultar(`SELECT COUNT(*) AS qtd, DATE_FORMAT(MIN(DATA), '%Y-%m-%d') AS inicio, DATE_FORMAT(MAX(DATA), '%Y-%m-%d') AS fim
+		FROM ${b.PUB()}.cad_extratobanco_linhas WHERE ${PENDENTE_DA_CONTA}`, { conta }, t);
+	const pendentes = Number(p && p.qtd) || 0;
+	const vazio = { pendentes, inicio: (p && p.inicio) || null, fim: (p && p.fim) || null, ja_conciliadas: 0, sugeridas: 0, revisar: 0, sem_sugestao: 0 };
+	if (!pendentes || !p.inicio || !p.fim) return vazio;
+	await b.executar(`UPDATE ${b.PUB()}.cad_extratobanco_linhas SET SUGESTAO_TIPO = NULL, SUGESTAO_ID = NULL, SUGESTAO_PAGAR_RECEB = NULL,
+		SUGESTAO_NIVEL = NULL, SUGESTAO_DIFERENCA = NULL, SUGESTAO_MOTIVO = NULL WHERE ${PENDENTE_DA_CONTA} AND SUGESTAO_MANUAL <> 'S'`, { conta }, t);
+	const r = await recalcular(t, { conta, inicio: p.inicio, fim: p.fim, filiais });
+	const [depois] = await b.consultar(`SELECT SUM(SUGESTAO_NIVEL = 'S') AS sugeridas, SUM(SUGESTAO_NIVEL = 'V') AS revisar, SUM(SUGESTAO_TIPO IS NULL) AS sem_sugestao
+		FROM ${b.PUB()}.cad_extratobanco_linhas WHERE ${PENDENTE_DA_CONTA} AND SUGESTAO_MANUAL <> 'S'`, { conta }, t);
+	return {
+		...vazio, ja_conciliadas: Number(r.ja_conciliadas) || 0,
+		sugeridas: Number(depois && depois.sugeridas) || 0, revisar: Number(depois && depois.revisar) || 0, sem_sugestao: Number(depois && depois.sem_sugestao) || 0,
+	};
+}
+
 /** Liga as linhas pendentes aos lançamentos já conciliados (ação J); não mexe no lançamento nem no saldo conciliado. */
 async function reconhecerJaConciliadas(t, { conta, linhas, inicio, fim, reservados }) {
 	const lancamentos = (await b.consultar(`SELECT CODIGO AS id, CREDITO_DEBITO AS tipo, DATE_FORMAT(DATA_MVTO, '%Y-%m-%d') AS data, VALOR AS valor
@@ -252,4 +281,4 @@ async function reconhecerJaConciliadas(t, { conta, linhas, inicio, fim, reservad
 	return pares;
 }
 
-module.exports = { sugerir, recalcular, lerRegras, parearJaConciliadas, reconhecerNoPeriodo, somaDias, DIAS_SUGERIDA, PERCENTUAL_REVISAR, digitosConta };
+module.exports = { sugerir, recalcular, reprocessar, lerRegras, parearJaConciliadas, reconhecerNoPeriodo, somaDias, DIAS_SUGERIDA, PERCENTUAL_REVISAR, digitosConta };
