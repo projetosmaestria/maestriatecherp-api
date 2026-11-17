@@ -227,6 +227,11 @@ const TELAS = {
 		const f = require('../imobiliaria/locacao_faturloja_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Ordens de Faturamento > Aluguéis
+	ordens_locacao: () => {
+		const f = require('../imobiliaria/ordem_locacao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Contratos de locação
 	locacoes: () => {
 		const f = require('../imobiliaria/locacao_filtros');
