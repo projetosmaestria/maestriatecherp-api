@@ -474,6 +474,11 @@ const TELAS = {
 		const c = require('../../services/geral/regra_ipi/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Tributações > Regras de Cofins, PIS/Pasep e CSLL
+	regras_cofins: () => {
+		const c = require('../../services/geral/regra_cofins/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Tributações > Regras de ICMS
 	regras_icms: () => {
 		const c = require('../../services/geral/regra_icms/catalogo');

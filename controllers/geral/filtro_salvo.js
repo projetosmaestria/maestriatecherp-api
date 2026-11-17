@@ -387,6 +387,10 @@ const TELAS = {
 		const c = require('../../services/geral/regra_ipi/catalogo');
 		return { nome: 'Regras de IPI e II', campos: c.campos(), permitido: async () => () => true };
 	},
+	regras_cofins: () => {
+		const c = require('../../services/geral/regra_cofins/catalogo');
+		return { nome: 'Regras de Cofins, PIS/Pasep e CSLL', campos: c.campos(), permitido: async () => () => true };
+	},
 	regras_icms: () => {
 		const c = require('../../services/geral/regra_icms/catalogo');
 		return { nome: 'Regras de ICMS', campos: c.campos(), permitido: async () => () => true };
