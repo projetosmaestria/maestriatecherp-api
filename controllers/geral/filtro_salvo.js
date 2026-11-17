@@ -194,6 +194,10 @@ const TELAS = {
 		const f = require('../imobiliaria/locacao_faturloja_filtros');
 		return { nome: 'Faturamento de loja', campos: f.campos(), permitido: f.permitido };
 	},
+	ordens_locacao: () => {
+		const f = require('../imobiliaria/ordem_locacao_filtros');
+		return { nome: 'Ordens de faturamento de aluguel', campos: f.campos(), permitido: f.permitido };
+	},
 	locacoes: () => {
 		const f = require('../imobiliaria/locacao_filtros');
 		return { nome: 'Contratos de locação', campos: f.campos(), permitido: f.permitido };
