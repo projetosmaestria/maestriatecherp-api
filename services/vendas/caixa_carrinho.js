@@ -48,10 +48,13 @@ async function enriquecerDadosCaixa(caixaInstance) {
         dados.usuario_atual = null;
     }
 
-    // 2. Dados do pedido vinculado (direto no caixa ou no último movimento em aberto/aguardando liberação)
+    // 2. Dados do pedido vinculado (direto no caixa ou no último movimento em aberto/aguardando liberação).
+    // A situação do carrinho manda: livre (L) ou em manutenção (M) não herda pedido nem separador de movimentos
+    // antigos — eles continuam "A"/"AL" depois da conferência ou da liberação manual e deixavam o carrinho "ocupado".
+    const sitAtual = normalizarSituacao(dados.situacao);
     let pedidoId = dados.pedido_atual_id;
     let ultimoMovimento = null;
-    try {
+    if (sitAtual === 'U' || sitAtual === 'AC') try {
         ultimoMovimento = await MovimentoProOrca.findOne({
             where: {
                 caixa_id: dados.id,
@@ -94,7 +97,7 @@ async function enriquecerDadosCaixa(caixaInstance) {
 
     // 3. Identifica a fase do carrinho
     const sitNorm = normalizarSituacao(dados.situacao);
-    const emConferenciaLiberacao = sitNorm === 'AC' || (ultimoMovimento && ['A', 'AL'].includes(ultimoMovimento.situacao));
+    const emConferenciaLiberacao = sitNorm === 'AC';
     
     let faseDescricao = 'Livre';
     if (emConferenciaLiberacao) {
