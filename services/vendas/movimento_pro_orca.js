@@ -1046,6 +1046,10 @@ class ErroSeparacao extends Error {
 }
 module.exports.ErroSeparacao = ErroSeparacao;
 module.exports.separacaoDeOutro = (...a) => separacaoDeOutro(...a);
+module.exports.separacaoNoAplicativo = (...a) => separacaoNoAplicativo(...a);
+module.exports.conferenciaNoWindows = (...a) => conferenciaNoWindows(...a);
+module.exports.anotarObservacao = (...a) => anotarObservacao(...a);
+module.exports.dataHoraBr = (...a) => dataHoraBr(...a);
 
 const dataHoraBr = (d) => {
     const z = (n) => String(n).padStart(2, '0');
@@ -1054,10 +1058,15 @@ const dataHoraBr = (d) => {
 
 /**
  * Quem está separando o pedido agora, fora o próprio usuário: no aplicativo (itens com início e sem fim em
- * movimento_pro_orca) ou na conferência do SAX Separação de Windows (GET_LOCK da estação, com a sessão aberta em
- * _xlog.separacao_sessao). Devolve { origem, usuario_id, nome, desde, estacao } ou null.
+ * movimento_pro_orca) ou na conferência do SAX Separação de Windows. Devolve { origem, usuario_id, nome, desde,
+ * estacao } ou null.
  */
 async function separacaoDeOutro(t, orcamentoId, idUsuario) {
+    return (await separacaoNoAplicativo(t, orcamentoId, idUsuario)) || conferenciaNoWindows(t, orcamentoId);
+}
+
+/** Separação em andamento no aplicativo de celular por outro usuário (idUsuario = 0: de qualquer usuário). */
+async function separacaoNoAplicativo(t, orcamentoId, idUsuario) {
     const [app] = await database.query(`SELECT m.SEPARACAO_USUARIO_ID AS usuario_id, MIN(m.DATA_INICIO_SEPARACAO) AS desde,
             COALESCE(NULLIF(TRIM(v.APELIDO), ''), v.NOME) AS nome
         FROM movimento_pro_orca m LEFT JOIN ${bancoEmpresa.prefixo()}_publico.cad_vend v ON v.CODIGO = m.SEPARACAO_USUARIO_ID
@@ -1066,8 +1075,24 @@ async function separacaoDeOutro(t, orcamentoId, idUsuario) {
         GROUP BY m.SEPARACAO_USUARIO_ID, nome ORDER BY desde DESC LIMIT 1`,
     { replacements: [orcamentoId, idUsuario], type: database.QueryTypes.SELECT, transaction: t });
     if (app && Number(app.usuario_id) > 0) return { origem: 'APLICATIVO', usuario_id: Number(app.usuario_id), nome: String(app.nome || `Usuário ${app.usuario_id}`).trim(), desde: app.desde ? new Date(app.desde) : null, estacao: '' };
-    // Conferência no SAX Separação de Windows: a estação segura GET_LOCK('sax_separacao_<prefixo>_<pedido>') enquanto o
-    // pedido está aberto (solto se o programa cair), no mesmo servidor MySQL
+    return null;
+}
+
+/**
+ * Conferência em andamento no SAX Separação de Windows: a versão pela API segura a trava de principal.separacao_trava
+ * (válida enquanto a estação manda o sinal; services/vendas/conferencia/trava.js); as estações com a versão antiga
+ * seguram GET_LOCK('sax_separacao_<prefixo>_<pedido>') enquanto o pedido está aberto (solto se o programa cair), no
+ * mesmo servidor MySQL — as duas valem até todas as estações migrarem.
+ */
+async function conferenciaNoWindows(t, orcamentoId) {
+    const [trava] = await database.query(`SELECT USUARIO_ID AS usuario_id, APELIDO AS nome, ESTACAO AS estacao, INICIO AS desde
+        FROM ${bancoEmpresa.prefixo()}_principal.separacao_trava WHERE ORCAMENTO = ? AND VALIDADE > NOW()`, {
+        replacements: [orcamentoId], type: database.QueryTypes.SELECT, transaction: t,
+    }).catch(() => [null]); // base sem o script_conferencia_api.sql: só o GET_LOCK
+    if (trava) {
+        return { origem: 'SAX_SEPARACAO', usuario_id: Number(trava.usuario_id) || 0, nome: String(trava.nome || '').trim() || 'outra estação',
+            desde: trava.desde ? new Date(trava.desde) : null, estacao: String(trava.estacao || '').trim() };
+    }
     const [lock] = await database.query('SELECT IS_USED_LOCK(?) AS conexao', {
         replacements: [`sax_separacao_${bancoEmpresa.prefixo()}_${orcamentoId}`], type: database.QueryTypes.SELECT, transaction: t,
     }).catch(() => [null]);
@@ -1082,13 +1107,13 @@ async function separacaoDeOutro(t, orcamentoId, idUsuario) {
 }
 
 /** Linha no histórico de observações do pedido (obs_orc, tipo VENDAS), como "iniciou separação" já fazia. */
-async function anotarObservacao(t, orcamentoId, idUsuario, texto, agora) {
+async function anotarObservacao(t, orcamentoId, idUsuario, texto, agora, limite = 250) {
     const z = (n) => String(n).padStart(2, '0');
     await ObsOrc.create({
         orcamento: orcamentoId, usuario: idUsuario,
         data_cadastro: `${agora.getFullYear()}-${z(agora.getMonth() + 1)}-${z(agora.getDate())}`,
         hora_cadastro: `${z(agora.getHours())}:${z(agora.getMinutes())}:${z(agora.getSeconds())}`,
-        observacao: String(texto).slice(0, 250), sincronizado: 0, tipo: 'VENDAS',
+        observacao: String(texto).slice(0, limite), sincronizado: 0, tipo: 'VENDAS',
     }, { transaction: t });
 }
 
@@ -1191,6 +1216,10 @@ module.exports.iniciarSeparacaoApp = async function (dados, usuarioId, { podeAss
         let nomeCaixa = 'Sem caixa';
         if (caixaId && caixaId > 0) {
             const caixa = await CaixaCarrinho.findOne({ where: { id: caixaId }, transaction: t });
+            // Carrinho aguardando conferência de outro pedido: bloqueado até a conferência (ou a liberação no SAX Separação)
+            if (caixa && String(caixa.situacao || '').toUpperCase() === 'AC' && Number(caixa.pedido_atual_id) !== orcamentoId) {
+                throw new ErroSeparacao(409, `O carrinho ${caixa.nome} (${caixa.codigo}) está aguardando a conferência${caixa.pedido_atual_id ? ` do pedido ${caixa.pedido_atual_id}` : ''} e só fica livre depois dela. Use outro carrinho.`, { carrinho_aguardando: true });
+            }
             if (caixa) {
                 nomeCaixa = caixa.nome;
                 await caixa.update({
