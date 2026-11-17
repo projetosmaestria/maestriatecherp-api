@@ -1,5 +1,6 @@
 const service = require('../../services/vendas/movimento_pro_orca');
 const { ErroEstoque } = require('../../services/estoque/erro');
+const helper = require('../../utils/helper.util');
 
 module.exports.list = async function (req, res) {
     try {
@@ -136,9 +137,13 @@ module.exports.obterProdutosParaSeparacaoApp = async function (req, res) {
 module.exports.iniciarSeparacaoApp = async function (req, res) {
     try {
         const usuarioId = req.userId || req.body.usuario_id;
-        const resultado = await service.iniciarSeparacaoApp(req.body, usuarioId);
+        // 580.06 Assumir a separação de outro colaborador (supervisor e acesso restrito passam)
+        const podeAssumir = await helper.verificarPermissao('580.06', usuarioId).catch(() => false);
+        const resultado = await service.iniciarSeparacaoApp(req.body, usuarioId, { podeAssumir });
         res.status(200).json(resultado);
     } catch (erro) {
+        // Pedido já em separação por outra pessoa: 409 com quem e desde quando (e se o usuário pode assumir)
+        if (erro instanceof service.ErroSeparacao) return res.status(erro.status).json({ error: true, message: erro.message, ...erro.dados });
         console.error("Erro no controller movimento_pro_orca.iniciarSeparacaoApp:", erro);
         res.status(500).json({ error: true, message: erro.message || "Erro ao iniciar separação pelo aplicativo." });
     }
@@ -154,6 +159,7 @@ module.exports.encerrarSeparacaoApp = async function (req, res) {
         if (erro instanceof ErroEstoque) {
             return res.status(erro.status).json({ error: true, message: erro.message, problemas: erro.problemas || [] });
         }
+        if (erro instanceof service.ErroSeparacao) return res.status(erro.status).json({ error: true, message: erro.message, ...erro.dados });
         console.error("Erro no controller movimento_pro_orca.encerrarSeparacaoApp:", erro);
         res.status(400).json({ error: true, message: erro.message || "Erro ao encerrar separação pelo aplicativo." });
     }
