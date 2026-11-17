@@ -237,6 +237,24 @@ module.exports.recalcularSugestoes = rota('120.01', 'atualizar as sugestões', a
 	res.json({ success: true, ...r });
 });
 
+/**
+ * POST /conciliacao_bancaria/reprocessar { conta }: procura de novo os pares de todas as linhas pendentes da conta, de qualquer
+ * data (sugestao.reprocessar). Mesma permissão de atualizar as sugestões (120.01): não concilia nem lança nada, só liga as
+ * linhas cujo lançamento já foi conciliado fora daqui (como ao abrir a conta) e refaz as sugestões.
+ */
+module.exports.reprocessar = rota('120.01', 'reprocessar o extrato', async (req, res) => {
+	const conta = await contaDaRequisicao(req, req.body && req.body.conta);
+	const lista = await filiais.permitidas(req);
+	const r = await b.emTransacao(null, (t) => sugestao.reprocessar(t, { conta: conta.codigo, filiais: lista }));
+	const n = (qtd, um, varios) => `${qtd} ${qtd === 1 ? um : varios}`;
+	const message = r.pendentes
+		? `${n(r.pendentes, 'linha pendente', 'linhas pendentes')} de ${b.dataBr(r.inicio)} a ${b.dataBr(r.fim)} na conta ${conta.nome}: `
+			+ `${n(r.ja_conciliadas, 'já estava conciliada (passou para Conciliadas)', 'já estavam conciliadas (passaram para Conciliadas)')}, `
+			+ `${n(r.sugeridas, 'com sugestão', 'com sugestão')}, ${n(r.revisar, 'para revisar', 'para revisar')} e ${n(r.sem_sugestao, 'sem par', 'sem par')}.`
+		: `Nenhuma linha pendente na conta ${conta.nome}.`;
+	res.json({ success: true, conta: { codigo: conta.codigo, nome: conta.nome }, ...r, message });
+});
+
 module.exports.confirmar = rota('120.06', 'confirmar a conciliação', async (req, res) => {
 	const ctx = await contexto(req);
 	const r = await conciliacao.confirmar(ctx, req.body || {});
