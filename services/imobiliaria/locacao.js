@@ -954,7 +954,7 @@ async function ativar(id, corpo, { liberadas = null, usuario = 0 } = {}) {
 /**
  * Duplicar (u_duplicarLocacao): contrato novo, ativo, com os dados do de origem, os imóveis e (opcional) os anexos,
  * sem parcelas (são calculadas ao alterar o contrato novo); o de origem recebe a data da duplicação.
- * corpo: { vigencia_inicial, vigencia_final?, duracao? (padrão 2 anos), copiar_anexos? (S/N) }. Devolve { origem, registro }.
+ * corpo: { vigencia_inicial, vigencia_final?, duracao? (padrão: a do contrato de origem), copiar_anexos? (S/N) }. Devolve { origem, registro }.
  */
 async function duplicar(id, corpo, { liberadas = null, usuario = 0 } = {}) {
 	const numeroOrigem = codigoReal(id);
@@ -962,7 +962,8 @@ async function duplicar(id, corpo, { liberadas = null, usuario = 0 } = {}) {
 	const problemas = [];
 	if (origem.cancelado === 'S') problemas.push(`O contrato ${origem.numero} está cancelado e não pode ser duplicado.`);
 	const ini = dataIso(corpo && corpo.vigencia_inicial);
-	const duracao = parseInt(corpo && corpo.duracao, 10) || 2;
+	// Sem duração informada vale a do contrato de origem (antes eram sempre 2 anos)
+	const duracao = parseInt(corpo && corpo.duracao, 10) || Number(origem.duracao) || 1;
 	let fim = dataIso(corpo && corpo.vigencia_final);
 	if (!ini) problemas.push('Informe a data inicial da vigência do contrato novo.');
 	if (duracao < 1 || duracao > 99) problemas.push('Duração: informe a quantidade de anos (de 1 a 99).');
