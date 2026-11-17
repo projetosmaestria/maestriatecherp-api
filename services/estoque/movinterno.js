@@ -55,6 +55,45 @@ const ABERTAS = { T: ['A'], Q: ['A', 'R'] };
 const aberta = (tipo, situacao) => (ABERTAS[tipo] || ['A']).includes(situacao);
 const textoAberta = (tipo) => (tipo === 'Q' ? 'em aberto (ou aguardando entrada de saldo)' : 'em aberto');
 
+/*
+ * Colunas opcionais da movinterno (scripts_banco/script_movinterno_datas_recebedor.sql): DATA_REQUISICAO (o banco
+ * preenche ao gravar), DATA_TRANSFERENCIA (ao efetuar), DATA_IMPRESSAO (1ª impressão; 31/12/1899 = antiga marcada
+ * como impressa) e RECEBEDOR_ID (quem recebeu, pelo bip da requisição). Só são gravadas e lidas nas empresas que já
+ * têm a coluna; nas demais tudo segue como antes. A lista de cada empresa é relida a cada 10 minutos (o script pode
+ * ser aplicado com a API no ar); se a consulta falhar, vale "nenhuma" sem guardar.
+ */
+const OPCIONAIS = ['DATA_REQUISICAO', 'DATA_TRANSFERENCIA', 'DATA_IMPRESSAO', 'RECEBEDOR_ID'];
+const VALIDADE_OPCIONAIS = 10 * 60 * 1000;
+const cacheOpcionais = bancoEmpresa.porEmpresa(() => ({ colunas: null, em: 0 }));
+
+/** Conjunto das colunas opcionais da movinterno que existem na empresa atual. seq = sequelize (ou transaction.sequelize). */
+async function colunasOpcionais(seq, transaction) {
+	const c = cacheOpcionais();
+	if (c.colunas && Date.now() - c.em < VALIDADE_OPCIONAIS) return c.colunas;
+	try {
+		const linhas = await seq.query(`SELECT COLUMN_NAME nome FROM information_schema.COLUMNS
+			WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'movinterno' AND COLUMN_NAME IN (:nomes)`,
+		{ replacements: { banco: `${bancoEmpresa.prefixo()}_principal`, nomes: OPCIONAIS }, type: QueryTypes.SELECT, ...(transaction ? { transaction } : {}) });
+		c.colunas = new Set((linhas || []).map((l) => String(l.nome).toUpperCase()));
+		c.em = Date.now();
+		return c.colunas;
+	} catch (e) {
+		return new Set();
+	}
+}
+
+/**
+ * Marca a data e hora da impressão (1ª impressão real: não sobrescreve, só troca a data simbólica de 31/12/1899 das
+ * antigas). Devolve quantas foram marcadas (0 quando a empresa não tem a coluna).
+ */
+async function marcarImpressao(seq, codigos, { transaction } = {}) {
+	const lista = [...new Set((codigos || []).map(numero).filter(Boolean))];
+	if (!lista.length || !(await colunasOpcionais(seq, transaction)).has('DATA_IMPRESSAO')) return 0;
+	const [r] = await seq.query(`UPDATE \`${bancoEmpresa.prefixo()}_principal\`.movinterno SET DATA_IMPRESSAO = NOW()
+		WHERE CODIGO IN (:lista) AND (DATA_IMPRESSAO IS NULL OR DATA_IMPRESSAO < '1900-01-01')`, { replacements: { lista }, ...(transaction ? { transaction } : {}) });
+	return numero(r && (r.affectedRows ?? r.changedRows));
+}
+
 function ambiente(transaction) {
 	if (!transaction || !transaction.sequelize) throw new Error('A movimentação interna exige uma transação.');
 	const seq = transaction.sequelize;
@@ -159,7 +198,12 @@ async function gravar(dados, { transaction, req, exigirLotes = true } = {}) {
 /** Pontas do movimento de cada tipo: T = saída na origem e entrada no destino; Q = saída na origem. */
 const pontas = (mov) => (mov.tipo_mov === 'Q' ? [{ entSai: 'S', setor: mov.origem }] : [{ entSai: 'S', setor: mov.origem }, { entSai: 'E', setor: mov.destino }]);
 
-async function efetuar(codigo, { transaction, req, responsavel, liberarNegativo = [], indice = 0, casasQtde } = {}) {
+/**
+ * recebedor: usuário (cad_vend) que recebeu a transferência no destino (bip do código de barras da requisição);
+ * gravado em RECEBEDOR_ID quando a empresa tem a coluna. DATA_TRANSFERENCIA (data e hora) é gravada em toda
+ * efetivação quando a coluna existe; o estorno e o cancelamento não mexem nela (como o desktop).
+ */
+async function efetuar(codigo, { transaction, req, responsavel, liberarNegativo = [], indice = 0, casasQtde, recebedor = 0 } = {}) {
 	const amb = ambiente(transaction);
 	const mov = await ler(codigo, { transaction, travar: true });
 	if (!mov) throw new ErroEstoque(404, `A movimentação interna ${codigo} não existe.`);
@@ -196,8 +240,12 @@ async function efetuar(codigo, { transaction, req, responsavel, liberarNegativo 
 	const gravados = await estoque.movimentarVarios(movimentos, { transaction, req, liberarNegativo });
 	// Custo médio atual no item, como o desktop grava ao efetuar (só depois de o estoque ter sido gravado)
 	for (const c of custos) await amb.exec(`UPDATE ${amb.PRI}.prod_movint SET CUSTO = :custo WHERE ID = :id`, c);
-	await amb.exec(`UPDATE ${amb.PRI}.movinterno SET SITUACAO = 'E', DATA_EFETUACAO = :hoje, RESPONSAVEL = :responsavel WHERE CODIGO = :codigo`,
-		{ hoje: hoje(), responsavel: numero(responsavel), codigo: mov.codigo });
+	const opcionais = await colunasOpcionais(transaction.sequelize, transaction);
+	const extras = [];
+	if (opcionais.has('DATA_TRANSFERENCIA')) extras.push(', DATA_TRANSFERENCIA = NOW()');
+	if (numero(recebedor) > 0 && opcionais.has('RECEBEDOR_ID')) extras.push(', RECEBEDOR_ID = :recebedor');
+	await amb.exec(`UPDATE ${amb.PRI}.movinterno SET SITUACAO = 'E', DATA_EFETUACAO = :hoje, RESPONSAVEL = :responsavel${extras.join('')} WHERE CODIGO = :codigo`,
+		{ hoje: hoje(), responsavel: numero(responsavel), codigo: mov.codigo, ...(numero(recebedor) > 0 ? { recebedor: numero(recebedor) } : {}) });
 	return {
 		codigo: mov.codigo,
 		movimentos: gravados.map((g, i) => ({ ...movimentos[i], mvto: g.codigo, saldoAntes: g.saldoAntes, saldoDepois: g.saldoDepois })),
@@ -337,4 +385,7 @@ async function copiar(codigo, { transaction, req, historico } = {}) {
 	return { ...r, avisos: [...avisos, ...r.avisos] };
 }
 
-module.exports = { ler, gravar, efetuar, estornar, cancelar, copiar, definirBaixa, aguardar, unidadeDoItem, pontas, aberta, MAX_HISTORICO };
+module.exports = {
+	ler, gravar, efetuar, estornar, cancelar, copiar, definirBaixa, aguardar, unidadeDoItem, pontas, aberta, MAX_HISTORICO, colunasOpcionais, marcarImpressao, OPCIONAIS,
+	_teste: { limparOpcionais: () => Object.assign(cacheOpcionais(), { colunas: null, em: 0 }) },
+};
