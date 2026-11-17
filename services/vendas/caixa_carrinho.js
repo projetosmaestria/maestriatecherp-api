@@ -48,10 +48,13 @@ async function enriquecerDadosCaixa(caixaInstance) {
         dados.usuario_atual = null;
     }
 
-    // 2. Dados do pedido vinculado (direto no caixa ou no último movimento em aberto/aguardando liberação)
+    // 2. Dados do pedido vinculado (direto no caixa ou no último movimento em aberto/aguardando liberação).
+    // A situação do carrinho manda: livre (L) ou em manutenção (M) não herda pedido nem separador de movimentos
+    // antigos — eles continuam "A"/"AL" depois da conferência ou da liberação manual e deixavam o carrinho "ocupado".
+    const sitAtual = normalizarSituacao(dados.situacao);
     let pedidoId = dados.pedido_atual_id;
     let ultimoMovimento = null;
-    try {
+    if (sitAtual === 'U' || sitAtual === 'AC') try {
         ultimoMovimento = await MovimentoProOrca.findOne({
             where: {
                 caixa_id: dados.id,
@@ -94,7 +97,7 @@ async function enriquecerDadosCaixa(caixaInstance) {
 
     // 3. Identifica a fase do carrinho
     const sitNorm = normalizarSituacao(dados.situacao);
-    const emConferenciaLiberacao = sitNorm === 'AC' || (ultimoMovimento && ['A', 'AL'].includes(ultimoMovimento.situacao));
+    const emConferenciaLiberacao = sitNorm === 'AC';
     
     let faseDescricao = 'Livre';
     if (emConferenciaLiberacao) {
@@ -434,7 +437,10 @@ module.exports.vincular = async function (dados, usuarioId) {
     try {
         const codigoOuId = dados.codigo || dados.caixa_id;
         const idUsuario = parseInt(usuarioId || dados.usuario_id || 0, 10);
-        const idPedido = dados.pedido_id ? parseInt(helper.verificarDecodificarPk(dados.pedido_id), 10) : null;
+        let idPedido = dados.pedido_id ? parseInt(helper.verificarDecodificarPk(dados.pedido_id), 10) : null;
+        // Pedido em separação por outra pessoa: o carrinho fica com o usuário, mas sem o pedido; a trava (recusar ou
+        // assumir com a 580.06) é decidida ao iniciar a separação (movimento_pro_orca/iniciar-app)
+        if (idPedido && await require('./movimento_pro_orca').separacaoDeOutro(undefined, idPedido, idUsuario)) idPedido = null;
         const idEmpresa = dados.empresa_id ? parseInt(helper.verificarDecodificarPk(dados.empresa_id), 10) : null;
 
         if (!codigoOuId) {
@@ -468,6 +474,14 @@ module.exports.vincular = async function (dados, usuarioId) {
         }
 
         const sitCaixa = normalizarSituacao(caixa.situacao);
+        // Carrinho separado no celular espera a conferência (SAX Separação): fica bloqueado até a conferência terminar ou
+        // ser liberado lá (tecla de atalho); o separador já está livre para outra separação com outro carrinho
+        if (sitCaixa === 'AC') {
+            throw new Error(`O caixa/carrinho '${caixa.nome}' (${caixa.codigo}) está aguardando a conferência${caixa.pedido_atual_id ? ` do pedido ${caixa.pedido_atual_id}` : ''}. Ele só fica livre depois da conferência no SAX Separação (ou da liberação feita lá). Use outro carrinho.`);
+        }
+        if (sitCaixa === 'M') {
+            throw new Error(`O caixa/carrinho '${caixa.nome}' (${caixa.codigo}) está em manutenção.`);
+        }
 
         // 1. Se o caixa já estiver em uso por OUTRO usuário
         if (sitCaixa === 'U' && caixa.usuario_atual_id && caixa.usuario_atual_id !== idUsuario) {
@@ -646,6 +660,72 @@ module.exports.obterHistorico = async function (caixaId) {
         }));
     } catch (erro) {
         console.error("Erro ao consultar histórico do caixa/carrinho:", erro);
+        throw erro;
+    }
+};
+
+/**
+ * Liberação manual do carrinho (rotina única do SAX Web — Caixas / carrinhos, do SAX Separação — tecla de atalho na
+ * conferência — e do aplicativo ao desvincular o carrinho de outra pessoa ou aguardando conferência).
+ * Libera o carrinho em uso no celular (U) ou aguardando conferência (AC); com somenteAguardando, só o AC.
+ * Recusa se o pedido do carrinho está aberto para conferência numa estação (409: cancele a conferência antes).
+ * Grava o histórico do carrinho, uma linha no histórico de observações do pedido e o log do desktop.
+ *   liberarManual({ caixaId | codigo + empresaId, usuarioId, motivo, origem: 'SAX Web'|'SAX Separação'|'aplicativo',
+ *                   computador, somenteAguardando, empresasLiberadas: null | [filiais] })
+ *   → { caixa: { id, codigo, nome, empresa_id }, situacao_anterior, pedido, usuario_anterior }
+ */
+module.exports.liberarManual = async function ({ caixaId = null, codigo = null, empresaId = null, usuarioId, motivo, origem = 'SAX Web', computador = null, somenteAguardando = false, empresasLiberadas = null }) {
+    const texto = String(motivo || '').trim().slice(0, 200);
+    if (texto.length < 3) throw erroComStatus('Informe o motivo da liberação (ex.: "pedido cancelado", "carrinho esvaziado sem conferir").', 422);
+    const P = bancoEmpresa.prefixo();
+    const t = await database.transaction();
+    try {
+        const [cx] = await database.query(`SELECT id, codigo, nome, empresa_id, situacao, usuario_atual_id, pedido_atual_id FROM ${P}_principal.caixa_carrinho
+            WHERE ${caixaId ? 'id = :id' : 'codigo = :codigo AND empresa_id = :empresa'} AND ativo = 'S' LIMIT 1 FOR UPDATE`,
+        { replacements: { id: Number(caixaId) || 0, codigo: String(codigo || '').trim(), empresa: Number(empresaId) || 0 }, type: database.QueryTypes.SELECT, transaction: t });
+        if (!cx || (Array.isArray(empresasLiberadas) && !empresasLiberadas.includes(Number(cx.empresa_id)))) throw erroComStatus('Caixa/carrinho não encontrado.', 404);
+        const sit = normalizarSituacao(cx.situacao);
+        const aceitas = somenteAguardando ? ['AC'] : ['AC', 'U'];
+        if (!aceitas.includes(sit)) {
+            throw erroComStatus(`O caixa/carrinho '${cx.nome}' (${cx.codigo}) ${sit === 'L' ? 'já está livre' : sit === 'M' ? 'está em manutenção' : 'não está em uso'}${somenteAguardando && sit === 'U' ? ' — está em separação no celular, não aguardando conferência' : ''}: não há o que liberar.`, 422);
+        }
+        const pedido = Number(cx.pedido_atual_id) || 0;
+        if (pedido) {
+            const tr = await require('./conferencia/trava').doPedido(pedido, t);
+            if (tr) throw erroComStatus(`O pedido ${pedido} do caixa/carrinho ${cx.codigo} está aberto para conferência por ${tr.apelido}${tr.estacao ? ` na estação ${tr.estacao}` : ''}: cancele a conferência antes de liberar.`, 409);
+        }
+        const [quem] = await database.query(`SELECT COALESCE(NULLIF(TRIM(APELIDO), ''), NOME) AS nome FROM ${P}_publico.cad_vend WHERE CODIGO = :id`,
+            { replacements: { id: Number(usuarioId) || 0 }, type: database.QueryTypes.SELECT, transaction: t });
+        const apelido = String((quem && quem.nome) || `Usuário ${usuarioId}`).trim();
+        let anterior = '';
+        if (cx.usuario_atual_id) {
+            const [u] = await database.query(`SELECT COALESCE(NULLIF(TRIM(APELIDO), ''), NOME) AS nome FROM ${P}_publico.cad_vend WHERE CODIGO = :id`,
+                { replacements: { id: cx.usuario_atual_id }, type: database.QueryTypes.SELECT, transaction: t });
+            anterior = String((u && u.nome) || '').trim();
+        }
+        const estado = sit === 'AC' ? 'aguardando conferência' : `em uso${anterior ? ` por ${anterior}` : ''} no celular`;
+        await database.query(`UPDATE ${P}_principal.caixa_carrinho SET situacao = 'L', usuario_atual_id = NULL, pedido_atual_id = NULL, data_vinculo = NULL, data_alteracao = NOW() WHERE id = :id`,
+            { replacements: { id: cx.id }, transaction: t });
+        // Fecha o histórico aberto e registra a liberação
+        await database.query(`UPDATE ${P}_principal.caixa_carrinho_historico SET data_fim = NOW() WHERE caixa_id = :id AND data_fim IS NULL`, { replacements: { id: cx.id }, transaction: t });
+        await database.query(`INSERT INTO ${P}_principal.caixa_carrinho_historico (caixa_id, empresa_id, usuario_id, pedido_id, data_inicio, data_fim, status, observacao, data_cadastro)
+            VALUES (:caixa, :empresa, :usuario, :pedido, NOW(), NOW(), 'LIBERADO', :obs, NOW())`, {
+            replacements: { caixa: cx.id, empresa: cx.empresa_id, usuario: Number(usuarioId) || 0, pedido: pedido || null,
+                obs: `Liberado manualmente (${origem}) por ${apelido}; estava ${estado}. Motivo: ${texto}`.slice(0, 250) }, transaction: t });
+        if (pedido) {
+            const mov = require('./movimento_pro_orca');
+            const agora = new Date();
+            await mov.anotarObservacao(t, pedido, Number(usuarioId) || 0, `Carrinho ${cx.codigo} liberado manualmente (${origem}) por ${apelido} em ${mov.dataHoraBr(agora)}; estava ${estado}. Motivo: ${texto}`, agora);
+        }
+        const d = new Date(); const z = (n) => String(n).padStart(2, '0');
+        await database.query(`INSERT INTO ${P}_xlog.log (APELIDO, COMPUTADOR, DATA, HORA, ACAO, HISTORICO) VALUES (:apelido, :computador, :data, :hora, '5', :historico)`, {
+            replacements: { apelido: apelido.slice(0, 20), computador: String(computador || origem.toUpperCase()).slice(0, 30),
+                data: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`, hora: `${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`,
+                historico: `CARRINHO ${cx.codigo} LIBERADO MANUALMENTE (${origem.toUpperCase()})${pedido ? ` - PEDIDO ${pedido}` : ''}. MOTIVO: ${texto}`.slice(0, 250) }, transaction: t });
+        await t.commit();
+        return { caixa: { id: cx.id, codigo: cx.codigo, nome: cx.nome, empresa_id: cx.empresa_id }, situacao_anterior: sit, pedido: pedido || null, usuario_anterior: anterior || null };
+    } catch (erro) {
+        await t.rollback().catch(() => {});
         throw erro;
     }
 };

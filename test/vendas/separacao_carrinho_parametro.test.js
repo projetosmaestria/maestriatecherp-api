@@ -7,7 +7,8 @@
 
 jest.mock('../../databases/sq_principal', () => ({
 	transaction: jest.fn(async () => ({ commit: jest.fn(), rollback: jest.fn() })),
-	query: jest.fn(async () => [{ codigo: 501, sequencia: 1, quantidade: 2, produto_id: 9 }]),
+	// Consultas da trava (quem está separando, GET_LOCK do SAX Separação, retomada): pedido livre
+	query: jest.fn(async (sql) => (/FOR UPDATE|IS_USED_LOCK|separacao_sessao|separacao_trava|DATA_FIM_SEPARACAO IS NULL/.test(String(sql)) ? [] : [{ codigo: 501, sequencia: 1, quantidade: 2, produto_id: 9 }])),
 	QueryTypes: { SELECT: 'SELECT' },
 }));
 jest.mock('../../models/vendas/pedido', () => ({ findOne: jest.fn() }));

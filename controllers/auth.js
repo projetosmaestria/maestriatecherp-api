@@ -111,6 +111,11 @@ async function entrar(req, res) {
             if (verificacao.troca_senha) Object.assign(corpo, { troca_obrigatoria: true, motivo: verificacao.motivo, regra_forte: verificacao.regra_forte, usuario: verificacao.apelido });
             return res.json(corpo);
         }
+        // SAX Separação (Windows): o usuário do Windows da estação precisa ser o do cadastro (USUARIO_WINDOWS), como no desktop
+        if (String(req.body.origem || '').toLowerCase() === 'sax_separacao') {
+            const windows = await acessoColaborador.conferirUsuarioWindows(verificacao.codigo, req.body.usuario_windows, req.headers['x-estacao']);
+            if (!windows.ok) return res.json({ auth: false, mensagem: windows.mensagem, message: windows.mensagem, codigo: 'usuario_windows' });
+        }
         usuario = await Colaborador.findOne({ where: { codigo: verificacao.codigo } });
     }
 

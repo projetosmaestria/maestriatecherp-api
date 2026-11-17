@@ -58,6 +58,7 @@ module.exports = function (app) {
     app.use('/regra_iss', require('./routes/geral/regra_iss'));
     app.use('/regra_fcp', require('./routes/geral/regra_fcp'));
     app.use('/regra_ipi', require('./routes/geral/regra_ipi'));
+    app.use('/regra_cofins', require('./routes/geral/regra_cofins'));
     app.use('/regra_icms', require('./routes/geral/regra_icms'));
     app.use('/regra_ibscbs', require('./routes/geral/regra_ibscbs'));
     app.use('/regra_cfop', require('./routes/geral/regra_cfop'));
@@ -248,7 +249,9 @@ module.exports = function (app) {
     app.use('/whatsapp', require('./routes/integracao/whatsapp'));
     app.use('/xkeychat', require('./routes/integracao/xkeychat'));
     app.use('/caixa_carrinho', require('./routes/vendas/caixa_carrinho'));
+    app.use('/caixa_padrao', require('./routes/vendas/caixa_padrao'));
     app.use('/separacao_ocorrencia', require('./routes/vendas/separacao_ocorrencia'));
+    app.use('/conferencia', require('./routes/vendas/conferencia'));
 
     // PPCP
     app.use('/operacoes', require('./routes/ppcp/operacoes.js'));

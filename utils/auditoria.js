@@ -132,7 +132,7 @@ async function registrar(req, { tabela, entidade, registroId, acao, antes = null
         const detalhe = acao === 'A' ? '\n' + alteracoes.map((c) => `${c.rotulo}: ${c.de || '(vazio)'} -> ${c.para || '(vazio)'}`).join('\n') : '';
         await LogSistema.create({
             apelido,
-            computador: `${req.origemAuditoria || 'SAXWEB'} ${ip}`.slice(0, 30),
+            computador: (req.computadorAuditoria || `${req.origemAuditoria || 'SAXWEB'} ${ip}`).slice(0, 30),
             data,
             hora,
             acao,
@@ -152,7 +152,7 @@ async function logDesktop(req, acao, historico) {
         const { data, hora } = agora();
         await LogSistema.create({
             apelido: await apelidoDoUsuario(req),
-            computador: `${req.origemAuditoria || 'SAXWEB'} ${ipDaRequisicao(req)}`.slice(0, 30),
+            computador: (req.computadorAuditoria || `${req.origemAuditoria || 'SAXWEB'} ${ipDaRequisicao(req)}`).slice(0, 30),
             data, hora, acao, historico,
         });
     } catch (erro) {

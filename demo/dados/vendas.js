@@ -1,4 +1,4 @@
-// Status, tipos de pedido, transações, caixas/carrinhos e grupos de usuários (pela API demo, com auditoria).
+// Status, tipos de pedido, transações, caixas/carrinhos, caixas padronizadas e grupos de usuários (pela API demo, com auditoria).
 const u = require('./util');
 
 // [descrição, cor (TColor do desktop: $00BBGGRR), orçamentos, pedidos, ativo]
@@ -32,15 +32,25 @@ const TRANSACOES = [
 const CAIXAS = Array.from({ length: 15 }, (_, i) => i < 10
   ? [`CAR-${String(i + 1).padStart(3, '0')}`, `Carrinho ${String(i + 1).padStart(2, '0')}`]
   : [`CX-${String(i - 9).padStart(3, '0')}`, `Caixa plástica grande ${String(i - 9).padStart(2, '0')}`]);
+// Caixas padronizadas (embalagem dos volumes na conferência): [código, nome, comprimento, largura, altura (cm), tara (kg)]
+const CAIXAS_PADRAO = [
+  ['1', 'Nº 1 Tapa sol', 253, 41, 55, 3.8], ['02', 'Nº 02 Calha / palhetas', 15, 15, 80, 0.6], ['03', 'Nº 03 Caixa retrovisor', 97, 52, 52, 2.1],
+  ['05', 'Nº 05', 46, 30, 30, 0.7], ['06', 'Nº 06', 110, 42, 100, 3.2], ['7', 'Nº 7', 57, 40, 30, 0.9],
+  ['8', 'Nº 8 Suporte paralama', 28, 20, 98, 0.8], ['09', 'Nº 09 Pequena corte / vinco', 24, 20, 7, 0.15], ['10', 'Nº 10 Brinde', 40, 21, 18, 0.3],
+  ['11', 'Nº 11 Kit mola', 53, 20, 32, 0.6], ['12', 'Nº 12 Grade menor', 210, 12, 65, 2.4], ['13', 'Nº 13 Grade maior', 220, 15, 90, 3.1],
+  ['15', 'Nº 15', 62, 86, 63, 1.9], ['16', 'Nº 16 Sem logo', 31, 30, 31, null], ['27', 'Nº 27', 70, 70, 35, 1.4],
+];
 // [descrição, permissões, ativo]
 const GRUPOS_USUARIO = [
   ['Vendedores de balcão', ['001.01', '001.02', '009.01', '432.01'], true], ['Vendedores externos', ['001.01', '001.02', '001.03', '009.01', '347.01', '348.01'], true],
   ['Caixa', ['001.01', '009.01'], true], ['Estoque e recebimento', ['009.01', '009.03', '002.01', '1003.01'], true],
   ['Compras', ['002.01', '002.02', '002.03', '009.01', '009.02', '009.03', '010.01', '011.01', '012.01'], true],
   ['Financeiro', ['114.01', '122.01', '122.02', '122.03', '064.01', '120.01'], true], ['Gerência', ['001.01', '001.02', '001.03', '001.04', '002.01', '002.02', '002.03', '009.01', '009.02', '009.03'], true],
-  ['Expedição e entregas', ['006.01', '1000.01', '1001.01'], true], ['Cadastro de produtos', ['009.01', '009.02', '009.03', '010.01', '010.02', '011.01', '011.02', '012.01', '012.02', '300.01', '057.01'], true],
+  ['Expedição e entregas', ['006.01', '1000.01', '1001.01', '1036.01'], true], ['Cadastro de produtos', ['009.01', '009.02', '009.03', '010.01', '010.02', '011.01', '011.02', '012.01', '012.02', '300.01', '057.01'], true],
   ['Atendimento pós-venda', ['001.01', '009.01'], true], ['Estagiários', ['001.01', '009.01'], false], ['Auditoria', ['001.01', '002.01', '009.01', '114.01', '064.01'], true],
 ];
+
+const caixaPadrao = ([codigo, nome, comprimento, largura, altura, tara]) => ({ codigo, nome, comprimento, largura, altura, tara, ativo: 'S' });
 
 async function gerar(ctx) {
   const id = { status: [], tipo: [], transacao: [], caixa: [], grupoUsuario: [] };
@@ -82,6 +92,15 @@ async function gerar(ctx) {
   await u.api('PUT', `/caixa_carrinho/${id.caixa[3]}`, { empresa_id: ctx.empresa, codigo: CAIXAS[3][0], nome: 'Carrinho 04 (plataforma)', situacao: 'L', ativo: 'S' }, { tolerar: true });
   await u.api('PUT', `/caixa_carrinho/${id.caixa[9]}`, { empresa_id: ctx.empresa, codigo: CAIXAS[9][0], nome: CAIXAS[9][1], situacao: 'M', ativo: 'S' }, { tolerar: true });
 
+  // Caixas padronizadas da empresa 1 (uma inativa e uma alterada, para o histórico); a tabela vem do script_caixa_padrao.sql
+  id.caixaPadrao = [];
+  for (const [i, [codigo, nome, comprimento, largura, altura, tara]] of CAIXAS_PADRAO.entries()) {
+    const r = await u.api('POST', '/caixa_padrao', { empresa_id: ctx.empresa, codigo, nome, comprimento, largura, altura, tara, ativo: 'S' }, { tolerar: true });
+    id.caixaPadrao.push(u.idDe(r, 'id'));
+  }
+  if (id.caixaPadrao[13]) await u.api('PUT', `/caixa_padrao/${id.caixaPadrao[13]}`, { ...caixaPadrao(CAIXAS_PADRAO[13]), ativo: 'N' }, { tolerar: true });
+  if (id.caixaPadrao[2]) await u.api('PUT', `/caixa_padrao/${id.caixaPadrao[2]}`, { ...caixaPadrao(CAIXAS_PADRAO[2]), nome: 'Nº 03 Caixa retrovisor / farol', tara: 2.3 }, { tolerar: true });
+
   const catalogo = new Set((await u.sql(`SELECT ITEM_IDX FROM ${u.T('principal', 'permissoes_funcoes')}`)).map((l) => l.ITEM_IDX));
   for (const [descricao, todas, ativo] of GRUPOS_USUARIO) {
     const permissoes = todas.filter((p) => catalogo.has(p));
@@ -96,7 +115,7 @@ async function gerar(ctx) {
   }
 
   ctx.vendas = id;
-  Object.assign(ctx.contagem, { status: STATUS.length, tipos_pedido: TIPOS_PEDIDO.length, transacoes: TRANSACOES.length, caixas_carrinhos: CAIXAS.length, grupos_usuarios: GRUPOS_USUARIO.length });
+  Object.assign(ctx.contagem, { status: STATUS.length, tipos_pedido: TIPOS_PEDIDO.length, transacoes: TRANSACOES.length, caixas_carrinhos: CAIXAS.length, caixas_padronizadas: CAIXAS_PADRAO.length, grupos_usuarios: GRUPOS_USUARIO.length });
 }
 
 module.exports = { gerar };

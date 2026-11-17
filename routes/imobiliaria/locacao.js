@@ -73,6 +73,13 @@ router.get('/:id/parcelas', verificarjwt, (req, res) => {
     locacao.parcelas(req, res);
 });
 
+router.put('/:id/parcelas', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Altera as parcelas em aberto ou em prévia do contrato (exige 449.03; valor bruto com 449.12): corpo { parcelas: [{ controle, parcela, tipo_recebimento, valor_bruto, valor_desconto, vencimento, original: {...} }], confirmar_repetidas }. Parcela faturada, cancelada ou alterada por outra pessoa responde 409; números repetidos no imóvel pedem confirmar_repetidas = 'S' (422 com repetidas).` */
+    locacao.alterarParcelas(req, res);
+});
+
 router.get('/:id/decimos', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Imobiliária'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

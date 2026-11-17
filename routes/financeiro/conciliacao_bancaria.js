@@ -77,6 +77,14 @@ router.post('/sugestoes', verificarjwt, (req, res) => {
 	c.recalcularSugestoes(req, res);
 });
 
+router.post('/reprocessar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = `Reprocessar extrato: identifica de novo todas as linhas pendentes da conta, de qualquer data ({ conta }): limpa as sugestões automáticas,
+		liga as linhas cujo lançamento já foi conciliado fora da tela (passam a Conciliadas) e refaz as sugestões. Não apaga nem importa linhas;
+		conciliadas, ignoradas, sugestões escolhidas pelo usuário e pares desfeitos ficam como estão. Permissão 120.01.` */
+	c.reprocessar(req, res);
+});
+
 router.post('/confirmar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.description = `Confirma linhas do extrato, tudo ou nada: { conta, itens: [{ linha, acao: sugestao|lancamento|titulos|regra|novo|transferencia, lancamento, titulos: [{ tipo, codigo, valor }],

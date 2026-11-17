@@ -162,6 +162,11 @@ const TELAS = {
 		const f = require('../financeiro/dre_variavel_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Cadastros > Caixas padronizadas
+	caixas_padronizadas: () => {
+		const f = require('../vendas/caixa_padrao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Cadastros > Seguradoras
 	seguradoras: () => {
 		const f = require('../vendas/seguradora_filtros');
@@ -503,6 +508,11 @@ const TELAS = {
 	// Tributações > Regras de IPI e II
 	regras_ipi: () => {
 		const c = require('../../services/geral/regra_ipi/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Tributações > Regras de Cofins, PIS/Pasep e CSLL
+	regras_cofins: () => {
+		const c = require('../../services/geral/regra_cofins/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
 	// Tributações > Regras de ICMS
