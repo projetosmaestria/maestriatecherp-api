@@ -434,7 +434,10 @@ module.exports.vincular = async function (dados, usuarioId) {
     try {
         const codigoOuId = dados.codigo || dados.caixa_id;
         const idUsuario = parseInt(usuarioId || dados.usuario_id || 0, 10);
-        const idPedido = dados.pedido_id ? parseInt(helper.verificarDecodificarPk(dados.pedido_id), 10) : null;
+        let idPedido = dados.pedido_id ? parseInt(helper.verificarDecodificarPk(dados.pedido_id), 10) : null;
+        // Pedido em separação por outra pessoa: o carrinho fica com o usuário, mas sem o pedido; a trava (recusar ou
+        // assumir com a 580.06) é decidida ao iniciar a separação (movimento_pro_orca/iniciar-app)
+        if (idPedido && await require('./movimento_pro_orca').separacaoDeOutro(undefined, idPedido, idUsuario)) idPedido = null;
         const idEmpresa = dados.empresa_id ? parseInt(helper.verificarDecodificarPk(dados.empresa_id), 10) : null;
 
         if (!codigoOuId) {
