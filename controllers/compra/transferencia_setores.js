@@ -461,12 +461,13 @@ const ORDENACOES = {
 	producao: 'r.PRODUCAO_ID {d}, r.CODIGO DESC', pedido: 'r.PEDIDO_ID {d}, r.CODIGO DESC', itens: 'itens {d}, r.CODIGO DESC',
 };
 
-// Ordenações das colunas opcionais: só quando a empresa tem a coluna
+// Ordenações das colunas opcionais: só quando a empresa tem a coluna. O SQL é montado na hora (função): o do recebedor
+// usa o banco da empresa da requisição, que não existe ao carregar o arquivo (montado aqui, derrubava a API na subida)
 const ORDENACOES_OPCIONAIS = {
-	data_requisicao: ['DATA_REQUISICAO', 'r.DATA_REQUISICAO {d}, r.CODIGO {d}'],
-	data_impressao: ['DATA_IMPRESSAO', 'r.DATA_IMPRESSAO {d}, r.CODIGO {d}'],
-	data_transferencia: ['DATA_TRANSFERENCIA', 'r.DATA_TRANSFERENCIA {d}, r.CODIGO {d}'],
-	recebedor: ['RECEBEDOR_ID', `${filtros.SQL.RECEBEDOR()} {d}, r.CODIGO DESC`],
+	data_requisicao: ['DATA_REQUISICAO', () => 'r.DATA_REQUISICAO {d}, r.CODIGO {d}'],
+	data_impressao: ['DATA_IMPRESSAO', () => 'r.DATA_IMPRESSAO {d}, r.CODIGO {d}'],
+	data_transferencia: ['DATA_TRANSFERENCIA', () => 'r.DATA_TRANSFERENCIA {d}, r.CODIGO {d}'],
+	recebedor: ['RECEBEDOR_ID', () => `${filtros.SQL.RECEBEDOR()} {d}, r.CODIGO DESC`],
 };
 
 function ordemDaListagem(q, extras, opc = new Set()) {
@@ -475,7 +476,7 @@ function ordemDaListagem(q, extras, opc = new Set()) {
 		const direcao = pedida && String(pedida.ordem).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
 		if (pedida && ORDENACOES[pedida.campo]) return ORDENACOES[pedida.campo].replace(/\{d\}/g, direcao);
 		const opcional = pedida && ORDENACOES_OPCIONAIS[pedida.campo];
-		if (opcional && opc.has(opcional[0])) return opcional[1].replace(/\{d\}/g, direcao);
+		if (opcional && opc.has(opcional[0])) return opcional[1]().replace(/\{d\}/g, direcao);
 		if (pedida && extras.includes(pedida.campo)) return `col_${pedida.campo} ${direcao}, r.CODIGO DESC`;
 	} catch (e) { /* ordem inválida: a do desktop */ }
 	return 'r.CODIGO DESC';
