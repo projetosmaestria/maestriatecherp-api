@@ -90,12 +90,15 @@ function expressoesValor(regime) {
  * Condições comuns de um título e dos vínculos (plano, projeto, centro de custo) do título ou do rateio.
  * filiaisLista: null = todas.
  */
-function condicoes(filtros, filiaisLista, rateio) {
+function condicoes(filtros, filiaisLista, rateio, { semCartao = false } = {}) {
 	const lista = [
 		'P.CODIGO <> 0',
 		'IFNULL(P.AGRUP_DESTINO, 0) = 0',
 		FILTRO_PERIODO[filtros.regime],
 	];
+	// Competência com cartão corporativo: os títulos das compras, encargos, saldo levado e o da fatura saem daqui e as
+	// compras entram pela data delas (sqlSomaCartao), sem contar duas vezes
+	if (semCartao) lista.push(EXCLUI_CARTAO);
 	if (FILTRO_SITUACAO[filtros.situacao]) lista.push(FILTRO_SITUACAO[filtros.situacao]);
 	if (filiaisLista !== null) lista.push('P.FILIAL + 0 IN (:filiais)');
 	const [plano, projeto, centro] = rateio ? ['ra.PLANO_ID', 'ra.PROJETO_ID', 'ra.CENTROCUSTO_ID'] : ['P.CENTRO_CUSTO', 'P.ID_PROJETO', 'P.DEPART'];
@@ -109,24 +112,97 @@ function condicoes(filtros, filiaisLista, rateio) {
  * SQL dos títulos de uma tabela somados por período (AAAA-MM) e plano. Como no dashboard de competência: os
  * títulos sem rateio e as linhas de rateio em duas partes (UNION ALL), sem depender de índice em RECEBER_ID/PAGAR_ID.
  */
-function sqlSomaTitulos(tabela, colunaRateio, filtros, filiaisLista) {
+function sqlSomaTitulos(tabela, colunaRateio, filtros, filiaisLista, { cartao = false } = {}) {
 	const periodo = EXPR_PERIODO[filtros.regime];
 	const valor = expressoesValor(filtros.regime);
+	const opc = { semCartao: cartao && tabela === 'ct_pagar' && filtros.regime === 'competencia' };
 	return `
         SELECT ${periodo} AS PERIODO, P.CENTRO_CUSTO AS PLANO, SUM(${valor.titulo}) AS VALOR
           FROM ${tabela} P
           LEFT JOIN (SELECT DISTINCT ${colunaRateio} AS ID FROM ct_rateio WHERE ${colunaRateio} > 0) com_rateio ON com_rateio.ID = P.CODIGO
          WHERE com_rateio.ID IS NULL
-           AND ${condicoes(filtros, filiaisLista, false)}
+           AND ${condicoes(filtros, filiaisLista, false, opc)}
          GROUP BY PERIODO, PLANO
         UNION ALL
         SELECT ${periodo} AS PERIODO, ra.PLANO_ID AS PLANO, SUM(${valor.rateio}) AS VALOR
           FROM ct_rateio ra
           STRAIGHT_JOIN ${tabela} P ON P.CODIGO = ra.${colunaRateio}
          WHERE ra.${colunaRateio} > 0
-           AND ${condicoes(filtros, filiaisLista, true)}
+           AND ${condicoes(filtros, filiaisLista, true, opc)}
          GROUP BY PERIODO, PLANO`;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Cartão corporativo (Financeiro > Cartões corporativos) no regime de competência
+//
+// A fatura fechada é um agrupamento de contas a pagar: os títulos das compras ficam com AGRUP_DESTINO e o título da
+// fatura (com o rateio por plano) leva a competência do fechamento. No regime de competência o DRE da web troca isso
+// pela DATA DA COMPRA: os títulos das compras/parcelas, encargos, tarifas e do saldo levado e o título da fatura saem
+// da soma dos títulos (EXCLUI_CARTAO) e cada item da fatura entra pela data dele (compra: data da compra, inclusive as
+// parcelas; encargo/tarifa: data do lançamento; estorno/crédito: negativo, na data dele), pelo plano/centro/projeto do
+// título (ou do rateio dele). O saldo levado de um pagamento parcial não entra: a compra já está na data dela.
+// Pagamento e vencimento seguem os títulos (a saída é a da fatura). O DRE do SAX desktop não faz essa troca.
+
+const EXCLUI_CARTAO = `NOT EXISTS (SELECT 1 FROM cartao_fatura_item cx WHERE cx.TITULO_ID = P.CODIGO)
+           AND NOT EXISTS (SELECT 1 FROM cartao_fatura fx WHERE fx.TITULO_ID = P.CODIGO)`;
+// Item pago: a fatura dele foi fechada e paga (sem título: nada a pagar); paga em parte, quando o saldo levado também
+// foi pago na fatura seguinte
+const ITEM_PAGO = `(f.SITUACAO = 'F' AND (f.TITULO_ID IS NULL OR (IFNULL(tf.VALOR_PAGO, 0) > 0 AND (f.SALDO_TITULO_ID IS NULL OR EXISTS (
+	SELECT 1 FROM cartao_fatura_item i2 JOIN cartao_fatura f2 ON f2.ID = i2.FATURA_ID JOIN ct_pagar t2 ON t2.CODIGO = f2.TITULO_ID
+	 WHERE i2.TITULO_ID = f.SALDO_TITULO_ID AND IFNULL(t2.VALOR_PAGO, 0) > 0 AND f2.SALDO_LEVADO = 0)))))`;
+
+function condicoesCartao(filtros, filiaisLista, rateio) {
+	const lista = ["i.TIPO <> 'saldo'", 'i.DATA BETWEEN :inicio AND :fim'];
+	if (filtros.situacao === 'pagos') lista.push(ITEM_PAGO);
+	if (filtros.situacao === 'abertos') lista.push(`NOT ${ITEM_PAGO}`);
+	if (filiaisLista !== null) lista.push('cc.FILIAL + 0 IN (:filiais)');
+	const [plano, projeto, centro] = rateio
+		? ['ra.PLANO_ID', 'ra.PROJETO_ID', 'ra.CENTROCUSTO_ID']
+		: ['COALESCE(P.CENTRO_CUSTO, i.PLANO_ID)', 'IFNULL(P.ID_PROJETO, 0)', 'COALESCE(P.DEPART, i.CENTRO_CUSTO_ID, 0)'];
+	lista.push(`${plano} IN (:planos)`);
+	if (filtros.projetos && filtros.projetos.length) lista.push(`${projeto} IN (:projetos)`);
+	if (filtros.centrosCusto.length) lista.push(`${centro} IN (:centrosCusto)`);
+	return lista.join('\n           AND ');
+}
+
+const FROM_CARTAO = `JOIN cartao_fatura f ON f.ID = i.FATURA_ID JOIN cartao_corporativo cc ON cc.ID = f.CARTAO_ID
+          LEFT JOIN ct_pagar tf ON tf.CODIGO = f.TITULO_ID`;
+const FROM_CARTAO_SEM_RATEIO = `FROM cartao_fatura_item i ${FROM_CARTAO}
+          LEFT JOIN ct_pagar P ON P.CODIGO = i.TITULO_ID
+          LEFT JOIN (SELECT DISTINCT PAGAR_ID AS ID FROM ct_rateio WHERE PAGAR_ID > 0) com_rateio ON com_rateio.ID = i.TITULO_ID
+         WHERE com_rateio.ID IS NULL AND (i.TITULO_ID IS NULL OR P.CODIGO IS NOT NULL)`;
+const FROM_CARTAO_RATEIO = `FROM ct_rateio ra
+          JOIN cartao_fatura_item i ON i.TITULO_ID = ra.PAGAR_ID
+          JOIN ct_pagar P ON P.CODIGO = i.TITULO_ID ${FROM_CARTAO}
+         WHERE ra.PAGAR_ID > 0`;
+
+/** SQL dos itens do cartão somados pelo mês da data de cada um e pelo plano (só no regime de competência). */
+function sqlSomaCartao(filtros, filiaisLista) {
+	return `
+        SELECT DATE_FORMAT(i.DATA, '%Y-%m') AS PERIODO, COALESCE(P.CENTRO_CUSTO, i.PLANO_ID) AS PLANO, SUM(IFNULL(P.VALOR, i.VALOR)) AS VALOR
+          ${FROM_CARTAO_SEM_RATEIO}
+           AND ${condicoesCartao(filtros, filiaisLista, false)}
+         GROUP BY PERIODO, PLANO
+        UNION ALL
+        SELECT DATE_FORMAT(i.DATA, '%Y-%m') AS PERIODO, ra.PLANO_ID AS PLANO, SUM(IF(ra.VALOR > 0, ra.VALOR, P.VALOR)) AS VALOR
+          ${FROM_CARTAO_RATEIO}
+           AND ${condicoesCartao(filtros, filiaisLista, true)}
+         GROUP BY PERIODO, PLANO`;
+}
+
+/** O banco desta empresa tem as tabelas do cartão corporativo? (guardado por empresa durante 10 minutos) */
+const cacheCartao = new Map();
+async function temCartao() {
+	const chave = P();
+	const guardado = cacheCartao.get(chave);
+	if (guardado && Date.now() - guardado.em < 600000) return guardado.tem;
+	const [r] = await consultarFin(`SELECT COUNT(*) AS qtd FROM information_schema.TABLES WHERE TABLE_SCHEMA = :banco AND TABLE_NAME IN ('cartao_fatura', 'cartao_fatura_item', 'cartao_corporativo')`,
+		{ banco: `${P()}_financeiro` }).catch(() => [{ qtd: 0 }]);
+	const tem = Number(r && r.qtd) === 3;
+	cacheCartao.set(chave, { tem, em: Date.now() });
+	return tem;
+}
+const usaCartao = async (filtros) => filtros.regime === 'competencia' && temCartao();
 
 function substituicoes(filtros, filiaisLista, planoIds) {
 	return {
@@ -145,9 +221,11 @@ async function somarTitulos(filtros, filiaisLista, planoIds) {
 	const saldos = new Map();
 	if (!planoIds.length) return saldos;
 	const opcoes = substituicoes(filtros, filiaisLista, planoIds);
-	const [pagar, receber] = await Promise.all([
-		consultarFin(sqlSomaTitulos('ct_pagar', 'PAGAR_ID', filtros, filiaisLista), opcoes),
+	const cartao = await usaCartao(filtros);
+	const [pagar, receber, doCartao] = await Promise.all([
+		consultarFin(sqlSomaTitulos('ct_pagar', 'PAGAR_ID', filtros, filiaisLista, { cartao }), opcoes),
 		consultarFin(sqlSomaTitulos('ct_receb', 'RECEBER_ID', filtros, filiaisLista), opcoes),
+		cartao ? consultarFin(sqlSomaCartao(filtros, filiaisLista), opcoes) : [],
 	]);
 	const somar = (linhas, sinal) => linhas.forEach((l) => {
 		if (!l.PERIODO) return;
@@ -158,6 +236,7 @@ async function somarTitulos(filtros, filiaisLista, planoIds) {
 	});
 	somar(receber, 1);
 	somar(pagar, -1);
+	somar(doCartao, -1);
 	return saldos;
 }
 
@@ -266,8 +345,9 @@ async function apurar(req, codigo, query) {
 // Títulos que compõem uma linha do DRE
 
 /** SQL da lista de títulos (pagar e receber, com e sem rateio) de uma linha de contas. */
-function sqlListaTitulos(filtros, filiaisLista) {
+function sqlListaTitulos(filtros, filiaisLista, { cartao = false } = {}) {
 	const valor = expressoesValor(filtros.regime);
+	const opc = { semCartao: cartao && filtros.regime === 'competencia' };
 	const parte = (tabela, colunaRateio, origem, pessoa, rateio) => `
         SELECT '${origem}' AS origem, P.CODIGO codigo, P.DOCUMENTO documento, P.PARCELA parcela, P.FILIAL filial,
                ${pessoa} pessoa, ${rateio ? 'ra.PLANO_ID' : 'P.CENTRO_CUSTO'} plano,
@@ -277,7 +357,7 @@ function sqlListaTitulos(filtros, filiaisLista) {
           FROM ${rateio ? `ct_rateio ra STRAIGHT_JOIN ${tabela} P ON P.CODIGO = ra.${colunaRateio}` : `${tabela} P
           LEFT JOIN (SELECT DISTINCT ${colunaRateio} AS ID FROM ct_rateio WHERE ${colunaRateio} > 0) com_rateio ON com_rateio.ID = P.CODIGO`}
          WHERE ${rateio ? `ra.${colunaRateio} > 0` : 'com_rateio.ID IS NULL'}
-           AND ${condicoes(filtros, filiaisLista, rateio)}`;
+           AND ${condicoes(filtros, filiaisLista, rateio, origem === 'P' ? opc : {})}`;
 	const fornecedor = `(SELECT COALESCE(NULLIF(TRIM(f.NOME_FANTASIA), ''), f.RAZAO_SOCIAL) FROM \`${P()}_publico\`.cad_forn f WHERE f.CODIGO = P.FORNECEDOR)`;
 	const cliente = `(SELECT TRIM(c.NOME) FROM \`${P()}_publico\`.cad_clie c WHERE c.CODIGO = P.CLIENTE)`;
 	return [
@@ -285,7 +365,21 @@ function sqlListaTitulos(filtros, filiaisLista) {
 		parte('ct_receb', 'RECEBER_ID', 'R', cliente, true),
 		parte('ct_pagar', 'PAGAR_ID', 'P', fornecedor, false),
 		parte('ct_pagar', 'PAGAR_ID', 'P', fornecedor, true),
+		...(opc.semCartao ? [parteCartao(false), parteCartao(true)] : []),
 	].join('\n        UNION ALL');
+
+	// Itens do cartão corporativo pela data de cada um (competência); estorno/crédito sem título aparece com código 0
+	function parteCartao(rateio) {
+		const quem = `COALESCE((SELECT COALESCE(NULLIF(TRIM(fo.NOME_FANTASIA), ''), fo.RAZAO_SOCIAL) FROM \`${P()}_publico\`.cad_forn fo WHERE fo.CODIGO = P.FORNECEDOR), CONVERT(cc.DESCRICAO USING latin1))`;
+		return `
+        SELECT 'P' AS origem, IFNULL(P.CODIGO, 0) codigo, COALESCE(P.DOCUMENTO, CONVERT(CONCAT('Cartao ', TRIM(cc.FINAL)) USING latin1)) documento, i.PARCELA parcela,
+               cc.FILIAL filial, ${quem} pessoa, ${rateio ? 'ra.PLANO_ID' : 'COALESCE(P.CENTRO_CUSTO, i.PLANO_ID)'} plano,
+               f.DATA_VENCIMENTO vencimento, DATE_FORMAT(i.DATA, '%m/%Y') competencia, tf.DATA_PGTO data_pagamento,
+               IFNULL(P.VALOR, i.VALOR) valor, IF(${ITEM_PAGO}, IFNULL(P.VALOR, i.VALOR), 0) valor_pago, 0 juros, 0 desconto,
+               ${rateio ? 'IF(ra.VALOR > 0, ra.VALOR, P.VALOR)' : 'IFNULL(P.VALOR, i.VALOR)'} considerado, ${rateio ? 1 : 0} rateio, DATE_FORMAT(i.DATA, '%Y-%m') periodo
+          ${rateio ? FROM_CARTAO_RATEIO : FROM_CARTAO_SEM_RATEIO}
+           AND ${condicoesCartao(filtros, filiaisLista, rateio)}`;
+	}
 }
 
 /**
@@ -322,7 +416,7 @@ async function titulos(req, codigo, query) {
 	const limit = Math.min(Math.max(parseInt(query.limit, 10) || 50, 1), 500);
 	const offset = Math.max(parseInt(query.offset, 10) || 0, 0);
 	const repl = { ...substituicoes(filtros, lista, ids), limit, offset };
-	const uniao = sqlListaTitulos(filtros, lista);
+	const uniao = sqlListaTitulos(filtros, lista, { cartao: await usaCartao(filtros) });
 	const [[resumo], data] = await Promise.all([
 		consultarFin(`SELECT COUNT(*) total, IFNULL(SUM(IF(t.origem = 'R', 1, -1) * t.considerado), 0) soma FROM (${uniao}) t`, repl),
 		consultarFin(`SELECT t.* FROM (${uniao}) t ORDER BY t.periodo, t.origem DESC, t.vencimento, t.codigo LIMIT :limit OFFSET :offset`, repl),
@@ -442,6 +536,6 @@ async function opcoes(req) {
 }
 
 module.exports = {
-	CALCULADAS, ErroDre, planos, carregarModelo, sqlSomaTitulos, sqlListaTitulos, somarTitulos, apurar, titulos,
+	CALCULADAS, ErroDre, planos, carregarModelo, sqlSomaTitulos, sqlListaTitulos, somarTitulos, apurar, titulos, sqlSomaCartao,
 	gravarValores, opcoes, empresasLiberadas, rotulosDosFiltros, valoresDigitados, regimePadrao, expressoesValor,
 };

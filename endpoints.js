@@ -96,6 +96,8 @@ module.exports = function (app) {
     app.use('/link_pagamento', require('./routes/financeiro/link_pagamento'));
     app.use('/desconto_duplicata', require('./routes/financeiro/desconto_duplicata'));
     app.use('/credito_fornecedor', require('./routes/financeiro/credito_fornecedor'));
+    // Financeiro > Cartões corporativos (cartões, compras e faturas do cartão de crédito da empresa)
+    app.use('/cartao_corporativo', require('./routes/financeiro/cartao_corporativo'));
     app.use('/banco', require('./routes/financeiro/banco'));
     app.use('/plano_financeiro', require('./routes/financeiro/plano_financeiro'));
     app.use('/forma_pagamento', require('./routes/financeiro/forma_pagamento'));
@@ -195,6 +197,8 @@ module.exports = function (app) {
     app.use('/locacao', require('./routes/imobiliaria/locacao'));
     app.use('/contrato_adm_extra', require('./routes/imobiliaria/contrato_adm_extra'));
     app.use('/locacao_extra', require('./routes/imobiliaria/locacao_extra'));
+    app.use('/locacao_faturloja', require('./routes/imobiliaria/locacao_faturloja'));
+    app.use('/reajuste_aluguel', require('./routes/imobiliaria/reajuste_aluguel'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tabela_preco_cadastro', require('./routes/compra/tabela_preco_cadastro'));
     app.use('/tab_preco_cliente', require('./routes/compra/tabela_preco_cliente'));
@@ -286,6 +290,11 @@ module.exports = function (app) {
 
     //zxing
     app.use('/lerCodigoBarras', require('./routes/zxing/lerCodigoBarras'));
+
+    // Módulos contratados à parte, instalados ao lado da API (MODULOS_DIR, padrão ../saxweb-modulos; ver utils/modulos_instalados.js):
+    // licença e parâmetros da empresa de cada um em /modulos e as rotas que cada módulo registra, sempre com a licença conferida
+    app.use('/modulos', require('./routes/geral/modulos'));
+    require('./utils/modulos_instalados').montarRotas(app);
 
     return app
 }

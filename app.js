@@ -61,10 +61,14 @@
         require('./services/financeiro/remessa_pagamento/cron').iniciarCron();
         require('./services/compras/solicitacao_aviso_cron').iniciarCron();
         require('./services/compras/avaliacao_fornecedor/cron').iniciarCron();
+        // Cartões corporativos: compras pelos títulos com o tipo de pagamento do cartão (services/financeiro/cartao_corporativo/cron.js)
+        require('./services/financeiro/cartao_corporativo/cron').iniciarCron();
         // ProJuris: só com PROJURIS_AGENDADO=S (services/financeiro/projuris/cron.js)
         require('./services/financeiro/projuris/cron').iniciarCron();
         // XKEYchat (fila de envios e cobrança automática): só com XKEYCHAT_AGENDADO=S (services/integracao/xkeychat_cron.js)
         require('./services/integracao/xkeychat_cron').iniciarCron();
+        // Módulos contratados à parte: rotinas que cada módulo declara, só com a trava do servidor ligada (utils/modulos_rotinas.js)
+        require('./utils/modulos_rotinas').iniciarRotinas();
         
     }
 

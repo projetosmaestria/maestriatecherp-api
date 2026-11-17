@@ -14,6 +14,7 @@ router.get('/', verificarjwt, (req, res) => {
     /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'A (ativos), I (inativos) ou C (cancelados).', example: 'A' } */
     /* #swagger.parameters['aprovacao'] = { in: 'query', type: 'string', description: 'S (aprovados) ou N (pendentes de aprovação).', example: 'N' } */
     /* #swagger.parameters['vigencia'] = { in: 'query', type: 'string', description: 'vigente, a_vencer (próximos 90 dias) ou vencida.', example: 'vigente' } */
+    /* #swagger.parameters['vencida_ate'] = { in: 'query', type: 'string', description: 'Contratos de locação vencidos: fim da vigência até esta data, inclusive (AAAA-MM-DD); contrato sem fim de vigência não entra.', example: '2026-11-16' } */
     /* #swagger.parameters['locatario'] = { in: 'query', type: 'integer', description: 'Código do cliente locatário.' } */
     /* #swagger.parameters['imovel'] = { in: 'query', type: 'integer', description: 'Código do imóvel (box).' } */
     /* #swagger.parameters['ids'] = { in: 'query', type: 'string', description: 'Só estes contratos (códigos separados por vírgula).' } */
@@ -70,6 +71,13 @@ router.get('/:id/parcelas', verificarjwt, (req, res) => {
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Todas as parcelas do contrato (inclusive as canceladas) e os descontos.` */
     locacao.parcelas(req, res);
+});
+
+router.put('/:id/parcelas', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Altera as parcelas em aberto ou em prévia do contrato (exige 449.03; valor bruto com 449.12): corpo { parcelas: [{ controle, parcela, tipo_recebimento, valor_bruto, valor_desconto, vencimento, original: {...} }], confirmar_repetidas }. Parcela faturada, cancelada ou alterada por outra pessoa responde 409; números repetidos no imóvel pedem confirmar_repetidas = 'S' (422 com repetidas).` */
+    locacao.alterarParcelas(req, res);
 });
 
 router.get('/:id/decimos', verificarjwt, (req, res) => {

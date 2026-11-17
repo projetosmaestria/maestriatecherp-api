@@ -140,7 +140,7 @@ async function recalcular(t, { conta, inicio, fim, filiais = null }) {
 		FROM ${b.PUB()}.cad_extratobanco_linhas
 		WHERE CT_MOVTO_ID = :conta AND DATA BETWEEN :inicio AND :fim AND IFNULL(CONCILIADO, 'N') <> 'S' AND IFNULL(IGNORADA, 'N') <> 'S' AND TIPO IN ('C', 'D')
 		  AND IFNULL(SITUACAO_BANCO, '') <> 'P'`, cond, t);
-	const linhas = todas.filter((l) => l.manual !== 'S');
+	let linhas = todas.filter((l) => l.manual !== 'S');
 	if (!linhas.length) return { linhas: 0 };
 	const reservados = { lancamentos: new Set(), titulos: new Set() };
 	todas.filter((l) => l.manual === 'S').forEach((l) => {
@@ -150,6 +150,12 @@ async function recalcular(t, { conta, inicio, fim, filiais = null }) {
 	// Lançamentos já vinculados a outra linha (conciliada) não voltam a ser sugeridos
 	const vinculados = await b.consultar(`SELECT MV_CONTA_ID AS mv FROM ${b.PUB()}.cad_extratobanco_linhas WHERE CT_MOVTO_ID = :conta AND IFNULL(MV_CONTA_ID, '') <> ''`, cond, t);
 	vinculados.forEach((v) => String(v.mv).split(/[;,\s]+/).map(Number).filter((n) => n > 0).forEach((n) => reservados.lancamentos.add(n)));
+
+	// Título já baixado e lançamento já conciliado fora da conciliação bancária (desktop, conciliação de cartões ou
+	// marketplace, baixa com conciliação): a linha é ligada a esse lançamento e passa para "Conciliadas"
+	const jaConciliadas = await reconhecerJaConciliadas(t, { conta, linhas, inicio, fim, reservados });
+	if (jaConciliadas.size) linhas = linhas.filter((l) => !jaConciliadas.has(l.codigo));
+	if (!linhas.length) return { linhas: 0, ja_conciliadas: jaConciliadas.size };
 
 	const ini = somaDias(inicio, -JANELA_TITULOS);
 	const fimJ = somaDias(fim, JANELA_TITULOS);
@@ -184,7 +190,66 @@ async function recalcular(t, { conta, inicio, fim, filiais = null }) {
 			codigo, tipo: s ? s.tipo : null, id: s ? s.id : null, pr: s ? s.pagar_receb : null, nivel: s ? s.nivel : null, dif: s ? s.diferenca : null, motivo: s ? s.motivo : null,
 		}, t);
 	}
-	return { linhas: sugestoes.size, sugeridas: [...sugestoes.values()].filter((s) => s && s.nivel === 'S').length };
+	return { linhas: sugestoes.size, sugeridas: [...sugestoes.values()].filter((s) => s && s.nivel === 'S').length, ja_conciliadas: jaConciliadas.size };
 }
 
-module.exports = { sugerir, recalcular, lerRegras, somaDias, DIAS_SUGERIDA, PERCENTUAL_REVISAR, digitosConta };
+/**
+ * Pares das linhas pendentes com lançamentos da conta que já estão conciliados e não estão ligados a nenhuma linha do
+ * extrato: mesma entrada/saída, mesmo valor e até DIAS_SUGERIDA dias (o mais próximo primeiro; cada lançamento serve a
+ * uma linha só). Função pura: linhas [{ codigo, tipo, data, valor }], lancamentos [{ id, tipo, data, valor }].
+ */
+function parearJaConciliadas(linhas, lancamentos) {
+	const pares = [];
+	for (const l of linhas) {
+		for (const mv of lancamentos) {
+			if (mv.tipo !== l.tipo || cent(mv.valor) !== cent(l.valor)) continue;
+			const d = dias(l.data, mv.data);
+			if (d <= DIAS_SUGERIDA) pares.push({ linha: l.codigo, mv: Number(mv.id), d });
+		}
+	}
+	pares.sort((a, b) => a.d - b.d || a.linha - b.linha || a.mv - b.mv);
+	const usadasL = new Set();
+	const usadosM = new Set();
+	const escolhidos = new Map();
+	for (const p of pares) {
+		if (usadasL.has(p.linha) || usadosM.has(p.mv)) continue;
+		usadasL.add(p.linha); usadosM.add(p.mv);
+		escolhidos.set(p.linha, p.mv);
+	}
+	return escolhidos;
+}
+
+/**
+ * Só o reconhecimento das linhas já conciliadas fora (sem recalcular as sugestões): roda ao carregar a lista do extrato,
+ * para a linha passar a "Conciliadas" assim que a conta é aberta. Devolve quantas linhas foram ligadas.
+ */
+async function reconhecerNoPeriodo(t, { conta, inicio, fim }) {
+	const linhas = await b.consultar(`SELECT CODIGO AS codigo, TIPO AS tipo, DATE_FORMAT(DATA, '%Y-%m-%d') AS data, ABS(VALOR) AS valor
+		FROM ${b.PUB()}.cad_extratobanco_linhas
+		WHERE CT_MOVTO_ID = :conta AND DATA BETWEEN :inicio AND :fim AND IFNULL(CONCILIADO, 'N') <> 'S' AND IFNULL(IGNORADA, 'N') <> 'S' AND TIPO IN ('C', 'D')
+		  AND IFNULL(SITUACAO_BANCO, '') <> 'P' AND SUGESTAO_MANUAL <> 'S'`, { conta, inicio, fim }, t);
+	if (!linhas.length) return 0;
+	const reservados = { lancamentos: new Set(), titulos: new Set() };
+	const vinculados = await b.consultar(`SELECT MV_CONTA_ID AS mv FROM ${b.PUB()}.cad_extratobanco_linhas WHERE CT_MOVTO_ID = :conta AND IFNULL(MV_CONTA_ID, '') <> ''`, { conta }, t);
+	vinculados.forEach((v) => String(v.mv).split(/[;,\s]+/).map(Number).filter((n) => n > 0).forEach((n) => reservados.lancamentos.add(n)));
+	return (await reconhecerJaConciliadas(t, { conta, linhas, inicio, fim, reservados })).size;
+}
+
+/** Liga as linhas pendentes aos lançamentos já conciliados (ação J); não mexe no lançamento nem no saldo conciliado. */
+async function reconhecerJaConciliadas(t, { conta, linhas, inicio, fim, reservados }) {
+	const lancamentos = (await b.consultar(`SELECT CODIGO AS id, CREDITO_DEBITO AS tipo, DATE_FORMAT(DATA_MVTO, '%Y-%m-%d') AS data, VALOR AS valor
+		FROM ${b.FIN()}.mv_conta WHERE CONTA = :conta AND CONCILIADO = 'S' AND DATA_MVTO BETWEEN :ini AND :fim`,
+	{ conta, ini: somaDias(inicio, -DIAS_SUGERIDA), fim: somaDias(fim, DIAS_SUGERIDA) }, t)).filter((mv) => !reservados.lancamentos.has(Number(mv.id)));
+	if (!lancamentos.length) return new Map();
+	const pares = parearJaConciliadas(linhas, lancamentos);
+	const hora = `${b.agora().data} ${b.agora().hora}`;
+	for (const [linha, mv] of pares) {
+		await b.executar(`UPDATE ${b.PUB()}.cad_extratobanco_linhas SET CONCILIADO = 'S', MV_CONTA_ID = :mv, CONCILIACAO_ACAO = 'J', CONCILIACAO_USUARIO = NULL,
+			CONCILIACAO_EM = :hora, SUGESTAO_TIPO = NULL, SUGESTAO_ID = NULL, SUGESTAO_PAGAR_RECEB = NULL, SUGESTAO_NIVEL = NULL, SUGESTAO_DIFERENCA = NULL, SUGESTAO_MOTIVO = NULL
+			WHERE CODIGO = :linha AND IFNULL(CONCILIADO, 'N') <> 'S' AND SUGESTAO_MANUAL <> 'S'`, { mv: String(mv), hora, linha }, t);
+		reservados.lancamentos.add(mv);
+	}
+	return pares;
+}
+
+module.exports = { sugerir, recalcular, lerRegras, parearJaConciliadas, reconhecerNoPeriodo, somaDias, DIAS_SUGERIDA, PERCENTUAL_REVISAR, digitosConta };

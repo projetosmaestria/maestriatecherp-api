@@ -6,6 +6,8 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const fila = require('../../services/financeiro/projuris/fila');
 const filtrosTela = require('./pendencias_integracao_filtros');
+// Pendências dos módulos contratados à parte (utils/modulos_pendencias.js): nome, permissões, reenviar e excluir de cada módulo
+const pendenciasModulos = require('../../utils/modulos_pendencias');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 
 /*
@@ -21,6 +23,9 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
  *   DELETE /pendencias_integracao              { ids }  exclui (ProJuris: 433.112 - Excluir Pendências ProJuris), tudo ou nada
  *
  * Consultar: 433.108, 433.112 ou 1014.01 (Parâmetros das integrações). Só empresas liberadas ao usuário.
+ * Módulos contratados à parte (utils/modulos_pendencias.js): as pendências da integração de cada módulo aparecem com o nome
+ * dele, a consulta também vale com as permissões que ele declara, e reenviar/excluir as dele usam as permissões e as rotinas
+ * do módulo (a seleção não pode misturar integrações tratadas por regras diferentes).
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -37,11 +42,28 @@ const NOMES_OBJETO_FIXOS = { CONTA_RECEBER: 'Título a receber', CONTA_PAGAR: 'T
 	ORCAMENTO: 'Orçamento', MENSAGEM: 'Mensagem', COBRANCA: 'Cobrança', FATURAMENTO: 'Faturamento', LINK_PAGAMENTO: 'Link de pagamento', FORNECEDOR: 'Fornecedor' };
 // Tipo de registro sem nome cadastrado: o código em texto ("ESTOQUE_PRODUTO" → "Estoque produto")
 const NOMES_OBJETO = new Proxy(NOMES_OBJETO_FIXOS, { get: (t, k) => (typeof k !== 'string' || !k ? t[k] : t[k] || (k.charAt(0) + k.slice(1).toLowerCase()).replace(/_/g, ' ')) });
-const nomeApi = (a) => NOMES_API[a] || String(a || '').replace(/_/g, ' ').toLowerCase().replace(/(^|\s)\S/g, (x) => x.toUpperCase());
+const nomeApi = (a) => (pendenciasModulos.porApi(a) || {}).nome || NOMES_API[a] || String(a || '').replace(/_/g, ' ').toLowerCase().replace(/(^|\s)\S/g, (x) => x.toUpperCase());
+
+const nomeObjeto = (api, objeto) => ((pendenciasModulos.porApi(api) || {}).objetos || {})[objeto] || NOMES_OBJETO[objeto] || objeto;
 
 async function pode(req, tipo) {
-    for (const codigo of PERMISSOES[tipo].codigos) if (await helper.verificarPermissao(codigo, req.userId)) return true;
+    // Consultar também vale com a permissão de consulta de qualquer módulo com pendências
+    const extras = tipo === 'consultar' ? pendenciasModulos.codigos('consultar') : [];
+    for (const codigo of [...PERMISSOES[tipo].codigos, ...extras]) if (await helper.verificarPermissao(codigo, req.userId)) return true;
     return false;
+}
+
+/** Permissão do módulo para a ação (reprocessar ou excluir) sobre as pendências dele. */
+async function podeNoModulo(req, def, acao) {
+    for (const codigo of (def.permissoes && def.permissoes[acao]) || []) if (await helper.verificarPermissao(codigo, req.userId)) return true;
+    return false;
+}
+function semPermissaoModulo(res, def, acao) {
+    const lista = (def.permissoes && def.permissoes[acao]) || [];
+    return res.status(403).json({
+        message: `Você não tem permissão para ${acao === 'excluir' ? 'excluir' : 'enviar de novo'} as pendências do ${def.nome}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${def.permissoes.caminho || def.nome} &gt; Marcar ${lista.join(' ou ')}</small>`,
+        permissao: lista[0] || '',
+    });
 }
 function semPermissao(res, acao, tipo) {
     const p = PERMISSOES[tipo];
@@ -113,12 +135,12 @@ async function consultar(req, { todas = false } = {}) {
         try { conteudo = l.conteudo ? JSON.parse(l.conteudo) : {}; } catch (e) { conteudo = {}; }
         const eventos = Array.isArray(conteudo.eventos) ? conteudo.eventos : [];
         return {
-            id: l.id, api: l.api, api_nome: nomeApi(l.api), objeto: l.objeto, objeto_nome: NOMES_OBJETO[l.objeto] || l.objeto, id_objeto: l.id_objeto,
+            id: l.id, api: l.api, api_nome: nomeApi(l.api), objeto: l.objeto, objeto_nome: nomeObjeto(l.api, l.objeto), id_objeto: l.id_objeto,
             empresa: l.empresa, empresa_nome: l.empresa_nome || '', data_cadastro: l.data_cadastro, data_integracao: l.data_integracao,
             situacao: texto(l.resultado) ? 'erro' : 'aguardando', resultado: texto(l.resultado), tentativas: Number(conteudo.tentativas) || 0,
-            origem: conteudo.origem === 'SAXWEB' || l.api === 'XKEYCHAT' ? 'SAX Web' : 'SAX desktop', ultimo_evento: eventos.length ? eventos[eventos.length - 1].evento : '',
+            origem: conteudo.origem === 'SAXWEB' || l.api === 'XKEYCHAT' || pendenciasModulos.porApi(l.api) ? 'SAX Web' : 'SAX desktop', ultimo_evento: eventos.length ? eventos[eventos.length - 1].evento : '',
             documento: l.documento || '', cliente_nome: l.cliente_nome || '', valor: l.valor === null ? null : Number(l.valor), valor_pago: Number(l.valor_pago) || 0, vencimento: l.vencimento,
-            reprocessa_na_web: l.api === 'PROJURIS' && l.objeto === 'CONTA_RECEBER',
+            reprocessa_na_web: (l.api === 'PROJURIS' && l.objeto === 'CONTA_RECEBER') || typeof (pendenciasModulos.porApi(l.api) || {}).reprocessar === 'function',
         };
     });
     return { total: Number(total), data };
@@ -160,7 +182,7 @@ module.exports.filtros = async function (req, res) {
 				LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = p.EMPRESA_ID WHERE 1 = 1 ${condicao} ORDER BY p.EMPRESA_ID`, { type: QueryTypes.SELECT }),
         ]);
         // ProJuris e Título a receber sempre aparecem (a fila pode estar vazia agora)
-        const codigosApi = [...new Set(['PROJURIS', ...apis.map((l) => l.api).filter(Boolean)])];
+        const codigosApi = [...new Set(['PROJURIS', ...Object.keys(pendenciasModulos.definicoes()), ...apis.map((l) => l.api).filter(Boolean)])];
         const codigosObjeto = [...new Set(['CONTA_RECEBER', ...objetos.map((l) => l.objeto).filter(Boolean)])];
         res.json(await filtrosTela.montarCatalogo(req, {
             integracoes: codigosApi.map((codigo) => ({ codigo, nome: nomeApi(codigo) })),
@@ -181,10 +203,34 @@ async function escolhidas(req) {
     return { ids, linhas };
 }
 
+/**
+ * Integração de módulo das pendências escolhidas: { def } quando todas são do mesmo módulo; { misturadas } quando há de um
+ * módulo junto com outra integração; {} quando nenhuma é de módulo.
+ */
+function moduloDasLinhas(linhas) {
+    const defs = linhas.map((l) => pendenciasModulos.porApi(l.api));
+    if (!defs.some(Boolean)) return {};
+    const apis = [...new Set(linhas.map((l) => l.api))];
+    if (apis.length > 1) return { misturadas: apis };
+    return { def: defs[0] };
+}
+
+/** Pendências de um módulo: reenviar pela rotina do módulo, com a permissão dele. */
+async function reprocessarDoModulo(req, res, def, ids, linhas) {
+    if (typeof def.reprocessar !== 'function') return res.status(422).json({ message: `As pendências do ${def.nome} não são reenviadas por aqui: resolva a causa na tela do ${def.nome}.` });
+    if (!await podeNoModulo(req, def, 'reprocessar')) return semPermissaoModulo(res, def, 'reprocessar');
+    const r = await def.reprocessar(req, linhas);
+    await auditoria.logDesktop(req, '5', `PENDENCIAS ${def.api} REPROCESSADAS PELO SAX WEB: ${ids.join(',')} - ${r.enviadas || 0} ENVIADA(S), ${r.erros || 0} COM ERRO`.slice(0, 1000));
+    return res.json({ message: r.message || `${r.enviadas || 0} pendência(s) reenviada(s)${r.erros ? `, ${r.erros} com erro (veja o motivo na lista)` : ''}.`, ...r });
+}
+
 module.exports.reprocessar = async function (req, res) {
-    if (!await pode(req, 'reprocessar')) return semPermissao(res, 'enviar as pendências ao ProJuris', 'reprocessar');
     try {
         const { ids, linhas } = await escolhidas(req);
+        const modulo = ids.length && linhas.length === ids.length ? moduloDasLinhas(linhas) : {};
+        if (modulo.misturadas) return res.status(422).json({ message: `Escolha pendências de uma integração por vez (a seleção tem ${modulo.misturadas.map(nomeApi).join(', ')}).` });
+        if (modulo.def) return await reprocessarDoModulo(req, res, modulo.def, ids, linhas);
+        if (!await pode(req, 'reprocessar')) return semPermissao(res, 'enviar as pendências ao ProJuris', 'reprocessar');
         if (!ids.length) return res.status(422).json({ message: 'Escolha as pendências a enviar.' });
         if (linhas.length !== ids.length) return res.status(404).json({ message: 'Alguma pendência não existe mais ou é de empresa não liberada para você. Atualize a lista.' });
         const outras = linhas.filter((l) => !(l.api === 'PROJURIS' && l.objeto === 'CONTA_RECEBER'));
@@ -202,12 +248,17 @@ module.exports.reprocessar = async function (req, res) {
 };
 
 module.exports.excluir = async function (req, res) {
-    if (!await pode(req, 'excluir')) return semPermissao(res, 'excluir pendências do ProJuris', 'excluir');
     try {
         const { ids, linhas } = await escolhidas(req);
+        const modulo = ids.length && linhas.length === ids.length ? moduloDasLinhas(linhas) : {};
+        if (modulo.misturadas) return res.status(409).json({ message: `Nenhuma pendência foi excluída: escolha pendências de uma integração por vez (a seleção tem ${modulo.misturadas.map(nomeApi).join(', ')}).` });
+        const def = modulo.def || null;
+        if (def && !await podeNoModulo(req, def, 'excluir')) return semPermissaoModulo(res, def, 'excluir');
+        if (!def && !await pode(req, 'excluir')) return semPermissao(res, 'excluir pendências do ProJuris', 'excluir');
         if (!ids.length) return res.status(422).json({ message: 'Escolha as pendências a excluir.' });
         if (linhas.length !== ids.length) return res.status(404).json({ message: 'Alguma pendência não existe mais ou é de empresa não liberada para você. Atualize a lista.' });
-        const outras = linhas.filter((l) => l.api !== 'PROJURIS');
+        if (def && typeof def.aoExcluir === 'function') await def.aoExcluir(req, linhas);
+        const outras = def ? [] : linhas.filter((l) => l.api !== 'PROJURIS');
         if (outras.length) {
             // Tudo ou nada: nenhuma é excluída
             return res.status(409).json({
@@ -218,17 +269,17 @@ module.exports.excluir = async function (req, res) {
         await db_principal.query(`DELETE FROM ${P()}_principal.pendencias_integracao WHERE ID IN (:ids)`, { type: QueryTypes.DELETE, replacements: { ids } });
         for (const l of linhas) {
             await auditoria.registrar(req, {
-                tabela: 'pendencias_integracao', entidade: 'Pendência de integração', registroId: l.id, acao: 'E', descricao: `${nomeApi(l.api)}, ${NOMES_OBJETO[l.objeto] || l.objeto} ${l.id_objeto}`,
+                tabela: 'pendencias_integracao', entidade: 'Pendência de integração', registroId: l.id, acao: 'E', descricao: `${nomeApi(l.api)}, ${nomeObjeto(l.api, l.objeto)} ${l.id_objeto}`,
                 antes: { integracao: nomeApi(l.api), objeto: l.objeto, codigo: l.id_objeto, empresa: l.empresa, resultado: l.resultado },
                 rotulos: { integracao: 'Integração', objeto: 'Objeto', codigo: 'Código', empresa: 'Empresa', resultado: 'Resultado' },
             });
-            await auditoria.logDesktop(req, '5', `O OBJETO ${l.objeto} - ID: ${l.id_objeto}MENSAGEM: ${texto(l.resultado).slice(0, 300)} -ProJuris-  FOI EXCLUIDO MANUALMENTE (SAX WEB)`.slice(0, 1000));
+            await auditoria.logDesktop(req, '5', `O OBJETO ${l.objeto} - ID: ${l.id_objeto}MENSAGEM: ${texto(l.resultado).slice(0, 300)} -${def ? def.nome : 'ProJuris'}-  FOI EXCLUIDO MANUALMENTE (SAX WEB)`.slice(0, 1000));
         }
-        res.json({ message: `${linhas.length} pendência(s) excluída(s). Os títulos não serão mais enviados ao ProJuris por elas.` });
+        res.json({ message: def ? `${linhas.length} pendência(s) do ${def.nome} excluída(s).` : `${linhas.length} pendência(s) excluída(s). Os títulos não serão mais enviados ao ProJuris por elas.` });
     } catch (erro) {
         console.error('Erro em pendencias_integracao.excluir:', erro);
         res.status(500).json({ message: 'Erro ao excluir as pendências.' });
     }
 };
 
-module.exports._interno = { PERMISSOES, nomeApi, montarFiltro, ORDEM };
+module.exports._interno = { PERMISSOES, nomeApi, nomeObjeto, montarFiltro, ORDEM, moduloDasLinhas };

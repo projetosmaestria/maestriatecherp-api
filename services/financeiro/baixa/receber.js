@@ -157,6 +157,8 @@ function normalizar(p) {
 		titulos: lista, data, historico: String(p.historico || '').trim().slice(0, 500), conta: Number(p.conta) || 0,
 		conciliar: p.conciliar === true || p.conciliar === 'S', antecipar: p.antecipar === true || p.antecipar === 'S', parcial: p.parcial === true || p.parcial === 'S',
 		troco: valor(p.troco, 'troco'),
+		// Pedido (cad_orca) a que os lançamentos de crédito desta baixa se referem (cred_clie.ORCAMENTO_ID, opcional)
+		orcamento: Number(p.orcamento) || 0,
 		formas: { dinheiro: valor(f.dinheiro, 'dinheiro'), pix, cheques: chq.cheques, cartoes, credito: cred },
 		// Pedido sem formas (SAX Web antigo, gerador do demo): baixa total em dinheiro ou Pix, preenchida com o total
 		legado: !p.formas && p.legado ? { especie: p.legado.especie === 'X' ? 'X' : 'D', contaPix: Number(p.legado.contaPix) || 0 } : null,
@@ -588,13 +590,13 @@ async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = n
 			for (const l of linhas) await credito.vincular(t, { destino: sessao ? 'caixa' : 'conta', titulo: l.tit.codigo, credito: id, codBaixa });
 		};
 		if (usarCredito > 0) {
-			const id = await credito.lancar(t, { cliente: clienteCredito.codigo, tipo: 'D', valor: usarCredito, data: pedido.data,
+			const id = await credito.lancar(t, { cliente: clienteCredito.codigo, tipo: 'D', valor: usarCredito, data: pedido.data, orcamento: pedido.orcamento,
 				historico: `Crédito usado para baixa ${linhas.length === 1 ? 'do documento' : 'dos documentos'} ${docs}, Valor ${b.moeda(usarCredito)}, Cliente ${clienteCredito.codigo}-${clienteCredito.nome || ''}` });
 			await ligarCredito(id);
 			creditos.push({ id, cliente: clienteCredito.codigo, tipo: 'D', valor: usarCredito });
 		}
 		if (gerarCredito > 0) {
-			const id = await credito.lancar(t, { cliente: clienteUnico, tipo: 'C', valor: gerarCredito, data: pedido.data,
+			const id = await credito.lancar(t, { cliente: clienteUnico, tipo: 'C', valor: gerarCredito, data: pedido.data, orcamento: pedido.orcamento,
 				historico: `Crédito restante da baixa ${linhas.length === 1 ? 'do documento' : 'dos documentos'} ${docs}, Valor ${b.moeda(total)}, Cliente ${nomeCliente(primeiro.tit)}` });
 			await ligarCredito(id);
 			creditos.push({ id, cliente: clienteUnico, tipo: 'C', valor: gerarCredito });
@@ -627,7 +629,7 @@ async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = n
 
 		// Antecipar: o valor pago vira crédito do cliente (não fica ligado à baixa, como o desktop)
 		if (pedido.antecipar) {
-			const id = await credito.lancar(t, { cliente: clienteUnico, tipo: 'C', valor: pago, data: pedido.data,
+			const id = await credito.lancar(t, { cliente: clienteUnico, tipo: 'C', valor: pago, data: pedido.data, orcamento: pedido.orcamento,
 				historico: `Crédito gerado pela baixa do documento ${docs}, Valor ${b.moeda(pago)}, Cliente ${nomeCliente(primeiro.tit)} - Tipo Recebimento ${primeiro.regra.nome || ''} Hist ${pedido.historico}` });
 			creditos.push({ id, cliente: clienteUnico, tipo: 'C', valor: pago, antecipado: true });
 		}

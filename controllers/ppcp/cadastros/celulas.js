@@ -22,8 +22,8 @@ const temImpressora = () => tem('celulas_trab', 'IMPRESSORA_TIPO') && tem('celul
 // IMPRESSORA_LINGUAGEM: script_celula_impressora_linguagem.sql (scripts_banco)
 const temLinguagem = () => temImpressora() && tem('celulas_trab', 'IMPRESSORA_LINGUAGEM');
 
-// DEPARTAMENTO_ID: script_celula_departamento.sql (scripts_banco). Departamento do SAX (departamento.ID): o Food agrupa as estações da cozinha por ele
-// e o usuário de um departamento vê na cozinha só as células dele. Antes do script o cadastro segue sem o campo.
+// DEPARTAMENTO_ID: script_celula_departamento.sql (scripts_banco). Departamento do SAX (departamento.ID): agrupa as células por departamento
+// e permite que o usuário de um departamento veja só as células dele. Antes do script o cadastro segue sem o campo.
 const temDepartamento = () => tem('celulas_trab', 'DEPARTAMENTO_ID');
 const PRINCIPAL = () => bancoEmpresa.banco('principal');
 const departamentos = ({ consultar }) => consultar(`SELECT ID valor, TRIM(DESCRICAO) texto FROM ${PRINCIPAL()}.departamento WHERE ATIVO <> 0 ORDER BY DESCRICAO`).catch(() => []);

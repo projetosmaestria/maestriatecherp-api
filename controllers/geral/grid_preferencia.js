@@ -14,6 +14,22 @@ const executar = (sql, replacements) => publico.query(sql, { replacements });
 
 // Telas com colunas configuráveis: catálogo de colunas e quem pode ver cada uma
 const TELAS = {
+	// Telas dos módulos instalados (saxweb-modulos), pela chave `telas` do modulo.js de cada um (utils/modulos_telas.js);
+	// vêm primeiro para uma tela da API nunca ser trocada pela de um módulo
+	...require('../../utils/modulos_telas').telas('grid'),
+	// Financeiro > Cartões corporativos (Cartões, Compras e Faturas)
+	cartoes_corporativos: () => {
+		const f = require('../financeiro/cartao_corporativo_filtros');
+		return { colunas: f.colunasCartoes(), permitido: f.permitido };
+	},
+	cartoes_corporativos_compras: () => {
+		const f = require('../financeiro/cartao_corporativo_filtros');
+		return { colunas: f.colunasCompras(), permitido: f.permitido };
+	},
+	cartoes_corporativos_faturas: () => {
+		const f = require('../financeiro/cartao_corporativo_filtros');
+		return { colunas: f.colunasFaturas(), permitido: f.permitido };
+	},
 	// Parâmetros e Configurações > Integrações > Envios do XKEYchat
 	xkeychat_envios: () => {
 		const f = require('../integracao/xkeychat_filtros');
@@ -201,9 +217,24 @@ const TELAS = {
 		const f = require('../imobiliaria/locacao_extra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Faturamento de loja
+	faturamento_loja: () => {
+		const f = require('../imobiliaria/locacao_faturloja_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Contratos de locação
 	locacoes: () => {
 		const f = require('../imobiliaria/locacao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Imobiliária > Contratos de locação vencidos (mesmo catálogo, outro padrão)
+	locacoes_vencidas: () => {
+		const f = require('../imobiliaria/locacao_filtros');
+		return { colunas: f.colunasVencidas(), permitido: f.permitido };
+	},
+	// Imobiliária > Reajuste anual de aluguel
+	reajuste_aluguel: () => {
+		const f = require('../imobiliaria/reajuste_aluguel_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Vendas > Cadastros > Serviços > Grupos

@@ -17,6 +17,22 @@ const executar = (sql, replacements) => db_principal.query(sql, { replacements }
 
 // Telas com filtros avançados: catálogo de campos e quem pode usar cada campo
 const TELAS = {
+	// Telas dos módulos instalados (saxweb-modulos), pela chave `telas` do modulo.js de cada um (utils/modulos_telas.js);
+	// vêm primeiro para uma tela da API nunca ser trocada pela de um módulo
+	...require('../../utils/modulos_telas').telas('filtros'),
+	// Financeiro > Cartões corporativos (Cartões, Compras e Faturas)
+	cartoes_corporativos: () => {
+		const f = require('../financeiro/cartao_corporativo_filtros');
+		return { nome: 'Cartões corporativos', campos: f.camposCartoes(), permitido: f.permitido };
+	},
+	cartoes_corporativos_compras: () => {
+		const f = require('../financeiro/cartao_corporativo_filtros');
+		return { nome: 'Compras no cartão corporativo', campos: f.camposCompras(), permitido: f.permitido };
+	},
+	cartoes_corporativos_faturas: () => {
+		const f = require('../financeiro/cartao_corporativo_filtros');
+		return { nome: 'Faturas do cartão corporativo', campos: f.camposFaturas(), permitido: f.permitido };
+	},
 	xkeychat_envios: () => {
 		const f = require('../integracao/xkeychat_filtros');
 		return { nome: 'Envios do XKEYchat', campos: f.campos(), permitido: f.permitido };
@@ -170,9 +186,21 @@ const TELAS = {
 		const f = require('../imobiliaria/locacao_extra_filtros');
 		return { nome: 'Lançamentos extras da locação', campos: f.campos(), permitido: f.permitido };
 	},
+	faturamento_loja: () => {
+		const f = require('../imobiliaria/locacao_faturloja_filtros');
+		return { nome: 'Faturamento de loja', campos: f.campos(), permitido: f.permitido };
+	},
 	locacoes: () => {
 		const f = require('../imobiliaria/locacao_filtros');
 		return { nome: 'Contratos de locação', campos: f.campos(), permitido: f.permitido };
+	},
+	locacoes_vencidas: () => {
+		const f = require('../imobiliaria/locacao_filtros');
+		return { nome: 'Contratos de locação vencidos', campos: f.campos(), permitido: f.permitido };
+	},
+	reajuste_aluguel: () => {
+		const f = require('../imobiliaria/reajuste_aluguel_filtros');
+		return { nome: 'Reajuste anual de aluguel', campos: f.campos(), permitido: f.permitido };
 	},
 	grupos_servicos: () => {
 		const f = require('../compra/grupo_servico_filtros');

@@ -230,7 +230,8 @@ describe('DRE Gerencial: vários projetos e empresas no cálculo', () => {
 
 	test('soma dos títulos manda a lista de projetos para a consulta', async () => {
 		const chamadas = [];
-		financeiro.query.mockImplementation(async (sql, o) => { chamadas.push(o.replacements); return []; });
+		// A consulta ao information_schema (tabelas do cartão corporativo) não é soma de títulos
+		financeiro.query.mockImplementation(async (sql, o) => { if (!/information_schema/.test(sql)) chamadas.push(o.replacements); return []; });
 		await dre.somarTitulos(calculo.lerFiltros({ de: '2025-06', projeto: '3,8' }), [1, 2], [100]);
 		expect(chamadas).toHaveLength(2);
 		chamadas.forEach((r) => {

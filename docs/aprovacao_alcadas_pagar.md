@@ -99,6 +99,24 @@ gatilho aceitar a liberação. A variável é zerada no `finally`. Não use esse
 | AP | Autorizado a pagar |
 | X | Fora da aprovação (agrupado ou excluído) |
 
+## Cartão corporativo: aprovação a cada título ou pela fatura (16/11/2026)
+
+Cada cartão corporativo (Financeiro > Cartões corporativos, `cartao_corporativo.APROVACAO_ALCADA`) escolhe o modo:
+
+| Modo | O que entra na alçada |
+|---|---|
+| **A cada título (compra)** — `T`, padrão | Cada compra, parcela, encargo e tarifa, como qualquer título, e também o título da fatura fechada (as compras saem da fila, `X`, quando a fatura fecha e o agrupamento as marca). |
+| **Pela fatura** — `F` | Só o título da fatura fechada. As compras do cartão ficam fora (`X`). |
+
+O gatilho de `ct_pagar` não muda: continua pondo todo título novo na fila. Quem decide é o motor:
+
+- `foraPeloCartao()` é conferido na montagem da cadeia (`montarCadeia`). Com o cartão em `F`, o título sai da fila (`X`, com a linha `FORA` na trilha) antes de a cadeia ser montada, então nenhum aprovador é avisado. Isso vale para os títulos que já são itens do cartão e também para o título ainda não trazido para ele (tipo de pagamento ligado, mesma empresa, lançado desde o início do controle, que não é o título de uma fatura nem resultado de agrupamento).
+- `retirarPeloCartao()` é chamado pela API na mesma transação em que lança a compra ou o encargo/tarifa, ou em que traz a nota para o cartão.
+- `reavaliarCartao()` marca `REABRIR` nos itens em aberto quando o modo do cartão muda. A cadeia é refeita pelo modo novo: de `F` para `T`, as compras em aberto passam a pedir aprovação.
+- Reabrir a fatura devolve as compras para a fila (gatilho, situação `A` com `REABRIR`). No modo `F`, a montagem da cadeia tira essas compras de novo.
+
+O SAX desktop não conhece o modo. Ele só lê `aprovacao_titulo`, que é o que o motor grava.
+
 ## Etapas seguintes (proposta)
 
 Etapas 4 e 5: aplicativo. Etapa 6: homologação.
