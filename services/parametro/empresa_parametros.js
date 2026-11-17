@@ -41,6 +41,48 @@ async function gravarFotoObrigatoria(idEmpresa, valor) {
 }
 
 /*
+ * Parâmetros da conferência no SAX Separação (scripts_banco/script_conferencia_api.sql), fora do model como a foto:
+ *   conferencia_aceita_digitacao  S = aceita o código digitado; N = só o leitor (quem tem a 580.05 digita)
+ *   conferencia_cega              S = conferência às cegas (o SAX Separação não mostra as quantidades lidas)
+ * Base sem o script: leitura devolve o padrão e gravar o valor diferente do padrão responde 422.
+ */
+const CONFERENCIA = { conferencia_aceita_digitacao: 'S', conferencia_cega: 'N' };
+async function colunasConferencia() {
+    const linhas = await EmpresaParametros.sequelize.query(
+        `SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'empresa_parametros' AND COLUMN_NAME IN (:colunas)`,
+        { type: QueryTypes.SELECT, replacements: { banco: bancoPrincipal(), colunas: Object.keys(CONFERENCIA) } });
+    return new Set(linhas.map((l) => l.c));
+}
+async function lerConferencia(idEmpresa) {
+    const existentes = await colunasConferencia();
+    const valores = { ...CONFERENCIA };
+    if (!existentes.size) return valores;
+    const [linha] = await EmpresaParametros.sequelize.query(
+        `SELECT ${[...existentes].join(', ')} FROM ${tabelaParametros()} WHERE empresa_id = :id`, { type: QueryTypes.SELECT, replacements: { id: idEmpresa } });
+    if (linha) for (const c of existentes) valores[c] = linha[c] === 'S' ? 'S' : 'N';
+    return valores;
+}
+const simNao = (v) => (v === 'S' || v === true || v === 1 || v === '1' || v === 'true' ? 'S' : 'N');
+async function gravarConferencia(idEmpresa, dados) {
+    const enviados = Object.keys(CONFERENCIA).filter((c) => dados[c] !== undefined);
+    if (!enviados.length) return;
+    const existentes = await colunasConferencia();
+    const sets = [];
+    const repl = { id: idEmpresa };
+    for (const c of enviados) {
+        const valor = simNao(dados[c]);
+        if (!existentes.has(c)) {
+            if (valor === CONFERENCIA[c]) continue;
+            const erro = new Error('Esta base ainda não tem os parâmetros da conferência do SAX Separação. Peça ao suporte para aplicar o script do banco (script_conferencia_api.sql).');
+            erro.status = 422;
+            throw erro;
+        }
+        sets.push(`${c} = :${c}`); repl[c] = valor;
+    }
+    if (sets.length) await EmpresaParametros.sequelize.query(`UPDATE ${tabelaParametros()} SET ${sets.join(', ')} WHERE empresa_id = :id`, { replacements: repl });
+}
+
+/*
  * Listas de status da empresa (services/parametro/status_empresa.js): separação no aplicativo de celular e
  * conferência no SAX Separação. No GET vêm com código, descrição e cor; no POST, a lista enviada troca a gravada
  * (campo não enviado mantém a lista atual).
@@ -155,6 +197,7 @@ module.exports.obterPorEmpresa = async function (empresaId, baseUrl) {
                 status_iniciar_separacao: null,
                 status_finalizar_separacao: null,
                 foto_obrigatoria_faturamento_entrada: 'N',
+                ...CONFERENCIA,
                 ...listasStatus
             };
         }
@@ -163,6 +206,7 @@ module.exports.obterPorEmpresa = async function (empresaId, baseUrl) {
             ...params.dataValues,
             ...whatsapp,
             foto_obrigatoria_faturamento_entrada: await lerFotoObrigatoria(idEmpresa),
+            ...(await lerConferencia(idEmpresa)),
             ...listasStatus
         };
         delete resultado.whatsapp_webhook_chave;
@@ -252,6 +296,7 @@ module.exports.salvar = async function (dados, baseUrl) {
         }
 
         if (fotoObrigatoria !== null) await gravarFotoObrigatoria(idEmpresa, fotoObrigatoria);
+        await gravarConferencia(idEmpresa, dados);
 
         // Troca as listas de status enviadas (separação no celular, conferência no SAX Separação)
         for (const [tabela, codigos] of Object.entries(listasStatus)) await statusEmpresa.gravar(tabela, idEmpresa, codigos);

@@ -9,6 +9,8 @@ const PERMISSAO_NOVO = '1001.02';
 const PERMISSAO_ALTERAR = '1001.03';
 const PERMISSAO_EXCLUIR = '1001.04';
 const PERMISSAO_HISTORICO = '1001.06';
+const PERMISSAO_LIBERAR = '1001.07';
+const filiais = require('../../utils/filiais_usuario');
 const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Separação de Pedido &gt; 1001 - Caixas / Carrinhos';
 
 const SITUACOES = { L: 'Livre', U: 'Em uso', M: 'Manutenção', AC: 'Aguardando conferência' };
@@ -155,15 +157,52 @@ module.exports.vincular = async function (req, res) {
     }
 };
 
+/**
+ * POST /caixa_carrinho/:id/liberar { motivo } — liberação manual (SAX Web, tela Caixas / carrinhos) do carrinho em uso
+ * no celular ou aguardando conferência, pela rotina única do service (liberarManual). Permissão 1001.07.
+ */
+module.exports.liberar = async function (req, res) {
+    if (!await helper.verificarPermissao(PERMISSAO_LIBERAR, req.userId)) return semPermissao(res, 'liberar manualmente', 'Liberar carrinho manualmente (1001.07)');
+    try {
+        const id = parseInt(helper.verificarDecodificarPk(req.params.id), 10);
+        const antes = await paraLog(id);
+        const r = await service.liberarManual({
+            caixaId: id, usuarioId: req.userId, motivo: (req.body || {}).motivo, origem: 'SAX Web', computador: 'SAX WEB',
+            empresasLiberadas: await filiais.permitidas(req),
+        });
+        if (antes) await auditoria.registrar(req, { ...LOG, registroId: id, acao: 'A', antes, depois: await paraLog(id), descricao: `${antes.nome}: liberado manualmente. Motivo: ${String(req.body.motivo || '').trim()}` });
+        res.json({ success: true, ...r, message: `Caixa/carrinho ${r.caixa.codigo} liberado.${r.pedido ? ` O registro ficou nas observações do pedido ${r.pedido}.` : ''}` });
+    } catch (erro) {
+        if (!erro.status) console.error("Erro no controller caixa_carrinho.liberar:", erro);
+        responderErro(res, erro, "Erro ao liberar o caixa/carrinho.");
+    }
+};
+
 module.exports.desvincular = async function (req, res) {
     try {
         const { caixa_id, usuario_id } = req.body;
         const usuarioId = req.userId || usuario_id;
+        // Carrinho aguardando conferência ou em uso por outra pessoa: só com a 1001.07, pela liberação manual (com registro)
+        if (caixa_id) {
+            const caixa = await CaixaCarrinho.findOne({ where: { id: parseInt(helper.verificarDecodificarPk(caixa_id), 10) }, raw: true });
+            const sit = caixa ? String(caixa.situacao || '').toUpperCase() : '';
+            const deOutro = caixa && (sit === 'AC' || ((sit === 'U' || sit === 'EM_USO') && Number(caixa.usuario_atual_id) !== Number(usuarioId)));
+            if (deOutro) {
+                if (!await helper.verificarPermissao(PERMISSAO_LIBERAR, usuarioId)) {
+                    return semPermissao(res, 'liberar manualmente (em uso por outra pessoa ou aguardando conferência)', 'Liberar carrinho manualmente (1001.07)');
+                }
+                const r = await service.liberarManual({
+                    caixaId: caixa.id, usuarioId, motivo: (req.body.motivo || 'Liberado pelo aplicativo de celular'), origem: 'aplicativo', computador: 'APLICATIVO',
+                    empresasLiberadas: await filiais.permitidas(req),
+                });
+                return res.json({ success: true, ...r, message: `Caixa/carrinho ${r.caixa.codigo} liberado.` });
+            }
+        }
         const resultado = await service.desvincular(caixa_id, usuarioId);
         res.json(resultado);
     } catch (erro) {
         console.error("Erro no controller caixa_carrinho.desvincular:", erro);
-        res.status(400).json({ error: true, message: erro.message || "Erro ao desvincular caixa/carrinho." });
+        res.status(erro && erro.status ? erro.status : 400).json({ error: true, message: erro.message || "Erro ao desvincular caixa/carrinho." });
     }
 };
 

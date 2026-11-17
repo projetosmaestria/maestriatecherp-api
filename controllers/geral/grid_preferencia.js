@@ -162,6 +162,11 @@ const TELAS = {
 		const f = require('../financeiro/dre_variavel_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Cadastros > Caixas padronizadas
+	caixas_padronizadas: () => {
+		const f = require('../vendas/caixa_padrao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Cadastros > Seguradoras
 	seguradoras: () => {
 		const f = require('../vendas/seguradora_filtros');

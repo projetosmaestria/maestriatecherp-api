@@ -242,7 +242,9 @@ module.exports = function (app) {
     app.use('/whatsapp', require('./routes/integracao/whatsapp'));
     app.use('/xkeychat', require('./routes/integracao/xkeychat'));
     app.use('/caixa_carrinho', require('./routes/vendas/caixa_carrinho'));
+    app.use('/caixa_padrao', require('./routes/vendas/caixa_padrao'));
     app.use('/separacao_ocorrencia', require('./routes/vendas/separacao_ocorrencia'));
+    app.use('/conferencia', require('./routes/vendas/conferencia'));
 
     // PPCP
     app.use('/operacoes', require('./routes/ppcp/operacoes.js'));
