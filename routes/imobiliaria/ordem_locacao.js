@@ -126,6 +126,16 @@ router.get('/:id/proprietarios', verificarjwt, (req, res) => {
     ordem.proprietarios(req, res);
 });
 
+/* POST faturamento (prévia ou definitivo) */
+router.post('/:id/faturar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Fatura a ordem como o SAX desktop, numa transação só: refaz o movimento (mvto_locacoes) das parcelas, do 13º, do faturamento de loja e dos extras na competência do mês anterior ao de referência da ordem, com taxa de administração e IRRF. <code>definitivo: false</code> gera a prévia (pode ser refeita; exige 455.06). <code>definitivo: true</code> gera também os títulos do contas a receber, a ligação título x movimento e o agrupamento aluguel + 13º, e a ordem fica faturada (exige 455.07).<br><br>
+        Respostas: 200 <code>{ message, situacao, movimento: { qtd, total, ir_total }, titulos: { qtd, valor, agrupados }, avisos }</code>; 403 sem a permissão (com o caminho); 404 ordem inexistente ou de empresa não liberada; 409 ordem já faturada ou cancelada (ou faturamento em andamento); 422 parâmetros de serviço da empresa não configurados ou nenhum lançamento gerado (<code>erros</code>).` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { definitivo: false } } */
+    ordem.faturar(req, res);
+});
+
 /* GET ordem */
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Imobiliária'] */

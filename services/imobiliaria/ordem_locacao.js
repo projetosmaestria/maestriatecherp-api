@@ -8,8 +8,8 @@ const filtros = require('../../controllers/imobiliaria/ordem_locacao_filtros');
 /*
  * Imobiliária > Ordens de Faturamento > Aluguéis (SAX desktop: IMOBILIARIA/forms_consulta/u_consultaordenslocacoes.pas,
  * forms_cadastro/u_cadastroordenslocacoes.pas e data_module/u_dm_ordens_locacoes.pas): regras, sem HTTP. Fase 1 do
- * SAX Web: listagem, cadastro (com o "Filtrar"), exclusão e consultas. Prévia, faturamento definitivo e estornos
- * continuam no SAX desktop.
+ * SAX Web: listagem, cadastro (com o "Filtrar"), exclusão e consultas. Prévia e faturamento definitivo:
+ * ordem_locacao_faturamento.js. Estornos continuam no SAX desktop.
  *   - a ordem fica em principal.ordens_locacao_parcelas (apesar do nome, é o cabeçalho); as locações do filtro em
  *     ordens_locacao_filtro (chave estrangeira para a ordem: a ordem é gravada antes do filtro);
  *   - os itens (parcelas, 13º, extras e faturamento de loja) são ligados pela coluna LIG_ID_ORDEM das tabelas deles;
@@ -20,7 +20,7 @@ const filtros = require('../../controllers/imobiliaria/ordem_locacao_filtros');
  *     recebimento opcional só nas parcelas; lista de locações opcional;
  *   - a gravação refaz o filtro no servidor e recusa item que não esteja nele; tudo numa transação;
  *   - ordem em prévia (P) com os itens mudados: o movimento não definitivo é apagado e a ordem volta a "Em aberto"
- *     (precisa nova prévia no desktop); ordem faturada (F) ou cancelada (C) não é alterada (409);
+ *     (precisa nova prévia); ordem faturada (F) ou cancelada (C) não é alterada (409);
  *   - exclusão tudo ou nada: 409 com o que impede (faturada, itens faturados, títulos gerados, movimento definitivo,
  *     uso no repasse).
  *   - item cancelado (C) que estava ligado à ordem é só desligado (não volta a "Em aberto").
@@ -709,7 +709,7 @@ async function gravar(id, corpo = {}, { filtroFilial = '', liberada } = {}) {
 		}
 		return c;
 	});
-	if (desfazerPrevia) avisos.unshift(`A ordem estava em prévia e os itens mudaram: a prévia foi desfeita e a ordem voltou para "Em aberto". Gere a prévia de novo no SAX desktop.`);
+	if (desfazerPrevia) avisos.unshift(`A ordem estava em prévia e os itens mudaram: a prévia foi desfeita e a ordem voltou para "Em aberto". Gere a prévia de novo.`);
 	return { antes, depois: await lerCompleto(codigo), avisos };
 }
 
