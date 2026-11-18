@@ -463,6 +463,10 @@ const TELAS = {
 		const c = require('../../services/vendas/lote_pedido/catalogo');
 		return { nome: 'Lotes de pedidos', campos: c.campos(), permitido: async () => () => true };
 	},
+	pedidos_impressao_lote: () => {
+		const c = require('../../services/vendas/impressao_pedido_lote/catalogo');
+		return { nome: 'Impressão de pedidos em lote', campos: c.campos(), permitido: async () => () => true };
+	},
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
 		return { nome: 'Tipos de veículo', campos: c.campos(), permitido: async () => () => true };
