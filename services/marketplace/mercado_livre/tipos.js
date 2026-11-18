@@ -31,13 +31,21 @@ const TIPOS = {
     publicidade: { rotulo: 'Publicidade (Product Ads)', grupo: 'outros', plano: true },
     tarifa_faturada: { rotulo: 'Outras tarifas faturadas', grupo: 'outros', plano: true },
     bonificacao: { rotulo: 'Bonificação / nota de crédito', grupo: 'outros', plano: true },
+    cobranca: { rotulo: 'Cobrança do Mercado Livre (MELIPAYMENTS)', grupo: 'outros', plano: true },
+    credito_avulso: { rotulo: 'Crédito sem referência', grupo: 'outros', plano: true },
     saque: { rotulo: 'Saque para o banco', grupo: 'saque', plano: false },
     saldo: { rotulo: 'Saldo (linha de conferência)', grupo: 'saldo', plano: false },
     outro: { rotulo: 'Outro movimento', grupo: 'outros', plano: true },
 };
 
 const POR_DESCRICAO = [
-    [/^payment$/, 'venda'],
+    [/^(payment|pagamento)$/, 'venda'],
+    // Relatório do painel em português (descrição sem acentos)
+    [/^devolucao/, 'devolucao'],
+    [/^mediacao/, 'reclamacao'],
+    [/^(contestacao|estorno)/, 'chargeback'],
+    [/^(saque|retirada|transferencia)/, 'saque'],
+    [/^rendimento/, 'rendimento'],
     [/^refund/, 'devolucao'],
     [/^chargeback/, 'chargeback'],
     [/^dispute/, 'reclamacao'],
@@ -54,12 +62,26 @@ const POR_DESCRICAO = [
 
 const SALDO = new Set(['initial_available_balance', 'total', 'available_balance']);
 
-/** Tipo do SAX Web para uma linha do relatório de liberações. */
-function tipoDaLiberacao({ tipoRegistro = '', descricao = '' } = {}) {
+const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/**
+ * Tipo do SAX Web para uma linha do relatório de liberações. "Pagamento"/payment sem pedido nem referência é um crédito
+ * sem referência (ex.: transferência recebida na conta); com referência MELIPAYMENTS-... é cobrança do Mercado Livre.
+ */
+function tipoDaLiberacao({ tipoRegistro = '', descricao = '', referenciaExterna = '', pedidoExterno = '', valorCredito = 0, valorDebito = 0 } = {}) {
     const rt = String(tipoRegistro).trim().toLowerCase();
     if (SALDO.has(rt)) return 'saldo';
-    const d = String(descricao).trim().toLowerCase();
-    for (const [re, tipo] of POR_DESCRICAO) if (re.test(d)) return tipo;
+    const d = semAcento(String(descricao).trim().toLowerCase());
+    const ref = String(referenciaExterna || '').trim();
+    if (/^MELIPAYMENTS/i.test(ref)) return 'cobranca';
+    for (const [re, tipo] of POR_DESCRICAO) {
+        if (!re.test(d)) continue;
+        if (tipo === 'venda' && !String(pedidoExterno || '').trim() && !/^\d{6,30}$/.test(ref)) {
+            if (!ref) return Number(valorCredito) > 0 && !(Number(valorDebito) > 0) ? 'credito_avulso' : 'outro';
+            return 'outro';
+        }
+        return tipo;
+    }
     return 'outro';
 }
 
