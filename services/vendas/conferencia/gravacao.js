@@ -329,13 +329,13 @@ async function gravar(req, sessaoId, corpo = {}) {
 			await c.executar(`UPDATE ${c.PRI()}.pro_orca SET QTDE_SEPARADA = (CAST(:v AS SIGNED) / 100000) WHERE ORCAMENTO = :p AND SEQUENCIA = :s`, { v: centMilesimos(i.sep_final), p: pedido, s: i.s }, t);
 			await c.logDesktop(t, req, usuario.apelido, '5', `ATUALIZAÇÃO DA QUANTIDADE SEPARADA COM LEITOR; PEDIDO=${pedido}; SEQUENCIA=${i.s}; QTDE_SEPARADA=${c.formatarQtde(i.sep_final, empresa.casas_qtde)} (SAX SEPARAÇÃO)`);
 		}
+		let statusTrocado = null;
 		if (mudarStatus) {
-			await c.executar(`UPDATE ${c.PRI()}.cad_orca SET STATUS = :st WHERE CODIGO = :p`, { st: empresa.status_finalizada, p: pedido }, t);
-			const [data, hora] = c.agoraSql().split(' ');
-			await c.executar(`INSERT INTO ${c.XLOG()}.log_status (APELIDO, COMPUTADOR, DATA, HORA, STATUS, ORC_OS_PED, HISTORICO) VALUES (:apelido, :computador, :data, :hora, :st, :p, :hist)`, {
-				apelido: c.cortar(usuario.apelido, 20), computador: c.cortar(req.computadorAuditoria, 30), data, hora, st: empresa.status_finalizada, p: pedido,
-				hist: 'ATUALIZAÇÃO DE STATUS AUTOMÁTICA NA SEPARAÇÃO DO PEDIDO',
-			}, t);
+			// Troca do status com a linha do "Log de status" (rotina única; o texto do desktop vai como origem)
+			statusTrocado = await require('../status_pedido').trocar(t, {
+				codigo: pedido, para: empresa.status_finalizada, apelido: usuario.apelido, computador: req.computadorAuditoria,
+				origem: `ATUALIZAÇÃO DE STATUS AUTOMÁTICA NA SEPARAÇÃO DO PEDIDO (conferência no SAX Separação por ${usuario.apelido})`,
+			});
 		}
 		if (d.carrinho) await gravarCarrinho(t, req, tr, empresa, itens, terminou);
 
@@ -357,7 +357,7 @@ async function gravar(req, sessaoId, corpo = {}) {
 
 		const etiqueta = vol.volumes && vol.volumes.length ? await modeloEtiquetaVolumes(empresa.filial) : null;
 		resposta = {
-			sessao_id: id, pedido, sit_separ: sit, completa, encerrada_incompleta: encerrar, status_alterado: mudarStatus,
+			sessao_id: id, pedido, sit_separ: sit, completa, encerrada_incompleta: encerrar, status_alterado: !!(statusTrocado && statusTrocado.mudou),
 			status: mudarStatus ? empresa.status_finalizada : antes.status,
 			carrinho: d.carrinho ? (terminou ? 'liberado' : 'aguardando') : null,
 			volumes: vol.volumes ? vol.volumes.length : null,
