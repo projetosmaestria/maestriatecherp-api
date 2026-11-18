@@ -9,7 +9,12 @@ const { digitosConta, codigoBanco } = require('./ofx');
  *   (c) regra de texto ("Textos padrão" do desktop, cad_extratobanco_texto).
  * Tolerâncias fixas: "Sugerida" (S) = valor exato e até 3 dias (ou valor exato com o CPF/CNPJ ou o documento citado);
  * "Revisar" (V) = diferença de até 10% (como a faixa do desktop) com data, documento ou CPF/CNPJ batendo, ou valor
- * exato com até 30 dias de diferença. Um lançamento/título só é sugerido para uma linha (dois Pix iguais no mesmo
+ * exato com até 30 dias de diferença. Valor diferente só com o CPF/CNPJ ou o documento batendo (o vencimento próximo não
+ * basta: em 11/2026 um Pix de outro cliente foi sugerido para um título de valor parecido). Pix com o CPF/CNPJ de quem
+ * pagou/recebeu e título de outra pessoa: só com o valor exato, e como "Revisar". O CPF/CNPJ da linha é o do Open
+ * Finance quando não for o da própria empresa; senão, o primeiro CPF/CNPJ válido citado na descrição. Sem par, se a
+ * mesma pessoa tem título(s) baixado(s) até 3 dias da linha somando o valor, a linha avisa que provavelmente já foi
+ * baixado (SUGESTAO_MOTIVO sem SUGESTAO_TIPO). Um lançamento/título só é sugerido para uma linha (dois Pix iguais no mesmo
  * dia recebem dois títulos diferentes, ou um fica sem par). Linhas com a sugestão escolhida pelo usuário
  * (SUGESTAO_MANUAL = 'S') não são recalculadas e reservam o que escolheram. Transações pendentes no banco
  * (SITUACAO_BANCO = 'P', Open Finance PENDING) não recebem sugestão até serem lançadas.
@@ -25,6 +30,36 @@ const cent = (v) => Math.round((Number(v) || 0) * 100);
 const dias = (a, c) => Math.round(Math.abs(Date.parse(`${String(a).slice(0, 10)}T00:00:00Z`) - Date.parse(`${String(c).slice(0, 10)}T00:00:00Z`)) / 86400000);
 const normal = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const dataBr = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().slice(0, 2).join('/') : '');
+const digitos = (v) => String(v || '').replace(/\D/g, '');
+
+/** CPF (11) ou CNPJ (14) com os dígitos verificadores certos. */
+function documentoValido(doc) {
+	const d = digitos(doc);
+	if (!/^(\d{11}|\d{14})$/.test(d) || /^(\d)\1+$/.test(d)) return false;
+	const dv = (base, pesos) => { const r = pesos.reduce((s, p, i) => s + Number(base[i]) * p, 0) % 11; return r < 2 ? 0 : 11 - r; };
+	if (d.length === 11) {
+		const p1 = [10, 9, 8, 7, 6, 5, 4, 3, 2];
+		const p2 = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2];
+		return dv(d, p1) === Number(d[9]) && dv(d, p2) === Number(d[10]);
+	}
+	const p1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+	const p2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+	return dv(d, p1) === Number(d[12]) && dv(d, p2) === Number(d[13]);
+}
+
+/**
+ * CPF/CNPJ de quem pagou ou recebeu: o da linha (Open Finance/OFX) quando válido e não for de uma empresa do próprio
+ * sistema; senão, o primeiro CPF/CNPJ válido (com ou sem pontuação) citado na descrição. proprios: Set de dígitos.
+ */
+function documentoDaLinha(l, proprios = new Set()) {
+	const serve = (d) => documentoValido(d) && !proprios.has(d);
+	const daLinha = digitos(l.cnpj_cpf);
+	if (serve(daLinha)) return daLinha;
+	const texto = `${l.descricao || ''} ${l.documento || ''}`;
+	const achados = texto.match(/(?<![\d])(\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}|\d{3}\.?\d{3}\.?\d{3}-?\d{2})(?![\d])/g) || [];
+	return achados.map(digitos).find(serve) || '';
+}
+
 const textoDias = (n) => (n === 0 ? 'mesma data' : `${n} ${n === 1 ? 'dia' : 'dias'} de diferença`);
 
 /**
@@ -34,9 +69,11 @@ const textoDias = (n) => (n === 0 ? 'mesma data' : `${n} ${n === 1 ? 'dia' : 'di
  *   titulos: [{ tipo: 'R'|'P', codigo, documento, valor (total devido), vencimento, pessoa, pessoa_doc }]
  *   regras: [{ codigo, descricao, banco, conta, tipo_texto }]
  *   conta: { codigo, banco }; desvinculados: Set('linha|R|titulo'); reservados: { lancamentos: Set, titulos: Set('R|10') }
+ *   proprios: Set(CNPJs das empresas do sistema, só dígitos)
+ *   baixados: [{ tipo: 'R'|'P', codigo, documento, valor_pago, data_pgto, pessoa, pessoa_doc }] (títulos já baixados perto das datas)
  * Devolve Map(codigo da linha -> { tipo, id, pagar_receb, nivel, diferenca, motivo } | null).
  */
-function sugerir({ linhas, lancamentos = [], titulos = [], regras = [], conta = {}, desvinculados = new Set(), reservados = {} }) {
+function sugerir({ linhas, lancamentos = [], titulos = [], regras = [], conta = {}, desvinculados = new Set(), reservados = {}, proprios = new Set(), baixados = [] }) {
 	const usadosL = new Set(reservados.lancamentos || []);
 	const usadosT = new Set(reservados.titulos || []);
 	const resultado = new Map();
@@ -70,7 +107,7 @@ function sugerir({ linhas, lancamentos = [], titulos = [], regras = [], conta = 
 		// (b) título em aberto
 		const pr = l.tipo === 'C' ? 'R' : 'P';
 		const texto = normal(`${l.descricao} ${l.documento || ''}`);
-		const docPix = String(l.cnpj_cpf || '').replace(/\D/g, '');
+		const docPix = documentoDaLinha(l, proprios);
 		let melhorT = null;
 		for (const t of titulos) {
 			if (t.tipo !== pr || usadosT.has(`${pr}|${t.codigo}`) || desvinculados.has(`${l.codigo}|${pr}|${t.codigo}`)) continue;
@@ -82,26 +119,55 @@ function sugerir({ linhas, lancamentos = [], titulos = [], regras = [], conta = 
 			const d = dias(l.data, t.vencimento);
 			const docT = normal(t.documento);
 			const bateDoc = docT.length >= 3 && texto.includes(docT);
-			const doc = String(t.pessoa_doc || '').replace(/\D/g, '');
+			const doc = digitos(t.pessoa_doc);
 			const batePessoa = docPix.length >= 11 && doc === docPix;
+			// Pix de uma pessoa e título de outra: só com o valor exato, e para revisar
+			const outraPessoa = docPix.length >= 11 && documentoValido(doc) && doc !== docPix;
 			let nivel = null;
-			if (dif === 0 && (d <= DIAS_SUGERIDA || batePessoa || bateDoc)) nivel = 'S';
-			else if ((dif === 0 && d <= DIAS_TITULO_EXATO_REVISAR) || d <= DIAS_SUGERIDA || batePessoa || bateDoc) nivel = 'V';
+			if (outraPessoa) {
+				if (dif === 0 && (d <= DIAS_TITULO_EXATO_REVISAR || bateDoc)) nivel = 'V';
+			} else if (dif === 0 && (d <= DIAS_SUGERIDA || batePessoa || bateDoc)) nivel = 'S';
+			else if ((dif === 0 && d <= DIAS_TITULO_EXATO_REVISAR) || batePessoa || bateDoc) nivel = 'V';
 			if (!nivel) continue;
-			const pontos = (nivel === 'S' ? 1000 : 500) + (batePessoa ? 300 : 0) + (bateDoc ? 200 : 0) - d - Math.round(pct * 1000);
-			if (!melhorT || pontos > melhorT.pontos || (pontos === melhorT.pontos && t.codigo < melhorT.t.codigo)) melhorT = { pontos, t, d, dif, nivel, bateDoc, batePessoa };
+			const pontos = (nivel === 'S' ? 1000 : 500) + (batePessoa ? 300 : 0) + (bateDoc ? 200 : 0) - (outraPessoa ? 300 : 0) - d - Math.round(pct * 1000);
+			if (!melhorT || pontos > melhorT.pontos || (pontos === melhorT.pontos && t.codigo < melhorT.t.codigo)) melhorT = { pontos, t, d, dif, nivel, bateDoc, batePessoa, outraPessoa };
 		}
 		if (melhorT) {
-			const { t, d, dif, nivel, bateDoc, batePessoa } = melhorT;
+			const { t, d, dif, nivel, bateDoc, batePessoa, outraPessoa } = melhorT;
 			usadosT.add(`${pr}|${t.codigo}`);
 			const razoes = [dif === 0 ? 'mesmo valor' : `diferença de ${(dif / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, `vencimento ${dataBr(t.vencimento)}`];
 			if (batePessoa) razoes.push('CPF/CNPJ do Pix');
 			if (bateDoc) razoes.push('documento no histórico');
+			if (outraPessoa) razoes.push('atenção: o Pix é de outro CPF/CNPJ');
 			resultado.set(l.codigo, {
 				tipo: 'T', id: Number(t.codigo), pagar_receb: pr, nivel, diferenca: dif / 100,
 				motivo: `Título ${t.documento || t.codigo}${t.pessoa ? ` · ${String(t.pessoa).trim().slice(0, 60)}` : ''} · ${razoes.join(' · ')}`.slice(0, 200),
 			});
 			continue;
+		}
+
+		// Sem título em aberto: a mesma pessoa tem título(s) baixado(s) perto da data somando o valor da linha?
+		if (docPix.length >= 11) {
+			const daPessoa = baixados.filter((t) => t.tipo === pr && digitos(t.pessoa_doc) === docPix && dias(l.data, t.data_pgto) <= DIAS_SUGERIDA);
+			const porData = new Map();
+			for (const t of daPessoa) {
+				if (!porData.has(t.data_pgto)) porData.set(t.data_pgto, []);
+				porData.get(t.data_pgto).push(t);
+			}
+			const grupo = [...porData.entries()].sort((a, c) => dias(l.data, a[0]) - dias(l.data, c[0]))
+				.map(([, ts]) => ts).find((ts) => ts.reduce((s, t) => s + cent(t.valor_pago), 0) === valor
+					|| ts.some((t) => cent(t.valor_pago) === valor));
+			if (grupo) {
+				const usados = grupo.some((t) => cent(t.valor_pago) === valor) && grupo.reduce((s, t) => s + cent(t.valor_pago), 0) !== valor
+					? [grupo.find((t) => cent(t.valor_pago) === valor)] : grupo;
+				const docs = [...new Set(usados.map((t) => t.documento || t.codigo))].join(', ');
+				const pessoa = String(usados[0].pessoa || '').trim().slice(0, 60);
+				resultado.set(l.codigo, {
+					tipo: null, id: null, pagar_receb: null, nivel: null, diferenca: 0,
+					motivo: `Provavelmente já baixado: título ${docs}${pessoa ? ` · ${pessoa}` : ''} · ${pr === 'R' ? 'recebido' : 'pago'} em ${dataBr(usados[0].data_pgto)} · mesmo CPF/CNPJ e valor`.slice(0, 200),
+				});
+				continue;
+			}
 		}
 
 		// (c) regra de texto
@@ -182,8 +248,24 @@ async function recalcular(t, { conta, inicio, fim, filiais = null }) {
 		WHERE d.LINHA_ID IN (:ids)`, { ids: linhas.map((l) => l.codigo) }, t).catch(() => []);
 	const desvinculados = new Set(desv.map((d) => `${d.linha}|${/^r/i.test(d.tipo) ? 'R' : 'P'}|${d.titulo}`));
 	const regras = await lerRegras(t);
+	const proprios = new Set((await b.consultar(`SELECT CNPJ AS cnpj FROM ${b.PRI()}.empresas`, {}, t).catch(() => []))
+		.map((e) => digitos(e.cnpj)).filter((d) => d.length === 14));
+	const docs = [...new Set(linhas.map((l) => documentoDaLinha(l, proprios)).filter(Boolean))];
+	const semDoc = (col) => `REPLACE(REPLACE(REPLACE(REPLACE(${col}, '.', ''), '/', ''), '-', ''), ' ', '')`;
+	const iniB = somaDias(inicio, -DIAS_SUGERIDA);
+	const fimB = somaDias(fim, DIAS_SUGERIDA);
+	const baixados = !docs.length ? [] : [
+		...(temC ? await b.consultar(`SELECT 'R' AS tipo, r.CODIGO AS codigo, TRIM(r.DOCUMENTO) AS documento, r.VALOR_PAGO AS valor_pago,
+			DATE_FORMAT(r.DATA_PGTO, '%Y-%m-%d') AS data_pgto, c.NOME AS pessoa, c.CPF AS pessoa_doc
+			FROM ${b.FIN()}.ct_receb r INNER JOIN ${b.PUB()}.cad_clie c ON c.CODIGO = r.CLIENTE
+			WHERE IFNULL(r.VALOR_PAGO, 0) > 0 AND r.DATA_PGTO BETWEEN :ini AND :fim AND ${semDoc('c.CPF')} IN (:docs) ${condFilial('r.FILIAL')}`, { ini: iniB, fim: fimB, docs }, t) : []),
+		...(temD ? await b.consultar(`SELECT 'P' AS tipo, p.CODIGO AS codigo, TRIM(p.DOCUMENTO) AS documento, p.VALOR_PAGO AS valor_pago,
+			DATE_FORMAT(p.DATA_PGTO, '%Y-%m-%d') AS data_pgto, COALESCE(NULLIF(TRIM(f.NOME_FANTASIA), ''), f.RAZAO_SOCIAL) AS pessoa, f.CNPJ AS pessoa_doc
+			FROM ${b.FIN()}.ct_pagar p INNER JOIN ${b.PUB()}.cad_forn f ON f.CODIGO = p.FORNECEDOR
+			WHERE IFNULL(p.VALOR_PAGO, 0) > 0 AND p.DATA_PGTO BETWEEN :ini AND :fim AND ${semDoc('f.CNPJ')} IN (:docs) ${condFilial('p.FILIAL')}`, { ini: iniB, fim: fimB, docs }, t) : []),
+	];
 
-	const sugestoes = sugerir({ linhas, lancamentos, titulos: [...receber, ...pagar], regras, conta: c, desvinculados, reservados });
+	const sugestoes = sugerir({ linhas, lancamentos, titulos: [...receber, ...pagar], regras, conta: c, desvinculados, reservados, proprios, baixados });
 	for (const [codigo, s] of sugestoes) {
 		await b.executar(`UPDATE ${b.PUB()}.cad_extratobanco_linhas SET SUGESTAO_TIPO = :tipo, SUGESTAO_ID = :id, SUGESTAO_PAGAR_RECEB = :pr,
 			SUGESTAO_NIVEL = :nivel, SUGESTAO_DIFERENCA = :dif, SUGESTAO_MOTIVO = :motivo WHERE CODIGO = :codigo AND SUGESTAO_MANUAL <> 'S'`, {
@@ -281,4 +363,4 @@ async function reconhecerJaConciliadas(t, { conta, linhas, inicio, fim, reservad
 	return pares;
 }
 
-module.exports = { sugerir, recalcular, reprocessar, lerRegras, parearJaConciliadas, reconhecerNoPeriodo, somaDias, DIAS_SUGERIDA, PERCENTUAL_REVISAR, digitosConta };
+module.exports = { sugerir, documentoDaLinha, documentoValido, recalcular, reprocessar, lerRegras, parearJaConciliadas, reconhecerNoPeriodo, somaDias, DIAS_SUGERIDA, PERCENTUAL_REVISAR, digitosConta };
