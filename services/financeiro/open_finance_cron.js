@@ -46,11 +46,16 @@ function iniciarCron() {
 
     const prefixo = (empresa) => (empresa ? ` (${empresa.prefixo})` : '');
 
-    // Garante automaticamente o protocolo das contas já vinculadas ao iniciar o serviço
-    setImmediate(() => {
-        emCadaEmpresa((empresa) => gerarProtocolosIniciais(prefixo(empresa)))
-            .catch((e) => console.error('[Open Finance Cron] Falha na verificação inicial de protocolos:', e));
-    });
+    // Garante automaticamente o protocolo das contas já vinculadas ao iniciar o serviço. Não roda com SAX_SEM_CRON
+    // (ambientes de teste com demo/sem-cron.js): chamaria a TecnoSpeed real com as contas da base apontada.
+    if (process.env.SAX_SEM_CRON) {
+        console.log('[Open Finance Cron] SAX_SEM_CRON ligado: sem a geração inicial de protocolos.');
+    } else {
+        setImmediate(() => {
+            emCadaEmpresa((empresa) => gerarProtocolosIniciais(prefixo(empresa)))
+                .catch((e) => console.error('[Open Finance Cron] Falha na verificação inicial de protocolos:', e));
+        });
+    }
 
     console.log('[Open Finance Cron] Registrando rotina cron às 04:00, 10:00 e 14:00 (Horário de Brasília)...');
 
