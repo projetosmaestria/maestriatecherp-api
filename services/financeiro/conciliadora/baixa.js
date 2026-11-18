@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const db_financeiro = require('../../../databases/sq_financeiro');
 const bancoEmpresa = require('../../../utils/banco_empresa');
 const baixa = require('../baixa');
+const ajustes = require('./ajustes');
 
 /*
  * Conciliadora — baixa (conciliação) e estorno dos pagamentos de cartão (fase 4).
@@ -20,7 +21,7 @@ const baixa = require('../baixa');
  *     5. antecipação (> 0): outro ct_pagar baixado e conciliado
  *     6. item_conciliacao_conciliadora; comissão (parâmetro ACC); apaga o vínculo manual
  *   estornar: desfaz por item baixado (bruto, taxa e antecipação), desconcilia o cartão, bloqueia a comissão e
- *     marca o lote como ESTORNADO.
+ *     marca o lote como ESTORNADO. Lote de ajustes da adquirente (ajustes.js, sem itens): desfaz cada despesa gerada.
  *
  * Diferenças de propósito: tudo numa transação (o desktop grava item a item); os lançamentos de cartão são
  * travados (FOR UPDATE) e conferidos ainda em aberto; o COD_BAIXA é reservado com trava nomeada; o estorno
@@ -185,9 +186,20 @@ async function estornar(lote) {
     const t = await db_financeiro.transaction();
     const logs = [];
     try {
-        const [conc] = await consultar(`SELECT ID AS id, STATUS AS status FROM ${PRI()}.conciliacao_conciliadora WHERE ID = :lote FOR UPDATE`, { lote }, t);
+        const [conc] = await consultar(`
+            SELECT ID AS id, STATUS AS status, IF(CONTEUDO_JSON LIKE :prefixo, CONTEUDO_JSON, NULL) AS json_ajustes
+              FROM ${PRI()}.conciliacao_conciliadora WHERE ID = :lote FOR UPDATE
+        `, { lote, prefixo: `${ajustes.PREFIXO_JSON}%` }, t);
         if (!conc) throw new ErroBaixa(404, `Conciliação ${lote} não encontrada.`);
         if (conc.status === 'ESTORNADO') throw new ErroBaixa(409, 'Conciliação estornada anteriormente!');
+        // Lote de ajustes da adquirente: sem itens; desfaz as despesas (título, lançamento, saldos e contas_mvtos)
+        if (conc.json_ajustes) {
+            const titulos = await ajustes.estornarItens(t, conc.json_ajustes, logs);
+            await executar(`UPDATE ${PRI()}.conciliacao_conciliadora SET STATUS = 'ESTORNADO' WHERE ID = :lote`, { lote }, t);
+            logs.push(['5', `ESTORNO DOS AJUSTES DA ADQUIRENTE XKEY - ${lote}`]);
+            await t.commit();
+            return { itens: titulos, logs, ajustes: true };
+        }
         const itens = await itensDoLote(lote, t);
         const movs = itens.map((i) => i.mov).filter(Boolean);
         if (movs.length) await consultar(`SELECT CODIGO FROM ${FIN()}.cartao_mvtos WHERE CODIGO IN (:movs) FOR UPDATE`, { movs }, t);
@@ -224,19 +236,37 @@ async function estornar(lote) {
     }
 }
 
-/** Lotes de conciliação da empresa (os mais recentes primeiro), com quantidade e valor dos itens. */
+/**
+ * Lotes de conciliação da empresa (os mais recentes primeiro), com quantidade e valor dos itens. Lote de ajustes da
+ * adquirente: tipo 'ajustes', itens e valor das despesas lidos do CONTEUDO_JSON.
+ */
 async function lotes(empresa, { limite = 50 } = {}) {
-    return consultar(`
+    const lista = await consultar(`
         SELECT c.ID AS id, c.EMPRESA_ID AS empresa, DATE_FORMAT(c.DATA_PAGAMENTO_INICIO, '%Y-%m-%d') AS data_inicial,
                DATE_FORMAT(c.DATA_PAGAMENTO_FINAL, '%Y-%m-%d') AS data_final, DATE_FORMAT(c.DATA_PROCESSAMENTO, '%Y-%m-%d %H:%i') AS processado_em,
-               c.STATUS AS status, COUNT(i.ID) AS itens, IFNULL(SUM(cm.VALOR_BRUTO), 0) AS valor_bruto
+               c.STATUS AS status, COUNT(i.ID) AS itens, IFNULL(SUM(cm.VALOR_BRUTO), 0) AS valor_bruto, c.CONTEUDO_JSON LIKE :prefixo AS de_ajustes
           FROM ${PRI()}.conciliacao_conciliadora c
           LEFT JOIN ${PRI()}.item_conciliacao_conciliadora i ON i.CONCILIACAO_CONCILIADORA_ID = c.ID
           LEFT JOIN ${FIN()}.cartao_mvtos cm ON cm.CODIGO = i.MOVIMENTO_CARTAO_ID
          WHERE c.EMPRESA_ID = :empresa
          GROUP BY c.ID, c.EMPRESA_ID, c.DATA_PAGAMENTO_INICIO, c.DATA_PAGAMENTO_FINAL, c.DATA_PROCESSAMENTO, c.STATUS
          ORDER BY c.ID DESC LIMIT :limite
-    `, { empresa, limite: Number(limite) || 50 });
+    `, { empresa, limite: Number(limite) || 50, prefixo: `${ajustes.PREFIXO_JSON}%` });
+    const deAjustes = lista.filter((l) => Number(l.de_ajustes) === 1).map((l) => l.id);
+    const jsons = deAjustes.length
+        ? new Map((await consultar(`SELECT ID AS id, CONTEUDO_JSON AS json FROM ${PRI()}.conciliacao_conciliadora WHERE ID IN (:ids)`, { ids: deAjustes })).map((r) => [r.id, r.json]))
+        : new Map();
+    return lista.map(({ de_ajustes: _, ...l }) => {
+        const r = jsons.has(l.id) ? ajustes.resumoDoLote(jsons.get(l.id)) : null;
+        return r ? { ...l, tipo: 'ajustes', itens: r.itens, valor_bruto: 0, valor_despesas: r.valor } : { ...l, tipo: 'pagamentos' };
+    });
 }
 
-module.exports = { ErroBaixa, conciliar, estornar, lotes, itensDoLote, HISTORICO };
+/** Itens de um lote de ajustes da adquirente (null quando o lote é de pagamentos). */
+async function itensDeAjustes(lote) {
+    const [c] = await consultar(`SELECT CONTEUDO_JSON AS json FROM ${PRI()}.conciliacao_conciliadora WHERE ID = :lote AND CONTEUDO_JSON LIKE :prefixo`,
+        { lote, prefixo: `${ajustes.PREFIXO_JSON}%` });
+    return c ? ajustes.itensDoLote(c.json) : null;
+}
+
+module.exports = { ErroBaixa, conciliar, estornar, lotes, itensDoLote, itensDeAjustes, HISTORICO };

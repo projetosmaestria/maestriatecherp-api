@@ -5,6 +5,7 @@ const conciliadora = require('../../services/financeiro/conciliadora/cliente_htt
 const localizacao = require('../../services/financeiro/conciliadora/localizacao');
 const vinculoManual = require('../../services/financeiro/conciliadora/vinculo_manual');
 const baixa = require('../../services/financeiro/conciliadora/baixa');
+const ajustes = require('../../services/financeiro/conciliadora/ajustes');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
@@ -26,6 +27,9 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  *   GET    /conciliacao_cartao/conciliacoes/:id                                        itens do lote
  *   POST   /conciliacao_cartao/conciliacoes/:id/estornar                               estorna o lote (433.88 e 158.03)
  *   GET    /conciliacao_cartao/avisos      pagamentos prontos para conciliar por empresa (aviso no menu, fase 5)
+ *   GET    /conciliacao_cartao/ajustes/contas?empresa=[&data_inicial=&data_final=]     contas de cartão para os ajustes
+ *   POST   /conciliacao_cartao/ajustes/lancar { empresa, data_inicial, data_final, ids, conta }
+ *       ajustes da adquirente lançados como despesa já baixada e conciliada (services/financeiro/conciliadora/ajustes.js)
  *
  * Mesma permissão da tela do desktop (Integrações SAX > Conciliar Dados XKEY Conciliação).
  */
@@ -111,18 +115,28 @@ async function montarPrevia(empresaId, inicio, fim) {
     }
 
     const itens = await localizacao.localizar(empresaId, brutos.map(localizacao.normalizar), { margem: conf.margem });
-    await completar(itens);
+    await completar(itens, empresaId);
     return {
         empresa: Number(empresaId), data_inicial: inicio, data_final: fim, margem: conf.margem, com_pix: comPix,
         consultado_em: new Date().toISOString(), resumo: resumir(itens), itens,
     };
 }
 
-/** Grupo da tela e pendências que impedirão a baixa (fase 4), só dos prontos para conciliar. */
-async function completar(itens) {
+/**
+ * Grupo da tela e pendências que impedirão a baixa (fase 4), só dos prontos para conciliar. Ajuste da adquirente já
+ * lançado como despesa (lote de ajustes): grupo "baixados", com o lote e o título em `despesa`.
+ */
+async function completar(itens, empresa) {
     const contas = await configuracaoDasContas([...new Set(itens.filter((i) => i.lancamento).map((i) => i.lancamento.conta_id))]);
+    const semVinculo = itens.filter((i) => i.ajuste && !i.lancamento);
+    const lancados = semVinculo.length && empresa ? await ajustes.lancados(empresa, semVinculo.map((i) => i.id)) : new Map();
     for (const i of itens) {
         delete i.pendencias;
+        const despesa = i.ajuste && !i.lancamento ? lancados.get(ajustes.chaveId(i.id)) : null;
+        if (despesa) {
+            Object.assign(i, { despesa, ja_baixado: true, conciliacao_id: despesa.lote, grupo: 'baixados', motivo: 'ajuste_lancado' });
+            continue;
+        }
         if (i.situacao === 'LOCALIZADO' && !i.ja_baixado) {
             const c = contas[i.lancamento.conta_id] || {};
             const pend = [];
@@ -135,6 +149,7 @@ async function completar(itens) {
             if (pend.length) i.pendencias = pend;
         }
         if (i.situacao === 'LOCALIZADO') i.grupo = i.ja_baixado ? 'baixados' : 'prontos';
+        else if (i.ajuste) { i.grupo = 'ajustes'; i.motivo = 'ajuste_adquirente'; }
         else i.grupo = i.motivo === 'sem_lancamento' ? 'nao_localizados' : 'atencao';
     }
 }
@@ -147,7 +162,7 @@ function resumir(itens) {
         valor_liquido: soma(lista, 'valor_liquido'), valor_antecipacao: soma(lista, 'valor_antecipacao'),
     });
     const resumo = { total: resumoDe(itens) };
-    for (const g of ['prontos', 'atencao', 'nao_localizados', 'baixados']) resumo[g] = resumoDe(itens.filter((i) => i.grupo === g));
+    for (const g of ['prontos', 'atencao', 'nao_localizados', 'ajustes', 'baixados']) resumo[g] = resumoDe(itens.filter((i) => i.grupo === g));
     resumo.prontos.com_pendencia = itens.filter((i) => i.grupo === 'prontos' && i.pendencias).length;
     return resumo;
 }
@@ -231,7 +246,7 @@ async function validarVinculo(req, res) {
 async function relocalizar(contexto) {
     const conf = await conciliadora.configuracao(contexto.empresa);
     const [novo] = await localizacao.localizar(contexto.empresa, [soPagamento(contexto.previas[0].item)], { margem: conf ? conf.margem : 0 });
-    await completar([novo]);
+    await completar([novo], contexto.empresa);
     let resumo = null;
     for (const { guardado } of contexto.previas) {
         const lista = guardado.dados.itens;
@@ -272,6 +287,9 @@ module.exports.vincular = async function (req, res) {
     try {
         const ctx = await validarVinculo(req, res);
         if (!ctx) return;
+        if (ctx.previas[0].item.despesa) {
+            return res.status(409).json({ message: `Este ajuste já foi lançado como despesa (lote ${ctx.previas[0].item.despesa.lote}). Estorne o lote para vinculá-lo a um lançamento.` });
+        }
         const movimento = Number(req.body.movimento_cartao_id) || 0;
         const lanc = await vinculoManual.lancamento(movimento);
         if (!lanc) return res.status(422).json({ message: 'Lançamento de cartão não encontrado (ou sem título e cartão da conta cadastrados).' });
@@ -351,7 +369,8 @@ async function gravarLogsDesktop(req, logs) {
 function responderErroBaixa(res, erro, acao) {
     if (erro instanceof baixa.ErroBaixa) return res.status(erro.status).json({ message: erro.message, ...(erro.detalhes || {}) });
     console.error(`Erro em conciliacao_cartao.${acao}:`, erro);
-    return res.status(500).json({ message: `Erro ao ${acao === 'conciliar' ? 'conciliar os pagamentos' : 'estornar a conciliação'}. Nada foi gravado.` });
+    const oQue = { conciliar: 'conciliar os pagamentos', lancarAjustes: 'lançar os ajustes como despesa' }[acao] || 'estornar a conciliação';
+    return res.status(500).json({ message: `Erro ao ${oQue}. Nada foi gravado.` });
 }
 
 module.exports.conciliar = async function (req, res) {
@@ -429,8 +448,11 @@ module.exports.itensConciliacao = async function (req, res) {
         if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissao(res);
         const lote = await loteDaEmpresa(req, res, req.params.id);
         if (!lote) return;
+        const deAjustes = await baixa.itensDeAjustes(lote.id);
+        if (deAjustes) return res.json({ tipo: 'ajustes', data: deAjustes });
         const itens = await baixa.itensDoLote(lote.id);
         res.json({
+            tipo: 'pagamentos',
             data: itens.map((i) => ({
                 movimento_cartao_id: i.mov, registro: i.registro, baixado: i.baixado === 'S', valor_bruto: Number(i.valor_bruto) || 0,
                 valor_liquido: Number(i.valor_liquido) || 0, taxa: Number(i.juros) || 0, parcela: i.parcela, conta_id: i.conta_id,
@@ -462,9 +484,107 @@ module.exports.estornar = async function (req, res) {
             antes: { status: 'PROCESSADO' }, depois: { status: 'ESTORNADO' },
         });
         limparPrevias(lote.empresa);
-        res.json({ message: `Conciliação ${lote.id} estornada (${r.itens.length} pagamento(s)).`, itens: r.itens.length });
+        res.json({ message: r.ajustes ? `Lote ${lote.id} estornado (${r.itens.length} despesa(s) de ajuste excluída(s)).` : `Conciliação ${lote.id} estornada (${r.itens.length} pagamento(s)).`, itens: r.itens.length });
     } catch (erro) {
         responderErroBaixa(res, erro, 'estornar');
+    }
+};
+
+// ---------- Ajustes da adquirente lançados como despesa ----------
+// Cada ajuste (valor negativo, sem venda) vira um título a pagar já baixado e conciliado na conta de cartão escolhida,
+// com o fornecedor, plano, centro e tipo de pagamento da taxa da conta (services/financeiro/conciliadora/ajustes.js).
+
+const LOG_AJUSTES = {
+    tabela: 'conciliacao_conciliadora',
+    entidade: 'Ajustes da adquirente (Conciliadora)',
+    rotulos: {
+        empresa: 'Empresa', periodo: 'Período de pagamento', ajustes: 'Ajustes lançados', valor: 'Valor das despesas',
+        conta: 'Conta movimento', titulos: 'Contas a pagar geradas', status: 'Situação',
+    },
+};
+
+function semPermissaoLancar(res) {
+    return res.status(403).json({
+        message: `Você não tem permissão para lançar os ajustes da adquirente como despesa.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar Conciliar Dados XKEY Conciliação (${PERMISSAO_CONSULTAR})</small>`,
+    });
+}
+
+/** Conta de cartão mais usada pelos lançamentos localizados da prévia guardada (padrão da janela de lançamento). */
+function contaMaisUsada(empresa, inicio, fim) {
+    const guardado = inicio ? cache.get(`${bancoEmpresa.chave()}|${empresa}|${inicio}|${fim || inicio}`) : null;
+    if (!guardado) return 0;
+    const usos = new Map();
+    for (const i of guardado.dados.itens) if (i.lancamento) usos.set(i.lancamento.conta_id, (usos.get(i.lancamento.conta_id) || 0) + 1);
+    return [...usos.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 0;
+}
+
+module.exports.contasAjustes = async function (req, res) {
+    try {
+        if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissaoLancar(res);
+        const empresa = Number(req.query.empresa) || 0;
+        if (!(await empresasDoUsuario(req)).some((e) => Number(e.codigo) === empresa)) {
+            return res.status(403).json({ message: 'Esta empresa não tem a integração com a Conciliadora ativa ou não está liberada para você.' });
+        }
+        const lista = await ajustes.contas(empresa);
+        const usada = contaMaisUsada(empresa, texto(req.query.data_inicial), texto(req.query.data_final));
+        const padrao = (lista.find((c) => c.id === Number(usada)) || lista.find((c) => c.integrando && c.taxa_configurada)
+            || lista.find((c) => c.taxa_configurada) || lista[0] || {}).id || null;
+        res.json({ data: lista, padrao });
+    } catch (erro) {
+        console.error('Erro em conciliacao_cartao.contasAjustes:', erro);
+        res.status(500).json({ message: 'Erro ao listar as contas de cartão.' });
+    }
+};
+
+module.exports.lancarAjustes = async function (req, res) {
+    try {
+        if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissaoLancar(res);
+        const empresa = Number(req.body.empresa) || 0;
+        const inicio = texto(req.body.data_inicial);
+        const fim = texto(req.body.data_final) || inicio;
+        const conta = Number(req.body.conta) || 0;
+        const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(texto).filter(Boolean))];
+        if (!ids.length) return res.status(422).json({ message: 'Selecione os ajustes a lançar.' });
+        if (!conta) return res.status(422).json({ message: 'Escolha a conta de cartão onde a adquirente debitou os ajustes.' });
+        if (!(await empresasDoUsuario(req)).some((e) => Number(e.codigo) === empresa)) {
+            return res.status(403).json({ message: 'Esta empresa não tem a integração com a Conciliadora ativa ou não está liberada para você.' });
+        }
+        const guardado = cache.get(`${bancoEmpresa.chave()}|${empresa}|${inicio}|${fim}`);
+        if (!guardado) return res.status(409).json({ message: 'A prévia deste período não está mais guardada. Clique em "Consultar de novo" e confira antes de lançar.' });
+
+        // Tudo ou nada: só ajustes da adquirente ainda não lançados
+        const porId = new Map(guardado.dados.itens.map((i) => [i.id.toLowerCase(), i]));
+        const itens = [];
+        const problemas = [];
+        for (const id of ids) {
+            const i = porId.get(id.toLowerCase());
+            const nome = i ? `${i.resumo_venda ? `RV ${i.resumo_venda}` : i.id} (${(i.data_pagamento || '').split('-').reverse().join('/')})` : id;
+            if (!i) problemas.push(`${id}: não está na prévia`);
+            else if (i.despesa) problemas.push(`${nome}: já lançado como despesa no lote ${i.despesa.lote}`);
+            else if (i.grupo !== 'ajustes') problemas.push(`${nome}: não é um ajuste da adquirente`);
+            else itens.push(i);
+        }
+        if (problemas.length) {
+            return res.status(422).json({ message: `Nenhum ajuste foi lançado. Revise: ${problemas.slice(0, 10).join('; ')}${problemas.length > 10 ? '…' : ''}`, problemas });
+        }
+
+        const r = await ajustes.lancar({ empresa, inicio, fim, itens, conta });
+        await gravarLogsDesktop(req, r.logs);
+        await auditoria.registrar(req, {
+            ...LOG_AJUSTES, registroId: r.conciliacao_id, acao: 'I', descricao: `empresa ${empresa}`,
+            depois: {
+                empresa, periodo: `${inicio.split('-').reverse().join('/')} a ${fim.split('-').reverse().join('/')}`,
+                ajustes: r.itens.map((x) => x.documento).join(', '), valor: r.total.toFixed(2), conta: `${r.conta.id} - ${r.conta.nome}`,
+                titulos: r.itens.map((x) => x.ct_pagar).join(', '), status: 'PROCESSADO',
+            },
+        });
+        limparPrevias(empresa);
+        res.json({
+            message: `${r.itens.length} ajuste(s) lançado(s) como despesa no lote ${r.conciliacao_id} (R$ ${r.total.toFixed(2).replace('.', ',')}).`,
+            conciliacao_id: r.conciliacao_id, quantidade: r.itens.length, total: r.total, itens: r.itens,
+        });
+    } catch (erro) {
+        responderErroBaixa(res, erro, 'lancarAjustes');
     }
 };
 

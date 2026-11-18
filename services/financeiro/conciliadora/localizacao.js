@@ -63,6 +63,9 @@ const dataISO = (v) => {
 function normalizar(p) {
     const liquido = numero(p.ValorLiquido);
     let antecipacao = 0;
+    const nsu = texto(p.Nsu);
+    const tipoTransacao = texto(p.TipoTransacao);
+    const observacao = texto(p.Observacao);
     if (p.ValorTaxaAntecipacao !== undefined && p.ValorTaxaAntecipacao !== null) antecipacao = numero(p.ValorTaxaAntecipacao);
     else if (p.ValorPago !== undefined && p.ValorPago !== null && numero(p.ValorPago) > 0) antecipacao = liquido - numero(p.ValorPago);
     return {
@@ -80,7 +83,7 @@ function normalizar(p) {
         data_pagamento: dataISO(p.DataPagamento),
         resumo_venda: texto(p.ResumoVenda),
         autorizacao: texto(p.Autorizacao),
-        nsu: texto(p.Nsu),
+        nsu,
         tid: texto(p.Tid),
         cartao: texto(p.Cartao),
         terminal: texto(p.Terminal),
@@ -92,6 +95,11 @@ function normalizar(p) {
         outras_despesas: numero(p.OutrasDespesas),
         valor_liquido: liquido,
         valor_antecipacao: Math.round(antecipacao * 100) / 100,
+        tipo_transacao: tipoTransacao,
+        observacao,
+        // Ajuste da adquirente (ex.: "Cancelamento · Ajuste Taxas e encargos", um por maquininha todo mês): valor negativo,
+        // sem NSU; não é venda e não tem lançamento de cartão para casar
+        ajuste: numero(p.ValorBruto) < 0 && nsu === '' && /cancel|ajuste|estorno|encargo|tarifa/i.test(`${tipoTransacao} ${observacao}`),
     };
 }
 
@@ -301,8 +309,10 @@ async function localizar(empresaId, pagamentos, {
             }
             regra = 'nsu_autorizacao';
         }
+        // Ajuste da adquirente: só o vínculo já gravado ou o manual (sem NSU, a autorização "000000" casaria com qualquer coisa)
+        if (p.ajuste) automaticas = [];
         let linhas = unir(doVinculo, automaticas);
-        if (!linhas.length && !p.pix) {
+        if (!linhas.length && !p.pix && !p.ajuste) {
             const porNsuParcela = p.nsu === '' ? [] : (porNsu.get(chaveNsu(p.nsu)) || []).filter((l) => Number(l.parcela) === parcela);
             const porAutParcela = (porAutSemNsu.get(chave(p.autorizacao) ?? '\u0000') || []).filter((l) => Number(l.parcela) === parcela);
             linhas = unir(doVinculo, porNsuParcela, porAutParcela);
