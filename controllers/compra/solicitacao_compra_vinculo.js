@@ -40,14 +40,24 @@ class ErroVinculo extends Error {
 	constructor(status, message) { super(message); this.status = status; }
 }
 
-/** Solicitação (produto ou serviço) visível pela chave, com a situação calculada; null se não existir. */
+const MENSAGEM_SEM_CADASTRO = (numero, tipo) => (tipo === 'S'
+	? `A solicitação ${numero} é de um serviço sem cadastro e não pode ser ligada direto a um orçamento ou pedido: associe-a ao cadastro de serviços ("Associar ao cadastro") ou leve-a para uma cotação e cadastre o serviço lá.`
+	: `A solicitação ${numero} é de um produto sem cadastro e não pode ser ligada direto a um orçamento ou pedido: associe-a a um produto do cadastro ("Associar a um produto") ou leve-a para uma cotação e cadastre o produto lá.`);
+
+/**
+ * Solicitação (produto ou serviço) visível pela chave, com a situação calculada; null se não existir. Item sem cadastro
+ * (N-12 ou serviço com descrição livre) lança ErroVinculo 422: precisa ser cadastrado/associado antes.
+ */
 async function solicitacaoDaChave(req, valor, transaction) {
 	const chave = regrasServico.lerChave(valor);
 	if (!chave) return null;
+	// Produto sem cadastro (N-12): não vai direto para um orçamento — precisa virar produto antes (decisões de 18/11/2026)
+	if (chave.tipo === 'N') throw new ErroVinculo(422, MENSAGEM_SEM_CADASTRO(`N-${chave.codigo}`, 'P'));
 	const lida = chave.tipo === 'S'
 		? await sv.carregar(chave.codigo, { visivel: await sv.visibilidade(req), transaction, travar: !!transaction })
 		: await c.carregar(chave.codigo, { visivel: await c.visibilidade(req), transaction, travar: !!transaction });
 	if (!lida) return null;
+	if (chave.tipo === 'S' && !Number(lida.servico)) throw new ErroVinculo(422, MENSAGEM_SEM_CADASTRO(lida.numero, 'S'));
 	const [s] = await c.comCalculo([lida], transaction);
 	return s;
 }
@@ -156,6 +166,7 @@ async function candidatas(req, res) {
 			}),
 		});
 	} catch (erro) {
+		if (erro instanceof ErroVinculo) return res.status(erro.status).json({ message: erro.message });
 		console.error('Erro ao buscar orçamentos para vincular a solicitação:', erro);
 		res.status(500).json({ message: 'Erro ao buscar os orçamentos e pedidos.' });
 	}

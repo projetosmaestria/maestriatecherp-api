@@ -56,7 +56,9 @@ function notasCotacao(itens, selos, pesoPreco, iqfNeutro = null) {
 	const lista = [];
 	for (const item of itens || []) {
 		const tipo = item.tipo === 'S' ? 'S' : 'P';
-		const codigo = Number(tipo === 'S' ? item.servico : item.produto);
+		// Item sem cadastro da cotação (chave 'N:<id>'): o código é o ID do item, identificado por sem_cadastro
+		const semCadastro = Number(item.sem_cadastro) > 0 ? Number(item.sem_cadastro) : undefined;
+		const codigo = semCadastro || Number(tipo === 'S' ? item.servico : item.produto);
 		const ofertas = Object.entries(item.ofertas || {})
 			.filter(([, o]) => o && o.cotado && !o.indisponivel && Number(o.custo) > 0)
 			.map(([f, o]) => ({ fornecedor: Number(f), custo: Number(o.custo) }));
@@ -67,7 +69,7 @@ function notasCotacao(itens, selos, pesoPreco, iqfNeutro = null) {
 			const avaliado = s.classe && s.classe !== 'O' && s.iqf !== null && s.iqf !== undefined;
 			const neutro = !avaliado && iqfNeutro !== null && iqfNeutro !== undefined;
 			const iqf = avaliado ? s.iqf : (neutro ? iqfNeutro : null);
-			return { tipo, codigo, fornecedor: o.fornecedor, custo: o.custo, menor_preco: menor, classe: s.classe || '', iqf_neutro: neutro, ...regras.notaCotacao({ preco: o.custo, menorPreco: menor, iqf, pesoPreco }) };
+			return { tipo, codigo, ...(semCadastro ? { sem_cadastro: semCadastro, chave: item.chave } : {}), fornecedor: o.fornecedor, custo: o.custo, menor_preco: menor, classe: s.classe || '', iqf_neutro: neutro, ...regras.notaCotacao({ preco: o.custo, menorPreco: menor, iqf, pesoPreco }) };
 		});
 		const melhor = Math.max(...notas.map((x) => (x.nota === null ? -1 : x.nota)));
 		notas.forEach((x) => lista.push({ ...x, melhor: x.nota !== null && x.nota === melhor }));

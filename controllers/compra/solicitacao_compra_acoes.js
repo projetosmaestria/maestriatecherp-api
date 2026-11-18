@@ -10,6 +10,8 @@ const regrasServico = require('../../services/compras/solicitacao_servico');
 const situacaoCalc = require('../../services/compras/solicitacao_situacao');
 const c = require('./solicitacao_compra');
 const sv = require('./solicitacao_servico');
+const sn = require('./solicitacao_sem_cadastro');
+const regrasSemCadastro = require('../../services/compras/item_sem_cadastro');
 
 /*
  * Compras > Solicitações de compra: prévia (resumo), mudança de situação em lote (Atender, Rejeitar com motivo,
@@ -21,7 +23,8 @@ const sv = require('./solicitacao_servico');
  * solicitações como atendidas.
  *
  * As ações em lote recebem as chaves tipadas da grid ("P-123" produto, "S-12" serviço; número puro = produto) e valem
- * para as duas tabelas (solic_compra e solic_servico), tudo ou nada.
+ * para as duas tabelas (solic_compra e solic_servico), tudo ou nada. Desde 18/11/2026 também "N-12" (produto sem cadastro,
+ * solic_compra_sem_cadastro — docs/compras/item_sem_cadastro.md).
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -30,20 +33,22 @@ const executar = (sql, replacements, transaction) => db_principal.query(sql, { r
 const numero = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const LIMITE_LOTE = 500;
 
-/** Chaves do corpo ({ codigos: ['P-1', 'S-2', 3] }) separadas por tipo: { P: [..], S: [..], total }. */
+/** Chaves do corpo ({ codigos: ['P-1', 'S-2', 'N-3', 4] }) separadas por tipo: { P: [..], S: [..], N: [..], total }. */
 function codigosDoCorpo(req) {
 	const r = regrasServico.separarChaves(Array.isArray(req.body && req.body.codigos) ? req.body.codigos : []);
-	return { P: r.P, S: r.S, total: r.P.length + r.S.length };
+	return { P: r.P, S: r.S, N: r.N, total: r.P.length + r.S.length + r.N.length };
 }
 
 const impedimento = (tipo, codigo, motivo) => ({ codigo, tipo, chave: regrasServico.chave(tipo, codigo), numero: regrasServico.numeroExibido(tipo, codigo), motivo });
 const ordenarImpedidas = (lista) => lista.sort((a, b) => (a.tipo === b.tipo ? a.codigo - b.codigo : (a.tipo < b.tipo ? -1 : 1)));
+const pedidasN = (pedidas) => pedidas.N || [];
 
 /** Carrega as pedidas visíveis (produtos e serviços); as que não aparecem viram impedimento "não encontrada". */
 async function carregarPedidas(req, pedidas, transaction) {
-	const [produtos, servicos] = await Promise.all([
+	const [produtos, servicos, semCadastro] = await Promise.all([
 		pedidas.P.length ? c.carregarVarias(pedidas.P, { visivel: await c.visibilidade(req), transaction, travar: !!transaction }) : [],
 		pedidas.S.length ? sv.carregarVarias(pedidas.S, { visivel: await sv.visibilidade(req), transaction, travar: !!transaction }) : [],
+		pedidasN(pedidas).length ? sn.carregarVarias(pedidasN(pedidas), { visivel: await sn.visibilidade(req), transaction, travar: !!transaction }) : [],
 	]);
 	const faltando = [];
 	const motivo = 'não encontrada (ou de empresa não liberada para você)';
@@ -51,9 +56,13 @@ async function carregarPedidas(req, pedidas, transaction) {
 	const temS = new Set(servicos.map((s) => Number(s.codigo)));
 	pedidas.P.filter((x) => !temP.has(x)).forEach((x) => faltando.push(impedimento('P', x, motivo)));
 	pedidas.S.filter((x) => !temS.has(x)).forEach((x) => faltando.push(impedimento('S', x, motivo)));
+	const temN = new Set(semCadastro.map((s) => Number(s.codigo)));
+	pedidasN(pedidas).filter((x) => !temN.has(x)).forEach((x) => faltando.push(impedimento('N', x, motivo)));
 	// Situação calculada (em compra, atendida pela nota, pedido cancelado...) para as regras das ações
-	const lista = await c.comCalculo([...produtos, ...servicos], transaction);
-	return { lista, produtos: lista.filter((x) => x.tipo !== 'S'), servicos: lista.filter((x) => x.tipo === 'S'), faltando };
+	const lista = await c.comCalculo([...produtos, ...servicos, ...semCadastro], transaction);
+	return {
+		lista, produtos: lista.filter((x) => x.tipo === 'P'), servicos: lista.filter((x) => x.tipo === 'S'), semCadastro: lista.filter((x) => x.tipo === 'N'), faltando,
+	};
 }
 
 /**
@@ -61,9 +70,11 @@ async function carregarPedidas(req, pedidas, transaction) {
  * Nunca derruba a gravação: falha só vai para o log.
  */
 async function notificarSituacao(lista, situacao, { usuario = 0, origem = '' } = {}) {
-	const produtos = (lista || []).filter((s) => s.tipo !== 'S');
+	const produtos = (lista || []).filter((s) => s.tipo !== 'S' && s.tipo !== 'N');
 	const servicos = (lista || []).filter((s) => s.tipo === 'S');
-	const avisos = [...regras.notificacoes(produtos, situacao, { usuario, origem }), ...regrasServico.notificacoes(servicos, situacao, { usuario, origem })];
+	const semCadastro = (lista || []).filter((s) => s.tipo === 'N');
+	const avisos = [...regras.notificacoes(produtos, situacao, { usuario, origem }), ...regrasServico.notificacoes(servicos, situacao, { usuario, origem }),
+		...regrasSemCadastro.notificacoesSituacao(semCadastro, situacao, { usuario, origem })];
 	for (const n of avisos) {
 		try {
 			await notificacao.criar(n.usuario, n.dados);
@@ -133,6 +144,11 @@ function bloqueioDaSituacao(s, nova) {
 async function voltarParaAguardando(lista, usuario, transaction) {
 	for (const s of lista) {
 		const manterCotacao = !s.compra && s.em_cotacao && s.cotacao_situacao === 'EA';
+		if (s.tipo === 'N') {
+			await executar(`UPDATE ${P()}_principal.solic_compra_sem_cadastro SET SITUACAO = 'W', MOTIVO_REJEICAO = '', ALTERADO_POR = :usuario, ALTERADO_EM = NOW(),
+				LIG_ID_COTACAO = IF(:manter, LIG_ID_COTACAO, 0) WHERE CODIGO = :codigo`, { usuario, manter: manterCotacao ? 1 : 0, codigo: s.codigo }, transaction);
+			continue;
+		}
 		if (s.tipo === 'S') {
 			await executar(`UPDATE ${P()}_principal.solic_servico SET SITUACAO = 'W', MOTIVO_REJEICAO = '', ALTERADO_POR = :usuario, ALTERADO_EM = NOW(),
 				LIG_ID_COTACAO = IF(:manter, LIG_ID_COTACAO, 0), LIG_ID_ORCAMENTO = 0 WHERE CODIGO = :codigo`,
@@ -212,6 +228,11 @@ async function situacao(req, res) {
 					WHERE CODIGO IN (:codigos)`,
 				{ nova, motivo: nova === 'R' ? motivo : '', usuario: Number(req.userId) || 0, codigos: pedidas.S }, transaction);
 			}
+			if (pedidasN(pedidas).length) {
+				await executar(`UPDATE ${P()}_principal.solic_compra_sem_cadastro SET SITUACAO = :nova, MOTIVO_REJEICAO = :motivo, ALTERADO_POR = :usuario, ALTERADO_EM = NOW()
+					WHERE CODIGO IN (:codigos)`,
+				{ nova, motivo: nova === 'R' ? motivo : '', usuario: Number(req.userId) || 0, codigos: pedidasN(pedidas) }, transaction);
+			}
 		});
 		const verbo = { A: 'atendida', R: 'rejeitada', W: 'voltou para aguardando' }[nova];
 		if (impedidas.length) {
@@ -223,7 +244,7 @@ async function situacao(req, res) {
 		for (const s of antes) {
 			const desfeito = nova === 'W' && s.aviso_compra ? ` (${s.aviso_compra})` : '';
 			await auditoria.registrar(req, {
-				...(s.tipo === 'S' ? sv.LOG : c.LOG), registroId: s.codigo, acao: 'A', descricao: `${verbo}${desfeito}`,
+				...({ S: sv.LOG, N: sn.LOG }[s.tipo] || c.LOG), registroId: s.codigo, acao: 'A', descricao: `${verbo}${desfeito}`,
 				antes: { situacao: s.situacao_calculada_nome || s.situacao_nome, motivo_rejeicao: s.motivo_rejeicao || '' },
 				depois: { situacao: regras.SITUACOES[nova], motivo_rejeicao: nova === 'R' ? motivo : '' },
 			});
@@ -245,6 +266,7 @@ async function situacao(req, res) {
 
 /** Motivo que impede a exclusão: em cotação (regras) ou em compra / atendida pelo faturamento (o caminho é rejeitar). */
 function bloqueioDaExclusao(s) {
+	if (s && s.convertida) return `já virou a solicitação ${s.solicitacao_compra} (produto cadastrado); exclua ou rejeite a solicitação ${s.solicitacao_compra}`;
 	const motivo = regras.bloqueioExclusao(s);
 	if (motivo) return motivo;
 	if (s.situacao_calculada === 'C' && s.compra) return `está em compra no ${s.compra.tipo === 'P' ? 'pedido' : 'orçamento'} ${s.compra.numero}`;
@@ -273,6 +295,12 @@ async function excluirLista(req, res, pedidas) {
 			await executar(`DELETE FROM ${P()}_principal.solic_servico_anexo WHERE SOLICITACAO IN (:codigos)`, { codigos: pedidas.S }, transaction);
 			await executar(`DELETE FROM ${P()}_principal.solic_servico WHERE CODIGO IN (:codigos)`, { codigos: pedidas.S }, transaction);
 		}
+		if (pedidasN(pedidas).length) {
+			const doN = await sn.anexosDe(pedidasN(pedidas), transaction);
+			doN.forEach((v, k) => anexos.set(`N${k}`, v));
+			await executar(`DELETE FROM ${P()}_principal.compra_sem_cadastro_anexo WHERE ORIGEM = 'S' AND ORIGEM_ID IN (:codigos)`, { codigos: pedidasN(pedidas) }, transaction);
+			await executar(`DELETE FROM ${P()}_principal.solic_compra_sem_cadastro WHERE CODIGO IN (:codigos) AND SOLIC_COMPRA = 0`, { codigos: pedidasN(pedidas) }, transaction);
+		}
 	});
 	if (impedidas.length) {
 		const uma = pedidas.total === 1;
@@ -282,7 +310,8 @@ async function excluirLista(req, res, pedidas) {
 		});
 	}
 	for (const s of antes) {
-		if (s.tipo === 'S') await auditoria.registrar(req, { ...sv.LOG, registroId: s.codigo, acao: 'E', antes: regrasServico.paraLog({ ...s, anexos: anexos.get(s.codigo) || [] }) });
+		if (s.tipo === 'N') await auditoria.registrar(req, { ...sn.LOG, registroId: s.codigo, acao: 'E', antes: regrasSemCadastro.paraLogSolicitacao({ ...s, anexos: anexos.get(`N${s.codigo}`) || [] }) });
+		else if (s.tipo === 'S') await auditoria.registrar(req, { ...sv.LOG, registroId: s.codigo, acao: 'E', antes: regrasServico.paraLog({ ...s, anexos: anexos.get(s.codigo) || [] }) });
 		else await auditoria.registrar(req, { ...c.LOG, registroId: s.codigo, acao: 'E', antes: regras.paraLog(s) });
 	}
 	return res.json({ message: antes.length === 1 ? `Solicitação ${antes[0].numero} excluída.` : `${antes.length} solicitações excluídas.` });
@@ -304,7 +333,7 @@ async function excluir(req, res) {
 	try {
 		if (!(await c.exigir(req, res, 'excluir', 'excluir solicitações de compra'))) return;
 		const codigo = regras.inteiro(req.params.id);
-		await excluirLista(req, res, { P: codigo ? [codigo] : [], S: [], total: codigo ? 1 : 0 });
+		await excluirLista(req, res, { P: codigo ? [codigo] : [], S: [], N: [], total: codigo ? 1 : 0 });
 	} catch (erro) {
 		console.error('Erro ao excluir solicitação de compra:', erro);
 		res.status(500).json({ message: 'Erro ao excluir a solicitação.' });
@@ -316,9 +345,21 @@ async function excluirServico(req, res) {
 	try {
 		if (!(await c.exigir(req, res, 'excluir', 'excluir solicitações de compra'))) return;
 		const codigo = regras.inteiro(req.params.id);
-		await excluirLista(req, res, { P: [], S: codigo ? [codigo] : [], total: codigo ? 1 : 0 });
+		await excluirLista(req, res, { P: [], S: codigo ? [codigo] : [], N: [], total: codigo ? 1 : 0 });
 	} catch (erro) {
 		console.error('Erro ao excluir solicitação de serviço:', erro);
+		res.status(500).json({ message: 'Erro ao excluir a solicitação.' });
+	}
+}
+
+/** DELETE /solicitacoes_compra/sem_cadastro/:id (343.04). */
+async function excluirSemCadastro(req, res) {
+	try {
+		if (!(await c.exigir(req, res, 'excluir', 'excluir solicitações de compra'))) return;
+		const codigo = regras.inteiro(req.params.id);
+		await excluirLista(req, res, { P: [], S: [], N: codigo ? [codigo] : [], total: codigo ? 1 : 0 });
+	} catch (erro) {
+		console.error('Erro ao excluir solicitação sem cadastro:', erro);
 		res.status(500).json({ message: 'Erro ao excluir a solicitação.' });
 	}
 }
@@ -334,7 +375,7 @@ async function paraCotacao(req, res) {
 		const pedidas = codigosDoCorpo(req);
 		if (!pedidas.total) return res.status(422).json({ message: 'Marque pelo menos uma solicitação.' });
 		if (pedidas.total > LIMITE_LOTE) return res.status(422).json({ message: `No máximo ${LIMITE_LOTE} solicitações por vez.` });
-		const { lista: todas, produtos: lista, servicos, faltando } = await carregarPedidas(req, pedidas);
+		const { lista: todas, produtos: lista, servicos, semCadastro, faltando } = await carregarPedidas(req, pedidas);
 		const grades = lista.length ? await consultar(`SELECT CODIGO c FROM ${P()}_publico.cad_prod WHERE CODIGO IN (:p) AND COALESCE(GRADE, 0) > 0`, { p: lista.map((s) => s.produto) }) : [];
 		const comGrade = new Set(grades.map((g) => Number(g.c)));
 		const impedidas = [...faltando];
@@ -346,8 +387,14 @@ async function paraCotacao(req, res) {
 		// Serviço: só aguardando, sem cotação e associado ao cadastro; o mesmo serviço em várias solicitações vira uma
 		// linha da cotação (quantidades somadas e escopos juntados)
 		for (const s of servicos) {
-			const motivo = regrasServico.bloqueioCotacao(s);
+			const motivo = regrasServico.bloqueioCotacao(s, { semCadastro: true });
 			if (motivo) impedidas.push(impedimento('S', s.codigo, motivo));
+		}
+		// Produto sem cadastro: aguardando, fora de cotação e ainda sem produto; vai como item sem cadastro (um por solicitação;
+		// a tela da cotação pode juntar as iguais num item só)
+		for (const s of semCadastro) {
+			const motivo = s.convertida ? `já virou a solicitação ${s.solicitacao_compra}` : regras.bloqueioSituacao(s, 'A') || (s.em_cotacao ? `já está na cotação ${s.cotacao}` : '');
+			if (motivo) impedidas.push(impedimento('N', s.codigo, motivo));
 		}
 		const empresas = [...new Set(todas.map((s) => Number(s.filial)))];
 		if (!impedidas.length && empresas.length > 1) {
@@ -362,7 +409,17 @@ async function paraCotacao(req, res) {
 		if (impedidas.length) {
 			return res.status(409).json({ message: 'Algumas das marcadas não podem ir para uma cotação nova.', impedidas: ordenarImpedidas(impedidas) });
 		}
-		res.json({ filial: empresas[0], codigos: lista.map((s) => s.codigo), servicos: servicos.map((s) => s.codigo) });
+		// Itens sem cadastro prontos para o corpo da cotação (itens_sem_cadastro): um por solicitação
+		const comoItem = (s, tipo) => regrasSemCadastro.juntar([{
+			codigo: s.codigo, tipo, descricao: tipo === 'S' ? s.descricao_livre || s.descricao : s.descricao, unidade: s.unidade, grupo: tipo === 'S' ? 0 : s.grupo,
+			especificacao: tipo === 'S' ? s.escopo : s.especificacao, quantidade: s.quantidade, data: tipo === 'S' ? s.data_desejada : s.data_expec_receb,
+		}]).item;
+		const livres = servicos.filter((s) => !Number(s.servico));
+		res.json({
+			filial: empresas[0], codigos: lista.map((s) => s.codigo), servicos: servicos.filter((s) => Number(s.servico)).map((s) => s.codigo),
+			sem_cadastro: semCadastro.map((s) => s.codigo), servicos_sem_cadastro: livres.map((s) => s.codigo),
+			itens_sem_cadastro: [...semCadastro.map((s) => comoItem(s, 'N')), ...livres.map((s) => comoItem(s, 'S'))],
+		});
 	} catch (erro) {
 		console.error('Erro ao conferir solicitações para a cotação:', erro);
 		res.status(500).json({ message: 'Erro ao conferir as solicitações.' });
@@ -469,4 +526,4 @@ async function cotacaoLigada(s) {
 	return { ...k, quantidade: k.quantidade === null ? null : numero(k.quantidade), situacao_nome: nomes[k.situacao] || k.situacao, orcamentos };
 }
 
-module.exports = { situacao, excluir, excluirServico, excluirVarias, paraCotacao, resumo, notificarSituacao, aguardandoDaCotacao, servicosAguardandoDaCotacao, atendidasPelaCotacao, bloqueioDaExclusao };
+module.exports = { situacao, excluir, excluirServico, excluirSemCadastro, excluirVarias, paraCotacao, resumo, notificarSituacao, aguardandoDaCotacao, servicosAguardandoDaCotacao, atendidasPelaCotacao, bloqueioDaExclusao };

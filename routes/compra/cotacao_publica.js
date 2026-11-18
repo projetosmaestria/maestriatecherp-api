@@ -39,4 +39,15 @@ router.post('/anexo', (req, res) => {
     publica.anexo(req, res);
 });
 
+router.post('/anexo_enviar', (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Página do fornecedor: envia uma foto ou ficha técnica <code>{ token, item, anexo: { nome, conteudo (base64) } }</code> para um item sem cadastro (chave opaca de <code>abrir</code>): JPG, PNG, WEBP, GIF ou PDF até 5 MB, 5 por item. Avisa o comprador no sino.` */
+    publica.anexoEnviar(req, res);
+});
+router.post('/anexo_excluir', (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Página do fornecedor: apaga um arquivo que ele mesmo enviou <code>{ token, anexo }</code>.` */
+    publica.anexoExcluir(req, res);
+});
+
 module.exports = router;
