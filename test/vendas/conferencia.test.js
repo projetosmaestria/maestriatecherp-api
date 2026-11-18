@@ -68,7 +68,11 @@ function mockRotear(sql, r = {}, tipo) {
 	if (/^UPDATE demo_xlog\.conferencia_autorizacao/.test(s)) { const a = banco.autorizacoes[r.jti]; if (!a || a.USADA) return ok(0); a.USADA = agora; return ok(); }
 	if (/^INSERT INTO demo_xlog\.conferencia_diferenca/.test(s)) { banco.diferencas.push({ ...r }); return ok(); }
 	if (/^INSERT INTO demo_xlog\.log /.test(s)) { banco.logs.push(r.historico); return ok(); }
-	if (/^INSERT INTO demo_xlog\.log_status/.test(s)) { banco.logs.push(`STATUS ${r.st}`); return ok(); }
+	if (/^\s*INSERT INTO demo_xlog\.log_status/.test(s)) { banco.logs.push(`STATUS ${r.st ?? r.status}`); banco.historicosStatus = [...(banco.historicosStatus || []), r.historico]; return ok(); }
+	// rotina única da troca de status (services/vendas/status_pedido.js)
+	if (/SELECT STATUS AS status FROM demo_principal\.cad_orca WHERE CODIGO = :c FOR UPDATE/.test(s)) return banco.cadOrca[r.c] ? [{ status: banco.cadOrca[r.c].STATUS || 0 }] : [];
+	if (/^\s*UPDATE demo_principal\.cad_orca SET STATUS = :s WHERE CODIGO = :c/.test(s)) { if (banco.cadOrca[r.c]) banco.cadOrca[r.c].STATUS = r.s; return ok(); }
+	if (/SELECT TRIM\(DESCRICAO\) AS d FROM demo_publico\.cad_status/.test(s)) return [{ d: `Status ${r.c}` }];
 	// empresa e parâmetros
 	if (/FROM demo_principal\.parametros LIMIT 1/.test(s)) return [{ SEPAR_SUPERIOR: 'N', SEPARACAO_ESTOQUE_CODIGO_BARRA: 'N', PERMITE_DIGITACAO_SEPARACAO: 'S' }];
 	if (/FROM demo_principal\.empresas WHERE FILIAL = :f/.test(s)) return banco.empresas[r.f] ? [banco.empresas[r.f]] : [];

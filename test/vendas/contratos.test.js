@@ -574,7 +574,7 @@ describe('assinatura eletrônica', () => {
 			expect(gravados(/INSERT INTO teste_principal\.assinatura_eletronica/)[0].repl.b64).toBe(PDF);
 			// ALTERA_STATUS = S: STATUS_SOLICITACAO_ASSINATURA (7) pela troca de status com log_status
 			expect(gravados(/UPDATE teste_principal\.cad_orca SET STATUS = :status/)[0].repl.status).toBe(7);
-			expect(gravados(/INSERT INTO teste_xlog\.log_status/)[0].repl.historico).toBe('Alteração de status do Orçamento: 10(7/Status 7)');
+			expect(gravados(/INSERT INTO teste_xlog\.log_status/)[0].repl.historico).toBe('Alteração de status do Orçamento: 10(7/Status 7) - antes: 0/Nenhum - assinatura eletrônica (D4Sign)');
 			expect(res.corpo.status_nome).toBe('Status 7');
 		});
 
