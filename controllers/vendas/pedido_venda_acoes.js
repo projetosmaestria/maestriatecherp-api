@@ -474,4 +474,27 @@ module.exports.email = async function (req, res) {
 	}
 };
 
+/**
+ * GET /pedidos_venda/:id/comissao_marketplace: demonstrativo da comissão marketplace do pedido (só leitura), como o
+ * "Comissão Marketplace..." do desktop. Exige 696.01 (Gerenciador de comissão marketplace > Acessar), além da consulta
+ * do registro. Cálculo em controllers/vendas/comissao_marketplace.js.
+ */
+const PERMISSAO_COMISSAO_MKTP = {
+	codigo: '696.01', nome: 'Acessar',
+	caminho: 'Aba Venda e Faturamento &gt; Faturamento &gt; Comissões &gt; 696 - Gerenciador de comissão marketplace',
+};
+module.exports.comissaoMarketplace = async function (req, res) {
+	try {
+		if (!(await pode(PERMISSAO_COMISSAO_MKTP, req))) return semPermissao(res, 'consultar a comissão marketplace do pedido', PERMISSAO_COMISSAO_MKTP);
+		const r = await registroDaRota(req, res);
+		if (!r) return;
+		const dados = await require('./comissao_marketplace').demonstrativo(r.codigo);
+		if (!dados) return res.status(404).json({ message: 'Registro de venda não encontrado.' });
+		res.json(dados);
+	} catch (erro) {
+		console.error('Erro ao montar a comissão marketplace do pedido:', erro);
+		if (!res.headersSent) res.status(500).json({ message: 'Erro ao montar a comissão marketplace do pedido.' });
+	}
+};
+
 module.exports.ACOES = ACOES;
