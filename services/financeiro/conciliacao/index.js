@@ -1,5 +1,6 @@
 const baixa = require('../baixa');
 const sugestao = require('./sugestao');
+const rateio = require('../rateio');
 
 const b = baixa.banco;
 
@@ -290,6 +291,17 @@ async function tituloNovo(t, ctx, l, conta, novo, logs) {
 		? await baixa.titulo.inserirReceber(t, { filial, documento, cliente: pessoa, valor: l.valor, data: l.data, historico, plano, centro: Number(n.centro) || 0, tipoRecebimento: Number(n.tipo_recebimento) || 0, vendedor: Number(n.vendedor) || 0, projeto, atividade })
 		: await baixa.titulo.inserirPagar(t, { filial, documento, fornecedor: pessoa, valor: l.valor, data: l.data, historico, plano, centro: Number(n.centro) || 0, tipoPagamento: Number(n.tipo_recebimento) || 0, projeto, atividade });
 	logs.push(logTitulo(pr, codigo, null, { valor: l.valor, documento }, `título criado pela conciliação bancária (linha ${l.codigo} do extrato)`, 'I'));
+	// Rateio opcional (seção "Ratear" do formulário): gravado entre a inclusão e a baixa, na mesma transação, para a baixa
+	// já gerar o rateio do lançamento (mv_conta_rateio). Mesmas regras do PUT /contas_pagar|contas_receber/:id/rateios.
+	if (Array.isArray(n.rateio) && n.rateio.length) {
+		try {
+			const r = await rateio.salvar(t, { tipo: pr, codigo, linhas: n.rateio, usuario: ctx.usuario });
+			logs.push({ ...r.log, descricao: `${r.log.descricao} na conciliação bancária (linha ${l.codigo} do extrato)` });
+		} catch (e) {
+			if (!(e && e.status)) throw e;
+			throw erro(e.status, `Linha ${l.codigo}: ${e.message}`, e.detalhes);
+		}
+	}
 	return baixarTitulos(t, ctx, l, conta, { titulos: [{ tipo: pr, codigo }] }, logs, 'N');
 }
 

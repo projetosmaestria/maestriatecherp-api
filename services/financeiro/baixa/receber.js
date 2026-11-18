@@ -527,7 +527,7 @@ async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = n
 						conta: pix.codigo, tipo: 'C', valor: partes.X[i], plano: l.tit.plano, centro: l.tit.centro, data: pedido.data,
 						historico: `PIX Transferência do caixa: ${sessao.id}-${sessao.caixa_nome} p/ a conta cod.: ${pix.codigo}-${pix.nome}`,
 					});
-					await titulo.vincularConta(t, { tipo: 'R', titulo: l.tit.codigo, lancamento: mv, codBaixa });
+					await titulo.vincularConta(t, { tipo: 'R', titulo: l.tit.codigo, lancamento: mv, codBaixa, rateio: partes.X[i] });
 					feito.lancamentos_conta.push(mv);
 				}
 				await noCaixa('C', 'R', partes.R[i], `Cheques do cliente ${nomeCliente(l.tit)} ${refDocs}`);
@@ -574,7 +574,7 @@ async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = n
 					feito.lancamentos_conta.push(mv);
 				}
 				const mv = await conta.lancar(t, { conta: destino.conta, tipo: 'C', valor: principal, plano: l.tit.plano, centro: l.tit.centro, data: pedido.data, conciliacao, historico: historicoBase(l, feito.valor_pago), extras: extrasMv });
-				await titulo.vincularConta(t, { tipo: 'R', titulo: l.tit.codigo, lancamento: mv, codBaixa });
+				await titulo.vincularConta(t, { tipo: 'R', titulo: l.tit.codigo, lancamento: mv, codBaixa, rateio: principal });
 				feito.lancamentos_conta.push(mv);
 			}
 			if (troco > 0) {
@@ -787,6 +787,9 @@ async function estornarNaTransacao({ codigo }, { simular = false, transaction = 
 			if ((await titulo.outrosUsos(t, 'conta', lanc, 0)) === 0) {
 				const mv = await conta.excluir(t, lanc);
 				if (mv) desfeitos.conta.push(mv.id);
+			} else {
+				// Lançamento que continua (de outros títulos): sai só o rateio dos títulos estornados
+				for (const c of lista) await require('../rateio').excluirMovimentoTitulo(t, { tipo: 'R', titulo: c, lancamento: lanc });
 			}
 		}
 		await cheque.excluir(t, { vinculosIds: vCheques.map((c) => c.id), cheques: vCheques.map((c) => c.cheque) });

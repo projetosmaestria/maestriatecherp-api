@@ -16,6 +16,7 @@ const fornecedorColaborador = require("../../utils/fornecedor_colaborador");
 const db_financeiro = require("../../databases/sq_financeiro");
 const auditoria = require("../../utils/auditoria");
 const ContasPagarService = require("../../services/financeiro/contas_pagar");
+const rateioServico = require("../../services/financeiro/rateio");
 const bancoEmpresa = require('../../utils/banco_empresa');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
@@ -595,8 +596,16 @@ module.exports.update = async function (req, res) {
     if (erros.length) return respostaValidacao(res, erros);
 
     const antes = await lerParaLog(codigo);
-    await foundItem.update(dados);
+    // Valor do título mudou: o rateio é refeito pelos percentuais, a última linha com a diferença (services/financeiro/rateio.js)
+    let recalculo = null;
+    await db_financeiro.transaction(async (transaction) => {
+      await foundItem.update(dados, { transaction });
+      if (dados.valor !== undefined && Math.abs((Number(dados.valor) || 0) - (Number(antes && antes.valor) || 0)) > 0.004) {
+        recalculo = await rateioServico.recalcular(transaction, "P", codigo);
+      }
+    });
     await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: "A", antes, depois: await lerParaLog(codigo), descricao: `doc. ${foundItem.documento || ""}`.trim() });
+    if (recalculo) await auditoria.registrar(req, recalculo.log);
     res.send({ message: `Contas Pagar ${id} atualizado.` });
   } catch (err) {
     const motivo = erroDeBanco(err);
