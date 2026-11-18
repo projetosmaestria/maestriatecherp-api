@@ -8,10 +8,9 @@ const consulta = require('./consulta');
  *   - formar: o pedido que já está em outro lote, cancelado, reprovado ou baixado é recusado (o desktop gravava o que
  *     estivesse marcado na grid, e um pedido aberto em duas telas ia para o último lote gravado); os pedidos só mudam
  *     com o lote aberto, e a confirmação dos pedidos que saem do lote sai junto;
- *   - reabrir: o desktop zerava a separação do pedido com o mesmo número do lote (passava o código do lote no lugar do
- *     código do pedido); aqui a separação dos pedidos do lote só é zerada quando ela foi feita pelo lote (lote em
- *     separação ou separado), e nunca a de pedido já faturado integralmente;
- *   - estornar a confirmação não mexe na separação (o lote confirmado ainda não começou a separar);
+ *   - reabrir e estornar a confirmação zeram a quantidade separada dos produtos dos pedidos do lote, como o desktop
+ *     (zerarSeparacao); o desktop passava o código do lote no lugar do código do pedido e zerava o pedido com o mesmo
+ *     número do lote; aqui são zerados os pedidos do lote;
  *   - excluir confere a permissão de exclusão (o desktop conferia a de relatórios);
  *   - SQL com parâmetros e tudo-ou-nada.
  */
@@ -113,6 +112,10 @@ async function confirmar(codigo, lista, usuario) {
 	});
 }
 
+/** Zera a quantidade separada dos produtos dos pedidos do lote (TForm_LotesPedVenda.zerarSeparacao). Devolve os itens zerados. */
+const zerarSeparacao = (tr, codigo) => b.executar(`UPDATE ${b.PRI()}.pro_orca po JOIN ${b.PRI()}.cad_orca o ON o.CODIGO = po.ORCAMENTO
+	SET po.QTDE_SEPARADA = 0 WHERE o.LOTE_PED = :codigo AND po.QTDE_SEPARADA <> 0`, { codigo }, tr);
+
 /** Muda a situação do lote (estornar a confirmação, fechar ou reabrir). Devolve { antes, depois, zerados } (para o log). */
 async function mudarSituacao(codigo, acao) {
 	return b.emTransacao(null, async (tr) => {
@@ -122,17 +125,16 @@ async function mudarSituacao(codigo, acao) {
 		regras.exigir(acao, lote);
 		let zerados = 0;
 		if (acao === 'estornar') {
-			// TForm_LotesPedVenda.popEstornarConfirmacaoClick: apaga as confirmações e os endereços reservados no armazém
+			// TForm_LotesPedVenda.popEstornarConfirmacaoClick: zera a separação e apaga as confirmações e os endereços reservados
+			zerados = await zerarSeparacao(tr, codigo);
 			if (e.confirmacao) await b.executar(`DELETE FROM ${b.PRI()}.confirmacao_lote_pedido WHERE LOTE_PEDIDO_ID = :codigo`, { codigo }, tr);
 			if (e.wms) await b.executar(`DELETE FROM ${b.PRI()}.amz_endereco_lotes_ped WHERE LOTE_SEPARACAO_ID = :codigo`, { codigo }, tr);
 			await b.executar(`UPDATE ${b.PRI()}.lotes_ped SET SITUACAO = 'ABERTO', FECHAMENTO = ${SEM_DATA} WHERE CODIGO = :codigo`, { codigo }, tr);
 		} else if (acao === 'fechar') {
 			await b.executar(`UPDATE ${b.PRI()}.lotes_ped SET SITUACAO = 'FECHADO', FECHAMENTO = :hoje WHERE CODIGO = :codigo`, { codigo, hoje: b.agora().data }, tr);
 		} else if (acao === 'reabrir') {
-			if (['EM_SEPARACAO', 'SEPARADO'].includes(lote.SITUACAO)) {
-				zerados = await b.executar(`UPDATE ${b.PRI()}.pro_orca po JOIN ${b.PRI()}.cad_orca o ON o.CODIGO = po.ORCAMENTO
-					SET po.QTDE_SEPARADA = 0 WHERE o.LOTE_PED = :codigo AND o.SITUACAO <> 'FI' AND po.QTDE_SEPARADA <> 0`, { codigo }, tr);
-			}
+			// TForm_LotesPedVenda.popReabrirLoteClick
+			zerados = await zerarSeparacao(tr, codigo);
 			await b.executar(`UPDATE ${b.PRI()}.lotes_ped SET SITUACAO = 'ABERTO', FECHAMENTO = ${SEM_DATA} WHERE CODIGO = :codigo`, { codigo }, tr);
 		} else {
 			throw regras.erro(422, 'Ação inválida.');
