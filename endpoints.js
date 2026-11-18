@@ -66,6 +66,7 @@ module.exports = function (app) {
     app.use('/regra_icms_cte', require('./routes/geral/regra_icms_cte'));
     app.use('/regra_pis_cofins_cte', require('./routes/geral/regra_pis_cofins_cte'));
     app.use('/item_lista_servico', require('./routes/geral/item_lista_servico'));
+    app.use('/item_servico_nbs', require('./routes/geral/item_servico_nbs'));
     app.use('/tabela_anp', require('./routes/geral/tabela_anp'));
     app.use('/tabela_cest', require('./routes/geral/tabela_cest'));
     app.use('/status_ordem_servico', require('./routes/vendas/status_ordem_servico'));
