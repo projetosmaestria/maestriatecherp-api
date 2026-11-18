@@ -106,11 +106,15 @@ async function pessoaDoTitulo(t, tipo, tit) {
  * desktop): ajuste = { desconto, juros, multa, acrescimo } são os valores finais do título (acréscimo = outros valores,
  * só no título a receber). O total ajustado precisa fechar com o banco; se ficar maior que o banco, só com baixa parcial.
  */
-async function aplicarAjuste(ctx, l, tit, pr, pedido, p) {
+/**
+ * Valores finais do título informados na revisão (desconto, juros, multa e outros valores — este só no título a receber),
+ * com as permissões de juros e desconto do contas a receber. Devolve { a, ajustado } (total do título com o ajuste).
+ */
+async function ajusteDoTitulo(ctx, l, tit, pr, ajuste) {
 	const num = (v, atual) => (v === undefined || v === null || v === '' ? b.r2(atual) : b.r2(Number(String(v).replace(',', '.'))));
 	const a = {
-		desconto: num(pedido.ajuste.desconto, tit.desconto), juros: num(pedido.ajuste.juros, tit.juros), multa: num(pedido.ajuste.multa, tit.multa),
-		acrescimo: pr === 'R' ? num(pedido.ajuste.acrescimo, tit.acrescimo) : 0,
+		desconto: num(ajuste.desconto, tit.desconto), juros: num(ajuste.juros, tit.juros), multa: num(ajuste.multa, tit.multa),
+		acrescimo: pr === 'R' ? num(ajuste.acrescimo, tit.acrescimo) : 0,
 	};
 	if (Object.values(a).some((v) => !Number.isFinite(v) || v < 0)) throw erro(422, `Linha ${l.codigo}: desconto, juros, multa e outros valores precisam ser números maiores ou iguais a zero.`);
 	if (pr === 'R') {
@@ -119,6 +123,11 @@ async function aplicarAjuste(ctx, l, tit, pr, pedido, p) {
 	}
 	const ajustado = baixa.totalDevido(tit, a);
 	if (!(ajustado > 0)) throw erro(422, `Linha ${l.codigo}: o desconto deixa o título ${tit.documento || tit.codigo} sem valor a pagar.`);
+	return { a, ajustado };
+}
+
+async function aplicarAjuste(ctx, l, tit, pr, pedido, p) {
+	const { a, ajustado } = await ajusteDoTitulo(ctx, l, tit, pr, pedido.ajuste);
 	const resto = b.r2(l.valor - ajustado);
 	if (resto > 0.004) {
 		throw erro(422, `Linha ${l.codigo}: o banco (${valorBr(l.valor)}) tem ${valorBr(resto)} a mais que o título ajustado (${valorBr(ajustado)}). Distribua a diferença em juros, multa${pr === 'R' ? ' ou outros valores' : ''}.`, { linha: l.codigo, diferenca: resto });
@@ -136,7 +145,7 @@ async function aplicarAjuste(ctx, l, tit, pr, pedido, p) {
 /** Baixa de um ou mais títulos pela linha (acao T / N). */
 async function baixarTitulos(t, ctx, l, conta, pedido, logs, acao) {
 	const pr = l.tipo === 'C' ? 'R' : 'P';
-	const lista = (pedido.titulos || []).map((x) => ({ tipo: x.tipo || pr, codigo: Number(x.codigo) || 0, valor: x.valor }));
+	const lista = (pedido.titulos || []).map((x) => ({ tipo: x.tipo || pr, codigo: Number(x.codigo) || 0, valor: x.valor, ajuste: x.ajuste && typeof x.ajuste === 'object' ? x.ajuste : null }));
 	if (!lista.length || lista.some((x) => !(x.codigo > 0))) throw erro(422, `Linha ${l.codigo}: escolha o título.`);
 	if (lista.some((x) => x.tipo !== pr)) throw erro(422, `Linha ${l.codigo}: ${l.tipo === 'C' ? 'entrada só concilia com título a receber' : 'saída só concilia com título a pagar'}.`);
 	await ctx.exigir(pr === 'R' ? PERM.baixarR : PERM.baixarP);
@@ -170,7 +179,20 @@ async function baixarTitulos(t, ctx, l, conta, pedido, logs, acao) {
 		}
 		pedidos.push(p);
 	} else {
-		for (const { x, tit } of itens) pedidos.push({ tipo: pr, codigo: tit.codigo, valorPago: x.valor !== undefined && x.valor !== null && x.valor !== '' ? b.r2(x.valor) : baixa.totalDevido(tit) });
+		// Vários títulos: cada um é quitado pelo total dele; a diferença com o banco é repartida em desconto, juros, multa e
+		// outros valores de cada título (titulos[].ajuste, revisão da diferença com vários títulos). A soma fecha com a linha.
+		for (const { x, tit } of itens) {
+			if (x.ajuste) {
+				const { a, ajustado } = await ajusteDoTitulo(ctx, l, tit, pr, x.ajuste);
+				pedidos.push({ tipo: pr, codigo: tit.codigo, valorPago: ajustado, desconto: a.desconto, juros: a.juros, multa: a.multa, ...(pr === 'R' ? { acrescimo: a.acrescimo } : {}) });
+			} else {
+				pedidos.push({ tipo: pr, codigo: tit.codigo, valorPago: x.valor !== undefined && x.valor !== null && x.valor !== '' ? b.r2(x.valor) : baixa.totalDevido(tit) });
+			}
+		}
+		const soma = b.r2(pedidos.reduce((s, p) => s + p.valorPago, 0));
+		if (Math.abs(soma - b.r2(l.valor)) > 0.004) {
+			throw erro(422, `Linha ${l.codigo}: os títulos ajustados somam ${valorBr(soma)} e o banco ${valorBr(l.valor)} (${soma > l.valor ? 'sobram' : 'faltam'} ${valorBr(Math.abs(l.valor - soma))}). Reparta a diferença em desconto, juros, multa${pr === 'R' ? ' ou outros valores' : ''}.`, { linha: l.codigo, diferenca: b.r2(l.valor - soma) });
+		}
 	}
 	const nomes = [];
 	for (const { tit } of itens) nomes.push(`${tit.documento || tit.codigo} (${await pessoaDoTitulo(t, pr, tit)})`);
