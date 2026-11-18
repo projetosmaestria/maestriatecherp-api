@@ -94,11 +94,18 @@ async function soltarDoCaixa(t, tipo, sessao) {
 
 // ---------- vínculos da baixa ----------
 
-/** Gravar_Contas_Mvtos: título ↔ lançamento de conta. */
-async function vincularConta(t, { tipo, titulo, lancamento, codBaixa = 0 }) {
+/**
+ * Gravar_Contas_Mvtos: título ↔ lançamento de conta. Com `rateio` (valor baixado do título neste lançamento), o título
+ * rateado ganha o rateio do lançamento em mv_conta_rateio (services/financeiro/rateio.js, gerarMovimentoBaixa), como
+ * o BAIXAR_PAGAR/BAIXAR_RECEBER do desktop. Lançamentos que não são a baixa do título (troco, juros/desconto à parte,
+ * título gerado já pago) não passam `rateio`.
+ */
+async function vincularConta(t, { tipo, titulo, lancamento, codBaixa = 0, rateio }) {
 	if (!(Number(lancamento) > 0)) return 0;
-	return b.inserir(`INSERT INTO ${b.FIN()}.contas_mvtos (CT_PAGAR_RECEB, MVTO_CONTA, PAGAR_RECEB, COD_BAIXA) VALUES (:titulo, :lancamento, :tipo, :codBaixa)`,
+	const id = await b.inserir(`INSERT INTO ${b.FIN()}.contas_mvtos (CT_PAGAR_RECEB, MVTO_CONTA, PAGAR_RECEB, COD_BAIXA) VALUES (:titulo, :lancamento, :tipo, :codBaixa)`,
 		{ titulo: Number(titulo) || 0, lancamento: Number(lancamento), tipo, codBaixa: Number(codBaixa) || 0 }, t);
+	if (rateio !== undefined && rateio !== null) await require('../rateio').gerarMovimentoBaixa(t, { tipo, titulo, lancamento, valor: rateio });
+	return id;
 }
 
 /** Gravar_Caixas_Mvtos: título ↔ lançamento de caixa. */

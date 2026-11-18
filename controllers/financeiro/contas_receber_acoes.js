@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const receber = require('./contas_receber');
+const rateioServico = require('../../services/financeiro/rateio');
 
 /*
  * Prévia e "Mais ações" da listagem de Financeiro > Contas a receber (as do menu da consulta de recebimentos do SAX
@@ -12,7 +13,8 @@ const receber = require('./contas_receber');
  *   GET    /contas_receber/:id/resumo                      102.01  prévia: título, cliente, valores, situação, origem, cobrança e baixa
  *   GET    /contas_receber/:id/baixa                       120.08  detalhes da baixa: contas/caixa, cheques e créditos usados
  *   GET    /contas_receber/:id/agrupamento                 102.07  títulos de origem e de destino de um agrupamento/desmembramento
- *   GET    /contas_receber/:id/rateios                     102.33  rateio do título por plano financeiro, centro de custo e projeto
+ *   GET    /contas_receber/:id/rateios                     102.01  rateio do título (plano, centro, projeto, atividade); pode_alterar com 102.33
+ *   PUT    /contas_receber/:id/rateios                     102.33  grava o rateio (services/financeiro/rateio.js)
  *   GET    /contas_receber/:id/historico_cobranca          102.06  históricos de cobrança (hist_cob)
  *   POST   /contas_receber/:id/historico_cobranca          102.06  inclui um histórico de cobrança (com promessa de pagamento)
  *   DELETE /contas_receber/:id/historico_cobranca/:hist    102.23  exclui um histórico de cobrança
@@ -46,7 +48,7 @@ const PERMISSOES = {
 	agrupamento: { codigo: '102.07', acao: 'ver o agrupamento de títulos', funcao: '102 - Geral &gt; Marcar Origem (102.07)' },
 	reciboAberto: { codigo: '102.15', acao: 'emitir recibo de títulos ainda não baixados', funcao: '102 - Geral &gt; Marcar Emitir Recibo (não-baixados) (102.15)' },
 	reciboBaixado: { codigo: '142.02', acao: 'emitir recibo de títulos baixados', funcao: '142 - Baixados &gt; Marcar Emitir Recibo (142.02)' },
-	rateios: { codigo: '102.33', acao: 'ver o rateio de títulos', funcao: '102 - Geral &gt; Marcar Ratear (102.33)' },
+	rateios: { codigo: '102.33', acao: 'ratear títulos a receber', funcao: '102 - Geral &gt; Marcar Ratear (102.33)' },
 	baixa: { codigo: '120.08', acao: 'ver os detalhes da baixa', caminho: 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Movimentação &gt; Movimento de contas', funcao: '120 - Conciliação / Lançamentos &gt; Marcar Detalhes (120.08)' },
 };
 const aviso = (p) => `Você não tem permissão para ${p.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${p.caminho || CAMINHO} &gt; ${p.funcao}</small>`;
@@ -177,22 +179,39 @@ module.exports.agrupamento = async function (req, res) {
 	}
 };
 
-/** GET /contas_receber/:id/rateios */
+/**
+ * GET /contas_receber/:id/rateios — janela de rateio: abre para quem vê o título (visibilidade do contas a receber);
+ * `pode_alterar` diz se o usuário tem "Ratear" (102.33). Sem ela a janela é só leitura e gravar mostra o aviso.
+ */
 module.exports.rateios = async function (req, res) {
+	try {
+		const t = await tituloDaRota(req, res);
+		if (!t) return;
+		const dados = await rateioServico.consultaTela(null, 'R', t.CODIGO);
+		const podeAlterar = !!(await pode(req, PERMISSOES.rateios));
+		res.json({ ...dados, pode_alterar: podeAlterar, aviso_permissao: podeAlterar ? '' : aviso(PERMISSOES.rateios) });
+	} catch (erro) {
+		console.error('Rateios do contas a receber:', erro);
+		res.status(500).json({ message: 'Erro ao consultar o rateio.' });
+	}
+};
+
+/**
+ * PUT /contas_receber/:id/rateios { linhas: [{ id?, plano, centro?, projeto?, atividade?, valor }] } — grava o rateio
+ * (lista vazia remove). 102.33; 409 para título recebido, parcial ou agrupado; 422 com `erros` (soma, repetição, vínculos).
+ */
+module.exports.salvarRateios = async function (req, res) {
 	try {
 		if (!(await exigir(req, res, PERMISSOES.rateios))) return;
 		const t = await tituloDaRota(req, res);
 		if (!t) return;
-		const linhas = await consultar(`SELECT r.VALOR valor, r.PERCENTUAL percentual, TRIM(SUBSTRING_INDEX(pf.NOME, '\\r', 1)) plano, TRIM(cc.NOME) centro_custo, TRIM(pj.DESCRICAO) projeto
-			FROM ${FIN()}.ct_rateio r
-			LEFT JOIN ${PRI()}.plano_financeiro pf ON pf.CODIGO = r.PLANO_ID AND r.PLANO_ID > 0
-			LEFT JOIN ${PRI()}.centro_custo cc ON cc.CODIGO = r.CENTROCUSTO_ID AND r.CENTROCUSTO_ID > 0
-			LEFT JOIN ${PUB()}.projeto pj ON pj.ID_PROJETO = r.PROJETO_ID AND r.PROJETO_ID > 0
-			WHERE r.RECEBER_ID = :codigo ORDER BY r.ID`, { codigo: t.CODIGO });
-		res.json({ valor_titulo: r2(t.VALOR), data: linhas.map((l) => ({ valor: r2(l.valor), percentual: n(l.percentual), plano: l.plano || '', centro_custo: l.centro_custo || '', projeto: l.projeto || '' })) });
+		const r = await financeiro.transaction((transaction) => rateioServico.salvar(transaction, { tipo: 'R', codigo: t.CODIGO, linhas: (req.body || {}).linhas, usuario: req.userId }));
+		await auditoria.registrar(req, r.log);
+		res.json({ message: r.depois.length ? 'Rateio gravado.' : 'Rateio removido: vale o plano financeiro e o centro de custo do título.', linhas: r.depois.length });
 	} catch (erro) {
-		console.error('Rateios do contas a receber:', erro);
-		res.status(500).json({ message: 'Erro ao consultar o rateio.' });
+		if (erro && erro.status) return res.status(erro.status).json({ message: erro.message, ...(erro.detalhes || {}) });
+		console.error('Gravar rateio do contas a receber:', erro);
+		res.status(500).json({ message: 'Não foi possível gravar o rateio agora.' });
 	}
 };
 

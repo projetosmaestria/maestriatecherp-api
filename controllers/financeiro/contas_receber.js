@@ -6,6 +6,7 @@ const filiais = require("../../utils/filiais_usuario");
 const auditoria = require("../../utils/auditoria");
 const bancoEmpresa = require("../../utils/banco_empresa");
 const db_financeiro = require("../../databases/sq_financeiro");
+const rateioServico = require("../../services/financeiro/rateio");
 const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avancado");
 const colunasGrid = require("../../utils/colunas_grid");
 const filtrosReceber = require("./contas_receber_filtros");
@@ -726,8 +727,14 @@ module.exports.update = async function (req, res) {
     const erros = await validar(req, { ...antes, ...mudou, codigo: t.codigo });
     if (erros.length) return respostaValidacao(res, erros);
 
-    await gravarCampos(t.codigo, mudou);
+    // Valor do título mudou: o rateio é refeito pelos percentuais, a última linha com a diferença (services/financeiro/rateio.js)
+    let recalculo = null;
+    await db_financeiro.transaction(async (transaction) => {
+      await gravarCampos(t.codigo, mudou, transaction);
+      if (mudou.valor !== undefined) recalculo = await rateioServico.recalcular(transaction, "R", t.codigo);
+    });
     await auditoria.registrar(req, { ...LOG, registroId: t.codigo, acao: "A", antes, depois: await lerParaLog(t.codigo), descricao: `doc. ${antes.documento || ""}`.trim() });
+    if (recalculo) await auditoria.registrar(req, recalculo.log);
     res.json({ codigo: helper.verificarCodificarPk(t.codigo), message: `Título a receber ${t.codigo} atualizado.` });
   } catch (err) {
     const motivo = erroDeBanco(err);

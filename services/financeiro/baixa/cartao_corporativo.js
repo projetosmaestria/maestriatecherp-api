@@ -70,7 +70,7 @@ async function pagarFatura(t, { titulo: codigo, conta: contaId, data, valor, his
 		conta: c.codigo, tipo: 'D', valor: pago, plano: tit.plano, centro: tit.centro, data: dia, historico: texto,
 		extras: { COMPETENCIA: b.competencia(dia) },
 	});
-	await titulo.vincularConta(t, { tipo: 'P', titulo: tit.codigo, lancamento, codBaixa });
+	await titulo.vincularConta(t, { tipo: 'P', titulo: tit.codigo, lancamento, codBaixa, rateio: pago });
 	await titulo.gravarBaixa(t, 'P', tit.codigo, { data: dia, valorPago: pago });
 	return {
 		cod_baixa: codBaixa, lancamento, conta: { codigo: c.codigo, nome: c.nome }, parcial, antes,
