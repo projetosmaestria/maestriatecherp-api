@@ -2,7 +2,9 @@
 // por SQL) com as variações dos produtos com grade (cad_prod.GRADE, criados por dados/grades.js e dados/produtos.js),
 // para o ranking por grade ter Pareto, curva ABC e a posição no ano anterior (as grades trocam de posição de um ano
 // para o outro: umas sobem, outras caem e uma só começa a vender neste ano). Poucos clientes concentram as compras e
-// algumas notas são canceladas. Tudo fictício e determinístico.
+// algumas notas são canceladas. Nos últimos 45 dias, algumas vendas têm devolução de venda parcial (transação de
+// devolução de venda, TIPO 'D' / ENT_SAI 'E'), para os painéis mostrarem o faturamento "líquido de devoluções".
+// Tudo fictício e determinístico.
 // Sozinho: node demo/dados/grades_analise.js [--limpar]   (depois de dados/pessoas.js, dados/faturamento.js e dados/grades.js)
 const u = require('./util');
 
@@ -58,6 +60,8 @@ async function gerar(ctx) {
   const totalDias = Math.round((hoje - inicio) / DIA);
   let numero = 50001;
   let notas = 0;
+  const recentes = []; // vendas dos últimos 45 dias (candidatas a devolução)
+  const inicioDevolucao = new Date(hoje.getTime() - 45 * DIA);
   for (let d = 0; d <= totalDias; d++) {
     const data = new Date(inicio.getTime() + d * DIA);
     if (data.getDay() === 0) continue;
@@ -103,11 +107,46 @@ async function gerar(ctx) {
         QUANTIDADE: i.quantidade, VALOR_UNITARIO: i.unitario, TOTAL: i.total, VALOR_DESCONTO: i.desconto,
         CUSTO_MEDIO: r2(i.unitario * 0.55), ULT_CUSTO: r2(i.unitario * 0.57), SETOR: 1, DATA_MVTO: dia, MOV_SALDO: 'N',
       })));
+      if (data >= inicioDevolucao && itens.length) recentes.push({ nota: r.insertId, cliente, vendedor, itens, data });
       notas++;
     }
   }
-  if (ctx && ctx.contagem) ctx.contagem['Grades (análise)'] = `${notas} notas em ${MESES} meses`;
+  const devolucoes = await gerarDevolucoes(recentes, hoje);
+  if (ctx && ctx.contagem) ctx.contagem['Grades (análise)'] = `${notas} notas em ${MESES} meses e ${devolucoes} devoluções de venda`;
   return notas;
+}
+
+/**
+ * Devolução de venda parcial de 4 vendas recentes (a primeira, duas do meio e a penúltima das candidatas): metade
+ * (pelo menos 1) da quantidade do primeiro item, 3 dias depois da venda (nunca depois de hoje), pela transação de
+ * devolução de venda da empresa. Vale o mesmo critério dos painéis: transação TIPO 'D' com ENT_SAI 'E'.
+ */
+async function gerarDevolucoes(recentes, hoje) {
+  const T = u.T;
+  const [tx] = await u.sql(`SELECT CODIGO, FILIAL FROM ${T('principal', 'transacoes')} WHERE TIPO = 'D' AND ENT_SAI = 'E' AND ATIVA = 'S' AND FILIAL = 1 ORDER BY CODIGO LIMIT 1`);
+  if (!tx || recentes.length < 4) return 0;
+  const escolhidas = [0, Math.floor(recentes.length / 3), Math.floor((recentes.length * 2) / 3), recentes.length - 2].map((i) => recentes[i]);
+  let numero = 59001;
+  let feitas = 0;
+  for (const v of escolhidas) {
+    const item = v.itens[0];
+    const quantidade = Math.max(1, Math.floor(item.quantidade / 2));
+    const total = r2(quantidade * item.unitario);
+    const desconto = item.desconto ? r2(item.desconto * quantidade / item.quantidade) : 0;
+    const dia = dataIso(Math.min(hoje.getTime(), v.data.getTime() + 3 * DIA));
+    const r = await u.sql(`INSERT INTO ${T('principal', 'cad_nf')} SET FILIAL = ?, SERIE = 1, NUMERO_NF = ?, TRANSACAO = ?, CLI_FOR = 'C',
+        CODIGO_CLI_FOR = ?, DATA_EMISSAO = ?, DATA_SAIDA_ENTRADA = ?, DATA_CADASTRO = ?, SITUACAO_NFE = 'N',
+        TOTAL_PRODUTOS = ?, DESC_PROD = ?, TOTAL_NF = ?, FORMA_PAGAMENTO = 2, VAL_PROD_MANIP = ?, VEND1 = ?, CANCELADA = 'N', OBSERVACOES = ?`,
+    [tx.FILIAL, numero++, tx.CODIGO, v.cliente, dia, dia, dia, total, desconto, r2(total - desconto), total, v.vendedor, MARCA]);
+    await u.inserir('principal', 'vend_nf', [{ COD_NF: r.insertId, VENDEDOR: v.vendedor, SEQ: 1, BASE_PROD: r2(total - desconto) }]);
+    await u.inserir('principal', 'mvto_produtos', [{
+      CHAVE_MVTO: r.insertId, ITEM: 1, TIPO: 'F', ENT_SAI: 'E', PRODUTO: item.produto, UNIDADE: 'UN', CFOP: '1.202',
+      QUANTIDADE: quantidade, VALOR_UNITARIO: item.unitario, TOTAL: total, VALOR_DESCONTO: desconto,
+      CUSTO_MEDIO: r2(item.unitario * 0.55), ULT_CUSTO: r2(item.unitario * 0.57), SETOR: 1, DATA_MVTO: dia, MOV_SALDO: 'N',
+    }]);
+    feitas++;
+  }
+  return feitas;
 }
 
 module.exports = { gerar };

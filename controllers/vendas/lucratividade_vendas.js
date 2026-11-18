@@ -1,5 +1,7 @@
 const { comum } = require('./painel_vendas');
 
+const dev = require('./devolucoes_bi');
+
 const { PERMISSAO, CAMINHO, permissoes, filiaisDoUsuario, condicoes, consultar, dataValida, iso, n, r2, pri, pub } = comum;
 
 /*
@@ -14,6 +16,10 @@ const { PERMISSAO, CAMINHO, permissoes, filiaisDoUsuario, condicoes, consultar, 
  * líquido, custo (QUANTIDADE × CUSTO_MEDIO gravado no item), lucro = líquido − custo, % lucro = lucro / líquido e
  * frete (o do item ou o da nota rateado pelo valor dos produtos). "visao" agrupa por nota, produto, marca, grupo,
  * vendedor ou cliente; "margem_abaixo" deixa só as linhas da visão com % lucro abaixo do valor.
+ * Devoluções de venda do período (devolucoes_bi.js: transação D/E, na data da devolução, como o relatório
+ * Vendas/Custos/Lucros - Produtos do desktop): os itens delas entram com quantidade, valores, custo, lucro e frete
+ * negativos ("devolucao" = 1 nas visões de item e nota); notas e itens contam só as vendas; resumo.devolucoes traz
+ * o total devolvido.
  *
  * Permissões 394 (Dashboard de Vendas): .01 Acessar e .04 Visualizar valores financeiros são obrigatórias (a tela
  * é só de valores); .02/.03 ampliam o escopo para o departamento / todos; sem .05 o período é o mês atual.
@@ -21,17 +27,24 @@ const { PERMISSAO, CAMINHO, permissoes, filiaisDoUsuario, condicoes, consultar, 
 
 const LIMITE_EXPORTACAO = 50000;
 
-// Expressões de um item
-const LIQUIDO = '(mp.TOTAL - mp.VALOR_DESCONTO)';
-const CUSTO = '(mp.QUANTIDADE * mp.CUSTO_MEDIO)';
-const FRETE = 'IF(mp.FRETE <> 0, mp.FRETE, IF(nf.TOTAL_PRODUTOS > 0, nf.VALOR_FRETE * mp.TOTAL / nf.TOTAL_PRODUTOS, 0))';
+// Expressões de um item (devolução de venda com o sinal trocado)
+const S = (expr) => dev.assinado(expr);
+const LIQUIDO_BRUTO = '(mp.TOTAL - mp.VALOR_DESCONTO)';
+const LIQUIDO = S(LIQUIDO_BRUTO);
+const QUANTIDADE = S('mp.QUANTIDADE');
+const TOTAL = S('mp.TOTAL');
+const DESCONTO = S('mp.VALOR_DESCONTO');
+const CUSTO = S('(mp.QUANTIDADE * mp.CUSTO_MEDIO)');
+const FRETE = S('IF(mp.FRETE <> 0, mp.FRETE, IF(nf.TOTAL_PRODUTOS > 0, nf.VALOR_FRETE * mp.TOTAL / nf.TOTAL_PRODUTOS, 0))');
+const EH_DEVOLUCAO = `IF(${dev.DEVOLUCAO()}, 1, 0)`;
 const NOME_CLIENTE = "IFNULL(NULLIF(TRIM(c.APELIDO), ''), TRIM(c.NOME))";
 const NOME_VENDEDOR = "IFNULL(NULLIF(TRIM(v.NOME), ''), 'Sem vendedor')";
 
 const SOMAS = `
-    COUNT(DISTINCT nf.CODIGO) AS notas, COUNT(*) AS itens, SUM(mp.QUANTIDADE) AS quantidade,
-    SUM(mp.TOTAL) AS bruto, SUM(mp.VALOR_DESCONTO) AS desconto, SUM(${LIQUIDO}) AS liquido,
-    SUM(${CUSTO}) AS custo, SUM(${LIQUIDO} - ${CUSTO}) AS lucro, SUM(${FRETE}) AS frete`;
+    COUNT(DISTINCT ${dev.soVenda('nf.CODIGO')}) AS notas, SUM(1 - ${EH_DEVOLUCAO}) AS itens, SUM(${QUANTIDADE}) AS quantidade,
+    SUM(${TOTAL}) AS bruto, SUM(${DESCONTO}) AS desconto, SUM(${LIQUIDO}) AS liquido,
+    SUM(${CUSTO}) AS custo, SUM(${LIQUIDO} - ${CUSTO}) AS lucro, SUM(${FRETE}) AS frete,
+    SUM(${dev.daDevolucao(LIQUIDO_BRUTO)}) AS devolvido, SUM(${dev.daDevolucao('mp.QUANTIDADE')}) AS devolvido_quantidade`;
 
 /** Colunas de cada visão (o restante vem de SOMAS) e os campos de ordenação aceitos. */
 const VISOES = {
@@ -39,9 +52,9 @@ const VISOES = {
         campos: `nf.CODIGO AS nota_id, nf.DATA_EMISSAO AS data, nf.NUMERO_NF AS numero_nf, nf.FILIAL AS filial,
             mp.ITEM AS item, mp.PRODUTO AS produto, IFNULL(p.DESCRICAO, '') AS descricao, IFNULL(TRIM(m.DESCRICAO), '') AS marca,
             IFNULL(TRIM(g.NOME), '') AS grupo, ${NOME_CLIENTE} AS cliente, nf.CODIGO_CLI_FOR AS cliente_id,
-            vn.VENDEDOR AS vendedor_id, ${NOME_VENDEDOR} AS vendedor, mp.QUANTIDADE AS quantidade, mp.VALOR_UNITARIO AS unitario,
-            mp.CUSTO_MEDIO AS custo_medio, mp.TOTAL AS bruto, mp.VALOR_DESCONTO AS desconto, ${LIQUIDO} AS liquido,
-            ${CUSTO} AS custo, ${LIQUIDO} - ${CUSTO} AS lucro, ${FRETE} AS frete`,
+            vn.VENDEDOR AS vendedor_id, ${NOME_VENDEDOR} AS vendedor, ${QUANTIDADE} AS quantidade, mp.VALOR_UNITARIO AS unitario,
+            mp.CUSTO_MEDIO AS custo_medio, ${TOTAL} AS bruto, ${DESCONTO} AS desconto, ${LIQUIDO} AS liquido,
+            ${CUSTO} AS custo, ${LIQUIDO} - ${CUSTO} AS lucro, ${FRETE} AS frete, ${EH_DEVOLUCAO} AS devolucao`,
         agrupar: '',
         ordem: ['data', 'numero_nf', 'descricao', 'marca', 'grupo', 'cliente', 'vendedor', 'quantidade', 'unitario', 'custo_medio', 'custo', 'desconto', 'liquido', 'lucro', 'margem', 'frete'],
         padrao: 'data',
@@ -49,7 +62,7 @@ const VISOES = {
     notas: {
         campos: `nf.CODIGO AS chave, nf.DATA_EMISSAO AS data, nf.NUMERO_NF AS numero_nf, nf.FILIAL AS filial,
             MAX(${NOME_CLIENTE}) AS cliente, MAX(nf.CODIGO_CLI_FOR) AS cliente_id, MAX(vn.VENDEDOR) AS vendedor_id, MAX(${NOME_VENDEDOR}) AS vendedor,
-            ${SOMAS}`,
+            MAX(${EH_DEVOLUCAO}) AS devolucao, ${SOMAS}`,
         agrupar: 'nf.CODIGO',
         ordem: ['data', 'numero_nf', 'cliente', 'vendedor', 'itens', 'quantidade', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'margem', 'frete'],
         padrao: 'data',
@@ -156,7 +169,7 @@ function base(ctx, q) {
     }
     return `
       FROM ${pri()}.cad_nf nf
-      JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.GERAR_BI = 'S'
+      JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND ${dev.TRANSACAO()}
       JOIN ${pri()}.mvto_produtos mp ON mp.CHAVE_MVTO = nf.CODIGO AND mp.TIPO = 'F' AND IFNULL(mp.CANCELADA, 'N') <> 'S'
       LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO
       LEFT JOIN ${pub()}.cad_prod p ON p.CODIGO = mp.PRODUTO
@@ -172,10 +185,10 @@ const MARGEM = 'IF(x.liquido <> 0, x.lucro / x.liquido * 100, NULL)';
 
 function linha(l) {
     const saida = { ...l };
-    for (const k of ['quantidade', 'unitario', 'custo_medio', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'frete']) {
-        if (k in saida) saida[k] = k === 'quantidade' || k === 'unitario' || k === 'custo_medio' ? Number(n(saida[k]).toFixed(4)) : r2(saida[k]);
+    for (const k of ['quantidade', 'unitario', 'custo_medio', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'frete', 'devolvido', 'devolvido_quantidade']) {
+        if (k in saida) saida[k] = k === 'quantidade' || k === 'devolvido_quantidade' || k === 'unitario' || k === 'custo_medio' ? Number(n(saida[k]).toFixed(4)) : r2(saida[k]);
     }
-    for (const k of ['notas', 'itens']) if (k in saida) saida[k] = n(saida[k]);
+    for (const k of ['notas', 'itens', 'devolucao']) if (k in saida) saida[k] = n(saida[k]);
     saida.margem = saida.margem === null || saida.margem === undefined ? null : r2(saida.margem);
     if (saida.data) saida.data = String(saida.data).slice(0, 10);
     return saida;
@@ -207,7 +220,9 @@ module.exports.listar = async function (req, res) {
         const [linhas, [resumo]] = await Promise.all([
             consultar(`SELECT x.*, ${MARGEM} AS margem FROM (${interna}) x${corte} ORDER BY ${ordem} LIMIT ${limite} OFFSET ${offset}`, r),
             consultar(`SELECT COUNT(*) AS total, SUM(x.bruto) AS bruto, SUM(x.desconto) AS desconto, SUM(x.liquido) AS liquido,
-                    SUM(x.custo) AS custo, SUM(x.lucro) AS lucro, SUM(x.frete) AS frete, SUM(x.quantidade) AS quantidade
+                    SUM(x.custo) AS custo, SUM(x.lucro) AS lucro, SUM(x.frete) AS frete, SUM(x.quantidade) AS quantidade,
+                    ${visao === 'itens' ? 'SUM(IF(x.devolucao = 1, -x.liquido, 0))' : 'SUM(x.devolvido)'} AS devolvido,
+                    ${visao === 'itens' ? 'SUM(IF(x.devolucao = 1, -x.quantidade, 0))' : 'SUM(x.devolvido_quantidade)'} AS devolvido_quantidade
                   FROM (${interna}) x${corte}`, r),
         ]);
         const liquido = r2(resumo.liquido);
@@ -218,6 +233,7 @@ module.exports.listar = async function (req, res) {
             resumo: {
                 bruto: r2(resumo.bruto), desconto: r2(resumo.desconto), liquido, custo: r2(resumo.custo), lucro,
                 margem: liquido ? r2((lucro / liquido) * 100) : null, frete: r2(resumo.frete), quantidade: Number(n(resumo.quantidade).toFixed(4)),
+                devolvido: r2(resumo.devolvido), devolvido_quantidade: Number(n(resumo.devolvido_quantidade).toFixed(4)),
             },
             visao, data_inicial: ctx.ini, data_final: ctx.fim, escopo: ctx.escopo, escopos_permitidos: ctx.permitidos,
             sem_departamento: ctx.sem_departamento, permissoes: { periodo: ctx.perm.periodo },
