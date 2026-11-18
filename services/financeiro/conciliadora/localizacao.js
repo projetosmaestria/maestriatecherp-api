@@ -8,7 +8,7 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
  * Porta as regras de uControladorConciliadora.localizarRegistros/populaCDS do SAX desktop, com as consultas
  * em lote (o desktop faz uma consulta por pagamento). Para cada pagamento da Conciliadora:
  *   1. vínculo já gravado (item_conciliacao_conciliadora de conciliação não estornada) OU
- *      PIX: data do lançamento = data do pagamento + autorização = Terminal + valor bruto igual;
+ *      PIX (regra da web, diferente do desktop — ver abaixo);
  *      demais: DOC_CARTAO = Nsu + AUTORIZACAO_CARTAO = Autorizacao + PARCELA (Parcela 0 vale 1);
  *   2. sem nada (e não PIX): NSU preenchido no lançamento = Nsu, ou lançamento sem NSU com a mesma autorização,
  *      sempre com a mesma parcela;
@@ -21,17 +21,28 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
  * o lançamento candidato, para o usuário entender o que falta.
  *
  * Comparações seguem o MySQL do desktop (latin1, sem diferenciar maiúsculas e ignorando espaços à direita).
+ *
+ * PIX: o desktop exige data do lançamento = data do pagamento e autorização = Terminal, mas a Conciliadora manda o
+ * Terminal "Não Informado" na maioria dos PIX e o lançamento é feito na data da venda (eletran2015, set–nov/2026: só
+ * 34% dos PIX conciliados batiam; o resto era ligado à mão). Na web: lançamento da filial com o mesmo valor bruto na
+ * data da venda (sem nenhum, na data do pagamento); a autorização = Terminal só quando o Terminal vem informado; entre
+ * os achados, ficam os de cartão com "PIX" no nome, se houver. Lançamento já conciliado ou com vínculo manual para
+ * outro pagamento não entra (na mesma simulação: 92% certos, 0 errados com esse filtro de ocupados).
  */
 
 const P = () => bancoEmpresa.prefixo();
 const FIN = () => `${P()}_financeiro`;
 const PRI = () => `${P()}_principal`;
 const LOTE = 1000;
+// Terminal que a Conciliadora manda quando não sabe a maquininha (comum no PIX)
+const terminalInformado = (t) => !!t && !/^n(a|ã)o informado$/i.test(String(t).trim());
 
 const texto = (v) => String(v ?? '').trim();
 // Igualdade de VARCHAR do MySQL (latin1_swedish_ci, PAD SPACE): sem diferenciar maiúsculas e sem espaços à direita
 const chave = (v) => (v === null || v === undefined ? null : String(v).replace(/ +$/, '').toLowerCase());
 const vazio = (v) => !chave(v);
+// Id do pagamento: o desktop grava "9271535947.00" e a web "9271535947"
+const chaveId = (v) => String(chave(v) ?? '').replace(/\.0+$/, '');
 const centavos = (v) => Math.round(Number(v || 0) * 100);
 const numero = (v) => Number(v || 0);
 
@@ -171,7 +182,7 @@ async function localizar(empresaId, pagamentos, {
     for (const lote of lotes(movsVinculo)) linhasVinculo.push(...await lancamentos('conta.FILIAL = :filial AND cm.CODIGO IN (:lote)', { filial, lote }));
     const porMov = agrupar(linhasVinculo, (l) => l.mov);
 
-    // 2. Candidatos por NSU / autorização (cartão) e por autorização + data (PIX), na filial
+    // 2. Candidatos por NSU / autorização (cartão) e por data + valor (PIX), na filial
     const cartoes = pagamentos.filter((p) => !p.pix);
     const pix = pagamentos.filter((p) => p.pix);
     const nsus = [...new Set(cartoes.map((p) => p.nsu).filter((n) => n !== ''))];
@@ -188,16 +199,34 @@ async function localizar(empresaId, pagamentos, {
         candidatos.push(...await lancamentos(
             "conta.FILIAL = :filial AND cm.AUTORIZACAO_CARTAO IN (:lote) AND COALESCE(cm.DOC_CARTAO, '') = ''", { filial, lote }));
     }
-    const terminais = [...new Set(pix.map((p) => p.terminal))];
-    const datasPix = [...new Set(pix.map((p) => p.data_pagamento).filter(Boolean))];
-    for (const lote of lotes(terminais)) {
-        if (!datasPix.length) break;
-        candidatos.push(...await lancamentos(
-            'conta.FILIAL = :filial AND cm.AUTORIZACAO_CARTAO IN (:lote) AND cm.DATA_LANCAMENTO IN (:datas)', { filial, lote, datas: datasPix }));
+    // PIX: lançamentos da filial nas datas da venda e do pagamento com os valores dos PIX (usa o índice da data)
+    const datasPixVenda = [...new Set(pix.flatMap((p) => [p.data_venda, p.data_pagamento]).filter(Boolean))];
+    const valoresPix = [...new Set(pix.map((p) => (centavos(p.valor_bruto) / 100).toFixed(2)))];
+    const linhasPix = [];
+    for (const lote of lotes(valoresPix)) {
+        if (!datasPixVenda.length) break;
+        linhasPix.push(...await lancamentos(
+            'conta.FILIAL = :filial AND cm.DATA_LANCAMENTO IN (:datas) AND cm.VALOR_BRUTO IN (:lote)', { filial, lote, datas: datasPixVenda }));
+    }
+    const pixPorDataValor = agrupar(linhasPix, (l) => `${l.data_lancamento}|${centavos(l.valor_bruto)}`);
+    // Lançamentos já usados: conciliação não estornada ou vínculo manual, com o pagamento que os usa
+    const usadoPor = new Map();
+    const movsPix = [...new Set(linhasPix.map((l) => l.mov))];
+    for (const lote of lotes(movsPix)) {
+        const usados = await db_financeiro.query(`
+            SELECT i.MOVIMENTO_CARTAO_ID AS mov, i.REGISTRO_CONCILIADORA_ID AS registro
+              FROM ${PRI()}.item_conciliacao_conciliadora i
+             INNER JOIN ${PRI()}.conciliacao_conciliadora c ON c.ID = i.CONCILIACAO_CONCILIADORA_ID
+             WHERE i.MOVIMENTO_CARTAO_ID IN (:lote) AND c.STATUS <> 'ESTORNADO'
+               ${ignorarConciliacoesDesde ? 'AND c.ID < :limite' : ''}
+        `, { type: QueryTypes.SELECT, replacements: { lote, limite: ignorarConciliacoesDesde } });
+        for (const u of usados) {
+            if (!usadoPor.has(u.mov)) usadoPor.set(u.mov, new Set());
+            usadoPor.get(u.mov).add(chaveId(u.registro));
+        }
     }
     const porNsu = agrupar(candidatos.filter((l) => !vazio(l.nsu)), (l) => chaveNsu(l.nsu));
     const porAutSemNsu = agrupar(candidatos.filter((l) => vazio(l.nsu)), (l) => chave(l.autorizacao) ?? '\u0000');
-    const porAut = agrupar(candidatos, (l) => chave(l.autorizacao) ?? '\u0000');
 
     // 3. Vínculos manuais (tabela do desktop; bases antigas podem não ter)
     const manualDe = new Map();
@@ -215,6 +244,30 @@ async function localizar(empresaId, pagamentos, {
     // O vínculo manual não filtra a filial (como no desktop)
     for (const lote of lotes(movsManuais)) linhasManuais.push(...await lancamentos('cm.CODIGO IN (:lote)', { lote }));
     const porMovManual = agrupar(linhasManuais, (l) => l.mov);
+    if (movsPix.length && await temVinculoManual()) {
+        for (const lote of lotes(movsPix)) {
+            const manuais = await db_financeiro.query(`
+                SELECT MOVIMENTO_CARTAO_ID AS mov, CONCILIADORA_ID AS registro
+                  FROM ${PRI()}.conciliacao_manual_conciliadora WHERE MOVIMENTO_CARTAO_ID IN (:lote)
+            `, { type: QueryTypes.SELECT, replacements: { lote } });
+            for (const u of manuais) {
+                if (!usadoPor.has(u.mov)) usadoPor.set(u.mov, new Set());
+                usadoPor.get(u.mov).add(chaveId(u.registro));
+            }
+        }
+    }
+    const usadoPorOutro = (l, p) => [...(usadoPor.get(l.mov) || [])].some((r) => r !== chaveId(p.id));
+    const candidatosPix = (p) => {
+        for (const [data, nome] of [[p.data_venda, 'pix_venda'], [p.data_pagamento, 'pix_pagamento']]) {
+            if (!data) continue;
+            let c = (pixPorDataValor.get(`${data}|${centavos(p.valor_bruto)}`) || []).filter((l) => !usadoPorOutro(l, p));
+            if (terminalInformado(p.terminal)) c = c.filter((l) => chave(l.autorizacao) === chave(p.terminal));
+            const doCartaoPix = c.filter((l) => /pix/i.test(texto(l.cartao_nome)));
+            if (doCartaoPix.length) c = doCartaoPix;
+            if (c.length) return { linhas: c, regra: nome };
+        }
+        return { linhas: [], regra: 'pix_venda' };
+    };
 
     const m = centavos(margem);
     const diferenca = (l, valor) => Math.abs(centavos(valor) - centavos(l.valor_bruto));
@@ -237,9 +290,7 @@ async function localizar(empresaId, pagamentos, {
         let regra = null;
         let automaticas;
         if (p.pix) {
-            automaticas = (porAut.get(chave(p.terminal) ?? '\u0000') || []).filter((l) =>
-                l.data_lancamento === p.data_pagamento && centavos(l.valor_bruto) === centavos(p.valor_bruto));
-            regra = 'pix';
+            ({ linhas: automaticas, regra } = candidatosPix(p));
         } else {
             automaticas = (porNsu.get(chaveNsu(p.nsu)) || []).filter((l) =>
                 chave(l.autorizacao) === chave(p.autorizacao) && Number(l.parcela) === parcela);
