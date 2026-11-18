@@ -1,5 +1,6 @@
 const { comum } = require('./painel_vendas');
 const { contexto } = require('./lucratividade_vendas');
+const dev = require('./devolucoes_bi');
 
 const { condicoes, consultar, iso, n, r2, pri, pub, mesAnterior, anoAnterior, comparar, comparativoAnual } = comum;
 
@@ -16,6 +17,9 @@ const { condicoes, consultar, iso, n, r2, pri, pub, mesAnterior, anoAnterior, co
  * dele é do período. Lucro/margem: valor menos QUANTIDADE × CUSTO_MEDIO do item, só quando o período tem itens com
  * custo (muitas empresas não cadastram custo de serviço) e com a permissão 394.04.
  * Comparações: mesmo período do mês anterior e do ano anterior.
+ * Devoluções de venda do período (devolucoes_bi.js: transação D/E, na data da devolução, como o relatório de
+ * venda/custo/lucro de serviços do desktop) subtraem valor, quantidade e custo; notas, clientes e "novos" contam só
+ * as vendas; o total devolvido vem em indicadores.devolucoes.
  * Serviços recorrentes: o mesmo serviço faturado para o mesmo cliente em pelo menos 3 dos 6 meses até o fim do
  * período (mensalidades, contratos, locações); mensalidade = valor na janela ÷ meses faturados.
  *
@@ -26,7 +30,13 @@ const { condicoes, consultar, iso, n, r2, pri, pub, mesAnterior, anoAnterior, co
 const LIMITE_B = 95;
 const JANELA_RECORRENCIA = 6;
 const MESES_RECORRENCIA = 3;
-const VALOR = '(ms.TOTAL - ms.VALOR_DESCONTO)';
+const VALOR_BRUTO = '(ms.TOTAL - ms.VALOR_DESCONTO)';
+// Venda soma, devolução de venda subtrai
+const VALOR = dev.assinado(VALOR_BRUTO);
+const QTD = dev.assinado('ms.QUANTIDADE');
+const CUSTO = dev.assinado('(ms.QUANTIDADE * ms.CUSTO_MEDIO)');
+const NOTA_VENDA = dev.soVenda('nf.CODIGO');
+const CLIENTE_VENDA = dev.soVenda('nf.CODIGO_CLI_FOR');
 const NOME_CLIENTE = "IFNULL(NULLIF(TRIM(c.APELIDO), ''), NULLIF(TRIM(c.NOME), ''))";
 const p2 = (x) => String(x).padStart(2, '0');
 
@@ -49,7 +59,7 @@ function filtros(ctx, q) {
 /** FROM/WHERE dos itens de serviço faturados no período :ini–:fim, com o escopo, as empresas e os filtros. */
 const DE = (ctx) => `
       FROM ${pri()}.cad_nf nf
-      JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.GERAR_BI = 'S'
+      JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND ${dev.TRANSACAO()}
       JOIN ${pri()}.mvto_servicos ms ON ms.CHAVE_MVTO = nf.CODIGO AND IFNULL(ms.CANCELADA, 'N') <> 'S'
       LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO
       LEFT JOIN ${pub()}.cad_serv s ON s.CODIGO = ms.SERVICO
@@ -61,14 +71,16 @@ async function indicadores(ctx, ini, fim) {
     const r = { ...ctx.replacements, ini, fim };
     const [[a], [novos]] = await Promise.all([
         consultar(`
-            SELECT COUNT(DISTINCT nf.CODIGO) AS notas, IFNULL(SUM(${VALOR}), 0) AS faturado, IFNULL(SUM(ms.QUANTIDADE), 0) AS quantidade,
-                   COUNT(*) AS itens, COUNT(DISTINCT nf.CODIGO_CLI_FOR) AS clientes, COUNT(DISTINCT ms.SERVICO) AS servicos,
-                   IFNULL(SUM(ms.QUANTIDADE * ms.CUSTO_MEDIO), 0) AS custo, IFNULL(SUM(ms.CUSTO_MEDIO > 0), 0) AS com_custo
+            SELECT COUNT(DISTINCT ${NOTA_VENDA}) AS notas, IFNULL(SUM(${VALOR}), 0) AS faturado, IFNULL(SUM(${QTD}), 0) AS quantidade,
+                   IFNULL(SUM(${dev.DEVOLUCAO()} = 0), 0) AS itens, COUNT(DISTINCT ${CLIENTE_VENDA}) AS clientes,
+                   COUNT(DISTINCT ${dev.soVenda('ms.SERVICO')}) AS servicos,
+                   IFNULL(SUM(${CUSTO}), 0) AS custo, IFNULL(SUM(ms.CUSTO_MEDIO > 0), 0) AS com_custo,
+                   ${dev.camposDevolucao({ valor: VALOR_BRUTO, quantidade: 'ms.QUANTIDADE' })}
             ${DE(ctx)}`, r),
         // Primeira nota com serviço do cliente dentro do período (em qualquer empresa e vendedor)
         consultar(`
             SELECT COUNT(*) AS novos
-              FROM (SELECT DISTINCT nf.CLI_FOR AS cf, nf.CODIGO_CLI_FOR AS cli ${DE(ctx)}) x
+              FROM (SELECT DISTINCT nf.CLI_FOR AS cf, nf.CODIGO_CLI_FOR AS cli ${DE(ctx)} AND NOT ${dev.DEVOLUCAO()}) x
              WHERE NOT EXISTS (
                    SELECT 1 FROM ${pri()}.cad_nf a
                      JOIN ${pri()}.transacoes ta ON ta.CODIGO = a.TRANSACAO AND ta.FILIAL = a.FILIAL AND ta.GERAR_BI = 'S'
@@ -77,7 +89,7 @@ async function indicadores(ctx, ini, fim) {
     ]);
     const res = {
         faturado: r2(a.faturado), notas: n(a.notas), quantidade: r2(a.quantidade), itens: n(a.itens), clientes: n(a.clientes),
-        servicos: n(a.servicos), novos: n(novos.novos), com_custo: n(a.com_custo),
+        servicos: n(a.servicos), novos: n(novos.novos), com_custo: n(a.com_custo), devolucoes: dev.resumoDevolucao(a),
     };
     res.recorrentes = res.clientes - res.novos;
     res.ticket = res.notas ? r2(res.faturado / res.notas) : 0;
@@ -96,9 +108,9 @@ async function indicadores(ctx, ini, fim) {
 /** Ranking de clientes (Pareto/ABC) com a posição no mesmo período do ano anterior. */
 async function clientes(ctx, pareto, iniAno, fimAno) {
     const r = ctx.replacements;
-    const agrupado = `SELECT nf.CODIGO_CLI_FOR AS cliente, SUM(${VALOR}) AS faturado, COUNT(DISTINCT nf.CODIGO) AS notas,
-                             SUM(ms.QUANTIDADE) AS quantidade, MAX(nf.DATA_EMISSAO) AS ultima ${DE(ctx)} GROUP BY nf.CODIGO_CLI_FOR`;
-    const [linhas, anteriores] = await Promise.all([
+    const agrupado = `SELECT nf.CODIGO_CLI_FOR AS cliente, SUM(${VALOR}) AS faturado, COUNT(DISTINCT ${NOTA_VENDA}) AS notas,
+                             SUM(${QTD}) AS quantidade, MAX(${dev.soVenda('nf.DATA_EMISSAO')}) AS ultima ${DE(ctx)} GROUP BY nf.CODIGO_CLI_FOR`;
+    const [todas, anteriores] = await Promise.all([
         consultar(`
             SELECT x.*, ${NOME_CLIENTE} AS nome, TRIM(c.NOME) AS razao,
                    CONCAT_WS(' - ', NULLIF(TRIM(c.CIDADE), ''), NULLIF(TRIM(c.ESTADO), '')) AS cidade
@@ -106,7 +118,9 @@ async function clientes(ctx, pareto, iniAno, fimAno) {
              ORDER BY x.faturado DESC, x.cliente`, r),
         consultar(`SELECT x.cliente, x.faturado FROM (${agrupado}) x ORDER BY x.faturado DESC, x.cliente`, { ...r, ini: iniAno, fim: fimAno }),
     ]);
-    const posicaoAnterior = new Map(anteriores.map((l, i) => [n(l.cliente), { posicao: i + 1, faturado: r2(l.faturado) }]));
+    const posicaoAnterior = new Map(anteriores.filter((l) => n(l.faturado) > 0).map((l, i) => [n(l.cliente), { posicao: i + 1, faturado: r2(l.faturado) }]));
+    // Ranking e curva ABC só com o líquido positivo; cliente só com devolução no período soma no total
+    const { ranking: linhas, fora } = dev.separarRanking(todas);
     const total = linhas.reduce((s, l) => s + n(l.faturado), 0);
     let acumulado = 0;
     const classes = { A: { clientes: 0, faturado: 0 }, B: { clientes: 0, faturado: 0 }, C: { clientes: 0, faturado: 0 } };
@@ -130,7 +144,7 @@ async function clientes(ctx, pareto, iniAno, fimAno) {
     });
     for (const k of Object.keys(classes)) classes[k].faturado = r2(classes[k].faturado);
     return {
-        ranking, classes, total: r2(total),
+        ranking, classes, total: r2(total + fora.faturado), total_ranking: r2(total), fora_ranking: fora,
         clientes_pareto: classes.A.clientes, faturado_pareto: classes.A.faturado,
         percentual_clientes_pareto: ranking.length ? r2((classes.A.clientes / ranking.length) * 100) : 0,
     };
@@ -140,8 +154,8 @@ async function clientes(ctx, pareto, iniAno, fimAno) {
 async function servicos(ctx, iniAno, fimAno) {
     const r = ctx.replacements;
     const sql = `SELECT ms.SERVICO AS codigo, MAX(TRIM(s.APLICACAO)) AS nome, MAX(IFNULL(s.GRUPO, 0)) AS grupo, MAX(TRIM(g.NOME)) AS grupo_nome,
-                        SUM(${VALOR}) AS faturado, SUM(ms.QUANTIDADE) AS quantidade, COUNT(DISTINCT nf.CODIGO) AS notas,
-                        COUNT(DISTINCT nf.CODIGO_CLI_FOR) AS clientes, SUM(ms.QUANTIDADE * ms.CUSTO_MEDIO) AS custo, SUM(ms.CUSTO_MEDIO > 0) AS com_custo
+                        SUM(${VALOR}) AS faturado, SUM(${QTD}) AS quantidade, COUNT(DISTINCT ${NOTA_VENDA}) AS notas,
+                        COUNT(DISTINCT ${CLIENTE_VENDA}) AS clientes, SUM(${CUSTO}) AS custo, SUM(ms.CUSTO_MEDIO > 0) AS com_custo
                    ${DE(ctx).replace('WHERE', `LEFT JOIN ${pub()}.cad_sgru g ON g.CODIGO = s.GRUPO\n     WHERE`)}
                   GROUP BY ms.SERVICO`;
     const [linhas, anteriores] = await Promise.all([consultar(sql, r), consultar(sql, { ...r, ini: iniAno, fim: fimAno })]);
@@ -199,8 +213,8 @@ async function recorrentes(ctx) {
     const penultimo = iso(new Date(fimMes.getFullYear(), fimMes.getMonth() - 1, 1)).slice(0, 7);
     const linhas = await consultar(`
         SELECT x.*, ${NOME_CLIENTE} AS cliente_nome, TRIM(s2.APLICACAO) AS servico_nome
-          FROM (SELECT nf.CODIGO_CLI_FOR AS cliente, ms.SERVICO AS servico, COUNT(DISTINCT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m')) AS meses,
-                       SUM(${VALOR}) AS faturado, MIN(nf.DATA_EMISSAO) AS primeira, MAX(nf.DATA_EMISSAO) AS ultima
+          FROM (SELECT nf.CODIGO_CLI_FOR AS cliente, ms.SERVICO AS servico, COUNT(DISTINCT ${dev.soVenda("DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m')")}) AS meses,
+                       SUM(${VALOR}) AS faturado, MIN(${dev.soVenda('nf.DATA_EMISSAO')}) AS primeira, MAX(${dev.soVenda('nf.DATA_EMISSAO')}) AS ultima
                   ${DE(ctx)} GROUP BY nf.CODIGO_CLI_FOR, ms.SERVICO HAVING meses >= ${MESES_RECORRENCIA}) x
           LEFT JOIN ${pub()}.cad_clie c ON c.CODIGO = x.cliente
           LEFT JOIN ${pub()}.cad_serv s2 ON s2.CODIGO = x.servico
@@ -247,8 +261,8 @@ module.exports.painel = async function (req, res) {
         const fimAno = anoAnterior(fim);
 
         const porMes = (de, ate) => consultar(`
-            SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m') AS mes, COUNT(DISTINCT nf.CODIGO) AS notas, SUM(${VALOR}) AS faturado,
-                   SUM(ms.QUANTIDADE) AS quantidade
+            SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m') AS mes, COUNT(DISTINCT ${NOTA_VENDA}) AS notas, SUM(${VALOR}) AS faturado,
+                   SUM(${QTD}) AS quantidade
             ${DE(ctx)} GROUP BY mes ORDER BY mes`, { ...r, ini: de, fim: ate });
         const fimData = new Date(`${fim}T12:00:00`);
         const anoFim = fimData.getFullYear();
@@ -257,10 +271,10 @@ module.exports.painel = async function (req, res) {
         const [atual, anterior, doAno, mensal, diario, anual, comparativo, cli, serv, rec] = await Promise.all([
             indicadores(ctx, ini, fim), indicadores(ctx, iniAnt, fimAnt), indicadores(ctx, iniAno, fimAno),
             porMes(ini12, fim),
-            consultar(`SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m-%d') AS dia, COUNT(DISTINCT nf.CODIGO) AS notas, SUM(${VALOR}) AS faturado,
-                              SUM(ms.QUANTIDADE) AS quantidade ${DE(ctx)} GROUP BY dia ORDER BY dia`, r),
-            consultar(`SELECT YEAR(nf.DATA_EMISSAO) AS ano, COUNT(DISTINCT nf.CODIGO) AS notas, SUM(${VALOR}) AS faturado,
-                              SUM(ms.QUANTIDADE) AS quantidade ${DE(ctx)} GROUP BY ano ORDER BY ano`, { ...r, ini: `${anoFim - 4}-01-01`, fim }),
+            consultar(`SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m-%d') AS dia, COUNT(DISTINCT ${NOTA_VENDA}) AS notas, SUM(${VALOR}) AS faturado,
+                              SUM(${QTD}) AS quantidade ${DE(ctx)} GROUP BY dia ORDER BY dia`, r),
+            consultar(`SELECT YEAR(nf.DATA_EMISSAO) AS ano, COUNT(DISTINCT ${NOTA_VENDA}) AS notas, SUM(${VALOR}) AS faturado,
+                              SUM(${QTD}) AS quantidade ${DE(ctx)} GROUP BY ano ORDER BY ano`, { ...r, ini: `${anoFim - 4}-01-01`, fim }),
             comparativoAnual(porMes, anoFim),
             clientes(ctx, pareto, iniAno, fimAno),
             servicos(ctx, iniAno, fimAno),
@@ -278,6 +292,7 @@ module.exports.painel = async function (req, res) {
 
         const indicadoresSaida = comparar(atual, anterior, doAno,
             ['faturado', 'quantidade', 'notas', 'ticket', 'clientes', 'novos', 'recorrentes', 'lucro', 'itens'], ['margem', 'recompra']);
+        indicadoresSaida.devolucoes = { ...atual.devolucoes, anterior: anterior.devolucoes.valor, ano_anterior: doAno.devolucoes.valor };
 
         res.json({
             data_inicial: ini, data_final: fim,

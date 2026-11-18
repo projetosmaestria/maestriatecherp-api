@@ -91,3 +91,29 @@ test('dois lançamentos iguais livres: vários lançamentos, o usuário escolhe'
     expect(r.motivo).toBe('varios_lancamentos');
     expect(r.ocorrencias).toBe(2);
 });
+
+describe('ajuste da adquirente', () => {
+    const ajuste = (extra = {}) => normalizar({
+        Id: '9222164326.00', Modalidade: 'Débito', TipoTransacao: 'Cancelamento', Observacao: 'Ajuste Taxas e encargos', DataVenda: '2026-10-01',
+        DataPagamento: '2026-10-02', ValorBruto: '-93.01', ValorLiquido: '-93.01', Autorizacao: '000000', Nsu: null, ResumoVenda: '63971196766', ...extra,
+    });
+
+    test('negativo, sem NSU e de cancelamento/ajuste: marcado como ajuste, com tipo, observação e resumo de venda', () => {
+        expect(ajuste()).toMatchObject({ ajuste: true, tipo_transacao: 'Cancelamento', observacao: 'Ajuste Taxas e encargos', resumo_venda: '63971196766' });
+        expect(ajuste({ Nsu: '3255' }).ajuste).toBe(false); // estorno de venda com NSU continua procurando o lançamento
+        expect(ajuste({ ValorBruto: 93.01 }).ajuste).toBe(false);
+        expect(ajuste({ TipoTransacao: 'Venda', Observacao: null }).ajuste).toBe(false);
+    });
+
+    test('não casa pela autorização "000000" com lançamento sem NSU', async () => {
+        banco();
+        db.query.mockImplementation(async (sql) => {
+            if (/information_schema/.test(sql)) return [{ n: 1 }];
+            if (/COALESCE\(cm\.DOC_CARTAO, ''\) = ''/.test(sql)) return [lanc(5, { nsu: '', autorizacao: '000000', valor_bruto: '-93.01', cartao_nome: 'VISA' })];
+            return [];
+        });
+        const [r] = await localizar(3, [ajuste()]);
+        expect(r.situacao).toBe('NAO_LOCALIZADO');
+        expect(r.lancamento).toBeUndefined();
+    });
+});
