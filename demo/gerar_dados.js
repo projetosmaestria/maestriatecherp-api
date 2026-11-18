@@ -50,6 +50,7 @@ const ETAPAS = [
   ['PPCP: previsão de carregamento (pedidos de comunicação visual com projeto, dealers, OPs com a etapa CARREGAMENTO e insumos)', require('./dados/previsao_carregamento')],
   ['Grades: uniforme com 35 variações, portão com composição e serviços, sem preço na tabela padrão, sem NCM, inativa com variação ativa, sem variação e estoque fora do estoque atual', require('./dados/grades')],
   ['Características de grade: Estampa enviada ao site (valor com estrutura do item, valor sem uso, valor renomeado pelo desktop com variações fora da lista) na grade Camiseta estampada com modelo de nome, e Sabor sem uso (pela API)', require('./dados/caracteristicas_grade')],
+  ['Segmentação de grade: 25 meses de notas de saída das variações das grades (Pareto, curva ABC e posição no ano anterior; uma grade só vende no último ano)', require('./dados/grades_analise')],
   ['Cadastros auxiliares de produtos: marca, grupo, categoria e unidade sem uso, marca e grupo inativos com produtos ativos, Site e Gera lote de produção, subgrupo sem grupo e a unidade CX numa grade (pela API)', require('./dados/cadastros_produto')],
   ['Redes/grupos: logos fictícias (iniciais na cor da marca) em Rede Auto Prime e Concessionárias Vale Sul, pela API', require('./dados/redes_logo')],
   ['Imobiliária: tipos de administração (Própria e Administrada da empresa 1, Própria da empresa 2) e imóveis usando os tipos', require('./dados/imobiliaria')],
