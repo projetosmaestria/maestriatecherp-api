@@ -256,7 +256,9 @@ async function estornar(pedido, opcoes = {}) {
 	return opcoes.transaction ? estornarNaTransacao(pedido, opcoes) : b.comTravaCodBaixa(() => estornarNaTransacao(pedido, opcoes));
 }
 
-async function estornarNaTransacao({ tipo, codigo }, { transaction = null } = {}) {
+// restaurar: { desconto, juros, multa, acrescimo } de antes da baixa (rotina que gravou esses ajustes na baixa, ex.:
+// conciliação marketplace); sem ele, o título fica com os ajustes da baixa, como o desktop
+async function estornarNaTransacao({ tipo, codigo }, { transaction = null, restaurar = null } = {}) {
 	if (!NOME[tipo]) throw new b.ErroBaixa(422, 'Tipo de título inválido (R = a receber, P = a pagar).');
 	return b.emTransacao(transaction, async (t) => {
 		const tit = await titulo.ler(t, tipo, codigo, { travar: true });
@@ -306,6 +308,7 @@ async function estornarNaTransacao({ tipo, codigo }, { transaction = null } = {}
 			}
 		}
 		await titulo.limparBaixa(t, tipo, tit.codigo);
+		if (restaurar) await titulo.restaurarAjustes(t, tipo, tit.codigo, restaurar);
 		const comissaoEstorno = tipo === 'R' ? await comissao.bloquearNoEstorno(t, tit) : null;
 		const saldos = {};
 		for (const s of sessoes) saldos[s] = await caixa.gravarSaldos(t, s);

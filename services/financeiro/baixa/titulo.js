@@ -72,6 +72,21 @@ async function limparBaixa(t, tipo, codigo, { ajustes = false } = {}) {
 	return linhas;
 }
 
+/**
+ * Volta desconto, juros, multa e acréscimo do título aos valores de antes da baixa (estorno de uma rotina que gravou
+ * esses ajustes na baixa, ex.: diferença da conciliação marketplace). Só os campos informados.
+ */
+async function restaurarAjustes(t, tipo, codigo, { desconto, juros, multa, acrescimo } = {}) {
+	const sets = [];
+	const repl = { codigo: Number(codigo) || 0 };
+	if (desconto !== undefined) { sets.push('DESCONTO = :desconto'); repl.desconto = b.r2(desconto); }
+	if (juros !== undefined) { sets.push('JUROS = :juros'); repl.juros = b.r2(juros); }
+	if (multa !== undefined) { sets.push('VALOR_MULTA = :multa'); repl.multa = b.r2(multa); }
+	if (acrescimo !== undefined && tipo === 'R') { sets.push('ACRESCIMO = :acrescimo'); repl.acrescimo = b.r2(acrescimo); }
+	if (!sets.length) return 0;
+	return b.executar(`UPDATE ${tabela(tipo)} SET ${sets.join(', ')} WHERE CODIGO = :codigo`, repl, t);
+}
+
 /** Tira de títulos o vínculo com uma sessão de caixa (exclusão de sessão do desktop). */
 async function soltarDoCaixa(t, tipo, sessao) {
 	return b.executar(`UPDATE ${tabela(tipo)} SET COD_CAIXA = 0 WHERE COD_CAIXA = :sessao`, { sessao: Number(sessao) || 0 }, t);
@@ -126,6 +141,19 @@ async function desvincularCaixa(t, id) {
 /** Exclui um título a pagar gerado pela própria rotina (taxa/antecipação da conciliadora), já sem vínculos. */
 async function excluirPagarGerado(t, codigo) {
 	return b.executar(`DELETE FROM ${b.FIN()}.ct_pagar WHERE CODIGO = :codigo`, { codigo: Number(codigo) || 0 }, t);
+}
+
+/**
+ * Exclui um título a receber gerado pela própria rotina (venda do Full sem título, na conciliação marketplace), já
+ * estornado e sem vínculos de baixa. Recusa (409) o que estiver baixado ou com baixa ligada.
+ */
+async function excluirReceberGerado(t, codigo) {
+	const tit = await ler(t, 'R', codigo, { travar: true });
+	if (!tit) return 0;
+	const [v] = await b.consultar(`SELECT (SELECT COUNT(*) FROM ${b.FIN()}.contas_mvtos WHERE PAGAR_RECEB = 'R' AND CT_PAGAR_RECEB = :c)
+		+ (SELECT COUNT(*) FROM ${b.FIN()}.caixas_mvtos WHERE PAGAR_RECEB = 'R' AND CT_PAGAR_RECEB = :c) AS qtd`, { c: tit.codigo }, t);
+	if (tit.baixado || Number(v && v.qtd) > 0) throw new b.ErroBaixa(409, `O título a receber ${tit.codigo} está baixado: estorne a baixa antes de excluí-lo.`);
+	return b.executar(`DELETE FROM ${b.FIN()}.ct_receb WHERE CODIGO = :codigo`, { codigo: tit.codigo }, t);
 }
 
 /**
@@ -383,5 +411,5 @@ module.exports = {
 	originadores, proximoGrupo, segundoAgrupamentoPago, mudarAgrupOrigem, baixarOriginador, inserirRestanteOriginador, vincularOriginadores, limparBaixaReceber,
 	inserirReceber, dividirParcial, juntarParcial,
 	TABELA, ler, baixado, gravarBaixa, limparBaixa, soltarDoCaixa, vincularConta, vincularCaixa, vinculosConta, vinculosCaixa,
-	outrosUsos, desvincularConta, desvincularCaixa, excluirPagarGerado, inserirPagar,
+	outrosUsos, desvincularConta, desvincularCaixa, excluirPagarGerado, inserirPagar, restaurarAjustes, excluirReceberGerado,
 };
