@@ -2,13 +2,15 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const ordens = require('../../services/imobiliaria/ordem_locacao');
+const faturamento = require('../../services/imobiliaria/ordem_locacao_faturamento');
 const filtrosOrdem = require('./ordem_locacao_filtros');
 
 /*
  * Imobiliária > Ordens de Faturamento > Aluguéis: só a parte HTTP (permissão, empresas liberadas, leitura da requisição,
  * resposta e auditoria). As regras ficam em services/imobiliaria/ordem_locacao.js. Tudo segue as empresas liberadas
  * ao usuário (Colaboradores > Liberação de filial), pela empresa da ordem (filiais.condicao(req, 'O.LIG_ID_FILIAL')).
- * Fase 1 do SAX Web: prévia (455.06), faturamento definitivo (455.07) e estornos (455.08) continuam no SAX desktop.
+ * Prévia (455.06) e faturamento definitivo (455.07): regras em services/imobiliaria/ordem_locacao_faturamento.js.
+ * Estornos (455.08) continuam no SAX desktop.
  */
 
 // Parâmetros > Colaboradores > Configurar Permissões > Aba Imobiliária > Faturamento > 455 - Aluguéis (IMOBILIARIA-TREEVIEW.TRV)
@@ -18,6 +20,8 @@ const PERMISSAO = {
 	novo: { codigo: '455.02', funcao: 'Novo (455.02)', acao: 'cadastrar ordens de faturamento de aluguel' },
 	alterar: { codigo: '455.03', funcao: 'Alterar (455.03)', acao: 'alterar ordens de faturamento de aluguel' },
 	excluir: { codigo: '455.04', funcao: 'Excluir (455.04)', acao: 'excluir ordens de faturamento de aluguel' },
+	previa: { codigo: '455.06', funcao: 'Prévia (455.06)', acao: 'gerar a prévia do faturamento das ordens de aluguel' },
+	definitivo: { codigo: '455.07', funcao: 'Definitivo (455.07)', acao: 'faturar em definitivo as ordens de aluguel' },
 };
 const caminho = (p) => `Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Imobiliária &gt; ${ITEM}`
 	+ ` &gt; Marcar ${p.funcao}`;
@@ -213,5 +217,45 @@ module.exports.delete = async function (req, res) {
 		});
 	} catch (erro) {
 		responderErro(res, erro, 'excluir a(s) ordem(ns) de aluguel');
+	}
+};
+
+// Auditoria do faturamento: situação e totais antes e depois
+const ROTULOS_FATURAMENTO = {
+	situacao: 'Situação',
+	faturamento: 'Faturamento',
+	lancamentos: 'Lançamentos gerados',
+	total: 'Total faturado (aluguel, extras e faturamento de loja)',
+	ir_total: 'IRRF retido',
+	titulos: 'Títulos gerados',
+};
+const SITUACOES_ORDEM = { A: 'Em aberto', P: 'Prévia', F: 'Faturada', C: 'Cancelada' };
+const paraLogFaturamento = (r, operacao = '') => ({
+	situacao: SITUACOES_ORDEM[r.situacao] || r.situacao,
+	faturamento: operacao,
+	lancamentos: String(r.qtd || 0),
+	total: ordens.fmt(r.total),
+	ir_total: ordens.fmt(r.ir_total),
+	titulos: r.titulos !== undefined ? String(r.titulos) : '',
+});
+
+/** POST /ordem_locacao/:id/faturar — prévia ({ definitivo: false }, 455.06) ou faturamento definitivo ({ definitivo: true }, 455.07). */
+module.exports.faturar = async function (req, res) {
+	try {
+		const corpo = req.body || {};
+		const definitivo = corpo.definitivo === true || ['true', 'S', '1'].includes(String(corpo.definitivo));
+		if (await barrarSemPermissao(req, res, definitivo ? PERMISSAO.definitivo : PERMISSAO.previa)) return;
+		const r = await faturamento.faturar(req, req.params.id, { definitivo, filtroFilial: await filtroFilial(req) });
+		// Mesmas linhas que o desktop grava na tabela log (títulos incluídos, agrupamento e o faturamento definitivo)
+		for (const [acao, historico] of r.logs) await auditoria.logDesktop(req, acao, historico);
+		const quando = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+		await auditoria.registrar(req, {
+			tabela: LOG.tabela, entidade: LOG.entidade, registroId: r.codigo, acao: 'A', rotulos: ROTULOS_FATURAMENTO,
+			antes: paraLogFaturamento(r.antes), depois: paraLogFaturamento(r.depois, `${definitivo ? 'Definitivo' : 'Prévia'} em ${quando}`),
+			descricao: definitivo ? 'faturamento definitivo' : 'prévia do faturamento',
+		});
+		res.json({ message: r.message, situacao: r.situacao, movimento: r.movimento, titulos: r.titulos, avisos: r.avisos });
+	} catch (erro) {
+		responderErro(res, erro, 'faturar a ordem de aluguel');
 	}
 };
