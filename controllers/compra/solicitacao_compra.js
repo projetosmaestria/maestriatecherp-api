@@ -24,6 +24,10 @@ const estrutura = require('../../services/compras/solicitacao_estrutura');
  * relatório com .04; a web usa as funções pelo nome: .04 e .05.)
  *
  * Visibilidade: só as empresas liberadas ao usuário (Liberação de filial).
+ *
+ * Produto sem cadastro (decisões de 18/11/2026, docs/compras/item_sem_cadastro.md): a linha do POST com `sem_cadastro`
+ * (ou tipo 'N') vai para a tabela só da web solic_compra_sem_cadastro (chave "N-12", solicitacao_sem_cadastro.js) e
+ * aparece na listagem, nas "minhas" e nas ações em lote junto com as outras.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -120,10 +124,11 @@ async function calculoDe(tipo, codigos, transaction) {
 async function comCalculo(lista, transaction) {
 	const itens = lista || [];
 	const [p, sv] = await Promise.all([
-		calculoDe('P', itens.filter((x) => x.tipo !== 'S').map((x) => x.codigo), transaction),
+		calculoDe('P', itens.filter((x) => x.tipo === 'P').map((x) => x.codigo), transaction),
 		calculoDe('S', itens.filter((x) => x.tipo === 'S').map((x) => x.codigo), transaction),
 	]);
-	return itens.map((x) => ({ ...x, ...((x.tipo === 'S' ? sv : p).get(Number(x.codigo)) || situacaoCalc.formatarCalculo({ situacao: x.situacao, sc: x.situacao })) }));
+	// Produto sem cadastro ("N") nunca tem orçamento próprio: a situação é a gravada
+	return itens.map((x) => ({ ...x, ...((x.tipo === 'N' ? null : (x.tipo === 'S' ? sv : p).get(Number(x.codigo))) || situacaoCalc.formatarCalculo({ situacao: x.situacao, sc: x.situacao })) }));
 }
 
 /**
@@ -227,28 +232,32 @@ const CAMPOS_LISTAGEM = () => {
 	${S.cotacaoU()} AS cotacao_num, IF(${S.emCotacaoU()}, 1, 0) AS em_cotacao_sql, u.lig_cotacao AS cotacao_ligada,
 	(SELECT c.SITUACAO FROM ${P()}_principal.cad_cota c WHERE c.CODIGO = ${S.cotacaoU()}) AS cotacao_situacao,
 	IF(u.tipo = 'S', u.escopo, NULL) AS escopo, IF(u.tipo = 'S', u.local_execucao, NULL) AS local_execucao,
-	IF(u.tipo = 'S', u.nao_cadastrado = 'S', 0) AS nao_cadastrado, IF(u.tipo = 'S', u.descricao_livre, NULL) AS descricao_livre,
+	IF(u.tipo IN ('S', 'N'), u.nao_cadastrado = 'S', 0) AS nao_cadastrado, IF(u.tipo = 'S', u.descricao_livre, NULL) AS descricao_livre,
+	IF(u.tipo = 'N', u.escopo, NULL) AS especificacao, IF(u.tipo = 'N', u.grupo_produto, NULL) AS grupo_sem_cadastro,
 	NULLIF(u.orcamento, 0) AS orcamento, ${CAMPOS_CALCULO}`;
 };
 
 function formatarListagem(l) {
-	const tipo = l.tipo === 'S' ? 'S' : 'P';
+	const tipo = l.tipo === 'S' || l.tipo === 'N' ? l.tipo : 'P';
 	const cotacao = Number(l.cotacao_num) || 0;
 	const { cotacao_num, em_cotacao_sql, orc, origem_vinculo, sc, compra_sit, compra_existe, compra_filial, compra_fornecedor, compra_fornecedor_nome,
 		compra_data_pedido, compra_data, previsao, previsao_hora, notas, data_nota, nota, qtd_pedida, qtd_faturada, compra_unidade, ...resto } = l;
 	return {
 		...resto,
 		...situacaoCalc.formatarCalculo(l),
-		tipo, chave: `${tipo}-${l.codigo}`, numero: tipo === 'S' ? `S-${l.codigo}` : String(l.codigo),
+		tipo, chave: `${tipo}-${l.codigo}`, numero: tipo === 'P' ? String(l.codigo) : `${tipo}-${l.codigo}`,
+		sem_cadastro: tipo === 'N' || (tipo === 'S' && !!Number(l.nao_cadastrado)),
 		codigo: Number(l.codigo), produto: l.produto === null ? null : Number(l.produto), servico: l.servico === null ? null : Number(l.servico),
 		quantidade: numero(l.quantidade),
 		cotacao: cotacao || null,
 		cotacao_ligada: undefined,
 		em_cotacao: !!Number(em_cotacao_sql),
-		cotacao_perdida: !!(tipo === 'S' && Number(l.cotacao_ligada) && !cotacao && l.situacao === 'W'),
+		cotacao_perdida: !!(tipo !== 'P' && Number(l.cotacao_ligada) && !cotacao && l.situacao === 'W'),
 		nao_cadastrado: !!Number(l.nao_cadastrado),
 		geracao_nome: regras.GERACOES[l.geracao] || l.geracao,
 		unidade: l.unidade || (tipo === 'P' ? 'UND' : ''),
+		especificacao: tipo === 'N' ? l.especificacao || '' : undefined,
+		grupo_sem_cadastro: tipo === 'N' ? Number(l.grupo_sem_cadastro) || null : undefined,
 		orcamento: Number(l.orcamento) || null,
 		data_vencida: !!(l.sc === 'W' && l.data_expec_receb && l.data_expec_receb < hoje()),
 	};
@@ -293,20 +302,24 @@ async function listar(req, res, { solicitante = 0, permissoesNaResposta = true }
 		// a situação calculada é filtrada depois
 		let ondeP = await visibilidade(req, 's');
 		let ondeS = await visibilidade(req, 'ss');
+		let ondeN = await visibilidade(req, 'n');
 		const calculadas = situacaoCalc.situacoesPedidas(req.query.situacao);
 		const gravadas = situacaoCalc.gravadasPara(calculadas);
 		if (gravadas) {
 			valores.gravadas = gravadas;
 			ondeP += ' AND s.SITUACAO IN (:gravadas)';
 			ondeS += ' AND ss.SITUACAO IN (:gravadas)';
+			ondeN += ' AND n.SITUACAO IN (:gravadas)';
 		}
 		if (solicitante) {
 			valores.dono = solicitante;
 			ondeP += ' AND s.SOLICITANTE = :dono';
 			ondeS += ' AND ss.SOLICITANTE = :dono';
+			ondeN += ' AND n.SOLICITANTE = :dono';
 		}
+		// tipo P = produtos (do cadastro e sem cadastro); N = só os sem cadastro; S = serviços
 		const tipoPedido = String(req.query.tipo || '').toUpperCase();
-		let tipos = tipoPedido === 'P' || tipoPedido === 'S' ? [tipoPedido] : ['P', 'S'];
+		let tipos = { P: ['P', 'N'], S: ['S'], N: ['N'] }[tipoPedido] || ['P', 'S', 'N'];
 		const filtros = ['1 = 1'];
 		if (calculadas.length) { filtros.push('u.sc IN (:calculadas)'); valores.calculadas = calculadas; }
 		for (const [param, coluna] of [['filial', 'u.filial'], ['solicitante', 'u.solicitante']]) {
@@ -318,6 +331,7 @@ async function listar(req, res, { solicitante = 0, permissoesNaResposta = true }
 		const servico = parseInt(req.query.servico, 10);
 		if (servico > 0) { tipos = tipos.filter((t) => t === 'S'); filtros.push('u.item = :servico'); valores.servico = servico; }
 		if (!tipos.length) tipos = ['P'];
+		if (req.query.sem_cadastro === 'S') filtros.push("(u.tipo = 'N' OR (u.tipo = 'S' AND u.nao_cadastrado = 'S'))");
 		if (req.query.em_cotacao === 'S') filtros.push(S.emCotacaoU());
 		if (req.query.em_cotacao === 'N') filtros.push(`NOT ${S.emCotacaoU()}`);
 		if (regras.dataValida(req.query.data_inicio)) { filtros.push('u.data >= :dataInicio'); valores.dataInicio = req.query.data_inicio; }
@@ -347,7 +361,7 @@ async function listar(req, res, { solicitante = 0, permissoesNaResposta = true }
 		const todos = String(req.query.limit) === '-1';
 		const limit = todos ? 50000 : Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 100);
 		const onde = filtros.join(' AND ');
-		const de = `${S.calculada({ ondeP, ondeS, tipos })} u
+		const de = `${S.calculada({ ondeP, ondeS, ondeN, tipos })} u
 			LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = u.solicitante AND u.solicitante > 0
 			LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = u.filial`;
 
@@ -535,8 +549,12 @@ async function criar(req, res) {
 		if (cab.semPermissaoOutro) return res.status(403).json({ message: mensagemPermissao('fazer solicitações de compra em nome de outro colaborador', PERMISSAO.outro) });
 		// Cada linha é um produto (tipo P, o padrão) ou um serviço (tipo S, tabela solic_servico)
 		const todas = Array.isArray(corpo.itens) ? corpo.itens : [];
-		const brutos = todas.filter((b) => String((b && b.tipo) || 'P').toUpperCase() !== 'S');
-		const brutosServicos = todas.filter((b) => String((b && b.tipo) || 'P').toUpperCase() === 'S');
+		const semCadastroCtrl = require('./solicitacao_sem_cadastro');
+		const ehSemCadastro = require('../../services/compras/item_sem_cadastro').ehLinhaSemCadastro;
+		// Produto sem cadastro: { sem_cadastro: { descricao, unidade, grupo, especificacao, link_referencia }, quantidade, ... } ou tipo 'N'
+		const brutosSemCadastro = todas.filter((b) => ehSemCadastro(b));
+		const brutos = todas.filter((b) => !ehSemCadastro(b) && String((b && b.tipo) || 'P').toUpperCase() !== 'S');
+		const brutosServicos = todas.filter((b) => !ehSemCadastro(b) && String((b && b.tipo) || 'P').toUpperCase() === 'S');
 		const erros = [...cab.erros];
 		if (!todas.length) erros.push('Inclua pelo menos um produto ou serviço.');
 		if (todas.length > regras.LIMITE_ITENS) erros.push(`No máximo ${regras.LIMITE_ITENS} itens por vez.`);
@@ -550,6 +568,8 @@ async function criar(req, res) {
 			erros.push(...lidos.erros);
 			i.anexos = lidos.anexos;
 		});
+		const vn = await semCadastroCtrl.validarSemCadastro(brutosSemCadastro, { varios: brutosSemCadastro.length > 1 });
+		erros.push(...vn.erros);
 		const produtos = await produtosPorCodigo(brutos.map((b) => regras.inteiro(b && b.produto)));
 		const itens = brutos.slice(0, regras.LIMITE_ITENS).map((b, n) => {
 			const r = regras.validarItem(b, produtos.get(regras.inteiro(b && b.produto)) || null, { rotulo: brutos.length > 1 ? `Produto ${n + 1}` : 'Produto', hoje: hoje() });
@@ -561,8 +581,10 @@ async function criar(req, res) {
 		const data = hoje();
 		const criadas = [];
 		let servicosCriados = [];
+		let semCadastroCriados = [];
 		await db_principal.transaction(async (transaction) => {
 			servicosCriados = await servicosCtrl.inserirServicos(cab, vs.itens, Number(req.userId) || 0, transaction);
+			semCadastroCriados = await semCadastroCtrl.inserirSemCadastro(cab, vn.itens, Number(req.userId) || 0, transaction);
 			for (const i of itens) {
 				const [id] = await inserir(`INSERT INTO ${P()}_principal.solic_compra
 					(DATA, FILIAL, SOLICITANTE, PRODUTO, QUANTIDADE, OBSERVACAO, SITUACAO, GERACAO, DATA_EXPEC_RECEB, LIG_ID_COTACAO)
@@ -579,12 +601,15 @@ async function criar(req, res) {
 			});
 		}
 		await servicosCtrl.registrarInclusao(req, cab, servicosCriados);
-		const chaves = [...criadas.map((x) => `P-${x.codigo}`), ...servicosCriados.map((x) => `S-${x.codigo}`)];
-		const numeros = [...criadas.map((x) => String(x.codigo)), ...servicosCriados.map((x) => `S-${x.codigo}`)];
+		await semCadastroCtrl.registrarInclusao(req, cab, semCadastroCriados);
+		const chaves = [...criadas.map((x) => `P-${x.codigo}`), ...servicosCriados.map((x) => `S-${x.codigo}`), ...semCadastroCriados.map((x) => `N-${x.codigo}`)];
+		const numeros = [...criadas.map((x) => String(x.codigo)), ...servicosCriados.map((x) => `S-${x.codigo}`), ...semCadastroCriados.map((x) => `N-${x.codigo}`)];
+		const tipoUnico = criadas.length ? 'de compra' : (servicosCriados.length ? 'de serviço' : 'de produto sem cadastro');
 		res.status(201).json({
-			message: chaves.length === 1 ? `Solicitação ${criadas.length ? 'de compra' : 'de serviço'} ${numeros[0]} incluída.` : `${chaves.length} solicitações incluídas (${numeros.join(', ')}).`,
+			message: chaves.length === 1 ? `Solicitação ${tipoUnico} ${numeros[0]} incluída.` : `${chaves.length} solicitações incluídas (${numeros.join(', ')}).`,
 			codigos: criadas.map((c) => c.codigo),
 			servicos: servicosCriados.map((c) => c.codigo),
+			sem_cadastro: semCadastroCriados.map((c) => c.codigo),
 			chaves,
 			codigo: criadas.length ? criadas[0].codigo : null,
 			chave: chaves[0],
@@ -651,9 +676,11 @@ async function minhaPelaChave(req, valor) {
 	const chave = regrasServico.lerChave(valor);
 	if (!chave) return null;
 	const sv = require('./solicitacao_servico');
-	const lida = chave.tipo === 'S'
-		? await sv.carregar(chave.codigo, { visivel: await sv.visibilidade(req) })
-		: await carregar(chave.codigo, { visivel: await visibilidade(req) });
+	const sn = require('./solicitacao_sem_cadastro');
+	let lida;
+	if (chave.tipo === 'S') lida = await sv.carregar(chave.codigo, { visivel: await sv.visibilidade(req) });
+	else if (chave.tipo === 'N') lida = await sn.carregar(chave.codigo, { visivel: await sn.visibilidade(req) });
+	else lida = await carregar(chave.codigo, { visivel: await visibilidade(req) });
 	if (!lida || Number(lida.solicitante) !== Number(req.userId)) return null;
 	const [s] = await comCalculo([lida]);
 	return s;
@@ -672,8 +699,10 @@ async function minha(req, res) {
 		if (s.tipo === 'S') {
 			const sv = require('./solicitacao_servico');
 			anexos = (await sv.anexosDe([s.codigo])).get(s.codigo) || [];
+		} else if (s.tipo === 'N') {
+			anexos = (await require('./solicitacao_sem_cadastro').anexosDe([s.codigo])).get(s.codigo) || [];
 		}
-		const [faturamento, decimais] = await Promise.all([faturamentoDe(req, s), s.tipo === 'S' ? 2 : decimaisDaEmpresa(s.filial)]);
+		const [faturamento, decimais] = await Promise.all([s.tipo === 'N' ? [] : faturamentoDe(req, s), s.tipo === 'S' ? 2 : decimaisDaEmpresa(s.filial)]);
 		res.json({ ...s, anexos, faturamento, decimais_quantidade: decimais });
 	} catch (erro) {
 		console.error('Erro ao ler a solicitação do usuário:', erro);
@@ -686,6 +715,7 @@ async function minhaAnexo(req, res) {
 	try {
 		if (!(await exigirAlguma(req, res, ['consultar', 'novo'], 'consultar as suas solicitações de compra'))) return;
 		const s = await minhaPelaChave(req, req.params.chave);
+		if (s && s.tipo === 'N') return require('./solicitacao_sem_cadastro').responderAnexo(res, s.codigo, req.params.anexo, false);
 		if (!s || s.tipo !== 'S') return res.status(404).json({ message: 'Solicitação não encontrada entre as suas.' });
 		const [a] = await consultar(`SELECT NOME_ORIGINAL nome, TIPO tipo, CONTEUDO conteudo FROM ${P()}_principal.solic_servico_anexo WHERE ID = :id AND SOLICITACAO = :s`,
 			{ id: regras.inteiro(req.params.anexo), s: s.codigo });

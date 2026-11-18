@@ -4,6 +4,7 @@ var verificarjwt = require("../../middlewares/verificarjwt");
 var cotacoes = require("../../controllers/compra/cotacao_compra");
 var acoes = require("../../controllers/compra/cotacao_compra_acoes");
 var link = require("../../controllers/compra/cotacao_compra_link");
+var semCadastro = require("../../controllers/compra/cotacao_sem_cadastro");
 
 /* Compras > Cotações (029 - Cotação): tabelas cad_cota, pro_cota, ser_cota, for_cota e valor_cota do SAX desktop e as da web
    (scripts_banco/script_cotacao_compra.sql). Controllers: cotacao_compra.js (listagem, leitura, cadastro) e cotacao_compra_acoes.js. */
@@ -89,6 +90,29 @@ router.post('/:id/link/:fornecedor/revogar', verificarjwt, (req, res) => {
     /* #swagger.description = `Revoga o link do fornecedor (o fornecedor passa a ver "link inválido"). Exige 029.03.` */
     link.revogar(req, res);
 });
+// Itens sem cadastro (produto/serviço que ainda não existe no cadastro): docs/compras/item_sem_cadastro.md
+router.get('/:id/itens_sem_cadastro/:item/sugestao_cadastro', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Dados pré-preenchidos do cadastro rápido do item sem cadastro pela oferta escolhida (produto: corpo do POST /produto com descrição, informação, grupo, marca, unidade e o fornecedor com o código dele; serviço: descrição e grupo), a oferta, os campos que faltam (<code>faltam</code>) e as permissões. Exige 029.01.` */
+    semCadastro.sugestaoCadastro(req, res);
+});
+router.post('/:id/itens_sem_cadastro/:item/cadastrar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Cadastra o produto (corpo do POST /produto; o que faltar vem da sugestão) ou o serviço (descricao, grupo, marca, modelo) pelo mesmo caminho do cadastro e leva o item para a cotação (solicitações, pro_cota/ser_cota, valor_cota com a escolha). Exige 029.03 e 009.02 (produto) ou 013.02 (serviço). 422 com os problemas do cadastro; 409 com <code>confirmar</code> (repetidos).` */
+    semCadastro.cadastrar(req, res);
+});
+router.post('/:id/itens_sem_cadastro/:item/associar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Associa o item sem cadastro a um produto <code>{ produto }</code> ou serviço <code>{ servico }</code> já cadastrado (ativo, sem grade, que ainda não está na cotação) e leva o item para a cotação com as ofertas e a escolha. Exige 029.03.` */
+    semCadastro.associar(req, res);
+});
+router.post('/:id/itens_sem_cadastro/:item/anexos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Anexa um arquivo do comprador ao item sem cadastro <code>{ nome, conteudo (base64), enviar_fornecedor (S|N, padrão S) }</code>: PDF, imagem, Word, Excel ou texto até 5 MB, 5 por item. Exige 029.03.` */
+    semCadastro.enviarAnexo(req, res);
+});
+router.get('/:id/itens_sem_cadastro/:item/anexos/:anexo', verificarjwt, (req, res) => semCadastro.baixarAnexo(req, res));
+router.delete('/:id/itens_sem_cadastro/:item/anexos/:anexo', verificarjwt, (req, res) => semCadastro.excluirAnexo(req, res));
 router.post('/:id/reabrir', verificarjwt, (req, res) => acoes.reabrir(req, res));
 router.post('/:id/cancelar', verificarjwt, (req, res) => acoes.cancelar(req, res));
 router.post('/:id/duplicar', verificarjwt, (req, res) => acoes.duplicar(req, res));

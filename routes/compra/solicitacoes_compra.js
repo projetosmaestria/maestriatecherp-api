@@ -6,6 +6,7 @@ var acoes = require("../../controllers/compra/solicitacao_compra_acoes");
 var filtros = require("../../controllers/compra/solicitacao_compra_filtros");
 var servicos = require("../../controllers/compra/solicitacao_servico");
 var vinculo = require("../../controllers/compra/solicitacao_compra_vinculo");
+var semCadastro = require("../../controllers/compra/solicitacao_sem_cadastro");
 
 /* Compras > Solicitações de compra (343): produtos na tabela principal.solic_compra do SAX desktop (VENDAS/SolicCompra.pas) e
    serviços na tabela só da web principal.solic_servico. Chaves tipadas nas ações em lote: "P-123" (produto) e "S-12" (serviço).
@@ -100,6 +101,25 @@ router.post('/servico/:id/cadastrar_servico', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.description = `Cadastra o serviço (<code>{ descricao, grupo, marca, modelo }</code>, regras do cadastro do desktop) e associa a solicitação a ele. Exige 343.03 e 013.02.` */
     servicos.cadastrarServico(req, res);
+});
+// Produto sem cadastro (solic_compra_sem_cadastro, chave "N-12"): docs/compras/item_sem_cadastro.md — antes de /:id
+router.get('/sem_cadastro/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Solicitação de produto sem cadastro (N-12): descrição, unidade, grupo, especificação, link de referência, quantidade, anexos, cotação em que está e, depois do cadastro, <code>produto_cadastrado</code> e <code>solicitacao_compra</code> (a solicitação normal que seguiu). Exige 343.01.` */
+    semCadastro.read(req, res);
+});
+router.put('/sem_cadastro/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Altera a solicitação de produto sem cadastro: <code>{ filial, solicitante, sem_cadastro: { descricao, unidade, grupo, especificacao, link_referencia }, quantidade, data_expec_receb, observacao, anexos_novos, anexos_remover: [ids], anexos_enviar: { id: 'S'|'N' } }</code>. Só aguardando, fora de cotação e sem produto (409). Exige 343.03.` */
+    semCadastro.alterar(req, res);
+});
+router.delete('/sem_cadastro/:id', verificarjwt, (req, res) => acoes.excluirSemCadastro(req, res));
+router.get('/sem_cadastro/:id/resumo', verificarjwt, (req, res) => semCadastro.resumo(req, res));
+router.get('/sem_cadastro/:id/anexo/:anexo', verificarjwt, (req, res) => semCadastro.anexo(req, res));
+router.post('/sem_cadastro/:id/associar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Compras'] */
+    /* #swagger.description = `Associa a solicitação de produto sem cadastro (fora de cotação) a um produto que já existe <code>{ produto }</code>: cria a solicitação normal aguardando (o desktop passa a vê-la) e avisa o solicitante. Exige 343.03.` */
+    semCadastro.associar(req, res);
 });
 
 router.get('/:id', verificarjwt, (req, res) => solicitacoes.read(req, res));

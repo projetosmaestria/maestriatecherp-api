@@ -27,7 +27,7 @@ describe('Solicitação de serviço: chaves tipadas', () => {
 		expect(r.lerChave('7')).toEqual({ tipo: 'P', codigo: 7 });
 		expect(r.lerChave('X-1')).toBeNull();
 		expect(r.lerChave('S-0')).toBeNull();
-		expect(r.separarChaves(['S-1', 'P-1', 1, 'S-1', 'abc'])).toEqual({ P: [1], S: [1], invalidas: ['abc'] });
+		expect(r.separarChaves(['S-1', 'P-1', 1, 'S-1', 'abc', 'N-3'])).toEqual({ P: [1], S: [1], N: [3], invalidas: ['abc'] });
 		expect(r.numeroExibido('S', 12)).toBe('S-12');
 		expect(r.numeroExibido('P', 12)).toBe('12');
 	});

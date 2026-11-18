@@ -24,7 +24,7 @@ const EMAIL_VALIDO = /^[^\s@;,<>"]+@[^\s@;,<>"]+\.[^\s@;,<>"]+$/;
 const LIMITES = {
 	preco: 99999999, casasPreco: 6, desconto: 99999999, ipi: 100, prazo: 999, frete: 99999999.99,
 	contato: 80, telefone: 20, email: 120, condicao: 100, observacaoGeral: 1000, motivo: 500,
-	marca: 60, codigo: 60, observacaoItem: 500,
+	marca: 60, codigo: 60, observacaoItem: 500, modelo: 100, descricaoOferta: 500,
 };
 
 function gerarToken() {
@@ -45,11 +45,13 @@ function mesmoHash(a, b) {
 
 /**
  * Chave opaca e estável do item para a página do fornecedor: depende do link (hash) e do produto ou serviço. A do
- * produto continua a mesma de antes (links já enviados); a do serviço leva o "S" antes do código.
+ * produto continua a mesma de antes (links já enviados); a do serviço leva o "S" antes do código e a do item sem
+ * cadastro (tipo 'N', pelo ID do item) o "N".
  */
 function chaveItem(tokenHash, codigo, tipo = 'P') {
-	const base = tipo === 'S' ? `${tokenHash}|S${Number(codigo)}` : `${tokenHash}|${Number(codigo)}`;
-	return `${tipo === 'S' ? 's' : 'i'}${crypto.createHash('sha256').update(base).digest('hex').slice(0, 16)}`;
+	const marca = { S: 'S', N: 'N' }[tipo] || '';
+	const base = `${tokenHash}|${marca}${Number(codigo)}`;
+	return `${{ S: 's', N: 'n' }[tipo] || 'i'}${crypto.createHash('sha256').update(base).digest('hex').slice(0, 16)}`;
 }
 
 function preencherMensagem(modelo, valores = {}) {
@@ -76,10 +78,13 @@ function celularWhatsapp(celular) {
  *   opcoes.servicos: [{ servico, descricao, rotulo }] — serviços da cotação; a resposta deles vem em corpo.servicos:
  *            [{ servico, disponivel, preco, desconto (R$ por unidade), prazo_entrega_dias (prazo de execução), observacao }],
  *            com preço e desconto em 2 casas (ser_comp é decimal(10,2)); sem IPI, marca e código no fornecedor
- * Devolve { erros, recusou, geral, itens, servicos }. Campos ausentes (undefined) de contato_telefone/contato_email ficam null
- * (quem grava mantém o que já havia).
+ *   opcoes.semCadastro: [{ id, tipo ('P'|'S'), descricao, rotulo }] — itens sem cadastro abertos da cotação; a resposta
+ *            deles vem em corpo.itens_sem_cadastro: [{ id, disponivel, preco, desconto, perc_ipi, prazo_entrega_dias, marca,
+ *            modelo, descricao_oferta, codigo_fornecedor, observacao }] (serviço: 2 casas, sem IPI)
+ * Devolve { erros, recusou, geral, itens, servicos, semCadastro }. Campos ausentes (undefined) de contato_telefone/contato_email
+ * ficam null (quem grava mantém o que já havia).
  */
-function lerResposta(corpo, itensCotacao, { hoje = null, servicos: servicosCotacao = [] } = {}) {
+function lerResposta(corpo, itensCotacao, { hoje = null, servicos: servicosCotacao = [], semCadastro: semCadastroCotacao = [] } = {}) {
 	const b = corpo || {};
 	const erros = [];
 	const texto = (v, max, rotulo) => {
@@ -179,14 +184,44 @@ function lerResposta(corpo, itensCotacao, { hoje = null, servicos: servicosCotac
 			observacao: texto(i.observacao, LIMITES.observacaoItem, `Observação de ${rot}`),
 		});
 	}
-	return { erros, recusou, geral, itens, servicos };
+	// Itens sem cadastro: como os produtos, mais o que o fornecedor oferece (marca, modelo, descrição da oferta)
+	const abertos = new Map((semCadastroCotacao || []).map((x) => [Number(x.id), x]));
+	const brutosN = Array.isArray(b.itens_sem_cadastro) ? b.itens_sem_cadastro : [];
+	if (brutosN.length > abertos.size) erros.push('A resposta tem mais itens sem cadastro do que a cotação.');
+	const vistosN = new Set();
+	const semCadastro = [];
+	for (const i of brutosN.slice(0, Math.max(abertos.size, 1))) {
+		const id = parseInt(i && i.id, 10) || 0;
+		const item = abertos.get(id);
+		if (!item) { erros.push('Um dos itens sem cadastro não está mais na cotação (já foi cadastrado ou retirado). Recarregue.'); continue; }
+		if (vistosN.has(id)) { erros.push(`O item ${item.descricao} está repetido na resposta.`); continue; }
+		vistosN.add(id);
+		const servico = item.tipo === 'S';
+		const rot = item.rotulo || `${item.descricao} (sem cadastro)`;
+		const disponivel = i.disponivel === 'N' || i.disponivel === false ? 'N' : 'S';
+		const zerar = disponivel === 'N' || recusou;
+		const preco = zerar ? 0 : valor(i.preco, LIMITES.preco, servico ? 2 : LIMITES.casasPreco, `Preço de ${rot}`);
+		const desconto = zerar ? 0 : valor(i.desconto, LIMITES.desconto, 2, `Desconto de ${rot}`);
+		if (desconto > 0 && desconto >= preco) erros.push(`Desconto de ${rot}: precisa ser menor que o preço unitário.`);
+		semCadastro.push({
+			id, tipo: servico ? 'S' : 'P', disponivel, preco, desconto,
+			perc_ipi: servico ? 0 : valor(i.perc_ipi, LIMITES.ipi, 2, `IPI de ${rot}`),
+			prazo_entrega_dias: inteiro(i.prazo_entrega_dias, LIMITES.prazo, `Prazo de ${servico ? 'execução' : 'entrega'} de ${rot}`),
+			marca: texto(i.marca, LIMITES.marca, `Marca de ${rot}`),
+			modelo: texto(i.modelo, LIMITES.modelo, `Modelo de ${rot}`),
+			descricao_oferta: texto(i.descricao_oferta, LIMITES.descricaoOferta, `Descrição da oferta de ${rot}`),
+			codigo_fornecedor: texto(i.codigo_fornecedor, LIMITES.codigo, `Código no fornecedor de ${rot}`),
+			observacao: texto(i.observacao, LIMITES.observacaoItem, `Observação de ${rot}`),
+		});
+	}
+	return { erros, recusou, geral, itens, servicos, semCadastro };
 }
 
 /**
  * O que falta para o fornecedor enviar a proposta: cada item com preço ou marcado "não tenho", ao menos um item com
  * preço e o nome de quem responde. `itensCotacao` com { produto, rotulo }.
  */
-function pendenciasEnvio(resposta, itensCotacao, servicosCotacao = []) {
+function pendenciasEnvio(resposta, itensCotacao, servicosCotacao = [], semCadastroCotacao = []) {
 	const pend = [];
 	if (!resposta.geral.contato_nome) pend.push('Informe o seu nome (quem está respondendo).');
 	const porProduto = new Map(resposta.itens.map((i) => [i.produto, i]));
@@ -201,7 +236,21 @@ function pendenciasEnvio(resposta, itensCotacao, servicosCotacao = []) {
 		return !r || (r.disponivel !== 'N' && !(r.preco > 0));
 	});
 	for (const i of servicosSemPreco) pend.push(`${i.rotulo}: informe o preço ou marque "Não faço".`);
-	if (!semPreco.length && !servicosSemPreco.length && !resposta.itens.some((i) => i.preco > 0) && !(resposta.servicos || []).some((i) => i.preco > 0)) {
+	// Item sem cadastro: preço (com o que está oferecendo) ou "Não tenho"
+	const porId = new Map((resposta.semCadastro || []).map((i) => [i.id, i]));
+	const semCadastroSemPreco = (semCadastroCotacao || []).filter((i) => {
+		const r = porId.get(Number(i.id));
+		return !r || (r.disponivel !== 'N' && !(r.preco > 0));
+	});
+	for (const i of semCadastroSemPreco) pend.push(`${i.rotulo}: informe o preço ou marque "Não tenho".`);
+	for (const i of semCadastroCotacao || []) {
+		const r = porId.get(Number(i.id));
+		if (r && r.disponivel !== 'N' && r.preco > 0 && !r.marca && !r.modelo && !r.descricao_oferta) {
+			pend.push(`${i.rotulo}: diga o que está oferecendo (marca, modelo ou descrição da oferta).`);
+		}
+	}
+	const algumPreco = resposta.itens.some((i) => i.preco > 0) || (resposta.servicos || []).some((i) => i.preco > 0) || (resposta.semCadastro || []).some((i) => i.preco > 0);
+	if (!semPreco.length && !servicosSemPreco.length && !semCadastroSemPreco.length && !algumPreco) {
 		pend.push('Nenhum item tem preço. Se não vai cotar nenhum item, use "Recusar cotação".');
 	}
 	return pend;
