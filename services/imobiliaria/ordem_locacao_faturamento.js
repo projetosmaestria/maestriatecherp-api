@@ -334,6 +334,7 @@ async function gravarIREmpresaAssume(c, m) {
 /** GravarContasAReceber: inclui o título (em aberto) e devolve o CODIGO. */
 async function gravarTitulo(c, r) {
 	const emp = await empresa(c, r.filial);
+	// baixas-somente-leitura: título novo nasce em aberto (VALOR_PAGO 0, DATA_PGTO zerada e COD_CAIXA 0), como GravarContasAReceber do desktop
 	const codigo = await inserir(c.t, `Insert Into ${FIN()}.ct_receb (FILIAL, DOCUMENTO, CLIENTE, VALOR, ACRESCIMO, VENCIMENTO, TIPO_EQUIFAX, HISTORICO,
 			CENTRO_CUSTO, SERIE, DEPART, VALOR_PAGO, DATA_PGTO, TIPO_RECEBIMENTO, IMPRESSO, EM_REMESSA, PARCIAL, VENDEDOR, DATA_LANCAMENTO, DESCONTO, JUROS,
 			CHAVE_MVTO, PARCELA, NUM_BLOQUETO, DATA_DESCONTO, CONTA_DESCONTO, SITUACAO, INADIMPLENCIA, CARTORIO, CAUCAO, COMPETENCIA, AGRUP_ORIGEM,
