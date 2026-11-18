@@ -1,4 +1,5 @@
 const fetch = require('node-fetch');
+const servidorTeste = require('./empresa_servidor_teste');
 
 /*
  * Localiza o banco de uma empresa pelo CNPJ (login do SAX Web com várias empresas numa só API).
@@ -163,12 +164,36 @@ async function consultarEmpresa(cnpj) {
     // Desenvolvimento (DB_LOCAL_HOST): o CNPJ listado em EMPRESAS_FIXAS vale sem consultar a Xkey. Cliente com servidor
     // próprio vem de lá com prefixo "0" (banco que não existe no servidor de teste); a entrada fixa aponta o banco de teste
     if (fixa && process.env.DB_LOCAL_HOST) return fixa;
+    if (process.env.DB_LOCAL_HOST) return consultarNoServidorDeTeste(cnpj);
     try {
         return (await consultarXkey(cnpj)) || fixa || null;
     } catch (erro) {
         if (fixa) return fixa;
         throw erro;
     }
+}
+
+/*
+ * Desenvolvimento (DB_LOCAL_HOST): a Xkey dá o nome, o token e os módulos; o prefixo vale se o banco existir no
+ * servidor de teste, senão a empresa é procurada pelo CNPJ nas filiais dos bancos de lá
+ * (services/geral/empresa_servidor_teste.js). A Xkey fora do ar ou recusando (muitas consultas, empresa sem
+ * prefixo/IP) não impede o login no servidor de teste.
+ */
+async function consultarNoServidorDeTeste(cnpj) {
+    let dados = null;
+    try {
+        dados = await consultarXkey(cnpj);
+    } catch (erro) {
+        console.warn(`[Empresa] Xkey não respondeu o CNPJ ${cnpj} (${erro.message}); procurando no servidor de teste`);
+    }
+    const prefixo = await servidorTeste.localizarPrefixo(cnpj, dados && dados.prefixo);
+    if (!prefixo) {
+        if (!dados) return null;
+        throw new ErroEmpresa(`O banco "${dados.prefixo}" desta empresa não existe no servidor de teste (${process.env.DB_LOCAL_HOST}) e o CNPJ não está nas filiais de nenhum banco dele.`, 404);
+    }
+    if (dados && prefixo === dados.prefixo) return dados;
+    console.info(`[Empresa] Servidor de teste: CNPJ ${cnpj} no banco ${prefixo} (Xkey: ${dados ? dados.prefixo : 'sem cadastro'})`);
+    return { ...(dados || {}), prefixo, ip: null, urlApi: null };
 }
 
 /**
@@ -210,8 +235,9 @@ async function localizar(valor, { atualizar = false } = {}) {
         // Cliente com API própria (url_node): o front conecta nela; esta API não usa o banco dele.
         // No servidor próprio, o IP da Xkey é obrigatório (é o servidor de banco das empresas do cliente)
         if (!empresa.urlApi) servidorDaEmpresa(empresa);
-        // Sem IP (servidor próprio ainda com IP 0 na Xkey) fica pouco no cache: a correção do cadastro vale logo
-        cache.set(cnpj, { empresa, expira: Date.now() + (empresa.ip ? CACHE_MS : CACHE_NEGATIVO_MS) });
+        // Sem IP (servidor próprio ainda com IP 0 na Xkey) fica pouco no cache: a correção do cadastro vale logo.
+        // No servidor de teste (DB_LOCAL_HOST) o IP da Xkey não é usado
+        cache.set(cnpj, { empresa, expira: Date.now() + (empresa.ip || process.env.DB_LOCAL_HOST ? CACHE_MS : CACHE_NEGATIVO_MS) });
         return empresa;
     } catch (erro) {
         if (erro.status === 404 || erro.status === 403) cache.set(cnpj, { erro, expira: Date.now() + CACHE_NEGATIVO_MS });

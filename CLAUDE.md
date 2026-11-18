@@ -18,7 +18,7 @@ Não há script de lint configurado.
 
 ### Variáveis de ambiente
 
-Copie `.env.example` para `.env` e preencha com valores reais antes de rodar localmente (`SECRET`, `PORT`, credenciais de e-mail, etc.). O banco vem do CNPJ do login: a Xkey devolve prefixo e IP, e a API conecta nesse IP com `DB_USER`/`DB_PASSWORD`/`DB_PORT` (iguais para todos os servidores). Em desenvolvimento, `DB_LOCAL_HOST` troca o IP de toda empresa por um servidor de teste (ex.: 192.168.100.241, que tem os bancos de teste de todos os clientes); `DB_HOST`/`DB_PREFIX` só valem no banco único (`MULTI_EMPRESA=N`, legado, usado pelo demo e a ser removido). O `dotenv-safe` valida a presença dessas variáveis na inicialização — variáveis ausentes derrubam o boot.
+Copie `.env.example` para `.env` e preencha com valores reais antes de rodar localmente (`SECRET`, `PORT`, credenciais de e-mail, etc.). O banco vem do CNPJ do login: a Xkey devolve prefixo e IP, e a API conecta nesse IP com `DB_USER`/`DB_PASSWORD`/`DB_PORT` (iguais para todos os servidores). Em desenvolvimento, `DB_LOCAL_HOST` troca o IP de toda empresa por um servidor de teste (ex.: 192.168.100.241, que tem os bancos de teste de todos os clientes) e, se o prefixo da Xkey não existir lá (ou a Xkey não responder), procura o CNPJ nas filiais de todos os bancos desse servidor (`services/geral/empresa_servidor_teste.js`); `DB_HOST`/`DB_PREFIX` só valem no banco único (`MULTI_EMPRESA=N`, legado, usado pelo demo e a ser removido). O `dotenv-safe` valida a presença dessas variáveis na inicialização — variáveis ausentes derrubam o boot.
 
 ## Arquitetura
 
