@@ -265,6 +265,8 @@ module.exports = function (app) {
     app.use('/celula_trabalho/impressora', require('./routes/ppcp/celula_impressora.js'));
     // Agente de impressão de etiquetas (fila da impressora tipo API): só token da aplicação, sem JWT
     app.use('/impressao/etiquetas', require('./routes/ppcp/fila_etiquetas.js'));
+    // Impressão das requisições de transferência entre setores (imprimir_requisicao.exe): só token da aplicação, sem JWT
+    app.use('/impressao/requisicoes', require('./routes/compra/requisicao_impressao.js'));
     app.use('/celula_trabalho', require('./routes/ppcp/cadastro_auxiliar.js')('celulas'));
     app.use('/maquina', require('./routes/ppcp/cadastro_auxiliar.js')('maquinas'));
     app.use('/recurso', require('./routes/ppcp/cadastro_auxiliar.js')('recursos'));
