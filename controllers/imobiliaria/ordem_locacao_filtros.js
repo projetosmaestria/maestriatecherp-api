@@ -116,13 +116,19 @@ async function permitido() {
 	return () => true;
 }
 
-/** Tipos de recebimento ativos (financeiro.tip_rece). */
+/** Texto do tipo de recebimento nas listas: filial e tipo (o mesmo nome pode existir em mais de uma filial). */
+const textoTipo = (t) => `Filial ${t.filial} · ${t.codigo} - ${t.nome}`;
+
+/** Tipos de recebimento ativos (financeiro.tip_rece), com a filial de cada um. */
 async function tiposRecebimento() {
 	const { QueryTypes } = require('sequelize');
 	const principal = require('../../databases/sq_principal');
-	const linhas = await principal.query(`SELECT CODIGO codigo, TRIM(NOME) nome FROM ${financeiro()}.tip_rece WHERE COALESCE(ATIVO, 'S') <> 'N' ORDER BY NOME`,
-		{ type: QueryTypes.SELECT });
-	return linhas.map((t) => ({ codigo: Number(t.codigo), nome: t.nome || '' }));
+	const linhas = await principal.query(`SELECT FILIAL filial, CODIGO codigo, TRIM(NOME) nome FROM ${financeiro()}.tip_rece
+		WHERE COALESCE(ATIVO, 'S') <> 'N' ORDER BY FILIAL, NOME`, { type: QueryTypes.SELECT });
+	return linhas.map((t) => {
+		const tipo = { filial: Number(t.filial) || 0, codigo: Number(t.codigo), nome: t.nome || '' };
+		return { ...tipo, texto: textoTipo(tipo) };
+	});
 }
 
 /** GET /ordem_locacao/filtros — campos, operadores, opções das listas e filtros prontos. */
@@ -130,7 +136,7 @@ async function catalogo(req, res) {
 	try {
 		const [empresas, tipos] = await Promise.all([locacaoFiltros.empresasLiberadas(req), tiposRecebimento()]);
 		const lista = (objeto) => Object.entries(objeto).map(([valor, texto]) => ({ valor, texto }));
-		const listaTipos = tipos.map((t) => ({ valor: t.codigo, texto: `${t.codigo} - ${t.nome}` }));
+		const listaTipos = tipos.map((t) => ({ valor: t.codigo, texto: t.texto }));
 		const opcoes = {
 			filial: empresas.map((e) => ({ valor: e.filial, texto: `${e.filial} - ${e.nome}` })),
 			situacao: lista(SITUACOES),
