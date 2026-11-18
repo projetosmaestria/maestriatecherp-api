@@ -459,6 +459,10 @@ const TELAS = {
 		const c = require('../../services/geral/item_servico_nbs/catalogo');
 		return { nome: 'Itens da NBS', campos: c.campos(), permitido: async () => () => true };
 	},
+	lotes_pedido: () => {
+		const c = require('../../services/vendas/lote_pedido/catalogo');
+		return { nome: 'Lotes de pedidos', campos: c.campos(), permitido: async () => () => true };
+	},
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
 		return { nome: 'Tipos de veículo', campos: c.campos(), permitido: async () => () => true };
