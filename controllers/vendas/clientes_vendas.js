@@ -1,5 +1,6 @@
 const { comum } = require('./painel_vendas');
 const { contexto } = require('./lucratividade_vendas');
+const dev = require('./devolucoes_bi');
 
 const { condicoes, consultar, iso, n, r2, pri, pub } = comum;
 
@@ -12,6 +13,8 @@ const { condicoes, consultar, iso, n, r2, pri, pub } = comum;
  * ranking de Pareto com % do total, % acumulado e classe ABC (A até o percentual escolhido, B até 95%, C o resto),
  * faturamento mensal dos 12 meses até o fim do período com a média, os 10 produtos mais vendidos (itens, valor
  * líquido) e, com "cliente", os dados desse cliente e os gráficos só dele (o ranking continua com todos).
+ * As devoluções de venda do período (devolucoes_bi.js: transação D/E, na data da devolução, como o desktop) são
+ * descontadas; cliente só com devolução no período fica fora do ranking e soma no total (resumo.fora_ranking).
  *
  * Permissões 394 (Dashboard de Vendas): .01 Acessar; .02/.03 ampliam o escopo; sem .05 o período é o mês atual.
  * Não mostra custos, então não exige .04.
@@ -19,6 +22,8 @@ const { condicoes, consultar, iso, n, r2, pri, pub } = comum;
 
 const LIMITE_B = 95;
 const NOME_CLIENTE = "IFNULL(NULLIF(TRIM(c.APELIDO), ''), NULLIF(TRIM(c.NOME), ''))";
+// Venda soma, devolução de venda subtrai
+const TOTAL = dev.assinado('nf.TOTAL_NF');
 
 function de(ctx, q, { itens = false } = {}) {
     const r = ctx.replacements;
@@ -29,7 +34,7 @@ function de(ctx, q, { itens = false } = {}) {
     }
     return `
       FROM ${pri()}.cad_nf nf
-      JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.GERAR_BI = 'S'
+      JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND ${dev.TRANSACAO()}
       LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO${itens ? `
       JOIN ${pri()}.mvto_produtos mp ON mp.CHAVE_MVTO = nf.CODIGO AND mp.TIPO = 'F' AND IFNULL(mp.CANCELADA, 'N') <> 'S'
       LEFT JOIN ${pub()}.cad_prod p ON p.CODIGO = mp.PRODUTO` : ''}
@@ -47,15 +52,21 @@ module.exports.painel = async function (req, res) {
         const cliente = q.cliente !== undefined && q.cliente !== '' ? n(q.cliente) : null;
 
         // Ranking de todos os clientes do período (o filtro de cliente só vale para os gráficos)
-        const linhas = await consultar(`
+        const todas = await consultar(`
             SELECT x.cliente, ${NOME_CLIENTE} AS nome, TRIM(c.NOME) AS razao,
                    CONCAT_WS(' - ', NULLIF(TRIM(c.CIDADE), ''), NULLIF(TRIM(c.ESTADO), '')) AS cidade,
-                   x.notas, x.faturado, x.primeira, x.ultima
-              FROM (SELECT nf.CODIGO_CLI_FOR AS cliente, COUNT(DISTINCT nf.CODIGO) AS notas, SUM(nf.TOTAL_NF) AS faturado,
-                           MIN(nf.DATA_EMISSAO) AS primeira, MAX(nf.DATA_EMISSAO) AS ultima
+                   x.notas, x.faturado, x.primeira, x.ultima, x.dev_notas, x.dev_valor
+              FROM (SELECT nf.CODIGO_CLI_FOR AS cliente, COUNT(DISTINCT ${dev.soVenda('nf.CODIGO')}) AS notas, SUM(${TOTAL}) AS faturado,
+                           MIN(${dev.soVenda('nf.DATA_EMISSAO')}) AS primeira, MAX(${dev.soVenda('nf.DATA_EMISSAO')}) AS ultima,
+                           ${dev.camposDevolucao({ valor: 'nf.TOTAL_NF' })}
                       ${de(ctx, q)} GROUP BY nf.CODIGO_CLI_FOR) x
               LEFT JOIN ${pub()}.cad_clie c ON c.CODIGO = x.cliente
              ORDER BY x.faturado DESC, x.cliente`, r);
+        // Ranking e curva ABC só com o líquido positivo; cliente só com devolução no período soma no total
+        const { ranking: linhas, fora } = dev.separarRanking(todas);
+        const devolucoes = {
+            notas: todas.reduce((s, l) => s + n(l.dev_notas), 0), valor: r2(todas.reduce((s, l) => s + n(l.dev_valor), 0)),
+        };
         const total = linhas.reduce((s, l) => s + n(l.faturado), 0);
         let acumulado = 0;
         let noPareto = 0;
@@ -73,7 +84,7 @@ module.exports.painel = async function (req, res) {
             if (classe === 'A') { noPareto++; faturadoPareto += n(l.faturado); }
             return {
                 posicao: i + 1, cliente: l.cliente, nome: l.nome || l.razao || `Cliente ${l.cliente}`, razao: l.razao || '', cidade: l.cidade || '',
-                notas: n(l.notas), faturado, ticket: n(l.notas) ? r2(n(l.faturado) / n(l.notas)) : 0,
+                notas: n(l.notas), faturado, ticket: n(l.notas) ? r2(n(l.faturado) / n(l.notas)) : 0, devolvido: r2(l.dev_valor),
                 percentual: total ? r2((n(l.faturado) / total) * 100) : 0, acumulado: r2(depois), classe,
                 primeira: String(l.primeira || '').slice(0, 10), ultima: String(l.ultima || '').slice(0, 10),
             };
@@ -87,12 +98,12 @@ module.exports.painel = async function (req, res) {
         const fimMes = new Date(`${ctx.fim}T12:00:00`);
         const ini12 = iso(new Date(fimMes.getFullYear(), fimMes.getMonth() - 11, 1));
         const [mensal, produtos] = await Promise.all([
-            consultar(`SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m') AS mes, SUM(nf.TOTAL_NF) AS faturado, COUNT(DISTINCT nf.CODIGO) AS notas
+            consultar(`SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m') AS mes, SUM(${TOTAL}) AS faturado, COUNT(DISTINCT ${dev.soVenda('nf.CODIGO')}) AS notas
                          ${de(ctx, q)}${filtroCliente} GROUP BY mes ORDER BY mes`, { ...rc, ini: ini12, fim: ctx.fim }),
-            consultar(`SELECT mp.PRODUTO AS codigo, MAX(IFNULL(p.DESCRICAO, '')) AS nome, SUM(mp.QUANTIDADE) AS quantidade,
-                              SUM(mp.TOTAL - mp.VALOR_DESCONTO) AS faturado
+            consultar(`SELECT mp.PRODUTO AS codigo, MAX(IFNULL(p.DESCRICAO, '')) AS nome, SUM(${dev.assinado('mp.QUANTIDADE')}) AS quantidade,
+                              SUM(${dev.assinado('(mp.TOTAL - mp.VALOR_DESCONTO)')}) AS faturado
                          ${de(ctx, q, { itens: true })}${filtroCliente}
-                        GROUP BY mp.PRODUTO ORDER BY faturado DESC LIMIT 10`, rc),
+                        GROUP BY mp.PRODUTO HAVING faturado > 0 ORDER BY faturado DESC LIMIT 10`, rc),
         ]);
         const meses = [];
         for (let i = 0; i < 12; i++) {
@@ -126,7 +137,8 @@ module.exports.painel = async function (req, res) {
             sem_departamento: ctx.sem_departamento, permissoes: { periodo: ctx.perm.periodo },
             pareto, limite_b: LIMITE_B,
             resumo: {
-                faturado: r2(total), clientes: ranking.length, ticket_cliente: ranking.length ? r2(total / ranking.length) : 0,
+                faturado: r2(total + fora.faturado), faturado_ranking: r2(total), devolucoes, fora_ranking: fora,
+                clientes: ranking.length, ticket_cliente: ranking.length ? r2(total / ranking.length) : 0,
                 clientes_pareto: noPareto, percentual_clientes_pareto: ranking.length ? r2((noPareto / ranking.length) * 100) : 0,
                 faturado_pareto: r2(faturadoPareto), classes,
             },

@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const dev = require('./devolucoes_bi');
 
 /*
  * Tela inicial do módulo Vendas (SAX Web) — painel "Visão comercial".
@@ -16,6 +17,9 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * Lucro = receita líquida (tudo: produtos e serviços menos descontos; produtos: os itens acima) menos o custo médio
  * dos itens (QUANTIDADE × CUSTO_MEDIO, como o CMV do DRE; em "tudo" também o dos serviços). Vendedor da nota: vend_nf.
  * Cada indicador vem comparado com o mesmo período do mês anterior e do ano anterior.
+ * Devoluções de venda (devolucoes_bi.js: transação D/E, na data da devolução, como o relatório Vendas/Custos/Lucros
+ * do desktop): descontadas do faturado, da receita e do custo; notas, ticket e clientes contam só as notas de venda;
+ * o total devolvido vem em indicadores.devolucoes.
  *
  * Permissões (Aba Venda e Faturamento > Faturamento > Comissões > 394 - Dashboard de Vendas):
  *   .01 Acessar · .02 ver vendas de outros vendedores do departamento · .03 de outros departamentos (todos)
@@ -87,14 +91,18 @@ function condicoes(ctx, colVendedor, colFilial) {
 /** FROM/WHERE das notas; com "itens", uma linha por item de produto faturado (base "Só produtos"). */
 const NOTAS = (ctx, itens = false) => `
       FROM ${pri()}.cad_nf nf
-      JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.GERAR_BI = 'S'
+      JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND ${dev.TRANSACAO()}
       LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO${itens ? `
-      JOIN ${pri()}.mvto_produtos mp ON mp.CHAVE_MVTO = nf.CODIGO AND mp.TIPO = 'F' AND mp.ENT_SAI = 'S' AND IFNULL(mp.CANCELADA, 'N') <> 'S'` : ''}
+      JOIN ${pri()}.mvto_produtos mp ON mp.CHAVE_MVTO = nf.CODIGO AND mp.TIPO = 'F' AND ${dev.ITEM_DO_LADO()} AND IFNULL(mp.CANCELADA, 'N') <> 'S'` : ''}
      WHERE nf.DATA_EMISSAO BETWEEN :ini AND :fim AND IFNULL(nf.CANCELADA, 'N') <> 'S'${condicoes(ctx, 'vn.VENDEDOR', 'nf.FILIAL')}`;
 
 const soProdutos = (ctx) => ctx.base === 'produtos';
-/** Valor faturado de cada linha de NOTAS(ctx, soProdutos(ctx)). */
-const FAT = (ctx) => (soProdutos(ctx) ? '(mp.TOTAL - mp.VALOR_DESCONTO)' : 'nf.TOTAL_NF');
+/** Valor faturado de cada linha de NOTAS(ctx, soProdutos(ctx)), sem o sinal da devolução. */
+const FAT_BRUTO = (ctx) => (soProdutos(ctx) ? '(mp.TOTAL - mp.VALOR_DESCONTO)' : 'nf.TOTAL_NF');
+/** Valor faturado de cada linha, líquido das devoluções (devolução subtrai). */
+const FAT = (ctx) => dev.assinado(FAT_BRUTO(ctx));
+/** Notas de venda (as de devolução não contam como venda). */
+const NOTA_VENDA = dev.soVenda('nf.CODIGO');
 /** FROM/WHERE na base escolhida (tudo ou só produtos). */
 const BASE = (ctx) => NOTAS(ctx, soProdutos(ctx));
 
@@ -104,27 +112,31 @@ async function indicadores(ctx, ini, fim) {
     const produtos = soProdutos(ctx);
     const [a] = await consultar(`
         -- CLI_FOR na busca da nota anterior usa o índice (CLI_FOR, CODIGO_CLI_FOR) de cad_nf
-        SELECT COUNT(DISTINCT nf.CODIGO) AS notas, IFNULL(SUM(${FAT(ctx)}), 0) AS faturado,
-               ${produtos ? `IFNULL(SUM(${FAT(ctx)}), 0) AS receita, IFNULL(SUM(mp.QUANTIDADE * mp.CUSTO_MEDIO), 0) AS custo,`
-        : 'IFNULL(SUM(nf.TOTAL_PRODUTOS - nf.DESC_PROD + nf.TOTAL_SERVICOS - nf.DESC_SERV), 0) AS receita,'}
-               COUNT(DISTINCT nf.CODIGO_CLI_FOR) AS clientes,
-               COUNT(DISTINCT IF(NOT EXISTS (
+        SELECT COUNT(DISTINCT ${NOTA_VENDA}) AS notas, IFNULL(SUM(${FAT(ctx)}), 0) AS faturado,
+               ${produtos ? `IFNULL(SUM(${FAT(ctx)}), 0) AS receita, IFNULL(SUM(${dev.assinado('(mp.QUANTIDADE * mp.CUSTO_MEDIO)')}), 0) AS custo,`
+        : `IFNULL(SUM(${dev.assinado('(nf.TOTAL_PRODUTOS - nf.DESC_PROD + nf.TOTAL_SERVICOS - nf.DESC_SERV)')}), 0) AS receita,`}
+               ${dev.camposDevolucao({ valor: FAT_BRUTO(ctx), quantidade: produtos ? 'mp.QUANTIDADE' : null })},
+               COUNT(DISTINCT ${dev.soVenda('nf.CODIGO_CLI_FOR')}) AS clientes,
+               COUNT(DISTINCT IF(${dev.DEVOLUCAO()} OR EXISTS (
                    SELECT 1 FROM ${pri()}.cad_nf ant
                      JOIN ${pri()}.transacoes ta ON ta.CODIGO = ant.TRANSACAO AND ta.FILIAL = ant.FILIAL AND ta.GERAR_BI = 'S'
                     WHERE ant.CLI_FOR = nf.CLI_FOR AND ant.CODIGO_CLI_FOR = nf.CODIGO_CLI_FOR AND ant.DATA_EMISSAO < :ini AND IFNULL(ant.CANCELADA, 'N') <> 'S'
-               ), nf.CODIGO_CLI_FOR, NULL)) AS novos
+               ), NULL, nf.CODIGO_CLI_FOR)) AS novos
         ${BASE(ctx)}`, r);
-    const resultado = { notas: n(a.notas), faturado: r2(a.faturado), clientes: n(a.clientes), novos: n(a.novos) };
+    const resultado = { notas: n(a.notas), faturado: r2(a.faturado), clientes: n(a.clientes), novos: n(a.novos), devolucoes: dev.resumoDevolucao(a) };
     resultado.recorrentes = resultado.clientes - resultado.novos;
     resultado.ticket = resultado.notas ? r2(resultado.faturado / resultado.notas) : 0;
     resultado.recompra = resultado.clientes ? r2((resultado.recorrentes / resultado.clientes) * 100) : 0;
     if (ctx.financeiro) {
         // Tudo: custo dos itens de produto e de serviço das notas; só produtos: já veio com os itens
+        // (a devolução de venda entra com o custo negativo, como no desktop)
         const [c] = produtos ? [{ custo: a.custo }] : await consultar(`
-            SELECT (SELECT IFNULL(SUM(mp.QUANTIDADE * mp.CUSTO_MEDIO), 0) FROM ${pri()}.mvto_produtos mp
-                     WHERE mp.CHAVE_MVTO IN (SELECT nf.CODIGO ${NOTAS(ctx)}) AND mp.TIPO = 'F')
-                 + (SELECT IFNULL(SUM(ms.QUANTIDADE * ms.CUSTO_MEDIO), 0) FROM ${pri()}.mvto_servicos ms
-                     WHERE ms.CHAVE_MVTO IN (SELECT nf.CODIGO ${NOTAS(ctx)}) AND IFNULL(ms.CANCELADA, 'N') <> 'S') AS custo`, r);
+            SELECT (SELECT IFNULL(SUM(x.SINAL * mp.QUANTIDADE * mp.CUSTO_MEDIO), 0)
+                      FROM (SELECT DISTINCT nf.CODIGO, ${dev.SINAL()} AS SINAL ${NOTAS(ctx)}) x
+                      JOIN ${pri()}.mvto_produtos mp ON mp.CHAVE_MVTO = x.CODIGO AND mp.TIPO = 'F')
+                 + (SELECT IFNULL(SUM(x.SINAL * ms.QUANTIDADE * ms.CUSTO_MEDIO), 0)
+                      FROM (SELECT DISTINCT nf.CODIGO, ${dev.SINAL()} AS SINAL ${NOTAS(ctx)}) x
+                      JOIN ${pri()}.mvto_servicos ms ON ms.CHAVE_MVTO = x.CODIGO AND IFNULL(ms.CANCELADA, 'N') <> 'S') AS custo`, r);
         resultado.lucro = r2(n(a.receita) - n(c.custo));
         resultado.margem = n(a.receita) ? r2((resultado.lucro / n(a.receita)) * 100) : 0;
     }
@@ -182,6 +194,7 @@ async function montar(ctx) {
     const [atual, anterior, doAno] = await Promise.all([indicadores(ctx, ini, fim), indicadores(ctx, iniAnt, fimAnt), indicadores(ctx, iniAno, fimAno)]);
     const indicadoresSaida = comparar(atual, anterior, doAno,
         ['faturado', 'notas', 'ticket', 'clientes', 'novos', 'recorrentes', 'lucro', 'orcamentos'], ['margem', 'recompra', 'conversao']);
+    indicadoresSaida.devolucoes = { ...atual.devolucoes, anterior: anterior.devolucoes.valor, ano_anterior: doAno.devolucoes.valor };
 
     const r = ctx.replacements;
     const hoje = iso(new Date());
@@ -194,7 +207,7 @@ async function montar(ctx) {
     const fimMes = new Date(`${fim}T12:00:00`);
     const ini12 = iso(new Date(fimMes.getFullYear(), fimMes.getMonth() - 11, 1));
     const porMes = (de, ate) => consultar(`
-        SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m') AS mes, COUNT(DISTINCT nf.CODIGO) AS notas, IFNULL(SUM(${FAT(ctx)}), 0) AS faturado
+        SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m') AS mes, COUNT(DISTINCT ${NOTA_VENDA}) AS notas, IFNULL(SUM(${FAT(ctx)}), 0) AS faturado
         ${BASE(ctx)} GROUP BY mes ORDER BY mes`, { ...r, ini: de, fim: ate });
     const mensal = await porMes(ini12, fim);
     const meses = [];
@@ -205,13 +218,13 @@ async function montar(ctx) {
         meses.push({ periodo: chave, notas: n(l.notas), faturado: r2(l.faturado) });
     }
     const porDia = (de, ate) => consultar(`
-        SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m-%d') AS dia, COUNT(DISTINCT nf.CODIGO) AS notas, IFNULL(SUM(${FAT(ctx)}), 0) AS faturado
+        SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m-%d') AS dia, COUNT(DISTINCT ${NOTA_VENDA}) AS notas, IFNULL(SUM(${FAT(ctx)}), 0) AS faturado
         ${BASE(ctx)} GROUP BY dia ORDER BY dia`, { ...r, ini: de, fim: ate });
     const diario = await porDia(ini, fim);
     // Anos: os 5 anos até o do fim do período (o último vai até o fim do período)
     const anoFim = Number(fim.slice(0, 4));
     const anual = await consultar(`
-        SELECT YEAR(nf.DATA_EMISSAO) AS ano, COUNT(DISTINCT nf.CODIGO) AS notas, IFNULL(SUM(${FAT(ctx)}), 0) AS faturado
+        SELECT YEAR(nf.DATA_EMISSAO) AS ano, COUNT(DISTINCT ${NOTA_VENDA}) AS notas, IFNULL(SUM(${FAT(ctx)}), 0) AS faturado
         ${BASE(ctx)} GROUP BY ano ORDER BY ano`, { ...r, ini: `${anoFim - 4}-01-01`, fim });
     const anos = Array.from({ length: 5 }, (_, i) => {
         const l = anual.find((x) => n(x.ano) === anoFim - 4 + i) || {};
@@ -226,24 +239,27 @@ async function montar(ctx) {
         return { dia, notas: n(l.notas), faturado: r2(l.faturado) };
     });
 
-    // Por marca e por grupo/subgrupo (itens de produto das notas)
+    // Por marca e por grupo/subgrupo (itens de produto das notas; devolução de venda subtrai)
+    const DE_ITENS = `(SELECT DISTINCT nf.CODIGO, nf.CODIGO_CLI_FOR AS CLIENTE, ${dev.SINAL()} AS SINAL ${NOTAS(ctx)}) x
+              JOIN ${pri()}.mvto_produtos mp ON mp.CHAVE_MVTO = x.CODIGO AND mp.TIPO = 'F'`;
     const ranking = async (nome, juncao) => {
         const linhas = await consultar(`
-            SELECT ${nome} AS nome, IFNULL(SUM(mp.TOTAL - mp.VALOR_DESCONTO), 0) AS faturado, COUNT(DISTINCT x.CODIGO) AS notas, COUNT(DISTINCT x.CLIENTE) AS positivacao
-              FROM (SELECT nf.CODIGO, nf.CODIGO_CLI_FOR AS CLIENTE ${NOTAS(ctx)}) x
-              JOIN ${pri()}.mvto_produtos mp ON mp.CHAVE_MVTO = x.CODIGO AND mp.TIPO = 'F'
+            SELECT ${nome} AS nome, IFNULL(SUM(x.SINAL * (mp.TOTAL - mp.VALOR_DESCONTO)), 0) AS faturado,
+                   COUNT(DISTINCT IF(x.SINAL > 0, x.CODIGO, NULL)) AS notas, COUNT(DISTINCT IF(x.SINAL > 0, x.CLIENTE, NULL)) AS positivacao
+              FROM ${DE_ITENS}
               LEFT JOIN ${pub()}.cad_prod p ON p.CODIGO = mp.PRODUTO
               ${juncao}
              GROUP BY nome ORDER BY faturado DESC`, { ...r, ini, fim });
-        const top = linhas.slice(0, 8).map((l) => ({ nome: String(l.nome || '').trim() || 'Sem cadastro', faturado: r2(l.faturado), notas: n(l.notas), ticket: n(l.notas) ? r2(n(l.faturado) / n(l.notas)) : 0, positivacao: n(l.positivacao) }));
-        const resto = linhas.slice(8);
+        // Marca/grupo só com devolução no período (líquido zerado ou negativo) fica em "Outros"
+        const top = linhas.filter((l) => n(l.faturado) > 0).slice(0, 8).map((l) => ({ nome: String(l.nome || '').trim() || 'Sem cadastro', faturado: r2(l.faturado), notas: n(l.notas), ticket: n(l.notas) ? r2(n(l.faturado) / n(l.notas)) : 0, positivacao: n(l.positivacao) }));
+        const resto = linhas.filter((l) => n(l.faturado) > 0).slice(8).concat(linhas.filter((l) => n(l.faturado) <= 0));
         if (resto.length) {
             top.push({ nome: `Outros (${resto.length})`, faturado: r2(resto.reduce((t, l) => t + n(l.faturado), 0)), notas: null, ticket: null, positivacao: null });
         }
         const [total] = await consultar(`
-            SELECT IFNULL(SUM(mp.TOTAL - mp.VALOR_DESCONTO), 0) AS faturado, COUNT(DISTINCT x.CODIGO) AS notas, COUNT(DISTINCT x.CLIENTE) AS positivacao
-              FROM (SELECT nf.CODIGO, nf.CODIGO_CLI_FOR AS CLIENTE ${NOTAS(ctx)}) x
-              JOIN ${pri()}.mvto_produtos mp ON mp.CHAVE_MVTO = x.CODIGO AND mp.TIPO = 'F'`, { ...r, ini, fim });
+            SELECT IFNULL(SUM(x.SINAL * (mp.TOTAL - mp.VALOR_DESCONTO)), 0) AS faturado,
+                   COUNT(DISTINCT IF(x.SINAL > 0, x.CODIGO, NULL)) AS notas, COUNT(DISTINCT IF(x.SINAL > 0, x.CLIENTE, NULL)) AS positivacao
+              FROM ${DE_ITENS}`, { ...r, ini, fim });
         for (const l of top) l.ticket = l.notas ? r2(l.faturado / l.notas) : null;
         return { linhas: top, total: { faturado: r2(total.faturado), notas: n(total.notas), positivacao: n(total.positivacao), ticket: n(total.notas) ? r2(n(total.faturado) / n(total.notas)) : 0 } };
     };

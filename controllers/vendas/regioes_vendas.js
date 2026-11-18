@@ -2,6 +2,7 @@ const { comum } = require('./painel_vendas');
 const { contexto } = require('./lucratividade_vendas');
 const COORDENADAS = require('../../utils/dados/municipios_coordenadas.json');
 const baseFat = require('./base_faturamento');
+const dev = require('./devolucoes_bi');
 
 const { condicoes, consultar, n, r2, pri, pub } = comum;
 
@@ -17,6 +18,8 @@ const { condicoes, consultar, n, r2, pri, pub } = comum;
  * município (utils/dados/municipios_coordenadas.json: IBGE → latitude/longitude, da lista pública
  * kelvins/municipios-brasileiros, licença MIT) para o mapa. Com "cidade" (código IBGE ou "UF|NOME"), também os
  * bairros dessa cidade. "uf" limita cidades e bairros ao estado (os estados continuam todos).
+ * As devoluções de venda do período (devolucoes_bi.js: transação D/E, na data da devolução, como o desktop) são
+ * descontadas do faturamento e da margem; notas, ticket e clientes contam só as notas de venda.
  *
  * Permissões 394 (Dashboard de Vendas): .01 Acessar; .02/.03 ampliam o escopo; sem .05 o período é o mês atual;
  * margem de lucro só com .04 (receita e custo médio dos itens da mesma base: tudo = produtos e serviços; sem custo
@@ -43,14 +46,15 @@ function de(ctx, q, extra = '') {
     }
     return `
       FROM ${pri()}.cad_nf nf
-      JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.GERAR_BI = 'S'
+      JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND ${dev.TRANSACAO()}
       LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO${baseFat.juncao(ctx.base)}
       LEFT JOIN ${pub()}.cad_clie c ON c.CODIGO = nf.CODIGO_CLI_FOR AND nf.CLI_FOR = 'C'
      WHERE nf.DATA_EMISSAO BETWEEN :ini AND :fim AND IFNULL(nf.CANCELADA, 'N') <> 'S'
        ${condicoes(ctx, 'vn.VENDEDOR', 'nf.FILIAL')}${filtro}${extra}`;
 }
 
-const somas = (ctx) => `SUM(${baseFat.valor(ctx.base)}) AS faturado, COUNT(DISTINCT nf.CODIGO) AS notas, COUNT(DISTINCT nf.CODIGO_CLI_FOR) AS clientes`;
+const somas = (ctx) => `SUM(${baseFat.valor(ctx.base)}) AS faturado, COUNT(DISTINCT ${dev.soVenda('nf.CODIGO')}) AS notas,
+    COUNT(DISTINCT ${dev.soVenda('nf.CODIGO_CLI_FOR')}) AS clientes`;
 
 function variacao(atual, anterior) {
     return anterior ? r2(((atual - anterior) / Math.abs(anterior)) * 100) : null;
@@ -97,7 +101,7 @@ module.exports.painel = async function (req, res) {
                                    MAX(${UF}) AS uf, ${somas(ctx)}
                               ${de(ctx, q, filtroUf)} GROUP BY chave`;
         const sqlEstados = `SELECT ${UF} AS chave, ${somas(ctx)} ${de(ctx, q)} GROUP BY chave`;
-        const sqlTotal = `SELECT ${somas(ctx)} ${de(ctx, q)}`;
+        const sqlTotal = `SELECT ${somas(ctx)}, ${dev.camposDevolucao({ valor: baseFat.valorBruto(ctx.base) })} ${de(ctx, q)}`;
         const atual = { ...r, ini: ctx.ini, fim: ctx.fim };
         const anterior = { ...r, ini: iniAnt, fim: fimAnt };
 
@@ -150,6 +154,7 @@ module.exports.painel = async function (req, res) {
                 notas: { valor: notas, anterior: notasAnt, variacao: variacao(notas, notasAnt) },
                 ticket: { valor: ticket, anterior: ticketAnt, variacao: variacao(ticket, ticketAnt) },
                 clientes: n(totAtu.clientes),
+                devolucoes: dev.resumoDevolucao(totAtu),
                 margem: ctx.perm.financeiro ? {
                     valor: margemAtu.valor, anterior: margemAnt.valor,
                     pontos: margemAtu.valor !== null && margemAnt.valor !== null ? r2(margemAtu.valor - margemAnt.valor) : null,
