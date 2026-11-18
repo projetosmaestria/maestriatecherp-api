@@ -15,7 +15,7 @@ router.get('/empresas', verificarjwt, (req, res) => {
 router.get('/previa', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Consulta na Conciliadora os pagamentos de cartão do período (data de pagamento) e localiza cada um nos lançamentos de cartão, com as regras do SAX desktop. Somente leitura: nada é gravado. Cada item vem com <b>situacao</b> (LOCALIZADO ou NAO_LOCALIZADO, como no desktop), <b>grupo</b> (prontos, atencao, nao_localizados ou baixados), o lançamento localizado ou os candidatos e o <b>motivo</b> quando não localizado. O resultado fica 10 minutos em memória; use atualizar=1 para consultar de novo. Permissão 433.87.` */
+        /* #swagger.description = `Consulta na Conciliadora os pagamentos de cartão do período (data de pagamento) e localiza cada um nos lançamentos de cartão, com as regras do SAX desktop. Somente leitura: nada é gravado. Cada item vem com <b>situacao</b> (LOCALIZADO ou NAO_LOCALIZADO, como no desktop), <b>grupo</b> (prontos, atencao, nao_localizados, ajustes ou baixados; ajuste já lançado como despesa vem em baixados com <b>despesa</b>), o lançamento localizado ou os candidatos e o <b>motivo</b> quando não localizado. O resultado fica 10 minutos em memória; use atualizar=1 para consultar de novo. Permissão 433.87.` */
         /* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', required: true, description: 'Código da empresa/filial com a integração ativa.', example: 1 } */
         /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', required: true, description: 'Data de pagamento inicial (até 31 dias de período).', example: '2026-10-01' } */
         /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date', description: 'Data de pagamento final. Padrão: a inicial.', example: '2026-10-31' } */
@@ -94,6 +94,26 @@ router.get('/avisos', verificarjwt, (req, res) => {
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Pagamentos prontos para conciliar (sem pendência) por empresa liberada para o usuário, do dia 1 do mês até hoje, calculados pela rotina agendada (07:00, 12:00 e 17:00). Sem resumo recente, dispara a consulta em segundo plano. Sem a permissão 433.87, devolve lista vazia.` */
     conciliacao_cartao.avisos(req, res);
+});
+
+/* GET Contas de cartão para lançar os ajustes da adquirente */
+router.get('/ajustes/contas', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Contas de cartão (conta movimento ativa com cartão ativo) da empresa, com a configuração da taxa da Conciliadora (fornecedor, plano financeiro, centro de custo e tipo de pagamento, com os nomes) e taxa_configurada. <b>padrao</b>: a conta mais usada pelos lançamentos localizados da prévia do período (se guardada). Permissão 433.87.` */
+        /* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', required: true, example: 1 } */
+        /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', description: 'Período da prévia (para a conta padrão).' } */
+        /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date' } */
+    conciliacao_cartao.contasAjustes(req, res);
+});
+
+/* POST Lançar ajustes da adquirente como despesa */
+router.post('/ajustes/lancar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Lança os ajustes da adquirente selecionados da prévia (grupo ajustes, ainda não lançados; tudo ou nada, 422 com os recusados) como contas a pagar já baixadas e conciliadas na conta de cartão escolhida, pelo valor absoluto e na data de pagamento do ajuste, com o fornecedor, plano, centro e tipo de pagamento da taxa da conta (422 se a conta não tiver essa configuração). Grava um lote em conciliacao_conciliadora (os ajustes e os títulos ficam no CONTEUDO_JSON, sem itens), que o estorno do lote desfaz. Permissão 433.87.` */
+        /* #swagger.parameters['body'] = { in: 'body', schema: { empresa: 1, data_inicial: '2026-11-01', data_final: '2026-11-18', ids: ['970000101'], conta: 3 } } */
+    conciliacao_cartao.lancarAjustes(req, res);
 });
 
 module.exports = router;
