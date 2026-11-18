@@ -722,14 +722,11 @@ function validarPagamento({ finalizar, os, contrato = false, produtos, servicos,
 }
 
 async function registrarStatus(codigo, status, descricao, usuario, quando, transaction, computador = 'SAX Web') {
+	// Inclusão já com status: linha do "Log de status" pela rotina única (sem status anterior)
 	const quem = await apelidoUsuario(usuario);
-	await executar(`
-		INSERT INTO ${P()}_xlog.log_status (APELIDO, COMPUTADOR, DATA, HORA, STATUS, HISTORICO, ORC_OS_PED)
-		VALUES (:apelido, :computador, :data, :hora, :status, :historico, :codigo)`,
-	{
-		apelido: paraLatin1(quem.apelido).slice(0, 20), computador, data: quando.data, hora: quando.hora, status, codigo,
-		historico: paraLatin1(`Alteração de status do Orçamento: ${codigo}(${status}/${descricao})`),
-	}, transaction);
+	await require('../../services/vendas/status_pedido').registrar(transaction, {
+		codigo, para: status, descricaoPara: descricao, apelido: quem.apelido, computador, origem: 'incluído com este status',
+	});
 }
 
 /** PUT /pedidos_venda/:id — altera (em aberto: tudo; pedido aprovado: só dados gerais). */

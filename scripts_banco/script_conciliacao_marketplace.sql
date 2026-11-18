@@ -386,3 +386,73 @@ INSERT IGNORE INTO `${DB_PREFIX}_principal`.`permissoes_funcoes` (PERMISSOES_ITE
   (0, '465', 'Conciliação Conta Receber de Arquivos MarketPlace', 'Processar', '02', '465.02', NULL),
   (0, '465', 'Conciliação Conta Receber de Arquivos MarketPlace', 'Estornar', '03', '465.03', NULL),
   (0, '465', 'Conciliação Conta Receber de Arquivos MarketPlace', 'Conectar conta', '04', '465.04', NULL);
+
+-- ==============================================================================
+-- Etapa 2 (18/11/2026): conciliação pelo arquivo do painel (layout em português), conta cadastrada à mão, baixa,
+-- lançamentos avulsos e estorno pela web. Reexecutável (só cria o que falta).
+--  11. marketplace_conta.MANUAL: conta cadastrada à mão (sem OAuth); USUARIO_EXTERNO_ID = número da conta no
+--      Mercado Pago (o do nome do arquivo reserve-release-<conta>-...)
+--  12. marketplace_arquivo: LAYOUT (EN/PT), NUMERO_CONTA (do nome do arquivo), SALDO_CALCULADO e CONFERE
+--  13. marketplace_movimento: GRUPO (venda: número do pedido do Mercado Livre), títulos vinculados à mão, diferença
+--      aceita pelo usuário e motivo de ignorar
+--  14. marketplace_lancamento: o que cada lote gravou (baixa, título gerado do Full, despesa como título a pagar baixado,
+--      receita avulsa, transferência), para o estorno pela web desfazer exatamente o que foi feito
+-- ==============================================================================
+
+USE `${DB_PREFIX}_principal`;
+
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'marketplace_conta' AND COLUMN_NAME = 'MANUAL');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`marketplace_conta` ADD COLUMN `MANUAL` CHAR(1) NOT NULL DEFAULT ''N'' COMMENT ''S = cadastrada à mão (sem OAuth): movimentos só pelo arquivo importado'' AFTER `SITUACAO`',
+  'SELECT ''marketplace_conta.MANUAL já existe'' AS aviso');
+PREPARE comando FROM @sql; EXECUTE comando; DEALLOCATE PREPARE comando;
+
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'marketplace_arquivo' AND COLUMN_NAME = 'LAYOUT');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`marketplace_arquivo` ADD COLUMN `LAYOUT` VARCHAR(2) NOT NULL DEFAULT ''EN'' COMMENT ''EN = cabeçalho em inglês (API/exportação antiga); PT = relatório do painel em português'' AFTER `ORIGEM`,
+     ADD COLUMN `NUMERO_CONTA` VARCHAR(30) NOT NULL DEFAULT '''' COMMENT ''Número da conta tirado do nome do arquivo (reserve-release-<conta>-...)'' AFTER `NOME_ARQUIVO`,
+     ADD COLUMN `SALDO_CALCULADO` DECIMAL(15,2) DEFAULT NULL COMMENT ''Saldo inicial + créditos - débitos'' AFTER `SALDO_FINAL`,
+     ADD COLUMN `CONFERE` CHAR(1) NOT NULL DEFAULT '''' COMMENT ''S = saldo calculado igual ao final do arquivo; N = diferente; vazio = sem saldo no arquivo'' AFTER `SALDO_CALCULADO`',
+  'SELECT ''marketplace_arquivo.LAYOUT já existe'' AS aviso');
+PREPARE comando FROM @sql; EXECUTE comando; DEALLOCATE PREPARE comando;
+
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'marketplace_movimento' AND COLUMN_NAME = 'GRUPO');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`marketplace_movimento` ADD COLUMN `GRUPO` VARCHAR(40) NOT NULL DEFAULT '''' COMMENT ''Venda a que o movimento pertence (pedido do Mercado Livre); vazio = movimento sem pedido'' AFTER `CARRINHO_EXTERNO`,
+     ADD COLUMN `TITULOS_VINCULADOS` VARCHAR(255) NOT NULL DEFAULT '''' COMMENT ''ct_receb.CODIGO escolhidos à mão para a venda (separados por vírgula)'' AFTER `CONTA_RECEBER_ID`,
+     ADD COLUMN `ACEITAR_DIFERENCA` CHAR(1) NOT NULL DEFAULT ''N'' COMMENT ''S = o usuário aceitou baixar com a diferença como desconto/acréscimo'' AFTER `TITULOS_VINCULADOS`,
+     ADD COLUMN `DECIDIDO_POR` INT(10) NOT NULL DEFAULT 0 COMMENT ''Quem vinculou, aceitou a diferença ou ignorou'' AFTER `ACEITAR_DIFERENCA`,
+     ADD COLUMN `DECIDIDO_EM` DATETIME DEFAULT NULL AFTER `DECIDIDO_POR`,
+     ADD INDEX `IX_MARKETPLACE_MOVIMENTO_GRUPO` (`CONTA_ID`, `GRUPO`)',
+  'SELECT ''marketplace_movimento.GRUPO já existe'' AS aviso');
+PREPARE comando FROM @sql; EXECUTE comando; DEALLOCATE PREPARE comando;
+
+CREATE TABLE IF NOT EXISTS `marketplace_lancamento` (
+  `ID` INT(11) NOT NULL AUTO_INCREMENT,
+  `LOTE_ID` INT(10) NOT NULL COMMENT 'conciliacao_financeiro_marketplace.ID',
+  `CONTA_ID` INT(11) NOT NULL COMMENT 'marketplace_conta.ID',
+  `EMPRESA_ID` INT(10) NOT NULL,
+  `GRUPO` VARCHAR(40) NOT NULL DEFAULT '' COMMENT 'Venda (pedido do Mercado Livre) ou M<id do movimento>',
+  `MOVIMENTO_ID` INT(11) DEFAULT NULL COMMENT 'marketplace_movimento.ID principal do lançamento',
+  `TIPO` VARCHAR(20) NOT NULL COMMENT 'BAIXA, TITULO_GERADO, DESPESA, RECEITA, TRANSFERENCIA',
+  `DESPESA_TIPO` VARCHAR(30) NOT NULL DEFAULT '' COMMENT 'Tipo do movimento (comissao, frete, parcelamento, impostos, cobranca...)',
+  `CONTA_RECEBER_ID` INT(10) DEFAULT NULL COMMENT 'ct_receb.CODIGO baixado ou gerado',
+  `CONTA_PAGAR_ID` INT(10) DEFAULT NULL COMMENT 'ct_pagar.CODIGO gerado já baixado',
+  `MV_CONTA_ID` INT(10) DEFAULT NULL COMMENT 'mv_conta.CODIGO do lançamento',
+  `VALOR` DECIMAL(15,2) NOT NULL DEFAULT 0,
+  `AJUSTES` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'JSON: desconto/acréscimo do título antes da baixa (o estorno devolve)',
+  `CRIADO_EM` DATETIME DEFAULT NULL,
+  `CRIADO_POR` INT(10) NOT NULL DEFAULT 0,
+  `ESTORNADO_EM` DATETIME DEFAULT NULL,
+  `ESTORNADO_POR` INT(10) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`ID`),
+  KEY `IX_MARKETPLACE_LANC_LOTE` (`LOTE_ID`),
+  KEY `IX_MARKETPLACE_LANC_GRUPO` (`CONTA_ID`, `GRUPO`),
+  KEY `IX_MARKETPLACE_LANC_MOVIMENTO` (`MOVIMENTO_ID`),
+  KEY `IX_MARKETPLACE_LANC_RECEBER` (`CONTA_RECEBER_ID`),
+  KEY `IX_MARKETPLACE_LANC_PAGAR` (`CONTA_PAGAR_ID`),
+  KEY `IX_MARKETPLACE_LANC_MV` (`MV_CONTA_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='SAX Web: o que cada lote da conciliação marketplace gravou (para o estorno)';

@@ -73,6 +73,7 @@ router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
 router.get('/:id/baixa', verificarjwt, (req, res) => acoes.baixa(req, res));
 router.get('/:id/agrupamento', verificarjwt, (req, res) => acoes.agrupamento(req, res));
 router.get('/:id/rateios', verificarjwt, (req, res) => acoes.rateios(req, res));
+router.put('/:id/rateios', verificarjwt, (req, res) => acoes.salvarRateios(req, res));
 router.get('/:id/historico_cobranca', verificarjwt, (req, res) => acoes.historicoCobranca(req, res));
 router.post('/:id/historico_cobranca', verificarjwt, (req, res) => acoes.incluirHistoricoCobranca(req, res));
 router.delete('/:id/historico_cobranca/:hist', verificarjwt, (req, res) => acoes.excluirHistoricoCobranca(req, res));

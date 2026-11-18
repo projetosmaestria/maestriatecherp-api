@@ -37,6 +37,8 @@ const LOG = {
         foto_obrigatoria_faturamento_entrada: 'Foto obrigatória no faturamento de entrada (app)',
         status_separacao: 'Status disponíveis para separação (aplicativo de celular)',
         status_conferencia: 'Status disponíveis para conferência (SAX Separação)',
+        conferencia_aceita_digitacao: 'Conferência: aceitar código digitado (SAX Separação)',
+        conferencia_cega: 'Conferência às cegas (SAX Separação)',
     },
 };
 

@@ -92,8 +92,12 @@ function normalizarTransacao(raw, lista) {
 	const descricao = String(raw.description || raw.memo || raw.descricao || raw.historico || raw.name || 'Lançamento bancário').replace(/\s+/g, ' ').trim().slice(0, 255);
 	const docObj = raw.documentNumber && typeof raw.documentNumber === 'object' ? raw.documentNumber.value : raw.documentNumber;
 	const documento = String(raw.numeroDocumento || raw.checknum || raw.documento || '').trim().slice(0, 15);
-	const contraparte = [docObj, raw.participantReceiver && raw.participantReceiver.documentNumber && raw.participantReceiver.documentNumber.value,
-		raw.participantPayer && raw.participantPayer.documentNumber && raw.participantPayer.documentNumber.value, raw.cpfCnpj, raw.cnpjCpf, raw.counterpartCpfCnpj]
+	// Contraparte: no crédito quem pagou, no débito quem recebeu (o outro participante é a própria empresa); o número do
+	// documento da transação costuma ser o do titular da conta e fica por último
+	const docDe = (p) => p && p.documentNumber && (typeof p.documentNumber === 'object' ? p.documentNumber.value : p.documentNumber);
+	const pagador = docDe(raw.participantPayer);
+	const recebedor = docDe(raw.participantReceiver);
+	const contraparte = [tipo === 'C' ? pagador : recebedor, raw.counterpartCpfCnpj, raw.cpfCnpj, raw.cnpjCpf, docObj]
 		.map((x) => String(x || '').replace(/\D/g, '')).find((x) => x.length === 11 || x.length === 14) || '';
 	const chave = id ? `OF:${id}` : `OF:SEMID|${data}|${valor.toFixed(2)}|${tipo}|${descricao.toUpperCase().slice(0, 50)}`;
 	const pendente = /^(PENDING|PENDENTE)$/i.test(String(raw.status || raw.situacao || '').trim());

@@ -9,6 +9,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const regrasVenda = require('./pedido_venda_parametros');
 const formularioVenda = require('./pedido_venda_formulario');
 const pedidoVersao = require('../../services/vendas/pedido_versao');
+const statusPedido = require('../../services/vendas/status_pedido');
 
 /*
  * Vendas > Orçamentos, Ordens de serviço e Pedidos (SAX Web). Uma tabela só no SAX desktop: cad_orca (cabeçalho),
@@ -489,13 +490,12 @@ for (const nome of Object.keys(ACOES)) {
  * opcoes.apelido = quem aparece no log_status quando não há usuário (retorno da plataforma).
  * Devolve { status: 200|404|422, message, igual, descricao }.
  */
-async function trocarStatus(req, codigo, status, { verificarAcesso = true, apelido } = {}) {
+async function trocarStatus(req, codigo, status, { verificarAcesso = true, apelido, origem = '' } = {}) {
 	const [novo] = status ? await consultar(`
 		SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS descricao, EXIBIR_EM_ORCAMENTOS AS orcamentos, EXIBIR_EM_PEDIDOS AS pedidos
 		  FROM ${P()}_publico.cad_status WHERE CODIGO = :status`, { status }) : [];
 	if (!novo) return { status: 422, message: 'Escolha um status válido.' };
 
-	const quando = agora();
 	const usuario = Number(req.userId) || 0;
 	const quem = apelido !== undefined ? { apelido } : await apelidoUsuario(usuario);
 	let antes = null;
@@ -509,13 +509,11 @@ async function trocarStatus(req, codigo, status, { verificarAcesso = true, apeli
 		if (Number(r.status) === status) return { status: 200, igual: true };
 		antes = r;
 		await executar(`UPDATE ${P()}_principal.cad_orca SET STATUS = :status WHERE CODIGO = :codigo`, { status, codigo }, transaction);
-		await executar(`
-			INSERT INTO ${P()}_xlog.log_status (APELIDO, COMPUTADOR, DATA, HORA, STATUS, HISTORICO, ORC_OS_PED)
-			VALUES (:apelido, 'SAX Web', :data, :hora, :status, :historico, :codigo)`,
-		{
-			apelido: paraLatin1(quem.apelido).slice(0, 20), data: quando.data, hora: quando.hora, status, codigo,
-			historico: paraLatin1(`Alteração de status do Orçamento: ${codigo}(${status}/${novo.descricao})`),
-		}, transaction);
+		// Linha do "Log de status" pela rotina única (services/vendas/status_pedido.js): novo, anterior e origem
+		await statusPedido.registrar(transaction, {
+			codigo, de: Number(r.status) || 0, para: status, descricaoPara: novo.descricao, apelido: quem.apelido,
+			computador: req.computadorAuditoria || 'SAX Web', origem: origem || 'alterado pelo usuário',
+		});
 		return { status: 200 };
 	});
 	if (resultado.status !== 200 || resultado.igual) return { ...resultado, descricao: novo.descricao };

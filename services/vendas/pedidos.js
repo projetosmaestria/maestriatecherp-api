@@ -1,4 +1,5 @@
 const Op = require('sequelize').Op;
+const statusPedido = require('./status_pedido');
 const nodemailer = require('nodemailer'); 
 const Pedido = require('../../models/vendas/pedido');
 const PedidoItem = require('../../models/vendas/pedido_item');
@@ -964,6 +965,8 @@ module.exports.create = async function(pedido) {
 		
 		const pedidoSalvo = await Pedido.create(pedido)
 		pedido.codigo = pedidoSalvo.codigo
+		// Rota antiga /pedido: status na inclusão também vai para o "Log de status" (rotina única)
+		if (Number(pedido.status) > 0) await statusPedido.registrar(null, { codigo: pedido.codigo, para: pedido.status, apelido: await statusPedido.apelidoDaRequisicao(), origem: 'incluído com este status' })
 		
 		await pedidoItem(pedido)
 		await pedidoItemServico(pedido)
@@ -978,6 +981,7 @@ module.exports.create = async function(pedido) {
 module.exports.update = async function(pedido) {
 	try{
 		const foundItem = await Pedido.findOne({ where: { codigo: pedido.codigo } });
+		const statusAntes = foundItem ? Number(foundItem.status) || 0 : null;
 		
 		if (!foundItem) {
 			throw `Pedido não encontrado.`
@@ -1020,6 +1024,8 @@ module.exports.update = async function(pedido) {
 		
 		return await foundItem.update(pedido)
 			.then(async result => {
+				// Status trocado pela rota antiga /pedido: linha no "Log de status" (rotina única)
+				if (pedido.status !== undefined && statusAntes !== null && (Number(pedido.status) || 0) !== statusAntes) await statusPedido.registrar(null, { codigo: pedido.codigo, de: statusAntes, para: pedido.status, apelido: await statusPedido.apelidoDaRequisicao(), origem: 'alterado pelo usuário' })
 				await pedidoItem(pedido)
 				await pedidoItemServico(pedido)
 				await pedidoParcela(pedido)

@@ -14,7 +14,11 @@ const base = require('./solicitacao_compra');
  *   - ligação com a cotação por COTACAO + SERVICO (o desktop regrava ser_cota a cada gravação da cotação).
  *
  * Na tela as duas tabelas aparecem juntas: a chave tipada "P-123" (produto) / "S-12" (serviço) evita confundir os
- * códigos, que se repetem entre as tabelas. O número exibido é o puro para produto e "S-12" para serviço.
+ * códigos, que se repetem entre as tabelas. O número exibido é o puro para produto e "S-12" para serviço. A solicitação
+ * de produto sem cadastro (tabela solic_compra_sem_cadastro, decisões de 18/11/2026) é "N-12".
+ *
+ * Desde 18/11/2026 a solicitação de serviço sem cadastro (SERVICO = 0) também pode ir para a cotação, como item sem
+ * cadastro de serviço (docs/compras/item_sem_cadastro.md): bloqueioCotacao(s, { semCadastro: true }) deixa passar.
  */
 
 const UNIDADES = ['UN', 'H', 'DIA', 'M²', 'M', 'VB'];
@@ -37,22 +41,22 @@ const TIPOS_ANEXO = {
 const { numero, inteiro, dataValida, dataBr, SITUACOES } = base;
 const texto = (v) => String(v ?? '').replace(/\r\n/g, '\n').trim();
 
-/** "S-12" / "P-5" / 5 (número puro = produto) -> { tipo, codigo }; inválida -> null. */
+/** "S-12" / "P-5" / "N-3" (produto sem cadastro) / 5 (número puro = produto) -> { tipo, codigo }; inválida -> null. */
 function lerChave(v) {
 	if (typeof v === 'number') return Number.isInteger(v) && v > 0 ? { tipo: 'P', codigo: v } : null;
 	const t = String(v ?? '').trim().toUpperCase();
-	const m = t.match(/^(?:([PS])-?)?(\d+)$/);
+	const m = t.match(/^(?:([PSN])-?)?(\d+)$/);
 	if (!m) return null;
 	const codigo = parseInt(m[2], 10);
 	return codigo > 0 ? { tipo: m[1] || 'P', codigo } : null;
 }
-const chave = (tipo, codigo) => `${tipo === 'S' ? 'S' : 'P'}-${Number(codigo)}`;
-/** Número exibido ao usuário: o puro para produto (como o desktop) e "S-12" para serviço. */
-const numeroExibido = (tipo, codigo) => (tipo === 'S' ? `S-${Number(codigo)}` : String(Number(codigo)));
+const chave = (tipo, codigo) => `${tipo === 'S' || tipo === 'N' ? tipo : 'P'}-${Number(codigo)}`;
+/** Número exibido ao usuário: o puro para produto (como o desktop), "S-12" para serviço e "N-12" para produto sem cadastro. */
+const numeroExibido = (tipo, codigo) => (tipo === 'S' || tipo === 'N' ? `${tipo}-${Number(codigo)}` : String(Number(codigo)));
 
-/** Separa uma lista de chaves em { P: [códigos], S: [códigos], invalidas: [] }, sem repetidos. */
+/** Separa uma lista de chaves em { P: [códigos], S: [códigos], N: [códigos], invalidas: [] }, sem repetidos. */
 function separarChaves(lista) {
-	const r = { P: [], S: [], invalidas: [] };
+	const r = { P: [], S: [], N: [], invalidas: [] };
 	for (const v of Array.isArray(lista) ? lista : []) {
 		const c = lerChave(v);
 		if (!c) { r.invalidas.push(v); continue; }
@@ -144,12 +148,15 @@ function lerAnexos(lista, { existentes = 0, rotulo = 'Anexos' } = {}) {
 	return { erros, anexos };
 }
 
-/** Só aguardando, sem cotação e com serviço do cadastro pode ir para a cotação. Devolve o motivo ou ''. */
-function bloqueioCotacao(s) {
+/**
+ * Só aguardando, sem cotação e com serviço do cadastro pode ir para a cotação como serviço. Com `semCadastro`, a de
+ * descrição livre também passa (vai como item sem cadastro de serviço). Devolve o motivo ou ''.
+ */
+function bloqueioCotacao(s, { semCadastro = false } = {}) {
 	if (!s) return 'não encontrada';
 	if (s.situacao !== 'W') return `está ${String(SITUACOES[s.situacao] || s.situacao).toLowerCase()}`;
 	if (base.emCotacao(s)) return `já está na cotação ${base.numeroCotacao(s)}`;
-	if (!Number(s.servico)) return 'o serviço não está no cadastro: use "Associar ao cadastro" antes de levar para a cotação';
+	if (!Number(s.servico) && !semCadastro) return 'o serviço não está no cadastro: use "Associar ao cadastro" antes de levar para a cotação';
 	return '';
 }
 

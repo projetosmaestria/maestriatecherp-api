@@ -172,7 +172,7 @@ async function baixarTitulo(t, { codigo, link, juros = 0, desconto = 0, cartaoId
 			conta: tit.conta, tipo: 'C', valor: valorPago, historico, plano: tit.plano, centro: tit.centro, data: hoje,
 			conciliacao: (await conciliarNaBaixa(t)) ? hoje : '',
 		});
-		await titulo.vincularConta(t, { tipo: 'R', titulo: tit.codigo, lancamento, codBaixa });
+		await titulo.vincularConta(t, { tipo: 'R', titulo: tit.codigo, lancamento, codBaixa, rateio: valorPago });
 		Object.assign(resultado, { destino: 'conta', lancamento, conta: Number(tit.conta) });
 	}
 	if (Number(tit.agrup_origem) > 0) await titulo.vincularOriginadores(t, { titulo: tit.codigo, grupo: tit.agrup_origem, codBaixa });

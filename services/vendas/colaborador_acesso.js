@@ -219,7 +219,35 @@ async function situacao(codigo) {
 	};
 }
 
+/** cad_vend.USUARIO_WINDOWS: um usuário ou lista separada por ";" (u_login.pas ~2969); vazio = qualquer um. */
+function usuarioWindowsConfere(cadastro, atual) {
+	const c = String(cadastro ?? '').trim().toUpperCase();
+	if (!c) return true;
+	const a = String(atual ?? '').trim().toUpperCase();
+	if (!a) return false;
+	return c === a || c.split(';').map((x) => x.trim()).includes(a);
+}
+
+/**
+ * Login do SAX Separação (origem 'sax_separacao'): o usuário do Windows da estação precisa ser o do cadastro, como no
+ * desktop e na versão do SAX Separação com acesso direto ao banco. Supervisor entra (com log); os demais são
+ * bloqueados (DATA_BLOQUEIO_SENHA_ERRADA) e recusados, com a linha na tabela `log` do desktop. Devolve { ok, mensagem }.
+ */
+async function conferirUsuarioWindows(codigo, usuarioWindows, estacao = '') {
+	const [u] = await consultar('SELECT APELIDO apelido, SUPERVISOR supervisor, USUARIO_WINDOWS usuario_windows FROM cad_vend WHERE CODIGO = :codigo', { codigo: Number(codigo) || 0 });
+	if (!u || usuarioWindowsConfere(u.usuario_windows, usuarioWindows)) return { ok: true };
+	const atual = String(usuarioWindows ?? '').trim();
+	const log = (historico) => auditoria.logDesktop({ userId: Number(codigo) || 0, headers: {}, computadorAuditoria: `SAX SEPARACAO ${String(estacao || '').trim()}`.slice(0, 30) }, '5', historico);
+	if (sim(u.supervisor)) {
+		await log(`SAX SEPARAÇÃO: ACESSO DE USUARIO SUPERVISOR COM ACESSO NÃO PERMITIDO AO LOGIN DO USUARIO: ${u.apelido} USUARIO DO WINDOWS: ${atual}`);
+		return { ok: true };
+	}
+	await executar('UPDATE cad_vend SET DATA_BLOQUEIO_SENHA_ERRADA = NOW() WHERE CODIGO = :codigo', { codigo: Number(codigo) || 0 });
+	await log(`SAX SEPARAÇÃO: NÃO PERMITIDO O LOGIN DO USUARIO: ${u.apelido} USUARIO DO WINDOWS: ${atual}`);
+	return { ok: false, mensagem: `Acesso deste usuário do SAX não é permitido para o usuário do Windows "${atual}". O acesso do usuário foi bloqueado.` };
+}
+
 module.exports = {
 	LIMITE_TENTATIVAS, parametros, verificarLogin, trocarSenhaVencida, trocarPropriaSenha, definirSenha,
-	zerarTentativas, situacao, porCodigo,
+	zerarTentativas, situacao, porCodigo, usuarioWindowsConfere, conferirUsuarioWindows,
 };

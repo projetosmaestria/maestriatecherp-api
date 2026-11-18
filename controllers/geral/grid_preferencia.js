@@ -162,6 +162,11 @@ const TELAS = {
 		const f = require('../financeiro/dre_variavel_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Cadastros > Caixas padronizadas
+	caixas_padronizadas: () => {
+		const f = require('../vendas/caixa_padrao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Cadastros > Seguradoras
 	seguradoras: () => {
 		const f = require('../vendas/seguradora_filtros');
@@ -220,6 +225,11 @@ const TELAS = {
 	// Imobiliária > Faturamento de loja
 	faturamento_loja: () => {
 		const f = require('../imobiliaria/locacao_faturloja_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Imobiliária > Ordens de Faturamento > Aluguéis
+	ordens_locacao: () => {
+		const f = require('../imobiliaria/ordem_locacao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Imobiliária > Contratos de locação

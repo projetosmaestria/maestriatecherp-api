@@ -6,7 +6,6 @@ const PedidoItem = require('../../models/vendas/pedido_item');
 const Pedido = require('../../models/vendas/pedido');
 const Colaborador = require('../../models/vendas/colaborador');
 const ObsOrc = require('../../models/vendas/obs_orc');
-const LogStatus = require('../../models/vendas/log_status');
 const EmpresaParametros = require('../../models/parametro/empresa_parametros');
 const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
@@ -1040,7 +1039,84 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
     }
 };
 
-module.exports.iniciarSeparacaoApp = async function (dados, usuarioId) {
+/** Erro da separação com status HTTP e dados para a tela (ex.: 409 com quem está separando). */
+class ErroSeparacao extends Error {
+    constructor(status, mensagem, dados = {}) { super(mensagem); this.status = status; this.dados = dados; }
+}
+module.exports.ErroSeparacao = ErroSeparacao;
+module.exports.separacaoDeOutro = (...a) => separacaoDeOutro(...a);
+module.exports.separacaoNoAplicativo = (...a) => separacaoNoAplicativo(...a);
+module.exports.conferenciaNoWindows = (...a) => conferenciaNoWindows(...a);
+module.exports.anotarObservacao = (...a) => anotarObservacao(...a);
+module.exports.dataHoraBr = (...a) => dataHoraBr(...a);
+
+const dataHoraBr = (d) => {
+    const z = (n) => String(n).padStart(2, '0');
+    return `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}`;
+};
+
+/**
+ * Quem está separando o pedido agora, fora o próprio usuário: no aplicativo (itens com início e sem fim em
+ * movimento_pro_orca) ou na conferência do SAX Separação de Windows. Devolve { origem, usuario_id, nome, desde,
+ * estacao } ou null.
+ */
+async function separacaoDeOutro(t, orcamentoId, idUsuario) {
+    return (await separacaoNoAplicativo(t, orcamentoId, idUsuario)) || conferenciaNoWindows(t, orcamentoId);
+}
+
+/** Separação em andamento no aplicativo de celular por outro usuário (idUsuario = 0: de qualquer usuário). */
+async function separacaoNoAplicativo(t, orcamentoId, idUsuario) {
+    const [app] = await database.query(`SELECT m.SEPARACAO_USUARIO_ID AS usuario_id, MIN(m.DATA_INICIO_SEPARACAO) AS desde,
+            COALESCE(NULLIF(TRIM(v.APELIDO), ''), v.NOME) AS nome
+        FROM movimento_pro_orca m LEFT JOIN ${bancoEmpresa.prefixo()}_publico.cad_vend v ON v.CODIGO = m.SEPARACAO_USUARIO_ID
+        WHERE m.ORCAMENTO_ID = ? AND m.DATA_INICIO_SEPARACAO IS NOT NULL AND m.DATA_FIM_SEPARACAO IS NULL
+          AND IFNULL(m.SEPARACAO_USUARIO_ID, 0) > 0 AND m.SEPARACAO_USUARIO_ID <> ?
+        GROUP BY m.SEPARACAO_USUARIO_ID, nome ORDER BY desde DESC LIMIT 1`,
+    { replacements: [orcamentoId, idUsuario], type: database.QueryTypes.SELECT, transaction: t });
+    if (app && Number(app.usuario_id) > 0) return { origem: 'APLICATIVO', usuario_id: Number(app.usuario_id), nome: String(app.nome || `Usuário ${app.usuario_id}`).trim(), desde: app.desde ? new Date(app.desde) : null, estacao: '' };
+    return null;
+}
+
+/**
+ * Conferência em andamento no SAX Separação de Windows: a versão pela API segura a trava de principal.separacao_trava
+ * (válida enquanto a estação manda o sinal; services/vendas/conferencia/trava.js); as estações com a versão antiga
+ * seguram GET_LOCK('sax_separacao_<prefixo>_<pedido>') enquanto o pedido está aberto (solto se o programa cair), no
+ * mesmo servidor MySQL — as duas valem até todas as estações migrarem.
+ */
+async function conferenciaNoWindows(t, orcamentoId) {
+    const [trava] = await database.query(`SELECT USUARIO_ID AS usuario_id, APELIDO AS nome, ESTACAO AS estacao, INICIO AS desde
+        FROM ${bancoEmpresa.prefixo()}_principal.separacao_trava WHERE ORCAMENTO = ? AND VALIDADE > NOW()`, {
+        replacements: [orcamentoId], type: database.QueryTypes.SELECT, transaction: t,
+    }).catch(() => [null]); // base sem o script_conferencia_api.sql: só o GET_LOCK
+    if (trava) {
+        return { origem: 'SAX_SEPARACAO', usuario_id: Number(trava.usuario_id) || 0, nome: String(trava.nome || '').trim() || 'outra estação',
+            desde: trava.desde ? new Date(trava.desde) : null, estacao: String(trava.estacao || '').trim() };
+    }
+    const [lock] = await database.query('SELECT IS_USED_LOCK(?) AS conexao', {
+        replacements: [`sax_separacao_${bancoEmpresa.prefixo()}_${orcamentoId}`], type: database.QueryTypes.SELECT, transaction: t,
+    }).catch(() => [null]);
+    if (lock && lock.conexao) {
+        const [sessao] = await database.query(`SELECT USUARIO_ID AS usuario_id, APELIDO AS nome, ESTACAO AS estacao, INICIO AS desde
+            FROM ${bancoEmpresa.prefixo()}_xlog.separacao_sessao WHERE ORCAMENTO = ? AND RESULTADO = 'A' ORDER BY ID DESC LIMIT 1`,
+        { replacements: [orcamentoId], type: database.QueryTypes.SELECT, transaction: t }).catch(() => []);
+        return { origem: 'SAX_SEPARACAO', usuario_id: sessao ? Number(sessao.usuario_id) : 0, nome: sessao ? String(sessao.nome || '').trim() : 'outra estação',
+            desde: sessao && sessao.desde ? new Date(sessao.desde) : null, estacao: sessao ? String(sessao.estacao || '').trim() : '' };
+    }
+    return null;
+}
+
+/** Linha no histórico de observações do pedido (obs_orc, tipo VENDAS), como "iniciou separação" já fazia. */
+async function anotarObservacao(t, orcamentoId, idUsuario, texto, agora, limite = 250) {
+    const z = (n) => String(n).padStart(2, '0');
+    await ObsOrc.create({
+        orcamento: orcamentoId, usuario: idUsuario,
+        data_cadastro: `${agora.getFullYear()}-${z(agora.getMonth() + 1)}-${z(agora.getDate())}`,
+        hora_cadastro: `${z(agora.getHours())}:${z(agora.getMinutes())}:${z(agora.getSeconds())}`,
+        observacao: String(texto).slice(0, limite), sincronizado: 0, tipo: 'VENDAS',
+    }, { transaction: t });
+}
+
+module.exports.iniciarSeparacaoApp = async function (dados, usuarioId, { podeAssumir = false } = {}) {
     const t = await database.transaction();
     try {
         const orcamentoId = parseInt(helper.verificarDecodificarPk(dados.orcamento_id), 10);
@@ -1052,9 +1128,6 @@ module.exports.iniciarSeparacaoApp = async function (dados, usuarioId) {
         }
 
         const dataAgora = new Date();
-        const padZero = (n) => String(n).padStart(2, '0');
-        const dataFormatada = `${dataAgora.getFullYear()}-${padZero(dataAgora.getMonth() + 1)}-${padZero(dataAgora.getDate())}`;
-        const horaFormatada = `${padZero(dataAgora.getHours())}:${padZero(dataAgora.getMinutes())}:${padZero(dataAgora.getSeconds())}`;
 
         // 1. Busca o pedido e obtém dados do usuário e parâmetros da empresa
         const pedido = await Pedido.findOne({ where: { codigo: orcamentoId }, transaction: t });
@@ -1074,6 +1147,32 @@ module.exports.iniciarSeparacaoApp = async function (dados, usuarioId) {
             nomeUsuario = `Usuário ${idUsuario}`;
         }
 
+        // Um separador por pedido: trava a linha do pedido (dois inícios ao mesmo tempo esperam um pelo outro) e recusa
+        // se outra pessoa já está separando, no aplicativo ou na conferência do SAX Separação. Quem tem a 580.06
+        // (Assumir a separação de outro colaborador) pode assumir a do aplicativo, enviando assumir = true.
+        await database.query('SELECT CODIGO FROM cad_orca WHERE CODIGO = ? FOR UPDATE', { replacements: [orcamentoId], transaction: t });
+        const outro = await separacaoDeOutro(t, orcamentoId, idUsuario);
+        let assumiuDe = null;
+        if (outro) {
+            const desde = outro.desde ? ` desde ${dataHoraBr(outro.desde)}` : '';
+            if (outro.origem === 'SAX_SEPARACAO') {
+                throw new ErroSeparacao(409, `O pedido ${orcamentoId} está em conferência por ${outro.nome}${outro.estacao ? ` na estação ${outro.estacao}` : ''}${desde} (SAX Separação).`, { em_separacao: outro, pode_assumir: false });
+            }
+            const querAssumir = dados.assumir === true || dados.assumir === 'true' || dados.assumir === 'S';
+            if (!querAssumir || !podeAssumir) {
+                throw new ErroSeparacao(409, `O pedido ${orcamentoId} já está sendo separado por ${outro.nome}${desde}.${podeAssumir ? '' : ' Para assumir a separação é preciso a permissão Cadastros > Colaboradores > Configurar Permissões > Vendas - Separação de pedidos > Assumir a separação de outro colaborador (580.06).'}`,
+                    { em_separacao: outro, pode_assumir: !!podeAssumir });
+            }
+            assumiuDe = outro;
+        }
+        // Retomada pelo mesmo separador (o aplicativo chama o início a cada vez que abre o pedido): sem nova observação
+        const [proprio] = await database.query(`SELECT COUNT(*) AS qtd FROM movimento_pro_orca WHERE ORCAMENTO_ID = ? AND SEPARACAO_USUARIO_ID = ?
+            AND DATA_INICIO_SEPARACAO IS NOT NULL AND DATA_FIM_SEPARACAO IS NULL`, { replacements: [orcamentoId, idUsuario], type: database.QueryTypes.SELECT, transaction: t });
+        const retomada = !assumiuDe && Number(proprio && proprio.qtd) > 0;
+        if (!retomada) await anotarObservacao(t, orcamentoId, idUsuario, assumiuDe
+            ? `Separação assumida por ${nomeUsuario} em ${dataHoraBr(dataAgora)} (estava com ${assumiuDe.nome}${assumiuDe.desde ? ` desde ${dataHoraBr(assumiuDe.desde)}` : ''})`
+            : `Separação iniciada por ${nomeUsuario} em ${dataHoraBr(dataAgora)}`, dataAgora);
+
         // Verifica parâmetro de status para iniciar a separação
         const paramsEmpresa = await EmpresaParametros.findOne({
             where: { empresa_id: empresaId },
@@ -1084,36 +1183,11 @@ module.exports.iniciarSeparacaoApp = async function (dados, usuarioId) {
 
         if (paramsEmpresa && paramsEmpresa.status_iniciar_separacao && parseInt(paramsEmpresa.status_iniciar_separacao, 10) > 0) {
             const statusInicio = parseInt(paramsEmpresa.status_iniciar_separacao, 10);
-            if (pedido.status !== statusInicio) {
-                await pedido.update({ status: statusInicio }, { transaction: t });
-            }
-
-            // Inserir registro em obs_orc:
-            // "Na observações do pedido que fica na tabela obs_orca, inserir data_cadastro, hora_cadastros, usuario e observacao com usuário x, iniciou separação. o campo tipo será padrão VENDAS"
-            await ObsOrc.create({
-                orcamento: orcamentoId,
-                usuario: idUsuario,
-                data_cadastro: dataFormatada,
-                hora_cadastro: horaFormatada,
-                observacao: `${nomeUsuario}, iniciou separação`,
-                sincronizado: 0,
-                tipo: 'VENDAS'
-            }, { transaction: t });
-
-            // Inserir registro no log_status
-            try {
-                await LogStatus.create({
-                    id_status: statusInicio,
-                    orcamento: orcamentoId,
-                    apelido: nomeUsuario,
-                    computador: 'APLICATIVO',
-                    data: dataFormatada,
-                    hora: horaFormatada,
-                    historico: 'Iniciou separação pelo aplicativo'
-                });
-            } catch (errLogSt) {
-                console.error("Erro ao registrar log_status ao iniciar separação:", errLogSt);
-            }
+            // Troca do status com a linha do "Log de status" na mesma transação (rotina única; sem mudança não grava)
+            await require('./status_pedido').trocar(t, {
+                codigo: orcamentoId, para: statusInicio, apelido: nomeUsuario, computador: 'APLICATIVO',
+                origem: assumiuDe ? `separação assumida no aplicativo por ${nomeUsuario}` : `separação iniciada no aplicativo por ${nomeUsuario}`,
+            });
         }
 
         // 2. Se informou caixa, atualiza o status do caixa para EM_USO e registra histórico
@@ -1123,6 +1197,10 @@ module.exports.iniciarSeparacaoApp = async function (dados, usuarioId) {
         let nomeCaixa = 'Sem caixa';
         if (caixaId && caixaId > 0) {
             const caixa = await CaixaCarrinho.findOne({ where: { id: caixaId }, transaction: t });
+            // Carrinho aguardando conferência de outro pedido: bloqueado até a conferência (ou a liberação no SAX Separação)
+            if (caixa && String(caixa.situacao || '').toUpperCase() === 'AC' && Number(caixa.pedido_atual_id) !== orcamentoId) {
+                throw new ErroSeparacao(409, `O carrinho ${caixa.nome} (${caixa.codigo}) está aguardando a conferência${caixa.pedido_atual_id ? ` do pedido ${caixa.pedido_atual_id}` : ''} e só fica livre depois dela. Use outro carrinho.`, { carrinho_aguardando: true });
+            }
             if (caixa) {
                 nomeCaixa = caixa.nome;
                 await caixa.update({
@@ -1253,6 +1331,13 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
             throw new Error(`Pedido #${orcamentoId} não encontrado.`);
         }
         const empresaId = pedido.filial || pedido.filial_id || 1;
+
+        // Quem assumiu a separação é quem finaliza: o separador anterior recebe 409
+        await database.query('SELECT CODIGO FROM cad_orca WHERE CODIGO = ? FOR UPDATE', { replacements: [orcamentoId], transaction: t });
+        const outro = await separacaoDeOutro(t, orcamentoId, idUsuario);
+        if (outro) {
+            throw new ErroSeparacao(409, `O pedido ${orcamentoId} está sendo separado por ${outro.nome}${outro.desde ? ` desde ${dataHoraBr(outro.desde)}` : ''}${outro.origem === 'SAX_SEPARACAO' ? ' (conferência no SAX Separação)' : ''}: a separação não foi finalizada.`, { em_separacao: outro });
+        }
 
         const EmpresaParametros = require('../../models/parametro/empresa_parametros');
         let paramsEmpresa = await EmpresaParametros.findOne({
@@ -1435,35 +1520,26 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
         // 6. Atualiza o status do pedido para o status configurado ao finalizar a separação
         if (paramsEmpresa && paramsEmpresa.status_finalizar_separacao && parseInt(paramsEmpresa.status_finalizar_separacao, 10) > 0) {
             const statusFim = parseInt(paramsEmpresa.status_finalizar_separacao, 10);
-            await pedido.update({ status: statusFim }, { transaction: t });
-
             let nomeUsuario = dados.usuario_nome || dados.usuario_apelido;
             if (!nomeUsuario && idUsuario > 0) {
                 const colab = await Colaborador.findOne({ where: { codigo: idUsuario }, attributes: ['apelido', 'nome'] });
-                if (colab) {
-                    nomeUsuario = colab.apelido || colab.nome;
-                }
+                if (colab) nomeUsuario = colab.apelido || colab.nome;
             }
             if (!nomeUsuario) nomeUsuario = `Usuário ${idUsuario}`;
-
-            const padZero = (n) => String(n).padStart(2, '0');
-            const dataFormatada = `${dataAgora.getFullYear()}-${padZero(dataAgora.getMonth() + 1)}-${padZero(dataAgora.getDate())}`;
-            const horaFormatada = `${padZero(dataAgora.getHours())}:${padZero(dataAgora.getMinutes())}:${padZero(dataAgora.getSeconds())}`;
-
-            try {
-                await LogStatus.create({
-                    id_status: statusFim,
-                    orcamento: orcamentoId,
-                    apelido: nomeUsuario,
-                    computador: 'APLICATIVO',
-                    data: dataFormatada,
-                    hora: horaFormatada,
-                    historico: 'Finalizou separação pelo aplicativo'
-                });
-            } catch (errLogSt) {
-                console.error("Erro ao registrar log_status ao finalizar separação:", errLogSt);
-            }
+            // Troca do status com a linha do "Log de status" na mesma transação (rotina única; sem mudança não grava)
+            await require('./status_pedido').trocar(t, {
+                codigo: orcamentoId, para: statusFim, apelido: nomeUsuario, computador: 'APLICATIVO',
+                origem: `separação finalizada no aplicativo por ${nomeUsuario}${itensFaltando.length ? ` com ${itensFaltando.length} ${itensFaltando.length === 1 ? 'item pendente' : 'itens pendentes'}` : ''}`,
+            });
         }
+
+        // Histórico de observações do pedido: quem finalizou e quando (sempre, com ou sem status configurado)
+        let nomeFim = dados.usuario_nome || dados.usuario_apelido;
+        if (!nomeFim && idUsuario > 0) {
+            const colab = await Colaborador.findOne({ where: { codigo: idUsuario }, attributes: ['apelido', 'nome'] });
+            if (colab) nomeFim = colab.apelido || colab.nome;
+        }
+        await anotarObservacao(t, orcamentoId, idUsuario, `Separação finalizada por ${nomeFim || `Usuário ${idUsuario}`} em ${dataHoraBr(dataAgora)}${itensFaltando.length ? ` com ${itensFaltando.length} ${itensFaltando.length === 1 ? 'item pendente' : 'itens pendentes'}` : ''}`, dataAgora);
 
         await t.commit();
         return {

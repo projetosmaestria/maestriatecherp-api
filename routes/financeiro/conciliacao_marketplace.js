@@ -22,6 +22,109 @@ router.post('/contas/conectar', verificarjwt, (req, res) => {
     conciliacao_marketplace.conectar(req, res);
 });
 
+/* ---------- Etapa 2: conta cadastrada à mão, arquivo, vendas, baixa, avulsos, estorno ---------- */
+var etapa2 = require("../../controllers/financeiro/conciliacao_marketplace_conciliacao");
+
+router.post('/contas', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Cadastra à mão uma conta do Mercado Livre (sem OAuth: os movimentos vêm do arquivo importado). Corpo: empresa, numero (o do nome do arquivo reserve-release-<número>), apelido, conta_movimento (Mercado Pago), conta_saque, fornecedor, tipo_pagamento, tolerancia. A mesma conta em outra empresa: 409. Campos: 422. Permissão 465.04.` */
+        /* #swagger.parameters['body'] = { in: 'body', schema: { empresa: 1, numero: '1234567890', apelido: 'Loja principal', conta_movimento: 7, conta_saque: 2, fornecedor: 15, tipo_pagamento: 3, tolerancia: '0.05' } } */
+    etapa2.salvarConta(req, res);
+});
+router.put('/contas/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Altera a conta (os mesmos campos do cadastro; número e empresa só sem movimentos importados) e reativa a inativa. Permissão 465.04.` */
+    etapa2.salvarConta(req, res);
+});
+router.get('/contas/:id/parametros', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Plano financeiro, centro de custo, fornecedor e tipo de pagamento padrão de cada tipo (tarifa, frete, parcelamento, impostos, venda do Full, cobrança, crédito sem referência, devolução, outros). Fornecedor e tipo de pagamento vazios caem nos da conta. Permissão 465.01 ou 465.04.` */
+    etapa2.parametros(req, res);
+});
+router.put('/contas/:id/parametros', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Grava os parâmetros por tipo da conta. Corpo: tipos: { comissao: { plano, centro, fornecedor, tipo_pagamento }, ... }. Códigos inexistentes: 422. Registrado no log de auditoria. Permissão 465.04.` */
+    etapa2.salvarParametros(req, res);
+});
+router.post('/contas/:id/importar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Importa o relatório de liberações do Mercado Pago (CSV/XLSX, cabeçalho em inglês ou em português do painel). Corpo: nome, conteudo (base64), confirmar_outra_conta. Confere saldo inicial + créditos − débitos com o saldo final; o mesmo arquivo ou movimento não entra duas vezes. Arquivo de outra conta (pelo nome) ou de outro layout no mesmo período: 409. Arquivo ilegível: 422. Permissão 465.02.` */
+    etapa2.importar(req, res);
+});
+router.get('/contas/:id/arquivos', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Arquivos importados da conta (período, saldos, conferência). Permissão 465.01.` */
+    etapa2.arquivos(req, res);
+});
+router.get('/contas/:id/vendas', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Vendas (movimentos agrupados pelo pedido do Mercado Livre) liberadas no período, com a situação (Conciliável, Diferença de valor, Sem pedido no SAX, Devolvida, Devolução parcial, Já baixada, Verificar no SAX, Outros créditos/débitos, Conciliada, Ignorada), o pedido, os títulos, as despesas e as ações possíveis; totais por situação e conferência dos arquivos. Permissão 465.01.` */
+        /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', example: '2026-10-01' } */
+        /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', example: '2026-10-31' } */
+    etapa2.vendas(req, res);
+});
+router.post('/contas/:id/baixar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Baixa as vendas conciliáveis num lote (tudo ou nada): título pelo bruto + desconto na data de liberação, na conta do Mercado Pago; tarifa, frete, parcelamento e impostos como títulos a pagar já baixados. Venda em outra situação ou parâmetros faltando: 409 com a lista. Corpo: vendas [chaves]. Permissão 465.02.` */
+    etapa2.baixar(req, res);
+});
+router.post('/contas/:id/avulso', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Lança o líquido pendente das vendas/linhas escolhidas: crédito como receita (plano, centro), débito como título a pagar já baixado (fornecedor, plano, centro, tipo de pagamento) ou saque como transferência (transferir). Corpo: vendas, plano, centro, fornecedor, tipo_pagamento, transferir, historico. Permissão 465.02.` */
+    etapa2.avulso(req, res);
+});
+router.put('/contas/:id/vinculo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Vincula a venda a títulos a receber em aberto da empresa da conta (titulos vazio desfaz). Corpo: venda, titulos [códigos]. Permissão 465.02.` */
+    etapa2.vincular(req, res);
+});
+router.put('/contas/:id/diferenca', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Aceita (ou desfaz) a diferença de valor da venda: a baixa leva a diferença como desconto (faltou) ou acréscimo (sobrou). Corpo: venda, aceitar. Permissão 465.02.` */
+    etapa2.diferenca(req, res);
+});
+router.post('/contas/:id/ignorar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Marca as vendas como tratadas/ignoradas (motivo obrigatório) ou volta a considerá-las (voltar). Corpo: vendas, motivo, voltar. Permissão 465.02.` */
+    etapa2.ignorar(req, res);
+});
+router.get('/contas/:id/titulos', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Títulos a receber em aberto da empresa da conta (fora de agrupamento e de venda no cartão), para o vínculo manual. Busca por documento, cliente, código ou valor (texto, offset, limit). Permissão 465.02.` */
+    etapa2.titulos(req, res);
+});
+router.get('/contas/:id/lotes', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Lotes gravados pela web para a conta (vendas, créditos, débitos, estorno). Permissão 465.01.` */
+    etapa2.lotes(req, res);
+});
+router.get('/contas/:id/lotes/:lote', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Lançamentos do lote (baixas, títulos gerados, despesas, receitas e transferências). Permissão 465.01.` */
+    etapa2.lote(req, res);
+});
+router.post('/contas/:id/lotes/:lote/estornar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Estorna o lote inteiro ou só uma venda dele (corpo: venda): estorna as baixas pelo serviço único (devolve desconto/acréscimo), exclui títulos gerados, títulos a pagar das despesas e lançamentos avulsos; os movimentos voltam a pendentes. Tudo ou nada; título com baixa conciliada em outro lugar ou caixa encerrado: 409. Permissão 465.03.` */
+    etapa2.estornar(req, res);
+});
+
 /* DELETE Desconectar uma conta */
 router.delete('/contas/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */

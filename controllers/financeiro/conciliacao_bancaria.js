@@ -237,6 +237,24 @@ module.exports.recalcularSugestoes = rota('120.01', 'atualizar as sugestões', a
 	res.json({ success: true, ...r });
 });
 
+/**
+ * POST /conciliacao_bancaria/reprocessar { conta }: procura de novo os pares de todas as linhas pendentes da conta, de qualquer
+ * data (sugestao.reprocessar). Mesma permissão de atualizar as sugestões (120.01): não concilia nem lança nada, só liga as
+ * linhas cujo lançamento já foi conciliado fora daqui (como ao abrir a conta) e refaz as sugestões.
+ */
+module.exports.reprocessar = rota('120.01', 'reprocessar o extrato', async (req, res) => {
+	const conta = await contaDaRequisicao(req, req.body && req.body.conta);
+	const lista = await filiais.permitidas(req);
+	const r = await b.emTransacao(null, (t) => sugestao.reprocessar(t, { conta: conta.codigo, filiais: lista }));
+	const n = (qtd, um, varios) => `${qtd} ${qtd === 1 ? um : varios}`;
+	const message = r.pendentes
+		? `${n(r.pendentes, 'linha pendente', 'linhas pendentes')} de ${b.dataBr(r.inicio)} a ${b.dataBr(r.fim)} na conta ${conta.nome}: `
+			+ `${n(r.ja_conciliadas, 'já estava conciliada (passou para Conciliadas)', 'já estavam conciliadas (passaram para Conciliadas)')}, `
+			+ `${n(r.sugeridas, 'com sugestão', 'com sugestão')}, ${n(r.revisar, 'para revisar', 'para revisar')} e ${n(r.sem_sugestao, 'sem par', 'sem par')}.`
+		: `Nenhuma linha pendente na conta ${conta.nome}.`;
+	res.json({ success: true, conta: { codigo: conta.codigo, nome: conta.nome }, ...r, message });
+});
+
 module.exports.confirmar = rota('120.06', 'confirmar a conciliação', async (req, res) => {
 	const ctx = await contexto(req);
 	const r = await conciliacao.confirmar(ctx, req.body || {});
@@ -265,6 +283,17 @@ module.exports.escolherSugestao = rota('120.06', 'trocar a sugestão', async (re
 	res.json({ success: true, linha: r.linha });
 });
 
+/** Filtro de período (data_inicio / data_fim) das buscas da linha; datas inválidas são ignoradas. */
+function periodo(q, coluna, repl) {
+	const data = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && b.dataValida(String(v)) ? String(v) : null);
+	const ini = data(q.data_inicio);
+	const fim = data(q.data_fim);
+	let f = '';
+	if (ini) { f += ` AND ${coluna} >= :periodo_ini`; repl.periodo_ini = ini; }
+	if (fim) { f += ` AND ${coluna} < DATE_ADD(:periodo_fim, INTERVAL 1 DAY)`; repl.periodo_fim = fim; }
+	return f;
+}
+
 /** Busca de títulos em aberto para a linha (Buscar / trocar sugestão / dividir), das empresas liberadas. */
 module.exports.titulos = rota('120.01', 'buscar os títulos', async (req, res) => {
 	const q = req.query;
@@ -285,6 +314,8 @@ module.exports.titulos = rota('120.01', 'buscar os títulos', async (req, res) =
 		repl.cod = texto;
 		if (valor !== null) repl.valor = valor;
 	}
+	// Período do vencimento escolhido no modal de busca (data_inicio / data_fim, AAAA-MM-DD)
+	filtro += periodo(q, 't.VENCIMENTO', repl);
 	const base = `FROM ${b.FIN()}.${tipo === 'R' ? 'ct_receb' : 'ct_pagar'} t LEFT JOIN ${b.PUB()}.${tipo === 'R' ? 'cad_clie' : 'cad_forn'} p ON p.CODIGO = t.${tipo === 'R' ? 'CLIENTE' : 'FORNECEDOR'}
 		WHERE IFNULL(t.VALOR_PAGO, 0) <= 0 AND (t.DATA_PGTO IS NULL OR t.DATA_PGTO < '1900-01-01') AND IFNULL(t.AGRUP_DESTINO, 0) = 0 ${condFilial} ${filtro}`;
 	const [tot] = await b.consultar(`SELECT COUNT(*) AS total ${base}`, repl);
@@ -311,6 +342,7 @@ module.exports.lancamentosAbertos = rota('120.01', 'buscar os lançamentos', asy
 		repl.cod = texto;
 		if (valor !== null) repl.valor = valor;
 	}
+	filtro += periodo(req.query, 'DATA_MVTO', repl);
 	const base = `FROM ${b.FIN()}.mv_conta WHERE CONTA = :conta AND IFNULL(CONCILIADO, 'N') <> 'S' ${filtro}`;
 	const [tot] = await b.consultar(`SELECT COUNT(*) AS total ${base}`, repl);
 	const data = await b.consultar(`SELECT CODIGO AS id, DATE_FORMAT(DATA_MVTO, '%Y-%m-%d') AS data, CREDITO_DEBITO AS tipo, VALOR AS valor, CONVERT(HISTORICO USING utf8) AS historico

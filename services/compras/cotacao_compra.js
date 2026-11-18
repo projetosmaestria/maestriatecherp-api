@@ -11,14 +11,23 @@
  *
  * Itens e ofertas são de produto (tipo 'P', o padrão, com `produto`) ou de serviço (tipo 'S', com `servico`), como
  * valor_cota.PROD_SERV; a chave de cada item é chaveDe(x) = 'P:<produto>' ou 'S:<servico>' (os códigos se repetem
- * entre produtos e serviços).
+ * entre produtos e serviços). O item sem cadastro (produto ou serviço que ainda não existe no cadastro, só da web —
+ * docs/compras/item_sem_cadastro.md) tem `sem_cadastro: <ID>` e a chave 'N:<ID>'; as ofertas dele também.
  */
 
-/** Chave do item/oferta: 'P:<produto>' ou 'S:<servico>'. */
-const chaveDe = (x) => (x && x.tipo === 'S' ? `S:${Number(x.servico)}` : `P:${Number(x && x.produto)}`);
-/** Código do item (produto ou serviço) e o rótulo "código - descrição". */
-const codigoDe = (x) => (x && x.tipo === 'S' ? Number(x.servico) : Number(x && x.produto));
-const rotuloDe = (x) => `${x.tipo === 'S' ? 'serviço ' : ''}${codigoDe(x)} - ${x.descricao || ''}`.trim();
+/** Chave do item/oferta: 'P:<produto>', 'S:<servico>' ou 'N:<id do item sem cadastro>'. */
+const chaveDe = (x) => {
+	if (x && Number(x.sem_cadastro) > 0) return `N:${Number(x.sem_cadastro)}`;
+	return x && x.tipo === 'S' ? `S:${Number(x.servico)}` : `P:${Number(x && x.produto)}`;
+};
+/** Código do item (produto, serviço ou o ID do item sem cadastro) e o rótulo "código - descrição". */
+const codigoDe = (x) => {
+	if (x && Number(x.sem_cadastro) > 0) return Number(x.sem_cadastro);
+	return x && x.tipo === 'S' ? Number(x.servico) : Number(x && x.produto);
+};
+const rotuloDe = (x) => (x && Number(x.sem_cadastro) > 0
+	? `${x.tipo === 'S' ? 'serviço' : 'produto'} sem cadastro "${x.descricao || ''}"`
+	: `${x.tipo === 'S' ? 'serviço ' : ''}${codigoDe(x)} - ${x.descricao || ''}`.trim());
 
 const SITUACOES = { EA: 'Em aberto', AP: 'Aprovada', RE: 'Cancelada' };
 
@@ -120,6 +129,8 @@ function montarMapa({ itens = [], fornecedores = [], ofertas = [] }) {
 				preco: o ? numero(o.preco) : 0, desconto: o ? numero(o.desconto) : 0, perc_ipi: o ? numero(o.perc_ipi) : 0,
 				prazo_entrega_dias: o ? numero(o.prazo_entrega_dias) : 0, marca: o ? o.marca || '' : '',
 				codigo_fornecedor: o ? o.codigo_fornecedor || '' : '', observacao: o ? o.observacao || '' : '',
+				// Só do item sem cadastro: o que o fornecedor oferece
+				...(Number(item.sem_cadastro) > 0 ? { modelo: o ? o.modelo || '' : '', descricao_oferta: o ? o.descricao_oferta || '' : '' } : {}),
 				custo, total, menor: false, vencedor: !!o && o.marcado === 'S',
 			};
 			if (porFornecedor[cod].vencedor) marcados.push(cod);
@@ -177,8 +188,10 @@ function menoresPrecos(mapa) {
 				melhor = { fornecedor: cod, custo: o.custo, prazo: o.prazo_entrega_dias || 0 };
 			}
 		}
+		const semCadastro = Number(item.sem_cadastro) > 0;
 		return {
-			tipo: item.tipo === 'S' ? 'S' : 'P', produto: item.tipo === 'S' ? undefined : item.produto, servico: item.tipo === 'S' ? item.servico : undefined,
+			tipo: item.tipo === 'S' ? 'S' : 'P', produto: item.tipo === 'S' || semCadastro ? undefined : item.produto,
+			servico: item.tipo === 'S' && !semCadastro ? item.servico : undefined, sem_cadastro: semCadastro ? Number(item.sem_cadastro) : undefined,
 			chave: chaveDe(item), fornecedor: melhor ? melhor.fornecedor : null,
 		};
 	});
@@ -187,18 +200,27 @@ function menoresPrecos(mapa) {
 /**
  * Itens vencedores por fornecedor, para gerar um orçamento por fornecedor. `fornecedores` (opcional) limita a geração
  * a esses fornecedores. Problemas que impedem gerar (só dos itens vencedores — valores zerados de quem não venceu não
- * bloqueiam): item com mais de um vencedor, vencedor sem preço ou que marcou o item como indisponível.
- * Devolve { grupos: [{ fornecedor, itens: [{ item, oferta }] }], problemas: [texto] }.
+ * bloqueiam): item com mais de um vencedor, vencedor sem preço ou que marcou o item como indisponível, e item sem
+ * cadastro escolhido para um dos fornecedores (precisa ser cadastrado ou associado antes; os sem cadastro que não estão
+ * escolhidos não bloqueiam). Devolve { grupos: [{ fornecedor, itens: [{ item, oferta }] }], problemas: [texto],
+ * sem_cadastro: [{ id, descricao, fornecedor, nome }] (os itens sem cadastro que impedem).
  */
 function gruposParaOrcamento(mapa, { fornecedores = null } = {}) {
 	const filtro = fornecedores && fornecedores.length ? new Set(fornecedores.map(Number)) : null;
 	const nomes = new Map(mapa.fornecedores.map((f) => [Number(f.fornecedor), f.nome || `Fornecedor ${f.fornecedor}`]));
 	const problemas = [];
+	const semCadastro = [];
 	const grupos = new Map();
 	for (const item of mapa.itens) {
 		const vencedores = item.vencedores.filter((c) => !filtro || filtro.has(Number(c)));
 		if (!vencedores.length) continue;
 		const rotulo = rotuloDe(item);
+		if (Number(item.sem_cadastro) > 0) {
+			const cod = Number(vencedores[0]);
+			semCadastro.push({ id: Number(item.sem_cadastro), tipo: item.tipo === 'S' ? 'S' : 'P', descricao: item.descricao || '', fornecedor: cod, nome: nomes.get(cod) });
+			problemas.push(`O ${rotulo} está escolhido para ${nomes.get(cod)} e ainda não tem cadastro: use "Cadastrar ${item.tipo === 'S' ? 'serviço' : 'produto'}" ou "Associar a um ${item.tipo === 'S' ? 'serviço' : 'produto'} existente" no item antes de gerar o orçamento.`);
+			continue;
+		}
 		if (item.vencedores.length > 1) {
 			problemas.push(`O item ${rotulo} está escolhido para mais de um fornecedor (${item.vencedores.map((c) => nomes.get(Number(c))).join(', ')}): deixe um só no mapa.`);
 			continue;
@@ -212,7 +234,7 @@ function gruposParaOrcamento(mapa, { fornecedores = null } = {}) {
 		if (!grupos.has(cod)) grupos.set(cod, { fornecedor: cod, nome: nomes.get(cod), itens: [] });
 		grupos.get(cod).itens.push({ item, oferta: o });
 	}
-	return { grupos: [...grupos.values()], problemas };
+	return { grupos: [...grupos.values()], problemas, sem_cadastro: semCadastro };
 }
 
 module.exports = {

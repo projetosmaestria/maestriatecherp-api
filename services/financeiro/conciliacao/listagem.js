@@ -130,6 +130,8 @@ async function completar(linhas) {
 		else if (l.sug_tipo === 'L') { const mv = mL.get(Number(l.sug_id)) || { id: l.sug_id }; l.sugestao = { ...mv, tipo_lancamento: mv.tipo, tipo: 'L' }; }
 		else if (l.sug_tipo === 'R') l.sugestao = { ...(mRg.get(Number(l.sug_id)) || { codigo: l.sug_id }), tipo: 'R' };
 		else l.sugestao = null;
+		// Sem par, com aviso (ex.: "Provavelmente já baixado: título ...")
+		l.aviso = !l.sugestao && l.conciliado !== 'S' && l.sug_motivo ? l.sug_motivo : null;
 		if (l.sugestao) Object.assign(l.sugestao, { nivel: l.sug_nivel, diferenca: l.sug_diferenca === null ? 0 : b.r2(l.sug_diferenca), motivo: l.sug_motivo, manual: l.sug_manual === 'S' });
 		if (l.conciliado === 'S') {
 			const ids = String(l.mv || '').split(/[;,\s]+/).map(Number).filter((n) => n > 0);
