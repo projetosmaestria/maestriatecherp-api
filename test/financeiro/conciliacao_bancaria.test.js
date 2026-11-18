@@ -103,6 +103,53 @@ describe('sugestão automática', () => {
 	});
 });
 
+describe('sugestão: CPF/CNPJ do Pix e título de outra pessoa', () => {
+	const { documentoDaLinha, documentoValido } = require('../../services/financeiro/conciliacao/sugestao');
+	const conta = { codigo: 4, banco: '748' };
+	const proprios = new Set(['09419550000114']);
+	// Caso da Belka (11/2026): Pix da Luisa, CNPJ da própria empresa na linha, título de outro cliente R$ 100 menor
+	const linha = { codigo: 721, tipo: 'C', data: '2026-08-17', valor: 2800, descricao: 'PIX - RECEBIDO 17/08 17:45 58451017000145 LUISA T C C', cnpj_cpf: '09419550000114' };
+	const outro = { tipo: 'R', codigo: 279383, documento: '700833', valor: 2700, vencimento: '2026-08-18', pessoa: 'CUSTODIO & FONSECA', pessoa_doc: '40.652.801/0001-56' };
+
+	test('documento: ignora o CNPJ da empresa e tira o CPF/CNPJ válido da descrição', () => {
+		expect(documentoValido('58.451.017/0001-45')).toBe(true);
+		expect(documentoValido('58451017000146')).toBe(false);
+		expect(documentoValido('123.456.789-09')).toBe(true);
+		expect(documentoDaLinha(linha, proprios)).toBe('58451017000145');
+		expect(documentoDaLinha({ ...linha, cnpj_cpf: '12345678909' }, proprios)).toBe('12345678909');
+		expect(documentoDaLinha({ descricao: 'PIX RECEBIDO 123.456.789-09 MARIA' }, proprios)).toBe('12345678909');
+		expect(documentoDaLinha({ descricao: 'TED 12345678901234 CONTA 0001' }, proprios)).toBe('');
+	});
+
+	test('valor diferente com vencimento próximo não basta; de outra pessoa nem com valor exato vira "sugerida"', () => {
+		expect(sugerir({ linhas: [linha], titulos: [outro], conta, proprios }).get(721)).toBeNull();
+		// Sem documento na linha nem na descrição, também não: valor diferente precisa de CPF/CNPJ ou documento batendo
+		expect(sugerir({ linhas: [{ ...linha, descricao: 'PIX RECEBIDO', cnpj_cpf: '' }], titulos: [outro], conta, proprios }).get(721)).toBeNull();
+		const exato = sugerir({ linhas: [linha], titulos: [{ ...outro, valor: 2800 }], conta, proprios }).get(721);
+		expect(exato).toMatchObject({ tipo: 'T', id: 279383, nivel: 'V' });
+		expect(exato.motivo).toContain('outro CPF/CNPJ');
+	});
+
+	test('mesma pessoa: diferença até 10% vira "revisar" e valor exato "sugerida"', () => {
+		const daLuisa = { ...outro, codigo: 1, pessoa: 'LUISA', pessoa_doc: '58.451.017/0001-45' };
+		expect(sugerir({ linhas: [linha], titulos: [daLuisa], conta, proprios }).get(721)).toMatchObject({ id: 1, nivel: 'V', diferenca: 100 });
+		expect(sugerir({ linhas: [linha], titulos: [{ ...daLuisa, valor: 2800, vencimento: '2026-09-30' }], conta, proprios }).get(721)).toMatchObject({ id: 1, nivel: 'S' });
+	});
+
+	test('sem par: avisa o título da mesma pessoa já baixado com o mesmo valor', () => {
+		const baixados = [
+			{ tipo: 'R', codigo: 279477, documento: 'TR-000000208/01-01', valor_pago: 280, data_pgto: '2026-08-17', pessoa: 'LUISA E THEO', pessoa_doc: '58.451.017/0001-45' },
+			{ tipo: 'R', codigo: 279583, documento: 'TR-000000208/01-01', valor_pago: 2520, data_pgto: '2026-08-17', pessoa: 'LUISA E THEO', pessoa_doc: '58.451.017/0001-45' },
+			{ tipo: 'R', codigo: 279597, documento: 'TR-000000209/01-01', valor_pago: 2800, data_pgto: '2026-08-21', pessoa: 'LUISA E THEO', pessoa_doc: '58.451.017/0001-45' },
+		];
+		const r = sugerir({ linhas: [linha], titulos: [outro], conta, proprios, baixados }).get(721);
+		expect(r).toMatchObject({ tipo: null, nivel: null });
+		expect(r.motivo).toBe('Provavelmente já baixado: título TR-000000208/01-01 · LUISA E THEO · recebido em 17/08 · mesmo CPF/CNPJ e valor');
+		// Baixado de outra pessoa não conta
+		expect(sugerir({ linhas: [{ ...linha, descricao: 'PIX RECEBIDO', cnpj_cpf: '' }], conta, proprios, baixados }).get(721)).toBeNull();
+	});
+});
+
 describe('Open Finance', () => {
 	test('crédito/débito: lista do provedor, depois tipo exato ("CREDIT" e "PIX" não viram saída)', () => {
 		expect(of.ladoDaTransacao({ type: 'CREDIT', amount: 10 })).toBe('C');
@@ -116,6 +163,11 @@ describe('Open Finance', () => {
 		const listaProtocolo = of.extrairTransacoes({ statement: { uniqueId: 'u1', status: 'SUCCESS', credit: [{ transactionId: 'c2', date: '2026-10-23', amount: 15, description: 'TED' }], debit: [] } });
 		expect(listaProtocolo).toHaveLength(1);
 		expect(of.normalizarTransacao(listaProtocolo[0].raw, listaProtocolo[0].lado)).toMatchObject({ chave: 'OF:c2', tipo: 'C', valor: 15 });
+		// Contraparte: no crédito quem pagou, no débito quem recebeu; o documento da transação (titular) por último
+		const participantes = { documentNumber: { value: '09.419.550/0001-14' }, participantPayer: { documentNumber: { value: '58.451.017/0001-45' } }, participantReceiver: { documentNumber: { value: '09.419.550/0001-14' } } };
+		expect(of.normalizarTransacao({ transactionId: 'p1', date: '2026-08-17', amount: 2800, ...participantes }, 'credit').cnpjCpf).toBe('58451017000145');
+		expect(of.normalizarTransacao({ transactionId: 'p2', date: '2026-08-17', amount: 2800, ...participantes }, 'debit').cnpjCpf).toBe('09419550000114');
+		expect(of.normalizarTransacao({ transactionId: 'p3', date: '2026-08-17', amount: 10, documentNumber: '09419550000114' }, 'credit').cnpjCpf).toBe('09419550000114');
 	});
 
 	test('geração automática de protocolo (POST /statement/openfinance) e rate limit de 6h', async () => {
