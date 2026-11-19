@@ -4,6 +4,7 @@ var verificarjwt = require("../../middlewares/verificarjwt");
 var contas_receber = require("../../controllers/financeiro/contas_receber");
 var acoes = require("../../controllers/financeiro/contas_receber_acoes");
 var vinculoProjuris = require("../../controllers/financeiro/contas_receber_projuris");
+var alteracao = require("../../controllers/financeiro/contas_receber_alteracao");
 
 /* GET Contas Receber */
 router.get('/', verificarjwt, (req, res) => {
@@ -44,6 +45,26 @@ router.get('/filtros', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     contas_receber.filtros(req, res);
+});
+
+/* Alteração dinâmica dos recebimentos (controllers/financeiro/contas_receber_alteracao.js; desktop: AlteraTipoRecPag.pas, 153) */
+router.post('/alteracao_dinamica/previa', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Prévia da alteração dinâmica (153.01): de → para por título, ignorados com o motivo, selos (nota fiscal, enviado ao banco, descontado, rateio, cartório, caução, protesto, perdido, contrato) e avisos.<br>
+            Corpo: <code>{ selecao: { codigos: [..] } | { filtros: { ...parâmetros de GET /contas_receber, inclusive avancado } }, alteracoes: { tipo_recebimento, plano_financeiro, centro_custo (0 = limpar), vendedor,
+            projeto: { id_projeto (0 = limpar), id_atividade }, vencimento: { modo: dias|meses|data, valor } }, offset, limit (-1 = todos, até 500), somente: alterar|ignorados }</code>.<br>
+            Devolve <code>esperado</code> (códigos que serão alterados), que vai de volta na gravação. Até 500 títulos (mais: 422). Código inválido ou inativo: 422 com a lista. Título fora da visibilidade ou de empresa não liberada: 404.<br>
+            Só títulos em aberto; baixados, agrupados e de repasse ficam ignorados. Título de nota: vencimento 141.03, plano 141.04, tipo 141.05 e vendedor 153.02. Descontado: tipo, plano e vendedor fixos. Enviado ao banco: tipo e vencimento fixos. Com rateio: plano, centro e projeto pelo Ratear.` */
+    alteracao.previa(req, res);
+});
+router.post('/alteracao_dinamica', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Grava a alteração dinâmica (153.01) numa transação única: o mesmo corpo da prévia mais <code>esperado</code> (obrigatório, da prévia; sem ele: 422).
+            Os títulos são lidos de novo com trava; se algum mudou desde a prévia (baixado, agrupado, alterado ou incluído por outro usuário): 409 com a lista e nada é gravado.
+            O acréscimo não é alterado. Ao trocar o vendedor, a comissão ainda não paga do título (comis_pgto) passa para o vendedor novo. Auditoria por título e resumo no log do desktop.` */
+    alteracao.efetivar(req, res);
 });
 
 /* GET Verificar permissão antes de redirecionar (telas antigas) */
