@@ -22,7 +22,7 @@ const URL_PRODUCAO = 'https://api.arquivei.com.br';
 const URL_HOMOLOGACAO = 'https://sandbox-api.arquivei.com.br';
 const TEMPO_LIMITE_MS = 60000;
 const TENTATIVAS_429 = 3;
-const CONFIGURAR = 'Confira em Parâmetros > Empresas > Integrações > Qive, no SAX desktop.';
+const CONFIGURAR = 'Confira no SAX desktop em Supervisor > Cadastro/parâmetros de empresas > clique com o botão direito na empresa > Integrações > Qive.';
 
 const texto = (v) => String(v ?? '').trim();
 const enderecoLocal = (url) => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/i.test(url);
