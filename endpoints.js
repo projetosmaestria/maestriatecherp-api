@@ -71,6 +71,7 @@ module.exports = function (app) {
     app.use('/notas_qive', require('./routes/vendas/notas_qive'));
     app.use('/nfse_qive', require('./routes/vendas/nfse_qive'));
     app.use('/conta_corrente_vendedor', require('./routes/vendas/conta_corrente_vendedor'));
+    app.use('/controle_sucata', require('./routes/vendas/controle_sucata'));
     app.use('/tabela_anp', require('./routes/geral/tabela_anp'));
     app.use('/tabela_cest', require('./routes/geral/tabela_cest'));
     app.use('/status_ordem_servico', require('./routes/vendas/status_ordem_servico'));

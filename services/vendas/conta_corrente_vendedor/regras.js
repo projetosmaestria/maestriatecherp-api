@@ -13,23 +13,7 @@ const t = require('./tabelas');
  *     efeito) ou tem o aceite estornado (desfaz o efeito).
  */
 
-const texto = (v) => String(v ?? '').trim();
-const inteiro = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : 0; };
-const p2 = (n) => String(n).padStart(2, '0');
-const isoLocal = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-const dataIso = (v) => {
-	const s = texto(v).slice(0, 10);
-	return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s) ? s : '';
-};
-const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
-/** Valor em reais: aceita "1.234,56", "1234.56" ou número. NaN quando não é número. */
-function valorReais(v) {
-	if (typeof v === 'number') return v;
-	const s = texto(v);
-	if (!s) return NaN;
-	const normal = s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s;
-	return /^-?\d+(\.\d+)?$/.test(normal) ? Number(normal) : NaN;
-}
+const { texto, inteiro, dataIso, isoLocal, valorReais, r2 } = require('../../../utils/valores');
 
 function erro(status, mensagem) {
 	return new ErroBaixa(status, mensagem);

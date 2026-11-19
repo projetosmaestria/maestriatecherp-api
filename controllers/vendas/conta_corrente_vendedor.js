@@ -1,6 +1,5 @@
-const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
-const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
+const { criarTela } = require('./rota_tela');
 const servico = require('../../services/vendas/conta_corrente_vendedor');
 
 /*
@@ -30,41 +29,13 @@ const ROTULOS = {
 	observacao: 'Observação', aceite: 'Aceite', verificacao_financeira: 'Verificação financeira',
 };
 
-/** O que o usuário pode fazer na tela (cada permissão da 464). */
-async function permissoes(userId) {
-	const pares = await Promise.all(Object.entries(PERMISSOES).map(async ([k, p]) => [k, await helper.verificarPermissao(p, userId)]));
-	return Object.fromEntries(pares);
-}
+const tela = criarTela({
+	nome: 'Conta Corrente do Vendedor', caminho: CAMINHO, permissoes: PERMISSOES, nomes: NOMES, usuarioDaTela: servico.usuarioDaTela,
+	acessar: 'consultar a conta corrente do vendedor',
+});
+const { rota } = tela;
 
-function negar(res, permissao, acao) {
-	res.status(403).json({ message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${NOMES[permissao] || permissao} (${permissao})</small>`, permissao });
-}
-
-function responderErro(res, erro, contexto) {
-	if (erro instanceof ErroBaixa) return res.status(erro.status).json({ message: erro.message, erros: [erro.message] });
-	console.error(`Conta Corrente do Vendedor: erro ao ${contexto}:`, erro);
-	return res.status(500).json({ message: `Não foi possível ${contexto}.` });
-}
-
-/**
- * Rota que exige a 464.01 (e a `exige`, se houver) e entrega ao `executar` o usuário da tela
- * ({ codigo, apelido, departamento, prazo_meses, pode }).
- */
-const rota = (contexto, { exige = null, acao = contexto } = {}, executar) => async (req, res) => {
-	try {
-		const pode = await permissoes(req.userId);
-		if (!pode.acessar) return negar(res, PERMISSOES.acessar, 'consultar a conta corrente do vendedor');
-		if (exige && !pode[exige]) return negar(res, PERMISSOES[exige], acao);
-		const usuario = await servico.usuarioDaTela(req.userId, pode);
-		return await executar(req, res, usuario);
-	} catch (erro) {
-		return responderErro(res, erro, contexto);
-	}
-};
-
-async function registrarLogs(req, logs) {
-	for (const texto of logs) await auditoria.logDesktop(req, '5', texto.slice(0, 1000));
-}
+const registrarLogs = (req, logs) => tela.logsDesktop(req, logs);
 const registrarHistorico = (req, acao, id, antes, depois) => auditoria.registrar(req, {
 	tabela: 'lancamento_conta_corrente', entidade: 'Lançamento de conta corrente', registroId: id, acao, antes, depois, rotulos: ROTULOS,
 	ignorar: ['id', 'tipo_documento'], descricao: (depois || antes || {}).descricao || '',
