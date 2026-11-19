@@ -58,7 +58,7 @@ demo/sessao.sh <SID> 3 2       # SID escolhido, colaborador 3 (Rafael, sem super
   CodeIgniter descarta a sessão e redireciona para o login.
 * O JWT é gerado na hora com o `SECRET` do `.env` (`node demo/token.js [codigo]`); o token de aplicação
   (`token-api-sax`) é lido de `demo_principal.parametro_api_sax`.
-* Módulos: 1 Vendas, 2 Compras, 3 Financeiro, 11 Parâmetros (troque abrindo `/modulos/ID`).
+* Módulos: 1 Vendas, 2 Compras, 3 Financeiro, 9 PPCP, 11 Parâmetros (troque abrindo `/modulos/ID`).
 * Também dá para entrar pela tela de login com o apelido e a senha `Demo@2026`: `Demonstração` (supervisor), `Carla Menezes`, `Rafael Tavares`, `Juliana Prado` ou `Marcos Antunes` (apelidos com nome e sobrenome desde 01/11/2026, para os prints).
 
 ### Colaboradores fictícios (`demo/dados/colaboradores.js`)
@@ -67,7 +67,7 @@ demo/sessao.sh <SID> 3 2       # SID escolhido, colaborador 3 (Rafael, sem super
 |---|---|---|---|---|
 | 1 | Demonstração | Demonstração | Sim | todas |
 | 2 | Carla Menezes Duarte | Carla Menezes | Não | consulta clientes e produtos, inclui clientes |
-| 3 | Rafael Tavares Lima | Rafael Tavares | Não | fornecedores e produtos (consultar, novo, alterar) |
+| 3 | Rafael Tavares Lima | Rafael Tavares | Não | fornecedores e produtos (consultar, novo, alterar); PPCP: ordens de produção só as dele (424.01, 424.04, 400.01, 400.08, sem 400.12, `dados/ppcp.js`) e Ajuste de empenho só consulta (1038.01; Gravar, Incluir componente, Registrar perda e Imprimir mostram o aviso — `dados/ppcp_empenho.js`, OPs `L-2611-EMP`/`L-2611-EMPE` são dele). Sessão no PPCP: `demo/sessao.sh <SID> 3 9` |
 | 4 | Juliana Prado Nogueira | Juliana Prado | Não | bancos, contas movimento, plano financeiro, conciliação (consultar); Clientes > Alterações dinâmicas (1012.01) e alterar clientes, sem 001.14 e 001.18 (`dados/clientes_alteracao.js`) |
 | 5 | Marcos Antunes Ribeiro | Marcos Antunes | Não | consulta veículos, motoristas e caixas/carrinhos |
 
