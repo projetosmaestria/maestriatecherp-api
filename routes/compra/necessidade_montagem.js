@@ -1,0 +1,27 @@
+var express = require('express');
+var router = express.Router();
+var verificarjwt = require('../../middlewares/verificarjwt');
+var necessidade = require('../../controllers/compra/necessidade_montagem');
+
+/* Compras e Estoque > Montagem > Necessidades de montagem (335). A conta fica em services/compras/necessidade_montagem.js;
+   a listagem e a prévia em controllers/compra/necessidade_montagem.js. Gerar e acrescentar a lote gravam pelo
+   POST/PUT /lote_montagem (063.02 / 063.03). */
+
+router.get('/', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Lotes de montagem'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Necessidade de montagem por item de pedido (pedido × sequência): não faturado, já em lote para o item, estoque real no setor do pedido (fórmula de Parâmetros), montando, mínimo, disponível (consumido da previsão mais antiga para a mais nova) e necessidade. Filtros: <code>setor</code>, <code>empresa</code> (número | qualquer), <code>cliente</code>, <code>vendedor</code>, <code>data_pedido_inicial/final</code>, <code>data_cadastro_inicial/final</code>, <code>situacao</code> (aberto,parcial,orcamento), <code>destacados</code> (S), <code>acabados</code> (S | N), <code>considerar</code> (S | N), <code>texto</code>, <code>linhas</code> (pedido:sequencia,...), <code>ordem</code>, <code>offset</code>, <code>limit</code> (-1 = todos), <code>somente_total=1</code>, <code>recalcular=1</code> (refaz a conta sem o cache). Cache de 60 s. Exige 335.01.` */
+    necessidade.index(req, res);
+});
+router.get('/opcoes', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Lotes de montagem'] */
+    /* #swagger.description = `Setores e empresas liberados, fórmula do estoque real e permissões da tela (063.01, 063.02, 063.03, 063.05). Exige 335.01.` */
+    necessidade.opcoes(req, res);
+});
+router.get('/item/:pedido/:sequencia', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Lotes de montagem'] */
+    /* #swagger.description = `Prévia do item: a conta passo a passo, a composição (do pedido ou da engenharia) × <code>montar</code> com o estoque de cada componente no setor e os lotes abertos do produto. Mesmos filtros da listagem. Exige 335.01.` */
+    necessidade.previa(req, res);
+});
+
+module.exports = router;

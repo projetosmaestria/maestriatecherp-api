@@ -331,6 +331,53 @@ describe('finalizar (efetivar)', () => {
 	});
 });
 
+describe('composição do item do pedido (comp_orca), vinda da Necessidade de montagem', () => {
+	/** banco() do lote + o item 80/2 (produto 147) com comp_orca: 12 do 15 e 4 do 16 para o item de 4 unidades. */
+	function comPedido(opcoes) {
+		const st = banco(opcoes);
+		const base = principal.query.getMockImplementation();
+		principal.query.mockImplementation(async (sql, o = {}) => {
+			const s = sql.replace(/\s+/g, ' ').trim();
+			if (/SELECT po\.ORCAMENTO pedido, po\.SEQUENCIA sequencia, po\.PRODUTO produto FROM `teste_principal`\.pro_orca po/.test(s)) return [{ pedido: 80, sequencia: 2, produto: 147 }, { pedido: 80, sequencia: 3, produto: 15 }];
+			if (/FROM `teste_principal`\.comp_orca co JOIN/.test(s)) return [{ pedido: 80, sequencia: 2, seq: 1, subproduto: 15, quantidade: 12, total_item: 4 }, { pedido: 80, sequencia: 2, seq: 2, subproduto: 16, quantidade: 4, total_item: 4 }];
+			return base(sql, o);
+		});
+		return st;
+	}
+
+	test('sem composição informada: comp_orca por unidade × quantidade, com a separação automática', async () => {
+		const st = comPedido({ separarAuto: 'S' });
+		const res = resposta();
+		await controller.criar(req({ body: { setor: 2, produtos: [{ produto: 147, quantidade: 2, pedido: 80, sequencia: 2 }] } }), res);
+		expect(res.statusCode).toBe(201);
+		const prod = st.exec.find((e) => /INSERT INTO `teste_principal`\.pro_lote/.test(e.sql));
+		expect(prod.r).toMatchObject({ pedido: 80, seq: 2, produto: 147, qtde: 2 });
+		const comp = st.exec.filter((e) => /INSERT INTO `teste_principal`\.comp_lote/.test(e.sql)).map((e) => e.r);
+		expect(comp).toEqual([
+			expect.objectContaining({ seq: 1, sub: 15, qtd: 6, sep: 6 }), // 12 ÷ 4 × 2
+			expect.objectContaining({ seq: 2, sub: 16, qtd: 2, sep: 0 }), // controla lote: não nasce separado
+		]);
+	});
+
+	test('item do pedido inexistente ou de outro produto: 422', async () => {
+		comPedido();
+		const res = resposta();
+		await controller.criar(req({ body: { setor: 2, produtos: [{ produto: 147, quantidade: 1, pedido: 80, sequencia: 9 }, { produto: 147, quantidade: 1, pedido: 80, sequencia: 3 }] } }), res);
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.problemas).toEqual(expect.arrayContaining([
+			expect.stringMatching(/o pedido 80 não tem o item 9/),
+			expect.stringMatching(/o item 3 do pedido 80 é de outro produto \(15\)/),
+		]));
+	});
+
+	test('pedido sem sequência: a engenharia (como antes)', async () => {
+		const st = comPedido();
+		await controller.criar(req({ body: { setor: 2, produtos: [{ produto: 147, quantidade: 1, pedido: 80 }] } }), resposta());
+		const comp = st.exec.filter((e) => /INSERT INTO `teste_principal`\.comp_lote/.test(e.sql)).map((e) => [e.r.sub, e.r.qtd]);
+		expect(comp).toEqual([[15, 2], [16, 1]]);
+	});
+});
+
 describe('catálogos', () => {
 	test('colunas: fixa e padrão da decisão; cada coluna tem dado ou sql', () => {
 		const c = catalogo.colunas();
