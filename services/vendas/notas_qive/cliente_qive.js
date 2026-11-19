@@ -1,0 +1,138 @@
+const fetch = require('node-fetch');
+const b = require('../../financeiro/baixa/banco');
+const { ErroBaixa } = b;
+const t = require('./tabelas');
+
+/*
+ * Cliente HTTP da API da Qive (antiga Arquivei), como o SAX desktop (_Shared/integracoes/Qive/uIntegracaoQive.pas):
+ *   GET {base}/v1/nfe/{received|emitted|transporter|authorized}?cnpj[]=&created_at[from]=&created_at[to]=&limit=&cursor=
+ *   cabeçalhos X-API-ID, X-API-KEY e X-Use-ApiGateway: always; o XML vem em base64 no campo "xml" de cada nota.
+ *
+ * Configuração por empresa na tabela do desktop principal.integracao_qive (EMPRESA_ID, ATIVO, HOMOLOGACAO, API_ID,
+ * API_KEY). API_ID e API_KEY nunca saem desta camada (nem no log nem nas respostas).
+ *
+ * Endereços:
+ *   produção https://api.arquivei.com.br · homologação (HOMOLOGACAO = 'S') https://sandbox-api.arquivei.com.br
+ *   QIVE_URL_BASE   troca o endereço (testes e simulador)
+ *   QIVE_LIBERADO=S libera chamadas a endereço que não seja local (127.0.0.1/localhost). Sem ela nenhuma chamada sai
+ *                   da máquina: a API de desenvolvimento nunca consulta a Qive de verdade com as chaves dos clientes.
+ */
+
+const URL_PRODUCAO = 'https://api.arquivei.com.br';
+const URL_HOMOLOGACAO = 'https://sandbox-api.arquivei.com.br';
+const TEMPO_LIMITE_MS = 60000;
+const TENTATIVAS_429 = 3;
+const CONFIGURAR = 'Confira em Parâmetros > Empresas > Integrações > Qive, no SAX desktop.';
+
+const texto = (v) => String(v ?? '').trim();
+const enderecoLocal = (url) => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/i.test(url);
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function urlBase(config) {
+	const troca = texto(process.env.QIVE_URL_BASE).replace(/\/+$/, '');
+	if (troca) return troca;
+	return config.homologacao ? URL_HOMOLOGACAO : URL_PRODUCAO;
+}
+
+function conferirLiberacao(url) {
+	if (!enderecoLocal(url) && process.env.QIVE_LIBERADO !== 'S') {
+		throw new ErroBaixa(503, 'As consultas à Qive estão desligadas neste servidor (falta liberar a integração no servidor da API: QIVE_LIBERADO=S).');
+	}
+}
+
+/** Configuração da empresa (com as chaves: uso interno) ou null. */
+async function configuracao(empresaId) {
+	const [l] = await b.consultar(`SELECT ID, EMPRESA_ID, ATIVO, HOMOLOGACAO, API_ID, API_KEY FROM ${b.PRI()}.integracao_qive WHERE EMPRESA_ID = :e ORDER BY ID LIMIT 1`, { e: Number(empresaId) || 0 });
+	if (!l) return null;
+	return {
+		empresaId: Number(l.EMPRESA_ID), ativo: l.ATIVO === 'S', homologacao: l.HOMOLOGACAO === 'S',
+		apiId: texto(l.API_ID), apiKey: texto(l.API_KEY),
+	};
+}
+
+/** Configuração pronta para consultar (ativa e com as chaves) ou erro 409 explicando o que falta. */
+async function configuracaoAtiva(empresaId) {
+	const c = await configuracao(empresaId);
+	if (!c || !c.ativo) throw new ErroBaixa(409, `A integração Qive não está ativa para esta empresa. ${CONFIGURAR}`);
+	if (!c.apiId || !c.apiKey) throw new ErroBaixa(409, `O acesso da API Qive (API ID e API KEY) não foi informado para esta empresa. ${CONFIGURAR}`);
+	return c;
+}
+
+/** Mensagem da Qive no corpo do erro (sem repetir o corpo inteiro). */
+function mensagemDoCorpo(corpo) {
+	if (!corpo || typeof corpo !== 'object') return '';
+	const s = corpo.status && typeof corpo.status === 'object' ? corpo.status.message : '';
+	return texto(s || corpo.message || corpo.error || (corpo.errors && JSON.stringify(corpo.errors))).slice(0, 300);
+}
+
+function erroHttp(status, corpo) {
+	const detalhe = mensagemDoCorpo(corpo);
+	if (status === 401 || status === 403) return new ErroBaixa(502, `A Qive recusou o acesso da empresa (API ID ou API KEY inválidos). ${CONFIGURAR}`);
+	if (status === 429) return new ErroBaixa(503, 'A Qive pediu para esperar (limite de consultas). Tente de novo em instantes.');
+	if (status === 400 || status === 422) return new ErroBaixa(422, `A Qive não aceitou a consulta${detalhe ? `: ${detalhe}` : '.'}`);
+	return new ErroBaixa(502, `Não foi possível consultar a Qive agora (HTTP ${status}${detalhe ? `: ${detalhe}` : ''}). Tente de novo em instantes.`);
+}
+
+/** Uma chamada GET à Qive, com tempo limite e espera no 429 (Retry-After até 10 s). Devolve o JSON. */
+async function chamar(config, caminho) {
+	const url = `${urlBase(config)}${caminho}`;
+	conferirLiberacao(url);
+	for (let tentativa = 1; ; tentativa += 1) {
+		let resposta;
+		try {
+			resposta = await fetch(url, {
+				method: 'GET', timeout: TEMPO_LIMITE_MS,
+				headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-API-ID': config.apiId, 'X-API-KEY': config.apiKey, 'X-Use-ApiGateway': 'always' },
+			});
+		} catch (e) {
+			throw new ErroBaixa(502, `Não foi possível falar com a Qive (${e.type === 'request-timeout' ? 'tempo esgotado' : 'falha de rede'}). Tente de novo em instantes.`);
+		}
+		const corpo = await resposta.json().catch(() => null);
+		if (resposta.status === 429 && tentativa < TENTATIVAS_429) {
+			await esperar(Math.min(Number(resposta.headers.get('retry-after')) || 2, 10) * 1000);
+			continue;
+		}
+		if (!resposta.ok) throw erroHttp(resposta.status, corpo);
+		if (!corpo || typeof corpo !== 'object') throw new ErroBaixa(502, 'A Qive respondeu num formato inesperado. Tente de novo em instantes.');
+		return corpo;
+	}
+}
+
+/** Corpo da Qive → [{ chave, xml }]; o XML vem em base64. */
+function notasDoCorpo(corpo) {
+	if (!Number(corpo.count) || !Array.isArray(corpo.data)) return [];
+	const status = texto(corpo.status && corpo.status.message).toLowerCase();
+	if (status && status !== 'ok') throw new ErroBaixa(502, `A Qive respondeu com erro: ${mensagemDoCorpo(corpo)}`);
+	return corpo.data.map((d) => ({ chave: texto(d.access_key), xml: Buffer.from(texto(d.xml), 'base64').toString('utf8') }));
+}
+
+function consultaQive({ papel, cnpj, de, ate, limite, cursor, chaves }) {
+	const p = [];
+	if (cnpj) p.push(`cnpj[]=${encodeURIComponent(cnpj)}`);
+	(chaves || []).forEach((c) => p.push(`access_key[]=${encodeURIComponent(c)}`));
+	if (de) p.push(`created_at[from]=${de}`, `created_at[to]=${ate}`);
+	p.push(`limit=${limite}`, `cursor=${cursor}`);
+	return `/v1/nfe/${papel}?${p.join('&')}`;
+}
+
+/**
+ * Todas as notas do período, página a página (o desktop também lia até acabar). Para em MAX_NOTAS e avisa (truncado).
+ * Devolve { notas: [{ chave, xml }], truncado }.
+ */
+async function buscarNotas(config, { papel, cnpj, de, ate }) {
+	const notas = [];
+	for (let cursor = 0; ; cursor += t.POR_PAGINA_QIVE) {
+		const pagina = notasDoCorpo(await chamar(config, consultaQive({ papel, cnpj, de, ate, limite: t.POR_PAGINA_QIVE, cursor })));
+		notas.push(...pagina);
+		if (pagina.length < t.POR_PAGINA_QIVE) return { notas, truncado: false };
+		if (notas.length >= t.MAX_NOTAS) return { notas: notas.slice(0, t.MAX_NOTAS), truncado: true };
+	}
+}
+
+/** Uma nota pela chave (quando a consulta guardada já expirou). Devolve { chave, xml } ou null. */
+async function buscarPorChave(config, { papel, chave }) {
+	const [nota] = notasDoCorpo(await chamar(config, consultaQive({ papel, chaves: [chave], limite: 1, cursor: 0 })));
+	return nota || null;
+}
+
+module.exports = { configuracao, configuracaoAtiva, buscarNotas, buscarPorChave, urlBase, consultaQive, notasDoCorpo, URL_PRODUCAO, URL_HOMOLOGACAO };
