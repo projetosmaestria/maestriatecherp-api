@@ -242,6 +242,11 @@ const TELAS = {
 		const f = require('../imobiliaria/ordem_locacao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Ordens de Faturamento > Repasse
+	ordens_repasse: () => {
+		const f = require('../imobiliaria/ordem_repasse_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Contratos de locação
 	locacoes: () => {
 		const f = require('../imobiliaria/locacao_filtros');
