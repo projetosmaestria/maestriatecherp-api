@@ -427,6 +427,11 @@ const NECESSIDADE_EMPRESA = {
 	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda} Na Necessidade de compra do desktop, a marca aparece como "Editora" (só no SAX desktop: a Necessidade de compra do SAX Web mostra "Marca").` },
 };
 
+// Setores de estoque (_Shared/SETORES.pas e CADSETORES.pas do desktop; Compras > Cadastros > Setores de estoque do SAX Web)
+const SETORES_SISTEMA = {
+	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} Na consulta de setores (SAX desktop e SAX Web: filtro "Empresa", coluna Empresa da grid e escolha da empresa no cadastro do setor), as empresas aparecem com este nome; em branco, o nome reduzido.` },
+};
+
 // Fluxo de caixa (FINANCEIRO/FluxoCaixa.pas do desktop)
 const FLUXO_CAIXA_SISTEMA = {
 	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No filtro "Empresas" do Fluxo de caixa (desktop e SAX Web), as empresas aparecem com este nome.` },
@@ -543,6 +548,7 @@ const ASSUNTOS = {
 	auxiliares: { rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs', sistema: AUX_SISTEMA },
 	ppcp: { rotulo: 'PPCP (produção)', icone: 'fa-industry', sistema: PPCP_SISTEMA },
 	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },
+	setores_estoque: { rotulo: 'Estoque: setores', icone: 'fa-warehouse', sistema: SETORES_SISTEMA },
 	lotes_series: { rotulo: 'Estoque: lotes e séries', icone: 'fa-layer-group', sistema: LOTES_SISTEMA, empresa: LOTES_EMPRESA },
 	acertos_estoque: { rotulo: 'Estoque: acertos de estoque', icone: 'fa-balance-scale-right', sistema: ACERTOS_SISTEMA, empresa: ACERTOS_EMPRESA },
 	transferencias_setores: { rotulo: 'Estoque: transferências entre setores', icone: 'fa-exchange-alt', sistema: TRANSFERENCIAS_SISTEMA, empresa: TRANSFERENCIAS_EMPRESA },

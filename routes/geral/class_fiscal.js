@@ -8,8 +8,22 @@ var class_fiscal = require("../../controllers/geral/class_fiscal");
 router.get('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Geral'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Lista as classificações fiscais com a quantidade de produtos de cada uma. Filtros: <code>texto</code> (NCM com ou sem pontos, descrição ou código), <code>uso</code> (S = usadas por produtos, N = sem uso), <code>ordem</code> (JSON [{campo, ordem}]: codigo, ncm, ex, descricao, data_inicio, produtos), <code>offset</code>, <code>limit</code> (até 100; -1 = todos). Usada também pela busca dos cadastros de produto e grade.` */
+    /* #swagger.description = `Lista as classificações fiscais com a quantidade de produtos de cada uma. Filtros: <code>texto</code> (NCM com ou sem pontos, descrição ou código), <code>uso</code> (S = usadas por produtos, N = sem uso), <code>avancado</code> (filtro avançado em JSON), <code>colunas</code> (colunas escolhidas na grid), <code>somente_total=1</code>, <code>ordem</code> (JSON [{campo, ordem}]: codigo, ncm, ex, descricao, data_inicio, produtos), <code>offset</code>, <code>limit</code> (até 100; -1 = todos). Usada também pela busca dos cadastros de produto e grade.` */
     class_fiscal.index(req, res);
+});
+
+router.get('/filtros', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Geral'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Catálogo do filtro avançado da listagem (campos, operadores e filtros prontos).` */
+    class_fiscal.filtros(req, res);
+});
+
+router.get('/:id/regras', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Geral'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Regras fiscais (ICMS, IPI/II, CFOP, Cofins, FCP, IBS/CBS, comissão...) que usam a classificação, paginadas (<code>offset</code>, <code>limit</code>), com o <code>resumo</code> por tipo.` */
+    class_fiscal.regras(req, res);
 });
 
 router.get('/:id', verificarjwt, (req, res) => {

@@ -9,6 +9,7 @@ const Parametros = require('../../models/parametro/parametros');
 const db_principal = require('../../databases/sq_principal');
 const db_producao = require('../../databases/sq_producao');
 const Colaborador = require('../../models/vendas/colaborador');
+const APISaxSetorEstoque = require('../../models/geral/api_sax_setor_estoque');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
 const PRINCIPAL = () => '`' + bancoEmpresa.prefixo() + '_principal`';
@@ -17,30 +18,51 @@ const EXTRAS_USO = () => [
 ];
 const ORDENS_USO = { qtd_produtos_estoque: Sequelize.literal('qtd_produtos_estoque'), nome: Sequelize.literal('TRIM(setores.NOME)') };
 
+/*
+ * Setores do token de API (Parâmetros > API SAX): com "permitir todos os setores" = N, só os setores marcados em
+ * parametro_api_sax_setor_estoque. null = sem restrição. (Antes a lista era comparada num laço que nunca rodava e
+ * devolvia vazio; a relação também não chegava ao req.token_api, que guarda só as colunas do token.)
+ */
+async function setoresDoToken(tokenApi) {
+    if (!tokenApi || tokenApi.permitir_todos_setores !== 'N') return null;
+    const linhas = await APISaxSetorEstoque.findAll({ where: { paramentro_api_sax_id: tokenApi.id }, attributes: ['setor_estoque_id'] });
+    return [...new Set(linhas.map((l) => Number(l.get ? l.get('setor_estoque_id') : l.setor_estoque_id)).filter(Boolean))];
+}
+
+/*
+ * Setores liberados ao colaborador (Colaboradores > Setores, publico.setores_vendedor). Supervisor e acesso restrito
+ * veem todos; sem setor liberado, também todos (regra de sempre da lista). Com `vendedor`, os de outro colaborador.
+ */
+async function setoresDoColaborador(params) {
+    const outro = typeof params.vendedor !== 'undefined' && params.vendedor !== '';
+    if (!outro) {
+        if (params.restrito) return null;
+        const supervisor = params.supervisor !== undefined
+            ? helper.ehSupervisor(params.supervisor)
+            : helper.ehSupervisor(((await Colaborador.findOne({ where: { codigo: params.userId }, attributes: ['supervisor'] })) || {}).supervisor);
+        if (supervisor) return null;
+    }
+    const linhas = await SetorVendedor.findAll({ where: { vendedor: outro ? params.vendedor : params.userId } });
+    const ids = linhas.map((l) => l.dataValues ? l.dataValues.setor : l.setor);
+    return ids.length ? ids : null;
+}
+
+/**
+ * Lista de setores (GET /setor). Outras telas usam só texto/filial/ativo/limit; a tela de cadastro (com_uso=S)
+ * acrescenta `condicoes` (filtro avançado já compilado), `atributos` (colunas escolhidas), `ordens` (ordenação
+ * pelas colunas) e `somente_total`.
+ */
 module.exports.list = async function(params) {
     try {
-        const usuario = await Colaborador.findOne({ where: { codigo: params.userId } });
-
         var where = [];
         where = helper.tratarBuscaTextoOuCodigo(params.texto, ['codigo', 'nome'], where);
-        
-        if ((typeof params.vendedor !== 'undefined' && params.vendedor != '') || usuario.supervisor == 'N') {
-            if (typeof params.vendedor === 'undefined' || params.vendedor == '') {
-                params.vendedor = params.userId;
-            } 
 
-            let setVend = await SetorVendedor.findAll({ where: {vendedor: params.vendedor }})
-            
-            let ids = []
-            for(let i = 0; i < setVend.length; i++){
-                ids.push(setVend[i].dataValues.setor)
-            }
+        const doColaborador = await setoresDoColaborador(params);
+        if (doColaborador) where.push({ [Op.and]: { codigo: { [Op.in]: doColaborador } } });
 
-            if(ids.length > 0){
-                where.push({ [Op.and]: { codigo: { [Op.in]: ids }}})
-            }
-        }
-        
+        const doToken = await setoresDoToken(params.token_api);
+        if (doToken) where.push({ [Op.and]: { codigo: { [Op.in]: doToken.length ? doToken : [-1] } } });
+
         // Só os setores das empresas liberadas para o usuário (utils/filiais_usuario.js no controller)
         if (Array.isArray(params.filiais_permitidas)) {
             where.push({ [Op.and]: { filial: { [Op.in]: params.filiais_permitidas.length ? params.filiais_permitidas : [-1] } } })
@@ -48,33 +70,23 @@ module.exports.list = async function(params) {
         if (typeof params.filial !== 'undefined' && params.filial != '') {
             where.push({ [Op.and]: { filial: params.filial } })
         }
+        for (const c of params.condicoes || []) where.push(c);
 
         let where_setores = helper.criaCondicaoLista(params, where);
         // Conta depois de criaCondicaoLista, que acrescenta o filtro de situação (ativo)
         let total = await Setor.count({ where: where_setores.where });
-        // Tela de cadastro (com_uso=S): produtos com estoque e movimentos de cada setor, com ordem por eles
+        if (params.somente_total) return Object.assign([], { total });
+        // Tela de cadastro (com_uso=S): produtos com estoque de cada setor, colunas escolhidas e ordem por elas
         if (params.com_uso === 'S') {
-            where_setores.attributes = { include: EXTRAS_USO() };
+            where_setores.attributes = { include: [...EXTRAS_USO(), ...(params.atributos || [])] };
             const [campo, direcao] = where_setores.order[0] || [];
-            if (ORDENS_USO[campo]) where_setores.order = [[ORDENS_USO[campo], direcao], ['codigo', 'ASC']];
+            const ordem = ORDENS_USO[campo] || (params.ordens || {})[campo];
+            if (ordem) where_setores.order = [[ordem, direcao], ['codigo', 'ASC']];
+            else if (campo && !Setor.rawAttributes[campo]) where_setores.order = [['nome', 'ASC']];
         }
         let setores = await Setor.findAll(where_setores);
         setores.total = total;
-        
-        let lista_setores = []
-        if(params.token_api.permitir_todos_setores == 'N'){
-            for(let x = 0; x < setores; x++){
-                for(let i = 0; i < params.token_api.setores; i++){
-                    if(setores[x].codigo == params.token_api.setores[i].setor_id){
-                        lista_setores.push(setores[x])
-                    }
-                }
-            }
-            
-            return lista_setores
-        }else{
-            return setores
-        }
+        return setores;
     }catch(erro){
         throw erro
     }
@@ -82,19 +94,13 @@ module.exports.list = async function(params) {
 
 module.exports.details = async function(params) {
 	const setor = await Setor.findOne({ where: { codigo: params.codigo }});
-
-    if(setor != null){
-        if(params.token_api.permitir_todos_setores == 'N'){
-            for(let i = 0; i < params.token_api.setores; i++){
-                if(setor.codigo == params.token_api.setores[i].setor_id){
-                    return setor
-                }
-            }
-        }
-    }
-
-    return setor
+    if (setor == null) return null;
+    const doToken = await setoresDoToken(params.token_api);
+    return doToken && !doToken.includes(Number(setor.codigo)) ? null : setor;
 }
+
+module.exports.setoresDoToken = setoresDoToken;
+module.exports.setoresDoColaborador = setoresDoColaborador;
 
 // Inclusão, alteração e exclusão: controllers/compra/setor.js
 
