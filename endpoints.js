@@ -277,6 +277,7 @@ module.exports = function (app) {
     app.use('/ferramenta', require('./routes/ppcp/cadastro_auxiliar.js')('ferramentas'));
     app.use('/conjunto', require('./routes/ppcp/cadastro_auxiliar.js')('conjuntos'));
     app.use('/operador', require('./routes/ppcp/cadastro_auxiliar.js')('operadores'));
+    app.use('/horario_trabalho', require('./routes/ppcp/cadastro_auxiliar.js')('horarios'));
     app.use('/movinterno', require('./routes/ppcp/movinterno.js'));
     app.use('/apontamento', require('./routes/ppcp/apontamento.js'));
     app.use('/analise_ppcp', require('./routes/ppcp/analise_ppcp.js'));
