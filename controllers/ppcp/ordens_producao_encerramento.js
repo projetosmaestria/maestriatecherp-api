@@ -174,7 +174,7 @@ async function prever(req, id) {
 	if (!op) throw new ErroEncerramento(404, `Ordem de produção ${id} não encontrada.`);
 	const [produto, componentes, setores, entrada, ops] = await Promise.all([
 		lerProduto(op.PRODUTO), lerComponentes(id), setoresDoUsuario(req), quantidadeEntrada(op),
-		q(`SELECT SITUACAO FROM ${PROD()}.apontamento WHERE PRODUCAO = :id`, { id }),
+		q(`SELECT SITUACAO FROM ${PROD()}.apontamento WHERE PRODUCAO = :id AND ID_REGISTRO = (SELECT MIN(x.ID_REGISTRO) FROM ${PROD()}.apontamento x WHERE x.COD_BARRAS = apontamento.COD_BARRAS AND x.PRODUCAO = apontamento.PRODUCAO)`, { id }),
 	]);
 	const todos = await q(`SELECT CODIGO codigo, TRIM(NOME) nome FROM ${PRI()}.setores WHERE CODIGO > 0 ORDER BY NOME`);
 	const nomeSetor = (c) => (todos.find((s) => s.codigo === numero(c)) || {}).nome || '';
@@ -261,7 +261,10 @@ async function encerrar(producaoId, opcoes = {}) {
 			if (!op.INICIO || String(op.INICIO).startsWith('0000')) throw new ErroEncerramento(422, 'Informe a data de início da ordem antes de encerrar.');
 
 			// Operações (PRODUCAO_SEM_OPERACAO)
-			const operacoes = await q(`SELECT ID_REGISTRO id, TRIM(COD_BARRAS) cod_barras, SITUACAO situacao FROM ${PROD()}.apontamento WHERE PRODUCAO = :id FOR UPDATE`, { id }, t);
+			// Uma linha por operação (o cabeçalho, a primeira): o apontamento em lote antigo do painel gravava uma linha por evento
+			// (início, pausa, perda...), que não é operação e não pode impedir o encerramento
+			const operacoes = await q(`SELECT ID_REGISTRO id, TRIM(COD_BARRAS) cod_barras, SITUACAO situacao FROM ${PROD()}.apontamento WHERE PRODUCAO = :id
+				AND ID_REGISTRO = (SELECT MIN(x.ID_REGISTRO) FROM ${PROD()}.apontamento x WHERE x.COD_BARRAS = apontamento.COD_BARRAS AND x.PRODUCAO = apontamento.PRODUCAO) FOR UPDATE`, { id }, t);
 			const abertas = operacoes.filter((o) => String(o.situacao).trim().toUpperCase() !== 'FINALIZADO');
 			if (!p.semOperacao) {
 				if (!operacoes.length) throw new ErroEncerramento(409, 'Não foi encontrada nenhuma operação para esta ordem de produção. Para encerrar sem operações, o parâmetro "Encerrar a ordem com operações em aberto" precisa estar em "Sim" (Parâmetros > Parâmetros do sistema).');
@@ -292,6 +295,12 @@ async function encerrar(producaoId, opcoes = {}) {
 
 			// Balanço de inventário (produto acabado e componentes)
 			const baixas = ajuste.filter((a) => a.utilizado > 0);
+			// Perdas já baixadas no apontamento (services/ppcp/apontamento.registrarPerda: PU com a chave da OP, o item do empenho e
+			// COMPLEMENTO 'Perda no apontamento...', somadas também ao PERDIDO do empenho): descontadas para não baixar duas vezes
+			const perdasBaixadas = new Map((await q(`SELECT ITEM item, PRODUTO produto, SUM(QUANTIDADE) quantidade FROM ${PRI()}.mvto_produtos
+				WHERE CHAVE_MVTO = :id AND TIPO = 'PU' AND LOTE_MONTAGEM_ID IS NULL AND COMPLEMENTO LIKE 'Perda no apontamento%' GROUP BY ITEM, PRODUTO`, { id }, t))
+				.map((m) => [`${numero(m.item)}:${numero(m.produto)}`, numero(m.quantidade)]));
+			const totalBaixa = (a) => Math.max(0, arred(a.utilizado + a.perdido - (perdasBaixadas.get(`${numero(a.item)}:${numero(a.produto)}`) || 0)));
 			for (const [marca, grupo, s] of [[produto.MARCA, produto.GRUPO, setor], ...baixas.map((a) => [a.marca, a.grupo, a.setor])]) {
 				const msg = await bloqueioBalanco(marca, grupo, s, t);
 				if (msg) throw new ErroEncerramento(409, msg);
@@ -311,7 +320,8 @@ async function encerrar(producaoId, opcoes = {}) {
 			const lotesBaixa = new Map();
 			for (const a of baixas) {
 				if (String(a.lote_serie || '').toUpperCase() !== 'S') continue;
-				const total = arred(a.utilizado + a.perdido);
+				const total = totalBaixa(a);
+				if (!(total > 0)) continue;
 				const saldos = await lotesConsultas.saldosNoSetor(a.produto, a.setor, t);
 				const r = lotesDoComponente({ total, informados: informados.get(`${a.item}:${a.produto}`), empenho: empenho.get(String(numero(a.item))), saldos });
 				if (r.pendente) {
@@ -331,7 +341,7 @@ async function encerrar(producaoId, opcoes = {}) {
 			// 2. grava o ajuste de empenho
 			for (const a of ajuste) {
 				await exec(`UPDATE ${PROD()}.ajuste_empenho ae SET ae.SETOR = :setor, ae.UTILIZADO = :utilizado, ae.PERDIDO = :perdido,
-					ae.ULTIMO_VALOR = :utilizado - (SELECT COALESCE(SUM(m.QUANTIDADE), 0) FROM ${PRI()}.mvto_produtos m WHERE m.CHAVE_MVTO = :id AND m.PRODUTO = :produto AND m.TIPO = 'PU' AND m.LOTE_MONTAGEM_ID IS NULL)
+					ae.ULTIMO_VALOR = :utilizado - (SELECT COALESCE(SUM(m.QUANTIDADE), 0) FROM ${PRI()}.mvto_produtos m WHERE m.CHAVE_MVTO = :id AND m.PRODUTO = :produto AND m.TIPO = 'PU' AND m.LOTE_MONTAGEM_ID IS NULL AND IFNULL(m.COMPLEMENTO, '') NOT LIKE 'Perda no apontamento%')
 					WHERE ae.PRODUCAO = :id AND ae.PRODUTO = :produto AND ae.ITEM = :item`,
 				{ setor: a.setor, utilizado: a.utilizado, perdido: a.perdido, id, produto: a.produto, item: a.item }, t);
 			}
@@ -381,7 +391,8 @@ async function encerrar(producaoId, opcoes = {}) {
 			// 5. baixa dos componentes no setor de cada um
 			for (const a of baixas) {
 				const fm = numero(a.fator_qtde) || 1;
-				const total = arred(a.utilizado + a.perdido);
+				const total = totalBaixa(a);
+				if (!(total > 0)) continue; // tudo já baixado como perda no apontamento
 				// Valor da baixa: o custo médio do componente no momento do encerramento
 				const g = await estoque.movimentar({
 					chave: id, item: a.item, tipo: 'PU', entSai: 'S', produto: a.produto, setor: a.setor, quantidade: total,
