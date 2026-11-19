@@ -8,6 +8,16 @@ router.get('/', verificarjwt, (req, res) => {
 	grupo.index(req, res);
 });
 
+/* GET catálogo do filtro avançado da listagem (antes de /:id) */
+router.get('/filtros', verificarjwt, (req, res) => {
+	grupo.filtros(req, res);
+});
+
+/* GET empresas liberadas ao usuário, com o nome pelo parâmetro EXIBIR_NOME_FILIAL (antes de /:id) */
+router.get('/empresas', verificarjwt, (req, res) => {
+	grupo.empresas(req, res);
+});
+
 /* GET grupo */
 router.get('/:id', verificarjwt, (req, res) => {
 	grupo.read(req, res);

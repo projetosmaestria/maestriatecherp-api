@@ -24,6 +24,16 @@ function campos() {
 		produtos: { rotulo: 'Produtos com o CEST', grupo: 'Uso', tipo: 'numero', sql: PRODUTOS },
 		repetidos: { rotulo: 'Outras linhas com o mesmo CEST e NCM', grupo: 'Uso', tipo: 'numero', sql: REPETIDOS },
 		codigo: { rotulo: 'Código interno', grupo: 'Identificação', tipo: 'numero', sql: 'c.CODIGO' },
+		// CEST que valem para a classificação fiscal: vínculo gravado ou NCM da linha (completa ou parcial) que começa a
+		// NCM da classificação (Classificações fiscais > Mais ações > CEST deste NCM abre esta tela com este filtro)
+		classificacao: {
+			rotulo: 'Vale para a classificação fiscal', grupo: 'Identificação', tipo: 'lista', sql: 'c.CODIGO',
+			ajuda: 'Linhas ligadas à classificação ou com a NCM (inteira ou o início dela) da classificação.',
+			emLista: (valores) => `EXISTS (SELECT 1 FROM class_fiscal cf WHERE cf.CODIGO IN (${valores}) AND (c.ID_CLASSFISCAL = cf.CODIGO
+				OR (LENGTH(IFNULL(c.NCM, '')) >= 2 AND LEFT(REPLACE(REPLACE(cf.NCM, '.', ''), '-', ''), LENGTH(c.NCM)) = c.NCM)))`,
+			semValor: '(c.ID_CLASSFISCAL = 0)',
+			busca: { endpoint: '/class_fiscal/', titulo: 'Selecionar classificação fiscal' },
+		},
 	};
 }
 

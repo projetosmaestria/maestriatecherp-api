@@ -90,6 +90,7 @@ const ETAPAS = [
   ['Modelos de carta de cobrança: e-mail com repetição dos títulos (alterado), WhatsApp texto sem uso, modelo de mensagem do XKEYchat, e-mail da empresa 2; cotação aberta da empresa 1 enviada ao fornecedor pelo XKEYchat', require('./dados/modelos_carta')],
   ['Contratos de venda: vigente aprovado com títulos (um pago) e assinado, vencendo, vencido e renovado com reajuste, vencido não renovado, cancelado com motivo e multa, adendo, reajustado, quinzenal, trimestral convertido em pedido, reprovado, aguardando assinatura (simulador) e em aberto (pela API)', require('./dados/contratos')],
   ['Modelos de documentos: contrato (padrão, alterado: versão 2), orçamento da empresa 1 (padrão, liberado para todos), pedido liberado a um vendedor, pedido inativo um modelo HTML do desktop (config_impressao PV) importado com marcadores a revisar, ordem de serviço (com produto do cliente e check-lists na OS do demo), devolução e um modelo HTML de OS do desktop (pela API)', require('./dados/modelos_documentos')],
+  ['Setores de estoque e classificações fiscais: setores com as marcações do desktop (site, dropship, BI, lote de produção), de outra empresa, inativo e sem uso (dados/base.js); NCMs vencida, sem descrição e usada por regra de IPI', require('./dados/setores_ncm')],
 ];
 
 (async () => {

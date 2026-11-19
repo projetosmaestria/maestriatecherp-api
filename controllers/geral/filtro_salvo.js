@@ -118,6 +118,16 @@ const TELAS = {
 		const f = require('./documento_gnre_filtros');
 		return { nome: 'Documentos GNRe', campos: f.campos(), permitido: f.permitido };
 	},
+	// Compras > Cadastros > Setores de estoque
+	setores_estoque: () => {
+		const f = require('../compra/setor_filtros');
+		return { nome: 'Setores de estoque', campos: f.campos(), permitido: f.permitido };
+	},
+	// Cadastros > Classificações fiscais (NCM)
+	classificacoes_fiscais: () => {
+		const f = require('./class_fiscal_filtros');
+		return { nome: 'Classificações fiscais', campos: f.campos(), permitido: f.permitido };
+	},
 	tabela_cest: () => {
 		const f = require('./tabela_cest_filtros');
 		return { nome: 'Tabela CEST', campos: f.campos(), permitido: f.permitido };
