@@ -69,6 +69,7 @@ module.exports = function (app) {
     app.use('/item_servico_nbs', require('./routes/geral/item_servico_nbs'));
     app.use('/lote_pedido', require('./routes/vendas/lote_pedido'));
     app.use('/impressao_pedido_lote', require('./routes/vendas/impressao_pedido_lote'));
+    app.use('/impressao_faturamento', require('./routes/vendas/impressao_faturamento'));
     app.use('/tabela_anp', require('./routes/geral/tabela_anp'));
     app.use('/tabela_cest', require('./routes/geral/tabela_cest'));
     app.use('/status_ordem_servico', require('./routes/vendas/status_ordem_servico'));

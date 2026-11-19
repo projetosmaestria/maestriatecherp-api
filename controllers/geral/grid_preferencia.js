@@ -564,6 +564,11 @@ const TELAS = {
 		const c = require('../../services/vendas/lote_pedido/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Vendas > Impressão em lote (faturamentos)
+	faturamentos_impressao_lote: () => {
+		const c = require('../../services/vendas/impressao_faturamento/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Vendas > Impressão de pedidos em lote
 	pedidos_impressao_lote: () => {
 		const c = require('../../services/vendas/impressao_pedido_lote/catalogo');
