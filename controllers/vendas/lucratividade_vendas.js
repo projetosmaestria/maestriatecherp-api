@@ -1,6 +1,8 @@
 const { comum } = require('./painel_vendas');
 
 const dev = require('./devolucoes_bi');
+const mktp = require('../../services/vendas/comissao_marketplace');
+const comissaoMarketplace = require('./comissao_marketplace');
 
 const { PERMISSAO, CAMINHO, permissoes, filiaisDoUsuario, condicoes, consultar, dataValida, iso, n, r2, pri, pub } = comum;
 
@@ -21,6 +23,15 @@ const { PERMISSAO, CAMINHO, permissoes, filiaisDoUsuario, condicoes, consultar, 
  * negativos ("devolucao" = 1 nas visões de item e nota); notas e itens contam só as vendas; resumo.devolucoes traz
  * o total devolvido.
  *
+ * Canal (comissão marketplace): o pedido da nota (cad_nf.PEDIDO) com cad_orca.MARKETPLACE = 'S' é marketplace (o canal
+ * leva o nome do intermediador, cad_orca ou cad_nf.MARKETPLACE_INTERMEDIADOR_ID → cad_forn); o resto é venda direta.
+ * "canal" filtra (direta, marketplace ou M<intermediador>) e a visão "canais" agrupa. Comissões e tarifas, frete do
+ * marketplace e outros (cupom, devoluções, diferenças) vêm do pedido pelas mesmas regras do demonstrativo da comissão
+ * marketplace (services/vendas/comissao_marketplace.js: planilha importada na web > planilha/lançamento do desktop >
+ * regra) e são rateados pelos itens pelo valor líquido do item ÷ valor dos produtos do pedido; as notas de devolução
+ * não levam valores do marketplace (as devoluções do canal já vêm da planilha). resultado_mktp = lucro + comissoes +
+ * frete_mktp + outros_mktp (negativos = custo do canal); margem_mktp = resultado_mktp ÷ líquido.
+ *
  * Permissões 394 (Dashboard de Vendas): .01 Acessar e .04 Visualizar valores financeiros são obrigatórias (a tela
  * é só de valores); .02/.03 ampliam o escopo para o departamento / todos; sem .05 o período é o mês atual.
  */
@@ -37,6 +48,20 @@ const DESCONTO = S('mp.VALOR_DESCONTO');
 const CUSTO = S('(mp.QUANTIDADE * mp.CUSTO_MEDIO)');
 const FRETE = S('IF(mp.FRETE <> 0, mp.FRETE, IF(nf.TOTAL_PRODUTOS > 0, nf.VALOR_FRETE * mp.TOTAL / nf.TOTAL_PRODUTOS, 0))');
 const EH_DEVOLUCAO = `IF(${dev.DEVOLUCAO()}, 1, 0)`;
+// Canal e valores do marketplace (o = pedido da nota, mk = componentes do pedido, fm = intermediador)
+const EH_MARKETPLACE = "IFNULL(o.MARKETPLACE, 'N') = 'S'";
+const INTERMEDIADOR = 'COALESCE(NULLIF(o.MARKETPLACE_INTERMEDIADOR_ID, 0), NULLIF(nf.MARKETPLACE_INTERMEDIADOR_ID, 0), 0)';
+const CANAL_CHAVE = `IF(${EH_MARKETPLACE}, CONCAT('M', ${INTERMEDIADOR}), 'D')`;
+const CANAL_NOME = `IF(${EH_MARKETPLACE}, IFNULL(COALESCE(NULLIF(TRIM(fm.NOME_FANTASIA), ''), NULLIF(TRIM(fm.RAZAO_SOCIAL), '')), 'Marketplace sem intermediador'), 'Venda direta')`;
+// Parte do item nos valores do pedido (0 nas devoluções)
+const PARTE = `IF(${dev.DEVOLUCAO()}, 0, IFNULL(${LIQUIDO_BRUTO} / NULLIF(o.TOTAL_PRODUTOS - o.DESC_PROD, 0), 0))`;
+const EFEITOS = mktp.sqlEfeitos('mk', 'o');
+const COMISSOES = `(${EFEITOS.comissoes}) * ${PARTE}`;
+const FRETE_MKTP = `(${EFEITOS.frete}) * ${PARTE}`;
+const OUTROS_MKTP = `(${EFEITOS.outros}) * ${PARTE}`;
+const MARKETPLACE = `(${COMISSOES} + ${FRETE_MKTP} + ${OUTROS_MKTP})`;
+const SOMAS_MKTP = `SUM(${COMISSOES}) AS comissoes, SUM(${FRETE_MKTP}) AS frete_mktp, SUM(${OUTROS_MKTP}) AS outros_mktp,
+    SUM(${MARKETPLACE}) AS marketplace, SUM(${LIQUIDO} - ${CUSTO} + ${MARKETPLACE}) AS resultado_mktp`;
 const NOME_CLIENTE = "IFNULL(NULLIF(TRIM(c.APELIDO), ''), TRIM(c.NOME))";
 const NOME_VENDEDOR = "IFNULL(NULLIF(TRIM(v.NOME), ''), 'Sem vendedor')";
 
@@ -44,7 +69,9 @@ const SOMAS = `
     COUNT(DISTINCT ${dev.soVenda('nf.CODIGO')}) AS notas, SUM(1 - ${EH_DEVOLUCAO}) AS itens, SUM(${QUANTIDADE}) AS quantidade,
     SUM(${TOTAL}) AS bruto, SUM(${DESCONTO}) AS desconto, SUM(${LIQUIDO}) AS liquido,
     SUM(${CUSTO}) AS custo, SUM(${LIQUIDO} - ${CUSTO}) AS lucro, SUM(${FRETE}) AS frete,
-    SUM(${dev.daDevolucao(LIQUIDO_BRUTO)}) AS devolvido, SUM(${dev.daDevolucao('mp.QUANTIDADE')}) AS devolvido_quantidade`;
+    SUM(${dev.daDevolucao(LIQUIDO_BRUTO)}) AS devolvido, SUM(${dev.daDevolucao('mp.QUANTIDADE')}) AS devolvido_quantidade,
+    ${SOMAS_MKTP}`;
+const ORDEM_MKTP = ['comissoes', 'frete_mktp', 'outros_mktp', 'marketplace', 'resultado_mktp', 'margem_mktp'];
 
 /** Colunas de cada visão (o restante vem de SOMAS) e os campos de ordenação aceitos. */
 const VISOES = {
@@ -54,17 +81,19 @@ const VISOES = {
             IFNULL(TRIM(g.NOME), '') AS grupo, ${NOME_CLIENTE} AS cliente, nf.CODIGO_CLI_FOR AS cliente_id,
             vn.VENDEDOR AS vendedor_id, ${NOME_VENDEDOR} AS vendedor, ${QUANTIDADE} AS quantidade, mp.VALOR_UNITARIO AS unitario,
             mp.CUSTO_MEDIO AS custo_medio, ${TOTAL} AS bruto, ${DESCONTO} AS desconto, ${LIQUIDO} AS liquido,
-            ${CUSTO} AS custo, ${LIQUIDO} - ${CUSTO} AS lucro, ${FRETE} AS frete, ${EH_DEVOLUCAO} AS devolucao`,
+            ${CUSTO} AS custo, ${LIQUIDO} - ${CUSTO} AS lucro, ${FRETE} AS frete, ${EH_DEVOLUCAO} AS devolucao,
+            nf.PEDIDO AS pedido, ${CANAL_NOME} AS canal, ${COMISSOES} AS comissoes, ${FRETE_MKTP} AS frete_mktp, ${OUTROS_MKTP} AS outros_mktp,
+            ${MARKETPLACE} AS marketplace, ${LIQUIDO} - ${CUSTO} + ${MARKETPLACE} AS resultado_mktp`,
         agrupar: '',
-        ordem: ['data', 'numero_nf', 'descricao', 'marca', 'grupo', 'cliente', 'vendedor', 'quantidade', 'unitario', 'custo_medio', 'custo', 'desconto', 'liquido', 'lucro', 'margem', 'frete'],
+        ordem: ['data', 'numero_nf', 'descricao', 'marca', 'grupo', 'cliente', 'vendedor', 'quantidade', 'unitario', 'custo_medio', 'custo', 'desconto', 'liquido', 'lucro', 'margem', 'frete', 'canal', ...ORDEM_MKTP],
         padrao: 'data',
     },
     notas: {
         campos: `nf.CODIGO AS chave, nf.DATA_EMISSAO AS data, nf.NUMERO_NF AS numero_nf, nf.FILIAL AS filial,
             MAX(${NOME_CLIENTE}) AS cliente, MAX(nf.CODIGO_CLI_FOR) AS cliente_id, MAX(vn.VENDEDOR) AS vendedor_id, MAX(${NOME_VENDEDOR}) AS vendedor,
-            MAX(${EH_DEVOLUCAO}) AS devolucao, ${SOMAS}`,
+            MAX(${EH_DEVOLUCAO}) AS devolucao, MAX(nf.PEDIDO) AS pedido, MAX(${CANAL_NOME}) AS canal, ${SOMAS}`,
         agrupar: 'nf.CODIGO',
-        ordem: ['data', 'numero_nf', 'cliente', 'vendedor', 'itens', 'quantidade', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'margem', 'frete'],
+        ordem: ['data', 'numero_nf', 'cliente', 'vendedor', 'itens', 'quantidade', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'margem', 'frete', 'canal', ...ORDEM_MKTP],
         padrao: 'data',
     },
     produtos: {
@@ -90,6 +119,12 @@ const VISOES = {
         campos: `IFNULL(vn.VENDEDOR, 0) AS chave, MAX(${NOME_VENDEDOR}) AS nome, ${SOMAS}`,
         agrupar: 'IFNULL(vn.VENDEDOR, 0)',
         ordem: ['nome', 'notas', 'quantidade', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'margem', 'frete'],
+        padrao: 'liquido',
+    },
+    canais: {
+        campos: `${CANAL_CHAVE} AS chave, MAX(${CANAL_NOME}) AS nome, MAX(${EH_MARKETPLACE}) AS eh_marketplace, ${SOMAS}`,
+        agrupar: CANAL_CHAVE,
+        ordem: ['nome', 'notas', 'quantidade', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'margem', 'frete', ...ORDEM_MKTP],
         padrao: 'liquido',
     },
     clientes: {
@@ -145,6 +180,22 @@ async function contexto(req, { financeiro = true, rotulo = 'a lucratividade de p
     };
 }
 
+/**
+ * Componentes do marketplace por pedido (services/vendas/comissao_marketplace.js) só dos pedidos das notas do período;
+ * sem as tabelas no banco, uma tabela vazia com as mesmas colunas.
+ */
+function componentesMarketplace(ctx) {
+    const t = ctx.tabelasMktp || {};
+    const pedidos = (campo) => `${campo} IN (SELECT n2.PEDIDO FROM ${pri()}.cad_nf n2 WHERE n2.DATA_EMISSAO BETWEEN :ini AND :fim AND n2.PEDIDO > 0)`;
+    if (t.comissao) return mktp.sqlComponentes({ pri: pri(), pedidosCm: pedidos('cm.PEDIDO_ID'), pedidosWeb: pedidos('o2.CODIGO'), web: !!t.web, tipos: !!t.tipos });
+    const cols = ['d_linhas', 'w_linhas', 'w_bruto', 'w_credito', 'w_conciliados'];
+    for (const c of mktp.COMPONENTES) {
+        if (c.desktop) cols.push(`r_${c.chave}`, `p_${c.chave}`, `m_${c.chave}`);
+        if (c.web || c.webTipos || c.webOutros) cols.push(`w_${c.chave}`);
+    }
+    return `(SELECT NULL AS pedido, ${cols.map((c) => `NULL AS ${c}`).join(', ')} FROM DUAL WHERE 1 = 0)`;
+}
+
 /** FROM/WHERE dos itens com o escopo e os filtros da tela. */
 function base(ctx, q) {
     const r = ctx.replacements;
@@ -160,6 +211,13 @@ function base(ctx, q) {
     numero('cliente', 'nf.CODIGO_CLI_FOR');
     numero('produto', 'mp.PRODUTO');
     numero('nota', 'nf.CODIGO');
+    const canal = String(q.canal || '');
+    if (canal === 'direta') filtros.push(`NOT (${EH_MARKETPLACE})`);
+    else if (canal === 'marketplace') filtros.push(EH_MARKETPLACE);
+    else if (/^M\d+$/.test(canal)) {
+        r.canal_intermediador = Number(canal.slice(1));
+        filtros.push(`${EH_MARKETPLACE} AND ${INTERMEDIADOR} = :canal_intermediador`);
+    }
     const texto = String(q.texto || '').trim();
     if (texto) {
         r.texto = `%${texto}%`;
@@ -177,19 +235,25 @@ function base(ctx, q) {
       LEFT JOIN ${pub()}.cad_pgru g ON g.CODIGO = p.GRUPO
       LEFT JOIN ${pub()}.cad_vend v ON v.CODIGO = vn.VENDEDOR
       LEFT JOIN ${pub()}.cad_clie c ON c.CODIGO = nf.CODIGO_CLI_FOR AND nf.CLI_FOR = 'C'
+      LEFT JOIN ${pri()}.cad_orca o ON o.CODIGO = nf.PEDIDO AND nf.PEDIDO > 0
+      LEFT JOIN ${componentesMarketplace(ctx)} mk ON mk.pedido = o.CODIGO
+      LEFT JOIN ${pub()}.cad_forn fm ON fm.CODIGO = ${INTERMEDIADOR} AND ${EH_MARKETPLACE}
      WHERE nf.DATA_EMISSAO BETWEEN :ini AND :fim AND IFNULL(nf.CANCELADA, 'N') <> 'S'
        ${condicoes(ctx, 'vn.VENDEDOR', 'nf.FILIAL')}${filtros.length ? ` AND ${filtros.join(' AND ')}` : ''}`;
 }
 
 const MARGEM = 'IF(x.liquido <> 0, x.lucro / x.liquido * 100, NULL)';
+const MARGEM_MKTP = 'IF(x.liquido <> 0, x.resultado_mktp / x.liquido * 100, NULL)';
 
 function linha(l) {
     const saida = { ...l };
-    for (const k of ['quantidade', 'unitario', 'custo_medio', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'frete', 'devolvido', 'devolvido_quantidade']) {
+    for (const k of ['quantidade', 'unitario', 'custo_medio', 'bruto', 'desconto', 'liquido', 'custo', 'lucro', 'frete', 'devolvido', 'devolvido_quantidade',
+        'comissoes', 'frete_mktp', 'outros_mktp', 'marketplace', 'resultado_mktp']) {
         if (k in saida) saida[k] = k === 'quantidade' || k === 'devolvido_quantidade' || k === 'unitario' || k === 'custo_medio' ? Number(n(saida[k]).toFixed(4)) : r2(saida[k]);
     }
-    for (const k of ['notas', 'itens', 'devolucao']) if (k in saida) saida[k] = n(saida[k]);
+    for (const k of ['notas', 'itens', 'devolucao', 'eh_marketplace']) if (k in saida) saida[k] = n(saida[k]);
     saida.margem = saida.margem === null || saida.margem === undefined ? null : r2(saida.margem);
+    saida.margem_mktp = saida.margem_mktp === null || saida.margem_mktp === undefined ? null : r2(saida.margem_mktp);
     if (saida.data) saida.data = String(saida.data).slice(0, 10);
     return saida;
 }
@@ -198,6 +262,7 @@ module.exports.listar = async function (req, res) {
     try {
         const ctx = await contexto(req);
         if (ctx.erro) return res.status(ctx.erro.status).json(ctx.erro.corpo);
+        ctx.tabelasMktp = await comissaoMarketplace.tabelasExistentes();
         const q = req.query;
         const visao = VISOES[q.visao] ? q.visao : 'itens';
         const def = VISOES[visao];
@@ -212,15 +277,18 @@ module.exports.listar = async function (req, res) {
         const campo = def.ordem.includes(q.ordem) ? q.ordem : def.padrao;
         const direcao = q.direcao === 'asc' ? 'ASC' : (q.direcao === 'desc' ? 'DESC' : (campo === 'data' || def.padrao === 'liquido' ? 'DESC' : 'ASC'));
         const desempate = visao === 'itens' ? ', x.numero_nf DESC, x.item' : (visao === 'notas' ? ', x.numero_nf DESC' : ', x.liquido DESC');
-        const ordem = `${campo === 'margem' ? MARGEM : `x.${campo}`} ${direcao}${desempate}`;
+        const expressaoOrdem = { margem: MARGEM, margem_mktp: MARGEM_MKTP }[campo] || `x.${campo}`;
+        const ordem = `${expressaoOrdem} ${direcao}${desempate}`;
         let limite = Math.min(n(q.limit) || 25, 500);
         if (q.limit === '-1') limite = LIMITE_EXPORTACAO;
         const offset = Math.max(0, n(q.offset));
 
         const [linhas, [resumo]] = await Promise.all([
-            consultar(`SELECT x.*, ${MARGEM} AS margem FROM (${interna}) x${corte} ORDER BY ${ordem} LIMIT ${limite} OFFSET ${offset}`, r),
+            consultar(`SELECT x.*, ${MARGEM} AS margem, ${MARGEM_MKTP} AS margem_mktp FROM (${interna}) x${corte} ORDER BY ${ordem} LIMIT ${limite} OFFSET ${offset}`, r),
             consultar(`SELECT COUNT(*) AS total, SUM(x.bruto) AS bruto, SUM(x.desconto) AS desconto, SUM(x.liquido) AS liquido,
                     SUM(x.custo) AS custo, SUM(x.lucro) AS lucro, SUM(x.frete) AS frete, SUM(x.quantidade) AS quantidade,
+                    SUM(x.comissoes) AS comissoes, SUM(x.frete_mktp) AS frete_mktp, SUM(x.outros_mktp) AS outros_mktp,
+                    SUM(x.marketplace) AS marketplace, SUM(x.resultado_mktp) AS resultado_mktp,
                     ${visao === 'itens' ? 'SUM(IF(x.devolucao = 1, -x.liquido, 0))' : 'SUM(x.devolvido)'} AS devolvido,
                     ${visao === 'itens' ? 'SUM(IF(x.devolucao = 1, -x.quantidade, 0))' : 'SUM(x.devolvido_quantidade)'} AS devolvido_quantidade
                   FROM (${interna}) x${corte}`, r),
@@ -234,6 +302,9 @@ module.exports.listar = async function (req, res) {
                 bruto: r2(resumo.bruto), desconto: r2(resumo.desconto), liquido, custo: r2(resumo.custo), lucro,
                 margem: liquido ? r2((lucro / liquido) * 100) : null, frete: r2(resumo.frete), quantidade: Number(n(resumo.quantidade).toFixed(4)),
                 devolvido: r2(resumo.devolvido), devolvido_quantidade: Number(n(resumo.devolvido_quantidade).toFixed(4)),
+                comissoes: r2(resumo.comissoes), frete_mktp: r2(resumo.frete_mktp), outros_mktp: r2(resumo.outros_mktp),
+                marketplace: r2(resumo.marketplace), resultado_mktp: r2(resumo.resultado_mktp),
+                margem_mktp: liquido ? r2((n(resumo.resultado_mktp) / liquido) * 100) : null,
             },
             visao, data_inicial: ctx.ini, data_final: ctx.fim, escopo: ctx.escopo, escopos_permitidos: ctx.permitidos,
             sem_departamento: ctx.sem_departamento, permissoes: { periodo: ctx.perm.periodo },
@@ -254,11 +325,15 @@ module.exports.opcoes = async function (req, res) {
         else if (ctx.escopo === 'departamento') {
             vendedores = await consultar(`SELECT CODIGO AS codigo, NOME AS nome, ATIVO AS ativo FROM ${pub()}.cad_vend WHERE DEPARTAMENTO_ID = :d ORDER BY NOME`, { d: ctx.departamento });
         } else vendedores = await consultar(`SELECT CODIGO AS codigo, NOME AS nome, ATIVO AS ativo FROM ${pub()}.cad_vend WHERE CODIGO = :u`, { u: ctx.usuario });
-        const [marcas, grupos] = await Promise.all([
+        const [marcas, grupos, canais] = await Promise.all([
             consultar(`SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS nome FROM ${pub()}.cad_pmar WHERE TRIM(DESCRICAO) <> '' ORDER BY DESCRICAO`),
             consultar(`SELECT CODIGO AS codigo, TRIM(NOME) AS nome FROM ${pub()}.cad_pgru WHERE TRIM(NOME) <> '' ORDER BY NOME`),
+            // Marketplaces (intermediadores) dos pedidos de marketplace, para o filtro Canal
+            consultar(`SELECT CONCAT('M', x.id) AS codigo, IFNULL(COALESCE(NULLIF(TRIM(f.NOME_FANTASIA), ''), NULLIF(TRIM(f.RAZAO_SOCIAL), '')), 'Marketplace sem intermediador') AS nome
+                  FROM (SELECT DISTINCT IFNULL(NULLIF(o.MARKETPLACE_INTERMEDIADOR_ID, 0), 0) AS id FROM ${pri()}.cad_orca o WHERE o.MARKETPLACE = 'S') x
+                  LEFT JOIN ${pub()}.cad_forn f ON f.CODIGO = x.id ORDER BY nome`).catch(() => []),
         ]);
-        res.json({ vendedores, marcas, grupos, escopo: ctx.escopo, escopos_permitidos: ctx.permitidos, permissoes: { periodo: ctx.perm.periodo } });
+        res.json({ vendedores, marcas, grupos, canais, escopo: ctx.escopo, escopos_permitidos: ctx.permitidos, permissoes: { periodo: ctx.perm.periodo } });
     } catch (erro) {
         console.error('Erro em lucratividade_vendas/opcoes:', erro);
         res.status(500).json({ message: 'Erro ao carregar os filtros da lucratividade de pedidos.' });
@@ -266,3 +341,5 @@ module.exports.opcoes = async function (req, res) {
 };
 
 module.exports.contexto = contexto;
+
+module.exports.interno = { VISOES, base, MARGEM, MARGEM_MKTP };
