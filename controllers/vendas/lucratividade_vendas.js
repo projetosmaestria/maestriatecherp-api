@@ -3,6 +3,7 @@ const { comum } = require('./painel_vendas');
 const dev = require('./devolucoes_bi');
 const mktp = require('../../services/vendas/comissao_marketplace');
 const comissaoMarketplace = require('./comissao_marketplace');
+const helper = require('../../utils/helper.util');
 
 const { PERMISSAO, CAMINHO, permissoes, filiaisDoUsuario, condicoes, consultar, dataValida, iso, n, r2, pri, pub } = comum;
 
@@ -12,6 +13,7 @@ const { PERMISSAO, CAMINHO, permissoes, filiaisDoUsuario, condicoes, consultar, 
  *   GET /lucratividade_vendas?data_inicial=&data_final=&filial=&escopo=&visao=&vendedor=&marca=&grupo=&cliente=
  *       &produto=&nota=&texto=&margem_abaixo=&offset=&limit=&ordem=&direcao=
  *   GET /lucratividade_vendas/opcoes   vendedores do escopo, marcas e grupos para os filtros
+ *   GET /lucratividade_vendas/nota/:codigo   prévia da nota (cabeçalho, cálculo, itens e resumo do marketplace)
  *
  * Itens de produto (mvto_produtos TIPO 'F', não cancelados) das notas não canceladas de transações com "Gerar BI",
  * as mesmas do painel da tela inicial de Vendas. Por item: valor bruto (TOTAL), desconto (VALOR_DESCONTO), valor
@@ -272,7 +274,8 @@ module.exports.listar = async function (req, res) {
         let corte = '';
         if (q.margem_abaixo !== undefined && q.margem_abaixo !== '' && !isNaN(Number(q.margem_abaixo))) {
             r.margem_abaixo = Number(q.margem_abaixo);
-            corte = ` WHERE ${MARGEM} < :margem_abaixo`;
+            // Mesma margem dos quadros e da grade: já descontando o marketplace (sem marketplace é igual à margem)
+            corte = ` WHERE ${MARGEM_MKTP} < :margem_abaixo`;
         }
         const campo = def.ordem.includes(q.ordem) ? q.ordem : def.padrao;
         const direcao = q.direcao === 'asc' ? 'ASC' : (q.direcao === 'desc' ? 'DESC' : (campo === 'data' || def.padrao === 'liquido' ? 'DESC' : 'ASC'));
@@ -340,6 +343,99 @@ module.exports.opcoes = async function (req, res) {
     }
 };
 
+/**
+ * GET /lucratividade_vendas/nota/:codigo: prévia da nota (painel lateral da tela). Mesmas permissões, escopo de
+ * vendedor e filiais da listagem (fora deles, ou fora do período permitido sem 394.05, responde 404) e os mesmos
+ * números: a linha da visão "notas" e as linhas da visão "itens" da nota, pela mesma base(), com o período fixado no
+ * dia da nota (as devoluções contam na data delas, como na listagem). Pedido de marketplace: resumo das fontes e dos
+ * totais do demonstrativo do pedido (o demonstrativo completo, na tela, segue exigindo 696.01).
+ */
+const PERMISSAO_DEMONSTRATIVO = '696.01';
+const limpo = (t) => String(t ?? '').replace(/\0/g, '').trim();
+
+module.exports.nota = async function (req, res) {
+    try {
+        const codigo = n(req.params.codigo);
+        const naoEncontrada = () => res.status(404).json({ message: 'Nota não encontrada na lucratividade de pedidos (ou fora do que você pode consultar).' });
+        if (codigo <= 0) return naoEncontrada();
+        const ctx = await contexto(req);
+        if (ctx.erro) return res.status(ctx.erro.status).json(ctx.erro.corpo);
+
+        const [cab] = await consultar(`
+            SELECT nf.CODIGO AS codigo, nf.NUMERO_NF AS numero_nf, TRIM(nf.SERIE) AS serie, DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m-%d') AS data,
+                   nf.FILIAL AS filial, COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), TRIM(e.NOME_REDUZ)) AS empresa,
+                   nf.TRANSACAO AS transacao, TRIM(t.NOME) AS transacao_nome, ${EH_DEVOLUCAO} AS devolucao,
+                   nf.CODIGO_CLI_FOR AS cliente_id, ${NOME_CLIENTE} AS cliente, TRIM(c.NOME) AS cliente_razao,
+                   CONCAT_WS(' - ', NULLIF(TRIM(c.CIDADE), ''), NULLIF(TRIM(c.ESTADO), '')) AS cliente_cidade,
+                   IF(nf.PEDIDO > 0, nf.PEDIDO, NULL) AS pedido, IF(${EH_MARKETPLACE}, 1, 0) AS eh_marketplace,
+                   IF(${EH_MARKETPLACE}, ${INTERMEDIADOR}, NULL) AS intermediador_id, ${CANAL_NOME} AS canal
+              FROM ${pri()}.cad_nf nf
+              JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL
+              LEFT JOIN ${pri()}.empresas e ON e.FILIAL = nf.FILIAL
+              LEFT JOIN ${pub()}.cad_clie c ON c.CODIGO = nf.CODIGO_CLI_FOR AND nf.CLI_FOR = 'C'
+              LEFT JOIN ${pri()}.cad_orca o ON o.CODIGO = nf.PEDIDO AND nf.PEDIDO > 0
+              LEFT JOIN ${pub()}.cad_forn fm ON fm.CODIGO = ${INTERMEDIADOR} AND ${EH_MARKETPLACE}
+             WHERE nf.CODIGO = :codigo`, { codigo });
+        if (!cab || !cab.data) return naoEncontrada();
+        // Sem 394.05 a listagem fica no mês atual: a nota de fora dele também não abre
+        if (!ctx.perm.periodo && (cab.data < ctx.ini || cab.data > ctx.fim)) return naoEncontrada();
+
+        ctx.tabelasMktp = await comissaoMarketplace.tabelasExistentes();
+        ctx.replacements.ini = cab.data;
+        ctx.replacements.fim = cab.data;
+        const de = base(ctx, { nota: codigo });
+        const r = ctx.replacements;
+        const [[soma], itens, vendedores] = await Promise.all([
+            consultar(`SELECT x.*, ${MARGEM} AS margem, ${MARGEM_MKTP} AS margem_mktp FROM (SELECT ${VISOES.notas.campos} ${de} GROUP BY ${VISOES.notas.agrupar}) x`, r),
+            consultar(`SELECT x.*, ${MARGEM} AS margem, ${MARGEM_MKTP} AS margem_mktp FROM (SELECT ${VISOES.itens.campos} ${de}) x ORDER BY x.item`, r),
+            consultar(`SELECT DISTINCT vn.VENDEDOR AS codigo, ${NOME_VENDEDOR} AS nome FROM ${pri()}.vend_nf vn
+                LEFT JOIN ${pub()}.cad_vend v ON v.CODIGO = vn.VENDEDOR WHERE vn.COD_NF = :codigo ORDER BY nome`, { codigo }),
+        ]);
+        // Nenhum item no escopo (vendedor, filial, transação sem "Gerar BI", nota cancelada): o usuário não vê a nota
+        if (!soma) return naoEncontrada();
+
+        const calculo = linha(soma);
+        delete calculo.chave;
+        const eh = n(cab.eh_marketplace) === 1;
+        const saida = {
+            nota: {
+                codigo: n(cab.codigo), numero_nf: cab.numero_nf, serie: limpo(cab.serie), data: cab.data, filial: n(cab.filial), empresa: limpo(cab.empresa),
+                transacao: n(cab.transacao), transacao_nome: limpo(cab.transacao_nome), devolucao: n(cab.devolucao),
+                cliente_id: n(cab.cliente_id) || null, cliente: limpo(cab.cliente), cliente_razao: limpo(cab.cliente_razao), cliente_cidade: limpo(cab.cliente_cidade),
+                vendedores: vendedores.map((v) => ({ codigo: n(v.codigo), nome: limpo(v.nome) })),
+                pedido: cab.pedido ? n(cab.pedido) : null, eh_marketplace: eh ? 1 : 0, intermediador_id: n(cab.intermediador_id) || null, canal: limpo(cab.canal),
+            },
+            calculo,
+            itens: itens.map(linha),
+            marketplace: null,
+        };
+
+        if (eh && saida.nota.pedido && !saida.nota.devolucao) {
+            const d = await comissaoMarketplace.demonstrativo(saida.nota.pedido).catch((erro) => {
+                console.error('Erro no resumo da comissão marketplace (lucratividade/nota):', erro);
+                return null;
+            });
+            const pode = ctx.perm.tudo || await helper.verificarPermissao(PERMISSAO_DEMONSTRATIVO, req.userId);
+            if (d) {
+                saida.marketplace = {
+                    pedido: saida.nota.pedido, intermediador: d.pedido.intermediador || saida.nota.canal, pedido_externo: d.pedido.pedido_externo,
+                    fontes: d.fontes, tem_dados: d.tem_dados, mensagem: d.mensagem,
+                    // Totais do pedido inteiro; a nota leva a parte dela (líquido da nota ÷ produtos do pedido)
+                    pedido_resumo: {
+                        venda: d.resumo.venda, comissoes: d.resumo.comissoes, frete: d.resumo.frete, outros: d.resumo.outros,
+                        custo: d.resumo.custo, resultado: d.resumo.resultado, margem: d.resumo.margem,
+                    },
+                    pode_demonstrativo: !!pode,
+                };
+            }
+        }
+        res.json(saida);
+    } catch (erro) {
+        console.error('Erro em lucratividade_vendas/nota:', erro);
+        res.status(500).json({ message: 'Erro ao montar a prévia da nota.' });
+    }
+};
+
 module.exports.contexto = contexto;
 
-module.exports.interno = { VISOES, base, MARGEM, MARGEM_MKTP };
+module.exports.interno = { VISOES, base, MARGEM, MARGEM_MKTP, linha };
