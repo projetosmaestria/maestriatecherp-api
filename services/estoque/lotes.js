@@ -402,6 +402,20 @@ async function concluirMontagem(amb, { lote, componentes = [], acabados = [] }) 
 }
 
 /**
+ * Exclusão do lote de montagem (u_consultaLoteMontagem.pas btnExcluirClick) ou de um item dele (CadLote.pas): apaga os
+ * lotes/séries do produto montado (lotes_series_lote) e os separados/montados da composição (lotes_series_comp_lote).
+ * Só para lote sem produção (quem chama confere); não mexe em saldo.
+ */
+async function apagarMontagem(amb, { lote, item = 0 }) {
+	lote = parseInt(lote, 10) || 0;
+	item = parseInt(item, 10) || 0;
+	if (!lote) throw new Error('apagarMontagem: informe o lote de montagem.');
+	const filtro = item ? ' AND ITEM = :item' : '';
+	await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_comp_lote WHERE LOTE = :lote${filtro}`, { lote, item });
+	await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_lote WHERE LOTE = :lote${filtro}`, { lote, item });
+}
+
+/**
  * Reserva dos lotes pelos pedidos de venda, como o desktop (uEstoqueReal.funLoteSerieVenda): soma do separado
  * (lotes_series_orca.QTDE_SEPARADA) dos pedidos em aberto (cad_orca.SITUACAO AI, AP ou FP) do setor, com o tipo B
  * (devolução) negativo. Sem o pedido informado (o que está sendo separado não conta contra ele mesmo).
@@ -603,7 +617,7 @@ async function separarCompra(amb, { ordem, fornecedor = 0, itens = [], opcoes = 
 
 module.exports = {
 	preparar, conferirDistribuicao, repartir, normalizar, configuracao, produtoControla, reservarMovint, apagarMovint, TIPOS,
-	apagarReservaOrca, reservarOrca, sqlReservaPedidos, lotesPedidoCompra, concluirMontagem, separarCompra,
+	apagarReservaOrca, reservarOrca, sqlReservaPedidos, lotesPedidoCompra, concluirMontagem, apagarMontagem, separarCompra,
 };
 
 /* ------------------------------------------------------------------------------------------------------------------

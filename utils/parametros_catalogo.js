@@ -395,6 +395,20 @@ const REQUISICOES_EMPRESA = {
 	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NA_REQUISICAO} do desktop, ao trazer os produtos de um pedido, as quantidades aparecem com as casas da empresa do pedido. (No SAX Web as quantidades trazidas do pedido seguem as casas da empresa do setor requisitante.)` },
 };
 
+// Lotes de montagem (VENDAS/forms_consulta/u_consultaLoteMontagem.pas e VENDAS/CadLote.pas do desktop; tela Compras e
+// Estoque > Lotes de montagem). Parâmetros que o lote de montagem lê, cada um no nível em que o desktop grava.
+const NO_LOTE_MONTAGEM = ' No lote de montagem';
+const LOTE_MONTAGEM_SISTEMA = {
+	CONTR_LOTE_SERIE: { ...PRODUTOS_SISTEMA.CONTR_LOTE_SERIE, ajuda: `${PRODUTOS_SISTEMA.CONTR_LOTE_SERIE.ajuda}${NO_LOTE_MONTAGEM} (SAX desktop e SAX Web), ao finalizar, o produto montado que controla pede os lotes/séries em que entra no setor e o componente que controla sai pelos lotes separados no lote ou pelos escolhidos na hora, entre os que têm saldo no setor.` },
+};
+const LOTE_MONTAGEM_EMPRESA = {
+	SEPAR_AUTO_PROD: { ...SN, rotulo: 'Separar automaticamente a composição do lote de montagem', ajuda: `Com "Sim", ao incluir um produto num lote de montagem, os componentes da composição que não controlam lote/série já ficam separados (a quantidade separada é a quantidade do componente); os que controlam lote/série continuam pedindo a separação dos lotes. Com "Não", no SAX desktop a baixa da montagem exige a separação manual da composição. Vale a empresa do setor de origem do lote no SAX Web e a do login no desktop. (No SAX Web a finalização baixa toda a composição mesmo sem separação; o parâmetro só grava o separado, para o desktop.) No SAX desktop fica em Empresa > Parâmetros, bloco Montagem.` },
+	MONT_FATUR: { ...SN, rotulo: 'Montagem no faturamento', ajuda: 'Com "Sim", o faturamento (nota fiscal) do SAX desktop monta na hora os produtos do pedido marcados como montagem: cria um lote de montagem já finalizado, sem setor de origem, que dá entrada no produto e baixa os componentes. Esses lotes aparecem em Compras e Estoque > Lotes de montagem como "lote automático do faturamento" (sem setor), visíveis a todos os usuários, e não podem ser alterados. Com "Não", o pedido de montagem não é montado no faturamento. O cálculo do estoque real (pedidos de montagem a produzir) também considera este parâmetro. No SAX Web o lote automático não é criado (fica para uma etapa futura).' },
+	ESTOQUE_ZERADO: { ...ESTOQUE_EMPRESA.ESTOQUE_ZERADO, ajuda: `${ESTOQUE_EMPRESA.ESTOQUE_ZERADO.ajuda}${NO_LOTE_MONTAGEM} do SAX Web, com "Não" a finalização que deixaria um componente com saldo negativo no setor do lote é recusada e nada é gravado.` },
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_LOTE_MONTAGEM} (SAX desktop e SAX Web), a quantidade a montar aceita no máximo estas casas (no SAX Web vale a empresa do setor de origem; no desktop, a do login); unidade não fracionável aceita só número inteiro.` },
+	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda} Na ficha do lote de montagem do desktop, os custos unitários usam estas casas; no SAX Web a ficha mostra os custos em reais com 2 casas (só para quem tem a permissão 063.09).` },
+};
+
 // Necessidade de compra (VENDAS/NecCompra.pas e uTransferenciaNecessidadeCompra.pas do desktop; tela Compras > Necessidade
 // de compra do SAX Web). Parâmetros que a necessidade lê, cada um no nível em que o desktop grava. Meses de consumo, dias
 // para cobrir e segurança % não são parâmetros: ficam na própria tela (decisão 7 de 12/11/2026).
@@ -531,6 +545,7 @@ const ASSUNTOS = {
 	acertos_estoque: { rotulo: 'Estoque: acertos de estoque', icone: 'fa-balance-scale-right', sistema: ACERTOS_SISTEMA, empresa: ACERTOS_EMPRESA },
 	transferencias_setores: { rotulo: 'Estoque: transferências entre setores', icone: 'fa-exchange-alt', sistema: TRANSFERENCIAS_SISTEMA, empresa: TRANSFERENCIAS_EMPRESA },
 	requisicoes: { rotulo: 'Estoque: requisições', icone: 'fa-dolly', sistema: REQUISICOES_SISTEMA, empresa: REQUISICOES_EMPRESA },
+	lote_montagem: { rotulo: 'Estoque: lote de montagem', icone: 'fa-cubes', sistema: LOTE_MONTAGEM_SISTEMA, empresa: LOTE_MONTAGEM_EMPRESA },
 	conferencia_recebimento: { rotulo: 'Compras: conferência do recebimento', icone: 'fa-clipboard-check', sistema: CONFERENCIA_SISTEMA, empresa: CONFERENCIA_EMPRESA },
 	avaliacao_fornecedores: { rotulo: 'Compras: avaliação de fornecedores', icone: 'fa-star-half-alt', sistema: AVALIACAO_SISTEMA },
 	necessidade_compra: { rotulo: 'Compras: necessidade de compra', icone: 'fa-cart-arrow-down', sistema: NECESSIDADE_SISTEMA, empresa: NECESSIDADE_EMPRESA },

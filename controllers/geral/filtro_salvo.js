@@ -323,6 +323,10 @@ const TELAS = {
 		const f = require('../compra/transferencia_setores_filtros');
 		return { nome: 'Transferências entre setores', campos: f.campos(), permitido: f.permitido };
 	},
+	lotes_montagem: () => {
+		const f = require('../compra/lote_montagem_filtros');
+		return { nome: 'Lotes de montagem', campos: f.campos(), permitido: f.permitido };
+	},
 	requisicoes: () => {
 		const f = require('../compra/requisicoes_filtros');
 		return { nome: 'Requisições', campos: f.campos(), permitido: f.permitido };
