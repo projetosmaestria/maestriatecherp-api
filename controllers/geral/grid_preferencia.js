@@ -182,6 +182,11 @@ const TELAS = {
 		const f = require('../vendas/seguradora_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Cadastros > Status
+	status: () => {
+		const f = require('../vendas/status_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Cadastros > Séries
 	series: () => {
 		const f = require('../vendas/serie_filtros');

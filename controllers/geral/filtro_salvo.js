@@ -160,6 +160,10 @@ const TELAS = {
 		const f = require('../vendas/seguradora_filtros');
 		return { nome: 'Seguradoras', campos: f.campos(), permitido: f.permitido };
 	},
+	status: () => {
+		const f = require('../vendas/status_filtros');
+		return { nome: 'Status', campos: f.campos(), permitido: f.permitido };
+	},
 	series: () => {
 		const f = require('../vendas/serie_filtros');
 		return { nome: 'Séries', campos: f.campos(), permitido: f.permitido };
