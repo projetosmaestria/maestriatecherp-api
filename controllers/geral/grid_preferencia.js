@@ -614,6 +614,12 @@ const TELAS = {
 		const c = require('../../services/vendas/controle_sucata/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Vendas > Integração Xkey Marketplace > Categorias
+	xkm_categorias: () => ({ colunas: () => require('./xkey_marketplace').colunasDe('categorias'), permitido: async () => () => true }),
+	// Vendas > Integração Xkey Marketplace > SubCategorias
+	xkm_subcategorias: () => ({ colunas: () => require('./xkey_marketplace').colunasDe('subcategorias'), permitido: async () => () => true }),
+	// Vendas > Integração Xkey Marketplace > Canais Vendas
+	xkm_canais: () => ({ colunas: () => require('./xkey_marketplace').colunasDe('canais'), permitido: async () => () => true }),
 	// Venda e Faturamento > Cadastros > Tipos de veículo (sem o valor por km nos bancos que não têm a coluna)
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
