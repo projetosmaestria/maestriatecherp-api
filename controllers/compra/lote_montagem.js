@@ -20,7 +20,8 @@ const filtros = require("./lote_montagem_filtros");
  *                                         codigos, avancado, colunas, ordem, offset, limit (-1 = todos), somente_total=1
  *   GET    /lote_montagem/filtros         catálogo do filtro avançado (063.01)
  *   GET    /lote_montagem/setores         setores das empresas liberadas (com o ativo e a empresa)
- *   GET    /lote_montagem/produtos?produtos=1,2&setor=   dados dos produtos do formulário e a composição da engenharia
+ *   GET    /lote_montagem/produtos?produtos=1,2&setor=&pedidos=pedido:sequencia,...   dados dos produtos do formulário, a
+ *                                         composição da engenharia e a personalizada dos itens de pedido (comp_orca), por unidade
  *   GET    /lote_montagem/:id             lote completo (063.01): produtos, composição, responsáveis, movimentos e pedidos;
  *                                         /:id/resumo igual (prévia da listagem)
  *   GET    /lote_montagem/:id/relatorio?codigos=1,2   ficha do lote (063.05; custos com 063.09)
@@ -34,8 +35,8 @@ const filtros = require("./lote_montagem_filtros");
  *
  * Regras (desktop + decisões de 18/11/2026): alterar só lote aberto; data/hora de abertura só com a 063.11 (sem ela vale
  * a data e a hora de agora, como o desktop); o setor é obrigatório, ativo e de empresa liberada; produto ativo,
- * quantidade > 0 com as casas de DECIMAL_PROD_QTDE da empresa do setor; sem composição informada, a da engenharia
- * (com_prod) × quantidade; com SEPAR_AUTO_PROD = 'S' na empresa do setor, a composição que não controla lote/série
+ * quantidade > 0 com as casas de DECIMAL_PROD_QTDE da empresa do setor; sem composição informada, a personalizada do
+ * item do pedido de venda (comp_orca, quando há pedido e sequência) ou a da engenharia (com_prod) × quantidade; com SEPAR_AUTO_PROD = 'S' na empresa do setor, a composição que não controla lote/série
  * nasce separada (como CadLote.pas). Item com produção, componente montado ou lote/série separado não muda (só a
  * observação) nem sai do lote. Excluir apaga os filhos na mesma transação (os lotes/séries pela rotina de estoque).
  * Visibilidade: pela empresa do setor de origem (Colaboradores > Liberação de filial); lote sem setor é visível a todos.
@@ -135,6 +136,39 @@ async function engenharia(ids, transaction) {
     WHERE c.PRODUTO IN (:lista) ORDER BY c.PRODUTO, c.SEQ`, { lista }, transaction);
   const mapa = new Map(lista.map((p) => [p, []]));
   for (const l of linhas) mapa.get(numero(l.produto)).push({ subproduto: numero(l.subproduto), quantidade: n7(l.quantidade) });
+  return mapa;
+}
+
+/**
+ * Composição personalizada dos itens de pedido de venda (comp_orca), por UNIDADE do produto montado:
+ * Map("pedido:sequencia" => { produto, componentes: [{ subproduto, quantidade }] }). Só os itens com pedido e sequência.
+ * comp_orca.QUANTIDADE é o total do item (QUANTIDADE × FATOR_QTDE do pro_orca), como o desktop a lê (funSubEmPed,
+ * PedVendaSubProd): por unidade = QUANTIDADE ÷ (quantidade do item × fator). Item sem comp_orca fica fora do mapa (vale
+ * a engenharia); o produto do item vem junto para conferir o que a tela mandou.
+ */
+async function composicaoDoPedido(pares, transaction) {
+  const validos = (pares || []).map((p) => ({ pedido: numero(p.pedido), sequencia: numero(p.sequencia) })).filter((p) => p.pedido > 0 && p.sequencia > 0);
+  if (!validos.length) return new Map();
+  const quero = new Set(validos.map((p) => `${p.pedido}:${p.sequencia}`));
+  const pedidos = [...new Set(validos.map((p) => p.pedido))];
+  const [itens, comp] = await Promise.all([
+    consultar(`SELECT po.ORCAMENTO pedido, po.SEQUENCIA sequencia, po.PRODUTO produto FROM ${PRI()}.pro_orca po WHERE po.ORCAMENTO IN (:pedidos)`, { pedidos }, transaction),
+    consultar(`SELECT co.ORCAMENTO pedido, co.SEQUENCIA sequencia, co.SEQ seq, co.SUBPRODUTO subproduto, co.QUANTIDADE quantidade,
+        po.QUANTIDADE * IF(po.FATOR_QTDE > 0, po.FATOR_QTDE, 1) total_item
+      FROM ${PRI()}.comp_orca co JOIN ${PRI()}.pro_orca po ON po.ORCAMENTO = co.ORCAMENTO AND po.SEQUENCIA = co.SEQUENCIA
+      WHERE co.ORCAMENTO IN (:pedidos) AND co.SUBPRODUTO > 0 ORDER BY co.ORCAMENTO, co.SEQUENCIA, co.SEQ`, { pedidos }, transaction),
+  ]);
+  const mapa = new Map();
+  for (const i of itens) {
+    const k = `${numero(i.pedido)}:${numero(i.sequencia)}`;
+    if (quero.has(k)) mapa.set(k, { produto: numero(i.produto), componentes: [] });
+  }
+  for (const c of comp) {
+    const item = mapa.get(`${numero(c.pedido)}:${numero(c.sequencia)}`);
+    if (!item) continue;
+    const total = numero(c.total_item);
+    item.componentes.push({ subproduto: numero(c.subproduto), quantidade: total > 0 ? numero(c.quantidade) / total : numero(c.quantidade) });
+  }
   return mapa;
 }
 
@@ -260,9 +294,16 @@ module.exports.produtos = async function (req, res) {
       const [s] = await consultar(`SELECT FILIAL FROM ${PRI()}.setores WHERE CODIGO = :setor`, { setor: numero(req.query.setor) });
       if (s) casas = (await parametrosEmpresa(s.FILIAL)).casas;
     }
+    // Composição personalizada dos itens de pedido (comp_orca), por unidade: pedidos=pedido:sequencia,...
+    const pares = String(req.query.pedidos || "").split(",").map((x) => x.split(":").map(numero)).filter(([pd, sq]) => pd > 0 && sq > 0).slice(0, MAX_PRODUTOS)
+      .map(([pedido, sequencia]) => ({ pedido, sequencia }));
+    const doPedido = await composicaoDoPedido(pares);
+    const subsPedido = await lerProdutos([...doPedido.values()].flatMap((i) => i.componentes.map((c) => c.subproduto)).filter((id) => !subs.has(id)));
+    subsPedido.forEach((v, k) => subs.set(k, v));
     const descrever = (c) => { const p = subs.get(c.subproduto) || {}; return { ...c, descricao: p.descricao || `Produto ${c.subproduto}`, unidade: p.unidade || "UN", controla_lote: p.controla_lote || "N", ativo: p.ativo || "S" }; };
     res.json({
       casas,
+      pedidos: Object.fromEntries([...doPedido].filter(([, i]) => i.componentes.length).map(([k, i]) => [k, { produto: i.produto, composicao: i.componentes.map(descrever) }])),
       data: ids.filter((id) => produtos.has(id)).map((id) => {
         const { custo_medio, ...p } = produtos.get(id);
         return { ...p, composicao: (eng.get(id) || []).map(descrever) };
@@ -450,7 +491,11 @@ async function prepararGravacao(req, b, atual = null) {
   const subIds = pedidos.flatMap((p) => (Array.isArray(p.composicao) ? p.composicao.map((c) => numero(c.subproduto)) : []));
   const cadastro = await lerProdutos([...ids, ...subIds]);
   const eng = await engenharia(ids.filter((id, i) => !Array.isArray(pedidos[i].composicao)));
-  const engSubs = await lerProdutos([...eng.values()].flat().map((c) => c.subproduto).filter((id) => !cadastro.has(id)));
+  // Item de pedido (pedido + sequência): confere o produto do item e, sem composição informada, usa a personalizada do
+  // pedido (comp_orca) × quantidade, como o "Enviar" da Necessidade de montagem do desktop; sem ela, a engenharia
+  const doPedido = await composicaoDoPedido(pedidos.filter((p) => !(atual && numero(p.item) && atual.produtos.some((a) => a.item === numero(p.item) && a.travado)))
+    .map((p) => ({ pedido: p.pedido, sequencia: p.sequencia })));
+  const engSubs = await lerProdutos([...[...eng.values()].flat(), ...[...doPedido.values()].flatMap((i) => i.componentes)].map((c) => c.subproduto).filter((id) => !cadastro.has(id)));
   engSubs.forEach((v, k) => cadastro.set(k, v));
 
   const atuais = new Map((atual ? atual.produtos : []).map((p) => [p.item, p]));
@@ -479,6 +524,11 @@ async function prepararGravacao(req, b, atual = null) {
       return;
     }
     if (prod.ativo === "N" && !(anterior && anterior.produto === id)) problemas.push(`${nome}: o produto está inativo.`);
+    const chavePedido = numero(p.pedido) && numero(p.sequencia) ? `${numero(p.pedido)}:${numero(p.sequencia)}` : "";
+    const itemPedido = chavePedido ? doPedido.get(chavePedido) : null;
+    const mudouPedido = !anterior || anterior.pedido !== numero(p.pedido) || anterior.sequencia !== numero(p.sequencia);
+    if (chavePedido && !itemPedido && mudouPedido) problemas.push(`${nome}: o pedido ${numero(p.pedido)} não tem o item ${numero(p.sequencia)}.`);
+    else if (itemPedido && itemPedido.produto !== id && mudouPedido) problemas.push(`${nome}: o item ${numero(p.sequencia)} do pedido ${numero(p.pedido)} é de outro produto (${itemPedido.produto}).`);
     if (!(quantidade > 0)) problemas.push(`${nome}: a quantidade deve ser maior que zero.`);
     else if (prod.fracionavel === "N" && casasDe(quantidade) > 0) problemas.push(`${nome}: a unidade ${prod.unidade} não é fracionável; use número inteiro.`);
     else if (casasDe(quantidade) > casas) problemas.push(`${nome}: a quantidade aceita no máximo ${casas} casas decimais.`);
@@ -496,6 +546,8 @@ async function prepararGravacao(req, b, atual = null) {
       }
     } else if (anterior && anterior.produto === id && Math.abs(anterior.quantidade - quantidade) < 1e-7) {
       composicao = anterior.composicao.map((c) => ({ subproduto: c.subproduto, quantidade: c.quantidade }));
+    } else if (itemPedido && itemPedido.produto === id && itemPedido.componentes.length) {
+      composicao = itemPedido.componentes.map((c) => ({ subproduto: c.subproduto, quantidade: n7(c.quantidade * quantidade) }));
     } else {
       composicao = (eng.get(id) || []).map((c) => ({ subproduto: c.subproduto, quantidade: n7(c.quantidade * quantidade) }));
     }
@@ -882,4 +934,6 @@ module.exports.efetivar = async function (req, res) {
 };
 
 module.exports.PERMISSOES = P;
-module.exports._teste = { prepararGravacao, bloqueioExclusao, condicaoVisivel, retrato, ErroLote, lerLote };
+module.exports._teste = { prepararGravacao, bloqueioExclusao, condicaoVisivel, retrato, ErroLote, lerLote, composicaoDoPedido };
+// Usados pela Necessidade de montagem (controllers/compra/necessidade_montagem.js)
+module.exports.interno = { lerProdutos, engenharia, composicaoDoPedido, parametrosEmpresa, P, caminho, CAMINHO_PERMISSAO, NOMES_PERMISSAO };
