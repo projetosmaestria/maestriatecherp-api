@@ -385,6 +385,11 @@ const TELAS = {
 		const f = require('../compra/transferencia_setores_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Compras e Estoque > Lotes de montagem
+	lotes_montagem: () => {
+		const f = require('../compra/lote_montagem_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Compras e Estoque > Requisições
 	requisicoes: () => {
 		const f = require('../compra/requisicoes_filtros');

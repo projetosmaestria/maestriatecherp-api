@@ -3,39 +3,66 @@ var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var lote_montagem = require("../../controllers/compra/lote_montagem");
 
-/* GET lote_montagem */
+/*
+ * Compras e Estoque > Lotes de montagem (controllers/compra/lote_montagem.js). Permissões do item 063 - Lotes de
+ * montagem (Venda e Faturamento > Montagem), conferidas no controller.
+ */
+
 router.get('/', verificarjwt, (req, res) => {
+    // #swagger.tags = ['Lotes de montagem']
+    // #swagger.description = 'texto, situacao (A | F | vazio = todos), setor, empresa, produto, responsavel, usuario, tipo_data (abertura | finalizacao), data_inicial, data_final, codigos (1,2,3), avancado, colunas, ordem, offset, limit (-1 = todos), somente_total=1. Permissão 063.01.'
     lote_montagem.index(req, res);
 });
-
-/* GET Verificar permissão de ação */
-router.get('/permissao/:acao', verificarjwt, (req, res) => {
-    lote_montagem.verificarPermissaoAcao(req, res);
+router.get('/filtros', verificarjwt, (req, res) => {
+    // #swagger.tags = ['Lotes de montagem']
+    lote_montagem.filtros(req, res);
 });
-
-/* GET lote_montagem */
+router.get('/setores', verificarjwt, (req, res) => {
+    // #swagger.tags = ['Lotes de montagem']
+    // #swagger.description = 'Setores das empresas liberadas ao usuário, com o ativo e a empresa.'
+    lote_montagem.setores(req, res);
+});
+router.get('/produtos', verificarjwt, (req, res) => {
+    // #swagger.tags = ['Lotes de montagem']
+    // #swagger.description = 'produtos (1,2,3), setor: dados dos produtos (unidade, lote/série, ativo) e a composição da engenharia; casas = DECIMAL_PROD_QTDE da empresa do setor. Permissão 063.02 ou 063.03.'
+    lote_montagem.produtos(req, res);
+});
+router.get('/:id/relatorio', verificarjwt, (req, res) => {
+    // #swagger.tags = ['Lotes de montagem']
+    // #swagger.description = 'Ficha do lote: codigos=1,2 (até 20), custos=1 (com 063.09). Permissão 063.05.'
+    lote_montagem.relatorio(req, res);
+});
+router.get('/:id/resumo', verificarjwt, (req, res) => {
+    // #swagger.tags = ['Lotes de montagem']
+    lote_montagem.detalhe(req, res);
+});
 router.get('/:id', verificarjwt, (req, res) => {
-    lote_montagem.read(req, res);
+    // #swagger.tags = ['Lotes de montagem']
+    lote_montagem.detalhe(req, res);
 });
 
 /* POST lote_montagem/:id/efetivar — finaliza o lote e movimenta o estoque (rotina única de estoque) */
 router.post('/:id/efetivar', verificarjwt, (req, res) => {
+    // #swagger.tags = ['Lotes de montagem']
     lote_montagem.efetivar(req, res);
 });
-
-/* PUT lote_montagem */
+router.post('/:id/reabrir', verificarjwt, (req, res) => {
+    // #swagger.tags = ['Lotes de montagem']
+    // #swagger.description = 'Reabre o lote finalizado (063.08), sem estornar o estoque.'
+    lote_montagem.reabrir(req, res);
+});
 router.put('/:id', verificarjwt, (req, res) => {
-    lote_montagem.update(req, res);
+    // #swagger.tags = ['Lotes de montagem']
+    lote_montagem.alterar(req, res);
 });
-
-/* POST lote_montagem */
 router.post('/', verificarjwt, (req, res) => {
-    lote_montagem.create(req, res);
+    // #swagger.tags = ['Lotes de montagem']
+    lote_montagem.criar(req, res);
 });
-
-/* DELETE lote_montagem */
-router.delete('/:id', verificarjwt, async (req, res) => {
-    lote_montagem.delete(req, res);
+router.delete('/:id', verificarjwt, (req, res) => {
+    // #swagger.tags = ['Lotes de montagem']
+    // #swagger.description = 'Códigos separados por vírgula; tudo ou nada (409 com os bloqueados). Permissão 063.04.'
+    lote_montagem.excluir(req, res);
 });
 
 module.exports = router;

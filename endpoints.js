@@ -10,9 +10,6 @@ module.exports = function (app) {
     // auxiliares
     app.use('/prod_setor', require('./routes/auxiliares/prod_setor.js'));
     app.use('/expedicao_volumes', require('./routes/auxiliares/expedicao_volumes.js'));
-    app.use('/prod_lote', require('./routes/auxiliares/prod_lote.js'));
-    app.use('/comp_lote', require('./routes/auxiliares/comp_lote.js'));
-    app.use('/resp_lote', require('./routes/auxiliares/resp_lote.js'));
     app.use('/prod_engenharia', require('./routes/auxiliares/prod_engenharia.js'));
     app.use('/dashboard_competence', require('./routes/financeiro/dashboard_competence.js'));
     app.use('/dashboard_caixa', require('./routes/financeiro/dashboard_caixa.js'));
