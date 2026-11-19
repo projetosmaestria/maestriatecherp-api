@@ -14,6 +14,18 @@ router.get('/painel', verificarjwt, (req, res) => {
     operacoes.painel(req, res);
 });
 
+/* PPCP > Operações/Apontamentos (controllers/ppcp/operacoes_apontamento.js): listagem, filtro avançado, prévia e
+   "Alterar recurso" / "Alterar célula" da operação (:id = operacao_producao.ID) */
+var operacoesApontamento = require("../../controllers/ppcp/operacoes_apontamento");
+router.get('/painel/lista', verificarjwt, (req, res) => operacoesApontamento.lista(req, res));
+router.get('/painel/filtros', verificarjwt, (req, res) => operacoesApontamento.filtros(req, res));
+router.get('/painel/:id/resumo', verificarjwt, (req, res) => operacoesApontamento.resumo(req, res));
+router.post('/painel/:id/recurso', verificarjwt, exigir('400.06'), (req, res) => operacoesApontamento.alterarRecurso(req, res));
+router.post('/painel/:id/celula', verificarjwt, exigir('400.07'), (req, res) => operacoesApontamento.alterarCelula(req, res));
+/* Relatórios do desktop (u_relOperacoes): operacoes | producao_final | externa_pendente | externa_pagamentos (400.03) */
+var operacoesRelatorios = require("../../controllers/ppcp/operacoes_relatorios");
+router.get('/relatorio/:tipo', verificarjwt, exigir('400.03'), (req, res) => operacoesRelatorios.relatorio(req, res));
+
 /* POST apontamento em lote */
 router.post('/apontamento_lote', verificarjwt, exigir('400.10'), (req, res) => {
     operacoes.apontamentoLote(req, res);

@@ -46,6 +46,57 @@ async function historicoDoRegistro(req, res, tabela, registro) {
 	res.json({ total: Number(total), data: linhas.map(comAlteracoes) });
 }
 
+// Texto literal dentro de um LIKE (%, _ e \ deixam de ser curinga)
+const literalLike = (texto) => String(texto).replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/*
+ * Histórico agrupado de um registro e das partes ligadas a ele (ex.: a operação da produção com as entradas,
+ * os apontamentos e as pausas), numa lista só, em ordem de data e com paginação (?offset=&limit=).
+ *
+ * Não recebe nada da tela: quem chama monta as partes a partir do banco (ex.: GET /apontamento/:cod/historico).
+ *   partes: [{ tabela, parte, comCodigo, ids: [códigos do registro], resumos: [trechos do resumo gravado pela auditoria] }]
+ * Cada linha devolvida informa `parte` (rótulo da parte de onde veio). Os valores entram só como parâmetros da
+ * consulta; a tabela passa pela mesma validação da consulta por registro. Segue a permissão do Log de usuário.
+ */
+async function historicoAgrupado(req, res, partes) {
+	if (await semPermissao(req, res)) return;
+	const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
+	const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+
+	const valores = {};
+	const condicoes = [];
+	const casos = [];
+	(partes || []).forEach((p, i) => {
+		if (!p || !/^[a-z0-9_]{1,64}$/i.test(p.tabela || '')) return;
+		const ids = [...new Set((p.ids || []).map((v) => String(v).trim()).filter(Boolean))];
+		const resumos = [...new Set((p.resumos || []).map((v) => String(v)).filter(Boolean))];
+		const ou = [];
+		if (ids.length) { ou.push(`REGISTRO_ID IN (:ids${i})`); valores[`ids${i}`] = ids; }
+		resumos.forEach((r, j) => { ou.push(`RESUMO LIKE :resumo${i}_${j}`); valores[`resumo${i}_${j}`] = `%${literalLike(r)}%`; });
+		if (!ou.length) return;
+		valores[`tabela${i}`] = p.tabela;
+		valores[`parte${i}`] = String(p.parte || p.tabela);
+		condicoes.push(`(TABELA = :tabela${i} AND (${ou.join(' OR ')}))`);
+		casos.push(`WHEN :tabela${i} THEN :parte${i}`);
+	});
+	if (!condicoes.length) return res.json({ total: 0, data: [] });
+
+	const where = `WHERE ${condicoes.join(' OR ')}`;
+	const [{ total }] = await xlog.query(`SELECT COUNT(*) total FROM log_alteracao ${where}`, { replacements: valores, type: QueryTypes.SELECT });
+	const linhas = await xlog.query(
+		`SELECT ${CAMPOS}, CASE TABELA ${casos.join(' ')} END parte FROM log_alteracao ${where}
+		  ORDER BY DATA_HORA DESC, ID DESC
+		  LIMIT :limit OFFSET :offset`,
+		{ replacements: { ...valores, limit, offset }, type: QueryTypes.SELECT }
+	);
+	// Partes com `comCodigo` mostram o código do registro ao lado do nome (ex.: "Apontamento 812")
+	const comCodigo = new Set((partes || []).filter((p) => p && p.comCodigo).map((p) => p.tabela));
+	res.json({
+		total: Number(total),
+		data: linhas.map((l) => ({ ...comAlteracoes(l), parte_codigo: comCodigo.has(l.tabela) ? l.registro_id : '' })),
+	});
+}
+
 // Log de usuário (Parâmetros > Log de usuário): todas as alterações, com filtros
 async function listagemGeral(req, res) {
 	if (await semPermissao(req, res)) return;
@@ -120,3 +171,5 @@ module.exports.filtros = async function (req, res) {
 		res.status(500).send({ erro: erro.message || erro });
 	}
 }
+
+module.exports.historicoAgrupado = historicoAgrupado;

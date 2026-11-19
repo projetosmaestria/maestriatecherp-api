@@ -139,9 +139,11 @@ module.exports.estornar = async function (req, res) {
 			return res.status(409).json({ message: 'Esta ordem de produção movimentou lotes/séries. O estorno com lote/série ainda é feito só no SAX desktop (PPCP > Ordem de Produção > Estornar).' });
 		}
 
-		// Movimentos do encerramento (lote de montagem — P/PU com o código do lote em CHAVE_MVTO — e retalhos do apontamento ficam de fora)
+		// Movimentos do encerramento (lote de montagem — P/PU com o código do lote em CHAVE_MVTO —, retalhos e perdas do
+		// apontamento ficam de fora: são do apontamento, não do encerramento)
 		const movimentos = await consultar(dbPrincipal, `SELECT CODIGO, TIPO, ENT_SAI, PRODUTO, SETOR, QUANTIDADE, FATOR_QTDE FROM mvto_produtos
-			WHERE CHAVE_MVTO = :id AND TIPO IN (:tipos) AND LOTE_MONTAGEM_ID IS NULL AND IFNULL(COMPLEMENTO, '') NOT LIKE 'Retalho%'`, { id, tipos: TIPOS_PRODUCAO });
+			WHERE CHAVE_MVTO = :id AND TIPO IN (:tipos) AND LOTE_MONTAGEM_ID IS NULL AND IFNULL(COMPLEMENTO, '') NOT LIKE 'Retalho%'
+			AND IFNULL(COMPLEMENTO, '') NOT LIKE 'Perda no apontamento%'`, { id, tipos: TIPOS_PRODUCAO });
 		const bloqueio = await bloqueioBalanco(antes.PRODUTO, movimentos.map((m) => numero(m.SETOR)));
 		if (bloqueio) return res.status(409).json({ message: bloqueio });
 		const finalizadas = await operacoesFinalizadasNoEncerramento(id);

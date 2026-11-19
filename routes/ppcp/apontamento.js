@@ -58,6 +58,26 @@ router.post('/:codBarras/apontamentos', verificarjwt, (req, res) => {
     apontamento.iniciarApontamento(req, res);
 });
 
+/* POST apontamento manual (início e término informados) da operação - Apontamento direto, 400.11 */
+router.post('/:codBarras/apontamentos/manual', verificarjwt, (req, res) => {
+    apontamento.apontamentoManual(req, res);
+});
+
+/* POST finalizar a operação (F10 do Apontamento direto), sem apontamento aberto */
+router.post('/:codBarras/finalizar', verificarjwt, (req, res) => {
+    apontamento.finalizarOperacao(req, res);
+});
+
+/* PUT observação da operação (F9 do Apontamento direto) */
+router.put('/:codBarras/observacao', verificarjwt, (req, res) => {
+    apontamento.gravarObservacao(req, res);
+});
+
+/* GET histórico completo da operação (operação, entradas, apontamentos e pausas) - 065.01 */
+router.get('/:codBarras/historico', verificarjwt, (req, res) => {
+    apontamento.historico(req, res);
+});
+
 /* GET lista de paradas da operação */
 router.get('/:codBarras/paradas', verificarjwt, (req, res) => {
     apontamento.listarParadas(req, res);
