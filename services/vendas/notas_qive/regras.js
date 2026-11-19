@@ -1,5 +1,5 @@
-const { ErroBaixa } = require('../../financeiro/baixa/banco');
 const { ler, primeiro, filho, valor } = require('../impressao_faturamento/danfe/xml');
+const filtros = require('../qive/filtros');
 const t = require('./tabelas');
 
 /*
@@ -7,59 +7,26 @@ const t = require('./tabelas');
  * da lista e a sequência de busca do produto do desktop (VerificarProdutosNovos de uFrmPesquisaNFeQive).
  */
 
-const texto = (v) => String(v ?? '').trim();
+const { texto, dataIso } = filtros;
 const soDigitos = (v) => String(v ?? '').replace(/\D/g, '');
-const dataIso = (v) => {
-	const s = texto(v).slice(0, 10);
-	return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) ? s : '';
-};
-const p2 = (n) => String(n).padStart(2, '0');
-const isoLocal = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-
-function exigir(condicao, mensagem) {
-	if (!condicao) throw new ErroBaixa(422, mensagem);
-}
 
 /**
  * Filtros que vão para a Qive: empresa, período (de/ate, AAAA-MM-DD), tipo e "Apenas CNPJ da filial" (somente_cnpj,
  * marcado por padrão como no desktop). Sem período: os últimos 10 dias, como o desktop.
  */
-function normalizarConsulta(q = {}, hoje = new Date()) {
-	const empresa = Number(q.empresa) || 0;
-	exigir(empresa > 0, 'Escolha a empresa.');
-	const inicio = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - t.DIAS_PADRAO);
-	const de = q.de === undefined || q.de === '' ? isoLocal(inicio) : dataIso(q.de);
-	const ate = q.ate === undefined || q.ate === '' ? isoLocal(hoje) : dataIso(q.ate);
-	exigir(de, 'Informe uma data inicial válida.');
-	exigir(ate, 'Informe uma data final válida.');
-	exigir(de <= ate, 'A data inicial é maior que a final.');
-	const tipo = texto(q.tipo) || t.TIPO_PADRAO;
-	exigir(t.TIPOS[tipo], 'Tipo de nota inválido.');
-	const somenteCnpj = !['N', 'n', '0', 'false'].includes(texto(q.somente_cnpj));
-	return { empresa, de, ate, tipo, somente_cnpj: somenteCnpj };
-}
+const normalizarConsulta = filtros.criarNormalizadorConsulta({ tipos: t.TIPOS, tipoPadrao: t.TIPO_PADRAO, dias: t.DIAS_PADRAO });
 
 const ORDENACOES = ['emissao', 'numero', 'emitente', 'destinatario', 'valor', 'nota_sax', 'chave'];
 
 /** Busca, situação no SAX, ordem e página da lista (sobre a consulta guardada). */
 function normalizarLista(q = {}) {
-	let ordem = { campo: 'emissao', direcao: 'desc' };
-	try {
-		const o = typeof q.ordem === 'string' && q.ordem.startsWith('[') ? JSON.parse(q.ordem)[0] : null;
-		if (o && ORDENACOES.includes(o.campo)) ordem = { campo: o.campo, direcao: o.ordem === 'asc' ? 'asc' : 'desc' };
-	} catch (e) { /* ordem inválida: a padrão */ }
-	const limit = Number(q.limit);
 	return {
-		texto: texto(q.texto).slice(0, 100),
+		...filtros.normalizarPagina(q, { campos: ORDENACOES, padrao: { campo: 'emissao', direcao: 'desc' } }),
 		situacao_sax: t.SITUACOES_SAX[q.situacao_sax] ? q.situacao_sax : 'todas',
-		ordem,
-		offset: Math.max(0, Number(q.offset) || 0),
-		limit: limit === -1 ? -1 : Math.min(Math.max(limit || 50, 1), 500),
 	};
 }
 
-/** Chave da consulta guardada (por banco, empresa e filtros da Qive). */
-const chaveConsulta = (prefixo, c) => [prefixo, c.empresa, c.tipo, c.de, c.ate, c.somente_cnpj ? 'S' : 'N'].join('|');
+const { chaveConsulta } = filtros;
 
 const numero = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 
@@ -88,7 +55,7 @@ function resumirNota(chave, xml) {
 	};
 }
 
-const normalizarBusca = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+const { normalizarBusca } = filtros;
 
 /** Como o "Texto para pesquisa" do desktop: o texto em qualquer coluna (CNPJ com ou sem pontuação). */
 function combinaTexto(n, busca) {
@@ -109,17 +76,8 @@ const COMPARAR = {
 function aplicarLista(notas, f) {
 	const filtradas = notas.filter((n) => combinaTexto(n, f.texto)
 		&& (f.situacao_sax === 'todas' || (f.situacao_sax === 'no_sax') === Boolean(n.nota_sax)));
-	const chave = COMPARAR[f.ordem.campo];
-	const sinal = f.ordem.direcao === 'asc' ? 1 : -1;
-	filtradas.sort((a, b) => {
-		const x = chave(a); const y = chave(b);
-		if (x < y) return -sinal;
-		if (x > y) return sinal;
-		return a.chave < b.chave ? -1 : a.chave > b.chave ? 1 : 0;
-	});
 	const total_valor = Math.round(filtradas.reduce((s, n) => s + n.valor, 0) * 100) / 100;
-	const data = f.limit === -1 ? filtradas : filtradas.slice(f.offset, f.offset + f.limit);
-	return { total: filtradas.length, total_valor, data };
+	return { ...filtros.ordenarPaginar(filtradas, f, COMPARAR), total_valor };
 }
 
 /** GTIN (EAN-8/12/13/14) com dígito verificador certo, como Cad.validaCEAN do desktop. */

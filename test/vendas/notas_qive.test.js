@@ -9,8 +9,8 @@ jest.mock('../../databases/sq_financeiro', () => ({ escape: (v) => `'${v}'`, que
 jest.mock('../../utils/banco_empresa', () => ({ banco: (n) => n, prefixo: () => 'x', multiEmpresa: () => false, config: () => '', porEmpresa: (f) => { const v = f(); return () => v; } }));
 
 const regras = require('../../services/vendas/notas_qive/regras');
-const cliente = require('../../services/vendas/notas_qive/cliente_qive');
-const { criarMemoria } = require('../../services/vendas/notas_qive/memoria');
+const cliente = require('../../services/vendas/qive/cliente');
+const { criarMemoria } = require('../../services/vendas/qive/memoria');
 const catalogo = require('../../services/vendas/notas_qive/catalogo');
 
 const falha = (fn) => { try { fn(); } catch (e) { return e; } throw new Error('não lançou'); };
@@ -140,7 +140,7 @@ describe('cliente da Qive', () => {
 	});
 	test('sem QIVE_LIBERADO nenhuma chamada sai da máquina', async () => {
 		const config = { homologacao: false, apiId: 'a', apiKey: 'b' };
-		await expect(cliente.buscarNotas(config, { papel: 'received', de: '2026-11-01', ate: '2026-11-02' })).rejects.toMatchObject({ status: 503 });
+		await expect(cliente.buscarNotas(config, { papel: 'received', de: '2026-11-01', ate: '2026-11-02', porPagina: 50, maximo: 2000 })).rejects.toMatchObject({ status: 503 });
 	});
 });
 

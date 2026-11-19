@@ -1,7 +1,7 @@
 /*
- * Memória das consultas à Qive (por processo da API): a lista vem da Qive uma vez e a grid (busca, ordem, páginas),
- * a exportação e a prévia trabalham sobre ela durante CACHE_MINUTOS, sem chamar a Qive de novo. "Consultar a Qive"
- * na tela renova a consulta.
+ * Memória das consultas à Qive (por processo da API), comum às telas da Qive: a lista vem da Qive uma vez e a grid
+ * (busca, ordem, páginas), a exportação e a prévia trabalham sobre ela durante `minutos`, sem chamar a Qive de novo.
+ * "Consultar a Qive" na tela renova a consulta.
  */
 
 const MAX_CONSULTAS = 200;

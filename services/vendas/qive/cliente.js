@@ -1,12 +1,15 @@
 const fetch = require('node-fetch');
 const b = require('../../financeiro/baixa/banco');
 const { ErroBaixa } = b;
-const t = require('./tabelas');
 
 /*
- * Cliente HTTP da API da Qive (antiga Arquivei), como o SAX desktop (_Shared/integracoes/Qive/uIntegracaoQive.pas):
- *   GET {base}/v1/nfe/{received|emitted|transporter|authorized}?cnpj[]=&created_at[from]=&created_at[to]=&limit=&cursor=
- *   cabeçalhos X-API-ID, X-API-KEY e X-Use-ApiGateway: always; o XML vem em base64 no campo "xml" de cada nota.
+ * Cliente HTTP da API da Qive (antiga Arquivei), comum às telas Notas Fiscais Qive e Notas Fiscais de Serviço Qive,
+ * como o SAX desktop (_Shared/integracoes/Qive/uIntegracaoQive.pas). Cabeçalhos X-API-ID, X-API-KEY e
+ * X-Use-ApiGateway: always.
+ *   NF-e : GET  {base}/v1/nfe/{received|emitted|transporter|authorized}?cnpj[]=&created_at[from]=&created_at[to]=&limit=&cursor=
+ *          → { status, count, data: [{ access_key, xml (base64) }] }
+ *   NFS-e: POST {base}/v1/dfe/nfse  { fields, Filters: { ownerRoles, EmitterCnpj, CreatedAt: { From, To } }, Paginator }
+ *          → { total, nfses: [{ id, originalXml (base64), xmlAbrasf (base64) }], paginator }
  *
  * Configuração por empresa na tabela do desktop principal.integracao_qive (EMPRESA_ID, ATIVO, HOMOLOGACAO, API_ID,
  * API_KEY). API_ID e API_KEY nunca saem desta camada (nem no log nem nas respostas).
@@ -24,9 +27,13 @@ const TEMPO_LIMITE_MS = 60000;
 const TENTATIVAS_429 = 3;
 const CONFIGURAR = 'Confira no SAX desktop em Supervisor > Cadastro/parâmetros de empresas > clique com o botão direito na empresa > Integrações > Qive.';
 
+/** Campos das NFS-e pedidos à Qive: o id, o XML original e o XML no padrão ABRASF (o desktop também pede esses). */
+const CAMPOS_NFSE = ['id', 'xmlAbrasf', 'originalXml'];
+
 const texto = (v) => String(v ?? '').trim();
 const enderecoLocal = (url) => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/i.test(url);
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+const base64 = (v) => Buffer.from(texto(v), 'base64').toString('utf8');
 
 function urlBase(config) {
 	const troca = texto(process.env.QIVE_URL_BASE).replace(/\/+$/, '');
@@ -73,37 +80,44 @@ function erroHttp(status, corpo) {
 	return new ErroBaixa(502, `Não foi possível consultar a Qive agora (HTTP ${status}${detalhe ? `: ${detalhe}` : ''}). Tente de novo em instantes.`);
 }
 
-/** Uma chamada GET à Qive, com tempo limite e espera no 429 (Retry-After até 10 s). Devolve o JSON. */
-async function chamar(config, caminho) {
+/**
+ * Uma chamada à Qive (GET, ou POST com `corpo` em JSON), com tempo limite e espera no 429 (Retry-After até 10 s).
+ * Devolve o JSON da resposta.
+ */
+async function chamar(config, caminho, { corpo } = {}) {
 	const url = `${urlBase(config)}${caminho}`;
 	conferirLiberacao(url);
+	const opcoes = {
+		method: corpo ? 'POST' : 'GET', timeout: TEMPO_LIMITE_MS,
+		headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-API-ID': config.apiId, 'X-API-KEY': config.apiKey, 'X-Use-ApiGateway': 'always' },
+		...(corpo ? { body: JSON.stringify(corpo) } : {}),
+	};
 	for (let tentativa = 1; ; tentativa += 1) {
 		let resposta;
 		try {
-			resposta = await fetch(url, {
-				method: 'GET', timeout: TEMPO_LIMITE_MS,
-				headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-API-ID': config.apiId, 'X-API-KEY': config.apiKey, 'X-Use-ApiGateway': 'always' },
-			});
+			resposta = await fetch(url, opcoes);
 		} catch (e) {
 			throw new ErroBaixa(502, `Não foi possível falar com a Qive (${e.type === 'request-timeout' ? 'tempo esgotado' : 'falha de rede'}). Tente de novo em instantes.`);
 		}
-		const corpo = await resposta.json().catch(() => null);
+		const json = await resposta.json().catch(() => null);
 		if (resposta.status === 429 && tentativa < TENTATIVAS_429) {
 			await esperar(Math.min(Number(resposta.headers.get('retry-after')) || 2, 10) * 1000);
 			continue;
 		}
-		if (!resposta.ok) throw erroHttp(resposta.status, corpo);
-		if (!corpo || typeof corpo !== 'object') throw new ErroBaixa(502, 'A Qive respondeu num formato inesperado. Tente de novo em instantes.');
-		return corpo;
+		if (!resposta.ok) throw erroHttp(resposta.status, json);
+		if (!json || typeof json !== 'object') throw new ErroBaixa(502, 'A Qive respondeu num formato inesperado. Tente de novo em instantes.');
+		return json;
 	}
 }
 
-/** Corpo da Qive → [{ chave, xml }]; o XML vem em base64. */
+/* ---------------------------------------------------------------- NF-e */
+
+/** Corpo da Qive (NF-e) → [{ chave, xml }]; o XML vem em base64. */
 function notasDoCorpo(corpo) {
 	if (!Number(corpo.count) || !Array.isArray(corpo.data)) return [];
 	const status = texto(corpo.status && corpo.status.message).toLowerCase();
 	if (status && status !== 'ok') throw new ErroBaixa(502, `A Qive respondeu com erro: ${mensagemDoCorpo(corpo)}`);
-	return corpo.data.map((d) => ({ chave: texto(d.access_key), xml: Buffer.from(texto(d.xml), 'base64').toString('utf8') }));
+	return corpo.data.map((d) => ({ chave: texto(d.access_key), xml: base64(d.xml) }));
 }
 
 function consultaQive({ papel, cnpj, de, ate, limite, cursor, chaves }) {
@@ -116,23 +130,68 @@ function consultaQive({ papel, cnpj, de, ate, limite, cursor, chaves }) {
 }
 
 /**
- * Todas as notas do período, página a página (o desktop também lia até acabar). Para em MAX_NOTAS e avisa (truncado).
+ * Todas as NF-e do período, página a página (o desktop também lia até acabar). Para em `maximo` e avisa (truncado).
  * Devolve { notas: [{ chave, xml }], truncado }.
  */
-async function buscarNotas(config, { papel, cnpj, de, ate }) {
+async function buscarNotas(config, { papel, cnpj, de, ate, porPagina, maximo }) {
 	const notas = [];
-	for (let cursor = 0; ; cursor += t.POR_PAGINA_QIVE) {
-		const pagina = notasDoCorpo(await chamar(config, consultaQive({ papel, cnpj, de, ate, limite: t.POR_PAGINA_QIVE, cursor })));
+	for (let cursor = 0; ; cursor += porPagina) {
+		const pagina = notasDoCorpo(await chamar(config, consultaQive({ papel, cnpj, de, ate, limite: porPagina, cursor })));
 		notas.push(...pagina);
-		if (pagina.length < t.POR_PAGINA_QIVE) return { notas, truncado: false };
-		if (notas.length >= t.MAX_NOTAS) return { notas: notas.slice(0, t.MAX_NOTAS), truncado: true };
+		if (pagina.length < porPagina) return { notas, truncado: false };
+		if (notas.length >= maximo) return { notas: notas.slice(0, maximo), truncado: true };
 	}
 }
 
-/** Uma nota pela chave (quando a consulta guardada já expirou). Devolve { chave, xml } ou null. */
+/** Uma NF-e pela chave (quando a consulta guardada já expirou). Devolve { chave, xml } ou null. */
 async function buscarPorChave(config, { papel, chave }) {
 	const [nota] = notasDoCorpo(await chamar(config, consultaQive({ papel, chaves: [chave], limite: 1, cursor: 0 })));
 	return nota || null;
 }
 
-module.exports = { configuracao, configuracaoAtiva, buscarNotas, buscarPorChave, urlBase, consultaQive, notasDoCorpo, URL_PRODUCAO, URL_HOMOLOGACAO };
+/* ---------------------------------------------------------------- NFS-e */
+
+/** Corpo do POST de NFS-e, como o desktop (getListaJSONNFSe): papel, CNPJ do emitente, período de entrada e paginador. */
+function consultaNfse({ papel, cnpj, de, ate, paginador }) {
+	const filtros = { ownerRoles: [papel] };
+	if (cnpj) filtros.EmitterCnpj = [cnpj];
+	filtros.CreatedAt = { From: de, To: `${ate} 23:59:59` };
+	const corpo = { fields: CAMPOS_NFSE, Filters: filtros };
+	if (paginador) corpo.Paginator = paginador;
+	return corpo;
+}
+
+/** Corpo da Qive (NFS-e) → { notas: [{ id, xml, xmlAbrasf }], paginador }; os XMLs vêm em base64. */
+function nfseDoCorpo(corpo) {
+	const paginador = texto(corpo.paginator);
+	if (!Number(corpo.total) || !Array.isArray(corpo.nfses)) return { notas: [], paginador };
+	return {
+		notas: corpo.nfses.map((d) => ({ id: texto(d.id), xml: base64(d.originalXml), xmlAbrasf: d.xmlAbrasf ? base64(d.xmlAbrasf) : '' })),
+		paginador,
+	};
+}
+
+/**
+ * Todas as NFS-e do período, seguindo o paginador da Qive até ele acabar (como o desktop). Para em `maximo` e avisa
+ * (truncado); um paginador repetido também encerra, para nunca ficar em laço. Devolve { notas, truncado }.
+ */
+async function buscarNfse(config, { papel, cnpj, de, ate, maximo }) {
+	const notas = [];
+	const vistos = new Set();
+	let paginador = '';
+	for (;;) {
+		const pagina = nfseDoCorpo(await chamar(config, '/v1/dfe/nfse', { corpo: consultaNfse({ papel, cnpj, de, ate, paginador }) }));
+		notas.push(...pagina.notas);
+		if (notas.length >= maximo) return { notas: notas.slice(0, maximo), truncado: notas.length > maximo || Boolean(pagina.paginador) };
+		if (!pagina.notas.length || !pagina.paginador || vistos.has(pagina.paginador)) return { notas, truncado: false };
+		vistos.add(pagina.paginador);
+		paginador = pagina.paginador;
+	}
+}
+
+module.exports = {
+	configuracao, configuracaoAtiva, urlBase, chamar,
+	buscarNotas, buscarPorChave, consultaQive, notasDoCorpo,
+	buscarNfse, consultaNfse, nfseDoCorpo,
+	URL_PRODUCAO, URL_HOMOLOGACAO, CAMPOS_NFSE,
+};

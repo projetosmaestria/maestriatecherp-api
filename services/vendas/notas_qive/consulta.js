@@ -6,8 +6,9 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
 const { ler, primeiro, todos, filho, valor } = require('../impressao_faturamento/danfe/xml');
 const { lerDanfe } = require('../impressao_faturamento/danfe/leitura');
 const { desenharDanfe, numerarFolhas } = require('../impressao_faturamento/danfe/pdf');
-const qive = require('./cliente_qive');
-const { criarMemoria } = require('./memoria');
+const qive = require('../qive/cliente');
+const { criarMemoria } = require('../qive/memoria');
+const { empresasAtivas, cnpjDaEmpresa, formatarDoc } = require('../qive/empresas');
 const regras = require('./regras');
 const t = require('./tabelas');
 
@@ -21,25 +22,7 @@ const t = require('./tabelas');
 const memoria = criarMemoria({ minutos: t.CACHE_MINUTOS });
 const comprimir = (xml) => zlib.deflateRawSync(Buffer.from(xml, 'utf8'));
 const descomprimir = (z) => zlib.inflateRawSync(z).toString('utf8');
-const semTabela = (e) => /integracao_qive/.test(String(e && e.message)) && /doesn't exist|ER_NO_SUCH_TABLE/.test(String(e && e.message));
-const formatarDoc = (d) => (d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : d.length === 11 ? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : d);
 const LIMPAR_DOC = (c) => `REPLACE(REPLACE(REPLACE(${c}, '.', ''), '-', ''), '/', '')`;
-
-/** Empresas com a integração Qive ativa (a lista do desktop), com o CNPJ. */
-async function empresasAtivas() {
-	try {
-		const linhas = await b.consultar(`
-			SELECT q.EMPRESA_ID AS codigo, TRIM(e.NOME_REDUZ) AS nome, e.CNPJ AS cnpj
-			FROM ${b.PRI()}.integracao_qive q LEFT JOIN ${b.PRI()}.empresas e ON e.FILIAL = q.EMPRESA_ID
-			WHERE q.ATIVO = 'S' ORDER BY q.EMPRESA_ID`);
-		return linhas.map((l) => ({
-			codigo: Number(l.codigo), texto: `${String(l.codigo).padStart(2, '0')} - ${l.nome || ''}`, cnpj: formatarDoc(regras.soDigitos(l.cnpj)),
-		}));
-	} catch (e) {
-		if (semTabela(e)) return [];
-		throw e;
-	}
-}
 
 /** Opções da tela: empresas ativas, tipos e situações no SAX. */
 async function opcoes() {
@@ -48,11 +31,6 @@ async function opcoes() {
 		tipos: Object.fromEntries(Object.entries(t.TIPOS).map(([k, v]) => [k, { rotulo: v.rotulo, ajuda: v.ajuda }])),
 		tipo_padrao: t.TIPO_PADRAO, situacoes_sax: t.SITUACOES_SAX, dias_padrao: t.DIAS_PADRAO, max_notas: t.MAX_NOTAS, cache_minutos: t.CACHE_MINUTOS,
 	};
-}
-
-async function cnpjDaEmpresa(empresa) {
-	const [e] = await b.consultar(`SELECT CNPJ FROM ${b.PRI()}.empresas WHERE FILIAL = :e`, { e: empresa });
-	return regras.soDigitos(e && e.CNPJ);
 }
 
 /** Notas do SAX com estas chaves: { chave: 'série/número, ...' } (o group_concat do desktop). */
@@ -82,7 +60,9 @@ async function consultarQive(consulta) {
 	const config = await qive.configuracaoAtiva(consulta.empresa);
 	const cnpj = consulta.somente_cnpj ? await cnpjDaEmpresa(consulta.empresa) : '';
 	if (consulta.somente_cnpj && !cnpj) throw new ErroBaixa(422, 'A empresa não tem CNPJ no cadastro. Desmarque "Apenas o CNPJ da empresa" ou corrija o cadastro da empresa.');
-	const { notas: brutas, truncado } = await qive.buscarNotas(config, { papel: t.TIPOS[consulta.tipo].papel, cnpj, de: consulta.de, ate: consulta.ate });
+	const { notas: brutas, truncado } = await qive.buscarNotas(config, {
+		papel: t.TIPOS[consulta.tipo].papel, cnpj, de: consulta.de, ate: consulta.ate, porPagina: t.POR_PAGINA_QIVE, maximo: t.MAX_NOTAS,
+	});
 
 	const notas = [];
 	const xml = new Map();
