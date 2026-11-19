@@ -120,8 +120,6 @@ module.exports = function (app) {
     app.use('/cartao_receber', require('./routes/financeiro/cartao_receber.js'));
     app.use('/cartoes', require('./routes/financeiro/cartoes.js'));
     app.use('/contas_movimento', require('./routes/financeiro/contas_movimento.js'));
-    // Consulta do xkey chamados: /cnpj/<cnpj>/open_finance_contas_ativas com o token_api da empresa (token-api-sax)
-    app.use('/open_finance_contas_ativas', require('./routes/financeiro/open_finance_contas_ativas.js'));
     app.use('/conciliacao_cartao', require('./routes/financeiro/conciliacao_cartao.js'));
     app.use('/conciliacao_marketplace', require('./routes/financeiro/conciliacao_marketplace.js'));
     app.use('/mv_conta', require('./routes/financeiro/mv_conta.js'));
