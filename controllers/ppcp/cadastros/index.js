@@ -8,7 +8,7 @@ const { emUso } = require('../../../utils/usos');
 
 /*
  * Cadastros auxiliares do PPCP (módulo PPCP > Cadastros): células de trabalho, máquinas, recursos, ferramentas,
- * conjuntos, motivos de perda e operadores. Um só motor (listagem com busca, filtros rápidos, filtro avançado,
+ * conjuntos, motivos de perda, operadores e horários de trabalho. Um só motor (listagem com busca, filtros rápidos, filtro avançado,
  * colunas escolhidas, detalhe, inclusão, alteração e exclusão com auditoria e bloqueio por uso) e uma definição por
  * cadastro em ./<cadastro>.js, com o SQL, as regras de gravação portadas do desktop e os catálogos da tela.
  *
@@ -363,6 +363,7 @@ const DEFINICOES = {
 	conjuntos: require('./conjuntos'),
 	motivos_perda: require('./motivos_perda'),
 	operadores: require('./operadores'),
+	horarios: require('./horarios'),
 };
 
 const controladores = {};

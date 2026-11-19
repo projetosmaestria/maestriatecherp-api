@@ -11,6 +11,7 @@ const ITENS = {
     400: '400 - Lista de Operações', 424: '424 - Ordem de Produção', 427: '427 - Máquinas', 428: '428 - Ferramentas',
     429: '429 - Conjunto', 430: '430 - Recursos', 431: '431 - Células', 1007: '1007 - Roteiros de produção',
     1008: '1008 - Motivos de perda', 1009: '1009 - Operadores', 1010: '1010 - Lotes de produção',
+    1037: '1037 - Horários de trabalho',
 };
 // Nome de cada função no catálogo (permissoes_funcoes) e o que ela libera, para a mensagem
 const FUNCOES = {
@@ -46,6 +47,9 @@ const FUNCOES = {
     '1009.02': ['Novo', 'cadastrar operadores'],
     '1009.03': ['Alterar', 'alterar operadores'],
     '1009.04': ['Excluir', 'excluir operadores'],
+    '1037.02': ['Novo', 'cadastrar horários de trabalho'],
+    '1037.03': ['Alterar', 'alterar horários de trabalho'],
+    '1037.04': ['Excluir', 'excluir horários de trabalho'],
     '009.03': ['Alterar', 'alterar a estrutura (composição) do produto'],
     // PPCP > Previsão de carregamento (grupo Producao)
     '1028.01': ['Consultar', 'consultar a previsão de carregamento'],

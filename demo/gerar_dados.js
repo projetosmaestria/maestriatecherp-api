@@ -45,6 +45,7 @@ const ETAPAS = [
   ['Cartões: 14 meses de vendas no cartão (CRM e BI > Financeiro > Cartões)', require('./dados/cartoes_analise')],
   ['Serviços: 14 meses de notas de serviço com contratos mensais (CRM e BI > Vendas > Serviços)', require('./dados/servicos_analise')],
   ['PPCP: produtos fabricados, cadastros da produção, roteiros e ordens de produção', require('./dados/ppcp')],
+  ['PPCP: horários de trabalho (comercial em uso pelas células e recursos, dois turnos sem uso e noturno 22h às 6h inativo, pela API)', require('./dados/ppcp_horarios')],
   ['PPCP: roteiro por grupo de produtos (Esquadrias metálicas: roteiros do grupo e do produto, produtos sem roteiro e OPs)', require('./dados/ppcp_roteiro_grupo')],
   ['PPCP: ordens de produção pela tela nova (pedidos fictícios, OP sem pedido, com pedidos, do grupo, duplicada, do gerador, apontada e encerrada)', require('./dados/ppcp_ordem_producao')],
   ['PPCP: previsão de carregamento (pedidos de comunicação visual com projeto, dealers, OPs com a etapa CARREGAMENTO e insumos)', require('./dados/previsao_carregamento')],
@@ -70,10 +71,13 @@ const ETAPAS = [
   ['Conciliação bancária: extrato OFX do BB (sugestões, diferenças, Pix iguais, regra) e Open Finance simulado do Itaú', require('./dados/conciliacao_bancaria')],
   ['Conciliação bancária, aba Saldos: Bradesco com dois OFX e buraco, saldo à mão, data trocada, valor diferente, ignorada e cheque sem compensar; Itaú com saldo do Open Finance e transação pendente', require('./dados/conciliacao_saldos')],
   ['Conciliação marketplace (Mercado Livre): conta cadastrada à mão com parâmetros por tipo (pela API), pedidos com PEDIDO_PARCEIRO_PRECODE, notas e títulos (simples, desconto, parcelamento, 2 parcelas, devolvida, devolução parcial, diferença, Full sem título, já baixada) e o relatório fictício em português demo/reserve-release-9876543210-manual-demo.xlsx para importar', require('./dados/conciliacao_marketplace')],
+  ['Comissão marketplace: pedidos do Mercado Livre e do Casa & Obra (fictícios) com nota, comissões pela regra e pela planilha do desktop e movimento da planilha importada na web (cupom já no desconto, frete a pagar, prejuízo e um sem comissões)', require('./dados/comissao_marketplace')],
   ['DRE Gerencial: modelo com variáveis digitadas e base do %, valores digitados, títulos com juros/desconto, devolução de venda e acesso da Juliana', require('./dados/dre')],
   ['Lotes e séries: controle por lote e série, tinta com lote vencido e a vencer, argamassa sem validade, rejunte com divergência e furadeira por série (notas pela API)', require('./dados/lotes_series')],
   ['Acertos de estoque: entrada por inventário, saída por avaria, bloco por milheiro e unidade, tinta e argamassa com lote, acerto pela grade e um estornado (pela API)', require('./dados/acertos_estoque')],
   ['Transferências entre setores: em aberto (simples, com saldo insuficiente e com lote), efetuadas, cancelada, estornada, com OP e com pedido (pela API); Carla só consulta (053.01)', require('./dados/transferencias_setores')],
+  ['Lotes de montagem: abertos (com pedido, alterado, da empresa 2), finalizado, reaberto e com produção parcial (pela API), automático do faturamento sem setor; Carla só consulta (063.01)', require('./dados/lotes_montagem')],
+  ['Necessidades de montagem: produtos acabados NMO-01 a NMO-03 com estrutura, pedidos no Depósito (estoque consumido pela previsão, item com composição personalizada, item já em lote aberto, faturado em parte, orçamento e pedido da Loja); Carla só consulta (335.01)', require('./dados/necessidade_montagem')],
   ['Requisições: em aberto, aguardando entrada de saldo, saldo insuficiente, com pedido, efetuadas (uma com lote), estornada, cancelada e uma pelo aplicativo do Rafael para a Juliana (pela API); Rafael só baixa da Loja', require('./dados/requisicoes')],
   ['Necessidade de compra: 15 produtos NEC-01 a NEC-15 (consumo regular, abaixo do mínimo, máximo, caixa com 12, barra inteira, fio fracionável, lote econômico, pedido a receber, pedidos de venda antigos, sobra no Depósito externo, solicitação aguardando, prazo pelo histórico e pelo cadastro); Carla só consulta (060.01)', require('./dados/necessidade_compra')],
   ['Solicitações em compra: aguardando, em compra pela cotação e por vínculo direto, pedido com previsão, faturamento parcial, atendida pela nota e pedidos cancelados pelo desktop e pela web', require('./dados/solicitacoes_em_compra')],
@@ -90,6 +94,7 @@ const ETAPAS = [
   ['Modelos de carta de cobrança: e-mail com repetição dos títulos (alterado), WhatsApp texto sem uso, modelo de mensagem do XKEYchat, e-mail da empresa 2; cotação aberta da empresa 1 enviada ao fornecedor pelo XKEYchat', require('./dados/modelos_carta')],
   ['Contratos de venda: vigente aprovado com títulos (um pago) e assinado, vencendo, vencido e renovado com reajuste, vencido não renovado, cancelado com motivo e multa, adendo, reajustado, quinzenal, trimestral convertido em pedido, reprovado, aguardando assinatura (simulador) e em aberto (pela API)', require('./dados/contratos')],
   ['Modelos de documentos: contrato (padrão, alterado: versão 2), orçamento da empresa 1 (padrão, liberado para todos), pedido liberado a um vendedor, pedido inativo um modelo HTML do desktop (config_impressao PV) importado com marcadores a revisar, ordem de serviço (com produto do cliente e check-lists na OS do demo), devolução e um modelo HTML de OS do desktop (pela API)', require('./dados/modelos_documentos')],
+  ['Setores de estoque e classificações fiscais: setores com as marcações do desktop (site, dropship, BI, lote de produção), de outra empresa, inativo e sem uso (dados/base.js); NCMs vencida, sem descrição e usada por regra de IPI', require('./dados/setores_ncm')],
 ];
 
 (async () => {

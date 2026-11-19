@@ -10,9 +10,6 @@ module.exports = function (app) {
     // auxiliares
     app.use('/prod_setor', require('./routes/auxiliares/prod_setor.js'));
     app.use('/expedicao_volumes', require('./routes/auxiliares/expedicao_volumes.js'));
-    app.use('/prod_lote', require('./routes/auxiliares/prod_lote.js'));
-    app.use('/comp_lote', require('./routes/auxiliares/comp_lote.js'));
-    app.use('/resp_lote', require('./routes/auxiliares/resp_lote.js'));
     app.use('/prod_engenharia', require('./routes/auxiliares/prod_engenharia.js'));
     app.use('/dashboard_competence', require('./routes/financeiro/dashboard_competence.js'));
     app.use('/dashboard_caixa', require('./routes/financeiro/dashboard_caixa.js'));
@@ -149,6 +146,7 @@ module.exports = function (app) {
     //compra
     app.use('/departamento', require('./routes/compra/departamento'));
     app.use('/lote_montagem', require('./routes/compra/lote_montagem'));
+    app.use('/necessidade_montagem', require('./routes/compra/necessidade_montagem'));
     app.use('/movimentacao_estoque', require('./routes/compra/movimentacao_estoque'));
     app.use('/lotes_series', require('./routes/compra/lotes_series'));
     app.use('/acerto_estoque', require('./routes/compra/acerto_estoque'));
@@ -280,6 +278,7 @@ module.exports = function (app) {
     app.use('/ferramenta', require('./routes/ppcp/cadastro_auxiliar.js')('ferramentas'));
     app.use('/conjunto', require('./routes/ppcp/cadastro_auxiliar.js')('conjuntos'));
     app.use('/operador', require('./routes/ppcp/cadastro_auxiliar.js')('operadores'));
+    app.use('/horario_trabalho', require('./routes/ppcp/cadastro_auxiliar.js')('horarios'));
     app.use('/movinterno', require('./routes/ppcp/movinterno.js'));
     app.use('/apontamento', require('./routes/ppcp/apontamento.js'));
     app.use('/analise_ppcp', require('./routes/ppcp/analise_ppcp.js'));

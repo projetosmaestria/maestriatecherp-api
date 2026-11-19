@@ -133,6 +133,16 @@ const TELAS = {
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Tributações > Tabela CEST
+	// Compras > Cadastros > Setores de estoque
+	setores_estoque: () => {
+		const f = require('../compra/setor_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Classificações fiscais (NCM)
+	classificacoes_fiscais: () => {
+		const f = require('./class_fiscal_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	tabela_cest: () => {
 		const f = require('./tabela_cest_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
@@ -383,6 +393,11 @@ const TELAS = {
 	// Compras e Estoque > Transferências entre setores
 	transferencias_setores: () => {
 		const f = require('../compra/transferencia_setores_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Compras e Estoque > Lotes de montagem
+	lotes_montagem: () => {
+		const f = require('../compra/lote_montagem_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Compras e Estoque > Requisições

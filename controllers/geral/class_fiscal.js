@@ -3,6 +3,9 @@ const db_publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
+const colunasGrid = require('../../utils/colunas_grid');
+const filtrosClass = require('./class_fiscal_filtros');
 
 /*
  * Cadastros > Classificações fiscais (NCM). Tabela class_fiscal do banco público, usada por produtos, grades e
@@ -48,10 +51,10 @@ const paraLatin1 = (t) => String(t ?? '').replace(/[^\x00-\xff]/gu, (c) => TROCA
 
 const ORDENACOES = { codigo: 'c.CODIGO', ncm: 'c.NCM', ex: 'c.EX', descricao: 'c.DESCRICAO', data_inicio: 'c.DATA_INICIO', produtos: 'produtos' };
 
-function ordenacao(param) {
+function ordenacao(param, extras = []) {
 	try {
 		const [o] = JSON.parse(param || '[]');
-		const campo = o && ORDENACOES[o.campo];
+		const campo = o && (ORDENACOES[o.campo] || (extras.includes(o.campo) ? `\`col_${o.campo}\`` : null));
 		if (campo) {
 			const dir = String(o.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 			return `${campo} ${dir}, c.NCM ${dir}, c.EX ${dir}`;
@@ -82,9 +85,11 @@ const COLUNAS = `c.CODIGO AS codigo, c.NCM AS ncm, c.EX AS ex, CONVERT(c.DESCRIC
 	c.NUMERO_ATO AS numero_ato, c.ANO_ATO AS ano_ato, c.CODIGO_EFD AS codigo_efd, c.GERAR_EFD AS gerar_efd, c.CODIGO_IBPT AS codigo_ibpt`;
 
 /**
- * GET /class_fiscal?texto=&uso=S|N&ordem=&offset=&limit=
+ * GET /class_fiscal?texto=&uso=S|N&avancado=&colunas=&somente_total=1&ordem=&offset=&limit=
  * Sem permissão de consulta exigida: a busca é usada pelos cadastros de produto e grade.
  * `texto` procura no NCM (com ou sem pontos), na descrição e no código; `uso` S = usadas por produtos, N = sem uso.
+ * `avancado`: filtro avançado (JSON, catálogo em class_fiscal_filtros.js, 422 se inválido); `colunas`: colunas
+ * escolhidas na grid (devolvidas como col_<chave>); `somente_total=1`: só a contagem.
  */
 module.exports.index = async function (req, res) {
 	try {
@@ -104,22 +109,85 @@ module.exports.index = async function (req, res) {
 		}
 		if (req.query.uso === 'S') filtros.push(`EXISTS (SELECT 1 FROM ${P()}_publico.cad_prod p WHERE p.CLASS_FISCAL = c.CODIGO)`);
 		if (req.query.uso === 'N') filtros.push(`NOT EXISTS (SELECT 1 FROM ${P()}_publico.cad_prod p WHERE p.CLASS_FISCAL = c.CODIGO)`);
+		await filtrosClass.carregarTabelas();
+		if (req.query.avancado) {
+			try {
+				const compilado = compilar(req.query.avancado, filtrosClass.campos(), { permitido: await filtrosClass.permitido(req) });
+				if (compilado.sql) {
+					filtros.push(compilado.sql);
+					Object.assign(valores, compilado.repl);
+				}
+			} catch (erro) {
+				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+				throw erro;
+			}
+		}
 		const onde = filtros.length ? filtros.join(' AND ') : '1 = 1';
+		const [{ total }] = await consultar(`SELECT COUNT(*) AS total FROM ${P()}_publico.class_fiscal c WHERE ${onde}`, valores);
+		if (req.query.somente_total === '1') return res.json({ total: Number(total) });
+
 		const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
 		const todos = String(req.query.limit) === '-1';
 		const limit = todos ? 50000 : Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 100);
+		const catalogo = filtrosClass.colunas();
+		const extras = req.query.colunas ? colunasGrid.colunasValidas(catalogo, req.query.colunas).filter((c) => catalogo[c].sql) : [];
 
-		const [{ total }] = await consultar(`SELECT COUNT(*) AS total FROM ${P()}_publico.class_fiscal c WHERE ${onde}`, valores);
 		const linhas = await consultar(`
-			SELECT ${COLUNAS}, (SELECT COUNT(*) FROM ${P()}_publico.cad_prod p WHERE p.CLASS_FISCAL = c.CODIGO) AS produtos
+			SELECT ${COLUNAS}, ${filtrosClass.SQL.produtos()} AS produtos${colunasGrid.selectExtra(catalogo, extras)}
 			  FROM ${P()}_publico.class_fiscal c
 			 WHERE ${onde}
-			 ORDER BY ${ordenacao(req.query.ordem)}
+			 ORDER BY ${ordenacao(req.query.ordem, extras)}
 			 LIMIT :limit OFFSET :offset`, { ...valores, limit, offset });
-		res.json({ total: Number(total), data: linhas.map(paraTela) });
+		res.json({ total: Number(total), data: linhas.map((l) => ({ ...paraTela(l), ...Object.fromEntries(extras.map((c) => [`col_${c}`, l[`col_${c}`] ?? null])) })) });
 	} catch (erro) {
 		console.error('Erro ao listar classificações fiscais:', erro);
 		res.status(500).json({ message: 'Erro ao listar as classificações fiscais.' });
+	}
+};
+
+/** GET /class_fiscal/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosClass.catalogo(req, res);
+
+// Regras fiscais que usam a classificação (Mais ações > Regras fiscais que a usam): [banco, tabela, coluna, nome, chave]
+const REGRAS = USOS_REGRAS();
+function USOS_REGRAS() {
+	return [
+		['publico', 'regras_icms', 'CLASS_FISCAL', 'ICMS'],
+		['publico', 'regras_ipi_ii', 'CLASS_FISCAL', 'IPI/II'],
+		['publico', 'regras_cfop', 'CLASS_FISCAL', 'CFOP'],
+		['publico', 'regras_cofins', 'CLASS_FISCAL', 'Cofins/PIS/CSLL'],
+		['publico', 'regras_contribprev', 'CLASS_FISCAL', 'Contribuição previdenciária'],
+		['publico', 'regras_desconto', 'CLASSIFICACAO_FISCAL_ID', 'Desconto', 'ID'],
+		['publico', 'regras_fcp', 'CLASS_FISCAL', 'FCP'],
+		['principal', 'regras_fcp', 'CLASS_FISCAL', 'FCP'],
+		['principal', 'regras_comis', 'CLASS_FISCAL', 'Comissão'],
+		['principal', 'regras_liberacao', 'CLASS_FISCAL', 'Liberação de venda'],
+		['principal', 'regra_ibscbs', 'CLASSIFICACAO_FISCAL_ID', 'IBS/CBS', 'ID'],
+	];
+}
+
+/**
+ * GET /class_fiscal/:id/regras?offset=&limit= — regras fiscais que usam a classificação (tipo, código da regra e
+ * quantas), para a janela da listagem. Tabela ausente na base é ignorada.
+ */
+module.exports.regras = async function (req, res) {
+	try {
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+		const colunas = await colunasDoBanco();
+		const partes = REGRAS.filter(([banco, tabela, coluna, , chave = 'CODIGO']) => colunas.has(`${P()}_${banco}.${tabela}.${coluna}`.toLowerCase())
+			&& colunas.has(`${P()}_${banco}.${tabela}.${chave}`.toLowerCase()))
+			.map(([banco, tabela, coluna, nome, chave = 'CODIGO']) => `SELECT '${nome}' AS tipo, ${chave} AS regra FROM ${P()}_${banco}.${tabela} WHERE ${coluna} = :codigo`);
+		if (!partes.length) return res.json({ total: 0, data: [] });
+		const uniao = partes.join(' UNION ALL ');
+		const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+		const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+		const [{ total }] = await consultar(`SELECT COUNT(*) total FROM (${uniao}) u`, { codigo });
+		const linhas = await consultar(`SELECT tipo, regra FROM (${uniao}) u ORDER BY tipo, regra LIMIT :limit OFFSET :offset`, { codigo, limit, offset });
+		const resumo = await consultar(`SELECT tipo, COUNT(*) qtd FROM (${uniao}) u GROUP BY tipo ORDER BY tipo`, { codigo });
+		res.json({ total: Number(total), data: linhas, resumo });
+	} catch (erro) {
+		console.error('Erro ao listar as regras da classificação fiscal:', erro);
+		res.status(500).json({ message: 'Erro ao listar as regras fiscais da classificação.' });
 	}
 };
 

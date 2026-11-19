@@ -1,9 +1,9 @@
 const bancoEmpresa = require('../../../utils/banco_empresa');
-const { PRODUCAO, PUBLICO, comNome, simNao, opcoesDe, caseDe, calendarios, contar, qtd, ativoSql, filtroAtivo, tem } = require('./util');
+const { PRODUCAO, PUBLICO, comNome, simNao, opcoesDe, caseDe, calendarios, horarioInativoNovo, contar, qtd, ativoSql, filtroAtivo, tem } = require('./util');
 
 /*
  * PPCP > Cadastros > Células de trabalho (celulas_trab). Regras do desktop (CadCelulaTrab.pas / CelulasTrab.pas):
- * nome obrigatório e sem repetir, calendário obrigatório, tempo da célula em HH:MM (minutos até 59), tipo interna ou
+ * nome obrigatório e sem repetir, horário de trabalho ("calendário" no desktop) obrigatório, tempo da célula em HH:MM (minutos até 59), tipo interna ou
  * externa, tempo contínuo ou em horas úteis e o dispositivo conectado (IP com porta ou serial).
  * Em uso (não exclui): etapas de roteiro (itemoperacao com CEL_TER = 'C'), operações das ordens de produção,
  * máquinas e colaboradores ligados à célula.
@@ -39,7 +39,7 @@ module.exports = {
 	tabela: 'celulas_trab',
 	alias: 'c',
 	// IMPRESSORA_*: script CELULA_TRABALHO_IMPRESSORA do SAX (PCP/script_atualizacao_bd); sem ele a célula funciona sem o grupo Impressora
-	colunasOpcionais: [['celulas_trab', 'ATIVO'], ['celulas_trab', 'IMPRESSORA_TIPO'], ['celulas_trab', 'IMPRESSORA_ENDERECO'], ['celulas_trab', 'IMPRESSORA_LINGUAGEM'], ['celulas_trab', 'DEPARTAMENTO_ID']],
+	colunasOpcionais: [['celulas_trab', 'ATIVO'], ['celulas_trab', 'IMPRESSORA_TIPO'], ['celulas_trab', 'IMPRESSORA_ENDERECO'], ['celulas_trab', 'IMPRESSORA_LINGUAGEM'], ['celulas_trab', 'DEPARTAMENTO_ID'], ['horario', 'ATIVO']],
 	nome: { singular: 'célula de trabalho', plural: 'células de trabalho', artigo: 'a' },
 	semUso: 'desmarque-a e exclua as demais, ou inative o cadastro (a célula inativa continua nas etapas e ordens que já a usam, mas não é oferecida em novos vínculos)',
 
@@ -71,7 +71,7 @@ module.exports = {
 		get ativo() { return { rotulo: 'Ativo', grupo: 'Identificação', tipo: 'sn', sql: ativoSql('c', 'celulas_trab') }; },
 		nome: { rotulo: 'Nome', grupo: 'Identificação', tipo: 'texto', sql: 'c.NOME' },
 		tipo: { rotulo: 'Tipo', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'c.TIPO' },
-		calendario: { rotulo: 'Calendário', grupo: 'Tempo', tipo: 'lista', sql: 'c.CALENDARIO', semValor: '(COALESCE(c.CALENDARIO, 0) = 0)' },
+		calendario: { rotulo: 'Horário de trabalho', grupo: 'Tempo', tipo: 'lista', sql: 'c.CALENDARIO', semValor: '(COALESCE(c.CALENDARIO, 0) = 0)' },
 		tempo_minutos: { rotulo: 'Tempo da célula (minutos)', grupo: 'Tempo', tipo: 'numero', sql: MINUTOS },
 		tipo_tempo: { rotulo: 'Contagem do tempo', grupo: 'Tempo', tipo: 'lista', valorTexto: true, sql: 'c.TIPO_TEMPO' },
 		informar_perda: { rotulo: 'Informa perda no apontamento', grupo: 'Apontamento', tipo: 'sn', sql: "IF(c.INFORMAR_PERDA = 'N', 'N', 'S')" },
@@ -91,7 +91,7 @@ module.exports = {
 		nome: { rotulo: 'Célula', grupo: 'Identificação', tipo: 'titulo', fixa: true, padrao: true, dado: 'nome', ordem: 'nome' },
 		tipo: { rotulo: 'Tipo', grupo: 'Identificação', tipo: 'texto', padrao: true, dado: 'tipo_texto', ordem: 'tipo' },
 		...(temDepartamento() ? { departamento: { rotulo: 'Departamento', grupo: 'Identificação', tipo: 'texto', dado: 'nome_departamento', ordem: 'nome_departamento' } } : {}),
-		calendario: { rotulo: 'Calendário', grupo: 'Tempo', tipo: 'texto', dado: 'nome_calendario', ordem: 'nome_calendario' },
+		calendario: { rotulo: 'Horário de trabalho', grupo: 'Tempo', tipo: 'texto', dado: 'nome_calendario', ordem: 'nome_calendario' },
 		tempo_celula: { rotulo: 'Tempo (HH:MM)', grupo: 'Tempo', tipo: 'texto', padrao: true, dado: 'tempo_celula', ordem: 'tempo_celula' },
 		tipo_tempo: { rotulo: 'Contagem do tempo', grupo: 'Tempo', tipo: 'texto', dado: 'tipo_tempo_texto', ordem: false },
 		informar_perda: { rotulo: 'Informa perda', grupo: 'Apontamento', tipo: 'sn', padrao: true, dado: 'informar_perda', ordem: false },
@@ -110,11 +110,11 @@ module.exports = {
 	opcoes: async (ctx) => ({ calendarios: await calendarios(ctx), departamentos: temDepartamento() ? await departamentos(ctx) : [] }),
 	opcoesFiltro: async (ctx) => ({ tipo: opcoesDe(TIPOS), tipo_tempo: opcoesDe(TIPOS_TEMPO), dispositivo_tipo: opcoesDe(DISPOSITIVOS), impressora_tipo: opcoesDe(IMPRESSORAS), calendario: await calendarios(ctx), departamento: temDepartamento() ? await departamentos(ctx) : [] }),
 
-	async montar(body, { v }) {
+	async montar(body, { v, consultar, codigoAtual }) {
 		const dados = {
 			NOME: v.texto('nome', 'o nome', { max: 100, obrigatorio: true }),
 			TIPO: v.opcao('tipo', 'o tipo (interna ou externa)', TIPOS, { padrao: 'I' }),
-			CALENDARIO: await v.vinculo('calendario', 'o calendário', `SELECT CODIGO FROM ${PRODUCAO}.horario WHERE CODIGO = :codigo`, { obrigatorio: true }),
+			CALENDARIO: await v.vinculo('calendario', 'o horário de trabalho', `SELECT CODIGO FROM ${PRODUCAO}.horario WHERE CODIGO = :codigo`, { obrigatorio: true }),
 			TIPO_TEMPO: v.opcao('tipo_tempo', 'a contagem do tempo', TIPOS_TEMPO, { padrao: 'CONTINUO' }),
 			INFORMAR_PERDA: v.sn('informar_perda', 'S'),
 			DISPOSITIVO: v.sn('dispositivo', 'N'),
@@ -122,6 +122,8 @@ module.exports = {
 			DISPOSITIVO_ENDERECO: v.texto('dispositivo_endereco', 'o endereço do dispositivo', { max: 50 }),
 			DISPOSITIVO_PORTA: v.texto('dispositivo_porta', 'a porta do dispositivo', { max: 5 }),
 		};
+		// Horário inativo: só continua na célula que já o usa
+		if (await horarioInativoNovo(consultar, 'celulas_trab', codigoAtual, dados.CALENDARIO)) v.problema('O horário de trabalho escolhido está inativo: escolha um horário ativo');
 		if (temDepartamento()) dados.DEPARTAMENTO_ID = await v.vinculo('departamento', 'o departamento', `SELECT ID FROM ${PRINCIPAL()}.departamento WHERE ID = :codigo`);
 		// Tempo da célula: HH:MM (como o desktop, minutos até 59; vazio = 00:00)
 		const tempo = String(body.tempo_celula || '').trim();
@@ -153,7 +155,7 @@ module.exports = {
 	],
 	rotulos: {
 		ativo: 'Situação',
-		nome: 'Nome', tipo: 'Tipo', departamento: 'Departamento', calendario: 'Calendário', tempo_celula: 'Tempo da célula', tipo_tempo: 'Contagem do tempo',
+		nome: 'Nome', tipo: 'Tipo', departamento: 'Departamento', calendario: 'Horário de trabalho', tempo_celula: 'Tempo da célula', tipo_tempo: 'Contagem do tempo',
 		informar_perda: 'Informa perda no apontamento', dispositivo: 'Dispositivo conectado', dispositivo_tipo: 'Tipo de conexão',
 		dispositivo_endereco: 'Endereço do dispositivo', dispositivo_porta: 'Porta do dispositivo',
 		impressora_tipo: 'Tipo da impressora', impressora_endereco: 'Endereço da impressora / serviço', impressora_linguagem: 'Linguagem da impressora',

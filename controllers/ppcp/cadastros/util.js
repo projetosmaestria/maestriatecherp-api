@@ -38,7 +38,19 @@ const filtroAtivo = (alias, tabela) => (v) => {
 	return [v === 'S' ? `COALESCE(${alias}.ATIVO, 'S') <> 'N'` : `${alias}.ATIVO = 'N'`, {}];
 };
 
-// Calendários (tabela horario do desktop) para o formulário e os filtros
-const calendarios = ({ consultar }) => consultar(`SELECT CODIGO valor, CONCAT(CODIGO, ' - ', TRIM(Descricao)) texto FROM ${PRODUCAO}.horario ORDER BY Descricao`).catch(() => []);
+// Horários de trabalho ("calendário" das células e recursos; tabela horario do desktop) para o formulário e os filtros.
+// ativo = 'N': o formulário só mostra o inativo para quem já o usa (as definições conferem horario.ATIVO com preparar)
+const calendarios = ({ consultar }) => consultar(`SELECT CODIGO valor, CONCAT(CODIGO, ' - ', TRIM(Descricao)) texto, ${ativoSql('horario', 'horario')} ativo FROM ${PRODUCAO}.horario ORDER BY Descricao`).catch(() => []);
 
-module.exports = { PRODUCAO, PUBLICO, comNome, simNao, opcoesDe, caseDe, calendarios, contar, qtd, preparar, tem, ativoSql, soAtivos, filtroAtivo };
+/** Horário de trabalho inativo escolhido agora (não é o que a célula/recurso já tinha): a gravação recusa. */
+async function horarioInativoNovo(consultar, tabela, codigoAtual, calendario) {
+	if (!calendario || !tem('horario')) return false;
+	if (codigoAtual) {
+		const [atual] = await consultar(`SELECT CALENDARIO c FROM ${PRODUCAO}.${tabela} WHERE CODIGO = :codigo`, { codigo: codigoAtual });
+		if (atual && Number(atual.c) === Number(calendario)) return false;
+	}
+	const [h] = await consultar(`SELECT ATIVO a FROM ${PRODUCAO}.horario WHERE CODIGO = :codigo`, { codigo: calendario });
+	return !!h && h.a === 'N';
+}
+
+module.exports = { PRODUCAO, PUBLICO, comNome, simNao, opcoesDe, caseDe, calendarios, horarioInativoNovo, contar, qtd, preparar, tem, ativoSql, soAtivos, filtroAtivo };
