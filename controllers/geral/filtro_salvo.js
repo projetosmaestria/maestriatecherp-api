@@ -580,6 +580,11 @@ const TELAS = {
 		const f = require('../ppcp/ordens_producao_filtros');
 		return { nome: 'Ordens de produção', campos: f.campos(), permitido: f.permitido };
 	},
+	// PPCP > Operações/Apontamentos (GET /operacoes/painel/lista)
+	ppcp_operacoes: () => {
+		const f = require('../ppcp/operacao_filtros');
+		return { nome: 'Operações/Apontamentos', campos: f.campos(), permitido: f.permitido };
+	},
 	...Object.fromEntries(Object.entries({ vendas_pedidos: 'Pedidos de venda', vendas_orcamentos: 'Orçamentos de venda', vendas_os: 'Ordens de serviço', vendas_contratos: 'Contratos de venda' })
 		.map(([chave, nome]) => [chave, () => {
 			const f = require('../vendas/pedido_venda_filtros');

@@ -27,6 +27,7 @@ const FUNCOES = {
     '424.11': ['Excluir', 'excluir ordens de produção'],
     // Ordens de produção (PPCP > Ordens de produção): consulta, relatório, estorno e etiquetas
     '400.01': ['Consultar', 'consultar as operações e os apontamentos de produção'],
+    '400.03': ['Imprimir', 'imprimir os relatórios e exportar a lista de operações'],
     '400.08': ['Imprimir Etiquetas', 'imprimir etiquetas da produção'],
     '424.01': ['Consultar', 'consultar ordens de produção'],
     '424.04': ['Relatórios', 'emitir o relatório da ordem de produção'],
