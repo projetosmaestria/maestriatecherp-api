@@ -1,0 +1,77 @@
+/*** SAX WEB: script_ppcp_horario.sql ***/
+
+/***ADICIONANDO A SITUACAO (ATIVO) NOS HORARIOS DE TRABALHO DO PPCP***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_producao`.`horario` ADD COLUMN `ATIVO` ENUM('S','N') NOT NULL DEFAULT 'S' COMMENT 'S = Ativo, N = Inativo (SAX Web)';
+
+/***CRIANDO INDICE DO HORARIO DE TRABALHO NAS CELULAS DE TRABALHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_producao`.`celulas_trab` ADD INDEX `IDX_CELULAS_TRAB_CALENDARIO` (`CALENDARIO`);
+
+/***CRIANDO INDICE DO HORARIO DE TRABALHO NOS RECURSOS***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_producao`.`recursos` ADD INDEX `IDX_RECURSOS_CALENDARIO` (`CALENDARIO`);
+
+/***REMOVENDO LINHAS REPETIDAS DO MESMO HORARIO EM HORARIODOMINGO (FICA A DE MENOR CODIGO)***/
+/***IGNORAR_FALHA***/
+DELETE FROM `banco_producao`.`horariodomingo` WHERE CODIGO IN (SELECT CODIGO FROM (SELECT d.CODIGO FROM `banco_producao`.`horariodomingo` d JOIN `banco_producao`.`horariodomingo` m ON m.`CODIGODOM` = d.`CODIGODOM` AND m.CODIGO < d.CODIGO) x);
+
+/***CRIANDO CHAVE UNICA DO HORARIO EM HORARIODOMINGO (UMA LINHA POR DIA)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_producao`.`horariodomingo` ADD UNIQUE INDEX `UNQ_HORARIODOMINGO` (`CODIGODOM`);
+
+/***REMOVENDO LINHAS REPETIDAS DO MESMO HORARIO EM HORARIOSEGUNDA (FICA A DE MENOR CODIGO)***/
+/***IGNORAR_FALHA***/
+DELETE FROM `banco_producao`.`horariosegunda` WHERE CODIGO IN (SELECT CODIGO FROM (SELECT d.CODIGO FROM `banco_producao`.`horariosegunda` d JOIN `banco_producao`.`horariosegunda` m ON m.`CODIGOSEG` = d.`CODIGOSEG` AND m.CODIGO < d.CODIGO) x);
+
+/***CRIANDO CHAVE UNICA DO HORARIO EM HORARIOSEGUNDA (UMA LINHA POR DIA)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_producao`.`horariosegunda` ADD UNIQUE INDEX `UNQ_HORARIOSEGUNDA` (`CODIGOSEG`);
+
+/***REMOVENDO LINHAS REPETIDAS DO MESMO HORARIO EM HORARIOTERCA (FICA A DE MENOR CODIGO)***/
+/***IGNORAR_FALHA***/
+DELETE FROM `banco_producao`.`horarioterca` WHERE CODIGO IN (SELECT CODIGO FROM (SELECT d.CODIGO FROM `banco_producao`.`horarioterca` d JOIN `banco_producao`.`horarioterca` m ON m.`CODIGOTER` = d.`CODIGOTER` AND m.CODIGO < d.CODIGO) x);
+
+/***CRIANDO CHAVE UNICA DO HORARIO EM HORARIOTERCA (UMA LINHA POR DIA)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_producao`.`horarioterca` ADD UNIQUE INDEX `UNQ_HORARIOTERCA` (`CODIGOTER`);
+
+/***REMOVENDO LINHAS REPETIDAS DO MESMO HORARIO EM HORARIOQUARTA (FICA A DE MENOR CODIGO)***/
+/***IGNORAR_FALHA***/
+DELETE FROM `banco_producao`.`horarioquarta` WHERE CODIGO IN (SELECT CODIGO FROM (SELECT d.CODIGO FROM `banco_producao`.`horarioquarta` d JOIN `banco_producao`.`horarioquarta` m ON m.`CODIGOQUAR` = d.`CODIGOQUAR` AND m.CODIGO < d.CODIGO) x);
+
+/***CRIANDO CHAVE UNICA DO HORARIO EM HORARIOQUARTA (UMA LINHA POR DIA)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_producao`.`horarioquarta` ADD UNIQUE INDEX `UNQ_HORARIOQUARTA` (`CODIGOQUAR`);
+
+/***REMOVENDO LINHAS REPETIDAS DO MESMO HORARIO EM HORARIOQUINTA (FICA A DE MENOR CODIGO)***/
+/***IGNORAR_FALHA***/
+DELETE FROM `banco_producao`.`horarioquinta` WHERE CODIGO IN (SELECT CODIGO FROM (SELECT d.CODIGO FROM `banco_producao`.`horarioquinta` d JOIN `banco_producao`.`horarioquinta` m ON m.`CODIGOQUI` = d.`CODIGOQUI` AND m.CODIGO < d.CODIGO) x);
+
+/***CRIANDO CHAVE UNICA DO HORARIO EM HORARIOQUINTA (UMA LINHA POR DIA)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_producao`.`horarioquinta` ADD UNIQUE INDEX `UNQ_HORARIOQUINTA` (`CODIGOQUI`);
+
+/***REMOVENDO LINHAS REPETIDAS DO MESMO HORARIO EM HORARIOSEXTA (FICA A DE MENOR CODIGO)***/
+/***IGNORAR_FALHA***/
+DELETE FROM `banco_producao`.`horariosexta` WHERE CODIGO IN (SELECT CODIGO FROM (SELECT d.CODIGO FROM `banco_producao`.`horariosexta` d JOIN `banco_producao`.`horariosexta` m ON m.`CODIGOSEX` = d.`CODIGOSEX` AND m.CODIGO < d.CODIGO) x);
+
+/***CRIANDO CHAVE UNICA DO HORARIO EM HORARIOSEXTA (UMA LINHA POR DIA)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_producao`.`horariosexta` ADD UNIQUE INDEX `UNQ_HORARIOSEXTA` (`CODIGOSEX`);
+
+/***REMOVENDO LINHAS REPETIDAS DO MESMO HORARIO EM HORARIOSABADO (FICA A DE MENOR CODIGO)***/
+/***IGNORAR_FALHA***/
+DELETE FROM `banco_producao`.`horariosabado` WHERE CODIGO IN (SELECT CODIGO FROM (SELECT d.CODIGO FROM `banco_producao`.`horariosabado` d JOIN `banco_producao`.`horariosabado` m ON m.`CODIGOSAB` = d.`CODIGOSAB` AND m.CODIGO < d.CODIGO) x);
+
+/***CRIANDO CHAVE UNICA DO HORARIO EM HORARIOSABADO (UMA LINHA POR DIA)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_producao`.`horariosabado` ADD UNIQUE INDEX `UNQ_HORARIOSABADO` (`CODIGOSAB`);
+
+/***INCLUINDO A PERMISSAO 1037 - HORARIOS DE TRABALHO (PPCP, CADASTRO, AO LADO DA 431)***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_item` (modulo_id, nome, opcao, tipo, metodo_requisicao, ITEM_PAI_ID, ITEM_IDX) SELECT i.modulo_id, CONCAT(SUBSTRING(i.nome, 1, LOCATE(i.opcao, i.nome) - 1), '1037 - Horarios de trabalho'), '1037', 'funcao', 'GET', i.ITEM_PAI_ID, i.ITEM_IDX FROM `banco_principal`.`permissoes_item` i WHERE i.opcao = '431' AND i.modulo_id = 7 AND NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_item` x WHERE x.opcao = '1037') LIMIT 1;
+
+/***INCLUINDO AS FUNCOES DA PERMISSAO 1037***/
+/***IGNORAR_FALHA***/
+INSERT IGNORE INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) VALUES (0, '1037', 'Horarios de trabalho', 'Consultar', '01', '1037.01', NULL), (0, '1037', 'Horarios de trabalho', 'Novo', '02', '1037.02', NULL), (0, '1037', 'Horarios de trabalho', 'Alterar', '03', '1037.03', NULL), (0, '1037', 'Horarios de trabalho', 'Excluir', '04', '1037.04', NULL), (0, '1037', 'Horarios de trabalho', 'Relatorios', '05', '1037.05', NULL);
