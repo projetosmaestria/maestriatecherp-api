@@ -15,7 +15,7 @@ router.get('/empresa/:id', verificarjwt, (req, res) => {
 });
 router.put('/empresa/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
-       #swagger.description = 'Grava a configuração: { ativo, processado_por (WEB|DESKTOP), url, autenticacao (BEARER|OAUTH), token, consumer_key, consumer_secret, access_token, token_secret (vazios mantêm os atuais), website_id, modo_estoque (MSI|LEGADO), fonte_estoque, tipo_recebimento_padrao_id, forma_pagamento_padrao_id; estoque: integrar_estoque (S/N), calculo_estoque (ESTOQUE_ATUAL|ESTOQUE_REAL|ESTOQUE_CUSTOMIZADO), formula_estoque, setores_estoque [códigos] (troca a lista); preço: integrar_preco (S/N), tabelas_preco [{ tabela, grupo ('' = preço base) }] (troca a lista); retorno: comentario_faturado, status_faturado, enviar_fatura, enviado_ao_faturar, enviar_rastreio, enviar_cancelamento, notificar_cliente, conferencia_noturna (S/N) }. 422 com a lista dos campos. 1014.03 ou 315.03.' */
+       #swagger.description = 'Grava a configuração: { ativo, processado_por (WEB|DESKTOP), url, autenticacao (BEARER|OAUTH), token, consumer_key, consumer_secret, access_token, token_secret (vazios mantêm os atuais), website_id, modo_estoque (MSI|LEGADO), fonte_estoque, tipo_recebimento_padrao_id, forma_pagamento_padrao_id; estoque: integrar_estoque (S/N), calculo_estoque (ESTOQUE_ATUAL|ESTOQUE_REAL|ESTOQUE_CUSTOMIZADO), formula_estoque, setores_estoque [códigos] (troca a lista); preço: integrar_preco (S/N), tabelas_preco [{ tabela, grupo ('' = preço base) }] (troca a lista); retorno: comentario_faturado, status_faturado, enviar_fatura, enviado_ao_faturar, enviar_rastreio, enviar_cancelamento, notificar_cliente, conferencia_noturna (S/N); catálogo (etapa 6): conjunto_atributos_id, categoria_raiz_id, enviar_fotos (S/N), atributo_marca, atributo_largura, atributo_altura, atributo_comprimento, atributo_codigo_barras (código do atributo na loja; vazio = não envia), caracteristica_largura_id, caracteristica_altura_id, caracteristica_comprimento_id, fator_peso, atributos_grade [{ caracteristica_id, atributo }] (troca a lista) }. 422 com a lista dos campos. 1014.03 ou 315.03.' */
     magento2.salvar(req, res);
 });
 router.post('/testar', verificarjwt, (req, res) => {
@@ -76,12 +76,12 @@ router.get('/empresa/:id/log', verificarjwt, (req, res) => {
 // enviar 433.68 (Sincronizar Dados Magento2); excluir 433.70. Só na empresa processada pela web.
 router.get('/empresa/:id/fila', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
-       #swagger.description = 'Pendências MAGENTO2 da empresa (pendencias_integracao): situacao (aguardando, com_erro, esgotada, catalogo; várias por vírgula), objeto, busca, offset, limit. { total, contagem, data: [{ id, objeto, objeto_nome, id_objeto, descricao, resultado, tentativas, situacao, situacao_nome, data_cadastro, data_integracao, pode_reenviar }] }. 1014.01 ou 315.01.' */
+       #swagger.description = 'Pendências MAGENTO2 da empresa (pendencias_integracao): situacao (aguardando, com_erro, esgotada, catalogo = serviço padronizado ainda pelo desktop; várias por vírgula), objeto, busca, offset, limit. { total, contagem, data: [{ id, objeto, objeto_nome, id_objeto, descricao, resultado, tentativas, situacao, situacao_nome, data_cadastro, data_integracao, pode_reenviar }] }. 1014.01 ou 315.01.' */
     filaM2.listar(req, res);
 });
 router.post('/empresa/:id/fila/reenviar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
-       #swagger.description = 'Envia agora as pendências escolhidas, mesmo as que esgotaram as tentativas: { ids }. 409 se alguma for de catálogo (ainda não enviado pela web) ou a empresa for processada pelo desktop. 433.68.' */
+       #swagger.description = 'Envia agora as pendências escolhidas, mesmo as que esgotaram as tentativas: { ids }. 409 se alguma for de serviço padronizado (ainda enviado pelo desktop) ou a empresa for processada pelo desktop. 433.68.' */
     filaM2.reenviar(req, res);
 });
 router.post('/empresa/:id/fila/enviar', verificarjwt, (req, res) => {
@@ -98,6 +98,12 @@ router.delete('/empresa/:id/fila', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
        #swagger.description = 'Exclui as pendências escolhidas: { ids }, tudo ou nada (404 se alguma não existe mais). Nota, rastreio e cancelamento excluídos ficam marcados como avisados (não voltam à fila). 433.70.' */
     filaM2.excluir(req, res);
+});
+
+router.post('/produto/:id/enviar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Produtos > Mais ações > Enviar à loja Magento 2: põe na fila o produto (PRODUTO + FOTO_PRODUTO) e, se for variação de grade marcada, a grade (GRADE + FOTO_GRADE), nas empresas ligadas e liberadas ao usuário em que está marcado para a loja. 409 sem empresa marcada. { message, empresas: [{ empresa, grade, por (WEB|DESKTOP) }] }. 433.68.' */
+    filaM2.enviarProduto(req, res);
 });
 
 module.exports = router;

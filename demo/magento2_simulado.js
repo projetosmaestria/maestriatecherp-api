@@ -24,6 +24,16 @@
 //        substitui todos os do SKU) | POST products/base-prices | POST products/special-price | special-price-information |
 //        special-price-delete (formato do Magento: 200 com a lista dos itens recusados; customer_group pelo CÓDIGO)
 //   GET  customerGroups/:id                         { id, code } (0 NOT LOGGED IN, 1 General, 2 Wholesale, 3 Retailer)
+//   Catálogo (etapa 6; também em /rest/all/V1):
+//   GET  categories/list?searchCriteria | GET categories/:id | POST categories { category } | PUT categories/:id { category }
+//   GET  products/attributes?searchCriteria (frontend_label, attribute_code) | GET products/attributes/:code (com options)
+//   POST products/attributes/:code/options { option } → "id_<n>" | PUT products/attributes/:code/options/:id → true
+//   GET  products/attribute-sets/sets/list           conjuntos (4 Default, 9 Roupas)
+//   POST/PUT products: conjunto de atributos tem de existir no produto novo; simples novo sem price → 400 (como a loja);
+//        url_key repetida → 400 "URL key for specified store already exists"
+//   GET/POST configurable-products/:sku/options[/all] | PUT .../options/:id | GET .../children | POST .../child { childSku }
+//        (filho sem o valor do atributo configurável → 400; já ligado → 400 "already attached") | DELETE .../children/:childSku
+//   GET/POST products/:sku/media | PUT/DELETE products/:sku/media/:id (base64 conferido; devolve o id)
 //   GET  shipments?searchCriteria (order_id)        envios criados pelo ship | POST shipment/track { entity } (rastreio a mais)
 //   Fatura (invoice): total_invoiced = grand_total; pedido faturado não cancela (cancel devolve false, como o Magento).
 // Autenticação: Authorization: Bearer token-ficticio-magento2, ou OAuth 1.0a (HMAC-SHA256/SHA1) com as CHAVES_OAUTH abaixo
@@ -136,7 +146,15 @@ function dadosIniciais(agora = Date.now()) {
   const fontes = [{ source_code: 'default', name: 'Fonte padrão', enabled: true }, { source_code: 'cd_curitiba', name: 'CD Curitiba', enabled: true }];
   const itensFonte = PRODUTOS.flatMap((p, i) => [{ sku: p.sku, source_code: 'default', quantity: 10 + i * 5, status: 1 }]);
   const grupos = [{ id: 0, code: 'NOT LOGGED IN' }, { id: 1, code: 'General' }, { id: 2, code: 'Wholesale' }, { id: 3, code: 'Retailer' }];
-  return { pedidos, clientes, produtos, estoque, fontes, itensFonte, precosGrupo: [], especiais: [], grupos, envios: [], documentos: [], proximoId: 50000 };
+  const categorias = [{ id: 1, name: 'Root Catalog', parent_id: 0, is_active: true, level: 0 }, { id: 2, name: 'Default Category', parent_id: 1, is_active: true, level: 1 }];
+  const atributos = [
+    { attribute_id: 83, attribute_code: 'manufacturer', frontend_label: 'Fabricante', frontend_input: 'select', options: [{ label: ' ', value: '' }, { label: 'Marca Antiga da Loja', value: '201' }] },
+    { attribute_id: 93, attribute_code: 'color', frontend_label: 'Cor', frontend_input: 'select', options: [{ label: ' ', value: '' }, { label: 'Azul', value: '49' }, { label: 'Preto', value: '50' }] },
+    { attribute_id: 144, attribute_code: 'size', frontend_label: 'Tamanho', frontend_input: 'select', options: [{ label: ' ', value: '' }, { label: 'P', value: '167' }, { label: 'M', value: '168' }] },
+  ];
+  const conjuntos = [{ attribute_set_id: 4, attribute_set_name: 'Default', entity_type_id: 4 }, { attribute_set_id: 9, attribute_set_name: 'Roupas', entity_type_id: 4 }];
+  return { pedidos, clientes, produtos, estoque, fontes, itensFonte, precosGrupo: [], especiais: [], grupos, envios: [], documentos: [], proximoId: 50000,
+    categorias, atributos, conjuntos, opcoesConfig: {}, filhos: {}, midias: {}, proximaOpcao: 500, proximaMidia: 1 };
 }
 
 // ------------------------------------------------------------------------------------------- searchCriteria
@@ -163,7 +181,7 @@ function confere(valor, f) {
   const num = (x) => (x !== '' && !Number.isNaN(Number(x)) ? Number(x) : x);
   const a = num(v); const b = num(alvo);
   switch (c) {
-    case 'eq': return v === alvo;
+    case 'eq': return v.toLowerCase() === alvo.toLowerCase(); // o MySQL da loja compara sem diferenciar maiúsculas
     case 'neq': return v !== alvo;
     case 'in': return alvo.split(',').map((x) => x.trim()).includes(v);
     case 'nin': return !alvo.split(',').map((x) => x.trim()).includes(v);
@@ -219,8 +237,11 @@ function criar() {
     if (caminho.startsWith('/_simulador/')) {
       if (caminho === '/_simulador/estado') {
         return ok(res, {
-          config, chamadas: chamadas.slice(-200), pedidos: dados.pedidos.length, documentos: dados.documentos, envios: dados.envios,
+          config, chamadas: chamadas.slice(-200), totalChamadas: chamadas.length, pedidos: dados.pedidos.length, documentos: dados.documentos, envios: dados.envios,
           estoque: dados.estoque, itensFonte: dados.itensFonte, precos: dados.produtos.map((p) => ({ sku: p.sku, price: p.price })), precosGrupo: dados.precosGrupo, especiais: dados.especiais,
+          categorias: dados.categorias, atributos: dados.atributos, opcoesConfig: dados.opcoesConfig, filhos: dados.filhos,
+          produtos: dados.produtos.map((p) => ({ ...p })),
+          midias: Object.fromEntries(Object.entries(dados.midias).map(([k, v]) => [k, v.map((m) => ({ id: m.id, label: m.label, position: m.position, types: m.types, tamanho: m.tamanho }))])),
         });
       }
       let z;
@@ -324,12 +345,135 @@ function criar() {
       return c ? ok(res, c) : erro(res, 404, 'No such entity with %fieldName = %fieldValue', { fieldName: 'customerId', fieldValue: x[1] });
     }
     if (M === 'GET' && rota === 'products') return ok(res, buscar(dados.produtos, url.searchParams));
+    // ------------------------------------------------------------------------- catálogo (etapa 6)
+    if (M === 'GET' && rota === 'products/attribute-sets/sets/list') return ok(res, buscar(dados.conjuntos, url.searchParams));
+    if (M === 'GET' && rota === 'products/attributes') return ok(res, buscar(dados.atributos.map((a) => ({ ...a, options: undefined })), url.searchParams));
+    if ((x = rota.match(/^products\/attributes\/([^/]+)\/options(?:\/(\d+))?$/))) {
+      const a = dados.atributos.find((y) => y.attribute_code === decodeURIComponent(x[1]));
+      if (!a) return erro(res, 404, 'The attribute with a "%1" attributeCode doesn\'t exist. Verify the attribute and try again.', [decodeURIComponent(x[1])]);
+      const op = (corpo && corpo.option) || {};
+      if (M === 'GET' && !x[2]) return ok(res, a.options);
+      if (M === 'POST' && !x[2]) {
+        const rotulo = String(op.label || '').trim();
+        if (!rotulo) return erro(res, 400, 'The attribute option label is empty. Enter the value and try again.');
+        if (a.options.some((o) => String(o.label).toLowerCase() === rotulo.toLowerCase())) return erro(res, 400, 'Admin store attribute option label "%1" is already exists.', [rotulo]);
+        dados.proximaOpcao += 1;
+        a.options.push({ label: rotulo, value: String(dados.proximaOpcao) });
+        return ok(res, `id_${dados.proximaOpcao}`);
+      }
+      if (M === 'PUT' && x[2]) {
+        const o = a.options.find((y) => y.value === x[2]);
+        if (!o) return erro(res, 404, 'The option with "%1" ID doesn\'t exist.', [x[2]]);
+        o.label = String(op.label || o.label);
+        return ok(res, true);
+      }
+    }
+    if ((x = rota.match(/^products\/attributes\/([^/]+)$/)) && M === 'GET') {
+      const a = dados.atributos.find((y) => y.attribute_code === decodeURIComponent(x[1]));
+      return a ? ok(res, a) : erro(res, 404, 'The attribute with a "%1" attributeCode doesn\'t exist. Verify the attribute and try again.', [decodeURIComponent(x[1])]);
+    }
+    if (M === 'GET' && rota === 'categories/list') return ok(res, buscar(dados.categorias, url.searchParams));
+    if (M === 'POST' && rota === 'categories') {
+      const c = (corpo && corpo.category) || {};
+      if (!c.name || !dados.categorias.some((y) => y.id === Number(c.parent_id))) return erro(res, 400, 'Could not save category');
+      const nova = { id: Math.max(...dados.categorias.map((y) => y.id)) + 1, name: c.name, parent_id: Number(c.parent_id), is_active: c.is_active !== false, include_in_menu: c.include_in_menu !== false };
+      dados.categorias.push(nova);
+      return ok(res, nova);
+    }
+    if ((x = rota.match(/^categories\/(\d+)$/))) {
+      const c = dados.categorias.find((y) => y.id === Number(x[1]));
+      if (!c) return erro(res, 404, 'No such entity with %fieldName = %fieldValue', { fieldName: 'id', fieldValue: x[1] });
+      if (M === 'GET') return ok(res, c);
+      if (M === 'PUT') { const n = (corpo && corpo.category) || {}; ['name', 'is_active', 'include_in_menu'].forEach((k) => { if (n[k] !== undefined) c[k] = n[k]; }); return ok(res, c); }
+    }
+    const atributoDoProduto = (p, codigo) => ((p.custom_attributes || []).find((a) => a.attribute_code === codigo) || {}).value;
+    const salvarProduto = (novo, existente) => {
+      if (!existente && !dados.conjuntos.some((c) => c.attribute_set_id === Number(novo.attribute_set_id))) return [400, 'Invalid attribute set entity type'];
+      if (!existente && (novo.type_id || 'simple') === 'simple' && (novo.price === undefined || novo.price === null)) return [400, 'The "price" attribute value is empty. Set the attribute and try again.'];
+      const chave = atributoDoProduto(novo, 'url_key');
+      if (chave && dados.produtos.some((y) => y.sku !== novo.sku && atributoDoProduto(y, 'url_key') === chave)) return [400, 'URL key for specified store already exists.'];
+      return null;
+    };
+    const mesclar = (atual, n) => {
+      const r = { ...atual, ...n };
+      if (atual && n.custom_attributes) {
+        const m = new Map((atual.custom_attributes || []).map((a) => [a.attribute_code, a]));
+        n.custom_attributes.forEach((a) => m.set(a.attribute_code, a));
+        r.custom_attributes = [...m.values()];
+      }
+      if (atual && n.extension_attributes) r.extension_attributes = { ...(atual.extension_attributes || {}), ...n.extension_attributes };
+      return r;
+    };
+    if ((x = rota.match(/^products\/([^/]+)\/media(?:\/(\d+))?$/))) {
+      const sku = decodeURIComponent(x[1]);
+      if (!dados.produtos.some((y) => y.sku === sku)) return erro(res, 404, 'The product that was requested doesn\'t exist. Verify the product and try again.');
+      const lista = dados.midias[sku] = dados.midias[sku] || [];
+      if (M === 'GET' && !x[2]) return ok(res, lista.map((m) => ({ id: m.id, media_type: 'image', label: m.label, position: m.position, disabled: false, types: m.types, file: m.file })));
+      const e = (corpo && corpo.entry) || {};
+      const tiposUnicos = (tipos) => { (tipos || []).forEach((t) => lista.forEach((m) => { m.types = (m.types || []).filter((y) => y !== t); })); };
+      if (M === 'POST' && !x[2]) {
+        const c = e.content || {};
+        const bin = Buffer.from(String(c.base64_encoded_data || ''), 'base64');
+        if (!bin.length || !['image/jpeg', 'image/png', 'image/gif'].includes(c.type)) return erro(res, 400, 'The image content is invalid. Verify the content and try again.');
+        tiposUnicos(e.types);
+        dados.proximaMidia += 1;
+        lista.push({ id: dados.proximaMidia, label: e.label || '', position: Number(e.position) || 0, types: e.types || [], file: `/s/i/${c.name}`, tamanho: bin.length });
+        return ok(res, dados.proximaMidia);
+      }
+      const m = lista.find((y) => y.id === Number(x[2]));
+      if (!m) return erro(res, 404, 'No image with the provided ID was found. Verify the ID and try again.');
+      if (M === 'PUT') { tiposUnicos(e.types); Object.assign(m, { label: e.label ?? m.label, position: e.position ?? m.position, types: e.types ?? m.types }); return ok(res, true); }
+      if (M === 'DELETE') { dados.midias[sku] = lista.filter((y) => y !== m); return ok(res, true); }
+    }
+    if ((x = rota.match(/^configurable-products\/([^/]+)\/(options\/all|options|options\/(\d+)|children|child|children\/([^/]+))$/))) {
+      const sku = decodeURIComponent(x[1]);
+      const pai = dados.produtos.find((y) => y.sku === sku);
+      if (!pai) return erro(res, 404, 'The product that was requested doesn\'t exist. Verify the product and try again.');
+      if (pai.type_id !== 'configurable') return erro(res, 400, 'This is implemented for the "configurable" configurable product only.');
+      const opcoes = dados.opcoesConfig[sku] = dados.opcoesConfig[sku] || [];
+      const filhos = dados.filhos[sku] = dados.filhos[sku] || [];
+      if (M === 'GET' && x[2] === 'options/all') return ok(res, opcoes);
+      if (M === 'POST' && x[2] === 'options') {
+        const o = (corpo && corpo.option) || {};
+        if (opcoes.some((y) => String(y.attribute_id) === String(o.attribute_id))) return erro(res, 400, 'Something went wrong while saving option.');
+        dados.proximaOpcao += 1;
+        opcoes.push({ ...o, id: dados.proximaOpcao });
+        return ok(res, dados.proximaOpcao);
+      }
+      if (M === 'PUT' && x[3]) {
+        const o = opcoes.find((y) => y.id === Number(x[3]));
+        if (!o) return erro(res, 404, 'Requested option doesn\'t exist');
+        Object.assign(o, (corpo && corpo.option) || {}, { id: o.id });
+        return ok(res, o.id);
+      }
+      if (M === 'GET' && x[2] === 'children') return ok(res, filhos.map((f) => dados.produtos.find((y) => y.sku === f)).filter(Boolean));
+      if (M === 'POST' && x[2] === 'child') {
+        const filho = dados.produtos.find((y) => y.sku === (corpo && corpo.childSku));
+        if (!filho) return erro(res, 404, 'The product that was requested doesn\'t exist. Verify the product and try again.');
+        if (filhos.includes(filho.sku)) return erro(res, 400, 'The product is already attached.');
+        for (const o of opcoes) {
+          const a = dados.atributos.find((y) => String(y.attribute_id) === String(o.attribute_id));
+          if (a && !atributoDoProduto(filho, a.attribute_code)) return erro(res, 400, 'The child product doesn\'t have the "%1" attribute value. Verify the value and try again.', [a.attribute_code]);
+        }
+        filhos.push(filho.sku);
+        return ok(res, true);
+      }
+      if (M === 'DELETE' && x[4]) {
+        const f = decodeURIComponent(x[4]);
+        if (!filhos.includes(f)) return erro(res, 404, 'The option that was requested doesn\'t exist. Verify the entity and try again.');
+        dados.filhos[sku] = filhos.filter((y) => y !== f);
+        return ok(res, true);
+      }
+    }
     if ((x = rota.match(/^products\/([^/]+)$/))) {
       const sku = decodeURIComponent(x[1]);
       const i = dados.produtos.findIndex((p) => p.sku === sku);
       if (M === 'GET') return i >= 0 ? ok(res, dados.produtos[i]) : erro(res, 404, 'The product that was requested doesn\'t exist. Verify the product and try again.');
       if (M === 'PUT') {
-        const novo = { ...(i >= 0 ? dados.produtos[i] : { id: 70 + dados.produtos.length }), ...((corpo && corpo.product) || {}), sku };
+        const n = { ...((corpo && corpo.product) || {}), sku };
+        const falha = salvarProduto(i >= 0 ? mesclar(dados.produtos[i], n) : n, i >= 0);
+        if (falha) return erro(res, falha[0], falha[1]);
+        const novo = i >= 0 ? mesclar(dados.produtos[i], n) : { id: 70 + dados.produtos.length, ...n };
         if (i >= 0) dados.produtos[i] = novo; else dados.produtos.push(novo);
         return ok(res, novo);
       }
@@ -337,8 +481,14 @@ function criar() {
     if (M === 'POST' && rota === 'products') {
       const p = (corpo && corpo.product) || {};
       if (!p.sku) return erro(res, 400, 'The "%1" attribute value is empty. Set the attribute and try again.', ['sku']);
-      const novo = { id: 70 + dados.produtos.length, ...p };
-      dados.produtos.push(novo);
+      const i = dados.produtos.findIndex((y) => y.sku === p.sku);
+      const falha = salvarProduto(i >= 0 ? mesclar(dados.produtos[i], p) : p, i >= 0);
+      if (falha) return erro(res, falha[0], falha[1]);
+      const novo = i >= 0 ? mesclar(dados.produtos[i], p) : { id: 70 + dados.produtos.length, ...p };
+      if (i >= 0) dados.produtos[i] = novo; else {
+        dados.produtos.push(novo);
+        if ((novo.type_id || 'simple') === 'simple') dados.estoque[novo.sku] = { item_id: 300 + dados.produtos.length, product_id: novo.id, stock_id: 1, qty: 0, is_in_stock: false };
+      }
       return ok(res, novo);
     }
     if ((x = rota.match(/^stockItems\/([^/]+)$/)) && M === 'GET') {

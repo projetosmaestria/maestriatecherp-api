@@ -572,8 +572,8 @@ const ASSUNTOS = {
 	magento2: {
 		rotulo: 'Integração Magento 2 (loja virtual)', icone: 'fa-store',
 		sistema: {
-			DEFINICAO_KILO_GRAMA: { ...PRODUTOS_SISTEMA.DEFINICAO_KILO_GRAMA, ajuda: `${PRODUTOS_SISTEMA.DEFINICAO_KILO_GRAMA.ajuda} Na integração Magento 2, com "Gramas (g)" o peso é dividido por 1.000 (a loja trabalha em quilos) no peso bruto do pedido importado da loja; no SAX desktop o peso do produto enviado à loja usa o fator de peso da tela da integração.` },
-			GRAVAR_FOTO: { ...PRODUTOS_SISTEMA.GRAVAR_FOTO, ajuda: `${PRODUTOS_SISTEMA.GRAVAR_FOTO.ajuda} Na integração Magento 2, é daqui que vêm as fotos enviadas à loja (do banco de dados ou da pasta de fotos). O envio de fotos pelo SAX Web entra numa próxima etapa da integração.` },
+			DEFINICAO_KILO_GRAMA: { ...PRODUTOS_SISTEMA.DEFINICAO_KILO_GRAMA, ajuda: `${PRODUTOS_SISTEMA.DEFINICAO_KILO_GRAMA.ajuda} Na integração Magento 2, com "Gramas (g)" o peso é dividido por 1.000 (a loja trabalha em quilos) no peso bruto do pedido importado da loja e no peso do produto enviado à loja pelo SAX Web; com "Não definida", o SAX Web usa o fator de peso da tela da integração (como o SAX desktop sempre faz).` },
+			GRAVAR_FOTO: { ...PRODUTOS_SISTEMA.GRAVAR_FOTO, ajuda: `${PRODUTOS_SISTEMA.GRAVAR_FOTO.ajuda} Na integração Magento 2, é daqui que vêm as fotos enviadas à loja (do banco de dados ou da pasta de fotos); o SAX Web envia só as fotos novas ou alteradas e tira da loja as que saíram do cadastro.` },
 			FOTOS: { ...PRODUTOS_SISTEMA.FOTOS, ajuda: `${PRODUTOS_SISTEMA.FOTOS.ajuda} A integração Magento 2 lê as fotos desta pasta quando elas são gravadas como arquivo.` },
 		},
 	},

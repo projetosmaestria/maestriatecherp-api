@@ -274,3 +274,48 @@ describe('Estoque, preço e retorno à loja (etapas 3 a 5)', () => {
         expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tabela: 'integracao_magento2', acao: 'A' }));
     });
 });
+
+describe('Catálogo (etapa 6)', () => {
+    test('422 com todos os problemas: atributo com código inválido, conjunto zero, fator de peso negativo, característica e atributo de grade inexistentes', async () => {
+        regras.unshift([/FROM teste_publico\.caracteristicas WHERE CODIGO = :c/, []], [/FROM teste_publico\.carac_grade WHERE CODIGO = :c/, (r) => (r.c === 1 ? [{ x: 1 }] : [])]);
+        const r = await pedir(magento2.salvar, {
+            params: { id: '1' },
+            body: {
+                conjunto_atributos_id: 0, atributo_altura: 'Altura Correios', fator_peso: '-1', caracteristica_altura_id: 50,
+                atributos_grade: [{ caracteristica_id: 1, atributo: 'color' }, { caracteristica_id: 9, atributo: 'size' }, { caracteristica_id: 1, atributo: 'Cor!' }],
+            },
+        });
+        expect(r.status).toBe(422);
+        const c = r.corpo.campos.join(' | ');
+        expect(c).toMatch(/Conjunto de atributos inválido/);
+        expect(c).toMatch(/Atributo da altura: use o código/);
+        expect(c).toMatch(/Fator de peso inválido/);
+        expect(c).toMatch(/Característica do produto 50 não existe/);
+        expect(c).toMatch(/Característica da grade 9 não existe/);
+        expect(c).toMatch(/característica 1 repetida/);
+        expect(gravou(/integracao_magento2/)).toBe(false);
+    });
+
+    test('grava as opções do catálogo e troca o de-para de atributos da grade, com auditoria', async () => {
+        linha = { ID: 3, EMPRESA_ID: 1, ATIVO: 'N', URL: 'https://loja.exemplo', AUTENTICACAO: 'BEARER' };
+        regras.unshift([/FROM teste_publico\.carac_grade WHERE CODIGO = :c/, [{ x: 1 }]], [/FROM teste_publico\.caracteristicas WHERE CODIGO = :c/, [{ x: 1 }]]);
+        const r = await pedir(magento2.salvar, {
+            params: { id: '1' },
+            body: { conjunto_atributos_id: 9, categoria_raiz_id: 2, enviar_fotos: 'N', atributo_altura: '', atributo_marca: 'marca_loja', caracteristica_altura_id: 4, fator_peso: '0,001',
+                atributos_grade: [{ caracteristica_id: 1, atributo: 'color' }] },
+        });
+        expect(r.status).toBe(200);
+        const upd = executadas.find((e) => /UPDATE teste_principal\.integracao_magento2 SET/.test(e.sql));
+        expect(upd.repl).toMatchObject({ conjunto: 9, categoriaRaiz: 2, enviarFotos: 'N', atributoAltura: '', atributoMarca: 'marca_loja', caracAltura: 4, fatorPeso: 0.001 });
+        expect(upd.sql).toMatch(/CONJUNTO_ATRIBUTOS_ID = :conjunto/);
+        expect(executadas.some((e) => /DELETE FROM teste_principal\.integracao_magento2_atributo WHERE EMPRESA_ID = :empresa/.test(e.sql))).toBe(true);
+        const ins = executadas.filter((e) => /INSERT INTO teste_principal\.integracao_magento2_atributo/.test(e.sql));
+        expect(ins.map((e) => [e.repl.carac, e.repl.atributo])).toEqual([[1, 'color']]);
+        expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tabela: 'integracao_magento2', acao: 'A' }));
+    });
+
+    test('montar: atributo NULL = código do desktop, vazio = não envia; conjunto sem 4 fixo', () => {
+        const c = configuracao.montar({ EMPRESA_ID: 1, ATIVO: 'S', ATRIBUTO_ALTURA: '', CONJUNTO_ATRIBUTOS_ID: null });
+        expect(c).toMatchObject({ atributoAltura: '', atributoLargura: 'correios_width', atributoMarca: 'manufacturer', conjuntoAtributos: null, categoriaRaiz: 2, enviarFotos: true });
+    });
+});

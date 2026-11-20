@@ -3,8 +3,9 @@ const { QueryTypes } = require('sequelize');
 /*
  * Magento 2 — estoque dos produtos ligados (etapa 3; levantamento, decisão 10).
  *
- * Produto ligado: marcado para a integração na empresa (publico.produto_magento2_filial.INTEGRAR_MAGENTO2 = 'S') e com o
- * SKU da loja em publico.produto_magento2_ids (mesma empresa). Sem SKU não há o que enviar.
+ * Produto ligado: marcado para a integração na empresa (publico.produto_magento2_filial.INTEGRAR_MAGENTO2 = 'S'), ou
+ * variação de uma grade marcada (grade_magento2_filial, etapa 6: a variação vai à loja com a grade), e com o SKU da loja
+ * em publico.produto_magento2_ids (mesma empresa). Sem SKU não há o que enviar.
  *
  * Quantidade: soma, pelos setores de estoque da integração (principal.integracao_magento2_setor_est), do cálculo
  * escolhido em "Sincronizar estoque" (coluna do desktop SINCRONIZAR_ESTOQUE), sempre pela rotina de estoque da API
@@ -52,8 +53,10 @@ async function skusLigados(empresaId, produtos = null) {
     if (lista && !lista.length) return new Map();
     const linhas = await consultar(`SELECT DISTINCT i.PRODUTO_ID AS produto, TRIM(i.MAGENTO2_ID) AS sku
           FROM ${B('publico')}.produto_magento2_ids i
-          JOIN ${B('publico')}.produto_magento2_filial f ON f.PRODUTO_ID = i.PRODUTO_ID AND f.EMPRESA_ID = i.EMPRESA_ID AND f.INTEGRAR_MAGENTO2 = 'S'
+          JOIN ${B('publico')}.cad_prod p ON p.CODIGO = i.PRODUTO_ID
          WHERE i.EMPRESA_ID = :empresa AND TRIM(i.MAGENTO2_ID) NOT IN ('', '0') ${lista ? 'AND i.PRODUTO_ID IN (:lista)' : ''}
+           AND (EXISTS (SELECT 1 FROM ${B('publico')}.produto_magento2_filial f WHERE f.PRODUTO_ID = i.PRODUTO_ID AND f.EMPRESA_ID = i.EMPRESA_ID AND f.INTEGRAR_MAGENTO2 = 'S')
+             OR (IFNULL(p.GRADE, 0) > 0 AND EXISTS (SELECT 1 FROM ${B('publico')}.grade_magento2_filial gf WHERE gf.GRADE_ID = p.GRADE AND gf.EMPRESA_ID = i.EMPRESA_ID AND gf.INTEGRAR_MAGENTO2 = 'S')))
          ORDER BY i.PRODUTO_ID`, { empresa: Number(empresaId), lista });
     const mapa = new Map();
     for (const l of linhas) {

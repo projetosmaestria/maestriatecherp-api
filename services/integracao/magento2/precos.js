@@ -82,6 +82,39 @@ function montar(ctx, skus, config, { hoje = hojeLocal() } = {}) {
     return { problemas, base, especiais, grupos, semPromocao };
 }
 
+/**
+ * Preço de grade (etapa 6): a variação sem linha numa tabela da integração usa a linha da grade (grade_tabprecos, pelo
+ * contexto de grade do serviço de preços). O cadastro de grades copia o preço para as variações; a linha da grade cobre
+ * a variação que ainda não recebeu a cópia. opcoes (testes): gradesDe(produtos) → Map(produto → grade), contextoGrade(grade).
+ */
+async function completarComGrade(ctxs, produtos, tabelas, opcoes = {}) {
+    const faltam = produtos.filter((p) => {
+        const ctx = ctxs.get(p);
+        return tabelas.some((t) => !((ctx && ctx.linhas) || []).some((l) => Number(l.TABELA) === Number(t)));
+    });
+    if (!faltam.length || !tabelas.length) return;
+    const gradesDe = opcoes.gradesDe || (async (ps) => {
+        const { QueryTypes } = require('sequelize');
+        const linhas = await require('../../../databases/sq_principal').query(`SELECT CODIGO AS p, GRADE AS g FROM ${require('../../../utils/banco_empresa').banco('publico')}.cad_prod
+            WHERE CODIGO IN (:ps) AND IFNULL(GRADE, 0) > 0`, { type: QueryTypes.SELECT, replacements: { ps } });
+        return new Map(linhas.map((l) => [Number(l.p), Number(l.g)]));
+    });
+    const contextoGrade = opcoes.contextoGrade || ((g) => require('../../precos').grade.contexto(g));
+    const grades = await gradesDe(faltam);
+    const cache = new Map();
+    for (const p of faltam) {
+        const g = grades.get(p);
+        if (!g) continue;
+        if (!cache.has(g)) cache.set(g, await contextoGrade(g));
+        const cg = cache.get(g);
+        if (!cg) continue;
+        const ctx = ctxs.get(p) || { produto: cg.produto, indice: cg.indice, linhas: [] };
+        const linhas = [...(ctx.linhas || [])];
+        for (const l of cg.linhas || []) if (!linhas.some((x) => Number(x.TABELA) === Number(l.TABELA))) linhas.push(l);
+        ctxs.set(p, { ...ctx, linhas, indice: ctx.indice ?? cg.indice });
+    }
+}
+
 /** Código do grupo de cliente (numérico → GET customerGroups/{id}); cache por chamada. */
 async function codigoDoGrupo(http, grupo, cache) {
     const g = texto(grupo);
@@ -152,6 +185,7 @@ async function enviar(conf, http, produtos, opcoes = {}) {
     const skus = opcoes.skus || (await require('./estoque').skusLigados(conf.empresaId, lista));
     const contexto = opcoes.contexto || ((ps) => require('../../precos').tabelas.contexto(ps));
     const ctxs = lista.length ? await contexto(lista) : new Map();
+    await completarComGrade(ctxs, lista, [config.base, ...grupos.map((g) => g.tabela)].filter(Boolean), opcoes);
     const envio = { base: [], especiais: [], grupos: [] };
     const skuProduto = new Map();
     const semPromocao = [];
@@ -204,4 +238,4 @@ async function enviar(conf, http, produtos, opcoes = {}) {
     return resultado;
 }
 
-module.exports = { enviar, montar, precoDaTabela, codigoDoGrupo, recusasPorSku, hojeLocal };
+module.exports = { enviar, completarComGrade, montar, precoDaTabela, codigoDoGrupo, recusasPorSku, hojeLocal };

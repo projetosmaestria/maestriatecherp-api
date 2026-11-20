@@ -105,3 +105,98 @@ enfileira pedido importado pela web porque não tem `COD_EXTERNO`). Excluir a pe
    e errar de novo não avisa outra vez; pendência renovada pelo SAX volta a ter as 5 tentativas e pode avisar de novo).
 7. **Estoque depois de aprovar ou cancelar pedido** (estoque real): fica como está — vai na próxima movimentação do
    produto ou na conferência noturna.
+
+## Etapa 6 — catálogo SAX → loja (20/11/2026; regras adotadas, a confirmar com o usuário onde marcado ⚠)
+Implementação: `services/integracao/magento2/catalogo.js` (+ `catalogo_dados.js`, `fotos.js`), fila (`fila.js`, objetos
+de catálogo), rota `POST /integracao/magento2/produto/:id/enviar` (Produtos > Mais ações, 433.68), gancho do grupo/subgrupo
+(`services/geral/cadastro_integracoes.js`), do estoque (`services/estoque/integracoes.js`), do preço de grade
+(`services/precos/extensoes.js`) e da Alteração dinâmica; script `script_integracao_magento2.sql` seção 9 e
+`versao_sax/script_integracao_magento2_catalogo.sql`. Endpoints conferidos no `webapi.xml` do Magento 2.4 (Catalog e
+ConfigurableProduct) e nas interfaces (`CategoryRepositoryInterface::save($category)`, `ProductRepositoryInterface::save
+($product)`, `ProductAttributeOptionManagementInterface::add` → string, `ProductAttributeOptionUpdateInterface::update`,
+`ProductAttributeMediaGalleryManagementInterface::create($sku, $entry)` → id, `LinkManagementInterface::addChild($sku,
+$childSku)`, `OptionRepositoryInterface::save($sku, $option)`).
+
+**Fila** — a web processa, nas empresas com `PROCESSADO_POR = 'WEB'`, `MARCA_PRODUTO` (1), `GRUPO_PRODUTO` (2),
+`SUBGRUPO_PRODUTO` (3), `PRODUTO` (5), `FOTO_PRODUTO` (7), `GRADE` (11), `FOTO_GRADE` (12) e `CARACTERISTICA_GRADE`, com as
+mesmas tentativas, esperas e aviso no sino das etapas 3 a 5. Só o serviço padronizado (`PADRONIZADO`, `FOTO_PADRONIZADO`)
+fica com o desktop até a etapa 7. Erro que precisa do usuário (sem conjunto de atributos, SKU repetido, característica sem
+atributo na loja, produto novo sem preço base) vai direto para "aguarda você".
+
+**Ajuste do desktop (decisão 18, substitui o item 5 das respostas das etapas 3 a 5)**: nas empresas com
+`PROCESSADO_POR = 'WEB'`, o desktop deve pular a importação de pedidos e **todas** as pendências `MAGENTO2`, inclusive as de
+catálogo (marca, grupo, subgrupo, produto, fotos, grade), **exceto** `PADRONIZADO` e `FOTO_PADRONIZADO`, que ele continua
+enviando até a etapa 7.
+
+**Regras do catálogo**
+1. Escopo global: produtos, categorias, opções, configuráveis e fotos são gravados por `/rest/all/V1` (gravar pela visão
+   padrão cria valores da visão que escondem as alterações seguintes). Leituras pela URL configurada.
+2. Marca: opção do atributo da marca (padrão `manufacturer`, configurável), procurada pelo nome (sem diferenciar
+   maiúsculas) antes de criar, criada uma vez e guardada **por empresa** em `principal.magento2_vinculo` (decisão 12; o
+   `cad_pmar.MAGENTO2_ID` do desktop é global e não é usado nem alterado). Nome alterado no SAX = rótulo atualizado
+   (`PUT .../options/{id}`). Só no rótulo do admin (store 0); o desktop gravava também o da loja 1 fixo.
+3. Categorias: grupo debaixo da "categoria raiz" da integração (padrão 2), subgrupo debaixo do grupo, com o corpo do
+   Magento (`{"category": {parent_id, name, is_active, include_in_menu}}`), não o da Wapstore; procura pelo nome debaixo da
+   mãe antes de criar (não duplica o que o desktop criou); grupo/subgrupo inativo = categoria inativa. Vínculo por empresa.
+   Grupo e subgrupo gravados pela web com "Site" geram a pendência (o desktop tem o envio, mas nunca enfileirava).
+4. Marca e categorias do produto são criadas na hora quando ainda não existem na loja (não precisa esperar a pendência
+   da marca/grupo nem marcar "Site").
+5. Produto simples: SKU = o gravado em `produto_magento2_ids` da empresa; sem ele, Nº original (sem Nº original: o código
+   do produto ⚠ — o desktop mandava SKU vazio e dava erro); SKU já usado por outro produto/grade da empresa = erro para o
+   usuário. Cria (`POST /V1/products`) quando o SKU não existe na loja e atualiza (`PUT /V1/products/{sku}`) quando existe.
+   Nome = descrição do e-commerce (ou a descrição); `status` = produto ativo e "ativo no painel"; `visibility` da filial (1
+   na variação); `attribute_set_id` da integração — **produto novo sem conjunto configurado não é criado** (sem 4 fixo);
+   produto existente não muda de conjunto se nada estiver configurado. Peso em kg pela `DEFINICAO_KILO_GRAMA` (gramas ÷
+   1.000; "não definida" usa o `FATOR_PESO_PRODUTO` do desktop, se houver). Medidas pelas características do desktop
+   (`CARACTERISTICA_*_ID`), **com a altura** (defeito 8), em códigos de atributo configuráveis (padrões do desktop:
+   `correios_width`, `correios_height`, `correios_depth`, `codigo_de_barras` = Nº do fabricante; vazio = não envia).
+   `website_ids` = lojas do produto no desktop ou o site da integração; `category_links` = grupo e subgrupo; `description`
+   = HTML do e-commerce.
+6. Preço e estoque continuam pelas rotinas das etapas 3 e 4: o produto **novo** vai com o preço base (o Magento exige
+   preço para criar; sem preço na tabela base nem na grade = erro para o usuário) e põe na fila `PRECO_PRODUTO`,
+   `ESTOQUE_PRODUTO` e `FOTO_PRODUTO`. No produto existente o preço não vai no corpo. `url_key` só no produto novo
+   (nome + SKU), porque as variações de grade têm o mesmo nome e a loja recusa chave de URL repetida ⚠.
+7. Grade → produto configurável (decisão 12): SKU do pai = `grade_magento2_ids` ou Nº original da grade ou `GRADE-<código>`;
+   atributos pelas características da grade (de-para da integração, tabela `integracao_magento2_atributo`; sem linha,
+   procura pelo rótulo e depois pelo código, como o desktop); valor da característica sem o prefixo "XXX:" (como o desktop)
+   vira opção do atributo, criada quando falta; variações como simples (visibilidade 1, SKU = Nº do fabricante; faltando,
+   repetido ou igual ao do pai: Nº original + valores, sem o prefixo ⚠ — o desktop deixava "TAM:P" no SKU); opções
+   configuráveis (`POST/PUT configurable-products/{sku}/options`) com os valores das variações ativas; ligação pai × filhos
+   (`POST .../child`, "já ligado" aceito); **variação inativa sai do pai e fica desativada** (o desktop só não a ligava).
+   `PRODUTO` de uma variação de grade marcada envia a grade inteira.
+8. Variações contam como "produto ligado" para estoque e preço quando a grade está marcada na empresa (o desktop exigia a
+   marcação de cada variação): `skusLigados`, gancho do estoque e do preço.
+9. **Preço de grade** (pendente da etapa 4): gravar o preço da grade (`aoGravarPreco({ grade })`) põe na fila o preço de
+   cada variação; a variação sem linha numa tabela da integração usa a linha da grade (`grade_tabprecos`).
+10. Fotos: só as novas ou com conteúdo alterado (SHA-1 em `principal.magento2_foto` com o id na loja); mudou só a ordem =
+    `PUT` do item sem reenviar a imagem; a que saiu do SAX é removida da loja; a 1ª é a principal (image, small_image,
+    thumbnail). Lidas como o SAX grava (`GRAVAR_FOTO`/`FOTOS`: imagem no banco ou arquivo na pasta que o servidor da API
+    enxerga); foto ilegível = erro e nada é mexido na loja. Na **primeira** sincronização de um SKU pela web, as imagens que
+    já estavam na loja (enviadas pelo desktop, que apagava e reenviava tudo) são removidas; depois disso, imagem incluída
+    direto na loja não é mexida ⚠. Fotos da grade (configurável) = fotos da 1ª variação ativa (o desktop não enviava).
+    Opção "Enviar as fotos" na integração (`ENVIAR_FOTOS`, padrão sim).
+11. "Enviar à loja Magento 2" em Produtos > Mais ações (433.68): põe na fila o produto e as fotos (e a grade, se for
+    variação de grade marcada) nas empresas ligadas e liberadas ao usuário em que está marcado. A marcação para a loja
+    continua no desktop (Integrações > Magento 2 do produto/grade) ⚠.
+12. Alteração dinâmica de produtos passa a gerar `PRODUTO` (5) e, na variação de grade marcada, `GRADE` (11) para o
+    Magento 2.
+
+**Perguntas ao usuário**
+1. ⚠ Produto sem Nº original: SKU = código do produto (o desktop dava erro). Serve?
+2. ⚠ `url_key` = nome + SKU nos produtos criados pela web (evita o erro de URL repetida nas variações). Os produtos que
+   já estão na loja não mudam de URL. Serve, ou a loja tem regra própria de URL?
+3. ⚠ Imagens incluídas direto na loja: removidas só na primeira sincronização de fotos pela web do SKU; depois, ficam.
+4. ⚠ Marcar o produto/grade para a loja (Integrações > Magento 2 do cadastro) na web: fica para uma próxima etapa?
+5. ⚠ O código da marca/categoria passa a ser por empresa (`magento2_vinculo`); o `MAGENTO2_ID` global do desktop não é
+   mais lido pela web. Uma empresa que já usava o desktop é religada pelo nome, sem duplicar.
+6. A versão do desktop da seção 9 (`versao_sax/script_integracao_magento2_catalogo.sql`) precisa de número reservado e
+   autorização para entrar na `versao_script_sax`; o ajuste do desktop (pular catálogo das empresas WEB) continua pendente.
+
+## Etapa 6 — respostas do usuário (20/11/2026, recomendadas)
+1. Produto sem Nº original vai com o código do produto como SKU.
+2. Produtos criados pela web levam `url_key` = nome + SKU; os que já estão na loja não mudam.
+3. Imagens antigas da loja são removidas só na primeira sincronização de fotos pela web.
+4. A marcação do produto/grade para a loja passa a ser feita também na web, junto da etapa 7.
+5. O código da marca e das categorias passa a ser por empresa; a web não lê o `MAGENTO2_ID` global do desktop.
+As decisões tomadas pelo agente na etapa 6 (escopo global, preço base no produto novo, fotos da 1ª variação ativa etc.)
+ficam aprovadas junto.

@@ -129,7 +129,26 @@ function montar(l, env = process.env) {
         enviarRastreio: texto(l.ENVIAR_RASTREIO).toUpperCase() !== 'N',
         enviadoAoFaturar: texto(l.ATUALIZA_PEDIDO_ENVIADO_FATURAR).toUpperCase() === 'S',
         enviarCancelamento: texto(l.ENVIAR_CANCELAMENTO).toUpperCase() !== 'N',
+        // Catálogo (etapa 6). Atributos: NULL = o código padrão do desktop; vazio = não envia
+        conjuntoAtributos: Number(l.CONJUNTO_ATRIBUTOS_ID) || null,
+        categoriaRaiz: Number(l.CATEGORIA_RAIZ_ID) || 2,
+        enviarFotos: texto(l.ENVIAR_FOTOS).toUpperCase() !== 'N',
+        atributoMarca: texto(l.ATRIBUTO_MARCA) || 'manufacturer',
+        atributoLargura: atributo(l.ATRIBUTO_LARGURA, 'correios_width'),
+        atributoAltura: atributo(l.ATRIBUTO_ALTURA, 'correios_height'),
+        atributoComprimento: atributo(l.ATRIBUTO_COMPRIMENTO, 'correios_depth'),
+        atributoCodigoBarras: atributo(l.ATRIBUTO_CODIGO_BARRAS, 'codigo_de_barras'),
+        caracteristicaLargura: Number(l.CARACTERISTICA_LARGURA_ID) || null,
+        caracteristicaAltura: Number(l.CARACTERISTICA_ALTURA_ID) || null,
+        caracteristicaComprimento: Number(l.CARACTERISTICA_COMPRIMENTO_ID) || null,
+        fatorPeso: Number(l.FATOR_PESO_PRODUTO) > 0 ? Number(l.FATOR_PESO_PRODUTO) : null,
     };
+}
+
+/** Código de atributo da loja: NULL/undefined = o padrão do desktop; texto vazio = não enviar. */
+function atributo(v, padrao) {
+    if (v === null || v === undefined) return padrao;
+    return texto(v);
 }
 
 /** A configuração tem o necessário para autenticar? */
@@ -184,6 +203,18 @@ function paraTela(conf, l) {
         enviar_rastreio: conf.enviarRastreio ? 'S' : 'N',
         enviado_ao_faturar: conf.enviadoAoFaturar ? 'S' : 'N',
         enviar_cancelamento: conf.enviarCancelamento ? 'S' : 'N',
+        conjunto_atributos_id: conf.conjuntoAtributos,
+        categoria_raiz_id: conf.categoriaRaiz,
+        enviar_fotos: conf.enviarFotos ? 'S' : 'N',
+        atributo_marca: conf.atributoMarca,
+        atributo_largura: conf.atributoLargura,
+        atributo_altura: conf.atributoAltura,
+        atributo_comprimento: conf.atributoComprimento,
+        atributo_codigo_barras: conf.atributoCodigoBarras,
+        caracteristica_largura_id: conf.caracteristicaLargura,
+        caracteristica_altura_id: conf.caracteristicaAltura,
+        caracteristica_comprimento_id: conf.caracteristicaComprimento,
+        fator_peso: conf.fatorPeso,
         data_alteracao_web: l ? l.DATA_ALTERACAO_WEB || null : null,
     };
 }
@@ -204,7 +235,9 @@ async function linha(empresaId, transaction) {
                TABELA_PRECO_PEDIDO_ID, VENDEDOR_PADRAO_ID, SETOR_PEDIDO_ID, TRANSPORTADORA_PADRAO_ID, FRETE_PEDIDO, ATRIBUTO_DOCUMENTO,
                INTEGRA_TRANSPORTADORA_ESTADO, INTEGRAR_ESTOQUE, INTEGRAR_PRECO, SINCRONIZAR_ESTOQUE, CONVERT(FORMULA_ESTOQUE USING utf8) AS FORMULA_ESTOQUE,
                ATUALIZA_PEDIDO_ENVIADO_FATURAR, ENVIAR_FATURA, COMENTARIO_FATURADO, STATUS_FATURADO, NOTIFICAR_CLIENTE, ENVIAR_RASTREIO,
-               ENVIAR_CANCELAMENTO, CONFERENCIA_NOTURNA, DATE_FORMAT(ULTIMA_CONFERENCIA, '%Y-%m-%d %H:%i:%s') AS ULTIMA_CONFERENCIA
+               ENVIAR_CANCELAMENTO, CONFERENCIA_NOTURNA, DATE_FORMAT(ULTIMA_CONFERENCIA, '%Y-%m-%d %H:%i:%s') AS ULTIMA_CONFERENCIA,
+               CONJUNTO_ATRIBUTOS_ID, CATEGORIA_RAIZ_ID, ENVIAR_FOTOS, ATRIBUTO_MARCA, ATRIBUTO_LARGURA, ATRIBUTO_ALTURA, ATRIBUTO_COMPRIMENTO,
+               ATRIBUTO_CODIGO_BARRAS, CARACTERISTICA_LARGURA_ID, CARACTERISTICA_ALTURA_ID, CARACTERISTICA_COMPRIMENTO_ID, FATOR_PESO_PRODUTO
           FROM ${bancoEmpresa.banco('principal')}.integracao_magento2
          WHERE EMPRESA_ID = :empresaId
          ORDER BY (ATIVO = 'S') DESC, ID
@@ -260,7 +293,19 @@ async function tabelasPreco(integracaoId, transaction) {
     return linhas.map((l) => ({ tabela: Number(l.tabela), grupo: texto(l.grupo), descricao: l.descricao || '' }));
 }
 
+/** Característica da grade → código do atributo configurável na loja (integracao_magento2_atributo): Map(carac → código). */
+async function atributosGrade(empresaId, transaction) {
+    const { principal, bancoEmpresa } = db();
+    let linhas = [];
+    try {
+        linhas = await principal.query(`SELECT a.CARACTERISTICA_ID AS carac, TRIM(a.ATRIBUTO) AS atributo FROM ${bancoEmpresa.banco('principal')}.integracao_magento2_atributo a
+            WHERE a.EMPRESA_ID = :empresa ORDER BY a.CARACTERISTICA_ID`, { type: QueryTypes.SELECT, replacements: { empresa: Number(empresaId) || 0 }, transaction });
+    } catch (e) { linhas = []; }
+    return new Map(linhas.filter((l) => texto(l.atributo)).map((l) => [Number(l.carac), texto(l.atributo)]));
+}
+
 module.exports = {
+    atributosGrade, atributo,
     CAMPOS_SEGREDO, AUTENTICACOES, MODOS_ESTOQUE, FRETES, CALCULOS_ESTOQUE, ErroConfiguracao, setoresEstoque, tabelasPreco,
     ambienteCifra, cifraDisponivel, cifrarCredenciais, decifrarCredenciais, urlRest, montar, acessoCompleto, paraTela,
     linha, configuracao, empresasDaWeb, deparaPagamentos,

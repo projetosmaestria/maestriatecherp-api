@@ -68,6 +68,16 @@ function searchCriteria({ filtros = [], ordem = [], pageSize = POR_PAGINA, curre
     return q;
 }
 
+/**
+ * Base da API no escopo global (todas as visões de loja): /rest/all/V1. O catálogo grava por aqui — gravado pela visão
+ * padrão (/rest/V1 ou /rest/<loja>/V1), o Magento cria valores próprios daquela visão (nome, descrição...), que depois
+ * escondem as alterações feitas no escopo global.
+ */
+function urlGlobal(base) {
+    const b = String(base || '').replace(/\/+$/, '');
+    return /\/rest(\/[^/]+)?\/V1$/i.test(b) ? b.replace(/\/rest(\/[^/]+)?\/V1$/i, '/rest/all/V1') : b;
+}
+
 function montarUrl(base, caminho, query) {
     const url = new URL(`${base.replace(/\/+$/, '')}/${String(caminho).replace(/^\/+/, '')}`);
     Object.entries(query || {}).forEach(([k, v]) => { if (v !== undefined && v !== null) url.searchParams.append(k, String(v)); });
@@ -113,14 +123,14 @@ function criarCliente(conf, opcoes = {}) {
     }
 
     /** Uma chamada. Devolve o JSON (ou null sem corpo). Erro: ErroMagento2 com status. */
-    async function chamar(metodo, caminho, { query = null, corpo = undefined } = {}) {
+    async function chamar(metodo, caminho, { query = null, corpo = undefined, global = false } = {}) {
         const m = String(metodo || 'GET').toUpperCase();
         if (!acessoCompleto(conf)) throw new ErroMagento2('O acesso à loja Magento não foi configurado (URL e token, ou as 4 chaves OAuth).', 0, { configuracao: true });
-        const url = montarUrl(conf.urlRest, caminho, query);
+        const url = montarUrl(global ? urlGlobal(conf.urlRest) : conf.urlRest, caminho, query);
         if (!chamadaPermitida(url, env)) {
             throw new ErroMagento2('As chamadas à loja Magento estão desligadas neste servidor (falta liberar no servidor da API: MAGENTO2_LIBERADO=S).', 0, { desligado: true });
         }
-        const rotaLog = `${caminho}${query && Object.keys(query).length ? '?f' : ''}`;
+        const rotaLog = `${global ? 'all:' : ''}${caminho}${query && Object.keys(query).length ? '?f' : ''}`;
         for (let tentativa = 1; ; tentativa += 1) {
             const inicio = Date.now();
             let resposta = null;
@@ -183,4 +193,4 @@ function criarCliente(conf, opcoes = {}) {
     return { chamar, listarTodos, conf };
 }
 
-module.exports = { criarCliente, chamadaPermitida, searchCriteria, montarUrl, esperaAntes, mensagemDoMagento, ErroMagento2, TENTATIVAS, POR_PAGINA };
+module.exports = { criarCliente, chamadaPermitida, searchCriteria, montarUrl, urlGlobal, esperaAntes, mensagemDoMagento, ErroMagento2, TENTATIVAS, POR_PAGINA };

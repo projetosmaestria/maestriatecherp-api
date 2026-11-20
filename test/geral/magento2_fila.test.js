@@ -198,10 +198,11 @@ describe('Fila: tentativas', () => {
         expect(fila.podeTentar(local(5, 999), { agora, manual: true })).toBe(true);
     });
 
-    test('pendência renovada pelo SAX depois do erro volta a ter as 5 tentativas; catálogo não é enviado pela web', () => {
+    test('pendência renovada pelo SAX depois do erro volta a ter as 5 tentativas; só o padronizado não é enviado pela web', () => {
         expect(fila.tentativasDe(p({ resultado: 'x', conteudo: JSON.stringify({ cadastro: '2026-11-19 08:00:00', tentativas: 5 }) }))).toBe(0);
-        expect(fila.situacao(p({ objeto: 'PRODUTO' }))).toBe('catalogo');
-        expect(fila.podeTentar(p({ objeto: 'FOTO_PRODUTO' }), { manual: true })).toBe(false);
+        expect(fila.situacao(p({ objeto: 'PRODUTO' }))).toBe('aguardando'); // catálogo pela web desde a etapa 6
+        expect(fila.situacao(p({ objeto: 'PADRONIZADO' }))).toBe('catalogo');
+        expect(fila.podeTentar(p({ objeto: 'FOTO_PADRONIZADO' }), { manual: true })).toBe(false);
         expect(fila.situacao(p({ resultado: 'aguardando NF-e', conteudo: json({ aguardar: true, tentativas: 0 }) }))).toBe('aguardando');
     });
 
@@ -361,8 +362,19 @@ describe('Gancho do serviço de preços', () => {
         const ins = executadas.find((e) => /INSERT INTO teste_principal\.pendencias_integracao/.test(e.sql));
         expect(ins.sql).toMatch(/'PRECO_PRODUTO', 'MAGENTO2', NOW\(\), i\.EMPRESA_ID, 6/);
         expect(ins.sql).toMatch(/INTEGRAR_PRECO, 'S'\) <> 'N'/);
-        expect(ins.repl).toEqual({ produto: 101, tabelas: [1, 2] });
+        expect(ins.repl).toEqual({ produto: 101, grade: 0, tabelas: [1, 2] });
+        expect(ins.sql).toMatch(/p\.CODIGO = :produto/);
         expect(ins.transaction).toBe(tx);
+    });
+
+    test('preço de grade (etapa 6): põe na fila o preço de cada variação da grade marcada', async () => {
+        regras.push([/information_schema\.TABLES/, [{ t: 'integracao_magento2' }, { t: 'integracao_magento2_tabela_preco' }]], [/INSERT INTO teste_principal\.pendencias_integracao/, [{ affectedRows: 3 }]]);
+        const n = await extensoes.aoGravarPreco({ grade: 40, tabelas: [1], origem: 'G', transaction: { sequelize: require('../../databases/sq_principal') } });
+        const ins = executadas.find((e) => /INSERT INTO teste_principal\.pendencias_integracao/.test(e.sql));
+        expect(n).toBe(3);
+        expect(ins.sql).toMatch(/p\.GRADE = :grade/);
+        expect(ins.sql).toMatch(/grade_magento2_filial gf WHERE gf\.GRADE_ID = p\.GRADE/);
+        expect(ins.repl).toMatchObject({ grade: 40, tabelas: [1] });
     });
 
     test('falha ao gravar a pendência não interrompe a gravação do preço', async () => {
@@ -401,11 +413,11 @@ describe('Rotas da fila', () => {
         expect(r.corpo.erros).toHaveLength(1);
     });
 
-    test('reenviar pendência de catálogo: 409 e nada é enviado', async () => {
-        regras.push([/FROM teste_principal\.pendencias_integracao WHERE API = 'MAGENTO2' AND EMPRESA_ID = :empresa AND ID IN/, [linhaFila({ objeto: 'FOTO_PRODUTO' })]]);
+    test('reenviar pendência de serviço padronizado (ainda do desktop): 409 e nada é enviado', async () => {
+        regras.push([/FROM teste_principal\.pendencias_integracao WHERE API = 'MAGENTO2' AND EMPRESA_ID = :empresa AND ID IN/, [linhaFila({ objeto: 'FOTO_PADRONIZADO' })]]);
         const r = await pedir(filaCtl.reenviar, { params: { id: '1' }, body: { ids: [1] } });
         expect(r.status).toBe(409);
-        expect(r.corpo.message).toMatch(/catálogo/);
+        expect(r.corpo.message).toMatch(/padronizado/);
     });
 
     test('excluir: tudo ou nada (404 se uma sumiu) e auditoria de cada uma; nota excluída fica marcada como avisada', async () => {

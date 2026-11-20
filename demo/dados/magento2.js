@@ -11,6 +11,9 @@
 // fictícios, gravados direto no banco só para a tela) com comentário, fatura e envio na loja, um pedido cancelado pela tela
 // de Vendas e cancelado na loja, e pendências com erro de propósito (SKU que não existe na loja; cancelamento de pedido já
 // faturado na loja) para a listagem da fila e os prints.
+// Etapa 6 (catálogo): opções do catálogo (conjunto "Roupas", medidas pelas características, "Tamanho de roupa/luva" →
+// size), dois produtos simples com fotos fictícias (PNG gerado aqui), duas grades enviadas como configuráveis ("Cor" achado
+// pelo nome, tamanhos pelo de-para) e duas com erro de propósito (característica sem atributo na loja; sem preço base).
 // Sozinho: node demo/dados/magento2.js [--limpar]   (com a API demo e o simulador no ar: demo/subir.sh)
 const u = require('./util');
 
@@ -35,6 +38,13 @@ async function limpar() {
   if (await u.existeTabela('principal', 'pedido_magento2')) await u.sql(`DELETE FROM ${T('principal', 'pedido_magento2')}`);
   if (await u.existeTabela('xlog', 'log_magento2')) await u.sql(`DELETE FROM ${T('xlog', 'log_magento2')}`);
   await u.sql(`DELETE FROM ${T('principal', 'integracao_magento2')}`);
+  // Catálogo (etapa 6)
+  for (const t of ['magento2_vinculo', 'magento2_foto', 'integracao_magento2_atributo']) if (await u.existeTabela('principal', t)) await u.sql(`DELETE FROM ${T('principal', t)}`);
+  await u.sql(`DELETE FROM ${T('publico', 'produto_magento2_ids')} WHERE EMPRESA_ID = 1`).catch(() => {});
+  await u.sql(`DELETE FROM ${T('publico', 'produto_magento2_filial')} WHERE EMPRESA_ID = 1`).catch(() => {});
+  await u.sql(`DELETE FROM ${T('publico', 'grade_magento2_ids')} WHERE EMPRESA_ID = 1`).catch(() => {});
+  await u.sql(`DELETE FROM ${T('publico', 'grade_magento2_filial')} WHERE EMPRESA_ID = 1`).catch(() => {});
+  await u.sql(`DELETE FROM ${T('publico', 'fotos_prod')} WHERE DESCRICAO LIKE ?`, [`${MARCA_FOTO}%`]).catch(() => {});
 }
 
 function aviso(ctx, texto) {
@@ -98,7 +108,8 @@ async function gerar(ctx) {
 // ------------------------------------------------------------------------------------------- pedidos (etapa 2)
 
 const SKUS = ['MAG-CAM-001', 'MAG-CAL-002', 'MAG-TEN-003', 'MAG-BON-004', 'MAG-MOC-005', 'MAG-GAR-006'];
-const MARCA_NOTA = 'MAGENTO2-DEMO'; // cad_nf.NUMERO_CLI_FOR das notas fictícias do demo (o --limpar apaga só elas)
+const MARCA_NOTA = 'MAGENTO2-DEMO';
+const MARCA_FOTO = 'Loja demo'; // fotos_prod.DESCRICAO das fotos fictícias do catálogo (o --limpar apaga só elas) // cad_nf.NUMERO_CLI_FOR das notas fictícias do demo (o --limpar apaga só elas)
 const DIA = 86400000;
 
 async function simulador(rota, corpo) {
@@ -184,6 +195,7 @@ async function gerarPedidos(ctx, sim) {
   const r2 = await u.api('POST', '/integracao/magento2/empresa/1/sincronizar', {}, { tolerar: true });
   if (!ctx || !ctx.avisos) console.log('Magento 2: 1ª importação:', r1 && r1.message, '| 2ª:', r2 && r2.message);
   await gerarRetorno(ctx, produtos, setor);
+  await gerarCatalogo(ctx, produtos);
 }
 
 // ------------------------------------------------------------------------------------------- etapas 3 a 5
@@ -240,7 +252,81 @@ async function gerarRetorno(ctx, produtos, setor) {
   if (!ctx || !ctx.avisos) console.log('Magento 2: fila:', r && r.message);
 }
 
-module.exports = { gerar, limpar, faturarNoDemo, MARCA_NOTA };
+// ------------------------------------------------------------------------------------------- etapa 6 (catálogo)
+
+/** PNG fictício (lado × lado, uma cor com faixa diagonal), gerado aqui para não depender de arquivo. */
+function pngDemo(cor, lado = 48) {
+  const zlib = require('zlib');
+  const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k += 1) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+  const bloco = (tipo, d) => { const t = Buffer.concat([Buffer.from(tipo), d]); const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const k = Buffer.alloc(4); k.writeUInt32BE(crc(t)); return Buffer.concat([l, t, k]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(lado, 0); ihdr.writeUInt32BE(lado, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const linhas = [];
+  for (let y = 0; y < lado; y += 1) {
+    const l = [0];
+    for (let x = 0; x < lado; x += 1) { const faixa = Math.abs(x - y) < 6; l.push(faixa ? 255 : cor[0], faixa ? 255 : cor[1], faixa ? 255 : cor[2]); }
+    linhas.push(Buffer.from(l));
+  }
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), bloco('IHDR', ihdr), bloco('IDAT', zlib.deflateSync(Buffer.concat(linhas))), bloco('IEND', Buffer.alloc(0))]);
+}
+
+/** Grava fotos fictícias no produto (fotos_prod, imagem no banco). */
+async function fotosDemo(produto, cores) {
+  const T = u.T;
+  await u.sql(`DELETE FROM ${T('publico', 'fotos_prod')} WHERE PRODUTO = ? AND DESCRICAO LIKE ?`, [produto, `${MARCA_FOTO}%`]);
+  const [m] = await u.sql(`SELECT IFNULL(MAX(SEQ), 0) s FROM ${T('publico', 'fotos_prod')} WHERE PRODUTO = ?`, [produto]);
+  let seq = Number(m.s);
+  for (const [i, cor] of cores.entries()) {
+    seq += 1;
+    await u.sql(`INSERT INTO ${T('publico', 'fotos_prod')} (PRODUTO, SEQ, DESCRICAO, FOTO) VALUES (?, ?, ?, ?)`, [produto, seq, `${MARCA_FOTO} ${i + 1}`, pngDemo(cor)]);
+  }
+}
+
+/** Marca na empresa 1 um produto (ou uma grade) para a loja. */
+async function marcarParaLoja(tipo, id) {
+  const T = u.T;
+  const [tabela, coluna] = tipo === 'grade' ? ['grade_magento2_filial', 'GRADE_ID'] : ['produto_magento2_filial', 'PRODUTO_ID'];
+  await u.sql(`INSERT INTO ${T('publico', tabela)} (${coluna}, EMPRESA_ID, INTEGRAR_MAGENTO2, ATIVO_PAINEL, VISIBILIDADE) VALUES (?, 1, 'S', 'S', '4')
+    ON DUPLICATE KEY UPDATE INTEGRAR_MAGENTO2 = 'S'`, [id]);
+}
+
+async function gerarCatalogo(ctx, usados) {
+  const T = u.T;
+  if (!(await u.existeTabela('principal', 'magento2_vinculo'))) { aviso(ctx, 'Magento 2: rode a seção 9 do scripts_banco/script_integracao_magento2.sql no demo (catálogo)'); return; }
+  const carac = async (nome) => ((await u.sql(`SELECT CODIGO c FROM ${T('publico', 'caracteristicas')} WHERE DESCRICAO = ?`, [nome]))[0] || {}).c || null;
+  const tamanhos = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'carac_grade')} WHERE DESCRICAO IN ('Tamanho de roupa', 'Tamanho de luva') ORDER BY CODIGO`);
+  const largura = await carac('Largura'); const altura = await carac('Espessura'); const comprimento = await carac('Comprimento');
+  await u.api('PUT', '/integracao/magento2/empresa/1', {
+    conjunto_atributos_id: 9, categoria_raiz_id: 2, enviar_fotos: 'S', caracteristica_largura_id: largura, caracteristica_altura_id: altura, caracteristica_comprimento_id: comprimento,
+    atributos_grade: tamanhos.map((t) => ({ caracteristica_id: t.c, atributo: 'size' })),
+  }, { tolerar: true });
+  // Produtos simples (fora de grade, com marca, grupo e Nº original), com medidas e fotos fictícias
+  const ids = usados.map((p) => Number(p.c));
+  const simples = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_prod')} WHERE IFNULL(GRADE, 0) = 0 AND IFNULL(ATIVO, 'S') <> 'N' AND TRIM(NUM_ORIGINAL) <> ''
+    AND MARCA > 0 AND GRUPO > 0 AND IFNULL(BLOQ_RECALC, 'N') <> 'S' ${ids.length ? `AND CODIGO NOT IN (${ids.join(',')})` : ''} ORDER BY CODIGO LIMIT 2`);
+  for (const [i, p] of simples.entries()) {
+    await marcarParaLoja('produto', p.c);
+    for (const [c, v] of [[largura, 30 + i * 5], [altura, 12], [comprimento, 45]]) {
+      if (c) await u.sql(`INSERT INTO ${T('publico', 'carac_prod')} (PRODUTO, CARAC, VALOR) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE VALOR = VALUES(VALOR)`, [p.c, c, `${v},0000000`]);
+    }
+    await fotosDemo(p.c, i === 0 ? [[38, 82, 101], [214, 120, 40]] : [[60, 130, 80]]);
+    await u.api('POST', `/integracao/magento2/produto/${p.c}/enviar`, {}, { tolerar: true });
+  }
+  // Grades: "Cor" (atributo achado pelo nome), "Tamanho de roupa/luva" (de-para → size); erros de propósito: "Grão da lixa" sem
+  // atributo na loja e o rodapé sem preço na tabela do preço base (a loja exige preço no produto novo)
+  const grades = await u.sql(`SELECT g.CODIGO c, TRIM(g.DESCRICAO) d FROM ${T('publico', 'grades')} g WHERE TRIM(g.DESCRICAO) IN ('Luva nitrílica multiuso', 'Calça de brim profissional', 'Lixa d''água', 'Rodapé de poliestireno 10 cm (barra 2,4 m)')`);
+  for (const g of grades) {
+    await marcarParaLoja('grade', g.c);
+    const [v] = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_prod')} WHERE GRADE = ? AND IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 1`, [g.c]);
+    if (v && /Luva|Calça/.test(g.d)) await fotosDemo(v.c, [[180, 40, 40]]);
+    if (v) await u.api('POST', `/integracao/magento2/produto/${v.c}/enviar`, {}, { tolerar: true });
+  }
+  // Três rodadas: catálogo; depois preço, estoque e fotos dos SKUs novos
+  let r;
+  for (let i = 0; i < 3; i += 1) r = await u.api('POST', '/integracao/magento2/empresa/1/fila/enviar', {}, { tolerar: true });
+  if (!ctx || !ctx.avisos) console.log('Magento 2: catálogo:', r && r.message);
+}
+
+module.exports = { gerar, limpar, faturarNoDemo, MARCA_NOTA, pngDemo, fotosDemo, marcarParaLoja };
 
 if (require.main === module) {
   (async () => {

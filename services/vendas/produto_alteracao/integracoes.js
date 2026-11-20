@@ -74,6 +74,24 @@ const REGRAS_ALTERACAO = [
 		},
 	},
 	{
+		// Magento 2 (InserePendenciaIntegracaoMagento2): produto marcado na filial → PRODUTO; variação de grade marcada → GRADE
+		api: 'MAGENTO2', precisa: (e) => e.principal.has('integracao_magento2') && e.publico.has('produto_magento2_filial'),
+		async linhas(t, codigos, c) {
+			const ps = await consultar(`SELECT DISTINCT pm.PRODUTO_ID id, i.EMPRESA_ID empresa FROM ${c.PRI}.integracao_magento2 i
+				JOIN ${c.PUB}.produto_magento2_filial pm ON pm.EMPRESA_ID = i.EMPRESA_ID AND pm.INTEGRAR_MAGENTO2 = 'S' AND pm.PRODUTO_ID IN (:codigos)
+				WHERE i.ATIVO = 'S'`, { codigos }, t);
+			const linhas = ps.map((p) => ({ id: p.id, objeto: 'PRODUTO', prioridade: 5, empresa: p.empresa }));
+			if (c.e.publico.has('grade_magento2_filial')) {
+				const gs = await consultar(`SELECT DISTINCT gm.GRADE_ID id, i.EMPRESA_ID empresa FROM ${c.PRI}.integracao_magento2 i
+					JOIN ${c.PUB}.cad_prod p ON p.CODIGO IN (:codigos) AND IFNULL(p.GRADE, 0) > 0
+					JOIN ${c.PUB}.grade_magento2_filial gm ON gm.GRADE_ID = p.GRADE AND gm.EMPRESA_ID = i.EMPRESA_ID AND gm.INTEGRAR_MAGENTO2 = 'S'
+					WHERE i.ATIVO = 'S'`, { codigos }, t);
+				gs.forEach((g) => linhas.push({ id: g.id, objeto: 'GRADE', prioridade: 11, empresa: g.empresa }));
+			}
+			return linhas;
+		},
+	},
+	{
 		api: 'PRECODE', precisa: (e) => e.precode,
 		async linhas(t, codigos, c) {
 			const produto = c.e.empresas.INTEGRAR_PRODUTO_PRECODE ? "AND COALESCE(e.INTEGRAR_PRODUTO_PRECODE, '') <> 'N'" : '';

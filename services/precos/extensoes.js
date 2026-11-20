@@ -14,7 +14,7 @@
  * IntegraCommerce, Skyhub, Commerceplus, TrayCorp, Tray, Plug4Market, SISECommerce, Webcontinental, Loja Integrada,
  * VTEX, a fila da API SAX (fila_api_sax, objeto preço do produto) e atualiza o preço dos padronizados (parâmetro
  * ATUALIZAR_PRECO_PADRONIZADO) — DADOS.pas:14794-14812. Entram em INTEGRACOES quando forem refeitas. Preço de grade
- * (grade_tabprecos) entra com o catálogo do Magento 2 (etapa 6).
+ * (grade_tabprecos, aoGravarPreco({ grade })): MAGENTO2 põe na fila o preço de cada variação da grade (etapa 6).
  */
 
 const tabelasExistentes = new Map(); // banco → Set(tabelas)
@@ -31,15 +31,18 @@ async function existem(t, banco, nomes) {
 const INTEGRACOES = [
 	{
 		api: 'MAGENTO2',
-		async gravar({ produto, tabelas, transaction, PRI, PUB, seq }) {
+		async gravar({ produto, grade, tabelas, transaction, PRI, PUB, seq }) {
 			if (!(await existem(transaction, PRI, ['integracao_magento2', 'integracao_magento2_tabela_preco']))) return 0;
+			// Produto: marcado na empresa, ou variação de grade marcada. Grade (preço de grade, etapa 6): cada variação dela.
 			const [r] = await seq.query(`INSERT INTO ${PRI}.pendencias_integracao (ID_OBJETO, OBJETO, API, DATA_CADASTRO, EMPRESA_ID, PRIORIDADE, VALOR, tabela_preco_id, CONTEUDO_JSON)
-				SELECT DISTINCT :produto, 'PRECO_PRODUTO', 'MAGENTO2', NOW(), i.EMPRESA_ID, 6, '', 0, ''
+				SELECT DISTINCT p.CODIGO, 'PRECO_PRODUTO', 'MAGENTO2', NOW(), i.EMPRESA_ID, 6, '', 0, ''
 				  FROM ${PRI}.integracao_magento2 i
 				  JOIN ${PRI}.integracao_magento2_tabela_preco t ON t.INTEGRACAO_MAGENTO2_ID = i.ID AND t.TABELA_PRECO_ID IN (:tabelas)
-				  JOIN ${PUB}.produto_magento2_filial f ON f.PRODUTO_ID = :produto AND f.EMPRESA_ID = i.EMPRESA_ID AND f.INTEGRAR_MAGENTO2 = 'S'
+				  JOIN ${PUB}.cad_prod p ON ${grade ? 'p.GRADE = :grade' : 'p.CODIGO = :produto'}
 				 WHERE i.ATIVO = 'S' AND COALESCE(i.INTEGRAR_PRECO, 'S') <> 'N'
-				ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`, { replacements: { produto, tabelas }, transaction });
+				   AND (EXISTS (SELECT 1 FROM ${PUB}.produto_magento2_filial f WHERE f.PRODUTO_ID = p.CODIGO AND f.EMPRESA_ID = i.EMPRESA_ID AND f.INTEGRAR_MAGENTO2 = 'S')
+				     OR (IFNULL(p.GRADE, 0) > 0 AND EXISTS (SELECT 1 FROM ${PUB}.grade_magento2_filial gf WHERE gf.GRADE_ID = p.GRADE AND gf.EMPRESA_ID = i.EMPRESA_ID AND gf.INTEGRAR_MAGENTO2 = 'S')))
+				ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`, { replacements: { produto: produto || 0, grade: grade || 0, tabelas }, transaction });
 			return Number(r && r.affectedRows) || 0;
 		},
 	},
@@ -51,16 +54,17 @@ const INTEGRACOES = [
  */
 async function aoGravarPreco(dados) {
 	const produto = Number(dados && dados.produto) || 0;
+	const grade = produto ? 0 : Number(dados && dados.grade) || 0;
 	const tabelas = [...new Set(((dados && dados.tabelas) || []).map(Number).filter((n) => n > 0))];
-	if (!produto || !tabelas.length) return 0;
+	if ((!produto && !grade) || !tabelas.length) return 0;
 	let total = 0;
 	try {
 		const bancoEmpresa = require('../../utils/banco_empresa');
 		const transaction = dados.transaction || null;
 		const seq = (transaction && transaction.sequelize) || require('../../databases/sq_principal');
-		const ctx = { produto, tabelas, transaction, seq, PRI: bancoEmpresa.banco('principal'), PUB: bancoEmpresa.banco('publico') };
+		const ctx = { produto, grade, tabelas, transaction, seq, PRI: bancoEmpresa.banco('principal'), PUB: bancoEmpresa.banco('publico') };
 		for (const integracao of INTEGRACOES) {
-			try { total += await integracao.gravar(ctx); } catch (erro) { console.error(`[precos] pendência ${integracao.api} do preço do produto ${produto}:`, erro.message); }
+			try { total += await integracao.gravar(ctx); } catch (erro) { console.error(`[precos] pendência ${integracao.api} do preço do ${produto ? `produto ${produto}` : `grade ${grade}`}:`, erro.message); }
 		}
 	} catch (erro) {
 		console.error('[precos] pendências de integração do preço:', erro.message);

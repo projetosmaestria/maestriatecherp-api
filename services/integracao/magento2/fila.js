@@ -9,8 +9,9 @@ const { QueryTypes } = require('sequelize');
  * ESTADO ATUAL do registro (estoque e preço de agora, nota e pedido de agora): várias mudanças viram um envio só.
  *
  * Objetos enviados pela web: ESTOQUE_PRODUTO e PRECO_PRODUTO (ID_OBJETO = produto, em lote), NOTA_FISCAL,
- * RASTREIO_TRANSPORTADORA, RASTREIO_TRANSPORTADORA_ENTREGUE e STATUS_PEDIDO (retorno.js). Os de catálogo (produto, foto,
- * marca, grupo, grade, padronizado) ficam na fila sem mexer: entram na etapa 6 (catálogo).
+ * RASTREIO_TRANSPORTADORA, RASTREIO_TRANSPORTADORA_ENTREGUE e STATUS_PEDIDO (retorno.js) e, desde a etapa 6, o catálogo:
+ * MARCA_PRODUTO, GRUPO_PRODUTO, SUBGRUPO_PRODUTO, PRODUTO, FOTO_PRODUTO, GRADE, FOTO_GRADE e CARACTERISTICA_GRADE
+ * (catalogo.js). Só o serviço padronizado (PADRONIZADO, FOTO_PADRONIZADO) fica na fila sem mexer (etapa 7).
  *
  * Tentativas: sucesso apaga a linha (só se ninguém a renovou durante o envio: DATA_CADASTRO igual à lida); erro grava
  * RESULTADO e DATA_INTEGRACAO e conta em CONTEUDO_JSON.tentativas, com nova tentativa automática depois de 5, 15, 60 e
@@ -25,11 +26,13 @@ const API = 'MAGENTO2';
 const MAX_TENTATIVAS = 5;
 const ESPERAS_MINUTOS = [5, 15, 60, 240];
 const POR_RODADA = 300;
-const OBJETOS_WEB = ['ESTOQUE_PRODUTO', 'PRECO_PRODUTO', 'NOTA_FISCAL', 'RASTREIO_TRANSPORTADORA', 'RASTREIO_TRANSPORTADORA_ENTREGUE', 'STATUS_PEDIDO'];
+const OBJETOS_CATALOGO = ['MARCA_PRODUTO', 'GRUPO_PRODUTO', 'SUBGRUPO_PRODUTO', 'PRODUTO', 'FOTO_PRODUTO', 'GRADE', 'FOTO_GRADE', 'CARACTERISTICA_GRADE'];
+const OBJETOS_WEB = ['ESTOQUE_PRODUTO', 'PRECO_PRODUTO', 'NOTA_FISCAL', 'RASTREIO_TRANSPORTADORA', 'RASTREIO_TRANSPORTADORA_ENTREGUE', 'STATUS_PEDIDO', ...OBJETOS_CATALOGO];
 const NOMES_OBJETO = {
     ESTOQUE_PRODUTO: 'Estoque do produto', PRECO_PRODUTO: 'Preço do produto', NOTA_FISCAL: 'Nota fiscal (faturado)', RASTREIO_TRANSPORTADORA: 'Envio com rastreio',
     RASTREIO_TRANSPORTADORA_ENTREGUE: 'Entregue', STATUS_PEDIDO: 'Cancelamento do pedido', PRODUTO: 'Produto', FOTO_PRODUTO: 'Fotos do produto', MARCA_PRODUTO: 'Marca',
-    GRUPO_PRODUTO: 'Grupo', SUBGRUPO_PRODUTO: 'Subgrupo', GRADE: 'Grade', FOTO_GRADE: 'Fotos da grade', PADRONIZADO: 'Serviço padronizado', FOTO_PADRONIZADO: 'Fotos do padronizado',
+    GRUPO_PRODUTO: 'Grupo (categoria)', SUBGRUPO_PRODUTO: 'Subgrupo (subcategoria)', GRADE: 'Grade', FOTO_GRADE: 'Fotos da grade', PADRONIZADO: 'Serviço padronizado', FOTO_PADRONIZADO: 'Fotos do padronizado',
+    CARACTERISTICA_GRADE: 'Característica da grade',
     XML_NOTA_FISCAL: 'XML da nota',
 };
 
@@ -152,8 +155,21 @@ function mensagemErro(erro) {
 }
 
 /** Envia um grupo de linhas da mesma empresa e do mesmo objeto. Devolve [{ p, r }]. */
-async function enviarGrupo(conf, http, objeto, linhas) {
+async function enviarGrupo(conf, http, objeto, linhas, rodada = {}) {
     const retorno = require('./retorno');
+    if (OBJETOS_CATALOGO.includes(objeto)) {
+        // Um catálogo por empresa na rodada (guarda os atributos lidos da loja)
+        rodada.catalogos = rodada.catalogos || new Map();
+        if (!rodada.catalogos.has(conf.empresaId)) rodada.catalogos.set(conf.empresaId, require('./catalogo').criarCatalogo(conf, http, rodada.dados || undefined, rodada.opcoesCatalogo || {}));
+        const catalogo = rodada.catalogos.get(conf.empresaId);
+        const saida = [];
+        for (const p of linhas) {
+            let r;
+            try { r = await catalogo.processar(objeto, Number(p.id_objeto)); } catch (erro) { r = { ok: false, mensagem: mensagemErro(erro) }; }
+            saida.push({ p, r });
+        }
+        return saida;
+    }
     if (objeto === 'ESTOQUE_PRODUTO' || objeto === 'PRECO_PRODUTO') {
         const ligado = objeto === 'ESTOQUE_PRODUTO' ? conf.integrarEstoque : conf.integrarPreco;
         if (!ligado) return linhas.map((p) => ({ p, r: { ok: true, nada: true, mensagem: `envio de ${objeto === 'ESTOQUE_PRODUTO' ? 'estoque' : 'preço'} desligado na integração` } }));
@@ -183,7 +199,7 @@ async function enviarGrupo(conf, http, objeto, linhas) {
  * Processa a fila. opcoes: { empresaId, ids (escolhidas na tela), manual (tela: tenta também as esgotadas), req,
  * http (testes: cliente por empresa → função conf → cliente), configuracoes (testes) }. Devolve { processadas, enviadas, erros, itens }.
  */
-async function processar({ empresaId = 0, ids = [], manual = false, req = null, http = null, configuracoes = null } = {}) {
+async function processar({ empresaId = 0, ids = [], manual = false, req = null, http = null, configuracoes = null, dados = null, opcoesCatalogo = null } = {}) {
     return comTrava(async () => {
         const filtros = ["API = 'MAGENTO2'", 'OBJETO IN (:objetos)'];
         const repl = { objetos: OBJETOS_WEB };
@@ -215,9 +231,10 @@ async function processar({ empresaId = 0, ids = [], manual = false, req = null, 
         const ordem = [...grupos.values()].sort((a, b) => (Number(a.linhas[0].prioridade) || 0) - (Number(b.linhas[0].prioridade) || 0));
         const clientes = new Map();
         const esgotadas = new Map(); // empresa → [{ p, r }]
+        const rodada = { dados, opcoesCatalogo };
         for (const g of ordem) {
             if (!clientes.has(g.conf.empresaId)) clientes.set(g.conf.empresaId, http ? http(g.conf) : require('./cliente_http').criarCliente(g.conf, { origem: 'fila' }));
-            const resultados = await enviarGrupo(g.conf, clientes.get(g.conf.empresaId), g.objeto, g.linhas);
+            const resultados = await enviarGrupo(g.conf, clientes.get(g.conf.empresaId), g.objeto, g.linhas, rodada);
             for (const { p, r } of resultados) {
                 resumo.processadas += 1;
                 if (r.ok) resumo.enviadas += 1; else resumo.erros += 1;
@@ -270,7 +287,7 @@ function paraTela(p) {
         id: Number(p.id), objeto: p.objeto, objeto_nome: NOMES_OBJETO[p.objeto] || p.objeto, id_objeto: Number(p.id_objeto), empresa: Number(p.empresa),
         prioridade: Number(p.prioridade) || 0, valor: p.valor || '', resultado: texto(p.resultado), data_cadastro: p.data_cadastro, data_integracao: p.data_integracao,
         tentativas: tentativasDe(p), situacao: s, descricao: p.descricao || '',
-        situacao_nome: { aguardando: 'Aguardando envio', com_erro: 'Com erro (nova tentativa automática)', esgotada: 'Com erro (aguarda você)', catalogo: 'Catálogo: ainda não enviado pelo SAX Web' }[s],
+        situacao_nome: { aguardando: 'Aguardando envio', com_erro: 'Com erro (nova tentativa automática)', esgotada: 'Com erro (aguarda você)', catalogo: 'Serviço padronizado: ainda enviado pelo SAX desktop' }[s],
         pode_reenviar: s !== 'catalogo',
     };
 }
@@ -280,6 +297,11 @@ const DESCRICAO = () => `CASE
     WHEN q.OBJETO = 'NOTA_FISCAL' THEN (SELECT CONCAT('Nota ', n.NUMERO_NF, ' do pedido ', n.PEDIDO) FROM ${B('principal')}.cad_nf n WHERE n.CODIGO = q.ID_OBJETO)
     WHEN q.OBJETO IN ('RASTREIO_TRANSPORTADORA', 'RASTREIO_TRANSPORTADORA_ENTREGUE') THEN (SELECT CONCAT('Rastreio ', TRIM(c.COD_RASTREIO)) FROM ${B('principal')}.codigo_rastreamento c WHERE c.CODIGO = q.ID_OBJETO)
     WHEN q.OBJETO = 'STATUS_PEDIDO' THEN CONCAT('Pedido ', q.ID_OBJETO)
+    WHEN q.OBJETO IN ('GRADE', 'FOTO_GRADE') THEN (SELECT TRIM(DESCRICAO) FROM ${B('publico')}.grades WHERE CODIGO = q.ID_OBJETO)
+    WHEN q.OBJETO = 'MARCA_PRODUTO' THEN (SELECT TRIM(DESCRICAO) FROM ${B('publico')}.cad_pmar WHERE CODIGO = q.ID_OBJETO)
+    WHEN q.OBJETO = 'GRUPO_PRODUTO' THEN (SELECT TRIM(NOME) FROM ${B('publico')}.cad_pgru WHERE CODIGO = q.ID_OBJETO)
+    WHEN q.OBJETO = 'SUBGRUPO_PRODUTO' THEN (SELECT TRIM(DESCRICAO) FROM ${B('publico')}.subgrupos WHERE ID = q.ID_OBJETO)
+    WHEN q.OBJETO = 'CARACTERISTICA_GRADE' THEN (SELECT TRIM(DESCRICAO) FROM ${B('publico')}.carac_grade WHERE CODIGO = q.ID_OBJETO)
     ELSE '' END`;
 
 /** Lista da tela (empresa, situacao, objeto, busca, offset, limit). */
@@ -335,6 +357,6 @@ async function rotinaNoturna(empresas) {
 }
 
 module.exports = {
-    API, MAX_TENTATIVAS, ESPERAS_MINUTOS, OBJETOS_WEB, NOMES_OBJETO, processar, conferir, enfileirarProdutos, listar, linhasDaEmpresa, excluir,
+    API, MAX_TENTATIVAS, ESPERAS_MINUTOS, OBJETOS_WEB, OBJETOS_CATALOGO, NOMES_OBJETO, processar, conferir, enfileirarProdutos, listar, linhasDaEmpresa, excluir,
     rotina, rotinaNoturna, notificarEsgotadas, situacao, podeTentar, tentativasDe, paraTela, enviarGrupo, lerJson,
 };

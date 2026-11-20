@@ -57,10 +57,10 @@ describe('pendências ao gravar', () => {
 		expect(mapa.MKX.valor).toBe('');
 	});
 
-	test('grupo: dez integrações (com Mercos e XKEY PDV); Wapstore/Tray/Tray Corp só sem o código delas', async () => {
+	test('grupo: onze integrações (com Mercos, XKEY PDV e Magento 2); Wapstore/Tray/Tray Corp só sem o código delas', async () => {
 		todas(1);
 		let apis = (await servico.linhas('GRUPO_PRODUTO', { ID_OBJETO: 5, NO_SITE: 'S' })).map((l) => l.api).sort();
-		expect(apis).toEqual(['ANYMARKET', 'INTEGRA_COMMERCE', 'MAGENTO', 'MERCOS', 'MKX', 'POSCONTROLE', 'TRAY', 'TRAYCORP', 'VIRTUEMART', 'WAPSTORE']);
+		expect(apis).toEqual(['ANYMARKET', 'INTEGRA_COMMERCE', 'MAGENTO', 'MAGENTO2', 'MERCOS', 'MKX', 'POSCONTROLE', 'TRAY', 'TRAYCORP', 'VIRTUEMART', 'WAPSTORE']);
 		apis = (await servico.linhas('GRUPO_PRODUTO', { ID_OBJETO: 5, NO_SITE: 'S', WAPSTORE_ID: 3, TRAY_ID: 4, TRAYCORP_ID: 5, INTEGRADO_INTEGRACOMMERCE: 'S' })).map((l) => l.api);
 		expect(apis).not.toEqual(expect.arrayContaining(['WAPSTORE']));
 		expect(apis).not.toContain('TRAY');
@@ -73,6 +73,10 @@ describe('pendências ao gravar', () => {
 		const linhas = await servico.linhas('SUBGRUPO_PRODUTO', { ID_OBJETO: 40, NO_SITE: 'S' });
 		expect(linhas.map((l) => l.api)).not.toContain('POSCONTROLE');
 		expect(linhas.find((l) => l.api === 'MERCOS')).toMatchObject({ prioridade: 12, id: 40, empresa: 3 });
+		// Magento 2 (etapa 6 da integração): subcategoria na prioridade 3, pelo ID do subgrupo; grupo na 2
+		expect(linhas.find((l) => l.api === 'MAGENTO2')).toMatchObject({ prioridade: 3, id: 40, empresa: 3, objeto: 'SUBGRUPO_PRODUTO' });
+		expect((await servico.linhas('GRUPO_PRODUTO', { ID_OBJETO: 5, NO_SITE: 'S' })).find((l) => l.api === 'MAGENTO2')).toMatchObject({ prioridade: 2, id: 5 });
+		expect((await servico.linhas('GRUPO_PRODUTO', { ID_OBJETO: 5, NO_SITE: 'N' })).some((l) => l.api === 'MAGENTO2')).toBe(false);
 	});
 
 	test('categoria: só a AnyMarket, prioridade 6', async () => {

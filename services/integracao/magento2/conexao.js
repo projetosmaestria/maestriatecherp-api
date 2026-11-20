@@ -6,7 +6,8 @@ const { acessoCompleto } = require('./configuracao');
  *   GET /store/websites       sites (website_id) — a empresa escolhe o seu (normalmente 1 por empresa)
  *   GET /store/storeConfigs   lojas/visões: código, site, moeda, idioma, fuso e URL
  *   GET /inventory/sources    (opcional) existe com o MSI ligado: sugere o modo de estoque e lista as fontes
- * Devolve { ok, etapa?, motivo?, websites, lojas, msi, fontes, avisos }.
+ *   GET /products/attribute-sets/sets/list  conjuntos de atributos (catálogo, etapa 6: o dos produtos novos)
+ * Devolve { ok, etapa?, motivo?, websites, lojas, msi, fontes, conjuntos, avisos }.
  */
 
 async function testarConexao(conf, opcoes = {}) {
@@ -42,6 +43,14 @@ async function testarConexao(conf, opcoes = {}) {
         if (!(erro instanceof ErroMagento2)) throw erro;
         if (erro.status && erro.status !== 404) avisos.push(`Não foi possível ler as fontes de estoque (MSI): ${erro.message}.`);
     }
+    let conjuntos = [];
+    try {
+        const r = await cliente.chamar('GET', 'products/attribute-sets/sets/list', { query: { 'searchCriteria[pageSize]': 200 } });
+        conjuntos = (r && Array.isArray(r.items) ? r.items : []).map((c) => ({ id: Number(c.attribute_set_id), nome: c.attribute_set_name }));
+    } catch (erro) {
+        if (!(erro instanceof ErroMagento2)) throw erro;
+        avisos.push(`Não foi possível ler os conjuntos de atributos: ${erro.message}.`);
+    }
     const listaSites = (Array.isArray(websites) ? websites : []).filter((w) => Number(w.id) !== 0)
         .map((w) => ({ id: Number(w.id), codigo: w.code, nome: w.name, loja_padrao_id: w.default_group_id }));
     const lojas = (Array.isArray(configs) ? configs : []).map((c) => ({
@@ -50,7 +59,7 @@ async function testarConexao(conf, opcoes = {}) {
     }));
     if (conf.websiteId && !listaSites.some((w) => w.id === conf.websiteId)) avisos.push(`O site (website) ${conf.websiteId} configurado não existe na loja.`);
     if (lojas.some((l) => l.moeda && l.moeda !== 'BRL')) avisos.push('Há loja com moeda diferente de real (BRL).');
-    return { ok: true, websites: listaSites, lojas, msi, fontes, avisos };
+    return { ok: true, websites: listaSites, lojas, msi, fontes, conjuntos, avisos };
 }
 
 module.exports = { testarConexao };

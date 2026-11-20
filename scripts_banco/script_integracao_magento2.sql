@@ -427,3 +427,96 @@ SET @sql := IF(@existe = 0,
   'ALTER TABLE `${DB_PREFIX}_principal`.`pedido_magento2` ADD COLUMN `RETORNO_DATA` DATETIME DEFAULT NULL COMMENT ''Ultimo retorno (fatura, envio ou cancelamento) enviado a loja''',
   'SELECT 1');
 PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+
+-- 9. Etapa 6 (20/11/2026): catálogo pela web (marca, categorias, produto simples, grade configurável e fotos) ----------
+--    integracao_magento2: opções do catálogo (todas aceitam nulo; o desktop não as lê).
+--    integracao_magento2_atributo (NOVA, só da web): característica da grade → código do atributo configurável na loja
+--                                  (sem linha = procura pelo nome da característica, como o desktop).
+--    magento2_vinculo (NOVA, só da web): código da marca (opção do atributo) e das categorias (grupo e subgrupo) na loja
+--                                  POR EMPRESA (decisão 12; cad_pmar/cad_pgru/subgrupos.MAGENTO2_ID do desktop são globais).
+--    magento2_foto (NOVA, só da web): foto do SAX (fotos_prod.CODIGO) já enviada a um SKU da loja, com o id na loja e o
+--                                  hash do conteúdo, para enviar só as novas ou alteradas e remover as que saíram.
+--    Nada é apagado; sem chave estrangeira.
+USE `${DB_PREFIX}_principal`;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'CONJUNTO_ATRIBUTOS_ID');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `CONJUNTO_ATRIBUTOS_ID` INT(10) DEFAULT NULL COMMENT ''SAX Web: conjunto de atributos (attribute_set_id) dos produtos criados na loja. NULL = nao cria produto novo''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'CATEGORIA_RAIZ_ID');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `CATEGORIA_RAIZ_ID` INT(10) DEFAULT NULL COMMENT ''SAX Web: categoria da loja onde ficam os grupos do SAX. NULL = 2 (Default Category)''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'ENVIAR_FOTOS');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `ENVIAR_FOTOS` CHAR(1) DEFAULT NULL COMMENT ''SAX Web: S = envia as fotos dos produtos (so as novas ou alteradas). NULL = S''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'ATRIBUTO_MARCA');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `ATRIBUTO_MARCA` VARCHAR(60) DEFAULT NULL COMMENT ''SAX Web: codigo do atributo da marca na loja. NULL = manufacturer''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'ATRIBUTO_LARGURA');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `ATRIBUTO_LARGURA` VARCHAR(60) DEFAULT NULL COMMENT ''SAX Web: codigo do atributo da largura na loja (vazio = nao envia). NULL = correios_width''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'ATRIBUTO_ALTURA');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `ATRIBUTO_ALTURA` VARCHAR(60) DEFAULT NULL COMMENT ''SAX Web: codigo do atributo da altura na loja (vazio = nao envia). NULL = correios_height''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'ATRIBUTO_COMPRIMENTO');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `ATRIBUTO_COMPRIMENTO` VARCHAR(60) DEFAULT NULL COMMENT ''SAX Web: codigo do atributo do comprimento na loja (vazio = nao envia). NULL = correios_depth''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'ATRIBUTO_CODIGO_BARRAS');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `ATRIBUTO_CODIGO_BARRAS` VARCHAR(60) DEFAULT NULL COMMENT ''SAX Web: codigo do atributo do codigo de barras (Num. do fabricante) na loja (vazio = nao envia). NULL = codigo_de_barras''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+CREATE TABLE IF NOT EXISTS `${DB_PREFIX}_principal`.`integracao_magento2_atributo` (
+  `ID` int(10) NOT NULL AUTO_INCREMENT,
+  `EMPRESA_ID` int(10) NOT NULL,
+  `CARACTERISTICA_ID` int(10) NOT NULL COMMENT 'carac_grade.CODIGO',
+  `ATRIBUTO` varchar(60) NOT NULL COMMENT 'Codigo do atributo (lista suspensa, escopo global) na loja',
+  `USUARIO_ID` int(10) DEFAULT NULL,
+  `DATA_ALTERACAO` datetime DEFAULT NULL,
+  PRIMARY KEY (`ID`),
+  UNIQUE KEY `UNQ_MAGENTO2_ATRIBUTO_CARAC` (`EMPRESA_ID`, `CARACTERISTICA_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='Magento 2: caracteristica da grade x atributo configuravel da loja (SAX Web)';
+
+CREATE TABLE IF NOT EXISTS `${DB_PREFIX}_principal`.`magento2_vinculo` (
+  `ID` int(10) NOT NULL AUTO_INCREMENT,
+  `EMPRESA_ID` int(10) NOT NULL,
+  `OBJETO` varchar(20) NOT NULL COMMENT 'MARCA (cad_pmar.CODIGO), GRUPO (cad_pgru.CODIGO) ou SUBGRUPO (subgrupos.ID)',
+  `REGISTRO_ID` int(10) NOT NULL,
+  `MAGENTO2_ID` varchar(50) NOT NULL COMMENT 'Opcao do atributo da marca ou id da categoria na loja',
+  `DATA_ALTERACAO` datetime DEFAULT NULL,
+  PRIMARY KEY (`ID`),
+  UNIQUE KEY `UNQ_MAGENTO2_VINCULO` (`EMPRESA_ID`, `OBJETO`, `REGISTRO_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='Magento 2: codigos de marca e categorias na loja por empresa (SAX Web)';
+
+CREATE TABLE IF NOT EXISTS `${DB_PREFIX}_principal`.`magento2_foto` (
+  `ID` int(10) NOT NULL AUTO_INCREMENT,
+  `EMPRESA_ID` int(10) NOT NULL,
+  `SKU` varchar(64) NOT NULL COMMENT 'SKU da loja que recebeu a foto (produto, variacao ou grade)',
+  `FOTO_ID` int(11) NOT NULL COMMENT 'fotos_prod.CODIGO',
+  `ENTRY_ID` int(11) NOT NULL COMMENT 'Id da foto na galeria do produto na loja',
+  `HASH` char(40) NOT NULL COMMENT 'SHA-1 do conteudo enviado',
+  `POSICAO` int(5) NOT NULL DEFAULT '0',
+  `DATA_ENVIO` datetime DEFAULT NULL,
+  PRIMARY KEY (`ID`),
+  UNIQUE KEY `UNQ_MAGENTO2_FOTO` (`EMPRESA_ID`, `SKU`, `FOTO_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='Magento 2: fotos do SAX ja enviadas a loja (SAX Web)';

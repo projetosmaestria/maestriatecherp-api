@@ -51,6 +51,12 @@ const LOG = {
         comentario_faturado: 'Comentário ao faturar', status_faturado: 'Status na loja ao faturar', enviar_fatura: 'Criar a fatura na loja',
         enviado_ao_faturar: 'Enviado ao faturar (rastreio com o número da nota)', enviar_rastreio: 'Enviar o rastreio', enviar_cancelamento: 'Cancelar na loja',
         notificar_cliente: 'Avisar o cliente por e-mail',
+        conjunto_atributos_id: 'Conjunto de atributos dos produtos novos', categoria_raiz_id: 'Categoria raiz dos grupos', enviar_fotos: 'Enviar as fotos',
+        atributo_marca: 'Atributo da marca', atributo_largura: 'Atributo da largura', atributo_altura: 'Atributo da altura',
+        atributo_comprimento: 'Atributo do comprimento', atributo_codigo_barras: 'Atributo do código de barras',
+        caracteristica_largura_id: 'Característica da largura', caracteristica_altura_id: 'Característica da altura',
+        caracteristica_comprimento_id: 'Característica do comprimento', fator_peso: 'Fator de peso (peso sem unidade definida)',
+        atributos_grade: 'Atributos da grade',
     },
 };
 const LOG_PAGAMENTO = {
@@ -126,7 +132,10 @@ async function paraTela(empresaId) {
             atributo_documento: 'cpf', transportadora_por_estado: 'N',
             integrar_estoque: 'S', integrar_preco: 'S', calculo_estoque: 'ESTOQUE_ATUAL', formula_estoque: '', conferencia_noturna: 'N', ultima_conferencia: null,
             enviar_fatura: 'N', comentario_faturado: 'S', status_faturado: '', notificar_cliente: 'S', enviar_rastreio: 'S', enviado_ao_faturar: 'N', enviar_cancelamento: 'S',
-            setores_estoque: [], tabelas_preco: [],
+            conjunto_atributos_id: null, categoria_raiz_id: 2, enviar_fotos: 'S', atributo_marca: 'manufacturer', atributo_largura: 'correios_width',
+            atributo_altura: 'correios_height', atributo_comprimento: 'correios_depth', atributo_codigo_barras: 'codigo_de_barras',
+            caracteristica_largura_id: null, caracteristica_altura_id: null, caracteristica_comprimento_id: null, fator_peso: null,
+            setores_estoque: [], tabelas_preco: [], atributos_grade: [],
             ambiente: ambiente(null),
         };
     }
@@ -134,6 +143,7 @@ async function paraTela(empresaId) {
         configurado: true, ...configuracao.paraTela(conf, l), ambiente: ambiente(conf),
         setores_estoque: (await configuracao.setoresEstoque(conf.id)).map((x) => ({ setor: Number(x.setor), nome: x.nome || '' })),
         tabelas_preco: await configuracao.tabelasPreco(conf.id),
+        atributos_grade: [...(await configuracao.atributosGrade(conf.empresaId)).entries()].map(([caracteristica_id, atributo]) => ({ caracteristica_id, atributo })),
     };
 }
 
@@ -155,6 +165,10 @@ const paraLog = (t, trocados = {}) => (t && t.configurado ? {
     tabelas_preco: (t.tabelas_preco || []).map((x) => `${x.tabela}${x.grupo ? ` (grupo ${x.grupo})` : ' (preço base)'}`).join(', '),
     conferencia_noturna: t.conferencia_noturna, comentario_faturado: t.comentario_faturado, status_faturado: t.status_faturado, enviar_fatura: t.enviar_fatura,
     enviado_ao_faturar: t.enviado_ao_faturar, enviar_rastreio: t.enviar_rastreio, enviar_cancelamento: t.enviar_cancelamento, notificar_cliente: t.notificar_cliente,
+    conjunto_atributos_id: t.conjunto_atributos_id, categoria_raiz_id: t.categoria_raiz_id, enviar_fotos: t.enviar_fotos, atributo_marca: t.atributo_marca,
+    atributo_largura: t.atributo_largura, atributo_altura: t.atributo_altura, atributo_comprimento: t.atributo_comprimento, atributo_codigo_barras: t.atributo_codigo_barras,
+    caracteristica_largura_id: t.caracteristica_largura_id, caracteristica_altura_id: t.caracteristica_altura_id, caracteristica_comprimento_id: t.caracteristica_comprimento_id,
+    fator_peso: t.fator_peso, atributos_grade: (t.atributos_grade || []).map((x) => `${x.caracteristica_id} → ${x.atributo}`).join(', '),
 } : null);
 
 /** Códigos de tipo de recebimento e forma de pagamento que existem (para o 422). */
@@ -239,7 +253,40 @@ module.exports.salvar = async function (req, res) {
         // Estoque, preço e retorno à loja (etapas 3 a 5)
         const sn = (campo) => (texto(valor(campo, antes[campo])).toUpperCase() === 'S' ? 'S' : 'N');
         const flags = Object.fromEntries(['integrar_estoque', 'integrar_preco', 'conferencia_noturna', 'enviar_fatura', 'comentario_faturado', 'notificar_cliente',
-            'enviar_rastreio', 'enviado_ao_faturar', 'enviar_cancelamento'].map((c) => [c, sn(c)]));
+            'enviar_rastreio', 'enviado_ao_faturar', 'enviar_cancelamento', 'enviar_fotos'].map((c) => [c, sn(c)]));
+        // Catálogo (etapa 6)
+        const conjunto = inteiroOuNulo(valor('conjunto_atributos_id', antes.conjunto_atributos_id));
+        if (Number.isNaN(conjunto) || conjunto === 0) problemas.push('Conjunto de atributos inválido (número do conjunto na loja)');
+        const categoriaRaiz = inteiroOuNulo(valor('categoria_raiz_id', antes.categoria_raiz_id));
+        if (Number.isNaN(categoriaRaiz) || categoriaRaiz === 0) problemas.push('Categoria raiz inválida (número da categoria na loja)');
+        const codigosAtributo = {};
+        for (const [campo, rotulo] of [['atributo_marca', 'Atributo da marca'], ['atributo_largura', 'Atributo da largura'], ['atributo_altura', 'Atributo da altura'],
+            ['atributo_comprimento', 'Atributo do comprimento'], ['atributo_codigo_barras', 'Atributo do código de barras']]) {
+            const v = texto(valor(campo, antes[campo]));
+            if (v && !/^[a-z][a-z0-9_]{0,59}$/.test(v)) problemas.push(`${rotulo}: use o código do atributo (letras minúsculas, números e _, até 60)`);
+            codigosAtributo[campo] = v;
+        }
+        if (!codigosAtributo.atributo_marca) codigosAtributo.atributo_marca = 'manufacturer';
+        const caracs = {};
+        for (const campo of ['caracteristica_largura_id', 'caracteristica_altura_id', 'caracteristica_comprimento_id']) {
+            caracs[campo] = inteiroOuNulo(valor(campo, antes[campo]));
+            if (Number.isNaN(caracs[campo])) problemas.push(`${LOG.rotulos[campo]} inválida`);
+        }
+        let fatorPeso = valor('fator_peso', antes.fator_peso);
+        fatorPeso = fatorPeso === null || fatorPeso === undefined || texto(fatorPeso) === '' ? null : Number(String(fatorPeso).replace(',', '.'));
+        if (fatorPeso !== null && !(fatorPeso > 0 && fatorPeso < 10000)) problemas.push('Fator de peso inválido (maior que zero)');
+        let atributosNovos;
+        if (b.atributos_grade !== undefined) {
+            atributosNovos = (Array.isArray(b.atributos_grade) ? b.atributos_grade : []).map((x, i) => ({ linha: i + 1, carac: inteiroOuNulo(x && x.caracteristica_id), atributo: texto(x && x.atributo) }));
+            if (!Array.isArray(b.atributos_grade)) problemas.push('Atributos da grade inválidos');
+            const vistas = new Set();
+            atributosNovos.forEach((a) => {
+                if (!(a.carac > 0)) problemas.push(`Atributos da grade, linha ${a.linha}: escolha a característica`);
+                if (!/^[a-z][a-z0-9_]{0,59}$/.test(a.atributo)) problemas.push(`Atributos da grade, linha ${a.linha}: use o código do atributo (letras minúsculas, números e _)`);
+                if (a.carac > 0 && vistas.has(a.carac)) problemas.push(`Atributos da grade: característica ${a.carac} repetida`);
+                vistas.add(a.carac);
+            });
+        }
         const calculoEstoque = texto(valor('calculo_estoque', antes.calculo_estoque) || 'ESTOQUE_ATUAL').toUpperCase();
         if (!configuracao.CALCULOS_ESTOQUE.includes(calculoEstoque)) problemas.push('Cálculo do estoque inválido (ESTOQUE_ATUAL, ESTOQUE_REAL ou ESTOQUE_CUSTOMIZADO)');
         const formulaEstoque = texto(valor('formula_estoque', antes.formula_estoque));
@@ -281,6 +328,8 @@ module.exports.salvar = async function (req, res) {
                 [transportadoraPadrao, `SELECT 1 x FROM ${P()}_publico.cad_forn WHERE CODIGO = :c`, 'Transportadora'],
                 ...(setoresNovos || []).map((x) => [x, `SELECT 1 x FROM ${P()}_principal.setores WHERE CODIGO = :c`, 'Setor de estoque']),
                 ...(tabelasNovas || []).filter((t) => t.tabela > 0).map((t) => [t.tabela, `SELECT 1 x FROM ${P()}_publico.tab_precos WHERE CODIGO = :c`, 'Tabela de preços']),
+                ...Object.values(caracs).filter((c) => c > 0).map((c) => [c, `SELECT 1 x FROM ${P()}_publico.caracteristicas WHERE CODIGO = :c`, 'Característica do produto']),
+                ...(atributosNovos || []).filter((a) => a.carac > 0).map((a) => [a.carac, `SELECT 1 x FROM ${P()}_publico.carac_grade WHERE CODIGO = :c`, 'Característica da grade']),
             ],
         });
         problemas.push(...ok.outros);
@@ -315,6 +364,10 @@ module.exports.salvar = async function (req, res) {
             integrarEstoque: flags.integrar_estoque, integrarPreco: flags.integrar_preco, calculoEstoque, formulaEstoque: formulaEstoque || null,
             conferencia: flags.conferencia_noturna, enviarFatura: flags.enviar_fatura, comentario: flags.comentario_faturado, statusFaturado: statusFaturado || null,
             notificar: flags.notificar_cliente, rastreio: flags.enviar_rastreio, enviadoFaturar: flags.enviado_ao_faturar, cancelamento: flags.enviar_cancelamento,
+            conjunto: conjunto || null, categoriaRaiz: categoriaRaiz || null, enviarFotos: flags.enviar_fotos, atributoMarca: codigosAtributo.atributo_marca,
+            atributoLargura: codigosAtributo.atributo_largura, atributoAltura: codigosAtributo.atributo_altura, atributoComprimento: codigosAtributo.atributo_comprimento,
+            atributoCodigoBarras: codigosAtributo.atributo_codigo_barras, caracLargura: caracs.caracteristica_largura_id || null,
+            caracAltura: caracs.caracteristica_altura_id || null, caracComprimento: caracs.caracteristica_comprimento_id || null, fatorPeso,
         };
         const sets = `ATIVO = :ativo, PROCESSADO_POR = :processado, URL = :url, AUTENTICACAO = :autenticacao, CREDENCIAIS_WEB = :credenciais,
             WEBSITE_ID = :website, MODO_ESTOQUE = :modo, FONTE_ESTOQUE = :fonte, TIPO_RECEBIMENTO_PEDIDO_ID = :tipo, FORMA_PAGAMENTO_PEDIDO_ID = :forma,
@@ -323,7 +376,10 @@ module.exports.salvar = async function (req, res) {
             ULTIMA_LEITURA_PEDIDOS = :ultimaLeitura, INTEGRAR_ESTOQUE = :integrarEstoque, INTEGRAR_PRECO = :integrarPreco, SINCRONIZAR_ESTOQUE = :calculoEstoque,
             FORMULA_ESTOQUE = :formulaEstoque, CONFERENCIA_NOTURNA = :conferencia, ENVIAR_FATURA = :enviarFatura, COMENTARIO_FATURADO = :comentario,
             STATUS_FATURADO = :statusFaturado, NOTIFICAR_CLIENTE = :notificar, ENVIAR_RASTREIO = :rastreio, ATUALIZA_PEDIDO_ENVIADO_FATURAR = :enviadoFaturar,
-            ENVIAR_CANCELAMENTO = :cancelamento, DATA_ALTERACAO_WEB = NOW()`;
+            ENVIAR_CANCELAMENTO = :cancelamento, CONJUNTO_ATRIBUTOS_ID = :conjunto, CATEGORIA_RAIZ_ID = :categoriaRaiz, ENVIAR_FOTOS = :enviarFotos,
+            ATRIBUTO_MARCA = :atributoMarca, ATRIBUTO_LARGURA = :atributoLargura, ATRIBUTO_ALTURA = :atributoAltura, ATRIBUTO_COMPRIMENTO = :atributoComprimento,
+            ATRIBUTO_CODIGO_BARRAS = :atributoCodigoBarras, CARACTERISTICA_LARGURA_ID = :caracLargura, CARACTERISTICA_ALTURA_ID = :caracAltura,
+            CARACTERISTICA_COMPRIMENTO_ID = :caracComprimento, FATOR_PESO_PRODUTO = :fatorPeso, DATA_ALTERACAO_WEB = NOW()`;
         await db_principal.transaction(async (t) => {
             let integracaoId = linhaAtual ? linhaAtual.ID : null;
             if (linhaAtual) {
@@ -339,6 +395,13 @@ module.exports.salvar = async function (req, res) {
                 await db_principal.query(`DELETE FROM ${P()}_principal.integracao_magento2_setor_est WHERE INTEGRACAO_MAGENTO2_ID = :id`, { replacements: { id: integracaoId }, transaction: t });
                 for (const setor of setoresNovos) {
                     await db_principal.query(`INSERT INTO ${P()}_principal.integracao_magento2_setor_est (INTEGRACAO_MAGENTO2_ID, SETOR_ESTOQUE_ID) VALUES (:id, :setor)`, { replacements: { id: integracaoId, setor }, transaction: t });
+                }
+            }
+            if (atributosNovos) {
+                await db_principal.query(`DELETE FROM ${P()}_principal.integracao_magento2_atributo WHERE EMPRESA_ID = :empresa`, { replacements: { empresa: Number(empresaId) }, transaction: t });
+                for (const a of atributosNovos) {
+                    await db_principal.query(`INSERT INTO ${P()}_principal.integracao_magento2_atributo (EMPRESA_ID, CARACTERISTICA_ID, ATRIBUTO, USUARIO_ID, DATA_ALTERACAO) VALUES (:empresa, :carac, :atributo, :usuario, NOW())`,
+                        { replacements: { empresa: Number(empresaId), carac: a.carac, atributo: a.atributo, usuario: Number(req.userId) || null }, transaction: t });
                 }
             }
             if (tabelasNovas) {
