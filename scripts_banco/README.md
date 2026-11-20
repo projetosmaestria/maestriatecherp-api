@@ -140,6 +140,7 @@ sem os objetos, como num cliente novo, e de novo sobre o resultado):
 | 4.3.3.0 | ppcp_horario (ATIVO em horario, índices de CALENDARIO em celulas_trab e recursos, chave única por dia, permissão 1037 Horários de trabalho; 19/11/2026, id 3356) |
 | 4.3.3.6 | integracao_magento2 (chaves e índices das tabelas do Magento 2, campos da web, de-para de pagamento, pedido_magento2 e log_magento2; 19/11/2026, id 3362) |
 | 4.3.4.0 | integracao_magento2_retorno (seção 8 do script_integracao_magento2.sql: opções do retorno à loja e da conferência noturna, colunas RETORNO_* de pedido_magento2; 19/11/2026, id 3366) |
+| 4.3.4.1 | integracao_magento2_catalogo (seção 9 do script_integracao_magento2.sql: opções do catálogo, integracao_magento2_atributo, magento2_vinculo e magento2_foto; 19/11/2026, id 3367) |
 
 Já estavam na tabela (versões de 4.2.4.6 a 4.2.8.0): separacao_caixa_parametros, log_alteracao, vinculos_fornecedor,
 contas_movimento_open_finance, faturamento_app_whatsapp, filtro_salvo, integracao_conciliadora_unica,
