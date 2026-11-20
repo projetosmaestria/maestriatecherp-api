@@ -12,7 +12,8 @@ const filtros = require('../../controllers/vendas/seguradora_filtros');
 /*
  * Cadastros > Seguradoras (SAX desktop: VENDAS/forms_consulta/uFrmConsultaSeguradora.pas e
  * entidades/uSeguradora.pas): regras do cadastro, sem HTTP.
- *   - nome obrigatório, em maiúsculas, até 100 caracteres, sem repetir (sem diferenciar maiúsculas);
+ *   - nome obrigatório, como digitado (maiúsculas e minúsculas), até 100 caracteres, sem repetir (sem diferenciar
+ *     maiúsculas); apólice e averbação são códigos da seguradora e ficam em maiúsculas;
  *   - CNPJ da seguradora e CPF/CNPJ do responsável opcionais; se informados, válidos e gravados formatados
  *     (o CNPJ aceita o formato alfanumérico);
  *   - apólice até 20 e averbação até 50 caracteres; data de cadastro gravada na inclusão;
@@ -66,10 +67,11 @@ async function estrutura() {
  * Documentos vazios ficam vazios; preenchidos precisam ser válidos e são gravados formatados.
  */
 function lerDados(corpo) {
-	const textoMaiusculo = (campo) => String(corpo[campo] ?? '').trim().toUpperCase();
+	const texto = (campo) => String(corpo[campo] ?? '').trim();
+	const textoMaiusculo = (campo) => texto(campo).toUpperCase();
 	const dados = {
-		nome: textoMaiusculo('nome'),
-		nome_responsavel: textoMaiusculo('nome_responsavel'),
+		nome: texto('nome'),
+		nome_responsavel: texto('nome_responsavel'),
 		numero_apolice: textoMaiusculo('numero_apolice'),
 		numero_averbacao: textoMaiusculo('numero_averbacao'),
 		cnpj: documentos.limpar(corpo.cnpj),
@@ -93,7 +95,7 @@ async function validar(corpo, codigoAtual = null) {
 	await estrutura();
 	const { dados, problemas } = lerDados(corpo || {});
 	if (dados.nome && !problemas.length) {
-		const [repetida] = await consultar('SELECT ID codigo FROM seguradora WHERE UPPER(TRIM(NOME)) = :nome AND ID <> :codigo LIMIT 1',
+		const [repetida] = await consultar('SELECT ID codigo FROM seguradora WHERE UPPER(TRIM(NOME)) = UPPER(:nome) AND ID <> :codigo LIMIT 1',
 			{ nome: dados.nome, codigo: codigoAtual || 0 });
 		if (repetida) problemas.push(`Já existe a seguradora "${dados.nome}" (código ${helper.verificarCodificarPk(repetida.codigo)}).`);
 	}

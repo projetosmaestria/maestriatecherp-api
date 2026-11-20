@@ -31,7 +31,7 @@ function campos() {
 		aplicacao_empresa: { rotulo: 'Aplicação nas empresas', grupo: 'Aplicação', tipo: 'lista', valorTexto: true, sql: 'r.APLICACAO_EMPRESA' },
 		empresa: {
 			rotulo: 'Vale para a empresa', grupo: 'Aplicação', tipo: 'lista', sql: 'r.ID', ajuda: 'Regras gerais ou específicas com a empresa na lista.',
-			emLista: (v) => `(r.APLICACAO_EMPRESA <> 'ESPECIFICO' OR EXISTS (SELECT 1 FROM ${PUB()}.empresas_regra_desconto e WHERE e.REGRA_DESCONTO_ID = r.ID AND e.EMPRESA_ID IN (${v})))`,
+			emLista: (v) => `(IFNULL(r.APLICACAO_EMPRESA, 'GERAL') <> 'ESPECIFICO' OR EXISTS (SELECT 1 FROM ${PUB()}.empresas_regra_desconto e WHERE e.REGRA_DESCONTO_ID = r.ID AND e.EMPRESA_ID IN (${v})))`,
 		},
 		produto: {
 			rotulo: 'Produto específico na lista', grupo: 'Aplicação', tipo: 'lista', sql: 'r.ID', busca: { endpoint: '/produto/', titulo: 'Selecionar produto' },

@@ -154,3 +154,54 @@ describe('prioridade e catálogo', () => {
 		catalogo.ATALHOS.forEach((a) => a.definicao.itens.forEach((i) => expect(campos[i.campo]).toBeDefined()));
 	});
 });
+
+describe('empresas (filiais) liberadas ao usuário', () => {
+	const consulta = require('../../services/vendas/regra_desconto/consulta');
+	const { aplicarFiliais } = require('../../services/vendas/regra_desconto/gravacao');
+	const gravadaCom = (tipo, empresas) => ({ colunas: { APLICACAO_EMPRESA: tipo }, itens: [], empresas });
+
+	test('condição da listagem: todas, nenhuma e algumas', () => {
+		expect(consulta.condicaoFiliais(null)).toBe('');
+		expect(consulta.condicaoFiliais([])).toBe("NOT IFNULL(r.APLICACAO_EMPRESA, 'GERAL') = 'ESPECIFICO'");
+		const sql = consulta.condicaoFiliais([1, 3]);
+		expect(sql).toContain("NOT IFNULL(r.APLICACAO_EMPRESA, 'GERAL') = 'ESPECIFICO' OR EXISTS");
+		expect(sql).toContain('fe.EMPRESA_ID IN (1,3)');
+	});
+
+	test('a condição entra no WHERE da listagem e da contagem', () => {
+		expect(consulta.condicoes({}, [2]).where).toContain('fe.EMPRESA_ID IN (2)');
+		expect(consulta.condicoes({}, null).where).toBe('1 = 1');
+	});
+
+	test('visível: regra de todas as empresas sempre; específica só com empresa liberada', () => {
+		expect(consulta.visivel(gravadaCom('GERAL', []), [])).toBe(true);
+		expect(consulta.visivel(gravadaCom(null, []), [])).toBe(true);
+		expect(consulta.visivel(gravadaCom('ESPECIFICO', [1, 2]), [2])).toBe(true);
+		expect(consulta.visivel(gravadaCom('ESPECIFICO', [1, 2]), [3])).toBe(false);
+		expect(consulta.visivel(gravadaCom('ESPECIFICO', [1]), null)).toBe(true);
+		expect(consulta.visivel(null, null)).toBe(false);
+	});
+
+	test('separa empresas liberadas e ocultas (códigos ou objetos)', () => {
+		expect(consulta.separarEmpresas([1, 2, 3], [2])).toEqual({ liberadas: [2], ocultas: [1, 3] });
+		expect(consulta.separarEmpresas([{ codigo: 1 }, { codigo: 2 }], [1]).ocultas).toEqual([{ codigo: 2 }]);
+		expect(consulta.separarEmpresas([1, 2], null)).toEqual({ liberadas: [1, 2], ocultas: [] });
+	});
+
+	test('gravar: só inclui empresa liberada e mantém as ocultas que a regra já tinha', () => {
+		const nova = regras.normalizar(base({ empresas: { tipo: 'ESPECIFICO', itens: [2] } }));
+		aplicarFiliais(nova, gravadaCom('ESPECIFICO', [1, 2, 5]), [2, 3]);
+		expect(nova.empresas.sort()).toEqual([1, 2, 5]);
+
+		const outra = regras.normalizar(base({ empresas: { tipo: 'ESPECIFICO', itens: [2, 4] } }));
+		expect(() => aplicarFiliais(outra, null, [2])).toThrow('Empresas: 4 não liberada(s)');
+
+		const geral = regras.normalizar(base());
+		aplicarFiliais(geral, gravadaCom('ESPECIFICO', [1]), [2]);
+		expect(geral.empresas).toEqual([]);
+
+		const semFiltro = regras.normalizar(base({ empresas: { tipo: 'ESPECIFICO', itens: [9] } }));
+		aplicarFiliais(semFiltro, null, null);
+		expect(semFiltro.empresas).toEqual([9]);
+	});
+});

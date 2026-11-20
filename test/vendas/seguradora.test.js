@@ -64,11 +64,11 @@ describe('documentos (CPF e CNPJ)', () => {
 });
 
 describe('leitura dos dados', () => {
-	test('maiúsculas, documentos formatados e campos vazios aceitos', () => {
-		const { dados, problemas } = seguradoras.lerDados({ nome: ' porto seguro ', cnpj: '11222333000181', cpf_responsavel: '52998224725', numero_apolice: 'ab12' });
+	test('nome como digitado, apólice em maiúsculas, documentos formatados e campos vazios aceitos', () => {
+		const { dados, problemas } = seguradoras.lerDados({ nome: ' Porto Seguro ', cnpj: '11222333000181', cpf_responsavel: '52998224725', numero_apolice: 'ab12' });
 		expect(problemas).toEqual([]);
 		expect(dados).toEqual({
-			nome: 'PORTO SEGURO', cnpj: '11.222.333/0001-81', cpf_responsavel: '529.982.247-25',
+			nome: 'Porto Seguro', cnpj: '11.222.333/0001-81', cpf_responsavel: '529.982.247-25',
 			nome_responsavel: '', numero_apolice: 'AB12', numero_averbacao: '',
 		});
 	});
@@ -90,9 +90,9 @@ describe('leitura dos dados', () => {
 
 describe('validação no banco', () => {
 	test('nome repetido é recusado (ignorando o próprio registro)', async () => {
-		quando(/FROM seguradora WHERE UPPER\(TRIM\(NOME\)\) = :nome/, (r) => (r.codigo === 4 ? [] : [{ codigo: 4 }]));
-		await expect(seguradoras.validar({ nome: 'porto' })).rejects.toMatchObject({ detalhes: { erros: ['Já existe a seguradora "PORTO" (código 4).'] } });
-		await expect(seguradoras.validar({ nome: 'porto' }, 4)).resolves.toMatchObject({ nome: 'PORTO' });
+		quando(/FROM seguradora WHERE UPPER\(TRIM\(NOME\)\) = UPPER\(:nome\)/, (r) => (r.codigo === 4 ? [] : [{ codigo: 4 }]));
+		await expect(seguradoras.validar({ nome: 'porto' })).rejects.toMatchObject({ detalhes: { erros: ['Já existe a seguradora "porto" (código 4).'] } });
+		await expect(seguradoras.validar({ nome: 'porto' }, 4)).resolves.toMatchObject({ nome: 'porto' });
 	});
 
 	test('banco sem a tabela seguradora: aviso em vez de erro', async () => {
