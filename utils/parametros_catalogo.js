@@ -151,6 +151,12 @@ const VENDAS_SISTEMA = {
 	VERIFICA_ESTOQ_GRAVAR_ORCAMENTO: { ...SN, rotulo: 'Conferir o estoque ao gravar o orçamento', ajuda: `Ao gravar um orçamento novo, avisa os itens sem estoque suficiente (só o supervisor confirma).${SO_DESKTOP_VENDAS}` },
 	VENDEDOR_PRINC: { tipo: 'lista', opcoes: { O: 'Usuário logado', C: 'Vendedor do cliente', L: 'Usuário logado (troca com o cliente)', V: 'Escolher sempre' }, rotulo: 'Vendedor principal do orçamento novo', ajuda: `De onde vem o vendedor principal de um orçamento, contrato ou renovação de assinatura novos.${SO_DESKTOP_VENDAS}` },
 	VENDEDOR_SEC: { tipo: 'lista', opcoes: { V: 'Nenhum', L: 'Usuário logado', C: 'Vendedor do cliente' }, rotulo: 'Vendedor secundário do orçamento novo', ajuda: `Quem entra como vendedor secundário em um orçamento novo.${SO_DESKTOP_VENDAS}` },
+
+	// Preço de venda do item (etapa 2 do orçamento, 20/11/2026: services/precos/venda.js, o mesmo cálculo no SAX Web e no aplicativo)
+	APLICAR_DESCONTO_CLIENTE: { tipo: 'lista', opcoes: { I: 'Implícita (no preço)', E: 'Explícita (no desconto do item)' }, rotulo: 'Como aplicar o desconto do cliente', ajuda: 'O desconto do cadastro do cliente (e o da forma de pagamento) entra no orçamento: "Implícita" já tira o desconto do valor unitário do item; "Explícita" mantém o preço da tabela no unitário e põe o desconto no campo de desconto do item. Quando só a forma de pagamento tem desconto, ele sempre vai para o campo de desconto do item, como no desktop. Vale nos orçamentos, pedidos e ordens de serviço do SAX desktop, do SAX Web e do aplicativo. (No SAX desktop, com "Explícita" o desconto da forma de pagamento se perdia quando o cliente também tinha desconto; no SAX Web os dois vão para o desconto do item.)' },
+	PROM_DIRETA: { ...SN, rotulo: 'Aplicar o preço promocional direto na venda', ajuda: 'Com "Sim" (ou em branco), o produto em promoção (marcado como promocional, com o preço promocional e a validade em dia) entra no orçamento pelo preço promocional, sem os descontos do cliente e da forma de pagamento. Com "Não", entra pelo preço normal e o vendedor pode dar desconto até o preço promocional. Vale no SAX desktop, no SAX Web e no aplicativo.' },
+	DESCONTO_ACIMA_MAX_SUPERVISOR: { ...SN, rotulo: 'Liberar desconto acima do máximo com o supervisor', ajuda: 'Com "Sim", quando o item fica abaixo do preço mínimo (desconto acima do máximo do produto, da forma de pagamento ou da promoção), o vendedor pode pedir a liberação: um colaborador com a permissão "Preço abaixo do mínimo" (017.14) informa o usuário e a senha na hora. A liberação vale para aquele produto e até aquele valor, fica registrada no log e, no SAX Web e no aplicativo, vale por 30 minutos (as senhas erradas contam para o bloqueio do login). Com "Não", só quem tem a 017.14 vende abaixo do mínimo.' },
+	ALTERAR_VALOR_UNITARIO_PRODUTO: { ...SN, rotulo: 'Buscar o preço de novo ao editar o item', ajuda: `Ao abrir um item já lançado para editar, com "Sim" o desktop busca de novo o preço na tabela; com "Não" mantém o valor unitário do item.${SO_DESKTOP_VENDAS} No SAX Web o item editado mantém o seu valor e os preços são buscados de novo quando o cliente, a forma de pagamento ou a tabela mudam.` },
 };
 const VENDAS_EMPRESA = {
 	DIAS_VALIDADE_ORCAMENTO: { tipo: 'numero', min: 0, max: 365, rotulo: 'Validade do orçamento (dias)', ajuda: 'A validade do orçamento novo é a data de cadastro mais estes dias. Zero = sem validade.' },
@@ -537,7 +543,11 @@ const ASSUNTOS = {
 	precos: { rotulo: 'Preços e margens', icone: 'fa-percentage', sistema: PRECOS_SISTEMA, empresa: PRECOS_EMPRESA },
 	contas_pagar: { rotulo: 'Contas a pagar', icone: 'fa-file-invoice-dollar', sistema: PAGAR_SISTEMA, empresa: PAGAR_EMPRESA },
 	contas_receber: { rotulo: 'Contas a receber', icone: 'fa-hand-holding-usd', sistema: RECEBER_SISTEMA, empresa: RECEBER_EMPRESA },
-	vendas: { rotulo: 'Vendas (orçamentos, OS e pedidos)', icone: 'fa-file-signature', sistema: VENDAS_SISTEMA, empresa: VENDAS_EMPRESA },
+	vendas: {
+		rotulo: 'Vendas (orçamentos, OS e pedidos)', icone: 'fa-file-signature', empresa: VENDAS_EMPRESA,
+		// Produto indexado: o preço de venda do item é o da tabela × o índice (services/precos/venda.js)
+		sistema: { ...VENDAS_SISTEMA, INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda} Nos orçamentos, pedidos e ordens de serviço (SAX desktop, SAX Web e aplicativo), o preço de venda do produto indexado é o preço da tabela multiplicado pelo índice, e o preço mínimo também (no SAX Web o índice 0 não zera o preço: vale o da tabela).` } },
+	},
 	contratos: { rotulo: 'Contratos de venda', icone: 'fa-file-contract', sistema: CONTRATOS_SISTEMA, empresa: CONTRATOS_EMPRESA },
 	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },

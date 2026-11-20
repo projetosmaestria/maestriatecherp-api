@@ -173,6 +173,13 @@ fictícia), Hidrotec (leitura do tubo de 40 mm registrada como fora do pedido) e
 O Marcos (5) recebe a 028.09 sem a 028.10; a conferência às cegas fica desligada. Reexecutável. Sozinho:
 `node demo/dados/conferencia_recebimento.js [--limpar]`.
 
+**Preço de venda no orçamento** (`demo/dados/precos_venda.js`, por SQL; `docs/vendas_orcamento_comparacao/decisoes.md`,
+etapa 2): Heitor (10) com 5% de desconto e 4% no cimento (desconto do produto para o cliente), Sabrina (11) com 2% de
+acréscimo e fator 1,10, Hidráulica Gota Certa (12) com 3%; promoção da argamassa AC-I com preço mínimo de R$ 16,80;
+cal hidratada indexada (índice 5,40) e tintas com desconto máximo de 5%; liberação do supervisor ligada. O Marcos (5)
+recebe 017.03, 017.05 e 017.06 sem 017.14, 017.36 e 017.61 (unitário bloqueado e liberação pelo supervisor
+`Demonstração`). Reexecutável: `node -e "require('./demo/dados/precos_venda').gerar({contagem:{}})"`.
+
 ## O que foi copiado de engepad (só catálogos)
 
 `demo/copiar_catalogos.sh` copia apenas tabelas públicas ou técnicas, sem dados de empresa ou pessoa:

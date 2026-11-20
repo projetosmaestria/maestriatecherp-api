@@ -9,6 +9,7 @@ const {
 } = require('./pedido_venda').interno;
 const regrasVenda = require('./pedido_venda_parametros');
 const servicoPrecos = require('../../services/precos');
+const precosVenda = require('./pedido_venda_precos');
 const tributacao = require('../../services/fiscal/tributacao');
 const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda');
 const impostosPedido = require('../../services/vendas/pedido_impostos');
@@ -33,6 +34,12 @@ const pedidoVersao = require('../../services/vendas/pedido_versao');
  * geral da tela é rateado nos itens), TOTAL_LIQ = bruto - desconto; as parcelas precisam fechar com o total geral.
  * Itens já existentes mantêm as quantidades separada, movimentada e faturada, a unidade e o complemento; itens novos
  * recebem a unidade de venda padrão do produto.
+ *
+ * Preço (etapa 2 do orçamento, docs/vendas_orcamento_comparacao/decisoes.md): o preço de cada item para o cliente vem do
+ * serviço único services/precos/venda.js (pedido_venda_precos.js): unitário ausente no corpo = o preço do cliente;
+ * unitário diferente dele exige 017.61; tabela do item diferente da do orçamento exige 017.36; líquido abaixo do mínimo
+ * (desconto máximo do produto/tabela/unidade ou da forma, promoção) exige 017.14 ou a liberação do supervisor (422 com
+ * o que passou do limite). Grava PRECO_TABELA e TOTAL_MINIMO de cada item, como o desktop.
  *
  * Impostos (etapa 6C do cálculo de impostos, docs/fiscal/08_etapa6_proposta.md): a API recalcula na gravação, dentro da
  * mesma transação, pelo serviço de tributação (services/fiscal/tributacao, o mesmo do POST /fiscal/impostos) e ignora
@@ -324,7 +331,9 @@ async function gravarProdutos(codigo, produtos, tabela, transaction, erros) {
 	for (const p of produtos) {
 		const valores = {
 			PRODUTO: p.produto, QUANTIDADE: arred(p.quantidade, 7), UNITARIO: arred(p.unitario, 7), DESCONTO: p.desconto,
-			TOTAL_LIQ: arred(p.bruto - p.desconto), TABELA: tabela || 0, ...(p.extras || {}),
+			TOTAL_LIQ: arred(p.bruto - p.desconto), TABELA: p.tabela || tabela || 0, ...(p.extras || {}),
+			// Preço do cliente (services/precos/venda.js) e o total mínimo, como o desktop grava (conferidos na finalização)
+			...(p.preco ? { PRECO_TABELA: arred(p.preco.preco_tabela, 7), TOTAL_MINIMO: arred(p.totalMinimo || 0) } : {}),
 		};
 		const atual = porSeq.get(p.sequencia);
 		if (atual && Number(atual.p) === p.produto) {
@@ -334,7 +343,7 @@ async function gravarProdutos(codigo, produtos, tabela, transaction, erros) {
 			const u = unidades.get(p.produto);
 			await inserir('pro_orca', {
 				ORCAMENTO: codigo, SEQUENCIA: p.sequencia, ...valores, UNIDADE: u ? paraLatin1(u.sigla).slice(0, 6) : 'UND', ITEM_UNID: u ? u.item : 1,
-				FATOR_VAL: u ? u.fv : 1, FATOR_QTDE: u ? u.fq : 1, UNIT_ORIG: arred(p.unitario, 7), PRECO_TABELA: arred(p.unitario, 7),
+				FATOR_VAL: u ? u.fv : 1, FATOR_QTDE: u ? u.fq : 1, UNIT_ORIG: arred(p.unitario, 7), PRECO_TABELA: arred(p.preco ? p.preco.preco_tabela : p.unitario, 7),
 				COMPLEMENTO: '', GRADE: 0, PADRONIZADO: 0,
 			}, transaction);
 		}
@@ -359,7 +368,7 @@ async function gravarServicos(codigo, servicos, transaction, erros) {
 			await atualizar('ser_orca', valores, { ORCAMENTO: codigo, SEQUENCIA: s.sequencia }, transaction);
 		} else {
 			if (atual) await executar(`DELETE FROM ${prin()}.ser_orca WHERE ORCAMENTO = :codigo AND SEQUENCIA = :s`, { codigo, s: s.sequencia }, transaction);
-			await inserir('ser_orca', { ORCAMENTO: codigo, SEQUENCIA: s.sequencia, COMPLEMENTO: '', UNIT_ORIG: arred(s.unitario), PRECO_TABELA: arred(s.unitario), ...valores }, transaction);
+			await inserir('ser_orca', { ORCAMENTO: codigo, SEQUENCIA: s.sequencia, COMPLEMENTO: '', UNIT_ORIG: arred(s.unitario), PRECO_TABELA: arred(s.preco ? s.preco.preco_tabela : s.unitario), ...valores }, transaction);
 		}
 	}
 	const remover = existentes.map((e) => Number(e.s)).filter((sq) => !servicos.some((s) => s.sequencia === sq));
@@ -609,16 +618,13 @@ function marcarOrigem(req) {
 }
 
 /**
- * Desconto máximo por item (bloq_venda.DESC_MAXIMO do desktop, também usado pela tela: GET /parametros). Confere o
- * percentual de cada produto e serviço depois do rateio do desconto geral; 0 ou 100 = sem limite.
+ * Desconto máximo e preço mínimo: antes um % único (bloq_venda.DESC_MAXIMO); desde a etapa 2 do orçamento (decisões 2 e 3
+ * de 20/11/2026) valem o do produto/tabela/unidade, o da forma de pagamento e a promoção, como o desktop
+ * (controllers/vendas/pedido_venda_precos.js + services/precos/venda.js). Texto das liberações do supervisor para o log.
  */
-async function conferirDescontoMaximo(produtos, servicos, erros) {
-	const [b] = await consultar(`SELECT DESC_MAXIMO m FROM ${prin()}.bloq_venda LIMIT 1`).catch(() => []);
-	const maximo = Number(b && b.m) || 0;
-	if (!(maximo > 0 && maximo < 100)) return;
-	const fora = (lista, nome, campo) => lista.filter((i) => i.bruto > 0 && (i.desconto / i.bruto) * 100 > maximo + 0.005)
-		.map((i) => `O desconto do ${nome} ${i[campo]} (${((i.desconto / i.bruto) * 100).toFixed(2).replace('.', ',')}%) passa do máximo permitido (${String(maximo).replace('.', ',')}%).`);
-	erros.push(...fora(produtos || [], 'produto', 'produto'), ...fora(servicos || [], 'serviço', 'servico'));
+function textoLiberacoes(liberacoes) {
+	if (!liberacoes || !liberacoes.length) return '';
+	return `; abaixo do mínimo com liberação de ${liberacoes.map((l) => `${l.supervisor} (produto ${l.produto}, item ${l.sequencia})`).join(', ')}`;
 }
 
 /** POST /pedidos_venda — novo orçamento ou OS (com "finalizar", já aprovado como pedido). */
@@ -644,10 +650,17 @@ module.exports.criar = async function (req, res) {
 		const { produtos = [], servicos = [], parcelas = [] } = Object.fromEntries(Object.entries(lerListas(corpo, erros)).map(([k, v]) => [k, v || []]));
 		// Valores iniciais dos parâmetros (cliente, tipo de pedido, tabela, observações, recebimento e validade)
 		await regrasVenda.preencherPadroes(req, { cab, parcelas, os, dataCadastro: agora().data, paraLatin1 });
+		// Tabela do orçamento: a padrão do desktop (cliente → usuário → empresa); outra exige 017.36
+		await precosVenda.conferirTabelaCabecalho(req, { cab, informada: !vazio(corpo.tabela_id) && Number(cab.TABELA_PRECO_ID) > 0 }, erros);
 		await validarCodigos(cab, produtos, servicos, parcelas, erros, true);
+		// Preço de venda do item para o cliente (services/precos/venda.js): unitário/desconto ausentes vêm dele
+		const precosConf = erros.length ? null : await precosVenda.prepararItens(req, {
+			cab, produtos, servicos, corpoProdutos: corpo.produtos || [], corpoServicos: corpo.servicos || [],
+		}, erros);
 		ratearDesconto(produtos, corpo.desconto_produto !== undefined ? valorNumero(corpo.desconto_produto) : produtos.reduce((t, i) => t + i.desconto, 0));
 		ratearDesconto(servicos, corpo.desconto_servico !== undefined ? valorNumero(corpo.desconto_servico) : servicos.reduce((t, i) => t + i.desconto, 0));
-		await conferirDescontoMaximo(produtos, servicos, erros);
+		// Valor unitário (017.61), tabela do item (017.36) e preço mínimo/desconto máximo (017.14 ou liberação do supervisor)
+		const liberacoes = precosVenda.conferirItens(req, precosConf, { produtos, servicos }, erros);
 		// Transação, presença e consumidor final (etapa 6C); os impostos são calculados na transação do banco
 		const fiscal = await resolverFiscal(req, { corpo, filial: cab.FILIAL, finalizar }, erros);
 		await regrasVenda.validar(req, { efetivo: cab, os, produtos, servicos, clienteMudou: true }, erros);
@@ -692,7 +705,7 @@ module.exports.criar = async function (req, res) {
 		const depois = await resumoParaLog(codigo);
 		await auditoria.registrar(req, {
 			...LOG, rotulos: { ...LOG.rotulos, ...ROTULOS }, entidade: contrato ? 'Contrato' : finalizar ? 'Pedido de venda' : (os ? 'Ordem de serviço' : 'Orçamento de venda'),
-			registroId: codigo, acao: 'I', depois, descricao: `nº ${codigo} incluído pelo ${origem.nome}`,
+			registroId: codigo, acao: 'I', depois, descricao: `nº ${codigo} incluído pelo ${origem.nome}${textoLiberacoes(liberacoes)}`,
 		});
 		const nome = contrato ? 'Contrato' : finalizar ? 'Pedido' : (os ? 'Ordem de serviço' : 'Orçamento');
 		// VERIFICA_ORCAMENTO_ABERTO: só informa os outros orçamentos/pedidos em aberto do cliente
@@ -786,10 +799,17 @@ module.exports.alterar = async function (req, res) {
 		await validarCodigos(cab, listas.produtos || [], listas.servicos || [], listas.parcelas || [], erros, false);
 		// Regras dos parâmetros com o que fica gravado (o enviado sobre o que já estava)
 		const [gravado] = await consultar(`
-			SELECT FILIAL, CLIENTE, CONTATO, FRETE, TRANSPORTADORA, TIPO_PEDIDO, ID_INTERNA, DEPART, TRANSACAO FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo });
+			SELECT FILIAL, CLIENTE, CONTATO, FRETE, TRANSPORTADORA, TIPO_PEDIDO, ID_INTERNA, DEPART, TRANSACAO, TABELA_PRECO_ID FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo });
+		// Tabela do orçamento trocada na edição (diferente da gravada e da padrão) exige 017.36
+		if (!aprovado && cab.TABELA_PRECO_ID !== undefined) await precosVenda.conferirTabelaCabecalho(req, { cab, informada: true, gravado }, erros);
 		const gravados = listas.produtos
 			? (await consultar(`SELECT SEQUENCIA s, PRODUTO p FROM ${prin()}.pro_orca WHERE ORCAMENTO = :codigo`, { codigo })).map((x) => ({ sequencia: Number(x.s), produto: Number(x.p) }))
 			: [];
+		// Preço de venda do item para o cliente (services/precos/venda.js), antes do rateio do desconto geral
+		const precosConf = (listas.produtos || listas.servicos) && !erros.length ? await precosVenda.prepararItens(req, {
+			cab, codigo, produtos: listas.produtos, servicos: listas.servicos, corpoProdutos: corpo.produtos || [], corpoServicos: corpo.servicos || [],
+		}, erros) : null;
+		let liberacoes = [];
 		if (listas.produtos && corpo.desconto_produto !== undefined) ratearDesconto(listas.produtos, valorNumero(corpo.desconto_produto));
 		await regrasVenda.validar(req, {
 			efetivo: { ...gravado, ...cab }, codigo, os, produtos: listas.produtos, servicos: listas.servicos, gravados,
@@ -828,8 +848,9 @@ module.exports.alterar = async function (req, res) {
 			const servicos = listas.servicos || gravadas.servicos;
 			if (listas.produtos) ratearDesconto(produtos, corpo.desconto_produto !== undefined ? valorNumero(corpo.desconto_produto) : produtos.reduce((t, i) => t + i.desconto, 0));
 			if (listas.servicos) ratearDesconto(servicos, corpo.desconto_servico !== undefined ? valorNumero(corpo.desconto_servico) : servicos.reduce((t, i) => t + i.desconto, 0));
-			// Desconto máximo só nos itens que vieram (os já gravados continuam como estão)
-			await conferirDescontoMaximo(listas.produtos ? produtos : [], listas.servicos ? servicos : [], erros);
+			// Unitário (017.61), tabela (017.36) e mínimo (017.14 ou liberação) nos itens que vieram e mudaram (todos, se o
+			// cliente, a forma ou a tabela mudou); os já gravados sem mudança continuam como estão
+			liberacoes = precosVenda.conferirItens(req, precosConf, { produtos: listas.produtos ? produtos : [], servicos: listas.servicos ? servicos : [] }, erros);
 			if (erros.length) return { status: 422 };
 			const [despesas] = await consultar(`
 				SELECT VALOR_FRETE, VALOR_SEGURO, OUTRAS_DESPESAS, ADIC_FINANCEIRO, FORMA_PAGAMENTO, FILIAL, CLIENTE, FRETE, TRIBUTOS,
@@ -864,7 +885,7 @@ module.exports.alterar = async function (req, res) {
 		const depois = await resumoParaLog(codigo);
 		await auditoria.registrar(req, {
 			...LOG, rotulos: { ...LOG.rotulos, ...ROTULOS }, entidade: entidade({ ...r, situacao: resultado.situacao, data_pedido: finalizar ? quando.data : r.data_pedido }),
-			registroId: codigo, acao: 'A', antes, depois, descricao: `nº ${codigo}${finalizar ? ' alterado e finalizado' : ''} pelo ${origem.nome}`,
+			registroId: codigo, acao: 'A', antes, depois, descricao: `nº ${codigo}${finalizar ? ' alterado e finalizado' : ''} pelo ${origem.nome}${textoLiberacoes(liberacoes)}`,
 		});
 		res.json({
 			message: `${nomeReg} salvo${finalizar ? ' e finalizado' : ''}.${avisoFrete ? ` ${avisoFrete}` : ''}`, codigo, situacao: resultado.situacao,
