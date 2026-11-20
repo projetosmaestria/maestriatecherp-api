@@ -103,3 +103,41 @@ node scripts/recalcular_local_produto.js dp --host=<ip> --porta=<porta> --gravar
   inativos: 422. Cada emissão fica no histórico das etiquetas (`etiqueta_emissao`, origem `ENDERECO`).
 - Testes: `test/etiquetas/endereco.test.js` e `test/estoque/enderecamento_etiquetas.test.js`. Demo: PDF com 2–5
   endereços (com e sem seta, um inativo), filtrados, só inativos (422), código inexistente (404) e o colaborador 3 (403).
+
+## Etapa 5: aplicativo (implementada em 20/11/2026, sem commit)
+
+Repositório `saxweb-aplicativo`. Regras só na API; o aplicativo monta o que vai e mostra o que volta.
+
+- **Serviço único** `lib/services/compras/enderecamento.dart`: códigos e caminhos das permissões 1039–1041 (mesmo texto
+  de `middlewares/permissao_enderecamento.js`), leitura do QR Code, corpo do endereço e do sync, pendências de mínimo e
+  máximo, texto da reposição, endereço da separação ("+N") e ordem natural. Telas em
+  `lib/screens/compras/enderecamento/`, com `enderecamento_acesso.dart` (Acesso Negado, abrir tela só com permissão,
+  menu lateral comum e erro da API sem repetir os itens de `erros`/`bloqueados`).
+- **QR Code pelo código exato**: `GET /enderecamento?codigo_qr=<lido>` (só ativos; etiquetas antigas com o nome também
+  valem). Sem resultado e código numérico, `GET /enderecamento/:codigo` explica o motivo: inativo → "O endereço … está
+  inativo"; 404 (não existe ou empresa não liberada) → "Endereço … não encontrado". Vale no leitor e na tela de produtos
+  do endereço. A busca de endereços dos produtos manda `ativo=S`.
+- **Contrato novo**: listas lidas como `{ data, total }` (ou lista); reposição com `situacao=todas` (antes eram duas
+  chamadas) e "Pedida por … em …" / "Finalizada por … em …". O formulário do endereço manda só `nome`, `id_setor`,
+  `seta` e `ativo` (área e empresa vêm do setor, mostradas abaixo do campo; a área virou filtro dos setores; só setores
+  ativos, mais o atual). Área e setor deixaram de mandar empresa divergente (o setor não manda mais `filial_id`).
+  Seta no formulário do endereço.
+- **Produtos do endereço**: gravados pelo `POST /vinculo_prod_enderecamento/sync` com a lista inteira, mínimo e máximo
+  decimais (vírgula; antes eram inteiros e quebravam com valor decimal vindo da API) e `principal` S/N. Estrela no
+  cartão marca/desmarca o principal (o aviso da API de "deixou de ser principal no endereço …" aparece ao gravar).
+  Mínimo e máximo sempre editáveis; com a área exigindo, só os incluídos ou alterados nesta edição precisam dos dois
+  (como a API). "Consultar por produto" mostra o principal e o mínimo/máximo.
+- **Permissões** (decisão 18): a falta não oculta nada; o toque mostra "Acesso Negado" com o caminho. Lista de
+  endereços 1039.01; produtos do endereço, leitor e "Vínculos de produtos" 1039.01 ou 1039.06; reposição (lista)
+  1039.01 ou 1039.07; novo/alterar endereço 1039.02/.03; gravar produtos 1039.06; pedir/finalizar reposição 1039.07;
+  áreas 1040.01/.02/.03; setores 1041.01/.02/.03. A API confere de novo; 403/409/422 aparecem pelo diálogo de erro
+  (`ApiClient.mostrarErro`) sem repetir a lista na mensagem, e os dados ficam na tela.
+- **Separação**: mostra `enderecamento_nome` com "+N" quando `enderecamento_qtd` > 1 (N = outros endereços ativos);
+  a ordem do aplicativo passou a ser a natural da API (antes reordenava por texto, A1-10 antes de A1-2).
+- Fora do escopo do aplicativo (ficam no SAX Web): excluir endereço/área/setor, etiquetas e exportação.
+- Testes: `test/enderecamento_test.dart` (17: regras do serviço, QR com MockClient, Acesso Negado, formulário com
+  pendências e 422, produtos com principal e 409). Conferido contra a API demo (3030): QR exato, nome antigo, inativo,
+  inexistente e "A1" (o LIKE antigo acharia); sync sem mudança (supervisor) e 403 com o caminho para o Rafael (3);
+  `{ data, total }` de áreas/setores; reposição `todas`; 422 do endereço. O sync sem mudança gravou uma linha de
+  auditoria no `demo_xlog`.
+- Post `saxapp-enderecamento` (rascunho, não publicado) e prints do demo no scratchpad da sessão.
