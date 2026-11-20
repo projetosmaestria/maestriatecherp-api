@@ -552,7 +552,14 @@ const ASSUNTOS = {
 	dre: { rotulo: 'Financeiro: DRE Gerencial', icone: 'fa-chart-line', sistema: DRE_SISTEMA, empresa: DRE_EMPRESA },
 	fluxo_caixa: { rotulo: 'Financeiro: fluxo de caixa', icone: 'fa-water', sistema: FLUXO_CAIXA_SISTEMA },
 	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },
-	auxiliares: { rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs', sistema: AUX_SISTEMA },
+	auxiliares: {
+		rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs',
+		// Transações (VENDAS/TRANSACOES.pas e CADTRANSACOES.pas do desktop; Cadastros > Transações do SAX Web)
+		sistema: { ...AUX_SISTEMA, EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} Na consulta de transações (SAX desktop e SAX Web: filtro "Empresa", coluna Empresa da grid, prévia, exportação e filtro avançado), as empresas aparecem com este nome; em branco, o nome reduzido.` } },
+		empresa: {
+			REGIME_TRIBUT: { ...PRECOS_EMPRESA.REGIME_TRIBUT, ajuda: `${PRECOS_EMPRESA.REGIME_TRIBUT.ajuda} No cadastro de transações do desktop, ao escolher o recálculo automático do custo médio "apenas com adições", o "subtrair ICMS" só vem marcado no regime Normal. (Só no SAX desktop: o cadastro de transações do SAX Web não edita o custo médio.)` },
+		},
+	},
 	ppcp: { rotulo: 'PPCP (produção)', icone: 'fa-industry', sistema: PPCP_SISTEMA },
 	ppcp_apontamento: { rotulo: 'PPCP: operações e apontamentos', icone: 'fa-stopwatch', sistema: PPCP_APONTAMENTO_SISTEMA },
 	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },

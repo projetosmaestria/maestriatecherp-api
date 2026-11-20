@@ -64,6 +64,8 @@ async function gerar(ctx) {
   }
   await u.api('PUT', `/motorista/${id.motorista[1]}`, { categoria: 'E', validade: u.dia(900) }, { tolerar: true });
   await u.api('PUT', `/motorista/${id.motorista[13]}`, { veiculos: [id.veiculo[14].codigo] }, { tolerar: true });
+  // Pesagem com o 3º motorista: motorista em uso não pode ser excluído (409). A pesagem só é lançada no desktop.
+  if (await u.existeTabela('principal', 'cad_pesagem')) await u.inserir('principal', 'cad_pesagem', [{ MOTORISTA_ID: Number(id.motorista[2]) }]);
 
   ctx.logistica = id;
   Object.assign(ctx.contagem, { marcas_veiculos: MARCAS.length, modelos_veiculos: MODELOS.length, veiculos: VEICULOS.length, motoristas: 15 });

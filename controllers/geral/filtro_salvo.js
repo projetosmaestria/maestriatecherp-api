@@ -77,6 +77,14 @@ const TELAS = {
 		const f = require('./marca_veic_filtros');
 		return { nome: 'Marcas de veículos', campos: f.campos(), permitido: f.permitido };
 	},
+	motoristas: () => {
+		const f = require('./motorista_filtros');
+		return { nome: 'Motoristas', campos: f.campos(), permitido: f.permitido };
+	},
+	transacoes: () => {
+		const f = require('./transacoes_filtros');
+		return { nome: 'Transações', campos: f.campos(), permitido: f.permitido };
+	},
 	// Parâmetros > Configurações de etiquetas (modelos)
 	modelos_etiqueta: () => {
 		const f = require('./etiqueta_filtros');

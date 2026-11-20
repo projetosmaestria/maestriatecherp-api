@@ -8,6 +8,8 @@ const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const listagem = require('../../utils/listagem_cadastro');
+const filtrosMotorista = require('./motorista_filtros');
 
 // Cadastros > Colaboradores > Configurar Permissões > 1000 - Motoristas (faixa reservada ao SAX Web)
 const PERMISSAO_NOVO = '1000.02';
@@ -16,15 +18,19 @@ const PERMISSAO_EXCLUIR = '1000.04';
 const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Veículos &gt; 1000 - Motoristas';
 
 const CATEGORIAS = ['A', 'B', 'C', 'D', 'E', 'AB', 'AC', 'AD', 'AE'];
-const ORDENACOES = { codigo: 'id', id: 'id', nome: 'nome', validade: 'validade', categoria: 'categoria' };
+const ORDENACOES = {
+	codigo: 'id', id: 'id', nome: 'nome', validade: 'validade', categoria: 'categoria', cnh: 'cnh', cpf: 'cpf', data_cadastro: 'data_cadastro',
+	qtd_veiculos: Sequelize.literal('`qtd_veiculos`'),
+};
 const PRINCIPAL = bancoEmpresa.banco('principal');
 const QTD_VEICULOS = () => Sequelize.literal(`(SELECT COUNT(*) FROM ${PRINCIPAL}.motorista_veiculo mv WHERE mv.MOTORISTA_ID = cad_motorista.ID)`);
 
-// Tabelas que guardam o código do motorista (sem chave estrangeira: o desktop grava 0 para "sem motorista")
+// Tabelas que guardam o código do motorista (sem chave estrangeira: o desktop grava 0 para "sem motorista").
+// Só a pesagem usa este cadastro (desktop _Shared/Pesagem.pas e CadPesagem.pas): o motorista do CT-e
+// (cad_cte.ID_MOTORISTA) e o do lote de pedidos (lotes_ped.MOTORISTA) são colaboradores (cad_vend), e conferi-los
+// aqui barrava a exclusão de um motorista só porque um colaborador tinha o mesmo código.
 const USOS = [
-	{ nome: 'CT-e', sql: 'SELECT (SELECT COUNT(*) FROM cad_cte WHERE ID_MOTORISTA = :codigo) + (SELECT COUNT(*) FROM cad_cte_espelho WHERE ID_MOTORISTA = :codigo) qtd' },
 	{ nome: 'pesagens', sql: 'SELECT COUNT(*) qtd FROM cad_pesagem WHERE MOTORISTA_ID = :codigo' },
-	{ nome: 'lotes de pedidos', sql: 'SELECT COUNT(*) qtd FROM lotes_ped WHERE MOTORISTA = :codigo' },
 ];
 
 // Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela
@@ -160,6 +166,10 @@ async function salvarVeiculos(codigo, veiculos) {
 	});
 }
 
+/*
+ * GET /motorista — listagem (texto, cnh, avancado, somente_total, colunas, ordem, offset, limit; limit -1 = todos).
+ * Sem `avancado` e sem `colunas` a resposta é a de sempre.
+ */
 module.exports.index = async function (req, res) {
 	try {
 		const q = req.query;
@@ -183,16 +193,24 @@ module.exports.index = async function (req, res) {
 		if (q.cnh === 'a_vencer') where.push({ validade: { [Op.between]: [dia, em30] } });
 		if (q.cnh === 'valida') where.push({ validade: { [Op.gte]: dia } });
 
-		let order = [['nome', 'ASC']];
+		// Filtro avançado: só campos do catálogo (motorista_filtros.js), valores escapados
 		try {
-			const pedida = JSON.parse(q.ordem || '[]')[0];
-			if (pedida && ORDENACOES[pedida.campo]) {
-				const direcao = String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
-				order = [[ORDENACOES[pedida.campo], direcao], ['id', 'ASC']];
-			}
-		} catch (e) { /* ordem inválida: usa a padrão */ }
+			const avancado = await listagem.condicaoAvancada(q, filtrosMotorista, req, (v) => publico.escape(v));
+			if (avancado) where.push(avancado);
+		} catch (erro) {
+			if (listagem.respondeuFiltroInvalido(erro, res)) return;
+			throw erro;
+		}
 
-		const condicao = { where: { [Op.and]: where }, order, attributes: { include: [[QTD_VEICULOS(), 'qtd_veiculos']] } };
+		const condicao = { where: { [Op.and]: where } };
+		if (q.somente_total === '1') return res.json({ total: await Motorista.count(condicao) });
+
+		// Colunas escolhidas na grid que não são campos da tabela entram como col_<chave>
+		const catalogo = filtrosMotorista.colunas();
+		const extras = listagem.colunasExtras(catalogo, q.colunas);
+		condicao.attributes = { include: [[QTD_VEICULOS(), 'qtd_veiculos'], ...listagem.atributosExtras(catalogo, extras)] };
+		condicao.order = listagem.ordem(q, ORDENACOES, extras, [['nome', 'ASC'], ['id', 'ASC']], ['id', 'ASC']);
+
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
 			condicao.limit = limit;
@@ -207,6 +225,9 @@ module.exports.index = async function (req, res) {
 		res.status(500).send({ erro: erro.message || erro });
 	}
 }
+
+/** GET /motorista/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosMotorista.catalogo(req, res);
 
 module.exports.read = async function (req, res) {
 	try {
