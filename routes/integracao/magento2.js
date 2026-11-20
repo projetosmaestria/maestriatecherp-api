@@ -3,6 +3,7 @@ const router = express.Router();
 const verificarjwt = require('../../middlewares/verificarjwt');
 const magento2 = require('../../controllers/integracao/magento2');
 const pedidosM2 = require('../../controllers/integracao/magento2_pedidos');
+const filaM2 = require('../../controllers/integracao/magento2_fila');
 
 /* Integração Magento 2 (Adobe Commerce / Magento Open Source): configuração por empresa e de-para dos métodos de
    pagamento. Permissão 1014 - Parâmetros das integrações (ou 315). Levantamento: docs/integracao_magento2/. */
@@ -14,7 +15,7 @@ router.get('/empresa/:id', verificarjwt, (req, res) => {
 });
 router.put('/empresa/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
-       #swagger.description = 'Grava a configuração: { ativo, processado_por (WEB|DESKTOP), url, autenticacao (BEARER|OAUTH), token, consumer_key, consumer_secret, access_token, token_secret (vazios mantêm os atuais), website_id, modo_estoque (MSI|LEGADO), fonte_estoque, tipo_recebimento_padrao_id, forma_pagamento_padrao_id }. 422 com a lista dos campos. 1014.03 ou 315.03.' */
+       #swagger.description = 'Grava a configuração: { ativo, processado_por (WEB|DESKTOP), url, autenticacao (BEARER|OAUTH), token, consumer_key, consumer_secret, access_token, token_secret (vazios mantêm os atuais), website_id, modo_estoque (MSI|LEGADO), fonte_estoque, tipo_recebimento_padrao_id, forma_pagamento_padrao_id; estoque: integrar_estoque (S/N), calculo_estoque (ESTOQUE_ATUAL|ESTOQUE_REAL|ESTOQUE_CUSTOMIZADO), formula_estoque, setores_estoque [códigos] (troca a lista); preço: integrar_preco (S/N), tabelas_preco [{ tabela, grupo ('' = preço base) }] (troca a lista); retorno: comentario_faturado, status_faturado, enviar_fatura, enviado_ao_faturar, enviar_rastreio, enviar_cancelamento, notificar_cliente, conferencia_noturna (S/N) }. 422 com a lista dos campos. 1014.03 ou 315.03.' */
     magento2.salvar(req, res);
 });
 router.post('/testar', verificarjwt, (req, res) => {
@@ -69,6 +70,34 @@ router.get('/empresa/:id/log', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
        #swagger.description = 'Log das chamadas à loja: offset, limit, erros=1. 1014.01 ou 315.01.' */
     pedidosM2.log(req, res);
+});
+
+// Fila de envio à loja (etapas 3 a 5: estoque, preço, nota/fatura, rastreio e cancelamento). Consultar 1014.01/315.01;
+// enviar 433.68 (Sincronizar Dados Magento2); excluir 433.70. Só na empresa processada pela web.
+router.get('/empresa/:id/fila', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Pendências MAGENTO2 da empresa (pendencias_integracao): situacao (aguardando, com_erro, esgotada, catalogo; várias por vírgula), objeto, busca, offset, limit. { total, contagem, data: [{ id, objeto, objeto_nome, id_objeto, descricao, resultado, tentativas, situacao, situacao_nome, data_cadastro, data_integracao, pode_reenviar }] }. 1014.01 ou 315.01.' */
+    filaM2.listar(req, res);
+});
+router.post('/empresa/:id/fila/reenviar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Envia agora as pendências escolhidas, mesmo as que esgotaram as tentativas: { ids }. 409 se alguma for de catálogo (ainda não enviado pela web) ou a empresa for processada pelo desktop. 433.68.' */
+    filaM2.reenviar(req, res);
+});
+router.post('/empresa/:id/fila/enviar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Procura notas, rastreios e cancelamentos ainda não avisados e envia a fila da empresa (como a rotina de cada minuto). 433.68.' */
+    filaM2.enviar(req, res);
+});
+router.post('/empresa/:id/fila/conferir', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Põe na fila o estoque e o preço de todos os produtos ligados à loja (a conferência noturna, sob demanda). 433.68.' */
+    filaM2.conferir(req, res);
+});
+router.delete('/empresa/:id/fila', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Exclui as pendências escolhidas: { ids }, tudo ou nada (404 se alguma não existe mais). Nota, rastreio e cancelamento excluídos ficam marcados como avisados (não voltam à fila). 433.70.' */
+    filaM2.excluir(req, res);
 });
 
 module.exports = router;

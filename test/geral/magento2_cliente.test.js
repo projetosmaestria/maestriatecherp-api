@@ -229,7 +229,7 @@ describe('Agendador', () => {
         expect(cron.ligado({})).toBe(false);
         expect(cron.ligado({ MAGENTO2_AGENDADO: 'S', SAX_SEM_CRON: '1' })).toBe(false);
         expect(cron.ligado({ MAGENTO2_AGENDADO: 'S' })).toBe(true);
-        expect(cron.TAREFAS.map((t) => [t.nome, t.quando])).toEqual([['pedidos', '*/5 * * * *']]);
+        expect(cron.TAREFAS.map((t) => [t.nome, t.quando])).toEqual([['pedidos', '*/5 * * * *'], ['fila', '* * * * *'], ['conferencia', '30 2 * * *']]);
         expect(cron.iniciarCron({ env: { MAGENTO2_AGENDADO: 'S', SAX_SEM_CRON: '1' } })).toEqual([]);
     });
 });

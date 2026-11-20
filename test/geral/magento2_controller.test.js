@@ -234,3 +234,43 @@ describe('Configuração dos pedidos (etapa 2)', () => {
         expect(ins.repl).toMatchObject({ vendedorPadrao: 2, setorPedido: 1, fretePedido: 'F', ultimaLeitura: '2026-11-01 00:00:00', processado: 'WEB' });
     });
 });
+
+describe('Estoque, preço e retorno à loja (etapas 3 a 5)', () => {
+    test('422 com todos os problemas: fórmula vazia no customizado, status inválido, setor e tabela inexistentes, duas tabelas sem grupo', async () => {
+        regras.unshift([/FROM teste_principal\.setores WHERE CODIGO = :c/, (r) => (r.c === 1 ? [{ x: 1 }] : [])], [/FROM teste_publico\.tab_precos WHERE CODIGO = :c/, (r) => (r.c === 1 ? [{ x: 1 }] : [])]);
+        const r = await pedir(magento2.salvar, {
+            params: { id: '1' },
+            body: {
+                calculo_estoque: 'ESTOQUE_CUSTOMIZADO', formula_estoque: '', status_faturado: 'Faturado!', setores_estoque: [1, 8],
+                tabelas_preco: [{ tabela: 1, grupo: '' }, { tabela: 7, grupo: '' }],
+            },
+        });
+        expect(r.status).toBe(422);
+        const c = r.corpo.campos.join(' | ');
+        expect(c).toMatch(/informe a fórmula/);
+        expect(c).toMatch(/Status na loja ao faturar/);
+        expect(c).toMatch(/Setor de estoque 8 não existe/);
+        expect(c).toMatch(/Tabela de preços 7 não existe/);
+        expect(c).toMatch(/Só uma tabela de preços pode ficar sem grupo/);
+        expect(gravou(/integracao_magento2/)).toBe(false);
+    });
+
+    test('grava as opções e troca as listas de setores e tabelas (do desktop) na mesma transação, com auditoria', async () => {
+        linha = { ID: 3, EMPRESA_ID: 1, ATIVO: 'N', URL: 'https://loja.exemplo', AUTENTICACAO: 'BEARER', SINCRONIZAR_ESTOQUE: 'ESTOQUE_ATUAL' };
+        regras.unshift([/FROM teste_principal\.setores WHERE CODIGO = :c/, [{ x: 1 }]], [/FROM teste_publico\.tab_precos WHERE CODIGO = :c/, [{ x: 1 }]]);
+        const r = await pedir(magento2.salvar, {
+            params: { id: '1' },
+            body: { calculo_estoque: 'ESTOQUE_REAL', enviar_fatura: 'S', status_faturado: 'faturado', enviar_cancelamento: 'N', conferencia_noturna: 'S', setores_estoque: [1, 2], tabelas_preco: [{ tabela: 1, grupo: '' }, { tabela: 2, grupo: 'Wholesale' }] },
+        });
+        expect(r.status).toBe(200);
+        const upd = executadas.find((e) => /UPDATE teste_principal\.integracao_magento2 SET/.test(e.sql));
+        expect(upd.repl).toMatchObject({ calculoEstoque: 'ESTOQUE_REAL', enviarFatura: 'S', statusFaturado: 'faturado', cancelamento: 'N', conferencia: 'S' });
+        expect(upd.sql).toMatch(/SINCRONIZAR_ESTOQUE = :calculoEstoque/);
+        const setores = executadas.filter((e) => /INSERT INTO teste_principal\.integracao_magento2_setor_est/.test(e.sql));
+        expect(setores.map((e) => e.repl.setor)).toEqual([1, 2]);
+        const tabelas = executadas.filter((e) => /INSERT INTO teste_principal\.integracao_magento2_tabela_preco/.test(e.sql));
+        expect(tabelas.map((e) => [e.repl.tabela, e.repl.grupo])).toEqual([[1, ''], [2, 'Wholesale']]);
+        expect(executadas.find((e) => /DELETE FROM teste_principal\.integracao_magento2_setor_est/.test(e.sql)).repl.id).toBe(3);
+        expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tabela: 'integracao_magento2', acao: 'A' }));
+    });
+});

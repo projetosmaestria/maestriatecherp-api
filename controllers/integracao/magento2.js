@@ -46,6 +46,11 @@ const LOG = {
         tabela_preco_pedido_id: 'Tabela de preços dos pedidos', vendedor_padrao_id: 'Vendedor padrão dos pedidos', setor_pedido_id: 'Setor de estoque dos pedidos',
         transportadora_padrao_id: 'Transportadora padrão', frete_pedido: 'Modalidade do frete', atributo_documento: 'Atributo do CPF/CNPJ na loja',
         ultima_leitura_pedidos: 'Ler pedidos alterados a partir de',
+        integrar_estoque: 'Enviar o estoque', calculo_estoque: 'Cálculo do estoque', formula_estoque: 'Fórmula do estoque', setores_estoque: 'Setores de estoque',
+        integrar_preco: 'Enviar os preços', tabelas_preco: 'Tabelas de preços × grupos de cliente', conferencia_noturna: 'Conferência noturna de estoque e preço',
+        comentario_faturado: 'Comentário ao faturar', status_faturado: 'Status na loja ao faturar', enviar_fatura: 'Criar a fatura na loja',
+        enviado_ao_faturar: 'Enviado ao faturar (rastreio com o número da nota)', enviar_rastreio: 'Enviar o rastreio', enviar_cancelamento: 'Cancelar na loja',
+        notificar_cliente: 'Avisar o cliente por e-mail',
     },
 };
 const LOG_PAGAMENTO = {
@@ -119,10 +124,17 @@ async function paraTela(empresaId) {
             tipo_recebimento_padrao_id: null, forma_pagamento_padrao_id: null, ultima_leitura_pedidos: null, automatica_desktop: 'N', data_alteracao_web: null,
             tabela_preco_pedido_id: null, vendedor_padrao_id: null, setor_pedido_id: null, transportadora_padrao_id: null, frete_pedido: 'C',
             atributo_documento: 'cpf', transportadora_por_estado: 'N',
+            integrar_estoque: 'S', integrar_preco: 'S', calculo_estoque: 'ESTOQUE_ATUAL', formula_estoque: '', conferencia_noturna: 'N', ultima_conferencia: null,
+            enviar_fatura: 'N', comentario_faturado: 'S', status_faturado: '', notificar_cliente: 'S', enviar_rastreio: 'S', enviado_ao_faturar: 'N', enviar_cancelamento: 'S',
+            setores_estoque: [], tabelas_preco: [],
             ambiente: ambiente(null),
         };
     }
-    return { configurado: true, ...configuracao.paraTela(conf, l), ambiente: ambiente(conf) };
+    return {
+        configurado: true, ...configuracao.paraTela(conf, l), ambiente: ambiente(conf),
+        setores_estoque: (await configuracao.setoresEstoque(conf.id)).map((x) => ({ setor: Number(x.setor), nome: x.nome || '' })),
+        tabelas_preco: await configuracao.tabelasPreco(conf.id),
+    };
 }
 
 /** Versão para o log de auditoria: segredos só como "configurado"/"alterado". */
@@ -138,6 +150,11 @@ const paraLog = (t, trocados = {}) => (t && t.configurado ? {
     tabela_preco_pedido_id: t.tabela_preco_pedido_id, vendedor_padrao_id: t.vendedor_padrao_id, setor_pedido_id: t.setor_pedido_id,
     transportadora_padrao_id: t.transportadora_padrao_id, frete_pedido: t.frete_pedido, atributo_documento: t.atributo_documento,
     ultima_leitura_pedidos: t.ultima_leitura_pedidos,
+    integrar_estoque: t.integrar_estoque, calculo_estoque: t.calculo_estoque, formula_estoque: t.formula_estoque,
+    setores_estoque: (t.setores_estoque || []).map((x) => x.setor).join(', '), integrar_preco: t.integrar_preco,
+    tabelas_preco: (t.tabelas_preco || []).map((x) => `${x.tabela}${x.grupo ? ` (grupo ${x.grupo})` : ' (preço base)'}`).join(', '),
+    conferencia_noturna: t.conferencia_noturna, comentario_faturado: t.comentario_faturado, status_faturado: t.status_faturado, enviar_fatura: t.enviar_fatura,
+    enviado_ao_faturar: t.enviado_ao_faturar, enviar_rastreio: t.enviar_rastreio, enviar_cancelamento: t.enviar_cancelamento, notificar_cliente: t.notificar_cliente,
 } : null);
 
 /** Códigos de tipo de recebimento e forma de pagamento que existem (para o 422). */
@@ -219,6 +236,35 @@ module.exports.salvar = async function (req, res) {
         if (ultimaLeitura && /^\d{4}-\d{2}-\d{2}$/.test(ultimaLeitura)) ultimaLeitura += ' 00:00:00';
         if (ultimaLeitura && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(ultimaLeitura)) ultimaLeitura += ':00';
         if (ultimaLeitura && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(ultimaLeitura)) problemas.push('Data "ler pedidos a partir de" inválida');
+        // Estoque, preço e retorno à loja (etapas 3 a 5)
+        const sn = (campo) => (texto(valor(campo, antes[campo])).toUpperCase() === 'S' ? 'S' : 'N');
+        const flags = Object.fromEntries(['integrar_estoque', 'integrar_preco', 'conferencia_noturna', 'enviar_fatura', 'comentario_faturado', 'notificar_cliente',
+            'enviar_rastreio', 'enviado_ao_faturar', 'enviar_cancelamento'].map((c) => [c, sn(c)]));
+        const calculoEstoque = texto(valor('calculo_estoque', antes.calculo_estoque) || 'ESTOQUE_ATUAL').toUpperCase();
+        if (!configuracao.CALCULOS_ESTOQUE.includes(calculoEstoque)) problemas.push('Cálculo do estoque inválido (ESTOQUE_ATUAL, ESTOQUE_REAL ou ESTOQUE_CUSTOMIZADO)');
+        const formulaEstoque = texto(valor('formula_estoque', antes.formula_estoque));
+        if (formulaEstoque.length > 200) problemas.push('Fórmula do estoque aceita no máximo 200 caracteres');
+        if (calculoEstoque === 'ESTOQUE_CUSTOMIZADO' && !/fun[A-Za-z]+/.test(formulaEstoque)) problemas.push('Com o estoque customizado, informe a fórmula (ex.: funEstoqueAtual - funProdVenda)');
+        const statusFaturado = texto(valor('status_faturado', antes.status_faturado));
+        if (statusFaturado && !/^[a-z0-9_]{1,50}$/.test(statusFaturado)) problemas.push('Status na loja ao faturar: use o código do status (letras minúsculas, números e _, até 50)');
+        let setoresNovos;
+        if (b.setores_estoque !== undefined) {
+            setoresNovos = Array.isArray(b.setores_estoque) ? [...new Set(b.setores_estoque.map((x) => Number(x && x.setor !== undefined ? x.setor : x)))] : null;
+            if (!setoresNovos || setoresNovos.some((x) => !(x > 0))) { problemas.push('Setores de estoque inválidos'); setoresNovos = []; }
+        }
+        let tabelasNovas;
+        if (b.tabelas_preco !== undefined) {
+            tabelasNovas = (Array.isArray(b.tabelas_preco) ? b.tabelas_preco : []).map((x, i) => ({ linha: i + 1, tabela: Number(x && x.tabela), grupo: texto(x && x.grupo) }));
+            if (!Array.isArray(b.tabelas_preco)) problemas.push('Tabelas de preços inválidas');
+            const vistos = new Set();
+            tabelasNovas.forEach((t) => {
+                if (!(t.tabela > 0)) problemas.push(`Tabela de preços da linha ${t.linha}: escolha a tabela`);
+                if (t.grupo.length > 50 || /[;'"]/.test(t.grupo)) problemas.push(`Tabela de preços da linha ${t.linha}: grupo de cliente inválido (até 50 caracteres)`);
+                const chave = t.grupo.toLowerCase();
+                if (vistos.has(chave)) problemas.push(t.grupo ? `Grupo de cliente "${t.grupo}" repetido nas tabelas de preços` : 'Só uma tabela de preços pode ficar sem grupo (é o preço base)');
+                vistos.add(chave);
+            });
+        }
 
         const novos = {};
         for (const [campo, rotulo] of SEGREDOS) {
@@ -233,6 +279,8 @@ module.exports.salvar = async function (req, res) {
                 [vendedorPadrao, `SELECT 1 x FROM ${P()}_publico.cad_vend WHERE CODIGO = :c`, 'Vendedor'],
                 [setorPedido, `SELECT 1 x FROM ${P()}_principal.setores WHERE CODIGO = :c`, 'Setor de estoque'],
                 [transportadoraPadrao, `SELECT 1 x FROM ${P()}_publico.cad_forn WHERE CODIGO = :c`, 'Transportadora'],
+                ...(setoresNovos || []).map((x) => [x, `SELECT 1 x FROM ${P()}_principal.setores WHERE CODIGO = :c`, 'Setor de estoque']),
+                ...(tabelasNovas || []).filter((t) => t.tabela > 0).map((t) => [t.tabela, `SELECT 1 x FROM ${P()}_publico.tab_precos WHERE CODIGO = :c`, 'Tabela de preços']),
             ],
         });
         problemas.push(...ok.outros);
@@ -264,21 +312,43 @@ module.exports.salvar = async function (req, res) {
             website: websiteId, modo: modoEstoque, fonte: fonteEstoque || null, tipo: tipoPadrao || null, forma: formaPadrao || null,
             tabelaPedido: tabelaPedido || null, vendedorPadrao: vendedorPadrao || null, setorPedido: setorPedido || null,
             transportadoraPadrao: transportadoraPadrao || null, fretePedido, atributoDocumento, ultimaLeitura,
+            integrarEstoque: flags.integrar_estoque, integrarPreco: flags.integrar_preco, calculoEstoque, formulaEstoque: formulaEstoque || null,
+            conferencia: flags.conferencia_noturna, enviarFatura: flags.enviar_fatura, comentario: flags.comentario_faturado, statusFaturado: statusFaturado || null,
+            notificar: flags.notificar_cliente, rastreio: flags.enviar_rastreio, enviadoFaturar: flags.enviado_ao_faturar, cancelamento: flags.enviar_cancelamento,
         };
         const sets = `ATIVO = :ativo, PROCESSADO_POR = :processado, URL = :url, AUTENTICACAO = :autenticacao, CREDENCIAIS_WEB = :credenciais,
             WEBSITE_ID = :website, MODO_ESTOQUE = :modo, FONTE_ESTOQUE = :fonte, TIPO_RECEBIMENTO_PEDIDO_ID = :tipo, FORMA_PAGAMENTO_PEDIDO_ID = :forma,
             TABELA_PRECO_PEDIDO_ID = :tabelaPedido, VENDEDOR_PADRAO_ID = :vendedorPadrao, SETOR_PEDIDO_ID = :setorPedido,
             TRANSPORTADORA_PADRAO_ID = :transportadoraPadrao, FRETE_PEDIDO = :fretePedido, ATRIBUTO_DOCUMENTO = :atributoDocumento,
-            ULTIMA_LEITURA_PEDIDOS = :ultimaLeitura, DATA_ALTERACAO_WEB = NOW()`;
-        if (linhaAtual) {
-            await db_principal.query(`UPDATE ${P()}_principal.integracao_magento2 SET ${sets} WHERE ID = :id`, { type: QueryTypes.UPDATE, replacements: { ...repl, id: linhaAtual.ID } });
-        } else {
-            await db_principal.query(`INSERT INTO ${P()}_principal.integracao_magento2 (EMPRESA_ID, ATIVO, PROCESSADO_POR, URL, AUTENTICACAO, CREDENCIAIS_WEB,
-                WEBSITE_ID, MODO_ESTOQUE, FONTE_ESTOQUE, TIPO_RECEBIMENTO_PEDIDO_ID, FORMA_PAGAMENTO_PEDIDO_ID, TABELA_PRECO_PEDIDO_ID, VENDEDOR_PADRAO_ID,
-                SETOR_PEDIDO_ID, TRANSPORTADORA_PADRAO_ID, FRETE_PEDIDO, ATRIBUTO_DOCUMENTO, ULTIMA_LEITURA_PEDIDOS, DATA_ALTERACAO_WEB)
-                VALUES (:empresa, :ativo, :processado, :url, :autenticacao, :credenciais, :website, :modo, :fonte, :tipo, :forma, :tabelaPedido, :vendedorPadrao,
-                :setorPedido, :transportadoraPadrao, :fretePedido, :atributoDocumento, :ultimaLeitura, NOW())`, { type: QueryTypes.INSERT, replacements: repl });
-        }
+            ULTIMA_LEITURA_PEDIDOS = :ultimaLeitura, INTEGRAR_ESTOQUE = :integrarEstoque, INTEGRAR_PRECO = :integrarPreco, SINCRONIZAR_ESTOQUE = :calculoEstoque,
+            FORMULA_ESTOQUE = :formulaEstoque, CONFERENCIA_NOTURNA = :conferencia, ENVIAR_FATURA = :enviarFatura, COMENTARIO_FATURADO = :comentario,
+            STATUS_FATURADO = :statusFaturado, NOTIFICAR_CLIENTE = :notificar, ENVIAR_RASTREIO = :rastreio, ATUALIZA_PEDIDO_ENVIADO_FATURAR = :enviadoFaturar,
+            ENVIAR_CANCELAMENTO = :cancelamento, DATA_ALTERACAO_WEB = NOW()`;
+        await db_principal.transaction(async (t) => {
+            let integracaoId = linhaAtual ? linhaAtual.ID : null;
+            if (linhaAtual) {
+                await db_principal.query(`UPDATE ${P()}_principal.integracao_magento2 SET ${sets} WHERE ID = :id`, { type: QueryTypes.UPDATE, replacements: { ...repl, id: linhaAtual.ID }, transaction: t });
+            } else {
+                await db_principal.query(`INSERT INTO ${P()}_principal.integracao_magento2 (EMPRESA_ID, ATIVO) VALUES (:empresa, 'N')`, { type: QueryTypes.INSERT, replacements: repl, transaction: t });
+                const [nova] = await db_principal.query(`SELECT ID FROM ${P()}_principal.integracao_magento2 WHERE EMPRESA_ID = :empresa`, { type: QueryTypes.SELECT, replacements: repl, transaction: t });
+                integracaoId = nova.ID;
+                await db_principal.query(`UPDATE ${P()}_principal.integracao_magento2 SET ${sets} WHERE ID = :id`, { type: QueryTypes.UPDATE, replacements: { ...repl, id: integracaoId }, transaction: t });
+            }
+            // Listas do desktop (integracao_magento2_setor_est e _tabela_preco): trocadas inteiras quando vêm na tela
+            if (setoresNovos) {
+                await db_principal.query(`DELETE FROM ${P()}_principal.integracao_magento2_setor_est WHERE INTEGRACAO_MAGENTO2_ID = :id`, { replacements: { id: integracaoId }, transaction: t });
+                for (const setor of setoresNovos) {
+                    await db_principal.query(`INSERT INTO ${P()}_principal.integracao_magento2_setor_est (INTEGRACAO_MAGENTO2_ID, SETOR_ESTOQUE_ID) VALUES (:id, :setor)`, { replacements: { id: integracaoId, setor }, transaction: t });
+                }
+            }
+            if (tabelasNovas) {
+                await db_principal.query(`DELETE FROM ${P()}_principal.integracao_magento2_tabela_preco WHERE INTEGRACAO_MAGENTO2_ID = :id`, { replacements: { id: integracaoId }, transaction: t });
+                for (const tp of tabelasNovas) {
+                    await db_principal.query(`INSERT INTO ${P()}_principal.integracao_magento2_tabela_preco (INTEGRACAO_MAGENTO2_ID, TABELA_PRECO_ID, GRUPO_MAGENTO_ID) VALUES (:id, :tabela, :grupo)`,
+                        { replacements: { id: integracaoId, tabela: tp.tabela, grupo: tp.grupo }, transaction: t });
+                }
+            }
+        });
         const depois = await paraTela(empresaId);
         const trocados = Object.fromEntries(Object.keys(novos).map((k) => [k, antes[`possui_${k}`] ? 'alterado' : 'configurado']));
         await auditoria.registrar(req, {

@@ -20,7 +20,12 @@
 //   GET  products?searchCriteria... | products/:sku | POST products | PUT products/:sku
 //   GET  stockItems/:sku | PUT products/:sku/stockItems/:itemId
 //   GET  inventory/source-items?searchCriteria... | POST inventory/source-items { sourceItems }
-//   POST products/tier-prices-information { skus } | POST/PUT products/tier-prices { prices } | POST products/base-prices
+//   POST products/tier-prices-information { skus } | POST/PUT products/tier-prices { prices } (POST acrescenta, PUT
+//        substitui todos os do SKU) | POST products/base-prices | POST products/special-price | special-price-information |
+//        special-price-delete (formato do Magento: 200 com a lista dos itens recusados; customer_group pelo CÓDIGO)
+//   GET  customerGroups/:id                         { id, code } (0 NOT LOGGED IN, 1 General, 2 Wholesale, 3 Retailer)
+//   GET  shipments?searchCriteria (order_id)        envios criados pelo ship | POST shipment/track { entity } (rastreio a mais)
+//   Fatura (invoice): total_invoiced = grand_total; pedido faturado não cancela (cancel devolve false, como o Magento).
 // Autenticação: Authorization: Bearer token-ficticio-magento2, ou OAuth 1.0a (HMAC-SHA256/SHA1) com as CHAVES_OAUTH abaixo
 // (assinatura conferida de verdade). Outro acesso → 401 "The consumer isn't authorized to access %resources."
 // Controle (só do simulador): GET /_simulador/estado, POST /_simulador/config { falhar429, falhar500, msi, demorarMs },
@@ -130,7 +135,8 @@ function dadosIniciais(agora = Date.now()) {
   const estoque = Object.fromEntries(PRODUTOS.map((p, i) => [p.sku, { item_id: 300 + i, product_id: 70 + i, stock_id: 1, qty: 10 + i * 5, is_in_stock: true }]));
   const fontes = [{ source_code: 'default', name: 'Fonte padrão', enabled: true }, { source_code: 'cd_curitiba', name: 'CD Curitiba', enabled: true }];
   const itensFonte = PRODUTOS.flatMap((p, i) => [{ sku: p.sku, source_code: 'default', quantity: 10 + i * 5, status: 1 }]);
-  return { pedidos, clientes, produtos, estoque, fontes, itensFonte, precosGrupo: [], documentos: [], proximoId: 50000 };
+  const grupos = [{ id: 0, code: 'NOT LOGGED IN' }, { id: 1, code: 'General' }, { id: 2, code: 'Wholesale' }, { id: 3, code: 'Retailer' }];
+  return { pedidos, clientes, produtos, estoque, fontes, itensFonte, precosGrupo: [], especiais: [], grupos, envios: [], documentos: [], proximoId: 50000 };
 }
 
 // ------------------------------------------------------------------------------------------- searchCriteria
@@ -211,7 +217,18 @@ function criar() {
     const caminho = url.pathname;
 
     if (caminho.startsWith('/_simulador/')) {
-      if (caminho === '/_simulador/estado') return ok(res, { config, chamadas: chamadas.slice(-200), pedidos: dados.pedidos.length, documentos: dados.documentos });
+      if (caminho === '/_simulador/estado') {
+        return ok(res, {
+          config, chamadas: chamadas.slice(-200), pedidos: dados.pedidos.length, documentos: dados.documentos, envios: dados.envios,
+          estoque: dados.estoque, itensFonte: dados.itensFonte, precos: dados.produtos.map((p) => ({ sku: p.sku, price: p.price })), precosGrupo: dados.precosGrupo, especiais: dados.especiais,
+        });
+      }
+      let z;
+      if ((z = caminho.match(/^\/_simulador\/pedido\/(\d+)\/situacao$/))) {
+        // Situação de um pedido (estado, status, fatura e histórico de comentários) para conferir o retorno do SAX
+        const p = dados.pedidos.find((o) => o.entity_id === Number(z[1]));
+        return p ? ok(res, { entity_id: p.entity_id, state: p.state, status: p.status, total_invoiced: p.total_invoiced || 0, status_histories: p.status_histories, envios: dados.envios.filter((e) => e.order_id === p.entity_id) }) : erro(res, 404, 'pedido não encontrado no simulador');
+      }
       if (caminho === '/_simulador/config' && req.method === 'POST') { config = { ...config, ...corpo }; return ok(res, config); }
       if (caminho === '/_simulador/reiniciar' && req.method === 'POST') { dados = dadosIniciais(); config = { falhar429: 0, falhar500: 0, msi: true, demorarMs: 0 }; chamadas.length = 0; return ok(res, { ok: true }); }
       if (caminho === '/_simulador/pedido' && req.method === 'POST') {
@@ -268,7 +285,7 @@ function criar() {
     if ((x = rota.match(/^orders\/(\d+)\/cancel$/)) && M === 'POST') {
       const p = dados.pedidos.find((o) => o.entity_id === Number(x[1]));
       if (!p) return erro(res, 404, 'The entity that was requested doesn\'t exist. Verify the entity and try again.');
-      if (p.faturado) return erro(res, 400, 'You can\'t cancel the order.');
+      if (p.faturado || Number(p.total_invoiced) > 0) return ok(res, false); // o Magento devolve false quando não pode cancelar
       p.state = 'canceled'; p.status = 'canceled'; p.updated_at = dataMagento(Date.now());
       return ok(res, true);
     }
@@ -278,9 +295,29 @@ function criar() {
       if (p.state === 'canceled') return erro(res, 400, 'The order does not allow an invoice to be created.');
       dados.proximoId += 1;
       dados.documentos.push({ tipo: x[2], pedido: p.entity_id, id: dados.proximoId, corpo });
-      if (x[2] === 'invoice') { p.faturado = true; p.state = 'processing'; p.status = 'processing'; p.total_paid = p.grand_total; } else { p.state = 'complete'; p.status = 'complete'; }
+      if (x[2] === 'invoice') {
+        if (Number(p.total_invoiced) >= Number(p.grand_total)) return erro(res, 400, 'The order does not allow an invoice to be created.');
+        p.faturado = true; p.total_invoiced = p.grand_total; p.state = 'processing'; p.status = 'processing'; p.total_paid = p.grand_total;
+      } else {
+        if (dados.envios.some((e) => e.order_id === p.entity_id)) return erro(res, 400, 'The order does not allow a shipment to be created.');
+        dados.envios.push({ entity_id: dados.proximoId, order_id: p.entity_id, tracks: ((corpo && corpo.tracks) || []).map((t) => ({ ...t })) });
+        p.state = p.faturado ? 'complete' : 'processing'; p.status = p.state;
+      }
       p.updated_at = dataMagento(Date.now());
       return ok(res, String(dados.proximoId));
+    }
+    if ((x = rota.match(/^customerGroups\/(\d+)$/)) && M === 'GET') {
+      const g = dados.grupos.find((y) => y.id === Number(x[1]));
+      return g ? ok(res, { ...g, tax_class_id: 3 }) : erro(res, 404, 'No such entity with %fieldName = %fieldValue', { fieldName: 'id', fieldValue: x[1] });
+    }
+    if (M === 'GET' && rota === 'shipments') return ok(res, buscar(dados.envios, url.searchParams));
+    if (M === 'POST' && rota === 'shipment/track') {
+      const t = (corpo && corpo.entity) || {};
+      const envio = dados.envios.find((e) => e.entity_id === Number(t.parent_id) && e.order_id === Number(t.order_id));
+      if (!envio) return erro(res, 400, 'Could not save the shipment tracking.');
+      envio.tracks.push({ track_number: t.track_number, title: t.title, carrier_code: t.carrier_code });
+      dados.proximoId += 1;
+      return ok(res, { ...t, entity_id: dados.proximoId });
     }
     if ((x = rota.match(/^customers\/(\d+)$/)) && M === 'GET') {
       const c = dados.clientes.find((o) => o.id === Number(x[1]));
@@ -329,17 +366,49 @@ function criar() {
       const skus = (corpo && corpo.skus) || [];
       return ok(res, dados.precosGrupo.filter((p) => skus.includes(p.sku)));
     }
+    const skuExiste = (sku) => dados.produtos.some((y) => y.sku === sku);
+    const recusa = (sku) => ({ message: 'The SKU specified in the request does not exist: %sku.', parameters: [sku] });
     if (rota === 'products/tier-prices' && (M === 'POST' || M === 'PUT')) {
-      const lista = (corpo && corpo.prices) || [];
+      const todos = (corpo && corpo.prices) || [];
+      const falhas = [];
+      const lista = todos.filter((p) => {
+        if (!skuExiste(p.sku)) { falhas.push(recusa(p.sku)); return false; }
+        if (String(p.customer_group).toLowerCase() !== 'all groups' && !dados.grupos.some((g) => g.code.toLowerCase() === String(p.customer_group).toLowerCase())) {
+          falhas.push({ message: 'No such entity with Customer Group = %groupId.', parameters: [p.sku, p.customer_group] }); return false;
+        }
+        return true;
+      });
       if (M === 'PUT') { const skus = new Set(lista.map((p) => p.sku)); dados.precosGrupo = dados.precosGrupo.filter((p) => !skus.has(p.sku)); }
       for (const p of lista) {
         const i = dados.precosGrupo.findIndex((y) => y.sku === p.sku && y.customer_group === p.customer_group && Number(y.quantity) === Number(p.quantity) && Number(y.website_id) === Number(p.website_id));
         if (i >= 0) dados.precosGrupo[i] = p; else dados.precosGrupo.push(p);
       }
-      return ok(res, []);
+      return ok(res, falhas);
     }
     if (M === 'POST' && rota === 'products/base-prices') {
-      for (const p of (corpo && corpo.prices) || []) { const prod = dados.produtos.find((y) => y.sku === p.sku); if (prod) prod.price = p.price; }
+      const falhas = [];
+      for (const p of (corpo && corpo.prices) || []) { const prod = dados.produtos.find((y) => y.sku === p.sku); if (prod) prod.price = p.price; else falhas.push(recusa(p.sku)); }
+      return ok(res, falhas);
+    }
+    if (M === 'POST' && rota === 'products/special-price-information') {
+      const skus = (corpo && corpo.skus) || [];
+      return ok(res, dados.especiais.filter((p) => skus.includes(p.sku)));
+    }
+    if (M === 'POST' && rota === 'products/special-price') {
+      const falhas = [];
+      for (const p of (corpo && corpo.prices) || []) {
+        if (!skuExiste(p.sku)) { falhas.push(recusa(p.sku)); continue; }
+        const data = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+        if ((p.price_from && !data.test(p.price_from)) || (p.price_to && !data.test(p.price_to))) { falhas.push({ message: 'Invalid attribute %fieldName = %fieldValue.', parameters: [p.sku, 'Price From'] }); continue; }
+        const i = dados.especiais.findIndex((y) => y.sku === p.sku && Number(y.store_id) === Number(p.store_id) && y.price_from === p.price_from && (y.price_to || '') === (p.price_to || ''));
+        if (i >= 0) dados.especiais[i] = { ...p }; else dados.especiais.push({ ...p });
+      }
+      return ok(res, falhas);
+    }
+    if (M === 'POST' && rota === 'products/special-price-delete') {
+      for (const p of (corpo && corpo.prices) || []) {
+        dados.especiais = dados.especiais.filter((y) => !(y.sku === p.sku && Number(y.store_id) === Number(p.store_id) && Number(y.price) === Number(p.price) && (y.price_from || '') === (p.price_from || '') && (y.price_to || '') === (p.price_to || '')));
+      }
       return ok(res, []);
     }
     return erro(res, 404, 'Request does not match any route.');

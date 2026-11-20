@@ -6,6 +6,11 @@
 // empresa 1 processada pela web, pedidos especiais no simulador (grade/configurável, bundle, SKU ambíguo, SKU desconhecido,
 // sem CPF, CNPJ, vat_id) e duas importações pela API: na 2ª, um boleto pago vira pedido e um pedido cancelado na loja é
 // cancelado no SAX. Ficam pedidos importados, orçamentos, cancelados e com erro/pendência para a tela e os prints.
+// Etapas 3 a 5 (fila, estoque, preço e retorno): produtos ligados à loja na empresa 1, setores e tabelas da integração
+// (preço base + grupo Wholesale), estoque e preço enviados pela fila, um pedido faturado no SAX (nota e rastreio
+// fictícios, gravados direto no banco só para a tela) com comentário, fatura e envio na loja, um pedido cancelado pela tela
+// de Vendas e cancelado na loja, e pendências com erro de propósito (SKU que não existe na loja; cancelamento de pedido já
+// faturado na loja) para a listagem da fila e os prints.
 // Sozinho: node demo/dados/magento2.js [--limpar]   (com a API demo e o simulador no ar: demo/subir.sh)
 const u = require('./util');
 
@@ -21,7 +26,11 @@ async function limpar() {
     for (const t of ['pro_orca', 'par_orca', 'ser_orca', 'obs_orc']) await u.sql(`DELETE FROM ${T('principal', t)} WHERE ORCAMENTO IN (${ids.join(',')})`).catch(() => {});
     await u.sql(`DELETE FROM ${T('principal', 'cad_orca')} WHERE CODIGO IN (${ids.join(',')})`);
   }
+  await u.sql(`DELETE FROM ${T('publico', 'produto_magento2_filial')} WHERE EMPRESA_ID = 1 AND PRODUTO_ID IN (SELECT PRODUTO_ID FROM ${T('publico', 'produto_magento2_ids')} WHERE MAGENTO2_ID LIKE 'MAG-%')`).catch(() => {});
   await u.sql(`DELETE FROM ${T('publico', 'produto_magento2_ids')} WHERE MAGENTO2_ID LIKE 'MAG-%'`).catch(() => {});
+  await u.sql(`DELETE FROM ${T('principal', 'pendencias_integracao')} WHERE API = 'MAGENTO2'`).catch(() => {});
+  await u.sql(`DELETE FROM ${T('principal', 'codigo_rastreamento')} WHERE COD_RASTREIO LIKE 'DM%BR'`).catch(() => {});
+  await u.sql(`DELETE FROM ${T('principal', 'cad_nf')} WHERE NUMERO_CLI_FOR = ?`, [MARCA_NOTA]).catch(() => {});
   if (await u.existeTabela('principal', 'integracao_magento2_pagamento')) await u.sql(`DELETE FROM ${T('principal', 'integracao_magento2_pagamento')}`);
   if (await u.existeTabela('principal', 'pedido_magento2')) await u.sql(`DELETE FROM ${T('principal', 'pedido_magento2')}`);
   if (await u.existeTabela('xlog', 'log_magento2')) await u.sql(`DELETE FROM ${T('xlog', 'log_magento2')}`);
@@ -89,6 +98,7 @@ async function gerar(ctx) {
 // ------------------------------------------------------------------------------------------- pedidos (etapa 2)
 
 const SKUS = ['MAG-CAM-001', 'MAG-CAL-002', 'MAG-TEN-003', 'MAG-BON-004', 'MAG-MOC-005', 'MAG-GAR-006'];
+const MARCA_NOTA = 'MAGENTO2-DEMO'; // cad_nf.NUMERO_CLI_FOR das notas fictícias do demo (o --limpar apaga só elas)
 const DIA = 86400000;
 
 async function simulador(rota, corpo) {
@@ -152,6 +162,8 @@ async function gerarPedidos(ctx, sim) {
 
   // 1ª importação
   const r1 = await u.api('POST', '/integracao/magento2/empresa/1/sincronizar', {}, { tolerar: true });
+  // O updated_at da loja tem resolução de 1 s: espera antes de mudar os pedidos, para a 2ª leitura ver a mudança
+  await new Promise((ok) => setTimeout(ok, 1100));
   // Na loja: um boleto pendente é pago e um pedido pago é cancelado; 2ª importação aprova e cancela no SAX
   const importados = await u.sql(`SELECT ENTITY_ID e, SITUACAO s, STATE_MAGENTO st FROM ${T('principal', 'pedido_magento2')} WHERE EMPRESA_ID = 1 AND PEDIDO_ID IS NOT NULL ORDER BY ENTITY_ID`);
   const boleto = importados.find((x) => x.st === 'new');
@@ -171,9 +183,64 @@ async function gerarPedidos(ctx, sim) {
   await new Promise((ok) => setTimeout(ok, 1100));
   const r2 = await u.api('POST', '/integracao/magento2/empresa/1/sincronizar', {}, { tolerar: true });
   if (!ctx || !ctx.avisos) console.log('Magento 2: 1ª importação:', r1 && r1.message, '| 2ª:', r2 && r2.message);
+  await gerarRetorno(ctx, produtos, setor);
 }
 
-module.exports = { gerar, limpar };
+// ------------------------------------------------------------------------------------------- etapas 3 a 5
+
+/** Fatura no SAX (dado fictício do demo, direto no banco): itens faturados, pedido FI, nota autorizada e, se pedido, rastreio. */
+async function faturarNoDemo(pedido, { numero, rastreio = '' } = {}) {
+  const T = u.T;
+  const [o] = await u.sql(`SELECT CODIGO, FILIAL, CLIENTE, TRANSACAO, TOTAL_GERAL, VENDEDOR FROM ${T('principal', 'cad_orca')} WHERE CODIGO = ?`, [pedido]);
+  const [serie] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'series')} ORDER BY CODIGO LIMIT 1`).catch(() => [{ c: 1 }]);
+  const [transp] = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_forn')} WHERE IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 1`);
+  await u.sql(`UPDATE ${T('principal', 'pro_orca')} SET QTDE_FATURADA = QUANTIDADE WHERE ORCAMENTO = ?`, [pedido]);
+  await u.sql(`UPDATE ${T('principal', 'cad_orca')} SET SITUACAO = 'FI' WHERE CODIGO = ?`, [pedido]);
+  const hoje = new Date().toISOString().slice(0, 10);
+  const nota = await u.inserir('principal', 'cad_nf', [{
+    FILIAL: o.FILIAL, SERIE: serie ? serie.c : 1, NUMERO_NF: numero, PEDIDO: pedido, TRANSACAO: o.TRANSACAO || 0, CLI_FOR: 'C', CODIGO_CLI_FOR: o.CLIENTE,
+    DATA_EMISSAO: hoje, SITUACAO_NFE: 'A', CANCELADA: 'N', TOTAL_NF: o.TOTAL_GERAL, TRANSPORTADORA: transp ? transp.c : 0, NUMERO_CLI_FOR: MARCA_NOTA, VEND1: o.VENDEDOR,
+    CHAVE_NFE: `4126110000000000000055001${String(numero).padStart(9, '0')}10000000`.slice(0, 44),
+  }]);
+  if (rastreio) {
+    await u.inserir('principal', 'codigo_rastreamento', [{ COD_ORCAMENTO: pedido, COD_NF: nota, COD_RASTREIO: rastreio, DATA_COLETA: `${hoje} 08:00:00`, DATA_CADASTRO: `${hoje} 08:00:00`, OBSERVACOES: '' }]);
+  }
+  return nota;
+}
+
+async function gerarRetorno(ctx, produtos, setor) {
+  const T = u.T;
+  // Produtos ligados à loja na empresa 1 (os 6 SKUs do simulador e os dois do SKU que a loja não tem)
+  for (const p of produtos.slice(0, 8)) {
+    await u.sql(`INSERT INTO ${T('publico', 'produto_magento2_filial')} (PRODUTO_ID, EMPRESA_ID, INTEGRAR_MAGENTO2, ATIVO_PAINEL, VISIBILIDADE) VALUES (?, 1, 'S', 'S', '4')
+      ON DUPLICATE KEY UPDATE INTEGRAR_MAGENTO2 = 'S'`, [p.c]);
+  }
+  const tabelas = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'tab_precos')} WHERE IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 2`);
+  await u.api('PUT', '/integracao/magento2/empresa/1', {
+    setores_estoque: setor ? [setor.c] : [], calculo_estoque: 'ESTOQUE_ATUAL', integrar_estoque: 'S', integrar_preco: 'S', conferencia_noturna: 'S',
+    tabelas_preco: tabelas.map((t, i) => ({ tabela: t.c, grupo: i === 0 ? '' : 'Wholesale' })),
+    comentario_faturado: 'S', enviar_fatura: 'S', notificar_cliente: 'S', enviar_rastreio: 'S', enviar_cancelamento: 'S',
+  }, { tolerar: true });
+  // Estoque e preço de todos os ligados, enviados pela fila
+  await u.api('POST', '/integracao/magento2/empresa/1/fila/conferir', {}, { tolerar: true });
+  await u.api('POST', '/integracao/magento2/empresa/1/fila/enviar', {}, { tolerar: true });
+
+  const aprovados = await u.sql(`SELECT p.PEDIDO_ID p, p.ENTITY_ID e FROM ${T('principal', 'pedido_magento2')} p JOIN ${T('principal', 'cad_orca')} o ON o.CODIGO = p.PEDIDO_ID
+    WHERE p.EMPRESA_ID = 1 AND o.SITUACAO = 'AI' AND p.SITUACAO = 'I' AND NOT EXISTS (SELECT 1 FROM ${T('principal', 'pro_orca')} x WHERE x.ORCAMENTO = o.CODIGO AND x.QTDE_SEPARADA > 0) ORDER BY p.PEDIDO_ID`);
+  // Faturado no SAX: comentário, fatura e envio com rastreio na loja
+  if (aprovados[0]) await faturarNoDemo(aprovados[0].p, { numero: 910001, rastreio: 'DM100000001BR' });
+  // Cancelado pela tela de Vendas: cancelado na loja
+  if (aprovados[1]) await u.api('POST', `/pedidos_venda/${aprovados[1].p}/cancelar`, { motivo: 'Cliente desistiu da compra (demonstração)' }, { tolerar: true });
+  // Cancelado no SAX depois de pago e faturado na loja: pendência para o usuário (reembolso na loja)
+  if (aprovados[2]) {
+    await simulador(`/_simulador/pedido/${aprovados[2].e}`, { total_invoiced: 1 });
+    await u.api('POST', `/pedidos_venda/${aprovados[2].p}/cancelar`, { motivo: 'Produto sem estoque (demonstração)' }, { tolerar: true });
+  }
+  const r = await u.api('POST', '/integracao/magento2/empresa/1/fila/enviar', {}, { tolerar: true });
+  if (!ctx || !ctx.avisos) console.log('Magento 2: fila:', r && r.message);
+}
+
+module.exports = { gerar, limpar, faturarNoDemo, MARCA_NOTA };
 
 if (require.main === module) {
   (async () => {

@@ -449,6 +449,8 @@ async function mudarSituacao(req, res, nome) {
 		await executar(`UPDATE ${P()}_principal.cad_orca SET ${sets.join(', ')} WHERE CODIGO = :codigo AND SITUACAO IN (:de)`,
 			{ para: acao.para, data: quando.data, hora: quando.hora, codigo, de: acao.de }, transaction);
 		if (acao.motivo) await gravarObservacao(codigo, usuario, `${acao.motivo} : ${motivo}`, quando, transaction);
+		// Pedido da loja Magento 2 (empresa processada pela web): pendência para cancelar na loja, sem chamar a loja aqui
+		if (nome === 'cancelar') await require('../../services/integracao/magento2/retorno').aoCancelarPedido(codigo, transaction);
 		return { status: 200 };
 	});
 	if (resultado.negado) return semPermissao(res, 'estornar pedidos que já tiveram produtos separados', PERMISSAO.estornar_separado);

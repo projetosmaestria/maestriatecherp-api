@@ -331,3 +331,99 @@ SET @sql := IF(@existe = 0,
   'ALTER TABLE `${DB_PREFIX}_principal`.`pedido_magento2` ADD COLUMN `USUARIO_ID` INT(10) DEFAULT NULL COMMENT ''Ultimo usuario que reprocessou ou descartou''',
   'SELECT 1');
 PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+
+-- 8. Etapas 3, 4 e 5 (20/11/2026): fila MAGENTO2 pela web (estoque, preço e situação de volta para a loja) -----------
+--    integracao_magento2: opções do retorno à loja e da conferência noturna (todas aceitam nulo; o desktop não as lê).
+--    pedido_magento2: o que já foi avisado à loja (nota, fatura, envio/rastreio, cancelamento), para a varredura da web
+--    não enfileirar de novo. Nada é apagado.
+USE `${DB_PREFIX}_principal`;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'ENVIAR_FATURA');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `ENVIAR_FATURA` CHAR(1) DEFAULT NULL COMMENT ''SAX Web: S = ao faturar o pedido no SAX cria a fatura (invoice) na loja. NULL = N''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'COMENTARIO_FATURADO');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `COMENTARIO_FATURADO` CHAR(1) DEFAULT NULL COMMENT ''SAX Web: S = ao faturar grava um comentario com a nota no pedido da loja. NULL = S''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'STATUS_FATURADO');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `STATUS_FATURADO` VARCHAR(50) DEFAULT NULL COMMENT ''SAX Web: status do pedido na loja junto com o comentario de faturado (vazio = nao muda)''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'NOTIFICAR_CLIENTE');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `NOTIFICAR_CLIENTE` CHAR(1) DEFAULT NULL COMMENT ''SAX Web: S = a loja avisa o cliente por e-mail (fatura, envio e comentario). NULL = S''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'ENVIAR_RASTREIO');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `ENVIAR_RASTREIO` CHAR(1) DEFAULT NULL COMMENT ''SAX Web: S = envio (ship) com o codigo de rastreio na loja. NULL = S''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'ENVIAR_CANCELAMENTO');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `ENVIAR_CANCELAMENTO` CHAR(1) DEFAULT NULL COMMENT ''SAX Web: S = pedido cancelado no SAX e cancelado na loja. NULL = S''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'CONFERENCIA_NOTURNA');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `CONFERENCIA_NOTURNA` CHAR(1) DEFAULT NULL COMMENT ''SAX Web: S = reenvia de madrugada o estoque e o preco de todos os produtos ligados. NULL = N''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_magento2' AND COLUMN_NAME = 'ULTIMA_CONFERENCIA');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_magento2` ADD COLUMN `ULTIMA_CONFERENCIA` DATETIME DEFAULT NULL COMMENT ''SAX Web: ultima conferencia noturna de estoque e preco''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'pedido_magento2' AND COLUMN_NAME = 'RETORNO_NOTA_ID');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`pedido_magento2` ADD COLUMN `RETORNO_NOTA_ID` INT(10) DEFAULT NULL COMMENT ''cad_nf.CODIGO da ultima nota avisada a loja (comentario/fatura)''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'pedido_magento2' AND COLUMN_NAME = 'RETORNO_FATURA_ID');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`pedido_magento2` ADD COLUMN `RETORNO_FATURA_ID` VARCHAR(30) DEFAULT NULL COMMENT ''Id da fatura (invoice) criada na loja''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'pedido_magento2' AND COLUMN_NAME = 'RETORNO_ENVIO_ID');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`pedido_magento2` ADD COLUMN `RETORNO_ENVIO_ID` VARCHAR(30) DEFAULT NULL COMMENT ''Id do envio (shipment) criado na loja''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'pedido_magento2' AND COLUMN_NAME = 'RETORNO_RASTREIO_ID');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`pedido_magento2` ADD COLUMN `RETORNO_RASTREIO_ID` INT(10) DEFAULT NULL COMMENT ''codigo_rastreamento.CODIGO do ultimo rastreio enviado''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'pedido_magento2' AND COLUMN_NAME = 'RETORNO_RASTREIO');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`pedido_magento2` ADD COLUMN `RETORNO_RASTREIO` VARCHAR(60) DEFAULT NULL COMMENT ''Ultimo codigo de rastreio enviado a loja''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'pedido_magento2' AND COLUMN_NAME = 'RETORNO_CANCELADO');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`pedido_magento2` ADD COLUMN `RETORNO_CANCELADO` DATETIME DEFAULT NULL COMMENT ''Quando o cancelamento do SAX foi enviado (ou descartado) para a loja''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'pedido_magento2' AND COLUMN_NAME = 'RETORNO_DATA');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`pedido_magento2` ADD COLUMN `RETORNO_DATA` DATETIME DEFAULT NULL COMMENT ''Ultimo retorno (fatura, envio ou cancelamento) enviado a loja''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;

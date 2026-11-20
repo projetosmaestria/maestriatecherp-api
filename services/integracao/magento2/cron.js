@@ -1,18 +1,21 @@
 /*
- * Magento 2 — rotinas agendadas. Etapa 2: importação de pedidos a cada 5 minutos (services/integracao/magento2/pedidos.js).
+ * Magento 2 — rotinas agendadas: importação de pedidos a cada 5 minutos (pedidos.js), fila MAGENTO2 a cada minuto
+ * (fila.js: varredura do retorno à loja + envio de estoque, preço, nota, rastreio e cancelamento) e conferência noturna
+ * às 02:30 (fila.js rotinaNoturna: enfileira estoque e preço de todos os produtos ligados, só nas empresas que a ligaram).
  *
  * SÓ rodam com MAGENTO2_AGENDADO=S no ambiente da API e nunca com SAX_SEM_CRON (demo/sem-cron.js): a API de
  * desenvolvimento não dispara nada sozinha. As chamadas a uma loja fora da máquina ainda exigem MAGENTO2_LIBERADO=S
  * (services/integracao/magento2/cliente_http.js).
  *
- * Próximas etapas (levantamento, decisão 4): pedidos a cada 5 min, fila MAGENTO2 a cada 1 min e conferência noturna
- * de estoque/preço, cada uma com uma execução por vez, em cada base (bancoEmpresa.paraCadaEmpresa), só nas empresas com
+ * Cada tarefa tem uma execução por vez, em cada base (bancoEmpresa.paraCadaEmpresa), só nas empresas com
  * a integração ativa e PROCESSADO_POR = 'WEB' (configuracao.empresasDaWeb()).
  */
 
-// [{ nome, quando (cron), rotina: async (empresas) => {} }]; fila MAGENTO2 e estoque/preço entram nas próximas etapas
+// [{ nome, quando (cron), rotina: async (empresas) => {} }]
 const TAREFAS = [
     { nome: 'pedidos', quando: '*/5 * * * *', rotina: (empresas) => require('./pedidos').rotina(empresas) },
+    { nome: 'fila', quando: '* * * * *', rotina: (empresas) => require('./fila').rotina(empresas) },
+    { nome: 'conferencia', quando: '30 2 * * *', rotina: (empresas) => require('./fila').rotinaNoturna(empresas) },
 ];
 
 let agendadas = [];

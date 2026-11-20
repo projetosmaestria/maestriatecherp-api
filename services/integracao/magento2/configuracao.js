@@ -19,6 +19,9 @@ const CAMPOS_SEGREDO = ['token', 'consumer_key', 'consumer_secret', 'access_toke
 const AUTENTICACOES = ['BEARER', 'OAUTH'];
 const MODOS_ESTOQUE = ['MSI', 'LEGADO'];
 const FRETES = ['C', 'F', 'T', 'R', 'D', 'S'];
+// Como o estoque é calculado (coluna do desktop SINCRONIZAR_ESTOQUE). O desktop testava ESTOQUE_REAL duas vezes e o
+// "estoque atual" caía na fórmula customizada (defeito 7 do levantamento): aqui cada opção tem o seu cálculo.
+const CALCULOS_ESTOQUE = ['ESTOQUE_ATUAL', 'ESTOQUE_REAL', 'ESTOQUE_CUSTOMIZADO'];
 
 class ErroConfiguracao extends Error {
     constructor(mensagem, extra = {}) { super(mensagem); Object.assign(this, extra); }
@@ -111,6 +114,21 @@ function montar(l, env = process.env) {
         fretePedido: FRETES.includes(texto(l.FRETE_PEDIDO).toUpperCase()) ? texto(l.FRETE_PEDIDO).toUpperCase() : 'C',
         atributoDocumento: texto(l.ATRIBUTO_DOCUMENTO) || 'cpf',
         transportadoraPorEstado: l.INTEGRA_TRANSPORTADORA_ESTADO === 'S',
+        // Estoque e preço (etapas 3 e 4; colunas do desktop)
+        integrarEstoque: texto(l.INTEGRAR_ESTOQUE).toUpperCase() !== 'N',
+        integrarPreco: texto(l.INTEGRAR_PRECO).toUpperCase() !== 'N',
+        calculoEstoque: CALCULOS_ESTOQUE.includes(texto(l.SINCRONIZAR_ESTOQUE).toUpperCase()) ? texto(l.SINCRONIZAR_ESTOQUE).toUpperCase() : 'ESTOQUE_ATUAL',
+        formulaEstoque: texto(l.FORMULA_ESTOQUE),
+        conferenciaNoturna: texto(l.CONFERENCIA_NOTURNA).toUpperCase() === 'S',
+        ultimaConferencia: l.ULTIMA_CONFERENCIA || null,
+        // Situação de volta para a loja (etapa 5): nulo = padrão
+        enviarFatura: texto(l.ENVIAR_FATURA).toUpperCase() === 'S',
+        comentarioFaturado: texto(l.COMENTARIO_FATURADO).toUpperCase() !== 'N',
+        statusFaturado: texto(l.STATUS_FATURADO),
+        notificarCliente: texto(l.NOTIFICAR_CLIENTE).toUpperCase() !== 'N',
+        enviarRastreio: texto(l.ENVIAR_RASTREIO).toUpperCase() !== 'N',
+        enviadoAoFaturar: texto(l.ATUALIZA_PEDIDO_ENVIADO_FATURAR).toUpperCase() === 'S',
+        enviarCancelamento: texto(l.ENVIAR_CANCELAMENTO).toUpperCase() !== 'N',
     };
 }
 
@@ -153,6 +171,19 @@ function paraTela(conf, l) {
         frete_pedido: conf.fretePedido,
         atributo_documento: conf.atributoDocumento,
         transportadora_por_estado: conf.transportadoraPorEstado ? 'S' : 'N',
+        integrar_estoque: conf.integrarEstoque ? 'S' : 'N',
+        integrar_preco: conf.integrarPreco ? 'S' : 'N',
+        calculo_estoque: conf.calculoEstoque,
+        formula_estoque: conf.formulaEstoque,
+        conferencia_noturna: conf.conferenciaNoturna ? 'S' : 'N',
+        ultima_conferencia: conf.ultimaConferencia,
+        enviar_fatura: conf.enviarFatura ? 'S' : 'N',
+        comentario_faturado: conf.comentarioFaturado ? 'S' : 'N',
+        status_faturado: conf.statusFaturado,
+        notificar_cliente: conf.notificarCliente ? 'S' : 'N',
+        enviar_rastreio: conf.enviarRastreio ? 'S' : 'N',
+        enviado_ao_faturar: conf.enviadoAoFaturar ? 'S' : 'N',
+        enviar_cancelamento: conf.enviarCancelamento ? 'S' : 'N',
         data_alteracao_web: l ? l.DATA_ALTERACAO_WEB || null : null,
     };
 }
@@ -171,7 +202,9 @@ async function linha(empresaId, transaction) {
                TIPO_RECEBIMENTO_PEDIDO_ID, FORMA_PAGAMENTO_PEDIDO_ID, PROCESSADO_POR, AUTENTICACAO, CREDENCIAIS_WEB, WEBSITE_ID,
                MODO_ESTOQUE, FONTE_ESTOQUE, DATE_FORMAT(ULTIMA_LEITURA_PEDIDOS, '%Y-%m-%d %H:%i:%s') AS ULTIMA_LEITURA_PEDIDOS, DATA_ALTERACAO_WEB,
                TABELA_PRECO_PEDIDO_ID, VENDEDOR_PADRAO_ID, SETOR_PEDIDO_ID, TRANSPORTADORA_PADRAO_ID, FRETE_PEDIDO, ATRIBUTO_DOCUMENTO,
-               INTEGRA_TRANSPORTADORA_ESTADO
+               INTEGRA_TRANSPORTADORA_ESTADO, INTEGRAR_ESTOQUE, INTEGRAR_PRECO, SINCRONIZAR_ESTOQUE, CONVERT(FORMULA_ESTOQUE USING utf8) AS FORMULA_ESTOQUE,
+               ATUALIZA_PEDIDO_ENVIADO_FATURAR, ENVIAR_FATURA, COMENTARIO_FATURADO, STATUS_FATURADO, NOTIFICAR_CLIENTE, ENVIAR_RASTREIO,
+               ENVIAR_CANCELAMENTO, CONFERENCIA_NOTURNA, DATE_FORMAT(ULTIMA_CONFERENCIA, '%Y-%m-%d %H:%i:%s') AS ULTIMA_CONFERENCIA
           FROM ${bancoEmpresa.banco('principal')}.integracao_magento2
          WHERE EMPRESA_ID = :empresaId
          ORDER BY (ATIVO = 'S') DESC, ID
@@ -204,8 +237,31 @@ async function deparaPagamentos(empresaId, transaction) {
     { type: QueryTypes.SELECT, replacements: { empresa: Number(empresaId) || 0 }, transaction });
 }
 
+/** Setores de estoque da integração (integracao_magento2_setor_est, lista do desktop): [{ setor, nome }]. */
+async function setoresEstoque(integracaoId, transaction) {
+    if (!Number(integracaoId)) return [];
+    const { principal, bancoEmpresa } = db();
+    return principal.query(`SELECT s.SETOR_ESTOQUE_ID AS setor, TRIM(st.NOME) AS nome FROM ${bancoEmpresa.banco('principal')}.integracao_magento2_setor_est s
+        LEFT JOIN ${bancoEmpresa.banco('principal')}.setores st ON st.CODIGO = s.SETOR_ESTOQUE_ID
+        WHERE s.INTEGRACAO_MAGENTO2_ID = :id ORDER BY s.ID`, { type: QueryTypes.SELECT, replacements: { id: Number(integracaoId) }, transaction });
+}
+
+/**
+ * Tabelas de preços da integração × grupo de cliente da loja (integracao_magento2_tabela_preco, lista do desktop):
+ * [{ tabela, grupo, descricao }]. Grupo vazio = preço base do produto (como o desktop: só a 1ª sem grupo vale).
+ */
+async function tabelasPreco(integracaoId, transaction) {
+    if (!Number(integracaoId)) return [];
+    const { principal, bancoEmpresa } = db();
+    const linhas = await principal.query(`SELECT t.TABELA_PRECO_ID AS tabela, TRIM(t.GRUPO_MAGENTO_ID) AS grupo, TRIM(tp.DESCRICAO) AS descricao
+        FROM ${bancoEmpresa.banco('principal')}.integracao_magento2_tabela_preco t
+        LEFT JOIN ${bancoEmpresa.banco('publico')}.tab_precos tp ON tp.CODIGO = t.TABELA_PRECO_ID
+        WHERE t.INTEGRACAO_MAGENTO2_ID = :id ORDER BY t.ID`, { type: QueryTypes.SELECT, replacements: { id: Number(integracaoId) }, transaction });
+    return linhas.map((l) => ({ tabela: Number(l.tabela), grupo: texto(l.grupo), descricao: l.descricao || '' }));
+}
+
 module.exports = {
-    CAMPOS_SEGREDO, AUTENTICACOES, MODOS_ESTOQUE, FRETES, ErroConfiguracao,
+    CAMPOS_SEGREDO, AUTENTICACOES, MODOS_ESTOQUE, FRETES, CALCULOS_ESTOQUE, ErroConfiguracao, setoresEstoque, tabelasPreco,
     ambienteCifra, cifraDisponivel, cifrarCredenciais, decifrarCredenciais, urlRest, montar, acessoCompleto, paraTela,
     linha, configuracao, empresasDaWeb, deparaPagamentos,
 };
