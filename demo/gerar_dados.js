@@ -95,6 +95,7 @@ const ETAPAS = [
   ['Contratos de venda: vigente aprovado com títulos (um pago) e assinado, vencendo, vencido e renovado com reajuste, vencido não renovado, cancelado com motivo e multa, adendo, reajustado, quinzenal, trimestral convertido em pedido, reprovado, aguardando assinatura (simulador) e em aberto (pela API)', require('./dados/contratos')],
   ['Modelos de documentos: contrato (padrão, alterado: versão 2), orçamento da empresa 1 (padrão, liberado para todos), pedido liberado a um vendedor, pedido inativo um modelo HTML do desktop (config_impressao PV) importado com marcadores a revisar, ordem de serviço (com produto do cliente e check-lists na OS do demo), devolução e um modelo HTML de OS do desktop (pela API)', require('./dados/modelos_documentos')],
   ['Setores de estoque e classificações fiscais: setores com as marcações do desktop (site, dropship, BI, lote de produção), de outra empresa, inativo e sem uso (dados/base.js); NCMs vencida, sem descrição e usada por regra de IPI', require('./dados/setores_ncm')],
+  ['Gerenciador de comissões: comissões por faturamento e por parcela da Patrícia (liberadas, liberada à mão, bloqueada, devolução e duas pagas pela API em dois títulos a pagar) e do Sérgio (indicação sem fornecedor/plano da comissão); Patrícia sem a 072.02 e Rafael sem a 072.04 (pela API)', require('./dados/comissoes')],
 ];
 
 (async () => {

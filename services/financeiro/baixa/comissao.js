@@ -5,6 +5,8 @@ const b = require('./banco');
  * u_consultaReceber.pas, popEstornarBaixaClick). Parâmetros do sistema (principal.parametros):
  *   TIPO_PGTO_COMIS  P = comissão por parcela (comis_pgto por título, COD_REC) | F = por faturamento (todas as parcelas da nota)
  *   LIBER_COMIS      AP = libera ao pagar | AC = ao compensar (cheque conciliado) | AF = ao faturar | ACC = pelo cartão (conciliadora)
+ *                    | M = manual. Com F, o desktop grava a opção "Manual" como ACC (o combo de F tem 4 itens e grava a posição):
+ *                    ACC + F é manual e nada aqui libera nem bloqueia (utils/parametros_catalogo.js, assunto Comissões).
  *
  * Baixa (a do SAX Web é sempre total, em dinheiro ou Pix, então "compensado" vale na hora):
  *   P + AP/AC  libera a comissão do título (LIBERADO = 'S', TIPO_LIB = 'A', DATA_LIB = hoje); com AC, libera também as dos
@@ -168,4 +170,50 @@ async function bloquearNaDesconciliacao(t, mv) {
 	return { feito: false, motivo: 'sem comissão a bloquear' };
 }
 
-module.exports = { parametros, liberarNaBaixa, bloquearNoEstorno, liberarNaConciliacao, bloquearNaDesconciliacao };
+/*
+ * Liberação e bloqueio manual pelo Gerenciador de comissões (desktop GerencComiss.pas Liberarcomisso1Click): grava
+ * LIBERADO, DATA_LIB (hoje ao liberar, zerada ao bloquear) e TIPO_LIB = 'M' pelo CODIGO de cada linha (o desktop usava
+ * COD_NF + VEND + COD_REC e mudava também as linhas de cartão e as "filhas" da mesma parcela). Tudo ou nada: se alguma
+ * já tem o pagamento gerado (DATA_PGTO ou COMIS_PAGA), nada é gravado (409 com a lista). Linhas que já estão na
+ * situação pedida ficam como estão. Devolve os CODIGOs alterados.
+ */
+const PAGA = "(DATA_PGTO > '1900-01-01' OR comis_paga <> 0)";
+
+async function liberarManual(t, ids, { liberar = true } = {}) {
+	const lista = [...new Set((ids || []).map(Number).filter((n) => n > 0))];
+	if (!lista.length) return [];
+	const linhas = await b.consultar(`SELECT CODIGO AS id, LIBERADO AS liberado, IF(${PAGA}, 1, 0) AS paga FROM ${b.PRI()}.comis_pgto
+		WHERE CODIGO IN (:lista) FOR UPDATE`, { lista }, t);
+	const pagas = linhas.filter((l) => Number(l.paga) === 1).map((l) => Number(l.id));
+	if (pagas.length) {
+		throw new b.ErroBaixa(409, `Nenhuma comissão foi ${liberar ? 'liberada' : 'bloqueada'}: o pagamento já foi gerado para ${pagas.length === 1 ? 'a comissão' : 'as comissões'} ${pagas.join(', ')}. Estorne o pagamento antes.`, pagas);
+	}
+	const mudar = linhas.filter((l) => (l.liberado === 'S') !== liberar).map((l) => Number(l.id));
+	if (!mudar.length) return [];
+	await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = :liberado, DATA_LIB = :dia, TIPO_LIB = 'M' WHERE CODIGO IN (:mudar) AND NOT ${PAGA}`,
+		{ liberado: liberar ? 'S' : 'N', dia: liberar ? b.agora().data : '0000-00-00', mudar }, t);
+	return mudar;
+}
+
+/**
+ * Ajuste manual do valor da comissão (Gerenciador de comissões): `itens` = [{ id, comissao, base? }] com os valores
+ * finais. Só linha sem pagamento gerado (409 com a lista, nada gravado). BASE só muda quando informada.
+ */
+async function ajustarValores(t, itens) {
+	const lista = (itens || []).filter((i) => Number(i.id) > 0);
+	if (!lista.length) return 0;
+	const linhas = await b.consultar(`SELECT CODIGO AS id, IF(${PAGA}, 1, 0) AS paga FROM ${b.PRI()}.comis_pgto WHERE CODIGO IN (:ids) FOR UPDATE`,
+		{ ids: lista.map((i) => Number(i.id)) }, t);
+	const pagas = linhas.filter((l) => Number(l.paga) === 1).map((l) => Number(l.id));
+	if (pagas.length) throw new b.ErroBaixa(409, `Nenhuma comissão foi alterada: o pagamento já foi gerado para ${pagas.join(', ')}. Estorne o pagamento antes.`, pagas);
+	let n = 0;
+	for (const i of lista) {
+		const comBase = i.base !== undefined && i.base !== null;
+		n += await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET COMISSAO = :comissao${comBase ? ', BASE = :base' : ''} WHERE CODIGO = :id AND NOT ${PAGA}`,
+			{ id: Number(i.id), comissao: b.r2(i.comissao), base: comBase ? b.r2(i.base) : 0 }, t);
+	}
+	return n;
+}
+
+module.exports = { parametros, liberarNaBaixa, bloquearNoEstorno, liberarNaConciliacao, bloquearNaDesconciliacao,
+	liberarManual, ajustarValores };

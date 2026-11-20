@@ -341,6 +341,10 @@ const TELAS = {
 		const f = require('../compra/requisicoes_filtros');
 		return { nome: 'Requisições', campos: f.campos(), permitido: f.permitido };
 	},
+	vendas_comissoes: () => {
+		const f = require('../vendas/comissao_gerenciador_filtros');
+		return { nome: 'Gerenciador de comissões', campos: f.campos(), permitido: f.permitido };
+	},
 	creditos_clientes: () => {
 		const f = require('../financeiro/credito_cliente_filtros');
 		return { nome: 'Créditos de clientes', campos: f.campos(), permitido: f.permitido };

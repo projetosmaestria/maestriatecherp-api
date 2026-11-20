@@ -405,6 +405,11 @@ const TELAS = {
 		const f = require('../compra/requisicoes_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Comissões > Gerenciador de comissões (colunas restritas só com 072.04)
+	vendas_comissoes: () => {
+		const f = require('../vendas/comissao_gerenciador_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Financeiro > Clientes > Créditos de clientes
 	creditos_clientes: () => {
 		const f = require('../financeiro/credito_cliente_filtros');
