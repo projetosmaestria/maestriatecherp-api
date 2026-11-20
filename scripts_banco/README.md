@@ -139,6 +139,7 @@ sem os objetos, como num cliente novo, e de novo sobre o resultado):
 | 4.3.2.9 | lote_montagem (índices IDX_CAD_LOTE_ORIGEM, IDX_RESP_LOTE_LOTE, IDX_RESP_LOTE_RESPONSAVEL e chave única UNQ_RESP_LOTE; 19/11/2026, id 3355) |
 | 4.3.3.0 | ppcp_horario (ATIVO em horario, índices de CALENDARIO em celulas_trab e recursos, chave única por dia, permissão 1037 Horários de trabalho; 19/11/2026, id 3356) |
 | 4.3.3.6 | integracao_magento2 (chaves e índices das tabelas do Magento 2, campos da web, de-para de pagamento, pedido_magento2 e log_magento2; 19/11/2026, id 3362) |
+| 4.3.4.0 | integracao_magento2_retorno (seção 8 do script_integracao_magento2.sql: opções do retorno à loja e da conferência noturna, colunas RETORNO_* de pedido_magento2; 19/11/2026, id 3366) |
 
 Já estavam na tabela (versões de 4.2.4.6 a 4.2.8.0): separacao_caixa_parametros, log_alteracao, vinculos_fornecedor,
 contas_movimento_open_finance, faturamento_app_whatsapp, filtro_salvo, integracao_conciliadora_unica,
