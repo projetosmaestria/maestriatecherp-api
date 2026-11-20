@@ -8,6 +8,9 @@ router.get('/', verificarjwt, (req, res) => {
 	departamento.index(req, res);
 });
 
+/* GET catálogo do filtro avançado da listagem (antes de /:id) */
+router.get('/filtros', verificarjwt, (req, res) => departamento.filtros(req, res));
+
 /* GET departamento */
 router.get('/:id', verificarjwt, (req, res) => {
 	departamento.read(req, res);

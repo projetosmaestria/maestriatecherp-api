@@ -82,6 +82,16 @@ const TELAS = {
 		const f = require('./marca_veic_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Cadastros > Colaboradores > Grupos de usuários
+	grupos_usuario: () => {
+		const f = require('./grupo_usuario_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Compras > Cadastros > Departamentos
+	departamentos: () => {
+		const f = require('../compra/departamento_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Parâmetros > Configurações de etiquetas (modelos)
 	modelos_etiqueta: () => {
 		const f = require('./etiqueta_filtros');
