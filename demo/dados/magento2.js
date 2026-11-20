@@ -1,0 +1,185 @@
+// Magento 2 (simulador): integração da empresa 1 ligada ao simulador (demo/magento2_simulado.js, porta 3094 — nada sai
+// da máquina) com token Bearer, gravada pela API em duas vezes (o histórico mostra uma alteração), de-para dos métodos de
+// pagamento da loja (cartão da Pagar.me e do Mercado Pago, PIX e boleto; o "loja_credito_cliente" fica de propósito sem
+// de-para, para cair no tipo padrão com a pendência) e a empresa 2 configurada com OAuth 1.0a, desligada.
+// Etapa 2 (pedidos): SKUs do simulador ligados a produtos do demo (um SKU de propósito em dois produtos), integração da
+// empresa 1 processada pela web, pedidos especiais no simulador (grade/configurável, bundle, SKU ambíguo, SKU desconhecido,
+// sem CPF, CNPJ, vat_id) e duas importações pela API: na 2ª, um boleto pago vira pedido e um pedido cancelado na loja é
+// cancelado no SAX. Ficam pedidos importados, orçamentos, cancelados e com erro/pendência para a tela e os prints.
+// Sozinho: node demo/dados/magento2.js [--limpar]   (com a API demo e o simulador no ar: demo/subir.sh)
+const u = require('./util');
+
+const PORTA = process.env.PORTA_MAGENTO2 || 3094;
+const URL_LOJA = `http://127.0.0.1:${PORTA}`;
+
+async function limpar() {
+  const T = u.T;
+  // Pedidos gravados pelas importações anteriores (só os desta integração)
+  const orcas = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'cad_orca')} WHERE MAGENTO2 = 'S' AND IFNULL(MAGENTO2_ID, 0) > 0`).catch(() => []);
+  if (orcas.length) {
+    const ids = orcas.map((o) => Number(o.c));
+    for (const t of ['pro_orca', 'par_orca', 'ser_orca', 'obs_orc']) await u.sql(`DELETE FROM ${T('principal', t)} WHERE ORCAMENTO IN (${ids.join(',')})`).catch(() => {});
+    await u.sql(`DELETE FROM ${T('principal', 'cad_orca')} WHERE CODIGO IN (${ids.join(',')})`);
+  }
+  await u.sql(`DELETE FROM ${T('publico', 'produto_magento2_ids')} WHERE MAGENTO2_ID LIKE 'MAG-%'`).catch(() => {});
+  if (await u.existeTabela('principal', 'integracao_magento2_pagamento')) await u.sql(`DELETE FROM ${T('principal', 'integracao_magento2_pagamento')}`);
+  if (await u.existeTabela('principal', 'pedido_magento2')) await u.sql(`DELETE FROM ${T('principal', 'pedido_magento2')}`);
+  if (await u.existeTabela('xlog', 'log_magento2')) await u.sql(`DELETE FROM ${T('xlog', 'log_magento2')}`);
+  await u.sql(`DELETE FROM ${T('principal', 'integracao_magento2')}`);
+}
+
+function aviso(ctx, texto) {
+  if (ctx && ctx.avisos) ctx.avisos.push(texto); else console.warn(texto);
+}
+
+async function gerar(ctx) {
+  const T = u.T;
+  if (!(await u.existeTabela('principal', 'integracao_magento2_pagamento'))) { aviso(ctx, 'Magento 2: rode antes o scripts_banco/script_integracao_magento2.sql no demo'); return 0; }
+  const [existe] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('principal', 'integracao_magento2')}`);
+  if (existe.qtd > 0) { aviso(ctx, 'Magento 2: a integração já existe no banco demo; use --limpar para gerar de novo'); return 0; }
+  try {
+    await fetch(`${URL_LOJA}/_simulador/reiniciar`, { method: 'POST' });
+  } catch (e) { aviso(ctx, `Magento 2: simulador fora do ar em ${URL_LOJA} (rode demo/subir.sh)`); return 0; }
+  if (!ctx || !ctx.avisos) await u.prepararApi();
+  const sim = require('../magento2_simulado');
+
+  // Tipos de recebimento da empresa 1: um de cartão (prazo do cartão), os demais à vista
+  const tipos = await u.sql(`SELECT CODIGO codigo, IFNULL(CARTAO, 'N') cartao, TRIM(NOME) nome FROM ${T('financeiro', 'tip_rece')}
+    WHERE FILIAL IN (0, 1) AND IFNULL(ATIVO, 'S') = 'S' ORDER BY (IFNULL(CARTAO, 'N') = 'S') DESC, CODIGO`);
+  if (tipos.length < 2) { aviso(ctx, 'Magento 2: o demo precisa de pelo menos dois tipos de recebimento ativos da empresa 1'); return 0; }
+  const cartao = tipos[0];
+  const outros = tipos.slice(1);
+  const [forma] = await u.sql(`SELECT CODIGO codigo FROM ${T('publico', 'cad_fpgt')} WHERE IFNULL(ATIVO, 'S') = 'S' AND IFNULL(NUM_PARCELAS, 1) > 1 ORDER BY CODIGO LIMIT 1`);
+
+  // Empresa 1: Bearer, ligada ao simulador; a 2ª gravação (site e tipo padrão) fica no histórico
+  await u.api('PUT', '/integracao/magento2/empresa/1', { ativo: 'N', url: URL_LOJA, autenticacao: 'BEARER', token: sim.TOKEN, modo_estoque: 'LEGADO' });
+  await u.api('PUT', '/integracao/magento2/empresa/1', { ativo: 'S', website_id: 1, tipo_recebimento_padrao_id: outros[0].codigo });
+  const teste = await u.api('POST', '/integracao/magento2/testar', { empresa_id: 1 });
+  if (!teste || !teste.ok) aviso(ctx, `Magento 2: o teste de conexão com o simulador falhou (${teste && teste.motivo})`);
+
+  await u.api('PUT', '/integracao/magento2/empresa/1/pagamentos', {
+    metodos: [
+      { metodo: 'pagarme_creditcard', descricao: 'Cartão de crédito (Pagar.me)', tipo_recebimento_id: cartao.codigo },
+      { metodo: 'mercadopago_custom', descricao: 'Cartão (Mercado Pago)', tipo_recebimento_id: cartao.codigo, forma_pagamento_id: forma ? forma.codigo : null },
+      { metodo: 'pagarme_pix', descricao: 'PIX (Pagar.me)', tipo_recebimento_id: outros[0].codigo },
+      { metodo: 'pagarme_billet', descricao: 'Boleto (Pagar.me)', tipo_recebimento_id: (outros[1] || outros[0]).codigo },
+    ],
+  });
+
+  // Empresa 2: OAuth 1.0a com as chaves do simulador, desligada (a empresa 2 existe no demo)
+  const [emp2] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('principal', 'empresas')} WHERE FILIAL = 2`).catch(() => [{ qtd: 0 }]);
+  if (Number(emp2 && emp2.qtd) > 0) {
+    await u.api('PUT', '/integracao/magento2/empresa/2', {
+      ativo: 'N', url: `${URL_LOJA}/rest/default/V1`, autenticacao: 'OAUTH', consumer_key: sim.CHAVES_OAUTH.consumerKey, consumer_secret: sim.CHAVES_OAUTH.consumerSecret,
+      access_token: sim.CHAVES_OAUTH.accessToken, token_secret: sim.CHAVES_OAUTH.tokenSecret, modo_estoque: 'MSI', fonte_estoque: 'cd_curitiba',
+    }, { tolerar: true });
+    await u.api('POST', '/integracao/magento2/testar', { empresa_id: 2 }, { tolerar: true });
+  }
+
+  await gerarPedidos(ctx, sim);
+
+  const [r] = await u.sql(`SELECT (SELECT COUNT(*) FROM ${T('principal', 'integracao_magento2')}) empresas,
+    (SELECT COUNT(*) FROM ${T('principal', 'integracao_magento2_pagamento')}) metodos, (SELECT COUNT(*) FROM ${T('xlog', 'log_magento2')}) chamadas,
+    (SELECT COUNT(*) FROM ${T('principal', 'pedido_magento2')}) pedidos, (SELECT COUNT(*) FROM ${T('principal', 'pedido_magento2')} WHERE SITUACAO = 'E') erros`);
+  if (ctx && ctx.contagem) ctx.contagem['Magento 2 (empresas/métodos/chamadas/pedidos/erros)'] = `${r.empresas}/${r.metodos}/${r.chamadas}/${r.pedidos}/${r.erros}`;
+  else console.log('Magento 2:', r, teste && teste.ok ? 'conexão ok' : 'conexão com falha');
+  return Number(r.empresas) || 0;
+}
+
+// ------------------------------------------------------------------------------------------- pedidos (etapa 2)
+
+const SKUS = ['MAG-CAM-001', 'MAG-CAL-002', 'MAG-TEN-003', 'MAG-BON-004', 'MAG-MOC-005', 'MAG-GAR-006'];
+const DIA = 86400000;
+
+async function simulador(rota, corpo) {
+  const r = await fetch(`${URL_LOJA}${rota}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo || {}) });
+  return r.json();
+}
+async function loja(metodo, rota, corpo) {
+  const sim = require('../magento2_simulado');
+  const r = await fetch(`${URL_LOJA}/rest/V1/${rota}`, { method: metodo, headers: { Authorization: `Bearer ${sim.TOKEN}`, 'Content-Type': 'application/json' }, body: corpo ? JSON.stringify(corpo) : undefined });
+  return r.json();
+}
+
+async function gerarPedidos(ctx, sim) {
+  const T = u.T;
+  const produtos = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_prod')} WHERE IFNULL(ATIVO, 'S') <> 'N' AND IFNULL(BLOQ_RECALC, 'N') <> 'S' ORDER BY CODIGO LIMIT 9`);
+  if (produtos.length < 9) { aviso(ctx, 'Magento 2: o demo precisa de 9 produtos ativos para os pedidos'); return; }
+  // SKUs da loja → produtos (o MAG-AMB-007 de propósito em dois produtos: pendência de SKU ambíguo)
+  const ligacoes = [...SKUS.map((sku, i) => [produtos[i].c, sku]), [produtos[6].c, 'MAG-AMB-007'], [produtos[7].c, 'MAG-AMB-007'], [produtos[8].c, 'MAG-CAM-001-AZ-M']];
+  for (const [produto, sku] of ligacoes) {
+    await u.sql(`INSERT INTO ${T('publico', 'produto_magento2_ids')} (PRODUTO_ID, EMPRESA_ID, MAGENTO2_ID) VALUES (?, 1, ?)`, [produto, sku]);
+  }
+  // Transação de venda da empresa 1 (sem ela, pedido pago fica com pendência)
+  const [tr] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'transacoes')} WHERE FILIAL = 1 AND TIPO = 'V' ORDER BY CODIGO LIMIT 1`);
+  if (tr) await u.sql(`UPDATE ${T('principal', 'empresa_parametros')} SET transacao_venda = ? WHERE empresa_id = 1 AND IFNULL(transacao_venda, 0) = 0`, [tr.c]);
+  const [setor] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'setores')} WHERE FILIAL IN (0, 1) AND IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 1`);
+  const [vendedor] = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_vend')} WHERE CODIGO > 1 AND IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 1`);
+  const desde = new Date(Date.now() - 30 * DIA).toISOString().slice(0, 10);
+  await u.api('PUT', '/integracao/magento2/empresa/1', {
+    processado_por: 'WEB', setor_pedido_id: setor ? setor.c : null, vendedor_padrao_id: vendedor ? vendedor.c : null, frete_pedido: 'C', ultima_leitura_pedidos: desde,
+  });
+
+  // Pedidos especiais na loja simulada
+  const base = (extra) => ({ discount_amount: 0, tax_amount: 0, ...extra }); // sem o desconto do pedido-base do simulador
+  const item = (sku, nome, qtd, preco, ext = {}) => ({ item_id: 0, sku, name: nome, product_type: 'simple', qty_ordered: qtd, price: preco, row_total: Math.round(qtd * preco * 100) / 100, discount_amount: 0, tax_amount: 0, ...ext });
+  const pago = { state: 'processing', status: 'processing' };
+  const totais = (itens, frete = 0) => { const sub = Math.round(itens.filter((i) => i.product_type !== 'configurable' && i.product_type !== 'bundle').reduce((s, i) => s + i.row_total, 0) * 100) / 100 || Math.round(itens.reduce((s, i) => s + i.row_total, 0) * 100) / 100; return { subtotal: sub, shipping_amount: frete, grand_total: Math.round((sub + frete) * 100) / 100, total_paid: Math.round((sub + frete) * 100) / 100 }; };
+  // 1) grade: configurável (pai com o preço) + variação simples (filho zerado)
+  const conf = [{ item_id: 1, sku: 'MAG-CAM-001-AZ-M', name: 'Camiseta básica algodão - Azul M', product_type: 'configurable', qty_ordered: 2, price: 64.9, row_total: 129.8, discount_amount: 0 },
+    { item_id: 2, sku: 'MAG-CAM-001-AZ-M', name: 'Camiseta básica algodão - Azul M', product_type: 'simple', qty_ordered: 2, price: 0, row_total: 0, discount_amount: 0, parent_item_id: 1 }];
+  await simulador('/_simulador/pedido', base({ ...pago, items: conf, subtotal: 129.8, shipping_amount: 15, grand_total: 144.8, total_paid: 144.8, payment: { method: 'pagarme_pix', additional_information: ['PIX'] } }));
+  // 2) bundle de preço fixo (kit): filhos zerados
+  const kit = [{ item_id: 1, sku: 'KIT-VERAO', name: 'Kit verão (boné + garrafa)', product_type: 'bundle', qty_ordered: 1, price: 119.9, row_total: 119.9, discount_amount: 0 },
+    { ...item('MAG-BON-004', 'Boné aba curva', 1, 0), item_id: 2, parent_item_id: 1 }, { ...item('MAG-GAR-006', 'Garrafa térmica 750 ml', 1, 0), item_id: 3, parent_item_id: 1 }];
+  await simulador('/_simulador/pedido', base({ ...pago, items: kit, subtotal: 119.9, shipping_amount: 0, grand_total: 119.9, total_paid: 119.9, payment: { method: 'pagarme_pix', additional_information: ['PIX'] } }));
+  // 3) SKU ligado a dois produtos (pendência: SKU ambíguo)
+  const amb = [item('MAG-AMB-007', 'Luminária de mesa articulada', 1, 159.9)];
+  await simulador('/_simulador/pedido', base({ ...pago, items: amb, ...totais(amb, 19.9), payment: { method: 'pagarme_pix', additional_information: ['PIX'] } }));
+  // 4) SKU que não existe no SAX (pendência: produto não encontrado)
+  const desc = [item('MAG-XYZ-999', 'Caneca personalizada', 3, 39.9), item('MAG-MOC-005', 'Mochila escolar 20 L', 1, 179)];
+  await simulador('/_simulador/pedido', base({ ...pago, items: desc, ...totais(desc, 19.9), payment: { method: 'pagarme_creditcard', additional_information: [JSON.stringify({ installments: '2' })] } }));
+  // 5) visitante sem CPF (pendência: sem documento)
+  const semDocEnd = { firstname: 'Visitante', lastname: 'Sem Documento', street: ['Rua das Acácias', '45'], city: 'Curitiba', region_code: 'PR', postcode: '80010-000', telephone: '' };
+  const semDoc = [item('MAG-GAR-006', 'Garrafa térmica 750 ml', 2, 89.9)];
+  await simulador('/_simulador/pedido', base({ ...pago, items: semDoc, ...totais(semDoc, 19.9), customer_id: null, customer_is_guest: 1, customer_taxvat: '', customer_firstname: 'Visitante', customer_lastname: 'Sem Documento', billing_address: semDocEnd, extension_attributes: { shipping_assignments: [{ shipping: { address: semDocEnd, method: 'flatrate_flatrate' } }] }, payment: { method: 'pagarme_pix', additional_information: ['PIX'] } }));
+  // 6) empresa (CNPJ no vat_id do endereço, razão social no campo empresa)
+  const pj = [item('MAG-MOC-005', 'Mochila escolar 20 L', 10, 159)];
+  const cnpj = u.cnpj ? u.cnpj().replace(/\D/g, '') : '11222333000181';
+  await simulador('/_simulador/pedido', base({ ...pago, items: pj, ...totais(pj, 49.9), customer_taxvat: '', customer_firstname: 'Marina', customer_lastname: 'Coelho',
+    billing_address: { firstname: 'Marina', lastname: 'Coelho', company: 'Papelaria Horizonte Ltda', vat_id: cnpj, street: ['Avenida das Flores', '2000', 'Sala 3', 'Centro'], city: 'Ponta Grossa', region_code: 'PR', postcode: '84010-000', telephone: '(42) 3222-1000' },
+    payment: { method: 'mercadopago_custom', additional_information: ['installments: 3'] } }));
+
+  // 1ª importação
+  const r1 = await u.api('POST', '/integracao/magento2/empresa/1/sincronizar', {}, { tolerar: true });
+  // Na loja: um boleto pendente é pago e um pedido pago é cancelado; 2ª importação aprova e cancela no SAX
+  const importados = await u.sql(`SELECT ENTITY_ID e, SITUACAO s, STATE_MAGENTO st FROM ${T('principal', 'pedido_magento2')} WHERE EMPRESA_ID = 1 AND PEDIDO_ID IS NOT NULL ORDER BY ENTITY_ID`);
+  const boleto = importados.find((x) => x.st === 'new');
+  const pagoCancelar = importados.filter((x) => x.st === 'processing').slice(-1)[0];
+  if (boleto) { const p = await loja('GET', `orders/${boleto.e}`); await simulador(`/_simulador/pedido/${boleto.e}`, { state: 'processing', status: 'processing', total_paid: p.grand_total, payment: { ...p.payment, amount_paid: p.grand_total } }); }
+  if (pagoCancelar) await loja('POST', `orders/${pagoCancelar.e}/cancel`);
+  // Pedido que já saiu faturado no SAX e foi cancelado na loja depois (pendência: cancelar a nota no SAX). Dado fictício do demo:
+  // o faturamento é marcado direto no banco, só para a tela mostrar o caso
+  const faturado = importados.filter((x) => x.st === 'processing').slice(-3)[0];
+  if (faturado && (!pagoCancelar || faturado.e !== pagoCancelar.e)) {
+    const [reg] = await u.sql(`SELECT PEDIDO_ID p FROM ${T('principal', 'pedido_magento2')} WHERE EMPRESA_ID = 1 AND ENTITY_ID = ?`, [faturado.e]);
+    await u.sql(`UPDATE ${T('principal', 'pro_orca')} SET QTDE_FATURADA = QUANTIDADE WHERE ORCAMENTO = ?`, [reg.p]);
+    await u.sql(`UPDATE ${T('principal', 'cad_orca')} SET SITUACAO = 'FI' WHERE CODIGO = ?`, [reg.p]);
+    await simulador(`/_simulador/pedido/${faturado.e}`, { state: 'canceled', status: 'canceled' });
+  }
+  // Espera 1 s para o updated_at da loja passar do lido
+  await new Promise((ok) => setTimeout(ok, 1100));
+  const r2 = await u.api('POST', '/integracao/magento2/empresa/1/sincronizar', {}, { tolerar: true });
+  if (!ctx || !ctx.avisos) console.log('Magento 2: 1ª importação:', r1 && r1.message, '| 2ª:', r2 && r2.message);
+}
+
+module.exports = { gerar, limpar };
+
+if (require.main === module) {
+  (async () => {
+    try {
+      if (process.argv.includes('--limpar')) { await limpar(); console.log('Magento 2: dados do demo apagados'); }
+      await gerar(null);
+    } catch (e) { console.error(e); process.exitCode = 1; } finally { await u.fechar(); }
+  })();
+}

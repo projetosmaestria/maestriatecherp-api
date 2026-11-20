@@ -1,0 +1,211 @@
+const { QueryTypes } = require('sequelize');
+const cripto = require('../../marketplace/mercado_livre/cripto');
+
+/*
+ * Magento 2 — configuração por empresa (tabela do desktop ${DB_PREFIX}_principal.integracao_magento2, uma linha por
+ * empresa) e de-para dos métodos de pagamento (integracao_magento2_pagamento, só da web).
+ *
+ * Autenticação (decisão 3 do levantamento):
+ *   BEARER  token de integração como Bearer (Magento 2.4.4+ exige oauth/consumer/enable_integration_as_bearer = 1);
+ *   OAUTH   OAuth 1.0a com as 4 chaves da integração (consumer key/secret, access token/token secret).
+ * Os segredos da web ficam cifrados em CREDENCIAIS_WEB (AES-256-GCM, utilitário services/marketplace/mercado_livre/cripto.js,
+ * com o contexto MAGENTO2:<empresa> como dado autenticado: o valor copiado para outra empresa não abre). Chave:
+ * MAGENTO2_CHAVE_CRIPTOGRAFIA (ou, sem ela, MARKETPLACE_CHAVE_CRIPTOGRAFIA), 32 bytes em base64 ou hexadecimal, fora do banco.
+ * Sem credenciais da web (empresa configurada só no desktop), vale o TOKEN do desktop como Bearer — é o que o desktop usa.
+ * Nenhum segredo sai desta camada: as telas recebem só "configurado" (situacaoParaTela).
+ */
+
+const CAMPOS_SEGREDO = ['token', 'consumer_key', 'consumer_secret', 'access_token', 'token_secret'];
+const AUTENTICACOES = ['BEARER', 'OAUTH'];
+const MODOS_ESTOQUE = ['MSI', 'LEGADO'];
+const FRETES = ['C', 'F', 'T', 'R', 'D', 'S'];
+
+class ErroConfiguracao extends Error {
+    constructor(mensagem, extra = {}) { super(mensagem); Object.assign(this, extra); }
+}
+
+const texto = (v) => (Buffer.isBuffer(v) ? v.toString('utf8') : String(v ?? '')).trim();
+const contexto = (empresaId) => `MAGENTO2:${Number(empresaId) || 0}`;
+
+/** Ambiente da cifra: a chave própria da integração ou a do marketplace (mesmo formato). */
+function ambienteCifra(env = process.env) {
+    return {
+        MARKETPLACE_CHAVE_CRIPTOGRAFIA: env.MAGENTO2_CHAVE_CRIPTOGRAFIA || env.MARKETPLACE_CHAVE_CRIPTOGRAFIA,
+        MARKETPLACE_CHAVE_ANTERIOR: env.MAGENTO2_CHAVE_ANTERIOR || env.MARKETPLACE_CHAVE_ANTERIOR,
+    };
+}
+
+function cifraDisponivel(env = process.env) {
+    try { cripto.chaves(ambienteCifra(env)); return true; } catch (e) { return false; }
+}
+
+/** Cifra o objeto de credenciais (só os campos de segredo preenchidos). */
+function cifrarCredenciais(empresaId, credenciais, env = process.env) {
+    const limpo = Object.fromEntries(CAMPOS_SEGREDO.filter((k) => texto(credenciais && credenciais[k])).map((k) => [k, texto(credenciais[k])]));
+    if (!Object.keys(limpo).length) return null;
+    try {
+        return cripto.cifrar(JSON.stringify(limpo), contexto(empresaId), ambienteCifra(env));
+    } catch (e) {
+        throw new ErroConfiguracao('A chave de criptografia das integrações não está configurada no servidor da API (MAGENTO2_CHAVE_CRIPTOGRAFIA). Fale com o suporte da Xkey.', { semChave: true });
+    }
+}
+
+/** Decifra CREDENCIAIS_WEB; {} quando vazio. Erro (ErroConfiguracao) quando a chave não abre. */
+function decifrarCredenciais(empresaId, valor, env = process.env) {
+    if (!texto(valor)) return {};
+    try {
+        const json = cripto.decifrar(texto(valor), contexto(empresaId), ambienteCifra(env));
+        const obj = JSON.parse(json || '{}');
+        return Object.fromEntries(CAMPOS_SEGREDO.filter((k) => texto(obj[k])).map((k) => [k, texto(obj[k])]));
+    } catch (e) {
+        throw new ErroConfiguracao('Não foi possível ler o acesso gravado da loja Magento (chave de criptografia diferente). Informe o token ou as chaves de novo.', { credenciais: true });
+    }
+}
+
+/** URL base da API REST: aceita a URL da loja, com /rest, /rest/V1 ou /rest/<loja>/V1 (como o desktop grava). */
+function urlRest(url) {
+    let u = texto(url).replace(/\/+$/, '');
+    if (!u) return '';
+    if (/\/rest(\/[^/]+)?\/V1$/i.test(u)) return u;
+    if (/\/rest(\/[^/]+)?$/i.test(u)) return `${u}/V1`;
+    return `${u}/rest/V1`;
+}
+
+/** Monta a configuração (com segredos — uso interno) a partir da linha do banco. */
+function montar(l, env = process.env) {
+    if (!l) return null;
+    const empresaId = Number(l.EMPRESA_ID);
+    let credenciais = {};
+    let erroCredenciais = null;
+    try { credenciais = decifrarCredenciais(empresaId, l.CREDENCIAIS_WEB, env); } catch (e) { erroCredenciais = e.message; }
+    const autenticacao = AUTENTICACOES.includes(texto(l.AUTENTICACAO).toUpperCase()) ? texto(l.AUTENTICACAO).toUpperCase() : 'BEARER';
+    const tokenDesktop = texto(l.TOKEN).replace(/^Bearer\s+/i, '');
+    const token = credenciais.token || (!texto(l.AUTENTICACAO) ? tokenDesktop : '');
+    return {
+        id: l.ID,
+        empresaId,
+        ativo: l.ATIVO === 'S',
+        processadoPor: texto(l.PROCESSADO_POR).toUpperCase() === 'WEB' ? 'WEB' : 'DESKTOP',
+        url: texto(l.URL),
+        urlRest: urlRest(l.URL),
+        autenticacao,
+        token,
+        tokenDoDesktop: !credenciais.token && !!token,
+        oauth: {
+            consumerKey: credenciais.consumer_key || '', consumerSecret: credenciais.consumer_secret || '',
+            accessToken: credenciais.access_token || '', tokenSecret: credenciais.token_secret || '',
+        },
+        erroCredenciais,
+        websiteId: l.WEBSITE_ID === null || l.WEBSITE_ID === undefined ? null : Number(l.WEBSITE_ID),
+        modoEstoque: MODOS_ESTOQUE.includes(texto(l.MODO_ESTOQUE).toUpperCase()) ? texto(l.MODO_ESTOQUE).toUpperCase() : 'LEGADO',
+        fonteEstoque: texto(l.FONTE_ESTOQUE),
+        tipoRecebimentoPadrao: Number(l.TIPO_RECEBIMENTO_PEDIDO_ID) || null,
+        formaPagamentoPadrao: Number(l.FORMA_PAGAMENTO_PEDIDO_ID) || null,
+        ultimaLeituraPedidos: l.ULTIMA_LEITURA_PEDIDOS || null,
+        automatica: l.INTEGRACAO_AUTOMATICA === 'S',
+        // Pedidos (etapa 2)
+        tabelaPrecoPedido: Number(l.TABELA_PRECO_PEDIDO_ID) || null,
+        vendedorPadrao: Number(l.VENDEDOR_PADRAO_ID) || null,
+        setorPedido: Number(l.SETOR_PEDIDO_ID) || null,
+        transportadoraPadrao: Number(l.TRANSPORTADORA_PADRAO_ID) || null,
+        fretePedido: FRETES.includes(texto(l.FRETE_PEDIDO).toUpperCase()) ? texto(l.FRETE_PEDIDO).toUpperCase() : 'C',
+        atributoDocumento: texto(l.ATRIBUTO_DOCUMENTO) || 'cpf',
+        transportadoraPorEstado: l.INTEGRA_TRANSPORTADORA_ESTADO === 'S',
+    };
+}
+
+/** A configuração tem o necessário para autenticar? */
+function acessoCompleto(conf) {
+    if (!conf || !conf.urlRest) return false;
+    if (conf.autenticacao === 'OAUTH') return ['consumerKey', 'consumerSecret', 'accessToken', 'tokenSecret'].every((k) => conf.oauth[k]);
+    return !!conf.token;
+}
+
+/** O que a tela vê (sem nenhum segredo). */
+function paraTela(conf, l) {
+    if (!conf) return null;
+    return {
+        empresa_id: conf.empresaId,
+        ativo: conf.ativo ? 'S' : 'N',
+        processado_por: conf.processadoPor,
+        url: conf.url,
+        url_rest: conf.urlRest,
+        autenticacao: conf.autenticacao,
+        possui_token: !!conf.token,
+        token_do_desktop: conf.tokenDoDesktop,
+        possui_consumer_key: !!conf.oauth.consumerKey,
+        possui_consumer_secret: !!conf.oauth.consumerSecret,
+        possui_access_token: !!conf.oauth.accessToken,
+        possui_token_secret: !!conf.oauth.tokenSecret,
+        erro_credenciais: conf.erroCredenciais,
+        acesso_completo: acessoCompleto(conf),
+        website_id: conf.websiteId,
+        modo_estoque: conf.modoEstoque,
+        fonte_estoque: conf.fonteEstoque,
+        tipo_recebimento_padrao_id: conf.tipoRecebimentoPadrao,
+        forma_pagamento_padrao_id: conf.formaPagamentoPadrao,
+        ultima_leitura_pedidos: conf.ultimaLeituraPedidos,
+        automatica_desktop: conf.automatica ? 'S' : 'N',
+        tabela_preco_pedido_id: conf.tabelaPrecoPedido,
+        vendedor_padrao_id: conf.vendedorPadrao,
+        setor_pedido_id: conf.setorPedido,
+        transportadora_padrao_id: conf.transportadoraPadrao,
+        frete_pedido: conf.fretePedido,
+        atributo_documento: conf.atributoDocumento,
+        transportadora_por_estado: conf.transportadoraPorEstado ? 'S' : 'N',
+        data_alteracao_web: l ? l.DATA_ALTERACAO_WEB || null : null,
+    };
+}
+
+// ------------------------------------------------------------------------------------------- banco
+
+function db() {
+    return { principal: require('../../../databases/sq_principal'), bancoEmpresa: require('../../../utils/banco_empresa') };
+}
+
+/** Linha da empresa (com segredos — uso interno) ou null. */
+async function linha(empresaId, transaction) {
+    const { principal, bancoEmpresa } = db();
+    const [l] = await principal.query(`
+        SELECT ID, EMPRESA_ID, ATIVO, CONVERT(URL USING utf8) AS URL, CONVERT(TOKEN USING utf8) AS TOKEN, INTEGRACAO_AUTOMATICA,
+               TIPO_RECEBIMENTO_PEDIDO_ID, FORMA_PAGAMENTO_PEDIDO_ID, PROCESSADO_POR, AUTENTICACAO, CREDENCIAIS_WEB, WEBSITE_ID,
+               MODO_ESTOQUE, FONTE_ESTOQUE, DATE_FORMAT(ULTIMA_LEITURA_PEDIDOS, '%Y-%m-%d %H:%i:%s') AS ULTIMA_LEITURA_PEDIDOS, DATA_ALTERACAO_WEB,
+               TABELA_PRECO_PEDIDO_ID, VENDEDOR_PADRAO_ID, SETOR_PEDIDO_ID, TRANSPORTADORA_PADRAO_ID, FRETE_PEDIDO, ATRIBUTO_DOCUMENTO,
+               INTEGRA_TRANSPORTADORA_ESTADO
+          FROM ${bancoEmpresa.banco('principal')}.integracao_magento2
+         WHERE EMPRESA_ID = :empresaId
+         ORDER BY (ATIVO = 'S') DESC, ID
+         LIMIT 1
+    `, { type: QueryTypes.SELECT, replacements: { empresaId: Number(empresaId) || 0 }, transaction });
+    return l || null;
+}
+
+/** Configuração da empresa (com segredos — uso interno) ou null. */
+async function configuracao(empresaId) {
+    return montar(await linha(empresaId));
+}
+
+/** Empresas com a integração ativa e processada pela web (para as rotinas das próximas etapas). */
+async function empresasDaWeb() {
+    const { principal, bancoEmpresa } = db();
+    const ids = await principal.query(`SELECT DISTINCT EMPRESA_ID AS id FROM ${bancoEmpresa.banco('principal')}.integracao_magento2
+        WHERE ATIVO = 'S' AND PROCESSADO_POR = 'WEB' ORDER BY EMPRESA_ID`, { type: QueryTypes.SELECT });
+    const lista = [];
+    for (const { id } of ids) lista.push(await configuracao(id));
+    return lista.filter(Boolean);
+}
+
+/** De-para de pagamento da empresa: [{ id, metodo, descricao, tipo_recebimento_id, forma_pagamento_id }]. */
+async function deparaPagamentos(empresaId, transaction) {
+    const { principal, bancoEmpresa } = db();
+    return principal.query(`SELECT ID AS id, METODO AS metodo, DESCRICAO AS descricao, TIPO_RECEBIMENTO_ID AS tipo_recebimento_id,
+            FORMA_PAGAMENTO_ID AS forma_pagamento_id, DATE_FORMAT(DATA_ALTERACAO, '%Y-%m-%d %H:%i') AS data_alteracao
+          FROM ${bancoEmpresa.banco('principal')}.integracao_magento2_pagamento WHERE EMPRESA_ID = :empresa ORDER BY METODO`,
+    { type: QueryTypes.SELECT, replacements: { empresa: Number(empresaId) || 0 }, transaction });
+}
+
+module.exports = {
+    CAMPOS_SEGREDO, AUTENTICACOES, MODOS_ESTOQUE, FRETES, ErroConfiguracao,
+    ambienteCifra, cifraDisponivel, cifrarCredenciais, decifrarCredenciais, urlRest, montar, acessoCompleto, paraTela,
+    linha, configuracao, empresasDaWeb, deparaPagamentos,
+};

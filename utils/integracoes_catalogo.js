@@ -55,7 +55,12 @@ const INTEGRACOES = [
     desktop('traycorp', 'Tray Corp', 'lojas', 'Plataforma Tray Corp para lojas de grande porte.', '#0b3f8f', [tab('integracao_traycorp')], MENU + 'Tray Corp'),
     desktop('lojaintegrada', 'Loja Integrada', 'lojas', 'Loja virtual Loja Integrada: catálogo, estoque e pedidos.', '#1abc9c', [tab('integracao_lojaintegrada')], MENU + 'Loja Integrada'),
     desktop('magento1', 'Magento 1', 'lojas', 'Integração antiga com lojas Magento 1.', '#ee672f', [emp('INTEGRACAO_MAGENTO_ATIVA')], CADASTRO + 'Magento', { logo: 'magento' }),
-    desktop('magento2', 'Magento 2', 'lojas', 'Lojas Magento 2 (Adobe Commerce): produtos, estoque e pedidos.', '#ee672f', [tab('integracao_magento2')], MENU + 'Magento 2', { logo: 'magento' }),
+    {
+        chave: 'magento2', nome: 'Magento 2', bloco: 'lojas', logo: 'magento', cor: '#ee672f', nivel: 'empresa', web: 'refeita',
+        descricao: 'Lojas Magento 2 (Adobe Commerce): pedidos da loja no SAX; produtos, estoque e preços nas próximas etapas.',
+        flag: [tab('integracao_magento2')], tela: 'param/integracoes/magento2', icone: 'fa-shopping-cart',
+        caminhoDesktop: MENU + 'Magento 2', permissoes: ['1014.01', '315.01', '433.69'],
+    },
     desktop('vtex', 'VTEX', 'lojas', 'Plataforma VTEX: catálogo, estoque, preços e pedidos.', '#f71963', [tab('integracao_vtex')], MENU + 'VTEX'),
     desktop('wapstore', 'Wapstore', 'lojas', 'Loja virtual Wapstore.', '#5a2ca0', [tab('integracao_wapstore')], MENU + 'Wapstore/CorpEM'),
     desktop('commerceplus', 'Commerce Plus', 'lojas', 'Loja virtual Commerce Plus.', '#0077b6', [tab('integracao_commerceplus')], MENU + 'Commerceplus'),
