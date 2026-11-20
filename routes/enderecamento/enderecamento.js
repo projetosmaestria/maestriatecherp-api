@@ -4,6 +4,8 @@ const verificarjwt = require('../../middlewares/verificarjwt');
 const controller = require('../../controllers/enderecamento/enderecamento');
 
 router.get('/', verificarjwt, controller.index);
+// Catálogo do filtro avançado (antes de /:id)
+router.get('/filtros', verificarjwt, controller.filtros);
 router.get('/:id', verificarjwt, controller.show);
 router.post('/', verificarjwt, controller.create);
 router.put('/:id', verificarjwt, controller.update);

@@ -138,6 +138,19 @@ const TELAS = {
 		const f = require('../compra/setor_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Compras > Estoque > Endereços, Áreas e Setores de endereçamento
+	enderecos: () => {
+		const f = require('../enderecamento/enderecamento_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	areas_enderecamento: () => {
+		const f = require('../enderecamento/enderecamento_area_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	setores_enderecamento: () => {
+		const f = require('../enderecamento/enderecamento_setor_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Cadastros > Classificações fiscais (NCM)
 	classificacoes_fiscais: () => {
 		const f = require('./class_fiscal_filtros');
