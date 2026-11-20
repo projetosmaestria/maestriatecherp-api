@@ -85,7 +85,7 @@ router.post('/:id/baixar', verificarjwt, (req, res) => {
 });
 router.post('/:id/email', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
-	/* #swagger.description = `Envia o resumo do registro por e-mail { email } (sem e-mail, o do cliente), pelo serviço de e-mail da API. 502 se o envio falhar.` */
+	/* #swagger.description = `Envia o resumo do registro por e-mail { email } (sem e-mail, o do cliente), pelo serviço de e-mail da API. Exige a permissão de imprimir do desktop: 017.09 (orçamento, OS e contrato em aberto) ou 019.08 (pedido); sem ela, 403 com o caminho. 502 se o envio falhar.` */
 	acoes.email(req, res);
 });
 router.get('/:id/comissao_marketplace', verificarjwt, (req, res) => {
