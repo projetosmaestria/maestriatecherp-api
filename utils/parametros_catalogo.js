@@ -92,7 +92,7 @@ const AUX_SISTEMA = {
 	COMPOSICAO_DESCRICAO_PROD_GRADE: { tipo: 'lista', opcoes: { DESCRICAO_PRODUTO: 'Descrição do produto', IDENTIFICACAO1: 'Identificação 1', IDENTIFICACAO2: 'Identificação 2' }, rotulo: 'Onde gravar a descrição montada da grade', ajuda: 'Valor inicial, nas grades novas (SAX desktop e cadastro de grades do SAX Web), do campo "Onde gravar a descrição montada": a descrição personalizada dos produtos gerados pela grade (o modelo com [GRADE.DESCRIÇÃO], [COR.VALOR] etc.) vai na própria descrição do produto ou em um dos campos de identificação; nos dois últimos casos a descrição do produto fica "<descrição da grade> - <valores>". Cada grade guarda a escolha dela.' },
 	DESCRICAO_IDENTIFICACAO_1: PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_1,
 	DESCRICAO_IDENTIFICACAO_2: PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_2,
-	OBRIGATORIO_ANEXO_PEDIDO: { ...SN, rotulo: 'Permitir exigir anexo no pedido', ajuda: 'Com "Sim", o cadastro de tipos de pedido libera a opção "Anexo obrigatório no pedido"; com ela marcada, o orçamento desse tipo só vira pedido com um arquivo anexado (no SAX desktop).' },
+	OBRIGATORIO_ANEXO_PEDIDO: { ...SN, rotulo: 'Permitir exigir anexo no pedido', ajuda: 'Com "Sim", o cadastro de tipos de pedido (SAX desktop e SAX Web) libera a opção "Anexo obrigatório no pedido"; com "Não", a opção fica travada e não pode ser marcada (os tipos que já a tinham continuam como estão). Com ela marcada, o orçamento desse tipo só vira pedido com um arquivo anexado (no SAX desktop).' },
 };
 const FINANCEIRO_SISTEMA = {
 	VALIDAR_CODIGO_RELACIONAL_FINANCEIRO: { ...SN, rotulo: 'Exigir código relacional no plano financeiro', ajuda: 'Os planos financeiros operacionais só são gravados com o código relacional preenchido.' },

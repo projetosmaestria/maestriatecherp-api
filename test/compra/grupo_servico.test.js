@@ -84,6 +84,16 @@ describe('exclusão', () => {
 		expect(sqls.find((s) => s.includes('itens_regra_cfop'))).toMatch(/I\.PROD_SERV = 'S'/);
 	});
 
+	test('grupo de cotação sem cadastro ou de categoria da avaliação de fornecedores também bloqueia', async () => {
+		prepararGrupos([GRUPO(1, 'Terceiros')]);
+		quando(/dp_principal\.cotacao_item_sem_cadastro WHERE TIPO = 'S'/, [{ codigo: 1, qtd: 2 }]);
+		quando(/dp_principal\.fornecedor_avaliacao_categoria_grupo WHERE TIPO = 'S'/, [{ codigo: 1, qtd: 1 }]);
+		await expect(grupos.excluir('1')).rejects.toMatchObject({
+			tipo: 'em_uso',
+			detalhes: { bloqueados: [{ codigo: 1, usos: ['2 item(ns) sem cadastro em cotações', '1 categoria(s) da avaliação de fornecedores'] }] },
+		});
+	});
+
 	test('código inexistente: nada é excluído', async () => {
 		prepararGrupos([GRUPO(1, 'Terceiros')]);
 		await expect(grupos.excluir('1,9')).rejects.toMatchObject({ tipo: 'nao_encontrado' });
