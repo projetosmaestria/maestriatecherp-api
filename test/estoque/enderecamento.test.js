@@ -432,7 +432,7 @@ describe('produtos do endereço (vínculo)', () => {
 		nadaGravado();
 	});
 
-	test('grava em transação, só o que mudou, com mínimo e máximo decimais; não regrava LOCAL_PRODUTO', async () => {
+	test('grava em transação, só o que mudou, com mínimo e máximo decimais; sem endereço ativo no setor, o LOCAL_PRODUTO fica', async () => {
 		enderecoVinc({ exige: 'S' });
 		atuais([{ produto_id: 1, qtd_minima: 2, qtd_maxima: 10 }, { produto_id: 3 }, { produto_id: 4, qtd_minima: 1, qtd_maxima: 1 }]);
 		produtos([1, 2, 4]);
@@ -448,6 +448,7 @@ describe('produtos do endereço (vínculo)', () => {
 		expect(gravados(/DELETE FROM `t_principal`\.vinculo_prod_enderecamento WHERE enderecamento_id = :e AND produto_id IN/)[0].repl.p).toEqual([3]);
 		expect(gravados(/INSERT INTO `t_principal`\.vinculo_prod_enderecamento/).map((g) => g.repl)).toEqual([expect.objectContaining({ produto: 2, min: 2.5, max: 12.75, principal: 'N' })]);
 		expect(gravados(/UPDATE `t_principal`\.vinculo_prod_enderecamento SET qtd_minima/)).toHaveLength(0);
+		// o banco falso não devolve endereço ativo no setor: o texto digitado no desktop fica (test/estoque/enderecamento_local_produto.test.js)
 		expect(escritas.some((g) => /prod_setor|LOCAL_PRODUTO/i.test(g.sql))).toBe(false);
 		expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tabela: 'vinculo_prod_enderecamento', acao: 'A', registroId: 30 }));
 	});

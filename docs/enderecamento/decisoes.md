@@ -35,3 +35,45 @@ recomendadas:
 19. Wiki: três posts do SAX Web e saxapp-enderecamento.
 
 Etapas: 1) banco e API; 2) telas web; 3) LOCAL_PRODUTO e separação; 4) etiquetas; 5) aplicativo; 6) wiki, demo, artefato.
+
+## Etapa 3: LOCAL_PRODUTO e separação (regras implementadas, 20/11/2026)
+
+Rotina única: `services/enderecamento/local_produto.js` (sempre na transação de quem grava).
+
+- **Endereço do produto no setor de estoque**: só endereços ativos cuja área é do setor (na separação, também da empresa
+  do pedido; pedido sem setor filtra só pela empresa); vale o principal, sem principal o primeiro pelo nome em ordem
+  natural (A1-2 antes de A1-10). A separação do aplicativo (`GET /movimento_pro_orca/produtos-app/:pedido`) devolve esse
+  endereço em `enderecamento_nome`/`enderecamento_codigo` (null sem endereço) e `enderecamento_qtd`, e ordena por ele.
+- **LOCAL_PRODUTO**: recebe o nome do endereço escolhido (até 200 caracteres), em todas as linhas do produto no setor;
+  linha que não existe é criada zerada com a unidade de entrada (como o desktop). Histórico em `prod_setor_historico`
+  como `CadLocalProduto.pas` (SETOR_ID, PRODUTO_ID, VENDEDOR_ID, LOCAL_ANTERIOR, LOCAL_ATUAL, data e hora locais), só
+  quando o texto muda.
+- **Quando recalcula**: produtos incluídos, retirados ou com o principal trocado (`POST /vinculo_prod_enderecamento/sync`,
+  `PUT /principal`, `DELETE /:id`) e todos os produtos do endereço renomeado, ativado ou inativado (`PUT /enderecamento/:id`).
+  Mudar só mínimo/máximo ou a seta não mexe no local.
+- **Sem endereço ativo no setor**: mantém o texto gravado (digitado no desktop). Exceção (aprovada em 20/11/2026): se o
+  produto ficou sem endereço por causa da gravação (retirado do endereço, endereço inativado) e o texto gravado é
+  exatamente o nome desse endereço (sem espaços nas pontas, sem diferenciar maiúsculas), o local fica vazio (''), com
+  histórico. Texto manual diferente continua. Endereço com produtos não é excluído (409), então a exclusão não entra aqui.
+- **Rota `/prod_setor`**: `POST` e `PUT` exigem a 009.42 (Altera Local do Produto; 403 com o caminho) e gravam o local
+  pela rotina, com histórico. `GET /prod_setor/saldos?setor=&produtos=` devolve o saldo de cada produto no setor (0 sem
+  linha, sem 404), usado pela tela de Endereços.
+
+### Recálculo geral (uma vez, junto com a publicação)
+
+O vínculo antigo gravava os nomes de todos os endereços unidos por " / " e a rotina nova só corrige o que é tocado
+depois. Na publicação, rode na base do cliente (Grupar: `dp`), depois de backup de `prod_setor`:
+
+```bash
+node scripts/recalcular_local_produto.js dp --host=<ip> --porta=<porta>                 # simular (padrão): quantos e exemplos antes → depois
+node scripts/recalcular_local_produto.js dp --host=<ip> --porta=<porta> --setor=3       # só um setor de estoque
+node scripts/recalcular_local_produto.js dp --host=<ip> --porta=<porta> --gravar --usuario=<colaborador>
+```
+
+- Usa a rotina única por setor de estoque (uma transação por setor) e grava o histórico com o colaborador de `--usuario`
+  (o desktop só mostra o histórico de um colaborador existente). Só produtos com endereço ativo no setor; os demais
+  ficam como estão (no recálculo não há "endereço que saiu", então nenhum texto é apagado). Rodar de novo não muda nada.
+- Banco: `<prefixo>_principal`/`_publico` em `--host`/`--porta` (padrão `DB_LOCAL_HOST` ou `DB_HOST` e `DB_PORT` do
+  `.env`), com `DB_USER`/`DB_PASSWORD` do `.env`. `--exemplos=N` muda quantos exemplos aparecem por setor (padrão 10).
+- Demo (20/11/2026): simulou 12 produtos em 3 setores (inclusive 1 linha a criar), gravou 12 com histórico e a segunda
+  simulação deu 0 a corrigir; os dados do demo foram restaurados depois do teste.

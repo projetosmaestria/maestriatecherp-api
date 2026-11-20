@@ -2,6 +2,7 @@ const banco = require('../../services/enderecamento/banco');
 const comum = require('../../services/enderecamento/comum');
 const filiais = require('../../utils/filiais_usuario');
 const auditoria = require('../../utils/auditoria');
+const localProduto = require('../../services/enderecamento/local_produto');
 const { permitido } = require('../../middlewares/permissao_enderecamento');
 
 /*
@@ -11,9 +12,11 @@ const { permitido } = require('../../middlewares/permissao_enderecamento');
  *   alterados precisam dos dois (os já gravados sem eles continuam, para não travar quem só acrescenta um produto);
  * - endereço principal: um por produto e setor de estoque (o mostrado na separação; sem principal, o primeiro pelo
  *   nome). Marcar um desmarca o principal do mesmo produto nos outros endereços do mesmo setor de estoque;
- * - produto com pedido de reposição pendente no endereço não sai (409).
- * O campo prod_setor.LOCAL_PRODUTO NÃO é mais regravado aqui (fazia sem histórico, por cima do que o usuário
- * digitou no desktop): a decisão 11 (com histórico, pelo endereço principal) fica para a etapa 3.
+ * - produto com pedido de reposição pendente no endereço não sai (409);
+ * - prod_setor.LOCAL_PRODUTO (decisão 11): na mesma transação, os produtos incluídos, retirados ou com o principal
+ *   trocado recebem no setor de estoque da área o nome do endereço principal (sem principal, o primeiro pelo nome),
+ *   com histórico em prod_setor_historico; sem endereço ativo no setor, o texto digitado no desktop fica, salvo se for
+ *   o nome deste endereço (produto retirado): aí o local fica vazio (services/enderecamento/local_produto.js).
  * Permissão 1039.06 (Vincular produtos) para gravar; o GET não confere (aplicativo).
  */
 
@@ -96,12 +99,13 @@ module.exports.index = async function (req, res) {
 
 /** Desmarca o principal do produto nos outros endereços do mesmo setor de estoque (e da mesma empresa). Devolve os endereços afetados. */
 async function desmarcarOutrosPrincipais(endereco, produtoId, t) {
-	const outros = await banco.consultar(`SELECT v.codigo, v.enderecamento_id, e.nome FROM ${PRI()}.vinculo_prod_enderecamento v
+	const outros = await banco.consultar(`SELECT v.codigo, v.enderecamento_id, e.nome, p.DESCRICAO produto_descricao FROM ${PRI()}.vinculo_prod_enderecamento v
 		JOIN ${PRI()}.enderecamento e ON e.codigo = v.enderecamento_id JOIN ${PRI()}.enderecamento_area a ON a.codigo = e.id_area
+		LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = v.produto_id
 		WHERE v.produto_id = :produto AND v.principal = 'S' AND v.enderecamento_id <> :endereco AND a.setor_id = :setor AND e.id_filial <=> :filial FOR UPDATE`,
 	{ produto: produtoId, endereco: endereco.codigo, setor: endereco.setor_estoque_id, filial: endereco.id_filial }, t);
 	if (outros.length) await banco.executar(`UPDATE ${PRI()}.vinculo_prod_enderecamento SET principal = 'N' WHERE codigo IN (:c)`, { c: outros.map((o) => o.codigo) }, t);
-	return outros.map((o) => ({ endereco: Number(o.enderecamento_id), nome: o.nome, produto: produtoId }));
+	return outros.map((o) => ({ endereco: Number(o.enderecamento_id), nome: o.nome, produto: produtoId, descricao: String(o.produto_descricao || '').trim() }));
 }
 
 /** Registra no log dos outros endereços que o produto deixou de ser principal neles. */
@@ -110,9 +114,18 @@ async function logOutrosPrincipais(req, afetados, enderecoNovo) {
 		await auditoria.registrar(req, {
 			...LOG, registroId: a.endereco, acao: 'A', descricao: a.nome,
 			antes: { [`p${a.produto}`]: 'principal' }, depois: { [`p${a.produto}`]: `principal passou ao endereço ${enderecoNovo}` },
-			rotulos: { [`p${a.produto}`]: `Produto ${a.produto}` },
+			rotulos: { [`p${a.produto}`]: `Produto ${a.produto}${a.descricao ? ` - ${a.descricao}` : ''}` },
 		});
 	}
+}
+
+/**
+ * LOCAL_PRODUTO dos produtos tocados no setor de estoque do endereço (na transação do vínculo). O nome deste endereço vai
+ * como `saiu`: produto que ficou sem endereço ativo no setor e tinha este nome como local fica com o local vazio.
+ */
+async function atualizarLocais(req, endereco, produtos, t) {
+	if (!endereco.setor_estoque_id || !produtos.length) return [];
+	return localProduto.atualizarPeloEndereco({ setor: endereco.setor_estoque_id, produtos, usuario: req.userId, saiu: endereco.nome }, { transaction: t });
 }
 
 /** principal: 'S'/'N'/true/false; undefined = mantém o que está gravado. */
@@ -201,6 +214,9 @@ module.exports.sync = async function (req, res) {
 				}
 				if (v.principal === 'S' && (!v.atual || v.atual.principal !== 'S')) afetados = afetados.concat(await desmarcarOutrosPrincipais(endereco, v.produto_id, t));
 			}
+			// Local do produto: os que entraram, saíram ou trocaram o principal (decisão 11)
+			const tocados = saem.map((v) => v.produto_id).concat(novos.filter((v) => !v.atual || v.atual.principal !== v.principal).map((v) => v.produto_id));
+			await atualizarLocais(req, endereco, tocados, t);
 		});
 
 		const depois = await vinculosDoEndereco(enderecoId);
@@ -238,6 +254,7 @@ module.exports.principal = async function (req, res) {
 		await banco.transacao(async (t) => {
 			await banco.executar(`UPDATE ${PRI()}.vinculo_prod_enderecamento SET principal = :principal WHERE codigo = :codigo`, { principal, codigo: vinculo.codigo }, t);
 			if (principal === 'S') afetados = await desmarcarOutrosPrincipais(endereco, produtoId, t);
+			await atualizarLocais(req, endereco, [produtoId], t);
 		});
 		const depois = await vinculosDoEndereco(enderecoId);
 		const a = paraLog(atuais.filter((v) => v.produto_id === produtoId));
@@ -260,7 +277,10 @@ module.exports.deleteByEnderecamento = async function (req, res) {
 		const [p] = await banco.consultar(`SELECT COUNT(*) qtd FROM ${PRI()}.vinculo_prod_ender_requisicao WHERE enderecamento_id = :e AND situacao = 'P'`, { e: enderecoId });
 		if (n(p && p.qtd)) return comum.erro(res, 409, `Os produtos não foram retirados: o endereço tem ${n(p.qtd)} pedido(s) de reposição pendente(s); finalize a reposição antes.`);
 		const atuais = await vinculosDoEndereco(enderecoId);
-		await banco.executar(`DELETE FROM ${PRI()}.vinculo_prod_enderecamento WHERE enderecamento_id = :e`, { e: enderecoId });
+		await banco.transacao(async (t) => {
+			await banco.executar(`DELETE FROM ${PRI()}.vinculo_prod_enderecamento WHERE enderecamento_id = :e`, { e: enderecoId }, t);
+			await atualizarLocais(req, endereco, atuais.map((v) => v.produto_id), t);
+		});
 		const a = paraLog(atuais);
 		await auditoria.registrar(req, { ...LOG, registroId: enderecoId, acao: 'A', antes: a.valores, depois: {}, rotulos: a.rotulos, descricao: endereco.nome });
 		res.json({ success: true });
@@ -295,4 +315,4 @@ module.exports.getByProductBarcode = async function (req, res) {
 	}
 };
 
-module.exports._interno = { PERMISSAO, formatar, paraLog };
+module.exports._interno = { PERMISSAO, formatar, paraLog, atualizarLocais };

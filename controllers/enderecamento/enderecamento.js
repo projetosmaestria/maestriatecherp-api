@@ -4,6 +4,7 @@ const filiais = require('../../utils/filiais_usuario');
 const auditoria = require('../../utils/auditoria');
 const { permitido } = require('../../middlewares/permissao_enderecamento');
 const filtros = require('./enderecamento_filtros');
+const localProduto = require('../../services/enderecamento/local_produto');
 
 /*
  * Compras > Estoque > Endereços (principal.enderecamento). Decisões em docs/enderecamento/decisoes.md.
@@ -15,6 +16,9 @@ const filtros = require('./enderecamento_filtros');
  * - Resposta no formato de sempre: id_filial, id_area e id_setor como objetos (o aplicativo lê assim), mais os campos
  *   planos para a grid (filial_codigo, area_descricao, setor_descricao, setor_estoque_nome, empresa_nome...).
  * - O GET não confere permissão (aplicativo e buscas); gravação com 1039.02/.03/.04.
+ * - Renomear, ativar ou inativar endereço com produtos recalcula, na mesma transação, o local do produto
+ *   (prod_setor.LOCAL_PRODUTO) desses produtos no setor de estoque da área (decisão 11, services/enderecamento/local_produto.js);
+ *   produto que fica sem endereço ativo no setor e tinha o nome deste endereço como local fica com o local vazio.
  */
 
 const PERMISSAO = { novo: '1039.02', alterar: '1039.03', excluir: '1039.04' };
@@ -241,8 +245,16 @@ module.exports.update = async function (req, res) {
 		if (!atual || !(await filiais.liberada(req, atual.filial_codigo))) return comum.naoEncontrado(res, 'Endereço não encontrado.');
 		const { dados, problemas } = await montar(req.body || {}, atual, req);
 		if (problemas.length) return comum.invalido(res, problemas);
-		await banco.executar(`UPDATE ${PRI()}.enderecamento SET id_filial = :id_filial, nome = :nome, id_area = :id_area, id_setor = :id_setor, seta = :seta, ativo = :ativo
-			WHERE codigo = :codigo`, { ...dados, codigo });
+		const recalcularLocal = atual.qtd_produtos > 0 && atual.setor_estoque_id && (dados.nome !== String(atual.nome || '').trim() || dados.ativo !== (atual.ativo ? 1 : 0));
+		await banco.transacao(async (t) => {
+			await banco.executar(`UPDATE ${PRI()}.enderecamento SET id_filial = :id_filial, nome = :nome, id_area = :id_area, id_setor = :id_setor, seta = :seta, ativo = :ativo
+				WHERE codigo = :codigo`, { ...dados, codigo }, t);
+			if (recalcularLocal) {
+				const produtos = (await banco.consultar(`SELECT produto_id FROM ${PRI()}.vinculo_prod_enderecamento WHERE enderecamento_id = :codigo`, { codigo }, t)).map((l) => Number(l.produto_id));
+				// Nome antigo e novo: inativado (ou renomeado e inativado), o local que era este endereço fica vazio
+				await localProduto.atualizarPeloEndereco({ setor: atual.setor_estoque_id, produtos, usuario: req.userId, saiu: [atual.nome, dados.nome] }, { transaction: t });
+			}
+		});
 		const depois = await ler(codigo);
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: paraLog(atual), depois: paraLog(depois), descricao: depois.nome });
 		res.json({ success: true, data: depois });
