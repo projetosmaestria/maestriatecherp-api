@@ -173,7 +173,25 @@ const ENDERECO_6183 = {
 	],
 };
 
-const MODELOS = [CORREIOS_PEDIDO, CORREIOS_FATURAMENTO, DANFE, CAIXA, ITEM_PEDIDO, ENDERECO_6183].map((m) => ({
+// ------------------------------------------------------------------- Endereço do estoque (rolo 100 × 50)
+// Decisão 14 do endereçamento (docs/enderecamento/decisoes.md): nome grande, área/setor, setor de estoque, seta e o QR
+// Code com o código do endereço (o aplicativo lê o código exato).
+const ENDERECO_ESTOQUE = {
+	chave: 'ENDERECO_ESTOQUE_100X50', nome: 'Endereço do estoque 100 × 50', origem: 'ENDERECO', unidade: 'DOCUMENTO', gabarito: 'ROLO_100X50', padrao: true,
+	descricao: 'Uma etiqueta por endereço do estoque: nome em destaque, área e setor de endereçamento, setor de estoque, seta de direção e o QR Code com o código do endereço (lido pelo aplicativo).',
+	elementos: [
+		t('nome', 3, 2, 64, 19, '{endereco.nome}', { tamanho: 40, ...B, vertical: 'meio', ajuste: 'reduzir', linhas_max: 1 }),
+		linha('l1', 3, 22, 64),
+		t('area_setor', 3, 23.5, 64, 6, '{endereco.area_setor}', { tamanho: 11, ...B, ajuste: 'reduzir', linhas_max: 1 }),
+		t('setor_estoque', 3, 30, 64, 4.5, 'Setor de estoque: {endereco.setor_estoque}', { tamanho: 9, ajuste: 'cortar', ocultar_vazio: true }),
+		{ id: 'seta', tipo: 'seta', x: 3, y: 36, largura: 12, altura: 12, valor: '{endereco.seta_codigo}' },
+		t('empresa', 17, 41, 50, 4, '{endereco.empresa}', { tamanho: 8, ajuste: 'cortar' }),
+		{ id: 'qr', tipo: 'qrcode', x: 70, y: 3, largura: 27, altura: 27, valor: '{endereco.codigo}', correcao: 'M' },
+		t('codigo', 70, 31, 27, 5, 'Cód. {endereco.codigo}', { tamanho: 9, ...C }),
+	],
+};
+
+const MODELOS = [CORREIOS_PEDIDO, CORREIOS_FATURAMENTO, DANFE, CAIXA, ITEM_PEDIDO, ENDERECO_6183, ENDERECO_ESTOQUE].map((m) => ({
 	...m,
 	midia: gabaritos.midia(m.gabarito),
 	layout: { versao: 1, elementos: m.elementos },

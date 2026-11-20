@@ -77,3 +77,29 @@ node scripts/recalcular_local_produto.js dp --host=<ip> --porta=<porta> --gravar
   `.env`), com `DB_USER`/`DB_PASSWORD` do `.env`. `--exemplos=N` muda quantos exemplos aparecem por setor (padrão 10).
 - Demo (20/11/2026): simulou 12 produtos em 3 setores (inclusive 1 linha a criar), gravou 12 com histórico e a segunda
   simulação deu 0 a corrigir; os dados do demo foram restaurados depois do teste.
+
+## Etapa 4: etiquetas de endereço (decisão 14, implementada em 20/11/2026)
+
+- **Origem nova "Endereço do estoque" (`ENDERECO`) no configurador de etiquetas** (`services/etiquetas`), no mesmo molde
+  de pedido, faturamento e caixa: uma etiqueta por endereço (unidade `DOCUMENTO`, × cópias). Variáveis (grupo
+  "Endereço"): `endereco.codigo` (o que o aplicativo lê no QR Code, por `codigo_qr`), `endereco.nome`, `endereco.area`,
+  `endereco.setor` (setor de endereçamento), `endereco.area_setor`, `endereco.setor_estoque`, `endereco.empresa` (nome
+  pelo parâmetro EXIBIR_NOME_FILIAL, como a tela), `endereco.empresa_codigo`, `endereco.seta` (texto: "Cima e direita")
+  e `endereco.seta_codigo` (C, B, D, E, CD, CE, BD, BE); mais o grupo Empresa, os textos digitados e os gerais.
+- **Elemento novo `seta` no layout** (vale em qualquer origem): `valor` com a direção fixa ou `{endereco.seta_codigo}`;
+  o PDF desenha um polígono vetorial centrado na caixa, girado C 0°, CD 45°, D 90°, BD 135°, B 180°, BE 225°, E 270°,
+  CE 315° (na diagonal 80% do tamanho, para a ponta não ser cortada). Endereço sem seta: nada é desenhado; direção
+  desconhecida: aviso na geração. O editor do configurador ganhou o botão "Seta" e o mesmo desenho no SVG.
+- **Modelo pronto do sistema** `ENDERECO_ESTOQUE_100X50` (rolo 100 × 50, padrão da origem): nome grande, área / setor,
+  setor de estoque, seta, empresa e QR Code com o código (+ "Cód. n"). Semente regenerada em
+  `scripts_banco/script_etiquetas.sql` (só um INSERT/UPDATE reexecutável, sem mudança de estrutura: `ORIGEM` já é
+  `varchar(20)`). Aplicada só no demo; nos clientes entra quando o script de etiquetas for reaplicado.
+- **Impressão na tela de Endereços**: "Imprimir etiqueta" em Mais ações (linha e prévia) e o botão "Imprimir etiquetas"
+  na barra da grid (marcados ou, sem marcados, os filtrados na ordem da grid). `POST /enderecamento/etiquetas` com
+  **1039.05** (403 com o caminho; o `POST /etiquetas/gerar` com origem `ENDERECO` também exige a 1039.05). Até **500
+  endereços por vez** (o limite de documentos da geração de etiquetas). Só empresas liberadas (outra empresa: 404 na
+  geração). **Inativos não são impressos** (decisão 7): marcados inativos ficam de fora com o aviso "n endereço(s)
+  inativo(s) não foi/foram impresso(s)"; nos filtrados só os ativos entram e o aviso diz quantos ficaram de fora; todos
+  inativos: 422. Cada emissão fica no histórico das etiquetas (`etiqueta_emissao`, origem `ENDERECO`).
+- Testes: `test/etiquetas/endereco.test.js` e `test/estoque/enderecamento_etiquetas.test.js`. Demo: PDF com 2–5
+  endereços (com e sem seta, um inativo), filtrados, só inativos (422), código inexistente (404) e o colaborador 3 (403).

@@ -8,6 +8,8 @@
  * - Texto com acento nas fontes padrão do PDF (Helvetica, Times, Courier — codificação WinAnsi, cobre o português).
  * - Códigos de barras e QR Code desenhados como vetor a partir da matriz do bwip-js (nítidos em qualquer impressora).
  * - Cada elemento fica recortado na área da etiqueta (nada invade a vizinha).
+ * - Seta (endereço do estoque): polígono vetorial centrado na caixa do elemento, girado conforme a direção
+ *   (C 0°, CD 45°, D 90°, BD 135°, B 180°, BE 225°, E 270°, CE 315°, no sentido horário).
  */
 const PDFDocument = require('pdfkit');
 const bwip = require('bwip-js');
@@ -72,6 +74,20 @@ function conferirCodigo(simbologia, valor) {
 	if (simbologia === 'code39') return { valor: texto.toUpperCase() };
 	return { valor: texto };
 }
+
+// Direção da seta → ângulo (graus, sentido horário a partir de "para cima"). Aceita o código ou o texto do cadastro.
+const ANGULOS_SETA = { C: 0, CD: 45, D: 90, BD: 135, B: 180, BE: 225, E: 270, CE: 315 };
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const TEXTOS_SETA = Object.fromEntries(Object.entries(variaveis.SETAS).map(([c, t]) => [semAcento(t).toUpperCase(), c]));
+/** Código da direção (C, B, D, E, CD, CE, BD, BE), '' quando vazio ou null quando desconhecido. */
+function direcaoSeta(valor) {
+	const t = semAcento(String(valor ?? '').trim()).toUpperCase();
+	if (!t) return '';
+	if (ANGULOS_SETA[t] !== undefined) return t;
+	return TEXTOS_SETA[t] || null;
+}
+// Seta apontando para cima num quadrado de lado 1 centrado na origem: ponta, cabeça e haste
+const PONTOS_SETA = [[0, -0.5], [0.38, -0.08], [0.14, -0.08], [0.14, 0.5], [-0.14, 0.5], [-0.14, -0.08], [-0.38, -0.08]];
 
 /** Texto final do elemento de texto/variável. */
 function textoDoElemento(e, valores) {
@@ -183,6 +199,24 @@ function desenharConteudo(doc, e, valores, caixa, contexto) {
 			else doc.image(img, 0, 0, { fit: [w, h], align: 'center', valign: 'center' });
 			contexto.registro && contexto.registro.push({ op: 'imagem', id: e.id });
 		} catch (erro) { contexto.avisos.add('Imagem não reconhecida (use PNG ou JPG)'); }
+	} else if (e.tipo === 'seta') {
+		const valor = variaveis.aplicar(e.valor, valores);
+		const direcao = direcaoSeta(valor);
+		if (direcao === '') return; // endereço sem seta
+		if (direcao === null) {
+			contexto.avisos.add(`Seta não desenhada: direção "${String(valor).trim()}" desconhecida (use C, B, D, E, CD, CE, BD ou BE)`);
+			return;
+		}
+		const angulo = ANGULOS_SETA[direcao];
+		// Na diagonal a seta encolhe para caber inteira no quadrado (a caixa não corta a ponta)
+		const lado = Math.min(w, h) * (angulo % 90 ? 0.8 : 1);
+		doc.save();
+		doc.translate(w / 2, h / 2);
+		if (angulo) doc.rotate(angulo);
+		doc.polygon(...PONTOS_SETA.map(([x, y]) => [x * lado, y * lado]));
+		doc.fillColor(e.cor || '#000000').fill();
+		doc.restore();
+		contexto.registro && contexto.registro.push({ op: 'seta', id: e.id, direcao, angulo, lado });
 	} else if (e.tipo === 'retangulo') {
 		const r = pt(e.raio || 0);
 		if (r > 0) doc.roundedRect(0, 0, w, h, r); else doc.rect(0, 0, w, h);
@@ -267,4 +301,4 @@ function gerarPdf({ midia, layout, etiquetas = [], posicaoInicial = 1, ajuste = 
 	});
 }
 
-module.exports = { gerarPdf, posicoes, conferirCodigo, digitoGtin, textoDoElemento, MM, pt };
+module.exports = { gerarPdf, posicoes, conferirCodigo, digitoGtin, textoDoElemento, direcaoSeta, ANGULOS_SETA, MM, pt };

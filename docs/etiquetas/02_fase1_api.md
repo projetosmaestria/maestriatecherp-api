@@ -11,7 +11,7 @@ Escopo desta parte: banco, API, modelos prontos, testes e dados do demo. **Sem**
 | Script do banco | `scripts_banco/script_etiquetas.sql` | `publico.etiqueta_modelo`, `xlog.etiqueta_emissao`, parâmetro em `principal.empresa_parametros`, semente dos 6 modelos prontos; reexecutável, órfãos → NULL |
 | Gerador da semente | `scripts/gerar_semente_etiquetas.js` | Escreve o bloco `<semente-modelos>` do script a partir de `services/etiquetas/modelos_sistema.js` (valida cada modelo antes); `--conferir` falha se estiverem diferentes |
 | Gabaritos | `services/etiquetas/gabaritos.js` | Rolos (Correios 106,36 × 138,11 primeiro), Pimaco Carta e A4 (`conferir: true`) |
-| Variáveis | `services/etiquetas/variaveis.js` | Catálogo por origem (PEDIDO, FATURAMENTO, CAIXA), com o código do desktop, a origem SQL, exemplo e permissão |
+| Variáveis | `services/etiquetas/variaveis.js` | Catálogo por origem (PEDIDO, FATURAMENTO, CAIXA, ENDERECO), com o código do desktop, a origem SQL, exemplo e permissão |
 | Layout | `services/etiquetas/layout.js` | Formato e validação de mídia, layout e modelo (422 com a lista dos problemas) |
 | Quantidade | `services/etiquetas/expansao.js` | Documento / volume / item / quantidade, cópias, volumes informados, volumes do produto, limite |
 | PDF | `services/etiquetas/pdf.js` | pdfkit + bwip-js: página do tamanho do rolo ou folha com a grade, posição inicial, ajuste X/Y, texto, barras, QR, DataMatrix, imagem, linha, retângulo, calibração |
@@ -210,6 +210,7 @@ desenhada — em 90/270 o texto corre ao longo da altura):
 | `imagem` | `origem` logo_empresa (LOGOMARCA ou LOGONFE da empresa do documento) / arquivo (`dados` data URI PNG/JPG até ~300 KB), `ajuste` conter/preencher |
 | `linha` | `espessura` mm; vai de (x, y) a (x + largura, y + altura) |
 | `retangulo` | `espessura`, `preenchido` (faixa preta para texto branco), `raio`, `cor` |
+| `seta` | `valor` com a direção (C, B, D, E, CD, CE, BD, BE) ou `{endereco.seta_codigo}`, `cor`; polígono vetorial girado na caixa (diagonal a 80%); vazio = sem seta, direção desconhecida = aviso |
 
 Fontes: Helvetica, Times e Courier padrão do PDF (WinAnsi: acentos do português ok). O texto é impresso como está no
 cadastro. Variável desconhecida, variável de item fora de modelo por item/quantidade e campos inválidos → 422 (na
@@ -222,6 +223,7 @@ importação de arquivo, a variável desconhecida é só aviso — seção 3.1).
 | PEDIDO | Pedido (número, data, código externo, identificação, tipo, situação, previsão, volumes, pesos, valor, vendedor, contato, informação de entrega, transportadora, rastreio), Cliente, Entrega (endereço de entrega do cliente quando o CEP de entrega está preenchido, como o desktop), Item (código, barras = nº fabricante, referência, descrição, reduzida, complemento, grupo, marca, unidade, quantidade, separada, peso, preço unitário, preço da tabela, **custo médio e último custo com 009.11**, local no setor, ordem de compra, contato, volumes do produto), Volume, Empresa, Textos digitados, Outros |
 | FATURAMENTO | Nota (número, número com 9 dígitos, série, série-número, chave e chave formatada, protocolo, data da autorização, autorização/contingência, aviso de homologação, emissão, saída, tipo de operação, natureza, valores, pesos, peso por volume, volumes, espécie, marca, numeração, pedido, identificação, pedido de compra automático, rastreio, dados adicionais), Destinatário (cliente ou fornecedor), Entrega (endereço da nota; senão o de entrega do cliente; fornecedor: o dele), Transporte, Item, Volume, Empresa (emitente), Textos digitados, Outros |
 | CAIXA | Caixa (número n/total entre todas as caixas do pedido, código, código de barras, peso, quantidade, faturada) + Pedido, Cliente, Entrega, Volume, Empresa, Textos, Outros |
+| ENDERECO | Endereço do estoque (código — o que o aplicativo lê no QR Code —, nome, área, setor de endereçamento, área/setor, setor de estoque, empresa, código da empresa, seta em texto e em código) + Empresa, Textos, Outros. Só DOCUMENTO (uma por endereço × cópias); inativos não são impressos (aviso; todos inativos 422). Geração com 1039.05, pela tela de Endereços (`POST /enderecamento/etiquetas`, marcados ou filtrados, até 500) ou por `/gerar` (docs/enderecamento/decisoes.md, etapa 4) |
 
 ## 6. Regras de quantidade e impressão
 
@@ -234,7 +236,8 @@ documentos por geração. Posição inicial só na primeira página. Ajuste X/Y 
 Modelos prontos (padrão: ✔): Correios – pedido por volume ✔, Correios – faturamento por volume, DANFE simplificado –
 etiqueta por volume ✔ (NT 2020.004: chave em Code128-C e numérica, protocolo/contingência, emitente com CNPJ/IE/UF,
 número, série, emissão, tipo de operação, destinatário com CPF/CNPJ/IE/UF e endereço, valor total, volume, peso,
-transportadora), Caixa da separação 100 × 70 ✔, Item do pedido 100 × 50, Endereçamento Pimaco 6183.
+transportadora), Caixa da separação 100 × 70 ✔, Item do pedido 100 × 50, Endereçamento Pimaco 6183 (endereço de entrega do
+pedido), Endereço do estoque 100 × 50 ✔ (nome grande, área/setor, setor de estoque, seta e QR Code com o código).
 
 ## 7. Testes
 

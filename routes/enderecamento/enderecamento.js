@@ -8,6 +8,8 @@ router.get('/', verificarjwt, controller.index);
 router.get('/filtros', verificarjwt, controller.filtros);
 router.get('/:id', verificarjwt, controller.show);
 router.post('/', verificarjwt, controller.create);
+// Etiquetas dos endereços marcados ou dos filtrados (1039.05; PDF do configurador de etiquetas)
+router.post('/etiquetas', verificarjwt, controller.etiquetas);
 router.put('/:id', verificarjwt, controller.update);
 router.delete('/:id', verificarjwt, controller.delete);
 

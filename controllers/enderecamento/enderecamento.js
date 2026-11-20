@@ -19,9 +19,11 @@ const localProduto = require('../../services/enderecamento/local_produto');
  * - Renomear, ativar ou inativar endereço com produtos recalcula, na mesma transação, o local do produto
  *   (prod_setor.LOCAL_PRODUTO) desses produtos no setor de estoque da área (decisão 11, services/enderecamento/local_produto.js);
  *   produto que fica sem endereço ativo no setor e tinha o nome deste endereço como local fica com o local vazio.
+ * - Etiquetas (decisão 14, etapa 4): POST /enderecamento/etiquetas com 1039.05, pelo configurador de etiquetas
+ *   (origem ENDERECO, services/etiquetas); só ativos das empresas liberadas, até 500 por vez.
  */
 
-const PERMISSAO = { novo: '1039.02', alterar: '1039.03', excluir: '1039.04' };
+const PERMISSAO = { novo: '1039.02', alterar: '1039.03', excluir: '1039.04', etiquetas: '1039.05' };
 const SETAS = Object.keys(filtros.SETAS);
 const LOG = {
 	tabela: 'enderecamento',
@@ -291,4 +293,80 @@ module.exports.delete = async function (req, res) {
 	}
 };
 
-module.exports._interno = { montar, formatar, ler, PERMISSAO };
+// ------------------------------------------------------------------ etiquetas (decisão 14)
+const LIMITE_ETIQUETAS = 500;
+// Ordem da grid aceita na impressão pelos filtros (só colunas da consulta, sem as contagens)
+const ORDEM_ETIQUETAS = {
+	codigo: 'e.codigo', nome: 'e.nome', seta: 'e.seta', ativo: 'e.ativo', data_cadastro: 'e.data_cadastro',
+	area_descricao: 'a.descricao', setor_descricao: 'st.descricao', setor_estoque_nome: 'se.NOME', empresa_nome: 'e.id_filial',
+};
+const plural = (n, um, varios) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
+
+/** Códigos a imprimir: os selecionados (na ordem do nome) ou os ativos dos filtros da listagem. */
+async function codigosParaEtiquetas(req, corpo) {
+	const avisos = [];
+	const lista = Array.isArray(corpo.codigos) ? corpo.codigos : String(corpo.codigos ?? '').split(',');
+	const selecionados = [...new Set(lista.map((v) => comum.codigo(v)).filter((v) => v > 0))];
+	if (selecionados.length) {
+		if (selecionados.length > LIMITE_ETIQUETAS) return { problema: `Selecione no máximo ${LIMITE_ETIQUETAS} endereços por vez (${selecionados.length} selecionados)` };
+		// Os que não aparecem (outra empresa ou excluídos) vão no fim: a geração responde 404 com eles
+		const ordenados = (await banco.consultar(`SELECT e.codigo FROM ${PRI()}.enderecamento e WHERE e.codigo IN (:codigos)${await filiais.condicao(req, 'e.id_filial')}
+			ORDER BY e.nome, e.codigo`, { codigos: selecionados })).map((l) => Number(l.codigo));
+		return { codigos: [...ordenados, ...selecionados.filter((c) => !ordenados.includes(c))], avisos };
+	}
+	// Sem seleção: os filtros da listagem (inclusive o avançado); inativos ficam de fora com aviso
+	const q = corpo.filtros && typeof corpo.filtros === 'object' ? corpo.filtros : {};
+	const { where, repl } = condicoesDaLista(q);
+	const avancado = comum.condicaoAvancada(q, filtros.campos(), await filtros.permitido(req));
+	if (avancado) where.push(avancado);
+	const condicao = `${where.join(' AND ')}${await filiais.condicao(req, 'e.id_filial')}`;
+	const [c = {}] = await banco.consultar(`SELECT COALESCE(SUM(e.ativo = 1), 0) ativos, COALESCE(SUM(e.ativo <> 1), 0) inativos ${FROM()} WHERE ${condicao}`, repl);
+	const ativos = Number(c.ativos) || 0;
+	const inativos = Number(c.inativos) || 0;
+	if (!ativos) {
+		return { problema: inativos ? `Nenhum endereço ativo nos filtros aplicados (${plural(inativos, 'inativo', 'inativos')}): endereço inativo não tem etiqueta` : 'Nenhum endereço nos filtros aplicados' };
+	}
+	if (ativos > LIMITE_ETIQUETAS) {
+		return { problema: `Os filtros trazem ${plural(ativos, 'endereço ativo', 'endereços ativos')}: imprima no máximo ${LIMITE_ETIQUETAS} por vez (filtre por área ou setor, ou marque os endereços na grid)` };
+	}
+	const ordem = comum.ordem(q, ORDEM_ETIQUETAS, [], 'e.nome ASC');
+	const codigos = (await banco.consultar(`SELECT e.codigo ${FROM()} WHERE ${condicao} AND e.ativo = 1 ORDER BY ${ordem}, e.codigo ASC LIMIT ${LIMITE_ETIQUETAS}`, repl)).map((l) => Number(l.codigo));
+	if (inativos) avisos.push(`${plural(inativos, 'endereço inativo dos filtros não foi impresso', 'endereços inativos dos filtros não foram impressos')}.`);
+	return { codigos, avisos };
+}
+
+/**
+ * POST /enderecamento/etiquetas (1039.05) — etiquetas dos endereços pelo configurador de etiquetas (origem ENDERECO).
+ * corpo: { modelo_id (sem ele: o modelo padrão de endereço), codigos: [..] ou '1,2' (marcados na grid) ou, sem eles,
+ * filtros: { ...os da listagem, avancado, ordem }, copias, posicao_inicial, extras: { texto1..3 }, simular }.
+ * Só endereços das empresas liberadas (outra empresa: 404) e ativos (os inativos ficam de fora, com aviso; todos
+ * inativos: 422). Até 500 por vez. Resposta: o PDF com os cabeçalhos X-Etiquetas-* (como /etiquetas/gerar) ou, com
+ * simular, { total, paginas, enderecos, avisos, modelo }. Cada emissão fica no histórico das etiquetas (etiqueta_emissao).
+ */
+module.exports.etiquetas = async function (req, res) {
+	if (!(await permitido(req, res, PERMISSAO.etiquetas))) return;
+	try {
+		const corpo = req.body || {};
+		const escolha = await codigosParaEtiquetas(req, corpo);
+		if (escolha.problema) return comum.invalido(res, [escolha.problema]);
+		if (!escolha.codigos.length) return comum.invalido(res, ['Escolha ao menos um endereço']);
+		// Carregados aqui (o módulo de etiquetas usa os bancos público e xlog e o PDF)
+		const geracao = require('../../services/etiquetas/geracao');
+		const { enviarPdf, apelido } = require('../geral/etiquetas')._internos;
+		const r = await geracao.gerar(req, {
+			modelo_id: corpo.modelo_id, origem: 'ENDERECO', registros: escolha.codigos.map((id) => ({ id })), copias: corpo.copias,
+			posicao_inicial: corpo.posicao_inicial, extras: corpo.extras, simular: corpo.simular,
+		}, { usuario: await apelido(req) });
+		const avisos = [...escolha.avisos, ...(r.avisos || [])];
+		if (r.simulado) {
+			return res.json({ total: r.total, paginas: r.paginas, enderecos: Object.keys(r.por_documento || {}).length, avisos, modelo: { id: r.modelo.id, nome: r.modelo.nome } });
+		}
+		enviarPdf(res, { ...r, avisos }, `etiquetas-enderecos-${r.geracao}.pdf`);
+	} catch (erro) {
+		if (erro instanceof comum.ErroFiltro) return comum.invalido(res, [erro.message]);
+		if (erro && erro.status) return comum.erro(res, erro.status, erro.message, erro.faltam ? { faltam: erro.faltam } : {});
+		comum.falha(res, erro, 'gerar as etiquetas dos endereços');
+	}
+};
+
+module.exports._interno = { montar, formatar, ler, PERMISSAO, LIMITE_ETIQUETAS };
