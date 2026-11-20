@@ -565,7 +565,7 @@ class ErroImportacao extends Error {
 
 async function importar(conf, { req = null, http = null, agora = null } = {}) {
     if (!conf || !conf.ativo) throw new ErroImportacao('A integração Magento 2 desta empresa está desligada.');
-    if (conf.processadoPor !== 'WEB') throw new ErroImportacao('Os pedidos desta empresa são importados pelo SAX desktop. Para importar pelo SAX Web, marque "Processada pelo SAX Web" na configuração da integração.');
+    if (conf.processadoPor !== 'WEB') throw new ErroImportacao('Os pedidos desta empresa são importados pelo SAX desktop. Para importar pelo SAX Web, escolha "SAX Web" em "Quem processa" na tela da integração.');
     const chave = `${prefixo()}:${conf.empresaId}`;
     if (emAndamento.has(chave)) throw new ErroImportacao('A importação de pedidos desta empresa já está em andamento. Aguarde alguns instantes.');
     emAndamento.add(chave);

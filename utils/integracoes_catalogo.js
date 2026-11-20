@@ -57,7 +57,7 @@ const INTEGRACOES = [
     desktop('magento1', 'Magento 1', 'lojas', 'Integração antiga com lojas Magento 1.', '#ee672f', [emp('INTEGRACAO_MAGENTO_ATIVA')], CADASTRO + 'Magento', { logo: 'magento' }),
     {
         chave: 'magento2', nome: 'Magento 2', bloco: 'lojas', logo: 'magento', cor: '#ee672f', nivel: 'empresa', web: 'refeita',
-        descricao: 'Lojas Magento 2 (Adobe Commerce): pedidos da loja no SAX; produtos, estoque e preços nas próximas etapas.',
+        descricao: 'Lojas Magento 2 (Adobe Commerce): pedidos da loja no SAX; catálogo, fotos, estoque e preços do SAX na loja; nota, rastreio e cancelamento de volta à loja.',
         flag: [tab('integracao_magento2')], tela: 'param/integracoes/magento2', icone: 'fa-shopping-cart',
         caminhoDesktop: MENU + 'Magento 2', permissoes: ['1014.01', '315.01', '433.69'],
     },
