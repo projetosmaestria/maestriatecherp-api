@@ -307,7 +307,7 @@ const TELAS = {
 	},
 	projetos: () => {
 		const f = require('./projeto_filtros');
-		return { nome: 'Projetos (obras)', campos: f.campos(), permitido: f.permitido };
+		return { nome: 'Projetos', campos: f.campos(), permitido: f.permitido };
 	},
 	projeto_atividades: () => {
 		const f = require('./projeto_atividade_filtros');
