@@ -263,7 +263,7 @@ const PRECOS_EMPRESA = {
 const SO_BAIXA_RECEBER_DESKTOP = ' (Só no SAX desktop: a baixa do SAX Web ainda não usa este parâmetro.)';
 const NA_BAIXA_WEB = ' Vale na baixa de recebimentos do SAX desktop e do SAX Web (Financeiro > Recebimentos > Baixar).';
 const RECEBER_SISTEMA = {
-	TIPO_PGTO_COMIS: { tipo: 'lista', opcoes: { F: 'Por faturamento (uma comissão por nota)', P: 'Por parcela (uma comissão por parcela a receber)' }, rotulo: 'Comissão paga por', ajuda: 'Se a comissão do vendedor é liberada por parcela recebida ou só quando a nota inteira é recebida. Vale na baixa e no estorno de recebimentos do SAX desktop e do SAX Web.' },
+	TIPO_PGTO_COMIS: { tipo: 'lista', opcoes: { F: 'Por faturamento (uma comissão por nota)', P: 'Por parcela (uma comissão por parcela a receber)' }, rotulo: 'Comissão gerada por', ajuda: 'Se cada vendedor tem uma comissão por nota faturada ou uma por parcela do contas a receber. Nos recebimentos, define quando a comissão é liberada: por parcela, conforme cada parcela é recebida; por faturamento, só quando a nota inteira é recebida. Vale na baixa e no estorno de recebimentos do SAX desktop e do SAX Web. O mesmo parâmetro aparece no assunto Comissões.' },
 	// As opções dependem de TIPO_PGTO_COMIS (opcoesPor): o desktop grava a posição do item na lista, e a de "por faturamento"
 	// tem 4 itens, então lá o "Manual" fica gravado como ACC. A combinação que o desktop não grava (F + M) responde 422.
 	LIBER_COMIS: {
@@ -307,7 +307,7 @@ const RECEBER_EMPRESA = {
 const NO_CALCULO_DESKTOP = ' Vale no cálculo da comissão feito pelo SAX desktop (no faturamento e no Gerador de comissões); o SAX Web ainda não calcula comissões, só as gerencia.';
 const MUDA_SO_NOVAS = ' Mudar este parâmetro só vale para as comissões geradas depois: as já geradas ficam como estão.';
 const COMISSOES_SISTEMA = {
-	TIPO_PGTO_COMIS: { ...RECEBER_SISTEMA.TIPO_PGTO_COMIS, rotulo: 'Comissão gerada por', ajuda: `Define se cada vendedor tem uma comissão por nota faturada (com o vencimento na data de saída) ou uma por parcela do contas a receber (com o vencimento da parcela, liberada conforme cada parcela é recebida; a baixa parcial divide a comissão e o cartão a divide por transação). Muda também as opções da liberação e do mês da faixa de valores. No Gerenciador de comissões, a base "venda/parcela" é o total da nota (por faturamento) ou o valor da parcela (por parcela).${MUDA_SO_NOVAS}` },
+	TIPO_PGTO_COMIS: { ...RECEBER_SISTEMA.TIPO_PGTO_COMIS, ajuda: `Define se cada vendedor tem uma comissão por nota faturada (com o vencimento na data de saída) ou uma por parcela do contas a receber (com o vencimento da parcela, liberada conforme cada parcela é recebida; a baixa parcial divide a comissão e o cartão a divide por transação). Muda também as opções da liberação e do mês da faixa de valores. No Gerenciador de comissões, a base "venda/parcela" é o total da nota (por faturamento) ou o valor da parcela (por parcela).${MUDA_SO_NOVAS}` },
 	LIBER_COMIS: { ...RECEBER_SISTEMA.LIBER_COMIS },
 	LIBERAR_COMIS_REPASSE: { ...SN, rotulo: 'Cheque repassado conta como compensado', ajuda: 'Com a liberação "ao compensar", o cheque repassado a terceiros conta como compensado para liberar a comissão. Vale no SAX desktop e na conciliação bancária do SAX Web; a comissão liberada aparece no Gerenciador de comissões.' },
 	BASE_COMIS: {

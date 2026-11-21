@@ -43,6 +43,14 @@ function mockPrincipal(sql, r = {}) {
 	if (/SELECT IFNULL\(SUM\(x\.b\), 0\) AS base/.test(sql)) return [{ base: 5000 }];
 	if (/SELECT COUNT\(\*\) AS total, IFNULL\(SUM/.test(sql)) return [{ total: 2, comissao: 150, paga: 0, base_efetiva: 3000 }];
 	if (/SELECT COUNT\(\*\) AS total /.test(sql)) return [{ total: 2 }];
+	if (/FROM principal\.comis_ger CG/.test(sql)) {
+		return [
+			{ nota: 10, vendedor: 4, titulo: 21, tipo: 'P', base: 600, comissao: 30, item: 'P1', descricao: 'Produto fictício A', quantidade: 2, total: 600 },
+			{ nota: 10, vendedor: 4, titulo: 22, tipo: 'P', base: 400, comissao: 20, item: 'P2', descricao: 'Produto da outra parcela', quantidade: 1, total: 400 },
+			{ nota: 11, vendedor: 4, titulo: 0, tipo: 'S', base: 2000, comissao: 100, item: 'S1', descricao: 'Serviço fictício', quantidade: 1, total: 2000 },
+		].filter((i) => mockCasa(i.nota, r.notas) && mockCasa(i.vendedor, r.vendedores));
+	}
+	if (/nome FROM principal\.empresas/.test(sql)) return [{ valor: 1, nome: 'Matriz Fictícia' }, { valor: 2, nome: 'Filial Fictícia' }].filter((e) => !/WHERE FILIAL = :filial/.test(sql) || e.valor === r.filial);
 	if (/CP\.CODIGO AS codigo/.test(sql)) {
 		let lista = mockMemoria.comissoes;
 		if (r.lista) lista = lista.filter((c) => mockCasa(c.id, r.lista));
@@ -255,6 +263,39 @@ describe('listagem', () => {
 	});
 });
 
+describe('itens no relatório (072.06) e nome da empresa', () => {
+	test('itens=1 com 072.06: produtos e serviços de cada comissão (da parcela quando a geração separou por título)', async () => {
+		const r = await pedir(controller.index, { query: { itens: '1' } });
+		expect(r.status).toBe(200);
+		expect(r.corpo.itens).toBe(true);
+		const porCodigo = new Map(r.corpo.data.map((l) => [l.codigo, l.itens]));
+		expect(porCodigo.get(1).map((i) => i.item)).toEqual(['P1']);
+		expect(porCodigo.get(2)).toEqual([expect.objectContaining({ item: 'S1', tipo: 'Serviço', base: 2000, comissao: 100, percentual: 5 })]);
+		expect(porCodigo.get(3)).toEqual([]);
+	});
+
+	test('itens=1 sem 072.06 ou sem 072.04: listagem sem os itens; sem itens=1 também não', async () => {
+		negar('072.06');
+		const sem06 = await pedir(controller.index, { query: { itens: '1' } });
+		expect(sem06.corpo.itens).toBe(false);
+		expect(sem06.corpo.data[0].itens).toBeUndefined();
+		negar('072.04');
+		const sem04 = await pedir(controller.index, { query: { itens: '1' } });
+		expect(sem04.corpo.itens).toBe(false);
+		helper.verificarPermissao.mockImplementation(async () => true);
+		const normal = await pedir(controller.index, { query: {} });
+		expect(normal.corpo.data[0].itens).toBeUndefined();
+		expect(mockMemoria.sqls.some((q) => /comis_ger CG/.test(q))).toBe(false);
+	});
+
+	test('prévia: nome da empresa como no filtro e os itens da parcela', async () => {
+		const r = await pedir(controller.resumo, { params: { id: '1' } });
+		expect(r.status).toBe(200);
+		expect(r.corpo.comissao.filial_nome).toBe('1 - Matriz Fictícia');
+		expect(r.corpo.itens.lista.map((i) => i.item)).toEqual(['P1']);
+	});
+});
+
 describe('liberar e bloquear à mão', () => {
 	test('sem 072.03 ou sem 072.04: 403 e nada gravado', async () => {
 		for (const codigo of ['072.03', '072.04']) {
@@ -288,6 +329,17 @@ describe('liberar e bloquear à mão', () => {
 		expect(u.sql).toMatch(/TIPO_LIB = 'M' WHERE CODIGO IN \(:mudar\)/);
 		expect(u.r).toMatchObject({ liberado: 'S', dia: '2026-11-20', mudar: [3] });
 		expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tabela: 'comis_pgto', acao: 'A', registroId: 3 }));
+		// Valores do log como na tela: R$ e dd/mm/aaaa
+		const log = auditoria.registrar.mock.calls[0][1];
+		expect(log.antes).toMatchObject({ liberado: 'Não', base: 'R$ 500,00', comissao: 'R$ 25,00', comissao_paga: 'R$ 0,00', data_pgto: '' });
+	});
+
+	test('formato do log: R$ com milhar e data dd/mm/aaaa (data zerada do desktop fica vazia)', () => {
+		expect(pagamentos.reaisLog(1234.5)).toBe('R$ 1.234,50');
+		expect(pagamentos.reaisLog(null)).toBe('R$ 0,00');
+		expect(pagamentos.dataLog('2026-11-20')).toBe('20/11/2026');
+		expect(pagamentos.dataLog('0000-00-00')).toBe('');
+		expect(pagamentos.dataLog(null)).toBe('');
 	});
 
 	test('bloquear zera a data de liberação', async () => {

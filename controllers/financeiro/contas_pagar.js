@@ -678,8 +678,9 @@ module.exports.delete = async function (req, res) {
         tabela: "comis_pgto", entidade: "Comissão", registroId: c.id, acao: "A",
         descricao: `vendedor ${c.vendedor}, faturamento ${c.numero_nf || c.nota} - estorno pela exclusão do título a pagar`,
         rotulos: { comissao_paga: "Comissão paga", data_pgto: "Pagamento gerado em", titulos_pagar: "Títulos a pagar" },
-        antes: { comissao_paga: Number(c.comissao_paga) || 0, data_pgto: c.data_pgto || "", titulos_pagar: textoTitulos },
-        depois: { comissao_paga: 0, data_pgto: "", titulos_pagar: "" },
+        // Valores em R$ e datas dd/mm/aaaa, como no log do gerenciador
+        antes: { comissao_paga: comissaoPagamento.reaisLog(c.comissao_paga), data_pgto: comissaoPagamento.dataLog(c.data_pgto), titulos_pagar: textoTitulos },
+        depois: { comissao_paga: comissaoPagamento.reaisLog(0), data_pgto: "", titulos_pagar: "" },
       });
     }
     res.send({

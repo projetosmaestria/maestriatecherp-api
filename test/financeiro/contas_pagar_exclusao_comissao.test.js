@@ -29,6 +29,8 @@ jest.mock('../../services/financeiro/contas_pagar', () => ({
 jest.mock('../../services/vendas/comissao_pagamento', () => ({
 	pagamento: jest.fn(async () => ({ titulos: [], chaves: [], comissoes: [] })),
 	estornarComissoes: jest.fn(async () => 2),
+	reaisLog: (v) => `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+	dataLog: (d) => (d ? String(d).split('-').reverse().join('/') : ''),
 }));
 
 const helper = require('../../utils/helper.util');
@@ -107,8 +109,9 @@ test('excluir o pagamento inteiro estorna as comissões na mesma transação e r
 	const chamadas = auditoria.registrar.mock.calls.map(([, d]) => `${d.tabela}:${d.acao}:${d.registroId}`);
 	expect(chamadas).toEqual(['ct_pagar:E:500', 'ct_pagar:E:501', 'comis_pgto:A:4']);
 	const log = auditoria.registrar.mock.calls[2][1];
-	expect(log.antes).toMatchObject({ comissao_paga: 40, data_pgto: '2026-11-10', titulos_pagar: '500, 501' });
-	expect(log.depois).toMatchObject({ comissao_paga: 0, data_pgto: '' });
+	// Valores em R$ e datas dd/mm/aaaa, como na tela
+	expect(log.antes).toMatchObject({ comissao_paga: 'R$ 40,00', data_pgto: '10/11/2026', titulos_pagar: '500, 501' });
+	expect(log.depois).toMatchObject({ comissao_paga: 'R$ 0,00', data_pgto: '' });
 });
 
 test('título comum (sem comissão) continua sendo excluído como antes', async () => {

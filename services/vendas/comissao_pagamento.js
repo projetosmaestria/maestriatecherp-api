@@ -228,4 +228,11 @@ async function gerar(t, dados) {
 	return { titulos: criados, comissoes: ids, data: hoje };
 }
 
-module.exports = { lerComissoes, pagamento, lerTitulos, bloqueios, estornar, estornarComissoes, gerar, grupos, dividir, montarParcelas, PAGA, ErroBaixa };
+/** Valores do log de auditoria das comissões no formato da tela: R$ 1.234,56 e dd/mm/aaaa (data vazia ou do desktop zerada fica vazia). */
+const reaisLog = (v) => `R$ ${(Math.round((Number(v) || 0) * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const dataLog = (d) => {
+	const t = d instanceof Date ? d.toISOString().slice(0, 10) : String(d || '').slice(0, 10);
+	return /^\d{4}-\d{2}-\d{2}$/.test(t) && t > '1900-01-01' ? t.split('-').reverse().join('/') : '';
+};
+
+module.exports = { lerComissoes, pagamento, lerTitulos, bloqueios, estornar, estornarComissoes, gerar, grupos, dividir, montarParcelas, PAGA, ErroBaixa, reaisLog, dataLog };

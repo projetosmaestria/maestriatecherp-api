@@ -166,14 +166,19 @@ const ATALHOS = [
 	{ nome: 'Faturamento ou título excluído', definicao: { op: 'E', itens: [{ campo: 'orfa', operador: 'sim' }] } },
 ];
 
-/** Funções do usuário que mudam o que ele vê: { restritos (072.04), baseEfetiva (072.05) }. Guardado no req. */
+/** Funções do usuário que mudam o que ele vê: { restritos (072.04), baseEfetiva (072.05), totalDesconto (072.07), outrosVendedores (072.02), itensRelatorio (072.06) }. Guardado no req. */
 async function acessos(req) {
 	if (req._acessosComissao) return req._acessosComissao;
-	const [restritos, baseEfetiva, totalDesconto, outrosVendedores] = await Promise.all([
+	const [restritos, baseEfetiva, totalDesconto, outrosVendedores, itensRelatorio] = await Promise.all([
 		helper.verificarPermissao('072.04', req.userId), helper.verificarPermissao('072.05', req.userId),
 		helper.verificarPermissao('072.07', req.userId), helper.verificarPermissao('072.02', req.userId),
+		helper.verificarPermissao('072.06', req.userId),
 	]);
-	req._acessosComissao = { restritos: !!restritos, baseEfetiva: !!baseEfetiva, totalDesconto: !!totalDesconto, outrosVendedores: !!outrosVendedores };
+	req._acessosComissao = {
+		restritos: !!restritos, baseEfetiva: !!baseEfetiva, totalDesconto: !!totalDesconto, outrosVendedores: !!outrosVendedores,
+		// 072.06 Exibir produtos e serviços (relatório): itens de cada comissão no relatório em PDF
+		itensRelatorio: !!itensRelatorio,
+	};
 	return req._acessosComissao;
 }
 
@@ -183,12 +188,29 @@ async function permitido(req) {
 	return (chave, c) => !c.permissao || (c.permissao === RESTRITOS ? a.restritos : c.permissao === '072.05' ? a.baseEfetiva : true);
 }
 
+/*
+ * Empresas com o nome pelo parâmetro EXIBIR_NOME_FILIAL (R razão social, F fantasia, senão nome reduzido; vazio cai no
+ * fantasia e na razão), como as outras telas do SAX Web. Usado no filtro "Empresa" e na prévia (o mesmo texto nos dois).
+ * filial: só essa empresa. Devolve [{ valor, texto, nome }].
+ */
+async function empresasComNome(filial = null) {
+	let coluna = 'NOME_REDUZ';
+	try {
+		const [p] = await consultar(`SELECT EXIBIR_NOME_FILIAL e FROM ${PRI()}.parametros LIMIT 1`);
+		coluna = { R: 'RAZAO_SOCIAL', F: 'NOME_FANTASIA' }[String((p && p.e) || '').trim().toUpperCase()] || 'NOME_REDUZ';
+	} catch (e) { /* sem o parâmetro: nome reduzido */ }
+	const nome = `TRIM(COALESCE(NULLIF(TRIM(${coluna}), ''), NULLIF(TRIM(NOME_FANTASIA), ''), NULLIF(TRIM(RAZAO_SOCIAL), ''), NOME_REDUZ))`;
+	const lista = await consultar(`SELECT FILIAL valor, ${nome} nome FROM ${PRI()}.empresas ${filial === null ? '' : 'WHERE FILIAL = :filial'} ORDER BY FILIAL`,
+		{ filial: Number(filial) || 0 });
+	return lista.map((e) => ({ valor: e.valor, texto: `${e.valor} - ${e.nome || ''}`.trim(), nome: e.nome || '' }));
+}
+
 /** GET /comissao_gerenciador/filtros — campos, operadores, opções das listas e filtros prontos. */
 async function catalogo(req, res) {
 	try {
 		const liberadas = await filiais.permitidas(req);
 		const [empresas, transacoes, tipos, centros, projetos] = await Promise.all([
-			consultar(`SELECT FILIAL valor, CONCAT(FILIAL, ' - ', COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ)) texto FROM ${PRI()}.empresas ORDER BY FILIAL`).catch(() => []),
+			empresasComNome().then((l) => l.map(({ valor, texto }) => ({ valor, texto }))).catch(() => []),
 			consultar(`SELECT CODIGO valor, CONCAT(CODIGO, ' - ', TRIM(MIN(NOME))) texto FROM ${PRI()}.transacoes WHERE TRIM(NOME) <> '' GROUP BY CODIGO ORDER BY CODIGO`).catch(() => []),
 			consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${FIN()}.tip_rece WHERE TRIM(NOME) <> '' ORDER BY NOME`).catch(() => []),
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(NOME), ' (inativo)'), TRIM(NOME)) texto FROM ${PRI()}.centro_custo WHERE TRIM(NOME) <> '' ORDER BY ATIVO = 'N', NOME`).catch(() => []),
@@ -210,4 +232,4 @@ async function catalogo(req, res) {
 	}
 }
 
-module.exports = { campos, colunas, permitido, acessos, catalogo, SQL, FROM, RESTRITOS, TIPOS_TRANSACAO, TIPOS_LIBERACAO };
+module.exports = { campos, colunas, permitido, acessos, catalogo, empresasComNome, SQL, FROM, RESTRITOS, TIPOS_TRANSACAO, TIPOS_LIBERACAO };
