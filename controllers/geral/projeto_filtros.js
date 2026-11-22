@@ -281,4 +281,4 @@ async function catalogo(req, res) {
 	}
 }
 
-module.exports = { campos, colunas, camposDisponiveis, colunasDisponiveis, temDatasImplantacao, permitido, catalogo, NOME };
+module.exports = { campos, colunas, camposDisponiveis, colunasDisponiveis, temDatasImplantacao, permitido, catalogo, NOME, opcoesStatus };

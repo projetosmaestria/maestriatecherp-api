@@ -365,6 +365,11 @@ const TELAS = {
 		// VT, survey e projeto só nas bases com o script_projeto_vt_survey.sql
 		return { colunas: () => f.colunasDisponiveis(), permitido: f.permitido };
 	},
+	// Projetos > Resumo dos projetos (colunas de pagar/receber/vendas/OPs/atividades só com a permissão da tela de origem)
+	resumo_projetos: () => {
+		const f = require('./projeto_carteira_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Financeiro > Cadastros > Atividades do projeto (código no ProJuris só com a integração ligada)
 	projeto_atividades: () => {
 		const f = require('./projeto_atividade_filtros');

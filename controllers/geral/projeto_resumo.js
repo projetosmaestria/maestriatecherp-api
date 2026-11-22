@@ -6,20 +6,28 @@ const filiais = require('../../utils/filiais_usuario');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 
 /*
- * Números do projeto para a prévia da listagem (GET /projeto/:id/resumo) e o realizado do planejamento no cadastro
- * (GET /projeto/:id). Como a aba Resumo do desktop (PROJETO/uProjetosUtils.pas): pago = títulos com valor pago,
- * a pagar = sem valor pago (o mesmo para receber); orçamentos/pedidos do projeto, faturados (FI/FP) e não faturados,
- * só com os produtos marcados para o resumo quando PRODUTOS_PARA_RESUMO_PROJETOS = S.
+ * Números dos projetos: prévia da listagem (GET /projeto/:id/resumo), realizado do planejamento no cadastro
+ * (GET /projeto/:id), tela inicial do módulo Projetos (GET /projeto/painel) e Resumo dos projetos
+ * (GET /projeto/resumo_projetos). As quatro usam as MESMAS consultas daqui (agregadas por projeto, sem N+1), então o
+ * número de um projeto é igual em todas.
+ *
+ * Como a aba Resumo do desktop (PROJETO/uProjetosUtils.pas): pago = títulos com valor pago, a pagar = sem valor pago
+ * (o mesmo para receber); orçamentos/pedidos do projeto, faturados (FI/FP) e não faturados, só com os produtos
+ * marcados para o resumo quando PRODUTOS_PARA_RESUMO_PROJETOS = S.
  *
  * Diferente do desktop (que não filtrava): só as empresas liberadas ao usuário, as regras de visibilidade de cada tela
  * (contas a receber: vendedor/origem; contas a pagar: lista de fornecedores do colaborador; vendas: empresa/setor e
- * "ver de outros vendedores") e títulos agrupados contados uma vez (o de origem, com AGRUP_DESTINO, fica fora).
+ * "ver de outros vendedores"; OPs: sem a 400.12 só as do próprio usuário), títulos agrupados contados uma vez (o de
+ * origem, com AGRUP_DESTINO, fica fora) e orçamentos/pedidos cancelados fora das quantidades e valores (contados à
+ * parte em `cancelados`). O pedido é do projeto por ID_PROJETO ou PROJETO_SERVICO_ID (o mesmo pedido conta uma vez em
+ * cada projeto); a OP é do projeto pelos pedidos de origem (ped_prod).
  * Bloco sem a permissão da tela de origem volta { bloqueado: true, mensagem } com o caminho.
  */
 
 const FIN = () => bancoEmpresa.banco('financeiro');
 const PRI = () => bancoEmpresa.banco('principal');
 const PUB = () => bancoEmpresa.banco('publico');
+const PRO = () => bancoEmpresa.banco('producao');
 const consultar = (sql, replacements) => db.query(sql, { replacements, type: QueryTypes.SELECT });
 
 const PERMISSOES = {
@@ -29,95 +37,239 @@ const PERMISSOES = {
 		codigo: '017.03 ou 019.03', acao: 'consultar orçamentos e pedidos de venda',
 		caminho: 'Aba Venda e Faturamento &gt; Venda &gt; 017 - Contratos (em aberto)/Orçamentos/Ordens de serviço &gt; Marcar Consultar Orçamentos (017.03), ou 019 - Contratos (finalizados)/Pedidos &gt; Marcar Consultar Pedidos (orig. de Orçamentos) (019.03)',
 	},
+	ops: { codigo: '424.01', acao: 'consultar ordens de produção', caminho: 'Aba PPCP &gt; Cadastro &gt; 424 - Ordem de Produção &gt; Marcar Consultar (424.01)' },
+	atividades: { codigo: '1033.01', acao: 'consultar as atividades do projeto', caminho: 'Aba Financeiro &gt; Cadastros &gt; 1033 - Atividades do projeto &gt; Marcar Consultar (1033.01)' },
 };
 const bloqueado = (p) => ({
 	bloqueado: true,
+	permissao: p.codigo,
 	mensagem: `Você não tem permissão para ${p.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${p.caminho}</small>`,
 });
 const valor = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const inteiro = (v) => Number(v) || 0;
+const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
-// Somas de um título (apelido x): total, pago (com valor pago), em aberto e vencido em aberto
-const SOMAS = `COUNT(*) titulos, COALESCE(SUM(x.VALOR), 0) total,
-	COALESCE(SUM(IF(x.VALOR_PAGO > 0, x.VALOR, 0)), 0) pago, COALESCE(SUM(IF(x.VALOR_PAGO > 0, 0, x.VALOR)), 0) aberto,
-	COALESCE(SUM(IF(x.VALOR_PAGO <= 0 AND x.VENCIMENTO > '1900-01-01' AND x.VENCIMENTO < CURDATE(), x.VALOR, 0)), 0) vencido`;
-const numeros = (l = {}) => ({ titulos: Number(l.titulos) || 0, total: valor(l.total), pago: valor(l.pago), aberto: valor(l.aberto), vencido: valor(l.vencido) });
-
-/** Contas a pagar e a receber do projeto (realizado do planejamento): { pagar, receber, saldo }. */
-async function financeiro(req, codigo) {
-	const filial = await filiais.condicao(req, 'x.FILIAL');
-	let pagar;
-	if (!(await helper.verificarPermissao(PERMISSOES.pagar.codigo, req.userId))) pagar = bloqueado(PERMISSOES.pagar);
-	else {
-		const fornecedores = await fornecedorColaborador.condicao(req, 'x.FORNECEDOR');
-		const [l] = await consultar(`SELECT ${SOMAS} FROM ${FIN()}.ct_pagar x
-			WHERE x.ID_PROJETO = :codigo AND IFNULL(x.AGRUP_DESTINO, 0) = 0${filial}${fornecedores}`, { codigo }); // baixas-somente-leitura
-		pagar = numeros(l);
-	}
-
-	let receber;
-	const receberTela = require('../financeiro/contas_receber');
-	const acesso = await receberTela.acessoRecebimentos(req);
-	if (!acesso.permitido) receber = bloqueado(PERMISSOES.receber);
-	else {
-		const [l] = await consultar(`SELECT ${SOMAS} FROM ${FIN()}.ct_receb x
-			WHERE x.ID_PROJETO = :codigo AND IFNULL(x.AGRUP_DESTINO, 0) = 0${filial}${receberTela.condicaoAcesso(acesso, 'x')}`,
-		{ codigo, usuario: Number(req.userId) || 0 }); // baixas-somente-leitura
-		receber = { ...numeros(l), so_os_seus: !!acesso.restritoAoProprio };
-	}
-	const saldo = pagar.bloqueado || receber.bloqueado ? null : valor(receber.pago - pagar.pago);
-	return { pagar, receber, saldo };
-}
-
-/** Orçamentos/pedidos do projeto (cad_orca.ID_PROJETO ou PROJETO_SERVICO_ID), com a visibilidade de Vendas. */
-async function vendas(req, codigo, produtosResumo) {
+/**
+ * Permissões e condições de visibilidade de cada bloco, calculadas uma vez por requisição.
+ * opcoes.empresa: só o movimento dessa empresa (já conferida como liberada por quem chama).
+ * opcoes.blocos: quais blocos montar (padrão: todos).
+ * Cada bloco: { bloqueado, mensagem } ou { cond } (condição SQL começando com " AND ", sobre o apelido do bloco:
+ * x = título, c = orçamento/pedido, p = OP).
+ */
+async function contexto(req, opcoes = {}) {
+	const empresa = Number(opcoes.empresa) || 0;
+	const blocos = opcoes.blocos || ['pagar', 'receber', 'vendas', 'ops', 'atividades'];
 	const pode = (c) => helper.verificarPermissao(c, req.userId);
-	const [orcamentos, pedidos] = await Promise.all([pode('017.03'), pode('019.03')]);
-	if (!orcamentos && !pedidos) return bloqueado(PERMISSOES.vendas);
-	const usuario = Number(req.userId) || 0;
-	const outros = (await pode('017.13')) || (await pode('019.09'));
-	const regrasVenda = require('../vendas/pedido_venda_parametros');
-	const condicoes = [':codigo IN (c.ID_PROJETO, c.PROJETO_SERVICO_ID)', "c.TIPO IN ('1', '2', '3')"];
-	if (!outros) condicoes.push('(c.VENDEDOR = :usuario OR c.TECNICO_EXECUCAO_OS_ID = :usuario OR c.TECNICO_ORCAMENTO_OS_ID = :usuario)');
-	// Só os em aberto (017.03) ou só os pedidos (019.03), conforme a permissão
-	if (!orcamentos) condicoes.push("c.SITUACAO IN ('AI', 'AP', 'FP', 'FI', 'BM')");
-	if (!pedidos) condicoes.push("c.SITUACAO IN ('EA', 'RE')");
-	if (produtosResumo) {
-		condicoes.push(`EXISTS (SELECT 1 FROM ${PRI()}.pro_orca po JOIN ${PUB()}.cad_prod pr ON pr.CODIGO = po.PRODUTO AND pr.SELECIONADO_RESUMO_PROJETOS = 'S' WHERE po.ORCAMENTO = c.CODIGO)`);
+	const daEmpresa = (coluna) => (empresa ? ` AND ${coluna} = ${empresa}` : '');
+	const ctx = { empresa, usuario: Number(req.userId) || 0 };
+	const filialTitulo = blocos.some((b) => b === 'pagar' || b === 'receber') ? (await filiais.condicao(req, 'x.FILIAL')) + daEmpresa('x.FILIAL') : '';
+
+	if (blocos.includes('pagar')) {
+		ctx.pagar = (await pode(PERMISSOES.pagar.codigo))
+			? { cond: `${filialTitulo}${await fornecedorColaborador.condicao(req, 'x.FORNECEDOR')}` }
+			: bloqueado(PERMISSOES.pagar);
 	}
-	const visivel = await regrasVenda.visibilidade(req, 'c');
-	const [l] = await consultar(`SELECT COUNT(*) quantidade, COALESCE(SUM(c.TOTAL_GERAL), 0) valor_total,
-			SUM(c.SITUACAO IN ('FI', 'FP')) faturados, COALESCE(SUM(IF(c.SITUACAO IN ('FI', 'FP'), c.TOTAL_GERAL, 0)), 0) valor_faturados,
-			SUM(c.SITUACAO IN ('EA', 'RE')) em_aberto, SUM(c.SITUACAO IN ('AI', 'AP')) aprovados, SUM(c.SITUACAO = 'CA') cancelados
-		FROM ${PRI()}.cad_orca c WHERE ${condicoes.join(' AND ')}${visivel}`, { codigo, usuario });
-	const quantidade = Number(l && l.quantidade) || 0;
-	const faturados = Number(l && l.faturados) || 0;
-	return {
-		quantidade, faturados, nao_faturados: quantidade - faturados, em_aberto: Number(l && l.em_aberto) || 0,
-		aprovados: Number(l && l.aprovados) || 0, cancelados: Number(l && l.cancelados) || 0,
-		valor_total: valor(l && l.valor_total), valor_faturados: valor(l && l.valor_faturados),
-		so_os_seus: !outros, so_produtos_do_resumo: !!produtosResumo,
-	};
+	if (blocos.includes('receber')) {
+		const receberTela = require('../financeiro/contas_receber');
+		const acesso = await receberTela.acessoRecebimentos(req);
+		ctx.receber = acesso.permitido
+			? { cond: `${filialTitulo}${receberTela.condicaoAcesso(acesso, 'x')}`, so_os_seus: !!acesso.restritoAoProprio }
+			: bloqueado(PERMISSOES.receber);
+	}
+	if (blocos.includes('vendas')) {
+		const [orcamentos, pedidos] = await Promise.all([pode('017.03'), pode('019.03')]);
+		if (!orcamentos && !pedidos) ctx.vendas = bloqueado(PERMISSOES.vendas);
+		else {
+			const outros = (await pode('017.13')) || (await pode('019.09'));
+			const u = ctx.usuario;
+			const partes = ["c.TIPO IN ('1', '2', '3')"];
+			if (!outros) partes.push(`(c.VENDEDOR = ${u} OR c.TECNICO_EXECUCAO_OS_ID = ${u} OR c.TECNICO_ORCAMENTO_OS_ID = ${u})`);
+			// Só os em aberto (017.03) ou só os pedidos (019.03), conforme a permissão
+			if (!orcamentos) partes.push("c.SITUACAO IN ('AI', 'AP', 'FP', 'FI', 'BM', 'CA')");
+			if (!pedidos) partes.push("c.SITUACAO IN ('EA', 'RE')");
+			const produtosResumo = opcoes.produtosResumo !== undefined ? !!opcoes.produtosResumo : await produtosDoResumo();
+			if (produtosResumo) {
+				partes.push(`EXISTS (SELECT 1 FROM ${PRI()}.pro_orca po JOIN ${PUB()}.cad_prod pr ON pr.CODIGO = po.PRODUTO AND pr.SELECIONADO_RESUMO_PROJETOS = 'S' WHERE po.ORCAMENTO = c.CODIGO)`);
+			}
+			const regrasVenda = require('../vendas/pedido_venda_parametros');
+			ctx.vendas = {
+				cond: ` AND ${partes.join(' AND ')}${await regrasVenda.visibilidade(req, 'c')}${daEmpresa('c.FILIAL')}`,
+				so_os_seus: !outros, so_produtos_do_resumo: !!produtosResumo,
+			};
+		}
+	}
+	if (blocos.includes('ops')) {
+		if (!(await pode(PERMISSOES.ops.codigo))) ctx.ops = bloqueado(PERMISSOES.ops);
+		else {
+			const visProducao = require('../../utils/visibilidade_producao');
+			ctx.ops = { cond: `${await visProducao.condicao(req, 'p', { proprias: true })}${daEmpresa('p.FILIAL')}` };
+		}
+	}
+	if (blocos.includes('atividades')) {
+		ctx.atividades = (await pode(PERMISSOES.atividades.codigo)) ? { cond: '' } : bloqueado(PERMISSOES.atividades);
+	}
+	return ctx;
 }
 
-/** Atividades do projeto (cadastro compartilhado, sem empresa): andamento e vencidas. */
-async function atividades(codigo) {
-	const [l] = await consultar(`SELECT COUNT(*) total,
-			SUM(a.DATA_FIM_REAL > '1900-01-01') concluidas,
-			SUM(a.DATA_INICIO_REAL > '1900-01-01' AND NOT (a.DATA_FIM_REAL > '1900-01-01')) em_andamento,
-			SUM(NOT (a.DATA_INICIO_REAL > '1900-01-01') AND NOT (a.DATA_FIM_REAL > '1900-01-01')) nao_iniciadas,
-			SUM(NOT (a.DATA_FIM_REAL > '1900-01-01') AND a.DATA_FIM_ESTIMADO > '1900-01-01' AND a.DATA_FIM_ESTIMADO < CURDATE()) vencidas
-		FROM ${PUB()}.projeto_atividades a WHERE a.LIG_ID_PROJETO = :codigo`, { codigo });
-	return Object.fromEntries(['total', 'concluidas', 'em_andamento', 'nao_iniciadas', 'vencidas'].map((k) => [k, Number(l && l[k]) || 0]));
+/** PRODUTOS_PARA_RESUMO_PROJETOS = S: só os orçamentos/pedidos com produto marcado para o resumo. */
+async function produtosDoResumo() {
+	const s = await require('../../utils/parametros_cliente').sistema();
+	return String((s && s.PRODUTOS_PARA_RESUMO_PROJETOS) || '').toUpperCase() === 'S';
+}
+
+/*
+ * ---------- Consultas agregadas por projeto ----------
+ * Cada função devolve um SELECT agrupado por projeto (coluna `projeto`), para usar sozinho (prévia: alvo = um projeto)
+ * ou como tabela derivada ligada a publico.projeto (painel e resumo: alvo = todos). Com `periodos`
+ * ({ atual: { ini, fim }, anterior: { ini, fim } }) acrescenta as colunas do período (sufixo _p) e do período anterior
+ * (sufixo _a). Datas de hoje no fuso de São Paulo.
+ */
+const alvoTitulo = (codigo) => (codigo ? `x.ID_PROJETO = ${Number(codigo)}` : 'x.ID_PROJETO > 0');
+const ABERTO = 'x.VALOR_PAGO <= 0';
+const PAGO = 'x.VALOR_PAGO > 0';
+// Datas entram na consulta como texto conferido (AAAA-MM-DD), sem parâmetros nomeados: o filtro avançado acrescenta
+// texto digitado pelo usuário (já escapado), e um ":nome" dentro dele não pode ser tomado por parâmetro
+const lit = (d) => { if (!DATA.test(String(d))) throw new Error('Data inválida.'); return `'${d}'`; };
+const HOJE = () => lit(hoje());
+/** Data preenchida (o desktop grava NULL, '0000-00-00' ou '1899-12-30' para "sem data"); nunca NULL, para o NOT funcionar. */
+const preenchida = (coluna) => `(${coluna} IS NOT NULL AND ${coluna} > '1900-01-01')`;
+const VENCIDO = () => `${ABERTO} AND x.VENCIMENTO > '1900-01-01' AND x.VENCIMENTO < ${HOJE()}`;
+const PER = (periodos, s) => (s === 'p' ? periodos.atual : periodos.anterior);
+const entre = (coluna, periodos, s) => `${coluna} BETWEEN ${lit(PER(periodos, s).ini)} AND ${lit(PER(periodos, s).fim)}`;
+
+function somasTitulo(periodos) {
+	let sql = `COUNT(*) titulos, COALESCE(SUM(x.VALOR), 0) total,
+		COALESCE(SUM(IF(${PAGO}, x.VALOR, 0)), 0) pago, COALESCE(SUM(IF(${PAGO}, 0, x.VALOR)), 0) aberto,
+		COALESCE(SUM(IF(${VENCIDO()}, x.VALOR, 0)), 0) vencido, SUM(${ABERTO}) titulos_abertos, SUM(${VENCIDO()}) titulos_vencidos`;
+	if (periodos) {
+		for (const s of ['p', 'a']) {
+			// Pago/recebido no período: títulos com valor pago e data do pagamento no período (o valor do título, como o
+			// "pago" do resumo); a vencer no período: em aberto com vencimento no período
+			sql += `, COALESCE(SUM(IF(${PAGO} AND ${entre('x.DATA_PGTO', periodos, s)}, x.VALOR, 0)), 0) pago_${s},
+				SUM(${PAGO} AND ${entre('x.DATA_PGTO', periodos, s)}) titulos_pagos_${s},
+				COALESCE(SUM(IF(${ABERTO} AND ${entre('x.VENCIMENTO', periodos, s)}, x.VALOR, 0)), 0) vence_${s}`;
+		}
+	}
+	return sql;
+}
+
+/** Contas a pagar por projeto (ct_pagar). bloco: ctx.pagar (com cond). */
+const sqlPagar = (bloco, { codigo, periodos } = {}) => `SELECT x.ID_PROJETO projeto, ${somasTitulo(periodos)}
+	FROM ${FIN()}.ct_pagar x WHERE ${alvoTitulo(codigo)} AND IFNULL(x.AGRUP_DESTINO, 0) = 0${bloco.cond} GROUP BY x.ID_PROJETO`; // baixas-somente-leitura
+
+/** Contas a receber por projeto (ct_receb). bloco: ctx.receber (com cond). */
+const sqlReceber = (bloco, { codigo, periodos } = {}) => `SELECT x.ID_PROJETO projeto, ${somasTitulo(periodos)}
+	FROM ${FIN()}.ct_receb x WHERE ${alvoTitulo(codigo)} AND IFNULL(x.AGRUP_DESTINO, 0) = 0${bloco.cond} GROUP BY x.ID_PROJETO`; // baixas-somente-leitura
+
+/** Pedido → projeto (ID_PROJETO ou PROJETO_SERVICO_ID; UNION: o mesmo pedido conta uma vez em cada projeto). */
+const pedidoProjeto = (codigo) => {
+	const filtro = (coluna) => (codigo ? `${coluna} = ${Number(codigo)}` : `${coluna} > 0`);
+	return `(SELECT CODIGO orc, ID_PROJETO projeto FROM ${PRI()}.cad_orca WHERE ${filtro('ID_PROJETO')}
+		UNION SELECT CODIGO orc, PROJETO_SERVICO_ID projeto FROM ${PRI()}.cad_orca WHERE ${filtro('PROJETO_SERVICO_ID')})`;
+};
+
+const VALIDO = "c.SITUACAO <> 'CA'";
+const FATURADO = "c.SITUACAO IN ('FI', 'FP')";
+/** Orçamentos/pedidos por projeto (cad_orca). Cancelados fora das quantidades e valores. bloco: ctx.vendas. */
+function sqlVendas(bloco, { codigo, periodos } = {}) {
+	let somas = `SUM(${VALIDO}) quantidade, COALESCE(SUM(IF(${VALIDO}, c.TOTAL_GERAL, 0)), 0) valor_total,
+		SUM(${FATURADO}) faturados, COALESCE(SUM(IF(${FATURADO}, c.TOTAL_GERAL, 0)), 0) valor_faturados,
+		SUM(c.SITUACAO IN ('EA', 'RE')) em_aberto, SUM(c.SITUACAO IN ('AI', 'AP')) aprovados, SUM(c.SITUACAO = 'CA') cancelados`;
+	if (periodos) {
+		for (const s of ['p', 'a']) {
+			somas += `, SUM(${VALIDO} AND ${entre('c.DATA_CADASTRO', periodos, s)}) lancados_${s},
+				COALESCE(SUM(IF(${VALIDO} AND ${entre('c.DATA_CADASTRO', periodos, s)}, c.TOTAL_GERAL, 0)), 0) valor_lancados_${s},
+				SUM(${FATURADO} AND ${entre('c.DATA_CADASTRO', periodos, s)}) faturados_${s},
+				COALESCE(SUM(IF(${FATURADO} AND ${entre('c.DATA_CADASTRO', periodos, s)}, c.TOTAL_GERAL, 0)), 0) valor_faturados_${s}`;
+		}
+	}
+	// Prévia (um projeto): consulta direta; painel/resumo (todos): pelo vínculo pedido → projeto
+	if (codigo) {
+		return `SELECT ${Number(codigo)} projeto, ${somas} FROM ${PRI()}.cad_orca c
+			WHERE ${Number(codigo)} IN (c.ID_PROJETO, c.PROJETO_SERVICO_ID)${bloco.cond}`;
+	}
+	return `SELECT vp.projeto, ${somas} FROM ${pedidoProjeto()} vp JOIN ${PRI()}.cad_orca c ON c.CODIGO = vp.orc
+		WHERE 1 = 1${bloco.cond} GROUP BY vp.projeto`;
+}
+
+/** Ordens de produção por projeto (producoes ligadas a pedidos do projeto por ped_prod). bloco: ctx.ops. */
+function sqlOps(bloco, { codigo, periodos } = {}) {
+	const ABERTA = "p.SITUACAO = 'A'";
+	let somas = `COUNT(*) total, SUM(${ABERTA}) abertas, SUM(p.SITUACAO = 'E') encerradas,
+		SUM(${ABERTA} AND p.PREVISAO > '1900-01-01' AND DATE(p.PREVISAO) < ${HOJE()}) atrasadas`;
+	if (periodos) {
+		for (const s of ['p', 'a']) {
+			somas += `, SUM(${entre('DATE(p.INICIO)', periodos, s)}) iniciadas_${s},
+				SUM(p.SITUACAO = 'E' AND ${entre('DATE(p.TERMINO)', periodos, s)}) encerradas_${s}`;
+		}
+	}
+	return `SELECT op.projeto, ${somas}
+		FROM (SELECT DISTINCT vp.projeto, pp.PRODUCAO FROM ${PRO()}.ped_prod pp JOIN ${pedidoProjeto(codigo)} vp ON vp.orc = pp.PEDIDO) op
+		JOIN ${PRO()}.producoes p ON p.CODIGO = op.PRODUCAO WHERE 1 = 1${bloco.cond} GROUP BY op.projeto`;
+}
+
+/** Atividades por projeto (cadastro compartilhado, sem empresa): andamento e vencidas. */
+function sqlAtividades({ codigo, periodos } = {}) {
+	const FIM = preenchida('a.DATA_FIM_REAL');
+	const INICIO = preenchida('a.DATA_INICIO_REAL');
+	let somas = `COUNT(*) total, SUM(${FIM}) concluidas, SUM(${INICIO} AND NOT ${FIM}) em_andamento,
+		SUM(NOT ${INICIO} AND NOT ${FIM}) nao_iniciadas,
+		SUM(NOT ${FIM} AND ${preenchida('a.DATA_FIM_ESTIMADO')} AND a.DATA_FIM_ESTIMADO < ${HOJE()}) vencidas`;
+	if (periodos) for (const s of ['p', 'a']) somas += `, SUM(${FIM} AND ${entre('a.DATA_FIM_REAL', periodos, s)}) concluidas_${s}`;
+	return `SELECT a.LIG_ID_PROJETO projeto, ${somas} FROM ${PUB()}.projeto_atividades a
+		WHERE ${codigo ? `a.LIG_ID_PROJETO = ${Number(codigo)}` : 'a.LIG_ID_PROJETO > 0'} GROUP BY a.LIG_ID_PROJETO`;
 }
 
 const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 const dias = (de, ate) => Math.round((Date.parse(ate) - Date.parse(de)) / 86400000);
 
+// ---------- Leitura das linhas ----------
+const numerosTitulo = (l = {}) => ({
+	titulos: inteiro(l.titulos), total: valor(l.total), pago: valor(l.pago), aberto: valor(l.aberto), vencido: valor(l.vencido),
+	titulos_abertos: inteiro(l.titulos_abertos), titulos_vencidos: inteiro(l.titulos_vencidos),
+});
+const numerosVendas = (l = {}) => {
+	const quantidade = inteiro(l.quantidade);
+	const faturados = inteiro(l.faturados);
+	return {
+		quantidade, faturados, nao_faturados: quantidade - faturados, em_aberto: inteiro(l.em_aberto), aprovados: inteiro(l.aprovados),
+		cancelados: inteiro(l.cancelados), valor_total: valor(l.valor_total), valor_faturados: valor(l.valor_faturados),
+		valor_nao_faturados: valor(valor(l.valor_total) - valor(l.valor_faturados)),
+	};
+};
+const numerosOps = (l = {}) => ({ total: inteiro(l.total), abertas: inteiro(l.abertas), encerradas: inteiro(l.encerradas), atrasadas: inteiro(l.atrasadas) });
+const numerosAtividades = (l = {}) => Object.fromEntries(['total', 'concluidas', 'em_andamento', 'nao_iniciadas', 'vencidas'].map((k) => [k, inteiro(l[k])]));
+
+/** Contas a pagar e a receber do projeto (realizado do planejamento): { pagar, receber, saldo }. */
+async function financeiro(req, codigo, ctxPronto) {
+	const ctx = ctxPronto || await contexto(req, { blocos: ['pagar', 'receber'] });
+		const pagar = ctx.pagar.bloqueado ? ctx.pagar : numerosTitulo((await consultar(sqlPagar(ctx.pagar, { codigo })))[0]);
+	const receber = ctx.receber.bloqueado ? ctx.receber
+		: { ...numerosTitulo((await consultar(sqlReceber(ctx.receber, { codigo })))[0]), so_os_seus: ctx.receber.so_os_seus };
+	const saldo = pagar.bloqueado || receber.bloqueado ? null : valor(receber.pago - pagar.pago);
+	return { pagar, receber, saldo };
+}
+
+/** Orçamentos/pedidos do projeto (cad_orca.ID_PROJETO ou PROJETO_SERVICO_ID), com a visibilidade de Vendas. */
+async function vendas(req, codigo, produtosResumo, ctxPronto) {
+	const ctx = ctxPronto || await contexto(req, { blocos: ['vendas'], produtosResumo });
+	if (ctx.vendas.bloqueado) return ctx.vendas;
+	const [l] = await consultar(sqlVendas(ctx.vendas, { codigo }));
+	return { ...numerosVendas(l), so_os_seus: ctx.vendas.so_os_seus, so_produtos_do_resumo: ctx.vendas.so_produtos_do_resumo };
+}
+
+/** Atividades do projeto (cadastro compartilhado, sem empresa): andamento e vencidas. */
+async function atividades(codigo) {
+	const [l] = await consultar(sqlAtividades({ codigo }));
+	return numerosAtividades(l);
+}
+
 /** Resposta do GET /projeto/:id/resumo a partir do projeto já carregado (controllers/geral/projeto.js). */
 async function montar(req, p, regras) {
 	const h = hoje();
 	const atrasado = !!(p.data_fim_estimado && !p.data_fim_real && p.data_fim_estimado < h);
-	const [fin, vend, ativ] = await Promise.all([financeiro(req, p.id_projeto), vendas(req, p.id_projeto, regras.produtos_resumo), atividades(p.id_projeto)]);
+	const ctx = await contexto(req, { blocos: ['pagar', 'receber', 'vendas'], produtosResumo: regras.produtos_resumo });
+	const [fin, vend, ativ] = await Promise.all([financeiro(req, p.id_projeto, ctx), vendas(req, p.id_projeto, regras.produtos_resumo, ctx), atividades(p.id_projeto)]);
 	return {
 		codigo: p.id_projeto, descricao: p.descricao, ativo: p.ativo,
 		status: p.lig_id_status ? { codigo: p.lig_id_status, nome: p.nome_status || null } : null,
@@ -145,4 +297,8 @@ async function montar(req, p, regras) {
 	};
 }
 
-module.exports = { financeiro, vendas, atividades, montar, PERMISSOES };
+module.exports = {
+	financeiro, vendas, atividades, montar, PERMISSOES, contexto, bloqueado,
+	sqlPagar, sqlReceber, sqlVendas, sqlOps, sqlAtividades, lit, preenchida,
+	numerosTitulo, numerosVendas, numerosOps, numerosAtividades, hoje, dias, valor, inteiro,
+};

@@ -58,9 +58,28 @@ function DecodificaCampos(pedido){
 	return pedido
 }
 
+// Consultar orçamentos (017.03) ou pedidos (019.03): sem as duas, a lista responde 403 (antes mostrava os do próprio
+// vendedor). Exceções sem as duas: a separação do aplicativo (tela=separacao, com as permissões próprias do app) e a
+// escolha de pedidos do PPCP (tela=ppcp: gerador de OPs e importador de estrutura, com 424.02).
+const CAMINHO_VENDAS = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Venda &gt; 017 - Contratos (em aberto)/Orçamentos/Ordens de serviço &gt; Marcar Consultar Orçamentos (017.03), ou 019 - Contratos (finalizados)/Pedidos &gt; Marcar Consultar Pedidos (orig. de Orçamentos) (019.03)';
+async function podeListar(req) {
+	const pode = (c) => helper.verificarPermissao(c, req.userId);
+	const [orcamentos, pedidos] = await Promise.all([pode('017.03'), pode('019.03')]);
+	if (orcamentos || pedidos) return true;
+	const tela = String((req.query && req.query.tela) || '');
+	if (tela === 'separacao') return true;
+	if (tela === 'ppcp') return pode('424.02');
+	return false;
+}
+
 module.exports.index = async function(req, res) {
+	if (!(await podeListar(req))) {
+		return res.status(403).json({ message: `Você não tem permissão para consultar orçamentos e pedidos de venda.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_VENDAS}</small>` });
+	}
 	try{
 		let params = req.query
+		// Empresas liberadas e "ver de outros vendedores" na consulta (services/vendas/pedidos.js list)
+		Object.defineProperty(params, 'req', { value: req, enumerable: false });
 		params.user = {
 			id: req.userId,
 			supervisor: req.supervisor,
@@ -79,6 +98,7 @@ module.exports.index = async function(req, res) {
 		const pode_editar = isSupervisor || await helper.verificarPermissao('017.03', req.userId);
 		res.json({ "total": pedidos.total, "data": pedidos, "pode_editar": pode_editar })
 	}catch(erro){
+		console.error("Erro ao listar pedidos:", erro && erro.message);
 		res.status(500).send({erro})
 	}
 }
@@ -337,6 +357,8 @@ module.exports.configuracao_impressao = async function (req, res) {
  */
 module.exports.imprimir = async function (req, res) {
     try {
+        // Visível ao usuário e com a permissão de imprimir do desktop (017.09 / 019.08), como o POST /pedidos_venda/:id/email
+        if (!(await require('./pedido_venda_acoes').conferirImpressao(req, res, req.params.id))) return;
         const enviarWhatsapp = req.query.whatsapp === 'true';
         const options = {
             host: bancoEmpresa.config('API_HOST'),
@@ -393,7 +415,12 @@ async function enviarImpressaoWhatsapp(req, html) {
     else if (r[0]) console.log(`Pedido ${req.params.id} não enviado por WhatsApp: ${r[0].motivo}`);
 }
 
+/**
+ * POST /pedido/enviar_email { codigo, email } — rota antiga (a web usa POST /pedidos_venda/:id/email). Confere a
+ * visibilidade e a permissão de imprimir do desktop (017.09 / 019.08) antes de enviar.
+ */
 module.exports.enviar_email = async function (req, res) {
+	if (!(await require('./pedido_venda_acoes').conferirImpressao(req, res, req.body && req.body.codigo))) return;
 	const params = {
 		...req.body,
 		codigo: helper.verificarDecodificarPk(req.body.codigo),

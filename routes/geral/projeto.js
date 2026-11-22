@@ -2,6 +2,7 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var projeto = require("../../controllers/geral/projeto");
+var carteira = require("../../controllers/geral/projeto_carteira");
 
 /* GET projetos */
 router.get('/', verificarjwt, (req, res) => {
@@ -45,6 +46,42 @@ router.get('/status', verificarjwt, (req, res) => {
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Status de projeto: cad_status com "Projetos" marcado (como o combo do desktop), ativos primeiro: <code>{ total, data: [{ codigo, descricao, cor, ativo }] }</code>.` */
 	projeto.status(req, res);
+});
+
+/* GET tela inicial do módulo Projetos (carteira) */
+router.get('/painel', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Tela inicial do módulo Projetos: a carteira de projetos em blocos.<br><br>
+            <code>hoje</code> (posição de hoje: projetos, atrasados, a vencer em 30 dias, andamento, por status, meus projetos, contas a receber/pagar em aberto e vencidas, saldo, orçamentos/pedidos, OPs, atividades vencidas), <code>no_periodo</code> (cada número com <code>{ valor, anterior, variacao }</code> do período anterior), <code>acompanhar</code> (atrasados, pago acima do custo estimado, atividades vencidas, sem status/responsável/interessados/prazo) e <code>carteira</code> (recebimentos, pagamentos, orçamentos/pedidos e OPs por projeto, os <code>limite</code> primeiros), com o <code>papel</code> do usuário em cada projeto.<br><br>
+            Exige 1023.01 (403). Cada bloco exige a permissão da tela de origem (115.01, 102.01, 017.03 ou 019.03, 424.01, 1033.01): sem ela volta <code>{ bloqueado: true, permissao, mensagem }</code>. Só o movimento das empresas liberadas ao usuário; títulos agrupados contados uma vez; cancelados fora.` */
+        /* #swagger.parameters['periodo'] = { in: 'query', type: 'string', description: 'mes (padrão: do dia 1º até hoje), mes_anterior, ano, 30d ou personalizado (com data_inicial e data_final).', example: 'mes' } */
+        /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', description: 'Período personalizado (AAAA-MM-DD).' } */
+        /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', description: 'Período personalizado (AAAA-MM-DD).' } */
+        /* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', description: 'Só o movimento desta empresa (404 se não estiver liberada).' } */
+        /* #swagger.parameters['ativo'] = { in: 'query', type: 'string', description: 'S (padrão), N ou todos.' } */
+        /* #swagger.parameters['status'] = { in: 'query', type: 'string', description: 'Códigos de status separados por vírgula; "sem" = sem status.' } */
+        /* #swagger.parameters['responsavel'] = { in: 'query', type: 'string', description: 'eu, sem, todos ou o código do colaborador.' } */
+        /* #swagger.parameters['meus'] = { in: 'query', type: 'string', description: '1 = só os projetos em que o usuário é responsável ou interessado.' } */
+        /* #swagger.parameters['limite'] = { in: 'query', type: 'integer', description: 'Itens de cada lista (padrão 10, até 50).' } */
+	carteira.painel(req, res);
+});
+
+/* GET Resumo dos projetos (uma linha por projeto) */
+router.get('/resumo_projetos', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Projetos > Resumo dos projetos (o TFRM_ConsultaResumoProjeto do desktop, calculado na hora): por projeto, pedidos faturados e não faturados, vendas, a pagar/pago, a receber/recebido, saldo, OPs, atividades vencidas, status, responsável e o papel do usuário. Devolve <code>{ total, data, totais, bloqueios, so_os_seus }</code>.<br><br>
+            Exige 1023.01 (403). Colunas de um bloco sem a permissão da tela de origem vêm null e o bloco aparece em <code>bloqueios</code>. Aceita os filtros do painel (empresa, ativo, status, responsavel, meus) e texto, cliente_id, cadastro_inicial/cadastro_final, avancado (catálogo em /projeto/resumo_projetos/filtros; 422 se inválido), ordem, offset/limit (-1 = todos) e somente_total=1.` */
+	carteira.resumoProjetos(req, res);
+});
+
+/* GET catálogo do filtro avançado do Resumo dos projetos */
+router.get('/resumo_projetos/filtros', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Catálogo do filtro avançado do Resumo dos projetos: <code>campos</code> (os de blocos sem permissão ficam fora) e <code>atalhos</code>.` */
+	carteira.filtrosResumo(req, res);
 });
 
 /* GET resumo do projeto (prévia da listagem) */
