@@ -46,6 +46,10 @@ const COMISSOES = {
 };
 const SITUACOES_VENDA = { EA: 'Em aberto', RE: 'Reprovado', AI: 'Aprovado', AP: 'Aprovado parcial', FP: 'Faturado parcial', FI: 'Faturado', BM: 'Baixado', CA: 'Cancelado' };
 const TIPOS_VENDA = { 1: 'Orçamento', 2: 'Orçamento (gerado fora do sistema)', 3: 'Ordem de serviço', 4: 'Contrato', 5: 'Devolução' };
+// O orçamento aprovado é o pedido de venda: o nome do tipo acompanha a situação (o pedido não é outro registro no SAX)
+const PEDIDO = new Set(['AI', 'AP', 'FP', 'FI', 'BM']);
+const tipoVenda = (tipo, situacao) => ((Number(tipo) === 1 || Number(tipo) === 2) && PEDIDO.has(situacao)
+	? (Number(tipo) === 2 ? 'Pedido (gerado fora do sistema)' : 'Pedido') : TIPOS_VENDA[tipo] || null);
 // Grupo de situação das seções de orçamentos/pedidos (decisão 12)
 const GRUPOS_VENDA = {
 	em_aberto: "c.SITUACAO = 'EA'", reprovados: "c.SITUACAO = 'RE'", a_faturar: "c.SITUACAO IN ('AI', 'AP')",
@@ -523,7 +527,7 @@ async function orcamentosPedidos(base, q) {
 			WHERE ${where} ORDER BY c.DATA_CADASTRO DESC, c.CODIGO DESC${pg.sql}`),
 	]);
 	return lista(pg, t[0] && t[0].total, itens.map((l) => ({
-		numero: n(l.numero), tipo: n(l.tipo), tipo_nome: TIPOS_VENDA[l.tipo] || null, situacao: l.situacao, situacao_nome: SITUACOES_VENDA[l.situacao] || l.situacao,
+		numero: n(l.numero), tipo: n(l.tipo), tipo_nome: tipoVenda(l.tipo, l.situacao), situacao: l.situacao, situacao_nome: SITUACOES_VENDA[l.situacao] || l.situacao,
 		empresa: n(l.empresa), data: l.data, valor: r2(l.valor), vinculo: l.vinculo,
 		cliente: l.cliente_codigo > 0 ? { codigo: n(l.cliente_codigo), nome: l.cliente_nome || null, fantasia: l.cliente_fantasia || null } : null,
 		vendedor: l.vendedor_codigo ? { codigo: n(l.vendedor_codigo), nome: l.vendedor_nome || null } : null,
@@ -693,4 +697,4 @@ module.exports.secao = async function (req, res) {
 	}
 };
 
-module.exports._interno = { periodo, prazo, series, SECOES, COMISSOES, sqlComissoes, sqlComissoesPgto, sqlNotasCompartilhadas, modoComissao, sqlCustos, sqlSerie };
+module.exports._interno = { tipoVenda, periodo, prazo, series, SECOES, COMISSOES, sqlComissoes, sqlComissoesPgto, sqlNotasCompartilhadas, modoComissao, sqlCustos, sqlSerie };

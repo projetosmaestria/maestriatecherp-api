@@ -475,3 +475,16 @@ describe('busca de projetos (GET /projeto)', () => {
 		expect(Projeto.findAll.mock.calls[0][0].order[0]).toEqual(['id_projeto', 'DESC']);
 	});
 });
+
+describe('nome do tipo em orçamentos e pedidos', () => {
+	test('orçamento aprovado, faturado ou baixado aparece como Pedido; os demais mantêm o tipo', () => {
+		const { tipoVenda } = require('../../controllers/geral/projeto_analise')._interno;
+		expect(tipoVenda(1, 'EA')).toBe('Orçamento');
+		expect(tipoVenda(1, 'RE')).toBe('Orçamento');
+		expect(tipoVenda(1, 'AI')).toBe('Pedido');
+		expect(tipoVenda(1, 'FI')).toBe('Pedido');
+		expect(tipoVenda(2, 'AP')).toBe('Pedido (gerado fora do sistema)');
+		expect(tipoVenda(3, 'AI')).toBe('Ordem de serviço');
+		expect(tipoVenda(9, 'AI')).toBeNull();
+	});
+});
