@@ -104,7 +104,8 @@ describe('painel: blocos e permissões das telas de origem', () => {
 		['receber', ['102.01'], /ct_receb x/],
 		['vendas', ['017.03', '019.03'], /cad_orca c/],
 		['ops', ['424.01'], /producoes p/],
-		['atividades', ['1033.01'], /projeto_atividades a/],
+		// O custo estimado da carteira (CUSTO_ESTIMADO_SQL, apelido ae) usa o das atividades quando o planejamento está vazio
+		['atividades', ['1033.01'], /projeto_atividades a\b/],
 	])('bloco %s sem %j: bloqueado com o caminho e a tabela nem é consultada', async (bloco, codigos, tabela) => {
 		sem(...codigos);
 		if (bloco === 'receber') receber.acessoRecebimentos.mockImplementation(async () => ({ permitido: false }));
@@ -165,17 +166,19 @@ describe('mesmas regras da prévia do projeto', () => {
 		expect(corpo(resumo.sqlVendas(ctx.vendas, { codigo: 7 }))).toBe(corpo(resumo.sqlVendas(ctx.vendas)));
 		expect(resumo.sqlVendas(ctx.vendas)).toMatch("SUM(c.SITUACAO <> 'CA') quantidade");
 		expect(resumo.sqlVendas(ctx.vendas)).toMatch('UNION SELECT CODIGO orc, PROJETO_SERVICO_ID projeto');
-		expect(resumo.sqlVendas(ctx.vendas).endsWith(`${ctx.vendas.cond} GROUP BY vp.projeto`)).toBe(true);
+		expect(resumo.sqlVendas(ctx.vendas)).toMatch(`${ctx.vendas.cond} GROUP BY vp.projeto) v LEFT JOIN (`);
+		// Notas de venda dos pedidos do projeto, com a mesma visibilidade de Vendas
+		expect(resumo.sqlVendas(ctx.vendas)).toMatch(`pn.COMP_VEND = 'V' WHERE c.SITUACAO <> 'CA'${ctx.vendas.cond}) z`);
 		expect(resumo.sqlVendas(ctx.vendas, { codigo: 7 })).toMatch(ctx.vendas.cond);
 	});
 
 	test('o mesmo projeto tem os mesmos números na prévia e no Resumo dos projetos', async () => {
 		const RECEBER = { titulos: 3, total: '1000', pago: '400.5', aberto: '599.5', vencido: '100', titulos_abertos: 2, titulos_vencidos: 1 };
 		const PAGAR = { titulos: 1, total: '250', pago: '250', aberto: '0', vencido: '0', titulos_abertos: 0, titulos_vencidos: 0 };
-		const VENDAS = { quantidade: 3, faturados: 1, valor_total: '900', valor_faturados: '300', cancelados: 1 };
+		const VENDAS = { quantidade: 3, pedidos: 2, valor_vendido: '700', faturados: 1, valor_total: '900', valor_faturados: '300', aprovados: 1, valor_aprovados: '400', em_aberto: 1, valor_em_aberto: '200', cancelados: 1, valor_faturado_nf: '310' };
 		quando(/ct_receb x WHERE x\.ID_PROJETO = 7/, [RECEBER]);
 		quando(/ct_pagar x WHERE x\.ID_PROJETO = 7/, [PAGAR]);
-		quando(/FROM teste_principal\.cad_orca c\s+WHERE 7 IN/, [VENDAS]);
+		quando(/FROM teste_principal\.cad_orca c\s+WHERE \(c\.ID_PROJETO = 7 OR/, [VENDAS]);
 		const req = { userId: 9 };
 		const ctx = await resumo.contexto(req, { blocos: ['pagar', 'receber', 'vendas'], produtosResumo: false });
 		const fin = await resumo.financeiro(req, 7, ctx);
@@ -184,14 +187,17 @@ describe('mesmas regras da prévia do projeto', () => {
 		quando(/ORDER BY projeto\.ID_PROJETO DESC/, [{
 			codigo: 7, descricao: 'Obra fictícia', ativo: 'S', papel: 'ambos', atrasado: 'N', dias_atraso: 0,
 			a_receber: RECEBER.aberto, recebido: RECEBER.pago, receber_vencido: RECEBER.vencido, a_pagar: PAGAR.aberto, pago: PAGAR.pago,
-			saldo: Number(RECEBER.pago) - Number(PAGAR.pago), pedidos_total: VENDAS.quantidade, pedidos_faturados: VENDAS.faturados,
-			pedidos_nao_faturados: VENDAS.quantidade - VENDAS.faturados, vendas_total: VENDAS.valor_total, vendas_faturadas: VENDAS.valor_faturados,
+			saldo: Number(RECEBER.pago) - Number(PAGAR.pago), pedidos_total: VENDAS.pedidos, pedidos_faturados: VENDAS.faturados,
+			pedidos_nao_faturados: VENDAS.aprovados, vendas_total: VENDAS.valor_vendido, vendas_faturadas: VENDAS.valor_faturados, faturado_nf: VENDAS.valor_faturado_nf,
+			orcamentos_abertos: VENDAS.em_aberto, valor_orcamentos_abertos: VENDAS.valor_em_aberto,
 		}]);
 		quando(/SELECT COUNT\(\*\) total, SUM/, [{ total: 1 }]);
 		const r = await pedir(carteira.resumoProjetos, { query: { texto: '7,' } });
 		const l = r.body.data[0];
 		expect(l).toMatchObject({ recebido: fin.receber.pago, a_receber: fin.receber.aberto, receber_vencido: fin.receber.vencido, pago: fin.pagar.pago, a_pagar: fin.pagar.aberto, saldo: fin.saldo });
-		expect(l).toMatchObject({ pedidos_total: vend.quantidade, pedidos_faturados: vend.faturados, pedidos_nao_faturados: vend.nao_faturados, vendas_total: vend.valor_total, vendas_faturadas: vend.valor_faturados });
+		expect(l).toMatchObject({ pedidos_total: vend.pedidos, pedidos_faturados: vend.faturados, pedidos_nao_faturados: vend.nao_faturados, vendas_total: vend.valor_vendido, vendas_faturadas: vend.valor_faturados, faturado_nf: vend.valor_faturado_nf, orcamentos_abertos: vend.em_aberto, valor_orcamentos_abertos: vend.valor_em_aberto });
+		// Decisão 12: "não faturados" são só os pedidos aprovados (o orçamento em aberto fica à parte)
+		expect(vend).toMatchObject({ nao_faturados: 1, valor_nao_faturados: 400, em_aberto: 1, pedidos: 2, valor_vendido: 700 });
 		expect(vend.cancelados).toBe(1);
 		// As tabelas derivadas do resumo são as mesmas consultas da prévia, sem o alvo
 		const sql = sqls(/ORDER BY projeto\.ID_PROJETO DESC/)[0];

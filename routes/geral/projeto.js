@@ -3,13 +3,14 @@ var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var projeto = require("../../controllers/geral/projeto");
 var carteira = require("../../controllers/geral/projeto_carteira");
+var analise = require("../../controllers/geral/projeto_analise");
 
 /* GET projetos */
 router.get('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Lista os projetos — Financeiro > Cadastros > Projetos e modais de busca de outras telas.<br><br>
-            Cada registro traz também <code>nome_cliente</code>, <code>nome_responsavel</code>, <code>nome_centro_custo</code>, <code>nome_status</code> e <code>qtd_lancamentos</code> (contas a pagar e a receber das empresas liberadas para o usuário).<br><br>
+            Cada registro traz também <code>nome_cliente</code>, <code>nome_responsavel</code>, <code>nome_centro_custo</code>, <code>nome_status</code>, <code>cor_status</code>, <code>papel</code> (responsavel, interessado, ambos ou null), <code>atrasado</code>/<code>dias_atraso</code> e <code>qtd_lancamentos</code> (contas a pagar e a receber das empresas liberadas para o usuário).<br><br>
             <b>Exemplo</b> — projetos ativos: <code>GET /projeto?ativo=S</code>` */
         /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular (paginação). Padrão: 0.', example: 0 } */
         /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima de registros. Padrão: 100. Use -1 para trazer todos.', example: 100 } */
@@ -21,6 +22,8 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON; catálogo em GET /projeto/filtros). 422 se inválido.' } */
         /* #swagger.parameters['somente_total'] = { in: 'query', type: 'string', description: '1 devolve só { total }.' } */
         /* #swagger.parameters['colunas'] = { in: 'query', type: 'string', description: 'Colunas da grid (catálogo em grid_preferencia/projetos), devolvidas como col_<chave>.' } */
+        /* #swagger.parameters['meus'] = { in: 'query', type: 'string', description: '1 = só os projetos em que o usuário é responsável ou interessado.' } */
+        /* #swagger.parameters['codigos'] = { in: 'query', type: 'string', description: 'Códigos separados por vírgula (até 50; ex.: os projetos recentes do usuário), devolvidos nessa ordem.' } */
 	projeto.index(req, res);
 });
 
@@ -82,6 +85,35 @@ router.get('/resumo_projetos/filtros', verificarjwt, (req, res) => {
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Catálogo do filtro avançado do Resumo dos projetos: <code>campos</code> (os de blocos sem permissão ficam fora) e <code>atalhos</code>.` */
 	carteira.filtrosResumo(req, res);
+});
+
+/* GET Painel do projeto (análise de um projeto) */
+router.get('/:id/analise', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Projetos > Consultas > Painel do projeto: andamento e resultado de um projeto.<br><br>
+            <code>projeto</code> (faixa: status com a cor, cliente, responsável, papel do usuário, prazos, planejamento), <code>andamento</code> (prazo %, atividades e % concluído, avanço físico × tempo, esforço, OPs, a faturar), <code>resultado</code> (receita estimada × vendida × faturada pelas notas × recebida; custo estimado × pago com estouro; margens prevista, realizada e projetada; saldo; a receber/a pagar em aberto e vencidos; vendas por situação com custo; comissões), <code>no_periodo</code> (com inicio/fim), <code>series</code> (mensal: recebido, pago, a receber, a pagar, saldo acumulado e previsto), <code>previsto_realizado</code>, <code>permissoes</code> e <code>bloqueios</code>.<br><br>
+            Exige 1023.01 (403); 404 para projeto inexistente ou empresa não liberada. Blocos com a permissão da tela de origem (115.01, 102.01, 017.03/019.03, 424.01, 1033.01; comissões 365.01): sem ela volta <code>{ bloqueado: true, permissao, mensagem }</code>. Realizado = valor efetivamente pago/recebido; só as empresas liberadas.` */
+        /* #swagger.parameters['inicio'] = { in: 'query', type: 'string', description: 'Início do período (AAAA-MM-DD), opcional; com fim. Vale para no_periodo e para as seções.' } */
+        /* #swagger.parameters['fim'] = { in: 'query', type: 'string', description: 'Fim do período (AAAA-MM-DD).' } */
+        /* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', description: 'Só o movimento desta empresa (404 se não estiver liberada).' } */
+	analise.analise(req, res);
+});
+
+/* GET seção do Painel do projeto (lista leve paginada) */
+router.get('/:id/analise/:secao', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Lista de uma seção do Painel do projeto: recebimentos, pagamentos, orcamentos_pedidos, ops, atividades, equipe, vendas_vendedor ou sem_atividade. Devolve <code>{ secao, total, limit, offset, itens, totais }</code> (equipe e sem_atividade têm formato próprio).<br><br>
+            Mesmas permissões e empresas da análise: seção sem a permissão da tela de origem responde 403 com o caminho; comissões por vendedor só com 365.01.` */
+        /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Padrão 20, até 1000; -1 = todos (exportação).' } */
+        /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Paginação.' } */
+        /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'Títulos: aberto, vencido ou pago. Orçamentos/pedidos: em_aberto, reprovados, a_faturar, faturados, baixa_manual, cancelados ou vendidos (padrão: todos menos cancelados). OPs: abertas, encerradas ou atrasadas.' } */
+        /* #swagger.parameters['atividade'] = { in: 'query', type: 'integer', description: 'Títulos de uma atividade.' } */
+        /* #swagger.parameters['inicio'] = { in: 'query', type: 'string', description: 'Período (AAAA-MM-DD), com fim.' } */
+        /* #swagger.parameters['fim'] = { in: 'query', type: 'string', description: 'Período (AAAA-MM-DD).' } */
+        /* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', description: 'Só o movimento desta empresa.' } */
+	analise.secao(req, res);
 });
 
 /* GET resumo do projeto (prévia da listagem) */

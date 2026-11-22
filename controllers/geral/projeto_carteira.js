@@ -223,15 +223,19 @@ module.exports.painel = async function (req, res) {
 		const lista = (sql) => consultar(`${sql} LIMIT ${limite}`).then((linhas) => linhas);
 
 		const COL = {
-			titulo: ['titulos', 'total', 'pago', 'aberto', 'vencido', 'titulos_abertos', 'titulos_vencidos', 'pago_p', 'titulos_pagos_p', 'vence_p', 'pago_a', 'titulos_pagos_a', 'vence_a'],
-			vendas: ['quantidade', 'valor_total', 'faturados', 'valor_faturados', 'em_aberto', 'aprovados', 'cancelados', 'lancados_p', 'valor_lancados_p', 'faturados_p', 'valor_faturados_p', 'lancados_a', 'valor_lancados_a', 'faturados_a', 'valor_faturados_a'],
+			titulo: ['titulos', 'total', 'pago', 'valor_pagos', 'titulos_pagos', 'descontos', 'acrescimos', 'aberto', 'vencido', 'titulos_abertos', 'titulos_vencidos', 'pago_p', 'titulos_pagos_p', 'vence_p', 'pago_a', 'titulos_pagos_a', 'vence_a'],
+			vendas: ['quantidade', 'valor_total', 'pedidos', 'valor_vendido', 'faturados', 'valor_faturados', 'em_aberto', 'valor_em_aberto', 'reprovados', 'valor_reprovados',
+				'aprovados', 'valor_aprovados', 'baixa_manual', 'valor_baixa_manual', 'cancelados', 'notas', 'valor_faturado_nf', 'valor_faturado_nf_p', 'valor_faturado_nf_a',
+				'lancados_p', 'valor_lancados_p', 'faturados_p', 'valor_faturados_p', 'lancados_a', 'valor_lancados_a', 'faturados_a', 'valor_faturados_a'],
 			ops: ['total', 'abertas', 'encerradas', 'atrasadas', 'iniciadas_p', 'encerradas_p', 'iniciadas_a', 'encerradas_a'],
 			atividades: ['total', 'concluidas', 'em_andamento', 'nao_iniciadas', 'vencidas', 'concluidas_p', 'concluidas_a'],
 		};
 		const MOV_TITULO = '(d.pago_p > 0 OR d.aberto > 0)';
 		const MOV_VENDAS = '(d.quantidade > 0 OR d.lancados_p > 0)';
 		const MOV_OPS = '(d.abertas > 0 OR d.iniciadas_p > 0 OR d.encerradas_p > 0)';
-		const ESTOURO = 'projeto.CUST_ESTIMADO > 0 AND d.pago > projeto.CUST_ESTIMADO';
+		// Custo estimado do planejamento ou, vazio, das atividades (decisão 13); pago = valor efetivamente pago (decisão 11)
+		const CUSTO_EST = R.CUSTO_ESTIMADO_SQL();
+		const ESTOURO = `${CUSTO_EST} > 0 AND d.pago > ${CUSTO_EST}`;
 		const consultas = {
 			projetos: consultar(`SELECT COUNT(*) total, SUM(${E.atrasado}) atrasados,
 					SUM(${R.preenchida('projeto.DATA_FIM_ESTIMADO')} AND projeto.DATA_FIM_ESTIMADO >= ${hoje} AND projeto.DATA_FIM_ESTIMADO <= DATE_ADD(${hoje}, INTERVAL 30 DAY) AND NOT ${FIM}) a_vencer_30d,
@@ -259,7 +263,7 @@ module.exports.painel = async function (req, res) {
 			consultas[`${b}Total`] = consultar(`SELECT COUNT(*) projetos, SUM(${MOV_TITULO}) com_movimento, ${somas(COL.titulo)}${extra} ${JUNTAR(b)} ${W}`);
 			consultas[`${b}Lista`] = lista(`SELECT ${ITEM}, d.* ${JUNTAR(b)} ${W} AND ${MOV_TITULO} ORDER BY d.pago_p DESC, d.vencido DESC, d.aberto DESC, projeto.ID_PROJETO DESC`);
 		}
-		if (lib('pagar')) consultas.estouro = lista(`SELECT ${ITEM}, d.pago, projeto.CUST_ESTIMADO custo_estimado ${JUNTAR('pagar')} ${W} AND ${ESTOURO} ORDER BY d.pago - projeto.CUST_ESTIMADO DESC`);
+		if (lib('pagar')) consultas.estouro = lista(`SELECT ${ITEM}, d.pago, ${CUSTO_EST} custo_estimado ${JUNTAR('pagar')} ${W} AND ${ESTOURO} ORDER BY d.pago - ${CUSTO_EST} DESC`);
 		if (lib('vendas')) {
 			consultas.vendasTotal = consultar(`SELECT COUNT(*) projetos, SUM(${MOV_VENDAS}) com_movimento, ${somas(COL.vendas)} ${JUNTAR('vendas')} ${W}`);
 			consultas.vendasLista = lista(`SELECT ${ITEM}, d.* ${JUNTAR('vendas')} ${W} AND ${MOV_VENDAS} ORDER BY d.valor_lancados_p DESC, d.valor_total - d.valor_faturados DESC, projeto.ID_PROJETO DESC`);
@@ -317,6 +321,7 @@ module.exports.painel = async function (req, res) {
 				pagar: pagarT ? { pago: comparar(pagarT, 'pago', true), titulos: comparar(pagarT, 'titulos_pagos'), a_vencer: comparar(pagarT, 'vence', true) } : ctx.pagar,
 				vendas: vendasT ? {
 					lancados: comparar(vendasT, 'lancados'), valor_lancado: comparar(vendasT, 'valor_lancados', true),
+					valor_faturado_nf: comparar(vendasT, 'valor_faturado_nf', true),
 					faturados: comparar(vendasT, 'faturados'), valor_faturado: comparar(vendasT, 'valor_faturados', true),
 				} : ctx.vendas,
 				ops: opsT ? { iniciadas: comparar(opsT, 'iniciadas'), encerradas: comparar(opsT, 'encerradas') } : ctx.ops,
@@ -351,8 +356,10 @@ module.exports.painel = async function (req, res) {
 // ---------- Resumo dos projetos ----------
 // Colunas numéricas somadas no rodapé (totais de todos os projetos filtrados, como o painel de totais do desktop)
 const TOTAIS = ['pedidos_faturados', 'pedidos_nao_faturados', 'pedidos_total', 'vendas_total', 'vendas_faturadas', 'vendas_nao_faturadas',
+	'orcamentos_abertos', 'valor_orcamentos_abertos', 'orcamentos_reprovados', 'pedidos_baixa_manual', 'faturado_nf',
 	'a_pagar', 'pago', 'pagar_vencido', 'a_receber', 'recebido', 'receber_vencido', 'saldo', 'ops_abertas', 'ops_atrasadas', 'atividades_vencidas'];
-const MOEDA = new Set(['vendas_total', 'vendas_faturadas', 'vendas_nao_faturadas', 'a_pagar', 'pago', 'pagar_vencido', 'a_receber', 'recebido', 'receber_vencido', 'saldo', 'custo_estimado']);
+const MOEDA = new Set(['vendas_total', 'vendas_faturadas', 'vendas_nao_faturadas', 'valor_orcamentos_abertos', 'faturado_nf',
+	'a_pagar', 'pago', 'pagar_vencido', 'a_receber', 'recebido', 'receber_vencido', 'saldo', 'custo_estimado']);
 
 /** Linha do resumo (campos planos, para a grid e a exportação). */
 function linhaResumo(l, liberados) {
@@ -431,7 +438,7 @@ module.exports.resumoProjetos = async function (req, res) {
 		const offset = Math.max(parseInt(q.offset, 10) || 0, 0);
 		const pagina = limit > 0 ? ` LIMIT ${Math.min(limit, 1000)} OFFSET ${offset}` : '';
 		const linhas = await consultar(`SELECT ${campoItem(n(req.userId), E)},
-				${dataSql('projeto.DATA_CADASTRO', 'data_cadastro')}, projeto.CUST_ESTIMADO custo_estimado, projeto.RECE_ESTIMADO receita_estimada,
+				${dataSql('projeto.DATA_CADASTRO', 'data_cadastro')}, ${R.CUSTO_ESTIMADO_SQL()} custo_estimado, projeto.RECE_ESTIMADO receita_estimada,
 				(SELECT CONCAT(TRIM(cc.CIDADE), IF(TRIM(cc.ESTADO) <> '', CONCAT('/', TRIM(cc.ESTADO)), '')) FROM ${PUB()}.cad_clie cc WHERE cc.CODIGO = projeto.LIG_ID_CLIENTE AND projeto.LIG_ID_CLIENTE > 0) cliente_cidade,
 				${Object.keys(cat.BLOCO_DA_EXPRESSAO).map((k) => `${expr(k)} ${k}`).join(', ')}
 			${FROM} ORDER BY ${ordem}${pagina}`);

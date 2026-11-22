@@ -59,6 +59,16 @@ const ORDENACOES = {
 // Nomes dos vínculos e lançamentos do projeto (contas a pagar e a receber das empresas liberadas para o usuário;
 // filial: condição de filiais_usuario sobre o apelido "x")
 const QTD_LANCAMENTOS = (filial = '') => `((SELECT COUNT(*) FROM ${FINANCEIRO}.ct_pagar x WHERE x.ID_PROJETO = projeto.ID_PROJETO${filial}) + (SELECT COUNT(*) FROM ${FINANCEIRO}.ct_receb x WHERE x.ID_PROJETO = projeto.ID_PROJETO${filial}))`;
+// Cartão da busca de projetos (Painel do projeto): papel do usuário, atraso e cor do status
+const CARTAO_BUSCA = (usuario) => {
+	const atrasado = `(projeto.DATA_FIM_ESTIMADO > '1900-01-01' AND projeto.DATA_FIM_ESTIMADO < CURDATE() AND NOT (projeto.DATA_FIM_REAL IS NOT NULL AND projeto.DATA_FIM_REAL > '1900-01-01'))`;
+	return [
+		[Sequelize.literal(require('./projeto_carteira')._interno.PAPEL(Number(usuario) || 0)), 'papel'],
+		[Sequelize.literal(`IF(${atrasado}, 'S', 'N')`), 'atrasado'],
+		[Sequelize.literal(`IF(${atrasado}, DATEDIFF(CURDATE(), projeto.DATA_FIM_ESTIMADO), 0)`), 'dias_atraso'],
+		[Sequelize.literal(`(SELECT st.COR FROM ${PUBLICO}.cad_status st WHERE st.CODIGO = projeto.LIG_ID_STATUS AND projeto.LIG_ID_STATUS > 0)`), 'cor_status'],
+	];
+};
 const EXTRAS = (filial = '') => [
 	[Sequelize.literal(filtrosProjeto.NOME.cliente()), 'nome_cliente'],
 	[Sequelize.literal(filtrosProjeto.NOME.responsavel()), 'nome_responsavel'],
@@ -532,6 +542,14 @@ module.exports.index = async function (req, res) {
 		if (q.data_final) where.push({ data_cadastro: { [Op.lte]: q.data_final } });
 		if (Number(q.cliente_id) > 0) where.push({ lig_id_cliente: Number(q.cliente_id) });
 		if (Number(q.status_id) > 0) where.push({ lig_id_status: Number(q.status_id) });
+		// Busca do Painel do projeto: meus=1 = responsável ou interessado (a regra da carteira); codigos=1,2,3 = os projetos
+		// recentes do usuário (guardados no navegador), devolvidos na ordem pedida
+		const u = Number(req.userId) || 0;
+		if (['1', 'S', 's', 'true', 'sim'].includes(String(q.meus || ''))) {
+			where.push(Sequelize.literal(`(COALESCE(projeto.LIG_ID_RESPONSAVEL, 0) = ${u} OR EXISTS (SELECT 1 FROM ${PUBLICO}.projeto_interessado ip WHERE ip.LIG_ID_PROJETO = projeto.ID_PROJETO AND ip.LIG_ID_COLABORADOR = ${u}))`));
+		}
+		const codigos = String(q.codigos || '').split(',').map((c) => Number(helper.verificarDecodificarPk(c.trim()))).filter((c) => Number.isInteger(c) && c > 0).slice(0, 50);
+		if (q.codigos !== undefined && q.codigos !== '') where.push({ id_projeto: codigos.length ? { [Op.in]: codigos } : 0 });
 
 		// Movimento só das empresas liberadas para o usuário (Colaboradores > Liberação de filial)
 		const filial = await filiais.condicao(req, 'x.FILIAL');
@@ -555,7 +573,7 @@ module.exports.index = async function (req, res) {
 		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas, permitido).filter((c) => catalogo[c].sql) : [];
 
 		// Ordem: JSON [{campo, ordem}] ou objeto (modais antigos); padrão: código decrescente (como antes)
-		let order = [['id_projeto', 'DESC']];
+		let order = codigos.length ? [[Sequelize.literal(`FIELD(projeto.ID_PROJETO, ${codigos.join(',')})`), 'ASC']] : [['id_projeto', 'DESC']];
 		try {
 			let pedida = typeof q.ordem === 'string' ? JSON.parse(q.ordem || '[]') : q.ordem;
 			if (pedida && !Array.isArray(pedida)) pedida = [pedida];
@@ -568,7 +586,7 @@ module.exports.index = async function (req, res) {
 			}
 		} catch (e) { /* ordem inválida: usa a padrão */ }
 
-		const atributos = [...EXTRAS(filial), ...extras.map((c) => [Sequelize.literal(catalogo[c].sql), `col_${c}`])];
+		const atributos = [...EXTRAS(filial), ...CARTAO_BUSCA(u), ...extras.map((c) => [Sequelize.literal(catalogo[c].sql), `col_${c}`])];
 		const condicao = { where: { [Op.and]: where }, order, attributes: { include: atributos } };
 		const limit = q.limit === undefined || q.limit === '' ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
@@ -727,5 +745,9 @@ module.exports.delete = async function (req, res) {
 		res.status(500).send({ erro: erro.message || erro });
 	}
 }
+
+// Leitura completa e regras do cadastro, usadas também pelo Painel do projeto (./projeto_analise.js)
+module.exports.carregar = carregar;
+module.exports.regrasCadastro = regras;
 
 module.exports._interno = { montarDados, lerTexto, gravarTexto, codigosDaLista, USOS, paraLog };
