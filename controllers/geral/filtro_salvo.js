@@ -297,6 +297,11 @@ const TELAS = {
 		const f = require('../financeiro/plano_financeiro_filtros');
 		return { nome: 'Plano financeiro', campos: f.campos(), permitido: f.permitido };
 	},
+	// Vendas > Ocorrências de entrega (arquivo OCOREN)
+	ocorrencias_entrega: () => {
+		const f = require('../vendas/ocorrencia_entrega_filtros');
+		return { nome: 'Ocorrências de entrega', campos: f.campos(), permitido: f.permitido };
+	},
 	separacao_ocorrencias: () => {
 		const f = require('../vendas/separacao_ocorrencia_filtros');
 		return { nome: 'Ocorrências da separação', campos: f.campos(), permitido: f.permitido };

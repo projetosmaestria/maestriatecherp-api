@@ -1,4 +1,3 @@
-const CodRastreamento = require("../../models/vendas/codigo_rastreamento")
 const Expedicao = require("../../models/vendas/expedicao")
 const ExpedicaoFatur = require("../../models/vendas/expedicao_fatur")
 const NotaFiscal = require("../../models/financeiro/faturamentos")
@@ -299,29 +298,5 @@ module.exports.details = async params => {
     return expedicao;
 };
 
-module.exports.nf_entregue = async params => {
-    let codRastreamento = await CodRastreamento.findOne({where: {cod_nf: params.cod_nf}})
-    if(codRastreamento == null){
-
-		//codRastreamento.data_cadastro = new Date().toISOString().split('T')[0]
-        let codRastreamento = {
-            codigo: null,
-            cod_orcamento: 0,
-            cod_nf: params.cod_nf,
-            cod_rastreio: 0,
-            data_coleta: new Date().toISOString().split('T')[0],
-            data_previsao_entrega: new Date().toISOString().split('T')[0],
-            data_entrega: new Date().toISOString().split('T')[0],
-            data_cadastro: new Date().toISOString().split('T')[0],
-            observacoes: '',
-            valor_declarado: 0,
-        }
-        
-        response = await CodRastreamento.create(codRastreamento)
-    }else{
-        codRastreamento.data_entrega = new Date().toISOString().split('T')[0]
-        response = await CodRastreamento.update(codRastreamento)
-    }
-    
-    return response
-}
+// nf_entregue (POST /expedicao/nf/:id) saiu daqui: a entrega da nota é marcada pela rotina única das ocorrências de
+// entrega (services/vendas/ocoren/importacao.js registrarEntrega) — decisão 16 de docs/ocoren/decisoes.md.

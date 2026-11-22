@@ -29,7 +29,9 @@ module.exports.read = async function(req, res) {
 	}
 }
 
-module.exports.nf_entregue = async (req, res) => {
-	const expedicao = await ExpedicaoService.nf_entregue({ cod_nf: helper.verificarDecodificarPk(req.params.id), userId: req.userId })
-	res.json(expedicao)
-}
+/*
+ * POST /expedicao/nf/:id — marca a nota como entregue. Desde a decisão 16 do OCOREN (docs/ocoren/decisoes.md) não tem
+ * lógica própria: usa a rotina única das ocorrências de entrega (permissão 486.01, empresa liberada, data só se vazia,
+ * histórico do rastreio, pendências das integrações, auditoria e avisos).
+ */
+module.exports.nf_entregue = (req, res) => require('./ocorrencia_entrega').marcarEntregue(req, res)
