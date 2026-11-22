@@ -174,7 +174,7 @@ function ler(entrada) {
 	}
 	if (qtd549 !== null) {
 		const lidas = r.ocorrencias.length + r.erros.filter((e) => /^Ocorrência ignorada/.test(e.mensagem)).length;
-		if (qtd549 !== lidas) r.erros.push({ linha: 0, mensagem: `O finalizador (549) informa ${qtd549} ocorrência(s), mas o arquivo tem ${lidas}.` });
+		if (qtd549 !== lidas) r.erros.push({ linha: 0, mensagem: `O finalizador (549) informa ${qtd549} ${qtd549 === 1 ? 'ocorrência' : 'ocorrências'}, mas o arquivo tem ${lidas}.` });
 	}
 	if (!r.transportadoras.length) r.erros.push({ linha: 0, mensagem: `O arquivo não tem o registro da transportadora (${reg.transportadora}).` });
 	return r;

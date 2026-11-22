@@ -8,7 +8,8 @@ const { SITUACOES } = require('../../services/vendas/ocoren/importacao');
 /*
  * Filtro avançado e colunas da grid de Vendas > Ocorrências de entrega (controllers/vendas/ocorrencia_entrega.js).
  * A listagem é SQL sobre principal.ocorrencia_entrega (apelido "oe") com o arquivo (a), empresa (e), nota (n),
- * pedido (o), cliente (c), transportadora (t), vendedor (v), quem importou (u) e o rastreio da nota (r).
+ * série da nota (sn), pedido (o), cliente (c), transportadora (t), vendedor (v), quem importou (u) e o rastreio da nota (r).
+ * A série é a da nota vinculada (a que a grid mostra); sem nota, a que veio no arquivo.
  * Mantenha CAMPOS e COLUNAS alinhados ao incluir campos na tabela.
  */
 
@@ -29,7 +30,7 @@ function campos() {
 		com_redespacho: { rotulo: 'Tem redespacho', grupo: 'Ocorrência', tipo: 'sn', sql: "IF(oe.REDESPACHO_CNPJ <> '', 'S', 'N')" },
 		// Nota e pedido
 		numero_nf: { rotulo: 'Número da nota', grupo: 'Nota e pedido', tipo: 'numero', sql: 'oe.NUMERO_NF' },
-		serie: { rotulo: 'Série da nota', grupo: 'Nota e pedido', tipo: 'texto', sql: 'oe.SERIE' },
+		serie: { rotulo: 'Série da nota', grupo: 'Nota e pedido', tipo: 'texto', sql: "COALESCE(NULLIF(TRIM(sn.SERIE), ''), oe.SERIE)" },
 		empresa: { rotulo: 'Empresa', grupo: 'Nota e pedido', tipo: 'lista', sql: 'oe.FILIAL' },
 		pedido: { rotulo: 'Pedido', grupo: 'Nota e pedido', tipo: 'numero', sql: 'oe.PEDIDO_ID' },
 		cliente: { rotulo: 'Cliente', grupo: 'Nota e pedido', tipo: 'texto', sql: 'c.NOME' },

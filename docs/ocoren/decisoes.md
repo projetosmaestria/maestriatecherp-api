@@ -14,7 +14,7 @@ com as respostas abaixo às perguntas da seção 5.
 | 5 | 91 "Entrega programada" | Conta como **entrega** (o desktop fazia de propósito) — mantido, mas pelo configurador. |
 | 6 | Quem avisar | **Configurador** por código: efeito (marca a entrega, marca a coleta, problema, só informa) e quem é avisado pelo sino (vendedor do pedido, colaboradores e grupos de usuários escolhidos). |
 | 7 | Devolução/recusa | **Só informa** (sem movimento, sem mudar pedido/nota). |
-| 8 | Relatórios do desktop | Os dois são usados: a API entrega os dados dos dois formatos (por ocorrência e agrupado), já corrigidos (D9); o PDF fica com o front (etapa 2). |
+| 8 | Relatórios do desktop | Os dois são usados: a API entrega os dados dos dois formatos (por nota e agrupado por ocorrência), já corrigidos (D9); o PDF fica com o front (etapa 2). Detalhes na seção 7. |
 
 ## 2. Efeitos padrão (configurador)
 
@@ -52,7 +52,7 @@ qualquer que seja o efeito, grava no histórico do rastreio (`ORIGEM_ACAO = ARQU
 | `GET /arquivos` | 486.02 | Arquivos importados com as contagens e os erros. |
 | `GET /:id` | 486.02 | A ocorrência e a linha do tempo da nota (todo o histórico do rastreio, de qualquer origem). 404 se de empresa não liberada. |
 | `POST /:id/vincular` | 486.03 | `{ nota }`: vincula a pendente e aplica. 409 já vinculada; 422 nota de outro número/cancelada/de terceiros/outra empresa; 404 empresa não liberada. |
-| `POST /reprocessar` | 486.03 | `{ ids }`: casa de novo as pendentes. |
+| `POST /reprocessar` | 486.03 | `{ ids }`: casa de novo as pendentes. Cada uma que continua pendente volta identificada pela nota/série do arquivo e pela ocorrência (`nota`, `codigo`, `descricao`), não pelo código interno. |
 | `GET /codigos` | 486.02, .01 ou .05 | Configurador: todos os códigos com efeito e avisos. |
 | `PUT /codigos/:codigo` | 486.05 (etapa 2; era 486.01) | Grava efeito e avisos; 422 com todos os problemas; auditoria. |
 | `GET /relatorio` | 486.04 | Dados dos dois relatórios do desktop (`formato=entregas|agrupado`), a partir do histórico do rastreio, com LEFT JOIN, data final até 23:59:59, banco da empresa e filiais liberadas. |
@@ -153,3 +153,28 @@ Contrato: entrada igual (`:id` = código da nota, sem corpo). Resposta: o rastre
 
 Testes: bloco "rota antiga POST /expedicao/nf/:id" em `test/vendas/ocorrencia_entrega.test.js` (403, 404, 422, criação,
 rastreio existente, já entregue, contrato da resposta, integrações, avisos e auditoria).
+
+## 7. Correções da revisão do post (22/11/2026)
+
+- **Relatórios** (conferidos nos `.fr3` do desktop): o `relatorioOcorrenciasEntrega.fr3` agrupa por **nota** (linha da nota e,
+  abaixo, as ocorrências dela; "Total de notas") e o `relatorioOcorrenciasAgrupado.fr3` agrupa por **ocorrência** (título do
+  grupo, notas, "Total de registros ocorrência" e "Total geral de ocorrências"). A primeira versão da web desenhava os dois
+  por ocorrência. Agora: `formato=entregas` devolve `notas` (cada uma com `ocorrencias`, da mais recente para a mais antiga) e
+  `total_notas`; `formato=agrupado` devolve `grupos` (`ocorrencia`, `total`, `notas` = quantas notas diferentes, `linhas`).
+  O PDF agrupado ganhou, além do que o desktop tem, um **resumo por ocorrência** no começo (notas, registros e % do total).
+- **Série nos relatórios**: número fiscal (`series.SERIE`, "910001/1"), como a grid. O desktop imprimia o nome da série
+  (`series.NOME`, "910001-NF").
+- **Pendentes de vínculo nos relatórios**: o desktop não tem seção de pendentes (os dois leem só o histórico do rastreio, e
+  sem nota não há rastreio). Mantido assim; a API devolve `pendentes` (quantas ocorrências de arquivo do mesmo período,
+  empresa e transportadora estão sem nota) e o PDF avisa nos filtros e no rodapé, apontando o filtro Situação = Pendentes.
+- **Série da ocorrência vinculada**: `serie` na listagem e na prévia é a da nota vinculada (sem nota, a do arquivo);
+  `serie_arquivo` guarda a do arquivo e `serie_diferente` indica vínculo manual a nota de outra série (a prévia mostra
+  "Série no arquivo"). O filtro avançado "Série da nota" segue a mesma regra. A coluna `ocorrencia_entrega.SERIE` não muda
+  (faz parte da chave única da ocorrência).
+- **Contagens do arquivo**: vincular e reprocessar refazem `QTD_APLICADAS` e `QTD_PENDENTES` do arquivo a partir das
+  ocorrências dele, na mesma transação. Arquivos com vínculo feito antes desta correção acertam a contagem no próximo
+  vínculo/reprocessamento de uma ocorrência deles (sem script de banco).
+- **Grid**: a situação é só o selo (o motivo fica na dica do selo, na prévia e na coluna opcional "Aviso / motivo da
+  pendência"); prioridade das colunas: ocorrência, nota, data/hora, situação, cliente, transportadora; quando nota,
+  data/hora ou situação vão para o "+", a célula da ocorrência mostra essas informações numa linha a mais.
+- Textos com singular e plural certos (API e tela) e rodapé da janela de importação limpo ao escolher outros arquivos.

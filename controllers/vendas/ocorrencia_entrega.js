@@ -57,6 +57,8 @@ const LOG_CODIGO = {
 	tabela: 'ocorrencia_entrega_codigo', entidade: 'Código de ocorrência de entrega',
 	rotulos: { efeito: 'Efeito', avisar_vendedor: 'Avisar o vendedor do pedido', avisar_usuarios: 'Avisar os colaboradores', avisar_grupos: 'Avisar os grupos de usuários' },
 };
+/** "1 ocorrência aplicada" / "2 ocorrências aplicadas": número com o singular ou o plural certo. */
+const plural = (n, um, varios) => `${Number(n) || 0} ${Number(n) === 1 ? um : varios}`;
 const codigoLog = (c) => ({ efeito: codigos.EFEITOS[c.efeito], avisar_vendedor: c.avisar_vendedor, avisar_usuarios: c.avisar_usuarios.join(', '), avisar_grupos: c.avisar_grupos.join(', ') });
 
 /** Arquivo enviado pela tela: { nome, conteudo (base64) }. */
@@ -106,7 +108,7 @@ module.exports.importar = async function (req, res) {
 		const avisos = await servico.avisar(r.aplicadas, r.arquivoId);
 		res.status(201).json({
 			arquivo_id: r.arquivoId, layout: r.layout, resumo: r.resumo, linhas: r.linhas, erros: r.erros, avisos,
-			message: `Arquivo importado: ${r.resumo.aplicar} ocorrência(s) aplicada(s), ${r.resumo.pendentes} pendente(s), ${r.resumo.repetidas} repetida(s).`,
+			message: `Arquivo importado: ${plural(r.resumo.aplicar, 'ocorrência aplicada', 'ocorrências aplicadas')}, ${plural(r.resumo.pendentes, 'pendente', 'pendentes')}, ${plural(r.resumo.repetidas, 'repetida', 'repetidas')}.`,
 		});
 	} catch (erro) {
 		erroHttp(res, erro, 'Erro ao importar o arquivo OCOREN.');
@@ -127,6 +129,7 @@ const FROM = () => `
 	  JOIN ${PRI()}.arquivo_ocoren a ON a.ID = oe.ARQUIVO_ID
 	  LEFT JOIN ${PRI()}.empresas e ON e.FILIAL = oe.FILIAL
 	  LEFT JOIN ${PRI()}.cad_nf n ON n.CODIGO = oe.NOTA_ID
+	  LEFT JOIN ${PRI()}.series sn ON sn.CODIGO = n.SERIE AND sn.FILIAL = n.FILIAL
 	  LEFT JOIN ${PRI()}.cad_orca o ON o.CODIGO = oe.PEDIDO_ID
 	  LEFT JOIN ${PUB()}.cad_clie c ON c.CODIGO = n.CODIGO_CLI_FOR AND n.CLI_FOR = 'C'
 	  LEFT JOIN ${PUB()}.cad_forn t ON t.CODIGO = oe.TRANSPORTADORA_ID
@@ -191,7 +194,7 @@ async function condicoes(req) {
 const SELECT = () => `SELECT oe.ID id, oe.ARQUIVO_ID arquivo_id, oe.LINHA linha, DATE_FORMAT(oe.DATA_HORA, '%Y-%m-%d %H:%i:%s') data_hora,
 	oe.CODIGO codigo, oe.DESCRICAO descricao_ocorrencia, oe.EFEITO efeito, oe.CODIGO_OBSERVACAO codigo_observacao, oe.TEXTO_LIVRE texto_livre,
 	oe.SITUACAO situacao, oe.MENSAGEM mensagem, oe.FILIAL filial, e.NOME_REDUZ empresa_nome, oe.CNPJ_EMISSOR cnpj_emissor, oe.SERIE serie,
-	oe.NUMERO_NF numero_nf, oe.NOTA_ID nota_id, oe.PEDIDO_ID pedido_id, n.CODIGO_CLI_FOR cliente_id, IF(n.CLI_FOR = 'C', c.NOME, NULL) cliente_nome,
+	TRIM(sn.SERIE) nota_serie, oe.NUMERO_NF numero_nf, oe.NOTA_ID nota_id, oe.PEDIDO_ID pedido_id, n.CODIGO_CLI_FOR cliente_id, IF(n.CLI_FOR = 'C', c.NOME, NULL) cliente_nome,
 	o.VENDEDOR vendedor_id, v.NOME vendedor_nome, oe.TRANSPORTADORA_ID transportadora_id, oe.TRANSPORTADORA_CNPJ transportadora_cnpj,
 	COALESCE(NULLIF(TRIM(t.NOME_FANTASIA), ''), t.RAZAO_SOCIAL) transportadora_nome, oe.CT_FILIAL ct_filial, oe.CT_SERIE ct_serie, oe.CT_NUMERO ct_numero,
 	oe.REDESPACHO_CNPJ redespacho_cnpj, oe.REDESPACHO_TEXTO redespacho_texto, oe.RASTREAMENTO_ID rastreamento_id,
@@ -199,9 +202,20 @@ const SELECT = () => `SELECT oe.ID id, oe.ARQUIVO_ID arquivo_id, oe.LINHA linha,
 	a.NOME_ARQUIVO nome_arquivo, a.LAYOUT layout, DATE_FORMAT(a.IMPORTADO_EM, '%Y-%m-%d %H:%i:%s') importado_em, oe.USUARIO_ID usuario_id,
 	COALESCE(NULLIF(TRIM(u.NOME), ''), u.APELIDO) usuario_nome`;
 
+/*
+ * `serie` é a série que a tela mostra ao lado do número: a da nota vinculada (série fiscal, ex.: 88068/1) e, sem nota,
+ * a que veio no arquivo. `serie_arquivo` guarda a do arquivo e `serie_diferente` avisa quando ela não é a da nota
+ * (vínculo manual a uma nota de outra série) — a prévia mostra as duas.
+ */
 function linhaPublica(l) {
+	const { nota_serie: serieNota, ...resto } = l;
+	const serieArquivo = String(l.serie || '').trim();
+	const serieVinculada = l.nota_id ? String(serieNota || '').trim() : '';
 	return {
-		...l,
+		...resto,
+		serie: serieVinculada || serieArquivo,
+		serie_arquivo: serieArquivo,
+		serie_diferente: !!serieVinculada && !!serieArquivo && !servico.serieIgual(serieArquivo, serieVinculada),
 		descricao: codigos.textoDesktop(l.codigo),
 		efeito_texto: codigos.EFEITOS[l.efeito] || l.efeito,
 		situacao_texto: servico.SITUACOES[l.situacao] || l.situacao,
@@ -314,7 +328,7 @@ module.exports.vincular = async function (req, res) {
 		});
 		if (!r.jaNoHistorico) await auditoria.registrar(req, { ...LOG_RASTREIO, registroId: r.rastreamentoId, acao: r.antes ? 'A' : 'I', antes: r.antes, depois: r.depois, descricao: `NF ${r.ocorrencia.numero_nf}` });
 		await servico.avisar([r], r.ocorrencia.arquivo_id);
-		res.json({ message: `Ocorrência vinculada à nota ${r.nota.numero}.`, nota_id: r.nota.nota, rastreamento_id: r.rastreamentoId });
+		res.json({ message: `Ocorrência vinculada à nota ${servico.textoNota(r.nota.numero, r.nota.serie)}.`, nota_id: r.nota.nota, rastreamento_id: r.rastreamentoId });
 	} catch (erro) {
 		erroHttp(res, erro, 'Erro ao vincular a ocorrência de entrega.');
 	}
@@ -333,7 +347,9 @@ module.exports.reprocessar = async function (req, res) {
 			if (!a.jaNoHistorico) await auditoria.registrar(req, { ...LOG_RASTREIO, registroId: a.rastreamentoId, acao: a.antes ? 'A' : 'I', antes: a.antes, depois: a.depois, descricao: `NF ${a.ocorrencia.numero_nf}` });
 		}
 		if (r.aplicadas.length) await servico.avisar(r.aplicadas, r.aplicadas[0].ocorrencia.arquivo_id);
-		res.json({ aplicadas: r.aplicadas.length, continuam: r.continuam, message: `${r.aplicadas.length} ocorrência(s) vinculada(s); ${r.continuam.length} continua(m) pendente(s).` });
+		const vinculadas = plural(r.aplicadas.length, 'ocorrência vinculada', 'ocorrências vinculadas');
+		const pendentes = r.continuam.length === 1 ? '1 continua pendente' : `${r.continuam.length} continuam pendentes`;
+		res.json({ aplicadas: r.aplicadas.length, continuam: r.continuam, message: r.continuam.length ? `${vinculadas}; ${pendentes}.` : `${vinculadas}.` });
 	} catch (erro) {
 		erroHttp(res, erro, 'Erro ao reprocessar as ocorrências de entrega.');
 	}
@@ -420,10 +436,17 @@ module.exports.gravarCodigo = async function (req, res) {
  * GET /ocorrencias_entrega/relatorio?formato=entregas|agrupado — dados dos dois relatórios do desktop
  * (relatorioOcorrenciasEntrega.fr3 e relatorioOcorrenciasAgrupado.fr3), lidos do histórico do rastreio (todas as origens,
  * como o desktop) com as correções do levantamento (D9): LEFT JOIN com marketplace, cliente, transportadora e usuário
- * (nota sem eles não some), data final até 23:59:59 e banco da empresa (sem nome fixo).
+ * (nota sem eles não some), data final até 23:59:59 e banco da empresa (sem nome fixo). A série é o número fiscal
+ * (series.SERIE, como a grid: 910001/1) — o desktop imprimia o nome da série (910001-NF).
  * Filtros: empresa, transportadora, data_inicial/data_final (data da ocorrência), ultima=S (só a última de cada nota),
  * previsao=S (devolve a previsão), origem (ARQUIVO_OCORREN, SAX_MANUAL...).
- * entregas: linhas ordenadas por ocorrência, nota e data; agrupado: as mesmas linhas em grupos por ocorrência com total.
+ *   entregas (desktop: grupo por nota, "Total de notas"): `notas` [{ ...nota, ocorrencias: [...] }], ordenadas pela
+ *     empresa e pelo número, cada uma com as ocorrências dela da mais recente para a mais antiga; total_notas.
+ *   agrupado (desktop: grupo por ocorrência, "Total de registros ocorrência" e "Total geral de ocorrências"): `grupos`
+ *     [{ ocorrencia, total, notas (quantas notas diferentes), linhas: [...] }], na ordem do código da ocorrência.
+ * Nos dois: total (linhas do histórico), total_notas e `pendentes` — quantas ocorrências de arquivo OCOREN do mesmo
+ * período/empresa/transportadora ainda estão sem nota (elas não têm rastreio, por isso não entram; o desktop também
+ * não as mostra). O PDF avisa com esse número.
  */
 module.exports.relatorio = async function (req, res) {
 	try {
@@ -431,15 +454,16 @@ module.exports.relatorio = async function (req, res) {
 		const q = req.query;
 		const formato = q.formato === 'agrupado' ? 'agrupado' : 'entregas';
 		const w = [`h.ID > 0${await filiais.condicao(req, 'nf.FILIAL')}`];
+		const wp = [`oe.SITUACAO IN ('N', 'M', 'E')${await filiais.condicao(req, 'oe.FILIAL')}`];
 		const repl = {};
 		const filtros = [];
 		const empresa = parseInt(q.empresa, 10);
-		if (empresa > 0) { repl.empresa = empresa; w.push('nf.FILIAL = :empresa'); filtros.push(`Empresa: ${empresa}`); } else filtros.push('Empresa: todas as liberadas');
+		if (empresa > 0) { repl.empresa = empresa; w.push('nf.FILIAL = :empresa'); wp.push('oe.FILIAL = :empresa'); filtros.push(`Empresa: ${empresa}`); } else filtros.push('Empresa: todas as liberadas');
 		const di = dataIso(q.data_inicial); const df = dataIso(q.data_final);
-		if (di) { repl.di = `${di} 00:00:00`; w.push('h.DATA_HORA_ARQUIVO >= :di'); filtros.push(`De ${di.split('-').reverse().join('/')}`); }
-		if (df) { repl.df = `${df} 23:59:59`; w.push('h.DATA_HORA_ARQUIVO <= :df'); filtros.push(`Até ${df.split('-').reverse().join('/')}`); }
+		if (di) { repl.di = `${di} 00:00:00`; w.push('h.DATA_HORA_ARQUIVO >= :di'); wp.push('oe.DATA_HORA >= :di'); filtros.push(`De ${di.split('-').reverse().join('/')}`); }
+		if (df) { repl.df = `${df} 23:59:59`; w.push('h.DATA_HORA_ARQUIVO <= :df'); wp.push('oe.DATA_HORA <= :df'); filtros.push(`Até ${df.split('-').reverse().join('/')}`); }
 		const transp = parseInt(helper.verificarDecodificarPk(String(q.transportadora || '')), 10);
-		if (transp > 0) { repl.transp = transp; w.push('nf.TRANSPORTADORA = :transp'); filtros.push(`Transportadora: ${transp}`); }
+		if (transp > 0) { repl.transp = transp; w.push('nf.TRANSPORTADORA = :transp'); wp.push('oe.TRANSPORTADORA_ID = :transp'); filtros.push(`Transportadora: ${transp}`); }
 		const origens = textos(q.origem, ['SAX_MANUAL', 'SAX_AUTOMATICO', 'API', 'INTEGRACAO', 'ARQUIVO_OCORREN', 'ARQUIVO_CONEMB']);
 		if (origens.length) { repl.origens = origens; w.push('h.ORIGEM_ACAO IN (:origens)'); filtros.push(`Origem: ${origens.join(', ')}`); }
 		if (q.ultima === 'S' || q.ultima === '1') {
@@ -448,9 +472,12 @@ module.exports.relatorio = async function (req, res) {
 			filtros.push('Só a última ocorrência de cada nota');
 		}
 		const limite = 20000;
+		const ordem = formato === 'agrupado'
+			? 'h.TIPO_ACAO, h.CODIGO_RASTREAMENTO_ID, h.DATA_HORA_ARQUIVO DESC, h.ID DESC'
+			: 'nf.FILIAL, nf.NUMERO_NF, nf.CODIGO, h.DATA_HORA_ARQUIVO DESC, h.ID DESC';
 		const linhas = await consultar(`SELECT h.ID id, h.TIPO_ACAO ocorrencia, h.DESCRICAO descricao, h.ORIGEM_ACAO origem,
 			DATE_FORMAT(h.DATA_HORA_ARQUIVO, '%Y-%m-%d %H:%i:%s') data_hora, DATE_FORMAT(h.DATA_HORA_ACAO, '%Y-%m-%d %H:%i:%s') registrado_em,
-			nf.CODIGO nota_id, nf.FILIAL filial, nf.NUMERO_NF numero_nf, s.NOME serie, DATE_FORMAT(nf.DATA_SAIDA_ENTRADA, '%Y-%m-%d') data_saida,
+			nf.CODIGO nota_id, nf.FILIAL filial, nf.NUMERO_NF numero_nf, TRIM(s.SERIE) serie, DATE_FORMAT(nf.DATA_SAIDA_ENTRADA, '%Y-%m-%d') data_saida,
 			nf.PEDIDO pedido, o.VENDEDOR vendedor_id, o.TIPO_PEDIDO tipo_pedido, IF(nf.CLI_FOR = 'C', c.NOME, NULL) cliente_nome,
 			fmk.RAZAO_SOCIAL marketplace, ${q.previsao === 'S' ? "IF(o.PREVISAO_ENTREGA < '1900-01-01', NULL, DATE_FORMAT(o.PREVISAO_ENTREGA, '%Y-%m-%d'))" : 'NULL'} previsao,
 			nf.TRANSPORTADORA transportadora_id, f.RAZAO_SOCIAL transportadora_nome, f.CNPJ transportadora_cnpj, f.CIDADE transportadora_cidade, f.ESTADO transportadora_uf,
@@ -465,20 +492,40 @@ module.exports.relatorio = async function (req, res) {
 			LEFT JOIN ${PUB()}.cad_forn fmk ON fmk.CODIGO = o.MARKETPLACE_INTERMEDIADOR_ID
 			LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = h.USUARIO_ID
 			WHERE ${w.join(' AND ')}
-			ORDER BY h.TIPO_ACAO, h.CODIGO_RASTREAMENTO_ID, h.DATA_HORA_ARQUIVO DESC
+			ORDER BY ${ordem}
 			LIMIT ${limite + 1}`, repl);
 		const truncado = linhas.length > limite;
 		const dados = linhas.slice(0, limite).map((l) => ({ ...l, cliente_nome: String(l.cliente_nome || '').trim(), transportadora_nome: String(l.transportadora_nome || '').trim(), serie: String(l.serie || '').trim() }));
-		const resposta = { formato, filtros, total: dados.length, truncado, data: dados };
+		// Pendentes de vínculo do mesmo recorte: só existem no arquivo OCOREN (sem nota não há rastreio nem histórico)
+		let pendentes = 0;
+		if (!origens.length || origens.includes('ARQUIVO_OCORREN')) {
+			const [p] = await consultar(`SELECT COUNT(*) total FROM ${PRI()}.ocorrencia_entrega oe WHERE ${wp.join(' AND ')}`, repl);
+			pendentes = Number(p && p.total) || 0;
+		}
+		const chaveNota = (l) => l.nota_id || `${l.filial}|${l.numero_nf}|${l.serie}`;
+		const resposta = { formato, filtros, total: dados.length, total_notas: new Set(dados.map(chaveNota)).size, pendentes, truncado };
 		if (formato === 'agrupado') {
 			const grupos = new Map();
 			for (const l of dados) {
 				const k = l.ocorrencia || '(sem ocorrência)';
-				if (!grupos.has(k)) grupos.set(k, { ocorrencia: k, total: 0, notas: [] });
-				const g = grupos.get(k); g.total += 1; g.notas.push(l);
+				if (!grupos.has(k)) grupos.set(k, { ocorrencia: k, total: 0, notas: new Set(), linhas: [] });
+				const g = grupos.get(k); g.total += 1; g.notas.add(chaveNota(l)); g.linhas.push(l);
 			}
-			resposta.grupos = [...grupos.values()];
-			delete resposta.data;
+			resposta.grupos = [...grupos.values()].map((g) => ({ ...g, notas: g.notas.size }));
+		} else {
+			const notas = new Map();
+			for (const l of dados) {
+				const k = chaveNota(l);
+				if (!notas.has(k)) {
+					notas.set(k, {
+						nota_id: l.nota_id, filial: l.filial, numero_nf: l.numero_nf, serie: l.serie, data_saida: l.data_saida, pedido: l.pedido, previsao: l.previsao,
+						cliente_nome: l.cliente_nome, marketplace: l.marketplace, transportadora_nome: l.transportadora_nome, transportadora_cnpj: l.transportadora_cnpj,
+						transportadora_cidade: l.transportadora_cidade, transportadora_uf: l.transportadora_uf, ocorrencias: [],
+					});
+				}
+				notas.get(k).ocorrencias.push({ id: l.id, ocorrencia: l.ocorrencia, descricao: l.descricao, origem: l.origem, data_hora: l.data_hora, registrado_em: l.registrado_em, usuario: l.usuario });
+			}
+			resposta.notas = [...notas.values()];
 		}
 		res.json(resposta);
 	} catch (erro) {

@@ -7,7 +7,7 @@
  *
  * Efeito (configurável por código na tabela ocorrencia_entrega_codigo; aqui só o padrão de quem não configurou):
  *   ENTREGUE  preenche codigo_rastreamento.DATA_ENTREGA (só se vazia, como o desktop)
- *   COLETA    preenche codigo_rastreamento.DATA_COLETA (sobrescreve, como o desktop)
+ *   COLETA    preenche codigo_rastreamento.DATA_COLETA (só se vazia — decisão 7; o desktop sobrescrevia)
  *   PROBLEMA  só informa (histórico) e aparece como problema nos filtros/avisos
  *   INFORMA   só informa (histórico)
  * Padrões aprovados em 22/11/2026 (docs/ocoren/decisoes.md): entregue 01, 02, 31 e 91 (como o desktop), 24 e 105;

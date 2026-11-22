@@ -254,6 +254,12 @@ describe('importação', () => {
 		expect(rastreiosInseridos().find((g) => g.repl.nota === 9002).repl.entrega).toBe('2026-11-19 11:00:00');
 	});
 
+	test('mensagem da importação com singular e plural certos (sem "(s)")', async () => {
+		const res = await pedir(controller.importar, { body: corpo(montar31({ transportadora: { cnpj: '12345678000195', nome: 'TRANSPORTES EXEMPLO' }, ocorrencias: [{ cnpj_emissor: '11222333000181', serie: '1', numero_nf: 1001, codigo: '01', data_hora: '2026-11-19 10:00:00' }] })) });
+		expect(res.statusCode).toBe(201);
+		expect(res.corpo.message).toBe('Arquivo importado: 1 ocorrência aplicada, 0 pendentes, 0 repetidas.');
+	});
+
 	test('prévia não grava nada', async () => {
 		const res = await pedir(controller.previa, { body: corpo() });
 		expect(res.statusCode).toBe(200);
@@ -274,6 +280,29 @@ describe('vincular e reprocessar', () => {
 		expect(res.statusCode).toBe(200);
 		expect(mockFalso.gravados(/SET FILIAL = :filial, NOTA_ID = :nota/)[0].repl).toEqual(expect.objectContaining({ nota: 9001, id: 40 }));
 		expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tabela: 'ocorrencia_entrega', acao: 'A', registroId: 40 }));
+	});
+
+	test('vincular refaz as contagens do arquivo (aplicadas e pendentes) e a mensagem cita a nota com a série fiscal', async () => {
+		mockFalso.quando(/FROM teste_principal\.ocorrencia_entrega WHERE ID = :id/, [{ ...pendente, serie: '9' }]);
+		mockFalso.quando(/WHERE n\.CODIGO = :codigo/, [nota()]);
+		const res = await pedir(controller.vincular, { params: { id: 40 }, body: { nota: 9001 } });
+		expect(res.statusCode).toBe(200);
+		expect(res.corpo.message).toBe('Ocorrência vinculada à nota 1001/1.');
+		const contagens = mockFalso.gravados(/UPDATE teste_principal\.arquivo_ocoren SET\s+QTD_APLICADAS/);
+		expect(contagens).toHaveLength(1);
+		expect(contagens[0].repl).toEqual({ arquivo: 3 });
+		expect(contagens[0].sql).toMatch(/QTD_APLICADAS = \(SELECT COUNT\(\*\) FROM teste_principal\.ocorrencia_entrega x WHERE x\.ARQUIVO_ID = :arquivo AND x\.SITUACAO = 'A'\)/);
+		expect(contagens[0].sql).toMatch(/QTD_PENDENTES = \(SELECT COUNT\(\*\) FROM teste_principal\.ocorrencia_entrega x WHERE x\.ARQUIVO_ID = :arquivo AND x\.SITUACAO IN \('N', 'M', 'E'\)\)/);
+		// A contagem é refeita depois de a ocorrência passar a aplicada, na mesma transação
+		const ordem = mockFalso.estado.gravacoes.map((g) => g.sql);
+		expect(ordem.findIndex((q) => /QTD_APLICADAS/.test(q))).toBeGreaterThan(ordem.findIndex((q) => /SET FILIAL = :filial, NOTA_ID = :nota/.test(q)));
+	});
+
+	test('vínculo recusado (422) não mexe nas contagens do arquivo', async () => {
+		mockFalso.quando(/FROM teste_principal\.ocorrencia_entrega WHERE ID = :id/, [pendente]);
+		mockFalso.quando(/WHERE n\.CODIGO = :codigo/, [nota({ cancelada: 'S' })]);
+		expect((await pedir(controller.vincular, { params: { id: 40 }, body: { nota: 9001 } })).statusCode).toBe(422);
+		expect(mockFalso.gravados(/arquivo_ocoren/)).toHaveLength(0);
 	});
 
 	test('nota de outro número ou cancelada: 422 com todos os problemas', async () => {
@@ -306,6 +335,32 @@ describe('vincular e reprocessar', () => {
 		expect(res.statusCode).toBe(200);
 		expect(res.corpo.aplicadas).toBe(1);
 		expect(res.corpo.continuam).toEqual([expect.objectContaining({ id: 41, situacao: 'N' })]);
+	});
+
+	test('reprocessar identifica a que continua pendente pela nota/série e pela ocorrência (não pelo código interno)', async () => {
+		mockFalso.quando(/FROM teste_principal\.ocorrencia_entrega WHERE ID = :id/, (repl) => [{ ...pendente, id: repl.id, serie: '9', numero_nf: repl.id === 40 ? 1001 : 1005, cnpj_emissor: repl.id === 42 ? '00000000000191' : pendente.cnpj_emissor }]);
+		mockFalso.quando(/JOIN teste_principal\.series s ON/, (repl) => (NOTAS[repl.numero] || []).map((n) => ({ ...n, serie: '9' })));
+		const res = await pedir(controller.reprocessar, { body: { ids: [40, 41, 42] } });
+		expect(res.corpo.continuam).toEqual([
+			{ id: 41, situacao: 'N', mensagem: 'Nota não encontrada', numero_nf: 1005, serie: '9', nota: '1005/9', codigo: '01', descricao: '01 - Entrega Realizada Normalmente' },
+			{ id: 42, situacao: 'E', mensagem: 'Empresa não encontrada', numero_nf: 1005, serie: '9', nota: '1005/9', codigo: '01', descricao: '01 - Entrega Realizada Normalmente' },
+		]);
+		expect(res.corpo.message).toBe('1 ocorrência vinculada; 2 continuam pendentes.');
+		expect(res.corpo.message).not.toMatch(/\(s\)|\(m\)/);
+	});
+
+	test('reprocessar refaz as contagens só dos arquivos que tiveram ocorrência vinculada', async () => {
+		mockFalso.quando(/FROM teste_principal\.ocorrencia_entrega WHERE ID = :id/, (repl) => [{ ...pendente, id: repl.id, arquivo_id: repl.id === 40 ? 3 : 8, numero_nf: repl.id === 40 ? 1001 : 1005 }]);
+		const res = await pedir(controller.reprocessar, { body: { ids: [40, 41] } });
+		expect(res.corpo.message).toBe('1 ocorrência vinculada; 1 continua pendente.');
+		expect(mockFalso.gravados(/UPDATE teste_principal\.arquivo_ocoren SET\s+QTD_APLICADAS/).map((g) => g.repl)).toEqual([{ arquivo: 3 }]);
+	});
+
+	test('reprocessar sem nenhuma nota encontrada: nenhuma contagem refeita e mensagem no plural certo', async () => {
+		mockFalso.quando(/FROM teste_principal\.ocorrencia_entrega WHERE ID = :id/, (repl) => [{ ...pendente, id: repl.id, numero_nf: 1005 }]);
+		const res = await pedir(controller.reprocessar, { body: { ids: [41] } });
+		expect(res.corpo.message).toBe('0 ocorrências vinculadas; 1 continua pendente.');
+		expect(mockFalso.gravados(/arquivo_ocoren/)).toHaveLength(0);
 	});
 
 	test('reprocessar sem seleção: 422', async () => {
@@ -476,12 +531,78 @@ describe('consulta e configurador', () => {
 		expect(res.corpo.data.find((c) => c.codigo === '80')).toEqual(expect.objectContaining({ efeito: 'PROBLEMA', avisar_vendedor: 'S', padrao: true }));
 	});
 
-	test('relatório agrupado: grupos por ocorrência, com a filial e a data final até 23:59:59', async () => {
+	test('listagem e prévia mostram a série da nota vinculada; a do arquivo fica como informação secundária', async () => {
+		mockFalso.quando(/SELECT COUNT\(\*\) total/, [{ total: 3 }]);
+		mockFalso.quando(/SELECT oe\.ID id/, [
+			{ id: 33, codigo: '01', situacao: 'A', filial: 1, numero_nf: 88068, serie: '9', nota_id: 3185, nota_serie: '1' },
+			{ id: 34, codigo: '01', situacao: 'A', filial: 1, numero_nf: 88069, serie: '001', nota_id: 3186, nota_serie: '1' },
+			{ id: 35, codigo: '01', situacao: 'N', filial: 1, numero_nf: 88070, serie: '9', nota_id: null, nota_serie: null },
+		]);
+		const res = await pedir(controller.index, { query: {} });
+		const linhas = res.corpo.data.map((l) => [l.numero_nf, l.serie, l.serie_arquivo, l.serie_diferente]);
+		expect(linhas).toEqual([
+			[88068, '1', '9', true], // vinculada à mão a uma nota de outra série: mostra a da nota
+			[88069, '1', '001', false], // "001" e "1" são a mesma série
+			[88070, '9', '9', false], // pendente: só existe a série do arquivo
+		]);
+		expect(res.corpo.data[0]).not.toHaveProperty('nota_serie');
+		const sql = mockFalso.consultar.mock.calls.find(([q]) => /SELECT oe\.ID id/.test(q))[0];
+		expect(sql).toMatch(/LEFT JOIN teste_principal\.series sn ON sn\.CODIGO = n\.SERIE AND sn\.FILIAL = n\.FILIAL/);
+		expect(sql).toContain('TRIM(sn.SERIE) nota_serie');
+		const um = await pedir(controller.show, { params: { id: 33 } });
+		expect(um.corpo.data).toEqual(expect.objectContaining({ serie: '1', serie_arquivo: '9', serie_diferente: true }));
+	});
+
+	test('relatórios usam o número da série (series.SERIE), como a grid, e não o nome da série', async () => {
+		mockFalso.quando(/FROM teste_principal\.historico_codigo_rastreamento h/, [{ ocorrencia: '01 - Entrega Realizada Normalmente', nota_id: 9001, filial: 1, numero_nf: 910001, serie: '1 ' }]);
+		for (const formato of ['entregas', 'agrupado']) {
+			mockFalso.consultar.mockClear();
+			const res = await pedir(controller.relatorio, { query: { formato } });
+			const sql = mockFalso.consultar.mock.calls[0][0];
+			expect(sql).toContain('TRIM(s.SERIE) serie');
+			expect(sql).not.toMatch(/s\.NOME/);
+			const linha = formato === 'agrupado' ? res.corpo.grupos[0].linhas[0] : res.corpo.notas[0];
+			expect(`${linha.numero_nf}/${linha.serie}`).toBe('910001/1');
+		}
+	});
+
+	test('relatório por nota: cada nota com as ocorrências dela e o total de notas', async () => {
 		mockFalso.quando(/FROM teste_principal\.historico_codigo_rastreamento h/, [
-			{ ocorrencia: '01 - Entrega Realizada Normalmente', numero_nf: 1001 }, { ocorrencia: '01 - Entrega Realizada Normalmente', numero_nf: 1002 },
-			{ ocorrencia: '21 - Estabelecimento Fechado', numero_nf: 1003 }]);
+			{ id: 3, ocorrencia: '01 - Entrega Realizada Normalmente', nota_id: 9001, filial: 1, numero_nf: 1001, serie: '1', data_hora: '2026-11-19 14:32:00' },
+			{ id: 1, ocorrencia: '00 - Processo de Transporte já Iniciado', nota_id: 9001, filial: 1, numero_nf: 1001, serie: '1', data_hora: '2026-11-17 09:10:00' },
+			{ id: 2, ocorrencia: '21 - Estabelecimento Fechado', nota_id: 9002, filial: 1, numero_nf: 1002, serie: '1', data_hora: '2026-11-19 10:05:00' }]);
+		const res = await pedir(controller.relatorio, { query: {} });
+		expect(res.corpo.formato).toBe('entregas');
+		expect(res.corpo.notas.map((n) => [n.numero_nf, n.ocorrencias.map((o) => o.id)])).toEqual([[1001, [3, 1]], [1002, [2]]]);
+		expect(res.corpo).toEqual(expect.objectContaining({ total: 3, total_notas: 2 }));
+		expect(res.corpo).not.toHaveProperty('grupos');
+		expect(mockFalso.consultar.mock.calls[0][0]).toMatch(/ORDER BY nf\.FILIAL, nf\.NUMERO_NF, nf\.CODIGO, h\.DATA_HORA_ARQUIVO DESC/);
+	});
+
+	test('relatórios contam as pendentes de vínculo do mesmo recorte (elas não têm rastreio e ficam de fora)', async () => {
+		mockFalso.quando(/COUNT\(\*\) total FROM teste_principal\.ocorrencia_entrega oe/, [{ total: 2 }]);
+		const res = await pedir(controller.relatorio, { query: { formato: 'agrupado', data_inicial: '2026-11-01', data_final: '2026-11-30', empresa: '1', transportadora: '50' } });
+		expect(res.corpo.pendentes).toBe(2);
+		const [sql, repl] = mockFalso.consultar.mock.calls.find(([q]) => /ocorrencia_entrega oe/.test(q));
+		expect(sql).toContain("oe.SITUACAO IN ('N', 'M', 'E') AND oe.FILIAL IN (1)");
+		expect(sql).toContain('oe.FILIAL = :empresa AND oe.DATA_HORA >= :di AND oe.DATA_HORA <= :df AND oe.TRANSPORTADORA_ID = :transp');
+		expect(repl).toEqual(expect.objectContaining({ empresa: 1, transp: 50, di: '2026-11-01 00:00:00', df: '2026-11-30 23:59:59' }));
+		// Origem que não é o arquivo OCOREN: as pendentes do arquivo não fazem parte do recorte
+		mockFalso.consultar.mockClear();
+		const manual = await pedir(controller.relatorio, { query: { origem: 'SAX_MANUAL' } });
+		expect(manual.corpo.pendentes).toBe(0);
+		expect(mockFalso.consultar.mock.calls.some(([q]) => /ocorrencia_entrega oe/.test(q))).toBe(false);
+	});
+
+	test('relatório agrupado: grupos por ocorrência com o total de registros e de notas, a filial e a data final até 23:59:59', async () => {
+		mockFalso.quando(/FROM teste_principal\.historico_codigo_rastreamento h/, [
+			{ ocorrencia: '01 - Entrega Realizada Normalmente', nota_id: 9001, numero_nf: 1001 }, { ocorrencia: '01 - Entrega Realizada Normalmente', nota_id: 9002, numero_nf: 1002 },
+			{ ocorrencia: '01 - Entrega Realizada Normalmente', nota_id: 9002, numero_nf: 1002 },
+			{ ocorrencia: '21 - Estabelecimento Fechado', nota_id: 9003, numero_nf: 1003 }]);
 		const res = await pedir(controller.relatorio, { query: { formato: 'agrupado', data_final: '2026-11-30' } });
-		expect(res.corpo.grupos.map((g) => [g.ocorrencia, g.total])).toEqual([['01 - Entrega Realizada Normalmente', 2], ['21 - Estabelecimento Fechado', 1]]);
+		expect(res.corpo.grupos.map((g) => [g.ocorrencia, g.total, g.notas, g.linhas.length])).toEqual([['01 - Entrega Realizada Normalmente', 3, 2, 3], ['21 - Estabelecimento Fechado', 1, 1, 1]]);
+		expect(res.corpo).toEqual(expect.objectContaining({ total: 4, total_notas: 3 }));
+		expect(res.corpo).not.toHaveProperty('notas');
 		const [sql, repl] = mockFalso.consultar.mock.calls[0];
 		expect(sql).toContain('nf.FILIAL IN (1)');
 		expect(sql).toMatch(/LEFT JOIN teste_publico\.cad_vend v/);

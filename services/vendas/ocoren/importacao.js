@@ -89,12 +89,12 @@ async function gravarCodigo(codigoBruto, dados, usuarioId) {
 	if (usuarios.length) {
 		const achados = (await consultar(`SELECT CODIGO c FROM ${PUB()}.cad_vend WHERE CODIGO IN (:u)`, { u: usuarios })).map((x) => Number(x.c));
 		const faltam = usuarios.filter((u) => !achados.includes(u));
-		if (faltam.length) erros.push(`Colaborador(es) não encontrado(s): ${faltam.join(', ')}.`);
+		if (faltam.length) erros.push(`${faltam.length === 1 ? 'Colaborador não encontrado' : 'Colaboradores não encontrados'}: ${faltam.join(', ')}.`);
 	}
 	if (grupos.length) {
 		const achados = (await consultar(`SELECT ID c FROM ${PRI()}.grupo_usuario WHERE ID IN (:g)`, { g: grupos })).map((x) => Number(x.c));
 		const faltam = grupos.filter((g) => !achados.includes(g));
-		if (faltam.length) erros.push(`Grupo(s) de usuários não encontrado(s): ${faltam.join(', ')}.`);
+		if (faltam.length) erros.push(`${faltam.length === 1 ? 'Grupo de usuários não encontrado' : 'Grupos de usuários não encontrados'}: ${faltam.join(', ')}.`);
 	}
 	if (String(usuarios.join(',')).length > 255 || String(grupos.join(',')).length > 255) erros.push('Lista de avisos grande demais.');
 	if (erros.length) throw new ErroOcoren(422, `Revise os campos:<br>${erros.join('<br>')}`, { erros });
@@ -515,6 +515,21 @@ async function ocorrencia(id, transaction = null) {
 	return o || null;
 }
 
+/**
+ * Refaz as contagens do arquivo (QTD_APLICADAS e QTD_PENDENTES) a partir das ocorrências dele: a ocorrência vinculada
+ * ou reprocessada deixa de contar como pendente em "Arquivos importados".
+ */
+async function recontarArquivo(arquivoId, t) {
+	if (!Number(arquivoId)) return;
+	await executar(`UPDATE ${PRI()}.arquivo_ocoren SET
+		QTD_APLICADAS = (SELECT COUNT(*) FROM ${PRI()}.ocorrencia_entrega x WHERE x.ARQUIVO_ID = :arquivo AND x.SITUACAO = 'A'),
+		QTD_PENDENTES = (SELECT COUNT(*) FROM ${PRI()}.ocorrencia_entrega x WHERE x.ARQUIVO_ID = :arquivo AND x.SITUACAO IN ('N', 'M', 'E'))
+		WHERE ID = :arquivo`, { arquivo: Number(arquivoId) }, t);
+}
+
+/** Nota como a tela mostra: número/série fiscal (ex.: 88068/1). */
+const textoNota = (numero, serie) => `${numero}${String(serie || '').trim() ? `/${String(serie).trim()}` : ''}`;
+
 /** Aplica a ocorrência pendente na nota escolhida (vínculo manual) ou achada (reprocessar). */
 async function aplicarPendente(o, nota, usuarioId, t) {
 	const config = await configuracao(t);
@@ -537,7 +552,7 @@ async function vincular(req, id, notaCodigo) {
 	return banco.emTransacao(async (t) => {
 		const o = await ocorrencia(id, t);
 		if (!o || (o.filial && !(await filiais.liberada(req, o.filial)))) throw new ErroOcoren(404, 'Ocorrência não encontrada ou de empresa não liberada para você (Cadastros > Colaboradores > Liberação de filial).');
-		if (o.situacao === 'A') throw new ErroOcoren(409, `Esta ocorrência já está vinculada à nota ${o.numero_nf} (código ${o.nota_id}).`);
+		if (o.situacao === 'A') throw new ErroOcoren(409, `Esta ocorrência já está vinculada à nota ${o.numero_nf}.`);
 		const nota = await notaPorCodigo(notaCodigo, t);
 		if (!nota || !(await filiais.liberada(req, nota.filial))) throw new ErroOcoren(404, 'Nota não encontrada ou de empresa não liberada para você.');
 		const erros = [];
@@ -546,32 +561,45 @@ async function vincular(req, id, notaCodigo) {
 		if (Number(nota.numero) !== Number(o.numero_nf)) erros.push(`A nota escolhida tem o número ${nota.numero}, e a ocorrência é da nota ${o.numero_nf}.`);
 		if (o.filial && Number(nota.filial) !== Number(o.filial)) erros.push('A nota escolhida é de outra empresa que a do arquivo.');
 		if (erros.length) throw new ErroOcoren(422, `Não é possível vincular:<br>${erros.join('<br>')}`, { erros });
-		return aplicarPendente(o, nota, req.userId, t);
+		const r = await aplicarPendente(o, nota, req.userId, t);
+		await recontarArquivo(o.arquivo_id, t);
+		return r;
 	});
 }
 
-/** Reprocessa ocorrências pendentes (casamento de novo). Devolve { aplicadas, continuam: [{id, situacao, mensagem}] }. */
+/**
+ * Reprocessa ocorrências pendentes (casamento de novo). Devolve { aplicadas, continuam } — cada uma que continua pendente
+ * vem identificada como o usuário a conhece: { id, situacao, mensagem, numero_nf, serie, nota (número/série do arquivo),
+ * codigo, descricao ("NN - Descrição") }.
+ */
 async function reprocessar(req, ids) {
 	const lista_ = [...new Set((ids || []).map((x) => Number(x)).filter((x) => x > 0))].slice(0, 500);
 	return banco.emTransacao(async (t) => {
 		const empresas = await empresasPorCnpj(t);
 		const aplicadas = [];
 		const continuam = [];
+		const arquivos = new Set();
+		const continua = (o, situacao) => continuam.push({
+			id: o.id, situacao, mensagem: SITUACOES[situacao], numero_nf: o.numero_nf, serie: String(o.serie || '').trim(),
+			nota: textoNota(o.numero_nf, o.serie), codigo: o.codigo, descricao: codigos.textoDesktop(o.codigo),
+		});
 		for (const id of lista_) {
 			const o = await ocorrencia(id, t);
 			if (!o || o.situacao === 'A') continue;
 			const empresa = empresas.get(o.cnpj_emissor);
-			if (!empresa) { continuam.push({ id, situacao: 'E', mensagem: SITUACOES.E }); continue; }
+			if (!empresa) { continua(o, 'E'); continue; }
 			if (!(await filiais.liberada(req, empresa.filial))) continue;
 			const notas = await notasCandidatas(empresa.filial, o.numero_nf, o.serie, t);
 			if (notas.length === 1) {
 				aplicadas.push(await aplicarPendente({ ...o, filial: empresa.filial }, notas[0], req.userId, t));
+				arquivos.add(o.arquivo_id);
 			} else {
 				const situacao = notas.length ? 'M' : 'N';
 				await executar(`UPDATE ${PRI()}.ocorrencia_entrega SET FILIAL = :f, SITUACAO = :s WHERE ID = :id`, { f: empresa.filial, s: situacao, id }, t);
-				continuam.push({ id, situacao, mensagem: SITUACOES[situacao] });
+				continua(o, situacao);
 			}
 		}
+		for (const arquivoId of arquivos) await recontarArquivo(arquivoId, t);
 		return { aplicadas, continuam };
 	});
 }
@@ -622,5 +650,5 @@ async function registrarEntrega(req, notaCodigo) {
 
 module.exports = {
 	SITUACOES, configuracao, configDoCodigo, gravarCodigo, analisar, previa, importar, aplicar, vincular, reprocessar, avisar,
-	ocorrencia, notaPorCodigo, serieIgual, hash, ErroOcoren, registrarEntrega, CODIGO_ENTREGA_MANUAL,
+	ocorrencia, notaPorCodigo, serieIgual, textoNota, hash, ErroOcoren, registrarEntrega, CODIGO_ENTREGA_MANUAL,
 };
