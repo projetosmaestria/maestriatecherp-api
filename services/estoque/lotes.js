@@ -402,6 +402,40 @@ async function concluirMontagem(amb, { lote, componentes = [], acabados = [] }) 
 }
 
 /**
+ * Estorno da montagem de um item do lote (services/estoque/montagem.js, estornarItem): desfaz em
+ * lotes_series_comp_lote e lotes_series_lote o que concluirMontagem somou (QTDE_MONTADA − quantidade; a linha que fica
+ * sem nada separado nem montado sai). O saldo dos lotes é devolvido pelo estorno dos movimentos (rotina).
+ *   componentes: [{ item, seq, lotes: [{ lote_serie, quantidade }] }], acabados: [{ item, lotes }]
+ */
+async function estornarMontagem(amb, { lote, componentes = [], acabados = [] }) {
+	lote = parseInt(lote, 10) || 0;
+	if (!lote) throw new Error('estornarMontagem: informe o lote de montagem.');
+	const exec = (sql, r) => amb.exec(sql, { lote, ...r });
+	for (const c of componentes) {
+		const item = parseInt(c.item, 10) || 0;
+		const seq = parseInt(c.seq, 10) || 0;
+		for (const l of c.lotes || []) {
+			const id = numero(l.lote_serie ?? l.loteSerie);
+			if (!id) continue;
+			await exec(`UPDATE ${amb.PRI}.lotes_series_comp_lote SET QTDE_MONTADA = GREATEST(COALESCE(QTDE_MONTADA, 0) - :qtd, 0)
+				WHERE LOTE = :lote AND ITEM = :item AND SEQ = :seq AND LOTE_SERIE = :id`, { item, seq, id, qtd: arred(l.quantidade) });
+		}
+		await exec(`DELETE FROM ${amb.PRI}.lotes_series_comp_lote WHERE LOTE = :lote AND ITEM = :item AND SEQ = :seq
+			AND COALESCE(QTDE_MONTADA, 0) <= 0.0000001 AND COALESCE(QTDE_SEPARADA, 0) <= 0.0000001`, { item, seq });
+	}
+	for (const a of acabados) {
+		const item = parseInt(a.item, 10) || 0;
+		for (const l of a.lotes || []) {
+			const id = numero(l.lote_serie ?? l.loteSerie);
+			if (!id) continue;
+			await exec(`UPDATE ${amb.PRI}.lotes_series_lote SET QTDE_MONTADA = GREATEST(COALESCE(QTDE_MONTADA, 0) - :qtd, 0)
+				WHERE LOTE = :lote AND ITEM = :item AND LOTE_SERIE = :id`, { item, id, qtd: arred(l.quantidade) });
+		}
+		await exec(`DELETE FROM ${amb.PRI}.lotes_series_lote WHERE LOTE = :lote AND ITEM = :item AND COALESCE(QTDE_MONTADA, 0) <= 0.0000001`, { item });
+	}
+}
+
+/**
  * Exclusão do lote de montagem (u_consultaLoteMontagem.pas btnExcluirClick) ou de um item dele (CadLote.pas): apaga os
  * lotes/séries do produto montado (lotes_series_lote) e os separados/montados da composição (lotes_series_comp_lote).
  * Só para lote sem produção (quem chama confere); não mexe em saldo.
@@ -617,7 +651,7 @@ async function separarCompra(amb, { ordem, fornecedor = 0, itens = [], opcoes = 
 
 module.exports = {
 	preparar, conferirDistribuicao, repartir, normalizar, configuracao, produtoControla, reservarMovint, apagarMovint, TIPOS,
-	apagarReservaOrca, reservarOrca, sqlReservaPedidos, lotesPedidoCompra, concluirMontagem, apagarMontagem, separarCompra,
+	apagarReservaOrca, reservarOrca, sqlReservaPedidos, lotesPedidoCompra, concluirMontagem, estornarMontagem, apagarMontagem, separarCompra,
 };
 
 /* ------------------------------------------------------------------------------------------------------------------
