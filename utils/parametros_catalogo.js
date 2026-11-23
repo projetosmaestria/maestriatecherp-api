@@ -529,6 +529,17 @@ const FISCAL_SISTEMA = {
 	difal_ufs_fcp_divisor: { tipo: 'texto', formato: 'ufs', max: 110, padrao: '', tabela: 'parametros_web', rotulo: 'UFs que somam o FCP na alíquota do divisor da base dupla do DIFAL', ajuda: 'Siglas das UFs de destino, separadas por vírgula (ex.: RJ, MG), em que o DIFAL com base dupla (LC 190/2022) é calculado dividindo pela alíquota interna somada ao FCP do destino. Vale na venda a consumidor final não contribuinte de outro estado, quando a regra de ICMS do produto pede o DIFAL com base dupla e há regra de FCP para a UF: a base fica (valor − ICMS interestadual) ÷ (1 − (alíquota interna + FCP)), e o DIFAL e o FCP do destino são calculados sobre ela. Nas UFs fora da lista (e com o campo em branco, o padrão), o divisor é 1 − alíquota interna, sem o FCP. Confira com o contador a regra de cada estado de destino. Vale para todas as empresas, nos orçamentos, pedidos e no cálculo de impostos do SAX Web e do aplicativo. (Só no SAX Web: o SAX desktop sempre divide sem o FCP.)' },
 };
 
+// Veículos (VENDAS/VEICULOS.pas, CADVEICULOS.pas, HistoricoVeicular.pas e as ordens de serviço do veículo,
+// CadOrdemServicoEquipamentos.pas). O cadastro, o histórico, as marcas (Marcas.pas) e os modelos (Modelos.pas) não leem
+// parâmetros; só a ordem de serviço lê estes dois.
+const NA_OS_VEICULO = ' Na ordem de serviço do veículo (Cadastros > Veículos > Mais ações > Ordens de serviço)';
+const VEICULOS_SISTEMA = {
+	COD_PROD_OUTROS: { ...ACERTOS_SISTEMA.COD_PROD_OUTROS, ajuda: `Qual código do produto o SAX desktop aceita ao digitar o produto na ordem de serviço do veículo (e em outras telas de lançamento). (Só no SAX desktop: no SAX Web o produto da ordem é escolhido na busca de produtos, que procura ao mesmo tempo por nome, código, referência, nº do fabricante e código de barras.)` },
+};
+const VEICULOS_EMPRESA = {
+	DECIMAL_PROD_QTDE_COMPRAS: { ...PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS, ajuda: `${PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS.ajuda}${NA_OS_VEICULO}, é o número de casas da quantidade dos produtos e serviços; no SAX Web vale até 2 casas (o limite do campo no banco) e a empresa é a do login. (O SAX desktop mostra estas casas, mas grava só a parte inteira da quantidade.)` },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -567,6 +578,7 @@ const ASSUNTOS = {
 	necessidade_compra: { rotulo: 'Compras: necessidade de compra', icone: 'fa-cart-arrow-down', sistema: NECESSIDADE_SISTEMA, empresa: NECESSIDADE_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },
+	veiculos: { rotulo: 'Veículos e ordens de serviço de veículos', icone: 'fa-car', sistema: VEICULOS_SISTEMA, empresa: VEICULOS_EMPRESA },
 	aparencia: { rotulo: 'Aparência do SAX Web', icone: 'fa-text-height', sistema: APARENCIA_SISTEMA },
 };
 
