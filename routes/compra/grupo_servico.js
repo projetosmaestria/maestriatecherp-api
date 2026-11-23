@@ -57,7 +57,7 @@ router.post('/', verificarjwt, (req, res) => {
 router.delete('/:id', verificarjwt, async (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Exclui um ou vários grupos (códigos separados por vírgula), tudo ou nada: se algum for usado em serviços, transações ou regras por grupos de serviços (CFOP, COFINS, ISSQN, contribuição previdenciária, comissão, liberação de venda), responde 409 com a lista em <code>bloqueados</code> e nada é excluído. Exige a permissão 014.04.<br><br>
+    /* #swagger.description = `Exclui um ou vários grupos (códigos separados por vírgula), tudo ou nada: se algum for usado em serviços, transações ou regras por grupos de serviços (CFOP, COFINS, ISSQN, contribuição previdenciária, comissão, liberação de venda), itens sem cadastro de cotações ou categorias da avaliação de fornecedores, responde 409 com a lista em <code>bloqueados</code> e nada é excluído. Exige a permissão 014.04.<br><br>
         <b>Exemplo</b>: <code>DELETE /grupo_servico/3,4</code>` */
     grupo_servico.delete(req, res);
 });

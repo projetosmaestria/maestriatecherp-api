@@ -66,6 +66,8 @@ async function gerar(ctx) {
     id.tipo.push(u.idDe(r));
   }
   await u.api('PUT', `/tipo_pedido/${id.tipo[2]}`, { descricao: 'Venda para obra (faturamento quinzenal)', dias_parcela_faturamento: 15 });
+  // "Anexo obrigatório no pedido" só pode ser marcado com o parâmetro do sistema "Permitir exigir anexo no pedido" ligado
+  await u.sql(`UPDATE ${u.T('principal', 'parametros')} SET OBRIGATORIO_ANEXO_PEDIDO = 'S'`);
   await u.api('PUT', `/tipo_pedido/${id.tipo[7]}`, { obrigatorio_anexo_pedido: 'S' });
 
   // A API só cria transação copiando uma transação modelo (dezenas de configurações fiscais que só o

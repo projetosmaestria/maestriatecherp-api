@@ -48,6 +48,9 @@ const USOS = () => [
 	regra('contribuição previdenciária', bancoEmpresa.banco('publico'), 'itens_regra_contribprev', 'regras_contribprev', " AND I.TIPO = 'S'"),
 	regra('comissão', PRINCIPAL(), 'itens_regra_comis', 'regras_comis', " AND I.TIPO = 'S'"),
 	regra('liberação de venda', PRINCIPAL(), 'itens_regra_liberacao', 'regras_liberacao', " AND I.TIPO = 'S'"),
+	// SAX Web: serviço ainda sem cadastro em cotações e categoria de compra da avaliação de fornecedores
+	{ nome: 'item(ns) sem cadastro em cotações', sql: `SELECT GRUPO codigo, COUNT(*) qtd FROM ${PRINCIPAL()}.cotacao_item_sem_cadastro WHERE TIPO = 'S' AND GRUPO IN (:codigos) GROUP BY GRUPO` },
+	{ nome: 'categoria(s) da avaliação de fornecedores', sql: `SELECT GRUPO codigo, COUNT(*) qtd FROM ${PRINCIPAL()}.fornecedor_avaliacao_categoria_grupo WHERE TIPO = 'S' AND GRUPO IN (:codigos) GROUP BY GRUPO` },
 ];
 const TABELA_AUSENTE = ['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR', 'ER_BAD_DB_ERROR'];
 

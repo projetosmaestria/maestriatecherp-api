@@ -1,4 +1,7 @@
+const { QueryTypes } = require('sequelize');
 const TipoPedidoService = require('../../services/vendas/tipo_pedido');
+const filtrosTipo = require('./tipo_pedido_filtros');
+const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 
@@ -25,6 +28,21 @@ const paraLog = (tipo) => {
 	if (dados) dados.ativo = Number(dados.ativo) === 1 ? 'Ativo' : 'Inativo';
 	return dados;
 };
+
+/*
+ * Parâmetro do sistema OBRIGATORIO_ANEXO_PEDIDO (Parâmetros > Parâmetros do sistema > Transações, grades e tipos de
+ * pedido > "Permitir exigir anexo no pedido"): com "Não", o desktop deixa a opção "Anexo obrigatório no pedido"
+ * travada (CadTipoPedidos.pas, FormShow). A API recusa marcá-la; o que já está gravado continua como está.
+ */
+const AVISO_ANEXO = 'A opção "Anexo obrigatório no pedido" só pode ser marcada com o parâmetro "Permitir exigir anexo no pedido" ligado (Parâmetros &gt; Parâmetros do sistema &gt; Transações, grades e tipos de pedido)';
+async function permiteExigirAnexo() {
+	try {
+		const [linha] = await principal.query('SELECT OBRIGATORIO_ANEXO_PEDIDO valor FROM parametros LIMIT 1', { type: QueryTypes.SELECT });
+		return !!linha && linha.valor === 'S';
+	} catch (erro) {
+		return true; // banco sem a coluna: não há a regra
+	}
+}
 
 function semPermissao(res, acao, funcao) {
 	return res.status(403).json({
@@ -78,15 +96,21 @@ function montarDados(body, criando) {
 	return { dados, problemas };
 }
 
+/** GET /tipo_pedido — listagem (texto, ativo, uso, avancado, somente_total, colunas, ordem, offset, limit). */
 module.exports.index = async function(req, res) {
 	try {
-		const { total, data } = await TipoPedidoService.list(req.query);
-		res.json({ total, data: data.map(comCodigo) });
+		const resultado = await TipoPedidoService.list(req.query, { permitido: await filtrosTipo.permitido(req) });
+		if (resultado.data === undefined) return res.json(resultado);
+		res.json({ total: resultado.total, data: resultado.data.map(comCodigo) });
 	} catch (erro) {
+		if (erro instanceof TipoPedidoService.ErroListagem) return res.status(422).json({ message: erro.message, erros: [erro.message] });
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
 	}
 }
+
+/** GET /tipo_pedido/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosTipo.catalogo(req, res);
 
 module.exports.read = async function(req, res) {
 	try {
@@ -105,6 +129,7 @@ module.exports.create = async function(req, res) {
 	const { dados, problemas } = montarDados(req.body || {}, true);
 	try {
 		if (dados.tipo && await TipoPedidoService.descricaoRepetida(dados.tipo)) problemas.push('Já existe um tipo de pedido com esta descrição');
+		if (dados.obrigatorio_anexo_pedido === 'S' && !await permiteExigirAnexo()) problemas.push(AVISO_ANEXO);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
 
 		dados.ativo = dados.ativo === undefined ? 1 : dados.ativo;
@@ -135,6 +160,7 @@ module.exports.update = async function(req, res) {
 		const vendas = dados.vendas || tipo.vendas;
 		if (compras !== 'S' && vendas !== 'S') problemas.push('Marque se o tipo vale para compras, vendas ou ambos');
 		if (dados.tipo && await TipoPedidoService.descricaoRepetida(dados.tipo, tipo.codigo)) problemas.push('Já existe um tipo de pedido com esta descrição');
+		if (dados.obrigatorio_anexo_pedido === 'S' && tipo.obrigatorio_anexo_pedido !== 'S' && !await permiteExigirAnexo()) problemas.push(AVISO_ANEXO);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
 
 		const antes = paraLog(tipo);
@@ -154,14 +180,17 @@ module.exports.delete = async function(req, res) {
 	const codigos = String(id).split(',').map((valor) => helper.verificarDecodificarPk(valor));
 
 	try {
-		// Tipo em uso não pode ser excluído: o caminho é inativar
-		const emUso = [];
+		// Tipo em uso não pode ser excluído (tudo ou nada): o caminho é inativar
+		const bloqueados = [];
 		for (const codigo of codigos) {
 			const usos = await TipoPedidoService.usos(codigo);
-			if (usos.length) emUso.push(`Tipo ${codigo}: ${usos.join(', ')}`);
+			if (!usos.length) continue;
+			const tipo = await TipoPedidoService.details(codigo);
+			bloqueados.push({ codigo: helper.verificarCodificarPk(codigo), nome: tipo ? tipo.tipo : '', usos });
 		}
-		if (emUso.length) {
-			return res.status(409).json({ message: `Tipo de pedido em uso não pode ser excluído; inative-o. ${emUso.join('; ')}` });
+		if (bloqueados.length) {
+			const lista = bloqueados.map((b) => `${b.nome || 'Tipo'} (cód. ${b.codigo}): ${b.usos.join(', ')}`).join('; ');
+			return res.status(409).json({ message: `Nenhum tipo de pedido foi excluído. Em uso: ${lista}. Inative os tipos em uso ou desmarque-os e remova os demais.`, bloqueados });
 		}
 
 		const excluidos = [];

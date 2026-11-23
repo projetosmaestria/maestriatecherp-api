@@ -185,6 +185,10 @@ const TELAS = {
 	// Vendas > Cadastros > Status
 	status: () => {
 		const f = require('../vendas/status_filtros');
+	},
+	// Vendas > Cadastros > Tipos de pedido
+	tipos_pedido: () => {
+		const f = require('../vendas/tipo_pedido_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Cadastros > Séries
