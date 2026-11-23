@@ -217,13 +217,13 @@ router.delete('/saldos/:id(\\d+)', verificarjwt, (req, res) => {
 
 router.post('/saldos/buscar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Lê agora o saldo disponível da conta no Open Finance ({ conta }), respeitando o nextUpdate (6 horas): antes dele devolve a última leitura com lido = false. Permissão 120.02.' */
+	/* #swagger.description = 'Saldo disponível da conta trazido pela sincronização automática do Open Finance ({ conta }): não chama a TecnoSpeed; devolve a última leitura com lido = false (409 se a automática ainda não trouxe o saldo). Permissão 120.02.' */
 	c.buscarSaldo(req, res);
 });
 
 router.post('/open_finance/sincronizar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Sincroniza o extrato da conta pelo Open Finance em segundo plano ({ conta }); responde 202 e avisa no sino. Responde 429 (com proxima_sincronizacao) quando o extrato do último protocolo já foi lido e o Open Finance ainda não libera outro (1 busca de extrato a cada 6 horas por conta; a contagem recomeça à meia-noite); 409 se a conta já está sincronizando. Permissão 120.02.' */
+	/* #swagger.description = 'Sincronização manual ({ conta }): não chama a TecnoSpeed. Traz o extrato que a sincronização automática do Open Finance já gravou (sugestões refeitas no período dela) e devolve { message, periodo: { inicio, fim }, ultima_sinc, situacao, proxima_automatica }. 409 se a automática ainda não trouxe o extrato da conta. Permissão 120.02.' */
 	c.sincronizarOpenFinance(req, res);
 });
 

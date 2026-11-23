@@ -84,6 +84,10 @@ Rotas protegidas usam `middlewares/verificarjwt.js`, que também exige um header
 
 `routes/zxing/lerCodigoBarras.js` executa um processo Java (`java -cp ".;libs/*" DecodeBarcode <imagem>`) usando os jars do ZXing em `libs/` e o `DecodeBarcode.java`/`.class` na raiz do repositório, em vez de uma lib JS pura. Requer um JRE no host e que o diretório de trabalho seja a raiz do repositório ao disparar o processo.
 
+### Open Finance (TecnoSpeed): só a rotina automática chama (obrigatório)
+
+Só as rotinas de `services/financeiro/open_finance_cron.js` chamam a TecnoSpeed: o extrato às 04:00, 10:00 e 14:00 (`HORARIOS_AUTOMATICOS` em `open_finance_limites.js`), o protocolo a cada 30 min (reaproveitado por 6 h) e, ao subir a API, só as contas que perderam o último horário. O botão "Sincronizar" da Conciliação, o "Saldo do Open Finance" e as telas só leem o que a automática gravou (`atualizarPelaAutomatica`, `lerSaldo` sem `provedor`); recusa do provedor põe a conta em pausa (`registrarFalha`). Em 23/11/2026 a segurança da TecnoSpeed bloqueou a conta pelo excesso de requisições. Toda chamada passa por `cabecalhos()` (com o `User-Agent` `SaxWeb/1.0`, exigido por eles). Exceção: o vínculo da conta (Contas movimento > Open Finance).
+
 ### E-mail e mensageria
 
 `templates/emailsTemplate.js` contém templates HTML de e-mail enviados via `nodemailer` (config: variáveis `MAIL_*`). O WhatsApp é enviado só pelo XKEYchat da empresa (fila `services/integracao/xkeychat_fila.js`; configuração em Parâmetros > Integrações > XKEYchat; chamadas reais só com `XKEYCHAT_LIBERADO=S` e rotinas só com `XKEYCHAT_AGENDADO=S` — ver `docs/xkeychat/README.md`).

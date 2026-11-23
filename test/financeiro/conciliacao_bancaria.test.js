@@ -200,6 +200,8 @@ describe('Open Finance', () => {
 				body: { accountHash: 'hash_conta_1', dateStart: '2026-08-01', dateEnd: '2026-10-31', statementType: 'BANK' },
 			});
 			expect(chamadas[0].headers.payercpfcnpj).toBe('12345678000190');
+			// A TecnoSpeed bloqueia requisição sem o nome e a versão do sistema no User-Agent
+			expect(chamadas[0].headers['User-Agent']).toBe('SaxWeb/1.0');
 
 			// Segunda chamada automática dentro da janela de 6h reutiliza o protocolo ativo sem consumir cota
 			const r2 = await of.gerarProtocoloExtrato('hash_conta_1', '12.345.678/0001-90', '2026-08-01', '2026-10-31');
@@ -217,6 +219,61 @@ describe('Open Finance', () => {
 		delete process.env.OPEN_FINANCE_URL; delete process.env.OPEN_FINANCE_CNPJSH; delete process.env.OPEN_FINANCE_TOKENSH; delete process.env.OPEN_FINANCE_SIMULADO;
 		expect(() => of.cabecalhos('123')).toThrow(/não está configurado/);
 		process.env = antes;
+	});
+});
+
+describe('Open Finance: só a rotina automática chama a TecnoSpeed', () => {
+	const os = require('os');
+	const path = require('path');
+	const fs = require('fs');
+	let antes;
+	let fetchOriginal;
+	let arquivo;
+	beforeEach(() => {
+		antes = { ...process.env };
+		fetchOriginal = globalThis.fetch;
+		arquivo = path.join(os.tmpdir(), `of_auto_${process.pid}_${Date.now()}.json`);
+		Object.assign(process.env, { MULTI_EMPRESA: 'N', DB_PREFIX: 'teste', OPEN_FINANCE_URL: 'https://staging.pagamentobancario.com.br/api/v1', OPEN_FINANCE_CNPJSH: '11222333000181', OPEN_FINANCE_TOKENSH: 'tok123', OPEN_FINANCE_PROTOCOLOS_ARQUIVO: arquivo });
+		delete process.env.OPEN_FINANCE_SIMULADO;
+		globalThis.fetch = jest.fn();
+	});
+	afterEach(() => {
+		globalThis.fetch = fetchOriginal;
+		process.env = antes;
+		try { fs.unlinkSync(arquivo); } catch (e) { /* não gravou */ }
+	});
+	const conta = (extra = {}) => falso.quando(/FROM fin\.ct_mvto WHERE CODIGO = :c/, [{ codigo: 4, nome: 'Bradesco', filial: 1, open_finance: 1, hash: 'HASH_AUTO', situacao: 'O', ultima_sinc: '2026-11-23 10:00:12', mensagem: '', ...extra }]);
+
+	test('protocolo recusado (404 consentimento): a conta entra em pausa e a rotina não chama de novo', async () => {
+		globalThis.fetch.mockResolvedValue({ ok: false, status: 404, text: async () => JSON.stringify({ code: 404, message: 'Verifique se a conta tem as informações de openfinanceId e openfinanceContaId preenchidas corretamente' }) });
+		jest.spyOn(console, 'error').mockImplementation(() => {});
+		const r1 = await of.gerarProtocoloExtrato('HASH_AUTO', '15551588000149');
+		expect(r1).toMatchObject({ ok: false });
+		expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+		const r2 = await of.gerarProtocoloExtrato('HASH_AUTO', '15551588000149');
+		expect(r2).toMatchObject({ ok: false, pausado: true, mensagem: expect.stringMatching(/nova tentativa automática/) });
+		expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+		console.error.mockRestore();
+	});
+
+	test('botão Sincronizar: traz o extrato da automática sem chamar a TecnoSpeed', async () => {
+		conta();
+		falso.quando(/ORIGEM = 'F' ORDER BY CODIGO DESC LIMIT 1/, [{ inicio: '2026-11-20', fim: '2026-11-23' }]);
+		const r = await of.atualizarPelaAutomatica(4);
+		expect(globalThis.fetch).not.toHaveBeenCalled();
+		expect(r).toMatchObject({ periodo: { inicio: '2026-11-20', fim: '2026-11-23' }, mensagem: expect.stringMatching(/sincronização automática de 23\/11\/2026 10:00.*próxima sincronização automática é/) });
+	});
+
+	test('botão Sincronizar sem extrato da automática: 409 com a próxima, sem chamar a TecnoSpeed', async () => {
+		conta({ situacao: 'E', mensagem: 'CNPJ ou TOKEN incorretos' });
+		await expect(of.atualizarPelaAutomatica(4)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/ainda não trouxe o extrato.*falhou: CNPJ ou TOKEN incorretos/) });
+		expect(globalThis.fetch).not.toHaveBeenCalled();
+	});
+
+	test('Saldo do Open Finance: sem leitura da automática responde 409 sem chamar a TecnoSpeed', async () => {
+		conta();
+		await expect(of.lerSaldo(4)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/ainda não trouxe o saldo/) });
+		expect(globalThis.fetch).not.toHaveBeenCalled();
 	});
 });
 
