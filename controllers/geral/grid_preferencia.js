@@ -625,6 +625,11 @@ const TELAS = {
 		const c = require('../../services/vendas/acerto_ambulante/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Venda e Faturamento > CT-e > Relatório CTE
+	relatorio_cte: () => {
+		const c = require('../../services/vendas/relatorio_cte/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Venda e Faturamento > Cadastros > Tipos de veículo (sem o valor por km nos bancos que não têm a coluna)
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
