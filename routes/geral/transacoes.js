@@ -12,6 +12,9 @@ router.get('/', verificarjwt, (req, res) => {
 router.get('/filtros', verificarjwt, (req, res) => transacao.filtros(req, res));
 router.get('/empresas', verificarjwt, (req, res) => transacao.empresas(req, res));
 
+/* GET catálogo do formulário (seções, campos, opções, só consulta) e contexto das regras da empresa (?filial=) */
+router.get('/campos', verificarjwt, (req, res) => transacao.campos(req, res));
+
 /* GET resumo para a prévia da listagem (pelo ID) */
 router.get('/:id/resumo', verificarjwt, (req, res) => transacao.resumo(req, res));
 

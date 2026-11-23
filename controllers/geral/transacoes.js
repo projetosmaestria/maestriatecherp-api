@@ -16,6 +16,8 @@ const filiais = require('../../utils/filiais_usuario');
 const listagem = require('../../utils/listagem_cadastro');
 const filtrosTransacao = require('./transacoes_filtros');
 const duplicacao = require('../../services/geral/transacao_duplicar');
+const regras = require('../../utils/transacao_regras');
+const modulos = require('../../utils/modulos_cliente');
 
 // Cadastros > Colaboradores > Configurar Permissões > Cadastros > 035 - Transações
 const PERMISSAO_NOVO = '035.02';
@@ -23,19 +25,14 @@ const PERMISSAO_ALTERAR = '035.03';
 const PERMISSAO_EXCLUIR = '035.04';
 const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; 035 - Transações';
 
-// Etapa 1: só estes campos são gravados pelo SAX Web; as demais configurações seguem no SAX desktop
-const TIPOS = { L: 'Complemento', C: 'Compra/Aquisição', H: 'Conhecimento de transporte', D: 'Devolução', O: 'Outras entradas/saídas', T: 'Transferência', V: 'Venda/Prestação de serviços', P: 'Permuta' };
+// Cadastro completo (utils/transacao_regras.js: catálogo dos campos e regras por tipo do desktop)
+const TIPOS = regras.TIPOS;
 const ORDENACOES = { codigo: 'codigo', nome: 'nome', natureza: 'natureza', tipo: 'tipo', ent_sai: 'ent_sai', cli_for: 'cli_for', filial: 'filial', ativa: 'ativa' };
 const LOG = {
     tabela: 'transacoes',
     entidade: 'Transação',
-    rotulos: {
-        filial: 'Filial', codigo: 'Código', nome: 'Nome', natureza: 'Natureza da operação', tipo: 'Tipo', ent_sai: 'Entrada/Saída',
-        cli_for: 'Cliente/Fornecedor', ativa: 'Ativa', centro_custo: 'Plano de contas', depart: 'Centro de custo', setor: 'Setor',
-        serie1: 'Série 1', serie2: 'Série 2', serie3: 'Série 3', serie4: 'Série 4', serie5: 'Série 5',
-    },
+    rotulos: { filial: 'Filial', codigo: 'Código', ...regras.ROTULOS },
 };
-const CAMPOS_LOG = Object.keys(LOG.rotulos);
 
 // Onde a transação (filial + código) é usada; conferido antes de excluir
 const USOS = [
@@ -57,69 +54,102 @@ function semPermissao(res, acao, funcao) {
 
 const consultar = (sql, replacements) => principal.query(sql, { replacements, type: QueryTypes.SELECT });
 
-// Registro no formato do log: só os campos da Etapa 1, com o tipo por extenso
-function paraLog(t) {
-    if (!t) return null;
-    const d = typeof t.get === 'function' ? t.get({ plain: true }) : t;
-    const dados = {};
-    CAMPOS_LOG.forEach((c) => { dados[c] = d[c]; });
-    dados.tipo = TIPOS[d.tipo] || d.tipo;
-    dados.ent_sai = { E: 'Entrada', S: 'Saída' }[d.ent_sai] || d.ent_sai;
-    dados.cli_for = { C: 'Cliente', F: 'Fornecedor' }[d.cli_for] || d.cli_for;
-    return dados;
+const PUB = () => bancoEmpresa.banco('publico');
+const naoExiste = (erro) => /ER_NO_SUCH_TABLE|ER_BAD_FIELD_ERROR/.test(erro && erro.original ? erro.original.code : '');
+
+/** Linha completa da transação (colunas como no banco). */
+async function linhaPorId(id, transaction) {
+    const [linha] = await principal.query('SELECT * FROM transacoes WHERE ID = :id', { replacements: { id: Number(id) || 0 }, type: QueryTypes.SELECT, transaction });
+    return linha || null;
 }
 
-// Valida os campos da Etapa 1. "atual" é a transação gravada (alteração) ou a de origem (duplicar)
-async function montarDados(body, criando, atual) {
-    const dados = {};
+const paraLog = (linha) => regras.paraLog(linha);
+
+/*
+ * O que as regras precisam saber da empresa e do sistema: regime tributário da empresa da transação (itens do custo
+ * médio), o parâmetro do sistema "Faturamento automático de pedidos" e se o cliente tem o módulo Editora.
+ */
+async function contextoDaFilial(filial) {
+    const contexto = { regime: 'N', faturarAutomatico: 'N', editora: false };
+    try {
+        const [e] = await consultar('SELECT REGIME_TRIBUT regime FROM empresas WHERE FILIAL = :filial', { filial });
+        if (e && e.regime) contexto.regime = String(e.regime);
+    } catch (erro) { if (!naoExiste(erro)) throw erro; }
+    try {
+        const [p] = await consultar('SELECT FATURAR_AUTOMATICO valor FROM parametros LIMIT 1', {});
+        if (p && p.valor === 'S') contexto.faturarAutomatico = 'S';
+    } catch (erro) { if (!naoExiste(erro)) throw erro; }
+    try {
+        contexto.editora = await modulos.ativo('editora');
+    } catch (erro) { contexto.editora = false; }
+    return contexto;
+}
+
+/*
+ * Vínculos conferidos no banco (422 com a lista): só os que mudaram em relação à linha anterior (o que já estava
+ * gravado não trava a alteração de outro campo). As regras de CFOP precisam ser da mesma entrada/saída da transação.
+ */
+const VINCULOS = {
+    CENTRO_CUSTO: { sql: "SELECT COUNT(*) qtd FROM plano_financeiro WHERE CODIGO = :v AND TIPO = 'O' AND ATIVO <> 'N'", texto: 'Plano de contas não encontrado (escolha uma conta analítica ativa)' },
+    DEPART: { sql: 'SELECT COUNT(*) qtd FROM centro_custo WHERE CODIGO = :v', texto: 'Centro de custo não encontrado' },
+    SETOR: { sql: "SELECT COUNT(*) qtd FROM setores WHERE CODIGO = :v AND COALESCE(ATIVO, 'S') <> 'N'", texto: 'Setor não encontrado ou inativo' },
+    CLASS_FISCAL: { sql: () => `SELECT COUNT(*) qtd FROM ${PUB()}.class_fiscal WHERE CODIGO = :v`, texto: 'Classificação fiscal não encontrada' },
+    TAB_PRECOS: { sql: () => `SELECT COUNT(*) qtd FROM ${PUB()}.tab_precos WHERE CODIGO = :v AND COALESCE(ATIVO, 'S') <> 'N'`, texto: 'Tabela de preços não encontrada ou inativa' },
+    PROJETO_ID: { sql: () => `SELECT COUNT(*) qtd FROM ${PUB()}.projeto WHERE ID_PROJETO = :v`, texto: 'Projeto não encontrado' },
+    ATIVIDADE_ID: { sql: () => `SELECT COUNT(*) qtd FROM ${PUB()}.projeto_atividades WHERE ID_ATIVIDADE = :v AND LIG_ID_PROJETO = :projeto`, texto: 'Atividade não encontrada no projeto escolhido' },
+    TRANS_PERMUTA: { sql: "SELECT COUNT(*) qtd FROM transacoes WHERE CODIGO = :v AND FILIAL = :filial AND TIPO = 'V'", texto: 'Transação de venda da permuta não encontrada na empresa' },
+    FILIAL_DESTINO: { sql: 'SELECT COUNT(*) qtd FROM empresas WHERE FILIAL = :v', texto: 'Empresa destino não encontrada' },
+    TRANS_DESTINO: { sql: "SELECT COUNT(*) qtd FROM transacoes WHERE CODIGO = :v AND FILIAL = :destino AND ((ENT_SAI = 'E' AND TIPO = 'T') OR (ENT_SAI = 'S' AND TIPO = 'V'))", texto: 'Transação de entrada não encontrada na empresa destino (transferência de entrada ou venda)' },
+    FORNEC_ORIGEM: { sql: () => `SELECT COUNT(*) qtd FROM ${PUB()}.cad_forn WHERE CODIGO = :v`, texto: 'Fornecedor (empresa origem) não encontrado' },
+};
+[1, 2, 3, 4, 5].forEach((n) => { VINCULOS[`SERIE${n}`] = { sql: 'SELECT COUNT(*) qtd FROM series WHERE CODIGO = :v AND FILIAL = :filial', texto: `Série ${n} não encontrada na empresa da transação` }; });
+[1, 2, 3, 4, 5, 6, 7, 8].forEach((n) => { VINCULOS[`CFOP0${n}`] = { sql: () => `SELECT COUNT(*) qtd FROM ${PUB()}.regras_cfop WHERE CODIGO = :v AND ENT_SAI = :entSai`, texto: `Regra de CFOP ${n} não encontrada ou de outra entrada/saída` }; });
+
+async function conferirVinculos(registro, anterior, filial) {
+    const mudou = new Set(regras.alteradas(anterior, registro));
+    if (mudou.has('ENT_SAI')) [1, 2, 3, 4, 5, 6, 7, 8].forEach((n) => mudou.add(`CFOP0${n}`));
+    if (mudou.has('FILIAL_DESTINO')) mudou.add('TRANS_DESTINO');
+    if (mudou.has('PROJETO_ID')) mudou.add('ATIVIDADE_ID');
     const problemas = [];
-    const informado = (c) => criando || body[c] !== undefined;
-    const filial = criando ? Number(body.filial) || 0 : Number(atual.filial);
-
-    if (criando) {
-        if (!filial) problemas.push('Informe a filial');
-        else if (!(await consultar('SELECT COUNT(*) qtd FROM empresas WHERE FILIAL = :filial', { filial }))[0].qtd) problemas.push('Filial não encontrada');
-        dados.filial = filial;
+    if (Number(registro.ATIVIDADE_ID) > 0 && !(Number(registro.PROJETO_ID) > 0)) problemas.push('Escolha o projeto da atividade');
+    for (const [coluna, v] of Object.entries(VINCULOS)) {
+        const valor = Number(registro[coluna]) || 0;
+        if (!valor || !mudou.has(coluna)) continue;
+        const sql = typeof v.sql === 'function' ? v.sql() : v.sql;
+        const [linha] = await consultar(sql, { v: valor, filial, entSai: registro.ENT_SAI, destino: Number(registro.FILIAL_DESTINO) || 0, projeto: Number(registro.PROJETO_ID) || 0 });
+        if (!linha || !Number(linha.qtd)) problemas.push(`${v.texto} (código ${valor})`);
     }
-    if (informado('nome')) {
-        dados.nome = String(body.nome || '').trim();
-        if (!dados.nome) problemas.push('Informe o nome');
-        else if (dados.nome.length > 50) problemas.push('O nome deve ter até 50 caracteres');
+    // Faturar automático: a série 1 precisa ter numeração automática (desktop: NUM_AUTO = 0)
+    if (registro.FATURAR_AUTOMATICO === 'S' && Number(registro.SERIE1) > 0) {
+        const [serie] = await consultar('SELECT NUM_AUTO num FROM series WHERE CODIGO = :v AND FILIAL = :filial', { v: Number(registro.SERIE1), filial });
+        if (serie && String(serie.num) !== '0') problemas.push('Com "Faturar automático", a série 1 precisa ter numeração automática');
     }
-    if (informado('natureza')) {
-        dados.natureza = String(body.natureza || '').trim();
-        if (!dados.natureza) problemas.push('Informe a natureza da operação');
-        else if (dados.natureza.length > 100) problemas.push('A natureza da operação deve ter até 100 caracteres');
+    // Nome único na empresa, sem diferenciar maiúsculas de minúsculas (como o desktop, que confere o nome na empresa)
+    if (mudou.has('NOME')) {
+        const [repetida] = await consultar('SELECT CODIGO codigo FROM transacoes WHERE FILIAL = :filial AND LOWER(TRIM(NOME)) = LOWER(:nome) AND ID <> :id LIMIT 1',
+            { filial, nome: String(registro.NOME || '').trim(), id: Number(registro.ID) || 0 });
+        if (repetida) problemas.push(`Já existe a transação ${repetida.codigo} com este nome nesta empresa`);
     }
-    if (informado('tipo')) {
-        dados.tipo = String(body.tipo || '');
-        if (!TIPOS[dados.tipo]) problemas.push('Tipo inválido');
-    }
-    if (informado('ent_sai')) {
-        dados.ent_sai = String(body.ent_sai || '');
-        if (!['E', 'S'].includes(dados.ent_sai)) problemas.push('Informe se é entrada ou saída');
-    }
-    if (informado('cli_for')) {
-        dados.cli_for = String(body.cli_for || '');
-        if (!['C', 'F'].includes(dados.cli_for)) problemas.push('Informe se é de cliente ou de fornecedor');
-    }
-    if (body.ativa !== undefined) dados.ativa = body.ativa === 'N' ? 'N' : 'S';
-
-    // Vínculos opcionais (0 = sem vínculo, como no desktop)
-    const vinculo = async (campo, sql, rotulo) => {
-        if (!informado(campo)) return;
-        dados[campo] = Number(body[campo]) || 0;
-        if (dados[campo] && !(await consultar(sql, { codigo: dados[campo], filial }))[0].qtd) problemas.push(`${rotulo} não encontrado`);
-    };
-    // CENTRO_CUSTO guarda o plano de contas (plano_financeiro) e DEPART o centro de custo, como na listagem
-    await vinculo('centro_custo', 'SELECT COUNT(*) qtd FROM plano_financeiro WHERE CODIGO = :codigo', 'Plano de contas');
-    await vinculo('depart', 'SELECT COUNT(*) qtd FROM centro_custo WHERE CODIGO = :codigo', 'Centro de custo');
-    await vinculo('setor', 'SELECT COUNT(*) qtd FROM setores WHERE CODIGO = :codigo', 'Setor');
-    for (const n of [1, 2, 3, 4, 5]) {
-        await vinculo(`serie${n}`, 'SELECT COUNT(*) qtd FROM series WHERE CODIGO = :codigo AND FILIAL = :filial', `Série ${n} (da mesma filial)`);
-    }
-    return { dados, problemas };
+    return problemas;
 }
+
+/** Grava as colunas do catálogo que mudaram (as demais colunas da linha ficam como estão). */
+async function gravarColunas(id, registro, colunas, transaction) {
+    if (!colunas.length) return;
+    const replacements = { id };
+    const sets = colunas.map((c, i) => { replacements[`v${i}`] = registro[c]; return `\`${c}\` = :v${i}`; });
+    await principal.query(`UPDATE transacoes SET ${sets.join(', ')} WHERE ID = :id`, { replacements, transaction });
+}
+
+/** Junta o corpo, aplica as regras e confere os vínculos. Devolve { registro, colunas, problemas }. */
+async function prepararGravacao(anterior, corpo, filial) {
+    const contexto = await contextoDaFilial(filial);
+    const { registro, problemas } = regras.montar(anterior, corpo, contexto);
+    if (!problemas.length) problemas.push(...await conferirVinculos(registro, anterior, filial));
+    return { registro, colunas: regras.alteradas(anterior, registro), problemas };
+}
+
+const responder422 = (res, problemas) => res.status(422).json({ message: problemas.join('; '), erros: problemas });
 
 async function transacaoPorId(id) {
     return Transacao.findOne({ where: { id: Number(helper.verificarDecodificarPk(id)) || 0 } });
@@ -300,13 +330,47 @@ module.exports.index = async function (req, res) {
     }
 };
 
-// Leitura pelo ID (o código se repete entre filiais). Traz os nomes dos vínculos da Etapa 1
+/** Texto de cada vínculo da transação para a tela ("código - nome"), no mesmo formato das buscas. */
+async function textosVinculos(linha) {
+    const um = async (sql, v, extra = {}) => {
+        if (!(Number(v) > 0)) return null;
+        try {
+            const [l] = await consultar(sql, { v: Number(v), filial: linha.FILIAL, ...extra });
+            return l ? { codigo: Number(v), texto: l.texto } : { codigo: Number(v), texto: `${v} - não encontrado` };
+        } catch (erro) {
+            if (naoExiste(erro)) return { codigo: Number(v), texto: String(v) };
+            throw erro;
+        }
+    };
+    const v = {
+        centro_custo: await um("SELECT CONCAT(CODIGO, ' - ', NOME) texto FROM plano_financeiro WHERE CODIGO = :v", linha.CENTRO_CUSTO),
+        depart: await um("SELECT CONCAT(CODIGO, ' - ', NOME) texto FROM centro_custo WHERE CODIGO = :v", linha.DEPART),
+        projeto_id: await um(`SELECT CONCAT(ID_PROJETO, ' - ', DESCRICAO) texto FROM ${PUB()}.projeto WHERE ID_PROJETO = :v`, linha.PROJETO_ID),
+        atividade_id: await um(`SELECT CONCAT(ID_ATIVIDADE, ' - ', DESCRICAO) texto FROM ${PUB()}.projeto_atividades WHERE ID_ATIVIDADE = :v`, linha.ATIVIDADE_ID),
+        class_fiscal: await um(`SELECT CONCAT(NCM, ' - ', TRIM(SUBSTRING_INDEX(DESCRICAO, ';', -1))) texto FROM ${PUB()}.class_fiscal WHERE CODIGO = :v`, linha.CLASS_FISCAL),
+        tab_precos: await um(`SELECT CONCAT(CODIGO, ' - ', DESCRICAO) texto FROM ${PUB()}.tab_precos WHERE CODIGO = :v`, linha.TAB_PRECOS),
+        trans_permuta: await um("SELECT CONCAT(CODIGO, ' - ', NOME) texto FROM transacoes WHERE CODIGO = :v AND FILIAL = :filial", linha.TRANS_PERMUTA),
+        trans_destino: await um("SELECT CONCAT(CODIGO, ' - ', NOME) texto FROM transacoes WHERE CODIGO = :v AND FILIAL = :destino", linha.TRANS_DESTINO, { destino: Number(linha.FILIAL_DESTINO) || 0 }),
+        fornec_origem: await um(`SELECT CONCAT(CODIGO, ' - ', COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), RAZAO_SOCIAL)) texto FROM ${PUB()}.cad_forn WHERE CODIGO = :v`, linha.FORNEC_ORIGEM),
+    };
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
+        v[`cfop0${n}`] = await um(`SELECT CONCAT(CFOP, ' - ', DESCRICAO) texto FROM ${PUB()}.regras_cfop WHERE CODIGO = :v`, linha[`CFOP0${n}`]);
+    }
+    return v;
+}
+
+/*
+ * GET /transacoes/:id — leitura pelo ID (o código se repete entre filiais): todas as colunas (em minúsculas), os textos
+ * dos vínculos, o contexto das regras (regime da empresa, parâmetro de faturamento automático, módulo Editora) e
+ * quantas notas já usam a transação (aviso ao editar).
+ */
 module.exports.read = async function (req, res) {
     try {
         const transacao = await transacaoVisivel(req, req.params.id);
         if (!transacao) return res.status(404).json({ success: false, message: 'Transação não encontrada.' });
 
-        const t = transacao.get({ plain: true });
+        const linha = (await linhaPorId(transacao.id)) || {};
+        const t = { ...Object.fromEntries(Object.entries(linha).map(([k, v]) => [k.toLowerCase(), v])), ...transacao.get({ plain: true }) };
         const um = async (sql, codigo) => (codigo ? (await consultar(sql, { codigo, filial: t.filial }))[0] || null : null);
         t.filial_dados = await um('SELECT FILIAL codigo, RAZAO_SOCIAL razao_social, NOME_FANTASIA nome_fantasia, NOME_REDUZ nome_reduz, CIDADE cidade FROM empresas WHERE FILIAL = :codigo', t.filial);
         t.plano_contas = await um(`SELECT CODIGO codigo, NOME nome FROM plano_financeiro WHERE CODIGO = :codigo`, t.centro_custo);
@@ -317,10 +381,36 @@ module.exports.read = async function (req, res) {
             const s = await um('SELECT CODIGO codigo, NOME nome FROM series WHERE CODIGO = :codigo AND FILIAL = :filial', t[`serie${n}`]);
             if (s) t.series.push({ ordem: n, ...s });
         }
+        if (linha.ID) {
+            t.vinculos = await textosVinculos(linha);
+            const contexto = await contextoDaFilial(linha.FILIAL);
+            t.contexto = { regime: contexto.regime, faturar_automatico: contexto.faturarAutomatico, editora: contexto.editora };
+            const [uso] = await consultar('SELECT COUNT(*) qtd FROM cad_nf WHERE FILIAL = :filial AND TRANSACAO = :codigo', { filial: linha.FILIAL, codigo: linha.CODIGO });
+            t.uso_faturamento = Number(uso && uso.qtd) || 0;
+        }
         res.json(t);
     } catch (erro) {
         console.log(erro);
         res.status(500).json({ success: false, message: erro.message || 'Erro ao consultar a transação.' });
+    }
+};
+
+/**
+ * GET /transacoes/campos?filial= — catálogo do formulário (seções, campos com rótulo, ajuda e opções, os só de
+ * consulta) e o contexto das regras da empresa; com o módulo Editora vêm também os campos de editora.
+ */
+module.exports.campos = async function (req, res) {
+    try {
+        const filial = Number(req.query.filial) || 0;
+        const contexto = await contextoDaFilial(filial);
+        res.json({
+            ...regras.catalogo({ editora: contexto.editora }),
+            contexto: { regime: contexto.regime, faturar_automatico: contexto.faturarAutomatico, editora: contexto.editora },
+            padroes: Object.fromEntries(Object.entries(regras.novo()).map(([k, v]) => [k.toLowerCase(), v])),
+        });
+    } catch (erro) {
+        console.log(erro);
+        res.status(500).json({ message: 'Erro ao carregar os campos da transação.' });
     }
 };
 
@@ -342,37 +432,61 @@ module.exports.configuracoes = async function (req, res) {
     }
 };
 
-// Cadastro: copia todas as configurações da transação modelo ("duplicar_de", ID, mesma filial) e aplica os campos informados
+/*
+ * POST /transacoes — cadastro, de dois jeitos:
+ *   - a partir de uma transação modelo ("duplicar_de", ID): copia a configuração, as relações de CFOP e os grupos de
+ *     serviço (mesma cópia do "Duplicar transação") e aplica os campos da tela;
+ *   - em branco ("filial", sem modelo): os padrões do desktop ao clicar em Novo, mais os campos da tela.
+ * Os dois passam pelas regras do tipo (utils/transacao_regras.js) e pela conferência dos vínculos (422 com a lista).
+ */
 module.exports.create = async function (req, res) {
     if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (035.02)');
 
     try {
         const body = { ...(req.body || {}) };
-        // A transação nova sempre parte de um modelo: são dezenas de configurações fiscais obrigatórias
-        // que, na Etapa 1, só o SAX desktop edita
-        if (!body.duplicar_de) return res.status(422).json({ message: 'Escolha a transação modelo; a nova transação copia as configurações dela' });
-        const origem = await transacaoVisivel(req, body.duplicar_de);
-        if (!origem) return res.status(422).json({ message: 'Transação de origem não encontrada' });
-        body.filial = origem.filial;
-        // O que não vier no corpo mantém o valor do modelo (ex.: séries, plano de contas)
-        CAMPOS_LOG.filter((c) => !['filial', 'codigo'].includes(c)).forEach((c) => {
-            if (body[c] === undefined) body[c] = origem[c];
-        });
-        const { dados, problemas } = await montarDados(body, true, origem);
-        if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
-        delete dados.filial;
-        if (!dados.ativa) dados.ativa = 'S';
+        let origem = null;
+        let filial;
+        let anterior;
+        if (body.duplicar_de) {
+            origem = await transacaoVisivel(req, body.duplicar_de);
+            if (!origem) return responder422(res, ['Transação modelo não encontrada']);
+            filial = Number(origem.filial);
+            anterior = { ...(await linhaPorId(origem.id)), ID: 0 };
+            if (body.ativa === undefined) body.ativa = 'S';
+        } else {
+            filial = Number(body.filial) || 0;
+            if (!filial) return responder422(res, ['Informe a empresa da transação']);
+            if (!(await filiais.liberada(req, filial))) return responder422(res, ['Empresa não encontrada ou não liberada para você']);
+            anterior = { ...regras.novo(), ID: 0, FILIAL: filial };
+        }
+        // O nome é sempre conferido (único na empresa); sem nome no corpo, fica o do modelo
+        if (body.nome === undefined) body.nome = anterior.NOME;
+        const { registro, colunas, problemas } = await prepararGravacao({ ...anterior, NOME: null }, body, filial);
+        if (problemas.length) return responder422(res, problemas);
 
-        // Mesma cópia do "Duplicar transação" (configuração, relações de CFOP e grupos de serviço) e depois os campos da tela
-        const copia = await principal.transaction(async (transaction) => {
-            const nova = await duplicacao.duplicar(origem.id, { transaction });
-            await Transacao.update(dados, { where: { id: nova.id }, transaction });
-            return nova;
+        const nova = await principal.transaction(async (transaction) => {
+            if (origem) {
+                const copia = await duplicacao.duplicar(origem.id, { transaction });
+                await gravarColunas(copia.id, registro, colunas, transaction);
+                return copia;
+            }
+            const [{ proximo }] = await principal.query('SELECT IFNULL(MAX(CODIGO), 0) + 1 proximo FROM transacoes WHERE FILIAL = :filial FOR UPDATE', { replacements: { filial }, type: QueryTypes.SELECT, transaction });
+            const valores = { FILIAL: filial, CODIGO: proximo, ID_RELATORIO_COBRANCA: 0 };
+            regras.CAMPOS.forEach((c) => { valores[c.coluna] = registro[c.coluna]; });
+            const nomes = Object.keys(valores);
+            const [id] = await principal.query(
+                `INSERT INTO transacoes (${nomes.map((c) => `\`${c}\``).join(', ')}) VALUES (${nomes.map((c, i) => `:v${i}`).join(', ')})`,
+                { replacements: Object.fromEntries(nomes.map((c, i) => [`v${i}`, valores[c]])), type: QueryTypes.INSERT, transaction }
+            );
+            return { id, codigo: proximo, filial };
         });
-        const transacao = await transacaoPorId(copia.id);
+        const linha = await linhaPorId(nova.id);
 
-        await auditoria.registrar(req, { ...LOG, registroId: transacao.id, acao: 'I', depois: paraLog(transacao), descricao: `${transacao.codigo} ${transacao.nome} (a partir da transação ${origem.codigo})` });
-        res.json(transacao);
+        await auditoria.registrar(req, {
+            ...LOG, registroId: nova.id, acao: 'I', depois: paraLog(linha),
+            descricao: `${nova.codigo} ${registro.NOME}${origem ? ` (a partir da transação ${origem.codigo})` : ' (em branco)'}`,
+        });
+        res.json({ id: nova.id, codigo: nova.codigo, filial, nome: registro.NOME });
     } catch (erro) {
         console.log(erro);
         res.status(500).json({ message: erro.message || 'Erro ao cadastrar a transação.' });
@@ -397,7 +511,7 @@ module.exports.duplicar = async function (req, res) {
         const transacao = await transacaoPorId(copia.id);
 
         await auditoria.registrar(req, {
-            ...LOG, registroId: transacao.id, acao: 'I', depois: paraLog(transacao),
+            ...LOG, registroId: transacao.id, acao: 'I', depois: paraLog(await linhaPorId(transacao.id)),
             descricao: `${transacao.codigo} ${transacao.nome} (duplicada da transação ${origem.codigo}, ID ${origem.id})`,
         });
         res.json({
@@ -476,21 +590,28 @@ module.exports.empresas = async function (req, res) {
     }
 };
 
-// Alteração pelo ID, só dos campos da Etapa 1 (a filial e o código não mudam)
+/*
+ * PUT /transacoes/:id — alteração pelo ID (a filial e o código não mudam). Só as colunas do catálogo que mudaram são
+ * gravadas; as que o SAX Web não edita (relatórios, impressora, cortesia/garantia...) ficam como estão.
+ */
 module.exports.update = async function (req, res) {
     if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'alterar', 'Alterar (035.03)');
 
     try {
         const transacao = await transacaoVisivel(req, req.params.id);
         if (!transacao) return res.status(404).json({ message: 'Transação não encontrada.' });
+        const antes = await linhaPorId(transacao.id);
+        if (!antes) return res.status(404).json({ message: 'Transação não encontrada.' });
 
-        const { dados, problemas } = await montarDados(req.body || {}, false, transacao);
-        if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
+        const { registro, colunas, problemas } = await prepararGravacao(antes, req.body || {}, Number(antes.FILIAL));
+        if (problemas.length) return responder422(res, problemas);
 
-        const antes = paraLog(transacao);
-        await transacao.update(dados);
-        await auditoria.registrar(req, { ...LOG, registroId: transacao.id, acao: 'A', antes, depois: paraLog(transacao), descricao: `${transacao.codigo} ${transacao.nome}` });
-        res.json(transacao);
+        await gravarColunas(antes.ID, registro, colunas);
+        const depois = await linhaPorId(antes.ID);
+        if (colunas.length) {
+            await auditoria.registrar(req, { ...LOG, registroId: antes.ID, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: `${antes.CODIGO} ${registro.NOME}` });
+        }
+        res.json({ id: antes.ID, codigo: antes.CODIGO, filial: antes.FILIAL, nome: registro.NOME, alteradas: colunas.length });
     } catch (erro) {
         console.log(erro);
         res.status(500).json({ message: erro.message || 'Erro ao alterar a transação.' });
@@ -524,6 +645,8 @@ module.exports.delete = async function (req, res) {
         }
         if (emUso.length) return res.status(409).json({ message: `Transação em uso não pode ser excluída; inative-a. ${emUso.join('; ')}` });
 
+        const linhas = {};
+        for (const t of transacoes) linhas[t.id] = await linhaPorId(t.id);
         await principal.transaction(async (transaction) => {
             for (const t of transacoes) {
                 // Liberações por vendedor e CFOPs da transação saem junto
@@ -533,7 +656,7 @@ module.exports.delete = async function (req, res) {
             }
         });
         for (const t of transacoes) {
-            await auditoria.registrar(req, { ...LOG, registroId: t.id, acao: 'E', antes: paraLog(t), descricao: `${t.codigo} ${t.nome}` });
+            await auditoria.registrar(req, { ...LOG, registroId: t.id, acao: 'E', antes: paraLog(linhas[t.id]), descricao: `${t.codigo} ${t.nome}` });
         }
         res.json({ message: `${transacoes.length} transação(ões) removida(s).` });
     } catch (erro) {
