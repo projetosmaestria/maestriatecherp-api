@@ -24,7 +24,7 @@ async function projetoId(descricao) {
   const T = u.T;
   const [p] = await u.sql(`SELECT ID_PROJETO c FROM ${T('publico', 'projeto')} WHERE DESCRICAO = ? ORDER BY ID_PROJETO LIMIT 1`, [descricao]);
   if (p) return p.c;
-  return u.idDe(await u.api('POST', '/projeto', { descricao, ativo: 'S', data_inicio_estimado: u.dia(-95), data_fim_estimado: u.dia(40), data_inicio_real: u.dia(-90) }), 'id_projeto');
+  return u.idDe(await u.api('POST', '/projeto', { descricao, status_id: await require('./projetos').statusProjeto(), ativo: 'S', data_inicio_estimado: u.dia(-95), data_fim_estimado: u.dia(40), data_inicio_real: u.dia(-90) }), 'id_projeto');
 }
 
 async function gerar(ctx) {

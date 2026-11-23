@@ -196,6 +196,10 @@ const AVISO_SEM_EMPRESA = "Seu usuário não está vinculado a nenhuma empresa, 
 module.exports.filtros = (req, res) => filtrosPagar.catalogo(req, res);
 
 module.exports.index = async function (req, res) {
+  // A lista exige a consulta do contas a pagar, como o GET /:id (antes devolvia os títulos a quem não tinha a 115.01).
+  // Quem usa esta lista: Pagamentos, as telas antigas de painel financeiro e a tela inicial antiga de Projetos; nenhum
+  // modal de busca de outra tela a usa (conferido em 21/11/2026), então não há modo de busca sem a permissão.
+  if (!(await helper.verificarPermissao(PERMISSAO.consultar, req.userId))) return semPermissao(res, "consultar contas a pagar", "Consultar (115.01)");
   try {
     const offset =
       typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);

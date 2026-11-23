@@ -143,7 +143,8 @@ module.exports.list = async function(params) {
         // Se o texto termina com caractere especial (qualquer pontuação / símbolo não alfanumérico)
         // e possui um código antes (ex: "10.", "10#", "10*", "10-", "10+", "10/", "10,", "10;", etc.),
         // busca EXATAMENTE pelo código sem misturar com outros termos
-        if (codePart.length > 0 && /[^a-zA-Z0-9\s]/.test(lastChar)) {
+        // Letra acentuada (ex.: "Maringá") não é pontuação: continua sendo busca por texto
+        if (codePart.length > 0 && /[^\p{L}\p{N}\s]/u.test(lastChar)) {
             const codDecod = helper.verificarDecodificarPk(codePart);
             where.push({
                 [Op.or]: [

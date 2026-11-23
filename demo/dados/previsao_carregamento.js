@@ -150,7 +150,7 @@ async function gerar(ctx) {
 
 	// Projetos pela API (histórico real), com as datas da implantação
 	const projeto = async (descricao, cliente, vt, survey, proj) => (await u.api('POST', '/projeto', {
-		descricao, ativo: 'S', cliente_id: cliente, data_inicio_estimado: u.dia(-40), data_fim_estimado: u.dia(30),
+		descricao, status_id: await require('./projetos').statusProjeto(), ativo: 'S', cliente_id: cliente, data_inicio_estimado: u.dia(-40), data_fim_estimado: u.dia(30),
 		data_visita_tecnica: vt, data_survey: survey, data_projeto: proj,
 	})).id_projeto;
 	const pj = [

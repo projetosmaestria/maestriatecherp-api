@@ -7,7 +7,9 @@ const servico = require('../../services/vendas/localidade');
 /*
  * Venda e Faturamento > Cadastros > Localidades (TForm_Localidades / TCad_Localidade do desktop): só a parte HTTP.
  *
- *   GET    /localidade                    listagem (369.01)
+ *   GET    /localidade                    listagem; sem exigir 369.01: é a consulta do modal de busca de cidades de
+ *                                         outras telas (ex.: cidades do projeto). A tela de Localidades confere 369.01
+ *                                         no front e as gravações seguem com 369.02/03/04
  *   GET    /localidade/filtros            catálogo, estados e o estado da empresa
  *   GET    /localidade/ibge?uf=&texto=    busca na lista oficial do IBGE (369.02)
  *   GET    /localidade/conferencia        plano da conferência com o IBGE (369.01)
@@ -58,7 +60,8 @@ const registrar = (req, acao, antes, depois) => {
 	return auditoria.registrar(req, { ...LOG, registroId: l.id, acao, antes: paraLog(antes), depois: paraLog(depois), descricao: `${l.nome}/${l.uf} (${l.ibge})` });
 };
 
-module.exports.index = rota('carregar as localidades', ['consultar'], async (req, res) => {
+// Consulta liberada (regra do CLAUDE.md: não bloquear na API o GET usado por modais de busca de outras telas)
+module.exports.index = rota('carregar as localidades', [], async (req, res) => {
 	res.json(await servico.listar(req.query));
 });
 

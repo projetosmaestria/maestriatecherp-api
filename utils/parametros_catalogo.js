@@ -525,7 +525,8 @@ const FLUXO_CAIXA_SISTEMA = {
 // Projetos (obras): PROJETO/forms_cadastro/u_cadastroprojeto.pas do desktop e Financeiro > Cadastros > Projetos (obras) do SAX Web
 const PROJETOS_SISTEMA = {
 	OBRIGATORIO_RESPONSAVEL_PROJETO: { ...SN, rotulo: 'Exigir o responsável pelo projeto', ajuda: 'O projeto (obra) só é gravado com um responsável (colaborador) informado. Vale no cadastro de projetos do SAX desktop e no do SAX Web (Financeiro > Cadastros > Projetos).' },
-	PROJETO_CIDADES_IGUAIS: { ...SN, rotulo: 'Permitir a mesma cidade em mais de um projeto', ajuda: 'Na aba Cidades do cadastro de projetos, com "Não" uma cidade só pode estar em um projeto. (Só no SAX desktop: a tela do SAX Web não tem as cidades do projeto.)' },
+	PROJETO_CIDADES_IGUAIS: { ...SN, rotulo: 'Permitir a mesma cidade em mais de um projeto', ajuda: 'Nas cidades do cadastro de projetos, com "Não" uma cidade só pode estar em um projeto: ao incluir uma cidade que já está em outro projeto, a gravação é recusada dizendo qual projeto a usa. Vale no cadastro de projetos do SAX desktop (aba Cidades) e no do SAX Web (Financeiro > Cadastros > Projetos).' },
+	PRODUTOS_PARA_RESUMO_PROJETOS: { ...SN, rotulo: 'Resumo do projeto só com os produtos selecionados', ajuda: 'Com "Sim", o resumo do projeto conta só os orçamentos e pedidos que têm produtos marcados para o resumo (no desktop: Projetos > Parâmetros do Resumo do Projeto). Vale na aba Resumo da consulta de projetos do SAX desktop e no resumo de vendas da prévia do projeto no SAX Web; a marcação dos produtos ainda é feita só no desktop.' },
 };
 
 // Aparência do SAX Web (só da web). tabela: 'parametros_web' = principal.parametros_web (chave/valor, utils/parametros_web.js;
