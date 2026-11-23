@@ -269,8 +269,21 @@ const PRECOS_EMPRESA = {
 const SO_BAIXA_RECEBER_DESKTOP = ' (Só no SAX desktop: a baixa do SAX Web ainda não usa este parâmetro.)';
 const NA_BAIXA_WEB = ' Vale na baixa de recebimentos do SAX desktop e do SAX Web (Financeiro > Recebimentos > Baixar).';
 const RECEBER_SISTEMA = {
-	TIPO_PGTO_COMIS: { tipo: 'lista', opcoes: { F: 'Por faturamento (todas as parcelas)', P: 'Por parcela do faturamento' }, rotulo: 'Comissão paga por', ajuda: 'Se a comissão do vendedor é liberada por parcela recebida ou só quando a nota inteira é recebida. Vale na baixa e no estorno de recebimentos do SAX desktop e do SAX Web.' },
-	LIBER_COMIS: { tipo: 'lista', opcoes: { AF: 'Automática, ao faturar', AP: 'Automática, ao receber', AC: 'Automática, ao compensar (cheque compensado)', ACC: 'Automática, pela conciliação do cartão', M: 'Manual' }, rotulo: 'Liberação da comissão', ajuda: 'Quando a comissão fica liberada para pagamento. "Ao receber" libera na baixa do título e bloqueia de novo no estorno; "ao compensar" faz o mesmo, mas na baixa por parcela com cheque espera o cheque ser compensado (conciliação do depósito); "pela conciliação do cartão" libera na conciliação de cartões (no SAX Web, a baixa com cheque ou cartão de título com comissão, nesse caso, ainda é feita no SAX desktop, que divide a comissão por cheque e parcela); "ao faturar" e "manual" não mudam nada na baixa.' },
+	TIPO_PGTO_COMIS: { tipo: 'lista', opcoes: { F: 'Por faturamento (uma comissão por nota)', P: 'Por parcela (uma comissão por parcela a receber)' }, rotulo: 'Comissão gerada por', ajuda: 'Se cada vendedor tem uma comissão por nota faturada ou uma por parcela do contas a receber. Nos recebimentos, define quando a comissão é liberada: por parcela, conforme cada parcela é recebida; por faturamento, só quando a nota inteira é recebida. Vale na baixa e no estorno de recebimentos do SAX desktop e do SAX Web. O mesmo parâmetro aparece no assunto Comissões.' },
+	// As opções dependem de TIPO_PGTO_COMIS (opcoesPor): o desktop grava a posição do item na lista, e a de "por faturamento"
+	// tem 4 itens, então lá o "Manual" fica gravado como ACC. A combinação que o desktop não grava (F + M) responde 422.
+	LIBER_COMIS: {
+		tipo: 'lista', rotulo: 'Liberação da comissão',
+		opcoes: { AF: 'Ao faturar', AP: 'Ao receber', AC: 'Ao compensar os cheques', ACC: 'Ao compensar cheques e cartões (por parcela) ou manual (por faturamento)', M: 'Manual (só por parcela)' },
+		opcoesPor: {
+			campo: 'TIPO_PGTO_COMIS',
+			valores: {
+				F: { AF: 'Ao faturar', AP: 'Ao receber todas as parcelas do faturamento', AC: 'Ao compensar todos os cheques que pagaram o faturamento', ACC: 'Manual (pelo Gerenciador de comissões)' },
+				P: { AF: 'Ao faturar', AP: 'Ao receber a parcela', AC: 'Ao compensar os cheques que pagaram a parcela', ACC: 'Ao compensar os cheques e cartões que pagaram a parcela', M: 'Manual (pelo Gerenciador de comissões)' },
+			},
+		},
+		ajuda: 'Quando a comissão fica liberada para gerar o pagamento ao vendedor no Gerenciador de comissões. "Ao receber" libera na baixa do título e bloqueia de novo no estorno; "ao compensar" faz o mesmo, mas na baixa com cheque espera o depósito do cheque ser conciliado; "ao compensar cheques e cartões" (só por parcela) espera também a conciliação do cartão (no SAX Web, a baixa com cheque ou cartão de título com comissão, nesse caso, ainda é feita no SAX desktop); "ao faturar" já nasce liberada; "manual" só libera pelo Gerenciador de comissões. Na comissão por faturamento, a opção manual fica gravada com o código ACC, como no SAX desktop.',
+	},
 	AVISAR_ULT_REC: { ...SN, rotulo: 'Avisar o último recebimento em aberto do cliente', ajuda: `Na baixa, avisa quando o título é o último em aberto do cliente.${SO_BAIXA_RECEBER_DESKTOP}` },
 	DESTACAR_TITULO_VENCIMENTO: { ...SN, rotulo: 'Destacar títulos vencidos na consulta', ajuda: 'Pinta de vermelho os títulos vencidos e de amarelo os que vencem hoje na consulta de recebimentos do SAX desktop. No SAX Web a situação (vencido, vence hoje, a vencer) aparece sempre na coluna de vencimento.' },
 	DESC_MAX_RECEB: { tipo: 'numero', min: 0, max: 100, rotulo: 'Desconto máximo na baixa (%)', ajuda: `Maior desconto, em % do valor do título, que pode ser dado na baixa sem a permissão "Descontos acima do máx. (Baixa)" (102.17). Zero bloqueia o desconto para quem não tem essa permissão. Para dar qualquer desconto é preciso também "Conceder Desconto na Baixa de Recebimento" (102.25).${NA_BAIXA_WEB}` },
@@ -293,6 +306,65 @@ const RECEBER_EMPRESA = {
 	FATURAR_AO_RECEBER_PARCELA: { ...SN, rotulo: 'Faturar ao receber a parcela', ajuda: 'Libera no menu do título a ação "Gerar faturamento", que fatura o pedido quando a parcela é recebida. (Só no SAX desktop.)' },
 	TIPO_EQUIFAX: { tipo: 'lista', opcoes: { 0: 'Automático', 1: 'Dado positivo', 2: 'Débito pendente' }, rotulo: 'Tipo Equifax dos títulos novos', ajuda: 'Como os títulos novos desta empresa são informados ao Equifax. (Só no SAX desktop.)' },
 };
+
+// Comissões (Vendas > Comissões > Gerenciador de comissões; desktop _Shared/Parametros.pas, aba "Comissão", e
+// _Shared/CadEmpresa.pas). Os de cálculo valem no cálculo feito pelo SAX desktop (faturamento e Gerador de comissões)
+// até existir o motor de cálculo no SAX Web; os de liberação valem também na baixa e na conciliação do SAX Web.
+const NO_CALCULO_DESKTOP = ' Vale no cálculo da comissão feito pelo SAX desktop (no faturamento e no Gerador de comissões); o SAX Web ainda não calcula comissões, só as gerencia.';
+const MUDA_SO_NOVAS = ' Mudar este parâmetro só vale para as comissões geradas depois: as já geradas ficam como estão.';
+const COMISSOES_SISTEMA = {
+	TIPO_PGTO_COMIS: { ...RECEBER_SISTEMA.TIPO_PGTO_COMIS, ajuda: `Define se cada vendedor tem uma comissão por nota faturada (com o vencimento na data de saída) ou uma por parcela do contas a receber (com o vencimento da parcela, liberada conforme cada parcela é recebida; a baixa parcial divide a comissão e o cartão a divide por transação). Muda também as opções da liberação e do mês da faixa de valores. No Gerenciador de comissões, a base "venda/parcela" é o total da nota (por faturamento) ou o valor da parcela (por parcela).${MUDA_SO_NOVAS}` },
+	LIBER_COMIS: { ...RECEBER_SISTEMA.LIBER_COMIS },
+	LIBERAR_COMIS_REPASSE: { ...SN, rotulo: 'Cheque repassado conta como compensado', ajuda: 'Com a liberação "ao compensar", o cheque repassado a terceiros conta como compensado para liberar a comissão. Vale no SAX desktop e na conciliação bancária do SAX Web; a comissão liberada aparece no Gerenciador de comissões.' },
+	BASE_COMIS: {
+		tipo: 'lista', rotulo: 'Base de cálculo da comissão de cada item',
+		opcoes: { C: 'Custo médio', U: 'Último custo', V: 'Valor vendido', VJ: 'Valor vendido sem juros/acréscimos', RC: 'Rentabilidade (venda − custo médio)', RCJ: 'Rentabilidade sem juros (custo médio)', RU: 'Rentabilidade (venda − último custo)', RUJ: 'Rentabilidade sem juros (último custo)' },
+		ajuda: `Sobre qual valor o % da regra de comissão é aplicado em cada item (já multiplicado pela quantidade). "Sem juros" tira o acréscimo do cliente e o da forma de pagamento; "rentabilidade" é o valor vendido menos o custo. A regra de comissão pode usar outra base.${NO_CALCULO_DESKTOP}`,
+	},
+	COMISSAO_VALOR_BRUTO_ITEM: { ...SN, rotulo: 'Calcular sobre o valor bruto do item', ajuda: `Com "Sim", a base usa o valor do item antes do desconto; com "Não", o valor com desconto.${NO_CALCULO_DESKTOP}` },
+	COMIS_ORC: { tipo: 'lista', opcoes: { N: 'Sobre o faturamento', S: 'Sobre o pedido' }, rotulo: 'Comissão calculada sobre', ajuda: `Se a comissão é calculada na nota faturada ou já no orçamento/pedido (e levada à nota ao faturar). Sobre o pedido, o SAX desktop libera o Gerador de comissões sobre pedido e os itens da comissão vêm do pedido.${NO_CALCULO_DESKTOP}${MUDA_SO_NOVAS}` },
+	BASE_COMPART: { tipo: 'lista', opcoes: { D: 'Dividir a base entre os vendedores', R: 'Cada vendedor sobre a base inteira' }, rotulo: 'Venda com mais de um vendedor (sobre o faturamento)', ajuda: `Quando a nota tem mais de um vendedor comissionado, divide a base igualmente entre eles ou repete a base inteira para cada um. Vale com a comissão sobre o faturamento; a regra de comissão pode definir o próprio critério.${NO_CALCULO_DESKTOP}` },
+	BASE_PEDIDO_COMPART: { tipo: 'lista', opcoes: { D: 'Dividir a base entre os vendedores', R: 'Cada vendedor sobre a base inteira' }, rotulo: 'Venda com mais de um vendedor (sobre o pedido)', ajuda: `O mesmo do parâmetro anterior, para a comissão calculada sobre o pedido (vale com "Comissão calculada sobre" = pedido).${NO_CALCULO_DESKTOP}` },
+	COMISSAO_PEDIDO_FATURAMENTO: { ...SN, rotulo: 'Buscar faturamentos de devolução no gerador sobre pedido', ajuda: `Com a comissão sobre o pedido, o Gerador de comissões sobre pedido também processa os faturamentos, para descontar as devoluções.${NO_CALCULO_DESKTOP}` },
+	LIMIT_COMIS: { ...SN, rotulo: 'Limitar a comissão à base da nota', ajuda: 'No ajuste manual da comissão de cada item (SAX desktop, Gerenciador de comissões > Comissões dos produtos/serviços), impede que a soma das comissões dos vendedores da nota passe da base de cálculo. O ajuste por item ainda não existe no SAX Web (lá o ajuste é do valor da comissão inteira).' },
+	COMISSAO_POR_FAIXA_DE_VALOR: { ...SN, rotulo: 'Calcular a comissão por faixa de valores', ajuda: `Troca o % pela faixa de valores da regra de comissão, conforme o total vendido pelo vendedor no período. Depois de faturar, é preciso rodar o Gerador de comissões para atualizar os valores: o Gerenciador de comissões (SAX desktop e SAX Web) avisa ao filtrar.${NO_CALCULO_DESKTOP}` },
+	PERIODO_COMISSAO_FAIXA_VALORES: {
+		tipo: 'lista', rotulo: 'Mês que soma a faixa de valores',
+		opcoes: { DATA_LANCAMENTO: 'Data de lançamento', DATA_LIBERACAO: 'Data de liberação', DATA_PAGAMENTO: 'Data de pagamento (só por parcela)', DATA_VENCIMENTO: 'Data de vencimento (só por parcela)' },
+		opcoesPor: {
+			campo: 'TIPO_PGTO_COMIS',
+			valores: {
+				F: { DATA_LANCAMENTO: 'Data de lançamento', DATA_LIBERACAO: 'Data de liberação' },
+				P: { DATA_LANCAMENTO: 'Data de lançamento', DATA_LIBERACAO: 'Data de liberação', DATA_PAGAMENTO: 'Data de pagamento', DATA_VENCIMENTO: 'Data de vencimento' },
+			},
+		},
+		ajuda: `Qual data da comissão define o mês usado para somar o total do vendedor na faixa de valores (vale com a comissão por faixa de valores). Pagamento e vencimento só existem na comissão por parcela.${NO_CALCULO_DESKTOP}`,
+	},
+};
+const COMISSOES_EMPRESA = {
+	COBRANCA_FRETE: {
+		tipo: 'lista', rotulo: 'Cobrança do frete e das despesas nas parcelas',
+		opcoes: { 0: 'Todas as despesas na primeira parcela', 1: 'Despesas divididas entre as parcelas', 2: 'Só o frete na primeira parcela', 3: 'Só outras despesas na primeira parcela', 4: 'Só o seguro na primeira parcela', 5: 'Só os tributos (IPI e ICMS ST) na primeira parcela' },
+		ajuda: `Como o frete, as outras despesas, o seguro e os tributos da venda desta empresa entram nas parcelas a receber dos orçamentos, pedidos e faturamentos do SAX desktop. Na comissão por parcela, essas despesas são tiradas da base de cada parcela do mesmo jeito.${NO_CALCULO_DESKTOP}`,
+	},
+	REC_PADRAO: { ...FINANCEIRO_EMPRESA.REC_PADRAO, ajuda: `${FINANCEIRO_EMPRESA.REC_PADRAO.ajuda} No Gerenciador de comissões (SAX desktop e SAX Web), é o tipo de pagamento que já vem nas parcelas ao gerar o pagamento das comissões.` },
+};
+
+/**
+ * Combinações de parâmetros de comissão que o SAX desktop não grava (422 em Parâmetros do sistema): `valores` = os
+ * valores finais (os gravados com os novos por cima). Devolve a lista de problemas.
+ */
+function problemasDeComissao(valores) {
+	const problemas = [];
+	const tipo = String(valores.TIPO_PGTO_COMIS || '').toUpperCase();
+	if (tipo === 'F' && String(valores.LIBER_COMIS || '').toUpperCase() === 'M') {
+		problemas.push('Liberação da comissão: com a comissão gerada por faturamento, a liberação manual é gravada como "Manual (pelo Gerenciador de comissões)" da lista (código ACC, como no SAX desktop); escolha de novo a liberação');
+	}
+	if (tipo === 'F' && ['DATA_PAGAMENTO', 'DATA_VENCIMENTO'].includes(String(valores.PERIODO_COMISSAO_FAIXA_VALORES || '').toUpperCase())) {
+		problemas.push('Mês que soma a faixa de valores: com a comissão gerada por faturamento, use a data de lançamento ou a de liberação');
+	}
+	return problemas;
+}
 
 // Conciliação bancária (Financeiro > Conciliação bancária; MOVCONTAS.pas e a conciliação do extrato do desktop)
 const CONCILIACAO_SISTEMA = {
@@ -554,6 +626,7 @@ const ASSUNTOS = {
 	precos: { rotulo: 'Preços e margens', icone: 'fa-percentage', sistema: PRECOS_SISTEMA, empresa: PRECOS_EMPRESA },
 	contas_pagar: { rotulo: 'Contas a pagar', icone: 'fa-file-invoice-dollar', sistema: PAGAR_SISTEMA, empresa: PAGAR_EMPRESA },
 	contas_receber: { rotulo: 'Contas a receber', icone: 'fa-hand-holding-usd', sistema: RECEBER_SISTEMA, empresa: RECEBER_EMPRESA },
+	comissoes: { rotulo: 'Comissões', icone: 'fa-hand-holding-heart', sistema: COMISSOES_SISTEMA, empresa: COMISSOES_EMPRESA },
 	vendas: {
 		rotulo: 'Vendas (orçamentos, OS e pedidos)', icone: 'fa-file-signature', empresa: VENDAS_EMPRESA,
 		// Produto indexado: o preço de venda do item é o da tabela × o índice (services/precos/venda.js)
@@ -614,4 +687,4 @@ function todos(nivel) {
 	return Object.assign({}, ...Object.values(ASSUNTOS).map((a) => a[nivel] || {}));
 }
 
-module.exports = { ASSUNTOS, todos, TAMANHOS_FONTE, UFS_BRASIL };
+module.exports = { ASSUNTOS, todos, TAMANHOS_FONTE, UFS_BRASIL, problemasDeComissao };

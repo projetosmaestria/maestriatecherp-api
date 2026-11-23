@@ -615,7 +615,11 @@ module.exports.update = async function (req, res) {
   }
 };
 
-// Exclusão tudo ou nada: se algum título não puder ser excluído, nenhum é
+// Exclusão tudo ou nada: se algum título não puder ser excluído, nenhum é.
+// Título de pagamento de comissões (financeiro.contas_comis, gerado pelo Gerenciador de comissões do desktop ou do SAX
+// Web): como o desktop (PAGAR.pas 2106-2153), as comissões voltam para "sem pagamento" (COMIS_PAGA = 0, DATA_PGTO zerada)
+// e os vínculos são apagados na mesma transação. Se o pagamento gerou outros títulos que não estão na exclusão, nada é
+// excluído (409 com a lista): excluir só uma parcela deixaria as comissões sem pagamento e as outras parcelas a pagar.
 module.exports.delete = async function (req, res) {
   const id = req.params.id;
   try {
@@ -627,23 +631,15 @@ module.exports.delete = async function (req, res) {
     const titulos = await ContasPagar.findAll({ where: { codigo: { [Op.in]: list_ids } }, raw: true });
     const faltando = list_ids.filter((c) => !titulos.some((t) => Number(t.codigo) === c));
     if (faltando.length) return res.status(404).json({ message: `Título(s) não encontrado(s): ${faltando.join(", ")}. Nada foi excluído.` });
-
-    const comLancamento = await db_financeiro.query(
-      `SELECT DISTINCT CT_PAGAR_RECEB AS codigo FROM ${bancoEmpresa.prefixo()}_financeiro.contas_mvtos WHERE PAGAR_RECEB = 'P' AND CT_PAGAR_RECEB IN (:lista)`,
-      { type: Sequelize.QueryTypes.SELECT, replacements: { lista: list_ids } }
-    );
-    const extras = await ContasPagarService.complementos(list_ids);
-    const bloqueados = [];
+    // Empresa não liberada: como se não existisse
     for (const t of titulos) {
-      const motivos = [];
-      if (ContasPagarService.baixado(t)) motivos.push("está baixado");
-      if (comLancamento.some((l) => Number(l.codigo) === Number(t.codigo))) motivos.push("tem lançamento em conta");
-      if (Number(t.chave_mvto) > 0) {
-        const nf = (extras.get(Number(t.codigo)) || {}).numero_nf;
-        motivos.push(`foi gerado pelo faturamento ${nf ? `nº ${nf}` : t.chave_mvto} (exclua ou altere pelo faturamento)`);
-      }
-      if (motivos.length) bloqueados.push({ codigo: t.codigo, documento: t.documento, motivo: motivos.join("; ") });
+      if (!(await filiais.liberada(req, t.filial))) return res.status(404).json({ message: `Título(s) não encontrado(s): ${t.codigo}. Nada foi excluído.` });
     }
+
+    // Baixado, com lançamento em conta, em remessa de pagamento ou gerado por faturamento (services/financeiro/contas_pagar.js)
+    const impedimentos = await ContasPagarService.bloqueiosExclusao(list_ids);
+    const bloqueados = titulos.filter((t) => impedimentos.has(Number(t.codigo)))
+      .map((t) => ({ codigo: t.codigo, documento: t.documento, motivo: impedimentos.get(Number(t.codigo)).join("; ") }));
     if (bloqueados.length) {
       return res.status(409).json({
         message: `Nenhum título foi excluído. Não podem ser excluídos:<br>${bloqueados.map((b) => `- ${b.codigo} (doc. ${b.documento}): ${b.motivo}`).join("<br>")}`,
@@ -651,9 +647,23 @@ module.exports.delete = async function (req, res) {
       });
     }
 
+    // Pagamento de comissões: o pagamento inteiro (todos os títulos e comissões ligados) precisa estar na exclusão
+    const comissaoPagamento = require("../../services/vendas/comissao_pagamento");
+    const pagamento = await comissaoPagamento.pagamento(null, { titulos: list_ids });
+    const outros = pagamento.titulos.filter((c) => !list_ids.includes(c));
+    if (outros.length) {
+      return res.status(409).json({
+        message: `Nenhum título foi excluído. Estes títulos são pagamento de comissões que também gerou os títulos ${outros.join(", ")}: exclua todos juntos ou use Vendas &gt; Comissões &gt; Gerenciador de comissões &gt; Estornar pagamento.`,
+        titulos_do_pagamento: pagamento.titulos,
+      });
+    }
+    const comissoesAntes = pagamento.comissoes;
+
     const antes = new Map();
     for (const c of list_ids) antes.set(c, await lerParaLog(c));
+    let estornadas = 0;
     await db_financeiro.transaction(async (transaction) => {
+      if (pagamento.titulos.length) estornadas = await comissaoPagamento.estornarComissoes(transaction, pagamento);
       const excluidos = await ContasPagar.destroy({ where: { codigo: { [Op.in]: list_ids } }, transaction });
       if (excluidos !== list_ids.length) throw new Error("A quantidade excluída não confere; nada foi excluído.");
     });
@@ -661,9 +671,26 @@ module.exports.delete = async function (req, res) {
       const registro = antes.get(c);
       await auditoria.registrar(req, { ...LOG, registroId: c, acao: "E", antes: registro, descricao: `doc. ${(registro && registro.documento) || ""}`.trim() });
     }
-    res.send({ message: `Contas Pagar(s) ${list_ids.join(", ")} removido(s).`, excluidos: list_ids });
+    // Log de cada comissão estornada (mesma tabela e rótulos do Gerenciador de comissões)
+    const textoTitulos = pagamento.titulos.join(", ");
+    for (const c of comissoesAntes) {
+      await auditoria.registrar(req, {
+        tabela: "comis_pgto", entidade: "Comissão", registroId: c.id, acao: "A",
+        descricao: `vendedor ${c.vendedor}, faturamento ${c.numero_nf || c.nota} - estorno pela exclusão do título a pagar`,
+        rotulos: { comissao_paga: "Comissão paga", data_pgto: "Pagamento gerado em", titulos_pagar: "Títulos a pagar" },
+        // Valores em R$ e datas dd/mm/aaaa, como no log do gerenciador
+        antes: { comissao_paga: comissaoPagamento.reaisLog(c.comissao_paga), data_pgto: comissaoPagamento.dataLog(c.data_pgto), titulos_pagar: textoTitulos },
+        depois: { comissao_paga: comissaoPagamento.reaisLog(0), data_pgto: "", titulos_pagar: "" },
+      });
+    }
+    res.send({
+      message: `Contas Pagar(s) ${list_ids.join(", ")} removido(s).${comissoesAntes.length ? ` O pagamento de ${comissoesAntes.length} comissão(ões) foi estornado.` : ""}`,
+      excluidos: list_ids, comissoes_estornadas: comissoesAntes.map((c) => c.id), linhas_comissao: estornadas,
+    });
   } catch (err) {
     const msg = String((err && err.parent && err.parent.sqlMessage) || (err && err.message) || "");
+    // Gatilho de ct_pagar (título enviado ao banco numa remessa): a mensagem do banco vai para a tela
+    if (err && err.original && err.original.sqlState === "45000") return res.status(409).json({ message: err.original.sqlMessage || msg });
     if (/foreign key constraint fails/i.test(msg)) {
       return res.status(409).json({ message: "Nenhum título foi excluído: algum deles ainda é usado em outra tabela do sistema." });
     }

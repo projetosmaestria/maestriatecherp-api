@@ -1,0 +1,84 @@
+var express = require('express');
+var router = express.Router();
+var verificarjwt = require('../../middlewares/verificarjwt');
+var comissoes = require('../../controllers/vendas/comissao_gerenciador');
+
+router.get('/', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
+	   #swagger.description = `Comissões a pagar (principal.comis_pgto), uma por faturamento × vendedor (TIPO_PGTO_COMIS = F) ou por parcela a receber (P),
+	   com os totais dos filtrados (base, %, comissão e paga).<br><br>
+	   <b>Filtros:</b> vendedor (0 = todos; sem 072.02 só o próprio usuário e outro responde 403), filial, liberado (S/N), pago (S/N),
+	   tipo_data (cadastro, vencimento, liberacao, pagamento, pagamento_titulo) com data_inicial/data_final, faturamento (número), parcela,
+	   base (efetiva | venda; sem 072.05 sempre venda), texto (cliente ou número do faturamento), avancado (JSON do filtro avançado; 422 se inválido),
+	   colunas, ordem, offset, limit e somente_total=1.<br><br>Sem 072.04 (dados restritos), série/número, transação, %, comissão e paga vêm vazios e o
+	   vencimento fica no mês corrente. Só as empresas liberadas ao usuário. Exige 072.01 (403).` */
+	comissoes.index(req, res);
+});
+
+router.get('/filtros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
+	   #swagger.description = 'Catálogo do filtro avançado (campos, operadores, opções e filtros prontos); os campos restritos só com 072.04.' */
+	comissoes.filtros(req, res);
+});
+
+router.get('/pagamento/preparar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
+	   #swagger.description = 'Valores iniciais do "Gerar pagamento" (ids=1,2,3): fornecedor, plano, centro de custo, projeto e atividade da comissão no cadastro do colaborador, empresa, tipo de pagamento padrão (REC_PADRAO), competência, total, bloqueios e pendências. Exige 072.01 e 072.03.' */
+	comissoes.preparar(req, res);
+});
+
+router.post('/pagamento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
+	   #swagger.description = `Gera o pagamento das comissões de um vendedor: títulos no contas a pagar (em aberto, pela alçada), vínculo em contas_comis e
+	   COMIS_PAGA = COMISSAO, DATA_PGTO = hoje, tudo numa transação. <b>Corpo:</b> ids, filial, fornecedor, plano, centro_custo, projeto, atividade,
+	   serie, competencia (MM/AAAA), historico, documento, tipo_pagamento, parcelas [{ valor, vencimento, documento, tipo_pagamento }] ou
+	   quantidade/dias_primeira/intervalo, dividir (projeto, atividade, centro_custo). Sem fornecedor/plano (nem no colaborador) ou com dados inválidos: 422
+	   com a lista; comissão paga ou bloqueada: 409; fora das empresas liberadas: 404. Exige 072.03 (403). Registrado no log de auditoria.` */
+	comissoes.gerarPagamento(req, res);
+});
+
+router.get('/estorno', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
+	   #swagger.description = 'O pagamento inteiro que o estorno vai desfazer (ids= comissões ou titulos= títulos a pagar): todos os títulos e todas as comissões ligados entre si, com o motivo de cada título que não pode ser excluído. Exige 072.01.' */
+	comissoes.analisarEstorno(req, res);
+});
+
+router.post('/estorno', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
+	   #swagger.description = `Estorna o pagamento (tudo ou nada): exclui os títulos a pagar e volta as comissões para "sem pagamento". <b>Corpo:</b> ids ou
+	   titulos, e confirmar (os títulos mostrados na confirmação; se o pagamento mudou, 409). Título baixado, em remessa ou com lançamento em conta: 409.
+	   Exige 072.03 e 115.04 (403). Registrado no log de auditoria.` */
+	comissoes.estornar(req, res);
+});
+
+router.get('/titulo_pagar/:ids', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
+	   #swagger.description = 'Comissões pagas pelos títulos a pagar informados (Pagamentos > Mais ações > Comissões deste título). Exige 072.01.' */
+	comissoes.doTituloPagar(req, res);
+});
+
+router.post('/liberar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
+	   #swagger.description = 'Libera à mão as comissões { ids } (LIBERADO = S, DATA_LIB = hoje, TIPO_LIB = M), tudo ou nada: alguma com pagamento gerado responde 409. Exige 072.03 e 072.04 (403). Registrado no log de auditoria.' */
+	comissoes.liberar(req, res);
+});
+
+router.post('/bloquear', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
+	   #swagger.description = 'Bloqueia à mão as comissões { ids } (LIBERADO = N, TIPO_LIB = M), tudo ou nada: alguma com pagamento gerado responde 409. Exige 072.03 e 072.04 (403). Registrado no log de auditoria.' */
+	comissoes.bloquear(req, res);
+});
+
+router.post('/ajustar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
+	   #swagger.description = 'Ajusta o valor da comissão: { ids, percentual } aplica o % sobre a base efetiva; { itens: [{ id, comissao, base? }] } grava os valores. Só sem pagamento gerado (409). Exige 072.03 e 072.04 (403); valores inválidos: 422. Registrado no log de auditoria.' */
+	comissoes.ajustar(req, res);
+});
+
+router.get('/:id/resumo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
+	   #swagger.description = 'Prévia da comissão: faturamento, título a receber, itens da comissão (comis_ger; total só com 072.07) e títulos a pagar gerados. Sem 072.04, faturamento e itens voltam bloqueados. Fora das empresas liberadas ou de outro vendedor sem 072.02: 404. Exige 072.01.' */
+	comissoes.resumo(req, res);
+});
+
+module.exports = router;

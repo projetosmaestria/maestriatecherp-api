@@ -3,7 +3,7 @@ const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const parametrosCliente = require('../../utils/parametros_cliente');
-const { ASSUNTOS, todos, UFS_BRASIL } = require('../../utils/parametros_catalogo');
+const { ASSUNTOS, todos, UFS_BRASIL, problemasDeComissao } = require('../../utils/parametros_catalogo');
 const parametrosWeb = require('../../utils/parametros_web');
 const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda');
 const statusEmpresa = require('../../services/parametro/status_empresa');
@@ -332,6 +332,10 @@ module.exports.gravarSistema = async function (req, res) {
 		if (!(await permitido(req, res, PERMISSOES.sistema))) return;
 		const cat = todos('sistema');
 		const { valores, problemas } = validar(cat, req.body || {});
+		// Comissões: combinações que o desktop não grava (ex.: por faturamento + manual "M"; ver o catálogo, assunto Comissões)
+		if (['TIPO_PGTO_COMIS', 'LIBER_COMIS', 'PERIODO_COMISSAO_FAIXA_VALORES'].some((k) => valores[k] !== undefined)) {
+			problemas.push(...problemasDeComissao({ ...(await parametrosCliente.sistema()), ...valores }));
+		}
 		// Os do desktop vão para principal.parametros; os só da web (tabela: 'parametros_web'), para parametros_web
 		const web = Object.fromEntries(Object.entries(valores).filter(([k]) => parametrosWeb.ehWeb(cat[k])));
 		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !parametrosWeb.ehWeb(cat[k])));
