@@ -200,6 +200,8 @@ describe('Open Finance', () => {
 				body: { accountHash: 'hash_conta_1', dateStart: '2026-08-01', dateEnd: '2026-10-31', statementType: 'BANK' },
 			});
 			expect(chamadas[0].headers.payercpfcnpj).toBe('12345678000190');
+			// A TecnoSpeed bloqueia requisição sem o nome e a versão do sistema no User-Agent
+			expect(chamadas[0].headers['User-Agent']).toBe('SaxWeb/1.0');
 
 			// Segunda chamada automática dentro da janela de 6h reutiliza o protocolo ativo sem consumir cota
 			const r2 = await of.gerarProtocoloExtrato('hash_conta_1', '12.345.678/0001-90', '2026-08-01', '2026-10-31');

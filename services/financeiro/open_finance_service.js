@@ -53,11 +53,15 @@ function configuracao() {
 	return { simulado, url, cnpjsh, tokensh, configurado: simulado || !!(url && cnpjsh && tokensh) };
 }
 
+// Nome e versão do sistema no User-Agent de toda chamada à TecnoSpeed: exigência da segurança deles (23/11/2026) para não
+// bloquear as requisições. Valor fixo; o Xkey Chamados (saxwebv2, libraries/Tecnospeed_open_finance.php) usa "XkeyChamados/1.0".
+const USER_AGENT = 'SaxWeb/1.0';
+
 /** Cabeçalhos da TecnoSpeed (credenciais da configuração). Lança 503 se o Open Finance não estiver configurado. */
 function cabecalhos(cnpjPagador) {
 	const c = configuracao();
 	if (!c.configurado || c.simulado) throw new ErroOpenFinance(503, 'O Open Finance não está configurado nesta instalação (OPEN_FINANCE_URL, OPEN_FINANCE_CNPJSH e OPEN_FINANCE_TOKENSH no .env da API). Fale com o suporte da Xkey.');
-	return { cnpjsh: c.cnpjsh, tokensh: c.tokensh, ...(cnpjPagador ? { payercpfcnpj: String(cnpjPagador).replace(/\D/g, '') } : {}), Accept: 'application/json', 'Content-Type': 'application/json' };
+	return { cnpjsh: c.cnpjsh, tokensh: c.tokensh, ...(cnpjPagador ? { payercpfcnpj: String(cnpjPagador).replace(/\D/g, '') } : {}), Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': USER_AGENT };
 }
 
 const urlBase = () => configuracao().url;
