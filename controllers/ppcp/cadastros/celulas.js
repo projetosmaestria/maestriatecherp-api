@@ -7,6 +7,9 @@ const { PRODUCAO, PUBLICO, comNome, simNao, opcoesDe, caseDe, calendarios, horar
  * externa, tempo contínuo ou em horas úteis e o dispositivo conectado (IP com porta ou serial).
  * Em uso (não exclui): etapas de roteiro (itemoperacao com CEL_TER = 'C'), operações das ordens de produção,
  * máquinas e colaboradores ligados à célula.
+ * Setor de estoque (ESTOQUE_ID, opcional): setor onde a célula produz — o Painel de operações o sugere para a entrada da produção e
+ * as rotinas que produzem pela célula (ex.: produção automática na venda) baixam e dão entrada nele. Sem setor (NULL) = o setor padrão
+ * de cada rotina. O desktop não usa a coluna.
  */
 
 const TIPOS = { I: 'Interna', E: 'Externa (terceirizada)' };
@@ -27,6 +30,10 @@ const temLinguagem = () => temImpressora() && tem('celulas_trab', 'IMPRESSORA_LI
 const temDepartamento = () => tem('celulas_trab', 'DEPARTAMENTO_ID');
 const PRINCIPAL = () => bancoEmpresa.banco('principal');
 const departamentos = ({ consultar }) => consultar(`SELECT ID valor, TRIM(DESCRICAO) texto FROM ${PRINCIPAL()}.departamento WHERE ATIVO <> 0 ORDER BY DESCRICAO`).catch(() => []);
+// ESTOQUE_ID: setor de estoque da célula (setores do principal). Lista os setores ativos e os inativos que alguma célula ainda usa.
+const temSetorEstoque = () => tem('celulas_trab', 'ESTOQUE_ID');
+const setoresEstoque = ({ consultar }) => consultar(`SELECT s.CODIGO valor, CONCAT(TRIM(s.NOME), IF(s.ATIVO = 'N', ' (inativo)', '')) texto FROM ${PRINCIPAL()}.setores s
+	WHERE s.ATIVO <> 'N' OR s.CODIGO IN (SELECT ESTOQUE_ID FROM ${PRODUCAO}.celulas_trab WHERE ESTOQUE_ID > 0) ORDER BY s.NOME`).catch(() => []);
 
 const QTD_MAQUINAS = () => qtd(`${PRODUCAO}.maquinas m`, 'm.CELULA_TRAB = c.CODIGO');
 const QTD_ETAPAS = () => qtd(`${PRODUCAO}.itemoperacao i`, "i.CEL_TER = 'C' AND i.COD_CELULA_TER = c.CODIGO");
@@ -39,7 +46,7 @@ module.exports = {
 	tabela: 'celulas_trab',
 	alias: 'c',
 	// IMPRESSORA_*: script CELULA_TRABALHO_IMPRESSORA do SAX (PCP/script_atualizacao_bd); sem ele a célula funciona sem o grupo Impressora
-	colunasOpcionais: [['celulas_trab', 'ATIVO'], ['celulas_trab', 'IMPRESSORA_TIPO'], ['celulas_trab', 'IMPRESSORA_ENDERECO'], ['celulas_trab', 'IMPRESSORA_LINGUAGEM'], ['celulas_trab', 'DEPARTAMENTO_ID'], ['horario', 'ATIVO']],
+	colunasOpcionais: [['celulas_trab', 'ATIVO'], ['celulas_trab', 'IMPRESSORA_TIPO'], ['celulas_trab', 'IMPRESSORA_ENDERECO'], ['celulas_trab', 'IMPRESSORA_LINGUAGEM'], ['celulas_trab', 'DEPARTAMENTO_ID'], ['celulas_trab', 'ESTOQUE_ID'], ['horario', 'ATIVO']],
 	nome: { singular: 'célula de trabalho', plural: 'células de trabalho', artigo: 'a' },
 	semUso: 'desmarque-a e exclua as demais, ou inative o cadastro (a célula inativa continua nas etapas e ordens que já a usam, mas não é oferecida em novos vínculos)',
 
@@ -50,17 +57,19 @@ module.exports = {
 		c.DISPOSITIVO_PORTA dispositivo_porta, ${temImpressora() ? "IF(c.IMPRESSORA_TIPO IN ('IP', 'API'), c.IMPRESSORA_TIPO, 'LOCAL') impressora_tipo, c.IMPRESSORA_ENDERECO impressora_endereco," : "'LOCAL' impressora_tipo, NULL impressora_endereco,"}
 		${temLinguagem() ? "IF(c.IMPRESSORA_LINGUAGEM IN ('ESCPOS', 'PPLA'), c.IMPRESSORA_LINGUAGEM, 'ZPL')" : "'ZPL'"} impressora_linguagem,
 		${temDepartamento() ? 'COALESCE(c.DEPARTAMENTO_ID, 0) departamento, TRIM(dep.DESCRICAO) nome_departamento,' : '0 departamento, NULL nome_departamento,'}
+		${temSetorEstoque() ? 'COALESCE(c.ESTOQUE_ID, 0) setor_estoque, TRIM(se.NOME) nome_setor_estoque,' : '0 setor_estoque, NULL nome_setor_estoque,'}
 		${QTD_MAQUINAS()} qtd_maquinas, ${QTD_ETAPAS()} qtd_etapas, ${ativoSql('c', 'celulas_trab')} ativo`,
-	joins: () => `LEFT JOIN ${PRODUCAO}.horario h ON h.CODIGO = c.CALENDARIO${temDepartamento() ? ` LEFT JOIN ${PRINCIPAL()}.departamento dep ON dep.ID = c.DEPARTAMENTO_ID` : ''}`,
+	joins: () => `LEFT JOIN ${PRODUCAO}.horario h ON h.CODIGO = c.CALENDARIO${temDepartamento() ? ` LEFT JOIN ${PRINCIPAL()}.departamento dep ON dep.ID = c.DEPARTAMENTO_ID` : ''}${temSetorEstoque() ? ` LEFT JOIN ${PRINCIPAL()}.setores se ON se.CODIGO = c.ESTOQUE_ID` : ''}`,
 	busca: { textos: ['c.NOME'], codigos: ['c.CODIGO'] },
 	filtros: {
 		ativo: filtroAtivo('c', 'celulas_trab'),
 		tipo: (v) => (TIPOS[v] ? ['c.TIPO = :tipo', { tipo: v }] : null),
 		calendario: (v) => (/^\d+$/.test(v) ? ['c.CALENDARIO = :calendario', { calendario: Number(v) }] : null),
 		departamento: (v) => (temDepartamento() && /^\d+$/.test(v) ? ['c.DEPARTAMENTO_ID = :departamento', { departamento: Number(v) }] : null),
+		setor_estoque: (v) => (temSetorEstoque() && /^\d+$/.test(v) ? ['c.ESTOQUE_ID = :setor_estoque', { setor_estoque: Number(v) }] : null),
 	},
 	ordenacoes: {
-		ativo: 'ativo', nome_departamento: 'dep.DESCRICAO',
+		ativo: 'ativo', nome_departamento: 'dep.DESCRICAO', nome_setor_estoque: 'se.NOME',
 		codigo: 'c.CODIGO', nome: 'c.NOME', tipo: 'c.TIPO', nome_calendario: 'h.Descricao', tempo_celula: 'c.TEMPO_CELULA',
 		qtd_maquinas: 'qtd_maquinas', qtd_etapas: 'qtd_etapas',
 	},
@@ -79,6 +88,7 @@ module.exports = {
 		dispositivo_tipo: { rotulo: 'Tipo de conexão', grupo: 'Dispositivo', tipo: 'lista', valorTexto: true, sql: 'c.DISPOSITIVO_TIPO' },
 		dispositivo_endereco: { rotulo: 'Endereço do dispositivo', grupo: 'Dispositivo', tipo: 'texto', sql: 'c.DISPOSITIVO_ENDERECO' },
 		...(temDepartamento() ? { departamento: { rotulo: 'Departamento', grupo: 'Identificação', tipo: 'lista', sql: 'c.DEPARTAMENTO_ID', semValor: '(COALESCE(c.DEPARTAMENTO_ID, 0) = 0)' } } : {}),
+		...(temSetorEstoque() ? { setor_estoque: { rotulo: 'Setor de estoque', grupo: 'Estoque', tipo: 'lista', sql: 'c.ESTOQUE_ID', semValor: '(COALESCE(c.ESTOQUE_ID, 0) = 0)' } } : {}),
 		...(temImpressora() ? {
 			impressora_tipo: { rotulo: 'Tipo da impressora', grupo: 'Impressora', tipo: 'lista', valorTexto: true, sql: "IF(c.IMPRESSORA_TIPO IN ('IP', 'API'), c.IMPRESSORA_TIPO, 'LOCAL')" },
 			impressora_endereco: { rotulo: 'Endereço da impressora', grupo: 'Impressora', tipo: 'texto', sql: 'c.IMPRESSORA_ENDERECO' },
@@ -91,6 +101,7 @@ module.exports = {
 		nome: { rotulo: 'Célula', grupo: 'Identificação', tipo: 'titulo', fixa: true, padrao: true, dado: 'nome', ordem: 'nome' },
 		tipo: { rotulo: 'Tipo', grupo: 'Identificação', tipo: 'texto', padrao: true, dado: 'tipo_texto', ordem: 'tipo' },
 		...(temDepartamento() ? { departamento: { rotulo: 'Departamento', grupo: 'Identificação', tipo: 'texto', dado: 'nome_departamento', ordem: 'nome_departamento' } } : {}),
+		...(temSetorEstoque() ? { setor_estoque: { rotulo: 'Setor de estoque', grupo: 'Estoque', tipo: 'texto', dado: 'nome_setor_estoque', ordem: 'nome_setor_estoque' } } : {}),
 		calendario: { rotulo: 'Horário de trabalho', grupo: 'Tempo', tipo: 'texto', dado: 'nome_calendario', ordem: 'nome_calendario' },
 		tempo_celula: { rotulo: 'Tempo (HH:MM)', grupo: 'Tempo', tipo: 'texto', padrao: true, dado: 'tempo_celula', ordem: 'tempo_celula' },
 		tipo_tempo: { rotulo: 'Contagem do tempo', grupo: 'Tempo', tipo: 'texto', dado: 'tipo_tempo_texto', ordem: false },
@@ -107,8 +118,8 @@ module.exports = {
 		{ nome: 'Sem máquinas', definicao: { op: 'E', itens: [{ campo: 'qtd_maquinas', operador: 'igual', valor: 0 }] } },
 		{ nome: 'Com dispositivo conectado', definicao: { op: 'E', itens: [{ campo: 'dispositivo', operador: 'sim' }] } },
 	],
-	opcoes: async (ctx) => ({ calendarios: await calendarios(ctx), departamentos: temDepartamento() ? await departamentos(ctx) : [] }),
-	opcoesFiltro: async (ctx) => ({ tipo: opcoesDe(TIPOS), tipo_tempo: opcoesDe(TIPOS_TEMPO), dispositivo_tipo: opcoesDe(DISPOSITIVOS), impressora_tipo: opcoesDe(IMPRESSORAS), calendario: await calendarios(ctx), departamento: temDepartamento() ? await departamentos(ctx) : [] }),
+	opcoes: async (ctx) => ({ calendarios: await calendarios(ctx), departamentos: temDepartamento() ? await departamentos(ctx) : [], setores_estoque: temSetorEstoque() ? await setoresEstoque(ctx) : [] }),
+	opcoesFiltro: async (ctx) => ({ tipo: opcoesDe(TIPOS), tipo_tempo: opcoesDe(TIPOS_TEMPO), dispositivo_tipo: opcoesDe(DISPOSITIVOS), impressora_tipo: opcoesDe(IMPRESSORAS), calendario: await calendarios(ctx), departamento: temDepartamento() ? await departamentos(ctx) : [], setor_estoque: temSetorEstoque() ? await setoresEstoque(ctx) : [] }),
 
 	async montar(body, { v, consultar, codigoAtual }) {
 		const dados = {
@@ -125,6 +136,8 @@ module.exports = {
 		// Horário inativo: só continua na célula que já o usa
 		if (await horarioInativoNovo(consultar, 'celulas_trab', codigoAtual, dados.CALENDARIO)) v.problema('O horário de trabalho escolhido está inativo: escolha um horário ativo');
 		if (temDepartamento()) dados.DEPARTAMENTO_ID = await v.vinculo('departamento', 'o departamento', `SELECT ID FROM ${PRINCIPAL()}.departamento WHERE ID = :codigo`);
+		// Setor de estoque da célula: vazio grava NULL (sem setor próprio)
+		if (temSetorEstoque()) dados.ESTOQUE_ID = (await v.vinculo('setor_estoque', 'o setor de estoque', `SELECT CODIGO FROM ${PRINCIPAL()}.setores WHERE CODIGO = :codigo`)) || null;
 		// Tempo da célula: HH:MM (como o desktop, minutos até 59; vazio = 00:00)
 		const tempo = String(body.tempo_celula || '').trim();
 		if (!tempo) dados.TEMPO_CELULA = '00:00:00';
@@ -155,7 +168,7 @@ module.exports = {
 	],
 	rotulos: {
 		ativo: 'Situação',
-		nome: 'Nome', tipo: 'Tipo', departamento: 'Departamento', calendario: 'Horário de trabalho', tempo_celula: 'Tempo da célula', tipo_tempo: 'Contagem do tempo',
+		nome: 'Nome', tipo: 'Tipo', departamento: 'Departamento', setor_estoque: 'Setor de estoque', calendario: 'Horário de trabalho', tempo_celula: 'Tempo da célula', tipo_tempo: 'Contagem do tempo',
 		informar_perda: 'Informa perda no apontamento', dispositivo: 'Dispositivo conectado', dispositivo_tipo: 'Tipo de conexão',
 		dispositivo_endereco: 'Endereço do dispositivo', dispositivo_porta: 'Porta do dispositivo',
 		impressora_tipo: 'Tipo da impressora', impressora_endereco: 'Endereço da impressora / serviço', impressora_linguagem: 'Linguagem da impressora',
@@ -163,7 +176,7 @@ module.exports = {
 	ignorarNoLog: ['qtd_maquinas', 'qtd_etapas'],
 	paraLog: (r) => ({
 		ativo: r.ativo === 'N' ? 'Inativo' : 'Ativo',
-		nome: r.nome, tipo: TIPOS[r.tipo] || r.tipo, departamento: comNome(r.departamento, r.nome_departamento), calendario: comNome(r.calendario, r.nome_calendario), tempo_celula: r.tempo_celula,
+		nome: r.nome, tipo: TIPOS[r.tipo] || r.tipo, departamento: comNome(r.departamento, r.nome_departamento), setor_estoque: comNome(r.setor_estoque, r.nome_setor_estoque), calendario: comNome(r.calendario, r.nome_calendario), tempo_celula: r.tempo_celula,
 		tipo_tempo: TIPOS_TEMPO[r.tipo_tempo] || r.tipo_tempo, informar_perda: simNao(r.informar_perda), dispositivo: simNao(r.dispositivo),
 		dispositivo_tipo: r.dispositivo === 'S' ? DISPOSITIVOS[r.dispositivo_tipo] || r.dispositivo_tipo : '',
 		dispositivo_endereco: r.dispositivo_endereco, dispositivo_porta: r.dispositivo_porta,
