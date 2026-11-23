@@ -30,20 +30,35 @@ router.post('/reativar/:ids', verificarjwt, (req, res) => {
 	   #swagger.description = 'Reativa (códigos separados por vírgula, tudo ou nada). Exige 013.03.' */
 	s.reativar(req, res);
 });
+router.get('/:id/clientes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Cadastro de serviços']
+	   #swagger.description = 'Clientes que compraram o serviço (notas de venda), um por cliente, da última compra para a mais antiga: data_inicial, data_final, texto, offset, limit. Exige 013.06.' */
+	s.clientes(req, res);
+});
 router.get('/:id/fornecedores', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Cadastro de serviços']
-	   #swagger.description = 'Fornecedores vinculados (for_serv) e as últimas compras do serviço. Exige 013.07.' */
+	   #swagger.description = 'Fornecedores vinculados ao serviço (for_serv), da última compra para a mais antiga: texto. Exige 013.07.' */
 	s.fornecedores(req, res);
+});
+router.post('/:id/fornecedores', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Cadastro de serviços']
+	   #swagger.description = 'Vincula um fornecedor ao serviço: fornecedor, codigo_fornecedor, ultima_compra (AAAA-MM-DD), ultimo_custo. Já vinculado responde 409. Exige 013.07 e 013.03.' */
+	s.gravarFornecedor(req, res);
+});
+router.put('/:id/fornecedores/:fornecedor', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Cadastro de serviços']
+	   #swagger.description = 'Altera o vínculo do fornecedor com o serviço: codigo_fornecedor, ultima_compra, ultimo_custo. Exige 013.07 e 013.03.' */
+	s.gravarFornecedor(req, res);
 });
 router.delete('/:id/fornecedores/:fornecedor', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Cadastro de serviços']
 	   #swagger.description = 'Tira o vínculo do fornecedor com o serviço. Exige 013.07 e 013.03.' */
 	s.removerFornecedor(req, res);
 });
-router.get('/:id/clientes', verificarjwt, (req, res) => {
+router.get('/:id/fornecedores_compras', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Cadastro de serviços']
-	   #swagger.description = 'Clientes que compraram o serviço: data_inicial, data_final, texto, offset, limit. Exige 013.06.' */
-	s.clientes(req, res);
+	   #swagger.description = 'Fornecedores pelas últimas compras do serviço (notas de compra), um por fornecedor, da última compra para a mais antiga: data_inicial, data_final, texto, offset, limit. Exige 013.07.' */
+	s.comprasFornecedores(req, res);
 });
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Cadastro de serviços']
