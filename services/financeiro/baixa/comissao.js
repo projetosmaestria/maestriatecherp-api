@@ -168,4 +168,50 @@ async function bloquearNaDesconciliacao(t, mv) {
 	return { feito: false, motivo: 'sem comissão a bloquear' };
 }
 
-module.exports = { parametros, liberarNaBaixa, bloquearNoEstorno, liberarNaConciliacao, bloquearNaDesconciliacao };
+/*
+ * Troca do vendedor de títulos a receber (Contas a receber > Alteração dinâmica, controllers/financeiro/
+ * contas_receber_alteracao.js). A comissão NÃO nasce na baixa: o faturamento (NF.pas) grava em comis_pgto uma linha por
+ * vendedor da nota — com TIPO_PGTO_COMIS = P, uma por parcela (COD_REC = título); com F, uma pela nota inteira
+ * (COD_REC = 0) — e a baixa só libera (LIBERADO = 'S') pelo título ou pela nota. Para a comissão acompanhar o vendedor
+ * novo do título, a linha do vendedor antigo daquele título passa para o vendedor novo, com o mesmo valor calculado no
+ * faturamento (o percentual do vendedor novo não é recalculado).
+ *
+ *   comissoesDosTitulos(t, codigos)   linhas de comis_pgto dos títulos (COD_REC)
+ *   analisarTrocaVendedor({ linhas, titulo, de, para, tipo })   o que acontece com a comissão ao trocar de "de" para "para":
+ *       { mover: [linhas], bloqueio: motivo | null, aviso: texto | null, valor }
+ *       bloqueio: a comissão do vendedor atual já foi paga (comis_paga > 0) ou o vendedor novo já tem comissão neste
+ *       título (nota com mais de um vendedor: juntar as duas mudaria o valor calculado no faturamento);
+ *       aviso: comissão por faturamento (F, nota inteira) fica com o vendedor da nota; vendedor sem comissão no título.
+ *   transferirVendedor(t, { codigo, de, para })   UPDATE comis_pgto SET VEND = para (só as não pagas do título)
+ */
+async function comissoesDosTitulos(t, codigos) {
+	if (!codigos.length) return [];
+	return b.consultar(`SELECT CODIGO AS id, COD_NF AS nota, VEND AS vendedor, COD_REC AS titulo, IFNULL(cartao_mvtos_id, 0) AS cartao,
+		COMISSAO AS comissao, comis_paga AS paga, LIBERADO AS liberado FROM ${b.PRI()}.comis_pgto WHERE COD_REC IN (:codigos)`, { codigos }, t);
+}
+
+function analisarTrocaVendedor({ linhas = [], titulo, de, para, tipo }) {
+	const doTitulo = linhas.filter((l) => Number(l.titulo) === Number(titulo));
+	const antigas = doTitulo.filter((l) => Number(l.vendedor) === Number(de));
+	const novas = doTitulo.filter((l) => Number(l.vendedor) === Number(para));
+	const valor = b.r2(antigas.reduce((s, l) => s + (Number(l.comissao) || 0), 0));
+	if (antigas.some((l) => Number(l.paga) > 0)) {
+		return { mover: [], bloqueio: 'a comissão deste título já foi paga ao vendedor atual (o vendedor fica como está)', aviso: null, valor };
+	}
+	if (antigas.length && novas.length) {
+		return { mover: [], bloqueio: 'o vendedor novo já tem comissão neste título (nota com mais de um vendedor): ajuste a comissão pelo SAX desktop', aviso: null, valor };
+	}
+	if (antigas.length) return { mover: antigas, bloqueio: null, aviso: null, valor };
+	if (String(tipo || '').toUpperCase() === 'F') {
+		return { mover: [], bloqueio: null, aviso: 'comissão calculada pela nota inteira (parâmetro "Tipo de pagamento de comissão" = por faturamento): continua com o vendedor da nota', valor: 0 };
+	}
+	return { mover: [], bloqueio: null, aviso: null, valor: 0 };
+}
+
+async function transferirVendedor(t, { codigo, de, para }) {
+	return b.executar(`UPDATE ${b.PRI()}.comis_pgto SET VEND = :para WHERE COD_REC = :codigo AND VEND = :de AND comis_paga <= 0`,
+		{ codigo: Number(codigo), de: Number(de) || 0, para: Number(para) }, t);
+}
+
+module.exports = { parametros, liberarNaBaixa, bloquearNoEstorno, liberarNaConciliacao, bloquearNaDesconciliacao,
+	comissoesDosTitulos, analisarTrocaVendedor, transferirVendedor };

@@ -68,8 +68,8 @@ demo/sessao.sh <SID> 3 2       # SID escolhido, colaborador 3 (Rafael, sem super
 | 1 | Demonstração | Demonstração | Sim | todas |
 | 2 | Carla Menezes Duarte | Carla Menezes | Não | consulta clientes e produtos, inclui clientes |
 | 3 | Rafael Tavares Lima | Rafael Tavares | Não | fornecedores e produtos (consultar, novo, alterar) |
-| 4 | Juliana Prado Nogueira | Juliana Prado | Não | bancos, contas movimento, plano financeiro, conciliação (consultar); Clientes > Alterações dinâmicas (1012.01) e alterar clientes, sem 001.14 e 001.18 (`dados/clientes_alteracao.js`) |
-| 5 | Marcos Antunes Ribeiro | Marcos Antunes | Não | consulta veículos, motoristas e caixas/carrinhos |
+| 4 | Juliana Prado Nogueira | Juliana Prado | Não | bancos, contas movimento, plano financeiro, conciliação (consultar); Clientes > Alterações dinâmicas (1012.01) e alterar clientes, sem 001.14 e 001.18 (`dados/clientes_alteracao.js`); Contas a receber: só os próprios títulos e alteração dinâmica com 153.01 sem 153.02 nem 141.03/.04/.05 (`dados/receber_alteracao.js`, títulos `RAD-`) |
+| 5 | Marcos Antunes Ribeiro | Marcos Antunes | Não | consulta veículos, motoristas e caixas/carrinhos; consulta todos os recebimentos (102.01, 102.14, 102.39, 141.07, 154.01) sem a 153 — o botão "Alterar" e o menu "Alteração dinâmica" mostram o "Acesso Negado" (`dados/receber_alteracao.js`) |
 
 Permissão que não existe no catálogo copiado é ignorada com aviso (o catálogo vem de `engepad`).
 
