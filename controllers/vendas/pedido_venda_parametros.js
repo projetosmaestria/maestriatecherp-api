@@ -78,6 +78,8 @@ async function regrasTela(req) {
 		motivo_exclusao_reprovacao: sim(s.MOTIVO_EXCLUIR_REPROVAR_ORC),
 		motivo_minimo: sim(s.MOTIVO_EXCLUIR_REPROVAR_ORC) ? 10 : 1,
 		duplicar_desabilitado: sim(s.DESABILITAR_DUPLICAR_ORCA),
+		// Modalidade do frete (diferente de "Sem frete") e transportadora exigidas ao gravar a venda (ver validar)
+		transportadora_obrigatoria: sim(s.TRANSPORTADOR_VENDA_OBRIGATORIO),
 		visibilidade: String(s.PERMISSAO_FILIAL_SETOR || 'FILIAL').trim().toUpperCase(),
 	};
 }
