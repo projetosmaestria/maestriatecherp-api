@@ -23,7 +23,13 @@ const {
  *   POST /pedidos_venda/:id/duplicar           017.12  novo orçamento/OS em aberto com os mesmos dados (DESABILITAR_DUPLICAR_ORCA)
  *   PUT  /pedidos_venda/:id/vendedor           019.37  troca o vendedor { vendedor } (cad_orca, vend_orca e comis_orca)
  *   POST /pedidos_venda/:id/baixar             019.12  baixa manual do pedido (AI/AP/FP -> BM)
- *   POST /pedidos_venda/:id/email              envia o resumo por e-mail { email } (serviço de e-mail já usado pela visualização)
+ *   POST /pedidos_venda/:id/email     017.09 / 019.08  envia o resumo por e-mail { email } (serviço de e-mail já usado pela visualização)
+ *
+ * Impressão e e-mail do registro (também os antigos GET /pedido/imprimir/:id/:config e POST /pedido/enviar_email, que
+ * usam conferirImpressao): como no desktop, a impressão (uFuncoesImpressaoOrcamento.pas, FuncaoImprimirOrca, usada
+ * por "Visualizar (HTML)", "Enviar por e-mail" e "Imprimir ao gravar") exige 017.09 Visualizar em orçamentos, OS,
+ * contratos e devoluções em aberto, e 019.08 Visualizar nos que já são pedido — a mesma regra de "Imprimir com modelo"
+ * (controllers/geral/documento_modelo.js).
  *
  * Todos respondem 404 para registro de empresa/setor não liberado ao usuário (PERMISSAO_FILIAL_SETOR) ou, sem
  * "Ver de outros vendedores", de outro vendedor. Toda gravação vai para a auditoria.
@@ -44,6 +50,8 @@ const ACOES = {
 	duplicar: { codigo: '017.12', nome: 'Duplicar Contrato/Orçamento/O.S.', caminho: CAMINHO_017 },
 	vendedor: { codigo: '019.37', nome: 'Altera Vendedor', caminho: CAMINHO_019 },
 	baixar: { codigo: '019.12', nome: 'Baixar', caminho: CAMINHO_019 },
+	imprimir_orcamento: { codigo: '017.09', nome: 'Visualizar', caminho: CAMINHO_017 },
+	imprimir_pedido: { codigo: '019.08', nome: 'Visualizar', caminho: CAMINHO_019 },
 };
 
 // Contrato convertido em pedido (finalizado) segue as permissões de pedido (019); em aberto, as de orçamento (017)
@@ -64,12 +72,31 @@ function consultaDo(r) {
 }
 
 /** Registro da rota, visível ao usuário e com a consulta da tela; senão responde (404/403) e devolve null. */
-async function registroDaRota(req, res, transaction) {
-	const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+async function registroDaRota(req, res, transaction, id = req.params.id) {
+	const codigo = Number(helper.verificarDecodificarPk(id)) || 0;
 	const r = codigo ? await registroParaAcao(codigo, transaction) : null;
 	if (!r || !(await podeVer(req, r))) { res.status(404).json({ message: 'Registro de venda não encontrado.' }); return null; }
 	const consulta = consultaDo(r);
 	if (!(await pode(consulta, req))) { semPermissao(res, `consultar ${entidade(r).toLowerCase()}`, consulta); return null; }
+	return r;
+}
+
+/** Permissão de imprimir/enviar o registro, como o desktop: 019.08 quando já é pedido, senão 017.09. */
+const permissaoImpressao = (r) => (ehPedido(r) ? ACOES.imprimir_pedido : ACOES.imprimir_orcamento);
+
+/**
+ * Registro que o usuário pode imprimir ou enviar por e-mail: visível, com a consulta da tela e a permissão de
+ * impressão (017.09/019.08); senão responde 404/403 e devolve null. `codigo` (opcional) vale para as rotas antigas.
+ */
+async function conferirImpressao(req, res, codigo) {
+	const r = await registroDaRota(req, res, undefined, codigo === undefined ? req.params.id : codigo);
+	if (!r) return null;
+	const permissao = permissaoImpressao(r);
+	if (!(await pode(permissao, req))) {
+		const nome = nomeRegistro(r);
+		semPermissao(res, `imprimir ou enviar por e-mail ${nome.startsWith('ordem') ? 'a' : 'o'} ${nome}`, permissao);
+		return null;
+	}
 	return r;
 }
 
@@ -454,7 +481,7 @@ module.exports.baixar = async function (req, res) {
 /** POST /pedidos_venda/:id/email { email } — envia o resumo pelo serviço de e-mail da API (o mesmo da visualização). */
 module.exports.email = async function (req, res) {
 	try {
-		const r = await registroDaRota(req, res);
+		const r = await conferirImpressao(req, res);
 		if (!r) return;
 		let email = String((req.body && req.body.email) || '').trim();
 		if (!email) {
@@ -498,3 +525,5 @@ module.exports.comissaoMarketplace = async function (req, res) {
 };
 
 module.exports.ACOES = ACOES;
+module.exports.conferirImpressao = conferirImpressao;
+module.exports.permissaoImpressao = permissaoImpressao;

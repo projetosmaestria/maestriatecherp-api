@@ -337,6 +337,8 @@ module.exports.configuracao_impressao = async function (req, res) {
  */
 module.exports.imprimir = async function (req, res) {
     try {
+        // Visível ao usuário e com a permissão de imprimir do desktop (017.09 / 019.08), como o POST /pedidos_venda/:id/email
+        if (!(await require('./pedido_venda_acoes').conferirImpressao(req, res, req.params.id))) return;
         const enviarWhatsapp = req.query.whatsapp === 'true';
         const options = {
             host: bancoEmpresa.config('API_HOST'),
@@ -393,7 +395,12 @@ async function enviarImpressaoWhatsapp(req, html) {
     else if (r[0]) console.log(`Pedido ${req.params.id} não enviado por WhatsApp: ${r[0].motivo}`);
 }
 
+/**
+ * POST /pedido/enviar_email { codigo, email } — rota antiga (a web usa POST /pedidos_venda/:id/email). Confere a
+ * visibilidade e a permissão de imprimir do desktop (017.09 / 019.08) antes de enviar.
+ */
 module.exports.enviar_email = async function (req, res) {
+	if (!(await require('./pedido_venda_acoes').conferirImpressao(req, res, req.body && req.body.codigo))) return;
 	const params = {
 		...req.body,
 		codigo: helper.verificarDecodificarPk(req.body.codigo),

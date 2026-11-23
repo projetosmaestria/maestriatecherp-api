@@ -100,6 +100,7 @@ const ETAPAS = [
   ['Setores de estoque e classificações fiscais: setores com as marcações do desktop (site, dropship, BI, lote de produção), de outra empresa, inativo e sem uso (dados/base.js); NCMs vencida, sem descrição e usada por regra de IPI', require('./dados/setores_ncm')],
   ['Seguradoras (uma alterada, uma sem CNPJ), tipos de serviços da LC 116 (um alterado, dois em serviços) e regras de desconto (geral, condicional, específicas, não aplicável, encerrada e por empresa: só a 1, só a 2 e as duas); Rafael (empresa 1) e Carla (empresa 2) só consultam (487.01) (pela API)', require('./dados/cadastros_vendas_auxiliares')],
   ['Departamentos: cores, um inativo, um sem cor, um alterado pela API e colaboradores vinculados', require('./dados/departamentos')],
+  ['Preço de venda no orçamento: clientes com desconto (10, com desconto do produto 1), com acréscimo e fator (11) e com 3% (12), promoção da argamassa com preço mínimo, liberação do supervisor ligada e o Marcos lançando orçamentos sem 017.14/017.36/017.61', require('./dados/precos_venda')],
 ];
 
 (async () => {

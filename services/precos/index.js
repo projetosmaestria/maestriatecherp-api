@@ -11,6 +11,7 @@ const extensoes = require('./extensoes');
 const reajuste = require('./reajuste');
 const produto = require('./produto');
 const grade = require('./grade');
+const venda = require('./venda');
 const { emTransacao } = require('./banco');
 
 /**
@@ -53,6 +54,8 @@ async function atualizarCustoPelaComposicao(produto, { transaction = null, usuar
 
 module.exports = {
 	calculo, tabelas, custoMedio, bloqueio, extensoes, reajuste, produto, grade,
+	// preço de venda do item para o cliente (só leitura): orçamento, pedido e OS do SAX Web e aplicativo
+	venda,
 	// atalhos mais usados
 	atualizarCustoEPrecos,
 	atualizarCustoPelaComposicao,
