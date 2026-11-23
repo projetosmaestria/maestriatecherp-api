@@ -596,6 +596,16 @@ const ASSUNTOS = {
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },
 	veiculos: { rotulo: 'Veículos e ordens de serviço de veículos', icone: 'fa-car', sistema: VEICULOS_SISTEMA, empresa: VEICULOS_EMPRESA },
+	// Integração Magento 2 (desktop _Shared/integracoes/magento2/uIntegracaoMagento2.pas): não tem ZCAD_EMPR* próprio (a
+	// configuração por empresa fica na tela da integração, tabela integracao_magento2); lê estes do sistema
+	magento2: {
+		rotulo: 'Integração Magento 2 (loja virtual)', icone: 'fa-store',
+		sistema: {
+			DEFINICAO_KILO_GRAMA: { ...PRODUTOS_SISTEMA.DEFINICAO_KILO_GRAMA, ajuda: `${PRODUTOS_SISTEMA.DEFINICAO_KILO_GRAMA.ajuda} Na integração Magento 2, com "Gramas (g)" o peso é dividido por 1.000 (a loja trabalha em quilos) no peso bruto do pedido importado da loja e no peso do produto enviado à loja pelo SAX Web; com "Não definida", o SAX Web usa o fator de peso da tela da integração (como o SAX desktop sempre faz).` },
+			GRAVAR_FOTO: { ...PRODUTOS_SISTEMA.GRAVAR_FOTO, ajuda: `${PRODUTOS_SISTEMA.GRAVAR_FOTO.ajuda} Na integração Magento 2, é daqui que vêm as fotos enviadas à loja (do banco de dados ou da pasta de fotos); o SAX Web envia só as fotos novas ou alteradas e tira da loja as que saíram do cadastro.` },
+			FOTOS: { ...PRODUTOS_SISTEMA.FOTOS, ajuda: `${PRODUTOS_SISTEMA.FOTOS.ajuda} A integração Magento 2 lê as fotos desta pasta quando elas são gravadas como arquivo.` },
+		},
+	},
 	aparencia: { rotulo: 'Aparência do SAX Web', icone: 'fa-text-height', sistema: APARENCIA_SISTEMA },
 };
 

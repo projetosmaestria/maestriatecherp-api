@@ -102,6 +102,7 @@ const ETAPAS = [
   ['Departamentos: cores, um inativo, um sem cor, um alterado pela API e colaboradores vinculados', require('./dados/departamentos')],
   ['Preço de venda no orçamento: clientes com desconto (10, com desconto do produto 1), com acréscimo e fator (11) e com 3% (12), promoção da argamassa com preço mínimo, liberação do supervisor ligada e o Marcos lançando orçamentos sem 017.14/017.36/017.61', require('./dados/precos_venda')],
   ['Endereçamento: áreas (uma exige mínimo e máximo, uma da empresa 2, uma inativa com filhos ativos), setores, endereços com seta, inativo e sem produtos, produtos com endereço principal (o cimento no A1-2 e no G2-01), vínculo antigo sem mínimo e máximo, reposições pendentes e finalizada; Rafael só consulta (1039.01, 1040.01, 1041.01) (pela API)', require('./dados/enderecamento')],
+  ['Magento 2 (simulador): integração da empresa 1 por token Bearer (gravada em duas vezes, conexão testada), de-para de pagamento (cartão Pagar.me e Mercado Pago, PIX e boleto; um método da loja sem de-para) e a empresa 2 por OAuth 1.0a, desligada (pela API); pedidos importados da loja simulada pela API (pedidos, orçamentos, cancelados, com erro e com pendência)', require('./dados/magento2')],
 ];
 
 (async () => {

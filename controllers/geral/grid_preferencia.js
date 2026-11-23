@@ -30,6 +30,11 @@ const TELAS = {
 		const f = require('../financeiro/cartao_corporativo_filtros');
 		return { colunas: f.colunasFaturas(), permitido: f.permitido };
 	},
+	// Parâmetros e Configurações > Integrações > Magento 2 > Pedidos importados
+	magento2_pedidos: () => {
+		const f = require('../integracao/magento2_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Parâmetros e Configurações > Integrações > Envios do XKEYchat
 	xkeychat_envios: () => {
 		const f = require('../integracao/xkeychat_filtros');

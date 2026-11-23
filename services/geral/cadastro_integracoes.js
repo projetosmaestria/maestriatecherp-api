@@ -13,8 +13,9 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * prioridade de cada integração (uFuncoesIntegracoes.pas). Telas e linhas do desktop:
  *   MARCA_PRODUTO      CADPRODMARCAS.pas 153-159: MKX, VirtueMart, Magento, Magento 2, Wapstore, AnyMarket, Tray Corp
  *   GRUPO_PRODUTO      CadProdGrupos.pas 197-208: MKX, Mercos, VirtueMart, Magento, Wapstore, Integra Commerce,
- *                      AnyMarket, Tray Corp, Tray, XKEY PDV (POSControle)
- *   SUBGRUPO_PRODUTO   CADSUBGRUPOSPROD.pas 131-139 (pelo ID do subgrupo): as do grupo sem o XKEY PDV
+ *                      AnyMarket, Tray Corp, Tray, XKEY PDV (POSControle); e Magento 2 (o desktop tem o envio mas não
+ *                      enfileirava — levantamento do Magento 2, defeito 6; a web envia a categoria pela fila, etapa 6)
+ *   SUBGRUPO_PRODUTO   CADSUBGRUPOSPROD.pas 131-139 (pelo ID do subgrupo): as do grupo sem o XKEY PDV (com o Magento 2)
  *   CATEGORIA_PRODUTO  CadCategoria.pas 92-93: AnyMarket
  * Regras de cada integração (uFuncoesIntegracoes.pas): só o registro marcado "Site" (NO_SITE = 'S'); Wapstore, Tray e
  * Tray Corp só enquanto o registro ainda não tem o código delas (WAPSTORE_ID/TRAY_ID/TRAYCORP_ID); Integra Commerce
@@ -71,6 +72,7 @@ const REGRAS = {
 		['MERCOS', 11, site],
 		['VIRTUEMART', 2, site],
 		['MAGENTO', 2, site],
+		['MAGENTO2', 2, site],
 		['WAPSTORE', 1, (r) => site(r) && semCodigo('WAPSTORE_ID')(r)],
 		['INTEGRA_COMMERCE', 1, (r) => site(r) && naoIntegrado(r)],
 		['ANYMARKET', 7, site],
@@ -83,6 +85,7 @@ const REGRAS = {
 		['MERCOS', 12, site],
 		['VIRTUEMART', 3, site],
 		['MAGENTO', 3, site],
+		['MAGENTO2', 3, site],
 		['WAPSTORE', 2, (r) => site(r) && semCodigo('WAPSTORE_ID')(r)],
 		['INTEGRA_COMMERCE', 2, (r) => site(r) && naoIntegrado(r)],
 		['ANYMARKET', 8, site],
