@@ -451,6 +451,20 @@ const TELAS = {
 		const f = require('../compra/acerto_estoque_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Compras > Estoque > Movimentação de estoque: as duas grids e o painel (indicadores e gráficos escolhidos).
+	// Colunas e itens de custo aparecem para todos; sem a 009.11 a tela mostra o cadeado no lugar do valor
+	estoque_posicao: () => {
+		const f = require('../compra/movimentacao_estoque_filtros');
+		return { colunas: f.colunasPosicao, permitido: async () => () => true };
+	},
+	estoque_movimentos: () => {
+		const f = require('../compra/movimentacao_estoque_filtros');
+		return { colunas: f.colunasMovimentos, permitido: async () => () => true };
+	},
+	estoque_painel: () => {
+		const f = require('../compra/movimentacao_estoque_filtros');
+		return { colunas: f.itensPainel, permitido: async () => () => true };
+	},
 	// Compras e Estoque > Transferências entre setores
 	transferencias_setores: () => {
 		const f = require('../compra/transferencia_setores_filtros');
