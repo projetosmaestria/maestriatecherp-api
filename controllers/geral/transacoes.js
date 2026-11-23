@@ -16,6 +16,7 @@ const filiais = require('../../utils/filiais_usuario');
 const listagem = require('../../utils/listagem_cadastro');
 const filtrosTransacao = require('./transacoes_filtros');
 const duplicacao = require('../../services/geral/transacao_duplicar');
+const relacoes = require('../../services/geral/transacao_relacoes');
 const regras = require('../../utils/transacao_regras');
 const modulos = require('../../utils/modulos_cliente');
 
@@ -31,7 +32,7 @@ const ORDENACOES = { codigo: 'codigo', nome: 'nome', natureza: 'natureza', tipo:
 const LOG = {
     tabela: 'transacoes',
     entidade: 'Transação',
-    rotulos: { filial: 'Filial', codigo: 'Código', ...regras.ROTULOS },
+    rotulos: { filial: 'Filial', codigo: 'Código', ...regras.ROTULOS, ...relacoes.ROTULOS },
 };
 
 // Onde a transação (filial + código) é usada; conferido antes de excluir
@@ -141,12 +142,23 @@ async function gravarColunas(id, registro, colunas, transaction) {
     await principal.query(`UPDATE transacoes SET ${sets.join(', ')} WHERE ID = :id`, { replacements, transaction });
 }
 
-/** Junta o corpo, aplica as regras e confere os vínculos. Devolve { registro, colunas, problemas }. */
+/*
+ * Junta o corpo, aplica as regras, confere os vínculos e as listas da transação (CFOP relacional e grupos de serviço,
+ * services/geral/transacao_relacoes.js). Devolve { registro, colunas, listas, problemas }.
+ */
 async function prepararGravacao(anterior, corpo, filial) {
     const contexto = await contextoDaFilial(filial);
     const { registro, problemas } = regras.montar(anterior, corpo, contexto);
     if (!problemas.length) problemas.push(...await conferirVinculos(registro, anterior, filial));
-    return { registro, colunas: regras.alteradas(anterior, registro), problemas };
+    const listas = await relacoes.preparar(registro, corpo);
+    problemas.push(...listas.problemas);
+    return { registro, colunas: regras.alteradas(anterior, registro), listas, problemas };
+}
+
+/** Dados do histórico: colunas do catálogo + CFOP relacional e grupos de serviço (textos legíveis). */
+async function dadosLog(linha, transaction) {
+    if (!linha) return null;
+    return { ...paraLog(linha), ...(await relacoes.paraLog(linha.FILIAL, linha.CODIGO, transaction)) };
 }
 
 const responder422 = (res, problemas) => res.status(422).json({ message: problemas.join('; '), erros: problemas });
@@ -387,6 +399,8 @@ module.exports.read = async function (req, res) {
             t.contexto = { regime: contexto.regime, faturar_automatico: contexto.faturarAutomatico, editora: contexto.editora };
             const [uso] = await consultar('SELECT COUNT(*) qtd FROM cad_nf WHERE FILIAL = :filial AND TRANSACAO = :codigo', { filial: linha.FILIAL, codigo: linha.CODIGO });
             t.uso_faturamento = Number(uso && uso.qtd) || 0;
+            // CFOP relacional (com os conflitos e as relações sem regra) e grupos de serviço aceitos
+            Object.assign(t, await relacoes.detalhar(linha));
         }
         res.json(t);
     } catch (erro) {
@@ -461,13 +475,15 @@ module.exports.create = async function (req, res) {
         }
         // O nome é sempre conferido (único na empresa); sem nome no corpo, fica o do modelo
         if (body.nome === undefined) body.nome = anterior.NOME;
-        const { registro, colunas, problemas } = await prepararGravacao({ ...anterior, NOME: null }, body, filial);
+        const { registro, colunas, listas, problemas } = await prepararGravacao({ ...anterior, NOME: null }, body, filial);
         if (problemas.length) return responder422(res, problemas);
 
+        // A transação, o CFOP relacional e os grupos de serviço na mesma transação do banco
         const nova = await principal.transaction(async (transaction) => {
             if (origem) {
                 const copia = await duplicacao.duplicar(origem.id, { transaction });
                 await gravarColunas(copia.id, registro, colunas, transaction);
+                await relacoes.gravar(filial, copia.codigo, listas, transaction);
                 return copia;
             }
             const [{ proximo }] = await principal.query('SELECT IFNULL(MAX(CODIGO), 0) + 1 proximo FROM transacoes WHERE FILIAL = :filial FOR UPDATE', { replacements: { filial }, type: QueryTypes.SELECT, transaction });
@@ -478,12 +494,13 @@ module.exports.create = async function (req, res) {
                 `INSERT INTO transacoes (${nomes.map((c) => `\`${c}\``).join(', ')}) VALUES (${nomes.map((c, i) => `:v${i}`).join(', ')})`,
                 { replacements: Object.fromEntries(nomes.map((c, i) => [`v${i}`, valores[c]])), type: QueryTypes.INSERT, transaction }
             );
+            await relacoes.gravar(filial, proximo, listas, transaction);
             return { id, codigo: proximo, filial };
         });
         const linha = await linhaPorId(nova.id);
 
         await auditoria.registrar(req, {
-            ...LOG, registroId: nova.id, acao: 'I', depois: paraLog(linha),
+            ...LOG, registroId: nova.id, acao: 'I', depois: await dadosLog(linha),
             descricao: `${nova.codigo} ${registro.NOME}${origem ? ` (a partir da transação ${origem.codigo})` : ' (em branco)'}`,
         });
         res.json({ id: nova.id, codigo: nova.codigo, filial, nome: registro.NOME });
@@ -511,7 +528,7 @@ module.exports.duplicar = async function (req, res) {
         const transacao = await transacaoPorId(copia.id);
 
         await auditoria.registrar(req, {
-            ...LOG, registroId: transacao.id, acao: 'I', depois: paraLog(await linhaPorId(transacao.id)),
+            ...LOG, registroId: transacao.id, acao: 'I', depois: await dadosLog(await linhaPorId(transacao.id)),
             descricao: `${transacao.codigo} ${transacao.nome} (duplicada da transação ${origem.codigo}, ID ${origem.id})`,
         });
         res.json({
@@ -551,8 +568,9 @@ module.exports.resumo = async function (req, res) {
             }
         }
         const [vendedores] = await consultar('SELECT COUNT(*) qtd FROM transacoes_vendedor WHERE EMPRESA = :filial AND COD_TRANSACAO = :codigo', { filial: t.filial, codigo: t.codigo });
-        const [relacoes] = await consultar('SELECT COUNT(*) qtd FROM relacao_cfop_transacao WHERE FILIAL = :filial AND CODIGO_TRANSACAO = :codigo', { filial: t.filial, codigo: t.codigo });
+        const [qtdRelacoes] = await consultar('SELECT COUNT(*) qtd FROM (SELECT DISTINCT CFOP_ORIGEM, CFOP_DESTINO FROM relacao_cfop_transacao WHERE FILIAL = :filial AND CODIGO_TRANSACAO = :codigo) r', { filial: t.filial, codigo: t.codigo });
         const cfops = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => Number(t[`cfop0${n}`]) || 0).filter(Boolean);
+        const grupos = await relacoes.lerGrupos(t.filial, t.codigo);
         const nomes = await filtrosTransacao.nomesEmpresas([t.filial]);
 
         res.json({
@@ -568,7 +586,7 @@ module.exports.resumo = async function (req, res) {
                 estoque: filtrosTransacao.ESTOQUE[t.estoque] || t.estoque, referenciar: t.referenciar === 'S',
                 gerar_bi: t.gerar_bi === 'S', faturar_automatico: t.faturar_automatico === 'S',
             },
-            qtd_cfops: cfops.length, relacoes_cfop: Number(relacoes.qtd) || 0,
+            qtd_cfops: cfops.length, relacoes_cfop: Number(qtdRelacoes.qtd) || 0, grupos_servico: grupos,
             vendedores: Number(vendedores.qtd) || 0, usos,
         });
     } catch (erro) {
@@ -603,15 +621,21 @@ module.exports.update = async function (req, res) {
         const antes = await linhaPorId(transacao.id);
         if (!antes) return res.status(404).json({ message: 'Transação não encontrada.' });
 
-        const { registro, colunas, problemas } = await prepararGravacao(antes, req.body || {}, Number(antes.FILIAL));
+        const { registro, colunas, listas, problemas } = await prepararGravacao(antes, req.body || {}, Number(antes.FILIAL));
         if (problemas.length) return responder422(res, problemas);
 
-        await gravarColunas(antes.ID, registro, colunas);
-        const depois = await linhaPorId(antes.ID);
-        if (colunas.length) {
-            await auditoria.registrar(req, { ...LOG, registroId: antes.ID, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: `${antes.CODIGO} ${registro.NOME}` });
+        // Colunas, CFOP relacional e grupos de serviço na mesma transação do banco
+        const logAntes = await dadosLog(antes);
+        await principal.transaction(async (transaction) => {
+            await gravarColunas(antes.ID, registro, colunas, transaction);
+            await relacoes.gravar(antes.FILIAL, antes.CODIGO, listas, transaction);
+        });
+        const logDepois = await dadosLog(await linhaPorId(antes.ID));
+        const listasMudaram = ['relacoes_cfop', 'grupos_servico'].some((c) => logAntes[c] !== logDepois[c]);
+        if (colunas.length || listasMudaram) {
+            await auditoria.registrar(req, { ...LOG, registroId: antes.ID, acao: 'A', antes: logAntes, depois: logDepois, descricao: `${antes.CODIGO} ${registro.NOME}` });
         }
-        res.json({ id: antes.ID, codigo: antes.CODIGO, filial: antes.FILIAL, nome: registro.NOME, alteradas: colunas.length });
+        res.json({ id: antes.ID, codigo: antes.CODIGO, filial: antes.FILIAL, nome: registro.NOME, alteradas: colunas.length + (listasMudaram ? 1 : 0) });
     } catch (erro) {
         console.log(erro);
         res.status(500).json({ message: erro.message || 'Erro ao alterar a transação.' });
@@ -646,22 +670,41 @@ module.exports.delete = async function (req, res) {
         if (emUso.length) return res.status(409).json({ message: `Transação em uso não pode ser excluída; inative-a. ${emUso.join('; ')}` });
 
         const linhas = {};
-        for (const t of transacoes) linhas[t.id] = await linhaPorId(t.id);
+        for (const t of transacoes) linhas[t.id] = await dadosLog(await linhaPorId(t.id));
         await principal.transaction(async (transaction) => {
             for (const t of transacoes) {
-                // Liberações por vendedor e CFOPs da transação saem junto
+                // Liberações por vendedor, CFOP relacional e grupos de serviço da transação saem junto
                 await principal.query('DELETE FROM transacoes_vendedor WHERE EMPRESA = :filial AND COD_TRANSACAO = :codigo', { replacements: { filial: t.filial, codigo: t.codigo }, transaction });
                 await principal.query('DELETE FROM relacao_cfop_transacao WHERE FILIAL = :filial AND CODIGO_TRANSACAO = :codigo', { replacements: { filial: t.filial, codigo: t.codigo }, transaction });
+                await principal.query('DELETE FROM transacoes_grupos_servico WHERE FILIAL = :filial AND TRANSACAO = :codigo', { replacements: { filial: t.filial, codigo: t.codigo }, transaction });
                 await t.destroy({ transaction });
             }
         });
         for (const t of transacoes) {
-            await auditoria.registrar(req, { ...LOG, registroId: t.id, acao: 'E', antes: paraLog(linhas[t.id]), descricao: `${t.codigo} ${t.nome}` });
+            await auditoria.registrar(req, { ...LOG, registroId: t.id, acao: 'E', antes: linhas[t.id], descricao: `${t.codigo} ${t.nome}` });
         }
         res.json({ message: `${transacoes.length} transação(ões) removida(s).` });
     } catch (erro) {
         console.log(erro);
         res.status(500).json({ message: erro.message || 'Erro ao excluir transações.' });
+    }
+};
+
+/*
+ * GET /transacoes/cfop_documento?cfop=5102 — CFOP do documento recebido para o CFOP relacional: os 3 últimos dígitos
+ * (o que o desktop grava) e a descrição da regra de CFOP de mesmo final. 422 se não for CFOP; 404 se nenhuma regra de
+ * CFOP termina nesses dígitos.
+ */
+module.exports.cfopDocumento = async function (req, res) {
+    try {
+        const sufixo = relacoes.sufixoDe(req.query.cfop);
+        if (!sufixo) return res.status(422).json({ message: 'Informe o CFOP do documento com 4 dígitos (ex.: 5102).' });
+        const descricoes = await relacoes.descricoesSufixos([sufixo]);
+        if (!(sufixo in descricoes)) return res.status(404).json({ message: `Não há regra de CFOP terminada em ${sufixo} (x.${sufixo}).`, sufixo });
+        res.json({ sufixo, descricao: descricoes[sufixo] });
+    } catch (erro) {
+        console.log(erro);
+        res.status(500).json({ message: 'Erro ao consultar o CFOP.' });
     }
 };
 

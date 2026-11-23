@@ -10,7 +10,8 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  *   - a cópia fica na mesma empresa (filial) da original, com o código seguinte ao maior código da empresa
  *     (o ID é o autoincremento; o par FILIAL + CODIGO é único);
  *   - copia a configuração da transação e também as relações de CFOP (relacao_cfop_transacao) e os grupos de
- *     serviço (transacoes_grupos_servico) da original;
+ *     serviço (transacoes_grupos_servico) da original (no SAX Web sem repetidos, sem relações sem regra e com o
+ *     item dos grupos renumerado);
  *   - não copia as liberações por colaborador (transacoes_vendedor): a transação nova é liberada à parte.
  * Diferença aprovada para o SAX Web: o desktop copia uma lista fixa de colunas, que não foi atualizada quando
  * colunas novas entraram na tabela (ex.: TIPO_PESSOA, NATUREZA_BASE_CREDITO_SPED, IMPORTAR_XML_NFE, CONTROLE_SUCATA,
@@ -53,17 +54,26 @@ async function duplicar(id, { nome, transaction } = {}) {
 	}
 
 	const filhos = { filial: origem.filial, origem: origem.codigo, codigo: proximo };
+	// CFOP relacional: sem repetidos e sem as relações sem regra (CFOP_ORIGEM 0), que o desktop deixa gravar
 	const [, relacoesCfop] = await principal.query(
 		`INSERT INTO relacao_cfop_transacao (CODIGO_TRANSACAO, FILIAL, CFOP_ORIGEM, CFOP_DESTINO)
-		 SELECT :codigo, FILIAL, CFOP_ORIGEM, CFOP_DESTINO FROM relacao_cfop_transacao WHERE CODIGO_TRANSACAO = :origem AND FILIAL = :filial`,
+		 SELECT DISTINCT :codigo, FILIAL, CFOP_ORIGEM, CFOP_DESTINO FROM relacao_cfop_transacao
+		  WHERE CODIGO_TRANSACAO = :origem AND FILIAL = :filial AND CFOP_ORIGEM > 0`,
 		{ replacements: filhos, type: QueryTypes.INSERT, transaction }
 	);
-	const [, gruposServico] = await principal.query(
-		`INSERT INTO transacoes_grupos_servico (TRANSACAO, FILIAL, ITEM, GRUPO_SERVICO)
-		 SELECT :codigo, FILIAL, ITEM, GRUPO_SERVICO FROM transacoes_grupos_servico WHERE TRANSACAO = :origem AND FILIAL = :filial`,
-		{ replacements: filhos, type: QueryTypes.INSERT, transaction }
+	// Grupos de serviço: sem repetidos, na ordem do item da original, com o item renumerado 1..n
+	const grupos = await consultar(
+		`SELECT GRUPO_SERVICO grupo, MIN(ITEM) item FROM transacoes_grupos_servico
+		  WHERE TRANSACAO = :origem AND FILIAL = :filial AND GRUPO_SERVICO > 0 GROUP BY GRUPO_SERVICO ORDER BY item, grupo`,
+		filhos, transaction
 	);
-	return { id: novoId, codigo: proximo, filial: origem.filial, origemCodigo: origem.codigo, relacoesCfop: Number(relacoesCfop) || 0, gruposServico: Number(gruposServico) || 0 };
+	if (grupos.length) {
+		const repl = { ...filhos };
+		const valores = grupos.map((g, i) => { repl[`g${i}`] = Number(g.grupo); return `(:codigo, :filial, ${i + 1}, :g${i})`; });
+		await principal.query(`INSERT INTO transacoes_grupos_servico (TRANSACAO, FILIAL, ITEM, GRUPO_SERVICO) VALUES ${valores.join(', ')}`, { replacements: repl, transaction });
+	}
+	const gruposServico = grupos.length;
+	return { id: novoId, codigo: proximo, filial: origem.filial, origemCodigo: origem.codigo, relacoesCfop: Number(relacoesCfop) || 0, gruposServico };
 }
 
 module.exports = { duplicar, colunasCopiadas, NAO_COPIAR };
