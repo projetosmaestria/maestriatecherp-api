@@ -10,7 +10,8 @@ const principal = require('../../databases/sq_principal');
  * A listagem é SQL direto sobre principal.cad_lote ("l"), com o setor de origem (principal.setores, "s", só quando
  * ORIGEM > 0) e o usuário que abriu (publico.cad_vend, "v"). Os produtos ficam em principal.pro_lote (QTDE e PRODUZIDO)
  * e os responsáveis em principal.resp_lote. Lote com ORIGEM = 0 é o lote automático do faturamento (parâmetro da
- * empresa "Montagem no faturamento"). Mantenha CAMPOS e COLUNAS alinhados.
+ * empresa "Montagem no faturamento"). Lote com cad_lote.AUTOMATICO preenchido foi gerado por uma rotina (serviço de
+ * montagem, services/estoque/montagem.js): campo "rotina" e coluna "automatico". Mantenha CAMPOS e COLUNAS alinhados.
  */
 
 // Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Montagem > 063
@@ -66,6 +67,10 @@ function campos() {
 		responsavel: { rotulo: 'Responsável', grupo: 'Lote', tipo: 'lista', sql: 'l.CODIGO', emLista: existeResponsavel, ajuda: 'Lotes que têm o colaborador entre os responsáveis.' },
 		automatico: { rotulo: 'Lote automático do faturamento (sem setor)', grupo: 'Lote', tipo: 'sn', sql: "IF(l.ORIGEM > 0, 'N', 'S')" },
 		com_faturamento: { rotulo: 'Com faturamento de entrada ou saída', grupo: 'Lote', tipo: 'sn', sql: "IF(l.FATUR_ENTRADA > 0 OR l.FATUR_SAIDA > 0, 'S', 'N')" },
+		rotina: {
+			rotulo: 'Gerado automaticamente por rotina', grupo: 'Lote', tipo: 'sn', sql: "IF(IFNULL(l.AUTOMATICO, '') <> '', 'S', 'N')",
+			ajuda: 'Lotes abertos por uma rotina do sistema (ex.: produção automática na venda). A listagem os oculta por padrão: escolha "Mostrar" ou "Só automáticos" no filtro "Automáticos" da tela para vê-los.',
+		},
 
 		// Produtos
 		produto: {
@@ -106,6 +111,7 @@ function colunas() {
 		hora_fechamento: { rotulo: 'Hora da finalização', grupo: 'Lote', tipo: 'texto', dado: 'hora_fechamento' },
 		empresa: { rotulo: 'Empresa', grupo: 'Lote', tipo: 'numero', dado: 'filial', ordem: 'empresa' },
 		faturamentos: { rotulo: 'Faturamentos', grupo: 'Lote', tipo: 'texto', sql: SQL.FATURAMENTOS },
+		automatico: { rotulo: 'Automático (rotina)', grupo: 'Lote', tipo: 'sn', dado: 'automatico_sn' },
 	};
 }
 

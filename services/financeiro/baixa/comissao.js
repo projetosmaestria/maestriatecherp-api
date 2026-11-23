@@ -5,6 +5,8 @@ const b = require('./banco');
  * u_consultaReceber.pas, popEstornarBaixaClick). Parâmetros do sistema (principal.parametros):
  *   TIPO_PGTO_COMIS  P = comissão por parcela (comis_pgto por título, COD_REC) | F = por faturamento (todas as parcelas da nota)
  *   LIBER_COMIS      AP = libera ao pagar | AC = ao compensar (cheque conciliado) | AF = ao faturar | ACC = pelo cartão (conciliadora)
+ *                    | M = manual. Com F, o desktop grava a opção "Manual" como ACC (o combo de F tem 4 itens e grava a posição):
+ *                    ACC + F é manual e nada aqui libera nem bloqueia (utils/parametros_catalogo.js, assunto Comissões).
  *
  * Baixa (a do SAX Web é sempre total, em dinheiro ou Pix, então "compensado" vale na hora):
  *   P + AP/AC  libera a comissão do título (LIBERADO = 'S', TIPO_LIB = 'A', DATA_LIB = hoje); com AC, libera também as dos
@@ -168,4 +170,95 @@ async function bloquearNaDesconciliacao(t, mv) {
 	return { feito: false, motivo: 'sem comissão a bloquear' };
 }
 
-module.exports = { parametros, liberarNaBaixa, bloquearNoEstorno, liberarNaConciliacao, bloquearNaDesconciliacao };
+/*
+ * Troca do vendedor de títulos a receber (Contas a receber > Alteração dinâmica, controllers/financeiro/
+ * contas_receber_alteracao.js). A comissão NÃO nasce na baixa: o faturamento (NF.pas) grava em comis_pgto uma linha por
+ * vendedor da nota — com TIPO_PGTO_COMIS = P, uma por parcela (COD_REC = título); com F, uma pela nota inteira
+ * (COD_REC = 0) — e a baixa só libera (LIBERADO = 'S') pelo título ou pela nota. Para a comissão acompanhar o vendedor
+ * novo do título, a linha do vendedor antigo daquele título passa para o vendedor novo, com o mesmo valor calculado no
+ * faturamento (o percentual do vendedor novo não é recalculado).
+ *
+ *   comissoesDosTitulos(t, codigos)   linhas de comis_pgto dos títulos (COD_REC)
+ *   analisarTrocaVendedor({ linhas, titulo, de, para, tipo })   o que acontece com a comissão ao trocar de "de" para "para":
+ *       { mover: [linhas], bloqueio: motivo | null, aviso: texto | null, valor }
+ *       bloqueio: a comissão do vendedor atual já foi paga (comis_paga > 0) ou o vendedor novo já tem comissão neste
+ *       título (nota com mais de um vendedor: juntar as duas mudaria o valor calculado no faturamento);
+ *       aviso: comissão por faturamento (F, nota inteira) fica com o vendedor da nota; vendedor sem comissão no título.
+ *   transferirVendedor(t, { codigo, de, para })   UPDATE comis_pgto SET VEND = para (só as não pagas do título)
+ */
+async function comissoesDosTitulos(t, codigos) {
+	if (!codigos.length) return [];
+	return b.consultar(`SELECT CODIGO AS id, COD_NF AS nota, VEND AS vendedor, COD_REC AS titulo, IFNULL(cartao_mvtos_id, 0) AS cartao,
+		COMISSAO AS comissao, comis_paga AS paga, LIBERADO AS liberado FROM ${b.PRI()}.comis_pgto WHERE COD_REC IN (:codigos)`, { codigos }, t);
+}
+
+function analisarTrocaVendedor({ linhas = [], titulo, de, para, tipo }) {
+	const doTitulo = linhas.filter((l) => Number(l.titulo) === Number(titulo));
+	const antigas = doTitulo.filter((l) => Number(l.vendedor) === Number(de));
+	const novas = doTitulo.filter((l) => Number(l.vendedor) === Number(para));
+	const valor = b.r2(antigas.reduce((s, l) => s + (Number(l.comissao) || 0), 0));
+	if (antigas.some((l) => Number(l.paga) > 0)) {
+		return { mover: [], bloqueio: 'a comissão deste título já foi paga ao vendedor atual (o vendedor fica como está)', aviso: null, valor };
+	}
+	if (antigas.length && novas.length) {
+		return { mover: [], bloqueio: 'o vendedor novo já tem comissão neste título (nota com mais de um vendedor): ajuste a comissão pelo SAX desktop', aviso: null, valor };
+	}
+	if (antigas.length) return { mover: antigas, bloqueio: null, aviso: null, valor };
+	if (String(tipo || '').toUpperCase() === 'F') {
+		return { mover: [], bloqueio: null, aviso: 'comissão calculada pela nota inteira (parâmetro "Tipo de pagamento de comissão" = por faturamento): continua com o vendedor da nota', valor: 0 };
+	}
+	return { mover: [], bloqueio: null, aviso: null, valor: 0 };
+}
+
+async function transferirVendedor(t, { codigo, de, para }) {
+	return b.executar(`UPDATE ${b.PRI()}.comis_pgto SET VEND = :para WHERE COD_REC = :codigo AND VEND = :de AND comis_paga <= 0`,
+		{ codigo: Number(codigo), de: Number(de) || 0, para: Number(para) }, t);
+}
+
+/*
+ * Liberação e bloqueio manual pelo Gerenciador de comissões (desktop GerencComiss.pas Liberarcomisso1Click): grava
+ * LIBERADO, DATA_LIB (hoje ao liberar, zerada ao bloquear) e TIPO_LIB = 'M' pelo CODIGO de cada linha (o desktop usava
+ * COD_NF + VEND + COD_REC e mudava também as linhas de cartão e as "filhas" da mesma parcela). Tudo ou nada: se alguma
+ * já tem o pagamento gerado (DATA_PGTO ou COMIS_PAGA), nada é gravado (409 com a lista). Linhas que já estão na
+ * situação pedida ficam como estão. Devolve os CODIGOs alterados.
+ */
+const PAGA = "(DATA_PGTO > '1900-01-01' OR comis_paga <> 0)";
+
+async function liberarManual(t, ids, { liberar = true } = {}) {
+	const lista = [...new Set((ids || []).map(Number).filter((n) => n > 0))];
+	if (!lista.length) return [];
+	const linhas = await b.consultar(`SELECT CODIGO AS id, LIBERADO AS liberado, IF(${PAGA}, 1, 0) AS paga FROM ${b.PRI()}.comis_pgto
+		WHERE CODIGO IN (:lista) FOR UPDATE`, { lista }, t);
+	const pagas = linhas.filter((l) => Number(l.paga) === 1).map((l) => Number(l.id));
+	if (pagas.length) {
+		throw new b.ErroBaixa(409, `Nenhuma comissão foi ${liberar ? 'liberada' : 'bloqueada'}: o pagamento já foi gerado para ${pagas.length === 1 ? 'a comissão' : 'as comissões'} ${pagas.join(', ')}. Estorne o pagamento antes.`, pagas);
+	}
+	const mudar = linhas.filter((l) => (l.liberado === 'S') !== liberar).map((l) => Number(l.id));
+	if (!mudar.length) return [];
+	await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = :liberado, DATA_LIB = :dia, TIPO_LIB = 'M' WHERE CODIGO IN (:mudar) AND NOT ${PAGA}`,
+		{ liberado: liberar ? 'S' : 'N', dia: liberar ? b.agora().data : '0000-00-00', mudar }, t);
+	return mudar;
+}
+
+/**
+ * Ajuste manual do valor da comissão (Gerenciador de comissões): `itens` = [{ id, comissao, base? }] com os valores
+ * finais. Só linha sem pagamento gerado (409 com a lista, nada gravado). BASE só muda quando informada.
+ */
+async function ajustarValores(t, itens) {
+	const lista = (itens || []).filter((i) => Number(i.id) > 0);
+	if (!lista.length) return 0;
+	const linhas = await b.consultar(`SELECT CODIGO AS id, IF(${PAGA}, 1, 0) AS paga FROM ${b.PRI()}.comis_pgto WHERE CODIGO IN (:ids) FOR UPDATE`,
+		{ ids: lista.map((i) => Number(i.id)) }, t);
+	const pagas = linhas.filter((l) => Number(l.paga) === 1).map((l) => Number(l.id));
+	if (pagas.length) throw new b.ErroBaixa(409, `Nenhuma comissão foi alterada: o pagamento já foi gerado para ${pagas.join(', ')}. Estorne o pagamento antes.`, pagas);
+	let n = 0;
+	for (const i of lista) {
+		const comBase = i.base !== undefined && i.base !== null;
+		n += await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET COMISSAO = :comissao${comBase ? ', BASE = :base' : ''} WHERE CODIGO = :id AND NOT ${PAGA}`,
+			{ id: Number(i.id), comissao: b.r2(i.comissao), base: comBase ? b.r2(i.base) : 0 }, t);
+	}
+	return n;
+}
+
+module.exports = { parametros, liberarNaBaixa, bloquearNoEstorno, liberarNaConciliacao, bloquearNaDesconciliacao,
+	comissoesDosTitulos, analisarTrocaVendedor, transferirVendedor, liberarManual, ajustarValores };

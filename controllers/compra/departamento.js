@@ -6,8 +6,14 @@ const xkeychatVinculos = require('../../services/integracao/xkeychat_vinculos');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const listagem = require('../../utils/listagem_cadastro');
+const filtrosDepartamento = require('./departamento_filtros');
+const principal = require('../../databases/sq_principal');
 
 /*
+ * GET /departamento: texto, ativo, data_inicial/data_final, avancado, somente_total, colunas, ordem, offset, limit (-1 = todos).
+ * Sem `avancado` e sem `colunas` a resposta é a de sempre (a lista é usada pelas buscas de outras telas).
+ *
  * Cadastro de departamentos (Compras > Cadastros > Departamentos no SAX Web). O departamento é usado no
  * cadastro de colaboradores (cad_vend.DEPARTAMENTO_ID), nas tarefas e lotes de tarefas do CRM e nas metas
  * por departamento. A consulta /geral/departamento (Dashboard de vendedores) continua em controllers/geral.
@@ -108,16 +114,22 @@ module.exports.index = async function (req, res) {
 		if (q.data_inicial) where.push({ data_cadastro: { [Op.gte]: q.data_inicial } });
 		if (q.data_final) where.push({ data_cadastro: { [Op.lte]: q.data_final } });
 
-		let order = [[ORDENACOES.descricao, 'ASC'], ['codigo', 'ASC']];
+		// Filtro avançado: só campos do catálogo (departamento_filtros.js), valores escapados
 		try {
-			const pedida = JSON.parse(q.ordem || '[]')[0];
-			if (pedida && ORDENACOES[pedida.campo]) {
-				const direcao = String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
-				order = [[ORDENACOES[pedida.campo], direcao], ['codigo', 'ASC']];
-			}
-		} catch (e) { /* ordem inválida: usa a padrão */ }
+			const avancado = await listagem.condicaoAvancada(q, filtrosDepartamento, req, (v) => principal.escape(v));
+			if (avancado) where.push(avancado);
+		} catch (erro) {
+			if (listagem.respondeuFiltroInvalido(erro, res)) return;
+			throw erro;
+		}
+		if (q.somente_total === '1') return res.json({ total: await Departamento.count({ where: { [Op.and]: where } }) });
 
-		const condicao = { where: { [Op.and]: where }, order, attributes: [...ATRIBUTOS, ...EXTRAS()] };
+		// Colunas escolhidas na grid que não são campos da tabela entram como col_<chave>
+		const catalogo = filtrosDepartamento.colunas();
+		const extras = listagem.colunasExtras(catalogo, q.colunas);
+		const order = listagem.ordem(q, ORDENACOES, extras, [[ORDENACOES.descricao, 'ASC'], ['codigo', 'ASC']], ['codigo', 'ASC']);
+
+		const condicao = { where: { [Op.and]: where }, order, attributes: [...ATRIBUTOS, ...EXTRAS(), ...listagem.atributosExtras(catalogo, extras)] };
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
 			condicao.limit = limit;
@@ -131,6 +143,9 @@ module.exports.index = async function (req, res) {
 		res.status(500).send({ erro: erro.message || erro });
 	}
 }
+
+/** GET /departamento/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosDepartamento.catalogo(req, res);
 
 module.exports.read = async function (req, res) {
 	try {

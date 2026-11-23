@@ -104,7 +104,9 @@ module.exports.setoresDoColaborador = setoresDoColaborador;
 
 // Inclusão, alteração e exclusão: controllers/compra/setor.js
 
-module.exports.getEstoqueReal = async function (produto, setor, empresa, ent_sai = 'S') {
+// formulaPropria (opcional): formula no formato do desktop (ex.: a da integracao Magento 2, ou 'funEstoqueAtual' para o saldo do setor)
+// no lugar da FORMULA_ESTOQUE_REAL dos parametros do sistema (TEstoqueReal.funEstoqueFormulaCustomizada do desktop)
+module.exports.getEstoqueReal = async function (produto, setor, empresa, ent_sai = 'S', formulaPropria = null) {
     try {
         var fEstoqueGeral = 0;
         var fProdVenda = 0;
@@ -118,8 +120,8 @@ module.exports.getEstoqueReal = async function (produto, setor, empresa, ent_sai
         var fSubEmPed = 0;
         var fProdOrdemServicoAprovada = 0;
 
-        const parametros = await Parametros.findOne();
-        var formula_estoque_real = (parametros && parametros.dataValues && parametros.dataValues.formula_estoque_real)
+        const parametros = formulaPropria === null ? await Parametros.findOne() : null;
+        var formula_estoque_real = formulaPropria !== null ? String(formulaPropria) : (parametros && parametros.dataValues && parametros.dataValues.formula_estoque_real)
             ? parametros.dataValues.formula_estoque_real
             : "";
 

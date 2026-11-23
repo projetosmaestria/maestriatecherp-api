@@ -4,6 +4,8 @@ const Empresa = require('../parametro/empresa');
 const EnderecamentoArea = require('./enderecamento_area');
 const EnderecamentoSetor = require('./enderecamento_setor');
 
+// Estrutura criada e ajustada por scripts_banco/script_enderecamento.sql (o sync({ alter: true }) saiu).
+// As telas e o aplicativo gravam pelos controllers de controllers/enderecamento (SQL próprio, com validação e auditoria).
 const Enderecamento = database.define('enderecamento', {
     codigo: {
         type: Sequelize.INTEGER,
@@ -14,7 +16,7 @@ const Enderecamento = database.define('enderecamento', {
     },
     id_filial: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         field: 'id_filial'
     },
     nome: {
@@ -24,12 +26,12 @@ const Enderecamento = database.define('enderecamento', {
     },
     id_area: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         field: 'id_area'
     },
     id_setor: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         field: 'id_setor'
     },
     seta: {

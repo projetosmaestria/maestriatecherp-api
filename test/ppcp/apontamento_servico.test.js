@@ -197,6 +197,40 @@ describe('conta a pagar do fornecedor da célula externa', () => {
 	});
 });
 
+describe('entrada: ordem das operações e operação pausada (correção aprovada em 19/11/2026)', () => {
+	test('"Operação ordenada no apontamento": entrada com operação anterior aberta → 422 com operacoes_pendentes e nada gravado', async () => {
+		quando(/FROM principal\.parametros/, [{ ...PARAMETROS, ORDENACAO_APONTAMENTO_OPER: 'S' }]);
+		quando(/a\.PRIORIDADE < :prioridade/, [{ prioridade: 1, cod_barras: '5000000000011', situacao: 'EM ANDAMENTO', descricao: 'Corte' }]);
+		const p = await servico.parametros();
+		await expect(servico.criarEntrada(operacao(), { quantidade: 2 }, p)).rejects.toMatchObject({ status: 422, extra: { operacoes_pendentes: [expect.objectContaining({ prioridade: 1 })] } });
+		expect(gravados(/INSERT INTO producao\.apontamento_entrada/)).toHaveLength(0);
+	});
+
+	test('rota: a trava de ordem responde 422 com operacoes_pendentes', async () => {
+		quando(/FROM principal\.parametros/, [{ ...PARAMETROS, ORDENACAO_APONTAMENTO_OPER: 'S' }]);
+		quando(/a\.PRIORIDADE < :prioridade/, [{ prioridade: 1, cod_barras: '5000000000011', situacao: 'NAO INICIADA', descricao: 'Corte' }]);
+		const r = await pedir(apontamento.criarEntrada, { params: { codBarras: '5000000000012' }, body: { quantidade: 2 } });
+		expect(r.status).toBe(422);
+		expect(r.body.operacoes_pendentes).toHaveLength(1);
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+	});
+
+	test('operação PAUSADA continua pausada depois da entrada (só a não iniciada passa a em andamento)', async () => {
+		const p = await servico.parametros();
+		const r = await servico.criarEntrada(operacao({ SITUACAO: 'PAUSADA' }), { quantidade: 2 }, p);
+		expect(r.situacao).toBeNull();
+		expect(gravados(/INSERT INTO producao\.apontamento_entrada/)).toHaveLength(1);
+		expect(gravados(/UPDATE producao\.apontamento SET SITUACAO/)).toHaveLength(0);
+		expect(gravados(/UPDATE producao\.operacao_producao SET SITUACAO/)).toHaveLength(0);
+	});
+
+	test('operação não iniciada passa a em andamento com a entrada', async () => {
+		const p = await servico.parametros();
+		const r = await servico.criarEntrada(operacao(), { quantidade: 2 }, p);
+		expect(r.situacao).toEqual({ de: 'NAO INICIADA', para: 'EM ANDAMENTO' });
+	});
+});
+
 describe('perda: baixa do componente pela rotina única de estoque', () => {
 	test('baixa PU no setor do empenho, soma ao PERDIDO do empenho e grava apon_perda com o movimento', async () => {
 		quando(/FROM producao\.motivo_perda/, [{ CODIGO: 3, DESCRICAO: 'Quebra' }]);
@@ -207,7 +241,9 @@ describe('perda: baixa do componente pela rotina única de estoque', () => {
 			complemento: expect.stringMatching(/^Perda no apontamento - Ordem Produção: 50/) }), expect.objectContaining({ filial: 2 }));
 		expect(gravados(/UPDATE producao\.ajuste_empenho SET PERDIDO/)[0].repl).toMatchObject({ qtd: 2, item: 2 });
 		const ins = gravados(/INSERT INTO producao\.apon_perda/)[0];
-		expect(ins.repl).toMatchObject({ ITEM: 4, PRODUCAO: 50, PRODUTO_PERDA: 77, QTDE: 2, MOTIVO: 3, MVTO_ID: 9001, SETOR: 5, USUARIO_ID: 7 });
+		// Significado do desktop (decisão 13 de 19/11/2026): PRODUTO_ORIGINAL = componente; sem destino, PRODUTO_PERDA = o próprio componente
+		expect(ins.repl).toMatchObject({ ITEM: 4, PRODUCAO: 50, PRODUTO_ORIGINAL: 77, PRODUTO_PERDA: 77, QTDE: 2, MOTIVO: 3, MVTO_ID: 9001, SETOR: 5, USUARIO_ID: 7 });
+		expect(ins.repl.PRODUTO_ORIGINAL).not.toBe(900);
 		expect(r.mvto).toBe(9001);
 	});
 

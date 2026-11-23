@@ -96,7 +96,8 @@ function tratarBuscaTextoOuCodigo(txt, camposTexto, where = [], campoCodigo = 'c
 	const codePart = str.slice(0, -1).trim();
 
 	// Se termina com pontuação/caractere especial e tem código antes (ex: "10.", "10#", "10*")
-	if (codePart.length > 0 && /[^a-zA-Z0-9\s]/.test(lastChar)) {
+	// Letra acentuada não é pontuação: "Norte do Paraná" é texto, não o código "Norte do Paran"
+	if (codePart.length > 0 && /[^\p{L}\p{N}\s]/u.test(lastChar)) {
 		where.push({ [Op.and]: { [campoCodigo]: verificarDecodificarPk(codePart) } });
 		return where;
 	}

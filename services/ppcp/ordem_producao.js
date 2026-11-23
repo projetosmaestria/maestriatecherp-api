@@ -499,11 +499,16 @@ async function lerAtual(id, transaction) {
 		(SELECT COUNT(*) FROM apontamento_detalhe d JOIN apontamento a ON a.COD_BARRAS = d.LIG_ID_OPERACAO WHERE a.PRODUCAO = :id) apontamentos,
 		(SELECT COUNT(*) FROM cad_apon c WHERE c.PRODUCAO = :id) antigos,
 		(SELECT COUNT(*) FROM ${PRI()}.mvto_produtos m WHERE m.CHAVE_MVTO = :id AND m.TIPO IN ('P', 'PU', 'PP', 'PSD', 'PST', 'PED') AND m.LOTE_MONTAGEM_ID IS NULL) movimentos,
-		(SELECT COALESCE(SUM(COALESCE(l.QTDE_SEPARADA, 0)), 0) FROM ${PRI()}.lotes_series_orca l WHERE l.LIG_ID_PRODUCAO = :id) separado`, { id }, transaction);
+		(SELECT COALESCE(SUM(COALESCE(l.QTDE_SEPARADA, 0)), 0) FROM ${PRI()}.lotes_series_orca l WHERE l.LIG_ID_PRODUCAO = :id) separado,
+		${require('./ajuste_empenho').sqlAjusteGravado()} ajustado`, { id }, transaction);
 	const travas = [];
 	if (Number(uso.apontamentos) + Number(uso.antigos) > 0) travas.push('tem apontamento de produção');
 	if (Number(uso.movimentos) > 0) travas.push('tem movimento de estoque (encerramento parcial)');
 	if (Number(uso.separado) > 0) travas.push('tem estoque separado');
+	// Ajuste de empenho gravado (PPCP > Ajuste de empenho, encerramento ou desktop) vira trava (decisão 7 de 19/11/2026):
+	// a alteração da OP não apaga nem recria mais os componentes ajustados (utilizado, perdido, setor, lotes, perdas,
+	// componente incluído/trocado/excluído); a quantidade também fica, porque recalcularia o previsto dos componentes
+	if (Number(uso.ajustado) > 0) travas.push('tem ajuste de empenho gravado (PPCP > Ajuste de empenho)');
 	const componentesLista = comps.map((c) => ({ produto: Number(c.produto), quantidade: arred(c.quantidade), setor: Number(c.setor) || 0, custo: Number(c.custo) || 0 }));
 	return {
 		...op, quantidade: arred(op.quantidade), codProducao: texto(op.cod_producao), setorAcabado: Number(op.setor_acabado) || 0, responsavel: Number(op.responsavel) || 0,
@@ -755,7 +760,8 @@ async function alterar(codigo, plano, { transaction } = {}) {
 		observacoes: plano.observacoes, cod: plano.codProducao, setor: plano.setorAcabado || null, responsavel: plano.responsavel,
 	}, transaction);
 
-	// Componentes: sem trava, substituídos (mesmo número de ITEM 1..n do desktop); com trava, validar() já garantiu que não mudaram
+	// Componentes: sem trava, substituídos (mesmo número de ITEM 1..n do desktop); com trava (apontamento, movimento,
+	// separação ou ajuste de empenho gravado), validar() já garantiu que não mudaram e o empenho fica como está
 	if (!atual.travas.length) {
 		await executar('DELETE FROM ajuste_empenho WHERE PRODUCAO = :codigo', { codigo }, transaction);
 		await gravarComponentes(codigo, plano.componentes, transaction);

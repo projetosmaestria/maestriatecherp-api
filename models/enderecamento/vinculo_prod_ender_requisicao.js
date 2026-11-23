@@ -18,7 +18,7 @@ const VinculoProdEnderRequisicao = database.define('vinculo_prod_ender_requisica
     },
     produto_id: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         field: 'produto_id'
     },
     data_requisicao: {
@@ -32,34 +32,31 @@ const VinculoProdEnderRequisicao = database.define('vinculo_prod_ender_requisica
         allowNull: false,
         defaultValue: 'P',
         field: 'situacao'
+    },
+    usuario_pedido_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'usuario_pedido_id'
+    },
+    usuario_finalizacao_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        field: 'usuario_finalizacao_id'
+    },
+    data_finalizacao: {
+        type: Sequelize.DATE,
+        allowNull: true,
+        field: 'data_finalizacao'
     }
 }, {
     tableName: 'vinculo_prod_ender_requisicao',
     timestamps: false
 });
 
-const EnderecamentoArea = require('./enderecamento_area');
-const EnderecamentoSetor = require('./enderecamento_setor');
-
 VinculoProdEnderRequisicao.belongsTo(Enderecamento, { foreignKey: 'enderecamento_id', as: 'enderecamento' });
 
-// Sincroniza as tabelas na ordem de dependência das chaves estrangeiras
-async function sincronizarTabelas() {
-    try {
-        await EnderecamentoArea.sync({ alter: true });
-        await EnderecamentoSetor.sync({ alter: true });
-        await Enderecamento.sync({ alter: true });
-        await VinculoProdEnderRequisicao.sync({ alter: true });
-    } catch (error) {
-        // Registra a falha de sincronização sem interromper o processo da API
-        console.error("Erro ao sincronizar tabelas de endereçamento:", error.message || error);
-    }
-}
-
-// Sincroniza na primeira consulta de cada empresa (o banco depende da empresa da requisição)
-require('../../databases/fachada').aoAbrirEmpresa(() => sincronizarTabelas().catch(err => {
-    console.error("Falha na inicialização da sincronização de endereçamento:", err.message || err);
-}));
+// As tabelas do endereçamento são criadas e ajustadas por scripts_banco/script_enderecamento.sql: o
+// sync({ alter: true }) que rodava a cada empresa (ALTER TABLE nas bases dos clientes sem controle) saiu.
 
 module.exports = VinculoProdEnderRequisicao;
 

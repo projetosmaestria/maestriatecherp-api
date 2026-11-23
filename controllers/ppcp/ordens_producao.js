@@ -1,4 +1,5 @@
 const { Op } = require('sequelize');
+const Sequelize = require('sequelize');
 const OrdensProducao = require('../../models/ppcp/ordens_producao');
 const Produto = require('../../models/compra/produto');
 const Pedido = require('../../models/vendas/pedido');
@@ -45,9 +46,10 @@ module.exports.index = async function (req, res) {
         if (projetoQuery && projetoQuery !== '') {
             const projetoId = helper.verificarDecodificarPk(projetoQuery);
             
-            // 1. Busca os pedidos pertencentes ao projeto
+            // 1. Busca os pedidos pertencentes ao projeto (ID_PROJETO ou PROJETO_SERVICO_ID, como a prévia e o resumo dos projetos)
+            const projetoNum = Number(projetoId) || 0;
             const pedidos = await Pedido.findAll({
-                where: { id_projeto: projetoId },
+                where: { [Op.and]: [Sequelize.literal(`(cad_orca.ID_PROJETO = ${projetoNum} OR cad_orca.PROJETO_SERVICO_ID = ${projetoNum})`)] },
                 attributes: ['codigo'],
                 raw: true
             });

@@ -6,6 +6,7 @@
 #  - ProJuris simulado na porta 3098 (demo/projuris_simulado.js)
 #  - XKEYchat simulado na porta 3097 (demo/xkeychat_simulado.js; o webhook de situação volta para a API demo)
 #  - Assinatura eletrônica simulada na porta 3096 (demo/assinatura_simulado.js; XKEY Assinatura e D4Sign, com retorno)
+#  - Magento 2 simulado na porta 3094 (demo/magento2_simulado.js; a integração da empresa 1 aponta para ele)
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
 #
 # Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (../saxweb3.0, ao lado da pasta da API),
@@ -57,6 +58,16 @@ fi
 nohup node "$(dirname "$0")/assinatura_simulado.js" "$PORTA_ASSINATURA" > "$RUN/assinatura.log" 2>&1 &
 echo $! > "$RUN/assinatura.pid"
 
+# --- Magento 2 simulado (nenhum teste chama loja de verdade; a integração da empresa 1 do demo aponta para cá) ---
+PORTA_MAGENTO2="${PORTA_MAGENTO2:-3094}"
+if [ -f "$RUN/magento2.pid" ] && kill -0 "$(cat "$RUN/magento2.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/magento2.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/magento2_simulado.js" "$PORTA_MAGENTO2" > "$RUN/magento2.log" 2>&1 &
+echo $! > "$RUN/magento2.pid"
+# Chave fictícia SÓ do demo para cifrar o token/as chaves OAuth gravados na base demo (nunca use em servidor real)
+MAGENTO2_CHAVE_DEMO="${MAGENTO2_CHAVE_DEMO:-6d61676e746f322d64656d6f2d63686176652d66696374696369612d30303031}"
+
 # --- Módulos contratados à parte: cada módulo pode trazer <módulo>/api/demo/ambiente.sh, lido aqui antes de subir a API
 # (sobe os simuladores do módulo e exporta as variáveis que a API demo usa; recebe RUN, PORTA_API e PASTA_API). Nada daqui
 # chama serviço de verdade: os simuladores ficam nesta máquina.
@@ -83,6 +94,7 @@ cd "$PASTA_API"
 # base ou com várias empresas. O XKEYchat do demo aponta para o simulador (demo/dados/xkeychat.js grava a URL local);
 # XKEYCHAT_LIBERADO e XKEYCHAT_AGENDADO ficam vazios (nada sai da máquina; sem rotinas agendadas)
 XKEYCHAT_LIBERADO= XKEYCHAT_AGENDADO= \
+MAGENTO2_LIBERADO= MAGENTO2_AGENDADO= MAGENTO2_CHAVE_CRIPTOGRAFIA="$MAGENTO2_CHAVE_DEMO" \
 ASSINATURA_LIBERADA= ASSINATURA_RETORNO_URL="http://127.0.0.1:$PORTA_API" \
 CONCILIADORA_URL_SIMULADA="http://127.0.0.1:$PORTA_CONCILIADORA/api" OPEN_FINANCE_SIMULADO=S \
 PROJURIS_URL_API="http://127.0.0.1:$PORTA_PROJURIS" PROJURIS_URL_AUTH="http://127.0.0.1:$PORTA_PROJURIS/auth/token" PROJURIS_LIBERADO= PROJURIS_AGENDADO= \

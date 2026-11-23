@@ -36,8 +36,8 @@ router.get('/produtos-substitutos', verificarjwt, (req, res) => {
     operacoes.produtosSubstitutos(req, res);
 });
 
-/* POST substituir produto na ordem de producao */
-router.post('/substituir-produto', verificarjwt, exigir('424.03'), (req, res) => {
+/* POST substituir componente da ordem de producao (servico do ajuste de empenho; 1038.03 Incluir/trocar/excluir componente) */
+router.post('/substituir-produto', verificarjwt, exigir('1038.03'), (req, res) => {
     operacoes.substituirProduto(req, res);
 });
 

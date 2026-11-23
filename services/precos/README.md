@@ -15,7 +15,8 @@ const precos = require('../../services/precos'); // index.js
 | `custo_medio.js` | Novo custo pela última compra (regra completa da transação), gravação do custo (`cad_prod`) e do histórico, compostos |
 | `bloqueio.js` | Bloqueio para recálculo pela transação (`BLOQ_RECALC`) e a conferência nos documentos |
 | `produto.js` | Bloco de preços do cadastro de produtos: estado de uma tabela, edições (preço, LBV, LBC, margem adicional, promoção, regra pelo custo, desconto por unidade), demonstrativo e `gravarEdicoes` (origem `P`) |
-| `extensoes.js` | `aoGravarPreco` / `aoGravarCusto`: ponto de extensão das integrações (vazio por enquanto) |
+| `venda.js` | **Preço de venda do item para o cliente** (só leitura): tabela/promoção × índice × unidade × fator do cliente ± acréscimos e descontos do cliente e da forma, desconto do produto para o cliente, desconto máximo e preço mínimo (orçamento, pedido e OS do SAX Web e do aplicativo) |
+| `extensoes.js` | `aoGravarPreco` / `aoGravarCusto`: ponto de extensão das integrações — `aoGravarPreco` grava, na transação de quem gravou, a pendência `PRECO_PRODUTO` do Magento 2 (`INTEGRACOES`); as outras integrações do desktop entram quando forem refeitas |
 | `banco.js` | Consultas na conexão da transação recebida, com o nome completo das tabelas |
 
 ## Cálculo (`precos.calculo`)
@@ -118,3 +119,24 @@ await precos.produto.gravarEdicoes(produto, tabela, edicoes, { transaction, usua
   ("APENAS MARGEM ADICIONAL": preço = custo + margem adicional sobre o custo + LBC sobre (custo + margem)), como o
   `UCalculadorPrecosProduto.pas` do desktop. Grava também `AJUSTE_PELO_CUSTO_MEDIO`, `PROMOCIONAL_MARCADO` e `PRECO_MINIMO`
   (opções novas de `tabelas.recalcular`/`gravar` via `linhasManuais`) e as tabelas dependentes pelo preço novo.
+
+## Preço de venda do item para o cliente (`precos.venda`)
+
+Ponto único do preço do orçamento/pedido/OS (etapa 2 do lançamento de orçamento, `docs/vendas_orcamento_comparacao/`).
+Só lê; a rota é `POST /pedidos_venda/precos` e a gravação (`POST/PUT /pedidos_venda`) confere com ele
+(`controllers/vendas/pedido_venda_precos.js`).
+
+```js
+const venda = require('../../services/precos/venda');
+const ctx = await venda.carregar({ filial, cliente, forma, tabela, produtos: [{ produto, tabela?, itemUnid?, fatorVal? }], servicos: [{ servico }] });
+ctx.produto({ produto: 1, tabela: 1 }); // { unitario, desconto_perc, preco_tabela, minimo_unitario, desconto_maximo_perc, desconto_maximo_fonte, origem: [...] }
+venda.calcularProduto({ ... });          // pura (testes em test/precos/venda.test.js)
+```
+
+Ordem (CadOrcamentos.pas LocalizaProdutos): tabela ou promoção (PROM_DIRETA) → × índice do indexado → × FATOR_VAL da
+unidade → × VAL_FATOR do cliente → + acréscimos do cliente e da forma → − descontos do cliente e da forma no preço
+(APLICAR_DESCONTO_CLIENTE 'E', só a forma com desconto e o desconto do produto para o cliente vão para o desconto do
+item). Mínimo = preço do cliente com os descontos automáticos × (1 − desconto máximo): o do produto/tabela/unidade
+(USAR_DESC = 'S', `descmax_prod`), senão o da forma (`cad_fpgt.DESC_MAXIMO`; sem forma, nenhum), ou o preço mínimo da
+promoção. Correções do desktop: mínimo com índice, fator da unidade e do cliente; preço mínimo zerado não libera tudo;
+índice 0 não zera o preço; desconto da forma não se perde com 'E'.

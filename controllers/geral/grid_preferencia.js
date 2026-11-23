@@ -30,6 +30,11 @@ const TELAS = {
 		const f = require('../financeiro/cartao_corporativo_filtros');
 		return { colunas: f.colunasFaturas(), permitido: f.permitido };
 	},
+	// Parâmetros e Configurações > Integrações > Magento 2 > Pedidos importados
+	magento2_pedidos: () => {
+		const f = require('../integracao/magento2_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Parâmetros e Configurações > Integrações > Envios do XKEYchat
 	xkeychat_envios: () => {
 		const f = require('../integracao/xkeychat_filtros');
@@ -80,6 +85,25 @@ const TELAS = {
 	},
 	marcas_veiculos: () => {
 		const f = require('./marca_veic_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Veículos > Motoristas
+	motoristas: () => {
+		const f = require('./motorista_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Transações
+	transacoes: () => {
+		const f = require('./transacoes_filtros');
+	},
+	// Cadastros > Colaboradores > Grupos de usuários
+	grupos_usuario: () => {
+		const f = require('./grupo_usuario_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Compras > Cadastros > Departamentos
+	departamentos: () => {
+		const f = require('../compra/departamento_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Parâmetros > Configurações de etiquetas (modelos)
@@ -138,6 +162,19 @@ const TELAS = {
 		const f = require('../compra/setor_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Compras > Estoque > Endereços, Áreas e Setores de endereçamento
+	enderecos: () => {
+		const f = require('../enderecamento/enderecamento_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	areas_enderecamento: () => {
+		const f = require('../enderecamento/enderecamento_area_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	setores_enderecamento: () => {
+		const f = require('../enderecamento/enderecamento_setor_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Cadastros > Classificações fiscais (NCM)
 	classificacoes_fiscais: () => {
 		const f = require('./class_fiscal_filtros');
@@ -180,6 +217,15 @@ const TELAS = {
 	// Cadastros > Seguradoras
 	seguradoras: () => {
 		const f = require('../vendas/seguradora_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Vendas > Cadastros > Status
+	status: () => {
+		const f = require('../vendas/status_filtros');
+	},
+	// Vendas > Cadastros > Tipos de pedido
+	tipos_pedido: () => {
+		const f = require('../vendas/tipo_pedido_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Cadastros > Séries
@@ -240,6 +286,11 @@ const TELAS = {
 	// Imobiliária > Ordens de Faturamento > Aluguéis
 	ordens_locacao: () => {
 		const f = require('../imobiliaria/ordem_locacao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Imobiliária > Ordens de Faturamento > Repasse
+	ordens_repasse: () => {
+		const f = require('../imobiliaria/ordem_repasse_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Imobiliária > Contratos de locação
@@ -351,6 +402,11 @@ const TELAS = {
 		const f = require('../financeiro/plano_financeiro_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Ocorrências de entrega (arquivo OCOREN)
+	ocorrencias_entrega: () => {
+		const f = require('../vendas/ocorrencia_entrega_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	separacao_ocorrencias: () => {
 		const f = require('../vendas/separacao_ocorrencia_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
@@ -364,6 +420,11 @@ const TELAS = {
 		const f = require('./projeto_filtros');
 		// VT, survey e projeto só nas bases com o script_projeto_vt_survey.sql
 		return { colunas: () => f.colunasDisponiveis(), permitido: f.permitido };
+	},
+	// Projetos > Resumo dos projetos (colunas de pagar/receber/vendas/OPs/atividades só com a permissão da tela de origem)
+	resumo_projetos: () => {
+		const f = require('./projeto_carteira_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Financeiro > Cadastros > Atividades do projeto (código no ProJuris só com a integração ligada)
 	projeto_atividades: () => {
@@ -403,6 +464,11 @@ const TELAS = {
 	// Compras e Estoque > Requisições
 	requisicoes: () => {
 		const f = require('../compra/requisicoes_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Vendas > Comissões > Gerenciador de comissões (colunas restritas só com 072.04)
+	vendas_comissoes: () => {
+		const f = require('../vendas/comissao_gerenciador_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Financeiro > Clientes > Créditos de clientes

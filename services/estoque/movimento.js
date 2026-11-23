@@ -28,6 +28,14 @@ const { ErroEstoque } = require('./erro');
  *   await lotesPedidoCompra({ ordem, acao }, opcoes)   lotes do pedido de compra ao baixar/alterar/reabrir
  *   await concluirLotesMontagem({ lote, componentes, acabados }, opcoes)   lotes do lote de montagem finalizado
  *   await apagarLotesMontagem({ lote, item? }, opcoes)   lotes/séries do lote de montagem excluído (sem produção)
+ *   await gravarLotesEmpenho({ producao, item, lotes }, opcoes)   lotes do ajuste de empenho da OP (lotes_series_empenho;
+ *                                           sem lotes, apaga os do item; não mexe em saldo)
+ *   await estornarLotesMontagem({ lote, componentes, acabados }, opcoes)   desfaz o que concluirLotesMontagem somou
+ *                                           (estorno da montagem de um item, services/estoque/montagem.js)
+ *   await travarLinhas([{ produto, setor }], opcoes)   trava as linhas de prod_setor em ordem fixa (para escolher lotes ou
+ *                                           conferir saldo antes de gravar, na mesma transação)
+ *   await saldoParaSaida({ produto, setor, fatorQtde }, opcoes)   saldo do setor na unidade do movimento (linha travada) e
+ *                                           se a empresa do setor permite estoque negativo (só leitura)
  *
  * mov = {
  *   tipo: 'F' | 'P' | 'PU' | 'A' | ...     (mvto_produtos.TIPO)
@@ -651,6 +659,38 @@ async function apagarLotesMontagem(dados, opcoes = {}) {
 	return lotesServico.apagarMontagem(ambiente(opcoes), dados);
 }
 
+/**
+ * Lotes do ajuste de empenho da OP (PPCP > Ajuste de empenho, services/ppcp/ajuste_empenho.js): troca os lotes do item
+ * em lotes_series_empenho ({ producao, item, lotes: [{ lote_serie, quantidade, tipo: 'U' | 'P' }] }; lista vazia apaga).
+ * Não mexe em saldo: o encerramento da OP baixa por esses lotes. Ver lotes.gravarEmpenho.
+ */
+async function gravarLotesEmpenho(dados, opcoes = {}) {
+	return lotesServico.gravarEmpenho(ambiente(opcoes), dados);
+}
+
+/** Estorno da montagem de um item do lote: tira dos vínculos de lote o que concluirLotesMontagem somou. */
+async function estornarLotesMontagem(dados, opcoes = {}) {
+	return lotesServico.estornarMontagem(ambiente(opcoes), dados);
+}
+
+/** Trava (FOR UPDATE) as linhas de prod_setor dos pares em ordem fixa (produto, setor), criando as que faltam. */
+async function travarLinhas(pares, opcoes = {}) {
+	await travarEmOrdem(ambiente(opcoes), pares || []);
+}
+
+/**
+ * Saldo do produto no setor para uma saída, na unidade do movimento (fatorQtde; a mesma fórmula da gravação, ao
+ * contrário), com a linha travada, e se a empresa do setor permite estoque negativo (empresas.ESTOQUE_ZERADO).
+ * Só leitura: serve para quem baixa o que houver e deixa o resto pendente (services/estoque/montagem.js).
+ */
+async function saldoParaSaida({ produto, setor, fatorQtde = 1, filial = 0 }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const linha = await travarLinha(amb, numero(produto), numero(setor));
+	const porUnidade = quantidadeNoSetor({ quantidade: 1, fatorMovimento: numero(fatorQtde) || 1, entSai: 'S', linha: linha.calc }) || 1;
+	const regra = await permiteNegativo(amb, numero(setor), filial);
+	return { saldo: arred(linha.estoque / porUnidade), saldoSetor: linha.estoque, permiteNegativo: regra.permite };
+}
+
 /** Resposta padrão do erro da rotina (422/409) para os controllers; devolve true quando tratou. */
 function responderErro(res, erro) {
 	if (!(erro instanceof ErroEstoque)) return false;
@@ -660,5 +700,5 @@ function responderErro(res, erro) {
 
 module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
-	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, apagarLotesMontagem, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
+	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, estornarLotesMontagem, apagarLotesMontagem, travarLinhas, saldoParaSaida, gravarLotesEmpenho, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };

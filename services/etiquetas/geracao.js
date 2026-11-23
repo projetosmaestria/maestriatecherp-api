@@ -17,6 +17,8 @@ const modelos = require('./modelos');
 const { gerarPdf } = require('./pdf');
 
 const MAX_DOCUMENTOS = 500;
+// Nome do registro nas mensagens de "não encontrado"
+const NOME_REGISTRO = { FATURAMENTO: ['Nota', 'Notas', 'encontrada', 'encontradas'], ENDERECO: ['Endereço', 'Endereços', 'encontrado', 'encontrados'] };
 const erro = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 
 /** Chaves de variável usadas no layout. */
@@ -27,6 +29,8 @@ function usadasNoLayout(layout) {
 }
 
 const decodificar = (v) => Number(helper.verificarDecodificarPk(v)) || 0;
+/** "A, B, C e mais 12" (até 15 nomes na mensagem). */
+const listaCurta = (nomes, max = 15) => (nomes.length > max ? `${nomes.slice(0, max).join(', ')} e mais ${nomes.length - max}` : nomes.join(', '));
 
 /** Lista de registros da tela normalizada: [{ id, copias, volumes, itens, caixas }], sem repetir. */
 function registrosDoCorpo(corpo) {
@@ -71,6 +75,7 @@ async function carregar(req, origem, ids, { usadas, podeCusto, setor, registros,
 		const caixasPorPedido = Object.fromEntries(registros.filter((r) => Array.isArray(r.caixas) && r.caixas.length).map((r) => [r.id, r.caixas.map(decodificar)]));
 		return dados.caixas(req, ids, { usadas, caixasPorPedido, incluirFaturadas });
 	}
+	if (origem === 'ENDERECO') return dados.enderecos(req, ids);
 	throw erro(422, 'Origem inválida');
 }
 
@@ -118,12 +123,22 @@ async function gerar(req, corpo = {}, opcoes = {}) {
 	}
 
 	const ids = registros.map((r) => r.id);
-	const documentos = await carregar(req, origem, ids, { usadas, podeCusto, setor: corpo.setor, registros, incluirFaturadas: corpo.incluir_faturadas === true || corpo.incluir_faturadas === 'S' });
+	let documentos = await carregar(req, origem, ids, { usadas, podeCusto, setor: corpo.setor, registros, incluirFaturadas: corpo.incluir_faturadas === true || corpo.incluir_faturadas === 'S' });
 	const achados = new Set(documentos.map((d) => d.id));
 	const faltam = ids.filter((id) => !achados.has(id));
 	if (faltam.length) {
-		const nome = origem === 'FATURAMENTO' ? 'Nota' : 'Pedido';
-		throw erro(404, `${faltam.length === 1 ? `${nome} não encontrado` : `${nome}s não encontrados`} (ou de empresa não liberada para você): ${faltam.join(', ')}.`, { faltam });
+		const [um, varios, achado, achados2] = NOME_REGISTRO[origem] || ['Pedido', 'Pedidos', 'encontrado', 'encontrados'];
+		throw erro(404, `${faltam.length === 1 ? `${um} não ${achado}` : `${varios} não ${achados2}`} (ou de empresa não liberada para você): ${faltam.join(', ')}.`, { faltam });
+	}
+	if (origem === 'ENDERECO') {
+		// Endereço inativo não é impresso (decisão 7 do endereçamento: some do QR Code e das buscas)
+		const inativos = documentos.filter((d) => d.inativo);
+		const nomes = listaCurta(inativos.map((d) => d.rotulo.replace(/^Endereço /, '')));
+		if (inativos.length === documentos.length) throw erro(422, `Nenhum endereço ativo para imprimir: ${nomes} ${inativos.length === 1 ? 'está inativo' : 'estão inativos'}. Ative o endereço para imprimir a etiqueta.`, { inativos: inativos.map((d) => d.id) });
+		if (inativos.length) {
+			avisos.add(`${inativos.length} endereço${inativos.length === 1 ? ' inativo não foi impresso' : 's inativos não foram impressos'}: ${nomes}.`);
+			documentos = documentos.filter((d) => !d.inativo);
+		}
 	}
 	if (modelo.filial) {
 		const outras = documentos.filter((d) => Number(d.filial) !== Number(modelo.filial));
@@ -210,4 +225,4 @@ async function emissoes(req, origem, ids, limite = 200) {
 	return linhas;
 }
 
-module.exports = { gerar, emissoes, usadasNoLayout, registrosDoCorpo, carregar, bloqueioDanfe, MAX_DOCUMENTOS, CHAVE_DANFE };
+module.exports = { gerar, emissoes, usadasNoLayout, registrosDoCorpo, carregar, bloqueioDanfe, erro, MAX_DOCUMENTOS, CHAVE_DANFE };

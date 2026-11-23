@@ -27,7 +27,7 @@ const EnderecamentoSetor = database.define('enderecamento_setor', {
     ativo: {
         type: Sequelize.ENUM('S', 'N'),
         allowNull: false,
-        defaultValue: 'N',
+        defaultValue: 'S',
         field: 'ativo'
     }
 }, {

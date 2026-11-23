@@ -33,6 +33,10 @@ const TELAS = {
 		const f = require('../financeiro/cartao_corporativo_filtros');
 		return { nome: 'Faturas do cartão corporativo', campos: f.camposFaturas(), permitido: f.permitido };
 	},
+	magento2_pedidos: () => {
+		const f = require('../integracao/magento2_filtros');
+		return { nome: 'Pedidos do Magento 2', campos: f.campos(), permitido: f.permitido };
+	},
 	xkeychat_envios: () => {
 		const f = require('../integracao/xkeychat_filtros');
 		return { nome: 'Envios do XKEYchat', campos: f.campos(), permitido: f.permitido };
@@ -76,6 +80,22 @@ const TELAS = {
 	marcas_veiculos: () => {
 		const f = require('./marca_veic_filtros');
 		return { nome: 'Marcas de veículos', campos: f.campos(), permitido: f.permitido };
+	},
+	motoristas: () => {
+		const f = require('./motorista_filtros');
+		return { nome: 'Motoristas', campos: f.campos(), permitido: f.permitido };
+	},
+	transacoes: () => {
+		const f = require('./transacoes_filtros');
+		return { nome: 'Transações', campos: f.campos(), permitido: f.permitido };
+	},
+	grupos_usuario: () => {
+		const f = require('./grupo_usuario_filtros');
+		return { nome: 'Grupos de usuários', campos: f.campos(), permitido: f.permitido };
+	},
+	departamentos: () => {
+		const f = require('../compra/departamento_filtros');
+		return { nome: 'Departamentos', campos: f.campos(), permitido: f.permitido };
 	},
 	// Parâmetros > Configurações de etiquetas (modelos)
 	modelos_etiqueta: () => {
@@ -123,6 +143,19 @@ const TELAS = {
 		const f = require('../compra/setor_filtros');
 		return { nome: 'Setores de estoque', campos: f.campos(), permitido: f.permitido };
 	},
+	// Compras > Estoque > Endereços, Áreas e Setores de endereçamento
+	enderecos: () => {
+		const f = require('../enderecamento/enderecamento_filtros');
+		return { nome: 'Endereços', campos: f.campos(), permitido: f.permitido };
+	},
+	areas_enderecamento: () => {
+		const f = require('../enderecamento/enderecamento_area_filtros');
+		return { nome: 'Áreas de endereçamento', campos: f.campos(), permitido: f.permitido };
+	},
+	setores_enderecamento: () => {
+		const f = require('../enderecamento/enderecamento_setor_filtros');
+		return { nome: 'Setores de endereçamento', campos: f.campos(), permitido: f.permitido };
+	},
 	// Cadastros > Classificações fiscais (NCM)
 	classificacoes_fiscais: () => {
 		const f = require('./class_fiscal_filtros');
@@ -159,6 +192,14 @@ const TELAS = {
 	seguradoras: () => {
 		const f = require('../vendas/seguradora_filtros');
 		return { nome: 'Seguradoras', campos: f.campos(), permitido: f.permitido };
+	},
+	status: () => {
+		const f = require('../vendas/status_filtros');
+		return { nome: 'Status', campos: f.campos(), permitido: f.permitido };
+	},
+	tipos_pedido: () => {
+		const f = require('../vendas/tipo_pedido_filtros');
+		return { nome: 'Tipos de pedido', campos: f.campos(), permitido: f.permitido };
 	},
 	series: () => {
 		const f = require('../vendas/serie_filtros');
@@ -207,6 +248,10 @@ const TELAS = {
 	ordens_locacao: () => {
 		const f = require('../imobiliaria/ordem_locacao_filtros');
 		return { nome: 'Ordens de faturamento de aluguel', campos: f.campos(), permitido: f.permitido };
+	},
+	ordens_repasse: () => {
+		const f = require('../imobiliaria/ordem_repasse_filtros');
+		return { nome: 'Ordens de faturamento de repasse', campos: f.campos(), permitido: f.permitido };
 	},
 	locacoes: () => {
 		const f = require('../imobiliaria/locacao_filtros');
@@ -297,6 +342,11 @@ const TELAS = {
 		const f = require('../financeiro/plano_financeiro_filtros');
 		return { nome: 'Plano financeiro', campos: f.campos(), permitido: f.permitido };
 	},
+	// Vendas > Ocorrências de entrega (arquivo OCOREN)
+	ocorrencias_entrega: () => {
+		const f = require('../vendas/ocorrencia_entrega_filtros');
+		return { nome: 'Ocorrências de entrega', campos: f.campos(), permitido: f.permitido };
+	},
 	separacao_ocorrencias: () => {
 		const f = require('../vendas/separacao_ocorrencia_filtros');
 		return { nome: 'Ocorrências da separação', campos: f.campos(), permitido: f.permitido };
@@ -307,7 +357,11 @@ const TELAS = {
 	},
 	projetos: () => {
 		const f = require('./projeto_filtros');
-		return { nome: 'Projetos (obras)', campos: f.campos(), permitido: f.permitido };
+		return { nome: 'Projetos', campos: f.campos(), permitido: f.permitido };
+	},
+	resumo_projetos: () => {
+		const f = require('./projeto_carteira_filtros');
+		return { nome: 'Resumo dos projetos', campos: f.campos(), permitido: f.permitido };
 	},
 	projeto_atividades: () => {
 		const f = require('./projeto_atividade_filtros');
@@ -340,6 +394,10 @@ const TELAS = {
 	requisicoes: () => {
 		const f = require('../compra/requisicoes_filtros');
 		return { nome: 'Requisições', campos: f.campos(), permitido: f.permitido };
+	},
+	vendas_comissoes: () => {
+		const f = require('../vendas/comissao_gerenciador_filtros');
+		return { nome: 'Gerenciador de comissões', campos: f.campos(), permitido: f.permitido };
 	},
 	creditos_clientes: () => {
 		const f = require('../financeiro/credito_cliente_filtros');

@@ -1,0 +1,10 @@
+000TRANSPORTES EXEMPLO LTDA           EMPRESA FICTICIA DEMO              2011260815OCO201108151                         
+340OCORR201108151                                                                                                       
+34112345678000195TRANSPORTES EXEMPLO LTDA                                                                               
+342112223330001811  000010010018112026091000COLETA REALIZADA NO REMETENTE                                               
+342112223330001811  000010010119112026143203RECEBIDO POR JOAO FICTICIO                                                  
+34398765432000198MGA       1    000000004321RECEBEDOR FICTICIO 000000001234                                             
+342112223330001811  000010022119112026100500ESTABELECIMENTO FECHADO NA TENTATIVA                                        
+342112223330001811  000010038019112026164001EXTRAVIO TOTAL DA CARGA                                                     
+342112223330001811  000010049120112026075500ENTREGA PROGRAMADA                                                          
+342112223330001811  000010050131022026100000DATA INVALIDA                                                               

@@ -389,8 +389,10 @@ module.exports.list = async function(params) {
 		where.push({ [Op.and]: { filial: params.filial }});
 	}
 
+	// Projeto: o pedido é do projeto por ID_PROJETO ou PROJETO_SERVICO_ID (como a prévia e o resumo dos projetos)
 	if (typeof params.projeto !== 'undefined' && params.projeto != '') {
-		where.push({ [Op.and]: { id_projeto: params.projeto }});
+		const projeto = Number(helper.verificarDecodificarPk(params.projeto)) || 0;
+		where.push({ [Op.and]: [require('sequelize').literal(`(cad_orca.ID_PROJETO = ${projeto} OR cad_orca.PROJETO_SERVICO_ID = ${projeto})`)] });
 	}
 
 	if (typeof params.id_atividade !== 'undefined' && params.id_atividade != '') {
@@ -574,10 +576,19 @@ module.exports.list = async function(params) {
 	}
 	//end regras para dashboard tecnico
 
+	// Visibilidade de Vendas (a mesma da listagem nova e do resumo dos projetos): empresas liberadas ao usuário
+	// (Colaboradores > Liberação de filial, com PERMISSAO_FILIAL_SETOR) e, sem 017.13 nem 019.09 (ver de outros
+	// vendedores), só os pedidos em que ele é o vendedor ou o técnico. Supervisor e acesso restrito veem todos.
+	if (params.req) {
+		const regrasVenda = require('../../controllers/vendas/pedido_venda_parametros');
+		const visivel = (await regrasVenda.visibilidade(params.req, 'cad_orca')).replace(/^ AND /, '');
+		if (visivel) where.push({ [Op.and]: [require('sequelize').literal(visivel)] });
+	}
 	const isSupervisor = (params.user && params.user.supervisor && params.user.supervisor.toString().trim().toUpperCase() === 'S');
-	const permissao = isSupervisor || await helper.verificarPermissao('017.13', params.user.id);
+	const permissao = isSupervisor || await helper.verificarPermissao('017.13', params.user.id) || await helper.verificarPermissao('019.09', params.user.id);
 	if (!isSupervisor && !permissao){
-		where.push({ [Op.and]: { vendedor: params.user.id }})
+		const usuario = Number(params.user.id) || 0;
+		where.push({ [Op.or]: [{ vendedor: usuario }, { tecnico_execucao_os_id: usuario }, { tecnico_orcamento_os_id: usuario }] })
 	}
 
     let pedidos = await Pedido.findAll(helper.criaCondicaoLista(params, where));

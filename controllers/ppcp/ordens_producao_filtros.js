@@ -81,8 +81,20 @@ function campos() {
 		// Pedidos de origem
 		com_pedido: { rotulo: 'Com pedido de origem', grupo: 'Pedidos de origem', tipo: 'sn', sql: "IF(EXISTS (SELECT 1 FROM ped_prod pp WHERE pp.PRODUCAO = p.CODIGO AND pp.PEDIDO > 0), 'S', 'N')" },
 		get cliente() { return { rotulo: 'Cliente do pedido', grupo: 'Pedidos de origem', tipo: 'texto', sql: `IFNULL(${CLIENTES()}, '')` }; },
+		// Projeto (obra) do pedido de origem: cad_orca.ID_PROJETO ou PROJETO_SERVICO_ID, o mesmo vínculo da carteira de
+		// projetos (controllers/geral/projeto_resumo.js sqlOps); usado pelo "Ver as OPs" da tela inicial de Projetos
+		projeto: {
+			rotulo: 'Projeto (obra) do pedido', grupo: 'Pedidos de origem', tipo: 'lista', sql: 'p.CODIGO',
+			emLista: (valores) => `EXISTS (SELECT 1 FROM ped_prod pp JOIN ${PRI()}.cad_orca o ON o.CODIGO = pp.PEDIDO WHERE pp.PRODUCAO = p.CODIGO AND (o.ID_PROJETO IN (${valores}) OR o.PROJETO_SERVICO_ID IN (${valores})))`,
+			get semValor() { return `(NOT EXISTS (SELECT 1 FROM ped_prod pp JOIN ${PRI()}.cad_orca o ON o.CODIGO = pp.PEDIDO WHERE pp.PRODUCAO = p.CODIGO AND (o.ID_PROJETO > 0 OR o.PROJETO_SERVICO_ID > 0)))`; },
+		},
 	};
 }
+
+/** Projetos (obras) dos pedidos de origem da OP, para a coluna da grid. */
+const PROJETOS = () => `(SELECT GROUP_CONCAT(DISTINCT TRIM(pj.DESCRICAO) ORDER BY pj.DESCRICAO SEPARATOR ', ')
+	FROM ped_prod pp JOIN ${PRI()}.cad_orca o ON o.CODIGO = pp.PEDIDO JOIN ${PUB()}.projeto pj ON pj.ID_PROJETO IN (o.ID_PROJETO, o.PROJETO_SERVICO_ID)
+	WHERE pp.PRODUCAO = p.CODIGO AND pj.ID_PROJETO > 0)`;
 
 /*
  * Colunas da grid: as que têm `dado` já vêm na listagem; as com `sql` entram só quando escolhidas.
@@ -112,6 +124,7 @@ function colunas() {
 		perdido: { rotulo: 'Perdido', grupo: 'Andamento', tipo: 'quantidade', sql: `NULLIF(${PERDIDO}, 0)` },
 		get pedidos() { return { rotulo: 'Pedidos de origem', grupo: 'Pedidos de origem', tipo: 'texto', sql: PEDIDOS(), ordem: false }; },
 		get clientes() { return { rotulo: 'Clientes', grupo: 'Pedidos de origem', tipo: 'texto', sql: CLIENTES(), ordem: false }; },
+		get projetos() { return { rotulo: 'Projetos (obras)', grupo: 'Pedidos de origem', tipo: 'texto', sql: PROJETOS(), ordem: false }; },
 		observacoes: { rotulo: 'Observações', grupo: 'Ordem', tipo: 'texto', sql: "NULLIF(TRIM(CAST(LEFT(p.OBSERVACOES, 200) AS CHAR)), '')", ordem: false },
 	};
 }
@@ -133,15 +146,17 @@ async function permitido() {
 /** GET /ordens_producao/filtros — campos, operadores, opções das listas e filtros prontos. */
 async function catalogo(req, res) {
 	try {
-		const [empresas, usuarios, setores, grupos] = await Promise.all([
+		const [empresas, usuarios, setores, grupos, projetos] = await Promise.all([
 			consultar(`SELECT FILIAL valor, CONCAT(FILIAL, ' - ', COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ)) texto FROM ${PRI()}.empresas WHERE 1 = 1${await filiais.condicao(req, 'FILIAL')} ORDER BY FILIAL`).catch(() => []),
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(COALESCE(NULLIF(TRIM(NOME), ''), APELIDO), ' (inativo)'), COALESCE(NULLIF(TRIM(NOME), ''), APELIDO)) texto
 				FROM ${PUB()}.cad_vend WHERE COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)) <> '' ORDER BY ATIVO = 'N', 2`).catch(() => []),
 			consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${PRI()}.setores ORDER BY NOME`).catch(() => []),
 			consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${PUB()}.cad_pgru ORDER BY NOME`).catch(() => []),
+			consultar(`SELECT ID_PROJETO valor, IF(ATIVO = 'N', CONCAT(TRIM(DESCRICAO), ' (inativo)'), TRIM(DESCRICAO)) texto
+				FROM ${PUB()}.projeto WHERE ID_PROJETO > 0 AND TRIM(DESCRICAO) <> '' ORDER BY ATIVO = 'N', DESCRICAO`).catch(() => []),
 		]);
 		const opcoes = {
-			filial: empresas, responsavel: usuarios, setor_acabado: setores, grupo_produto: grupos,
+			filial: empresas, responsavel: usuarios, setor_acabado: setores, grupo_produto: grupos, projeto: projetos,
 			situacao: Object.entries(SITUACOES).map(([valor, texto]) => ({ valor, texto })),
 		};
 		const lista = catalogoPublico(campos(), await permitido(req))

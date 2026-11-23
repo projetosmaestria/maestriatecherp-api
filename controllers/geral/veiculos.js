@@ -2,7 +2,6 @@ const Op = require('sequelize').Op;
 const Sequelize = require('sequelize');
 const { QueryTypes } = require('sequelize');
 const Veiculos = require('../../models/geral/veiculos');
-const ObsVeiculo = require('../../models/geral/obs_veiculo');
 const publico = require('../../databases/sq_publico');
 const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
@@ -11,13 +10,13 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosVeiculo = require('./veiculo_filtros');
+const filiais = require('../../utils/filiais_usuario');
 
 // Cadastros > Colaboradores > Configurar Permissões > Cadastros > Veículos > 006 - Cadastro
 const PERMISSAO_NOVO = '006.02';
 const PERMISSAO_ALTERAR = '006.03';
 const PERMISSAO_EXCLUIR = '006.04';
 const PERMISSAO_OBS_CONSULTAR = '006.06';
-const PERMISSAO_OBS_EXCLUIR = '006.07';
 const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Veículos &gt; 006 - Cadastro';
 
 // Valores usados pelo SAX desktop
@@ -44,7 +43,8 @@ const USOS = () => [
 	{ nome: 'pesagens', sql: 'SELECT COUNT(*) qtd FROM cad_pesagem WHERE VEICULO_ID = :codigo' },
 	{ nome: 'solicitações de viagem', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.cad_solicitacao_viagem WHERE VEICULO_ID = :codigo` },
 	{ nome: 'produtos', sql: `SELECT COUNT(*) qtd FROM ${PUBLICO}.cad_prod WHERE VEICULO_ID = :codigo` },
-	{ nome: 'observações', sql: `SELECT COUNT(*) qtd FROM ${PUBLICO}.obs_vei WHERE VEICULO = :codigo` },
+	{ nome: 'histórico (observações)', sql: `SELECT COUNT(*) qtd FROM ${PUBLICO}.obs_vei WHERE VEICULO = :codigo` },
+	{ nome: 'ordens de serviço', sql: `SELECT COUNT(*) qtd FROM ${PUBLICO}.ordem_servico WHERE EQUIPAMENTO_ID = :codigo` },
 ];
 
 // Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela
@@ -95,7 +95,7 @@ async function vinculos(veiculos) {
 	const mapa = (linhas) => new Map(linhas.map((l) => [Number(l.codigo), l]));
 	const fornecedores = [...new Set([...codigos('transportadora'), ...codigos('proprietario_id'), ...codigos('reboque_proprietario_id')])];
 	const [clientes, marcas, modelos, forn, tipos, devices] = await Promise.all([
-		codigos('cliente').length ? consultar(publico, 'SELECT CODIGO codigo, NOME nome, APELIDO apelido, CIDADE cidade, ESTADO estado FROM cad_clie WHERE CODIGO IN (:c)', { c: codigos('cliente') }) : [],
+		codigos('cliente').length ? consultar(publico, 'SELECT CODIGO codigo, NOME nome, APELIDO apelido, CIDADE cidade, ESTADO estado, TRIM(CELULAR) celular, TRIM(TELEFONE_COM) telefone FROM cad_clie WHERE CODIGO IN (:c)', { c: codigos('cliente') }) : [],
 		codigos('marca').length ? consultar(publico, 'SELECT CODIGO codigo, DESCRICAO descricao FROM cad_marc WHERE CODIGO IN (:c)', { c: codigos('marca') }) : [],
 		codigos('modelo').length ? consultar(publico, 'SELECT CODIGO codigo, DESCRICAO descricao, MARCA marca FROM cad_mode WHERE CODIGO IN (:c)', { c: codigos('modelo') }) : [],
 		fornecedores.length ? consultar(publico, 'SELECT CODIGO codigo, RAZAO_SOCIAL razao_social, NOME_FANTASIA nome_fantasia, CNPJ cnpj, CIDADE cidade, ESTADO estado FROM cad_forn WHERE CODIGO IN (:c)', { c: fornecedores }) : [],
@@ -318,6 +318,8 @@ module.exports.index = async function (req, res) {
 			if (/^\d+$/.test(texto)) busca.push({ codigo: Number(helper.verificarDecodificarPk(texto)) });
 			where.push({ [Op.or]: busca });
 		}
+		// Contagem de orçamentos/pedidos (coluna e filtro): só das empresas liberadas ao usuário
+		const condFiliais = await filiais.condicao(req, 'o.FILIAL');
 		const marca = Number(helper.verificarDecodificarPk(q.marca_id || '')) || 0;
 		if (marca) where.push({ marca });
 		const cliente = Number(helper.verificarDecodificarPk(q.cliente_id || q.cliente || '')) || 0;
@@ -328,7 +330,7 @@ module.exports.index = async function (req, res) {
 		// Filtro avançado (JSON, catálogo em controllers/geral/veiculo_filtros.js)
 		if (q.avancado) {
 			try {
-				const compilado = compilar(q.avancado, filtrosVeiculo.campos(), { permitido: await filtrosVeiculo.permitido(req) });
+				const compilado = compilar(q.avancado, filtrosVeiculo.campos(condFiliais), { permitido: await filtrosVeiculo.permitido(req) });
 				if (compilado.sql) where.push({ [Op.and]: Sequelize.literal(sqlComValores(compilado, (v) => publico.escape(v))) });
 			} catch (erro) {
 				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
@@ -337,7 +339,7 @@ module.exports.index = async function (req, res) {
 		}
 		if (q.somente_total === '1') return res.json({ total: await Veiculos.count({ where: { [Op.and]: where } }) });
 		// Colunas escolhidas na grid que não são atributos do cadastro (devolvidas como col_<chave>)
-		const catalogo = filtrosVeiculo.colunas();
+		const catalogo = filtrosVeiculo.colunas(condFiliais);
 		const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas).filter((c) => catalogo[c].sql) : [];
 
 		let order = [['placa', 'ASC']];
@@ -467,59 +469,7 @@ module.exports.delete = async function (req, res) {
 	}
 }
 
-// Observações do veículo (obs_vei): consultar 006.06, incluir com Alterar 006.03, excluir 006.07
-module.exports.observacoes = async function (req, res) {
-	if (!await helper.verificarPermissao(PERMISSAO_OBS_CONSULTAR, req.userId)) return semPermissao(res, 'consultar observações de veículos', 'Consultar observações (006.06)');
-	try {
-		const codigo = Number(helper.verificarDecodificarPk(req.params.id));
-		const linhas = await consultar(publico,
-			`SELECT o.CODIGO codigo, o.OBSERVACAO observacao, DATE_FORMAT(o.DATA_CADASTRO, '%Y-%m-%d') data, TIME_FORMAT(o.HORA_CADASTRO, '%H:%i') hora,
-			        o.CONTADOR_VEICULO contador, o.USUARIO usuario_id, u.APELIDO usuario
-			   FROM obs_vei o LEFT JOIN cad_vend u ON u.CODIGO = o.USUARIO
-			  WHERE o.VEICULO = :codigo
-			  ORDER BY o.DATA_CADASTRO DESC, o.HORA_CADASTRO DESC, o.CODIGO DESC`, { codigo });
-		res.json({ total: linhas.length, data: linhas });
-	} catch (erro) {
-		console.log(erro);
-		res.status(500).json({ message: erro.message || 'Erro ao consultar as observações.' });
-	}
-}
-
-module.exports.incluirObservacao = async function (req, res) {
-	if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'incluir observações em veículos', 'Alterar (006.03)');
-	try {
-		const codigo = Number(helper.verificarDecodificarPk(req.params.id));
-		const veiculo = await Veiculos.findOne({ where: { codigo } });
-		if (!veiculo) return res.status(404).json({ message: 'Veículo não encontrado.' });
-		const observacao = String((req.body || {}).observacao || '').trim();
-		if (!observacao) return res.status(422).json({ message: 'Escreva a observação' });
-		if (observacao.length > 255) return res.status(422).json({ message: 'A observação deve ter até 255 caracteres' });
-
-		const { data, hora } = hoje();
-		const obs = await ObsVeiculo.create({ veiculo: codigo, usuario: parseInt(req.userId, 10) || 0, data_cadastro: data, hora_cadastro: hora, observacao });
-		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { observacao_incluida: '' }, depois: { observacao_incluida: observacao }, descricao: veiculo.placa });
-		res.json({ codigo: obs.codigo, observacao, data, hora: hora.slice(0, 5) });
-	} catch (erro) {
-		console.log(erro);
-		res.status(500).json({ message: erro.message || 'Erro ao incluir a observação.' });
-	}
-}
-
-module.exports.excluirObservacao = async function (req, res) {
-	if (!await helper.verificarPermissao(PERMISSAO_OBS_EXCLUIR, req.userId)) return semPermissao(res, 'excluir observações de veículos', 'Excluir observações (006.07)');
-	try {
-		const codigo = Number(helper.verificarDecodificarPk(req.params.id));
-		const obs = await ObsVeiculo.findOne({ where: { codigo: Number(req.params.obs), veiculo: codigo } });
-		if (!obs) return res.status(404).json({ message: 'Observação não encontrada.' });
-		const veiculo = await Veiculos.findOne({ where: { codigo } });
-		await obs.destroy();
-		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { observacao_excluida: obs.observacao }, depois: { observacao_excluida: '' }, descricao: veiculo ? veiculo.placa : '' });
-		res.json({ message: 'Observação excluída.' });
-	} catch (erro) {
-		console.log(erro);
-		res.status(500).json({ message: erro.message || 'Erro ao excluir a observação.' });
-	}
-}
+// Histórico (observações) e ordens de serviço do veículo: controllers/geral/veiculo_acoes.js ("Mais ações")
 
 const dataIsoVeiculo = (v) => {
 	if (!v) return null;
@@ -565,34 +515,5 @@ module.exports.resumo = async function (req, res) {
 	} catch (erro) {
 		console.error('Resumo do veículo:', erro);
 		res.status(500).json({ message: 'Erro ao montar o resumo do veículo.' });
-	}
-};
-
-/** GET /veiculos/:id/ordens_servico — ordens de serviço do veículo (ordem_servico do desktop, ordemServico.pas), com os itens. */
-module.exports.ordensServico = async function (req, res) {
-	try {
-		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
-		const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
-		const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
-		const [[tot], linhas] = await Promise.all([
-			consultar(publico, 'SELECT COUNT(*) total FROM ordem_servico WHERE EQUIPAMENTO_ID = :codigo', { codigo }),
-			consultar(publico, `SELECT os.ID id, os.DATA_ORDEM data, os.DATA_SERVICO data_servico, os.DATA_EXECUCAO data_execucao, os.STATUS status,
-				os.KM_EQUIPAMENTO km, os.HR_EQUIPAMENTO horimetro, TRIM(os.OBSERVACOES) observacoes,
-				os.ID itens
-				FROM ordem_servico os WHERE os.EQUIPAMENTO_ID = :codigo ORDER BY os.DATA_ORDEM DESC, os.ID DESC LIMIT :limit OFFSET :offset`, { codigo, limit, offset }),
-		]);
-		// Itens das ordens (produtos e serviços) montados à parte: as tabelas têm collations diferentes
-		const ids = linhas.map((l) => l.id);
-		const itens = ids.length ? await consultar(publico, `SELECT i.ORDEM_SERVICO_ID os, TRIM(p.DESCRICAO) produto, TRIM(s.APLICACAO) servico, i.QUANTIDADE quantidade
-			FROM ordem_servico_item i LEFT JOIN cad_prod p ON p.CODIGO = i.PRODUTO_ID AND i.PRODUTO_ID > 0
-			LEFT JOIN cad_serv s ON s.CODIGO = i.SERVICO_ID AND i.SERVICO_ID > 0 WHERE i.ORDEM_SERVICO_ID IN (:ids) ORDER BY i.ID`, { ids }) : [];
-		const textoItens = (id) => itens.filter((i) => i.os === id).map((i) => `${i.produto || i.servico || 'Item'} (${Number(i.quantidade || 0).toLocaleString('pt-BR')})`).join('; ');
-		res.json({
-			total: Number(tot.total) || 0,
-			data: linhas.map((l) => ({ ...l, itens: textoItens(l.id), data: dataIsoVeiculo(l.data), data_servico: dataIsoVeiculo(l.data_servico), data_execucao: dataIsoVeiculo(l.data_execucao), km: Number(l.km) || 0, horimetro: Number(l.horimetro) || 0 })),
-		});
-	} catch (erro) {
-		console.error('Ordens de serviço do veículo:', erro);
-		res.status(500).json({ message: 'Erro ao consultar as ordens de serviço do veículo.' });
 	}
 };

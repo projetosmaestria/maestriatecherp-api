@@ -14,8 +14,10 @@ const LIMITE_EXPORTACAO = 20000;
 const PUB = () => b.PUB();
 const PRI = () => b.PRI();
 
-function condicoes(q) {
+function condicoes(q, filiais = null) {
 	const where = ['1 = 1'];
+	const porFilial = condicaoFiliais(filiais);
+	if (porFilial) where.push(porFilial);
 	const repl = {};
 	String(q.texto || '').trim().split(/\s+/).filter(Boolean).slice(0, 10).forEach((p, i) => {
 		repl[`t${i}`] = `%${p.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
@@ -48,6 +50,27 @@ const dataBr = (v) => {
 	return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t.split('-').reverse().join('/') : '';
 };
 const dataIso = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : /^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10) : '');
+/*
+ * Empresas (filiais) liberadas ao usuário (utils/filiais_usuario.js: null = todas, [] = nenhuma). A regra pertence a
+ * empresas só quando é "Empresas específicas": o usuário vê as regras de todas as empresas e as específicas com ao menos
+ * uma empresa liberada; das outras empresas da regra ele vê só a quantidade (ficam na regra ao gravar).
+ */
+const ESPECIFICA = "IFNULL(r.APLICACAO_EMPRESA, 'GERAL') = 'ESPECIFICO'";
+function condicaoFiliais(filiais) {
+	if (filiais === null || filiais === undefined) return '';
+	const lista = filiais.map(Number).filter(Number.isInteger);
+	if (!lista.length) return `NOT ${ESPECIFICA}`;
+	return `(NOT ${ESPECIFICA} OR EXISTS (SELECT 1 FROM ${PUB()}.empresas_regra_desconto fe WHERE fe.REGRA_DESCONTO_ID = r.ID AND fe.EMPRESA_ID IN (${lista.join(',')})))`;
+}
+/** Separa as empresas da regra em { liberadas, ocultas } (códigos ou objetos com `codigo`). */
+function separarEmpresas(empresas, filiais) {
+	if (filiais === null || filiais === undefined) return { liberadas: empresas, ocultas: [] };
+	const permitidas = new Set(filiais.map(Number));
+	const codigo = (e) => Number(typeof e === 'object' ? e.codigo : e);
+	return { liberadas: empresas.filter((e) => permitidas.has(codigo(e))), ocultas: empresas.filter((e) => !permitidas.has(codigo(e))) };
+}
+const textoOcultas = (n) => (n ? `${n} empresa${n === 1 ? '' : 's'} não liberada${n === 1 ? '' : 's'} para você` : '');
+
 const hoje = () => {
 	const d = new Date();
 	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -76,8 +99,8 @@ function resumoProdutos(c, qtd) {
 }
 
 /** Listagem: { total, data }. */
-async function listar(q, { extras = [] } = {}) {
-	const cond = condicoes(q);
+async function listar(q, { extras = [], filiais = null } = {}) {
+	const cond = condicoes(q, filiais);
 	const catalogo = cat.colunas();
 	const [contagem] = await b.consultar(`SELECT COUNT(*) AS total FROM ${PUB()}.regras_desconto r WHERE ${cond.where}`, cond.repl);
 	const total = Number(contagem.total);
@@ -94,13 +117,17 @@ async function listar(q, { extras = [] } = {}) {
 		FROM ${PUB()}.empresas_regra_desconto e LEFT JOIN ${PRI()}.empresas x ON x.FILIAL = e.EMPRESA_ID WHERE e.REGRA_DESCONTO_ID IN (:ids) ORDER BY e.EMPRESA_ID`, { ids }) : [];
 	const data = linhas.map((l) => {
 		const t = textos(l);
-		const proprias = empresas.filter((e) => Number(e.id) === Number(l.ID)).map((e) => `${e.codigo} - ${e.nome || '(não encontrada)'}`);
+		const daRegra = separarEmpresas(empresas.filter((e) => Number(e.id) === Number(l.ID)), filiais);
+		const proprias = daRegra.liberadas.map((e) => `${e.codigo} - ${e.nome || '(não encontrada)'}`);
+		const ocultas = textoOcultas(daRegra.ocultas.length);
 		return {
 			codigo: Number(l.ID), descricao: l.DESCRICAO, prioridade: Number(l.prioridade), tipo_desconto: l.TIPO_DESCONTO, valor_desconto: b.r2(l.VALOR_DESCONTO),
 			tipo_quantidade: l.TIPO_QUANTIDADE_PRODUTOS, quantidade: Number(l.QUANTIDADE_PRODUTOS) || 0, aplicar_produtos: l.APLICAR_PRODUTOS,
 			texto_desconto: t.desconto, texto_quantidade: t.quantidade, texto_aplicar: t.aplicar, validade: t.validade,
 			produtos: resumoProdutos(l, qtd.get(Number(l.ID))),
-			empresas: l.APLICACAO_EMPRESA === 'ESPECIFICO' ? { tipo: 'ESPECIFICO', texto: proprias.join(', ') || 'Nenhuma empresa na lista', itens: proprias } : { tipo: 'GERAL', texto: 'Todas', itens: [] },
+			empresas: l.APLICACAO_EMPRESA === 'ESPECIFICO'
+				? { tipo: 'ESPECIFICO', texto: [proprias.join(', '), ocultas && `+ ${ocultas}`].filter(Boolean).join(' ') || 'Nenhuma empresa na lista', itens: proprias, ocultas: daRegra.ocultas.length }
+				: { tipo: 'GERAL', texto: 'Todas', itens: [] },
 			...Object.fromEntries(extras.map((c) => [`col_${c}`, l[`col_${c}`]])),
 		};
 	});
@@ -140,10 +167,12 @@ async function nomes(lista, itens, t = null) {
 }
 
 /** Busca da tela para incluir itens numa lista: texto (palavras no nome; número também no código), paginada. */
-async function buscar(lista, q = {}) {
+async function buscar(lista, q = {}, filiais = null) {
 	const f = fonte(lista);
 	if (!f) throw regras.erro(422, 'Lista inválida.');
 	const where = ['1 = 1'];
+	// Só as empresas liberadas ao usuário podem entrar na lista da regra
+	if (lista === 'empresas' && filiais) where.push(filiais.length ? `x.FILIAL IN (${filiais.map(Number).filter(Number.isInteger).join(',')})` : '1 = 0');
 	const repl = {};
 	String(q.texto || '').trim().split(/\s+/).filter(Boolean).slice(0, 6).forEach((p, i) => {
 		repl[`t${i}`] = `%${p.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
@@ -158,9 +187,11 @@ async function buscar(lista, q = {}) {
 	return { total: Number(tot.n), data: data.map((l) => ({ codigo: Number(l.codigo), aux: Number(l.aux) || 0, nome: l.nome || '', detalhe: l.detalhe || '' })) };
 }
 
-/** Empresas para o filtro avançado: [{ valor, texto }]. */
-async function opcoesEmpresas() {
-	const linhas = await b.consultar(`SELECT FILIAL AS codigo, ${NOME_EMPRESA('x')} AS nome FROM ${PRI()}.empresas x ORDER BY FILIAL`);
+/** Empresas para o filtro avançado (só as liberadas ao usuário): [{ valor, texto }]. */
+async function opcoesEmpresas(filiais = null) {
+	if (filiais && !filiais.length) return [];
+	const so = filiais ? `WHERE x.FILIAL IN (${filiais.map(Number).filter(Number.isInteger).join(',')})` : '';
+	const linhas = await b.consultar(`SELECT FILIAL AS codigo, ${NOME_EMPRESA('x')} AS nome FROM ${PRI()}.empresas x ${so} ORDER BY FILIAL`);
 	return linhas.map((l) => ({ valor: String(l.codigo), texto: `${l.codigo} - ${l.nome || ''}` }));
 }
 
@@ -176,10 +207,22 @@ async function bruta(id, t = null, { travar = false } = {}) {
 	};
 }
 
-/** Regra completa no formato da tela (o mesmo que o POST/PUT recebe), com o nome de cada item. */
-async function ler(id, t = null) {
+/** A regra é vista pelo usuário? (de todas as empresas, ou específica com alguma empresa liberada) */
+function visivel(g, filiais) {
+	if (!g) return false;
+	if (filiais === null || filiais === undefined || g.colunas.APLICACAO_EMPRESA !== 'ESPECIFICO') return true;
+	return separarEmpresas(g.empresas, filiais).liberadas.length > 0;
+}
+
+/**
+ * Regra completa no formato da tela (o mesmo que o POST/PUT recebe), com o nome de cada item. Com `filiais`, a regra
+ * específica sem empresa liberada volta null (404) e as empresas não liberadas saem da lista (só a quantidade, em
+ * empresas.ocultas).
+ */
+async function ler(id, t = null, { filiais = null } = {}) {
 	const g = await bruta(id, t);
-	if (!g) return null;
+	if (!g || !visivel(g, filiais)) return null;
+	const empresasDaRegra = separarEmpresas(g.empresas, filiais);
 	const c = g.colunas;
 	const lista = regras.LISTAS[c.SUBAPLICACAO_PRODUTO] ? c.SUBAPLICACAO_PRODUTO : 'P';
 	const comNome = (mapa, x) => {
@@ -188,7 +231,7 @@ async function ler(id, t = null) {
 	};
 	const especifica = c.APLICACAO_PRODUTO === 'E';
 	const mapaItens = especifica ? await nomes(lista, g.itens, t) : new Map();
-	const mapaEmpresas = await nomes('empresas', g.empresas.map((codigo) => ({ codigo })), t);
+	const mapaEmpresas = await nomes('empresas', empresasDaRegra.liberadas.map((codigo) => ({ codigo })), t);
 	const tipos = String(c.TIPO_PRODUTO || '').padEnd(10, 'N');
 	const condicional = {
 		grupo: Number(c.GRUPO_ID) || 0, subgrupo: Number(c.SUBGRUPO_ID) || 0, marca: Number(c.MARCA_ID) || 0, classificacao_fiscal: Number(c.CLASSIFICACAO_FISCAL_ID) || 0,
@@ -209,9 +252,11 @@ async function ler(id, t = null) {
 		aplicar_produtos: c.APLICAR_PRODUTOS === 'ULTIMO' ? 'ULTIMO' : 'TODOS', validade: c.VALIDADE_DESCONTO === 'DEFINIDA' ? 'DEFINIDA' : 'INDEFINIDA',
 		data_validade: c.VALIDADE_DESCONTO === 'DEFINIDA' ? dataIso(c.DATA_VALIDADE_DESCONTO) : '',
 		produtos: { tipo: c.APLICACAO_PRODUTO, lista, itens: especifica ? g.itens.map((x) => comNome(mapaItens, x)) : [], condicional },
-		empresas: { tipo: c.APLICACAO_EMPRESA === 'ESPECIFICO' ? 'ESPECIFICO' : 'GERAL', itens: c.APLICACAO_EMPRESA === 'ESPECIFICO' ? g.empresas.map((codigo) => comNome(mapaEmpresas, { codigo })) : [] },
+		empresas: c.APLICACAO_EMPRESA === 'ESPECIFICO'
+			? { tipo: 'ESPECIFICO', itens: empresasDaRegra.liberadas.map((codigo) => comNome(mapaEmpresas, { codigo })), ocultas: empresasDaRegra.ocultas.length }
+			: { tipo: 'GERAL', itens: [], ocultas: 0 },
 		texto_desconto: tx.desconto, texto_quantidade: tx.quantidade, texto_aplicar: tx.aplicar, situacao_validade: tx.validade,
 	};
 }
 
-module.exports = { LIMITE_LISTA, condicoes, listar, nomes, buscar, fonte, bruta, ler, textos, opcoesEmpresas };
+module.exports = { LIMITE_LISTA, condicoes, condicaoFiliais, separarEmpresas, visivel, listar, nomes, buscar, fonte, bruta, ler, textos, opcoesEmpresas };

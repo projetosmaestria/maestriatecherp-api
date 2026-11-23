@@ -112,7 +112,7 @@ describe('modelo', () => {
 		expect(dados).toMatchObject({ nome: 'Correios do cliente', ativo: 'N', origem: 'PEDIDO' });
 	});
 	test('os modelos prontos do sistema são válidos e cabem na mídia', () => {
-		expect(MODELOS.map((m) => m.chave)).toEqual(['CORREIOS_PEDIDO', 'CORREIOS_FATURAMENTO', 'DANFE_SIMPLIFICADO_ETIQUETA', 'CAIXA_SEPARACAO', 'ITEM_PEDIDO_100X50', 'ENDERECO_PEDIDO_PIMACO_6183']);
+		expect(MODELOS.map((m) => m.chave)).toEqual(['CORREIOS_PEDIDO', 'CORREIOS_FATURAMENTO', 'DANFE_SIMPLIFICADO_ETIQUETA', 'CAIXA_SEPARACAO', 'ITEM_PEDIDO_100X50', 'ENDERECO_PEDIDO_PIMACO_6183', 'ENDERECO_ESTOQUE_100X50']);
 		for (const m of MODELOS) {
 			const { dados, problemas } = layout.validarModelo({ nome: m.nome, origem: m.origem, unidade: m.unidade, gabarito: m.gabarito, layout: m.layout });
 			expect([m.chave, problemas]).toEqual([m.chave, []]);

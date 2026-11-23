@@ -822,175 +822,64 @@ module.exports.produtosSubstitutos = async function (req, res) {
     }
 };
 
-// Substitui um produto/componente na Ordem de Produção pelo produto selecionado (do mesmo grupo)
+// Substitui um componente da Ordem de Produção pelo produto selecionado (do mesmo grupo), pelo serviço único do ajuste
+// de empenho (services/ppcp/ajuste_empenho.trocarComponente, decisão 14 de 19/11/2026): transação, item e setor do
+// empenho (o produto novo fica no mesmo ITEM e no mesmo setor do substituído), custo médio atual, 409 se o componente já
+// teve baixa, perda registrada ou lote separado, e auditoria por componente. O produto da própria OP não é trocado aqui
+// (o produto da ordem não muda depois de gravado: use "Duplicar"). As transferências ainda em aberto da OP com o produto
+// antigo passam ao novo, como antes.
 module.exports.substituirProduto = async function (req, res) {
     try {
         const dbProducao = require('../../databases/sq_producao');
-        const dbPublico = require('../../databases/sq_publico');
-        const dbPrincipal = require('../../databases/sq_principal');
-        const ProdEngenharia = require('../../models/auxiliares/prod_engenharia');
-        const AjusteEmpenho = require('../../models/ppcp/ajuste_empenho');
+        const ajusteEmpenho = require('../../services/ppcp/ajuste_empenho');
+        const auditoria = require('../../utils/auditoria');
 
-        const { opId, produtoOriginalId, produtoNovoId } = req.body;
+        const { opId, produtoOriginalId, produtoNovoId } = req.body || {};
+        const decOpId = Number(helper.verificarDecodificarPk(opId)) || 0;
+        const decOrigId = Number(helper.verificarDecodificarPk(produtoOriginalId)) || 0;
+        const decNovoId = Number(helper.verificarDecodificarPk(produtoNovoId)) || 0;
 
-        const decOpId = helper.verificarDecodificarPk(opId);
-        const decOrigId = helper.verificarDecodificarPk(produtoOriginalId);
-        const decNovoId = helper.verificarDecodificarPk(produtoNovoId);
+        if (!decOpId) return res.status(400).json({ success: false, message: 'Identificador de operação inválido.' });
+        if (!decOrigId || !decNovoId) return res.status(400).json({ success: false, message: 'Identificadores de produto inválidos.' });
+        if (decOrigId === decNovoId) return res.status(400).json({ success: false, message: 'O produto substituto deve ser diferente do produto atual.' });
+        if (!(await visibilidade.operacoesLiberadas(req, [decOpId]))) return res.status(404).json({ success: false, message: 'Operação não encontrada.' });
 
-        if (!decOpId) {
-            return res.status(400).json({ success: false, message: 'Identificador de operação inválido.' });
-        }
-        if (!decOrigId || !decNovoId) {
-            return res.status(400).json({ success: false, message: 'Identificadores de produto inválidos.' });
-        }
-        if (parseInt(decOrigId) === parseInt(decNovoId)) {
-            return res.status(400).json({ success: false, message: 'O produto substituto deve ser diferente do produto atual.' });
-        }
-        if (!(await visibilidade.operacoesLiberadas(req, [decOpId]))) {
-            return res.status(404).json({ success: false, message: 'Operação não encontrada.' });
-        }
-
-        // 1. Busca os dados da operação e da produção vinculada
         const [opsRows] = await dbProducao.query(
-            `SELECT op.ID, op.PRODUCAO, op.COD_BARRAS, op.OPERACAO, p.COD_PRODUCAO, p.PRODUTO, p.QUANTIDADE AS OP_QUANTIDADE
-             FROM operacao_producao op
-             LEFT JOIN producoes p ON p.CODIGO = op.PRODUCAO
-             WHERE op.ID = ?
-             LIMIT 1;`,
+            `SELECT op.PRODUCAO, p.PRODUTO FROM operacao_producao op LEFT JOIN producoes p ON p.CODIGO = op.PRODUCAO WHERE op.ID = ? LIMIT 1;`,
             { replacements: [decOpId] }
         );
-
-        if (!opsRows || opsRows.length === 0) {
-            return res.status(404).json({ success: false, message: 'Operação não encontrada.' });
+        const opRow = (opsRows || [])[0];
+        if (!opRow) return res.status(404).json({ success: false, message: 'Operação não encontrada.' });
+        const producaoId = Number(opRow.PRODUCAO) || 0;
+        if (!producaoId) return res.status(400).json({ success: false, message: 'Operação sem ordem de produção vinculada.' });
+        if (Number(opRow.PRODUTO) === decOrigId) {
+            return res.status(422).json({ success: false, message: 'O produto da ordem de produção não muda depois de gravado: para produzir outro produto, use "Duplicar" na ordem de produção.' });
         }
 
-        const opRow = opsRows[0];
-        const producaoId = opRow.PRODUCAO;
-        const qtdOp = parseFloat(opRow.OP_QUANTIDADE) || 1;
-
-        if (!producaoId) {
-            return res.status(400).json({ success: false, message: 'Operação sem ordem de produção vinculada.' });
+        // Item do empenho com o produto substituído (o primeiro, se o produto aparecer em mais de um item)
+        const componentes = await ajusteEmpenho.lerComponentes(producaoId);
+        const comp = componentes.find((c) => Number(c.produto) === decOrigId);
+        if (!comp) {
+            return res.status(422).json({ success: false, message: `O produto ${decOrigId} não é componente da ordem de produção ${producaoId}: inclua o componente no ajuste de empenho (PPCP > Ajuste de empenho).` });
         }
 
-        // 2. Valida ambos os produtos em cad_prod
-        const [origRows] = await dbPublico.query(
-            `SELECT CODIGO, DESCRICAO, GRUPO, CUSTO_MEDIO FROM cad_prod WHERE CODIGO = ? LIMIT 1;`,
-            { replacements: [decOrigId] }
-        );
-        const [novoRows] = await dbPublico.query(
-            `SELECT CODIGO, DESCRICAO, GRUPO, CUSTO_MEDIO FROM cad_prod WHERE CODIGO = ? LIMIT 1;`,
-            { replacements: [decNovoId] }
-        );
-
-        if (!origRows || origRows.length === 0) {
-            return res.status(404).json({ success: false, message: 'Produto original não encontrado no cadastro.' });
-        }
-        if (!novoRows || novoRows.length === 0) {
-            return res.status(404).json({ success: false, message: 'Produto substituto não encontrado no cadastro.' });
-        }
-
-        const prodOrig = origRows[0];
-        const prodNovo = novoRows[0];
-
-        // 3. Regra de negócio estrita: os produtos DEVEM ser do mesmo grupo
-        if (parseInt(prodOrig.GRUPO) !== parseInt(prodNovo.GRUPO)) {
-            return res.status(400).json({
-                success: false,
-                message: `O produto selecionado não pertence ao mesmo grupo do produto a ser substituído (Grupo ${prodOrig.GRUPO}).`
-            });
-        }
-
-        const novoCusto = parseFloat(prodNovo.CUSTO_MEDIO) || 0;
-
-        // 4. Atualiza a ordem de produção em ajuste_empenho
-        // Verifica se a OP já possui empenhos registrados
-        const [empenhosExistentes] = await dbProducao.query(
-            `SELECT * FROM ajuste_empenho WHERE PRODUCAO = ?;`,
-            { replacements: [producaoId] }
-        );
-
-        if (empenhosExistentes && empenhosExistentes.length > 0) {
-            // Verifica se o produto original está presente nos empenhos
-            const empenhoOrig = empenhosExistentes.find(e => parseInt(e.PRODUTO) === parseInt(decOrigId));
-            if (empenhoOrig) {
-                await dbProducao.query(
-                    `UPDATE ajuste_empenho 
-                     SET PRODUTO = ?, CUSTO = ? 
-                     WHERE PRODUCAO = ? AND PRODUTO = ?;`,
-                    { replacements: [decNovoId, novoCusto, producaoId, decOrigId] }
-                );
-            } else {
-                // Caso o produto original não estivesse explicitamente, adiciona como empenho
-                await dbProducao.query(
-                    `INSERT INTO ajuste_empenho (PRODUCAO, PRODUTO, ITEM, CUSTO, QUANTIDADE, UTILIZADO, PERDIDO, DEVOLVIDO, SUBST, PROD_SUBST, QTDE_PROD, LOTE_PRODUTO, SETOR)
-                     VALUES (?, ?, 1, ?, ?, 0, 0, 0, 0, 0, 0, '0', 1);`,
-                    { replacements: [producaoId, decNovoId, novoCusto, qtdOp] }
-                );
-            }
-        } else {
-            // Se a OP não tinha registros em ajuste_empenho ainda, carrega da engenharia mestre (com_prod)
-            const componentesMestre = await ProdEngenharia.findAll({
-                where: { produto: opRow.PRODUTO },
-                raw: true
-            });
-
-            if (componentesMestre && componentesMestre.length > 0) {
-                for (let i = 0; i < componentesMestre.length; i++) {
-                    const comp = componentesMestre[i];
-                    const isTarget = parseInt(comp.subproduto) === parseInt(decOrigId);
-                    const finalProdId = isTarget ? decNovoId : comp.subproduto;
-                    const finalCusto = isTarget ? novoCusto : 0;
-                    const qtdNecessaria = (parseFloat(comp.quantidade) || 1) * qtdOp;
-
-                    await dbProducao.query(
-                        `INSERT INTO ajuste_empenho (PRODUCAO, PRODUTO, ITEM, CUSTO, QUANTIDADE, UTILIZADO, PERDIDO, DEVOLVIDO, SUBST, PROD_SUBST, QTDE_PROD, LOTE_PRODUTO, SETOR)
-                         VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0, 0, 0, '0', 1);`,
-                        { replacements: [producaoId, finalProdId, i + 1, finalCusto, qtdNecessaria] }
-                    );
-                }
-            } else {
-                // Insere diretamente o novo produto no empenho
-                await dbProducao.query(
-                    `INSERT INTO ajuste_empenho (PRODUCAO, PRODUTO, ITEM, CUSTO, QUANTIDADE, UTILIZADO, PERDIDO, DEVOLVIDO, SUBST, PROD_SUBST, QTDE_PROD, LOTE_PRODUTO, SETOR)
-                     VALUES (?, ?, 1, ?, ?, 0, 0, 0, 0, 0, 0, '0', 1);`,
-                    { replacements: [producaoId, decNovoId, novoCusto, qtdOp] }
-                );
-            }
-        }
-
-        // 5. Se houver transferências pendentes (SITUACAO = 'A') para esta OP contendo o produto antigo, atualiza
-        try {
-            await dbPrincipal.query(
-                `UPDATE prod_movint pm
-                 JOIN movinterno m ON m.CODIGO = pm.CODIGO
-                 SET pm.PRODUTO = ?, pm.CUSTO = ?
-                 WHERE pm.ORDEM_PRODUCAO_ID = ? AND pm.PRODUTO = ? AND m.SITUACAO = 'A';`,
-                { replacements: [decNovoId, novoCusto, producaoId, decOrigId] }
-            );
-        } catch (errMov) {
-            console.warn('[OPERACOES CONTROLLER] Aviso ao atualizar prod_movint pendente na substituição:', errMov.message);
-        }
-
-        // 6. Se o produto substituído for também o produto pai da OP, atualiza em producoes
-        if (parseInt(opRow.PRODUTO) === parseInt(decOrigId)) {
-            await dbProducao.query(
-                `UPDATE producoes SET PRODUTO = ? WHERE CODIGO = ?;`,
-                { replacements: [decNovoId, producaoId] }
-            );
-        }
+        const r = await ajusteEmpenho.trocarComponente(req, producaoId, comp.item, { produto: decNovoId }, { mesmoGrupo: true, atualizarTransferencias: true });
+        await auditoria.registrar(req, { tabela: 'ajuste_empenho', entidade: 'Ajuste de empenho', registroId: producaoId, acao: 'A', antes: r.antes, depois: r.depois, rotulos: ajusteEmpenho.ROTULOS,
+            descricao: `${r.descricao}; substituído no painel de operações` });
 
         res.json({
             success: true,
-            message: `Produto "${prodOrig.DESCRICAO}" substituído por "${prodNovo.DESCRICAO}" na Ordem de Produção com sucesso!`,
-            produtoOriginal: { codigo: decOrigId, descricao: prodOrig.DESCRICAO },
-            produtoNovo: { codigo: decNovoId, descricao: prodNovo.DESCRICAO }
+            message: `Produto "${r.produtoAnterior.descricao}" substituído por "${r.produtoNovo.descricao}" na Ordem de Produção com sucesso!`,
+            produtoOriginal: { codigo: decOrigId, descricao: r.produtoAnterior.descricao },
+            produtoNovo: { codigo: decNovoId, descricao: r.produtoNovo.descricao }
         });
     } catch (err) {
+        const { ErroAjuste } = require('../../services/ppcp/ajuste_empenho');
+        if (err instanceof ErroAjuste) return res.status(err.status).json({ success: false, message: err.message, ...err.extra });
         console.error('[OPERACOES CONTROLLER] Erro ao substituir produto na OP:', err);
         res.status(500).json({
             success: false,
-            message: 'Erro interno ao substituir produto na ordem de produção.',
-            error: err.message
+            message: 'Erro interno ao substituir produto na ordem de produção. Nada foi gravado.',
         });
     }
 };

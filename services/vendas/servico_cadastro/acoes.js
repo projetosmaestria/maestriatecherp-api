@@ -7,14 +7,18 @@ const consulta = require('./consulta');
 const cat = require('./catalogo');
 
 /*
- * Consultas do menu "Mais ações" do serviço (Servicos.pas, menu do botão direito):
- *   fornecedores(): os vinculados ao serviço (for_serv, ForServ.pas) e as últimas compras (notas de compra, FornecServ.pas)
- *   clientes():     quem comprou o serviço (notas de venda, ClientesServ.pas)
+ * Consultas do menu "Mais ações" do serviço (Servicos.pas, menu do botão direito), na ordem do desktop:
+ *   clientes():             "Clientes que compraram este serviço (baseado nas últimas compras)" — notas de venda (ClientesServ.pas, 013.06)
+ *   fornecedores():         "Fornecedores deste serviço" — os vinculados (for_serv, ForServ.pas, 013.07), com
+ *                           gravarFornecedor() (Novo/Alterar do CadForServ.pas) e removerFornecedor() ("Excluir")
+ *   comprasFornecedores():  "Fornecedores deste serviço (baseado nas últimas compras)" — notas de compra agrupadas
+ *                           por fornecedor (FornecServ.pas, 013.07)
  *
- * Correções em relação ao desktop: a nota da "última compra" do cliente é de fato a mais recente (o desktop agrupava
- * por cliente e mostrava a série/número de uma nota qualquer); a série é a da filial da nota (o desktop ligava só pelo
- * código, e com mais de uma filial trazia a série errada); as compras saem na ordem da data (o desktop ordenava pela
- * data de uma nota qualquer do grupo). Valem as restrições de filial, carteira e fornecedores do colaborador da web.
+ * Correções em relação ao desktop: a nota da "última compra" do cliente/fornecedor é de fato a mais recente (o desktop
+ * agrupava por cliente e mostrava a série/número de uma nota qualquer); a série é a da filial da nota (o desktop ligava
+ * só pelo código, e com mais de uma filial trazia a série errada); a ordem é a da última compra de cada um (o desktop
+ * ordenava pela data de uma nota qualquer do grupo). Valem as restrições de filial, carteira e fornecedores do
+ * colaborador da web.
  */
 
 const PUB = () => cat.PUB();
@@ -37,35 +41,144 @@ async function servicoOuErro(codigo) {
 	return consulta.basico(s);
 }
 
-/** Fornecedores vinculados e últimas compras do serviço. */
-async function fornecedores(req, codigo) {
+/** Palavras da busca (até 10, como o desktop): cada uma precisa aparecer em alguma das colunas. */
+function condicaoTexto(texto, colunas, r) {
+	const palavras = String(texto || '').trim().split(/\s+/).filter(Boolean).slice(0, 10);
+	return palavras.map((p, i) => {
+		r[`p${i}`] = `%${p.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+		return `AND (${colunas.map((c) => `${c} LIKE :p${i}`).join(' OR ')})`;
+	}).join(' ');
+}
+
+const NOTA_TEXTO = (nota) => [nota.serie, nota.nfse || nota.numero].filter(Boolean).join(' - ');
+
+/** Série/número das notas (série da filial da nota), por código. */
+async function notasPorCodigo(codigos) {
+	const notas = codigos.map(n).filter(Boolean);
+	if (!notas.length) return new Map();
+	const dados = await b.consultar(`SELECT nf.CODIGO codigo, nf.NUMERO_NF numero, nf.NUMERO_NFSE nfse, TRIM(se.NOME) serie
+		FROM ${PRI()}.cad_nf nf LEFT JOIN ${PRI()}.series se ON se.CODIGO = nf.SERIE AND se.FILIAL = nf.FILIAL WHERE nf.CODIGO IN (:notas)`, { notas });
+	return new Map(dados.map((d) => [n(d.codigo), d]));
+}
+
+/** "Fornecedores deste serviço": os vinculados (for_serv), da última compra para a mais antiga. q: texto. */
+async function fornecedores(req, codigo, q = {}) {
 	const s = await servicoOuErro(codigo);
 	const r = { servico: s.codigo };
-	const restricao = (coluna) => fornecedorColaborador.condicao(req, coluna);
-	const [vinculados, compras] = await Promise.all([
-		b.consultar(`SELECT fs.FORNECEDOR fornecedor, TRIM(f.RAZAO_SOCIAL) razao_social, TRIM(f.NOME_FANTASIA) nome_fantasia, TRIM(fs.COD_SERV) codigo_fornecedor,
-				fs.ULT_COMPRA ultima_compra, fs.ULT_CUSTO ultimo_custo, TRIM(f.TELEFONE) telefone
-			FROM ${PRI()}.for_serv fs LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = fs.FORNECEDOR
-			WHERE fs.SERVICO = :servico${await restricao('fs.FORNECEDOR')} ORDER BY fs.ULT_COMPRA DESC, f.RAZAO_SOCIAL LIMIT 200`, r),
-		b.consultar(`SELECT nf.CODIGO nota_codigo, nf.NUMERO_NF nota, nf.NUMERO_NFSE nfse, nf.DATA_EMISSAO data, nf.CODIGO_CLI_FOR fornecedor,
-				TRIM(f.RAZAO_SOCIAL) razao_social, TRIM(f.NOME_FANTASIA) nome_fantasia, ms.QUANTIDADE quantidade, ms.VALOR_UNITARIO unitario, ms.TOTAL total
-			FROM ${PRI()}.mvto_servicos ms
-			JOIN ${PRI()}.cad_nf nf ON nf.CODIGO = ms.CHAVE_MVTO
-			JOIN ${PRI()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.TIPO = 'C'
-			LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = nf.CODIGO_CLI_FOR
-			WHERE ms.SERVICO = :servico AND COALESCE(nf.CANCELADA, 'N') <> 'S'
-			${await filiais.condicao(req, 'nf.FILIAL')}${await restricao('nf.CODIGO_CLI_FOR')}
-			ORDER BY nf.DATA_EMISSAO DESC, nf.CODIGO DESC LIMIT 100`, r),
-	]);
+	const busca = condicaoTexto(q.texto, ['f.RAZAO_SOCIAL', 'f.NOME_FANTASIA', 'f.CNPJ'], r);
+	const vinculados = await b.consultar(`SELECT fs.FORNECEDOR fornecedor, TRIM(f.RAZAO_SOCIAL) razao_social, TRIM(f.NOME_FANTASIA) nome_fantasia, TRIM(fs.COD_SERV) codigo_fornecedor,
+			fs.ULT_COMPRA ultima_compra, fs.ULT_CUSTO ultimo_custo, TRIM(f.TELEFONE) telefone, TRIM(f.CIDADE) cidade, TRIM(f.ESTADO) estado
+		FROM ${PRI()}.for_serv fs LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = fs.FORNECEDOR
+		WHERE fs.SERVICO = :servico ${busca}${await fornecedorColaborador.condicao(req, 'fs.FORNECEDOR')} ORDER BY fs.ULT_COMPRA DESC, f.RAZAO_SOCIAL LIMIT 500`, r);
 	return {
-		servico: { codigo: s.codigo, descricao: s.descricao },
+		servico: { codigo: s.codigo, descricao: s.descricao }, total: vinculados.length,
 		vinculados: vinculados.map((v) => ({
-			fornecedor: helper.verificarCodificarPk(v.fornecedor), fornecedor_codigo: n(v.fornecedor), nome: nomeForn(v), razao_social: v.razao_social || '', telefone: v.telefone || '',
+			fornecedor: helper.verificarCodificarPk(v.fornecedor), fornecedor_codigo: n(v.fornecedor), nome: nomeForn(v), razao_social: v.razao_social || '',
+			telefone: v.telefone || '', cidade: v.cidade || '', estado: v.estado || '',
 			codigo_fornecedor: v.codigo_fornecedor || '', ultima_compra: consulta.dataIso(v.ultima_compra), ultimo_custo: n(v.ultimo_custo),
 		})),
-		compras: compras.map((c) => ({
-			nota_codigo: n(c.nota_codigo), nota: c.nfse || c.nota || '', data: consulta.dataIso(c.data), fornecedor: helper.verificarCodificarPk(c.fornecedor), nome: nomeForn(c),
-			quantidade: n(c.quantidade), unitario: n(c.unitario), total: n(c.total),
+	};
+}
+
+/**
+ * Confere o vínculo fornecedor × serviço que a tela manda (CadForServ.pas): fornecedor obrigatório no novo; data da
+ * última compra opcional (vazia grava a data "zerada", como a coluna do desktop); último custo de 0 a 99.999.999,99
+ * em 2 casas; código do serviço no fornecedor até 20 caracteres. Devolve as colunas de for_serv ou lança 422.
+ */
+function normalizarVinculo(corpo = {}, { novo = true } = {}) {
+	const problemas = [];
+	const fornecedor = novo ? Number(helper.verificarDecodificarPk(corpo.fornecedor)) || 0 : 0;
+	if (novo && fornecedor <= 0) problemas.push('Informe o fornecedor.');
+	const dataTexto = String(corpo.ultima_compra ?? '').trim();
+	const data = dataValida(dataTexto);
+	if (dataTexto && !data) problemas.push('Data da última compra inválida.');
+	const textoCusto = String(corpo.ultimo_custo ?? '').trim();
+	const custo = typeof corpo.ultimo_custo === 'number' ? corpo.ultimo_custo
+		: Number(textoCusto.includes(',') ? textoCusto.replace(/\./g, '').replace(',', '.') : textoCusto || 0);
+	if (!Number.isFinite(custo) || custo < 0 || custo > 99999999.99) problemas.push('Último custo deve ser um valor de 0 a 99.999.999,99.');
+	const cod = String(corpo.codigo_fornecedor ?? '').trim();
+	if (cod.length > 20) problemas.push('Código no fornecedor: no máximo 20 caracteres.');
+	if (problemas.length) throw regras.erro(422, problemas.length === 1 ? problemas[0] : 'Revise o fornecedor do serviço.', problemas);
+	return { FORNECEDOR: fornecedor, ULT_COMPRA: data || '0000-00-00', ULT_CUSTO: Math.round(custo * 100) / 100, COD_SERV: cod };
+}
+
+/** Texto do vínculo para o histórico do serviço. */
+const vinculoLog = (v) => (v ? `${v.fornecedor} - ${v.nome}${v.codigo_fornecedor ? ` · cód. ${v.codigo_fornecedor}` : ''} · última compra ${v.ultima_compra ? v.ultima_compra.split('-').reverse().join('/') : '—'} · custo ${b.moeda(v.ultimo_custo)}` : '');
+
+async function lerVinculo(servico, fornecedor, t) {
+	const [v] = await b.consultar(`SELECT fs.FORNECEDOR fornecedor, TRIM(COALESCE(NULLIF(TRIM(f.NOME_FANTASIA), ''), f.RAZAO_SOCIAL)) nome, TRIM(fs.COD_SERV) codigo_fornecedor,
+			fs.ULT_COMPRA ultima_compra, fs.ULT_CUSTO ultimo_custo
+		FROM ${PRI()}.for_serv fs LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = fs.FORNECEDOR WHERE fs.SERVICO = :s AND fs.FORNECEDOR = :f FOR UPDATE`, { s: servico, f: fornecedor }, t);
+	return v ? { fornecedor: n(v.fornecedor), nome: v.nome || '', codigo_fornecedor: v.codigo_fornecedor || '', ultima_compra: consulta.dataIso(v.ultima_compra), ultimo_custo: n(v.ultimo_custo) } : null;
+}
+
+/**
+ * Novo vínculo (fornecedor = null) ou alteração do vínculo do fornecedor com o serviço (CadForServ.pas, "Gravar"):
+ * o mesmo fornecedor não entra duas vezes (409); na alteração o fornecedor não muda. Devolve { servico, antes, depois }.
+ */
+async function gravarFornecedor(req, codigo, fornecedor, corpo) {
+	const s = await servicoOuErro(codigo);
+	const novo = !fornecedor;
+	const c = normalizarVinculo(corpo, { novo });
+	const f = novo ? c.FORNECEDOR : n(fornecedor);
+	if (novo) {
+		const [forn] = await b.consultar(`SELECT CODIGO FROM ${PUB()}.cad_forn WHERE CODIGO = :f`, { f });
+		if (!forn) throw regras.erro(422, `Fornecedor ${f} não encontrado.`, [`Fornecedor ${f} não encontrado.`]);
+		if (!(await fornecedorColaborador.liberado(req, f))) throw regras.erro(403, fornecedorColaborador.MENSAGEM || 'Fornecedor fora da sua lista de fornecedores.');
+	}
+	return b.emTransacao(null, async (t) => {
+		const antes = await lerVinculo(s.codigo, f, t);
+		if (novo && antes) throw regras.erro(409, 'Este fornecedor já está vinculado a este serviço.', ['Este fornecedor já está vinculado a este serviço.']);
+		if (!novo && !antes) throw regras.erro(404, 'Este fornecedor não está vinculado ao serviço.');
+		const repl = { s: s.codigo, f, data: c.ULT_COMPRA, custo: c.ULT_CUSTO, cod: c.COD_SERV };
+		if (novo) {
+			await b.executar(`INSERT INTO ${PRI()}.for_serv (FORNECEDOR, SERVICO, ULT_COMPRA, ULT_CUSTO, COD_SERV) VALUES (:f, :s, :data, :custo, :cod)`, repl, t);
+		} else {
+			await b.executar(`UPDATE ${PRI()}.for_serv SET ULT_COMPRA = :data, ULT_CUSTO = :custo, COD_SERV = :cod WHERE SERVICO = :s AND FORNECEDOR = :f`, repl, t);
+		}
+		return { servico: s, antes: novo ? null : antes, depois: await lerVinculo(s.codigo, f, t) };
+	});
+}
+
+/**
+ * "Fornecedores deste serviço (baseado nas últimas compras)": notas de compra (transação tipo C, não canceladas) com o
+ * serviço, uma linha por fornecedor, da compra mais recente para a mais antiga (FornecServ.pas). q: data_inicial,
+ * data_final, texto, offset, limit. Só as empresas liberadas para o usuário e os fornecedores da lista do colaborador.
+ */
+async function comprasFornecedores(req, codigo, q = {}) {
+	const s = await servicoOuErro(codigo);
+	const { limit, offset } = paginacao(q);
+	const ini = dataValida(q.data_inicial);
+	const fim = dataValida(q.data_final);
+	const r = { servico: s.codigo, ini, fim, limit, offset };
+	const filtros = [
+		ini ? 'AND nf.DATA_EMISSAO >= :ini' : '', fim ? 'AND nf.DATA_EMISSAO <= :fim' : '',
+		condicaoTexto(q.texto, ['f.RAZAO_SOCIAL', 'f.NOME_FANTASIA', 'f.CNPJ'], r),
+		await filiais.condicao(req, 'nf.FILIAL'), await fornecedorColaborador.condicao(req, 'nf.CODIGO_CLI_FOR'),
+	].join(' ');
+	const base = `FROM ${PRI()}.mvto_servicos ms
+		JOIN ${PRI()}.cad_nf nf ON nf.CODIGO = ms.CHAVE_MVTO
+		JOIN ${PRI()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.TIPO = 'C'
+		LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = nf.CODIGO_CLI_FOR
+		WHERE ms.SERVICO = :servico AND COALESCE(nf.CANCELADA, 'N') <> 'S' ${filtros}`;
+	const [[tot], linhas] = await Promise.all([
+		b.consultar(`SELECT COUNT(DISTINCT nf.CODIGO_CLI_FOR) total ${base}`, r),
+		// A última nota de cada fornecedor: a de maior data e, no empate, a de maior código (e o unitário dela)
+		b.consultar(`SELECT nf.CODIGO_CLI_FOR fornecedor, MAX(TRIM(f.RAZAO_SOCIAL)) razao_social, MAX(TRIM(f.NOME_FANTASIA)) nome_fantasia, MAX(TRIM(f.CIDADE)) cidade,
+				MAX(TRIM(f.ESTADO)) estado, MAX(TRIM(f.TELEFONE)) telefone, COUNT(DISTINCT nf.CODIGO) compras, SUM(ms.QUANTIDADE) quantidade, SUM(ms.TOTAL) valor,
+				MAX(nf.DATA_EMISSAO) ultima,
+				SUBSTRING_INDEX(GROUP_CONCAT(nf.CODIGO ORDER BY nf.DATA_EMISSAO DESC, nf.CODIGO DESC), ',', 1) ultima_nota,
+				SUBSTRING_INDEX(GROUP_CONCAT(ms.VALOR_UNITARIO ORDER BY nf.DATA_EMISSAO DESC, nf.CODIGO DESC), ',', 1) ultimo_unitario
+			${base} GROUP BY nf.CODIGO_CLI_FOR ORDER BY ultima DESC, razao_social LIMIT :limit OFFSET :offset`, r),
+	]);
+	const porNota = await notasPorCodigo(linhas.map((l) => l.ultima_nota));
+	return {
+		servico: { codigo: s.codigo, descricao: s.descricao }, total: n(tot && tot.total), data_inicial: ini || null, data_final: fim || null,
+		data: linhas.map((l) => ({
+			fornecedor: helper.verificarCodificarPk(l.fornecedor), fornecedor_codigo: n(l.fornecedor), nome: nomeForn(l), razao_social: l.razao_social || '',
+			cidade: l.cidade || '', estado: l.estado || '', telefone: l.telefone || '', compras: n(l.compras), quantidade: n(l.quantidade),
+			valor: Math.round(n(l.valor) * 100) / 100, ultimo_unitario: n(l.ultimo_unitario), ultima: consulta.dataIso(l.ultima),
+			ultima_nota: n(l.ultima_nota), ultima_nota_texto: NOTA_TEXTO(porNota.get(n(l.ultima_nota)) || {}),
 		})),
 	};
 }
@@ -109,11 +222,7 @@ async function clientes(req, codigo, q = {}) {
 				SUBSTRING_INDEX(GROUP_CONCAT(nf.CODIGO ORDER BY nf.DATA_EMISSAO DESC, nf.CODIGO DESC), ',', 1) ultima_nota
 			${base} GROUP BY nf.CODIGO_CLI_FOR ORDER BY ultima DESC LIMIT :limit OFFSET :offset`, r),
 	]);
-	// Série/número da última nota de cada cliente (série da filial da nota)
-	const notas = linhas.map((l) => n(l.ultima_nota)).filter(Boolean);
-	const dados = notas.length ? await b.consultar(`SELECT nf.CODIGO codigo, nf.NUMERO_NF numero, nf.NUMERO_NFSE nfse, TRIM(se.NOME) serie
-		FROM ${PRI()}.cad_nf nf LEFT JOIN ${PRI()}.series se ON se.CODIGO = nf.SERIE AND se.FILIAL = nf.FILIAL WHERE nf.CODIGO IN (:notas)`, { notas }) : [];
-	const porNota = new Map(dados.map((d) => [n(d.codigo), d]));
+	const porNota = await notasPorCodigo(linhas.map((l) => l.ultima_nota));
 	return {
 		servico: { codigo: s.codigo, descricao: s.descricao }, total: n(tot.total), data_inicial: ini || null, data_final: fim || null,
 		data: linhas.map((l) => {
@@ -121,10 +230,10 @@ async function clientes(req, codigo, q = {}) {
 			return {
 				cliente: helper.verificarCodificarPk(l.cliente), cliente_codigo: n(l.cliente), nome: l.nome || '', apelido: l.apelido || '', cidade: l.cidade || '', estado: l.estado || '',
 				telefone: l.telefone || '', compras: n(l.compras), quantidade: n(l.quantidade), valor: Math.round(n(l.valor) * 100) / 100, ultima: consulta.dataIso(l.ultima),
-				ultima_nota: n(l.ultima_nota), ultima_nota_texto: [nota.serie, nota.nfse || nota.numero].filter(Boolean).join(' - '),
+				ultima_nota: n(l.ultima_nota), ultima_nota_texto: NOTA_TEXTO(nota),
 			};
 		}),
 	};
 }
 
-module.exports = { fornecedores, removerFornecedor, clientes };
+module.exports = { fornecedores, gravarFornecedor, removerFornecedor, comprasFornecedores, clientes, normalizarVinculo, vinculoLog };

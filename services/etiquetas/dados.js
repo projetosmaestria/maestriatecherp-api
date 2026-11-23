@@ -1,5 +1,5 @@
 /*
- * Leitura dos documentos das etiquetas (pedido, faturamento e caixa da separação) com os valores das variáveis já
+ * Leitura dos documentos das etiquetas (pedido, faturamento, caixa da separação e endereço do estoque) com os valores das variáveis já
  * formatados (services/etiquetas/variaveis.js). Só as empresas (filiais) liberadas ao usuário: o documento de outra
  * empresa não é lido (o controller responde 404, como um registro que não existe).
  *
@@ -11,6 +11,7 @@ const { QueryTypes } = require('sequelize');
 const principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
+const variaveis = require('./variaveis');
 
 const PRI = () => bancoEmpresa.banco('principal');
 const PUB = () => bancoEmpresa.banco('publico');
@@ -384,6 +385,45 @@ async function caixas(req, ids, { usadas = new Set(), caixasPorPedido = {}, incl
 	});
 }
 
+// ------------------------------------------------------------------ endereços do estoque
+/** Valores de um endereço (linha de lerEnderecos). */
+function valoresEndereco(r) {
+	const seta = String(r.SETA || '').trim().toUpperCase();
+	const area = limpo(r.AREA);
+	const setor = limpo(r.SETOR);
+	return {
+		'endereco.codigo': String(r.CODIGO), 'endereco.nome': String(r.NOME ?? '').trim(), 'endereco.area': area, 'endereco.setor': setor,
+		'endereco.area_setor': [area, setor].filter(Boolean).join(' / '), 'endereco.setor_estoque': limpo(r.SETOR_ESTOQUE),
+		'endereco.empresa': limpo(r.EMPRESA_NOME) || (r.FILIAL ? `Empresa ${r.FILIAL}` : ''), 'endereco.empresa_codigo': r.FILIAL ? String(r.FILIAL) : '',
+		'endereco.seta': variaveis.SETAS[seta] || '', 'endereco.seta_codigo': variaveis.SETAS[seta] ? seta : '',
+		...empresa(r),
+	};
+}
+
+/**
+ * Endereços (principal.enderecamento) das empresas liberadas, com área, setor de endereçamento, setor de estoque e a
+ * empresa. Os inativos vêm marcados (`inativo`): a geração não os imprime (decisão 7: somem do QR Code e das buscas).
+ */
+async function enderecos(req, ids) {
+	if (!ids.length) return [];
+	const coluna = await require('../enderecamento/comum').colunaNomeEmpresa();
+	const linhas = await consultar(`SELECT en.codigo CODIGO, en.nome NOME, en.seta SETA, en.ativo ATIVO, en.id_filial FILIAL,
+			a.descricao AREA, st.descricao SETOR, TRIM(se.NOME) SETOR_ESTOQUE,
+			TRIM(COALESCE(NULLIF(TRIM(E.${coluna}), ''), NULLIF(TRIM(E.NOME_FANTASIA), ''), E.RAZAO_SOCIAL)) EMPRESA_NOME,
+			${EMPRESA_COLUNAS}
+		FROM ${PRI()}.enderecamento en
+		LEFT JOIN ${PRI()}.enderecamento_area a ON a.codigo = en.id_area
+		LEFT JOIN ${PRI()}.enderecamento_setor st ON st.codigo = en.id_setor
+		LEFT JOIN ${PRI()}.setores se ON se.CODIGO = a.setor_id
+		LEFT JOIN ${PRI()}.empresas E ON E.FILIAL = en.id_filial
+		WHERE en.codigo IN (:ids)${await filiais.condicao(req, 'en.id_filial')}
+		ORDER BY FIELD(en.codigo, :ids)`, { ids });
+	return linhas.map((r) => ({
+		id: Number(r.CODIGO), filial: r.FILIAL, rotulo: `Endereço ${String(r.NOME ?? '').trim()}`, volumes: 0, inativo: Number(r.ATIVO) !== 1,
+		valores: { ...valoresEndereco(r), _filial: r.FILIAL }, itens: [],
+	}));
+}
+
 /** Logo da empresa (LOGOMARCA ou, na falta, LOGONFE) como PNG para o PDF; null sem logo. */
 async function logoEmpresa(filial) {
 	const [linha] = await consultar(`SELECT LOGOMARCA, LOGONFE FROM ${PRI()}.empresas WHERE FILIAL = :filial LIMIT 1`, { filial: Number(filial) || 0 });
@@ -398,7 +438,7 @@ async function logoEmpresa(filial) {
 }
 
 module.exports = {
-	pedidos, notas, caixas, logoEmpresa,
+	pedidos, notas, caixas, enderecos, logoEmpresa,
 	// puras (testes)
-	limpo, numero, quantidade, valoresVolumeCotacao, chaveFormatada, numeroNota, geral, extras, valoresPedido, valoresItemPedido, valoresNota, valoresItemNota, dataHoraXml, enderecoCompleto,
+	valoresEndereco, limpo, numero, quantidade, valoresVolumeCotacao, chaveFormatada, numeroNota, geral, extras, valoresPedido, valoresItemPedido, valoresNota, valoresItemNota, dataHoraXml, enderecoCompleto,
 };

@@ -17,9 +17,11 @@ const servico = require('../../services/vendas/servico_cadastro');
  *   POST   /servico_cadastro · PUT /:id           (013.02 / 013.03)
  *   DELETE /servico_cadastro/:ids                 tudo ou nada; com movimento responde 409 (013.04)
  *   POST   /servico_cadastro/inativar/:ids · /reativar/:ids   (013.03)
- *   GET    /servico_cadastro/:id/fornecedores     vinculados e últimas compras (013.07)
+ *   GET    /servico_cadastro/:id/clientes         clientes que compraram (notas de venda) (013.06)
+ *   GET    /servico_cadastro/:id/fornecedores     fornecedores vinculados (for_serv), busca por texto (013.07)
+ *   POST   /servico_cadastro/:id/fornecedores · PUT /:id/fornecedores/:f   novo / altera o vínculo (013.07 e 013.03)
  *   DELETE /servico_cadastro/:id/fornecedores/:f  tira o vínculo (013.07 e 013.03)
- *   GET    /servico_cadastro/:id/clientes         quem comprou (013.06)
+ *   GET    /servico_cadastro/:id/fornecedores_compras   fornecedores pelas últimas compras (notas de compra) (013.07)
  */
 
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Serviços &gt; 013 - Cadastro';
@@ -113,7 +115,24 @@ module.exports.inativar = situacao('N');
 module.exports.reativar = situacao('S');
 
 module.exports.fornecedores = rota('consultar os fornecedores do serviço', ['consultar', 'fornecedores'], async (req, res) => {
-	res.json(await servico.acoes.fornecedores(req, idDe(req.params.id)));
+	res.json(await servico.acoes.fornecedores(req, idDe(req.params.id), req.query));
+});
+
+module.exports.comprasFornecedores = rota('consultar as compras do serviço por fornecedor', ['consultar', 'fornecedores'], async (req, res) => {
+	res.json(await servico.acoes.comprasFornecedores(req, idDe(req.params.id), req.query));
+});
+
+/** Novo vínculo (POST, sem :fornecedor) ou alteração (PUT /:fornecedor) do fornecedor com o serviço, com o histórico. */
+module.exports.gravarFornecedor = rota('gravar o fornecedor do serviço', ['fornecedores', 'alterar'], async (req, res) => {
+	const fornecedor = req.params.fornecedor ? idDe(req.params.fornecedor) : null;
+	if (req.params.fornecedor && !fornecedor) return res.status(404).json({ message: 'Fornecedor não encontrado.' });
+	const r = await servico.acoes.gravarFornecedor(req, idDe(req.params.id), fornecedor, req.body || {});
+	await auditoria.registrar(req, {
+		...LOG, registroId: r.servico.codigo, acao: 'A', descricao: `${r.servico.codigo} - ${r.servico.descricao}`,
+		rotulos: { fornecedor: 'Fornecedor do serviço' }, antes: { fornecedor: servico.acoes.vinculoLog(r.antes) }, depois: { fornecedor: servico.acoes.vinculoLog(r.depois) },
+	});
+	const d = r.depois || {};
+	res.status(fornecedor ? 200 : 201).json({ message: `Fornecedor ${d.fornecedor} - ${d.nome} ${fornecedor ? 'alterado' : 'vinculado ao serviço'}.`, fornecedor: d });
 });
 
 module.exports.removerFornecedor = rota('tirar o fornecedor do serviço', ['fornecedores', 'alterar'], async (req, res) => {

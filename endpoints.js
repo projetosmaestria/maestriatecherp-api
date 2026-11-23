@@ -183,6 +183,7 @@ module.exports = function (app) {
     app.use('/padronizado', require('./routes/compra/padronizado'));
     app.use('/padronizado_cadastro', require('./routes/vendas/padronizado_cadastro'));
     app.use('/regra_comissao', require('./routes/vendas/regra_comissao'));
+    app.use('/comissao_gerenciador', require('./routes/vendas/comissao_gerenciador'));
     app.use('/regra_desconto', require('./routes/vendas/regra_desconto'));
     app.use('/excecao_bloqueio', require('./routes/vendas/excecao_bloqueio'));
     app.use('/bloqueio_venda', require('./routes/vendas/bloqueio_venda'));
@@ -210,6 +211,7 @@ module.exports = function (app) {
     app.use('/locacao_extra', require('./routes/imobiliaria/locacao_extra'));
     app.use('/locacao_faturloja', require('./routes/imobiliaria/locacao_faturloja'));
     app.use('/ordem_locacao', require('./routes/imobiliaria/ordem_locacao'));
+    app.use('/ordem_repasse', require('./routes/imobiliaria/ordem_repasse'));
     app.use('/reajuste_aluguel', require('./routes/imobiliaria/reajuste_aluguel'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tabela_preco_cadastro', require('./routes/compra/tabela_preco_cadastro'));
@@ -261,9 +263,11 @@ module.exports = function (app) {
     app.use('/empresa_parametros', require('./routes/parametro/empresa_parametros'));
     app.use('/whatsapp', require('./routes/integracao/whatsapp'));
     app.use('/xkeychat', require('./routes/integracao/xkeychat'));
+    app.use('/integracao/magento2', require('./routes/integracao/magento2'));
     app.use('/caixa_carrinho', require('./routes/vendas/caixa_carrinho'));
     app.use('/caixa_padrao', require('./routes/vendas/caixa_padrao'));
     app.use('/separacao_ocorrencia', require('./routes/vendas/separacao_ocorrencia'));
+    app.use('/ocorrencias_entrega', require('./routes/vendas/ocorrencia_entrega'));
     app.use('/conferencia', require('./routes/vendas/conferencia'));
 
     // PPCP

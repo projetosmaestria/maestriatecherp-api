@@ -92,7 +92,7 @@ const AUX_SISTEMA = {
 	COMPOSICAO_DESCRICAO_PROD_GRADE: { tipo: 'lista', opcoes: { DESCRICAO_PRODUTO: 'Descrição do produto', IDENTIFICACAO1: 'Identificação 1', IDENTIFICACAO2: 'Identificação 2' }, rotulo: 'Onde gravar a descrição montada da grade', ajuda: 'Valor inicial, nas grades novas (SAX desktop e cadastro de grades do SAX Web), do campo "Onde gravar a descrição montada": a descrição personalizada dos produtos gerados pela grade (o modelo com [GRADE.DESCRIÇÃO], [COR.VALOR] etc.) vai na própria descrição do produto ou em um dos campos de identificação; nos dois últimos casos a descrição do produto fica "<descrição da grade> - <valores>". Cada grade guarda a escolha dela.' },
 	DESCRICAO_IDENTIFICACAO_1: PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_1,
 	DESCRICAO_IDENTIFICACAO_2: PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_2,
-	OBRIGATORIO_ANEXO_PEDIDO: { ...SN, rotulo: 'Permitir exigir anexo no pedido', ajuda: 'Com "Sim", o cadastro de tipos de pedido libera a opção "Anexo obrigatório no pedido"; com ela marcada, o orçamento desse tipo só vira pedido com um arquivo anexado (no SAX desktop).' },
+	OBRIGATORIO_ANEXO_PEDIDO: { ...SN, rotulo: 'Permitir exigir anexo no pedido', ajuda: 'Com "Sim", o cadastro de tipos de pedido (SAX desktop e SAX Web) libera a opção "Anexo obrigatório no pedido"; com "Não", a opção fica travada e não pode ser marcada (os tipos que já a tinham continuam como estão). Com ela marcada, o orçamento desse tipo só vira pedido com um arquivo anexado (no SAX desktop).' },
 };
 const FINANCEIRO_SISTEMA = {
 	VALIDAR_CODIGO_RELACIONAL_FINANCEIRO: { ...SN, rotulo: 'Exigir código relacional no plano financeiro', ajuda: 'Os planos financeiros operacionais só são gravados com o código relacional preenchido.' },
@@ -151,6 +151,12 @@ const VENDAS_SISTEMA = {
 	VERIFICA_ESTOQ_GRAVAR_ORCAMENTO: { ...SN, rotulo: 'Conferir o estoque ao gravar o orçamento', ajuda: `Ao gravar um orçamento novo, avisa os itens sem estoque suficiente (só o supervisor confirma).${SO_DESKTOP_VENDAS}` },
 	VENDEDOR_PRINC: { tipo: 'lista', opcoes: { O: 'Usuário logado', C: 'Vendedor do cliente', L: 'Usuário logado (troca com o cliente)', V: 'Escolher sempre' }, rotulo: 'Vendedor principal do orçamento novo', ajuda: `De onde vem o vendedor principal de um orçamento, contrato ou renovação de assinatura novos.${SO_DESKTOP_VENDAS}` },
 	VENDEDOR_SEC: { tipo: 'lista', opcoes: { V: 'Nenhum', L: 'Usuário logado', C: 'Vendedor do cliente' }, rotulo: 'Vendedor secundário do orçamento novo', ajuda: `Quem entra como vendedor secundário em um orçamento novo.${SO_DESKTOP_VENDAS}` },
+
+	// Preço de venda do item (etapa 2 do orçamento, 20/11/2026: services/precos/venda.js, o mesmo cálculo no SAX Web e no aplicativo)
+	APLICAR_DESCONTO_CLIENTE: { tipo: 'lista', opcoes: { I: 'Implícita (no preço)', E: 'Explícita (no desconto do item)' }, rotulo: 'Como aplicar o desconto do cliente', ajuda: 'O desconto do cadastro do cliente (e o da forma de pagamento) entra no orçamento: "Implícita" já tira o desconto do valor unitário do item; "Explícita" mantém o preço da tabela no unitário e põe o desconto no campo de desconto do item. Quando só a forma de pagamento tem desconto, ele sempre vai para o campo de desconto do item, como no desktop. Vale nos orçamentos, pedidos e ordens de serviço do SAX desktop, do SAX Web e do aplicativo. (No SAX desktop, com "Explícita" o desconto da forma de pagamento se perdia quando o cliente também tinha desconto; no SAX Web os dois vão para o desconto do item.)' },
+	PROM_DIRETA: { ...SN, rotulo: 'Aplicar o preço promocional direto na venda', ajuda: 'Com "Sim" (ou em branco), o produto em promoção (marcado como promocional, com o preço promocional e a validade em dia) entra no orçamento pelo preço promocional, sem os descontos do cliente e da forma de pagamento. Com "Não", entra pelo preço normal e o vendedor pode dar desconto até o preço promocional. Vale no SAX desktop, no SAX Web e no aplicativo.' },
+	DESCONTO_ACIMA_MAX_SUPERVISOR: { ...SN, rotulo: 'Liberar desconto acima do máximo com o supervisor', ajuda: 'Com "Sim", quando o item fica abaixo do preço mínimo (desconto acima do máximo do produto, da forma de pagamento ou da promoção), o vendedor pode pedir a liberação: um colaborador com a permissão "Preço abaixo do mínimo" (017.14) informa o usuário e a senha na hora. A liberação vale para aquele produto e até aquele valor, fica registrada no log e, no SAX Web e no aplicativo, vale por 30 minutos (as senhas erradas contam para o bloqueio do login). Com "Não", só quem tem a 017.14 vende abaixo do mínimo.' },
+	ALTERAR_VALOR_UNITARIO_PRODUTO: { ...SN, rotulo: 'Buscar o preço de novo ao editar o item', ajuda: `Ao abrir um item já lançado para editar, com "Sim" o desktop busca de novo o preço na tabela; com "Não" mantém o valor unitário do item.${SO_DESKTOP_VENDAS} No SAX Web o item editado mantém o seu valor e os preços são buscados de novo quando o cliente, a forma de pagamento ou a tabela mudam.` },
 };
 const VENDAS_EMPRESA = {
 	DIAS_VALIDADE_ORCAMENTO: { tipo: 'numero', min: 0, max: 365, rotulo: 'Validade do orçamento (dias)', ajuda: 'A validade do orçamento novo é a data de cadastro mais estes dias. Zero = sem validade.' },
@@ -204,8 +210,9 @@ const PPCP_SISTEMA = {
 	PRODUCAO_SEM_OPERACAO: { ...SN_TEXTO, rotulo: 'Encerrar a ordem com operações em aberto', ajuda: `Com "Sim", a ordem de produção pode ser encerrada mesmo com operações (etapas do roteiro) ainda não finalizadas. Com "Não", o encerramento é recusado até todas as operações estarem finalizadas (e a ordem sem operações não é encerrada). Vale no SAX desktop e no SAX Web (PPCP > Ordens de produção > Encerrar ordem).` },
 	ENCERRA_OPERACAO_NA_PRODUCAO: { ...SN, rotulo: 'Ao encerrar a ordem, finalizar as operações em aberto', ajuda: `Ao encerrar a ordem de produção, marca como finalizadas as operações que ficaram em aberto. Só age com "Ao iniciar a próxima operação, finalizar as anteriores" ligado. Vale no SAX desktop; no SAX Web o encerramento da ordem sempre finaliza as operações em aberto (como o desktop faz ao final do encerramento).` },
 	CALC_CUSTO_MEDIO_ORDEM_PRODUC: { tipo: 'lista', opcoes: { PERGUNTAR: 'Perguntar', ALTERAR_AUTOMATICAMENTE: 'Alterar automaticamente', NAO_ALTERAR: 'Não alterar' }, rotulo: 'Custo médio do produto fabricado', ajuda: `Ao dar entrada do produto acabado no estoque (encerramento da ordem), se o custo médio do produto é recalculado pelo custo da produção: sempre, nunca ou perguntando a cada vez. No encerramento parcial, "Perguntar" não altera. Vale no SAX desktop e no SAX Web (Ordens de produção > Encerrar ordem); no encerramento automático ao finalizar a última operação, "Perguntar" não altera.` },
-	INFORMA_UTILIZADO_AJUSTE_EMPENH: { ...SN, rotulo: 'Quantidade utilizada obrigatória no ajuste de empenho', ajuda: `Com "Sim", o ajuste de empenho (componentes da ordem de produção) só é gravado com a quantidade utilizada preenchida em todas as linhas. Com "Não", basta uma linha. Vale no SAX desktop e no SAX Web (ajuste de empenho do encerramento da ordem).` },
-	LOTE_OBRIGATORIO: { ...SN, rotulo: 'Lote/série obrigatório no ajuste de empenho', ajuda: `Com "Sim", o ajuste de empenho não é gravado se algum componente ficar sem o número de lote/série. No SAX Web, a ordem com lote em branco é encerrada pelo SAX desktop.` },
+	INFORMA_UTILIZADO_AJUSTE_EMPENH: { ...SN, rotulo: 'Quantidade utilizada obrigatória no ajuste de empenho', ajuda: `Com "Sim", a ordem de produção só é encerrada com a quantidade utilizada preenchida em todos os componentes; com "Não", basta um componente com quantidade prevista e utilizada. No SAX Web, em PPCP > Ajuste de empenho, é só um aviso (o ajuste pode ser gravado aos poucos durante a produção) e no encerramento (Ordens de produção > Encerrar ordem) é obrigatório. No SAX desktop vale ao gravar o ajuste de empenho, que o encerramento obriga a abrir.` },
+	LOTE_OBRIGATORIO: { ...SN, rotulo: 'Lote/série obrigatório no ajuste de empenho', ajuda: `Com "Sim", no SAX Web (PPCP > Ajuste de empenho) o componente que controla lote/série e tem quantidade utilizada ou perdida só é gravado com os lotes/séries informados, somando o utilizado + o perdido (escolhidos entre os lotes com saldo no setor do componente). Com "Não", os lotes podem ficar em branco no ajuste: no encerramento valem os lotes informados no ajuste ou, sem eles, os mais antigos com saldo no setor. No SAX desktop a conferência deste parâmetro no ajuste de empenho não age (olha uma coluna errada da grade), e o ajuste é gravado mesmo sem lote.` },
+	CORES: { tipo: 'numero', min: 0, max: 999, rotulo: 'Estilo das grades do desktop', ajuda: 'Com 1, as grades das telas do SAX desktop (entre elas a do ajuste de empenho) usam o estilo moderno; com outro valor, o estilo clássico. Só muda a aparência. (Só no SAX desktop: o SAX Web tem um visual único.)' },
 	IMPRAUTOMATICA: { ...SN, rotulo: 'Imprimir automaticamente', ajuda: 'Imprime o documento ao gravar nas telas do SAX desktop que leem este parâmetro. No cadastro de produção (ordem de produção) do desktop a impressão ao gravar está desligada no próprio programa; no SAX Web a ordem nunca é impressa sozinha: a confirmação de "Salvar" oferece o botão "Imprimir relatório". (Só no SAX desktop.)' },
 	// DIRIMPR_PCP (pasta/impressora da produção, campo binário) fica só no desktop: não entra no catálogo
 	CONFIGIMPR_PCP: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Configuração da impressão da produção', ajuda: 'Número da configuração de impressão usada pela impressão automática da ordem de produção no SAX desktop (hoje desligada no programa). (Só no SAX desktop.)' },
@@ -263,8 +270,21 @@ const PRECOS_EMPRESA = {
 const SO_BAIXA_RECEBER_DESKTOP = ' (Só no SAX desktop: a baixa do SAX Web ainda não usa este parâmetro.)';
 const NA_BAIXA_WEB = ' Vale na baixa de recebimentos do SAX desktop e do SAX Web (Financeiro > Recebimentos > Baixar).';
 const RECEBER_SISTEMA = {
-	TIPO_PGTO_COMIS: { tipo: 'lista', opcoes: { F: 'Por faturamento (todas as parcelas)', P: 'Por parcela do faturamento' }, rotulo: 'Comissão paga por', ajuda: 'Se a comissão do vendedor é liberada por parcela recebida ou só quando a nota inteira é recebida. Vale na baixa e no estorno de recebimentos do SAX desktop e do SAX Web.' },
-	LIBER_COMIS: { tipo: 'lista', opcoes: { AF: 'Automática, ao faturar', AP: 'Automática, ao receber', AC: 'Automática, ao compensar (cheque compensado)', ACC: 'Automática, pela conciliação do cartão', M: 'Manual' }, rotulo: 'Liberação da comissão', ajuda: 'Quando a comissão fica liberada para pagamento. "Ao receber" libera na baixa do título e bloqueia de novo no estorno; "ao compensar" faz o mesmo, mas na baixa por parcela com cheque espera o cheque ser compensado (conciliação do depósito); "pela conciliação do cartão" libera na conciliação de cartões (no SAX Web, a baixa com cheque ou cartão de título com comissão, nesse caso, ainda é feita no SAX desktop, que divide a comissão por cheque e parcela); "ao faturar" e "manual" não mudam nada na baixa.' },
+	TIPO_PGTO_COMIS: { tipo: 'lista', opcoes: { F: 'Por faturamento (uma comissão por nota)', P: 'Por parcela (uma comissão por parcela a receber)' }, rotulo: 'Comissão gerada por', ajuda: 'Se cada vendedor tem uma comissão por nota faturada ou uma por parcela do contas a receber. Nos recebimentos, define quando a comissão é liberada: por parcela, conforme cada parcela é recebida; por faturamento, só quando a nota inteira é recebida. Vale na baixa e no estorno de recebimentos do SAX desktop e do SAX Web. O mesmo parâmetro aparece no assunto Comissões.' },
+	// As opções dependem de TIPO_PGTO_COMIS (opcoesPor): o desktop grava a posição do item na lista, e a de "por faturamento"
+	// tem 4 itens, então lá o "Manual" fica gravado como ACC. A combinação que o desktop não grava (F + M) responde 422.
+	LIBER_COMIS: {
+		tipo: 'lista', rotulo: 'Liberação da comissão',
+		opcoes: { AF: 'Ao faturar', AP: 'Ao receber', AC: 'Ao compensar os cheques', ACC: 'Ao compensar cheques e cartões (por parcela) ou manual (por faturamento)', M: 'Manual (só por parcela)' },
+		opcoesPor: {
+			campo: 'TIPO_PGTO_COMIS',
+			valores: {
+				F: { AF: 'Ao faturar', AP: 'Ao receber todas as parcelas do faturamento', AC: 'Ao compensar todos os cheques que pagaram o faturamento', ACC: 'Manual (pelo Gerenciador de comissões)' },
+				P: { AF: 'Ao faturar', AP: 'Ao receber a parcela', AC: 'Ao compensar os cheques que pagaram a parcela', ACC: 'Ao compensar os cheques e cartões que pagaram a parcela', M: 'Manual (pelo Gerenciador de comissões)' },
+			},
+		},
+		ajuda: 'Quando a comissão fica liberada para gerar o pagamento ao vendedor no Gerenciador de comissões. "Ao receber" libera na baixa do título e bloqueia de novo no estorno; "ao compensar" faz o mesmo, mas na baixa com cheque espera o depósito do cheque ser conciliado; "ao compensar cheques e cartões" (só por parcela) espera também a conciliação do cartão (no SAX Web, a baixa com cheque ou cartão de título com comissão, nesse caso, ainda é feita no SAX desktop); "ao faturar" já nasce liberada; "manual" só libera pelo Gerenciador de comissões. Na comissão por faturamento, a opção manual fica gravada com o código ACC, como no SAX desktop.',
+	},
 	AVISAR_ULT_REC: { ...SN, rotulo: 'Avisar o último recebimento em aberto do cliente', ajuda: `Na baixa, avisa quando o título é o último em aberto do cliente.${SO_BAIXA_RECEBER_DESKTOP}` },
 	DESTACAR_TITULO_VENCIMENTO: { ...SN, rotulo: 'Destacar títulos vencidos na consulta', ajuda: 'Pinta de vermelho os títulos vencidos e de amarelo os que vencem hoje na consulta de recebimentos do SAX desktop. No SAX Web a situação (vencido, vence hoje, a vencer) aparece sempre na coluna de vencimento.' },
 	DESC_MAX_RECEB: { tipo: 'numero', min: 0, max: 100, rotulo: 'Desconto máximo na baixa (%)', ajuda: `Maior desconto, em % do valor do título, que pode ser dado na baixa sem a permissão "Descontos acima do máx. (Baixa)" (102.17). Zero bloqueia o desconto para quem não tem essa permissão. Para dar qualquer desconto é preciso também "Conceder Desconto na Baixa de Recebimento" (102.25).${NA_BAIXA_WEB}` },
@@ -287,6 +307,65 @@ const RECEBER_EMPRESA = {
 	FATURAR_AO_RECEBER_PARCELA: { ...SN, rotulo: 'Faturar ao receber a parcela', ajuda: 'Libera no menu do título a ação "Gerar faturamento", que fatura o pedido quando a parcela é recebida. (Só no SAX desktop.)' },
 	TIPO_EQUIFAX: { tipo: 'lista', opcoes: { 0: 'Automático', 1: 'Dado positivo', 2: 'Débito pendente' }, rotulo: 'Tipo Equifax dos títulos novos', ajuda: 'Como os títulos novos desta empresa são informados ao Equifax. (Só no SAX desktop.)' },
 };
+
+// Comissões (Vendas > Comissões > Gerenciador de comissões; desktop _Shared/Parametros.pas, aba "Comissão", e
+// _Shared/CadEmpresa.pas). Os de cálculo valem no cálculo feito pelo SAX desktop (faturamento e Gerador de comissões)
+// até existir o motor de cálculo no SAX Web; os de liberação valem também na baixa e na conciliação do SAX Web.
+const NO_CALCULO_DESKTOP = ' Vale no cálculo da comissão feito pelo SAX desktop (no faturamento e no Gerador de comissões); o SAX Web ainda não calcula comissões, só as gerencia.';
+const MUDA_SO_NOVAS = ' Mudar este parâmetro só vale para as comissões geradas depois: as já geradas ficam como estão.';
+const COMISSOES_SISTEMA = {
+	TIPO_PGTO_COMIS: { ...RECEBER_SISTEMA.TIPO_PGTO_COMIS, ajuda: `Define se cada vendedor tem uma comissão por nota faturada (com o vencimento na data de saída) ou uma por parcela do contas a receber (com o vencimento da parcela, liberada conforme cada parcela é recebida; a baixa parcial divide a comissão e o cartão a divide por transação). Muda também as opções da liberação e do mês da faixa de valores. No Gerenciador de comissões, a base "venda/parcela" é o total da nota (por faturamento) ou o valor da parcela (por parcela).${MUDA_SO_NOVAS}` },
+	LIBER_COMIS: { ...RECEBER_SISTEMA.LIBER_COMIS },
+	LIBERAR_COMIS_REPASSE: { ...SN, rotulo: 'Cheque repassado conta como compensado', ajuda: 'Com a liberação "ao compensar", o cheque repassado a terceiros conta como compensado para liberar a comissão. Vale no SAX desktop e na conciliação bancária do SAX Web; a comissão liberada aparece no Gerenciador de comissões.' },
+	BASE_COMIS: {
+		tipo: 'lista', rotulo: 'Base de cálculo da comissão de cada item',
+		opcoes: { C: 'Custo médio', U: 'Último custo', V: 'Valor vendido', VJ: 'Valor vendido sem juros/acréscimos', RC: 'Rentabilidade (venda − custo médio)', RCJ: 'Rentabilidade sem juros (custo médio)', RU: 'Rentabilidade (venda − último custo)', RUJ: 'Rentabilidade sem juros (último custo)' },
+		ajuda: `Sobre qual valor o % da regra de comissão é aplicado em cada item (já multiplicado pela quantidade). "Sem juros" tira o acréscimo do cliente e o da forma de pagamento; "rentabilidade" é o valor vendido menos o custo. A regra de comissão pode usar outra base.${NO_CALCULO_DESKTOP}`,
+	},
+	COMISSAO_VALOR_BRUTO_ITEM: { ...SN, rotulo: 'Calcular sobre o valor bruto do item', ajuda: `Com "Sim", a base usa o valor do item antes do desconto; com "Não", o valor com desconto.${NO_CALCULO_DESKTOP}` },
+	COMIS_ORC: { tipo: 'lista', opcoes: { N: 'Sobre o faturamento', S: 'Sobre o pedido' }, rotulo: 'Comissão calculada sobre', ajuda: `Se a comissão é calculada na nota faturada ou já no orçamento/pedido (e levada à nota ao faturar). Sobre o pedido, o SAX desktop libera o Gerador de comissões sobre pedido e os itens da comissão vêm do pedido.${NO_CALCULO_DESKTOP}${MUDA_SO_NOVAS}` },
+	BASE_COMPART: { tipo: 'lista', opcoes: { D: 'Dividir a base entre os vendedores', R: 'Cada vendedor sobre a base inteira' }, rotulo: 'Venda com mais de um vendedor (sobre o faturamento)', ajuda: `Quando a nota tem mais de um vendedor comissionado, divide a base igualmente entre eles ou repete a base inteira para cada um. Vale com a comissão sobre o faturamento; a regra de comissão pode definir o próprio critério.${NO_CALCULO_DESKTOP}` },
+	BASE_PEDIDO_COMPART: { tipo: 'lista', opcoes: { D: 'Dividir a base entre os vendedores', R: 'Cada vendedor sobre a base inteira' }, rotulo: 'Venda com mais de um vendedor (sobre o pedido)', ajuda: `O mesmo do parâmetro anterior, para a comissão calculada sobre o pedido (vale com "Comissão calculada sobre" = pedido).${NO_CALCULO_DESKTOP}` },
+	COMISSAO_PEDIDO_FATURAMENTO: { ...SN, rotulo: 'Buscar faturamentos de devolução no gerador sobre pedido', ajuda: `Com a comissão sobre o pedido, o Gerador de comissões sobre pedido também processa os faturamentos, para descontar as devoluções.${NO_CALCULO_DESKTOP}` },
+	LIMIT_COMIS: { ...SN, rotulo: 'Limitar a comissão à base da nota', ajuda: 'No ajuste manual da comissão de cada item (SAX desktop, Gerenciador de comissões > Comissões dos produtos/serviços), impede que a soma das comissões dos vendedores da nota passe da base de cálculo. O ajuste por item ainda não existe no SAX Web (lá o ajuste é do valor da comissão inteira).' },
+	COMISSAO_POR_FAIXA_DE_VALOR: { ...SN, rotulo: 'Calcular a comissão por faixa de valores', ajuda: `Troca o % pela faixa de valores da regra de comissão, conforme o total vendido pelo vendedor no período. Depois de faturar, é preciso rodar o Gerador de comissões para atualizar os valores: o Gerenciador de comissões (SAX desktop e SAX Web) avisa ao filtrar.${NO_CALCULO_DESKTOP}` },
+	PERIODO_COMISSAO_FAIXA_VALORES: {
+		tipo: 'lista', rotulo: 'Mês que soma a faixa de valores',
+		opcoes: { DATA_LANCAMENTO: 'Data de lançamento', DATA_LIBERACAO: 'Data de liberação', DATA_PAGAMENTO: 'Data de pagamento (só por parcela)', DATA_VENCIMENTO: 'Data de vencimento (só por parcela)' },
+		opcoesPor: {
+			campo: 'TIPO_PGTO_COMIS',
+			valores: {
+				F: { DATA_LANCAMENTO: 'Data de lançamento', DATA_LIBERACAO: 'Data de liberação' },
+				P: { DATA_LANCAMENTO: 'Data de lançamento', DATA_LIBERACAO: 'Data de liberação', DATA_PAGAMENTO: 'Data de pagamento', DATA_VENCIMENTO: 'Data de vencimento' },
+			},
+		},
+		ajuda: `Qual data da comissão define o mês usado para somar o total do vendedor na faixa de valores (vale com a comissão por faixa de valores). Pagamento e vencimento só existem na comissão por parcela.${NO_CALCULO_DESKTOP}`,
+	},
+};
+const COMISSOES_EMPRESA = {
+	COBRANCA_FRETE: {
+		tipo: 'lista', rotulo: 'Cobrança do frete e das despesas nas parcelas',
+		opcoes: { 0: 'Todas as despesas na primeira parcela', 1: 'Despesas divididas entre as parcelas', 2: 'Só o frete na primeira parcela', 3: 'Só outras despesas na primeira parcela', 4: 'Só o seguro na primeira parcela', 5: 'Só os tributos (IPI e ICMS ST) na primeira parcela' },
+		ajuda: `Como o frete, as outras despesas, o seguro e os tributos da venda desta empresa entram nas parcelas a receber dos orçamentos, pedidos e faturamentos do SAX desktop. Na comissão por parcela, essas despesas são tiradas da base de cada parcela do mesmo jeito.${NO_CALCULO_DESKTOP}`,
+	},
+	REC_PADRAO: { ...FINANCEIRO_EMPRESA.REC_PADRAO, ajuda: `${FINANCEIRO_EMPRESA.REC_PADRAO.ajuda} No Gerenciador de comissões (SAX desktop e SAX Web), é o tipo de pagamento que já vem nas parcelas ao gerar o pagamento das comissões.` },
+};
+
+/**
+ * Combinações de parâmetros de comissão que o SAX desktop não grava (422 em Parâmetros do sistema): `valores` = os
+ * valores finais (os gravados com os novos por cima). Devolve a lista de problemas.
+ */
+function problemasDeComissao(valores) {
+	const problemas = [];
+	const tipo = String(valores.TIPO_PGTO_COMIS || '').toUpperCase();
+	if (tipo === 'F' && String(valores.LIBER_COMIS || '').toUpperCase() === 'M') {
+		problemas.push('Liberação da comissão: com a comissão gerada por faturamento, a liberação manual é gravada como "Manual (pelo Gerenciador de comissões)" da lista (código ACC, como no SAX desktop); escolha de novo a liberação');
+	}
+	if (tipo === 'F' && ['DATA_PAGAMENTO', 'DATA_VENCIMENTO'].includes(String(valores.PERIODO_COMISSAO_FAIXA_VALORES || '').toUpperCase())) {
+		problemas.push('Mês que soma a faixa de valores: com a comissão gerada por faturamento, use a data de lançamento ou a de liberação');
+	}
+	return problemas;
+}
 
 // Conciliação bancária (Financeiro > Conciliação bancária; MOVCONTAS.pas e a conciliação do extrato do desktop)
 const CONCILIACAO_SISTEMA = {
@@ -447,7 +526,8 @@ const FLUXO_CAIXA_SISTEMA = {
 // Projetos (obras): PROJETO/forms_cadastro/u_cadastroprojeto.pas do desktop e Financeiro > Cadastros > Projetos (obras) do SAX Web
 const PROJETOS_SISTEMA = {
 	OBRIGATORIO_RESPONSAVEL_PROJETO: { ...SN, rotulo: 'Exigir o responsável pelo projeto', ajuda: 'O projeto (obra) só é gravado com um responsável (colaborador) informado. Vale no cadastro de projetos do SAX desktop e no do SAX Web (Financeiro > Cadastros > Projetos).' },
-	PROJETO_CIDADES_IGUAIS: { ...SN, rotulo: 'Permitir a mesma cidade em mais de um projeto', ajuda: 'Na aba Cidades do cadastro de projetos, com "Não" uma cidade só pode estar em um projeto. (Só no SAX desktop: a tela do SAX Web não tem as cidades do projeto.)' },
+	PROJETO_CIDADES_IGUAIS: { ...SN, rotulo: 'Permitir a mesma cidade em mais de um projeto', ajuda: 'Nas cidades do cadastro de projetos, com "Não" uma cidade só pode estar em um projeto: ao incluir uma cidade que já está em outro projeto, a gravação é recusada dizendo qual projeto a usa. Vale no cadastro de projetos do SAX desktop (aba Cidades) e no do SAX Web (Financeiro > Cadastros > Projetos).' },
+	PRODUTOS_PARA_RESUMO_PROJETOS: { ...SN, rotulo: 'Resumo do projeto só com os produtos selecionados', ajuda: 'Com "Sim", o resumo do projeto conta só os orçamentos e pedidos que têm produtos marcados para o resumo (no desktop: Projetos > Parâmetros do Resumo do Projeto). Vale na aba Resumo da consulta de projetos do SAX desktop e no resumo de vendas da prévia do projeto no SAX Web; a marcação dos produtos ainda é feita só no desktop.' },
 };
 
 // Aparência do SAX Web (só da web). tabela: 'parametros_web' = principal.parametros_web (chave/valor, utils/parametros_web.js;
@@ -529,6 +609,17 @@ const FISCAL_SISTEMA = {
 	difal_ufs_fcp_divisor: { tipo: 'texto', formato: 'ufs', max: 110, padrao: '', tabela: 'parametros_web', rotulo: 'UFs que somam o FCP na alíquota do divisor da base dupla do DIFAL', ajuda: 'Siglas das UFs de destino, separadas por vírgula (ex.: RJ, MG), em que o DIFAL com base dupla (LC 190/2022) é calculado dividindo pela alíquota interna somada ao FCP do destino. Vale na venda a consumidor final não contribuinte de outro estado, quando a regra de ICMS do produto pede o DIFAL com base dupla e há regra de FCP para a UF: a base fica (valor − ICMS interestadual) ÷ (1 − (alíquota interna + FCP)), e o DIFAL e o FCP do destino são calculados sobre ela. Nas UFs fora da lista (e com o campo em branco, o padrão), o divisor é 1 − alíquota interna, sem o FCP. Confira com o contador a regra de cada estado de destino. Vale para todas as empresas, nos orçamentos, pedidos e no cálculo de impostos do SAX Web e do aplicativo. (Só no SAX Web: o SAX desktop sempre divide sem o FCP.)' },
 };
 
+// Veículos (VENDAS/VEICULOS.pas, CADVEICULOS.pas, HistoricoVeicular.pas e as ordens de serviço do veículo,
+// CadOrdemServicoEquipamentos.pas). O cadastro, o histórico, as marcas (Marcas.pas) e os modelos (Modelos.pas) não leem
+// parâmetros; só a ordem de serviço lê estes dois.
+const NA_OS_VEICULO = ' Na ordem de serviço do veículo (Cadastros > Veículos > Mais ações > Ordens de serviço)';
+const VEICULOS_SISTEMA = {
+	COD_PROD_OUTROS: { ...ACERTOS_SISTEMA.COD_PROD_OUTROS, ajuda: `Qual código do produto o SAX desktop aceita ao digitar o produto na ordem de serviço do veículo (e em outras telas de lançamento). (Só no SAX desktop: no SAX Web o produto da ordem é escolhido na busca de produtos, que procura ao mesmo tempo por nome, código, referência, nº do fabricante e código de barras.)` },
+};
+const VEICULOS_EMPRESA = {
+	DECIMAL_PROD_QTDE_COMPRAS: { ...PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS, ajuda: `${PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS.ajuda}${NA_OS_VEICULO}, é o número de casas da quantidade dos produtos e serviços; no SAX Web vale até 2 casas (o limite do campo no banco) e a empresa é a do login. (O SAX desktop mostra estas casas, mas grava só a parte inteira da quantidade.)` },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -537,7 +628,12 @@ const ASSUNTOS = {
 	precos: { rotulo: 'Preços e margens', icone: 'fa-percentage', sistema: PRECOS_SISTEMA, empresa: PRECOS_EMPRESA },
 	contas_pagar: { rotulo: 'Contas a pagar', icone: 'fa-file-invoice-dollar', sistema: PAGAR_SISTEMA, empresa: PAGAR_EMPRESA },
 	contas_receber: { rotulo: 'Contas a receber', icone: 'fa-hand-holding-usd', sistema: RECEBER_SISTEMA, empresa: RECEBER_EMPRESA },
-	vendas: { rotulo: 'Vendas (orçamentos, OS e pedidos)', icone: 'fa-file-signature', sistema: VENDAS_SISTEMA, empresa: VENDAS_EMPRESA },
+	comissoes: { rotulo: 'Comissões', icone: 'fa-hand-holding-heart', sistema: COMISSOES_SISTEMA, empresa: COMISSOES_EMPRESA },
+	vendas: {
+		rotulo: 'Vendas (orçamentos, OS e pedidos)', icone: 'fa-file-signature', empresa: VENDAS_EMPRESA,
+		// Produto indexado: o preço de venda do item é o da tabela × o índice (services/precos/venda.js)
+		sistema: { ...VENDAS_SISTEMA, INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda} Nos orçamentos, pedidos e ordens de serviço (SAX desktop, SAX Web e aplicativo), o preço de venda do produto indexado é o preço da tabela multiplicado pelo índice, e o preço mínimo também (no SAX Web o índice 0 não zera o preço: vale o da tabela).` } },
+	},
 	contratos: { rotulo: 'Contratos de venda', icone: 'fa-file-contract', sistema: CONTRATOS_SISTEMA, empresa: CONTRATOS_EMPRESA },
 	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
@@ -552,8 +648,23 @@ const ASSUNTOS = {
 	dre: { rotulo: 'Financeiro: DRE Gerencial', icone: 'fa-chart-line', sistema: DRE_SISTEMA, empresa: DRE_EMPRESA },
 	fluxo_caixa: { rotulo: 'Financeiro: fluxo de caixa', icone: 'fa-water', sistema: FLUXO_CAIXA_SISTEMA },
 	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },
-	auxiliares: { rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs', sistema: AUX_SISTEMA },
-	ppcp: { rotulo: 'PPCP (produção)', icone: 'fa-industry', sistema: PPCP_SISTEMA },
+	auxiliares: {
+		rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs',
+		// Transações (VENDAS/TRANSACOES.pas e CADTRANSACOES.pas do desktop; Cadastros > Transações do SAX Web)
+		sistema: { ...AUX_SISTEMA, EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} Na consulta de transações (SAX desktop e SAX Web: filtro "Empresa", coluna Empresa da grid, prévia, exportação e filtro avançado), as empresas aparecem com este nome; em branco, o nome reduzido.` } },
+		empresa: {
+			REGIME_TRIBUT: { ...PRECOS_EMPRESA.REGIME_TRIBUT, ajuda: `${PRECOS_EMPRESA.REGIME_TRIBUT.ajuda} No cadastro de transações do desktop, ao escolher o recálculo automático do custo médio "apenas com adições", o "subtrair ICMS" só vem marcado no regime Normal. (Só no SAX desktop: o cadastro de transações do SAX Web não edita o custo médio.)` },
+		},
+	},
+	ppcp: {
+		rotulo: 'PPCP (produção)', icone: 'fa-industry',
+		// Lidos também pelo ajuste de empenho (PPCP > Ajuste de empenho; desktop PCP/AjustesEmpenho.pas)
+		sistema: { ...PPCP_SISTEMA, INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda} No ajuste de empenho (SAX desktop e SAX Web), o custo do componente incluído ou trocado é o custo médio vezes o índice quando o produto é indexado.` } },
+		empresa: {
+			DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda} No ajuste de empenho (SAX desktop e SAX Web), as quantidades prevista, utilizada e perdida dos componentes e a quantidade das perdas aparecem com estas casas; no SAX Web as quantidades digitadas aceitam no máximo estas casas (vale a empresa da ordem de produção).` },
+			SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda} No ajuste de empenho do SAX desktop, com "Oficina" as colunas ocultas de códigos do produto passam a se chamar "Núm. do fabr." e "Núm. original" (só no SAX desktop: o SAX Web não mostra essas colunas).` },
+		},
+	},
 	ppcp_apontamento: { rotulo: 'PPCP: operações e apontamentos', icone: 'fa-stopwatch', sistema: PPCP_APONTAMENTO_SISTEMA },
 	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },
 	setores_estoque: { rotulo: 'Estoque: setores', icone: 'fa-warehouse', sistema: SETORES_SISTEMA },
@@ -567,6 +678,17 @@ const ASSUNTOS = {
 	necessidade_compra: { rotulo: 'Compras: necessidade de compra', icone: 'fa-cart-arrow-down', sistema: NECESSIDADE_SISTEMA, empresa: NECESSIDADE_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },
+	veiculos: { rotulo: 'Veículos e ordens de serviço de veículos', icone: 'fa-car', sistema: VEICULOS_SISTEMA, empresa: VEICULOS_EMPRESA },
+	// Integração Magento 2 (desktop _Shared/integracoes/magento2/uIntegracaoMagento2.pas): não tem ZCAD_EMPR* próprio (a
+	// configuração por empresa fica na tela da integração, tabela integracao_magento2); lê estes do sistema
+	magento2: {
+		rotulo: 'Integração Magento 2 (loja virtual)', icone: 'fa-store',
+		sistema: {
+			DEFINICAO_KILO_GRAMA: { ...PRODUTOS_SISTEMA.DEFINICAO_KILO_GRAMA, ajuda: `${PRODUTOS_SISTEMA.DEFINICAO_KILO_GRAMA.ajuda} Na integração Magento 2, com "Gramas (g)" o peso é dividido por 1.000 (a loja trabalha em quilos) no peso bruto do pedido importado da loja e no peso do produto enviado à loja pelo SAX Web; com "Não definida", o SAX Web usa o fator de peso da tela da integração (como o SAX desktop sempre faz).` },
+			GRAVAR_FOTO: { ...PRODUTOS_SISTEMA.GRAVAR_FOTO, ajuda: `${PRODUTOS_SISTEMA.GRAVAR_FOTO.ajuda} Na integração Magento 2, é daqui que vêm as fotos enviadas à loja (do banco de dados ou da pasta de fotos); o SAX Web envia só as fotos novas ou alteradas e tira da loja as que saíram do cadastro.` },
+			FOTOS: { ...PRODUTOS_SISTEMA.FOTOS, ajuda: `${PRODUTOS_SISTEMA.FOTOS.ajuda} A integração Magento 2 lê as fotos desta pasta quando elas são gravadas como arquivo.` },
+		},
+	},
 	aparencia: { rotulo: 'Aparência do SAX Web', icone: 'fa-text-height', sistema: APARENCIA_SISTEMA },
 };
 
@@ -575,4 +697,4 @@ function todos(nivel) {
 	return Object.assign({}, ...Object.values(ASSUNTOS).map((a) => a[nivel] || {}));
 }
 
-module.exports = { ASSUNTOS, todos, TAMANHOS_FONTE, UFS_BRASIL };
+module.exports = { ASSUNTOS, todos, TAMANHOS_FONTE, UFS_BRASIL, problemasDeComissao };
