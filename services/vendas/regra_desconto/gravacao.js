@@ -43,14 +43,28 @@ async function candidatas(t, colunas, id) {
 }
 
 /**
- * Grava a regra (nova sem `id`). Recusa (409) a regra equivalente a outra, dizendo qual. Devolve { antes, depois } no
- * formato da tela (para o log).
+ * Empresas liberadas ao usuário (`filiais`: null = todas): ele só inclui na regra empresas liberadas (422 com as
+ * outras) e as empresas não liberadas que a regra já tinha continuam nela (ele não as vê nem as tira).
  */
-async function gravar(id, dados) {
+function aplicarFiliais(nova, gravada, filiais) {
+	if (filiais === null || filiais === undefined) return;
+	const anteriores = gravada && gravada.colunas.APLICACAO_EMPRESA === 'ESPECIFICO' ? gravada.empresas : [];
+	const { ocultas } = consulta.separarEmpresas(anteriores, filiais);
+	const recusadas = consulta.separarEmpresas(nova.empresas, filiais).ocultas.filter((e) => !ocultas.includes(e));
+	if (recusadas.length) throw regras.erro(422, `Empresas: ${recusadas.join(', ')} não liberada(s) para você.`, [`Empresas: ${recusadas.join(', ')} não liberada(s) para você.`]);
+	if (nova.colunas.APLICACAO_EMPRESA === 'ESPECIFICO') nova.empresas = [...new Set([...nova.empresas, ...ocultas])];
+}
+
+/**
+ * Grava a regra (nova sem `id`). Recusa (409) a regra equivalente a outra, dizendo qual. Devolve { antes, depois } no
+ * formato da tela (para o log, com todas as empresas). Regra que o usuário não vê (filiais) responde 404.
+ */
+async function gravar(id, dados, { filiais = null } = {}) {
 	const nova = regras.normalizar(dados);
 	return b.emTransacao(null, async (t) => {
 		const gravada = id ? await consulta.bruta(id, t, { travar: true }) : null;
-		if (id && !gravada) throw regras.erro(404, `Regra de desconto ${id} não encontrada.`);
+		if (id && !consulta.visivel(gravada, filiais)) throw regras.erro(404, `Regra de desconto ${id} não encontrada.`);
+		aplicarFiliais(nova, gravada, filiais);
 		await conferirItens(t, nova);
 		if (nova.colunas.APLICACAO_PRODUTO !== 'N') {
 			for (const c of await candidatas(t, nova.colunas, id)) {
@@ -81,16 +95,25 @@ async function gravar(id, dados) {
 	});
 }
 
-/** Exclui as regras (tudo ou nada): itens, empresas e a regra. Devolve as excluídas (para o log). */
-async function excluir(ids) {
+/**
+ * Exclui as regras (tudo ou nada): itens, empresas e a regra. Devolve as excluídas (para o log). Com `filiais`, a regra
+ * que o usuário não vê é "não encontrada" e a que também vale para empresa não liberada a ele não é excluída (422).
+ */
+async function excluir(ids, { filiais = null } = {}) {
 	const lista = [...new Set(ids.map(Number).filter((n) => n > 0))];
 	if (!lista.length) throw regras.erro(422, 'Escolha ao menos uma regra.');
 	return b.emTransacao(null, async (t) => {
 		const alvos = [];
+		const deOutras = [];
 		for (const id of lista) {
 			const r = await consulta.ler(id, t);
-			if (!r) throw regras.erro(404, `Regra de desconto ${id} não encontrada.`);
+			if (!r || !consulta.visivel(await consulta.bruta(id, t), filiais)) throw regras.erro(404, `Regra de desconto ${id} não encontrada.`);
+			const { ocultas } = consulta.separarEmpresas(r.empresas.itens, filiais);
+			if (ocultas.length) deOutras.push(`${r.codigo} - ${r.descricao}`);
 			alvos.push(r);
+		}
+		if (deOutras.length) {
+			throw regras.erro(422, `Nenhuma regra foi excluída: ${deOutras.join('; ')} também vale(m) para empresas não liberadas para você. Peça a exclusão a quem tem acesso a essas empresas.`, { bloqueados: deOutras });
 		}
 		for (const r of alvos) {
 			await b.executar(`DELETE FROM ${b.PUB()}.itens_regra_desconto WHERE REGRA_DESCONTO_ID = :c`, { c: r.codigo }, t);
@@ -101,4 +124,4 @@ async function excluir(ids) {
 	});
 }
 
-module.exports = { gravar, excluir };
+module.exports = { gravar, excluir, aplicarFiliais };

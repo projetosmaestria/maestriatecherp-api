@@ -1,4 +1,5 @@
 const helper = require('../../utils/helper.util');
+const filiais = require('../../utils/filiais_usuario');
 const auditoria = require('../../utils/auditoria');
 const colunasGrid = require('../../utils/colunas_grid');
 const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
@@ -17,6 +18,11 @@ const servico = require('../../services/vendas/regra_desconto');
  *   POST   /regra_desconto               nova (487.02)
  *   PUT    /regra_desconto/:id           alterar (487.03)
  *   DELETE /regra_desconto/:ids          excluir, tudo ou nada (487.04)
+ *
+ * Empresas (filiais): o usuário vê as regras de todas as empresas e as de empresas específicas com ao menos uma empresa
+ * liberada a ele (Colaboradores > Liberação de filial); as demais respondem 404. Na listagem, na prévia e no formulário
+ * aparecem só as empresas liberadas (das outras, a quantidade); ao gravar, ele só inclui empresas liberadas e as outras
+ * continuam na regra; a regra que também vale para empresa não liberada não é excluída por ele.
  */
 
 const PERMISSOES = {
@@ -85,7 +91,7 @@ module.exports.index = async function (req, res) {
 	try {
 		const catalogo = servico.catalogo.colunas();
 		const pedidas = req.query.colunas ? colunasGrid.colunasValidas(catalogo, req.query.colunas) : colunasGrid.colunasPadrao(catalogo);
-		res.json(await servico.listar(req.query, { extras: pedidas.filter((c) => catalogo[c].sql) }));
+		res.json(await servico.listar(req.query, { extras: pedidas.filter((c) => catalogo[c].sql), filiais: await filiais.permitidas(req) }));
 	} catch (erro) {
 		responderErro(res, erro, 'carregar as regras de desconto');
 	}
@@ -93,7 +99,7 @@ module.exports.index = async function (req, res) {
 
 module.exports.filtros = async function (req, res) {
 	try {
-		const opcoes = servico.catalogo.opcoes(await servico.opcoesEmpresas().catch(() => []));
+		const opcoes = servico.catalogo.opcoes(await servico.opcoesEmpresas(await filiais.permitidas(req)).catch(() => []));
 		const campos = catalogoPublico(servico.catalogo.campos()).map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c));
 		res.json({ campos, atalhos: servico.catalogo.ATALHOS, aplicacoes: APLICACOES, listas: LISTAS, tipos_produto: TIPOS_PRODUTO });
 	} catch (erro) {
@@ -104,7 +110,7 @@ module.exports.filtros = async function (req, res) {
 module.exports.busca = async function (req, res) {
 	if (!await permitido(req, res, 'consultar')) return;
 	try {
-		res.json(await servico.buscar(req.params.lista, req.query));
+		res.json(await servico.buscar(req.params.lista, req.query, await filiais.permitidas(req)));
 	} catch (erro) {
 		responderErro(res, erro, 'buscar os itens da lista');
 	}
@@ -113,7 +119,7 @@ module.exports.busca = async function (req, res) {
 module.exports.read = async function (req, res) {
 	if (!await permitido(req, res, 'consultar')) return;
 	try {
-		const r = await servico.ler(codigoDe(req.params.id));
+		const r = await servico.ler(codigoDe(req.params.id), null, { filiais: await filiais.permitidas(req) });
 		if (!r) return res.status(404).json({ message: 'Regra de desconto não encontrada.' });
 		res.json({ ...r, historico_id: helper.verificarCodificarPk(r.codigo) });
 	} catch (erro) {
@@ -124,7 +130,7 @@ module.exports.read = async function (req, res) {
 async function gravar(req, res, id) {
 	if (!await permitido(req, res, id ? 'alterar' : 'nova')) return;
 	try {
-		const { antes, depois } = await servico.gravar(id, req.body || {});
+		const { antes, depois } = await servico.gravar(id, req.body || {}, { filiais: await filiais.permitidas(req) });
 		await auditoria.registrar(req, { ...LOG, registroId: depois.codigo, acao: antes ? 'A' : 'I', antes: paraLog(antes), depois: paraLog(depois), descricao: `${depois.codigo} - ${depois.descricao}` });
 		res.status(antes ? 200 : 201).json({ codigo: depois.codigo, historico_id: helper.verificarCodificarPk(depois.codigo), message: `Regra ${depois.codigo} - ${depois.descricao} gravada.` });
 	} catch (erro) {
@@ -137,7 +143,7 @@ module.exports.update = (req, res) => gravar(req, res, codigoDe(req.params.id));
 module.exports.delete = async function (req, res) {
 	if (!await permitido(req, res, 'excluir')) return;
 	try {
-		const excluidas = await servico.excluir(String(req.params.id).split(',').map(codigoDe).filter((n) => n > 0));
+		const excluidas = await servico.excluir(String(req.params.id).split(',').map(codigoDe).filter((n) => n > 0), { filiais: await filiais.permitidas(req) });
 		for (const r of excluidas) await auditoria.registrar(req, { ...LOG, registroId: r.codigo, acao: 'E', antes: paraLog(r), descricao: `${r.codigo} - ${r.descricao}` });
 		res.json({ message: `${excluidas.length} regra(s) de desconto excluída(s).`, excluidas: excluidas.map((r) => r.codigo) });
 	} catch (erro) {

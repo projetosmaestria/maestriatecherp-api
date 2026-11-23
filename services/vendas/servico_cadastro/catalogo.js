@@ -28,7 +28,7 @@ function campos() {
 		outro_codigo: { rotulo: 'Outro código', grupo: 'Serviço', tipo: 'texto', sql: 's.OUTRO_COD' },
 		ativo: { rotulo: 'Ativo', grupo: 'Serviço', tipo: 'sn', sql: "IF(s.ATIVO = 'N', 'N', 'S')" },
 		grupo: { rotulo: 'Grupo', grupo: 'Classificação', tipo: 'lista', sql: 's.GRUPO', semValor: '(s.GRUPO IS NULL OR s.GRUPO = 0)' },
-		tipo_servico: { rotulo: 'Tipo de serviço', grupo: 'Classificação', tipo: 'lista', sql: 's.TIPO_SERV', semValor: '(s.TIPO_SERV = 0)' },
+		tipo_servico: { rotulo: 'Tipo de serviço', grupo: 'Classificação', tipo: 'lista', sql: 's.TIPO_SERV', semValor: '(s.TIPO_SERV IS NULL OR s.TIPO_SERV = 0)' },
 		classificacao: { rotulo: 'Classificação do item (modelos 21 e 22)', grupo: 'Classificação', tipo: 'lista', valorTexto: true, sql: 's.CODIGO_ITEM_DOCUMENTO_FISCAL' },
 		modelo: { rotulo: 'Modelo (oficina)', grupo: 'Classificação', tipo: 'lista', sql: 's.MODELO', semValor: '(s.MODELO = 0)' },
 		valor: { rotulo: 'Preço de venda', grupo: 'Valores', tipo: 'numero', sql: 's.VALOR' },
