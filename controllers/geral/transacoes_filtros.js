@@ -32,7 +32,14 @@ const QTD_CFOPS = `((${T}.CFOP01 > 0) + (${T}.CFOP02 > 0) + (${T}.CFOP03 > 0) + 
 const NOTAS = () => `(SELECT COUNT(*) FROM ${PRI()}.cad_nf n WHERE n.TRANSACAO = ${T}.CODIGO AND n.FILIAL = ${T}.FILIAL)`;
 const PEDIDOS = () => `(SELECT COUNT(*) FROM ${PRI()}.cad_orca o WHERE o.TRANSACAO = ${T}.CODIGO AND o.FILIAL = ${T}.FILIAL)`;
 const VENDEDORES = () => `(SELECT COUNT(*) FROM ${PRI()}.transacoes_vendedor v WHERE v.COD_TRANSACAO = ${T}.CODIGO AND v.EMPRESA = ${T}.FILIAL)`;
-const RELACOES_CFOP = () => `(SELECT COUNT(*) FROM ${PRI()}.relacao_cfop_transacao r WHERE r.CODIGO_TRANSACAO = ${T}.CODIGO AND r.FILIAL = ${T}.FILIAL)`;
+const RELACOES_CFOP = () => `(SELECT COUNT(DISTINCT r.CFOP_ORIGEM, r.CFOP_DESTINO) FROM ${PRI()}.relacao_cfop_transacao r WHERE r.CODIGO_TRANSACAO = ${T}.CODIGO AND r.FILIAL = ${T}.FILIAL)`;
+// CFOP relacional (finais de 3 dígitos do CFOP do documento) e grupos de serviço aceitos (sem repetidos, como a tela)
+const REL = () => `${PRI()}.relacao_cfop_transacao r WHERE r.CODIGO_TRANSACAO = ${T}.CODIGO AND r.FILIAL = ${T}.FILIAL`;
+const TEM_RELACAO = () => `IF(EXISTS(SELECT 1 FROM ${REL()}), 'S', 'N')`;
+const GRUPOS = () => `${PRI()}.transacoes_grupos_servico g WHERE g.TRANSACAO = ${T}.CODIGO AND g.FILIAL = ${T}.FILIAL AND g.GRUPO_SERVICO > 0`;
+const NOMES_GRUPOS = () => `(SELECT GROUP_CONCAT(DISTINCT TRIM(s.NOME) ORDER BY TRIM(s.NOME) SEPARATOR ', ')
+	FROM ${PRI()}.transacoes_grupos_servico g JOIN ${bancoEmpresa.banco('publico')}.cad_sgru s ON s.CODIGO = g.GRUPO_SERVICO
+	WHERE g.TRANSACAO = ${T}.CODIGO AND g.FILIAL = ${T}.FILIAL)`;
 const nomePub = (tabela, chave, coluna, campo = 'DESCRICAO') => `(SELECT x.${campo} FROM ${bancoEmpresa.banco('publico')}.${tabela} x WHERE x.${chave} = ${T}.${coluna} LIMIT 1)`;
 const TAB_PRECOS = () => nomePub('tab_precos', 'CODIGO', 'TAB_PRECOS');
 const NCM = () => nomePub('class_fiscal', 'CODIGO', 'CLASS_FISCAL', 'NCM');
@@ -62,9 +69,22 @@ function campos() {
 		estoque: { rotulo: 'Estoque movimentado', grupo: 'Estoque', tipo: 'lista', valorTexto: true, sql: `${T}.ESTOQUE` },
 		produtos: { rotulo: 'Aceita produtos', grupo: 'Uso na nota', tipo: 'sn', sql: sn('PRODUTOS') },
 		servicos: { rotulo: 'Aceita serviços', grupo: 'Uso na nota', tipo: 'sn', sql: sn('SERVICOS') },
+		grupo_servico: {
+			rotulo: 'Grupo de serviço aceito', grupo: 'Uso na nota', tipo: 'lista', sql: `${T}.CODIGO`,
+			emLista: (p) => `EXISTS (SELECT 1 FROM ${GRUPOS()} AND g.GRUPO_SERVICO IN (${p}))`,
+			semValor: `NOT EXISTS (SELECT 1 FROM ${GRUPOS()})`,
+			ajuda: 'Grupos de serviço que a transação aceita; "sem valor" = aceita todos os grupos.',
+		},
 		series: { rotulo: 'Séries', grupo: 'Uso na nota', tipo: 'texto', sql: `COALESCE(${SERIES()}, '')`, ajuda: 'Nomes das séries (até cinco) que a transação usa.' },
 		tributa: { rotulo: 'Calcula tributos', grupo: 'Fiscal', tipo: 'sn', sql: sn('TRIBUT') },
 		referenciar: { rotulo: 'Exige nota referenciada', grupo: 'Fiscal', tipo: 'sn', sql: sn('REFERENCIAR') },
+		cfop_relacionado: {
+			rotulo: 'CFOP do documento relacionado', grupo: 'Fiscal', tipo: 'lista', sql: `${T}.CODIGO`,
+			emLista: (p) => `EXISTS (SELECT 1 FROM ${REL()} AND r.CFOP_DESTINO IN (${p}))`,
+			semValor: `NOT EXISTS (SELECT 1 FROM ${REL()})`,
+			ajuda: 'CFOP relacional (importação de XML): os 3 últimos dígitos do CFOP do documento recebido (5102 e 6102 → 102).',
+		},
+		tem_cfop_relacional: { rotulo: 'Tem CFOP relacional', grupo: 'Fiscal', tipo: 'sn', sql: TEM_RELACAO(), ajuda: 'A transação tem CFOPs de documento ligados às suas regras (importação de XML).' },
 		cfops: { rotulo: 'Quantidade de CFOPs', grupo: 'Fiscal', tipo: 'numero', sql: QTD_CFOPS, ajuda: 'Quantas das oito regras de CFOP da transação estão preenchidas.' },
 		tipo_pessoa: { rotulo: 'Tipo de pessoa', grupo: 'Fiscal', tipo: 'lista', valorTexto: true, sql: `${T}.TIPO_PESSOA` },
 		transf_impostos: { rotulo: 'Transferência de impostos', grupo: 'Fiscal', tipo: 'sn', sql: sn('TRANSF_IMPOSTOS') },
@@ -125,6 +145,7 @@ function colunas() {
 		tributa: { rotulo: 'Calcula tributos', grupo: 'Fiscal', tipo: 'sn', sql: sn('TRIBUT') },
 		cfops: { rotulo: 'CFOPs', grupo: 'Fiscal', tipo: 'contagem', sql: QTD_CFOPS },
 		relacoes_cfop: { rotulo: 'Relações de CFOP', grupo: 'Fiscal', tipo: 'contagem', sql: RELACOES_CFOP() },
+		grupos_servico: { rotulo: 'Grupos de serviço', grupo: 'Uso na nota', tipo: 'texto', sql: NOMES_GRUPOS() },
 		gerar_bi: { rotulo: 'BI', grupo: 'Outros', tipo: 'sn', sql: sn('GERAR_BI') },
 		faturar_automatico: { rotulo: 'Faturar automático', grupo: 'Outros', tipo: 'sn', sql: sn('FATURAR_AUTOMATICO') },
 		tipo_pessoa: { rotulo: 'Tipo de pessoa', grupo: 'Fiscal', tipo: 'texto', sql: casos('TIPO_PESSOA', TIPO_PESSOA) },
@@ -177,6 +198,23 @@ async function nomesEmpresas(codigos) {
 	return Object.fromEntries(linhas.map((l) => [Number(l.codigo), l.nome]));
 }
 
+/** Opções do "CFOP do documento relacionado": os finais de 3 dígitos das regras de CFOP, com a descrição da de menor código. */
+async function finaisCfop() {
+	const linhas = await principal.query(`SELECT TRIM(CFOP) sufixo, MIN(CODIGO) codigo FROM ${bancoEmpresa.banco('publico')}.regras_cfop
+		WHERE TRIM(CFOP) REGEXP '^[0-9]{3}$' GROUP BY TRIM(CFOP) ORDER BY TRIM(CFOP)`, { type: QueryTypes.SELECT });
+	if (!linhas.length) return [];
+	const descricoes = await principal.query(`SELECT CODIGO codigo, DESCRICAO descricao FROM ${bancoEmpresa.banco('publico')}.regras_cfop WHERE CODIGO IN (:lista)`,
+		{ replacements: { lista: linhas.map((l) => l.codigo) }, type: QueryTypes.SELECT });
+	const porCodigo = Object.fromEntries(descricoes.map((d) => [Number(d.codigo), d.descricao]));
+	return linhas.map((l) => ({ valor: Number(l.sufixo), texto: `x.${l.sufixo} - ${porCodigo[Number(l.codigo)] || ''}`.trim() }));
+}
+
+/** Opções do "Grupo de serviço aceito" (cad_sgru). */
+async function gruposServico() {
+	const linhas = await principal.query(`SELECT CODIGO codigo, TRIM(NOME) nome FROM ${bancoEmpresa.banco('publico')}.cad_sgru ORDER BY TRIM(NOME)`, { type: QueryTypes.SELECT });
+	return linhas.map((l) => ({ valor: Number(l.codigo), texto: `${l.codigo} - ${l.nome}` }));
+}
+
 const doMapa = (mapa) => Object.entries(mapa).map(([valor, texto]) => ({ valor, texto }));
 
 /** GET /transacoes/filtros — campos, operadores, opções das listas e filtros prontos. */
@@ -184,7 +222,7 @@ async function catalogo(req, res) {
 	try {
 		const lista = (await empresas(req)).map((e) => ({ valor: Number(e.codigo), texto: `${e.codigo} - ${e.nome}${e.ativo === 'N' ? ' (inativa)' : ''}` }));
 		const opcoes = {
-			filial: lista, tipo: doMapa(TIPOS), ent_sai: doMapa(ENT_SAI), cli_for: doMapa(CLI_FOR), estoque: doMapa(ESTOQUE),
+			filial: lista, cfop_relacionado: await finaisCfop(), grupo_servico: await gruposServico(), tipo: doMapa(TIPOS), ent_sai: doMapa(ENT_SAI), cli_for: doMapa(CLI_FOR), estoque: doMapa(ESTOQUE),
 			gera_credito: doMapa(GERA_CREDITO), tipo_pessoa: doMapa(TIPO_PESSOA),
 			...Object.fromEntries(LISTAS.map((c) => [c.toLowerCase(), doMapa(VALORES(c))])),
 		};

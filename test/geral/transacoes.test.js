@@ -76,6 +76,7 @@ function bancoDuplicacao() {
 		if (/information_schema\.COLUMNS/.test(sql)) return ['ID', 'FILIAL', 'CODIGO', 'NOME', 'CFOP01', 'SINCRONIZADO', 'IMPORTACAO_ID', 'TIPO_PESSOA'].map((coluna) => ({ coluna }));
 		if (/^INSERT INTO transacoes /.test(sql.trim())) return [99, 1];
 		if (/INSERT INTO relacao_cfop_transacao/.test(sql)) return [0, 3];
+		if (/FROM transacoes_grupos_servico/.test(sql) && /^SELECT/.test(sql.trim())) return [{ grupo: 8, item: 1 }, { grupo: 3, item: 4 }];
 		if (/INSERT INTO transacoes_grupos_servico/.test(sql)) return [0, 2];
 		if (/COUNT\(\*\) qtd/.test(sql)) return [{ qtd: 0 }];
 		return [];
@@ -129,6 +130,12 @@ describe('Duplicar transação', () => {
 		expect(nome[1].replacements).toEqual({ nome: 'Venda (cópia)', id: 99 });
 		const cfops = principal.query.mock.calls.find(([sql]) => /INSERT INTO relacao_cfop_transacao/.test(sql));
 		expect(cfops[1].replacements).toEqual({ filial: 1, origem: 12, codigo: 31 });
+		// Cópia limpa: sem repetidos e sem relações sem regra (origem 0); grupos sem repetir, item renumerado 1..n
+		expect(cfops[0]).toMatch(/SELECT DISTINCT/);
+		expect(cfops[0]).toMatch(/CFOP_ORIGEM > 0/);
+		const grupos = principal.query.mock.calls.find(([sql]) => /INSERT INTO transacoes_grupos_servico/.test(sql));
+		expect(grupos[0]).toMatch(/\(:codigo, :filial, 1, :g0\), \(:codigo, :filial, 2, :g1\)/);
+		expect(grupos[1].replacements).toMatchObject({ g0: 8, g1: 3, codigo: 31, filial: 1 });
 		// Tudo na mesma transação de banco
 		expect(principal.transaction).toHaveBeenCalledTimes(1);
 		expect(insert[1].transaction).toBe('trx');
