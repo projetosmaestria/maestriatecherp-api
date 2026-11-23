@@ -8,6 +8,11 @@ router.get('/', verificarjwt, (req, res) => {
 	status.index(req, res);
 });
 
+/* GET status/filtros: campos, operadores e filtros prontos do filtro avançado da listagem */
+router.get('/filtros', verificarjwt, (req, res) => {
+	status.filtros(req, res);
+});
+
 /* GET status */
 router.get('/:id', verificarjwt, (req, res) => {
 	status.read(req, res);
