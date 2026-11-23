@@ -210,12 +210,14 @@ async function gravarEntrada(ctx, { quantidade, fornecedorId = 0, usuarioId = 0 
 /**
  * Entrada de quantidade na operação (Tdm_operacao.AdicionarEntrada). Célula externa exige o fornecedor; com
  * APONTA_MAIS_QUE_OP = 'N', a entrada (e a soma das entradas) não passa da quantidade da OP. 400 nas validações,
- * como antes (contrato do aplicativo).
+ * como antes (contrato do aplicativo). Respeita a ordem das operações (ORDENACAO_APONTAMENTO_OPER: 422 com
+ * operacoes_pendentes, como iniciar/finalizar) e não tira a operação PAUSADA da pausa (a retomada é outra ação).
  */
 async function criarEntrada(ctx, { quantidade, fornecedorId = 0, usuarioId = 0 }, p, t) {
 	exigirOpAberta(ctx);
 	if (!(quantidade > 0)) throw new ErroApontamento(400, 'Quantidade inválida.');
 	if (ctx.CELULA_TIPO === 'E' && !fornecedorId) throw new ErroApontamento(400, 'O fornecedor deve ser informado. Verifique!');
+	await conferirOrdem(ctx, p, t);
 	if (!p.apontaMaisQueOp) {
 		const qtdOp = numero(ctx.PRODUCAO_QTDE);
 		if (quantidade > qtdOp) throw new ErroApontamento(400, 'Atenção, esta quantidade é maior que a produção. Verifique!');
@@ -224,7 +226,7 @@ async function criarEntrada(ctx, { quantidade, fornecedorId = 0, usuarioId = 0 }
 	}
 	const entrada = await gravarEntrada(ctx, { quantidade, fornecedorId, usuarioId }, t);
 	let situacao = null;
-	if (ctx.SITUACAO !== SIT.ANDAMENTO) situacao = await definirSituacao(ctx, SIT.ANDAMENTO, t);
+	if (![SIT.ANDAMENTO, SIT.PAUSADA].includes(ctx.SITUACAO)) situacao = await definirSituacao(ctx, SIT.ANDAMENTO, t);
 	return { ...entrada, situacao };
 }
 
@@ -521,6 +523,8 @@ async function gerarContaPagar(ctx, { idApontamento, fornecedorId, produzido }, 
  * de empenho (o mesmo de onde o encerramento baixa), e soma a quantidade ao PERDIDO do empenho. O encerramento da OP
  * desconta o que já foi baixado como perda (COMPLEMENTO 'Perda no apontamento...') para não baixar duas vezes.
  * Sem componente na OP ou sem setor no empenho: 422. Componente com lote/série: a rotina de estoque recusa (422).
+ * apon_perda com o significado do desktop (AjustesEmpenho.pas): PRODUTO_ORIGINAL = componente que se perdeu e
+ * PRODUTO_PERDA = produto destino da perda; no apontamento não há destino, então é o próprio componente.
  */
 async function registrarPerda(ctx, { produto, quantidade, motivoId, usuarioId = 0, req = null, momento = agora() }, t) {
 	const produtoPerda = numero(produto);
@@ -556,7 +560,7 @@ async function registrarPerda(ctx, { produto, quantidade, motivoId, usuarioId = 
 	if (await temColuna('apon_perda', 'USUARIO_ID')) extras.USUARIO_ID = numero(usuarioId) || null;
 	if (await temColuna('apon_perda', 'DATA_HORA')) extras.DATA_HORA = momento.dataHora;
 	const colunas = ['ITEM', 'PRODUCAO', 'PRODUTO_ORIGINAL', 'PRODUTO_PERDA', 'QTDE', 'LOTE', 'MOTIVO', ...Object.keys(extras)];
-	const valores = { ITEM: numero(prox && prox.item) || 1, PRODUCAO: ctx.PRODUCAO, PRODUTO_ORIGINAL: numero(ctx.PRODUTO), PRODUTO_PERDA: produtoPerda, QTDE: qtd,
+	const valores = { ITEM: numero(prox && prox.item) || 1, PRODUCAO: ctx.PRODUCAO, PRODUTO_ORIGINAL: produtoPerda, PRODUTO_PERDA: produtoPerda, QTDE: qtd,
 		LOTE: ctx.LOTE || null, MOTIVO: numero(motivo.CODIGO), ...extras };
 	await exec(`INSERT INTO ${PROD()}.apon_perda (${colunas.join(', ')}) VALUES (${colunas.map((c) => `:${c}`).join(', ')})`, valores, t);
 	return { item: valores.ITEM, produto: produtoPerda, descricao: emp.descricao, quantidade: qtd, motivo: motivo.DESCRICAO, setor: numero(emp.setor), mvto: mov ? mov.codigo : null };

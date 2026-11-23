@@ -15,7 +15,8 @@ router.get('/', verificarjwt, (req, res) => {
 });
 
 // Tela PPCP > Ordens de produção: listagem com filtros, filtro avançado e colunas escolhidas (424.01)
-router.get('/lista', verificarjwt, exigir('424.01'), consulta.lista);
+// Também com 1038.01: a busca de OP do Ajuste de empenho usa esta lista (consulta de modal de busca não é bloqueada)
+router.get('/lista', verificarjwt, exigir(['424.01', '1038.01']), consulta.lista);
 router.get('/filtros', verificarjwt, exigir('424.01'), filtros.catalogo);
 
 // Formulário da OP (criar, editar, duplicar), pelo serviço único services/ppcp/ordem_producao.js (rotas fixas antes de /:id)
@@ -38,6 +39,18 @@ router.get('/:id/pedidos', verificarjwt, exigir('424.01'), consulta.pedidos);
 router.get('/:id/ordem_servico', verificarjwt, exigir('424.01'), consulta.ordemServico);
 router.get('/:id/albuns', verificarjwt, exigir('424.01'), consulta.albuns);
 router.get('/:id/encerramento', verificarjwt, exigir('424.06'), require('../../controllers/ppcp/ordens_producao_encerramento').previaHttp);
+
+// PPCP > Ajuste de empenho (1038): empenho da OP sem encerrar, pelo serviço único services/ppcp/ajuste_empenho.js
+const empenho = require("../../controllers/ppcp/ajuste_empenho");
+router.get('/:id/empenho', verificarjwt, exigir('1038.01'), empenho.ler);
+router.get('/:id/empenho/historico', verificarjwt, exigir('1038.01'), empenho.historico);
+router.get('/:id/empenho/componentes/:item/lotes', verificarjwt, exigir('1038.01'), empenho.lotes);
+router.put('/:id/empenho', verificarjwt, exigir('1038.02'), empenho.gravar);
+router.post('/:id/empenho/componentes', verificarjwt, exigir('1038.03'), empenho.incluirComponente);
+router.put('/:id/empenho/componentes/:item', verificarjwt, exigir('1038.03'), empenho.trocarComponente);
+router.delete('/:id/empenho/componentes/:item', verificarjwt, exigir('1038.03'), empenho.excluirComponente);
+router.post('/:id/empenho/perdas', verificarjwt, exigir('1038.04'), empenho.registrarPerda);
+router.delete('/:id/empenho/perdas/:item', verificarjwt, exigir('1038.04'), empenho.removerPerda);
 router.get('/:id/relatorio',verificarjwt, exigir('424.04'), acoes.relatorio);
 router.get('/:id/etiquetas', verificarjwt, exigir('400.08'), acoes.etiquetasInfo);
 router.post('/:id/etiquetas', verificarjwt, exigir('400.08'), acoes.etiquetasRegistrar);

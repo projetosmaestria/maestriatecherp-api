@@ -28,6 +28,8 @@ const { ErroEstoque } = require('./erro');
  *   await lotesPedidoCompra({ ordem, acao }, opcoes)   lotes do pedido de compra ao baixar/alterar/reabrir
  *   await concluirLotesMontagem({ lote, componentes, acabados }, opcoes)   lotes do lote de montagem finalizado
  *   await apagarLotesMontagem({ lote, item? }, opcoes)   lotes/séries do lote de montagem excluído (sem produção)
+ *   await gravarLotesEmpenho({ producao, item, lotes }, opcoes)   lotes do ajuste de empenho da OP (lotes_series_empenho;
+ *                                           sem lotes, apaga os do item; não mexe em saldo)
  *
  * mov = {
  *   tipo: 'F' | 'P' | 'PU' | 'A' | ...     (mvto_produtos.TIPO)
@@ -651,6 +653,15 @@ async function apagarLotesMontagem(dados, opcoes = {}) {
 	return lotesServico.apagarMontagem(ambiente(opcoes), dados);
 }
 
+/**
+ * Lotes do ajuste de empenho da OP (PPCP > Ajuste de empenho, services/ppcp/ajuste_empenho.js): troca os lotes do item
+ * em lotes_series_empenho ({ producao, item, lotes: [{ lote_serie, quantidade, tipo: 'U' | 'P' }] }; lista vazia apaga).
+ * Não mexe em saldo: o encerramento da OP baixa por esses lotes. Ver lotes.gravarEmpenho.
+ */
+async function gravarLotesEmpenho(dados, opcoes = {}) {
+	return lotesServico.gravarEmpenho(ambiente(opcoes), dados);
+}
+
 /** Resposta padrão do erro da rotina (422/409) para os controllers; devolve true quando tratou. */
 function responderErro(res, erro) {
 	if (!(erro instanceof ErroEstoque)) return false;
@@ -660,5 +671,5 @@ function responderErro(res, erro) {
 
 module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
-	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, apagarLotesMontagem, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
+	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, apagarLotesMontagem, gravarLotesEmpenho, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };

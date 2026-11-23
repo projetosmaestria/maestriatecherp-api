@@ -336,6 +336,28 @@ async function apagarReservaOrca(amb, { orcamento = 0, producao = 0 } = {}) {
 }
 
 /**
+ * Lotes do ajuste de empenho da OP (lotes_series_empenho: TIPO 1 utilizado, 2 perdido; ITEM = ajuste_empenho.ITEM com
+ * 3 dígitos; QTDE_SEPARADA 0), como o desktop (u_SelectLoteSerieApontamento.pas apaga e regrava os lotes do item). Os
+ * lotes já vêm conferidos pelo serviço do ajuste (services/ppcp/ajuste_empenho.js: saldo no setor e soma igual ao
+ * utilizado + perdido). Não mexe em saldo: quem baixa é o encerramento da OP. Sem `lotes`, só apaga os do item.
+ */
+async function gravarEmpenho(amb, { producao, item, lotes = [] }) {
+	producao = parseInt(producao, 10) || 0;
+	item = parseInt(item, 10) || 0;
+	if (!producao || !item) throw new Error('gravarEmpenho: informe a ordem de produção e o item.');
+	await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_empenho WHERE LIG_ID_PRODUCAO = :producao AND TRIM(ITEM) + 0 = :item`, { producao, item });
+	let sequencia = 0;
+	for (const l of lotes || []) {
+		sequencia += 1;
+		await amb.exec(`INSERT INTO ${amb.PRI}.lotes_series_empenho (LIG_ID_PRODUCAO, ITEM, SEQUENCIA, LOTE_SERIE, QTDE_SEPARADA, QTDE_UTILIZADO, QTDE_DIFERENCA, TIPO)
+			VALUES (:producao, :item, :sequencia, :lote, 0, :quantidade, 0, :tipo)`, {
+			producao, item: String(item).padStart(3, '0'), sequencia, lote: parseInt(l.lote_serie ?? l.lote_serie_id, 10) || 0, quantidade: arred(l.quantidade), tipo: l.tipo === 'P' ? 2 : 1,
+		});
+	}
+	return sequencia;
+}
+
+/**
  * Lotes do pedido de compra (lotes_series_comp e lotes_series_ped_fatur), como o desktop (ORCA_PED_COMPRA.pas):
  *   'baixar' / 'alterar' (Baixar1Click 6236-6305, CadOrdemCompras.btnGravarClick 2113-2134): os lotes/séries criados
  *       na separação do pedido, sem movimento (QTDE_MOV <= 0) e sem linha de estoque nos setores, saem do cadastro;
@@ -617,7 +639,7 @@ async function separarCompra(amb, { ordem, fornecedor = 0, itens = [], opcoes = 
 
 module.exports = {
 	preparar, conferirDistribuicao, repartir, normalizar, configuracao, produtoControla, reservarMovint, apagarMovint, TIPOS,
-	apagarReservaOrca, reservarOrca, sqlReservaPedidos, lotesPedidoCompra, concluirMontagem, apagarMontagem, separarCompra,
+	apagarReservaOrca, reservarOrca, sqlReservaPedidos, lotesPedidoCompra, concluirMontagem, apagarMontagem, separarCompra, gravarEmpenho,
 };
 
 /* ------------------------------------------------------------------------------------------------------------------

@@ -378,7 +378,9 @@ async function gerar(ctx) {
         });
         if (perdido) {
           const componentes = ESTRUTURA[chave];
-          perdas.push({ PRODUCAO: codigo, PRODUTO_ORIGINAL: produto[chave], PRODUTO_PERDA: comp(u.escolher(componentes)[0]), QTDE: 1, LOTE: null, MOTIVO: u.inteiro(1, MOTIVOS_PERDA.length - 1) });
+          // apon_perda como o desktop: PRODUTO_ORIGINAL = componente perdido, PRODUTO_PERDA = destino (no apontamento, o próprio componente)
+          const componentePerdido = comp(u.escolher(componentes)[0]);
+          perdas.push({ PRODUCAO: codigo, PRODUTO_ORIGINAL: componentePerdido, PRODUTO_PERDA: componentePerdido, QTDE: 1, LOTE: null, MOTIVO: u.inteiro(1, MOTIVOS_PERDA.length - 1) });
         }
       }
       // Paradas: algumas nas encerradas (já fechadas) e a aberta da operação pausada
@@ -393,7 +395,7 @@ async function gerar(ctx) {
     const perdasOp = perdas.filter((p) => p.PRODUCAO === codigo);
     ESTRUTURA[chave].forEach(([c, q], i) => {
       const quantidade = r4(q * qtd);
-      const perdido = perdasOp.filter((p) => p.PRODUTO_PERDA === comp(c)).reduce((s, p) => s + p.QTDE, 0);
+      const perdido = perdasOp.filter((p) => p.PRODUTO_ORIGINAL === comp(c)).reduce((s, p) => s + p.QTDE, 0);
       const utilizado = tipo === 'E' ? r4(quantidade + perdido) : tipo === 'A' ? r4(quantidade * (feitas / etapas.length)) : 0;
       empenhos.push({ PRODUCAO: codigo, PRODUTO: comp(c), ITEM: i + 1, CUSTO: custos[comp(c)] || 0, QUANTIDADE: quantidade, UTILIZADO: utilizado, PERDIDO: perdido, DEVOLVIDO: 0, SUBST: 0, PROD_SUBST: 0, QTDE_PROD: tipo === 'E' ? qtd : 0, LOTE_PRODUTO: '0', SETOR: 2, ULTIMO_VALOR: null });
     });

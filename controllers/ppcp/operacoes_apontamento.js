@@ -388,8 +388,9 @@ module.exports.resumo = async function (req, res) {
 			consultar(`SELECT x.ID_PARADA id, x.LIG_ID_STATUS motivo_id, TRIM(s.DESCRICAO) motivo, s.COR cor, DATE_FORMAT(x.DATA_INICIO, '%Y-%m-%d') data_inicio, x.HORA_INICIO hora_inicio, x.HORA_FIM hora_fim
 				${await usuario('apontamento_parada', 'x')}
 				FROM apontamento_parada x LEFT JOIN ${PUB()}.cad_status s ON s.CODIGO = x.LIG_ID_STATUS WHERE x.LIG_ID_OPERACAO = :cb ORDER BY x.ID_PARADA DESC`, { cb }),
-			consultar(`SELECT ap.ITEM item, ap.PRODUTO_PERDA produto, TRIM(pr.DESCRICAO) descricao, ap.QTDE quantidade, TRIM(m.DESCRICAO) motivo
-				FROM apon_perda ap LEFT JOIN ${PUB()}.cad_prod pr ON pr.CODIGO = ap.PRODUTO_PERDA LEFT JOIN motivo_perda m ON m.CODIGO = ap.MOTIVO
+			// apon_perda como o desktop: PRODUTO_ORIGINAL = componente perdido, PRODUTO_PERDA = produto destino
+			consultar(`SELECT ap.ITEM item, ap.PRODUTO_ORIGINAL produto, TRIM(pr.DESCRICAO) descricao, ap.QTDE quantidade, TRIM(m.DESCRICAO) motivo
+				FROM apon_perda ap LEFT JOIN ${PUB()}.cad_prod pr ON pr.CODIGO = ap.PRODUTO_ORIGINAL LEFT JOIN motivo_perda m ON m.CODIGO = ap.MOTIVO
 				WHERE ap.PRODUCAO = :producao ORDER BY ap.ITEM`, { producao: op.producao }).catch(() => []),
 		]);
 		const retalhos = await consultar(`SELECT ar.ID id, ar.PRODUTO_ENGENHARIA produto, TRIM(pr.DESCRICAO) descricao, ar.QTDE quantidade, ar.UNIDADE unidade, ar.DIMENSOES dimensoes,
