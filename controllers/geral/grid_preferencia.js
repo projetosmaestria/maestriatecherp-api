@@ -90,6 +90,15 @@ const TELAS = {
 	// Cadastros > Transações
 	transacoes: () => {
 		const f = require('./transacoes_filtros');
+	},
+	// Cadastros > Colaboradores > Grupos de usuários
+	grupos_usuario: () => {
+		const f = require('./grupo_usuario_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Compras > Cadastros > Departamentos
+	departamentos: () => {
+		const f = require('../compra/departamento_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Parâmetros > Configurações de etiquetas (modelos)

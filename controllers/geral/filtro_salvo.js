@@ -85,6 +85,14 @@ const TELAS = {
 		const f = require('./transacoes_filtros');
 		return { nome: 'Transações', campos: f.campos(), permitido: f.permitido };
 	},
+	grupos_usuario: () => {
+		const f = require('./grupo_usuario_filtros');
+		return { nome: 'Grupos de usuários', campos: f.campos(), permitido: f.permitido };
+	},
+	departamentos: () => {
+		const f = require('../compra/departamento_filtros');
+		return { nome: 'Departamentos', campos: f.campos(), permitido: f.permitido };
+	},
 	// Parâmetros > Configurações de etiquetas (modelos)
 	modelos_etiqueta: () => {
 		const f = require('./etiqueta_filtros');
