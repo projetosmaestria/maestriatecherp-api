@@ -63,6 +63,7 @@ const ETAPAS = [
   ['Aniversariantes: nascimento/fundação de clientes, contatos e sócios (hoje, semana, virada do ano, sem data)', require('./dados/aniversariantes')],
   ['Níveis de margem e margens adicionais: LBV por tabela, produtos com nível, margem ligada a produto e inativas', require('./dados/margens_niveis')],
   ['Tabelas de preços: base com reajuste, inativas, níveis, preços, promoções, colaboradora liberada e pedidos', require('./dados/tabelas_precos')],
+  ['Cadastro de transações: regras de CFOP de exemplo e transações com faturar automático, transferência com entrada na empresa 2, permuta, custo personalizado e complemento de ICMS ST (pela API)', require('./dados/transacoes_cadastro')],
   ['Desbloqueio de produtos: transações que bloqueiam, notas de entrada pela API, margens, indexado, caixa e composto', require('./dados/precos_desbloqueio')],
   ['Reajuste de preços: caixa com código de unidade, margem em outra tabela, promoções marcadas e nível', require('./dados/precos_reajuste')],
   ['Caixa/balcão: contas dos colaboradores, sessões abertas, fechadas e encerradas pela API (baixas no caixa, transferências, estornos)', require('./dados/caixa_balcao')],

@@ -78,7 +78,9 @@ async function gerar(ctx) {
   id.transacao.push(modelos.S);
   for (const [i, [nome, natureza, tipo, entSai, cliFor]] of TRANSACOES.entries()) {
     if (i === 0 || i === 7) continue;
-    const corpo = { duplicar_de: modelos[entSai], filial: ctx.empresa, nome, natureza, tipo, ent_sai: entSai, cli_for: cliFor, ativa: i === 16 ? 'N' : 'S', centro_custo: 0, depart: entSai === 'S' ? 1 : 2, setor: entSai === 'S' ? 1 : 2, serie1: i === 2 ? 2 : 1, serie2: 0, serie3: 0, serie4: 0, serie5: 0 };
+    const corpo = { duplicar_de: modelos[entSai], filial: ctx.empresa, nome, natureza, tipo, ent_sai: entSai, cli_for: cliFor, ativa: i === 16 ? 'N' : 'S', centro_custo: 0, depart: entSai === 'S' ? 1 : 2, setor: entSai === 'S' ? 1 : 2, serie1: i === 2 ? 2 : 1, serie2: 0, serie3: 0, serie4: 0, serie5: 0,
+      // Permuta: a transação de venda do faturamento de saída é obrigatória (a venda modelo, código 1)
+      ...(tipo === 'P' ? { trans_permuta: 1 } : {}) };
     const r = await u.api('POST', '/transacoes', corpo);
     id.transacao.push(u.idDe(r));
   }

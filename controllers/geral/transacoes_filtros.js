@@ -4,6 +4,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const principal = require('../../databases/sq_principal');
 const filiais = require('../../utils/filiais_usuario');
 const { colunaNomeEmpresa } = require('../compra/setor_filtros');
+const regras = require('../../utils/transacao_regras');
 
 /*
  * Filtro avançado e colunas da grid da listagem de Cadastros > Transações (controllers/geral/transacoes.js, tela=1).
@@ -32,6 +33,14 @@ const NOTAS = () => `(SELECT COUNT(*) FROM ${PRI()}.cad_nf n WHERE n.TRANSACAO =
 const PEDIDOS = () => `(SELECT COUNT(*) FROM ${PRI()}.cad_orca o WHERE o.TRANSACAO = ${T}.CODIGO AND o.FILIAL = ${T}.FILIAL)`;
 const VENDEDORES = () => `(SELECT COUNT(*) FROM ${PRI()}.transacoes_vendedor v WHERE v.COD_TRANSACAO = ${T}.CODIGO AND v.EMPRESA = ${T}.FILIAL)`;
 const RELACOES_CFOP = () => `(SELECT COUNT(*) FROM ${PRI()}.relacao_cfop_transacao r WHERE r.CODIGO_TRANSACAO = ${T}.CODIGO AND r.FILIAL = ${T}.FILIAL)`;
+const nomePub = (tabela, chave, coluna, campo = 'DESCRICAO') => `(SELECT x.${campo} FROM ${bancoEmpresa.banco('publico')}.${tabela} x WHERE x.${chave} = ${T}.${coluna} LIMIT 1)`;
+const TAB_PRECOS = () => nomePub('tab_precos', 'CODIGO', 'TAB_PRECOS');
+const NCM = () => nomePub('class_fiscal', 'CODIGO', 'CLASS_FISCAL', 'NCM');
+const PROJETO = () => nomePub('projeto', 'ID_PROJETO', 'PROJETO_ID');
+const ENTRADA_DESTINO = `IF(${T}.FILIAL_DESTINO > 0, 'S', 'N')`;
+// Listas do cadastro (mesmos valores e textos do formulário, utils/transacao_regras.js)
+const VALORES = (coluna) => regras.POR_COLUNA[coluna].valores;
+const LISTAS = ['INTEGRACAO', 'TOTAL_NF', 'CUSTO', 'MOV_SALDO', 'CONTROLE_SUCATA', 'EXIG_ISS', 'CALCULO_GUIA_GNRE'];
 const casos = (coluna, mapa) => `(CASE ${T}.${coluna} ${Object.entries(mapa).map(([v, t]) => `WHEN '${v}' THEN '${t.replace(/'/g, "''")}'`).join(' ')} ELSE ${T}.${coluna} END)`;
 
 /** Campos do filtro avançado (campos úteis do cadastro, inclusive os que não aparecem na grid). */
@@ -63,6 +72,29 @@ function campos() {
 		faturar_automatico: { rotulo: 'Faturar automático', grupo: 'Outros', tipo: 'sn', sql: sn('FATURAR_AUTOMATICO') },
 		expedicao: { rotulo: 'Expedição', grupo: 'Outros', tipo: 'sn', sql: sn('EXPEDICAO') },
 		gerar_cte: { rotulo: 'Gera CT-e', grupo: 'Outros', tipo: 'sn', sql: sn('GERAR_CTE') },
+		considerar_origem: { rotulo: 'Considerar os dados da nota de origem', grupo: 'Fiscal', tipo: 'sn', sql: sn('CONSIDERAR_ORIGEM') },
+		referenciar_devolucao: { rotulo: 'Referenciar devolução', grupo: 'Fiscal', tipo: 'sn', sql: sn('REFERENCIAR_DEVOLUCAO') },
+		creditar_tributo: { rotulo: 'Creditar tributos', grupo: 'Fiscal', tipo: 'sn', sql: sn('CREDITAR_TRIBUTO') },
+		exig_iss: { rotulo: 'Exigibilidade do ISS', grupo: 'Fiscal', tipo: 'lista', valorTexto: true, sql: `${T}.EXIG_ISS` },
+		calculo_guia_gnre: { rotulo: 'Calcular a guia GNRE', grupo: 'Fiscal', tipo: 'lista', valorTexto: true, sql: `COALESCE(${T}.CALCULO_GUIA_GNRE, 'ICMS')` },
+		class_fiscal: { rotulo: 'Classificação fiscal (NCM)', grupo: 'Fiscal', tipo: 'texto', sql: `COALESCE(${NCM()}, '')` },
+		nota_de_ajuste: { rotulo: 'Nota de ajuste', grupo: 'Fiscal', tipo: 'sn', sql: sn('NOTA_DE_AJUSTE') },
+		transmite_sefaz: { rotulo: 'Transmitir ao SEFAZ automaticamente', grupo: 'Fiscal', tipo: 'sn', sql: sn('TRANSMITE_SEFAZ_AUTOMATICAMENTE') },
+		importar_xml_nfe: { rotulo: 'Importar XML da NF-e', grupo: 'Fiscal', tipo: 'sn', sql: sn('IMPORTAR_XML_NFE') },
+		total_nf: { rotulo: 'No valor das parcelas, considerar', grupo: 'Financeiro', tipo: 'lista', valorTexto: true, sql: `${T}.TOTAL_NF` },
+		projeto: { rotulo: 'Projeto', grupo: 'Financeiro', tipo: 'texto', sql: `COALESCE(${PROJETO()}, '')` },
+		comissao: { rotulo: 'Gera comissão', grupo: 'Comissão', tipo: 'sn', sql: sn('COMISSAO') },
+		exigir_indic: { rotulo: 'Exige indicação', grupo: 'Comissão', tipo: 'sn', sql: sn('EXIGIR_INDIC') },
+		integracao: { rotulo: 'Integração de contrato/pedido', grupo: 'Integração', tipo: 'lista', valorTexto: true, sql: `${T}.INTEGRACAO` },
+		custo: { rotulo: 'Recálculo do custo médio', grupo: 'Custos', tipo: 'lista', valorTexto: true, sql: `${T}.CUSTO` },
+		alt_ult_custo: { rotulo: 'Atualiza o último custo', grupo: 'Custos', tipo: 'sn', sql: sn('ALT_ULT_CUSTO') },
+		mov_saldo: { rotulo: 'Saldo/R.M.A. do cliente/fornecedor', grupo: 'Estoque', tipo: 'lista', valorTexto: true, sql: `${T}.MOV_SALDO` },
+		verif_separ_prod: { rotulo: 'Verifica a separação do produto', grupo: 'Estoque', tipo: 'sn', sql: sn('VERIF_SEPAR_PROD') },
+		controle_sucata: { rotulo: 'Controle de sucata', grupo: 'Estoque', tipo: 'lista', valorTexto: true, sql: `COALESCE(${T}.CONTROLE_SUCATA, 'NAO_GERAR')` },
+		gerar_lote_montagem: { rotulo: 'Gera lote de montagem', grupo: 'Estoque', tipo: 'sn', sql: sn('GERAR_LOTE_MONTAGEM') },
+		tab_precos: { rotulo: 'Tabela de preços', grupo: 'Outros', tipo: 'texto', sql: `COALESCE(${TAB_PRECOS()}, '')` },
+		fulfillment: { rotulo: 'Fulfillment', grupo: 'Outros', tipo: 'sn', sql: sn('FULFILLMENT') },
+		entrada_destino: { rotulo: 'Gera faturamento de entrada na empresa destino', grupo: 'Outros', tipo: 'sn', sql: ENTRADA_DESTINO },
 		notas: { rotulo: 'Notas fiscais com a transação', grupo: 'Uso', tipo: 'numero', sql: NOTAS() },
 		pedidos: { rotulo: 'Orçamentos e pedidos com a transação', grupo: 'Uso', tipo: 'numero', sql: PEDIDOS() },
 		vendedores: { rotulo: 'Colaboradores liberados', grupo: 'Uso', tipo: 'numero', sql: VENDEDORES(), ajuda: 'Quantos colaboradores têm a transação liberada (Liberação de transações).' },
@@ -95,6 +127,19 @@ function colunas() {
 		relacoes_cfop: { rotulo: 'Relações de CFOP', grupo: 'Fiscal', tipo: 'contagem', sql: RELACOES_CFOP() },
 		gerar_bi: { rotulo: 'BI', grupo: 'Outros', tipo: 'sn', sql: sn('GERAR_BI') },
 		faturar_automatico: { rotulo: 'Faturar automático', grupo: 'Outros', tipo: 'sn', sql: sn('FATURAR_AUTOMATICO') },
+		tipo_pessoa: { rotulo: 'Tipo de pessoa', grupo: 'Fiscal', tipo: 'texto', sql: casos('TIPO_PESSOA', TIPO_PESSOA) },
+		exig_iss: { rotulo: 'Exigibilidade do ISS', grupo: 'Fiscal', tipo: 'texto', sql: casos('EXIG_ISS', VALORES('EXIG_ISS')) },
+		calculo_guia_gnre: { rotulo: 'Guia GNRE', grupo: 'Fiscal', tipo: 'texto', sql: casos('CALCULO_GUIA_GNRE', VALORES('CALCULO_GUIA_GNRE')) },
+		class_fiscal: { rotulo: 'NCM', grupo: 'Fiscal', tipo: 'texto', sql: NCM() },
+		gera_credito: { rotulo: 'Crédito/débito', grupo: 'Financeiro', tipo: 'texto', sql: casos('GERA_CREDITO', GERA_CREDITO) },
+		total_nf: { rotulo: 'Parcelas consideram', grupo: 'Financeiro', tipo: 'texto', sql: casos('TOTAL_NF', VALORES('TOTAL_NF')) },
+		projeto: { rotulo: 'Projeto', grupo: 'Financeiro', tipo: 'texto', sql: PROJETO() },
+		comissao: { rotulo: 'Comissão', grupo: 'Comissão', tipo: 'sn', sql: sn('COMISSAO') },
+		integracao: { rotulo: 'Integração de pedido', grupo: 'Integração', tipo: 'texto', sql: casos('INTEGRACAO', VALORES('INTEGRACAO')) },
+		custo: { rotulo: 'Recálculo do custo médio', grupo: 'Custos', tipo: 'texto', sql: casos('CUSTO', VALORES('CUSTO')) },
+		controle_sucata: { rotulo: 'Controle de sucata', grupo: 'Estoque', tipo: 'texto', sql: casos('CONTROLE_SUCATA', VALORES('CONTROLE_SUCATA')) },
+		tab_precos: { rotulo: 'Tabela de preços', grupo: 'Outros', tipo: 'texto', sql: TAB_PRECOS() },
+		entrada_destino: { rotulo: 'Entrada na empresa destino', grupo: 'Outros', tipo: 'sn', sql: ENTRADA_DESTINO },
 		notas: { rotulo: 'Notas', grupo: 'Uso', tipo: 'contagem', sql: NOTAS() },
 		pedidos: { rotulo: 'Orçamentos/pedidos', grupo: 'Uso', tipo: 'contagem', sql: PEDIDOS() },
 		vendedores: { rotulo: 'Colaboradores liberados', grupo: 'Uso', tipo: 'contagem', sql: VENDEDORES() },
@@ -141,6 +186,7 @@ async function catalogo(req, res) {
 		const opcoes = {
 			filial: lista, tipo: doMapa(TIPOS), ent_sai: doMapa(ENT_SAI), cli_for: doMapa(CLI_FOR), estoque: doMapa(ESTOQUE),
 			gera_credito: doMapa(GERA_CREDITO), tipo_pessoa: doMapa(TIPO_PESSOA),
+			...Object.fromEntries(LISTAS.map((c) => [c.toLowerCase(), doMapa(VALORES(c))])),
 		};
 		const campos_ = catalogoPublico(campos(), await permitido(req))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))
