@@ -930,9 +930,7 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
                 sg.DESCRICAO AS subgrupo_nome,
                 pm.DESCRICAO AS marca_nome,
                 COALESCE(mp.DESCRICAO, cm.DESCRICAO, '') AS modelo_nome,
-                up.CODIGO_BARRAS AS codigo_barras,
-                e.nome AS enderecamento_nome,
-                e.codigo AS enderecamento_codigo
+                up.CODIGO_BARRAS AS codigo_barras
             FROM pro_orca po
             INNER JOIN ${dbPublico}.cad_prod cp ON cp.CODIGO = po.PRODUTO
             LEFT JOIN ${dbPublico}.cad_pgru cpg ON cpg.CODIGO = cp.GRUPO
@@ -941,14 +939,25 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
             LEFT JOIN ${dbPublico}.modelo_produto mp ON mp.ID = cp.ID_MODELO
             LEFT JOIN ${dbPublico}.cad_mode cm ON cm.CODIGO = cp.ID_MODELO
             LEFT JOIN ${dbPublico}.unid_prod up ON up.PRODUTO = po.PRODUTO AND (up.PADR_SAI = 'S' OR up.PADR_ENT = 'S')
-            LEFT JOIN vinculo_prod_enderecamento vpe ON vpe.produto_id = po.PRODUTO
-            LEFT JOIN enderecamento e ON e.codigo = vpe.enderecamento_id AND e.ativo = 1
             LEFT JOIN movimento_pro_orca mpo ON mpo.orcamento_id = po.ORCAMENTO AND mpo.pro_orca_id = po.CODIGO
             WHERE po.ORCAMENTO = ?
             GROUP BY po.CODIGO
         `;
 
         const [itens] = await database.query(sql, { replacements: [idOrca] });
+
+        // 3.1 Endereço de cada produto (decisão 13 do endereçamento): só endereços ativos do setor de estoque e da empresa
+        // do pedido (sem setor no pedido, só a empresa); o principal, ou sem principal o primeiro pelo nome.
+        // enderecamento_qtd = quantos endereços ativos o produto tem ali.
+        const enderecos = await require('../enderecamento/local_produto').enderecosNoSetor({
+            setor: Number(pedido.setor_id) || 0, filial: empresaId, produtos: itens.map((i) => i.produto_id),
+        });
+        for (const item of itens) {
+            const e = enderecos.get(Number(item.produto_id));
+            item.enderecamento_nome = e ? e.nome : null;
+            item.enderecamento_codigo = e ? e.codigo : null;
+            item.enderecamento_qtd = e ? e.quantidade : 0;
+        }
 
         // 4. Ordenação natural de endereçamento crescente (ex: A1-1 < A1-2 < A2-1)
         itens.sort((a, b) => {

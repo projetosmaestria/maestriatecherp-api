@@ -1,6 +1,34 @@
 const Op = require('sequelize').Op;
 const ProdSetor = require('../../models/compra/produto_setor');
 const helper = require('../../utils/helper.util');
+const localProduto = require('../../services/enderecamento/local_produto');
+const banco = require('../../services/enderecamento/banco');
+const filiais = require('../../utils/filiais_usuario');
+
+/*
+ * GET /prod_setor/saldos?setor=&produtos=1,2,3 — saldo de cada produto no setor de estoque, { data: { produto: saldo } }
+ * (ESTOQUE × fator da linha, fator 0 vale 1; produto sem linha no setor vem com 0, sem 404). Usado pela tela de
+ * Endereços (prévia, Produtos neste endereço e formulário). Setor de empresa não liberada: 404. Até 500 produtos.
+ */
+module.exports.saldos = async function(req, res) {
+	try {
+		const setor = Number(helper.verificarDecodificarPk(req.query.setor)) || 0;
+		const produtos = [...new Set(String(req.query.produtos || '').split(',').map((v) => Number(helper.verificarDecodificarPk(v)) || 0).filter((v) => v > 0))].slice(0, 500);
+		if (!(setor > 0)) return res.status(422).json({ success: false, message: 'Informe o setor de estoque.' });
+		const [s] = await banco.consultar(`SELECT CODIGO, FILIAL FROM ${banco.PRI()}.setores WHERE CODIGO = :setor`, { setor });
+		if (!s || !(await filiais.liberada(req, s.FILIAL))) return res.status(404).json({ success: false, message: 'Setor de estoque não encontrado.' });
+		const data = Object.fromEntries(produtos.map((p) => [p, 0]));
+		if (produtos.length) {
+			const linhas = await banco.consultar(`SELECT PRODUTO produto, SUM(ESTOQUE * IF(FATOR_QTDE > 0, FATOR_QTDE, 1)) saldo FROM ${banco.PRI()}.prod_setor
+				WHERE SETOR = :setor AND PRODUTO IN (:produtos) GROUP BY PRODUTO`, { setor, produtos });
+			for (const l of linhas) data[Number(l.produto)] = Number(l.saldo) || 0;
+		}
+		res.json({ success: true, data });
+	} catch (erro) {
+		console.error('Erro ao consultar os saldos do setor:', erro);
+		res.status(500).json({ success: false, message: 'Erro ao consultar os saldos do setor.' });
+	}
+};
 
 module.exports.findByProdutoSetor = async function(req, res) {
     try {
@@ -122,13 +150,23 @@ module.exports.read = async function(req, res) {
 
 /*
  * Cadastro genérico de prod_setor: só os dados da linha (local do produto, estoque mínimo). O SALDO (ESTOQUE) nunca
- * é gravado aqui — toda alteração de estoque passa pela rotina única (services/estoque/movimento.js).
+ * é gravado aqui — toda alteração de estoque passa pela rotina única (services/estoque/movimento.js). O local do
+ * produto passa pela rotina do local (services/enderecamento/local_produto.js), que grava o histórico
+ * (prod_setor_historico) como o desktop.
  */
 const CAMPOS_LIVRES = ['local_produto', 'estoque_minimo'];
+// Gravação (POST/PUT) com a permissão do desktop "Altera Local do Produto" (009.42); supervisor e restrito passam
+const PERMISSAO_LOCAL = '009.42';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro';
+const semPermissao = (res) => res.status(403).json({
+	success: false,
+	message: `Você não tem permissão para alterar o local do produto no setor.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar Altera Local do Produto (${PERMISSAO_LOCAL})</small>`,
+});
 const SEM_SALDO = 'O saldo do estoque (estoque) não é gravado por esta rota: use o movimento da tela de origem (nota, lote de montagem, produção, acerto), que passa pela rotina de estoque.';
 const informouSaldo = (item) => item && Object.prototype.hasOwnProperty.call(item, 'estoque') && item.estoque !== null && item.estoque !== '';
 
 module.exports.create = async function(req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_LOCAL, req.userId)) return semPermissao(res);
 	try {
 		const body = req.body || {};
 		if (informouSaldo(body) && Number(body.estoque) !== 0) return res.status(422).json({ message: SEM_SALDO, problemas: [{ campo: 'estoque' }] });
@@ -141,7 +179,10 @@ module.exports.create = async function(req, res) {
 		// Unidade de entrada do produto na linha, como o cadastro de produtos do desktop
 		const [ent] = await require('../../databases/sq_principal').query(`SELECT CODIGO, FATOR_QTDE FROM ${require('../../utils/banco_empresa').banco('publico')}.unid_prod WHERE PRODUTO = :produto AND PADR_ENT = 'S' ORDER BY ITEM LIMIT 1`, { replacements: { produto }, type: 'SELECT' });
 		if (ent) Object.assign(dados, { id_unid_prod: ent.CODIGO, fator_qtde: Number(ent.FATOR_QTDE) || 1 });
-		const prod_setor = await ProdSetor.create(dados);
+		const prod_setor = await ProdSetor.create({ ...dados, local_produto: localProduto.limitar(dados.local_produto) });
+		if (localProduto.limitar(dados.local_produto)) {
+			await localProduto.historico({ setor, produto, usuario: req.userId, anterior: '', atual: dados.local_produto });
+		}
 		res.json(prod_setor);
 	} catch (erro) {
 		console.error('Erro ao incluir prod_setor:', erro);
@@ -150,6 +191,7 @@ module.exports.create = async function(req, res) {
 }
 
 module.exports.update = async function(req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_LOCAL, req.userId)) return semPermissao(res);
 	try {
 		const lista = Array.isArray(req.body) ? req.body : [req.body || {}];
 		if (lista.some(informouSaldo)) return res.status(422).json({ success: false, message: SEM_SALDO, problemas: [{ campo: 'estoque' }] });
@@ -159,8 +201,11 @@ module.exports.update = async function(req, res) {
 			const registro = await ProdSetor.findOne({ where });
 			if (!registro) { resultados.push({ produto: item.produto, setor: item.setor, success: false, message: 'Produto não encontrado no setor.' }); continue; }
 			const dados = {};
-			CAMPOS_LIVRES.forEach((c) => { if (item[c] !== undefined) dados[c] = c === 'estoque_minimo' ? Number(item[c]) || 0 : String(item[c] ?? ''); });
+			CAMPOS_LIVRES.forEach((c) => { if (item[c] !== undefined && c !== 'local_produto') dados[c] = Number(item[c]) || 0; });
 			if (Object.keys(dados).length) await registro.update(dados);
+			if (item.local_produto !== undefined) {
+				await localProduto.gravar({ linha: Number(registro.getDataValue('codigo')), local: item.local_produto, usuario: req.userId });
+			}
 			resultados.push({ produto: registro.produto, setor: registro.setor, success: true });
 		}
 		const todos = resultados.every((r) => r.success);

@@ -13,12 +13,14 @@
  *       { tipo: 'qrcode' | 'datamatrix', valor, correcao: 'L'|'M'|'Q'|'H' },
  *       { tipo: 'imagem', origem: 'logo_empresa' | 'arquivo', dados: 'data:image/png;base64,...', ajuste: 'conter'|'preencher' },
  *       { tipo: 'linha', espessura (mm) },            // de (x, y) até (x + largura, y + altura)
- *       { tipo: 'retangulo', espessura, preenchido, raio, cor } ] }
+ *       { tipo: 'retangulo', espessura, preenchido, raio, cor },
+ *       { tipo: 'seta', valor: '{endereco.seta_codigo}' | 'C'|'B'|'D'|'E'|'CD'|'CE'|'BD'|'BE', cor } ] }
+ *         seta desenhada (vetor) apontando para a direção do valor; valor vazio = nada (endereço sem seta)
  */
 const variaveis = require('./variaveis');
 const gabaritos = require('./gabaritos');
 
-const TIPOS = ['texto', 'variavel', 'barras', 'qrcode', 'datamatrix', 'imagem', 'linha', 'retangulo'];
+const TIPOS = ['texto', 'variavel', 'barras', 'qrcode', 'datamatrix', 'imagem', 'linha', 'retangulo', 'seta'];
 const FONTES = ['sans', 'serif', 'mono'];
 const ALINHAMENTOS = ['esquerda', 'centro', 'direita', 'justificado'];
 const VERTICAIS = ['topo', 'meio', 'base'];
@@ -162,6 +164,13 @@ function validarLayout(entrada, { origem, unidade, midia, desconhecidas: tratarD
 				if (!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(e.dados)) problemas.push(`${n}: a imagem deve ser PNG ou JPG`);
 				else if (e.dados.length > MAX_IMAGEM) problemas.push(`${n}: imagem grande demais (até 300 KB)`);
 			}
+		} else if (e.tipo === 'seta') {
+			// Direção fixa (C, B, D, E, CD, CE, BD, BE) ou variável ({endereco.seta_codigo}); vazio no registro = sem seta
+			e.valor = String(bruto.valor ?? '').trim().slice(0, 200);
+			if (!e.valor) problemas.push(`${n}: informe a direção da seta (ex.: {endereco.seta_codigo} ou C, B, D, E, CD, CE, BD, BE)`);
+			else if (!variaveis.usadas(e.valor).length && !variaveis.SETAS[e.valor.toUpperCase()]) problemas.push(`${n}: direção da seta inválida (use C, B, D, E, CD, CE, BD, BE ou uma variável)`);
+			else if (!variaveis.usadas(e.valor).length) e.valor = e.valor.toUpperCase();
+			e.cor = cor(bruto.cor, '#000000');
 		} else if (e.tipo === 'linha' || e.tipo === 'retangulo') {
 			e.espessura = Math.min(Math.max(num(bruto.espessura) || 0.3, 0.05), 20);
 			e.cor = cor(bruto.cor, '#000000');

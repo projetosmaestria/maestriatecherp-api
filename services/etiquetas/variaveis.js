@@ -14,6 +14,8 @@ const ORIGENS = {
 	PEDIDO: { rotulo: 'Pedido', unidades: ['DOCUMENTO', 'VOLUME', 'ITEM', 'QUANTIDADE'] },
 	FATURAMENTO: { rotulo: 'Faturamento (nota fiscal)', unidades: ['DOCUMENTO', 'VOLUME', 'ITEM', 'QUANTIDADE'] },
 	CAIXA: { rotulo: 'Caixa da separação', unidades: ['VOLUME'] },
+	// Endereço do estoque (Compras > Estoque > Endereços, decisão 14 de docs/enderecamento/decisoes.md): uma por endereço
+	ENDERECO: { rotulo: 'Endereço do estoque', unidades: ['DOCUMENTO'] },
 };
 
 const UNIDADES = {
@@ -228,6 +230,22 @@ const CAIXA = [
 	v('caixa.faturada', 'Caixa faturada (Sim/Não)', 'texto', 'Não', { sql: 'caixa_separacao.FATURADA' }),
 ];
 
+// ---------------------------------------------------------------- endereço do estoque (principal.enderecamento)
+// Direções da seta (enum enderecamento.seta), na ordem do cadastro; o desenho sai no elemento "seta" do layout.
+const SETAS = { C: 'Cima', B: 'Baixo', D: 'Direita', E: 'Esquerda', CD: 'Cima e direita', CE: 'Cima e esquerda', BD: 'Baixo e direita', BE: 'Baixo e esquerda' };
+const ENDERECO = [
+	v('endereco.codigo', 'Código do endereço (o que o aplicativo lê no QR Code)', 'numero', '125', { sql: 'enderecamento.codigo' }),
+	v('endereco.nome', 'Nome do endereço', 'texto', 'A1-03', { sql: 'enderecamento.nome' }),
+	v('endereco.area', 'Área', 'texto', 'Depósito – porta-paletes', { sql: 'enderecamento_area.descricao' }),
+	v('endereco.setor', 'Setor de endereçamento', 'texto', 'Rua A', { sql: 'enderecamento_setor.descricao' }),
+	v('endereco.area_setor', 'Área / setor de endereçamento', 'texto', 'Depósito – porta-paletes / Rua A', { sql: 'enderecamento_area.descricao / enderecamento_setor.descricao' }),
+	v('endereco.setor_estoque', 'Setor de estoque', 'texto', 'Depósito', { sql: 'setores.NOME (enderecamento_area.setor_id)' }),
+	v('endereco.empresa', 'Empresa (nome como na tela)', 'texto', 'Exemplo Materiais', { sql: 'empresas: nome reduzido, fantasia ou razão (parâmetro EXIBIR_NOME_FILIAL)' }),
+	v('endereco.empresa_codigo', 'Código da empresa (filial)', 'numero', '1', { sql: 'enderecamento.id_filial' }),
+	v('endereco.seta', 'Seta (texto: Cima, Baixo e direita...)', 'texto', 'Cima e direita', { sql: 'enderecamento.seta' }),
+	v('endereco.seta_codigo', 'Seta (código C, B, D, E, CD, CE, BD ou BE; use no elemento Seta)', 'codigo', 'CD', { sql: 'enderecamento.seta' }),
+];
+
 const comGrupo = (grupo, nivel, lista) => lista.map((x) => ({ ...x, grupo, nivel }));
 
 const DESK_CLIENTE_PEDIDO = { codigo: 'A00', nome: 'A01', apelido: 'A02', endereco: 'A03', cidade_uf: 'A04', documento: 'A05', cep: 'A29', telefone: 'A30', residencial: 'A31', celular: 'A32' };
@@ -263,6 +281,12 @@ const CATALOGO = {
 		...comGrupo('Cliente', 'documento', pessoa('cliente', DESK_CLIENTE_PEDIDO)),
 		...comGrupo('Entrega', 'documento', ENTREGA({}, ENTREGA_PEDIDO_SQL)),
 		...comGrupo('Volume', 'volume', VOLUME),
+		...comGrupo('Empresa', 'documento', EMPRESA),
+		...comGrupo('Textos digitados', 'extra', EXTRAS),
+		...comGrupo('Outros', 'geral', GERAL),
+	],
+	ENDERECO: [
+		...comGrupo('Endereço', 'documento', ENDERECO),
 		...comGrupo('Empresa', 'documento', EMPRESA),
 		...comGrupo('Textos digitados', 'extra', EXTRAS),
 		...comGrupo('Outros', 'geral', GERAL),
@@ -313,4 +337,4 @@ function paraTela(origem, temPermissao = () => true, mensagemPermissao = (c) => 
 	return grupos;
 }
 
-module.exports = { ORIGENS, UNIDADES, CATALOGO, MAPA, RE_VARIAVEL, usadas, aplicar, variavel, exemplos, paraTela };
+module.exports = { ORIGENS, UNIDADES, SETAS, CATALOGO, MAPA, RE_VARIAVEL, usadas, aplicar, variavel, exemplos, paraTela };

@@ -131,7 +131,7 @@ describe('envelope e validação da importação', () => {
 		] });
 		const a = tr.analisar(arq);
 		expect(a.map((m) => m.situacao)).toEqual(['criar', 'recusado', 'recusado', 'recusado']);
-		expect(a[1].problemas).toEqual(expect.arrayContaining(['Informe o nome do modelo', expect.stringMatching(/^Origem inválida/), 'Elemento 1: tipo inválido (use texto, variavel, barras, qrcode, datamatrix, imagem, linha, retangulo)']));
+		expect(a[1].problemas).toEqual(expect.arrayContaining(['Informe o nome do modelo', expect.stringMatching(/^Origem inválida/), 'Elemento 1: tipo inválido (use texto, variavel, barras, qrcode, datamatrix, imagem, linha, retangulo, seta)']));
 		expect(a[2].problemas).toEqual([expect.stringMatching(/variáveis do item .* só valem em modelos com uma etiqueta por item/)]);
 		expect(a[3].problemas).toEqual(['Item do arquivo não é um modelo de etiqueta']);
 	});

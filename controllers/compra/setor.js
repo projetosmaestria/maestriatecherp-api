@@ -68,7 +68,8 @@ const USOS = () => [
 	{ nome: 'empresa(s) que usam o setor', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.empresas_setores WHERE SETOR_ID = :codigo` },
 	{ nome: 'empresa(s) com o setor padrão', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.empresas WHERE :codigo IN (SETOR_PADRAO_SEPAR_PED, SETOR_PADRAO_IMPRESSAO, SETOR_PADRAO_PEDIDO_ID, SETOR_ESTOQUE_MAGENTO_ID)` },
 	{ nome: 'parâmetro(s) do sistema', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.parametros WHERE :codigo IN (SETOR_COMPRA_AUTOMATICA_ID, SETOR_PRODUTO_ACABADO_PCP_ID)` },
-	{ nome: 'endereçamento(s)', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.enderecamento WHERE id_setor = :codigo` },
+	// enderecamento.id_setor é o setor de ENDEREÇAMENTO: o setor de estoque do endereço é o da área dele
+	{ nome: 'endereço(s)', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.enderecamento e JOIN ${PRINCIPAL}.enderecamento_area a ON a.codigo = e.id_area WHERE a.setor_id = :codigo` },
 	{ nome: 'área(s) de endereçamento', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.enderecamento_area WHERE setor_id = :codigo` },
 	{ nome: 'lote(s)/série(s) no setor', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.lote_serie_setor WHERE SETOR = :codigo` },
 	{ nome: 'empenho(s) de produção', sql: `SELECT COUNT(*) qtd FROM ${PRODUCAO}.ajuste_empenho WHERE SETOR = :codigo` },
