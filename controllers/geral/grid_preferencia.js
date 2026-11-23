@@ -82,6 +82,16 @@ const TELAS = {
 		const f = require('./marca_veic_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Cadastros > Veículos > Motoristas
+	motoristas: () => {
+		const f = require('./motorista_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Cadastros > Transações
+	transacoes: () => {
+		const f = require('./transacoes_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Parâmetros > Configurações de etiquetas (modelos)
 	modelos_etiqueta: () => {
 		const f = require('./etiqueta_filtros');
