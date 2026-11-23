@@ -383,6 +383,15 @@ const TELAS = {
 		const f = require('../compra/acerto_estoque_filtros');
 		return { nome: 'Acertos de estoque', campos: f.campos(), permitido: f.permitido };
 	},
+	// Compras > Estoque > Movimentação de estoque: posição por produto e movimentações
+	estoque_posicao: () => {
+		const f = require('../compra/movimentacao_estoque_filtros');
+		return { nome: 'Movimentação de estoque: posição por produto', campos: f.camposPosicao, permitido: f.permitido };
+	},
+	estoque_movimentos: () => {
+		const f = require('../compra/movimentacao_estoque_filtros');
+		return { nome: 'Movimentação de estoque: movimentações', campos: f.camposMovimentos, permitido: f.permitido };
+	},
 	transferencias_setores: () => {
 		const f = require('../compra/transferencia_setores_filtros');
 		return { nome: 'Transferências entre setores', campos: f.campos(), permitido: f.permitido };
