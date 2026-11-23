@@ -10,7 +10,7 @@ var lote_montagem = require("../../controllers/compra/lote_montagem");
 
 router.get('/', verificarjwt, (req, res) => {
     // #swagger.tags = ['Lotes de montagem']
-    // #swagger.description = 'texto, situacao (A | F | vazio = todos), setor, empresa, produto, responsavel, usuario, tipo_data (abertura | finalizacao), data_inicial, data_final, codigos (1,2,3), avancado, colunas, ordem, offset, limit (-1 = todos), somente_total=1. Permissão 063.01.'
+    // #swagger.description = 'texto, situacao (A | F | vazio = todos), automaticos (vazio = sem os lotes gerados por rotina, S = só eles, T = todos), setor, empresa, produto, responsavel, usuario, tipo_data (abertura | finalizacao), data_inicial, data_final, codigos (1,2,3), avancado, colunas, ordem, offset, limit (-1 = todos), somente_total=1. Permissão 063.01.'
     lote_montagem.index(req, res);
 });
 router.get('/filtros', verificarjwt, (req, res) => {

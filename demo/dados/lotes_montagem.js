@@ -3,7 +3,8 @@
 //   aberto com pedido e responsáveis, aberto alterado (quantidade e responsável), aberto da empresa 2 (Loja Londrina),
 //   finalizado, finalizado e reaberto; direto no banco (simulando o SAX desktop): um aberto com produção parcial (a
 //   baixa da montagem pelo desktop marca PRODUZIDO; aqui sem movimento de estoque) e um lote automático do faturamento,
-//   finalizado e sem setor (ORIGEM 0); a colaboradora Carla (2) só consulta (063.01), para os prints do "Acesso negado".
+//   finalizado e sem setor (ORIGEM 0), e um lote automático de rotina (cad_lote.AUTOMATICO, aberto, com componente
+//   pendente); a colaboradora Carla (2) só consulta (063.01), para os prints do "Acesso negado".
 // Reexecutável: apaga antes os lotes que ele criou (observação "Demo:" nos produtos), devolvendo o estoque pelo log de
 // estoque (o demo grava direto no banco, fora da regra da rotina única). Não mexe nos lotes de dados/lotes_series.js.
 //   node demo/dados/lotes_montagem.js
@@ -87,6 +88,24 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
   const codigoAuto = await u.inserir('principal', 'cad_lote', [{ DATA_ABERTURA: u.dia(-6), HORA_ABERTURA: '15:20:00', DATA_FECHAMENTO: u.dia(-6), HORA_FECHAMENTO: '15:20:00', USUARIO: 1, SITUACAO: 'F', ORIGEM: 0 }]);
   await u.inserir('principal', 'pro_lote', [{ LOTE: codigoAuto, ITEM: 1, PEDIDO: pedido ? pedido.CODIGO : 0, PRODUTO: 148, QTDE: 1, PRODUZIDO: 1, OBSERVACAO: `${MARCA}montado no faturamento` }]);
   codigos.automatico = { codigo: codigoAuto };
+
+  // Lote automático de rotina (serviço de montagem, cad_lote.AUTOMATICO, script_lote_montagem_automatico.sql): aberto,
+  // um item montado e um componente pendente; oculto na listagem por padrão e só para consulta na tela. Gravado direto
+  // no banco, sem movimento de estoque (como a produção parcial acima)
+  try {
+    const codigoRotina = await u.inserir('principal', 'cad_lote', [{ DATA_ABERTURA: u.dia(0), HORA_ABERTURA: '12:05:00', USUARIO: 1, SITUACAO: 'A', ORIGEM: 2, AUTOMATICO: 'S' }]);
+    await u.inserir('principal', 'pro_lote', [{ LOTE: codigoRotina, ITEM: 1, PRODUTO: 149, QTDE: 2, PRODUZIDO: 2, OBSERVACAO: `${MARCA}produção automática na venda` }]);
+    const eng = await u.sql(`SELECT SEQ, SUBPRODUTO, QUANTIDADE FROM ${T('publico', 'com_prod')} WHERE PRODUTO = 149 ORDER BY SEQ`);
+    if (eng.length) {
+      await u.inserir('principal', 'comp_lote', eng.map((e, i) => ({
+        LOTE: codigoRotina, ITEM: 1, SEQ: e.SEQ, SUBPRODUTO: e.SUBPRODUTO, QUANTIDADE: e.QUANTIDADE * 2, QTDE_SEPARADA: 0,
+        QTDE_MONTADA: i === eng.length - 1 ? e.QUANTIDADE : e.QUANTIDADE * 2, // o último componente fica com metade pendente
+      })));
+    }
+    codigos.rotina = { codigo: codigoRotina };
+  } catch (e) {
+    ctx.avisos.push(`lote automático de rotina não gerado (falta o script_lote_montagem_automatico.sql?): ${e.message}`);
+  }
 
   const resumo = Object.entries(codigos).map(([k, v]) => `${k} ${v && v.codigo ? v.codigo : '-'}`).join(', ');
   if (ctx.contagem) ctx.contagem['lotes de montagem'] = Object.values(codigos).filter((v) => v && v.codigo).length;

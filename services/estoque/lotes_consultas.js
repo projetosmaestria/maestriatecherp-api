@@ -15,6 +15,11 @@ const { ErroEstoque } = require('./erro');
  *   await rastreio(req, id)                                   cadastro do lote, saldo por setor e os movimentos (nota,
  *       fornecedor/cliente, data, quantidade, setor, entrada/saída)
  *   sugerirFifo(lotes, quantidade) / await saldosNoSetor(produto, setor, t)   escolha automática FIFO do PPCP (desktop)
+ *   sugerirFefo(lotes, quantidade, { semVencidos, dataReferencia })   escolha FEFO (validade mais próxima primeiro); com
+ *       semVencidos, os lotes vencidos na data de referência (padrão: hoje) ficam de fora. Sem a opção, como antes: o
+ *       vencido vem em primeiro (é o que vence antes)
+ *   await saldosNoSetor(produto, setor, t, { semVencidos, dataReferencia, travar })   idem na consulta; travar = leitura
+ *       com FOR UPDATE (escolha dentro da transação, depois da trava do produto no setor: services/estoque/montagem.js)
  *   await recusarSeControla(produtos, fluxo)                  422 "faça pelo SAX desktop" quando algum produto controla lote
  *       (fluxos da web que ainda não informam lotes e não passam pela rotina)
  *
@@ -48,11 +53,21 @@ function ordenarFefo(lista) {
 	});
 }
 
-/** Sugestão FEFO: distribui a quantidade pelos lotes na ordem, até o saldo de cada um. */
-function sugerirFefo(lotes, quantidade) {
+/** Lote vencido na data de referência (validade anterior a ela; sem validade nunca vence). */
+const vencido = (validade, referencia = hojeIso()) => !!validade && String(validade).slice(0, 10) < referencia;
+
+/**
+ * Sugestão FEFO: distribui a quantidade pelos lotes na ordem, até o saldo de cada um.
+ * opcoes.semVencidos: deixa de fora os lotes vencidos em opcoes.dataReferencia (AAAA-MM-DD, padrão hoje) e devolve
+ * os ignorados em `vencidos` ([id]). Sem a opção o resultado é o de sempre (o vencido entra em primeiro).
+ */
+function sugerirFefo(lotes, quantidade, opcoes = {}) {
+	const referencia = opcoes.dataReferencia || hojeIso();
+	const ignorados = opcoes.semVencidos ? lotes.filter((l) => vencido(l.validade, referencia)) : [];
+	const usaveis = ignorados.length ? lotes.filter((l) => !ignorados.includes(l)) : lotes;
 	let falta = numero(quantidade);
 	const sugestao = [];
-	for (const l of ordenarFefo(lotes)) {
+	for (const l of ordenarFefo(usaveis)) {
 		if (falta <= 0.0000001) break;
 		const usar = Math.min(numero(l.saldo), falta);
 		if (usar > 0) {
@@ -60,7 +75,9 @@ function sugerirFefo(lotes, quantidade) {
 			falta -= usar;
 		}
 	}
-	return { sugestao, falta: Math.max(0, Math.round(falta * 1e7) / 1e7) };
+	const resultado = { sugestao, falta: Math.max(0, Math.round(falta * 1e7) / 1e7) };
+	if (opcoes.semVencidos) resultado.vencidos = ignorados.map((l) => l.id);
+	return resultado;
 }
 
 /**
@@ -82,11 +99,20 @@ function sugerirFifo(lotes, quantidade) {
 	return { sugestao, falta: Math.max(0, Math.round(falta * 1e7) / 1e7) };
 }
 
-/** Lotes do produto com saldo no setor (sem filtro de empresa: o setor já foi conferido pelo chamador), ordem do código. */
-async function saldosNoSetor(produto, setor, transaction = null) {
+/**
+ * Lotes do produto com saldo no setor (sem filtro de empresa: o setor já foi conferido pelo chamador), ordem do código.
+ * opcoes: semVencidos (sem os vencidos em dataReferencia, padrão hoje) e travar (FOR UPDATE, dentro da transação).
+ */
+async function saldosNoSetor(produto, setor, transaction = null, opcoes = {}) {
+	const replacements = { produto: numero(produto), setor: numero(setor) };
+	let semVencidos = '';
+	if (opcoes.semVencidos) {
+		semVencidos = " AND NOT (IFNULL(ls.DATA_VALID, '0000-00-00') > '1900-01-01' AND ls.DATA_VALID < :referencia)";
+		replacements.referencia = opcoes.dataReferencia || hojeIso();
+	}
 	const linhas = await principal.query(`SELECT ls.CODIGO id, TRIM(ls.LOTE) lote, TRIM(ls.SERIE) serie, ${VALIDADE()} validade, lss.ESTOQUE saldo
 		FROM ${PUB()}.lotes_series ls JOIN ${PRI()}.lote_serie_setor lss ON lss.LOTE_SERIE = ls.CODIGO AND lss.SETOR = :setor
-		WHERE ls.PRODUTO = :produto AND lss.ESTOQUE > 0 ORDER BY ls.CODIGO`, { type: QueryTypes.SELECT, replacements: { produto: numero(produto), setor: numero(setor) }, transaction });
+		WHERE ls.PRODUTO = :produto AND lss.ESTOQUE > 0${semVencidos} ORDER BY ls.CODIGO${opcoes.travar && transaction ? ' FOR UPDATE' : ''}`, { type: QueryTypes.SELECT, replacements, transaction });
 	return linhas.map((l) => ({ ...l, id: numero(l.id), saldo: numero(l.saldo) }));
 }
 
@@ -231,4 +257,4 @@ async function recusarSeControla(produtos, fluxo = 'esta operação') {
 		lista.map((p) => ({ produto: numero(p.CODIGO), motivo: 'lote/série não informado' })));
 }
 
-module.exports = { saldos, distribuicao, rastreio, recusarSeControla, ordenarFefo, sugerirFefo, sugerirFifo, saldosNoSetor, diasParaVencer, configuracao };
+module.exports = { saldos, distribuicao, rastreio, recusarSeControla, ordenarFefo, sugerirFefo, sugerirFifo, saldosNoSetor, diasParaVencer, configuracao, vencido };
