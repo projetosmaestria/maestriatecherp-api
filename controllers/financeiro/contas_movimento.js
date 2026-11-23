@@ -741,10 +741,7 @@ module.exports.index = async function (req, res) {
             return contaJson;
         });
 
-        if (contasCompleto.some((c) => c.open_finance === true || c.open_finance === 1 || c.open_finance === "1" || c.open_finance === "S")) {
-            openFinanceConfig.garantirProtocolosSegundoPlano();
-        }
-
+        // Abrir a lista não chama a TecnoSpeed: só as rotinas automáticas do Open Finance chamam (open_finance_cron.js)
         res.json({
             total: contasMovimentoCount,
             data: contasCompleto,

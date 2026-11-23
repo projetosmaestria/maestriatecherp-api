@@ -25,6 +25,26 @@ describe('limites do Open Finance', () => {
 		expect(limites.liberadoEm(ms('2026-11-13T21:30:00-03:00'))).toBe(ms('2026-11-14T00:00:00-03:00'));
 	});
 
+	test('horários da rotina automática (04:00, 10:00 e 14:00 de Brasília)', () => {
+		expect(limites.horarioAutomatico(ms('2026-11-23T11:10:00-03:00'))).toBe(ms('2026-11-23T10:00:00-03:00'));
+		expect(limites.horarioAutomatico(ms('2026-11-23T11:10:00-03:00'), { proximo: true })).toBe(ms('2026-11-23T14:00:00-03:00'));
+		expect(limites.horarioAutomatico(ms('2026-11-23T02:00:00-03:00'))).toBe(ms('2026-11-22T14:00:00-03:00'));
+		expect(limites.horarioAutomatico(ms('2026-11-23T15:00:00-03:00'), { proximo: true })).toBe(ms('2026-11-24T04:00:00-03:00'));
+		expect(limites.quandoTexto(ms('2026-11-24T04:00:00-03:00'), ms('2026-11-23T15:00:00-03:00'))).toBe('amanhã às 04:00');
+	});
+
+	test('pausa depois de recusa do provedor: credencial 1 h, consentimento 6 h, o resto 30 min; protocolo novo encerra', () => {
+		const agora = ms('2026-11-23T11:00:00-03:00');
+		jest.spyOn(Date, 'now').mockReturnValue(agora);
+		expect(limites.registrarFalha('PAUSA1', { status: 401, motivo: 'CNPJ ou TOKEN incorretos' }, 'BANK', agora)).toBe(agora + 60 * 60 * 1000);
+		expect(limites.registrarFalha('PAUSA2', { status: 404, motivo: 'openfinanceId e openfinanceContaId' }, 'BANK', agora)).toBe(agora + 6 * 60 * 60 * 1000);
+		expect(limites.registrarFalha('PAUSA3', { status: 503, motivo: 'Erro ao validar licença do usuário' }, 'BANK', agora)).toBe(agora + 30 * 60 * 1000);
+		expect(limites.pausa('PAUSA1', 'BANK', agora)).toMatchObject({ status: 401, motivo: 'CNPJ ou TOKEN incorretos' });
+		expect(limites.pausa('PAUSA3', 'BANK', agora + 31 * 60 * 1000)).toBeNull();
+		limites.registrarProtocolo('PAUSA1', { uniqueId: 'U9', emMs: agora });
+		expect(limites.pausa('PAUSA1', 'BANK', agora)).toBeNull();
+	});
+
 	test('reconhece as recusas de limite do provedor', () => {
 		expect(limites.ehLimiteProtocolo('Unprocessable Entity - É necessário aguardar 6 horas entre as requisições.')).toBe(true);
 		expect(limites.ehLimitePorMinuto('Unprocessable Entity - Limite de 3 chamadas por minuto atingido.')).toBe(true);
