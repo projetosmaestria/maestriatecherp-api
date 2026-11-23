@@ -620,6 +620,11 @@ const TELAS = {
 	xkm_subcategorias: () => ({ colunas: () => require('./xkey_marketplace').colunasDe('subcategorias'), permitido: async () => () => true }),
 	// Vendas > Integração Xkey Marketplace > Canais Vendas
 	xkm_canais: () => ({ colunas: () => require('./xkey_marketplace').colunasDe('canais'), permitido: async () => () => true }),
+	// Vendas > Acerto de Venda Ambulante
+	acerto_ambulante: () => {
+		const c = require('../../services/vendas/acerto_ambulante/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Venda e Faturamento > Cadastros > Tipos de veículo (sem o valor por km nos bancos que não têm a coluna)
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
