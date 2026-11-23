@@ -302,6 +302,12 @@ module.exports.index = async function (req, res) {
     if (req.query.agrup_destino && req.query.agrup_destino !== "") {
         condicoes.push({ agrup_destino: req.query.agrup_destino });
     }
+    // Agrupamento, como a consulta do desktop (PAGAR.pas, cmbAgrupamento): "gerado" (padrão) = sem os títulos agrupados ou
+    // desmembrados em outro título (AGRUP_DESTINO nulo ou 0); "originadores" = só esses; "todos" = sem filtro. Pedido de
+    // um grupo (agrup_destino, ação Agrupamento) traz os originadores dele sem o padrão.
+    const agrupamento = req.query.agrupamento || (req.query.agrup_destino ? "todos" : "gerado");
+    if (agrupamento === "gerado") condicoes.push(Sequelize.literal("IFNULL(AGRUP_DESTINO, 0) = 0"));
+    else if (agrupamento === "originadores") condicoes.push(Sequelize.literal("AGRUP_DESTINO > 0"));
     if (req.query.fornecedor && req.query.fornecedor !== "") {
         condicoes.push({ fornecedor: helper.verificarDecodificarPk(req.query.fornecedor) });
     }
@@ -332,9 +338,10 @@ module.exports.index = async function (req, res) {
           txt.substring(0, txt.length - 1)
         ) });
       } else {
-        // Documento ou nome/razão social do fornecedor
-        const termo = db_financeiro.escape(`%${txt}%`);
-        condicoes.push(Sequelize.literal(`(DOCUMENTO LIKE ${termo} OR FORNECEDOR IN (SELECT CODIGO FROM ${bancoEmpresa.prefixo()}_publico.cad_forn WHERE RAZAO_SOCIAL LIKE ${termo} OR NOME_FANTASIA LIKE ${termo}))`));
+        // Documento, nome/razão social do fornecedor ou, com só números, também o código do título
+        const termo = db_financeiro.escape(`%${txt.trim()}%`);
+        const codigo = /^\d{1,10}$/.test(txt.trim()) ? ` OR CODIGO = ${Number(txt.trim())}` : "";
+        condicoes.push(Sequelize.literal(`(DOCUMENTO LIKE ${termo}${codigo} OR FORNECEDOR IN (SELECT CODIGO FROM ${bancoEmpresa.prefixo()}_publico.cad_forn WHERE RAZAO_SOCIAL LIKE ${termo} OR NOME_FANTASIA LIKE ${termo}))`));
       }
     }
 
