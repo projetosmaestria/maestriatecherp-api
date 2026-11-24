@@ -22,6 +22,10 @@ const filtros = require('./movimentacao_estoque_filtros');
  * zerado usa o fator da unidade ligada a ela (ou 1), como a gravação do desktop (AjustEstSetor). A posição pode ser
  * exibida na unidade base, de entrada ou de saída (filtro unidade = base | entrada | saida), como o "Exibir unidade"
  * do relatório de estoque do desktop; os totais do painel somam as quantidades já convertidas de cada produto.
+ *
+ * Seleção na grid (caixas da 1ª coluna): produtos=1,2,3 filtra vários produtos (painel e as duas listagens; botão
+ * "Ver movimentações (n)" da tela) e codigos=a,b,c restringe a listagem aos registros marcados (exportar
+ * selecionados): na posição por produto são códigos de produto; nas movimentações, mvto_produtos.CODIGO.
  */
 
 // Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Estoque > Relatórios
@@ -178,6 +182,9 @@ const arred = (v) => Math.round(num(v) * 10000) / 10000;
 const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 const dataValida = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
 const inteiro = (v) => (/^\d+$/.test(String(v ?? '').trim()) ? parseInt(v, 10) : null);
+// Lista de códigos "1,2,3" (só números, sem repetidos; até 5.000)
+const MAX_CODIGOS = 5000;
+const listaCodigos = (v) => [...new Set(String(v ?? '').split(',').map((c) => c.trim()).filter((c) => /^\d{1,10}$/.test(c)).map(Number))].slice(0, MAX_CODIGOS);
 // Código seguido de caractere especial ("306*", "306.", "306#") = exatamente aquele produto
 // (mesma regra de helper.tratarBuscaTextoOuCodigo e do modal de produtos)
 const codigoExato = (texto) => {
@@ -242,6 +249,9 @@ async function lerFiltros(q, userId) {
 		filial: inteiro(q.filial),
 		setor: inteiro(q.setor),
 		produto: inteiro(q.produto),
+		// Vários produtos (produtos=1,2,3) e os registros marcados na grid (codigos=..., só nas listagens)
+		produtos: listaCodigos(q.produtos),
+		codigos: listaCodigos(q.codigos),
 		tipo: TIPOS[q.tipo] ? q.tipo : '',
 		ent_sai: ['E', 'S', 'X'].includes(q.ent_sai) ? q.ent_sai : '',
 		data_inicial: dataValida(q.data_inicial),
@@ -285,7 +295,8 @@ async function setoresDoUsuario(userId) {
 	return linhas.length ? linhas.map((l) => l.setor) : null;
 }
 
-const filtroProduto = (f) => (coluna) => (f.produto ? ` AND ${coluna} = :produto` : '');
+const filtroProduto = (f) => (coluna) => (f.produto ? ` AND ${coluna} = :produto` : '')
+	+ (f.produtos && f.produtos.length ? ` AND ${coluna} IN (:produtos)` : '');
 
 /** Posição por produto: estoque atual, cada componente da fórmula e o estoque real. */
 async function calcularPosicao(f, formula) {
@@ -296,7 +307,7 @@ async function calcularPosicao(f, formula) {
 	};
 	if (!f.setores.length) return produtos;
 
-	const repl = { setores: f.setores, produto: f.produto };
+	const repl = { setores: f.setores, produto: f.produto, produtos: f.produtos };
 	await Promise.all(COMPONENTES.map(async (c) => {
 		let linhas = [];
 		try {
@@ -695,6 +706,11 @@ module.exports.produtos = async function (req, res) {
 	try {
 		if (await semPermissao(req, res)) return;
 		const f = await lerFiltros(req.query, req.userId);
+		// Exportar selecionados: só os produtos marcados (dentro dos demais filtros); nenhum código válido = nenhum produto
+		if (f.codigos.length) {
+			const marcados = f.produtos.length ? f.produtos.filter((c) => f.codigos.includes(c)) : f.codigos;
+			f.produtos = marcados.length ? marcados : [-1];
+		}
 		const formula = await lerFormula();
 		const verCustos = await helper.verificarPermissao(PERMISSAO_CUSTOS, req.userId);
 		let lista = await montarPosicao(f, formula, verCustos);
@@ -767,6 +783,7 @@ function movimentosWhere(f) {
 		f.ent_sai ? 'm.ENT_SAI = :ent_sai' : "m.ENT_SAI IN ('E', 'S')",
 	];
 	if (f.produto) where.push('m.PRODUTO = :produto');
+	if (f.produtos && f.produtos.length) where.push('m.PRODUTO IN (:produtos)');
 	if (f.tipo) where.push('m.TIPO = :tipo');
 	return where.join(' AND ');
 }
@@ -799,6 +816,8 @@ module.exports.movimentos = async function (req, res) {
 			LEFT JOIN ${PRINCIPAL()}.setores s ON s.CODIGO = m.SETOR`;
 		let where = movimentosWhere(f);
 		const repl = { ...f };
+		// Exportar selecionados: só as movimentações marcadas (código da linha em mvto_produtos)
+		if (f.codigos.length) where += ' AND m.CODIGO IN (:codigos)';
 		const exato = codigoExato(f.texto);
 		if (exato !== null) {
 			where += ' AND m.PRODUTO = :produto_exato';
