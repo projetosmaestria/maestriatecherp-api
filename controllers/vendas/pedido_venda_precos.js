@@ -4,6 +4,7 @@ const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 // Direto o módulo (e não o índice services/precos): só leitura, sem as rotinas de gravação de preço
 const precoVenda = require('../../services/precos/venda');
+const descontoVendedor = require('../../services/vendas/desconto_vendedor');
 const { consultar, pode, semPermissao, PERMISSAO, arred, numero } = require('./pedido_venda').interno;
 
 /*
@@ -13,7 +14,9 @@ const { consultar, pode, semPermissao, PERMISSAO, arred, numero } = require('./p
  *
  *   POST /pedidos_venda/precos            preço de cada item para o cliente/forma/tabela + mínimo + de onde veio
  *   POST /pedidos_venda/liberacao_preco   liberação do supervisor (017.14) para um item abaixo do mínimo
+ *   POST /pedidos_venda/autorizacao_desconto  autorização (017.14) para finalizar acima do desconto máximo do vendedor
  *   prepararItens / conferirItens         usados por pedido_venda_gravacao.js (POST/PUT /pedidos_venda)
+ *   conferirDescontoVendedor              idem, o limite do vendedor (services/vendas/desconto_vendedor.js)
  *
  * Liberação pelo supervisor (decisão 2): o desktop pede o login e a senha de um usuário com 017.14 quando o parâmetro
  * DESCONTO_ACIMA_MAX_SUPERVISOR = 'S' (CadOrcamentos.pas editValDescProdExit 26167, edtPerDescProdExit 29940,
@@ -106,12 +109,16 @@ module.exports.consultar = async function (req, res) {
 			filial: codigo(b.filial), cliente: codigo(b.cliente), forma: codigo(b.forma_pagamento), tabela: codigo(b.tabela), produtos, servicos,
 		});
 		const padrao = await tabelaPadrao({ cliente: codigo(b.cliente), filial: codigo(b.filial), usuario: Number(req.userId) || 0 });
+		const perm = await permissoes(req);
+		// Desconto máximo do vendedor da empresa: a tela avisa antes de finalizar (quem tem a 017.14 não tem o limite)
+		const limite = await descontoVendedor.parametro(codigo(b.filial));
 		res.json({
 			tabela_padrao: padrao.codigo ? padrao : null,
 			produtos: produtos.map((p) => ({ sequencia: p.sequencia, ...ctx.produto(p) })),
 			servicos: servicos.map((s) => ({ sequencia: s.sequencia, ...ctx.servico(s) })),
-			permissoes: await permissoes(req),
+			permissoes: perm,
 			liberacao_supervisor: ctx.liberacaoSupervisor,
+			desconto_vendedor: { ativo: limite.ativo, limite: limite.limite, isento: !!perm.abaixo_minimo },
 			casas: ctx.casas,
 		});
 	} catch (erro) {
@@ -185,6 +192,56 @@ module.exports.liberar = async function (req, res) {
 	} catch (erro) {
 		console.error('Erro na liberação de preço pelo supervisor:', erro);
 		res.status(500).json({ message: 'Não foi possível conferir a liberação agora.' });
+	}
+};
+
+/**
+ * POST /pedidos_venda/autorizacao_desconto { usuario, senha, filial, desconto_perc, orcamento? } — autorização para
+ * finalizar o orçamento com desconto acima do desconto máximo do vendedor (services/vendas/desconto_vendedor.js). Quem
+ * autoriza informa o usuário e a senha e precisa da 017.14 (supervisor passa). Exige 017.11 de quem pede (só a
+ * finalização precisa). 409 com o parâmetro da empresa desligado; 422 login inválido (conta como tentativa errada);
+ * 403 se quem entrou não pode autorizar.
+ */
+module.exports.autorizarDesconto = async function (req, res) {
+	try {
+		if (!(await pode(PERMISSAO.aprovar, req))) return semPermissao(res, 'finalizar (aprovar) orçamentos e ordens de serviço', PERMISSAO.aprovar);
+		const b = req.body || {};
+		const filial = codigo(b.filial);
+		const perc = Number(String(b.desconto_perc ?? '').replace(',', '.'));
+		const erros = [];
+		if (!String(b.usuario || '').trim()) erros.push('Informe o usuário de quem autoriza.');
+		if (!String(b.senha ?? '')) erros.push('Informe a senha de quem autoriza.');
+		if (!(filial > 0)) erros.push('Informe a empresa do orçamento.');
+		if (String(b.desconto_perc ?? '').trim() === '' || !Number.isFinite(perc) || perc < 0 || perc > 100) erros.push('Informe o desconto a autorizar (de 0 a 100%).');
+		if (erros.length) return res.status(422).json({ message: erros.join(' '), erros });
+
+		const limite = await descontoVendedor.parametro(filial);
+		if (!limite.ativo) {
+			return res.status(409).json({ message: 'O desconto máximo do vendedor está desligado nesta empresa (Empresas > Parâmetros da empresa > Vendas): não há o que autorizar.' });
+		}
+		const acesso = require('../../services/vendas/colaborador_acesso');
+		const login = await acesso.verificarLogin(String(b.usuario).trim(), String(b.senha), 'saxweb');
+		if (!login || !login.ok) return res.status(422).json({ message: (login && login.mensagem) || 'Usuário ou senha inválidos.', erros: [(login && login.mensagem) || 'Usuário ou senha inválidos.'] });
+		const autorizador = Number(login.codigo);
+		if (!(await helper.verificarPermissao(PERM.abaixo_minimo.codigo, autorizador))) {
+			return res.status(403).json({ message: `Este usuário não pode autorizar: precisa ser supervisor ou ter a permissão ${caminho(PERM.abaixo_minimo)}.` });
+		}
+		const [aut] = await consultar(`SELECT TRIM(APELIDO) a FROM ${P()}_publico.cad_vend WHERE CODIGO = :c`, { c: autorizador });
+		const apelido = (aut && aut.a) || String(autorizador);
+		const orcamento = codigo(b.orcamento);
+		const autorizado = Math.round(perc * 100) / 100;
+		const token = descontoVendedor.assinar({ usuario: req.userId, orcamento, supervisor: autorizador, apelido, perc: autorizado });
+		await auditoria.registrar(req, {
+			tabela: 'cad_orca', entidade: 'Autorização de desconto do vendedor', registroId: orcamento || 0, acao: 'A',
+			antes: { desconto: `até ${descontoVendedor.pct(limite.limite)}% (limite do vendedor)` },
+			depois: { desconto: `até ${descontoVendedor.pct(autorizado)}% (autorizado por ${apelido})` },
+			rotulos: { desconto: 'Desconto máximo do vendedor' },
+			descricao: `${apelido} autorizou finalizar com desconto de até ${descontoVendedor.pct(autorizado)}%${orcamento ? '' : ' (orçamento novo)'}`,
+		});
+		res.json({ autorizacao: token, autorizador: apelido, desconto_perc: autorizado, validade_minutos: 30 });
+	} catch (erro) {
+		console.error('Erro na autorização de desconto do vendedor:', erro);
+		res.status(500).json({ message: 'Não foi possível conferir a autorização agora.' });
 	}
 };
 
@@ -311,10 +368,72 @@ function conferirItens(req, conf, { produtos, servicos }, erros) {
 	return usadas;
 }
 
+/**
+ * Desconto máximo do vendedor (services/vendas/desconto_vendedor.js) com os itens que ficam no orçamento, já com o
+ * desconto geral rateado. Itens sem o preço calculado (os gravados, quando o corpo não trouxe a lista) são calculados
+ * aqui. Devolve null quando não se aplica (parâmetro desligado, 017.14/supervisor ou nenhum item acima) ou
+ *   { limite, itens, maior, autorizacao }  autorizacao = { autorizador, perc } quando o código vale para o maior %;
+ *   { ..., precisa: true }                 finalizar sem autorização válida: a gravação responde com pedirAutorizacao().
+ * `efetivo` = cabeçalho gravado + enviado (FILIAL, CLIENTE, FORMA_PAGAMENTO, TABELA_PRECO_ID).
+ */
+async function conferirDescontoVendedor(req, { efetivo, orcamento = 0, produtos = [], servicos = [], finalizar, autorizacao, transaction = null }) {
+	const limite = await descontoVendedor.parametro(efetivo.FILIAL, { transaction });
+	if (!limite.ativo || !(produtos.length || servicos.length)) return null;
+	if (await pode(PERM.abaixo_minimo, req)) return null;
+	const semPreco = produtos.filter((p) => !p.preco);
+	const servSemPreco = servicos.filter((s) => !s.preco);
+	const precos = new Map();
+	if (semPreco.length || servSemPreco.length) {
+		const ctx = await precoVenda.carregar({
+			filial: efetivo.FILIAL, cliente: efetivo.CLIENTE, forma: efetivo.FORMA_PAGAMENTO, tabela: efetivo.TABELA_PRECO_ID,
+			produtos: semPreco.map((p) => ({ produto: p.produto, tabela: p.tabelaItem, itemUnid: p.itemUnid, fatorVal: p.fatorVal })),
+			servicos: servSemPreco,
+		}, { transaction });
+		semPreco.forEach((p) => precos.set(p, ctx.produto({ produto: p.produto, tabela: p.tabelaItem, itemUnid: p.itemUnid, fatorVal: p.fatorVal })));
+		servSemPreco.forEach((s) => precos.set(s, ctx.servico(s)));
+	}
+	const comPreco = (i) => ({ ...i, preco: i.preco || precos.get(i) });
+	const r = descontoVendedor.excedidos(limite.limite, { produtos: produtos.map(comPreco), servicos: servicos.map(comPreco) });
+	if (!r.itens.length) return null;
+	const lida = descontoVendedor.ler(autorizacao, { usuario: req.userId, orcamento });
+	const vale = lida && Number(lida.m) + 1e-9 >= r.maior;
+	return {
+		limite: limite.limite, itens: r.itens, maior: r.maior,
+		autorizacao: vale ? { autorizador: lida.sa, perc: Number(lida.m) } : null,
+		precisa: !!finalizar && !vale,
+	};
+}
+
+/** 422 da finalização sem autorização: a tela pede o usuário e a senha de quem autoriza e grava de novo. */
+function pedirAutorizacao(res, conf) {
+	const message = `Desconto acima do máximo do vendedor (${descontoVendedor.pct(conf.limite)}%) em: ${descontoVendedor.textoItens(conf.itens)}. `
+		+ `Para finalizar, peça a autorização de um supervisor ou de quem tem a permissão ${caminho(PERM.abaixo_minimo)}, ou reduza o desconto. O orçamento pode ser salvo sem finalizar.`;
+	return res.status(422).json({
+		codigo: 'autorizacao_desconto', message, erros: [message],
+		autorizacao_desconto: { limite: conf.limite, maior: conf.maior, itens: conf.itens },
+	});
+}
+
+/** Textos da gravação: o aviso de quem salvou acima do limite e a autorização usada (para a auditoria). */
+function textosDescontoVendedor(conf) {
+	if (!conf) return { aviso: '', log: '' };
+	const lim = descontoVendedor.pct(conf.limite);
+	if (conf.autorizacao) {
+		return { aviso: '', log: `; desconto acima do máximo do vendedor (${lim}%) autorizado por ${conf.autorizacao.autorizador} (até ${descontoVendedor.pct(conf.autorizacao.perc)}%)` };
+	}
+	return {
+		aviso: `Desconto acima do máximo do vendedor (${lim}%) em: ${descontoVendedor.textoItens(conf.itens)}. Para finalizar será preciso a autorização de um supervisor.`,
+		log: '',
+	};
+}
+
 module.exports.PERM = PERM;
 module.exports.tabelaPadrao = tabelaPadrao;
 module.exports.conferirTabelaCabecalho = conferirTabelaCabecalho;
 module.exports.permissoes = permissoes;
 module.exports.prepararItens = prepararItens;
 module.exports.conferirItens = conferirItens;
+module.exports.conferirDescontoVendedor = conferirDescontoVendedor;
+module.exports.pedirAutorizacao = pedirAutorizacao;
+module.exports.textosDescontoVendedor = textosDescontoVendedor;
 module.exports.interno = { assinarLiberacao, lerLiberacao };

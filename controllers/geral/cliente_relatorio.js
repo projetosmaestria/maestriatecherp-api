@@ -5,6 +5,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const filtrosCliente = require('./cliente_filtros');
 const auditoria = require('../../utils/auditoria');
+const comprasCliente = require('../../utils/compras_cliente');
 
 /*
  * Relatório de clientes (botão Imprimir da consulta de clientes do SAX desktop, _Shared/RelClientes.pas),
@@ -19,7 +20,8 @@ const auditoria = require('../../utils/auditoria');
  * PRIMEIRA_COMPRA/ULTIMA_COMPRA); todos os valores vão escapados para o banco.
  *
  * Permissões: 001.05 (Relatórios); clientes de outros vendedores como na listagem (001.18); produtos
- * comprados exigem 001.11, como em "Mais ações".
+ * comprados exigem 001.11, como em "Mais ações". A "Última compra (cadastro)" segue a 477.01 e, para clientes de
+ * outros vendedores, a 477.02 (utils/compras_cliente.js): sem ela volta null com ultima_compra_bloqueada = 'S'.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -168,7 +170,7 @@ async function montarFiltros(req, q) {
 	if (codigo(q.vendedor_id)) { w.push('cad_clie.VENDEDOR = :vendedor_id'); r.vendedor_id = codigo(q.vendedor_id); }
 	if (codigo(q.rede_grupo_id)) { w.push('cad_clie.REDE_GRUPO = :rede_grupo_id'); r.rede_grupo_id = codigo(q.rede_grupo_id); }
 	if (q.avancado) {
-		const compilado = compilar(q.avancado, filtrosCliente.campos(), { permitido: await filtrosCliente.permitido(req) });
+		const compilado = compilar(q.avancado, filtrosCliente.campos(await filtrosCliente.contexto(req)), { permitido: await filtrosCliente.permitido(req) });
 		if (compilado.sql) w.push(`(${sqlComValores(compilado, (v) => publico.escape(v))})`);
 	}
 	return { where: w.length ? `WHERE ${w.join(' AND ')}` : '', r, nomeCampo };
@@ -293,9 +295,12 @@ module.exports.index = async function (req, res) {
 			}
 		}
 
+		const ctxCompras = await comprasCliente.contexto(req);
 		const data = clientes.map((c) => {
+			const veUltima = comprasCliente.veDataDo(ctxCompras, c.vendedor_id);
 			const linha = {
-				...c, data_cadastro: dataIso(c.data_cadastro), primeira_compra: dataIso(c.primeira_compra), ultima_compra: dataIso(c.ultima_compra),
+				...c, data_cadastro: dataIso(c.data_cadastro), primeira_compra: dataIso(c.primeira_compra),
+				ultima_compra: veUltima ? dataIso(c.ultima_compra) : null, ultima_compra_bloqueada: veUltima ? 'N' : 'S',
 				data_nasc: c.data_nasc !== undefined ? dataIso(c.data_nasc) : undefined, credito: c.credito !== undefined ? n(c.credito) : undefined,
 			};
 			if (credito.length) {
