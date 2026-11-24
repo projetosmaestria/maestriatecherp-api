@@ -213,3 +213,64 @@ Diferenças de propósito em relação ao desktop:
 | Financeiro | RELATORIO_ID_PENDENCIAS_CLIENTE | Relatório de pendências do cliente após o faturamento |
 | Financeiro | ID_RELATORIO_COMPROVANTE | Relatório comprovante após o faturamento |
 | Integração | TRAT_DESCONTO_PRODUTOS | Tratamento de desconto dos produtos |
+
+## CFOP relacional e grupos de serviço aceitos (etapa de 23/11/2026)
+
+Duas listas da transação, gravadas no mesmo POST/PUT e na mesma transação do banco (`services/geral/transacao_relacoes.js`;
+desktop `VENDAS/CADTRANSACOES.pas`: `getCFOPSRelacionados`, `salvarCFOPSRelacionados`, grupos em `cmbSERVICOSChange` e na
+gravação; `VENDAS/CFOPRelacionado.pas`; uso na importação de XML em `FuncoesVendas.pas`, `ConsultaCFOPReferenciado`).
+
+### Tabelas
+
+| Tabela (principal) | Colunas usadas | Observação |
+|---|---|---|
+| `relacao_cfop_transacao` | FILIAL, CODIGO_TRANSACAO, CFOP_ORIGEM (código da regra, `publico.regras_cfop.CODIGO`, uma das CFOP01–08), CFOP_DESTINO (os 3 últimos dígitos do CFOP do documento: 5102 → 102) | Índice (FILIAL, CODIGO_TRANSACAO). Sem chave única: o desktop grava repetidos e relações sem regra (CFOP_ORIGEM 0); a leitura do SAX Web usa DISTINCT |
+| `transacoes_grupos_servico` | FILIAL, TRANSACAO, ITEM (1..n), GRUPO_SERVICO (`publico.cad_sgru.CODIGO`) | Lista vazia = aceita todos os grupos; só com SERVICOS = S |
+
+### API
+
+| Rota | O que mudou |
+|---|---|
+| `GET /transacoes/:id` | `relacoes_cfop` ([{ regra, cfop, descricao, sem_regra }], sem repetidos; `sem_regra` quando a regra não é uma das oito da transação), `conflitos_cfop` ([{ cfop, regras }]: o mesmo final em mais de uma regra) e `grupos_servico` ([{ codigo, nome }]) |
+| `POST /transacoes`, `PUT /transacoes/:id` | aceitam `relacoes_cfop: [{ regra, cfop }]` (cfop com 4 dígitos, com ou sem ponto, ou os 3 finais) e `grupos_servico: [código]`; campo ausente = a lista não muda; apaga e insere por FILIAL + código. Com "Aceita serviços" = N a lista de grupos é limpa; no tipo Complemento o CFOP relacional não muda (o desktop desabilita os botões) |
+| `GET /transacoes/cfop_documento?cfop=5102` | final de 3 dígitos e descrição da regra de CFOP de menor código com o mesmo final (422 se não for CFOP, 404 se nenhuma regra termina assim) |
+| `GET /transacoes/:id/resumo` | `grupos_servico` (nomes); `relacoes_cfop` passa a contar sem repetidos |
+| `DELETE /transacoes/:id` | apaga também `transacoes_grupos_servico` (o CFOP relacional já saía) |
+| `POST /transacoes/:id/duplicar` e criar a partir de modelo | cópia sem repetidos e sem relações sem regra; grupos sem repetir, com o ITEM renumerado |
+| `GET /transacoes/:id/cfops` | **sem mudança** (as oito regras; usado pela nota de entrada) |
+
+Validações (422 com a lista): a regra precisa ser uma das oito regras atuais da transação (inclusive quando a regra muda no
+mesmo PUT); o final precisa existir em `regras_cfop`; um final aponta para uma regra só (conflito); sem repetidos; grupo
+precisa existir em `cad_sgru` e não se repete. Permissões: as da transação (035.02 criar, 035.03 alterar).
+
+Auditoria: no mesmo registro da transação, rótulos "CFOP relacional" (ex.: `Regra 539 (1.102): 101, 102, 403`) e
+"Grupos de serviço" (nomes); alteração só das listas também é registrada.
+
+Filtro avançado e colunas (`controllers/geral/transacoes_filtros.js`): "CFOP do documento relacionado" (lista dos finais de
+3 dígitos das regras de CFOP), "Grupo de serviço aceito" (lista de `cad_sgru`; "sem valor" = aceita todos), "Tem CFOP
+relacional" (S/N); coluna "Grupos de serviço" (nomes) além de "Relações de CFOP" (contagem sem repetidos).
+
+### Tela
+
+Dois cards recolhíveis no formulário (`public/dist/js/general/transactions/form/relacoes.js`), em todas as transações:
+
+- **CFOP relacional (importação de XML)**: uma linha por regra preenchida com as etiquetas dos CFOPs do documento ligados a
+  ela (x.102 – descrição); o usuário digita o CFOP completo (5102) ou escolhe pela busca compartilhada de regras
+  (`public/dist/js/helpers/buscas/regra_cfop.js`, também usada nas oito regras). Conflito existente: aviso ao abrir e
+  correção exigida ao salvar (a tela recusa na hora incluir um final que já está em outra regra). Relações sem regra:
+  grupo "Sem regra (não usadas na importação)" para passar para uma regra ou remover; ao salvar, as que sobrarem saem.
+  Regra retirada ou trocada (e entrada/saída trocada, que zera as regras): as relações dela saem, com aviso.
+  Desabilitado no tipo Complemento.
+- **Grupos de serviço aceitos**: etiquetas com remover e "Adicionar grupo" pela busca compartilhada
+  (`helpers/buscas/grupo.js`); desabilitado sem "Aceita serviços", e desmarcar limpa a lista com aviso.
+
+A prévia da listagem mostra os grupos de serviço (ou "Todos") quando a transação aceita serviços.
+
+### Banco
+
+`scripts_banco/script_transacoes_relacoes_cfop.sql` (desktop: `versao_sax/script_transacoes_relacoes_cfop.sql`, versão
+4.3.4.7 reservada): remove só os repetidos exatos **com regra** (fica o menor ID); não mexe nas relações sem regra (nem nas
+repetidas delas) nem nos conflitos. Na engepad local os 23 repetidos são todos sem regra, então nada foi removido; no demo a
+tabela estava vazia.
+
+Fica para depois (decisão 16): filtrar os serviços pelos grupos da transação em vendas, faturamento e aplicativo.

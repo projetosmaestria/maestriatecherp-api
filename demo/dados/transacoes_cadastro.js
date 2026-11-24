@@ -71,6 +71,63 @@ async function gerar(ctx) {
   await u.api('PUT', `/transacoes/${ids[0]}`, { exigir_indic: 'N', decimal_prod_unit: '3' });
   await u.api('PUT', `/transacoes/${ids[3]}`, { bloq_prod: 'S', perguntar_atualizar_custo_medio: 'N' });
   ctx.contagem['transações (cadastro completo)'] = ids.filter(Boolean).length + (entrada ? 1 : 0);
+  await gerarRelacoes(ctx, { compraCusto: ids[3] });
 }
 
-module.exports = { gerar };
+/*
+ * CFOP relacional (importação de XML) e grupos de serviço aceitos:
+ *   - "Compra com custo personalizado": CFOPs do documento ligados às duas regras, gravados pela API (histórico real);
+ *   - "Compra com importação de XML (a revisar)": como o SAX desktop deixa, por SQL — uma relação sem regra
+ *     (CFOP_ORIGEM 0), o mesmo final em duas regras (conflito) e uma linha repetida —, para os avisos da tela;
+ *   - "Prestação de serviços de instalação": venda de serviços que aceita só dois grupos de serviço (pela API),
+ *     depois alterada para incluir um terceiro.
+ */
+async function gerarRelacoes(ctx, { compraCusto } = {}) {
+  const T = u.T;
+  const empresa = ctx.empresa;
+  const regra = async (cfop, entSai) => (await u.sql(`SELECT CODIGO FROM ${T('publico', 'regras_cfop')} WHERE CFOP = ? AND ENT_SAI = ? ORDER BY CODIGO LIMIT 1`, [cfop, entSai]))[0]?.CODIGO || 0;
+  const grupo = async (nome) => (await u.sql(`SELECT CODIGO FROM ${T('publico', 'cad_sgru')} WHERE NOME LIKE ? ORDER BY CODIGO LIMIT 1`, [`${nome}%`]))[0]?.CODIGO || 0;
+  const compra = await regra('102', 'E');
+  const consumo = await regra('556', 'E');
+  const devolucao = await regra('202', 'E');
+  let qtd = 0;
+
+  if (compraCusto && compra && consumo) {
+    await u.api('PUT', `/transacoes/${compraCusto}`, { relacoes_cfop: [{ regra: compra, cfop: '5102' }, { regra: consumo, cfop: '5556' }] });
+    await u.api('PUT', `/transacoes/${compraCusto}`, { relacoes_cfop: [{ regra: compra, cfop: '5102' }, { regra: compra, cfop: '5910' }, { regra: consumo, cfop: '5556' }] });
+    qtd++;
+  }
+
+  if (compra && consumo && devolucao) {
+    const id = u.idDe(await u.api('POST', '/transacoes', {
+      filial: empresa, nome: 'Compra com importação de XML (a revisar)', natureza: 'Compra de mercadoria para revenda', tipo: 'C', ent_sai: 'E', cli_for: 'F',
+      serie1: 1, importar_xml_nfe: 'S', cfop01: compra, cfop02: consumo, cfop03: devolucao,
+      relacoes_cfop: [{ regra: compra, cfop: '5102' }, { regra: consumo, cfop: '5556' }],
+    }), 'id');
+    const [t] = id ? await u.sql(`SELECT CODIGO FROM ${T('principal', 'transacoes')} WHERE ID = ?`, [id]) : [];
+    if (t) {
+      // Gravado como o SAX desktop deixa: sem regra (0), conflito (102 também na regra de uso e consumo) e repetido
+      await u.inserir('principal', 'relacao_cfop_transacao', [
+        { FILIAL: empresa, CODIGO_TRANSACAO: t.CODIGO, CFOP_ORIGEM: 0, CFOP_DESTINO: 202 },
+        { FILIAL: empresa, CODIGO_TRANSACAO: t.CODIGO, CFOP_ORIGEM: consumo, CFOP_DESTINO: 102 },
+        { FILIAL: empresa, CODIGO_TRANSACAO: t.CODIGO, CFOP_ORIGEM: compra, CFOP_DESTINO: 102 },
+      ]);
+      qtd++;
+    }
+  }
+
+  const instalacao = await grupo('Instalação');
+  const manutencao = await grupo('Contratos de manutenção');
+  const oficina = await grupo('Oficina');
+  if (instalacao && manutencao) {
+    const id = u.idDe(await u.api('POST', '/transacoes', {
+      filial: empresa, nome: 'Prestação de serviços de instalação', natureza: 'Prestação de serviços', tipo: 'V', ent_sai: 'S', cli_for: 'C',
+      serie1: 1, produtos: 'N', servicos: 'S', cfop01: await regra('102', 'S'), grupos_servico: [instalacao, manutencao],
+    }), 'id');
+    if (id && oficina) await u.api('PUT', `/transacoes/${id}`, { grupos_servico: [instalacao, manutencao, oficina] });
+    if (id) qtd++;
+  }
+  ctx.contagem['transações (CFOP relacional e grupos de serviço)'] = qtd;
+}
+
+module.exports = { gerar, gerarRelacoes };
