@@ -1,0 +1,102 @@
+const jwt = require('jsonwebtoken');
+const atualizacao = require('../../services/geral/atualizar_banco');
+
+/*
+ * Atualizar banco de dados de todas as empresas (services/geral/atualizar_banco.js), na tela do Acesso restrito que
+ * lista as empresas para escolher (antes de entrar em uma: sem o JWT de empresa). O front chama pelo servidor dele:
+ *
+ *   POST /atualizar_banco/iniciar    { email, senha, cnpjs? } do Acesso restrito, conferidos na Xkey (saxweb_app/empresas,
+ *                                    que só aceita a equipe da Xkey nos grupos liberados); cnpjs = as empresas escolhidas
+ *                                    (sem ela, todas); devolve a situação e a `chave`
+ *   POST /atualizar_banco/verificar  { email, senha }: confere em segundo plano quantas versões faltam em cada banco
+ *                                    (a tela não deixa marcar os em dia); devolve a situação e a `chave`
+ *   GET  /atualizar_banco            situação, empresa a empresa, e a verificação (header x-chave-atualizacao)
+ *   POST /atualizar_banco/parar      para depois do banco atual (header x-chave-atualizacao)
+ *
+ * A chave é um código assinado (12 horas) de quem iniciou: acompanhar e parar não pedem a senha de novo (a tela
+ * consulta a cada 2 segundos, e a conferência da Xkey tem limite de tentativas). Cada início fica no log da API.
+ */
+
+const TIPO = 'atualizar_banco';
+const VALIDADE = '12h';
+
+const assinar = (email) => jwt.sign({ t: TIPO, email }, process.env.SECRET, { expiresIn: VALIDADE });
+
+/** E-mail de quem iniciou, se a chave valer; null se não. */
+function lerChave(req) {
+	const chave = req.headers['x-chave-atualizacao'] || (req.body && req.body.chave) || (req.query && req.query.chave);
+	if (!chave || typeof chave !== 'string') return null;
+	try {
+		const d = jwt.verify(chave, process.env.SECRET);
+		return d && d.t === TIPO && d.email ? d.email : null;
+	} catch (e) {
+		return null;
+	}
+}
+
+function semChave(req, res) {
+	if (lerChave(req)) return false;
+	res.status(401).json({ codigo: 'chave_invalida', message: 'Acesso vencido: entre de novo pelo Acesso restrito para acompanhar a atualização.' });
+	return true;
+}
+
+function erro(res, e, contexto) {
+	if (e && e.status) return res.status(e.status).json({ message: e.message });
+	console.error(`[Atualizar banco] ${contexto}:`, e);
+	return res.status(500).json({ message: 'Não foi possível concluir agora. Tente novamente.' });
+}
+
+module.exports.situacao = async function (req, res) {
+	if (semChave(req, res)) return;
+	res.json(atualizacao.situacao());
+};
+
+module.exports.iniciar = async function (req, res) {
+	try {
+		const b = req.body || {};
+		const email = String(b.email || '').trim();
+		const senha = String(b.senha ?? '');
+		const erros = [];
+		if (!email) erros.push('Informe o e-mail do Acesso restrito.');
+		if (!senha) erros.push('Informe a senha do Acesso restrito.');
+		// Empresas escolhidas na tela (CNPJs); sem a lista, todas
+		const cnpjs = b.cnpjs === undefined || b.cnpjs === null ? null : b.cnpjs;
+		if (cnpjs !== null && (!Array.isArray(cnpjs) || !cnpjs.length || cnpjs.length > 5000 || cnpjs.some((c) => typeof c !== 'string' && typeof c !== 'number'))) {
+			erros.push('Escolha ao menos uma empresa para atualizar.');
+		}
+		if (erros.length) return res.status(422).json({ message: erros.join(' '), erros });
+		// A conferência do e-mail e da senha na Xkey é a primeira coisa do iniciar (401 sem acesso)
+		const r = await atualizacao.iniciar({ email, senha, usuario: email, cnpjs: cnpjs ? cnpjs.map(String) : null });
+		console.log(`[Atualizar banco] Iniciada por ${email}: ${r.contadores.empresas} empresa(s), até a versão ${r.ultima_versao}`);
+		res.status(202).json({ ...r, chave: assinar(email) });
+	} catch (e) {
+		erro(res, e, 'Iniciar');
+	}
+};
+
+/** POST /atualizar_banco/verificar { email, senha }: confere em segundo plano o que falta em cada banco (não executa nada). */
+module.exports.verificar = async function (req, res) {
+	try {
+		const b = req.body || {};
+		const email = String(b.email || '').trim();
+		const senha = String(b.senha ?? '');
+		if (!email || !senha) return res.status(422).json({ message: 'Informe o e-mail e a senha do Acesso restrito.' });
+		const r = await atualizacao.verificar({ email, senha, usuario: email });
+		res.status(202).json({ ...r, chave: assinar(email) });
+	} catch (e) {
+		erro(res, e, 'Verificar');
+	}
+};
+
+module.exports.parar = async function (req, res) {
+	if (semChave(req, res)) return;
+	try {
+		const r = atualizacao.parar();
+		console.log(`[Atualizar banco] Parada pedida por ${lerChave(req)}`);
+		res.json(r);
+	} catch (e) {
+		erro(res, e, 'Parar');
+	}
+};
+
+module.exports._teste = { assinar, lerChave };

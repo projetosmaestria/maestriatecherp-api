@@ -27,6 +27,8 @@ module.exports = function (app) {
     app.use('/subgrupo', require('./routes/geral/subgrupo'));
     app.use('/pag_ini_usuario', require('./routes/geral/pag_ini_usuario'));
     app.use('/log_alteracao', require('./routes/geral/log_alteracao'));
+    // Atualizar banco de dados de todas as empresas (scripts do desktop; tela de empresas do Acesso restrito)
+    app.use('/atualizar_banco', require('./routes/geral/atualizar_banco'));
     app.use('/notificacao', require('./routes/geral/notificacao'));
     app.use('/geral/departamento', require('./routes/geral/departamento'));
     app.use('/marca', require('./routes/geral/marca'));
