@@ -233,6 +233,8 @@ module.exports = function (app) {
     app.use('/painel_vendas', require('./routes/vendas/painel_vendas'));
     app.use('/lucratividade_vendas', require('./routes/vendas/lucratividade_vendas'));
     app.use('/clientes_vendas', require('./routes/vendas/clientes_vendas'));
+    // CRM e BI > Reativação de clientes (regra de compra única em utils/compras_cliente.js)
+    app.use('/clientes_reativacao', require('./routes/vendas/clientes_reativacao'));
     app.use('/analise_servicos', require('./routes/vendas/analise_servicos'));
     app.use('/produtos_vendas', require('./routes/vendas/produtos_vendas'));
     app.use('/grades_vendas', require('./routes/vendas/grades_vendas'));

@@ -623,6 +623,15 @@ const VEICULOS_EMPRESA = {
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
+	// CRM e BI > Reativação de clientes e filtros de compra de clientes (docs/clientes/reativacao.md; só do SAX Web, em empresa_parametros)
+	crm_bi: {
+		rotulo: 'CRM e BI: reativação de clientes', icone: 'fa-user-clock',
+		sistema: { ATUALIZA_DATA_COMPRA_REDE_GRUPO: { ...CLIENTES_SISTEMA.ATUALIZA_DATA_COMPRA_REDE_GRUPO, ajuda: `${CLIENTES_SISTEMA.ATUALIZA_DATA_COMPRA_REDE_GRUPO.ajuda} Vale para a "Última compra (cadastro)", gravada pelo SAX desktop ao faturar. A Reativação de clientes e os campos "Última compra (notas)", "Dias sem comprar", "Quantidade de compras" e "Valor comprado" do SAX Web (filtro avançado e colunas de Clientes e das Alterações dinâmicas) usam as notas de cada cliente e não dependem deste parâmetro.` } },
+		empresa: {
+			reativacao_dias_risco: { tipo: 'numero', min: 1, max: 3650, padrao: 90, tabela: 'empresa_parametros', rotulo: 'Dias para cliente em risco', ajuda: 'Na Reativação de clientes (CRM e BI), o cliente que está sem comprar há mais que este número de dias deixa de ser "ativo" e passa a "em risco"; a lista "Clientes para reativar" começa a partir daqui. Conta pelas notas fiscais de saída não canceladas das empresas liberadas para o usuário. Precisa ser menor que os dias para cliente inativo; se não for, valem os padrões (90 e 180). (Só no SAX Web.)' },
+			reativacao_dias_inativo: { tipo: 'numero', min: 2, max: 3650, padrao: 180, tabela: 'empresa_parametros', rotulo: 'Dias para cliente inativo', ajuda: 'Na Reativação de clientes (CRM e BI), o cliente sem comprar há mais que este número de dias é "inativo": entra no indicador de inativos, no valor que deixou de comprar e nos gráficos de inativos por vendedor, UF, rede/grupo e segmento. "Reativados" são os que voltaram a comprar depois de ficar mais que estes dias parados. Precisa ser maior que os dias para cliente em risco. (Só no SAX Web.)' },
+		},
+	},
 	fornecedores: { rotulo: 'Fornecedores', icone: 'fa-truck-loading', sistema: FORNECEDORES_SISTEMA },
 	produtos: { rotulo: 'Produtos', icone: 'fa-box', sistema: PRODUTOS_SISTEMA, empresa: PRODUTOS_EMPRESA },
 	precos: { rotulo: 'Preços e margens', icone: 'fa-percentage', sistema: PRECOS_SISTEMA, empresa: PRECOS_EMPRESA },
