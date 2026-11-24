@@ -77,6 +77,7 @@ module.exports = function (app) {
     app.use('/relatorio_cte', require('./routes/vendas/relatorio_cte'));
     app.use('/tipo_lancamento_comissao', require('./routes/vendas/tipo_lancamento_comissao'));
     app.use('/regra_comissao_marketplace', require('./routes/vendas/regra_comissao_marketplace'));
+    app.use('/gestao_comissao_marketplace', require('./routes/vendas/gestao_comissao_marketplace'));
     app.use('/relatorio_mdfe', require('./routes/vendas/relatorio_mdfe'));
     app.use('/tabela_anp', require('./routes/geral/tabela_anp'));
     app.use('/tabela_cest', require('./routes/geral/tabela_cest'));
