@@ -674,6 +674,7 @@ module.exports.criar = async function (req, res) {
 		const [statusValido] = status ? await consultar(`SELECT TRIM(DESCRICAO) d FROM ${pub()}.cad_status WHERE CODIGO = :status`, { status }) : [];
 		let t = null;
 		let avisosImpostos = [];
+		let descVendedor = null;
 		const codigo = await db_principal.transaction(async (transaction) => {
 			// Impostos recalculados pela API (os do corpo são ignorados) e o total geral pela fórmula do desktop
 			const imp = await calcularImpostos(req, { efetivo: cab, produtos, servicos, fiscal, transaction });
@@ -681,6 +682,9 @@ module.exports.criar = async function (req, res) {
 			validarPagamento({ finalizar, os, contrato, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO }, erros);
 			if (contrato) regrasParcelasContrato(parcelas, t.TOTAL_GERAL, regrasDoContrato.proporcional, erros);
 			if (erros.length) throw Object.assign(new Error('validacao'), { erros });
+			// Desconto máximo do vendedor (parâmetro da empresa): acima dele, finalizar só com autorização
+			descVendedor = await precosVenda.conferirDescontoVendedor(req, { efetivo: cab, produtos, servicos, finalizar, autorizacao: corpo.autorizacao_desconto, transaction });
+			if (descVendedor && descVendedor.precisa) throw Object.assign(new Error('autorizacao'), { autorizacao: descVendedor });
 			const id = await inserir('cad_orca', {
 				TIPO: contrato ? '4' : os ? '3' : '1', SITUACAO: finalizar ? 'AI' : 'EA', DATA_CADASTRO: quando.data, HORA_CADASTRO: quando.hora,
 				...(finalizar ? { DATA_PEDIDO: quando.data, HORA_PEDIDO: quando.hora, DATA_APROV: quando.data, HORA_APROV: quando.hora } : {}),
@@ -699,17 +703,24 @@ module.exports.criar = async function (req, res) {
 			avisosImpostos = imp.avisos;
 			if (statusValido) await registrarStatus(id, status, statusValido.d, usuario, quando, transaction, origem.computador);
 			return id;
-		}).catch((e) => { if (e.erros) return { erros: e.erros }; throw e; });
+		}).catch((e) => {
+			if (e.erros) return { erros: e.erros };
+			if (e.autorizacao) return { autorizacao: e.autorizacao };
+			throw e;
+		});
 		if (codigo.erros) return erro422(res, codigo.erros);
+		if (codigo.autorizacao) return precosVenda.pedirAutorizacao(res, codigo.autorizacao);
+		const textosDesc = precosVenda.textosDescontoVendedor(descVendedor);
 
 		const depois = await resumoParaLog(codigo);
 		await auditoria.registrar(req, {
 			...LOG, rotulos: { ...LOG.rotulos, ...ROTULOS }, entidade: contrato ? 'Contrato' : finalizar ? 'Pedido de venda' : (os ? 'Ordem de serviço' : 'Orçamento de venda'),
-			registroId: codigo, acao: 'I', depois, descricao: `nº ${codigo} incluído pelo ${origem.nome}${textoLiberacoes(liberacoes)}`,
+			registroId: codigo, acao: 'I', depois, descricao: `nº ${codigo} incluído pelo ${origem.nome}${textoLiberacoes(liberacoes)}${textosDesc.log}`,
 		});
 		const nome = contrato ? 'Contrato' : finalizar ? 'Pedido' : (os ? 'Ordem de serviço' : 'Orçamento');
 		// VERIFICA_ORCAMENTO_ABERTO: só informa os outros orçamentos/pedidos em aberto do cliente
-		const aviso = await regrasVenda.avisoOrcamentoAberto(req, cab.CLIENTE, codigo).catch(() => '');
+		const avisoAberto = await regrasVenda.avisoOrcamentoAberto(req, cab.CLIENTE, codigo).catch(() => '');
+		const aviso = [avisoAberto, textosDesc.aviso].filter(Boolean).join(' ');
 		res.status(201).json({
 			message: `${nome} ${codigo} ${os && !finalizar ? 'incluída' : 'incluído'}.${aviso ? ` ${aviso}` : ''}`,
 			codigo, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL, aviso, avisos_impostos: avisosImpostos,
@@ -829,6 +840,7 @@ module.exports.alterar = async function (req, res) {
 		const quando = agora();
 		const usuario = Number(req.userId) || 0;
 		const antes = await resumoParaLog(codigo);
+		let descVendedor = null;
 		const resultado = await db_principal.transaction(async (transaction) => {
 			const atual = await registroParaAcao(codigo, transaction);
 			if (!atual || atual.situacao !== r.situacao) {
@@ -863,6 +875,13 @@ module.exports.alterar = async function (req, res) {
 			validarPagamento({ finalizar, os, contrato, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO ?? despesas.FORMA_PAGAMENTO }, erros);
 			if (contrato && regrasDoContrato) regrasParcelasContrato(parcelas, t.TOTAL_GERAL, regrasDoContrato.proporcional, erros);
 			if (erros.length) return { status: 422 };
+			// Desconto máximo do vendedor (parâmetro da empresa) com todos os itens que ficam: acima dele, finalizar só com
+			// autorização (os itens gravados que não vieram no corpo têm o preço calculado agora)
+			descVendedor = await precosVenda.conferirDescontoVendedor(req, {
+				efetivo: { ...despesas, TABELA_PRECO_ID: gravadas.tabela, ...cab }, orcamento: codigo, produtos, servicos, finalizar,
+				autorizacao: corpo.autorizacao_desconto, transaction,
+			});
+			if (descVendedor && descVendedor.precisa) return { status: 422, autorizacao: descVendedor };
 
 			const valores = { ...cab, ...t, ...imp.cabecalho, QTDE_PARCELAS: parcelas.length };
 			if (cab.CLIENTE && Number(cab.CLIENTE) !== Number(gravadas.cliente)) Object.assign(valores, await enderecoDoCliente(cab.CLIENTE));
@@ -879,17 +898,20 @@ module.exports.alterar = async function (req, res) {
 			for (const x of e.erros) if (!erros.includes(x)) erros.push(x);
 			return { status: 422 };
 		});
+		if (resultado.status === 422 && resultado.autorizacao) return precosVenda.pedirAutorizacao(res, resultado.autorizacao);
 		if (resultado.status === 422) return erro422(res, erros);
 		if (resultado.status !== 200) return res.status(resultado.status).json(resultado.corpo || { message: resultado.message });
+		const textosDesc = precosVenda.textosDescontoVendedor(descVendedor);
+		const aviso = [avisoFrete, textosDesc.aviso].filter(Boolean).join(' ');
 
 		const depois = await resumoParaLog(codigo);
 		await auditoria.registrar(req, {
 			...LOG, rotulos: { ...LOG.rotulos, ...ROTULOS }, entidade: entidade({ ...r, situacao: resultado.situacao, data_pedido: finalizar ? quando.data : r.data_pedido }),
-			registroId: codigo, acao: 'A', antes, depois, descricao: `nº ${codigo}${finalizar ? ' alterado e finalizado' : ''} pelo ${origem.nome}${textoLiberacoes(liberacoes)}`,
+			registroId: codigo, acao: 'A', antes, depois, descricao: `nº ${codigo}${finalizar ? ' alterado e finalizado' : ''} pelo ${origem.nome}${textoLiberacoes(liberacoes)}${textosDesc.log}`,
 		});
 		res.json({
-			message: `${nomeReg} salvo${finalizar ? ' e finalizado' : ''}.${avisoFrete ? ` ${avisoFrete}` : ''}`, codigo, situacao: resultado.situacao,
-			total_geral: resultado.total_geral, avisos_impostos: resultado.avisos_impostos || [], ...(avisoFrete ? { aviso: avisoFrete } : {}),
+			message: `${nomeReg} salvo${finalizar ? ' e finalizado' : ''}.${aviso ? ` ${aviso}` : ''}`, codigo, situacao: resultado.situacao,
+			total_geral: resultado.total_geral, avisos_impostos: resultado.avisos_impostos || [], ...(aviso ? { aviso } : {}),
 			// Versão nova: quem continua na tela pode salvar de novo sem recarregar
 			versao: (await pedidoVersao.calcular(codigo).catch(() => null) || {}).versao || null,
 		});
@@ -902,8 +924,12 @@ module.exports.alterar = async function (req, res) {
 /** Itens, parcelas e dados gravados (para recalcular quando o corpo não traz alguma lista). */
 async function itensGravados(codigo, transaction) {
 	const [cab] = await consultar(`SELECT CLIENTE cliente, TABELA_PRECO_ID tabela FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo }, transaction);
-	const produtos = (await consultar(`SELECT SEQUENCIA s, PRODUTO p, QUANTIDADE q, UNITARIO u, DESCONTO d FROM ${prin()}.pro_orca WHERE ORCAMENTO = :codigo`, { codigo }, transaction))
-		.map((i) => ({ sequencia: Number(i.s), produto: Number(i.p), quantidade: numero(i.q), unitario: numero(i.u), desconto: numero(i.d), bruto: arred(numero(i.q) * numero(i.u)) }));
+	// Tabela, unidade e fator do item: para o preço do cliente no desconto máximo do vendedor (pedido_venda_precos.js)
+	const produtos = (await consultar(`SELECT SEQUENCIA s, PRODUTO p, QUANTIDADE q, UNITARIO u, DESCONTO d, TABELA t, ITEM_UNID iu, FATOR_VAL fv FROM ${prin()}.pro_orca WHERE ORCAMENTO = :codigo`, { codigo }, transaction))
+		.map((i) => ({
+			sequencia: Number(i.s), produto: Number(i.p), quantidade: numero(i.q), unitario: numero(i.u), desconto: numero(i.d), bruto: arred(numero(i.q) * numero(i.u)),
+			tabelaItem: Number(i.t) || 0, itemUnid: Number(i.iu) || 0, fatorVal: numero(i.fv) || 1,
+		}));
 	const servicos = (await consultar(`SELECT SEQUENCIA s, SERVICO v, QUANTIDADE q, UNITARIO u, DESCONTO d FROM ${prin()}.ser_orca WHERE ORCAMENTO = :codigo`, { codigo }, transaction))
 		.map((i) => ({ sequencia: Number(i.s), servico: Number(i.v), quantidade: numero(i.q), unitario: numero(i.u), desconto: numero(i.d), bruto: arred(numero(i.q) * numero(i.u)) }));
 	const parcelas = (await consultar(`SELECT PARCELA parcela, VALOR valor, TIPO_RECEB tipo_receb FROM ${prin()}.par_orca WHERE ORCAMENTO = :codigo`, { codigo }, transaction))
