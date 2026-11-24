@@ -119,11 +119,56 @@ Base: 372.641 movimentos, 221.735 linhas de `prod_setor`, 12.449 produtos; perí
 | Movimentações: base / com filtro e 3 colunas extras / contagem | 24 / 28 / 11 ms |
 | Resumo sem e com os dois gráficos novos | 550 ms / 990 ms |
 
-## 8. Testes
+## 8. Seleção, prévia e Mais ações (decisões aprovadas em 24/11/2026)
+
+- **Seleção múltipla nas duas grids**: caixa na 1ª coluna com "marcar todos" (plugin `datatables-checkboxes`, carregado
+  por `Stock_movement::index`). A coluna de seleção não faz parte do catálogo de colunas: fica antes das escolhidas, e o
+  mapa de ordenação (`mapaOrdenacao`) e a exportação já contam com ela. Chave da linha: código do produto na posição;
+  nas movimentações, `mvto_produtos.CODIGO` (chave primária, devolvida em `data[].codigo`). A seleção vale entre as
+  páginas e é perdida quando a grid é recriada (troca de colunas).
+- **Exportar selecionados**: com registros marcados, o menu Exportar mostra "Exportar selecionados (n)" em XLSX, CSV e
+  PDF na seção da visão. A tela manda `codigos=a,b,c`; o `Stock_movement::exportar()` valida (só números, até 5.000) e
+  repassa; a API restringe a listagem (`produtos`: códigos de produto; `movimentos`: `m.CODIGO IN (:codigos)`), sempre
+  junto com os demais filtros (os marcados que não atendem mais aos filtros atuais ficam de fora). O relatório descreve
+  "Somente os N ... selecionados" nos filtros.
+- **Vários produtos** (`produtos=1,2,3`, painel e as duas listagens): na posição por produto, o botão
+  "Ver movimentações (n)" (desabilitado sem seleção) põe os produtos marcados no filtro Produto da barra de filtros
+  (texto "21 - Alicate; 160 - Adesivo" ou "N produtos: ...") e troca para as movimentações. É o filtro Produto normal:
+  aparece no resumo dos filtros, vale para o painel e a exportação, é guardado na aba e o "Limpar" (ou "Remover
+  seleção" da busca de produto) o tira. Na API, `filtroProduto()` acrescenta `IN (:produtos)` em todas as partes da
+  posição, do estoque real, dos gráficos e das movimentações; valores que não são números são descartados.
+- **Prévia** (`public/dist/js/purchase/stock_movement/utils/previa.js`, `helpers/painel_detalhe.js`), uma por visão: o
+  clique na linha abre o painel lateral; ↑/↓ percorre, Esc fecha, e ao voltar para a tela reabre no último registro
+  (só a da visão aberta).
+  - Posição por produto: bloco "No período" (saldo inicial, entradas, saídas, saldo final, estoque atual/real e
+    movimentações, da própria linha da grid, na unidade escolhida) e "Últimas movimentações" (as 5 mais recentes do
+    produto na empresa e no setor filtrados, pelo `GET /movimentacao_estoque/movimentos` da tela com `produto` e
+    `limit=5`, desde 1900, que já aplica as empresas liberadas e os setores do usuário), com o atalho "Ver as
+    movimentações do produto"; abaixo, a prévia de Produtos (`general/products/utils/detalhe.js`, `GET
+    /produto/:id/resumo`, com as permissões e a visibilidade por filial dela). Duplo clique, Enter e "Abrir cadastro"
+    abrem o produto.
+  - Movimentações: bloco "Este movimento" (documento com link — nota em Faturamento, acerto em Acertos de estoque, com o
+    aviso quando falta 033.01/049.01 —, participante, data e hora, tipo, setor e empresa, quantidade na unidade exibida
+    e a do documento, lotes/séries, CFOP e, só com a 009.11, valor total e custo médio; sem ela, o cadeado) e a prévia do
+    produto. Duplo clique e Enter abrem o documento quando houver (nota ou acerto); senão, o produto.
+  - Sem acesso ao resumo do produto, os blocos da tela continuam e o aviso da API aparece no lugar dos dados do produto.
+  - Quando a linha não está na página carregada (reabrir antes de a grid desenhar), a prévia busca o registro pela
+    própria listagem com `codigos=`.
+- **Mais ações**: botão ▾ ao lado de "Ver" em cada linha (nas movimentações, "Ver" abre o documento ou o produto) e no
+  rodapé da prévia, com o menu do produto de `general/products/utils/acoes.js` (o mesmo de Cadastros > Produtos, sem
+  cópia). `ligarAcoesProduto({ rotulos, acoes })` ganhou opções compatíveis: aqui o item "Movimentação de estoque"
+  vira "Movimentações deste produto" e troca a visão na própria tela (filtro Produto), sem recarregar; em Produtos nada
+  mudou. Os avisos de permissão do menu (`data-aviso-<ação>` na `.tela`) são os mesmos de Produtos
+  (`Stock_movement::AVISOS_PRODUTO`, com `bloqueio_permissao`).
+- **Histórico de alterações**: não se aplica (tela só de consulta).
+
+## 9. Testes
 
 - `test/estoque/movimentacao_filtros.test.js`: 422 (campo desconhecido, JSON quebrado, valor faltando, operador
   inválido), custos sem a 009.11 (422 no filtro, bloqueio no catálogo, coluna fora do SELECT), colunas inválidas
   ignoradas, ordenação por coluna do cadastro, catálogo do painel, filtros calculados batendo com total/página/
   exportação/situação, misto, último movimento, gráficos opcionais com e sem custos, casas decimais da empresa.
-- Teste de tela: a rota saiu de `FORA_DO_TESTE` e entrou na lista de Compras do `tests/telas/rotas.js`
-  (`semSelecao`: consulta sem ação sobre os selecionados); passa no desktop e no celular.
+- `test/estoque/movimentacao_selecao.test.js`: `produtos=` (posição, movimentações e painel; valores inválidos e
+  repetidos descartados) e `codigos=` (só os marcados, interseção com `produtos`, contagem, limite de 5.000).
+- Teste de tela: a rota está na lista de Compras do `tests/telas/rotas.js`; desde 24/11/2026 sem a marcação
+  `semSelecao` (a grid tem a caixa de seleção); passa no desktop e no celular.
