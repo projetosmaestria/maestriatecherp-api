@@ -27,21 +27,23 @@ const SITUACOES = {
 };
 const SITUACOES_NOMES = { EA: 'Em aberto', RE: 'Reprovado', AI: 'Aprovado integralmente', AP: 'Aprovado parcialmente', FI: 'Faturado integralmente', FP: 'Faturado parcialmente', BM: 'Baixado manualmente' };
 
-// Exclusão do orçamento/pedido (btnExcluirClick), nesta ordem: [tabela, coluna do código]
+// Exclusão do orçamento/pedido (btnExcluirClick), nesta ordem: [tabela, coluna do código]. A reserva de lotes do
+// orçamento sai pela rotina única de estoque (lotes.excluirNaLimpeza), antes do cabeçalho.
 const FILHAS_PEDIDO = [
-	['grad_orca', 'ORCAMENTO'], ['pro_orca', 'ORCAMENTO'], ['comp_orca', 'ORCAMENTO'], ['carac_orca', 'ORCAMENTO'], ['lotes_series_orca', 'ORCAMENTO'],
+	['grad_orca', 'ORCAMENTO'], ['pro_orca', 'ORCAMENTO'], ['comp_orca', 'ORCAMENTO'], ['carac_orca', 'ORCAMENTO'],
 	['ser_orca', 'ORCAMENTO'], ['check_os', 'OS'], ['vend_orca', 'ORCAMENTO'], ['par_orca', 'ORCAMENTO'], ['obs_orc', 'ORCAMENTO'],
 ];
 
-// Exclusão da nota (ExclusaoDados), nesta ordem: [tabela, coluna da nota]. Os lotes/séries do cadastro (publico) saem
-// entre margem_mvto_prod e mvto_lotes_series, como no desktop.
+// Exclusão da nota (ExclusaoDados), nesta ordem: [tabela, coluna da nota]. Os lotes/séries do cadastro (publico), o
+// movimento de lotes da nota e a reserva de lotes do faturamento saem pela rotina única de estoque
+// (lotes.excluirNaLimpeza), entre as duas listas, como no desktop.
 const FILHAS_NOTA_ANTES_LOTES = [
 	['dados_exportacao', 'FATUR'], ['desp_fatur', 'FATUR'], ['mvto_produtos', 'CHAVE_MVTO'], ['mvto_servicos', 'CHAVE_MVTO'], ['mvto_tributos', 'CHAVE_MVTO'],
 	['obs_mvto_prod', 'CHAVE_MVTO'], ['margem_mvto_prod', 'CHAVE_MVTO'],
 ];
 const FILHAS_NOTA_DEPOIS_LOTES = [
-	['mvto_lotes_series', 'CHAVE_MVTO'], ['mvto_saldos', 'CHAVE_MVTO'], ['ref_mvto', 'MOVIMENTACAO'], ['fatur_refer', 'REFERENCIADOR'], ['adic_fatur', 'FATUR'],
-	['di_fatur', 'FATUR'], ['pedidos_nf', 'NF'], ['itens_ped_fatur', 'FATUR'], ['lotes_series_ped_fatur', 'FATUR'], ['xml_fatur', 'FATUR'], ['vend_nf', 'COD_NF'],
+	['mvto_saldos', 'CHAVE_MVTO'], ['ref_mvto', 'MOVIMENTACAO'], ['fatur_refer', 'REFERENCIADOR'], ['adic_fatur', 'FATUR'],
+	['di_fatur', 'FATUR'], ['pedidos_nf', 'NF'], ['itens_ped_fatur', 'FATUR'], ['xml_fatur', 'FATUR'], ['vend_nf', 'COD_NF'],
 ];
 const COMISSOES_NOTA = [['comis_pgto', 'COD_NF'], ['comis_ger', 'COD_NF']]; // só com a opção "Financeiro"
 const DEPOIS_FINANCEIRO = [['fatur_cidade_servico', 'ID_FATUR']];

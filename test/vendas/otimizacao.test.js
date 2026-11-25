@@ -90,8 +90,8 @@ test('erro de chave estrangeira vira motivo; outro erro não', () => {
 test('exclusão do orçamento: as tabelas do desktop na ordem e o cabeçalho por último; log do desktop', async () => {
 	const r = await exclusao.excluirPedidos('orcamento', [10]);
 	expect(r).toMatchObject({ excluidos: [10], recusados: [], logs: ['ORÇAMENTO DE VENDA (LIMPEZA) - Cód.: 10'] });
-	expect(executados.map((x) => x.sql.match(/FROM pri\.(\w+)/)[1])).toEqual(['grad_orca', 'pro_orca', 'comp_orca', 'carac_orca', 'lotes_series_orca', 'ser_orca', 'check_os',
-		'vend_orca', 'par_orca', 'obs_orc', 'cad_orca']);
+	expect(executados.map((x) => x.sql.match(/FROM pri\.(\w+)/)[1])).toEqual(['grad_orca', 'pro_orca', 'comp_orca', 'carac_orca', 'ser_orca', 'check_os',
+		'vend_orca', 'par_orca', 'obs_orc', 'lotes_series_orca', 'cad_orca']);
 });
 
 test('recusas sem apagar nada: histórico, situação de outra tela e erro de chave estrangeira (desfeito)', async () => {
