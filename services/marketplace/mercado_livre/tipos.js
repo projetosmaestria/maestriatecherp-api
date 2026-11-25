@@ -51,6 +51,10 @@ const POR_DESCRICAO = [
     [/^dispute/, 'reclamacao'],
     [/^(shipping_return|shipping_refund|reserve_for_bpp_shipping_return)/, 'frete_devolucao'],
     [/^(shipping|shipping_cancel)$/, 'frete'],
+    // Painel com o idioma em inglês (25/11/2026): rótulos em texto, não os códigos da API
+    [/^shipping[ _]fee/, 'frete'],
+    [/^mediation/, 'reclamacao'],
+    [/^withdrawal/, 'saque'],
     [/^(tax_withdholding|tax_withholding)/, 'impostos'],
     [/^fee_release_in_advance/, 'antecipacao'],
     [/^payout/, 'saque'],

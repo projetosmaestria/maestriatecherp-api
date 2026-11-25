@@ -757,3 +757,35 @@ async function ligarControleCadastro({ produto, transaction }) {
 
 module.exports.desligarControleCadastro = desligarControleCadastro;
 module.exports.ligarControleCadastro = ligarControleCadastro;
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * LIMPEZA DE VENDAS (Otimiza Orçamento / Pedido de Venda / Faturamento; chamado só por
+ * services/vendas/otimizacao/exclusao.js, na transação de cada registro). Apaga o que é de lote/série do documento,
+ * como o desktop (VENDAS/ExcluirPed.pas btnExcluirClick e _Shared/ExcluirNotas.pas ExclusaoDados):
+ *   - orçamento/pedido: a reserva de lotes (lotes_series_orca);
+ *   - nota: os lotes/séries do cadastro usados pela nota (lotes_series, banco publico), o movimento de lotes da nota
+ *     (mvto_lotes_series) e a reserva de lotes do faturamento (lotes_series_ped_fatur).
+ * Não mexe em saldo (lote_serie_setor): é a limpeza de histórico do desktop.
+ * db = { PRI, PUB, existe(banco, tabela), consultar(sql, params), executar(sql, params) } já na transação de quem chama.
+ * ------------------------------------------------------------------------------------------------------------------ */
+async function excluirNaLimpeza(db, { orcamento = 0, nota = 0 } = {}) {
+	orcamento = parseInt(orcamento, 10) || 0;
+	nota = parseInt(nota, 10) || 0;
+	if (orcamento && db.existe('pri', 'lotes_series_orca')) {
+		await db.executar(`DELETE FROM ${db.PRI}.lotes_series_orca WHERE ORCAMENTO IN (:valores)`, { valores: [orcamento] });
+	}
+	if (!nota) return;
+	if (db.existe('pri', 'mvto_lotes_series')) {
+		if (db.existe('pub', 'lotes_series')) {
+			const usados = (await db.consultar(`SELECT LOTE_SERIE AS c FROM ${db.PRI}.mvto_lotes_series WHERE CHAVE_MVTO = :codigo`, { codigo: nota }))
+				.map((l) => Number(l.c)).filter((n) => n > 0);
+			if (usados.length) await db.executar(`DELETE FROM ${db.PUB}.lotes_series WHERE CODIGO IN (:valores)`, { valores: usados });
+		}
+		await db.executar(`DELETE FROM ${db.PRI}.mvto_lotes_series WHERE CHAVE_MVTO IN (:valores)`, { valores: [nota] });
+	}
+	if (db.existe('pri', 'lotes_series_ped_fatur')) {
+		await db.executar(`DELETE FROM ${db.PRI}.lotes_series_ped_fatur WHERE FATUR IN (:valores)`, { valores: [nota] });
+	}
+}
+
+module.exports.excluirNaLimpeza = excluirNaLimpeza;

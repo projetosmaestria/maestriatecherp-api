@@ -109,7 +109,7 @@ async function registrarArquivo({ contaId, empresaId, fonte, origem, arquivo, us
             inicio: arquivo.inicio || null, fim: arquivo.fim || null,
             saldoInicial: arquivo.saldoInicial ?? null, saldoFinal: arquivo.saldoFinal ?? null,
             linhas: Number(arquivo.linhas) || 0, avisos: JSON.stringify(arquivo.avisos || []), agora: agoraLocal(), usuarioId: Number(usuarioId) || 0,
-            layout: arquivo.layout === 'PT' ? 'PT' : 'EN', numeroConta: String(arquivo.numeroConta || '').slice(0, 30),
+            layout: ['PT', 'PI'].includes(arquivo.layout) ? arquivo.layout : 'EN', numeroConta: String(arquivo.numeroConta || '').slice(0, 30),
             saldoCalculado: arquivo.saldoCalculado ?? null, confere: arquivo.confere === true ? 'S' : arquivo.confere === false ? 'N' : '',
         },
     });

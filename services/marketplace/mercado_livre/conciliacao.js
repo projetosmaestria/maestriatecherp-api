@@ -373,7 +373,7 @@ async function importar(conta, { buffer, nome, usuarioId, confirmarOutraConta = 
           WHERE CONTA_ID = :conta AND FONTE = 'LIBERACAO' AND LAYOUT <> :layout AND DATA_INICIAL <= :fim AND DATA_FINAL >= :inicio`,
     { conta: conta.id, layout: lido.layout, inicio: lido.periodo.inicio, fim: lido.periodo.fim });
     if (Number(mistura && mistura.qtd) > 0) {
-        throw new ErroConciliacao(409, `Já há um relatório no outro layout (${lido.layout === 'PT' ? 'em inglês' : 'em português'}) neste período para esta conta. Importe sempre o mesmo layout para o mesmo período: os movimentos seriam duplicados.`);
+        throw new ErroConciliacao(409, `Já há neste período, para esta conta, um relatório em outro formato (este é o ${leitor.NOMES_LAYOUT[lido.layout]}). Importe sempre o mesmo formato para o mesmo período: os movimentos seriam duplicados.`);
     }
     const db = require('../../../databases/sq_principal');
     const t = await db.transaction();

@@ -108,6 +108,81 @@ describe('leitor: relatório do painel em português', () => {
     });
 });
 
+/*
+ * O mesmo relatório do painel com o idioma da conta em inglês (25/11/2026): títulos da API (EXTERNAL_REFERENCE...),
+ * data em RELEASE_DATE, sem RECORD_TYPE, colunas em outra ordem e descrições em inglês. Montado a partir do CSV fictício.
+ */
+const PT_PARA_EN = {
+    'CÓDIGO DE REFERÊNCIA': 'EXTERNAL_REFERENCE', 'TARIFA DO MERCADO PAGO OU DO MERCADO LIVRE': 'MP_FEE_AMOUNT', 'DESCRIÇÃO': 'DESCRIPTION',
+    'CUSTO DE ENVIO': 'SHIPPING_FEE_AMOUNT', 'CUSTO DE OFERECER DESCONTO': 'EFFECTIVE_COUPON_AMOUNT', 'VALOR BRUTO DA OPERAÇÃO': 'GROSS_AMOUNT',
+    'TARIFA POR OFERECER PARCELAMENTO SEM JUROS': 'FINANCING_FEE_AMOUNT', 'DATA DE LIBERAÇÃO': 'RELEASE_DATE', 'VALOR LÍQUIDO DEBITADO': 'NET_DEBIT_AMOUNT',
+    'VALOR LÍQUIDO CREDITADO': 'NET_CREDIT_AMOUNT', 'ID DO PEDIDO': 'ORDER_ID',
+};
+const DESCRICAO_EN = { Pagamento: 'Payment', 'Devolução de dinheiro': 'Refund', 'Mediação': 'Mediation' };
+const ORDEM_EN = ['EXTERNAL_REFERENCE', 'MP_FEE_AMOUNT', 'DESCRIPTION', 'SHIPPING_FEE_AMOUNT', 'EFFECTIVE_COUPON_AMOUNT', 'GROSS_AMOUNT', 'RELEASE_DATE',
+    'NET_DEBIT_AMOUNT', 'FINANCING_FEE_AMOUNT', 'ORDER_ID', 'NET_CREDIT_AMOUNT'];
+
+/** Matriz do CSV fictício com os títulos trocados por `titulo(nomePt)` e as colunas na ordem `ordem` (nomes já trocados). */
+function traduzir(titulo, ordem, descricoes = DESCRICAO_EN) {
+    const [cab, ...linhas] = leitor.lerCsv(CSV.toString('utf8'));
+    const novos = cab.map(titulo);
+    const iDesc = cab.indexOf('DESCRIÇÃO');
+    const pos = (ordem || novos).map((n) => novos.indexOf(n));
+    return [pos.map((i) => novos[i]), ...linhas.map((l) => pos.map((i) => (i === iDesc ? (descricoes[l[i]] || l[i]) : l[i])))];
+}
+const csvDe = (matriz) => Buffer.from(matriz.map((l) => l.join(',')).join('\n'));
+
+describe('leitor: relatório do painel em inglês e títulos misturados', () => {
+    test('painel em inglês: formato PI, mesmo saldo, mesmos movimentos e tipos do português', () => {
+        const pt = leitor.lerArquivo(CSV, NOME);
+        const en = leitor.lerArquivo(csvDe(traduzir((n) => PT_PARA_EN[n], ORDEM_EN)), NOME);
+        expect(en.layout).toBe('PI');
+        expect(en.avisos).toEqual([]);
+        expect(en.conferencia).toEqual(pt.conferencia);
+        const resumo = (r) => r.movimentos.map((m) => [m.tipo, m.grupo, m.dataLiberacao, m.valorBruto, m.valorCredito, m.valorDebito, m.tarifaMarketplace, m.tarifaFrete, m.cupomVendedor]);
+        expect(resumo(en)).toEqual(resumo(pt));
+    });
+
+    test('painel em inglês em XLSX (como o baixado do painel)', () => {
+        const livro = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(livro, XLSX.utils.aoa_to_sheet(traduzir((n) => PT_PARA_EN[n], ORDEM_EN)), 'Sheet0');
+        const r = leitor.lerArquivo(XLSX.write(livro, { type: 'buffer', bookType: 'xlsx' }), NOME.replace('.csv', '.xlsx'));
+        expect(r.layout).toBe('PI');
+        expect(r.conferencia.confere).toBe(true);
+        expect(r.movimentos).toHaveLength(17);
+    });
+
+    test('títulos nos dois idiomas no mesmo cabeçalho são lidos (o idioma com mais títulos decide o formato)', () => {
+        const misto = (n) => (['DATA DE LIBERAÇÃO', 'DESCRIÇÃO', 'ID DO PEDIDO'].includes(n) ? n : PT_PARA_EN[n]);
+        const r = leitor.lerArquivo(csvDe(traduzir(misto, null, {})), NOME);
+        expect(r.layout).toBe('PI');
+        expect(r.conferencia.confere).toBe(true);
+        expect(r.movimentos.filter((m) => m.tipo === 'venda').length).toBe(leitor.lerArquivo(CSV, NOME).movimentos.filter((m) => m.tipo === 'venda').length);
+        const maisPt = (n) => (['MP_FEE_AMOUNT', 'NET_CREDIT_AMOUNT'].includes(PT_PARA_EN[n]) ? PT_PARA_EN[n] : n);
+        expect(leitor.lerArquivo(csvDe(traduzir(maisPt, null, {})), NOME).layout).toBe('PT');
+    });
+
+    test('relatório da API continua EN (RECORD_TYPE) e DATE vale mais que RELEASE_DATE', () => {
+        const r = leitor.lerArquivo(Buffer.from('DATE,RELEASE_DATE,RECORD_TYPE,DESCRIPTION,GROSS_AMOUNT,NET_CREDIT_AMOUNT,ORDER_ID\n'
+            + '2026-10-02,2026-10-05,release,payment,100,90,2000090000000999\n'), 'x.csv');
+        expect(r.layout).toBe('EN');
+        expect(r.movimentos[0].dataLiberacao.slice(0, 10)).toBe('2026-10-02');
+    });
+
+    test('sem a data, a mensagem cita RELEASE_DATE no inglês e DATA DE LIBERAÇÃO no português', () => {
+        expect(() => leitor.lerArquivo(Buffer.from('EXTERNAL_REFERENCE,DESCRIPTION,GROSS_AMOUNT,NET_CREDIT_AMOUNT\n1,Payment,10,9\n'), 'x.csv')).toThrow(/RELEASE_DATE/);
+        expect(() => leitor.lerArquivo(Buffer.from('CÓDIGO DE REFERÊNCIA,DESCRIÇÃO,VALOR BRUTO DA OPERAÇÃO,VALOR LÍQUIDO CREDITADO\n1,Pagamento,10,9\n'), 'x.csv')).toThrow(/DATA DE LIBERAÇÃO/);
+    });
+
+    test('descrições do painel em inglês', () => {
+        expect(tipos.tipoDaLiberacao({ descricao: 'Shipping fee', pedidoExterno: '1' })).toBe('frete');
+        expect(tipos.tipoDaLiberacao({ descricao: 'Mediation', pedidoExterno: '1' })).toBe('reclamacao');
+        expect(tipos.tipoDaLiberacao({ descricao: 'Refund', pedidoExterno: '1' })).toBe('devolucao');
+        expect(tipos.tipoDaLiberacao({ descricao: 'Withdrawal' })).toBe('saque');
+        expect(tipos.tipoDaLiberacao({ descricao: 'Payment', pedidoExterno: '2000' })).toBe('venda');
+    });
+});
+
 describe('situação de cada venda do arquivo', () => {
     const v = vendas();
 
