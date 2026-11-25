@@ -7,9 +7,9 @@ const filtros = require('../../controllers/imobiliaria/ordem_repasse_filtros');
 
 /*
  * Imobiliária > Ordens de Faturamento > Repasse (SAX desktop: IMOBILIARIA/forms_consulta/u_consultaOrdensContratoAdm.pas,
- * forms_cadastro/u_cadastroOrdensContratoAdm.pas e data_module/u_dm_ordensRepasse.pas): regras, sem HTTP. Fase 1 do
- * SAX Web: listagem, cadastro (com o "Filtrar"), exclusão e consultas. Prévia, faturamento definitivo, estornos, NFS-e
- * e os ajustes do menu do desktop continuam no SAX desktop.
+ * forms_cadastro/u_cadastroOrdensContratoAdm.pas e data_module/u_dm_ordensRepasse.pas): regras, sem HTTP. Listagem,
+ * cadastro (com o "Filtrar"), exclusão e consultas. Faturamento (ordem_repasse_faturamento.js), estornos, NFS-e e os ajustes
+ * do menu do desktop (ordem_repasse_acoes.js) ficam em serviços próprios.
  *   - a ordem fica em principal.ordens_contrato_adm; os proprietários do filtro em ordens_contrato_adm_filtro (chave
  *     estrangeira para a ordem e chave única ordem + proprietário);
  *   - nove tipos de item, cada um com a opção da ordem que o liga (TIPOS). Recebidos, aluguel garantido, 13º e 13º de
@@ -846,7 +846,7 @@ async function gravar(id, corpo = {}, { filtroFilial = '', liberada } = {}) {
 	const codigoAntes = id ? codigoReal(id) : 0;
 	const antes = codigoAntes ? await lerCompleto(codigoAntes, filtroFilial) : null;
 	if (antes && (antes.situacao === 'F' || antes.situacao === 'C')) {
-		throw new ErroOrdem('em_uso', `A ordem ${antes.codigo} está ${antes.situacao === 'F' ? 'faturada' : 'cancelada'} e não pode ser alterada.${antes.situacao === 'F' ? ' Para mudar, estorne o faturamento no SAX desktop.' : ''}`);
+		throw new ErroOrdem('em_uso', `A ordem ${antes.codigo} está ${antes.situacao === 'F' ? 'faturada' : 'cancelada'} e não pode ser alterada.${antes.situacao === 'F' ? ' Para mudar, estorne o faturamento (Mais ações > Estornar).' : ''}`);
 	}
 	const { d, escolhidos, avisos } = await validar(corpo, { antes });
 	const itensMudaram = !antes || JSON.stringify(chavesItens(antes)) !== JSON.stringify(chavesItens(escolhidos));
@@ -898,7 +898,7 @@ async function gravar(id, corpo = {}, { filtroFilial = '', liberada } = {}) {
 		}
 		return c;
 	});
-	if (desfazerPrevia) avisos.unshift('A ordem estava em prévia e os itens mudaram: a prévia foi desfeita e a ordem voltou para "Em aberto". Faça a prévia de novo no SAX desktop.');
+	if (desfazerPrevia) avisos.unshift('A ordem estava em prévia e os itens mudaram: a prévia foi desfeita e a ordem voltou para "Em aberto". Faça a prévia de novo.');
 	return { antes, depois: await lerCompleto(codigo), avisos };
 }
 
@@ -915,7 +915,7 @@ async function impedimentos(ordens) {
 	]);
 	return ordens.map((o) => {
 		const usos = [];
-		if (o.situacao === 'F') usos.push('já foi faturada (estorne no SAX desktop)');
+		if (o.situacao === 'F') usos.push('já foi faturada (estorne o faturamento antes)');
 		if (definitivo.get(o.numero)) usos.push(`tem ${definitivo.get(o.numero)} lançamento(s) de repasse definitivo`);
 		if (notas.get(o.numero)) usos.push(`tem ${notas.get(o.numero)} NFS-e gerada(s)`);
 		if (pagar.get(o.numero)) usos.push(`tem ${pagar.get(o.numero)} título(s) gerado(s) no contas a pagar`);

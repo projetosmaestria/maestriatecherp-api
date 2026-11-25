@@ -3,12 +3,13 @@ const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const ordens = require('../../services/imobiliaria/ordem_repasse');
 const filtrosOrdem = require('./ordem_repasse_filtros');
+const relatorios = require('../../services/imobiliaria/ordem_repasse_relatorios');
 
 /*
  * Imobiliária > Ordens de Faturamento > Repasse: só a parte HTTP (permissão, empresas liberadas, leitura da requisição,
  * resposta e auditoria). As regras ficam em services/imobiliaria/ordem_repasse.js. Tudo segue as empresas liberadas
  * ao usuário (Colaboradores > Liberação de filial), pela empresa da ordem (filiais.condicao(req, 'O.LIG_ID_FILIAL')).
- * Fase 1: prévia (456.06), faturamento definitivo (456.07), estornos (456.08) e NFS-e continuam no SAX desktop.
+ * Faturamento (prévia 456.06 e definitivo 456.07), estornos (456.08 e 456.04), recálculos, IBS/CBS e NFS-e: ordem_repasse_acoes.js.
  */
 
 // Parâmetros > Colaboradores > Configurar Permissões > Aba Imobiliária > Faturamento > 456 - Repasse (IMOBILIARIA-TREEVIEW.TRV)
@@ -18,6 +19,11 @@ const PERMISSAO = {
 	novo: { codigo: '456.02', funcao: 'Novo (456.02)', acao: 'cadastrar ordens de faturamento de repasse' },
 	alterar: { codigo: '456.03', funcao: 'Alterar (456.03)', acao: 'alterar ordens de faturamento de repasse' },
 	excluir: { codigo: '456.04', funcao: 'Excluir (456.04)', acao: 'excluir ordens de faturamento de repasse' },
+	// Relatório do movimento e recibo do proprietário (o desktop não conferia permissão no recibo)
+	relatorios: { codigo: '456.05', funcao: 'Relatórios (456.05)', acao: 'emitir os relatórios das ordens de faturamento de repasse' },
+	previa: { codigo: '456.06', funcao: 'Prévia (456.06)', acao: 'fazer a prévia do faturamento das ordens de repasse' },
+	definitivo: { codigo: '456.07', funcao: 'Definitivo (456.07)', acao: 'faturar em definitivo as ordens de repasse e gerar as NFS-e' },
+	estornar: { codigo: '456.08', funcao: 'Estornar (456.08)', acao: 'estornar o faturamento das ordens de repasse' },
 };
 const caminho = (p) => `Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Imobiliária &gt; ${ITEM}`
 	+ ` &gt; Marcar ${p.funcao}`;
@@ -211,3 +217,84 @@ module.exports.delete = async function (req, res) {
 		responderErro(res, erro, 'excluir a(s) ordem(ns) de repasse');
 	}
 };
+
+// ---------------------------------------------------------------- relatórios (456.05): movimento da ordem e recibo do proprietário
+
+/** Relatório com a permissão 456.05: devolve o resultado de `executar(req, filtro)` ou responde o erro. */
+function relatorio(contexto, executar) {
+	return async function (req, res) {
+		try {
+			if (await barrarSemPermissao(req, res, PERMISSAO.relatorios)) return;
+			res.json(await executar(req, await filtroFilial(req)));
+		} catch (erro) {
+			responderErro(res, erro, contexto);
+		}
+	};
+}
+
+/** GET /ordem_repasse/:id/relatorio_movimento — dados do relatório do movimento da ordem. */
+module.exports.relatorioMovimento = relatorio('montar o relatório do movimento da ordem',
+	(req, filtro) => relatorios.relatorioMovimento(req.params.id, filtro, req.query));
+
+/** GET /ordem_repasse/:id/recibo/opcoes — valores iniciais, proprietários e modelos de e-mail da tela do recibo. */
+module.exports.reciboOpcoes = relatorio('carregar as opções do recibo',
+	(req, filtro) => relatorios.opcoesRecibo(req.params.id, filtro, { tipoPessoa: req.query.tipo_pessoa }));
+
+/** GET /ordem_repasse/:id/recibo — dados dos recibos dos proprietários (não grava nada). */
+module.exports.recibo = relatorio('montar o recibo do proprietário', (req, filtro) => relatorios.recibo(req.params.id, filtro, req.query));
+
+/** POST /ordem_repasse/:id/recibo/emissao — grava a emissão do recibo (só ordem faturada), como o desktop ao exibir o recibo. */
+module.exports.reciboEmissao = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.relatorios)) return;
+		const corpo = req.body || {};
+		const r = await relatorios.registrarEmissao(req.params.id, await filtroFilial(req), corpo, req.userId);
+		const o = r.ordem;
+		if (r.atualizados.length) {
+			await auditoria.registrar(req, {
+				tabela: LOG.tabela, entidade: LOG.entidade, registroId: o.codigo, acao: 'A', descricao: `${o.numero} - ${o.descricao} - recibo do proprietário emitido`,
+				antes: { recibo_emitido: '' }, depois: { recibo_emitido: r.atualizados.map((p) => `${p.proprietario} - ${p.nome} (título ${p.ct_pagar})`).join(', ') },
+				rotulos: { recibo_emitido: 'Recibo do proprietário emitido' },
+			});
+		}
+		if (r.referencia_alterada && o.situacao === 'F') {
+			const df = String(corpo.data_faturamento || o.data_refer_fatur || '').slice(0, 10);
+			const mes = /^\d{4}-\d{2}/.test(df) ? `${df.slice(5, 7)}/${df.slice(0, 4)}` : '';
+			await auditoria.logDesktop(req, '5', `EMISSÃO DO RECIBO PROPRIETÁRIO. ALTERAÇÃO DA REFERÊNCIA DO RECIBO. Ordem: ${o.numero}-${o.descricao} ref.Mes/Ano: ${mes} alterado para (${String(corpo.referencia).trim()})`);
+		}
+		res.json({
+			gravado: r.atualizados.length > 0, atualizados: r.atualizados,
+			message: o.situacao !== 'F' ? 'Ordem não faturada: a emissão do recibo não é gravada.' : `Emissão do recibo gravada para ${r.atualizados.length} título(s).`,
+		});
+	} catch (erro) {
+		responderErro(res, erro, 'gravar a emissão do recibo');
+	}
+};
+
+/** POST /ordem_repasse/:id/recibo/enviar — envia o recibo (PDF em base64) por e-mail ao proprietário; somente_montar devolve a mensagem sem enviar. */
+module.exports.reciboEnviar = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.relatorios)) return;
+		const corpo = req.body || {};
+		const enviar = !(corpo.somente_montar === true || corpo.somente_montar === 'S' || corpo.somente_montar === '1');
+		const r = await relatorios.emailRecibo(req.params.id, await filtroFilial(req), corpo, { usuario: req.userId, enviar });
+		if (r.enviado) {
+			const o = r.ordem;
+			const p = r.proprietario;
+			await auditoria.logDesktop(req, '5', `ENVIO DE EMAIL - RECIBO DO PROPRIETÁRIO: ${p.proprietario}-${p.nome} Ordem: ${o.numero}`);
+			await auditoria.registrar(req, {
+				tabela: LOG.tabela, entidade: LOG.entidade, registroId: o.codigo, acao: 'A', descricao: `${o.numero} - ${o.descricao} - recibo enviado por e-mail`,
+				antes: { recibo_email: '' }, depois: { recibo_email: `${p.proprietario} - ${p.nome} <${p.email}>` }, rotulos: { recibo_email: 'Recibo do proprietário enviado por e-mail' },
+			});
+		}
+		res.json({
+			enviado: r.enviado, mensagem: r.mensagem, proprietario: { codigo: r.proprietario.proprietario, nome: r.proprietario.nome, email: r.proprietario.email },
+			message: r.enviado ? `Recibo enviado para ${r.proprietario.email}.` : 'Mensagem montada (não enviada).',
+		});
+	} catch (erro) {
+		responderErro(res, erro, 'enviar o recibo por e-mail');
+	}
+};
+
+// Peças usadas pelas ações do menu (controllers/imobiliaria/ordem_repasse_acoes.js)
+module.exports._comum = { PERMISSAO, LOG, barrarSemPermissao, responderErro, filtroFilial };
