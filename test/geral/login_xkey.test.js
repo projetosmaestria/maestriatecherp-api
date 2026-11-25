@@ -3,8 +3,8 @@
  * e o vínculo no Cadastro de colaboradores (GET/PUT /colaborador/:id/xkey_usuario em controllers/vendas/colaborador_acoes.js).
  *  - a Xkey confere o e-mail e a senha e devolve os CNPJs; em cada banco, o colaborador com cad_vend.XKEY_USUARIO_ID;
  *  - uma empresa: entra direto (token com a empresa); várias: escolha com chave de 10 minutos; nenhuma: sem_vinculo;
- *  - colaborador bloqueado não entra; servidor próprio fica de fora; sem a coluna vale como sem vínculo;
- *  - vínculo: só supervisor (403), usuário fora do CNPJ (422), já ligado a outro colaborador (409), auditoria.
+ *  - colaborador bloqueado, inativo ou sem acesso ao sistema não entra; servidor próprio fica de fora; sem a coluna vale como sem vínculo;
+ *  - vínculo: quem cadastra colaborador (003.02, supervisor ou acesso restrito; 403), usuário fora do CNPJ (422), já ligado a outro colaborador (409), auditoria.
  * Sem banco: node-fetch, a localização da empresa, o banco publico e a auditoria simulados.
  */
 jest.mock('node-fetch', () => jest.fn());
@@ -27,7 +27,7 @@ jest.mock('../../databases/sq_publico', () => ({
 		const r = opcoes.replacements || {};
 		if (/XKEY_USUARIO_ID = :id/.test(sql)) {
 			if (banco.semColuna) throw Object.assign(new Error("Unknown column 'XKEY_USUARIO_ID' in 'where clause'"), {});
-			return banco.cad_vend.filter((c) => c.xkey === r.id).map((c) => ({ codigo: c.codigo, nome: c.nome, apelido: c.apelido, bloqueado: c.bloqueado }));
+			return banco.cad_vend.filter((c) => c.xkey === r.id).map((c) => ({ codigo: c.codigo, nome: c.nome, apelido: c.apelido, bloqueado: c.bloqueado, ativo: c.ativo || 'S', acesso: c.acesso || 'S' }));
 		}
 		if (/FROM cad_vend WHERE XKEY_USUARIO_ID IS NOT NULL/.test(sql)) {
 			return banco.cad_vend.filter((c) => c.xkey).map((c) => ({ codigo: c.codigo, nome: c.nome, apelido: c.apelido, xkey: c.xkey }));
@@ -47,6 +47,7 @@ jest.mock('../../databases/sq_publico', () => ({
 jest.mock('../../models/vendas/colaborador', () => ({ findOne: jest.fn() }));
 jest.mock('../../services/ppcp/roteiro', () => ({ temColuna: jest.fn(async () => true) }));
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}), logDesktop: jest.fn(async () => {}) }));
+jest.mock('../../utils/helper.util', () => ({ ...jest.requireActual('../../utils/helper.util'), verificarPermissao: jest.fn(async () => true) }));
 
 const fetch = require('node-fetch');
 const jwt = require('jsonwebtoken');
@@ -54,12 +55,13 @@ const empresas = require('../../services/geral/empresa_cnpj');
 const Colaborador = require('../../models/vendas/colaborador');
 const roteiro = require('../../services/ppcp/roteiro');
 const auditoria = require('../../utils/auditoria');
+const helper = require('../../utils/helper.util');
 const contexto = require('../../utils/contexto_requisicao');
 const loginXkey = require('../../services/geral/login_xkey');
 const auth = require('../../controllers/auth');
 const acoes = require('../../controllers/vendas/colaborador_acoes');
 
-const respostaXkey = (status, corpo) => ({ status, ok: status >= 200 && status < 300, json: async () => corpo });
+const respostaXkey = (status, corpo) => ({ status, ok: status >= 200 && status < 300, json: async () => corpo, text: async () => JSON.stringify(corpo) });
 function respostaExpress() {
 	const res = { statusCode: 200, corpo: null };
 	res.status = jest.fn((c) => { res.statusCode = c; return res; });
@@ -98,6 +100,7 @@ beforeEach(() => {
 	});
 	Colaborador.findOne.mockImplementation(async ({ where }) => ({ codigo: where.codigo, pag_inicial: 0, dataValues: { codigo: where.codigo, apelido: 'MARIA', supervisor: 'N', senha: 'hash' } }));
 	roteiro.temColuna.mockResolvedValue(true);
+	helper.verificarPermissao.mockResolvedValue(true);
 });
 
 describe('conferência na Xkey', () => {
@@ -185,6 +188,17 @@ describe('POST /auth/xkey', () => {
 		await auth.xkeyEmpresa({ body: { chave, cnpj: '11222333000181' } }, res);
 		expect(res.statusCode).toBe(403);
 		expect(res.corpo.mensagem).toMatch(/bloqueado/);
+	});
+
+	test('colaborador inativo ou sem acesso ao sistema: não entra (as mesmas condições do login por usuário e senha)', async () => {
+		for (const [campo, valor] of [['ativo', 'N'], ['acesso', 'N']]) {
+			mockBancos.alfa.cad_vend[0] = { ...mockBancos.alfa.cad_vend[0], ativo: 'S', acesso: 'S', [campo]: valor };
+			fetch.mockResolvedValue(XKEY_LOGIN(['11222333000181']));
+			const res = respostaExpress();
+			await auth.xkey({ body: { email: 'maria@cliente.com.br', senha: 'x' } }, res);
+			expect(res.corpo).toMatchObject({ auth: false, sem_vinculo: true, bloqueado: true });
+			expect(res.corpo.mensagem).toMatch(/inativo ou sem acesso/);
+		}
 	});
 
 	test('sem vínculo, só bloqueado, sem a coluna ou só servidor próprio: auth false com sem_vinculo (o front oferece usuário e senha)', async () => {
@@ -330,7 +344,8 @@ describe('vínculo no Cadastro de colaboradores', () => {
 		});
 	});
 
-	test('sem ser supervisor: 403 para ler e gravar, sem gravar nada', async () => {
+	test('sem a permissão 003.02 (nem supervisor nem acesso restrito): 403 para ler e gravar, sem gravar nada', async () => {
+		helper.verificarPermissao.mockResolvedValue(false);
 		expect((await pedir(acoes.lerXkeyUsuario, { params: { id: '6' }, supervisor: 'N' })).statusCode).toBe(403);
 		expect((await pedir(acoes.gravarXkeyUsuario, { params: { id: '6' }, supervisor: 'N', body: { xkey_usuario_id: 8 } })).statusCode).toBe(403);
 		expect(mockExecutados).toHaveLength(0);

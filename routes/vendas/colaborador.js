@@ -12,6 +12,9 @@ router.get('/', verificarjwt, (req, res) => {
 /* GET catálogo do filtro avançado (antes de /:id) */
 router.get('/filtros', verificarjwt, (req, res) => colaborador.filtros(req, res));
 
+/* GET usuários da Xkey do CNPJ para o cadastro novo (antes de /:id; 003.02, supervisor ou acesso restrito) */
+router.get('/xkey_usuarios', verificarjwt, (req, res) => acoes.usuariosXkey(req, res));
+
 /* PUT perfil: o próprio usuário altera a foto e os dados pessoais (Meu perfil) */
 router.put('/perfil', verificarjwt, (req, res) => colaborador.perfil(req, res));
 
@@ -20,7 +23,7 @@ router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
 router.post('/:id/senha', verificarjwt, (req, res) => acoes.senha(req, res));
 router.post('/:id/bloquear', verificarjwt, (req, res) => acoes.bloquear(req, res));
 router.post('/:id/desbloquear_senha', verificarjwt, (req, res) => acoes.desbloquearSenha(req, res));
-/* Usuário Xkey: vínculo para o login pelo e-mail e senha da Xkey (só supervisor) */
+/* Usuário Xkey: vínculo para o login pelo e-mail e senha da Xkey (003.02, supervisor ou acesso restrito) */
 router.get('/:id/xkey_usuario', verificarjwt, (req, res) => acoes.lerXkeyUsuario(req, res));
 router.put('/:id/xkey_usuario', verificarjwt, (req, res) => acoes.gravarXkeyUsuario(req, res));
 for (const lista of ['filiais', 'setores', 'contas', 'tabelas', 'aprovacao']) {

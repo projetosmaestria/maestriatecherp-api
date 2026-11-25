@@ -9,7 +9,8 @@ const contexto = require('../../utils/contexto_requisicao');
  *   1. o e-mail e a senha são conferidos na Xkey (POST saxweb_app/login), que devolve o id do usuário e os CNPJs das
  *      unidades dele habilitadas no SaxWeb;
  *   2. no banco de cada CNPJ (um banco por prefixo/servidor), o colaborador com cad_vend.XKEY_USUARIO_ID = id;
- *   3. entra com o colaborador vinculado e não bloqueado (com mais de uma empresa, o front mostra a escolha).
+ *   3. entra com o colaborador vinculado, ativo, com acesso ao sistema e não bloqueado (as mesmas condições do login por
+ *      usuário e senha); com mais de uma empresa, o front mostra a escolha.
  * Sem vínculo (ou sem a coluna, script_cad_vend_xkey_usuario.sql não aplicado) vale o login por usuário e senha.
  * Empresas com servidor próprio (url_node): esta API não acessa o banco delas. A API central pergunta à API do cliente
  * (POST <url_node>/auth/xkey com { remoto: true, cnpjs }), que confere a Xkey de novo, acha o colaborador no banco dela e
@@ -43,11 +44,17 @@ async function postarXkey(url, corpo) {
 			timeout: 15000,
 		});
 	} catch (erro) {
-		console.error('[Login Xkey] Falha ao consultar a Xkey:', erro.message);
+		console.error(`[Login Xkey] Falha ao conectar em ${url}:`, erro.code || '', erro.message);
 		throw new ErroEmpresa(MSG_FORA, 503);
 	}
+	const texto = await resposta.text().catch(() => '');
 	let json = null;
-	try { json = await resposta.json(); } catch (e) { /* resposta sem JSON */ }
+	try { json = JSON.parse(texto); } catch (e) { /* resposta sem JSON */ }
+	if (!resposta.ok || !json) {
+		// Sem a senha: só o endereço, o status e o começo da resposta
+		console.error(`[Login Xkey] ${url} respondeu ${resposta.status}${json ? '' : ' (sem JSON)'}:`,
+			texto.replace(/\s+/g, ' ').slice(0, 300));
+	}
 	return { status: resposta.status, ok: resposta.ok, json };
 }
 
@@ -64,6 +71,7 @@ async function conferirXkey(email, senha) {
 	if (r.status === 429) throw new ErroEmpresa((r.json && r.json.msg) || 'Muitas tentativas em pouco tempo. Aguarde alguns instantes e tente novamente.', 429);
 	const j = r.json;
 	if (!r.ok || !j || j.login !== 'success' || !j.usuario || !(Number(j.usuario.id) > 0) || !Array.isArray(j.empresas)) {
+		if (r.ok && j) console.error('[Login Xkey] Resposta da Xkey fora do esperado:', JSON.stringify(j).slice(0, 300));
 		throw new ErroEmpresa(MSG_FORA, 503);
 	}
 	if (j.restrito === true) throw Object.assign(new ErroEmpresa(MSG_RESTRITO, 403), { restrito: true });
@@ -86,13 +94,19 @@ const naEmpresa = (empresa, fn) => contexto.executar({ empresa }, fn);
 
 const semColuna = (erro) => /Unknown column 'XKEY_USUARIO_ID'/i.test(String((erro && erro.original && erro.original.sqlMessage) || (erro && erro.message) || ''));
 
-/** Colaborador vinculado ao usuário da Xkey no banco da empresa atual (null sem vínculo ou sem a coluna). */
+/**
+ * Colaborador vinculado ao usuário da Xkey no banco da empresa atual (null sem vínculo ou sem a coluna). Inativo ou sem
+ * acesso ao sistema conta como bloqueado: o login por usuário e senha também não deixa entrar.
+ */
 async function colaboradorDoUsuario(usuarioId) {
 	const publico = require('../../databases/sq_publico');
 	try {
-		const [c] = await publico.query(`SELECT CODIGO codigo, NOME nome, APELIDO apelido, BLOQUEADO bloqueado FROM cad_vend
+		const [c] = await publico.query(`SELECT CODIGO codigo, NOME nome, APELIDO apelido, BLOQUEADO bloqueado, ATIVO ativo, ACESSO acesso FROM cad_vend
 			WHERE XKEY_USUARIO_ID = :id LIMIT 1`, { replacements: { id: Number(usuarioId) }, type: QueryTypes.SELECT });
-		return c ? { ...c, bloqueado: String(c.bloqueado || 'N').trim().toUpperCase() === 'S' } : null;
+		const sn = (v, padrao) => String(v || padrao).trim().toUpperCase() === 'S';
+		if (!c) return null;
+		const { ativo, acesso, ...dados } = c;
+		return { ...dados, bloqueado: sn(c.bloqueado, 'N') || !sn(ativo, 'N') || !sn(acesso, 'N') };
 	} catch (erro) {
 		if (semColuna(erro)) return null;
 		throw erro;

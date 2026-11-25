@@ -165,7 +165,7 @@ async function responderComUsuario(req, res, usuario, empresaReq, extra = {}) {
 
 const ESCOLHA_XKEY = 'escolha_xkey';
 const MSG_SEM_VINCULO = 'Seu usuário da Xkey ainda não está vinculado a um colaborador com acesso ao SAX Web. Use "Acesso por usuário e senha" ou peça a um supervisor para fazer o vínculo no Cadastro de colaboradores.';
-const MSG_BLOQUEADO = 'O colaborador vinculado ao seu usuário da Xkey está bloqueado no cadastro de colaboradores. Procure um supervisor.';
+const MSG_BLOQUEADO = 'O colaborador vinculado ao seu usuário da Xkey está bloqueado, inativo ou sem acesso ao sistema no cadastro de colaboradores. Procure um supervisor.';
 const MSG_EXPIROU = 'A escolha da empresa expirou. Entre de novo com o seu e-mail e senha.';
 const MSG_PROPRIO = 'Esta empresa tem servidor próprio: entre por usuário e senha.';
 
