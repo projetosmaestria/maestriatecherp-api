@@ -29,7 +29,9 @@ const consultarFin = (sql, replacements) => financeiro.query(sql, { replacements
 
 /** Variáveis que o sistema calcula (identificador -> descrição). As demais são digitadas no DRE. */
 const CALCULADAS = {
-	cmv: 'Custo das mercadorias vendidas: custo dos produtos das notas de venda do período, menos as devoluções (como no SAX desktop).',
+	cmv: 'Custo das mercadorias vendidas: custo dos produtos das notas de venda do período (transações com "Gerar BI"), menos as devoluções (como no SAX desktop).',
+	faturamento: 'Faturamento: valor dos produtos (total do item menos o desconto) das mesmas notas de venda do CMV (transações com "Gerar BI"), menos as devoluções.',
+	frete: 'Frete: frete dos produtos (rateado nos itens) das mesmas notas de venda do CMV (transações com "Gerar BI"), menos as devoluções.',
 };
 
 /** Todos os planos financeiros (ativos ou não: conta inativa usada no modelo continua somando). */
@@ -294,8 +296,9 @@ async function apurar(req, codigo, query) {
 	const todosIds = [...new Set([].concat(...planosPorBloco.values()))];
 	const saldos = await somarTitulos(filtros, lista, todosIds);
 
-	const temCmv = modelo.blocos.some((b) => b.tipo === 'variavel' && variavelCalculada(b) && String(b.variavel_identificador).toLowerCase() === 'cmv');
-	const custo = temCmv ? await cmv.calcular(req, filtros) : null;
+	// CMV, faturamento e frete saem da mesma consulta das notas: calcula uma vez se o modelo usar alguma delas
+	const usaNotas = modelo.blocos.some((b) => b.tipo === 'variavel' && variavelCalculada(b));
+	const custo = usaNotas ? await cmv.calcular(req, filtros) : null;
 	const digitados = await valoresDigitados(modelo.codigo, filtros.periodos, filtros.filial);
 
 	const brutosPorPeriodo = {};
@@ -306,7 +309,10 @@ async function apurar(req, codigo, query) {
 			if (b.tipo === 'contas') {
 				brutos[b.ordem] = Math.round((planosPorBloco.get(b.ordem) || []).reduce((s, id) => s + (doPeriodo.get(id) || 0), 0) * 100) / 100;
 			} else if (b.tipo === 'variavel') {
-				if (variavelCalculada(b)) brutos[b.ordem] = custo && custo.periodos[p] ? custo.periodos[p].valor : 0;
+				if (variavelCalculada(b)) {
+					const campo = cmv.CAMPO_DA_VARIAVEL[String(b.variavel_identificador).toLowerCase()];
+					brutos[b.ordem] = custo && custo.periodos[p] && campo ? custo.periodos[p][campo] : 0;
+				}
 				else brutos[b.ordem] = (digitados[b.variavel_id] || {})[p] || 0;
 			}
 		});
