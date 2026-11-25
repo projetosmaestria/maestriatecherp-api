@@ -684,6 +684,11 @@ const TELAS = {
 		const c = require('../../services/vendas/nfse_qive/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Vendas > Conhecimentos de Transporte Qive
+	cte_qive: () => {
+		const c = require('../../services/vendas/cte_qive/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Vendas > Conta Corrente do Vendedor
 	conta_corrente_vendedor: () => {
 		const c = require('../../services/vendas/conta_corrente_vendedor/catalogo');

@@ -72,6 +72,7 @@ module.exports = function (app) {
     app.use('/mapa_carga', require('./routes/vendas/mapa_carga'));
     app.use('/notas_qive', require('./routes/vendas/notas_qive'));
     app.use('/nfse_qive', require('./routes/vendas/nfse_qive'));
+    app.use('/cte_qive', require('./routes/vendas/cte_qive'));
     app.use('/conta_corrente_vendedor', require('./routes/vendas/conta_corrente_vendedor'));
     app.use('/controle_sucata', require('./routes/vendas/controle_sucata'));
     app.use('/xkey_marketplace', require('./routes/geral/xkey_marketplace'));

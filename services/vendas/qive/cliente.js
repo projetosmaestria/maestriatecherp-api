@@ -3,13 +3,15 @@ const b = require('../../financeiro/baixa/banco');
 const { ErroBaixa } = b;
 
 /*
- * Cliente HTTP da API da Qive (antiga Arquivei), comum às telas Notas Fiscais Qive e Notas Fiscais de Serviço Qive,
+ * Cliente HTTP da API da Qive (antiga Arquivei), comum às telas Notas Fiscais Qive, Notas Fiscais de Serviço Qive e Conhecimentos de Transporte Qive,
  * como o SAX desktop (_Shared/integracoes/Qive/uIntegracaoQive.pas). Cabeçalhos X-API-ID, X-API-KEY e
  * X-Use-ApiGateway: always.
  *   NF-e : GET  {base}/v1/nfe/{received|emitted|transporter|authorized}?cnpj[]=&created_at[from]=&created_at[to]=&limit=&cursor=
  *          → { status, count, data: [{ access_key, xml (base64) }] }
  *   NFS-e: POST {base}/v1/dfe/nfse  { fields, Filters: { ownerRoles, EmitterCnpj, CreatedAt: { From, To } }, Paginator }
  *          → { total, nfses: [{ id, originalXml (base64), xmlAbrasf (base64) }], paginator }
+ *   CT-e : POST {base}/v1/dfe/cte   { fields: [Xml, AccessKey], Filters: { IsTaker, EmitterCnpj, CreatedAt: { From, To } }, limit, Paginator }
+ *          → { Total, Ctes: [{ AccessKey, Xml (base64) }], paginator }
  *
  * Configuração por empresa na tabela do desktop principal.integracao_qive (EMPRESA_ID, ATIVO, HOMOLOGACAO, API_ID,
  * API_KEY). API_ID e API_KEY nunca saem desta camada (nem no log nem nas respostas).
@@ -189,9 +191,52 @@ async function buscarNfse(config, { papel, cnpj, de, ate, maximo }) {
 	}
 }
 
+/* ---------------------------------------------------------------- CT-e */
+
+/** Campos e tamanho da página do CT-e, como o desktop (getListaJSONCTe). */
+const CAMPOS_CTE = ['Xml', 'AccessKey'];
+const POR_PAGINA_CTE = 500;
+
+/** Corpo do POST de CT-e, como o desktop: tomador ou não, CNPJ do emitente, período de entrada, limite e paginador. */
+function consultaCte({ tomador, cnpj, de, ate, paginador }) {
+	const filtros = { IsTaker: Boolean(tomador) };
+	if (cnpj) filtros.EmitterCnpj = [cnpj];
+	filtros.CreatedAt = { From: de, To: `${ate} 23:59:59` };
+	const corpo = { fields: CAMPOS_CTE, Filters: filtros, limit: POR_PAGINA_CTE };
+	if (paginador) corpo.Paginator = paginador;
+	return corpo;
+}
+
+/** Corpo da Qive (CT-e) → { conhecimentos: [{ chave, xml }], paginador }; o XML vem em base64. Aceita Total/total e Ctes/ctes. */
+function cteDoCorpo(corpo) {
+	const paginador = texto(corpo.paginator ?? corpo.Paginator);
+	const lista = corpo.Ctes ?? corpo.ctes;
+	if (!Number(corpo.Total ?? corpo.total) || !Array.isArray(lista)) return { conhecimentos: [], paginador };
+	return { conhecimentos: lista.map((d) => ({ chave: texto(d.AccessKey ?? d.accessKey).replace(/\D/g, ''), xml: base64(d.Xml ?? d.xml) })), paginador };
+}
+
+/**
+ * Todos os CT-e do período, seguindo o paginador até acabar (o desktop também lia até acabar). Para em `maximo` e
+ * avisa (truncado); um paginador repetido encerra, para nunca ficar em laço. Devolve { conhecimentos, truncado }.
+ */
+async function buscarCte(config, { tomador, cnpj, de, ate, maximo }) {
+	const conhecimentos = [];
+	const vistos = new Set();
+	let paginador = '';
+	for (;;) {
+		const pagina = cteDoCorpo(await chamar(config, '/v1/dfe/cte', { corpo: consultaCte({ tomador, cnpj, de, ate, paginador }) }));
+		conhecimentos.push(...pagina.conhecimentos);
+		if (conhecimentos.length >= maximo) return { conhecimentos: conhecimentos.slice(0, maximo), truncado: conhecimentos.length > maximo || Boolean(pagina.paginador) };
+		if (!pagina.conhecimentos.length || !pagina.paginador || vistos.has(pagina.paginador)) return { conhecimentos, truncado: false };
+		vistos.add(pagina.paginador);
+		paginador = pagina.paginador;
+	}
+}
+
 module.exports = {
 	configuracao, configuracaoAtiva, urlBase, chamar,
 	buscarNotas, buscarPorChave, consultaQive, notasDoCorpo,
 	buscarNfse, consultaNfse, nfseDoCorpo,
-	URL_PRODUCAO, URL_HOMOLOGACAO, CAMPOS_NFSE,
+	buscarCte, consultaCte, cteDoCorpo,
+	URL_PRODUCAO, URL_HOMOLOGACAO, CAMPOS_NFSE, CAMPOS_CTE, POR_PAGINA_CTE,
 };
