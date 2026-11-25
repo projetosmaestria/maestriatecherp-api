@@ -17,6 +17,20 @@ router.post('/restrito', (req, res) => {
 	auth.restrito(req, res);
 });
 
+/* POST xkey: login pelo e-mail e senha da Xkey (saxwebv2) com o colaborador vinculado (cad_vend.XKEY_USUARIO_ID); sem login */
+router.post('/xkey', (req, res) => {
+	/* #swagger.tags = ['Login']
+	   #swagger.description = 'Login pelo usuário da Xkey: { email, senha }. Uma empresa: mesma resposta do POST /auth. Várias: { escolher, chave, empresas } (entrada pelo POST /auth/xkey/empresa). Sem colaborador vinculado ou bloqueado: { auth: false, sem_vinculo: true }.' */
+	auth.xkey(req, res);
+});
+
+/* POST xkey/empresa: entrada na empresa escolhida depois do POST /auth/xkey ({ chave, cnpj }); sem login */
+router.post('/xkey/empresa', (req, res) => {
+	/* #swagger.tags = ['Login']
+	   #swagger.description = 'Entra na empresa escolhida: { chave (do POST /auth/xkey, 10 minutos), cnpj }. 401 chave vencida, 403 sem acesso, sem vínculo ou bloqueado, 409 servidor próprio.' */
+	auth.xkeyEmpresa(req, res);
+});
+
 /* POST trocar_senha: troca obrigatória da senha vencida ou em branco, antes de entrar (sem login) */
 router.post('/trocar_senha', (req, res) => {
 	auth.trocarSenha(req, res);

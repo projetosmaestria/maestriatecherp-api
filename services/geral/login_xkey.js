@@ -1,0 +1,180 @@
+const fetch = require('node-fetch');
+const { QueryTypes } = require('sequelize');
+const empresas = require('./empresa_cnpj');
+const { ErroEmpresa } = empresas;
+const contexto = require('../../utils/contexto_requisicao');
+
+/*
+ * Login do SAX Web e do aplicativo pelo usuário da Xkey (saxwebv2):
+ *   1. o e-mail e a senha são conferidos na Xkey (POST saxweb_app/login), que devolve o id do usuário e os CNPJs das
+ *      unidades dele habilitadas no SaxWeb;
+ *   2. no banco de cada CNPJ (um banco por prefixo/servidor), o colaborador com cad_vend.XKEY_USUARIO_ID = id;
+ *   3. entra com o colaborador vinculado e não bloqueado (com mais de uma empresa, o front mostra a escolha).
+ * Sem vínculo (ou sem a coluna, script_cad_vend_xkey_usuario.sql não aplicado) vale o login por usuário e senha.
+ * Empresas com servidor próprio (url_node): esta API não acessa o banco delas. A API central pergunta à API do cliente
+ * (POST <url_node>/auth/xkey com { remoto: true, cnpjs }), que confere a Xkey de novo, acha o colaborador no banco dela e
+ * devolve o login pronto ou a escolha; a entrada acontece lá (o front e o app passam a usar a API do cliente).
+ *
+ * O vínculo é feito no Cadastro de colaboradores (usuariosDoCnpj: os usuários da Xkey ligados ao CNPJ, consultados
+ * com o token_api da empresa, que não sai desta API).
+ * O cad_vend.ID_SAXWEB do desktop ("Cód. SaxWeb" do CadVendedores.pas, gravado pela integração SaxWeb do desktop) é
+ * outro vínculo e não é usado aqui: decisão de 25/11/2026 de manter o XKEY_USUARIO_ID separado, só do SAX Web.
+ *
+ * URLs: XKEY_LOGIN_URL / XKEY_USUARIOS_URL ou, sem elas, a do XKEY_EMPRESA_URL trocando o /banco final.
+ */
+
+const BASE_PADRAO = 'https://app.xkeysti.com.br/v2/saxweb_app';
+const MSG_FORA = 'Não foi possível conferir o acesso na Xkey agora. Tente novamente em instantes.';
+const MSG_RESTRITO = 'Usuário da equipe Xkey: entre pelo botão "Acesso restrito".';
+
+function urlXkey(nome, variavel) {
+	if (process.env[variavel]) return process.env[variavel];
+	const banco = String(process.env.XKEY_EMPRESA_URL || '').trim();
+	return /\/banco\/?$/.test(banco) ? banco.replace(/\/banco\/?$/, `/${nome}`) : `${BASE_PADRAO}/${nome}`;
+}
+
+async function postarXkey(url, corpo) {
+	let resposta;
+	try {
+		resposta = await fetch(url, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+			body: JSON.stringify(corpo),
+			timeout: 15000,
+		});
+	} catch (erro) {
+		console.error('[Login Xkey] Falha ao consultar a Xkey:', erro.message);
+		throw new ErroEmpresa(MSG_FORA, 503);
+	}
+	let json = null;
+	try { json = await resposta.json(); } catch (e) { /* resposta sem JSON */ }
+	return { status: resposta.status, ok: resposta.ok, json };
+}
+
+/**
+ * Confere o e-mail e a senha na Xkey: { usuario: { id, nome, email }, empresas: [{ cnpj, nome, servidor_proprio }] }.
+ * Usuário da equipe Xkey (grupos do acesso restrito no saxwebv2): 403 com o aviso do botão "Acesso restrito".
+ */
+async function conferirXkey(email, senha) {
+	email = String(email || '').trim();
+	senha = String(senha || '');
+	if (!email || !senha) throw new ErroEmpresa('Informe o e-mail e a senha.', 401);
+	const r = await postarXkey(urlXkey('login', 'XKEY_LOGIN_URL'), { email, password: senha });
+	if (r.status === 401) throw new ErroEmpresa((r.json && r.json.msg) || 'E-mail ou senha inválidos.', 401);
+	if (r.status === 429) throw new ErroEmpresa((r.json && r.json.msg) || 'Muitas tentativas em pouco tempo. Aguarde alguns instantes e tente novamente.', 429);
+	const j = r.json;
+	if (!r.ok || !j || j.login !== 'success' || !j.usuario || !(Number(j.usuario.id) > 0) || !Array.isArray(j.empresas)) {
+		throw new ErroEmpresa(MSG_FORA, 503);
+	}
+	if (j.restrito === true) throw Object.assign(new ErroEmpresa(MSG_RESTRITO, 403), { restrito: true });
+	const vistos = new Set();
+	const lista = [];
+	for (const e of j.empresas) {
+		const cnpj = empresas.normalizarCnpj(e && e.cnpj);
+		if (!empresas.cnpjValido(cnpj) || vistos.has(cnpj)) continue;
+		vistos.add(cnpj);
+		lista.push({ cnpj, nome: String(e.unidade || e.nome || '').trim() || cnpj, servidor_proprio: e.servidor_proprio === true });
+	}
+	return {
+		usuario: { id: Number(j.usuario.id), nome: String(j.usuario.nome || '').trim(), email: String(j.usuario.email || email).trim() },
+		empresas: lista,
+	};
+}
+
+/** Executa `fn` no banco da empresa (como uma requisição dela). */
+const naEmpresa = (empresa, fn) => contexto.executar({ empresa }, fn);
+
+const semColuna = (erro) => /Unknown column 'XKEY_USUARIO_ID'/i.test(String((erro && erro.original && erro.original.sqlMessage) || (erro && erro.message) || ''));
+
+/** Colaborador vinculado ao usuário da Xkey no banco da empresa atual (null sem vínculo ou sem a coluna). */
+async function colaboradorDoUsuario(usuarioId) {
+	const publico = require('../../databases/sq_publico');
+	try {
+		const [c] = await publico.query(`SELECT CODIGO codigo, NOME nome, APELIDO apelido, BLOQUEADO bloqueado FROM cad_vend
+			WHERE XKEY_USUARIO_ID = :id LIMIT 1`, { replacements: { id: Number(usuarioId) }, type: QueryTypes.SELECT });
+		return c ? { ...c, bloqueado: String(c.bloqueado || 'N').trim().toUpperCase() === 'S' } : null;
+	} catch (erro) {
+		if (semColuna(erro)) return null;
+		throw erro;
+	}
+}
+
+/**
+ * Onde o usuário da Xkey entra: para cada CNPJ dele, a empresa (prefixo e servidor) e o colaborador vinculado.
+ * Empresas no mesmo banco (mesmo servidor e prefixo) são conferidas uma vez e aparecem uma vez (a primeira).
+ * As de servidor próprio (url_node) vão para `remotos`, agrupadas pela API do cliente: [{ api, empresas: [{ cnpj, nome }] }].
+ * Com { remoto: true } (chamada da API central na API do cliente) só os `cnpjs` informados são conferidos, todos aqui.
+ * Devolve { acessos: [{ empresa, nome, colaborador }], bloqueados: [...], remotos: [...], erros: [...] }.
+ */
+async function acessosDoUsuario(usuarioXkey, lista, { remoto = false, cnpjs = null } = {}) {
+	const resultado = { acessos: [], bloqueados: [], remotos: [], erros: [] };
+	const bancos = new Map();
+	const porApi = new Map();
+	const conferir = remoto && Array.isArray(cnpjs) ? new Set(cnpjs.map((c) => empresas.normalizarCnpj(c))) : null;
+	for (const item of lista) {
+		if (conferir && !conferir.has(item.cnpj)) continue;
+		let empresa;
+		try {
+			empresa = await empresas.localizar(item.cnpj);
+		} catch (erro) {
+			resultado.erros.push({ cnpj: item.cnpj, nome: item.nome, erro: erro.message });
+			continue;
+		}
+		if (empresa.urlApi && !remoto) {
+			const api = baseApi(empresa.urlApi);
+			if (!porApi.has(api)) { porApi.set(api, { api, empresas: [] }); resultado.remotos.push(porApi.get(api)); }
+			porApi.get(api).empresas.push({ cnpj: item.cnpj, nome: item.nome });
+			continue;
+		}
+		const servidor = empresas.servidorDaEmpresa(empresa);
+		const chave = `${servidor.host}|${servidor.port}|${empresa.prefixo}`;
+		if (bancos.has(chave)) continue;
+		bancos.set(chave, true);
+		try {
+			const colaborador = await naEmpresa(empresa, () => colaboradorDoUsuario(usuarioXkey.id));
+			if (!colaborador) continue;
+			const acesso = { empresa, nome: item.nome, colaborador };
+			(colaborador.bloqueado ? resultado.bloqueados : resultado.acessos).push(acesso);
+		} catch (erro) {
+			console.error(`[Login Xkey] Erro ao conferir o vínculo no banco ${empresa.prefixo}:`, erro.message);
+			resultado.erros.push({ cnpj: item.cnpj, nome: item.nome, erro: 'Não foi possível acessar o banco desta empresa.' });
+		}
+	}
+	resultado.acessos.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+	return resultado;
+}
+
+/** Endereço da API do cliente com a barra final (o url_node pode vir com ou sem). */
+const baseApi = (url) => `${String(url || '').trim().replace(/\/+$/, '')}/`;
+
+/**
+ * Login pela conta Xkey na API do cliente (servidor próprio): POST <api>auth/xkey { email, senha, remoto: true, cnpjs }
+ * ou, na escolha, POST <api>auth/xkey/empresa { chave, cnpj }. Devolve o corpo da resposta (auth / escolher /
+ * sem_vinculo) ou null quando a API do cliente não responde (fora do ar ou versão sem o login pela Xkey).
+ */
+async function chamarApiCliente(api, rota, corpo) {
+	const r = await postarXkey(`${baseApi(api)}${rota}`, corpo).catch((erro) => {
+		console.error(`[Login Xkey] API do cliente ${api} fora do ar:`, erro.message);
+		return null;
+	});
+	if (!r || !r.json || typeof r.json !== 'object') {
+		if (r) console.error(`[Login Xkey] API do cliente ${api} respondeu ${r.status} sem o login pela Xkey`);
+		return null;
+	}
+	return { ...r.json, status: r.status };
+}
+
+/** Usuários da Xkey ligados ao CNPJ (para o vínculo no Cadastro de colaboradores): [{ id, nome, email }]. */
+async function usuariosDoCnpj(cnpj) {
+	const empresa = await empresas.localizar(cnpj);
+	if (!empresa.tokenApi) throw new ErroEmpresa('Esta empresa não tem o token da API cadastrado na Xkey. Entre em contato com o suporte.', 503);
+	const r = await postarXkey(urlXkey('usuarios', 'XKEY_USUARIOS_URL'), { cnpj: empresa.cnpj, token: empresa.tokenApi });
+	if (r.status === 401 || r.status === 404) throw new ErroEmpresa('A Xkey não reconheceu esta empresa para listar os usuários. Entre em contato com o suporte.', 503);
+	if (r.status === 429) throw new ErroEmpresa('Muitas consultas à Xkey em pouco tempo. Aguarde alguns instantes.', 429);
+	if (!r.ok || !r.json || !Array.isArray(r.json.usuarios)) throw new ErroEmpresa(MSG_FORA, 503);
+	return r.json.usuarios
+		.map((u) => ({ id: Number(u.id) || 0, nome: String(u.nome || '').trim(), email: String(u.email || '').trim() }))
+		.filter((u) => u.id > 0);
+}
+
+module.exports = { conferirXkey, acessosDoUsuario, colaboradorDoUsuario, usuariosDoCnpj, chamarApiCliente, baseApi, urlXkey, semColuna, naEmpresa };

@@ -460,3 +460,92 @@ module.exports.excluirHistorico = async function (req, res) {
 		res.json({ message: 'Histórico excluído.' });
 	} catch (erro) { falha(res, erro, 'excluir o histórico'); }
 };
+
+// ---------- Usuário Xkey (login pelo e-mail e senha da Xkey) ----------
+
+/*
+ * Vínculo do colaborador com o usuário da Xkey (saxwebv2) em cad_vend.XKEY_USUARIO_ID: com ele, o colaborador entra
+ * no SAX Web e no aplicativo pelo e-mail e senha da Xkey (POST /auth/xkey). Só supervisor altera, porque o vínculo
+ * libera a entrada no sistema. A lista vem da Xkey (usuários ligados ao CNPJ da empresa); o mesmo usuário não fica
+ * em dois colaboradores (índice único; 409). Sem a coluna (script_cad_vend_xkey_usuario.sql) a tela avisa.
+ */
+const loginXkey = require('../../services/geral/login_xkey');
+const roteiro = require('../../services/ppcp/roteiro');
+
+const temColunaXkey = () => roteiro.temColuna(`${bancoEmpresa.banco('publico')}.cad_vend`, 'XKEY_USUARIO_ID');
+const MSG_SEM_COLUNA = 'O vínculo com o usuário da Xkey ainda não está disponível nesta base (falta atualizar o banco de dados).';
+const descricaoXkey = (u) => (u ? `${u.nome || u.email}${u.email ? ` <${u.email}>` : ''} (id ${u.id})` : '');
+
+async function vinculosXkey() {
+	return consultar('SELECT CODIGO codigo, NOME nome, APELIDO apelido, XKEY_USUARIO_ID xkey FROM cad_vend WHERE XKEY_USUARIO_ID IS NOT NULL AND XKEY_USUARIO_ID <> 0', {});
+}
+
+/* GET /colaborador/:id/xkey_usuario: vínculo atual e os usuários da Xkey do CNPJ (com o colaborador de cada um, se houver) */
+module.exports.lerXkeyUsuario = async function (req, res) {
+	if (!exigirSupervisor(req, res, 'vincular o colaborador ao usuário da Xkey')) return;
+	try {
+		const codigo = codigoDe(req);
+		const c = await colaborador(codigo);
+		if (!c) return res.status(404).json({ message: 'Colaborador não encontrado.' });
+		if (!(await temColunaXkey())) return res.json({ disponivel: false, message: MSG_SEM_COLUNA, vinculo: null, usuarios: [] });
+		if (!req.empresa || !req.empresa.cnpj) return res.status(422).json({ message: 'O vínculo com a Xkey precisa do login com o CNPJ da empresa.' });
+		const vinculos = await vinculosXkey();
+		const atual = vinculos.find((v) => Number(v.codigo) === codigo);
+		const porUsuario = new Map(vinculos.map((v) => [Number(v.xkey), v]));
+		const usuarios = (await loginXkey.usuariosDoCnpj(req.empresa.cnpj)).map((u) => {
+			const v = porUsuario.get(u.id);
+			return { ...u, colaborador: v ? { codigo: Number(v.codigo), apelido: String(v.apelido || v.nome || '').trim() } : null };
+		});
+		const idAtual = atual ? Number(atual.xkey) : null;
+		const vinculo = idAtual ? (usuarios.find((u) => u.id === idAtual) || { id: idAtual, nome: '', email: '', fora_do_cnpj: true }) : null;
+		res.json({ disponivel: true, vinculo, usuarios });
+	} catch (erro) {
+		if (erro.status) return res.status(erro.status).json({ message: erro.message });
+		falha(res, erro, 'consultar os usuários da Xkey');
+	}
+};
+
+/* PUT /colaborador/:id/xkey_usuario { xkey_usuario_id } (null ou 0 tira o vínculo) */
+module.exports.gravarXkeyUsuario = async function (req, res) {
+	if (!exigirSupervisor(req, res, 'vincular o colaborador ao usuário da Xkey')) return;
+	try {
+		const codigo = codigoDe(req);
+		const c = await colaborador(codigo);
+		if (!c) return res.status(404).json({ message: 'Colaborador não encontrado.' });
+		if (!(await temColunaXkey())) return res.status(409).json({ message: MSG_SEM_COLUNA });
+		const bruto = (req.body || {}).xkey_usuario_id;
+		const novo = bruto === null || bruto === undefined || bruto === '' ? 0 : Number.parseInt(bruto, 10);
+		if (!Number.isInteger(novo) || novo < 0) return res.status(422).json({ message: 'Usuário da Xkey inválido.', erros: ['Usuário da Xkey: informe um usuário da lista.'] });
+
+		const vinculos = await vinculosXkey();
+		const atual = vinculos.find((v) => Number(v.codigo) === codigo);
+		const antesId = atual ? Number(atual.xkey) : 0;
+		if (antesId === novo) return res.json({ message: 'Nada foi alterado.', xkey_usuario_id: novo || null });
+
+		let usuario = null;
+		if (novo) {
+			if (!req.empresa || !req.empresa.cnpj) return res.status(422).json({ message: 'O vínculo com a Xkey precisa do login com o CNPJ da empresa.' });
+			const outro = vinculos.find((v) => Number(v.xkey) === novo && Number(v.codigo) !== codigo);
+			if (outro) return res.status(409).json({ message: `Este usuário da Xkey já está vinculado ao colaborador ${String(outro.apelido || outro.nome || '').trim()} (código ${outro.codigo}). Tire o vínculo de lá antes.` });
+			usuario = (await loginXkey.usuariosDoCnpj(req.empresa.cnpj)).find((u) => u.id === novo);
+			if (!usuario) return res.status(422).json({ message: 'Usuário da Xkey não encontrado nesta empresa.', erros: ['Usuário da Xkey: o usuário não está ligado ao CNPJ desta empresa na Xkey.'] });
+		}
+		try {
+			await executar('UPDATE cad_vend SET XKEY_USUARIO_ID = :novo WHERE CODIGO = :codigo', { novo: novo || null, codigo });
+		} catch (erro) {
+			if (/Duplicate entry/i.test(String((erro.original && erro.original.sqlMessage) || erro.message))) {
+				return res.status(409).json({ message: 'Este usuário da Xkey já está vinculado a outro colaborador.' });
+			}
+			throw erro;
+		}
+		await auditoria.registrar(req, {
+			...LOG, registroId: codigo, acao: 'A',
+			antes: { xkey_usuario: antesId ? `id ${antesId}` : '' }, depois: { xkey_usuario: usuario ? descricaoXkey(usuario) : '' },
+			rotulos: { xkey_usuario: 'Usuário Xkey' }, descricao: nomeLog(c),
+		});
+		res.json({ message: novo ? 'Colaborador vinculado ao usuário da Xkey: ele já pode entrar com o e-mail e a senha da Xkey.' : 'Vínculo com o usuário da Xkey removido.', xkey_usuario_id: novo || null, vinculo: usuario });
+	} catch (erro) {
+		if (erro.status) return res.status(erro.status).json({ message: erro.message });
+		falha(res, erro, 'gravar o vínculo com o usuário da Xkey');
+	}
+};
