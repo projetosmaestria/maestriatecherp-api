@@ -921,6 +921,7 @@ const competenciaTitulo = (c) => `${calc.pad(c.mes, 2)}/${calc.pad(c.ano, 4)}`;
 
 /** GravarContasAPagar (sql_Pagar do data module). */
 async function gravarContasPagar(c, { proprietario, documento, historico, valor }) {
+	// baixas-somente-leitura: título novo nasce em aberto (VALOR_PAGO 0, DATA_PGTO zerada), como GravarContasAPagar do desktop
 	const codigo = await inserir(c.t, `Insert Into ${FIN()}.ct_pagar (FILIAL, DOCUMENTO, FORNECEDOR, VALOR, VENCIMENTO, HISTORICO, CENTRO_CUSTO, SERIE, DEPART,
 			VALOR_PAGO, DATA_PGTO, PARCIAL, PERC_MULTA, PERC_JUROS, DATA_LANCAMENTO, DESCONTO, JUROS, CHAVE_MVTO, PARCELA, ACEITE, TIPO_PAGAMENTO,
 			COMPETENCIA, IMPRESSO, AGRUP_ORIGEM, INADIMPLENCIA, COMPRADOR, AGRUP_DESTINO, ID_INTERNA)
@@ -937,6 +938,7 @@ async function gravarContasPagar(c, { proprietario, documento, historico, valor 
 
 /** GravarContasAReceber (sql_Receber do data module). */
 async function gravarContasReceber(c, { cliente, proprietario, documento, historico, valor }) {
+	// baixas-somente-leitura: título novo nasce em aberto (VALOR_PAGO 0, DATA_PGTO zerada e COD_CAIXA 0), como GravarContasAReceber do desktop
 	const codigo = await inserir(c.t, `Insert Into ${FIN()}.ct_receb (FILIAL, DOCUMENTO, CLIENTE, VALOR, ACRESCIMO, VENCIMENTO, TIPO_EQUIFAX, HISTORICO,
 			CENTRO_CUSTO, SERIE, DEPART, VALOR_PAGO, DATA_PGTO, TIPO_RECEBIMENTO, IMPRESSO, EM_REMESSA, PARCIAL, VENDEDOR, DATA_LANCAMENTO, DESCONTO, JUROS,
 			CHAVE_MVTO, PARCELA, NUM_BLOQUETO, DATA_DESCONTO, CONTA_DESCONTO, SITUACAO, INADIMPLENCIA, CARTORIO, CAUCAO, COMPETENCIA, AGRUP_ORIGEM,
