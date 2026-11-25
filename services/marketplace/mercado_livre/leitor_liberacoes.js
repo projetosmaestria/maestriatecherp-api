@@ -44,6 +44,17 @@ const COLUNAS_PT = {
     ID_DA_OPERACAO_NO_MERCADO_PAGO: 'pagamentoId', NUMERO_DA_OPERACAO_NO_MERCADO_PAGO: 'pagamentoId', ID_DO_PACOTE: 'carrinhoExterno',
     ID_DO_CARRINHO: 'carrinhoExterno', IMPOSTOS: 'impostos', SALDO: 'saldo', PARCELAS: 'parcelas', MEIO_DE_PAGAMENTO: 'meioPagamento',
 };
+// O mesmo relatório do painel com o idioma da conta em inglês (25/11/2026): os títulos são os da API (EXTERNAL_REFERENCE,
+// MP_FEE_AMOUNT, DESCRIPTION, GROSS_AMOUNT, NET_CREDIT_AMOUNT...), mas a data se chama RELEASE_DATE e não há RECORD_TYPE,
+// SOURCE_ID nem saldo por linha: 1ª linha = saldo inicial e última = totais, como no português. Fora de COLUNAS porque
+// COLUNAS_RELATORIO (as colunas pedidas à API) não pode ter nomes que a API não conhece.
+const COLUNAS_PAINEL_EN = { RELEASE_DATE: 'data' };
+// Todos os nomes conhecidos (os idiomas podem vir misturados no mesmo cabeçalho; não há nome repetido entre os mapas)
+const TODAS_COLUNAS = { ...COLUNAS, ...COLUNAS_PAINEL_EN, ...COLUNAS_PT };
+// Formato do arquivo (marketplace_arquivo.LAYOUT): EN = relatório da API (com RECORD_TYPE); PT = painel em português;
+// PI = painel em inglês. A chave do movimento leva a descrição, que muda com o idioma: a importação recusa misturar
+// formatos no mesmo período da mesma conta (conciliacao.js).
+const NOMES_LAYOUT = { EN: 'relatório da API (em inglês)', PT: 'arquivo do painel em português', PI: 'arquivo do painel em inglês' };
 const VALORES = ['valorCredito', 'valorDebito', 'valorBruto', 'valorVendedor', 'tarifaMarketplace', 'tarifaParcelamento',
     'tarifaFrete', 'impostos', 'cupom', 'cupomVendedor'];
 const IDENTIFICADORES = ['pagamentoId', 'pedidoExterno', 'carrinhoExterno', 'envioExterno', 'itemExterno'];
@@ -159,13 +170,19 @@ function interpretarLinhas(matriz) {
     const linhas = (matriz || []).filter((l) => Array.isArray(l) && l.some((c) => texto(c) !== ''));
     if (!linhas.length) throw new ErroLeitura('O arquivo está vazio.');
     const cabecalho = linhas[0].map(normalizarCabecalho);
-    const pt = cabecalho.filter((nome) => COLUNAS_PT[nome] && !COLUNAS[nome]).length >= 3;
-    const mapa = pt ? COLUNAS_PT : COLUNAS;
+    // Idioma do cabeçalho (só para as mensagens): o que tiver mais títulos conhecidos
+    const emPt = cabecalho.filter((nome) => COLUNAS_PT[nome]).length;
+    const emEn = cabecalho.filter((nome) => COLUNAS[nome] || COLUNAS_PAINEL_EN[nome]).length;
+    const pt = emPt > emEn;
     const posicao = {};
-    cabecalho.forEach((nome, i) => { if (mapa[nome] && posicao[mapa[nome]] === undefined) posicao[mapa[nome]] = i; });
+    cabecalho.forEach((nome, i) => { if (TODAS_COLUNAS[nome] && posicao[TODAS_COLUNAS[nome]] === undefined) posicao[TODAS_COLUNAS[nome]] = i; });
+    if (cabecalho.includes('DATE')) posicao.data = cabecalho.indexOf('DATE'); // relatório da API: DATE vale mais que RELEASE_DATE
+    // Arquivo do painel (qualquer idioma): sem RECORD_TYPE e sem DATE (o painel usa DATA DE LIBERAÇÃO ou RELEASE_DATE)
+    const painel = posicao.tipoRegistro === undefined && !cabecalho.includes('DATE');
+    const layout = painel ? (pt ? 'PT' : 'PI') : 'EN';
 
     const faltam = [];
-    if (posicao.data === undefined) faltam.push(pt ? 'DATA DE LIBERAÇÃO' : 'DATE');
+    if (posicao.data === undefined) faltam.push(pt ? 'DATA DE LIBERAÇÃO' : 'DATE ou RELEASE_DATE');
     if (posicao.descricao === undefined && posicao.tipoRegistro === undefined) faltam.push(pt ? 'DESCRIÇÃO' : 'DESCRIPTION ou RECORD_TYPE');
     if (posicao.valorCredito === undefined && posicao.valorDebito === undefined && posicao.valorBruto === undefined) {
         faltam.push(pt ? 'VALOR LÍQUIDO CREDITADO, VALOR LÍQUIDO DEBITADO ou VALOR BRUTO DA OPERAÇÃO' : 'NET_CREDIT_AMOUNT, NET_DEBIT_AMOUNT ou GROSS_AMOUNT');
@@ -175,7 +192,7 @@ function interpretarLinhas(matriz) {
     }
     const avisos = [];
     if (posicao.pedidoExterno === undefined && posicao.referenciaExterna === undefined) avisos.push(pt ? 'Sem as colunas ID DO PEDIDO e CÓDIGO DE REFERÊNCIA: as vendas não poderão ser casadas com os pedidos.' : 'Sem as colunas ORDER_ID e EXTERNAL_REFERENCE: as vendas não poderão ser casadas com os pedidos.');
-    if (posicao.saldo === undefined && !pt) avisos.push('Sem a coluna BALANCE_AMOUNT: o saldo de cada movimento não será conferido.');
+    if (posicao.saldo === undefined && !painel) avisos.push('Sem a coluna BALANCE_AMOUNT: o saldo de cada movimento não será conferido.');
 
     const movimentos = [];
     let saldoInicial = null;
@@ -192,8 +209,8 @@ function interpretarLinhas(matriz) {
         m.descricao = texto(val('descricao')).toLowerCase().slice(0, 60);
         for (const v of VALORES) m[v] = r2(numero(val(v)));
         m.saldo = posicao.saldo === undefined || texto(val('saldo')) === '' ? null : r2(numero(val('saldo')));
-        if (pt && !m.descricao && !texto(val('referenciaExterna')) && !texto(val('pedidoExterno'))) {
-            // Painel em português: 1ª linha sem descrição nem referência = saldo inicial; linha sem data = totais (saldo final)
+        if (painel && !m.descricao && !texto(val('referenciaExterna')) && !texto(val('pedidoExterno'))) {
+            // Painel (português ou inglês): 1ª linha sem descrição nem referência = saldo inicial; linha sem data = totais (saldo final)
             const valor = r2(m.valorCredito - Math.abs(m.valorDebito));
             if (!texto(val('data'))) { saldoFinal = valor; continue; }
             if (saldoInicial === null && !movimentos.length) { saldoInicial = valor; continue; }
@@ -244,7 +261,7 @@ function interpretarLinhas(matriz) {
     const datas = movimentos.map((m) => m.dataLiberacao).sort();
     if (conferencia.confere === false) avisos.push(`A conferência do arquivo não fecha: saldo inicial + créditos − débitos = ${calculado.toFixed(2)}, mas o saldo final do arquivo é ${saldoFinal.toFixed(2)}.`);
     return {
-        movimentos, conferencia, avisos, colunas: cabecalho.filter(Boolean), layout: pt ? 'PT' : 'EN',
+        movimentos, conferencia, avisos, colunas: cabecalho.filter(Boolean), layout,
         periodo: { inicio: datas[0] || null, fim: datas[datas.length - 1] || null },
     };
 }
@@ -272,5 +289,5 @@ function lerArquivo(buffer, nome = '') {
 }
 
 module.exports = {
-    lerArquivo, interpretarLinhas, lerCsv, numero, data, identificador, grupoDoMovimento, contaDoNome, COLUNAS, COLUNAS_PT, COLUNAS_RELATORIO, ErroLeitura,
+    lerArquivo, interpretarLinhas, lerCsv, numero, data, identificador, grupoDoMovimento, contaDoNome, COLUNAS, COLUNAS_PT, COLUNAS_PAINEL_EN, COLUNAS_RELATORIO, NOMES_LAYOUT, ErroLeitura,
 };
