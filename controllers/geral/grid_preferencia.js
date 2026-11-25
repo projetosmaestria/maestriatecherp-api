@@ -298,6 +298,11 @@ const TELAS = {
 		const f = require('../imobiliaria/recibo_proprietario_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Relatórios gerenciais > Repasse personalizado
+	repasse_personalizado: () => {
+		const f = require('../imobiliaria/repasse_personalizado_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Contratos de locação
 	locacoes: () => {
 		const f = require('../imobiliaria/locacao_filtros');
