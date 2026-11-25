@@ -532,13 +532,16 @@ async function registrarEmissao(id, filtroFilial, corpo = {}, usuario = 0) {
  * = e-mail do fornecedor, assunto "Recibo Proprietário: <cód>/Ordem <id>", corpo do modelo de e-mail (tipo C, com os
  * marcadores »E da empresa da ordem e »C/»D0 do proprietário) ou o texto informado, e o PDF anexo. Envio pelo servidor do
  * financeiro da empresa da ordem; sucesso grava DATA_ENVIO_EMAIL e ID_USUARIO_EMISSOR_RECIBO.
- * corpo: { proprietario, modelo, mensagem, pdf (base64), enviar }.
+ * corpo: { proprietario, ct_pagar (opcional: o título do recibo), modelo, mensagem, pdf (base64), enviar }.
  */
 async function emailRecibo(id, filtroFilial, corpo = {}, { usuario = 0, enviar = false } = {}) {
 	const ordem = await ordemDoRelatorio(id, filtroFilial);
 	const codProp = inteiro(corpo.proprietario);
 	if (!codProp) throw invalido('Informe o proprietário do recibo.');
-	const [p] = await proprietariosRecibo(ordem.numero, { proprietario: codProp });
+	// Com ct_pagar (Consulta recibos do proprietário), o recibo daquele título; sem ele, o primeiro do proprietário na ordem
+	const doProprietario = await proprietariosRecibo(ordem.numero, { proprietario: codProp });
+	const ct = inteiro(corpo.ct_pagar);
+	const p = (ct && doProprietario.find((x) => x.ct_pagar === ct)) || doProprietario[0];
 	if (!p) throw invalido(`O proprietário ${codProp} não tem recibo nesta ordem (só entram os proprietários com taxa de administração na pré-nota).`);
 	if (!p.email_valido) throw invalido(`O proprietário ${p.proprietario}-${p.nome} não possui um e-mail válido, favor verificar!`);
 
