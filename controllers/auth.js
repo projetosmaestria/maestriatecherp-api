@@ -14,6 +14,7 @@ const contexto = require('../utils/contexto_requisicao');
 const acessoColaborador = require('../services/vendas/colaborador_acesso');
 const acessoRestrito = require('../services/geral/acesso_restrito');
 const preferenciasUsuario = require('../services/geral/preferencias_usuario');
+const loginXkey = require('../services/geral/login_xkey');
 
 // Nome da empresa do CNPJ no próprio banco (filial com o mesmo CNPJ ou, sem ela, a primeira)
 async function nomeDaEmpresa(cnpj) {
@@ -119,7 +120,18 @@ async function entrar(req, res) {
         usuario = await Colaborador.findOne({ where: { codigo: verificacao.codigo } });
     }
 
-    if (usuario) {
+    if (usuario) return responderComUsuario(req, res, usuario, req.empresa);
+
+    return res.json({ auth: false, mensagem: 'Login inválido!', message: 'Login inválido!' });
+}
+
+/*
+ * Resposta do login com o colaborador já conferido: página inicial, token com a empresa (banco) e os dados do usuário
+ * sem credenciais. Usada pelo login por usuário e senha (entrar) e pelo login pelo usuário da Xkey (xkey).
+ * `extra` vai junto no token e na resposta (ex.: { xkey: { id, email } }).
+ */
+async function responderComUsuario(req, res, usuario, empresaReq, extra = {}) {
+    {
         delete usuario.senha
         // Supervisor sempre como 'S'/'N' (o desktop pode gravar com espaço ou minúscula)
         usuario.dataValues.supervisor = usuario.dataValues.restrito || helper.ehSupervisor(usuario.dataValues.supervisor) ? 'S' : 'N';
@@ -142,13 +154,153 @@ async function entrar(req, res) {
         // O JWT é legível por quem o recebe: vai sem a senha (hash) e demais credenciais do colaborador
         const dadosUsuario = semCredenciais(usuario.dataValues);
         // O token leva a empresa (banco) do login: cada requisição usa o banco do token (middleware identificar_empresa)
-        const empresa = req.empresa ? { cnpj: req.empresa.cnpj, prefixo: req.empresa.prefixo, ip: req.empresa.ip } : null;
+        const empresa = empresaReq ? { cnpj: empresaReq.cnpj, prefixo: empresaReq.prefixo, ip: empresaReq.ip } : null;
         const opcoesToken = process.env.JWT_EXPIRACAO ? { expiresIn: process.env.JWT_EXPIRACAO } : {};
-        const token = jwt.sign(empresa ? { ...dadosUsuario, empresa } : dadosUsuario, process.env.SECRET, opcoesToken)
-        return res.json({ auth: true, token: token, usuario: dadosUsuario, empresa: empresa ? { cnpj: empresa.cnpj, prefixo: empresa.prefixo } : null });
+        const token = jwt.sign(empresa ? { ...dadosUsuario, ...extra, empresa } : { ...dadosUsuario, ...extra }, process.env.SECRET, opcoesToken)
+        return res.json({ auth: true, token: token, usuario: dadosUsuario, empresa: empresa ? { cnpj: empresa.cnpj, prefixo: empresa.prefixo } : null, ...extra });
     }
+}
 
-    return res.json({ auth: false, mensagem: 'Login inválido!', message: 'Login inválido!' });
+/* ---------- Login pelo usuário da Xkey (saxwebv2) ---------- */
+
+const ESCOLHA_XKEY = 'escolha_xkey';
+const MSG_SEM_VINCULO = 'Seu usuário da Xkey ainda não está vinculado a um colaborador com acesso ao SAX Web. Use "Acesso por usuário e senha" ou peça a um supervisor para fazer o vínculo no Cadastro de colaboradores.';
+const MSG_BLOQUEADO = 'O colaborador vinculado ao seu usuário da Xkey está bloqueado no cadastro de colaboradores. Procure um supervisor.';
+const MSG_EXPIROU = 'A escolha da empresa expirou. Entre de novo com o seu e-mail e senha.';
+const MSG_PROPRIO = 'Esta empresa tem servidor próprio: entre por usuário e senha.';
+
+const recusa = (res, status, mensagem, extra = {}) => res.status(status).json({ auth: false, mensagem, message: mensagem, ...extra });
+
+function erroLogin(res, erro, onde) {
+    if (erro.status) return recusa(res, erro.status, erro.message, erro.restrito ? { restrito: true } : {});
+    console.error(`[Login Xkey] ${onde}:`, erro.message || erro);
+    return recusa(res, 503, 'Não foi possível entrar agora. Tente novamente em instantes.');
+}
+
+/** Entra na empresa com o colaborador (no banco dela) e responde como o login de sempre, com o nome da empresa. */
+function entrarComColaborador(req, res, empresa, codigo, xkey, nomeEmpresa) {
+    return loginXkey.naEmpresa(empresa, async () => {
+        const usuario = await Colaborador.findOne({ where: { codigo } });
+        if (!usuario) return recusa(res, 403, MSG_SEM_VINCULO, { sem_vinculo: true });
+        return responderComUsuario(req, res, usuario, empresa, { xkey: { id: xkey.id, email: xkey.email }, empresa_nome: nomeEmpresa || empresa.nome || empresa.cnpj });
+    });
+}
+
+/*
+ * Opções de entrada do usuário da Xkey: as empresas desta API (tipo 'local', colaborador no banco daqui) e as das APIs
+ * dos clientes com servidor próprio (tipo 'remoto': a API do cliente confere e devolve o login pronto ou a escolha).
+ * Na chamada da API central (corpo.remoto), só as empresas daqui, sem chamar outras APIs.
+ */
+async function opcoesDeEntrada(usuario, lista, corpo) {
+    const remoto = corpo.remoto === true;
+    const r = await loginXkey.acessosDoUsuario(usuario, lista, { remoto, cnpjs: corpo.cnpjs });
+    const opcoes = r.acessos.map((a) => ({
+        tipo: 'local', cnpj: a.empresa.cnpj, nome: a.nome, colaborador: String(a.colaborador.apelido || a.colaborador.nome || '').trim(), acesso: a,
+    }));
+    let bloqueado = r.bloqueados.length > 0;
+    if (!remoto) {
+        for (const grupo of r.remotos) {
+            const rr = await loginXkey.chamarApiCliente(grupo.api, 'auth/xkey',
+                { email: usuario.email, senha: corpo.senha, remoto: true, cnpjs: grupo.empresas.map((e) => e.cnpj) });
+            if (!rr) continue;
+            const nomeDe = (cnpj) => (grupo.empresas.find((e) => e.cnpj === cnpj) || {}).nome;
+            if (rr.auth && rr.empresa && rr.empresa.cnpj) {
+                const cnpj = empresas.normalizarCnpj(rr.empresa.cnpj);
+                const { status, ...resposta } = rr;
+                opcoes.push({ tipo: 'remoto', cnpj, nome: nomeDe(cnpj) || rr.empresa_nome || cnpj, api: grupo.api, resposta,
+                    colaborador: String((rr.usuario && (rr.usuario.apelido || rr.usuario.nome)) || '').trim() });
+            } else if (rr.escolher && Array.isArray(rr.empresas)) {
+                for (const e of rr.empresas) {
+                    const cnpj = empresas.normalizarCnpj(e.cnpj);
+                    opcoes.push({ tipo: 'remoto', cnpj, nome: e.nome || nomeDe(cnpj) || cnpj, colaborador: String(e.colaborador || ''), api: grupo.api, chave: rr.chave });
+                }
+            } else if (rr.bloqueado) {
+                bloqueado = true;
+            }
+        }
+    }
+    opcoes.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { sensitivity: 'base' }));
+    return { opcoes, bloqueado };
+}
+
+/*
+ * Entra pela opção: 'local' no banco daqui; 'remoto' com o login feito na API do cliente (pronto ou pela escolha), com
+ * o endereço e o token dela para o front e o app passarem a usá-la (como no POST /auth/empresa: exceção ao filtro de
+ * credenciais, por isso o JSON vai pelo send).
+ */
+async function entrarNaOpcao(req, res, opcao, xkey) {
+    if (opcao.tipo === 'local') {
+        return entrarComColaborador(req, res, opcao.acesso.empresa, opcao.acesso.colaborador.codigo, xkey, opcao.nome);
+    }
+    let resposta = opcao.resposta;
+    if (!resposta) {
+        const rr = await loginXkey.chamarApiCliente(opcao.api, 'auth/xkey/empresa', { chave: opcao.chave, cnpj: opcao.cnpj });
+        if (!rr) return recusa(res, 503, 'O servidor desta empresa não respondeu. Tente novamente ou entre por usuário e senha.');
+        if (!rr.auth) {
+            return recusa(res, rr.status >= 400 ? rr.status : 403, rr.mensagem || rr.message || 'Não foi possível entrar nesta empresa.', rr.sem_vinculo ? { sem_vinculo: true } : {});
+        }
+        const { status, ...corpoCliente } = rr;
+        resposta = corpoCliente;
+    }
+    let empresa = null;
+    try { empresa = await empresas.localizar(opcao.cnpj); } catch (e) { empresa = null; }
+    const corpo = { ...resposta, empresa_nome: opcao.nome, api: (empresa && empresa.urlApi) || opcao.api, token_api: (empresa && empresa.tokenApi) || '' };
+    return res.type('json').send(JSON.stringify(corpo));
+}
+
+/*
+ * POST /auth/xkey { email, senha }: login pelo e-mail e senha da Xkey. Com uma empresa, entra direto (mesma resposta do
+ * POST /auth; servidor próprio: com api e token_api da API do cliente); com várias, { escolher: true, chave, empresas } e a
+ * entrada vem pelo POST /auth/xkey/empresa; sem colaborador vinculado (ou só bloqueado), { auth: false, sem_vinculo: true }
+ * e o front oferece o login por usuário e senha. { remoto: true, cnpjs } é a chamada da API central na API do cliente.
+ */
+module.exports.xkey = async function (req, res) {
+    try {
+        const corpo = req.body || {};
+        const { usuario, empresas: lista } = await loginXkey.conferirXkey(corpo.email || corpo.usuario, corpo.senha);
+        const { opcoes, bloqueado } = await opcoesDeEntrada(usuario, lista, corpo);
+        if (!opcoes.length) {
+            const mensagem = bloqueado ? MSG_BLOQUEADO : MSG_SEM_VINCULO;
+            return res.json({ auth: false, sem_vinculo: true, bloqueado, mensagem, message: mensagem });
+        }
+        if (opcoes.length === 1) return await entrarNaOpcao(req, res, opcoes[0], usuario);
+        const chave = jwt.sign({
+            tipo: ESCOLHA_XKEY, xkey: { id: usuario.id, email: usuario.email }, remoto: corpo.remoto === true,
+            cnpjs: opcoes.filter((o) => o.tipo === 'local').map((o) => o.cnpj),
+            remotos: opcoes.filter((o) => o.tipo === 'remoto').map((o) => ({ cnpj: o.cnpj, nome: o.nome, api: o.api, chave: o.chave || null, resposta: o.resposta || null })),
+        }, process.env.SECRET, { expiresIn: '10m' });
+        return res.json({
+            auth: false, escolher: true, chave,
+            usuario: { nome: usuario.nome, email: usuario.email },
+            empresas: opcoes.map((o) => ({ cnpj: o.cnpj, nome: o.nome, colaborador: o.colaborador })),
+        });
+    } catch (erro) {
+        return erroLogin(res, erro, 'Erro no login');
+    }
+}
+
+/* POST /auth/xkey/empresa { chave, cnpj }: entrada na empresa escolhida (a chave vem do POST /auth/xkey e vale 10 minutos). */
+module.exports.xkeyEmpresa = async function (req, res) {
+    try {
+        const corpo = req.body || {};
+        let chave = null;
+        try { chave = jwt.verify(String(corpo.chave || ''), process.env.SECRET); } catch (e) { chave = null; }
+        if (!chave || chave.tipo !== ESCOLHA_XKEY || !chave.xkey || !Array.isArray(chave.cnpjs)) return recusa(res, 401, MSG_EXPIROU);
+        const cnpj = empresas.normalizarCnpj(corpo.cnpj);
+        const remota = (chave.remotos || []).find((o) => o.cnpj === cnpj);
+        if (remota) return await entrarNaOpcao(req, res, { tipo: 'remoto', ...remota }, chave.xkey);
+        if (!chave.cnpjs.includes(cnpj)) return recusa(res, 403, 'Você não tem acesso a esta empresa.');
+        const empresa = await empresas.localizar(cnpj);
+        // Na API do cliente (chave da chamada remota) a empresa com url_node é desta API
+        if (empresa.urlApi && !chave.remoto) return recusa(res, 409, MSG_PROPRIO);
+        // O vínculo pode ter mudado depois da primeira etapa: confere de novo
+        const colaborador = await loginXkey.naEmpresa(empresa, () => loginXkey.colaboradorDoUsuario(chave.xkey.id));
+        if (!colaborador) return recusa(res, 403, MSG_SEM_VINCULO, { sem_vinculo: true });
+        if (colaborador.bloqueado) return recusa(res, 403, MSG_BLOQUEADO);
+        return await entrarComColaborador(req, res, empresa, colaborador.codigo, chave.xkey, empresa.nome);
+    } catch (erro) {
+        return erroLogin(res, erro, 'Erro ao entrar na empresa escolhida');
+    }
 }
 
 /*

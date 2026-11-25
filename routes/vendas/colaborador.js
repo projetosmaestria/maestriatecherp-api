@@ -20,6 +20,9 @@ router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
 router.post('/:id/senha', verificarjwt, (req, res) => acoes.senha(req, res));
 router.post('/:id/bloquear', verificarjwt, (req, res) => acoes.bloquear(req, res));
 router.post('/:id/desbloquear_senha', verificarjwt, (req, res) => acoes.desbloquearSenha(req, res));
+/* Usuário Xkey: vínculo para o login pelo e-mail e senha da Xkey (só supervisor) */
+router.get('/:id/xkey_usuario', verificarjwt, (req, res) => acoes.lerXkeyUsuario(req, res));
+router.put('/:id/xkey_usuario', verificarjwt, (req, res) => acoes.gravarXkeyUsuario(req, res));
 for (const lista of ['filiais', 'setores', 'contas', 'tabelas', 'aprovacao']) {
 	router.get(`/:id/${lista}`, verificarjwt, (req, res) => acoes.lerLista(lista)(req, res));
 	router.put(`/:id/${lista}`, verificarjwt, (req, res) => acoes.gravarLista(lista)(req, res));
