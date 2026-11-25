@@ -27,6 +27,8 @@ module.exports = function (app) {
     app.use('/subgrupo', require('./routes/geral/subgrupo'));
     app.use('/pag_ini_usuario', require('./routes/geral/pag_ini_usuario'));
     app.use('/log_alteracao', require('./routes/geral/log_alteracao'));
+    // Atualizar banco de dados de todas as empresas (scripts do desktop; tela de empresas do Acesso restrito)
+    app.use('/atualizar_banco', require('./routes/geral/atualizar_banco'));
     app.use('/notificacao', require('./routes/geral/notificacao'));
     app.use('/geral/departamento', require('./routes/geral/departamento'));
     app.use('/marca', require('./routes/geral/marca'));
@@ -77,6 +79,8 @@ module.exports = function (app) {
     app.use('/relatorio_cte', require('./routes/vendas/relatorio_cte'));
     app.use('/tipo_lancamento_comissao', require('./routes/vendas/tipo_lancamento_comissao'));
     app.use('/regra_comissao_marketplace', require('./routes/vendas/regra_comissao_marketplace'));
+    app.use('/gestao_comissao_marketplace', require('./routes/vendas/gestao_comissao_marketplace'));
+    app.use('/relatorio_mdfe', require('./routes/vendas/relatorio_mdfe'));
     app.use('/tabela_anp', require('./routes/geral/tabela_anp'));
     app.use('/tabela_cest', require('./routes/geral/tabela_cest'));
     app.use('/status_ordem_servico', require('./routes/vendas/status_ordem_servico'));
@@ -141,6 +145,7 @@ module.exports = function (app) {
     app.use('/agrupamento_titulos', require('./routes/financeiro/agrupamento_titulos.js'));
     app.use('/recalculo', require('./routes/financeiro/recalculos.js'));
     app.use('/recibo_avulso', require('./routes/financeiro/recibo_avulso.js'));
+    app.use('/emprestimo', require('./routes/financeiro/emprestimo.js'));
 
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));
@@ -233,6 +238,8 @@ module.exports = function (app) {
     app.use('/painel_vendas', require('./routes/vendas/painel_vendas'));
     app.use('/lucratividade_vendas', require('./routes/vendas/lucratividade_vendas'));
     app.use('/clientes_vendas', require('./routes/vendas/clientes_vendas'));
+    // CRM e BI > Reativação de clientes (regra de compra única em utils/compras_cliente.js)
+    app.use('/clientes_reativacao', require('./routes/vendas/clientes_reativacao'));
     app.use('/analise_servicos', require('./routes/vendas/analise_servicos'));
     app.use('/produtos_vendas', require('./routes/vendas/produtos_vendas'));
     app.use('/grades_vendas', require('./routes/vendas/grades_vendas'));

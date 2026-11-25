@@ -715,6 +715,16 @@ const TELAS = {
 		const c = require('../../services/vendas/tipo_lancamento_comissao/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Venda e Faturamento > Relatórios gerenciais > Relatórios MDF-e
+	relatorio_mdfe: () => {
+		const c = require('../../services/vendas/relatorio_mdfe/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Vendas > Marketplace > Gerenciador de Comissão Marketplace
+	gestao_comissao_marketplace: () => {
+		const c = require('../../services/vendas/gestao_comissao_marketplace/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Vendas > Marketplace > Regras Comissão Marketplace
 	regra_comissao_marketplace: () => {
 		const c = require('../../services/vendas/regra_comissao_marketplace/catalogo');

@@ -56,6 +56,7 @@ function legivel(def, v) {
 	if (def.tipo === 'sn') return ehSim(def, v) ? 'Sim' : 'Não';
 	if (def.tipo === 'lista') return def.opcoes[v] ?? v;
 	if (def.tipo === 'moeda') return Number(v || 0).toFixed(2).replace('.', ',');
+	if (def.tipo === 'percentual') return `${Number(v || 0).toFixed(2).replace('.', ',').replace(/,?0+$/, '') || '0'}%`;
 	if (def.tipo === 'texto') return v === null || v === undefined ? '' : String(v);
 	if (def.tipo === 'data') return dataIso(v) ? dataIso(v).split('-').reverse().join('/') : '';
 	if (def.tipo === 'transacao') return Number(v) > 0 ? String(Number(v)) : 'Em branco';
@@ -122,7 +123,8 @@ function validar(cat, body) {
 		} else {
 			v = Number(v === '' || v === null ? 0 : v);
 			if (!Number.isFinite(v) || v < def.min || v > def.max || (def.tipo === 'numero' && !Number.isInteger(v))) { problemas.push(`${def.rotulo}: informe um valor entre ${def.min} e ${def.max}`); continue; }
-			if (def.tipo === 'moeda') v = Math.round(v * 100) / 100;
+			// moeda e percentual (ex.: 3,5%): duas casas
+			if (def.tipo === 'moeda' || def.tipo === 'percentual') v = Math.round(v * 100) / 100;
 		}
 		valores[chave] = v;
 	}

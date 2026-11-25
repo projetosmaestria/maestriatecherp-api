@@ -2,12 +2,17 @@ const { QueryTypes } = require('sequelize');
 const publico = require('../../databases/sq_publico');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const compras = require('../../utils/compras_cliente');
 
 /*
  * Filtro avançado e colunas da grid da listagem de Cadastros > Clientes (services/geral/cliente.js).
  * A listagem usa o Sequelize sobre cad_clie (apelido "cad_clie"); as subconsultas usam cad_clie.CODIGO.
- * A carteira do vendedor (001.18) continua sendo aplicada pela listagem. Primeira e última compra vêm do próprio
- * cadastro (o SAX desktop as atualiza ao faturar). Mantenha CAMPOS e COLUNAS alinhados ao incluir campos.
+ * A carteira do vendedor (001.18) continua sendo aplicada pela listagem. Primeira e última compra "(cadastro)" vêm do
+ * próprio cadastro (o SAX desktop as atualiza ao faturar); os campos "(notas)", dias sem comprar, quantidade e valor
+ * comprado seguem a regra única de compra (utils/compras_cliente.js: notas de saída não canceladas até hoje, só das
+ * empresas liberadas ao usuário). Datas e dias da última compra seguem a 477.01/477.02. campos(ctx) e colunas(ctx)
+ * recebem contexto(req): sem ele, a forma usada só para validar filtros salvos e listar o catálogo.
+ * Mantenha CAMPOS e COLUNAS alinhados ao incluir campos.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -41,8 +46,17 @@ const A_RECEBER = () => `(SELECT COALESCE(SUM(cr.VALOR), 0) FROM ${FIN()}.ct_rec
 const VENCIDO = () => `(SELECT COALESCE(SUM(cr.VALOR), 0) FROM ${FIN()}.ct_receb cr WHERE cr.CLIENTE = cad_clie.CODIGO AND ${EM_ABERTO} AND cr.VENCIMENTO < CURDATE())`;
 const descricaoCrm = (tabela, coluna) => `(SELECT TRIM(x.descricao) FROM ${P()}_principal.${tabela} x WHERE x.id = ${coluna} AND ${coluna} > 0)`;
 
-/** Campos do filtro avançado. */
-function campos() {
+/** Permissões da última compra e empresas liberadas (utils/compras_cliente.js). */
+const contexto = (req) => compras.contexto(req);
+const CTX_PADRAO = { verData: true, verOutros: true, userId: 0, filialNf: '' };
+
+// Ajuda dos campos de compra
+const AJUDA_CADASTRO = 'Data gravada no cadastro pelo SAX desktop a cada faturamento (a data do dia, que não volta no cancelamento da nota). Com o parâmetro "Atualizar a última compra de toda a rede/grupo" (ATUALIZA_DATA_COMPRA_REDE_GRUPO), a compra de um cliente atualiza todos da mesma rede/grupo. O SAX Web não altera esta data: para a data real pelas notas, use "Última compra (notas)".';
+const AJUDA_NOTAS = 'Pelas notas fiscais de saída não canceladas emitidas para o cliente até hoje, só nas empresas liberadas para você. Quem comprou só em outra empresa aparece sem compra.';
+
+/** Campos do filtro avançado. `ctx` vem de contexto(req). */
+function campos(ctx = CTX_PADRAO) {
+	const fil = ctx.filialNf || '';
 	return {
 		// Identificação
 		codigo: { rotulo: 'Código', grupo: 'Identificação', tipo: 'numero', sql: 'cad_clie.CODIGO' },
@@ -91,9 +105,15 @@ function campos() {
 		data_atribuicao_vendedor: { rotulo: 'Atribuído ao vendedor em', grupo: 'Comercial', tipo: 'data', sql: 'cad_clie.DATA_ATRIBUICAO_VENDEDOR' },
 
 		// Compras e financeiro
-		primeira_compra: { rotulo: 'Primeira compra', grupo: 'Compras e financeiro', tipo: 'data', sql: 'cad_clie.PRIMEIRA_COMPRA' },
-		ultima_compra: { rotulo: 'Última compra', grupo: 'Compras e financeiro', tipo: 'data', sql: 'cad_clie.ULTIMA_COMPRA' },
-		valor_ult_compra: { rotulo: 'Valor da última compra', grupo: 'Compras e financeiro', tipo: 'numero', unidade: 'R$', sql: 'cad_clie.VALOR_ULT_COMPRA' },
+		primeira_compra: { rotulo: 'Primeira compra (cadastro)', grupo: 'Compras e financeiro', tipo: 'data', sql: 'cad_clie.PRIMEIRA_COMPRA' },
+		ultima_compra: { rotulo: 'Última compra (cadastro)', grupo: 'Compras e financeiro', tipo: 'data', dataCompra: true, ajuda: AJUDA_CADASTRO, sql: 'cad_clie.ULTIMA_COMPRA' },
+		valor_ult_compra: { rotulo: 'Valor da última compra (cadastro)', grupo: 'Compras e financeiro', tipo: 'numero', unidade: 'R$', sql: 'cad_clie.VALOR_ULT_COMPRA' },
+		// Pela regra única de compra (notas), só nas empresas liberadas ao usuário
+		ultima_compra_nf: { rotulo: 'Última compra (notas)', grupo: 'Compras e financeiro', tipo: 'data', dataCompra: true, ajuda: AJUDA_NOTAS, sql: compras.ultima('cad_clie.CODIGO', fil) },
+		dias_sem_comprar: { rotulo: 'Dias sem comprar', grupo: 'Compras e financeiro', tipo: 'numero', dataCompra: true, ajuda: `Dias desde a última compra pelas notas. ${AJUDA_NOTAS} Quem nunca comprou fica sem dias (use "Última compra (notas)" sem data).`, sql: compras.diasSemComprar('cad_clie.CODIGO', fil) },
+		qtd_compras: { rotulo: 'Quantidade de compras (notas)', grupo: 'Compras e financeiro', tipo: 'numero', ajuda: AJUDA_NOTAS, sql: compras.quantidade('cad_clie.CODIGO', fil) },
+		valor_comprado: { rotulo: 'Valor comprado (total das notas)', grupo: 'Compras e financeiro', tipo: 'numero', unidade: 'R$', ajuda: AJUDA_NOTAS, sql: compras.valor('cad_clie.CODIGO', fil) },
+		valor_comprado_12m: { rotulo: 'Valor comprado nos últimos 12 meses', grupo: 'Compras e financeiro', tipo: 'numero', unidade: 'R$', ajuda: AJUDA_NOTAS, sql: compras.valor12Meses('cad_clie.CODIGO', fil) },
 		a_receber: { rotulo: 'A receber em aberto', grupo: 'Compras e financeiro', tipo: 'numero', unidade: 'R$', get sql() { return A_RECEBER(); } },
 		vencido: { rotulo: 'Vencido em aberto', grupo: 'Compras e financeiro', tipo: 'numero', unidade: 'R$', get sql() { return VENCIDO(); } },
 		limite_credito: { rotulo: 'Limite de crédito', grupo: 'Compras e financeiro', tipo: 'numero', unidade: 'R$', sql: 'cad_clie.LIMITE_CREDITO' },
@@ -113,9 +133,11 @@ function campos() {
 
 /*
  * Colunas da grid: as padrão são as da listagem original. Tipos próprios da tela (desenhados no front): cliente,
- * documento, cidade, telefone e situacao.
+ * documento, cidade, telefone, situacao, compra_data e compra_dias ('-' = sem a 477.01/477.02: cadeado).
  */
-function colunas() {
+function colunas(ctx = CTX_PADRAO) {
+	const fil = ctx.filialNf || '';
+	const comPermissao = (expr) => compras.comPermissaoData(expr, ctx, 'cad_clie.VENDEDOR');
 	return {
 		codigo: { rotulo: 'Cód.', tipo: 'numero', padrao: true, dado: 'codigo', ordem: 'codigo' },
 		cliente: { rotulo: 'Cliente', grupo: 'Identificação', tipo: 'cliente', fixa: true, padrao: true, dado: 'nome', ordem: 'nome' },
@@ -149,9 +171,14 @@ function colunas() {
 		get campanha() { return { rotulo: 'Campanha (CRM)', grupo: 'Comercial', tipo: 'texto', sql: descricaoCrm('crm_campanhas', 'cad_clie.CAMPANHA_CRM_ID') }; },
 		cliente_contato: { rotulo: 'Cliente contato', grupo: 'Comercial', tipo: 'sn', sql: "IF(cad_clie.CLIENTE_CONTATO = 'S', 'S', 'N')" },
 		data_atribuicao_vendedor: { rotulo: 'Atribuído ao vendedor em', grupo: 'Comercial', tipo: 'data', sql: dataSql('cad_clie.DATA_ATRIBUICAO_VENDEDOR') },
-		primeira_compra: { rotulo: 'Primeira compra', grupo: 'Compras e financeiro', tipo: 'data', sql: dataSql('cad_clie.PRIMEIRA_COMPRA') },
-		ultima_compra: { rotulo: 'Última compra', grupo: 'Compras e financeiro', tipo: 'data', sql: dataSql('cad_clie.ULTIMA_COMPRA') },
-		valor_ult_compra: { rotulo: 'Valor da última compra', grupo: 'Compras e financeiro', tipo: 'moeda', sql: 'NULLIF(cad_clie.VALOR_ULT_COMPRA, 0)' },
+		primeira_compra: { rotulo: 'Primeira compra (cadastro)', grupo: 'Compras e financeiro', tipo: 'data', sql: dataSql('cad_clie.PRIMEIRA_COMPRA') },
+		ultima_compra: { rotulo: 'Última compra (cadastro)', grupo: 'Compras e financeiro', tipo: 'compra_data', sql: comPermissao(dataSql('cad_clie.ULTIMA_COMPRA')) },
+		valor_ult_compra: { rotulo: 'Valor da última compra (cadastro)', grupo: 'Compras e financeiro', tipo: 'moeda', sql: 'NULLIF(cad_clie.VALOR_ULT_COMPRA, 0)' },
+		ultima_compra_nf: { rotulo: 'Última compra (notas)', grupo: 'Compras e financeiro', tipo: 'compra_data', sql: comPermissao(compras.dataIso(compras.ultima('cad_clie.CODIGO', fil))) },
+		dias_sem_comprar: { rotulo: 'Dias sem comprar', grupo: 'Compras e financeiro', tipo: 'compra_dias', sql: comPermissao(compras.diasSemComprar('cad_clie.CODIGO', fil)) },
+		qtd_compras: { rotulo: 'Qtd. de compras (notas)', grupo: 'Compras e financeiro', tipo: 'numero', sql: `NULLIF(${compras.quantidade('cad_clie.CODIGO', fil)}, 0)` },
+		valor_comprado: { rotulo: 'Valor comprado (notas)', grupo: 'Compras e financeiro', tipo: 'moeda', sql: `NULLIF(${compras.valor('cad_clie.CODIGO', fil)}, 0)` },
+		valor_comprado_12m: { rotulo: 'Comprado nos últimos 12 meses', grupo: 'Compras e financeiro', tipo: 'moeda', sql: `NULLIF(${compras.valor12Meses('cad_clie.CODIGO', fil)}, 0)` },
 		get a_receber() { return { rotulo: 'A receber em aberto', grupo: 'Compras e financeiro', tipo: 'moeda', sql: A_RECEBER() }; },
 		get vencido() { return { rotulo: 'Vencido em aberto', grupo: 'Compras e financeiro', tipo: 'moeda', sql: VENCIDO() }; },
 		limite_credito: { rotulo: 'Limite de crédito', grupo: 'Compras e financeiro', tipo: 'moeda', sql: 'NULLIF(cad_clie.LIMITE_CREDITO, 0)' },
@@ -164,10 +191,13 @@ function colunas() {
 	};
 }
 
-// Filtros prontos
+// Filtros prontos (os de compra seguem a regra das notas; só aparecem para quem pode filtrar pela data)
 const ATALHOS = [
-	{ nome: 'Sem compra há mais de 180 dias', definicao: { op: 'E', itens: [{ campo: 'ultima_compra', operador: 'mais_de_dias', valor: 180 }] } },
-	{ nome: 'Nunca comprou', definicao: { op: 'E', itens: [{ campo: 'ultima_compra', operador: 'vazio' }] } },
+	{ nome: 'Sem compra há mais de 90 dias', definicao: { op: 'E', itens: [{ campo: 'ultima_compra_nf', operador: 'mais_de_dias', valor: 90 }] } },
+	{ nome: 'Sem compra há mais de 180 dias', definicao: { op: 'E', itens: [{ campo: 'ultima_compra_nf', operador: 'mais_de_dias', valor: 180 }] } },
+	{ nome: 'Sem compra há mais de 365 dias', definicao: { op: 'E', itens: [{ campo: 'ultima_compra_nf', operador: 'mais_de_dias', valor: 365 }] } },
+	{ nome: 'Nunca comprou', definicao: { op: 'E', itens: [{ campo: 'ultima_compra_nf', operador: 'vazio' }] } },
+	{ nome: 'Comprou nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'ultima_compra_nf', operador: 'ultimos_dias', valor: 30 }] } },
 	{ nome: 'Com títulos vencidos', definicao: { op: 'E', itens: [{ campo: 'vencido', operador: 'maior', valor: 0 }] } },
 	{ nome: 'Bloqueados', definicao: { op: 'E', itens: [{ campo: 'bloqueado', operador: 'sim' }] } },
 	{ nome: 'Sem e-mail', definicao: { op: 'E', itens: [{ campo: 'email', operador: 'vazio' }] } },
@@ -175,9 +205,15 @@ const ATALHOS = [
 	{ nome: 'Cadastrados nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'ultimos_dias', valor: 30 }] } },
 ];
 
-/** Todos os campos valem para quem consulta a tela (a carteira do vendedor é aplicada pela listagem), menos o código no ProJuris sem a integração ligada. */
+/*
+ * Campos que o usuário pode usar: todos (a carteira do vendedor é aplicada pela listagem), menos o código no ProJuris
+ * sem a integração ligada e, sem a 477.01 (ou sem a 477.02 para o vendedor que vê outros vendedores), a data e os
+ * dias da última compra (`dataCompra`; as colunas continuam, com o cadeado nas linhas sem permissão).
+ */
 async function permitido(req) {
-	return require('../../utils/projuris_campo').permitido(req);
+	const projuris = await require('../../utils/projuris_campo').permitido(req);
+	const ctx = await contexto(req);
+	return (chave, campo) => projuris(chave, campo) && (!(campo && campo.dataCompra) || compras.podeFiltrarData(ctx));
 }
 
 const doMapa = (mapa) => Object.entries(mapa).map(([valor, texto]) => ({ valor, texto }));
@@ -206,11 +242,14 @@ async function catalogo(req, res) {
 		const lista = catalogoPublico(campos(), await permitido(req))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))
 			.filter((c) => c.tipo !== 'lista' || c.busca || (c.opcoes && c.opcoes.length));
-		res.json({ campos: lista, atalhos: ATALHOS });
+		// Filtro pronto só com os campos que o usuário pode usar
+		const disponiveis = new Set(lista.map((c) => c.campo));
+		const atalhos = ATALHOS.filter((a) => a.definicao.itens.every((i) => disponiveis.has(i.campo)));
+		res.json({ campos: lista, atalhos });
 	} catch (erro) {
 		console.error('Erro ao montar o catálogo de filtros de clientes:', erro);
 		res.status(500).json({ message: 'Erro ao carregar os filtros avançados.' });
 	}
 }
 
-module.exports = { campos, colunas, permitido, catalogo };
+module.exports = { campos, colunas, permitido, catalogo, contexto, ATALHOS };
