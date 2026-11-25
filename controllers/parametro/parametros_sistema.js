@@ -338,6 +338,15 @@ module.exports.gravarSistema = async function (req, res) {
 		if (['TIPO_PGTO_COMIS', 'LIBER_COMIS', 'PERIODO_COMISSAO_FAIXA_VALORES'].some((k) => valores[k] !== undefined)) {
 			problemas.push(...problemasDeComissao({ ...(await parametrosCliente.sistema()), ...valores }));
 		}
+		// Avaliação de fornecedores: sem o "Início do cálculo" nada é coletado nem calculado (a listagem ficava vazia sem aviso)
+		if (['avaliacao_fornecedor_ativa', 'avaliacao_fornecedor_inicio'].some((k) => valores[k] !== undefined) && cat.avaliacao_fornecedor_ativa) {
+			const atuais = (await parametrosWeb.existe()) ? await parametrosWeb.ler(cat) : {};
+			const ativa = valores.avaliacao_fornecedor_ativa !== undefined ? valores.avaliacao_fornecedor_ativa : atuais.avaliacao_fornecedor_ativa;
+			const inicio = valores.avaliacao_fornecedor_inicio !== undefined ? valores.avaliacao_fornecedor_inicio : atuais.avaliacao_fornecedor_inicio;
+			if (String(ativa || '').toUpperCase() === 'S' && !dataIso(inicio)) {
+				problemas.push(`${cat.avaliacao_fornecedor_inicio.rotulo}: informe a data para ligar a avaliação de fornecedores (sem ela nada é calculado)`);
+			}
+		}
 		// Os do desktop vão para principal.parametros; os só da web (tabela: 'parametros_web'), para parametros_web
 		const web = Object.fromEntries(Object.entries(valores).filter(([k]) => parametrosWeb.ehWeb(cat[k])));
 		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !parametrosWeb.ehWeb(cat[k])));
