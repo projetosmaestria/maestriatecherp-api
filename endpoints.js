@@ -146,6 +146,7 @@ module.exports = function (app) {
     app.use('/agrupamento_titulos', require('./routes/financeiro/agrupamento_titulos.js'));
     app.use('/recalculo', require('./routes/financeiro/recalculos.js'));
     app.use('/recibo_avulso', require('./routes/financeiro/recibo_avulso.js'));
+    app.use('/emprestimo', require('./routes/financeiro/emprestimo.js'));
 
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));
