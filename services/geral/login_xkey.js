@@ -17,6 +17,8 @@ const contexto = require('../../utils/contexto_requisicao');
  *
  * O vínculo é feito no Cadastro de colaboradores (usuariosDoCnpj: os usuários da Xkey ligados ao CNPJ, consultados
  * com o token_api da empresa, que não sai desta API).
+ * O cad_vend.ID_SAXWEB do desktop ("Cód. SaxWeb" do CadVendedores.pas, gravado pela integração SaxWeb do desktop) é
+ * outro vínculo e não é usado aqui: decisão de 25/11/2026 de manter o XKEY_USUARIO_ID separado, só do SAX Web.
  *
  * URLs: XKEY_LOGIN_URL / XKEY_USUARIOS_URL ou, sem elas, a do XKEY_EMPRESA_URL trocando o /banco final.
  */
