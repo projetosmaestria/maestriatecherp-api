@@ -100,6 +100,17 @@ function comandos(script) {
 
 const ignoraFalha = (comando) => comando.includes('/***IGNORAR_FALHA***/');
 
+/**
+ * Script que não pode ser dividido por ";": procedure, função, gatilho ou evento (BEGIN ... END tem ";" dentro) sem o
+ * marcador /***TRIGGER***\/. Dividido, o bloco vira pedaços que não rodam e a versão para no meio (4.3.5.0, 25/11/2026:
+ * gravada à mão sem os marcadores, parou em "DECLARE v_principal..."). Recusado antes de executar qualquer comando.
+ */
+function blocoSemMarcador(script) {
+	const texto = String(script);
+	if (texto.includes('/***TRIGGER***/')) return false;
+	return /\bCREATE\s+(DEFINER\s*=\s*\S+\s+)?(PROCEDURE|FUNCTION|TRIGGER|EVENT)\b[\s\S]*?\bBEGIN\b/i.test(texto.replace(/\/\*[\s\S]*?\*\//g, ''));
+}
+
 /** Descrição do comando para o resultado: o comentário /***...***\/ dele (como o log do desktop) ou o começo. */
 function titulo(comando) {
 	const nomes = [...comando.matchAll(/\/\*\*\*([\s\S]*?)\*\*\*\//g)].map((m) => m[1].trim())
@@ -143,6 +154,13 @@ async function atualizarBanco(servidor, prefixo, scripts, aoAvancar = () => {}) 
 			// Outra estação (desktop) pode ter aplicado a versão enquanto esta rodava: confere de novo, como o desktop
 			const [ja] = await conexao.query('SELECT id FROM versao_script_sax WHERE versao = ? LIMIT 1', [s.versao]);
 			if (ja.length) continue;
+			if (blocoSemMarcador(s.script)) {
+				return {
+					situacao: 'erro', versoes: aplicadas, falhas_ignoradas: falhas,
+					erro: `Versão ${s.versao}: o script tem procedure/função/gatilho (BEGIN ... END) sem o marcador /***TRIGGER***/ e seria cortado nos ";". `
+						+ 'Nada desta versão foi executado. Corrija o cadastro da versão no cadastro central (/***TRIGGER***/ depois de cada comando, como o arquivo de scripts_banco/versao_sax) e atualize de novo.',
+				};
+			}
 			let falhasVersao = 0;
 			for (const comando of comandos(renomearBancos(s.script, prefixo))) {
 				try {
@@ -429,7 +447,7 @@ function parar() {
 module.exports = {
 	ErroAtualizacao, iniciar, parar, verificar, situacao, scriptsCentrais, atualizarBanco, pendentesDoBanco,
 	_teste: {
-		renomearBancos, comandos, ignoraFalha, titulo, executar, servidorDe,
+		renomearBancos, comandos, ignoraFalha, titulo, executar, servidorDe, blocoSemMarcador,
 		limpar: () => { tarefa = null; verificacao = null; resultados.clear(); },
 		esperas: (consulta, limite) => { ESPACO_CONSULTA_MS = consulta; ESPERA_LIMITE_MS = limite; },
 		tarefa: () => tarefa,

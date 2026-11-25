@@ -114,6 +114,16 @@ describe('execução de um script, como o desktop', () => {
 		expect(comandos('CREATE TRIGGER t BEGIN SET a = 1; SET b = 2; END/***TRIGGER***/DROP TRIGGER y')).toEqual(['CREATE TRIGGER t BEGIN SET a = 1; SET b = 2; END', 'DROP TRIGGER y']);
 		expect(titulo('/***CRIANDO COLUNA X***/\n/***IGNORAR_FALHA***/\nALTER TABLE t')).toBe('CRIANDO COLUNA X');
 	});
+
+	test('procedure/gatilho com BEGIN...END só com /***TRIGGER***/ (4.3.5.0 gravada com ";")', () => {
+		const { blocoSemMarcador } = servico._teste;
+		const rotina = 'CREATE PROCEDURE banco_principal.p(IN a INT)\r\nBEGIN\r\n    DECLARE fim INT DEFAULT 0;\r\n    DECLARE b INT;\r\nEND';
+		expect(blocoSemMarcador(`/***Cria a rotina***/\r\n/***IGNORAR_FALHA***/\r\n${rotina};\r\n`)).toBe(true);
+		expect(blocoSemMarcador(`/***IGNORAR_FALHA***/\r\nDROP PROCEDURE IF EXISTS banco_principal.p\r\n/***TRIGGER***/\r\n${rotina}\r\n/***TRIGGER***/\r\n`)).toBe(false);
+		expect(blocoSemMarcador('CREATE DEFINER=`root`@`%` TRIGGER t AFTER INSERT ON x FOR EACH ROW BEGIN SET @a = 1; END;')).toBe(true);
+		// o comentário com "BEGIN" e os comandos comuns não contam
+		expect(blocoSemMarcador('/***CREATE TRIGGER antigo: BEGIN***/\nALTER TABLE t ADD COLUMN a INT;\nUPDATE t SET a = 1;')).toBe(false);
+	});
 });
 
 describe('todas as empresas', () => {
@@ -166,6 +176,16 @@ describe('todas as empresas', () => {
 		expect(mockBancos.alfa.inseridos).toEqual(['4.3.4.7', '4.3.4.8']);
 		expect(s.empresas.find((e) => e.nome === 'Gama').situacao).toBe('erro');
 		expect(s.situacao).toBe('concluido');
+	});
+
+	test('versão com procedure sem /***TRIGGER***/: recusada sem executar nenhum comando dela', async () => {
+		mockCentrais[2].script = '/***IGNORAR_FALHA***/\nDROP PROCEDURE IF EXISTS banco_principal.p;\n\n/***IGNORAR_FALHA***/\nCREATE PROCEDURE banco_principal.p()\nBEGIN\n  DECLARE a INT;\n  SET a = 1;\nEND;';
+		await pedir(controller.iniciar, { body: { email: 'suporte@xkey', senha: 'certa', cnpjs: ['44444444000144'] } });
+		const s = await fim();
+		expect(s.empresas[0]).toEqual(expect.objectContaining({ situacao: 'erro', versoes_aplicadas: 2 }));
+		expect(s.empresas[0].erro).toMatch(/Versão 4\.3\.4\.9: o script tem procedure\/função\/gatilho .* Nada desta versão foi executado/);
+		expect(mockBancos.gama.executados.join('\n')).not.toMatch(/PROCEDURE/);
+		expect(mockBancos.gama.inseridos).toEqual(['4.3.4.7', '4.3.4.8']);
 	});
 
 	test('parar: termina o banco atual e deixa as seguintes como "parado"', async () => {
