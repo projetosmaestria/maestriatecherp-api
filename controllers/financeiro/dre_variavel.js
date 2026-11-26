@@ -5,14 +5,14 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const calculo = require('../../services/financeiro/dre_calculo');
 const cmv = require('../../services/financeiro/dre_cmv');
-const { CALCULADAS } = require('../../services/financeiro/dre');
+const { CALCULADAS, NOMES_CALCULADAS } = require('../../services/financeiro/dre');
 const listagem = require('../../services/financeiro/dre_listagem');
 const filtrosVariavel = require('./dre_variavel_filtros');
 
 const { ErroDre } = calculo;
 
 /*
- * Financeiro > Variáveis de DRE. Cada variável é calculada pelo sistema (ORIGEM 'C', hoje só o CMV) ou digitada
+ * Financeiro > Variáveis de DRE. Cada variável é calculada pelo sistema (ORIGEM 'C': cmv, faturamento e frete) ou digitada
  * no DRE Gerencial (ORIGEM 'D', valores gravados por modelo, mês e empresa). A calculada não pode ter o
  * identificador trocado nem ser excluída (o DRE depende dele); o caminho é inativar.
  * A consulta não é barrada: o editor de modelos lista as variáveis.
@@ -110,6 +110,30 @@ module.exports.index = async function (req, res) {
 		}));
 	} catch (erro) {
 		responderErro(res, erro, 'listar as variáveis de DRE');
+	}
+};
+
+/**
+ * GET /dre_variavel/calculaveis — variáveis que o sistema sabe calcular, para a lista do cadastro (origem "Calculada pelo
+ * sistema"): identificador, nome sugerido, como é calculada e a variável que já usa o identificador (o identificador é
+ * único, então essa opção fica indisponível para outra variável).
+ */
+module.exports.calculaveis = async function (req, res) {
+	try {
+		const ids = Object.keys(CALCULADAS);
+		const usadas = await DreVariavel.findAll({ where: { identificador: ids }, attributes: ['codigo', 'nome', 'identificador', 'origem'] });
+		const porId = new Map(usadas.map((v) => [String(v.identificador).toLowerCase(), v]));
+		res.json(ids.map((identificador) => {
+			const v = porId.get(identificador);
+			return {
+				identificador,
+				nome: NOMES_CALCULADAS[identificador] || identificador,
+				como_calcula: CALCULADAS[identificador],
+				usada_por: v ? { codigo: v.codigo, nome: v.nome, origem: v.origem } : null,
+			};
+		}));
+	} catch (erro) {
+		responderErro(res, erro, 'listar as variáveis calculadas pelo sistema');
 	}
 };
 
@@ -219,14 +243,15 @@ module.exports.delete = async function (req, res) {
 
 /**
  * GET /dre_variavel/cmv — CMV do período (de/ate ou mes/ano), da empresa escolhida (se liberada) ou das liberadas,
- * pelas transações escolhidas (padrão: as de venda/saída ativas), com custo médio ou último custo.
+ * pelas transações escolhidas (só as com "Gerar BI"; padrão: todas as de saída com a marca), com custo médio ou último
+ * custo. Devolve também o faturamento e o frete das mesmas notas (variáveis calculadas "faturamento" e "frete").
  */
 module.exports.calcularCmv = async function (req, res) {
 	if (await barrar(req, res, PERMISSAO.dre)) return;
 	try {
 		const filtros = calculo.lerFiltros(req.query);
 		const resultado = await cmv.calcular(req, filtros);
-		res.json({ success: true, identificador: 'cmv', valor: resultado.total, custo: filtros.custo, periodos: resultado.periodos, transacoes: resultado.transacoes, de: filtros.de, ate: filtros.ate });
+		res.json({ success: true, identificador: 'cmv', valor: resultado.total, faturamento: resultado.totais.faturamento, frete: resultado.totais.frete, custo: filtros.custo, periodos: resultado.periodos, transacoes: resultado.transacoes, de: filtros.de, ate: filtros.ate });
 	} catch (erro) {
 		responderErro(res, erro, 'calcular o CMV');
 	}

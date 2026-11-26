@@ -21,6 +21,14 @@ router.get('/', verificarjwt, (req, res) => {
     dre_variavel.index(req, res);
 });
 
+/* GET variáveis que o sistema calcula (lista do cadastro) */
+router.get('/calculaveis', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Variáveis que o DRE calcula sozinho (cmv, faturamento, frete), com o nome sugerido, como são calculadas e a variável que já usa cada identificador (usada_por, ou null). Usada na lista do cadastro quando a origem é "Calculada pelo sistema".` */
+    dre_variavel.calculaveis(req, res);
+});
+
 /* GET catálogo do filtro avançado */
 router.get('/filtros', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
@@ -33,7 +41,7 @@ router.get('/filtros', verificarjwt, (req, res) => {
 router.get('/cmv', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `CMV (custo das mercadorias vendidas) como o SAX desktop: itens de produto das notas das transações de venda escolhidas (padrão: venda/saída ativas), do lado de saída, pela data de saída, com a quantidade convertida pela unidade padrão de entrada, menos as devoluções de venda; só empresas liberadas. Exige 149.01.<br><br>
+    /* #swagger.description = `CMV (custo das mercadorias vendidas) como o SAX desktop: itens de produto das notas das transações de venda escolhidas (só as com "Gerar BI"; padrão: todas as de saída com a marca), do lado de saída, pela data de saída, com a quantidade convertida pela unidade padrão de entrada, menos as devoluções de venda; só empresas liberadas. Devolve também o faturamento (total do item menos o desconto) e o frete (frete do item) das mesmas notas, as variáveis calculadas "faturamento" e "frete". Exige 149.01.<br><br>
         <b>Filtros disponíveis:</b> de/ate (AAAA-MM) ou mes/ano, filial, transacoes (filial:código), custo (medio|ultimo), descontar_devolucoes (S|N).` */
     /* #swagger.parameters['mes'] = { in: 'query', type: 'string', required: true, description: 'Mês de competência (1-12 ou 01-12).', example: '09' } */
     /* #swagger.parameters['ano'] = { in: 'query', type: 'string', required: true, description: 'Ano de competência (AAAA).', example: '2026' } */
