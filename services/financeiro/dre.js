@@ -29,9 +29,9 @@ const consultarFin = (sql, replacements) => financeiro.query(sql, { replacements
 
 /** Variáveis que o sistema calcula (identificador -> descrição). As demais são digitadas no DRE. */
 const CALCULADAS = {
-	cmv: 'Custo das mercadorias vendidas: custo dos produtos das notas de venda do período (transações com "Gerar BI"), menos as devoluções (como no SAX desktop).',
-	faturamento: 'Faturamento: valor dos produtos (total do item menos o desconto) das mesmas notas de venda do CMV (transações com "Gerar BI"), menos as devoluções.',
-	frete: 'Frete: frete dos produtos (rateado nos itens) das mesmas notas de venda do CMV (transações com "Gerar BI"), menos as devoluções.',
+	cmv: 'Custo das mercadorias vendidas: custo dos produtos das notas de venda do período, das transações da variável (as marcadas com "Gerar BI" ou a lista própria), menos as devoluções (como no SAX desktop).',
+	faturamento: 'Faturamento: valor dos produtos (total do item menos o desconto) das notas de venda do período, das transações da variável (as marcadas com "Gerar BI" ou a lista própria), menos as devoluções.',
+	frete: 'Frete: frete dos produtos (rateado nos itens) das notas de venda do período, das transações da variável (as marcadas com "Gerar BI" ou a lista própria), menos as devoluções.',
 };
 /** Nome sugerido de cada variável calculada (lista da tela de cadastro: origem "Calculada pelo sistema"). */
 const NOMES_CALCULADAS = {
@@ -51,7 +51,7 @@ async function carregarModelo(codigo) {
 	if (!modelo) throw new ErroDre('nao_encontrado', `Modelo de DRE ${codigo} não encontrado.`);
 	const blocos = await consultarFin(`SELECT B.CODIGO codigo, B.ORDEM ordem, B.NOME nome, B.TIPO tipo, B.SINAL sinal, B.DESTAQUE destaque,
 			B.BASE_PERCENTUAL base_percentual, B.VARIAVEL_ID variavel_id, V.IDENTIFICADOR variavel_identificador, V.NOME variavel_nome,
-			V.ORIGEM variavel_origem, V.ATIVO variavel_ativo
+			V.ORIGEM variavel_origem, V.ATIVO variavel_ativo, V.CALCULO variavel_calculo, V.TRANSACOES_MODO variavel_transacoes_modo
 		FROM ${FIN()}.dre_modelo_bloco B LEFT JOIN ${FIN()}.dre_variavel V ON V.CODIGO = B.VARIAVEL_ID
 		WHERE B.DRE_MODELO_ID = :codigo ORDER BY B.ORDEM`, { codigo });
 	const ids = blocos.map((b) => b.codigo);
@@ -59,6 +59,11 @@ async function carregarModelo(codigo) {
 		consultarFin(`SELECT BLOCO_ID bloco, PLANO_ID plano FROM ${FIN()}.dre_modelo_bloco_conta WHERE BLOCO_ID IN (:ids) ORDER BY CODIGO`, { ids }),
 		consultarFin(`SELECT BLOCO_ID bloco, BLOCO_ORDEM bloco_ordem, OPERADOR operador FROM ${FIN()}.dre_modelo_bloco_formula WHERE BLOCO_ID IN (:ids) ORDER BY CODIGO`, { ids }),
 	]) : [[], []];
+	// Transações da lista própria das variáveis calculadas (TRANSACOES_MODO = 'L')
+	const comLista = [...new Set(blocos.filter((b) => b.variavel_transacoes_modo === 'L').map((b) => Number(b.variavel_id)))];
+	const daLista = comLista.length
+		? await consultarFin(`SELECT VARIAVEL_ID variavel, FILIAL filial, TRANSACAO codigo FROM ${FIN()}.dre_variavel_transacao WHERE VARIAVEL_ID IN (:ids) ORDER BY FILIAL, TRANSACAO`, { ids: comLista })
+		: [];
 	modelo.blocos = blocos.map((b) => ({
 		...b,
 		ordem: Number(b.ordem),
@@ -66,6 +71,9 @@ async function carregarModelo(codigo) {
 		base_percentual: b.base_percentual === 'S',
 		contas: contas.filter((c) => c.bloco === b.codigo).map((c) => Number(c.plano)),
 		formula: formulas.filter((f) => f.bloco === b.codigo).map((f) => ({ bloco_ordem: Number(f.bloco_ordem), operador: f.operador === '-' ? '-' : '+' })),
+		variavel_transacoes: b.variavel_transacoes_modo === 'L'
+			? daLista.filter((t) => Number(t.variavel) === Number(b.variavel_id)).map((t) => ({ filial: Number(t.filial), codigo: Number(t.codigo) }))
+			: null,
 	}));
 	return modelo;
 }
@@ -263,7 +271,11 @@ async function valoresDigitados(modelo, periodos, filial) {
 	return mapa;
 }
 
-const variavelCalculada = (b) => b.variavel_origem === 'C' && CALCULADAS[String(b.variavel_identificador || '').toLowerCase()];
+/** O que a variável calcula: a coluna CALCULO (desde 26/11/2026) ou, nas antigas, o identificador. */
+const calculoDe = (b) => String(b.variavel_calculo || b.variavel_identificador || '').trim().toLowerCase();
+const variavelCalculada = (b) => b.variavel_origem === 'C' && CALCULADAS[calculoDe(b)];
+/** Variável calculada com lista própria de transações (ignora "Gerar BI" e o filtro de transações da tela). */
+const comListaPropria = (b) => variavelCalculada(b) && b.variavel_transacoes_modo === 'L';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Apuração
@@ -302,9 +314,28 @@ async function apurar(req, codigo, query) {
 	const todosIds = [...new Set([].concat(...planosPorBloco.values()))];
 	const saldos = await somarTitulos(filtros, lista, todosIds);
 
-	// CMV, faturamento e frete saem da mesma consulta das notas: calcula uma vez se o modelo usar alguma delas
-	const usaNotas = modelo.blocos.some((b) => b.tipo === 'variavel' && variavelCalculada(b));
-	const custo = usaNotas ? await cmv.calcular(req, filtros) : null;
+	// CMV, faturamento e frete saem da mesma consulta das notas: calcula uma vez para as variáveis que seguem o
+	// "Gerar BI" (e o filtro de transações da tela) e uma vez por lista própria diferente
+	const calculadas = modelo.blocos.filter((b) => b.tipo === 'variavel' && variavelCalculada(b));
+	const custo = calculadas.some((b) => !comListaPropria(b)) ? await cmv.calcular(req, filtros) : null;
+	const custosLista = new Map();
+	const listas = [];
+	for (const b of calculadas.filter(comListaPropria)) {
+		const transacoes = b.variavel_transacoes || [];
+		const chave = transacoes.map((t) => `${t.filial}:${t.codigo}`).sort().join(',');
+		if (!custosLista.has(chave)) custosLista.set(chave, await cmv.calcular(req, { ...filtros, transacoes }, { lista: true }));
+		b.chave_lista = chave;
+		if (!listas.some((l) => l.variavel === b.variavel_id)) {
+			const r = custosLista.get(chave);
+			listas.push({ variavel: b.variavel_id, nome: b.variavel_nome, calculo: calculoDe(b), transacoes: r.transacoes, totais: r.totais, devolucoes_sem_origem: r.devolucoes_sem_origem || 0 });
+		}
+		if (!transacoes.length) avisos.push(`A variável "${b.variavel_nome}" usa uma lista própria de transações, mas a lista está vazia; ela fica zerada.`);
+	}
+	// Devoluções sem a nota de venda de origem: as variáveis com lista própria não sabem a qual venda pertencem
+	const semOrigem = Math.max(0, ...listas.map((l) => l.devolucoes_sem_origem));
+	if (semOrigem && filtros.descontarDevolucoes) {
+		avisos.push(`${semOrigem} nota(s) de devolução do período não indicam a nota de venda devolvida e não foram abatidas nas variáveis com lista própria de transações (${listas.map((l) => l.nome).join(', ')}). Para abater, faça a devolução a partir da nota de venda.`);
+	}
 	const digitados = await valoresDigitados(modelo.codigo, filtros.periodos, filtros.filial);
 
 	const brutosPorPeriodo = {};
@@ -316,8 +347,9 @@ async function apurar(req, codigo, query) {
 				brutos[b.ordem] = Math.round((planosPorBloco.get(b.ordem) || []).reduce((s, id) => s + (doPeriodo.get(id) || 0), 0) * 100) / 100;
 			} else if (b.tipo === 'variavel') {
 				if (variavelCalculada(b)) {
-					const campo = cmv.CAMPO_DA_VARIAVEL[String(b.variavel_identificador).toLowerCase()];
-					brutos[b.ordem] = custo && custo.periodos[p] && campo ? custo.periodos[p][campo] : 0;
+					const campo = cmv.CAMPO_DA_VARIAVEL[calculoDe(b)];
+					const fonte = comListaPropria(b) ? custosLista.get(b.chave_lista) : custo;
+					brutos[b.ordem] = fonte && fonte.periodos[p] && campo ? fonte.periodos[p][campo] : 0;
 				}
 				else brutos[b.ordem] = (digitados[b.variavel_id] || {})[p] || 0;
 			}
@@ -327,7 +359,7 @@ async function apurar(req, codigo, query) {
 
 	modelo.blocos.forEach((b) => {
 		if (b.tipo === 'variavel' && b.variavel_origem === 'C' && !variavelCalculada(b)) {
-			avisos.push(`A variável "${b.variavel_nome}" está marcada como calculada pelo sistema, mas o sistema não sabe calcular "${b.variavel_identificador}"; ela fica zerada.`);
+			avisos.push(`A variável "${b.variavel_nome}" está marcada como calculada pelo sistema, mas o sistema não sabe calcular "${calculoDe(b) || b.variavel_identificador}"; ela fica zerada.`);
 		}
 	});
 
@@ -344,11 +376,13 @@ async function apurar(req, codigo, query) {
 			formula: l.formula, contas: l.contas,
 			// Contas do plano financeiro que compõem a linha, em árvore (só nos blocos de contas)
 			arvore: l.tipo === 'contas' ? calculo.arvoreDoBloco(l, todosPlanos, saldos, filtros.periodos, l.brutos) : null,
-			variavel: l.tipo === 'variavel' ? { codigo: l.variavel_id, identificador: l.variavel_identificador, nome: l.variavel_nome, origem: l.variavel_origem, ativo: l.variavel_ativo } : null,
+			variavel: l.tipo === 'variavel' ? { codigo: l.variavel_id, identificador: l.variavel_identificador, nome: l.variavel_nome, origem: l.variavel_origem, ativo: l.variavel_ativo, calculo: variavelCalculada(l) ? calculoDe(l) : null, lista_propria: comListaPropria(l) } : null,
 			editavel: l.tipo === 'variavel' && !variavelCalculada(l),
 			valores: l.valores, brutos: l.brutos, percentuais: l.percentuais, acumulado: l.acumulado, percentual_acumulado: l.percentual_acumulado,
 		})),
 		cmv: custo,
+		// Variáveis calculadas com lista própria de transações: totais de cada uma (rodapé do DRE)
+		cmv_listas: listas,
 		avisos,
 	};
 }

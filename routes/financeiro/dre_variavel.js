@@ -25,8 +25,16 @@ router.get('/', verificarjwt, (req, res) => {
 router.get('/calculaveis', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Variáveis que o DRE calcula sozinho (cmv, faturamento, frete), com o nome sugerido, como são calculadas e a variável que já usa cada identificador (usada_por, ou null). Usada na lista do cadastro quando a origem é "Calculada pelo sistema".` */
+    /* #swagger.description = `O que o DRE calcula sozinho (cmv, faturamento, frete), com o nome sugerido, como é calculado e as variáveis que já usam cada cálculo. Usada na lista "Cálculo" do cadastro quando a origem é "Calculada pelo sistema".` */
     dre_variavel.calculaveis(req, res);
+});
+
+/* GET transações para a lista própria da variável calculada */
+router.get('/transacoes', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Transações de saída de venda, prestação ou outra (com ou sem "Gerar BI", ativas e inativas) das empresas liberadas ao usuário: opções da lista própria de transações da variável calculada.` */
+    dre_variavel.transacoesParaEscolha(req, res);
 });
 
 /* GET catálogo do filtro avançado */
@@ -64,7 +72,7 @@ router.put('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Atualiza os dados de uma variável do DRE existente.<br><br>
-        <b>Corpo da requisição:</b> nome, identificador, origem (C|D), descricao, ativo (S/N). A variável calculada pelo sistema não troca o identificador.` */
+        <b>Corpo da requisição:</b> nome, identificador, origem (C|D), calculo (cmv|faturamento|frete, na origem C), transacoes_modo (B = com "Gerar BI", L = lista própria), transacoes (["empresa:transação", ...] no modo L), descricao, ativo (S/N).` */
     dre_variavel.update(req, res);
 });
 
@@ -73,7 +81,7 @@ router.post('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Cria uma nova variável do DRE.<br><br>
-        <b>Corpo da requisição:</b> nome e identificador (obrigatórios), origem (C só para identificadores que o sistema calcula, como cmv; D digitada no DRE), descricao, ativo (S/N).` */
+        <b>Corpo da requisição:</b> nome e identificador (obrigatórios, identificador único), origem (C calculada pelo sistema; D digitada no DRE), calculo (cmv|faturamento|frete, obrigatório na origem C), transacoes_modo (B = com "Gerar BI", padrão; L = lista própria), transacoes (["empresa:transação", ...], obrigatório no modo L), descricao, ativo (S/N).` */
     dre_variavel.create(req, res);
 });
 

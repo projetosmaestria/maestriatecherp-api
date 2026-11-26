@@ -8,13 +8,17 @@ const cmv = require('../../services/financeiro/dre_cmv');
 const { CALCULADAS, NOMES_CALCULADAS } = require('../../services/financeiro/dre');
 const listagem = require('../../services/financeiro/dre_listagem');
 const filtrosVariavel = require('./dre_variavel_filtros');
+const dbPrincipal = require('../../databases/sq_principal');
+const filiais = require('../../utils/filiais_usuario');
 
 const { ErroDre } = calculo;
 
 /*
- * Financeiro > Variáveis de DRE. Cada variável é calculada pelo sistema (ORIGEM 'C': cmv, faturamento e frete) ou digitada
- * no DRE Gerencial (ORIGEM 'D', valores gravados por modelo, mês e empresa). A calculada não pode ter o
- * identificador trocado nem ser excluída (o DRE depende dele); o caminho é inativar.
+ * Financeiro > Variáveis de DRE. Cada variável é calculada pelo sistema (ORIGEM 'C', com o cálculo em CALCULO: cmv,
+ * faturamento ou frete) ou digitada no DRE Gerencial (ORIGEM 'D', valores gravados por modelo, mês e empresa).
+ * Desde 26/11/2026 o cálculo é separado do identificador: pode haver várias variáveis do mesmo cálculo, cada uma com
+ * as transações marcadas com "Gerar BI" (TRANSACOES_MODO 'B') ou com uma lista própria (TRANSACOES_MODO 'L', tabela
+ * dre_variavel_transacao: saídas de venda, prestação ou outra). A calculada não passa a ser digitada.
  * A consulta não é barrada: o editor de modelos lista as variáveis.
  */
 
@@ -30,6 +34,8 @@ const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna
 const STATUS = { invalido: 422, nao_encontrado: 404, proibido: 403, em_uso: 409 };
 const ORDENACOES = ['codigo', 'nome', 'identificador', 'origem', 'descricao', 'data_cadastro', 'ativo'];
 const consultar = (sql, replacements) => dbFinanceiro.query(sql, { replacements, type: QueryTypes.SELECT });
+const consultarPrincipal = (sql, replacements) => dbPrincipal.query(sql, { replacements, type: QueryTypes.SELECT });
+const MODOS = { B: 'Marcadas com Vendas/BI ("Gerar BI")', L: 'Escolhidas na lista' };
 
 async function barrar(req, res, p) {
 	if (await helper.verificarPermissao(p.codigo, req.userId)) return null;
@@ -49,25 +55,59 @@ function responderErro(res, erro, contexto) {
 const LOG = {
 	tabela: 'dre_variavel',
 	entidade: 'Variável de DRE',
-	rotulos: { nome: 'Nome da variável', identificador: 'Identificador nas fórmulas', origem: 'Origem do valor', descricao: 'Descrição / finalidade', ativo: 'Cadastro ativo' },
+	rotulos: {
+		nome: 'Nome da variável', identificador: 'Identificador nas fórmulas', origem: 'Origem do valor', calculo: 'Cálculo do sistema',
+		transacoes_modo: 'Transações consideradas', transacoes: 'Transações escolhidas', descricao: 'Descrição / finalidade', ativo: 'Cadastro ativo',
+	},
 };
 const ORIGENS_LOG = { C: 'Calculada pelo sistema', D: 'Digitada no DRE' };
-const paraLog = (v) => {
+/** Registro para o log; `transacoes` = texto das transações escolhidas (ou undefined para não registrar). */
+const paraLog = (v, transacoes) => {
 	if (!v) return v;
 	const dados = { ...(typeof v.get === 'function' ? v.get({ plain: true }) : v) };
 	dados.origem = ORIGENS_LOG[dados.origem] || dados.origem;
+	dados.calculo = dados.calculo ? NOMES_CALCULADAS[dados.calculo] || dados.calculo : '';
+	dados.transacoes_modo = dados.transacoes_modo ? MODOS[dados.transacoes_modo] || dados.transacoes_modo : '';
+	if (transacoes !== undefined) dados.transacoes = transacoes;
 	return dados;
 };
+
+/** Transações gravadas na lista da variável, com nome, tipo e empresa: [{ filial, codigo, nome, tipo, ativa, empresa }]. */
+async function transacoesDaVariavel(codigo) {
+	const pares = await consultar('SELECT FILIAL filial, TRANSACAO codigo FROM dre_variavel_transacao WHERE VARIAVEL_ID = :codigo ORDER BY FILIAL, TRANSACAO', { codigo });
+	if (!pares.length) return [];
+	const nomes = await consultarPrincipal(`SELECT T.FILIAL filial, T.CODIGO codigo, TRIM(T.NOME) nome, T.TIPO tipo, IFNULL(T.ATIVA, 'S') ativa,
+			TRIM(COALESCE(NULLIF(TRIM(E.NOME_FANTASIA), ''), E.RAZAO_SOCIAL)) empresa
+		FROM transacoes T LEFT JOIN empresas E ON E.FILIAL = T.FILIAL
+		WHERE (T.FILIAL, T.CODIGO) IN (${pares.map((p) => `(${Number(p.filial) | 0}, ${Number(p.codigo) | 0})`).join(', ')})`, {});
+	return pares.map((p) => {
+		const t = nomes.find((n) => Number(n.filial) === Number(p.filial) && Number(n.codigo) === Number(p.codigo));
+		return { filial: Number(p.filial), codigo: Number(p.codigo), nome: t ? t.nome : `Transação ${p.codigo} (não encontrada)`, tipo: t ? t.tipo : null, ativa: t ? t.ativa : 'N', empresa: t ? t.empresa : '' };
+	});
+}
+const textoTransacoes = (lista) => (lista || []).map((t) => `${t.filial}:${t.codigo} ${t.nome || ''}`.trim()).join('; ');
+
+/** "1:5", { filial, codigo } → { filial, codigo } (inteiros) ou null. */
+function parDeTransacao(v) {
+	const [f, c] = typeof v === 'object' && v ? [v.filial, v.codigo] : String(v || '').split(':');
+	const filial = parseInt(f, 10);
+	const codigo = parseInt(c, 10);
+	return filial > 0 && codigo > 0 ? { filial, codigo } : null;
+}
 
 const escapar = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const codigoDe = (valor) => Number(helper.verificarDecodificarPk(valor)) || 0;
 const calculada = (v) => v && v.origem === 'C';
 
-/** Confere os dados enviados; devolve o que gravar ou lança ErroDre('invalido') com a lista completa. */
-async function validar(corpo, atual = null) {
+/**
+ * Confere os dados enviados; devolve { dados, transacoes } (transacoes: pares a gravar na lista própria, [] para
+ * limpar, undefined para manter) ou lança ErroDre('invalido') com a lista completa.
+ */
+async function validar(corpo, atual = null, req = null) {
 	corpo = corpo || {};
 	const problemas = [];
 	const dados = {};
+	let transacoes;
 	if (!atual || corpo.nome !== undefined) {
 		dados.nome = String(corpo.nome || '').trim();
 		if (!dados.nome) problemas.push('Informe o nome da variável.');
@@ -78,17 +118,27 @@ async function validar(corpo, atual = null) {
 		dados.identificador = String(corpo.identificador || '').trim().toLowerCase();
 		if (!dados.identificador) problemas.push('Informe o identificador da variável.');
 		else if (!/^[a-z][a-z0-9_]{0,49}$/.test(dados.identificador)) problemas.push('O identificador deve começar com letra e ter só letras sem acento, números e sublinhado (até 50).');
-		if (atual && calculada(atual) && dados.identificador !== atual.identificador) {
-			problemas.push(`A variável "${atual.nome}" é calculada pelo sistema: o identificador "${atual.identificador}" não pode ser trocado.`);
-		}
 	}
 	if (!atual || corpo.origem !== undefined) {
 		dados.origem = corpo.origem === 'C' ? 'C' : 'D';
-		const identificador = dados.identificador || (atual && atual.identificador);
 		if (atual && calculada(atual) && dados.origem !== 'C') problemas.push(`A variável "${atual.nome}" é calculada pelo sistema e não pode passar a ser digitada.`);
-		if (dados.origem === 'C' && !CALCULADAS[identificador]) {
-			problemas.push(`O sistema só calcula as variáveis ${Object.keys(CALCULADAS).map((c) => `"${c}"`).join(', ')}; use a origem "Digitada no DRE".`);
-		}
+	}
+	const origem = dados.origem || (atual && atual.origem);
+	if (origem === 'C') {
+		// Cálculo: o escolhido, o gravado ou (variável antiga) o próprio identificador
+		const identificador = dados.identificador || (atual && atual.identificador);
+		const pedido = corpo.calculo !== undefined ? String(corpo.calculo || '').trim().toLowerCase() : (atual && atual.calculo) || (CALCULADAS[identificador] ? identificador : '');
+		if (!CALCULADAS[pedido]) problemas.push(`Escolha o cálculo da variável: ${Object.keys(CALCULADAS).map((c) => `"${NOMES_CALCULADAS[c] || c}"`).join(', ')}.`);
+		else dados.calculo = pedido;
+		const modo = corpo.transacoes_modo !== undefined ? corpo.transacoes_modo : (atual && atual.transacoes_modo) || 'B';
+		dados.transacoes_modo = modo === 'L' ? 'L' : 'B';
+		if (dados.transacoes_modo === 'L' && (corpo.transacoes !== undefined || !atual || (atual && atual.transacoes_modo !== 'L'))) {
+			transacoes = await validarTransacoes(corpo.transacoes, atual, req, problemas);
+		} else if (dados.transacoes_modo === 'B') transacoes = [];
+	} else {
+		dados.calculo = null;
+		dados.transacoes_modo = null;
+		transacoes = [];
 	}
 	if (corpo.descricao !== undefined || !atual) dados.descricao = corpo.descricao ? String(corpo.descricao).trim() : null;
 	if (corpo.ativo !== undefined || !atual) dados.ativo = corpo.ativo === 'N' ? 'N' : 'S';
@@ -98,7 +148,55 @@ async function validar(corpo, atual = null) {
 		if (repetida) problemas.push(`O identificador "${dados.identificador}" já é usado pela variável "${repetida.nome}" (código ${repetida.codigo}).`);
 	}
 	if (problemas.length) throw new ErroDre('invalido', problemas.join(' '), { erros: problemas });
-	return dados;
+	return { dados, transacoes };
+}
+
+/**
+ * Lista própria da variável: pelo menos uma transação, cada uma existente e de saída de venda, prestação ou outra.
+ * Só as empresas liberadas ao usuário podem ser escolhidas; as já gravadas de empresas não liberadas ficam.
+ */
+async function validarTransacoes(lista, atual, req, problemas) {
+	const pedidos = [];
+	const invalidos = [];
+	(Array.isArray(lista) ? lista : String(lista || '').split(',').filter(Boolean)).forEach((v) => {
+		const par = parDeTransacao(v);
+		if (!par) invalidos.push(String(typeof v === 'object' ? JSON.stringify(v) : v));
+		else if (!pedidos.some((p) => p.filial === par.filial && p.codigo === par.codigo)) pedidos.push(par);
+	});
+	if (invalidos.length) problemas.push(`Transações em formato inválido: ${invalidos.join(', ')}.`);
+	const liberadas = req ? await filiais.permitidas(req) : null;
+	const naoLiberadas = liberadas === null ? [] : pedidos.filter((p) => !liberadas.includes(p.filial));
+	// As já gravadas de empresas não liberadas continuam (o usuário não as vê para tirar)
+	const mantidas = atual && liberadas !== null
+		? (await consultar('SELECT FILIAL filial, TRANSACAO codigo FROM dre_variavel_transacao WHERE VARIAVEL_ID = :codigo', { codigo: atual.codigo }))
+			.map((t) => ({ filial: Number(t.filial), codigo: Number(t.codigo) })).filter((t) => !liberadas.includes(t.filial))
+		: [];
+	const novasProibidas = naoLiberadas.filter((p) => !mantidas.some((m) => m.filial === p.filial && m.codigo === p.codigo));
+	if (novasProibidas.length) problemas.push(`Empresa(s) não liberada(s) para você: ${[...new Set(novasProibidas.map((p) => p.filial))].join(', ')}. Peça a liberação em Colaboradores &gt; Liberação de filial.`);
+	const aConferir = pedidos.filter((p) => liberadas === null || liberadas.includes(p.filial));
+	if (aConferir.length) {
+		const achadas = await consultarPrincipal(`SELECT FILIAL filial, CODIGO codigo, TRIM(NOME) nome, TIPO tipo, ENT_SAI ent_sai FROM transacoes
+			WHERE (FILIAL, CODIGO) IN (${aConferir.map((p) => `(${p.filial}, ${p.codigo})`).join(', ')})`, {});
+		const ruins = [];
+		aConferir.forEach((p) => {
+			const t = achadas.find((a) => Number(a.filial) === p.filial && Number(a.codigo) === p.codigo);
+			if (!t) ruins.push(`${p.codigo} (empresa ${p.filial}): não existe`);
+			else if (t.ent_sai !== 'S' || !cmv.TIPOS_DA_LISTA[t.tipo]) ruins.push(`${p.codigo} - ${t.nome} (empresa ${p.filial}): só valem transações de saída de venda, prestação ou outra`);
+		});
+		if (ruins.length) problemas.push(`Transações que não podem entrar na variável: ${ruins.join('; ')}.`);
+	}
+	const finais = [...aConferir, ...mantidas.filter((m) => !aConferir.some((p) => p.filial === m.filial && p.codigo === m.codigo))];
+	if (!finais.length) problemas.push('Escolha ao menos uma transação na lista (ou use as transações marcadas com Vendas/BI).');
+	return finais;
+}
+
+/** Regrava a lista própria da variável (dentro da transação do banco). */
+async function gravarTransacoes(codigo, transacoes, t) {
+	if (transacoes === undefined) return;
+	await dbFinanceiro.query('DELETE FROM dre_variavel_transacao WHERE VARIAVEL_ID = :codigo', { replacements: { codigo }, transaction: t });
+	if (!transacoes.length) return;
+	await dbFinanceiro.query(`INSERT INTO dre_variavel_transacao (VARIAVEL_ID, FILIAL, TRANSACAO) VALUES ${transacoes.map(() => '(?, ?, ?)').join(', ')}`,
+		{ replacements: [].concat(...transacoes.map((x) => [codigo, x.filial, x.codigo])), transaction: t });
 }
 
 /** GET /dre_variavel — listagem (texto, ativo, origem, avancado, somente_total, colunas, ordem, offset, limit). */
@@ -114,26 +212,40 @@ module.exports.index = async function (req, res) {
 };
 
 /**
- * GET /dre_variavel/calculaveis — variáveis que o sistema sabe calcular, para a lista do cadastro (origem "Calculada pelo
- * sistema"): identificador, nome sugerido, como é calculada e a variável que já usa o identificador (o identificador é
- * único, então essa opção fica indisponível para outra variável).
+ * GET /dre_variavel/calculaveis — o que o sistema sabe calcular (lista "Cálculo" do cadastro, origem "Calculada pelo
+ * sistema"): cálculo, nome sugerido, como é calculado e as variáveis que já usam esse cálculo.
  */
 module.exports.calculaveis = async function (req, res) {
 	try {
 		const ids = Object.keys(CALCULADAS);
-		const usadas = await DreVariavel.findAll({ where: { identificador: ids }, attributes: ['codigo', 'nome', 'identificador', 'origem'] });
-		const porId = new Map(usadas.map((v) => [String(v.identificador).toLowerCase(), v]));
-		res.json(ids.map((identificador) => {
-			const v = porId.get(identificador);
-			return {
-				identificador,
-				nome: NOMES_CALCULADAS[identificador] || identificador,
-				como_calcula: CALCULADAS[identificador],
-				usada_por: v ? { codigo: v.codigo, nome: v.nome, origem: v.origem } : null,
-			};
-		}));
+		const usadas = await DreVariavel.findAll({ where: { origem: 'C' }, attributes: ['codigo', 'nome', 'identificador', 'calculo', 'transacoes_modo'], order: [['nome', 'ASC']] });
+		res.json(ids.map((c) => ({
+			calculo: c,
+			// Mesmo nome do campo de antes (a tela antiga lia o identificador)
+			identificador: c,
+			nome: NOMES_CALCULADAS[c] || c,
+			como_calcula: CALCULADAS[c],
+			variaveis: usadas.filter((v) => String(v.calculo || v.identificador).toLowerCase() === c)
+				.map((v) => ({ codigo: v.codigo, nome: v.nome, identificador: v.identificador, transacoes_modo: v.transacoes_modo })),
+		})));
 	} catch (erro) {
 		responderErro(res, erro, 'listar as variáveis calculadas pelo sistema');
+	}
+};
+
+/**
+ * GET /dre_variavel/transacoes — opções da lista própria da variável calculada: transações de saída de venda,
+ * prestação ou outra das empresas liberadas ao usuário (com ou sem "Gerar BI", ativas e inativas).
+ */
+module.exports.transacoesParaEscolha = async function (req, res) {
+	try {
+		const lista = await cmv.transacoesParaEscolha(await filiais.permitidas(req));
+		res.json(lista.map((t) => ({
+			valor: `${t.filial}:${t.codigo}`, filial: Number(t.filial), codigo: Number(t.codigo), nome: t.nome, empresa: t.empresa,
+			tipo: t.tipo, tipo_nome: cmv.TIPOS_DA_LISTA[t.tipo] || t.tipo, ativa: t.ativa === 'N' ? 'N' : 'S', gerar_bi: t.gerar_bi === 'S' ? 'S' : 'N',
+		})));
+	} catch (erro) {
+		responderErro(res, erro, 'listar as transações');
 	}
 };
 
@@ -153,7 +265,9 @@ module.exports.read = async function (req, res) {
 		res.json({
 			...dados,
 			calculada_pelo_sistema: calculada(dados),
-			como_calcula: calculada(dados) ? CALCULADAS[dados.identificador] || '' : '',
+			calculo: calculada(dados) ? dados.calculo || (CALCULADAS[dados.identificador] ? dados.identificador : null) : null,
+			como_calcula: calculada(dados) ? CALCULADAS[dados.calculo || dados.identificador] || '' : '',
+			transacoes: calculada(dados) && dados.transacoes_modo === 'L' ? await transacoesDaVariavel(codigo) : [],
 			modelos: Number(uso && uso.modelos) || 0,
 			nomes_modelos: (uso && uso.nomes) || '',
 			valores_digitados: Number(uso && uso.valores) || 0,
@@ -167,9 +281,14 @@ module.exports.read = async function (req, res) {
 module.exports.create = async function (req, res) {
 	if (await barrar(req, res, PERMISSAO.novo)) return;
 	try {
-		const dados = await validar(req.body);
-		const variavel = await DreVariavel.create({ ...dados, data_cadastro: new Date() });
-		await auditoria.registrar(req, { ...LOG, registroId: variavel.codigo, acao: 'I', depois: paraLog(variavel), descricao: variavel.nome });
+		const { dados, transacoes } = await validar(req.body, null, req);
+		const variavel = await dbFinanceiro.transaction(async (t) => {
+			const nova = await DreVariavel.create({ ...dados, data_cadastro: new Date() }, { transaction: t });
+			await gravarTransacoes(nova.codigo, transacoes, t);
+			return nova;
+		});
+		const depois = calculada(variavel) && variavel.transacoes_modo === 'L' ? textoTransacoes(await transacoesDaVariavel(variavel.codigo)) : '';
+		await auditoria.registrar(req, { ...LOG, registroId: variavel.codigo, acao: 'I', depois: paraLog(variavel, depois), descricao: variavel.nome });
 		res.status(201).json(variavel);
 	} catch (erro) {
 		responderErro(res, erro, 'cadastrar a variável de DRE');
@@ -182,10 +301,13 @@ module.exports.update = async function (req, res) {
 		const codigo = codigoDe(req.params.id);
 		const variavel = await DreVariavel.findOne({ where: { codigo } });
 		if (!variavel) throw new ErroDre('nao_encontrado', `Variável de DRE ${req.params.id} não encontrada.`);
-		const antes = paraLog(variavel);
-		const dados = await validar(req.body, variavel.get({ plain: true }));
-		await variavel.update(dados);
-		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes, depois: paraLog(variavel), descricao: variavel.nome });
+		const antes = paraLog(variavel, textoTransacoes(await transacoesDaVariavel(codigo)));
+		const { dados, transacoes } = await validar(req.body, variavel.get({ plain: true }), req);
+		await dbFinanceiro.transaction(async (t) => {
+			await variavel.update(dados, { transaction: t });
+			await gravarTransacoes(codigo, transacoes, t);
+		});
+		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes, depois: paraLog(variavel, textoTransacoes(await transacoesDaVariavel(codigo))), descricao: variavel.nome });
 		res.json({ message: `Variável de DRE ${codigo} atualizada.`, data: variavel });
 	} catch (erro) {
 		responderErro(res, erro, 'alterar a variável de DRE');
@@ -193,8 +315,8 @@ module.exports.update = async function (req, res) {
 };
 
 /**
- * Motivos que impedem excluir as variáveis (vazio = pode excluir todas): calculada pelo sistema, usada em modelos
- * ou com valores digitados no DRE.
+ * Motivos que impedem excluir as variáveis (vazio = pode excluir todas): usada em modelos ou com valores digitados
+ * no DRE. Desde 26/11/2026 a calculada pelo sistema pode sair quando não está em uso (o cálculo não depende mais dela).
  */
 async function impedimentos(variaveis) {
 	const ids = variaveis.map((v) => Number(v.codigo));
@@ -207,7 +329,6 @@ async function impedimentos(variaveis) {
 	const lista = [];
 	variaveis.forEach((v) => {
 		const motivos = [];
-		if (calculada(v)) motivos.push('é calculada pelo sistema');
 		const m = modelos.find((x) => Number(x.variavel) === Number(v.codigo));
 		if (m) motivos.push(`usada em ${m.qtd} modelo(s) de DRE: ${m.nomes}`);
 		const d = valores.find((x) => Number(x.variavel) === Number(v.codigo));
