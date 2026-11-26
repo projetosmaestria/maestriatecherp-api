@@ -74,6 +74,7 @@ module.exports = function (app) {
     app.use('/nfse_qive', require('./routes/vendas/nfse_qive'));
     app.use('/consulta_cte', require('./routes/vendas/consulta_cte'));
     app.use('/cte_qive', require('./routes/vendas/cte_qive'));
+    app.use('/precode', require('./routes/integracao/precode'));
     app.use('/guia_icms_st', require('./routes/vendas/guia_icms_st'));
     app.use('/ranqueamento_vendas', require('./routes/vendas/ranqueamento_vendas'));
     app.use('/conta_corrente_vendedor', require('./routes/vendas/conta_corrente_vendedor'));
