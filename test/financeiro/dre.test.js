@@ -230,7 +230,7 @@ describe('DRE e dashboard: só empresas liberadas', () => {
 describe('Variáveis de DRE: exclusão tudo ou nada (409)', () => {
 	const { impedimentos } = require('../../controllers/financeiro/dre_variavel');
 
-	test('calculada, usada em modelo ou com valores digitados impedem; sem vínculo pode sair', async () => {
+	test('usada em modelo ou com valores digitados impedem; sem vínculo pode sair, mesmo a calculada (desde 26/11/2026)', async () => {
 		bancoFinanceiro.query.mockImplementation(async (sql) => {
 			if (/FROM dre_modelo_bloco b JOIN dre_modelo m/.test(sql)) return [{ variavel: 2, qtd: 1, nomes: 'DRE mensal' }];
 			if (/FROM dre_variavel_valor/.test(sql)) return [{ variavel: 3, qtd: 4 }];
@@ -242,10 +242,81 @@ describe('Variáveis de DRE: exclusão tudo ou nada (409)', () => {
 			{ codigo: 3, nome: 'Pró-labore', origem: 'D' },
 			{ codigo: 4, nome: 'Sem uso', origem: 'D' },
 		]);
-		expect(lista.map((l) => l.codigo)).toEqual([1, 2, 3]);
-		expect(lista[0].motivos.join()).toMatch(/calculada pelo sistema/);
-		expect(lista[1].motivos.join()).toMatch(/usada em 1 modelo\(s\) de DRE: DRE mensal/);
-		expect(lista[2].motivos.join()).toMatch(/4 valor\(es\) digitado/);
+		expect(lista.map((l) => l.codigo)).toEqual([2, 3]);
+		expect(lista[0].motivos.join()).toMatch(/usada em 1 modelo\(s\) de DRE: DRE mensal/);
+		expect(lista[1].motivos.join()).toMatch(/4 valor\(es\) digitado/);
+	});
+});
+
+describe('DRE: variável calculada com lista própria de transações', () => {
+	const bancoPrincipal = require('../../databases/sq_principal');
+	const req = { userId: 1 };
+
+	beforeEach(() => {
+		jest.spyOn(filiais, 'permitidas').mockResolvedValue(null);
+		bancoPrincipal.query.mockReset();
+		bancoFinanceiro.query.mockReset();
+	});
+	afterEach(() => jest.restoreAllMocks());
+
+	test('lista própria: as transações escolhidas valem sem exigir "Gerar BI"', () => {
+		const comMarca = cmv.sqlCmv({ transacoes: [{ filial: 1, codigo: 5 }], filiaisLista: null, descontarDevolucoes: true });
+		const semMarca = cmv.sqlCmv({ transacoes: [{ filial: 1, codigo: 5 }], filiaisLista: null, descontarDevolucoes: true, exigirMarca: false });
+		expect(comMarca).toMatch(/\(1, 5\)\) AND T\.GERAR_BI = 'S'/);
+		expect(semMarca).toMatch(/IN \(\(1, 5\)\) AND IF\(MP\.ENT_SAI/);
+		expect(semMarca).not.toMatch(/IN \(\(1, 5\)\) AND T\.GERAR_BI/);
+	});
+
+	test('lista própria: a devolução só abate quando a nota devolvida é de uma transação da lista', () => {
+		const sql = cmv.sqlCmv({ transacoes: [{ filial: 1, codigo: 5 }], filiaisLista: null, descontarDevolucoes: true, exigirMarca: false, devolucaoPelaOrigem: true });
+		expect(sql).toMatch(/LEFT JOIN cad_nf NO ON NO\.CODIGO = CN\.NF_DEVOLVIDA AND CN\.NF_DEVOLVIDA > 0/);
+		expect(sql).toMatch(/AND \(NO\.FILIAL, NO\.TRANSACAO\) IN \(\(1, 5\)\)\)/);
+		expect(sql).toMatch(/NO\.CODIGO IS NULL\), CN\.CODIGO, NULL\)\) AS NOTAS_DEVOLUCAO_SEM_ORIGEM/);
+		// Sem lista própria (Gerar BI): todas as devoluções, sem olhar a origem
+		const padrao = cmv.sqlCmv({ transacoes: [{ filial: 1, codigo: 5 }], filiaisLista: null, descontarDevolucoes: true });
+		expect(padrao).not.toMatch(/NF_DEVOLVIDA/);
+		const semDevolucao = cmv.sqlCmv({ transacoes: [{ filial: 1, codigo: 5 }], filiaisLista: null, descontarDevolucoes: false, exigirMarca: false, devolucaoPelaOrigem: true });
+		expect(semDevolucao).toMatch(/OR \(1 = 0\) OR \(1 = 0\)\)/);
+	});
+
+	test('lista própria vazia não soma nada (nem devoluções) e não usa as transações com "Gerar BI"', async () => {
+		const r = await cmv.calcular(req, { periodos: ['2026-01'], empresas: [], filial: null, transacoes: [], custo: 'medio', descontarDevolucoes: true }, { lista: true });
+		expect(r.totais).toEqual({ cmv: 0, faturamento: 0, frete: 0 });
+		expect(bancoPrincipal.query).not.toHaveBeenCalled();
+	});
+
+	test('opções da lista: saídas de venda, prestação e outra, com o nome da empresa', async () => {
+		await cmv.transacoesParaEscolha([1, 3]);
+		const sql = bancoPrincipal.query.mock.calls[0][0];
+		expect(sql).toMatch(/T\.ENT_SAI = 'S' AND T\.TIPO IN \('V', 'P', 'O'\)/);
+		expect(sql).toMatch(/T\.FILIAL IN \(1,3\)/);
+		expect(sql).not.toMatch(/GERAR_BI = 'S'/);
+	});
+
+	test('apuração: variável com lista calcula à parte e a de "Gerar BI" usa o cálculo comum', async () => {
+		bancoFinanceiro.query.mockImplementation(async (sql) => {
+			if (/FROM .*dre_modelo WHERE CODIGO/.test(sql)) return [{ codigo: 1, nome: 'M', ativo: 'S' }];
+			if (/FROM .*dre_modelo_bloco B LEFT JOIN/.test(sql)) return [
+				{ codigo: 11, ordem: 1, nome: 'CMV geral', tipo: 'variavel', sinal: '-', variavel_id: 1, variavel_identificador: 'cmv', variavel_nome: 'CMV', variavel_origem: 'C', variavel_calculo: 'cmv', variavel_transacoes_modo: 'B' },
+				{ codigo: 12, ordem: 2, nome: 'CMV loja', tipo: 'variavel', sinal: '-', variavel_id: 9, variavel_identificador: 'cmv_loja', variavel_nome: 'CMV loja', variavel_origem: 'C', variavel_calculo: 'cmv', variavel_transacoes_modo: 'L' },
+			];
+			if (/FROM .*dre_variavel_transacao/.test(sql)) return [{ variavel: 9, filial: 1, codigo: 7 }];
+			return [];
+		});
+		bancoPrincipal.query.mockImplementation(async (sql) => {
+			if (/FROM transacoes\s+WHERE GERAR_BI/.test(sql)) return [{ filial: 1, codigo: 5, nome: 'Venda' }];
+			if (/FROM cad_nf CN/.test(sql)) {
+				const daLista = /IN \(\(1, 7\)\)/.test(sql);
+				return [{ PERIODO: '2026-01', VENDAS_MEDIO: daLista ? 30 : 100, DEVOLUCOES_MEDIO: 0, VENDAS_FATURAMENTO: 0, DEVOLUCOES_FATURAMENTO: 0, VENDAS_FRETE: 0, DEVOLUCOES_FRETE: 0 }];
+			}
+			return [];
+		});
+		const r = await dre.apurar(req, 1, { de: '2026-01', ate: '2026-01' });
+		const valor = (nome) => r.linhas.find((l) => l.nome === nome).brutos['2026-01'];
+		expect(valor('CMV geral')).toBe(100);
+		expect(valor('CMV loja')).toBe(30);
+		expect(r.cmv_listas).toHaveLength(1);
+		expect(r.linhas.find((l) => l.nome === 'CMV loja').variavel.lista_propria).toBe(true);
 	});
 });
 
@@ -284,9 +355,19 @@ describe('DRE: árvore das contas de um bloco', () => {
 		expect(raiz.filhos.map((f) => f.valores['2026-01'])).toEqual([-80, -20]);
 	});
 
-	test('contas escolhidas aparecem mesmo zeradas, uma vez só quando uma está dentro da outra', () => {
-		const arvore = calculo.arvoreDoBloco({ contas: [13, 11], sinal: '+' }, planos, new Map(), ['2026-01'], {});
+	test('com "exibir zeradas" aparecem todas as contas, uma vez só quando uma está dentro da outra', () => {
+		const arvore = calculo.arvoreDoBloco({ contas: [13, 11], sinal: '+' }, planos, new Map(), ['2026-01'], {}, { exibirZeradas: true });
 		expect(arvore.map((n) => n.cod_contabil)).toEqual(['3.01']);
-		expect(arvore[0].filhos.map((n) => n.cod_contabil)).toEqual(['3.01.002']);
+		expect(arvore[0].filhos.map((n) => n.cod_contabil)).toEqual(['3.01.001', '3.01.002']);
+	});
+
+	test('por padrão as contas zeradas saem, inclusive as escolhidas no modelo', () => {
+		expect(calculo.arvoreDoBloco({ contas: [13, 11], sinal: '+' }, planos, new Map(), ['2026-01'], {})).toEqual([]);
+		const s = new Map([['2026-01', new Map([[12, 50], [13, 0]])]]);
+		const [raiz] = calculo.arvoreDoBloco({ contas: [11, 14], sinal: '+' }, planos, s, ['2026-01'], {});
+		expect(raiz.cod_contabil).toBe('3.01');
+		expect(raiz.filhos.map((f) => f.cod_contabil)).toEqual(['3.01.001']);
+		expect(calculo.lerFiltros({ mes: '1', ano: '2026' }).exibirZeradas).toBe(false);
+		expect(calculo.lerFiltros({ mes: '1', ano: '2026', exibir_zeradas: 'S' }).exibirZeradas).toBe(true);
 	});
 });

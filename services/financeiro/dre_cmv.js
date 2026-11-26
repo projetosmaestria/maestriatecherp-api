@@ -24,6 +24,12 @@ const { ErroDre, ultimoDia } = require('./dre_calculo');
  *   - as devoluções de venda do período (transação de devolução, TIPO 'D', do lado de entrada) são abatidas
  *     (pode ser desligado);
  *   - só as empresas liberadas para o usuário (Colaboradores > Liberação de filial).
+ * Variável com lista própria de transações (dre_variavel.TRANSACOES_MODO = 'L', decisão de 26/11/2026): entram só as
+ * transações escolhidas nela, com ou sem "Gerar BI" (saídas de venda, prestação ou outra), ignorando o filtro de
+ * transações da tela; calcular(req, filtros, { lista: true }). Nela, a devolução só é abatida quando a nota de devolução
+ * aponta a nota de venda devolvida (cad_nf.NF_DEVOLVIDA, gravado pelo desktop ao devolver a partir da nota, NF.pas) e
+ * essa nota é de uma transação da lista; a devolução sem a nota de origem não entra (contada em
+ * notas_devolucao_sem_origem, para o aviso). Decisão de 26/11/2026 (opção 3).
  * O CMV não é filtrado por centro de custo nem por projeto (as notas não têm esses vínculos; o desktop também não filtra).
  */
 
@@ -41,10 +47,15 @@ const fator = () => `IFNULL(NULLIF((SELECT MAX(UP.FATOR_QTDE) FROM \`${P()}_publ
  * SQL do CMV por mês (AAAA-MM). transacoes: [{ filial, codigo }] (só inteiros); filiaisLista: null = todas.
  * Devolve vendas e devoluções separadas, com custo médio e último custo.
  */
-function sqlCmv({ transacoes, filiaisLista, descontarDevolucoes }) {
+function sqlCmv({ transacoes, filiaisLista, descontarDevolucoes, exigirMarca = true, devolucaoPelaOrigem = false }) {
 	const pares = transacoes.map((t) => `(${Number(t.filial) | 0}, ${Number(t.codigo) | 0})`).join(', ') || '(-1, -1)';
-	const venda = `((CN.FILIAL, CN.TRANSACAO) IN (${pares}) AND T.GERAR_BI = 'S' AND ${LADO} = 'S')`;
-	const devolucao = descontarDevolucoes ? `(T.TIPO = 'D' AND ${LADO} = 'E')` : '(1 = 0)';
+	// Lista própria da variável: as transações escolhidas valem com ou sem "Gerar BI"
+	const venda = `((CN.FILIAL, CN.TRANSACAO) IN (${pares})${exigirMarca ? " AND T.GERAR_BI = 'S'" : ''} AND ${LADO} = 'S')`;
+	const ehDevolucao = `(T.TIPO = 'D' AND ${LADO} = 'E')`;
+	// Lista própria: só a devolução da nota de venda de uma transação da lista (pela nota devolvida)
+	const devolucao = !descontarDevolucoes ? '(1 = 0)'
+		: devolucaoPelaOrigem ? `(${ehDevolucao} AND (NO.FILIAL, NO.TRANSACAO) IN (${pares}))` : ehDevolucao;
+	const semOrigem = descontarDevolucoes && devolucaoPelaOrigem ? `(${ehDevolucao} AND NO.CODIGO IS NULL)` : '(1 = 0)';
 	const qtd = `(MP.QUANTIDADE / ${fator()})`;
 	const filtroFilial = filiaisLista === null ? '' : `AND CN.FILIAL IN (${filiaisLista.length ? filiaisLista.map((f) => Number(f) | 0).join(',') : '-1'})`;
 	return `
@@ -59,15 +70,17 @@ function sqlCmv({ transacoes, filiaisLista, descontarDevolucoes }) {
 		       SUM(IF(${devolucao}, IFNULL(MP.FRETE, 0), 0)) AS DEVOLUCOES_FRETE,
 		       COUNT(DISTINCT IF(${venda}, CN.CODIGO, NULL)) AS NOTAS,
 		       SUM(IF(${venda}, 1, 0)) AS ITENS,
-		       COUNT(DISTINCT IF(${devolucao}, CN.CODIGO, NULL)) AS NOTAS_DEVOLUCAO
+		       COUNT(DISTINCT IF(${devolucao}, CN.CODIGO, NULL)) AS NOTAS_DEVOLUCAO,
+		       COUNT(DISTINCT IF(${semOrigem}, CN.CODIGO, NULL)) AS NOTAS_DEVOLUCAO_SEM_ORIGEM
 		  FROM cad_nf CN
 		  JOIN mvto_produtos MP ON MP.CHAVE_MVTO = CN.CODIGO
-		  JOIN transacoes T ON T.CODIGO = CN.TRANSACAO AND T.FILIAL = CN.FILIAL
+		  JOIN transacoes T ON T.CODIGO = CN.TRANSACAO AND T.FILIAL = CN.FILIAL${devolucaoPelaOrigem ? `
+		  LEFT JOIN cad_nf NO ON NO.CODIGO = CN.NF_DEVOLVIDA AND CN.NF_DEVOLVIDA > 0` : ''}
 		 WHERE MP.TIPO = 'F'
 		   AND CN.DATA_SAIDA_ENTRADA BETWEEN :inicio AND :fim
 		   AND IFNULL(CN.CANCELADA, 'N') <> 'S'
 		   AND IFNULL(MP.CANCELADA, 'N') <> 'S'
-		   AND (${venda} OR ${devolucao})
+		   AND (${venda} OR ${devolucao} OR ${semOrigem})
 		   ${filtroFilial}
 		 GROUP BY PERIODO`;
 }
@@ -80,6 +93,22 @@ async function transacoesDeVenda(filiaisLista) {
 	const filtro = filiaisLista === null ? '' : `AND FILIAL IN (${filiaisLista.length ? filiaisLista.join(',') : '-1'})`;
 	return consultar(`SELECT FILIAL filial, CODIGO codigo, TRIM(NOME) nome FROM transacoes
 		WHERE GERAR_BI = 'S' AND ENT_SAI = 'S' ${filtro} ORDER BY FILIAL, NOME`, {});
+}
+
+/** Tipos de transação que a variável pode escolher na lista própria: venda, prestação e outra (todas de saída). */
+const TIPOS_DA_LISTA = { V: 'Venda', P: 'Prestação', O: 'Outra' };
+
+/**
+ * Transações de saída de venda, prestação ou outra (com ou sem "Gerar BI", ativas e inativas) das empresas
+ * permitidas, com o nome da empresa: opções da lista própria da variável calculada.
+ */
+async function transacoesParaEscolha(filiaisLista) {
+	const filtro = filiaisLista === null ? '' : `AND T.FILIAL IN (${filiaisLista.length ? filiaisLista.map((f) => Number(f) | 0).join(',') : '-1'})`;
+	return consultar(`SELECT T.FILIAL filial, T.CODIGO codigo, TRIM(T.NOME) nome, T.TIPO tipo, IFNULL(T.ATIVA, 'S') ativa,
+			IFNULL(T.GERAR_BI, 'N') gerar_bi, TRIM(COALESCE(NULLIF(TRIM(E.NOME_FANTASIA), ''), E.RAZAO_SOCIAL)) empresa
+		FROM transacoes T LEFT JOIN empresas E ON E.FILIAL = T.FILIAL
+		WHERE T.ENT_SAI = 'S' AND T.TIPO IN ('V', 'P', 'O') ${filtro}
+		ORDER BY T.FILIAL, T.NOME`, {});
 }
 
 /**
@@ -105,21 +134,22 @@ async function empresasDaApuracao(req, escolhidas) {
  * total (CMV), totais: { cmv, faturamento, frete }, transacoes }. Todos já líquidos das devoluções.
  * filtros: os de dre_calculo.lerFiltros() (periodos, empresas/filial, transacoes, custo, descontarDevolucoes).
  */
-async function calcular(req, filtros) {
+async function calcular(req, filtros, { lista: daVariavel = false } = {}) {
 	const lista = await empresasDaApuracao(req, filtros.empresas && filtros.empresas.length ? filtros.empresas : filtros.filial);
 	let transacoes = filtros.transacoes;
-	if (transacoes === null) transacoes = await transacoesDeVenda(lista);
+	if (transacoes === null) transacoes = daVariavel ? [] : await transacoesDeVenda(lista);
 	else if (lista !== null) transacoes = transacoes.filter((t) => lista.includes(Number(t.filial)));
 
 	const resultado = { periodos: {}, total: 0, transacoes: transacoes.map((t) => `${t.filial}:${t.codigo}`) };
 	filtros.periodos.forEach((p) => {
-		resultado.periodos[p] = { valor: 0, vendas: 0, devolucoes: 0, notas: 0, itens: 0, notas_devolucao: 0,
+		resultado.periodos[p] = { valor: 0, vendas: 0, devolucoes: 0, notas: 0, itens: 0, notas_devolucao: 0, notas_devolucao_sem_origem: 0,
 			faturamento: 0, faturamento_vendas: 0, faturamento_devolucoes: 0, frete: 0, frete_vendas: 0, frete_devolucoes: 0 };
 	});
 	resultado.totais = { cmv: 0, faturamento: 0, frete: 0 };
-	if (!transacoes.length && !filtros.descontarDevolucoes) return resultado;
+	// Lista própria vazia (ou só de empresas não liberadas): nada a somar, nem devoluções
+	if (!transacoes.length && (daVariavel || !filtros.descontarDevolucoes)) return resultado;
 
-	const linhas = await consultar(sqlCmv({ transacoes, filiaisLista: lista, descontarDevolucoes: filtros.descontarDevolucoes }), {
+	const linhas = await consultar(sqlCmv({ transacoes, filiaisLista: lista, descontarDevolucoes: filtros.descontarDevolucoes, exigirMarca: !daVariavel, devolucaoPelaOrigem: daVariavel }), {
 		inicio: `${filtros.periodos[0]}-01`,
 		fim: ultimoDia(filtros.periodos[filtros.periodos.length - 1]),
 	});
@@ -133,6 +163,7 @@ async function calcular(req, filtros) {
 		p.notas = Number(l.NOTAS) || 0;
 		p.itens = Number(l.ITENS) || 0;
 		p.notas_devolucao = Number(l.NOTAS_DEVOLUCAO) || 0;
+		p.notas_devolucao_sem_origem = Number(l.NOTAS_DEVOLUCAO_SEM_ORIGEM) || 0;
 		p.faturamento_vendas = r2(l.VENDAS_FATURAMENTO);
 		p.faturamento_devolucoes = r2(l.DEVOLUCOES_FATURAMENTO);
 		p.faturamento = r2(p.faturamento_vendas - p.faturamento_devolucoes);
@@ -143,7 +174,9 @@ async function calcular(req, filtros) {
 	const somar = (campo) => r2(Object.values(resultado.periodos).reduce((s, p) => s + p[campo], 0));
 	resultado.total = somar('valor');
 	resultado.totais = { cmv: resultado.total, faturamento: somar('faturamento'), frete: somar('frete') };
+	// Lista própria: devoluções do período sem a nota de venda de origem (não abatidas em nenhuma variável de lista)
+	if (daVariavel) resultado.devolucoes_sem_origem = Object.values(resultado.periodos).reduce((s, p) => s + p.notas_devolucao_sem_origem, 0);
 	return resultado;
 }
 
-module.exports = { sqlCmv, calcular, transacoesDeVenda, empresasDaApuracao, CAMPO_DA_VARIAVEL };
+module.exports = { sqlCmv, calcular, transacoesDeVenda, transacoesParaEscolha, TIPOS_DA_LISTA, empresasDaApuracao, CAMPO_DA_VARIAVEL };

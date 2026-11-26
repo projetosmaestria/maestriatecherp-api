@@ -25,6 +25,18 @@ const DreVariavel = database.define('dre_variavel', {
         defaultValue: 'D',
         field: 'ORIGEM'
     },
+    calculo: {
+        // Origem C: o que o sistema calcula (cmv, faturamento, frete); várias variáveis podem ter o mesmo cálculo
+        type: Sequelize.STRING(20),
+        allowNull: true,
+        field: 'CALCULO'
+    },
+    transacoes_modo: {
+        // Origem C: B = transações com "Gerar BI", L = lista da variável (dre_variavel_transacao)
+        type: Sequelize.CHAR(1),
+        allowNull: true,
+        field: 'TRANSACOES_MODO'
+    },
     descricao: {
         type: Sequelize.TEXT,
         allowNull: true,

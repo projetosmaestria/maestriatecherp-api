@@ -115,6 +115,8 @@ function lerFiltros(q, { regimePadrao = 'competencia' } = {}) {
 		transacoes: lerTransacoes(q.transacoes),
 		custo,
 		descontarDevolucoes: q.descontar_devolucoes !== 'N',
+		// Contas do plano com saldo zero no período: ocultas por padrão (exibir_zeradas=S mostra todas)
+		exibirZeradas: q.exibir_zeradas === 'S',
 	};
 }
 
@@ -251,10 +253,11 @@ function planosDoBloco(contasDoBloco, planos) {
  * Árvore das contas de um bloco de contas, para a tela mostrar o que compõe a linha. Cada nó traz o valor da conta
  * somado ao das subcontas (por período e acumulado). O sinal segue o do bloco: num bloco "-" com saldo positivo no
  * mês, as contas aparecem com o sinal trocado, para que a soma das contas raiz seja igual ao valor do bloco.
- * Subcontas sem valor no período ficam de fora; as contas escolhidas no modelo aparecem sempre.
+ * Contas sem valor no período ficam de fora, inclusive as escolhidas no modelo (filtro "Contas zeradas" do DRE,
+ * padrão ocultar desde 26/11/2026); com exibirZeradas aparecem todas as contas do bloco, mesmo zeradas.
  *   saldos: Map periodo -> Map plano -> saldo (receitas − despesas); brutos: periodo -> bruto do bloco.
  */
-function arvoreDoBloco(bloco, planos, saldos, periodos, brutos = {}) {
+function arvoreDoBloco(bloco, planos, saldos, periodos, brutos = {}, { exibirZeradas = false } = {}) {
 	const ids = new Set(planosDoBloco(bloco.contas || [], planos));
 	const escolhidas = new Set((bloco.contas || []).map(Number));
 	const nos = planos.filter((p) => ids.has(Number(p.CODIGO))).map((p) => ({
@@ -279,10 +282,13 @@ function arvoreDoBloco(bloco, planos, saldos, periodos, brutos = {}) {
 			n.valores[p] = arred(proprio + n.filhos.reduce((s, f) => s + f.valores[p], 0));
 		});
 		n.acumulado = arred(periodos.reduce((s, p) => s + n.valores[p], 0));
-		n.filhos = n.filhos.filter((f) => f.escolhida || f.filhos.length || periodos.some((p) => f.valores[p] !== 0));
+		// Sem "exibir zeradas": sai a conta sem valor em nenhum mês (e sem subconta com valor), mesmo a escolhida no bloco
+		if (!exibirZeradas) n.filhos = n.filhos.filter(temValor);
 		return n;
 	};
-	return raizes.map(somar).map(({ escolhida, ...n }) => limpar(n));
+	const temValor = (n) => n.filhos.length > 0 || periodos.some((p) => n.valores[p] !== 0);
+	const arvore = raizes.map(somar);
+	return (exibirZeradas ? arvore : arvore.filter(temValor)).map(({ escolhida, ...n }) => limpar(n));
 }
 
 const limpar = (n) => ({ ...n, filhos: n.filhos.map(({ escolhida, ...f }) => limpar(f)) });
