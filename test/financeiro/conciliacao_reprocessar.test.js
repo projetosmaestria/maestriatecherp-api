@@ -84,11 +84,12 @@ describe('sugestao.reprocessar', () => {
 		expect(falso.gravados(/DELETE|INSERT/)).toHaveLength(0);
 	});
 
-	test('o período da busca é o das linhas pendentes, não o da tela', async () => {
+	test('o período da busca é o das linhas pendentes, não o da tela, e inclui linhas com SITUACAO_BANCO = P', async () => {
 		cenario();
 		await sugestao.reprocessar('T', { conta: 4, filiais: [1] });
 		const leitura = falso.consultar.mock.calls.find(([sql]) => /SUGESTAO_MANUAL AS manual/.test(sql));
 		expect(leitura[1]).toMatchObject({ conta: 4, inicio: '2026-08-02', fim: '2026-11-10' });
+		expect(leitura[0]).not.toMatch(/SITUACAO_BANCO/);
 		const receber = falso.consultar.mock.calls.find(([sql]) => /FROM fin\.ct_receb/.test(sql));
 		expect(receber[0]).toMatch(/r\.FILIAL IN \(1\)/);
 	});

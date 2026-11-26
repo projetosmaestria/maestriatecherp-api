@@ -334,4 +334,11 @@ describe('linha cujo título já foi baixado e conciliado fora da conciliação 
 		const pares = parearJaConciliadas(linhas, [{ id: 11, tipo: 'C', data: '2026-11-11', valor: 150 }]);
 		expect([...pares.entries()]).toEqual([[1, 11]]);
 	});
+	test('liga também pela data de conciliação quando a data do movimento está fora dos 3 dias', () => {
+		const pares = parearJaConciliadas(
+			[{ codigo: 5, tipo: 'D', data: '2026-11-20', valor: 250 }],
+			[{ id: 20, tipo: 'D', data: '2026-11-05', data_conciliacao: '2026-11-20', valor: '250.00' }],
+		);
+		expect([...pares.entries()]).toEqual([[5, 20]]);
+	});
 });

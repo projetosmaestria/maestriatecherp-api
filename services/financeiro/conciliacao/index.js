@@ -343,7 +343,6 @@ async function confirmar(ctx, { conta: contaId, itens }) {
 			if (Number(l.conta) !== Number(conta.codigo)) throw erro(422, `A linha ${l.codigo} não é da conta ${conta.nome}.`);
 			if (l.conciliado === 'S') throw erro(409, `A linha ${l.codigo} (${l.descricao}, ${valorBr(l.valor)}) já está conciliada.`);
 			if (l.ignorada === 'S') throw erro(409, `A linha ${l.codigo} (${l.descricao}) está ignorada: desfaça o "ignorar" antes.`);
-			if (l.situacao_banco === 'P') throw erro(409, `A linha ${l.codigo} (${l.descricao}, ${valorBr(l.valor)}) ainda está pendente no banco: só pode ser conciliada depois que o banco lançar a transação (próxima sincronização do Open Finance).`);
 			if (!['C', 'D'].includes(l.tipo)) throw erro(422, `A linha ${l.codigo} não é entrada nem saída.`);
 			if (l.data < inicioDoMes()) await ctx.exigir(PERM.mesesAnteriores);
 			let acao = item.acao || 'sugestao';

@@ -173,7 +173,6 @@ function categorizar({ ini, fim, conta, linhas = [], mvs = new Map(), conciliado
 	for (const l of linhas) {
 		const v = r2(sinal(l.tipo, l.valor));
 		const base = { linha: l.codigo, data_linha: l.data, descricao: l.descricao, valor: v };
-		if (l.situacao_banco === 'P') { add(l.data, { categoria: 'pendente', efeito: 0, ...base, detalhe: 'Pendente no banco: fora do saldo' }); continue; }
 		if (l.conciliado === 'S') {
 			const ids = idsDe(l.mv).filter((i) => !ligados.has(i));
 			ids.forEach((i) => ligados.add(i));
@@ -190,6 +189,7 @@ function categorizar({ ini, fim, conta, linhas = [], mvs = new Map(), conciliado
 			}
 			continue;
 		}
+		if (l.situacao_banco === 'P') { add(l.data, { categoria: 'pendente', efeito: 0, ...base, detalhe: 'Pendente no banco: fora do saldo' }); continue; }
 		if (l.ignorada === 'S') { add(l.data, { categoria: 'ignorada', efeito: v, ...base, detalhe: l.ignorada_motivo ? `Motivo: ${l.ignorada_motivo}` : 'Ignorada' }); continue; }
 		const item = add(l.data, {
 			categoria: l.sug_tipo ? 'sugerida' : 'sem_par', efeito: v, ...base, sugestao_nivel: l.sug_nivel || null,
