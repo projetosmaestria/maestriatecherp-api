@@ -75,6 +75,7 @@ module.exports = function (app) {
     app.use('/consulta_cte', require('./routes/vendas/consulta_cte'));
     app.use('/cte_qive', require('./routes/vendas/cte_qive'));
     app.use('/guia_icms_st', require('./routes/vendas/guia_icms_st'));
+    app.use('/ranqueamento_vendas', require('./routes/vendas/ranqueamento_vendas'));
     app.use('/conta_corrente_vendedor', require('./routes/vendas/conta_corrente_vendedor'));
     app.use('/controle_sucata', require('./routes/vendas/controle_sucata'));
     app.use('/xkey_marketplace', require('./routes/geral/xkey_marketplace'));
