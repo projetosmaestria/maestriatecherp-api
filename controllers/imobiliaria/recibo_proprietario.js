@@ -144,3 +144,46 @@ module.exports.enviar = async function (req, res) {
 		responderErro(res, erro, 'enviar o recibo por e-mail');
 	}
 };
+
+// ---------------------------------------------------------------- Relatório recibo do proprietário (Imobiliária > Recibos)
+// Tela do desktop TFRM_RelRepasseAlugueis (u_relRepasseAlugueis.pas): o recibo de uma ordem de repasse inteira ou de um
+// proprietário. Mesmas regras, auditoria e log do desktop do recibo das Ordens de repasse (services/imobiliaria/
+// ordem_repasse_relatorios.js), com a permissão desta tela (457.01) e as empresas liberadas pela empresa da ordem.
+
+const SITUACOES_ORDEM = { P: 'Prévia', F: 'Faturada' };
+
+/** GET /recibo_proprietario/ordens — busca de ordens de repasse do modal: prévias e faturadas (situacao=todas: qualquer uma). */
+module.exports.ordens = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res)) return;
+		const q = req.query || {};
+		const situacao = String(q.situacao || '').toUpperCase() === 'TODAS' ? ''
+			: String(q.situacao || 'P,F').toUpperCase().split(',').filter((s) => SITUACOES_ORDEM[s]).join(',') || 'P,F';
+		const limite = Math.min(Math.max(parseInt(q.limit, 10) || 20, 1), 100);
+		const r = await ordens.listar(
+			{ texto: q.texto, filial: q.filial, situacao, offset: q.offset, limit: limite, ids: q.ids },
+			{ permitido: () => false, filtroFilial: await filiais.condicao(req, 'O.LIG_ID_FILIAL') },
+		);
+		res.json({
+			total: r.total,
+			data: r.data.map((o) => ({
+				codigo: o.codigo, numero: o.numero, descricao: o.descricao, filial: o.filial, empresa_nome: o.empresa_nome,
+				situacao: o.situacao, situacao_nome: o.situacao_nome, mes_referencia: o.mes_referencia, data_refer_fatur: o.data_refer_fatur || '',
+				data_faturamento: o.data_faturamento || '', qtd_proprietarios: o.qtd_proprietarios, total_valor: o.total_valor,
+			})),
+		});
+	} catch (erro) {
+		responderErro(res, erro, 'buscar as ordens de repasse');
+	}
+};
+
+// Opções, recibo, emissão e envio da ordem: as mesmas rotas das Ordens de repasse, com a permissão 457.01
+const reciboDaOrdem = require('./ordem_repasse')._comum.rotasRecibo(barrarSemPermissao, 'ordem');
+/** GET /recibo_proprietario/ordem/:ordem/opcoes */
+module.exports.ordemOpcoes = reciboDaOrdem.opcoes;
+/** GET /recibo_proprietario/ordem/:ordem/recibo */
+module.exports.ordemRecibo = reciboDaOrdem.recibo;
+/** POST /recibo_proprietario/ordem/:ordem/emissao */
+module.exports.ordemEmissao = reciboDaOrdem.emissao;
+/** POST /recibo_proprietario/ordem/:ordem/enviar */
+module.exports.ordemEnviar = reciboDaOrdem.enviar;
