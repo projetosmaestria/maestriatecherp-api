@@ -19,7 +19,9 @@
 
 const tabelasExistentes = new Map(); // banco → Set(tabelas)
 
-async function existem(t, banco, nomes) {
+async function existem(t, bancoNome, nomes) {
+	// O nome vem de bancoEmpresa.banco() (objeto com toString e crases): o information_schema compara com o texto puro
+	const banco = String(bancoNome).replace(/`/g, '');
 	if (!tabelasExistentes.has(banco)) {
 		const seq = (t && t.sequelize) || require('../../databases/sq_principal');
 		const linhas = await seq.query('SELECT TABLE_NAME t FROM information_schema.TABLES WHERE TABLE_SCHEMA = :banco', { replacements: { banco }, type: 'SELECT', transaction: t });
