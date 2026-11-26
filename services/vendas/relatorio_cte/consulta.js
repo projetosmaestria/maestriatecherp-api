@@ -50,7 +50,7 @@ function municipios() {
 	const c = cache();
 	if (!c.municipios) {
 		c.municipios = b.consultar(`SELECT CODIGO_IBGE AS ibge, TRIM(NOME) AS nome FROM ${b.PUB()}.municipios WHERE CODIGO_IBGE <> ''`)
-			.then((l) => new Map(l.map((m) => [Number(m.ibge), m.nome])))
+			.then((l) => new Map(l.filter((m) => Number(m.ibge) > 0).map((m) => [Number(m.ibge), m.nome]))) // código 0 (linha avulsa da tabela) = sem município
 			.catch((e) => { c.municipios = null; throw e; });
 	}
 	return c.municipios;
@@ -192,4 +192,5 @@ async function detalhe(id) {
 	};
 }
 
-module.exports = { estrutura, indisponiveis, opcoes, listar, relatorio, detalhe, LIMITE_RELATORIO };
+// fonte, colunas, paraTela, municipios e DATA também servem a Consulta CTE (services/vendas/consulta_cte), que lê o mesmo cad_cte
+module.exports = { estrutura, indisponiveis, opcoes, listar, relatorio, detalhe, LIMITE_RELATORIO, fonte, colunas, paraTela, municipios, DATA };
