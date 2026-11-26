@@ -74,8 +74,17 @@ como `MERCADO_LIVRE` com `MARKETPLACE_CONTA_ID`; título em mais de um lote conf
   `ESTORNADO_EM` nos lançamentos e `DATA_ESTORNO` no lote quando tudo foi estornado; movimentos voltam a pendentes. Caixa
   encerrado, lançamento conciliado em outro lugar, cheque/cartão/crédito: 409 do serviço de baixa.
 - **Importação**: CSV/XLSX até 20 MB. Número da conta do nome ≠ conta escolhida: 409 `outra_conta` (a tela pergunta e reenvia com
-  `confirmar_outra_conta`). Mesmo período já importado no **outro layout**: 409 (as chaves são diferentes e duplicariam). Mesmo
-  arquivo (hash): 200 "já importado". Conferência que não fecha: importa, grava `CONFERE = 'N'` e avisa.
+  `confirmar_outra_conta`). Mesmo arquivo (hash): 200 "já importado". Conferência que não fecha: importa, grava `CONFERE = 'N'` e avisa.
+  Relatório sem a coluna do parcelamento sem juros: importa e avisa (as vendas com parcelamento ficariam em "Verificar no SAX").
+- **Reimportação substitui os pendentes (26/11/2026)**: o arquivo vale para o período dele (primeira a última liberação). Os
+  movimentos **pendentes** da conta nesse período são apagados e regravados com os dados do arquivo novo, para que um relatório
+  mais completo corrija o que entrou incompleto (caso real: relatório do painel em português sem a coluna do parcelamento; a chave
+  não leva as tarifas, então o arquivo novo era ignorado). Pendente = situação P/D, sem lote e sem histórico em
+  `marketplace_lancamento` da mesma venda (também estornada). Conciliados, ignorados, com histórico de lote e movimento sem pedido
+  com vínculo/diferença aceita **nunca** mudam. As decisões da venda (títulos vinculados, diferença aceita) passam para os
+  movimentos novos do mesmo pedido; a diferença aceita cai se o valor do título (bruto + desconto) mudou. Outro **layout** no
+  mesmo período só é recusado (409) quando há ali movimentos protegidos vindos do outro layout (as chaves são diferentes e eles
+  duplicariam). `movimentos.gravar({ substituir })` e `protegidosDeOutroLayout`; testes em `test/marketplace/reimportacao.test.js`.
 - **Chave sem SOURCE_ID** (layout em português): `L | descrição | r:<referência>|<pedido> | dia | crédito | débito | bruto |
   ocorrência`. Reimportar o mesmo arquivo ou um período sobreposto dá a mesma chave; as reservas `reserve_for_dispute` −x e +x
   têm valores diferentes; duas linhas idênticas no mesmo dia ganham ocorrência 1 e 2 (por isso um período que corte o dia ao

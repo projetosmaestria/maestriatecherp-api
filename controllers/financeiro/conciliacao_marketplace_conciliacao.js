@@ -199,14 +199,16 @@ module.exports.importar = async function (req, res) {
         if (!r.arquivoRepetido) {
             await auditoria.registrar(req, {
                 tabela: 'marketplace_arquivo', entidade: 'Relatório do marketplace importado', registroId: r.arquivoId, acao: 'I',
-                depois: { conta: `${conta.apelido} (${conta.usuario_externo_id})`, arquivo: nome, periodo: `${r.periodo.inicio || ''} a ${r.periodo.fim || ''}`, movimentos_novos: r.novos, conferencia: r.conferencia.confere === false ? 'não fecha' : (r.conferencia.confere ? 'confere' : 'sem saldo') },
-                rotulos: { conta: 'Conta', arquivo: 'Arquivo', periodo: 'Período', movimentos_novos: 'Movimentos novos', conferencia: 'Conferência do saldo' }, descricao: nome,
+                depois: { conta: `${conta.apelido} (${conta.usuario_externo_id})`, arquivo: nome, periodo: `${r.periodo.inicio || ''} a ${r.periodo.fim || ''}`, movimentos_novos: r.novos, movimentos_substituidos: r.substituidos || 0, conferencia: r.conferencia.confere === false ? 'não fecha' : (r.conferencia.confere ? 'confere' : 'sem saldo') },
+                rotulos: { conta: 'Conta', arquivo: 'Arquivo', periodo: 'Período', movimentos_novos: 'Movimentos gravados', movimentos_substituidos: 'Pendentes do período substituídos', conferencia: 'Conferência do saldo' }, descricao: nome,
             });
         }
+        const partes = [`${r.novos} movimento(s) gravado(s)`];
+        if (r.substituidos) partes.push(`${r.substituidos} pendente(s) do período substituído(s) pelos deste arquivo`);
+        if (r.existentes) partes.push(`${r.existentes} já existiam e ficaram como estavam (conciliados, ignorados ou com lote)`);
         res.status(r.arquivoRepetido ? 200 : 201).json({
             data: r,
-            message: r.arquivoRepetido ? 'Este arquivo já tinha sido importado: nenhum movimento novo.'
-                : `${r.novos} movimento(s) novo(s)${r.existentes ? `, ${r.existentes} já existiam (não foram duplicados)` : ''}.`,
+            message: r.arquivoRepetido ? 'Este arquivo já tinha sido importado: nenhum movimento novo.' : `${partes.join('; ')}.`,
         });
     } catch (erro) {
         erroHttp(res, erro, 'Erro ao importar o relatório do marketplace.');

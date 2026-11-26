@@ -353,8 +353,10 @@ const movimentoParaTela = (m) => ({
 
 /**
  * Importa o arquivo do relatório de liberações (CSV/XLSX, inglês ou português) para a conta. Avisa (409 outra_conta)
- * quando o número da conta do nome do arquivo é de outra conta, a menos que o usuário confirme; recusa (409) misturar os
- * dois layouts no mesmo período (as chaves dos movimentos são diferentes e duplicariam).
+ * quando o número da conta do nome do arquivo é de outra conta, a menos que o usuário confirme. Os movimentos pendentes
+ * do período do arquivo são substituídos pelos dele (movimentos.gravar, "Substituição ao reimportar"); recusa (409) outro
+ * layout só quando há no período movimentos conciliados, ignorados ou com lote vindos do outro layout (as chaves são
+ * diferentes e eles duplicariam).
  */
 async function importar(conta, { buffer, nome, usuarioId, confirmarOutraConta = false }) {
     let lido;
@@ -369,17 +371,19 @@ async function importar(conta, { buffer, nome, usuarioId, confirmarOutraConta = 
     if (lido.numeroConta && numeroConta && lido.numeroConta !== numeroConta && !confirmarOutraConta) {
         throw new ErroConciliacao(409, `O nome do arquivo é da conta ${lido.numeroConta}, mas a conta escolhida é a ${numeroConta} (${conta.apelido || 'sem nome'}). Confira se escolheu a conta certa.`, { codigo: 'outra_conta', numero_arquivo: lido.numeroConta });
     }
-    const [mistura] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${PRI()}.marketplace_arquivo
-          WHERE CONTA_ID = :conta AND FONTE = 'LIBERACAO' AND LAYOUT <> :layout AND DATA_INICIAL <= :fim AND DATA_FINAL >= :inicio`,
-    { conta: conta.id, layout: lido.layout, inicio: lido.periodo.inicio, fim: lido.periodo.fim });
-    if (Number(mistura && mistura.qtd) > 0) {
-        throw new ErroConciliacao(409, `Já há neste período, para esta conta, um relatório em outro formato (este é o ${leitor.NOMES_LAYOUT[lido.layout]}). Importe sempre o mesmo formato para o mesmo período: os movimentos seriam duplicados.`);
-    }
     const db = require('../../../databases/sq_principal');
     const t = await db.transaction();
     try {
+        // Os movimentos pendentes do período são substituídos pelos do arquivo (movimentos.js); outro formato só é
+        // recusado quando há no período movimentos que não podem ser trocados (conciliados, ignorados ou com lote),
+        // porque a chave muda de um formato para outro e eles seriam duplicados.
+        const protegidos = lido.periodo.inicio ? await movimentos.protegidosDeOutroLayout({ contaId: conta.id, layout: lido.layout, inicio: lido.periodo.inicio, fim: lido.periodo.fim }, t) : 0;
+        if (protegidos > 0) {
+            throw new ErroConciliacao(409, `Neste período, ${protegidos} movimento(s) desta conta já conciliado(s), ignorado(s) ou com lote vieram de um relatório em outro formato (este é o ${leitor.NOMES_LAYOUT[lido.layout]}). Importe o relatório no mesmo formato daquele, ou estorne/volte a considerar esses movimentos antes: eles seriam duplicados.`);
+        }
         const r = await movimentos.gravar({
             contaId: conta.id, empresaId: conta.empresa_id, fonte: 'LIBERACAO', origem: 'ARQUIVO', usuarioId, movimentos: lido.movimentos,
+            substituir: lido.periodo.inicio ? { inicio: lido.periodo.inicio, fim: lido.periodo.fim } : null,
             arquivo: {
                 nome, conteudo: buffer, inicio: lido.periodo.inicio, fim: lido.periodo.fim, saldoInicial: lido.conferencia.saldoInicial,
                 saldoFinal: lido.conferencia.saldoFinal, avisos: lido.avisos, layout: lido.layout, numeroConta: lido.numeroConta,

@@ -46,6 +46,12 @@ crédito sem referência, devoluções e outros movimentos. Sem o plano da tarif
 Importar não baixa nada. Se o arquivo (ou parte dele) já foi importado, nada é duplicado. Se o número da conta no nome do
 arquivo for de outra conta, a tela pergunta antes de importar.
 
+**Importar de novo corrige o que veio incompleto**: o arquivo novo vale para o período dele. As vendas ainda pendentes desse
+período passam a ter os dados do arquivo novo (os vínculos e as diferenças aceitas continuam). As vendas já baixadas
+(conciliadas), ignoradas ou que já passaram por um lote não mudam. Gere o relatório no Mercado Pago com a coluna
+**Tarifa por oferecer parcelamento sem juros**: sem ela, as vendas com parcelamento ficam em "Verificar no SAX" (a tela avisa
+na importação).
+
 ## Listagem
 
 Cada linha é uma **venda** (todas as linhas do relatório do mesmo pedido do Mercado Livre, mesmo que de arquivos diferentes)
@@ -108,8 +114,8 @@ lançamentos avulsos são excluídos e as vendas voltam para as pendências.
 - O valor baixado é **bruto + desconto**, não o líquido nem o bruto: o desconto oferecido pelo vendedor já está no valor do título.
 - **Venda devolvida não é baixada** e as tarifas dela não são lançadas: trate a devolução no SAX (cancelamento, devolução).
 - Devoluções que chegam **depois** de a venda ser conciliada aparecem como "Devolvida" com aviso: a baixa não é desfeita.
-- Importe sempre o **mesmo formato** (o relatório em português do painel) para o mesmo período: misturar com o relatório em
-  inglês duplicaria os movimentos, e a tela recusa.
+- Prefira o **mesmo formato** (português ou inglês) para o mesmo período. Trocar de formato só é aceito enquanto as vendas do
+  período estão pendentes; se alguma já foi baixada, ignorada ou passou por um lote, a tela recusa (duplicaria os movimentos).
 - O estorno de um lote feito pela web deve ser feito pela web (o desktop não exclui as contas a pagar das tarifas).
 - A conta só aparece para quem tem a empresa liberada (Cadastros > Colaboradores > Liberação de filial).
 - **Permissões** (Cadastros > Colaboradores > Configurar Permissões > Aba Financeiro > Recebimentos > 465 - Conciliação de

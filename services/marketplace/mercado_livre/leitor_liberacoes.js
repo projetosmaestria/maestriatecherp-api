@@ -193,6 +193,11 @@ function interpretarLinhas(matriz) {
     const avisos = [];
     if (posicao.pedidoExterno === undefined && posicao.referenciaExterna === undefined) avisos.push(pt ? 'Sem as colunas ID DO PEDIDO e CÓDIGO DE REFERÊNCIA: as vendas não poderão ser casadas com os pedidos.' : 'Sem as colunas ORDER_ID e EXTERNAL_REFERENCE: as vendas não poderão ser casadas com os pedidos.');
     if (posicao.saldo === undefined && !painel) avisos.push('Sem a coluna BALANCE_AMOUNT: o saldo de cada movimento não será conferido.');
+    // O relatório do painel deixa escolher as colunas: sem a do parcelamento, o líquido das vendas com parcelamento sem
+    // juros não fecha (ficam em "Verificar no SAX") até importar de novo o relatório com ela (26/11/2026, rsconnect)
+    if (posicao.tarifaParcelamento === undefined) {
+        avisos.push(`O relatório não traz a coluna ${pt ? 'TARIFA POR OFERECER PARCELAMENTO SEM JUROS' : 'FINANCING_FEE_AMOUNT'}: as vendas com parcelamento sem juros ficarão em "Verificar no SAX". Gere o relatório no Mercado Pago incluindo essa coluna e importe de novo (os movimentos pendentes do período são substituídos).`);
+    }
 
     const movimentos = [];
     let saldoInicial = null;

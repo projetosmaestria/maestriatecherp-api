@@ -7,7 +7,8 @@ const { QueryTypes } = require('sequelize');
  * A mesma linha pode chegar várias vezes (relatório diário reprocessado, período sobreposto, o mesmo arquivo
  * importado à mão): cada movimento tem uma CHAVE (SHA-256) e a tabela tem chave única (CONTA_ID, FONTE, CHAVE).
  * Só as chaves que ainda não existem são inseridas; as que já existem não são alteradas (a conciliação delas
- * continua como está).
+ * continua como está). Exceção: a importação à mão substitui os movimentos pendentes do período do arquivo
+ * (ver "Substituição ao reimportar", mais abaixo).
  *
  * Identidade de uma linha do relatório de liberações (não há id de linha no relatório):
  *   descrição | pagamento (SOURCE_ID) | dia da liberação (Brasília) | crédito | débito | bruto | ocorrência
@@ -22,8 +23,9 @@ const { QueryTypes } = require('sequelize');
  * bruto | ocorrência. Continua estável ao reimportar o mesmo arquivo ou um período sobreposto (a mesma linha dá a mesma
  * chave), e as linhas idênticas do mesmo pedido no mesmo dia (ex.: reserve_for_dispute −x e +x têm valores diferentes;
  * duas iguais ganham ocorrência 1 e 2). Como a chave do arquivo em português não tem o pagamento, ela é diferente da
- * do mesmo movimento vindo pela API (em inglês): a importação recusa misturar os dois layouts no mesmo período da
- * mesma conta (conciliacao.js).
+ * do mesmo movimento vindo pela API (em inglês): a importação recusa outro layout no mesmo período da mesma conta
+ * quando há ali movimentos protegidos (conciliados, ignorados ou com lote) do outro layout; os pendentes são
+ * substituídos (conciliacao.js e protegidosDeOutroLayout).
  */
 
 const LOTE = 400;
@@ -116,11 +118,86 @@ async function registrarArquivo({ contaId, empresaId, fonte, origem, arquivo, us
     return { id, novo: true, hash };
 }
 
+/*
+ * Substituição ao reimportar (26/11/2026): o relatório importado à mão vale para o período dele. Os movimentos
+ * PENDENTES da conta nesse período são trocados pelos do arquivo novo, para que um relatório mais completo (ex.: com a
+ * coluna do parcelamento sem juros que faltou no primeiro) corrija o que entrou incompleto — a chave não leva as
+ * tarifas, então sem isso o arquivo novo era ignorado. Pendente = sem lote, situação P/D e sem histórico de lote
+ * (marketplace_lancamento da mesma venda, também os estornados). Conciliados, ignorados e os que já passaram por um
+ * lote nunca mudam (PROTEGIDO). Movimento sem pedido com vínculo ou diferença aceita também fica (a decisão é pela chave
+ * M<id>, que mudaria). As decisões da venda (títulos vinculados, diferença aceita) passam para os movimentos novos do
+ * mesmo pedido; a diferença aceita cai se o valor do título (bruto + desconto) mudou.
+ */
+const PROTEGIDO = (m, banco) => `(${m}.SITUACAO NOT IN ('P', 'D') OR ${m}.LOTE_ID IS NOT NULL
+        OR (${m}.GRUPO = '' AND (${m}.TITULOS_VINCULADOS <> '' OR ${m}.ACEITAR_DIFERENCA = 'S'))
+        OR EXISTS (SELECT 1 FROM ${banco}.marketplace_lancamento l WHERE l.CONTA_ID = ${m}.CONTA_ID
+                   AND (l.MOVIMENTO_ID = ${m}.ID OR l.GRUPO = IF(${m}.GRUPO = '', CONCAT('M', ${m}.ID), ${m}.GRUPO))))`;
+
+/** Valor do título de um conjunto de movimentos (bruto + desconto das vendas), em centavos. */
+const centavosTitulo = (lista) => Math.round(lista.filter((m) => m.tipo === 'venda').reduce((s, m) => s + (Number(m.bruto) || 0) + (Number(m.cupom) || 0), 0) * 100);
+
+/** Apaga os movimentos pendentes do período e devolve { removidos, decisoes: Map grupo → { campos, centavos } }. */
+async function removerPendentesDoPeriodo({ contaId, fonte, inicio, fim }, t, { db, banco }) {
+    const linhas = await db.query(`SELECT m.ID AS id, m.GRUPO AS grupo, m.TIPO AS tipo, m.VALOR_BRUTO AS bruto, m.CUPOM_VENDEDOR AS cupom,
+               m.TITULOS_VINCULADOS AS titulos, m.ACEITAR_DIFERENCA AS aceitar, m.DECIDIDO_POR AS decididoPor,
+               DATE_FORMAT(m.DECIDIDO_EM, '%Y-%m-%d %H:%i:%s') AS decididoEm
+          FROM ${banco}.marketplace_movimento m
+         WHERE m.CONTA_ID = :contaId AND m.FONTE = :fonte AND m.DATA_LIBERACAO >= :inicio AND m.DATA_LIBERACAO <= :fim
+           AND NOT ${PROTEGIDO('m', banco)}
+         FOR UPDATE`, { type: QueryTypes.SELECT, replacements: { contaId, fonte, inicio, fim }, transaction: t });
+    const decisoes = new Map();
+    for (const l of linhas) {
+        if (!l.grupo) continue;
+        const d = decisoes.get(l.grupo) || { movimentos: [], titulos: '', aceitar: 'N', decididoPor: 0, decididoEm: null };
+        d.movimentos.push(l);
+        if (l.titulos || l.aceitar === 'S') Object.assign(d, { titulos: l.titulos || d.titulos, aceitar: l.aceitar === 'S' ? 'S' : d.aceitar, decididoPor: l.decididoPor, decididoEm: l.decididoEm });
+        decisoes.set(l.grupo, d);
+    }
+    for (const [g, d] of decisoes) if (!d.titulos && d.aceitar !== 'S') decisoes.delete(g);
+    if (linhas.length) {
+        await db.query(`DELETE FROM ${banco}.marketplace_movimento WHERE ID IN (:ids)`,
+            { type: QueryTypes.DELETE, replacements: { ids: linhas.map((l) => l.id) }, transaction: t });
+    }
+    return { removidos: linhas.length, decisoes };
+}
+
+/** Devolve as decisões da venda aos movimentos novos do mesmo pedido (a diferença aceita só se o título não mudou). */
+async function restaurarDecisoes({ contaId, fonte, decisoes, gravados }, t, { db, banco }) {
+    for (const [grupo, d] of decisoes) {
+        const novosDoGrupo = gravados.filter((m) => m.grupo === grupo).map((m) => ({ tipo: m.tipo, bruto: m.valorBruto, cupom: m.cupomVendedor }));
+        if (!novosDoGrupo.length) continue;
+        const aceitar = d.aceitar === 'S' && centavosTitulo(novosDoGrupo) === centavosTitulo(d.movimentos) ? 'S' : 'N';
+        if (!d.titulos && aceitar !== 'S') continue;
+        await db.query(`UPDATE ${banco}.marketplace_movimento SET TITULOS_VINCULADOS = :titulos, ACEITAR_DIFERENCA = :aceitar,
+                   DECIDIDO_POR = :decididoPor, DECIDIDO_EM = :decididoEm
+             WHERE CONTA_ID = :contaId AND FONTE = :fonte AND GRUPO = :grupo AND SITUACAO IN ('P', 'D') AND LOTE_ID IS NULL`, {
+            type: QueryTypes.UPDATE, transaction: t,
+            replacements: { titulos: d.titulos, aceitar, decididoPor: Number(d.decididoPor) || 0, decididoEm: d.decididoEm || null, contaId, fonte, grupo },
+        });
+    }
+}
+
+/**
+ * Quantos movimentos protegidos (conciliados, ignorados ou com histórico de lote) há no período vindos de um relatório
+ * em outro formato: a chave muda de um formato para outro, então o arquivo novo duplicaria esses movimentos.
+ */
+async function protegidosDeOutroLayout({ contaId, fonte = 'LIBERACAO', layout, inicio, fim }, t, o = {}) {
+    const { db, banco } = opcoes(o);
+    const [r] = await db.query(`SELECT COUNT(*) AS qtd FROM ${banco}.marketplace_movimento m
+          LEFT JOIN ${banco}.marketplace_arquivo a ON a.ID = m.ARQUIVO_ID
+         WHERE m.CONTA_ID = :contaId AND m.FONTE = :fonte AND m.DATA_LIBERACAO >= :inicio AND m.DATA_LIBERACAO <= :fim
+           AND COALESCE(a.LAYOUT, 'EN') <> :layout AND ${PROTEGIDO('m', banco)}`,
+    { type: QueryTypes.SELECT, replacements: { contaId, fonte, layout, inicio, fim }, transaction: t });
+    return Number(r && r.qtd) || 0;
+}
+
 /**
  * Grava os movimentos que ainda não existem. movimentos: saída do leitor (ou do faturamento).
- * Devolve { total, novos, existentes, arquivoId }.
+ * substituir: { inicio, fim } (importação à mão) troca antes os movimentos pendentes desse período pelos do arquivo
+ * (ver PROTEGIDO); o mesmo arquivo de novo (mesmo hash) não substitui nada.
+ * Devolve { total, novos, existentes, substituidos, arquivoId, arquivoRepetido }.
  */
-async function gravar({ contaId, empresaId, fonte = 'LIBERACAO', origem = 'API', movimentos, arquivo = null, usuarioId = 0 }, t, o = {}) {
+async function gravar({ contaId, empresaId, fonte = 'LIBERACAO', origem = 'API', movimentos, arquivo = null, usuarioId = 0, substituir = null }, t, o = {}) {
     if (!contaId || !empresaId) throw new Error('Conta e empresa são obrigatórias para gravar os movimentos.');
     if (!['LIBERACAO', 'FATURAMENTO'].includes(fonte)) throw new Error('Fonte inválida.');
     if (!['API', 'ARQUIVO'].includes(origem)) throw new Error('Origem inválida.');
@@ -135,7 +212,16 @@ async function gravar({ contaId, empresaId, fonte = 'LIBERACAO', origem = 'API',
         arquivoRepetido = !r.novo;
     }
 
+    let substituidos = 0;
+    let decisoes = new Map();
+    if (substituir && substituir.inicio && substituir.fim && !arquivoRepetido) {
+        const r = await removerPendentesDoPeriodo({ contaId, fonte, inicio: substituir.inicio, fim: substituir.fim }, t, { db, banco });
+        substituidos = r.removidos;
+        decisoes = r.decisoes;
+    }
+
     const ctx = { contaId, empresaId, origem, arquivoId, agora: agoraLocal() };
+    const gravados = [];
     let novos = 0;
     for (let i = 0; i < preparados.length; i += LOTE) {
         const parte = preparados.slice(i, i + LOTE);
@@ -149,7 +235,9 @@ async function gravar({ contaId, empresaId, fonte = 'LIBERACAO', origem = 'API',
         await db.query(`INSERT INTO ${banco}.marketplace_movimento (${COLUNAS.map(([c]) => c).join(', ')}) VALUES ${valores.join(',\n')}`,
             { type: QueryTypes.INSERT, replacements, transaction: t });
         novos += inserir.length;
+        gravados.push(...inserir);
     }
+    if (decisoes.size) await restaurarDecisoes({ contaId, fonte, decisoes, gravados }, t, { db, banco });
 
     if (arquivoId && !arquivoRepetido) {
         const creditos = preparados.reduce((s, m) => s + (Number(m.valorCredito) || 0), 0);
@@ -157,7 +245,7 @@ async function gravar({ contaId, empresaId, fonte = 'LIBERACAO', origem = 'API',
         await db.query(`UPDATE ${banco}.marketplace_arquivo SET QTD_NOVAS = QTD_NOVAS + :novos, TOTAL_CREDITOS = :creditos, TOTAL_DEBITOS = :debitos WHERE ID = :id`,
             { type: QueryTypes.UPDATE, replacements: { novos, creditos: v2(creditos), debitos: v2(debitos), id: arquivoId }, transaction: t });
     }
-    return { total: preparados.length, novos, existentes: preparados.length - novos, arquivoId, arquivoRepetido };
+    return { total: preparados.length, novos, existentes: preparados.length - novos, substituidos, arquivoId, arquivoRepetido };
 }
 
-module.exports = { prepararMovimentos, gravar, registrarArquivo, baseDaChave, COLUNAS };
+module.exports = { prepararMovimentos, gravar, registrarArquivo, protegidosDeOutroLayout, baseDaChave, COLUNAS };
