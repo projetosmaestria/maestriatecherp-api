@@ -222,6 +222,7 @@ module.exports = function (app) {
     app.use('/ordem_locacao', require('./routes/imobiliaria/ordem_locacao'));
     app.use('/ordem_repasse', require('./routes/imobiliaria/ordem_repasse'));
     app.use('/recibo_proprietario', require('./routes/imobiliaria/recibo_proprietario'));
+    app.use('/repasse_personalizado', require('./routes/imobiliaria/repasse_personalizado'));
     app.use('/reajuste_aluguel', require('./routes/imobiliaria/reajuste_aluguel'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tabela_preco_cadastro', require('./routes/compra/tabela_preco_cadastro'));
