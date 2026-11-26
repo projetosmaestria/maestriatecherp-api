@@ -5,7 +5,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const calculo = require('../../services/financeiro/dre_calculo');
 const cmv = require('../../services/financeiro/dre_cmv');
-const { CALCULADAS } = require('../../services/financeiro/dre');
+const { CALCULADAS, NOMES_CALCULADAS } = require('../../services/financeiro/dre');
 const listagem = require('../../services/financeiro/dre_listagem');
 const filtrosVariavel = require('./dre_variavel_filtros');
 
@@ -110,6 +110,30 @@ module.exports.index = async function (req, res) {
 		}));
 	} catch (erro) {
 		responderErro(res, erro, 'listar as variáveis de DRE');
+	}
+};
+
+/**
+ * GET /dre_variavel/calculaveis — variáveis que o sistema sabe calcular, para a lista do cadastro (origem "Calculada pelo
+ * sistema"): identificador, nome sugerido, como é calculada e a variável que já usa o identificador (o identificador é
+ * único, então essa opção fica indisponível para outra variável).
+ */
+module.exports.calculaveis = async function (req, res) {
+	try {
+		const ids = Object.keys(CALCULADAS);
+		const usadas = await DreVariavel.findAll({ where: { identificador: ids }, attributes: ['codigo', 'nome', 'identificador', 'origem'] });
+		const porId = new Map(usadas.map((v) => [String(v.identificador).toLowerCase(), v]));
+		res.json(ids.map((identificador) => {
+			const v = porId.get(identificador);
+			return {
+				identificador,
+				nome: NOMES_CALCULADAS[identificador] || identificador,
+				como_calcula: CALCULADAS[identificador],
+				usada_por: v ? { codigo: v.codigo, nome: v.nome, origem: v.origem } : null,
+			};
+		}));
+	} catch (erro) {
+		responderErro(res, erro, 'listar as variáveis calculadas pelo sistema');
 	}
 };
 

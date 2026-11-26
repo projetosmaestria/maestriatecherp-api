@@ -73,6 +73,7 @@ module.exports = function (app) {
     app.use('/notas_qive', require('./routes/vendas/notas_qive'));
     app.use('/nfse_qive', require('./routes/vendas/nfse_qive'));
     app.use('/cte_qive', require('./routes/vendas/cte_qive'));
+    app.use('/guia_icms_st', require('./routes/vendas/guia_icms_st'));
     app.use('/ranqueamento_vendas', require('./routes/vendas/ranqueamento_vendas'));
     app.use('/conta_corrente_vendedor', require('./routes/vendas/conta_corrente_vendedor'));
     app.use('/controle_sucata', require('./routes/vendas/controle_sucata'));
@@ -222,6 +223,7 @@ module.exports = function (app) {
     app.use('/ordem_locacao', require('./routes/imobiliaria/ordem_locacao'));
     app.use('/ordem_repasse', require('./routes/imobiliaria/ordem_repasse'));
     app.use('/recibo_proprietario', require('./routes/imobiliaria/recibo_proprietario'));
+    app.use('/repasse_personalizado', require('./routes/imobiliaria/repasse_personalizado'));
     app.use('/reajuste_aluguel', require('./routes/imobiliaria/reajuste_aluguel'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tabela_preco_cadastro', require('./routes/compra/tabela_preco_cadastro'));

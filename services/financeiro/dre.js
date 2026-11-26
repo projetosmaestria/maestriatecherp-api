@@ -33,6 +33,12 @@ const CALCULADAS = {
 	faturamento: 'Faturamento: valor dos produtos (total do item menos o desconto) das mesmas notas de venda do CMV (transações com "Gerar BI"), menos as devoluções.',
 	frete: 'Frete: frete dos produtos (rateado nos itens) das mesmas notas de venda do CMV (transações com "Gerar BI"), menos as devoluções.',
 };
+/** Nome sugerido de cada variável calculada (lista da tela de cadastro: origem "Calculada pelo sistema"). */
+const NOMES_CALCULADAS = {
+	cmv: 'Custo das mercadorias vendidas (CMV)',
+	faturamento: 'Faturamento',
+	frete: 'Frete',
+};
 
 /** Todos os planos financeiros (ativos ou não: conta inativa usada no modelo continua somando). */
 async function planos() {
@@ -542,6 +548,6 @@ async function opcoes(req) {
 }
 
 module.exports = {
-	CALCULADAS, ErroDre, planos, carregarModelo, sqlSomaTitulos, sqlListaTitulos, somarTitulos, apurar, titulos, sqlSomaCartao,
+	CALCULADAS, NOMES_CALCULADAS, ErroDre, planos, carregarModelo, sqlSomaTitulos, sqlListaTitulos, somarTitulos, apurar, titulos, sqlSomaCartao,
 	gravarValores, opcoes, empresasLiberadas, rotulosDosFiltros, valoresDigitados, regimePadrao, expressoesValor,
 };

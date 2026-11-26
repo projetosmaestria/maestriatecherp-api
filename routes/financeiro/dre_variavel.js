@@ -21,6 +21,14 @@ router.get('/', verificarjwt, (req, res) => {
     dre_variavel.index(req, res);
 });
 
+/* GET variáveis que o sistema calcula (lista do cadastro) */
+router.get('/calculaveis', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Variáveis que o DRE calcula sozinho (cmv, faturamento, frete), com o nome sugerido, como são calculadas e a variável que já usa cada identificador (usada_por, ou null). Usada na lista do cadastro quando a origem é "Calculada pelo sistema".` */
+    dre_variavel.calculaveis(req, res);
+});
+
 /* GET catálogo do filtro avançado */
 router.get('/filtros', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */

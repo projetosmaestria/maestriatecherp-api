@@ -60,6 +60,56 @@ router.post('/emissao', verificarjwt, (req, res) => {
     recibo.emissao(req, res);
 });
 
+/* Relatório recibo do proprietário (Imobiliária > Recibos; desktop TFRM_RelRepasseAlugueis): o recibo de uma ordem de repasse,
+   com as mesmas regras do recibo das Ordens de repasse (GET /ordem_repasse/:id/recibo*), pela permissão 457.01 */
+router.get('/ordens', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Busca de ordens de repasse para o Relatório recibo do proprietário: por padrão só as em prévia e as faturadas (as que têm pré-nota), das empresas liberadas ao usuário (empresa da ordem), as mais novas primeiro. Devolve <code>total</code> e <code>data</code> (código, descrição, empresa, situação, mês de referência, data de faturamento e quantidade de proprietários). Exige 457.01.` */
+    /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Número ou descrição da ordem, proprietário ou box/imóvel do movimento.', example: 'NOVEMBRO' } */
+    /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', description: 'Empresa da ordem.' } */
+    /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'P, F ou P,F (padrão); todas para qualquer situação.', example: 'F' } */
+    /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', example: 0 } */
+    /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Padrão 20, até 100.', example: 20 } */
+    recibo.ordens(req, res);
+});
+
+router.get('/ordem/:ordem/opcoes', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Relatório recibo do proprietário: a ordem (situação, empresa), a data do faturamento e o texto da referência iniciais, os proprietários com taxa de administração na pré-nota (e-mail, título a pagar, NFS-e gerada, datas de emissão e envio) e os modelos de e-mail (tipo C). Ordem de empresa não liberada: 404. Exige 457.01.` */
+    /* #swagger.parameters['tipo_pessoa'] = { in: 'query', type: 'integer', description: '0 todos, 1 jurídica, 2 física.', example: 0 } */
+    recibo.ordemOpcoes(req, res);
+});
+
+router.get('/ordem/:ordem/recibo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Dados dos recibos do proprietário da ordem (um por proprietário do movimento), no formato de GET /ordem_repasse/:id/recibo. Não grava nada. 422 sem a data do pagamento. Exige 457.01.` */
+    /* #swagger.parameters['data_pagamento'] = { in: 'query', type: 'string', required: true, description: 'Data do pagamento (AAAA-MM-DD).', example: '2026-11-25' } */
+    /* #swagger.parameters['proprietario'] = { in: 'query', type: 'integer', description: 'Só este proprietário (vazio = todos).' } */
+    /* #swagger.parameters['tipo_pessoa'] = { in: 'query', type: 'integer', description: '0 todos, 1 jurídica, 2 física.' } */
+    /* #swagger.parameters['data_faturamento'] = { in: 'query', type: 'string', description: 'Data do faturamento (padrão: a da ordem).' } */
+    /* #swagger.parameters['referencia'] = { in: 'query', type: 'string', description: 'Texto "Este recibo refere-se a..." (padrão: Ref.Crédito de Aluguel - Repasse Mes <descrição>).' } */
+    recibo.ordemRecibo(req, res);
+});
+
+router.post('/ordem/:ordem/emissao', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Grava a emissão do recibo (data de hoje e usuário) nos títulos dos proprietários do filtro (proprietário e tipo de pessoa), só com a ordem faturada e só de pré-nota com título a pagar; com a referência alterada grava o log do desktop. Exige 457.01.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { proprietario: 0, tipo_pessoa: 0, referencia: '', data_faturamento: '' } } */
+    recibo.ordemEmissao(req, res);
+});
+
+router.post('/ordem/:ordem/enviar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Envia o recibo de um proprietário da ordem por e-mail (como POST /ordem_repasse/:id/recibo/enviar): servidor do financeiro da empresa da ordem, modelo de e-mail ou <code>mensagem</code> e o PDF em <code>pdf</code> (base64). Sucesso grava a data do envio. <code>somente_montar</code> devolve a mensagem sem enviar. 422 com e-mail inválido ou servidor não configurado. Exige 457.01.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { proprietario: 712, modelo: 0, mensagem: '', pdf: 'JVBERi0...', somente_montar: true } } */
+    recibo.ordemEnviar(req, res);
+});
+
 router.get('/:id/resumo', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Imobiliária'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
