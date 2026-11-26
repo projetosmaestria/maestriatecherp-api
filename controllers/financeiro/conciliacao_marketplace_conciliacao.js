@@ -204,10 +204,12 @@ module.exports.importar = async function (req, res) {
             });
         }
         const partes = [`${r.novos} movimento(s) gravado(s)`];
+        if (r.arquivosSubstituidos) partes.push('registro anterior deste arquivo substituído');
         if (r.substituidos) partes.push(`${r.substituidos} pendente(s) do período substituído(s) pelos deste arquivo`);
         if (r.existentes) partes.push(`${r.existentes} já existiam e ficaram como estavam (conciliados, ignorados ou com lote)`);
         res.status(r.arquivoRepetido ? 200 : 201).json({
             data: r,
+            avisos: r.avisos || [],
             message: r.arquivoRepetido ? 'Este arquivo já tinha sido importado: nenhum movimento novo.' : `${partes.join('; ')}.`,
         });
     } catch (erro) {
