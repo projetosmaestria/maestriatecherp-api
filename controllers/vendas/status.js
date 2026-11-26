@@ -7,6 +7,9 @@ const Pedido = require('../../models/vendas/pedido');
 const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
+const colunasGrid = require('../../utils/colunas_grid');
+const filtrosStatus = require('./status_filtros');
 
 // Permissões de Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > 1004 - Status
 // (a consulta não é barrada: a lista de status é usada por orçamentos, pedidos, O.S. e outras telas)
@@ -44,11 +47,13 @@ const paraLog = (s) => {
 
 const CAMPOS_SIM_NAO = ['exibir_em_orcamentos', 'exibir_em_pedidos', 'aprovar_ordem_servico', 'site', 'visivel_cliente_online'];
 const CAMPOS_TRUE_FALSE = ['situacao', 'status_projeto', 'mostrar_financeiro', 'mostrar_fase', 'mostrar_lead', 'encerra_estrategia'];
-const ORDENACOES = { codigo: 'codigo', descricao: 'descricao', ordem: 'ordem', situacao: 'situacao' };
+// Campos de ordenação da listagem (os da tabela; as colunas calculadas ordenam por col_<chave>)
+const ORDENACOES = Object.fromEntries(['codigo', 'descricao', 'ordem', 'situacao', 'cor', 'data_cadastro', 'data_alteracao', ...CAMPOS_SIM_NAO].map((c) => [c, c]));
 
 // Tabelas que guardam o código do status. As que não têm chave estrangeira (ex.: orçamentos e pedidos)
 // precisam ser conferidas antes de excluir, senão os registros ficam apontando para um status inexistente.
 const PUBLICO = bancoEmpresa.banco('publico');
+const PRODUCAO = bancoEmpresa.banco('producao');
 const USOS = () => [
 	{ nome: 'orçamentos e pedidos', sql: 'SELECT COUNT(*) qtd FROM cad_orca WHERE STATUS = :codigo' },
 	{ nome: 'compras', sql: 'SELECT COUNT(*) qtd FROM cad_comp WHERE status = :codigo' },
@@ -56,9 +61,15 @@ const USOS = () => [
 	{ nome: 'movimentação de O.S.', sql: `SELECT COUNT(*) qtd FROM ${PUBLICO}.movimento_status_ordem_servico WHERE :codigo IN (STATUS_ID, STATUS_PROXIMO_ID)` },
 	{ nome: 'status por O.S.', sql: `SELECT COUNT(*) qtd FROM ${PUBLICO}.status_os WHERE STATUS = :codigo` },
 	{ nome: 'status por tipo', sql: `SELECT (SELECT COUNT(*) FROM ${PUBLICO}.status_tipo WHERE STATUS = :codigo) + (SELECT COUNT(*) FROM ${PUBLICO}.status_tipo_os WHERE STATUS = :codigo) qtd` },
+	// Motivo de pausa do PPCP (apontamentos); o banco de produção não existe em toda empresa
+	{ nome: 'paradas de produção', opcional: true, sql: `SELECT COUNT(*) qtd FROM ${PRODUCAO}.apontamento_parada WHERE LIG_ID_STATUS = :codigo` },
 	{ nome: 'integração Mercos', sql: `SELECT (SELECT COUNT(*) FROM ${PUBLICO}.status_mercos_ids WHERE STATUS_ID = :codigo) + (SELECT COUNT(*) FROM ${PUBLICO}.status_mercos_filial WHERE STATUS_ID = :codigo) qtd` },
 ];
 
+/**
+ * GET /status — listagem (texto, situacao, uso, avancado, somente_total, colunas, ordem, offset, limit).
+ * Sem "situacao", só os ativos (comportamento usado pelas outras telas); sem "limit", todos.
+ */
 module.exports.index = async function(req, res) {
 	try{
 		const params = req.query
@@ -78,17 +89,26 @@ module.exports.index = async function(req, res) {
 		// uso=exibir_em_pedidos (etc.): só os status marcados para aquele uso
 		if (CAMPOS_SIM_NAO.includes(params.uso)) where.push({ [Status.rawAttributes[params.uso].field]: 'S' })
 
-		// Ordem padrão: campo "ordem" (vazios por último) e depois o código
-		let order = [[Sequelize.literal('ORDEM IS NULL'), 'ASC'], ['ordem', 'ASC'], ['codigo', 'ASC']]
-		try {
-			const pedida = JSON.parse(params.ordem || '[]')[0]
-			if (pedida && ORDENACOES[pedida.campo]) {
-				const direcao = String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC'
-				order = [[ORDENACOES[pedida.campo], direcao], ['codigo', 'ASC']]
+		// Filtro avançado: só campos do catálogo (controllers/vendas/status_filtros.js), valores escapados
+		if (params.avancado) {
+			try {
+				const compilado = compilar(params.avancado, filtrosStatus.campos(), { permitido: await filtrosStatus.permitido(req) })
+				if (compilado.sql) where.push({ [Op.and]: Sequelize.literal(sqlComValores(compilado, (v) => principal.escape(v))) })
+			} catch (erro) {
+				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] })
+				throw erro
 			}
-		} catch (e) { /* ordem inválida: usa a padrão */ }
+		}
 
-		const condicao = { where: { [Op.and]: where }, order }
+		const condicao = { where: { [Op.and]: where } }
+		if (params.somente_total === '1') return res.json({ total: await Status.count(condicao) })
+
+		// Colunas escolhidas na grid que não são campos da tabela entram como col_<chave>
+		const catalogo = filtrosStatus.colunas()
+		const extras = params.colunas ? colunasGrid.colunasValidas(catalogo, params.colunas).filter((c) => catalogo[c].sql) : []
+		if (extras.length) condicao.attributes = { include: extras.map((c) => [Sequelize.literal(catalogo[c].sql), `col_${c}`]) }
+		condicao.order = ordenacao(params.ordem, extras)
+
 		const limit = parseInt(params.limit, 10)
 		if (limit > 0) {
 			condicao.limit = limit
@@ -104,6 +124,22 @@ module.exports.index = async function(req, res) {
 		res.status(500).send(erro)
 	}
 }
+
+// Ordem padrão: campo "ordem" (vazios por último) e depois o código
+function ordenacao(ordemPedida, extras = []) {
+	try {
+		const pedida = JSON.parse(ordemPedida || '[]')[0]
+		const direcao = pedida && String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC'
+		// Status sem ordem ficam por último nas duas direções
+		if (pedida && pedida.campo === 'ordem') return [[Sequelize.literal('ORDEM IS NULL'), 'ASC'], ['ordem', direcao], ['codigo', 'ASC']]
+		if (pedida && ORDENACOES[pedida.campo]) return [[ORDENACOES[pedida.campo], direcao], ['codigo', 'ASC']]
+		if (pedida && extras.includes(pedida.campo)) return [[Sequelize.literal(`\`col_${pedida.campo}\``), direcao], ['codigo', 'ASC']]
+	} catch (e) { /* ordem inválida: usa a padrão */ }
+	return [[Sequelize.literal('ORDEM IS NULL'), 'ASC'], ['ordem', 'ASC'], ['codigo', 'ASC']]
+}
+
+/** GET /status/filtros — catálogo do filtro avançado da listagem. */
+module.exports.filtros = (req, res) => filtrosStatus.catalogo(req, res)
 
 module.exports.update_os = async function(req, res) {
     try{
@@ -231,6 +267,7 @@ module.exports.delete = async function (req, res) {
 			const usos = []
 			for (const uso of USOS()) {
 				const [linha] = await principal.query(uso.sql, { replacements: { codigo }, type: QueryTypes.SELECT })
+					.catch((erro) => { if (uso.opcional) return []; throw erro })
 				if (linha && Number(linha.qtd) > 0) usos.push(`${uso.nome} (${linha.qtd})`)
 			}
 			if (usos.length) {

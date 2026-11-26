@@ -13,25 +13,32 @@ const VinculoProdEnderecamento = database.define('vinculo_prod_enderecamento', {
     },
     enderecamento_id: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         field: 'enderecamento_id'
     },
     produto_id: {
         type: Sequelize.INTEGER,
-        allowNull: false,
+        allowNull: true,
         field: 'produto_id'
     },
     qtd_minima: {
-        type: Sequelize.INTEGER,
+        type: Sequelize.DECIMAL(15, 4),
         allowNull: false,
         defaultValue: 0,
         field: 'qtd_minima'
     },
     qtd_maxima: {
-        type: Sequelize.INTEGER,
+        type: Sequelize.DECIMAL(15, 4),
         allowNull: false,
         defaultValue: 0,
         field: 'qtd_maxima'
+    },
+    // S = endereço principal do produto no setor de estoque (o mostrado na separação)
+    principal: {
+        type: Sequelize.CHAR(1),
+        allowNull: false,
+        defaultValue: 'N',
+        field: 'principal'
     }
 }, {
     tableName: 'vinculo_prod_enderecamento',

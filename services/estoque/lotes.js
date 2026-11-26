@@ -336,6 +336,28 @@ async function apagarReservaOrca(amb, { orcamento = 0, producao = 0 } = {}) {
 }
 
 /**
+ * Lotes do ajuste de empenho da OP (lotes_series_empenho: TIPO 1 utilizado, 2 perdido; ITEM = ajuste_empenho.ITEM com
+ * 3 dígitos; QTDE_SEPARADA 0), como o desktop (u_SelectLoteSerieApontamento.pas apaga e regrava os lotes do item). Os
+ * lotes já vêm conferidos pelo serviço do ajuste (services/ppcp/ajuste_empenho.js: saldo no setor e soma igual ao
+ * utilizado + perdido). Não mexe em saldo: quem baixa é o encerramento da OP. Sem `lotes`, só apaga os do item.
+ */
+async function gravarEmpenho(amb, { producao, item, lotes = [] }) {
+	producao = parseInt(producao, 10) || 0;
+	item = parseInt(item, 10) || 0;
+	if (!producao || !item) throw new Error('gravarEmpenho: informe a ordem de produção e o item.');
+	await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_empenho WHERE LIG_ID_PRODUCAO = :producao AND TRIM(ITEM) + 0 = :item`, { producao, item });
+	let sequencia = 0;
+	for (const l of lotes || []) {
+		sequencia += 1;
+		await amb.exec(`INSERT INTO ${amb.PRI}.lotes_series_empenho (LIG_ID_PRODUCAO, ITEM, SEQUENCIA, LOTE_SERIE, QTDE_SEPARADA, QTDE_UTILIZADO, QTDE_DIFERENCA, TIPO)
+			VALUES (:producao, :item, :sequencia, :lote, 0, :quantidade, 0, :tipo)`, {
+			producao, item: String(item).padStart(3, '0'), sequencia, lote: parseInt(l.lote_serie ?? l.lote_serie_id, 10) || 0, quantidade: arred(l.quantidade), tipo: l.tipo === 'P' ? 2 : 1,
+		});
+	}
+	return sequencia;
+}
+
+/**
  * Lotes do pedido de compra (lotes_series_comp e lotes_series_ped_fatur), como o desktop (ORCA_PED_COMPRA.pas):
  *   'baixar' / 'alterar' (Baixar1Click 6236-6305, CadOrdemCompras.btnGravarClick 2113-2134): os lotes/séries criados
  *       na separação do pedido, sem movimento (QTDE_MOV <= 0) e sem linha de estoque nos setores, saem do cadastro;
@@ -399,6 +421,54 @@ async function concluirMontagem(amb, { lote, componentes = [], acabados = [] }) 
 				ON DUPLICATE KEY UPDATE QTDE_MONTADA = COALESCE(QTDE_MONTADA, 0) + VALUES(QTDE_MONTADA)`, { item, id, qtd: arred(l.quantidade) });
 		}
 	}
+}
+
+/**
+ * Estorno da montagem de um item do lote (services/estoque/montagem.js, estornarItem): desfaz em
+ * lotes_series_comp_lote e lotes_series_lote o que concluirMontagem somou (QTDE_MONTADA − quantidade; a linha que fica
+ * sem nada separado nem montado sai). O saldo dos lotes é devolvido pelo estorno dos movimentos (rotina).
+ *   componentes: [{ item, seq, lotes: [{ lote_serie, quantidade }] }], acabados: [{ item, lotes }]
+ */
+async function estornarMontagem(amb, { lote, componentes = [], acabados = [] }) {
+	lote = parseInt(lote, 10) || 0;
+	if (!lote) throw new Error('estornarMontagem: informe o lote de montagem.');
+	const exec = (sql, r) => amb.exec(sql, { lote, ...r });
+	for (const c of componentes) {
+		const item = parseInt(c.item, 10) || 0;
+		const seq = parseInt(c.seq, 10) || 0;
+		for (const l of c.lotes || []) {
+			const id = numero(l.lote_serie ?? l.loteSerie);
+			if (!id) continue;
+			await exec(`UPDATE ${amb.PRI}.lotes_series_comp_lote SET QTDE_MONTADA = GREATEST(COALESCE(QTDE_MONTADA, 0) - :qtd, 0)
+				WHERE LOTE = :lote AND ITEM = :item AND SEQ = :seq AND LOTE_SERIE = :id`, { item, seq, id, qtd: arred(l.quantidade) });
+		}
+		await exec(`DELETE FROM ${amb.PRI}.lotes_series_comp_lote WHERE LOTE = :lote AND ITEM = :item AND SEQ = :seq
+			AND COALESCE(QTDE_MONTADA, 0) <= 0.0000001 AND COALESCE(QTDE_SEPARADA, 0) <= 0.0000001`, { item, seq });
+	}
+	for (const a of acabados) {
+		const item = parseInt(a.item, 10) || 0;
+		for (const l of a.lotes || []) {
+			const id = numero(l.lote_serie ?? l.loteSerie);
+			if (!id) continue;
+			await exec(`UPDATE ${amb.PRI}.lotes_series_lote SET QTDE_MONTADA = GREATEST(COALESCE(QTDE_MONTADA, 0) - :qtd, 0)
+				WHERE LOTE = :lote AND ITEM = :item AND LOTE_SERIE = :id`, { item, id, qtd: arred(l.quantidade) });
+		}
+		await exec(`DELETE FROM ${amb.PRI}.lotes_series_lote WHERE LOTE = :lote AND ITEM = :item AND COALESCE(QTDE_MONTADA, 0) <= 0.0000001`, { item });
+	}
+}
+
+/**
+ * Exclusão do lote de montagem (u_consultaLoteMontagem.pas btnExcluirClick) ou de um item dele (CadLote.pas): apaga os
+ * lotes/séries do produto montado (lotes_series_lote) e os separados/montados da composição (lotes_series_comp_lote).
+ * Só para lote sem produção (quem chama confere); não mexe em saldo.
+ */
+async function apagarMontagem(amb, { lote, item = 0 }) {
+	lote = parseInt(lote, 10) || 0;
+	item = parseInt(item, 10) || 0;
+	if (!lote) throw new Error('apagarMontagem: informe o lote de montagem.');
+	const filtro = item ? ' AND ITEM = :item' : '';
+	await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_comp_lote WHERE LOTE = :lote${filtro}`, { lote, item });
+	await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_lote WHERE LOTE = :lote${filtro}`, { lote, item });
 }
 
 /**
@@ -603,7 +673,7 @@ async function separarCompra(amb, { ordem, fornecedor = 0, itens = [], opcoes = 
 
 module.exports = {
 	preparar, conferirDistribuicao, repartir, normalizar, configuracao, produtoControla, reservarMovint, apagarMovint, TIPOS,
-	apagarReservaOrca, reservarOrca, sqlReservaPedidos, lotesPedidoCompra, concluirMontagem, separarCompra,
+	apagarReservaOrca, reservarOrca, sqlReservaPedidos, lotesPedidoCompra, concluirMontagem, estornarMontagem, apagarMontagem, separarCompra, gravarEmpenho,
 };
 
 /* ------------------------------------------------------------------------------------------------------------------
@@ -687,3 +757,35 @@ async function ligarControleCadastro({ produto, transaction }) {
 
 module.exports.desligarControleCadastro = desligarControleCadastro;
 module.exports.ligarControleCadastro = ligarControleCadastro;
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * LIMPEZA DE VENDAS (Otimiza Orçamento / Pedido de Venda / Faturamento; chamado só por
+ * services/vendas/otimizacao/exclusao.js, na transação de cada registro). Apaga o que é de lote/série do documento,
+ * como o desktop (VENDAS/ExcluirPed.pas btnExcluirClick e _Shared/ExcluirNotas.pas ExclusaoDados):
+ *   - orçamento/pedido: a reserva de lotes (lotes_series_orca);
+ *   - nota: os lotes/séries do cadastro usados pela nota (lotes_series, banco publico), o movimento de lotes da nota
+ *     (mvto_lotes_series) e a reserva de lotes do faturamento (lotes_series_ped_fatur).
+ * Não mexe em saldo (lote_serie_setor): é a limpeza de histórico do desktop.
+ * db = { PRI, PUB, existe(banco, tabela), consultar(sql, params), executar(sql, params) } já na transação de quem chama.
+ * ------------------------------------------------------------------------------------------------------------------ */
+async function excluirNaLimpeza(db, { orcamento = 0, nota = 0 } = {}) {
+	orcamento = parseInt(orcamento, 10) || 0;
+	nota = parseInt(nota, 10) || 0;
+	if (orcamento && db.existe('pri', 'lotes_series_orca')) {
+		await db.executar(`DELETE FROM ${db.PRI}.lotes_series_orca WHERE ORCAMENTO IN (:valores)`, { valores: [orcamento] });
+	}
+	if (!nota) return;
+	if (db.existe('pri', 'mvto_lotes_series')) {
+		if (db.existe('pub', 'lotes_series')) {
+			const usados = (await db.consultar(`SELECT LOTE_SERIE AS c FROM ${db.PRI}.mvto_lotes_series WHERE CHAVE_MVTO = :codigo`, { codigo: nota }))
+				.map((l) => Number(l.c)).filter((n) => n > 0);
+			if (usados.length) await db.executar(`DELETE FROM ${db.PUB}.lotes_series WHERE CODIGO IN (:valores)`, { valores: usados });
+		}
+		await db.executar(`DELETE FROM ${db.PRI}.mvto_lotes_series WHERE CHAVE_MVTO IN (:valores)`, { valores: [nota] });
+	}
+	if (db.existe('pri', 'lotes_series_ped_fatur')) {
+		await db.executar(`DELETE FROM ${db.PRI}.lotes_series_ped_fatur WHERE FATUR IN (:valores)`, { valores: [nota] });
+	}
+}
+
+module.exports.excluirNaLimpeza = excluirNaLimpeza;

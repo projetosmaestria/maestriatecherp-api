@@ -39,7 +39,7 @@ function opcoes(o = {}) {
 
 const CAMPOS_TELA = `
     ID AS id, EMPRESA_ID AS empresa_id, PLATAFORMA AS plataforma, USUARIO_EXTERNO_ID AS usuario_externo_id, APELIDO AS apelido,
-    NOME_EXTERNO AS nome_externo, SITUACAO AS situacao, ULTIMO_ERRO AS ultimo_erro,
+    NOME_EXTERNO AS nome_externo, SITUACAO AS situacao, ULTIMO_ERRO AS ultimo_erro, MANUAL AS manual,
     DATE_FORMAT(TOKEN_EXPIRA_EM, '%Y-%m-%d %H:%i:%s') AS acesso_expira_em,
     DATE_FORMAT(ULTIMA_RENOVACAO, '%Y-%m-%d %H:%i:%s') AS ultima_renovacao,
     DATE_FORMAT(ULTIMA_SINCRONIZACAO, '%Y-%m-%d %H:%i:%s') AS ultima_sincronizacao,
@@ -49,7 +49,9 @@ const CAMPOS_TELA = `
     DATE_FORMAT(DESCONECTADA_EM, '%Y-%m-%d %H:%i:%s') AS desconectada_em`;
 
 const SITUACOES = { A: 'Conectada', R: 'Autorizar de novo', D: 'Desconectada' };
-const paraTela = (l) => (l ? { ...l, situacao_texto: SITUACOES[l.situacao] || l.situacao } : null);
+const paraTela = (l) => (l ? {
+    ...l, situacao_texto: l.manual === 'S' ? (l.situacao === 'D' ? 'Inativa' : 'Ativa (arquivo)') : (SITUACOES[l.situacao] || l.situacao),
+} : null);
 
 async function listar({ empresas = null, incluirDesconectadas = false } = {}, o = {}) {
     const { db, banco } = opcoes(o);
@@ -125,6 +127,85 @@ async function desconectar(id, usuarioId = 0, o = {}) {
            SET ACCESS_TOKEN = NULL, REFRESH_TOKEN = NULL, TOKEN_EXPIRA_EM = NULL, SITUACAO = 'D', ULTIMO_ERRO = '',
                DESCONECTADA_EM = :agora, DESCONECTADA_POR = :usuarioId, ATUALIZADO_EM = :agora, ATUALIZADO_POR = :usuarioId
          WHERE ID = :id`, { type: QueryTypes.UPDATE, replacements: { id: Number(id) || 0, usuarioId: Number(usuarioId) || 0, agora: agoraLocal() }, transaction: o.transaction });
+}
+
+/**
+ * Conta cadastrada à mão (etapa 2, sem OAuth: os movimentos vêm do arquivo importado). dados: { empresaId, numero
+ * (número da conta no Mercado Pago, o do nome do arquivo), apelido, contaMovimento, contaSaque, fornecedor,
+ * tipoPagamento, tolerancia }. A mesma conta não fica em duas empresas (409); reativa a inativa da mesma empresa.
+ * Devolve { id, novo, antes }.
+ */
+async function gravarManual({ id = null, empresaId, numero, apelido = '', contaMovimento = null, contaSaque = null, fornecedor = null, tipoPagamento = null, tolerancia = null, usuarioId = 0 }, o = {}) {
+    const { db, banco } = opcoes(o);
+    const valores = {
+        plataforma: PLATAFORMA, numero: String(numero || '').trim(), empresaId: Number(empresaId), apelido: String(apelido || '').trim().slice(0, 60),
+        contaMovimento: Number(contaMovimento) || null, contaSaque: Number(contaSaque) || null, fornecedor: Number(fornecedor) || null,
+        tipoPagamento: Number(tipoPagamento) || null, tolerancia: tolerancia === null || tolerancia === undefined || tolerancia === '' ? null : Math.round(Number(tolerancia) * 100) / 100,
+        agora: agoraLocal(), usuarioId: Number(usuarioId) || 0,
+    };
+    const t = o.transaction || await db.transaction();
+    try {
+        const [mesma] = await db.query(`SELECT ID AS id, EMPRESA_ID AS empresa_id, SITUACAO AS situacao, MANUAL AS manual FROM ${banco}.marketplace_conta
+             WHERE PLATAFORMA = :plataforma AND USUARIO_EXTERNO_ID = :numero FOR UPDATE`, { type: QueryTypes.SELECT, replacements: valores, transaction: t });
+        let alvo = id ? Number(id) : null;
+        if (mesma && Number(mesma.id) !== alvo) {
+            if (Number(mesma.empresa_id) !== valores.empresaId) {
+                throw new ErroConta(`A conta ${valores.numero} do Mercado Livre já está cadastrada na empresa ${mesma.empresa_id}. A mesma conta não pode ficar em duas empresas.`, 409);
+            }
+            if (alvo || mesma.situacao !== 'D') throw new ErroConta(`A conta ${valores.numero} já está cadastrada nesta empresa.`, 409);
+            alvo = Number(mesma.id); // reativa
+        }
+        let antes = null;
+        if (alvo) {
+            antes = await obter(alvo, { db, banco, transaction: t });
+            if (!antes) throw new ErroConta('Conta do marketplace não encontrada.', 404);
+            if (antes.manual !== 'S' && antes.usuario_externo_id !== valores.numero) throw new ErroConta('O número de uma conta conectada pelo Mercado Livre não pode ser alterado.', 409);
+            if (antes.usuario_externo_id !== valores.numero || Number(antes.empresa_id) !== valores.empresaId) {
+                const [uso] = await db.query(`SELECT COUNT(*) AS qtd FROM ${banco}.marketplace_movimento WHERE CONTA_ID = :id`, { type: QueryTypes.SELECT, replacements: { id: alvo }, transaction: t });
+                if (Number(uso && uso.qtd) > 0) throw new ErroConta('A conta já tem movimentos importados: o número e a empresa não podem mais ser alterados (cadastre outra conta).', 409);
+            }
+            await db.query(`UPDATE ${banco}.marketplace_conta
+                   SET USUARIO_EXTERNO_ID = :numero, EMPRESA_ID = :empresaId, APELIDO = :apelido, CONTA_MOVIMENTO_ID = :contaMovimento, CONTA_SAQUE_ID = :contaSaque,
+                       FORNECEDOR_ID = :fornecedor, TIPO_PAGAMENTO_ID = :tipoPagamento, TOLERANCIA = :tolerancia,
+                       SITUACAO = IF(MANUAL = 'S', 'A', SITUACAO), DESCONECTADA_EM = IF(MANUAL = 'S', NULL, DESCONECTADA_EM),
+                       ATUALIZADO_EM = :agora, ATUALIZADO_POR = :usuarioId
+                 WHERE ID = :id`, { type: QueryTypes.UPDATE, replacements: { ...valores, id: alvo }, transaction: t });
+        } else {
+            [alvo] = await db.query(`INSERT INTO ${banco}.marketplace_conta
+                   (EMPRESA_ID, PLATAFORMA, USUARIO_EXTERNO_ID, APELIDO, SITUACAO, MANUAL, CONTA_MOVIMENTO_ID, CONTA_SAQUE_ID, FORNECEDOR_ID, TIPO_PAGAMENTO_ID,
+                    TOLERANCIA, CONECTADA_EM, CONECTADA_POR, ATUALIZADO_EM, ATUALIZADO_POR)
+                VALUES (:empresaId, :plataforma, :numero, :apelido, 'A', 'S', :contaMovimento, :contaSaque, :fornecedor, :tipoPagamento,
+                    :tolerancia, :agora, :usuarioId, :agora, :usuarioId)`, { type: QueryTypes.INSERT, replacements: valores, transaction: t });
+        }
+        if (!o.transaction) await t.commit();
+        return { id: alvo, novo: !antes, antes };
+    } catch (erro) {
+        if (!o.transaction) await t.rollback();
+        throw erro;
+    }
+}
+
+/** Parâmetros por tipo da conta (marketplace_parametro, CONTA_ID = conta): substitui os tipos enviados. */
+async function gravarParametros(conta, tipos, usuarioId = 0, o = {}) {
+    const { db, banco } = opcoes(o);
+    const t = o.transaction || await db.transaction();
+    try {
+        for (const [tipo, p] of Object.entries(tipos)) {
+            const valores = {
+                empresa: conta.empresa_id, conta: conta.id, tipo, plano: Number(p.plano) || null, centro: Number(p.centro) || null,
+                fornecedor: Number(p.fornecedor) || null, tipoPagamento: Number(p.tipo_pagamento) || null, agora: agoraLocal(), usuario: Number(usuarioId) || 0,
+            };
+            await db.query(`INSERT INTO ${banco}.marketplace_parametro (EMPRESA_ID, CONTA_ID, TIPO, PLANO_FINANCEIRO_ID, CENTRO_CUSTO_ID, FORNECEDOR_ID, TIPO_PAGAMENTO_ID, ATUALIZADO_EM, ATUALIZADO_POR)
+                VALUES (:empresa, :conta, :tipo, :plano, :centro, :fornecedor, :tipoPagamento, :agora, :usuario)
+                ON DUPLICATE KEY UPDATE PLANO_FINANCEIRO_ID = VALUES(PLANO_FINANCEIRO_ID), CENTRO_CUSTO_ID = VALUES(CENTRO_CUSTO_ID), FORNECEDOR_ID = VALUES(FORNECEDOR_ID),
+                    TIPO_PAGAMENTO_ID = VALUES(TIPO_PAGAMENTO_ID), ATUALIZADO_EM = VALUES(ATUALIZADO_EM), ATUALIZADO_POR = VALUES(ATUALIZADO_POR)`,
+            { type: QueryTypes.INSERT, replacements: valores, transaction: t });
+        }
+        if (!o.transaction) await t.commit();
+    } catch (erro) {
+        if (!o.transaction) await t.rollback();
+        throw erro;
+    }
 }
 
 /**
@@ -206,4 +287,4 @@ async function acessoValido(id, o = {}) {
     }
 }
 
-module.exports = { listar, obter, gravarConexao, desconectar, renovarSeNecessario, acessoValido, contexto, ErroConta, PLATAFORMA, SITUACOES };
+module.exports = { listar, obter, gravarConexao, gravarManual, gravarParametros, desconectar, renovarSeNecessario, acessoValido, contexto, ErroConta, PLATAFORMA, SITUACOES };

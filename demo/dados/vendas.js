@@ -66,6 +66,8 @@ async function gerar(ctx) {
     id.tipo.push(u.idDe(r));
   }
   await u.api('PUT', `/tipo_pedido/${id.tipo[2]}`, { descricao: 'Venda para obra (faturamento quinzenal)', dias_parcela_faturamento: 15 });
+  // "Anexo obrigatório no pedido" só pode ser marcado com o parâmetro do sistema "Permitir exigir anexo no pedido" ligado
+  await u.sql(`UPDATE ${u.T('principal', 'parametros')} SET OBRIGATORIO_ANEXO_PEDIDO = 'S'`);
   await u.api('PUT', `/tipo_pedido/${id.tipo[7]}`, { obrigatorio_anexo_pedido: 'S' });
 
   // A API só cria transação copiando uma transação modelo (dezenas de configurações fiscais que só o
@@ -78,7 +80,9 @@ async function gerar(ctx) {
   id.transacao.push(modelos.S);
   for (const [i, [nome, natureza, tipo, entSai, cliFor]] of TRANSACOES.entries()) {
     if (i === 0 || i === 7) continue;
-    const corpo = { duplicar_de: modelos[entSai], filial: ctx.empresa, nome, natureza, tipo, ent_sai: entSai, cli_for: cliFor, ativa: i === 16 ? 'N' : 'S', centro_custo: 0, depart: entSai === 'S' ? 1 : 2, setor: entSai === 'S' ? 1 : 2, serie1: i === 2 ? 2 : 1, serie2: 0, serie3: 0, serie4: 0, serie5: 0 };
+    const corpo = { duplicar_de: modelos[entSai], filial: ctx.empresa, nome, natureza, tipo, ent_sai: entSai, cli_for: cliFor, ativa: i === 16 ? 'N' : 'S', centro_custo: 0, depart: entSai === 'S' ? 1 : 2, setor: entSai === 'S' ? 1 : 2, serie1: i === 2 ? 2 : 1, serie2: 0, serie3: 0, serie4: 0, serie5: 0,
+      // Permuta: a transação de venda do faturamento de saída é obrigatória (a venda modelo, código 1)
+      ...(tipo === 'P' ? { trans_permuta: 1 } : {}) };
     const r = await u.api('POST', '/transacoes', corpo);
     id.transacao.push(u.idDe(r));
   }

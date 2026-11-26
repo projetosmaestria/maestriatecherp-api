@@ -1,0 +1,78 @@
+var express = require('express');
+var router = express.Router();
+var verificarjwt = require("../../middlewares/verificarjwt");
+var recibo = require("../../controllers/imobiliaria/recibo_proprietario");
+
+/* GET recibos do proprietário (Imobiliária > Recibos > Consulta recibos do proprietário) */
+router.get('/', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Lista os títulos a pagar gerados no faturamento das ordens de repasse (uma linha por título e ordem, com pré-nota e movimento definitivo de repasse da mesma ordem), com a emissão do recibo e o envio por e-mail, das empresas liberadas ao usuário (empresa do título). Devolve <code>total</code> e <code>totais.valor</code>. Exige a permissão 457.01.<br><br>
+        <b>Exemplo</b>: <code>GET /recibo_proprietario?situacao=nao_emitidos&referencia_inicio=2026-10-01</code>` */
+    /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Proprietário (razão social, fantasia ou CPF/CNPJ), documento ou código do título, número da ordem ou usuário emissor.', example: 'Cimentex' } */
+    /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'emitidos, nao_emitidos ou vazio (todos).', example: 'nao_emitidos' } */
+    /* #swagger.parameters['email'] = { in: 'query', type: 'string', description: 'S (e-mail enviado), N (não enviado) ou vazio.' } */
+    /* #swagger.parameters['proprietario'] = { in: 'query', type: 'integer', description: 'Código do proprietário (fornecedor).' } */
+    /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', description: 'Empresa do título.' } */
+    /* #swagger.parameters['referencia_inicio'] = { in: 'query', type: 'string', description: 'Mês de referência da ordem a partir de (AAAA-MM-DD).' } */
+    /* #swagger.parameters['referencia_fim'] = { in: 'query', type: 'string', description: 'Mês de referência da ordem até (AAAA-MM-DD).' } */
+    /* #swagger.parameters['ids'] = { in: 'query', type: 'string', description: 'Só estes registros (ligações, separadas por vírgula).' } */
+    /* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON), com os campos de GET /recibo_proprietario/filtros.' } */
+    /* #swagger.parameters['somente_total'] = { in: 'query', type: 'string', description: '1 para devolver só a contagem e o total.', example: '1' } */
+    /* #swagger.parameters['colunas'] = { in: 'query', type: 'string', description: 'Colunas extras da grid (devolvidas como col_<chave>).', example: 'competencia,historico' } */
+    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: [{"campo":"proprietario","ordem":"asc"}].' } */
+    /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', example: 0 } */
+    /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Padrão 100; -1 para todos.', example: 100 } */
+    recibo.index(req, res);
+});
+
+/* Rotas fixas antes de /:id */
+router.get('/filtros', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Campos, operadores e filtros prontos do filtro avançado da consulta de recibos do proprietário.` */
+    recibo.filtros(req, res);
+});
+
+router.get('/opcoes', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Empresas liberadas ao usuário, modelos de e-mail (tipo C), o limite de recibos por vez (<code>limite_lote</code>), o parâmetro <code>exigir_empresa</code> e a empresa inicial do filtro (<code>filial_inicial</code>: a do login com o parâmetro em S, senão 0 = todas).` */
+    recibo.opcoes(req, res);
+});
+
+router.get('/recibos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Dados dos recibos dos registros escolhidos, por pares ordem + proprietário (um documento por ordem, no formato de GET /ordem_repasse/:id/recibo, com <code>ids</code> em cada recibo), e <code>sem_recibo</code> (pares sem movimento). Não grava nada. 422 sem a data do pagamento ou com mais de 100 registros. Exige 457.01.` */
+    /* #swagger.parameters['ids'] = { in: 'query', type: 'string', required: true, description: 'Registros (ligações) separados por vírgula.', example: '20,21' } */
+    /* #swagger.parameters['data_pagamento'] = { in: 'query', type: 'string', required: true, description: 'Data do pagamento (AAAA-MM-DD).', example: '2026-11-25' } */
+    /* #swagger.parameters['data_faturamento'] = { in: 'query', type: 'string', description: 'Data do faturamento (padrão: a de cada ordem).' } */
+    /* #swagger.parameters['referencia'] = { in: 'query', type: 'string', description: 'Texto da referência (padrão: o de cada ordem).' } */
+    recibo.recibos(req, res);
+});
+
+router.post('/emissao', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Grava a emissão do recibo (data de hoje e usuário) nos títulos dos registros escolhidos, só os de ordem faturada (os demais voltam em <code>ignorados</code>), com a auditoria e o log do desktop. Exige 457.01.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { ids: [20, 21], lote: true, referencia: '', referencia_padrao: '' } } */
+    recibo.emissao(req, res);
+});
+
+router.get('/:id/resumo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Resumo do registro para a prévia: proprietário com contato, ordem, título a pagar e situação do recibo (emissão, usuário e envio do e-mail), mais a referência padrão do recibo. Registro de empresa não liberada: 404. Exige 457.01.` */
+    recibo.resumo(req, res);
+});
+
+router.post('/:id/enviar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Envia o recibo do registro por e-mail ao proprietário (mesmo e-mail do recibo das ordens de repasse: servidor do financeiro da empresa da ordem, modelo de e-mail ou <code>mensagem</code> e o PDF em <code>pdf</code>, base64). Sucesso grava a data do envio, com a auditoria. <code>somente_montar</code> devolve a mensagem sem enviar. 422 com e-mail inválido ou servidor não configurado. Exige 457.01.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { modelo: 0, mensagem: '', pdf: 'JVBERi0...', somente_montar: true } } */
+    recibo.enviar(req, res);
+});
+
+module.exports = router;

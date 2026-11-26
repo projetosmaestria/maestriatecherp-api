@@ -7,6 +7,7 @@ const visibilidade = require('../../utils/visibilidade_producao');
 const estoque = require('../../services/estoque/movimento');
 const lotesConsultas = require('../../services/estoque/lotes_consultas');
 const balancoEstoque = require('../../services/estoque/balanco');
+const ajusteEmpenho = require('../../services/ppcp/ajuste_empenho');
 
 /*
  * Encerramento da ordem de produção, porte do botão "Encerrar" da CONSULTA de ordens de produção do SAX desktop
@@ -20,11 +21,17 @@ const balancoEstoque = require('../../services/estoque/balanco');
  *      ajuste de empenho do desktop (lotes_series_empenho, utilizado + perdido, como MovimentarEstoqueMateriaPrima),
  *      senão pela escolha automática FIFO do desktop no PPCP (u_selectloteserie.LoteSerieAutomatico: ordem do código,
  *      até o saldo do lote no setor). Faltando lote: 422 com `lotes_necessarios` (a tela e o aplicativo pedem os lotes);
- *   2. grava o ajuste de empenho (setor, utilizado e perdido de cada componente; ULTIMO_VALOR), validado como o
- *      AjustesEmpenho.sbValidarSalvarClick (setor zerado, lote em branco com LOTE_OBRIGATORIO, INFORMA_UTILIZADO);
+ *   2. grava o ajuste de empenho (setor, utilizado e perdido de cada componente; ULTIMO_VALOR) pelo serviço único
+ *      services/ppcp/ajuste_empenho.js (o mesmo da tela PPCP > Ajuste de empenho), validado como o
+ *      AjustesEmpenho.sbValidarSalvarClick (setor zerado, INFORMA_UTILIZADO obrigatório no encerramento) e com o
+ *      perdido não menor que o já baixado no apontamento (decisões de 19/11/2026, docs/ppcp_ajuste_empenho);
  *   3. entrada (P) do produto acabado no setor do produto acabado: o único setor ativo do usuário ou o da OP (sem
  *      setor na OP, o escolhido na tela); quantidade = a da OP, menos o já encerrado parcialmente (ou o produzido
- *      na última operação); custo unitário = soma(custo × (quantidade + perdido)) / quantidade da OP;
+ *      na última operação); custo unitário = soma(custo × (utilizado + perdido)) / quantidade que ENTRA no estoque
+ *      pela OP (esta entrada + o já entrado nos encerramentos parciais), e não a quantidade da OP: com o produzido
+ *      diferente do previsto, dividir pela quantidade da OP fazia o valor do consumo não fechar com o valor da entrada
+ *      (correção de 22/11/2026, docs/ppcp_op/custo_encerramento.md; consumido por utilizado + perdido: decisão 11 de
+ *      19/11/2026). O desktop continua com custo × (previsto + perdido) / quantidade da OP;
  *   4. custo médio do produto conforme CALC_CUSTO_MEDIO_ORDEM_PRODUC (ALTERAR_AUTOMATICAMENTE, NAO_ALTERAR ou
  *      PERGUNTAR — a tela pergunta; no encerramento automático, sem pergunta, não altera) + historico_custo_produto;
  *   5. baixa (PU) de cada componente com utilizado > 0 no setor do componente (utilizado + perdido);
@@ -45,9 +52,8 @@ const PROD = () => bancoEmpresa.banco('producao');
 const numero = (v) => Number(v) || 0;
 const arred = (v, casas = 7) => Math.round(numero(v) * 10 ** casas) / 10 ** casas;
 
-class ErroEncerramento extends Error {
-	constructor(status, mensagem, extra = {}) { super(mensagem); this.status = status; this.extra = extra; }
-}
+// Os erros do serviço do ajuste (ErroAjuste) e os do encerramento respondem do mesmo jeito (status + mensagem + extra)
+class ErroEncerramento extends ajusteEmpenho.ErroAjuste {}
 
 const q = (sql, replacements, transaction) => dbPrincipal.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 const exec = (sql, replacements, transaction) => dbPrincipal.query(sql, { replacements, transaction });
@@ -62,24 +68,17 @@ function agora() {
 }
 
 async function parametros(t) {
-	const [p] = await q(`SELECT PRODUCAO_SEM_OPERACAO, CALC_CUSTO_MEDIO_ORDEM_PRODUC, SETOR_PRODUTO_ACABADO_PCP_ID,
-		INFORMA_UTILIZADO_AJUSTE_EMPENH, LOTE_OBRIGATORIO FROM ${PRI()}.parametros LIMIT 1`, {}, t);
+	const [p] = await q(`SELECT PRODUCAO_SEM_OPERACAO, CALC_CUSTO_MEDIO_ORDEM_PRODUC, SETOR_PRODUTO_ACABADO_PCP_ID FROM ${PRI()}.parametros LIMIT 1`, {}, t);
 	return {
+		...(await ajusteEmpenho.parametros(t)),
 		semOperacao: String((p && p.PRODUCAO_SEM_OPERACAO) || 'False').trim().toLowerCase() === 'true',
 		custoMedio: String((p && p.CALC_CUSTO_MEDIO_ORDEM_PRODUC) || 'PERGUNTAR').trim().toUpperCase(),
 		setorPadrao: numero(p && p.SETOR_PRODUTO_ACABADO_PCP_ID),
-		informaTodos: String((p && p.INFORMA_UTILIZADO_AJUSTE_EMPENH) || 'N').trim().toUpperCase() === 'S',
-		loteObrigatorio: String((p && p.LOTE_OBRIGATORIO) || 'N').trim().toUpperCase() === 'S',
 	};
 }
 
-/** Setores ativos que o usuário pode usar (supervisor: todos; os demais: os de setores_vendedor), como o desktop. */
-async function setoresDoUsuario(req, t) {
-	const livre = req && (req.restrito || helper.ehSupervisor(req.supervisor));
-	return q(`SELECT s.CODIGO codigo, TRIM(s.NOME) nome, s.FILIAL filial FROM ${PRI()}.setores s WHERE s.CODIGO > 0 AND s.ATIVO = 'S'
-		${livre ? '' : `AND s.CODIGO IN (SELECT sv.COD_SETOR FROM ${PUB()}.setores_vendedor sv WHERE sv.VENDEDOR = :usuario)`} ORDER BY s.NOME`,
-	{ usuario: Number(req && req.userId) || 0 }, t);
-}
+// Setores do usuário, componentes, lotes do empenho e validação do ajuste: serviço único do ajuste de empenho
+const { setoresDoUsuario, lerComponentes, lotesDoEmpenho, lotesDoComponente } = ajusteEmpenho;
 
 // Unidade de fator 1 do produto (a usada nos movimentos do PCP)
 const UNIDADE_BASE = () => `LEFT JOIN ${PUB()}.unid_prod u ON u.PRODUTO = p.CODIGO AND ROUND(u.FATOR_VAL, 6) = 1 AND ROUND(u.FATOR_QTDE, 6) = 1`;
@@ -99,17 +98,6 @@ async function lerProduto(codigo, t) {
 	return p || null;
 }
 
-async function lerComponentes(id, t, bloquear) {
-	return q(`SELECT a.ITEM item, a.PRODUTO produto, TRIM(p.DESCRICAO) descricao, a.QUANTIDADE previsto, a.UTILIZADO utilizado, a.PERDIDO perdido,
-		a.SETOR setor, a.CUSTO custo, p.CUSTO_MEDIO custo_medio, p.ULT_CUSTO ult_custo, TRIM(a.LOTE_PRODUTO) lote, p.CONTR_LOTE_SERIE lote_serie, p.MARCA marca, p.GRUPO grupo,
-		(SELECT TRIM(x.SIGLA) FROM ${PUB()}.unid_prod x WHERE x.PRODUTO = a.PRODUTO AND x.PADR_SAI = 'S' ORDER BY x.ITEM LIMIT 1) unidade,
-		u.SIGLA sigla_base, u.ITEM item_unid, u.FATOR_VAL fator_val, u.FATOR_QTDE fator_qtde
-		FROM ${PROD()}.ajuste_empenho a
-		LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = a.PRODUTO
-		${UNIDADE_BASE()}
-		WHERE a.PRODUCAO = :id ORDER BY a.ITEM, a.PRODUTO${bloquear ? ' FOR UPDATE' : ''}`, { id }, t);
-}
-
 // Quantidade de entrada do produto acabado (MovimentarEstoqueProdutoAcabado, encerramento completo)
 async function quantidadeEntrada(op, t) {
 	const somaUltima = async (soParcial) => {
@@ -126,37 +114,23 @@ async function quantidadeEntrada(op, t) {
 	return { quantidade: numero(op.QUANTIDADE), origem: 'ordem', parcial: 0 };
 }
 
+/**
+ * Custo unitário do produto acabado no encerramento: o valor consumido (soma de custo × (utilizado + perdido) do
+ * empenho) dividido pela quantidade que entra no estoque pela OP — a entrada deste encerramento mais o que já entrou
+ * nos encerramentos parciais (o mesmo custo unitário para todas as parcelas da OP). Nunca pela quantidade da OP: é a
+ * mesma coisa só quando o produzido é igual ao previsto. Sem quantidade entrando não há custo (e não há entrada).
+ * entrada = o que quantidadeEntrada() devolve ({ quantidade, parcial }).
+ */
+function custoUnitarioAcabado(consumido, entrada) {
+	const base = arred(Math.max(0, numero(entrada && entrada.quantidade)) + Math.max(0, numero(entrada && entrada.parcial)));
+	const total = numero(consumido);
+	if (!(base > 0) || !(numero(entrada && entrada.quantidade) > 0)) return { consumido: arred(total, 5), quantidade: base, unitario: 0 };
+	return { consumido: arred(total, 5), quantidade: base, unitario: arred(total / base, 5) };
+}
+
 // Balanço de inventário aberto ou encerrado depois de agora (uFuncoesEstoque.pas): serviço compartilhado de estoque
 async function bloqueioBalanco(marca, grupo, setor, t) {
 	return balancoEstoque.bloqueio({ marca, grupo, setor }, { transaction: t });
-}
-
-/** Lotes separados no ajuste de empenho do desktop (lotes_series_empenho: TIPO 1 utilizado, 2 perdido), por item. */
-async function lotesDoEmpenho(id, t) {
-	const linhas = await q(`SELECT TRIM(ITEM) item, LOTE_SERIE lote_serie, SUM(QTDE_UTILIZADO) quantidade FROM ${PRI()}.lotes_series_empenho
-		WHERE LIG_ID_PRODUCAO = :id AND QTDE_UTILIZADO > 0 GROUP BY TRIM(ITEM), LOTE_SERIE ORDER BY LOTE_SERIE`, { id }, t);
-	const mapa = new Map();
-	for (const l of linhas) {
-		const chave = String(numero(l.item));
-		if (!mapa.has(chave)) mapa.set(chave, []);
-		mapa.get(chave).push({ lote_serie: numero(l.lote_serie), quantidade: arred(l.quantidade) });
-	}
-	return mapa;
-}
-
-/**
- * Lotes de um componente que controla lote (regra pura): os informados; senão os do ajuste de empenho quando somam a
- * quantidade (utilizado + perdido); senão a escolha automática FIFO do desktop entre os lotes com saldo no setor.
- * Devolve { lotes, origem: 'informado' | 'empenho' | 'automatico' } ou { pendente: true, sugestao, falta }.
- */
-function lotesDoComponente({ total, informados, empenho, saldos }) {
-	if (Array.isArray(informados) && informados.length) return { lotes: informados, origem: 'informado' };
-	const soma = arred((empenho || []).reduce((s, l) => s + numero(l.quantidade), 0));
-	if (empenho && empenho.length && Math.abs(soma - arred(total)) < 0.000001) return { lotes: empenho, origem: 'empenho' };
-	const fifo = lotesConsultas.sugerirFifo(saldos || [], total);
-	const sugestao = fifo.sugestao.map((x) => ({ lote_serie: x.id, quantidade: x.quantidade }));
-	if (fifo.falta <= 0.000001 && sugestao.length) return { lotes: sugestao, origem: 'automatico' };
-	return { pendente: true, sugestao, falta: fifo.falta };
 }
 
 const nomeLotes = (lotes, saldos = []) => lotes.map((l) => {
@@ -174,7 +148,7 @@ async function prever(req, id) {
 	if (!op) throw new ErroEncerramento(404, `Ordem de produção ${id} não encontrada.`);
 	const [produto, componentes, setores, entrada, ops] = await Promise.all([
 		lerProduto(op.PRODUTO), lerComponentes(id), setoresDoUsuario(req), quantidadeEntrada(op),
-		q(`SELECT SITUACAO FROM ${PROD()}.apontamento WHERE PRODUCAO = :id`, { id }),
+		q(`SELECT SITUACAO FROM ${PROD()}.apontamento WHERE PRODUCAO = :id AND ID_REGISTRO = (SELECT MIN(x.ID_REGISTRO) FROM ${PROD()}.apontamento x WHERE x.COD_BARRAS = apontamento.COD_BARRAS AND x.PRODUCAO = apontamento.PRODUCAO)`, { id }),
 	]);
 	const todos = await q(`SELECT CODIGO codigo, TRIM(NOME) nome FROM ${PRI()}.setores WHERE CODIGO > 0 ORDER BY NOME`);
 	const nomeSetor = (c) => (todos.find((s) => s.codigo === numero(c)) || {}).nome || '';
@@ -194,10 +168,14 @@ async function prever(req, id) {
 		});
 		sugestoes.set(`${c.item}:${c.produto}`, { origem: r.origem || 'pendente', lotes: lista });
 	}
+	// Custo previsto do produto acabado, pela mesma conta do encerramento (o utilizado ainda não informado vale o previsto,
+	// como a tela sugere); a tela pode refazer a conta com o que o usuário digitar: consumido ÷ custo_previsto.quantidade
+	const consumidoPrevisto = componentes.reduce((s, c) => s + numero(c.custo) * ((numero(c.utilizado) || numero(c.previsto)) + numero(c.perdido)), 0);
 	return {
 		codigo: op.CODIGO, situacao: op.SITUACAO, quantidade: numero(op.QUANTIDADE),
 		produto: { codigo: op.PRODUTO, descricao: produto ? produto.DESCRICAO : '', unidade: produto ? produto.SIGLA : '', lote_serie: produto && produto.CONTR_LOTE_SERIE === 'S' },
 		entrada,
+		custo_previsto: custoUnitarioAcabado(consumidoPrevisto, entrada),
 		setor_acabado: { codigo: acabado, nome: nomeSetor(acabado), escolher: !acabado, sugestao: p.setorPadrao || null },
 		setores, todos_setores: todos,
 		componentes: componentes.map((c) => ({
@@ -210,38 +188,6 @@ async function prever(req, id) {
 		custo_medio: p.custoMedio,
 		informa_utilizado_todos: p.informaTodos,
 	};
-}
-
-/** Valida e normaliza o ajuste enviado pela tela (ou o gravado, sem ajuste). */
-function ajusteValidado(componentes, enviado, p, setoresValidos) {
-	const porChave = new Map(componentes.map((c) => [`${c.item}:${c.produto}`, c]));
-	const ajuste = componentes.map((c) => ({ ...c, utilizado: numero(c.utilizado), perdido: numero(c.perdido), setor: numero(c.setor) }));
-	if (Array.isArray(enviado)) {
-		const erros = [];
-		for (const e of enviado) {
-			const c = porChave.get(`${numero(e.item)}:${numero(e.produto)}`);
-			if (!c) { erros.push(`Componente ${e.produto} não pertence à ordem.`); continue; }
-			const alvo = ajuste.find((a) => a.item === c.item && a.produto === c.produto);
-			const util = Number(e.utilizado);
-			const perd = Number(e.perdido);
-			if (!Number.isFinite(util) || util < 0 || !Number.isFinite(perd) || perd < 0) { erros.push(`Quantidades inválidas em ${c.descricao || c.produto}.`); continue; }
-			const setor = numero(e.setor);
-			if (setor && !setoresValidos.has(setor)) { erros.push(`Setor ${setor} inválido em ${c.descricao || c.produto}.`); continue; }
-			Object.assign(alvo, { utilizado: arred(util), perdido: arred(perd), setor });
-		}
-		if (erros.length) throw new ErroEncerramento(422, erros.join(' '), { erros });
-	}
-	// Regras do AjustesEmpenho.sbValidarSalvarClick
-	if (ajuste.some((a) => !a.setor && a.utilizado !== 0)) throw new ErroEncerramento(422, 'Existem itens utilizados com o setor zerado: informe o setor de cada componente utilizado.');
-	// O componente que controla lote/série tem os lotes conferidos à parte (lotes informados, do empenho ou FIFO)
-	if (p.loteObrigatorio && ajuste.some((a) => (a.lote || '') === '' && String(a.lote_serie || '').toUpperCase() !== 'S')) {
-		throw new ErroEncerramento(422, 'Há itens com o número de lote/série em branco (parâmetro "Lote obrigatório"). Informe os lotes no ajuste de empenho do SAX desktop.');
-	}
-	const informado = p.informaTodos ? ajuste.length > 0 && ajuste.every((a) => a.utilizado > 0) : ajuste.some((a) => numero(a.previsto) > 0 && a.utilizado > 0);
-	if (!informado) throw new ErroEncerramento(422, p.informaTodos
-		? 'Para encerrar, informe a quantidade utilizada de todos os componentes (parâmetro "Informar o utilizado de todos os itens no ajuste de empenho").'
-		: 'Para encerrar, informe a quantidade utilizada de pelo menos um componente.');
-	return ajuste;
 }
 
 /**
@@ -261,7 +207,10 @@ async function encerrar(producaoId, opcoes = {}) {
 			if (!op.INICIO || String(op.INICIO).startsWith('0000')) throw new ErroEncerramento(422, 'Informe a data de início da ordem antes de encerrar.');
 
 			// Operações (PRODUCAO_SEM_OPERACAO)
-			const operacoes = await q(`SELECT ID_REGISTRO id, TRIM(COD_BARRAS) cod_barras, SITUACAO situacao FROM ${PROD()}.apontamento WHERE PRODUCAO = :id FOR UPDATE`, { id }, t);
+			// Uma linha por operação (o cabeçalho, a primeira): o apontamento em lote antigo do painel gravava uma linha por evento
+			// (início, pausa, perda...), que não é operação e não pode impedir o encerramento
+			const operacoes = await q(`SELECT ID_REGISTRO id, TRIM(COD_BARRAS) cod_barras, SITUACAO situacao FROM ${PROD()}.apontamento WHERE PRODUCAO = :id
+				AND ID_REGISTRO = (SELECT MIN(x.ID_REGISTRO) FROM ${PROD()}.apontamento x WHERE x.COD_BARRAS = apontamento.COD_BARRAS AND x.PRODUCAO = apontamento.PRODUCAO) FOR UPDATE`, { id }, t);
 			const abertas = operacoes.filter((o) => String(o.situacao).trim().toUpperCase() !== 'FINALIZADO');
 			if (!p.semOperacao) {
 				if (!operacoes.length) throw new ErroEncerramento(409, 'Não foi encontrada nenhuma operação para esta ordem de produção. Para encerrar sem operações, o parâmetro "Encerrar a ordem com operações em aberto" precisa estar em "Sim" (Parâmetros > Parâmetros do sistema).');
@@ -272,9 +221,10 @@ async function encerrar(producaoId, opcoes = {}) {
 			if (!produto) throw new ErroEncerramento(422, `O produto ${op.PRODUTO} da ordem não está cadastrado.`);
 			const componentes = await lerComponentes(id, t, true);
 
-			// Ajuste de empenho
+			// Ajuste de empenho (serviço único; o perdido não fica menor que o já baixado como perda no apontamento)
 			const setoresValidos = new Set((await q(`SELECT CODIGO FROM ${PRI()}.setores WHERE CODIGO > 0`, {}, t)).map((s) => numero(s.CODIGO)));
-			const ajuste = ajusteValidado(componentes, enviado, p, setoresValidos);
+			const baixadasPerda = await ajusteEmpenho.perdasBaixadas(id, t);
+			const ajuste = ajusteEmpenho.ajusteValidado(componentes, enviado, p, setoresValidos, { modo: 'encerrar', baixadas: baixadasPerda });
 			// Setor trocado na tela precisa ser um setor do usuário (setores_vendedor), como a busca de setor do desktop
 			const meusSetores = await setoresDoUsuario(req, t);
 			const meus = new Set(meusSetores.map((s) => s.codigo));
@@ -292,13 +242,17 @@ async function encerrar(producaoId, opcoes = {}) {
 
 			// Balanço de inventário (produto acabado e componentes)
 			const baixas = ajuste.filter((a) => a.utilizado > 0);
+			// Perdas já baixadas no apontamento (services/ppcp/apontamento.registrarPerda: PU com a chave da OP, o item do empenho e
+			// COMPLEMENTO 'Perda no apontamento...', somadas também ao PERDIDO do empenho): descontadas para não baixar duas vezes
+			const totalBaixa = (a) => Math.max(0, arred(a.utilizado + a.perdido - (baixadasPerda.get(`${numero(a.item)}:${numero(a.produto)}`) || 0)));
 			for (const [marca, grupo, s] of [[produto.MARCA, produto.GRUPO, setor], ...baixas.map((a) => [a.marca, a.grupo, a.setor])]) {
 				const msg = await bloqueioBalanco(marca, grupo, s, t);
 				if (msg) throw new ErroEncerramento(409, msg);
 			}
 
 			// 1a. lotes/séries do produto acabado e dos componentes (validados de novo pela rotina única ao movimentar)
-			const { quantidade: qtdEntrada } = await quantidadeEntrada(op, t);
+			const entrada = await quantidadeEntrada(op, t);
+			const qtdEntrada = entrada.quantidade;
 			const pendentes = [];
 			const acabadoControla = String(produto.CONTR_LOTE_SERIE || '').toUpperCase() === 'S' && qtdEntrada > 0;
 			const listaAcabado = Array.isArray(lotesAcabado) ? lotesAcabado : [];
@@ -311,7 +265,8 @@ async function encerrar(producaoId, opcoes = {}) {
 			const lotesBaixa = new Map();
 			for (const a of baixas) {
 				if (String(a.lote_serie || '').toUpperCase() !== 'S') continue;
-				const total = arred(a.utilizado + a.perdido);
+				const total = totalBaixa(a);
+				if (!(total > 0)) continue;
 				const saldos = await lotesConsultas.saldosNoSetor(a.produto, a.setor, t);
 				const r = lotesDoComponente({ total, informados: informados.get(`${a.item}:${a.produto}`), empenho: empenho.get(String(numero(a.item))), saldos });
 				if (r.pendente) {
@@ -328,18 +283,15 @@ async function encerrar(producaoId, opcoes = {}) {
 				throw new ErroEncerramento(422, `Para encerrar, informe ${partes.join('; ')}.`, { lotes_necessarios: pendentes, producao: id });
 			}
 
-			// 2. grava o ajuste de empenho
-			for (const a of ajuste) {
-				await exec(`UPDATE ${PROD()}.ajuste_empenho ae SET ae.SETOR = :setor, ae.UTILIZADO = :utilizado, ae.PERDIDO = :perdido,
-					ae.ULTIMO_VALOR = :utilizado - (SELECT COALESCE(SUM(m.QUANTIDADE), 0) FROM ${PRI()}.mvto_produtos m WHERE m.CHAVE_MVTO = :id AND m.PRODUTO = :produto AND m.TIPO = 'PU' AND m.LOTE_MONTAGEM_ID IS NULL)
-					WHERE ae.PRODUCAO = :id AND ae.PRODUTO = :produto AND ae.ITEM = :item`,
-				{ setor: a.setor, utilizado: a.utilizado, perdido: a.perdido, id, produto: a.produto, item: a.item }, t);
-			}
+			// 2. grava o ajuste de empenho (por OP + ITEM + PRODUTO, serviço único)
+			for (const a of ajuste) await ajusteEmpenho.gravarLinha(id, a, t);
 
-			// 3. entrada do produto acabado
-			const [custo] = await q(`SELECT COALESCE(SUM(pp.CUSTO * (pp.QUANTIDADE + pp.PERDIDO)) / NULLIF(o.QUANTIDADE, 0), 0) custo
-				FROM ${PROD()}.ajuste_empenho pp JOIN ${PROD()}.producoes o ON o.CODIGO = pp.PRODUCAO WHERE pp.PRODUCAO = :id`, { id }, t);
-			const custoParcial = arred(custo && custo.custo, 5);
+			// 3. entrada do produto acabado; custo pelo consumido de fato: utilizado + perdido (decisão 11 de 19/11/2026),
+			// dividido pela quantidade que entra no estoque (não pela quantidade da OP: correção de 22/11/2026)
+			const [custo] = await q(`SELECT COALESCE(SUM(pp.CUSTO * (pp.UTILIZADO + pp.PERDIDO)), 0) consumido
+				FROM ${PROD()}.ajuste_empenho pp WHERE pp.PRODUCAO = :id`, { id }, t);
+			const custoAcabado = custoUnitarioAcabado(custo && custo.consumido, entrada);
+			const custoParcial = custoAcabado.unitario;
 			const fatorAcabado = numero(produto.FATOR_QTDE) || 1;
 			const movimentos = [];
 			const lotesUsados = [];
@@ -381,7 +333,8 @@ async function encerrar(producaoId, opcoes = {}) {
 			// 5. baixa dos componentes no setor de cada um
 			for (const a of baixas) {
 				const fm = numero(a.fator_qtde) || 1;
-				const total = arred(a.utilizado + a.perdido);
+				const total = totalBaixa(a);
+				if (!(total > 0)) continue; // tudo já baixado como perda no apontamento
 				// Valor da baixa: o custo médio do componente no momento do encerramento
 				const g = await estoque.movimentar({
 					chave: id, item: a.item, tipo: 'PU', entSai: 'S', produto: a.produto, setor: a.setor, quantidade: total,
@@ -410,7 +363,7 @@ async function encerrar(producaoId, opcoes = {}) {
 				await exec(`UPDATE ${PROD()}.operacao_producao SET SITUACAO = 'FINALIZADA' WHERE PRODUCAO = :id AND COD_BARRAS IN (:barras)`,
 					{ id, barras: abertas.map((o) => o.cod_barras) }, t);
 			}
-			return { op, movimentos, custoMedio, ajuste, componentes, abertas, setor, lotesUsados };
+			return { op, movimentos, custoMedio, ajuste, componentes, abertas, setor, lotesUsados, custoAcabado };
 		});
 
 		if (req) {
@@ -434,9 +387,10 @@ async function encerrar(producaoId, opcoes = {}) {
 		return {
 			sucesso: true, mensagem: `Ordem de produção ${id} encerrada.`, movimentosEstoque: resultado.movimentos.length,
 			movimentos: resultado.movimentos, custoMedioAlterado: !!resultado.custoMedio, setorAcabado: resultado.setor, lotes: resultado.lotesUsados,
+			custoAcabado: resultado.custoAcabado,
 		};
 	} catch (erro) {
-		if (erro instanceof ErroEncerramento) return { sucesso: false, status: erro.status, mensagem: erro.message, ...erro.extra };
+		if (erro instanceof ajusteEmpenho.ErroAjuste) return { sucesso: false, status: erro.status, mensagem: erro.message, ...erro.extra };
 		if (erro instanceof estoque.ErroEstoque) return { sucesso: false, status: erro.status, mensagem: erro.message, erros: erro.problemas };
 		throw erro;
 	}
@@ -449,7 +403,7 @@ async function previaHttp(req, res) {
 		if (!(await visibilidade.liberada(req, id, { proprias: true }))) return res.status(404).json({ message: `Ordem de produção ${req.params.id} não encontrada.` });
 		res.json(await prever(req, id));
 	} catch (erro) {
-		if (erro instanceof ErroEncerramento) return res.status(erro.status).json({ message: erro.message });
+		if (erro instanceof ajusteEmpenho.ErroAjuste) return res.status(erro.status).json({ message: erro.message });
 		console.error('Erro ao preparar o encerramento da ordem de produção:', erro);
 		res.status(500).json({ message: 'Não foi possível carregar o encerramento agora.' });
 	}
@@ -479,4 +433,4 @@ async function encerrarHttp(req, res) {
 	}
 }
 
-module.exports = { encerrar, prever, previaHttp, encerrarHttp, quantidadeEntrada, lerOp, ErroEncerramento, lotesDoComponente };
+module.exports = { encerrar, prever, previaHttp, encerrarHttp, quantidadeEntrada, custoUnitarioAcabado, lerOp, ErroEncerramento, lotesDoComponente };

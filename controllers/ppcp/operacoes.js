@@ -4,7 +4,6 @@ const Op = Sequelize.Op;
 const Operacoes = require('../../models/ppcp/operacoes');
 const ItemOperacao = require('../../models/ppcp/itemoperacao');
 const helper = require('../../utils/helper.util');
-const estoqueMovimento = require('../../services/estoque/movimento');
 
 // Cadastro de roteiros de produção (operacoes + itemoperacao): regras, validação (422), exclusão (409) e auditoria
 // ficam em ./roteiro.js; aqui só a ligação com as rotas /operacoes de sempre.
@@ -44,35 +43,16 @@ module.exports.painel = async function (req, res) {
             `SELECT CODIGO, DESCRICAO, CELULA_TRAB FROM maquinas ORDER BY DESCRICAO ASC;`
         );
 
-        // Busca motivos de perda cadastrados
+        // Motivos de perda ativos (PPCP > Cadastros > Motivos de perda): a lista é para informar novas perdas. As tabelas
+        // motivo_perda/apon_perda/apon_retalho vêm de scripts_banco/script_ppcp_apontamento.sql (não são criadas aqui)
         let motivosPerdaDb = [];
         try {
             const [motivos] = await dbProducao.query(
-                // Só motivos ativos (PPCP > Cadastros > Motivos de perda): a lista é para informar novas perdas
                 `SELECT CODIGO, DESCRICAO FROM motivo_perda${(await require('../../services/ppcp/roteiro').temColuna('motivo_perda', 'ATIVO')) ? " WHERE COALESCE(ATIVO, 'S') <> 'N'" : ''} ORDER BY DESCRICAO ASC;`
             );
             motivosPerdaDb = motivos || [];
         } catch (eMotivo) {
-            try {
-                await dbProducao.query(`
-                    CREATE TABLE IF NOT EXISTS motivo_perda (
-                        CODIGO INT AUTO_INCREMENT PRIMARY KEY,
-                        DESCRICAO VARCHAR(255) NOT NULL
-                    );
-                `);
-                await dbProducao.query(`
-                    CREATE TABLE IF NOT EXISTS apon_perda (
-                      ITEM int(11) NOT NULL DEFAULT '0',
-                      PRODUCAO int(11) NOT NULL DEFAULT '0' COMMENT 'produção',
-                      PRODUTO_ORIGINAL int(11) NOT NULL DEFAULT '0' COMMENT 'produto que gerou a perda',
-                      PRODUTO_PERDA int(11) NOT NULL DEFAULT '0' COMMENT 'Produto da perda',
-                      QTDE double DEFAULT '0' COMMENT 'Quantidade perdida',
-                      LOTE varchar(255) DEFAULT NULL COMMENT 'Lote de produção',
-                      MOTIVO int(11) DEFAULT NULL,
-                      PRIMARY KEY (PRODUCAO, ITEM)
-                    ) ENGINE=InnoDB DEFAULT CHARSET=latin1;
-                `);
-            } catch (errSync) {}
+            console.error('[OPERACOES CONTROLLER] Motivos de perda indisponíveis (aplique scripts_banco/script_ppcp_apontamento.sql):', eMotivo.message);
         }
 
         // Limita a busca das últimas operações para alta performance (padrão 500)
@@ -340,6 +320,10 @@ module.exports.painel = async function (req, res) {
             return {
                 id: helper.verificarCodificarPk(row.ID),
                 codigo_original: row.ID,
+                // Número da OP (producoes.CODIGO) e código da produção: "Imprimir etiqueta" e "Abrir a OP" do Kanban
+                producao: row.PRODUCAO || null,
+                cod_producao: row.COD_PRODUCAO || null,
+                recurso: row.RECURSO_NOME || null,
                 cell: strCelCode,
                 cellId: codCel,
                 cellName: strCelName,
@@ -398,797 +382,9 @@ module.exports.painel = async function (req, res) {
     }
 };
 
-// Executa o apontamento em lote das operações selecionadas
-module.exports.apontamentoLote = async function (req, res) {
-    try {
-        const dbProducao = require('../../databases/sq_producao');
-        const { ids, tipo, observacao, maquinaId, maquinasPorOp, perdasPorOp, perdasEngenharia, retalhosEngenharia } = req.body;
-
-        if (!ids || !Array.isArray(ids) || ids.length === 0) {
-            return res.status(400).json({ success: false, message: 'Nenhuma operação selecionada.' });
-        }
-
-        const idsDecodificados = ids.map(id => helper.verificarDecodificarPk(id));
-        // Só operações de OPs das empresas liberadas
-        if (!(await visibilidade.operacoesLiberadas(req, idsDecodificados))) {
-            return res.status(404).json({ success: false, message: 'Operação não encontrada.' });
-        }
-
-        // Retalho entra no estoque (P, entrada) no setor do produto acabado da OP ou, sem ele, no setor padrão de
-        // produção (setores.PADRAO_PRODUCAO = 'X', como TCAD.SetorProducao do desktop). Sem setor, nada é gravado (422).
-        const setoresRetalho = new Map();
-        const avisosRetalho = [];
-        if (tipo === 'FIM' && Array.isArray(retalhosEngenharia)) {
-            const dbPri = require('../../databases/sq_principal');
-            const [padrao] = await dbPri.query(`SELECT CODIGO FROM setores WHERE PADRAO_PRODUCAO = 'X' AND ATIVO = 'S' ORDER BY CODIGO LIMIT 1`, { type: Sequelize.QueryTypes.SELECT });
-            for (const r of retalhosEngenharia) {
-                const opRet = helper.verificarDecodificarPk(r && r.opId);
-                if (!opRet || !(parseFloat(r.quantidade) > 0)) continue;
-                const [linha] = await dbProducao.query(`SELECT p.CODIGO, IFNULL(p.SETOR_PRODUTO_ACABADO_ID, 0) SETOR FROM operacao_producao op JOIN producoes p ON p.CODIGO = op.PRODUCAO WHERE op.ID = ? LIMIT 1`,
-                    { replacements: [opRet], type: Sequelize.QueryTypes.SELECT });
-                const setorRet = (linha && Number(linha.SETOR)) || (padrao && Number(padrao.CODIGO)) || 0;
-                if (linha && !setorRet) {
-                    return res.status(422).json({ success: false, message: `A ordem de produção ${linha.CODIGO} não tem setor do produto acabado e não há setor padrão de produção: o retalho não tem onde entrar no estoque. Informe o setor na ordem (ou marque um setor padrão de produção) e aponte de novo. Nada foi gravado.` });
-                }
-                setoresRetalho.set(String(opRet), setorRet);
-            }
-        }
-
-        // 1. Atualização individual de máquina por operação (quando enviada no modal)
-        if (maquinasPorOp && typeof maquinasPorOp === 'object' && Object.keys(maquinasPorOp).length > 0) {
-            for (const [opIdKey, codMaquinaVal] of Object.entries(maquinasPorOp)) {
-                const decOpId = helper.verificarDecodificarPk(opIdKey);
-                if (!decOpId) continue;
-
-                const [opRows] = await dbProducao.query(
-                    `SELECT COD_RECURSO FROM operacao_producao WHERE ID = ? LIMIT 1`,
-                    { replacements: [decOpId] }
-                );
-
-                const codRecursoAtual = (opRows && opRows.length > 0) ? opRows[0].COD_RECURSO : null;
-
-                if (codMaquinaVal !== undefined && codMaquinaVal !== null && codMaquinaVal !== '') {
-                    const codMaquina = parseInt(codMaquinaVal);
-                    if (!isNaN(codMaquina) && codMaquina > 0) {
-                        // Verifica se já existe um recurso cadastrado com essa máquina
-                        const [recExistente] = await dbProducao.query(
-                            `SELECT CODIGO FROM recursos WHERE COD_TIPO = ? LIMIT 1`,
-                            { replacements: [codMaquina] }
-                        );
-
-                        if (recExistente && recExistente.length > 0) {
-                            await dbProducao.query(
-                                `UPDATE operacao_producao SET COD_RECURSO = ? WHERE ID = ?`,
-                                { replacements: [recExistente[0].CODIGO, decOpId] }
-                            );
-                        } else if (codRecursoAtual) {
-                            await dbProducao.query(
-                                `UPDATE recursos SET COD_TIPO = ? WHERE CODIGO = ?`,
-                                { replacements: [codMaquina, codRecursoAtual] }
-                            );
-                        }
-
-                        // Sincroniza a célula de trabalho da máquina apenas se a operação ainda não possuir célula definida
-                        const [maqRows] = await dbProducao.query(
-                            `SELECT CELULA_TRAB FROM maquinas WHERE CODIGO = ? LIMIT 1`,
-                            { replacements: [codMaquina] }
-                        );
-                        if (maqRows && maqRows.length > 0 && maqRows[0].CELULA_TRAB) {
-                            await dbProducao.query(
-                                `UPDATE operacao_producao SET COD_CELULA_TER = ? WHERE ID = ? AND (COD_CELULA_TER IS NULL OR COD_CELULA_TER = 0)`,
-                                { replacements: [maqRows[0].CELULA_TRAB, decOpId] }
-                            );
-                        }
-                    }
-                } else if (codMaquinaVal === '' || codMaquinaVal === null) {
-                    if (codRecursoAtual) {
-                        await dbProducao.query(
-                            `UPDATE recursos SET COD_TIPO = NULL WHERE CODIGO = ?`,
-                            { replacements: [codRecursoAtual] }
-                        );
-                    }
-                }
-            }
-        } else if (maquinaId !== undefined) {
-            // 2. Fallback: se fornecida uma máquina única para todas as operações
-            const [recursosRows] = await dbProducao.query(
-                `SELECT DISTINCT COD_RECURSO FROM operacao_producao WHERE ID IN (?) AND COD_RECURSO IS NOT NULL AND COD_RECURSO > 0`,
-                { replacements: [idsDecodificados] }
-            );
-
-            if (recursosRows && recursosRows.length > 0) {
-                const codRecursos = recursosRows.map(r => r.COD_RECURSO);
-                const codMaquina = parseInt(maquinaId);
-
-                if (!isNaN(codMaquina) && codMaquina > 0) {
-                    await dbProducao.query(
-                        `UPDATE recursos SET COD_TIPO = ? WHERE CODIGO IN (?)`,
-                        { replacements: [codMaquina, codRecursos] }
-                    );
-                } else if (maquinaId === "" || maquinaId === null) {
-                    await dbProducao.query(
-                        `UPDATE recursos SET COD_TIPO = NULL WHERE CODIGO IN (?)`,
-                        { replacements: [codRecursos] }
-                    );
-                }
-            }
-        }
-
-        let novaSituacao = 'EM ANDAMENTO';
-        if (tipo === 'PAUSA') novaSituacao = 'PAUSADO';
-        if (tipo === 'FIM') novaSituacao = 'FINALIZADA';
-
-        const dataAtual = new Date();
-        const pad = (n) => String(n).padStart(2, '0');
-        const dataStr = `${dataAtual.getFullYear()}-${pad(dataAtual.getMonth() + 1)}-${pad(dataAtual.getDate())} ${pad(dataAtual.getHours())}:${pad(dataAtual.getMinutes())}:${pad(dataAtual.getSeconds())}`;
-
-        // Atualiza a situação na tabela operacao_producao
-        if (tipo === 'INICIO') {
-            // Bloqueia o apontamento de início apenas para operações que já foram iniciadas ou estão em andamento/finalizadas
-            const [opsJaIniciadas] = await dbProducao.query(
-                `SELECT ID FROM operacao_producao WHERE ID IN (?) AND UPPER(TRIM(SITUACAO)) IN ('EM ANDAMENTO', 'EM_ANDAMENTO', 'INICIADA', 'INICIADO', 'FINALIZADA', 'FINALIZADO')`,
-                { replacements: [idsDecodificados] }
-            );
-
-            if (opsJaIniciadas && opsJaIniciadas.length > 0) {
-                return res.status(400).json({
-                    success: false,
-                    message: `Não é possível apontar Início para operações que já estão em andamento (${opsJaIniciadas.length} operação(ões) selecionada(s)).`
-                });
-            }
-
-            await dbProducao.query(
-                `UPDATE operacao_producao SET SITUACAO = ?, DATA_INICIO = ? WHERE ID IN (?)`,
-                { replacements: [novaSituacao, dataStr, idsDecodificados] }
-            );
-
-            // Sincroniza a data de início da ordem de produção na tabela producoes se ainda não iniciada
-            try {
-                const [prodsAfetadas] = await dbProducao.query(
-                    `SELECT DISTINCT PRODUCAO FROM operacao_producao WHERE ID IN (?)`,
-                    { replacements: [idsDecodificados] }
-                );
-                for (const pRow of prodsAfetadas) {
-                    if (!pRow.PRODUCAO) continue;
-                    await dbProducao.query(
-                        `UPDATE producoes SET INICIO = ? WHERE CODIGO = ? AND (INICIO IS NULL OR INICIO = '0000-00-00 00:00:00')`,
-                        { replacements: [dataStr, pRow.PRODUCAO] }
-                    );
-                }
-            } catch (eProdInicio) {}
-        } else if (tipo === 'FIM') {
-            await dbProducao.query(
-                `UPDATE operacao_producao SET SITUACAO = ?, DATA_FIM = ? WHERE ID IN (?)`,
-                { replacements: [novaSituacao, dataStr, idsDecodificados] }
-            );
-
-            // Se a operação foi finalizada sem início prévio, garante que DATA_INICIO não fique nula
-            await dbProducao.query(
-                `UPDATE operacao_producao SET DATA_INICIO = ? WHERE ID IN (?) AND (DATA_INICIO IS NULL OR DATA_INICIO = '0000-00-00 00:00:00')`,
-                { replacements: [dataStr, idsDecodificados] }
-            );
-
-            // Sincroniza o término da ordem de produção em producoes se todas as operações da OP estiverem finalizadas
-            try {
-                const [prodsAfetadas] = await dbProducao.query(
-                    `SELECT DISTINCT PRODUCAO FROM operacao_producao WHERE ID IN (?)`,
-                    { replacements: [idsDecodificados] }
-                );
-                for (const pRow of prodsAfetadas) {
-                    if (!pRow.PRODUCAO) continue;
-                    const [opsPendentes] = await dbProducao.query(
-                        `SELECT ID FROM operacao_producao WHERE PRODUCAO = ? AND UPPER(TRIM(SITUACAO)) NOT IN ('FINALIZADA', 'FINALIZADO', 'CONCLUÍDA', 'CONCLUIDA', 'CONCLUIDO', 'FIM') LIMIT 1`,
-                        { replacements: [pRow.PRODUCAO] }
-                    );
-                    if (!opsPendentes || opsPendentes.length === 0) {
-                        await dbProducao.query(
-                            `UPDATE producoes SET TERMINO = ?, SITUACAO = 'E' WHERE CODIGO = ?`,
-                            { replacements: [dataStr, pRow.PRODUCAO] }
-                        );
-                    }
-                }
-            } catch (eProdTermino) {}
-        } else {
-            await dbProducao.query(
-                `UPDATE operacao_producao SET SITUACAO = ? WHERE ID IN (?)`,
-                { replacements: [novaSituacao, idsDecodificados] }
-            );
-        }
-
-        // Insere os registros de log de apontamento para cada operação
-        for (const opId of idsDecodificados) {
-            const [opRow] = await dbProducao.query(
-                `SELECT PRODUCAO, COD_BARRAS, OPERACAO, TEMPO_PREV FROM operacao_producao WHERE ID = ? LIMIT 1`,
-                { replacements: [opId] }
-            );
-
-            if (opRow && opRow.length > 0) {
-                const itemOp = opRow[0];
-                const dataFormatada = dataStr.slice(0, 10);
-                const horaFormatada = dataStr.slice(11, 19);
-
-                await dbProducao.query(
-                    `INSERT INTO apontamento (PRODUCAO, ITEM, COD_BARRAS, OPERACAO, DATA_INICIO, HORA_INICIO, SITUACAO, OPERACAO_PRODUCAO_ID)
-                     VALUES (?, 1, ?, ?, ?, ?, ?, ?)`,
-                    {
-                        replacements: [
-                            itemOp.PRODUCAO,
-                            itemOp.COD_BARRAS || '',
-                            itemOp.OPERACAO || 0,
-                            dataFormatada,
-                            horaFormatada,
-                            novaSituacao,
-                            opId
-                        ]
-                    }
-                );
-            }
-        }
-
-        const retalhosProcessados = [];
-
-        // Se for conclusão (FIM) e houver perdas da engenharia apontadas
-        if (tipo === 'FIM') {
-            if (perdasEngenharia && Array.isArray(perdasEngenharia) && perdasEngenharia.length > 0) {
-                for (const perdaItem of perdasEngenharia) {
-                    const decOpId = helper.verificarDecodificarPk(perdaItem.opId);
-                    const produtoPerda = parseInt(perdaItem.produtoPerda);
-                    const qtdPerdida = parseFloat(perdaItem.quantidade) || 0;
-                    const codMotivo = parseInt(perdaItem.motivoId);
-
-                    if (!decOpId || !produtoPerda || qtdPerdida <= 0 || !codMotivo) continue;
-
-                    let descMotivo = '';
-                    try {
-                        const [mRow] = await dbProducao.query(
-                            `SELECT DESCRICAO FROM motivo_perda WHERE CODIGO = ? LIMIT 1`,
-                            { replacements: [codMotivo] }
-                        );
-                        if (mRow && mRow.length > 0) {
-                            descMotivo = mRow[0].DESCRICAO;
-                        }
-                    } catch (eM) {}
-
-                    let producaoNum = 0;
-                    let produtoOriginal = 0;
-                    let loteProducao = null;
-                    let codBarrasOp = '';
-                    let codOperacao = 0;
-
-                    try {
-                        const [opRowPerda] = await dbProducao.query(
-                            `SELECT op.PRODUCAO, op.COD_BARRAS, op.OPERACAO, p.PRODUTO, p.LOTE
-                             FROM operacao_producao op
-                             LEFT JOIN producoes p ON p.CODIGO = op.PRODUCAO
-                             WHERE op.ID = ? LIMIT 1`,
-                            { replacements: [decOpId] }
-                        );
-                        if (opRowPerda && opRowPerda.length > 0) {
-                            const pItem = opRowPerda[0];
-                            producaoNum = pItem.PRODUCAO || 0;
-                            produtoOriginal = pItem.PRODUTO || 0;
-                            loteProducao = pItem.LOTE || null;
-                            codBarrasOp = pItem.COD_BARRAS || '';
-                            codOperacao = pItem.OPERACAO || 0;
-                        }
-                    } catch (eOpData) {}
-
-                    if (producaoNum > 0) {
-                        try {
-                            const [itemRows] = await dbProducao.query(
-                                `SELECT COALESCE(MAX(ITEM), 0) + 1 AS PROX_ITEM FROM apon_perda WHERE PRODUCAO = ?`,
-                                { replacements: [producaoNum] }
-                            );
-                            const proxItem = (itemRows && itemRows.length > 0 && itemRows[0].PROX_ITEM) ? parseInt(itemRows[0].PROX_ITEM) : 1;
-
-                            await dbProducao.query(
-                                `INSERT INTO apon_perda (ITEM, PRODUCAO, PRODUTO_ORIGINAL, PRODUTO_PERDA, QTDE, LOTE, MOTIVO)
-                                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-                                {
-                                    replacements: [
-                                        proxItem,
-                                        producaoNum,
-                                        produtoOriginal,
-                                        produtoPerda,
-                                        qtdPerdida,
-                                        loteProducao,
-                                        codMotivo
-                                    ]
-                                }
-                            );
-                        } catch (eAponPerda) {
-                            console.error('[OPERACOES CONTROLLER] Erro ao gravar em apon_perda:', eAponPerda);
-                        }
-
-                        let descComponente = `Item ${produtoPerda}`;
-                        try {
-                            const ProdutoModel = require('../../models/compra/produto');
-                            const prodData = await ProdutoModel.findOne({ where: { codigo: produtoPerda }, attributes: ['descricao'], raw: true });
-                            if (prodData && prodData.descricao) {
-                                descComponente = prodData.descricao;
-                            }
-                        } catch (eProdDesc) {}
-
-                        try {
-                            const dataFmt = dataStr.slice(0, 10);
-                            const horaFmt = dataStr.slice(11, 19);
-                            await dbProducao.query(
-                                `INSERT INTO apontamento (PRODUCAO, ITEM, COD_BARRAS, OPERACAO, DATA_INICIO, HORA_INICIO, SITUACAO, OPERACAO_PRODUCAO_ID)
-                                 VALUES (?, 1, ?, ?, ?, ?, ?, ?)`,
-                                {
-                                    replacements: [
-                                        producaoNum,
-                                        codBarrasOp,
-                                        codOperacao,
-                                        dataFmt,
-                                        horaFmt,
-                                        `PERDA ENGENHARIA: ${produtoPerda} (${descComponente}) - Motivo: ${descMotivo || codMotivo} (Qtd: ${qtdPerdida})`,
-                                        decOpId
-                                    ]
-                                }
-                            );
-                        } catch (eApLog) {}
-                    }
-                }
-            } else if (perdasPorOp && typeof perdasPorOp === 'object') {
-                // Compatibilidade legada para apontamento direto
-                for (const opId of idsDecodificados) {
-                    const encId = helper.verificarCodificarPk(opId);
-                    const perdaInfo = perdasPorOp[opId] || perdasPorOp[encId];
-                    if (!perdaInfo) continue;
-
-                    let codMotivo = null;
-                    let qtdPerdida = 1;
-
-                    if (typeof perdaInfo === 'object') {
-                        codMotivo = perdaInfo.motivoId ? parseInt(perdaInfo.motivoId) : null;
-                        if (perdaInfo.quantidade) qtdPerdida = parseFloat(perdaInfo.quantidade) || 1;
-                    } else if (perdaInfo !== '' && perdaInfo !== null) {
-                        codMotivo = parseInt(perdaInfo);
-                    }
-
-                    if (codMotivo && !isNaN(codMotivo) && codMotivo > 0) {
-                        let descMotivo = '';
-                        try {
-                            const [mRow] = await dbProducao.query(
-                                `SELECT DESCRICAO FROM motivo_perda WHERE CODIGO = ? LIMIT 1`,
-                                { replacements: [codMotivo] }
-                            );
-                            if (mRow && mRow.length > 0) {
-                                descMotivo = mRow[0].DESCRICAO;
-                            }
-                        } catch (eM) {}
-
-                        let producaoNum = 0;
-                        let produtoCod = 0;
-                        let loteProducao = null;
-                        let codBarrasOp = '';
-                        let codOperacao = 0;
-
-                        try {
-                            const [opRowPerda] = await dbProducao.query(
-                                `SELECT op.PRODUCAO, op.COD_BARRAS, op.OPERACAO, p.PRODUTO, p.LOTE
-                                 FROM operacao_producao op
-                                 LEFT JOIN producoes p ON p.CODIGO = op.PRODUCAO
-                                 WHERE op.ID = ? LIMIT 1`,
-                                { replacements: [opId] }
-                            );
-                            if (opRowPerda && opRowPerda.length > 0) {
-                                const pItem = opRowPerda[0];
-                                producaoNum = pItem.PRODUCAO || 0;
-                                produtoCod = pItem.PRODUTO || 0;
-                                loteProducao = pItem.LOTE || null;
-                                codBarrasOp = pItem.COD_BARRAS || '';
-                                codOperacao = pItem.OPERACAO || 0;
-                            }
-                        } catch (eOpData) {}
-
-                        if (producaoNum > 0) {
-                            try {
-                                const [itemRows] = await dbProducao.query(
-                                    `SELECT COALESCE(MAX(ITEM), 0) + 1 AS PROX_ITEM FROM apon_perda WHERE PRODUCAO = ?`,
-                                    { replacements: [producaoNum] }
-                                );
-                                const proxItem = (itemRows && itemRows.length > 0 && itemRows[0].PROX_ITEM) ? parseInt(itemRows[0].PROX_ITEM) : 1;
-
-                                await dbProducao.query(
-                                    `INSERT INTO apon_perda (ITEM, PRODUCAO, PRODUTO_ORIGINAL, PRODUTO_PERDA, QTDE, LOTE, MOTIVO)
-                                     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-                                    {
-                                        replacements: [
-                                            proxItem,
-                                            producaoNum,
-                                            produtoCod,
-                                            produtoCod,
-                                            qtdPerdida,
-                                            loteProducao,
-                                            codMotivo
-                                        ]
-                                    }
-                                );
-                            } catch (eAponPerda) {
-                                console.error('[OPERACOES CONTROLLER] Erro ao gravar em apon_perda:', eAponPerda);
-                            }
-
-                            try {
-                                const dataFmt = dataStr.slice(0, 10);
-                                const horaFmt = dataStr.slice(11, 19);
-                                await dbProducao.query(
-                                    `INSERT INTO apontamento (PRODUCAO, ITEM, COD_BARRAS, OPERACAO, DATA_INICIO, HORA_INICIO, SITUACAO, OPERACAO_PRODUCAO_ID)
-                                     VALUES (?, 1, ?, ?, ?, ?, ?, ?)`,
-                                    {
-                                        replacements: [
-                                            producaoNum,
-                                            codBarrasOp,
-                                            codOperacao,
-                                            dataFmt,
-                                            horaFmt,
-                                            `PERDA: ${descMotivo || codMotivo} (Qtd: ${qtdPerdida})`,
-                                            opId
-                                        ]
-                                    }
-                                );
-                            } catch (eApLog) {}
-                        }
-                    }
-                }
-            }
-
-            // Se houver retalhos referenciando a engenharia apontados
-            if (retalhosEngenharia && Array.isArray(retalhosEngenharia) && retalhosEngenharia.length > 0) {
-                // Busca o grupo de produto "Retalho" (com suporte a variações: Retalho, RETALHO, retalho, Retalhos, etc.)
-                let grupoRetalhoId = 0;
-                try {
-                    const ProdutoGrupo = require('../../models/compra/produto_grupo');
-
-                    // 1º Tenta encontrar grupo cujo nome seja exatamente 'retalho' ou 'retalhos' (case-insensitive, sem espaços extras)
-                    let grupoData = await ProdutoGrupo.findOne({
-                        where: Sequelize.where(
-                            Sequelize.fn('LOWER', Sequelize.fn('TRIM', Sequelize.col('NOME'))),
-                            { [Op.in]: ['retalho', 'retalhos'] }
-                        ),
-                        order: [['ativo', 'DESC'], ['codigo', 'ASC']],
-                        raw: true
-                    });
-
-                    // 2º Se não encontrou exato, tenta encontrar qualquer grupo ativo que contenha a palavra "retalho"
-                    if (!grupoData || !grupoData.codigo) {
-                        grupoData = await ProdutoGrupo.findOne({
-                            where: Sequelize.where(
-                                Sequelize.fn('LOWER', Sequelize.col('NOME')),
-                                { [Op.like]: '%retalho%' }
-                            ),
-                            order: [['ativo', 'DESC'], ['codigo', 'ASC']],
-                            raw: true
-                        });
-                    }
-
-                    if (grupoData && grupoData.codigo) {
-                        grupoRetalhoId = parseInt(grupoData.codigo);
-                    }
-                } catch (eGrupo) {
-                    console.warn('[OPERACOES CONTROLLER] Grupo Retalho não encontrado:', eGrupo.message);
-                }
-
-                for (const retItem of retalhosEngenharia) {
-                    const decOpId = helper.verificarDecodificarPk(retItem.opId);
-                    const produtoEngenharia = parseInt(retItem.produtoEngenharia);
-                    const qtdRetalho = parseFloat(retItem.quantidade) || 0;
-                    const unidRetalho = retItem.unidade || null;
-                    const dimensoes = retItem.dimensoes || null;
-                    const concatenacao = (retItem.concatenacao || '').trim() || '- Retalho';
-                    const observacao = retItem.observacao || null;
-
-                    if (!decOpId || !produtoEngenharia || (qtdRetalho <= 0 && !dimensoes)) continue;
-
-                    let producaoNum = 0;
-                    let produtoOriginal = 0;
-                    let codBarrasOp = '';
-                    let codOperacao = 0;
-
-                    try {
-                        const [opRowRet] = await dbProducao.query(
-                            `SELECT op.PRODUCAO, op.COD_BARRAS, op.OPERACAO, p.PRODUTO
-                             FROM operacao_producao op
-                             LEFT JOIN producoes p ON p.CODIGO = op.PRODUCAO
-                             WHERE op.ID = ? LIMIT 1`,
-                            { replacements: [decOpId] }
-                        );
-                        if (opRowRet && opRowRet.length > 0) {
-                            const pItem = opRowRet[0];
-                            producaoNum = pItem.PRODUCAO || 0;
-                            produtoOriginal = pItem.PRODUTO || 0;
-                            codBarrasOp = pItem.COD_BARRAS || '';
-                            codOperacao = pItem.OPERACAO || 0;
-                        }
-                    } catch (eOpData) {}
-
-                    if (producaoNum > 0) {
-                        try {
-                            await dbProducao.query(
-                                `INSERT INTO apon_retalho (PRODUCAO, OPERACAO_PRODUCAO_ID, PRODUTO_ORIGINAL, PRODUTO_ENGENHARIA, QTDE, UNIDADE, DIMENSOES, OBSERVACAO, DATA_HORA, USUARIO_ID)
-                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                                {
-                                    replacements: [
-                                        producaoNum,
-                                        decOpId,
-                                        produtoOriginal,
-                                        produtoEngenharia,
-                                        qtdRetalho,
-                                        unidRetalho,
-                                        dimensoes,
-                                        observacao,
-                                        dataStr,
-                                        req.userId || null
-                                    ]
-                                }
-                            );
-                        } catch (eRetDb) {
-                            console.error('[OPERACOES CONTROLLER] Erro ao gravar em apon_retalho:', eRetDb);
-                        }
-
-                        let descComponente = `Produto ${produtoEngenharia}`;
-                        let novoProdutoCodigo = null;
-
-                        try {
-                            const ProdutoModel = require('../../models/compra/produto');
-                            const prodData = await ProdutoModel.findOne({ where: { codigo: produtoEngenharia }, attributes: ['codigo', 'descricao', 'grupo_id', 'subgrupo_id'], raw: true });
-                            if (prodData && prodData.descricao) {
-                                descComponente = prodData.descricao;
-                            }
-
-                            // Cria o produto novo via ProdutoService (fluxo completo: cad_prod, datas, validações)
-                            if (concatenacao) {
-                                const nomeNovoProduto = `${descComponente} ${concatenacao}`;
-
-                                try {
-                                    const ProdutoService = require('../../services/compras/produto');
-                                    const ProdutoSetor = require('../../models/compra/produto_setor');
-                                    const Setor = require('../../models/compra/setor');
-
-                                    const fallbackGrupoId = (prodData && prodData.grupo_id) ? parseInt(prodData.grupo_id) : 1;
-                                    const fallbackSubgrupoId = (prodData && prodData.subgrupo_id) ? parseInt(prodData.subgrupo_id) : 0;
-
-                                    const produtoCriado = await ProdutoService.create({
-                                        grupo_id: grupoRetalhoId || fallbackGrupoId,
-                                        subgrupo_id: fallbackSubgrupoId,
-                                        descricao: nomeNovoProduto,
-                                        descr_reduz: nomeNovoProduto.substring(0, 20),
-                                        num_fabricante: '',
-                                        num_original: '',
-                                        ult_custo: 0,
-                                        custo_medio: 0,
-                                        aplicacao: '',
-                                        informacao_html: '',
-                                        categoria_id: 0,
-                                        marca_id: 0,
-                                        id_projeto: null,
-                                        id_atividade: null,
-                                        peso: 0,
-                                        tipo: 0,
-                                        class_fiscal: 0,
-                                        ativo: 'S',
-                                        produto_sem_gtin: 'S',
-                                        contr_lote_serie: 'N',
-                                        ativar_dropship: 'N',
-                                        cest: '0',
-                                        mov_saldo: 'N',
-                                        integrar_wapstore: 'N',
-                                        origem: '0'
-                                    });
-
-                                    if (produtoCriado && produtoCriado.codigo) {
-                                        const codNovoProduto = parseInt(produtoCriado.codigo);
-                                        novoProdutoCodigo = codNovoProduto;
-
-                                        // Cria o registro em unid_prod copiando a unidade do produto de engenharia
-                                        try {
-                                            const UnidadeProduto = require('../../models/compra/unidade_produto');
-
-                                            // Unidade do produto que gerou o retalho, pela ordem certa: a de fator 1 (unidade base),
-                                            // depois a padrão de entrada (antes: findOne sem ordem, que podia pegar a de fator ≠ 1). O
-                                            // retalho nasce com essa única unidade, de entrada e de saída: fator 1 sempre (é a base dele)
-                                            const [unidOrigem] = await UnidadeProduto.findAll({
-                                                where: { produto: produtoEngenharia },
-                                                order: [
-                                                    [Sequelize.literal('ABS(FATOR_QTDE - 1) < 0.0000001'), 'DESC'],
-                                                    [Sequelize.literal("PADR_ENT = 'S'"), 'DESC'],
-                                                    [Sequelize.literal('ITEM'), 'ASC'],
-                                                ],
-                                                limit: 1,
-                                                raw: true
-                                            });
-                                            const [codunidOrigem] = unidOrigem ? await require('../../databases/sq_publico').query(
-                                                `SELECT CODUNID FROM ${require('../../utils/banco_empresa').banco('publico')}.unid_prod WHERE CODIGO = :c`,
-                                                { replacements: { c: unidOrigem.codigo }, type: Sequelize.QueryTypes.SELECT }) : [];
-
-                                            const novaUnidade = await UnidadeProduto.create({
-                                                produto: codNovoProduto,
-                                                descricao: unidOrigem ? unidOrigem.descricao : (unidRetalho || 'UN'),
-                                                sigla: unidOrigem ? unidOrigem.sigla : (unidRetalho || 'UND'),
-                                                fracionavel: unidOrigem ? unidOrigem.fracionavel : 'S',
-                                                fator_val: 1,
-                                                fator_qtde: 1,
-                                                padr_ent: 'S',
-                                                padr_sai: 'S'
-                                            });
-                                            // ITEM e CODUNID (fora do model): primeira unidade do produto, ligada ao mesmo cadastro de unidade
-                                            await require('../../databases/sq_publico').query(
-                                                `UPDATE ${require('../../utils/banco_empresa').banco('publico')}.unid_prod SET ITEM = 1, CODUNID = :codunid WHERE CODIGO = :c`,
-                                                { replacements: { c: novaUnidade.codigo, codunid: (codunidOrigem && codunidOrigem.CODUNID) || null } });
-                                        } catch (eUnidProd) {
-                                            console.error('[OPERACOES CONTROLLER] Erro ao criar unid_prod para produto de retalho:', eUnidProd);
-                                        }
-
-                                        // Linhas do produto nos setores ativos (unidade de entrada, como o desktop) e a entrada do
-                                        // retalho no estoque (P, como a produção) pela rotina única de estoque
-                                        const dbPri = require('../../databases/sq_principal');
-                                        const setorRet = setoresRetalho.get(String(decOpId)) || 0;
-                                        const [unidRet] = await dbPri.query(`SELECT ITEM, TRIM(SIGLA) SIGLA, FATOR_QTDE, FATOR_VAL FROM ${require('../../utils/banco_empresa').banco('publico')}.unid_prod WHERE PRODUTO = :p ORDER BY (PADR_ENT = 'S') DESC, ITEM LIMIT 1`,
-                                            { replacements: { p: codNovoProduto }, type: Sequelize.QueryTypes.SELECT });
-                                        await dbPri.transaction(async (transaction) => {
-                                            await estoqueMovimento.criarLinhasSetores(codNovoProduto, { transaction, req });
-                                            if (qtdRetalho > 0 && setorRet) {
-                                                const agoraRet = String(dataStr || '');
-                                                await estoqueMovimento.movimentar({
-                                                    chave: producaoNum, item: codNovoProduto, tipo: 'P', entSai: 'E', produto: codNovoProduto, setor: setorRet,
-                                                    quantidade: qtdRetalho, fatorQtde: unidRet ? Number(unidRet.FATOR_QTDE) || 1 : 1, fatorVal: unidRet ? Number(unidRet.FATOR_VAL) || 1 : 1,
-                                                    unidade: unidRet ? unidRet.SIGLA : (unidRetalho || 'UN'), itemUnid: unidRet ? Number(unidRet.ITEM) || 0 : 0,
-                                                    dia: agoraRet.slice(0, 10) || undefined, hora: agoraRet.slice(11, 19) || undefined,
-                                                    complemento: `Retalho da Ordem Produção: ${producaoNum} (ref. ${produtoEngenharia})`,
-                                                    documento: { tipo: 'RETALHO', chave: producaoNum, item: codNovoProduto },
-                                                }, { transaction, req });
-                                            }
-                                        });
-                                    }
-                                } catch (eCreateProd) {
-                                    console.error('[OPERACOES CONTROLLER] Erro ao criar produto de retalho via ProdutoService:', eCreateProd);
-                                    avisosRetalho.push(`Retalho da ordem ${producaoNum} (ref. ${produtoEngenharia}): ${eCreateProd && eCreateProd.message ? eCreateProd.message : 'não foi possível criar o produto/entrada no estoque'}`);
-                                }
-                            }
-                        } catch (eProdDesc) {}
-
-                        try {
-                            const dataFmt = dataStr.slice(0, 10);
-                            const horaFmt = dataStr.slice(11, 19);
-                            const dimFmt = dimensoes ? ` [Dim: ${dimensoes}]` : '';
-                            const obsFmt = observacao ? ` - ${observacao}` : '';
-                            const concatFmt = concatenacao ? ` [Sufixo: ${concatenacao}]` : '';
-                            const novoProdFmt = novoProdutoCodigo ? ` | Produto criado: ${novoProdutoCodigo}` : '';
-                            await dbProducao.query(
-                                `INSERT INTO apontamento (PRODUCAO, ITEM, COD_BARRAS, OPERACAO, DATA_INICIO, HORA_INICIO, SITUACAO, OPERACAO_PRODUCAO_ID)
-                                 VALUES (?, 1, ?, ?, ?, ?, ?, ?)`,
-                                {
-                                    replacements: [
-                                        producaoNum,
-                                        codBarrasOp,
-                                        codOperacao,
-                                        dataFmt,
-                                        horaFmt,
-                                        `RETALHO ENGENHARIA: Ref. ${produtoEngenharia} (${descComponente}) - Qtd: ${qtdRetalho} ${unidRetalho || 'UN'}${dimFmt}${concatFmt}${obsFmt}${novoProdFmt}`,
-                                        decOpId
-                                    ]
-                                }
-                            );
-                        } catch (eApLog) {}
-
-                        let clienteCodigo = '';
-                        let clienteNome = '';
-                        let clienteCidade = '';
-                        let clienteUf = '';
-                        let obraProjeto = '';
-                        let nomeFantasia = '';
-
-                        try {
-                            const [opRows] = await dbProducao.query(
-                                `SELECT p.CODIGO AS OP, p.FILIAL, pp.PEDIDO
-                                 FROM producoes p
-                                 LEFT JOIN ped_prod pp ON pp.PRODUCAO = p.CODIGO
-                                 WHERE p.CODIGO = ? LIMIT 1`,
-                                { replacements: [producaoNum] }
-                            );
-
-                            let filialId = (opRows && opRows.length > 0 && opRows[0].FILIAL) ? opRows[0].FILIAL : null;
-                            let pedidoNum = (opRows && opRows.length > 0 && opRows[0].PEDIDO) ? opRows[0].PEDIDO : producaoNum;
-
-                            const dbPrincipal = require('../../databases/sq_principal');
-                            const dbPublico = require('../../databases/sq_publico');
-
-                            if (pedidoNum) {
-                                const [pedRows] = await dbPrincipal.query(
-                                    `SELECT CLIENTE, ID_PROJETO, ID_INTERNA, FILIAL FROM cad_orca WHERE CODIGO = ? LIMIT 1`,
-                                    { replacements: [pedidoNum] }
-                                );
-                                if (pedRows && pedRows.length > 0) {
-                                    if (!filialId && pedRows[0].FILIAL) {
-                                        filialId = pedRows[0].FILIAL;
-                                    }
-                                    const cliId = pedRows[0].CLIENTE;
-                                    const projId = pedRows[0].ID_PROJETO;
-                                    const idInterna = pedRows[0].ID_INTERNA;
-
-                                    if (cliId) {
-                                        const [cliRows] = await dbPublico.query(
-                                            `SELECT CODIGO, NOME, CIDADE, ESTADO FROM cad_clie WHERE CODIGO = ? LIMIT 1`,
-                                            { replacements: [cliId] }
-                                        );
-                                        if (cliRows && cliRows.length > 0) {
-                                            clienteCodigo = cliRows[0].CODIGO ? String(cliRows[0].CODIGO) : '';
-                                            clienteNome = cliRows[0].NOME || '';
-                                            clienteCidade = cliRows[0].CIDADE || '';
-                                            clienteUf = cliRows[0].ESTADO || '';
-                                        }
-                                    }
-
-                                    if (projId && parseInt(projId) > 0) {
-                                        const [projRows] = await dbPublico.query(
-                                            `SELECT DESCRICAO FROM projeto WHERE ID_PROJETO = ? LIMIT 1`,
-                                            { replacements: [projId] }
-                                        );
-                                        if (projRows && projRows.length > 0 && projRows[0].DESCRICAO) {
-                                            obraProjeto = projRows[0].DESCRICAO;
-                                        }
-                                    } else if (idInterna) {
-                                        obraProjeto = idInterna;
-                                    }
-                                }
-                            }
-
-                            if (filialId) {
-                                const [empRows] = await dbPrincipal.query(
-                                    `SELECT FILIAL, NOME_FANTASIA, RAZAO_SOCIAL FROM empresas WHERE FILIAL = ? LIMIT 1`,
-                                    { replacements: [filialId] }
-                                );
-                                if (empRows && empRows.length > 0) {
-                                    nomeFantasia = empRows[0].NOME_FANTASIA || empRows[0].RAZAO_SOCIAL || '';
-                                }
-                            }
-
-                            if (!nomeFantasia) {
-                                const [empPadraoRows] = await dbPrincipal.query(
-                                    `SELECT NOME_FANTASIA, RAZAO_SOCIAL FROM empresas WHERE ATIVO = 'S' ORDER BY FILIAL ASC LIMIT 1`
-                                );
-                                if (empPadraoRows && empPadraoRows.length > 0) {
-                                    nomeFantasia = empPadraoRows[0].NOME_FANTASIA || empPadraoRows[0].RAZAO_SOCIAL || '';
-                                }
-                            }
-                        } catch (eCli) {
-                            console.error('[OPERACOES CONTROLLER] Erro ao obter dados do cliente/obra/empresa para etiqueta:', eCli);
-                        }
-
-                        retalhosProcessados.push({
-                            codigo: novoProdutoCodigo || produtoEngenharia,
-                            descricao: (concatenacao && novoProdutoCodigo) ? `${descComponente} ${concatenacao}` : descComponente,
-                            quantidade: qtdRetalho,
-                            unidade: unidRetalho || 'UN',
-                            dimensoes: dimensoes || '',
-                            observacao: observacao || '',
-                            producao: producaoNum,
-                            novo_produto: !!novoProdutoCodigo,
-                            cliente_codigo: clienteCodigo,
-                            cliente_nome: clienteNome,
-                            cliente_cidade: clienteCidade,
-                            cliente_uf: clienteUf,
-                            obra: obraProjeto,
-                            nome_fantasia: nomeFantasia || 'AMPLISIGN',
-                            empresa_nome_fantasia: nomeFantasia || 'AMPLISIGN'
-                        });
-                    }
-                }
-            }
-        }
-
-        res.json({
-            success: true,
-            message: `Apontamento em lote (${tipo}) realizado com sucesso para ${ids.length} operações.${avisosRetalho.length ? ` Atenção: ${avisosRetalho.join('; ')}` : ''}`,
-            retalhos: retalhosProcessados,
-            avisos: avisosRetalho
-        });
-    } catch (err) {
-        console.error('[OPERACOES CONTROLLER] Erro no apontamento em lote:', err);
-        res.status(500).json({ success: false, message: 'Erro ao executar apontamento em lote.', error: err.message });
-    }
-};
+// Apontamento em lote do painel: gravado pelo serviço único do apontamento (services/ppcp/apontamento.js), no mesmo
+// modelo do apontamento direto e do aplicativo — ver controllers/ppcp/operacoes_apontamento.js
+module.exports.apontamentoLote = (req, res) => require('./operacoes_apontamento').apontamentoLote(req, res);
 
 // Retorna a estrutura de engenharia do produto e estoques no setor permitido do usuário logado
 module.exports.engenhariaProduto = async function (req, res) {
@@ -1626,175 +822,64 @@ module.exports.produtosSubstitutos = async function (req, res) {
     }
 };
 
-// Substitui um produto/componente na Ordem de Produção pelo produto selecionado (do mesmo grupo)
+// Substitui um componente da Ordem de Produção pelo produto selecionado (do mesmo grupo), pelo serviço único do ajuste
+// de empenho (services/ppcp/ajuste_empenho.trocarComponente, decisão 14 de 19/11/2026): transação, item e setor do
+// empenho (o produto novo fica no mesmo ITEM e no mesmo setor do substituído), custo médio atual, 409 se o componente já
+// teve baixa, perda registrada ou lote separado, e auditoria por componente. O produto da própria OP não é trocado aqui
+// (o produto da ordem não muda depois de gravado: use "Duplicar"). As transferências ainda em aberto da OP com o produto
+// antigo passam ao novo, como antes.
 module.exports.substituirProduto = async function (req, res) {
     try {
         const dbProducao = require('../../databases/sq_producao');
-        const dbPublico = require('../../databases/sq_publico');
-        const dbPrincipal = require('../../databases/sq_principal');
-        const ProdEngenharia = require('../../models/auxiliares/prod_engenharia');
-        const AjusteEmpenho = require('../../models/ppcp/ajuste_empenho');
+        const ajusteEmpenho = require('../../services/ppcp/ajuste_empenho');
+        const auditoria = require('../../utils/auditoria');
 
-        const { opId, produtoOriginalId, produtoNovoId } = req.body;
+        const { opId, produtoOriginalId, produtoNovoId } = req.body || {};
+        const decOpId = Number(helper.verificarDecodificarPk(opId)) || 0;
+        const decOrigId = Number(helper.verificarDecodificarPk(produtoOriginalId)) || 0;
+        const decNovoId = Number(helper.verificarDecodificarPk(produtoNovoId)) || 0;
 
-        const decOpId = helper.verificarDecodificarPk(opId);
-        const decOrigId = helper.verificarDecodificarPk(produtoOriginalId);
-        const decNovoId = helper.verificarDecodificarPk(produtoNovoId);
+        if (!decOpId) return res.status(400).json({ success: false, message: 'Identificador de operação inválido.' });
+        if (!decOrigId || !decNovoId) return res.status(400).json({ success: false, message: 'Identificadores de produto inválidos.' });
+        if (decOrigId === decNovoId) return res.status(400).json({ success: false, message: 'O produto substituto deve ser diferente do produto atual.' });
+        if (!(await visibilidade.operacoesLiberadas(req, [decOpId]))) return res.status(404).json({ success: false, message: 'Operação não encontrada.' });
 
-        if (!decOpId) {
-            return res.status(400).json({ success: false, message: 'Identificador de operação inválido.' });
-        }
-        if (!decOrigId || !decNovoId) {
-            return res.status(400).json({ success: false, message: 'Identificadores de produto inválidos.' });
-        }
-        if (parseInt(decOrigId) === parseInt(decNovoId)) {
-            return res.status(400).json({ success: false, message: 'O produto substituto deve ser diferente do produto atual.' });
-        }
-        if (!(await visibilidade.operacoesLiberadas(req, [decOpId]))) {
-            return res.status(404).json({ success: false, message: 'Operação não encontrada.' });
-        }
-
-        // 1. Busca os dados da operação e da produção vinculada
         const [opsRows] = await dbProducao.query(
-            `SELECT op.ID, op.PRODUCAO, op.COD_BARRAS, op.OPERACAO, p.COD_PRODUCAO, p.PRODUTO, p.QUANTIDADE AS OP_QUANTIDADE
-             FROM operacao_producao op
-             LEFT JOIN producoes p ON p.CODIGO = op.PRODUCAO
-             WHERE op.ID = ?
-             LIMIT 1;`,
+            `SELECT op.PRODUCAO, p.PRODUTO FROM operacao_producao op LEFT JOIN producoes p ON p.CODIGO = op.PRODUCAO WHERE op.ID = ? LIMIT 1;`,
             { replacements: [decOpId] }
         );
-
-        if (!opsRows || opsRows.length === 0) {
-            return res.status(404).json({ success: false, message: 'Operação não encontrada.' });
+        const opRow = (opsRows || [])[0];
+        if (!opRow) return res.status(404).json({ success: false, message: 'Operação não encontrada.' });
+        const producaoId = Number(opRow.PRODUCAO) || 0;
+        if (!producaoId) return res.status(400).json({ success: false, message: 'Operação sem ordem de produção vinculada.' });
+        if (Number(opRow.PRODUTO) === decOrigId) {
+            return res.status(422).json({ success: false, message: 'O produto da ordem de produção não muda depois de gravado: para produzir outro produto, use "Duplicar" na ordem de produção.' });
         }
 
-        const opRow = opsRows[0];
-        const producaoId = opRow.PRODUCAO;
-        const qtdOp = parseFloat(opRow.OP_QUANTIDADE) || 1;
-
-        if (!producaoId) {
-            return res.status(400).json({ success: false, message: 'Operação sem ordem de produção vinculada.' });
+        // Item do empenho com o produto substituído (o primeiro, se o produto aparecer em mais de um item)
+        const componentes = await ajusteEmpenho.lerComponentes(producaoId);
+        const comp = componentes.find((c) => Number(c.produto) === decOrigId);
+        if (!comp) {
+            return res.status(422).json({ success: false, message: `O produto ${decOrigId} não é componente da ordem de produção ${producaoId}: inclua o componente no ajuste de empenho (PPCP > Ajuste de empenho).` });
         }
 
-        // 2. Valida ambos os produtos em cad_prod
-        const [origRows] = await dbPublico.query(
-            `SELECT CODIGO, DESCRICAO, GRUPO, CUSTO_MEDIO FROM cad_prod WHERE CODIGO = ? LIMIT 1;`,
-            { replacements: [decOrigId] }
-        );
-        const [novoRows] = await dbPublico.query(
-            `SELECT CODIGO, DESCRICAO, GRUPO, CUSTO_MEDIO FROM cad_prod WHERE CODIGO = ? LIMIT 1;`,
-            { replacements: [decNovoId] }
-        );
-
-        if (!origRows || origRows.length === 0) {
-            return res.status(404).json({ success: false, message: 'Produto original não encontrado no cadastro.' });
-        }
-        if (!novoRows || novoRows.length === 0) {
-            return res.status(404).json({ success: false, message: 'Produto substituto não encontrado no cadastro.' });
-        }
-
-        const prodOrig = origRows[0];
-        const prodNovo = novoRows[0];
-
-        // 3. Regra de negócio estrita: os produtos DEVEM ser do mesmo grupo
-        if (parseInt(prodOrig.GRUPO) !== parseInt(prodNovo.GRUPO)) {
-            return res.status(400).json({
-                success: false,
-                message: `O produto selecionado não pertence ao mesmo grupo do produto a ser substituído (Grupo ${prodOrig.GRUPO}).`
-            });
-        }
-
-        const novoCusto = parseFloat(prodNovo.CUSTO_MEDIO) || 0;
-
-        // 4. Atualiza a ordem de produção em ajuste_empenho
-        // Verifica se a OP já possui empenhos registrados
-        const [empenhosExistentes] = await dbProducao.query(
-            `SELECT * FROM ajuste_empenho WHERE PRODUCAO = ?;`,
-            { replacements: [producaoId] }
-        );
-
-        if (empenhosExistentes && empenhosExistentes.length > 0) {
-            // Verifica se o produto original está presente nos empenhos
-            const empenhoOrig = empenhosExistentes.find(e => parseInt(e.PRODUTO) === parseInt(decOrigId));
-            if (empenhoOrig) {
-                await dbProducao.query(
-                    `UPDATE ajuste_empenho 
-                     SET PRODUTO = ?, CUSTO = ? 
-                     WHERE PRODUCAO = ? AND PRODUTO = ?;`,
-                    { replacements: [decNovoId, novoCusto, producaoId, decOrigId] }
-                );
-            } else {
-                // Caso o produto original não estivesse explicitamente, adiciona como empenho
-                await dbProducao.query(
-                    `INSERT INTO ajuste_empenho (PRODUCAO, PRODUTO, ITEM, CUSTO, QUANTIDADE, UTILIZADO, PERDIDO, DEVOLVIDO, SUBST, PROD_SUBST, QTDE_PROD, LOTE_PRODUTO, SETOR)
-                     VALUES (?, ?, 1, ?, ?, 0, 0, 0, 0, 0, 0, '0', 1);`,
-                    { replacements: [producaoId, decNovoId, novoCusto, qtdOp] }
-                );
-            }
-        } else {
-            // Se a OP não tinha registros em ajuste_empenho ainda, carrega da engenharia mestre (com_prod)
-            const componentesMestre = await ProdEngenharia.findAll({
-                where: { produto: opRow.PRODUTO },
-                raw: true
-            });
-
-            if (componentesMestre && componentesMestre.length > 0) {
-                for (let i = 0; i < componentesMestre.length; i++) {
-                    const comp = componentesMestre[i];
-                    const isTarget = parseInt(comp.subproduto) === parseInt(decOrigId);
-                    const finalProdId = isTarget ? decNovoId : comp.subproduto;
-                    const finalCusto = isTarget ? novoCusto : 0;
-                    const qtdNecessaria = (parseFloat(comp.quantidade) || 1) * qtdOp;
-
-                    await dbProducao.query(
-                        `INSERT INTO ajuste_empenho (PRODUCAO, PRODUTO, ITEM, CUSTO, QUANTIDADE, UTILIZADO, PERDIDO, DEVOLVIDO, SUBST, PROD_SUBST, QTDE_PROD, LOTE_PRODUTO, SETOR)
-                         VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0, 0, 0, '0', 1);`,
-                        { replacements: [producaoId, finalProdId, i + 1, finalCusto, qtdNecessaria] }
-                    );
-                }
-            } else {
-                // Insere diretamente o novo produto no empenho
-                await dbProducao.query(
-                    `INSERT INTO ajuste_empenho (PRODUCAO, PRODUTO, ITEM, CUSTO, QUANTIDADE, UTILIZADO, PERDIDO, DEVOLVIDO, SUBST, PROD_SUBST, QTDE_PROD, LOTE_PRODUTO, SETOR)
-                     VALUES (?, ?, 1, ?, ?, 0, 0, 0, 0, 0, 0, '0', 1);`,
-                    { replacements: [producaoId, decNovoId, novoCusto, qtdOp] }
-                );
-            }
-        }
-
-        // 5. Se houver transferências pendentes (SITUACAO = 'A') para esta OP contendo o produto antigo, atualiza
-        try {
-            await dbPrincipal.query(
-                `UPDATE prod_movint pm
-                 JOIN movinterno m ON m.CODIGO = pm.CODIGO
-                 SET pm.PRODUTO = ?, pm.CUSTO = ?
-                 WHERE pm.ORDEM_PRODUCAO_ID = ? AND pm.PRODUTO = ? AND m.SITUACAO = 'A';`,
-                { replacements: [decNovoId, novoCusto, producaoId, decOrigId] }
-            );
-        } catch (errMov) {
-            console.warn('[OPERACOES CONTROLLER] Aviso ao atualizar prod_movint pendente na substituição:', errMov.message);
-        }
-
-        // 6. Se o produto substituído for também o produto pai da OP, atualiza em producoes
-        if (parseInt(opRow.PRODUTO) === parseInt(decOrigId)) {
-            await dbProducao.query(
-                `UPDATE producoes SET PRODUTO = ? WHERE CODIGO = ?;`,
-                { replacements: [decNovoId, producaoId] }
-            );
-        }
+        const r = await ajusteEmpenho.trocarComponente(req, producaoId, comp.item, { produto: decNovoId }, { mesmoGrupo: true, atualizarTransferencias: true });
+        await auditoria.registrar(req, { tabela: 'ajuste_empenho', entidade: 'Ajuste de empenho', registroId: producaoId, acao: 'A', antes: r.antes, depois: r.depois, rotulos: ajusteEmpenho.ROTULOS,
+            descricao: `${r.descricao}; substituído no painel de operações` });
 
         res.json({
             success: true,
-            message: `Produto "${prodOrig.DESCRICAO}" substituído por "${prodNovo.DESCRICAO}" na Ordem de Produção com sucesso!`,
-            produtoOriginal: { codigo: decOrigId, descricao: prodOrig.DESCRICAO },
-            produtoNovo: { codigo: decNovoId, descricao: prodNovo.DESCRICAO }
+            message: `Produto "${r.produtoAnterior.descricao}" substituído por "${r.produtoNovo.descricao}" na Ordem de Produção com sucesso!`,
+            produtoOriginal: { codigo: decOrigId, descricao: r.produtoAnterior.descricao },
+            produtoNovo: { codigo: decNovoId, descricao: r.produtoNovo.descricao }
         });
     } catch (err) {
+        const { ErroAjuste } = require('../../services/ppcp/ajuste_empenho');
+        if (err instanceof ErroAjuste) return res.status(err.status).json({ success: false, message: err.message, ...err.extra });
         console.error('[OPERACOES CONTROLLER] Erro ao substituir produto na OP:', err);
         res.status(500).json({
             success: false,
-            message: 'Erro interno ao substituir produto na ordem de produção.',
-            error: err.message
+            message: 'Erro interno ao substituir produto na ordem de produção. Nada foi gravado.',
         });
     }
 };

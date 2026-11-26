@@ -447,7 +447,7 @@ async function condicoes(req, q, permitido) {
 		if (lista.length) { where.push('r.CODIGO IN (:codigos)'); repl.codigos = lista; }
 	}
 	if (q.avancado) {
-		const compilado = compilar(q.avancado, filtros.campos(), { permitido });
+		const compilado = compilar(q.avancado, filtros.disponiveis(filtros.campos(), await colunasOpcionais()), { permitido });
 		if (compilado.sql) where.push(sqlComValores(compilado, (v) => principal.escape(v)));
 	}
 	return { where: where.join(' AND ') + await condicaoVisivel(req), repl };
@@ -461,17 +461,42 @@ const ORDENACOES = {
 	producao: 'r.PRODUCAO_ID {d}, r.CODIGO DESC', pedido: 'r.PEDIDO_ID {d}, r.CODIGO DESC', itens: 'itens {d}, r.CODIGO DESC',
 };
 
-function ordemDaListagem(q, extras) {
+// Ordenações das colunas opcionais: só quando a empresa tem a coluna. O SQL é montado na hora (função): o do recebedor
+// usa o banco da empresa da requisição, que não existe ao carregar o arquivo (montado aqui, derrubava a API na subida)
+const ORDENACOES_OPCIONAIS = {
+	data_requisicao: ['DATA_REQUISICAO', () => 'r.DATA_REQUISICAO {d}, r.CODIGO {d}'],
+	data_impressao: ['DATA_IMPRESSAO', () => 'r.DATA_IMPRESSAO {d}, r.CODIGO {d}'],
+	data_transferencia: ['DATA_TRANSFERENCIA', () => 'r.DATA_TRANSFERENCIA {d}, r.CODIGO {d}'],
+	recebedor: ['RECEBEDOR_ID', () => `${filtros.SQL.RECEBEDOR()} {d}, r.CODIGO DESC`],
+};
+
+function ordemDaListagem(q, extras, opc = new Set()) {
 	try {
 		const pedida = JSON.parse(q.ordem || '[]')[0];
 		const direcao = pedida && String(pedida.ordem).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
 		if (pedida && ORDENACOES[pedida.campo]) return ORDENACOES[pedida.campo].replace(/\{d\}/g, direcao);
+		const opcional = pedida && ORDENACOES_OPCIONAIS[pedida.campo];
+		if (opcional && opc.has(opcional[0])) return opcional[1]().replace(/\{d\}/g, direcao);
 		if (pedida && extras.includes(pedida.campo)) return `col_${pedida.campo} ${direcao}, r.CODIGO DESC`;
 	} catch (e) { /* ordem inválida: a do desktop */ }
 	return 'r.CODIGO DESC';
 }
 
-const COLUNAS_BASE = () => `r.CODIGO codigo, ${filtros.SQL.DATA} data_mov, ${filtros.SQL.EFETUACAO} data_efetuacao, r.SITUACAO situacao,
+/** Colunas opcionais da movinterno (só nas empresas que já têm; nas demais voltam nulas). */
+const SQL_OPCIONAIS = {
+	DATA_REQUISICAO: () => `${filtros.SQL.DATAHORA('r.DATA_REQUISICAO')} data_requisicao`,
+	DATA_TRANSFERENCIA: () => `${filtros.SQL.DATAHORA('r.DATA_TRANSFERENCIA')} data_transferencia`,
+	DATA_IMPRESSAO: () => `${filtros.SQL.DATAHORA('r.DATA_IMPRESSAO')} data_impressao`,
+	RECEBEDOR_ID: () => `IFNULL(r.RECEBEDOR_ID, 0) recebedor, ${filtros.SQL.RECEBEDOR()} recebedor_nome`,
+};
+const NULOS_OPCIONAIS = {
+	DATA_REQUISICAO: 'NULL data_requisicao', DATA_TRANSFERENCIA: 'NULL data_transferencia', DATA_IMPRESSAO: 'NULL data_impressao',
+	RECEBEDOR_ID: '0 recebedor, NULL recebedor_nome',
+};
+const colunasOpcionais = () => movinterno.colunasOpcionais(principal);
+const sqlOpcionais = (opc) => Object.keys(SQL_OPCIONAIS).map((c) => (opc.has(c) ? SQL_OPCIONAIS[c]() : NULOS_OPCIONAIS[c])).join(', ');
+
+const COLUNAS_BASE = (opc = new Set()) => `${sqlOpcionais(opc)}, r.CODIGO codigo, ${filtros.SQL.DATA} data_mov, ${filtros.SQL.EFETUACAO} data_efetuacao, r.SITUACAO situacao,
 	r.REQUERENTE requerente, ${filtros.SQL.REQUERENTE} requerente_nome, r.RESPONSAVEL responsavel, ${filtros.SQL.RESPONSAVEL} responsavel_nome,
 	IFNULL(r.ORIGEM, 0) origem, ${filtros.SQL.ORIGEM} origem_nome, IF(so.ATIVO = 'N', 'N', 'S') origem_ativo, IFNULL(r.DESTINO, 0) destino, ${filtros.SQL.DESTINO} destino_nome,
 	IF(sd.ATIVO = 'N', 'N', 'S') destino_ativo, so.FILIAL filial, r.CENTRO_CUSTO centro_custo, ${filtros.SQL.CENTRO} centro_custo_nome,
@@ -492,13 +517,14 @@ module.exports.index = async function (req, res) {
 		const total = numero(contagem.total);
 		if (q.somente_total === '1') return res.json({ total });
 
-		const catalogo = filtros.colunas();
+		const opc = await colunasOpcionais();
+		const catalogo = filtros.disponiveis(filtros.colunas(), opc);
 		const pedidas = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas, permitido) : colunasGrid.colunasPadrao(catalogo, permitido);
 		const extras = pedidas.filter((c) => catalogo[c].sql);
 		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 		const pagina = limit > 0 ? `LIMIT ${limit} OFFSET ${Math.max(parseInt(q.offset, 10) || 0, 0)}` : '';
-		const linhas = await consultar(`SELECT ${COLUNAS_BASE()}${extras.map((c) => `, ${catalogo[c].sql} AS col_${c}`).join('')}
-			${FROM()} WHERE ${cond.where} ORDER BY ${ordemDaListagem(q, extras)} ${pagina}`, cond.repl);
+		const linhas = await consultar(`SELECT ${COLUNAS_BASE(opc)}${extras.map((c) => `, ${catalogo[c].sql} AS col_${c}`).join('')}
+			${FROM()} WHERE ${cond.where} ORDER BY ${ordemDaListagem(q, extras, opc)} ${pagina}`, cond.repl);
 		res.json({ total, data: linhas.map(formatarLinha) });
 	} catch (e) {
 		responderErro(res, e, 'consultar as transferências entre setores');
@@ -512,7 +538,7 @@ module.exports.filtros = (req, res) => filtros.catalogo(req, res);
 /** Transferência visível ao usuário (empresas liberadas), com itens e lotes; null quando não existe ou não pode ver. */
 async function lerTransferencia(req, codigo) {
 	const cond = await condicaoVisivel(req);
-	const [cab] = await consultar(`SELECT ${COLUNAS_BASE()}, sd.FILIAL filial_destino ${FROM()} WHERE r.TIPO_MOV = 'T' AND r.CODIGO = :codigo${cond}`, { codigo: numero(codigo) });
+	const [cab] = await consultar(`SELECT ${COLUNAS_BASE(await colunasOpcionais())}, sd.FILIAL filial_destino ${FROM()} WHERE r.TIPO_MOV = 'T' AND r.CODIGO = :codigo${cond}`, { codigo: numero(codigo) });
 	if (!cab) return null;
 	const mov = await principal.transaction((transaction) => movinterno.ler(cab.codigo, { transaction }));
 	return { ...formatarLinha(cab), itens: mov ? mov.itens : [] };
@@ -559,7 +585,7 @@ module.exports.detalhe = async function (req, res) {
 const ROTULOS = {
 	data_mov: 'Data', requerente: 'Requerente', centro_custo: 'Centro de custo', origem: 'Setor de origem', destino: 'Setor de destino',
 	pedido: 'Pedido', producao: 'Ordem de produção', historico: 'Histórico', itens: 'Produtos', lotes: 'Lotes/séries', situacao: 'Situação',
-	responsavel: 'Responsável', data_efetuacao: 'Data da efetuação',
+	responsavel: 'Responsável', data_efetuacao: 'Data da efetuação', data_transferencia: 'Transferida em', recebedor: 'Recebido por',
 };
 
 const textoItens = (itens) => (itens || []).map((it) => `${it.produto} - ${it.descricao || ''}: ${qtd(it.quantidade)} ${it.unidade || ''}${numero(it.ordem_producao || it.ordemProducao) ? ` (OP ${numero(it.ordem_producao || it.ordemProducao)})` : ''}`).join('; ');
@@ -577,6 +603,7 @@ async function retrato(req, codigo) {
 		origem: t.origem ? `${t.origem} - ${t.origem_nome || ''}` : '', destino: t.destino ? `${t.destino} - ${t.destino_nome || ''}` : '',
 		pedido: t.pedido || '', producao: t.producao || '', historico: t.historico, itens: textoItens(t.itens), lotes: textoLotes(t.itens),
 		situacao: t.situacao_texto, responsavel: t.responsavel ? `${t.responsavel} - ${t.responsavel_nome || ''}` : '', data_efetuacao: dataBr(t.data_efetuacao),
+		data_transferencia: t.data_transferencia || '', recebedor: t.recebedor ? `${t.recebedor} - ${t.recebedor_nome || ''}` : '',
 	};
 }
 
@@ -765,6 +792,44 @@ module.exports.efetuar = async function (req, res) {
 		const t = await lerTransferencia(req, codigo);
 		if (!t) return res.status(404).json({ message: `Transferência ${codigo} não encontrada ou de um setor de empresa não liberada para você.` });
 		if (t.situacao !== 'A') return res.status(409).json({ message: `A transferência ${codigo} está ${(filtros.SITUACOES[t.situacao] || t.situacao).toLowerCase()}: só é possível efetuar uma transferência em aberto.` });
+		await efetuarTransferencia(req, res, t, {});
+	} catch (e) {
+		responderErro(res, e, 'efetuar a transferência');
+	}
+};
+
+/**
+ * POST /transferencia_setores/bipar { codigo, confirmar_saldo }: bip do código de barras da requisição impressa (o número
+ * da transferência). Efetua como o botão Efetuar (mesmas permissões, revalidação, regra do saldo, rotina única e
+ * auditoria), sem a pergunta de confirmação, e grava quem recebeu (o usuário logado) em RECEBEDOR_ID, como o
+ * "Bipar requisição" do SAX desktop (TransferenciaEntreSetores.pas). A empresa precisa ter a coluna
+ * (scripts_banco/script_movinterno_datas_recebedor.sql).
+ */
+module.exports.bipar = async function (req, res) {
+	try {
+		marcarOrigemApp(req); // aplicativo (canal: 'APP'): vai para a auditoria e o log
+		if (!await exigir(req, res, P.EFETUAR, 'efetuar transferências entre setores')) return;
+		if (!await exigir(req, res, P.RESPONSAVEL, 'efetuar a transferência sendo o responsável (o SAX Web não pede a senha de outro usuário)')) return;
+		const lido = texto((req.body || {}).codigo);
+		if (!/^\d{1,10}$/.test(lido) || !numero(lido)) return res.status(422).json({ message: 'Código de barras inválido: bipe o código da requisição impressa (só números).', problemas: ['codigo'] });
+		if (!(await colunasOpcionais()).has('RECEBEDOR_ID')) {
+			return res.status(422).json({ message: 'O banco desta empresa ainda não tem o campo de quem recebeu a transferência: peça para aplicar o script script_movinterno_datas_recebedor.sql.' });
+		}
+		const codigo = numero(lido);
+		const t = await lerTransferencia(req, codigo);
+		if (!t) return res.status(404).json({ message: `Transferência ${codigo} não encontrada ou de um setor de empresa não liberada para você.`, codigo });
+		if (t.situacao === 'E') return res.status(409).json({ message: `A transferência ${codigo} já foi efetuada${t.data_transferencia ? ` em ${t.data_transferencia}` : ''}${t.recebedor_nome ? ` (recebida por ${t.recebedor_nome})` : ''}.`, codigo, situacao: t.situacao });
+		if (t.situacao !== 'A') return res.status(409).json({ message: `A transferência ${codigo} está ${(filtros.SITUACOES[t.situacao] || t.situacao).toLowerCase()}: só é possível efetuar uma transferência em aberto.`, codigo, situacao: t.situacao });
+		await efetuarTransferencia(req, res, t, { recebedor: numero(req.userId), bip: true });
+	} catch (e) {
+		responderErro(res, e, 'efetuar a transferência pelo código de barras');
+	}
+};
+
+/** Efetivação comum do botão Efetuar e do bip (t = transferência em aberto já lida e visível ao usuário). */
+async function efetuarTransferencia(req, res, t, { recebedor = 0, bip = false }) {
+	const codigo = t.codigo;
+	{
 		const b = req.body || {};
 		// Revalida tudo como na gravação (setores e produtos ativos, unidade, casas, lotes, OP), com o que está gravado
 		const problemas = [];
@@ -787,18 +852,17 @@ module.exports.efetuar = async function (req, res) {
 				transaction, req, responsavel: numero(req.userId), indice: await indiceSistema(), casasQtde: casas,
 				// Com a 053.07 a saída com saldo insuficiente é aceita mesmo com "Estoque negativo > Permitir? = Não" da empresa
 				liberarNegativo: (await tem(req, P.SEM_SALDO)) ? [P.SEM_SALDO] : [],
+				recebedor,
 			});
 		});
 		const depois = await retrato(req, codigo);
 		await auditoria.registrar(req, {
 			tabela: 'movinterno', entidade: 'Transferência entre setores', registroId: codigo, acao: 'A', rotulos: ROTULOS, antes, depois,
-			descricao: `transferência ${codigo} efetuada${saldo.avisos.length ? ' (com aviso de saldo confirmado)' : ''}`,
+			descricao: `transferência ${codigo} efetuada${bip ? ' pelo código de barras (recebida pelo usuário que bipou)' : ''}${saldo.avisos.length ? ' (com aviso de saldo confirmado)' : ''}`,
 		});
-		res.json({ message: `Transferência ${codigo} efetuada: o estoque saiu de ${t.origem_nome} e entrou em ${t.destino_nome}.`, codigo, avisos: [...saldo.avisos, ...r.avisos] });
-	} catch (e) {
-		responderErro(res, e, 'efetuar a transferência');
+		res.json({ message: `Transferência ${codigo} efetuada: o estoque saiu de ${t.origem_nome} e entrou em ${t.destino_nome}.`, codigo, origem_nome: t.origem_nome, destino_nome: t.destino_nome, ...(bip ? { recebedor } : {}), avisos: [...saldo.avisos, ...r.avisos] });
 	}
-};
+}
 
 module.exports.cancelar = async function (req, res) {
 	try {
@@ -882,6 +946,8 @@ module.exports.relatorio = async function (req, res) {
 			saida.push({ ...t, itens, op: op ? { ...op, texto: textoOp(op) } : null });
 		}
 		if (!saida.length) return res.status(404).json({ message: 'Nenhuma transferência encontrada para o relatório.' });
+		// Data e hora da 1ª impressão (como o SAX desktop e o serviço de PDF da requisição); falha aqui não impede o relatório
+		await movinterno.marcarImpressao(principal, saida.map((t) => t.codigo)).catch((e) => console.error('[transferencia_setores] marcar impressão:', e.message));
 		res.json({ valores, pedido_valores: pedido, data: saida });
 	} catch (e) {
 		responderErro(res, e, 'gerar o relatório da transferência');

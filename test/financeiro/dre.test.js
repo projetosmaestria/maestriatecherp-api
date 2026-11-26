@@ -153,6 +153,51 @@ describe('DRE: CMV como o desktop', () => {
 	});
 });
 
+describe('DRE: só transações com "Gerar BI" e as variáveis faturamento e frete', () => {
+	const bancoPrincipal = require('../../databases/sq_principal');
+
+	test('a venda exige GERAR_BI; faturamento (total − desconto) e frete do item, das mesmas linhas, com as devoluções', () => {
+		const sql = cmv.sqlCmv({ transacoes: [{ filial: 1, codigo: 2 }], filiaisLista: [1], descontarDevolucoes: true });
+		expect(sql).toMatch(/\(CN\.FILIAL, CN\.TRANSACAO\) IN \(\(1, 2\)\) AND T\.GERAR_BI = 'S'/);
+		expect(sql).toMatch(/MP\.TOTAL - IFNULL\(MP\.VALOR_DESCONTO, 0\), 0\)\) AS VENDAS_FATURAMENTO/);
+		expect(sql).toMatch(/AS DEVOLUCOES_FATURAMENTO/);
+		expect(sql).toMatch(/IFNULL\(MP\.FRETE, 0\), 0\)\) AS VENDAS_FRETE/);
+		expect(sql).toMatch(/AS DEVOLUCOES_FRETE/);
+		// devolução de venda continua pela transação de devolução (com ou sem a marca), como nos painéis de BI
+		expect(sql).toMatch(/T\.TIPO = 'D' AND IF\(MP\.ENT_SAI = 'X', T\.ENT_SAI, MP\.ENT_SAI\) = 'E'/);
+	});
+
+	test('a lista padrão de transações são as de saída com "Gerar BI" (inclusive inativas)', async () => {
+		bancoPrincipal.query.mockResolvedValueOnce([{ filial: 1, codigo: 2, nome: 'Venda' }]);
+		await cmv.transacoesDeVenda([1]);
+		const sql = bancoPrincipal.query.mock.calls[bancoPrincipal.query.mock.calls.length - 1][0];
+		expect(sql).toMatch(/GERAR_BI = 'S' AND ENT_SAI = 'S'/);
+		expect(sql).not.toMatch(/ATIVA = 'S'/);
+		expect(sql).toMatch(/FILIAL IN \(1\)/);
+	});
+
+	test('calcular devolve CMV, faturamento e frete por mês, líquidos das devoluções, e os totais', async () => {
+		jest.spyOn(filiais, 'permitidas').mockResolvedValue(null);
+		bancoPrincipal.query
+			.mockResolvedValueOnce([{ filial: 1, codigo: 2, nome: 'Venda' }])
+			.mockResolvedValueOnce([
+				{ PERIODO: '2026-10', VENDAS_MEDIO: '60', VENDAS_ULTIMO: '70', DEVOLUCOES_MEDIO: '6', DEVOLUCOES_ULTIMO: '7', VENDAS_FATURAMENTO: '100.10',
+					DEVOLUCOES_FATURAMENTO: '10.05', VENDAS_FRETE: '12.30', DEVOLUCOES_FRETE: '1.20', NOTAS: 3, ITENS: 4, NOTAS_DEVOLUCAO: 1 },
+				{ PERIODO: '2026-11', VENDAS_MEDIO: '30', DEVOLUCOES_MEDIO: '0', VENDAS_FATURAMENTO: '50', DEVOLUCOES_FATURAMENTO: '0', VENDAS_FRETE: '5', DEVOLUCOES_FRETE: '0', NOTAS: 1, ITENS: 1, NOTAS_DEVOLUCAO: 0 },
+			]);
+		const r = await cmv.calcular({}, calculo.lerFiltros({ de: '2026-10', ate: '2026-11' }));
+		expect(r.periodos['2026-10']).toMatchObject({ valor: 54, faturamento: 90.05, faturamento_vendas: 100.1, faturamento_devolucoes: 10.05, frete: 11.1 });
+		expect(r.periodos['2026-11']).toMatchObject({ valor: 30, faturamento: 50, frete: 5 });
+		expect(r.totais).toEqual({ cmv: 84, faturamento: 140.05, frete: 16.1 });
+		expect(r.total).toBe(84);
+	});
+
+	test('faturamento e frete são variáveis calculadas pelo sistema, ligadas ao campo do cálculo', () => {
+		expect(Object.keys(dre.CALCULADAS)).toEqual(['cmv', 'faturamento', 'frete']);
+		expect(cmv.CAMPO_DA_VARIAVEL).toEqual({ cmv: 'valor', faturamento: 'faturamento', frete: 'frete' });
+	});
+});
+
 describe('DRE e dashboard: só empresas liberadas', () => {
 	test('empresa escolhida não liberada é recusada; sem escolha, as liberadas', async () => {
 		jest.spyOn(filiais, 'liberada').mockResolvedValue(false);

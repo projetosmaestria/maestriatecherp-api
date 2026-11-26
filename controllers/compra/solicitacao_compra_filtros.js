@@ -17,6 +17,11 @@ const { SITUACOES, SITUACOES_COMPRA } = situacaoCalc;
  * vice-versa. Mantenha CAMPOS e COLUNAS alinhados.
  *
  * SQL.cotacaoItem / emCotacao (apelido "s" de solic_compra) continuam para a leitura de uma solicitação de produto.
+ *
+ * Produto sem cadastro (solic_compra_sem_cadastro, decisões de 18/11/2026): terceira parte da subconsulta, tipo 'N'
+ * (chave "N-12"), item 0, a unidade em unidade_servico, a especificação em escopo e o grupo em grupo_produto; a que já
+ * virou solic_compra (SOLIC_COMPRA > 0) sai da listagem (a nova aparece no lugar). "Sem cadastro" (campo e coluna) vale
+ * para ela e para o serviço com descrição livre.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -25,7 +30,7 @@ const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTy
 // Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > Produtos > 009 - Cadastro > Visualizar custos
 const PERMISSAO_CUSTOS = '009.11';
 
-const TIPOS = { P: 'Produto', S: 'Serviço' };
+const TIPOS = { P: 'Produto', S: 'Serviço', N: 'Produto sem cadastro' };
 
 const SQL = {
 	// Leitura de uma solicitação de produto (apelido s): item de cotação não cancelada que aponta para ela (o desktop grava
@@ -39,7 +44,7 @@ const SQL = {
 	 * Subconsulta unificada: uma linha por solicitação de produto ou de serviço, com as mesmas colunas. `ondeP`/`ondeS`
 	 * filtram cada lado antes de juntar (situação e empresas liberadas), `tipos` = ['P','S'] ou só um.
 	 */
-	unificada: ({ ondeP = '', ondeS = '', tipos = ['P', 'S'] } = {}) => {
+	unificada: ({ ondeP = '', ondeS = '', ondeN = '', tipos = ['P', 'S'] } = {}) => {
 		// As tabelas do desktop são latin1 e a da web utf8mb4: todo texto vai para utf8mb4 (o UNION não mistura)
 		const U = (expr) => `CONVERT(${expr} USING utf8mb4)`;
 		const partes = [];
@@ -69,6 +74,19 @@ const SQL = {
 			  FROM ${P()}_principal.solic_servico ss LEFT JOIN ${P()}_publico.cad_serv sv ON sv.CODIGO = ss.SERVICO AND ss.SERVICO > 0
 			 WHERE 1 = 1${ondeS}`);
 		}
+		if (tipos.includes('N')) {
+			// Produto sem cadastro: tabela só da web (utf8mb4); a que já virou solic_compra sai (a nova aparece no lugar)
+			partes.push(`SELECT ${U("'N'")} AS tipo, n.CODIGO AS codigo, n.DATA AS data, n.FILIAL AS filial, n.SOLICITANTE AS solicitante, 0 AS item,
+				${U('n.DESCRICAO')} AS descricao, n.QUANTIDADE AS quantidade, ${U('n.SITUACAO')} AS situacao, ${U("'M'")} AS geracao,
+				${U('n.OBSERVACAO')} AS observacao, ${U('n.MOTIVO_REJEICAO')} AS motivo_rejeicao, n.LIG_ID_COTACAO AS lig_cotacao,
+				n.DATA_EXPEC_RECEB AS data_esperada, NULL AS referencia, NULL AS num_fabricante, n.GRUPO AS grupo_produto,
+				NULL AS marca, NULL AS estoque_min, NULL AS ult_custo, ${U("'S'")} AS item_ativo,
+				${U('n.UNIDADE')} AS unidade_servico, ${U('n.ESPECIFICACAO')} AS escopo, ${U("''")} AS local_execucao, 0 AS setor_execucao,
+				0 AS centro_custo, ${U("'S'")} AS nao_cadastrado, 0 AS grupo_servico, ${U('n.DESCRICAO')} AS descricao_livre, 0 AS orcamento,
+				0 AS orc, ${U("''")} AS origem_vinculo
+			  FROM ${P()}_principal.solic_compra_sem_cadastro n
+			 WHERE n.SOLIC_COMPRA = 0${ondeN}`);
+		}
 		return `(${partes.join('\n UNION ALL \n')})`;
 	},
 
@@ -86,11 +104,16 @@ const SQL = {
 	// Sobre a subconsulta unificada (apelido u)
 	cotacaoItemU: () => `(SELECT MAX(pc.COTACAO) FROM ${P()}_principal.pro_cota pc JOIN ${P()}_principal.cad_cota cc ON cc.CODIGO = pc.COTACAO AND cc.SITUACAO <> 'RE'
 		WHERE u.tipo = 'P' AND pc.LIG_ID_SOLICITACAO = u.codigo)`,
-	emCotacaoServicoU: () => `(u.lig_cotacao > 0 AND EXISTS (SELECT 1 FROM ${P()}_principal.ser_cota scx JOIN ${P()}_principal.cad_cota ccx ON ccx.CODIGO = scx.COTACAO AND ccx.SITUACAO <> 'RE'
-		WHERE scx.COTACAO = u.lig_cotacao AND scx.SERVICO = u.item))`,
+	// Item sem cadastro aberto da cotação com a solicitação (tipo 'P' para as "N", 'S' para os serviços livres)
+	emItemSemCadastroU: (tipoItem) => `EXISTS (SELECT 1 FROM ${P()}_principal.cotacao_item_sem_cadastro ixu JOIN ${P()}_principal.cad_cota cxu ON cxu.CODIGO = ixu.COTACAO AND cxu.SITUACAO <> 'RE'
+		WHERE ixu.COTACAO = u.lig_cotacao AND ixu.TIPO = '${tipoItem}' AND ixu.SITUACAO = 'A' AND FIND_IN_SET(u.codigo, ixu.SOLICITACOES))`,
+	emCotacaoServicoU: () => `(u.lig_cotacao > 0 AND (EXISTS (SELECT 1 FROM ${P()}_principal.ser_cota scx JOIN ${P()}_principal.cad_cota ccx ON ccx.CODIGO = scx.COTACAO AND ccx.SITUACAO <> 'RE'
+		WHERE scx.COTACAO = u.lig_cotacao AND scx.SERVICO = u.item) OR (u.item = 0 AND ${SQL.emItemSemCadastroU('S')})))`,
+	emCotacaoSemCadastroU: () => `(u.lig_cotacao > 0 AND ${SQL.emItemSemCadastroU('P')})`,
 	emCotacaoU: () => `((u.tipo = 'P' AND (u.lig_cotacao > 0 OR EXISTS (SELECT 1 FROM ${P()}_principal.pro_cota pe JOIN ${P()}_principal.cad_cota ce ON ce.CODIGO = pe.COTACAO AND ce.SITUACAO <> 'RE'
-		WHERE pe.LIG_ID_SOLICITACAO = u.codigo))) OR (u.tipo = 'S' AND ${SQL.emCotacaoServicoU()}))`,
-	cotacaoU: () => `IF(u.tipo = 'S', IF(${SQL.emCotacaoServicoU()}, u.lig_cotacao, NULL), COALESCE(NULLIF(u.lig_cotacao, 0), ${SQL.cotacaoItemU()}))`,
+		WHERE pe.LIG_ID_SOLICITACAO = u.codigo))) OR (u.tipo = 'S' AND ${SQL.emCotacaoServicoU()}) OR (u.tipo = 'N' AND ${SQL.emCotacaoSemCadastroU()}))`,
+	cotacaoU: () => `IF(u.tipo = 'S', IF(${SQL.emCotacaoServicoU()}, u.lig_cotacao, NULL), IF(u.tipo = 'N', IF(${SQL.emCotacaoSemCadastroU()}, u.lig_cotacao, NULL),
+		COALESCE(NULLIF(u.lig_cotacao, 0), ${SQL.cotacaoItemU()})))`,
 	estoqueEmpresa: () => `IF(u.tipo = 'P', (SELECT SUM(ps.ESTOQUE * IF(ps.FATOR_QTDE = 0, 1, ps.FATOR_QTDE)) FROM ${P()}_principal.prod_setor ps
 		JOIN ${P()}_principal.setores st ON st.CODIGO = ps.SETOR WHERE ps.PRODUTO = u.item AND ps.LIG_COD_REFERENCIA = 0 AND st.FILIAL = u.filial), NULL)`,
 	outrasAguardando: () => `IF(u.tipo = 'P',
@@ -103,6 +126,9 @@ const SQL = {
 };
 const nomeColaborador = (coluna) => `(SELECT COALESCE(NULLIF(TRIM(t.NOME), ''), t.APELIDO) FROM ${P()}_publico.cad_vend t WHERE t.CODIGO = ${coluna} AND ${coluna} > 0)`;
 const soProduto = (expr) => `IF(u.tipo = 'P', ${expr}, NULL)`;
+// Produto do cadastro ou sem cadastro (descrição e grupo valem para os dois)
+const produtoOuSemCadastro = (expr) => `IF(u.tipo IN ('P', 'N'), ${expr}, NULL)`;
+const SQL_SEM_CADASTRO = "IF(u.tipo = 'N' OR (u.tipo = 'S' AND u.nao_cadastrado = 'S'), 'S', 'N')";
 const soServico = (expr) => `IF(u.tipo = 'S', ${expr}, NULL)`;
 
 /** Campos do filtro avançado. */
@@ -123,9 +149,12 @@ function campos() {
 
 		// Produto
 		produto: { rotulo: 'Produto', grupo: 'Produto', tipo: 'lista', sql: soProduto('u.item'), busca: { endpoint: '/produto/cadastro', titulo: 'Selecionar produto' } },
-		grupo_produto: { rotulo: 'Grupo do produto', grupo: 'Produto', tipo: 'lista', sql: soProduto('u.grupo_produto'), semValor: "(u.tipo = 'P' AND COALESCE(u.grupo_produto, 0) = 0)" },
+		grupo_produto: { rotulo: 'Grupo do produto', grupo: 'Produto', tipo: 'lista', sql: produtoOuSemCadastro('u.grupo_produto'), semValor: "(u.tipo IN ('P', 'N') AND COALESCE(u.grupo_produto, 0) = 0)" },
 		marca: { rotulo: 'Marca do produto', grupo: 'Produto', tipo: 'lista', sql: soProduto('u.marca'), semValor: "(u.tipo = 'P' AND COALESCE(u.marca, 0) = 0)" },
-		descricao: { rotulo: 'Descrição do produto', grupo: 'Produto', tipo: 'texto', sql: soProduto('u.descricao') },
+		descricao: { rotulo: 'Descrição do produto', grupo: 'Produto', tipo: 'texto', sql: produtoOuSemCadastro('u.descricao') },
+		// Sem cadastro (decisões de 18/11/2026): produto que ainda não existe no cadastro ou serviço com descrição livre
+		sem_cadastro: { rotulo: 'Item sem cadastro (produto ou serviço)', grupo: 'Identificação', tipo: 'sn', sql: SQL_SEM_CADASTRO },
+		especificacao: { rotulo: 'Especificação do produto sem cadastro', grupo: 'Produto', tipo: 'texto', sql: "IF(u.tipo = 'N', u.escopo, NULL)" },
 		referencia: { rotulo: 'Referência (nº original)', grupo: 'Produto', tipo: 'texto', sql: 'u.referencia' },
 		num_fabricante: { rotulo: 'Nº do fabricante', grupo: 'Produto', tipo: 'texto', sql: 'u.num_fabricante' },
 		estoque_empresa: { rotulo: 'Estoque atual na empresa', grupo: 'Produto', tipo: 'numero', get sql() { return `COALESCE(${SQL.estoqueEmpresa()}, 0)`; } },
@@ -218,7 +247,7 @@ function colunas() {
 		codigo_produto: { rotulo: 'Código do produto', grupo: 'Produto', tipo: 'numero', dado: 'produto', ordem: 'produto_codigo' },
 		referencia: { rotulo: 'Referência', grupo: 'Produto', tipo: 'texto', dado: 'referencia', ordem: false },
 		num_fabricante: { rotulo: 'Nº do fabricante', grupo: 'Produto', tipo: 'texto', dado: 'num_fabricante', ordem: false },
-		get grupo_produto() { return { rotulo: 'Grupo do produto', grupo: 'Produto', tipo: 'texto', sql: `(SELECT TRIM(g.NOME) FROM ${P()}_publico.cad_pgru g WHERE u.tipo = 'P' AND g.CODIGO = u.grupo_produto AND u.grupo_produto > 0)` }; },
+		get grupo_produto() { return { rotulo: 'Grupo do produto', grupo: 'Produto', tipo: 'texto', sql: `(SELECT TRIM(g.NOME) FROM ${P()}_publico.cad_pgru g WHERE u.tipo IN ('P', 'N') AND g.CODIGO = u.grupo_produto AND u.grupo_produto > 0)` }; },
 		get marca() { return { rotulo: 'Marca', grupo: 'Produto', tipo: 'texto', sql: `(SELECT TRIM(m.DESCRICAO) FROM ${P()}_publico.cad_pmar m WHERE u.tipo = 'P' AND m.CODIGO = u.marca AND u.marca > 0)` }; },
 		get estoque_empresa() { return { rotulo: 'Estoque na empresa', grupo: 'Produto', tipo: 'quantidade', sql: `ROUND(${SQL.estoqueEmpresa()}, 5)` }; },
 		estoque_minimo: { rotulo: 'Estoque mínimo', grupo: 'Produto', tipo: 'quantidade', sql: "IF(u.tipo = 'P', NULLIF(u.estoque_min, 0), NULL)" },
@@ -241,6 +270,8 @@ function colunas() {
 		get setor_execucao() { return { rotulo: 'Setor de execução', grupo: 'Serviço', tipo: 'texto', sql: `(SELECT TRIM(st.NOME) FROM ${P()}_principal.setores st WHERE u.tipo = 'S' AND st.CODIGO = u.setor_execucao AND u.setor_execucao > 0)` }; },
 		get centro_custo() { return { rotulo: 'Centro de custo', grupo: 'Serviço', tipo: 'texto', sql: `(SELECT TRIM(ct.NOME) FROM ${P()}_principal.centro_custo ct WHERE u.tipo = 'S' AND ct.CODIGO = u.centro_custo AND u.centro_custo > 0)` }; },
 		nao_cadastrado: { rotulo: 'Serviço não cadastrado', grupo: 'Serviço', tipo: 'sn', sql: "IF(u.tipo = 'S', u.nao_cadastrado, NULL)" },
+		sem_cadastro: { rotulo: 'Sem cadastro', grupo: 'Identificação', tipo: 'sn', sql: SQL_SEM_CADASTRO },
+		especificacao: { rotulo: 'Especificação (produto sem cadastro)', grupo: 'Produto', tipo: 'texto', dado: 'especificacao', ordem: false },
 	};
 }
 
@@ -253,6 +284,7 @@ const ATALHOS = [
 	{ nome: 'Aguardando com a data esperada vencida', definicao: { op: 'E', itens: [{ campo: 'data_expec_receb', operador: 'vencida' }] } },
 	{ nome: 'Aguardando sem cotação', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['W'] }, { campo: 'em_cotacao', operador: 'nao' }] } },
 	{ nome: 'Serviços não cadastrados (associar ao cadastro)', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['W'] }, { campo: 'nao_cadastrado', operador: 'sim' }] } },
+	{ nome: 'Itens sem cadastro aguardando (produto ou serviço)', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['W'] }, { campo: 'sem_cadastro', operador: 'sim' }] } },
 	{ nome: 'Aguardando há mais de 15 dias', definicao: { op: 'E', itens: [{ campo: 'dias_aguardando', operador: 'maior', valor: 15 }] } },
 	{ nome: 'Estoque da empresa abaixo do mínimo', definicao: { op: 'E', itens: [{ campo: 'abaixo_minimo', operador: 'sim' }] } },
 	{ nome: 'Rejeitadas nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['R'] }, { campo: 'data', operador: 'ultimos_dias', valor: 30 }] } },

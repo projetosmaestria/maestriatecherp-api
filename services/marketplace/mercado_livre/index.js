@@ -10,6 +10,7 @@ const faturamento = require('./faturamento');
 const movimentos = require('./movimentos');
 const casamento = require('./casamento');
 const contas = require('./contas');
+const conciliacao = require('./conciliacao');
 
 /*
  * Conciliação marketplace — Mercado Livre / Mercado Pago (etapa 1: base, sem tela e sem baixa).
@@ -67,6 +68,6 @@ async function importarFaturamento({ conta, chave, grupo = 'ML', usuarioId = 0 }
 }
 
 module.exports = {
-    config, cripto, estado, oauth, http, tipos, leitor, relatorio, faturamento, movimentos, casamento, contas,
+    config, cripto, estado, oauth, http, tipos, leitor, relatorio, faturamento, movimentos, casamento, contas, conciliacao,
     importarArquivo, importarRelatorio, importarFaturamento,
 };

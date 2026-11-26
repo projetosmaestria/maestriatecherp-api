@@ -72,6 +72,11 @@ router.put('/:codigo', verificarjwt, (req, res) => {
 	// #swagger.description = 'Mesmo corpo do POST; só em aberto. Permissão 053.03.'
 	transf.alterar(req, res);
 });
+router.post('/bipar', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Transferências entre setores']
+	// #swagger.description = '{ codigo, confirmar_saldo }: bip do código de barras da requisição impressa (número da transferência). Efetua como o /:codigo/efetuar e grava quem recebeu (o usuário logado) em RECEBEDOR_ID e a data e hora em DATA_TRANSFERENCIA. 404 não encontrada/empresa não liberada, 409 já efetuada/cancelada/estornada, 422 código inválido ou empresa sem o script script_movinterno_datas_recebedor.sql. Permissões 053.06 e 053.11 (053.07 para estoque insuficiente).'
+	transf.bipar(req, res);
+});
 router.post('/:codigo/efetuar', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Transferências entre setores']
 	// #swagger.description = '{ confirmar_saldo }: saída na origem e entrada no destino pela rotina única de estoque. Permissões 053.06 e 053.11 (053.07 para estoque insuficiente).'

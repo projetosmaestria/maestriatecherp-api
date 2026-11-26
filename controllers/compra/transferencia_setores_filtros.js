@@ -4,6 +4,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const { QueryTypes } = require('sequelize');
 const principal = require('../../databases/sq_principal');
+const movinterno = require('../../services/estoque/movinterno');
 
 /*
  * Filtro avançado e colunas da grid de Compras e Estoque > Transferências entre setores
@@ -39,7 +40,20 @@ const SQL = {
 	VALOR_CUSTO: () => `(SELECT SUM(pm.QUANTIDADE * IFNULL(NULLIF(u.FATOR_QTDE, 0), 1) * pm.CUSTO) FROM ${PRI()}.prod_movint pm
 		LEFT JOIN ${PUB()}.unid_prod u ON u.PRODUTO = pm.PRODUTO AND u.SIGLA = pm.UNIDADE WHERE pm.CODIGO = r.CODIGO)`,
 	EMPRESA: 'so.FILIAL',
+	// Colunas opcionais da movinterno (scripts_banco/script_movinterno_datas_recebedor.sql): data e hora em dd/mm/aaaa hh:mm
+	// (31/12/1899 = transferência antiga marcada como impressa: sem data)
+	DATAHORA: (coluna) => `IF(${coluna} > '1900-01-01', DATE_FORMAT(${coluna}, '%d/%m/%Y %H:%i'), NULL)`,
+	RECEBEDOR: () => `IF(r.RECEBEDOR_ID > 0, (SELECT COALESCE(NULLIF(TRIM(rr.NOME), ''), NULLIF(TRIM(rr.APELIDO), ''), CONCAT('Colaborador ', rr.CODIGO))
+		FROM ${PUB()}.cad_vend rr WHERE rr.CODIGO = r.RECEBEDOR_ID), NULL)`,
 };
+
+/**
+ * Campos e colunas com "opcional": dependem de uma coluna que só existe nas empresas que aplicaram o script
+ * script_movinterno_datas_recebedor.sql. disponiveis() tira os que a empresa atual não tem (opc = conjunto das colunas).
+ */
+function disponiveis(mapa, opc) {
+	return Object.fromEntries(Object.entries(mapa).filter(([, c]) => !c.opcional || (opc && opc.has(c.opcional))));
+}
 
 /** Condição "tem um item com o produto": usada no campo Produto do filtro avançado. */
 const existeProduto = (lista) => `EXISTS (SELECT 1 FROM ${PRI()}.prod_movint pmf WHERE pmf.CODIGO = r.CODIGO AND pmf.PRODUTO IN (${lista}))`;
@@ -65,6 +79,13 @@ function campos() {
 		com_pedido: { rotulo: 'Com pedido de venda', grupo: 'Transferência', tipo: 'sn', sql: "IF(r.PEDIDO_ID > 0, 'S', 'N')" },
 		com_lotes: { rotulo: 'Com lotes/séries escolhidos', grupo: 'Transferência', tipo: 'sn', get sql() { return SQL.COM_LOTES(); } },
 		itens: { rotulo: 'Quantidade de produtos', grupo: 'Transferência', tipo: 'numero', get sql() { return SQL.ITENS(); } },
+
+		// Requisição impressa e recebimento (bip do código de barras) — colunas opcionais
+		data_requisicao: { rotulo: 'Data da gravação da requisição', grupo: 'Requisição e recebimento', tipo: 'data', sql: 'DATE(r.DATA_REQUISICAO)', opcional: 'DATA_REQUISICAO' },
+		impressa: { rotulo: 'Requisição impressa', grupo: 'Requisição e recebimento', tipo: 'sn', sql: "IF(r.DATA_IMPRESSAO IS NOT NULL, 'S', 'N')", opcional: 'DATA_IMPRESSAO', ajuda: 'Inclui as antigas, marcadas como impressas na implantação.' },
+		data_impressao: { rotulo: 'Data da impressão', grupo: 'Requisição e recebimento', tipo: 'data', sql: "DATE(IF(r.DATA_IMPRESSAO > '1900-01-01', r.DATA_IMPRESSAO, NULL))", opcional: 'DATA_IMPRESSAO' },
+		data_transferencia: { rotulo: 'Data da transferência (efetivação)', grupo: 'Requisição e recebimento', tipo: 'data', sql: 'DATE(r.DATA_TRANSFERENCIA)', opcional: 'DATA_TRANSFERENCIA' },
+		recebedor: { rotulo: 'Recebido por (bip)', grupo: 'Requisição e recebimento', tipo: 'lista', sql: 'r.RECEBEDOR_ID', semValor: '(r.RECEBEDOR_ID IS NULL OR r.RECEBEDOR_ID = 0)', opcional: 'RECEBEDOR_ID' },
 
 		// Produtos
 		produto: {
@@ -94,6 +115,10 @@ function colunas() {
 		centro_custo: { rotulo: 'Centro de custo', grupo: 'Transferência', tipo: 'texto', dado: 'centro_custo_nome', ordem: 'centro_custo' },
 		producao: { rotulo: 'OP', grupo: 'Transferência', tipo: 'numero', dado: 'producao', ordem: 'producao' },
 		pedido: { rotulo: 'Pedido', grupo: 'Transferência', tipo: 'numero', dado: 'pedido', ordem: 'pedido' },
+		data_requisicao: { rotulo: 'Requisição em', grupo: 'Requisição e recebimento', tipo: 'texto', dado: 'data_requisicao', ordem: 'data_requisicao', opcional: 'DATA_REQUISICAO' },
+		data_impressao: { rotulo: 'Impressa em', grupo: 'Requisição e recebimento', tipo: 'texto', dado: 'data_impressao', ordem: 'data_impressao', opcional: 'DATA_IMPRESSAO' },
+		data_transferencia: { rotulo: 'Transferida em', grupo: 'Requisição e recebimento', tipo: 'texto', dado: 'data_transferencia', ordem: 'data_transferencia', opcional: 'DATA_TRANSFERENCIA' },
+		recebedor: { rotulo: 'Recebido por', grupo: 'Requisição e recebimento', tipo: 'texto', dado: 'recebedor_nome', ordem: 'recebedor', opcional: 'RECEBEDOR_ID' },
 		com_lotes: { rotulo: 'Com lotes', grupo: 'Transferência', tipo: 'sn', get sql() { return SQL.COM_LOTES(); } },
 		produtos: { rotulo: 'Itens (produto e quantidade)', grupo: 'Produtos', tipo: 'produtos', get sql() { return SQL.PRODUTOS(); } },
 		valor_custo: { rotulo: 'Valor pelo custo', grupo: 'Produtos', tipo: 'moeda', get sql() { return SQL.VALOR_CUSTO(); }, permissao: PERMISSAO_CUSTO },
@@ -122,15 +147,20 @@ async function catalogo(req, res) {
 	try {
 		if (!(await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId))) return res.status(403).json({ message: 'Sem permissão para consultar as transferências entre setores (053.01).' });
 		const condFilial = await filiais.condicao(req, 'FILIAL');
-		const [setores, empresas, pessoas, centros] = await Promise.all([
+		const opc = await movinterno.colunasOpcionais(principal);
+		const [setores, empresas, pessoas, centros, recebedores] = await Promise.all([
 			consultar(`SELECT CODIGO valor, CONCAT(CODIGO, ' - ', TRIM(NOME), IF(ATIVO = 'N', ' (inativo)', '')) texto FROM ${PRI()}.setores WHERE 1 = 1${condFilial} ORDER BY NOME`).catch(() => []),
 			consultar(`SELECT FILIAL valor, CONCAT(FILIAL, ' - ', COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NOME_REDUZ)) texto FROM ${PRI()}.empresas WHERE 1 = 1${condFilial} ORDER BY FILIAL`).catch(() => []),
 			consultar(`SELECT v.CODIGO valor, COALESCE(NULLIF(TRIM(v.NOME), ''), TRIM(v.APELIDO)) texto FROM ${PUB()}.cad_vend v
 				WHERE v.CODIGO IN (SELECT REQUERENTE FROM ${PRI()}.movinterno WHERE TIPO_MOV = 'T' UNION SELECT RESPONSAVEL FROM ${PRI()}.movinterno WHERE TIPO_MOV = 'T' AND RESPONSAVEL > 0) ORDER BY 2`).catch(() => []),
 			consultar(`SELECT CODIGO valor, CONCAT(CODIGO, ' - ', TRIM(NOME)) texto FROM ${PRI()}.centro_custo ORDER BY NOME`).catch(() => []),
+			opc.has('RECEBEDOR_ID')
+				? consultar(`SELECT v.CODIGO valor, COALESCE(NULLIF(TRIM(v.NOME), ''), TRIM(v.APELIDO)) texto FROM ${PUB()}.cad_vend v
+					WHERE v.CODIGO IN (SELECT RECEBEDOR_ID FROM ${PRI()}.movinterno WHERE TIPO_MOV = 'T' AND RECEBEDOR_ID > 0) ORDER BY 2`).catch(() => [])
+				: [],
 		]);
-		const opcoes = { situacao: doMapa(SITUACOES), origem: setores, destino: setores, empresa: empresas, requerente: pessoas, responsavel: pessoas, centro_custo: centros };
-		const lista = catalogoPublico(campos(), await permitido(req))
+		const opcoes = { situacao: doMapa(SITUACOES), origem: setores, destino: setores, empresa: empresas, requerente: pessoas, responsavel: pessoas, centro_custo: centros, recebedor: recebedores };
+		const lista = catalogoPublico(disponiveis(campos(), opc), await permitido(req))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))
 			.filter((c) => c.tipo !== 'lista' || c.busca || (c.opcoes && c.opcoes.length));
 		res.json({ campos: lista, atalhos: ATALHOS });
@@ -140,4 +170,4 @@ async function catalogo(req, res) {
 	}
 }
 
-module.exports = { campos, colunas, permitido, catalogo, SQL, SITUACOES, PERMISSAO_CUSTO, PERMISSAO_CONSULTAR };
+module.exports = { campos, colunas, disponiveis, permitido, catalogo, SQL, SITUACOES, PERMISSAO_CUSTO, PERMISSAO_CONSULTAR };

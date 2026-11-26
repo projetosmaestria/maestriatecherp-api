@@ -22,7 +22,7 @@ router.get('/filtros/:tela', verificarjwt, (req, res) => {
 router.post('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Inclui orçamento (tipo 1) ou ordem de serviço (<code>tipo</code>=3) com <code>produtos</code>, <code>servicos</code> e <code>parcelas</code>, numa transação. Exige 017.05; com <code>finalizar</code>=true já grava aprovado (pedido) e exige 017.11. Usuário = o logado; totais recalculados (desconto geral rateado nos itens, como o desktop) e parcelas conferidas com o total (422 com a lista dos problemas). Endereço de entrega copiado do cliente. <b>Impostos calculados pela API</b> (serviço de tributação, na mesma transação; os impostos do corpo são ignorados) e gravados em cad_orca, pro_orca, ser_orca e pro_orca_ibscbs/ser_orca_ibscbs; TOTAL_GERAL pela fórmula do desktop (com ICMS ST, FCP-ST, ICMS recolhido e retenções). Campos fiscais: <code>transacao</code> (código; com a transação padrão da empresa preenchida vale ela — GET /pedidos_venda/transacoes), <code>consumidor_final</code> (S/N; sem ele, o do cliente), <code>indicador_presenca</code> (código da NF-e 0–5 ou 9; gravado no índice do desktop), <code>tributos</code> (N = caixa "Tributos" desmarcada: ICMS, IPI, PIS/COFINS, ISS e retenções zerados; IBS/CBS pela regra), <code>subtr_irff</code>/<code>subtr_inss</code>/<code>subtr_issqn</code>/<code>subtr_csll</code>. Transação obrigatória para finalizar. A resposta traz <code>avisos_impostos</code>.` */
+    /* #swagger.description = `Inclui orçamento (tipo 1) ou ordem de serviço (<code>tipo</code>=3) com <code>produtos</code>, <code>servicos</code> e <code>parcelas</code>, numa transação. Exige 017.05; com <code>finalizar</code>=true já grava aprovado (pedido) e exige 017.11. Usuário = o logado; totais recalculados (desconto geral rateado nos itens, como o desktop) e parcelas conferidas com o total (422 com a lista dos problemas). Endereço de entrega copiado do cliente. <b>Preço de cada produto pelo serviço de preços</b> (POST /pedidos_venda/precos): <code>unitario</code> ausente = o preço do cliente; diferente dele exige 017.61; <code>tabela</code> do item diferente da do orçamento exige 017.36; líquido abaixo do mínimo (desconto máximo do produto/tabela/unidade ou da forma, promoção) exige 017.14 ou <code>liberacao</code> do supervisor (POST /pedidos_venda/liberacao_preco) — 422 com o que passou do limite. <b>Desconto máximo do vendedor</b> (parâmetro da empresa, vale também no PUT): acima dele, <code>finalizar</code> exige <code>autorizacao_desconto</code> (POST /pedidos_venda/autorizacao_desconto) — sem ela, 422 com <code>codigo</code>=autorizacao_desconto e os itens; salvar sem finalizar passa, com o <code>aviso</code>. <b>Impostos calculados pela API</b> (serviço de tributação, na mesma transação; os impostos do corpo são ignorados) e gravados em cad_orca, pro_orca, ser_orca e pro_orca_ibscbs/ser_orca_ibscbs; TOTAL_GERAL pela fórmula do desktop (com ICMS ST, FCP-ST, ICMS recolhido e retenções). Campos fiscais: <code>transacao</code> (código; com a transação padrão da empresa preenchida vale ela — GET /pedidos_venda/transacoes), <code>consumidor_final</code> (S/N; sem ele, o do cliente), <code>indicador_presenca</code> (código da NF-e 0–5 ou 9; gravado no índice do desktop), <code>tributos</code> (N = caixa "Tributos" desmarcada: ICMS, IPI, PIS/COFINS, ISS e retenções zerados; IBS/CBS pela regra), <code>subtr_irff</code>/<code>subtr_inss</code>/<code>subtr_issqn</code>/<code>subtr_csll</code>. Transação obrigatória para finalizar. A resposta traz <code>avisos_impostos</code>.` */
     require('../../controllers/vendas/pedido_venda_gravacao').criar(req, res);
 });
 
@@ -31,6 +31,27 @@ router.put('/:id', verificarjwt, (req, res) => {
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Altera um registro. Em aberto (EA, 017.06): cabeçalho, itens (por sequência, sem perder o separado/faturado), serviços e parcelas — lista ausente no corpo fica como está; <code>finalizar</code>=true aprova (017.11). Pedido aprovado (AI/AP, 019.05): só dados gerais (contato, previsão de entrega, observações, frete/transportadora, volumes e veículo), <b>sem recalcular os impostos</b> (trocar o frete devolve <code>aviso</code>). Demais situações: 409. Em aberto, os impostos são recalculados como no POST (a transação gravada é mantida; com a transação padrão da empresa vazia, <code>transacao</code> pode trocá-la).` */
     require('../../controllers/vendas/pedido_venda_gravacao').alterar(req, res);
+});
+
+router.post('/precos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Preço de venda de cada item para o cliente, como o desktop (serviço único services/precos/venda.js): corpo { filial, cliente, forma_pagamento, tabela, produtos: [{ produto, sequencia?, tabela?, item_unid? }], servicos: [{ servico, sequencia? }] }. Para cada produto: <code>unitario</code> (tabela ou promoção × índice do indexado × fator da unidade × fator do cliente + acréscimos do cliente e da forma − descontos embutidos), <code>desconto_perc</code> (descontos automáticos no campo de desconto do item), <code>preco_tabela</code>, <code>minimo_unitario</code>, <code>desconto_maximo_perc</code> e <code>desconto_maximo_fonte</code> (produto, forma, promocao, sem_forma, sem_preco), <code>origem</code> (linhas "de onde veio o preço"). Mais <code>permissoes</code> (alterar_unitario 017.61, abaixo_minimo 017.14, trocar_tabela 017.36), <code>liberacao_supervisor</code> (parâmetro DESCONTO_ACIMA_MAX_SUPERVISOR) e <code>casas</code>. Só consulta; exige 017.05 ou 017.06.` */
+	require('../../controllers/vendas/pedido_venda_precos').consultar(req, res);
+});
+
+router.post('/liberacao_preco', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Liberação do supervisor para um item abaixo do preço mínimo (como a senha do supervisor do desktop): { usuario, senha, produto, liquido_unitario, minimo_unitario?, orcamento? }. Confere o login (tentativas erradas contam) e a permissão 017.14 de quem entrou; devolve <code>liberacao</code> (código assinado, 30 minutos, só para o usuário logado, o produto e até o valor líquido informado), que vai em <code>produtos[].liberacao</code> no POST/PUT /pedidos_venda. Registra na auditoria. 409 com o parâmetro DESCONTO_ACIMA_MAX_SUPERVISOR desligado; 422 login inválido; 403 sem 017.14.` */
+	require('../../controllers/vendas/pedido_venda_precos').liberar(req, res);
+});
+
+router.post('/autorizacao_desconto', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Autorização para finalizar o orçamento com desconto acima do desconto máximo do vendedor (Empresas > Parâmetros da empresa > Vendas: "Limitar o desconto do vendedor" e "Desconto máximo do vendedor (%)"): { usuario, senha, filial, desconto_perc, orcamento? }. Quem autoriza precisa ser supervisor ou ter a 017.14; o login conta tentativas erradas. Devolve <code>autorizacao</code> (código assinado, 30 minutos, só para o usuário logado, aquele orçamento — 0 = novo — e até o % autorizado), que vai em <code>autorizacao_desconto</code> no POST/PUT /pedidos_venda com <code>finalizar</code>. Registra na auditoria. Exige 017.11; 409 com o parâmetro da empresa desligado; 422 login inválido; 403 se quem entrou não pode autorizar.` */
+	require('../../controllers/vendas/pedido_venda_precos').autorizarDesconto(req, res);
 });
 
 router.get('/transacoes', verificarjwt, (req, res) => {
@@ -85,8 +106,13 @@ router.post('/:id/baixar', verificarjwt, (req, res) => {
 });
 router.post('/:id/email', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
-	/* #swagger.description = `Envia o resumo do registro por e-mail { email } (sem e-mail, o do cliente), pelo serviço de e-mail da API. 502 se o envio falhar.` */
+	/* #swagger.description = `Envia o resumo do registro por e-mail { email } (sem e-mail, o do cliente), pelo serviço de e-mail da API. Exige a permissão de imprimir do desktop: 017.09 (orçamento, OS e contrato em aberto) ou 019.08 (pedido); sem ela, 403 com o caminho. 502 se o envio falhar.` */
 	acoes.email(req, res);
+});
+router.get('/:id/comissao_marketplace', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Demonstrativo da comissão marketplace do pedido (só leitura, como o "Comissão Marketplace..." do desktop): quadro do pedido (valor de venda e frete), comissões e tarifas com a origem de cada linha (regra, planilha do desktop, lançamento manual ou planilha importada na web; a planilha vale sobre a regra, que aparece como previsto), quadro do frete, custo (quantidade × custo médio), resultado e margem. Exige 696.01 e a consulta do registro; 404 para registro não liberado.` */
+	acoes.comissaoMarketplace(req, res);
 });
 
 /* Vendas > Contratos (TIPO 4): ações próprias do contrato (controllers/vendas/contrato_venda.js e contrato_assinatura.js) */

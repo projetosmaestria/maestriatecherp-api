@@ -33,6 +33,8 @@ const PERMISSOES = {
 	historicos: ['202.01', 'consultar os históricos do colaborador', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 202 - Histórico`, 'Consulta Histórico (202.01)'],
 	historico_incluir: ['202.02', 'incluir históricos no colaborador', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 202 - Histórico`, 'Inclui Histórico (202.02)'],
 	historico_excluir: ['202.03', 'excluir históricos do colaborador', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 202 - Histórico`, 'Exclui Histórico (202.03)'],
+	// Usuário Xkey: quem cadastra colaborador (supervisor e acesso restrito passam pela verificarPermissao)
+	xkey: ['003.02', 'vincular o colaborador ao usuário da Xkey', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 003 - Funcionários / Indicações`, 'Novo (003.02)'],
 };
 async function exigir(req, res, chave) {
 	const [codigo, acao, caminho, funcao] = PERMISSOES[chave];
@@ -459,4 +461,83 @@ module.exports.excluirHistorico = async function (req, res) {
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { historico: h.mensagem }, depois: { historico: '' }, rotulos: { historico: 'Histórico excluído' }, descricao: nomeLog(c) });
 		res.json({ message: 'Histórico excluído.' });
 	} catch (erro) { falha(res, erro, 'excluir o histórico'); }
+};
+
+// ---------- Usuário Xkey (login pelo e-mail e senha da Xkey) ----------
+
+/*
+ * Vínculo do colaborador com o usuário da Xkey (saxwebv2) em cad_vend.XKEY_USUARIO_ID: com ele, o colaborador entra
+ * no SAX Web e no aplicativo pelo e-mail e senha da Xkey (POST /auth/xkey). Altera quem cadastra colaborador (003.02;
+ * supervisor e acesso restrito sempre). Regras e lista da Xkey em services/vendas/colaborador_xkey.js (o mesmo usuário
+ * não fica em dois colaboradores: 409). Sem a coluna (script_cad_vend_xkey_usuario.sql) a tela avisa.
+ */
+const colaboradorXkey = require('../../services/vendas/colaborador_xkey');
+
+/* GET /colaborador/xkey_usuarios: usuários da Xkey do CNPJ para o cadastro novo (com o colaborador de cada um, se houver) */
+module.exports.usuariosXkey = async function (req, res) {
+	if (!await exigir(req, res, 'xkey')) return;
+	try {
+		if (!(await colaboradorXkey.disponivel())) return res.json({ disponivel: false, message: colaboradorXkey.MSG_SEM_COLUNA, usuarios: [] });
+		if (!req.empresa || !req.empresa.cnpj) return res.json({ disponivel: false, message: colaboradorXkey.MSG_SEM_CNPJ, usuarios: [] });
+		res.json({ disponivel: true, usuarios: await colaboradorXkey.usuarios(req.empresa.cnpj) });
+	} catch (erro) {
+		if (erro.status) return res.status(erro.status).json({ message: erro.message });
+		falha(res, erro, 'consultar os usuários da Xkey');
+	}
+};
+
+/* GET /colaborador/:id/xkey_usuario: vínculo atual e os usuários da Xkey do CNPJ (com o colaborador de cada um, se houver) */
+module.exports.lerXkeyUsuario = async function (req, res) {
+	if (!await exigir(req, res, 'xkey')) return;
+	try {
+		const codigo = codigoDe(req);
+		const c = await colaborador(codigo);
+		if (!c) return res.status(404).json({ message: 'Colaborador não encontrado.' });
+		if (!(await colaboradorXkey.disponivel())) return res.json({ disponivel: false, message: colaboradorXkey.MSG_SEM_COLUNA, vinculo: null, usuarios: [] });
+		if (!req.empresa || !req.empresa.cnpj) return res.status(422).json({ message: colaboradorXkey.MSG_SEM_CNPJ });
+		const vinculos = await colaboradorXkey.vinculos();
+		const atual = vinculos.find((v) => Number(v.codigo) === codigo);
+		const usuarios = await colaboradorXkey.usuarios(req.empresa.cnpj, vinculos);
+		const idAtual = atual ? Number(atual.xkey) : null;
+		const vinculo = idAtual ? (usuarios.find((u) => u.id === idAtual) || { id: idAtual, nome: '', email: '', fora_do_cnpj: true }) : null;
+		res.json({ disponivel: true, vinculo, usuarios });
+	} catch (erro) {
+		if (erro.status) return res.status(erro.status).json({ message: erro.message });
+		falha(res, erro, 'consultar os usuários da Xkey');
+	}
+};
+
+/* PUT /colaborador/:id/xkey_usuario { xkey_usuario_id } (null ou 0 tira o vínculo) */
+module.exports.gravarXkeyUsuario = async function (req, res) {
+	if (!await exigir(req, res, 'xkey')) return;
+	try {
+		const codigo = codigoDe(req);
+		const c = await colaborador(codigo);
+		if (!c) return res.status(404).json({ message: 'Colaborador não encontrado.' });
+		if (!(await colaboradorXkey.disponivel())) return res.status(409).json({ message: colaboradorXkey.MSG_SEM_COLUNA });
+		const novo = colaboradorXkey.idInformado((req.body || {}).xkey_usuario_id);
+		if (novo === null) return res.status(422).json({ message: 'Usuário da Xkey inválido.', erros: ['Usuário Xkey: informe um usuário da lista.'] });
+
+		const vinculos = await colaboradorXkey.vinculos();
+		const atual = vinculos.find((v) => Number(v.codigo) === codigo);
+		const antesId = atual ? Number(atual.xkey) : 0;
+		if (antesId === novo) return res.json({ message: 'Nada foi alterado.', xkey_usuario_id: novo || null });
+
+		const usuario = novo ? await colaboradorXkey.conferir(req.empresa && req.empresa.cnpj, novo, codigo, vinculos) : null;
+		try {
+			await executar('UPDATE cad_vend SET XKEY_USUARIO_ID = :novo WHERE CODIGO = :codigo', { novo: novo || null, codigo });
+		} catch (erro) {
+			if (colaboradorXkey.duplicado(erro)) return res.status(409).json({ message: 'Este usuário da Xkey já está vinculado a outro colaborador.' });
+			throw erro;
+		}
+		await auditoria.registrar(req, {
+			...LOG, registroId: codigo, acao: 'A',
+			antes: { xkey_usuario: antesId ? `id ${antesId}` : '' }, depois: { xkey_usuario: usuario ? colaboradorXkey.descricao(usuario) : '' },
+			rotulos: { xkey_usuario: 'Usuário Xkey' }, descricao: nomeLog(c),
+		});
+		res.json({ message: novo ? 'Colaborador vinculado ao usuário da Xkey: ele já pode entrar com o e-mail e a senha da Xkey.' : 'Vínculo com o usuário da Xkey removido.', xkey_usuario_id: novo || null, vinculo: usuario });
+	} catch (erro) {
+		if (erro.status) return res.status(erro.status).json({ message: erro.message, erros: erro.erros });
+		falha(res, erro, 'gravar o vínculo com o usuário da Xkey');
+	}
 };

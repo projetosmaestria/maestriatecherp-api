@@ -47,7 +47,7 @@ const NOMES_SITUACAO = {
 const ORIGENS = {
     cobranca_carta: 'Carta de cobrança', cobranca_boleto: 'Boleto (cobrança)', cobranca_automatica: 'Cobrança automática', link_pagamento: 'Link de pagamento',
     pedido: 'Pedido', orcamento: 'Orçamento', nfe: 'NF-e', mensagem: 'Mensagem avulsa', aniversario: 'Aniversariantes', cotacao: 'Cotação de compra',
-    faturamento_app: 'Confirmação de faturamento (app)',
+    faturamento_app: 'Confirmação de faturamento (app)', reativacao: 'Reativação de clientes',
 };
 const OBJETO_PENDENCIA = { ct_receb: 'CONTA_RECEBER', cad_nf: 'NOTA_FISCAL', pedido: 'PEDIDO_VENDA', orcamento: 'PEDIDO_VENDA', cad_forn: 'FORNECEDOR' };
 const MOTIVO_OPT_OUT = 'O cliente pediu para não receber mensagens por WhatsApp (cadastro do cliente).';

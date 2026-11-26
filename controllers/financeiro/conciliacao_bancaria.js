@@ -111,21 +111,9 @@ module.exports.contas = rota('120.01', 'carregar as contas', async (req, res) =>
 		.catch(() => []) : [];
 	const periodoSinc = new Map(ultimasSinc.map((s) => [Number(s.conta), { inicio: s.inicio, fim: s.fim }]));
 	const cfg = openFinance.configuracao();
-	// Limite da TecnoSpeed (1 busca de extrato a cada 6 horas por conta): quando o extrato do último protocolo já foi lido,
-	// o botão "Sincronizar" fica bloqueado até of_proxima_sinc (o hash da conta não vai para a tela)
-	const bloqueios = new Map();
-	const comOpenFinance = lista.filter((c) => Number(c.open_finance) === 1);
-	if (cfg.configurado && !cfg.simulado && comOpenFinance.length) {
-		const hashes = await b.consultar(`SELECT CODIGO AS codigo, OPENFINANCE_HASH AS hash FROM ${b.FIN()}.ct_mvto WHERE CODIGO IN (:ids)`, { ids: comOpenFinance.map((c) => c.codigo) });
-		hashes.forEach((h) => {
-			const c = comOpenFinance.find((x) => Number(x.codigo) === Number(h.codigo));
-			const sit = openFinance.situacaoSincronizacao({ hash: h.hash, of_situacao: c.of_situacao, of_ultima_sinc: c.of_ultima_sinc });
-			if (!sit.liberada) bloqueios.set(Number(h.codigo), sit);
-		});
-	}
-	if (cfg.configurado && comOpenFinance.length) {
-		openFinance.garantirProtocolosSegundoPlano();
-	}
+	// Abrir a tela não chama a TecnoSpeed: só as rotinas automáticas chamam (o botão "Sincronizar" traz o que elas
+	// gravaram). A tela mostra quando é a próxima sincronização automática.
+	const proximaAutomatica = cfg.configurado ? openFinance.proximaAutomatica().iso : null;
 	// Empresas liberadas ao usuário (com o nome, para o título novo) e o módulo de projetos do cliente: como no contas a
 	// pagar do desktop (CADPAGAR.pas, VerificaEmpresas_liberacao('PROJETO')), projeto e atividade só aparecem com ele
 	const liberadas = await filiais.permitidas(req);
@@ -136,11 +124,8 @@ module.exports.contas = rota('120.01', 'carregar as contas', async (req, res) =>
 	res.json({
 		empresas: empresas.map((e) => ({ codigo: Number(e.codigo), nome: String(e.nome || '').trim() })),
 		projetos,
-		contas: lista.map((c) => {
-			const bloqueio = bloqueios.get(Number(c.codigo));
-			return { ...c, pendentes: mapa.get(Number(c.codigo)) || 0, pendentes_periodo: periodoPendente.get(Number(c.codigo)) || null,
-				of_periodo: periodoSinc.get(Number(c.codigo)) || null, of_proxima_sinc: bloqueio ? bloqueio.proxima : null, of_aguardar: bloqueio ? bloqueio.mensagem : '' };
-		}),
+		contas: lista.map((c) => ({ ...c, pendentes: mapa.get(Number(c.codigo)) || 0, pendentes_periodo: periodoPendente.get(Number(c.codigo)) || null,
+			of_periodo: periodoSinc.get(Number(c.codigo)) || null, of_proxima_automatica: Number(c.open_finance) === 1 ? proximaAutomatica : null })),
 		open_finance: { configurado: cfg.configurado, simulado: cfg.simulado },
 		aviso: lista.length ? '' : 'Nenhuma conta liberada para você. Peça a liberação das contas em Colaboradores (contas do colaborador) e das empresas em Liberação de filial.',
 	});
@@ -237,6 +222,24 @@ module.exports.recalcularSugestoes = rota('120.01', 'atualizar as sugestões', a
 	res.json({ success: true, ...r });
 });
 
+/**
+ * POST /conciliacao_bancaria/reprocessar { conta }: procura de novo os pares de todas as linhas pendentes da conta, de qualquer
+ * data (sugestao.reprocessar). Mesma permissão de atualizar as sugestões (120.01): não concilia nem lança nada, só liga as
+ * linhas cujo lançamento já foi conciliado fora daqui (como ao abrir a conta) e refaz as sugestões.
+ */
+module.exports.reprocessar = rota('120.01', 'reprocessar o extrato', async (req, res) => {
+	const conta = await contaDaRequisicao(req, req.body && req.body.conta);
+	const lista = await filiais.permitidas(req);
+	const r = await b.emTransacao(null, (t) => sugestao.reprocessar(t, { conta: conta.codigo, filiais: lista }));
+	const n = (qtd, um, varios) => `${qtd} ${qtd === 1 ? um : varios}`;
+	const message = r.pendentes
+		? `${n(r.pendentes, 'linha pendente', 'linhas pendentes')} de ${b.dataBr(r.inicio)} a ${b.dataBr(r.fim)} na conta ${conta.nome}: `
+			+ `${n(r.ja_conciliadas, 'já estava conciliada (passou para Conciliadas)', 'já estavam conciliadas (passaram para Conciliadas)')}, `
+			+ `${n(r.sugeridas, 'com sugestão', 'com sugestão')}, ${n(r.revisar, 'para revisar', 'para revisar')} e ${n(r.sem_sugestao, 'sem par', 'sem par')}.`
+		: `Nenhuma linha pendente na conta ${conta.nome}.`;
+	res.json({ success: true, conta: { codigo: conta.codigo, nome: conta.nome }, ...r, message });
+});
+
 module.exports.confirmar = rota('120.06', 'confirmar a conciliação', async (req, res) => {
 	const ctx = await contexto(req);
 	const r = await conciliacao.confirmar(ctx, req.body || {});
@@ -265,6 +268,17 @@ module.exports.escolherSugestao = rota('120.06', 'trocar a sugestão', async (re
 	res.json({ success: true, linha: r.linha });
 });
 
+/** Filtro de período (data_inicio / data_fim) das buscas da linha; datas inválidas são ignoradas. */
+function periodo(q, coluna, repl) {
+	const data = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && b.dataValida(String(v)) ? String(v) : null);
+	const ini = data(q.data_inicio);
+	const fim = data(q.data_fim);
+	let f = '';
+	if (ini) { f += ` AND ${coluna} >= :periodo_ini`; repl.periodo_ini = ini; }
+	if (fim) { f += ` AND ${coluna} < DATE_ADD(:periodo_fim, INTERVAL 1 DAY)`; repl.periodo_fim = fim; }
+	return f;
+}
+
 /** Busca de títulos em aberto para a linha (Buscar / trocar sugestão / dividir), das empresas liberadas. */
 module.exports.titulos = rota('120.01', 'buscar os títulos', async (req, res) => {
 	const q = req.query;
@@ -285,6 +299,8 @@ module.exports.titulos = rota('120.01', 'buscar os títulos', async (req, res) =
 		repl.cod = texto;
 		if (valor !== null) repl.valor = valor;
 	}
+	// Período do vencimento escolhido no modal de busca (data_inicio / data_fim, AAAA-MM-DD)
+	filtro += periodo(q, 't.VENCIMENTO', repl);
 	const base = `FROM ${b.FIN()}.${tipo === 'R' ? 'ct_receb' : 'ct_pagar'} t LEFT JOIN ${b.PUB()}.${tipo === 'R' ? 'cad_clie' : 'cad_forn'} p ON p.CODIGO = t.${tipo === 'R' ? 'CLIENTE' : 'FORNECEDOR'}
 		WHERE IFNULL(t.VALOR_PAGO, 0) <= 0 AND (t.DATA_PGTO IS NULL OR t.DATA_PGTO < '1900-01-01') AND IFNULL(t.AGRUP_DESTINO, 0) = 0 ${condFilial} ${filtro}`;
 	const [tot] = await b.consultar(`SELECT COUNT(*) AS total ${base}`, repl);
@@ -311,6 +327,7 @@ module.exports.lancamentosAbertos = rota('120.01', 'buscar os lançamentos', asy
 		repl.cod = texto;
 		if (valor !== null) repl.valor = valor;
 	}
+	filtro += periodo(req.query, 'DATA_MVTO', repl);
 	const base = `FROM ${b.FIN()}.mv_conta WHERE CONTA = :conta AND IFNULL(CONCILIADO, 'N') <> 'S' ${filtro}`;
 	const [tot] = await b.consultar(`SELECT COUNT(*) AS total ${base}`, repl);
 	const data = await b.consultar(`SELECT CODIGO AS id, DATE_FORMAT(DATA_MVTO, '%Y-%m-%d') AS data, CREDITO_DEBITO AS tipo, VALOR AS valor, CONVERT(HISTORICO USING utf8) AS historico
@@ -380,13 +397,15 @@ module.exports.excluirRegra = rota('122.03', 'excluir a regra', async (req, res)
 });
 
 // ---------- Open Finance ----------
-/** Sincroniza a conta em segundo plano: responde 202 na hora e avisa no sino ao terminar (ou se falhar). */
+/**
+ * Sincronização manual: NÃO chama a TecnoSpeed. Traz o extrato que a sincronização automática já gravou (sugestões
+ * refeitas no período dela) e informa a próxima automática; 409 se a automática ainda não trouxe nada.
+ */
 module.exports.sincronizarOpenFinance = rota('120.02', 'sincronizar o Open Finance', async (req, res) => {
 	const conta = await contaDaRequisicao(req, (req.body || {}).conta);
-	await openFinance.iniciar(conta.codigo, req.userId);
 	const lista = await filiais.permitidas(req);
-	res.status(202).json({ success: true, message: `Sincronização da conta ${conta.nome} iniciada. Você recebe o aviso no sino ao terminar.` });
-	setImmediate(() => { openFinance.sincronizarConta(conta.codigo, { usuario: req.userId, filiais: lista }).catch((e) => console.error('[Open Finance]', e)); });
+	const r = await openFinance.atualizarPelaAutomatica(conta.codigo, { filiais: lista, usuario: req.userId });
+	res.json({ success: true, message: r.mensagem, ...r });
 });
 
 // ---------- aba Saldos ----------
@@ -455,7 +474,7 @@ module.exports.excluirSaldo = rota('120.04', 'excluir o saldo informado', async 
 	res.json({ success: true });
 });
 
-/** "Buscar saldo agora": lê o saldo disponível no Open Finance (respeita o nextUpdate). */
+/** "Buscar saldo agora": o saldo que a sincronização automática trouxe do Open Finance (não chama a TecnoSpeed). */
 module.exports.buscarSaldo = rota('120.02', 'buscar o saldo no Open Finance', async (req, res) => {
 	const conta = await contaSaldos(req, (req.body || {}).conta);
 	const r = await openFinance.lerSaldo(conta.codigo, { usuario: req.userId });

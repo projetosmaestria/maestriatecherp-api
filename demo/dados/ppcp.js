@@ -135,6 +135,8 @@ const barrasFilho = (barras, sufixo, id) => `${String(barras).slice(-6)}${sufixo
 
 async function limpar() {
   for (const t of TABELAS) await u.sql(`DELETE FROM ${u.T('producao', t)}`);
+  // Retalhos apontados no painel (tabela de scripts_banco/script_ppcp_apontamento.sql; base sem o script não tem)
+  await u.sql(`DELETE FROM ${u.T('producao', 'apon_retalho')}`).catch(() => {});
   const produtos = await u.sql(`SELECT CODIGO FROM ${u.T('publico', 'cad_prod')} WHERE NUM_ORIGINAL LIKE 'PCP-%'`);
   if (produtos.length) await u.sql(`DELETE FROM ${u.T('publico', 'com_prod')} WHERE PRODUTO IN (?)`, [produtos.map((p) => p.CODIGO)]);
   await u.sql(`DELETE FROM ${u.T('publico', 'cad_status')} WHERE MOSTRAR_MOTIVO_PAUSA = 'True' AND DESCRICAO IN (?)`, [MOTIVOS_PAUSA]);
@@ -269,6 +271,10 @@ async function gerar(ctx) {
     });
   }
   await u.inserir('producao', 'operacoes', operacoes);
+  // Valor da unidade produzida dos produtos com etapa terceirizada: a conta a pagar do fornecedor no apontamento da célula
+  // externa (parâmetro "Conta a pagar no apontamento de terceiros") tem valor no demo
+  const comTerceiro = Object.entries(roteiro).filter(([, r]) => r.etapas.some((e) => e.externa)).map(([chave]) => produto[chave]);
+  if (comTerceiro.length) await u.sql(`UPDATE ${T('publico', 'cad_prod')} SET VALOR_UNIDADE_PRODUZIDA = 12.5 WHERE CODIGO IN (?)`, [comTerceiro]);
   await u.inserir('producao', 'itemoperacao', itens);
 
   // ---------- ordens de produção ----------
@@ -372,7 +378,9 @@ async function gerar(ctx) {
         });
         if (perdido) {
           const componentes = ESTRUTURA[chave];
-          perdas.push({ PRODUCAO: codigo, PRODUTO_ORIGINAL: produto[chave], PRODUTO_PERDA: comp(u.escolher(componentes)[0]), QTDE: 1, LOTE: null, MOTIVO: u.inteiro(1, MOTIVOS_PERDA.length - 1) });
+          // apon_perda como o desktop: PRODUTO_ORIGINAL = componente perdido, PRODUTO_PERDA = destino (no apontamento, o próprio componente)
+          const componentePerdido = comp(u.escolher(componentes)[0]);
+          perdas.push({ PRODUCAO: codigo, PRODUTO_ORIGINAL: componentePerdido, PRODUTO_PERDA: componentePerdido, QTDE: 1, LOTE: null, MOTIVO: u.inteiro(1, MOTIVOS_PERDA.length - 1) });
         }
       }
       // Paradas: algumas nas encerradas (já fechadas) e a aberta da operação pausada
@@ -382,13 +390,14 @@ async function gerar(ctx) {
         paradas.push({ ID_PARADA: idParada, LIG_ID_OPERACAO: barras, LIG_ID_STATUS: pausada ? pausas[0] : u.escolher(pausas), DATA_INICIO: soData(iniP), HORA_INICIO: soHora(iniP), HORA_FIM: pausada ? null : soHora(avancar(iniP, u.inteiro(10, 50))), DATA_CADASTRO: soData(iniP) });
       }
     });
-    // Empenho dos componentes (quantidade necessária; nas encerradas, o utilizado e o perdido)
+    // Empenho dos componentes (quantidade necessária; nas encerradas, o utilizado e o perdido), no setor 2 (Oficina), onde
+    // as matérias-primas têm saldo: a perda apontada e o encerramento baixam de lá
     const perdasOp = perdas.filter((p) => p.PRODUCAO === codigo);
     ESTRUTURA[chave].forEach(([c, q], i) => {
       const quantidade = r4(q * qtd);
-      const perdido = perdasOp.filter((p) => p.PRODUTO_PERDA === comp(c)).reduce((s, p) => s + p.QTDE, 0);
+      const perdido = perdasOp.filter((p) => p.PRODUTO_ORIGINAL === comp(c)).reduce((s, p) => s + p.QTDE, 0);
       const utilizado = tipo === 'E' ? r4(quantidade + perdido) : tipo === 'A' ? r4(quantidade * (feitas / etapas.length)) : 0;
-      empenhos.push({ PRODUCAO: codigo, PRODUTO: comp(c), ITEM: i + 1, CUSTO: custos[comp(c)] || 0, QUANTIDADE: quantidade, UTILIZADO: utilizado, PERDIDO: perdido, DEVOLVIDO: 0, SUBST: 0, PROD_SUBST: 0, QTDE_PROD: tipo === 'E' ? qtd : 0, LOTE_PRODUTO: '0', SETOR: 1, ULTIMO_VALOR: null });
+      empenhos.push({ PRODUCAO: codigo, PRODUTO: comp(c), ITEM: i + 1, CUSTO: custos[comp(c)] || 0, QUANTIDADE: quantidade, UTILIZADO: utilizado, PERDIDO: perdido, DEVOLVIDO: 0, SUBST: 0, PROD_SUBST: 0, QTDE_PROD: tipo === 'E' ? qtd : 0, LOTE_PRODUTO: '0', SETOR: 2, ULTIMO_VALOR: null });
     });
     if (n === 0) casos.encerrada = codigo;
     if (n === 26) casos.atrasada = codigo;

@@ -143,9 +143,11 @@ describe('etiquetas a imprimir (itens)', () => {
 describe('layout da etiqueta com álbum', () => {
 	const base = { produto: 'Lâmina 24x24', cliente: '6386 - ZANGRAF', os: '126663', op: '282697', cod_barras: '282697' };
 
-	test('PPLA: linha do álbum e OS/OP ao lado do código de barras, sem operação', () => {
+	test('PPLA: nome da imagem na linha inteira; álbum, OS e OP ao lado do código de barras, sem operação', () => {
 		const t = etiqueta.montar('PPLA', { ...base, album: '001', arquivo: 'IMG_1.jpg' }, 2).toString('ascii');
-		expect(t).toContain('Album 001 | IMG_1\r'); // sem a extensão
+		expect(t).toContain('0950020IMG_1\r'); // linha própria, sem a extensão
+		expect(t).toContain('Album 001\r');
+		expect(t).not.toContain('Album 001 |');
 		expect(t).toContain('OS 126663');
 		expect(t).toContain('OP 282697');
 		expect(t).toContain('Q0002\rE\r');
@@ -164,14 +166,35 @@ describe('layout da etiqueta com álbum', () => {
 		expect(linha.endsWith('~')).toBe(true);
 		expect(linha).not.toContain('.jpg');
 	});
-	test('ZPL e ESC/POS levam álbum, arquivo, OS e OP', () => {
+	test('ZPL e ESC/POS levam o álbum e o nome da imagem em linhas separadas, OS e OP', () => {
 		const dados = { ...base, album: '002', arquivo: 'foto.png' };
 		const zpl = etiqueta.montar('ZPL', dados, 1).toString();
-		expect(zpl).toContain('Álbum 002 | foto^FS');
+		expect(zpl).toContain('^FDÁlbum 002^FS');
+		expect(zpl).toContain('^FO16,136^A0N,28,28^FB448,1,0,L,0^FDfoto^FS'); // largura toda, sem a extensão
+		expect(zpl).toContain('^BQN,2,4^'); // QR menor para não encostar no nome
 		expect(zpl).toContain('OS 126663   OP 282697');
 		const esc = etiqueta.montar('ESCPOS', dados, 1).toString('latin1');
-		expect(esc).toContain('Álbum 002 | foto\n');
+		expect(esc).toContain('Álbum 002\n');
+		expect(esc).toContain('foto\n');
+		expect(esc).not.toContain('Álbum 002 |');
 		expect(esc).toContain('OS 126663   OP 282697');
+	});
+
+	test('ZPL: o nome da imagem não é cortado — a fonte diminui com o tamanho e, se preciso, usa 2 linhas', () => {
+		expect(etiqueta.fonteArquivoZpl('IMG_0042')).toEqual({ h: 28, linhas: 1, texto: 'IMG_0042' });
+		expect(etiqueta.fonteArquivoZpl('FORMATURA_TURMA_2026_IMG_0042')).toMatchObject({ h: 24, linhas: 1 });
+		expect(etiqueta.fonteArquivoZpl('A'.repeat(40))).toMatchObject({ h: 18, linhas: 1, texto: 'A'.repeat(40) });
+		expect(etiqueta.fonteArquivoZpl('A'.repeat(60))).toMatchObject({ h: 18, linhas: 2, texto: 'A'.repeat(60) });
+		expect(etiqueta.fonteArquivoZpl('A'.repeat(120)).texto.endsWith('~')).toBe(true);
+		const zpl = etiqueta.montar('ZPL', { ...base, album: '001', arquivo: 'FORMATURA_TURMA_2026_IMG_0042.JPG' }, 1).toString();
+		expect(zpl).toContain('^FDFORMATURA_TURMA_2026_IMG_0042^FS');
+		expect(zpl).not.toMatch(/\.JPG|~/);
+	});
+
+	test('sem álbum o ZPL mantém o layout anterior (QR com módulo 5)', () => {
+		const zpl = etiqueta.montar('ZPL', base, 1).toString();
+		expect(zpl).toContain('^BQN,2,5^');
+		expect(zpl).not.toContain('Álbum');
 	});
 });
 
@@ -199,7 +222,7 @@ describe('imprimir por álbum (API de fila)', () => {
 		expect(chamadas.map((c) => c.etiqueta.operacao)).toEqual(['Álbum 001 | a.jpg', 'Álbum 001 | B.PNG', 'Álbum 001 | c.jpeg']);
 		expect(chamadas[0]).toMatchObject({ servico: 'UV', linguagem: 'PPLA', copias: 2 });
 		expect(chamadas[0].etiqueta.cod_barras).toBe('282697'); // o código é o ID da produção
-		expect(chamadas[0].comandos.toString('ascii')).toContain('Album 001 | a\r'); // na etiqueta, sem a extensão
+		expect(chamadas[0].comandos.toString('ascii')).toContain('0950020a\r'); // nome da imagem em linha própria, sem a extensão
 	});
 
 	test('uma por álbum, de todos os álbuns', async () => {
@@ -225,8 +248,8 @@ describe('imprimir por álbum (API de fila)', () => {
 		expect(etiqueta.enviar).toHaveBeenCalledTimes(1);
 		const bytes = etiqueta.enviar.mock.calls[0][1].toString();
 		expect(bytes.match(/\^XA/g)).toHaveLength(2);
-		expect(bytes).toContain('Álbum 002 | 2^FS');
-		expect(bytes).toContain('Álbum 002 | 10^FS');
+		expect(bytes).toContain('^FDÁlbum 002^FS');
+		expect(bytes).toContain('^FD10^FS'); // nome da imagem na linha de baixo
 	});
 
 	test('álbum inexistente, pasta inexistente e nome de caminho são recusados e nada vai para a fila', async () => {

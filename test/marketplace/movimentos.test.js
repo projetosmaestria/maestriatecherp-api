@@ -60,9 +60,9 @@ describe('chave e gravação idempotente dos movimentos', () => {
         const o = { db, banco: 'tmp_principal' };
         const dados = { contaId: 1, empresaId: 2, fonte: 'LIBERACAO', origem: 'ARQUIVO', movimentos: lidos, arquivo: { nome: 'x.csv', conteudo: CSV } };
         const primeira = await movimentos.gravar(dados, null, o);
-        expect(primeira).toEqual({ total: 6, novos: 6, existentes: 0, arquivoId: 1 });
+        expect(primeira).toEqual({ total: 6, novos: 6, existentes: 0, arquivoId: 1, arquivoRepetido: false });
         const segunda = await movimentos.gravar(dados, null, o);
-        expect(segunda).toEqual({ total: 6, novos: 0, existentes: 6, arquivoId: 1 });
+        expect(segunda).toEqual({ total: 6, novos: 0, existentes: 6, arquivoId: 1, arquivoRepetido: true });
         // Relatório da API de um período maior: só a linha nova entra
         const maior = [...lidos, { ...lidos[0], pagamentoId: '90000000009', dataLiberacao: '2026-10-04 10:00:00' }];
         const terceira = await movimentos.gravar({ ...dados, origem: 'API', movimentos: maior, arquivo: { nome: 'api.csv', conteudo: 'outro' } }, null, o);

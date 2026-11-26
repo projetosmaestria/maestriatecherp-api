@@ -12,6 +12,8 @@ const colunasGrid = require('../../utils/colunas_grid');
 const filtrosCotacao = require('./cotacao_compra_filtros');
 const regrasOrcamento = require('./orcamento_compra_regras');
 const calculo = require('../../services/compras/cotacao_compra');
+const semCadastroRegras = require('../../services/compras/item_sem_cadastro');
+const semCadastro = require('./cotacao_sem_cadastro');
 
 /*
  * Compras > Cotações (SAX Web): listagem, leitura e cadastro da cotação de compra, nas tabelas do SAX desktop
@@ -22,6 +24,11 @@ const calculo = require('../../services/compras/cotacao_compra');
  * solicitações de serviço juntadas em cada serviço — scripts_banco/script_solicitacao_servico.sql). Um serviço por
  * cotação, como o desktop (CadCotacao.pas, linha 608). Respostas, mapa, geração de orçamentos e demais ações ficam em
  * cotacao_compra_acoes.js. Permissão 029 - Cotação (gerar orçamentos exige também 027.02).
+ *
+ * Itens sem cadastro (produto ou serviço que ainda não existe no cadastro, decisões de 18/11/2026): só nas tabelas da
+ * web (cotacao_item_sem_cadastro*, ver cotacao_sem_cadastro.js e docs/compras/item_sem_cadastro.md), no corpo
+ * `itens_sem_cadastro` e na leitura; entram no mapa com a chave 'N:<id>' e precisam ser cadastrados ou associados antes
+ * de gerar o orçamento.
  *
  * Visibilidade: empresas liberadas ao usuário (Liberação de filial); as cotações antigas sem empresa (FILIAL 0)
  * aparecem para todos que consultam cotações, como no desktop.
@@ -69,7 +76,7 @@ const LOG = {
 	rotulos: {
 		empresa: 'Empresa', comprador: 'Comprador', setor: 'Setor de estoque', centro_custo: 'Centro de custo',
 		prazo_resposta: 'Prazo para resposta', mensagem: 'Mensagem ao fornecedor', observacoes: 'Observação interna',
-		itens: 'Produtos', servicos: 'Serviços', fornecedores: 'Fornecedores', situacao: 'Situação', orcamentos: 'Orçamentos gerados',
+		itens: 'Produtos', servicos: 'Serviços', itens_sem_cadastro: 'Itens sem cadastro', fornecedores: 'Fornecedores', situacao: 'Situação', orcamentos: 'Orçamentos gerados',
 		motivo_cancelamento: 'Motivo do cancelamento', vencedores: 'Itens escolhidos',
 	},
 };
@@ -195,7 +202,8 @@ async function index(req, res) {
 				OR EXISTS (SELECT 1 FROM ${P()}_principal.for_cota ft JOIN ${P()}_publico.cad_forn f ON f.CODIGO = ft.FORNECEDOR
 				           WHERE ft.COTACAO = c.CODIGO AND (f.NOME_FANTASIA LIKE :texto OR f.RAZAO_SOCIAL LIKE :texto))
 				OR EXISTS (SELECT 1 FROM ${P()}_principal.pro_cota pt JOIN ${P()}_publico.cad_prod d ON d.CODIGO = pt.PRODUTO
-				           WHERE pt.COTACAO = c.CODIGO AND d.DESCRICAO LIKE :texto))`);
+				           WHERE pt.COTACAO = c.CODIGO AND d.DESCRICAO LIKE :texto)
+				OR EXISTS (SELECT 1 FROM ${P()}_principal.cotacao_item_sem_cadastro it WHERE it.COTACAO = c.CODIGO AND it.DESCRICAO LIKE :texto))`);
 		}
 		if (req.query.avancado) {
 			try {
@@ -223,7 +231,7 @@ async function index(req, res) {
 			SELECT c.CODIGO AS codigo, c.FILIAL AS filial, COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.NOME_REDUZ) AS empresa, c.SITUACAO AS situacao,
 			       DATE_FORMAT(c.DATA_CADASTRO, '%Y-%m-%d') AS data_cadastro, DATE_FORMAT(cp.PRAZO_RESPOSTA, '%Y-%m-%d %H:%i') AS prazo_resposta,
 			       c.COMPRADOR AS comprador_codigo, ${nomeColaborador('v')} AS comprador_nome, TRIM(c.OBSERVACOES) AS observacoes,
-			       ${S.itens()} AS itens, ${S.fornecedores()} AS fornecedores, ${S.respondidos()} AS respondidos,
+			       ${S.itens()} AS itens, ${S.semCadastro()} AS itens_sem_cadastro, ${S.fornecedores()} AS fornecedores, ${S.respondidos()} AS respondidos,
 			       ROUND(COALESCE(${S.melhorTotal()}, 0), 2) AS melhor_total,
 			       (SELECT GROUP_CONCAT(fo.ORCAMENTO ORDER BY fo.ORCAMENTO SEPARATOR ',') FROM ${P()}_principal.for_cota fo WHERE fo.COTACAO = c.CODIGO AND fo.ORCAMENTO > 0) AS orcamentos_lista,
 			       (SELECT GROUP_CONCAT(${SQL_NOME_FORNECEDOR('fn')} ORDER BY fq.SEQUENCIA SEPARATOR ', ') FROM ${P()}_principal.for_cota fq
@@ -244,7 +252,7 @@ async function index(req, res) {
 				const respondidos = Number(l.respondidos);
 				return {
 					...l,
-					itens: Number(l.itens), fornecedores, respondidos, pendentes: Math.max(fornecedores - respondidos, 0),
+					itens: Number(l.itens), itens_sem_cadastro: Number(l.itens_sem_cadastro) || 0, fornecedores, respondidos, pendentes: Math.max(fornecedores - respondidos, 0),
 					melhor_total: numero(l.melhor_total), orcamentos: orcamentos.length, orcamentos_lista: orcamentos,
 					situacao_nome: calculo.SITUACOES[l.situacao] || l.situacao,
 					prazo_vencido: !!(l.situacao === 'EA' && l.prazo_resposta && `${l.prazo_resposta}:00` < hoje && respondidos < fornecedores),
@@ -390,7 +398,10 @@ async function carregar(codigo, { visivel = '', transaction, travar = false } = 
 			}),
 		};
 	});
-	const comPreco = new Set(ofertas.filter((o) => o.preco > 0).map((o) => o.fornecedor));
+	// Itens sem cadastro (só da web): os abertos entram no mapa com a chave 'N:<id>'
+	const semCad = await semCadastro.carregarItens(c.codigo, transaction);
+	const abertosSemCadastro = semCad.itens.filter((i) => i.situacao === 'A');
+	const comPreco = new Set([...ofertas, ...semCad.ofertas].filter((o) => o.preco > 0).map((o) => o.fornecedor));
 	const fornecedores = fornecedoresBrutos.map((f) => {
 		const situacaoResposta = f.resposta_situacao || (comPreco.has(Number(f.fornecedor)) ? 'C' : 'N');
 		const respondeu = ['C', 'D'].includes(f.resposta_situacao) || comPreco.has(Number(f.fornecedor));
@@ -421,15 +432,16 @@ async function carregar(codigo, { visivel = '', transaction, travar = false } = 
 		};
 	});
 	const mapa = calculo.montarMapa({
-		itens: [...itens, ...servicosLista.map(({ solicitacoes_info, ...x }) => x)],
-		fornecedores: fornecedores.map((f) => ({ fornecedor: f.fornecedor, nome: f.nome })), ofertas,
+		itens: [...itens, ...servicosLista.map(({ solicitacoes_info, ...x }) => x), ...abertosSemCadastro.map(semCadastro.paraMapa)],
+		fornecedores: fornecedores.map((f) => ({ fornecedor: f.fornecedor, nome: f.nome })), ofertas: [...ofertas, ...semCad.ofertas],
 	});
 	return {
 		...c,
 		tem_complemento: !!Number(c.tem_complemento),
 		situacao_nome: calculo.SITUACOES[c.situacao] || c.situacao,
 		mensagem_fornecedor: c.mensagem_fornecedor || '',
-		itens, servicos: servicosLista, fornecedores, ofertas, mapa,
+		itens, servicos: servicosLista, fornecedores, ofertas: [...ofertas, ...semCad.ofertas], mapa,
+		itens_sem_cadastro: semCad.itens, pendentes_cadastro: abertosSemCadastro.length,
 		orcamentos: fornecedores.filter((f) => f.orcamento > 0).map((f) => ({
 			codigo: f.orcamento, fornecedor: f.fornecedor, nome: f.nome, situacao: f.orcamento_situacao, total: f.orcamento_total,
 		})),
@@ -521,12 +533,29 @@ async function solicitacoes(req, res) {
 			 WHERE ss.SITUACAO = 'W' AND (ss.LIG_ID_COTACAO = :cotacao OR NOT ${require('./solicitacao_servico').SQL_EM_COTACAO('ss')})
 			   ${filial ? 'AND ss.FILIAL IN (0, :filial)' : ''}${await filiais.condicao(req, 'ss.FILIAL')}
 			 ORDER BY ss.DATA, ss.CODIGO LIMIT 500`, { filial, cotacao });
+		// Produtos sem cadastro aguardando (solic_compra_sem_cadastro): entram como item sem cadastro (decisões de 18/11/2026)
+		const semCadastroLinhas = await consultar(`
+			SELECT n.CODIGO AS codigo, DATE_FORMAT(n.DATA, '%Y-%m-%d') AS data, n.FILIAL AS filial, n.DESCRICAO AS descricao, n.UNIDADE AS unidade,
+			       n.GRUPO AS grupo, n.ESPECIFICACAO AS especificacao, n.LINK_REFERENCIA AS link_referencia, n.QUANTIDADE AS quantidade,
+			       DATE_FORMAT(n.DATA_EXPEC_RECEB, '%Y-%m-%d') AS data_expec_receb, n.OBSERVACAO AS observacao, n.SOLICITANTE AS solicitante_codigo,
+			       (SELECT CONVERT(${nomeColaborador('v')} USING utf8mb4) FROM ${P()}_publico.cad_vend v WHERE v.CODIGO = n.SOLICITANTE AND n.SOLICITANTE > 0) AS solicitante_nome,
+			       (n.LIG_ID_COTACAO = :cotacao AND :cotacao > 0) AS desta_cotacao,
+			       (SELECT COUNT(*) FROM ${P()}_principal.compra_sem_cadastro_anexo a WHERE a.ORIGEM = 'S' AND a.ORIGEM_ID = n.CODIGO) AS anexos
+			  FROM ${P()}_principal.solic_compra_sem_cadastro n
+			 WHERE n.SITUACAO = 'W' AND n.SOLIC_COMPRA = 0 AND n.PRODUTO = 0 AND (n.LIG_ID_COTACAO = 0 OR n.LIG_ID_COTACAO = :cotacao)
+			   ${filial ? 'AND n.FILIAL IN (0, :filial)' : ''}${await filiais.condicao(req, 'n.FILIAL')}
+			 ORDER BY n.DATA, n.CODIGO LIMIT 500`, { filial, cotacao });
 		res.json({
-			total: linhas.length + servicos.length,
+			total: linhas.length + servicos.length + semCadastroLinhas.length,
 			data: linhas.map((l) => ({ ...l, tipo: 'P', quantidade: numero(l.quantidade), desta_cotacao: !!Number(l.desta_cotacao) })),
+			// Serviço não cadastrado (nao_cadastrado): entra na cotação como item sem cadastro de serviço (itens_sem_cadastro tipo S)
 			servicos: servicos.map((l) => ({
 				...l, tipo: 'S', numero: `S-${l.codigo}`, servico: Number(l.servico) || 0, quantidade: numero(l.quantidade),
 				desta_cotacao: !!Number(l.desta_cotacao), nao_cadastrado: !!Number(l.nao_cadastrado),
+			})),
+			sem_cadastro: semCadastroLinhas.map((l) => ({
+				...l, tipo: 'N', chave: `N-${l.codigo}`, numero: `N-${l.codigo}`, grupo: Number(l.grupo) || 0, quantidade: numero(l.quantidade),
+				desta_cotacao: !!Number(l.desta_cotacao), anexos: Number(l.anexos) || 0,
 			})),
 		});
 	} catch (erro) {
@@ -721,6 +750,7 @@ function paraLog(c) {
 		empresa: nome(c.filial, c.empresa), comprador: nome(c.comprador_codigo, c.comprador_nome), setor: nome(c.setor_codigo, c.setor_nome),
 		centro_custo: nome(c.centro_custo_codigo, c.centro_custo_nome), prazo_resposta: dataHoraBr(c.prazo_resposta), mensagem: c.mensagem_fornecedor || '',
 		observacoes: c.observacoes || '', itens: descreverItens(c.itens), servicos: descreverServicos(c.servicos), fornecedores: descreverFornecedores(c.fornecedores),
+		itens_sem_cadastro: semCadastroRegras.descreverItens((c.itens_sem_cadastro || []).filter((i) => i.situacao === 'A')),
 		situacao: calculo.SITUACOES[c.situacao] || c.situacao,
 	};
 }
@@ -772,7 +802,10 @@ async function montarCotacao(req, corpo, atual = null) {
 	// Serviços: sem `servicos` no corpo (tela antiga), os gravados continuam como estão
 	const brutosServicos = Array.isArray(b.servicos) ? b.servicos
 		: ((atual && atual.servicos) || []).map((x) => ({ ...x, solicitacoes: x.solicitacoes }));
-	if (!brutos.length && !brutosServicos.length) erros.push('Inclua ao menos um produto ou um serviço.');
+	// Itens sem cadastro: sem `itens_sem_cadastro` no corpo (tela antiga), os abertos gravados continuam como estão
+	const brutosSemCadastro = Array.isArray(b.itens_sem_cadastro) ? b.itens_sem_cadastro
+		: ((atual && atual.itens_sem_cadastro) || []).filter((i) => i.situacao === 'A');
+	if (!brutos.length && !brutosServicos.length && !brutosSemCadastro.length) erros.push('Inclua ao menos um produto ou um serviço.');
 	if (brutos.length > LIMITE_ITENS) erros.push(`A cotação pode ter até ${LIMITE_ITENS} produtos.`);
 	const codigosProdutos = brutos.map((i) => inteiro(i && i.produto));
 	const produtos = await nomesPorCodigo(`SELECT p.CODIGO AS codigo, TRIM(p.DESCRICAO) AS nome, p.GRADE AS grade, p.ATIVO AS ativo,
@@ -812,6 +845,7 @@ async function montarCotacao(req, corpo, atual = null) {
 	}).filter(Boolean);
 
 	const servicos = await validarServicosCotacao(brutosServicos, { filial: d.filial, atual, erros });
+	const itensSemCadastro = await semCadastro.validar(brutosSemCadastro, { filial: d.filial, atual, erros });
 
 	// Fornecedores
 	const brutosF = Array.isArray(b.fornecedores) ? b.fornecedores : [];
@@ -841,8 +875,9 @@ async function montarCotacao(req, corpo, atual = null) {
 		empresa: nome(empresas, d.filial), comprador: nome(colaboradores, d.comprador), setor: nome(setores, d.setor), centro_custo: nome(centros, d.centro_custo),
 		prazo_resposta: dataHoraBr(d.prazo_resposta), mensagem: d.mensagem, observacoes: d.observacoes, itens: descreverItens(itens),
 		servicos: descreverServicos(servicos), fornecedores: descreverFornecedores(fornecedores), situacao: calculo.SITUACOES[(atual && atual.situacao) || 'EA'],
+		itens_sem_cadastro: semCadastroRegras.descreverItens(itensSemCadastro),
 	};
-	return { erros, dados: { ...d, itens, servicos, fornecedores }, log };
+	return { erros, dados: { ...d, itens, servicos, fornecedores, itens_sem_cadastro: itensSemCadastro }, log };
 }
 
 /**
@@ -931,6 +966,10 @@ async function gravarEstrutura(codigo, d, usuario, transaction, { nova }) {
 	await executar(`UPDATE ${p}.solic_compra SET LIG_ID_COTACAO = 0 WHERE LIG_ID_COTACAO = :codigo AND SITUACAO = 'W'`, { codigo }, transaction);
 	const ligadas = d.itens.filter((i) => i.solicitacao).map((i) => i.solicitacao);
 	if (ligadas.length) await executar(`UPDATE ${p}.solic_compra SET LIG_ID_COTACAO = :codigo WHERE CODIGO IN (:ligadas)`, { codigo, ligadas }, transaction);
+	// Item que veio de um sem cadastro com várias solicitações juntadas: as solic_compra criadas no cadastro continuam ligadas
+	await semCadastro.religarConvertidas(codigo, produtos, transaction);
+	// Itens sem cadastro (tabelas só da web); devolve as solicitações de serviço sem cadastro juntadas, ligadas abaixo
+	const ligadasServicoSemCadastro = await semCadastro.gravar(codigo, d.itens_sem_cadastro, d.fornecedores, usuario, transaction);
 
 	// Serviços: ser_cota regravada na ordem da tela, como o desktop (a ligação web é COTACAO + SERVICO, nunca ser_cota.CODIGO);
 	// o escopo e as solicitações juntadas ficam em cotacao_servico_complemento
@@ -950,7 +989,7 @@ async function gravarEstrutura(codigo, d, usuario, transaction, { nova }) {
 	}
 	await executar(`DELETE FROM ${p}.cotacao_servico_complemento WHERE COTACAO = :codigo AND SERVICO NOT IN (:servicos)`, { codigo, servicos: lista(servicos) }, transaction);
 	await executar(`UPDATE ${p}.solic_servico SET LIG_ID_COTACAO = 0 WHERE LIG_ID_COTACAO = :codigo AND SITUACAO = 'W'`, { codigo }, transaction);
-	const ligadasServico = (d.servicos || []).flatMap((x) => x.solicitacoes || []);
+	const ligadasServico = [...(d.servicos || []).flatMap((x) => x.solicitacoes || []), ...(ligadasServicoSemCadastro || [])];
 	if (ligadasServico.length) await executar(`UPDATE ${p}.solic_servico SET LIG_ID_COTACAO = :codigo WHERE CODIGO IN (:ligadas)`, { codigo, ligadas: ligadasServico }, transaction);
 
 	// Fornecedores que saíram: leva valores, respostas e acessos ao link

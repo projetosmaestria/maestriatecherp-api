@@ -134,6 +134,21 @@ async function gerar(ctx) {
     })));
   }
 
+  // Ajustes da adquirente (como os da Sicredi na eletran2015: um por maquininha, negativos, sem NSU, "Cancelamento ·
+  // Ajuste Taxas e encargos"): aparecem no grupo "Ajustes da adquirente", não como não localizados
+  for (const resumo of ['970000101', '970000105', '970000109']) {
+    idConciliadora += u.inteiro(1, 9);
+    pagamentos.push({
+      Id: `${idConciliadora}.00`, IdPagamento: null, RefoId: 4321, Empresa: 'Loja Exemplo', NomeLoja: 'Loja Centro', Estabelecimento: 'Loja Centro',
+      Cnpj: '00.000.000/0001-00', AdqId: 7, Adquirente: 'Paga Fácil', CodigoProduto: '21', Produto: 'Visa Débito', IdModalidade: 0, Modalidade: 'Débito',
+      IdTipoTransacao: 3, TipoTransacao: 'Cancelamento',
+      DataVenda: `${u.dia(-4)}T00:00:00`, DataPrevistaPagamento: `${u.dia(-3)}T00:00:00`, DataPagamento: `${u.dia(-3)}T00:00:00`,
+      ResumoVenda: resumo, Autorizacao: '000000', Nsu: null, Tid: null, Cartao: null, Terminal: 'Não Informado', Banco: '001', Agencia: '1234',
+      Conta: '56789-0', Parcela: 0, TotalParcelas: 0, ValorBruto: -89.9, Taxa: 0, ValorTaxa: 0, OutrasDespesas: null, ValorLiquido: -89.9,
+      ValorLiquidoVenda: -89.9, ValorTaxaAntecipacao: 0, TaxaAntecipacao: 0, Status: 1, IdStatus: 1, Observacao: 'Ajuste Taxas e encargos', Pedido: null,
+    });
+  }
+
   fs.writeFileSync(ARQUIVO, JSON.stringify(pagamentos, null, 1));
   if (ctx && ctx.contagem) ctx.contagem['Conciliadora (prévia)'] = `${pagamentos.length} pagamentos`;
   return pagamentos.length;

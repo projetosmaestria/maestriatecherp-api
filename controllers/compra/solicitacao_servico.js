@@ -33,10 +33,16 @@ const LOG = { tabela: 'solic_servico', entidade: 'Solicitação de serviço', ro
 
 const visibilidade = (req, alias = 'ss') => filiais.condicao(req, `${alias}.FILIAL`);
 
-/** A solicitação continua na cotação: ligada a uma cotação não cancelada que ainda tem o serviço (o desktop pode tirar). */
-const SQL_EM_COTACAO = (a = 'ss') => `(${a}.LIG_ID_COTACAO > 0 AND EXISTS (SELECT 1 FROM ${P()}_principal.ser_cota scx
+/**
+ * A solicitação continua na cotação: ligada a uma cotação não cancelada que ainda tem o serviço (o desktop pode tirar)
+ * ou, sem cadastro (SERVICO = 0), um item sem cadastro aberto com ela (cotacao_item_sem_cadastro, desde 18/11/2026).
+ */
+const SQL_EM_COTACAO = (a = 'ss') => `(${a}.LIG_ID_COTACAO > 0 AND (EXISTS (SELECT 1 FROM ${P()}_principal.ser_cota scx
 	JOIN ${P()}_principal.cad_cota ccx ON ccx.CODIGO = scx.COTACAO AND ccx.SITUACAO <> 'RE'
-	WHERE scx.COTACAO = ${a}.LIG_ID_COTACAO AND scx.SERVICO = ${a}.SERVICO))`;
+	WHERE scx.COTACAO = ${a}.LIG_ID_COTACAO AND scx.SERVICO = ${a}.SERVICO)
+	OR (${a}.SERVICO = 0 AND EXISTS (SELECT 1 FROM ${P()}_principal.cotacao_item_sem_cadastro ixs
+	JOIN ${P()}_principal.cad_cota cxs ON cxs.CODIGO = ixs.COTACAO AND cxs.SITUACAO <> 'RE'
+	WHERE ixs.COTACAO = ${a}.LIG_ID_COTACAO AND ixs.TIPO = 'S' AND ixs.SITUACAO = 'A' AND FIND_IN_SET(${a}.CODIGO, ixs.SOLICITACOES)))))`;
 
 const CAMPOS = () => `
 	ss.CODIGO AS codigo, DATE_FORMAT(ss.DATA, '%Y-%m-%d') AS data, ss.FILIAL AS filial, ${c.nomeEmpresa('e')} AS empresa,
@@ -441,7 +447,7 @@ async function resumo(req, res) {
 			cotacao_info: cotacao,
 			bloqueio_alteracao: base.bloqueioAlteracao({ ...s, codigo: s.numero }) || null,
 			bloqueio_exclusao: require('./solicitacao_compra_acoes').bloqueioDaExclusao(s) || null,
-			bloqueio_cotacao: regras.bloqueioCotacao(s) || null,
+			bloqueio_cotacao: regras.bloqueioCotacao(s, { semCadastro: true }) || null,
 			permissoes: { ...permissoes, cadastrar_servico: podeCadastrar },
 		});
 	} catch (erro) {

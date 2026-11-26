@@ -6,6 +6,7 @@ const parametrosCliente = require('../../utils/parametros_cliente');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosCliente = require('./cliente_filtros');
+const compras = require('../../utils/compras_cliente');
 
 /*
  * Clientes > Alterações dinâmicas (TForm_AlteraVendCli do desktop, AlteraVendCli.pas): troca vendedor, tabela de
@@ -18,8 +19,14 @@ const filtrosCliente = require('./cliente_filtros');
  *   POST /cliente/alteracao_dinamica/previa     de → para por cliente, ignorados, clientes da mesma rede e bloqueados
  *   POST /cliente/alteracao_dinamica            efetiva tudo numa transação (tudo ou nada)
  *
+ * Filtros de compra (regra única de utils/compras_cliente.js, pelas notas; exigem a 477.01 — e a 477.02 para o
+ * vendedor que vê outros vendedores): compras = nunca | sem (sem comprar há compras_dias, padrão 180) |
+ * compraram (nos últimos compras_dias) | apos (compraram a partir de compras_data) | nao_apos (compraram antes e
+ * não compraram a partir de compras_data; quem nunca comprou fica de fora, como no desktop, sem os defeitos dele).
+ * Vindos do dashboard Reativação de clientes: codigos (selecionados) ou reativacao (JSON com os filtros do painel).
+ *
  * Corpo da prévia e da efetivação:
- *   { selecao: { codigos: [1, 2] } | { filtros: { texto, vendedor_id, rede_grupo_id, ativo, estado, avancado } },
+ *   { selecao: { codigos: [1, 2] } | { filtros: { texto, vendedor_id, rede_grupo_id, ativo, estado, compras, compras_dias, compras_data, codigos, reativacao, avancado } },
  *     incluir: [codigos da mesma rede aceitos pelo usuário],
  *     alteracoes: { vendedor: { valor: 12 | 0 }, tabela: { valor: 3 }, rede: { valor: 5 | 0 }, ativo: { valor: 'S' | 'N' } } }
  *
@@ -40,7 +47,6 @@ const PERMISSOES = {
 	rede: { codigo: '001.35', acao: 'alterar a rede/grupo de clientes', caminho: CAMINHO_001, funcao: 'Alterar/Atualizar Redes/Grupos' },
 	carteira: { codigo: '001.18', acao: 'alterar clientes de outros vendedores', caminho: CAMINHO_001, funcao: 'Ver clientes de outros vendedores' },
 };
-const ULTIMA_COMPRA = '477.02';
 
 const mensagemPermissao = (p, extra = '') => `Você não tem permissão para ${p.acao}.${extra}<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${p.caminho} &gt; Marcar ${p.funcao} (${p.codigo})</small>`;
 const pode = (codigo, req) => helper.verificarPermissao(codigo, req.userId);
@@ -64,9 +70,12 @@ const TABELA_PADRAO_NOME = `(SELECT TRIM(t.DESCRICAO) FROM tab_precos t WHERE t.
 
 /*
  * Colunas da grid da tela (GET /grid_preferencia/clientes_alteracao). Tipos próprios desenhados no front: cliente,
- * cidade, vendedor, ultima_compra e situacao. A última compra de clientes de outros vendedores segue a 477.02.
+ * cidade, vendedor, ultima_compra, compra_dias e situacao. Datas e dias seguem a 477.01/477.02 ('-' = cadeado);
+ * quantidade de notas e total faturado são os do "Exibir dados de faturamento" do desktop (regra única de compra).
+ * `ctx` vem de compras.contexto(req) (sem ele, só para o catálogo da grid).
  */
-function colunas() {
+function colunas(ctx = { verData: true, verOutros: true, userId: 0, filialNf: '' }) {
+	const fil = ctx.filialNf || '';
 	return {
 		codigo: { rotulo: 'Cód.', tipo: 'numero', padrao: true, dado: 'codigo', ordem: 'codigo' },
 		cliente: { rotulo: 'Cliente', grupo: 'Identificação', tipo: 'cliente', fixa: true, padrao: true, dado: 'nome', ordem: 'nome' },
@@ -83,6 +92,9 @@ function colunas() {
 		cliente_contato: { rotulo: 'Cliente contato', grupo: 'Comercial', tipo: 'sn', sql: "IF(cad_clie.CLIENTE_CONTATO = 'S', 'S', 'N')" },
 		data_recad: { rotulo: 'Recadastro', grupo: 'Datas', tipo: 'data', sql: dataSql('cad_clie.DATA_RECAD') },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas', tipo: 'data', sql: dataSql('cad_clie.DATA_CADASTRO') },
+		dias_sem_comprar: { rotulo: 'Dias sem comprar', grupo: 'Compras', tipo: 'compra_dias', sql: compras.comPermissaoData(compras.diasSemComprar('cad_clie.CODIGO', fil), ctx, 'cad_clie.VENDEDOR') },
+		qtd_notas: { rotulo: 'Qtd. notas', grupo: 'Compras', tipo: 'numero', sql: compras.quantidade('cad_clie.CODIGO', fil) },
+		total_faturado: { rotulo: 'Total faturado', grupo: 'Compras', tipo: 'moeda', sql: compras.valor('cad_clie.CODIGO', fil) },
 	};
 }
 
@@ -137,24 +149,67 @@ async function condicaoFiltros(req, f = {}) {
 		partes.push('cad_clie.ESTADO = :estadoFiltro');
 		repl.estadoFiltro = f.estado;
 	}
+	await condicaoCompras(req, f, partes, repl);
+	const codigos = listaCodigos(f.codigos).slice(0, LIMITE * 4);
+	if (f.codigos !== undefined && f.codigos !== '') {
+		partes.push(codigos.length ? `cad_clie.CODIGO IN (${codigos.join(',')})` : '1 = 0');
+	}
+	if (f.reativacao) {
+		// Mesmos filtros do dashboard Reativação de clientes (o controller de lá monta a condição)
+		const reativacao = require('../vendas/clientes_reativacao');
+		const cond = await reativacao.condicaoClientes(req, typeof f.reativacao === 'string' ? JSON.parse(f.reativacao) : f.reativacao);
+		partes.push(`(${cond.where})`);
+		Object.assign(repl, cond.repl);
+	}
 	if (f.avancado) {
-		const compilado = compilar(f.avancado, filtrosCliente.campos(), { permitido: await filtrosCliente.permitido(req) });
+		const compilado = compilar(f.avancado, filtrosCliente.campos(await filtrosCliente.contexto(req)), { permitido: await filtrosCliente.permitido(req) });
 		if (compilado.sql) partes.push(`(${sqlComValores(compilado, (v) => publico.escape(v))})`);
 	}
 	return { where: partes.length ? partes.join(' AND ') : '1 = 1', repl };
 }
 
+const MODOS_COMPRA = ['nunca', 'sem', 'compraram', 'apos', 'nao_apos'];
+
+/** Filtro "Compras" da barra (regra única de compra, pelas notas, só nas empresas liberadas). */
+async function condicaoCompras(req, f, partes, repl) {
+	const modo = String(f.compras || '').trim();
+	if (!modo) return;
+	if (!MODOS_COMPRA.includes(modo)) throw new ErroFiltro('Filtro de compras inválido.');
+	const ctx = await compras.contexto(req);
+	if (!compras.podeFiltrarData(ctx)) {
+		throw new ErroFiltro(ctx.verData
+			? 'Você não tem permissão para filtrar pela última compra de clientes de outros vendedores (477.02 - Visualizar Data da Última Compra, Outros Vendedores).'
+			: 'Você não tem permissão para filtrar pela data da última compra (477.01 - Consultar Data da Última Compra).');
+	}
+	const ultima = compras.ultima('cad_clie.CODIGO', ctx.filialNf);
+	const existe = (extra) => `EXISTS (SELECT 1 ${compras.DE(ctx.filialNf)} AND nf.CODIGO_CLI_FOR = cad_clie.CODIGO${extra})`;
+	if (modo === 'nunca') { partes.push(`NOT ${existe('')}`); return; }
+	if (modo === 'sem' || modo === 'compraram') {
+		const dias = parseInt(f.compras_dias, 10);
+		const n = Number.isInteger(dias) ? dias : (modo === 'sem' ? 180 : 30);
+		if (!(n >= 1 && n <= 36500)) throw new ErroFiltro('Informe a quantidade de dias do filtro de compras (1 a 36500).');
+		repl.comprasDias = n;
+		partes.push(modo === 'sem' ? `${ultima} < CURDATE() - INTERVAL :comprasDias DAY` : existe(' AND nf.DATA_EMISSAO > CURDATE() - INTERVAL :comprasDias DAY'));
+		return;
+	}
+	const data = String(f.compras_data || '').trim();
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data))) throw new ErroFiltro('Informe a data do filtro de compras.');
+	repl.comprasData = data;
+	partes.push(modo === 'apos' ? existe(' AND nf.DATA_EMISSAO >= :comprasData') : `${ultima} < :comprasData`);
+}
+
 /** Trecho do SELECT da listagem (sem as colunas extras). */
 async function selectBase(req) {
-	// Última compra de clientes de outros vendedores só com 477.02 (vendedores; quem não é vendedor vê sempre)
-	const verTodas = await acessoTotal(req, ULTIMA_COMPRA);
+	// Última compra (cadastro): 477.01 para ver a data; 477.02 para a de clientes de outros vendedores (vendedores)
+	const ctx = await compras.contexto(req);
+	const ve = ctx.verData && ctx.verOutros ? '1 = 1' : ctx.verData ? 'cad_clie.VENDEDOR = :usuarioAtual' : '1 = 0';
 	return {
 		sql: `SELECT cad_clie.CODIGO codigo, TRIM(cad_clie.NOME) nome, TRIM(cad_clie.APELIDO) apelido, TRIM(cad_clie.CIDADE) cidade, TRIM(cad_clie.ESTADO) estado,
 		             cad_clie.ATIVO ativo, cad_clie.VENDEDOR vendedor_id, COALESCE(NULLIF(TRIM(v.APELIDO), ''), TRIM(v.NOME)) vendedor_nome,
 		             ${dataSql('cad_clie.DATA_ATRIBUICAO_VENDEDOR')} data_atribuicao_vendedor,
 		             cad_clie.REDE_GRUPO rede_grupo_id, TRIM(r.NOME) rede_grupo_nome, ${TABELA_PADRAO_NOME} tabela_preco_nome,
-		             IF(${verTodas ? 1 : 0} = 1 OR cad_clie.VENDEDOR = :usuarioAtual, ${dataSql('cad_clie.ULTIMA_COMPRA')}, NULL) ultima_compra,
-		             IF(${verTodas ? 1 : 0} = 1 OR cad_clie.VENDEDOR = :usuarioAtual, 'N', 'S') ultima_compra_bloqueada`,
+		             IF(${ve}, ${dataSql('cad_clie.ULTIMA_COMPRA')}, NULL) ultima_compra,
+		             IF(${ve}, 'N', 'S') ultima_compra_bloqueada`,
 		from: `FROM cad_clie
 		  LEFT JOIN cad_vend v ON v.CODIGO = cad_clie.VENDEDOR AND cad_clie.VENDEDOR > 0
 		  LEFT JOIN redes_grupos r ON r.CODIGO = cad_clie.REDE_GRUPO AND cad_clie.REDE_GRUPO > 0`,
@@ -192,7 +247,7 @@ async function index(req, res) {
 		const [{ total }] = await consultar(`SELECT COUNT(*) total FROM cad_clie WHERE ${condicao.where}`, condicao.repl);
 		if (q.somente_total === '1') return res.json({ total: Number(total) });
 
-		const catalogo = colunas();
+		const catalogo = colunas(await compras.contexto(req));
 		const escolhidas = colunasGrid.colunasValidas(catalogo, q.colunas || colunasGrid.colunasPadrao(catalogo));
 		let campo = 'nome';
 		let direcao = 'ASC';

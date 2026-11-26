@@ -18,8 +18,11 @@ const RESPONDEU = (fc) => `(EXISTS (SELECT 1 FROM ${P()}_principal.cotacao_forne
 	OR EXISTS (SELECT 1 FROM ${P()}_principal.valor_cota vr WHERE vr.COTACAO = ${fc}.COTACAO AND vr.FORNECEDOR = ${fc}.FORNECEDOR AND vr.VALOR > 0))`;
 
 const SQL = {
-	// Produtos e serviços (ser_cota) da cotação
-	itens: () => `((SELECT COUNT(*) FROM ${P()}_principal.pro_cota pi WHERE pi.COTACAO = c.CODIGO) + (SELECT COUNT(*) FROM ${P()}_principal.ser_cota si WHERE si.COTACAO = c.CODIGO))`,
+	// Produtos e serviços (ser_cota) da cotação, mais os itens sem cadastro ainda abertos (os cadastrados já estão em pro_cota/ser_cota)
+	itens: () => `((SELECT COUNT(*) FROM ${P()}_principal.pro_cota pi WHERE pi.COTACAO = c.CODIGO) + (SELECT COUNT(*) FROM ${P()}_principal.ser_cota si WHERE si.COTACAO = c.CODIGO)
+		+ ${SQL.semCadastro()})`,
+	// Itens sem cadastro abertos (docs/compras/item_sem_cadastro.md): precisam ser cadastrados ou associados antes do orçamento
+	semCadastro: () => `(SELECT COUNT(*) FROM ${P()}_principal.cotacao_item_sem_cadastro ia WHERE ia.COTACAO = c.CODIGO AND ia.SITUACAO = 'A')`,
 	fornecedores: () => `(SELECT COUNT(*) FROM ${P()}_principal.for_cota fc WHERE fc.COTACAO = c.CODIGO)`,
 	respondidos: () => `(SELECT COUNT(*) FROM ${P()}_principal.for_cota fc WHERE fc.COTACAO = c.CODIGO AND ${RESPONDEU('fc')})`,
 	orcamentos: () => `(SELECT COUNT(*) FROM ${P()}_principal.for_cota fc WHERE fc.COTACAO = c.CODIGO AND fc.ORCAMENTO > 0)`,
@@ -72,6 +75,12 @@ function campos() {
 		},
 		itens: { rotulo: 'Quantidade de itens', grupo: 'Produtos', tipo: 'numero', get sql() { return SQL.itens(); } },
 		com_solicitacao: { rotulo: 'Tem item de solicitação de compra', grupo: 'Produtos', tipo: 'sn', get sql() { return `IF(EXISTS (${ITENS()} AND pi.LIG_ID_SOLICITACAO > 0), 'S', 'N')`; } },
+		tem_sem_cadastro: { rotulo: 'Tem item sem cadastro (a cadastrar ou associar)', grupo: 'Produtos', tipo: 'sn', get sql() { return `IF(${SQL.semCadastro()} > 0, 'S', 'N')`; } },
+		itens_sem_cadastro: { rotulo: 'Quantidade de itens sem cadastro', grupo: 'Produtos', tipo: 'numero', get sql() { return SQL.semCadastro(); } },
+		descricao_sem_cadastro: {
+			rotulo: 'Descrição do item sem cadastro', grupo: 'Produtos', tipo: 'texto',
+			get sql() { return `(SELECT GROUP_CONCAT(id.DESCRICAO SEPARATOR ' | ') FROM ${P()}_principal.cotacao_item_sem_cadastro id WHERE id.COTACAO = c.CODIGO)`; },
+		},
 
 		// Fornecedores
 		fornecedor: {
@@ -115,6 +124,7 @@ function colunas() {
 		situacao: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'situacao', padrao: true, dado: 'situacao', ordem: 'situacao' },
 
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
+		get itens_sem_cadastro() { return { rotulo: 'Itens sem cadastro', grupo: 'Produtos', tipo: 'quantidade', sql: `NULLIF(${SQL.semCadastro()}, 0)` }; },
 		get setor() { return { rotulo: 'Setor de estoque', grupo: 'Identificação', tipo: 'texto', sql: `(SELECT TRIM(s.NOME) FROM ${P()}_principal.setores s WHERE s.CODIGO = c.SETOR AND c.SETOR > 0)` }; },
 		get centro_custo() { return { rotulo: 'Centro de custo', grupo: 'Identificação', tipo: 'texto', sql: `(SELECT TRIM(cc.NOME) FROM ${P()}_principal.centro_custo cc WHERE cc.CODIGO = c.CENTRO_CUSTO AND c.CENTRO_CUSTO > 0)` }; },
 		get criado_por() { return { rotulo: 'Criada por', grupo: 'Identificação', tipo: 'texto', sql: nomeColaborador('cp.CRIADO_POR') }; },
@@ -135,6 +145,7 @@ const ATALHOS = [
 	{ nome: 'Prazo vencido com fornecedor sem resposta', definicao: { op: 'E', itens: [{ campo: 'prazo_resposta', operador: 'vencido' }] } },
 	{ nome: 'Em aberto com todas as respostas', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['EA'] }, { campo: 'pendentes', operador: 'igual', valor: 0 }, { campo: 'fornecedores', operador: 'maior', valor: 0 }] } },
 	{ nome: 'Com item de solicitação de compra', definicao: { op: 'E', itens: [{ campo: 'com_solicitacao', operador: 'sim' }] } },
+	{ nome: 'Com item sem cadastro a cadastrar ou associar', definicao: { op: 'E', itens: [{ campo: 'tem_sem_cadastro', operador: 'sim' }] } },
 	{ nome: 'Já geraram orçamento', definicao: { op: 'E', itens: [{ campo: 'tem_orcamento', operador: 'sim' }] } },
 	{ nome: 'Cadastradas nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'ultimos_dias', valor: 30 }] } },
 ];

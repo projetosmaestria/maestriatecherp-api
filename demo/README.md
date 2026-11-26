@@ -58,7 +58,7 @@ demo/sessao.sh <SID> 3 2       # SID escolhido, colaborador 3 (Rafael, sem super
   CodeIgniter descarta a sessão e redireciona para o login.
 * O JWT é gerado na hora com o `SECRET` do `.env` (`node demo/token.js [codigo]`); o token de aplicação
   (`token-api-sax`) é lido de `demo_principal.parametro_api_sax`.
-* Módulos: 1 Vendas, 2 Compras, 3 Financeiro, 11 Parâmetros (troque abrindo `/modulos/ID`).
+* Módulos: 1 Vendas, 2 Compras, 3 Financeiro, 9 PPCP, 11 Parâmetros (troque abrindo `/modulos/ID`).
 * Também dá para entrar pela tela de login com o apelido e a senha `Demo@2026`: `Demonstração` (supervisor), `Carla Menezes`, `Rafael Tavares`, `Juliana Prado` ou `Marcos Antunes` (apelidos com nome e sobrenome desde 01/11/2026, para os prints).
 
 ### Colaboradores fictícios (`demo/dados/colaboradores.js`)
@@ -67,9 +67,9 @@ demo/sessao.sh <SID> 3 2       # SID escolhido, colaborador 3 (Rafael, sem super
 |---|---|---|---|---|
 | 1 | Demonstração | Demonstração | Sim | todas |
 | 2 | Carla Menezes Duarte | Carla Menezes | Não | consulta clientes e produtos, inclui clientes |
-| 3 | Rafael Tavares Lima | Rafael Tavares | Não | fornecedores e produtos (consultar, novo, alterar) |
-| 4 | Juliana Prado Nogueira | Juliana Prado | Não | bancos, contas movimento, plano financeiro, conciliação (consultar); Clientes > Alterações dinâmicas (1012.01) e alterar clientes, sem 001.14 e 001.18 (`dados/clientes_alteracao.js`) |
-| 5 | Marcos Antunes Ribeiro | Marcos Antunes | Não | consulta veículos, motoristas e caixas/carrinhos |
+| 3 | Rafael Tavares Lima | Rafael Tavares | Não | fornecedores e produtos (consultar, novo, alterar); PPCP: ordens de produção só as dele (424.01, 424.04, 400.01, 400.08, sem 400.12, `dados/ppcp.js`) e Ajuste de empenho só consulta (1038.01; Gravar, Incluir componente, Registrar perda e Imprimir mostram o aviso — `dados/ppcp_empenho.js`, OPs `L-2611-EMP`/`L-2611-EMPE` são dele). Sessão no PPCP: `demo/sessao.sh <SID> 3 9` |
+| 4 | Juliana Prado Nogueira | Juliana Prado | Não | bancos, contas movimento, plano financeiro, conciliação (consultar); Clientes > Alterações dinâmicas (1012.01) e alterar clientes, sem 001.14 e 001.18 (`dados/clientes_alteracao.js`); Contas a receber: só os próprios títulos e alteração dinâmica com 153.01 sem 153.02 nem 141.03/.04/.05 (`dados/receber_alteracao.js`, títulos `RAD-`) |
+| 5 | Marcos Antunes Ribeiro | Marcos Antunes | Não | consulta veículos, motoristas e caixas/carrinhos; consulta todos os recebimentos (102.01, 102.14, 102.39, 141.07, 154.01) sem a 153 — o botão "Alterar" e o menu "Alteração dinâmica" mostram o "Acesso Negado" (`dados/receber_alteracao.js`) |
 
 Permissão que não existe no catálogo copiado é ignorada com aviso (o catálogo vem de `engepad`).
 
@@ -172,6 +172,13 @@ furadeira com série), Ferragens Âncora (conferido em parte pelo Marcos Antunes
 fictícia), Hidrotec (leitura do tubo de 40 mm registrada como fora do pedido) e Cimentex (encerrado com falta de argamassa).
 O Marcos (5) recebe a 028.09 sem a 028.10; a conferência às cegas fica desligada. Reexecutável. Sozinho:
 `node demo/dados/conferencia_recebimento.js [--limpar]`.
+
+**Preço de venda no orçamento** (`demo/dados/precos_venda.js`, por SQL; `docs/vendas_orcamento_comparacao/decisoes.md`,
+etapa 2): Heitor (10) com 5% de desconto e 4% no cimento (desconto do produto para o cliente), Sabrina (11) com 2% de
+acréscimo e fator 1,10, Hidráulica Gota Certa (12) com 3%; promoção da argamassa AC-I com preço mínimo de R$ 16,80;
+cal hidratada indexada (índice 5,40) e tintas com desconto máximo de 5%; liberação do supervisor ligada. O Marcos (5)
+recebe 017.03, 017.05 e 017.06 sem 017.14, 017.36 e 017.61 (unitário bloqueado e liberação pelo supervisor
+`Demonstração`). Reexecutável: `node -e "require('./demo/dados/precos_venda').gerar({contagem:{}})"`.
 
 ## O que foi copiado de engepad (só catálogos)
 

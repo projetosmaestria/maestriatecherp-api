@@ -10,6 +10,8 @@ const creditoCliente = require('./credito');
 const creditoFornecedor = require('./credito_fornecedor');
 // Fatura do cartão corporativo (pagamento total/parcial, estorno e a trava da baixa avulsa das compras)
 const cartaoCorporativo = require('./cartao_corporativo');
+// Rateio do lançamento da baixa (mv_conta_rateio): services/financeiro/rateio.js
+const rateio = require('../rateio');
 
 /*
  * Serviço único de baixa de títulos (contas a receber e a pagar). Regra do api/CLAUDE.md ("Baixa de títulos"):
@@ -222,7 +224,7 @@ async function baixar(pedidoBruto, { usuario, transaction = null } = {}) {
 						conta: destino.conta_pix, tipo: 'C', valor, plano: tit.plano, centro: tit.centro, data: pedido.data,
 						historico: `PIX Transferência do caixa: ${destino.sessao}-${destino.caixa_nome} p/ a conta cod.: ${destino.conta_pix}-${destino.conta_pix_nome}`,
 					});
-					await titulo.vincularConta(t, { tipo: pedido.tipo, titulo: tit.codigo, lancamento: mv, codBaixa });
+					await titulo.vincularConta(t, { tipo: pedido.tipo, titulo: tit.codigo, lancamento: mv, codBaixa, rateio: valor });
 					feito.lancamento_conta = mv;
 				}
 				await titulo.gravarBaixa(t, pedido.tipo, tit.codigo, { data: pedido.data, valorPago: valor, ...ajustes, codCaixa: destino.sessao });
@@ -231,7 +233,7 @@ async function baixar(pedidoBruto, { usuario, transaction = null } = {}) {
 					conta: destino.conta, tipo: pedido.tipo === 'R' ? 'C' : 'D', valor, plano: tit.plano, centro: tit.centro, data: pedido.data, historico,
 					extras: { ID_PROJETO: tit.projeto || null, ID_ATIVIDADE: tit.atividade || null },
 				});
-				await titulo.vincularConta(t, { tipo: pedido.tipo, titulo: tit.codigo, lancamento: mv, codBaixa });
+				await titulo.vincularConta(t, { tipo: pedido.tipo, titulo: tit.codigo, lancamento: mv, codBaixa, rateio: valor });
 				feito.lancamento_conta = mv;
 				await titulo.gravarBaixa(t, pedido.tipo, tit.codigo, { data: pedido.data, valorPago: valor, ...ajustes });
 			}
@@ -256,7 +258,9 @@ async function estornar(pedido, opcoes = {}) {
 	return opcoes.transaction ? estornarNaTransacao(pedido, opcoes) : b.comTravaCodBaixa(() => estornarNaTransacao(pedido, opcoes));
 }
 
-async function estornarNaTransacao({ tipo, codigo }, { transaction = null } = {}) {
+// restaurar: { desconto, juros, multa, acrescimo } de antes da baixa (rotina que gravou esses ajustes na baixa, ex.:
+// conciliação marketplace); sem ele, o título fica com os ajustes da baixa, como o desktop
+async function estornarNaTransacao({ tipo, codigo }, { transaction = null, restaurar = null } = {}) {
 	if (!NOME[tipo]) throw new b.ErroBaixa(422, 'Tipo de título inválido (R = a receber, P = a pagar).');
 	return b.emTransacao(transaction, async (t) => {
 		const tit = await titulo.ler(t, tipo, codigo, { travar: true });
@@ -303,9 +307,10 @@ async function estornarNaTransacao({ tipo, codigo }, { transaction = null } = {}
 			if ((await titulo.outrosUsos(t, 'conta', v.lancamento, v.id)) === 0) {
 				const mv = await conta.excluir(t, v.lancamento);
 				if (mv) desfeitos.conta.push(mv.id);
-			}
+			} else await rateio.excluirMovimentoTitulo(t, { tipo, titulo: tit.codigo, lancamento: v.lancamento });
 		}
 		await titulo.limparBaixa(t, tipo, tit.codigo);
+		if (restaurar) await titulo.restaurarAjustes(t, tipo, tit.codigo, restaurar);
 		const comissaoEstorno = tipo === 'R' ? await comissao.bloquearNoEstorno(t, tit) : null;
 		const saldos = {};
 		for (const s of sessoes) saldos[s] = await caixa.gravarSaldos(t, s);
@@ -399,7 +404,7 @@ async function baixarPeloExtrato(t, { conta: contaId, tipoLancamento, data, valo
 		let parcial = null;
 		// Parcial com ajuste: o restante é calculado sobre o total já com o desconto/juros/multa/acréscimo informados
 		if (x.parcial) parcial = await titulo.dividirParcial(t, x.tipo, { ...tit, ...ajuste }, { pago, vencimentoRestante: x.parcial.vencimentoRestante });
-		await titulo.vincularConta(t, { tipo: x.tipo, titulo: tit.codigo, lancamento, codBaixa });
+		await titulo.vincularConta(t, { tipo: x.tipo, titulo: tit.codigo, lancamento, codBaixa, rateio: pago });
 		await titulo.gravarBaixa(t, x.tipo, tit.codigo, { data, valorPago: pago, ...ajuste });
 		const comissaoFeita = x.tipo === 'R' && !x.parcial ? await comissao.liberarNaBaixa(t, tit) : null;
 		feitos.push({
@@ -444,7 +449,7 @@ async function baixarPeloRetornoBancario(t, { conta: contaId, codigo, data, valo
 			historico: historico || `Pagamento pelo banco: ${tit.documento || tit.codigo}`,
 			extras: { ID_PROJETO: tit.projeto || null, ID_ATIVIDADE: tit.atividade || null },
 		});
-		await titulo.vincularConta(t, { tipo: 'P', titulo: tit.codigo, lancamento: mv, codBaixa });
+		await titulo.vincularConta(t, { tipo: 'P', titulo: tit.codigo, lancamento: mv, codBaixa, rateio: pago });
 		await titulo.gravarBaixa(t, 'P', tit.codigo, { data: dia, valorPago: pago, ...ajustes });
 		return {
 			codigo: tit.codigo, cod_baixa: codBaixa, lancamento: mv,

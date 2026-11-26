@@ -16,6 +16,14 @@ const { QueryTypes } = require('sequelize');
  * movimento precisa dar a mesma chave pela API e pelo arquivo. O dia (e não a hora) evita duplicar quando o fuso
  * do arquivo é interpretado diferente; parcelas liberadas em dias diferentes continuam distintas.
  * Faturamento: o id do detalhe da cobrança; sem ele, os campos da cobrança + ocorrência.
+ *
+ * Relatório do painel em português (etapa 2): não tem SOURCE_ID. A identidade passa a levar também a referência e o
+ * pedido ("r:<referência>|<pedido>" no lugar do pagamento): descrição | r:referência|pedido | dia | crédito | débito |
+ * bruto | ocorrência. Continua estável ao reimportar o mesmo arquivo ou um período sobreposto (a mesma linha dá a mesma
+ * chave), e as linhas idênticas do mesmo pedido no mesmo dia (ex.: reserve_for_dispute −x e +x têm valores diferentes;
+ * duas iguais ganham ocorrência 1 e 2). Como a chave do arquivo em português não tem o pagamento, ela é diferente da
+ * do mesmo movimento vindo pela API (em inglês): a importação recusa misturar os dois layouts no mesmo período da
+ * mesma conta (conciliacao.js).
  */
 
 const LOTE = 400;
@@ -29,7 +37,8 @@ function baseDaChave(m, fonte) {
         return ['F', m.periodo || '', m.cobrancaTipo || '', m.cobrancaSubtipo || '', m.pedidoExterno || '', m.pagamentoId || '',
             (m.dataLiberacao || '').slice(0, 10), v2(m.valorCredito), v2(m.valorDebito)].join('|');
     }
-    return ['L', m.descricao || '', m.pagamentoId || '', (m.dataLiberacao || '').slice(0, 10),
+    const id = m.pagamentoId || (m.referenciaExterna || m.pedidoExterno ? `r:${m.referenciaExterna || ''}|${m.pedidoExterno || ''}` : '');
+    return ['L', m.descricao || '', id, (m.dataLiberacao || '').slice(0, 10),
         v2(m.valorCredito), v2(m.valorDebito), v2(m.valorBruto)].join('|');
 }
 
@@ -52,6 +61,7 @@ const COLUNAS = [
     ['DATA_LIBERACAO', (m) => m.dataLiberacao || null], ['DATA_TRANSACAO', (m) => m.dataTransacao || null], ['DATA_APROVACAO', (m) => m.dataAprovacao || null],
     ['PAGAMENTO_ID', (m) => m.pagamentoId || ''], ['REFERENCIA_EXTERNA', (m) => m.referenciaExterna || ''],
     ['PEDIDO_EXTERNO', (m) => m.pedidoExterno || ''], ['CARRINHO_EXTERNO', (m) => m.carrinhoExterno || ''], ['ENVIO_EXTERNO', (m) => m.envioExterno || ''],
+    ['GRUPO', (m) => String(m.grupo || '').slice(0, 40)],
     ['MODO_ENVIO', (m) => m.modoEnvio || ''], ['ITEM_EXTERNO', (m) => m.itemExterno || ''], ['SKU', (m) => m.sku || ''],
     ['MEIO_PAGAMENTO', (m) => m.meioPagamento || ''], ['TIPO_MEIO_PAGAMENTO', (m) => m.tipoMeioPagamento || ''],
     ['PARCELAS', (m) => m.parcelas || 0], ['MOEDA', (m) => m.moeda || 'BRL'],
@@ -89,16 +99,18 @@ async function registrarArquivo({ contaId, empresaId, fonte, origem, arquivo, us
     if (existe) return { id: existe.id, novo: false, hash };
     const [id] = await db.query(`
         INSERT INTO ${banco}.marketplace_arquivo
-               (CONTA_ID, EMPRESA_ID, FONTE, ORIGEM, NOME_ARQUIVO, HASH, PERIODO, DATA_INICIAL, DATA_FINAL, SALDO_INICIAL, SALDO_FINAL,
-                QTD_LINHAS, AVISOS, IMPORTADO_EM, IMPORTADO_POR)
-        VALUES (:contaId, :empresaId, :fonte, :origem, :nome, :hash, :periodo, :inicio, :fim, :saldoInicial, :saldoFinal,
-                :linhas, :avisos, :agora, :usuarioId)`, {
+               (CONTA_ID, EMPRESA_ID, FONTE, ORIGEM, ${o.etapa2 === false ? '' : 'LAYOUT, NUMERO_CONTA, SALDO_CALCULADO, CONFERE, '}NOME_ARQUIVO, HASH, PERIODO,
+                DATA_INICIAL, DATA_FINAL, SALDO_INICIAL, SALDO_FINAL, QTD_LINHAS, AVISOS, IMPORTADO_EM, IMPORTADO_POR)
+        VALUES (:contaId, :empresaId, :fonte, :origem, ${o.etapa2 === false ? '' : ':layout, :numeroConta, :saldoCalculado, :confere, '}:nome, :hash, :periodo,
+                :inicio, :fim, :saldoInicial, :saldoFinal, :linhas, :avisos, :agora, :usuarioId)`, {
         type: QueryTypes.INSERT, transaction: t,
         replacements: {
             contaId, empresaId, fonte, origem, nome: String(arquivo.nome || '').slice(0, 150), hash, periodo: String(arquivo.periodo || '').slice(0, 10),
             inicio: arquivo.inicio || null, fim: arquivo.fim || null,
             saldoInicial: arquivo.saldoInicial ?? null, saldoFinal: arquivo.saldoFinal ?? null,
             linhas: Number(arquivo.linhas) || 0, avisos: JSON.stringify(arquivo.avisos || []), agora: agoraLocal(), usuarioId: Number(usuarioId) || 0,
+            layout: ['PT', 'PI'].includes(arquivo.layout) ? arquivo.layout : 'EN', numeroConta: String(arquivo.numeroConta || '').slice(0, 30),
+            saldoCalculado: arquivo.saldoCalculado ?? null, confere: arquivo.confere === true ? 'S' : arquivo.confere === false ? 'N' : '',
         },
     });
     return { id, novo: true, hash };
@@ -116,7 +128,12 @@ async function gravar({ contaId, empresaId, fonte = 'LIBERACAO', origem = 'API',
     const preparados = prepararMovimentos(movimentos, fonte);
 
     let arquivoId = null;
-    if (arquivo) arquivoId = (await registrarArquivo({ contaId, empresaId, fonte, origem, arquivo: { linhas: preparados.length, ...arquivo }, usuarioId }, t, { db, banco })).id;
+    let arquivoRepetido = false;
+    if (arquivo) {
+        const r = await registrarArquivo({ contaId, empresaId, fonte, origem, arquivo: { linhas: preparados.length, ...arquivo }, usuarioId }, t, { db, banco, etapa2: o.etapa2 });
+        arquivoId = r.id;
+        arquivoRepetido = !r.novo;
+    }
 
     const ctx = { contaId, empresaId, origem, arquivoId, agora: agoraLocal() };
     let novos = 0;
@@ -134,13 +151,13 @@ async function gravar({ contaId, empresaId, fonte = 'LIBERACAO', origem = 'API',
         novos += inserir.length;
     }
 
-    if (arquivoId) {
+    if (arquivoId && !arquivoRepetido) {
         const creditos = preparados.reduce((s, m) => s + (Number(m.valorCredito) || 0), 0);
         const debitos = preparados.reduce((s, m) => s + Math.abs(Number(m.valorDebito) || 0), 0);
         await db.query(`UPDATE ${banco}.marketplace_arquivo SET QTD_NOVAS = QTD_NOVAS + :novos, TOTAL_CREDITOS = :creditos, TOTAL_DEBITOS = :debitos WHERE ID = :id`,
             { type: QueryTypes.UPDATE, replacements: { novos, creditos: v2(creditos), debitos: v2(debitos), id: arquivoId }, transaction: t });
     }
-    return { total: preparados.length, novos, existentes: preparados.length - novos, arquivoId };
+    return { total: preparados.length, novos, existentes: preparados.length - novos, arquivoId, arquivoRepetido };
 }
 
 module.exports = { prepararMovimentos, gravar, registrarArquivo, baseDaChave, COLUNAS };

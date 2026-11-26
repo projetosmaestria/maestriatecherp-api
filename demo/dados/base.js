@@ -26,17 +26,23 @@ async function gerar(ctx) {
   // Centros de custo (departamentos) e setores de estoque
   await u.inserir('principal', 'centro_custo', ['Loja', 'Depósito', 'Administrativo', 'Entregas', 'Vendas externas', 'Diretoria'].map((n, i) => ({ CODIGO: i + 1, NOME: n, ATIVO: 'S', DATA_CADASTRO: '2020-03-02' })));
   ctx.centrosCusto = [1, 2, 3, 4, 5, 6];
+  // PADRAO_* e EST_ATUAL gravam X/vazio, como o desktop; as demais marcações, S/N
   await u.inserir('principal', 'setores', [
-    { CODIGO: 1, FILIAL: 1, NOME: 'Loja', PADRAO_VENDA: 'S', PADRAO_COMPRA: 'N', ATIVO: 'S', DATA_CADASTRO: '2020-03-02' },
-    { CODIGO: 2, FILIAL: 1, NOME: 'Depósito', PADRAO_VENDA: 'N', PADRAO_COMPRA: 'S', ATIVO: 'S', DATA_CADASTRO: '2020-03-02' },
-    { CODIGO: 3, FILIAL: 1, NOME: 'Mostruário', PADRAO_VENDA: 'N', PADRAO_COMPRA: 'N', ATIVO: 'S', DATA_CADASTRO: '2021-05-10' },
+    { CODIGO: 1, FILIAL: 1, NOME: 'Loja', PADRAO_VENDA: 'X', PADRAO_COMPRA: '', ATIVO: 'S', DATA_CADASTRO: '2020-03-02', SITE: 'S', GERAR_BI: 'S' },
+    { CODIGO: 2, FILIAL: 1, NOME: 'Depósito', PADRAO_VENDA: '', PADRAO_COMPRA: 'X', ATIVO: 'S', DATA_CADASTRO: '2020-03-02', GERAR_BI: 'S' },
+    { CODIGO: 3, FILIAL: 1, NOME: 'Mostruário', PADRAO_VENDA: '', PADRAO_COMPRA: '', ATIVO: 'S', DATA_CADASTRO: '2021-05-10' },
     // Setores das transferências, requisições, grades e necessidade de compra (prod_setor.SETOR tem chave estrangeira)
-    { CODIGO: 4, FILIAL: 1, NOME: 'Produção', PADRAO_VENDA: 'N', PADRAO_COMPRA: 'N', ATIVO: 'S', DATA_CADASTRO: '2021-08-02' },
-    { CODIGO: 5, FILIAL: 1, NOME: 'Avarias', PADRAO_VENDA: 'N', PADRAO_COMPRA: 'N', ATIVO: 'S', DATA_CADASTRO: '2021-08-02' },
-    { CODIGO: 6, FILIAL: 1, NOME: 'Depósito externo', PADRAO_VENDA: 'N', PADRAO_COMPRA: 'N', ATIVO: 'S', DATA_CADASTRO: '2022-02-01' },
+    { CODIGO: 4, FILIAL: 1, NOME: 'Produção', PADRAO_VENDA: '', PADRAO_COMPRA: '', PADRAO_PRODUCAO: 'X', ATIVO: 'S', DATA_CADASTRO: '2021-08-02', GERAR_LOTEPRODUCAO: 'S' },
+    { CODIGO: 5, FILIAL: 1, NOME: 'Avarias', PADRAO_VENDA: '', PADRAO_COMPRA: '', ATIVO: 'S', DATA_CADASTRO: '2021-08-02', CONSIDERAR_NECESSIDADE_COMPRA: 'N' },
+    { CODIGO: 6, FILIAL: 1, NOME: 'Depósito externo', PADRAO_VENDA: '', PADRAO_COMPRA: '', ATIVO: 'S', DATA_CADASTRO: '2022-02-01' },
+    // Tela Setores de estoque: outra empresa, dropship, inativo e setores sem uso (fora do estoque atual, para a exclusão)
+    { CODIGO: 7, FILIAL: 2, NOME: 'Loja Londrina', PADRAO_VENDA: '', PADRAO_COMPRA: '', ATIVO: 'S', DATA_CADASTRO: '2023-04-12', SITE: 'S' },
+    { CODIGO: 8, FILIAL: 1, NOME: 'Dropship fornecedor', PADRAO_VENDA: '', PADRAO_COMPRA: '', ATIVO: 'S', DATA_CADASTRO: '2024-06-03', DROPSHIP: 'S', CONSIDERAR_NECESSIDADE_COMPRA: 'N' },
+    { CODIGO: 9, FILIAL: 1, NOME: 'Antigo galpão', PADRAO_VENDA: '', PADRAO_COMPRA: '', ATIVO: 'N', DATA_CADASTRO: '2019-01-15' },
+    { CODIGO: 10, FILIAL: 1, NOME: 'Quarentena', PADRAO_VENDA: '', PADRAO_COMPRA: '', ATIVO: 'S', DATA_CADASTRO: '2025-09-01' },
   ]);
-  // Avarias fica fora do estoque atual (EST_ATUAL vazio)
-  await u.sql(`UPDATE ${u.T('principal', 'setores')} SET EST_ATUAL = '' WHERE CODIGO = 5`);
+  // Avarias e os setores sem uso ficam fora do estoque atual (EST_ATUAL vazio)
+  await u.sql(`UPDATE ${u.T('principal', 'setores')} SET EST_ATUAL = '' WHERE CODIGO IN (5, 8, 9, 10)`);
   await u.inserir('principal', 'series', [
     { FILIAL: 1, CODIGO: 1, NOME: 'NF-e', SERIE: '1', MODELO: '55' },
     { FILIAL: 1, CODIGO: 2, NOME: 'NFC-e', SERIE: '1', MODELO: '65' },

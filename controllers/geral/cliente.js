@@ -279,7 +279,7 @@ module.exports.index = async function (req, res) {
 		// Filtro avançado (JSON), contagem para o painel (somente_total=1) e colunas escolhidas na grid (colunas=a,b)
 		if (req.query.avancado) {
 			try {
-				const compilado = compilar(req.query.avancado, filtrosCliente.campos(), { permitido: await filtrosCliente.permitido(req) })
+				const compilado = compilar(req.query.avancado, filtrosCliente.campos(await filtrosCliente.contexto(req)), { permitido: await filtrosCliente.permitido(req) })
 				if (compilado.sql) params.avancado_sql = sqlComValores(compilado, (v) => publico.escape(v))
 			} catch (erro) {
 				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] })
@@ -288,7 +288,7 @@ module.exports.index = async function (req, res) {
 		}
 		params.somente_total = req.query.somente_total === '1'
 		if (req.query.colunas) {
-			const catalogo = filtrosCliente.colunas()
+			const catalogo = filtrosCliente.colunas(await filtrosCliente.contexto(req))
 			params.colunas_extra = colunasGrid.colunasValidas(catalogo, req.query.colunas, await filtrosCliente.permitido(req))
 				.filter((c) => catalogo[c].sql).map((c) => [catalogo[c].sql, `col_${c}`])
 		}
@@ -341,13 +341,14 @@ module.exports.read = async function (req, res) {
 const PERMISSAO_FINANCEIRO = { codigo: '102.01', caminho: 'Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral &gt; Marcar Consultar (102.01)' }
 // Última compra de clientes de outros vendedores (477.02), como no desktop
 const PERMISSAO_ULTIMA_COMPRA = { codigo: '477.02', caminho: 'Gestão Vendas &gt; 477 - Clientes &gt; Marcar Visualizar Data da Última Compra, Outros Vendedores (477.02)' }
+const PERMISSAO_ULTIMA_COMPRA_CONSULTAR = { codigo: '477.01', caminho: 'Gestão Vendas &gt; 477 - Clientes &gt; Marcar Consultar Data da Última Compra (477.01)' }
 const avisoPermissao = (acao, p) => `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ${p.caminho}</small>`
 
 /**
  * GET /cliente/:id/resumo — dados do painel de prévia da listagem de clientes: identificação, contatos, comercial,
  * endereços (principal, cobrança e entrega), última compra e resumo financeiro (a receber, vencido e crédito).
- * Clientes de outros vendedores exigem 001.22; o financeiro exige 102.01 e a última compra de outros vendedores
- * 477.02 — sem a permissão o bloco volta com `bloqueado` e a mensagem com o caminho.
+ * Clientes de outros vendedores exigem 001.22; o financeiro exige 102.01 e a última compra 477.01 (de outros vendedores,
+ * também a 477.02) — sem a permissão o bloco volta com `bloqueado` e a mensagem com o caminho.
  */
 module.exports.resumo = async function (req, res) {
 	try {
@@ -385,11 +386,15 @@ module.exports.resumo = async function (req, res) {
 		const [contato] = await publico.query(`SELECT TRIM(NOME) nome, TRIM(TELEFONE) telefone, TRIM(CELULAR) celular, TRIM(EMAIL) email, TRIM(SETOR) setor
 			FROM cli_cont WHERE CLIENTE = :codigo AND COALESCE(ATIVO, 'S') <> 'N' ORDER BY SEQUENCIA, CODIGO LIMIT 1`, { replacements: { codigo }, type: QueryTypes.SELECT })
 
-		// Última compra de cliente de outro vendedor só com 477.02 (vendedores; quem não é vendedor vê sempre)
-		const verUltimaCompra = !outroVendedor || await acessoTotal(req, PERMISSAO_ULTIMA_COMPRA.codigo)
+		// Última compra (cadastro): 477.01 para ver a data; de cliente de outro vendedor, 477.02 (utils/compras_cliente.js)
+		const ctxCompras = await require('../../utils/compras_cliente').contexto(req)
+		const verUltimaCompra = require('../../utils/compras_cliente').veDataDo(ctxCompras, c.vendedor_id)
+		const avisoUltimaCompra = ctxCompras.verData
+			? avisoPermissao('ver a última compra de clientes de outros vendedores', PERMISSAO_ULTIMA_COMPRA)
+			: avisoPermissao('consultar a data da última compra', PERMISSAO_ULTIMA_COMPRA_CONSULTAR)
 		const compras = verUltimaCompra
 			? { ultima: c.ultima_compra, valor_ultima: Number(c.valor_ult_compra) || 0, primeira: c.primeira_compra }
-			: { bloqueado: true, mensagem: avisoPermissao('ver a última compra de clientes de outros vendedores', PERMISSAO_ULTIMA_COMPRA) }
+			: { bloqueado: true, mensagem: avisoUltimaCompra }
 
 		// Resumo financeiro com as regras do Contas a receber
 		const acesso = await require('../financeiro/contas_receber').acessoRecebimentos(req)

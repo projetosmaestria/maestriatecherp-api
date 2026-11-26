@@ -128,6 +128,13 @@ function campos(tela) {
 		situacao: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'c.SITUACAO' },
 		status: { rotulo: 'Status', grupo: 'Identificação', tipo: 'lista', sql: 'c.STATUS', semValor: '(c.STATUS = 0)' },
 		filial: { rotulo: 'Empresa', grupo: 'Identificação', tipo: 'lista', sql: 'c.FILIAL' },
+		// Projeto do orçamento ou o projeto do serviço (Mais ações do cadastro de projetos abre a tela filtrada por ele)
+		projeto: {
+			rotulo: 'Projeto', grupo: 'Identificação', tipo: 'lista', sql: 'c.ID_PROJETO',
+			busca: { endpoint: '/projeto/', titulo: 'Selecionar projeto' },
+			emLista: (valores) => `(c.ID_PROJETO IN (${valores}) OR c.PROJETO_SERVICO_ID IN (${valores}))`,
+			semValor: '(COALESCE(c.ID_PROJETO, 0) = 0 AND COALESCE(c.PROJETO_SERVICO_ID, 0) = 0)',
+		},
 		tipo_pedido: { rotulo: 'Tipo de pedido', grupo: 'Identificação', tipo: 'lista', sql: 'c.TIPO_PEDIDO', semValor: '(c.TIPO_PEDIDO = 0)' },
 		tipo_os: comOs ? { rotulo: 'Tipo de OS', grupo: 'Identificação', tipo: 'lista', sql: 'c.TIPO_OS', semValor: '(c.TIPO_OS = 0)' } : null,
 
@@ -226,6 +233,7 @@ function colunas(tela) {
 		tipo: pedidos ? { rotulo: 'Origem', grupo: 'Identificação', tipo: 'texto', dado: 'tipo_nome', ordem: false } : null,
 		empresa: { rotulo: 'Empresa', grupo: 'Identificação', tipo: 'texto', dado: 'empresa', ordem: 'empresa' },
 		id_interna: { rotulo: 'Id. interna', grupo: 'Identificação', tipo: 'texto', dado: 'id_interna', ordem: 'id_interna' },
+		projeto: { rotulo: 'Projeto', grupo: 'Identificação', tipo: 'texto', sql: `(SELECT CONCAT(pj.ID_PROJETO, ' - ', TRIM(pj.DESCRICAO)) FROM ${P()}_publico.projeto pj WHERE pj.ID_PROJETO = COALESCE(NULLIF(c.ID_PROJETO, 0), c.PROJETO_SERVICO_ID) AND COALESCE(NULLIF(c.ID_PROJETO, 0), c.PROJETO_SERVICO_ID) > 0)` },
 		tipo_pedido: { rotulo: 'Tipo de pedido', grupo: 'Identificação', tipo: 'texto', dado: 'tipo_pedido_nome', ordem: false },
 		tipo_os: comOs ? { rotulo: 'Tipo de OS', grupo: 'Identificação', tipo: 'texto', dado: 'tipo_os_nome', ordem: false } : null,
 		cliente_documento: { rotulo: 'CPF/CNPJ', grupo: 'Cliente', tipo: 'texto', dado: 'cliente_documento', ordem: false },

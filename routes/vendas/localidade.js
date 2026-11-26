@@ -7,7 +7,7 @@ const localidade = require('../../controllers/vendas/localidade');
 
 router.get('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Localidades']
-	   #swagger.description = 'Municípios (publico.municipios) em ordem de estado e nome. Filtros: uf (sigla), texto (nome; número também no código IBGE), avancado, ordem, offset, limit, somente_total=1. Exige 369.01.' */
+	   #swagger.description = 'Municípios (publico.municipios) em ordem de estado e nome. Filtros: uf (sigla), texto (nome; número também no código IBGE), avancado, ordem, offset, limit, somente_total=1. Sem exigir permissão (consulta dos modais de busca de cidade de outras telas); a tela de Localidades confere 369.01.' */
 	localidade.index(req, res);
 });
 router.get('/filtros', verificarjwt, (req, res) => {

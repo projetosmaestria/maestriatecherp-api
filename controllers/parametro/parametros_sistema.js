@@ -3,7 +3,7 @@ const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const parametrosCliente = require('../../utils/parametros_cliente');
-const { ASSUNTOS, todos, UFS_BRASIL } = require('../../utils/parametros_catalogo');
+const { ASSUNTOS, todos, UFS_BRASIL, problemasDeComissao } = require('../../utils/parametros_catalogo');
 const parametrosWeb = require('../../utils/parametros_web');
 const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda');
 const statusEmpresa = require('../../services/parametro/status_empresa');
@@ -56,6 +56,7 @@ function legivel(def, v) {
 	if (def.tipo === 'sn') return ehSim(def, v) ? 'Sim' : 'Não';
 	if (def.tipo === 'lista') return def.opcoes[v] ?? v;
 	if (def.tipo === 'moeda') return Number(v || 0).toFixed(2).replace('.', ',');
+	if (def.tipo === 'percentual') return `${Number(v || 0).toFixed(2).replace('.', ',').replace(/,?0+$/, '') || '0'}%`;
 	if (def.tipo === 'texto') return v === null || v === undefined ? '' : String(v);
 	if (def.tipo === 'data') return dataIso(v) ? dataIso(v).split('-').reverse().join('/') : '';
 	if (def.tipo === 'transacao') return Number(v) > 0 ? String(Number(v)) : 'Em branco';
@@ -122,7 +123,8 @@ function validar(cat, body) {
 		} else {
 			v = Number(v === '' || v === null ? 0 : v);
 			if (!Number.isFinite(v) || v < def.min || v > def.max || (def.tipo === 'numero' && !Number.isInteger(v))) { problemas.push(`${def.rotulo}: informe um valor entre ${def.min} e ${def.max}`); continue; }
-			if (def.tipo === 'moeda') v = Math.round(v * 100) / 100;
+			// moeda e percentual (ex.: 3,5%): duas casas
+			if (def.tipo === 'moeda' || def.tipo === 'percentual') v = Math.round(v * 100) / 100;
 		}
 		valores[chave] = v;
 	}
@@ -332,6 +334,19 @@ module.exports.gravarSistema = async function (req, res) {
 		if (!(await permitido(req, res, PERMISSOES.sistema))) return;
 		const cat = todos('sistema');
 		const { valores, problemas } = validar(cat, req.body || {});
+		// Comissões: combinações que o desktop não grava (ex.: por faturamento + manual "M"; ver o catálogo, assunto Comissões)
+		if (['TIPO_PGTO_COMIS', 'LIBER_COMIS', 'PERIODO_COMISSAO_FAIXA_VALORES'].some((k) => valores[k] !== undefined)) {
+			problemas.push(...problemasDeComissao({ ...(await parametrosCliente.sistema()), ...valores }));
+		}
+		// Avaliação de fornecedores: sem o "Início do cálculo" nada é coletado nem calculado (a listagem ficava vazia sem aviso)
+		if (['avaliacao_fornecedor_ativa', 'avaliacao_fornecedor_inicio'].some((k) => valores[k] !== undefined) && cat.avaliacao_fornecedor_ativa) {
+			const atuais = (await parametrosWeb.existe()) ? await parametrosWeb.ler(cat) : {};
+			const ativa = valores.avaliacao_fornecedor_ativa !== undefined ? valores.avaliacao_fornecedor_ativa : atuais.avaliacao_fornecedor_ativa;
+			const inicio = valores.avaliacao_fornecedor_inicio !== undefined ? valores.avaliacao_fornecedor_inicio : atuais.avaliacao_fornecedor_inicio;
+			if (String(ativa || '').toUpperCase() === 'S' && !dataIso(inicio)) {
+				problemas.push(`${cat.avaliacao_fornecedor_inicio.rotulo}: informe a data para ligar a avaliação de fornecedores (sem ela nada é calculado)`);
+			}
+		}
 		// Os do desktop vão para principal.parametros; os só da web (tabela: 'parametros_web'), para parametros_web
 		const web = Object.fromEntries(Object.entries(valores).filter(([k]) => parametrosWeb.ehWeb(cat[k])));
 		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !parametrosWeb.ehWeb(cat[k])));

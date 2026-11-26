@@ -6,7 +6,6 @@ const PedidoItem = require('../../models/vendas/pedido_item');
 const Pedido = require('../../models/vendas/pedido');
 const Colaborador = require('../../models/vendas/colaborador');
 const ObsOrc = require('../../models/vendas/obs_orc');
-const LogStatus = require('../../models/vendas/log_status');
 const EmpresaParametros = require('../../models/parametro/empresa_parametros');
 const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
@@ -931,9 +930,7 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
                 sg.DESCRICAO AS subgrupo_nome,
                 pm.DESCRICAO AS marca_nome,
                 COALESCE(mp.DESCRICAO, cm.DESCRICAO, '') AS modelo_nome,
-                up.CODIGO_BARRAS AS codigo_barras,
-                e.nome AS enderecamento_nome,
-                e.codigo AS enderecamento_codigo
+                up.CODIGO_BARRAS AS codigo_barras
             FROM pro_orca po
             INNER JOIN ${dbPublico}.cad_prod cp ON cp.CODIGO = po.PRODUTO
             LEFT JOIN ${dbPublico}.cad_pgru cpg ON cpg.CODIGO = cp.GRUPO
@@ -942,14 +939,25 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
             LEFT JOIN ${dbPublico}.modelo_produto mp ON mp.ID = cp.ID_MODELO
             LEFT JOIN ${dbPublico}.cad_mode cm ON cm.CODIGO = cp.ID_MODELO
             LEFT JOIN ${dbPublico}.unid_prod up ON up.PRODUTO = po.PRODUTO AND (up.PADR_SAI = 'S' OR up.PADR_ENT = 'S')
-            LEFT JOIN vinculo_prod_enderecamento vpe ON vpe.produto_id = po.PRODUTO
-            LEFT JOIN enderecamento e ON e.codigo = vpe.enderecamento_id AND e.ativo = 1
             LEFT JOIN movimento_pro_orca mpo ON mpo.orcamento_id = po.ORCAMENTO AND mpo.pro_orca_id = po.CODIGO
             WHERE po.ORCAMENTO = ?
             GROUP BY po.CODIGO
         `;
 
         const [itens] = await database.query(sql, { replacements: [idOrca] });
+
+        // 3.1 Endereço de cada produto (decisão 13 do endereçamento): só endereços ativos do setor de estoque e da empresa
+        // do pedido (sem setor no pedido, só a empresa); o principal, ou sem principal o primeiro pelo nome.
+        // enderecamento_qtd = quantos endereços ativos o produto tem ali.
+        const enderecos = await require('../enderecamento/local_produto').enderecosNoSetor({
+            setor: Number(pedido.setor_id) || 0, filial: empresaId, produtos: itens.map((i) => i.produto_id),
+        });
+        for (const item of itens) {
+            const e = enderecos.get(Number(item.produto_id));
+            item.enderecamento_nome = e ? e.nome : null;
+            item.enderecamento_codigo = e ? e.codigo : null;
+            item.enderecamento_qtd = e ? e.quantidade : 0;
+        }
 
         // 4. Ordenação natural de endereçamento crescente (ex: A1-1 < A1-2 < A2-1)
         itens.sort((a, b) => {
@@ -1129,9 +1137,6 @@ module.exports.iniciarSeparacaoApp = async function (dados, usuarioId, { podeAss
         }
 
         const dataAgora = new Date();
-        const padZero = (n) => String(n).padStart(2, '0');
-        const dataFormatada = `${dataAgora.getFullYear()}-${padZero(dataAgora.getMonth() + 1)}-${padZero(dataAgora.getDate())}`;
-        const horaFormatada = `${padZero(dataAgora.getHours())}:${padZero(dataAgora.getMinutes())}:${padZero(dataAgora.getSeconds())}`;
 
         // 1. Busca o pedido e obtém dados do usuário e parâmetros da empresa
         const pedido = await Pedido.findOne({ where: { codigo: orcamentoId }, transaction: t });
@@ -1187,26 +1192,11 @@ module.exports.iniciarSeparacaoApp = async function (dados, usuarioId, { podeAss
 
         if (paramsEmpresa && paramsEmpresa.status_iniciar_separacao && parseInt(paramsEmpresa.status_iniciar_separacao, 10) > 0) {
             const statusInicio = parseInt(paramsEmpresa.status_iniciar_separacao, 10);
-            if (pedido.status !== statusInicio) {
-                await pedido.update({ status: statusInicio }, { transaction: t });
-            }
-
-            // A observação "Separação iniciada por ..." já foi gravada acima (com ou sem status configurado)
-
-            // Inserir registro no log_status
-            try {
-                await LogStatus.create({
-                    id_status: statusInicio,
-                    orcamento: orcamentoId,
-                    apelido: nomeUsuario,
-                    computador: 'APLICATIVO',
-                    data: dataFormatada,
-                    hora: horaFormatada,
-                    historico: 'Iniciou separação pelo aplicativo'
-                });
-            } catch (errLogSt) {
-                console.error("Erro ao registrar log_status ao iniciar separação:", errLogSt);
-            }
+            // Troca do status com a linha do "Log de status" na mesma transação (rotina única; sem mudança não grava)
+            await require('./status_pedido').trocar(t, {
+                codigo: orcamentoId, para: statusInicio, apelido: nomeUsuario, computador: 'APLICATIVO',
+                origem: assumiuDe ? `separação assumida no aplicativo por ${nomeUsuario}` : `separação iniciada no aplicativo por ${nomeUsuario}`,
+            });
         }
 
         // 2. Se informou caixa, atualiza o status do caixa para EM_USO e registra histórico
@@ -1539,34 +1529,17 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
         // 6. Atualiza o status do pedido para o status configurado ao finalizar a separação
         if (paramsEmpresa && paramsEmpresa.status_finalizar_separacao && parseInt(paramsEmpresa.status_finalizar_separacao, 10) > 0) {
             const statusFim = parseInt(paramsEmpresa.status_finalizar_separacao, 10);
-            await pedido.update({ status: statusFim }, { transaction: t });
-
             let nomeUsuario = dados.usuario_nome || dados.usuario_apelido;
             if (!nomeUsuario && idUsuario > 0) {
                 const colab = await Colaborador.findOne({ where: { codigo: idUsuario }, attributes: ['apelido', 'nome'] });
-                if (colab) {
-                    nomeUsuario = colab.apelido || colab.nome;
-                }
+                if (colab) nomeUsuario = colab.apelido || colab.nome;
             }
             if (!nomeUsuario) nomeUsuario = `Usuário ${idUsuario}`;
-
-            const padZero = (n) => String(n).padStart(2, '0');
-            const dataFormatada = `${dataAgora.getFullYear()}-${padZero(dataAgora.getMonth() + 1)}-${padZero(dataAgora.getDate())}`;
-            const horaFormatada = `${padZero(dataAgora.getHours())}:${padZero(dataAgora.getMinutes())}:${padZero(dataAgora.getSeconds())}`;
-
-            try {
-                await LogStatus.create({
-                    id_status: statusFim,
-                    orcamento: orcamentoId,
-                    apelido: nomeUsuario,
-                    computador: 'APLICATIVO',
-                    data: dataFormatada,
-                    hora: horaFormatada,
-                    historico: 'Finalizou separação pelo aplicativo'
-                });
-            } catch (errLogSt) {
-                console.error("Erro ao registrar log_status ao finalizar separação:", errLogSt);
-            }
+            // Troca do status com a linha do "Log de status" na mesma transação (rotina única; sem mudança não grava)
+            await require('./status_pedido').trocar(t, {
+                codigo: orcamentoId, para: statusFim, apelido: nomeUsuario, computador: 'APLICATIVO',
+                origem: `separação finalizada no aplicativo por ${nomeUsuario}${itensFaltando.length ? ` com ${itensFaltando.length} ${itensFaltando.length === 1 ? 'item pendente' : 'itens pendentes'}` : ''}`,
+            });
         }
 
         // Histórico de observações do pedido: quem finalizou e quando (sempre, com ou sem status configurado)

@@ -11,6 +11,16 @@ router.get('/opcoes', verificarjwt, (req, res) => {
     lucratividade.opcoes(req, res);
 });
 
+/* GET Prévia de uma nota (painel lateral da tela) */
+router.get('/nota/:codigo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Vendas'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Prévia da nota na Lucratividade de pedidos: cabeçalho (nota, série, data, cliente, vendedores, empresa, transação, pedido, canal, devolução), o cálculo com os mesmos números da linha da visão Notas (bruto, desconto, líquido, frete, comissões e tarifas do marketplace, custo médio, lucro antes e depois do marketplace, % lucro) e os itens como na visão Itens. Pedido de marketplace: resumo das fontes e totais do demonstrativo do pedido (pode_demonstrativo indica 696.01). Mesmas permissões (394.01 e 394.04), escopo e filiais da listagem; 404 fora deles ou fora do mês atual sem 394.05.` */
+        /* #swagger.parameters['codigo'] = { in: 'path', type: 'integer', description: 'Código interno da nota (cad_nf.CODIGO)' } */
+        /* #swagger.parameters['escopo'] = { in: 'query', type: 'string', description: 'minhas | departamento | todos' } */
+    lucratividade.nota(req, res);
+});
+
 /* GET Lucratividade dos itens das notas de venda */
 router.get('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Vendas'] */

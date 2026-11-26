@@ -10,9 +10,6 @@ module.exports = function (app) {
     // auxiliares
     app.use('/prod_setor', require('./routes/auxiliares/prod_setor.js'));
     app.use('/expedicao_volumes', require('./routes/auxiliares/expedicao_volumes.js'));
-    app.use('/prod_lote', require('./routes/auxiliares/prod_lote.js'));
-    app.use('/comp_lote', require('./routes/auxiliares/comp_lote.js'));
-    app.use('/resp_lote', require('./routes/auxiliares/resp_lote.js'));
     app.use('/prod_engenharia', require('./routes/auxiliares/prod_engenharia.js'));
     app.use('/dashboard_competence', require('./routes/financeiro/dashboard_competence.js'));
     app.use('/dashboard_caixa', require('./routes/financeiro/dashboard_caixa.js'));
@@ -30,6 +27,8 @@ module.exports = function (app) {
     app.use('/subgrupo', require('./routes/geral/subgrupo'));
     app.use('/pag_ini_usuario', require('./routes/geral/pag_ini_usuario'));
     app.use('/log_alteracao', require('./routes/geral/log_alteracao'));
+    // Atualizar banco de dados de todas as empresas (scripts do desktop; tela de empresas do Acesso restrito)
+    app.use('/atualizar_banco', require('./routes/geral/atualizar_banco'));
     app.use('/notificacao', require('./routes/geral/notificacao'));
     app.use('/geral/departamento', require('./routes/geral/departamento'));
     app.use('/marca', require('./routes/geral/marca'));
@@ -58,9 +57,32 @@ module.exports = function (app) {
     app.use('/regra_iss', require('./routes/geral/regra_iss'));
     app.use('/regra_fcp', require('./routes/geral/regra_fcp'));
     app.use('/regra_ipi', require('./routes/geral/regra_ipi'));
+    app.use('/regra_cofins', require('./routes/geral/regra_cofins'));
     app.use('/regra_icms', require('./routes/geral/regra_icms'));
     app.use('/regra_ibscbs', require('./routes/geral/regra_ibscbs'));
     app.use('/regra_cfop', require('./routes/geral/regra_cfop'));
+    app.use('/regra_contribprev', require('./routes/geral/regra_contribprev'));
+    app.use('/regra_icms_cte', require('./routes/geral/regra_icms_cte'));
+    app.use('/regra_pis_cofins_cte', require('./routes/geral/regra_pis_cofins_cte'));
+    app.use('/item_lista_servico', require('./routes/geral/item_lista_servico'));
+    app.use('/item_servico_nbs', require('./routes/geral/item_servico_nbs'));
+    app.use('/lote_pedido', require('./routes/vendas/lote_pedido'));
+    app.use('/impressao_pedido_lote', require('./routes/vendas/impressao_pedido_lote'));
+    app.use('/impressao_faturamento', require('./routes/vendas/impressao_faturamento'));
+    app.use('/mapa_carga', require('./routes/vendas/mapa_carga'));
+    app.use('/notas_qive', require('./routes/vendas/notas_qive'));
+    app.use('/nfse_qive', require('./routes/vendas/nfse_qive'));
+    app.use('/cte_qive', require('./routes/vendas/cte_qive'));
+    app.use('/conta_corrente_vendedor', require('./routes/vendas/conta_corrente_vendedor'));
+    app.use('/controle_sucata', require('./routes/vendas/controle_sucata'));
+    app.use('/xkey_marketplace', require('./routes/geral/xkey_marketplace'));
+    app.use('/acerto_ambulante', require('./routes/vendas/acerto_ambulante'));
+    app.use('/relatorio_cte', require('./routes/vendas/relatorio_cte'));
+    app.use('/tipo_lancamento_comissao', require('./routes/vendas/tipo_lancamento_comissao'));
+    app.use('/regra_comissao_marketplace', require('./routes/vendas/regra_comissao_marketplace'));
+    app.use('/gestao_comissao_marketplace', require('./routes/vendas/gestao_comissao_marketplace'));
+    app.use('/otimizacao', require('./routes/vendas/otimizacao'));
+    app.use('/relatorio_mdfe', require('./routes/vendas/relatorio_mdfe'));
     app.use('/tabela_anp', require('./routes/geral/tabela_anp'));
     app.use('/tabela_cest', require('./routes/geral/tabela_cest'));
     app.use('/status_ordem_servico', require('./routes/vendas/status_ordem_servico'));
@@ -125,6 +147,7 @@ module.exports = function (app) {
     app.use('/agrupamento_titulos', require('./routes/financeiro/agrupamento_titulos.js'));
     app.use('/recalculo', require('./routes/financeiro/recalculos.js'));
     app.use('/recibo_avulso', require('./routes/financeiro/recibo_avulso.js'));
+    app.use('/emprestimo', require('./routes/financeiro/emprestimo.js'));
 
     //parâmetro
     app.use('/empresa', require('./routes/parametro/empresa'));
@@ -138,6 +161,7 @@ module.exports = function (app) {
     //compra
     app.use('/departamento', require('./routes/compra/departamento'));
     app.use('/lote_montagem', require('./routes/compra/lote_montagem'));
+    app.use('/necessidade_montagem', require('./routes/compra/necessidade_montagem'));
     app.use('/movimentacao_estoque', require('./routes/compra/movimentacao_estoque'));
     app.use('/lotes_series', require('./routes/compra/lotes_series'));
     app.use('/acerto_estoque', require('./routes/compra/acerto_estoque'));
@@ -167,6 +191,7 @@ module.exports = function (app) {
     app.use('/padronizado', require('./routes/compra/padronizado'));
     app.use('/padronizado_cadastro', require('./routes/vendas/padronizado_cadastro'));
     app.use('/regra_comissao', require('./routes/vendas/regra_comissao'));
+    app.use('/comissao_gerenciador', require('./routes/vendas/comissao_gerenciador'));
     app.use('/regra_desconto', require('./routes/vendas/regra_desconto'));
     app.use('/excecao_bloqueio', require('./routes/vendas/excecao_bloqueio'));
     app.use('/bloqueio_venda', require('./routes/vendas/bloqueio_venda'));
@@ -192,6 +217,11 @@ module.exports = function (app) {
     app.use('/locacao', require('./routes/imobiliaria/locacao'));
     app.use('/contrato_adm_extra', require('./routes/imobiliaria/contrato_adm_extra'));
     app.use('/locacao_extra', require('./routes/imobiliaria/locacao_extra'));
+    app.use('/locacao_faturloja', require('./routes/imobiliaria/locacao_faturloja'));
+    app.use('/ordem_locacao', require('./routes/imobiliaria/ordem_locacao'));
+    app.use('/ordem_repasse', require('./routes/imobiliaria/ordem_repasse'));
+    app.use('/recibo_proprietario', require('./routes/imobiliaria/recibo_proprietario'));
+    app.use('/reajuste_aluguel', require('./routes/imobiliaria/reajuste_aluguel'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tabela_preco_cadastro', require('./routes/compra/tabela_preco_cadastro'));
     app.use('/tab_preco_cliente', require('./routes/compra/tabela_preco_cliente'));
@@ -211,8 +241,11 @@ module.exports = function (app) {
     app.use('/painel_vendas', require('./routes/vendas/painel_vendas'));
     app.use('/lucratividade_vendas', require('./routes/vendas/lucratividade_vendas'));
     app.use('/clientes_vendas', require('./routes/vendas/clientes_vendas'));
+    // CRM e BI > Reativação de clientes (regra de compra única em utils/compras_cliente.js)
+    app.use('/clientes_reativacao', require('./routes/vendas/clientes_reativacao'));
     app.use('/analise_servicos', require('./routes/vendas/analise_servicos'));
     app.use('/produtos_vendas', require('./routes/vendas/produtos_vendas'));
+    app.use('/grades_vendas', require('./routes/vendas/grades_vendas'));
     app.use('/regioes_vendas', require('./routes/vendas/regioes_vendas'));
     app.use('/cross_sell_vendas', require('./routes/vendas/cross_sell_vendas'));
     app.use('/filtro_salvo', require('./routes/geral/filtro_salvo'));
@@ -241,9 +274,11 @@ module.exports = function (app) {
     app.use('/empresa_parametros', require('./routes/parametro/empresa_parametros'));
     app.use('/whatsapp', require('./routes/integracao/whatsapp'));
     app.use('/xkeychat', require('./routes/integracao/xkeychat'));
+    app.use('/integracao/magento2', require('./routes/integracao/magento2'));
     app.use('/caixa_carrinho', require('./routes/vendas/caixa_carrinho'));
     app.use('/caixa_padrao', require('./routes/vendas/caixa_padrao'));
     app.use('/separacao_ocorrencia', require('./routes/vendas/separacao_ocorrencia'));
+    app.use('/ocorrencias_entrega', require('./routes/vendas/ocorrencia_entrega'));
     app.use('/conferencia', require('./routes/vendas/conferencia'));
 
     // PPCP
@@ -257,12 +292,15 @@ module.exports = function (app) {
     app.use('/celula_trabalho/impressora', require('./routes/ppcp/celula_impressora.js'));
     // Agente de impressão de etiquetas (fila da impressora tipo API): só token da aplicação, sem JWT
     app.use('/impressao/etiquetas', require('./routes/ppcp/fila_etiquetas.js'));
+    // Impressão das requisições de transferência entre setores (imprimir_requisicao.exe): só token da aplicação, sem JWT
+    app.use('/impressao/requisicoes', require('./routes/compra/requisicao_impressao.js'));
     app.use('/celula_trabalho', require('./routes/ppcp/cadastro_auxiliar.js')('celulas'));
     app.use('/maquina', require('./routes/ppcp/cadastro_auxiliar.js')('maquinas'));
     app.use('/recurso', require('./routes/ppcp/cadastro_auxiliar.js')('recursos'));
     app.use('/ferramenta', require('./routes/ppcp/cadastro_auxiliar.js')('ferramentas'));
     app.use('/conjunto', require('./routes/ppcp/cadastro_auxiliar.js')('conjuntos'));
     app.use('/operador', require('./routes/ppcp/cadastro_auxiliar.js')('operadores'));
+    app.use('/horario_trabalho', require('./routes/ppcp/cadastro_auxiliar.js')('horarios'));
     app.use('/movinterno', require('./routes/ppcp/movinterno.js'));
     app.use('/apontamento', require('./routes/ppcp/apontamento.js'));
     app.use('/analise_ppcp', require('./routes/ppcp/analise_ppcp.js'));

@@ -14,6 +14,7 @@ const cadastro = require('../../services/vendas/colaborador_cadastro');
 const acesso = require('../../services/vendas/colaborador_acesso');
 const senhas = require('../../utils/senha_sax');
 const projuris = require('../../utils/projuris_campo');
+const colaboradorXkey = require('../../services/vendas/colaborador_xkey');
 
 /*
  * Cadastros > Colaboradores (cad_vend). Regras do SAX desktop (CadVendedores.pas / Vendedores.pas):
@@ -22,6 +23,7 @@ const projuris = require('../../utils/projuris_campo');
  *   - dados de recursos humanos: permissão 1011 (.01 ver, .02 alterar) — sem ela a API não devolve nem grava;
  *   - obrigatórios: CPF/CNPJ válido, RG, nome, apelido (único, sem diferenciar maiúsculas), CEP, cidade, UF, telefone;
  *   - colaborador novo nasce com a senha em branco já vencida (troca obrigatória no primeiro acesso);
+ *   - colaborador novo com acesso ao sistema exige o usuário da Xkey (login pelo e-mail e senha da Xkey);
  *   - exclusão bloqueada para o XKEYSTI, o próprio usuário e quem tem movimento (409, o caminho é inativar).
  * GET /colaborador continua aberto (busca de ~20 telas e do aplicativo), com o mesmo formato { total, data }.
  */
@@ -30,7 +32,7 @@ const PERMISSAO = { novo: '003.02', alterar: '003.03', excluir: '003.04', ativac
 const CAMINHO_003 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 003 - Funcionários / Indicações';
 const CAMINHO_1011 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 1011 - Dados de RH do colaborador';
 
-const LOG = { tabela: 'cad_vend', entidade: 'Colaborador', rotulos: { ...cadastro.ROTULOS, senha: 'Senha', foto_perfil: 'Foto do perfil' } };
+const LOG = { tabela: 'cad_vend', entidade: 'Colaborador', rotulos: { ...cadastro.ROTULOS, senha: 'Senha', foto_perfil: 'Foto do perfil', xkey_usuario: 'Usuário Xkey' } };
 const descricaoLog = (c) => (c ? String(c.apelido || c.nome || '').trim() : '');
 const sim = (v) => String(v || '').trim().toUpperCase() === 'S';
 const hoje = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -194,6 +196,31 @@ async function gravarPermissoesAntigas(req, codigo, lista) {
 	}
 }
 
+/*
+ * Usuário Xkey do colaborador novo (corpo.xkey_usuario_id): obrigatório com "Acesso ao sistema" (o login é pelo e-mail e
+ * senha da Xkey), opcional sem ele. Sem a coluna na base ou sem o CNPJ da empresa no login (banco único), o vínculo
+ * fica para depois (Mais ações > Usuário Xkey). Devolve { usuario } (ou {} sem vínculo) ou { status, message, erros }.
+ */
+async function usuarioXkeyDoNovo(req, corpo, dados) {
+	const id = colaboradorXkey.idInformado(corpo.xkey_usuario_id);
+	if (id === null) return { status: 422, message: 'Revise os campos: Usuário Xkey: escolha um usuário da lista.', erros: ['Usuário Xkey: escolha um usuário da lista.'] };
+	const cnpj = req.empresa && req.empresa.cnpj;
+	if (!cnpj || !(await colaboradorXkey.disponivel())) {
+		return id ? { status: 409, message: cnpj ? colaboradorXkey.MSG_SEM_COLUNA : colaboradorXkey.MSG_SEM_CNPJ } : {};
+	}
+	if (!id) {
+		if (dados.acesso !== 'S') return {};
+		const msg = 'Usuário Xkey: obrigatório para colaborador com acesso ao sistema (ele entra com o e-mail e a senha da conta Xkey). Se ele não aparece na lista, cadastre-o na Xkey ligado a esta empresa.';
+		return { status: 422, message: `Revise os campos: ${msg}`, erros: [msg] };
+	}
+	try {
+		return { usuario: await colaboradorXkey.conferir(cnpj, id) };
+	} catch (erro) {
+		if (erro.status) return { status: erro.status, message: erro.message, erros: erro.erros || [] };
+		throw erro;
+	}
+}
+
 module.exports.create = async function (req, res) {
 	if (!await helper.verificarPermissao(PERMISSAO.novo, req.userId)) return semPermissao(res, 'cadastrar colaboradores', 'Novo (003.02)');
 	try {
@@ -201,6 +228,8 @@ module.exports.create = async function (req, res) {
 		if (Array.isArray(corpo.permissoes) && corpo.permissoes.length && req.supervisor !== 'S') return soSupervisor(res, 'definir as permissões de um colaborador');
 		const preparo = await prepararGravacao(req, corpo, null);
 		if (!preparo.dados) return res.status(preparo.status).json({ message: preparo.message, erros: preparo.erros });
+		const xkey = await usuarioXkeyDoNovo(req, corpo, preparo.dados);
+		if (xkey.status) return res.status(xkey.status).json({ message: xkey.message, erros: xkey.erros });
 
 		const { expiraSenha } = await acesso.parametros();
 		const base = new Date(`${hoje()}T12:00:00`);
@@ -210,13 +239,22 @@ module.exports.create = async function (req, res) {
 		};
 		const dados = { tipo: 'V', ativo: 'S', comissionado: 'S', cod_pais_ibge: '1058', data_ativacao: hoje(), ...preparo.dados };
 		if (dados.observacoes !== undefined) delete extras.OBSERVACOES;
-		const codigo = await cadastro.inserir(dados, extras);
+		if (xkey.usuario) extras.XKEY_USUARIO_ID = xkey.usuario.id;
+		let codigo;
+		try {
+			codigo = await cadastro.inserir(dados, extras);
+		} catch (erro) {
+			// Outro cadastro vinculou o mesmo usuário da Xkey entre a conferência e a gravação (índice único)
+			if (xkey.usuario && colaboradorXkey.duplicado(erro)) return res.status(409).json({ message: 'Este usuário da Xkey já está vinculado a outro colaborador.' });
+			throw erro;
+		}
 		// Código de barras do colaborador: o código com 13 dígitos, como o desktop preenche
 		await publico.query("UPDATE cad_vend SET COD_BARRAS = LPAD(CODIGO, 13, '0') WHERE CODIGO = :codigo AND COALESCE(COD_BARRAS, '') = ''", { replacements: { codigo } });
 		if (Array.isArray(corpo.permissoes) && corpo.permissoes.length) await gravarPermissoesAntigas(req, codigo, corpo.permissoes);
 
 		const depois = await cadastro.ler(codigo, { rh: true });
 		const [, depoisLog] = ocultarRh(null, depois);
+		if (xkey.usuario) depoisLog.xkey_usuario = colaboradorXkey.descricao(xkey.usuario);
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'I', depois: depoisLog, descricao: descricaoLog(depois) });
 		res.json(paraResposta({ ...depois, codigo }, { rh: await podeVerRh(req) }));
 	} catch (erro) {

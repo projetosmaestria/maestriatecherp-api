@@ -28,7 +28,8 @@ router.get('/', verificarjwt, (req, res) => {
             <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis — quando mais de um é informado, o resultado precisa atender a todos ao mesmo tempo (AND). Quando nenhum filtro de situação é informado, o padrão é trazer apenas os títulos pendentes.<br><br>
             <b>Exemplo simples</b> — pendentes da filial 1: <code>GET /contas_pagar?filial=1</code><br>
             <b>Exemplo combinando filtros</b> — títulos do fornecedor, vencendo em julho/2026: <code>GET /contas_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>
-            <b>Exemplo de busca textual</b> — por nome: <code>GET /contas_pagar?texto=Fornecedor</code>` */
+            <b>Exemplo de busca textual</b> — por nome: <code>GET /contas_pagar?texto=Fornecedor</code><br><br>
+            Exige a permissão 115.01 (Consultar); sem ela responde 403 com o caminho da liberação. Só as empresas liberadas ao usuário.` */
 
         /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular (paginação). Padrão: 0.', example: 0 } */
         /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima de registros retornados. Padrão: 100. Use -1 para trazer todos, sem paginar.', example: 100 } */
@@ -59,6 +60,7 @@ router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
 router.get('/:id/baixa', verificarjwt, (req, res) => acoes.baixa(req, res));
 router.get('/:id/agrupamento', verificarjwt, (req, res) => acoes.agrupamento(req, res));
 router.get('/:id/rateios', verificarjwt, (req, res) => acoes.rateios(req, res));
+router.put('/:id/rateios', verificarjwt, (req, res) => acoes.salvarRateios(req, res));
 router.get('/:id/historico', verificarjwt, (req, res) => acoes.historico(req, res));
 router.post('/:id/historico', verificarjwt, (req, res) => acoes.incluirHistorico(req, res));
 router.post('/:id/duplicar', verificarjwt, (req, res) => acoes.duplicar(req, res));

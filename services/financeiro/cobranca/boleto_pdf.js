@@ -177,4 +177,4 @@ function gerar(boletos, { titulo = 'Boleto' } = {}) {
 	});
 }
 
-module.exports = { gerar, linhaFormatada, bancoDoCodigo };
+module.exports = { gerar, desenharBoleto, linhaFormatada, bancoDoCodigo };

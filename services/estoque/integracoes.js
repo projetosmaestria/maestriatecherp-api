@@ -126,7 +126,6 @@ const INTEGRACOES = [
 	...[
 		['TRAYCORP', 'integracao_traycorp', 'produto_traycorp_filial', 'INTEGRAR_TRAYCORP', 7, "= 'S'", true],
 		['TRAY', 'integracao_tray', 'produto_tray_filial', 'INTEGRAR_TRAY', 8, "= 'S'", true],
-		['MAGENTO2', 'integracao_magento2', 'produto_magento2_filial', 'INTEGRAR_MAGENTO2', 8, "<> 'N'", false],
 		['VTEX', 'integracao_vtex', 'produto_vtex_filial', 'INTEGRAR_VTEX', 7, "<> 'N'", false],
 		['SISECOMMERCE', 'integracao_sisecommerce', 'produto_sisecommerce_filial', 'INTEGRAR_SISECOMMERCE', 2, "= 'S'", false],
 		['WEBCONTINENTAL', 'integracao_webcontinental', 'produto_webcontinental_filial', 'INTEGRAR_WEBCONTINENTAL', 2, "= 'S'", true],
@@ -138,6 +137,17 @@ const INTEGRACOES = [
 			return emp.map((e) => ({ objeto: 'ESTOQUE_PRODUTO', idObjeto: c.produto, prioridade, empresa: e.EMPRESA_ID, valor: comValor ? String(c.produto) : '' }));
 		},
 	})),
+	{
+		// Magento 2: produto marcado na empresa ou variação de grade marcada (a variação vai à loja com a grade, etapa 6)
+		api: 'MAGENTO2', tabelas: ['principal.integracao_magento2', 'publico.produto_magento2_filial', 'publico.grade_magento2_filial'],
+		async linhas(c) {
+			const emp = await c.q(`SELECT i.EMPRESA_ID FROM ${c.PRI}.integracao_magento2 i WHERE i.ATIVO = 'S' AND COALESCE(i.INTEGRAR_ESTOQUE, 'S') <> 'N'
+				AND (EXISTS (SELECT 1 FROM ${c.PUB}.produto_magento2_filial p WHERE p.PRODUTO_ID = :produto AND p.EMPRESA_ID = i.EMPRESA_ID AND p.INTEGRAR_MAGENTO2 = 'S')
+				  OR EXISTS (SELECT 1 FROM ${c.PUB}.cad_prod cp JOIN ${c.PUB}.grade_magento2_filial g ON g.GRADE_ID = cp.GRADE AND g.EMPRESA_ID = i.EMPRESA_ID AND g.INTEGRAR_MAGENTO2 = 'S'
+				    WHERE cp.CODIGO = :produto AND IFNULL(cp.GRADE, 0) > 0))`);
+			return emp.map((e) => ({ objeto: 'ESTOQUE_PRODUTO', idObjeto: c.produto, prioridade: 8, empresa: e.EMPRESA_ID, valor: '' }));
+		},
+	},
 	{
 		api: 'LOJA_INTEGRADA', tabelas: ['principal.integracao_lojaintegrada', 'principal.integracao_lojaintegrada_set_es', 'publico.produto_lojaintegrada_filial'],
 		async linhas(c) {

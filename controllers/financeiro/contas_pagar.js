@@ -16,6 +16,7 @@ const fornecedorColaborador = require("../../utils/fornecedor_colaborador");
 const db_financeiro = require("../../databases/sq_financeiro");
 const auditoria = require("../../utils/auditoria");
 const ContasPagarService = require("../../services/financeiro/contas_pagar");
+const rateioServico = require("../../services/financeiro/rateio");
 const bancoEmpresa = require('../../utils/banco_empresa');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
@@ -195,6 +196,10 @@ const AVISO_SEM_EMPRESA = "Seu usuário não está vinculado a nenhuma empresa, 
 module.exports.filtros = (req, res) => filtrosPagar.catalogo(req, res);
 
 module.exports.index = async function (req, res) {
+  // A lista exige a consulta do contas a pagar, como o GET /:id (antes devolvia os títulos a quem não tinha a 115.01).
+  // Quem usa esta lista: Pagamentos, as telas antigas de painel financeiro e a tela inicial antiga de Projetos; nenhum
+  // modal de busca de outra tela a usa (conferido em 21/11/2026), então não há modo de busca sem a permissão.
+  if (!(await helper.verificarPermissao(PERMISSAO.consultar, req.userId))) return semPermissao(res, "consultar contas a pagar", "Consultar (115.01)");
   try {
     const offset =
       typeof req.query.offset === "undefined" ? 0 : parseInt(req.query.offset);
@@ -301,6 +306,12 @@ module.exports.index = async function (req, res) {
     if (req.query.agrup_destino && req.query.agrup_destino !== "") {
         condicoes.push({ agrup_destino: req.query.agrup_destino });
     }
+    // Agrupamento, como a consulta do desktop (PAGAR.pas, cmbAgrupamento): "gerado" (padrão) = sem os títulos agrupados ou
+    // desmembrados em outro título (AGRUP_DESTINO nulo ou 0); "originadores" = só esses; "todos" = sem filtro. Pedido de
+    // um grupo (agrup_destino, ação Agrupamento) traz os originadores dele sem o padrão.
+    const agrupamento = req.query.agrupamento || (req.query.agrup_destino ? "todos" : "gerado");
+    if (agrupamento === "gerado") condicoes.push(Sequelize.literal("IFNULL(AGRUP_DESTINO, 0) = 0"));
+    else if (agrupamento === "originadores") condicoes.push(Sequelize.literal("AGRUP_DESTINO > 0"));
     if (req.query.fornecedor && req.query.fornecedor !== "") {
         condicoes.push({ fornecedor: helper.verificarDecodificarPk(req.query.fornecedor) });
     }
@@ -331,9 +342,10 @@ module.exports.index = async function (req, res) {
           txt.substring(0, txt.length - 1)
         ) });
       } else {
-        // Documento ou nome/razão social do fornecedor
-        const termo = db_financeiro.escape(`%${txt}%`);
-        condicoes.push(Sequelize.literal(`(DOCUMENTO LIKE ${termo} OR FORNECEDOR IN (SELECT CODIGO FROM ${bancoEmpresa.prefixo()}_publico.cad_forn WHERE RAZAO_SOCIAL LIKE ${termo} OR NOME_FANTASIA LIKE ${termo}))`));
+        // Documento, nome/razão social do fornecedor ou, com só números, também o código do título
+        const termo = db_financeiro.escape(`%${txt.trim()}%`);
+        const codigo = /^\d{1,10}$/.test(txt.trim()) ? ` OR CODIGO = ${Number(txt.trim())}` : "";
+        condicoes.push(Sequelize.literal(`(DOCUMENTO LIKE ${termo}${codigo} OR FORNECEDOR IN (SELECT CODIGO FROM ${bancoEmpresa.prefixo()}_publico.cad_forn WHERE RAZAO_SOCIAL LIKE ${termo} OR NOME_FANTASIA LIKE ${termo}))`));
       }
     }
 
@@ -595,8 +607,16 @@ module.exports.update = async function (req, res) {
     if (erros.length) return respostaValidacao(res, erros);
 
     const antes = await lerParaLog(codigo);
-    await foundItem.update(dados);
+    // Valor do título mudou: o rateio é refeito pelos percentuais, a última linha com a diferença (services/financeiro/rateio.js)
+    let recalculo = null;
+    await db_financeiro.transaction(async (transaction) => {
+      await foundItem.update(dados, { transaction });
+      if (dados.valor !== undefined && Math.abs((Number(dados.valor) || 0) - (Number(antes && antes.valor) || 0)) > 0.004) {
+        recalculo = await rateioServico.recalcular(transaction, "P", codigo);
+      }
+    });
     await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: "A", antes, depois: await lerParaLog(codigo), descricao: `doc. ${foundItem.documento || ""}`.trim() });
+    if (recalculo) await auditoria.registrar(req, recalculo.log);
     res.send({ message: `Contas Pagar ${id} atualizado.` });
   } catch (err) {
     const motivo = erroDeBanco(err);
@@ -606,7 +626,11 @@ module.exports.update = async function (req, res) {
   }
 };
 
-// Exclusão tudo ou nada: se algum título não puder ser excluído, nenhum é
+// Exclusão tudo ou nada: se algum título não puder ser excluído, nenhum é.
+// Título de pagamento de comissões (financeiro.contas_comis, gerado pelo Gerenciador de comissões do desktop ou do SAX
+// Web): como o desktop (PAGAR.pas 2106-2153), as comissões voltam para "sem pagamento" (COMIS_PAGA = 0, DATA_PGTO zerada)
+// e os vínculos são apagados na mesma transação. Se o pagamento gerou outros títulos que não estão na exclusão, nada é
+// excluído (409 com a lista): excluir só uma parcela deixaria as comissões sem pagamento e as outras parcelas a pagar.
 module.exports.delete = async function (req, res) {
   const id = req.params.id;
   try {
@@ -618,23 +642,15 @@ module.exports.delete = async function (req, res) {
     const titulos = await ContasPagar.findAll({ where: { codigo: { [Op.in]: list_ids } }, raw: true });
     const faltando = list_ids.filter((c) => !titulos.some((t) => Number(t.codigo) === c));
     if (faltando.length) return res.status(404).json({ message: `Título(s) não encontrado(s): ${faltando.join(", ")}. Nada foi excluído.` });
-
-    const comLancamento = await db_financeiro.query(
-      `SELECT DISTINCT CT_PAGAR_RECEB AS codigo FROM ${bancoEmpresa.prefixo()}_financeiro.contas_mvtos WHERE PAGAR_RECEB = 'P' AND CT_PAGAR_RECEB IN (:lista)`,
-      { type: Sequelize.QueryTypes.SELECT, replacements: { lista: list_ids } }
-    );
-    const extras = await ContasPagarService.complementos(list_ids);
-    const bloqueados = [];
+    // Empresa não liberada: como se não existisse
     for (const t of titulos) {
-      const motivos = [];
-      if (ContasPagarService.baixado(t)) motivos.push("está baixado");
-      if (comLancamento.some((l) => Number(l.codigo) === Number(t.codigo))) motivos.push("tem lançamento em conta");
-      if (Number(t.chave_mvto) > 0) {
-        const nf = (extras.get(Number(t.codigo)) || {}).numero_nf;
-        motivos.push(`foi gerado pelo faturamento ${nf ? `nº ${nf}` : t.chave_mvto} (exclua ou altere pelo faturamento)`);
-      }
-      if (motivos.length) bloqueados.push({ codigo: t.codigo, documento: t.documento, motivo: motivos.join("; ") });
+      if (!(await filiais.liberada(req, t.filial))) return res.status(404).json({ message: `Título(s) não encontrado(s): ${t.codigo}. Nada foi excluído.` });
     }
+
+    // Baixado, com lançamento em conta, em remessa de pagamento ou gerado por faturamento (services/financeiro/contas_pagar.js)
+    const impedimentos = await ContasPagarService.bloqueiosExclusao(list_ids);
+    const bloqueados = titulos.filter((t) => impedimentos.has(Number(t.codigo)))
+      .map((t) => ({ codigo: t.codigo, documento: t.documento, motivo: impedimentos.get(Number(t.codigo)).join("; ") }));
     if (bloqueados.length) {
       return res.status(409).json({
         message: `Nenhum título foi excluído. Não podem ser excluídos:<br>${bloqueados.map((b) => `- ${b.codigo} (doc. ${b.documento}): ${b.motivo}`).join("<br>")}`,
@@ -642,9 +658,23 @@ module.exports.delete = async function (req, res) {
       });
     }
 
+    // Pagamento de comissões: o pagamento inteiro (todos os títulos e comissões ligados) precisa estar na exclusão
+    const comissaoPagamento = require("../../services/vendas/comissao_pagamento");
+    const pagamento = await comissaoPagamento.pagamento(null, { titulos: list_ids });
+    const outros = pagamento.titulos.filter((c) => !list_ids.includes(c));
+    if (outros.length) {
+      return res.status(409).json({
+        message: `Nenhum título foi excluído. Estes títulos são pagamento de comissões que também gerou os títulos ${outros.join(", ")}: exclua todos juntos ou use Vendas &gt; Comissões &gt; Gerenciador de comissões &gt; Estornar pagamento.`,
+        titulos_do_pagamento: pagamento.titulos,
+      });
+    }
+    const comissoesAntes = pagamento.comissoes;
+
     const antes = new Map();
     for (const c of list_ids) antes.set(c, await lerParaLog(c));
+    let estornadas = 0;
     await db_financeiro.transaction(async (transaction) => {
+      if (pagamento.titulos.length) estornadas = await comissaoPagamento.estornarComissoes(transaction, pagamento);
       const excluidos = await ContasPagar.destroy({ where: { codigo: { [Op.in]: list_ids } }, transaction });
       if (excluidos !== list_ids.length) throw new Error("A quantidade excluída não confere; nada foi excluído.");
     });
@@ -652,9 +682,26 @@ module.exports.delete = async function (req, res) {
       const registro = antes.get(c);
       await auditoria.registrar(req, { ...LOG, registroId: c, acao: "E", antes: registro, descricao: `doc. ${(registro && registro.documento) || ""}`.trim() });
     }
-    res.send({ message: `Contas Pagar(s) ${list_ids.join(", ")} removido(s).`, excluidos: list_ids });
+    // Log de cada comissão estornada (mesma tabela e rótulos do Gerenciador de comissões)
+    const textoTitulos = pagamento.titulos.join(", ");
+    for (const c of comissoesAntes) {
+      await auditoria.registrar(req, {
+        tabela: "comis_pgto", entidade: "Comissão", registroId: c.id, acao: "A",
+        descricao: `vendedor ${c.vendedor}, faturamento ${c.numero_nf || c.nota} - estorno pela exclusão do título a pagar`,
+        rotulos: { comissao_paga: "Comissão paga", data_pgto: "Pagamento gerado em", titulos_pagar: "Títulos a pagar" },
+        // Valores em R$ e datas dd/mm/aaaa, como no log do gerenciador
+        antes: { comissao_paga: comissaoPagamento.reaisLog(c.comissao_paga), data_pgto: comissaoPagamento.dataLog(c.data_pgto), titulos_pagar: textoTitulos },
+        depois: { comissao_paga: comissaoPagamento.reaisLog(0), data_pgto: "", titulos_pagar: "" },
+      });
+    }
+    res.send({
+      message: `Contas Pagar(s) ${list_ids.join(", ")} removido(s).${comissoesAntes.length ? ` O pagamento de ${comissoesAntes.length} comissão(ões) foi estornado.` : ""}`,
+      excluidos: list_ids, comissoes_estornadas: comissoesAntes.map((c) => c.id), linhas_comissao: estornadas,
+    });
   } catch (err) {
     const msg = String((err && err.parent && err.parent.sqlMessage) || (err && err.message) || "");
+    // Gatilho de ct_pagar (título enviado ao banco numa remessa): a mensagem do banco vai para a tela
+    if (err && err.original && err.original.sqlState === "45000") return res.status(409).json({ message: err.original.sqlMessage || msg });
     if (/foreign key constraint fails/i.test(msg)) {
       return res.status(409).json({ message: "Nenhum título foi excluído: algum deles ainda é usado em outra tabela do sistema." });
     }

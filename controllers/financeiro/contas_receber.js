@@ -6,6 +6,7 @@ const filiais = require("../../utils/filiais_usuario");
 const auditoria = require("../../utils/auditoria");
 const bancoEmpresa = require("../../utils/banco_empresa");
 const db_financeiro = require("../../databases/sq_financeiro");
+const rateioServico = require("../../services/financeiro/rateio");
 const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avancado");
 const colunasGrid = require("../../utils/colunas_grid");
 const filtrosReceber = require("./contas_receber_filtros");
@@ -302,6 +303,104 @@ function formatarTitulo(t, c) {
 /** GET /contas_receber/filtros — catálogo do filtro avançado da listagem. */
 module.exports.filtros = (req, res) => filtrosReceber.catalogo(req, res);
 
+/**
+ * Condições dos filtros da listagem (barra, visibilidade e filtro avançado) sobre ct_receb, para o model ContasReceber.
+ * Usada pela listagem e pela alteração dinâmica (contas_receber_alteracao.js, "todos os filtrados").
+ * Devolve { where, aviso } ou { erro: { status, message, erros } } (empresa não liberada: 403; avançado inválido: 422).
+ */
+async function montarFiltros(req, q, acesso) {
+  const condicoes = [];
+  const where = { [Op.and]: condicoes };
+  const literal = (sql) => condicoes.push(Sequelize.literal(sql));
+  const escapar = (v) => db_financeiro.escape(v);
+  let aviso = null;
+
+  // Situação (desktop: pendente = sem valor recebido e fora de perdido/caução/cartório)
+  switch (q.situacao || "pendentes") {
+    case "todos": break;
+    case "recebidos": literal(RECEBIDO); break;
+    case "caucao": literal("ct_receb.CAUCAO > '1900-01-01'"); break;
+    case "cartorio": literal("ct_receb.CARTORIO > '1900-01-01'"); break;
+    case "perdidos": literal("ct_receb.INADIMPLENCIA > '1900-01-01'"); break;
+    default: literal(`${SEM_RECEBIMENTO} AND ${SEM_DATA("INADIMPLENCIA")} AND ${SEM_DATA("CAUCAO")} AND ${SEM_DATA("CARTORIO")}`);
+  }
+
+  // Agrupamento (desktop): gerado = não agrupado em outro título; originadores = agrupados/desmembrados
+  if (q.agrupamento === "gerado") literal("IFNULL(ct_receb.AGRUP_DESTINO, 0) = 0");
+  else if (q.agrupamento === "originadores") literal("ct_receb.AGRUP_DESTINO > 0");
+
+  // Período por tipo de data
+  if (q.data_inicial || q.data_final) {
+    const coluna = q.tipo_data === "lancamento" ? "DATA_LANCAMENTO" : (q.tipo_data === "pagamento" || q.tipo_data === "recebido" || q.tipo_data === "recebimento") ? "DATA_PGTO" : "VENCIMENTO";
+    if (dataOuVazio(q.data_inicial)) literal(`ct_receb.${coluna} >= ${escapar(dataOuVazio(q.data_inicial))}`);
+    if (dataOuVazio(q.data_final)) literal(`ct_receb.${coluna} <= ${escapar(dataOuVazio(q.data_final))}`);
+  }
+
+  // Empresas liberadas (pedir outra responde 403)
+  const idsFiliais = await filiais.permitidas(req);
+  if (q.filial !== undefined && q.filial !== "") {
+    if (!(await filiais.liberada(req, q.filial))) return { erro: { status: 403, message: "Esta empresa não está liberada para você." } };
+    condicoes.push({ filial: n(q.filial) });
+  } else if (idsFiliais !== null) {
+    condicoes.push({ filial: { [Op.in]: idsFiliais.length ? idsFiliais : [-1] } });
+    if (!idsFiliais.length) aviso = AVISO_SEM_EMPRESA;
+  }
+
+  const inteiro = (v) => (v !== undefined && v !== "" && /^\d+$/.test(String(helper.verificarDecodificarPk(v))) ? Number(helper.verificarDecodificarPk(v)) : null);
+  if (inteiro(q.cliente) !== null) condicoes.push({ cliente: inteiro(q.cliente) });
+  if (inteiro(q.tipo_recebimento) !== null) condicoes.push({ tipo_recebimento: inteiro(q.tipo_recebimento) });
+  if (inteiro(q.plano_financeiro) !== null) condicoes.push({ plano_financeiro: inteiro(q.plano_financeiro) });
+  if (inteiro(q.centro_custo) !== null) condicoes.push({ centro_custo: inteiro(q.centro_custo) });
+  if (inteiro(q.projeto ?? q.id_projeto) !== null) condicoes.push({ id_projeto: inteiro(q.projeto ?? q.id_projeto) });
+  if (inteiro(q.id_atividade) !== null) condicoes.push({ id_atividade: inteiro(q.id_atividade) });
+  if (inteiro(q.agrup_destino) !== null) condicoes.push({ agrup_destino: inteiro(q.agrup_destino) });
+  if (inteiro(q.chave_mvto) !== null) condicoes.push({ chave_mvto: inteiro(q.chave_mvto) });
+  if (q.competencia && competenciaDesktop(q.competencia)) condicoes.push({ competencia: competenciaDesktop(q.competencia) });
+  // Vendedor do título ou um dos vendedores da nota (desktop: vend_nf)
+  if (inteiro(q.vendedor) !== null) {
+    const v = inteiro(q.vendedor);
+    literal(`(ct_receb.VENDEDOR = ${v} OR (ct_receb.CHAVE_MVTO > 0 AND ${v} IN (SELECT vn.VENDEDOR FROM ${PRI()}.vend_nf vn WHERE vn.COD_NF = ct_receb.CHAVE_MVTO)))`);
+  }
+
+  // Planos financeiros que não entram no resultado (transferências) ficam de fora, filtrados no banco
+  if (q.incluir_transferencias !== "S") {
+    literal(`ct_receb.CENTRO_CUSTO NOT IN (SELECT CODIGO FROM ${PRI()}.plano_financeiro WHERE TOTAL_RESULT <> 'S')`);
+  }
+
+  // Busca: código terminado em . , + - * " ; senão documento, bloqueto, cliente (nome, apelido, CPF/CNPJ), histórico e valor
+  const texto = String(q.texto || "").trim();
+  if (texto) {
+    if (['"', ",", ".", "+", "-", "*"].includes(texto.slice(-1)) && /^\d+$/.test(texto.slice(0, -1))) {
+      condicoes.push({ codigo: Number(helper.verificarDecodificarPk(texto.slice(0, -1))) });
+    } else {
+      const termo = escapar(`%${texto}%`);
+      const partes = [`ct_receb.DOCUMENTO LIKE ${termo}`, `ct_receb.NUM_BLOQUETO LIKE ${termo}`,
+        `CONVERT(CAST(ct_receb.HISTORICO AS CHAR CHARACTER SET latin1) USING utf8) LIKE ${termo}`,
+        `ct_receb.CLIENTE IN (SELECT c.CODIGO FROM ${PUB()}.cad_clie c WHERE c.NOME LIKE ${termo} OR c.APELIDO LIKE ${termo}${texto.replace(/\D/g, "").length >= 5 ? ` OR REPLACE(REPLACE(REPLACE(c.CPF, '.', ''), '-', ''), '/', '') LIKE ${escapar(`%${texto.replace(/\D/g, "")}%`)}` : ""})`];
+      if (/^\d+$/.test(texto)) partes.push(`ct_receb.CODIGO = ${Number(texto)}`);
+      const valor = texto.replace(/^R\$\s*/i, "");
+      if (/^\d{1,3}(\.\d{3})*,\d{2}$|^\d+,\d{2}$/.test(valor)) partes.push(`ct_receb.VALOR = ${Number(valor.replace(/\./g, "").replace(",", "."))}`);
+      literal(`(${partes.join(" OR ")})`);
+    }
+  }
+
+  // Visibilidade (aplicada por último para não ser contornada pelos filtros)
+  const regra = condicaoAcesso(acesso, "ct_receb").replace(/^ AND /, "");
+  if (regra) literal(regra);
+
+  // Filtro avançado (JSON)
+  if (q.avancado) {
+    try {
+      const compilado = compilar(q.avancado, filtrosReceber.campos(), { permitido: await filtrosReceber.permitido(req) });
+      if (compilado.sql) literal(sqlComValores(compilado, (v) => db_financeiro.escape(v)));
+    } catch (erro) {
+      if (erro instanceof ErroFiltro) return { erro: { status: 422, message: erro.message, erros: [erro.message] } };
+      throw erro;
+    }
+  }
+  return { where, aviso };
+}
+
 module.exports.index = async function (req, res) {
   try {
     const acesso = await acessoRecebimentos(req);
@@ -321,95 +420,9 @@ module.exports.index = async function (req, res) {
       } catch (e) { /* ordem inválida: mantém a padrão */ }
     }
 
-    const condicoes = [];
-    const where = { [Op.and]: condicoes };
-    const literal = (sql) => condicoes.push(Sequelize.literal(sql));
-    const escapar = (v) => db_financeiro.escape(v);
-    let aviso = null;
-
-    // Situação (desktop: pendente = sem valor recebido e fora de perdido/caução/cartório)
-    switch (q.situacao || "pendentes") {
-      case "todos": break;
-      case "recebidos": literal(RECEBIDO); break;
-      case "caucao": literal("ct_receb.CAUCAO > '1900-01-01'"); break;
-      case "cartorio": literal("ct_receb.CARTORIO > '1900-01-01'"); break;
-      case "perdidos": literal("ct_receb.INADIMPLENCIA > '1900-01-01'"); break;
-      default: literal(`${SEM_RECEBIMENTO} AND ${SEM_DATA("INADIMPLENCIA")} AND ${SEM_DATA("CAUCAO")} AND ${SEM_DATA("CARTORIO")}`);
-    }
-
-    // Agrupamento (desktop): gerado = não agrupado em outro título; originadores = agrupados/desmembrados
-    if (q.agrupamento === "gerado") literal("IFNULL(ct_receb.AGRUP_DESTINO, 0) = 0");
-    else if (q.agrupamento === "originadores") literal("ct_receb.AGRUP_DESTINO > 0");
-
-    // Período por tipo de data
-    if (q.data_inicial || q.data_final) {
-      const coluna = q.tipo_data === "lancamento" ? "DATA_LANCAMENTO" : (q.tipo_data === "pagamento" || q.tipo_data === "recebido" || q.tipo_data === "recebimento") ? "DATA_PGTO" : "VENCIMENTO";
-      if (dataOuVazio(q.data_inicial)) literal(`ct_receb.${coluna} >= ${escapar(dataOuVazio(q.data_inicial))}`);
-      if (dataOuVazio(q.data_final)) literal(`ct_receb.${coluna} <= ${escapar(dataOuVazio(q.data_final))}`);
-    }
-
-    // Empresas liberadas (pedir outra responde 403)
-    const idsFiliais = await filiais.permitidas(req);
-    if (q.filial !== undefined && q.filial !== "") {
-      if (!(await filiais.liberada(req, q.filial))) return res.status(403).json({ message: "Esta empresa não está liberada para você." });
-      condicoes.push({ filial: n(q.filial) });
-    } else if (idsFiliais !== null) {
-      condicoes.push({ filial: { [Op.in]: idsFiliais.length ? idsFiliais : [-1] } });
-      if (!idsFiliais.length) aviso = AVISO_SEM_EMPRESA;
-    }
-
-    const inteiro = (v) => (v !== undefined && v !== "" && /^\d+$/.test(String(helper.verificarDecodificarPk(v))) ? Number(helper.verificarDecodificarPk(v)) : null);
-    if (inteiro(q.cliente) !== null) condicoes.push({ cliente: inteiro(q.cliente) });
-    if (inteiro(q.tipo_recebimento) !== null) condicoes.push({ tipo_recebimento: inteiro(q.tipo_recebimento) });
-    if (inteiro(q.plano_financeiro) !== null) condicoes.push({ plano_financeiro: inteiro(q.plano_financeiro) });
-    if (inteiro(q.centro_custo) !== null) condicoes.push({ centro_custo: inteiro(q.centro_custo) });
-    if (inteiro(q.projeto ?? q.id_projeto) !== null) condicoes.push({ id_projeto: inteiro(q.projeto ?? q.id_projeto) });
-    if (inteiro(q.id_atividade) !== null) condicoes.push({ id_atividade: inteiro(q.id_atividade) });
-    if (inteiro(q.agrup_destino) !== null) condicoes.push({ agrup_destino: inteiro(q.agrup_destino) });
-    if (inteiro(q.chave_mvto) !== null) condicoes.push({ chave_mvto: inteiro(q.chave_mvto) });
-    if (q.competencia && competenciaDesktop(q.competencia)) condicoes.push({ competencia: competenciaDesktop(q.competencia) });
-    // Vendedor do título ou um dos vendedores da nota (desktop: vend_nf)
-    if (inteiro(q.vendedor) !== null) {
-      const v = inteiro(q.vendedor);
-      literal(`(ct_receb.VENDEDOR = ${v} OR (ct_receb.CHAVE_MVTO > 0 AND ${v} IN (SELECT vn.VENDEDOR FROM ${PRI()}.vend_nf vn WHERE vn.COD_NF = ct_receb.CHAVE_MVTO)))`);
-    }
-
-    // Planos financeiros que não entram no resultado (transferências) ficam de fora, filtrados no banco
-    if (q.incluir_transferencias !== "S") {
-      literal(`ct_receb.CENTRO_CUSTO NOT IN (SELECT CODIGO FROM ${PRI()}.plano_financeiro WHERE TOTAL_RESULT <> 'S')`);
-    }
-
-    // Busca: código terminado em . , + - * " ; senão documento, bloqueto, cliente (nome, apelido, CPF/CNPJ), histórico e valor
-    const texto = String(q.texto || "").trim();
-    if (texto) {
-      if (['"', ",", ".", "+", "-", "*"].includes(texto.slice(-1)) && /^\d+$/.test(texto.slice(0, -1))) {
-        condicoes.push({ codigo: Number(helper.verificarDecodificarPk(texto.slice(0, -1))) });
-      } else {
-        const termo = escapar(`%${texto}%`);
-        const partes = [`ct_receb.DOCUMENTO LIKE ${termo}`, `ct_receb.NUM_BLOQUETO LIKE ${termo}`,
-          `CONVERT(CAST(ct_receb.HISTORICO AS CHAR CHARACTER SET latin1) USING utf8) LIKE ${termo}`,
-          `ct_receb.CLIENTE IN (SELECT c.CODIGO FROM ${PUB()}.cad_clie c WHERE c.NOME LIKE ${termo} OR c.APELIDO LIKE ${termo}${texto.replace(/\D/g, "").length >= 5 ? ` OR REPLACE(REPLACE(REPLACE(c.CPF, '.', ''), '-', ''), '/', '') LIKE ${escapar(`%${texto.replace(/\D/g, "")}%`)}` : ""})`];
-        if (/^\d+$/.test(texto)) partes.push(`ct_receb.CODIGO = ${Number(texto)}`);
-        const valor = texto.replace(/^R\$\s*/i, "");
-        if (/^\d{1,3}(\.\d{3})*,\d{2}$|^\d+,\d{2}$/.test(valor)) partes.push(`ct_receb.VALOR = ${Number(valor.replace(/\./g, "").replace(",", "."))}`);
-        literal(`(${partes.join(" OR ")})`);
-      }
-    }
-
-    // Visibilidade (aplicada por último para não ser contornada pelos filtros)
-    const regra = condicaoAcesso(acesso, "ct_receb").replace(/^ AND /, "");
-    if (regra) literal(regra);
-
-    // Filtro avançado (JSON), contagem (somente_total=1) e colunas escolhidas (colunas=a,b)
-    if (q.avancado) {
-      try {
-        const compilado = compilar(q.avancado, filtrosReceber.campos(), { permitido: await filtrosReceber.permitido(req) });
-        if (compilado.sql) literal(sqlComValores(compilado, (v) => db_financeiro.escape(v)));
-      } catch (erro) {
-        if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
-        throw erro;
-      }
-    }
+    const filtros = await montarFiltros(req, q, acesso);
+    if (filtros.erro) return res.status(filtros.erro.status).json({ message: filtros.erro.message, erros: filtros.erro.erros });
+    const { where, aviso } = filtros;
     if (q.somente_total === "1") return res.json({ total: await ContasReceber.count({ where }), aviso });
 
     const catalogoColunas = filtrosReceber.colunas();
@@ -726,8 +739,14 @@ module.exports.update = async function (req, res) {
     const erros = await validar(req, { ...antes, ...mudou, codigo: t.codigo });
     if (erros.length) return respostaValidacao(res, erros);
 
-    await gravarCampos(t.codigo, mudou);
+    // Valor do título mudou: o rateio é refeito pelos percentuais, a última linha com a diferença (services/financeiro/rateio.js)
+    let recalculo = null;
+    await db_financeiro.transaction(async (transaction) => {
+      await gravarCampos(t.codigo, mudou, transaction);
+      if (mudou.valor !== undefined) recalculo = await rateioServico.recalcular(transaction, "R", t.codigo);
+    });
     await auditoria.registrar(req, { ...LOG, registroId: t.codigo, acao: "A", antes, depois: await lerParaLog(t.codigo), descricao: `doc. ${antes.documento || ""}`.trim() });
+    if (recalculo) await auditoria.registrar(req, recalculo.log);
     res.json({ codigo: helper.verificarCodificarPk(t.codigo), message: `Título a receber ${t.codigo} atualizado.` });
   } catch (err) {
     const motivo = erroDeBanco(err);
@@ -842,4 +861,10 @@ module.exports.complementos = complementos;
 module.exports.formatarTitulo = formatarTitulo;
 module.exports.dataOuVazio = dataOuVazio;
 module.exports.parametroSistema = parametroSistema;
+// Filtros da listagem, rótulos do log e leitura para o log (reaproveitados pela alteração dinâmica)
+module.exports.montarFiltros = montarFiltros;
+module.exports.LOG = LOG;
+module.exports.PERMISSAO_FATURAMENTO = PERMISSAO_FATURAMENTO;
+module.exports.parametroEmpresa = parametroEmpresa;
+module.exports.hoje = hoje;
 module.exports._interno = { normalizar, travasDeEdicao, iguais };

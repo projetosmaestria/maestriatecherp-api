@@ -189,7 +189,7 @@ async function aplicarStatusAutomatico(req, conf, codigo, momento) {
 	try {
 		const { trocarStatus } = require('./pedido_venda').interno;
 		const semUsuario = !(Number(req.userId) > 0);
-		const r = await trocarStatus(req, codigo, status, { verificarAcesso: false, ...(semUsuario ? { apelido: NOME_PLATAFORMA[conf.plataforma] } : {}) });
+		const r = await trocarStatus(req, codigo, status, { verificarAcesso: false, origem: `assinatura eletrônica (${NOME_PLATAFORMA[conf.plataforma] || conf.plataforma})`, ...(semUsuario ? { apelido: NOME_PLATAFORMA[conf.plataforma] } : {}) });
 		if (r.status !== 200) {
 			console.error(`Assinatura eletrônica: status automático ${status} não aplicado no contrato ${codigo}: ${r.message}`);
 			return null;

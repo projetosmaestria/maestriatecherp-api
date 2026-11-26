@@ -72,6 +72,21 @@ async function limparBaixa(t, tipo, codigo, { ajustes = false } = {}) {
 	return linhas;
 }
 
+/**
+ * Volta desconto, juros, multa e acréscimo do título aos valores de antes da baixa (estorno de uma rotina que gravou
+ * esses ajustes na baixa, ex.: diferença da conciliação marketplace). Só os campos informados.
+ */
+async function restaurarAjustes(t, tipo, codigo, { desconto, juros, multa, acrescimo } = {}) {
+	const sets = [];
+	const repl = { codigo: Number(codigo) || 0 };
+	if (desconto !== undefined) { sets.push('DESCONTO = :desconto'); repl.desconto = b.r2(desconto); }
+	if (juros !== undefined) { sets.push('JUROS = :juros'); repl.juros = b.r2(juros); }
+	if (multa !== undefined) { sets.push('VALOR_MULTA = :multa'); repl.multa = b.r2(multa); }
+	if (acrescimo !== undefined && tipo === 'R') { sets.push('ACRESCIMO = :acrescimo'); repl.acrescimo = b.r2(acrescimo); }
+	if (!sets.length) return 0;
+	return b.executar(`UPDATE ${tabela(tipo)} SET ${sets.join(', ')} WHERE CODIGO = :codigo`, repl, t);
+}
+
 /** Tira de títulos o vínculo com uma sessão de caixa (exclusão de sessão do desktop). */
 async function soltarDoCaixa(t, tipo, sessao) {
 	return b.executar(`UPDATE ${tabela(tipo)} SET COD_CAIXA = 0 WHERE COD_CAIXA = :sessao`, { sessao: Number(sessao) || 0 }, t);
@@ -79,11 +94,18 @@ async function soltarDoCaixa(t, tipo, sessao) {
 
 // ---------- vínculos da baixa ----------
 
-/** Gravar_Contas_Mvtos: título ↔ lançamento de conta. */
-async function vincularConta(t, { tipo, titulo, lancamento, codBaixa = 0 }) {
+/**
+ * Gravar_Contas_Mvtos: título ↔ lançamento de conta. Com `rateio` (valor baixado do título neste lançamento), o título
+ * rateado ganha o rateio do lançamento em mv_conta_rateio (services/financeiro/rateio.js, gerarMovimentoBaixa), como
+ * o BAIXAR_PAGAR/BAIXAR_RECEBER do desktop. Lançamentos que não são a baixa do título (troco, juros/desconto à parte,
+ * título gerado já pago) não passam `rateio`.
+ */
+async function vincularConta(t, { tipo, titulo, lancamento, codBaixa = 0, rateio }) {
 	if (!(Number(lancamento) > 0)) return 0;
-	return b.inserir(`INSERT INTO ${b.FIN()}.contas_mvtos (CT_PAGAR_RECEB, MVTO_CONTA, PAGAR_RECEB, COD_BAIXA) VALUES (:titulo, :lancamento, :tipo, :codBaixa)`,
+	const id = await b.inserir(`INSERT INTO ${b.FIN()}.contas_mvtos (CT_PAGAR_RECEB, MVTO_CONTA, PAGAR_RECEB, COD_BAIXA) VALUES (:titulo, :lancamento, :tipo, :codBaixa)`,
 		{ titulo: Number(titulo) || 0, lancamento: Number(lancamento), tipo, codBaixa: Number(codBaixa) || 0 }, t);
+	if (rateio !== undefined && rateio !== null) await require('../rateio').gerarMovimentoBaixa(t, { tipo, titulo, lancamento, valor: rateio });
+	return id;
 }
 
 /** Gravar_Caixas_Mvtos: título ↔ lançamento de caixa. */
@@ -129,21 +151,41 @@ async function excluirPagarGerado(t, codigo) {
 }
 
 /**
+ * Exclui um título a receber gerado pela própria rotina (venda do Full sem título, na conciliação marketplace), já
+ * estornado e sem vínculos de baixa. Recusa (409) o que estiver baixado ou com baixa ligada.
+ */
+async function excluirReceberGerado(t, codigo) {
+	const tit = await ler(t, 'R', codigo, { travar: true });
+	if (!tit) return 0;
+	const [v] = await b.consultar(`SELECT (SELECT COUNT(*) FROM ${b.FIN()}.contas_mvtos WHERE PAGAR_RECEB = 'R' AND CT_PAGAR_RECEB = :c)
+		+ (SELECT COUNT(*) FROM ${b.FIN()}.caixas_mvtos WHERE PAGAR_RECEB = 'R' AND CT_PAGAR_RECEB = :c) AS qtd`, { c: tit.codigo }, t);
+	if (tit.baixado || Number(v && v.qtd) > 0) throw new b.ErroBaixa(409, `O título a receber ${tit.codigo} está baixado: estorne a baixa antes de excluí-lo.`);
+	return b.executar(`DELETE FROM ${b.FIN()}.ct_receb WHERE CODIGO = :codigo`, { codigo: tit.codigo }, t);
+}
+
+/**
  * INSERT de um título a pagar (GerarPagamento do desktop); devolve o CODIGO. Em aberto, ou já pago com `pago: true`
  * (valor pago = valor, na data, PROVISAO 'N'): o título que nasce pago fica fora da aprovação por alçada (gatilho de
  * ct_pagar), o que não acontece quando ele é inserido em aberto e baixado em seguida.
  */
-async function inserirPagar(t, { filial, documento, fornecedor, valor, data, historico, plano, centro, tipoPagamento, projeto = 0, atividade = 0, pago = false }) {
+async function inserirPagar(t, { filial, documento, fornecedor, valor, data, historico, plano, centro, tipoPagamento, projeto = 0, atividade = 0, pago = false, idApontamento = 0,
+	lancamento = null, competencia = null, serie = 0, parcela = 0 }) {
+	// lancamento/competencia/serie/parcela: pagamento de comissões (services/vendas/comissao_pagamento.js); sem eles, como sempre
+	// (lançamento = vencimento = data, competência do mês da data, sem série e parcela 0)
+	// idApontamento: título do fornecedor gerado pelo apontamento de produção (célula externa, services/ppcp/apontamento.js)
+	const comApontamento = Number(idApontamento) > 0;
 	// baixas-somente-leitura: só a baixa (gerarPagamentoBaixado) insere o título já pago
 	return b.inserir(`
 		INSERT INTO ${b.FIN()}.ct_pagar (FILIAL, DOCUMENTO, FORNECEDOR, VALOR, VENCIMENTO, HISTORICO, CENTRO_CUSTO, SERIE, DEPART, VALOR_PAGO,
 		       DATA_PGTO, PARCIAL, PERC_MULTA, PERC_JUROS, DATA_LANCAMENTO, DESCONTO, JUROS, CHAVE_MVTO, PARCELA, ACEITE, TIPO_PAGAMENTO,
-		       COMPETENCIA, IMPRESSO, AGRUP_ORIGEM, AGRUP_DESTINO, PROVISAO, ID_PROJETO, ID_ATIVIDADE)
-		VALUES (:filial, :documento, :fornecedor, :valor, :data, :historico, :plano, 0, :centro, :valorPago, :dataPgto, 'N', 0, 0, :data, 0, 0, 0, 0, ' ',
-		       :tipoPagamento, :competencia, 'N', 0, 0, 'N', :projeto, :atividade)
+		       COMPETENCIA, IMPRESSO, AGRUP_ORIGEM, AGRUP_DESTINO, PROVISAO, ID_PROJETO, ID_ATIVIDADE${comApontamento ? ', ID_APONTAMENTO' : ''})
+		VALUES (:filial, :documento, :fornecedor, :valor, :data, :historico, :plano, :serie, :centro, :valorPago, :dataPgto, 'N', 0, 0, :lancamento, 0, 0, 0, :parcela, ' ',
+		       :tipoPagamento, :competencia, 'N', 0, 0, 'N', :projeto, :atividade${comApontamento ? ', :idApontamento' : ''})
 	`, {
+		idApontamento: Number(idApontamento) || 0,
 		filial, documento: String(documento || '').slice(0, 30), fornecedor, valor: b.r2(valor), data, historico: b.ascii(historico), plano: plano || 0,
-		centro: centro || 0, tipoPagamento: tipoPagamento || 0, competencia: b.competencia(data),
+		centro: centro || 0, tipoPagamento: tipoPagamento || 0, competencia: competencia || b.competencia(data),
+		lancamento: lancamento || data, serie: Number(serie) || 0, parcela: Number(parcela) || 0,
 		valorPago: pago ? b.r2(valor) : 0, dataPgto: pago ? data : '0000-00-00', projeto: Number(projeto) || null, atividade: Number(atividade) || null,
 	}, t);
 }
@@ -383,5 +425,5 @@ module.exports = {
 	originadores, proximoGrupo, segundoAgrupamentoPago, mudarAgrupOrigem, baixarOriginador, inserirRestanteOriginador, vincularOriginadores, limparBaixaReceber,
 	inserirReceber, dividirParcial, juntarParcial,
 	TABELA, ler, baixado, gravarBaixa, limparBaixa, soltarDoCaixa, vincularConta, vincularCaixa, vinculosConta, vinculosCaixa,
-	outrosUsos, desvincularConta, desvincularCaixa, excluirPagarGerado, inserirPagar,
+	outrosUsos, desvincularConta, desvincularCaixa, excluirPagarGerado, inserirPagar, restaurarAjustes, excluirReceberGerado,
 };

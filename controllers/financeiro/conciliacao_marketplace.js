@@ -103,6 +103,7 @@ module.exports.desconectar = async function (req, res) {
         await ml.contas.desconectar(antes.id, req.userId);
         const depois = await ml.contas.obter(antes.id);
         await auditoria.registrar(req, { ...LOG, registroId: antes.id, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: antes.apelido || antes.nome_externo });
+        if (antes.manual === 'S') return res.json({ message: 'Conta inativada. Os movimentos e lotes continuam; para voltar a importar, reative no cadastro da conta.' });
         res.json({ message: 'Conta desconectada. Os acessos foram apagados do SAX; para revogar também no Mercado Livre, remova a aplicação da Xkey em Minha conta > Configurações > Segurança > Aplicativos conectados.' });
     } catch (erro) {
         erroHttp(res, erro, 'Erro ao desconectar a conta do marketplace.');

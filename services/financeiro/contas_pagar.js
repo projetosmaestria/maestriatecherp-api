@@ -100,4 +100,51 @@ function baixado(titulo) {
     return pago > 0 || (/^\d{4}-\d{2}-\d{2}$/.test(data) && data > '1900-01-01');
 }
 
-module.exports = { complementos, aprovar, baixado, agoraLocal, ascii };
+/**
+ * Por que cada título a pagar não pode ser excluído (DELETE /contas_pagar e estorno do pagamento de comissões):
+ * Map código → [motivos]. Baixado, com lançamento em conta, gerado por faturamento ou enviado ao banco numa remessa de
+ * pagamento (pagamento_titulo RE/AG; o gatilho de ct_pagar também recusa). Título que não existe: "não encontrado".
+ */
+async function bloqueiosExclusao(codigos, transaction) {
+    const lista = [...new Set((codigos || []).map(Number).filter((c) => c > 0))];
+    const mapa = new Map();
+    if (!lista.length) return mapa;
+    const db = (transaction && transaction.sequelize) || db_financeiro;
+    const ler = (sql) => db.query(sql, { type: QueryTypes.SELECT, replacements: { lista }, transaction });
+    const titulos = await ler(`SELECT p.CODIGO AS codigo, p.VALOR_PAGO AS valor_pago, IF(p.DATA_PGTO > '1900-01-01', DATE_FORMAT(p.DATA_PGTO, '%Y-%m-%d'), '') AS data_pagamento,
+        p.CHAVE_MVTO AS chave_mvto, n.NUMERO_NF AS numero_nf
+        FROM ${P()}_financeiro.ct_pagar p LEFT JOIN ${P()}_principal.cad_nf n ON n.CODIGO = p.CHAVE_MVTO AND p.CHAVE_MVTO > 0 WHERE p.CODIGO IN (:lista)`);
+    // baixas-somente-leitura: só confere se há lançamento em conta
+    const comLancamento = new Set((await ler(`SELECT DISTINCT CT_PAGAR_RECEB AS codigo FROM ${P()}_financeiro.contas_mvtos WHERE PAGAR_RECEB = 'P' AND CT_PAGAR_RECEB IN (:lista)`)).map((l) => Number(l.codigo)));
+    // Base sem as tabelas da remessa de pagamento (a mesma API atende todos os clientes): nenhum em remessa
+    const emRemessa = new Set((await ler(`SELECT PAGAR_ID AS codigo FROM ${P()}_financeiro.pagamento_titulo WHERE SITUACAO IN ('RE', 'AG') AND PAGAR_ID IN (:lista)`).catch(() => [])).map((l) => Number(l.codigo)));
+    for (const c of lista) {
+        const t = titulos.find((x) => Number(x.codigo) === c);
+        const motivos = [];
+        if (!t) motivos.push('não encontrado');
+        else {
+            if (baixado(t)) motivos.push('está baixado (estorne a baixa em Pagamentos)');
+            if (comLancamento.has(c)) motivos.push('tem lançamento em conta');
+            if (emRemessa.has(c)) motivos.push('foi enviado ao banco numa remessa de pagamento');
+            if (Number(t.chave_mvto) > 0) motivos.push(`foi gerado pelo faturamento ${t.numero_nf ? `nº ${t.numero_nf}` : t.chave_mvto} (exclua ou altere pelo faturamento)`);
+        }
+        if (motivos.length) mapa.set(c, motivos);
+    }
+    return mapa;
+}
+
+/**
+ * Exclui títulos a pagar já conferidos por bloqueiosExclusao, na transação de quem chama. A quantidade excluída precisa
+ * bater; erro do gatilho de ct_pagar (remessa, SQLSTATE 45000) sobe para quem chama responder 409.
+ */
+async function excluir(codigos, transaction) {
+    const lista = [...new Set((codigos || []).map(Number).filter((c) => c > 0))];
+    if (!lista.length) return 0;
+    const db = (transaction && transaction.sequelize) || db_financeiro;
+    const [, meta] = await db.query(`DELETE FROM ${P()}_financeiro.ct_pagar WHERE CODIGO IN (:lista)`, { replacements: { lista }, transaction });
+    const excluidos = meta && meta.affectedRows !== undefined ? meta.affectedRows : Number(meta) || 0;
+    if (excluidos !== lista.length) throw new Error('A quantidade excluída não confere; nada foi excluído.');
+    return excluidos;
+}
+
+module.exports = { complementos, aprovar, baixado, agoraLocal, ascii, bloqueiosExclusao, excluir };

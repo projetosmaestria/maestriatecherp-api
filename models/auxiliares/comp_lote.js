@@ -48,7 +48,7 @@ const composicao_lote = database.define('comp_lote', {
         type: Sequelize.DECIMAL,
         allowNull: false,
         default: '0.0000000',
-        field: 'QTDE_SEPARADA'
+        field: 'QTDE_MONTADA'
     },
     sincronizado: {
         type: Sequelize.INTEGER,

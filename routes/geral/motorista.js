@@ -8,6 +8,9 @@ router.get('/', verificarjwt, (req, res) => {
     motorista.index(req, res);
 });
 
+/* GET catálogo do filtro avançado da listagem */
+router.get('/filtros', verificarjwt, (req, res) => motorista.filtros(req, res));
+
 /* GET motorista */
 router.get('/:id', verificarjwt, (req, res) => {
     motorista.read(req, res);
