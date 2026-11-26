@@ -13,6 +13,7 @@ const CSV = fs.readFileSync(path.join(__dirname, 'dados', 'liberacoes_pt_fictici
 function bancoFalso() {
     const tabela = { movimentos: [], arquivos: [], lancamentos: [], sql: [] };
     let proximoId = 1;
+    let proximoArqId = 1;
     const noPeriodo = (m, r) => m.CONTA_ID === r.contaId && m.FONTE === r.fonte && m.DATA_LIBERACAO >= r.inicio && m.DATA_LIBERACAO <= r.fim;
     const protegido = (m) => !['P', 'D'].includes(m.SITUACAO) || m.LOTE_ID
         || (!m.GRUPO && (m.TITULOS_VINCULADOS || m.ACEITAR_DIFERENCA === 'S'))
@@ -21,8 +22,20 @@ function bancoFalso() {
         tabela,
         async query(sql, { replacements: r }) {
             tabela.sql.push(sql);
-            if (/FROM \S+\.marketplace_arquivo WHERE/.test(sql)) return tabela.arquivos.filter((a) => a.hash === r.hash).map((a) => ({ id: a.id }));
-            if (/INSERT INTO \S+\.marketplace_arquivo/.test(sql)) { tabela.arquivos.push({ id: tabela.arquivos.length + 1, ...r }); return [tabela.arquivos.length, 1]; }
+            if (/DELETE FROM \S+\.marketplace_arquivo/.test(sql)) {
+                tabela.arquivos = tabela.arquivos.filter((a) => !r.ids.includes(a.id));
+                return [null, r.ids.length];
+            }
+            if (/SELECT .* FROM \S+\.marketplace_arquivo\s+WHERE/.test(sql)) {
+                return tabela.arquivos
+                    .filter((a) => a.contaId === r.contaId && a.fonte === r.fonte && (a.hash === r.hash || (r.nome && a.nome === r.nome)))
+                    .map((a) => ({ id: a.id }));
+            }
+            if (/INSERT INTO \S+\.marketplace_arquivo/.test(sql)) { const id = proximoArqId++; tabela.arquivos.push({ id, ...r }); return [id, 1]; }
+            if (/UPDATE \S+\.marketplace_movimento SET ARQUIVO_ID/.test(sql)) {
+                for (const m of tabela.movimentos) if (m.CONTA_ID === r.contaId && r.ids.includes(m.ARQUIVO_ID)) m.ARQUIVO_ID = r.novoId;
+                return [null, 1];
+            }
             if (/m\.CHAVE AS chave/.test(sql)) {
                 return tabela.movimentos.filter((m) => noPeriodo(m, r) && protegido(m)).map((m) => ({ id: m.ID, chave: m.CHAVE, grupo: m.GRUPO }));
             }
@@ -86,17 +99,20 @@ describe('reimportação: o arquivo novo substitui os pendentes do período', ()
         expect(db.tabela.movimentos.every((m) => m.ARQUIVO_ID === 2)).toBe(true);
     });
 
-    test('o mesmo arquivo de novo (mesmo conteúdo) não substitui nada', async () => {
+    test('o mesmo arquivo de novo (mesmo nome e conteúdo) exclui o registro anterior do arquivo e insere um novo', async () => {
         const db = bancoFalso();
-        await importar(db, incompleto, 'arquivo 1');
-        const ids = db.tabela.movimentos.map((m) => m.ID);
+        const primeira = await importar(db, incompleto, 'arquivo 1');
+        expect(primeira.arquivoId).toBe(1);
+        expect(db.tabela.arquivos).toHaveLength(1);
+
         const r = await importar(db, incompleto, 'arquivo 1');
-        expect(r).toMatchObject({ arquivoRepetido: true, novos: 0, substituidos: 0, existentes: lido.movimentos.length });
-        expect(db.tabela.movimentos.map((m) => m.ID)).toEqual(ids);
-        expect(db.tabela.sql.some((s) => /DELETE FROM/.test(s))).toBe(false);
+        expect(r).toMatchObject({ arquivoRepetido: false, arquivosSubstituidos: 1, arquivoId: 2, novos: lido.movimentos.length, substituidos: lido.movimentos.length, existentes: 0 });
+        expect(db.tabela.arquivos).toHaveLength(1);
+        expect(db.tabela.arquivos[0].id).toBe(2);
+        expect(db.tabela.movimentos.every((m) => m.ARQUIVO_ID === 2)).toBe(true);
     });
 
-    test('conciliado, ignorado e venda com histórico de lote (estornada) não mudam nem duplicam', async () => {
+    test('conciliado, ignorado e venda com histórico de lote (estornada) não mudam nem duplicam; ARQUIVO_ID acompanha o novo registro', async () => {
         const db = bancoFalso();
         await importar(db, incompleto, 'arquivo 1');
         const [conciliada, ignorada, estornada] = vendas.slice(0, 3).map((v) => doGrupo(db, v.grupo)[0]);
@@ -106,9 +122,11 @@ describe('reimportação: o arquivo novo substitui os pendentes do período', ()
         const protegidos = [conciliada, ignorada, estornada].map((m) => ({ ...m }));
 
         const r = await importar(db, completo, 'arquivo 2 (completo)');
-        expect(r).toMatchObject({ existentes: 3, substituidos: lido.movimentos.length - 3, novos: lido.movimentos.length - 3 });
+        expect(r).toMatchObject({ existentes: 3, substituidos: lido.movimentos.length - 3, novos: lido.movimentos.length - 3, arquivosSubstituidos: 1, arquivoId: 2 });
+        expect(db.tabela.arquivos).toHaveLength(1);
+        expect(db.tabela.arquivos[0].id).toBe(2);
         expect(db.tabela.movimentos).toHaveLength(lido.movimentos.length);
-        for (const p of protegidos) expect(db.tabela.movimentos.find((m) => m.ID === p.ID)).toEqual(p);
+        for (const p of protegidos) expect(db.tabela.movimentos.find((m) => m.ID === p.ID)).toEqual({ ...p, ARQUIVO_ID: 2 });
     });
 
     test('vínculo manual e diferença aceita passam para os movimentos novos; a diferença cai se o título mudou', async () => {
@@ -134,7 +152,7 @@ describe('reimportação: o arquivo novo substitui os pendentes do período', ()
         Object.assign(semPedido, { TITULOS_VINCULADOS: '700' });
         const antes = { ...semPedido };
         await importar(db, completo, 'arquivo 2');
-        expect(db.tabela.movimentos.find((m) => m.ID === antes.ID)).toEqual(antes);
+        expect(db.tabela.movimentos.find((m) => m.ID === antes.ID)).toEqual({ ...antes, ARQUIVO_ID: 2 });
         expect(db.tabela.movimentos).toHaveLength(lido.movimentos.length);
     });
 
@@ -165,7 +183,7 @@ describe('trava: conciliado que o arquivo novo duplicaria', () => {
         expect(r.existentes).toBe(antes.length);
         expect(r.substituidos).toBe(lido.movimentos.length - antes.length);
         expect(db.tabela.movimentos).toHaveLength(lido.movimentos.length);
-        for (const a of antes) expect(db.tabela.movimentos.find((m) => m.ID === a.ID)).toEqual(a);
+        for (const a of antes) expect(db.tabela.movimentos.find((m) => m.ID === a.ID)).toEqual({ ...a, ARQUIVO_ID: 2 });
         expect(doGrupo(db, ALVO).find((m) => m.TIPO === 'venda').TARIFA_PARCELAMENTO).toBe('-21.82');
     });
 

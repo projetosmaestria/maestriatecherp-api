@@ -91,14 +91,31 @@ function opcoes(o = {}) {
 
 /**
  * Registra o arquivo (ou acha o mesmo arquivo já registrado, pelo hash) e devolve o ID.
+ * Quando `substituir` é true (importação manual), exclui qualquer registro anterior da mesma conta/fonte com o mesmo
+ * nome de arquivo ou mesmo hash e insere um novo registro com os dados desta importação.
  * arquivo: { nome, conteudo (Buffer, para o hash) ou hash, periodo, inicio, fim, saldoInicial, saldoFinal, avisos, linhas }
  */
-async function registrarArquivo({ contaId, empresaId, fonte, origem, arquivo, usuarioId = 0 }, t, o = {}) {
+async function registrarArquivo({ contaId, empresaId, fonte, origem, arquivo, usuarioId = 0, substituir = false }, t, o = {}) {
     const { db, banco } = opcoes(o);
+    const nome = String(arquivo.nome || '').slice(0, 150);
     const hash = arquivo.hash || sha(Buffer.isBuffer(arquivo.conteudo) ? arquivo.conteudo.toString('base64') : String(arquivo.conteudo || ''));
-    const [existe] = await db.query(`SELECT ID AS id FROM ${banco}.marketplace_arquivo WHERE CONTA_ID = :contaId AND FONTE = :fonte AND HASH = :hash`,
-        { type: QueryTypes.SELECT, replacements: { contaId, fonte, hash }, transaction: t });
-    if (existe) return { id: existe.id, novo: false, hash };
+    let idsSubstituidos = [];
+    if (substituir) {
+        const antigos = await db.query(
+            `SELECT ID AS id FROM ${banco}.marketplace_arquivo
+              WHERE CONTA_ID = :contaId AND FONTE = :fonte AND (HASH = :hash OR (NOME_ARQUIVO <> '' AND NOME_ARQUIVO = :nome))`,
+            { type: QueryTypes.SELECT, replacements: { contaId, fonte, hash, nome }, transaction: t }
+        );
+        idsSubstituidos = antigos.map((x) => Number(x.id)).filter((n) => n > 0);
+        if (idsSubstituidos.length) {
+            await db.query(`DELETE FROM ${banco}.marketplace_arquivo WHERE ID IN (:ids)`,
+                { type: QueryTypes.DELETE, replacements: { ids: idsSubstituidos }, transaction: t });
+        }
+    } else {
+        const [existe] = await db.query(`SELECT ID AS id FROM ${banco}.marketplace_arquivo WHERE CONTA_ID = :contaId AND FONTE = :fonte AND HASH = :hash`,
+            { type: QueryTypes.SELECT, replacements: { contaId, fonte, hash }, transaction: t });
+        if (existe) return { id: existe.id, novo: false, hash, idsSubstituidos: [] };
+    }
     const [id] = await db.query(`
         INSERT INTO ${banco}.marketplace_arquivo
                (CONTA_ID, EMPRESA_ID, FONTE, ORIGEM, ${o.etapa2 === false ? '' : 'LAYOUT, NUMERO_CONTA, SALDO_CALCULADO, CONFERE, '}NOME_ARQUIVO, HASH, PERIODO,
@@ -107,7 +124,7 @@ async function registrarArquivo({ contaId, empresaId, fonte, origem, arquivo, us
                 :inicio, :fim, :saldoInicial, :saldoFinal, :linhas, :avisos, :agora, :usuarioId)`, {
         type: QueryTypes.INSERT, transaction: t,
         replacements: {
-            contaId, empresaId, fonte, origem, nome: String(arquivo.nome || '').slice(0, 150), hash, periodo: String(arquivo.periodo || '').slice(0, 10),
+            contaId, empresaId, fonte, origem, nome, hash, periodo: String(arquivo.periodo || '').slice(0, 10),
             inicio: arquivo.inicio || null, fim: arquivo.fim || null,
             saldoInicial: arquivo.saldoInicial ?? null, saldoFinal: arquivo.saldoFinal ?? null,
             linhas: Number(arquivo.linhas) || 0, avisos: JSON.stringify(arquivo.avisos || []), agora: agoraLocal(), usuarioId: Number(usuarioId) || 0,
@@ -115,7 +132,11 @@ async function registrarArquivo({ contaId, empresaId, fonte, origem, arquivo, us
             saldoCalculado: arquivo.saldoCalculado ?? null, confere: arquivo.confere === true ? 'S' : arquivo.confere === false ? 'N' : '',
         },
     });
-    return { id, novo: true, hash };
+    if (idsSubstituidos.length) {
+        await db.query(`UPDATE ${banco}.marketplace_movimento SET ARQUIVO_ID = :novoId WHERE CONTA_ID = :contaId AND ARQUIVO_ID IN (:ids)`,
+            { type: QueryTypes.UPDATE, replacements: { novoId: id, contaId, ids: idsSubstituidos }, transaction: t });
+    }
+    return { id, novo: true, hash, idsSubstituidos };
 }
 
 /*
@@ -212,15 +233,18 @@ async function gravar({ contaId, empresaId, fonte = 'LIBERACAO', origem = 'API',
 
     let arquivoId = null;
     let arquivoRepetido = false;
+    let arquivosSubstituidos = 0;
+    const modoSubstituir = Boolean(substituir && substituir.inicio && substituir.fim);
     if (arquivo) {
-        const r = await registrarArquivo({ contaId, empresaId, fonte, origem, arquivo: { linhas: preparados.length, ...arquivo }, usuarioId }, t, { db, banco, etapa2: o.etapa2 });
+        const r = await registrarArquivo({ contaId, empresaId, fonte, origem, arquivo: { linhas: preparados.length, ...arquivo }, usuarioId, substituir: modoSubstituir }, t, { db, banco, etapa2: o.etapa2 });
         arquivoId = r.id;
         arquivoRepetido = !r.novo;
+        arquivosSubstituidos = (r.idsSubstituidos || []).length;
     }
 
     let substituidos = 0;
     let decisoes = new Map();
-    if (substituir && substituir.inicio && substituir.fim && !arquivoRepetido) {
+    if (modoSubstituir && !arquivoRepetido) {
         const r = await removerPendentesDoPeriodo({ contaId, fonte, inicio: substituir.inicio, fim: substituir.fim }, t, { db, banco });
         substituidos = r.removidos;
         decisoes = r.decisoes;
@@ -251,7 +275,10 @@ async function gravar({ contaId, empresaId, fonte = 'LIBERACAO', origem = 'API',
         await db.query(`UPDATE ${banco}.marketplace_arquivo SET QTD_NOVAS = QTD_NOVAS + :novos, TOTAL_CREDITOS = :creditos, TOTAL_DEBITOS = :debitos WHERE ID = :id`,
             { type: QueryTypes.UPDATE, replacements: { novos, creditos: v2(creditos), debitos: v2(debitos), id: arquivoId }, transaction: t });
     }
-    return { total: preparados.length, novos, existentes: preparados.length - novos, substituidos, arquivoId, arquivoRepetido };
+    return {
+        total: preparados.length, novos, existentes: preparados.length - novos, substituidos, arquivoId, arquivoRepetido,
+        ...(arquivosSubstituidos ? { arquivosSubstituidos } : {}),
+    };
 }
 
 module.exports = { prepararMovimentos, gravar, registrarArquivo, protegidosDuplicariam, baseDaChave, COLUNAS };
