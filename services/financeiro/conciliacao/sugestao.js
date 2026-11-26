@@ -16,8 +16,8 @@ const { digitosConta, codigoBanco } = require('./ofx');
  * mesma pessoa tem título(s) baixado(s) até 3 dias da linha somando o valor, a linha avisa que provavelmente já foi
  * baixado (SUGESTAO_MOTIVO sem SUGESTAO_TIPO). Um lançamento/título só é sugerido para uma linha (dois Pix iguais no mesmo
  * dia recebem dois títulos diferentes, ou um fica sem par). Linhas com a sugestão escolhida pelo usuário
- * (SUGESTAO_MANUAL = 'S') não são recalculadas e reservam o que escolheram. Transações pendentes no banco
- * (SITUACAO_BANCO = 'P', Open Finance PENDING) não recebem sugestão até serem lançadas.
+ * (SUGESTAO_MANUAL = 'S') não são recalculadas e reservam o que escolheram. A marcação SITUACAO_BANCO = 'P' (Open Finance
+ * PENDING) é apenas informativa: não bloqueia o reconhecimento de já conciliados nem o cálculo de sugestões.
  */
 
 const DIAS_SUGERIDA = 3;
@@ -204,8 +204,7 @@ async function recalcular(t, { conta, inicio, fim, filiais = null }) {
 		CONVERT(DESCRICAO USING utf8) AS descricao, NUMERO_DOCUMENTO AS documento, CNPJ_CPF AS cnpj_cpf, SUGESTAO_MANUAL AS manual,
 		SUGESTAO_TIPO AS sug_tipo, SUGESTAO_ID AS sug_id, SUGESTAO_PAGAR_RECEB AS sug_pr
 		FROM ${b.PUB()}.cad_extratobanco_linhas
-		WHERE CT_MOVTO_ID = :conta AND DATA BETWEEN :inicio AND :fim AND IFNULL(CONCILIADO, 'N') <> 'S' AND IFNULL(IGNORADA, 'N') <> 'S' AND TIPO IN ('C', 'D')
-		  AND IFNULL(SITUACAO_BANCO, '') <> 'P'`, cond, t);
+		WHERE CT_MOVTO_ID = :conta AND DATA BETWEEN :inicio AND :fim AND IFNULL(CONCILIADO, 'N') <> 'S' AND IFNULL(IGNORADA, 'N') <> 'S' AND TIPO IN ('C', 'D')`, cond, t);
 	let linhas = todas.filter((l) => l.manual !== 'S');
 	if (!linhas.length) return { linhas: 0 };
 	const reservados = { lancamentos: new Set(), titulos: new Set() };
@@ -277,15 +276,21 @@ async function recalcular(t, { conta, inicio, fim, filiais = null }) {
 
 /**
  * Pares das linhas pendentes com lançamentos da conta que já estão conciliados e não estão ligados a nenhuma linha do
- * extrato: mesma entrada/saída, mesmo valor e até DIAS_SUGERIDA dias (o mais próximo primeiro; cada lançamento serve a
- * uma linha só). Função pura: linhas [{ codigo, tipo, data, valor }], lancamentos [{ id, tipo, data, valor }].
+ * extrato: mesma entrada/saída, mesmo valor e até DIAS_SUGERIDA dias da data do movimento ou da data de conciliação
+ * (o mais próximo primeiro; cada lançamento serve a uma linha só).
+ * Função pura: linhas [{ codigo, tipo, data, valor }], lancamentos [{ id, tipo, data, data_conciliacao?, valor }].
  */
 function parearJaConciliadas(linhas, lancamentos) {
+	const dataValida = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '').slice(0, 10)) && String(v).slice(0, 10) > '1900-01-01';
 	const pares = [];
 	for (const l of linhas) {
 		for (const mv of lancamentos) {
 			if (mv.tipo !== l.tipo || cent(mv.valor) !== cent(l.valor)) continue;
-			const d = dias(l.data, mv.data);
+			const dists = [];
+			if (dataValida(mv.data)) dists.push(dias(l.data, mv.data));
+			if (dataValida(mv.data_conciliacao)) dists.push(dias(l.data, mv.data_conciliacao));
+			if (!dists.length) continue;
+			const d = Math.min(...dists);
 			if (d <= DIAS_SUGERIDA) pares.push({ linha: l.codigo, mv: Number(mv.id), d });
 		}
 	}
@@ -309,7 +314,7 @@ async function reconhecerNoPeriodo(t, { conta, inicio, fim }) {
 	const linhas = await b.consultar(`SELECT CODIGO AS codigo, TIPO AS tipo, DATE_FORMAT(DATA, '%Y-%m-%d') AS data, ABS(VALOR) AS valor
 		FROM ${b.PUB()}.cad_extratobanco_linhas
 		WHERE CT_MOVTO_ID = :conta AND DATA BETWEEN :inicio AND :fim AND IFNULL(CONCILIADO, 'N') <> 'S' AND IFNULL(IGNORADA, 'N') <> 'S' AND TIPO IN ('C', 'D')
-		  AND IFNULL(SITUACAO_BANCO, '') <> 'P' AND SUGESTAO_MANUAL <> 'S'`, { conta, inicio, fim }, t);
+		  AND SUGESTAO_MANUAL <> 'S'`, { conta, inicio, fim }, t);
 	if (!linhas.length) return 0;
 	const reservados = { lancamentos: new Set(), titulos: new Set() };
 	const vinculados = await b.consultar(`SELECT MV_CONTA_ID AS mv FROM ${b.PUB()}.cad_extratobanco_linhas WHERE CT_MOVTO_ID = :conta AND IFNULL(MV_CONTA_ID, '') <> ''`, { conta }, t);
@@ -317,7 +322,7 @@ async function reconhecerNoPeriodo(t, { conta, inicio, fim }) {
 	return (await reconhecerJaConciliadas(t, { conta, linhas, inicio, fim, reservados })).size;
 }
 
-// Linha pendente da conta que entra no reprocessamento (as pendentes no banco, SITUACAO_BANCO = 'P', só têm a sugestão limpa)
+// Linha pendente da conta que entra no reprocessamento (inclui linhas marcadas como pendentes no banco pelo Open Finance)
 const PENDENTE_DA_CONTA = `CT_MOVTO_ID = :conta AND IFNULL(CONCILIADO, 'N') <> 'S' AND IFNULL(IGNORADA, 'N') <> 'S' AND TIPO IN ('C', 'D')`;
 
 /**
@@ -348,8 +353,10 @@ async function reprocessar(t, { conta, filiais = null }) {
 
 /** Liga as linhas pendentes aos lançamentos já conciliados (ação J); não mexe no lançamento nem no saldo conciliado. */
 async function reconhecerJaConciliadas(t, { conta, linhas, inicio, fim, reservados }) {
-	const lancamentos = (await b.consultar(`SELECT CODIGO AS id, CREDITO_DEBITO AS tipo, DATE_FORMAT(DATA_MVTO, '%Y-%m-%d') AS data, VALOR AS valor
-		FROM ${b.FIN()}.mv_conta WHERE CONTA = :conta AND CONCILIADO = 'S' AND DATA_MVTO BETWEEN :ini AND :fim`,
+	const lancamentos = (await b.consultar(`SELECT CODIGO AS id, CREDITO_DEBITO AS tipo, DATE_FORMAT(DATA_MVTO, '%Y-%m-%d') AS data,
+		DATE_FORMAT(DATA_CONCILIACAO, '%Y-%m-%d') AS data_conciliacao, VALOR AS valor
+		FROM ${b.FIN()}.mv_conta WHERE CONTA = :conta AND CONCILIADO = 'S'
+		  AND (DATA_MVTO BETWEEN :ini AND :fim OR (DATA_CONCILIACAO > '1900-01-01' AND DATA_CONCILIACAO BETWEEN :ini AND :fim))`,
 	{ conta, ini: somaDias(inicio, -DIAS_SUGERIDA), fim: somaDias(fim, DIAS_SUGERIDA) }, t)).filter((mv) => !reservados.lancamentos.has(Number(mv.id)));
 	if (!lancamentos.length) return new Map();
 	const pares = parearJaConciliadas(linhas, lancamentos);
