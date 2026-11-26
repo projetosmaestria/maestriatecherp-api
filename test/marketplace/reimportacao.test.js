@@ -23,9 +23,8 @@ function bancoFalso() {
             tabela.sql.push(sql);
             if (/FROM \S+\.marketplace_arquivo WHERE/.test(sql)) return tabela.arquivos.filter((a) => a.hash === r.hash).map((a) => ({ id: a.id }));
             if (/INSERT INTO \S+\.marketplace_arquivo/.test(sql)) { tabela.arquivos.push({ id: tabela.arquivos.length + 1, ...r }); return [tabela.arquivos.length, 1]; }
-            if (/COUNT\(\*\) AS qtd/.test(sql)) {
-                const layoutDe = (m) => (tabela.arquivos.find((a) => a.id === m.ARQUIVO_ID) || {}).layout || 'EN';
-                return [{ qtd: tabela.movimentos.filter((m) => noPeriodo(m, r) && layoutDe(m) !== r.layout && protegido(m)).length }];
+            if (/m\.CHAVE AS chave/.test(sql)) {
+                return tabela.movimentos.filter((m) => noPeriodo(m, r) && protegido(m)).map((m) => ({ id: m.ID, chave: m.CHAVE, grupo: m.GRUPO }));
             }
             if (/FOR UPDATE/.test(sql)) {
                 return tabela.movimentos.filter((m) => noPeriodo(m, r) && !protegido(m)).map((m) => ({
@@ -150,26 +149,48 @@ describe('reimportação: o arquivo novo substitui os pendentes do período', ()
     });
 });
 
-describe('outro formato no mesmo período', () => {
-    test('só conta os protegidos vindos do outro formato', async () => {
+describe('trava: conciliado que o arquivo novo duplicaria', () => {
+    const o = (db) => ({ db, banco: 'tmp_principal' });
+    const args = (lista) => ({ contaId: 1, ...periodo, movimentos: lista });
+
+    test('caso real (rsconnect): conciliados com a mesma chave em outro formato não travam; as pendentes são corrigidas', async () => {
         const db = bancoFalso();
-        const o = { db, banco: 'tmp_principal' };
-        await importar(db, incompleto, 'arquivo 1', 'PT');
-        const args = { contaId: 1, layout: 'PI', ...periodo };
-        expect(await movimentos.protegidosDeOutroLayout(args, null, o)).toBe(0);
-        expect(await movimentos.protegidosDeOutroLayout({ ...args, layout: 'PT' }, null, o)).toBe(0);
-        Object.assign(doGrupo(db, ALVO)[0], { SITUACAO: 'C', LOTE_ID: 3 });
-        expect(await movimentos.protegidosDeOutroLayout(args, null, o)).toBe(1);
-        expect(await movimentos.protegidosDeOutroLayout({ ...args, layout: 'PT' }, null, o)).toBe(0);
+        await importar(db, incompleto, 'arquivo em português', 'PT');
+        const conciliadas = vendas.filter((v) => v.grupo !== ALVO).map((v) => v.grupo);
+        for (const g of conciliadas) for (const m of doGrupo(db, g)) Object.assign(m, { SITUACAO: 'C', LOTE_ID: 11 });
+        const antes = db.tabela.movimentos.filter((m) => m.SITUACAO === 'C').map((m) => ({ ...m }));
+        expect(await movimentos.protegidosDuplicariam(args(completo), null, o(db))).toEqual([]);
+
+        const r = await importar(db, completo, 'arquivo em inglês', 'PI');
+        expect(r.existentes).toBe(antes.length);
+        expect(r.substituidos).toBe(lido.movimentos.length - antes.length);
+        expect(db.tabela.movimentos).toHaveLength(lido.movimentos.length);
+        for (const a of antes) expect(db.tabela.movimentos.find((m) => m.ID === a.ID)).toEqual(a);
+        expect(doGrupo(db, ALVO).find((m) => m.TIPO === 'venda').TARIFA_PARCELAMENTO).toBe('-21.82');
     });
 
-    test('com tudo pendente, o relatório em inglês substitui o em português do mesmo período', async () => {
+    test('conciliado que vem com outra chave (valor mudado) trava, com o pedido', async () => {
         const db = bancoFalso();
-        await importar(db, incompleto, 'arquivo 1', 'PT');
-        const r = await importar(db, completo, 'arquivo em inglês', 'PI');
-        expect(r.substituidos).toBe(lido.movimentos.length);
-        expect(db.tabela.movimentos).toHaveLength(lido.movimentos.length);
-        expect(doGrupo(db, ALVO).find((m) => m.TIPO === 'venda').TARIFA_PARCELAMENTO).toBe('-21.82');
+        await importar(db, incompleto, 'arquivo 1');
+        const venda = doGrupo(db, VINCULADA).find((m) => m.TIPO === 'venda');
+        Object.assign(venda, { SITUACAO: 'C', LOTE_ID: 5 });
+        const mudado = completo.map((m) => (m.grupo === VINCULADA && m.tipo === 'venda' ? { ...m, valorCredito: m.valorCredito + 1 } : m));
+        expect(await movimentos.protegidosDuplicariam(args(mudado), null, o(db))).toEqual([{ id: venda.ID, grupo: VINCULADA }]);
+    });
+
+    test('conciliado de um pedido que o arquivo não traz não trava; sem pedido e ausente, trava', async () => {
+        const db = bancoFalso();
+        await importar(db, incompleto, 'arquivo 1');
+        Object.assign(doGrupo(db, VINCULADA)[0], { SITUACAO: 'C', LOTE_ID: 5 });
+        const semVinculada = completo.filter((m) => m.grupo !== VINCULADA);
+        expect(await movimentos.protegidosDuplicariam(args(semVinculada), null, o(db))).toEqual([]);
+
+        const semPedido = db.tabela.movimentos.find((m) => !m.GRUPO);
+        Object.assign(semPedido, { SITUACAO: 'I' });
+        expect(await movimentos.protegidosDuplicariam(args(completo), null, o(db))).toEqual([]);
+        const posicao = movimentos.prepararMovimentos(completo).findIndex((p) => p.chave === semPedido.CHAVE);
+        const semEle = completo.filter((_, j) => j !== posicao);
+        expect(await movimentos.protegidosDuplicariam(args(semEle), null, o(db))).toEqual([{ id: semPedido.ID, grupo: '' }]);
     });
 });
 

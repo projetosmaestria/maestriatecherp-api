@@ -23,9 +23,9 @@ const { QueryTypes } = require('sequelize');
  * bruto | ocorrência. Continua estável ao reimportar o mesmo arquivo ou um período sobreposto (a mesma linha dá a mesma
  * chave), e as linhas idênticas do mesmo pedido no mesmo dia (ex.: reserve_for_dispute −x e +x têm valores diferentes;
  * duas iguais ganham ocorrência 1 e 2). Como a chave do arquivo em português não tem o pagamento, ela é diferente da
- * do mesmo movimento vindo pela API (em inglês): a importação recusa outro layout no mesmo período da mesma conta
- * quando há ali movimentos protegidos (conciliados, ignorados ou com lote) do outro layout; os pendentes são
- * substituídos (conciliacao.js e protegidosDeOutroLayout).
+ * do mesmo movimento vindo pela API (em inglês): a importação recusa o arquivo quando um movimento protegido
+ * (conciliado, ignorado ou com lote) do período viria com outra chave e duplicaria; os pendentes são substituídos
+ * (conciliacao.js e protegidosDuplicariam).
  */
 
 const LOTE = 400;
@@ -178,17 +178,23 @@ async function restaurarDecisoes({ contaId, fonte, decisoes, gravados }, t, { db
 }
 
 /**
- * Quantos movimentos protegidos (conciliados, ignorados ou com histórico de lote) há no período vindos de um relatório
- * em outro formato: a chave muda de um formato para outro, então o arquivo novo duplicaria esses movimentos.
+ * Movimentos protegidos (conciliados, ignorados ou com histórico de lote) do período que o arquivo novo duplicaria: os
+ * que não estão no arquivo com a mesma chave, quando o pedido deles está no arquivo (veio com outra chave: outro
+ * formato com descrição diferente, valor mudado) ou quando não têm pedido (não dá para saber se é o mesmo).
+ * O protegido que o arquivo traz com a mesma chave fica como está; o de um pedido que o arquivo não traz também.
+ * Antes (26/11/2026) a trava era pelo formato do arquivo e recusava à toa o relatório em inglês sobre o em português
+ * (rsconnect: as chaves eram iguais). movimentos: saída do leitor. Devolve [{ id, grupo }].
  */
-async function protegidosDeOutroLayout({ contaId, fonte = 'LIBERACAO', layout, inicio, fim }, t, o = {}) {
+async function protegidosDuplicariam({ contaId, fonte = 'LIBERACAO', inicio, fim, movimentos }, t, o = {}) {
     const { db, banco } = opcoes(o);
-    const [r] = await db.query(`SELECT COUNT(*) AS qtd FROM ${banco}.marketplace_movimento m
-          LEFT JOIN ${banco}.marketplace_arquivo a ON a.ID = m.ARQUIVO_ID
+    const preparados = prepararMovimentos(movimentos, fonte);
+    const chaves = new Set(preparados.map((m) => m.chave));
+    const grupos = new Set(preparados.map((m) => String(m.grupo || '').slice(0, 40)).filter(Boolean));
+    const linhas = await db.query(`SELECT m.ID AS id, m.CHAVE AS chave, m.GRUPO AS grupo FROM ${banco}.marketplace_movimento m
          WHERE m.CONTA_ID = :contaId AND m.FONTE = :fonte AND m.DATA_LIBERACAO >= :inicio AND m.DATA_LIBERACAO <= :fim
-           AND COALESCE(a.LAYOUT, 'EN') <> :layout AND ${PROTEGIDO('m', banco)}`,
-    { type: QueryTypes.SELECT, replacements: { contaId, fonte, layout, inicio, fim }, transaction: t });
-    return Number(r && r.qtd) || 0;
+           AND ${PROTEGIDO('m', banco)}`,
+    { type: QueryTypes.SELECT, replacements: { contaId, fonte, inicio, fim }, transaction: t });
+    return linhas.filter((l) => !chaves.has(l.chave) && (!l.grupo || grupos.has(l.grupo))).map((l) => ({ id: Number(l.id), grupo: l.grupo || '' }));
 }
 
 /**
@@ -248,4 +254,4 @@ async function gravar({ contaId, empresaId, fonte = 'LIBERACAO', origem = 'API',
     return { total: preparados.length, novos, existentes: preparados.length - novos, substituidos, arquivoId, arquivoRepetido };
 }
 
-module.exports = { prepararMovimentos, gravar, registrarArquivo, protegidosDeOutroLayout, baseDaChave, COLUNAS };
+module.exports = { prepararMovimentos, gravar, registrarArquivo, protegidosDuplicariam, baseDaChave, COLUNAS };

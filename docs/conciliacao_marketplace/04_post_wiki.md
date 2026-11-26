@@ -114,8 +114,9 @@ lançamentos avulsos são excluídos e as vendas voltam para as pendências.
 - O valor baixado é **bruto + desconto**, não o líquido nem o bruto: o desconto oferecido pelo vendedor já está no valor do título.
 - **Venda devolvida não é baixada** e as tarifas dela não são lançadas: trate a devolução no SAX (cancelamento, devolução).
 - Devoluções que chegam **depois** de a venda ser conciliada aparecem como "Devolvida" com aviso: a baixa não é desfeita.
-- Prefira o **mesmo formato** (português ou inglês) para o mesmo período. Trocar de formato só é aceito enquanto as vendas do
-  período estão pendentes; se alguma já foi baixada, ignorada ou passou por um lote, a tela recusa (duplicaria os movimentos).
+- O relatório pode ser em português ou em inglês. Se o arquivo novo trouxer diferente uma venda já baixada, ignorada ou que
+  passou por um lote (outro valor, por exemplo), a tela recusa e lista os pedidos, porque ela seria duplicada: confira o arquivo
+  ou estorne a venda antes.
 - O estorno de um lote feito pela web deve ser feito pela web (o desktop não exclui as contas a pagar das tarifas).
 - A conta só aparece para quem tem a empresa liberada (Cadastros > Colaboradores > Liberação de filial).
 - **Permissões** (Cadastros > Colaboradores > Configurar Permissões > Aba Financeiro > Recebimentos > 465 - Conciliação de

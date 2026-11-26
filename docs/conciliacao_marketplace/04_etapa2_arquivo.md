@@ -82,9 +82,11 @@ como `MERCADO_LIVRE` com `MARKETPLACE_CONTA_ID`; título em mais de um lote conf
   não leva as tarifas, então o arquivo novo era ignorado). Pendente = situação P/D, sem lote e sem histórico em
   `marketplace_lancamento` da mesma venda (também estornada). Conciliados, ignorados, com histórico de lote e movimento sem pedido
   com vínculo/diferença aceita **nunca** mudam. As decisões da venda (títulos vinculados, diferença aceita) passam para os
-  movimentos novos do mesmo pedido; a diferença aceita cai se o valor do título (bruto + desconto) mudou. Outro **layout** no
-  mesmo período só é recusado (409) quando há ali movimentos protegidos vindos do outro layout (as chaves são diferentes e eles
-  duplicariam). `movimentos.gravar({ substituir })` e `protegidosDeOutroLayout`; testes em `test/marketplace/reimportacao.test.js`.
+  movimentos novos do mesmo pedido; a diferença aceita cai se o valor do título (bruto + desconto) mudou. Vale em qualquer
+  formato (português/inglês). Recusa (409 `duplicaria`, com os pedidos) só quando o arquivo traz **com outra chave** um movimento
+  protegido do período (pedido presente no arquivo, ou movimento sem pedido ausente): ele seria duplicado. A primeira versão
+  recusava pelo formato e barrou à toa o relatório em inglês sobre o em português na rsconnect (40 conciliados com as mesmas
+  chaves). `movimentos.gravar({ substituir })` e `protegidosDuplicariam`; testes em `test/marketplace/reimportacao.test.js`.
 - **Chave sem SOURCE_ID** (layout em português): `L | descrição | r:<referência>|<pedido> | dia | crédito | débito | bruto |
   ocorrência`. Reimportar o mesmo arquivo ou um período sobreposto dá a mesma chave; as reservas `reserve_for_dispute` −x e +x
   têm valores diferentes; duas linhas idênticas no mesmo dia ganham ocorrência 1 e 2 (por isso um período que corte o dia ao
