@@ -10,10 +10,13 @@ const ORDENACOES = { data_hora: 'DATA_HORA', apelido: 'APELIDO', tabela: 'TABELA
 const CAMPOS = `ID id, DATE_FORMAT(DATA_HORA, '%Y-%m-%d %H:%i:%s') data_hora, USUARIO_ID usuario_id, APELIDO apelido,
                 ORIGEM origem, IP ip, TABELA tabela, REGISTRO_ID registro_id, ACAO acao, RESUMO resumo, ALTERACOES alteracoes`;
 
+const REGEX_NOTA_ACESSO = /\s*\[(Alteração feita por .+? utilizando a conta de .+?)\]$/;
+
 function comAlteracoes(linha) {
 	let alteracoes = [];
 	try { alteracoes = JSON.parse(linha.alteracoes || '[]'); } catch (e) { /* registro antigo ou inválido */ }
-	return { ...linha, alteracoes };
+	const m = String(linha.resumo || '').match(REGEX_NOTA_ACESSO);
+	return { ...linha, alteracoes, nota_acesso: m ? m[1] : '' };
 }
 
 async function semPermissao(req, res) {

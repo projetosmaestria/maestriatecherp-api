@@ -61,4 +61,9 @@ router.post('/alt_senha', verificarjwt, (req, res) => {
 	auth.altSenha(req, res);
 });
 
+/* POST acessar_como: supervisor ou acesso restrito assume a sessão de outro colaborador (com trilha no log) */
+router.post('/acessar_como', verificarjwt, (req, res) => {
+	auth.acessarComo(req, res);
+});
+
 module.exports = router;

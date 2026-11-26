@@ -15,6 +15,7 @@ const acessoColaborador = require('../services/vendas/colaborador_acesso');
 const acessoRestrito = require('../services/geral/acesso_restrito');
 const preferenciasUsuario = require('../services/geral/preferencias_usuario');
 const loginXkey = require('../services/geral/login_xkey');
+const auditoria = require('../utils/auditoria');
 
 // Nome da empresa do CNPJ no próprio banco (filial com o mesmo CNPJ ou, sem ela, a primeira)
 async function nomeDaEmpresa(cnpj) {
@@ -101,6 +102,7 @@ async function entrar(req, res) {
             if (usuario) {
                 usuario.dataValues.supervisor = 'S';
                 usuario.dataValues.restrito = true;
+                return responderComUsuario(req, res, usuario, req.empresa, { restrito_usuario: String(req.body.usuario || '').trim() });
             }
         }
     }else{
@@ -376,6 +378,7 @@ module.exports.acesso = async (req, res) => {
         res.json({
             supervisor: req.supervisor === 'S' ? 'S' : 'N',
             restrito: req.restrito === true,
+            acessado_por: req.acessadoPor || null,
             permissoes: permissoes.map((p) => p.operacoes),
             tamanho_fonte: fonte.tamanho,
             livraria,
@@ -422,5 +425,65 @@ module.exports.altSenha = async (req, res) => {
     } catch (erro) {
         console.error('[Senha] Erro ao alterar a senha:', erro.message || erro);
         return res.send({ success: false, field: 'a', message: 'Erro na atualização do usuário.' });
+    }
+}
+
+/*
+ * POST /auth/acessar_como { colaborador_id }: permite a um supervisor (SUPERVISOR = 'S') ou acesso restrito
+ * assumir a sessão de outro colaborador com as permissões, filiais e telas dele. O novo JWT leva `acessado_por`
+ * (sem `restrito`) para que toda alteração gravada em auditoria registre quem realmente operou a conta.
+ */
+module.exports.acessarComo = async (req, res) => {
+    try {
+        if (req.supervisor !== 'S' && !req.restrito) {
+            return res.status(403).json({ auth: false, message: 'Somente um supervisor ou acesso restrito pode acessar como outro colaborador.' });
+        }
+        if (req.acessadoPor) {
+            return res.status(409).json({ auth: false, message: 'Você já está acessando como outro colaborador. Saia e entre novamente na sua conta para trocar de usuário.' });
+        }
+
+        const bruto = req.body && (req.body.colaborador_id ?? req.body.codigo);
+        const colaboradorId = Number(helper.verificarDecodificarPk(bruto)) || 0;
+        if (colaboradorId <= 0) {
+            return res.status(422).json({ auth: false, message: 'Informe um colaborador válido.' });
+        }
+        if (!req.restrito && colaboradorId === Number(req.userId)) {
+            return res.status(422).json({ auth: false, message: 'Você já está logado com este colaborador.' });
+        }
+
+        const alvo = await Colaborador.findOne({ where: { codigo: colaboradorId } });
+        if (!alvo) {
+            return res.status(404).json({ auth: false, message: 'Colaborador não encontrado.' });
+        }
+        if (String(alvo.get('ativo') || 'N').trim().toUpperCase() !== 'S') {
+            return res.status(422).json({ auth: false, message: 'Não é possível acessar como este colaborador porque o cadastro está inativo.' });
+        }
+        if (String(alvo.get('acesso') || 'N').trim().toUpperCase() !== 'S') {
+            return res.status(422).json({ auth: false, message: 'Não é possível acessar como este colaborador porque ele não possui acesso ao sistema.' });
+        }
+        if (String(alvo.get('bloqueado') || 'N').trim().toUpperCase() === 'S') {
+            return res.status(422).json({ auth: false, message: 'Não é possível acessar como este colaborador porque o acesso dele está bloqueado.' });
+        }
+
+        let acessadoPor;
+        if (req.restrito) {
+            const identificador = String(req.restritoUsuario || '').trim() || 'Acesso restrito';
+            acessadoPor = { codigo: Number(req.userId) || 0, nome: identificador, apelido: identificador, restrito: true };
+        } else {
+            const origem = await Colaborador.findOne({ where: { codigo: req.userId }, attributes: ['codigo', 'nome', 'apelido'] });
+            const apelido = String((origem && origem.apelido) || '').trim();
+            const nome = String((origem && origem.nome) || '').trim() || apelido || `Usuário ${req.userId}`;
+            acessadoPor = { codigo: Number(req.userId), nome, apelido: apelido || nome, restrito: false };
+        }
+
+        // Garante que o colaborador assumido nunca herde privilégio de acesso restrito
+        delete alvo.dataValues.restrito;
+        const nomeAlvo = String(alvo.get('nome') || alvo.get('apelido') || `colaborador ${colaboradorId}`).trim();
+        await auditoria.logDesktop(req, 'A', `${acessadoPor.nome} iniciou acesso utilizando a conta de ${nomeAlvo} (cód. ${colaboradorId})`);
+
+        return await responderComUsuario(req, res, alvo, req.empresa, { acessado_por: acessadoPor });
+    } catch (erro) {
+        console.error('[Auth] Erro em acessarComo:', erro.message || erro);
+        return res.status(500).json({ auth: false, message: 'Não foi possível acessar como este colaborador agora. Tente novamente.' });
     }
 }

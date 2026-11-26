@@ -120,15 +120,18 @@ async function verificar(req, res, next) {
 
     // se tudo estiver ok, salva no request para uso posterior
     req.userId = userId;
+    // Acesso assumido por um supervisor/acesso restrito (POST /auth/acessar_como): herda só as permissões do alvo
+    req.acessadoPor = decoded.acessado_por && typeof decoded.acessado_por === 'object' ? decoded.acessado_por : null;
+    req.restritoUsuario = decoded.restrito_usuario ? String(decoded.restrito_usuario).trim() : null;
     // Login "Acesso restrito" (modo admin, validado na Xkey): acesso total, como supervisor,
     // mesmo que o colaborador usado (código 1) não seja supervisor no cadastro do cliente
-    req.restrito = decoded.restrito === true;
+    req.restrito = decoded.restrito === true && !req.acessadoPor;
     req.supervisor = req.restrito || (colaborador && helper.ehSupervisor(colaborador.get('supervisor'))) ? 'S' : 'N';
     req.tipo = colaborador ? (colaborador.get('tipo') || colaborador.get('TIPO') || 'V') : 'V';
     req.operacoes = operacoes
 
     // helper.verificarPermissao() consulta este contexto para liberar supervisor e acesso restrito
-    contexto.executar({ userId, supervisor: req.supervisor, restrito: req.restrito }, () => {
+    contexto.executar({ userId, supervisor: req.supervisor, restrito: req.restrito, acessadoPor: req.acessadoPor }, () => {
         contexto.vincularRequisicao(req);
         next();
     });

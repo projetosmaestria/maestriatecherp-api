@@ -2,6 +2,7 @@ const LogAlteracao = require('../models/geral/log_alteracao');
 const LogSistema = require('../models/geral/log_sistema');
 const Colaborador = require('../models/vendas/colaborador');
 const helper = require('./helper.util');
+const contexto = require('./contexto_requisicao');
 
 /*
  * Auditoria das ações do usuário nos cadastros (banco xlog).
@@ -89,15 +90,40 @@ function diferencas(antes, depois, { rotulos = {}, ignorar = [] } = {}) {
     return lista;
 }
 
-async function apelidoDoUsuario(req) {
-    if (req._apelidoAuditoria !== undefined) return req._apelidoAuditoria;
+async function usuarioDaAuditoria(req) {
+    if (req && req._usuarioAuditoria !== undefined) return req._usuarioAuditoria;
+    let resultado = { apelido: '', nome: '' };
     try {
-        const usuario = await Colaborador.findOne({ where: { codigo: req.userId }, attributes: ['apelido'] });
-        req._apelidoAuditoria = usuario ? String(usuario.apelido || '').slice(0, 20) : '';
+        const usuario = await Colaborador.findOne({ where: { codigo: req && req.userId }, attributes: ['apelido', 'nome'] });
+        if (usuario) {
+            resultado = {
+                apelido: String(usuario.apelido || '').trim().slice(0, 20),
+                nome: String(usuario.nome || '').trim(),
+            };
+        }
     } catch (e) {
-        req._apelidoAuditoria = '';
+        resultado = { apelido: '', nome: '' };
     }
-    return req._apelidoAuditoria;
+    if (req) req._usuarioAuditoria = resultado;
+    return resultado;
+}
+
+function notaDeImpersonacao(req, alvo) {
+    const ctx = contexto.atual();
+    const acessadoPor = (req && req.acessadoPor) || (ctx && ctx.acessadoPor) || null;
+    if (!acessadoPor) return '';
+    const quem = String(acessadoPor.nome || acessadoPor.apelido || '').trim() || 'Supervisor';
+    const conta = String((alvo && (alvo.nome || alvo.apelido)) || '').trim() || `usuário ${(req && req.userId) || ''}`.trim();
+    return `Alteração feita por ${quem} utilizando a conta de ${conta}`;
+}
+
+function resumirComNota(base, nota, limite = 255) {
+    if (!nota) return base.slice(0, limite);
+    const sufixo = ` [${nota}]`;
+    if (sufixo.length >= limite) return sufixo.slice(0, limite);
+    const maxBase = limite - sufixo.length;
+    const prefixo = base.length > maxBase ? `${base.slice(0, Math.max(0, maxBase - 1)).trimEnd()}…` : base;
+    return `${prefixo}${sufixo}`;
 }
 
 async function registrar(req, { tabela, entidade, registroId, acao, antes = null, depois = null, rotulos = {}, ignorar = [], descricao = '' }) {
@@ -107,12 +133,14 @@ async function registrar(req, { tabela, entidade, registroId, acao, antes = null
         if (acao === 'A' && alteracoes.length === 0) return;
 
         const codigo = String(helper.verificarDecodificarPk(registroId));
-        const apelido = await apelidoDoUsuario(req);
+        const usuario = await usuarioDaAuditoria(req);
+        const apelido = usuario.apelido;
+        const nota = notaDeImpersonacao(req, usuario);
         const ip = ipDaRequisicao(req);
         const { data, hora } = agora();
         const nome = descricao ? ` (${descricao})` : '';
         const campos = acao === 'A' ? `: ${alteracoes.map((c) => c.rotulo).join(', ')}` : '';
-        const resumo = `${entidade} ${codigo}${nome} ${NOMES_ACAO[acao]}${campos}`.slice(0, 255);
+        const resumo = resumirComNota(`${entidade} ${codigo}${nome} ${NOMES_ACAO[acao]}${campos}`, nota, 255);
 
         await LogAlteracao.create({
             data_hora: `${data} ${hora}`,
@@ -150,14 +178,17 @@ async function registrar(req, { tabela, entidade, registroId, acao, antes = null
 async function logDesktop(req, acao, historico) {
     try {
         const { data, hora } = agora();
+        const usuario = await usuarioDaAuditoria(req);
+        const nota = notaDeImpersonacao(req, usuario);
+        const texto = nota ? `${historico} (${nota})` : historico;
         await LogSistema.create({
-            apelido: await apelidoDoUsuario(req),
+            apelido: usuario.apelido,
             computador: (req.computadorAuditoria || `${req.origemAuditoria || 'SAXWEB'} ${ipDaRequisicao(req)}`).slice(0, 30),
-            data, hora, acao, historico,
+            data, hora, acao, historico: texto,
         });
     } catch (erro) {
         console.error('Auditoria: não foi possível gravar o log do desktop', erro.message || erro);
     }
 }
 
-module.exports = { registrar, diferencas, logDesktop };
+module.exports = { registrar, diferencas, logDesktop, notaDeImpersonacao };
