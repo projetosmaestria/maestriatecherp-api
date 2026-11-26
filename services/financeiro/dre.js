@@ -375,7 +375,7 @@ async function apurar(req, codigo, query) {
 			ordem: l.ordem, nome: l.nome, tipo: l.tipo, sinal: l.sinal, destaque: l.destaque, base_percentual: l.base_percentual,
 			formula: l.formula, contas: l.contas,
 			// Contas do plano financeiro que compõem a linha, em árvore (só nos blocos de contas)
-			arvore: l.tipo === 'contas' ? calculo.arvoreDoBloco(l, todosPlanos, saldos, filtros.periodos, l.brutos) : null,
+			arvore: l.tipo === 'contas' ? calculo.arvoreDoBloco(l, todosPlanos, saldos, filtros.periodos, l.brutos, { exibirZeradas: filtros.exibirZeradas }) : null,
 			variavel: l.tipo === 'variavel' ? { codigo: l.variavel_id, identificador: l.variavel_identificador, nome: l.variavel_nome, origem: l.variavel_origem, ativo: l.variavel_ativo, calculo: variavelCalculada(l) ? calculoDe(l) : null, lista_propria: comListaPropria(l) } : null,
 			editavel: l.tipo === 'variavel' && !variavelCalculada(l),
 			valores: l.valores, brutos: l.brutos, percentuais: l.percentuais, acumulado: l.acumulado, percentual_acumulado: l.percentual_acumulado,

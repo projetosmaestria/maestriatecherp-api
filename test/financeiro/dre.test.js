@@ -355,9 +355,19 @@ describe('DRE: árvore das contas de um bloco', () => {
 		expect(raiz.filhos.map((f) => f.valores['2026-01'])).toEqual([-80, -20]);
 	});
 
-	test('contas escolhidas aparecem mesmo zeradas, uma vez só quando uma está dentro da outra', () => {
-		const arvore = calculo.arvoreDoBloco({ contas: [13, 11], sinal: '+' }, planos, new Map(), ['2026-01'], {});
+	test('com "exibir zeradas" aparecem todas as contas, uma vez só quando uma está dentro da outra', () => {
+		const arvore = calculo.arvoreDoBloco({ contas: [13, 11], sinal: '+' }, planos, new Map(), ['2026-01'], {}, { exibirZeradas: true });
 		expect(arvore.map((n) => n.cod_contabil)).toEqual(['3.01']);
-		expect(arvore[0].filhos.map((n) => n.cod_contabil)).toEqual(['3.01.002']);
+		expect(arvore[0].filhos.map((n) => n.cod_contabil)).toEqual(['3.01.001', '3.01.002']);
+	});
+
+	test('por padrão as contas zeradas saem, inclusive as escolhidas no modelo', () => {
+		expect(calculo.arvoreDoBloco({ contas: [13, 11], sinal: '+' }, planos, new Map(), ['2026-01'], {})).toEqual([]);
+		const s = new Map([['2026-01', new Map([[12, 50], [13, 0]])]]);
+		const [raiz] = calculo.arvoreDoBloco({ contas: [11, 14], sinal: '+' }, planos, s, ['2026-01'], {});
+		expect(raiz.cod_contabil).toBe('3.01');
+		expect(raiz.filhos.map((f) => f.cod_contabil)).toEqual(['3.01.001']);
+		expect(calculo.lerFiltros({ mes: '1', ano: '2026' }).exibirZeradas).toBe(false);
+		expect(calculo.lerFiltros({ mes: '1', ano: '2026', exibir_zeradas: 'S' }).exibirZeradas).toBe(true);
 	});
 });
