@@ -76,6 +76,9 @@ module.exports = function (app) {
     app.use('/cte_qive', require('./routes/vendas/cte_qive'));
     app.use('/guia_icms_st', require('./routes/vendas/guia_icms_st'));
     app.use('/ranqueamento_vendas', require('./routes/vendas/ranqueamento_vendas'));
+    app.use('/agenda', require('./routes/vendas/agenda'));
+    app.use('/planilha_servicos', require('./routes/vendas/planilha_servicos'));
+    app.use('/importacao_produtos', require('./routes/vendas/importacao_produtos'));
     app.use('/conta_corrente_vendedor', require('./routes/vendas/conta_corrente_vendedor'));
     app.use('/controle_sucata', require('./routes/vendas/controle_sucata'));
     app.use('/xkey_marketplace', require('./routes/geral/xkey_marketplace'));
