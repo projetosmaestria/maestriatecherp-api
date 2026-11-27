@@ -50,6 +50,17 @@ describe('Situação calculada: campos e textos da tela', () => {
 		expect(r.atendimento).toBeNull();
 	});
 
+	test('com comprador no orçamento/pedido: nome na linha da situação (em compra e atendida pela nota)', () => {
+		const emCompra = s.formatarCalculo(fatos({ compra_comprador: 3, compra_comprador_nome: 'Rafael Tavares Lima' }));
+		expect(emCompra.compra).toMatchObject({ comprador: 3, comprador_nome: 'Rafael Tavares Lima' });
+		expect(emCompra.compra_comprador).toBe('Rafael Tavares Lima');
+		expect(emCompra.linha_situacao).toBe('pedido 1140 · entrega 20/11/2026 · comprador Rafael Tavares Lima');
+		const atendida = s.formatarCalculo(fatos({ sc: 'A', compra_sit: 'FI', notas: 1, nota: '1-8802', data_nota: '2026-11-10', compra_comprador: 3, compra_comprador_nome: 'Rafael Tavares Lima' }));
+		expect(atendida.linha_situacao).toBe('nota 1-8802 · 10/11/2026 · comprador Rafael Tavares Lima');
+		// Sem comprador gravado (0): nada muda
+		expect(s.formatarCalculo(fatos()).compra_comprador).toBeNull();
+	});
+
 	test('orçamento em aberto aguardando aprovação; vínculo direto; previsão vencida', () => {
 		const r = s.formatarCalculo(fatos({ compra_sit: 'EA', compra_data_pedido: null, origem_vinculo: 'V', previsao: '2026-11-01' }));
 		expect(r.compra.tipo).toBe('O');

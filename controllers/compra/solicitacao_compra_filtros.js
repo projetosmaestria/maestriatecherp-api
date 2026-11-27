@@ -193,6 +193,7 @@ function campos() {
 		},
 		compra_situacao: { rotulo: 'Situação do orçamento/pedido', grupo: 'Compra', tipo: 'lista', valorTexto: true, sql: 'u.compra_sit', semValor: '(u.orc = 0)' },
 		compra_fornecedor: { rotulo: 'Fornecedor do orçamento/pedido', grupo: 'Compra', tipo: 'texto', sql: 'u.compra_fornecedor_nome' },
+		compra_comprador: { rotulo: 'Comprador do orçamento/pedido', grupo: 'Compra', tipo: 'texto', sql: 'u.compra_comprador_nome' },
 		compra_vinculo_direto: { rotulo: 'Vinculada direto ao orçamento/pedido (sem cotação)', grupo: 'Compra', tipo: 'sn', sql: "IF(u.origem_vinculo = 'V', 'S', 'N')" },
 		previsao_entrega: {
 			rotulo: 'Previsão de entrega', grupo: 'Compra', tipo: 'data', sql: "IF(u.sc = 'C', u.previsao, NULL)",
@@ -238,6 +239,7 @@ function colunas() {
 		compra_tipo: { rotulo: 'Orçamento ou pedido', grupo: 'Compra', tipo: 'texto', dado: 'compra_tipo', ordem: 'compra_tipo' },
 		compra_situacao: { rotulo: 'Situação do orçamento/pedido', grupo: 'Compra', tipo: 'texto', dado: 'compra_situacao', ordem: 'compra_situacao' },
 		compra_fornecedor: { rotulo: 'Fornecedor da compra', grupo: 'Compra', tipo: 'texto', dado: 'compra_fornecedor', ordem: 'compra_fornecedor' },
+		compra_comprador: { rotulo: 'Comprador', grupo: 'Compra', tipo: 'texto', dado: 'compra_comprador', ordem: 'compra_comprador' },
 		qtde_recebida: { rotulo: 'Recebido (X de Y)', grupo: 'Compra', tipo: 'recebido', dado: 'qtde_recebida', ordem: 'qtde_recebida' },
 		nota_entrada: { rotulo: 'Nota de entrada', grupo: 'Faturamento', tipo: 'texto', dado: 'nota_entrada', ordem: 'nota_entrada' },
 		data_atendimento: { rotulo: 'Atendida em', grupo: 'Faturamento', tipo: 'data', dado: 'data_atendimento', ordem: 'data_atendimento' },
