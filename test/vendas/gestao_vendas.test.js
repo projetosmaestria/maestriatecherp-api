@@ -1,0 +1,176 @@
+/*
+ * Testes da Gestão de Vendas (services/vendas/gestao_vendas): tags e escape dos modelos de e-mail, cadastros simples
+ * (Catálogos/Frotas), lotes (gravação por diferença), layout das etiquetas e o envio do e-mail personalizado com um
+ * servidor de e-mail falso. Leitura e gravação também foram testadas nos bancos reais (gravação em transação desfeita;
+ * nenhum e-mail enviado).
+ * Rodar: npx jest test/vendas/gestao_vendas
+ */
+jest.mock('../../databases/sq_financeiro', () => ({ escape: (v) => `'${v}'`, query: jest.fn(), transaction: (fn) => fn('TR') }));
+jest.mock('../../utils/banco_empresa', () => ({ banco: (n) => n, prefixo: () => 'x', multiEmpresa: () => false, config: () => '', porEmpresa: (f) => { const v = f(); return () => v; } }));
+
+const regras = require('../../services/vendas/gestao_vendas/modelo_email_regras');
+
+describe('modelos de e-mail: escape e tags', () => {
+	test('escape do desktop (" e \\) ida e volta', () => {
+		const t = 'Olá "cliente" C:\\pasta';
+		expect(regras.escapar(t)).toBe('Olá ¤cliente¤ C:¥pasta');
+		expect(regras.desfazerEscape(regras.escapar(t))).toBe(t);
+	});
+	test('blob em Windows-1252 como o desktop (ida e volta; fora do cp1252 vira ?)', () => {
+		const buf = regras.paraCp1252('Ação — »C1[000] “x” € 漢');
+		expect([...buf.slice(1, 3)]).toEqual([0xE7, 0xE3]);
+		expect(buf.includes(0x97) && buf.includes(0xBB) && buf.includes(0x80)).toBe(true);
+		expect(regras.deCp1252(buf)).toBe('Ação — »C1[000] “x” € ?');
+		expect(regras.deCp1252('texto')).toBe('texto');
+	});
+	test('tags com largura 0 (inteira) e com largura (cortada/completada); desconhecidas ficam', () => {
+		const v = regras.valores({ empresa: { razao_social: 'EMPRESA X', endereco: 'RUA A', numero: '10', complemento: 'SALA 2' }, cliente: { nome: 'JOSE DA SILVA', email: 'j@x.com' }, hoje: '2026-11-28' });
+		expect(v.E4).toBe('RUA A, 10 - SALA 2');
+		expect(regras.aplicar('Prezado »C1[000], da »E1[000].', v)).toBe('Prezado JOSE DA SILVA, da EMPRESA X.');
+		expect(regras.aplicar('[»C1[004]]', v)).toBe('[JOSE]');
+		expect(regras.aplicar('[»E1[012]]', v)).toBe('[EMPRESA X   ]');
+		expect(regras.aplicar('»X2[000]', v)).toBe('28 DE NOVEMBRO DE 2026');
+		expect(regras.aplicar('Valor »G2[000] e »D0[000]', v)).toBe('Valor »G2[000] e j@x.com');
+		expect(regras.semValor('»G2[000] »C1[000] »N0[000]')).toEqual(['G2', 'N0']);
+		expect(regras.tag('C1', 30)).toBe('»C1[030]');
+	});
+});
+
+describe('cadastros simples (Catálogos e Frotas)', () => {
+	let b;
+	let simples;
+	let estado;
+	beforeEach(() => {
+		jest.resetModules();
+		b = require('../../services/financeiro/baixa/banco');
+		simples = require('../../services/vendas/gestao_vendas/cadastro_simples');
+		estado = { linhas: { 5: { id: 5, descricao: 'CATALOGO A', ativo: 'S', data_cadastro: '2026-01-01' } }, repetida: null, usos: 0, sql: [] };
+		jest.spyOn(b, 'emTransacao').mockImplementation((tr, fn) => fn('TR'));
+		jest.spyOn(b, 'consultar').mockImplementation(async (sql, p) => {
+			if (/UPPER\(TRIM\(DESCRICAO\)\)/.test(sql)) return estado.repetida ? [{ id: estado.repetida }] : [];
+			if (/COUNT\(\*\) n/.test(sql)) return [{ n: estado.usos }];
+			if (/WHERE x\.(ID|ID_FROTA) = :id/.test(sql)) return estado.linhas[p.id] ? [estado.linhas[p.id]] : [];
+			return [];
+		});
+		jest.spyOn(b, 'executar').mockImplementation(async (sql, p) => { estado.sql.push(sql); if (/^UPDATE/.test(sql.trim())) Object.assign(estado.linhas[p.id], { descricao: p.descricao, ativo: p.ativo }); return 1; });
+		jest.spyOn(b, 'inserir').mockImplementation(async (sql, p) => { estado.linhas[9] = { id: 9, descricao: p.descricao, ativo: p.ativo, data_cadastro: p.hoje }; return 9; });
+	});
+	afterEach(() => jest.restoreAllMocks());
+
+	test('validação: descrição sem espaços, maiúscula, obrigatória e até 100', () => {
+		expect(simples.catalogos.validar({ descricao: '  verão   2026 ', ativo: 'N' })).toMatchObject({ descricao: 'VERÃO 2026', ativo: 'N', problemas: [] });
+		expect(simples.catalogos.validar({ descricao: '   ' }).problemas).toEqual(['Informe a descrição.']);
+		expect(simples.frotas.validar({ descricao: 'x'.repeat(101) }).problemas[0]).toMatch(/100/);
+	});
+	test('novo, alterar e descrição repetida', async () => {
+		const n = await simples.catalogos.salvar(null, { descricao: 'novo' });
+		expect(n.depois).toMatchObject({ id: 9, descricao: 'NOVO', ativo: true });
+		const a = await simples.catalogos.salvar(5, { descricao: 'outro', ativo: false });
+		expect(a.antes.descricao).toBe('CATALOGO A');
+		expect(a.depois).toMatchObject({ descricao: 'OUTRO', ativo: false });
+		estado.repetida = 7;
+		await expect(simples.catalogos.salvar(5, { descricao: 'x' })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/código 7/) });
+	});
+	test('exclusão recusada quando em uso; permitida sem uso', async () => {
+		estado.usos = 3;
+		await expect(simples.catalogos.excluir(5)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/3 lotes/) });
+		estado.usos = 0;
+		await expect(simples.catalogos.excluir(5)).resolves.toMatchObject({ antes: { id: 5 } });
+		expect(estado.sql.some((s) => /DELETE FROM principal\.catalogos WHERE ID = :id/.test(s))).toBe(true);
+		await expect(simples.frotas.excluir(99)).rejects.toMatchObject({ status: 404 });
+	});
+});
+
+describe('lotes: gravação por diferença', () => {
+	let b;
+	let lotes;
+	let estado;
+	beforeEach(() => {
+		jest.resetModules();
+		b = require('../../services/financeiro/baixa/banco');
+		lotes = require('../../services/vendas/gestao_vendas/lotes');
+		estado = {
+			lote: { id: 3, catalogo: 1, usuario: 7, clientes: 0, enviados: 0 },
+			itens: [{ linha: 11, cliente: 100, contato: 1000, enviou: 'S' }, { linha: 12, cliente: 101, contato: 1010, enviou: 'N' }],
+			validos: [{ cliente: 102, contato: 1020 }], exec: [],
+		};
+		jest.spyOn(b, 'emTransacao').mockImplementation((tr, fn) => fn('TR'));
+		jest.spyOn(b, 'consultar').mockImplementation(async (sql, p) => {
+			if (/FROM principal\.catalogos_lote l/.test(sql) && /l\.ID_LOTE = :id/.test(sql)) return [estado.lote];
+			if (/FROM principal\.catalogos_lista_clientes lc/.test(sql)) return estado.itens;
+			if (/FROM principal\.catalogos WHERE ID/.test(sql)) return [{ ID: 1, ATIVO: 'S' }];
+			if (/FROM publico\.cad_vend WHERE CODIGO/.test(sql)) return [{ CODIGO: 7 }];
+			if (/RECEBER_CATALOGO = 'S' AND cc\.CODIGO IN/.test(sql)) return estado.validos;
+			return [];
+		});
+		jest.spyOn(b, 'executar').mockImplementation(async (sql, p) => { estado.exec.push({ sql, p }); return 1; });
+		jest.spyOn(b, 'inserir').mockImplementation(async () => 50);
+	});
+	afterEach(() => jest.restoreAllMocks());
+
+	test('alterar mantém quem fica (e o envio), tira quem saiu e inclui os novos', async () => {
+		const r = await lotes.salvar(3, { catalogo: 1, vendedor: 7, itens: [{ cliente: 100, contato: 1000 }, { cliente: 102, contato: 1020 }, { cliente: 102, contato: 1020 }] }, { usuario: 7, todos: false });
+		expect(r).toMatchObject({ id: 3, entraram: 1, sairam: 1, total: 2 });
+		expect(estado.exec.find((e) => /DELETE FROM principal\.catalogos_lista_clientes WHERE LIG_ID_LOTE = :id AND ID IN/.test(e.sql)).p.linhas).toEqual([12]);
+		expect(estado.exec.filter((e) => /INSERT INTO principal\.catalogos_lista_clientes/.test(e.sql)).map((e) => e.p)).toEqual([{ id: 3, cliente: 102, contato: 1020 }]);
+	});
+	test('recusas: lista vazia, sem vendedor, contato que não recebe catálogo, lote de outro usuário', async () => {
+		await expect(lotes.salvar(null, { catalogo: 1, vendedor: 0, itens: [] }, { usuario: 7 })).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/vendedor.*lista de clientes está vazia/) });
+		estado.validos = [];
+		await expect(lotes.salvar(3, { catalogo: 1, vendedor: 7, itens: [{ cliente: 102, contato: 1020 }] }, { usuario: 7 })).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/receber catálogo/) });
+		await expect(lotes.salvar(3, { catalogo: 1, vendedor: 7, itens: [{ cliente: 100, contato: 1000 }] }, { usuario: 8, todos: false })).rejects.toMatchObject({ status: 404 });
+	});
+	test('exclusão apaga a lista e o lote', async () => {
+		await lotes.excluir(3, { usuario: 7, todos: false });
+		expect(estado.exec.map((e) => e.sql)).toEqual([expect.stringMatching(/DELETE FROM principal\.catalogos_lista_clientes WHERE LIG_ID_LOTE/), expect.stringMatching(/DELETE FROM principal\.catalogos_lote WHERE ID_LOTE/)]);
+	});
+});
+
+describe('etiquetas do lote', () => {
+	test('layout de endereço cabe na etiqueta', () => {
+		const { layoutEndereco } = require('../../services/vendas/gestao_vendas/etiquetas_lote');
+		const gabaritos = require('../../services/etiquetas/gabaritos');
+		const midia = gabaritos.midia('PIMACO_6180');
+		const l = layoutEndereco(midia);
+		expect(l.elementos.map((e) => e.texto)).toEqual(['{cliente.nome}', 'A/C {contato.nome}', '{cliente.endereco}', '{cliente.bairro}', '{cliente.cep}  {cliente.cidade_uf}']);
+		for (const e of l.elementos) expect(e.y + e.altura).toBeLessThanOrEqual(midia.etiqueta.altura + 0.01);
+	});
+});
+
+describe('e-mail personalizado', () => {
+	let email;
+	let b;
+	beforeEach(() => {
+		jest.resetModules();
+		b = require('../../services/financeiro/baixa/banco');
+		jest.spyOn(b, 'consultar').mockImplementation(async (sql) => {
+			if (/FROM publico\.cad_clie WHERE CODIGO/.test(sql)) return [{ codigo: 50, nome: 'CLIENTE TESTE', email: 'teste@exemplo.com' }];
+			if (/FROM publico\.cli_cont WHERE CLIENTE/.test(sql)) return [{ sequencia: 1, nome: 'COMPRAS', email: 'compras@exemplo.com' }];
+			return [];
+		});
+		email = require('../../services/vendas/gestao_vendas/email_personalizado');
+	});
+	afterEach(() => jest.restoreAllMocks());
+
+	const corpo = { empresa: 1, cliente: 50, para: 'Teste@Exemplo.com; compras@exemplo.com', assunto: 'Oferta', mensagem: 'Olá', formato: 'M' };
+	test('validação: empresa liberada, destinatário, assunto, anexos', () => {
+		expect(email.validar(corpo, { empresas: [1] }).problemas).toEqual([]);
+		expect(email.validar(corpo, { empresas: [1] }).d.para).toEqual(['teste@exemplo.com', 'compras@exemplo.com']);
+		const ruim = email.validar({ ...corpo, empresa: 2, para: 'x@', assunto: '', anexos: Array.from({ length: 6 }, () => ({ nome: 'a', conteudo: 'YQ==' })) }, { empresas: [1] });
+		expect(ruim.problemas.join(' ')).toMatch(/não está liberada.*E-mail inválido.*Assunto em branco.*Máximo 5 anexos/);
+	});
+	test('envia pelo servidor falso: texto com assinatura (formato M) e anexos', async () => {
+		const enviados = [];
+		const falso = { smtpFinanceiro: async () => ({ transporte: {}, de: {}, assinatura: '' }), enviar: async (smtp, m) => { enviados.push(m); return { ok: true }; } };
+		const r = await email.enviar({ ...corpo, anexos: [{ nome: 'tabela.pdf', tipo: 'application/pdf', conteudo: Buffer.from('PDF').toString('base64') }] }, { empresas: [1] }, falso);
+		expect(r.texto_log).toBe('Enviado e-mail para o cliente CLIENTE TESTE');
+		expect(enviados[0]).toMatchObject({ para: 'teste@exemplo.com, compras@exemplo.com', assunto: 'Oferta', texto: 'Olá' });
+		expect(enviados[0].anexos[0].content.toString()).toBe('PDF');
+		await email.enviar({ ...corpo, formato: 'H', mensagem: '<p>Olá</p>' }, { empresas: [1] }, falso);
+		expect(enviados[1]).toMatchObject({ html: '<p>Olá</p>' });
+	});
+	test('servidor sem configuração e recusa do envio viram erro', async () => {
+		await expect(email.enviar(corpo, { empresas: [1] }, { smtpFinanceiro: async () => ({ erro: 'sem servidor' }) })).rejects.toMatchObject({ status: 422, message: 'sem servidor' });
+		await expect(email.enviar(corpo, { empresas: [1] }, { smtpFinanceiro: async () => ({}), enviar: async () => ({ ok: false, erro: 'recusado' }) })).rejects.toMatchObject({ status: 502 });
+	});
+});

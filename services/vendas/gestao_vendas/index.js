@@ -1,0 +1,19 @@
+/*
+ * Venda e Faturamento > Gestão de Vendas (SAX desktop: pasta GESTAOVENDAS e o modelo de e-mail de _Shared).
+ *   tabelas.js              permissões (477, 479, 480, 481, 484), destinatários, formatos, endereços e limites
+ *   cadastro_simples.js     Catálogos e Frotas (código, descrição, ativo), com detalhe e conferência de uso
+ *   lotes.js                Catálogos - Lotes: lista, detalhe, contatos que recebem catálogo, gravação e exclusão
+ *   etiquetas_lote.js       etiquetas de endereço dos clientes do lote (PDF) e a marcação do envio
+ *   modelo_email_regras.js  escape do desktop e tags »XX[nnn] dos modelos (puras)
+ *   modelos_email.js        Configuração Modelo Email
+ *   email_personalizado.js  Enviar Email Personalizado (servidor do e-mail do financeiro da empresa)
+ */
+const tabelas = require('./tabelas');
+const simples = require('./cadastro_simples');
+const lotes = require('./lotes');
+const etiquetas = require('./etiquetas_lote');
+const regrasEmail = require('./modelo_email_regras');
+const modelos = require('./modelos_email');
+const email = require('./email_personalizado');
+
+module.exports = { tabelas, catalogos: simples.catalogos, frotas: simples.frotas, lotes, etiquetas, regrasEmail, modelos, email };

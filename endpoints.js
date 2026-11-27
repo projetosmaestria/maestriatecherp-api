@@ -82,6 +82,7 @@ module.exports = function (app) {
     app.use('/planilha_servicos', require('./routes/vendas/planilha_servicos'));
     app.use('/importacao_produtos', require('./routes/vendas/importacao_produtos'));
     app.use('/parametros_gestao_vendas', require('./routes/vendas/parametros_gestao_vendas'));
+    app.use('/gestao_vendas', require('./routes/vendas/gestao_vendas'));
     app.use('/pre_lista_postagem', require('./routes/vendas/pre_lista_postagem'));
     app.use('/pesagem', require('./routes/vendas/pesagem'));
     app.use('/separacao_faturamento', require('./routes/vendas/separacao_faturamento'));
