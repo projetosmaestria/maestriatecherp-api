@@ -334,6 +334,12 @@ async function listar(req, res, { solicitante = 0, permissoesNaResposta = true }
 		if (servico > 0) { tipos = tipos.filter((t) => t === 'S'); filtros.push('u.item = :servico'); valores.servico = servico; }
 		if (!tipos.length) tipos = ['P'];
 		if (req.query.sem_cadastro === 'S') filtros.push("(u.tipo = 'N' OR (u.tipo = 'S' AND u.nao_cadastrado = 'S'))");
+		// Visão por grupo: só as solicitações de um grupo ("P:12" grupo de produto, "P:0" sem grupo, "S:3" grupo de serviço)
+		const grupoPedido = String(req.query.grupo || '').toUpperCase().match(/^([PS]):(\d+)$/);
+		if (grupoPedido) {
+			valores.grupoFiltro = Number(grupoPedido[2]);
+			filtros.push(grupoPedido[1] === 'P' ? "(u.tipo IN ('P', 'N') AND COALESCE(u.grupo_produto, 0) = :grupoFiltro)" : "(u.tipo = 'S' AND COALESCE(u.grupo_servico, 0) = :grupoFiltro)");
+		}
 		if (req.query.em_cotacao === 'S') filtros.push(S.emCotacaoU());
 		if (req.query.em_cotacao === 'N') filtros.push(`NOT ${S.emCotacaoU()}`);
 		if (regras.dataValida(req.query.data_inicio)) { filtros.push('u.data >= :dataInicio'); valores.dataInicio = req.query.data_inicio; }
@@ -367,6 +373,7 @@ async function listar(req, res, { solicitante = 0, permissoesNaResposta = true }
 			LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = u.solicitante AND u.solicitante > 0
 			LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = u.filial`;
 
+		if (req.query.agrupar === 'grupo') return res.json(await agruparPorGrupo(de, onde, valores));
 		const [{ total }] = await consultar(`SELECT COUNT(*) AS total FROM ${de} WHERE ${onde}`, valores);
 		if (req.query.somente_total === '1') return res.json({ total: Number(total) });
 		const linhas = await consultar(`
@@ -380,6 +387,43 @@ async function listar(req, res, { solicitante = 0, permissoesNaResposta = true }
 		if (permissoesNaResposta) dados.permissoes = await permissoesDoUsuario(req);
 		res.json(dados);
 	}
+}
+
+/**
+ * Visão por grupo da listagem (agrupar=grupo): os mesmos filtros, somados por grupo do produto (produtos do cadastro e sem
+ * cadastro; "Sem grupo" quando o produto não tem) ou do serviço. Cada grupo: chave (para o filtro grupo=), nome, quantidade
+ * de solicitações e de itens diferentes, contagem por situação calculada, data mais antiga e previsões vencidas.
+ */
+async function agruparPorGrupo(de, onde, valores) {
+	const tipoG = "IF(u.tipo = 'S', 'S', 'P')";
+	const codigoG = "IF(u.tipo = 'S', COALESCE(u.grupo_servico, 0), COALESCE(u.grupo_produto, 0))";
+	const linhas = await consultar(`
+		SELECT g.tipo, g.grupo, g.solicitacoes, g.itens, g.aguardando, g.em_compra, g.atendidas, g.rejeitadas, g.vencidas,
+		       DATE_FORMAT(g.mais_antiga, '%Y-%m-%d') AS mais_antiga,
+		       IF(g.tipo = 'S', (SELECT TRIM(gs.NOME) FROM ${P()}_publico.cad_sgru gs WHERE gs.CODIGO = g.grupo AND g.grupo > 0),
+		          (SELECT TRIM(gp.NOME) FROM ${P()}_publico.cad_pgru gp WHERE gp.CODIGO = g.grupo AND g.grupo > 0)) AS nome
+		  FROM (SELECT ${tipoG} AS tipo, ${codigoG} AS grupo, COUNT(*) AS solicitacoes,
+		               COUNT(DISTINCT CONCAT(u.tipo, '-', IF(u.item > 0, u.item, CONCAT('n', u.codigo)))) AS itens,
+		               SUM(u.sc = 'W') AS aguardando, SUM(u.sc = 'C') AS em_compra, SUM(u.sc = 'A') AS atendidas, SUM(u.sc = 'R') AS rejeitadas,
+		               SUM(u.sc IN ('W', 'C') AND u.data_esperada > '1900-01-01' AND u.data_esperada < CURDATE()) AS vencidas,
+		               MIN(u.data) AS mais_antiga
+		          FROM ${de}
+		         WHERE ${onde}
+		         GROUP BY tipo, grupo) g
+		 ORDER BY g.tipo = 'S', g.grupo = 0, nome, g.grupo`, valores);
+	const n = (v) => Number(v) || 0;
+	const data = linhas.map((l) => ({
+		chave: `${l.tipo}:${n(l.grupo)}`,
+		tipo: l.tipo === 'S' ? 'servico' : 'produto',
+		grupo: n(l.grupo),
+		nome: l.nome || (n(l.grupo) ? `Grupo ${n(l.grupo)}` : (l.tipo === 'S' ? 'Serviços sem grupo' : 'Produtos sem grupo')),
+		solicitacoes: n(l.solicitacoes),
+		itens: n(l.itens),
+		situacoes: { W: n(l.aguardando), C: n(l.em_compra), A: n(l.atendidas), R: n(l.rejeitadas) },
+		vencidas: n(l.vencidas),
+		mais_antiga: l.mais_antiga || null,
+	}));
+	return { total: data.length, solicitacoes: data.reduce((s, g) => s + g.solicitacoes, 0), data };
 }
 
 /* ---------- Leitura ---------- */
