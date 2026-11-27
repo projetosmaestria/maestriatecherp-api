@@ -88,3 +88,94 @@ describe('gravação', () => {
 		await expect(gravacao.retirarDaIntegracao([], {})).rejects.toMatchObject({ status: 422 });
 	});
 });
+
+describe('rotas de gravação (nova, alterar, excluir e retirar da integração)', () => {
+	let controller;
+	let gravacao;
+	let auditoria;
+	let pode;
+	const resposta = () => {
+		const res = { statusCode: 200, corpo: null };
+		res.status = (c) => { res.statusCode = c; return res; };
+		res.json = (j) => { res.corpo = j; return res; };
+		return res;
+	};
+	const pedir = async (fn, req = {}) => {
+		const res = resposta();
+		await fn({ userId: 9, params: { id: '77' }, body: { etiquetas: ['OJ3BR'] }, query: {}, headers: {}, ...req }, res);
+		return res;
+	};
+	const escrita = () => [controller.novo, controller.alterar, controller.excluir, controller.retirarDaIntegracao];
+
+	beforeEach(() => {
+		jest.resetModules();
+		pode = true;
+		jest.doMock('../../utils/helper.util', () => ({ verificarPermissao: jest.fn(async () => pode) }));
+		jest.doMock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}), logDesktop: jest.fn(async () => {}) }));
+		jest.doMock('../../utils/filiais_usuario', () => ({ condicao: jest.fn(async (req, campo) => `${campo} IN (1)`) }));
+		jest.doMock('../../services/vendas/pre_lista_postagem/consulta', () => ({ lerEtiquetas: jest.fn(async (w, { ids }) => ids.map((id) => ({ codigo: `OJ${id}BR` }))) }));
+		jest.doMock('../../services/vendas/pre_lista_postagem/gravacao', () => ({
+			salvar: jest.fn(async (id) => (id ? { id: 77, antes: { itens: [1] }, depois: { itens: [3] } } : { id: 78, antes: null, depois: { itens: [3] } })),
+			excluir: jest.fn(async () => ({ antes: { id: 77 }, itens: [{ codigo: 'OJ1BR' }] })),
+			retirarDaIntegracao: jest.fn(async () => ({ etiquetas: [{ codigo: 'OJ3BR' }] })),
+		}));
+		controller = require('../../controllers/vendas/pre_lista_postagem');
+		gravacao = require('../../services/vendas/pre_lista_postagem/gravacao');
+		auditoria = require('../../utils/auditoria');
+	});
+
+	test('sem a permissão 433.20: 403 com o caminho, sem gravar nem registrar', async () => {
+		pode = false;
+		for (const fn of escrita()) {
+			const res = await pedir(fn);
+			expect(res.statusCode).toBe(403);
+			expect(res.corpo).toMatchObject({ permissao: '433.20' });
+			expect(res.corpo.message).toMatch(/433 - Integrações SAX/);
+		}
+		expect(Object.values(gravacao).every((f) => !f.mock.calls.length)).toBe(true);
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+		expect(auditoria.logDesktop).not.toHaveBeenCalled();
+	});
+
+	test('422 e 409 da gravação chegam à tela, sem auditoria', async () => {
+		const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
+		gravacao.salvar.mockRejectedValueOnce(new ErroBaixa(422, 'Nenhuma etiqueta de rastreio foi selecionada.'));
+		let res = await pedir(controller.novo, { body: { etiquetas: [] } });
+		expect([res.statusCode, res.corpo.message]).toEqual([422, 'Nenhuma etiqueta de rastreio foi selecionada.']);
+		gravacao.excluir.mockRejectedValueOnce(new ErroBaixa(409, 'A pré-lista selecionada já foi fechada e não pode ser excluída.'));
+		res = await pedir(controller.excluir);
+		expect(res.statusCode).toBe(409);
+		gravacao.retirarDaIntegracao.mockRejectedValueOnce(new ErroBaixa(409, 'Só etiquetas disponíveis (sem pré-lista) saem da integração. Recusadas: OJ1BR.'));
+		res = await pedir(controller.retirarDaIntegracao);
+		expect(res.statusCode).toBe(409);
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+		expect(auditoria.logDesktop).not.toHaveBeenCalled();
+	});
+
+	test('só nas empresas liberadas ao usuário: a gravação recebe a condição das filiais (pré-lista de outra filial: 404)', async () => {
+		await pedir(controller.alterar);
+		expect(gravacao.salvar).toHaveBeenCalledWith('77', ['OJ3BR'], { filiais: 'nf.FILIAL IN (1)' });
+		await pedir(controller.retirarDaIntegracao);
+		expect(gravacao.retirarDaIntegracao).toHaveBeenCalledWith(['OJ3BR'], { filiais: 'nf.FILIAL IN (1)' });
+		const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
+		gravacao.excluir.mockRejectedValueOnce(new ErroBaixa(404, 'Pré-lista não encontrada.'));
+		expect((await pedir(controller.excluir)).statusCode).toBe(404);
+	});
+
+	test('auditoria: inclusão, alteração e exclusão com as etiquetas; retirada no log do desktop', async () => {
+		let res = await pedir(controller.novo);
+		expect(res.statusCode).toBe(201);
+		expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+			tabela: 'pre_lista_postagem_objetos', registroId: 78, acao: 'I', antes: {}, depois: { etiquetas: 'OJ3BR' },
+		}));
+		res = await pedir(controller.alterar);
+		expect(res.statusCode).toBe(200);
+		expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+			registroId: 77, acao: 'A', antes: { etiquetas: 'OJ1BR' }, depois: { etiquetas: 'OJ3BR' },
+		}));
+		await pedir(controller.excluir);
+		expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ registroId: 77, acao: 'E', antes: { etiquetas: 'OJ1BR' } }));
+		await pedir(controller.retirarDaIntegracao);
+		expect(auditoria.logDesktop).toHaveBeenCalledWith(expect.anything(), '5', expect.stringMatching(/removida das pré-lista de postagens dos correios OJ3BR$/));
+	});
+});

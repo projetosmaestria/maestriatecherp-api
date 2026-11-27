@@ -174,3 +174,138 @@ describe('e-mail personalizado', () => {
 		await expect(email.enviar(corpo, { empresas: [1] }, { smtpFinanceiro: async () => ({}), enviar: async () => ({ ok: false, erro: 'recusado' }) })).rejects.toMatchObject({ status: 502 });
 	});
 });
+
+describe('rotas de gravação (permissões, 422/409, empresas liberadas e auditoria)', () => {
+	let controller;
+	let gv;
+	let auditoria;
+	let permitidas;
+	const TODAS = ['479.01', '479.02', '479.03', '479.04', '481.01', '481.02', '481.03', '481.04', '480.01', '480.02', '480.03', '480.04', '480.06',
+		'484.01', '484.02', '484.03', '484.04', '477.03'];
+	const pedir = async (fn, req = {}) => {
+		const res = { statusCode: 200, corpo: null };
+		res.status = (c) => { res.statusCode = c; return res; };
+		res.json = (j) => { res.corpo = j; return res; };
+		await fn({ userId: 9, params: { id: '5' }, body: { descricao: 'X' }, query: {}, headers: {}, ...req }, res);
+		return res;
+	};
+	const simples = { id: 5, descricao: 'CATALOGO NATAL', ativo: true };
+	const lote = { id: 3, catalogo: 1, catalogo_nome: 'NATAL', usuario: 9, usuario_nome: 'ANA', clientes: 2 };
+	const modelo = { id: 4, descricao: 'BOAS VINDAS', empresa: 1, destinatario: 'C', formato: 'M', configuracao: 'Olá' };
+
+	beforeEach(() => {
+		jest.resetModules();
+		permitidas = new Set(TODAS);
+		jest.doMock('../../utils/helper.util', () => ({ verificarPermissao: jest.fn(async (p) => permitidas.has(p)) }));
+		jest.doMock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}), logDesktop: jest.fn(async () => {}) }));
+		jest.doMock('../../utils/filiais_usuario', () => ({ permitidas: jest.fn(async () => [1]), condicao: jest.fn(async (req, campo) => ` AND ${campo} IN (1)`) }));
+		const cadastro = () => ({
+			listar: jest.fn(async () => ({ data: [] })), detalhe: jest.fn(async () => simples),
+			salvar: jest.fn(async (id) => ({ antes: id ? { ...simples, ativo: false } : null, depois: simples })), excluir: jest.fn(async () => ({ antes: simples })),
+		});
+		jest.doMock('../../services/vendas/gestao_vendas', () => ({
+			tabelas: jest.requireActual('../../services/vendas/gestao_vendas/tabelas'),
+			catalogos: cadastro(), frotas: cadastro(),
+			lotes: {
+				salvar: jest.fn(async () => ({ id: 3, total: 2, entraram: 1, sairam: 1, antes: lote })), ler: jest.fn(async () => lote),
+				excluir: jest.fn(async () => ({ antes: lote })),
+			},
+			etiquetas: { gerar: jest.fn(async () => ({ lote: { id: 3, envio: null }, pdf: Buffer.from('%PDF'), etiquetas: 2, paginas: 1, marcados: 2, avisos: [] })) },
+			modelos: { salvar: jest.fn(async (id) => ({ antes: id ? { ...modelo, descricao: 'ANTIGO' } : null, depois: modelo })), excluir: jest.fn(async () => ({ antes: modelo })) },
+			email: {
+				enviar: jest.fn(async () => ({ para: 'teste@exemplo.com', cliente: { codigo: 50 }, texto_log: 'EMAIL PERSONALIZADO ENVIADO - Cliente: 50' })),
+				registrarContato: jest.fn(async () => {}),
+			},
+		}));
+		controller = require('../../controllers/vendas/gestao_vendas');
+		gv = require('../../services/vendas/gestao_vendas');
+		auditoria = require('../../utils/auditoria');
+	});
+
+	test('cada gravação exige a própria permissão: 403 com o código e o caminho, sem gravar nem registrar', async () => {
+		const casos = [
+			[controller.catalogos.novo, '479.02', gv.catalogos.salvar, '479 - GESTAO VENDAS: Catalogos'],
+			[controller.catalogos.alterar, '479.03', gv.catalogos.salvar],
+			[controller.catalogos.excluir, '479.04', gv.catalogos.excluir],
+			[controller.frotas.novo, '481.02', gv.frotas.salvar, '481 - GESTAO VENDAS: Frotas'],
+			[controller.frotas.alterar, '481.03', gv.frotas.salvar],
+			[controller.frotas.excluir, '481.04', gv.frotas.excluir],
+			[controller.lotes.novo, '480.02', gv.lotes.salvar, '480 - GESTAO VENDAS: Catalogos - Lotes'],
+			[controller.lotes.alterar, '480.03', gv.lotes.salvar],
+			[controller.lotes.excluir, '480.04', gv.lotes.excluir],
+			[controller.lotes.etiquetas, '480.06', gv.etiquetas.gerar],
+			[controller.modelos.novo, '484.02', gv.modelos.salvar, '484 - GESTAO VENDAS: Configuração Modelo Email'],
+			[controller.modelos.alterar, '484.03', gv.modelos.salvar],
+			[controller.modelos.excluir, '484.04', gv.modelos.excluir],
+			[controller.email.enviar, '477.03', gv.email.enviar, '477 - GESTAO VENDAS: Clientes'],
+		];
+		for (const [fn, codigo, gravacao, caminho] of casos) {
+			permitidas = new Set(TODAS.filter((p) => p !== codigo));
+			const res = await pedir(fn);
+			expect([codigo, res.statusCode, res.corpo.permissao]).toEqual([codigo, 403, codigo]);
+			if (caminho) expect(res.corpo.message).toContain(caminho);
+			expect(gravacao).not.toHaveBeenCalled();
+		}
+		// Sem a de consultar da tela, nem a gravação abre
+		permitidas = new Set(TODAS.filter((p) => p !== '479.01'));
+		expect((await pedir(controller.catalogos.novo)).corpo.permissao).toBe('479.01');
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+		expect(auditoria.logDesktop).not.toHaveBeenCalled();
+		expect(gv.email.registrarContato).not.toHaveBeenCalled();
+	});
+
+	test('422 e 409 dos serviços chegam à tela, sem auditoria', async () => {
+		const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
+		gv.catalogos.salvar.mockRejectedValueOnce(new ErroBaixa(422, 'Informe a descrição.'));
+		expect((await pedir(controller.catalogos.novo, { body: {} })).statusCode).toBe(422);
+		gv.frotas.excluir.mockRejectedValueOnce(new ErroBaixa(409, 'A frota está em uso e não pode ser excluída.'));
+		expect((await pedir(controller.frotas.excluir)).statusCode).toBe(409);
+		gv.lotes.salvar.mockRejectedValueOnce(new ErroBaixa(422, 'Inclua ao menos um cliente ou contato no lote.'));
+		expect((await pedir(controller.lotes.novo)).statusCode).toBe(422);
+		gv.modelos.salvar.mockRejectedValueOnce(new ErroBaixa(422, 'Informe a descrição do modelo.'));
+		const res = await pedir(controller.modelos.alterar);
+		expect([res.statusCode, res.corpo.message]).toEqual([422, 'Informe a descrição do modelo.']);
+		gv.email.enviar.mockRejectedValueOnce(new ErroBaixa(422, 'Informe o destinatário.'));
+		expect((await pedir(controller.email.enviar)).statusCode).toBe(422);
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+		expect(auditoria.logDesktop).not.toHaveBeenCalled();
+		expect(gv.email.registrarContato).not.toHaveBeenCalled();
+	});
+
+	test('empresas liberadas (modelos e e-mail) e lotes só do próprio usuário sem a 480.07', async () => {
+		await pedir(controller.modelos.alterar);
+		expect(gv.modelos.salvar).toHaveBeenCalledWith('5', expect.anything(), { filiais: ' AND m.LIG_ID_FILIAL IN (1)', empresas: [1] });
+		await pedir(controller.email.enviar);
+		expect(gv.email.enviar).toHaveBeenCalledWith(expect.anything(), { filiais: ' AND m.LIG_ID_FILIAL IN (1)', empresas: [1] });
+		await pedir(controller.lotes.excluir);
+		expect(gv.lotes.excluir).toHaveBeenCalledWith('5', { usuario: 9, todos: false });
+		permitidas.add('480.07');
+		await pedir(controller.lotes.excluir);
+		expect(gv.lotes.excluir).toHaveBeenLastCalledWith('5', { usuario: 9, todos: true });
+	});
+
+	test('auditoria: inclusão, alteração e exclusão; e-mail enviado no log do desktop e no contato do cliente', async () => {
+		let res = await pedir(controller.catalogos.novo);
+		expect(res.statusCode).toBe(201);
+		expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+			tabela: 'catalogos', registroId: 5, acao: 'I', antes: {}, depois: { descricao: 'CATALOGO NATAL', ativo: 'Sim' },
+		}));
+		await pedir(controller.catalogos.alterar);
+		expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ acao: 'A', antes: { descricao: 'CATALOGO NATAL', ativo: 'Não' } }));
+		await pedir(controller.catalogos.excluir);
+		expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ tabela: 'catalogos', acao: 'E', depois: {} }));
+		expect(auditoria.logDesktop).toHaveBeenLastCalledWith(expect.anything(), '5', 'CATÁLOGO - Cód.: 5 EXCLUÍDO');
+		await pedir(controller.lotes.excluir);
+		expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ tabela: 'catalogos_lote', registroId: 3, acao: 'E' }));
+		await pedir(controller.lotes.etiquetas);
+		expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ tabela: 'catalogos_lote', acao: 'A', antes: { envio: 'não enviado' } }));
+		await pedir(controller.modelos.novo);
+		expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+			tabela: 'configuracao_modelo_email', registroId: 4, acao: 'I', depois: expect.objectContaining({ destinatario: 'Clientes', formato: 'Texto' }),
+		}));
+		res = await pedir(controller.email.enviar);
+		expect(res.corpo).toMatchObject({ para: 'teste@exemplo.com' });
+		expect(auditoria.logDesktop).toHaveBeenLastCalledWith(expect.anything(), '6', 'EMAIL PERSONALIZADO ENVIADO - Cliente: 50');
+		expect(gv.email.registrarContato).toHaveBeenCalledWith({ cliente: 50, usuario: 9, texto: 'EMAIL PERSONALIZADO ENVIADO - Cliente: 50' });
+	});
+});

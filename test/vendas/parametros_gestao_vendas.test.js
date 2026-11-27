@@ -50,3 +50,66 @@ test('nada a gravar, inválido e tabela ausente', async () => {
 	b.consultar.mockRejectedValueOnce(Object.assign(new Error('x'), { original: { errno: 1146 } }));
 	await expect(servico.ler()).rejects.toMatchObject({ status: 409 });
 });
+
+describe('rota de gravação (PUT /parametros_gestao_vendas)', () => {
+	let controller;
+	let serv;
+	let auditoria;
+	let pode;
+	const pedir = async (fn, body = { qtde_minima_etiquetas: 12 }) => {
+		const res = { statusCode: 200, corpo: null };
+		res.status = (c) => { res.statusCode = c; return res; };
+		res.json = (j) => { res.corpo = j; return res; };
+		await fn({ userId: 9, params: {}, body, query: {}, headers: {} }, res);
+		return res;
+	};
+
+	beforeEach(() => {
+		jest.resetModules();
+		pode = true;
+		jest.doMock('../../utils/helper.util', () => ({ verificarPermissao: jest.fn(async () => pode) }));
+		jest.doMock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}), logDesktop: jest.fn(async () => {}) }));
+		jest.doMock('../../services/vendas/parametros_gestao_vendas', () => ({
+			...jest.requireActual('../../services/vendas/parametros_gestao_vendas'),
+			ler: jest.fn(async () => ({ id: 1, qtde_minima_etiquetas: 6, registrar_contato_venda: 'N' })),
+			gravar: jest.fn(async () => ({ antes: { id: 1, qtde_minima_etiquetas: 6, registrar_contato_venda: 'N' }, depois: { id: 1, qtde_minima_etiquetas: 12, registrar_contato_venda: 'S' } })),
+		}));
+		controller = require('../../controllers/vendas/parametros_gestao_vendas');
+		serv = require('../../services/vendas/parametros_gestao_vendas');
+		auditoria = require('../../utils/auditoria');
+	});
+
+	test('sem a permissão 709.01: 403 com o caminho, sem gravar nem registrar', async () => {
+		pode = false;
+		const res = await pedir(controller.gravar);
+		expect(res.statusCode).toBe(403);
+		expect(res.corpo).toMatchObject({ permissao: '709.01' });
+		expect(res.corpo.message).toMatch(/709 - Parâmetros/);
+		expect(serv.gravar).not.toHaveBeenCalled();
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+		expect((await pedir(controller.ler)).statusCode).toBe(403);
+	});
+
+	test('campos inválidos: 422 da validação, sem auditoria', async () => {
+		const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
+		serv.gravar.mockRejectedValueOnce(new ErroBaixa(422, 'Quantidade múltipla para impressão de etiquetas: informe um número inteiro de 0 a 9999.'));
+		const res = await pedir(controller.gravar, { qtde_minima_etiquetas: -1 });
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.message).toMatch(/número inteiro de 0 a 9999/);
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+	});
+
+	test('auditoria: alteração campo a campo, e inclusão quando ainda não havia linha', async () => {
+		let res = await pedir(controller.gravar);
+		expect(res.statusCode).toBe(200);
+		expect(res.corpo).toMatchObject({ qtde_minima_etiquetas: 12, gravado: true });
+		expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+			tabela: 'parametros_gestaovendas', registroId: 1, acao: 'A',
+			antes: { qtde_minima_etiquetas: '6', registrar_contato_venda: 'Não' }, depois: { qtde_minima_etiquetas: '12', registrar_contato_venda: 'Sim' },
+			rotulos: expect.objectContaining({ qtde_minima_etiquetas: 'Quantidade múltipla para impressão de etiquetas' }),
+		}));
+		serv.gravar.mockResolvedValueOnce({ antes: { id: 0, qtde_minima_etiquetas: 0, registrar_contato_venda: 'N' }, depois: { id: 1, qtde_minima_etiquetas: 12, registrar_contato_venda: 'N' } });
+		res = await pedir(controller.gravar);
+		expect(auditoria.registrar).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ acao: 'I', antes: {} }));
+	});
+});
