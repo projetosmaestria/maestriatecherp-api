@@ -691,6 +691,38 @@ async function saldoParaSaida({ produto, setor, fatorQtde = 1, filial = 0 }, opc
 	return { saldo: arred(linha.estoque / porUnidade), saldoSetor: linha.estoque, permiteNegativo: regra.permite };
 }
 
+/*
+ * Separação de Faturamento (services/vendas/separacao_faturamento, TForm_SeparFatur/TForm_SeparacaoFatur do desktop):
+ * quantidade separada e expedida dos itens do faturamento em mvto_produtos, nas linhas TIPO 'F' e 'ORIGEM' do mesmo
+ * item, como o desktop. Não mexem em saldo nem em lote; quem chama já travou o faturamento e os itens.
+ */
+
+/**
+ * Grava a quantidade separada (unidade base): `itens` [{ item, quantidade }] ou, com `tudo`, QTDE_SEPARADA = QUANTIDADE
+ * em todos os itens (separação automática da empresa no estorno da expedição).
+ */
+async function gravarSeparacaoFaturamento({ faturamento, itens = [], tudo = false }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const id = numero(faturamento);
+	if (!(id > 0)) throw new ErroEstoque(422, 'Faturamento não informado para gravar a separação.');
+	const onde = `TIPO IN ('F', 'ORIGEM') AND CHAVE_MVTO = :id`;
+	if (tudo) {
+		await amb.exec(`UPDATE ${amb.PRI}.mvto_produtos SET QTDE_SEPARADA = QUANTIDADE WHERE ${onde}`, { id });
+		return;
+	}
+	for (const i of itens) {
+		await amb.exec(`UPDATE ${amb.PRI}.mvto_produtos SET QTDE_SEPARADA = :q WHERE ${onde} AND ITEM = :item`, { q: numero(i.quantidade), id, item: numero(i.item) });
+	}
+}
+
+/** Zera a quantidade expedida dos itens do faturamento (estorno da situação da expedição). */
+async function zerarExpedicaoFaturamento({ faturamento }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const id = numero(faturamento);
+	if (!(id > 0)) throw new ErroEstoque(422, 'Faturamento não informado para estornar a expedição.');
+	await amb.exec(`UPDATE ${amb.PRI}.mvto_produtos SET QTDE_EXPEDIDA = 0 WHERE TIPO IN ('F', 'ORIGEM') AND CHAVE_MVTO = :id`, { id });
+}
+
 /** Resposta padrão do erro da rotina (422/409) para os controllers; devolve true quando tratou. */
 function responderErro(res, erro) {
 	if (!(erro instanceof ErroEstoque)) return false;
@@ -700,5 +732,6 @@ function responderErro(res, erro) {
 
 module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
+	gravarSeparacaoFaturamento, zerarExpedicaoFaturamento,
 	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, estornarLotesMontagem, apagarLotesMontagem, travarLinhas, saldoParaSaida, gravarLotesEmpenho, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };

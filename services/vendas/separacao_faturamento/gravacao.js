@@ -1,5 +1,6 @@
 const b = require('../../financeiro/baixa/banco');
 const { ErroBaixa } = b;
+const estoque = require('../../estoque/movimento');
 const consulta = require('./consulta');
 const regras = require('./regras');
 
@@ -32,11 +33,10 @@ async function separar(id, itens, ctx) {
 		if (!atuais.length) throw new ErroBaixa(422, 'O faturamento não tem produtos para separar.');
 		const plano = regras.planejarSeparacao(atuais, itens);
 		if (plano.erros.length) throw new ErroBaixa(422, plano.erros.join(' '));
-		for (const a of plano.alterados) {
-			// O desktop também atualiza a linha "ORIGEM" do mesmo item (quando existe)
-			await b.executar(`UPDATE ${b.PRI()}.mvto_produtos SET QTDE_SEPARADA = :q WHERE TIPO IN ('F', 'ORIGEM') AND CHAVE_MVTO = :id AND ITEM = :item`,
-				{ q: a.qtde_separada, id: fat.id, item: a.item }, tr);
-		}
+		// Pela rotina única de estoque (mvto_produtos); o desktop também atualiza a linha "ORIGEM" do mesmo item
+		await estoque.gravarSeparacaoFaturamento({
+			faturamento: fat.id, itens: plano.alterados.map((a) => ({ item: a.item, quantidade: a.qtde_separada })),
+		}, { transaction: tr });
 		let expedicoesRemovidas = [];
 		if (plano.situacao === 'N') {
 			expedicoesRemovidas = (await consulta.lerExpedicoes(fat.id, tr)).filter((e) => e.situacao === 'A').map((e) => e.codigo);
@@ -57,11 +57,11 @@ async function estornar(id, ctx) {
 		const expedicoes = await consulta.lerExpedicoes(fat.id, tr);
 		await consulta.lerItens(fat.id, tr, { travar: true });
 		await b.executar(`DELETE FROM ${b.PRI()}.fatur_exped WHERE FATUR = :id`, { id: fat.id }, tr);
-		await b.executar(`UPDATE ${b.PRI()}.mvto_produtos SET QTDE_EXPEDIDA = 0 WHERE TIPO IN ('F', 'ORIGEM') AND CHAVE_MVTO = :id`, { id: fat.id }, tr);
+		await estoque.zerarExpedicaoFaturamento({ faturamento: fat.id }, { transaction: tr });
 		await b.executar(`DELETE FROM ${b.PRI()}.prod_fatur_exped WHERE FATUR = :id`, { id: fat.id }, tr);
 		let situacao;
 		if (fat.separacao_automatica) {
-			await b.executar(`UPDATE ${b.PRI()}.mvto_produtos SET QTDE_SEPARADA = QUANTIDADE WHERE TIPO IN ('F', 'ORIGEM') AND CHAVE_MVTO = :id`, { id: fat.id }, tr);
+			await estoque.gravarSeparacaoFaturamento({ faturamento: fat.id, tudo: true }, { transaction: tr });
 			situacao = 'I';
 		} else {
 			situacao = regras.situacaoSeparacao(await consulta.lerItens(fat.id, tr));
