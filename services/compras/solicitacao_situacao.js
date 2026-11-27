@@ -96,6 +96,9 @@ const SQL = {
 		IF(k.DATA_RECEB > '1900-01-01', k.DATA_RECEB, NULL) AS previsao, TIME_FORMAT(k.HORA_RECEB, '%H:%i') AS previsao_hora,
 		IF(k.CODIGO IS NULL, NULL, (SELECT CONVERT(IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-z]', TRIM(f.NOME_FANTASIA), TRIM(f.RAZAO_SOCIAL)) USING utf8mb4)
 			FROM ${P()}_publico.cad_forn f WHERE f.CODIGO = k.FORNECEDOR)) AS compra_fornecedor_nome,
+		IF(k.CODIGO IS NULL OR IFNULL(k.COMPRADOR, 0) = 0, NULL, k.COMPRADOR) AS compra_comprador,
+		IF(k.CODIGO IS NULL OR IFNULL(k.COMPRADOR, 0) = 0, NULL, (SELECT CONVERT(COALESCE(NULLIF(TRIM(v.NOME), ''), NULLIF(TRIM(v.APELIDO), '')) USING utf8mb4)
+			FROM ${P()}_publico.cad_vend v WHERE v.CODIGO = k.COMPRADOR)) AS compra_comprador_nome,
 		IF(u1.orc > 0, (SELECT COUNT(*) ${notas}), 0) AS notas,
 		IF(u1.orc > 0, (SELECT MAX(${SQL.dataNota()}) ${notas}), NULL) AS data_nota,
 		IF(u1.orc > 0, (SELECT CONCAT(nf.SERIE, '-', nf.NUMERO_NF) ${notas} ORDER BY ${SQL.dataNota()} DESC, nf.CODIGO DESC LIMIT 1), NULL) AS nota,
@@ -159,6 +162,9 @@ function formatarCalculo(l) {
 		filial: existe ? n(l.compra_filial) : null,
 		fornecedor: existe ? n(l.compra_fornecedor) || null : null,
 		fornecedor_nome: existe ? (l.compra_fornecedor_nome || '') : '',
+		// Comprador do orçamento/pedido (cad_comp.COMPRADOR, colaborador)
+		comprador: existe ? n(l.compra_comprador) || null : null,
+		comprador_nome: existe ? (l.compra_comprador_nome || '') : '',
 		data: dataIso(l.compra_data),
 		data_pedido: dataIso(l.compra_data_pedido),
 		previsao_entrega: existe ? dataIso(l.previsao) : null,
@@ -183,6 +189,7 @@ function formatarCalculo(l) {
 		compra_tipo: compra ? compra.tipo_nome : null,
 		compra_situacao: compra ? compra.situacao_nome : null,
 		compra_fornecedor: compra ? compra.fornecedor_nome || null : null,
+		compra_comprador: compra ? compra.comprador_nome || null : null,
 		previsao_entrega: compra && sc === 'C' ? compra.previsao_entrega : null,
 		nota_entrada: atendimento && atendimento.nota ? atendimento.nota : (compra && sc === 'C' && l.nota ? l.nota : null),
 		data_atendimento: atendimento ? atendimento.data : null,
@@ -205,13 +212,16 @@ const fixarHoje = (d) => { hojeFixo = d || null; };
 
 /** Linha secundária da situação: "pedido 8919 · entrega 17/06/2025", "orçamento 12100 · aguardando aprovação", "nota 4-45085 · 30/06/2025". */
 function linhaSituacao(sc, compra, atendimento, rotulo) {
-	if (sc === 'A' && atendimento && atendimento.por_nota) return `nota ${atendimento.nota || ''}${atendimento.data ? ` · ${dataBr(atendimento.data)}` : ''}`.trim();
+	if (sc === 'A' && atendimento && atendimento.por_nota) {
+		return `nota ${atendimento.nota || ''}${atendimento.data ? ` · ${dataBr(atendimento.data)}` : ''}${compra && compra.comprador_nome ? ` · comprador ${compra.comprador_nome}` : ''}`.trim();
+	}
 	if (sc === 'A') return 'marcada como atendida';
 	if (sc === 'C' && compra) {
 		const partes = [`${rotulo} ${compra.numero}`];
 		if (compra.tipo === 'O') partes.push(compra.situacao === 'EA' ? 'aguardando aprovação' : String(compra.situacao_nome || '').toLowerCase());
 		if (compra.previsao_entrega) partes.push(`entrega ${dataBr(compra.previsao_entrega)}`);
 		if (compra.quantidade_recebida > 0 && compra.quantidade_pedida) partes.push(`recebido ${qtdBr(compra.quantidade_recebida)} de ${qtdBr(compra.quantidade_pedida)}`);
+		if (compra.comprador_nome) partes.push(`comprador ${compra.comprador_nome}`);
 		return partes.join(' · ');
 	}
 	if (sc === 'W') return avisoCompra(sc, compra, rotulo) || '';

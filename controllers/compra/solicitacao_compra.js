@@ -102,6 +102,7 @@ async function exigirAlguma(req, res, chaves, acao) {
 // Colunas da subconsulta calculada (filtros.SQL.calculada) lidas por situacaoCalc.formatarCalculo
 const CAMPOS_CALCULO = `u.orc AS orc, u.origem_vinculo AS origem_vinculo, u.sc AS sc, u.compra_sit AS compra_sit, u.compra_existe AS compra_existe,
 	u.compra_filial AS compra_filial, u.compra_fornecedor AS compra_fornecedor, u.compra_fornecedor_nome AS compra_fornecedor_nome,
+	u.compra_comprador AS compra_comprador, u.compra_comprador_nome AS compra_comprador_nome,
 	DATE_FORMAT(u.compra_data_pedido, '%Y-%m-%d') AS compra_data_pedido, DATE_FORMAT(u.compra_data, '%Y-%m-%d') AS compra_data,
 	DATE_FORMAT(u.previsao, '%Y-%m-%d') AS previsao, u.previsao_hora AS previsao_hora, u.notas AS notas,
 	DATE_FORMAT(u.data_nota, '%Y-%m-%d') AS data_nota, u.nota AS nota, u.qtd_pedida AS qtd_pedida, u.qtd_faturada AS qtd_faturada,
@@ -171,6 +172,7 @@ const ORDENACOES = {
 	solicitante: 'solicitante_nome', data_expec_receb: 'u.data_esperada', empresa: 'u.filial', cotacao: 'cotacao_num',
 	situacao: 'u.sc', geracao: 'u.geracao', tipo: 'u.tipo',
 	compra_numero: 'u.orc', compra_tipo: 'u.compra_data_pedido', compra_situacao: 'u.compra_sit', compra_fornecedor: 'u.compra_fornecedor_nome',
+	compra_comprador: 'u.compra_comprador_nome',
 	previsao_entrega: "IF(u.sc = 'C', u.previsao, NULL)", nota_entrada: 'u.nota', data_atendimento: 'u.data_atendimento', qtde_recebida: 'u.qtd_faturada',
 };
 
@@ -241,7 +243,7 @@ function formatarListagem(l) {
 	const tipo = l.tipo === 'S' || l.tipo === 'N' ? l.tipo : 'P';
 	const cotacao = Number(l.cotacao_num) || 0;
 	const { cotacao_num, em_cotacao_sql, orc, origem_vinculo, sc, compra_sit, compra_existe, compra_filial, compra_fornecedor, compra_fornecedor_nome,
-		compra_data_pedido, compra_data, previsao, previsao_hora, notas, data_nota, nota, qtd_pedida, qtd_faturada, compra_unidade, ...resto } = l;
+		compra_comprador, compra_comprador_nome, compra_data_pedido, compra_data, previsao, previsao_hora, notas, data_nota, nota, qtd_pedida, qtd_faturada, compra_unidade, ...resto } = l;
 	return {
 		...resto,
 		...situacaoCalc.formatarCalculo(l),
