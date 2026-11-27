@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const fetch = require('node-fetch');
 const mysql = require('mysql2/promise');
 const acessoRestrito = require('./acesso_restrito');
 const empresasXkey = require('./empresa_cnpj');
@@ -9,10 +10,15 @@ const empresasXkey = require('./empresa_cnpj');
  * as empresas habilitadas no SaxWeb, um banco de cada vez.
  *
  * - Empresas: a lista do Acesso restrito da Xkey (saxweb_app/empresas, com o e-mail e a senha de quem pede); para cada
- *   CNPJ, o prefixo e o IP do banco pela consulta de sempre (empresa_cnpj.localizar → saxweb_app/banco), inclusive as de
- *   servidor próprio (url_node: o banco é atualizado pelo IP e prefixo da Xkey, como as do servidor da Xkey). Empresas
+ *   CNPJ, o prefixo e o IP do banco pela consulta de sempre (empresa_cnpj.localizar → saxweb_app/banco). Empresas
  *   no mesmo banco (mesmo servidor e prefixo) são atualizadas uma vez só. Com DB_LOCAL_HOST (desenvolvimento) o servidor
  *   é o de teste, como no resto da API.
+ * - Servidor próprio (url_node na Xkey): o IP da Xkey é o da rede interna do cliente (ex.: 192.168.10.251, ETIMEDOUT
+ *   daqui, 27/11/2026). Essas empresas são atualizadas pela API do cliente, depois das do servidor da Xkey, um cliente
+ *   por vez: POST <url_node>/atualizar_banco/iniciar { email, senha, cnpjs, remoto: true } (a API do cliente confere
+ *   o Acesso restrito na Xkey de novo e atualiza pelo IP, que lá dentro é alcançável) e o andamento é lido pelo GET com
+ *   a chave devolvida e copiado para a tela. A verificação faz o mesmo com /verificar. Com { remoto: true } a API
+ *   atualiza todas pelo IP (não chama a si mesma). A API do cliente precisa desta versão e do XKEYHOSTS_DB_* no .env.
  * - Scripts: a tabela versao_script_sax do cadastro central da Xkey (banco xkeyhosts17; conexão XKEYHOSTS_DB_*), as
  *   versões com versao_sax >= 1.5.3.0 (o mesmo corte do desktop), em ordem de versão. Em cada banco entram todas as que
  *   ainda não estão em <prefixo>_principal.versao_script_sax (como a caixa "Todas as versões" do desktop).
@@ -34,6 +40,9 @@ const TROCA_BANCOS = new RegExp(`\\bbanco_(${BANCOS.join('|')})\\b`, 'g');
 // Consulta da Xkey: no máximo uma a cada 1,2 s (o limite por IP é dividido com o login de todas as empresas)
 let ESPACO_CONSULTA_MS = 1200;
 let ESPERA_LIMITE_MS = 60 * 1000;
+// API do cliente (servidor próprio): consulta o andamento a cada 3 s; 10 falhas seguidas na consulta encerram o cliente
+let ESPERA_REMOTA_MS = 3000;
+const FALHAS_REMOTAS_MAX = 10;
 
 let tarefa = null;
 
@@ -251,23 +260,163 @@ function servidorDe(empresa) {
 	return { host, port: Number(process.env.DB_PORT) || 3306, user: process.env.DB_USER, password: process.env.DB_PASSWORD };
 }
 
-/** Prefixo e servidor do banco da empresa. A consulta que foi à Xkey (não veio do cache) espaça a próxima. */
-async function bancoDaEmpresa(cnpj) {
+/** Endereço da API do cliente (url_node) com a barra final; null quando a empresa é atualizada daqui, pelo IP. */
+function apiDoCliente(dados, remoto) {
+	if (remoto || process.env.DB_LOCAL_HOST || !dados.urlApi) return null;
+	return `${String(dados.urlApi).trim().replace(/\/+$/, '')}/`;
+}
+
+/**
+ * Banco da empresa: { prefixo, servidor } ou, no servidor próprio, { prefixo, api } (a API do cliente atualiza). A consulta
+ * que foi à Xkey (não veio do cache) espaça a próxima. `remoto`: chamada da API central nesta API do cliente.
+ */
+async function bancoDaEmpresa(cnpj, remoto = false) {
 	const inicio = Date.now();
 	const dados = await localizarComEspera(cnpj);
 	if (Date.now() - inicio > 30) await esperar(ESPACO_CONSULTA_MS);
-	return { prefixo: dados.prefixo, servidor: servidorDe(dados) };
+	const api = apiDoCliente(dados, remoto);
+	return api ? { prefixo: dados.prefixo, api, servidor: null } : { prefixo: dados.prefixo, api: null, servidor: servidorDe(dados) };
 }
 
-async function verificarTodas(v, lista, scripts) {
+/* ---------- servidor próprio: pela API do cliente ---------- */
+
+/** Chama a rota /atualizar_banco da API do cliente: POST com `corpo`, GET sem ele. Erros viram ErroAtualizacao. */
+async function chamarApiCliente(api, rota, { corpo = null, chave = null } = {}) {
+	let resposta;
+	try {
+		resposta = await fetch(`${api}atualizar_banco${rota}`, {
+			method: corpo ? 'POST' : 'GET',
+			headers: {
+				'Content-Type': 'application/json', Accept: 'application/json', 'ngrok-skip-browser-warning': '1',
+				...(chave ? { 'x-chave-atualizacao': chave } : {}),
+			},
+			body: corpo ? JSON.stringify(corpo) : undefined,
+			timeout: 30000,
+		});
+	} catch (erro) {
+		throw new ErroAtualizacao(`A API do cliente (${api}) não respondeu: ${erro.message}`, 503);
+	}
+	let json = null;
+	try { json = await resposta.json(); } catch (e) { /* resposta sem JSON */ }
+	if (!json || typeof json !== 'object') {
+		throw new ErroAtualizacao(`A API do cliente (${api}) não tem a atualização de banco (API desatualizada ou endereço errado; respondeu ${resposta.status}).`, 502);
+	}
+	if (!resposta.ok) throw new ErroAtualizacao(`API do cliente (${api}): ${json.message || `erro ${resposta.status}`}`, resposta.status);
+	return json;
+}
+
+const CAMPOS_REMOTOS = ['situacao', 'prefixo', 'servidor', 'versao_atual', 'versoes_aplicadas', 'ultima_aplicada', 'falhas_ignoradas', 'erro', 'mesmo_banco_de', 'inicio', 'fim'];
+const emAberto = (e) => e.situacao === 'aguardando' || e.situacao === 'atualizando';
+const porCnpj = (lista) => new Map(lista.map(([cnpj, valor]) => [empresasXkey.normalizarCnpj(cnpj), valor]));
+
+/** Copia para as empresas daqui o andamento delas na API do cliente (pelo CNPJ). */
+function copiarRemotas(grupo, remotas) {
+	const mapa = porCnpj((Array.isArray(remotas) ? remotas : []).map((r) => [r.cnpj, r]));
+	for (const e of grupo) {
+		const r = mapa.get(empresasXkey.normalizarCnpj(e.cnpj));
+		if (!r) continue;
+		for (const c of CAMPOS_REMOTOS) if (r[c] !== undefined) e[c] = r[c];
+	}
+}
+
+/** Último resultado de cada empresa do grupo na API do cliente (verificacao.bancos), pelo CNPJ. */
+const bancosRemotos = (s) => porCnpj(Object.entries((s && s.verificacao && s.verificacao.bancos) || {}));
+
+/**
+ * Atualiza as empresas de um cliente (`grupo`, mesmo url_node) pela API dele e acompanha até terminar. Parar daqui
+ * pede para parar lá. Falha na chamada vira erro das empresas que ainda não terminaram; a rotina segue.
+ */
+async function atualizarPelaApi(t, api, grupo, { email, senha }) {
+	for (const e of grupo) Object.assign(e, { situacao: 'atualizando', servidor: api, inicio: agora() });
+	t.atual = { cnpj: grupo[0].cnpj, nome: grupo[0].nome, etapa: `Atualizando pela API do cliente (${api})` };
+	let s = null;
+	try {
+		s = await chamarApiCliente(api, '/iniciar', { corpo: { email, senha, cnpjs: grupo.map((e) => e.cnpj), remoto: true } });
+		const { chave } = s;
+		let pediuParar = false;
+		let falhas = 0;
+		while (s.situacao === 'executando') {
+			copiarRemotas(grupo, s.empresas);
+			if (s.atual) t.atual = { cnpj: s.atual.cnpj, nome: s.atual.nome, etapa: `${s.atual.etapa} — pela API do cliente` };
+			if (t.parar && !pediuParar) {
+				pediuParar = true;
+				await chamarApiCliente(api, '/parar', { corpo: {}, chave }).catch(() => {});
+			}
+			await esperar(ESPERA_REMOTA_MS);
+			try {
+				s = await chamarApiCliente(api, '', { chave });
+				falhas = 0;
+			} catch (erro) {
+				falhas += 1;
+				if (falhas >= FALHAS_REMOTAS_MAX) throw erro;
+			}
+		}
+		copiarRemotas(grupo, s.empresas);
+		if (s.erro) for (const e of grupo.filter(emAberto)) Object.assign(e, { situacao: 'erro', erro: `API do cliente: ${s.erro}` });
+	} catch (erro) {
+		for (const e of grupo.filter(emAberto)) Object.assign(e, { situacao: 'erro', erro: erro.message || String(erro) });
+	}
+	const bancos = bancosRemotos(s);
+	for (const e of grupo) {
+		if (emAberto(e)) Object.assign(e, t.parar ? { situacao: 'parado' } : { situacao: 'erro', erro: 'A API do cliente não atualizou esta empresa.' });
+		Object.assign(e, { fim: e.fim || agora(), versao_atual: null });
+		const r = bancos.get(empresasXkey.normalizarCnpj(e.cnpj));
+		if (r) anotar(e.cnpj, { ...r, servidor: r.servidor || api });
+		else if (e.situacao === 'atualizado' || e.situacao === 'ja_atualizado' || e.situacao === 'mesmo_banco') anotar(e.cnpj, { situacao: 'em_dia', pendentes: 0, prefixo: e.prefixo, servidor: api });
+		else if (e.situacao === 'erro') anotar(e.cnpj, { situacao: 'erro', pendentes: 0, prefixo: e.prefixo, servidor: api, erro: e.erro });
+	}
+}
+
+/** Verificação das empresas de um cliente pela API dele (só confere, como a daqui). */
+async function verificarPelaApi(v, api, grupo, { email, senha }) {
+	v.atual = { cnpj: grupo[0].cnpj, nome: grupo[0].nome };
+	const comErro = (mensagem) => grupo.forEach((e) => anotar(e.cnpj, { situacao: 'erro', pendentes: 0, servidor: api, erro: mensagem }));
+	try {
+		let s = await chamarApiCliente(api, '/verificar', { corpo: { email, senha, cnpjs: grupo.map((e) => e.cnpj), remoto: true } });
+		const { chave } = s;
+		let falhas = 0;
+		while (s.verificacao && s.verificacao.situacao === 'executando' && !v.parar) {
+			await esperar(ESPERA_REMOTA_MS);
+			try {
+				s = await chamarApiCliente(api, '', { chave });
+				falhas = 0;
+			} catch (erro) {
+				falhas += 1;
+				if (falhas >= FALHAS_REMOTAS_MAX) throw erro;
+			}
+		}
+		const bancos = bancosRemotos(s);
+		for (const e of grupo) {
+			const r = bancos.get(empresasXkey.normalizarCnpj(e.cnpj));
+			anotar(e.cnpj, r ? { ...r, servidor: r.servidor || api }
+				: { situacao: 'erro', pendentes: 0, servidor: api, erro: v.parar ? 'Verificação interrompida.' : 'A API do cliente não conferiu esta empresa.' });
+		}
+	} catch (erro) {
+		comErro(erro.message || String(erro));
+	}
+	v.feitas += grupo.length;
+}
+
+/** Junta a empresa no grupo da API do cliente dela (url_node -> empresas). */
+function noGrupo(grupos, api, e) {
+	if (!grupos.has(api)) grupos.set(api, []);
+	grupos.get(api).push(e);
+}
+
+async function verificarTodas(v, lista, scripts, credenciais = {}) {
 	const porBanco = new Map(); // "host|prefixo" -> resultado (empresas no mesmo banco conferem uma vez)
+	const remotas = new Map(); // url_node -> empresas (conferidas pela API do cliente, no fim)
 	try {
 		for (const e of lista) {
 			if (v.parar) break;
 			v.atual = { cnpj: e.cnpj, nome: e.nome };
 			let r;
 			try {
-				const b = await bancoDaEmpresa(e.cnpj);
+				const b = await bancoDaEmpresa(e.cnpj, credenciais.remoto);
+				if (b.api) {
+					noGrupo(remotas, b.api, e);
+					continue;
+				}
 				const chave = `${b.servidor.host}|${b.prefixo}`;
 				if (!porBanco.has(chave)) porBanco.set(chave, await pendentesDoBanco(b.servidor, b.prefixo, scripts));
 				r = { ...porBanco.get(chave), prefixo: b.prefixo, servidor: b.servidor.host };
@@ -276,6 +425,10 @@ async function verificarTodas(v, lista, scripts) {
 			}
 			anotar(e.cnpj, r);
 			v.feitas += 1;
+		}
+		for (const [api, grupo] of remotas) {
+			if (v.parar) break;
+			await verificarPelaApi(v, api, grupo, credenciais);
 		}
 		v.situacao = v.parar ? 'parado' : 'concluido';
 	} catch (erro) {
@@ -288,8 +441,9 @@ async function verificarTodas(v, lista, scripts) {
 	}
 }
 
-async function executar(t, scripts) {
+async function executar(t, scripts, credenciais = {}) {
 	const bancos = new Map(); // "host|prefixo" -> empresa que atualizou
+	const remotas = new Map(); // url_node -> empresas (atualizadas pela API do cliente, depois das daqui)
 	try {
 		for (const e of t.empresas) {
 			if (t.parar) {
@@ -299,9 +453,14 @@ async function executar(t, scripts) {
 			t.atual = { cnpj: e.cnpj, nome: e.nome, etapa: 'Consultando o banco na Xkey' };
 			let servidor;
 			try {
-				const b = await bancoDaEmpresa(e.cnpj);
-				servidor = b.servidor;
+				const b = await bancoDaEmpresa(e.cnpj, credenciais.remoto);
 				e.prefixo = b.prefixo;
+				if (b.api) {
+					e.servidor = b.api;
+					noGrupo(remotas, b.api, e);
+					continue;
+				}
+				servidor = b.servidor;
 				e.servidor = servidor.host;
 			} catch (erro) {
 				e.situacao = 'erro';
@@ -334,6 +493,13 @@ async function executar(t, scripts) {
 			if (r.situacao === 'atualizado' || r.situacao === 'ja_atualizado') anotar(e.cnpj, { ...base, situacao: 'em_dia', pendentes: 0 });
 			else if (r.situacao === 'sem_historico') anotar(e.cnpj, { ...base, situacao: 'sem_historico', pendentes: 0, erro: r.erro });
 			else anotar(e.cnpj, { ...base, ...(await pendentesDoBanco(servidor, e.prefixo, scripts)), situacao: 'erro', erro: r.erro });
+		}
+		for (const [api, grupo] of remotas) {
+			if (t.parar) {
+				grupo.forEach((e) => { e.situacao = 'parado'; });
+				continue;
+			}
+			await atualizarPelaApi(t, api, grupo, credenciais);
 		}
 		t.situacao = t.parar ? 'parado' : 'concluido';
 	} catch (erro) {
@@ -392,38 +558,42 @@ function situacao() {
  * Confere, em segundo plano, quantas versões faltam no banco de cada empresa da lista do Acesso restrito (sem executar
  * nada), para a tela mostrar "Banco atualizado" e não deixar marcar. Mesma conferência do e-mail e da senha na Xkey.
  * Com uma verificação em andamento devolve a situação dela; com uma atualização em andamento, 409.
+ * `cnpjs` (opcional) limita às empresas escolhidas; `remoto`: chamada da API central nesta API do cliente.
  */
-async function verificar({ email, senha, usuario }) {
+async function verificar({ email, senha, usuario, cnpjs = null, remoto = false }) {
 	if (tarefa && tarefa.situacao === 'executando') throw new ErroAtualizacao('Há uma atualização em andamento: a verificação fica para depois dela.', 409);
-	const lista = await acessoRestrito.listarEmpresas(email, senha);
+	const lista = escolher(await acessoRestrito.listarEmpresas(email, senha), cnpjs);
 	if (verificacao && verificacao.situacao === 'executando') return situacao();
-	if (!lista.length) throw new ErroAtualizacao('Nenhuma empresa habilitada no SaxWeb na Xkey.', 422);
 	const scripts = await scriptsCentrais();
 	verificacao = {
 		situacao: 'executando', usuario: usuario || email, inicio: agora(), total: lista.length, feitas: 0, parar: false, atual: null,
 		ultimaVersao: scripts.length ? scripts[scripts.length - 1].versao : null,
 	};
-	verificarTodas(verificacao, lista, scripts);
+	verificarTodas(verificacao, lista, scripts, { email, senha, remoto });
 	return situacao();
+}
+
+/** Empresas da lista do Acesso restrito, só as escolhidas (`cnpjs`; sem ela, todas). CNPJ fora da lista não entra. */
+function escolher(lista, cnpjs) {
+	if (!lista.length) throw new ErroAtualizacao('Nenhuma empresa habilitada no SaxWeb na Xkey.', 422);
+	if (!Array.isArray(cnpjs)) return lista;
+	const escolhidas = new Set(cnpjs.map((c) => empresasXkey.normalizarCnpj(c)));
+	const filtrada = lista.filter((e) => escolhidas.has(empresasXkey.normalizarCnpj(e.cnpj)));
+	if (!filtrada.length) throw new ErroAtualizacao('Nenhuma das empresas escolhidas está habilitada no SaxWeb na Xkey.', 422);
+	return filtrada;
 }
 
 /**
  * Começa a atualização: confere o e-mail e a senha do Acesso restrito na Xkey (a mesma lista do login), fica com as
  * empresas escolhidas (`cnpjs`; sem ela, todas), lê os scripts centrais e roda em segundo plano. 409 se já houver uma
- * em andamento.
+ * em andamento. `remoto`: chamada da API central nesta API do cliente (atualiza todas pelo IP). O e-mail e a senha
+ * ficam só na memória da rotina, para a chamada à API do cliente (servidor próprio); não vão para a situação.
  */
-async function iniciar({ email, senha, usuario, cnpjs = null }) {
+async function iniciar({ email, senha, usuario, cnpjs = null, remoto = false }) {
 	if (tarefa && tarefa.situacao === 'executando') {
 		throw new ErroAtualizacao(`Já existe uma atualização em andamento, iniciada por ${tarefa.usuario} às ${tarefa.inicio}.`, 409);
 	}
-	let lista = await acessoRestrito.listarEmpresas(email, senha);
-	if (!lista.length) throw new ErroAtualizacao('Nenhuma empresa habilitada no SaxWeb na Xkey.', 422);
-	// Só as empresas escolhidas na tela (sem a lista: todas). CNPJ fora da lista do Acesso restrito não entra
-	if (Array.isArray(cnpjs)) {
-		const escolhidas = new Set(cnpjs.map((c) => empresasXkey.normalizarCnpj(c)));
-		lista = lista.filter((e) => escolhidas.has(empresasXkey.normalizarCnpj(e.cnpj)));
-		if (!lista.length) throw new ErroAtualizacao('Nenhuma das empresas escolhidas está habilitada no SaxWeb na Xkey.', 422);
-	}
+	const lista = escolher(await acessoRestrito.listarEmpresas(email, senha), cnpjs);
 	const scripts = await scriptsCentrais();
 	if (!scripts.length) throw new ErroAtualizacao('Nenhum script encontrado no cadastro central.', 422);
 	// A verificação em andamento para (a atualização confere cada banco de novo)
@@ -433,7 +603,7 @@ async function iniciar({ email, senha, usuario, cnpjs = null }) {
 		ultimaVersao: scripts[scripts.length - 1].versao, totalVersoes: scripts.length, atual: null,
 		empresas: lista.map((e) => ({ cnpj: e.cnpj, nome: e.nome, externo: !!e.servidor_proprio, situacao: 'aguardando' })),
 	};
-	executar(tarefa, scripts);
+	executar(tarefa, scripts, { email, senha, remoto });
 	return situacao();
 }
 
@@ -449,7 +619,7 @@ module.exports = {
 	_teste: {
 		renomearBancos, comandos, ignoraFalha, titulo, executar, servidorDe, blocoSemMarcador,
 		limpar: () => { tarefa = null; verificacao = null; resultados.clear(); },
-		esperas: (consulta, limite) => { ESPACO_CONSULTA_MS = consulta; ESPERA_LIMITE_MS = limite; },
+		esperas: (consulta, limite, remota = 0) => { ESPACO_CONSULTA_MS = consulta; ESPERA_LIMITE_MS = limite; ESPERA_REMOTA_MS = remota; },
 		tarefa: () => tarefa,
 	},
 };

@@ -51,38 +51,46 @@ module.exports.situacao = async function (req, res) {
 	res.json(atualizacao.situacao());
 };
 
+/**
+ * Corpo do iniciar e do verificar: { email, senha, cnpjs?, remoto? }. `cnpjs` = empresas escolhidas (sem a lista, todas);
+ * `remoto: true` = chamada da API central na API do cliente (servidor próprio), que atualiza pelo IP em vez de chamar
+ * a API do cliente de novo. Devolve { dados } ou { erros }.
+ */
+function lerCorpo(req) {
+	const b = req.body || {};
+	const email = String(b.email || '').trim();
+	const senha = String(b.senha ?? '');
+	const erros = [];
+	if (!email) erros.push('Informe o e-mail do Acesso restrito.');
+	if (!senha) erros.push('Informe a senha do Acesso restrito.');
+	const cnpjs = b.cnpjs === undefined || b.cnpjs === null ? null : b.cnpjs;
+	if (cnpjs !== null && (!Array.isArray(cnpjs) || !cnpjs.length || cnpjs.length > 5000 || cnpjs.some((c) => typeof c !== 'string' && typeof c !== 'number'))) {
+		erros.push('Escolha ao menos uma empresa para atualizar.');
+	}
+	if (erros.length) return { erros };
+	return { dados: { email, senha, usuario: email, cnpjs: cnpjs ? cnpjs.map(String) : null, remoto: b.remoto === true } };
+}
+
 module.exports.iniciar = async function (req, res) {
 	try {
-		const b = req.body || {};
-		const email = String(b.email || '').trim();
-		const senha = String(b.senha ?? '');
-		const erros = [];
-		if (!email) erros.push('Informe o e-mail do Acesso restrito.');
-		if (!senha) erros.push('Informe a senha do Acesso restrito.');
-		// Empresas escolhidas na tela (CNPJs); sem a lista, todas
-		const cnpjs = b.cnpjs === undefined || b.cnpjs === null ? null : b.cnpjs;
-		if (cnpjs !== null && (!Array.isArray(cnpjs) || !cnpjs.length || cnpjs.length > 5000 || cnpjs.some((c) => typeof c !== 'string' && typeof c !== 'number'))) {
-			erros.push('Escolha ao menos uma empresa para atualizar.');
-		}
-		if (erros.length) return res.status(422).json({ message: erros.join(' '), erros });
+		const { dados, erros } = lerCorpo(req);
+		if (erros) return res.status(422).json({ message: erros.join(' '), erros });
 		// A conferência do e-mail e da senha na Xkey é a primeira coisa do iniciar (401 sem acesso)
-		const r = await atualizacao.iniciar({ email, senha, usuario: email, cnpjs: cnpjs ? cnpjs.map(String) : null });
-		console.log(`[Atualizar banco] Iniciada por ${email}: ${r.contadores.empresas} empresa(s), até a versão ${r.ultima_versao}`);
-		res.status(202).json({ ...r, chave: assinar(email) });
+		const r = await atualizacao.iniciar(dados);
+		console.log(`[Atualizar banco] Iniciada por ${dados.email}${dados.remoto ? ' (pela API central)' : ''}: ${r.contadores.empresas} empresa(s), até a versão ${r.ultima_versao}`);
+		res.status(202).json({ ...r, chave: assinar(dados.email) });
 	} catch (e) {
 		erro(res, e, 'Iniciar');
 	}
 };
 
-/** POST /atualizar_banco/verificar { email, senha }: confere em segundo plano o que falta em cada banco (não executa nada). */
+/** POST /atualizar_banco/verificar { email, senha, cnpjs?, remoto? }: confere em segundo plano o que falta em cada banco (não executa nada). */
 module.exports.verificar = async function (req, res) {
 	try {
-		const b = req.body || {};
-		const email = String(b.email || '').trim();
-		const senha = String(b.senha ?? '');
-		if (!email || !senha) return res.status(422).json({ message: 'Informe o e-mail e a senha do Acesso restrito.' });
-		const r = await atualizacao.verificar({ email, senha, usuario: email });
-		res.status(202).json({ ...r, chave: assinar(email) });
+		const { dados, erros } = lerCorpo(req);
+		if (erros) return res.status(422).json({ message: erros.join(' '), erros });
+		const r = await atualizacao.verificar(dados);
+		res.status(202).json({ ...r, chave: assinar(dados.email) });
 	} catch (e) {
 		erro(res, e, 'Verificar');
 	}

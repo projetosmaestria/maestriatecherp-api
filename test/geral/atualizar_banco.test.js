@@ -35,12 +35,15 @@ jest.mock('mysql2/promise', () => ({
 		};
 	}),
 }));
+jest.mock('node-fetch', () => jest.fn());
 jest.mock('../../services/geral/acesso_restrito', () => ({ listarEmpresas: jest.fn() }));
 jest.mock('../../services/geral/empresa_cnpj', () => ({
 	...jest.requireActual('../../services/geral/empresa_cnpj'),
 	localizar: jest.fn(),
 }));
 
+const fetch = require('node-fetch');
+const mysql = require('mysql2/promise');
 const acessoRestrito = require('../../services/geral/acesso_restrito');
 const empresasXkey = require('../../services/geral/empresa_cnpj');
 const servico = require('../../services/geral/atualizar_banco');
@@ -248,6 +251,156 @@ describe('verificação (o que falta em cada banco, sem executar)', () => {
 		expect(v).toEqual(expect.objectContaining({ situacao: 'parado', feitas: 1 }));
 		const res = await pedir(controller.verificar, { body: { email: 'suporte@xkey', senha: 'certa' } });
 		expect(res.statusCode).toBe(409);
+	});
+});
+
+describe('servidor próprio: pela API do cliente (o IP da Xkey é da rede interna dele)', () => {
+	const API = 'https://cliente.exemplo';
+	const DELTA = '77777777000177';
+	const DELTA_FILIAL = '88888888000188';
+	const chamadas = () => fetch.mock.calls.map(([url, op]) => ({ url, metodo: op.method, corpo: op.body ? JSON.parse(op.body) : null, chave: op.headers['x-chave-atualizacao'] }));
+	const responder = (status, json) => ({ status, ok: status >= 200 && status < 300, json: async () => { if (json === null) throw new Error('HTML'); return json; } });
+
+	beforeEach(() => {
+		EMPRESAS[DELTA] = { prefixo: 'delta', ip: '192.168.10.251', urlApi: `${API}/` };
+		EMPRESAS[DELTA_FILIAL] = { prefixo: 'delta', ip: '192.168.10.251', urlApi: API };
+		mockBancos.delta = novoBanco(['4.3.4.6']);
+		acessoRestrito.listarEmpresas.mockResolvedValue([
+			{ cnpj: '44444444000144', nome: 'Gama', servidor_proprio: false },
+			{ cnpj: DELTA, nome: 'Delta', servidor_proprio: true },
+			{ cnpj: DELTA_FILIAL, nome: 'Delta Filial', servidor_proprio: true },
+		]);
+		// API do cliente: iniciar devolve executando; o 1º GET ainda executando, o 2º concluído
+		let consultas = 0;
+		fetch.mockImplementation(async (url, op) => {
+			if (url === `${API}/atualizar_banco/iniciar`) {
+				return responder(202, { situacao: 'executando', chave: 'chave-do-cliente', atual: { cnpj: DELTA, nome: 'Delta', etapa: 'Atualizando delta (192.168.10.251)' }, empresas: [{ cnpj: DELTA, situacao: 'atualizando' }, { cnpj: DELTA_FILIAL, situacao: 'aguardando' }] });
+			}
+			if (url === `${API}/atualizar_banco/verificar`) {
+				return responder(202, { situacao: 'nenhuma', chave: 'chave-do-cliente', verificacao: { situacao: 'executando', bancos: {} } });
+			}
+			if (url === `${API}/atualizar_banco` && op.method === 'GET') {
+				consultas += 1;
+				if (consultas < 2) return responder(200, { situacao: 'executando', empresas: [{ cnpj: DELTA, situacao: 'atualizando', versao_atual: '4.3.4.8' }], verificacao: { situacao: 'executando', bancos: {} } });
+				return responder(200, {
+					situacao: 'concluido',
+					empresas: [
+						{ cnpj: DELTA, situacao: 'atualizado', prefixo: 'delta', servidor: '192.168.10.251', versoes_aplicadas: 3, ultima_aplicada: '4.3.4.9', falhas_ignoradas: 1 },
+						{ cnpj: DELTA_FILIAL, situacao: 'mesmo_banco', mesmo_banco_de: 'Delta', prefixo: 'delta', servidor: '192.168.10.251' },
+					],
+					verificacao: { situacao: 'concluido', bancos: {
+						[DELTA]: { situacao: 'em_dia', pendentes: 0, prefixo: 'delta', servidor: '192.168.10.251' },
+						[DELTA_FILIAL]: { situacao: 'em_dia', pendentes: 0, prefixo: 'delta', servidor: '192.168.10.251' },
+					} },
+				});
+			}
+			return responder(404, null);
+		});
+	});
+
+	afterEach(() => {
+		delete EMPRESAS[DELTA];
+		delete EMPRESAS[DELTA_FILIAL];
+		delete mockBancos.delta;
+	});
+
+	test('atualiza pela API do cliente (uma chamada por cliente, remoto: true), sem conectar no IP interno, e mostra o andamento dela', async () => {
+		const res = await pedir(controller.iniciar, { body: { email: 'suporte@xkey', senha: 'certa' } });
+		expect(res.statusCode).toBe(202);
+		const s = await fim();
+		expect(s.situacao).toBe('concluido');
+		const c = chamadas();
+		expect(c[0]).toEqual({ url: `${API}/atualizar_banco/iniciar`, metodo: 'POST', chave: undefined, corpo: { email: 'suporte@xkey', senha: 'certa', cnpjs: [DELTA, DELTA_FILIAL], remoto: true } });
+		expect(c.slice(1).every((x) => x.url === `${API}/atualizar_banco` && x.metodo === 'GET' && x.chave === 'chave-do-cliente')).toBe(true);
+		expect(mysql.createConnection.mock.calls.some(([cfg]) => cfg.host === '192.168.10.251')).toBe(false);
+		expect(mockBancos.delta.executados).toHaveLength(0);
+
+		const porNome = Object.fromEntries(s.empresas.map((e) => [e.nome, e]));
+		expect(porNome.Gama).toEqual(expect.objectContaining({ situacao: 'atualizado', versoes_aplicadas: 3 }));
+		expect(porNome.Delta).toEqual(expect.objectContaining({ situacao: 'atualizado', externo: true, prefixo: 'delta', servidor: '192.168.10.251', versoes_aplicadas: 3, ultima_aplicada: '4.3.4.9', falhas_ignoradas: 1 }));
+		expect(porNome['Delta Filial']).toEqual(expect.objectContaining({ situacao: 'mesmo_banco', mesmo_banco_de: 'Delta' }));
+		expect(s.contadores).toEqual(expect.objectContaining({ atualizados: 2, mesmo_banco: 1, erros: 0 }));
+		expect(s.verificacao.bancos[DELTA]).toEqual(expect.objectContaining({ situacao: 'em_dia', pendentes: 0 }));
+		// A senha não aparece na situação
+		expect(JSON.stringify(s)).not.toMatch(/certa/);
+	});
+
+	test('com remoto: true (chamada da API central) atualiza pelo IP, sem chamar a API do cliente', async () => {
+		const res = await pedir(controller.iniciar, { body: { email: 'suporte@xkey', senha: 'certa', cnpjs: [DELTA], remoto: true } });
+		expect(res.statusCode).toBe(202);
+		const s = await fim();
+		expect(fetch).not.toHaveBeenCalled();
+		expect(s.empresas[0]).toEqual(expect.objectContaining({ situacao: 'atualizado', servidor: '192.168.10.251', versoes_aplicadas: 3 }));
+		expect(mockBancos.delta.inseridos).toEqual(['4.3.4.7', '4.3.4.8', '4.3.4.9']);
+		// remoto só vale como true de verdade
+		servico._teste.limpar();
+		mockBancos.delta = novoBanco(['4.3.4.6']);
+		await pedir(controller.iniciar, { body: { email: 'suporte@xkey', senha: 'certa', cnpjs: [DELTA], remoto: 'true' } });
+		await fim();
+		expect(fetch).toHaveBeenCalled();
+	});
+
+	test('API do cliente fora do ar ou sem a atualização (versão antiga): erro nas empresas dela e a rotina segue', async () => {
+		fetch.mockImplementationOnce(async () => { throw new Error('getaddrinfo ENOTFOUND cliente.exemplo'); });
+		await pedir(controller.iniciar, { body: { email: 'suporte@xkey', senha: 'certa' } });
+		let s = await fim();
+		expect(s.situacao).toBe('concluido');
+		const delta = s.empresas.filter((e) => e.externo);
+		expect(delta.every((e) => e.situacao === 'erro' && /A API do cliente \(https:\/\/cliente\.exemplo\/\) não respondeu: getaddrinfo ENOTFOUND/.test(e.erro))).toBe(true);
+		expect(s.empresas.find((e) => e.nome === 'Gama').situacao).toBe('atualizado');
+		expect(s.verificacao.bancos[DELTA]).toEqual(expect.objectContaining({ situacao: 'erro' }));
+
+		servico._teste.limpar();
+		fetch.mockImplementationOnce(async () => responder(404, null));
+		await pedir(controller.iniciar, { body: { email: 'suporte@xkey', senha: 'certa', cnpjs: [DELTA] } });
+		s = await fim();
+		expect(s.empresas[0].erro).toMatch(/não tem a atualização de banco \(API desatualizada ou endereço errado; respondeu 404\)/);
+
+		servico._teste.limpar();
+		fetch.mockImplementationOnce(async () => responder(503, { message: 'A conexão com o cadastro central de scripts não está configurada nesta API (XKEYHOSTS_DB_PASSWORD no .env).' }));
+		await pedir(controller.iniciar, { body: { email: 'suporte@xkey', senha: 'certa', cnpjs: [DELTA] } });
+		s = await fim();
+		expect(s.empresas[0].erro).toMatch(/^API do cliente \(https:\/\/cliente\.exemplo\/\): A conexão com o cadastro central/);
+	});
+
+	test('parar durante o cliente pede para parar lá também', async () => {
+		let liberar;
+		const original = fetch.getMockImplementation();
+		fetch.mockImplementation(async (url, op) => {
+			if (url.endsWith('/atualizar_banco') && op.method === 'GET' && !liberar) await new Promise((ok) => { liberar = ok; });
+			return original(url, op);
+		});
+		await pedir(controller.iniciar, { body: { email: 'suporte@xkey', senha: 'certa', cnpjs: [DELTA] } });
+		for (let i = 0; i < 100 && !liberar; i += 1) await new Promise((ok) => setTimeout(ok, 5));
+		await pedir(controller.parar);
+		liberar();
+		await fim();
+		expect(chamadas().some((x) => x.url === `${API}/atualizar_banco/parar` && x.metodo === 'POST' && x.chave === 'chave-do-cliente')).toBe(true);
+	});
+
+	test('verificação: as do cliente conferidas pela API dele (cnpjs e remoto: true)', async () => {
+		const res = await pedir(controller.verificar, { body: { email: 'suporte@xkey', senha: 'certa' } });
+		expect(res.statusCode).toBe(202);
+		let v;
+		for (let i = 0; i < 200; i += 1) {
+			v = servico.situacao().verificacao;
+			if (v.situacao !== 'executando') break;
+			await new Promise((ok) => setTimeout(ok, 5));
+		}
+		expect(v).toEqual(expect.objectContaining({ situacao: 'concluido', total: 3, feitas: 3 }));
+		expect(chamadas()[0]).toEqual(expect.objectContaining({ url: `${API}/atualizar_banco/verificar`, corpo: { email: 'suporte@xkey', senha: 'certa', cnpjs: [DELTA, DELTA_FILIAL], remoto: true } }));
+		expect(v.bancos[DELTA]).toEqual(expect.objectContaining({ situacao: 'em_dia', servidor: '192.168.10.251' }));
+		expect(v.bancos['44444444000144']).toEqual(expect.objectContaining({ situacao: 'pendente', pendentes: 3 }));
+		expect(mysql.createConnection.mock.calls.some(([cfg]) => cfg.host === '192.168.10.251')).toBe(false);
+	});
+
+	test('verificar só as escolhidas (cnpjs); lista inválida: 422', async () => {
+		fetch.mockImplementation(async () => { throw new Error('não deveria chamar'); });
+		await pedir(controller.verificar, { body: { email: 'suporte@xkey', senha: 'certa', cnpjs: ['44444444000144'] } });
+		for (let i = 0; i < 200 && servico.situacao().verificacao.situacao === 'executando'; i += 1) await new Promise((ok) => setTimeout(ok, 5));
+		expect(servico.situacao().verificacao).toEqual(expect.objectContaining({ situacao: 'concluido', total: 1 }));
+		expect(fetch).not.toHaveBeenCalled();
+		expect((await pedir(controller.verificar, { body: { email: 'a', senha: 'b', cnpjs: [] } })).statusCode).toBe(422);
 	});
 });
 

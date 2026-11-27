@@ -27,11 +27,12 @@ BEGIN
     SET v_producao = TRIM(TRAILING '.' FROM p_producao);
 
     IF EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = v_publico AND TABLE_NAME = 'cad_vend' AND COLUMN_NAME = 'CODIGO') THEN
+        -- Laco WHILE sem rotulo, pois o desktop antigo (Zeos) le o rotulo seguido de dois-pontos como parametro e recusa o script
+        -- (Sinal incorreto seguido por dois-pontos). fim volta a 0 antes de cada FETCH porque o NOT FOUND de um SELECT INTO tambem o marca.
         OPEN c;
-        laco: LOOP
-            FETCH c INTO v_esquema, v_tabela, v_chave, v_coluna, v_ref_tabela, v_ref_coluna;
-            IF fim = 1 THEN LEAVE laco; END IF;
-
+        SET fim = 0;
+        FETCH c INTO v_esquema, v_tabela, v_chave, v_coluna, v_ref_tabela, v_ref_coluna;
+        WHILE fim = 0 DO
             SELECT COUNT(*) INTO v_colunas FROM information_schema.KEY_COLUMN_USAGE
              WHERE TABLE_SCHEMA = v_esquema AND TABLE_NAME = v_tabela AND CONSTRAINT_NAME = v_chave;
             IF v_colunas = 1 AND v_ref_coluna = 'CODIGO' THEN
@@ -71,16 +72,10 @@ BEGIN
                                 '`) REFERENCES `', v_publico, '`.`cad_vend` (`CODIGO`) ON DELETE ', v_delete, ' ON UPDATE ', v_update);
                 PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;
             END IF;
-        END LOOP;
+            SET fim = 0;
+            FETCH c INTO v_esquema, v_tabela, v_chave, v_coluna, v_ref_tabela, v_ref_coluna;
+        END WHILE;
         CLOSE c;
     END IF;
 END
-/***TRIGGER***/
-/***Corrige as chaves do cadastro de colaboradores presas numa copia renomeada (erro fk_usuario_integracao nas Pendencias de integracao)***/
-/***IGNORAR_FALHA***/
-CALL banco_principal.sax_corrige_fk_cad_vend('banco_principal.', 'banco_publico.', 'banco_financeiro.', 'banco_producao.')
-/***TRIGGER***/
-/***Remove a rotina de correcao***/
-/***IGNORAR_FALHA***/
-DROP PROCEDURE IF EXISTS banco_principal.sax_corrige_fk_cad_vend
 /***TRIGGER***/
