@@ -14,6 +14,7 @@ const gv = require('../../services/vendas/gestao_vendas');
  *                                  DELETE :id | POST :id/etiquetas (PDF base64)                    (480.01-.07)
  *   /gestao_vendas/modelos         GET opcoes | GET lista | GET :id | POST previa | POST | PUT :id | DELETE :id (484.01-.04)
  *   /gestao_vendas/email           GET opcoes | GET cliente/:id | POST montar | POST enviar    (477.03)
+ *   /gestao_vendas/contatos_efetuados  GET opcoes | GET lista | GET relatorio                  (482.05; 482.09 = outros vendedores)
  */
 
 const { PERMISSOES: P, NOMES_PERMISSOES, CAMINHOS } = gv.tabelas;
@@ -28,6 +29,7 @@ const telas = {
 	lotes: tela('lotes', 'consultar os lotes de catálogos'),
 	modelos: tela('modelos', 'consultar os modelos de e-mail'),
 	email: tela('email', 'enviar e-mail personalizado'),
+	contatos: tela('contatos', 'consultar o relatório de contatos efetuados'),
 };
 const podeDe = (u) => Object.fromEntries(Object.entries(u.pode).map(([k, v]) => [k, Boolean(v)]));
 
@@ -178,4 +180,16 @@ module.exports.email = {
 		await gv.email.registrarContato({ cliente: r.cliente.codigo, usuario: u.codigo, texto: r.texto_log });
 		res.json({ para: r.para, message: 'Email enviado com sucesso!' });
 	}),
+};
+
+// ---------------------------------------------------------------- Relatório Contatos Efetuados
+
+const tc = telas.contatos;
+const ctxContatos = async (req, u) => ({
+	usuario: u.codigo, pode: podeDe(u), filiais: await filiais.condicao(req, 'CN.FILIAL'), filiaisEmpresa: await filiais.condicao(req, 'e.FILIAL'),
+});
+module.exports.contatos = {
+	opcoes: tc.rota('carregar as opções do relatório', {}, async (req, res, u) => res.json(await gv.contatos.opcoes(await ctxContatos(req, u)))),
+	index: tc.rota('consultar os contatos efetuados', {}, async (req, res, u) => res.json(await gv.contatos.listar(req.query, await ctxContatos(req, u)))),
+	relatorio: tc.rota('gerar o relatório de contatos efetuados', {}, async (req, res, u) => res.json(await gv.contatos.relatorio(req.query, await ctxContatos(req, u)))),
 };
