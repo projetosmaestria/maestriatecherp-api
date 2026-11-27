@@ -5,7 +5,7 @@ const gv = require('../../controllers/vendas/gestao_vendas');
 
 /*
  * Venda e Faturamento > Gestão de Vendas: Catálogos (479), Frotas (481), Catálogos - Lotes (480), Configuração de Email
- * (484) e Enviar Email Personalizado (477.03). Detalhes de cada rota em controllers/vendas/gestao_vendas.js.
+ * (484), Enviar Email Personalizado (477.03) e Relatório Contatos Efetuados (482.05). Detalhes de cada rota em controllers/vendas/gestao_vendas.js.
  */
 
 // Catálogos e Frotas (cadastros simples: descrição e ativo)
@@ -42,5 +42,10 @@ router.get('/email/opcoes', verificarjwt, (req, res) => gv.email.opcoes(req, res
 router.get('/email/cliente/:id', verificarjwt, (req, res) => gv.email.cliente(req, res));
 router.post('/email/montar', verificarjwt, (req, res) => gv.email.montar(req, res)); // { modelo, empresa, cliente }
 router.post('/email/enviar', verificarjwt, (req, res) => gv.email.enviar(req, res)); // { empresa, cliente, modelo, para, assunto, mensagem, formato, anexos: [{ nome, tipo, conteudo (base64) }] }
+
+// Relatório Contatos Efetuados
+router.get('/contatos_efetuados/opcoes', verificarjwt, (req, res) => gv.contatos.opcoes(req, res));
+router.get('/contatos_efetuados/relatorio', verificarjwt, (req, res) => gv.contatos.relatorio(req, res)); // mesmos filtros; formato=pdf limita as linhas
+router.get('/contatos_efetuados', verificarjwt, (req, res) => gv.contatos.index(req, res)); // de, ate, empresa, vendedor, cliente, canal, agrupar (nenhum|data|vendedor|cliente), offset, limit
 
 module.exports = router;

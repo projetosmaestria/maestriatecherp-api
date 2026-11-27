@@ -7,6 +7,7 @@
  *   modelo_email_regras.js  escape do desktop e tags »XX[nnn] dos modelos (puras)
  *   modelos_email.js        Configuração Modelo Email
  *   email_personalizado.js  Enviar Email Personalizado (servidor do e-mail do financeiro da empresa)
+ *   contatos_efetuados.js   Relatório Contatos Efetuados (regras puras em contatos_efetuados_regras.js)
  */
 const tabelas = require('./tabelas');
 const simples = require('./cadastro_simples');
@@ -15,5 +16,7 @@ const etiquetas = require('./etiquetas_lote');
 const regrasEmail = require('./modelo_email_regras');
 const modelos = require('./modelos_email');
 const email = require('./email_personalizado');
+const contatos = require('./contatos_efetuados');
+const regrasContatos = require('./contatos_efetuados_regras');
 
-module.exports = { tabelas, catalogos: simples.catalogos, frotas: simples.frotas, lotes, etiquetas, regrasEmail, modelos, email };
+module.exports = { tabelas, catalogos: simples.catalogos, frotas: simples.frotas, lotes, etiquetas, regrasEmail, modelos, email, contatos, regrasContatos };

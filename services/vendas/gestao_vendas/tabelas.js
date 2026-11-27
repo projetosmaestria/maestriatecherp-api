@@ -1,7 +1,7 @@
 /*
  * Valores fixos das telas da Gestão de Vendas (SAX desktop: pasta GESTAOVENDAS e _Shared/forms_consulta/
  * u_consultaConfiguracaoModelosEmail.pas): Catálogos, Frotas, Catálogos - Lotes, Configuração de Email e Enviar Email
- * Personalizado.
+ * Personalizado e Relatório Contatos Efetuados.
  */
 
 /** Permissões do desktop (grupos 479, 480, 481, 484 e 477). */
@@ -11,6 +11,8 @@ const PERMISSOES = {
 	frotas: { acessar: '481.01', novo: '481.02', alterar: '481.03', excluir: '481.04', relatorio: '481.05' },
 	modelos: { acessar: '484.01', novo: '484.02', alterar: '484.03', excluir: '484.04' },
 	email: { acessar: '477.03' },
+	// 482.05 = Relatórios; 482.09 = ver os contatos dos clientes de outros vendedores
+	contatos: { acessar: '482.05', outros_vendedores: '482.09' },
 };
 const NOMES_PERMISSOES = {
 	'479.01': 'Consultar', '479.02': 'Novo', '479.03': 'Alterar', '479.04': 'Excluir', '479.05': 'Relatórios',
@@ -19,11 +21,19 @@ const NOMES_PERMISSOES = {
 	'481.01': 'Consultar', '481.02': 'Novo', '481.03': 'Alterar', '481.04': 'Excluir', '481.05': 'Relatórios',
 	'484.01': 'Consultar', '484.02': 'Novo', '484.03': 'Alterar', '484.04': 'Excluir',
 	'477.03': 'Enviar Email Personalizado',
+	'482.05': 'Relatórios', '482.09': 'Visualizar Contatos do Cliente de Outros Vendedores',
 };
 const CAMINHOS = {
 	catalogos: '479 - GESTAO VENDAS: Catalogos', lotes: '480 - GESTAO VENDAS: Catalogos - Lotes', frotas: '481 - GESTAO VENDAS: Frotas',
 	modelos: '484 - GESTAO VENDAS: Configuração Modelo Email', email: '477 - GESTAO VENDAS: Clientes',
+	contatos: '482 - GESTAO VENDAS: Contatos efetuados',
 };
+
+/** Canal do contato (cad_clie_auditoria.STATUS; o radio "Canal Utilizado" do desktop). Os demais STATUS são automáticos. */
+const CANAIS = { TELEFONE: 'Telefone', WHATSAPP: 'WhatsApp', SKYPE: 'Skype', EMAIL: 'E-mail', OUTRO: 'Outro' };
+
+/** Agrupar (cmbAgrupar do desktop: 0 nenhum, 1 data, 2 vendedor, 3 cliente). */
+const AGRUPAMENTOS_CONTATOS = { nenhum: 'Não agrupar', data: 'Data', vendedor: 'Vendedor', cliente: 'Cliente' };
 
 /** Destinatário do modelo de e-mail (configuracao_modelo_email.TIPO_DESTINATARIO) e formato (FORMATO). */
 const DESTINATARIOS = { C: 'Clientes', F: 'Fornecedores' };
@@ -32,6 +42,6 @@ const FORMATOS = { M: 'Texto', H: 'HTML' };
 /** Endereço das etiquetas (o radio "Endereço" do desktop): principal, cobrança (_C) ou entrega (_E). */
 const ENDERECOS = { P: 'Principal', C: 'Cobrança', E: 'Entrega' };
 
-const LIMITES = { descricao: 100, exportacao: 20000, etiquetas: 3000, copias: 100, anexos: 5, anexosBytes: 10 * 1024 * 1024, assunto: 200, mensagem: 100000 };
+const LIMITES = { contatosDias: 366, contatosRelatorio: 5000, descricao: 100, exportacao: 20000, etiquetas: 3000, copias: 100, anexos: 5, anexosBytes: 10 * 1024 * 1024, assunto: 200, mensagem: 100000 };
 
-module.exports = { PERMISSOES, NOMES_PERMISSOES, CAMINHOS, DESTINATARIOS, FORMATOS, ENDERECOS, LIMITES };
+module.exports = { PERMISSOES, NOMES_PERMISSOES, CAMINHOS, CANAIS, AGRUPAMENTOS_CONTATOS, DESTINATARIOS, FORMATOS, ENDERECOS, LIMITES };
