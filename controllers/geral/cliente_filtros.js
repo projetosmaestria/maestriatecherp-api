@@ -3,6 +3,8 @@ const publico = require('../../databases/sq_publico');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const compras = require('../../utils/compras_cliente');
+const helper = require('../../utils/helper.util');
+const adicionais = require('./cliente_dados_adicionais');
 
 /*
  * Filtro avançado e colunas da grid da listagem de Cadastros > Clientes (services/geral/cliente.js).
@@ -125,6 +127,32 @@ function campos(ctx = CTX_PADRAO) {
 		data_recad: { rotulo: 'Data de recadastro', grupo: 'Datas e observações', tipo: 'data', sql: 'cad_clie.DATA_RECAD' },
 		observacoes: { rotulo: 'Observações', grupo: 'Datas e observações', tipo: 'texto', sql: 'cad_clie.OBSERVACOES' },
 
+		// Condições comerciais, padrões e dados adicionais (cliente_dados_adicionais.js)
+		perc_desc: { rotulo: '% de desconto', grupo: 'Condições comerciais', tipo: 'numero', unidade: '%', sql: 'cad_clie.PERC_DESC' },
+		perc_acresc: { rotulo: '% de acréscimo', grupo: 'Condições comerciais', tipo: 'numero', unidade: '%', sql: 'cad_clie.PERC_ACRESC' },
+		perc_desc_adicional_financeiro: { rotulo: '% de desconto (adicional financeiro)', grupo: 'Condições comerciais', tipo: 'numero', unidade: '%', sql: 'COALESCE(cad_clie.PERC_DESC_ADICIONAL_FINANCEIRO, 0)' },
+		potencial_compra: { rotulo: 'Potencial de compra', grupo: 'Condições comerciais', tipo: 'lista', valorTexto: true, sql: 'cad_clie.POTENCIAL_COMPRA', semValor: '(cad_clie.POTENCIAL_COMPRA IS NULL)' },
+		val_fator: { rotulo: 'Fator', grupo: 'Condições comerciais', tipo: 'numero', sql: 'cad_clie.VAL_FATOR' },
+		exigir_contato: { rotulo: 'Exigir contato (contratos, OS e orçamentos)', grupo: 'Condições comerciais', tipo: 'sn', sql: "IF(cad_clie.EXIGIR_CONTATO = 'S', 'S', 'N')" },
+		cobrar_acresc: { rotulo: 'Usa o acréscimo do tipo de recebimento', grupo: 'Condições comerciais', tipo: 'sn', sql: "IF(cad_clie.COBRAR_ACRESC = 'S', 'S', 'N')" },
+		exigir_cliente_financeiro: { rotulo: 'Exigir cliente financeiro nas vendas', grupo: 'Condições comerciais', tipo: 'sn', sql: "IF(cad_clie.EXIGIR_CLIENTE_FINANCEIRO = 'S', 'S', 'N')" },
+		transacao_padrao: { rotulo: 'Transação padrão', grupo: 'Condições comerciais', tipo: 'lista', sql: 'cad_clie.TRANSACAO_PADRAO_ID', semValor: '(COALESCE(cad_clie.TRANSACAO_PADRAO_ID, 0) = 0)' },
+		empresa_padrao: { rotulo: 'Empresa padrão', grupo: 'Condições comerciais', tipo: 'lista', sql: 'cad_clie.EMPRESA_PADRAO_ID', semValor: '(COALESCE(cad_clie.EMPRESA_PADRAO_ID, 0) = 0)' },
+		fornecedor_padrao: { rotulo: 'Fornecedor padrão', grupo: 'Condições comerciais', tipo: 'lista', sql: 'cad_clie.FORNECEDOR_PADRAO_ID', semValor: '(COALESCE(cad_clie.FORNECEDOR_PADRAO_ID, 0) = 0)', busca: { endpoint: '/fornecedor/', titulo: 'Selecionar fornecedor padrão' } },
+		tipo_assinante: { rotulo: 'Tipo de assinante (NF de comunicação)', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'cad_clie.TIPO_ASSINANTE' },
+		tollfree: { rotulo: 'Toll free (0800)', grupo: 'Contato e endereço', tipo: 'texto', normalizar: 'digitos', sql: digitos('COALESCE(cad_clie.TOLLFREE, \'\')') },
+		email_aprovar_nf_nfs: { rotulo: 'E-mail para aprovar NF/NFS', grupo: 'Contato e endereço', tipo: 'texto', sql: 'cad_clie.EMAIL_APROVAR_NF_NFS' },
+		descricao_adicional: { rotulo: 'Descrição adicional', grupo: 'Datas e observações', tipo: 'texto', sql: 'cad_clie.DESCRICAO_ADICIONAL' },
+		data_falecimento: { rotulo: 'Data de falecimento', grupo: 'Datas e observações', tipo: 'data', sql: 'cad_clie.DATA_FALECIMENTO' },
+		sexo: { rotulo: 'Sexo', grupo: 'Dados pessoais', tipo: 'lista', valorTexto: true, sql: 'cad_clie.SEXO', semValor: "(COALESCE(cad_clie.SEXO, '') = '')" },
+		estado_civil: { rotulo: 'Estado civil', grupo: 'Dados pessoais', tipo: 'lista', valorTexto: true, sql: 'cad_clie.ESTADO_CIVIL' },
+		serasa_atualizado: { rotulo: 'Serasa atualizado em', grupo: 'Restrições externas', tipo: 'data', sql: 'cad_clie.SERASA_ATUALIZADO' },
+		monitorado_ate: { rotulo: 'Monitorado até', grupo: 'Restrições externas', tipo: 'data', sql: 'cad_clie.MONITORADO_ATE' },
+		data_ult_contato: { permissao: '482.07', rotulo: 'Data do último contato', grupo: 'Comercial', tipo: 'data', sql: 'cad_clie.DATA_ULT_CONTATO' },
+		// E-commerce: só com integração de loja virtual ligada numa empresa liberada ao usuário
+		exibir_preco_api_ecommerce: { loja: true, rotulo: 'Exibir preço no e-commerce', grupo: 'Integração', tipo: 'sn', sql: "IF(cad_clie.EXIBIR_PRECO_API_ECOMMERCE = 'S', 'S', 'N')" },
+		cod_site: { loja: true, rotulo: 'Código no site (e-commerce)', grupo: 'Integração', tipo: 'numero', sql: 'cad_clie.COD_SITE' },
+
 		// Integração com o ProJuris (a sincronização liga o cliente à pessoa do ProJuris)
 		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: 'CAST(NULLIF(cad_clie.PROJURIS_ID, 0) AS CHAR)', ajuda: 'Código da pessoa no ProJuris. Vazio: cliente não ligado ao ProJuris.' },
 		nao_receber_whatsapp: { rotulo: 'Não receber mensagens por WhatsApp', grupo: 'Integração', tipo: 'sn', sql: "IF(cad_clie.NAO_RECEBER_WHATSAPP = 'S', 'S', 'N')", ajuda: 'O cliente pediu para não receber mensagens por WhatsApp (XKEYchat).' },
@@ -186,6 +214,34 @@ function colunas(ctx = CTX_PADRAO) {
 		data_nasc: { rotulo: 'Nascimento / fundação', grupo: 'Datas e observações', tipo: 'data', sql: dataSql('cad_clie.DATA_NASC') },
 		data_recad: { rotulo: 'Recadastro', grupo: 'Datas e observações', tipo: 'data', sql: dataSql('cad_clie.DATA_RECAD') },
 		observacoes: { rotulo: 'Observações', grupo: 'Datas e observações', tipo: 'texto', sql: `NULLIF(TRIM(CAST(LEFT(cad_clie.OBSERVACOES, 200) AS CHAR)), '')`, ordem: false },
+		// Condições comerciais, padrões e dados adicionais (cliente_dados_adicionais.js)
+		perc_desc: { rotulo: '% de desconto', grupo: 'Condições comerciais', tipo: 'numero', sql: 'NULLIF(cad_clie.PERC_DESC, 0)' },
+		perc_acresc: { rotulo: '% de acréscimo', grupo: 'Condições comerciais', tipo: 'numero', sql: 'NULLIF(cad_clie.PERC_ACRESC, 0)' },
+		perc_desc_adicional_financeiro: { rotulo: '% desc. adicional financeiro', grupo: 'Condições comerciais', tipo: 'numero', sql: 'NULLIF(cad_clie.PERC_DESC_ADICIONAL_FINANCEIRO, 0)' },
+		potencial_compra: { rotulo: 'Potencial de compra', grupo: 'Condições comerciais', tipo: 'texto', sql: "IF(cad_clie.POTENCIAL_COMPRA IS NULL, NULL, CONCAT(cad_clie.POTENCIAL_COMPRA, '%'))" },
+		val_fator: { rotulo: 'Fator', grupo: 'Condições comerciais', tipo: 'numero', sql: 'NULLIF(cad_clie.VAL_FATOR, 0)' },
+		exigir_contato: { rotulo: 'Exige contato', grupo: 'Condições comerciais', tipo: 'sn', sql: "IF(cad_clie.EXIGIR_CONTATO = 'S', 'S', 'N')" },
+		cobrar_acresc: { rotulo: 'Usa acréscimo do tipo de recebimento', grupo: 'Condições comerciais', tipo: 'sn', sql: "IF(cad_clie.COBRAR_ACRESC = 'S', 'S', 'N')" },
+		exigir_cliente_financeiro: { rotulo: 'Exige cliente financeiro', grupo: 'Condições comerciais', tipo: 'sn', sql: "IF(cad_clie.EXIGIR_CLIENTE_FINANCEIRO = 'S', 'S', 'N')" },
+		get transacao_padrao() { return { rotulo: 'Transação padrão', grupo: 'Condições comerciais', tipo: 'texto', sql: `(SELECT TRIM(t.NOME) FROM ${P()}_principal.transacoes t WHERE t.ID = cad_clie.TRANSACAO_PADRAO_ID AND cad_clie.TRANSACAO_PADRAO_ID > 0)` }; },
+		get empresa_padrao() { return { rotulo: 'Empresa padrão', grupo: 'Condições comerciais', tipo: 'texto', sql: `(SELECT COALESCE(NULLIF(TRIM(e.NOME_REDUZ), ''), TRIM(e.RAZAO_SOCIAL)) FROM ${P()}_principal.empresas e WHERE e.FILIAL = cad_clie.EMPRESA_PADRAO_ID AND cad_clie.EMPRESA_PADRAO_ID > 0)` }; },
+		fornecedor_padrao: { rotulo: 'Fornecedor padrão', grupo: 'Condições comerciais', tipo: 'texto', sql: "(SELECT COALESCE(NULLIF(TRIM(f.NOME_FANTASIA), ''), TRIM(f.RAZAO_SOCIAL)) FROM cad_forn f WHERE f.CODIGO = cad_clie.FORNECEDOR_PADRAO_ID AND cad_clie.FORNECEDOR_PADRAO_ID > 0)" },
+		get plano_financeiro_padrao() { return { rotulo: 'Plano financeiro padrão', grupo: 'Condições comerciais', tipo: 'texto', sql: `(SELECT TRIM(pf.NOME) FROM ${P()}_principal.plano_financeiro pf WHERE pf.CODIGO = cad_clie.LIG_ID_PLANO_FINANCEIRO AND cad_clie.LIG_ID_PLANO_FINANCEIRO > 0)` }; },
+		representante: { rotulo: 'Representante legal', grupo: 'Condições comerciais', tipo: 'texto', sql: '(SELECT TRIM(r.NOME) FROM cad_clie r WHERE r.CODIGO = cad_clie.REPRESENTANTE_ID AND cad_clie.REPRESENTANTE_ID > 0)' },
+		get evento() { return { rotulo: 'Evento (CRM)', grupo: 'Comercial', tipo: 'texto', sql: descricaoCrm('crm_eventos', 'cad_clie.EVENTO_CRM_ID') }; },
+		tipo_assinante: { rotulo: 'Tipo de assinante', grupo: 'Identificação', tipo: 'texto', sql: casos('cad_clie.TIPO_ASSINANTE', adicionais.ASSINANTES) },
+		tollfree: { rotulo: 'Toll free (0800)', grupo: 'Contato e endereço', tipo: 'telefone', sql: "NULLIF(TRIM(cad_clie.TOLLFREE), '')" },
+		email_aprovar_nf_nfs: { rotulo: 'E-mail para aprovar NF/NFS', grupo: 'Contato e endereço', tipo: 'texto', sql: "NULLIF(TRIM(cad_clie.EMAIL_APROVAR_NF_NFS), '')" },
+		descricao_adicional: { rotulo: 'Descrição adicional', grupo: 'Datas e observações', tipo: 'texto', sql: "NULLIF(TRIM(cad_clie.DESCRICAO_ADICIONAL), '')" },
+		data_falecimento: { rotulo: 'Falecimento', grupo: 'Datas e observações', tipo: 'data', sql: dataSql('cad_clie.DATA_FALECIMENTO') },
+		sexo: { rotulo: 'Sexo', grupo: 'Dados pessoais', tipo: 'texto', sql: casos('cad_clie.SEXO', { M: 'Masculino', F: 'Feminino' }) },
+		estado_civil: { rotulo: 'Estado civil', grupo: 'Dados pessoais', tipo: 'texto', sql: `IF(cad_clie.FIS_JUR = 'F', ${casos('cad_clie.ESTADO_CIVIL', adicionais.ESTADOS_CIVIS)}, NULL)` },
+		serasa_atualizado: { rotulo: 'Serasa atualizado em', grupo: 'Restrições externas', tipo: 'data', sql: dataSql('cad_clie.SERASA_ATUALIZADO') },
+		monitorado_ate: { rotulo: 'Monitorado até', grupo: 'Restrições externas', tipo: 'data', sql: dataSql('cad_clie.MONITORADO_ATE') },
+		data_ult_contato: { permissao: '482.07', rotulo: 'Último contato', grupo: 'Comercial', tipo: 'data', sql: dataSql('cad_clie.DATA_ULT_CONTATO') },
+		exibir_preco_api_ecommerce: { loja: true, rotulo: 'Exibe preço no e-commerce', grupo: 'Integração', tipo: 'sn', sql: "IF(cad_clie.EXIBIR_PRECO_API_ECOMMERCE = 'S', 'S', 'N')" },
+		cod_site: { loja: true, rotulo: 'Código no site', grupo: 'Integração', tipo: 'numero', sql: 'NULLIF(cad_clie.COD_SITE, 0)' },
+		id_saxweb: { loja: true, rotulo: 'Código SAX Web (site)', grupo: 'Integração', tipo: 'numero', sql: 'NULLIF(cad_clie.id_saxweb, 0)' },
 		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: 'NULLIF(cad_clie.PROJURIS_ID, 0)' },
 		nao_receber_whatsapp: { rotulo: 'Não recebe WhatsApp', grupo: 'Integração', tipo: 'sn', sql: "IF(cad_clie.NAO_RECEBER_WHATSAPP = 'S', 'S', 'N')" },
 	};
@@ -213,7 +269,13 @@ const ATALHOS = [
 async function permitido(req) {
 	const projuris = await require('../../utils/projuris_campo').permitido(req);
 	const ctx = await contexto(req);
-	return (chave, campo) => projuris(chave, campo) && (!(campo && campo.dataCompra) || compras.podeFiltrarData(ctx));
+	// Campos de loja virtual só com a integração ligada; campos com `permissao` só com ela (ex.: 482.07)
+	const loja = await adicionais.lojaAtiva(req);
+	const codigos = ['482.07'];
+	const liberadas = new Set();
+	for (const c of codigos) if (req.supervisor === 'S' || req.restrito || await helper.verificarPermissao(c, req.userId)) liberadas.add(c);
+	return (chave, campo) => projuris(chave, campo) && (!(campo && campo.dataCompra) || compras.podeFiltrarData(ctx))
+		&& (!(campo && campo.loja) || loja) && (!(campo && campo.permissao) || liberadas.has(campo.permissao));
 }
 
 const doMapa = (mapa) => Object.entries(mapa).map(([valor, texto]) => ({ valor, texto }));
@@ -224,7 +286,7 @@ async function catalogo(req, res) {
 		const pub = `${P()}_publico`;
 		const crm = (tabela) => consultar(`SELECT id valor, IF(COALESCE(ativo, 1) = 0, CONCAT(TRIM(descricao), ' (inativo)'), TRIM(descricao)) texto
 			FROM ${P()}_principal.${tabela} WHERE TRIM(descricao) <> '' ORDER BY COALESCE(ativo, 1) = 0, descricao`).catch(() => []);
-		const [vendedores, redes, formas, midias, campanhas, eventos, tipos, tabelas] = await Promise.all([
+		const [vendedores, redes, formas, midias, campanhas, eventos, tipos, tabelas, transacoes, empresas] = await Promise.all([
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(COALESCE(NULLIF(TRIM(APELIDO), ''), TRIM(NOME)), ' (inativo)'), COALESCE(NULLIF(TRIM(APELIDO), ''), TRIM(NOME))) texto
 				FROM ${pub}.cad_vend WHERE COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)) <> '' ORDER BY ATIVO = 'N', 2`).catch(() => []),
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(NOME), ' (inativo)'), TRIM(NOME)) texto FROM ${pub}.redes_grupos WHERE TRIM(NOME) <> '' ORDER BY ATIVO = 'N', NOME`).catch(() => []),
@@ -232,12 +294,17 @@ async function catalogo(req, res) {
 			crm('crm_midias'), crm('crm_campanhas'), crm('crm_eventos'),
 			consultar(`SELECT CODIGO valor, MAX(TRIM(NOME)) texto FROM ${FIN()}.tip_rece WHERE TRIM(NOME) <> '' GROUP BY CODIGO ORDER BY texto`).catch(() => []),
 			consultar(`SELECT CODIGO valor, IF(ATIVO = 'N', CONCAT(TRIM(DESCRICAO), ' (inativa)'), TRIM(DESCRICAO)) texto FROM ${pub}.tab_precos WHERE TRIM(DESCRICAO) <> '' ORDER BY ATIVO = 'N', DESCRICAO`).catch(() => []),
+			consultar(`SELECT ID valor, CONCAT(TRIM(NOME), ' (empresa ', FILIAL, ')') texto FROM ${P()}_principal.transacoes WHERE TRIM(NOME) <> '' ORDER BY FILIAL, NOME`).catch(() => []),
+			consultar(`SELECT FILIAL valor, CONCAT(FILIAL, ' - ', COALESCE(NULLIF(TRIM(NOME_REDUZ), ''), TRIM(RAZAO_SOCIAL))) texto FROM ${P()}_principal.empresas ORDER BY FILIAL`).catch(() => []),
 		]);
 		const opcoes = {
 			tipo: doMapa(PESSOAS), ativ_empr: doMapa(ATIVIDADES), estado: UFS.map((uf) => ({ valor: uf, texto: uf })),
 			vendedor: vendedores, rede_grupo: redes, forma_pagamento: formas, midia: midias, campanha: campanhas, evento: eventos,
 			formas_aceitas: formas, tipos_recebimento: tipos, tabelas_preco: tabelas,
 			atac_varejo: doMapa(ATAC_VAREJO), regime_tribut: doMapa(REGIMES), frete: doMapa(FRETES), estado_e: UFS.map((uf) => ({ valor: uf, texto: uf })),
+			transacao_padrao: transacoes, empresa_padrao: empresas, tipo_assinante: doMapa(adicionais.ASSINANTES),
+			potencial_compra: doMapa(adicionais.POTENCIAIS).filter((o) => o.valor !== ''), sexo: doMapa(adicionais.SEXOS).filter((o) => o.valor !== ''),
+			estado_civil: doMapa(adicionais.ESTADOS_CIVIS),
 		};
 		const lista = catalogoPublico(campos(), await permitido(req))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))

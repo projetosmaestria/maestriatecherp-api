@@ -14,6 +14,8 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosCliente = require('./cliente_filtros');
 const cadastro = require('./cliente_cadastro');
+const adicionais = require('./cliente_dados_adicionais');
+const complemento = require('./cliente_complemento');
 const parametrosCliente = require('../../utils/parametros_cliente');
 const projuris = require('../../utils/projuris_campo');
 const xkeychatVinculos = require('../../services/integracao/xkeychat_vinculos');
@@ -22,6 +24,8 @@ const xkeychatVinculos = require('../../services/integracao/xkeychat_vinculos');
 const P = {
 	novo: '001.02', alterar: '001.03', excluir: '001.04', contatos: '001.06', vendedor: '001.14', documento: '001.15',
 	outrosVendedores: '001.18', detalhesOutros: '001.22', redeGrupo: '001.35', limiteCredito: '001.21',
+	// Conferidas em cliente_dados_adicionais.conferir()
+	dataRecadastro: '001.25', descontoFinanceiro: '001.37',
 };
 const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 001 - Cadastro';
 
@@ -51,7 +55,7 @@ const USOS = () => [
 	{ nome: 'observações', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.obs_cli WHERE CLIENTE = :codigo` },
 	{ nome: 'dispositivos', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.device WHERE CLIENTE_ID = :codigo` },
 	{ nome: 'veículos', sql: 'SELECT COUNT(*) qtd FROM cad_veic WHERE CLIENTE = :codigo' },
-	{ nome: 'produtos do cliente', sql: 'SELECT COUNT(*) qtd FROM prod_clie WHERE CLIENTE = :codigo' },
+	{ nome: 'produtos que o cliente possui', sql: 'SELECT COUNT(*) qtd FROM prod_clie WHERE CLIENTE = :codigo' },
 	{ nome: 'colaboradores vinculados', sql: 'SELECT COUNT(*) qtd FROM cad_vend WHERE CLIENTE_ID = :codigo' },
 	{ nome: 'descontos de produtos', sql: 'SELECT COUNT(*) qtd FROM desc_prod WHERE CLIENTE = :codigo' },
 	{ nome: 'integração Mercos', sql: 'SELECT (SELECT COUNT(*) FROM cliente_mercos_filial WHERE CLIENTE_ID = :codigo) + (SELECT COUNT(*) FROM cliente_mercos_ids WHERE CLIENTE_ID = :codigo) qtd' },
@@ -67,6 +71,7 @@ const LOG = {
 		cep: 'CEP', endereco: 'Endereço', numero: 'Número', complemento: 'Complemento', bairro: 'Bairro', cidade: 'Cidade', estado: 'UF', codigo_ibge: 'Código IBGE', pais: 'País',
 		vendedor_id: 'Vendedor', rede_grupo_id: 'Rede/grupo', subregioes: 'Sub-regiões', contatos: 'Contatos',
 		...cadastro.ROTULOS,
+		...complemento.ROTULOS,
 		projuris_id: projuris.ROTULO,
 		nao_receber_whatsapp: xkeychatVinculos.ROTULO_OPT_OUT,
 	},
@@ -144,7 +149,9 @@ async function paraLog(cliente) {
 	dados.rede_grupo_id = n.rede ? `${n.rede.nome} (${c.rede_grupo_id})` : '';
 	dados.subregioes = n.subregioes.map((s) => s.nome).join(', ');
 	dados.contatos = n.contatos.map((ct) => [ct.nome, ct.setor, ct.telefone || ct.celular, ct.ramal ? `ramal ${ct.ramal}` : '', ct.fax ? `fax ${ct.fax}` : '', ct.email, String(ct.data_nasc || '').slice(0, 10) > '1900-01-01' ? `nasc. ${String(ct.data_nasc).slice(0, 10).split('-').reverse().join('/')}` : '', ct.comprador === 'S' ? 'comprador' : '', ct.receber_catalogo === 'S' ? 'recebe catálogo' : '', ct.ativo === 'N' ? 'inativo' : ''].filter(Boolean).join(' · ')).sort().join('; ');
-	Object.assign(dados, cadastro.paraLog(c, await cadastro.listasDoCliente(Number(helper.verificarDecodificarPk(c.codigo)))));
+	// Dados adicionais (fora do model) lidos do banco: condições comerciais, dados pessoais, referências...
+	Object.assign(dados, cadastro.paraLog({ ...c, ...await adicionais.ler(c.codigo) }, await cadastro.listasDoCliente(Number(helper.verificarDecodificarPk(c.codigo)))));
+	Object.assign(dados, complemento.paraLog(await complemento.ler(Number(helper.verificarDecodificarPk(c.codigo)))));
 	dados.projuris_id = await lerProjuris(c.codigo);
 	dados.nao_receber_whatsapp = (await xkeychatVinculos.lerCliente(helper.verificarDecodificarPk(c.codigo))) === 'S' ? 'Sim' : 'Não';
 	return dados;
@@ -261,6 +268,9 @@ async function conferirPermissoesEspeciais(req, res, dados, atual) {
 		const antes = atual ? await ClienteContato.count({ where: { cliente_id: Number(helper.verificarDecodificarPk(atual.codigo)) } }) : 0;
 		if (dados.contatos.length || antes) return semPermissao(res, 'alterar os contatos de clientes', 'Contatos (001.06)');
 	}
+	// Data de recadastro (001.25), % de desconto adicional financeiro (001.37) e empresa padrão liberada ao usuário
+	const regra = await adicionais.conferir(req, dados, atual);
+	if (regra) return regra.status === 403 ? semPermissao(res, regra.acao, regra.funcao) : res.status(regra.status).json({ message: regra.message });
 	return null;
 }
 
@@ -321,6 +331,8 @@ module.exports.read = async function (req, res) {
 		cliente.subregioes_dados = (await nomes(cliente)).subregioes
 		const codigoCliente = Number(helper.verificarDecodificarPk(cliente.codigo))
 		cliente.listas = await cadastro.listasDoCliente(codigoCliente)
+		Object.assign(cliente, await adicionais.lerTela(req, codigoCliente))
+		cliente.complemento = await complemento.ler(codigoCliente, req)
 		cliente.projuris_id = await lerProjuris(codigoCliente)
 		cliente.nao_receber_whatsapp = await xkeychatVinculos.lerCliente(codigoCliente)
 		cliente.data_nasc = /^\d{4}-\d{2}-\d{2}/.test(String(cliente.data_nasc || '')) && String(cliente.data_nasc).slice(0, 10) > '1900-01-01' ? String(cliente.data_nasc).slice(0, 10) : ''
@@ -462,11 +474,16 @@ module.exports.create = async function (req, res) {
 		if (body.limite_credito === undefined && regras.limite_credito_padrao) body.limite_credito = regras.limite_credito_padrao
 
 		const { dados, problemas, listas, projuris: pj } = await montarDados(body, null, regras)
+		const listasComplemento = await complemento.validar(body, problemas, { req, doc: dados.doc })
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') })
 		const negado = await conferirPermissoesEspeciais(req, res, dados, null)
 		if (negado) return negado
+		for (const p of await complemento.permissoesNecessarias(null, listasComplemento)) if (!await pode(p.codigo, req)) return semPermissao(res, p.acao, p.funcao)
 
 		dados.ativo = dados.ativo === 'N' ? 'N' : 'S'
+		// Dados adicionais ficam fora do model: gravados depois de criar o cliente
+		adicionais.recadastro(dados, null)
+		const extras = adicionais.separar(dados)
 		// Campos obrigatórios no model que não vieram: vazio ou 0, como o desktop grava
 		for (const [nome, attr] of Object.entries(Cliente.rawAttributes)) {
 			if (nome === 'codigo' || attr.allowNull !== false || dados[nome] !== undefined) continue
@@ -476,6 +493,8 @@ module.exports.create = async function (req, res) {
 		if (!Array.isArray(dados.contatos)) dados.contatos = []
 		const cliente = await ClienteService.create(dados)
 		await cadastro.gravarListas(cliente.codigo, listas)
+		await adicionais.gravar(cliente.codigo, extras)
+		await complemento.gravar(cliente.codigo, listasComplemento)
 		if (pj.veio && pj.valor !== null) await projuris.gravar(publico, TABELA_CLIENTE(), 'CODIGO', Number(helper.verificarDecodificarPk(cliente.codigo)) || 0, pj.valor)
 		const optOut = xkeychatVinculos.optOutDoCorpo(body)
 		if (optOut.veio) await xkeychatVinculos.gravarCliente(helper.verificarDecodificarPk(cliente.codigo), optOut.valor)
@@ -493,20 +512,27 @@ module.exports.update = async function (req, res) {
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id || (req.body || {}).codigo))
 		const atual = await Cliente.findOne({ where: { codigo }, raw: true })
 		if (!atual) return res.status(404).json({ message: `Cliente ${req.params.id} não encontrado.` })
+		Object.assign(atual, await adicionais.ler(codigo))
 		if (String(atual.vendedor_id || 0) !== String(req.userId) && !await acessoTotal(req, P.outrosVendedores)) {
 			return semPermissao(res, 'alterar clientes de outros vendedores', 'Ver clientes de outros vendedores (001.18)')
 		}
 
 		const regras = await parametrosCliente.regras()
 		const { dados, problemas, listas, projuris: pj } = await montarDados(req.body || {}, atual, regras)
+		const listasComplemento = await complemento.validar(req.body || {}, problemas, { req, codigo, doc: dados.doc || atual.doc })
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') })
 		const negado = await conferirPermissoesEspeciais(req, res, dados, atual)
 		if (negado) return negado
+		for (const p of await complemento.permissoesNecessarias(codigo, listasComplemento)) if (!await pode(p.codigo, req)) return semPermissao(res, p.acao, p.funcao)
 
 		const antes = await paraLog(atual)
 		dados.codigo = codigo
+		adicionais.recadastro(dados, atual, (req.body || {}).nome !== undefined)
+		const extras = adicionais.separar(dados)
 		let cliente = await ClienteService.update(dados)
 		await cadastro.gravarListas(codigo, listas)
+		await adicionais.gravar(codigo, extras)
+		await complemento.gravar(codigo, listasComplemento)
 		if (pj.veio) await projuris.gravar(publico, TABELA_CLIENTE(), 'CODIGO', codigo, pj.valor)
 		// "Não receber mensagens por WhatsApp" (XKEYchat): fora do model, ver services/integracao/xkeychat_vinculos.js
 		const optOut = xkeychatVinculos.optOutDoCorpo(req.body || {})
@@ -565,6 +591,11 @@ module.exports.delete = async function (req, res) {
 				'DELETE FROM tabprecos_cliente WHERE CLIENTE IN (:codigos)',
 				'DELETE FROM cliente_formas_pagamento WHERE CLIENTE_ID IN (:codigos)',
 				'DELETE FROM cliente_tipos_recebimento WHERE CLIENTE_ID IN (:codigos)',
+				// Sócios, avalistas, especialidades, inscrições adicionais e transação/série (controllers/geral/cliente_complemento.js)
+				...complemento.EXCLUIR(),
+				// Fotos e anexos do próprio cadastro (controllers/geral/cliente_arquivos.js), como o desktop apaga ao excluir
+				'DELETE FROM fotos_clie WHERE CLIENTE IN (:codigos)',
+				`DELETE FROM ${PRINCIPAL}.anexos_cliente WHERE LIG_ID_CLIENTE IN (:codigos)`,
 			]) await publico.query(sql, { replacements: { codigos }, transaction })
 			await Cliente.destroy({ where: { codigo: { [Op.in]: codigos } }, transaction })
 		})

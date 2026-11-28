@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const parametrosCliente = require('../../utils/parametros_cliente');
 const auditoria = require('../../utils/auditoria');
+const adicionais = require('./cliente_dados_adicionais');
 
 /*
  * Cadastro completo do cliente (como o CADCLIENTES.pas do desktop): campos fiscais, endereços de entrega e
@@ -61,6 +62,10 @@ Object.entries(NOMES_ENDERECO).forEach(([s, nome]) => {
 	});
 });
 
+// Dados adicionais (condições comerciais, padrões, CRM, dados pessoais, referências, Serasa...): fora do model,
+// lidos e gravados por cliente_dados_adicionais.js
+Object.assign(CAMPOS, adicionais.CAMPOS);
+
 const LISTAS = {
 	formas: { rotulo: 'Formas de pagamento' },
 	tipos: { rotulo: 'Tipos de recebimento' },
@@ -82,26 +87,30 @@ async function validarCampos(body, dados, problemas) {
 			case 'lista':
 				if (!Object.prototype.hasOwnProperty.call(def.valores, String(v))) { problemas.push(`${r} inválido`); continue; }
 				v = def.numero ? Number(v) : String(v);
+				if (def.nulo && v === '') v = null;
 				break;
 			case 'uf':
 				v = String(v).trim().toUpperCase();
 				if (v && !UFS.includes(v)) { problemas.push(`${r} inválida`); continue; }
 				break;
 			case 'texto':
-				v = String(v).trim();
+			case 'blob':
+				v = def.tipo === 'blob' ? String(v).replace(/\s+$/, '') : String(v).trim();
 				if (v.length > def.max) { problemas.push(`${r} deve ter até ${def.max} caracteres`); continue; }
+				if (def.email && v && !/^\S+@\S+\.\S+$/.test(v)) { problemas.push(`${r} inválido`); continue; }
 				break;
 			case 'inteiro':
 			case 'moeda':
+			case 'decimal':
 				if (v === '') v = 0;
 				v = Number(v);
 				if (!Number.isFinite(v) || v < def.min || v > def.max || (def.tipo === 'inteiro' && !Number.isInteger(v))) { problemas.push(`${r} deve ficar entre ${def.min} e ${def.max}`); continue; }
-				if (def.tipo === 'moeda') v = Math.round(v * 100) / 100;
+				if (def.tipo !== 'inteiro') v = Math.round(v * 100) / 100;
 				break;
 			case 'data':
 				v = String(v).trim().slice(0, 10);
 				if (!v) v = '1899-12-30'; // data vazia, como o desktop grava
-				else if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v)) || v > new Date().toISOString().slice(0, 10)) { problemas.push(`${r} inválida`); continue; }
+				else if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v)) || (!def.futuro && v > new Date().toISOString().slice(0, 10))) { problemas.push(`${r} inválida`); continue; }
 				break;
 			case 'hora':
 				v = String(v).trim();
@@ -111,7 +120,8 @@ async function validarCampos(body, dados, problemas) {
 				break;
 			case 'vinculo':
 				v = Number(helper.verificarDecodificarPk(v)) || 0;
-				if (v && !(await consultar('SELECT 1 FROM cad_forn WHERE CODIGO = :v', { v })).length) { problemas.push('Transportadora não encontrada'); continue; }
+				if (v && !(await consultar(def.existe ? def.existe() : 'SELECT 1 FROM cad_forn WHERE CODIGO = :v', { v })).length) { problemas.push(`${def.existe ? r : 'Transportadora'} não encontrado(a): ${v}`); continue; }
+				if (!v && def.nulo) v = null;
 				break;
 			default:
 		}
@@ -121,6 +131,7 @@ async function validarCampos(body, dados, problemas) {
 	['cep_e', 'cep_c'].forEach((c) => { if (dados[c] !== undefined && !soDigitos(dados[c])) dados[c] = '00000-000'; });
 	['pais_e', 'pais_c'].forEach((c) => { if (dados[c] !== undefined && !dados[c]) dados[c] = '1058'; });
 	if (dados.bloqueado === 'N') dados.bloq_motivo = '';
+	adicionais.ajustar(dados);
 	if (dados.janela_inicio && dados.janela_fim && dados.janela_inicio > dados.janela_fim) problemas.push('Janela de entrega: o início é depois do término');
 }
 
@@ -243,8 +254,9 @@ function paraLog(c, listas) {
 		if (def.tipo === 'sn') v = { S: 'Sim', N: 'Não' }[v] ?? v;
 		else if (def.tipo === 'lista') v = def.valores[String(v ?? '')] ?? v;
 		else if (def.tipo === 'data') v = v && String(v).slice(0, 10) > '1900-01-01' ? String(v).slice(0, 10).split('-').reverse().join('/') : '';
-		else if (def.tipo === 'moeda') v = Number(v) ? Number(v).toFixed(2).replace('.', ',') : '';
+		else if (def.tipo === 'moeda' || def.tipo === 'decimal') v = Number(v) ? Number(v).toFixed(2).replace('.', ',') : '';
 		else if (def.tipo === 'inteiro' || def.tipo === 'vinculo') v = Number(v) ? String(Number(v)) : '';
+		else if (def.tipo === 'blob') v = adicionais.deBlob(v);
 		else if (campo.startsWith('cep_') && !/[1-9]/.test(String(v || ''))) v = '';
 		dados[campo] = v ?? '';
 	}
@@ -306,7 +318,7 @@ async function parametros(req, res) {
 			consultar(`SELECT CODIGO codigo, MAX(TRIM(NOME)) descricao, MAX(ATIVO) ativo FROM ${P()}_financeiro.tip_rece WHERE TRIM(NOME) <> '' GROUP BY CODIGO ORDER BY MAX(ATIVO) = 'N', descricao`),
 			consultar("SELECT CODIGO codigo, TRIM(DESCRICAO) descricao, ATIVO ativo FROM tab_precos WHERE TRIM(DESCRICAO) <> '' ORDER BY ATIVO = 'N', DESCRICAO"),
 		]);
-		res.json({ regras, opcoes: { formas, tipos, tabelas, atividades_empresa: ATIVIDADES, regimes: REGIMES, fretes: FRETES, presencas: PRESENCAS } });
+		res.json({ regras, opcoes: { formas, tipos, tabelas, atividades_empresa: ATIVIDADES, regimes: REGIMES, fretes: FRETES, presencas: PRESENCAS, adicionais: await adicionais.opcoes(req) } });
 	} catch (erro) {
 		console.error('Parâmetros do cadastro de clientes:', erro);
 		res.status(500).json({ message: 'Não foi possível carregar os parâmetros do cadastro de clientes.' });

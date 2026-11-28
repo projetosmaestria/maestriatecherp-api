@@ -111,6 +111,9 @@ const ETAPAS = [
   ['Gerenciador de comissões: comissões por faturamento e por parcela da Patrícia (liberadas, liberada à mão, bloqueada, devolução e duas pagas pela API em dois títulos a pagar) e do Sérgio (indicação sem fornecedor/plano da comissão); Patrícia sem a 072.02 e Rafael sem a 072.04 (pela API)', require('./dados/comissoes')],
   ['Reativação de clientes: clientes em cada faixa de dias sem comprar, nunca compraram, só nota cancelada, só entrada, só data futura, só na empresa 2, reativado, bloqueado e prospect; Rafael (carteira, com valores) e Juliana (todos, sem valores e sem 477.02)', require('./dados/reativacao')],
   ['Projetos (cadastro completo): status de projeto, um em uso com interessados, clientes vinculados, cidades, planejamento e textos (alterado), um sem movimento (excluível) e um com justificativa em RTF e interessado repetido como o desktop deixa (pela API)', require('./dados/projetos')],
+  ['Clientes: condições comerciais, padrões, dados pessoais, referências, Serasa, produção e e-commerce', require('./dados/clientes_complementares')],
+  ['Clientes: fotos, anexos (um só no computador) e produtos que o cliente possui (um usado em OS)', require('./dados/clientes_arquivos')],
+  ['Clientes, listas do desktop: sócios com escritório/contador e restrições, avalistas, especialidades, descontos por produto (cliente em uso), inscrições estaduais e municipais adicionais e transação/série nas empresas 1 e 2', require('./dados/clientes_listas')],
 ];
 
 (async () => {

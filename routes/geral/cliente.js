@@ -17,6 +17,8 @@ router.get('/filtros', verificarjwt, (req, res) => {
 const cadastro = require("../../controllers/geral/cliente_cadastro");
 router.get('/parametros', verificarjwt, (req, res) => cadastro.parametros(req, res));
 router.get('/endereco_repetido', verificarjwt, (req, res) => cadastro.enderecoRepetido(req, res));
+/* Opções das listas de sócios, especialidades, descontos, inscrições e transação/série (antes de /:id) */
+router.get('/opcoes_complemento', verificarjwt, (req, res) => require("../../controllers/geral/cliente_complemento").opcoes(req, res));
 
 /* Relatório de clientes (botão Imprimir do desktop; antes de /:id) */
 const relatorio = require("../../controllers/geral/cliente_relatorio");
@@ -39,6 +41,23 @@ router.get('/:id/saldos', verificarjwt, (req, res) => acoes.saldos(req, res));
 router.get('/:id/historicos', verificarjwt, (req, res) => acoes.historicos(req, res));
 router.get('/:id/historico_vendedor', verificarjwt, (req, res) => acoes.historicoVendedor(req, res));
 router.put('/:id/credito', verificarjwt, (req, res) => acoes.liberarCredito(req, res));
+
+/* Fotos, anexos e produtos que o cliente possui (controllers/geral/cliente_arquivos.js; gravam na hora) */
+const arquivos = require("../../controllers/geral/cliente_arquivos");
+router.get('/:id/fotos', verificarjwt, (req, res) => arquivos.fotos(req, res));
+router.post('/:id/fotos', verificarjwt, (req, res) => arquivos.fotoIncluir(req, res));
+router.get('/:id/fotos/:foto', verificarjwt, (req, res) => arquivos.foto(req, res));
+router.put('/:id/fotos/:foto', verificarjwt, (req, res) => arquivos.fotoAlterar(req, res));
+router.delete('/:id/fotos/:foto', verificarjwt, (req, res) => arquivos.fotoRemover(req, res));
+router.get('/:id/anexos', verificarjwt, (req, res) => arquivos.anexos(req, res));
+router.post('/:id/anexos', verificarjwt, (req, res) => arquivos.anexoIncluir(req, res));
+router.get('/:id/anexos/:anexo', verificarjwt, (req, res) => arquivos.anexo(req, res));
+router.put('/:id/anexos/:anexo', verificarjwt, (req, res) => arquivos.anexoAlterar(req, res));
+router.delete('/:id/anexos/:anexo', verificarjwt, (req, res) => arquivos.anexoRemover(req, res));
+router.get('/:id/produtos_possui', verificarjwt, (req, res) => arquivos.produtos(req, res));
+router.post('/:id/produtos_possui', verificarjwt, (req, res) => arquivos.produtoIncluir(req, res));
+router.put('/:id/produtos_possui/:item', verificarjwt, (req, res) => arquivos.produtoAlterar(req, res));
+router.delete('/:id/produtos_possui/:item', verificarjwt, (req, res) => arquivos.produtoRemover(req, res));
 
 /* GET resumo do cliente para o painel de prévia da listagem */
 router.get('/:id/resumo', verificarjwt, (req, res) => {
