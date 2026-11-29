@@ -126,4 +126,10 @@ router.post('/upload_fotos', verificarjwt, (req, res) => {
 	produto.upload_fotos(req, res);
 });
 
+/* Alterar item na engenharia: troca um componente por outro nas estruturas que o usam (controllers/compra/produto_engenharia.js) */
+const engenharia = require('../../controllers/compra/produto_engenharia');
+router.get('/:id/engenharia/troca', verificarjwt, (req, res) => engenharia.listar(req, res));
+router.post('/:id/engenharia/troca/previa', verificarjwt, (req, res) => engenharia.previa(req, res));
+router.post('/:id/engenharia/troca', verificarjwt, (req, res) => engenharia.trocar(req, res));
+
 module.exports = router;
