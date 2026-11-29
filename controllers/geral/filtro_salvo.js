@@ -310,6 +310,11 @@ const TELAS = {
 		const f = require('../compra/necessidade_compra_filtros');
 		return { nome: 'Necessidade de compra', campos: f.campos(), permitido: f.permitido };
 	},
+	// Vendas > Produtos pendentes: filtro aplicado em memória (campos com valor(), utils/filtro_avancado_memoria.js)
+	produtos_pendentes: () => {
+		const f = require('../vendas/produtos_pendentes_filtros');
+		return { nome: 'Produtos pendentes', campos: f.campos(), permitido: f.permitido };
+	},
 	contas_receber: () => {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { nome: 'Contas a receber', campos: f.campos(), permitido: f.permitido };
