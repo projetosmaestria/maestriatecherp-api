@@ -146,6 +146,24 @@ function conferirEsperado(proposta, esperado) {
 }
 
 /**
+ * Outras comissões a pagar (além da própria) que a gravação pela regra de fato muda: as das notas com algum item que
+ * mudou (sobre o pedido, as notas que têm a cópia do item; sobre o faturamento, as outras parcelas da própria nota). Nota
+ * com a comissão por título só muda a própria. Sem item mudando, nenhuma. Devolve os códigos.
+ */
+function alvosAfetados(analise, proposta) {
+	const mudaram = new Set((proposta.itens || []).filter((i) => i.mudou).map((i) => i.chave));
+	if (!mudaram.size) return [];
+	const notas = new Set();
+	if (analise.origem === 'pedido') {
+		for (const c of analise.copias || []) if (mudaram.has(`${Number(c.pedido)}-${c.tipo}-${Number(c.item)}`)) notas.add(Number(c.nota));
+	} else notas.add(Number(analise.nota));
+	const porTitulo = (n) => ((analise.planos && analise.planos.get(n)) || {}).plano === 'titulo';
+	return (analise.alvos || [])
+		.filter((c) => Number(c.codigo) !== Number(analise.codigo) && notas.has(Number(c.nota)) && !porTitulo(Number(c.nota)))
+		.map((c) => Number(c.codigo));
+}
+
+/**
  * "Exibir regra" do relatório (decisão 7 da seção 5): anota em cada item listado a regra que o motor aplica hoje
  * (código e %), como a coluna "Regra" da janela por item do desktop. `linhas`: comissões do relatório; `porComissao`:
  * Map(código -> itens do relatório, com tipo 'Produto'|'Serviço', sequencia e pedido). Regras e parâmetros lidos uma vez.
@@ -186,4 +204,4 @@ async function regrasParaRelatorio(t, linhas, porComissao) {
 	}
 }
 
-module.exports = { propor, validar, conferirEsperado, agruparCalculo, regrasParaRelatorio, AVISOS, chaveLinha };
+module.exports = { propor, validar, conferirEsperado, alvosAfetados, agruparCalculo, regrasParaRelatorio, AVISOS, chaveLinha };

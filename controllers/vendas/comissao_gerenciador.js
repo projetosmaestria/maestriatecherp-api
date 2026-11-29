@@ -633,7 +633,9 @@ module.exports.itensRegra = async function (req, res) {
 		const x = await itensComissao.analisar(null, linha);
 		const prop = await itensRegra.propor(null, x);
 		const erros = prop.aplicavel ? itensRegra.validar(x, prop) : [];
-		res.json({ ...analiseParaTela(x, a), recalculo: { ...propostaParaTela(prop), erros }, pode_alterar: await temPermissao(req, 'alterar') });
+		// outras_afetadas: comissões de outras notas ou parcelas que a gravação pela regra de fato muda (vazia quando nada muda)
+		const outras = prop.aplicavel ? itensRegra.alvosAfetados(x, prop) : [];
+		res.json({ ...analiseParaTela(x, a), recalculo: { ...propostaParaTela(prop), erros, outras_afetadas: outras }, pode_alterar: await temPermissao(req, 'alterar') });
 	} catch (erro) {
 		return responderErro(res, erro, 'recalcular itens pela regra');
 	}

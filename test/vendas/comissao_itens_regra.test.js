@@ -153,6 +153,28 @@ describe('gravação pela regra (comissao_itens.gravar com a base)', () => {
 	});
 });
 
+describe('outras comissões que a gravação pela regra muda', () => {
+	const sobrePedido = () => ({
+		codigo: 1, nota: 900, origem: 'pedido',
+		copias: [{ pedido: 50, tipo: 'P', item: 1, nota: 900 }, { pedido: 50, tipo: 'P', item: 1, nota: 901 }, { pedido: 50, tipo: 'P', item: 2, nota: 902 }],
+		alvos: [{ codigo: 1, nota: 900 }, { codigo: 2, nota: 901 }, { codigo: 3, nota: 902 }],
+		planos: new Map(),
+	});
+	test('nada muda: nenhuma outra comissão (a frase "Também muda" não aparece)', () => {
+		expect(regra.alvosAfetados(sobrePedido(), { itens: [{ chave: '50-P-1', mudou: false }, { chave: '50-P-2', mudou: false }] })).toEqual([]);
+	});
+	test('sobre o pedido: só as notas com a cópia do item que mudou', () => {
+		expect(regra.alvosAfetados(sobrePedido(), { itens: [{ chave: '50-P-1', mudou: true }, { chave: '50-P-2', mudou: false }] })).toEqual([2]);
+		expect(regra.alvosAfetados(sobrePedido(), { itens: [{ chave: '50-P-2', mudou: true }] })).toEqual([3]);
+	});
+	test('sobre o faturamento: as outras parcelas da nota, salvo comissão por título', () => {
+		const x = { codigo: 1, nota: 900, origem: 'faturamento', alvos: [{ codigo: 1, nota: 900 }, { codigo: 4, nota: 900 }], planos: new Map([[900, { plano: 'proporcional' }]]) };
+		expect(regra.alvosAfetados(x, { itens: [{ chave: 'P-1', mudou: true }] })).toEqual([4]);
+		x.planos.set(900, { plano: 'titulo' });
+		expect(regra.alvosAfetados(x, { itens: [{ chave: 'P-1', mudou: true }] })).toEqual([]);
+	});
+});
+
 describe('regra de hoje no relatório', () => {
 	test('anota a regra e o % em cada item listado (por vendedor, tipo, item e título)', async () => {
 		mockMotor.dadosNota = { nota: {} };
