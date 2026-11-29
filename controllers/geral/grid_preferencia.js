@@ -430,6 +430,15 @@ const TELAS = {
 		const f = require('../vendas/pedidos_produto_filtros');
 		return { colunas: f.colunasResumo(), permitido: f.permitido };
 	},
+	// Vendas > Relatórios gerenciais > Produtos locados: visão "itens" e visões somadas (por produto e por cliente)
+	produtos_locados: () => {
+		const f = require('../vendas/produtos_locados_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	produtos_locados_resumo: () => {
+		const f = require('../vendas/produtos_locados_filtros');
+		return { colunas: f.colunasResumo(), permitido: f.permitido };
+	},
 	centros_custo: () => {
 		const f = require('../financeiro/centro_custo_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

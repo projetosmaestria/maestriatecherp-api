@@ -364,6 +364,11 @@ const TELAS = {
 		const f = require('../vendas/pedidos_produto_filtros');
 		return { nome: 'Pedidos por produto', campos: f.campos(), permitido: f.permitido };
 	},
+	// Vendas > Relatórios gerenciais > Produtos locados (as três visões usam o mesmo filtro)
+	produtos_locados: () => {
+		const f = require('../vendas/produtos_locados_filtros');
+		return { nome: 'Produtos locados', campos: f.campos(), permitido: f.permitido };
+	},
 	centros_custo: () => {
 		const f = require('../financeiro/centro_custo_filtros');
 		return { nome: 'Centros de custo', campos: f.campos(), permitido: f.permitido };

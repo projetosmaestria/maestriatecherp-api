@@ -294,6 +294,7 @@ module.exports = function (app) {
     app.use('/separacao_ocorrencia', require('./routes/vendas/separacao_ocorrencia'));
     app.use('/ocorrencias_entrega', require('./routes/vendas/ocorrencia_entrega'));
     app.use('/pedidos_produto', require('./routes/vendas/pedidos_produto'));
+    app.use('/produtos_locados', require('./routes/vendas/produtos_locados'));
     app.use('/conferencia', require('./routes/vendas/conferencia'));
 
     // PPCP
