@@ -16,7 +16,8 @@ const {
  * de orçamentos/pedidos do SAX desktop, VENDAS/ORCAMENTOS.pas), com as permissões do desktop:
  *
  *   GET  /pedidos_venda/parametros             regras dos parâmetros que a tela usa (motivo obrigatório, duplicar...)
- *   GET  /pedidos_venda/:id/resumo             prévia: cliente, vendedor, situação/status, valores, itens, parcelas, entrega
+ *   GET  /pedidos_venda/:id/resumo             prévia: cliente, vendedor, situação/status, valores, itens, parcelas, entrega,
+ *                                              laudo técnico da OS (017.44)
  *   GET  /pedidos_venda/:id/observacoes        017.20 / 019.15  observações (obs_orc) e históricos (hist_orc)
  *   POST /pedidos_venda/:id/observacoes        017.24 / 019.21  inclui uma observação { texto }
  *   GET  /pedidos_venda/:id/historico_status   trocas de status (cad_orca_status e log_status)
@@ -176,8 +177,26 @@ module.exports.resumo = async function (req, res) {
 			ultimaObservacao = o ? { ...o, texto: limpo(o.texto) } : null;
 		}
 
+		// Laudo técnico (só ordens de serviço e pedidos vindos de OS), com a permissão de ver o laudo (017.44)
+		let laudo = null;
+		if (String(c.tipo) === '3') {
+			const verLaudo = { codigo: '017.44', nome: 'Ver Laudo Técnico', caminho: CAMINHO_017 };
+			if (await pode(verLaudo, req)) {
+				const [l] = await consultar(`
+					SELECT IF(l.DATA_LAUDO > '1900-01-01', DATE_FORMAT(l.DATA_LAUDO, '%Y-%m-%d'), NULL) data, TIME_FORMAT(l.HORA_LAUDO, '%H:%i') hora,
+					       COALESCE(NULLIF(TRIM(v.NOME), ''), TRIM(v.APELIDO)) tecnico, LEFT(CONVERT(l.DESCR_LAUDO USING latin1), 400) descricao,
+					       (SELECT COUNT(*) FROM ${PRI()}.fotos_laudo f WHERE f.LAUDO = l.CODIGO) fotos
+					  FROM ${PRI()}.laudo_orca l LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = l.TECNICO_LAUDO AND l.TECNICO_LAUDO > 0
+					 WHERE l.CODIGO = :codigo ORDER BY l.ID LIMIT 1`, { codigo });
+				laudo = l ? { ...l, descricao: limpo(l.descricao), fotos: Number(l.fotos) } : { vazio: true };
+			} else {
+				laudo = { bloqueado: true, mensagem: mensagemPermissao('ver o laudo técnico', verLaudo) };
+			}
+		}
+
 		const n = (k) => numero(c[k]);
 		res.json({
+			laudo,
 			...c,
 			entidade: entidade(r),
 			situacao_nome: SITUACOES[c.situacao] || c.situacao,
@@ -525,5 +544,9 @@ module.exports.comissaoMarketplace = async function (req, res) {
 };
 
 module.exports.ACOES = ACOES;
+module.exports.registroDaRota = registroDaRota;
+module.exports.ehPedido = ehPedido;
+module.exports.nomeRegistro = nomeRegistro;
+module.exports.mensagemPermissao = mensagemPermissao;
 module.exports.conferirImpressao = conferirImpressao;
 module.exports.permissaoImpressao = permissaoImpressao;
