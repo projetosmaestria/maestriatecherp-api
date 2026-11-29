@@ -72,7 +72,6 @@ router.get('/:id', verificarjwt, (req, res) => {
     faturamentos.read(req, res);
 });
 
-/* PUT Faturamento */
 /* Fotos do faturamento (aplicativo). Contrato em docs/faturamento_app_whatsapp.md */
 router.get('/:id/fotos', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
@@ -95,11 +94,74 @@ router.delete('/:id/fotos/:foto', verificarjwt, (req, res) => {
     fotos.remover(req, res);
 });
 
-router.put('/:id', verificarjwt, (req, res) => {
-        /* #swagger.tags = ['Financeiro'] */
-        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Atualiza os campos informados no corpo da requisição para a nota de faturamento identificada por :id (tabela faturamentos).` */
-    faturamentos.update(req, res);
+/* Alterações do menu de contexto do desktop (controllers/financeiro/faturamento_alteracoes.js). A antiga alteração
+   genérica PUT /faturamentos/:id (gravava qualquer campo sem permissão nem auditoria) foi retirada em 29/11/2026. */
+const alt = require("../../controllers/financeiro/faturamento_alteracoes");
+router.get('/:id/vendedores', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Vendedores/compradores da nota (vend_nf) com a ordem, o principal e a comissão gerada, a pagar e já paga.' */
+	alt.vendedores(req, res);
+});
+router.put('/:id/vendedores/:vendedor', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Troca o vendedor/comprador da nota (vend_nf, comis_ger, comis_pgto e, se for o principal, cad_nf.VEND1 e as parcelas). Corpo: { novo }. Exige 033.06; 409 se a comissão dele já foi paga; 422 se o novo já está na nota.' */
+	alt.alterarVendedor(req, res);
+});
+router.delete('/:id/vendedores/:vendedor', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Exclui o vendedor/comprador da nota e redistribui a comissão dele entre os demais, proporcionalmente (a base também, com BASE_COMPART/BASE_PEDIDO_COMPART = D). O próximo vira o principal. Exige 033.13; 422 se for o único; 409 se alguma comissão da nota já foi paga.' */
+	alt.excluirVendedor(req, res);
+});
+router.put('/:id/itens/:item/cfop', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Altera o CFOP do item (e dos semelhantes: produtos do mesmo grupo de ST, ou todos os serviços) e remonta o CFOP da nota. Corpo: { tipo: P|S, cfop: "5.102", similares }. Exige 033.15 (produto) ou 033.16 (serviço). 422 com a NF-e autorizada, denegada ou cancelada, ou CFOP incoerente com entrada/saída.' */
+	alt.alterarCfop(req, res);
+});
+router.put('/:id/itens/:item/custo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Altera o custo médio e o último custo do item (produto: valor na unidade do item, gravado na unidade base; serviço). Corpo: { tipo: P|S, custo }. Exige 033.16; 422 com a NF-e autorizada, denegada ou cancelada.' */
+	alt.alterarCusto(req, res);
+});
+router.get('/:id/dados', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Campos de "Alterar outros dados" (observações, datas, dados adicionais, plano financeiro, centro de custo, volumes, pesos, endereço de entrega, projeto) com as travas e as permissões de cada um.' */
+	alt.dados(req, res);
+});
+router.put('/:id/dados', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Grava os campos alterados de "Alterar outros dados". Observações exigem 033.10; data de saída/entrada 033.12 (move as datas dos movimentos e da comissão); data de emissão 033.42 e NF-e não autorizada; os demais 033.07 (endereço só sem NF-e transmitida). Nota cancelada ou com NF-e denegada/cancelada: 422. Empresa, transação, série e número continuam no SAX desktop.' */
+	alt.alterarDados(req, res);
+});
+router.get('/:id/rastreamento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Código de rastreamento da nota (codigo_rastreamento) com as datas de coleta, previsão e entrega.' */
+	alt.rastreamento(req, res);
+});
+router.put('/:id/rastreamento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Inclui ou altera o código de rastreamento. Corpo: { cod_rastreio, data_coleta, data_previsao, data_entrega, observacoes }. Exige 033.07.' */
+	alt.alterarRastreamento(req, res);
+});
+router.get('/:id/avaliacao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Avaliação da nota (cad_nf.AVALIACAO, percentual, e OBS_AVALIACAO).' */
+	alt.avaliacao(req, res);
+});
+router.put('/:id/avaliacao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Grava a avaliação da nota ("Condição de recebimento" no desktop). Corpo: { avaliacao: 0-100, obs_avaliacao }. Exige 033.07.' */
+	alt.alterarAvaliacao(req, res);
+});
+router.put('/:id/chave', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Grava a chave da NF-e (44 dígitos com o dígito verificador) de nota sem NF-e transmitida pelo SAX. Corpo: { chave_nfe }. Exige 033.07; 409 se a chave já está em outra nota.' */
+	alt.alterarChave(req, res);
+});
+
+router.get('/:id/destino/:agrupamento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Destino das parcelas agrupadas da nota: os títulos gerados pelo agrupamento (AGRUP_ORIGEM) e as parcelas que entraram nele. Exige 102.07 (Recebimentos > Destino).' */
+	alt.destino(req, res);
 });
 
 /* POST Faturamento */

@@ -133,6 +133,9 @@ module.exports = function (app) {
     app.use('/forma_pagamento', require('./routes/financeiro/forma_pagamento'));
     app.use('/tipo_recebimento', require('./routes/financeiro/tipo_recebimento'));
     app.use('/tabela_precos', require('./routes/financeiro/tabela_preco'));
+    // Documentos do Gerenciador (PDFs, e-mail não fiscal, tributos, informações fiscais, impostos via XML): antes do
+    // router principal, para o GET /:id dele não capturar /informacoes_fiscais
+    app.use('/faturamentos', require('./routes/financeiro/faturamento_documentos.js'));
     app.use('/faturamentos', require('./routes/financeiro/faturamentos.js'));
     app.use('/contas_receber', require('./routes/financeiro/contas_receber.js'));
     app.use('/cobranca', require('./routes/financeiro/cobranca.js'));

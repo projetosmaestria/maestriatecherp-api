@@ -25,6 +25,8 @@ const DA_TRANSACAO = (coluna) => `(SELECT t.${coluna} FROM ${P()}_principal.tran
 // Títulos gerados pela nota (contas a receber e a pagar ligados pelo CHAVE_MVTO)
 const EM_ABERTO = "(x.DATA_PGTO IS NULL OR x.DATA_PGTO <= '1900-01-01') AND IFNULL(x.AGRUP_DESTINO, 0) = 0";
 const A_RECEBER = () => `(SELECT COALESCE(SUM(x.VALOR), 0) FROM ${FIN()}.ct_receb x WHERE x.CHAVE_MVTO = cad_nf.CODIGO AND ${EM_ABERTO})`;
+// Rastreamento da nota (codigo_rastreamento, um por nota): datas "zero" do desktop valem como vazias
+const RASTREIO = (coluna) => `(SELECT IF(r.${coluna} > '1900-01-01', r.${coluna}, NULL) FROM ${P()}_principal.codigo_rastreamento r WHERE r.COD_NF = cad_nf.CODIGO ORDER BY r.CODIGO DESC LIMIT 1)`;
 const A_PAGAR = () => `(SELECT COALESCE(SUM(x.VALOR), 0) FROM ${FIN()}.ct_pagar x WHERE x.CHAVE_MVTO = cad_nf.CODIGO AND ${EM_ABERTO})`;
 
 /** Campos do filtro avançado. */
@@ -76,6 +78,14 @@ function campos() {
 		dt_saida_entrada: { rotulo: 'Data de saída/entrada', grupo: 'Datas', tipo: 'data', sql: 'DATE(cad_nf.DATA_SAIDA_ENTRADA)' },
 		data_emissao: { rotulo: 'Data de emissão', grupo: 'Datas', tipo: 'data', sql: 'cad_nf.DATA_EMISSAO' },
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Datas', tipo: 'data', sql: 'cad_nf.DATA_CADASTRO' },
+
+		// Rastreamento e acompanhamento (Mais ações > Código de rastreamento / Avaliação)
+		get cod_rastreio() { return { rotulo: 'Código de rastreamento', grupo: 'Rastreamento', tipo: 'texto', sql: `(SELECT TRIM(r.COD_RASTREIO) FROM ${P()}_principal.codigo_rastreamento r WHERE r.COD_NF = cad_nf.CODIGO ORDER BY r.CODIGO DESC LIMIT 1)` }; },
+		get data_coleta() { return { rotulo: 'Data da coleta', grupo: 'Rastreamento', tipo: 'data', sql: `DATE(${RASTREIO('DATA_COLETA')})` }; },
+		get data_previsao_entrega() { return { rotulo: 'Previsão de entrega', grupo: 'Rastreamento', tipo: 'data', sql: `DATE(${RASTREIO('DATA_PREVISAO_ENTREGA')})` }; },
+		get data_entrega() { return { rotulo: 'Data da entrega', grupo: 'Rastreamento', tipo: 'data', sql: `DATE(${RASTREIO('DATA_ENTREGA')})` }; },
+		avaliacao: { rotulo: 'Avaliação da nota (%)', grupo: 'Rastreamento', tipo: 'numero', unidade: '%', sql: 'cad_nf.AVALIACAO' },
+		get referenciada() { return { rotulo: 'Referenciada por outra nota', grupo: 'Nota', tipo: 'sn', sql: `IF(EXISTS (SELECT 1 FROM ${P()}_principal.fatur_refer fr WHERE fr.REFERENCIADO = cad_nf.CODIGO), 'S', 'N')`, ajuda: 'Notas citadas como referência em outra nota (devolução, complemento, remessa).' }; },
 	};
 }
 
@@ -108,6 +118,11 @@ function colunas() {
 		data_emissao: { rotulo: 'Emissão', grupo: 'Datas', tipo: 'data', sql: dataSql('cad_nf.DATA_EMISSAO') },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas', tipo: 'data', sql: dataSql('cad_nf.DATA_CADASTRO') },
 		observacoes: { rotulo: 'Observações', grupo: 'Nota', tipo: 'texto', sql: "NULLIF(TRIM(CAST(LEFT(cad_nf.OBSERVACOES, 200) AS CHAR)), '')", ordem: false },
+		get cod_rastreio() { return { rotulo: 'Código de rastreamento', grupo: 'Rastreamento', tipo: 'texto', sql: `(SELECT NULLIF(TRIM(r.COD_RASTREIO), '') FROM ${P()}_principal.codigo_rastreamento r WHERE r.COD_NF = cad_nf.CODIGO ORDER BY r.CODIGO DESC LIMIT 1)` }; },
+		get data_coleta() { return { rotulo: 'Coleta', grupo: 'Rastreamento', tipo: 'data', sql: `DATE_FORMAT(${RASTREIO('DATA_COLETA')}, '%Y-%m-%d')` }; },
+		get data_previsao_entrega() { return { rotulo: 'Previsão de entrega', grupo: 'Rastreamento', tipo: 'data', sql: `DATE_FORMAT(${RASTREIO('DATA_PREVISAO_ENTREGA')}, '%Y-%m-%d')` }; },
+		get data_entrega() { return { rotulo: 'Entrega', grupo: 'Rastreamento', tipo: 'data', sql: `DATE_FORMAT(${RASTREIO('DATA_ENTREGA')}, '%Y-%m-%d')` }; },
+		avaliacao: { rotulo: 'Avaliação (%)', grupo: 'Rastreamento', tipo: 'numero', sql: 'cad_nf.AVALIACAO' },
 	};
 }
 

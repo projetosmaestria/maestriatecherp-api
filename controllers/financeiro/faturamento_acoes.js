@@ -19,7 +19,9 @@ const unidades = require('../../services/estoque/unidades');
  * Visibilidade (vale para a listagem, contagens, exportação, leitura e as ações):
  *   - empresas liberadas para o usuário (utils/filiais_usuario.js);
  *   - sem 033.17 (Ver faturamentos de outros compradores/vendedores), só as notas em que o usuário é vendedor (vend_nf);
- *   - notas de fornecedor seguem a lista de fornecedores do colaborador (utils/fornecedor_colaborador.js).
+ *   - notas de fornecedor seguem a lista de fornecedores do colaborador (utils/fornecedor_colaborador.js);
+ *   - sem 033.36 (Acessar todas transações), só as transações liberadas ao colaborador (transacoes_vendedor), como o
+ *     desktop: sem nenhuma liberada, nenhuma nota.
  * Nota fora dessas regras responde 404.
  *
  * Parâmetro do sistema EXIBIR_NOME_CLI_FOR_GERENC (R, F, RF, FR): qual nome do cliente/fornecedor aparece
@@ -43,6 +45,9 @@ const texto = (v) => (/[\p{L}\p{N}]/u.test(String(v ?? '')) ? String(v).trim() :
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos';
 const PERMISSOES = {
 	outros: { codigo: '033.17', nome: 'Ver Faturamentos de outros compradores/vendedores' },
+	transacoes: { codigo: '033.36', nome: 'Acessar Todas Transações' },
+	registros: { codigo: '033.22', nome: 'Totalizar Registros' },
+	valores: { codigo: '033.23', nome: 'Totalizar Valores' },
 	nfe: { codigo: '033.20', nome: 'Nota Fiscal Eletrônica (NF-e)' },
 };
 const aviso = (acao, p) => `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${p.nome} (${p.codigo})</small>`;
@@ -64,6 +69,13 @@ async function veOutros(req) {
 	return req._fatVeOutros;
 }
 
+/** O usuário vê as notas de todas as transações (033.36)? Guardado no req. */
+async function veTodasTransacoes(req) {
+	if (!req || req.restrito || req.supervisor === 'S') return true;
+	if (req._fatVeTransacoes === undefined) req._fatVeTransacoes = await helper.verificarPermissao(PERMISSOES.transacoes.codigo, req.userId);
+	return req._fatVeTransacoes;
+}
+
 /**
  * Condição SQL (começa com " AND ", ou vazia) das notas que o usuário pode ver. `alias` é a tabela cad_nf na consulta.
  * `completa: false` aplica só as empresas liberadas (painéis e dashboards que somam o faturamento).
@@ -73,6 +85,9 @@ async function condicao(req, alias = 'cad_nf', { completa = true } = {}) {
 	if (!completa) return sql;
 	if (!(await veOutros(req))) {
 		sql += ` AND ${alias}.CODIGO IN (SELECT vn.COD_NF FROM ${PRI()}.vend_nf vn WHERE vn.VENDEDOR = ${n(req.userId)})`;
+	}
+	if (!(await veTodasTransacoes(req))) {
+		sql += ` AND EXISTS (SELECT 1 FROM ${PRI()}.transacoes_vendedor tv WHERE tv.VENDEDOR = ${n(req.userId)} AND tv.EMPRESA = ${alias}.FILIAL AND tv.COD_TRANSACAO = ${alias}.TRANSACAO)`;
 	}
 	const fornecedores = await fornecedorColaborador.condicao(req, `${alias}.CODIGO_CLI_FOR`);
 	if (fornecedores) sql += ` AND (${alias}.CLI_FOR <> 'F' OR (1 = 1${fornecedores}))`;
@@ -199,7 +214,7 @@ module.exports.resumo = async function (req, res) {
 				FROM ${PRI()}.mvto_produtos m LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = m.PRODUTO
 				WHERE m.CHAVE_MVTO = :codigo AND m.TIPO = 'F' ORDER BY m.TOTAL DESC, m.ITEM LIMIT 6`, { codigo }),
 			consultar(`SELECT COUNT(*) itens FROM ${PRI()}.mvto_produtos m WHERE m.CHAVE_MVTO = :codigo AND m.TIPO = 'F'`, { codigo }),
-			consultar(`SELECT m.SERVICO servico, COALESCE(NULLIF(TRIM(x.APLICACAO), ''), TRIM(m.COMPLEMENTO), CONCAT('Serviço ', m.SERVICO)) descricao,
+			consultar(`SELECT m.SERVICO servico, COALESCE(CONVERT(NULLIF(TRIM(x.APLICACAO), '') USING utf8mb4), CONVERT(NULLIF(TRIM(m.COMPLEMENTO), '') USING utf8mb4), CONCAT('Servico ', m.SERVICO)) descricao,
 				m.QUANTIDADE quantidade, m.TOTAL total
 				FROM ${PRI()}.mvto_servicos m LEFT JOIN ${PUB()}.cad_serv x ON x.CODIGO = m.SERVICO
 				WHERE m.CHAVE_MVTO = :codigo ORDER BY m.TOTAL DESC LIMIT 4`, { codigo }).catch(() => []),
@@ -440,6 +455,8 @@ module.exports.whatsapp = async function (req, res) {
 };
 
 module.exports.condicao = condicao;
+module.exports.PERMISSOES = PERMISSOES;
+module.exports.aviso = aviso;
 module.exports.visiveis = visiveis;
 module.exports.visivel = visivel;
 module.exports.modoNome = modoNome;
