@@ -120,7 +120,7 @@ const AGRUPAMENTOS = {
         nome: "IFNULL(COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), NULLIF(TRIM(e.RAZAO_SOCIAL), '')), CONCAT('Empresa ', nf.FILIAL))", juncoes: ['e'],
     },
     setor: { rotulo: 'Setor (estoque)', assunto: 'Venda', chave: 'IFNULL(mp.SETOR, 0)', codigo: 'IFNULL(mp.SETOR, 0)', nome: "IFNULL(NULLIF(TRIM(se.NOME), ''), 'Sem setor')", juncoes: ['se'] },
-    dia: { rotulo: 'Dia', assunto: 'Período', chave: 'DATE(%DATA%)', codigo: "''", nome: "DATE_FORMAT(%DATA%, '%d/%m/%Y')", data: true, ordemNatural: true },
+    dia: { rotulo: 'Dia', assunto: 'Período', chave: "DATE_FORMAT(%DATA%, '%Y-%m-%d')", codigo: "''", nome: "DATE_FORMAT(%DATA%, '%d/%m/%Y')", data: true, ordemNatural: true },
     mes: { rotulo: 'Mês', assunto: 'Período', chave: MES, codigo: "''", nome: "DATE_FORMAT(%DATA%, '%m/%Y')", data: true, ordemNatural: true },
     ano: { rotulo: 'Ano', assunto: 'Período', chave: 'YEAR(%DATA%)', codigo: "''", nome: 'YEAR(%DATA%)', data: true, ordemNatural: true },
 };
@@ -282,9 +282,27 @@ async function montarCatalogo(req, consultar) {
     return { campos: lista, atalhos: ATALHOS };
 }
 
+/**
+ * Análise salva (Filtros salvos, tela vendas_custos_lucros_analises): definicao.analise guarda a configuração da tela
+ * (agrupamento, período, empresa, custo, opções, colunas e o caminho do detalhamento). Só confere o formato; a tela
+ * aplica apenas os valores que ainda existem (agrupamento, coluna, empresa liberada).
+ */
+function validarAnalise(definicao) {
+    const a = definicao && definicao.analise;
+    if (!a || typeof a !== 'object' || Array.isArray(a)) return ['A análise precisa trazer a configuração da tela.'];
+    if (JSON.stringify(a).length > 20000) return ['A configuração da análise é grande demais.'];
+    const erros = [];
+    if (!AGRUPAMENTOS[a.agrupar]) erros.push('Agrupamento inválido na análise.');
+    if (a.colunas !== undefined && (!Array.isArray(a.colunas) || a.colunas.some((c) => typeof c !== 'string'))) erros.push('Colunas inválidas na análise.');
+    if (a.detalhe !== undefined && (!Array.isArray(a.detalhe) || a.detalhe.length > 6 || a.detalhe.some((n) => !n || !AGRUPAMENTOS[n.agrupar]))) {
+        erros.push('Detalhamento inválido na análise.');
+    }
+    return erros;
+}
+
 /** Agrupamentos para a tela: [{ valor, texto, assunto }] na ordem do catálogo. */
 function agrupamentosPublicos() {
     return Object.entries(AGRUPAMENTOS).map(([valor, a]) => ({ valor, texto: a.rotulo, assunto: a.assunto }));
 }
 
-module.exports = { AGRUPAMENTOS, JUNCOES, campos, colunas, permitido, montarCatalogo, agrupamentosPublicos, ATALHOS, NOME_CLIENTE };
+module.exports = { AGRUPAMENTOS, JUNCOES, campos, colunas, permitido, montarCatalogo, agrupamentosPublicos, validarAnalise, ATALHOS, NOME_CLIENTE };

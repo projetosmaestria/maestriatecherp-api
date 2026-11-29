@@ -7,6 +7,7 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const { colunasValidas, colunasPadrao } = require('../../utils/colunas_grid');
 const dev = require('./devolucoes_bi');
 const cat = require('./vendas_custos_lucros_filtros');
+const parametrosEmpresa = require('../../utils/parametros_cliente');
 
 /*
  * Vendas > Relatórios gerenciais > Vendas, custos e lucros (SAX Web): o relatório 321 "Vendas/Custos/Lucros - Produtos"
@@ -14,7 +15,7 @@ const cat = require('./vendas_custos_lucros_filtros');
  *
  *   GET /vendas_custos_lucros?data_inicial=&data_final=&tipo_data=saida|emissao&filial=&agrupar=&custo=medio|ultimo
  *       &transacoes=bi|todas&somar_frete=S|N&abc_base=liquido|lucro|quantidade&abc_a=80&abc_b=15&avancado=&colunas=
- *       &texto=&ordem=&direcao=&offset=&limit=&somente_total=1
+ *       &detalhe=[{"agrupar":"marca","chave":"3"}]&comparar=anterior|ano|nao&texto=&ordem=&direcao=&offset=&limit=&somente_total=1
  *   GET /vendas_custos_lucros/opcoes    agrupamentos e empresas liberadas
  *   GET /vendas_custos_lucros/filtros   catálogo do filtro avançado
  *
@@ -34,6 +35,11 @@ const cat = require('./vendas_custos_lucros_filtros');
  * Curva ABC sobre o faturamento, o lucro ou a quantidade: A até abc_a% do acumulado, B até abc_a+abc_b%, C o resto;
  * linhas zeradas ou negativas ficam sem classe.
  *
+ * detalhe: o caminho do detalhamento (ex.: marca 3 > produto 120), uma condição por nível, pela mesma chave do
+ * agrupamento; comparar: os quadros vêm também com o período anterior de mesmo tamanho (padrão) ou o mesmo período do ano
+ * anterior (resumo_anterior). formato: casas decimais da quantidade e do valor unitário e "Editora/Marca" (Livraria), da
+ * empresa escolhida no filtro ou, sem ela, da do login (parâmetros DECIMAL_PROD_QTDE, DECIMAL_PROD_UNIT e SISTEMA).
+ *
  * Permissão 321.01 (Aba Venda e Faturamento > Relatório Gerencial > 321). Só as empresas liberadas ao usuário.
  * O resultado agrupado fica 3 minutos em memória por usuário e filtros: busca, ordem e páginas não consultam de novo.
  */
@@ -42,6 +48,7 @@ const PERMISSAO = '321.01';
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o colaborador &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Relatório Gerencial &gt; 321 - Relatório de venda/custo/lucro - Produtos';
 const LIMITE_EXPORTACAO = 50000;
 const LIMITE_DIAS = 731;
+const MAX_DETALHE = 6;
 const CACHE_MS = 3 * 60 * 1000;
 const CACHE_MAX = 40;
 const cache = new Map();
@@ -111,13 +118,26 @@ async function contexto(req) {
         }
     }
 
+    // Caminho do detalhamento: cada nível filtra pela chave da linha escolhida no agrupamento anterior
+    let detalhe = null;
+    if (q.detalhe) {
+        let lista;
+        try { lista = typeof q.detalhe === 'string' ? JSON.parse(q.detalhe) : q.detalhe; } catch (e) { lista = null; }
+        if (!Array.isArray(lista) || lista.length > MAX_DETALHE
+            || lista.some((n) => !n || !cat.AGRUPAMENTOS[n.agrupar] || n.chave === undefined || n.chave === null || String(n.chave).length > 200)) {
+            return { erro: { status: 422, corpo: { message: 'Detalhamento inválido. Volte ao início da trilha e tente de novo.' } } };
+        }
+        if (lista.length) detalhe = lista.map((n) => ({ agrupar: n.agrupar, chave: String(n.chave) }));
+    }
+
     const catalogoColunas = cat.colunas();
     const colunas = q.colunas ? colunasValidas(catalogoColunas, q.colunas) : colunasPadrao(catalogoColunas);
     const abcA = Math.min(Math.max(n(q.abc_a) || 80, 1), 99);
     const abcB = Math.min(Math.max(n(q.abc_b) || 15, 0), 100 - abcA);
 
     return {
-        ini, fim, filiais: lista,
+        ini, fim, filiais: lista, filialEscolhida: filial || null, detalhe,
+        comparar: ['ano', 'nao'].includes(q.comparar) ? q.comparar : 'anterior',
         tipoData: q.tipo_data === 'emissao' ? 'emissao' : 'saida',
         colunaData: q.tipo_data === 'emissao' ? 'DATA_EMISSAO' : 'DATA_SAIDA_ENTRADA',
         agrupar: cat.AGRUPAMENTOS[q.agrupar] ? q.agrupar : 'produto',
@@ -128,6 +148,22 @@ async function contexto(req) {
         avancado, colunas, precisa: precisa(colunas),
         usuario: n(req.userId),
     };
+}
+
+const comData = (ctx, expr) => String(expr).split('%DATA%').join(`nf.${ctx.colunaData}`);
+
+/** Condições e junções do caminho de detalhamento (chave de cada nível comparada como texto). */
+function condicoesDetalhe(ctx) {
+    if (!ctx.detalhe) return { sql: '', repl: {}, juncoes: [] };
+    const repl = {};
+    const juncoes = [];
+    const partes = ctx.detalhe.map((n, i) => {
+        const a = cat.AGRUPAMENTOS[n.agrupar];
+        juncoes.push(...(a.juncoes || []));
+        repl[`dt${i}`] = n.chave;
+        return `CAST(${comData(ctx, a.chave)} AS CHAR) = :dt${i}`;
+    });
+    return { sql: ` AND ${partes.join(' AND ')}`, repl, juncoes };
 }
 
 /** Transações do relatório. */
@@ -151,6 +187,7 @@ function juncoes(ctx, chaves) {
 
 /** FROM/WHERE dos itens com os filtros (sem o GROUP BY). */
 function base(ctx, chavesJuncoes = []) {
+    const det = condicoesDetalhe(ctx);
     const tributos = ctx.precisa.tributos
         ? `LEFT JOIN ${pri()}.mvto_tributos tt ON tt.CHAVE_MVTO = mp.CHAVE_MVTO AND tt.ITEM = mp.ITEM AND tt.PROD_SERV = 'P'`
         : '';
@@ -162,8 +199,8 @@ function base(ctx, chavesJuncoes = []) {
       LEFT JOIN ${pub()}.cad_prod p ON p.CODIGO = mp.PRODUTO
       LEFT JOIN ${pub()}.cad_clie c ON c.CODIGO = nf.CODIGO_CLI_FOR AND nf.CLI_FOR = 'C'
       ${tributos}
-      ${juncoes(ctx, chavesJuncoes)}
-     WHERE nf.${ctx.colunaData} BETWEEN :ini AND :fim AND IFNULL(nf.CANCELADA, 'N') <> 'S'${condFiliais}${ctx.avancado ? ` AND (${ctx.avancado.sql})` : ''}`;
+      ${juncoes(ctx, [...chavesJuncoes, ...det.juncoes])}
+     WHERE nf.${ctx.colunaData} BETWEEN :ini AND :fim AND IFNULL(nf.CANCELADA, 'N') <> 'S'${condFiliais}${ctx.avancado ? ` AND (${ctx.avancado.sql})` : ''}${det.sql}`;
 }
 
 /** Somas de cada linha agrupada. */
@@ -203,10 +240,10 @@ function camposSomas(ctx) {
 /** SELECT agrupado da tela. */
 function sqlAgrupado(ctx) {
     const a = cat.AGRUPAMENTOS[ctx.agrupar];
-    const d = (expr) => String(expr).split('%DATA%').join(`nf.${ctx.colunaData}`);
+    const d = (expr) => comData(ctx, expr);
     const unidade = (cat.colunas().unidade.so || []).includes(ctx.agrupar) && ctx.colunas.includes('unidade')
         ? ", MAX(IFNULL(NULLIF(TRIM(mp.UNIDADE), ''), '')) AS unidade" : '';
-    return `SELECT ${d(a.chave)} AS chave, MAX(${d(a.codigo)}) AS codigo, MAX(${d(a.nome)}) AS nome,
+    return `SELECT CAST(${d(a.chave)} AS CHAR) AS chave, MAX(${d(a.codigo)}) AS codigo, MAX(${d(a.nome)}) AS nome,
         ${(a.sub || []).map((x, i) => `MAX(${d(x)}) AS sub${i}, `).join('')}'' AS sub${a.extra ? `, MAX(${a.extra}) AS registro` : ''}${unidade},
         ${camposSomas(ctx)}
       ${base(ctx, a.juncoes || [])}
@@ -221,6 +258,42 @@ function sqlGeral(ctx) {
             COUNT(DISTINCT IF(${dev.DEVOLUCAO()}, nf.CODIGO, NULL)) AS notas_devolucao ${base({ ...ctx, precisa: {} })}`,
         unidades: `SELECT IFNULL(NULLIF(TRIM(mp.UNIDADE), ''), '—') AS unidade, SUM(${S('mp.QUANTIDADE')}) AS quantidade
             ${base({ ...ctx, precisa: {} })} GROUP BY 1 ORDER BY 2 DESC LIMIT 20`,
+    };
+}
+
+/** Período de comparação: o anterior de mesmo tamanho ou o mesmo período do ano anterior (null sem comparação). */
+function periodoAnterior(ctx) {
+    if (ctx.comparar === 'nao') return null;
+    const dia = (v, dias) => { const x = new Date(`${v}T12:00:00`); x.setDate(x.getDate() + dias); return iso(x); };
+    if (ctx.comparar === 'ano') {
+        const ano = (v) => { const x = new Date(`${v}T12:00:00`); x.setFullYear(x.getFullYear() - 1); return iso(x); };
+        return { ini: ano(ctx.ini), fim: ano(ctx.fim) };
+    }
+    const dias = Math.round((new Date(`${ctx.fim}T12:00:00`) - new Date(`${ctx.ini}T12:00:00`)) / 86400000) + 1;
+    return { ini: dia(ctx.ini, -dias), fim: dia(ctx.ini, -1) };
+}
+
+/** Somas do período inteiro, sem agrupar (para comparar). */
+function sqlTotal(ctx) {
+    return `SELECT ${camposSomas(ctx)} ${base(ctx)}`;
+}
+
+/** Casas decimais e nome da marca: da empresa escolhida no filtro ou, sem ela, da do login. */
+async function formato(ctx) {
+    let e = null;
+    try {
+        if (ctx.filialEscolhida) {
+            const colunas = await parametrosEmpresa.colunasExistentes('empresas', ['DECIMAL_PROD_QTDE', 'DECIMAL_PROD_UNIT', 'SISTEMA']);
+            if (colunas.length) [e] = await consultar(`SELECT ${colunas.join(', ')} FROM ${pri()}.empresas WHERE FILIAL = :f`, { f: ctx.filialEscolhida });
+        } else {
+            e = await parametrosEmpresa.empresaDoLogin();
+        }
+    } catch (erro) { e = null; }
+    const casas = (v, padrao) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? padrao : Math.min(Math.max(Number(v), 0), 7));
+    return {
+        casas_qtde: casas(e && e.DECIMAL_PROD_QTDE, 3),
+        casas_unit: casas(e && e.DECIMAL_PROD_UNIT, 2),
+        marca: e && String(e.SISTEMA || '').toUpperCase() === 'L' ? 'Editora/Marca' : 'Marca',
     };
 }
 
@@ -291,7 +364,7 @@ function saida(l) {
 /** Ordena as linhas pelo campo pedido (nulos por último), com desempate pelo nome. */
 function ordenar(linhas, campo, direcao) {
     const fator = direcao === 'asc' ? 1 : -1;
-    const texto = ['nome', 'codigo', 'abc', 'unidade'].includes(campo);
+    const texto = ['nome', 'codigo', 'abc', 'unidade', 'chave'].includes(campo);
     return linhas.sort((x, y) => {
         const a = x[campo];
         const b = y[campo];
@@ -320,14 +393,22 @@ function juntarSub(l) {
 /** Resultado agrupado (com cache de 3 minutos por usuário e filtros). */
 async function resultado(ctx, req) {
     const chave = JSON.stringify([P(), ctx.usuario, ctx.ini, ctx.fim, ctx.tipoData, ctx.filiais, ctx.agrupar, ctx.custo, ctx.transacoes,
-        ctx.somarFrete, ctx.precisa, ctx.colunas.includes('unidade'), req.query.avancado || '']);
+        ctx.somarFrete, ctx.precisa, ctx.colunas.includes('unidade'), req.query.avancado || '', ctx.detalhe, ctx.comparar, ctx.filialEscolhida]);
     const guardado = cache.get(chave);
     if (guardado && Date.now() - guardado.em < CACHE_MS) return guardado;
 
-    const repl = { ini: ctx.ini, fim: ctx.fim, ...(ctx.avancado ? ctx.avancado.repl : {}) };
+    const repl = { ini: ctx.ini, fim: ctx.fim, ...(ctx.avancado ? ctx.avancado.repl : {}), ...condicoesDetalhe(ctx).repl };
     const g = sqlGeral(ctx);
-    const [linhas, [geral], unidades] = await Promise.all([consultar(sqlAgrupado(ctx), repl), consultar(g.geral, repl), consultar(g.unidades, repl)]);
-    const novo = { em: Date.now(), linhas, geral: geral || {}, unidades, limitado: linhas.length > LIMITE_EXPORTACAO };
+    const anterior = periodoAnterior(ctx);
+    const [linhas, [geral], unidades, totalAnterior, fmt] = await Promise.all([
+        consultar(sqlAgrupado(ctx), repl), consultar(g.geral, repl), consultar(g.unidades, repl),
+        anterior ? consultar(sqlTotal(ctx), { ...repl, ...anterior }).then((l) => l[0] || {}) : Promise.resolve(null),
+        formato(ctx),
+    ]);
+    const novo = {
+        em: Date.now(), linhas, geral: geral || {}, unidades, limitado: linhas.length > LIMITE_EXPORTACAO, formato: fmt,
+        anterior: anterior && totalAnterior ? { ...anterior, resumo: saida(calcular(totalAnterior)) } : null,
+    };
     if (novo.limitado) linhas.length = LIMITE_EXPORTACAO;
     if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
     cache.set(chave, novo);
@@ -375,7 +456,8 @@ module.exports.listar = async function (req, res) {
             },
             agrupar: ctx.agrupar, agrupamento: a.rotulo, custo: ctx.custo, transacoes: ctx.transacoes, somar_frete: ctx.somarFrete ? 'S' : 'N',
             tipo_data: ctx.tipoData, data_inicial: ctx.ini, data_final: ctx.fim, abc: ctx.abc, colunas: ctx.colunas,
-            ordem: campo, direcao, limitado: r.limitado,
+            ordem: campo, direcao, limitado: r.limitado, formato: r.formato, detalhe: ctx.detalhe || [],
+            comparar: ctx.comparar, anterior: r.anterior,
         });
     } catch (erro) {
         console.error('Erro em vendas_custos_lucros:', erro);
@@ -392,7 +474,9 @@ module.exports.opcoes = async function (req, res) {
         const permitidas = await filiais.permitidas(req);
         const empresas = await consultar(`SELECT FILIAL AS valor, CONCAT(FILIAL, ' - ', IFNULL(NULLIF(TRIM(NOME_FANTASIA), ''), TRIM(RAZAO_SOCIAL))) AS texto
             FROM ${pri()}.empresas${permitidas === null ? '' : ` WHERE FILIAL IN (${permitidas.length ? permitidas.join(',') : '-1'})`} ORDER BY FILIAL`);
-        res.json({ agrupamentos: cat.agrupamentosPublicos(), empresas, abc: { a: 80, b: 15 }, limite_dias: LIMITE_DIAS });
+        const fmt = await formato({});
+        const agrupamentos = cat.agrupamentosPublicos().map((a) => (a.valor === 'marca' ? { ...a, texto: fmt.marca } : a));
+        res.json({ agrupamentos, empresas, abc: { a: 80, b: 15 }, limite_dias: LIMITE_DIAS, formato: fmt });
     } catch (erro) {
         console.error('Erro em vendas_custos_lucros/opcoes:', erro);
         res.status(500).json({ message: 'Erro ao carregar as opções do relatório.' });
@@ -405,7 +489,10 @@ module.exports.filtros = async function (req, res) {
             const e = negado();
             return res.status(e.status).json(e.corpo);
         }
-        res.json(await cat.montarCatalogo(req, (sql) => consultar(sql)));
+        const catalogo = await cat.montarCatalogo(req, (sql) => consultar(sql));
+        const fmt = await formato({});
+        if (fmt.marca !== 'Marca') catalogo.campos = catalogo.campos.map((c) => (c.campo === 'marca' ? { ...c, rotulo: fmt.marca } : c));
+        res.json(catalogo);
     } catch (erro) {
         console.error('Erro em vendas_custos_lucros/filtros:', erro);
         res.status(500).json({ message: 'Erro ao carregar o filtro avançado.' });
@@ -413,4 +500,4 @@ module.exports.filtros = async function (req, res) {
 };
 
 // Para os testes
-module.exports._interno = { contexto, sqlAgrupado, sqlGeral, calcular, aplicarAbc, totalizar, ordenar, precisa, cache };
+module.exports._interno = { contexto, sqlAgrupado, sqlGeral, sqlTotal, calcular, aplicarAbc, totalizar, ordenar, precisa, periodoAnterior, formato, cache };

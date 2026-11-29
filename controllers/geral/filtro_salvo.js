@@ -45,10 +45,15 @@ const TELAS = {
 		const f = require('./pendencias_integracao_filtros');
 		return { nome: 'Pendências de integração', campos: f.campos(), permitido: f.permitido };
 	},
-	// Vendas > Relatórios gerenciais > Vendas, custos e lucros (relatório 321)
+	// Vendas > Relatórios gerenciais > Vendas, custos e lucros (relatório 321): filtros e análises salvas (agrupamento,
+	// colunas e opções da tela em definicao.analise, junto do filtro avançado)
 	vendas_custos_lucros: () => {
 		const f = require('../vendas/vendas_custos_lucros_filtros');
 		return { nome: 'Vendas, custos e lucros', campos: f.campos(), permitido: f.permitido };
+	},
+	vendas_custos_lucros_analises: () => {
+		const f = require('../vendas/vendas_custos_lucros_filtros');
+		return { nome: 'Análises de vendas, custos e lucros', campos: f.campos(), permitido: f.permitido, analise: f.validarAnalise };
 	},
 	pagamento_remessa: () => {
 		const f = require('../financeiro/pagamento_remessa_filtros');
@@ -744,8 +749,10 @@ async function validar(req, atual = null) {
 		const t = TELAS[tela]();
 		const campos = typeof t.campos === 'function' ? await t.campos() : t.campos;
 		const { condicoes } = compilar(def, campos, { permitido: await t.permitido(req), aceitarPerguntas: true });
-		if (!condicoes) erros.push('Inclua ao menos uma condição.');
 		definicao = typeof def === 'string' ? JSON.parse(def) : def;
+		// Telas de "análises salvas" (t.analise) guardam a configuração da tela em definicao.analise, com ou sem condições
+		if (t.analise) erros.push(...t.analise(definicao));
+		else if (!condicoes) erros.push('Inclua ao menos uma condição.');
 	} catch (erro) {
 		if (erro instanceof ErroFiltro) erros.push(erro.message); else throw erro;
 	}

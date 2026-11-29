@@ -8,12 +8,17 @@ process.env.DB_PREFIX = 'teste';
 jest.mock('../../databases/sq_principal', () => ({ query: jest.fn() }));
 jest.mock('../../utils/helper.util', () => ({ ehSupervisor: (s) => s === 'S', verificarPermissao: jest.fn(async () => true) }));
 jest.mock('../../utils/filiais_usuario', () => ({ permitidas: jest.fn(async () => null) }));
+jest.mock('../../utils/parametros_cliente', () => ({
+	empresaDoLogin: jest.fn(async () => ({ DECIMAL_PROD_QTDE: 2, DECIMAL_PROD_UNIT: 4, SISTEMA: 'L' })),
+	colunasExistentes: jest.fn(async (t, lista) => lista),
+}));
 const db = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const filiais = require('../../utils/filiais_usuario');
 const vcl = require('../../controllers/vendas/vendas_custos_lucros');
 
-const { contexto, sqlAgrupado, calcular, aplicarAbc, totalizar, cache } = vcl._interno;
+const { contexto, sqlAgrupado, sqlTotal, calcular, aplicarAbc, totalizar, periodoAnterior, formato, cache } = vcl._interno;
+const cat = require('../../controllers/vendas/vendas_custos_lucros_filtros');
 const semEspacos = (s) => String(s).replace(/\s+/g, ' ').trim();
 
 function resposta() {
@@ -35,6 +40,7 @@ function mockBanco(linhas = LINHAS) {
 		const s = semEspacos(sql);
 		if (s.includes('GROUP BY 1 ORDER BY 2 DESC')) return [{ unidade: 'UN', quantidade: '14' }];
 		if (s.includes('AS notas_devolucao')) return [{ notas: 13, clientes: 7, notas_devolucao: 1 }];
+		if (!s.includes('GROUP BY')) return [{ quantidade: '8', bruto: '1000', desconto: '0', custo: '700', preco_tabela: '0' }];
 		return linhas.map((l) => ({ ...l }));
 	});
 }
@@ -200,5 +206,51 @@ describe('listagem', () => {
 		const res = resposta();
 		await vcl.listar({ userId: 1, query: { agrupar: 'marca', somente_total: '1' } }, res);
 		expect(res.corpo).toEqual({ total: 4 });
+	});
+});
+
+describe('etapa 2: detalhamento, comparação, formato e análises salvas', () => {
+	test('detalhe vira uma condição por nível pela chave do agrupamento (com as junções dele); inválido dá 422', async () => {
+		const ctx = await contexto({ query: { agrupar: 'produto', detalhe: JSON.stringify([{ agrupar: 'marca', chave: '3' }, { agrupar: 'mes', chave: '2026-05' }]) } });
+		const sql = semEspacos(sqlAgrupado(ctx));
+		expect(sql).toContain('CAST(IFNULL(p.MARCA, 0) AS CHAR) = :dt0');
+		expect(sql).toContain("CAST(DATE_FORMAT(nf.DATA_SAIDA_ENTRADA, '%Y-%m') AS CHAR) = :dt1");
+		expect((await contexto({ query: { detalhe: JSON.stringify([{ agrupar: 'senha', chave: '1' }]) } })).erro.status).toBe(422);
+		expect((await contexto({ query: { detalhe: 'x' } })).erro.status).toBe(422);
+	});
+
+	test('período anterior de mesmo tamanho, mesmo período do ano anterior ou sem comparação', () => {
+		expect(periodoAnterior({ ini: '2026-11-01', fim: '2026-11-30', comparar: 'anterior' })).toEqual({ ini: '2026-10-02', fim: '2026-10-31' });
+		expect(periodoAnterior({ ini: '2026-11-01', fim: '2026-11-30', comparar: 'ano' })).toEqual({ ini: '2025-11-01', fim: '2025-11-30' });
+		expect(periodoAnterior({ ini: '2026-11-01', fim: '2026-11-30', comparar: 'nao' })).toBeNull();
+	});
+
+	test('total sem agrupar para a comparação', async () => {
+		const ctx = await contexto({ query: {} });
+		expect(semEspacos(sqlTotal(ctx))).not.toContain('GROUP BY');
+	});
+
+	test('formato: casas e "Editora/Marca" da empresa do login (Livraria); listagem devolve o período anterior', async () => {
+		expect(await formato({})).toEqual({ casas_qtde: 2, casas_unit: 4, marca: 'Editora/Marca' });
+		mockBanco();
+		const res = resposta();
+		await vcl.listar({ userId: 1, query: { agrupar: 'marca', data_inicial: '2026-11-01', data_final: '2026-11-30' } }, res);
+		expect(res.corpo.anterior).toMatchObject({ ini: '2026-10-02', fim: '2026-10-31' });
+		expect(res.corpo.anterior.resumo.liquido).toBe(1000);
+		expect(res.corpo.anterior.resumo.margem).toBe(30);
+		expect(res.corpo.formato.marca).toBe('Editora/Marca');
+	});
+
+	test('ordem pela chave é por texto (meses de anos diferentes na ordem certa)', () => {
+		const { ordenar } = vcl._interno;
+		const linhas = ordenar([{ chave: '2026-01', nome: '01/2026' }, { chave: '2025-12', nome: '12/2025' }, { chave: '2026-02', nome: '02/2026' }], 'chave', 'asc');
+		expect(linhas.map((l) => l.chave)).toEqual(['2025-12', '2026-01', '2026-02']);
+	});
+
+	test('análise salva: exige a configuração e um agrupamento válido', () => {
+		expect(cat.validarAnalise({ op: 'E', itens: [] })).toHaveLength(1);
+		expect(cat.validarAnalise({ op: 'E', itens: [], analise: { agrupar: 'marca', colunas: ['liquido'] } })).toEqual([]);
+		expect(cat.validarAnalise({ op: 'E', itens: [], analise: { agrupar: 'x' } })).toEqual(['Agrupamento inválido na análise.']);
+		expect(cat.validarAnalise({ op: 'E', itens: [], analise: { agrupar: 'marca', detalhe: [{ agrupar: 'y' }] } })).toEqual(['Detalhamento inválido na análise.']);
 	});
 });
