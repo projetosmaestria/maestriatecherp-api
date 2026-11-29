@@ -624,6 +624,16 @@ const VEICULOS_EMPRESA = {
 	DECIMAL_PROD_QTDE_COMPRAS: { ...PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS, ajuda: `${PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS.ajuda}${NA_OS_VEICULO}, é o número de casas da quantidade dos produtos e serviços; no SAX Web vale até 2 casas (o limite do campo no banco) e a empresa é a do login. (O SAX desktop mostra estas casas, mas grava só a parte inteira da quantidade.)` },
 };
 
+// Relatório de pedidos por produto (VENDAS/PedidosProduto.pas do desktop; Vendas > Relatórios gerenciais > Pedidos por produto do SAX Web)
+const NOS_PEDIDOS_PRODUTO = ' No relatório de pedidos por produto';
+const PEDIDOS_PRODUTO_SISTEMA = {
+	COD_PROD_OUTROS: { tipo: 'lista', opcoes: { 0: 'Código do produto', 1: 'Nº do fabricante', 2: 'Nº original', 3: 'Outro código', 4: 'Referência' }, rotulo: 'Código digitado no campo de produto', ajuda: `Qual código do produto o SAX desktop aceita ao digitar o produto nas telas de lançamento.${NOS_PEDIDOS_PRODUTO} do desktop, é o código digitado na lista de produtos do filtro. (Só no SAX desktop: no SAX Web os produtos do filtro são escolhidos na busca de produtos, que procura ao mesmo tempo por nome, código, referência, nº do fabricante e código de barras.)` },
+};
+const PEDIDOS_PRODUTO_EMPRESA = {
+	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NOS_PEDIDOS_PRODUTO} (SAX desktop e SAX Web), é o número de casas das quantidades (pedida, saldo a atender, separada e faturada) na tela e nos relatórios; em branco, vale a casa decimal da quantidade da empresa (sem nenhuma, 3). No SAX Web vale a empresa do CNPJ do login (ou a primeira ativa).` },
+	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NOS_PEDIDOS_PRODUTO} (SAX desktop e SAX Web), com "Livraria" o filtro de marca passa a se chamar "Editora/Marca"; com "Oficina", o desktop chama os códigos do produto de "Nº do fabricante" e "Nº original" (no SAX Web as colunas mostram os dois nomes: "Cód. de barras / nº do fabricante" e "Referência / nº original").` },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -702,6 +712,7 @@ const ASSUNTOS = {
 			FOTOS: { ...PRODUTOS_SISTEMA.FOTOS, ajuda: `${PRODUTOS_SISTEMA.FOTOS.ajuda} A integração Magento 2 lê as fotos desta pasta quando elas são gravadas como arquivo.` },
 		},
 	},
+	pedidos_produto: { rotulo: 'Vendas: relatório de pedidos por produto', icone: 'fa-boxes', sistema: PEDIDOS_PRODUTO_SISTEMA, empresa: PEDIDOS_PRODUTO_EMPRESA },
 	aparencia: { rotulo: 'Aparência do SAX Web', icone: 'fa-text-height', sistema: APARENCIA_SISTEMA },
 };
 

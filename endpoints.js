@@ -293,6 +293,7 @@ module.exports = function (app) {
     app.use('/caixa_padrao', require('./routes/vendas/caixa_padrao'));
     app.use('/separacao_ocorrencia', require('./routes/vendas/separacao_ocorrencia'));
     app.use('/ocorrencias_entrega', require('./routes/vendas/ocorrencia_entrega'));
+    app.use('/pedidos_produto', require('./routes/vendas/pedidos_produto'));
     app.use('/conferencia', require('./routes/vendas/conferencia'));
 
     // PPCP
