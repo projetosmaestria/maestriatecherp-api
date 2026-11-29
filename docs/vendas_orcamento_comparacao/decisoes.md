@@ -124,3 +124,45 @@ Implementado (sem commit, ramo `tarefa/orcamento-acoes-rapidas` na API e no fron
    a web não tem (a troca de status é o "Alterar status", 017.53).
 5. **Busca de cliente do lançamento**: o componente comum `helpers/buscas/cliente.js` (ampliado com `aoEditar`, o botão
    "Alterar cadastro do cliente" no cartão, via `acaoItem` do `modal_busca.js`); `sales_modules/busca_cliente.js` saiu.
+
+
+## Itens M do orçamento (consulta 017) — 29/11/2026
+
+Implementado no ramo `tarefa/orcamento-itens-m` (API e front), com as recomendações aprovadas:
+
+1. **Exportar itens** (botão Excel do desktop, `GerarExcelProdutos`, 017.64): `GET /pedidos_venda/itens` com os filtros e a
+   visibilidade da listagem (`consultaDaTela`, que agora também aceita `codigos=`), permissão da exportação da tela
+   (017.64 orçamentos, 017.08 OS, 019.07 pedidos). Front: `<rota>/exportar/itens/{xlsx|csv}` (`ListagemVendas::exportarItens`):
+   menu Exportar da listagem ("Dos selecionados ou filtrados") e "Mais ações" do registro e da visualização; acima de
+   1.000 itens em segundo plano (Notificacoes::exportar, mesma rota).
+2. **Atualizar custos e valores** (017.70, `uAtualizacaoValoresOrcamento.pas`): `POST /pedidos_venda/atualizar_valores/previa`
+   e `POST /pedidos_venda/atualizar_valores` (até 50 por vez; grid com os selecionados e "Mais ações"). Grava pela rotina
+   do PUT (`pedido_venda_gravacao.js atualizarValores`): preço mínimo, 017.61, impostos, versão e auditoria; parcelas na
+   proporção do novo total (mesmos vencimentos e tipos). Decisões tomadas: o unitário vai ao preço do cliente
+   (`services/precos/venda.js`), o % de desconto fica quando cabe no novo mínimo, senão vai ao máximo (nunca abaixo do
+   automático); padronizado e item sem preço na tabela mantêm o preço; manter o preço atual de um item exige 017.61;
+   `ATUALIZA_PRECO_ORCAMENTO_PEDIDO` e `ATUALIZA_CUSTO_ORCAMENTO_PEDIDO` (empresa: Nunca/Sempre/Perguntar) valem na ação
+   (Perguntar = chave na prévia); `ATUAL_ORC_FINAL` não é usado na ação manual (no desktop ele desliga a ação inteira);
+   o "manter desconto vencido" (017.68) e a pergunta "valor abaixo do promocional/mínimo" (017.69) não foram trazidos:
+   a promoção vencida já sai do preço do serviço único e o mínimo é respeitado pelo ajuste do desconto.
+   **Custo dos itens:** a gravação da web passou a gravar `pro_orca.CUSTO_MEDIO/ULT_CUSTO` e `ser_orca.CUSTO_MEDIO/ULT_CUSTO`
+   na inclusão do item (antes ficavam zero), como o desktop (`services/vendas/custo_item_venda.js`).
+3. **Anexos** (017.77 em aberto / 019.38 no pedido; tabelas `anexo` + `anexo_pedido` do desktop): `GET/POST
+   /pedidos_venda/:id/anexos`, `GET/DELETE /pedidos_venda/:id/anexos/:anexo`. Consultar e baixar com a consulta do
+   registro; incluir e remover com a permissão. Até 5 por envio, 20 por registro, 10 MB (menos se o `max_allowed_packet`
+   for menor), PDF/JPG/PNG/Word/Excel/texto; `TIPO_ARQUIVO` gravado como o desktop ('.PDF'). Excluir o orçamento apaga os
+   arquivos exclusivos dele. **Anexo obrigatório:** `parametros.OBRIGATORIO_ANEXO_PEDIDO = 'S'` e o tipo de pedido com
+   `OBRIGATORIO_ANEXO_PEDIDO = 'S'` → o Finalizar e o "Salvar e finalizar" listam a pendência em "Corrija antes de
+   finalizar". Catálogos: coluna "Anexos" e filtro "Com anexo".
+4. **Relatório do Imprimir** (017.08; `TFRM_RelatorioOrcamentos`): `GET /pedidos_venda/relatorio` e a página
+   `general/quotes/relatorio` (analítico/sintético, agrupar por cliente/status/empresa/vendedor/tipo de pedido, produtos e
+   serviços, margem com 017.42, outros vendedores com 017.47), segundo plano acima de 1.000 registros.
+5. **PDF no e-mail** (`RELATORIO_ORCAMENTO_ANEXO_EMAIL`, nível empresa, incluído no catálogo de parâmetros): o "Enviar por
+   e-mail" de orçamento e pedido (tipos 1 e 2) gera o PDF do modelo de documento padrão no front
+   (`general/quotes/email_pdf/:id`, Dompdf) e a API anexa (`POST /pedidos_venda/:id/email` com `anexo`, só PDF até 15 MB).
+   Sem modelo, o e-mail sai sem o PDF e a tela avisa. OS e contrato não levam o anexo (como o desktop).
+
+Revisão do banco (29/11/2026, engepad e demo): `anexo` (PK ID) e `anexo_pedido` (PK, índices e chaves estrangeiras com
+ON DELETE CASCADE para `cad_orca` e `anexo`) já existem e servem; 0 órfãos e 0 repetidos nas duas bases; sem mudança de
+estrutura e sem script. `tipos_pedidos.OBRIGATORIO_ANEXO_PEDIDO` sem nulos. engepad: 1.740 de 9.610 itens de orçamento com
+custo zero (entre eles os gravados pela web antes deste ramo; "Atualizar custos e valores" preenche).

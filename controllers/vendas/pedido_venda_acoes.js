@@ -113,6 +113,16 @@ async function conferirImpressao(req, res, codigo) {
 	return r;
 }
 
+/**
+ * RELATORIO_ORCAMENTO_ANEXO_EMAIL (Empresas > Parâmetros da empresa): o "Enviar por e-mail" do orçamento e do pedido
+ * leva o documento em PDF anexo (desktop ORCAMENTOS.pas 3198, só orçamento e pedido; OS, contrato e devolução não).
+ */
+async function anexarPdfEmail(r) {
+	if (!r || !['1', '2'].includes(String(r.tipo))) return false;
+	const [e] = await consultar(`SELECT RELATORIO_ORCAMENTO_ANEXO_EMAIL v FROM ${PRI()}.empresas WHERE FILIAL = :f`, { f: Number(r.filial) || 0 }).catch(() => []);
+	return !!e && String(e.v || '').toUpperCase() === 'S';
+}
+
 /** GET /pedidos_venda/parametros */
 module.exports.parametros = async function (req, res) {
 	try {
@@ -211,6 +221,9 @@ module.exports.resumo = async function (req, res) {
 			faturado: numero(r.faturado) > 0,
 			separado: r.separacao !== 'N' || numero(r.separado) > 0,
 			ultima_observacao: ultimaObservacao,
+			// Anexos (anexo_pedido) e o PDF do modelo de documento no e-mail (RELATORIO_ORCAMENTO_ANEXO_EMAIL da empresa)
+			anexos: (await require('../../services/vendas/anexos_venda').contar([codigo])).get(codigo) || 0,
+			anexar_pdf_email: await anexarPdfEmail(r),
 			// Contrato: vigência, partes, adendos, títulos com a situação, renovação e assinatura
 			...(ehContrato(r) ? { contrato: await require('./contrato_venda').blocoResumo(codigo, r.situacao, r.filial) } : {}),
 			observacoes_bloqueadas: ultimaObservacao === null && !(await pode(permObs, req))
@@ -652,12 +665,18 @@ module.exports.email = async function (req, res) {
 			email = (c && c.e) || '';
 		}
 		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(422).json({ message: 'Informe um e-mail válido.', erros: ['Informe um e-mail válido.'] });
+		// PDF do orçamento (modelo de documento) gerado pelo SAX Web e anexado, com o parâmetro RELATORIO_ORCAMENTO_ANEXO_EMAIL
+		const pdf = lerPdf(req.body && req.body.anexo);
+		if (pdf.erro) return res.status(422).json({ message: pdf.erro, erros: [pdf.erro] });
 		const PedidoService = require('../../services/vendas/pedidos');
-		const resultado = await PedidoService.enviar_email({ codigo: r.codigo, email, userId: req.userId, supervisor: req.supervisor });
+		const resultado = await PedidoService.enviar_email({
+			codigo: r.codigo, email, userId: req.userId, supervisor: req.supervisor,
+			anexos: pdf.arquivo ? [{ filename: pdf.arquivo.nome, content: pdf.arquivo.conteudo, contentType: 'application/pdf' }] : [],
+		});
 		if (!resultado || resultado.status === false) {
 			return res.status(502).json({ message: (resultado && resultado.mensagem) || 'O servidor de e-mail não respondeu. Tente novamente; se continuar, avise o suporte.' });
 		}
-		res.json({ message: `E-mail enviado para ${email}.` });
+		res.json({ message: `E-mail enviado para ${email}${pdf.arquivo ? `, com o ${pdf.arquivo.nome} anexo` : ''}.`, com_pdf: !!pdf.arquivo });
 	} catch (erro) {
 		console.error('Erro ao enviar e-mail da venda:', erro);
 		if (!res.headersSent) res.status(500).json({ message: 'Erro ao enviar o e-mail.' });
@@ -673,6 +692,17 @@ const PERMISSAO_COMISSAO_MKTP = {
 	codigo: '696.01', nome: 'Acessar',
 	caminho: 'Aba Venda e Faturamento &gt; Faturamento &gt; Comissões &gt; 696 - Gerenciador de comissão marketplace',
 };
+/** Anexo do e-mail { nome, conteudo (base64) }: só PDF, até 15 MB. Sem anexo = { arquivo: null }. */
+function lerPdf(anexo) {
+	if (!anexo || !anexo.conteudo) return { arquivo: null };
+	let conteudo = null;
+	try { conteudo = Buffer.from(String(anexo.conteudo).replace(/^data:[^,]*,/, ''), 'base64'); } catch (e) { conteudo = null; }
+	if (!conteudo || conteudo.length < 5 || conteudo.slice(0, 4).toString() !== '%PDF') return { erro: 'O anexo do e-mail precisa ser um PDF.' };
+	if (conteudo.length > 15 * 1024 * 1024) return { erro: 'O PDF passa de 15 MB e não pode ir anexo no e-mail.' };
+	const nome = `${String(anexo.nome || 'orcamento').replace(/[\\/:*?"<>|\r\n]/g, '_').replace(/\.pdf$/i, '').slice(0, 80) || 'orcamento'}.pdf`;
+	return { arquivo: { nome, conteudo } };
+}
+
 module.exports.comissaoMarketplace = async function (req, res) {
 	try {
 		if (!(await pode(PERMISSAO_COMISSAO_MKTP, req))) return semPermissao(res, 'consultar a comissão marketplace do pedido', PERMISSAO_COMISSAO_MKTP);
@@ -690,3 +720,5 @@ module.exports.comissaoMarketplace = async function (req, res) {
 module.exports.ACOES = ACOES;
 module.exports.conferirImpressao = conferirImpressao;
 module.exports.permissaoImpressao = permissaoImpressao;
+// Peças das rotas do registro reaproveitadas pelos anexos e pela atualização de custos e valores
+module.exports.interno = { registroDaRota, ehPedido, nomeRegistro, consultaDo };

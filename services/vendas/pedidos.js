@@ -1240,6 +1240,8 @@ module.exports.enviar_email = async function (params) {
 			//text: 'That was easy!'
 			html: TemplateEmails.pedido_detalhes(pedido, bancoEmpresa.config('MAIL_STORE'))
 		};
+		// PDF do orçamento (modelo de documento), com RELATORIO_ORCAMENTO_ANEXO_EMAIL da empresa
+		if (Array.isArray(params.anexos) && params.anexos.length) mailOptions.attachments = params.anexos;
 		
 		try {
 			await transporter.sendMail(mailOptions);

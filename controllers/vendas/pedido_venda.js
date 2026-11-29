@@ -203,66 +203,86 @@ async function filtrosDaTela(req, tela) {
  * GET /pedidos_venda?tela=orcamentos|os|pedidos&situacao=&filial=&vendedor=&cliente=&status=&origem=&data_tipo=&data_inicio=&data_fim=&texto=&ordem=&offset=&limit=
  *     &avancado=<JSON do filtro avançado>&somente_total=1&colunas=a,b,c (colunas escolhidas na grid)
  */
+/**
+ * Filtros da listagem (tela, situação, empresa, vendedor, cliente, status, datas, texto e filtro avançado) com a
+ * visibilidade do usuário. Usada pela listagem, pela exportação dos itens e pelo relatório. Responde 403/422 e devolve
+ * null quando não dá; senão { tela, t, filtros, valores, onde, juncoes, catalogoColunas, colunas }.
+ */
+async function consultaDaTela(req, res) {
+	const tela = String(req.query.tela || '');
+	const base = await filtrosDaTela(req, tela);
+	if (base.erro) {
+		if (base.erro.negado) semPermissao(res, ...base.erro.negado);
+		else res.status(base.erro.status).json({ message: base.erro.message });
+		return null;
+	}
+	const { filtros, valores } = base;
+	const t = TELAS[tela];
+
+	if (String(req.query.situacao || '').toLowerCase() !== 'todas') {
+		const pedidas = String(req.query.situacao || '').toUpperCase().split(',').map((s) => s.trim()).filter((s) => t.situacoes.includes(s));
+		filtros.push('c.SITUACAO IN (:situacoes)');
+		valores.situacoes = pedidas.length ? pedidas : t.padrao;
+	}
+	for (const [param, coluna] of [['filial', 'c.FILIAL'], ['vendedor', 'c.VENDEDOR'], ['cliente', 'c.CLIENTE']]) {
+		const v = parseInt(helper.verificarDecodificarPk(req.query[param]), 10);
+		if (v > 0) { filtros.push(`${coluna} = :${param}`); valores[param] = v; }
+	}
+	const status = String(req.query.status || '').split(',').map((s) => parseInt(s, 10)).filter((s) => s > 0);
+	if (status.length) { filtros.push('c.STATUS IN (:status)'); valores.status = status; }
+	// Registros escolhidos (selecionados na grid ou o da prévia): só dentro dos filtros e da visibilidade acima
+	const codigos = String(req.query.codigos || '').split(',').map((x) => parseInt(helper.verificarDecodificarPk(x.trim()), 10)).filter((x) => x > 0);
+	if (codigos.length) { filtros.push('c.CODIGO IN (:codigosEscolhidos)'); valores.codigosEscolhidos = codigos.slice(0, 5000); }
+
+	const colunaData = { pedido: 'c.DATA_PEDIDO', entrega: 'c.PREVISAO_ENTREGA', inicio_vigencia: 'c.INICIO_VIGENCIA', fim_vigencia: 'c.FIM_VIGENCIA' }[req.query.data_tipo] || 'c.DATA_CADASTRO';
+	// Contratos: vencendo no prazo de aviso (PRAZO_AVISO_VENCIMENTO_CONTRATO) ou já vencidos (regra do aviso do desktop)
+	if (tela === 'contratos' && ['vencendo', 'vencidos', 'vigentes'].includes(req.query.vencimento)) {
+		filtros.push(require('../../services/vendas/contrato_vigencia').condicao(req.query.vencimento, 'c'));
+	}
+	if (dataValida(req.query.data_inicio)) { filtros.push(`${colunaData} >= :dataInicio`); valores.dataInicio = req.query.data_inicio; }
+	if (dataValida(req.query.data_fim)) { filtros.push(`${colunaData} <= :dataFim`); valores.dataFim = req.query.data_fim; }
+
+	const texto = String(req.query.texto || '').trim();
+	if (texto) {
+		valores.texto = `%${texto}%`;
+		const porCodigo = /^\d+$/.test(texto) ? ' OR c.CODIGO = :codigoTexto' : '';
+		if (porCodigo) valores.codigoTexto = Number(texto);
+		const digitos = texto.replace(/\D/g, '');
+		const porDocumento = digitos.length >= 3 ? ` OR REPLACE(REPLACE(REPLACE(cl.CPF, '.', ''), '-', ''), '/', '') LIKE :documento` : '';
+		if (porDocumento) valores.documento = `%${digitos}%`;
+		filtros.push(`(cl.NOME LIKE :texto OR cl.APELIDO LIKE :texto OR v.NOME LIKE :texto OR v.APELIDO LIKE :texto
+		               OR c.ID_INTERNA LIKE :texto OR c.COD_EXTERNO LIKE :texto${porCodigo}${porDocumento})`);
+	}
+
+	// Filtro avançado: condições com os campos do catálogo da tela (pedido_venda_filtros.js)
+	if (req.query.avancado) {
+		try {
+			const avancado = compilar(req.query.avancado, filtrosVenda.campos(tela), { permitido: await filtrosVenda.permitido(req) });
+			if (avancado.sql) { filtros.push(avancado.sql); Object.assign(valores, avancado.repl); }
+		} catch (erro) {
+			if (erro instanceof ErroFiltro) { res.status(422).json({ message: erro.message, erros: [erro.message] }); return null; }
+			throw erro;
+		}
+	}
+	const catalogoColunas = filtrosVenda.colunas(tela);
+	const colunas = req.query.colunas ? colunasGrid.colunasValidas(catalogoColunas, req.query.colunas) : [];
+
+	const onde = filtros.join(' AND ');
+	const juncoes = `
+		  LEFT JOIN ${P()}_publico.cad_clie cl ON cl.CODIGO = c.CLIENTE
+		  LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = c.VENDEDOR`;
+	return { tela, t, filtros, valores, onde, juncoes, catalogoColunas, colunas };
+}
+
 module.exports.index = async function (req, res) {
 	try {
-		const tela = String(req.query.tela || '');
-		const base = await filtrosDaTela(req, tela);
-		if (base.erro) return base.erro.negado ? semPermissao(res, ...base.erro.negado) : res.status(base.erro.status).json({ message: base.erro.message });
-		const { filtros, valores } = base;
-		const t = TELAS[tela];
-
-		if (String(req.query.situacao || '').toLowerCase() !== 'todas') {
-			const pedidas = String(req.query.situacao || '').toUpperCase().split(',').map((s) => s.trim()).filter((s) => t.situacoes.includes(s));
-			filtros.push('c.SITUACAO IN (:situacoes)');
-			valores.situacoes = pedidas.length ? pedidas : t.padrao;
-		}
-		for (const [param, coluna] of [['filial', 'c.FILIAL'], ['vendedor', 'c.VENDEDOR'], ['cliente', 'c.CLIENTE']]) {
-			const v = parseInt(helper.verificarDecodificarPk(req.query[param]), 10);
-			if (v > 0) { filtros.push(`${coluna} = :${param}`); valores[param] = v; }
-		}
-		const status = String(req.query.status || '').split(',').map((s) => parseInt(s, 10)).filter((s) => s > 0);
-		if (status.length) { filtros.push('c.STATUS IN (:status)'); valores.status = status; }
-
-		const colunaData = { pedido: 'c.DATA_PEDIDO', entrega: 'c.PREVISAO_ENTREGA', inicio_vigencia: 'c.INICIO_VIGENCIA', fim_vigencia: 'c.FIM_VIGENCIA' }[req.query.data_tipo] || 'c.DATA_CADASTRO';
-		// Contratos: vencendo no prazo de aviso (PRAZO_AVISO_VENCIMENTO_CONTRATO) ou já vencidos (regra do aviso do desktop)
-		if (tela === 'contratos' && ['vencendo', 'vencidos', 'vigentes'].includes(req.query.vencimento)) {
-			filtros.push(require('../../services/vendas/contrato_vigencia').condicao(req.query.vencimento, 'c'));
-		}
-		if (dataValida(req.query.data_inicio)) { filtros.push(`${colunaData} >= :dataInicio`); valores.dataInicio = req.query.data_inicio; }
-		if (dataValida(req.query.data_fim)) { filtros.push(`${colunaData} <= :dataFim`); valores.dataFim = req.query.data_fim; }
-
-		const texto = String(req.query.texto || '').trim();
-		if (texto) {
-			valores.texto = `%${texto}%`;
-			const porCodigo = /^\d+$/.test(texto) ? ' OR c.CODIGO = :codigoTexto' : '';
-			if (porCodigo) valores.codigoTexto = Number(texto);
-			const digitos = texto.replace(/\D/g, '');
-			const porDocumento = digitos.length >= 3 ? ` OR REPLACE(REPLACE(REPLACE(cl.CPF, '.', ''), '-', ''), '/', '') LIKE :documento` : '';
-			if (porDocumento) valores.documento = `%${digitos}%`;
-			filtros.push(`(cl.NOME LIKE :texto OR cl.APELIDO LIKE :texto OR v.NOME LIKE :texto OR v.APELIDO LIKE :texto
-			               OR c.ID_INTERNA LIKE :texto OR c.COD_EXTERNO LIKE :texto${porCodigo}${porDocumento})`);
-		}
-
-		// Filtro avançado: condições com os campos do catálogo da tela (pedido_venda_filtros.js)
-		if (req.query.avancado) {
-			try {
-				const avancado = compilar(req.query.avancado, filtrosVenda.campos(tela), { permitido: await filtrosVenda.permitido(req) });
-				if (avancado.sql) { filtros.push(avancado.sql); Object.assign(valores, avancado.repl); }
-			} catch (erro) {
-				if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
-				throw erro;
-			}
-		}
-		const catalogoColunas = filtrosVenda.colunas(tela);
-		const colunas = req.query.colunas ? colunasGrid.colunasValidas(catalogoColunas, req.query.colunas) : [];
+		const consulta = await consultaDaTela(req, res);
+		if (!consulta) return;
+		const { tela, valores, onde, juncoes, catalogoColunas, colunas } = consulta;
 
 		const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
 		const todos = String(req.query.limit) === '-1';
 		const limit = todos ? 50000 : Math.min(Math.max(parseInt(req.query.limit, 10) || 25, 1), 100);
-		const onde = filtros.join(' AND ');
-		const juncoes = `
-			  LEFT JOIN ${P()}_publico.cad_clie cl ON cl.CODIGO = c.CLIENTE
-			  LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = c.VENDEDOR`;
 		// Contratos: vigência, responsável e cliente financeiro, adendos, renovação, títulos e assinatura eletrônica
 		const extrasContrato = tela === 'contratos' ? await require('../../services/vendas/contrato_vigencia').selectListagem('c') : '';
 
@@ -601,6 +621,9 @@ module.exports.excluir = async function (req, res) {
 				for (const tabela of PARTES) {
 					await executar(`DELETE FROM ${P()}_principal.${tabela} WHERE ORCAMENTO IN (:codigos)`, { codigos }, transaction);
 				}
+				// Anexos (anexo_pedido sai pela chave estrangeira; o arquivo em anexo ficaria sem vínculo): só os exclusivos do registro
+				await executar(`DELETE a FROM ${P()}_principal.anexo a JOIN ${P()}_principal.anexo_pedido v ON v.ANEXO_ID = a.ID
+					WHERE v.PEDIDO_ID IN (:codigos) AND NOT EXISTS (SELECT 1 FROM ${P()}_principal.anexo_pedido o WHERE o.ANEXO_ID = a.ID AND o.PEDIDO_ID NOT IN (:codigos))`, { codigos }, transaction);
 				await executar(`DELETE FROM ${P()}_principal.cad_orca WHERE CODIGO IN (:codigos)`, { codigos }, transaction);
 			});
 		} catch (erro) {
@@ -764,5 +787,5 @@ module.exports.SITUACOES = SITUACOES;
 module.exports.interno = {
 	PERMISSAO, SITUACOES, LOG, consultar, executar, pode, semPermissao, entidade, agora, paraLatin1, dataBr, numero, arred,
 	registroParaAcao, podeVer, apelidoUsuario, gravarObservacao, ehContrato, contratoFinalizado, permissaoConsulta, TIPOS,
-	trocarStatus,
+	trocarStatus, consultaDaTela,
 };
