@@ -53,6 +53,30 @@ const existe = {
 	evento: () => `SELECT 1 FROM ${P()}_principal.crm_eventos WHERE id = :v`,
 };
 
+// Nome de cada vínculo para o log de alterações ("Nome (código)" em vez de só o código)
+const NOMES_VINCULO = {
+	transportadora_id: () => "SELECT COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), TRIM(RAZAO_SOCIAL)) n FROM cad_forn WHERE CODIGO = :v",
+	transacao_padrao_id: () => `SELECT CONCAT(TRIM(NOME), ' (empresa ', FILIAL, ')') n FROM ${P()}_principal.transacoes WHERE ID = :v`,
+	empresa_padrao_id: () => `SELECT COALESCE(NULLIF(TRIM(NOME_REDUZ), ''), TRIM(RAZAO_SOCIAL)) n FROM ${P()}_principal.empresas WHERE FILIAL = :v`,
+	fornecedor_padrao_id: () => "SELECT COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), TRIM(RAZAO_SOCIAL)) n FROM cad_forn WHERE CODIGO = :v",
+	lig_id_plano_financeiro: () => `SELECT TRIM(NOME) n FROM ${P()}_principal.plano_financeiro WHERE CODIGO = :v`,
+	representante_id: () => 'SELECT TRIM(NOME) n FROM cad_clie WHERE CODIGO = :v',
+	midia_crm_id: () => `SELECT TRIM(descricao) n FROM ${P()}_principal.crm_midias WHERE id = :v`,
+	campanha_crm_id: () => `SELECT TRIM(descricao) n FROM ${P()}_principal.crm_campanhas WHERE id = :v`,
+	evento_crm_id: () => `SELECT TRIM(descricao) n FROM ${P()}_principal.crm_eventos WHERE id = :v`,
+};
+
+/** Troca, nos dados do log (paraLog), o código dos vínculos por "Nome (código)"; vínculo órfão fica só com o código. */
+async function nomesNoLog(dados) {
+	await Promise.all(Object.entries(NOMES_VINCULO).map(async ([campo, sql]) => {
+		const v = Number(dados[campo]) || 0;
+		if (!v) return;
+		const [l] = await consultar(sql(), { v }).catch(() => []);
+		if (l && l.n) dados[campo] = `${l.n} (${v})`;
+	}));
+	return dados;
+}
+
 const CAMPOS = {
 	// Condições comerciais
 	perc_desc: { tipo: 'decimal', min: 0, max: 100, rotulo: '% de desconto' },
@@ -73,6 +97,8 @@ const CAMPOS = {
 	tollfree: texto(15, 'Toll free (0800)'),
 	email_aprovar_nf_nfs: texto(100, 'E-mail para aprovar NF/NFS', { email: true }),
 	data_recad: { tipo: 'data', rotulo: 'Data de recadastro' },
+	// Ver com a 482.07 e alterar com a 482.08 (Gestão Vendas > Contatos efetuados), como CADCLIENTES.pas
+	data_ult_contato: { tipo: 'data', rotulo: 'Data do último contato' },
 	midia_crm_id: { tipo: 'vinculo', existe: existe.midia, rotulo: 'Mídia (CRM)' },
 	campanha_crm_id: { tipo: 'vinculo', existe: existe.campanha, rotulo: 'Campanha (CRM)' },
 	evento_crm_id: { tipo: 'vinculo', existe: existe.evento, rotulo: 'Evento (CRM)' },
@@ -275,8 +301,11 @@ async function lerTela(req, codigo) {
 		lig_id_plano_financeiro: await nome(`SELECT CONCAT(CODIGO, ' - ', TRIM(NOME)) n FROM ${P()}_principal.plano_financeiro WHERE CODIGO = :v`, dados.lig_id_plano_financeiro),
 	};
 	const [verContato, verCatalogo] = await Promise.all([pode(req, '482.07'), pode(req, '479.08')]);
+	const podeAlterarContato = verContato && await pode(req, '482.08');
 	return {
 		...dados,
+		data_ult_contato: verContato ? dados.data_ult_contato : '',
+		pode_alterar_ult_contato: podeAlterarContato,
 		representante_id: helper.verificarCodificarPk(dados.representante_id),
 		vinculos_textos: textos,
 		somente_consulta: {
@@ -298,6 +327,8 @@ function igual(campo, novo, atual) {
 	return String(novo ?? '') === String(atual ?? '');
 }
 
+const AVISO_ULT_CONTATO = 'Você não tem permissão para alterar a data do último contato de clientes.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Gestão Vendas &gt; 482 - Contatos efetuados &gt; Marcar Alterar Data Último Contato (482.08)</small>';
+
 /**
  * Permissões e regras dos campos com dono: 001.25 (data de recadastro), 001.37 (% de desconto adicional financeiro) e
  * empresa padrão só entre as liberadas ao usuário. Devolve null ou { status, acao, funcao | message }.
@@ -305,6 +336,13 @@ function igual(campo, novo, atual) {
 async function conferir(req, dados, atual) {
 	if (atual && dados.data_recad !== undefined && !igual('data_recad', dados.data_recad, atual.data_recad) && !await pode(req, '001.25')) {
 		return { status: 403, acao: 'alterar a data de recadastro de clientes', funcao: 'Editar Data de Recadastro (001.25)' };
+	}
+	// Data do último contato: sem a 482.07 o campo não aparece e não é gravado; alterar exige a 482.08
+	if (dados.data_ult_contato !== undefined) {
+		if (!await pode(req, '482.07')) delete dados.data_ult_contato;
+		else if (!igual('data_ult_contato', dados.data_ult_contato, atual ? atual.data_ult_contato : '') && !await pode(req, '482.08')) {
+			return { status: 403, message: AVISO_ULT_CONTATO };
+		}
 	}
 	const pdf = 'perc_desc_adicional_financeiro';
 	if (dados[pdf] !== undefined && !igual(pdf, dados[pdf], atual ? atual[pdf] : 0) && !await pode(req, '001.37')) {
@@ -360,5 +398,5 @@ async function opcoes(req) {
 
 module.exports = {
 	CAMPOS, PRODUCAO, ECOMMERCE, BLOBS, DATAS, POTENCIAIS, ASSINANTES, SEXOS, ESTADOS_CIVIS,
-	ajustar, separar, gravar, ler, lerTela, conferir, recadastro, hoje, opcoes, lojaAtiva, paraLatin1, deBlob,
+	ajustar, separar, gravar, ler, lerTela, conferir, recadastro, hoje, opcoes, lojaAtiva, paraLatin1, deBlob, nomesNoLog,
 };

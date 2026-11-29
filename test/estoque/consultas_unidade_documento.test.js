@@ -13,7 +13,7 @@ process.env.DB_PREFIX = 'teste';
 jest.mock('../../databases/sq_principal', () => ({ query: jest.fn() }));
 jest.mock('../../databases/sq_publico', () => ({ query: jest.fn() }));
 jest.mock('../../utils/helper.util', () => ({ verificarPermissao: jest.fn(async () => true), ehSupervisor: () => true, verificarDecodificarPk: (v) => v, verificarCodificarPk: (v) => v }));
-jest.mock('../../utils/filiais_usuario', () => ({ condicao: jest.fn(async () => '') }));
+jest.mock('../../utils/filiais_usuario', () => ({ condicao: jest.fn(async () => ''), permitidas: jest.fn(async () => null) }));
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}) }));
 jest.mock('../../utils/notificacao', () => ({ criar: jest.fn(async () => {}) }));
 jest.mock('../../controllers/compra/orcamento_compra_regras', () => ({ visibilidade: jest.fn(async () => ''), ehPedido: () => false, TIPOS: {} }));
