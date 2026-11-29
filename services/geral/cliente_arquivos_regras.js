@@ -94,14 +94,10 @@ function caminhoAnexo(anexo) {
 	return /[\\/]$/.test(pasta) ? pasta + nome : `${pasta}\\${nome}`;
 }
 
-/** Nome do arquivo das fotos gravadas pelo SAX Web na pasta de fotos (modo "caminho"): cliente-<código>-<marca>.jpg. */
-function nomeArquivoFoto(cliente, marca = Date.now()) {
-	return `cliente-${Number(cliente)}-${marca}.jpg`;
-}
-/** Só as fotos com o nome dado pelo SAX Web são apagadas da pasta (as do desktop podem ser usadas por outro cadastro). */
-function arquivoFotoDoCliente(nome, cliente) {
-	return new RegExp(`^cliente-${Number(cliente)}-\\d+\\.jpg$`).test(String(nome || ''));
-}
+// Nome das fotos na pasta: regra comum às fotos de cadastro (services/geral/fotos_cadastro.js)
+const fotosCadastro = require('./fotos_cadastro');
+const nomeArquivoFoto = (cliente, marca) => fotosCadastro.nomeArquivo('cliente', cliente, marca);
+const arquivoFotoDoCliente = (nome, cliente) => fotosCadastro.arquivoDoDono('cliente', nome, cliente);
 
 // ---------- Produtos que o cliente possui ----------
 

@@ -7,6 +7,7 @@ const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 const listagem = require('../../utils/listagem_cadastro');
 const integracoes = require('../../services/geral/cadastro_integracoes');
 const filtrosMarca = require('./marca_filtros');
+const fotosMarca = require('./marca_fotos');
 
 // Cadastros > Colaboradores > Configurar Permissões > Cadastros > Produtos > 010 - Editoras / Marcas
 const PERMISSAO_NOVO = '010.02';
@@ -19,7 +20,8 @@ const ORDENACOES = { codigo: 'codigo', descricao: 'descricao', ativo: 'ativo', q
 // Produtos da marca (sem chave estrangeira: o desktop grava 0 para "sem marca")
 const EXTRAS = [[QTD_PRODUTOS, 'qtd_produtos']];
 
-// Cadastros e regras que usam a marca: com algum deles a marca não pode ser excluída
+// Cadastros e regras que usam a marca: com algum deles a marca não pode ser excluída (as fotos da marca não contam:
+// saem junto com ela, controllers/geral/marca_fotos.js)
 const USOS = () => [
 	{ nome: 'produto(s)', sql: 'SELECT COUNT(*) qtd FROM cad_prod WHERE MARCA = :codigo' },
 	{ nome: 'grade(s)', sql: 'SELECT COUNT(*) qtd FROM grades WHERE MARCA = :codigo' },
@@ -32,7 +34,6 @@ const USOS = () => [
 	{ nome: 'produto(s) de cliente', sql: 'SELECT COUNT(*) qtd FROM prod_clie WHERE MARCA_ID = :codigo' },
 	{ nome: 'liberação(ões) da API SAX', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.parametro_api_sax_marca WHERE MARCA_ID = :codigo` },
 	{ nome: 'balanço(s)', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.balancos WHERE MARCA = :codigo` },
-	{ nome: 'foto(s) da marca', sql: 'SELECT COUNT(*) qtd FROM fotos_marca WHERE MARCA = :codigo' },
 	{ nome: 'vendedor(es) de dropshipping', sql: 'SELECT COUNT(*) qtd FROM vendedor_marca_dropship WHERE MARCA_PRODUTO_ID = :codigo' },
 ];
 
@@ -210,7 +211,13 @@ module.exports.delete = async function (req, res) {
 		}
 		if (bloqueadas.length) return res.status(409).json({ message: `Marca em uso não pode ser excluída; inative o cadastro. ${bloqueadas.join('; ')}`, bloqueados: bloqueadas });
 
-		await Marca.destroy({ where: { codigo: { [Op.in]: codigos } } });
+		// Fotos da marca saem junto, antes do cad_pmar (fotos_marca tem chave estrangeira sem cascata)
+		const limpezas = [];
+		await Marca.sequelize.transaction(async (transaction) => {
+			for (const codigo of codigos) limpezas.push(await fotosMarca.removerDaMarca(Number(codigo), transaction));
+			await Marca.destroy({ where: { codigo: { [Op.in]: codigos } }, transaction });
+		});
+		limpezas.forEach((limpar) => limpar());
 		for (const marca of marcas) await auditoria.registrar(req, { ...LOG, registroId: marca.get('codigo'), acao: 'E', antes: paraLog(marca), descricao: marca.descricao });
 		res.json({ message: `${marcas.length} marca(s) removida(s).` });
 	} catch (erro) {
