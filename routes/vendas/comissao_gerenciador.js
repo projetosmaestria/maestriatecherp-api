@@ -51,6 +51,16 @@ router.post('/estorno', verificarjwt, (req, res) => {
 	comissoes.estornar(req, res);
 });
 
+router.get('/contas_receber_vendedor', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
+	   #swagger.description = `"Contas a receber do vendedor" do relatório de comissões (desktop RelComiss): títulos a receber dos clientes ligados ao
+	   vendedor pelo CPF (só os dígitos; CPF vazio ou zerado não liga). <b>Filtros:</b> vendedores (códigos separados por vírgula; sem 072.02 só o
+	   próprio usuário e outro responde 403), situacao (pendentes [padrão], recebidos, perdidos, caucao, cartorio, todos), lancamento_inicio/fim,
+	   vencimento_inicio/fim e recebimento_inicio/fim (AAAA-MM-DD). Até 5.000 títulos (limite_excedido). Só as empresas liberadas ao usuário.
+	   Exige 072.01, 072.04 e 102.01 (403).` */
+	comissoes.contasReceberVendedor(req, res);
+});
+
 router.get('/titulo_pagar/:ids', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
 	   #swagger.description = 'Comissões pagas pelos títulos a pagar informados (Pagamentos > Mais ações > Comissões deste título). Exige 072.01.' */
@@ -80,8 +90,9 @@ router.get('/:id/itens', verificarjwt, (req, res) => {
 	   #swagger.description = `Comissões por item (desktop "Comissões dos produtos/serviços"): abas produtos e serviços com base, %, comissão e total
 	   (total só com 072.07), a origem pela linha (faturamento: comis_ger; pedido: comis_gerorca, quando os itens da nota vieram do pedido), os limites
 	   (base dos itens e, com LIMIT_COMIS = S, a base menos a comissão dos outros vendedores), as comissões a pagar que a gravação muda (alvos) e a
-	   diferença entre a comissão de hoje e a soma dos itens. editavel = false com o motivo (sem itens, dividida por cartão/baixa parcial, pagamento
-	   gerado). Fora das empresas liberadas ou de outro vendedor sem 072.02: 404. Exige 072.01 e 072.04 (403).` */
+	   diferença entre a comissão de hoje e a soma dos itens. Comissão por parcela com itens só da nota inteira: alvos = parcelas sem pagamento
+	   (redistribui = true) e mantidas = parcelas com o pagamento gerado, que ficam como estão. editavel = false com o motivo (sem itens, dividida por
+	   cartão/baixa parcial, pagamento gerado; todas as parcelas pagas). Fora das empresas liberadas ou de outro vendedor sem 072.02: 404. Exige 072.01 e 072.04 (403).` */
 	comissoes.itens(req, res);
 });
 
@@ -92,7 +103,8 @@ router.put('/:id/itens', verificarjwt, (req, res) => {
 	   % até 100, valor até a base do item, total de cada aba até a base (com LIMIT_COMIS = S, menos a comissão dos outros vendedores): 422 com a lista.
 	   Item com várias linhas: o valor é dividido pela base de cada uma. Sobre pedido, vale para a cópia do item em todas as notas do pedido. As comissões
 	   a pagar passam a ser a soma dos itens (negativa na devolução) e os totais do vendedor (vend_nf/vend_orca) são atualizados, tudo numa transação.
-	   Pagamento gerado em alguma comissão afetada: 409. Exige 072.03 e 072.04 (403). Registrado no log de auditoria.` */
+	   Pagamento gerado em alguma comissão afetada: 409, exceto na comissão por parcela com itens só da nota inteira, em que o novo total da nota menos
+	   o já pago vai para as parcelas sem pagamento, na proporção da base (todas pagas: 409; o restante com o sinal trocado: 422). Exige 072.03 e 072.04 (403). Registrado no log de auditoria.` */
 	comissoes.gravarItens(req, res);
 });
 

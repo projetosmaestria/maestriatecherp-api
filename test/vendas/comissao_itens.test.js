@@ -188,6 +188,56 @@ describe('comissão por parcela', () => {
 		expect(mockBanco.pgto.map((c) => [c.base, c.comissao])).toEqual([[250, 10], [750, 30]]);
 	});
 
+	test('itens só da nota com parcela paga: a alteração vai só para as parcelas sem pagamento, pela base', async () => {
+		// Nota de 1.000 em três parcelas; a primeira (250) já teve o pagamento gerado com 7,50
+		mockBanco.ger = [{ id: 1, nota: 24, vend: 4, tipo: 'P', item: 1, base: 1000, comissao: 30 }];
+		mockBanco.pgto = [
+			{ id: 80, nota: 24, vend: 4, titulo: 51, base: 250, comissao: 7.5, data_pgto: '2026-11-20' },
+			{ id: 81, nota: 24, vend: 4, titulo: 52, base: 250, comissao: 7.5 },
+			{ id: 82, nota: 24, vend: 4, titulo: 53, base: 500, comissao: 15 },
+		];
+		const x = await svc.analisar(null, linha(mockBanco.pgto[1]));
+		expect(x).toMatchObject({ modo: 'nota', editavel: true, diferenca: null, pagas: [] });
+		expect(x.alvos.map((c) => c.codigo)).toEqual([81, 82]);
+		expect(x.mantidas.map((c) => c.codigo)).toEqual([80]);
+		// Novo total 45: a paga fica com 7,50 e os 37,50 restantes vão para as outras na proporção 250/500
+		const g = await svc.gravar('T', x, svc.validar(x, [{ chave: 'P-1', comissao: 45 }]).novos);
+		expect(mockBanco.pgto.map((c) => c.comissao)).toEqual([7.5, 12.5, 25]);
+		expect(g.alteradas).toEqual([81, 82]);
+		expect(mockBanco.execs.some((e) => /UPDATE principal\.comis_pgto/.test(e.sql) && e.r.codigo === 80)).toBe(false);
+	});
+
+	test('itens só da nota: aberta pela parcela paga, a alteração também vai para as outras', async () => {
+		mockBanco.ger = [{ id: 1, nota: 25, vend: 4, tipo: 'P', item: 1, base: 1000, comissao: 30 }];
+		mockBanco.pgto = [
+			{ id: 83, nota: 25, vend: 4, titulo: 54, base: 500, comissao: 15, comissao_paga: 15 },
+			{ id: 84, nota: 25, vend: 4, titulo: 55, base: 500, comissao: 15 },
+		];
+		const x = await svc.analisar(null, linha(mockBanco.pgto[0]));
+		expect(x).toMatchObject({ editavel: true });
+		expect(x.alvos.map((c) => c.codigo)).toEqual([84]);
+		await svc.gravar('T', x, svc.validar(x, [{ chave: 'P-1', comissao: 20 }]).novos);
+		expect(mockBanco.pgto.map((c) => c.comissao)).toEqual([15, 5]);
+	});
+
+	test('itens só da nota: todas as parcelas pagas é 409; redução abaixo do já pago é 422', async () => {
+		mockBanco.ger = [{ id: 1, nota: 26, vend: 4, tipo: 'P', item: 1, base: 1000, comissao: 30 }];
+		mockBanco.pgto = [
+			{ id: 85, nota: 26, vend: 4, titulo: 56, base: 500, comissao: 15, data_pgto: '2026-11-20' },
+			{ id: 86, nota: 26, vend: 4, titulo: 57, base: 500, comissao: 15, data_pgto: '2026-11-20' },
+		];
+		const todas = await svc.analisar(null, linha(mockBanco.pgto[0]));
+		expect(todas).toMatchObject({ editavel: false, pagas: [85, 86] });
+		expect(todas.motivo).toMatch(/todas as parcelas desta nota/);
+
+		mockBanco.pgto[1].data_pgto = null;
+		const x = await svc.analisar(null, linha(mockBanco.pgto[1]));
+		expect(x.editavel).toBe(true);
+		// Novo total 10 < 15 já pagos: nada é gravado
+		await expect(svc.gravar('T', x, svc.validar(x, [{ chave: 'P-1', comissao: 10 }]).novos)).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/menor que a já paga/) });
+		expect(mockBanco.pgto[1].comissao).toBe(15);
+	});
+
 	test('itens só de outras parcelas: consulta; parcela dividida por cartão: não edita', async () => {
 		mockBanco.ger = [{ id: 1, nota: 22, vend: 4, tipo: 'P', item: 1, base: 100, comissao: 3, titulo: 99 }];
 		mockBanco.pgto = [{ id: 64, nota: 22, vend: 4, titulo: 43, base: 100, comissao: 3 }];
@@ -328,5 +378,45 @@ describe('rotas /comissao_gerenciador/:id/itens', () => {
 		const filtros = require('../../controllers/vendas/comissao_gerenciador_filtros');
 		expect(filtros.campos().atacado_varejo).toMatchObject({ tipo: 'lista', sql: 'C.ATAC_VAREJO' });
 		expect(filtros.colunas().atacado_varejo.sql).toMatch(/Atacado/);
+	});
+
+	test('contas a receber do vendedor: 102.01 e 072.04, só o próprio sem 072.02, vínculo pelo CPF e empresas liberadas', async () => {
+		const filiais = require('../../utils/filiais_usuario');
+		const sqls = [];
+		db.query.mockImplementation(async (sql, o) => {
+			sqls.push({ sql, r: o.replacements });
+			if (/FROM publico\.cad_vend V WHERE/.test(sql)) return [{ codigo: 1, nome: 'Vendedor A', cpf: '12345678901' }, { codigo: 2, nome: 'Vendedor B', cpf: '' }];
+			if (/FROM financeiro\.ct_receb R/.test(sql)) {
+				return [
+					{ vendedor: 1, codigo: 900, filial: 1, cliente: 77, cliente_nome: 'Cliente A', documento: 'D-1', parcela: 1, lancamento: '2026-11-01', valor: 100, juros: 0, acrescimo: 0, desconto: 0, vencimento: '2026-12-10', data_pgto: '0000-00-00', valor_pago: 0 },
+					{ vendedor: 1, codigo: 901, filial: 1, cliente: 77, cliente_nome: 'Cliente A', documento: 'D-2', parcela: 2, lancamento: '2026-11-01', valor: 50.5, juros: 1, acrescimo: 0, desconto: 0, vencimento: '2027-01-10', data_pgto: null, valor_pago: 0 },
+				];
+			}
+			return [];
+		});
+		// Sem 102.01: 403 com o caminho
+		helper.verificarPermissao.mockImplementation(async (c) => c !== '102.01');
+		let r = await chamar(ctrl.contasReceberVendedor, { query: { vendedores: '1' } });
+		expect(r.codigo).toBe(403);
+		expect(r.corpo.message).toMatch(/102\.01/);
+		// Sem 072.02: outro vendedor é 403
+		helper.verificarPermissao.mockImplementation(async (c) => c !== '072.02');
+		r = await chamar(ctrl.contasReceberVendedor, { userId: 1, query: { vendedores: '1,2' } });
+		expect(r.codigo).toBe(403);
+		// Com tudo: só os títulos do vendedor com CPF, situação pendentes, empresas liberadas
+		helper.verificarPermissao.mockImplementation(async () => true);
+		filiais.condicao.mockImplementationOnce(async () => ' AND R.FILIAL IN (1)');
+		r = await chamar(ctrl.contasReceberVendedor, { query: { vendedores: '1,2', vencimento_inicio: '2026-12-01', situacao: 'pendentes' } });
+		expect(r.codigo).toBe(200);
+		const sql = sqls.find((x) => /FROM financeiro\.ct_receb R/.test(x.sql));
+		expect(sql.sql).toMatch(/R\.VALOR_PAGO = 0/);
+		expect(sql.sql).toMatch(/R\.FILIAL IN \(1\)/);
+		expect(sql.sql).toMatch(/R\.VENCIMENTO >= :vencimento_inicio/);
+		expect(sql.r.vencimento_inicio).toBe('2026-12-01');
+		expect(r.corpo.vendedores.map((v) => [v.vendedor, v.cpf_informado, v.titulos.length, v.totais.valor])).toEqual([[1, true, 2, 150.5], [2, false, 0, 0]]);
+		expect(r.corpo.vendedores[0].titulos[0]).toMatchObject({ codigo: 900, data_pgto: null, vencimento: '2026-12-10' });
+		// Situação desconhecida: 422
+		r = await chamar(ctrl.contasReceberVendedor, { query: { vendedores: '1', situacao: 'xyz' } });
+		expect(r.codigo).toBe(422);
 	});
 });
