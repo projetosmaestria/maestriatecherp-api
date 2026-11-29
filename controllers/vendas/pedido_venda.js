@@ -659,7 +659,7 @@ module.exports.read = async function (req, res) {
 			       NULLIF(TRIM(c.ID_INTERNA), '') AS id_interna, c.SIT_SEPAR AS separacao,
 			       c.TRANSACAO AS transacao_codigo, TRIM(tr.NOME) AS transacao_nome, c.CONSUMIDOR_FINAL AS consumidor_final,
 			       c.INDICADOR_PRESENCA AS indicador_presenca_indice, c.TRIBUTOS AS tributos, c.VALOR_ICMS_REC AS icms_recolhido,
-			       c.VALOR_FCPST AS fcp_st,
+			       c.VALOR_FCPST AS fcp_st, IF(c.DESTACAR = 'S', 'S', 'N') AS destacar, IF(c.PRONTA_ENTREGA = 'S', 'S', 'N') AS pronta_entrega,
 			       CONVERT(c.OBSERVACOES USING latin1) AS observacoes
 			  FROM ${P()}_principal.cad_orca c
 			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = c.FILIAL
@@ -728,6 +728,9 @@ module.exports.read = async function (req, res) {
 			tipo_nome: TIPOS[c.tipo] || c.tipo,
 			entidade: entidade(c),
 			situacao_nome: SITUACOES[c.situacao] || c.situacao,
+			// "Aprovado pelo cliente" (017.26), para os selos da visualização como na prévia: só no orçamento/OS em aberto
+			// (no pedido a DATA_APROV é a da finalização)
+			aprovado_cliente_em: c.situacao === 'EA' && !ehContrato(c) ? (c.data_aprovacao || null) : null,
 			observacoes: String(c.observacoes || '').replace(/\0/g, '').trim(),
 			...Object.fromEntries(['total_produtos', 'total_servicos', 'desconto_produtos', 'desconto_servicos', 'frete', 'seguro', 'outras_despesas', 'ipi', 'icms_st', 'iss', 'total_geral', 'icms_recolhido', 'fcp_st']
 				.map((k) => [k, numero(c[k])])),

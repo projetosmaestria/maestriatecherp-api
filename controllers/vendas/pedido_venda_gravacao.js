@@ -586,6 +586,20 @@ function regrasParcelasContrato(parcelas, total, proporcional, erros) {
 	if (msg) erros.push(msg);
 }
 
+/**
+ * Impostos e total geral para conferir o pagamento. Ao finalizar, a conferência segue mesmo com pendências já
+ * encontradas (transação, preço, cadastro...), para a resposta trazer todas numa lista só "Corrija antes de finalizar";
+ * nesse caso uma falha do cálculo (consequência das pendências) não vira erro novo: devolve null e ficam as que já havia.
+ */
+async function impostosParaConferir(req, dados, erros) {
+	if (!erros.length) return calcularImpostos(req, dados);
+	try {
+		return await calcularImpostos(req, dados);
+	} catch (e) {
+		return null;
+	}
+}
+
 function erro422(res, erros, verbo = 'salvar') {
 	const lista = [...new Set(erros)];
 	return res.status(422).json({ message: `Corrija antes de ${verbo}:<br>• ${lista.join('<br>• ')}`, erros: lista });
@@ -671,7 +685,8 @@ module.exports.criar = async function (req, res) {
 		await regrasVenda.validar(req, { efetivo: cab, os, produtos, servicos, clienteMudou: true }, erros);
 		// Produto bloqueado para recálculo de preço não entra (como o desktop; services/precos/bloqueio.js)
 		erros.push(...await servicoPrecos.bloqueio.conferir(produtos.map((p) => p.produto)));
-		if (erros.length) return erro422(res, erros);
+		// Finalizar com pendências: segue até a conferência do pagamento (nada é gravado) para listar todas de uma vez
+		if (erros.length && !finalizar) return erro422(res, erros);
 
 		const quando = agora();
 		const usuario = Number(req.userId) || 0;
@@ -682,7 +697,8 @@ module.exports.criar = async function (req, res) {
 		let descVendedor = null;
 		const codigo = await db_principal.transaction(async (transaction) => {
 			// Impostos recalculados pela API (os do corpo são ignorados) e o total geral pela fórmula do desktop
-			const imp = await calcularImpostos(req, { efetivo: cab, produtos, servicos, fiscal, transaction });
+			const imp = await impostosParaConferir(req, { efetivo: cab, produtos, servicos, fiscal, transaction }, erros);
+			if (!imp) throw Object.assign(new Error('validacao'), { erros });
 			t = { ...totais(produtos, servicos), TOTAL_GERAL: imp.totalGeral };
 			validarPagamento({ finalizar, os, contrato, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO }, erros);
 			if (contrato) regrasParcelasContrato(parcelas, t.TOTAL_GERAL, regrasDoContrato.proporcional, erros);
@@ -713,7 +729,7 @@ module.exports.criar = async function (req, res) {
 			if (e.autorizacao) return { autorizacao: e.autorizacao };
 			throw e;
 		});
-		if (codigo.erros) return erro422(res, codigo.erros);
+		if (codigo.erros) return erro422(res, codigo.erros, finalizar ? 'finalizar' : 'salvar');
 		if (codigo.autorizacao) return precosVenda.pedirAutorizacao(res, codigo.autorizacao);
 		const textosDesc = precosVenda.textosDescontoVendedor(descVendedor);
 
@@ -850,7 +866,9 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false } = {}) {
 		}
 		// Transação, presença e consumidor final (etapa 6C): só em aberto; pedido aprovado não recalcula impostos (decisão 17)
 		const fiscal = aprovado ? null : await resolverFiscal(req, { corpo, filial: cab.FILIAL ?? gravado.FILIAL, gravado, finalizar }, erros);
-		if (erros.length) return erro422(res, erros, somenteFinalizar ? 'finalizar' : 'salvar');
+		// Finalizar com pendências: segue até a conferência do pagamento, dentro da transação e sem gravar nada, para a
+		// resposta listar todas de uma vez (antes a falta da transação escondia as parcelas, e eram duas rodadas)
+		if (erros.length && !(finalizar && aberto)) return erro422(res, erros, finalizar ? 'finalizar' : 'salvar');
 		const avisoFrete = aprovado && cab.FRETE !== undefined && String(cab.FRETE) !== String(gravado.FRETE || '')
 			? 'A modalidade do frete mudou, mas os impostos do pedido aprovado não são recalculados (para recalcular, estorne o pedido).' : '';
 
@@ -880,13 +898,14 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false } = {}) {
 			// Unitário (017.61), tabela (017.36) e mínimo (017.14 ou liberação) nos itens que vieram e mudaram (todos, se o
 			// cliente, a forma ou a tabela mudou); os já gravados sem mudança continuam como estão
 			liberacoes = precosVenda.conferirItens(req, precosConf, { produtos: listas.produtos ? produtos : [], servicos: listas.servicos ? servicos : [] }, erros);
-			if (erros.length) return { status: 422 };
+			if (erros.length && !finalizar) return { status: 422 };
 			const [despesas] = await consultar(`
 				SELECT VALOR_FRETE, VALOR_SEGURO, OUTRAS_DESPESAS, ADIC_FINANCEIRO, FORMA_PAGAMENTO, FILIAL, CLIENTE, FRETE, TRIBUTOS,
 				       SUBTR_IRRF, SUBTR_INSS, SUBTR_CSLL, TRANSACAO, CONSUMIDOR_FINAL, INDICADOR_PRESENCA
 				  FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo }, transaction);
 			// Impostos recalculados com o que fica gravado (o enviado sobre o gravado); os do corpo são ignorados
-			const imp = await calcularImpostos(req, { efetivo: { ...despesas, ...cab }, produtos, servicos, fiscal, gravado: despesas, transaction });
+			const imp = await impostosParaConferir(req, { efetivo: { ...despesas, ...cab }, produtos, servicos, fiscal, gravado: despesas, transaction }, erros);
+			if (!imp) return { status: 422 };
 			const t = { ...totais(produtos, servicos), TOTAL_GERAL: imp.totalGeral };
 			const parcelas = listas.parcelas || gravadas.parcelas;
 			validarPagamento({ finalizar, os, contrato, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO ?? despesas.FORMA_PAGAMENTO }, erros);
@@ -916,7 +935,7 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false } = {}) {
 			return { status: 422 };
 		});
 		if (resultado.status === 422 && resultado.autorizacao) return precosVenda.pedirAutorizacao(res, resultado.autorizacao);
-		if (resultado.status === 422) return erro422(res, erros, somenteFinalizar ? 'finalizar' : 'salvar');
+		if (resultado.status === 422) return erro422(res, erros, finalizar ? 'finalizar' : 'salvar');
 		if (resultado.status !== 200) return res.status(resultado.status).json(resultado.corpo || { message: resultado.message });
 		const textosDesc = precosVenda.textosDescontoVendedor(descVendedor);
 		const aviso = [avisoFrete, textosDesc.aviso].filter(Boolean).join(' ');

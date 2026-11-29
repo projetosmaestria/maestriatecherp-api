@@ -122,6 +122,54 @@ const PAGAMENTOS = { 1: [1, 0, 0], 2: [1, 30, 0], 3: [2, 30, 30], 4: [3, 30, 30]
 const RECEBIMENTO = { 1: 3, 2: 2, 3: 2, 4: 2, 6: 2 }; // PIX à vista, boleto a prazo
 
 const arred = (v) => Math.round(v * 100) / 100;
+
+/**
+ * Transação de venda de cada empresa (a padrão dos Parâmetros da empresa; sem ela, a primeira "Venda..." da empresa):
+ * gravada no registro para o "Finalizar" da API (que exige a transação) funcionar também na empresa 2, que não tem padrão.
+ */
+async function transacoesDeVenda() {
+  const T = u.T;
+  const padrao = await u.sql(`SELECT empresa_id f, transacao_venda t FROM ${T('principal', 'empresa_parametros')}`).catch(() => []);
+  const vendas = await u.sql(`SELECT FILIAL f, MIN(CODIGO) t FROM ${T('principal', 'transacoes')} WHERE TRIM(NOME) LIKE 'Venda%' GROUP BY FILIAL`).catch(() => []);
+  const mapa = new Map(vendas.map((l) => [Number(l.f), Number(l.t)]));
+  padrao.forEach((l) => { if (Number(l.t) > 0) mapa.set(Number(l.f), Number(l.t)); });
+  return mapa;
+}
+
+/** Parcelas do registro com o total informado (as mesmas regras da geração). */
+async function gravarParcelas(codigo, total, forma, cadastro) {
+  const T = u.T;
+  const [qtdeParc, primeira, intervalo] = PAGAMENTOS[forma] || [1, 0, 0];
+  const valor = arred(total / qtdeParc);
+  await u.sql(`DELETE FROM ${T('principal', 'par_orca')} WHERE ORCAMENTO = ?`, [codigo]);
+  await u.inserir('principal', 'par_orca', Array.from({ length: qtdeParc }, (_, i) => ({
+    ORCAMENTO: codigo, PARCELA: i + 1, VENCIMENTO: somaDias(cadastro, primeira + intervalo * i), TIPO_RECEB: RECEBIMENTO[forma] || 2, FATURADO: 'N',
+    VALOR: i === qtdeParc - 1 ? arred(total - valor * (qtdeParc - 1)) : valor,
+  })));
+  await u.sql(`UPDATE ${T('principal', 'cad_orca')} SET QTDE_PARCELAS = ? WHERE CODIGO = ?`, [qtdeParc, codigo]);
+}
+
+/**
+ * "Finalizar (virar pedido)" pela API, com as conferências da tela (transação, parcelas × total, desconto do vendedor).
+ * Se a API recusar as parcelas (o total dela inclui os impostos), salva sem parcelas para ela recalcular o total, gera
+ * as parcelas com esse total e tenta de novo. Devolve true se finalizou; senão avisa na hora (e no resumo do gerador).
+ */
+async function finalizar(codigo, { indice, forma, cadastro }) {
+  const tentar = () => u.api('POST', `/pedidos_venda/${codigo}/aprovar`, {}).then(() => null, (e) => e.message);
+  let erro = await tentar();
+  if (erro && / -> 422: /.test(erro) && /parcelas|forma de pagamento/i.test(erro) && !/autorizacao_desconto/.test(erro)) {
+    const salvo = await u.api('PUT', `/pedidos_venda/${codigo}`, { parcelas: [] }).catch((e) => ({ erro: e.message }));
+    if (salvo && !salvo.erro && Number(salvo.total_geral) > 0) {
+      await gravarParcelas(codigo, Number(salvo.total_geral), forma, cadastro);
+      erro = await tentar();
+    } else if (salvo && salvo.erro) erro = `${erro} | recálculo do total: ${salvo.erro}`;
+  }
+  if (!erro) return true;
+  const aviso = `pedidos de venda: o registro ${indice + 1} (código ${codigo}) NÃO foi finalizado e ficou em aberto: ${erro}`;
+  console.warn('  ! ' + aviso);
+  u.falhas.push(aviso);
+  return false;
+}
 const somaDias = (data, n) => { const d = new Date(data + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
 
 async function limpar() {
@@ -143,6 +191,7 @@ async function gerar(ctx) {
   const tipos = await tiposOs();
   const { loja, deposito } = await setores();
   let ordemOs = 0;
+  const transacoes = await transacoesDeVenda();
   const clientes = new Map((await u.sql(`SELECT CODIGO, ENDERECO, NUMERO, BAIRRO, CIDADE, ESTADO, CEP, TRIM(APELIDO) APELIDO FROM ${T('publico', 'cad_clie')}`)).map((c) => [c.CODIGO, c]));
   let qtd = 0;
 
@@ -166,25 +215,27 @@ async function gerar(ctx) {
         QTDE_PARCELAS = ?, DIAS_PRIMEIRA = ?, INTERVALO_PARCELAS = ?, TOTAL_PRODUTOS = ?, DESC_PROD = ?, VALOR_FRETE = ?, TOTAL_GERAL = ?,
         VAL_PROD_MANIP = ?, FRETE = ?, ENDERECO_CLI = ?, NUMERO_CLI = ?, BAIRRO_CLI = ?, CIDADE_CLI = ?, ESTADO_CLI = ?, CEP_CLI = ?,
         CONTATO = ?, EXT_INT_OS = ?, TECNICO_ORCAMENTO_OS_ID = ?, TECNICO_EXECUCAO_OS_ID = ?, DATA_INICIO = ?, LIG_ID_USUARIO = ?,
-        SIT_SEPAR = 'N', OBSERVACOES = ?, OBSERVACOES2 = '', SETOR = ?, TIPO_OS = ?`,
+        SIT_SEPAR = 'N', OBSERVACOES = ?, OBSERVACOES2 = '', SETOR = ?, TIPO_OS = ?, TRANSACAO = ?`,
     [String(tipo), filial, cliente, vendedor, status, cadastro, '09:' + String(10 + dias).padStart(2, '0') + ':00', somaDias(cadastro, 15), somaDias(cadastro, tipo === 3 ? 5 : 7),
       forma, tipoPedido, qtdeParc, primeira, intervalo, totalProdutos, descontos, frete, total, totalProdutos, frete ? 'C' : 'S',
       cli.ENDERECO || '', cli.NUMERO || '', cli.BAIRRO || '', cli.CIDADE || '', cli.ESTADO || '', cli.CEP || '', cli.APELIDO || '',
       tipo === 3 ? 'E' : 'I', tipo === 3 ? vendedor : 0, tipo === 3 ? vendedor : 0, tipo === 3 ? cadastro : '0000-00-00', vendedor,
       tipo === 3 ? 'Atendimento no endereço do cliente. Levar escada e multímetro.' : '',
-      loja, tipo === 3 ? tipos[TIPO_DAS_OS[ordemOs++ % TIPO_DAS_OS.length]] || 0 : 0]);
+      loja, tipo === 3 ? tipos[TIPO_DAS_OS[ordemOs++ % TIPO_DAS_OS.length]] || 0 : 0, transacoes.get(filial) || 0]);
     const codigo = r.insertId;
     await u.inserir('principal', 'pro_orca', linhas.map((l) => ({ ...l, ORCAMENTO: codigo })));
-    const valor = arred(total / qtdeParc);
-    await u.inserir('principal', 'par_orca', Array.from({ length: qtdeParc }, (_, i) => ({
-      ORCAMENTO: codigo, PARCELA: i + 1, VENCIMENTO: somaDias(cadastro, primeira + intervalo * i), TIPO_RECEB: RECEBIMENTO[forma] || 2, FATURADO: 'N',
-      VALOR: i === qtdeParc - 1 ? arred(total - valor * (qtdeParc - 1)) : valor,
-    })));
+    await gravarParcelas(codigo, total, forma, cadastro);
 
     // Decisões pela API (auditoria e observações reais)
     if (destino === 'reprovar') await u.api('POST', `/pedidos_venda/${codigo}/reprovar`, { motivo }, { tolerar: true });
+    // Sem finalizar, o registro fica em aberto e os passos seguintes (separar, faturar, cancelar, status) não são feitos
+    if (['aprovar', 'separar', 'faturar', 'faturar_parcial', 'cancelar'].includes(destino)
+      && !(await finalizar(codigo, { indice, forma, cadastro }))) {
+      if (MARCACOES[indice]) await marcarRegistro(codigo, MARCACOES[indice]);
+      qtd++;
+      continue;
+    }
     if (['aprovar', 'separar', 'faturar', 'faturar_parcial', 'cancelar'].includes(destino)) {
-      await u.api('POST', `/pedidos_venda/${codigo}/aprovar`, {}, { tolerar: true });
       // Aprovado no dia seguinte ao cadastro (a API grava a data de hoje)
       const aprovado = somaDias(cadastro, 1);
       await u.sql(`UPDATE ${T('principal', 'cad_orca')} SET DATA_PEDIDO = ?, DATA_APROV = ? WHERE CODIGO = ?`, [aprovado, aprovado, codigo]);
@@ -210,7 +261,7 @@ async function gerar(ctx) {
   return qtd;
 }
 
-module.exports = { gerar, completar, marcar };
+module.exports = { gerar, completar, marcar, finalizar };
 
 if (require.main === module) {
   require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });

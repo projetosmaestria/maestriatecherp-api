@@ -191,6 +191,74 @@ describe('Finalizar (converter em pedido) pela grid: POST /pedidos_venda/:id/apr
 		expect(finalizados()).toHaveLength(0);
 	});
 
+	test('sem transação e com parcelas que não fecham: as duas pendências numa lista só (uma rodada)', async () => {
+		transacaoGravada = 0;
+		parcelas = [{ parcela: 1, valor: 100, tipo_receb: 1 }];
+		const res = await pedir(pedidos.aprovar);
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.message).toMatch(/^Corrija antes de finalizar/);
+		expect(res.corpo.erros).toEqual([
+			expect.stringMatching(/Escolha a transação para finalizar/),
+			expect.stringMatching(/As parcelas somam 100,00 e o total é 190,00/),
+		]);
+		expect(banco.gravacoes).toHaveLength(0);
+	});
+
+	test('sem transação e sem parcelas: pede a transação e as parcelas juntas', async () => {
+		transacaoGravada = 0;
+		parcelas = [];
+		const res = await pedir(pedidos.aprovar);
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.erros).toEqual([
+			expect.stringMatching(/Escolha a transação para finalizar/),
+			'Escolha a forma de pagamento e gere as parcelas para finalizar.',
+		]);
+		expect(banco.gravacoes).toHaveLength(0);
+	});
+
+	test('com pendência antes e o cálculo dos impostos falhando: ficam as pendências que já havia, sem erro novo', async () => {
+		transacaoGravada = 0;
+		const tributacao = require('../../services/fiscal/tributacao');
+		tributacao.calcular.mockImplementationOnce(async () => { throw new tributacao.ErroCalculo('falhou'); });
+		const res = await pedir(pedidos.aprovar);
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.erros).toEqual([expect.stringMatching(/Escolha a transação para finalizar/)]);
+		expect(banco.gravacoes).toHaveLength(0);
+	});
+
+	test('"Salvar e finalizar" (PUT com finalizar): sem transação e parcelas erradas juntas; só salvar continua com a regra de antes', async () => {
+		transacaoGravada = 0;
+		parcelas = [{ parcela: 1, valor: 100, tipo_receb: 1 }];
+		let res = await pedir(require('../../controllers/vendas/pedido_venda_gravacao').alterar, { body: { finalizar: true } });
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.message).toMatch(/^Corrija antes de finalizar/);
+		expect(res.corpo.erros).toEqual([
+			expect.stringMatching(/Escolha a transação para finalizar/),
+			expect.stringMatching(/As parcelas somam 100,00 e o total é 190,00/),
+		]);
+		expect(banco.gravacoes).toHaveLength(0);
+		// Só salvar (sem finalizar): transação não é obrigatória; a soma das parcelas continua conferida
+		res = await pedir(require('../../controllers/vendas/pedido_venda_gravacao').alterar, { body: {} });
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.message).toMatch(/^Corrija antes de salvar/);
+		expect(res.corpo.erros).toEqual([expect.stringMatching(/As parcelas somam 100,00/)]);
+	});
+
+	test('novo com "Salvar e finalizar" (POST com finalizar): sem transação e parcelas erradas juntas, nada gravado', async () => {
+		const res = await pedir(require('../../controllers/vendas/pedido_venda_gravacao').criar, { params: {}, body: {
+			finalizar: true, tipo: '1', filial_id: 1, cliente_id: 7, forma_pagamento_id: 3,
+			produtos: [{ sequencia: 1, produto: 4, quantidade: 2, unitario: 95, tabela: 1 }],
+			parcelas: [{ parcela: 1, valor: 100, vencimento: '2026-12-30', tipo_receb: 1 }],
+		} });
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.message).toMatch(/^Corrija antes de finalizar/);
+		expect(res.corpo.erros).toEqual(expect.arrayContaining([
+			expect.stringMatching(/Escolha a transação para finalizar/),
+			expect.stringMatching(/As parcelas somam 100,00 e o total é 190,00/),
+		]));
+		expect(banco.gravacoes).toHaveLength(0);
+	});
+
 	test('parcelas que não fecham com o total: 422 com a soma e o total', async () => {
 		parcelas = [{ parcela: 1, valor: 100, tipo_receb: 1 }];
 		const res = await pedir(pedidos.aprovar);
@@ -211,12 +279,16 @@ describe('Finalizar (converter em pedido) pela grid: POST /pedidos_venda/:id/apr
 		itens = [{ s: 1, p: 4, q: 2, u: 95, d: 9.5, t: 1, iu: 1, fv: 1, sep: 0, mov: 0, fat: 0 }];
 		parcelas = [{ parcela: 1, valor: 180.5, tipo_receb: 1 }];
 		mockTotal.valor = 180.5;
+		quando(/SELECT CODIGO c, TRIM\(DESCRICAO\) d FROM teste_publico\.cad_prod WHERE CODIGO IN/, [{ c: 4, d: 'Cimento CP II 50 kg' }]);
 		let res = await pedir(pedidos.aprovar);
 		expect(res.statusCode).toBe(422);
 		expect(res.corpo.codigo).toBe('autorizacao_desconto');
 		expect(finalizados()).toHaveLength(0);
 		// Preço do cliente 100 (tabela, sem desconto do cliente): 2 × 95 com 9,50 de desconto = 9,75% do vendedor
 		expect(res.corpo.autorizacao_desconto.maior).toBe(9.75);
+		// A janela mostra a descrição de cada item acima do limite (cad_prod), não só o código
+		expect(res.corpo.autorizacao_desconto.itens).toEqual([expect.objectContaining({ tipo: 'produto', codigo: 4, sequencia: 1, descricao: 'Cimento CP II 50 kg' })]);
+		expect(res.corpo.message).toMatch(/produto 4 - Cimento CP II 50 kg \(item 1\): 9,75%/);
 		const autorizacao_desconto = descontoVendedor.assinar({ usuario: 3, orcamento: 10, supervisor: 9, apelido: 'Supervisora', perc: 9.75 });
 		res = await pedir(pedidos.aprovar, { body: { autorizacao_desconto } });
 		expect(res.statusCode).toBe(200);
