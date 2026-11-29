@@ -338,7 +338,8 @@ function sqlGeral(ctx) {
     return {
         geral: `SELECT COUNT(DISTINCT ${dev.soVenda('nf.CODIGO')}) AS notas, COUNT(DISTINCT ${dev.soVenda('nf.CODIGO_CLI_FOR')}) AS clientes,
             COUNT(DISTINCT IF(${dev.DEVOLUCAO()}, nf.CODIGO, NULL)) AS notas_devolucao ${base({ ...ctx, precisa: {} })}`,
-        unidades: `SELECT IFNULL(NULLIF(TRIM(mp.UNIDADE), ''), '—') AS unidade, SUM(${S('mp.QUANTIDADE')}) AS quantidade
+        // Serviço não tem unidade: a quantidade dele aparece como "serviços"
+        unidades: `SELECT ${ctx.itens === 'produtos' ? '' : "IF(mp.PROD_SERV = 'S', 'serviços', "}IFNULL(NULLIF(TRIM(mp.UNIDADE), ''), '—')${ctx.itens === 'produtos' ? '' : ')'} AS unidade, SUM(${S('mp.QUANTIDADE')}) AS quantidade
             ${base({ ...ctx, precisa: {} })} GROUP BY 1 ORDER BY 2 DESC LIMIT 20`,
     };
 }
