@@ -3,10 +3,38 @@
 //   - orçamento em aberto do cliente 2 com dois anexos (PDF "Planta da obra - fictícia" e PNG "Croqui"), pela API;
 //   - orçamento em aberto com o tipo de pedido "Bonificação" (16, anexo obrigatório) e sem anexo: o Finalizar recusa;
 //   - empresa 1 com o PDF do orçamento no e-mail (RELATORIO_ORCAMENTO_ANEXO_EMAIL) e "Perguntar" para preços e custos;
-//   - custo médio do cimento (1) e da argamassa (2) e o preço da massa corrida (8) na tabela 1 mudados depois dos
-//     orçamentos, para a prévia de "Atualizar custos e valores" mostrar o antes e o depois.
-// Sozinho: node demo/dados/orcamento_itens_m.js (precisa da API demo no ar). Reexecutável (os custos e o preço sobem de novo).
+//   - preços e custos fixos dos produtos dos orçamentos em aberto (PRECOS abaixo): o preço de tabela de alguns subiu
+//     de 4% a 7% depois do orçamento e o custo médio subiu um pouco; o custo fica sempre abaixo do preço. Os itens
+//     dos orçamentos em aberto ganham o custo da época (antes), para a prévia de "Atualizar custos e valores" mostrar o
+//     antes e o depois.
+// Sozinho: node demo/dados/orcamento_itens_m.js (precisa da API demo no ar). Reexecutável: grava sempre os mesmos
+// valores (não soma nem multiplica o que já está no banco).
 const u = require('./util');
+
+// produto -> [preço na tabela 1 hoje, custo médio na época do orçamento, custo médio hoje]. Os produtos são os dos
+// orçamentos em aberto de pedidos_venda.js (preço do orçamento entre parênteses). O preço do cliente é o da tabela 1
+// com o acréscimo da forma de pagamento (orçamento 1: +12,1%; orçamento 3: +7,6%) ou o da tabela 2 com o desconto do
+// cliente (orçamento 2); os valores abaixo fazem os itens dos orçamentos 1 a 3 subirem de 4% a 7% na prévia. Os
+// produtos que só aparecem nos outros orçamentos têm custo igual na época e hoje.
+const PRECOS = {
+  1: [40.55, 30.4, 31.9], //    Cimento CP II-E 32 50 kg (42,90)
+  2: [24.25, 15.8, 16.6], //    Argamassa colante AC-I 20 kg (24,50)
+  8: [4.15, 2.9, 3.05], //     Bloco de concreto 14 x 19 x 39 (4,35)
+  41: [185.2, 96.0, 99.8], //  Tinta acrílica premium fosca - Branco/3,6 L (149,90)
+  27: [38.3, 19.2, 20.1], //   Rolo de lã 23 cm com cabo (32,50)
+  14: [340.5, 231.0, 240.0], // Cabo PP 2 x 2,5 mm² rolo 50 m (349,00)
+  15: [59.0, 38.5, 40.1], //   Disjuntor DIN bipolar 32 A (59,90)
+  17: [12.7, 7.6, 7.95], //    Tomada 2P+T 10 A branca (12,90)
+  18: [9.65, 5.8, 6.05], //    Interruptor simples 10 A branco (9,90)
+  4: [21.9, 12.8, 12.8], //    Rejunte flexível cinza platina 1 kg (21,90)
+  9: [29.9, 18.4, 18.4], //    Tubo PVC soldável 25 mm barra 6 m (29,90)
+  11: [2.6, 1.45, 1.45], //    Joelho PVC soldável 90° 25 mm (2,60)
+  12: [64.9, 39.5, 39.5], //   Registro de gaveta 3/4" bruto (64,90)
+  33: [689.0, 420.0, 420.0], // Vaso sanitário com caixa acoplada (689,00)
+  34: [159.0, 96.5, 96.5], //  Torneira de cozinha bica móvel (159,00)
+  35: [129.9, 78.0, 78.0], //  Chuveiro elétrico 5500 W 220 V (129,90)
+  36: [119.9, 72.0, 72.0], //  Piso cerâmico 60 x 60 (caixa) (119,90)
+};
 
 // PDF mínimo válido de uma página com um texto (fictício)
 function pdfFicticio(texto) {
@@ -62,9 +90,19 @@ async function gerar(ctx) {
     }, { tolerar: true });
   }
 
-  // Custos e preço mudados depois dos orçamentos (para "Atualizar custos e valores" ter o que mostrar)
-  await u.sql(`UPDATE ${T('publico', 'cad_prod')} SET CUSTO_MEDIO = ROUND(CUSTO_MEDIO * 1.06, 4) + 0.5, ULT_CUSTO = ROUND(ULT_CUSTO * 1.08, 4) + 0.5 WHERE CODIGO IN (1, 2)`); // precos-somente-leitura
-  await u.sql(`UPDATE ${T('publico', 'prod_tabprecos')} SET PRECO = ROUND(PRECO * 1.05, 2) WHERE PRODUTO = 8 AND TABELA = 1`); // precos-somente-leitura
+  // Preços e custos de hoje (valores fixos) e o custo da época nos itens dos orçamentos em aberto, para "Atualizar
+  // custos e valores" ter o que mostrar. As outras tabelas e a promoção acompanham a tabela 1 na mesma proporção que
+  // já tinham (com a tabela 1 no valor fixo, a proporção não muda e repetir não altera nada).
+  for (const [produto, [preco, custoAntes, custoHoje]] of Object.entries(PRECOS)) {
+    await u.sql(`UPDATE ${T('publico', 'prod_tabprecos')} t
+      JOIN (SELECT PRODUTO, PRECO FROM ${T('publico', 'prod_tabprecos')} WHERE PRODUTO = ? AND TABELA = 1 AND PRECO > 0) b ON b.PRODUTO = t.PRODUTO
+      SET t.PROMOCAO = IF(t.PROMOCAO > 0, ROUND(t.PROMOCAO * ? / b.PRECO, 2), t.PROMOCAO),
+          t.PRECO = IF(t.PRECO > 0, ROUND(t.PRECO * ? / b.PRECO, 2), t.PRECO)`, [produto, preco, preco]); // precos-somente-leitura
+    await u.sql(`UPDATE ${T('publico', 'cad_prod')} SET CUSTO_MEDIO = ?, ULT_CUSTO = ? WHERE CODIGO = ?`, // precos-somente-leitura
+      [custoHoje, Math.round(custoHoje * 1.03 * 100) / 100, produto]);
+    await u.sql(`UPDATE ${T('principal', 'pro_orca')} p JOIN ${T('principal', 'cad_orca')} o ON o.CODIGO = p.ORCAMENTO
+      SET p.CUSTO_MEDIO = ? WHERE p.PRODUTO = ? AND o.SITUACAO = 'EA' AND o.TIPO IN ('1', '3')`, [custoAntes, produto]);
+  }
   ctx.contagem['Orçamento: anexos e atualização'] = orc ? 2 : 1;
 }
 
