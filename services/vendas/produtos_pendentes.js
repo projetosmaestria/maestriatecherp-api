@@ -27,11 +27,11 @@ const AGRUPAMENTOS = {
 };
 // Campo da linha que identifica o grupo e o nome mostrado no cabeçalho
 const CHAVE_GRUPO = {
-	pedido: { chave: 'pedido', nome: (l) => `Pedido ${l.pedido}${l.cliente_nome ? ` · ${l.cliente_nome}` : ''}` },
+	pedido: { chave: 'pedido', nome: (l) => `Pedido ${l.pedido}${l.cliente_nome ? ` · ${l.cliente_nome}` : ''}`, ordem: (l) => String(l.pedido).padStart(12, '0') },
 	// Com o código: dois cadastros com o mesmo nome não parecem um grupo só repetido
-	cliente: { chave: 'cliente', nome: (l) => (l.cliente ? `${l.cliente} - ${l.cliente_nome}` : 'Sem cliente') },
-	transportadora: { chave: 'transportadora', nome: (l) => (l.transportadora ? `${l.transportadora} - ${l.transportadora_nome}` : 'Sem transportadora') },
-	vendedor: { chave: 'vendedor', nome: (l) => l.vendedor_nome || 'Sem vendedor' },
+	cliente: { chave: 'cliente', nome: (l) => (l.cliente ? `${l.cliente} - ${l.cliente_nome}` : 'Sem cliente'), ordem: (l) => l.cliente_nome || '' },
+	transportadora: { chave: 'transportadora', nome: (l) => (l.transportadora ? `${l.transportadora} - ${l.transportadora_nome}` : 'Sem transportadora'), ordem: (l) => l.transportadora_nome || '' },
+	vendedor: { chave: 'vendedor', nome: (l) => l.vendedor_nome || 'Sem vendedor', ordem: (l) => l.vendedor_nome || '' },
 };
 
 /** Quantidade pendente de um item, na unidade base (mesma conta do desktop, com o fator multiplicando). */
@@ -167,7 +167,8 @@ function grupoDa(l, agrupar) {
 	const g = CHAVE_GRUPO[agrupar];
 	if (!g) return { agrupamento: '', agrupamento_nome: '' };
 	const v = l[g.chave];
-	return { agrupamento: `${agrupar}:${v ?? 0}`, agrupamento_nome: g.nome(l) };
+	// agrupamento_ordem: os grupos vêm pelo nome (sem o código na frente) e "Sem ..." no fim
+	return { agrupamento: `${agrupar}:${v ?? 0}`, agrupamento_nome: g.nome(l), agrupamento_ordem: v ? `0${g.ordem(l)}` : '1' };
 }
 
 /** Totais por grupo (para o subtotal no cabeçalho dos grupos da grid e no PDF). */

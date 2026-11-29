@@ -361,10 +361,9 @@ function ordenar(linhas, q, agrupar) {
 		return (x < y ? -1 : x > y ? 1 : 0) * dir;
 	};
 	return [...linhas].sort((a, b) => {
-		// Nas visões agrupadas, os grupos vêm em ordem alfabética (pedido pelo número) e a ordem escolhida vale dentro deles
-		if (agrupar === 'pedido' && a.pedido !== b.pedido) return a.pedido - b.pedido;
-		if (a.agrupamento !== b.agrupamento && agrupar !== 'pedido') {
-			const g = String(a.agrupamento_nome).localeCompare(String(b.agrupamento_nome), 'pt-BR');
+		// Nas visões agrupadas, os grupos vêm em ordem alfabética do nome (pedido pelo número) e a ordem escolhida vale dentro deles
+		if (a.agrupamento !== b.agrupamento) {
+			const g = String(a.agrupamento_ordem).localeCompare(String(b.agrupamento_ordem), 'pt-BR');
 			if (g) return g;
 			return String(a.agrupamento).localeCompare(String(b.agrupamento));
 		}

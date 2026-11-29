@@ -64,7 +64,7 @@ describe('Produtos pendentes: consolidação e totais', () => {
 	});
 	test('grupos: chave, nome e subtotal', () => {
 		const comGrupo = linhas.map((l) => ({ ...l, ...pp.grupoDa(l, 'cliente') }));
-		expect(comGrupo[0]).toMatchObject({ agrupamento: 'cliente:7', agrupamento_nome: '7 - Ana' });
+		expect(comGrupo[0]).toMatchObject({ agrupamento: 'cliente:7', agrupamento_nome: '7 - Ana', agrupamento_ordem: '0Ana' });
 		const g = pp.totaisPorGrupo(comGrupo);
 		expect(g['cliente:8']).toMatchObject({ nome: '8 - Beto', linhas: 2, pendente: 5, estoque: 7 });
 		expect(pp.grupoDa(linhas[0], 'produto')).toEqual({ agrupamento: '', agrupamento_nome: '' });
