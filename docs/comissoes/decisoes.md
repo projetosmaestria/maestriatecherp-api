@@ -175,3 +175,24 @@ Fora: motor de cálculo ("Recalcular pela regra").
   recebimento; colunas do desktop mais o cliente. Desktop sem permissão própria: exige 072.01, 072.04 e 102.01 (consultar
   o contas a receber), sem 072.02 só o próprio vendedor, `filiais.condicao` em `R.FILIAL` (o desktop não filtra empresa).
   No front, opção da janela do PDF (bloco depois das comissões de cada vendedor) e da planilha (aba "Contas a receber").
+
+## 6. Etapa A: motor de cálculo, "Recalcular pela regra" e "Exibir regra" (29/11/2026)
+
+Levantamento e comparação com o desktop em [`motor_calculo.md`](motor_calculo.md). Serviço `services/vendas/comissao_calculo/`
+(funções puras + leitura com SQL fixo), script só leitura `scripts/comissoes_comparar_desktop.js`.
+
+- **Recalcular pela regra** (Comissões por item): `GET /comissao_gerenciador/:id/itens/regra` mostra, por item, a regra de
+  hoje, a base, o % e a comissão antes e depois (como o Gerador de comissões s/faturamento; sobre pedido, como o gerador
+  s/pedido). Grava pelo mesmo `PUT /:id/itens` com `regra: true` e `esperado` (o servidor calcula de novo na transação; se
+  mudou desde a tela, 409; transação sem comissão ou nota cancelada, 422; limites sobre a base nova, 422). Mesmas travas da
+  edição manual (pagamento gerado, 072.03 + 072.04), auditoria com a base e a regra de cada item. Diferente do desktop (que
+  só copia o % e, na comissão por parcela, mantém a base gravada), a web grava **base e comissão** de cada linha: a do
+  mesmo título quando os títulos de hoje batem com os gravados; senão, o total do item dividido pela base de hoje.
+- **Faixa de valores**: o recálculo usa o % da regra sem a faixa e avisa (o total do mês só o Gerador do desktop refaz).
+- **Exibir regra** (decisão 7): opção "Exibir a regra de comissão de hoje em cada item" no modal do PDF e da planilha
+  (só com os itens): coluna "Regra de hoje" no PDF e "Regra de hoje" + "% da regra de hoje" na aba "Itens" (`regra=1` na
+  listagem da API).
+- **Demo**: três regras fictícias (geral 3%, Patrícia 5%, venda com indicação 2%) e as transações de venda gerando comissão
+  (`demo/dados/comissoes.js`, `gerarRegras`).
+- Fora: gerador 344 na web (geração/regeração de `comis_pgto`, segunda passada da faixa, crédito ao cliente), comissão
+  na gravação do faturamento de saída (só existe no desktop).

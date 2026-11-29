@@ -140,7 +140,8 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
     }, { tolerar: true });
     titulos = r && r.titulos ? r.titulos.length : 0;
   }
-  ctx.contagem.comissoes = `${linhas.length} comissões, ${pagar.length} pagas em ${titulos} título(s), ${itens}, ${parcelada.texto}, ${receber}`;
+  const regras = await gerarRegras();
+  ctx.contagem.comissoes = `${linhas.length} comissões, ${pagar.length} pagas em ${titulos} título(s), ${itens}, ${parcelada.texto}, ${receber}, ${regras}`;
   return ctx.contagem.comissoes;
 }
 
@@ -338,6 +339,31 @@ async function gerarContasReceberVendedor() {
   return `cliente ${cli.c} com o CPF da vendedora e 4 títulos a receber`;
 }
 
+/*
+ * Regras de comissão para o "Recalcular pela regra" das Comissões por item (motor de cálculo da API): uma geral de 3%,
+ * uma de 5% só da Patrícia (7) e uma de 2% da venda com indicação (base inteira para cada um), mais as transações de venda gerando comissão (no demo vinham vazias, e o cálculo só
+ * entra nas notas de transação com comissão). Marcadas com SINCRONIZADO = 8; reexecutável. Tudo fictício.
+ */
+async function gerarRegras() {
+  const T = u.T;
+  const antigas = (await u.sql(`SELECT CODIGO c FROM ${T('principal', 'regras_comis')} WHERE SINCRONIZADO = ?`, [MARCA])).map((x) => x.c);
+  if (antigas.length) {
+    await u.sql(`DELETE FROM ${T('principal', 'itens_regra_comis')} WHERE REGRA IN (?)`, [antigas]);
+    await u.sql(`DELETE FROM ${T('principal', 'regras_comis')} WHERE CODIGO IN (?)`, [antigas]);
+  }
+  await u.sql(`UPDATE ${T('principal', 'transacoes')} SET COMISSAO = 'S' WHERE TIPO = 'V' AND ENT_SAI = 'S' AND IFNULL(COMISSAO, '') = ''`);
+  const nova = async (campos) => {
+    const r = await u.sql(`INSERT INTO ${T('principal', 'regras_comis')} SET ?`, [{ SINCRONIZADO: MARCA, INCIDENCIA: 100, ...campos }]);
+    return r.insertId;
+  };
+  await nova({ DESCRICAO: 'Comissão geral de produtos e serviços', COMISSAO: 3 });
+  const patricia = await nova({ DESCRICAO: 'Vendedora Patrícia: comissão diferenciada', COMISSAO: 5, APLIC_VEND: 'E' });
+  await u.sql(`INSERT INTO ${T('principal', 'itens_regra_comis')} (TIPO, COD_ITEM, AUX, REGRA, SINCRONIZADO) VALUES ('V', ?, 0, ?, ?)`, [PATRICIA, patricia, MARCA]);
+  // Venda com indicação (vendedor + indicação na nota): só a regra de indicação vale, com a base inteira para cada um
+  await nova({ DESCRICAO: 'Venda com indicação: 2% para cada um', COMISSAO: 2, INDICACAO: 'S', VENDA_COMPART: 'C', BASE_COMPART: 'R' });
+  return '3 regras de comissão';
+}
+
 if (require.main === module) {
   (async () => {
     await u.prepararApi();
@@ -347,4 +373,4 @@ if (require.main === module) {
   })().then(() => u.fechar()).catch(async (e) => { console.error(e); await u.fechar(); process.exit(1); });
 }
 
-module.exports = { gerar, limpar };
+module.exports = { gerar, limpar, gerarRegras };

@@ -11,6 +11,7 @@ const colunasGrid = require('../../utils/colunas_grid');
 const comissaoBaixa = require('../../services/financeiro/baixa/comissao');
 const pagamentos = require('../../services/vendas/comissao_pagamento');
 const itensComissao = require('../../services/vendas/comissao_itens');
+const itensRegra = require('../../services/vendas/comissao_itens_regra');
 const filtros = require('./comissao_gerenciador_filtros');
 
 /*
@@ -312,10 +313,12 @@ module.exports.index = async function (req, res) {
 		// itens=1 (relatório em PDF): os produtos e serviços de cada comissão, só com 072.06 e os dados restritos (072.04)
 		const comItens = q.itens === '1' && restritos && cond.acessos.itensRelatorio;
 		const itens = comItens ? await itensDasComissoes(linhas, cond.acessos) : null;
+		// regra=1 ("Exibir regra" do relatório): a regra de comissão que o motor aplica hoje em cada item
+		if (itens && q.regra === '1') await itensRegra.regrasParaRelatorio(null, linhas, itens);
 		res.json({
 			total: soma.quantidade,
 			data: linhas.map((l) => ({ ...formatar(l, { restritos, parcelas }), ...(itens ? { itens: itens.get(Number(l.codigo)) || [] } : {}) })),
-			itens: !!comItens, itens_total_visivel: !!(comItens && cond.acessos.totalDesconto),
+			itens: !!comItens, itens_total_visivel: !!(comItens && cond.acessos.totalDesconto), itens_regra: !!(itens && q.regra === '1'),
 			totais: restritos ? soma : { quantidade: soma.quantidade, base: soma.base, comissao: null, paga: null, percentual: null },
 			base_exibida: cond.base, vendedor: cond.vendedor, vendedor_travado: cond.travado, restritos,
 			tipo_pgto_comis: p.tipo, liberacao: p.liberacao,
@@ -603,6 +606,39 @@ module.exports.itens = async function (req, res) {
 	}
 };
 
+/** A proposta do "Recalcular pela regra" como vai para a tela (sem os mapas internos). */
+function propostaParaTela(prop) {
+	const soma = (lista, campo, lado) => r2(lista.reduce((s, i) => s + i[lado][campo], 0));
+	const totais = (tipo) => {
+		const l = prop.itens.filter((i) => i.tipo === tipo);
+		return { base_antes: soma(l, 'base', 'antes'), base_depois: soma(l, 'base', 'depois'), comissao_antes: soma(l, 'comissao', 'antes'), comissao_depois: soma(l, 'comissao', 'depois') };
+	};
+	return {
+		aplicavel: prop.aplicavel, motivo: prop.motivo, avisos: prop.avisos, itens: prop.itens,
+		totais: { produtos: totais('P'), servicos: totais('S') }, muda: prop.itens.some((i) => i.mudou),
+	};
+}
+
+/**
+ * GET /comissao_gerenciador/:id/itens/regra — "Recalcular pela regra": por item, a regra de hoje, a base, o % e a
+ * comissão antes e depois (motor de cálculo, como o Gerador de comissões). Só calcula; a gravação é o PUT /:id/itens
+ * com regra = true. Exige 072.01 e 072.04.
+ */
+module.exports.itensRegra = async function (req, res) {
+	if (!(await exigir(req, res, 'consultar', 'restritos'))) return;
+	try {
+		const linha = await comissaoDaTela(req, res);
+		if (!linha) return;
+		const a = await filtros.acessos(req);
+		const x = await itensComissao.analisar(null, linha);
+		const prop = await itensRegra.propor(null, x);
+		const erros = prop.aplicavel ? itensRegra.validar(x, prop) : [];
+		res.json({ ...analiseParaTela(x, a), recalculo: { ...propostaParaTela(prop), erros }, pode_alterar: await temPermissao(req, 'alterar') });
+	} catch (erro) {
+		return responderErro(res, erro, 'recalcular itens pela regra');
+	}
+};
+
 /**
  * PUT /comissao_gerenciador/:id/itens — { itens: [{ chave, comissao | percentual }], confirmar: [códigos das comissões
  * mostradas], confirmar_diferenca } grava os itens e a soma nas comissões a pagar, numa transação.
@@ -613,7 +649,8 @@ module.exports.gravarItens = async function (req, res) {
 		const linha = await comissaoDaTela(req, res);
 		if (!linha) return;
 		const corpo = req.body || {};
-		if (!Array.isArray(corpo.itens) || !corpo.itens.length) return res.status(422).json({ message: 'Informe os itens.', erros: ['Nenhum item informado.'] });
+		const pelaRegra = corpo.regra === true;
+		if (!pelaRegra && (!Array.isArray(corpo.itens) || !corpo.itens.length)) return res.status(422).json({ message: 'Informe os itens.', erros: ['Nenhum item informado.'] });
 		const antesLinhas = new Map();
 		const resultado = await db_financeiro.transaction(async (t) => {
 			const x = await itensComissao.analisar(t, linha, { travar: true });
@@ -627,23 +664,44 @@ module.exports.gravarItens = async function (req, res) {
 			if (x.diferenca && corpo.confirmar_diferenca !== true) {
 				throw new pagamentos.ErroBaixa(409, `A comissão de hoje (${reaisLog(x.diferenca.comissao_atual)}) é diferente da soma dos itens (${reaisLog(x.diferenca.soma_itens)}): confirme que ela passa a ser a soma dos itens.`);
 			}
-			const { novos, erros } = itensComissao.validar(x, corpo.itens);
-			if (erros.length) throw new pagamentos.ErroBaixa(422, `Corrija:<br>- ${erros.join('<br>- ')}`, erros);
+			let novos;
+			let proposta = null;
+			if (pelaRegra) {
+				// Recalcular pela regra: o servidor calcula de novo (na transação) e confere com o que a tela mostrou
+				proposta = await itensRegra.propor(t, x);
+				if (!proposta.aplicavel) throw new pagamentos.ErroBaixa(422, proposta.motivo);
+				if (!itensRegra.conferirEsperado(proposta, corpo.esperado)) {
+					throw new pagamentos.ErroBaixa(409, 'O cálculo pela regra mudou desde que a tela foi aberta (regra, cadastro ou itens alterados). Nada foi gravado; recalcule de novo.');
+				}
+				const erros = itensRegra.validar(x, proposta);
+				if (erros.length) throw new pagamentos.ErroBaixa(422, `O cálculo pela regra passa dos limites:<br>- ${erros.join('<br>- ')}`, erros);
+				novos = proposta.novos;
+			} else {
+				const v = itensComissao.validar(x, corpo.itens);
+				if (v.erros.length) throw new pagamentos.ErroBaixa(422, `Corrija:<br>- ${v.erros.join('<br>- ')}`, v.erros);
+				novos = v.novos;
+			}
 			for (const c of x.alvos) antesLinhas.set(Number(c.codigo), c);
 			const g = await itensComissao.gravar(t, x, novos);
-			return { ...g, analise: x };
+			return { ...g, analise: x, proposta };
 		});
 		// Log: cada comissão a pagar alterada; na da linha, os itens que mudaram
 		const codigos = [...antesLinhas.keys()];
 		const depois = await visiveisPorCodigo(codigos);
-		const textoItens = (lista, campo) => lista.map((m) => `${m.item.tipo_texto} ${m.item.item}${m.item.pedido ? ` (pedido ${m.item.pedido})` : ''}${m.item.descricao ? ` - ${m.item.descricao}` : ''}: ${reaisLog(m[campo])}`).join('; ');
+		const regraDoItem = new Map(((resultado.proposta && resultado.proposta.itens) || []).map((i) => [i.chave, i]));
+		const textoItens = (lista, campo) => lista.map((m) => {
+			const pr = regraDoItem.get(m.chave);
+			const extra = pr && campo === 'depois' ? ` (base ${reaisLog(m.base_depois)}, ${pr.regra ? `regra ${pr.regra.codigo}, ${pr.depois.percentual}%` : 'sem regra'})` : (pr ? ` (base ${reaisLog(m.base_antes)})` : '');
+			return `${m.item.tipo_texto} ${m.item.item}${m.item.pedido ? ` (pedido ${m.item.pedido})` : ''}${m.item.descricao ? ` - ${m.item.descricao}` : ''}: ${reaisLog(m[campo])}${extra}`;
+		}).join('; ');
+		const titulo = resultado.proposta ? 'comissões por item recalculadas pela regra' : 'comissões por item';
 		for (const codigo of codigos) {
 			const c = antesLinhas.get(codigo);
 			const d = depois.get(codigo);
 			const principal = codigo === resultado.analise.codigo;
 			await auditoria.registrar(req, {
 				...LOG, rotulos: { ...LOG.rotulos, itens: 'Comissão dos itens' }, registroId: codigo, acao: 'A',
-				descricao: `${principal ? 'comissões por item' : `comissões por item do pedido ${resultado.analise.pedidos.join(', ')}`} - vendedor ${linha.vendedor}, faturamento ${itensComissao.textoNota(c)}`,
+				descricao: `${principal ? titulo : `${titulo} do pedido ${resultado.analise.pedidos.join(', ')}`} - vendedor ${linha.vendedor}, faturamento ${itensComissao.textoNota(c)}`,
 				antes: { base: reaisLog(c.base), comissao: reaisLog(c.comissao), ...(principal ? { itens: textoItens(resultado.itens, 'antes') } : {}) },
 				depois: { base: reaisLog(d ? d.base_efetiva : c.base), comissao: reaisLog(d ? d.comissao : c.comissao), ...(principal ? { itens: textoItens(resultado.itens, 'depois') } : {}) },
 			});

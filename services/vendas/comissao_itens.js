@@ -361,12 +361,23 @@ async function gravar(t, analise, novos) {
 	const mudados = [];
 	for (const item of analise.itens) {
 		if (!novos.has(item.chave)) continue;
-		const valor = novos.get(item.chave);
-		if (Math.abs(valor - Math.abs(item.comissao)) < 0.001) continue;
+		// Edição manual: só a comissão (número). Recalcular pela regra (comissao_itens_regra.js): { comissao, base,
+		// linhas: Map(código da linha -> { base, comissao }) } — a base também muda e cada linha recebe a do seu título.
+		const novo = novos.get(item.chave);
+		const valor = typeof novo === 'object' ? novo.comissao : novo;
+		const base = typeof novo === 'object' && novo.base !== undefined && novo.base !== null ? r2(novo.base) : null;
+		const porLinha = (typeof novo === 'object' && novo.linhas) || new Map();
+		const mudaBase = base !== null && Math.abs(base - Math.abs(item.base)) >= 0.001;
+		if (Math.abs(valor - Math.abs(item.comissao)) < 0.001 && !mudaBase) continue;
 		const tabela = analise.origem === 'pedido' ? 'comis_gerorca' : 'comis_ger';
-		const partes = proporcional(valor, item.linhas.map((l) => l.base));
+		const pesos = item.linhas.map((l) => l.base);
+		const partes = proporcional(valor, pesos);
+		const bases = base === null ? null : proporcional(base, pesos);
 		for (let i = 0; i < item.linhas.length; i++) {
-			await b.executar(`UPDATE ${b.PRI()}.${tabela} SET COMISSAO = :c WHERE CODIGO = :codigo`, { c: partes[i], codigo: item.linhas[i].codigo }, t);
+			const exata = porLinha.get(item.linhas[i].codigo);
+			const c = exata ? exata.comissao : partes[i];
+			if (base === null) await b.executar(`UPDATE ${b.PRI()}.${tabela} SET COMISSAO = :c WHERE CODIGO = :codigo`, { c, codigo: item.linhas[i].codigo }, t);
+			else await b.executar(`UPDATE ${b.PRI()}.${tabela} SET BASE = :base, COMISSAO = :c WHERE CODIGO = :codigo`, { c, base: exata ? exata.base : bases[i], codigo: item.linhas[i].codigo }, t);
 		}
 		if (analise.origem === 'pedido') {
 			// A cópia do item em cada nota do pedido recebe o novo valor (dividido entre as linhas da nota pela base)
@@ -374,14 +385,18 @@ async function gravar(t, analise, novos) {
 			for (const nota of [...new Set(copias.map((c) => Number(c.nota)))]) {
 				const daNota = copias.filter((c) => Number(c.nota) === nota);
 				const p = proporcional(valor, daNota.map((c) => c.base));
-				for (let i = 0; i < daNota.length; i++) await b.executar(`UPDATE ${b.PRI()}.comis_ger SET COMISSAO = :c WHERE CODIGO = :codigo`, { c: p[i], codigo: daNota[i].codigo }, t);
+				const pb = base === null ? null : proporcional(base, daNota.map((c) => c.base));
+				for (let i = 0; i < daNota.length; i++) {
+					if (pb) await b.executar(`UPDATE ${b.PRI()}.comis_ger SET BASE = :base, COMISSAO = :c WHERE CODIGO = :codigo`, { c: p[i], base: pb[i], codigo: daNota[i].codigo }, t);
+					else await b.executar(`UPDATE ${b.PRI()}.comis_ger SET COMISSAO = :c WHERE CODIGO = :codigo`, { c: p[i], codigo: daNota[i].codigo }, t);
+				}
 			}
 		}
-		mudados.push({ chave: item.chave, item, antes: r2(Math.abs(item.comissao)), depois: valor });
+		mudados.push({ chave: item.chave, item, antes: r2(Math.abs(item.comissao)), depois: valor, base_antes: r2(Math.abs(item.base)), base_depois: base === null ? r2(Math.abs(item.base)) : base });
 	}
 	const alteradas = await recalcularComissoes(t, analise);
 	await atualizarTotais(t, analise, vendedor);
 	return { alteradas, itens: mudados };
 }
 
-module.exports = { analisar, validar, gravar, proporcional, agrupar, parametros, textoNota, planoDasNotas, TIPOS };
+module.exports = { analisar, validar, gravar, proporcional, agrupar, parametros, textoNota, planoDasNotas, TIPOS, r2 };

@@ -96,9 +96,17 @@ router.get('/:id/itens', verificarjwt, (req, res) => {
 	comissoes.itens(req, res);
 });
 
+router.get('/:id/itens/regra', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
+	   #swagger.description = 'Recalcular pela regra: por item, a regra de comissão de hoje, a base, o % e a comissão antes e depois, calculados como o Gerador de comissões do SAX desktop (docs/comissoes/motor_calculo.md). recalculo.aplicavel = false com o motivo (transação sem comissão, nota cancelada, nenhum vendedor comissionado); avisos (faixa de valores, empate de regras, crédito ao cliente); erros = limites que a gravação recusaria. Só calcula: grava com PUT /:id/itens e regra = true. Exige 072.01 e 072.04.' */
+	comissoes.itensRegra(req, res);
+});
+
 router.put('/:id/itens', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
-	   #swagger.description = `Grava as comissões por item, sem recalcular pela regra. <b>Corpo:</b> itens [{ chave, comissao | percentual }], confirmar
+	   #swagger.description = `Grava as comissões por item. <b>Corpo:</b> itens [{ chave, comissao | percentual }] (edição manual) ou regra = true com
+	   esperado [{ chave, base, comissao }] (Recalcular pela regra: o servidor calcula de novo e grava base e comissão de cada item; se o cálculo mudou
+	   desde a tela, 409; transação sem comissão ou nota cancelada, 422), confirmar
 	   (códigos das comissões a pagar mostradas em "alvos"; se mudaram, 409) e confirmar_diferenca (true quando a tela mostrou a diferença). Limites:
 	   % até 100, valor até a base do item, total de cada aba até a base (com LIMIT_COMIS = S, menos a comissão dos outros vendedores): 422 com a lista.
 	   Item com várias linhas: o valor é dividido pela base de cada uma. Sobre pedido, vale para a cópia do item em todas as notas do pedido. As comissões
