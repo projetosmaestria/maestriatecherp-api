@@ -45,9 +45,9 @@ function mockPrincipal(sql, r = {}) {
 	if (/SELECT COUNT\(\*\) AS total /.test(sql)) return [{ total: 2 }];
 	if (/FROM principal\.comis_ger CG/.test(sql)) {
 		return [
-			{ nota: 10, vendedor: 4, titulo: 21, tipo: 'P', base: 600, comissao: 30, item: 'P1', descricao: 'Produto fictício A', quantidade: 2, total: 600 },
-			{ nota: 10, vendedor: 4, titulo: 22, tipo: 'P', base: 400, comissao: 20, item: 'P2', descricao: 'Produto da outra parcela', quantidade: 1, total: 400 },
-			{ nota: 11, vendedor: 4, titulo: 0, tipo: 'S', base: 2000, comissao: 100, item: 'S1', descricao: 'Serviço fictício', quantidade: 1, total: 2000 },
+			{ nota: 10, vendedor: 4, titulo: 21, tipo: 'P', base: 600, comissao: 30, pedido: 0, item: 1, chave: 501, descricao: 'Produto fictício A', quantidade: 2, unitario: 300, desconto: 0 },
+			{ nota: 10, vendedor: 4, titulo: 22, tipo: 'P', base: 400, comissao: 20, pedido: 0, item: 2, chave: 502, descricao: 'Produto da outra parcela', quantidade: 1, unitario: 400, desconto: 0 },
+			{ nota: 11, vendedor: 4, titulo: 0, tipo: 'S', base: 2000, comissao: 100, pedido: 0, item: 1, chave: 601, descricao: 'Serviço fictício', quantidade: 1, unitario: 2000, desconto: 0 },
 		].filter((i) => mockCasa(i.nota, r.notas) && mockCasa(i.vendedor, r.vendedores));
 	}
 	if (/nome FROM principal\.empresas/.test(sql)) return [{ valor: 1, nome: 'Matriz Fictícia' }, { valor: 2, nome: 'Filial Fictícia' }].filter((e) => !/WHERE FILIAL = :filial/.test(sql) || e.valor === r.filial);
@@ -269,8 +269,8 @@ describe('itens no relatório (072.06) e nome da empresa', () => {
 		expect(r.status).toBe(200);
 		expect(r.corpo.itens).toBe(true);
 		const porCodigo = new Map(r.corpo.data.map((l) => [l.codigo, l.itens]));
-		expect(porCodigo.get(1).map((i) => i.item)).toEqual(['P1']);
-		expect(porCodigo.get(2)).toEqual([expect.objectContaining({ item: 'S1', tipo: 'Serviço', base: 2000, comissao: 100, percentual: 5 })]);
+		expect(porCodigo.get(1).map((i) => i.item)).toEqual([501]);
+		expect(porCodigo.get(2)).toEqual([expect.objectContaining({ item: 601, tipo: 'Serviço', base: 2000, comissao: 100, percentual: 5, total: 2000 })]);
 		expect(porCodigo.get(3)).toEqual([]);
 	});
 
@@ -292,7 +292,7 @@ describe('itens no relatório (072.06) e nome da empresa', () => {
 		const r = await pedir(controller.resumo, { params: { id: '1' } });
 		expect(r.status).toBe(200);
 		expect(r.corpo.comissao.filial_nome).toBe('1 - Matriz Fictícia');
-		expect(r.corpo.itens.lista.map((i) => i.item)).toEqual(['P1']);
+		expect(r.corpo.itens.lista.map((i) => i.item)).toEqual([501]);
 	});
 });
 

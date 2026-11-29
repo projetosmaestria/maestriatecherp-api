@@ -10,6 +10,7 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const comissaoBaixa = require('../../services/financeiro/baixa/comissao');
 const pagamentos = require('../../services/vendas/comissao_pagamento');
+const itensComissao = require('../../services/vendas/comissao_itens');
 const filtros = require('./comissao_gerenciador_filtros');
 
 /*
@@ -168,6 +169,8 @@ async function condicoes(req, q) {
 	if (faturamento && a.restritos) { where.push('N.NUMERO_NF LIKE :faturamento'); repl.faturamento = `%${faturamento}%`; }
 	else if (faturamento) avisos.push('Sem a permissão de dados restritos (072.04), o filtro pelo número do faturamento não vale.');
 	if (Number(q.parcela) > 0) { where.push('R.PARCELA = :parcela'); repl.parcela = Number(q.parcela); }
+	// Atacado/varejo do cliente (opção do relatório, como o desktop RelComiss.pas rdgAtacado)
+	if (['A', 'V'].includes(q.atacado_varejo)) { where.push('C.ATAC_VAREJO = :atacado_varejo'); repl.atacado_varejo = q.atacado_varejo; }
 
 	// Busca: número do faturamento (com dados restritos) ou nome/fantasia/código do cliente
 	const palavras = String(q.texto || '').trim().split(/\s+/).filter(Boolean).slice(0, 6);
@@ -429,28 +432,46 @@ module.exports.ajustar = async function (req, res) {
 // ---------- prévia ----------
 
 /*
- * Itens que formaram cada comissão (comis_ger: produto/serviço do faturamento), para a prévia e para o relatório em PDF
- * (072.06). Comissão por parcela: os itens do título a receber quando a geração os separou por título; senão, os do
- * faturamento inteiro do vendedor. O total do item só com 072.07. Devolve Map(codigo da comissão -> itens).
+ * Itens que formaram cada comissão, para a prévia e para o relatório em PDF e a planilha (072.06). Faturamento:
+ * comis_ger ligado ao item da nota por CHAVE_MVTO = COD_NF e ITEM (CHAVE é o código do produto/serviço, como no desktop);
+ * comissão por parcela: os itens do título a receber quando a geração os separou por título, senão os da nota inteira.
+ * Origem pedido (itens da nota com COD_PED > 0): os itens do pedido (comis_gerorca) que a nota copiou. O total do item só
+ * com 072.07. Devolve Map(codigo da comissão -> itens).
  */
 const LIMITE_ITENS = 500;
+const SQL_ITENS_NOTA = () => `SELECT CG.COD_NF AS nota, CG.VEND AS vendedor, IFNULL(CG.CONTA_RECEBER_ID, 0) AS titulo, CG.COD_PED AS pedido, CG.ITEM AS item, CG.TIPO AS tipo,
+		CG.CHAVE AS chave, CG.BASE AS base, CG.COMISSAO AS comissao, CG.CODIGO AS codigo,
+		COALESCE(TRIM(CPR.DESCRICAO), TRIM(CS.APLICACAO)) AS descricao, COALESCE(MP.QUANTIDADE, MS.QUANTIDADE) AS quantidade,
+		COALESCE(MP.VALOR_UNITARIO, MS.VALOR_UNITARIO) AS unitario, COALESCE(MP.VALOR_DESCONTO, MS.VALOR_DESCONTO) AS desconto
+	FROM ${PRI()}.comis_ger CG
+	LEFT JOIN ${PRI()}.mvto_produtos MP ON CG.TIPO = 'P' AND MP.CHAVE_MVTO = CG.COD_NF AND MP.ITEM = CG.ITEM AND MP.TIPO = 'F'
+	LEFT JOIN ${PUB()}.cad_prod CPR ON CG.TIPO = 'P' AND CPR.CODIGO = CG.CHAVE
+	LEFT JOIN ${PRI()}.mvto_servicos MS ON CG.TIPO = 'S' AND MS.CHAVE_MVTO = CG.COD_NF AND MS.ITEM = CG.ITEM
+	LEFT JOIN ${PUB()}.cad_serv CS ON CG.TIPO = 'S' AND CS.CODIGO = CG.CHAVE
+	WHERE CG.COD_NF IN (:notas) AND CG.VEND IN (:vendedores) AND CG.TIPO IN ('P', 'S') ORDER BY CG.COD_NF, CG.VEND, CG.TIPO, CG.ITEM, CG.CODIGO`;
+const SQL_ITENS_PEDIDO = () => `SELECT G.COD_PED AS pedido, G.VEND AS vendedor, G.ITEM AS item, G.TIPO AS tipo, G.CHAVE AS chave, G.BASE AS base, G.COMISSAO AS comissao,
+		G.CODIGO AS codigo, COALESCE(TRIM(CPR.DESCRICAO), TRIM(CS.APLICACAO)) AS descricao, COALESCE(PO.QUANTIDADE, SO.QUANTIDADE) AS quantidade,
+		COALESCE(PO.UNITARIO, SO.UNITARIO) AS unitario, COALESCE(PO.DESCONTO, SO.DESCONTO) AS desconto
+	FROM ${PRI()}.comis_gerorca G
+	LEFT JOIN ${PRI()}.pro_orca PO ON G.TIPO = 'P' AND PO.ORCAMENTO = G.COD_PED AND PO.SEQUENCIA = G.ITEM
+	LEFT JOIN ${PUB()}.cad_prod CPR ON G.TIPO = 'P' AND CPR.CODIGO = G.CHAVE
+	LEFT JOIN ${PRI()}.ser_orca SO ON G.TIPO = 'S' AND SO.ORCAMENTO = G.COD_PED AND SO.SEQUENCIA = G.ITEM
+	LEFT JOIN ${PUB()}.cad_serv CS ON G.TIPO = 'S' AND CS.CODIGO = G.CHAVE
+	WHERE G.COD_PED IN (:pedidos) AND G.VEND IN (:vendedores) AND G.TIPO IN ('P', 'S') ORDER BY G.COD_PED, G.TIPO, G.ITEM, G.CODIGO`;
+
 async function itensDasComissoes(linhas, a) {
 	const porComissao = new Map();
+	const { bruto } = await itensComissao.parametros(null).catch(() => ({ bruto: false }));
 	const notas = [...new Set(linhas.map((l) => Number(l.nota)).filter((n) => n > 0))];
 	const vendedores = [...new Set(linhas.map((l) => Number(l.vendedor)))];
 	const registros = [];
 	for (let i = 0; i < notas.length; i += 500) {
-		const lote = await consultar(`SELECT CG.COD_NF AS nota, CG.VEND AS vendedor, CG.CONTA_RECEBER_ID AS titulo, CG.TIPO AS tipo, CG.BASE AS base, CG.COMISSAO AS comissao,
-				COALESCE(MP.PRODUTO, MS.SERVICO) AS item, COALESCE(TRIM(CPR.DESCRICAO), TRIM(CS.APLICACAO)) AS descricao,
-				COALESCE(MP.QUANTIDADE, MS.QUANTIDADE) AS quantidade, COALESCE(MP.TOTAL, MS.TOTAL) AS total
-			FROM ${PRI()}.comis_ger CG
-			LEFT JOIN ${PRI()}.mvto_produtos MP ON CG.TIPO = 'P' AND MP.CODIGO = CG.CHAVE
-			LEFT JOIN ${PUB()}.cad_prod CPR ON CPR.CODIGO = MP.PRODUTO
-			LEFT JOIN ${PRI()}.mvto_servicos MS ON CG.TIPO = 'S' AND MS.CODIGO = CG.CHAVE
-			LEFT JOIN ${PUB()}.cad_serv CS ON CS.CODIGO = MS.SERVICO
-			WHERE CG.COD_NF IN (:notas) AND CG.VEND IN (:vendedores) ORDER BY CG.COD_NF, CG.VEND, CG.TIPO, CG.ITEM, CG.CODIGO`,
-		{ notas: notas.slice(i, i + 500), vendedores }).catch(() => []);
-		registros.push(...lote);
+		registros.push(...await consultar(SQL_ITENS_NOTA(), { notas: notas.slice(i, i + 500), vendedores }).catch(() => []));
+	}
+	const pedidos = [...new Set(registros.filter((r) => Number(r.pedido) > 0).map((r) => Number(r.pedido)))];
+	const doPedido = [];
+	for (let i = 0; i < pedidos.length; i += 500) {
+		doPedido.push(...await consultar(SQL_ITENS_PEDIDO(), { pedidos: pedidos.slice(i, i + 500), vendedores }).catch(() => []));
 	}
 	const grupos = new Map();
 	for (const r of registros) {
@@ -460,11 +481,18 @@ async function itensDasComissoes(linhas, a) {
 	}
 	for (const l of linhas) {
 		const doFaturamento = grupos.get(`${Number(l.nota)}-${Number(l.vendedor)}`) || [];
-		const doTitulo = Number(l.titulo_receber) > 0 ? doFaturamento.filter((r) => Number(r.titulo) === Number(l.titulo_receber)) : [];
-		porComissao.set(Number(l.codigo), (doTitulo.length ? doTitulo : doFaturamento).slice(0, LIMITE_ITENS).map((i) => ({
-			tipo: i.tipo === 'S' ? 'Serviço' : i.tipo === 'P' ? 'Produto' : i.tipo, item: i.item, descricao: i.descricao,
-			quantidade: i.quantidade === null ? null : Number(i.quantidade), total: a.totalDesconto && i.total !== null ? r2(i.total) : null,
-			base: r2(i.base), comissao: r2(i.comissao), percentual: Number(i.base) ? Math.round((i.comissao * 100 / i.base) * 100) / 100 : 0,
+		let itens;
+		if (doFaturamento.some((r) => Number(r.pedido) > 0)) {
+			const chaves = new Set(doFaturamento.map((r) => `${Number(r.pedido)}-${r.tipo}-${Number(r.item)}`));
+			itens = itensComissao.agrupar(doPedido.filter((g) => Number(g.vendedor) === Number(l.vendedor) && chaves.has(`${Number(g.pedido)}-${g.tipo}-${Number(g.item)}`)), { pedido: true, bruto });
+		} else {
+			const doTitulo = Number(l.titulo_receber) > 0 ? doFaturamento.filter((r) => Number(r.titulo) === Number(l.titulo_receber)) : [];
+			itens = itensComissao.agrupar(doTitulo.length ? doTitulo : doFaturamento, { bruto });
+		}
+		porComissao.set(Number(l.codigo), itens.slice(0, LIMITE_ITENS).map((i) => ({
+			tipo: i.tipo_texto, item: i.codigo, sequencia: i.item, pedido: i.pedido || null, descricao: i.descricao,
+			quantidade: i.quantidade, total: a.totalDesconto && i.total !== null ? r2(i.total) : null,
+			base: r2(i.base), comissao: r2(i.comissao), percentual: i.percentual,
 		})));
 	}
 	return porComissao;
@@ -513,12 +541,112 @@ module.exports.resumo = async function (req, res) {
 
 		res.json({
 			comissao: linha, faturamento, titulo_receber: tituloReceber,
-			itens: a.restritos ? { origem: p.sobrePedido ? 'pedido' : 'faturamento', lista: itens, total_visivel: a.totalDesconto } : bloqueio('restritos'),
+			// Origem pela linha: itens copiados de pedido (COD_PED > 0) ou do faturamento
+			itens: a.restritos ? { origem: itens.some((i) => i.pedido) ? 'pedido' : 'faturamento', lista: itens, total_visivel: a.totalDesconto } : bloqueio('restritos'),
 			titulos_pagar: titulos.map((t) => ({ ...t, valor: r2(t.valor) })),
 			tipo_pgto_comis: p.tipo,
 		});
 	} catch (erro) {
 		return responderErro(res, erro, 'resumo');
+	}
+};
+
+// ---------- comissões por item ----------
+
+/** Como a análise vai para a tela (sem as linhas internas; total do item só com 072.07). */
+function analiseParaTela(x, a) {
+	const item = (i) => ({
+		chave: i.chave, tipo: i.tipo, tipo_texto: i.tipo_texto, sequencia: i.item, pedido: i.pedido || null, codigo: i.codigo, descricao: i.descricao,
+		quantidade: i.quantidade, total: a.totalDesconto ? i.total : null, base: r2(Math.abs(i.base)), comissao: r2(Math.abs(i.comissao)),
+		percentual: Math.abs(i.percentual), linhas: i.linhas.length,
+	});
+	const alvo = (c) => ({
+		codigo: Number(c.codigo), nota: Number(c.nota), faturamento: itensComissao.textoNota(c), parcela: c.parcela ?? null, titulo_receber: Number(c.titulo) || 0,
+		comissao: r2(c.comissao), paga: Number(c.paga) === 1,
+	});
+	return {
+		codigo: x.codigo, origem: x.origem, modo: x.modo, editavel: x.editavel, motivo: x.motivo, pedidos: x.pedidos, devolucao: x.sinal < 0,
+		limitar: x.limitar, limites: { produtos: x.limites.P, servicos: x.limites.S }, total_visivel: a.totalDesconto,
+		produtos: x.itens.filter((i) => i.tipo === 'P').map(item), servicos: x.itens.filter((i) => i.tipo === 'S').map(item),
+		// Comissões a pagar que a gravação muda (a da linha e, sobre pedido ou por parcela, as outras); a tela manda de volta em "confirmar"
+		alvos: x.alvos.map(alvo), outras_notas: x.notas.filter((n) => n !== x.nota).length,
+		diferenca: x.diferenca,
+	};
+}
+
+async function comissaoDaTela(req, res) {
+	const id = ids([req.params.id])[0];
+	const { linhas } = await visiveis(req, id ? [id] : []);
+	if (!linhas.length) { res.status(404).json({ message: 'Comissão não encontrada.' }); return null; }
+	if (Number(linhas[0].orfa_nota) === 1) { res.status(409).json({ message: 'O faturamento desta comissão foi excluído: não há itens para editar.' }); return null; }
+	return linhas[0];
+}
+
+/** GET /comissao_gerenciador/:id/itens — comissões por item (abas produtos e serviços), limites e o que a gravação muda. */
+module.exports.itens = async function (req, res) {
+	if (!(await exigir(req, res, 'consultar', 'restritos'))) return;
+	try {
+		const linha = await comissaoDaTela(req, res);
+		if (!linha) return;
+		const a = await filtros.acessos(req);
+		const x = await itensComissao.analisar(null, linha);
+		res.json({ ...analiseParaTela(x, a), pode_alterar: await temPermissao(req, 'alterar') });
+	} catch (erro) {
+		return responderErro(res, erro, 'itens da comissão');
+	}
+};
+
+/**
+ * PUT /comissao_gerenciador/:id/itens — { itens: [{ chave, comissao | percentual }], confirmar: [códigos das comissões
+ * mostradas], confirmar_diferenca } grava os itens e a soma nas comissões a pagar, numa transação.
+ */
+module.exports.gravarItens = async function (req, res) {
+	if (!(await exigir(req, res, 'consultar', 'alterar', 'restritos'))) return;
+	try {
+		const linha = await comissaoDaTela(req, res);
+		if (!linha) return;
+		const corpo = req.body || {};
+		if (!Array.isArray(corpo.itens) || !corpo.itens.length) return res.status(422).json({ message: 'Informe os itens.', erros: ['Nenhum item informado.'] });
+		const antesLinhas = new Map();
+		const resultado = await db_financeiro.transaction(async (t) => {
+			const x = await itensComissao.analisar(t, linha, { travar: true });
+			if (!x.editavel) throw new pagamentos.ErroBaixa(x.pagas.length ? 409 : 422, x.motivo);
+			// A tela confirmou exatamente estas comissões (sobre pedido: as das outras notas também)
+			const esperadas = x.alvos.map((c) => Number(c.codigo)).sort((p, q) => p - q).join(',');
+			const confirmadas = ids(corpo.confirmar).sort((p, q) => p - q).join(',');
+			if (confirmadas !== esperadas) {
+				throw new pagamentos.ErroBaixa(409, 'As comissões que a alteração muda não são mais as mostradas na tela (outra nota ou comissão entrou ou saiu). Nada foi gravado; abra os itens de novo.');
+			}
+			if (x.diferenca && corpo.confirmar_diferenca !== true) {
+				throw new pagamentos.ErroBaixa(409, `A comissão de hoje (${reaisLog(x.diferenca.comissao_atual)}) é diferente da soma dos itens (${reaisLog(x.diferenca.soma_itens)}): confirme que ela passa a ser a soma dos itens.`);
+			}
+			const { novos, erros } = itensComissao.validar(x, corpo.itens);
+			if (erros.length) throw new pagamentos.ErroBaixa(422, `Corrija:<br>- ${erros.join('<br>- ')}`, erros);
+			for (const c of x.alvos) antesLinhas.set(Number(c.codigo), c);
+			const g = await itensComissao.gravar(t, x, novos);
+			return { ...g, analise: x };
+		});
+		// Log: cada comissão a pagar alterada; na da linha, os itens que mudaram
+		const codigos = [...antesLinhas.keys()];
+		const depois = await visiveisPorCodigo(codigos);
+		const textoItens = (lista, campo) => lista.map((m) => `${m.item.tipo_texto} ${m.item.item}${m.item.pedido ? ` (pedido ${m.item.pedido})` : ''}${m.item.descricao ? ` - ${m.item.descricao}` : ''}: ${reaisLog(m[campo])}`).join('; ');
+		for (const codigo of codigos) {
+			const c = antesLinhas.get(codigo);
+			const d = depois.get(codigo);
+			const principal = codigo === resultado.analise.codigo;
+			await auditoria.registrar(req, {
+				...LOG, rotulos: { ...LOG.rotulos, itens: 'Comissão dos itens' }, registroId: codigo, acao: 'A',
+				descricao: `${principal ? 'comissões por item' : `comissões por item do pedido ${resultado.analise.pedidos.join(', ')}`} - vendedor ${linha.vendedor}, faturamento ${itensComissao.textoNota(c)}`,
+				antes: { base: reaisLog(c.base), comissao: reaisLog(c.comissao), ...(principal ? { itens: textoItens(resultado.itens, 'antes') } : {}) },
+				depois: { base: reaisLog(d ? d.base_efetiva : c.base), comissao: reaisLog(d ? d.comissao : c.comissao), ...(principal ? { itens: textoItens(resultado.itens, 'depois') } : {}) },
+			});
+		}
+		res.json({
+			message: `${resultado.itens.length} item(ns) alterado(s); ${resultado.alteradas.length} comissão(ões) a pagar recalculada(s).`,
+			alteradas: resultado.alteradas,
+		});
+	} catch (erro) {
+		return responderErro(res, erro, 'gravar itens da comissão');
 	}
 };
 

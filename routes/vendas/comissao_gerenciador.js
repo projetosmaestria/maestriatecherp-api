@@ -75,6 +75,27 @@ router.post('/ajustar', verificarjwt, (req, res) => {
 	comissoes.ajustar(req, res);
 });
 
+router.get('/:id/itens', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
+	   #swagger.description = `Comissões por item (desktop "Comissões dos produtos/serviços"): abas produtos e serviços com base, %, comissão e total
+	   (total só com 072.07), a origem pela linha (faturamento: comis_ger; pedido: comis_gerorca, quando os itens da nota vieram do pedido), os limites
+	   (base dos itens e, com LIMIT_COMIS = S, a base menos a comissão dos outros vendedores), as comissões a pagar que a gravação muda (alvos) e a
+	   diferença entre a comissão de hoje e a soma dos itens. editavel = false com o motivo (sem itens, dividida por cartão/baixa parcial, pagamento
+	   gerado). Fora das empresas liberadas ou de outro vendedor sem 072.02: 404. Exige 072.01 e 072.04 (403).` */
+	comissoes.itens(req, res);
+});
+
+router.put('/:id/itens', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
+	   #swagger.description = `Grava as comissões por item, sem recalcular pela regra. <b>Corpo:</b> itens [{ chave, comissao | percentual }], confirmar
+	   (códigos das comissões a pagar mostradas em "alvos"; se mudaram, 409) e confirmar_diferenca (true quando a tela mostrou a diferença). Limites:
+	   % até 100, valor até a base do item, total de cada aba até a base (com LIMIT_COMIS = S, menos a comissão dos outros vendedores): 422 com a lista.
+	   Item com várias linhas: o valor é dividido pela base de cada uma. Sobre pedido, vale para a cópia do item em todas as notas do pedido. As comissões
+	   a pagar passam a ser a soma dos itens (negativa na devolução) e os totais do vendedor (vend_nf/vend_orca) são atualizados, tudo numa transação.
+	   Pagamento gerado em alguma comissão afetada: 409. Exige 072.03 e 072.04 (403). Registrado no log de auditoria.` */
+	comissoes.gravarItens(req, res);
+});
+
 router.get('/:id/resumo', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
 	   #swagger.description = 'Prévia da comissão: faturamento, título a receber, itens da comissão (comis_ger; total só com 072.07) e títulos a pagar gerados. Sem 072.04, faturamento e itens voltam bloqueados. Fora das empresas liberadas ou de outro vendedor sem 072.02: 404. Exige 072.01.' */

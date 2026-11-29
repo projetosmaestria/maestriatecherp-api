@@ -137,3 +137,27 @@ nada é liberado na baixa nem na conciliação).
 - Gravar a versão do script na `versao_script_sax` (aguarda autorização e número reservado).
 - Medir os parâmetros e volumes na base do cliente quando a mega do 241 estiver completa.
 - Post da wiki, artefato de refatoração e PRs (entrega).
+
+## 5. Comissões por item, sobre pedido e relatório (29/11/2026)
+
+Revisão do banco (sem mudança de estrutura) e medições em engepad, demo e nas bases do servidor de testes (só leitura)
+no relatório da fase 1. Decisões aprovadas:
+
+| # | Assunto | Decisão |
+|---|---|---|
+| B | Comissões por item | Edição manual do % ou do valor de cada produto/serviço, sem recalcular pela regra: % até 100, valor até a base do item, total de cada aba até a base dos itens e, com `LIMIT_COMIS = S`, até a base menos a comissão dos outros vendedores nos mesmos itens (valores absolutos; na devolução os itens ficam positivos e a comissão a pagar negativa). Grava os itens e a soma em `comis_pgto` numa transação, com auditoria; pagamento gerado em qualquer comissão afetada: 409. 072.03 + 072.04 (072.07 para o total do item). |
+| C/D | Sobre pedido e origem | Um único "Comissões por item" com as abas Produtos e Serviços. A origem é decidida **pela linha** (itens da nota com `COD_PED > 0` = pedido), não pelo `COMIS_ORC`: em várias bases com `COMIS_ORC = S` os itens do pedido estão zerados e a comissão veio do faturamento. Sobre pedido, edita `comis_gerorca` e a cópia do item em **todas** as notas do pedido (`comis_ger`), recalculando a comissão a pagar de cada nota (o desktop só mudava a nota da linha); a tela mostra antes as comissões afetadas. A prévia passa a ler os itens do pedido. |
+| 3 | Item com várias linhas | Um item pode ter uma linha por título (`comis_ger.CONTA_RECEBER_ID`) ou por parcela do orçamento (`comis_gerorca.SEQUENCIA_PARCELA`): o novo valor é dividido pela base de cada linha (o desktop gravava o valor inteiro em todas). |
+| 4 | Comissão por parcela | Itens do próprio título: muda só a comissão da parcela. Itens só da nota inteira: as parcelas recebem o novo total na proporção da base. Sem itens ou itens só de outras parcelas: só consulta. Parcela dividida (cartão/baixa parcial): só consulta. Se a comissão de hoje não bate com a soma dos itens, a tela mostra a diferença e pede confirmação. |
+| 5 | Totais do vendedor | `vend_nf` (e `vend_orca` sobre pedido) atualizados na mesma transação: `BASE_*` = base dos itens com comissão, `COMIS_*` = comissão (como o gerador do desktop; o `LIMIT_COMIS` do desktop lê esses totais). |
+| 6 | Teto | Separado por produtos e serviços (o desktop usava o total de produtos também nos serviços). |
+| 7 | "Exibir regra" | Fica para a etapa do motor (a regra não é gravada nos itens). |
+| 8 | Opções do relatório | Modal antes do PDF e da planilha: produtos e serviços (072.06), uma página por vendedor, nº da parcela e clientes de atacado ou varejo (`cad_clie.ATAC_VAREJO`, também no filtro avançado e como coluna). |
+| 9 | Planilha com itens | Aba "Itens" no XLSX (072.06 + 072.04); o CSV sai sem itens. |
+
+Correção: a prévia e o relatório ligavam o item pela condição `mvto_produtos.CODIGO = comis_ger.CHAVE`, mas `CHAVE` é o
+código do produto/serviço; a ligação certa (a do desktop) é `CHAVE_MVTO = COD_NF AND ITEM = ITEM`.
+
+Rotas: `GET /comissao_gerenciador/:id/itens` e `PUT /comissao_gerenciador/:id/itens` (serviço `services/vendas/comissao_itens.js`).
+Fora: motor de cálculo ("Recalcular pela regra"), "Contas a receber do vendedor" (o vínculo vendedor → cliente pelo CPF
+existe nas bases medidas, ainda sem tela).
