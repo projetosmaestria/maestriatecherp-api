@@ -476,6 +476,11 @@ const TELAS = {
 		const c = require('../../services/vendas/caracteristica/catalogo');
 		return { nome: 'Características de produtos', campos: c.campos(), permitido: async () => () => true };
 	},
+	// Vendas > Documentos fiscais recebidos (MD-e)
+	documentos_recebidos: () => {
+		const c = require('../../services/fiscal/dfe/catalogo');
+		return { nome: 'Documentos fiscais recebidos', campos: c.campos(), permitido: async () => () => true };
+	},
 	classificacao_produto: () => {
 		const c = require('../../services/vendas/classificacao_produto/catalogo');
 		return { nome: 'Classificação de produtos', campos: c.campos(), permitido: async () => () => true };
