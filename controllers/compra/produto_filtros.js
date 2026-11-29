@@ -29,6 +29,11 @@ const UNIDADE_VENDA = `SELECT 1 FROM unid_prod u WHERE u.PRODUTO = p.CODIGO AND 
 // Fornecedores do produto (principal.for_prod) e benefícios fiscais por empresa e CST (beneficio_fiscal_produto)
 const FOR_PROD = () => `FROM ${PRINCIPAL}.for_prod fp WHERE fp.PRODUTO = p.CODIGO`;
 const CODIGOS_FORNECEDOR = () => `(SELECT GROUP_CONCAT(DISTINCT TRIM(fp.COD_PROD) ORDER BY fp.COD_PROD SEPARATOR ', ') ${FOR_PROD()} AND TRIM(fp.COD_PROD) <> '')`;
+// Locais do produto nos setores (seção Setores do cadastro, prod_setor.LOCAL_PRODUTO) e códigos extras (produtos_codigos_extras)
+const LOCAIS_SETOR = () => `(SELECT GROUP_CONCAT(DISTINCT TRIM(ls.LOCAL_PRODUTO) ORDER BY ls.LOCAL_PRODUTO SEPARATOR ', ') FROM ${PRINCIPAL}.prod_setor ls WHERE ls.PRODUTO = p.CODIGO AND TRIM(ls.LOCAL_PRODUTO) <> '')`;
+const CODIGOS_EXTRAS = () => `(SELECT GROUP_CONCAT(DISTINCT TRIM(ce.CODIGO_EXTRA) ORDER BY ce.CODIGO_EXTRA SEPARATOR ', ') FROM ${PRINCIPAL}.produtos_codigos_extras ce WHERE ce.PRODUTO_ID = p.CODIGO)`;
+// Classificação do produto (cad_prod.CLASSIFICACAO_ID → classificacao_produto, como o desktop: código e nome)
+const CLASSIFICACAO = "(SELECT CONCAT(TRIM(cl.COD_CLASSIFICACAO), ' - ', TRIM(cl.NOME)) FROM classificacao_produto cl WHERE cl.ID = p.CLASSIFICACAO_ID AND p.CLASSIFICACAO_ID <> 0)";
 const CODIGOS_BENEFICIO = "(SELECT GROUP_CONCAT(DISTINCT TRIM(b.CODIGO_BENEFICIO_FISCAL) ORDER BY b.CODIGO_BENEFICIO_FISCAL SEPARATOR ', ') FROM beneficio_fiscal_produto b WHERE b.PRODUTO_ID = p.CODIGO)";
 // Estrutura (composição, com_prod): componentes do produto e produtos que o usam como componente
 const ESTRUTURA = 'FROM com_prod ce WHERE ce.PRODUTO = p.CODIGO';
@@ -95,6 +100,9 @@ const CAMPOS = {
 		sql: (setor) => `(SELECT COALESCE(SUM(e.ESTOQUE), 0) FROM ${PRINCIPAL}.prod_setor e WHERE e.PRODUTO = p.CODIGO AND e.SETOR = ${setor})`,
 	},
 	estoque_min: { rotulo: 'Estoque mínimo', grupo: 'Estoque', tipo: 'numero', sql: 'p.ESTOQUE_MIN' },
+	local_setor: { rotulo: 'Local nos setores', grupo: 'Estoque', tipo: 'texto', ajuda: 'Local do produto em qualquer setor (seção Setores do cadastro).', get sql() { return LOCAIS_SETOR(); } },
+	codigos_extras: { rotulo: 'Códigos extras', grupo: 'Identificação', tipo: 'texto', ajuda: 'Qualquer um dos códigos extras do produto.', get sql() { return CODIGOS_EXTRAS(); } },
+	classificacao_produto: { rotulo: 'Classificação do produto', grupo: 'Classificação', tipo: 'texto', ajuda: 'Código e nome da classificação (ex.: "começa com 01.02" pega a classificação e as de baixo).', sql: CLASSIFICACAO },
 	estoque_max: { rotulo: 'Estoque máximo', grupo: 'Estoque', tipo: 'numero', sql: 'p.ESTOQUE_MAX' },
 	lote_economico: { rotulo: 'Lote econômico', grupo: 'Estoque', tipo: 'numero', sql: 'p.LOTE_ECONOMICO' },
 	mov_saldo: { rotulo: 'Movimenta M.P.T. (mercadoria em poder de terceiros)', grupo: 'Estoque', tipo: 'sn', sql: 'p.MOV_SALDO' },
@@ -192,6 +200,9 @@ const COLUNAS = {
 	unidade_medida: { rotulo: 'Unidades do produto', grupo: 'Classificação', tipo: 'texto', sql: "(SELECT GROUP_CONCAT(DISTINCT TRIM(um.SIGLA) ORDER BY um.ITEM SEPARATOR ', ') FROM unid_prod um WHERE um.PRODUTO = p.CODIGO)" },
 	grade_codigo: { rotulo: 'Grade', grupo: 'Classificação', tipo: 'texto', sql: '(SELECT TRIM(gr.DESCRICAO) FROM grades gr WHERE gr.CODIGO = p.GRADE AND p.GRADE <> 0)' },
 	estoque_min: { rotulo: 'Estoque mínimo', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.ESTOQUE_MIN' },
+	local_setor: { rotulo: 'Local nos setores', grupo: 'Estoque', tipo: 'texto', get sql() { return LOCAIS_SETOR(); } },
+	codigos_extras: { rotulo: 'Códigos extras', grupo: 'Identificação', tipo: 'texto', get sql() { return CODIGOS_EXTRAS(); } },
+	classificacao_produto: { rotulo: 'Classificação do produto', grupo: 'Classificação', tipo: 'texto', sql: CLASSIFICACAO },
 	estoque_max: { rotulo: 'Estoque máximo', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.ESTOQUE_MAX' },
 	lote_economico: { rotulo: 'Lote econômico', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.LOTE_ECONOMICO' },
 	mov_saldo: { rotulo: 'Movimenta M.P.T.', grupo: 'Estoque', tipo: 'sn', sql: 'p.MOV_SALDO' },

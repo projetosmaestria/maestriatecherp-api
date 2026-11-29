@@ -55,6 +55,20 @@ router.delete('/:id/anexos/:anexo', verificarjwt, (req, res) => anexos.remover(r
 const destaque = require('../../controllers/compra/produto_destaque');
 router.put('/:id/destaque', verificarjwt, (req, res) => destaque.alternar(req, res));
 
+/* Seções do cadastro que vieram do menu de contexto do desktop (gravam na hora): local e estoque mínimo por setor
+   (controllers/compra/produto_setores.js), códigos extras e comissão de montagem (controllers/compra/produto_extras.js) */
+const setoresProduto = require('../../controllers/compra/produto_setores');
+router.get('/:id/setores', verificarjwt, (req, res) => setoresProduto.listar(req, res));
+router.put('/:id/setores', verificarjwt, (req, res) => setoresProduto.gravar(req, res));
+router.get('/:id/setores/:setor/historico', verificarjwt, (req, res) => setoresProduto.historico(req, res));
+const extrasProduto = require('../../controllers/compra/produto_extras');
+router.get('/:id/codigos_extras', verificarjwt, (req, res) => extrasProduto.codigos(req, res));
+router.put('/:id/codigos_extras', verificarjwt, (req, res) => extrasProduto.gravarCodigos(req, res));
+router.get('/:id/comissao_montagem', verificarjwt, (req, res) => extrasProduto.comissoes(req, res));
+router.put('/:id/comissao_montagem', verificarjwt, (req, res) => extrasProduto.gravarComissoes(req, res));
+router.get('/:id/classificacao', verificarjwt, (req, res) => extrasProduto.classificacao(req, res));
+router.put('/:id/classificacao', verificarjwt, (req, res) => extrasProduto.gravarClassificacao(req, res));
+
 /* Estrutura (composição) do produto: consulta, onde é usado e custo pela composição (controllers/compra/produto_estrutura.js) */
 const estrutura = require('../../controllers/compra/produto_estrutura');
 router.get('/:id/estrutura', verificarjwt, (req, res) => estrutura.listar(req, res));

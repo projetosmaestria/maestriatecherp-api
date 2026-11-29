@@ -898,6 +898,8 @@ module.exports.delete = async function (req, res) {
 				await loteCadastro.apagarNaExclusao(produto.codigo, transaction);
 				// Anexos do produto (anexos_produto/_itens; nas bases com a chave estrangeira já sairiam em cascata)
 				await require('./produto_anexos').apagarDoProduto(produto.codigo, transaction);
+				// Comissão de montagem e códigos extras (seções que vieram do menu de contexto do desktop)
+				await require('./produto_extras').apagarDoProduto(produto.codigo, transaction);
 				await executar('DELETE FROM cad_prod WHERE CODIGO = :codigo', repl, transaction);
 			}
 		});
