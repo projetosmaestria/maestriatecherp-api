@@ -310,6 +310,11 @@ const TELAS = {
 		const f = require('../compra/necessidade_compra_filtros');
 		return { nome: 'Necessidade de compra', campos: f.campos(), permitido: f.permitido };
 	},
+	// Vendas > Relatórios gerenciais > Resumo de faturamentos (relatório 342)
+	resumo_faturamentos: () => {
+		const f = require('../vendas/resumo_faturamentos_filtros');
+		return { nome: 'Resumo de faturamentos', campos: f.campos(), permitido: f.permitido };
+	},
 	contas_receber: () => {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { nome: 'Contas a receber', campos: f.campos(), permitido: f.permitido };

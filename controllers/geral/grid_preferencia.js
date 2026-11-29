@@ -45,6 +45,11 @@ const TELAS = {
 		const f = require('./pendencias_integracao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Relatórios gerenciais > Resumo de faturamentos (relatório 342)
+	resumo_faturamentos: () => {
+		const f = require('../vendas/resumo_faturamentos_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	pagamento_remessa: () => {
 		const f = require('../financeiro/pagamento_remessa_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
