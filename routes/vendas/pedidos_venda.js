@@ -84,6 +84,31 @@ router.post('/:id/observacoes', verificarjwt, (req, res) => {
 	/* #swagger.description = `Inclui uma observação { texto } (até 600 caracteres). Exige 017.24 (orçamento/OS) ou 019.21 (pedido).` */
 	acoes.incluirObservacao(req, res);
 });
+router.delete('/:id/observacoes/:obs', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Exclui uma observação (obs_orc) do registro, como o desktop. Exige 017.25 (orçamento/OS) ou 019.22 (pedido); 404 se a observação não for do registro.` */
+	acoes.excluirObservacao(req, res);
+});
+router.put('/:id/destacar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Destaca ou retira o destaque { destacar: S|N } (cad_orca.DESTACAR; a listagem realça a linha). Exige 017.43 (orçamento/OS) ou 019.24 (pedido).` */
+	acoes.destacar(req, res);
+});
+router.put('/:id/pronta_entrega', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Marca ou desmarca pronta-entrega { pronta_entrega: S|N } (cad_orca.PRONTA_ENTREGA). Exige 017.19 (orçamento/OS) ou 019.13 (pedido).` */
+	acoes.prontaEntrega(req, res);
+});
+router.post('/:id/aprovacao_cliente', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `"Aprovado pelo cliente": marca a data/hora da aprovação (DATA_APROV/HORA_APROV) do orçamento ou OS em aberto, que continua EA (para virar pedido, POST /:id/aprovar). Grava o log do desktop ("APROVAÇÃO DE ORÇAMENTO DE VENDA - Cód.: N") e a auditoria. Exige 017.26; 409 se já aprovado, fora de "Em aberto" ou contrato.` */
+	acoes.aprovarCliente(req, res);
+});
+router.delete('/:id/aprovacao_cliente', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `"Retirar aprovação": limpa a aprovação do cliente do orçamento ou OS em aberto. Exige 017.26; 409 se não estiver aprovado.` */
+	acoes.retirarAprovacaoCliente(req, res);
+});
 router.get('/:id/historico_status', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.description = `Trocas de status do registro (cad_orca_status e log_status), mais recentes primeiro.` */
@@ -96,7 +121,7 @@ router.post('/:id/duplicar', verificarjwt, (req, res) => {
 });
 router.put('/:id/vendedor', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
-	/* #swagger.description = `Troca o vendedor { vendedor } em cad_orca, vend_orca e comis_orca (onde era o anterior). Exige 019.37.` */
+	/* #swagger.description = `Troca o vendedor { vendedor } em cad_orca, vend_orca e comis_orca (onde era o anterior), no orçamento/OS em aberto ou no pedido (não em cancelado, baixado ou faturado). Exige 019.37 (como o desktop, nas duas fases).` */
 	acoes.alterarVendedor(req, res);
 });
 router.post('/:id/baixar', verificarjwt, (req, res) => {
@@ -219,7 +244,7 @@ router.get('/:id', verificarjwt, (req, res) => {
 router.post('/:id/aprovar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Aprova um orçamento ou OS em aberto (EA -> AI): grava a data/hora do pedido e da aprovação, como o desktop. Precisa ter produtos ou serviços. Exige 017.11 (Finalizar).` */
+    /* #swagger.description = `"Finalizar (converter em pedido)" de um orçamento, OS ou contrato em aberto (EA -> AI), pela grid ou pela visualização: a mesma rotina do PUT com <code>finalizar</code> (sem mudar o registro), com as mesmas conferências do "Salvar e finalizar" — itens, transação, parcelas × total (422 com a lista), regras dos parâmetros, preço mínimo e desconto máximo do vendedor (422 com <code>codigo</code>=autorizacao_desconto; o corpo aceita <code>autorizacao_desconto</code> de POST /pedidos_venda/autorizacao_desconto) — e o recálculo dos impostos. Grava a data/hora do pedido e da aprovação. Exige 017.11 (Finalizar), não a 017.06. 409 fora de "Em aberto".` */
     pedidos.aprovar(req, res);
 });
 

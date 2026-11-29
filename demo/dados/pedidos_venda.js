@@ -2,7 +2,8 @@
 // Tudo fictício. Os registros nascem em aberto e as decisões (aprovar, reprovar, cancelar, status) passam pela
 // API demo, para o histórico ter alterações reais; o faturamento e a separação são simulados direto no banco
 // (servem para mostrar os bloqueios de estorno, cancelamento e exclusão).
-// Sozinho: node demo/dados/pedidos_venda.js [--limpar | --completar]   (precisa da API demo no ar)
+// Sozinho: node demo/dados/pedidos_venda.js [--limpar | --completar | --marcar]   (precisa da API demo no ar)
+//   --marcar: só as marcações do "Mais ações" (destaque, pronta-entrega, aprovado pelo cliente) nos registros já gerados
 const u = require('./util');
 
 // [produto, unidade, preço de venda]
@@ -36,6 +37,41 @@ const REGISTROS = [
   // Orçamento da empresa 2 (Exemplo Londrina), para os bloqueios por empresa não liberada (etiquetas, Rafael)
   [1, 6, 2, 5, 1, 1, 1, [[4, 6, 0], [17, 10, 0]], 'aberto', undefined, 2],
 ];
+
+// Marcações do "Mais ações" (pela API, para o histórico): índice em REGISTROS -> ações. Destacado e aprovado pelo cliente
+// num orçamento em aberto, pronta-entrega noutro, uma OS aprovada pelo cliente e um pedido destacado e em pronta-entrega.
+const MARCACOES = {
+  0: ['destacar', 'aprovado_cliente'],
+  2: ['pronta_entrega'],
+  3: ['aprovado_cliente'],
+  7: ['destacar', 'pronta_entrega'],
+  13: ['aprovado_cliente'],
+};
+
+async function marcarRegistro(codigo, marcas) {
+  for (const m of marcas) {
+    if (m === 'destacar') await u.api('PUT', `/pedidos_venda/${codigo}/destacar`, { destacar: 'S' }, { tolerar: true });
+    if (m === 'pronta_entrega') await u.api('PUT', `/pedidos_venda/${codigo}/pronta_entrega`, { pronta_entrega: 'S' }, { tolerar: true });
+    if (m === 'aprovado_cliente') await u.api('POST', `/pedidos_venda/${codigo}/aprovacao_cliente`, undefined, { tolerar: true });
+  }
+}
+
+/** --marcar: as marcações nos registros já gerados (localizados por tipo, cliente e itens de REGISTROS). */
+async function marcar() {
+  const T = u.T;
+  let qtd = 0;
+  for (const [indice, marcas] of Object.entries(MARCACOES)) {
+    const [tipo, cliente, , , , , , itens] = REGISTROS[Number(indice)];
+    const [r] = await u.sql(`SELECT c.CODIGO FROM ${T('principal', 'cad_orca')} c
+       WHERE c.TIPO = ? AND c.CLIENTE = ? AND (SELECT COUNT(*) FROM ${T('principal', 'pro_orca')} p WHERE p.ORCAMENTO = c.CODIGO) = ?
+         AND EXISTS (SELECT 1 FROM ${T('principal', 'pro_orca')} p WHERE p.ORCAMENTO = c.CODIGO AND p.SEQUENCIA = 1 AND p.PRODUTO = ?)
+       ORDER BY c.CODIGO LIMIT 1`, [String(tipo), cliente, itens.length, itens[0][0]]);
+    if (!r) continue;
+    await marcarRegistro(r.CODIGO, marcas);
+    qtd++;
+  }
+  return qtd;
+}
 
 // Tipos de OS (o catálogo do demo vem vazio) e o tipo de cada OS de REGISTROS, na ordem em que aparecem
 const TIPOS_OS = [['Instalação', 'N', 'N'], ['Manutenção corretiva', 'S', 'N'], ['Manutenção preventiva', 'N', 'N'], ['Visita técnica', 'N', 'N']];
@@ -110,7 +146,7 @@ async function gerar(ctx) {
   const clientes = new Map((await u.sql(`SELECT CODIGO, ENDERECO, NUMERO, BAIRRO, CIDADE, ESTADO, CEP, TRIM(APELIDO) APELIDO FROM ${T('publico', 'cad_clie')}`)).map((c) => [c.CODIGO, c]));
   let qtd = 0;
 
-  for (const [tipo, cliente, vendedor, dias, forma, tipoPedido, status, itens, destino, motivo, filial = 1] of REGISTROS) {
+  for (const [indice, [tipo, cliente, vendedor, dias, forma, tipoPedido, status, itens, destino, motivo, filial = 1]] of REGISTROS.entries()) {
     const cli = clientes.get(cliente) || {};
     const cadastro = u.dia(-dias);
     const linhas = itens.map(([produto, quantidade, desconto], i) => {
@@ -167,18 +203,24 @@ async function gerar(ctx) {
     // Troca de status pela API para o histórico (log_status)
     const novoStatus = { separar: 4, faturar: 9, faturar_parcial: 7, aprovar: 2 }[destino];
     if (novoStatus) await u.api('PUT', `/pedidos_venda/${codigo}/status`, { status: novoStatus }, { tolerar: true });
+    if (MARCACOES[indice]) await marcarRegistro(codigo, MARCACOES[indice]);
     qtd++;
   }
   if (ctx && ctx.contagem) ctx.contagem['Orçamentos, OS e pedidos de venda'] = qtd;
   return qtd;
 }
 
-module.exports = { gerar, completar };
+module.exports = { gerar, completar, marcar };
 
 if (require.main === module) {
   require('dotenv').config({ path: require('path').join(__dirname, '..', '..', '.env') });
   (async () => {
     await u.prepararApi();
+    if (process.argv.includes('--marcar')) {
+      console.log('pedidos de venda: marcados', await marcar());
+      if (u.falhas.length) u.falhas.forEach((f) => console.log('  ! ' + f));
+      return;
+    }
     if (process.argv.includes('--completar')) {
       console.log('pedidos de venda: completado', await completar());
       return;

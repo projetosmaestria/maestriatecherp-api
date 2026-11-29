@@ -19,9 +19,15 @@ const {
  *   GET  /pedidos_venda/:id/resumo             prévia: cliente, vendedor, situação/status, valores, itens, parcelas, entrega
  *   GET  /pedidos_venda/:id/observacoes        017.20 / 019.15  observações (obs_orc) e históricos (hist_orc)
  *   POST /pedidos_venda/:id/observacoes        017.24 / 019.21  inclui uma observação { texto }
+ *   DELETE /pedidos_venda/:id/observacoes/:obs 017.25 / 019.22  exclui uma observação (obs_orc), como o desktop
+ *   PUT  /pedidos_venda/:id/destacar           017.43 / 019.24  destaca ou retira o destaque { destacar: S|N } (DESTACAR)
+ *   PUT  /pedidos_venda/:id/pronta_entrega     017.19 / 019.13  marca ou desmarca pronta-entrega { pronta_entrega: S|N }
+ *   POST/DELETE /pedidos_venda/:id/aprovacao_cliente  017.26  "Aprovado pelo cliente" / "Retirar aprovação" do orçamento
+ *                                              ou OS em aberto (DATA_APROV/HORA_APROV; continua EA)
  *   GET  /pedidos_venda/:id/historico_status   trocas de status (cad_orca_status e log_status)
  *   POST /pedidos_venda/:id/duplicar           017.12  novo orçamento/OS em aberto com os mesmos dados (DESABILITAR_DUPLICAR_ORCA)
- *   PUT  /pedidos_venda/:id/vendedor           019.37  troca o vendedor { vendedor } (cad_orca, vend_orca e comis_orca)
+ *   PUT  /pedidos_venda/:id/vendedor           019.37  troca o vendedor { vendedor } (cad_orca, vend_orca e comis_orca), também
+ *                                              no orçamento/OS em aberto (o desktop confere a 019.37 nas duas fases)
  *   POST /pedidos_venda/:id/baixar             019.12  baixa manual do pedido (AI/AP/FP -> BM)
  *   POST /pedidos_venda/:id/email     017.09 / 019.08  envia o resumo por e-mail { email } (serviço de e-mail já usado pela visualização)
  *
@@ -47,6 +53,13 @@ const ACOES = {
 	obs_pedido: { codigo: '019.15', nome: 'Consultar observações', caminho: CAMINHO_019 },
 	obs_inserir_orcamento: { codigo: '017.24', nome: 'Inserir observações', caminho: CAMINHO_017 },
 	obs_inserir_pedido: { codigo: '019.21', nome: 'Inserir observações', caminho: CAMINHO_019 },
+	obs_excluir_orcamento: { codigo: '017.25', nome: 'Excluir observações', caminho: CAMINHO_017 },
+	obs_excluir_pedido: { codigo: '019.22', nome: 'Excluir observações', caminho: CAMINHO_019 },
+	destacar_orcamento: { codigo: '017.43', nome: 'Destacar', caminho: CAMINHO_017 },
+	destacar_pedido: { codigo: '019.24', nome: 'Destacar', caminho: CAMINHO_019 },
+	pronta_entrega_orcamento: { codigo: '017.19', nome: 'Pronta-entrega', caminho: CAMINHO_017 },
+	pronta_entrega_pedido: { codigo: '019.13', nome: 'Pronta-entrega', caminho: CAMINHO_019 },
+	aprovacao_cliente: { codigo: '017.26', nome: 'Aprovar/Não aprovar', caminho: CAMINHO_017 },
 	duplicar: { codigo: '017.12', nome: 'Duplicar Contrato/Orçamento/O.S.', caminho: CAMINHO_017 },
 	vendedor: { codigo: '019.37', nome: 'Altera Vendedor', caminho: CAMINHO_019 },
 	baixar: { codigo: '019.12', nome: 'Baixar', caminho: CAMINHO_019 },
@@ -119,7 +132,7 @@ module.exports.resumo = async function (req, res) {
 		const [c] = await consultar(`
 			SELECT c.CODIGO codigo, c.TIPO tipo, c.SITUACAO situacao, c.FILIAL filial, COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.NOME_REDUZ) empresa,
 			       DATE_FORMAT(c.DATA_CADASTRO, '%Y-%m-%d') data_cadastro, c.HORA_CADASTRO hora_cadastro,
-			       c.DATA_PEDIDO data_pedido, c.DATA_VALIDADE data_validade, c.PREVISAO_ENTREGA previsao_entrega, c.HORA_PREVISAO hora_previsao,
+			       c.DATA_PEDIDO data_pedido, c.DATA_APROV data_aprovacao, c.DATA_VALIDADE data_validade, c.PREVISAO_ENTREGA previsao_entrega, c.HORA_PREVISAO hora_previsao,
 			       c.DATA_ENTREGA data_entrega, c.DATA_CANCELAMENTO data_cancelamento, c.DATA_BAIXA data_baixa, TRIM(c.INFO_ENTREGA) info_entrega,
 			       c.TOTAL_PRODUTOS total_produtos, c.TOTAL_SERVICOS total_servicos, c.DESC_PROD desconto_produtos, c.DESC_SERV desconto_servicos,
 			       c.VALOR_FRETE frete, c.VALOR_SEGURO seguro, c.OUTRAS_DESPESAS outras_despesas, c.TOTAL_IPI ipi, c.VALOR_ICMS_SUB icms_st,
@@ -182,6 +195,8 @@ module.exports.resumo = async function (req, res) {
 			entidade: entidade(r),
 			situacao_nome: SITUACOES[c.situacao] || c.situacao,
 			data_pedido: dataIso(c.data_pedido), data_validade: dataIso(c.data_validade), previsao_entrega: dataIso(c.previsao_entrega),
+			// "Aprovado pelo cliente" (017.26): só no orçamento/OS em aberto (no pedido a DATA_APROV é a da finalização)
+			aprovado_cliente_em: c.situacao === 'EA' && !ehContrato(c) ? dataIso(c.data_aprovacao) : null, data_aprovacao: undefined,
 			data_entrega: dataIso(c.data_entrega), data_cancelamento: dataIso(c.data_cancelamento), data_baixa: dataIso(c.data_baixa),
 			hora_previsao: c.hora_previsao && c.hora_previsao !== '00:00:00' ? String(c.hora_previsao).slice(0, 5) : null,
 			observacoes: limpo(c.observacoes).slice(0, 600),
@@ -231,11 +246,16 @@ module.exports.observacoes = async function (req, res) {
 				 WHERE h.ORCAMENTO = :codigo ORDER BY h.DATA_ORCAMENTO DESC, h.HORA_ORCAMENTO DESC, h.CODIGO DESC`, { codigo: r.codigo }),
 		]);
 		const inserir = pedido ? ACOES.obs_inserir_pedido : ACOES.obs_inserir_orcamento;
+		const excluir = pedido ? ACOES.obs_excluir_pedido : ACOES.obs_excluir_orcamento;
+		const podeExcluir = await pode(excluir, req);
 		res.json({
 			observacoes: observacoes.map((o) => ({ ...o, texto: limpo(o.texto) })),
 			historicos: historicos.map((h) => ({ ...h, texto: limpo(h.texto) })),
 			pode_inserir: await pode(inserir, req),
 			aviso_inserir: (await pode(inserir, req)) ? '' : mensagemPermissao(`incluir observações em ${pedido ? 'pedidos' : 'orçamentos e ordens de serviço'}`, inserir),
+			// Excluir observação (017.25 / 019.22): sem a permissão o botão continua e o clique mostra o aviso
+			pode_excluir: podeExcluir,
+			aviso_excluir: podeExcluir ? '' : mensagemPermissao(`excluir observações de ${pedido ? 'pedidos' : 'orçamentos e ordens de serviço'}`, excluir),
 		});
 	} catch (erro) {
 		console.error('Erro ao consultar observações da venda:', erro);
@@ -264,6 +284,149 @@ module.exports.incluirObservacao = async function (req, res) {
 	} catch (erro) {
 		console.error('Erro ao incluir observação da venda:', erro);
 		if (!res.headersSent) res.status(500).json({ message: 'Erro ao incluir a observação. Nada foi gravado.' });
+	}
+};
+
+/**
+ * DELETE /pedidos_venda/:id/observacoes/:obs — exclui uma observação (obs_orc) do registro, como o botão Excluir das
+ * observações do desktop (ObsOrcamento.pas). Os históricos (hist_orc) não são excluídos por aqui.
+ */
+module.exports.excluirObservacao = async function (req, res) {
+	try {
+		const r = await registroDaRota(req, res);
+		if (!r) return;
+		const pedido = ehPedido(r);
+		const perm = pedido ? ACOES.obs_excluir_pedido : ACOES.obs_excluir_orcamento;
+		if (!(await pode(perm, req))) return semPermissao(res, `excluir observações de ${pedido ? 'pedidos' : 'orçamentos e ordens de serviço'}`, perm);
+		const obs = Number(helper.verificarDecodificarPk(req.params.obs)) || 0;
+		const [o] = obs ? await consultar(`
+			SELECT CODIGO codigo, OBSERVACAO texto FROM ${PRI()}.obs_orc
+			 WHERE CODIGO = :obs AND ORCAMENTO = :codigo AND COALESCE(TIPO, 'VENDAS') = 'VENDAS'`, { obs, codigo: r.codigo }) : [];
+		if (!o) return res.status(404).json({ message: 'Observação não encontrada. Atualize a lista.' });
+		await executar(`DELETE FROM ${PRI()}.obs_orc WHERE CODIGO = :obs AND ORCAMENTO = :codigo`, { obs, codigo: r.codigo });
+		await auditoria.registrar(req, {
+			...LOG, rotulos: { ...LOG.rotulos, observacao: 'Observação' }, entidade: entidade(r), registroId: r.codigo, acao: 'A',
+			antes: { observacao: limpo(o.texto) }, depois: { observacao: '' }, descricao: `nº ${r.codigo} - observação excluída`,
+		});
+		res.json({ message: 'Observação excluída.' });
+	} catch (erro) {
+		console.error('Erro ao excluir observação da venda:', erro);
+		if (!res.headersSent) res.status(500).json({ message: 'Erro ao excluir a observação. Nada foi excluído.' });
+	}
+};
+
+/*
+ * Marcações S/N do registro (menu da consulta do desktop: ppDestacarClick e ppProntaEntregaClick, que só fazem o
+ * UPDATE, sem log): permissão da fase (orçamento/OS em aberto ou pedido), valor explícito no corpo (repetir não muda
+ * nada) e a auditoria do SAX Web.
+ */
+const MARCACOES = {
+	destacar: {
+		coluna: 'DESTACAR', campo: 'destacar', rotulo: 'Destacado', orcamento: 'destacar_orcamento', pedido: 'destacar_pedido',
+		acao: (fase) => `destacar ${fase}`, feito: { S: 'destacado', N: 'sem destaque' },
+	},
+	pronta_entrega: {
+		coluna: 'PRONTA_ENTREGA', campo: 'pronta_entrega', rotulo: 'Pronta-entrega', orcamento: 'pronta_entrega_orcamento', pedido: 'pronta_entrega_pedido',
+		acao: (fase) => `marcar ${fase} como pronta-entrega`, feito: { S: 'marcado como pronta-entrega', N: 'sem pronta-entrega' },
+	},
+};
+
+async function marcar(req, res, nome) {
+	const m = MARCACOES[nome];
+	const bruto = String((req.body && req.body[m.campo]) ?? '').trim().toUpperCase();
+	if (!['S', 'N'].includes(bruto)) return res.status(422).json({ message: `Informe ${m.campo} = S ou N.`, erros: [`Informe ${m.campo} = S ou N.`] });
+	const r = await registroDaRota(req, res);
+	if (!r) return;
+	const pedido = ehPedido(r);
+	const perm = ACOES[pedido ? m.pedido : m.orcamento];
+	if (!(await pode(perm, req))) return semPermissao(res, m.acao(pedido ? 'pedidos' : 'orçamentos e ordens de serviço'), perm);
+	const atual = String(r[m.campo] || 'N').toUpperCase() === 'S' ? 'S' : 'N';
+	const nomeReg = nomeRegistro(r);
+	if (atual === bruto) return res.json({ message: `${nomeReg.charAt(0).toUpperCase()}${nomeReg.slice(1)} já está ${m.feito[bruto]}; nada mudou.`, [m.campo]: bruto });
+	await executar(`UPDATE ${PRI()}.cad_orca SET ${m.coluna} = :valor WHERE CODIGO = :codigo`, { valor: bruto, codigo: r.codigo });
+	await auditoria.registrar(req, {
+		...LOG, rotulos: { ...LOG.rotulos, [m.campo]: m.rotulo }, entidade: entidade(r), registroId: r.codigo, acao: 'A',
+		antes: { [m.campo]: atual }, depois: { [m.campo]: bruto }, descricao: `nº ${r.codigo}`,
+	});
+	res.json({ message: `${nomeReg.charAt(0).toUpperCase()}${nomeReg.slice(1)} ${m.feito[bruto]}.`, [m.campo]: bruto });
+}
+
+for (const nome of Object.keys(MARCACOES)) {
+	module.exports[nome === 'destacar' ? 'destacar' : 'prontaEntrega'] = async function (req, res) {
+		try {
+			await marcar(req, res, nome);
+		} catch (erro) {
+			console.error(`Erro ao gravar ${nome} da venda:`, erro);
+			if (!res.headersSent) res.status(500).json({ message: 'Erro ao gravar. Nada foi alterado.' });
+		}
+	};
+}
+
+/*
+ * "Aprovado pelo cliente" (017.26, ppAprovadoClick/ppNaoAprovarClick do desktop, TPedidoUtils.aprovar/NaoAprovar): o
+ * orçamento ou a OS continua em aberto (EA). O desktop grava a data/hora da aprovação (DATA_APROV/HORA_APROV) só na OS;
+ * no SAX Web vale também para o orçamento (decisão aprovada), para o vendedor ver e filtrar os aprovados pelo cliente.
+ * "Retirar aprovação" limpa as duas. Grava o mesmo texto do log do desktop ("APROVAÇÃO DE ORÇAMENTO DE VENDA - Cód.: N",
+ * "NÃO APROVAR DE ...") e a auditoria. Contrato tem a aprovação própria (POST /:id/contrato/aprovar).
+ */
+const TEXTO_LOG_APROVACAO = { 1: 'ORÇAMENTO DE VENDA', 2: 'ORÇAMENTO DE VENDA', 3: 'ORDEM DE SERVIÇO' };
+
+async function aprovacaoCliente(req, res, aprovar) {
+	if (!(await pode(ACOES.aprovacao_cliente, req))) {
+		return semPermissao(res, aprovar ? 'marcar orçamentos e ordens de serviço como aprovados pelo cliente' : 'retirar a aprovação do cliente de orçamentos e ordens de serviço', ACOES.aprovacao_cliente);
+	}
+	const quando = agora();
+	let antes = null;
+	const resultado = await db_principal.transaction(async (transaction) => {
+		const r = await registroDaRota(req, res, transaction);
+		if (!r) return { enviado: true };
+		const nome = nomeRegistro(r);
+		if (ehContrato(r)) return { status: 409, message: `Use "Aprovar" do contrato para o contrato ${r.codigo}: ele trata os títulos do contrato.` };
+		if (r.situacao !== 'EA') {
+			return { status: 409, message: `Só orçamentos e ordens de serviço em aberto são aprovados pelo cliente: ${nome} está ${String(SITUACOES[r.situacao] || r.situacao).toLowerCase()}. Atualize a tela.` };
+		}
+		if (aprovar && r.data_aprovacao) {
+			return { status: 409, message: `${nome.charAt(0).toUpperCase()}${nome.slice(1)} já foi aprovad${nome.startsWith('ordem') ? 'a' : 'o'} pelo cliente em ${dataBr(r.data_aprovacao)}.` };
+		}
+		if (!aprovar && !r.data_aprovacao) {
+			return { status: 409, message: `${nome.charAt(0).toUpperCase()}${nome.slice(1)} não está marcad${nome.startsWith('ordem') ? 'a' : 'o'} como aprovad${nome.startsWith('ordem') ? 'a' : 'o'} pelo cliente.` };
+		}
+		antes = r;
+		await executar(`UPDATE ${PRI()}.cad_orca SET DATA_APROV = :data, HORA_APROV = :hora WHERE CODIGO = :codigo AND SITUACAO = 'EA'`,
+			{ data: aprovar ? quando.data : DATA_VAZIA, hora: aprovar ? quando.hora : '00:00:00', codigo: r.codigo }, transaction);
+		return { status: 200 };
+	});
+	if (resultado.enviado) return;
+	if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
+
+	const nome = nomeRegistro(antes);
+	const rotulos = { ...LOG.rotulos, aprovado_cliente: 'Aprovado pelo cliente em' };
+	await auditoria.registrar(req, {
+		...LOG, rotulos, entidade: entidade(antes), registroId: antes.codigo, acao: 'A',
+		antes: { aprovado_cliente: dataBr(antes.data_aprovacao) }, depois: { aprovado_cliente: aprovar ? dataBr(quando.data) : '' },
+		descricao: `nº ${antes.codigo} - ${aprovar ? 'aprovado pelo cliente' : 'aprovação do cliente retirada'}`,
+	});
+	// Mesmo texto do log do desktop (TPedidoUtils.aprovar / NaoAprovar)
+	const tipo = TEXTO_LOG_APROVACAO[Number(antes.tipo)] || 'ORÇAMENTO DE VENDA';
+	await auditoria.logDesktop(req, '5', `${aprovar ? 'APROVAÇÃO DE' : 'NÃO APROVAR DE'} ${tipo} - Cód.: ${antes.codigo}`);
+	const inicio = `${nome.charAt(0).toUpperCase()}${nome.slice(1)}`;
+	const a = nome.startsWith('ordem') ? 'a' : 'o';
+	res.json({
+		message: aprovar ? `${inicio} marcad${a} como aprovad${a} pelo cliente. Continua em aberto: para virar pedido, use "Finalizar".` : `Aprovação do cliente retirada d${a} ${nome}.`,
+		aprovado_cliente: aprovar ? 'S' : 'N', aprovado_cliente_em: aprovar ? quando.data : null,
+	});
+}
+
+module.exports.aprovarCliente = async function (req, res) {
+	try { await aprovacaoCliente(req, res, true); } catch (erro) {
+		console.error('Erro ao marcar a aprovação do cliente:', erro);
+		if (!res.headersSent) res.status(500).json({ message: 'Erro ao marcar a aprovação. Nada foi gravado.' });
+	}
+};
+module.exports.retirarAprovacaoCliente = async function (req, res) {
+	try { await aprovacaoCliente(req, res, false); } catch (erro) {
+		console.error('Erro ao retirar a aprovação do cliente:', erro);
+		if (!res.headersSent) res.status(500).json({ message: 'Erro ao retirar a aprovação. Nada foi gravado.' });
 	}
 };
 
@@ -404,7 +567,7 @@ module.exports.duplicar = async function (req, res) {
 /** PUT /pedidos_venda/:id/vendedor { vendedor } — troca o vendedor (cad_orca, vend_orca e comis_orca), como o desktop. */
 module.exports.alterarVendedor = async function (req, res) {
 	try {
-		if (!(await pode(ACOES.vendedor, req))) return semPermissao(res, 'alterar o vendedor de pedidos', ACOES.vendedor);
+		if (!(await pode(ACOES.vendedor, req))) return semPermissao(res, 'alterar o vendedor de orçamentos e pedidos', ACOES.vendedor);
 		const novo = Number(helper.verificarDecodificarPk(req.body && req.body.vendedor)) || 0;
 		const [vend] = novo ? await consultar(`SELECT CODIGO c, COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)) nome FROM ${PUB()}.cad_vend WHERE CODIGO = :novo`, { novo }) : [];
 		if (!vend) return res.status(422).json({ message: 'Escolha um vendedor válido.', erros: ['Escolha um vendedor válido.'] });
