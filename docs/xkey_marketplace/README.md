@@ -10,11 +10,11 @@ No código e no banco: `plug4market`. Para o usuário: sempre **Xkey Marketplace
 | 0 | Revisão e script do banco | Pronto (`scripts_banco/script_integracao_plug4market.sql` + `versao_sax/`); aplicado só no demo |
 | 1 | Cliente HTTP, autenticação, simulador, testar conexão | Pronto |
 | 2 | Tela de configuração (`param/integracoes/xkey-marketplace`), Loja de integrações, dados do demo | Pronto |
-| 3 | Fila web: estoque, preço, confirmação, nota (com a etiqueta), rastreio e entrega | Pronto (29/11/2026, sem commit) |
-| 4 | Importação de pedidos + tela de pedidos | Pronto (29/11/2026, sem commit) |
+| 3 | Fila web: estoque, preço, confirmação, nota (com a etiqueta), rastreio e entrega | Enviado (29/11/2026, `tarefa/xkey-marketplace`) |
+| 4 | Importação de pedidos + tela de pedidos | Enviado (29/11/2026, `tarefa/xkey-marketplace`) |
 | 5 | Fulfillment | Depois |
 | 6 | Catálogo/anúncios, fotos por URL, "Buscar canais" | Depois (até lá no desktop) |
-| 8 | Desktop pula as empresas `PROCESSADO_POR = 'WEB'` | Pendente (ajuste mínimo autorizado) |
+| 8 | Desktop pula as empresas `PROCESSADO_POR = 'WEB'` | Enviado (newsax `tarefa/xkey-marketplace`, falta compilar e testar) |
 
 **Piloto: base `rem`** — nada foi alterado nela; aplicar o script e configurar só quando o piloto for marcado.
 
@@ -168,5 +168,5 @@ permissões 403, 404, 422, gravação só das colunas existentes, volta ao deskt
 - Etapas 3/4, fora desta entrega: faturamento fulfillment e Estoca (etapa 5), comissão marketplace ao importar
   (`TComissaoMarketplaceUtils`), IPI "por dentro" com "Calcular o IPI no pedido" (hoje só aviso), "Separar os produtos
   automaticamente", impressão da etiqueta na web (só busca e grava).
-- Etapa 8: feita no desktop (newsax, sem commit; pula empresas `PROCESSADO_POR = 'WEB'`, coluna ausente vale DESKTOP); falta compilar/testar e gravar o script na versao_script_sax.
+- Etapa 8: enviada no desktop (newsax, ramo `tarefa/xkey-marketplace`; pula empresas `PROCESSADO_POR = 'WEB'`, coluna ausente vale DESKTOP); falta compilar e testar. Script do banco gravado na versao_script_sax como 4.3.6.0 (29/11/2026).
 - Post da wiki `saxweb-integracao-xkey-marketplace` (o botão Ajuda já aponta para ele) e o artefato de refatoração.
