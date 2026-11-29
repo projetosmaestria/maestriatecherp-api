@@ -45,6 +45,11 @@ const TELAS = {
 		const f = require('./pendencias_integracao_filtros');
 		return { nome: 'Pendências de integração', campos: f.campos(), permitido: f.permitido };
 	},
+	// Vendas > Relatórios gerenciais > Vendas, custos e lucros (relatório 321)
+	vendas_custos_lucros: () => {
+		const f = require('../vendas/vendas_custos_lucros_filtros');
+		return { nome: 'Vendas, custos e lucros', campos: f.campos(), permitido: f.permitido };
+	},
 	pagamento_remessa: () => {
 		const f = require('../financeiro/pagamento_remessa_filtros');
 		return { nome: 'Remessas de pagamento', campos: f.campos(), permitido: f.permitido };
