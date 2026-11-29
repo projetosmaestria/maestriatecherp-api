@@ -11,15 +11,16 @@ const b = require('../financeiro/baixa/banco');
  * - Item com várias linhas (uma por título a receber em comis_ger, ou por parcela do orçamento em comis_gerorca): o novo
  *   valor é dividido entre elas na proporção da base de cada uma (o desktop gravava o valor inteiro em todas).
  * - Comissão por parcela: itens do próprio título (CONTA_RECEBER_ID = COD_REC) → só a linha do título; itens só da nota
- *   inteira → as comissões das parcelas da nota recebem o novo total na proporção da base de cada uma; sem itens (ou
- *   itens só de outras parcelas) → só consulta.
+ *   inteira → o novo total da nota é redistribuído entre as parcelas SEM pagamento gerado, na proporção da base de cada
+ *   uma (as pagas ficam como estão; todas pagas → 409; o que falta pagar não pode ficar com o sinal trocado → 422); sem
+ *   itens (ou itens só de outras parcelas) → só consulta.
  * - A comissão a pagar passa a ser a soma dos itens (negativa na devolução: os itens ficam positivos); quando hoje ela
  *   não bate com a soma, a tela mostra a diferença e pede confirmação.
  * - Limites: % até 100 e valor até a base do item; total de cada aba (produtos | serviços) até a base dos itens, e com
  *   LIMIT_COMIS = S até a base menos a comissão dos outros vendedores nos mesmos itens (valores absolutos).
  * - Totais do vendedor em vend_nf / vend_orca (BASE_* = base dos itens com comissão, COMIS_* = comissão) atualizados
  *   na mesma transação, como o gerador do desktop (o LIMIT_COMIS do desktop lê esses totais).
- * - Pagamento gerado em qualquer comissão afetada: nada é gravado (409).
+ * - Pagamento gerado em qualquer comissão afetada: nada é gravado (409), exceto nas parcelas redistribuídas (acima).
  */
 
 const { ErroBaixa, r2 } = b;
@@ -119,6 +120,33 @@ function agrupar(linhas, { pedido = false, bruto = false } = {}) {
 	return [...mapa.values()].map((i) => ({ ...i, base: r2(i.base), comissao: r2(i.comissao), percentual: i.base ? Math.round(i.comissao * 10000 / i.base) / 100 : 0 }));
 }
 
+/**
+ * Como a comissão a pagar de cada nota é refeita pela soma dos itens (comis_ger agrupado por título):
+ *   'titulo'        só a comissão da parcela da linha (itens do próprio título)
+ *   'unica'         uma comissão na nota (por faturamento ou uma parcela só)
+ *   'por_titulo'    cada parcela pelos itens do seu título
+ *   'proporcional'  itens da nota inteira: o total da nota entre as parcelas sem pagamento, na proporção da base
+ * Devolve Map(nota -> { plano, ger: [{ titulo, base, comissao }] }).
+ */
+async function planoDasNotas(t, analise) {
+	const ger = analise.notas.length ? await b.consultar(`SELECT COD_NF AS nota, IFNULL(CONTA_RECEBER_ID, 0) AS titulo, SUM(BASE) AS base, SUM(COMISSAO) AS comissao
+		FROM ${b.PRI()}.comis_ger WHERE COD_NF IN (:notas) AND VEND = :vendedor AND TIPO IN ('P', 'S') GROUP BY COD_NF, IFNULL(CONTA_RECEBER_ID, 0)`,
+	{ notas: analise.notas, vendedor: analise.vendedor }, t) : [];
+	const mapa = new Map();
+	for (const nota of analise.notas) {
+		const todos = analise.todosAlvos.filter((c) => Number(c.nota) === nota);
+		const daNota = ger.filter((g) => Number(g.nota) === nota);
+		const titulos = new Set(daNota.map((g) => Number(g.titulo)));
+		let plano;
+		if (analise.modo === 'titulo' && nota === analise.nota) plano = 'titulo';
+		else if (todos.length <= 1) plano = 'unica';
+		else if (todos.every((c) => Number(c.titulo) > 0 && titulos.has(Number(c.titulo))) && !titulos.has(0)) plano = 'por_titulo';
+		else plano = 'proporcional';
+		mapa.set(nota, { plano, ger: daNota });
+	}
+	return mapa;
+}
+
 const textoNota = (c) => (c.numero_nf ? `${c.serie ? `${c.serie} ` : ''}${c.numero_nf}` : `faturamento ${c.nota}`);
 
 /** Comissão dos outros vendedores nos mesmos itens (teto do LIMIT_COMIS). */
@@ -156,14 +184,14 @@ async function analisar(t, linha, { travar = false } = {}) {
 	const parar = (motivo) => Object.assign(r, { editavel: false, motivo });
 
 	if (!ger.length) {
-		parar('Esta comissão não tem os itens (produtos e serviços) registrados: ajuste pelo valor da comissão ("Ajustar valor").');
+		parar('Esta comissão não tem os itens (produtos e serviços) registrados: ajuste pelo valor da comissão ("Ajustar % / valor" no Mais ações).');
 	} else if (origem === 'pedido') {
 		r.modo = 'pedido';
 		// Só os itens do pedido que esta nota copiou; a alteração vale para a cópia deles em todas as notas
 		const daNota = new Set(ger.filter((g) => Number(g.pedido) > 0).map((g) => `${Number(g.pedido)}-${g.tipo}-${Number(g.item)}`));
 		const orca = (await itensPedido(t, pedidos, vendedor, { travar })).filter((g) => daNota.has(`${Number(g.pedido)}-${g.tipo}-${Number(g.item)}`));
 		r.itens = agrupar(orca, { pedido: true, bruto: p.bruto });
-		if (!r.itens.length) parar('Os itens do pedido desta comissão não foram encontrados: ajuste pelo valor da comissão ("Ajustar valor").');
+		if (!r.itens.length) parar('Os itens do pedido desta comissão não foram encontrados: ajuste pelo valor da comissão ("Ajustar % / valor" no Mais ações).');
 		// Cópias dos itens nas notas (comis_ger) — todas as notas que a alteração muda
 		const copias = await b.consultar(`SELECT CG.CODIGO AS codigo, CG.COD_NF AS nota, CG.COD_PED AS pedido, CG.ITEM AS item, CG.TIPO AS tipo, CG.BASE AS base,
 				IFNULL(CG.CONTA_RECEBER_ID, 0) AS titulo
@@ -179,7 +207,7 @@ async function analisar(t, linha, { travar = false } = {}) {
 			r.modo = 'titulo';
 			r.itens = agrupar(doTitulo, { bruto: p.bruto });
 			r.alvos = daNota.filter((c) => Number(c.titulo) === titulo);
-			if (r.alvos.length > 1) parar('Esta parcela tem a comissão dividida (por transação de cartão ou por baixa parcial): ajuste pelo valor de cada comissão ("Ajustar valor").');
+			if (r.alvos.length > 1) parar('Esta parcela tem a comissão dividida (por transação de cartão ou por baixa parcial): ajuste pelo valor de cada comissão ("Ajustar % / valor" no Mais ações).');
 		} else if (ger.every((g) => Number(g.titulo) === 0)) {
 			// Itens só da nota inteira: as parcelas recebem o novo total na proporção da base
 			r.modo = 'nota';
@@ -189,7 +217,7 @@ async function analisar(t, linha, { travar = false } = {}) {
 			r.modo = 'consulta';
 			r.itens = agrupar(ger, { bruto: p.bruto });
 			r.alvos = daNota.filter((c) => Number(c.codigo) === r.codigo);
-			parar('Os itens desta nota estão registrados por outras parcelas, não por esta: aqui eles aparecem só para consulta. Ajuste pelo valor da comissão ("Ajustar valor").');
+			parar('Os itens desta nota estão registrados por outras parcelas, não por esta: aqui eles aparecem só para consulta. Ajuste pelo valor da comissão ("Ajustar % / valor" no Mais ações).');
 		}
 	} else {
 		r.modo = 'nota';
@@ -199,11 +227,23 @@ async function analisar(t, linha, { travar = false } = {}) {
 	if (!r.alvos.some((c) => Number(c.codigo) === r.codigo)) {
 		r.alvos.unshift({ codigo: r.codigo, nota, titulo, base: Number(linha.base_efetiva ?? linha.base) || 0, comissao: Number(linha.comissao) || 0, paga: Number(linha.paga) || 0, ent_sai: linha.ent_sai, numero_nf: linha.numero_nf, serie: linha.serie });
 	}
-	const pagas = r.alvos.filter((c) => Number(c.paga) === 1);
+	// Parcelas da nota com itens só da nota inteira: as pagas ficam como estão e o total vai para as outras (decisão 4)
+	r.todosAlvos = r.alvos;
+	r.planos = r.itens.length ? await planoDasNotas(t, r) : new Map();
+	const proporcional = (c) => (r.planos.get(Number(c.nota)) || {}).plano === 'proporcional';
+	r.mantidas = r.alvos.filter((c) => Number(c.paga) === 1 && proporcional(c));
+	const pagas = r.alvos.filter((c) => Number(c.paga) === 1 && !proporcional(c));
+	const notasTodasPagas = [...r.planos.entries()].filter(([n, x]) => x.plano === 'proporcional'
+		&& r.alvos.filter((c) => Number(c.nota) === n).every((c) => Number(c.paga) === 1));
 	if (r.editavel && pagas.length) {
 		parar(`O pagamento já foi gerado para ${pagas.length === 1 && Number(pagas[0].codigo) === r.codigo ? 'esta comissão' : `a(s) comissão(ões) ${pagas.map((c) => `${c.codigo} (${textoNota(c)})`).join(', ')}`}: estorne o pagamento antes de alterar os itens.`);
+	} else if (r.editavel && notasTodasPagas.length) {
+		const textos = notasTodasPagas.map(([n]) => textoNota(r.alvos.find((c) => Number(c.nota) === n)));
+		parar(`O pagamento já foi gerado para todas as parcelas ${textos.length === 1 && notasTodasPagas[0][0] === nota ? 'desta nota' : `de ${textos.join(', ')}`}: não há parcela para receber a alteração. Estorne o pagamento antes de alterar os itens.`);
 	}
-	r.pagas = pagas.map((c) => Number(c.codigo));
+	r.pagas = [...pagas, ...(r.editavel ? [] : r.mantidas)].map((c) => Number(c.codigo));
+	if (r.editavel) r.alvos = r.alvos.filter((c) => Number(c.paga) !== 1);
+	else r.mantidas = [];
 
 	// Limites por aba (valores absolutos; a devolução fica positiva nos itens)
 	const outros = r.itens.length ? await comissaoOutros(t, r, vendedor) : { P: 0, S: 0 };
@@ -214,11 +254,11 @@ async function analisar(t, linha, { travar = false } = {}) {
 	}
 
 	// Diferença entre a comissão a pagar de hoje e a soma dos itens (a gravação troca pela soma)
-	const sinal = sinalNota(linha.ent_sai !== undefined ? linha.ent_sai : (r.alvos.find((c) => Number(c.codigo) === r.codigo) || {}).ent_sai);
+	const sinal = sinalNota(linha.ent_sai !== undefined ? linha.ent_sai : (r.todosAlvos.find((c) => Number(c.codigo) === r.codigo) || {}).ent_sai);
 	r.sinal = sinal;
 	const somaItens = r2(sinal * r.itens.reduce((s, i) => s + i.comissao, 0));
-	const doEscopo = r.modo === 'titulo' || r.modo === 'consulta' ? r.alvos.filter((c) => Number(c.codigo) === r.codigo)
-		: r.alvos.filter((c) => Number(c.nota) === nota);
+	const doEscopo = r.modo === 'titulo' || r.modo === 'consulta' ? r.todosAlvos.filter((c) => Number(c.codigo) === r.codigo)
+		: r.todosAlvos.filter((c) => Number(c.nota) === nota);
 	const atual = r2(doEscopo.reduce((s, c) => s + Number(c.comissao), 0));
 	r.diferenca = r.itens.length && Math.abs(atual - somaItens) > 0.01 ? { comissao_atual: atual, soma_itens: somaItens } : null;
 	return r;
@@ -259,11 +299,9 @@ function validar(analise, pedidos) {
 }
 
 /** Recalcula as comissões a pagar das notas pela soma dos itens (comis_ger), na mesma transação. Devolve os códigos alterados. */
-async function recalcularComissoes(t, analise, vendedor) {
+async function recalcularComissoes(t, analise) {
 	const alteradas = [];
-	const ger = await b.consultar(`SELECT COD_NF AS nota, IFNULL(CONTA_RECEBER_ID, 0) AS titulo, SUM(BASE) AS base, SUM(COMISSAO) AS comissao
-		FROM ${b.PRI()}.comis_ger WHERE COD_NF IN (:notas) AND VEND = :vendedor AND TIPO IN ('P', 'S') GROUP BY COD_NF, IFNULL(CONTA_RECEBER_ID, 0)`,
-	{ notas: analise.notas, vendedor }, t);
+	const planos = await planoDasNotas(t, analise);
 	const gravar = async (c, base, comissao) => {
 		const n = await b.executar(`UPDATE ${b.PRI()}.comis_pgto CP SET ${base === null ? '' : 'CP.BASE = :base, '}CP.COMISSAO = :comissao WHERE CP.CODIGO = :codigo AND NOT ${PAGA}`,
 			{ codigo: Number(c.codigo), base: base === null ? 0 : r2(base), comissao: r2(comissao) }, t);
@@ -276,22 +314,26 @@ async function recalcularComissoes(t, analise, vendedor) {
 		const alvos = analise.alvos.filter((c) => Number(c.nota) === nota);
 		if (!alvos.length) continue;
 		const sinal = nota === analise.nota ? analise.sinal : sinalNota(alvos[0].ent_sai);
-		const daNota = ger.filter((g) => Number(g.nota) === nota);
+		const { plano, ger: daNota } = planos.get(nota) || { plano: 'unica', ger: [] };
 		const porTitulo = new Map(daNota.map((g) => [Number(g.titulo), g]));
-		if (analise.modo === 'titulo' && nota === analise.nota) {
+		if (plano === 'titulo') {
 			const g = porTitulo.get(analise.titulo) || { base: 0, comissao: 0 };
 			await gravar(alvos.find((c) => Number(c.codigo) === analise.codigo), sinal * Number(g.base), sinal * Number(g.comissao));
-			continue;
-		}
-		if (alvos.length === 1) {
+		} else if (plano === 'unica') {
 			const tot = daNota.reduce((s, g) => ({ base: s.base + Number(g.base), comissao: s.comissao + Number(g.comissao) }), { base: 0, comissao: 0 });
 			await gravar(alvos[0], sinal * tot.base, sinal * tot.comissao);
-		} else if (alvos.every((c) => Number(c.titulo) > 0 && porTitulo.has(Number(c.titulo))) && !daNota.some((g) => Number(g.titulo) === 0)) {
+		} else if (plano === 'por_titulo') {
 			for (const c of alvos) { const g = porTitulo.get(Number(c.titulo)); await gravar(c, sinal * Number(g.base), sinal * Number(g.comissao)); }
 		} else {
-			// Parcelas sem itens próprios: o novo total na proporção da base de cada parcela (a base fica como está)
-			const total = sinal * daNota.reduce((s, g) => s + Number(g.comissao), 0);
-			const partes = proporcional(r2(total), alvos.map((c) => c.base));
+			// Itens da nota inteira: o novo total da nota, menos o já pago nas parcelas com pagamento gerado (que ficam
+			// como estão), vai para as parcelas sem pagamento, na proporção da base de cada uma (a base fica como está)
+			const total = r2(sinal * daNota.reduce((s, g) => s + Number(g.comissao), 0));
+			const pago = r2((analise.mantidas || []).filter((c) => Number(c.nota) === nota).reduce((s, c) => s + Number(c.comissao), 0));
+			const resto = r2(total - pago);
+			if (resto * sinal < -TOL) {
+				throw new ErroBaixa(422, `${textoNota(alvos[0])}: a nova comissão da nota (${b.moeda(Math.abs(total))}) fica menor que a já paga nas parcelas com pagamento gerado (${b.moeda(Math.abs(pago))}). Nada foi gravado; reduza menos ou estorne o pagamento.`);
+			}
+			const partes = proporcional(resto, alvos.map((c) => c.base));
 			for (let i = 0; i < alvos.length; i++) await gravar(alvos[i], null, partes[i]);
 		}
 	}
@@ -337,9 +379,9 @@ async function gravar(t, analise, novos) {
 		}
 		mudados.push({ chave: item.chave, item, antes: r2(Math.abs(item.comissao)), depois: valor });
 	}
-	const alteradas = await recalcularComissoes(t, analise, vendedor);
+	const alteradas = await recalcularComissoes(t, analise);
 	await atualizarTotais(t, analise, vendedor);
 	return { alteradas, itens: mudados };
 }
 
-module.exports = { analisar, validar, gravar, proporcional, agrupar, parametros, textoNota, TIPOS };
+module.exports = { analisar, validar, gravar, proporcional, agrupar, parametros, textoNota, planoDasNotas, TIPOS };

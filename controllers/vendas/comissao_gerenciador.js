@@ -31,6 +31,7 @@ const filtros = require('./comissao_gerenciador_filtros');
  *   GET  /comissao_gerenciador/estorno?ids=|titulos=     o pagamento inteiro que será estornado (títulos e comissões)
  *   POST /comissao_gerenciador/estorno         { ids | titulos, confirmar? } estorna (072.03 + 115.04)
  *   GET  /comissao_gerenciador/titulo_pagar/:ids         comissões pagas pelos títulos a pagar (Pagamentos > Mais ações)
+ *   GET  /comissao_gerenciador/contas_receber_vendedor   títulos a receber dos clientes do vendedor pelo CPF (relatório; 072.04 + 102.01)
  *
  * Permissões do desktop (072 - Gerenciador de comissão): .01 acessar, .02 ver outros vendedores (sem ela, só as
  * comissões do próprio usuário), .03 alterar valores (liberar/bloquear, ajustar, gerar e estornar pagamento), .04 dados
@@ -47,12 +48,14 @@ const { SQL, FROM } = filtros;
 
 const CAMINHO_072 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; Comissões &gt; 072 - Gerenciador de comissão';
 const CAMINHO_115 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Pagamentos &gt; Lançamentos/baixas &gt; 115 - Geral';
+const CAMINHO_102 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral';
 const PERMISSOES = {
 	consultar: ['072.01', 'Acessar (072.01)', 'consultar o gerenciador de comissões', CAMINHO_072],
 	outros: ['072.02', 'Alterar vendedor (072.02)', 'ver as comissões de outros vendedores', CAMINHO_072],
 	alterar: ['072.03', 'Alterar valores (072.03)', 'alterar comissões (liberar, bloquear, ajustar e gerar ou estornar pagamentos)', CAMINHO_072],
 	restritos: ['072.04', 'Visualizar dados restritos (072.04)', 'ver os dados restritos das comissões e liberá-las ou bloqueá-las', CAMINHO_072],
 	excluirPagar: ['115.04', 'Excluir (115.04)', 'excluir títulos a pagar (o estorno do pagamento exclui o título)', CAMINHO_115],
+	receber: ['102.01', 'Consultar (102.01)', 'consultar o contas a receber (contas a receber do vendedor no relatório de comissões)', CAMINHO_102],
 };
 
 const LOG = {
@@ -562,7 +565,9 @@ function analiseParaTela(x, a) {
 	});
 	const alvo = (c) => ({
 		codigo: Number(c.codigo), nota: Number(c.nota), faturamento: itensComissao.textoNota(c), parcela: c.parcela ?? null, titulo_receber: Number(c.titulo) || 0,
-		comissao: r2(c.comissao), paga: Number(c.paga) === 1,
+		base: r2(c.base), comissao: r2(c.comissao), paga: Number(c.paga) === 1,
+		// Itens da nota inteira com várias parcelas: a comissão desta é refeita na proporção da base (sem as pagas)
+		redistribui: ((x.planos && x.planos.get(Number(c.nota))) || {}).plano === 'proporcional',
 	});
 	return {
 		codigo: x.codigo, origem: x.origem, modo: x.modo, editavel: x.editavel, motivo: x.motivo, pedidos: x.pedidos, devolucao: x.sinal < 0,
@@ -570,6 +575,8 @@ function analiseParaTela(x, a) {
 		produtos: x.itens.filter((i) => i.tipo === 'P').map(item), servicos: x.itens.filter((i) => i.tipo === 'S').map(item),
 		// Comissões a pagar que a gravação muda (a da linha e, sobre pedido ou por parcela, as outras); a tela manda de volta em "confirmar"
 		alvos: x.alvos.map(alvo), outras_notas: x.notas.filter((n) => n !== x.nota).length,
+		// Parcelas com o pagamento gerado que ficam como estão (a alteração vai para as outras parcelas da nota)
+		mantidas: (x.mantidas || []).map(alvo),
 		diferenca: x.diferenca,
 	};
 }
@@ -933,4 +940,90 @@ module.exports.doTituloPagar = async function (req, res) {
 	}
 };
 
-module.exports._teste = { condicoes, formatar, totais, conferirSelecao, validarPagamento, parametros, PERMISSOES };
+// ---------- contas a receber do vendedor ----------
+
+/*
+ * "Contas a receber do vendedor" do relatório de comissões (desktop VENDAS/RelComiss.pas, imprimirContasReceberDoVendedor;
+ * aba oculta no desktop desde 2020): os títulos a receber dos clientes ligados ao vendedor pelo CPF (cad_vend.CPF =
+ * cad_clie.CPF; aqui só os dígitos, e CPF vazio ou zerado não liga). Situação como o "Situação dos títulos" do desktop.
+ */
+const SITUACOES_RECEBER = {
+	pendentes: { rotulo: 'Pendentes', sql: `R.VALOR_PAGO = 0 AND NOT IFNULL(R.INADIMPLENCIA > '1899-12-30', 0) AND NOT IFNULL(R.CAUCAO > '1899-12-30', 0) AND NOT IFNULL(R.CARTORIO > '1899-12-30', 0)` },
+	recebidos: { rotulo: 'Recebidos', sql: `R.VALOR_PAGO > 0 AND R.DATA_PGTO > '1899-12-30'` },
+	perdidos: { rotulo: 'Perdidos', sql: `R.VALOR_PAGO <= 0 AND R.INADIMPLENCIA > '1899-12-30'` },
+	caucao: { rotulo: 'Caução', sql: `R.CAUCAO > '1899-12-30'` },
+	cartorio: { rotulo: 'Cartório', sql: `R.CARTORIO > '1899-12-30'` },
+	todos: { rotulo: 'Todos', sql: '1 = 1' },
+};
+const LIMITE_VENDEDORES_RECEBER = 300;
+const LIMITE_TITULOS_RECEBER = 5000;
+const soDigitos = (coluna) => `REPLACE(REPLACE(REPLACE(REPLACE(TRIM(IFNULL(${coluna}, '')), '.', ''), '-', ''), '/', ''), ' ', '')`;
+
+/**
+ * GET /comissao_gerenciador/contas_receber_vendedor?vendedores=1,2&situacao=pendentes&lancamento_inicio=&lancamento_fim=
+ *     &vencimento_inicio=&vencimento_fim=&recebimento_inicio=&recebimento_fim=
+ * Exige 072.01, 072.04 (dados restritos) e 102.01 (consultar o contas a receber); sem 072.02, só o próprio vendedor (outro: 403).
+ * Só os títulos das empresas liberadas ao usuário.
+ */
+module.exports.contasReceberVendedor = async function (req, res) {
+	if (!(await exigir(req, res, 'consultar', 'restritos', 'receber'))) return;
+	try {
+		const q = req.query || {};
+		const a = await filtros.acessos(req);
+		let lista = ids(q.vendedores);
+		if (!a.outrosVendedores) {
+			const eu = Number(req.userId) || 0;
+			if (lista.some((v) => v !== eu)) return negar(res, 'outros');
+			lista = [eu];
+		}
+		if (!lista.length) return res.status(422).json({ message: 'Informe os vendedores.', erros: ['Nenhum vendedor informado.'] });
+		if (lista.length > LIMITE_VENDEDORES_RECEBER) {
+			return res.status(422).json({ message: `No máximo ${LIMITE_VENDEDORES_RECEBER} vendedores por vez.`, erros: ['Vendedores demais.'] });
+		}
+		const situacao = SITUACOES_RECEBER[String(q.situacao || 'pendentes')] ? String(q.situacao || 'pendentes') : null;
+		if (!situacao) return res.status(422).json({ message: 'Situação dos títulos inválida.', erros: [`Use ${Object.keys(SITUACOES_RECEBER).join(', ')}.`] });
+		const repl = { vendedores: lista, limite: LIMITE_TITULOS_RECEBER + 1 };
+		let datas = '';
+		for (const [campo, coluna] of [['lancamento', 'R.DATA_LANCAMENTO'], ['vencimento', 'R.VENCIMENTO'], ['recebimento', 'R.DATA_PGTO']]) {
+			const ini = dataIso(q[`${campo}_inicio`]);
+			const fim = dataIso(q[`${campo}_fim`]);
+			if (ini) { datas += ` AND ${coluna} >= :${campo}_inicio`; repl[`${campo}_inicio`] = ini; }
+			if (fim) { datas += ` AND ${coluna} <= :${campo}_fim`; repl[`${campo}_fim`] = fim; }
+		}
+		const condFilial = await filiais.condicao(req, 'R.FILIAL');
+		const vendedores = await consultar(`SELECT V.CODIGO AS codigo, TRIM(V.NOME) AS nome, ${soDigitos('V.CPF')} AS cpf
+			FROM ${PUB()}.cad_vend V WHERE V.CODIGO IN (:vendedores) ORDER BY V.NOME`, { vendedores: lista });
+		const comCpf = vendedores.filter((v) => /^\d{11,14}$/.test(v.cpf || '') && !/^0+$/.test(v.cpf));
+		const titulos = comCpf.length ? await consultar(`SELECT V.CODIGO AS vendedor, R.CODIGO AS codigo, R.FILIAL AS filial, R.CLIENTE AS cliente,
+				TRIM(C.NOME) AS cliente_nome, TRIM(R.DOCUMENTO) AS documento, R.PARCELA AS parcela, R.DATA_LANCAMENTO AS lancamento,
+				R.VALOR AS valor, R.JUROS AS juros, R.ACRESCIMO AS acrescimo, R.DESCONTO AS desconto, R.VENCIMENTO AS vencimento,
+				R.DATA_PGTO AS data_pgto, R.VALOR_PAGO AS valor_pago
+			FROM ${FIN()}.ct_receb R
+			JOIN ${PUB()}.cad_clie C ON C.CODIGO = R.CLIENTE
+			JOIN ${PUB()}.cad_vend V ON ${soDigitos('V.CPF')} = ${soDigitos('C.CPF')}
+			WHERE V.CODIGO IN (:vendedores) AND ${soDigitos('C.CPF')} NOT IN ('', '00000000000', '00000000000000')
+				AND ${SITUACOES_RECEBER[situacao].sql}${datas}${condFilial}
+			ORDER BY V.CODIGO, R.VENCIMENTO, R.CODIGO LIMIT :limite`, repl) : [];
+		const excedeu = titulos.length > LIMITE_TITULOS_RECEBER;
+		if (excedeu) titulos.length = LIMITE_TITULOS_RECEBER;
+		const data = (v) => (v && String(v).slice(0, 4) > '1900' ? String(v).slice(0, 10) : null);
+		const resposta = vendedores.map((v) => {
+			const meus = titulos.filter((t) => Number(t.vendedor) === Number(v.codigo)).map((t) => ({
+				codigo: Number(t.codigo), filial: Number(t.filial), cliente: Number(t.cliente), cliente_nome: t.cliente_nome, documento: t.documento,
+				parcela: t.parcela, lancamento: data(t.lancamento), vencimento: data(t.vencimento), data_pgto: data(t.data_pgto),
+				valor: r2(t.valor), juros: r2(t.juros), acrescimo: r2(t.acrescimo), desconto: r2(t.desconto), valor_pago: r2(t.valor_pago),
+			}));
+			const soma = (campo) => r2(meus.reduce((s, t) => s + t[campo], 0));
+			return {
+				vendedor: Number(v.codigo), nome: v.nome, cpf_informado: comCpf.includes(v),
+				clientes: [...new Set(meus.map((t) => t.cliente))].length, titulos: meus,
+				totais: { quantidade: meus.length, valor: soma('valor'), juros: soma('juros'), acrescimo: soma('acrescimo'), desconto: soma('desconto'), valor_pago: soma('valor_pago') },
+			};
+		});
+		res.json({ situacao, situacao_texto: SITUACOES_RECEBER[situacao].rotulo, vendedores: resposta, limite_excedido: excedeu, limite: LIMITE_TITULOS_RECEBER });
+	} catch (erro) {
+		return responderErro(res, erro, 'contas a receber do vendedor');
+	}
+};
+
+module.exports._teste = { condicoes, formatar, totais, conferirSelecao, validarPagamento, parametros, PERMISSOES, SITUACOES_RECEBER };

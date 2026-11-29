@@ -159,5 +159,19 @@ Correção: a prévia e o relatório ligavam o item pela condição `mvto_produt
 código do produto/serviço; a ligação certa (a do desktop) é `CHAVE_MVTO = COD_NF AND ITEM = ITEM`.
 
 Rotas: `GET /comissao_gerenciador/:id/itens` e `PUT /comissao_gerenciador/:id/itens` (serviço `services/vendas/comissao_itens.js`).
-Fora: motor de cálculo ("Recalcular pela regra"), "Contas a receber do vendedor" (o vínculo vendedor → cliente pelo CPF
-existe nas bases medidas, ainda sem tela).
+Fora: motor de cálculo ("Recalcular pela regra").
+
+### Correções da revisão (29/11/2026)
+
+- **Decisão 4, itens só da nota inteira**: o novo total da nota menos o já pago nas parcelas com pagamento gerado vai
+  para as parcelas sem pagamento, na proporção da base (`planoDasNotas` → plano `proporcional`); as pagas ficam como
+  estão (`mantidas` no GET, com `redistribui` nos alvos); todas pagas → só consulta (409 no PUT); o restante com o sinal
+  trocado (redução abaixo do já pago) → 422. A janela mostra cada parcela com a comissão de hoje e a de depois.
+- **Sem 072.03**: a janela abre editável e o "Gravar itens" mostra o Acesso Negado (antes ficava oculto).
+- **Contas a receber do vendedor** (`RelComiss.pas` `imprimirContasReceberDoVendedor`; a aba está oculta no desktop desde
+  2020): `GET /comissao_gerenciador/contas_receber_vendedor` — títulos (`ct_receb`) dos clientes com o CPF do vendedor
+  (só dígitos; CPF vazio ou zerado não liga; o desktop compara o texto como está), situação como o "Situação dos títulos"
+  do desktop (pendentes, recebidos, perdidos, caução, cartório, todos) e os períodos de lançamento, vencimento e
+  recebimento; colunas do desktop mais o cliente. Desktop sem permissão própria: exige 072.01, 072.04 e 102.01 (consultar
+  o contas a receber), sem 072.02 só o próprio vendedor, `filiais.condicao` em `R.FILIAL` (o desktop não filtra empresa).
+  No front, opção da janela do PDF (bloco depois das comissões de cada vendedor) e da planilha (aba "Contas a receber").
