@@ -172,6 +172,7 @@ const dataValida = (valor) => /^\d{4}-\d{2}-\d{2}$/.test(String(valor || '')) &&
 const SELECT_LISTA = (filtroSetor = '') => `
 	SELECT p.CODIGO codigo, p.DESCRICAO descricao, p.DESCR_REDUZ descr_reduz, p.NUM_FABRICANTE num_fabricante,
 		p.NUM_ORIGINAL num_original, p.TIPO tipo, p.ATIVO ativo, p.GRADE grade, p.GRUPO grupo, p.SUBGRUPO subgrupo,
+		IF(p.DESTACAR_GRID = 'S', 'S', 'N') destacar_grid,
 		g.NOME grupo_nome, s.DESCRICAO subgrupo_nome, m.DESCRICAO marca_nome, c.DESCRICAO categoria_nome,
 		(SELECT u.SIGLA FROM unid_prod u WHERE u.PRODUTO = p.CODIGO AND u.PADR_SAI = 'S' LIMIT 1) unidade,
 		(SELECT t.PRECO FROM prod_tabprecos t JOIN tab_precos tp ON tp.CODIGO = t.TABELA AND tp.PADRAO = 'S' WHERE t.PRODUTO = p.CODIGO AND t.LIG_PROD_REFERENCIA = 0 LIMIT 1) preco,
@@ -895,6 +896,8 @@ module.exports.delete = async function (req, res) {
 				await estrutura.interno.excluirEstrutura(produto.codigo, transaction);
 				// Lote vazio do controle de lote/série (lote identificado já foi barrado nos usos)
 				await loteCadastro.apagarNaExclusao(produto.codigo, transaction);
+				// Anexos do produto (anexos_produto/_itens; nas bases com a chave estrangeira já sairiam em cascata)
+				await require('./produto_anexos').apagarDoProduto(produto.codigo, transaction);
 				await executar('DELETE FROM cad_prod WHERE CODIGO = :codigo', repl, transaction);
 			}
 		});

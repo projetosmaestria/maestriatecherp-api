@@ -116,6 +116,7 @@ const ETAPAS = [
   ['Clientes, listas do desktop: sócios com escritório/contador e restrições, avalistas, especialidades, descontos por produto (cliente em uso), inscrições estaduais e municipais adicionais e transação/série nas empresas 1 e 2', require('./dados/clientes_listas')],
   ['Marcas de produto: fotos (logotipo e materiais desenhados por código) da Tintas Aurora e da Hidrotec', require('./dados/marcas_fotos')],
   ['Produtos > Alterar item na engenharia: eletrodo E7018 (novo componente), E6013 3,25 mm sem custo (recusa) e kit de solda com o eletrodo trocado pela API (histórico)', require('./dados/produtos_troca_componente')],
+  ['Produtos: anexos (um gravado como o desktop, dois pela API com a descrição trocada) e cimento e bloco de concreto destacados na listagem (pela API)', require('./dados/produtos_anexos_destaque')],
 ];
 
 (async () => {

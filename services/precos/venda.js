@@ -222,6 +222,29 @@ function calcularServico(e) {
 	};
 }
 
+/**
+ * Preço da tabela numa unidade do produto, sem cliente nem forma (pura): o que mostra a "Distribuição por unidade" da
+ * consulta de produtos do desktop (PrecoEstqUnid.pas, ExibirDados): PRECO e PROMOCAO × índice (produto indexado) ×
+ * FATOR_VAL da unidade. A promoção só vale marcada, maior que zero e em dia (promocaoValida); fora disso, null.
+ * @param {{preco?:number, promocao?:number, promocionalMarcado?:string, validProm?:string}|null} tabela linha de prod_tabprecos
+ * @param {{indexado?:boolean, indice?:number, fatorVal?:number, hoje:string, casas?:number}} e
+ * @returns {{sem_preco:boolean, preco:number, promocao:number|null, validade_promocao:string}}
+ */
+function precoNaUnidade(tabela, e) {
+	const casas = limitar(parseInt(e.casas, 10) || 2, 2, 7);
+	if (!tabela || !(num(tabela.preco) > 0 || num(tabela.promocao) > 0)) return { sem_preco: true, preco: 0, promocao: null, validade_promocao: '' };
+	const fatorIndice = e.indexado && num(e.indice) > 0 ? num(e.indice) : 1;
+	const fatorUnidade = num(e.fatorVal) > 0 ? num(e.fatorVal) : 1;
+	const promo = promocaoValida(tabela, e.hoje);
+	const validade = String(tabela.validProm || '').slice(0, 10);
+	return {
+		sem_preco: false,
+		preco: calculo.arredondar(num(tabela.preco) * fatorIndice * fatorUnidade, casas),
+		promocao: promo ? calculo.arredondar(num(tabela.promocao) * fatorIndice * fatorUnidade, casas) : null,
+		validade_promocao: promo && validade > '1900-01-01' ? validade : '',
+	};
+}
+
 /* ---------- leitura do banco (só SELECT) ---------- */
 
 /** Expressão da coluna se ela existir na tabela do cliente; senão o valor padrão. */
@@ -349,4 +372,4 @@ async function carregar(d, { transaction = null } = {}) {
 	return contexto;
 }
 
-module.exports = { calcularProduto, calcularServico, promocaoValida, carregar, br };
+module.exports = { calcularProduto, calcularServico, precoNaUnidade, promocaoValida, carregar, br };
