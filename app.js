@@ -69,6 +69,8 @@
         require('./services/integracao/xkeychat_cron').iniciarCron();
         // Magento 2: só com MAGENTO2_AGENDADO=S (services/integracao/magento2/cron.js: pedidos a cada 5 min)
         require('./services/integracao/magento2/cron').iniciarCron();
+        // Xkey Marketplace (Plug4Market): só com PLUG4MARKET_AGENDADO=S (services/integracao/plug4market/cron.js)
+        require('./services/integracao/plug4market/cron').iniciarCron();
         // Módulos contratados à parte: rotinas que cada módulo declara, só com a trava do servidor ligada (utils/modulos_rotinas.js)
         require('./utils/modulos_rotinas').iniciarRotinas();
         

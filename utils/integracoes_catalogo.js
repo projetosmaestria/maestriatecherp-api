@@ -72,7 +72,12 @@ const INTEGRACOES = [
 
     // Marketplaces e hubs
     desktop('mercadolivre', 'Mercado Livre', 'marketplaces', 'Anúncios, estoque e pedidos do Mercado Livre.', '#ffe600', [tab('integracao_mercadolivre')], MENU + 'Mercado Livre'),
-    desktop('plug4market', 'Xkey Marketplace', 'marketplaces', 'Hub da Xkey para vender em vários marketplaces.', '#1f4e79', [tab('integracao_plug4market')], MENU + 'Xkey Marketplace', { logo: 'xkey' }),
+    {
+        chave: 'plug4market', nome: 'Xkey Marketplace', bloco: 'marketplaces', logo: 'xkey', cor: '#1f4e79', nivel: 'empresa', web: 'refeita',
+        descricao: 'Hub da Xkey para vender em vários marketplaces: pedidos dos canais no SAX; estoque, preço e situação dos pedidos do SAX no marketplace.',
+        flag: [tab('integracao_plug4market')], tela: 'param/integracoes/xkey-marketplace', icone: 'fa-store',
+        caminhoDesktop: MENU + 'Xkey Marketplace', permissoes: ['1014.01'],
+    },
     desktop('anymarket', 'AnyMarket', 'marketplaces', 'Hub AnyMarket: anúncios e pedidos de vários marketplaces.', '#6c2bd9', [tab('integracao_anymarket')], MENU + 'AnyMarket'),
     desktop('skyhub', 'SkyHub', 'marketplaces', 'Hub SkyHub (Americanas Marketplace).', '#e60014', [tab('integracao_skyhub')], MENU + 'Skyhub'),
     desktop('integracommerce', 'Integra Commerce', 'marketplaces', 'Hub Integra Commerce para marketplaces.', '#00a3e0', [tab('integracao_integracommerce')], MENU + 'Integra Commerce'),

@@ -1,0 +1,172 @@
+# Xkey Marketplace (hub Plug4Market) no SAX Web
+
+No código e no banco: `plug4market`. Para o usuário: sempre **Xkey Marketplace**. Molde: Magento 2
+(`docs/integracao_magento2/`).
+
+## Situação (28/11/2026)
+
+| Etapa | O que é | Situação |
+|---|---|---|
+| 0 | Revisão e script do banco | Pronto (`scripts_banco/script_integracao_plug4market.sql` + `versao_sax/`); aplicado só no demo |
+| 1 | Cliente HTTP, autenticação, simulador, testar conexão | Pronto |
+| 2 | Tela de configuração (`param/integracoes/xkey-marketplace`), Loja de integrações, dados do demo | Pronto |
+| 3 | Fila web: estoque, preço, confirmação, nota (com a etiqueta), rastreio e entrega | Pronto (29/11/2026, sem commit) |
+| 4 | Importação de pedidos + tela de pedidos | Pronto (29/11/2026, sem commit) |
+| 5 | Fulfillment | Depois |
+| 6 | Catálogo/anúncios, fotos por URL, "Buscar canais" | Depois (até lá no desktop) |
+| 8 | Desktop pula as empresas `PROCESSADO_POR = 'WEB'` | Pendente (ajuste mínimo autorizado) |
+
+**Piloto: base `rem`** — nada foi alterado nela; aplicar o script e configurar só quando o piloto for marcado.
+
+## Levantamento (desktop)
+
+Fonte: `newsax/Forms And Units/_Shared/integracoes/Plug4Market/` (ISO-8859-1).
+
+- `uIntegracaoPlug4Market.pas`: autenticação (`atualizarToken`), pedidos (`getListaPedidosOrcamentos`/`sincronizarPedidos`),
+  envio de estoque, preço, nota, rastreio, entrega, anúncios e fotos (FTP). Serviço do Windows:
+  `ServiceIntegracao/uPrincipal.pas` (~6 min).
+- `uParametroIntegracaoPlug4Market.pas` + `uFrmParametroPlug4Market.pas/.dfm`: parâmetros por empresa, abas Dados, Estoques,
+  Pedidos, Vendedores, FTP, Canais de venda e Faturamento – Pedidos. `uCanaisVendasPlug4Market.pas`: cadastro de canais (489).
+
+### Autenticação
+
+1. `POST /auth/login { login, password }` → `accessToken` do usuário;
+2. `GET /stores/<CNPJ da empresa>/software-houses/<CNPJ da Xkey>/token?notEncoded=true` (Bearer do passo 1) →
+   `{ accessToken, refreshToken }` da loja;
+3. renovação: `POST /auth/refresh { refreshToken }` (ou `POST /auth` com o Bearer). Validade: agora + 23 h.
+
+No desktop o ramo do login está **desligado** (`if false`): ele só renova pelo refresh token gravado em
+`integracao_plug4market.REFRESH_TOKEN`. Limite da Plug4Market: 100 requisições por minuto por loja (o desktop dorme até
+virar o minuto). Às vezes a API devolve 200 com `{ "status": 429 }` no corpo (o desktop ignora esses pedidos).
+URL de produção: `https://api.plug4market.com.br` (configurável). O CNPJ da Xkey como software house está no `.pas` e em
+`services/integracao/plug4market/cliente_http.js` (troca por `PLUG4MARKET_CNPJ_SOFTWARE_HOUSE`).
+
+### Endpoints usados pelo desktop
+
+| Uso | Chamada |
+|---|---|
+| Pedidos | `GET /orders?status=CREATED|APPROVED|INVOICED|SHIPPED|COMPLETED|CANCELED&_page=N[&integratedStore=&updatedStartDate=&updatedEndDate=]` (lista `data`, para quando vem vazia) e `GET /orders/{id}` |
+| Confirmar importação | `POST /orders/{id}/confirm { orderIdStore }` |
+| Nota | `POST /orders/{id}/invoice { nfeSerialNumber, nfeNumber, nfeAccessKey, xml, nfeDate }` |
+| Rastreio / entrega | `POST /orders/{id}/shipment { trackingNumber, shippingCarrier, trackingUrl }`, `POST /orders/{id}/delivered { deliveredAt }` |
+| Estoque / preço | `PUT /products/{sku} { productId, [sku], stock, crossDockingDays }` / `{ productId, price, salePrice, saleDateStart, saleDateEnd, salesChannels }` |
+| Etiqueta, atributos, categorias, anúncios | `GET /orders/{id}/label`, `GET /attributes?type=`, `GET /custom-categories`, `POST/PUT /products/.../announcements` |
+
+Status do pedido: `CREATED` (orçamento), `APPROVED` (pedido), `INVOICED`, `SHIPPED`, `COMPLETED`, `CANCELED`.
+Vendedores (`vendedores_sax_plug4market`): o `PLUG4MARKET_ID` é o **canal de venda** (`saleChannel`) do pedido → vendedor,
+tipo de recebimento e forma de pagamento.
+
+### Banco (tabelas do desktop)
+
+`principal.integracao_plug4market` (uma por empresa, ~60 colunas: URL, TOKEN/REFRESH_TOKEN/VALIDADE_TOKEN, USUARIO/SENHA em
+texto puro, opções de estoque, pedidos, FTP, Estoca, fulfillment...), `integracao_plug4market_canais`,
+`integracao_plug4market_setor_est`, `canais_vendas_plug4market`, `vendedores_sax_plug4market`, `faturamento_pedido_plug4market`,
+`etiqueta_nf_plug4market`; `publico.produto|padronizado|grade_plug4market_{filial,anuncio,canais}`,
+`fornecedor_plug4market_estados`; `cad_orca.PLUG4MARKET/PLUG4MARKET_ID/CANAL_VENDA_PLUG4MARKET_ID`; fila
+`principal.pendencias_integracao` (API `PLUG4MARKET`). Produção: 17 empresas em 14 bases do servidor 241 (chavencomga,
+rsconnect, alm, rem, dp...) — **com acessos reais: nunca rodar rotina nem chamar a API real a partir delas**.
+
+Problemas achados (tratados pelo script da etapa 0): `cad_orca.PLUG4MARKET_ID` sem índice; `*_plug4market_filial` sem
+índice nem unicidade; `produto_plug4market_anuncio` sem índice (empresa, SKU); `integracao_plug4market` sem unicidade por
+empresa; índice "UNQ" de `integracao_plug4market_setor_est` não único; `vendedores_sax_plug4market` sem índice; órfãos de
+produto em algumas bases; SKU e pedido repetidos em algumas bases (relatório); credenciais em texto puro.
+
+## Decisões aprovadas (28/11/2026) e as tomadas na implementação
+
+Aprovadas: nome "Xkey Marketplace"; `PROCESSADO_POR` por empresa (DESKTOP padrão / WEB), nunca os dois; credenciais cifradas
+(a senha nunca volta para a tela); fotos por URL pública da API (opção já gravada, envio na etapa 6); permissões
+1014.01/.03/.06 na configuração, 489 nos canais, 433.74/.75/.76 nas etapas 3–4 (sem código novo); Loja de integrações com
+`plug4market` refeita; piloto rem.
+
+Tomadas na implementação (para revisão):
+
+1. **Cifra**: AES-256-GCM (`services/marketplace/mercado_livre/cripto.js`, o mesmo do Magento 2), chave
+   `PLUG4MARKET_CHAVE_CRIPTOGRAFIA` (ou `MARKETPLACE_CHAVE_CRIPTOGRAFIA`), contexto `PLUG4MARKET:<empresa>` e
+   `PLUG4MARKET_TOKEN:<empresa>` (valor copiado para outra empresa não abre).
+2. **Colunas novas**: `CREDENCIAIS_WEB` (usuário e senha), `TOKEN_WEB` + `VALIDADE_TOKEN_WEB` (token da loja obtido pela web,
+   cifrado — permite várias instâncias da API e mostra a situação do token), `FOTOS_ORIGEM` (URL/FTP, NULL = FTP),
+   `DATA_ALTERACAO_WEB`. A web **nunca grava** `USUARIO`/`SENHA` do desktop; sem credenciais da web, lê as do desktop.
+3. **Token do desktop**: só é usado (refresh) com a empresa processada pela web. Com o desktop processando, a web (teste de
+   conexão) só faz login e não grava nada — não consome o refresh token do desktop.
+4. **Volta para o desktop** (WEB → DESKTOP): como o desktop só renova pelo refresh token dele, a API copia o token mais novo da
+   web para `TOKEN/REFRESH_TOKEN/VALIDADE_TOKEN` (as colunas do desktop, em texto puro como hoje), para o desktop seguir sem
+   novo acesso.
+5. **Trava de produção**: `PLUG4MARKET_LIBERADO=S` libera chamadas para fora da máquina; sem ela, só localhost (simulador).
+   Rotinas agendadas só com `PLUG4MARKET_AGENDADO=S` e nunca com `SAX_SEM_CRON` (nenhuma tarefa nesta versão).
+6. **Limite**: janela deslizante de 60 s por loja (CNPJ), 100 chamadas; 429 (status ou corpo) espera o `Retry-After` (sem ele,
+   60 s) e repete; 401 renova (refresh, depois login) e repete uma vez; 5xx/rede só repete GET.
+7. **Estrutura variável**: a leitura usa `SELECT *` e a gravação só as colunas que existem na base (information_schema, cache
+   de 5 min); códigos vazios gravam 0 (como o desktop).
+8. **Fórmula do estoque**: a tela marca as mesmas 10 parcelas do desktop e a API monta o texto igual
+   (`+funEstoqueGeral-funProdVenda...`); fórmula com função desconhecida → 422.
+9. **Canais de venda (489)**: cadastro na própria tela (novo/alterar/excluir gravados na hora, com auditoria; exclusão em uso
+   → 409 com os usos); "usar nesta empresa" grava com o Salvar. "Buscar canais" no marketplace fica para a etapa 6.
+10. **Integração automática** (`INTEGRACAO_AUTOMATICA`): a rotina da web (etapas 3–4) só vai processar empresas WEB com ela ligada.
+11. **Estoca**: só as opções existentes (decisão "só a chamada existente").
+
+## API (etapas 1 e 2)
+
+- `services/integracao/plug4market/`: `cliente_http.js`, `configuracao.js`, `conexao.js` (testar), `log.js`
+  (`xlog.log_plug4market`, 30 dias, sem token/senha/dados pessoais), `cron.js`.
+- `controllers/integracao/plug4market.js` + `routes/integracao/plug4market.js` (`/integracao/plug4market`):
+  `GET/PUT /empresa/:id` (1014.01/1014.03, 422 com a lista, auditoria sem a senha), `GET /empresa/:id/opcoes`,
+  `GET /empresa/:id/log`, `POST /testar` (1014.06), `GET/POST/PUT/DELETE /canais` (489).
+- Loja de integrações: `plug4market` refeita (`tela: param/integracoes/xkey-marketplace`, ícone `fa-store`, 1014.01).
+
+## Simulador e demo
+
+- `demo/plug4market_simulado.js` (porta 3093, subido pelo `demo/subir.sh`): login, token da loja, refresh, `/auth`, pedidos
+  (16 fictícios em todos os status), confirm/invoice/shipment/delivered, `GET/PUT /products/{sku}`, limite de 100/min e
+  controles (`/_simulador/config { falhar429, corpo429, falhar500, demorarMs, expirarTokens, limitePorMinuto }`).
+  Acesso fictício: `USUARIO`/`SENHA` exportados pelo módulo; lojas = CNPJs das empresas 1 e 2 do demo.
+- `demo/dados/xkey_marketplace.js` (em `demo/gerar_dados.js`): 5 canais (um inativo), empresa 1 ligada e processada pela web
+  (gravada em duas vezes, conexão testada), empresa 2 como o desktop deixa. Sozinho:
+  `DEMO_API=http://localhost:3030 node demo/dados/xkey_marketplace.js --limpar`.
+- Chave fictícia do demo: `PLUG4MARKET_CHAVE_DEMO` no `subir.sh` (nunca em servidor real).
+
+## Testes
+
+`npx jest test/geral/plug4market_cliente.test.js test/geral/plug4market_controller.test.js` (sem banco; o cliente usa o
+simulador em porta aleatória): login/token/cache, refresh, 401→renova, refresh recusado→login, desktop não perde o token,
+429 no status e no corpo, 5xx, mensagens, trava de produção, limite por minuto, cifra, fórmula, segredos fora da tela,
+permissões 403, 404, 422, gravação só das colunas existentes, volta ao desktop, canais 409.
+
+## Etapas 3 e 4 (29/11/2026)
+
+- **Rodada** (`services/integracao/plug4market/fila.js` `rodada`, cron a cada 3 min com `PLUG4MARKET_AGENDADO=S`, ou
+  "Sincronizar agora" na tela, 433.74): 1) importa os pedidos (`pedidos.js`) — **antes** do estoque, sem a regra dos 5 minutos
+  do desktop; 2) varredura do retorno (`retorno.js varrer`: confirmação, nota autorizada, rastreio e entrega dos pedidos
+  importados pela web ainda não avisados); 3) fila `pendencias_integracao` (API PLUG4MARKET, prioridades do desktop).
+- **Fila**: ESTOQUE_PRODUTO/ESTOQUE_PADRONIZADO (`estoque.js`: setores da integração × FATOR_QTDE, tipo de saldo do anúncio,
+  `getEstoqueReal`), PRECO_PRODUTO (`precos.js`: só `services/precos`, promoção com validade, canais sem o Mercado Livre),
+  STATUS_PEDIDO (confirm), NOTA_FISCAL (só autorizada + etiqueta), RASTREIO_TRANSPORTADORA (shipment), ..._ENTREGUE
+  (delivered). Catálogo (produto, anúncio, fotos, padronizado) continua no desktop (etapa 6). 5 tentativas (5, 15, 60,
+  240 min); ao esgotar, sino para quem tem 433.74 e a empresa liberada + supervisores. "Aguardar" não gasta tentativa.
+- **Etiqueta** (pedido aprovado em 29/11/2026): nos canais com etiqueta (1, 2, 4, 5, 6, 7, 26, 36, como
+  `TPedido.getImprimeEtiquetaPlug4Market`) e com "imprimir" ou "recuperar a etiqueta ao faturar", depois do invoice a web
+  faz `GET /orders/{id}/label` e grava o PDF em **`${DB_PREFIX}_principal.etiqueta_nf_plug4market`** (`NOTA_FISCAL_ID` =
+  `cad_nf.CODIGO`, `ETIQUETA` mediumblob com o PDF inteiro; uma linha por nota) — a mesma linha que o `getEtiqueta` do
+  desktop grava e que o EtiqFatur/rastreamento imprimem. PDF com "Erro ao gerar"/"Tente novamente" não é gravado: a
+  pendência espera (sem reenviar a nota, `CONTEUDO_JSON.nota_enviada`) e tenta de novo até 8 vezes; depois, pendência
+  para o usuário.
+- **Pedidos** (`pedidos.js`, tabela nova `principal.pedido_plug4market`): CREATED/APPROVED/CANCELED conforme as opções; cliente
+  pelo CPF/CNPJ (ou e-mail), endereço atualizado como o desktop; itens pelo SKU (`produto_plug4market_anuncio`; padronizado e
+  kit); SKU inexistente ou repetido no cadastro → erro claro (não grava); pedido que o SAX já tem → "já importado
+  anteriormente" (não duplica); repetido na leitura conta uma vez; confirmação e estoque dos itens na fila.
+- **Tela** `param/integracoes/xkey-marketplace/pedidos` (padrão de listagem completo) e fila + "Sincronizar agora" na
+  configuração. Rotas: `/integracao/plug4market/pedidos*`, `/empresa/:id/pedidos/sincronizar`, `/empresa/:id/fila*`,
+  `/empresa/:id/sincronizar`.
+- **Diferenças do desktop aprovadas pelo usuário (29/11/2026)**: 1) canal sem vendedor ligado usa o vendedor padrão, com
+  aviso no pedido (o desktop recusava); 2) canal do anúncio sem tabela de preço usa a tabela do anúncio (o desktop mandava
+  preço 0); 3) anúncio sem SKU é pulado (o desktop chamava `PUT /products/0`); 4) cancelados sem data gravada voltam 30 dias
+  na primeira leitura; 5) "Sincronizar agora" só lê os pedidos se o usuário também tiver a 433.75; 6) data de entrega vazia
+  espera, sem gastar tentativa, em vez de mandar uma data inválida.
+- Testes: `test/geral/plug4market_fila.test.js` e `plug4market_pedidos.test.js`.
+
+## Pendências
+
+- Etapas 3/4, fora desta entrega: faturamento fulfillment e Estoca (etapa 5), comissão marketplace ao importar
+  (`TComissaoMarketplaceUtils`), IPI "por dentro" com "Calcular o IPI no pedido" (hoje só aviso), "Separar os produtos
+  automaticamente", impressão da etiqueta na web (só busca e grava).
+- Etapa 8: feita no desktop (newsax, sem commit; pula empresas `PROCESSADO_POR = 'WEB'`, coluna ausente vale DESKTOP); falta compilar/testar e gravar o script na versao_script_sax.
+- Post da wiki `saxweb-integracao-xkey-marketplace` (o botão Ajuda já aponta para ele) e o artefato de refatoração.
