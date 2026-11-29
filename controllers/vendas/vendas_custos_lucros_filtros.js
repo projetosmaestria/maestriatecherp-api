@@ -11,9 +11,17 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  *   colunas()     colunas da grid escolhidas pelo usuário (todas calculadas pela listagem; `precisa` diz o que a
  *                 consulta tem de somar para a coluna: tributos do item ou comissão).
  *
- * Apelidos da consulta: nf (cad_nf), t (transacoes), mp (mvto_produtos), p (cad_prod), c (cad_clie) e os das junções
+ * Apelidos da consulta: nf (cad_nf), t (transacoes), mp (os itens), p (cad_prod), c (cad_clie) e os das junções
  * de JUNCOES. Mantenha CAMPOS e COLUNAS alinhados ao acrescentar dados ao relatório.
+ *
+ * Itens (relatórios 321 e 337 do desktop): "produtos" lê mvto_produtos direto (mp); "servicos" e "tudo" leem uma tabela
+ * derivada com as mesmas colunas (mvto_produtos e/ou mvto_servicos, com PROD_SERV 'P'/'S'). Nos serviços, o cadastro é
+ * sv (cad_serv, nome em APLICACAO) e o grupo gs (cad_sgru); as colunas só de produto (frete, LBV, grade...) vêm zeradas.
+ * %PS% nas expressões vira o tipo do item ('P' fixo em "produtos", mp.PROD_SERV nos demais).
  */
+
+/** Texto do banco (latin1) junto de texto fixo com acento: converte para não misturar collations. */
+const U = (expr) => `CONVERT(${expr} USING utf8mb4)`;
 
 const P = () => bancoEmpresa.prefixo();
 const pri = () => `${P()}_principal`;
@@ -43,6 +51,8 @@ const JUNCOES = {
     e: { sql: () => `LEFT JOIN ${pri()}.empresas e ON e.FILIAL = nf.FILIAL` },
     se: { sql: () => `LEFT JOIN ${pri()}.setores se ON se.CODIGO = mp.SETOR` },
     rg: { sql: () => `LEFT JOIN ${pub()}.redes_grupos rg ON rg.CODIGO = c.REDE_GRUPO` },
+    // Grupo do serviço (só com serviços: sv, o cadastro do serviço, entra com os itens de serviço)
+    gs: { sql: () => `LEFT JOIN ${pub()}.cad_sgru gs ON gs.CODIGO = sv.GRUPO` },
     o: {
         sql: () => `LEFT JOIN ${pri()}.cad_orca o ON o.CODIGO = nf.PEDIDO AND nf.PEDIDO > 0
       LEFT JOIN ${pub()}.cad_forn fm ON fm.CODIGO = COALESCE(NULLIF(o.MARKETPLACE_INTERMEDIADOR_ID, 0), NULLIF(nf.MARKETPLACE_INTERMEDIADOR_ID, 0), 0) AND IFNULL(o.MARKETPLACE, 'N') = 'S'`,
@@ -71,18 +81,38 @@ const AGRUPAMENTOS = {
     produto: {
         rotulo: 'Produto', assunto: 'Produto', chave: 'mp.PRODUTO', codigo: 'mp.PRODUTO', nome: "IFNULL(NULLIF(TRIM(p.DESCRICAO), ''), CONCAT('Produto ', mp.PRODUTO))",
         sub: ['TRIM(p.NUM_FABRICANTE)', 'TRIM(g.NOME)', 'TRIM(m.DESCRICAO)'], juncoes: ['g', 'm'],
+        // Com serviços: o código leva o tipo (P-12 e S-12 são itens diferentes)
+        misto: {
+            rotulo: { servicos: 'Serviço', tudo: 'Produto / serviço' },
+            chave: "CONCAT(mp.PROD_SERV, '-', mp.PRODUTO)", codigo: 'mp.PRODUTO',
+            nome: `IF(mp.PROD_SERV = 'S', IFNULL(${U("NULLIF(TRIM(sv.APLICACAO), '')")}, CONCAT('Serviço ', mp.PRODUTO)), IFNULL(${U("NULLIF(TRIM(p.DESCRICAO), '')")}, CONCAT('Produto ', mp.PRODUTO)))`,
+            sub: [`IF(mp.PROD_SERV = 'S', 'Serviço', ${U('TRIM(p.NUM_FABRICANTE)')})`, `IF(mp.PROD_SERV = 'S', ${U('TRIM(gs.NOME)')}, ${U('TRIM(g.NOME)')})`, "IF(mp.PROD_SERV = 'S', NULL, TRIM(m.DESCRICAO))"],
+            juncoes: ['g', 'm', 'gs'],
+        },
     },
-    grade: { rotulo: 'Grade', assunto: 'Produto', chave: 'IFNULL(mp.GRADE, 0)', codigo: 'IFNULL(mp.GRADE, 0)', nome: "IFNULL(NULLIF(TRIM(gr.DESCRICAO), ''), 'Sem grade')", juncoes: ['gr'] },
-    padronizado: { rotulo: 'Padronizado', assunto: 'Produto', chave: 'IFNULL(mp.PADRONIZADO, 0)', codigo: 'IFNULL(mp.PADRONIZADO, 0)', nome: "IFNULL(NULLIF(TRIM(pa.DESCRICAO), ''), 'Sem padronizado')", juncoes: ['pa'] },
-    marca: { rotulo: 'Marca', assunto: 'Produto', chave: 'IFNULL(p.MARCA, 0)', codigo: 'IFNULL(p.MARCA, 0)', nome: "IFNULL(NULLIF(TRIM(m.DESCRICAO), ''), 'Sem marca')", juncoes: ['m'] },
-    grupo: { rotulo: 'Grupo', assunto: 'Produto', chave: 'IFNULL(p.GRUPO, 0)', codigo: 'IFNULL(p.GRUPO, 0)', nome: "IFNULL(NULLIF(TRIM(g.NOME), ''), 'Sem grupo')", juncoes: ['g'] },
+    tipo_item: {
+        rotulo: 'Produtos e serviços', assunto: 'Produto', so: ['tudo'], chave: '%PS%', codigo: "''",
+        nome: "IF(%PS% = 'S', 'Serviços', 'Produtos')",
+    },
+    grade: { soProdutos: true, rotulo: 'Grade', assunto: 'Produto', chave: 'IFNULL(mp.GRADE, 0)', codigo: 'IFNULL(mp.GRADE, 0)', nome: "IFNULL(NULLIF(TRIM(gr.DESCRICAO), ''), 'Sem grade')", juncoes: ['gr'] },
+    padronizado: { soProdutos: true, rotulo: 'Padronizado', assunto: 'Produto', chave: 'IFNULL(mp.PADRONIZADO, 0)', codigo: 'IFNULL(mp.PADRONIZADO, 0)', nome: "IFNULL(NULLIF(TRIM(pa.DESCRICAO), ''), 'Sem padronizado')", juncoes: ['pa'] },
+    marca: { soProdutos: true, rotulo: 'Marca', assunto: 'Produto', chave: 'IFNULL(p.MARCA, 0)', codigo: 'IFNULL(p.MARCA, 0)', nome: "IFNULL(NULLIF(TRIM(m.DESCRICAO), ''), 'Sem marca')", juncoes: ['m'] },
+    grupo: {
+        rotulo: 'Grupo', assunto: 'Produto', chave: 'IFNULL(p.GRUPO, 0)', codigo: 'IFNULL(p.GRUPO, 0)', nome: "IFNULL(NULLIF(TRIM(g.NOME), ''), 'Sem grupo')", juncoes: ['g'],
+        // Com serviços: grupo de serviço (cad_sgru), com códigos próprios
+        misto: {
+            chave: "CONCAT(mp.PROD_SERV, '-', IFNULL(IF(mp.PROD_SERV = 'S', sv.GRUPO, p.GRUPO), 0))", codigo: "IFNULL(IF(mp.PROD_SERV = 'S', sv.GRUPO, p.GRUPO), 0)",
+            nome: `IF(mp.PROD_SERV = 'S', IFNULL(${U("NULLIF(TRIM(gs.NOME), '')")}, 'Sem grupo de serviço'), IFNULL(${U("NULLIF(TRIM(g.NOME), '')")}, 'Sem grupo'))`,
+            sub: ["IF(mp.PROD_SERV = 'S', 'Grupo de serviço', 'Grupo de produto')"], juncoes: ['g', 'gs'],
+        },
+    },
     subgrupo: {
-        rotulo: 'Subgrupo', assunto: 'Produto', chave: "CONCAT(IFNULL(p.GRUPO, 0), '.', IFNULL(p.SUBGRUPO, 0))", codigo: "CONCAT(IFNULL(p.GRUPO, 0), '.', IFNULL(p.SUBGRUPO, 0))",
+        soProdutos: true, rotulo: 'Subgrupo', assunto: 'Produto', chave: "CONCAT(IFNULL(p.GRUPO, 0), '.', IFNULL(p.SUBGRUPO, 0))", codigo: "CONCAT(IFNULL(p.GRUPO, 0), '.', IFNULL(p.SUBGRUPO, 0))",
         nome: "IFNULL(NULLIF(TRIM(sg.DESCRICAO), ''), 'Sem subgrupo')", sub: ["IFNULL(NULLIF(TRIM(g.NOME), ''), 'Sem grupo')"], juncoes: ['g', 'sg'],
     },
-    categoria: { rotulo: 'Categoria', assunto: 'Produto', chave: 'IFNULL(p.CATEGORIA, 0)', codigo: 'IFNULL(p.CATEGORIA, 0)', nome: "IFNULL(NULLIF(TRIM(cat.DESCRICAO), ''), 'Sem categoria')", juncoes: ['cat'] },
+    categoria: { soProdutos: true, rotulo: 'Categoria', assunto: 'Produto', chave: 'IFNULL(p.CATEGORIA, 0)', codigo: 'IFNULL(p.CATEGORIA, 0)', nome: "IFNULL(NULLIF(TRIM(cat.DESCRICAO), ''), 'Sem categoria')", juncoes: ['cat'] },
     classificacao_fiscal: {
-        rotulo: 'Classificação fiscal (NCM)', assunto: 'Produto', chave: 'IFNULL(p.CLASS_FISCAL, 0)', codigo: "IFNULL(NULLIF(TRIM(cf.NCM), ''), '')",
+        soProdutos: true, rotulo: 'Classificação fiscal (NCM)', assunto: 'Produto', chave: 'IFNULL(p.CLASS_FISCAL, 0)', codigo: "IFNULL(NULLIF(TRIM(cf.NCM), ''), '')",
         nome: "IFNULL(CONVERT(NULLIF(TRIM(cf.DESCRICAO), '') USING utf8mb4), 'Sem classificação fiscal')", juncoes: ['cf'],
     },
     cliente: {
@@ -119,7 +149,7 @@ const AGRUPAMENTOS = {
         rotulo: 'Empresa', assunto: 'Venda', chave: 'nf.FILIAL', codigo: 'nf.FILIAL',
         nome: "IFNULL(COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), NULLIF(TRIM(e.RAZAO_SOCIAL), '')), CONCAT('Empresa ', nf.FILIAL))", juncoes: ['e'],
     },
-    setor: { rotulo: 'Setor (estoque)', assunto: 'Venda', chave: 'IFNULL(mp.SETOR, 0)', codigo: 'IFNULL(mp.SETOR, 0)', nome: "IFNULL(NULLIF(TRIM(se.NOME), ''), 'Sem setor')", juncoes: ['se'] },
+    setor: { soProdutos: true, rotulo: 'Setor (estoque)', assunto: 'Venda', chave: 'IFNULL(mp.SETOR, 0)', codigo: 'IFNULL(mp.SETOR, 0)', nome: "IFNULL(NULLIF(TRIM(se.NOME), ''), 'Sem setor')", juncoes: ['se'] },
     dia: { rotulo: 'Dia', assunto: 'Período', chave: "DATE_FORMAT(%DATA%, '%Y-%m-%d')", codigo: "''", nome: "DATE_FORMAT(%DATA%, '%d/%m/%Y')", data: true, ordemNatural: true },
     mes: { rotulo: 'Mês', assunto: 'Período', chave: MES, codigo: "''", nome: "DATE_FORMAT(%DATA%, '%m/%Y')", data: true, ordemNatural: true },
     ano: { rotulo: 'Ano', assunto: 'Período', chave: 'YEAR(%DATA%)', codigo: "''", nome: 'YEAR(%DATA%)', data: true, ordemNatural: true },
@@ -127,10 +157,18 @@ const AGRUPAMENTOS = {
 
 const NOMES_SITUACAO_NFE = { A: 'Autorizada', N: 'Não transmitida', P: 'Em processamento', T: 'Transmitida', D: 'Denegada', R: 'Rejeitada', C: 'Cancelada' };
 
-/** Campos do filtro avançado (condições sobre os itens, antes de agrupar). */
-function campos() {
+/**
+ * Campos do filtro avançado (condições sobre os itens, antes de agrupar). ctx.itens muda o SQL dos campos de produto e de
+ * serviço (sem ctx, o de produtos: basta para validar um filtro salvo).
+ */
+function campos(ctx = {}) {
+    const misto = ctx.itens === 'servicos' || ctx.itens === 'tudo';
+    const ps = misto ? 'mp.PROD_SERV' : "'P'";
     return {
-        produto: { rotulo: 'Produto', grupo: 'Produto', tipo: 'lista', sql: 'mp.PRODUTO', busca: { endpoint: '/produto/cadastro', titulo: 'Selecionar produto' } },
+        tipo_item: { rotulo: 'Tipo do item (produto ou serviço)', grupo: 'Produto', tipo: 'lista', valorTexto: true, sql: ps },
+        produto: { rotulo: 'Produto', grupo: 'Produto', tipo: 'lista', sql: `IF(${ps} = 'P', mp.PRODUTO, NULL)`, busca: { endpoint: '/produto/cadastro', titulo: 'Selecionar produto' } },
+        servico: { rotulo: 'Serviço', grupo: 'Serviço', tipo: 'lista', sql: `IF(${ps} = 'S', mp.PRODUTO, NULL)` },
+        grupo_servico: { rotulo: 'Grupo de serviço', grupo: 'Serviço', tipo: 'lista', sql: misto ? "IF(mp.PROD_SERV = 'S', IFNULL(sv.GRUPO, 0), NULL)" : 'NULL' },
         descricao: { rotulo: 'Descrição do produto', grupo: 'Produto', tipo: 'texto', sql: 'p.DESCRICAO' },
         marca: { rotulo: 'Marca', grupo: 'Produto', tipo: 'lista', sql: 'IFNULL(p.MARCA, 0)', semValor: '(IFNULL(p.MARCA, 0) = 0)' },
         grupo: { rotulo: 'Grupo', grupo: 'Produto', tipo: 'lista', sql: 'IFNULL(p.GRUPO, 0)', semValor: '(IFNULL(p.GRUPO, 0) = 0)' },
@@ -183,6 +221,10 @@ function campos() {
             sql: '((mp.TOTAL - mp.VALOR_DESCONTO - mp.QUANTIDADE * mp.CUSTO_MEDIO) / NULLIF(mp.TOTAL - mp.VALOR_DESCONTO, 0) * 100)',
             ajuda: 'Lucro do item pelo custo médio, dividido pelo valor líquido. Ex.: "menor que 0" mostra os itens vendidos com prejuízo.',
         },
+        sem_custo: {
+            rotulo: 'Item sem custo lançado', grupo: 'Valores do item', tipo: 'sn', sql: "IF(IFNULL(mp.CUSTO_MEDIO, 0) = 0, 'S', 'N')",
+            ajuda: 'Itens com custo médio zerado na nota: o lucro deles aparece igual ao faturamento.',
+        },
     };
 }
 
@@ -228,6 +270,7 @@ function colunas() {
         pis: { rotulo: 'PIS', grupo: 'Impostos', tipo: 'moeda', dado: 'pis', ordem: 'pis', precisa: 'tributos' },
         cofins: { rotulo: 'COFINS', grupo: 'Impostos', tipo: 'moeda', dado: 'cofins', ordem: 'cofins', precisa: 'tributos' },
         fcp: { rotulo: 'FCP', grupo: 'Impostos', tipo: 'moeda', dado: 'fcp', ordem: 'fcp', precisa: 'tributos' },
+        iss: { rotulo: 'ISS', grupo: 'Impostos', tipo: 'moeda', dado: 'iss', ordem: 'iss', precisa: 'tributos' },
         fcp_st: { rotulo: 'FCP-ST', grupo: 'Impostos', tipo: 'moeda', dado: 'fcp_st', ordem: 'fcp_st', precisa: 'tributos' },
         impostos_venda: { rotulo: 'Impostos sobre a venda', grupo: 'Impostos', tipo: 'moeda', dado: 'impostos_venda', ordem: 'impostos_venda', precisa: 'tributos' },
         comissao: { rotulo: 'Comissão', grupo: 'Comissão', tipo: 'moeda', dado: 'comissao', ordem: 'comissao', precisa: 'comissao' },
@@ -243,6 +286,7 @@ function colunas() {
 const ATALHOS = [
     { nome: 'Itens vendidos com prejuízo', definicao: { op: 'E', itens: [{ campo: 'margem_item', operador: 'menor', valor: 0 }] } },
     { nome: 'Só vendas (sem devoluções)', definicao: { op: 'E', itens: [{ campo: 'devolucao', operador: 'nao' }] } },
+    { nome: 'Itens sem custo lançado', definicao: { op: 'E', itens: [{ campo: 'sem_custo', operador: 'sim' }] } },
     { nome: 'Vendas de marketplace', definicao: { op: 'E', itens: [{ campo: 'marketplace', operador: 'sim' }] } },
     { nome: 'Pessoa jurídica', definicao: { op: 'E', itens: [{ campo: 'pessoa', operador: 'em', valor: ['J'] }] } },
 ];
@@ -256,7 +300,7 @@ const consultaLista = (consultar, sql) => consultar(sql).catch(() => []);
 
 /** Catálogo do filtro avançado (GET /vendas_custos_lucros/filtros) com as opções das listas. */
 async function montarCatalogo(req, consultar) {
-    const [marcas, grupos, categorias, setores, transacoes, series, formas, centros, tipos, redes] = await Promise.all([
+    const [marcas, grupos, categorias, setores, transacoes, series, formas, centros, tipos, redes, servicos, gruposServico] = await Promise.all([
         consultaLista(consultar, `SELECT CODIGO AS valor, TRIM(DESCRICAO) AS texto FROM ${pub()}.cad_pmar ORDER BY DESCRICAO`),
         consultaLista(consultar, `SELECT CODIGO AS valor, TRIM(NOME) AS texto FROM ${pub()}.cad_pgru ORDER BY NOME`),
         consultaLista(consultar, `SELECT CODIGO AS valor, TRIM(DESCRICAO) AS texto FROM ${pub()}.cad_categ ORDER BY DESCRICAO`),
@@ -269,11 +313,14 @@ async function montarCatalogo(req, consultar) {
         consultaLista(consultar, `SELECT CODIGO AS valor, TRIM(NOME) AS texto FROM ${pri()}.centro_custo ORDER BY NOME`),
         consultaLista(consultar, `SELECT CODIGO AS valor, TRIM(TIPO) AS texto FROM ${pub()}.tipos_pedidos ORDER BY TIPO`),
         consultaLista(consultar, `SELECT CODIGO AS valor, TRIM(NOME) AS texto FROM ${pub()}.redes_grupos ORDER BY NOME`),
+        consultaLista(consultar, `SELECT CODIGO AS valor, CONCAT(CODIGO, ' - ', TRIM(APLICACAO)) AS texto FROM ${pub()}.cad_serv ORDER BY APLICACAO LIMIT 3000`),
+        consultaLista(consultar, `SELECT CODIGO AS valor, TRIM(NOME) AS texto FROM ${pub()}.cad_sgru ORDER BY NOME`),
     ]);
     const ufs = 'AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO EX'.split(' ').map((uf) => ({ valor: uf, texto: uf }));
     const opcoes = {
         marca: marcas, grupo: grupos, categoria: categorias, setor: setores, transacao: transacoes, serie: series, forma_pagamento: formas,
-        centro_custo: centros, tipo_pedido: tipos, rede: redes, uf: ufs,
+        centro_custo: centros, tipo_pedido: tipos, rede: redes, uf: ufs, servico: servicos, grupo_servico: gruposServico,
+        tipo_item: [{ valor: 'P', texto: 'Produto' }, { valor: 'S', texto: 'Serviço' }],
         pessoa: [{ valor: 'F', texto: 'Pessoa física' }, { valor: 'J', texto: 'Pessoa jurídica' }],
         atacado_varejo: [{ valor: 'A', texto: 'Atacado' }, { valor: 'V', texto: 'Varejo' }],
         situacao_nfe: Object.entries(NOMES_SITUACAO_NFE).map(([valor, texto]) => ({ valor, texto })),
@@ -302,7 +349,10 @@ function validarAnalise(definicao) {
 
 /** Agrupamentos para a tela: [{ valor, texto, assunto }] na ordem do catálogo. */
 function agrupamentosPublicos() {
-    return Object.entries(AGRUPAMENTOS).map(([valor, a]) => ({ valor, texto: a.rotulo, assunto: a.assunto }));
+    return Object.entries(AGRUPAMENTOS).map(([valor, a]) => ({
+        valor, texto: a.rotulo, assunto: a.assunto, so_produtos: !!a.soProdutos, so: a.so || null,
+        rotulos: a.misto && a.misto.rotulo ? a.misto.rotulo : null,
+    }));
 }
 
 module.exports = { AGRUPAMENTOS, JUNCOES, campos, colunas, permitido, montarCatalogo, agrupamentosPublicos, validarAnalise, ATALHOS, NOME_CLIENTE };

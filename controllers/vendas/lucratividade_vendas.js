@@ -1,6 +1,8 @@
 const { comum } = require('./painel_vendas');
 
 const dev = require('./devolucoes_bi');
+// Faturamento, custo e frete dos itens: os mesmos do relatório Vendas, custos e lucros (custos_lucros_calculo.js)
+const calculo = require('./custos_lucros_calculo');
 const mktp = require('../../services/vendas/comissao_marketplace');
 const comissaoMarketplace = require('./comissao_marketplace');
 const helper = require('../../utils/helper.util');
@@ -42,13 +44,13 @@ const LIMITE_EXPORTACAO = 50000;
 
 // Expressões de um item (devolução de venda com o sinal trocado)
 const S = (expr) => dev.assinado(expr);
-const LIQUIDO_BRUTO = '(mp.TOTAL - mp.VALOR_DESCONTO)';
+const LIQUIDO_BRUTO = calculo.LIQUIDO_ITEM;
 const LIQUIDO = S(LIQUIDO_BRUTO);
 const QUANTIDADE = S('mp.QUANTIDADE');
 const TOTAL = S('mp.TOTAL');
 const DESCONTO = S('mp.VALOR_DESCONTO');
-const CUSTO = S('(mp.QUANTIDADE * mp.CUSTO_MEDIO)');
-const FRETE = S('IF(mp.FRETE <> 0, mp.FRETE, IF(nf.TOTAL_PRODUTOS > 0, nf.VALOR_FRETE * mp.TOTAL / nf.TOTAL_PRODUTOS, 0))');
+const CUSTO = S(calculo.custoItem('medio'));
+const FRETE = S(calculo.FRETE_ITEM);
 const EH_DEVOLUCAO = `IF(${dev.DEVOLUCAO()}, 1, 0)`;
 // Canal e valores do marketplace (o = pedido da nota, mk = componentes do pedido, fm = intermediador)
 const EH_MARKETPLACE = "IFNULL(o.MARKETPLACE, 'N') = 'S'";

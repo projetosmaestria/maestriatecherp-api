@@ -17,7 +17,7 @@ const helper = require('../../utils/helper.util');
 const filiais = require('../../utils/filiais_usuario');
 const vcl = require('../../controllers/vendas/vendas_custos_lucros');
 
-const { contexto, sqlAgrupado, sqlTotal, calcular, aplicarAbc, totalizar, periodoAnterior, formato, cache } = vcl._interno;
+const { contexto, sqlAgrupado, sqlTotal, calcular, aplicarAbc, totalizar, periodoAnterior, formato, agrupamentoEfetivo, cache } = vcl._interno;
 const cat = require('../../controllers/vendas/vendas_custos_lucros_filtros');
 const semEspacos = (s) => String(s).replace(/\s+/g, ' ').trim();
 
@@ -59,6 +59,18 @@ describe('contexto', () => {
 		expect(ctx.erro.status).toBe(403);
 		expect(ctx.erro.corpo.message).toContain('321 - Relatório de venda/custo/lucro - Produtos');
 		expect(helper.verificarPermissao).toHaveBeenCalledWith('321.01', 5);
+	});
+
+	test('serviços exigem 337.01 e tudo as duas (como os dois relatórios do desktop)', async () => {
+		helper.verificarPermissao.mockImplementation(async (codigo) => codigo === '321.01');
+		const servicos = await contexto({ userId: 5, query: { itens: 'servicos' } });
+		expect(servicos.erro.status).toBe(403);
+		expect(servicos.erro.corpo.message).toContain('337 - Relatório de venda/custo/lucro - Serviços');
+		expect((await contexto({ userId: 5, query: { itens: 'tudo' } })).erro.corpo.permissao).toBe('337.01');
+		expect((await contexto({ userId: 5, query: {} })).erro).toBeUndefined();
+		helper.verificarPermissao.mockImplementation(async (codigo) => codigo === '337.01');
+		expect((await contexto({ userId: 5, query: { itens: 'servicos' } })).erro).toBeUndefined();
+		expect((await contexto({ userId: 5, query: { itens: 'tudo' } })).erro.corpo.permissao).toBe('321.01');
 	});
 
 	test('período: data final antes da inicial e mais de dois anos dão 422; sem datas vale o mês atual', async () => {
@@ -252,5 +264,51 @@ describe('etapa 2: detalhamento, comparação, formato e análises salvas', () =
 		expect(cat.validarAnalise({ op: 'E', itens: [], analise: { agrupar: 'marca', colunas: ['liquido'] } })).toEqual([]);
 		expect(cat.validarAnalise({ op: 'E', itens: [], analise: { agrupar: 'x' } })).toEqual(['Agrupamento inválido na análise.']);
 		expect(cat.validarAnalise({ op: 'E', itens: [], analise: { agrupar: 'marca', detalhe: [{ agrupar: 'y' }] } })).toEqual(['Detalhamento inválido na análise.']);
+	});
+});
+
+describe('etapa 3: serviços e tudo', () => {
+	test('produtos lê mvto_produtos direto; serviços lê só mvto_servicos, com o cadastro e o grupo de serviço', async () => {
+		const prod = semEspacos(sqlAgrupado(await contexto({ query: {} })));
+		expect(prod).toContain("JOIN teste_principal.mvto_produtos mp ON mp.CHAVE_MVTO = nf.CODIGO AND mp.TIPO = 'F'");
+		expect(prod).not.toContain('mvto_servicos');
+		const ctx = await contexto({ query: { itens: 'servicos', agrupar: 'grupo', colunas: 'liquido,iss' } });
+		const sql = semEspacos(sqlAgrupado(ctx));
+		expect(sql).toContain("SELECT 'S' AS PROD_SERV, s.CHAVE_MVTO, s.ITEM, s.SERVICO AS PRODUTO");
+		expect(sql).not.toContain('FROM teste_principal.mvto_produtos m ');
+		expect(sql).toContain("cad_serv sv ON sv.CODIGO = mp.PRODUTO AND mp.PROD_SERV = 'S'");
+		expect(sql).toContain('cad_sgru gs ON gs.CODIGO = sv.GRUPO');
+		expect(sql).toContain('tt.PROD_SERV = CONVERT(mp.PROD_SERV USING latin1)');
+		expect(sql).toContain('AS iss');
+		expect(sql).toContain("GROUP BY CONCAT(mp.PROD_SERV, '-', IFNULL(IF(mp.PROD_SERV = 'S', sv.GRUPO, p.GRUPO), 0))");
+	});
+
+	test('tudo junta produtos e serviços, cada parte limitada ao período; frete só de produto', async () => {
+		const ctx = await contexto({ query: { itens: 'tudo', tipo_data: 'emissao' } });
+		const sql = semEspacos(sqlAgrupado(ctx));
+		expect(sql).toContain('UNION ALL');
+		expect(sql).toContain('n1.DATA_EMISSAO BETWEEN :ini AND :fim');
+		expect(sql).toContain('n2.DATA_EMISSAO BETWEEN :ini AND :fim');
+		expect(sql).toContain("IF(mp.PROD_SERV = 'S', 0, IF(mp.FRETE <> 0");
+		expect(sql).toContain("GROUP BY CONCAT(mp.PROD_SERV, '-', mp.PRODUTO)");
+	});
+
+	test('agrupamento só de produto não vale em serviços; o de produtos e serviços só em tudo', async () => {
+		expect((await contexto({ query: { itens: 'servicos', agrupar: 'marca' } })).agrupar).toBe('produto');
+		expect((await contexto({ query: { itens: 'tudo', agrupar: 'marca' } })).agrupar).toBe('marca');
+		expect((await contexto({ query: { itens: 'produtos', agrupar: 'tipo_item' } })).agrupar).toBe('produto');
+		const ctx = await contexto({ query: { itens: 'tudo', agrupar: 'tipo_item' } });
+		expect(semEspacos(sqlAgrupado(ctx))).toContain('GROUP BY mp.PROD_SERV');
+		expect(agrupamentoEfetivo({ itens: 'servicos', agrupar: 'produto' }).rotulo).toBe('Serviço');
+		expect(agrupamentoEfetivo({ itens: 'tudo', agrupar: 'produto' }).rotulo).toBe('Produto / serviço');
+		expect(agrupamentoEfetivo({ itens: 'produtos', agrupar: 'produto' }).chave).toBe('mp.PRODUTO');
+	});
+
+	test('filtro avançado: produto e serviço pelo tipo do item; ISS entra nos impostos sobre a venda', async () => {
+		const ctx = await contexto({ query: { itens: 'tudo', avancado: JSON.stringify({ op: 'E', itens: [{ campo: 'servico', operador: 'em', valor: ['7'] }] }) } });
+		expect(ctx.avancado.sql).toContain("IF(mp.PROD_SERV = 'S', mp.PRODUTO, NULL)");
+		const prod = await contexto({ query: { avancado: JSON.stringify({ op: 'E', itens: [{ campo: 'produto', operador: 'em', valor: ['7'] }] }) } });
+		expect(prod.avancado.sql).toContain("IF('P' = 'P', mp.PRODUTO, NULL)");
+		expect(calcular({ bruto: 100, icms: 10, iss: 5 }).impostos_venda).toBe(15);
 	});
 });
