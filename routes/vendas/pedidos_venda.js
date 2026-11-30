@@ -331,4 +331,55 @@ router.delete('/:ids', verificarjwt, (req, res) => {
     pedidos.excluir(req, res);
 });
 
+/* Laudo técnico e janelas de produtos/serviços (controllers/vendas/pedido_venda_laudo.js) */
+const laudo = require('../../controllers/vendas/pedido_venda_laudo');
+router.get('/:id/laudo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Laudo técnico do registro (laudo_orca: técnico, data, hora e descrição; null quando não há), as fotos (fotos_laudo, sem o conteúdo), onde as fotos ficam (parâmetro GRAVAR_FOTO), dados do registro para o cabeçalho e as <code>permissoes</code> gravar (017.45) e imprimir (017.46). Com <code>impressao=1</code> (relatório do laudo) exige também 017.46 e traz a <code>empresa</code> do registro para o cabeçalho. Exige 017.44 e a consulta da tela do registro; 404 para registro não visível.` */
+    laudo.ler(req, res);
+});
+router.put('/:id/laudo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Grava o laudo técnico { tecnico, data (aaaa-mm-dd), hora (hh:mm), descricao }: altera o existente ou inclui. Técnico obrigatório (cad_vend); 422 com a lista dos problemas. Exige 017.45; registra na auditoria do registro.` */
+    laudo.gravar(req, res);
+});
+router.post('/:id/laudo/fotos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Inclui uma foto no laudo (multipart, campo <code>foto</code>, até 5 MB; JPG, ou JPG/PNG com as fotos na pasta), gravada conforme o parâmetro GRAVAR_FOTO (no banco ou na pasta de fotos do desktop como LAUDO-<OS>-<seq>). 409 sem o laudo gravado. Exige 017.45.` */
+    laudo.fotoEnviar(req, res);
+});
+router.put('/:id/laudo/fotos/ordem', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Nova ordem das fotos do laudo { ordem: [códigos] } (renumera SEQ 1, 2, 3...). Exige 017.45.` */
+    laudo.fotoOrdenar(req, res);
+});
+router.put('/:id/laudo/fotos/:foto', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Descrição de uma foto do laudo { descricao } (até 50 caracteres). Exige 017.45.` */
+    laudo.fotoAlterar(req, res);
+});
+router.delete('/:id/laudo/fotos/:foto', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Remove uma foto do laudo (o arquivo gravado pelo SAX Web também sai) e renumera as demais. Exige 017.45.` */
+    laudo.fotoRemover(req, res);
+});
+router.get('/:id/laudo/fotos/:foto/imagem', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Imagem de uma foto do laudo (do banco ou da pasta de fotos). Aceita <code>?largura=</code> (miniatura) e ETag/304. Exige 017.44.` */
+    laudo.imagem(req, res);
+});
+router.get('/:id/itens', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Todos os produtos (<code>tipo</code>=produtos, padrão) ou serviços (<code>tipo</code>=servicos) do registro, com quantidade, unitário, desconto, total, separado/executado, faturado e pendente; em aberto (até 60 produtos), o estoque atual e o disponível no setor do item. Como o desktop: produtos 017.17 em aberto e 019.11 nos pedidos; serviços 019.11.` */
+    laudo.itens(req, res);
+});
+
 module.exports = router;

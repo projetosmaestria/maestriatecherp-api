@@ -174,7 +174,7 @@ const somaDias = (data, n) => { const d = new Date(data + 'T12:00:00'); d.setDat
 
 async function limpar() {
   const T = u.T;
-  for (const t of ['pro_orca', 'ser_orca', 'par_orca', 'obs_orc']) await u.sql(`DELETE FROM ${T('principal', t)}`);
+  for (const t of ['pro_orca', 'ser_orca', 'par_orca', 'obs_orc', 'fotos_laudo', 'laudo_orca']) await u.sql(`DELETE FROM ${T('principal', t)}`);
   await u.sql(`DELETE FROM ${T('principal', 'cad_orca')}`);
   await u.sql(`DELETE FROM ${T('xlog', 'log_status')}`);
   await u.sql(`DELETE FROM ${T('xlog', 'log_alteracao')} WHERE TABELA = 'cad_orca'`).catch(() => {});

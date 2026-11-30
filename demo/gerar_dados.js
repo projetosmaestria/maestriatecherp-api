@@ -20,6 +20,7 @@ const ETAPAS = [
   ['Financeiro (bancos, contas, plano, títulos, conciliação, DRE)', require('./dados/financeiro')],
   ['Compras (notas de entrada, requisições e orçamentos para aprovação)', require('./dados/compras')],
   ['Orçamentos, ordens de serviço e pedidos de venda', require('./dados/pedidos_venda')],
+  ['Laudo técnico da OS de manutenção corretiva (pela API, com uma alteração e três fotos desenhadas)', require('./dados/laudos_os')],
   ['Faturamento de vendas (notas de saída para o painel da tela inicial de Vendas)', require('./dados/faturamento')],
   ['Separação pendente (separações abertas dos pedidos AI/AP)', require('./dados/separacao')],
   ['Ocorrências de entrega (OCOREN): configurador (21 avisa o vendedor, 80 problema avisa o supervisor) e dois arquivos 3.1 fictícios importados pela API (coleta, entrega, entrega programada, fechado e entregue no dia seguinte, extravio com devolução, nota inexistente e emissor de fora pendentes, linha com data inválida)', require('./dados/ocorrencias_entrega')],
