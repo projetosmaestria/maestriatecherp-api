@@ -197,6 +197,8 @@ function campos(tela) {
 		servicos: { rotulo: 'Quantidade de serviços', grupo: 'Produtos e serviços', tipo: 'numero', sql: `(SELECT COUNT(*) FROM ${prin}.ser_orca so WHERE so.ORCAMENTO = c.CODIGO)` },
 		sit_separ: pedidos ? { rotulo: 'Separação', grupo: 'Produtos e serviços', tipo: 'lista', valorTexto: true, sql: "COALESCE(NULLIF(c.SIT_SEPAR, ''), 'N')" } : null,
 		itens_especiais: !pedidos ? { rotulo: 'Com itens de contrato, cortesia ou garantia', grupo: 'Produtos e serviços', tipo: 'sn', sql: ITENS_ESPECIAIS_SQL } : null,
+		// Anexos do registro (anexo_pedido, Mais ações > Anexos)
+		anexos: { rotulo: 'Com anexo', grupo: 'Produtos e serviços', tipo: 'sn', sql: `IF(EXISTS (SELECT 1 FROM ${P()}_principal.anexo_pedido ap WHERE ap.PEDIDO_ID = c.CODIGO), 'S', 'N')`, ajuda: 'Registros com pelo menos um arquivo anexado (Mais ações > Anexos).' },
 		lote_serie: { rotulo: 'Lote/série dos itens', grupo: 'Produtos e serviços', tipo: 'texto', sql: loteSerieSql() },
 
 		// Valores
@@ -293,6 +295,7 @@ function colunas(tela) {
 			rotulo: 'Itens de contrato, cortesia ou garantia', grupo: 'Produtos e serviços', tipo: 'texto',
 			sql: "NULLIF(CONCAT_WS(', ', IF(c.COM_CONTRATO = 'S', 'contrato', NULL), IF(c.COM_CORTESIA = 'S', 'cortesia', NULL), IF(c.COM_GARANTIA = 'S', 'garantia', NULL)), '')",
 		} : null,
+		anexos: { rotulo: 'Anexos', grupo: 'Produtos e serviços', tipo: 'quantidade', sql: `(SELECT COUNT(*) FROM ${P()}_principal.anexo_pedido ap WHERE ap.PEDIDO_ID = c.CODIGO)` },
 		lote_serie: { rotulo: 'Lote/série', grupo: 'Produtos e serviços', tipo: 'texto', sql: loteSerieSql(), ordem: false },
 		total_produtos: { rotulo: 'Total dos produtos', grupo: 'Valores', tipo: 'moeda', dado: 'total_produtos', ordem: 'total_produtos' },
 		total_servicos: { rotulo: 'Total dos serviços', grupo: 'Valores', tipo: 'moeda', dado: 'total_servicos', ordem: 'total_servicos' },

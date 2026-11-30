@@ -61,6 +61,32 @@ router.get('/transacoes', verificarjwt, (req, res) => {
 	require('../../controllers/vendas/pedido_venda_transacoes').listar(req, res);
 });
 
+router.get('/relatorio', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Relatório personalizado de orçamentos, OS e pedidos (botão Imprimir da consulta do SAX desktop, TFRM_RelatorioOrcamentos): os mesmos filtros e a visibilidade da listagem (<code>tela</code>, <code>situacao</code>, <code>texto</code>, <code>filial</code>, <code>vendedor</code>, <code>cliente</code>, <code>status</code>, <code>data_tipo</code>/<code>data_inicio</code>/<code>data_fim</code>, <code>avancado</code>, <code>codigos</code>) mais <code>produto</code>, <code>grupo</code>, <code>transportadora</code>, <code>centro_custo</code>, <code>tipo_pedido</code>, <code>destacados</code>=S, <code>pronta_entrega</code>=S e <code>itens</code>=faturados|nao_faturados|separados|nao_separados. Opções: <code>tipo</code>=analitico|sintetico, <code>agrupar</code>=nenhum|cliente|status|empresa|vendedor|tipo_pedido, <code>exibir_produtos</code>=S, <code>exibir_servicos</code>=S, <code>margem</code>=S (custo médio gravado nos itens × quantidade; exige 017.42, 019.23 em pedidos), <code>exibir_nome</code>=razao|fantasia|razao_fantasia|fantasia_razao, <code>data_exibir</code>=validade|previsao|aprovacao, <code>ordem</code>=codigo|data|cliente|vendedor|total, <code>somente_total</code>=1. Exige 017.08 (019.07 em pedidos); sem 017.47 (019.26) só os registros do próprio usuário. Até 20.000 registros (422 acima). Resposta: { total, opcoes, grupos, totais, data, margem, sem_custo }.` */
+	require('../../controllers/vendas/pedido_venda_relatorio').relatorio(req, res);
+});
+
+router.get('/itens', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Produtos e serviços dos registros da listagem (botão Excel da consulta do SAX desktop: "Produtos do Pedido/Orçamento" e "... na tela"), para a exportação em planilha: os mesmos filtros e a visibilidade de GET /pedidos_venda (<code>tela</code>, <code>situacao</code>, <code>texto</code>, <code>filial</code>, <code>status</code>, datas, <code>avancado</code>) e <code>codigos</code>=1,2,3 para registros escolhidos (o da prévia ou os selecionados). <code>somente_total</code>=1 devolve { total, registros }. Exige a permissão de exportação da tela: 017.64 Exportação Excel (orçamentos), 017.08 (OS) ou 019.07 (pedidos). Até 100.000 linhas.` */
+	require('../../controllers/vendas/pedido_venda_itens').listar(req, res);
+});
+router.post('/atualizar_valores/previa', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `"Atualizar custos e valores do orçamento" (017.70, consulta do SAX desktop): prévia, sem gravar, de { codigos: [..] } (até 50 orçamentos/OS em aberto): para cada item o antes e o depois do valor unitário (preço do cliente pelo serviço único de preços: tabela, promoção e validade, índice, unidade, cliente e forma de pagamento), do desconto (o % fica quando cabe no novo mínimo; senão vai ao máximo permitido), do custo médio e do último custo, e os totais. Regras da empresa: ATUALIZA_PRECO_ORCAMENTO_PEDIDO e ATUALIZA_CUSTO_ORCAMENTO_PEDIDO (NUNCA, SEMPRE, PERGUNTAR). Manter um preço diferente do preço do cliente exige 017.61.` */
+	require('../../controllers/vendas/pedido_venda_valores').previa(req, res);
+});
+router.post('/atualizar_valores', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Grava a atualização de custos e valores: { registros: [{ codigo, versao, manter: [sequências que ficam com o preço atual, exige 017.61], precos: S|N, custos: S|N }] }. Cada registro numa transação, pela mesma rotina da gravação do orçamento (preço mínimo, desconto máximo, impostos e parcelas recalculadas na proporção do novo total). Resposta: { resultados: [{ codigo, ok, message, erros }] }. Exige 017.70; só em aberto.` */
+	require('../../controllers/vendas/pedido_venda_valores').atualizar(req, res);
+});
+
 /* Prévia e "Mais ações" das listagens (controllers/vendas/pedido_venda_acoes.js) */
 const acoes = require('../../controllers/vendas/pedido_venda_acoes');
 router.get('/parametros', verificarjwt, (req, res) => {
@@ -88,6 +114,28 @@ router.delete('/:id/observacoes/:obs', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.description = `Exclui uma observação (obs_orc) do registro, como o desktop. Exige 017.25 (orçamento/OS) ou 019.22 (pedido); 404 se a observação não for do registro.` */
 	acoes.excluirObservacao(req, res);
+});
+/* Anexos (anexo + anexo_pedido do desktop; controllers/vendas/pedido_venda_anexos.js) */
+const anexosVenda = require('../../controllers/vendas/pedido_venda_anexos');
+router.get('/:id/anexos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Anexos do registro (sem o conteúdo), se o tipo de pedido exige anexo para finalizar (OBRIGATORIO_ANEXO_PEDIDO do sistema e do tipo de pedido) e se o usuário pode incluir/remover (017.77 em aberto, 019.38 no pedido). Mesma permissão de consulta do registro.` */
+	anexosVenda.listar(req, res);
+});
+router.post('/:id/anexos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Inclui anexos { arquivos: [{ nome, descricao?, conteudo (base64) }] }: até 5 por vez e 20 por registro, PDF, JPG, PNG, Word, Excel ou texto, até 10 MB cada (menos se o banco aceitar pacotes menores). Exige 017.77 (orçamento/OS/contrato em aberto) ou 019.38 (pedido). 422 com os problemas.` */
+	anexosVenda.incluir(req, res);
+});
+router.get('/:id/anexos/:anexo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `O arquivo do anexo (inline; ?baixar=1 para download). Mesma permissão de consulta do registro.` */
+	anexosVenda.abrir(req, res);
+});
+router.delete('/:id/anexos/:anexo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Remove o anexo do registro. Exige 017.77 (em aberto) ou 019.38 (pedido).` */
+	anexosVenda.remover(req, res);
 });
 router.put('/:id/destacar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */

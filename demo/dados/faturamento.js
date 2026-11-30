@@ -126,13 +126,18 @@ async function gerar() {
       notas++;
     }
   }
-  // Custos no cadastro dos produtos (para os valores do estoque); as entradas de compra ganham o custo do produto
-  const todos = (await u.sql(`SELECT CODIGO FROM ${T('publico', 'cad_prod')}`)).map((l) => l.CODIGO);
-  for (const produto of todos) {
-    await u.sql(`UPDATE ${T('publico', 'cad_prod')} SET CUSTO_MEDIO = ?, ULT_CUSTO = ? WHERE CODIGO = ?`,
-      [custo(produto), Math.round(custo(produto) * 1.04 * 100) / 100, produto]);
+  // Custos no cadastro dos produtos (para os valores do estoque); as entradas de compra ganham o custo do produto.
+  // O custo do cadastro sai do preço da tabela 1 do próprio produto (55% a 75% dele), para nunca passar do preço de
+  // venda; sem preço na tabela 1, vale o preço fictício das notas.
+  const todos = await u.sql(`SELECT p.CODIGO, COALESCE(t.PRECO, 0) PRECO FROM ${T('publico', 'cad_prod')} p
+      LEFT JOIN ${T('publico', 'prod_tabprecos')} t ON t.PRODUTO = p.CODIGO AND t.TABELA = 1`);
+  for (const { CODIGO: produto, PRECO } of todos) {
+    const base = Number(PRECO) > 0 ? Number(PRECO) : preco(produto);
+    const custoCadastro = Math.round(base * (0.55 + ((produto * 13) % 20) / 100) * 100) / 100;
+    const ultimo = Math.round(custoCadastro * 1.04 * 100) / 100;
+    await u.sql(`UPDATE ${T('publico', 'cad_prod')} SET CUSTO_MEDIO = ?, ULT_CUSTO = ? WHERE CODIGO = ?`, [custoCadastro, ultimo, produto]);
     await u.sql(`UPDATE ${T('principal', 'mvto_produtos')} SET CUSTO_MEDIO = IF(CUSTO_MEDIO > 0, CUSTO_MEDIO, ?), ULT_CUSTO = IF(ULT_CUSTO > 0, ULT_CUSTO, ?)
-        WHERE PRODUTO = ? AND TIPO <> 'F'`, [custo(produto), Math.round(custo(produto) * 1.04 * 100) / 100, produto]);
+        WHERE PRODUTO = ? AND TIPO <> 'F'`, [custoCadastro, ultimo, produto]);
   }
   await reposicao(T, inicio, hoje);
   await fluxoFinanceiro(T, inicio, hoje);

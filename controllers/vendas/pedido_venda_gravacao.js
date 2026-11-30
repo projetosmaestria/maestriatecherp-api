@@ -15,6 +15,8 @@ const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda
 const impostosPedido = require('../../services/vendas/pedido_impostos');
 const codigosFiscais = require('../../services/fiscal/tributacao/codigos');
 const pedidoVersao = require('../../services/vendas/pedido_versao');
+const anexosVenda = require('../../services/vendas/anexos_venda');
+const custoItem = require('../../services/vendas/custo_item_venda');
 
 /*
  * Gravação do formulário de Vendas (orçamento, ordem de serviço e pedido) do SAX Web:
@@ -332,7 +334,10 @@ async function gravarProdutos(codigo, produtos, tabela, transaction, erros) {
 		else if (emUso && pedido.quantidade < Math.max(numero(e.sep), numero(e.fat)) - 0.0000001) erros.push(`A quantidade do produto ${e.p} (item ${e.s}) não pode ficar abaixo do já separado ou faturado.`);
 	}
 	if (erros.length) return;
-	const unidades = await unidadesPadrao(produtos.filter((p) => !porSeq.has(p.sequencia) || Number(porSeq.get(p.sequencia).p) !== p.produto));
+	const entrando = produtos.filter((p) => !porSeq.has(p.sequencia) || Number(porSeq.get(p.sequencia).p) !== p.produto);
+	const unidades = await unidadesPadrao(entrando);
+	// Custo do item novo, como o desktop grava ao incluir (base da margem do relatório; antes ficava zero)
+	const custos = entrando.length ? await custoItem.carregar({ produtos: entrando.map((p) => p.produto) }, transaction) : null;
 	for (const p of produtos) {
 		const valores = {
 			PRODUTO: p.produto, QUANTIDADE: arred(p.quantidade, 7), UNITARIO: arred(p.unitario, 7), DESCONTO: p.desconto,
@@ -346,8 +351,10 @@ async function gravarProdutos(codigo, produtos, tabela, transaction, erros) {
 		} else {
 			if (atual) await executar(`DELETE FROM ${prin()}.pro_orca WHERE ORCAMENTO = :codigo AND SEQUENCIA = :s`, { codigo, s: p.sequencia }, transaction);
 			const u = unidades.get(p.produto);
+			const custo = custoItem.custoDoItem(custos && custos.produtos.get(p.produto), { indice: custos && custos.indice, fatorQtde: u ? u.fq : 1 });
 			await inserir('pro_orca', {
 				ORCAMENTO: codigo, SEQUENCIA: p.sequencia, ...valores, UNIDADE: u ? paraLatin1(u.sigla).slice(0, 6) : 'UND', ITEM_UNID: u ? u.item : 1,
+				CUSTO_MEDIO: custo.custo_medio, ULT_CUSTO: custo.ult_custo,
 				FATOR_VAL: u ? u.fv : 1, FATOR_QTDE: u ? u.fq : 1, UNIT_ORIG: arred(p.unitario, 7), PRECO_TABELA: arred(p.preco ? p.preco.preco_tabela : p.unitario, 7),
 				COMPLEMENTO: '', GRADE: 0, PADRONIZADO: 0,
 			}, transaction);
@@ -365,6 +372,8 @@ async function gravarServicos(codigo, servicos, transaction, erros) {
 		if (numero(e.fat) + numero(e.mov) > 0 && (!pedido || pedido.servico !== Number(e.v))) erros.push(`O serviço ${e.v} (item ${e.s}) já foi faturado e não pode ser removido nem trocado.`);
 	}
 	if (erros.length) return;
+	const entrando = servicos.filter((s) => !porSeq.has(s.sequencia) || Number(porSeq.get(s.sequencia).v) !== s.servico);
+	const custos = entrando.length ? await custoItem.carregar({ servicos: entrando.map((s) => s.servico) }, transaction) : null;
 	for (const s of servicos) {
 		const valores = { SERVICO: s.servico, QUANTIDADE: arred(s.quantidade), UNITARIO: arred(s.unitario), DESCONTO: s.desconto };
 		if (s.complemento !== undefined) valores.COMPLEMENTO = paraLatin1(s.complemento).slice(0, 255);
@@ -373,7 +382,11 @@ async function gravarServicos(codigo, servicos, transaction, erros) {
 			await atualizar('ser_orca', valores, { ORCAMENTO: codigo, SEQUENCIA: s.sequencia }, transaction);
 		} else {
 			if (atual) await executar(`DELETE FROM ${prin()}.ser_orca WHERE ORCAMENTO = :codigo AND SEQUENCIA = :s`, { codigo, s: s.sequencia }, transaction);
-			await inserir('ser_orca', { ORCAMENTO: codigo, SEQUENCIA: s.sequencia, COMPLEMENTO: '', UNIT_ORIG: arred(s.unitario), PRECO_TABELA: arred(s.preco ? s.preco.preco_tabela : s.unitario), ...valores }, transaction);
+			const custo = custoItem.custoDoItem(custos && custos.servicos.get(s.servico));
+			await inserir('ser_orca', {
+				ORCAMENTO: codigo, SEQUENCIA: s.sequencia, COMPLEMENTO: '', UNIT_ORIG: arred(s.unitario), PRECO_TABELA: arred(s.preco ? s.preco.preco_tabela : s.unitario),
+				CUSTO_MEDIO: arred(custo.custo_medio), ULT_CUSTO: arred(custo.ult_custo), ...valores,
+			}, transaction);
 		}
 	}
 	const remover = existentes.map((e) => Number(e.s)).filter((sq) => !servicos.some((s) => s.sequencia === sq));
@@ -683,6 +696,8 @@ module.exports.criar = async function (req, res) {
 		// Transação, presença e consumidor final (etapa 6C); os impostos são calculados na transação do banco
 		const fiscal = await resolverFiscal(req, { corpo, filial: cab.FILIAL, finalizar }, erros);
 		await regrasVenda.validar(req, { efetivo: cab, os, produtos, servicos, clienteMudou: true }, erros);
+		// Tipo de pedido que exige anexo (OBRIGATORIO_ANEXO_PEDIDO): o orçamento novo ainda não tem, não finaliza direto
+		if (finalizar) erros.push(...await anexosVenda.pendenciaFinalizar({ tipoPedido: cab.TIPO_PEDIDO }));
 		// Produto bloqueado para recálculo de preço não entra (como o desktop; services/precos/bloqueio.js)
 		erros.push(...await servicoPrecos.bloqueio.conferir(produtos.map((p) => p.produto)));
 		// Finalizar com pendências: segue até a conferência do pagamento (nada é gravado) para listar todas de uma vez
@@ -783,7 +798,12 @@ async function registrarStatus(codigo, status, descricao, usuario, quando, trans
  * desconto do vendedor e pela versão; nada do registro muda além da situação, das datas do pedido e dos impostos/totais
  * recalculados — as mesmas conferências e efeitos do "Salvar e finalizar".
  */
-async function alterarOuFinalizar(req, res, { somenteFinalizar = false } = {}) {
+/*
+ * `atualizacao` (opcional, "Atualizar custos e valores", controllers/vendas/pedido_venda_valores.js): { permissao } no
+ * lugar da 017.06, parcelas(total, transaction) para as parcelas na proporção do novo total, depoisDeGravar(transaction)
+ * para os custos dos itens, descricao e mensagem.
+ */
+async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualizacao = null } = {}) {
 	try {
 		const recebido = req.body || {};
 		const corpo = somenteFinalizar
@@ -814,6 +834,9 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false } = {}) {
 		if (!aberto && !aprovado) {
 			return res.status(409).json({ codigo: 'situacao', situacao: r.situacao, message: `${nomeReg} está ${String(SITUACOES[r.situacao] || r.situacao).toLowerCase()} e não pode ser alterado.` });
 		}
+		if (atualizacao && (!aberto || contrato)) {
+			return res.status(409).json({ codigo: 'situacao', situacao: r.situacao, message: `${nomeReg}: custos e valores só são atualizados em orçamentos e ordens de serviço em aberto.` });
+		}
 		// Pedido aprovado com itens ou pagamento no corpo: antes a API ignorava as listas e respondia 200
 		if (aprovado && ['produtos', 'servicos', 'parcelas'].some((k) => Array.isArray(corpo[k]))) {
 			return res.status(409).json({
@@ -822,7 +845,8 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false } = {}) {
 			});
 		}
 		// Finalizar pela grid/visualização: só a 017.11 (o registro não é editado), como a finalização da consulta do desktop
-		if (aberto && !somenteFinalizar && !(await pode(PERMISSAO.alterar, req))) return semPermissao(res, 'alterar orçamentos e ordens de serviço', PERMISSAO.alterar);
+		if (atualizacao && !(await pode(atualizacao.permissao, req))) return semPermissao(res, 'atualizar custos e valores do orçamento', atualizacao.permissao);
+		if (aberto && !somenteFinalizar && !atualizacao && !(await pode(PERMISSAO.alterar, req))) return semPermissao(res, 'alterar orçamentos e ordens de serviço', PERMISSAO.alterar);
 		if (aprovado && !(await pode(PERMISSAO.alterar_pedido, req))) return semPermissao(res, 'alterar pedidos de venda', PERMISSAO.alterar_pedido);
 		if (finalizar && (!aberto || !(await pode(PERMISSAO.aprovar, req)))) {
 			if (!aberto) return res.status(409).json({ message: `${nomeReg} já está aprovado.` });
@@ -859,6 +883,8 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false } = {}) {
 			efetivo: { ...gravado, ...cab }, codigo, os, produtos: listas.produtos, servicos: listas.servicos, gravados,
 			clienteMudou: cab.CLIENTE !== undefined && Number(cab.CLIENTE) !== Number(gravado.CLIENTE), somenteGerais: aprovado,
 		}, erros);
+		// Anexo obrigatório para finalizar pelo tipo de pedido (uFuncoesGenericasOrcamento.pas 848)
+		if (finalizar && aberto) erros.push(...await anexosVenda.pendenciaFinalizar({ codigo, tipoPedido: cab.TIPO_PEDIDO !== undefined ? cab.TIPO_PEDIDO : gravado.TIPO_PEDIDO }));
 		// Produto bloqueado para recálculo de preço: só os itens que estão entrando (os já gravados continuam, como o desktop)
 		if (listas.produtos) {
 			const jaGravados = new Set(gravados.map((g) => g.produto));
@@ -907,7 +933,9 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false } = {}) {
 			const imp = await impostosParaConferir(req, { efetivo: { ...despesas, ...cab }, produtos, servicos, fiscal, gravado: despesas, transaction }, erros);
 			if (!imp) return { status: 422 };
 			const t = { ...totais(produtos, servicos), TOTAL_GERAL: imp.totalGeral };
-			const parcelas = listas.parcelas || gravadas.parcelas;
+			// Atualizar custos e valores: as parcelas acompanham o novo total (mesmos vencimentos e tipos)
+			const parcelasNovas = atualizacao && !listas.parcelas ? await atualizacao.parcelas(t.TOTAL_GERAL, transaction) : null;
+			const parcelas = listas.parcelas || parcelasNovas || gravadas.parcelas;
 			validarPagamento({ finalizar, os, contrato, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO ?? despesas.FORMA_PAGAMENTO }, erros);
 			if (contrato && regrasDoContrato) regrasParcelasContrato(parcelas, t.TOTAL_GERAL, regrasDoContrato.proporcional, erros);
 			if (erros.length) return { status: 422 };
@@ -925,9 +953,10 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false } = {}) {
 			await atualizar('cad_orca', valores, { CODIGO: codigo }, transaction);
 			if (listas.produtos) await gravarProdutos(codigo, produtos, cab.TABELA_PRECO_ID ?? gravadas.tabela, transaction, erros);
 			if (listas.servicos) await gravarServicos(codigo, servicos, transaction, erros);
-			if (listas.parcelas) await gravarParcelas(codigo, parcelas, transaction, erros);
+			if (listas.parcelas || (parcelasNovas && parcelasNovas.mudou)) await gravarParcelas(codigo, parcelas, transaction, erros);
 			if (erros.length) throw Object.assign(new Error('validacao'), { erros });
 			await gravarImpostosItens(codigo, imp, transaction);
+			if (atualizacao && atualizacao.depoisDeGravar) await atualizacao.depoisDeGravar(transaction);
 			return { status: 200, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL, avisos_impostos: imp.avisos };
 		}).catch((e) => {
 			if (!e.erros) throw e;
@@ -944,11 +973,11 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false } = {}) {
 		await auditoria.registrar(req, {
 			...LOG, rotulos: { ...LOG.rotulos, ...ROTULOS }, entidade: entidade({ ...r, situacao: resultado.situacao, data_pedido: finalizar ? quando.data : r.data_pedido }),
 			registroId: codigo, acao: 'A', antes, depois,
-			descricao: `nº ${codigo}${somenteFinalizar ? ' finalizado (convertido em pedido)' : finalizar ? ' alterado e finalizado' : ''} pelo ${origem.nome}${textoLiberacoes(liberacoes)}${textosDesc.log}`,
+			descricao: `nº ${codigo}${atualizacao ? `: ${atualizacao.descricao || 'custos e valores atualizados'}` : somenteFinalizar ? ' finalizado (convertido em pedido)' : finalizar ? ' alterado e finalizado' : ''} pelo ${origem.nome}${textoLiberacoes(liberacoes)}${textosDesc.log}`,
 		});
 		// "Ordem de serviço 12 finalizada: virou pedido." / "Orçamento 10 salvo e finalizado."
 		const feminino = nomeReg.startsWith('Ordem');
-		const mensagem = somenteFinalizar
+		const mensagem = atualizacao ? `${nomeReg}: custos e valores atualizados.` : somenteFinalizar
 			? `${nomeReg} finalizad${feminino ? 'a' : 'o'}: agora é o pedido ${codigo}.`
 			: `${nomeReg} salvo${finalizar ? ' e finalizado' : ''}.`;
 		res.json({
@@ -968,6 +997,8 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false } = {}) {
 module.exports.alterar = (req, res) => alterarOuFinalizar(req, res);
 /** POST /pedidos_venda/:id/aprovar — "Finalizar (converter em pedido)" pela grid ou pela visualização. */
 module.exports.finalizar = (req, res) => alterarOuFinalizar(req, res, { somenteFinalizar: true });
+/** "Atualizar custos e valores" (pedido_venda_valores.js): a mesma rotina do PUT, com as opções de `atualizacao`. */
+module.exports.atualizarValores = (req, res, atualizacao) => alterarOuFinalizar(req, res, { atualizacao });
 
 /** Itens, parcelas e dados gravados (para recalcular quando o corpo não traz alguma lista). */
 async function itensGravados(codigo, transaction) {
