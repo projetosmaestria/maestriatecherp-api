@@ -97,6 +97,7 @@ module.exports = function (app) {
     app.use('/otimizacao', require('./routes/vendas/otimizacao'));
     app.use('/relatorio_mdfe', require('./routes/vendas/relatorio_mdfe'));
     app.use('/exportacao_lote', require('./routes/vendas/exportacao_lote'));
+    app.use('/relatorio_faturamentos', require('./routes/vendas/relatorio_faturamentos'));
     app.use('/tabela_anp', require('./routes/geral/tabela_anp'));
     app.use('/tabela_cest', require('./routes/geral/tabela_cest'));
     app.use('/status_ordem_servico', require('./routes/vendas/status_ordem_servico'));
