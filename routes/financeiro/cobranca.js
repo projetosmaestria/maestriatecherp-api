@@ -105,11 +105,19 @@ router.post('/boleto/enviar', verificarjwt, (req, res) => {
     envio.enviarBoleto(req, res);
 });
 
+router.get('/cabecalho', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Dados da empresa (razão social, CNPJ, inscrição, endereço, bairro, cidade, UF, CEP e telefone) para preencher o cabeçalho da duplicata (desktop: F4 "Cabeçalho..."). Só empresa liberada. Nada é gravado. Exige 113.01.` */
+    /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', required: true } */
+    impressos.cabecalho(req, res);
+});
+
 router.post('/duplicata', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Dados das duplicatas dos títulos (ou de uma duplicata agrupada, com <code>agrupar: true</code>, só para o mesmo cliente e vencimento) e marca os títulos com duplicata impressa. O PDF é montado pelo front. Exige 113.01.` */
-    /* #swagger.parameters['body'] = { in: 'body', schema: { codigos: [101, 102], agrupar: false } } */
+    /* #swagger.description = `Dados das duplicatas dos títulos (ou de uma duplicata agrupada, com <code>agrupar: true</code>, só para o mesmo cliente e vencimento) e marca os títulos com duplicata impressa. Com <code>cabecalho</code> (razão social preenchida), os dados do emitente de todas as duplicatas saem do cabeçalho informado, só nesta impressão (desktop: F4 "Cabeçalho..."; 422 com <code>erros</code> se algum campo for inválido). O PDF é montado pelo front. Exige 113.01.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { codigos: [101, 102], agrupar: false, cabecalho: { razao_social: 'Empresa', cnpj: '00.000.000/0001-00', inscricao: '', endereco: 'Rua A, 10', bairro: 'Centro', cidade: 'Curitiba', estado: 'PR', cep: '80000-000', telefone: '' } } } */
     impressos.duplicata(req, res);
 });
 

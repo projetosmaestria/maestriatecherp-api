@@ -3,6 +3,7 @@ const db_financeiro = require('../../databases/sq_financeiro');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const filiais = require('../../utils/filiais_usuario');
 const dados = require('../../services/financeiro/cobranca/dados');
 const cobranca = require('./cobranca');
 const receber = require('./contas_receber');
@@ -51,6 +52,28 @@ const empresaDoc = (e, inscricao) => ({
 	cidade: t(e.cidade), estado: t(e.estado), cep: t(e.cep), telefone: t(e.telefone),
 });
 
+/*
+ * Cabeçalho da duplicata (desktop: F4 "Cabeçalho..." da ImprimeDuplicatas, tela DadosDuplicata): os dados do emitente
+ * impressos na duplicata podem ser trocados só para esta impressão, sem gravar no cadastro da empresa. Como no desktop,
+ * só vale com a razão social preenchida e vale para todas as duplicatas geradas.
+ */
+const CAMPOS_CABECALHO = {
+	razao_social: ['Razão social', 100], cnpj: ['CNPJ/CPF', 20], inscricao: ['Inscrição estadual', 20], endereco: ['Endereço', 150],
+	bairro: ['Bairro', 60], cidade: ['Cidade', 60], estado: ['UF', 2], cep: ['CEP', 10], telefone: ['Telefone', 20],
+};
+const UFS = new Set('AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO EX'.split(' '));
+
+/** Cabeçalho informado no corpo: null quando não há (ou sem razão social), { erros } quando inválido. */
+function cabecalhoDoCorpo(entrada) {
+	if (!entrada || typeof entrada !== 'object') return null;
+	const c = Object.fromEntries(Object.keys(CAMPOS_CABECALHO).map((k) => [k, t(entrada[k])]));
+	if (!c.razao_social) return null;
+	c.estado = c.estado.toUpperCase();
+	const erros = Object.entries(CAMPOS_CABECALHO).filter(([k, [, max]]) => c[k].length > max).map(([k, [rotulo, max]]) => `${rotulo}: no máximo ${max} caracteres.`);
+	if (c.estado && !UFS.has(c.estado)) erros.push('UF inválida.');
+	return erros.length ? { erros } : c;
+}
+
 const sacadoDoc = (c) => {
 	const e = c.endereco_cobranca || {};
 	return {
@@ -60,11 +83,31 @@ const sacadoDoc = (c) => {
 	};
 };
 
-/** POST /cobranca/duplicata { codigos, agrupar } — dados das duplicatas e marca como impressas. */
+/** GET /cobranca/cabecalho?filial= — dados da empresa para preencher o cabeçalho da duplicata (nada é gravado). */
+module.exports.cabecalho = async function (req, res) {
+	try {
+		if (!(await cobranca.exigir(req, res, cobranca.PERMISSAO.acessar))) return;
+		const filial = n(req.query.filial);
+		if (!filial) return res.status(422).json({ message: 'Informe a empresa.' });
+		if (!(await filiais.liberada(req, filial))) return res.status(403).json({ message: 'Esta empresa não está liberada para você (Cadastros > Colaboradores > Liberação de filial).' });
+		const [emp, ies] = await Promise.all([dados.empresas([filial]), inscricoes([filial])]);
+		const e = emp.get(filial);
+		if (!e) return res.status(404).json({ message: 'Empresa não encontrada.' });
+		const doc = empresaDoc(e, ies.get(filial));
+		res.json({ data: { ...doc, endereco: [doc.endereco, doc.complemento].filter(Boolean).join(' - ') } });
+	} catch (erro) {
+		console.error('Cabeçalho da duplicata (cobrança):', erro);
+		res.status(500).json({ message: 'Erro ao ler os dados da empresa.' });
+	}
+};
+
+/** POST /cobranca/duplicata { codigos, agrupar, cabecalho } — dados das duplicatas e marca como impressas. */
 module.exports.duplicata = async function (req, res) {
 	try {
 		if (!(await cobranca.exigir(req, res, cobranca.PERMISSAO.acessar))) return;
 		const corpo = req.body || {};
+		const cabecalho = cabecalhoDoCorpo(corpo.cabecalho);
+		if (cabecalho && cabecalho.erros) return res.status(422).json({ message: 'O cabeçalho da duplicata tem campos inválidos.', erros: cabecalho.erros });
 		const titulos = await cobranca.titulosDaSelecao(req, res, corpo.codigos, 300);
 		if (!titulos) return;
 		const agrupar = corpo.agrupar === true || corpo.agrupar === 'S';
@@ -78,6 +121,11 @@ module.exports.duplicata = async function (req, res) {
 		const [apoio, nfs, ies] = await Promise.all([dados.apoio(titulos), notas(titulos), inscricoes([...new Set(titulos.map((x) => n(x.filial)))])]);
 		const tipoDe = (x) => apoio.tipos.get(n(x.tipo_recebimento)) || {};
 		const instrucoes = (x) => [t(tipoDe(x).demonstrativo), t(tipoDe(x).instrucoes_caixa)].filter(Boolean);
+		// Emitente: o da empresa do título ou, com o cabeçalho informado, o cabeçalho (mantém o código para o logo)
+		const emitente = (filial) => {
+			const doc = empresaDoc(apoio.empresas.get(filial) || {}, ies.get(filial));
+			return cabecalho ? { ...doc, ...cabecalho, complemento: '' } : doc;
+		};
 
 		let duplicatas;
 		if (agrupar) {
@@ -86,7 +134,7 @@ module.exports.duplicata = async function (req, res) {
 			const notasDosTitulos = titulos.map((x) => nfs.get(n(x.chave_mvto))).filter(Boolean);
 			duplicatas = [{
 				agrupada: true,
-				empresa: empresaDoc(apoio.empresas.get(n(x0.filial)) || {}, ies.get(n(x0.filial))),
+				empresa: emitente(n(x0.filial)),
 				fatura_valor: r2([...new Map(notasDosTitulos.map((nf) => [n(nf.codigo), nf])).values()].reduce((s, nf) => s + n(nf.total), 0)),
 				fatura_numero: '',
 				numero: '*',
@@ -102,7 +150,7 @@ module.exports.duplicata = async function (req, res) {
 				const valor = r2(n(x.valor) + n(x.acrescimo));
 				return {
 					codigo: n(x.codigo),
-					empresa: empresaDoc(apoio.empresas.get(n(x.filial)) || {}, ies.get(n(x.filial))),
+					empresa: emitente(n(x.filial)),
 					fatura_valor: nf ? r2(nf.total) : null,
 					fatura_numero: nf ? `${nf.serie ? `${nf.serie}-` : ''}${nf.numero}` : '',
 					numero: t(x.documento),

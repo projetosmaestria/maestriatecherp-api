@@ -117,6 +117,16 @@ const FINANCEIRO_EMPRESA = {
 	SETOR_PADRAO_PEDIDO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Setor padrão do pedido (código)', ajuda: 'Código do setor que já vem nos pedidos e nas notas desta empresa quando a configuração de vendas não define outro. Zero deixa sem setor padrão.' },
 };
 
+// Cobranças (desktop FINANCEIRO/ImprimeDuplicatas.pas e FuncoesFinanceiro.inserirHistoricoDeCobranca; SAX Web
+// Financeiro > Cobranças, controllers/financeiro/cobranca_envio.js). O servidor de e-mail do financeiro fica no cadastro
+// de empresas (Parâmetros > Empresas > E-mail de envio > Financeiro), não aqui.
+const COBRANCAS_SISTEMA = {
+	ENVIO_MAX_SIMULTANEIO_EMAIL: { tipo: 'numero', min: 0, max: 9999, rotulo: 'Máximo de títulos por envio de cobrança', ajuda: 'Quantos títulos podem ser enviados de uma vez na tela de cobranças (carta de cobrança e boleto, por e-mail ou WhatsApp). Acima disso o envio é recusado e pede para marcar menos títulos. No SAX Web vale o menor entre este número e 100; zero deixa só o limite de 100 do SAX Web. No SAX desktop, zero impede o envio.' },
+};
+const COBRANCAS_EMPRESA = {
+	HISTORICO_COBRANCA_AUTOMATICO: { ...SN, rotulo: 'Inserir histórico de cobrança automaticamente', ajuda: 'Ao enviar o boleto por e-mail ou WhatsApp, o sistema grava sozinho uma linha no histórico de cobrança do título (ex.: "O BOLETO FOI ENVIADO POR EMAIL"), com o usuário, a data e a hora. No SAX desktop vale também para a impressão do boleto, a carta de cobrança e o registro do boleto pela API do banco.' },
+};
+
 const SO_EMAIL_DESKTOP = ' (Só no SAX desktop: o SAX Web ainda não envia estes e-mails.)';
 const COMPRAS_SISTEMA = {
 	APROVAR_ORCAMENTO_COMPRA_AUTOMA: { ...SN, rotulo: 'Aprovar automaticamente o orçamento de compra', ajuda: 'Todo orçamento de compra novo já nasce aprovado em nome de quem o cadastrou; falta só finalizar para virar pedido.' },
@@ -707,6 +717,7 @@ const ASSUNTOS = {
 	cotacoes: { rotulo: 'Cotações de compra', icone: 'fa-balance-scale', sistema: COTACOES_SISTEMA, empresa: COTACOES_EMPRESA },
 	solicitacoes_compra: { rotulo: 'Solicitações de compra', icone: 'fa-clipboard-list', sistema: SOLICITACOES_SISTEMA, empresa: SOLICITACOES_EMPRESA },
 	financeiro: { rotulo: 'Financeiro: plano financeiro e tipos de recebimento', icone: 'fa-coins', sistema: FINANCEIRO_SISTEMA, empresa: FINANCEIRO_EMPRESA },
+	cobrancas: { rotulo: 'Financeiro: cobranças', icone: 'fa-envelope-open-text', sistema: COBRANCAS_SISTEMA, empresa: COBRANCAS_EMPRESA },
 	caixa: { rotulo: 'Financeiro: caixa/balcão', icone: 'fa-cash-register', sistema: CAIXA_SISTEMA },
 	dre: { rotulo: 'Financeiro: DRE Gerencial', icone: 'fa-chart-line', sistema: DRE_SISTEMA, empresa: DRE_EMPRESA },
 	fluxo_caixa: { rotulo: 'Financeiro: fluxo de caixa', icone: 'fa-water', sistema: FLUXO_CAIXA_SISTEMA },

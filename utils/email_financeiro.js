@@ -21,7 +21,7 @@ async function smtpFinanceiro(filial) {
 		SENHA_EMAIL_FINAN senha, AUTENT_EMAIL_FINAN autenticar, TLS_FINANCEIRO tls, TRIM(TLS_FINANCEIRO_TIPO) tls_tipo, TRIM(NOME_EMAIL) nome,
 		ASSINATURA_EMAIL assinatura, COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NULLIF(TRIM(NOME_REDUZ), ''), TRIM(RAZAO_SOCIAL)) empresa
 		FROM ${PRI()}.empresas WHERE FILIAL = :filial`, { replacements: { filial }, type: QueryTypes.SELECT });
-	const caminho = 'Configure no SAX desktop (Empresa > E-mail > Financeiro: servidor, porta, usuário e senha) e tente de novo.';
+	const caminho = 'Configure em Parâmetros > Empresas > E-mail de envio > Financeiro (servidor, porta, usuário e senha) e tente de novo.';
 	if (!e || !t(e.host)) return { erro: `A empresa ${filial} não tem o servidor de e-mail do financeiro configurado. ${caminho}` };
 	const remetente = t(e.usuario).replace(/=/g, '@');
 	if (!EMAIL_VALIDO.test(remetente)) return { erro: `O usuário do e-mail do financeiro da empresa ${filial} não é um e-mail válido. ${caminho}` };
