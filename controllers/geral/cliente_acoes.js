@@ -77,7 +77,12 @@ const paginacao = (q, padrao = 50) => ({
 const NOTA_DE_VENDA = () => `nf.CLI_FOR = 'C' AND nf.CODIGO_CLI_FOR = :cliente AND COALESCE(nf.CANCELADA, 'N') <> 'S'
 	AND EXISTS (SELECT 1 FROM ${PRINCIPAL()}.transacoes t WHERE t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND t.TIPO = 'V')`;
 
-/** GET /cliente/:id/posicao — compras por mês (12 meses), pedidos e orçamentos em aberto, produtos mais comprados e últimas notas. */
+/**
+ * GET /cliente/:id/posicao — compras por mês (12 meses), última compra, a receber e vencidos, pedidos e orçamentos em
+ * aberto, produtos mais comprados e últimas notas. Movimento só das empresas (filiais) liberadas ao usuário
+ * (utils/filiais_usuario.js; supervisor e acesso restrito veem todas); o financeiro segue também as regras do Contas a
+ * receber (102.01 e demais) e volta `bloqueado` sem a permissão. O crédito é do cadastro (não é por empresa).
+ */
 module.exports.posicao = async function (req, res) {
 	try {
 		const c = await clienteDaAcao(req, res, PERMISSOES.posicao);
@@ -86,25 +91,37 @@ module.exports.posicao = async function (req, res) {
 		const hoje = new Date();
 		const inicioMeses = new Date(hoje.getFullYear(), hoje.getMonth() - 11, 1);
 		const desde = `${inicioMeses.getFullYear()}-${String(inicioMeses.getMonth() + 1).padStart(2, '0')}-01`;
-		const r = { cliente: c.codigo, desde };
-		const [mensal, abertos, produtos, notas, [totais]] = await Promise.all([
+		const r = { cliente: c.codigo, desde, usuario: Number(req.userId) || 0 };
+		const liberadas = await filiais.permitidas(req);
+		const [fNf, fOrca, fCr] = await Promise.all([filiais.condicao(req, 'nf.FILIAL'), filiais.condicao(req, 'o.FILIAL'), filiais.condicao(req, 'cr.FILIAL')]);
+		const receber = require('../financeiro/contas_receber');
+		const acesso = await receber.acessoRecebimentos(req);
+		const [mensal, abertos, produtos, notas, [totais], titulos] = await Promise.all([
 			consultar(`SELECT DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m') mes, COUNT(*) notas, SUM(nf.TOTAL_NF) valor
-				FROM ${pri}.cad_nf nf WHERE ${NOTA_DE_VENDA()} AND nf.DATA_EMISSAO >= :desde GROUP BY 1 ORDER BY 1`, r),
+				FROM ${pri}.cad_nf nf WHERE ${NOTA_DE_VENDA()}${fNf} AND nf.DATA_EMISSAO >= :desde GROUP BY 1 ORDER BY 1`, r),
 			consultar(`SELECT CASE WHEN o.SITUACAO = 'EA' AND o.TIPO = 3 THEN 'os' WHEN o.SITUACAO = 'EA' THEN 'orcamentos' ELSE 'pedidos' END grupo,
 				       COUNT(*) quantidade, SUM(o.TOTAL_GERAL) valor
-				  FROM ${pri}.cad_orca o WHERE o.CLIENTE = :cliente AND o.SITUACAO IN ('EA', 'AI', 'AP', 'FP') GROUP BY 1`, r),
+				  FROM ${pri}.cad_orca o WHERE o.CLIENTE = :cliente AND o.SITUACAO IN ('EA', 'AI', 'AP', 'FP')${fOrca} GROUP BY 1`, r),
 			// Soma na unidade base (mvto_produtos.QUANTIDADE), com a sigla dela
 			consultar(`SELECT mp.PRODUTO produto, TRIM(p.DESCRICAO) descricao, SUM(mp.QUANTIDADE) quantidade, MAX(${estoqueUnidades.sql.siglaBase('mp.PRODUTO')}) unidade,
 				       SUM(mp.TOTAL) valor, MAX(mp.DATA_MVTO) ultima
 				  FROM ${pri}.mvto_produtos mp
 				  JOIN ${pri}.cad_nf nf ON nf.CODIGO = mp.CHAVE_MVTO
 				  LEFT JOIN cad_prod p ON p.CODIGO = mp.PRODUTO
-				 WHERE mp.TIPO = 'F' AND COALESCE(mp.CANCELADA, 'N') = 'N' AND ${NOTA_DE_VENDA()} AND mp.DATA_MVTO >= :desde
+				 WHERE mp.TIPO = 'F' AND COALESCE(mp.CANCELADA, 'N') = 'N' AND ${NOTA_DE_VENDA()}${fNf} AND mp.DATA_MVTO >= :desde
 				 GROUP BY mp.PRODUTO ORDER BY valor DESC LIMIT 10`, r),
 			consultar(`SELECT nf.CODIGO codigo, nf.NUMERO_NF numero, TRIM(s.NOME) serie, nf.DATA_EMISSAO data, nf.TOTAL_NF valor
 				  FROM ${pri}.cad_nf nf LEFT JOIN ${pri}.series s ON s.CODIGO = nf.SERIE
-				 WHERE ${NOTA_DE_VENDA()} ORDER BY nf.DATA_EMISSAO DESC, nf.CODIGO DESC LIMIT 8`, r),
-			consultar(`SELECT COUNT(*) notas, COALESCE(SUM(nf.TOTAL_NF), 0) valor FROM ${pri}.cad_nf nf WHERE ${NOTA_DE_VENDA()} AND nf.DATA_EMISSAO >= :desde`, r),
+				 WHERE ${NOTA_DE_VENDA()}${fNf} ORDER BY nf.DATA_EMISSAO DESC, nf.CODIGO DESC LIMIT 8`, r),
+			consultar(`SELECT COUNT(*) notas, COALESCE(SUM(nf.TOTAL_NF), 0) valor FROM ${pri}.cad_nf nf WHERE ${NOTA_DE_VENDA()}${fNf} AND nf.DATA_EMISSAO >= :desde`, r),
+			// A receber e vencidos com as regras do Contas a receber (mesma consulta da prévia) e as empresas liberadas
+			acesso.permitido
+				? consultar(`SELECT COALESCE(SUM(cr.VALOR), 0) a_receber, COUNT(*) titulos,
+				       COALESCE(SUM(IF(cr.VENCIMENTO < CURDATE(), cr.VALOR, 0)), 0) vencido, COALESCE(SUM(cr.VENCIMENTO < CURDATE()), 0) titulos_vencidos,
+				       MIN(IF(cr.VENCIMENTO < CURDATE(), cr.VENCIMENTO, NULL)) vencido_desde
+				  FROM ${bancoEmpresa.banco('financeiro')}.ct_receb cr
+				 WHERE cr.CLIENTE = :cliente AND (cr.DATA_PGTO IS NULL OR cr.DATA_PGTO <= '1900-01-01') AND IFNULL(cr.AGRUP_DESTINO, 0) = 0${receber.condicaoAcesso(acesso, 'cr')}${fCr}`, r)
+				: Promise.resolve(null),
 		]);
 		const meses = [];
 		for (let i = 0; i < 12; i++) {
@@ -114,9 +131,17 @@ module.exports.posicao = async function (req, res) {
 			meses.push({ mes: chave, notas: m ? n(m.notas) : 0, valor: m ? r2(m.valor) : 0 });
 		}
 		const grupo = (g) => { const a = abertos.find((x) => x.grupo === g); return { quantidade: a ? n(a.quantidade) : 0, valor: a ? r2(a.valor) : 0 }; };
+		const f = titulos && titulos[0];
 		res.json({
 			desde,
+			// null = todas as empresas; senão, os códigos das liberadas (a tela avisa que os números são só delas)
+			filiais: liberadas,
 			compras_12_meses: { notas: n(totais.notas), valor: r2(totais.valor), ticket: n(totais.notas) ? r2(n(totais.valor) / n(totais.notas)) : 0 },
+			ultima_compra: notas.length ? { data: dataIso(notas[0].data), valor: r2(notas[0].valor) } : null,
+			financeiro: f ? {
+				a_receber: r2(f.a_receber), titulos: n(f.titulos), vencido: r2(f.vencido), titulos_vencidos: n(f.titulos_vencidos),
+				vencido_desde: dataIso(f.vencido_desde), credito: r2(c.credito), credito_liberado: r2(c.credito_liberado), so_os_seus: acesso.restritoAoProprio,
+			} : { bloqueado: true },
 			mensal: meses,
 			em_aberto: { pedidos: grupo('pedidos'), orcamentos: grupo('orcamentos'), os: grupo('os') },
 			produtos: produtos.map((p) => ({ produto: p.produto, descricao: p.descricao || `Produto ${p.produto}`, quantidade: n(p.quantidade), unidade: p.unidade || '', valor: r2(p.valor), ultima: dataIso(p.ultima) })),
