@@ -395,6 +395,7 @@ async function conferirDescontoVendedor(req, { efetivo, orcamento = 0, produtos 
 	const comPreco = (i) => ({ ...i, preco: i.preco || precos.get(i) });
 	const r = descontoVendedor.excedidos(limite.limite, { produtos: produtos.map(comPreco), servicos: servicos.map(comPreco) });
 	if (!r.itens.length) return null;
+	await nomesDosItens(r.itens, transaction);
 	const lida = descontoVendedor.ler(autorizacao, { usuario: req.userId, orcamento });
 	const vale = lida && Number(lida.m) + 1e-9 >= r.maior;
 	return {
@@ -402,6 +403,22 @@ async function conferirDescontoVendedor(req, { efetivo, orcamento = 0, produtos 
 		autorizacao: vale ? { autorizador: lida.sa, perc: Number(lida.m) } : null,
 		precisa: !!finalizar && !vale,
 	};
+}
+
+/** Descrição de cada item acima do limite (produto: cad_prod; serviço: cad_serv.APLICACAO), para a janela e as mensagens. */
+async function nomesDosItens(itens, transaction) {
+	const buscar = async (tipo, sql) => {
+		const codigos = [...new Set(itens.filter((i) => i.tipo === tipo).map((i) => i.codigo))];
+		if (!codigos.length) return new Map();
+		const linhas = await consultar(sql, { codigos }, transaction).catch(() => []);
+		return new Map((linhas || []).map((l) => [Number(l.c), String(l.d || '').trim()]));
+	};
+	const produtos = await buscar('produto', `SELECT CODIGO c, TRIM(DESCRICAO) d FROM ${P()}_publico.cad_prod WHERE CODIGO IN (:codigos)`);
+	const servicos = await buscar('servico', `SELECT CODIGO c, TRIM(APLICACAO) d FROM ${P()}_publico.cad_serv WHERE CODIGO IN (:codigos)`);
+	for (const i of itens) {
+		const nome = (i.tipo === 'servico' ? servicos : produtos).get(i.codigo);
+		if (nome) i.descricao = nome;
+	}
 }
 
 /** 422 da finalização sem autorização: a tela pede o usuário e a senha de quem autoriza e grava de novo. */

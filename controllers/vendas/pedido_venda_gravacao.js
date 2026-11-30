@@ -22,6 +22,11 @@ const pedidoVersao = require('../../services/vendas/pedido_versao');
  *   PUT  /pedidos_venda/:id    altera — em aberto (EA) tudo, com 017.06; pedido aprovado (AI/AP) só os dados gerais,
  *                              com 019.05 (itens e pagamento só estornando: produtos, serviços ou parcelas no corpo = 409);
  *                              faturado, baixado, cancelado ou reprovado não.
+ *   POST /pedidos_venda/:id/aprovar   "Finalizar (converter em pedido)" da grid e da visualização (017.11): a mesma
+ *                              rotina do PUT com "finalizar" e sem mudar nada do registro (finalizar() abaixo), com as
+ *                              mesmas conferências do "Salvar e finalizar" (transação, parcelas × total, desconto máximo
+ *                              do vendedor com a autorização, preço mínimo, regras dos parâmetros) e o recálculo dos
+ *                              impostos. Não exige 017.06 (como a finalização da consulta do desktop).
  *
  * Alteração simultânea (decisões de 16/11/2026): o GET devolve `versao` (services/vendas/pedido_versao.js) e o PUT
  * pode trazê-la. Com ela, a API confere antes e de novo dentro da transação, com a linha de cad_orca travada
@@ -581,9 +586,23 @@ function regrasParcelasContrato(parcelas, total, proporcional, erros) {
 	if (msg) erros.push(msg);
 }
 
-function erro422(res, erros) {
+/**
+ * Impostos e total geral para conferir o pagamento. Ao finalizar, a conferência segue mesmo com pendências já
+ * encontradas (transação, preço, cadastro...), para a resposta trazer todas numa lista só "Corrija antes de finalizar";
+ * nesse caso uma falha do cálculo (consequência das pendências) não vira erro novo: devolve null e ficam as que já havia.
+ */
+async function impostosParaConferir(req, dados, erros) {
+	if (!erros.length) return calcularImpostos(req, dados);
+	try {
+		return await calcularImpostos(req, dados);
+	} catch (e) {
+		return null;
+	}
+}
+
+function erro422(res, erros, verbo = 'salvar') {
 	const lista = [...new Set(erros)];
-	return res.status(422).json({ message: `Corrija antes de salvar:<br>• ${lista.join('<br>• ')}`, erros: lista });
+	return res.status(422).json({ message: `Corrija antes de ${verbo}:<br>• ${lista.join('<br>• ')}`, erros: lista });
 }
 
 /** Cabeçalho do corpo (só as chaves permitidas que vierem). */
@@ -666,7 +685,8 @@ module.exports.criar = async function (req, res) {
 		await regrasVenda.validar(req, { efetivo: cab, os, produtos, servicos, clienteMudou: true }, erros);
 		// Produto bloqueado para recálculo de preço não entra (como o desktop; services/precos/bloqueio.js)
 		erros.push(...await servicoPrecos.bloqueio.conferir(produtos.map((p) => p.produto)));
-		if (erros.length) return erro422(res, erros);
+		// Finalizar com pendências: segue até a conferência do pagamento (nada é gravado) para listar todas de uma vez
+		if (erros.length && !finalizar) return erro422(res, erros);
 
 		const quando = agora();
 		const usuario = Number(req.userId) || 0;
@@ -677,7 +697,8 @@ module.exports.criar = async function (req, res) {
 		let descVendedor = null;
 		const codigo = await db_principal.transaction(async (transaction) => {
 			// Impostos recalculados pela API (os do corpo são ignorados) e o total geral pela fórmula do desktop
-			const imp = await calcularImpostos(req, { efetivo: cab, produtos, servicos, fiscal, transaction });
+			const imp = await impostosParaConferir(req, { efetivo: cab, produtos, servicos, fiscal, transaction }, erros);
+			if (!imp) throw Object.assign(new Error('validacao'), { erros });
 			t = { ...totais(produtos, servicos), TOTAL_GERAL: imp.totalGeral };
 			validarPagamento({ finalizar, os, contrato, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO }, erros);
 			if (contrato) regrasParcelasContrato(parcelas, t.TOTAL_GERAL, regrasDoContrato.proporcional, erros);
@@ -708,7 +729,7 @@ module.exports.criar = async function (req, res) {
 			if (e.autorizacao) return { autorizacao: e.autorizacao };
 			throw e;
 		});
-		if (codigo.erros) return erro422(res, codigo.erros);
+		if (codigo.erros) return erro422(res, codigo.erros, finalizar ? 'finalizar' : 'salvar');
 		if (codigo.autorizacao) return precosVenda.pedirAutorizacao(res, codigo.autorizacao);
 		const textosDesc = precosVenda.textosDescontoVendedor(descVendedor);
 
@@ -756,10 +777,18 @@ async function registrarStatus(codigo, status, descricao, usuario, quando, trans
 	});
 }
 
-/** PUT /pedidos_venda/:id — altera (em aberto: tudo; pedido aprovado: só dados gerais). */
-module.exports.alterar = async function (req, res) {
+/**
+ * PUT /pedidos_venda/:id — altera (em aberto: tudo; pedido aprovado: só dados gerais).
+ * Com somenteFinalizar (POST /pedidos_venda/:id/aprovar, "Finalizar" da grid): o corpo vale só pela autorização do
+ * desconto do vendedor e pela versão; nada do registro muda além da situação, das datas do pedido e dos impostos/totais
+ * recalculados — as mesmas conferências e efeitos do "Salvar e finalizar".
+ */
+async function alterarOuFinalizar(req, res, { somenteFinalizar = false } = {}) {
 	try {
-		const corpo = req.body || {};
+		const recebido = req.body || {};
+		const corpo = somenteFinalizar
+			? { finalizar: true, autorizacao_desconto: recebido.autorizacao_desconto, versao: recebido.versao }
+			: recebido;
 		const origem = marcarOrigem(req);
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 		const finalizar = corpo.finalizar === true || corpo.finalizar === 'S';
@@ -779,6 +808,9 @@ module.exports.alterar = async function (req, res) {
 		const conflito = await pedidoVersao.conferir(codigo, versaoCliente, { nome: nomeReg });
 		if (conflito) return res.status(409).json(conflito);
 
+		if (somenteFinalizar && !aberto) {
+			return res.status(409).json({ codigo: 'situacao', situacao: r.situacao, message: `Não é possível finalizar: ${nomeReg.toLowerCase()} está ${String(SITUACOES[r.situacao] || r.situacao).toLowerCase()}. Atualize a tela.` });
+		}
 		if (!aberto && !aprovado) {
 			return res.status(409).json({ codigo: 'situacao', situacao: r.situacao, message: `${nomeReg} está ${String(SITUACOES[r.situacao] || r.situacao).toLowerCase()} e não pode ser alterado.` });
 		}
@@ -789,7 +821,8 @@ module.exports.alterar = async function (req, res) {
 				message: `${nomeReg} já é um pedido aprovado: produtos, serviços e parcelas só mudam estornando o pedido. Nada foi gravado.`,
 			});
 		}
-		if (aberto && !(await pode(PERMISSAO.alterar, req))) return semPermissao(res, 'alterar orçamentos e ordens de serviço', PERMISSAO.alterar);
+		// Finalizar pela grid/visualização: só a 017.11 (o registro não é editado), como a finalização da consulta do desktop
+		if (aberto && !somenteFinalizar && !(await pode(PERMISSAO.alterar, req))) return semPermissao(res, 'alterar orçamentos e ordens de serviço', PERMISSAO.alterar);
 		if (aprovado && !(await pode(PERMISSAO.alterar_pedido, req))) return semPermissao(res, 'alterar pedidos de venda', PERMISSAO.alterar_pedido);
 		if (finalizar && (!aberto || !(await pode(PERMISSAO.aprovar, req)))) {
 			if (!aberto) return res.status(409).json({ message: `${nomeReg} já está aprovado.` });
@@ -833,7 +866,9 @@ module.exports.alterar = async function (req, res) {
 		}
 		// Transação, presença e consumidor final (etapa 6C): só em aberto; pedido aprovado não recalcula impostos (decisão 17)
 		const fiscal = aprovado ? null : await resolverFiscal(req, { corpo, filial: cab.FILIAL ?? gravado.FILIAL, gravado, finalizar }, erros);
-		if (erros.length) return erro422(res, erros);
+		// Finalizar com pendências: segue até a conferência do pagamento, dentro da transação e sem gravar nada, para a
+		// resposta listar todas de uma vez (antes a falta da transação escondia as parcelas, e eram duas rodadas)
+		if (erros.length && !(finalizar && aberto)) return erro422(res, erros, finalizar ? 'finalizar' : 'salvar');
 		const avisoFrete = aprovado && cab.FRETE !== undefined && String(cab.FRETE) !== String(gravado.FRETE || '')
 			? 'A modalidade do frete mudou, mas os impostos do pedido aprovado não são recalculados (para recalcular, estorne o pedido).' : '';
 
@@ -863,13 +898,14 @@ module.exports.alterar = async function (req, res) {
 			// Unitário (017.61), tabela (017.36) e mínimo (017.14 ou liberação) nos itens que vieram e mudaram (todos, se o
 			// cliente, a forma ou a tabela mudou); os já gravados sem mudança continuam como estão
 			liberacoes = precosVenda.conferirItens(req, precosConf, { produtos: listas.produtos ? produtos : [], servicos: listas.servicos ? servicos : [] }, erros);
-			if (erros.length) return { status: 422 };
+			if (erros.length && !finalizar) return { status: 422 };
 			const [despesas] = await consultar(`
 				SELECT VALOR_FRETE, VALOR_SEGURO, OUTRAS_DESPESAS, ADIC_FINANCEIRO, FORMA_PAGAMENTO, FILIAL, CLIENTE, FRETE, TRIBUTOS,
 				       SUBTR_IRRF, SUBTR_INSS, SUBTR_CSLL, TRANSACAO, CONSUMIDOR_FINAL, INDICADOR_PRESENCA
 				  FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo }, transaction);
 			// Impostos recalculados com o que fica gravado (o enviado sobre o gravado); os do corpo são ignorados
-			const imp = await calcularImpostos(req, { efetivo: { ...despesas, ...cab }, produtos, servicos, fiscal, gravado: despesas, transaction });
+			const imp = await impostosParaConferir(req, { efetivo: { ...despesas, ...cab }, produtos, servicos, fiscal, gravado: despesas, transaction }, erros);
+			if (!imp) return { status: 422 };
 			const t = { ...totais(produtos, servicos), TOTAL_GERAL: imp.totalGeral };
 			const parcelas = listas.parcelas || gravadas.parcelas;
 			validarPagamento({ finalizar, os, contrato, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO ?? despesas.FORMA_PAGAMENTO }, erros);
@@ -899,7 +935,7 @@ module.exports.alterar = async function (req, res) {
 			return { status: 422 };
 		});
 		if (resultado.status === 422 && resultado.autorizacao) return precosVenda.pedirAutorizacao(res, resultado.autorizacao);
-		if (resultado.status === 422) return erro422(res, erros);
+		if (resultado.status === 422) return erro422(res, erros, finalizar ? 'finalizar' : 'salvar');
 		if (resultado.status !== 200) return res.status(resultado.status).json(resultado.corpo || { message: resultado.message });
 		const textosDesc = precosVenda.textosDescontoVendedor(descVendedor);
 		const aviso = [avisoFrete, textosDesc.aviso].filter(Boolean).join(' ');
@@ -907,19 +943,31 @@ module.exports.alterar = async function (req, res) {
 		const depois = await resumoParaLog(codigo);
 		await auditoria.registrar(req, {
 			...LOG, rotulos: { ...LOG.rotulos, ...ROTULOS }, entidade: entidade({ ...r, situacao: resultado.situacao, data_pedido: finalizar ? quando.data : r.data_pedido }),
-			registroId: codigo, acao: 'A', antes, depois, descricao: `nº ${codigo}${finalizar ? ' alterado e finalizado' : ''} pelo ${origem.nome}${textoLiberacoes(liberacoes)}${textosDesc.log}`,
+			registroId: codigo, acao: 'A', antes, depois,
+			descricao: `nº ${codigo}${somenteFinalizar ? ' finalizado (convertido em pedido)' : finalizar ? ' alterado e finalizado' : ''} pelo ${origem.nome}${textoLiberacoes(liberacoes)}${textosDesc.log}`,
 		});
+		// "Ordem de serviço 12 finalizada: virou pedido." / "Orçamento 10 salvo e finalizado."
+		const feminino = nomeReg.startsWith('Ordem');
+		const mensagem = somenteFinalizar
+			? `${nomeReg} finalizad${feminino ? 'a' : 'o'}: agora é o pedido ${codigo}.`
+			: `${nomeReg} salvo${finalizar ? ' e finalizado' : ''}.`;
 		res.json({
-			message: `${nomeReg} salvo${finalizar ? ' e finalizado' : ''}.${aviso ? ` ${aviso}` : ''}`, codigo, situacao: resultado.situacao,
+			message: `${mensagem}${aviso ? ` ${aviso}` : ''}`, codigo, situacao: resultado.situacao,
 			total_geral: resultado.total_geral, avisos_impostos: resultado.avisos_impostos || [], ...(aviso ? { aviso } : {}),
 			// Versão nova: quem continua na tela pode salvar de novo sem recarregar
 			versao: (await pedidoVersao.calcular(codigo).catch(() => null) || {}).versao || null,
 		});
 	} catch (erro) {
-		console.error('Erro ao alterar registro de venda:', erro);
-		res.status(500).json({ message: 'Erro ao salvar. Nada foi gravado; os dados continuam na tela.' });
+		console.error(`Erro ao ${somenteFinalizar ? 'finalizar' : 'alterar'} registro de venda:`, erro);
+		if (!res.headersSent) {
+			res.status(500).json({ message: somenteFinalizar ? 'Erro ao finalizar. Nada foi gravado.' : 'Erro ao salvar. Nada foi gravado; os dados continuam na tela.' });
+		}
 	}
-};
+}
+
+module.exports.alterar = (req, res) => alterarOuFinalizar(req, res);
+/** POST /pedidos_venda/:id/aprovar — "Finalizar (converter em pedido)" pela grid ou pela visualização. */
+module.exports.finalizar = (req, res) => alterarOuFinalizar(req, res, { somenteFinalizar: true });
 
 /** Itens, parcelas e dados gravados (para recalcular quando o corpo não traz alguma lista). */
 async function itensGravados(codigo, transaction) {

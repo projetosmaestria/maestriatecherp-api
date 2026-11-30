@@ -280,6 +280,8 @@ module.exports.index = async function (req, res) {
 			       c.VENDEDOR AS vendedor_codigo, ${nomeColaborador('v')} AS vendedor_nome,
 			       c.STATUS AS status_codigo, st.DESCRICAO AS status_nome, st.COR AS status_cor,
 			       NULLIF(TRIM(c.ID_INTERNA), '') AS id_interna, tp.TIPO AS tipo_pedido_nome, tos.DESCRICAO AS tipo_os_nome,
+			       IF(c.DESTACAR = 'S', 'S', 'N') AS destacar, IF(c.PRONTA_ENTREGA = 'S', 'S', 'N') AS pronta_entrega,
+			       ${dataSql('c.DATA_APROV', 'data_aprovacao')},
 			       (SELECT COUNT(*) FROM ${P()}_principal.pro_orca p WHERE p.ORCAMENTO = c.CODIGO) AS itens,
 			       (SELECT COUNT(*) FROM ${P()}_principal.ser_orca s WHERE s.ORCAMENTO = c.CODIGO) AS servicos
 			       ${extrasContrato}
@@ -304,6 +306,8 @@ module.exports.index = async function (req, res) {
 				total_produtos: numero(l.total_produtos), total_servicos: numero(l.total_servicos), total_geral: numero(l.total_geral),
 				itens: Number(l.itens), servicos: Number(l.servicos),
 				dias_em_aberto: l.situacao === 'EA' && l.data_cadastro > '1900-01-01' && tela !== 'contratos' ? diasEntre(l.data_cadastro, hoje) : null,
+				// "Aprovado pelo cliente" (017.26): orçamento/OS em aberto com a data da aprovação marcada
+				aprovado_cliente: l.situacao === 'EA' && !!l.data_aprovacao && tela !== 'contratos' ? 'S' : 'N',
 				...(tela === 'contratos' ? require('../../services/vendas/contrato_vigencia').linha(l, hoje) : {}),
 			})),
 			permissoes: await permissoesDoUsuario(req),
@@ -380,9 +384,10 @@ async function gravarObservacao(codigo, usuario, texto, quando, transaction) {
 /**
  * Ações de situação. Cada uma: de quais situações parte, para qual vai, a permissão, se exige motivo e o
  * texto gravado em obs_orc (mesmo formato do desktop: "Motivo do estorno : ...").
+ * "Finalizar (converter em pedido)" (POST /:id/aprovar) não está aqui: usa a rotina do "Salvar e finalizar"
+ * (pedido_venda_gravacao.js finalizar), com as mesmas conferências (transação, parcelas, desconto do vendedor...).
  */
 const ACOES = {
-	aprovar: { de: ['EA'], para: 'AI', permissao: PERMISSAO.aprovar, verbo: 'aprovar', feito: 'aprovado' },
 	reprovar: { de: ['EA'], para: 'RE', permissao: PERMISSAO.reprovar, verbo: 'reprovar', feito: 'reprovado', motivo: 'Motivo da reprovação' },
 	estornar: { de: ['AI', 'AP'], para: 'EA', permissao: PERMISSAO.estornar, verbo: 'estornar', feito: 'estornado', motivo: 'Motivo do estorno' },
 	cancelar: { de: ['AI', 'AP'], para: 'CA', permissao: PERMISSAO.cancelar, verbo: 'cancelar', feito: 'cancelado', motivo: 'Motivo do cancelamento' },
@@ -418,9 +423,6 @@ async function mudarSituacao(req, res, nome) {
 		if (!acao.de.includes(r.situacao)) {
 			return { status: 409, message: `Não é possível ${acao.verbo}: ${nomeReg.toLowerCase()} está ${String(SITUACOES[r.situacao] || r.situacao).toLowerCase()}. Atualize a tela.` };
 		}
-		if (nome === 'aprovar' && !Number(r.linhas)) {
-			return { status: 422, message: `Não é possível aprovar: ${nomeReg.toLowerCase()} não tem produtos nem serviços.` };
-		}
 		if ((nome === 'estornar' || nome === 'cancelar') && numero(r.faturado) > 0) {
 			return { status: 409, message: `Não é possível ${acao.verbo}: o pedido ${codigo} já tem itens ou parcelas faturados. Cancele ou devolva a nota fiscal antes.` };
 		}
@@ -444,7 +446,6 @@ async function mudarSituacao(req, res, nome) {
 		antes = r;
 
 		const sets = ['SITUACAO = :para'];
-		if (nome === 'aprovar') sets.push('DATA_PEDIDO = :data', 'HORA_PEDIDO = :hora', 'DATA_APROV = :data', 'HORA_APROV = :hora');
 		if (nome === 'cancelar') sets.push('DATA_CANCELAMENTO = :data');
 		await executar(`UPDATE ${P()}_principal.cad_orca SET ${sets.join(', ')} WHERE CODIGO = :codigo AND SITUACAO IN (:de)`,
 			{ para: acao.para, data: quando.data, hora: quando.hora, codigo, de: acao.de }, transaction);
@@ -457,7 +458,6 @@ async function mudarSituacao(req, res, nome) {
 	if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
 
 	const depois = { situacao: SITUACOES[acao.para], motivo };
-	if (nome === 'aprovar') Object.assign(depois, { data_pedido: dataBr(quando.data), data_aprovacao: dataBr(quando.data) });
 	if (nome === 'cancelar') depois.data_cancelamento = dataBr(quando.data);
 	await auditoria.registrar(req, {
 		...LOG, entidade: entidade(antes), registroId: codigo, acao: 'A',
@@ -469,7 +469,7 @@ async function mudarSituacao(req, res, nome) {
 		descricao: `nº ${codigo} ${acao.feito} pelo SAX Web${avisoSupervisor}`,
 	});
 	// Nome depois da ação (aprovado vira pedido; estornado volta a orçamento/OS), com a concordância de "ordem de serviço"
-	const nomeDepois = entidade({ ...antes, situacao: acao.para, data_pedido: nome === 'aprovar' ? quando.data : antes.data_pedido }).replace(' de venda', '');
+	const nomeDepois = entidade({ ...antes, situacao: acao.para }).replace(' de venda', '');
 	const feito = nomeDepois.startsWith('Ordem') ? acao.feito.replace(/o$/, 'a') : acao.feito;
 	res.json({ message: `${nomeDepois} ${codigo} ${feito}.`, codigo, situacao: acao.para });
 }
@@ -484,6 +484,9 @@ for (const nome of Object.keys(ACOES)) {
 		}
 	};
 }
+
+/** POST /pedidos_venda/:id/aprovar — "Finalizar (converter em pedido)": a rotina do "Salvar e finalizar". */
+module.exports.aprovar = (req, res) => require('./pedido_venda_gravacao').finalizar(req, res);
 
 /**
  * Troca o status (cad_orca.STATUS) com o registro em log_status no formato do desktop e a auditoria. Usada pela rota
@@ -656,7 +659,7 @@ module.exports.read = async function (req, res) {
 			       NULLIF(TRIM(c.ID_INTERNA), '') AS id_interna, c.SIT_SEPAR AS separacao,
 			       c.TRANSACAO AS transacao_codigo, TRIM(tr.NOME) AS transacao_nome, c.CONSUMIDOR_FINAL AS consumidor_final,
 			       c.INDICADOR_PRESENCA AS indicador_presenca_indice, c.TRIBUTOS AS tributos, c.VALOR_ICMS_REC AS icms_recolhido,
-			       c.VALOR_FCPST AS fcp_st,
+			       c.VALOR_FCPST AS fcp_st, IF(c.DESTACAR = 'S', 'S', 'N') AS destacar, IF(c.PRONTA_ENTREGA = 'S', 'S', 'N') AS pronta_entrega,
 			       CONVERT(c.OBSERVACOES USING latin1) AS observacoes
 			  FROM ${P()}_principal.cad_orca c
 			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = c.FILIAL
@@ -725,6 +728,9 @@ module.exports.read = async function (req, res) {
 			tipo_nome: TIPOS[c.tipo] || c.tipo,
 			entidade: entidade(c),
 			situacao_nome: SITUACOES[c.situacao] || c.situacao,
+			// "Aprovado pelo cliente" (017.26), para os selos da visualização como na prévia: só no orçamento/OS em aberto
+			// (no pedido a DATA_APROV é a da finalização)
+			aprovado_cliente_em: c.situacao === 'EA' && !ehContrato(c) ? (c.data_aprovacao || null) : null,
 			observacoes: String(c.observacoes || '').replace(/\0/g, '').trim(),
 			...Object.fromEntries(['total_produtos', 'total_servicos', 'desconto_produtos', 'desconto_servicos', 'frete', 'seguro', 'outras_despesas', 'ipi', 'icms_st', 'iss', 'total_geral', 'icms_recolhido', 'fcp_st']
 				.map((k) => [k, numero(c[k])])),

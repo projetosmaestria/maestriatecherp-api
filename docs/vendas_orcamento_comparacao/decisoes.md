@@ -95,3 +95,32 @@ oferecida quando o desconto possível é zero (aqui sempre que passar do mínimo
    "Acesso Negado", aviso abaixo do mínimo, liberação do supervisor (usuário e senha → `liberacao_preco`, código no
    item da gravação), tabela padrão do desktop e a troca da tabela com 017.36, reprecificação pela regra do item 4.
 
+
+## Ações rápidas do orçamento (itens de esforço pequeno, aprovados) — 29/11/2026
+
+Implementado (sem commit, ramo `tarefa/orcamento-acoes-rapidas` na API e no front):
+1. **"Finalizar (virar pedido)"** da grid, da prévia e da visualização (`POST /pedidos_venda/:id/aprovar`, nome do
+   desktop "Finalizar (converter em Pedido)"): a mesma rotina do `PUT` com `finalizar` (`pedido_venda_gravacao.js`
+   `finalizar()`), sem mudar o registro — itens, transação, parcelas × total, regras dos parâmetros, preço mínimo,
+   desconto máximo do vendedor (422 `autorizacao_desconto`; a tela pede a autorização e finaliza de novo) e o recálculo
+   dos impostos. Só a 017.11 (não a 017.06), como a consulta do desktop. O aviso "sem transação" da tela saiu: sem
+   transação a API recusa (422), como no "Salvar e finalizar".
+2. **Mais ações** (lista e prévia; permissão da fase no front e na API, auditoria): Destacar/Retirar destaque (017.43 /
+   019.24, `DESTACAR`, linha realçada na grid), Pronta-entrega (017.19 / 019.13), "Aprovado pelo cliente"/"Retirar
+   aprovação" (017.26, `DATA_APROV`/`HORA_APROV`, continua EA, log do desktop "APROVAÇÃO DE ORÇAMENTO DE VENDA - Cód.: N"
+   / "NÃO APROVAR DE ..."), Alterar vendedor também no orçamento/OS (019.37). Destacar e pronta-entrega valem também em
+   Pedidos (o desktop tem as duas ações lá, com 019.24/019.13).
+   **Diferença consciente do desktop:** o "Aprovar" do desktop (`TPedidoUtils.aprovar`) só grava `DATA_APROV` na OS; no
+   orçamento (TIPO 1/2) ele só grava o log. Na web a data vale também no orçamento (decisão aprovada), para o vendedor ver
+   e filtrar os aprovados pelo cliente; o desktop continua lendo a coluna só na OS.
+3. **Catálogos** (filtro avançado e colunas juntos): destacado, pronta-entrega, prioridade (Alta/Média/Baixa),
+   impresso, gerado no sistema/fora (orçamentos), com itens de contrato/cortesia/garantia (orçamentos e OS), lote de
+   orçamentos/pedidos (`LOTE_PED`), lote/série dos itens (`lotes_series_orca` + `lotes_series`) e aprovado pelo cliente
+   em (orçamentos e OS). Fora da tela de contratos.
+4. **Permissões**: XLSX/CSV dos orçamentos com 017.64 e PDF com 017.08 (o menu Exportar só fica bloqueado sem as duas;
+   Pedidos e OS continuam com 019.07/017.08 em tudo); excluir observação (`DELETE /pedidos_venda/:id/observacoes/:obs`)
+   com 017.25 / 019.22. **017.79 não foi aplicada ao "Histórico de status"**: no desktop a consulta do log de status é
+   livre e a 017.79 (019.36 nos pedidos) só abre a janela que move o status pelo log (`TFrmLogStatusOrdemServico`), que
+   a web não tem (a troca de status é o "Alterar status", 017.53).
+5. **Busca de cliente do lançamento**: o componente comum `helpers/buscas/cliente.js` (ampliado com `aoEditar`, o botão
+   "Alterar cadastro do cliente" no cartão, via `acaoItem` do `modal_busca.js`); `sales_modules/busca_cliente.js` saiu.

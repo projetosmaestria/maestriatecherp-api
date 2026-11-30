@@ -101,6 +101,10 @@ function colunasContrato() {
 }
 
 const ORIGENS = { 1: 'Orçamento', 2: 'Orçamento (gerado fora do sistema)', 3: 'Ordem de serviço' };
+// Orçamentos: "Gerado no sistema" (TIPO 1) e "Gerado fora do sistema" (TIPO 2), as caixas da consulta do desktop
+const GERADOS = { 1: 'Gerado no sistema', 2: 'Gerado fora do sistema' };
+// cad_orca.PRIORIDADE (enum '0','1','2'; nulo = média, o padrão do banco), como o combo da consulta do desktop
+const PRIORIDADES = { 0: 'Alta', 1: 'Média', 2: 'Baixa' };
 const FRETES = { C: 'Por conta do emitente (CIF)', F: 'Por conta do destinatário (FOB)', T: 'Por conta de terceiros', R: 'Próprio do remetente', D: 'Próprio do destinatário', S: 'Sem frete' };
 const SEPARACOES = { N: 'Não separado', P: 'Separado parcialmente', I: 'Separado' };
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
@@ -108,6 +112,17 @@ const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', '
 const casos = (coluna, mapa) => `CASE ${coluna} ${Object.entries(mapa).map(([v, t]) => `WHEN '${v}' THEN '${t}'`).join(' ')} ELSE NULL END`;
 const dataSql = (coluna) => `IF(${coluna} > '1900-01-01', DATE_FORMAT(${coluna}, '%Y-%m-%d'), NULL)`;
 const nomeColaborador = (coluna) => `(SELECT COALESCE(NULLIF(TRIM(t.NOME), ''), t.APELIDO) FROM ${P()}_publico.cad_vend t WHERE t.CODIGO = ${coluna} AND ${coluna} > 0)`;
+
+/*
+ * Campos da consulta do desktop (ORCAMENTOS.pas ExibirDados: destaque, pronta-entrega, prioridade, impressos, gerado no
+ * sistema/fora, itens de contrato/cortesia/garantia, lote de pedidos, lote/série e o "aprovado" da OS) — os mesmos nos
+ * dois catálogos (filtro avançado e colunas da grid). Lote/série: lotes_series_orca + lotes_series, tabelas do desktop.
+ */
+const loteSerieSql = () => `(SELECT GROUP_CONCAT(DISTINCT NULLIF(TRIM(CONCAT_WS(' ', NULLIF(TRIM(ls.LOTE), ''), NULLIF(TRIM(ls.SERIE), ''))), '') SEPARATOR ', ')
+	FROM ${P()}_principal.lotes_series_orca lo JOIN ${P()}_publico.lotes_series ls ON ls.CODIGO = lo.LOTE_SERIE WHERE lo.ORCAMENTO = c.CODIGO)`;
+const ITENS_ESPECIAIS_SQL = "IF(c.COM_CONTRATO = 'S' OR c.COM_CORTESIA = 'S' OR c.COM_GARANTIA = 'S', 'S', 'N')";
+// Aprovado pelo cliente (017.26): data da aprovação do orçamento/OS ainda em aberto (no pedido a DATA_APROV é a da finalização)
+const APROVADO_CLIENTE_SQL = "IF(c.SITUACAO = 'EA', c.DATA_APROV, NULL)";
 
 const descricaoCrm = (tabela, coluna) => `(SELECT TRIM(x.descricao) FROM ${P()}_principal.${tabela} x WHERE x.id = ${coluna} AND ${coluna} > 0)`;
 
@@ -124,7 +139,8 @@ function campos(tela) {
 		// Identificação
 		codigo: { rotulo: 'Número', grupo: 'Identificação', tipo: 'numero', sql: 'c.CODIGO' },
 		id_interna: { rotulo: 'Identificação interna', grupo: 'Identificação', tipo: 'texto', sql: 'c.ID_INTERNA' },
-		tipo: pedidos ? { rotulo: 'Origem', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'c.TIPO' } : null,
+		tipo: pedidos ? { rotulo: 'Origem', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'c.TIPO' }
+			: tela === 'orcamentos' ? { rotulo: 'Gerado no sistema ou fora', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'c.TIPO' } : null,
 		situacao: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'c.SITUACAO' },
 		status: { rotulo: 'Status', grupo: 'Identificação', tipo: 'lista', sql: 'c.STATUS', semValor: '(c.STATUS = 0)' },
 		filial: { rotulo: 'Empresa', grupo: 'Identificação', tipo: 'lista', sql: 'c.FILIAL' },
@@ -137,6 +153,14 @@ function campos(tela) {
 		},
 		tipo_pedido: { rotulo: 'Tipo de pedido', grupo: 'Identificação', tipo: 'lista', sql: 'c.TIPO_PEDIDO', semValor: '(c.TIPO_PEDIDO = 0)' },
 		tipo_os: comOs ? { rotulo: 'Tipo de OS', grupo: 'Identificação', tipo: 'lista', sql: 'c.TIPO_OS', semValor: '(c.TIPO_OS = 0)' } : null,
+		destacar: { rotulo: 'Destacado', grupo: 'Identificação', tipo: 'sn', sql: "IF(c.DESTACAR = 'S', 'S', 'N')" },
+		prioridade: { rotulo: 'Prioridade', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: "COALESCE(c.PRIORIDADE, '1')" },
+		impresso: { rotulo: pedidos ? 'Pedido impresso' : 'Impresso', grupo: 'Identificação', tipo: 'sn', sql: "IF(c.IMPRESSO = 'S', 'S', 'N')" },
+		lote_pedido: { rotulo: pedidos ? 'Lote de pedidos' : 'Lote de orçamentos', grupo: 'Identificação', tipo: 'numero', sql: 'c.LOTE_PED' },
+		aprovado_cliente: !pedidos ? {
+			rotulo: 'Aprovado pelo cliente em', grupo: 'Identificação', tipo: 'data', sql: APROVADO_CLIENTE_SQL,
+			ajuda: 'Orçamentos e OS em aberto marcados como aprovados pelo cliente (Mais ações > Aprovado pelo cliente). "Com data" = aprovados; "sem data" = ainda não.',
+		} : null,
 
 		// Cliente
 		cliente: { rotulo: 'Cliente', grupo: 'Cliente', tipo: 'lista', sql: 'c.CLIENTE', busca: { endpoint: '/cliente/', titulo: 'Selecionar cliente' } },
@@ -172,6 +196,8 @@ function campos(tela) {
 		itens: { rotulo: 'Quantidade de itens (produtos)', grupo: 'Produtos e serviços', tipo: 'numero', sql: `(SELECT COUNT(*) FROM ${prin}.pro_orca po WHERE po.ORCAMENTO = c.CODIGO)` },
 		servicos: { rotulo: 'Quantidade de serviços', grupo: 'Produtos e serviços', tipo: 'numero', sql: `(SELECT COUNT(*) FROM ${prin}.ser_orca so WHERE so.ORCAMENTO = c.CODIGO)` },
 		sit_separ: pedidos ? { rotulo: 'Separação', grupo: 'Produtos e serviços', tipo: 'lista', valorTexto: true, sql: "COALESCE(NULLIF(c.SIT_SEPAR, ''), 'N')" } : null,
+		itens_especiais: !pedidos ? { rotulo: 'Com itens de contrato, cortesia ou garantia', grupo: 'Produtos e serviços', tipo: 'sn', sql: ITENS_ESPECIAIS_SQL } : null,
+		lote_serie: { rotulo: 'Lote/série dos itens', grupo: 'Produtos e serviços', tipo: 'texto', sql: loteSerieSql() },
 
 		// Valores
 		total_geral: { rotulo: 'Total geral', grupo: 'Valores', tipo: 'numero', unidade: 'R$', sql: 'c.TOTAL_GERAL' },
@@ -184,6 +210,7 @@ function campos(tela) {
 		forma_pagamento: { rotulo: 'Forma de pagamento', grupo: 'Pagamento e entrega', tipo: 'lista', sql: 'c.FORMA_PAGAMENTO', semValor: '(c.FORMA_PAGAMENTO = 0)' },
 		qtde_parcelas: { rotulo: 'Quantidade de parcelas', grupo: 'Pagamento e entrega', tipo: 'numero', sql: 'c.QTDE_PARCELAS' },
 		frete: { rotulo: 'Modalidade do frete', grupo: 'Pagamento e entrega', tipo: 'lista', valorTexto: true, sql: 'c.FRETE' },
+		pronta_entrega: { rotulo: 'Pronta-entrega', grupo: 'Pagamento e entrega', tipo: 'sn', sql: "IF(c.PRONTA_ENTREGA = 'S', 'S', 'N')" },
 		observacoes: { rotulo: 'Observações', grupo: 'Pagamento e entrega', tipo: 'texto', sql: 'c.OBSERVACOES' },
 
 		// Datas
@@ -203,10 +230,16 @@ function campos(tela) {
 		data_cancelamento: { rotulo: 'Data do cancelamento', grupo: 'Datas', tipo: 'data', sql: 'c.DATA_CANCELAMENTO' },
 		...(contratos ? camposContrato() : {}),
 	};
-	// Contratos: sem os campos de OS, entrega e validade de orçamento
-	if (contratos) for (const k of ['tipo_os', 'tecnico_execucao', 'tecnico_orcamento', 'data_inicio', 'data_termino', 'data_validade', 'previsao_entrega', 'cidade_entrega', 'frete', 'valor_frete']) delete lista[k];
+	// Contratos: sem os campos de OS, entrega e validade de orçamento (nem os da consulta de orçamentos/pedidos)
+	if (contratos) {
+		for (const k of ['tipo_os', 'tecnico_execucao', 'tecnico_orcamento', 'data_inicio', 'data_termino', 'data_validade', 'previsao_entrega', 'cidade_entrega', 'frete', 'valor_frete',
+			...SO_ORCAMENTOS_PEDIDOS]) delete lista[k];
+	}
 	return Object.fromEntries(Object.entries(lista).filter(([, c]) => c));
 }
+
+// Campos e colunas da consulta de orçamentos/pedidos do desktop que a tela de contratos não usa
+const SO_ORCAMENTOS_PEDIDOS = ['destacar', 'prioridade', 'impresso', 'lote_pedido', 'aprovado_cliente', 'itens_especiais', 'lote_serie', 'pronta_entrega'];
 
 /*
  * Colunas da grid: as padrão são as da listagem original; as com `dado` já vêm no SELECT da listagem e as com `sql`
@@ -236,6 +269,12 @@ function colunas(tela) {
 		projeto: { rotulo: 'Projeto', grupo: 'Identificação', tipo: 'texto', sql: `(SELECT CONCAT(pj.ID_PROJETO, ' - ', TRIM(pj.DESCRICAO)) FROM ${P()}_publico.projeto pj WHERE pj.ID_PROJETO = COALESCE(NULLIF(c.ID_PROJETO, 0), c.PROJETO_SERVICO_ID) AND COALESCE(NULLIF(c.ID_PROJETO, 0), c.PROJETO_SERVICO_ID) > 0)` },
 		tipo_pedido: { rotulo: 'Tipo de pedido', grupo: 'Identificação', tipo: 'texto', dado: 'tipo_pedido_nome', ordem: false },
 		tipo_os: comOs ? { rotulo: 'Tipo de OS', grupo: 'Identificação', tipo: 'texto', dado: 'tipo_os_nome', ordem: false } : null,
+		gerado: tela === 'orcamentos' ? { rotulo: 'Gerado', grupo: 'Identificação', tipo: 'texto', sql: casos('c.TIPO', GERADOS) } : null,
+		destacar: { rotulo: 'Destacado', grupo: 'Identificação', tipo: 'sn', dado: 'destacar', ordem: false },
+		prioridade: { rotulo: 'Prioridade', grupo: 'Identificação', tipo: 'texto', sql: casos("COALESCE(c.PRIORIDADE, '1')", PRIORIDADES) },
+		impresso: { rotulo: pedidos ? 'Pedido impresso' : 'Impresso', grupo: 'Identificação', tipo: 'sn', sql: "IF(c.IMPRESSO = 'S', 'S', 'N')" },
+		lote_pedido: { rotulo: pedidos ? 'Lote de pedidos' : 'Lote de orçamentos', grupo: 'Identificação', tipo: 'numero', sql: 'NULLIF(c.LOTE_PED, 0)' },
+		aprovado_cliente: !pedidos ? { rotulo: 'Aprovado pelo cliente em', grupo: 'Identificação', tipo: 'data', sql: dataSql(APROVADO_CLIENTE_SQL) } : null,
 		cliente_documento: { rotulo: 'CPF/CNPJ', grupo: 'Cliente', tipo: 'texto', dado: 'cliente_documento', ordem: false },
 		cliente_cidade: { rotulo: 'Cidade/UF', grupo: 'Cliente', tipo: 'texto', sql: "NULLIF(CONCAT_WS('/', NULLIF(TRIM(cl.CIDADE), ''), NULLIF(TRIM(cl.ESTADO), '')), '')" },
 		cliente_telefone: { rotulo: 'Telefone', grupo: 'Cliente', tipo: 'telefone', dado: 'cliente_celular', ordem: false },
@@ -250,6 +289,11 @@ function colunas(tela) {
 		itens: { rotulo: 'Itens', grupo: 'Produtos e serviços', tipo: 'quantidade', dado: 'itens', ordem: 'itens' },
 		servicos: { rotulo: 'Serviços', grupo: 'Produtos e serviços', tipo: 'quantidade', dado: 'servicos', ordem: 'servicos' },
 		sit_separ: pedidos ? { rotulo: 'Separação', grupo: 'Produtos e serviços', tipo: 'texto', sql: casos("COALESCE(NULLIF(c.SIT_SEPAR, ''), 'N')", SEPARACOES) } : null,
+		itens_especiais: !pedidos ? {
+			rotulo: 'Itens de contrato, cortesia ou garantia', grupo: 'Produtos e serviços', tipo: 'texto',
+			sql: "NULLIF(CONCAT_WS(', ', IF(c.COM_CONTRATO = 'S', 'contrato', NULL), IF(c.COM_CORTESIA = 'S', 'cortesia', NULL), IF(c.COM_GARANTIA = 'S', 'garantia', NULL)), '')",
+		} : null,
+		lote_serie: { rotulo: 'Lote/série', grupo: 'Produtos e serviços', tipo: 'texto', sql: loteSerieSql(), ordem: false },
 		total_produtos: { rotulo: 'Total dos produtos', grupo: 'Valores', tipo: 'moeda', dado: 'total_produtos', ordem: 'total_produtos' },
 		total_servicos: { rotulo: 'Total dos serviços', grupo: 'Valores', tipo: 'moeda', dado: 'total_servicos', ordem: 'total_servicos' },
 		desconto: { rotulo: 'Desconto', grupo: 'Valores', tipo: 'moeda', sql: '(c.DESC_PROD + c.DESC_SERV)' },
@@ -260,6 +304,7 @@ function colunas(tela) {
 		},
 		qtde_parcelas: { rotulo: 'Parcelas', grupo: 'Pagamento e entrega', tipo: 'numero', sql: 'NULLIF(c.QTDE_PARCELAS, 0)' },
 		frete: { rotulo: 'Modalidade do frete', grupo: 'Pagamento e entrega', tipo: 'texto', sql: casos('c.FRETE', FRETES) },
+		pronta_entrega: { rotulo: 'Pronta-entrega', grupo: 'Pagamento e entrega', tipo: 'sn', dado: 'pronta_entrega', ordem: false },
 		observacoes: { rotulo: 'Observações', grupo: 'Pagamento e entrega', tipo: 'texto', sql: "NULLIF(TRIM(CAST(LEFT(c.OBSERVACOES, 200) AS CHAR)), '')", ordem: false },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
 		data_pedido: pedidos ? { rotulo: 'Data do pedido', grupo: 'Datas', tipo: 'data', dado: 'data_pedido', ordem: 'data_pedido' } : null,
@@ -270,7 +315,8 @@ function colunas(tela) {
 	};
 	if (contratos) {
 		// Padrão da tela de contratos: nº, empresa, cliente (com o responsável financeiro), vigência, situação, status, vendedor, total, adendos
-		for (const k of ['tipo_os', 'tecnico_execucao', 'tecnico_orcamento', 'data_inicio', 'data_termino', 'data_validade', 'previsao_entrega', 'cidade_entrega', 'frete', 'valor_frete', 'dias_em_aberto']) delete lista[k];
+		for (const k of ['tipo_os', 'tecnico_execucao', 'tecnico_orcamento', 'data_inicio', 'data_termino', 'data_validade', 'previsao_entrega', 'cidade_entrega', 'frete', 'valor_frete', 'dias_em_aberto',
+			...SO_ORCAMENTOS_PEDIDOS]) delete lista[k];
 		lista.cliente = { ...lista.cliente, tipo: 'cliente_contrato' };
 		lista.empresa = { ...lista.empresa, padrao: true };
 		lista.status = { ...lista.status, padrao: true };
@@ -324,7 +370,8 @@ async function opcoes(tela) {
 	]);
 	const doMapa = (mapa) => Object.entries(mapa).map(([valor, texto]) => ({ valor, texto }));
 	return {
-		tipo: doMapa(ORIGENS),
+		tipo: doMapa(tela === 'orcamentos' ? GERADOS : ORIGENS),
+		prioridade: doMapa(PRIORIDADES),
 		situacao: TELAS[tela].situacoes.map((s) => ({ valor: s, texto: SITUACOES[s] })),
 		status, filial: empresas, vendedor: colaboradores, tecnico_execucao: colaboradores, tecnico_orcamento: colaboradores,
 		tipo_pedido: tiposPedido, tipo_os: tiposOs, forma_pagamento: formas, grupo_produto: grupos,

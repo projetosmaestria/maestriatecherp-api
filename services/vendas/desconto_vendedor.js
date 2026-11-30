@@ -93,7 +93,7 @@ function ler(token, { usuario, orcamento = 0 }) {
 /** Percentual no formato brasileiro, sem zeros à direita (3 → "3", 2,5 → "2,5"). */
 const pct = (v) => arred2(v).toFixed(2).replace('.', ',').replace(/,?0+$/, '') || '0';
 
-/** Lista dos itens acima do limite para as mensagens ("produto 4 (item 1): 7,5%"). */
-const textoItens = (itens) => itens.map((i) => `${i.tipo === 'servico' ? 'serviço' : 'produto'} ${i.codigo}${i.sequencia ? ` (item ${i.sequencia})` : ''}: ${pct(i.desconto_perc)}%`).join('; ');
+/** Lista dos itens acima do limite para as mensagens ("produto 4 - Cimento (item 1): 7,5%"; a descrição, quando lida). */
+const textoItens = (itens) => itens.map((i) => `${i.tipo === 'servico' ? 'serviço' : 'produto'} ${i.codigo}${i.descricao ? ` - ${i.descricao}` : ''}${i.sequencia ? ` (item ${i.sequencia})` : ''}: ${pct(i.desconto_perc)}%`).join('; ');
 
 module.exports = { TIPO, parametro, descontoDoItem, excedidos, assinar, ler, pct, textoItens };
