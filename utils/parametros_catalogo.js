@@ -637,6 +637,19 @@ const VEICULOS_EMPRESA = {
 	DECIMAL_PROD_QTDE_COMPRAS: { ...PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS, ajuda: `${PRECOS_EMPRESA.DECIMAL_PROD_QTDE_COMPRAS.ajuda}${NA_OS_VEICULO}, é o número de casas da quantidade dos produtos e serviços; no SAX Web vale até 2 casas (o limite do campo no banco) e a empresa é a do login. (O SAX desktop mostra estas casas, mas grava só a parte inteira da quantidade.)` },
 };
 
+// Relatório de produtos pendentes (desktop VENDAS/RelProdVendidos.pas; Vendas > Relatórios gerenciais > Produtos pendentes
+// do SAX Web): parâmetros que a tela lê, cada um no nível em que o desktop grava
+const NOS_PENDENTES = ' No relatório de produtos pendentes';
+const PENDENTES_SISTEMA = {
+	DESCRICAO_IDENTIFICACAO_1: { ...PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_1, ajuda: `${PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_1.ajuda}${NOS_PENDENTES} (SAX desktop e SAX Web), é o nome da opção de código do produto (desktop) e da coluna e do campo do filtro avançado (SAX Web); em branco, "Identificação 1".` },
+	DESCRICAO_IDENTIFICACAO_2: { ...PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_2, ajuda: `${PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_2.ajuda}${NOS_PENDENTES} (SAX desktop e SAX Web), é o nome da opção de código do produto (desktop) e da coluna e do campo do filtro avançado (SAX Web); em branco, "Identificação 2".` },
+};
+const PENDENTES_EMPRESA = {
+	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NOS_PENDENTES} (SAX desktop e SAX Web), é o número de casas das quantidades pendente, estoque e atendida; em branco, vale a casa decimal da quantidade da empresa. No SAX Web vale a empresa do CNPJ do login (ou a primeira ativa).` },
+	DECIMAL_PROD_UNIT_VENDAS: { ...ETIQUETAS_EMPRESA.DECIMAL_PROD_UNIT_VENDAS, ajuda: `Casas decimais dos valores unitários (preços e custos) nas vendas desta empresa.${NOS_PENDENTES} (SAX desktop e SAX Web), é o número de casas do último custo; em branco, vale a casa decimal do valor unitário da empresa. No SAX Web vale a empresa do CNPJ do login (ou a primeira ativa).` },
+	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NOS_PENDENTES} (SAX desktop e SAX Web), com "Livraria" o filtro, a coluna e o campo de marca passam a se chamar "Editora/Marca".` },
+};
+
 // Relatório de pedidos por produto (VENDAS/PedidosProduto.pas do desktop; Vendas > Relatórios gerenciais > Pedidos por produto do SAX Web)
 const NOS_PEDIDOS_PRODUTO = ' No relatório de pedidos por produto';
 const PEDIDOS_PRODUTO_SISTEMA = {
@@ -711,6 +724,7 @@ const ASSUNTOS = {
 	lote_montagem: { rotulo: 'Estoque: lote de montagem', icone: 'fa-cubes', sistema: LOTE_MONTAGEM_SISTEMA, empresa: LOTE_MONTAGEM_EMPRESA },
 	conferencia_recebimento: { rotulo: 'Compras: conferência do recebimento', icone: 'fa-clipboard-check', sistema: CONFERENCIA_SISTEMA, empresa: CONFERENCIA_EMPRESA },
 	avaliacao_fornecedores: { rotulo: 'Compras: avaliação de fornecedores', icone: 'fa-star-half-alt', sistema: AVALIACAO_SISTEMA },
+	produtos_pendentes: { rotulo: 'Vendas: relatório de produtos pendentes', icone: 'fa-hourglass-half', sistema: PENDENTES_SISTEMA, empresa: PENDENTES_EMPRESA },
 	necessidade_compra: { rotulo: 'Compras: necessidade de compra', icone: 'fa-cart-arrow-down', sistema: NECESSIDADE_SISTEMA, empresa: NECESSIDADE_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },
