@@ -47,7 +47,7 @@ function de(ctx, q, extra = '') {
     return `
       FROM ${pri()}.cad_nf nf
       JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND ${dev.TRANSACAO()}
-      LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO${baseFat.juncao(ctx.base)}
+      LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO AND vn.SEQ = 1${baseFat.juncao(ctx.base)}
       LEFT JOIN ${pub()}.cad_clie c ON c.CODIGO = nf.CODIGO_CLI_FOR AND nf.CLI_FOR = 'C'
      WHERE nf.DATA_EMISSAO BETWEEN :ini AND :fim AND IFNULL(nf.CANCELADA, 'N') <> 'S'
        ${condicoes(ctx, 'vn.VENDEDOR', 'nf.FILIAL')}${filtro}${extra}`;

@@ -231,7 +231,7 @@ function base(ctx, q) {
       FROM ${pri()}.cad_nf nf
       JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND ${dev.TRANSACAO()}
       JOIN ${pri()}.mvto_produtos mp ON mp.CHAVE_MVTO = nf.CODIGO AND mp.TIPO = 'F' AND IFNULL(mp.CANCELADA, 'N') <> 'S'
-      LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO
+      LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO AND vn.SEQ = 1
       LEFT JOIN ${pub()}.cad_prod p ON p.CODIGO = mp.PRODUTO
       LEFT JOIN ${pub()}.cad_pmar m ON m.CODIGO = p.MARCA
       LEFT JOIN ${pub()}.cad_pgru g ON g.CODIGO = p.GRUPO

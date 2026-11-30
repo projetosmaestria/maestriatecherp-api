@@ -15,7 +15,7 @@ const dev = require('./devolucoes_bi');
  *   o desconto do item — TOTAL - VALOR_DESCONTO, como o relatório de venda/custo/lucro por produto do desktop —, sem
  *   serviços, frete, seguro, outras despesas e impostos; notas, ticket e clientes contam só as notas com produto.
  * Lucro = receita líquida (tudo: produtos e serviços menos descontos; produtos: os itens acima) menos o custo médio
- * dos itens (QUANTIDADE × CUSTO_MEDIO, como o CMV do DRE; em "tudo" também o dos serviços). Vendedor da nota: vend_nf.
+ * dos itens (QUANTIDADE × CUSTO_MEDIO, como o CMV do DRE; em "tudo" também o dos serviços). Vendedor da nota: o principal (vend_nf com SEQ 1, o mesmo cad_nf.VEND1): a venda compartilhada entra uma vez só, para o vendedor principal, em todos os painéis de vendas do CRM e BI.
  * Cada indicador vem comparado com o mesmo período do mês anterior e do ano anterior.
  * Devoluções de venda (devolucoes_bi.js: transação D/E, na data da devolução, como o relatório Vendas/Custos/Lucros
  * do desktop): descontadas do faturado, da receita e do custo; notas, ticket e clientes contam só as notas de venda;
@@ -92,7 +92,7 @@ function condicoes(ctx, colVendedor, colFilial) {
 const NOTAS = (ctx, itens = false) => `
       FROM ${pri()}.cad_nf nf
       JOIN ${pri()}.transacoes t ON t.CODIGO = nf.TRANSACAO AND t.FILIAL = nf.FILIAL AND ${dev.TRANSACAO()}
-      LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO${itens ? `
+      LEFT JOIN ${pri()}.vend_nf vn ON vn.COD_NF = nf.CODIGO AND vn.SEQ = 1${itens ? `
       JOIN ${pri()}.mvto_produtos mp ON mp.CHAVE_MVTO = nf.CODIGO AND mp.TIPO = 'F' AND ${dev.ITEM_DO_LADO()} AND IFNULL(mp.CANCELADA, 'N') <> 'S'` : ''}
      WHERE nf.DATA_EMISSAO BETWEEN :ini AND :fim AND IFNULL(nf.CANCELADA, 'N') <> 'S'${condicoes(ctx, 'vn.VENDEDOR', 'nf.FILIAL')}`;
 
