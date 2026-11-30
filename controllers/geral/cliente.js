@@ -19,6 +19,7 @@ const complemento = require('./cliente_complemento');
 const parametrosCliente = require('../../utils/parametros_cliente');
 const projuris = require('../../utils/projuris_campo');
 const xkeychatVinculos = require('../../services/integracao/xkeychat_vinculos');
+const filiais = require('../../utils/filiais_usuario');
 
 // Cadastros > Colaboradores > Configurar Permissões > Cadastros > Clientes > 001 - Cadastro
 const P = {
@@ -151,6 +152,8 @@ async function paraLog(cliente) {
 	dados.contatos = n.contatos.map((ct) => [ct.nome, ct.setor, ct.telefone || ct.celular, ct.ramal ? `ramal ${ct.ramal}` : '', ct.fax ? `fax ${ct.fax}` : '', ct.email, String(ct.data_nasc || '').slice(0, 10) > '1900-01-01' ? `nasc. ${String(ct.data_nasc).slice(0, 10).split('-').reverse().join('/')}` : '', ct.comprador === 'S' ? 'comprador' : '', ct.receber_catalogo === 'S' ? 'recebe catálogo' : '', ct.ativo === 'N' ? 'inativo' : ''].filter(Boolean).join(' · ')).sort().join('; ');
 	// Dados adicionais (fora do model) lidos do banco: condições comerciais, dados pessoais, referências...
 	Object.assign(dados, cadastro.paraLog({ ...c, ...await adicionais.ler(c.codigo) }, await cadastro.listasDoCliente(Number(helper.verificarDecodificarPk(c.codigo)))));
+	// Vínculos (transportadora, padrões, representante, CRM) com o nome, não só o código
+	await adicionais.nomesNoLog(dados);
 	Object.assign(dados, complemento.paraLog(await complemento.ler(Number(helper.verificarDecodificarPk(c.codigo)))));
 	dados.projuris_id = await lerProjuris(c.codigo);
 	dados.nao_receber_whatsapp = (await xkeychatVinculos.lerCliente(helper.verificarDecodificarPk(c.codigo))) === 'S' ? 'Sim' : 'Não';
@@ -268,9 +271,9 @@ async function conferirPermissoesEspeciais(req, res, dados, atual) {
 		const antes = atual ? await ClienteContato.count({ where: { cliente_id: Number(helper.verificarDecodificarPk(atual.codigo)) } }) : 0;
 		if (dados.contatos.length || antes) return semPermissao(res, 'alterar os contatos de clientes', 'Contatos (001.06)');
 	}
-	// Data de recadastro (001.25), % de desconto adicional financeiro (001.37) e empresa padrão liberada ao usuário
+	// Data de recadastro (001.25), % de desconto adicional financeiro (001.37), último contato (482.08) e empresa padrão liberada ao usuário
 	const regra = await adicionais.conferir(req, dados, atual);
-	if (regra) return regra.status === 403 ? semPermissao(res, regra.acao, regra.funcao) : res.status(regra.status).json({ message: regra.message });
+	if (regra) return regra.status === 403 && !regra.message ? semPermissao(res, regra.acao, regra.funcao) : res.status(regra.status).json({ message: regra.message });
 	return null;
 }
 
@@ -332,7 +335,9 @@ module.exports.read = async function (req, res) {
 		const codigoCliente = Number(helper.verificarDecodificarPk(cliente.codigo))
 		cliente.listas = await cadastro.listasDoCliente(codigoCliente)
 		Object.assign(cliente, await adicionais.lerTela(req, codigoCliente))
-		cliente.complemento = await complemento.ler(codigoCliente, req)
+		// Listas do desktop (sócios, avalistas...) em `complemento_listas`: `complemento` é o complemento do endereço
+		// (com o mesmo nome, a tela gravava "[object Object]" no endereço a cada alteração)
+		cliente.complemento_listas = await complemento.ler(codigoCliente, req)
 		cliente.projuris_id = await lerProjuris(codigoCliente)
 		cliente.nao_receber_whatsapp = await xkeychatVinculos.lerCliente(codigoCliente)
 		cliente.data_nasc = /^\d{4}-\d{2}-\d{2}/.test(String(cliente.data_nasc || '')) && String(cliente.data_nasc).slice(0, 10) > '1900-01-01' ? String(cliente.data_nasc).slice(0, 10) : ''
@@ -404,9 +409,22 @@ module.exports.resumo = async function (req, res) {
 		const avisoUltimaCompra = ctxCompras.verData
 			? avisoPermissao('ver a última compra de clientes de outros vendedores', PERMISSAO_ULTIMA_COMPRA)
 			: avisoPermissao('consultar a data da última compra', PERMISSAO_ULTIMA_COMPRA_CONSULTAR)
-		const compras = verUltimaCompra
-			? { ultima: c.ultima_compra, valor_ultima: Number(c.valor_ult_compra) || 0, primeira: c.primeira_compra }
-			: { bloqueado: true, mensagem: avisoUltimaCompra }
+		// Movimento só das empresas (filiais) liberadas ao usuário (utils/filiais_usuario.js); supervisor e acesso restrito
+		// veem todas e ficam com as datas do cadastro. Com a visão limitada, a primeira e a última compra saem das notas
+		// dessas empresas pela regra única de utils/compras_cliente.js (a mesma do catálogo e da Reativação).
+		const liberadas = await filiais.permitidas(req)
+		let compras = { bloqueado: true, mensagem: avisoUltimaCompra }
+		if (verUltimaCompra && liberadas === null) {
+			compras = { ultima: c.ultima_compra, valor_ultima: Number(c.valor_ult_compra) || 0, primeira: c.primeira_compra }
+		} else if (verUltimaCompra) {
+			const regra = require('../../utils/compras_cliente')
+			const [u] = await publico.query(`
+				SELECT ${regra.dataIso('MAX(nf.DATA_EMISSAO)')} ultima, ${regra.dataIso('MIN(nf.DATA_EMISSAO)')} primeira,
+				       (SELECT nf.TOTAL_NF ${regra.DE(ctxCompras.filialNf)} AND nf.CODIGO_CLI_FOR = :codigo ORDER BY nf.DATA_EMISSAO DESC, nf.CODIGO DESC LIMIT 1) valor_ultima
+				  ${regra.DE(ctxCompras.filialNf)} AND nf.CODIGO_CLI_FOR = :codigo`,
+			{ replacements: { codigo }, type: QueryTypes.SELECT })
+			compras = { ultima: (u && u.ultima) || null, valor_ultima: Number(u && u.valor_ultima) || 0, primeira: (u && u.primeira) || null }
+		}
 
 		// Resumo financeiro com as regras do Contas a receber
 		const acesso = await require('../financeiro/contas_receber').acessoRecebimentos(req)
@@ -420,7 +438,7 @@ module.exports.resumo = async function (req, res) {
 				       COALESCE(SUM(IF(cr.VENCIMENTO < CURDATE(), cr.VALOR, 0)), 0) vencido, SUM(cr.VENCIMENTO < CURDATE()) titulos_vencidos,
 				       MIN(IF(cr.VENCIMENTO < CURDATE(), cr.VENCIMENTO, NULL)) vencido_desde
 				  FROM ${bancoEmpresa.banco('financeiro')}.ct_receb cr
-				 WHERE cr.CLIENTE = :codigo AND (cr.DATA_PGTO IS NULL OR cr.DATA_PGTO <= '1900-01-01') AND IFNULL(cr.AGRUP_DESTINO, 0) = 0${proprio}`,
+				 WHERE cr.CLIENTE = :codigo AND (cr.DATA_PGTO IS NULL OR cr.DATA_PGTO <= '1900-01-01') AND IFNULL(cr.AGRUP_DESTINO, 0) = 0${proprio}${await filiais.condicao(req, 'cr.FILIAL')}`,
 			{ replacements: { codigo, usuario: Number(req.userId) || 0 }, type: QueryTypes.SELECT })
 			financeiro = {
 				a_receber: Number(f.a_receber) || 0, titulos: Number(f.titulos) || 0, vencido: Number(f.vencido) || 0,
@@ -431,7 +449,8 @@ module.exports.resumo = async function (req, res) {
 			}
 		}
 		delete c.ultima_compra; delete c.valor_ult_compra; delete c.primeira_compra; delete c.credito; delete c.credito_liberado
-		res.json({ ...c, codigo: helper.verificarCodificarPk(c.codigo), vendedor_id: helper.verificarCodificarPk(c.vendedor_id), contato: contato || null, compras, financeiro })
+		// filiais: null = todas as empresas; senão, os códigos das liberadas (a prévia avisa que os números são só delas)
+		res.json({ ...c, codigo: helper.verificarCodificarPk(c.codigo), vendedor_id: helper.verificarCodificarPk(c.vendedor_id), contato: contato || null, compras, financeiro, filiais: liberadas })
 	} catch (erro) {
 		console.log(erro)
 		res.status(500).json({ message: 'Erro ao montar o resumo do cliente.' })

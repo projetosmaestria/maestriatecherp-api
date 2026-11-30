@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const estoqueUnidades = require('../../services/estoque/unidades');
+const filiais = require('../../utils/filiais_usuario');
 
 /*
  * Ações do menu "Mais ações" da listagem de clientes (as mesmas do menu de contexto da consulta de clientes do
@@ -127,7 +128,10 @@ module.exports.posicao = async function (req, res) {
 	}
 };
 
-/** GET /cliente/:id/compras?tipo=produtos|servicos&data_inicial=&data_final=&texto=&agrupar=1&offset=&limit= */
+/**
+ * GET /cliente/:id/compras?tipo=produtos|servicos&data_inicial=&data_final=&texto=&agrupar=1&offset=&limit=
+ * Só as notas das empresas (filiais) liberadas ao usuário (utils/filiais_usuario.js); `filiais` na resposta (null = todas).
+ */
 module.exports.compras = async function (req, res) {
 	try {
 		const servicos = req.query.tipo === 'servicos';
@@ -151,7 +155,7 @@ module.exports.compras = async function (req, res) {
 		const base = `FROM ${pri}.${servicos ? 'mvto_servicos' : 'mvto_produtos'} m
 			JOIN ${pri}.cad_nf nf ON nf.CODIGO = m.CHAVE_MVTO
 			LEFT JOIN ${cadastro}
-			WHERE ${servicos ? '' : "m.TIPO = 'F' AND "}COALESCE(m.CANCELADA, 'N') = 'N' AND ${NOTA_DE_VENDA()}${filtros.length ? ' AND ' + filtros.join(' AND ') : ''}`;
+			WHERE ${servicos ? '' : "m.TIPO = 'F' AND "}COALESCE(m.CANCELADA, 'N') = 'N' AND ${NOTA_DE_VENDA()}${await filiais.condicao(req, 'nf.FILIAL')}${filtros.length ? ' AND ' + filtros.join(' AND ') : ''}`;
 		const agrupar = req.query.agrupar === '1';
 		let total;
 		let linhas;
@@ -171,7 +175,7 @@ module.exports.compras = async function (req, res) {
 				${base} ORDER BY m.DATA_MVTO DESC, nf.CODIGO DESC LIMIT :limit OFFSET :offset`, r);
 		}
 		res.json({
-			total: n(total), agrupado: agrupar,
+			total: n(total), agrupado: agrupar, filiais: await filiais.permitidas(req),
 			data: linhas.map((l) => ({
 				...l, ...(l.quantidade_base !== undefined ? estoqueUnidades.camposItem(l) : {}), quantidade: n(l.quantidade), valor: r2(l.valor), unitario: l.unitario !== undefined ? n(l.unitario) : undefined,
 				desconto: l.desconto !== undefined ? r2(l.desconto) : undefined, ultimo_preco: l.ultimo_preco !== undefined ? n(l.ultimo_preco) : undefined,
