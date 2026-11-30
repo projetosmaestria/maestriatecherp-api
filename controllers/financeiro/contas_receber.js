@@ -442,11 +442,15 @@ module.exports.index = async function (req, res) {
     if (limit !== -1) { opcoes.offset = offset; opcoes.limit = limit > 0 ? limit : 100; }
 
     const [linhas, total] = await Promise.all([ContasReceber.findAll(opcoes), ContasReceber.count({ where })]);
-    const comp = await complementos(linhas);
+    // Cobrança registrada pelo SAX Web: situação do boleto no banco de cada título (só quando a empresa a usa)
+    const cobrancaFiltros = require("./cobranca_filtros");
+    const cobrancaRegistrada = await cobrancaFiltros.cobrancaRegistradaEmUso();
+    const [comp, bancos] = await Promise.all([complementos(linhas), cobrancaRegistrada ? cobrancaFiltros.boletosNoBanco(linhas.map((t) => t.codigo)) : new Map()]);
     res.json({
       total,
-      data: linhas.map((t) => formatarTitulo(t, comp)),
+      data: linhas.map((t) => (cobrancaRegistrada ? { ...formatarTitulo(t, comp), boleto_banco: cobrancaFiltros.boletoBanco(bancos.get(Number(t.codigo))) } : formatarTitulo(t, comp))),
       aviso,
+      cobranca_registrada: cobrancaRegistrada,
       // Parâmetro do sistema EXIBIR_NOME_CLI_FOR: R = razão social (nome) em destaque, F = nome fantasia (apelido)
       nome_exibido: (await parametroSistema("EXIBIR_NOME_CLI_FOR")) === "F" ? "F" : "R",
     });

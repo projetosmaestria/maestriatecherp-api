@@ -97,7 +97,15 @@ async function extras(t, codigos) {
 	const linhas = await b.consultar(`SELECT R.CODIGO AS codigo, R.CLIENTE AS cliente, COALESCE(NULLIF(TRIM(C.NOME), ''), TRIM(C.APELIDO)) AS cliente_nome,
 		IFNULL(R.RECEBIMENTO_ANTECIPADO, 'N') AS antecipado, IF(R.DATA_REGISTRO_BOLETO_API > '1900-01-01', 1, 0) AS boleto_api, IFNULL(R.CONTA_DESCONTO, 0) AS conta_desconto,
 		(SELECT COUNT(*) FROM ${b.FIN()}.contas_cartoes X WHERE X.CT_RECEB = R.CODIGO) AS cartoes, IFNULL(R.ID_INTERNA, 0) AS id_interna
+		, R.TIPO_RECEBIMENTO AS tipo_extra
 		FROM ${b.FIN()}.ct_receb R LEFT JOIN ${b.PUB()}.cad_clie C ON C.CODIGO = R.CLIENTE WHERE R.CODIGO IN (:codigos)`, { codigos }, t);
+	// Boleto da cobrança registrada pelo SAX Web: a baixa é liberada aqui e o motor comunica a baixa ao banco
+	// (services/financeiro/cobranca_bancaria, varredura). Os registrados pelo desktop continuam com o bloqueio.
+	const tiposSaxWeb = await require('../cobranca_bancaria/tipos').doSaxWeb(t);
+	for (const l of linhas) {
+		if (tiposSaxWeb.has(Number(l.tipo_extra))) l.boleto_api = 0;
+		delete l.tipo_extra;
+	}
 	return new Map(linhas.map((l) => [Number(l.codigo), l]));
 }
 
@@ -655,6 +663,38 @@ async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = n
 	}));
 }
 
+/**
+ * Baixa pela liquidação informada pelo banco (cobrança registrada: movimentações, webhook ou retorno), na transação de
+ * quem chama, como a baixa sem caixa: o valor recebido entra na conta do convênio, com juros, multa e desconto
+ * separados pelos planos do tipo de recebimento, parcial/agrupamento/comissão pelas regras de sempre.
+ * Os valores são os do banco: mora como juros; o que o banco recebeu a mais sem explicar vira multa e o que recebeu a
+ * menos vira desconto (o boleto não aceita pagamento parcial; quem decide abatimento é o banco). Sem conferência de
+ * permissões (rotina do sistema). Devolve null quando o título já está baixado (idempotente).
+ */
+/** Pedido de baixa a partir dos valores do banco (puro: testado em test/financeiro/cobranca_bancaria.test.js). */
+function pedidoDoBanco(tit, { titulo: codigo, data, valorPago, juros: jurosBanco = 0, desconto: descontoBanco = 0, conta: contaId, historico = '' }) {
+	const pago = b.r2(valorPago);
+	if (!(pago > 0)) throw new b.ErroBaixa(422, 'O banco não informou o valor recebido.');
+	const base = b.r2((Number(tit.valor) || 0) + (Number(tit.acrescimo) || 0));
+	const j = b.r2(Math.max(0, jurosBanco));
+	let desconto = b.r2(Math.max(0, descontoBanco));
+	let multa = 0;
+	const diferenca = b.r2(pago - (base - desconto + j));
+	if (diferenca > TOL) multa = diferenca;
+	else if (diferenca < -TOL) desconto = b.r2(desconto - diferenca);
+	return {
+		titulos: [{ codigo: Number(codigo), juros: j, multa, desconto }], data, conta: contaId,
+		formas: { dinheiro: pago }, historico: String(historico || '').slice(0, 500),
+	};
+}
+
+async function baixarPeloBanco(t, dados) {
+	const tit = await titulo.ler(t, 'R', Number(dados.titulo), { travar: true });
+	if (!tit) throw new b.ErroBaixa(404, `O título a receber ${dados.titulo} não foi encontrado.`);
+	if (tit.baixado) return null;
+	return baixar(pedidoDoBanco(tit, dados), { usuario: 0, permissoes: null, transaction: t });
+}
+
 // ------------------------------------------------------------------------------------------------ estorno
 
 /** Títulos baixados juntos com este: mesmo COD_BAIXA (R) nos vínculos e cartões em comum. */
@@ -830,5 +870,5 @@ async function estornarNaTransacao({ codigo }, { simular = false, transaction = 
 
 module.exports = {
 	PERMISSOES, semPermissao, aviso, ratear, parametros, normalizar, calcularTitulos, preparar, creditoDisponivel, contaPix, conferirContaPix,
-	baixar, estornar, grupoDaBaixa,
+	baixar, baixarPeloBanco, pedidoDoBanco, estornar, grupoDaBaixa,
 };

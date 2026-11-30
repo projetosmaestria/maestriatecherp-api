@@ -215,7 +215,7 @@ async function contatosClientes(lista) {
 
 const dataIso = (d) => receber.dataOuVazio(d) || null;
 
-function formatar(t, comp, contatos) {
+function formatar(t, comp, contatos, bancos = new Map()) {
 	const base = receber.formatarTitulo(t, comp);
 	const c = contatos.get(n(t.cliente)) || {};
 	const email = String(c.email_c || '').includes('@') ? c.email_c : (c.email || '');
@@ -223,6 +223,7 @@ function formatar(t, comp, contatos) {
 		...base,
 		data_ultima_cobranca: dataIso(t.data_ultima_cobranca),
 		contato: { email, celular: c.celular || '' },
+		boleto_banco: filtros.boletoBanco(bancos.get(n(t.codigo))),
 		cobranca: {
 			com_boleto: !!(String(t.linha_digitavel || '').replace(/\D/g, '').length >= 44 || String(t.num_bloqueto || '').trim()),
 			linha_digitavel: !!String(t.linha_digitavel || '').replace(/\D/g, '').length,
@@ -283,13 +284,15 @@ module.exports.index = async function (req, res) {
 			ContasReceber.count({ where }),
 			ContasReceber.findOne({ where, raw: true, attributes: [[Sequelize.literal('IFNULL(SUM(ct_receb.VALOR), 0)'), 'valor']] }),
 		]);
-		const [comp, contatos] = await Promise.all([receber.complementos(linhas), contatosClientes(linhas)]);
+		const [comp, contatos, bancos, cobrancaRegistrada] = await Promise.all([receber.complementos(linhas), contatosClientes(linhas), filtros.boletosNoBanco(linhas.map((t) => t.codigo)), filtros.cobrancaRegistradaEmUso()]);
 		res.json({
 			total,
 			valor_total: Math.round(n(soma && soma.valor) * 100) / 100,
-			data: linhas.map((t) => formatar(t, comp, contatos)),
+			data: linhas.map((t) => formatar(t, comp, contatos, bancos)),
 			aviso: montado.aviso,
 			nome_exibido: (await receber.parametroSistema('EXIBIR_NOME_CLI_FOR')) === 'F' ? 'F' : 'R',
+			// Cobrança registrada pelo SAX Web em uso na empresa (convênio ativo ou boletos já registrados): a tela mostra as ações no banco
+			cobranca_registrada: cobrancaRegistrada,
 		});
 	} catch (erro) {
 		console.error('Erro ao listar as cobranças:', erro);

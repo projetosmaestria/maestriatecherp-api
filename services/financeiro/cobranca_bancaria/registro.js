@@ -1,0 +1,354 @@
+const { b, T, ErroCobranca, texto, n, agoraTexto, hoje, data } = require('./comum');
+const convenios = require('./convenio');
+const montagem = require('./montagem');
+const nossoNumero = require('./nosso_numero');
+const { avisar } = require('./aviso');
+
+/*
+ * Registro, alteração e baixa no banco por uma fila única (cobranca_fila), com nova tentativa em falha de comunicação.
+ *
+ * Varredura (sincronizar), por convênio ativo, a cada poucos minutos:
+ *   1. registro automático: títulos novos do tipo, de QUALQUER rotina (faturamento, contratos, lançamento manual,
+ *      desmembramento, desktop...), lançados a partir de REGISTRAR_A_PARTIR_DE, em aberto, com valor, vencimento de hoje
+ *      em diante, sem nosso número e fora de remessa → REGISTRAR;
+ *   2. título alterado depois do registro (valor ou vencimento diferentes do boleto, por qualquer tela) → ALTERAR;
+ *   3. título que deixou de precisar do boleto (excluído, baixado fora do banco, agrupado, trocado de tipo) → BAIXAR.
+ * Os passos 2 e 3 também cobrem o que é feito no desktop, sem ganchos nas outras telas.
+ *
+ * Fila: PENDENTE → PROCESSANDO → FEITO | ERRO. Falha de comunicação (tempo esgotado, 429, 5xx) volta para PENDENTE
+ * com espera crescente; rejeição do banco (dados inválidos) é ERRO na hora, o título fica REJEITADO com a mensagem e
+ * quem configurou o convênio é avisado no sino. Depois de um tempo esgotado no registro, a nova tentativa consulta o
+ * banco antes de reenviar (para não registrar duas vezes).
+ */
+
+const MAX_TENTATIVAS = 8;
+const ESPERAS_MIN = [1, 5, 15, 30, 60, 120, 240, 480];
+const LOTE_VARREDURA = 200;
+
+const ATIVOS = "('PENDENTE','REGISTRADO','LIQUIDADO')";
+
+async function lerCobrancaTitulo(t, id, { travar = false } = {}) {
+	const [l] = await b.consultar(`SELECT * FROM ${T.titulo()} WHERE ID = :id ${travar ? 'FOR UPDATE' : ''}`, { id: n(id) }, t);
+	return l || null;
+}
+
+/** Boleto atual (pendente, registrado ou liquidado) do título, se houver. */
+async function boletoAtual(t, contaReceber) {
+	const [l] = await b.consultar(`SELECT * FROM ${T.titulo()} WHERE CONTA_RECEBER_ID = :c AND SITUACAO IN ${ATIVOS} ORDER BY ID DESC LIMIT 1`, { c: n(contaReceber) }, t);
+	return l || null;
+}
+
+/** Comando na fila (não repete um igual que ainda está pendente para o mesmo boleto). */
+async function enfileirar(t, { convenio, cobrancaTitulo = 0, contaReceber = 0, operacao, dados = null, usuario = 0 }) {
+	const [igual] = await b.consultar(`SELECT ID FROM ${T.fila()} WHERE COBRANCA_TITULO_ID = :ct AND CONTA_RECEBER_ID = :cr AND OPERACAO = :op AND SITUACAO IN ('PENDENTE','PROCESSANDO') LIMIT 1`,
+		{ ct: n(cobrancaTitulo), cr: n(contaReceber), op: operacao }, t);
+	if (igual) {
+		if (dados) await b.executar(`UPDATE ${T.fila()} SET DADOS = :d WHERE ID = :id AND SITUACAO = 'PENDENTE'`, { d: JSON.stringify(dados), id: igual.ID }, t);
+		return n(igual.ID);
+	}
+	return b.inserir(`INSERT INTO ${T.fila()} (CONVENIO_ID, COBRANCA_TITULO_ID, CONTA_RECEBER_ID, OPERACAO, DADOS, SITUACAO, PROXIMA_TENTATIVA, USUARIO_ID, CRIADO_EM)
+		VALUES (:c, :ct, :cr, :op, :d, 'PENDENTE', NOW(), :u, NOW())`,
+	{ c: convenio.id, ct: n(cobrancaTitulo), cr: n(contaReceber), op: operacao, d: dados ? JSON.stringify(dados) : null, u: n(usuario) }, t);
+}
+
+/** Cria o boleto PENDENTE e o comando REGISTRAR. Devolve o id do boleto (ou o já existente). */
+async function novoBoleto(t, convenio, contaReceber, { origem = 'A', usuario = 0 } = {}) {
+	const atual = await boletoAtual(t, contaReceber);
+	if (atual) return { id: n(atual.ID), existente: true, situacao: atual.SITUACAO };
+	const id = await b.inserir(`INSERT INTO ${T.titulo()} (CONVENIO_ID, CONTA_RECEBER_ID, SITUACAO, ORIGEM, USUARIO_ID, CRIADO_EM, ATUALIZADO_EM)
+		VALUES (:c, :cr, 'PENDENTE', :o, :u, NOW(), NOW())`, { c: convenio.id, cr: n(contaReceber), o: origem, u: n(usuario) }, t);
+	await enfileirar(t, { convenio, cobrancaTitulo: id, contaReceber, operacao: 'REGISTRAR', usuario });
+	return { id, existente: false, situacao: 'PENDENTE' };
+}
+
+/**
+ * Pedido do usuário (Contas a receber > Registrar no banco): títulos de tipos com cobrança pelo SAX Web. Rejeitado e
+ * baixado podem ser registrados de novo (boleto novo); registrado/pendente fica como está. Devolve o resumo por título.
+ */
+async function pedirRegistro(codigos, usuario) {
+	const lista = [...new Set((codigos || []).map(n).filter((x) => x > 0))];
+	if (!lista.length) throw new ErroCobranca(422, 'Escolha ao menos um título.');
+	if (lista.length > 500) throw new ErroCobranca(422, 'Registre até 500 títulos por vez.');
+	const resultado = [];
+	await b.emTransacao(null, async (t) => {
+		for (const codigo of lista) {
+			const tit = await montagem.lerTitulo(t, codigo, { travar: true });
+			if (!tit) { resultado.push({ codigo, ok: false, mensagem: 'Título não encontrado.' }); continue; }
+			const conv = await convenios.ativoDoTipo(tit.TIPO_RECEBIMENTO, t);
+			const ident = `${tit.DOCUMENTO || codigo}`;
+			if (!conv) { resultado.push({ codigo, documento: ident, ok: false, mensagem: 'O tipo de recebimento do título não tem cobrança registrada pelo SAX Web.' }); continue; }
+			if (texto(tit.NUM_BLOQUETO) && !(await boletoAtual(t, codigo)) && !(await jaFoiDoSaxWeb(t, codigo))) {
+				resultado.push({ codigo, documento: ident, ok: false, mensagem: `O título já tem o boleto ${tit.NUM_BLOQUETO} gerado pelo SAX desktop ou por remessa.` });
+				continue;
+			}
+			try {
+				await montagem.montar(t, codigo); // confere se pode ir ao banco (baixado, pagador incompleto...)
+			} catch (e) {
+				resultado.push({ codigo, documento: ident, ok: false, mensagem: e.message });
+				continue;
+			}
+			const r = await novoBoleto(t, conv, codigo, { origem: 'M', usuario });
+			resultado.push({ codigo, documento: ident, ok: !r.existente, mensagem: r.existente ? (r.situacao === 'PENDENTE' ? 'Já está na fila de registro.' : 'Já está registrado no banco.') : 'Enviado para registro.' });
+		}
+	});
+	agendarProcessamento();
+	return resultado;
+}
+
+const jaFoiDoSaxWeb = async (t, codigo) => {
+	const [l] = await b.consultar(`SELECT 1 AS x FROM ${T.titulo()} WHERE CONTA_RECEBER_ID = :c LIMIT 1`, { c: n(codigo) }, t);
+	return !!l;
+};
+
+/** Pedido do usuário para alterar (valor/vencimento/desconto...) ou baixar no banco um boleto do SAX Web. */
+async function pedirComando(codigo, operacao, dados, usuario) {
+	if (!['ALTERAR', 'BAIXAR'].includes(operacao)) throw new ErroCobranca(422, 'Operação inválida.');
+	const r = await b.emTransacao(null, async (t) => {
+		const boleto = await boletoAtual(t, codigo);
+		if (!boleto || boleto.SITUACAO !== 'REGISTRADO') throw new ErroCobranca(409, 'O título não tem boleto registrado no banco pelo SAX Web.');
+		const conv = await convenios.ler(await tipoDoConvenio(t, boleto.CONVENIO_ID), t);
+		return enfileirar(t, { convenio: conv, cobrancaTitulo: boleto.ID, contaReceber: codigo, operacao, dados, usuario });
+	});
+	agendarProcessamento();
+	return r;
+}
+
+async function tipoDoConvenio(t, id) {
+	const [l] = await b.consultar(`SELECT TIPO_RECEBIMENTO_ID AS tipo FROM ${T.convenio()} WHERE ID = :id`, { id: n(id) }, t);
+	if (!l) throw new ErroCobranca(404, 'Convênio de cobrança não encontrado.');
+	return n(l.tipo);
+}
+
+// --------------------------------------------------------------------------------------------- varredura
+
+async function sincronizar(conv) {
+	const r = { novos: 0, alterar: 0, baixar: 0 };
+	if (conv.registro === 'A' && conv.registrar_a_partir_de) {
+		const novos = await b.consultar(`SELECT R.CODIGO AS codigo FROM ${T.receber()} R
+			WHERE R.TIPO_RECEBIMENTO = :tipo AND R.DATA_LANCAMENTO >= :desde AND R.VALOR > 0 AND R.VALOR_PAGO = 0
+			  AND (R.DATA_PGTO IS NULL OR R.DATA_PGTO < '1900-01-01') AND R.AGRUP_DESTINO = 0 AND TRIM(R.NUM_BLOQUETO) = ''
+			  AND R.EM_REMESSA = 'N' AND IFNULL(R.CONTA_DESCONTO, 0) = 0 AND R.VENCIMENTO >= CURDATE()
+			  AND NOT EXISTS (SELECT 1 FROM ${T.titulo()} X WHERE X.CONTA_RECEBER_ID = R.CODIGO)
+			ORDER BY R.CODIGO LIMIT ${LOTE_VARREDURA}`, { tipo: conv.tipo, desde: conv.registrar_a_partir_de });
+		for (const x of novos) {
+			await b.emTransacao(null, async (t) => {
+				try {
+					await montagem.montar(t, x.codigo);
+				} catch (e) {
+					// Não vai ao banco: fica rejeitado com o motivo (o usuário corrige e pede o registro de novo)
+					const id = await b.inserir(`INSERT INTO ${T.titulo()} (CONVENIO_ID, CONTA_RECEBER_ID, SITUACAO, ORIGEM, MENSAGEM, CRIADO_EM, ATUALIZADO_EM)
+						VALUES (:c, :cr, 'REJEITADO', 'A', :m, NOW(), NOW())`, { c: conv.id, cr: x.codigo, m: String(e.message).slice(0, 500) }, t);
+					await avisar(conv, { titulo: 'Boleto não registrado', mensagem: `${e.message} Corrija e use "Registrar no banco" em Contas a receber.`, registroId: x.codigo });
+					return id;
+				}
+				await novoBoleto(t, conv, x.codigo, { origem: 'A' });
+				r.novos += 1;
+				return null;
+			});
+		}
+	}
+	const divergentes = await b.consultar(`SELECT X.ID AS id, X.CONTA_RECEBER_ID AS codigo, ROUND(R.VALOR + IFNULL(R.ACRESCIMO, 0), 2) AS valor, R.VENCIMENTO AS vencimento,
+			X.VALOR AS valor_boleto, X.VENCIMENTO AS vencimento_boleto
+		FROM ${T.titulo()} X JOIN ${T.receber()} R ON R.CODIGO = X.CONTA_RECEBER_ID
+		WHERE X.CONVENIO_ID = :c AND X.SITUACAO = 'REGISTRADO' AND R.VALOR_PAGO = 0 AND R.AGRUP_DESTINO = 0 AND R.TIPO_RECEBIMENTO = :tipo
+		  AND TRIM(R.NUM_BLOQUETO) = X.NOSSO_NUMERO_TEXTO
+		  AND (ABS(ROUND(R.VALOR + IFNULL(R.ACRESCIMO, 0), 2) - X.VALOR) > 0.004 OR R.VENCIMENTO <> X.VENCIMENTO)
+		  AND NOT EXISTS (SELECT 1 FROM ${T.fila()} F WHERE F.COBRANCA_TITULO_ID = X.ID AND F.SITUACAO IN ('PENDENTE','PROCESSANDO'))
+		LIMIT ${LOTE_VARREDURA}`, { c: conv.id, tipo: conv.tipo });
+	for (const d of divergentes) {
+		const dados = {};
+		if (Math.abs(n(d.valor) - n(d.valor_boleto)) > 0.004) dados.valor = n(d.valor);
+		if (data(d.vencimento) !== data(d.vencimento_boleto)) dados.vencimento = data(d.vencimento);
+		await enfileirar(null, { convenio: conv, cobrancaTitulo: d.id, contaReceber: d.codigo, operacao: 'ALTERAR', dados });
+		r.alterar += 1;
+	}
+	const fechados = await b.consultar(`SELECT X.ID AS id, X.CONTA_RECEBER_ID AS codigo FROM ${T.titulo()} X LEFT JOIN ${T.receber()} R ON R.CODIGO = X.CONTA_RECEBER_ID
+		WHERE X.CONVENIO_ID = :c AND X.SITUACAO = 'REGISTRADO'
+		  AND (R.CODIGO IS NULL OR R.VALOR_PAGO > 0 OR R.AGRUP_DESTINO > 0 OR R.TIPO_RECEBIMENTO <> :tipo OR TRIM(R.NUM_BLOQUETO) <> X.NOSSO_NUMERO_TEXTO
+		       OR IFNULL(R.CONTA_DESCONTO, 0) > 0)
+		  AND NOT EXISTS (SELECT 1 FROM ${T.fila()} F WHERE F.COBRANCA_TITULO_ID = X.ID AND F.OPERACAO = 'BAIXAR' AND F.SITUACAO IN ('PENDENTE','PROCESSANDO','FEITO'))
+		LIMIT ${LOTE_VARREDURA}`, { c: conv.id, tipo: conv.tipo });
+	for (const f of fechados) {
+		await enfileirar(null, { convenio: conv, cobrancaTitulo: f.id, contaReceber: f.codigo, operacao: 'BAIXAR' });
+		r.baixar += 1;
+	}
+	return r;
+}
+
+// --------------------------------------------------------------------------------------------- fila
+
+// Travas por empresa (uma API atende várias empresas: a fila de uma não bloqueia a de outra)
+const empresaAtual = () => { try { return require('../../../utils/banco_empresa').prefixo(); } catch (e) { return '_'; } };
+const agendados = new Set();
+const processando = new Set();
+
+/** Processa a fila logo depois da resposta (pedido do usuário), na empresa da requisição. */
+function agendarProcessamento() {
+	const emp = empresaAtual();
+	if (agendados.has(emp) || process.env.JEST_WORKER_ID) return;
+	agendados.add(emp);
+	setImmediate(() => {
+		agendados.delete(emp);
+		processarFila().catch((e) => console.error('[Cobrança registrada] Fila:', e.message));
+	});
+}
+
+/** Processa os comandos vencidos da fila (um de cada vez, respeitando o limite de chamadas do banco). */
+async function processarFila({ limite = 300 } = {}) {
+	const emp = empresaAtual();
+	if (processando.has(emp)) return { processados: 0, ocupado: true };
+	processando.add(emp);
+	const res = { processados: 0, feitos: 0, erros: 0, adiados: 0 };
+	try {
+		// Comando preso em PROCESSANDO (API reiniciada no meio): volta para a fila
+		await b.executar(`UPDATE ${T.fila()} SET SITUACAO = 'PENDENTE', PROXIMA_TENTATIVA = NOW() WHERE SITUACAO = 'PROCESSANDO' AND PROXIMA_TENTATIVA < DATE_SUB(NOW(), INTERVAL 15 MINUTE)`);
+		const lista = await b.consultar(`SELECT * FROM ${T.fila()} WHERE SITUACAO = 'PENDENTE' AND (PROXIMA_TENTATIVA IS NULL OR PROXIMA_TENTATIVA <= NOW())
+			ORDER BY FIELD(OPERACAO, 'BAIXAR', 'ALTERAR', 'REGISTRAR'), ID LIMIT ${Number(limite) || 300}`);
+		const convCache = new Map();
+		for (const item of lista) {
+			const pegou = await b.executar(`UPDATE ${T.fila()} SET SITUACAO = 'PROCESSANDO', PROXIMA_TENTATIVA = NOW() WHERE ID = :id AND SITUACAO = 'PENDENTE'`, { id: item.ID });
+			if (!pegou) continue;
+			res.processados += 1;
+			try {
+				if (!convCache.has(item.CONVENIO_ID)) convCache.set(item.CONVENIO_ID, await convenios.ler(await tipoDoConvenio(null, item.CONVENIO_ID)));
+				const conv = convCache.get(item.CONVENIO_ID);
+				if (!conv.ativo) throw new ErroCobranca(409, 'O convênio foi desativado.', { transitorio: false });
+				const msg = await executar(conv, item);
+				await b.executar(`UPDATE ${T.fila()} SET SITUACAO = 'FEITO', MENSAGEM = :m, CONCLUIDO_EM = NOW(), TENTATIVAS = TENTATIVAS + 1 WHERE ID = :id`, { m: String(msg || '').slice(0, 500), id: item.ID });
+				res.feitos += 1;
+			} catch (e) {
+				const tentativas = n(item.TENTATIVAS) + 1;
+				// Regra do banco ou do título (ErroCobranca sem "transitorio") não repete; erro inesperado (banco de dados, rede) repete
+				const transitorio = e.transitorio !== undefined ? !!e.transitorio : !(e instanceof ErroCobranca || e.name === 'ErroBaixa');
+				if (transitorio && tentativas < MAX_TENTATIVAS) {
+					const espera = ESPERAS_MIN[Math.min(tentativas - 1, ESPERAS_MIN.length - 1)];
+					await b.executar(`UPDATE ${T.fila()} SET SITUACAO = 'PENDENTE', TENTATIVAS = :tn, PROXIMA_TENTATIVA = DATE_ADD(NOW(), INTERVAL :esp MINUTE), MENSAGEM = :m WHERE ID = :id`,
+						{ tn: tentativas, esp: espera, m: String(e.message).slice(0, 500), id: item.ID });
+					await b.executar(`UPDATE ${T.titulo()} SET MENSAGEM = :m, ATUALIZADO_EM = NOW() WHERE ID = :id`, { m: `Nova tentativa em ${espera} min: ${e.message}`.slice(0, 500), id: item.COBRANCA_TITULO_ID });
+					res.adiados += 1;
+				} else {
+					await falhou(item, e, tentativas, convCache.get(item.CONVENIO_ID));
+					res.erros += 1;
+				}
+			}
+		}
+	} finally {
+		processando.delete(emp);
+	}
+	return res;
+}
+
+async function falhou(item, e, tentativas, conv) {
+	await b.executar(`UPDATE ${T.fila()} SET SITUACAO = 'ERRO', TENTATIVAS = :tn, MENSAGEM = :m, CONCLUIDO_EM = NOW() WHERE ID = :id`, { tn: tentativas, m: String(e.message).slice(0, 500), id: item.ID });
+	if (item.OPERACAO === 'REGISTRAR') {
+		await b.executar(`UPDATE ${T.titulo()} SET SITUACAO = 'REJEITADO', MENSAGEM = :m, ATUALIZADO_EM = NOW() WHERE ID = :id AND SITUACAO = 'PENDENTE'`, { m: String(e.message).slice(0, 500), id: item.COBRANCA_TITULO_ID });
+	} else {
+		await b.executar(`UPDATE ${T.titulo()} SET MENSAGEM = :m, ATUALIZADO_EM = NOW() WHERE ID = :id`, { m: `${item.OPERACAO === 'BAIXAR' ? 'Baixa' : 'Alteração'} no banco não feita: ${e.message}`.slice(0, 500), id: item.COBRANCA_TITULO_ID });
+	}
+	const [tit] = await b.consultar(`SELECT TRIM(DOCUMENTO) AS doc FROM ${T.receber()} WHERE CODIGO = :c`, { c: item.CONTA_RECEBER_ID }).catch(() => []);
+	const nomeOp = { REGISTRAR: 'registrado', ALTERAR: 'alterado', BAIXAR: 'baixado' }[item.OPERACAO];
+	if (conv) {
+		await avisar(conv, {
+			titulo: `Boleto não ${nomeOp} no banco`,
+			mensagem: `Título ${item.CONTA_RECEBER_ID}${tit && tit.doc ? ` (doc. ${tit.doc})` : ''}: ${e.message}`,
+			registroId: item.CONTA_RECEBER_ID,
+		});
+	}
+}
+
+/** Executa um comando. Devolve a mensagem para a fila. */
+async function executar(conv, item) {
+	const { perfil, api } = await convenios.cliente(conv);
+	const dados = item.DADOS ? JSON.parse(item.DADOS) : {};
+	const boleto = await lerCobrancaTitulo(null, item.COBRANCA_TITULO_ID);
+	if (!boleto) throw new ErroCobranca(404, 'Boleto não encontrado.', { transitorio: false });
+	if (item.OPERACAO === 'REGISTRAR') return registrar(conv, perfil, api, boleto, item);
+	if (item.OPERACAO === 'ALTERAR') {
+		await api.alterar(boleto.NOSSO_NUMERO, dados);
+		await b.executar(`UPDATE ${T.titulo()} SET ${dados.valor !== undefined ? 'VALOR = :v, ' : ''}${dados.vencimento ? 'VENCIMENTO = :ve, ' : ''}MENSAGEM = '', ATUALIZADO_EM = NOW() WHERE ID = :id`,
+			{ v: dados.valor, ve: dados.vencimento, id: boleto.ID });
+		return `Alterado no banco: ${Object.keys(dados).join(', ')}.`;
+	}
+	if (item.OPERACAO === 'BAIXAR') {
+		await api.baixar(boleto.NOSSO_NUMERO);
+		await b.executar(`UPDATE ${T.titulo()} SET SITUACAO = 'BAIXADO', BAIXADO_EM = NOW(), MENSAGEM = 'Baixa comandada no banco.', ATUALIZADO_EM = NOW() WHERE ID = :id AND SITUACAO = 'REGISTRADO'`, { id: boleto.ID });
+		await b.executar(`UPDATE ${T.receber()} SET BAIXADO_API = 'S' WHERE CODIGO = :c AND TRIM(NUM_BLOQUETO) = :nb`, { c: boleto.CONTA_RECEBER_ID, nb: boleto.NOSSO_NUMERO_TEXTO });
+		return 'Baixa comandada no banco.';
+	}
+	throw new ErroCobranca(422, `Operação ${item.OPERACAO} desconhecida.`, { transitorio: false });
+}
+
+async function registrar(conv, perfil, api, boleto, item) {
+	if (boleto.SITUACAO !== 'PENDENTE') return `Boleto já está ${String(boleto.SITUACAO).toLowerCase()}.`;
+	const formatar = (num) => perfil.formatarNossoNumero(num, { agencia: conv.conta.agencia, numeroCliente: conv.numero_cliente });
+	// Monta (e confere) com os dados de agora; título que mudou para não poder ir ao banco vira rejeição sem nova tentativa
+	let bol;
+	try {
+		bol = await montagem.montar(null, boleto.CONTA_RECEBER_ID, { pix: conv.pix === 'S', pdf: false });
+	} catch (e) {
+		e.transitorio = false;
+		throw e;
+	}
+	// Nosso número: o já reservado (nova tentativa) ou um novo da sequência (SAX Web gera)
+	let numero = n(boleto.NOSSO_NUMERO) || null;
+	if (!numero && conv.quem_nosso_numero === 'C') {
+		numero = await nossoNumero.reservar(conv.tipo, perfil, formatar);
+		await b.executar(`UPDATE ${T.titulo()} SET NOSSO_NUMERO = :nn, NOSSO_NUMERO_TEXTO = :nt, ATUALIZADO_EM = NOW() WHERE ID = :id`, { nn: numero, nt: formatar(numero), id: boleto.ID });
+	}
+	let resp = null;
+	if (numero && n(item.TENTATIVAS) > 0) {
+		// Tentativa anterior pode ter chegado ao banco: confere antes de reenviar
+		const achado = await api.consultar(numero).catch((e) => (e.transitorio ? Promise.reject(e) : null));
+		if (achado && n(achado.nossoNumero) === numero) {
+			resp = { nossoNumero: numero, linhaDigitavel: String(achado.linhaDigitavel || '').replace(/\D/g, ''), codigoBarras: String(achado.codigoBarras || '').replace(/\D/g, ''), pixCopiaCola: texto(achado.qrCode) };
+		}
+	}
+	if (!resp) resp = await api.registrar({ ...bol, nossoNumero: numero });
+	const nn = n(resp.nossoNumero) || numero;
+	if (!nn) throw new ErroCobranca(502, 'O banco não devolveu o nosso número.', { transitorio: true });
+	const nt = formatar(nn);
+	try {
+		await b.emTransacao(null, async (t) => {
+			await b.executar(`UPDATE ${T.titulo()} SET SITUACAO = 'REGISTRADO', NOSSO_NUMERO = :nn, NOSSO_NUMERO_TEXTO = :nt, SEU_NUMERO = :sn, VALOR = :v, VENCIMENTO = :ve,
+				LINHA_DIGITAVEL = :ld, CODIGO_BARRAS = :cb, PIX_COPIA_COLA = :pix, MENSAGEM = :m, REGISTRADO_EM = NOW(), ATUALIZADO_EM = NOW() WHERE ID = :id`, {
+				nn, nt, sn: String(bol.seuNumero).slice(0, 18), v: bol.valor, ve: bol.vencimento, ld: resp.linhaDigitavel || '', cb: resp.codigoBarras || '',
+				pix: resp.pixCopiaCola || null, m: resp.avisoPix ? `Registrado sem Pix: ${resp.avisoPix}`.slice(0, 500) : '', id: boleto.ID,
+			}, t);
+			// O desktop e as outras telas enxergam o boleto pelos campos de sempre
+			await b.executar(`UPDATE ${T.receber()} SET NUM_BLOQUETO = :nt, LINHA_DIGITAVEL = :ld, BOLETO_API_ID = :nn, DATA_REGISTRO_BOLETO_API = NOW(), BAIXADO_API = 'N'
+				WHERE CODIGO = :c`, { nt, ld: resp.linhaDigitavel || null, nn: String(nn), c: boleto.CONTA_RECEBER_ID }, t);
+		});
+	} catch (e) {
+		// O boleto já está no banco: a nova tentativa consulta pelo nosso número e grava, sem registrar de novo
+		throw new ErroCobranca(500, `Registrado no banco (nosso número ${nt}), mas não gravado no SAX: ${e.message}`, { transitorio: true });
+	}
+	if (resp.pixCopiaCola) await gravarPix(boleto.CONTA_RECEBER_ID, { emv: resp.pixCopiaCola, provedor: perfil.nome, tipo: conv.tipo, valor: bol.valor, nn });
+	return `Registrado no banco: nosso número ${nt}.`;
+}
+
+/**
+ * Pix do boleto em conta_receber_pix (como o desktop), para as telas e o envio do boleto mostrarem o copia e cola.
+ * Bases sem as colunas novas da cobrança Pix gravam só o essencial. Falha aqui não desfaz o registro (o Pix também fica
+ * em cobranca_titulo.PIX_COPIA_COLA).
+ */
+async function gravarPix(contaReceber, { emv, provedor, tipo, valor, nn }) {
+	try {
+		const cols = new Set((await b.consultar(`SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :db AND TABLE_NAME = 'conta_receber_pix'`,
+			{ db: String(T.pix()).split('.')[0].replace(/`/g, '') })).map((x) => x.c));
+		await b.emTransacao(null, async (t) => {
+			if (cols.has('PIX_TIPO')) {
+				await b.executar(`DELETE FROM ${T.pix()} WHERE CONTA_RECEBER_ID = :c AND PIX_TIPO = 'BOLETO'`, { c: contaReceber }, t);
+				await b.inserir(`INSERT INTO ${T.pix()} (CONTA_RECEBER_ID, EMV, PIX_TIPO, PIX_PROVEDOR, PIX_ORIGEM, PIX_TIPO_RECEBIMENTO_ID, PIX_VALOR, PIX_DATA_CRIACAO, TRANSACTION_ID)
+					VALUES (:c, :emv, 'BOLETO', :prov, 'RECEBER', :tipo, :v, NOW(), :tx)`,
+				{ c: contaReceber, emv, prov: String(provedor).toUpperCase().slice(0, 20), tipo, v: valor, tx: String(nn) }, t);
+			} else {
+				await b.executar(`DELETE FROM ${T.pix()} WHERE CONTA_RECEBER_ID = :c`, { c: contaReceber }, t);
+				await b.inserir(`INSERT INTO ${T.pix()} (CONTA_RECEBER_ID, EMV, TRANSACTION_ID) VALUES (:c, :emv, :tx)`, { c: contaReceber, emv, tx: String(nn) }, t);
+			}
+		});
+	} catch (e) {
+		console.error(`[Cobrança registrada] Pix do título ${contaReceber} não gravado em conta_receber_pix:`, e.message);
+	}
+}
+
+module.exports = { pedirRegistro, pedirComando, sincronizar, processarFila, agendarProcessamento, enfileirar, boletoAtual, novoBoleto, MAX_TENTATIVAS };

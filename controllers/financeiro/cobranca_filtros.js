@@ -27,6 +27,77 @@ const CARTA_HOJE = (automatica) => (automatica
 	: '(ct_receb.DATA_ULTIMA_COBRANCA = CURDATE())');
 const ULTIMA_CARTA = () => `(SELECT MAX(cc.DATA_ENVIADO) FROM ${FIN()}.cobranca_conta_receber cc WHERE cc.CONTA_RECEBER_ID = ct_receb.CODIGO)`;
 
+/*
+ * Cobrança registrada pelo SAX Web (services/financeiro/cobranca_bancaria): situação do último boleto do título no banco.
+ * A tabela só existe nas empresas com o script_cobranca_bancaria.sql aplicado: sem ela, a coluna e o campo do filtro
+ * ficam fora do catálogo (permitido). A existência é conferida no information_schema e guardada por 10 minutos.
+ */
+const BOLETO_BANCO = () => `(SELECT X.SITUACAO FROM ${FIN()}.cobranca_titulo X WHERE X.CONTA_RECEBER_ID = ct_receb.CODIGO ORDER BY X.ID DESC LIMIT 1)`;
+const SITUACOES_BANCO = [
+	{ valor: 'PENDENTE', texto: 'Na fila para o banco' },
+	{ valor: 'REGISTRADO', texto: 'Registrado no banco' },
+	{ valor: 'REJEITADO', texto: 'Rejeitado pelo banco' },
+	{ valor: 'LIQUIDADO', texto: 'Pago no banco' },
+	{ valor: 'BAIXADO', texto: 'Baixado no banco' },
+];
+const CHAVES_BANCO = new Set(['boleto_banco']);
+const cacheTabela = new Map();
+async function temCobrancaBancaria() {
+	const banco = `${P()}_financeiro`;
+	const guardado = cacheTabela.get(banco);
+	if (guardado && Date.now() - guardado.em < 10 * 60 * 1000) return guardado.existe;
+	let existe = false;
+	try {
+		const [l] = await consultar("SELECT COUNT(*) q FROM information_schema.TABLES WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'cobranca_titulo'", { banco });
+		existe = Number(l && l.q) > 0;
+	} catch (e) {
+		existe = false;
+	}
+	cacheTabela.set(banco, { existe, em: Date.now() });
+	return existe;
+}
+
+/** A empresa usa a cobrança registrada pelo SAX Web (algum convênio ativo ou boleto já registrado)? Guardado por 1 minuto. */
+const cacheUso = new Map();
+async function cobrancaRegistradaEmUso() {
+	if (!(await temCobrancaBancaria())) return false;
+	const banco = `${P()}_financeiro`;
+	const guardado = cacheUso.get(banco);
+	if (guardado && Date.now() - guardado.em < 60 * 1000) return guardado.uso;
+	let uso = false;
+	try {
+		const [l] = await consultar(`SELECT (EXISTS (SELECT 1 FROM ${FIN()}.cobranca_convenio WHERE ATIVO = 'S') OR EXISTS (SELECT 1 FROM ${FIN()}.cobranca_titulo)) AS uso`);
+		uso = Number(l && l.uso) > 0;
+	} catch (e) {
+		uso = false;
+	}
+	cacheUso.set(banco, { uso, em: Date.now() });
+	return uso;
+}
+
+/**
+ * Situação no banco do último boleto do SAX Web de cada título (códigos sem codificação). Mapa vazio quando a empresa não
+ * tem o script da cobrança registrada ou nenhum dos títulos tem boleto do SAX Web.
+ */
+async function boletosNoBanco(codigos) {
+	const lista = (codigos || []).map((c) => Number(c) || 0).filter((c) => c > 0);
+	if (!lista.length || !(await temCobrancaBancaria())) return new Map();
+	try {
+		// eslint-disable-next-line global-require
+		const servico = require('../../services/financeiro/cobranca_bancaria');
+		return await servico.situacaoDosTitulos(lista);
+	} catch (erro) {
+		console.error('Situação dos boletos no banco:', erro.message);
+		return new Map();
+	}
+}
+
+/** O que as telas recebem de um boleto do SAX Web (null = título sem boleto do SAX Web). */
+const boletoBanco = (x) => (x ? {
+	situacao: x.situacao, nosso_numero: x.nosso_numero || '', mensagem: x.mensagem || '', comando_pendente: x.comando_pendente || '',
+	pagamento_avisado: !!x.pagamento_avisado, tem_pix: !!x.pix,
+} : null);
+
 function campos() {
 	const base = receber.campos();
 	return {
@@ -40,6 +111,12 @@ function campos() {
 		get carta_hoje() { return { rotulo: 'Cobrança enviada hoje (pela tela)', grupo: 'Cobrança', tipo: 'sn', sql: sn(CARTA_HOJE(false)) }; },
 		get carta_automatica_hoje() { return { rotulo: 'Cobrança automática enviada hoje', grupo: 'Cobrança', tipo: 'sn', sql: sn(CARTA_HOJE(true)) }; },
 		get ultima_carta() { return { rotulo: 'Última carta de cobrança', grupo: 'Cobrança', tipo: 'data', sql: `DATE(${ULTIMA_CARTA()})` }; },
+		get boleto_banco() {
+			return {
+				rotulo: 'Boleto no banco (cobrança registrada pelo SAX Web)', grupo: 'Cobrança', tipo: 'lista', valorTexto: true, sql: BOLETO_BANCO(),
+				semValor: `(${BOLETO_BANCO()} IS NULL)`, ajuda: 'Situação do boleto registrado pelo SAX Web na API do banco. "Sem valor" = título sem boleto do SAX Web.',
+			};
+		},
 		// Filtros da tela do desktop que ficam no filtro avançado
 		get numero_nf() { return { rotulo: 'Número da NF-e', grupo: 'Título', tipo: 'numero', sql: `(SELECT nf.NUMERO_NF FROM ${P()}_principal.cad_nf nf WHERE nf.CODIGO = ct_receb.CHAVE_MVTO AND ct_receb.CHAVE_MVTO > 0)` }; },
 		get bordero_desconto() { return { rotulo: 'Desconto de duplicatas (código)', grupo: 'Cobrança', tipo: 'numero', sql: `(SELECT MAX(sd.COD_DESC) FROM ${FIN()}.sai_duplic sd WHERE sd.COD_DUPLIC = ct_receb.CODIGO)` }; },
@@ -72,7 +149,11 @@ function colunas() {
 		// getters de Contas a receber são lidos agora (usam o prefixo da empresa da requisição)
 		lista[chave] = { ...c, padrao: padrao.has(chave) };
 		// A situação da cobrança logo depois do valor (é a informação principal desta tela)
-		if (chave === 'valor') lista.cobranca = { rotulo: 'Cobrança', grupo: 'Cobrança', tipo: 'cobranca', padrao: true, dado: 'cobranca', ordem: false };
+		if (chave === 'valor') {
+			lista.cobranca = { rotulo: 'Cobrança', grupo: 'Cobrança', tipo: 'cobranca', padrao: true, dado: 'cobranca', ordem: false };
+			// Situação do boleto registrado pelo SAX Web (também aparece como selo na coluna Cobrança)
+			lista.boleto_banco = { rotulo: 'Boleto no banco', grupo: 'Cobrança', tipo: 'boleto_banco', dado: 'boleto_banco', ordem: false };
+		}
 	});
 	return {
 		...lista,
@@ -93,8 +174,15 @@ const ATALHOS = [
 	{ nome: 'Em cartório, caução ou perdidos', definicao: { op: 'OU', itens: [{ campo: 'em_cartorio', operador: 'sim' }, { campo: 'em_caucao', operador: 'sim' }, { campo: 'perdido', operador: 'sim' }] } },
 ];
 
+const ATALHOS_BANCO = [
+	{ nome: 'Boleto rejeitado pelo banco', definicao: { op: 'E', itens: [{ campo: 'boleto_banco', operador: 'em', valor: ['REJEITADO'] }] } },
+	{ nome: 'Boleto na fila para o banco', definicao: { op: 'E', itens: [{ campo: 'boleto_banco', operador: 'em', valor: ['PENDENTE'] }] } },
+];
+
+/** Campos e colunas da cobrança registrada só nas empresas com o script aplicado (os demais, para todos). */
 async function permitido() {
-	return () => true;
+	const banco = await temCobrancaBancaria();
+	return (chave) => banco || !CHAVES_BANCO.has(chave);
 }
 
 /** GET /cobranca/filtros — o catálogo de Contas a receber com os campos da cobrança. */
@@ -118,15 +206,19 @@ async function catalogo(req, res) {
 		const opcoes = {
 			filial: empresas, plano_financeiro: planos, centro_custo: centros, tipo_recebimento: tipos, projeto: projetos,
 			vendedor: colaboradores, serie: series, rede: redes, forma_pagamento: formas, cliente_uf: UFS.map((uf) => ({ valor: uf, texto: uf })),
+			boleto_banco: SITUACOES_BANCO,
 		};
+		const banco = await temCobrancaBancaria();
 		const lista = catalogoPublico(campos(), await permitido(req))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))
 			.filter((c) => c.tipo !== 'lista' || c.busca || (c.opcoes && c.opcoes.length));
-		res.json({ campos: lista, atalhos: ATALHOS });
+		res.json({ campos: lista, atalhos: banco ? [...ATALHOS, ...ATALHOS_BANCO] : ATALHOS });
 	} catch (erro) {
 		console.error('Erro ao montar o catálogo de filtros da cobrança:', erro);
 		res.status(500).json({ message: 'Erro ao carregar os filtros avançados.' });
 	}
 }
 
-module.exports = { campos, colunas, permitido, catalogo, EM_REMESSA, CARTA_HOJE };
+module.exports = {
+	campos, colunas, permitido, catalogo, temCobrancaBancaria, cobrancaRegistradaEmUso, boletosNoBanco, boletoBanco, SITUACOES_BANCO, EM_REMESSA, CARTA_HOJE,
+};
