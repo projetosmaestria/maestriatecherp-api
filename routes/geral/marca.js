@@ -18,6 +18,14 @@ router.get('/contexto', verificarjwt, (req, res) => {
 	marca.contexto(req, res);
 });
 
+/* Fotos da marca (controllers/geral/marca_fotos.js; gravam na hora) */
+const fotos = require("../../controllers/geral/marca_fotos");
+router.get('/:id/fotos', verificarjwt, (req, res) => fotos.fotos(req, res));
+router.post('/:id/fotos', verificarjwt, (req, res) => fotos.fotoIncluir(req, res));
+router.get('/:id/fotos/:foto', verificarjwt, (req, res) => fotos.foto(req, res));
+router.put('/:id/fotos/:foto', verificarjwt, (req, res) => fotos.fotoAlterar(req, res));
+router.delete('/:id/fotos/:foto', verificarjwt, (req, res) => fotos.fotoRemover(req, res));
+
 /* GET marca */
 router.get('/:id', verificarjwt, (req, res) => {
 	marca.read(req, res);

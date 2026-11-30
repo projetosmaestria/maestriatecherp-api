@@ -1,13 +1,10 @@
 const fs = require('fs');
-const path = require('path');
-const formidable = require('formidable');
 const { QueryTypes } = require('sequelize');
 const publico = require('../../databases/sq_publico');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
-const fotosProduto = require('../compra/produto_fotos');
-const miniatura = require('../../services/compras/produto_miniatura');
+const fotosCadastro = require('../../services/geral/fotos_cadastro');
 const regras = require('../../services/geral/cliente_arquivos_regras');
 
 /*
@@ -85,21 +82,8 @@ const registrar = (req, cliente, antes, depois, rotulos) => auditoria.registrar(
 	tabela: 'cad_clie', entidade: 'Cliente', registroId: cliente.codigo, acao: 'A', antes, depois, rotulos, descricao: cliente.nome,
 }).catch((e) => console.error('[cliente_arquivos] auditoria:', e.message));
 
-/** Lê o multipart (um arquivo + campos) com o limite de tamanho; { campos, arquivo } ou lança { status, message }. */
-function lerFormulario(req, nomeArquivo) {
-	return new Promise((resolve, reject) => {
-		const form = new formidable.IncomingForm({ maxFileSize: regras.TAMANHO_MAXIMO, maxFiles: 1 });
-		form.parse(req, (erro, campos, arquivos) => {
-			if (erro) return reject({ status: 422, message: 'O arquivo deve ter até 5 MB.' });
-			const arquivo = arquivos && (arquivos[nomeArquivo] || Object.values(arquivos)[0]);
-			resolve({ campos: campos || {}, arquivo: Array.isArray(arquivo) ? arquivo[0] : arquivo });
-		});
-	});
-}
-const campo = (campos, nome) => {
-	const v = campos[nome];
-	return String(Array.isArray(v) ? v[0] : (v ?? '')).trim();
-};
+const lerFormulario = fotosCadastro.lerFormulario;
+const campo = fotosCadastro.campo;
 const dataIso = (v) => {
 	if (!v) return null;
 	const t = v instanceof Date ? v.toISOString() : String(v);
@@ -112,144 +96,44 @@ const tratarErro = (res, onde) => (erro) => {
 };
 
 // ===================================================== Fotos =====================================================
+// Regras comuns às fotos de cadastro (services/geral/fotos_cadastro.js, também usado nas marcas de produto)
 
-/** Onde as fotos ficam, para o aviso da tela (parâmetro GRAVAR_FOTO). */
-function situacaoFotos(cfg) {
-	if (cfg.modo === 'I') return { modo: 'I', texto: 'As fotos ficam gravadas no banco de dados, como no SAX desktop (convertidas para JPG, o formato que o desktop exibe).', aviso: '' };
-	if (cfg.acessivel) return { modo: 'C', texto: 'As fotos são copiadas para a pasta de fotos do SAX desktop, como ele faz.', aviso: '' };
-	return {
-		modo: 'C', texto: '',
-		aviso: 'Com as fotos gravadas como arquivo na pasta (Parâmetros > Parâmetros do sistema > Como gravar as fotos), o servidor do SAX Web não tem acesso à pasta de fotos: as fotos incluídas aqui ficam no banco de dados e o SAX desktop não as exibe. Para o desktop exibir, inclua a foto pelo SAX desktop ou peça ao suporte para dar acesso à pasta ao servidor do SAX Web.',
-	};
-}
-
-async function listarFotos(cliente, transaction) {
-	const linhas = await consultar(`SELECT CODIGO codigo, SEQ seq, DESCRICAO descricao, LENGTH(FOTO) tamanho, IF(LENGTH(FOTO) <= 255, FOTO, NULL) curto
-		FROM fotos_clie WHERE CLIENTE = :cliente ORDER BY SEQ`, { cliente }, transaction);
-	return linhas.map(({ curto, ...f }) => {
-		const c = fotosProduto.conteudoFoto(curto);
-		return { codigo: f.codigo, seq: f.seq, descricao: f.descricao || '', tamanho: Number(f.tamanho) || 0, arquivo: c.tipo === 'arquivo' ? c.nome : '' };
-	});
-}
-
-/** Renumera 1, 2, 3... na ordem atual (o desktop regrava a sequência ao remover um item). */
-async function renumerarFotos(cliente, transaction) {
-	const linhas = await consultar('SELECT CODIGO codigo FROM fotos_clie WHERE CLIENTE = :cliente ORDER BY SEQ', { cliente }, transaction);
-	await executar('UPDATE fotos_clie SET SEQ = SEQ + 100000 WHERE CLIENTE = :cliente', { cliente }, transaction);
-	for (const [i, l] of linhas.entries()) await executar('UPDATE fotos_clie SET SEQ = :seq WHERE CODIGO = :codigo', { seq: i + 1, codigo: l.codigo }, transaction);
-}
+const fotosCliente = fotosCadastro.criar({ tabela: 'fotos_clie', coluna: 'CLIENTE', prefixo: 'cliente', noRegistro: 'no cliente', log: 'cliente_arquivos' });
+const situacaoFotos = fotosCadastro.situacao;
+const auditar = (req, cliente) => (antes, depois, rotulos) => registrar(req, cliente, antes, depois, rotulos);
 
 module.exports.fotos = async function (req, res) {
 	try {
 		const cliente = await clienteDaRota(req, res, PERM.consultar);
-		if (!cliente) return;
-		res.json({ itens: await listarFotos(cliente.codigo), situacao: situacaoFotos(await fotosProduto.configuracao()) });
+		if (cliente) await fotosCliente.lista(res, cliente.codigo);
 	} catch (e) { tratarErro(res, 'listar as fotos')(e); }
 };
 
 module.exports.foto = async function (req, res) {
 	try {
 		const cliente = await clienteDaRota(req, res, PERM.consultar);
-		if (!cliente) return;
-		const [f] = await consultar('SELECT FOTO foto FROM fotos_clie WHERE CODIGO = :id AND CLIENTE = :cliente', { id: Number(req.params.foto) || 0, cliente: cliente.codigo });
-		if (!f) return res.status(404).json({ message: 'Foto não encontrada.' });
-		const c = fotosProduto.conteudoFoto(f.foto);
-		let imagem = null;
-		if (c.tipo === 'imagem') imagem = { buffer: c.buffer, mime: c.mime };
-		else if (c.tipo === 'arquivo') imagem = await fotosProduto.lerArquivo(c.nome);
-		if (!imagem) {
-			return res.status(404).json({ message: c.tipo === 'arquivo' ? `A foto está na pasta de fotos do SAX desktop (${c.nome}) e o servidor do SAX Web não tem acesso a ela.` : 'Foto sem imagem.' });
-		}
-		return await miniatura.responder(req, res, imagem);
+		if (cliente) await fotosCliente.imagem(req, res, cliente.codigo);
 	} catch (e) { tratarErro(res, 'abrir a foto')(e); }
 };
 
-/** Converte para JPG (o desktop lê as fotos com TJPEGImage), corrige a rotação e limita a 1600 px. */
-async function paraJpeg(buffer) {
-	const sharp = require('sharp');
-	return sharp(buffer).rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
-}
-
 module.exports.fotoIncluir = async function (req, res) {
-	let arquivoGravado = '';
-	let cfg = null;
-	let temporario = null;
 	try {
 		const cliente = await clienteDaRota(req, res, PERM.fotos, true);
-		if (!cliente) return;
-		const { campos, arquivo } = await lerFormulario(req, 'foto');
-		temporario = arquivo;
-		if (!arquivo) return res.status(422).json({ message: 'Escolha a foto.' });
-		const original = fs.readFileSync(arquivo.filepath);
-		if (!['image/jpeg', 'image/png', 'image/webp'].includes(fotosProduto.tipoImagem(original))) {
-			return res.status(422).json({ message: 'Envie a foto em JPG, PNG ou WEBP.' });
-		}
-		const descricao = (campo(campos, 'descricao') || regras.limparNome(String(arquivo.originalFilename || 'Foto').replace(/\.[^.]+$/, ''))).slice(0, 50);
-		if (campo(campos, 'descricao').length > 50) return res.status(422).json({ message: 'Descrição: até 50 caracteres.' });
-		let jpeg;
-		try { jpeg = await paraJpeg(original); } catch (e) { return res.status(422).json({ message: 'Não foi possível ler a imagem. Envie outra foto em JPG, PNG ou WEBP.' }); }
-
-		cfg = await fotosProduto.configuracao();
-		// Mesma foto já incluída (o desktop confere a imagem na lista)
-		if (!(cfg.modo === 'C' && cfg.acessivel)) {
-			const [repetida] = await consultar('SELECT SEQ seq FROM fotos_clie WHERE CLIENTE = :cliente AND FOTO = :foto LIMIT 1', { cliente: cliente.codigo, foto: jpeg });
-			if (repetida) return res.status(409).json({ message: `Esta foto já está incluída no cliente (item ${String(repetida.seq).padStart(3, '0')}).` });
-		}
-		let valor = jpeg;
-		if (cfg.modo === 'C' && cfg.acessivel) {
-			arquivoGravado = regras.nomeArquivoFoto(cliente.codigo);
-			fs.writeFileSync(path.join(cfg.pasta, arquivoGravado), jpeg);
-			valor = arquivoGravado;
-		}
-		await publico.transaction(async (t) => {
-			const [{ seq }] = await consultar('SELECT COALESCE(MAX(SEQ), 0) + 1 seq FROM fotos_clie WHERE CLIENTE = :cliente FOR UPDATE', { cliente: cliente.codigo }, t);
-			await executar('INSERT INTO fotos_clie (CLIENTE, SEQ, DESCRICAO, FOTO) VALUES (:cliente, :seq, :descricao, :foto)', { cliente: cliente.codigo, seq, descricao, foto: valor }, t);
-		});
-		arquivoGravado = '';
-		await registrar(req, cliente, { foto_incluida: '' }, { foto_incluida: descricao }, { foto_incluida: 'Foto incluída' });
-		res.status(201).json({ message: 'Foto incluída.', itens: await listarFotos(cliente.codigo) });
-	} catch (e) {
-		if (arquivoGravado && cfg) fs.unlink(path.join(cfg.pasta, arquivoGravado), () => {});
-		tratarErro(res, 'incluir a foto')(e);
-	} finally {
-		if (temporario && temporario.filepath) fs.unlink(temporario.filepath, () => {});
-	}
+		if (cliente) await fotosCliente.incluir(req, res, cliente.codigo, auditar(req, cliente));
+	} catch (e) { tratarErro(res, 'incluir a foto')(e); }
 };
 
 module.exports.fotoAlterar = async function (req, res) {
 	try {
 		const cliente = await clienteDaRota(req, res, PERM.fotos, true);
-		if (!cliente) return;
-		const id = Number(req.params.foto) || 0;
-		const [f] = await consultar('SELECT DESCRICAO descricao, SEQ seq FROM fotos_clie WHERE CODIGO = :id AND CLIENTE = :cliente', { id, cliente: cliente.codigo });
-		if (!f) return res.status(404).json({ message: 'Foto não encontrada.' });
-		const descricao = String((req.body && req.body.descricao) ?? '').trim();
-		if (descricao.length > 50) return res.status(422).json({ message: 'Descrição: até 50 caracteres.' });
-		await executar('UPDATE fotos_clie SET DESCRICAO = :descricao WHERE CODIGO = :id', { descricao, id });
-		const rotulo = `Foto ${String(f.seq).padStart(3, '0')}: descrição`;
-		await registrar(req, cliente, { foto_descricao: f.descricao }, { foto_descricao: descricao }, { foto_descricao: rotulo });
-		res.json({ message: 'Descrição da foto alterada.', itens: await listarFotos(cliente.codigo) });
+		if (cliente) await fotosCliente.alterar(req, res, cliente.codigo, auditar(req, cliente));
 	} catch (e) { tratarErro(res, 'alterar a foto')(e); }
 };
 
 module.exports.fotoRemover = async function (req, res) {
 	try {
 		const cliente = await clienteDaRota(req, res, PERM.fotos, true);
-		if (!cliente) return;
-		const id = Number(req.params.foto) || 0;
-		const foto = (await listarFotos(cliente.codigo)).find((f) => f.codigo === id);
-		if (!foto) return res.status(404).json({ message: 'Foto não encontrada.' });
-		await publico.transaction(async (t) => {
-			await executar('DELETE FROM fotos_clie WHERE CODIGO = :id AND CLIENTE = :cliente', { id, cliente: cliente.codigo }, t);
-			await renumerarFotos(cliente.codigo, t);
-		});
-		// Arquivo gravado pelo SAX Web na pasta de fotos sai junto; os do desktop ficam (podem ser usados em outro lugar)
-		if (foto.arquivo && regras.arquivoFotoDoCliente(foto.arquivo, cliente.codigo)) {
-			const cfg = await fotosProduto.configuracao();
-			if (cfg.acessivel) fs.unlink(path.join(cfg.pasta, path.basename(foto.arquivo)), () => {});
-		}
-		await registrar(req, cliente, { foto_removida: foto.descricao || `Foto ${foto.seq}` }, { foto_removida: '' }, { foto_removida: 'Foto removida' });
-		res.json({ message: 'Foto removida.', itens: await listarFotos(cliente.codigo) });
+		if (cliente) await fotosCliente.remover(req, res, cliente.codigo, auditar(req, cliente));
 	} catch (e) { tratarErro(res, 'remover a foto')(e); }
 };
 
