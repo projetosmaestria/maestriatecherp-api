@@ -13,6 +13,7 @@ const unidadesEstoque = require('../estoque/unidades');
 const lotesEstoque = require('../estoque/lotes');
 const precos = require('../precos');
 const rastreabilidade = require('./rastreabilidade_nfe');
+const locacaoSerie = require('../estoque/locacao_serie');
 const Mvto_tributo = require('../../models/financeiro/mvto_tributo');
 const VendNf = require('../../models/financeiro/vend_nf');
 const helper = require('../../utils/helper.util');
@@ -253,13 +254,20 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
         rotulo: `Item ${item.numero || indice + 1} (produto ${item.produtoId})`,
     }, { transaction });
 
+    // Locação por série (produtos_locados), com "Controla locação por número de série" na transação: a saída registra a
+    // locação e a entrada a devolução dos lotes/séries do item, como o NF.pas do desktop (services/estoque/locacao_serie.js)
+    const locacao = await locacaoSerie.registrarItem({
+        nota: nf.codigo, entSai, transacao, lotes: mov.lotes, data: nf.dt_saida_entrada,
+        rotulo: `Item ${item.numero || indice + 1} (produto ${item.produtoId})`,
+    }, { transaction });
+
     // Nota de entrada: tributos zerados (o fluxo do web também não calcula na API)
     await Mvto_tributo.create({
         chave_mvto: nf.codigo, prod_serv: 'P', ent_sai: transacao.ent_sai || 'E', produto_id: item.produtoId, item: indice + 1,
         base_ipi: 0, valor_ipi: 0, base_icms: 0, valor_icms: 0, valor_difer: 0, valor_pis: 0, valor_cofins: 0,
         base_pis: 0, base_cofins: 0, base_iss: 0, valor_iss: 0,
     }, { transaction });
-    return { avisos: [...(mov.avisos || []), ...(rastro.aviso ? [rastro.aviso] : [])] };
+    return { avisos: [...(mov.avisos || []), ...(rastro.aviso ? [rastro.aviso] : []), ...locacao.avisos] };
 }
 
 async function gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) {
