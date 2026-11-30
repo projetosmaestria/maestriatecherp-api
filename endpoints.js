@@ -244,6 +244,7 @@ module.exports = function (app) {
     app.use('/ordem_repasse', require('./routes/imobiliaria/ordem_repasse'));
     app.use('/recibo_proprietario', require('./routes/imobiliaria/recibo_proprietario'));
     app.use('/repasse_personalizado', require('./routes/imobiliaria/repasse_personalizado'));
+    app.use('/recebimento_imovel', require('./routes/imobiliaria/recebimento_imovel'));
     app.use('/imposto_renda', require('./routes/imobiliaria/imposto_renda'));
     app.use('/informe_rendimentos', require('./routes/imobiliaria/informe_rendimentos'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));

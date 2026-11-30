@@ -59,7 +59,7 @@ describe('clientes', () => {
 		expect(sinc.telefone('92 98499-3363')).toBe('(92)98499-3363');
 		expect(sinc.telefone('21 3200-1000')).toBe('(21)03200-1000');
 		expect(sinc.telefone('')).toBe('');
-		const d = sinc.dadosDoCliente({ nomePessoa: 'Empresa Fictícia Ltda', razaoSocial: 'Empresa Fictícia Ltda', cpfOuCnpj: '12345678000190', telefone: '11 91111-2222 / 11 3333-4444',
+		const d = sinc.dadosDoCliente({ nomePessoa: 'Empresa Fictícia Ltda', razaoSocial: 'Empresa Fictícia Ltda', cpfCnpj: '12345678000190', telefone: '11 91111-2222 / 11 3333-4444',
 			cep: '01001000', cidade: { valor: 'São Paulo' }, estado: { valor: 'SP' } });
 		expect(d).toMatchObject({ fis_jur: 'J', cpf: '12.345.678/0001-90', celular: '(11)91111-2222', telefone_com: '(11)03333-4444', cep: '01001-000', estado: 'SP' });
 	});
@@ -67,11 +67,29 @@ describe('clientes', () => {
 	test('pessoa com CPF de cliente já cadastrado e sem vínculo: liga em vez de duplicar (com auditoria)', async () => {
 		falso.quando(/FROM pub\.cad_clie WHERE PROJURIS_ID = :id/, []);
 		falso.quando(/FROM pub\.cad_clie WHERE REPLACE/, [{ codigo: 321, nome: 'Antigo', cpf: '123.456.789-09' }]);
-		const r = await sinc.gravarCliente({ codigoPessoa: 5001, nomePessoa: 'Nome Novo', cpfOuCnpj: '12345678909' });
+		const r = await sinc.gravarCliente({ codigoPessoa: 5001, nomePessoa: 'Nome Novo', cpfCnpj: '12345678909' });
 		expect(r).toEqual({ codigo: 321, acao: 'A' });
 		expect(falso.gravados(/INSERT INTO pub\.cad_clie/)).toHaveLength(0);
-		expect(falso.gravados(/UPDATE pub\.cad_clie SET/)[0].repl).toMatchObject({ id: 5001, nome: 'Nome Novo', codigo: 321 });
+		expect(falso.gravados(/UPDATE pub\.cad_clie SET/)[0].repl).toMatchObject({ id: 5001, nome: 'Nome Novo', codigo: 321, cpf: '123.456.789-09', fis_jur: 'F' });
 		expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tabela: 'cad_clie', acao: 'A', registroId: 321 }));
+	});
+
+	test('cliente novo entra com o CPF/CNPJ do ProJuris (campo cpfCnpj, como no desktop)', async () => {
+		falso.quando(/FROM pub\.cad_clie WHERE PROJURIS_ID = :id/, []);
+		falso.quando(/FROM pub\.cad_clie WHERE REPLACE/, []);
+		const r = await sinc.gravarCliente({ codigoPessoa: 5002, nomePessoa: 'Empresa Nova Ltda', cpfCnpj: '12345678000190' });
+		expect(r.acao).toBe('I');
+		expect(falso.gravados(/INSERT INTO pub\.cad_clie/)[0].repl).toMatchObject({ cpf: '12.345.678/0001-90', fis_jur: 'J' });
+	});
+
+	test('pessoa sem documento no ProJuris não apaga o CPF/CNPJ já gravado no SAX', async () => {
+		falso.quando(/FROM pub\.cad_clie WHERE PROJURIS_ID = :id/, [{ codigo: 55, nome: 'Cliente', cpf: '123.456.789-09', projuris_id: 5003 }]);
+		await sinc.gravarCliente({ codigoPessoa: 5003, nomePessoa: 'Cliente' });
+		const [upd] = falso.gravados(/UPDATE pub\.cad_clie SET/);
+		expect(upd.sql).toMatch(/CPF = IF\(:cpf = '', CPF, :cpf\)/);
+		expect(upd.repl.cpf).toBe('');
+		const depois = auditoria.registrar.mock.calls[0][1].depois;
+		expect(depois.cpf).toBe('123.456.789-09');
 	});
 });
 
