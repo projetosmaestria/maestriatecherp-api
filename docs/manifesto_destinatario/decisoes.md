@@ -50,3 +50,11 @@ o ajuste do desktop e as decisões tomadas na implementação (para revisão).
 11. **Datas na hora de Brasília**: todo acesso ao banco dos documentos recebidos usa a conexão do `_principal` (fuso -03:00), como o desktop grava.
 12. **Certificado fictício** do demo e dos testes: autoassinado, "AC FICTICIA SAX WEB (SOMENTE TESTES)", gerado na hora (`certificado.gerarFicticio`).
 13. **DACTE**: não existe no master; o CT-e mostra os dados na prévia e baixa o XML.
+14. **Prazo que a SEFAZ confere (30/11/2026)**: a NT 2020.001 (v1.50, item 4 e regra de validação H03 — rejeição 596
+    "Evento apresentado fora do prazo") e o Ajuste SINIEF 44/20 dão **10 dias da autorização para a ciência**; as
+    conclusivas, 90 dias desde 01/06/2026 (Ajuste SINIEF 14/26; 180 antes) e o desacordo do CT-e, 45 dias. Fora do prazo
+    a SEFAZ recusa: `regras.motivoPrazo` bloqueia o evento antes de enviar (menu acinzentado com o motivo, lote e API) e
+    o "Baixar XML completo" de nota sem manifestação com a ciência vencida explica que é preciso registrar a confirmação
+    (`ciencia_vencida` em `prazos`; a coluna Prazo mostra "Ciência vencida"). O prazo reduzido da empresa obrigada é
+    obrigação dela, não regra de recusa: não bloqueia. O simulador responde 596 nos mesmos casos e 655 para a ciência
+    depois da conclusiva.

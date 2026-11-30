@@ -85,7 +85,9 @@ function prazos(doc, conf = {}, agora = new Date()) {
 	const conclusiva = new Date(base.getTime() + diasConclusiva(base, conf) * DIA);
 	Object.assign(r, { ciencia_ate: iso(ciencia), conclusiva_ate: iso(conclusiva), dias_ciencia: diasAte(ciencia, agora), dias_conclusiva: diasAte(conclusiva, agora) });
 	if (doc.situacao === 'C' || doc.situacao === 'D') return r;
-	if (sit === 0 && r.dias_ciencia >= 0) r.pendente = 'ciencia';
+	// Ciência fora dos 10 dias: a SEFAZ recusa (NT 2020.001, regra H03, rejeição 596); a nota segue aceitando a conclusiva
+	r.ciencia_vencida = sit === 0 && agora > ciencia;
+	if (sit === 0 && !r.ciencia_vencida) r.pendente = 'ciencia';
 	else if (sit === 2 || (sit === 0 && conf.prazosReduzidos)) { r.pendente = 'conclusiva'; r.vencido = r.dias_conclusiva < 0; }
 	return r;
 }
@@ -107,23 +109,50 @@ function avisosDevidos(doc, conf = {}, agora = new Date(), enviados = '') {
 	return novos.filter((c) => !ja.has(c));
 }
 
+const dataBr = (d) => (d ? `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}` : '');
+
+/**
+ * Prazo que a SEFAZ confere ao receber o evento (NT 2020.001, item 4 e regra H03 — rejeição 596 "Evento apresentado fora
+ * do prazo"; Ajuste SINIEF 44/20 e 14/26): ciência 10 dias, conclusivas 90 dias (180 para a NF-e autorizada antes de
+ * 01/06/2026), desacordo do CT-e 45 dias, contados da autorização. O prazo reduzido das empresas obrigadas é obrigação da
+ * empresa, não regra de recusa da SEFAZ: não entra aqui. Devolve '' (dentro do prazo ou sem data) ou o motivo.
+ */
+function motivoPrazo(doc, evento, agora = new Date()) {
+	const base = data(doc.autorizacao) || data(doc.data_consulta) || data(doc.emissao);
+	if (!base) return '';
+	const def = EVENTOS_NFE[evento] || EVENTOS_CTE[evento];
+	if (!def) return '';
+	let dias;
+	if (EVENTOS_CTE[evento]) dias = PRAZOS.desacordoCteDias;
+	else if (evento === 210210) dias = PRAZOS.cienciaDias;
+	else dias = diasConclusiva(base);
+	const fim = new Date(base.getTime() + dias * DIA);
+	if (agora <= fim) return '';
+	const texto = `O prazo para "${def.rotulo}" (${dias} dias da autorização) venceu em ${dataBr(fim)}: a SEFAZ recusa o evento fora do prazo (rejeição 596).`;
+	if (evento !== 210210) return texto;
+	const conclusiva = new Date(base.getTime() + diasConclusiva(base) * DIA);
+	return agora <= conclusiva
+		? `${texto} Para baixar o XML completo, registre a confirmação da operação (ou outra manifestação conclusiva), aceita até ${dataBr(conclusiva)}.`
+		: texto;
+}
+
 /**
  * O evento pode ser enviado para a situação atual? Devolve '' (pode) ou o motivo.
  * NF-e: ciência só sem manifestação; conclusivas (confirmação, desconhecimento, não realizada) sem manifestação ou
  * depois da ciência. CT-e: desacordo só sem manifestação. Documento cancelado ou denegado não é manifestado.
  */
-function motivoBloqueio(doc, evento) {
+function motivoBloqueio(doc, evento, agora = new Date()) {
 	const sit = Number(doc.situacao_manifesto) || 0;
 	if (doc.situacao === 'C') return 'O documento foi cancelado pelo emitente.';
 	if (doc.situacao === 'D') return 'O uso do documento foi denegado.';
 	if (doc.tipo === 'CTE') {
 		if (!EVENTOS_CTE[evento]) return 'No CT-e o tomador só registra a prestação do serviço em desacordo.';
-		return sit === 0 ? '' : `O CT-e já está "${SITUACOES_CTE[sit] || sit}".`;
+		return sit === 0 ? motivoPrazo(doc, evento, agora) : `O CT-e já está "${SITUACOES_CTE[sit] || sit}".`;
 	}
 	const def = EVENTOS_NFE[evento];
 	if (!def) return 'Evento inválido para a NF-e.';
-	if (evento === 210210) return sit === 0 ? '' : `A NF-e já está "${SITUACOES[sit] || sit}": a ciência só vale para nota sem manifestação.`;
-	return sit === 0 || sit === 2 ? '' : `A NF-e já tem a manifestação conclusiva "${SITUACOES[sit] || sit}".`;
+	if (evento === 210210) return sit === 0 ? motivoPrazo(doc, evento, agora) : `A NF-e já está "${SITUACOES[sit] || sit}": a ciência só vale para nota sem manifestação.`;
+	return sit === 0 || sit === 2 ? motivoPrazo(doc, evento, agora) : `A NF-e já tem a manifestação conclusiva "${SITUACOES[sit] || sit}".`;
 }
 
-module.exports = { podeConsultar, aposRetorno, prazos, diasConclusiva, avisosDevidos, motivoBloqueio, data, big };
+module.exports = { podeConsultar, aposRetorno, prazos, diasConclusiva, avisosDevidos, motivoBloqueio, motivoPrazo, data, big };

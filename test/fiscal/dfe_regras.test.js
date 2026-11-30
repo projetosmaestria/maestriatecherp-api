@@ -159,3 +159,28 @@ describe('o que cada situação permite manifestar', () => {
 		expect(regras.motivoBloqueio({ tipo: 'CTE', situacao_manifesto: 0, situacao: 'A' }, 210200)).toMatch(/desacordo/);
 	});
 });
+
+describe('prazo que a SEFAZ confere ao receber o evento (NT 2020.001, regra H03, rejeição 596)', () => {
+	const doc = (dias, s = 0, tipo = 'NFE') => ({ tipo, situacao_manifesto: s, situacao: 'A', autorizacao: diasAtras(dias) });
+	test('ciência só até 10 dias da autorização; depois, a conclusiva continua aceita', () => {
+		expect(regras.motivoBloqueio(doc(9), 210210, agora)).toBe('');
+		const motivo = regras.motivoBloqueio(doc(11), 210210, agora);
+		expect(motivo).toMatch(/10 dias da autorização\) venceu em 28\/11\/2026.*596.*confirmação da operação/);
+		expect(regras.motivoBloqueio(doc(11), 210200, agora)).toBe('');
+	});
+	test('ciência vencida aparece nos prazos sem virar pendência (empresa não obrigada)', () => {
+		const p = regras.prazos(doc(11), {}, agora);
+		expect(p).toMatchObject({ ciencia_vencida: true, pendente: null });
+		expect(regras.prazos(doc(9), {}, agora)).toMatchObject({ ciencia_vencida: false, pendente: 'ciencia' });
+	});
+	test('conclusivas: 90 dias (autorização desde 01/06/2026); o prazo reduzido da empresa não muda a recusa da SEFAZ', () => {
+		expect(regras.motivoBloqueio(doc(89, 2), 210200, agora)).toBe('');
+		expect(regras.motivoBloqueio(doc(91, 2), 210240, agora)).toMatch(/90 dias.*596/);
+		expect(regras.motivoPrazo({ autorizacao: new Date('2026-05-31T10:00:00') }, 210200, new Date('2026-11-20T10:00:00'))).toBe(''); // antes de 01/06/2026: 180 dias
+	});
+	test('desacordo do CT-e até 45 dias; sem data nenhuma não bloqueia', () => {
+		expect(regras.motivoBloqueio(doc(44, 0, 'CTE'), 610110, agora)).toBe('');
+		expect(regras.motivoBloqueio(doc(46, 0, 'CTE'), 610110, agora)).toMatch(/45 dias.*596/);
+		expect(regras.motivoPrazo({ tipo: 'NFE' }, 210210, agora)).toBe('');
+	});
+});

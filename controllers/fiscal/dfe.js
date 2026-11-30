@@ -15,7 +15,8 @@ const { ErroSefaz } = require('../../services/fiscal/dfe/cliente');
  * desktop (decisão 11): 033.20 (Nota Fiscal Eletrônica) dá acesso às NF-e e 485.01 (Manifesto do Destinatário CTe) aos CT-e.
  */
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 1043 - Documentos fiscais recebidos (MD-e)';
+// Mesmo caminho da tela (aviso_permissao/permissoes_grupos do SAX Web)
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 1043 - Documentos fiscais recebidos (MD-e)';
 const FUNCOES = {
 	'1043.01': ['Consultar', 'consultar os documentos fiscais recebidos'],
 	'1043.02': ['Buscar na SEFAZ', 'buscar os documentos fiscais recebidos na SEFAZ'],
@@ -208,6 +209,11 @@ module.exports.xmlCompleto = async function (req, res) {
 		if (!d || !req.tiposDfe.includes(d.tipo)) return res.status(404).json({ message: 'Documento não encontrado.' });
 		const c = await dfe.configuracao.ler(d.empresa);
 		let ciencia = null;
+		// Sem manifestação e com a ciência vencida (10 dias): a SEFAZ recusa a ciência (596); o XML só sai depois de uma conclusiva
+		if (d.tipo === 'NFE' && Number(d.situacao_manifesto) === 0 && !d.xml_completo && d.prazos && d.prazos.ciencia_vencida) {
+			const motivo = dfe.regras.motivoPrazo(d, 210210) || 'O prazo da ciência da operação (10 dias da autorização) venceu: registre a confirmação da operação para baixar o XML completo.';
+			return res.status(409).json({ message: motivo, erros: [motivo], precisa_ciencia: true, ciencia_vencida: true });
+		}
 		if (d.tipo === 'NFE' && Number(d.situacao_manifesto) === 0 && (req.body || {}).ciencia === true) {
 			if (!await permitido(req, res, '1043.03')) return;
 			ciencia = await dfe.manifestacao.manifestar(c, [d], 210210, '', { usuario: req.userId, origem: 'xml' });
@@ -281,7 +287,7 @@ module.exports.configuracao = async function (req, res) {
 const paraLog = (t) => (t ? {
 	processado_por: t.processado_por === 'WEB' ? 'SAX Web' : 'SAX desktop', ambiente: t.ambiente_rotulo, agendado: t.agendado ? 'S' : 'N', consultar_cte: t.consultar_cte ? 'S' : 'N',
 	prazos_reduzidos: t.prazos_reduzidos ? 'S' : 'N', prazo_conclusiva_dias: t.prazo_conclusiva_dias || '',
-	certificado: t.certificado ? `${t.certificado.titular} (${t.certificado.cnpj}), válido até ${String(t.certificado.validade || '').slice(0, 10)}` : '',
+	certificado: t.certificado ? `${t.certificado.titular} (${t.certificado.cnpj}), válido até ${String(t.certificado.validade || '').slice(0, 10).split('-').reverse().join('/')}` : '',
 } : null);
 const LOG_CONFIG = { tabela: 'dfe_configuracao', entidade: 'Configuração dos documentos fiscais recebidos', rotulos: ROTULOS_CONFIG };
 

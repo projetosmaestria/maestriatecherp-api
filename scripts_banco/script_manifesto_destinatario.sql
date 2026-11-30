@@ -169,6 +169,11 @@ INSERT IGNORE INTO `${DB_PREFIX}_principal`.`permissoes_funcoes` (PERMISSOES_ITE
   (0, '1043', 'Documentos fiscais recebidos (MD-e)', 'Consultar', '01', '1043.01', NULL),
   (0, '1043', 'Documentos fiscais recebidos (MD-e)', 'Buscar na SEFAZ', '02', '1043.02', NULL),
   (0, '1043', 'Documentos fiscais recebidos (MD-e)', 'Manifestar', '03', '1043.03', NULL),
-  (0, '1043', 'Documentos fiscais recebidos (MD-e)', 'Lancar entrada', '04', '1043.04', NULL),
-  (0, '1043', 'Documentos fiscais recebidos (MD-e)', 'Relatorios', '05', '1043.05', NULL),
-  (0, '1043', 'Documentos fiscais recebidos (MD-e)', 'Certificado e configuracao', '06', '1043.06', NULL);
+  (0, '1043', 'Documentos fiscais recebidos (MD-e)', 'Lançar entrada', '04', '1043.04', NULL),
+  (0, '1043', 'Documentos fiscais recebidos (MD-e)', 'Relatórios', '05', '1043.05', NULL),
+  (0, '1043', 'Documentos fiscais recebidos (MD-e)', 'Certificado e configuração', '06', '1043.06', NULL);
+
+-- Acentuando os nomes das funcoes 1043.04 a .06 (iguais ao PERMISSOES.xml do desktop) onde o script anterior gravou sem acento
+UPDATE `${DB_PREFIX}_principal`.`permissoes_funcoes` SET ITEM = 'Lançar entrada' WHERE ITEM_IDX = '1043.04' AND ITEM = 'Lancar entrada';
+UPDATE `${DB_PREFIX}_principal`.`permissoes_funcoes` SET ITEM = 'Relatórios' WHERE ITEM_IDX = '1043.05' AND ITEM = 'Relatorios';
+UPDATE `${DB_PREFIX}_principal`.`permissoes_funcoes` SET ITEM = 'Certificado e configuração' WHERE ITEM_IDX = '1043.06' AND ITEM = 'Certificado e configuracao';

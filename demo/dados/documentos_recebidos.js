@@ -3,7 +3,7 @@
 // gerados na hora (autoassinados, "AC FICTICIA").
 //   - empresa 1: certificado fictício, processada pela web (homologação, busca automática e CT-e ligados); "Buscar agora"
 //     pela API traz NF-e (resumos, duas completas, uma cancelada) e CT-e (um cancelado); manifestações reais pela API:
-//     ciência (uma com a conclusiva perto de vencer), confirmação com o XML completo, desconhecimento, operação não
+//     ciência (a da nota antiga, com a conclusiva perto de vencer, entra como do desktop: fora dos 10 dias a SEFAZ recusa), confirmação com o XML completo, desconhecimento, operação não
 //     realizada (com justificativa) e um CT-e em desacordo;
 //   - empresa 2: processada pelo desktop, com certificado fictício vencendo em 20 dias (aviso do sino) e documentos como o
 //     desktop deixa (sem XML na web, evento do desktop);
@@ -66,10 +66,19 @@ async function gerar(ctx) {
 	const desconhecer = nfe.pop();
 	const naoRealizada = nfe.pop();
 	const ciencia2 = nfe.pop();
-	if (antiga) await u.api('POST', '/dfe/documentos/manifestar', { ids: [antiga.id], evento: 'ciencia' });
+	// A ciência só é aceita até 10 dias da autorização (NT 2020.001, rejeição 596): a da nota antiga entra como registrada
+	// pelo SAX desktop na época (2 dias depois da autorização), para a tela mostrar a conclusiva perto de vencer
+	if (antiga) {
+		const quando = new Date(new Date(String(antiga.autorizacao || antiga.emissao).replace(' ', 'T')).getTime() + 2 * 86400000);
+		const dia = `${quando.getFullYear()}-${String(quando.getMonth() + 1).padStart(2, '0')}-${String(quando.getDate()).padStart(2, '0')}`;
+		await u.sql(`INSERT INTO ${T('principal', 'eve_manifesto')} (ID_NFE_DESTINADAS, STATUS, EVENTO, DESCR_EVENTO, MSG_RETORNO, DATA_EVENTO, PROTOCOLO)
+			VALUES (?, 135, 210210, 'Ciencia da Operacao', 'Evento registrado e vinculado a NF-e', ?, 900000000000998)`, [antiga.id, dia]);
+		await u.sql(`UPDATE ${T('principal', 'nfe_destinadas')} SET SITUACAO_MANIFESTO = 2 WHERE ID = ?`, [antiga.id]);
+	}
 	if (confirmar) {
-		await u.api('POST', `/dfe/documentos/${confirmar.id}/xml_completo`, { ciencia: true });
+		// nota com a ciência já vencida: a confirmação libera o XML completo
 		await u.api('POST', '/dfe/documentos/manifestar', { ids: [confirmar.id], evento: 'confirmacao' });
+		await u.api('POST', `/dfe/documentos/${confirmar.id}/xml_completo`, {});
 	}
 	if (desconhecer) await u.api('POST', '/dfe/documentos/manifestar', { ids: [desconhecer.id], evento: 'desconhecimento' });
 	if (naoRealizada) await u.api('POST', '/dfe/documentos/manifestar', { ids: [naoRealizada.id], evento: 'nao_realizada', justificativa: 'Pedido cancelado com o fornecedor antes do envio da mercadoria.' });

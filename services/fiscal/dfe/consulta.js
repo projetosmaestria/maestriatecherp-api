@@ -72,13 +72,22 @@ function ordem(q, extras) {
 const CAMPOS_LISTA = () => `n.ID, n.EMPRESA, n.CHAVE_NFE, n.CNPJ, n.NOME, n.IE, n.DATA_EMISSAO, n.ENT_SAI, n.VALOR_NFE, n.SITUACAO_NFE, n.NSU, n.PROTOCOLO,
 	n.SITUACAO_MANIFESTO, n.DATA_CONSULTA, n.NOTA_FISCAL_CTE_ID, n.IMPORTOU_XML, n.TIPO_NFE, n.NUMERO_CTE, n.CNPJ_REMETENTE, n.CNPJ_DESTINATARIO,
 	n.CNPJ_EXPEDIDOR, n.CNPJ_RECEBEDOR, n.BASE_ICMS, n.VALOR_ICMS, n.ALIQ_ICMS, n.CST, n.DATA_AUTORIZACAO, n.AVISOS_PRAZO,
-	TRIM(e.NOME_REDUZ) AS EMPRESA_NOME, ${cat.SQL.nota_lancada()} AS NOTA_LANCADA, ${cat.SQL.xml_completo()} AS XML_COMPLETO`;
+	TRIM(e.NOME_REDUZ) AS EMPRESA_NOME, ${cat.SQL.nota_lancada()} AS NOTA_LANCADA, ${cat.SQL.xml_completo()} AS XML_COMPLETO,
+	(SELECT GROUP_CONCAT(x.TIPO) FROM ${cat.PRI()}.dfe_documento_xml x WHERE x.NFE_DESTINADAS_ID = n.ID) AS XML_GRAVADO`;
 
-/** O que cada manifestação permite para o documento ({ ciencia: true, ... }), pelas mesmas regras da API. */
-function permitidos(d) {
+const MOTIVO_SEM_XML = 'O XML deste documento não está gravado no SAX Web (documentos buscados pelo SAX desktop ficam com o XML no desktop).';
+const MOTIVO_SEM_DANFE = 'O DANFE precisa do XML completo da nota. Baixe o XML completo antes (ele exige a ciência ou a confirmação da operação).';
+
+/** Motivo de cada manifestação não valer para o documento ({ ciencia: '', ... }; '' = pode), pelas mesmas regras da API. */
+function bloqueios(d, agora = new Date()) {
 	return Object.fromEntries([...Object.entries(constantes.EVENTOS_NFE), ...Object.entries(constantes.EVENTOS_CTE)]
 		.filter(([ev]) => (d.tipo === 'CTE') === Boolean(constantes.EVENTOS_CTE[ev]))
-		.map(([ev, def]) => [def.chave, !regras.motivoBloqueio(d, Number(ev))]));
+		.map(([ev, def]) => [def.chave, regras.motivoBloqueio(d, Number(ev), agora)]));
+}
+
+/** O que cada manifestação permite para o documento ({ ciencia: true, ... }). */
+function permitidos(d, agora = new Date()) {
+	return Object.fromEntries(Object.entries(bloqueios(d, agora)).map(([chave, motivo]) => [chave, !motivo]));
 }
 
 /** Linha do banco → registro da tela. confs: Map(filial → configuração) para os prazos. */
@@ -91,7 +100,7 @@ function montar(l, confs = new Map(), agora = new Date()) {
 		numero: tipo === 'CTE' ? (l.NUMERO_CTE || String(l.CHAVE_NFE || '').slice(25, 34).replace(/^0+/, '')) : String(l.CHAVE_NFE || '').slice(25, 34).replace(/^0+/, ''),
 		serie: String(l.CHAVE_NFE || '').slice(22, 25).replace(/^0+(?=\d)/, ''),
 		emitente: l.NOME || '', emitente_doc: formatarDoc(soDigitos(l.CNPJ)), ie: l.IE || '', emissao: dataIso(l.DATA_EMISSAO) ? String(dataIso(l.DATA_EMISSAO)).slice(0, 10) : null,
-		autorizacao: dataIso(l.DATA_AUTORIZACAO), entrada_saida: l.ENT_SAI || '', valor: Number(l.VALOR_NFE) || 0, situacao, situacao_rotulo: SITUACAO_DOC[situacao],
+		autorizacao: dataIso(l.DATA_AUTORIZACAO), data_consulta: dataIso(l.DATA_CONSULTA), entrada_saida: l.ENT_SAI || '', valor: Number(l.VALOR_NFE) || 0, situacao, situacao_rotulo: SITUACAO_DOC[situacao],
 		situacao_manifesto: sit, manifesto_rotulo: tipo === 'CTE' ? (constantes.SITUACOES_CTE[sit] || constantes.SITUACOES[sit]) : constantes.SITUACOES[sit],
 		nsu: String(l.NSU || ''), protocolo: String(l.PROTOCOLO || ''), nota_lancada: Number(l.NOTA_LANCADA) || null,
 		cte_remetente: l.CNPJ_REMETENTE ? formatarDoc(soDigitos(l.CNPJ_REMETENTE)) : '', cte_destinatario: l.CNPJ_DESTINATARIO ? formatarDoc(soDigitos(l.CNPJ_DESTINATARIO)) : '',
@@ -99,10 +108,17 @@ function montar(l, confs = new Map(), agora = new Date()) {
 	};
 	const conf = confs.get(reg.empresa);
 	reg.xml_completo = l.XML_COMPLETO === 'S';
+	// XML que o SAX Web tem para baixar (completo ou o resumo) e o DANFE (NF-e com o XML completo gravado pela web)
+	const gravados = String(l.XML_GRAVADO || '').split(',');
+	reg.xml_baixavel = gravados.includes('COMPLETO') || gravados.includes('RESUMO');
+	reg.danfe_disponivel = tipo === 'NFE' && gravados.includes('COMPLETO');
 	reg.empresa_web = !!conf && conf.processadoPor === 'WEB' && !conf.qiveAtiva;
-	reg.permitido = permitidos(reg);
+	reg.motivo_sem_xml = reg.xml_baixavel ? '' : MOTIVO_SEM_XML;
+	reg.motivo_sem_danfe = reg.danfe_disponivel || tipo !== 'NFE' ? '' : (reg.empresa_web ? MOTIVO_SEM_DANFE : MOTIVO_SEM_XML);
 	reg.prazos = regras.prazos({ tipo, situacao_manifesto: sit, situacao, autorizacao: l.DATA_AUTORIZACAO, data_consulta: l.DATA_CONSULTA, emissao: l.DATA_EMISSAO },
 		confs.get(reg.empresa) || {}, agora);
+	reg.bloqueios = bloqueios(reg, agora);
+	reg.permitido = Object.fromEntries(Object.entries(reg.bloqueios).map(([chave, motivo]) => [chave, !motivo]));
 	return reg;
 }
 
@@ -229,7 +245,7 @@ async function xmlParaBaixar(req, id) {
 	if (xml) return { chave: d.chave, tipo: d.tipo, xml, completo: true };
 	const resumo = await distribuicao.xmlGravado(d.id, 'RESUMO');
 	if (resumo) return { chave: d.chave, tipo: d.tipo, xml: resumo, completo: false };
-	throw new ErroConsulta(404, 'O XML deste documento não está gravado no SAX Web (documentos buscados pelo SAX desktop ficam com o XML no desktop).');
+	throw new ErroConsulta(404, MOTIVO_SEM_XML);
 }
 
 /** DANFE em PDF (NF-e com o XML completo). */
@@ -237,10 +253,10 @@ async function danfe(req, id) {
 	const d = await lerDocumento(req, id);
 	if (d.tipo !== 'NFE') throw new ErroConsulta(422, 'O DANFE é só da NF-e. O DACTE do CT-e ainda não existe no SAX Web: baixe o XML.');
 	const xml = await distribuicao.xmlGravado(d.id, 'COMPLETO');
-	if (!xml) throw new ErroConsulta(409, 'O DANFE precisa do XML completo da nota. Baixe o XML completo antes (ele exige a ciência ou a confirmação da operação).');
+	if (!xml) throw new ErroConsulta(409, MOTIVO_SEM_DANFE);
 	try { lerDanfe(xml); } catch (e) { throw new ErroConsulta(422, `O XML desta nota não pôde ser lido (${e.message}).`); }
 	const qive = require('../../vendas/notas_qive/consulta');
 	return { chave: d.chave, pdf: await qive.pdfDoDanfe(d.chave, xml) };
 }
 
-module.exports = { permitidos, listar, lerDocumentos, lerDocumento, detalhe, xmlParaBaixar, danfe, eventos, montar, condicoes, ErroConsulta, SITUACAO_DOC, LIMITE_LISTA };
+module.exports = { permitidos, bloqueios, listar, lerDocumentos, lerDocumento, detalhe, xmlParaBaixar, danfe, eventos, montar, condicoes, ErroConsulta, SITUACAO_DOC, LIMITE_LISTA };

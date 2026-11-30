@@ -185,6 +185,11 @@ INSERT IGNORE INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, I
   (0, '1043', 'Documentos fiscais recebidos (MD-e)', 'Consultar', '01', '1043.01', NULL),
   (0, '1043', 'Documentos fiscais recebidos (MD-e)', 'Buscar na SEFAZ', '02', '1043.02', NULL),
   (0, '1043', 'Documentos fiscais recebidos (MD-e)', 'Manifestar', '03', '1043.03', NULL),
-  (0, '1043', 'Documentos fiscais recebidos (MD-e)', 'Lancar entrada', '04', '1043.04', NULL),
-  (0, '1043', 'Documentos fiscais recebidos (MD-e)', 'Relatorios', '05', '1043.05', NULL),
-  (0, '1043', 'Documentos fiscais recebidos (MD-e)', 'Certificado e configuracao', '06', '1043.06', NULL);
+  (0, '1043', 'Documentos fiscais recebidos (MD-e)', CONVERT(X'4C616EC3A7617220656E7472616461' USING utf8), '04', '1043.04', NULL),
+  (0, '1043', 'Documentos fiscais recebidos (MD-e)', CONVERT(X'52656C6174C3B372696F73' USING utf8), '05', '1043.05', NULL),
+  (0, '1043', 'Documentos fiscais recebidos (MD-e)', CONVERT(X'436572746966696361646F206520636F6E666967757261C3A7C3A36F' USING utf8), '06', '1043.06', NULL);
+
+/***ACENTUANDO OS NOMES DAS FUNCOES 1043.04 A .06 (IGUAIS AO PERMISSOES.XML) ONDE A VERSAO ANTERIOR GRAVOU SEM ACENTO***/
+UPDATE `banco_principal`.`permissoes_funcoes` SET ITEM = CONVERT(X'4C616EC3A7617220656E7472616461' USING utf8) WHERE ITEM_IDX = '1043.04' AND ITEM = 'Lancar entrada';
+UPDATE `banco_principal`.`permissoes_funcoes` SET ITEM = CONVERT(X'52656C6174C3B372696F73' USING utf8) WHERE ITEM_IDX = '1043.05' AND ITEM = 'Relatorios';
+UPDATE `banco_principal`.`permissoes_funcoes` SET ITEM = CONVERT(X'436572746966696361646F206520636F6E666967757261C3A7C3A36F' USING utf8) WHERE ITEM_IDX = '1043.06' AND ITEM = 'Certificado e configuracao';

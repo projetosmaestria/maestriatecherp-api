@@ -10,12 +10,17 @@
 //                                                       ciência ou confirmação; senão 640), consNSU
 //   POST /CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx   distNSU (procCTe e cancelamento)
 //   POST /NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx   envEvento (confere a assinatura de cada evento; 135, 573 duplicidade,
-//                                                       595 sem justificativa no 210240, 297 assinatura inválida)
-//   POST /CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx eventoCTe 610110 (135; 573)
+//                                                       595 sem justificativa no 210240, 297 assinatura inválida, 596 fora
+//                                                       do prazo — ciência 10 dias e conclusivas 90/180 dias da autorização,
+//                                                       NT 2020.001 regra H03 —, 655 ciência depois da conclusiva)
+//   POST /CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx eventoCTe 610110 (135; 573; 596 depois de 45 dias da autorização)
 //   GET  <qualquer .asmx>?wsdl                         200 (usado pelo "Testar conexão")
-// Controle (só do simulador): GET /_simulador/estado, POST /_simulador/config { bloquear656, falhar500, demorarMs, semDocumentos },
-//   POST /_simulador/reiniciar, POST /_simulador/documento { cnpj, tipo: 'NFE'|'CTE', ... } (acrescenta um documento novo).
-// Requisições de controle não exigem certificado (só a SEFAZ imitada exige).
+// Controle (só do simulador; sem certificado de cliente):
+//   GET  /_simulador/estado      configuração, eventos registrados, últimas 50 chamadas e CNPJs atendidos
+//   POST /_simulador/config      { bloquear656, falhar500, demorarMs, semDocumentos } (mescla com a configuração atual)
+//   POST /_simulador/reiniciar   volta ao estado inicial (documentos gerados de novo a partir de hoje)
+// Os documentos de cada CNPJ são gerados na hora, com datas relativas a hoje (documentosDe); não há rota para acrescentar
+// documentos. Requisições de controle não exigem certificado (só a SEFAZ imitada exige).
 const https = require('https');
 const zlib = require('zlib');
 const forge = require('node-forge');
@@ -230,6 +235,9 @@ function criar({ hoje = () => new Date() } = {}) {
 			if (doc.cancelada) return r(650, 'Rejeição: NF-e cancelada');
 			const m = d.manifestacoes.get(ch) || [];
 			if (m.includes(tp)) return r(573, 'Rejeição: Duplicidade de evento');
+			if (tp === 210210 && m.some((x) => x !== 210210)) return r(655, 'Rejeição: Evento de Ciência da Emissão informado após a manifestação final do destinatário');
+			const prazo = tp === 210210 ? 10 : (doc.autorizacao < new Date('2026-06-01T00:00:00-03:00') ? 180 : 90);
+			if (hoje().getTime() - doc.autorizacao.getTime() > prazo * DIA) return r(596, `Rejeição: Evento apresentado fora do prazo: ${prazo} dias`);
 			m.push(tp);
 			d.manifestacoes.set(ch, m);
 			const nProt = `9${pad(estado.eventos.length + 1, 14)}`;
@@ -253,6 +261,7 @@ function criar({ hoje = () => new Date() } = {}) {
 		if (!doc) return res.end(r(217, 'Rejeição: CT-e não consta na base de dados da SEFAZ'));
 		const m = d.manifestacoes.get(ch) || [];
 		if (m.includes(tp)) return res.end(r(573, 'Rejeição: Duplicidade de evento'));
+		if (hoje().getTime() - doc.autorizacao.getTime() > 45 * DIA) return res.end(r(596, 'Rejeição: Evento apresentado fora do prazo: 45 dias'));
 		m.push(tp);
 		d.manifestacoes.set(ch, m);
 		const nProt = `8${pad(estado.eventos.length + 1, 14)}`;
