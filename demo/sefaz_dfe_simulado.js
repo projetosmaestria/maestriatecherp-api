@@ -148,7 +148,7 @@ function envelope(corpo) {
 }
 
 function certificadoServidor() {
-	const chaves = forge.pki.rsa.generateKeyPair({ bits: 1024, e: 0x10001 });
+	const chaves = forge.pki.rsa.generateKeyPair({ bits: 2048, e: 0x10001 });
 	const cert = forge.pki.createCertificate();
 	cert.publicKey = chaves.publicKey;
 	cert.serialNumber = '01';

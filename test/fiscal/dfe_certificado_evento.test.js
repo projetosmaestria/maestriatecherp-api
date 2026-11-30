@@ -19,7 +19,7 @@ let ficticio;
 let aberto;
 
 beforeAll(() => {
-	ficticio = certificado.gerarFicticio({ razao: 'EMPRESA DE TESTE LTDA', cnpj: CNPJ, senha: 'segredo-teste', bits: 1024 });
+	ficticio = certificado.gerarFicticio({ razao: 'EMPRESA DE TESTE LTDA', cnpj: CNPJ, senha: 'segredo-teste', bits: 2048 });
 	aberto = certificado.abrir(ficticio.pfx, 'segredo-teste');
 });
 

@@ -47,7 +47,7 @@ beforeAll(async () => {
 	sim = simulador.criar();
 	await sim.ouvir(0);
 	env = { ...sim.env() };
-	const f = certificado.gerarFicticio({ cnpj: CNPJ, senha: 'x', bits: 1024 });
+	const f = certificado.gerarFicticio({ cnpj: CNPJ, senha: 'x', bits: 2048 });
 	cert = certificado.abrir(f.pfx, 'x');
 	jest.spyOn(configuracao, 'certificadoAberto').mockImplementation(() => cert);
 	jest.spyOn(configuracao, 'travar').mockImplementation(async () => true);
