@@ -26,8 +26,18 @@ async function gerar(ctx = { avisos: [], contagem: {} }) {
 		if (conv) for (const t of ['cobranca_evento', 'cobranca_fila', 'cobranca_titulo']) await u.sql(`DELETE FROM ${T('financeiro', t)} WHERE CONVENIO_ID = ?`, [conv.i]);
 		await u.sql(`DELETE FROM ${T('financeiro', 'cobranca_convenio')} WHERE TIPO_RECEBIMENTO_ID = ?`, [tipoAntigo.c]);
 		if (antigos.length) {
+			// Demo: apaga também os pagos de uma rodada anterior, com os lançamentos da baixa e as tarifas geradas
+			const mvs = (await u.sql(`SELECT MVTO_CONTA m FROM ${T('financeiro', 'contas_mvtos')} WHERE PAGAR_RECEB = 'R' AND CT_PAGAR_RECEB IN (?)`, [antigos])).map((x) => x.m);
+			const tarifas = (await u.sql(`SELECT CODIGO c FROM ${T('financeiro', 'ct_pagar')} WHERE DOCUMENTO LIKE 'TAR %' AND TIPO_PAGAMENTO = ?`, [tipoAntigo.c])).map((x) => x.c);
+			if (tarifas.length) {
+				mvs.push(...(await u.sql(`SELECT MVTO_CONTA m FROM ${T('financeiro', 'contas_mvtos')} WHERE PAGAR_RECEB = 'P' AND CT_PAGAR_RECEB IN (?)`, [tarifas])).map((x) => x.m));
+				await u.sql(`DELETE FROM ${T('financeiro', 'contas_mvtos')} WHERE PAGAR_RECEB = 'P' AND CT_PAGAR_RECEB IN (?)`, [tarifas]);
+				await u.sql(`DELETE FROM ${T('financeiro', 'ct_pagar')} WHERE CODIGO IN (?)`, [tarifas]);
+			}
+			await u.sql(`DELETE FROM ${T('financeiro', 'contas_mvtos')} WHERE PAGAR_RECEB = 'R' AND CT_PAGAR_RECEB IN (?)`, [antigos]);
+			if (mvs.length) await u.sql(`DELETE FROM ${T('financeiro', 'mv_conta')} WHERE CODIGO IN (?)`, [mvs]);
 			await u.sql(`DELETE FROM ${T('financeiro', 'conta_receber_pix')} WHERE CONTA_RECEBER_ID IN (?)`, [antigos]);
-			await u.sql(`DELETE FROM ${T('financeiro', 'ct_receb')} WHERE CODIGO IN (?) AND VALOR_PAGO = 0`, [antigos]);
+			await u.sql(`DELETE FROM ${T('financeiro', 'ct_receb')} WHERE CODIGO IN (?)`, [antigos]);
 		}
 	}
 
