@@ -261,6 +261,10 @@ const TELAS = {
 		const f = require('../imobiliaria/repasse_personalizado_filtros');
 		return { nome: 'Repasse personalizado', campos: f.campos(), permitido: f.permitido };
 	},
+	imposto_renda: () => {
+		const f = require('../imobiliaria/imposto_renda_filtros');
+		return { nome: 'Consulta imposto de renda', campos: f.campos(), permitido: f.permitido };
+	},
 	locacoes: () => {
 		const f = require('../imobiliaria/locacao_filtros');
 		return { nome: 'Contratos de locação', campos: f.campos(), permitido: f.permitido };
