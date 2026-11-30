@@ -14,7 +14,11 @@
 //     aluguéis não repassados e o cliente é o locatário dos meses em que a empresa assume o I.R.;
 //   - ordens IRPF criadas e movimento GERADO pela API demo (auditoria real): empresa 1 em A e A - 1, e a empresa 2 em A
 //     sem movimento;
-//   - Rafael Tavares (3) sem as permissões 458 e 462: a tela, o menu e as ações mostram o aviso.
+//   - a nota de serviço da taxa de administração de cada repasse (série SV, em nome do proprietário, cadastrado também
+//     como cliente): as "notas fiscais do proprietário" da Consulta Dimob;
+//   - na Sala 902 o par fica com a empresa (assumiu o I.R. em maio) e os outros 11 meses são de outro locatário sem par
+//     próprio: a Consulta Dimob mostra os 12 meses no par;
+//   - Rafael Tavares (3) sem as permissões 458, 461 e 462: a tela, o menu e as ações mostram o aviso.
 // Reexecutável: as ordens IRPF e o movimento IRPF do demo, os imóveis "Demo 9xx" e as ordens "Demo IRPF ..." são recriados.
 const u = require('./util');
 
@@ -46,6 +50,8 @@ async function limpar(T) {
     await u.sql(`DELETE FROM ${T('financeiro', 'ct_pagar')} WHERE CODIGO IN (SELECT LIG_CODIGO_CT_PAGAR FROM ${T('principal', 'contrato_adm_ct_pagar')}
       WHERE LIG_ID_ORDEM_ADM IN (?) AND LIG_CODIGO_CT_PAGAR > 0)`, [ordens]);
     await u.sql(`DELETE FROM ${T('principal', 'contrato_adm_ct_pagar')} WHERE LIG_ID_ORDEM_ADM IN (?)`, [ordens]);
+    await u.sql(`DELETE FROM ${T('principal', 'cad_nf')} WHERE CODIGO IN (SELECT LIG_CODIGO_NF FROM ${T('principal', 'prenota_servico')}
+      WHERE LIG_ID_ORDEM_ADM IN (?) AND LIG_CODIGO_NF > 0)`, [ordens]);
     for (const t of ['mvto_contrato_adm', 'prenota_servico']) await u.sql(`DELETE FROM ${T('principal', t)} WHERE LIG_ID_ORDEM_ADM IN (?)`, [ordens]);
     await u.sql(`DELETE FROM ${T('principal', 'ordens_contrato_adm')} WHERE ID_ORDEM IN (?)`, [ordens]);
   }
@@ -108,6 +114,14 @@ async function gerar(ctx) {
     NOME: 'Comercial Exemplo Ltda', APELIDO: 'Exemplo Materiais de Construção', CPF: CNPJ_EMPRESA, ATIVO: 'S',
   });
   const nomes = { [rogerio]: 'Rogerio Almeida Fontes', [helena]: 'Helena Prado Martins' };
+  // Os proprietários também como clientes: as notas de serviço da taxa de administração saem em nome deles (Consulta Dimob > notas)
+  const clienteDe = {
+    [rogerio]: await clonar('publico', 'cad_clie', 'NOME', clieBase.CODIGO, { NOME: 'Rogerio Almeida Fontes', APELIDO: 'Rogerio Fontes', CPF: '418.257.630-55', ATIVO: 'S' }),
+    [helena]: await clonar('publico', 'cad_clie', 'NOME', clieBase.CODIGO, { NOME: 'Helena Prado Martins', APELIDO: 'Helena Martins', CPF: '284.613.950-07', ATIVO: 'S' }),
+  };
+  const [serieSv] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'series')} WHERE FILIAL = 1 AND SERIE = 'SV' ORDER BY CODIGO LIMIT 1`);
+  const [ultimaNf] = await u.sql(`SELECT COALESCE(MAX(NUMERO_NF), 0) n FROM ${T('principal', 'cad_nf')} WHERE SERIE = ?`, [serieSv ? serieSv.c : 0]);
+  let numeroNf = Math.max(Number(ultimaNf.n) || 0, 9000);
 
   // Imóveis e locações
   const IMOVEIS = [
@@ -240,6 +254,16 @@ async function gerar(ctx) {
         DATA_CADASTRO: dt(ano, mes, 12), HISTORICO: `Repasse ${p2(mes)}/${ano} ordem ${ordem}`, LIG_ID_SERVICO: servico ? servico.c : 0, LIG_ID_PLANOFINANCEIRO: plano.CODIGO,
         CFOP: '5.933', RETER_PIS_COFINS: 'N', RETER_ISS: 'N', CST_COFINS: '01', CST_PIS: '01', VALOR_IRRF: 0, VALOR_PIS: 0, VALOR_COFINS: 0, VALOR_CSLL: 0,
       }]);
+      if (serieSv) {
+        const nf = await u.inserir('principal', 'cad_nf', [{
+          FILIAL: 1, SERIE: serieSv.c, NUMERO_NF: ++numeroNf, CLI_FOR: 'C', VEND1: 1, CODIGO_CLI_FOR: clienteDe[prop], DATA_EMISSAO: dt(ano, mes, 12),
+          DATA_SAIDA_ENTRADA: dt(ano, mes, 12), CANCELADA: 'N', TOTAL_NF: centavos(taxaTotal), TOTAL_SERVICOS: centavos(taxaTotal), IRRF: 0, PIS_DEST: 0,
+          COFINS_DEST: 0, CSLL_DEST: 0,
+        }]);
+        const aluguelBruto = centavos(lancamentos.filter((l) => l.tipo === 'RA').reduce((x, l) => x + l.valor, 0));
+        await u.sql(`UPDATE ${T('principal', 'prenota_servico')} SET LIG_CODIGO_NF = ?, TOTAL_ALUGUEL = ?, TOTAL_EXTRA = 0, TOTAL_DESCONTO = 0, TOTAL_OUTROS = 0
+          WHERE ID = ?`, [nf, aluguelBruto, prenota]);
+      }
       for (const l of lancamentos) {
         await u.inserir('principal', 'mvto_contrato_adm', [{
           EXERCICIO: ano, COMPETENCIA: mes, LIG_ID_PROPRIETARIO: prop, VALOR: l.valor, DEB_CRE: l.dc,
@@ -283,7 +307,7 @@ async function gerar(ctx) {
   if (ordens[`1-${A}`]) await gerarEEsperar(ordens[`1-${A}`]);
 
   // Rafael (3) sem as permissões do imposto de renda: a tela e o menu mostram o aviso
-  await u.sql(`DELETE FROM ${T('principal', 'permissoes')} WHERE VENDEDOR = 3 AND (OPCOES LIKE '458.%' OR OPCOES LIKE '462.%')`);
+  await u.sql(`DELETE FROM ${T('principal', 'permissoes')} WHERE VENDEDOR = 3 AND (OPCOES LIKE '458.%' OR OPCOES LIKE '461.%' OR OPCOES LIKE '462.%')`);
   const [linhas] = await u.sql(`SELECT COUNT(*) q FROM ${T('principal', 'mvto_irpf_dimob')}`);
   ctx.contagem['Imposto de renda (ordens IRPF)'] = Object.keys(ordens).length;
   ctx.contagem['Imposto de renda (linhas do movimento)'] = Number(linhas.q);
