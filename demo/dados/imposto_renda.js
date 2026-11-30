@@ -18,6 +18,8 @@
 //     como cliente): as "notas fiscais do proprietário" da Consulta Dimob;
 //   - na Sala 902 o par fica com a empresa (assumiu o I.R. em maio) e os outros 11 meses são de outro locatário sem par
 //     próprio: a Consulta Dimob mostra os 12 meses no par;
+//   - Loja Demo 905 (outubro a dezembro): locatário com nome de mais de 60 letras e de Cascavel (fora da tabela de municípios do
+//     arquivo da Dimob);
 //   - Rafael Tavares (3) sem as permissões 458, 461 e 462: a tela, o menu e as ações mostram o aviso.
 // Reexecutável: as ordens IRPF e o movimento IRPF do demo, os imóveis "Demo 9xx" e as ordens "Demo IRPF ..." são recriados.
 const u = require('./util');
@@ -114,6 +116,13 @@ async function gerar(ctx) {
     NOME: 'Comercial Exemplo Ltda', APELIDO: 'Exemplo Materiais de Construção', CPF: CNPJ_EMPRESA, ATIVO: 'S',
   });
   const nomes = { [rogerio]: 'Rogerio Almeida Fontes', [helena]: 'Helena Prado Martins' };
+  // Arquivo da Dimob: código do município do declarante (Maringá na tabela da Receita) no cadastro da empresa 1
+  await u.sql(`UPDATE ${T('principal', 'empresas')} SET DIMOB_COD_MUNICIPIO = 7691 WHERE FILIAL = 1`).catch(() => null);
+  const NOME_LONGO = 'Distribuidora Paranaense de Materiais Elétricos e Hidráulicos para Construção Ltda';
+  const locatarioLongo = await clonar('publico', 'cad_clie', 'NOME', clieBase.CODIGO, {
+    NOME: NOME_LONGO, APELIDO: 'Distribuidora Paranaense', CPF: '45.723.174/0001-10', ATIVO: 'S', ENDERECO: 'Rua Paraná', NUMERO: '1500',
+    CEP: '85810-010', CIDADE: 'Cascavel', ESTADO: 'PR',
+  });
   // Os proprietários também como clientes: as notas de serviço da taxa de administração saem em nome deles (Consulta Dimob > notas)
   const clienteDe = {
     [rogerio]: await clonar('publico', 'cad_clie', 'NOME', clieBase.CODIGO, { NOME: 'Rogerio Almeida Fontes', APELIDO: 'Rogerio Fontes', CPF: '418.257.630-55', ATIVO: 'S' }),
@@ -130,6 +139,8 @@ async function gerar(ctx) {
     ['Sala Demo 902', helena, locatarios[1], 6500, 0, 'S', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 487.5],
     ['Loja Demo 903', rogerio, locatarios[2], 2800, 0, 'N', [7, 8, 9, 10, 11, 12], 0],
     ['Sala Demo 904', helena, locatarios[3], 3100, 0, 'S', [3, 4, 5, 6], 0],
+    // Arquivo da Dimob: locatário com nome de mais de 60 letras (cortado no arquivo) e cidade fora da tabela de municípios
+    ['Loja Demo 905', rogerio, { c: locatarioLongo, n: NOME_LONGO }, 1800, 0, 'S', [10, 11, 12], 0],
   ];
   const imovel = {};
   const locacao = {};
