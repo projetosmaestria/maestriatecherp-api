@@ -173,6 +173,18 @@ fictícia), Hidrotec (leitura do tubo de 40 mm registrada como fora do pedido) e
 O Marcos (5) recebe a 028.09 sem a 028.10; a conferência às cegas fica desligada. Reexecutável. Sozinho:
 `node demo/dados/conferencia_recebimento.js [--limpar]`.
 
+**Imposto de renda** (`demo/dados/imposto_renda.js`, aluguéis e repasses por SQL, ordens IRPF e geração pela API; telas
+Imobiliária > Imposto de renda > Consulta imposto de renda e Informe de rendimentos): no ano-calendário passado, quatro imóveis
+"Demo 90x" da empresa 1 com aluguel faturado (ordens "Demo IRPF - aluguéis MM/AAAA"), título a receber pago e ligado ao movimento
+e o repasse pago ao proprietário (ordens "Demo IRPF - repasse MM/AAAA"): Loja 901 (Rogerio Almeida Fontes, desconto de
+pontualidade, também novembro e dezembro do ano anterior), Sala 902 (Helena Prado Martins, I.R. retido pelo locatário; em maio a
+**empresa assume** o I.R.), Loja 903 (aluguel **não repassado**, na Dimob da empresa: o fornecedor "Comercial Exemplo Ltda" com o
+CNPJ da empresa 1 — o equivalente ao proprietário 1 da Ingá) e Sala 904 (aluguel de março **pago em duas parcelas**, entra em
+abril). O cliente "Comercial Exemplo Ltda" (mesmo CNPJ) é o locatário dos meses em que a empresa assume. Ordens IRPF da empresa 1
+nos dois anos (movimento **gerado pela API**, com o histórico) e da empresa 2 no ano passado, sem movimento. Rafael (3) sem as
+permissões 458 e 462. Reexecutável: `node -e "require('./demo/dados/imposto_renda').gerar({avisos:[],contagem:{}}).then(()=>process.exit())"`
+(API demo no ar).
+
 **Preço de venda no orçamento** (`demo/dados/precos_venda.js`, por SQL; `docs/vendas_orcamento_comparacao/decisoes.md`,
 etapa 2): Heitor (10) com 5% de desconto e 4% no cimento (desconto do produto para o cliente), Sabrina (11) com 2% de
 acréscimo e fator 1,10, Hidráulica Gota Certa (12) com 3%; promoção da argamassa AC-I com preço mínimo de R$ 16,80;
