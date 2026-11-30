@@ -184,7 +184,8 @@ abril). O cliente "Comercial Exemplo Ltda" (mesmo CNPJ) é o locatário dos mese
 nos dois anos (movimento **gerado pela API**, com o histórico) e da empresa 2 no ano passado, sem movimento. A nota de serviço da
 taxa de administração de cada repasse (série SV, em nome do proprietário, cadastrado também como cliente) aparece nas notas
 fiscais da **Consulta Dimob**; na Sala 902 o par ficou com a empresa (maio) e os outros 11 meses são de **outro locatário** sem par
-próprio. Rafael (3) sem as permissões 458, 461 e 462. Reexecutável: `node -e "require('./demo/dados/imposto_renda').gerar({avisos:[],contagem:{}}).then(()=>process.exit())"`
+próprio. A Loja 905 (outubro a dezembro) tem um locatário com nome de mais de 60 letras, de Cascavel (fora da tabela de municípios
+do **arquivo da Dimob**), e a empresa 1 tem o código do município da Dimob (7691). Rafael (3) sem as permissões 458, 461 e 462. Reexecutável: `node -e "require('./demo/dados/imposto_renda').gerar({avisos:[],contagem:{}}).then(()=>process.exit())"`
 (API demo no ar).
 
 **Preço de venda no orçamento** (`demo/dados/precos_venda.js`, por SQL; `docs/vendas_orcamento_comparacao/decisoes.md`,

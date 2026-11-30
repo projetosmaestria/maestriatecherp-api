@@ -244,6 +244,7 @@ module.exports = function (app) {
     app.use('/imposto_renda', require('./routes/imobiliaria/imposto_renda'));
     app.use('/informe_rendimentos', require('./routes/imobiliaria/informe_rendimentos'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));
+    app.use('/dimob_arquivo', require('./routes/imobiliaria/dimob_arquivo'));
     app.use('/reajuste_aluguel', require('./routes/imobiliaria/reajuste_aluguel'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
     app.use('/tabela_preco_cadastro', require('./routes/compra/tabela_preco_cadastro'));
