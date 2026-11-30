@@ -59,6 +59,8 @@
         require('./services/financeiro/conciliadora/aviso_cron').iniciarCron();
         require('./services/financeiro/alcada/cron').iniciarCron();
         require('./services/financeiro/remessa_pagamento/cron').iniciarCron();
+        // Cobrança registrada (boletos pela API do banco): só com COBRANCA_BANCARIA_AGENDADO=S (services/financeiro/cobranca_bancaria/cron.js)
+        require('./services/financeiro/cobranca_bancaria/cron').iniciarCron();
         require('./services/compras/solicitacao_aviso_cron').iniciarCron();
         require('./services/compras/avaliacao_fornecedor/cron').iniciarCron();
         // Cartões corporativos: compras pelos títulos com o tipo de pagamento do cartão (services/financeiro/cartao_corporativo/cron.js)

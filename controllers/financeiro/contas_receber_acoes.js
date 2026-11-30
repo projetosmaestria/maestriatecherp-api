@@ -96,7 +96,12 @@ module.exports.resumo = async function (req, res) {
 			consultar(`SELECT MAX(PROMESSA_PAGAMENTO) data FROM ${PRI()}.promessa_cliente WHERE CLIENTE_ID = :cliente`, r).catch(() => [null]),
 		]);
 		const [param] = await consultar(`SELECT EXIBIR_NOME_CLI_FOR v FROM ${PRI()}.parametros LIMIT 1`).catch(() => [null]);
+		// Cobrança registrada pelo SAX Web: situação do boleto no banco (selo e ações da prévia)
+		const cobrancaFiltros = require('./cobranca_filtros');
+		const cobrancaRegistrada = await cobrancaFiltros.cobrancaRegistradaEmUso();
+		const boletoBanco = cobrancaRegistrada ? cobrancaFiltros.boletoBanco((await cobrancaFiltros.boletosNoBanco([t.CODIGO])).get(n(t.CODIGO))) : null;
 		res.json({
+			cobranca_registrada: cobrancaRegistrada, boleto_banco: boletoBanco,
 			codigo: helper.verificarCodificarPk(t.CODIGO), documento: texto(t.DOCUMENTO), parcela: n(t.PARCELA), filial: t.FILIAL, empresa: (nomes && nomes.empresa) || '',
 			nome_exibido: param && String(param.v || '').toUpperCase() === 'F' ? 'F' : 'R',
 			cliente: { codigo: helper.verificarCodificarPk(t.CLIENTE), ...(c || {}) },

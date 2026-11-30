@@ -140,6 +140,8 @@ module.exports = function (app) {
     app.use('/faturamentos', require('./routes/financeiro/faturamentos.js'));
     app.use('/contas_receber', require('./routes/financeiro/contas_receber.js'));
     app.use('/cobranca', require('./routes/financeiro/cobranca.js'));
+    // Cobrança registrada pelo SAX Web (motor único de cobrança: services/financeiro/cobranca_bancaria)
+    app.use('/cobranca_bancaria', require('./routes/financeiro/cobranca_bancaria'));
     app.use('/modelo_carta', require('./routes/financeiro/modelo_carta'));
     app.use('/documento_modelo', require('./routes/geral/documento_modelo'));
     app.use('/contas_pagar', require('./routes/financeiro/contas_pagar.js'));

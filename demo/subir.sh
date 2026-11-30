@@ -9,6 +9,7 @@
 #  - Magento 2 simulado na porta 3094 (demo/magento2_simulado.js; a integração da empresa 1 aponta para ele)
 #  - Xkey Marketplace (Plug4Market) simulada na porta 3093 (demo/plug4market_simulado.js; a integração da empresa 1 aponta para ela)
 #  - SEFAZ simulada na porta 3092 (a 3095 é do iFood simulado do módulo Food) (demo/sefaz_dfe_simulado.js; Distribuição DF-e e eventos dos documentos fiscais recebidos)
+#  - Sicoob simulado na porta 3091 (demo/sicoob_simulado.js; cobrança registrada: a API demo chama o simulador no lugar do Sicoob)
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
 #
 # Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (../saxweb3.0, ao lado da pasta da API),
@@ -112,6 +113,16 @@ if [ -n "$PID_PORTA" ]; then
   exit 1
 fi
 cd "$PASTA_API"
+# --- Sicoob simulado (cobrança registrada: a API demo nunca chama o Sicoob de verdade) ---
+PORTA_SICOOB="${PORTA_SICOOB:-3091}"
+if [ -f "$RUN/sicoob.pid" ] && kill -0 "$(cat "$RUN/sicoob.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/sicoob.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/sicoob_simulado.js" "$PORTA_SICOOB" > "$RUN/sicoob.log" 2>&1 &
+echo $! > "$RUN/sicoob.pid"
+# Chave de criptografia das credenciais da cobrança no demo (só dados fictícios; derivada de um texto fixo)
+CHAVE_COBRANCA_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-cobranca').digest('hex'))")"
+
 # As variáveis do ambiente prevalecem sobre o .env (dotenv não sobrescreve): o demo usa sempre o MySQL local
 # (DEMO_DB_HOST/DEMO_DB_PORT) com uma empresa só (MULTI_EMPRESA=N), mesmo com o .env apontando para outra
 # base ou com várias empresas. O XKEYchat do demo aponta para o simulador (demo/dados/xkeychat.js grava a URL local);
@@ -127,6 +138,8 @@ DFE_URL_NFE_DIST_HOMOLOGACAO="$SEFAZ_SIM/NFeDistribuicaoDFe/NFeDistribuicaoDFe.a
 DFE_URL_NFE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" DFE_URL_NFE_EVENTO_PRODUCAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" \
 DFE_URL_CTE_DIST_HOMOLOGACAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" DFE_URL_CTE_DIST_PRODUCAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" \
 DFE_URL_CTE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx" DFE_URL_CTE_EVENTO_PRODUCAO="$SEFAZ_SIM/CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx" \
+COBRANCA_SICOOB_URL="http://127.0.0.1:$PORTA_SICOOB/cobranca-bancaria/v3" COBRANCA_SICOOB_TOKEN_URL="http://127.0.0.1:$PORTA_SICOOB/token" \
+COBRANCA_CHAVE_CRIPTOGRAFIA="$CHAVE_COBRANCA_DEMO" COBRANCA_MOVIMENTO_ESPERA_MS=300 \
 MULTI_EMPRESA=N DB_HOST="${DEMO_DB_HOST:-127.0.0.1}" DB_PORT="${DEMO_DB_PORT:-3307}" DB_PREFIX=demo PORT="$PORTA_API" nohup node -r ./demo/sem-cron.js app.js > "$RUN/api.log" 2>&1 &
 echo $! > "$RUN/api.pid"
 for i in $(seq 1 30); do

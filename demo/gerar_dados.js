@@ -125,6 +125,7 @@ const ETAPAS = [
   ['Produtos locados: transações de locação (com e sem o controle, e de venda), equipamentos por série e notas como o desktop grava (locados recentes e há mais de um ano, devolvido, retorno sem registro, locada de novo, devolução por nota cancelada, vendido, nota cancelada e empresa 2)', require('./dados/produtos_locados')],
   ['Documentos fiscais recebidos (simulador da SEFAZ): empresa 1 com certificado A1 fictício processada pela web (NF-e resumidas, completas e cancelada; CT-e e um cancelado; ciência, confirmação com XML, desconhecimento, operação não realizada e CT-e em desacordo pela API); empresa 2 no desktop com certificado vencendo em 20 dias; empresa 3 com a Qive ativa', require('./dados/documentos_recebidos')],
   ['Vendas, custos e lucros: preço de tabela nos itens de venda (no preço, 5%, 10% e 15% acima do vendido) para o lucro esperado e o que deixou de ganhar no desconto', require('./dados/vendas_custos_lucros')],
+  ['Cobrança registrada (Sicoob simulado): tipo "Boleto Sicoob" com convênio ativo pela API (certificado fictício, nosso número pelo SAX Web), títulos lançados pela API registrados pela varredura, um rejeitado por CEP incompleto, prorrogação, baixa só do boleto e dois pagos (um via Pix) baixados pela conferência com tarifa', require('./dados/cobranca_bancaria')],
 ];
 
 (async () => {
