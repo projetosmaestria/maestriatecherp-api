@@ -33,6 +33,10 @@ const TELAS = {
 		const f = require('../financeiro/cartao_corporativo_filtros');
 		return { nome: 'Faturas do cartão corporativo', campos: f.camposFaturas(), permitido: f.permitido };
 	},
+	plug4market_pedidos: () => {
+		const f = require('../integracao/plug4market_filtros');
+		return { nome: 'Pedidos do Xkey Marketplace', campos: f.campos(), permitido: f.permitido };
+	},
 	magento2_pedidos: () => {
 		const f = require('../integracao/magento2_filtros');
 		return { nome: 'Pedidos do Magento 2', campos: f.campos(), permitido: f.permitido };

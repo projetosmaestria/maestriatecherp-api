@@ -7,6 +7,7 @@
 #  - XKEYchat simulado na porta 3097 (demo/xkeychat_simulado.js; o webhook de situação volta para a API demo)
 #  - Assinatura eletrônica simulada na porta 3096 (demo/assinatura_simulado.js; XKEY Assinatura e D4Sign, com retorno)
 #  - Magento 2 simulado na porta 3094 (demo/magento2_simulado.js; a integração da empresa 1 aponta para ele)
+#  - Xkey Marketplace (Plug4Market) simulada na porta 3093 (demo/plug4market_simulado.js; a integração da empresa 1 aponta para ela)
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
 #
 # Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (../saxweb3.0, ao lado da pasta da API),
@@ -68,6 +69,17 @@ echo $! > "$RUN/magento2.pid"
 # Chave fictícia SÓ do demo para cifrar o token/as chaves OAuth gravados na base demo (nunca use em servidor real)
 MAGENTO2_CHAVE_DEMO="${MAGENTO2_CHAVE_DEMO:-6d61676e746f322d64656d6f2d63686176652d66696374696369612d30303031}"
 
+# --- Xkey Marketplace (Plug4Market) simulada (as bases do servidor de testes têm acessos REAIS de produção: o demo só fala
+# com o simulador; a integração da empresa 1 do demo aponta para cá — demo/dados/xkey_marketplace.js) ---
+PORTA_PLUG4MARKET="${PORTA_PLUG4MARKET:-3093}"
+if [ -f "$RUN/plug4market.pid" ] && kill -0 "$(cat "$RUN/plug4market.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/plug4market.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/plug4market_simulado.js" "$PORTA_PLUG4MARKET" > "$RUN/plug4market.log" 2>&1 &
+echo $! > "$RUN/plug4market.pid"
+# Chave fictícia SÓ do demo para cifrar o usuário, a senha e o token gravados na base demo (nunca use em servidor real)
+PLUG4MARKET_CHAVE_DEMO="${PLUG4MARKET_CHAVE_DEMO:-706c7567346d61726b65742d64656d6f2d63686176652d666963746963696131}"
+
 # --- Módulos contratados à parte: cada módulo pode trazer <módulo>/api/demo/ambiente.sh, lido aqui antes de subir a API
 # (sobe os simuladores do módulo e exporta as variáveis que a API demo usa; recebe RUN, PORTA_API e PASTA_API). Nada daqui
 # chama serviço de verdade: os simuladores ficam nesta máquina.
@@ -95,6 +107,7 @@ cd "$PASTA_API"
 # XKEYCHAT_LIBERADO e XKEYCHAT_AGENDADO ficam vazios (nada sai da máquina; sem rotinas agendadas)
 XKEYCHAT_LIBERADO= XKEYCHAT_AGENDADO= \
 MAGENTO2_LIBERADO= MAGENTO2_AGENDADO= MAGENTO2_CHAVE_CRIPTOGRAFIA="$MAGENTO2_CHAVE_DEMO" \
+PLUG4MARKET_LIBERADO= PLUG4MARKET_AGENDADO= PLUG4MARKET_CHAVE_CRIPTOGRAFIA="$PLUG4MARKET_CHAVE_DEMO" \
 ASSINATURA_LIBERADA= ASSINATURA_RETORNO_URL="http://127.0.0.1:$PORTA_API" \
 CONCILIADORA_URL_SIMULADA="http://127.0.0.1:$PORTA_CONCILIADORA/api" OPEN_FINANCE_SIMULADO=S \
 PROJURIS_URL_API="http://127.0.0.1:$PORTA_PROJURIS" PROJURIS_URL_AUTH="http://127.0.0.1:$PORTA_PROJURIS/auth/token" PROJURIS_LIBERADO= PROJURIS_AGENDADO= \
