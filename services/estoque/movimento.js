@@ -723,6 +723,54 @@ async function zerarExpedicaoFaturamento({ faturamento }, opcoes = {}) {
 	await amb.exec(`UPDATE ${amb.PRI}.mvto_produtos SET QTDE_EXPEDIDA = 0 WHERE TIPO IN ('F', 'ORIGEM') AND CHAVE_MVTO = :id`, { id });
 }
 
+/**
+ * Gerenciador de faturamentos > Alterar custo: grava o custo (unidade base) do item do faturamento (TIPO F), como o
+ * desktop. Não mexe em quantidade nem em saldo.
+ */
+async function alterarCustoItemFaturamento({ faturamento, item, custo }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const id = numero(faturamento);
+	if (!(id > 0) || !(numero(item) > 0)) throw new ErroEstoque(422, 'Faturamento ou item não informado para alterar o custo.');
+	await amb.exec(`UPDATE ${amb.PRI}.mvto_produtos SET CUSTO_MEDIO = :v, ULT_CUSTO = :v WHERE CHAVE_MVTO = :id AND ITEM = :item AND TIPO = 'F'`,
+		{ v: numero(custo), id, item: numero(item) });
+}
+
+/**
+ * Gerenciador de faturamentos > Alterar dados (data de saída): os movimentos de estoque do faturamento (itens e saldos)
+ * passam para a nova data e hora, como o desktop. Não mexe em quantidade nem em saldo.
+ */
+async function alterarDataFaturamento({ faturamento, data, hora }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const id = numero(faturamento);
+	if (!(id > 0) || !data) throw new ErroEstoque(422, 'Faturamento ou data não informados para alterar a data dos movimentos.');
+	const h = hora || new Date().toTimeString().slice(0, 8);
+	await amb.exec(`UPDATE ${amb.PRI}.mvto_produtos SET DATA_MVTO = :d, HORA_MVTO = :h WHERE CHAVE_MVTO = :id AND TIPO IN ('F', 'ORIGEM')`, { d: data, h, id });
+	await amb.exec(`UPDATE ${amb.PRI}.mvto_saldos SET DATA_MVTO = :d, HORA_MVTO = :h WHERE CHAVE_MVTO = :id`, { d: data, h, id });
+}
+
+// Colunas fiscais do item que a atualização dos impostos pelo XML da NF-e pode gravar (nada de quantidade, setor ou saldo)
+const CAMPOS_FISCAIS_ITEM = new Set([
+	'ALIQ_ICMS', 'ALIQ_PIS', 'ALIQ_PIS_ST', 'ALIQ_COFINS', 'CST', 'CST_PIS', 'CST_COFINS', 'ALIQ_VAL_IPI', 'CST_IPI',
+	'ENQUADRAMENTO_LEGAL_IPI', 'ALIQ_FCP', 'INCIDENCIA_DIFAL', 'VALOR_DIFAL',
+]);
+
+/**
+ * Gerenciador de faturamentos > Atualizar impostos pelo XML: grava alíquotas e CST do item do faturamento (TIPO F).
+ * Recusa coluna fora de CAMPOS_FISCAIS_ITEM. Devolve o resultado do UPDATE (affectedRows).
+ */
+async function atualizarFiscalItemFaturamento({ faturamento, item, campos = {} }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const id = numero(faturamento);
+	if (!(id > 0) || !(numero(item) > 0)) throw new ErroEstoque(422, 'Faturamento ou item não informado para atualizar os impostos.');
+	const nomes = Object.keys(campos);
+	const invalidos = nomes.filter((c) => !CAMPOS_FISCAIS_ITEM.has(c));
+	if (invalidos.length) throw new ErroEstoque(422, `Campo(s) que não são impostos do item: ${invalidos.join(', ')}.`);
+	if (!nomes.length) return { affectedRows: 0 };
+	const [r] = await amb.exec(`UPDATE ${amb.PRI}.mvto_produtos SET ${nomes.map((c) => `${c} = :${c}`).join(', ')}
+		WHERE CHAVE_MVTO = :id AND ITEM = :item AND TIPO = 'F'`, { ...campos, id, item: numero(item) });
+	return r;
+}
+
 /** Resposta padrão do erro da rotina (422/409) para os controllers; devolve true quando tratou. */
 function responderErro(res, erro) {
 	if (!(erro instanceof ErroEstoque)) return false;
@@ -732,6 +780,6 @@ function responderErro(res, erro) {
 
 module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
-	gravarSeparacaoFaturamento, zerarExpedicaoFaturamento,
+	gravarSeparacaoFaturamento, zerarExpedicaoFaturamento, alterarCustoItemFaturamento, alterarDataFaturamento, atualizarFiscalItemFaturamento,
 	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, estornarLotesMontagem, apagarLotesMontagem, travarLinhas, saldoParaSaida, gravarLotesEmpenho, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };

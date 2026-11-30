@@ -440,7 +440,20 @@ async function listar(req, res) {
   }
 
     const faturamentos_count = await Faturamento.count({ where });
-    res.json({ total: faturamentos_count, data: faturamentos });
+    // Totais do rodapé, como o desktop: quantidade de registros com 033.22 e soma do total das notas com 033.23
+    // (sem a permissão a tela mostra o item com o aviso, sem o número)
+    let totais;
+    if (req.query.dashboard !== 'S') {
+      const P_ = acoesFaturamento.PERMISSOES;
+      const [verRegistros, verValores] = await Promise.all([helper.verificarPermissao(P_.registros.codigo, req.userId), helper.verificarPermissao(P_.valores.codigo, req.userId)]);
+      totais = {
+        registros: verRegistros ? faturamentos_count : null,
+        valores: verValores ? Math.round(Number((await Faturamento.sum('total_nf', { where })) || 0) * 100) / 100 : null,
+        aviso_registros: verRegistros ? '' : acoesFaturamento.aviso('ver o total de registros', P_.registros),
+        aviso_valores: verValores ? '' : acoesFaturamento.aviso('ver a soma dos valores', P_.valores),
+      };
+    }
+    res.json({ total: faturamentos_count, data: faturamentos, ...(totais ? { totais } : {}) });
 
     //const faturamentos_count = faturamentos.length;
     //res.json({ total: faturamentos_count, data: faturamentos });
@@ -542,7 +555,8 @@ async function detalhesDaNota(faturamento, req = null) {
     // Quantidade, unidade e unitário na unidade do documento (mvto_produtos guarda a quantidade na unidade base)
     `SELECT m.CODIGO AS codigo, m.ITEM AS item, m.PRODUTO AS produto_id, p.DESCRICAO AS descricao,
             m.CFOP AS cfop, ${Unidades.sql.colunasItem('m', { unitario: 'valor_unitario' })}, m.VALOR_DESCONTO AS valor_desconto,
-            m.TOTAL AS total, m.SETOR AS setor
+            m.TOTAL AS total, m.SETOR AS setor,
+            ROUND(m.CUSTO_MEDIO * IF(m.FATOR_QTDE > 0, m.FATOR_QTDE, 1), 4) AS custo
        FROM ${P()}_principal.mvto_produtos m
        LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = m.PRODUTO
       WHERE m.CHAVE_MVTO = :codigo AND m.TIPO = 'F'
@@ -560,18 +574,29 @@ async function detalhesDaNota(faturamento, req = null) {
     ...(lotes.porItem.has(Number(i.item)) ? { lotes: lotes.porItem.get(Number(i.item)) } : {}),
   }));
 
+  // Serviços da nota (Mais ações > CFOP e custo do serviço)
+  const servicos = await consultar(
+    `SELECT ms.ITEM AS item, ms.SERVICO AS servico_id, TRIM(IFNULL(CONVERT(NULLIF(cs.APLICACAO, '') USING utf8mb4), CONCAT('Servico ', ms.SERVICO))) AS descricao,
+            TRIM(IFNULL(ms.COMPLEMENTO, '')) AS complemento, ms.CFOP AS cfop, ms.QUANTIDADE AS quantidade, ms.VALOR_UNITARIO AS valor_unitario,
+            ms.VALOR_DESCONTO AS valor_desconto, ms.TOTAL AS total, ms.CUSTO_MEDIO AS custo
+       FROM ${P()}_principal.mvto_servicos ms
+       LEFT JOIN ${P()}_publico.cad_serv cs ON cs.CODIGO = ms.SERVICO
+      WHERE ms.CHAVE_MVTO = :codigo ORDER BY ms.ITEM`, { codigo }).catch(() => []);
+
   let parcelas = [];
   if (transacao && transacao.ent_sai === "S") {
     parcelas = await consultar(
       `SELECT CODIGO AS codigo, PARCELA AS parcela, DOCUMENTO AS documento, VALOR AS valor,
               DATE_FORMAT(VENCIMENTO, '%Y-%m-%d') AS vencimento, VALOR_PAGO AS valor_pago,
-              IF(DATA_PGTO > '1900-01-01', DATE_FORMAT(DATA_PGTO, '%Y-%m-%d'), NULL) AS data_pagamento
+              IF(DATA_PGTO > '1900-01-01', DATE_FORMAT(DATA_PGTO, '%Y-%m-%d'), NULL) AS data_pagamento,
+              NULLIF(AGRUP_DESTINO, 0) AS agrup_destino
          FROM ${P()}_financeiro.ct_receb WHERE CHAVE_MVTO = :codigo ORDER BY PARCELA, CODIGO`, { codigo });
   } else {
     const titulos = await consultar(
       `SELECT CODIGO AS codigo, PARCELA AS parcela, DOCUMENTO AS documento, VALOR AS valor,
               DATE_FORMAT(VENCIMENTO, '%Y-%m-%d') AS vencimento, VALOR_PAGO AS valor_pago,
-              IF(DATA_PGTO > '1900-01-01', DATE_FORMAT(DATA_PGTO, '%Y-%m-%d'), NULL) AS data_pagamento
+              IF(DATA_PGTO > '1900-01-01', DATE_FORMAT(DATA_PGTO, '%Y-%m-%d'), NULL) AS data_pagamento,
+              NULLIF(AGRUP_DESTINO, 0) AS agrup_destino
          FROM ${P()}_financeiro.ct_pagar WHERE CHAVE_MVTO = :codigo ORDER BY PARCELA, CODIGO`, { codigo });
     const complementos = await ContasPagarService.complementos(titulos.map(t => t.codigo));
     parcelas = titulos.map(t => {
@@ -583,6 +608,7 @@ async function detalhesDaNota(faturamento, req = null) {
   return {
     transacao_info: transacao || null,
     itens: itensDoc,
+    servicos,
     ...(lotes.bloqueado ? { lotes_bloqueado: lotes.bloqueado } : {}),
     parcelas,
     fotos: await FaturamentoFotos.listar(codigo),
@@ -707,45 +733,8 @@ module.exports.create = async function (req, res) {
     }
 };
 
-module.exports.update = async function (req, res) {
-  const id = req.params.id;
-  try {
-    await atualizar(req, res, id);
-  } catch (erro) {
-    console.error("Erro ao atualizar faturamento:", erro);
-    if (!res.headersSent) res.status(500).json({ message: "Erro na atualização do Faturamento " + id });
-  }
-};
-
-async function atualizar(req, res, id) {
-  const foundItem = await Faturamento.findOne({
-    where: { codigo: helper.verificarDecodificarPk(id) },
-  });
-  if (!foundItem) {
-    return res.status(404).send({
-      message: `Faturamento ${id} não encontrado.`,
-    });
-  }
-
-  await foundItem
-    .update(req.body)
-    .then((num) => {
-      if (num) {
-        res.send({
-          message: `Faturamento ${id} atualizado.`,
-        });
-      } else {
-        res.send({
-          message: `Faturamento ${id} n�o foi encontrado ou algum dado n�o p�de ser alterado!`,
-        });
-      }
-    })
-    .catch((err) => {
-      res.status(500).send({
-        message: "Erro na atualiza��o do Faturamento " + id,
-      });
-    });
-}
+// A alteração genérica (PUT /faturamentos/:id, que gravava qualquer campo sem permissão nem auditoria) foi retirada em
+// 29/11/2026: cada alteração tem a sua rota em ./faturamento_alteracoes.js.
 
 // Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Faturamento > 033 - Gerenciador de faturamentos
 const CAMINHO_PERMISSAO_FATURAMENTO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos';
