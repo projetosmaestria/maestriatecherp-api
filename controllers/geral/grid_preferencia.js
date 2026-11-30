@@ -426,6 +426,15 @@ const TELAS = {
 		const f = require('../vendas/separacao_ocorrencia_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Relatórios gerenciais > Pedidos por produto: visão "itens" e visão "por produto"
+	pedidos_produto: () => {
+		const f = require('../vendas/pedidos_produto_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	pedidos_produto_resumo: () => {
+		const f = require('../vendas/pedidos_produto_filtros');
+		return { colunas: f.colunasResumo(), permitido: f.permitido };
+	},
 	centros_custo: () => {
 		const f = require('../financeiro/centro_custo_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
