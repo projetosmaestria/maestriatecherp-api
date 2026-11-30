@@ -3,6 +3,7 @@ const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const estoque = require('../estoque/movimento');
+const locacaoSerie = require('../estoque/locacao_serie');
 
 /*
  * Exclusão de faturamentos (DELETE /faturamentos/:ids), tudo ou nada.
@@ -11,7 +12,8 @@ const estoque = require('../estoque/movimento');
  * o estoque e os lotes/séries do setor devolvidos pela rotina única de estoque — services/estoque/movimento.js:
  * a quantidade exata que a rotina aplicou ou, para itens gravados pelo desktop, a regra da exclusão do desktop
  * por referência/ESTORNO_FATURAMENTO), tributos, observações dos itens,
- * vendedores da nota, rejeições e comunicações da NF-e, fotos, envios do WhatsApp e os títulos (ct_pagar /
+ * vendedores da nota, rejeições e comunicações da NF-e, fotos, envios do WhatsApp, a locação por série
+ * (produtos_locados: apaga as locações da nota e reabre as devoluções dela, como o desktop) e os títulos (ct_pagar /
  * ct_receb) ainda em aberto. Qualquer outro vínculo (NF-e autorizada, título pago ou com baixa, comissão,
  * custo, SPED, GNRE, etiquetas, pedidos integrados...) bloqueia a nota, e se uma das
  * selecionadas estiver bloqueada nenhuma é excluída. Nota lançada antes de um balanço encerrado exige
@@ -249,6 +251,11 @@ async function excluir(notas, { req } = {}) {
     await db_principal.transaction(async (transaction) => {
         for (const nota of notas) {
             await devolverEstoque(nota.codigo, transaction, req);
+            // Locação por série (produtos_locados): apaga as locações da nota e reabre as devoluções que ela registrou,
+            // como o ExcluirFatur do desktop (services/estoque/locacao_serie.js)
+            if (tabelas.has(nomeTabela('principal', 'produtos_locados').toLowerCase())) {
+                await locacaoSerie.desfazerNota(nota.codigo, { transaction });
+            }
             for (const [banco, tabela, coluna, extra] of APAGAR_COM_A_NOTA) {
                 if (!tabelas.has(nomeTabela(banco, tabela).toLowerCase())) continue;
                 await db_principal.query(
