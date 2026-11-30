@@ -10,6 +10,8 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const comissaoBaixa = require('../../services/financeiro/baixa/comissao');
 const pagamentos = require('../../services/vendas/comissao_pagamento');
+const itensComissao = require('../../services/vendas/comissao_itens');
+const itensRegra = require('../../services/vendas/comissao_itens_regra');
 const filtros = require('./comissao_gerenciador_filtros');
 
 /*
@@ -30,6 +32,7 @@ const filtros = require('./comissao_gerenciador_filtros');
  *   GET  /comissao_gerenciador/estorno?ids=|titulos=     o pagamento inteiro que será estornado (títulos e comissões)
  *   POST /comissao_gerenciador/estorno         { ids | titulos, confirmar? } estorna (072.03 + 115.04)
  *   GET  /comissao_gerenciador/titulo_pagar/:ids         comissões pagas pelos títulos a pagar (Pagamentos > Mais ações)
+ *   GET  /comissao_gerenciador/contas_receber_vendedor   títulos a receber dos clientes do vendedor pelo CPF (relatório; 072.04 + 102.01)
  *
  * Permissões do desktop (072 - Gerenciador de comissão): .01 acessar, .02 ver outros vendedores (sem ela, só as
  * comissões do próprio usuário), .03 alterar valores (liberar/bloquear, ajustar, gerar e estornar pagamento), .04 dados
@@ -46,12 +49,14 @@ const { SQL, FROM } = filtros;
 
 const CAMINHO_072 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; Comissões &gt; 072 - Gerenciador de comissão';
 const CAMINHO_115 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Pagamentos &gt; Lançamentos/baixas &gt; 115 - Geral';
+const CAMINHO_102 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral';
 const PERMISSOES = {
 	consultar: ['072.01', 'Acessar (072.01)', 'consultar o gerenciador de comissões', CAMINHO_072],
 	outros: ['072.02', 'Alterar vendedor (072.02)', 'ver as comissões de outros vendedores', CAMINHO_072],
 	alterar: ['072.03', 'Alterar valores (072.03)', 'alterar comissões (liberar, bloquear, ajustar e gerar ou estornar pagamentos)', CAMINHO_072],
 	restritos: ['072.04', 'Visualizar dados restritos (072.04)', 'ver os dados restritos das comissões e liberá-las ou bloqueá-las', CAMINHO_072],
 	excluirPagar: ['115.04', 'Excluir (115.04)', 'excluir títulos a pagar (o estorno do pagamento exclui o título)', CAMINHO_115],
+	receber: ['102.01', 'Consultar (102.01)', 'consultar o contas a receber (contas a receber do vendedor no relatório de comissões)', CAMINHO_102],
 };
 
 const LOG = {
@@ -168,6 +173,8 @@ async function condicoes(req, q) {
 	if (faturamento && a.restritos) { where.push('N.NUMERO_NF LIKE :faturamento'); repl.faturamento = `%${faturamento}%`; }
 	else if (faturamento) avisos.push('Sem a permissão de dados restritos (072.04), o filtro pelo número do faturamento não vale.');
 	if (Number(q.parcela) > 0) { where.push('R.PARCELA = :parcela'); repl.parcela = Number(q.parcela); }
+	// Atacado/varejo do cliente (opção do relatório, como o desktop RelComiss.pas rdgAtacado)
+	if (['A', 'V'].includes(q.atacado_varejo)) { where.push('C.ATAC_VAREJO = :atacado_varejo'); repl.atacado_varejo = q.atacado_varejo; }
 
 	// Busca: número do faturamento (com dados restritos) ou nome/fantasia/código do cliente
 	const palavras = String(q.texto || '').trim().split(/\s+/).filter(Boolean).slice(0, 6);
@@ -306,10 +313,12 @@ module.exports.index = async function (req, res) {
 		// itens=1 (relatório em PDF): os produtos e serviços de cada comissão, só com 072.06 e os dados restritos (072.04)
 		const comItens = q.itens === '1' && restritos && cond.acessos.itensRelatorio;
 		const itens = comItens ? await itensDasComissoes(linhas, cond.acessos) : null;
+		// regra=1 ("Exibir regra" do relatório): a regra de comissão que o motor aplica hoje em cada item
+		if (itens && q.regra === '1') await itensRegra.regrasParaRelatorio(null, linhas, itens);
 		res.json({
 			total: soma.quantidade,
 			data: linhas.map((l) => ({ ...formatar(l, { restritos, parcelas }), ...(itens ? { itens: itens.get(Number(l.codigo)) || [] } : {}) })),
-			itens: !!comItens, itens_total_visivel: !!(comItens && cond.acessos.totalDesconto),
+			itens: !!comItens, itens_total_visivel: !!(comItens && cond.acessos.totalDesconto), itens_regra: !!(itens && q.regra === '1'),
 			totais: restritos ? soma : { quantidade: soma.quantidade, base: soma.base, comissao: null, paga: null, percentual: null },
 			base_exibida: cond.base, vendedor: cond.vendedor, vendedor_travado: cond.travado, restritos,
 			tipo_pgto_comis: p.tipo, liberacao: p.liberacao,
@@ -429,28 +438,46 @@ module.exports.ajustar = async function (req, res) {
 // ---------- prévia ----------
 
 /*
- * Itens que formaram cada comissão (comis_ger: produto/serviço do faturamento), para a prévia e para o relatório em PDF
- * (072.06). Comissão por parcela: os itens do título a receber quando a geração os separou por título; senão, os do
- * faturamento inteiro do vendedor. O total do item só com 072.07. Devolve Map(codigo da comissão -> itens).
+ * Itens que formaram cada comissão, para a prévia e para o relatório em PDF e a planilha (072.06). Faturamento:
+ * comis_ger ligado ao item da nota por CHAVE_MVTO = COD_NF e ITEM (CHAVE é o código do produto/serviço, como no desktop);
+ * comissão por parcela: os itens do título a receber quando a geração os separou por título, senão os da nota inteira.
+ * Origem pedido (itens da nota com COD_PED > 0): os itens do pedido (comis_gerorca) que a nota copiou. O total do item só
+ * com 072.07. Devolve Map(codigo da comissão -> itens).
  */
 const LIMITE_ITENS = 500;
+const SQL_ITENS_NOTA = () => `SELECT CG.COD_NF AS nota, CG.VEND AS vendedor, IFNULL(CG.CONTA_RECEBER_ID, 0) AS titulo, CG.COD_PED AS pedido, CG.ITEM AS item, CG.TIPO AS tipo,
+		CG.CHAVE AS chave, CG.BASE AS base, CG.COMISSAO AS comissao, CG.CODIGO AS codigo,
+		COALESCE(TRIM(CPR.DESCRICAO), TRIM(CS.APLICACAO)) AS descricao, COALESCE(MP.QUANTIDADE, MS.QUANTIDADE) AS quantidade,
+		COALESCE(MP.VALOR_UNITARIO, MS.VALOR_UNITARIO) AS unitario, COALESCE(MP.VALOR_DESCONTO, MS.VALOR_DESCONTO) AS desconto
+	FROM ${PRI()}.comis_ger CG
+	LEFT JOIN ${PRI()}.mvto_produtos MP ON CG.TIPO = 'P' AND MP.CHAVE_MVTO = CG.COD_NF AND MP.ITEM = CG.ITEM AND MP.TIPO = 'F'
+	LEFT JOIN ${PUB()}.cad_prod CPR ON CG.TIPO = 'P' AND CPR.CODIGO = CG.CHAVE
+	LEFT JOIN ${PRI()}.mvto_servicos MS ON CG.TIPO = 'S' AND MS.CHAVE_MVTO = CG.COD_NF AND MS.ITEM = CG.ITEM
+	LEFT JOIN ${PUB()}.cad_serv CS ON CG.TIPO = 'S' AND CS.CODIGO = CG.CHAVE
+	WHERE CG.COD_NF IN (:notas) AND CG.VEND IN (:vendedores) AND CG.TIPO IN ('P', 'S') ORDER BY CG.COD_NF, CG.VEND, CG.TIPO, CG.ITEM, CG.CODIGO`;
+const SQL_ITENS_PEDIDO = () => `SELECT G.COD_PED AS pedido, G.VEND AS vendedor, G.ITEM AS item, G.TIPO AS tipo, G.CHAVE AS chave, G.BASE AS base, G.COMISSAO AS comissao,
+		G.CODIGO AS codigo, COALESCE(TRIM(CPR.DESCRICAO), TRIM(CS.APLICACAO)) AS descricao, COALESCE(PO.QUANTIDADE, SO.QUANTIDADE) AS quantidade,
+		COALESCE(PO.UNITARIO, SO.UNITARIO) AS unitario, COALESCE(PO.DESCONTO, SO.DESCONTO) AS desconto
+	FROM ${PRI()}.comis_gerorca G
+	LEFT JOIN ${PRI()}.pro_orca PO ON G.TIPO = 'P' AND PO.ORCAMENTO = G.COD_PED AND PO.SEQUENCIA = G.ITEM
+	LEFT JOIN ${PUB()}.cad_prod CPR ON G.TIPO = 'P' AND CPR.CODIGO = G.CHAVE
+	LEFT JOIN ${PRI()}.ser_orca SO ON G.TIPO = 'S' AND SO.ORCAMENTO = G.COD_PED AND SO.SEQUENCIA = G.ITEM
+	LEFT JOIN ${PUB()}.cad_serv CS ON G.TIPO = 'S' AND CS.CODIGO = G.CHAVE
+	WHERE G.COD_PED IN (:pedidos) AND G.VEND IN (:vendedores) AND G.TIPO IN ('P', 'S') ORDER BY G.COD_PED, G.TIPO, G.ITEM, G.CODIGO`;
+
 async function itensDasComissoes(linhas, a) {
 	const porComissao = new Map();
+	const { bruto } = await itensComissao.parametros(null).catch(() => ({ bruto: false }));
 	const notas = [...new Set(linhas.map((l) => Number(l.nota)).filter((n) => n > 0))];
 	const vendedores = [...new Set(linhas.map((l) => Number(l.vendedor)))];
 	const registros = [];
 	for (let i = 0; i < notas.length; i += 500) {
-		const lote = await consultar(`SELECT CG.COD_NF AS nota, CG.VEND AS vendedor, CG.CONTA_RECEBER_ID AS titulo, CG.TIPO AS tipo, CG.BASE AS base, CG.COMISSAO AS comissao,
-				COALESCE(MP.PRODUTO, MS.SERVICO) AS item, COALESCE(TRIM(CPR.DESCRICAO), TRIM(CS.APLICACAO)) AS descricao,
-				COALESCE(MP.QUANTIDADE, MS.QUANTIDADE) AS quantidade, COALESCE(MP.TOTAL, MS.TOTAL) AS total
-			FROM ${PRI()}.comis_ger CG
-			LEFT JOIN ${PRI()}.mvto_produtos MP ON CG.TIPO = 'P' AND MP.CODIGO = CG.CHAVE
-			LEFT JOIN ${PUB()}.cad_prod CPR ON CPR.CODIGO = MP.PRODUTO
-			LEFT JOIN ${PRI()}.mvto_servicos MS ON CG.TIPO = 'S' AND MS.CODIGO = CG.CHAVE
-			LEFT JOIN ${PUB()}.cad_serv CS ON CS.CODIGO = MS.SERVICO
-			WHERE CG.COD_NF IN (:notas) AND CG.VEND IN (:vendedores) ORDER BY CG.COD_NF, CG.VEND, CG.TIPO, CG.ITEM, CG.CODIGO`,
-		{ notas: notas.slice(i, i + 500), vendedores }).catch(() => []);
-		registros.push(...lote);
+		registros.push(...await consultar(SQL_ITENS_NOTA(), { notas: notas.slice(i, i + 500), vendedores }).catch(() => []));
+	}
+	const pedidos = [...new Set(registros.filter((r) => Number(r.pedido) > 0).map((r) => Number(r.pedido)))];
+	const doPedido = [];
+	for (let i = 0; i < pedidos.length; i += 500) {
+		doPedido.push(...await consultar(SQL_ITENS_PEDIDO(), { pedidos: pedidos.slice(i, i + 500), vendedores }).catch(() => []));
 	}
 	const grupos = new Map();
 	for (const r of registros) {
@@ -460,11 +487,18 @@ async function itensDasComissoes(linhas, a) {
 	}
 	for (const l of linhas) {
 		const doFaturamento = grupos.get(`${Number(l.nota)}-${Number(l.vendedor)}`) || [];
-		const doTitulo = Number(l.titulo_receber) > 0 ? doFaturamento.filter((r) => Number(r.titulo) === Number(l.titulo_receber)) : [];
-		porComissao.set(Number(l.codigo), (doTitulo.length ? doTitulo : doFaturamento).slice(0, LIMITE_ITENS).map((i) => ({
-			tipo: i.tipo === 'S' ? 'Serviço' : i.tipo === 'P' ? 'Produto' : i.tipo, item: i.item, descricao: i.descricao,
-			quantidade: i.quantidade === null ? null : Number(i.quantidade), total: a.totalDesconto && i.total !== null ? r2(i.total) : null,
-			base: r2(i.base), comissao: r2(i.comissao), percentual: Number(i.base) ? Math.round((i.comissao * 100 / i.base) * 100) / 100 : 0,
+		let itens;
+		if (doFaturamento.some((r) => Number(r.pedido) > 0)) {
+			const chaves = new Set(doFaturamento.map((r) => `${Number(r.pedido)}-${r.tipo}-${Number(r.item)}`));
+			itens = itensComissao.agrupar(doPedido.filter((g) => Number(g.vendedor) === Number(l.vendedor) && chaves.has(`${Number(g.pedido)}-${g.tipo}-${Number(g.item)}`)), { pedido: true, bruto });
+		} else {
+			const doTitulo = Number(l.titulo_receber) > 0 ? doFaturamento.filter((r) => Number(r.titulo) === Number(l.titulo_receber)) : [];
+			itens = itensComissao.agrupar(doTitulo.length ? doTitulo : doFaturamento, { bruto });
+		}
+		porComissao.set(Number(l.codigo), itens.slice(0, LIMITE_ITENS).map((i) => ({
+			tipo: i.tipo_texto, item: i.codigo, sequencia: i.item, pedido: i.pedido || null, descricao: i.descricao,
+			quantidade: i.quantidade, total: a.totalDesconto && i.total !== null ? r2(i.total) : null,
+			base: r2(i.base), comissao: r2(i.comissao), percentual: i.percentual,
 		})));
 	}
 	return porComissao;
@@ -513,12 +547,173 @@ module.exports.resumo = async function (req, res) {
 
 		res.json({
 			comissao: linha, faturamento, titulo_receber: tituloReceber,
-			itens: a.restritos ? { origem: p.sobrePedido ? 'pedido' : 'faturamento', lista: itens, total_visivel: a.totalDesconto } : bloqueio('restritos'),
+			// Origem pela linha: itens copiados de pedido (COD_PED > 0) ou do faturamento
+			itens: a.restritos ? { origem: itens.some((i) => i.pedido) ? 'pedido' : 'faturamento', lista: itens, total_visivel: a.totalDesconto } : bloqueio('restritos'),
 			titulos_pagar: titulos.map((t) => ({ ...t, valor: r2(t.valor) })),
 			tipo_pgto_comis: p.tipo,
 		});
 	} catch (erro) {
 		return responderErro(res, erro, 'resumo');
+	}
+};
+
+// ---------- comissões por item ----------
+
+/** Como a análise vai para a tela (sem as linhas internas; total do item só com 072.07). */
+function analiseParaTela(x, a) {
+	const item = (i) => ({
+		chave: i.chave, tipo: i.tipo, tipo_texto: i.tipo_texto, sequencia: i.item, pedido: i.pedido || null, codigo: i.codigo, descricao: i.descricao,
+		quantidade: i.quantidade, total: a.totalDesconto ? i.total : null, base: r2(Math.abs(i.base)), comissao: r2(Math.abs(i.comissao)),
+		percentual: Math.abs(i.percentual), linhas: i.linhas.length,
+	});
+	const alvo = (c) => ({
+		codigo: Number(c.codigo), nota: Number(c.nota), faturamento: itensComissao.textoNota(c), parcela: c.parcela ?? null, titulo_receber: Number(c.titulo) || 0,
+		base: r2(c.base), comissao: r2(c.comissao), paga: Number(c.paga) === 1,
+		// Itens da nota inteira com várias parcelas: a comissão desta é refeita na proporção da base (sem as pagas)
+		redistribui: ((x.planos && x.planos.get(Number(c.nota))) || {}).plano === 'proporcional',
+	});
+	return {
+		codigo: x.codigo, origem: x.origem, modo: x.modo, editavel: x.editavel, motivo: x.motivo, pedidos: x.pedidos, devolucao: x.sinal < 0,
+		limitar: x.limitar, limites: { produtos: x.limites.P, servicos: x.limites.S }, total_visivel: a.totalDesconto,
+		produtos: x.itens.filter((i) => i.tipo === 'P').map(item), servicos: x.itens.filter((i) => i.tipo === 'S').map(item),
+		// Comissões a pagar que a gravação muda (a da linha e, sobre pedido ou por parcela, as outras); a tela manda de volta em "confirmar"
+		alvos: x.alvos.map(alvo), outras_notas: x.notas.filter((n) => n !== x.nota).length,
+		// Parcelas com o pagamento gerado que ficam como estão (a alteração vai para as outras parcelas da nota)
+		mantidas: (x.mantidas || []).map(alvo),
+		diferenca: x.diferenca,
+	};
+}
+
+async function comissaoDaTela(req, res) {
+	const id = ids([req.params.id])[0];
+	const { linhas } = await visiveis(req, id ? [id] : []);
+	if (!linhas.length) { res.status(404).json({ message: 'Comissão não encontrada.' }); return null; }
+	if (Number(linhas[0].orfa_nota) === 1) { res.status(409).json({ message: 'O faturamento desta comissão foi excluído: não há itens para editar.' }); return null; }
+	return linhas[0];
+}
+
+/** GET /comissao_gerenciador/:id/itens — comissões por item (abas produtos e serviços), limites e o que a gravação muda. */
+module.exports.itens = async function (req, res) {
+	if (!(await exigir(req, res, 'consultar', 'restritos'))) return;
+	try {
+		const linha = await comissaoDaTela(req, res);
+		if (!linha) return;
+		const a = await filtros.acessos(req);
+		const x = await itensComissao.analisar(null, linha);
+		res.json({ ...analiseParaTela(x, a), pode_alterar: await temPermissao(req, 'alterar') });
+	} catch (erro) {
+		return responderErro(res, erro, 'itens da comissão');
+	}
+};
+
+/** A proposta do "Recalcular pela regra" como vai para a tela (sem os mapas internos). */
+function propostaParaTela(prop) {
+	const soma = (lista, campo, lado) => r2(lista.reduce((s, i) => s + i[lado][campo], 0));
+	const totais = (tipo) => {
+		const l = prop.itens.filter((i) => i.tipo === tipo);
+		return { base_antes: soma(l, 'base', 'antes'), base_depois: soma(l, 'base', 'depois'), comissao_antes: soma(l, 'comissao', 'antes'), comissao_depois: soma(l, 'comissao', 'depois') };
+	};
+	return {
+		aplicavel: prop.aplicavel, motivo: prop.motivo, avisos: prop.avisos, itens: prop.itens,
+		totais: { produtos: totais('P'), servicos: totais('S') }, muda: prop.itens.some((i) => i.mudou),
+	};
+}
+
+/**
+ * GET /comissao_gerenciador/:id/itens/regra — "Recalcular pela regra": por item, a regra de hoje, a base, o % e a
+ * comissão antes e depois (motor de cálculo, como o Gerador de comissões). Só calcula; a gravação é o PUT /:id/itens
+ * com regra = true. Exige 072.01 e 072.04.
+ */
+module.exports.itensRegra = async function (req, res) {
+	if (!(await exigir(req, res, 'consultar', 'restritos'))) return;
+	try {
+		const linha = await comissaoDaTela(req, res);
+		if (!linha) return;
+		const a = await filtros.acessos(req);
+		const x = await itensComissao.analisar(null, linha);
+		const prop = await itensRegra.propor(null, x);
+		const erros = prop.aplicavel ? itensRegra.validar(x, prop) : [];
+		// outras_afetadas: comissões de outras notas ou parcelas que a gravação pela regra de fato muda (vazia quando nada muda)
+		const outras = prop.aplicavel ? itensRegra.alvosAfetados(x, prop) : [];
+		res.json({ ...analiseParaTela(x, a), recalculo: { ...propostaParaTela(prop), erros, outras_afetadas: outras }, pode_alterar: await temPermissao(req, 'alterar') });
+	} catch (erro) {
+		return responderErro(res, erro, 'recalcular itens pela regra');
+	}
+};
+
+/**
+ * PUT /comissao_gerenciador/:id/itens — { itens: [{ chave, comissao | percentual }], confirmar: [códigos das comissões
+ * mostradas], confirmar_diferenca } grava os itens e a soma nas comissões a pagar, numa transação.
+ */
+module.exports.gravarItens = async function (req, res) {
+	if (!(await exigir(req, res, 'consultar', 'alterar', 'restritos'))) return;
+	try {
+		const linha = await comissaoDaTela(req, res);
+		if (!linha) return;
+		const corpo = req.body || {};
+		const pelaRegra = corpo.regra === true;
+		if (!pelaRegra && (!Array.isArray(corpo.itens) || !corpo.itens.length)) return res.status(422).json({ message: 'Informe os itens.', erros: ['Nenhum item informado.'] });
+		const antesLinhas = new Map();
+		const resultado = await db_financeiro.transaction(async (t) => {
+			const x = await itensComissao.analisar(t, linha, { travar: true });
+			if (!x.editavel) throw new pagamentos.ErroBaixa(x.pagas.length ? 409 : 422, x.motivo);
+			// A tela confirmou exatamente estas comissões (sobre pedido: as das outras notas também)
+			const esperadas = x.alvos.map((c) => Number(c.codigo)).sort((p, q) => p - q).join(',');
+			const confirmadas = ids(corpo.confirmar).sort((p, q) => p - q).join(',');
+			if (confirmadas !== esperadas) {
+				throw new pagamentos.ErroBaixa(409, 'As comissões que a alteração muda não são mais as mostradas na tela (outra nota ou comissão entrou ou saiu). Nada foi gravado; abra os itens de novo.');
+			}
+			if (x.diferenca && corpo.confirmar_diferenca !== true) {
+				throw new pagamentos.ErroBaixa(409, `A comissão de hoje (${reaisLog(x.diferenca.comissao_atual)}) é diferente da soma dos itens (${reaisLog(x.diferenca.soma_itens)}): confirme que ela passa a ser a soma dos itens.`);
+			}
+			let novos;
+			let proposta = null;
+			if (pelaRegra) {
+				// Recalcular pela regra: o servidor calcula de novo (na transação) e confere com o que a tela mostrou
+				proposta = await itensRegra.propor(t, x);
+				if (!proposta.aplicavel) throw new pagamentos.ErroBaixa(422, proposta.motivo);
+				if (!itensRegra.conferirEsperado(proposta, corpo.esperado)) {
+					throw new pagamentos.ErroBaixa(409, 'O cálculo pela regra mudou desde que a tela foi aberta (regra, cadastro ou itens alterados). Nada foi gravado; recalcule de novo.');
+				}
+				const erros = itensRegra.validar(x, proposta);
+				if (erros.length) throw new pagamentos.ErroBaixa(422, `O cálculo pela regra passa dos limites:<br>- ${erros.join('<br>- ')}`, erros);
+				novos = proposta.novos;
+			} else {
+				const v = itensComissao.validar(x, corpo.itens);
+				if (v.erros.length) throw new pagamentos.ErroBaixa(422, `Corrija:<br>- ${v.erros.join('<br>- ')}`, v.erros);
+				novos = v.novos;
+			}
+			for (const c of x.alvos) antesLinhas.set(Number(c.codigo), c);
+			const g = await itensComissao.gravar(t, x, novos);
+			return { ...g, analise: x, proposta };
+		});
+		// Log: cada comissão a pagar alterada; na da linha, os itens que mudaram
+		const codigos = [...antesLinhas.keys()];
+		const depois = await visiveisPorCodigo(codigos);
+		const regraDoItem = new Map(((resultado.proposta && resultado.proposta.itens) || []).map((i) => [i.chave, i]));
+		const textoItens = (lista, campo) => lista.map((m) => {
+			const pr = regraDoItem.get(m.chave);
+			const extra = pr && campo === 'depois' ? ` (base ${reaisLog(m.base_depois)}, ${pr.regra ? `regra ${pr.regra.codigo}, ${pr.depois.percentual}%` : 'sem regra'})` : (pr ? ` (base ${reaisLog(m.base_antes)})` : '');
+			return `${m.item.tipo_texto} ${m.item.item}${m.item.pedido ? ` (pedido ${m.item.pedido})` : ''}${m.item.descricao ? ` - ${m.item.descricao}` : ''}: ${reaisLog(m[campo])}${extra}`;
+		}).join('; ');
+		const titulo = resultado.proposta ? 'comissões por item recalculadas pela regra' : 'comissões por item';
+		for (const codigo of codigos) {
+			const c = antesLinhas.get(codigo);
+			const d = depois.get(codigo);
+			const principal = codigo === resultado.analise.codigo;
+			await auditoria.registrar(req, {
+				...LOG, rotulos: { ...LOG.rotulos, itens: 'Comissão dos itens' }, registroId: codigo, acao: 'A',
+				descricao: `${principal ? titulo : `${titulo} do pedido ${resultado.analise.pedidos.join(', ')}`} - vendedor ${linha.vendedor}, faturamento ${itensComissao.textoNota(c)}`,
+				antes: { base: reaisLog(c.base), comissao: reaisLog(c.comissao), ...(principal ? { itens: textoItens(resultado.itens, 'antes') } : {}) },
+				depois: { base: reaisLog(d ? d.base_efetiva : c.base), comissao: reaisLog(d ? d.comissao : c.comissao), ...(principal ? { itens: textoItens(resultado.itens, 'depois') } : {}) },
+			});
+		}
+		res.json({
+			message: `${resultado.itens.length} item(ns) alterado(s); ${resultado.alteradas.length} comissão(ões) a pagar recalculada(s).`,
+			alteradas: resultado.alteradas,
+		});
+	} catch (erro) {
+		return responderErro(res, erro, 'gravar itens da comissão');
 	}
 };
 
@@ -805,4 +1000,90 @@ module.exports.doTituloPagar = async function (req, res) {
 	}
 };
 
-module.exports._teste = { condicoes, formatar, totais, conferirSelecao, validarPagamento, parametros, PERMISSOES };
+// ---------- contas a receber do vendedor ----------
+
+/*
+ * "Contas a receber do vendedor" do relatório de comissões (desktop VENDAS/RelComiss.pas, imprimirContasReceberDoVendedor;
+ * aba oculta no desktop desde 2020): os títulos a receber dos clientes ligados ao vendedor pelo CPF (cad_vend.CPF =
+ * cad_clie.CPF; aqui só os dígitos, e CPF vazio ou zerado não liga). Situação como o "Situação dos títulos" do desktop.
+ */
+const SITUACOES_RECEBER = {
+	pendentes: { rotulo: 'Pendentes', sql: `R.VALOR_PAGO = 0 AND NOT IFNULL(R.INADIMPLENCIA > '1899-12-30', 0) AND NOT IFNULL(R.CAUCAO > '1899-12-30', 0) AND NOT IFNULL(R.CARTORIO > '1899-12-30', 0)` },
+	recebidos: { rotulo: 'Recebidos', sql: `R.VALOR_PAGO > 0 AND R.DATA_PGTO > '1899-12-30'` },
+	perdidos: { rotulo: 'Perdidos', sql: `R.VALOR_PAGO <= 0 AND R.INADIMPLENCIA > '1899-12-30'` },
+	caucao: { rotulo: 'Caução', sql: `R.CAUCAO > '1899-12-30'` },
+	cartorio: { rotulo: 'Cartório', sql: `R.CARTORIO > '1899-12-30'` },
+	todos: { rotulo: 'Todos', sql: '1 = 1' },
+};
+const LIMITE_VENDEDORES_RECEBER = 300;
+const LIMITE_TITULOS_RECEBER = 5000;
+const soDigitos = (coluna) => `REPLACE(REPLACE(REPLACE(REPLACE(TRIM(IFNULL(${coluna}, '')), '.', ''), '-', ''), '/', ''), ' ', '')`;
+
+/**
+ * GET /comissao_gerenciador/contas_receber_vendedor?vendedores=1,2&situacao=pendentes&lancamento_inicio=&lancamento_fim=
+ *     &vencimento_inicio=&vencimento_fim=&recebimento_inicio=&recebimento_fim=
+ * Exige 072.01, 072.04 (dados restritos) e 102.01 (consultar o contas a receber); sem 072.02, só o próprio vendedor (outro: 403).
+ * Só os títulos das empresas liberadas ao usuário.
+ */
+module.exports.contasReceberVendedor = async function (req, res) {
+	if (!(await exigir(req, res, 'consultar', 'restritos', 'receber'))) return;
+	try {
+		const q = req.query || {};
+		const a = await filtros.acessos(req);
+		let lista = ids(q.vendedores);
+		if (!a.outrosVendedores) {
+			const eu = Number(req.userId) || 0;
+			if (lista.some((v) => v !== eu)) return negar(res, 'outros');
+			lista = [eu];
+		}
+		if (!lista.length) return res.status(422).json({ message: 'Informe os vendedores.', erros: ['Nenhum vendedor informado.'] });
+		if (lista.length > LIMITE_VENDEDORES_RECEBER) {
+			return res.status(422).json({ message: `No máximo ${LIMITE_VENDEDORES_RECEBER} vendedores por vez.`, erros: ['Vendedores demais.'] });
+		}
+		const situacao = SITUACOES_RECEBER[String(q.situacao || 'pendentes')] ? String(q.situacao || 'pendentes') : null;
+		if (!situacao) return res.status(422).json({ message: 'Situação dos títulos inválida.', erros: [`Use ${Object.keys(SITUACOES_RECEBER).join(', ')}.`] });
+		const repl = { vendedores: lista, limite: LIMITE_TITULOS_RECEBER + 1 };
+		let datas = '';
+		for (const [campo, coluna] of [['lancamento', 'R.DATA_LANCAMENTO'], ['vencimento', 'R.VENCIMENTO'], ['recebimento', 'R.DATA_PGTO']]) {
+			const ini = dataIso(q[`${campo}_inicio`]);
+			const fim = dataIso(q[`${campo}_fim`]);
+			if (ini) { datas += ` AND ${coluna} >= :${campo}_inicio`; repl[`${campo}_inicio`] = ini; }
+			if (fim) { datas += ` AND ${coluna} <= :${campo}_fim`; repl[`${campo}_fim`] = fim; }
+		}
+		const condFilial = await filiais.condicao(req, 'R.FILIAL');
+		const vendedores = await consultar(`SELECT V.CODIGO AS codigo, TRIM(V.NOME) AS nome, ${soDigitos('V.CPF')} AS cpf
+			FROM ${PUB()}.cad_vend V WHERE V.CODIGO IN (:vendedores) ORDER BY V.NOME`, { vendedores: lista });
+		const comCpf = vendedores.filter((v) => /^\d{11,14}$/.test(v.cpf || '') && !/^0+$/.test(v.cpf));
+		const titulos = comCpf.length ? await consultar(`SELECT V.CODIGO AS vendedor, R.CODIGO AS codigo, R.FILIAL AS filial, R.CLIENTE AS cliente,
+				TRIM(C.NOME) AS cliente_nome, TRIM(R.DOCUMENTO) AS documento, R.PARCELA AS parcela, R.DATA_LANCAMENTO AS lancamento,
+				R.VALOR AS valor, R.JUROS AS juros, R.ACRESCIMO AS acrescimo, R.DESCONTO AS desconto, R.VENCIMENTO AS vencimento,
+				R.DATA_PGTO AS data_pgto, R.VALOR_PAGO AS valor_pago
+			FROM ${FIN()}.ct_receb R
+			JOIN ${PUB()}.cad_clie C ON C.CODIGO = R.CLIENTE
+			JOIN ${PUB()}.cad_vend V ON ${soDigitos('V.CPF')} = ${soDigitos('C.CPF')}
+			WHERE V.CODIGO IN (:vendedores) AND ${soDigitos('C.CPF')} NOT IN ('', '00000000000', '00000000000000')
+				AND ${SITUACOES_RECEBER[situacao].sql}${datas}${condFilial}
+			ORDER BY V.CODIGO, R.VENCIMENTO, R.CODIGO LIMIT :limite`, repl) : [];
+		const excedeu = titulos.length > LIMITE_TITULOS_RECEBER;
+		if (excedeu) titulos.length = LIMITE_TITULOS_RECEBER;
+		const data = (v) => (v && String(v).slice(0, 4) > '1900' ? String(v).slice(0, 10) : null);
+		const resposta = vendedores.map((v) => {
+			const meus = titulos.filter((t) => Number(t.vendedor) === Number(v.codigo)).map((t) => ({
+				codigo: Number(t.codigo), filial: Number(t.filial), cliente: Number(t.cliente), cliente_nome: t.cliente_nome, documento: t.documento,
+				parcela: t.parcela, lancamento: data(t.lancamento), vencimento: data(t.vencimento), data_pgto: data(t.data_pgto),
+				valor: r2(t.valor), juros: r2(t.juros), acrescimo: r2(t.acrescimo), desconto: r2(t.desconto), valor_pago: r2(t.valor_pago),
+			}));
+			const soma = (campo) => r2(meus.reduce((s, t) => s + t[campo], 0));
+			return {
+				vendedor: Number(v.codigo), nome: v.nome, cpf_informado: comCpf.includes(v),
+				clientes: [...new Set(meus.map((t) => t.cliente))].length, titulos: meus,
+				totais: { quantidade: meus.length, valor: soma('valor'), juros: soma('juros'), acrescimo: soma('acrescimo'), desconto: soma('desconto'), valor_pago: soma('valor_pago') },
+			};
+		});
+		res.json({ situacao, situacao_texto: SITUACOES_RECEBER[situacao].rotulo, vendedores: resposta, limite_excedido: excedeu, limite: LIMITE_TITULOS_RECEBER });
+	} catch (erro) {
+		return responderErro(res, erro, 'contas a receber do vendedor');
+	}
+};
+
+module.exports._teste = { condicoes, formatar, totais, conferirSelecao, validarPagamento, parametros, PERMISSOES, SITUACOES_RECEBER };

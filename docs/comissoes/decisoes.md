@@ -137,3 +137,62 @@ nada é liberado na baixa nem na conciliação).
 - Gravar a versão do script na `versao_script_sax` (aguarda autorização e número reservado).
 - Medir os parâmetros e volumes na base do cliente quando a mega do 241 estiver completa.
 - Post da wiki, artefato de refatoração e PRs (entrega).
+
+## 5. Comissões por item, sobre pedido e relatório (29/11/2026)
+
+Revisão do banco (sem mudança de estrutura) e medições em engepad, demo e nas bases do servidor de testes (só leitura)
+no relatório da fase 1. Decisões aprovadas:
+
+| # | Assunto | Decisão |
+|---|---|---|
+| B | Comissões por item | Edição manual do % ou do valor de cada produto/serviço, sem recalcular pela regra: % até 100, valor até a base do item, total de cada aba até a base dos itens e, com `LIMIT_COMIS = S`, até a base menos a comissão dos outros vendedores nos mesmos itens (valores absolutos; na devolução os itens ficam positivos e a comissão a pagar negativa). Grava os itens e a soma em `comis_pgto` numa transação, com auditoria; pagamento gerado em qualquer comissão afetada: 409. 072.03 + 072.04 (072.07 para o total do item). |
+| C/D | Sobre pedido e origem | Um único "Comissões por item" com as abas Produtos e Serviços. A origem é decidida **pela linha** (itens da nota com `COD_PED > 0` = pedido), não pelo `COMIS_ORC`: em várias bases com `COMIS_ORC = S` os itens do pedido estão zerados e a comissão veio do faturamento. Sobre pedido, edita `comis_gerorca` e a cópia do item em **todas** as notas do pedido (`comis_ger`), recalculando a comissão a pagar de cada nota (o desktop só mudava a nota da linha); a tela mostra antes as comissões afetadas. A prévia passa a ler os itens do pedido. |
+| 3 | Item com várias linhas | Um item pode ter uma linha por título (`comis_ger.CONTA_RECEBER_ID`) ou por parcela do orçamento (`comis_gerorca.SEQUENCIA_PARCELA`): o novo valor é dividido pela base de cada linha (o desktop gravava o valor inteiro em todas). |
+| 4 | Comissão por parcela | Itens do próprio título: muda só a comissão da parcela. Itens só da nota inteira: as parcelas recebem o novo total na proporção da base. Sem itens ou itens só de outras parcelas: só consulta. Parcela dividida (cartão/baixa parcial): só consulta. Se a comissão de hoje não bate com a soma dos itens, a tela mostra a diferença e pede confirmação. |
+| 5 | Totais do vendedor | `vend_nf` (e `vend_orca` sobre pedido) atualizados na mesma transação: `BASE_*` = base dos itens com comissão, `COMIS_*` = comissão (como o gerador do desktop; o `LIMIT_COMIS` do desktop lê esses totais). |
+| 6 | Teto | Separado por produtos e serviços (o desktop usava o total de produtos também nos serviços). |
+| 7 | "Exibir regra" | Fica para a etapa do motor (a regra não é gravada nos itens). |
+| 8 | Opções do relatório | Modal antes do PDF e da planilha: produtos e serviços (072.06), uma página por vendedor, nº da parcela e clientes de atacado ou varejo (`cad_clie.ATAC_VAREJO`, também no filtro avançado e como coluna). |
+| 9 | Planilha com itens | Aba "Itens" no XLSX (072.06 + 072.04); o CSV sai sem itens. |
+
+Correção: a prévia e o relatório ligavam o item pela condição `mvto_produtos.CODIGO = comis_ger.CHAVE`, mas `CHAVE` é o
+código do produto/serviço; a ligação certa (a do desktop) é `CHAVE_MVTO = COD_NF AND ITEM = ITEM`.
+
+Rotas: `GET /comissao_gerenciador/:id/itens` e `PUT /comissao_gerenciador/:id/itens` (serviço `services/vendas/comissao_itens.js`).
+Fora: motor de cálculo ("Recalcular pela regra").
+
+### Correções da revisão (29/11/2026)
+
+- **Decisão 4, itens só da nota inteira**: o novo total da nota menos o já pago nas parcelas com pagamento gerado vai
+  para as parcelas sem pagamento, na proporção da base (`planoDasNotas` → plano `proporcional`); as pagas ficam como
+  estão (`mantidas` no GET, com `redistribui` nos alvos); todas pagas → só consulta (409 no PUT); o restante com o sinal
+  trocado (redução abaixo do já pago) → 422. A janela mostra cada parcela com a comissão de hoje e a de depois.
+- **Sem 072.03**: a janela abre editável e o "Gravar itens" mostra o Acesso Negado (antes ficava oculto).
+- **Contas a receber do vendedor** (`RelComiss.pas` `imprimirContasReceberDoVendedor`; a aba está oculta no desktop desde
+  2020): `GET /comissao_gerenciador/contas_receber_vendedor` — títulos (`ct_receb`) dos clientes com o CPF do vendedor
+  (só dígitos; CPF vazio ou zerado não liga; o desktop compara o texto como está), situação como o "Situação dos títulos"
+  do desktop (pendentes, recebidos, perdidos, caução, cartório, todos) e os períodos de lançamento, vencimento e
+  recebimento; colunas do desktop mais o cliente. Desktop sem permissão própria: exige 072.01, 072.04 e 102.01 (consultar
+  o contas a receber), sem 072.02 só o próprio vendedor, `filiais.condicao` em `R.FILIAL` (o desktop não filtra empresa).
+  No front, opção da janela do PDF (bloco depois das comissões de cada vendedor) e da planilha (aba "Contas a receber").
+
+## 6. Etapa A: motor de cálculo, "Recalcular pela regra" e "Exibir regra" (29/11/2026)
+
+Levantamento e comparação com o desktop em [`motor_calculo.md`](motor_calculo.md). Serviço `services/vendas/comissao_calculo/`
+(funções puras + leitura com SQL fixo), script só leitura `scripts/comissoes_comparar_desktop.js`.
+
+- **Recalcular pela regra** (Comissões por item): `GET /comissao_gerenciador/:id/itens/regra` mostra, por item, a regra de
+  hoje, a base, o % e a comissão antes e depois (como o Gerador de comissões s/faturamento; sobre pedido, como o gerador
+  s/pedido). Grava pelo mesmo `PUT /:id/itens` com `regra: true` e `esperado` (o servidor calcula de novo na transação; se
+  mudou desde a tela, 409; transação sem comissão ou nota cancelada, 422; limites sobre a base nova, 422). Mesmas travas da
+  edição manual (pagamento gerado, 072.03 + 072.04), auditoria com a base e a regra de cada item. Diferente do desktop (que
+  só copia o % e, na comissão por parcela, mantém a base gravada), a web grava **base e comissão** de cada linha: a do
+  mesmo título quando os títulos de hoje batem com os gravados; senão, o total do item dividido pela base de hoje.
+- **Faixa de valores**: o recálculo usa o % da regra sem a faixa e avisa (o total do mês só o Gerador do desktop refaz).
+- **Exibir regra** (decisão 7): opção "Exibir a regra de comissão de hoje em cada item" no modal do PDF e da planilha
+  (só com os itens): coluna "Regra de hoje" no PDF e "Regra de hoje" + "% da regra de hoje" na aba "Itens" (`regra=1` na
+  listagem da API).
+- **Demo**: três regras fictícias (geral 3%, Patrícia 5%, venda com indicação 2%) e as transações de venda gerando comissão
+  (`demo/dados/comissoes.js`, `gerarRegras`).
+- Fora: gerador 344 na web (geração/regeração de `comis_pgto`, segunda passada da faixa, crédito ao cliente), comissão
+  na gravação do faturamento de saída (só existe no desktop).

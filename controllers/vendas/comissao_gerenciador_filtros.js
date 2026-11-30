@@ -108,6 +108,7 @@ function campos() {
 		cliente_fantasia: { rotulo: 'Nome fantasia / apelido', grupo: 'Cliente', tipo: 'texto', sql: 'C.APELIDO' },
 		cliente_cidade: { rotulo: 'Cidade do cliente', grupo: 'Cliente', tipo: 'texto', sql: 'C.CIDADE' },
 		cliente_uf: { rotulo: 'UF do cliente', grupo: 'Cliente', tipo: 'lista', valorTexto: true, sql: 'C.ESTADO' },
+		atacado_varejo: { rotulo: 'Atacado ou varejo (cliente)', grupo: 'Cliente', tipo: 'lista', valorTexto: true, sql: 'C.ATAC_VAREJO', ajuda: 'Classificação do cliente no cadastro (Atacado ou Varejo), como o filtro do relatório de comissões do SAX desktop.' },
 
 		// Título a receber
 		parcela: { rotulo: 'Nº da parcela', grupo: 'Título a receber', tipo: 'numero', sql: 'R.PARCELA' },
@@ -144,6 +145,7 @@ function colunas() {
 		empresa: { rotulo: 'Empresa', grupo: 'Faturamento', tipo: 'numero', dado: 'filial', ordem: 'empresa' },
 		cliente_fantasia: { rotulo: 'Cliente (nome fantasia)', grupo: 'Cliente', tipo: 'texto', dado: 'cliente_fantasia', ordem: 'cliente_fantasia' },
 		cidade: { rotulo: 'Cidade/UF', grupo: 'Cliente', tipo: 'texto', dado: 'cidade_uf', ordem: 'cidade' },
+		atacado_varejo: { rotulo: 'Atacado/varejo', grupo: 'Cliente', tipo: 'texto', sql: "CASE C.ATAC_VAREJO WHEN 'A' THEN 'Atacado' WHEN 'V' THEN 'Varejo' ELSE NULL END" },
 		total_produtos: { rotulo: 'Total de produtos (c/ desc.)', grupo: 'Faturamento', tipo: 'moeda', dado: 'total_produtos', ordem: 'total_produtos' },
 		total_servicos: { rotulo: 'Total de serviços (c/ desc.)', grupo: 'Faturamento', tipo: 'moeda', dado: 'total_servicos', ordem: 'total_servicos' },
 		pedido: { rotulo: 'Pedido', grupo: 'Faturamento', tipo: 'numero', dado: 'pedido', ordem: 'pedido' },
@@ -220,7 +222,7 @@ async function catalogo(req, res) {
 			// O filtro de empresa só oferece as liberadas ao usuário
 			empresa: liberadas === null ? empresas : empresas.filter((e) => liberadas.includes(Number(e.valor))),
 			transacao: transacoes, tipo_transacao: TIPOS_TRANSACAO, tipo_liberacao: TIPOS_LIBERACAO, tipo_recebimento: tipos,
-			centro_custo: centros, projeto: projetos, cliente_uf: UFS.map((uf) => ({ valor: uf, texto: uf })),
+			centro_custo: centros, projeto: projetos, cliente_uf: UFS.map((uf) => ({ valor: uf, texto: uf })), atacado_varejo: [{ valor: 'A', texto: 'Atacado' }, { valor: 'V', texto: 'Varejo' }],
 		};
 		const lista = catalogoPublico(campos(), await permitido(req))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))
