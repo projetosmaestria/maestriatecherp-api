@@ -318,6 +318,11 @@ const TELAS = {
 		const f = require('../imobiliaria/repasse_personalizado_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Imposto de renda > Consulta Dimob
+	consulta_dimob: () => {
+		const f = require('../imobiliaria/dimob_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Imposto de renda > Consulta imposto de renda
 	imposto_renda: () => {
 		const f = require('../imobiliaria/imposto_renda_filtros');

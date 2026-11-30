@@ -181,8 +181,10 @@ pontualidade, também novembro e dezembro do ano anterior), Sala 902 (Helena Pra
 **empresa assume** o I.R.), Loja 903 (aluguel **não repassado**, na Dimob da empresa: o fornecedor "Comercial Exemplo Ltda" com o
 CNPJ da empresa 1 — o equivalente ao proprietário 1 da Ingá) e Sala 904 (aluguel de março **pago em duas parcelas**, entra em
 abril). O cliente "Comercial Exemplo Ltda" (mesmo CNPJ) é o locatário dos meses em que a empresa assume. Ordens IRPF da empresa 1
-nos dois anos (movimento **gerado pela API**, com o histórico) e da empresa 2 no ano passado, sem movimento. Rafael (3) sem as
-permissões 458 e 462. Reexecutável: `node -e "require('./demo/dados/imposto_renda').gerar({avisos:[],contagem:{}}).then(()=>process.exit())"`
+nos dois anos (movimento **gerado pela API**, com o histórico) e da empresa 2 no ano passado, sem movimento. A nota de serviço da
+taxa de administração de cada repasse (série SV, em nome do proprietário, cadastrado também como cliente) aparece nas notas
+fiscais da **Consulta Dimob**; na Sala 902 o par ficou com a empresa (maio) e os outros 11 meses são de **outro locatário** sem par
+próprio. Rafael (3) sem as permissões 458, 461 e 462. Reexecutável: `node -e "require('./demo/dados/imposto_renda').gerar({avisos:[],contagem:{}}).then(()=>process.exit())"`
 (API demo no ar).
 
 **Preço de venda no orçamento** (`demo/dados/precos_venda.js`, por SQL; `docs/vendas_orcamento_comparacao/decisoes.md`,
