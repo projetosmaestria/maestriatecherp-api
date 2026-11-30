@@ -660,6 +660,20 @@ const PEDIDOS_PRODUTO_EMPRESA = {
 	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NOS_PEDIDOS_PRODUTO} (SAX desktop e SAX Web), com "Livraria" o filtro de marca passa a se chamar "Editora/Marca"; com "Oficina", o desktop chama os códigos do produto de "Nº do fabricante" e "Nº original" (no SAX Web as colunas mostram os dois nomes: "Cód. de barras / nº do fabricante" e "Referência / nº original").` },
 };
 
+// Relatório de vendas, custos e lucros (VENDAS/RelVendaCustoLucroProd.pas do desktop, relatório 321; Vendas > Relatórios gerenciais > Vendas, custos e lucros do SAX Web)
+const NO_VCL = ' No relatório de vendas, custos e lucros';
+const VCL_SISTEMA = {
+	DESCRICAO_IDENTIFICACAO_1: { ...PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_1, ajuda: `${PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_1.ajuda}${NO_VCL} do desktop, é o nome da opção "Codificação do produto" que mostra este código na coluna Código. (Só no SAX desktop: no SAX Web o produto aparece com o código interno e o nº do fabricante na linha de baixo.)` },
+	DESCRICAO_IDENTIFICACAO_2: { ...PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_2, ajuda: `${PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_2.ajuda}${NO_VCL} do desktop, é o nome da opção "Codificação do produto" que mostra este código na coluna Código. (Só no SAX desktop.)` },
+	CORES: { ...PPCP_SISTEMA.CORES, ajuda: `Com 1, as grades das telas do SAX desktop (entre elas a do relatório de vendas, custos e lucros) usam o estilo moderno; com outro valor, o estilo clássico. Só muda a aparência. (Só no SAX desktop: o SAX Web tem um visual único.)` },
+};
+const VCL_EMPRESA = {
+	DIAS_VISTA: { tipo: 'numero', min: 0, max: 999, rotulo: 'Dias para a venda contar como à vista', ajuda: `Prazo, em dias, até o qual a venda conta como "à vista": a nota cuja última parcela vence em até estes dias depois da emissão (ou que não gerou contas a receber) é à vista; as demais, a prazo.${NO_VCL} (SAX desktop e SAX Web), vale para o agrupamento "À vista / a prazo". No SAX Web conta a partir da data de emissão da nota e usa os dias da empresa da nota (o desktop comparava com a data de hoje).` },
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_VCL} (SAX desktop e SAX Web), é o número de casas das quantidades na grid, nos totais e na exportação. No SAX Web vale a empresa escolhida no filtro da tela ou, sem ela, a do login (sem o parâmetro preenchido, 3 casas).` },
+	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda}${NO_VCL} (SAX desktop e SAX Web), é o número de casas do preço médio, do preço de tabela médio e do custo unitário médio. No SAX Web vale a empresa escolhida no filtro da tela ou, sem ela, a do login (sem o parâmetro preenchido, 2 casas).` },
+	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NO_VCL} (SAX desktop e SAX Web), com "Livraria" o filtro e o agrupamento de marca passam a se chamar "Editora/Marca".` },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -740,6 +754,7 @@ const ASSUNTOS = {
 		},
 	},
 	pedidos_produto: { rotulo: 'Vendas: relatório de pedidos por produto', icone: 'fa-boxes', sistema: PEDIDOS_PRODUTO_SISTEMA, empresa: PEDIDOS_PRODUTO_EMPRESA },
+	vendas_custos_lucros: { rotulo: 'Vendas: relatório de vendas, custos e lucros', icone: 'fa-balance-scale', sistema: VCL_SISTEMA, empresa: VCL_EMPRESA },
 	aparencia: { rotulo: 'Aparência do SAX Web', icone: 'fa-text-height', sistema: APARENCIA_SISTEMA },
 };
 

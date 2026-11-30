@@ -55,6 +55,11 @@ const TELAS = {
 		const f = require('../vendas/resumo_faturamentos_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Relatórios gerenciais > Vendas, custos e lucros (relatório 321)
+	vendas_custos_lucros: () => {
+		const f = require('../vendas/vendas_custos_lucros_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	pagamento_remessa: () => {
 		const f = require('../financeiro/pagamento_remessa_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
