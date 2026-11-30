@@ -1,0 +1,49 @@
+/*** SAX WEB: script_cliente_listas_indices.sql ***/
+
+/***INDICE TIPO E TIPO_ID EM MULTIPLAS_INSCRICOES***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_publico`.`multiplas_inscricoes` ADD INDEX `IDX_MULT_INSCR_TIPO` (`TIPO`, `TIPO_ID`);
+
+/***INDICE CLIENTE_ID EM INSCRICOES_CMC***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_publico`.`inscricoes_cmc` ADD INDEX `IDX_INSCR_CMC_CLIENTE` (`CLIENTE_ID`);
+
+/***INDICE CLIENTE_ID E FILIAL EM CLIENTE_TRANSACOES_SERIES***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cliente_transacoes_series` ADD INDEX `IDX_CTS_CLIENTE` (`CLIENTE_ID`, `FILIAL`);
+
+/***CLIENTE DE CLI_SOCIOS ACEITA NULO (ORFAOS)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_publico`.`cli_socios` MODIFY `CLIENTE` INT(10) NULL DEFAULT '0';
+
+/***CLIENTE DE DESC_PROD ACEITA NULO (ORFAOS)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_publico`.`desc_prod` MODIFY `CLIENTE` INT(10) NULL DEFAULT '0';
+
+/***CLIENTE_ID DE INSCRICOES_CMC ACEITA NULO (ORFAOS)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_publico`.`inscricoes_cmc` MODIFY `CLIENTE_ID` INT(10) NULL DEFAULT '0';
+
+/***TIPO_ID DE MULTIPLAS_INSCRICOES ACEITA NULO (ORFAOS)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_publico`.`multiplas_inscricoes` MODIFY `TIPO_ID` INT(10) NULL DEFAULT '0';
+
+/***SOCIOS DE CLIENTE INEXISTENTE: CLIENTE NULO***/
+/***IGNORAR_FALHA***/
+UPDATE `banco_publico`.`cli_socios` s SET s.`CLIENTE` = NULL WHERE s.`CLIENTE` > 0 AND NOT EXISTS (SELECT 1 FROM `banco_publico`.`cad_clie` x WHERE x.`CODIGO` = s.`CLIENTE`);
+
+/***DESCONTOS DE CLIENTE INEXISTENTE: CLIENTE NULO***/
+/***IGNORAR_FALHA***/
+UPDATE `banco_publico`.`desc_prod` d SET d.`CLIENTE` = NULL WHERE d.`CLIENTE` > 0 AND NOT EXISTS (SELECT 1 FROM `banco_publico`.`cad_clie` x WHERE x.`CODIGO` = d.`CLIENTE`);
+
+/***INSCRICOES MUNICIPAIS DE CLIENTE INEXISTENTE: CLIENTE_ID NULO***/
+/***IGNORAR_FALHA***/
+UPDATE `banco_publico`.`inscricoes_cmc` i SET i.`CLIENTE_ID` = NULL WHERE i.`CLIENTE_ID` > 0 AND NOT EXISTS (SELECT 1 FROM `banco_publico`.`cad_clie` x WHERE x.`CODIGO` = i.`CLIENTE_ID`);
+
+/***INSCRICOES ESTADUAIS DE CLIENTE INEXISTENTE: TIPO_ID NULO***/
+/***IGNORAR_FALHA***/
+UPDATE `banco_publico`.`multiplas_inscricoes` m SET m.`TIPO_ID` = NULL WHERE m.`TIPO` = 'CLIENTE' AND m.`TIPO_ID` > 0 AND NOT EXISTS (SELECT 1 FROM `banco_publico`.`cad_clie` x WHERE x.`CODIGO` = m.`TIPO_ID`);
+
+/***TRANSACAO E SERIE DE CLIENTE INEXISTENTE: CLIENTE_ID NULO***/
+/***IGNORAR_FALHA***/
+UPDATE `banco_principal`.`cliente_transacoes_series` t SET t.`CLIENTE_ID` = NULL WHERE t.`CLIENTE_ID` > 0 AND NOT EXISTS (SELECT 1 FROM `banco_publico`.`cad_clie` x WHERE x.`CODIGO` = t.`CLIENTE_ID`);

@@ -27,6 +27,15 @@ const CLIENTES_SISTEMA = {
 	PRAZO_DIAS_ULTIMO_CONTATO: { tipo: 'numero', min: 0, max: 999, rotulo: 'Prazo (dias) para o último contato', ajuda: 'Gestão de vendas do desktop: clientes sem contato registrado há mais que este número de dias aparecem para novo contato. Zero desliga.' },
 	MESES_CLIENTE_COMPRARAM_PRODUTO: { tipo: 'numero', min: 0, max: 120, rotulo: 'Meses na consulta "clientes que compraram o produto"', ajuda: 'Quantos meses para trás a consulta de clientes que compraram um produto considera.' },
 	EXIBIR_ANIVER: { ...SN, rotulo: 'Exibir aniversariantes do dia', ajuda: 'Previsto para avisar os aniversariantes do dia ao entrar no sistema. Hoje não tem efeito: nem o SAX desktop nem o SAX Web leem este parâmetro. A consulta de aniversariantes fica em Clientes > Aniversariantes (no desktop, Utilitários > Aniversariantes).' },
+	// Produtos que o cliente possui (CadProdClie.pas; no SAX Web, card do cadastro de clientes)
+	PRODUTO_CLIENTE_ORDEM_SERVICO: { tipo: 'lista', opcoes: { PRODUTO: 'Produto do cadastro de produtos', MAQUINA: 'Máquina e marca' }, rotulo: 'Produtos que o cliente possui ligados a', ajuda: 'No cadastro dos produtos que o cliente possui (SAX desktop e SAX Web), define se cada item é ligado a um produto do cadastro (produto similar) ou a uma máquina do PPCP e a uma marca, como nas ordens de serviço de oficina.' },
+	MODELO_PRODCLIE_OBRIGATORIO: { ...SN, rotulo: 'Produto que o cliente possui: modelo obrigatório', ajuda: 'O produto que o cliente possui só é gravado com o modelo preenchido (SAX desktop e SAX Web).' },
+	VOLTAGEM_PRODCLIE_OBRIGATORIO: { ...SN, rotulo: 'Produto que o cliente possui: voltagem obrigatória', ajuda: 'O produto que o cliente possui só é gravado com a voltagem preenchida (SAX desktop e SAX Web).' },
+	COR_PRODCLIE_OBRIGATORIO: { ...SN, rotulo: 'Produto que o cliente possui: cor obrigatória', ajuda: 'O produto que o cliente possui só é gravado com a cor preenchida (SAX desktop e SAX Web).' },
+	ACESSORIO_PRODCLIE_OBRIGATORIO: { ...SN, rotulo: 'Produto que o cliente possui: acessório obrigatório', ajuda: 'O produto que o cliente possui só é gravado com o acessório preenchido (SAX desktop e SAX Web).' },
+	OBSCLIENTE_PRODCLIE_OBRIGATORIO: { ...SN, rotulo: 'Produto que o cliente possui: observação do cliente obrigatória', ajuda: 'O produto que o cliente possui só é gravado com a observação do cliente preenchida (SAX desktop e SAX Web).' },
+	OBSOFICINA_PRODCLIE_OBRIGATORIO: { ...SN, rotulo: 'Produto que o cliente possui: observação da oficina obrigatória', ajuda: 'O produto que o cliente possui só é gravado com a observação da oficina preenchida (SAX desktop e SAX Web).' },
+	DEFEITO_PRODCLIE_OBRIGATORIO: { ...SN, rotulo: 'Produto que o cliente possui: defeito obrigatório', ajuda: 'O produto que o cliente possui só é gravado com o defeito preenchido (SAX desktop e SAX Web).' },
 };
 const CLIENTES_EMPRESA = {
 	RG_CLIENTE_OBRIGATORIO: { ...SN, rotulo: 'RG / inscrição estadual obrigatório', ajuda: 'O cliente só é gravado com o RG (pessoa física) ou a inscrição estadual (pessoa jurídica; "ISENTO" vale) preenchido.' },
