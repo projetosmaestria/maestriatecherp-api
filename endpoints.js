@@ -257,6 +257,7 @@ module.exports = function (app) {
     app.use('/pedidos_venda', require('./routes/vendas/pedidos_venda'));
     app.use('/painel_vendas', require('./routes/vendas/painel_vendas'));
     app.use('/lucratividade_vendas', require('./routes/vendas/lucratividade_vendas'));
+    app.use('/resumo_faturamentos', require('./routes/vendas/resumo_faturamentos'));
     app.use('/clientes_vendas', require('./routes/vendas/clientes_vendas'));
     // CRM e BI > Reativação de clientes (regra de compra única em utils/compras_cliente.js)
     app.use('/clientes_reativacao', require('./routes/vendas/clientes_reativacao'));
