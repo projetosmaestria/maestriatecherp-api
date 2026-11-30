@@ -165,7 +165,8 @@ function dadosDoCliente(p) {
     const [t1, t2] = tels.includes('/') ? tels.split('/').map((x) => x.trim()) : [tels, tels];
     const cidade = p.cidade && typeof p.cidade === 'object' ? texto(p.cidade.valor) : texto(p.cidade);
     const estado = siglaUf(p.estado && typeof p.estado === 'object' ? (p.estado.sigla || p.estado.valor) : p.estado);
-    const doc = so(p.cpfOuCnpj);
+    // O ProJuris devolve o documento em "cpfCnpj" (o mesmo campo lido pelo desktop em uIntegracaoProJuris.pas)
+    const doc = so(p.cpfCnpj ?? p.cpfOuCnpj);
     const cep = so(p.cep);
     return {
         nome: nome.slice(0, 100),
@@ -218,11 +219,11 @@ async function gravarCliente(pessoa, { req } = {}) {
     };
     if (atual) {
         const antes = { ...atual };
-        await b.executar(`UPDATE ${PUB()}.cad_clie SET NOME = :nome, APELIDO = :apelido, CPF = :cpf, EMAIL = :email, EMAIL_FISCAL = :email_fiscal, EMAIL_C = :email_c,
+        await b.executar(`UPDATE ${PUB()}.cad_clie SET NOME = :nome, APELIDO = :apelido, CPF = IF(:cpf = '', CPF, :cpf), FIS_JUR = IF(:cpf = '', FIS_JUR, :fis_jur), EMAIL = :email, EMAIL_FISCAL = :email_fiscal, EMAIL_C = :email_c,
 			CELULAR = IF(:celular = '', CELULAR, :celular), TELEFONE_COM = IF(:telefone_com = '', TELEFONE_COM, :telefone_com), ENDERECO = :endereco, NUMERO = :numero,
 			BAIRRO = :bairro, COMPLEMENTO = :complemento, CEP = IF(:cep = '', CEP, :cep), CIDADE = :cidade, ESTADO = IF(:estado = '', ESTADO, :estado),
 			COD_CIDADE_IBGE = IF(:ibge = 0, COD_CIDADE_IBGE, :ibge), DATA_RECAD = :hoje, PROJURIS_ID = :id WHERE CODIGO = :codigo`, { ...valores, codigo: atual.codigo });
-        const depois = { ...d, celular: d.celular || atual.celular, telefone_com: d.telefone_com || atual.telefone_com, cep: d.cep || atual.cep, estado: d.estado || atual.estado, projuris_id: id };
+        const depois = { ...d, cpf: d.cpf || atual.cpf, celular: d.celular || atual.celular, telefone_com: d.telefone_com || atual.telefone_com, cep: d.cep || atual.cep, estado: d.estado || atual.estado, projuris_id: id };
         delete depois.fis_jur;
         await registrar(req, 'cad_clie', 'Cliente', atual.codigo, 'A', antes, depois, ROTULOS_CLIENTE);
         return { codigo: atual.codigo, acao: 'A' };

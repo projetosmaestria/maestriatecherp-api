@@ -59,7 +59,7 @@ function dadosIniciais(hoje = new Date()) {
     const juridica = / Ltda| S\.A\./.test(nome);
     return {
       codigoPessoa: 5001 + i, nomePessoa: nome, razaoSocial: juridica ? nome : null,
-      cpfOuCnpj: juridica ? `1${String(2345678 + i * 111).padStart(7, '0')}0001${String(10 + i).slice(-2)}` : cpfFicticio(i + 1),
+      cpfCnpj: juridica ? `1${String(2345678 + i * 111).padStart(7, '0')}0001${String(10 + i).slice(-2)}` : cpfFicticio(i + 1),
       email: `contato${i + 1}@cliente-ficticio.exemplo`, telefone: i % 2 ? `11 9${String(81000000 + i * 1234).slice(0, 8)}` : `21 3${String(2000000 + i * 777).slice(0, 7)} / 21 9${String(88000000 + i).slice(0, 8)}`,
       logradouro: 'Rua das Acácias', numero: String(100 + i * 10), bairro: 'Centro', complemento: i % 3 ? null : 'Sala 2', cep: '01001000',
       cidade: { chave: 3550308, valor: 'São Paulo' }, estado: { chave: 35, valor: 'SP' },
