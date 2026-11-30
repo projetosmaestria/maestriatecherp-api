@@ -200,6 +200,11 @@ async function xml(q = {}) {
 /** DANFE em PDF (o mesmo desenho da Impressão em lote). */
 async function danfePdf(q = {}) {
 	const { chave, xml: conteudo } = await xmlDaNota(q);
+	return { chave, pdf: await pdfDoDanfe(chave, conteudo) };
+}
+
+/** PDF do DANFE de um XML autorizado (usado também pelos Documentos fiscais recebidos). */
+async function pdfDoDanfe(chave, conteudo) {
 	let dados;
 	try {
 		dados = lerDanfe(conteudo);
@@ -217,7 +222,7 @@ async function danfePdf(q = {}) {
 			doc.end();
 		} catch (e) { reject(e); }
 	});
-	return { chave, pdf };
+	return pdf;
 }
 
-module.exports = { opcoes, empresasAtivas, listar, detalhe, xml, danfePdf, memoria, formatarDoc };
+module.exports = { opcoes, empresasAtivas, listar, detalhe, xml, danfePdf, memoria, formatarDoc, pdfDoDanfe, fornecedoresPorDoc, conferirProdutos };

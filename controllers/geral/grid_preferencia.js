@@ -608,6 +608,11 @@ const TELAS = {
 		const c = require('../../services/vendas/caracteristica/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Vendas > Documentos fiscais recebidos (MD-e)
+	documentos_recebidos: () => {
+		const c = require('../../services/fiscal/dfe/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Venda e Faturamento > Produtos > Classificação de produtos
 	classificacao_produto: () => {
 		const c = require('../../services/vendas/classificacao_produto/catalogo');

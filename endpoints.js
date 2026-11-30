@@ -256,6 +256,8 @@ module.exports = function (app) {
     app.use('/pedido', require('./routes/vendas/pedido'));
     // Fiscal: cálculo de impostos (services/fiscal/tributacao; o /pedido/imposto usa o mesmo serviço)
     app.use('/fiscal/impostos', require('./routes/fiscal/impostos'));
+    // Vendas > Documentos fiscais recebidos (MD-e e Distribuição DF-e de NF-e e CT-e; services/fiscal/dfe)
+    app.use('/dfe', require('./routes/fiscal/dfe'));
     app.use('/pedidos_venda', require('./routes/vendas/pedidos_venda'));
     app.use('/painel_vendas', require('./routes/vendas/painel_vendas'));
     app.use('/lucratividade_vendas', require('./routes/vendas/lucratividade_vendas'));

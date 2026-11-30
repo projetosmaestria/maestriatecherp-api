@@ -8,6 +8,7 @@
 #  - Assinatura eletrônica simulada na porta 3096 (demo/assinatura_simulado.js; XKEY Assinatura e D4Sign, com retorno)
 #  - Magento 2 simulado na porta 3094 (demo/magento2_simulado.js; a integração da empresa 1 aponta para ele)
 #  - Xkey Marketplace (Plug4Market) simulada na porta 3093 (demo/plug4market_simulado.js; a integração da empresa 1 aponta para ela)
+#  - SEFAZ simulada na porta 3092 (a 3095 é do iFood simulado do módulo Food) (demo/sefaz_dfe_simulado.js; Distribuição DF-e e eventos dos documentos fiscais recebidos)
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
 #
 # Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (../saxweb3.0, ao lado da pasta da API),
@@ -79,6 +80,16 @@ nohup node "$(dirname "$0")/plug4market_simulado.js" "$PORTA_PLUG4MARKET" > "$RU
 echo $! > "$RUN/plug4market.pid"
 # Chave fictícia SÓ do demo para cifrar o usuário, a senha e o token gravados na base demo (nunca use em servidor real)
 PLUG4MARKET_CHAVE_DEMO="${PLUG4MARKET_CHAVE_DEMO:-706c7567346d61726b65742d64656d6f2d63686176652d666963746963696131}"
+# --- SEFAZ simulada (Distribuição DF-e e eventos): nenhum teste nem o demo chama a SEFAZ de verdade (nem homologação) ---
+PORTA_SEFAZ="${PORTA_SEFAZ:-3092}"
+if [ -f "$RUN/sefaz_dfe.pid" ] && kill -0 "$(cat "$RUN/sefaz_dfe.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/sefaz_dfe.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/sefaz_dfe_simulado.js" "$PORTA_SEFAZ" > "$RUN/sefaz_dfe.log" 2>&1 &
+echo $! > "$RUN/sefaz_dfe.pid"
+SEFAZ_SIM="https://127.0.0.1:$PORTA_SEFAZ"
+# Chave fictícia SÓ do demo para cifrar os certificados A1 fictícios gravados na base demo (nunca use em servidor real)
+DFE_CHAVE_DEMO="${DFE_CHAVE_DEMO:-64666520636861766520666963746963696120646f2064656d6f203030303031}"
 
 # --- Módulos contratados à parte: cada módulo pode trazer <módulo>/api/demo/ambiente.sh, lido aqui antes de subir a API
 # (sobe os simuladores do módulo e exporta as variáveis que a API demo usa; recebe RUN, PORTA_API e PASTA_API). Nada daqui
@@ -111,6 +122,11 @@ PLUG4MARKET_LIBERADO= PLUG4MARKET_AGENDADO= PLUG4MARKET_CHAVE_CRIPTOGRAFIA="$PLU
 ASSINATURA_LIBERADA= ASSINATURA_RETORNO_URL="http://127.0.0.1:$PORTA_API" \
 CONCILIADORA_URL_SIMULADA="http://127.0.0.1:$PORTA_CONCILIADORA/api" OPEN_FINANCE_SIMULADO=S \
 PROJURIS_URL_API="http://127.0.0.1:$PORTA_PROJURIS" PROJURIS_URL_AUTH="http://127.0.0.1:$PORTA_PROJURIS/auth/token" PROJURIS_LIBERADO= PROJURIS_AGENDADO= \
+DFE_LIBERADO= DFE_AGENDADO= DFE_CHAVE_CRIPTOGRAFIA="$DFE_CHAVE_DEMO" \
+DFE_URL_NFE_DIST_HOMOLOGACAO="$SEFAZ_SIM/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx" DFE_URL_NFE_DIST_PRODUCAO="$SEFAZ_SIM/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx" \
+DFE_URL_NFE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" DFE_URL_NFE_EVENTO_PRODUCAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" \
+DFE_URL_CTE_DIST_HOMOLOGACAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" DFE_URL_CTE_DIST_PRODUCAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" \
+DFE_URL_CTE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx" DFE_URL_CTE_EVENTO_PRODUCAO="$SEFAZ_SIM/CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx" \
 MULTI_EMPRESA=N DB_HOST="${DEMO_DB_HOST:-127.0.0.1}" DB_PORT="${DEMO_DB_PORT:-3307}" DB_PREFIX=demo PORT="$PORTA_API" nohup node -r ./demo/sem-cron.js app.js > "$RUN/api.log" 2>&1 &
 echo $! > "$RUN/api.pid"
 for i in $(seq 1 30); do

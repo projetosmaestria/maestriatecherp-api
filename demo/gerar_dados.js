@@ -123,6 +123,7 @@ const ETAPAS = [
   ['Produtos: anexos (um gravado como o desktop, dois pela API com a descrição trocada) e cimento e bloco de concreto destacados na listagem (pela API)', require('./dados/produtos_anexos_destaque')],
   ['Produtos: seções do cadastro do menu de contexto — cimento com local por setor (duas trocas no Depósito, histórico), estoque mínimo por setor, códigos extras, comissão de montagem nas duas empresas e cimento/argamassa na classificação 02.01 (pela API)', require('./dados/produtos_secoes_cadastro')],
   ['Produtos locados: transações de locação (com e sem o controle, e de venda), equipamentos por série e notas como o desktop grava (locados recentes e há mais de um ano, devolvido, retorno sem registro, locada de novo, devolução por nota cancelada, vendido, nota cancelada e empresa 2)', require('./dados/produtos_locados')],
+  ['Documentos fiscais recebidos (simulador da SEFAZ): empresa 1 com certificado A1 fictício processada pela web (NF-e resumidas, completas e cancelada; CT-e e um cancelado; ciência, confirmação com XML, desconhecimento, operação não realizada e CT-e em desacordo pela API); empresa 2 no desktop com certificado vencendo em 20 dias; empresa 3 com a Qive ativa', require('./dados/documentos_recebidos')],
 ];
 
 (async () => {
