@@ -321,7 +321,10 @@ module.exports.regras = async function (req, res) {
 
 // ---------- Duplicar produto (009.21), como Duplicaresteproduto1Click do desktop ----------
 
-// Campos copiados do cadastro (os que existirem na base) e os que o produto novo começa zerados
+// Campos copiados do cadastro (os que existirem na base) e os que o produto novo começa zerados. Como o desktop
+// (Produtos.pas Duplicaresteproduto1Click, conferido em 29/11/2026), NÃO são copiados: o destaque na listagem
+// (DESTACAR_GRID), os anexos, os códigos extras, a comissão de montagem, a classificação e o local/estoque mínimo por
+// setor diferentes do que vem em prod_setor (o local por setor vem junto com os setores, sem o estoque)
 const COPIADOS = ['GRADE', 'GRUPO', 'DESCRICAO', 'DESCR_REDUZ', 'NUM_ORIGINAL', 'APLICACAO', 'CUSTO_MEDIO', 'DATA_LANCAMENTO', 'INDEXADO', 'PPB', 'MARCA', 'ORIGEM',
 	'USAR_DESC', 'ATIVO', 'NIVEL', 'MOV_SALDO', 'MSG_PRODUTO', 'OBSERVACOES1', 'OBSERVACOES2', 'OBSERVACOES3', 'SUBGRUPO', 'GARANTIA', 'PESO', 'PESO_LIQUIDO', 'PESO_BRUTO', 'TIPO',
 	'CONTR_LOTE_SERIE', 'CLASS_FISCAL', 'ESTOQUE_MIN', 'ESTOQUE_MAX', 'OUTRO_COD', 'VAL_INCLUSAO_DIG', 'JUST_INCLUSAO_DIG', 'PORCAO', 'UND_PORCAO', 'MED_INT', 'MED_DEC',
@@ -618,5 +621,5 @@ module.exports.estoqueEngenharia = async function (req, res) {
 	}
 };
 
-module.exports.interno = { validarObservacao, paraLatin1 };
+module.exports.interno = { validarObservacao, paraLatin1, COPIADOS, FILHAS };
 module.exports.PERMISSOES = PERMISSOES;
