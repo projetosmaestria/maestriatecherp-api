@@ -15,7 +15,7 @@ const precos = require('../../services/precos'); // index.js
 | `custo_medio.js` | Novo custo pela última compra (regra completa da transação), gravação do custo (`cad_prod`) e do histórico, compostos |
 | `bloqueio.js` | Bloqueio para recálculo pela transação (`BLOQ_RECALC`) e a conferência nos documentos |
 | `produto.js` | Bloco de preços do cadastro de produtos: estado de uma tabela, edições (preço, LBV, LBC, margem adicional, promoção, regra pelo custo, desconto por unidade), demonstrativo e `gravarEdicoes` (origem `P`) |
-| `venda.js` | **Preço de venda do item para o cliente** (só leitura): tabela/promoção × índice × unidade × fator do cliente ± acréscimos e descontos do cliente e da forma, desconto do produto para o cliente, desconto máximo e preço mínimo (orçamento, pedido e OS do SAX Web e do aplicativo) |
+| `venda.js` | **Preço de venda do item para o cliente** (só leitura): tabela/promoção × índice × unidade × fator do cliente ± acréscimos e descontos do cliente e da forma, desconto do produto para o cliente, desconto máximo e preço mínimo (orçamento, pedido e OS do SAX Web e do aplicativo); `precoNaUnidade` dá o preço e a promoção da tabela numa unidade, sem cliente (Distribuição por unidade de Produtos) |
 | `extensoes.js` | `aoGravarPreco` / `aoGravarCusto`: ponto de extensão das integrações — `aoGravarPreco` grava, na transação de quem gravou, a pendência `PRECO_PRODUTO` do Magento 2 (`INTEGRACOES`); as outras integrações do desktop entram quando forem refeitas |
 | `banco.js` | Consultas na conexão da transação recebida, com o nome completo das tabelas |
 

@@ -42,6 +42,18 @@ router.get('/:id/lotes', verificarjwt, (req, res) => acoes.lotes(req, res));
 router.get('/:id/observacoes', verificarjwt, (req, res) => acoes.observacoes(req, res));
 router.post('/:id/observacoes', verificarjwt, (req, res) => acoes.incluirObservacao(req, res));
 router.delete('/:id/observacoes/:obs', verificarjwt, (req, res) => acoes.excluirObservacao(req, res));
+router.get('/:id/unidades_distribuicao', verificarjwt, (req, res) => acoes.unidadesDistribuicao(req, res));
+router.get('/:id/estrutura/estoque', verificarjwt, (req, res) => acoes.estoqueEngenharia(req, res));
+
+/* Anexos do produto (anexos_produto/_itens, como o desktop; gravam na hora) e Destacar (009.44) */
+const anexos = require('../../controllers/compra/produto_anexos');
+router.get('/:id/anexos', verificarjwt, (req, res) => anexos.listar(req, res));
+router.post('/:id/anexos', verificarjwt, (req, res) => anexos.incluir(req, res));
+router.get('/:id/anexos/:anexo', verificarjwt, (req, res) => anexos.baixar(req, res));
+router.put('/:id/anexos/:anexo', verificarjwt, (req, res) => anexos.alterar(req, res));
+router.delete('/:id/anexos/:anexo', verificarjwt, (req, res) => anexos.remover(req, res));
+const destaque = require('../../controllers/compra/produto_destaque');
+router.put('/:id/destaque', verificarjwt, (req, res) => destaque.alternar(req, res));
 
 /* Estrutura (composição) do produto: consulta, onde é usado e custo pela composição (controllers/compra/produto_estrutura.js) */
 const estrutura = require('../../controllers/compra/produto_estrutura');
@@ -49,6 +61,12 @@ router.get('/:id/estrutura', verificarjwt, (req, res) => estrutura.listar(req, r
 router.get('/:id/estrutura/usos', verificarjwt, (req, res) => estrutura.usos(req, res));
 router.get('/:id/estrutura/custo', verificarjwt, (req, res) => estrutura.custo(req, res));
 router.post('/:id/estrutura/custo', verificarjwt, (req, res) => estrutura.atualizarCusto(req, res));
+
+/* Alterar item na engenharia: troca um componente por outro nas estruturas que o usam (controllers/compra/produto_engenharia.js) */
+const engenharia = require('../../controllers/compra/produto_engenharia');
+router.get('/:id/engenharia/troca', verificarjwt, (req, res) => engenharia.listar(req, res));
+router.post('/:id/engenharia/troca/previa', verificarjwt, (req, res) => engenharia.previa(req, res));
+router.post('/:id/engenharia/troca', verificarjwt, (req, res) => engenharia.trocar(req, res));
 
 /* Bloco de preços do cadastro: tabelas do usuário, demonstrativo e simulação (controllers/compra/produto_precos.js) */
 const precosProduto = require('../../controllers/compra/produto_precos');

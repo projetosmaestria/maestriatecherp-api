@@ -48,6 +48,10 @@ const CAMPOS = {
 	num_original: { rotulo: 'Referência', grupo: 'Identificação', tipo: 'texto', sql: 'p.NUM_ORIGINAL' },
 	outro_cod: { rotulo: 'Outro código', grupo: 'Identificação', tipo: 'texto', sql: 'p.OUTRO_COD' },
 	foto: { rotulo: 'Possui foto', grupo: 'Identificação', tipo: 'sn', sql: "IF(EXISTS (SELECT 1 FROM fotos_prod f WHERE f.PRODUTO = p.CODIGO), 'S', 'N')" },
+	// Anexos do produto (principal.anexos_produto, "Anexar documentos" do desktop e seção Anexos do cadastro)
+	anexo: { rotulo: 'Possui anexo', grupo: 'Identificação', tipo: 'sn', get sql() { return `IF(EXISTS (SELECT 1 FROM ${PRINCIPAL}.anexos_produto an WHERE an.PRODUTO_ID = p.CODIGO), 'S', 'N')`; } },
+	// "Destacar" do menu de contexto (009.44): a linha aparece destacada na listagem
+	destacado: { rotulo: 'Destacado na listagem', grupo: 'Identificação', tipo: 'sn', sql: "IF(p.DESTACAR_GRID = 'S', 'S', 'N')" },
 
 	// Classificação
 	ativo: { rotulo: 'Ativo', grupo: 'Classificação', tipo: 'sn', sql: 'p.ATIVO' },
@@ -178,6 +182,8 @@ const COLUNAS = {
 	num_original: { rotulo: 'Referência', grupo: 'Identificação', tipo: 'texto', dado: 'num_original', ordem: false },
 	outro_cod: { rotulo: 'Outro código', grupo: 'Identificação', tipo: 'texto', sql: 'p.OUTRO_COD' },
 	foto: { rotulo: 'Possui foto', grupo: 'Identificação', tipo: 'sn', sql: CAMPOS.foto.sql },
+	anexo: { rotulo: 'Possui anexo', grupo: 'Identificação', tipo: 'sn', get sql() { return CAMPOS.anexo.sql; } },
+	destacado: { rotulo: 'Destacado', grupo: 'Identificação', tipo: 'sn', sql: CAMPOS.destacado.sql },
 	tipo: {
 		rotulo: 'Tipo', grupo: 'Classificação', tipo: 'texto',
 		sql: sqlNomeTipo('p.TIPO'),

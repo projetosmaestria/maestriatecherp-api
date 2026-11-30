@@ -10,7 +10,8 @@ const precos = require('../../services/precos');
  * mínimo, com LBV e LBC) e a simulação das edições. O cálculo é o do serviço único (services/precos/produto.js); a
  * gravação vai junto com o produto (PUT /produto/:id, campo `precos_edicoes`), pela mesma função.
  *
- *   GET  /produto/:id/precos                       tabelas do usuário com o preço do produto (busca e páginas)
+ *   GET  /produto/:id/precos                       tabelas do usuário com o preço do produto (busca e páginas);
+ *                                                  ?cliente= acrescenta o preço para o cliente (009.22, precosDoCliente)
  *   GET  /produto/:id/precos/:tabela               demonstrativo da tabela como está gravada
  *   POST /produto/:id/precos/:tabela/simular       demonstrativo com as edições da tela (não grava)
  *
@@ -121,7 +122,49 @@ function semPermissao(res, acao, funcoes) {
 const SEM_ALTERAR = ['Acessar a guia Custos Preços (009.17)', 'Preços/promoções do produto (009.22)'];
 const SEM_CUSTOS = ['Visualizar custos (009.11)'];
 
-/** GET /produto/:id/precos — tabelas do usuário com o preço do produto (offset, limit, texto). */
+const SEM_PRECO_CLIENTE = ['Preços/promoções do produto (009.22)'];
+
+/**
+ * Preços por cliente (menu "Mais ações" da listagem de produtos, 009.22), como ppPrecosPorClienteClick do desktop
+ * (TabPrecosProd.pas): o preço do produto em cada tabela listada para o cliente escolhido, calculado pelo serviço único
+ * (precos.venda: índice, acréscimo e desconto do cliente, fator do cliente e desconto do produto para ele), na unidade
+ * base do preço (a de FATOR_VAL 1), sem forma de pagamento. Devolve { dados, precos: Map(tabela → cálculo), tabelas:
+ * Set(tabelas do cliente) } ou { erro }.
+ */
+async function precosDoCliente(req, produto, valorCliente, linhas) {
+	if (!await helper.verificarPermissao(PERMISSAO.precos, req.userId)) {
+		return { erro: { status: 403, message: `Você não tem permissão para ver os preços do produto por cliente. Peça ao administrador para liberar:<br><small>${CAMINHO} &gt; Marcar ${SEM_PRECO_CLIENTE[0]}</small>` } };
+	}
+	const cliente = Number(helper.verificarDecodificarPk(valorCliente)) || 0;
+	const [c] = cliente ? await consultar("SELECT CODIGO codigo, TRIM(NOME) nome, TRIM(APELIDO) apelido FROM cad_clie WHERE CODIGO = :cliente", { cliente }) : [];
+	if (!c) return { erro: { status: 404, message: 'Cliente não encontrado.' } };
+	const [tabCliente, [unid], empresa] = await Promise.all([
+		consultar('SELECT COD_TABELA tabela, PADRAO padrao FROM tabprecos_cliente WHERE CLIENTE = :cliente', { cliente }).catch(() => []),
+		consultar('SELECT ITEM item FROM unid_prod WHERE PRODUTO = :produto ORDER BY ABS(IFNULL(NULLIF(FATOR_VAL, 0), 1) - 1) < 0.0000001 DESC, PADR_SAI = \'S\' DESC, ITEM LIMIT 1', { produto }),
+		require('../../utils/parametros_cliente').empresaDoLogin(),
+	]);
+	const tabelas = linhas.map((l) => Number(l.tabela));
+	const ctx = await precos.venda.carregar({
+		filial: empresa && empresa.filial, cliente,
+		produtos: tabelas.map((tabela) => ({ produto, tabela, itemUnid: unid ? unid.item : undefined })),
+	});
+	const mapa = new Map();
+	for (const tabela of tabelas) {
+		const r = ctx.produto({ produto, tabela, itemUnid: unid ? unid.item : undefined });
+		mapa.set(tabela, {
+			sem_preco: r.sem_preco, unitario: r.unitario, desconto_perc: r.desconto_perc,
+			final: Math.round(r.unitario * (1 - (r.desconto_perc / 100)) * 1e7) / 1e7,
+			promocao: !!r.promocao, unidade: r.unidade ? r.unidade.sigla : '', origem: (r.origem || []).map((o) => o.texto),
+		});
+	}
+	const padrao = tabCliente.find((t) => t.padrao === 'S');
+	return {
+		dados: { codigo: helper.verificarCodificarPk(c.codigo), nome: c.nome || '', apelido: c.apelido || '', tabela_padrao: padrao ? Number(padrao.tabela) : null, tabelas: tabCliente.map((t) => Number(t.tabela)) },
+		precos: mapa, tabelas: new Set(tabCliente.map((t) => Number(t.tabela))),
+	};
+}
+
+/** GET /produto/:id/precos — tabelas do usuário com o preço do produto (offset, limit, texto; cliente = preços por cliente, 009.22). */
 module.exports.listar = async function (req, res) {
 	try {
 		const codigo = codigoProduto(req.params.id);
@@ -147,8 +190,11 @@ module.exports.listar = async function (req, res) {
 				${where} ORDER BY tp.PADRAO = 'S' DESC, tp.DESCRICAO, tp.CODIGO LIMIT :limit OFFSET :offset`, repl),
 		]);
 		const hoje = dataIso(new Date());
+		const cliente = req.query.cliente !== undefined && req.query.cliente !== '' ? await precosDoCliente(req, codigo, req.query.cliente, linhas) : null;
+		if (cliente && cliente.erro) return res.status(cliente.erro.status).json({ message: cliente.erro.message });
 		res.json({
 			total: Number(total.total) || 0,
+			...(cliente ? { cliente: cliente.dados } : {}),
 			data: linhas.map((l) => {
 				const validade = dataIso(l.valid_prom);
 				const promocaoAtiva = l.promocional === 'S' && num(l.promocao) > 0 && (!validade || validade >= hoje);
@@ -156,6 +202,7 @@ module.exports.listar = async function (req, res) {
 					tabela: Number(l.tabela), nome: l.nome, padrao: l.padrao === 'S', dependente: num(l.base) > 0, tem_preco: !!l.linha,
 					preco: num(l.preco), lbv: perm.custos && l.linha ? num(l.lbv) : null,
 					promocao: num(l.promocao), validade_promocao: validade, promocao_ativa: promocaoAtiva,
+					...(cliente ? { preco_cliente: cliente.precos.get(Number(l.tabela)) || null, tabela_do_cliente: cliente.tabelas.has(Number(l.tabela)) } : {}),
 				};
 			}),
 		});

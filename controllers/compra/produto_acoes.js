@@ -24,7 +24,11 @@ const { ErroEstoque } = require('../../services/estoque/erro');
  *   GET  /produto/:id/observacoes   009.27  histórico (observações) do produto (ObsProduto.pas)
  *   POST /produto/:id/observacoes   009.28  inclui uma observação
  *   DELETE /produto/:id/observacoes/:obs  009.29  exclui uma observação
+ *   GET  /produto/:id/unidades_distribuicao  009.26  estoque e preço em cada unidade do produto (PrecoEstqUnid.pas)
+ *   GET  /produto/:id/estrutura/estoque      009.08  estoque de engenharia: estoque dos componentes e a quantidade
+ *                                                   possível de produção (uProdutoEstoqueEngenharia.pas)
  *
+ * Preços por cliente (009.22) ficam em GET /produto/:id/precos?cliente= (controllers/compra/produto_precos.js).
  * Estoque, compras e vendas seguem as empresas liberadas para o usuário (utils/filiais_usuario.js).
  */
 
@@ -55,6 +59,8 @@ const PERMISSOES = {
 	obs_inserir: { codigo: '009.28', acao: 'incluir observações no histórico do produto', caminho: `${CAD} &gt; Marcar Inserir observações (009.28)` },
 	obs_excluir: { codigo: '009.29', acao: 'excluir observações do histórico do produto', caminho: `${CAD} &gt; Marcar Excluir observações (009.29)` },
 	orcamentos: { codigo: '009.45', acao: 'ver os orçamentos com o produto', caminho: `${CAD} &gt; Marcar Consultar - Acesso Orçamentos (009.45)` },
+	estrutura: { codigo: '009.08', acao: 'consultar a estrutura (composição) dos produtos', caminho: `${CAD} &gt; Marcar Subprodutos que compõe este produto (009.08)` },
+	unidades: { codigo: '009.26', acao: 'ver o preço e o estoque do produto por unidade de medida', caminho: `${CAD} &gt; Marcar Preços/Estoque Atual do produto por Unidade de medida (009.26)` },
 };
 const aviso = (p) => `Você não tem permissão para ${p.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; ${p.caminho}</small>`;
 const pode = async (req, p) => req.supervisor === 'S' || helper.verificarPermissao(p.codigo, req.userId);
@@ -92,6 +98,7 @@ module.exports.resumo = async function (req, res) {
 			SELECT p.CODIGO codigo, TRIM(p.DESCRICAO) descricao, TRIM(p.NUM_ORIGINAL) referencia, TRIM(p.NUM_FABRICANTE) num_fabricante,
 			       TRIM(p.OUTRO_COD) outro_cod, p.ATIVO ativo, p.TIPO tipo, p.CUSTO_MEDIO custo_medio, p.ULT_CUSTO ult_custo,
 			       p.ESTOQUE_MIN estoque_min, p.ESTOQUE_MAX estoque_max, p.CONTR_LOTE_SERIE lote_serie,
+			       IF(p.DESTACAR_GRID = 'S', 'S', 'N') destacar_grid,
 			       TRIM(g.NOME) grupo, TRIM(sg.DESCRICAO) subgrupo, TRIM(m.DESCRICAO) marca, TRIM(cf.NCM) ncm,
 			       IF(p.DATA_CADASTRO > '1900-01-01', DATE_FORMAT(p.DATA_CADASTRO, '%Y-%m-%d'), NULL) data_cadastro
 			  FROM cad_prod p
@@ -500,6 +507,114 @@ module.exports.excluirObservacao = async function (req, res) {
 	} catch (erro) {
 		console.error('Excluir observação do produto:', erro);
 		res.status(500).json({ message: 'Não foi possível excluir a observação agora.' });
+	}
+};
+
+// ---------- Distribuição por unidade (009.26), como ppDistribuicaoPorUnidadeClick do desktop (PrecoEstqUnid.pas) ----------
+
+const calculoEstoque = require('../../utils/produto_estoque_calculo');
+
+/** Tabelas de preço ativas que o usuário vê (supervisor e acesso restrito: todas; os demais, as de tabprecos_vendedor). */
+async function tabelasDoUsuario(req) {
+	const todas = helper.ehSupervisor(req.supervisor) || !!req.restrito;
+	return consultar(`SELECT tp.CODIGO codigo, TRIM(tp.DESCRICAO) nome, tp.PADRAO padrao FROM tab_precos tp WHERE tp.ATIVO = 'S'
+		${todas ? '' : 'AND tp.CODIGO IN (SELECT tv.COD_TABELA FROM tabprecos_vendedor tv WHERE tv.VENDEDOR = :usuario)'}
+		ORDER BY tp.PADRAO = 'S' DESC, tp.DESCRICAO, tp.CODIGO`, { usuario: Number(req.userId) || 0 });
+}
+
+/**
+ * GET /produto/:id/unidades_distribuicao?tabela= — cada unidade do produto (principal e alternativas) com o fator, o
+ * estoque atual convertido para ela (setores de estoque atual das empresas liberadas) e o preço da tabela escolhida
+ * (padrão: a tabela padrão do usuário). O preço vem do serviço único de preços (precos.venda.precoNaUnidade).
+ */
+module.exports.unidadesDistribuicao = async function (req, res) {
+	if (!(await exigir(req, res, PERMISSOES.unidades))) return;
+	try {
+		const p = await produtoDaRota(req, res);
+		if (!p) return;
+		const r = { produto: p.codigo };
+		const [unidades, [estoque], tabelas, [prod], [par], empresa] = await Promise.all([
+			consultar(`SELECT ITEM item, TRIM(SIGLA) sigla, TRIM(DESCRICAO) descricao, FATOR_QTDE fator_qtde, FATOR_VAL fator_val, PADR_ENT padr_ent, PADR_SAI padr_sai
+				FROM unid_prod WHERE PRODUTO = :produto ORDER BY ITEM`, r),
+			consultar(`SELECT COALESCE(SUM(${estoqueUnidades.sql.saldoBase('ps', 'ups')}), 0) estoque
+				FROM ${PRI()}.prod_setor ps
+				JOIN ${PRI()}.setores st ON st.CODIGO = ps.SETOR AND st.EST_ATUAL = 'X'
+				LEFT JOIN unid_prod ups ON ups.CODIGO = ps.ID_UNID_PROD
+				WHERE ps.PRODUTO = :produto AND IFNULL(ps.LIG_COD_REFERENCIA, 0) = 0${await filiais.condicao(req, 'st.FILIAL')}`, r),
+			tabelasDoUsuario(req),
+			consultar("SELECT IF(INDEXADO = 'S', 1, 0) indexado FROM cad_prod WHERE CODIGO = :produto", r),
+			consultar(`SELECT INDICE indice FROM ${PRI()}.parametros LIMIT 1`).catch(() => [{}]),
+			require('../../utils/parametros_cliente').empresaDoLogin(),
+		]);
+		const pedida = Number(req.query.tabela) || 0;
+		const tabela = tabelas.find((t) => Number(t.codigo) === pedida) || tabelas.find((t) => t.padrao === 'S') || tabelas[0] || null;
+		if (pedida && (!tabela || Number(tabela.codigo) !== pedida)) return res.status(404).json({ message: 'Tabela de preço não encontrada, inativa ou não liberada para você (Colaboradores > Tabelas de preço).' });
+		const [linha] = tabela ? await consultar(`SELECT PRECO preco, PROMOCAO promocao, PROMOCIONAL_MARCADO promocionalMarcado, DATE_FORMAT(VALID_PROM, '%Y-%m-%d') validProm
+			FROM prod_tabprecos WHERE PRODUTO = :produto AND TABELA = :tabela AND IFNULL(LIG_PROD_REFERENCIA, 0) = 0 LIMIT 1`, { ...r, tabela: tabela.codigo }) : [];
+		const casas = empresa && n(empresa.DECIMAL_PROD_UNIT) > 0 ? n(empresa.DECIMAL_PROD_UNIT) : 2;
+		const base = unidades.find((u) => Math.abs(n(u.fator_qtde || 1) - 1) < 1e-7) || unidades[0];
+		const linhas = calculoEstoque.estoquePorUnidade(n(estoque && estoque.estoque), unidades).map((u) => ({
+			item: n(u.item), sigla: u.sigla || '', descricao: u.descricao || '', fator_qtde: u.fator_qtde, fator_val: n(u.fator_val) || 1,
+			entrada: u.padr_ent === 'S', saida: u.padr_sai === 'S', estoque: u.estoque,
+			...servicoPrecos.venda.precoNaUnidade(linha || null, { indexado: !!(prod && n(prod.indexado)), indice: n(par && par.indice), fatorVal: n(u.fator_val) || 1, hoje: hoje(), casas }),
+		}));
+		res.json({
+			produto: { codigo: helper.verificarCodificarPk(p.codigo), descricao: p.descricao },
+			estoque_base: n(estoque && estoque.estoque), unidade_base: base ? base.sigla : '',
+			tabela: tabela ? { codigo: n(tabela.codigo), nome: tabela.nome } : null,
+			tabelas: tabelas.map((t) => ({ codigo: n(t.codigo), nome: t.nome, padrao: t.padrao === 'S' })),
+			unidades: linhas,
+		});
+	} catch (erro) {
+		console.error('Distribuição por unidade do produto:', erro);
+		res.status(500).json({ message: 'Erro ao consultar a distribuição do produto por unidade.' });
+	}
+};
+
+// ---------- Estoque de engenharia (estrutura, 009.08), como popEstoqueEngenhariaClick do desktop ----------
+
+/**
+ * GET /produto/:id/estrutura/estoque?setor= — componentes da estrutura (1º nível) com o estoque disponível (na unidade
+ * base: a do componente na estrutura) e quantas unidades do produto cada um permite fazer; `possivel` = a menor. Estoque
+ * das empresas liberadas: sem setor, a soma dos setores de estoque atual (EST_ATUAL = 'X'); ou o setor escolhido
+ * (qualquer setor ativo, como o desktop, que consulta por setor).
+ */
+module.exports.estoqueEngenharia = async function (req, res) {
+	if (!(await exigir(req, res, PERMISSOES.estrutura))) return;
+	try {
+		const p = await produtoDaRota(req, res);
+		if (!p) return;
+		const fFilial = await filiais.condicao(req, 'st.FILIAL');
+		const setores = await consultar(`SELECT st.CODIGO codigo, TRIM(st.NOME) nome, st.FILIAL filial,
+				TRIM(COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.RAZAO_SOCIAL)) empresa
+			FROM ${PRI()}.setores st LEFT JOIN ${PRI()}.empresas e ON e.FILIAL = st.FILIAL
+			WHERE COALESCE(st.ATIVO, 'S') = 'S'${fFilial} ORDER BY st.FILIAL, st.NOME`);
+		const setor = Number(req.query.setor) || 0;
+		if (setor && !setores.some((s) => Number(s.codigo) === setor)) return res.status(404).json({ message: 'Setor não encontrado, inativo ou de uma empresa não liberada para você.' });
+		const r = { produto: p.codigo, setor };
+		const componentes = await consultar(`SELECT c.SEQ seq, c.SUBPRODUTO subproduto, TRIM(sp.DESCRICAO) descricao, COALESCE(sp.ATIVO, 'S') ativo,
+				c.QUANTIDADE quantidade, COALESCE(c.PERDA, 0) perda, ${estoqueUnidades.sql.siglaBase('c.SUBPRODUTO')} unidade,
+				(SELECT COALESCE(SUM(${estoqueUnidades.sql.saldoBase('ps', 'ups')}), 0)
+				   FROM ${PRI()}.prod_setor ps
+				   JOIN ${PRI()}.setores st ON st.CODIGO = ps.SETOR AND COALESCE(st.ATIVO, 'S') = 'S'
+				   LEFT JOIN unid_prod ups ON ups.CODIGO = ps.ID_UNID_PROD
+				  WHERE ps.PRODUTO = c.SUBPRODUTO AND IFNULL(ps.LIG_COD_REFERENCIA, 0) = 0${fFilial}${setor ? ' AND ps.SETOR = :setor' : " AND st.EST_ATUAL = 'X'"}) estoque
+			FROM com_prod c LEFT JOIN cad_prod sp ON sp.CODIGO = c.SUBPRODUTO
+			WHERE c.PRODUTO = :produto ORDER BY c.SEQ, c.CODIGO`, r);
+		const calc = calculoEstoque.possivelProducao(componentes.map((c) => ({
+			seq: n(c.seq), subproduto: helper.verificarCodificarPk(c.subproduto), descricao: c.descricao || null, ativo: c.ativo,
+			unidade: c.unidade || '', quantidade: n(c.quantidade), perda: n(c.perda), estoque: n(c.estoque),
+		})));
+		const [un] = await consultar(`SELECT ${estoqueUnidades.sql.siglaBase(':produto')} sigla`, r);
+		res.json({
+			setor: setor || null,
+			setores: setores.map((s) => ({ codigo: n(s.codigo), nome: s.nome || `Setor ${s.codigo}`, filial: n(s.filial), empresa: s.empresa || `Empresa ${s.filial}` })),
+			unidade: (un && un.sigla) || '',
+			componentes: calc.componentes, possivel: calc.possivel, limitante: calc.limitante,
+		});
+	} catch (erro) {
+		console.error('Estoque de engenharia do produto:', erro);
+		res.status(500).json({ message: 'Erro ao consultar o estoque de engenharia do produto.' });
 	}
 };
 
