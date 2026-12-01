@@ -45,7 +45,7 @@ async function temColunas() {
 /**
  * Dados de uma requisição de transferência para o programa montar o PDF. OS = cad_orca.CODIGO: o pedido da própria
  * requisição (PEDIDO_ID) ou, sem ele, o da ordem de produção (producoes.COD_PRODUCAO; valores como 'R-123' de
- * reimpressão não são OS).
+ * reimpressão não são OS). O cliente (cliente_id/cliente_nome) é o da OS: cad_orca.CLIENTE -> cad_clie.
  */
 async function dados(codigo, { filial } = {}) {
 	codigo = numero(codigo);
@@ -54,7 +54,7 @@ async function dados(codigo, { filial } = {}) {
 			DATE_FORMAT(R.DATA_REQUISICAO, '%Y-%m-%d %H:%i:%s') data_requisicao,
 			R.REQUERENTE requerente_id, RQ.NOME requerente_nome, R.ORIGEM origem_id, SO.NOME origem_nome,
 			R.DESTINO destino_id, SD.NOME destino_nome, R.PRODUCAO_ID producao_id, R.PEDIDO_ID pedido_id,
-			OSO.CODIGO os_codigo, R.HISTORICO historico
+			OSO.CODIGO os_codigo, OSO.CLIENTE cliente_id, CL.NOME cliente_nome, R.HISTORICO historico
 		FROM ${PRI}.movinterno R
 		LEFT JOIN ${PUB}.cad_vend RQ ON RQ.CODIGO = R.REQUERENTE
 		LEFT JOIN ${PRI}.setores SO ON SO.CODIGO = R.ORIGEM
@@ -62,6 +62,7 @@ async function dados(codigo, { filial } = {}) {
 		LEFT JOIN ${PRO}.producoes OPR ON OPR.CODIGO = R.PRODUCAO_ID
 		LEFT JOIN ${PRI}.cad_orca OSO ON OSO.CODIGO = IF(R.PEDIDO_ID > 0, R.PEDIDO_ID,
 			IF(OPR.COD_PRODUCAO REGEXP '^[0-9]+$', CAST(OPR.COD_PRODUCAO AS UNSIGNED), 0))
+		LEFT JOIN ${PUB}.cad_clie CL ON CL.CODIGO = OSO.CLIENTE
 		WHERE R.CODIGO = :codigo AND R.TIPO_MOV = 'T'`, { codigo });
 	if (!cab) return null;
 	const itens = await consultar(`SELECT PR.ITEM item, PR.PRODUTO produto, PR.QUANTIDADE quantidade, TRIM(PR.UNIDADE) unidade,
