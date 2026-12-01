@@ -61,6 +61,7 @@ const ETAPAS = [
   ['Imobiliária: contratos de locação vencidos (4 ativos vencidos com reajuste nos imóveis, 1 inativo vencido e 1 vigente)', require('./dados/locacoes_vencidas')],
   ['Imobiliária: faturamento de loja (3 locações com mínimo e %, meses faturados, em prévia e em aberto, 13º dobrado, abaixo do mínimo)', require('./dados/faturamento_loja')],
   ['Imobiliária: serviços e parâmetros do faturamento das ordens de aluguel (prévia e definitivo)', require('./dados/ordens_aluguel')],
+  ['Imobiliária: parâmetros gerais (plano de contas e históricos contábeis demo, empresa 1 completa com contas, históricos e extras, empresa 2 só com os serviços, empresa 4 sem parâmetros)', require('./dados/parametros_imobiliaria')],
   ['Imobiliária: ordens de repasse (salas administradas com proprietários, contratos comuns e garantidos, aluguéis pagos, extras, faturamento de loja; ordem faturada e ordem em aberto)', require('./dados/ordens_repasse')],
   ['Imobiliária: recibos do proprietário (ordens faturadas com recibos emitidos, enviados e não emitidos, proprietária sem e-mail e ordem da empresa 2)', require('./dados/recibos_proprietario')],
   ['Imobiliária: repasse personalizado (imóvel com duas locações no mês, faturamento de loja, res sperata, extras, NFS-e com tributos, ordem da empresa 2 e três relatórios apurados pela API)', require('./dados/repasse_personalizado')],
