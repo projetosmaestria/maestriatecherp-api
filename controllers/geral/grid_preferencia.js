@@ -323,6 +323,11 @@ const TELAS = {
 		const f = require('../imobiliaria/recebimento_imovel_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Relatórios gerenciais > Movimento de aluguel por período
+	movimento_aluguel: () => {
+		const f = require('../imobiliaria/movimento_aluguel_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Imposto de renda > Consulta Dimob
 	consulta_dimob: () => {
 		const f = require('../imobiliaria/dimob_filtros');
