@@ -1,5 +1,6 @@
 const { requisicao } = require('../http');
 const zip = require('../zip');
+const cnab240 = require('../cnab240');
 const { ErroCobranca, texto, digitos, n, cortar, semAcento, data } = require('../comum');
 
 /*
@@ -326,9 +327,31 @@ function lerWebhook(corpo) {
 	return achados;
 }
 
+// ------------------------------------------------------------------------------------------- código de barras
+
+/**
+ * Código de barras e linha digitável do boleto emitido pelo beneficiário (planilha CNAB 240, aba "02.Especificações do
+ * Boleto"; docs/manuais/bancos/sicoob/cnab240_cobranca.md 5.1). Campo livre (posições 20–44, 25 dígitos):
+ * carteira (1) + cooperativa (4) + modalidade (2) + código do cliente (7) + nosso número (7) + DV (1) + parcela (3).
+ * convenio: { conta: { agencia }, numero_cliente, modalidade, carteira? } (aceita também agencia/numeroCliente).
+ */
+function codigoBarras({ convenio, nossoNumero, valor, vencimento, parcela = 1 }) {
+	const cv = convenio || {};
+	const agencia = digitos(String((cv.conta && cv.conta.agencia) || cv.agencia || '').split('-')[0]).slice(-4).padStart(4, '0');
+	const cliente = digitos(cv.numero_cliente ?? cv.numeroCliente ?? '');
+	const nn = n(nossoNumero);
+	if (!cliente) throw new ErroCobranca(422, 'Informe o código do cliente (beneficiário) do Sicoob no convênio.');
+	if (!(nn > 0) || nn > MAX_NOSSO_NUMERO) throw new ErroCobranca(422, `Nosso número inválido para o Sicoob: ${nossoNumero}.`);
+	const carteira = cnab240.num((cv.opcoes_cnab && cv.opcoes_cnab.carteira) || cv.carteira || 1, 1);
+	const livre = `${carteira}${agencia}${cnab240.num(cv.modalidade ?? cv.codigoModalidade ?? 1, 2)}${cnab240.num(cliente, 7)}`
+		+ `${cnab240.num(nn, 7)}${dv(agencia, cliente, nn)}${cnab240.num(Math.min(999, Math.max(1, n(parcela) || 1)), 3)}`;
+	return cnab240.codigoBarras({ banco: CODIGO, valor, vencimento, campoLivre: livre });
+}
+
 module.exports = {
-	codigo: CODIGO, nome: NOME, capacidades: { api: true, webhook: true, pix: true, pdf: true },
-	MAX_NOSSO_NUMERO, dv, formatarNossoNumero, lerNossoNumero,
+	codigo: CODIGO, nome: NOME, capacidades: { api: true, webhook: true, pix: true, pdf: true, cnab240: true },
+	MAX_NOSSO_NUMERO, dv, formatarNossoNumero, lerNossoNumero, codigoBarras,
+	cnab240: require('./sicoob_cnab240'),
 	criarCliente, montarInclusao, montarAlteracoes, lerArquivoMovimentacao, traduzirMovimento, lerWebhook, erroDaResposta,
 	PRODUCAO, SANDBOX, TOKEN_PRODUCAO,
 };
