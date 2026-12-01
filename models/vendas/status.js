@@ -1,0 +1,62 @@
+const Sequelize = require('sequelize');
+const database = require('../../databases/sq_publico');
+const helper = require('../../utils/helper.util');
+
+// cad_status é compartilhada por vários módulos do SAX (vendas, O.S., projetos, financeiro, CRM, pedagógico).
+// Os campos "True"/"False" são texto (varchar 5); os de uso mais novos são ENUM('S','N').
+const textoBooleano = (field) => ({ type: Sequelize.STRING(5), allowNull: true, defaultValue: 'False', field });
+const simNao = (field) => ({ type: Sequelize.ENUM('S', 'N'), allowNull: true, defaultValue: 'N', field });
+
+const Status = database.define('cad_status', {
+    codigo: {
+        type: Sequelize.INTEGER,
+        autoIncrement: true,
+        allowNull: false,
+        primaryKey: true,
+        field: 'CODIGO',
+        get: function () {
+            var codigo = this.getDataValue('codigo');
+            return helper.verificarCodificarPk(codigo);
+        }
+    },
+    descricao: {
+        type: Sequelize.STRING,
+        allowNull: false,
+        field: 'DESCRICAO'
+    },
+    // Cor no formato TColor do Delphi (inteiro BGR: 0x00BBGGRR)
+    cor: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+        field: 'COR',
+    },
+    situacao: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        default: 'True',
+        field: 'SITUACAO'
+    },
+    ordem: {
+        type: Sequelize.INTEGER,
+        field: 'ORDEM'
+    },
+    data_cadastro: { type: Sequelize.DATEONLY, field: 'DATA_CADASTRO' },
+    data_alteracao: { type: Sequelize.DATEONLY, field: 'DATA_ALTERACAO' },
+
+    // Onde o status aparece no SAX Web
+    exibir_em_orcamentos: simNao('EXIBIR_EM_ORCAMENTOS'),
+    exibir_em_pedidos: simNao('EXIBIR_EM_PEDIDOS'),
+    aprovar_ordem_servico: simNao('APROVAR_ORDEM_SERVICO'),
+    site: simNao('SITE'),
+    visivel_cliente_online: simNao('VISIVEL_CLIENTE_ONLINE'),
+
+    // Outros módulos
+    status_projeto: textoBooleano('STATUS_PROJETO'),
+    mostrar_financeiro: textoBooleano('MOSTRAR_FINANCEIRO'),
+    mostrar_fase: textoBooleano('MOSTRAR_FASE'),
+    mostrar_lead: textoBooleano('mostrar_lead'),
+    encerra_estrategia: textoBooleano('ENCERRA_ESTRATEGIA'),
+})
+
+module.exports = Status;

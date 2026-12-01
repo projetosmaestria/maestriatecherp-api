@@ -1,0 +1,51 @@
+const express = require('express');
+const router = express.Router();
+const verificarjwt = require('../../middlewares/verificarjwt');
+const gv = require('../../controllers/vendas/gestao_vendas');
+
+/*
+ * Venda e Faturamento > Gestão de Vendas: Catálogos (479), Frotas (481), Catálogos - Lotes (480), Configuração de Email
+ * (484), Enviar Email Personalizado (477.03) e Relatório Contatos Efetuados (482.05). Detalhes de cada rota em controllers/vendas/gestao_vendas.js.
+ */
+
+// Catálogos e Frotas (cadastros simples: descrição e ativo)
+for (const [caminho, c] of [['catalogos', gv.catalogos], ['frotas', gv.frotas]]) {
+	router.get(`/${caminho}`, verificarjwt, (req, res) => c.index(req, res)); // texto, ativo (S/N), ordem, offset, limit (-1 = exportação)
+	router.get(`/${caminho}/:id`, verificarjwt, (req, res) => c.detalhe(req, res));
+	router.post(`/${caminho}`, verificarjwt, (req, res) => c.novo(req, res)); // { descricao, ativo }
+	router.put(`/${caminho}/:id`, verificarjwt, (req, res) => c.alterar(req, res));
+	router.delete(`/${caminho}/:id`, verificarjwt, (req, res) => c.excluir(req, res)); // recusa o que está em uso
+}
+
+// Catálogos - Lotes
+router.get('/lotes/opcoes', verificarjwt, (req, res) => gv.lotes.opcoes(req, res));
+router.get('/lotes/individuais', verificarjwt, (req, res) => gv.lotes.individuais(req, res));
+router.get('/lotes/contatos', verificarjwt, (req, res) => gv.lotes.contatos(req, res)); // cliente ou vendedor
+router.get('/lotes', verificarjwt, (req, res) => gv.lotes.index(req, res)); // texto, catalogo, situacao (enviado|nao_enviado), de, ate, usuario
+router.get('/lotes/:id', verificarjwt, (req, res) => gv.lotes.detalhe(req, res));
+router.post('/lotes', verificarjwt, (req, res) => gv.lotes.novo(req, res)); // { catalogo, vendedor, itens: [{ cliente, contato }] }
+router.put('/lotes/:id', verificarjwt, (req, res) => gv.lotes.alterar(req, res));
+router.delete('/lotes/:id', verificarjwt, (req, res) => gv.lotes.excluir(req, res));
+router.post('/lotes/:id/etiquetas', verificarjwt, (req, res) => gv.lotes.etiquetas(req, res)); // { gabarito, endereco, copias, posicao_inicial, marcar_envio } → { pdf (base64), etiquetas, paginas, marcados, avisos }
+
+// Configuração Modelo Email
+router.get('/modelos/opcoes', verificarjwt, (req, res) => gv.modelos.opcoes(req, res));
+router.post('/modelos/previa', verificarjwt, (req, res) => gv.modelos.previa(req, res)); // { configuracao }
+router.get('/modelos', verificarjwt, (req, res) => gv.modelos.index(req, res)); // destinatario (C|F), texto, empresa
+router.get('/modelos/:id', verificarjwt, (req, res) => gv.modelos.detalhe(req, res));
+router.post('/modelos', verificarjwt, (req, res) => gv.modelos.novo(req, res)); // { descricao, empresa, destinatario, formato, configuracao }
+router.put('/modelos/:id', verificarjwt, (req, res) => gv.modelos.alterar(req, res));
+router.delete('/modelos/:id', verificarjwt, (req, res) => gv.modelos.excluir(req, res));
+
+// Enviar Email Personalizado
+router.get('/email/opcoes', verificarjwt, (req, res) => gv.email.opcoes(req, res));
+router.get('/email/cliente/:id', verificarjwt, (req, res) => gv.email.cliente(req, res));
+router.post('/email/montar', verificarjwt, (req, res) => gv.email.montar(req, res)); // { modelo, empresa, cliente }
+router.post('/email/enviar', verificarjwt, (req, res) => gv.email.enviar(req, res)); // { empresa, cliente, modelo, para, assunto, mensagem, formato, anexos: [{ nome, tipo, conteudo (base64) }] }
+
+// Relatório Contatos Efetuados
+router.get('/contatos_efetuados/opcoes', verificarjwt, (req, res) => gv.contatos.opcoes(req, res));
+router.get('/contatos_efetuados/relatorio', verificarjwt, (req, res) => gv.contatos.relatorio(req, res)); // mesmos filtros; formato=pdf limita as linhas
+router.get('/contatos_efetuados', verificarjwt, (req, res) => gv.contatos.index(req, res)); // de, ate, empresa, vendedor, cliente, canal, agrupar (nenhum|data|vendedor|cliente), offset, limit
+
+module.exports = router;

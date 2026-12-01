@@ -1,0 +1,24 @@
+const Pedido = require('./pedido');
+const PedidoItem = require('./pedido_item');
+const PedidoStatus = require('./pedido_status');
+
+Pedido.hasMany(PedidoItem, {
+    foreignKey: "ORCAMENTO"
+});
+Pedido.hasMany(PedidoStatus, {
+    foreignKey: "STATUS"
+});
+PedidoItem.belongsToMany(Pedido, {
+    through: "PedidoItemHasPedido",
+    foreignKey: "ORCAMENTO"
+});
+PedidoStatus.belongsToMany(Pedido, {
+    through: "PedidoStatusHasPedido",
+    foreignKey: "STATUS"
+});
+
+module.exports = {
+    Pedido,
+    PedidoItem,
+    PedidoStatus
+};

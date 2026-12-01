@@ -1,0 +1,255 @@
+const { QueryTypes } = require('sequelize');
+const principal = require('../databases/sq_principal');
+const bancoEmpresa = require('./banco_empresa');
+
+/*
+ * Catálogo único das integrações da Loja de integrações (SAX Web) e da leitura "ligada no desktop".
+ *
+ * Cada integração:
+ *   chave          identificador (gravado em integracao_empresa.INTEGRACAO; nunca mude uma chave existente)
+ *   nome           como o usuário vê (o WhatsApp oficial se chama sempre "XKEYchat")
+ *   bloco          chave de BLOCOS
+ *   descricao      uma linha, para o usuário
+ *   logo           nome do arquivo em saxweb3.0/public/dist/img/integracoes/ (sem extensão); sem arquivo, o front usa monograma
+ *   cor            cor da marca (monograma e detalhe do cartão)
+ *   nivel          empresa | sistema | conta
+ *   web            refeita (tem tela no SAX Web) | a_refatorar (só no desktop) | informativa (nível sistema/conta: só mostra onde fica)
+ *                  | descontinuada (versão antiga sem migração automática: o aviso diz para qual passar)
+ *   flag           como ler o "ligado" no desktop: lista de { tabela, coluna, valores, empresa } (tabela integracao_*) ou { empresas: coluna, valores }
+ *   tela           rota do SAX Web (refeita / informativa com tela)
+ *   caminhoDesktop caminho do menu do SAX desktop (aviso das a refatorar); nas informativas sem tela, o texto do aviso
+ *   aviso          (opcional) texto próprio do aviso, quando a integração não tem tela no desktop
+ *   local          texto do selo "Configurado em …" (informativas)
+ *   permissoes     (refeitas) permissões que abrem a tela; qualquer uma basta
+ *
+ * Ativar na Loja só registra (integracao_empresa); ligar de verdade é na tela de cada integração.
+ */
+
+const MENU = 'Supervisor > Cadastro/parâmetros de empresas > clique com o botão direito na empresa > Integrações > ';
+const CADASTRO = 'Supervisor > Cadastro/parâmetros de empresas > Alterar a empresa > aba Parâmetros > Integrações > ';
+
+const BLOCOS = [
+    { chave: 'lojas', titulo: 'Lojas virtuais', descricao: 'Produtos, preços, estoque e pedidos da loja virtual.' },
+    { chave: 'marketplaces', titulo: 'Marketplaces e hubs', descricao: 'Venda em marketplaces, direto ou por um hub.' },
+    { chave: 'forca_vendas', titulo: 'Força de vendas e B2B', descricao: 'Pedidos dos vendedores externos e portais B2B.' },
+    { chave: 'pagamentos', titulo: 'Pagamentos e bancos', descricao: 'Cartões, links de pagamento, cobrança e extratos.' },
+    { chave: 'logistica', titulo: 'Logística e fretes', descricao: 'Cotação de frete, etiquetas, rastreio e armazéns.' },
+    { chave: 'fiscal', titulo: 'Fiscal e contábil', descricao: 'Documentos fiscais e envio para a contabilidade.' },
+    { chave: 'mensageria', titulo: 'Mensageria e CRM', descricao: 'WhatsApp, marketing e relacionamento com o cliente.' },
+    { chave: 'erp', titulo: 'ERP, WMS e automação', descricao: 'Outros sistemas, coletores, PDV e balanças.' },
+    { chave: 'assinatura', titulo: 'Assinatura eletrônica', descricao: 'Contratos e documentos assinados pela internet.' },
+];
+
+const tab = (tabela, coluna = 'ATIVO', valores = ['S'], empresa = 'EMPRESA_ID') => ({ tabela, coluna, valores, empresa });
+const emp = (coluna, valores = ['S']) => ({ empresas: coluna, valores });
+const desktop = (chave, nome, bloco, descricao, cor, flag, caminho, extra = {}) => ({
+    chave, nome, bloco, descricao, logo: chave, cor, nivel: 'empresa', web: 'a_refatorar', flag, caminhoDesktop: caminho, ...extra,
+});
+const informativa = (chave, nome, bloco, descricao, cor, nivel, local, extra = {}) => ({
+    chave, nome, bloco, descricao, logo: chave, cor, nivel, web: 'informativa', flag: [], local, ...extra,
+});
+
+const INTEGRACOES = [
+    // Lojas virtuais
+    desktop('tray', 'Tray', 'lojas', 'Loja virtual Tray: produtos, estoque, preços e pedidos.', '#0f5fd7', [tab('integracao_tray')], MENU + 'Tray'),
+    desktop('traycorp', 'Tray Corp', 'lojas', 'Plataforma Tray Corp para lojas de grande porte.', '#0b3f8f', [tab('integracao_traycorp')], MENU + 'Tray Corp'),
+    desktop('lojaintegrada', 'Loja Integrada', 'lojas', 'Loja virtual Loja Integrada: catálogo, estoque e pedidos.', '#1abc9c', [tab('integracao_lojaintegrada')], MENU + 'Loja Integrada'),
+    desktop('magento1', 'Magento 1', 'lojas', 'Integração antiga com lojas Magento 1.', '#ee672f', [emp('INTEGRACAO_MAGENTO_ATIVA')], CADASTRO + 'Magento', { logo: 'magento' }),
+    {
+        chave: 'magento2', nome: 'Magento 2', bloco: 'lojas', logo: 'magento', cor: '#ee672f', nivel: 'empresa', web: 'refeita',
+        descricao: 'Lojas Magento 2 (Adobe Commerce): pedidos da loja no SAX; catálogo, fotos, estoque e preços do SAX na loja; nota, rastreio e cancelamento de volta à loja.',
+        flag: [tab('integracao_magento2')], tela: 'param/integracoes/magento2', icone: 'fa-shopping-cart',
+        caminhoDesktop: MENU + 'Magento 2', permissoes: ['1014.01', '315.01', '433.69'],
+    },
+    desktop('vtex', 'VTEX', 'lojas', 'Plataforma VTEX: catálogo, estoque, preços e pedidos.', '#f71963', [tab('integracao_vtex')], MENU + 'VTEX'),
+    desktop('wapstore', 'Wapstore', 'lojas', 'Loja virtual Wapstore.', '#5a2ca0', [tab('integracao_wapstore')], MENU + 'Wapstore/CorpEM'),
+    desktop('commerceplus', 'Commerce Plus', 'lojas', 'Loja virtual Commerce Plus.', '#0077b6', [tab('integracao_commerceplus')], MENU + 'Commerceplus'),
+    desktop('sisecommerce', 'SIS eCommerce', 'lojas', 'Loja virtual SIS eCommerce.', '#2b6cb0', [tab('integracao_sisecommerce')], MENU + 'SISeCommerce'),
+    desktop('gdplace', 'GDPLACE', 'lojas', 'Plataforma GDPLACE.', '#00897b', [tab('integracao_gdplace')], MENU + 'GDPLACE'),
+    desktop('virtuemart', 'VirtueMart', 'lojas', 'Integração antiga com lojas VirtueMart (Joomla).', '#3b5998', [emp('INTEGRACAO_VIRTUEMART_ATIVA')], CADASTRO + 'VirtueMart'),
+    desktop('saxweb_site', 'Site SAX', 'lojas', 'Site da Xkey ligado ao SAX: turmas, eventos, contratos e pedidos.', '#1f4e79', [tab('integracao_saxweb'), emp('INTEGRASAXWEB')], MENU + 'SaxWeb', { logo: 'xkey' }),
+    desktop('distribuidor', 'API Distribuidor', 'lojas', 'Catálogo e pedidos de revendas pela API do distribuidor.', '#455a64', [tab('integracao_distribuidor')], MENU + 'API-Distribuidor'),
+
+    // Marketplaces e hubs
+    desktop('mercadolivre', 'Mercado Livre', 'marketplaces', 'Anúncios, estoque e pedidos do Mercado Livre.', '#ffe600', [tab('integracao_mercadolivre')], MENU + 'Mercado Livre'),
+    {
+        chave: 'plug4market', nome: 'Xkey Marketplace', bloco: 'marketplaces', logo: 'xkey', cor: '#1f4e79', nivel: 'empresa', web: 'refeita',
+        descricao: 'Hub da Xkey para vender em vários marketplaces: pedidos dos canais no SAX; estoque, preço e situação dos pedidos do SAX no marketplace.',
+        flag: [tab('integracao_plug4market')], tela: 'param/integracoes/xkey-marketplace', icone: 'fa-store',
+        caminhoDesktop: MENU + 'Xkey Marketplace', permissoes: ['1014.01'],
+    },
+    desktop('anymarket', 'AnyMarket', 'marketplaces', 'Hub AnyMarket: anúncios e pedidos de vários marketplaces.', '#6c2bd9', [tab('integracao_anymarket')], MENU + 'AnyMarket'),
+    desktop('skyhub', 'SkyHub', 'marketplaces', 'Hub SkyHub (Americanas Marketplace).', '#e60014', [tab('integracao_skyhub')], MENU + 'Skyhub'),
+    desktop('integracommerce', 'Integra Commerce', 'marketplaces', 'Hub Integra Commerce para marketplaces.', '#00a3e0', [tab('integracao_integracommerce')], MENU + 'Integra Commerce'),
+    desktop('webcontinental', 'Webcontinental', 'marketplaces', 'Marketplace Webcontinental.', '#c8102e', [tab('integracao_webcontinental')], MENU + 'Webcontinental'),
+    desktop('precode', 'Precode', 'marketplaces', 'Hub Precode: produtos, estoque, pedidos e fulfillment.', '#ff6a00', [emp('INTEGRACAO_PRECODE', ['ATIVO'])], CADASTRO + 'Precode'),
+    desktop('mkx', 'MKX', 'marketplaces', 'Integração MKX: produtos, estoque e pedidos.', '#37474f', [emp('INTEGRACAO_MKX', ['ATIVO'])], CADASTRO + 'MKX'),
+
+    // Força de vendas e B2B
+    desktop('mercos', 'Mercos', 'forca_vendas', 'Força de vendas Mercos: clientes, produtos e pedidos dos vendedores.', '#2b9348', [tab('integracao_mercos', 'INTEGRACAO_MERCOS', ['ATIVO'])], MENU + 'Mercos'),
+    desktop('demander', 'Demander', 'forca_vendas', 'Portal B2B Demander.', '#ff5722', [tab('integracao_demander')], MENU + 'Demander'),
+    desktop('solumobi', 'Solumobi', 'forca_vendas', 'Força de vendas Solumobi.', '#0288d1', [emp('INTEGRACAO_SOLUMOBI', ['ATIVO'])], CADASTRO + 'Solumobi'),
+
+    // Pagamentos e bancos
+    {
+        chave: 'conciliadora', nome: 'Conciliadora (cartões)', bloco: 'pagamentos', logo: 'xkey', cor: '#1f4e79', nivel: 'empresa', web: 'refeita',
+        descricao: 'Confere e concilia os recebimentos de cartão e Pix com a Conciliadora.',
+        flag: [tab('integracao_conciliadora')], tela: 'param/integracoes/conciliadora', icone: 'fa-credit-card',
+        caminhoDesktop: MENU + 'XKEY Conciliação', permissoes: ['1014.01', '315.01'],
+    },
+    desktop('bbpay', 'BB Pay', 'pagamentos', 'Links de pagamento e Pix do Banco do Brasil.', '#fcfc30', [tab('integracao_bbpay')], MENU + 'Recebimentos > BBpay'),
+    desktop('increazy', 'XKEY Pagamentos', 'pagamentos', 'Pagamentos on-line da Xkey (e-commerce, cobrança e conexão).', '#1f4e79',
+        [tab('integracao_increazy', 'ATIVOECOMMERCE'), tab('integracao_increazy', 'ATIVOPAYMENT'), tab('integracao_increazy', 'ATIVOCONNECT')], MENU + 'Recebimentos > XKEY Pagamentos', { logo: 'xkey' }),
+    desktop('pagarme', 'Pagar.me', 'pagamentos', 'Gateway de pagamentos Pagar.me.', '#65a300', [tab('integracao_pagarme')], MENU + 'Pagar.me'),
+    desktop('mercadopago', 'Mercado Pago', 'pagamentos', 'Pagamentos e Pix pelo Mercado Pago.', '#00b1ea', [tab('integracao_mercadopago')], MENU + 'Mercado Pago'),
+    desktop('rtsolution', 'RT Solution', 'pagamentos', 'Integração RT Solution.', '#546e7a', [tab('integracao_rtsolution')], MENU + 'RF Solution'),
+    informativa('cobranca_bancos', 'Cobrança e Pix por banco', 'pagamentos', 'Boletos e Pix registrados direto no banco, por tipo de recebimento.', '#2e7d32', 'conta',
+        'Financeiro > Tipo de Pag./Receb.', { tela: 'financial/receipt_type', icone: 'fa-university' }),
+    informativa('open_finance', 'Open Finance', 'pagamentos', 'Extratos das contas bancárias importados automaticamente.', '#00695c', 'conta',
+        'Financeiro > Contas Movimento', { tela: 'financial/movement_accounts', icone: 'fa-exchange-alt' }),
+
+    // Logística e fretes
+    desktop('correios', 'Correios', 'logistica', 'Etiquetas, pré-postagem, rastreio e logística reversa dos Correios.', '#00416b', [emp('CORREIO_ATIVO', [1])], CADASTRO + 'Correios'),
+    desktop('vipp', 'ViPP', 'logistica', 'Postagens pelo ViPP (Visual Postagem).', '#f39200', [tab('integracao_vipp', 'ATIVA'), emp('INTEGRACAO_VIPP_ATIVA')], MENU + 'ViPP'),
+    desktop('intelipost', 'Intelipost', 'logistica', 'Cotação de frete e gestão de entregas Intelipost.', '#ff4f00', [tab('integracao_intelipost')], MENU + 'Intelipost'),
+    desktop('frenet', 'Frenet', 'logistica', 'Cotação de frete em várias transportadoras.', '#00c389', [tab('integracao_frenet')], MENU + 'Frenet'),
+    desktop('datafrete', 'Datafrete', 'logistica', 'Cotação e auditoria de fretes Datafrete.', '#004d99', [tab('integracao_datafrete')], MENU + 'Datafrete'),
+    desktop('loggi', 'Loggi', 'logistica', 'Coletas e entregas pela Loggi.', '#00baff', [tab('integracao_loggi')], MENU + 'Loggi'),
+    desktop('ssw', 'SSW', 'logistica', 'Sistema de transportadoras SSW: cotação e rastreio.', '#003a70', [tab('integracao_ssw')], MENU + 'SSW'),
+    desktop('estoca', 'Estoca', 'logistica', 'Armazém e fulfillment Estoca.', '#5b2c83', [tab('integracao_estoca')], MENU + 'Estoca'),
+    desktop('totalexpress', 'Total Express', 'logistica', 'Entregas pela Total Express.', '#e30613', [emp('INTEGRACAO_TEX_ATIVA')], CADASTRO + 'Total Express'),
+
+    // Fiscal e contábil
+    desktop('qive', 'Qive', 'fiscal', 'Captura das notas fiscais emitidas contra a empresa (antiga Arquivei).', '#5b2be0', [tab('integracao_qive')], MENU + 'Qive'),
+    desktop('sieg', 'SIEG', 'fiscal', 'Cofre de documentos fiscais SIEG.', '#0a5eb0', [tab('integracao_sieg')], MENU + 'SIEG'),
+    desktop('onvio', 'Onvio', 'fiscal', 'Envio de documentos para a contabilidade no Onvio (Thomson Reuters).', '#ff8000', [tab('integracao_onvio')], MENU + 'Onvio/Thomson Reuters'),
+    desktop('questor', 'Questor', 'fiscal', 'Envio de lançamentos para a contabilidade no Questor.', '#00529b', [tab('integracao_questor')], MENU + 'Questor'),
+
+    // Mensageria e CRM
+    {
+        chave: 'xkeychat', nome: 'XKEYchat', bloco: 'mensageria', logo: 'xkey', cor: '#1f4e79', nivel: 'empresa', web: 'refeita',
+        descricao: 'WhatsApp oficial da Xkey: cobranças (manuais e automáticas), boletos, pedidos, links de pagamento e mensagens aos clientes.',
+        flag: [tab('integracao_helena')], tela: 'param/integracoes/xkeychat', icone: 'fa-comments',
+        caminhoDesktop: MENU + 'XKEY Chat > Xkey Chat Oficial', permissoes: ['1032.01', '1032.02', '1014.01', '315.01'],
+    },
+    desktop('xkeychat_v2', 'XKEYchat V2', 'mensageria', 'Versão 2 do XKEYchat (anterior ao oficial).', '#1f4e79', [tab('integracao_xkeychat_v2')], MENU + 'XKEY Chat > XKEY Chat V2',
+        { logo: 'xkey', web: 'descontinuada', aviso: 'O XKEYchat V2 foi descontinuado: as mensagens passam a ser enviadas pelo XKEYchat (WhatsApp oficial). Não há migração automática; fale com o suporte da Xkey para passar a empresa para o XKEYchat.' }),
+    desktop('xkeychat_v1', 'XKEYchat v1', 'mensageria', 'Primeira versão do XKEYchat.', '#1f4e79', [tab('integracao_xkeychat')], MENU + 'XKEY Chat > Xkey Chat',
+        { logo: 'xkey', web: 'descontinuada', aviso: 'O XKEYchat v1 foi descontinuado: as mensagens passam a ser enviadas pelo XKEYchat (WhatsApp oficial). Não há migração automática; fale com o suporte da Xkey para passar a empresa para o XKEYchat.' }),
+    desktop('mktzap', 'MKTZAP', 'mensageria', 'Atendimento e campanhas pelo WhatsApp com a MKTZAP.', '#25d366', [tab('integracao_mktzap', 'INTEGRACAO_ATIVA')], MENU + 'MKTZAP'),
+    desktop('rdstation', 'RD Station', 'mensageria', 'Leads e oportunidades no RD Station.', '#00c4cc', [tab('integracao_rdstation', 'INTEGRACAO_ATIVA')], MENU + 'RDStation'),
+    desktop('bonifiq', 'BonifiQ', 'mensageria', 'Programa de fidelidade e cashback BonifiQ.', '#7b2ff7', [tab('integracao_bonifiq')], MENU + 'BonifiQ'),
+    informativa('servidor_whatsapp', 'Servidor de WhatsApp', 'mensageria', 'Servidor usado pelo SAX para enviar mensagens de WhatsApp.', '#25d366', 'sistema',
+        'Parâmetros do sistema', { logo: 'whatsapp', tela: 'param/parameters', icone: 'fa-server' }),
+    informativa('email_smtp', 'E-mail (SMTP)', 'mensageria', 'Servidor de e-mail usado para enviar notas, boletos e avisos.', '#546e7a', 'sistema',
+        'SAX desktop', { caminhoDesktop: 'SAX desktop: Supervisor > Cadastro/parâmetros de empresas > Alterar a empresa > aba Parâmetros > Envio de e-mails', icone: 'fa-envelope' }),
+
+    // ERP, WMS e automação
+    desktop('protheuswms', 'Protheus WMS', 'erp', 'Integração com o WMS do Protheus (TOTVS).', '#00a1e0', [tab('integracao_protheuswms')], MENU + 'Protheus WMS'),
+    desktop('corpem', 'CorpEM', 'erp', 'Armazém CorpEM: notas, separação e estoque.', '#1565c0', [tab('integracao_corpem')], MENU + 'Wapstore/CorpEM'),
+    desktop('coletorpro', 'Coletor Pró', 'erp', 'Coletores de dados para inventário e conferência.', '#ef6c00', [tab('integracao_coletorpro')], MENU + 'Coletor Pró'),
+    desktop('poscontrole', 'XKEY PDV', 'erp', 'Frente de caixa da Xkey ligada ao SAX.', '#1f4e79', [tab('integracao_poscontrole')], MENU + 'XKEY PDV', { logo: 'xkey' }),
+    desktop('balanca', 'Balança', 'erp', 'Leitura do peso das balanças da empresa.', '#607d8b', [tab('integracao_balanca', 'INTEGRACAO_ATIVA', ['S'], 'FILIAL')], MENU + 'Balança'),
+    desktop('nextop', 'Nextop', 'erp', 'Integração com o sistema Nextop.', '#3949ab', [tab('integracao_nextop')], MENU + 'Nextop'),
+    {
+        chave: 'projuris', nome: 'ProJuris', bloco: 'erp', logo: 'projuris', cor: '#283593', nivel: 'empresa', web: 'refeita',
+        descricao: 'Traz do sistema jurídico ProJuris os clientes, as unidades e os títulos a receber e devolve a ele as baixas e os estornos.',
+        flag: [tab('integracao_projuris', 'INTEGRACAO_ATIVA')], tela: 'param/integracoes/projuris', icone: 'fa-balance-scale',
+        caminhoDesktop: MENU + 'ProJuris', permissoes: ['1014.01', '315.01', '433.106', '433.107', '433.108', '433.112'],
+    },
+    informativa('api_sax', 'API SAX', 'erp', 'Acesso de outros sistemas ao SAX pela API, com token próprio.', '#1f4e79', 'sistema',
+        'servidor da Xkey', { logo: 'xkey', caminhoDesktop: 'Liberado pelo suporte da Xkey (token de acesso por sistema).', icone: 'fa-key' }),
+
+    // Assinatura eletrônica
+    desktop('assinatura_xkey', 'XKEY Assinatura', 'assinatura', 'Assinatura eletrônica de contratos e documentos da Xkey.', '#1f4e79', [tab('integracao_assinaturaeletronica')],
+        MENU + 'Assinatura Eletrônica > XKEY Assinatura Eletronica', { logo: 'xkey' }),
+    desktop('d4sign', 'D4Sign', 'assinatura', 'Assinatura eletrônica pela D4Sign.', '#0057ff', [tab('integracao_assinaturaeletronicad4sign')], MENU + 'Assinatura Eletrônica > D4Sign'),
+    desktop('zapsign', 'ZapSign', 'assinatura', 'Assinatura eletrônica pela ZapSign.', '#3b5bfd', [tab('integracao_zapsignassinaturaeletronica')],
+        null, { aviso: 'A ZapSign ainda é configurada pelo suporte da Xkey (não há tela no SAX desktop) e será refeita no SAX Web em breve.' }),
+];
+
+const POR_CHAVE = new Map(INTEGRACOES.map((i) => [i.chave, i]));
+const obter = (chave) => POR_CHAVE.get(String(chave || '')) || null;
+const refeitas = () => INTEGRACOES.filter((i) => i.web === 'refeita');
+
+const P = () => bancoEmpresa.prefixo();
+
+// Tabelas e colunas existentes, por empresa (uma consulta ao information_schema a cada 10 minutos)
+const cacheEstrutura = bancoEmpresa.porEmpresa(() => ({ em: 0, colunas: null }));
+async function estrutura() {
+    const c = cacheEstrutura();
+    if (c.colunas && Date.now() - c.em < 10 * 60 * 1000) return c.colunas;
+    const linhas = await principal.query(`SELECT TABLE_NAME t, COLUMN_NAME c FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = :banco AND (TABLE_NAME LIKE 'integracao\\_%' OR TABLE_NAME = 'empresas')`,
+    { type: QueryTypes.SELECT, replacements: { banco: `${P()}_principal` } });
+    const mapa = new Map();
+    linhas.forEach((l) => { if (!mapa.has(l.t)) mapa.set(l.t, new Set()); mapa.get(l.t).add(l.c); });
+    c.colunas = mapa;
+    c.em = Date.now();
+    return mapa;
+}
+
+/** A tabela integracao_empresa já foi criada (script_integracao_empresa.sql)? */
+async function temRegistro() {
+    return (await estrutura()).has('integracao_empresa');
+}
+/** Esquece a estrutura guardada (ex.: logo depois de aplicar o script). */
+const renovarEstrutura = () => { cacheEstrutura().colunas = null; };
+
+const literal = (v) => (typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
+
+/**
+ * Integrações ligadas no desktop, por empresa: Map<empresaId, Set<chave>>.
+ * Uma só consulta (UNION ALL), só com as tabelas/colunas que existem no banco.
+ * @param {number[]|null} empresas   null = todas
+ * @param {string[]|null} chaves     null = todas do catálogo
+ */
+async function ligadas(empresas = null, chaves = null) {
+    const cols = await estrutura();
+    const filtroEmpresas = (coluna) => (empresas ? ` AND ${coluna} IN (${empresas.length ? empresas.map(Number).join(',') : '-1'})` : '');
+    const partes = [];
+    const deEmpresas = [];
+    for (const i of INTEGRACOES) {
+        if (chaves && !chaves.includes(i.chave)) continue;
+        for (const f of i.flag || []) {
+            if (f.empresas) {
+                if (cols.get('empresas') && cols.get('empresas').has(f.empresas)) deEmpresas.push([i.chave, f]);
+                continue;
+            }
+            const t = cols.get(f.tabela);
+            if (!t || !t.has(f.coluna) || !t.has(f.empresa)) continue;
+            partes.push(`SELECT ${literal(i.chave)} chave, \`${f.empresa}\` empresa FROM \`${P()}_principal\`.\`${f.tabela}\`
+                WHERE \`${f.coluna}\` IN (${f.valores.map(literal).join(',')})${filtroEmpresas(`\`${f.empresa}\``)}`);
+        }
+    }
+    for (const [chave, f] of deEmpresas) {
+        partes.push(`SELECT ${literal(chave)} chave, FILIAL empresa FROM \`${P()}_principal\`.empresas
+            WHERE \`${f.empresas}\` IN (${f.valores.map(literal).join(',')})${filtroEmpresas('FILIAL')}`);
+    }
+    const mapa = new Map();
+    if (!partes.length) return mapa;
+    const linhas = await principal.query(partes.join('\nUNION ALL\n'), { type: QueryTypes.SELECT });
+    for (const l of linhas) {
+        const e = Number(l.empresa);
+        if (!mapa.has(e)) mapa.set(e, new Set());
+        mapa.get(e).add(l.chave);
+    }
+    return mapa;
+}
+
+/** Ativações registradas na Loja (integracao_empresa.ATIVO = 'S'): Map<empresaId, Set<chave>>. Sem a tabela, vazio. */
+async function registradas(empresas = null) {
+    const mapa = new Map();
+    if (!(await temRegistro())) return mapa;
+    const filtro = empresas ? ` AND EMPRESA_ID IN (${empresas.length ? empresas.map(Number).join(',') : '-1'})` : '';
+    const linhas = await principal.query(`SELECT EMPRESA_ID empresa, INTEGRACAO chave FROM ${P()}_principal.integracao_empresa WHERE ATIVO = 'S'${filtro}`,
+        { type: QueryTypes.SELECT });
+    for (const l of linhas) {
+        const e = Number(l.empresa);
+        if (!mapa.has(e)) mapa.set(e, new Set());
+        mapa.get(e).add(l.chave);
+    }
+    return mapa;
+}
+
+module.exports = { BLOCOS, INTEGRACOES, obter, refeitas, ligadas, registradas, temRegistro, renovarEstrutura };

@@ -1,0 +1,170 @@
+#!/bin/bash
+# Sobe o ambiente de demonstração:
+#  - API demo na porta 3030 (DB_PREFIX=demo, sem as rotinas agendadas — sem-cron.js)
+#  - front saxweb-demo (container) na porta 8095 apontando para essa API
+#  - Conciliadora simulada na porta 3099 (demo/conciliadora_simulada.js)
+#  - ProJuris simulado na porta 3098 (demo/projuris_simulado.js)
+#  - XKEYchat simulado na porta 3097 (demo/xkeychat_simulado.js; o webhook de situação volta para a API demo)
+#  - Assinatura eletrônica simulada na porta 3096 (demo/assinatura_simulado.js; XKEY Assinatura e D4Sign, com retorno)
+#  - Magento 2 simulado na porta 3094 (demo/magento2_simulado.js; a integração da empresa 1 aponta para ele)
+#  - Xkey Marketplace (Plug4Market) simulada na porta 3093 (demo/plug4market_simulado.js; a integração da empresa 1 aponta para ela)
+#  - SEFAZ simulada na porta 3092 (a 3095 é do iFood simulado do módulo Food) (demo/sefaz_dfe_simulado.js; Distribuição DF-e e eventos dos documentos fiscais recebidos)
+#  - Sicoob simulado na porta 3091 (demo/sicoob_simulado.js; cobrança registrada: a API demo chama o simulador no lugar do Sicoob)
+# Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
+#
+# Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (../saxweb3.0, ao lado da pasta da API),
+#                      IMAGEM_FRONT (saxweb30-app), VOLUME_VENDOR (saxweb30_vendor),
+#                      MODULOS_DIR (../saxweb-modulos: módulos contratados à parte, montados no front e lidos pela API; a licença
+#                      de cada um no demo é a variável <MODULO>_ATIVO=S, passada ao rodar este script)
+set -euo pipefail
+
+PORTA_API="${PORTA_API:-3030}"
+PORTA_FRONT="${PORTA_FRONT:-8095}"
+FRONT_DIR="${FRONT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)/saxweb3.0}"
+IMAGEM_FRONT="${IMAGEM_FRONT:-saxweb30-app}"
+VOLUME_VENDOR="${VOLUME_VENDOR:-saxweb30_vendor}"
+MODULOS_DIR="${MODULOS_DIR:-$(cd "$(dirname "$0")/../.." && pwd)/saxweb-modulos}"
+PASTA_API="$(cd "$(dirname "$0")/.." && pwd)"
+RUN="${TMPDIR:-/tmp}/saxweb-demo"; mkdir -p "$RUN"
+
+# --- Conciliadora simulada (a API demo chama este endereço no lugar da Conciliadora) ---
+PORTA_CONCILIADORA="${PORTA_CONCILIADORA:-3099}"
+if [ -f "$RUN/conciliadora.pid" ] && kill -0 "$(cat "$RUN/conciliadora.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/conciliadora.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/conciliadora_simulada.js" "$PORTA_CONCILIADORA" > "$RUN/conciliadora.log" 2>&1 &
+echo $! > "$RUN/conciliadora.pid"
+
+# --- ProJuris simulado (o cliente só tem produção: a API demo nunca chama o ProJuris de verdade) ---
+PORTA_PROJURIS="${PORTA_PROJURIS:-3098}"
+if [ -f "$RUN/projuris.pid" ] && kill -0 "$(cat "$RUN/projuris.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/projuris.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/projuris_simulado.js" "$PORTA_PROJURIS" > "$RUN/projuris.log" 2>&1 &
+echo $! > "$RUN/projuris.pid"
+
+# --- XKEYchat simulado (não há conta de teste: a API demo nunca chama o XKEYchat de verdade) ---
+PORTA_XKEYCHAT="${PORTA_XKEYCHAT:-3097}"
+if [ -f "$RUN/xkeychat.pid" ] && kill -0 "$(cat "$RUN/xkeychat.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/xkeychat.pid")"; sleep 1
+fi
+# Situação das mensagens volta pelo webhook da empresa 1 do demo (chave fixa gravada por demo/dados/xkeychat.js)
+XKEYCHAT_SIMULADO_WEBHOOK="http://127.0.0.1:$PORTA_API/whatsapp/xkeychat/webhook/demo0xkeychat0webhook0empresa01" \
+  nohup node "$(dirname "$0")/xkeychat_simulado.js" "$PORTA_XKEYCHAT" > "$RUN/xkeychat.log" 2>&1 &
+echo $! > "$RUN/xkeychat.pid"
+
+# --- Assinatura eletrônica simulada (XKEY Assinatura e D4Sign: a API demo nunca chama as plataformas de verdade) ---
+PORTA_ASSINATURA="${PORTA_ASSINATURA:-3096}"
+if [ -f "$RUN/assinatura.pid" ] && kill -0 "$(cat "$RUN/assinatura.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/assinatura.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/assinatura_simulado.js" "$PORTA_ASSINATURA" > "$RUN/assinatura.log" 2>&1 &
+echo $! > "$RUN/assinatura.pid"
+
+# --- Magento 2 simulado (nenhum teste chama loja de verdade; a integração da empresa 1 do demo aponta para cá) ---
+PORTA_MAGENTO2="${PORTA_MAGENTO2:-3094}"
+if [ -f "$RUN/magento2.pid" ] && kill -0 "$(cat "$RUN/magento2.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/magento2.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/magento2_simulado.js" "$PORTA_MAGENTO2" > "$RUN/magento2.log" 2>&1 &
+echo $! > "$RUN/magento2.pid"
+# Chave fictícia SÓ do demo para cifrar o token/as chaves OAuth gravados na base demo (nunca use em servidor real)
+MAGENTO2_CHAVE_DEMO="${MAGENTO2_CHAVE_DEMO:-6d61676e746f322d64656d6f2d63686176652d66696374696369612d30303031}"
+
+# --- Xkey Marketplace (Plug4Market) simulada (as bases do servidor de testes têm acessos REAIS de produção: o demo só fala
+# com o simulador; a integração da empresa 1 do demo aponta para cá — demo/dados/xkey_marketplace.js) ---
+PORTA_PLUG4MARKET="${PORTA_PLUG4MARKET:-3093}"
+if [ -f "$RUN/plug4market.pid" ] && kill -0 "$(cat "$RUN/plug4market.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/plug4market.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/plug4market_simulado.js" "$PORTA_PLUG4MARKET" > "$RUN/plug4market.log" 2>&1 &
+echo $! > "$RUN/plug4market.pid"
+# Chave fictícia SÓ do demo para cifrar o usuário, a senha e o token gravados na base demo (nunca use em servidor real)
+PLUG4MARKET_CHAVE_DEMO="${PLUG4MARKET_CHAVE_DEMO:-706c7567346d61726b65742d64656d6f2d63686176652d666963746963696131}"
+# --- SEFAZ simulada (Distribuição DF-e e eventos): nenhum teste nem o demo chama a SEFAZ de verdade (nem homologação) ---
+PORTA_SEFAZ="${PORTA_SEFAZ:-3092}"
+if [ -f "$RUN/sefaz_dfe.pid" ] && kill -0 "$(cat "$RUN/sefaz_dfe.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/sefaz_dfe.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/sefaz_dfe_simulado.js" "$PORTA_SEFAZ" > "$RUN/sefaz_dfe.log" 2>&1 &
+echo $! > "$RUN/sefaz_dfe.pid"
+SEFAZ_SIM="https://127.0.0.1:$PORTA_SEFAZ"
+# Chave fictícia SÓ do demo para cifrar os certificados A1 fictícios gravados na base demo (nunca use em servidor real)
+DFE_CHAVE_DEMO="${DFE_CHAVE_DEMO:-64666520636861766520666963746963696120646f2064656d6f203030303031}"
+
+# --- Módulos contratados à parte: cada módulo pode trazer <módulo>/api/demo/ambiente.sh, lido aqui antes de subir a API
+# (sobe os simuladores do módulo e exporta as variáveis que a API demo usa; recebe RUN, PORTA_API e PASTA_API). Nada daqui
+# chama serviço de verdade: os simuladores ficam nesta máquina.
+if [ -d "$MODULOS_DIR" ]; then
+  for AMBIENTE_MODULO in "$MODULOS_DIR"/*/api/demo/ambiente.sh; do
+    [ -f "$AMBIENTE_MODULO" ] || continue
+    # shellcheck source=/dev/null
+    . "$AMBIENTE_MODULO"
+  done
+fi
+
+# --- API ---
+if [ -f "$RUN/api.pid" ] && kill -0 "$(cat "$RUN/api.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/api.pid")"; sleep 1
+fi
+PID_PORTA="$(lsof -tiTCP:"$PORTA_API" -sTCP:LISTEN 2>/dev/null || true)"
+if [ -n "$PID_PORTA" ]; then
+  echo "A porta $PORTA_API está ocupada pelo processo $PID_PORTA (não iniciado por este script). Encerre-o antes." >&2
+  exit 1
+fi
+cd "$PASTA_API"
+# --- Sicoob simulado (cobrança registrada: a API demo nunca chama o Sicoob de verdade) ---
+PORTA_SICOOB="${PORTA_SICOOB:-3091}"
+if [ -f "$RUN/sicoob.pid" ] && kill -0 "$(cat "$RUN/sicoob.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/sicoob.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/sicoob_simulado.js" "$PORTA_SICOOB" > "$RUN/sicoob.log" 2>&1 &
+echo $! > "$RUN/sicoob.pid"
+# Chave de criptografia das credenciais da cobrança no demo (só dados fictícios; derivada de um texto fixo)
+CHAVE_COBRANCA_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-cobranca').digest('hex'))")"
+
+# As variáveis do ambiente prevalecem sobre o .env (dotenv não sobrescreve): o demo usa sempre o MySQL local
+# (DEMO_DB_HOST/DEMO_DB_PORT) com uma empresa só (MULTI_EMPRESA=N), mesmo com o .env apontando para outra
+# base ou com várias empresas. O XKEYchat do demo aponta para o simulador (demo/dados/xkeychat.js grava a URL local);
+# XKEYCHAT_LIBERADO e XKEYCHAT_AGENDADO ficam vazios (nada sai da máquina; sem rotinas agendadas)
+XKEYCHAT_LIBERADO= XKEYCHAT_AGENDADO= \
+MAGENTO2_LIBERADO= MAGENTO2_AGENDADO= MAGENTO2_CHAVE_CRIPTOGRAFIA="$MAGENTO2_CHAVE_DEMO" \
+PLUG4MARKET_LIBERADO= PLUG4MARKET_AGENDADO= PLUG4MARKET_CHAVE_CRIPTOGRAFIA="$PLUG4MARKET_CHAVE_DEMO" \
+ASSINATURA_LIBERADA= ASSINATURA_RETORNO_URL="http://127.0.0.1:$PORTA_API" \
+CONCILIADORA_URL_SIMULADA="http://127.0.0.1:$PORTA_CONCILIADORA/api" OPEN_FINANCE_SIMULADO=S \
+PROJURIS_URL_API="http://127.0.0.1:$PORTA_PROJURIS" PROJURIS_URL_AUTH="http://127.0.0.1:$PORTA_PROJURIS/auth/token" PROJURIS_LIBERADO= PROJURIS_AGENDADO= \
+DFE_LIBERADO= DFE_AGENDADO= DFE_CHAVE_CRIPTOGRAFIA="$DFE_CHAVE_DEMO" \
+DFE_URL_NFE_DIST_HOMOLOGACAO="$SEFAZ_SIM/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx" DFE_URL_NFE_DIST_PRODUCAO="$SEFAZ_SIM/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx" \
+DFE_URL_NFE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" DFE_URL_NFE_EVENTO_PRODUCAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" \
+DFE_URL_CTE_DIST_HOMOLOGACAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" DFE_URL_CTE_DIST_PRODUCAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" \
+DFE_URL_CTE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx" DFE_URL_CTE_EVENTO_PRODUCAO="$SEFAZ_SIM/CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx" \
+COBRANCA_SICOOB_URL="http://127.0.0.1:$PORTA_SICOOB/cobranca-bancaria/v3" COBRANCA_SICOOB_TOKEN_URL="http://127.0.0.1:$PORTA_SICOOB/token" \
+COBRANCA_CHAVE_CRIPTOGRAFIA="$CHAVE_COBRANCA_DEMO" COBRANCA_MOVIMENTO_ESPERA_MS=300 \
+MULTI_EMPRESA=N DB_HOST="${DEMO_DB_HOST:-127.0.0.1}" DB_PORT="${DEMO_DB_PORT:-3307}" DB_PREFIX=demo PORT="$PORTA_API" nohup node -r ./demo/sem-cron.js app.js > "$RUN/api.log" 2>&1 &
+echo $! > "$RUN/api.pid"
+for i in $(seq 1 30); do
+  lsof -tiTCP:"$PORTA_API" -sTCP:LISTEN >/dev/null 2>&1 && break
+  sleep 1
+done
+lsof -tiTCP:"$PORTA_API" -sTCP:LISTEN >/dev/null 2>&1 || { echo "A API não subiu; veja $RUN/api.log" >&2; tail -20 "$RUN/api.log" >&2; exit 1; }
+echo "API demo: http://localhost:$PORTA_API (PID $(cat "$RUN/api.pid"), log $RUN/api.log)"
+
+# --- Front ---
+# O endereço da API que o navegador usa vem do API_URL_PUBLICA (api_config.js lê window.SAX_API, preenchido pelo
+# template); as variáveis do container prevalecem sobre o .env do front, então o demo aponta sempre para a API demo,
+# com uma empresa só (MULTI_EMPRESA=N, login sem CNPJ). SCHEMA=demo libera os recursos exclusivos de empresa que
+# incluem o demo em app/Config/Empresas.php (ex.: Previsão de carregamento), para os prints da wiki.
+docker rm -f saxweb-demo >/dev/null 2>&1 || true
+# Token da aplicação da base demo (parametro_api_sax): o .env do front pode estar com o de outra base (ex.: a de teste),
+# e o front montado aqui lê esse .env — sem isto, a API demo recusa as chamadas (401)
+TOKEN_DEMO="$(node -e "require('./demo/token').tokenAplicacao().then((t) => console.log(t || ''))" 2>/dev/null || true)"
+[ -n "$TOKEN_DEMO" ] || echo "Aviso: token da aplicação da base demo não encontrado (parametro_api_sax); o front usa o API_TOKEN do .env." >&2
+# Módulos instalados: a pasta fica ao lado do front no container (/var/www/saxweb-modulos, o padrão do front)
+MONTAR_MODULOS=()
+if [ -d "$MODULOS_DIR" ]; then MONTAR_MODULOS=(-v "$MODULOS_DIR":/var/www/saxweb-modulos:ro); fi
+docker run -d --name saxweb-demo -p "$PORTA_FRONT":80 \
+  -v "$FRONT_DIR":/var/www/html -v "$VOLUME_VENDOR":/var/www/html/vendor ${MONTAR_MODULOS[@]+"${MONTAR_MODULOS[@]}"} \
+  -e API_URL="http://host.docker.internal:$PORTA_API" -e API_URL_PUBLICA="http://localhost:$PORTA_API" \
+  ${TOKEN_DEMO:+-e API_TOKEN="$TOKEN_DEMO"} -e MULTI_EMPRESA=N -e SCHEMA=demo "$IMAGEM_FRONT" >/dev/null
+echo "Front demo: http://localhost:$PORTA_FRONT (container saxweb-demo)"
+echo "Sessão logada: $(dirname "$0")/sessao.sh [SID]   — ou entre com o usuário demo / senha Demo@2026"

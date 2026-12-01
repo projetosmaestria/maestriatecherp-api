@@ -1,0 +1,78 @@
+var express = require('express');
+var router = express.Router();
+var verificarjwt = require('../../middlewares/verificarjwt');
+var documentos = require('../../controllers/financeiro/faturamento_documentos');
+
+/*
+ * Documentos e consultas fiscais do Gerenciador de faturamentos (controllers/financeiro/faturamento_documentos.js).
+ * Montado em /faturamentos ANTES de routes/financeiro/faturamentos.js (que tem GET /:id e capturaria
+ * /informacoes_fiscais).
+ */
+
+router.get('/informacoes_fiscais', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Informações fiscais dos produtos (exportação do Gerenciador de faturamentos): um registro por item (produto ou serviço) das notas dos filtros da listagem, com nota, cliente/fornecedor, NCM, CFOP, CST/CSOSN, CST do IPI, PIS e COFINS, bases, alíquotas e valores de ICMS, ICMS ST, IPI, PIS, COFINS, FCP, FCP ST, DIFAL e ISS.<br><br>
+	   Aceita os filtros da listagem GET /faturamentos: texto, data_inicial, data_final, filial, serie, situacao_nfe, ent_sai, cli_for, fornecedor, vendedor e avancado (filtro avançado). somente_total=1 devolve { total, notas }. limit (padrão 100, -1 = todos, até 200.000) e offset.<br>
+	   Exige 033.05 (Relatórios); empresa não liberada: 403; filtro avançado inválido: 422.` */
+	/* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', description: 'Data de saída/entrada inicial (AAAA-MM-DD).' } */
+	/* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date', description: 'Data de saída/entrada final (AAAA-MM-DD).' } */
+	/* #swagger.parameters['somente_total'] = { in: 'query', type: 'string', description: '1 para devolver só a quantidade de itens e de notas.' } */
+	documentos.informacoesFiscais(req, res);
+});
+
+router.post('/impostos_xml', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Atualiza os impostos das notas pelos XML de NF-e autorizada (sem falar com a SEFAZ), como o "Atualizar impostos via XML" do SAX desktop: a nota é localizada pela chave e recebe os totais de ICMS, ICMS ST, desonerado, monofásico, II, IPI, PIS, COFINS, FCP, FCP ST e DIFAL; os itens recebem CST, alíquotas e bases.<br>
+	   Corpo: { arquivos: [{ nome, conteudo }] } (texto do XML, até 50 arquivos de 5 MB). ?simular=1 só localiza as notas.<br>
+	   Todas as notas são gravadas numa única transação, com log de alteração. Resposta: { atualizadas, encontradas, resumo: [{ arquivo, situacao (atualizada, encontrada, nao_encontrada, chave_invalida, invalido, repetido), mensagem, nota, avisos }] }.<br>
+	   Exige 033.44 (403 com o caminho). Nota de empresa não liberada conta como não encontrada.` */
+	documentos.impostosXml(req, res);
+});
+
+router.get('/:id/documento/:tipo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Dados dos impressos do faturamento gerados em PDF pelo SAX Web. tipo: faturamento (033.02; só nota sem documento fiscal eletrônico — NF-e, NFC-e e NFS-e respondem 422 porque o DANFE continua no SAX desktop), declaracao (033.18; Declaração de isenção de CSLL e PIS/Pasep, só saída com serviços e com o texto configurado na empresa), remessa (033.02; formulário de remessa) e envio (033.02; declaração de conteúdo para envio).<br>
+	   ?verificar=1 só confere as regras ({ pode, reimpressao }). Nota fora da visibilidade: 404.` */
+	/* #swagger.parameters['tipo'] = { in: 'path', type: 'string', description: 'faturamento, declaracao, remessa ou envio.' } */
+	documentos.documento(req, res);
+});
+
+router.post('/:id/impresso', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = 'Marca o faturamento como impresso (cad_nf.IMPRESSO = S) depois que o SAX Web gera o PDF, com log de alteração e o texto de impressão/reimpressão do desktop. Exige 033.02; nota com documento eletrônico ou série sem impressão: 422.' */
+	documentos.impresso(req, res);
+});
+
+router.get('/:id/email_faturamento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = 'Destinatários do envio do faturamento não fiscal por e-mail (cliente/fornecedor e transportadora) e a data do envio anterior (DATA_ENVIO_EMAIL_NFE). Exige 033.20; nota com documento eletrônico ou de série de terceiros: 422.' */
+	documentos.emailInfo(req, res);
+});
+
+router.post('/:id/email_faturamento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = 'Envia o PDF do faturamento não fiscal (gerado pelo SAX Web) por e-mail, pelo servidor de e-mail da empresa da nota, e grava a data do envio com log. Corpo: { para: "a@b.com; c@d.com", mensagem, pdf (base64), arquivo }. Exige 033.20 (403); dados inválidos ou e-mail da empresa não configurado: 422; recusa do servidor de e-mail: 502.' */
+	documentos.email(req, res);
+});
+
+router.get('/:id/tributos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = 'Tributos do faturamento, só para leitura: totais da nota (bases e valores de ICMS, ICMS ST, IPI, PIS, COFINS, CSLL, FCP, FCP ST, DIFAL, monofásico, desonerado, II, ISS e justificativas) e de cada item (CFOP, CST, alíquotas, bases e valores). A alteração continua no SAX desktop. Exige 033.19.' */
+	documentos.tributos(req, res);
+});
+
+router.get('/:id/espelho/tributos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = 'Tributos do faturamento ESPELHO (cad_nf_espelho, mvto_produtos_espelho, mvto_tributos_espelho), só para leitura. Nota não sincronizada no espelho: 404. Exige 033.35.' */
+	documentos.tributosEspelho(req, res);
+});
+
+module.exports = router;

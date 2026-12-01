@@ -1,0 +1,163 @@
+#!/usr/bin/env node
+// Gera os dados fictícios do ambiente de demonstração (bancos demo_*), usados nos prints da wiki.
+// Pré-requisitos: bancos recém-criados por demo/criar_bancos.sh e a API demo no ar (demo/subir.sh).
+// A maior parte é gravada pelos endpoints da API demo (assim o histórico de alterações é real);
+// o que não tem endpoint vai direto por SQL. O sorteio usa semente fixa: rodar de novo sobre bancos
+// recém-criados gera os mesmos registros (as datas são relativas a hoje; fixe com DEMO_DATA_BASE=AAAA-MM-DD).
+//
+// Uso: node demo/gerar_dados.js            (ou demo/recriar.sh, que faz tudo)
+const u = require('./dados/util');
+
+const ETAPAS = [
+  ['Base (empresa, colaboradores, permissões, tabelas auxiliares)', require('./dados/base')],
+  // Logo depois da base: cotações, solicitações e outras etapas gravam pela API registros das filiais 2 e 3
+  ['Empresas (filiais) para Parâmetros > Empresas: certificado vencendo, inativa e sem uso', require('./dados/empresas')],
+  ['Produtos, grades e auxiliares', require('./dados/produtos')],
+  ['Características da engenharia (valores por produto)', require('./dados/caracteristicas')],
+  ['Clientes, fornecedores, regiões e redes', require('./dados/pessoas')],
+  ['Veículos, motoristas e logística', require('./dados/logistica')],
+  ['Vendas e parâmetros (status, tipos de pedido, transações, caixas, grupos de usuários)', require('./dados/vendas')],
+  ['Financeiro (bancos, contas, plano, títulos, conciliação, DRE)', require('./dados/financeiro')],
+  ['Compras (notas de entrada, requisições e orçamentos para aprovação)', require('./dados/compras')],
+  ['Orçamentos, ordens de serviço e pedidos de venda', require('./dados/pedidos_venda')],
+  ['Laudo técnico da OS de manutenção corretiva (pela API, com uma alteração e três fotos desenhadas)', require('./dados/laudos_os')],
+  ['Faturamento de vendas (notas de saída para o painel da tela inicial de Vendas)', require('./dados/faturamento')],
+  ['Separação pendente (separações abertas dos pedidos AI/AP)', require('./dados/separacao')],
+  ['Ocorrências de entrega (OCOREN): configurador (21 avisa o vendedor, 80 problema avisa o supervisor) e dois arquivos 3.1 fictícios importados pela API (coleta, entrega, entrega programada, fechado e entregue no dia seguinte, extravio com devolução, nota inexistente e emissor de fora pendentes, linha com data inválida)', require('./dados/ocorrencias_entrega')],
+  ['Ocorrências da separação: sessões e leituras recusadas por leitor dos últimos 60 dias (SAX Separação)', require('./dados/separacao_ocorrencias')],
+  ['Origem dos clientes no CRM (mídias, campanhas e eventos)', require('./dados/crm_origem')],
+  ['Clientes: crédito, históricos, trocas de vendedor e movimentos de saldo/R.M.A.', require('./dados/clientes_acoes')],
+  ['Clientes: atividades, formas de pagamento e contatos (relatório de clientes)', require('./dados/clientes_relatorio')],
+  // Antes das alterações dinâmicas de clientes, que passam clientes para a Patrícia (7) pela API (o vendedor precisa existir)
+  ['Colaboradores: cadastro completo, RH, bloqueado, primeiro acesso, senha MD5 e liberação de filial', require('./dados/colaboradores_cadastro')],
+  ['Clientes: vendedores, redes e tabelas para as alterações dinâmicas', require('./dados/clientes_alteracao')],
+  ['Fornecedores, produtos e veículos: crédito, produtos vinculados, ordens de serviço e observações', require('./dados/cadastros_acoes')],
+  ['Contas a pagar: rateio, históricos e agrupamento', require('./dados/pagar_acoes')],
+  ['Contas a receber: títulos manuais, cobrança, agrupamento, rateio e acesso restrito (Juliana)', require('./dados/receber_acoes')],
+  ['Orçamentos de compra: observações, situações e status', require('./dados/compras_acoes')],
+  ['Orçamentos de compra para a impressão: 36 itens com código no fornecedor, frete CIF e transportadora; um da empresa 2', require('./dados/compras_impressao')],
+  ['Cotações de compra: aberta com respostas parciais, pronta para gerar, aprovada com orçamentos, cancelada, prazo vencido, empresa 3; solicitações pendentes e permissão 029 da Carla', require('./dados/cotacoes')],
+  ['Solicitações de compra: aguardando (vencida, repetida, empresa 2), atendida, rejeitada, automática e duas numa cotação aberta; permissão 343 da Carla', require('./dados/solicitacoes_compra')],
+  ['Solicitações de serviço: fornecedores que já prestaram (for_serv), aguardando com anexo, repetida e não cadastrada, atendida, rejeitada, cotação mista respondida e pedido com serviço', require('./dados/solicitacoes_servico')],
+  ['Serviços (Mais ações): fornecedores vinculados pela API, notas de compra de quatro prestadores (e uma cancelada) e o Rafael só com 013.01', require('./dados/servicos_acoes')],
+  ['Vendas: observações, históricos e status', require('./dados/vendas_acoes')],
+  ['Faturamentos: NF-e autorizadas, XML e pedidos de origem', require('./dados/faturamento_acoes')],
+  ['Conciliadora (integração da empresa, contas de taxa e cartões)', require('./dados/conciliadora')],
+  ['Conciliadora: vendas no cartão e pagamentos do simulador (prévia da conciliação)', require('./dados/conciliadora_previa')],
+  ['Loja de integrações: Conciliadora ativada, Correios ligado no desktop e Mercado Livre a refatorar', require('./dados/integracoes')],
+  ['Cartões: 14 meses de vendas no cartão (CRM e BI > Financeiro > Cartões)', require('./dados/cartoes_analise')],
+  ['Serviços: 14 meses de notas de serviço com contratos mensais (CRM e BI > Vendas > Serviços)', require('./dados/servicos_analise')],
+  ['PPCP: produtos fabricados, cadastros da produção, roteiros e ordens de produção', require('./dados/ppcp')],
+  ['PPCP: horários de trabalho (comercial em uso pelas células e recursos, dois turnos sem uso e noturno 22h às 6h inativo, pela API)', require('./dados/ppcp_horarios')],
+  ['PPCP: roteiro por grupo de produtos (Esquadrias metálicas: roteiros do grupo e do produto, produtos sem roteiro e OPs)', require('./dados/ppcp_roteiro_grupo')],
+  ['PPCP: ordens de produção pela tela nova (pedidos fictícios, OP sem pedido, com pedidos, do grupo, duplicada, do gerador, apontada e encerrada)', require('./dados/ppcp_ordem_producao')],
+  ['PPCP: previsão de carregamento (pedidos de comunicação visual com projeto, dealers, OPs com a etapa CARREGAMENTO e insumos)', require('./dados/previsao_carregamento')],
+  ['Grades: uniforme com 35 variações, portão com composição e serviços, sem preço na tabela padrão, sem NCM, inativa com variação ativa, sem variação e estoque fora do estoque atual', require('./dados/grades')],
+  ['Características de grade: Estampa enviada ao site (valor com estrutura do item, valor sem uso, valor renomeado pelo desktop com variações fora da lista) na grade Camiseta estampada com modelo de nome, e Sabor sem uso (pela API)', require('./dados/caracteristicas_grade')],
+  ['Segmentação de grade: 25 meses de notas de saída das variações das grades (Pareto, curva ABC e posição no ano anterior; uma grade só vende no último ano)', require('./dados/grades_analise')],
+  ['Cadastros auxiliares de produtos: marca, grupo, categoria e unidade sem uso, marca e grupo inativos com produtos ativos, Site e Gera lote de produção, subgrupo sem grupo e a unidade CX numa grade (pela API)', require('./dados/cadastros_produto')],
+  ['Redes/grupos: logos fictícias (iniciais na cor da marca) em Rede Auto Prime e Concessionárias Vale Sul, pela API', require('./dados/redes_logo')],
+  ['Imobiliária: tipos de administração (Própria e Administrada da empresa 1, Própria da empresa 2) e imóveis usando os tipos', require('./dados/imobiliaria')],
+  ['Imobiliária: contratos de locação vencidos (4 ativos vencidos com reajuste nos imóveis, 1 inativo vencido e 1 vigente)', require('./dados/locacoes_vencidas')],
+  ['Imobiliária: faturamento de loja (3 locações com mínimo e %, meses faturados, em prévia e em aberto, 13º dobrado, abaixo do mínimo)', require('./dados/faturamento_loja')],
+  ['Imobiliária: serviços e parâmetros do faturamento das ordens de aluguel (prévia e definitivo)', require('./dados/ordens_aluguel')],
+  ['Imobiliária: ordens de repasse (salas administradas com proprietários, contratos comuns e garantidos, aluguéis pagos, extras, faturamento de loja; ordem faturada e ordem em aberto)', require('./dados/ordens_repasse')],
+  ['Imobiliária: recibos do proprietário (ordens faturadas com recibos emitidos, enviados e não emitidos, proprietária sem e-mail e ordem da empresa 2)', require('./dados/recibos_proprietario')],
+  ['Imobiliária: repasse personalizado (imóvel com duas locações no mês, faturamento de loja, res sperata, extras, NFS-e com tributos, ordem da empresa 2 e três relatórios apurados pela API)', require('./dados/repasse_personalizado')],
+  ['Imobiliária: imposto de renda (aluguéis e repasses do ano passado em 4 imóveis: desconto, I.R. retido com um mês "empresa assume", aluguel não repassado na Dimob da empresa, aluguel pago em duas parcelas; ordens IRPF de 2 anos e da empresa 2, movimento gerado pela API)', require('./dados/imposto_renda')],
+  ['Imobiliária: recebimentos por imóvel (juros e multa no aluguel pago com atraso e não repassado, título pendente em cartório; os demais casos vêm das ordens de repasse)', require('./dados/recebimentos_imovel')],
+  ['Imobiliária: reajuste anual de aluguel (índices demo com 12 meses, 7 contratos com aniversário no mês, reajuste em prévia, em aberto e definitivo)', require('./dados/reajuste_aluguel')],
+  ['Atividades e profissões: usadas por clientes e fornecedor, CNAE da empresa, inativa e sem uso', require('./dados/atividades')],
+  ['Aniversariantes: nascimento/fundação de clientes, contatos e sócios (hoje, semana, virada do ano, sem data)', require('./dados/aniversariantes')],
+  ['Níveis de margem e margens adicionais: LBV por tabela, produtos com nível, margem ligada a produto e inativas', require('./dados/margens_niveis')],
+  ['Tabelas de preços: base com reajuste, inativas, níveis, preços, promoções, colaboradora liberada e pedidos', require('./dados/tabelas_precos')],
+  ['Cadastro de transações: regras de CFOP de exemplo e transações com faturar automático, transferência com entrada na empresa 2, permuta, custo personalizado e complemento de ICMS ST, CFOP relacional (com relação sem regra, conflito e repetido, como o desktop deixa) e venda de serviços com grupos aceitos (pela API)', require('./dados/transacoes_cadastro')],
+  ['Desbloqueio de produtos: transações que bloqueiam, notas de entrada pela API, margens, indexado, caixa e composto', require('./dados/precos_desbloqueio')],
+  ['Reajuste de preços: caixa com código de unidade, margem em outra tabela, promoções marcadas e nível', require('./dados/precos_reajuste')],
+  ['Caixa/balcão: contas dos colaboradores, sessões abertas, fechadas e encerradas pela API (baixas no caixa, transferências, estornos)', require('./dados/caixa_balcao')],
+  ['Baixa de recebimentos com todas as espécies: contas Pix, cartão parcelado, planos de juros, permissões e baixas de exemplo (dinheiro, cheque, cartão, crédito, Pix, parcial, estorno)', require('./dados/baixa_especies')],
+  ['Contas a receber, alteração dinâmica: títulos da Juliana (manuais pela API, de nota com comissão e uma paga, descontado, em remessa, com rateio, agrupado, sem vencimento, empresa 2), módulo Projeto liberado; Juliana com 153.01 sem 153.02 e Marcos sem a 153', require('./dados/receber_alteracao')],
+  ['Tabela Camex: versão da tabela, itens manuais (um alterado) e produtos importados com NCM da lista', require('./dados/camex')],
+  ['Conciliação bancária: extrato OFX do BB (sugestões, diferenças, Pix iguais, regra) e Open Finance simulado do Itaú', require('./dados/conciliacao_bancaria')],
+  ['Conciliação bancária, aba Saldos: Bradesco com dois OFX e buraco, saldo à mão, data trocada, valor diferente, ignorada e cheque sem compensar; Itaú com saldo do Open Finance e transação pendente', require('./dados/conciliacao_saldos')],
+  ['Conciliação marketplace (Mercado Livre): conta cadastrada à mão com parâmetros por tipo (pela API), pedidos com PEDIDO_PARCEIRO_PRECODE, notas e títulos (simples, desconto, parcelamento, 2 parcelas, devolvida, devolução parcial, diferença, Full sem título, já baixada) e o relatório fictício em português demo/reserve-release-9876543210-manual-demo.xlsx para importar', require('./dados/conciliacao_marketplace')],
+  ['Comissão marketplace: pedidos do Mercado Livre e do Casa & Obra (fictícios) com nota, comissões pela regra e pela planilha do desktop e movimento da planilha importada na web (cupom já no desconto, frete a pagar, prejuízo e um sem comissões)', require('./dados/comissao_marketplace')],
+  ['DRE Gerencial: modelo com variáveis digitadas e base do %, valores digitados, títulos com juros/desconto, devolução de venda e acesso da Juliana', require('./dados/dre')],
+  ['Lotes e séries: controle por lote e série, tinta com lote vencido e a vencer, argamassa sem validade, rejunte com divergência e furadeira por série (notas pela API)', require('./dados/lotes_series')],
+  ['Ajuste de empenho (PPCP): OP aberta com ajuste parcial (perda apontada com baixa, tinta com lote, perda no ajuste para a sucata, componente incluído; excluir o componente com baixa → 409) e OP encerrada depois do ajuste; Rafael só consulta (1038.01) (pela API)', require('./dados/ppcp_empenho')],
+  ['Acertos de estoque: entrada por inventário, saída por avaria, bloco por milheiro e unidade, tinta e argamassa com lote, acerto pela grade e um estornado (pela API)', require('./dados/acertos_estoque')],
+  ['Transferências entre setores: em aberto (simples, com saldo insuficiente e com lote), efetuadas, cancelada, estornada, com OP e com pedido (pela API); Carla só consulta (053.01)', require('./dados/transferencias_setores')],
+  ['Lotes de montagem: abertos (com pedido, alterado, da empresa 2), finalizado, reaberto e com produção parcial (pela API), automático do faturamento sem setor, automático de rotina (oculto na listagem); Carla só consulta (063.01)', require('./dados/lotes_montagem')],
+  ['Necessidades de montagem: produtos acabados NMO-01 a NMO-03 com estrutura, pedidos no Depósito (estoque consumido pela previsão, item com composição personalizada, item já em lote aberto, faturado em parte, orçamento e pedido da Loja); Carla só consulta (335.01)', require('./dados/necessidade_montagem')],
+  ['Requisições: em aberto, aguardando entrada de saldo, saldo insuficiente, com pedido, efetuadas (uma com lote), estornada, cancelada e uma pelo aplicativo do Rafael para a Juliana (pela API); Rafael só baixa da Loja', require('./dados/requisicoes')],
+  ['Necessidade de compra: 15 produtos NEC-01 a NEC-15 (consumo regular, abaixo do mínimo, máximo, caixa com 12, barra inteira, fio fracionável, lote econômico, pedido a receber, pedidos de venda antigos, sobra no Depósito externo, solicitação aguardando, prazo pelo histórico e pelo cadastro); Carla só consulta (060.01)', require('./dados/necessidade_compra')],
+  ['Solicitações em compra: aguardando, em compra pela cotação e por vínculo direto, pedido com previsão, faturamento parcial, atendida pela nota e pedidos cancelados pelo desktop e pela web', require('./dados/solicitacoes_em_compra')],
+  ['Cartões corporativos: Visa Empresarial (titular e adicional com limite) e Mastercard Viagens (comprovante obrigatório, bloqueia acima do limite); compras à vista e parceladas, fatura anterior fechada e paga em parte com o saldo levado, juros/IOF, estorno, anuidade pela conferência do OFX e título do desktop capturado (pela API); Rafael sem 1035.10', require('./dados/cartoes_corporativos')],
+  ['Pagamentos por remessa: conta Sicredi com convênio, fornecedores com PIX/TED/crédito, remessa com retorno (agendado, pago, recusado), aguardando liberação, cancelamento e pendentes', require('./dados/pagamento_remessa')],
+  ['Financeiro > Cadastros: cotações de sucata, despesas de viagem (uma em solicitação), índices financeiros (IGP-M em títulos), feriados (um do Pedagógico) e redes e bandeiras (uma num cartão)', require('./dados/financeiro_cadastros')],
+  ['Etiquetas: pedidos com volumes e transportadora, um sem volumes, caixas da separação (uma faturada), NF-e com volumes e rastreio (uma sem volumes), modelo copiado dos Correios e emissões; Carla só 322.01', require('./dados/etiquetas')],
+  ['Avaliação de fornecedores (IQF): avaliação ligada, grupos nas categorias, 63 pedidos com nota de 8 fornecedores (A, dois B, dois C, D, em observação e eliminatório por fraude), conferências, devolução, cotações, notas manuais, ocorrências e recálculo pela API', require('./dados/avaliacao_fornecedores')],
+  ['Conferência do recebimento: pedido da Norte Paraná a conferir (caixa com 12 pelo código do fornecedor, lote e série), Ferragens Âncora em parte pelo Marcos no aplicativo com avaria e foto, Hidrotec com leitura fora do pedido e Cimentex encerrado com falta; Marcos com 028.09 sem 028.10 (pela API)', require('./dados/conferencia_recebimento')],
+  ['Teste dourado dos impostos: empresas 11–13 em SP (normal, Simples, desconto implícito), clientes 9001–9008 e produtos 9001–9010 inativos, regras de ICMS/ST/DIFAL/FCP/IPI/PIS/COFINS/IBS/CBS e nota de origem 99001', require('./dados/fiscal_dourado')],
+  ['Atividades do projeto: duas obras com atividades concluídas, em andamento (uma com o fim estimado vencido) e não iniciadas, tipos de atividade, uma alterada e uma usada num título a receber (pela API)', require('./dados/projeto_atividades')],
+  ['ProJuris (simulador): integração da empresa 1, códigos do ProJuris nos cadastros, unidades, clientes e títulos sincronizados, baixa enviada, parcial na fila, títulos com erro (transferência sem tipo ligado) e diferenças na conferência', require('./dados/projuris')],
+  ['XKEYchat (simulador): integração da empresa 1, webhook, atendente/carteira no vendedor, clientes que não aceitam WhatsApp, modelos de carta (texto e aprovado), cobrança automática na web e envios (enviados, falha, bloqueados, na fila, cancelado)', require('./dados/xkeychat')],
+  ['Modelos de carta de cobrança: e-mail com repetição dos títulos (alterado), WhatsApp texto sem uso, modelo de mensagem do XKEYchat, e-mail da empresa 2; cotação aberta da empresa 1 enviada ao fornecedor pelo XKEYchat', require('./dados/modelos_carta')],
+  ['Contratos de venda: vigente aprovado com títulos (um pago) e assinado, vencendo, vencido e renovado com reajuste, vencido não renovado, cancelado com motivo e multa, adendo, reajustado, quinzenal, trimestral convertido em pedido, reprovado, aguardando assinatura (simulador) e em aberto (pela API)', require('./dados/contratos')],
+  ['Modelos de documentos: contrato (padrão, alterado: versão 2), orçamento da empresa 1 (padrão, liberado para todos), pedido liberado a um vendedor, pedido inativo um modelo HTML do desktop (config_impressao PV) importado com marcadores a revisar, ordem de serviço (com produto do cliente e check-lists na OS do demo), devolução e um modelo HTML de OS do desktop (pela API)', require('./dados/modelos_documentos')],
+  ['Setores de estoque e classificações fiscais: setores com as marcações do desktop (site, dropship, BI, lote de produção), de outra empresa, inativo e sem uso (dados/base.js); NCMs vencida, sem descrição e usada por regra de IPI', require('./dados/setores_ncm')],
+  ['Seguradoras (uma alterada, uma sem CNPJ), tipos de serviços da LC 116 (um alterado, dois em serviços) e regras de desconto (geral, condicional, específicas, não aplicável, encerrada e por empresa: só a 1, só a 2 e as duas); Rafael (empresa 1) e Carla (empresa 2) só consultam (487.01) (pela API)', require('./dados/cadastros_vendas_auxiliares')],
+  ['Departamentos: cores, um inativo, um sem cor, um alterado pela API e colaboradores vinculados', require('./dados/departamentos')],
+  ['Preço de venda no orçamento: clientes com desconto (10, com desconto do produto 1), com acréscimo e fator (11) e com 3% (12), promoção da argamassa com preço mínimo, liberação do supervisor ligada e o Marcos lançando orçamentos sem 017.14/017.36/017.61', require('./dados/precos_venda')],
+  ['Orçamento de venda, itens M: orçamento com dois anexos (PDF e PNG fictícios), orçamento de bonificação (anexo obrigatório) sem anexo, PDF no e-mail na empresa 1, "Perguntar" para preços e custos e custos/preço mudados para a atualização (pela API)', require('./dados/orcamento_itens_m')],
+  ['Endereçamento: áreas (uma exige mínimo e máximo, uma da empresa 2, uma inativa com filhos ativos), setores, endereços com seta, inativo e sem produtos, produtos com endereço principal (o cimento no A1-2 e no G2-01), vínculo antigo sem mínimo e máximo, reposições pendentes e finalizada; Rafael só consulta (1039.01, 1040.01, 1041.01) (pela API)', require('./dados/enderecamento')],
+  ['Magento 2 (simulador): integração da empresa 1 por token Bearer (gravada em duas vezes, conexão testada), de-para de pagamento (cartão Pagar.me e Mercado Pago, PIX e boleto; um método da loja sem de-para) e a empresa 2 por OAuth 1.0a, desligada (pela API); pedidos importados da loja simulada pela API (pedidos, orçamentos, cancelados, com erro e com pendência)', require('./dados/magento2')],
+  ['Xkey Marketplace (simulador): canais de venda (quatro ativos e um inativo), integração da empresa 1 ligada e processada pelo SAX Web (gravada em duas vezes: setores, vendedores por canal, canais e faturamento por canal; conexão testada) e a empresa 2 como o desktop deixa (desligada, acesso nas colunas do desktop, fotos por FTP); anúncios dos SKUs do simulador, intermediadores por canal e pedidos importados pela API (aprovados, cancelados, repetido, SKU inexistente e SKU repetido no cadastro) e a fila enviada (pela API)', require('./dados/xkey_marketplace')],
+  ['Gerenciador de comissões: comissões por faturamento e por parcela da Patrícia (liberadas, liberada à mão, bloqueada, devolução e duas pagas pela API em dois títulos a pagar) e do Sérgio (indicação sem fornecedor/plano da comissão); Patrícia sem a 072.02 e Rafael sem a 072.04 (pela API)', require('./dados/comissoes')],
+  ['Reativação de clientes: clientes em cada faixa de dias sem comprar, nunca compraram, só nota cancelada, só entrada, só data futura, só na empresa 2, reativado, bloqueado e prospect; Rafael (carteira, com valores) e Juliana (todos, sem valores e sem 477.02)', require('./dados/reativacao')],
+  ['Projetos (cadastro completo): status de projeto, um em uso com interessados, clientes vinculados, cidades, planejamento e textos (alterado), um sem movimento (excluível) e um com justificativa em RTF e interessado repetido como o desktop deixa (pela API)', require('./dados/projetos')],
+  ['Clientes: condições comerciais, padrões, dados pessoais, referências, Serasa, produção e e-commerce', require('./dados/clientes_complementares')],
+  ['Clientes: fotos, anexos (um só no computador) e produtos que o cliente possui (um usado em OS)', require('./dados/clientes_arquivos')],
+  ['Clientes, listas do desktop: sócios com escritório/contador e restrições, avalistas, especialidades, descontos por produto (cliente em uso), inscrições estaduais e municipais adicionais e transação/série nas empresas 1 e 2', require('./dados/clientes_listas')],
+  ['Marcas de produto: fotos (logotipo e materiais desenhados por código) da Tintas Aurora e da Hidrotec', require('./dados/marcas_fotos')],
+  ['Produtos > Alterar item na engenharia: eletrodo E7018 (novo componente), E6013 3,25 mm sem custo (recusa) e kit de solda com o eletrodo trocado pela API (histórico)', require('./dados/produtos_troca_componente')],
+  ['Produtos: anexos (um gravado como o desktop, dois pela API com a descrição trocada) e cimento e bloco de concreto destacados na listagem (pela API)', require('./dados/produtos_anexos_destaque')],
+  ['Produtos: seções do cadastro do menu de contexto — cimento com local por setor (duas trocas no Depósito, histórico), estoque mínimo por setor, códigos extras, comissão de montagem nas duas empresas e cimento/argamassa na classificação 02.01 (pela API)', require('./dados/produtos_secoes_cadastro')],
+  ['Produtos locados: transações de locação (com e sem o controle, e de venda), equipamentos por série e notas como o desktop grava (locados recentes e há mais de um ano, devolvido, retorno sem registro, locada de novo, devolução por nota cancelada, vendido, nota cancelada e empresa 2)', require('./dados/produtos_locados')],
+  ['Documentos fiscais recebidos (simulador da SEFAZ): empresa 1 com certificado A1 fictício processada pela web (NF-e resumidas, completas e cancelada; CT-e e um cancelado; ciência, confirmação com XML, desconhecimento, operação não realizada e CT-e em desacordo pela API); empresa 2 no desktop com certificado vencendo em 20 dias; empresa 3 com a Qive ativa', require('./dados/documentos_recebidos')],
+  ['Vendas, custos e lucros: preço de tabela nos itens de venda (no preço, 5%, 10% e 15% acima do vendido) para o lucro esperado e o que deixou de ganhar no desconto', require('./dados/vendas_custos_lucros')],
+  ['Cobrança registrada (Sicoob simulado): tipo "Boleto Sicoob" com convênio ativo pela API (certificado fictício, nosso número pelo SAX Web), títulos lançados pela API registrados pela varredura, um rejeitado por CEP incompleto, prorrogação, baixa só do boleto e dois pagos (um via Pix) baixados pela conferência com tarifa', require('./dados/cobranca_bancaria')],
+];
+
+(async () => {
+  const ctx = { avisos: [], contagem: {} };
+  const [vazio] = await u.sql(`SELECT COUNT(*) qtd FROM ${u.T('publico', 'cad_vend')}`);
+  if (vazio.qtd > 0) {
+    console.error('Os bancos demo já têm dados. Recrie-os antes (demo/criar_bancos.sh, depois demo/subir.sh) ou use demo/recriar.sh.');
+    process.exit(1);
+  }
+  // Históricos de uma geração anterior: os bancos demo_* estavam sem ser recriados desde 28/10 (o DROP DATABASE do
+  // criar_bancos.sh falhava sem parar o script; agora ele confere), e o histórico antigo aparecia nos registros novos
+  // de mesmo código. Apaga o log de alterações (e o resumo do desktop e o histórico de status) antes de gerar.
+  for (const tabela of ['log_alteracao', 'log', 'log_status']) {
+    await u.sql(`DELETE FROM ${u.T('xlog', tabela)}`).catch(() => {});
+  }
+  for (const [nome, etapa] of ETAPAS) {
+    process.stdout.write(`- ${nome}... `);
+    if (nome.startsWith('Base')) { await etapa.gerar(ctx); await u.prepararApi(); } else await etapa.gerar(ctx);
+    console.log('ok');
+  }
+  console.log('\nRegistros gerados por tela:');
+  for (const [tela, qtd] of Object.entries(ctx.contagem)) console.log(`  ${tela.padEnd(28)} ${qtd}`);
+  const [log] = await u.sql(`SELECT COUNT(*) qtd, SUM(ACAO = 'A') alteracoes FROM ${u.T('xlog', 'log_alteracao')}`).catch(() => [{}]);
+  if (log && log.qtd !== undefined) console.log(`  ${'log de alterações'.padEnd(28)} ${log.qtd} (${log.alteracoes || 0} alterações)`);
+  if (ctx.avisos.length || u.falhas.length) {
+    console.log('\nAvisos:');
+    [...ctx.avisos, ...u.falhas].forEach((a) => console.log('  ! ' + a));
+  }
+  await u.fechar();
+})().catch(async (e) => {
+  console.error('\nFALHOU: ' + (e.stack || e.message));
+  await u.fechar();
+  process.exit(1);
+});

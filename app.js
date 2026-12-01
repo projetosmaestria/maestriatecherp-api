@@ -1,0 +1,90 @@
+(async () => {
+    const fs = require('fs')
+    const https = require('https')
+    const express = require("express");
+    const moment = require("moment");
+    // Desativa os avisos de descontinuação do Moment ao tratar datas no formato legado
+    moment.suppressDeprecationWarnings = true;
+    require("dotenv-safe").config({ allowEmptyValues: true });
+
+    // Com várias empresas na mesma API, um erro não tratado (ex.: banco de um cliente fora do ar)
+    // não pode derrubar o processo e deixar todas as empresas sem acesso
+    if (process.env.MULTI_EMPRESA !== 'N') {
+        process.on('unhandledRejection', (erro) => {
+            console.error('[API] Erro não tratado:', erro && erro.message ? erro.message : erro);
+        });
+    }
+
+    let app = express();
+    const port = process.env.PORT;
+    const bodyParser = require('body-parser')
+
+    const { exec } = require("child_process");
+
+    // app.use(bodyParser.json());
+    app.use(bodyParser.json({limit: '50mb'}));
+    app.use(bodyParser.urlencoded({limit: '50mb', extended: true}));
+
+    var cors = require('cors');
+    // CORS_ORIGENS: domínios do front liberados, separados por vírgula (vazio = qualquer origem)
+    const origens = String(process.env.CORS_ORIGENS || '').split(',').map((o) => o.trim()).filter(Boolean);
+    app.use(cors({ origin: origens.length ? origens : '*' }));
+
+    // Empresa (banco) de cada requisição: JWT, /cnpj/<cnpj>/... ou header x-empresa (ver middlewares/identificar_empresa.js)
+    app.use(require('./middlewares/identificar_empresa'));
+
+    const endpoints = require('./endpoints')
+
+    app = endpoints(app)
+
+    if (process.env.NODE_ENV !== 'test') {
+        if(process.env.MODE == 'HTTPS'){
+            var options = {
+                key: fs.readFileSync(process.env.SSL_KEY),
+                cert: fs.readFileSync(process.env.SSL_CERT),
+            };
+
+            https.createServer(options, app).listen(port, function(){
+                console.log(`Api rodando em https://localhost:${process.env.PORT}`);
+            });
+        }else{
+            app.listen(process.env.PORT, "0.0.0.0", () => {
+                console.log(`Api rodando em http://localhost:${process.env.PORT}`);
+            });
+        }
+        
+        // Inicializa rotinas agendadas (cron)
+        const openFinanceCron = require('./services/financeiro/open_finance_cron');
+        openFinanceCron.iniciarCron();
+        require('./services/financeiro/conciliadora/aviso_cron').iniciarCron();
+        require('./services/financeiro/alcada/cron').iniciarCron();
+        require('./services/financeiro/remessa_pagamento/cron').iniciarCron();
+        // Cobrança registrada (boletos pela API do banco): só com COBRANCA_BANCARIA_AGENDADO=S (services/financeiro/cobranca_bancaria/cron.js)
+        require('./services/financeiro/cobranca_bancaria/cron').iniciarCron();
+        require('./services/compras/solicitacao_aviso_cron').iniciarCron();
+        require('./services/compras/avaliacao_fornecedor/cron').iniciarCron();
+        // Cartões corporativos: compras pelos títulos com o tipo de pagamento do cartão (services/financeiro/cartao_corporativo/cron.js)
+        require('./services/financeiro/cartao_corporativo/cron').iniciarCron();
+        // ProJuris: só com PROJURIS_AGENDADO=S (services/financeiro/projuris/cron.js)
+        require('./services/financeiro/projuris/cron').iniciarCron();
+        // XKEYchat (fila de envios e cobrança automática): só com XKEYCHAT_AGENDADO=S (services/integracao/xkeychat_cron.js)
+        require('./services/integracao/xkeychat_cron').iniciarCron();
+        // Magento 2: só com MAGENTO2_AGENDADO=S (services/integracao/magento2/cron.js: pedidos a cada 5 min)
+        require('./services/integracao/magento2/cron').iniciarCron();
+        // Xkey Marketplace (Plug4Market): só com PLUG4MARKET_AGENDADO=S (services/integracao/plug4market/cron.js)
+        require('./services/integracao/plug4market/cron').iniciarCron();
+        // Documentos fiscais recebidos (Distribuição DF-e e avisos): só com DFE_AGENDADO=S (services/fiscal/dfe/cron.js)
+        require('./services/fiscal/dfe/cron').iniciarCron();
+        // Módulos contratados à parte: rotinas que cada módulo declara, só com a trava do servidor ligada (utils/modulos_rotinas.js)
+        require('./utils/modulos_rotinas').iniciarRotinas();
+        
+    }
+
+    const swaggerUi = require('swagger-ui-express')
+    const swaggerFile = require('./swagger_output.json')
+
+    app.use('/doc', swaggerUi.serve, swaggerUi.setup(swaggerFile))
+    require('./endpoints')(app)
+
+    module.exports = app;
+})();

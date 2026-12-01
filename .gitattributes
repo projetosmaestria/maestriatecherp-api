@@ -1,0 +1,5 @@
+# O git não converte quebras de linha: cada arquivo fica como foi gravado (há arquivos CRLF e LF no projeto).
+* -text
+# Cada script novo acrescenta uma linha na tabela do README: quando dois ramos acrescentam no mesmo lugar, o git mantém
+# as linhas dos dois em vez de abrir conflito (em 23/11/2026 foi o arquivo que mais conflitou ao juntar os ramos).
+scripts_banco/README.md -text merge=union

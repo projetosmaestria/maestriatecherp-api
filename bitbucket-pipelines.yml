@@ -1,0 +1,21 @@
+# Verificação automática da API: roda a suíte de testes em todo pull request e em cada envio ao master.
+# Os testes não precisam de banco nem de .env (modelos simulados). Integração e dourado rodam à parte, com banco.
+image: node:20
+
+definitions:
+  steps:
+    - step: &testes
+        name: Testes da API (jest)
+        caches:
+          - node
+        script:
+          - npm ci
+          - npm test
+
+pipelines:
+  pull-requests:
+    '**':
+      - step: *testes
+  branches:
+    master:
+      - step: *testes

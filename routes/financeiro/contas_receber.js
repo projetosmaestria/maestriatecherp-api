@@ -1,0 +1,146 @@
+var express = require('express');
+var router = express.Router();
+var verificarjwt = require("../../middlewares/verificarjwt");
+var contas_receber = require("../../controllers/financeiro/contas_receber");
+var acoes = require("../../controllers/financeiro/contas_receber_acoes");
+var vinculoProjuris = require("../../controllers/financeiro/contas_receber_projuris");
+var alteracao = require("../../controllers/financeiro/contas_receber_alteracao");
+
+/* GET Contas Receber */
+router.get('/', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Lista os títulos de contas a receber (tabela ct_receb), com cliente, empresa, vendedor e nota de origem.<br><br>
+            Filtros opcionais e combináveis (AND). <b>Exemplo</b>: pendentes da empresa 1 vencendo em julho/2026: <code>GET /contas_receber?filial=1&data_inicial=2026-07-01&data_final=2026-07-31</code><br>
+            <code>avancado</code> (JSON do filtro avançado, catálogo em <code>GET /contas_receber/filtros</code>; 422 se inválido), <code>somente_total=1</code> (só a contagem) e
+            <code>colunas=a,b</code> (colunas escolhidas na grid, devolvidas como <code>col_&lt;chave&gt;</code>).<br><br><b>Visibilidade (como o SAX desktop):</b> supervisor e acesso restrito veem tudo. Os demais precisam da 102.01 (sem ela, 403);
+            sem a 102.14 veem só os títulos em que são o vendedor; com a 102.14 e sem a 102.39, os dos vendedores do mesmo departamento; com as duas, todos.
+            Com 141.07 e 154.01 veem todos os títulos; só com 141.07, os gerados por faturamento; só com 154.01, os lançados à mão; sem as duas, nenhum.
+            Com a 142.04, os títulos já baixados nunca aparecem. Só as empresas liberadas em Colaboradores &gt; Liberação de filial.` */
+        /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular (paginação). Padrão: 0.', example: 0 } */
+        /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima de registros. Padrão: 100. -1 traz todos.', example: 100 } */
+        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'JSON [{campo, ordem}]. Campos: codigo, documento, parcela, num_bloqueto, vencimento, valor, data_lancamento, data_pagamento, filial, cliente, situacao ou uma coluna escolhida. Padrão: vencimento asc.' } */
+        /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'pendentes (padrão: sem valor recebido e fora de perdido/caução/cartório, como o desktop), recebidos, todos, caucao, cartorio ou perdidos.', example: 'pendentes' } */
+        /* #swagger.parameters['agrupamento'] = { in: 'query', type: 'string', description: 'gerado (não agrupados em outro título, como o desktop), originadores (agrupados/desmembrados em outro) ou vazio (todos).', example: 'gerado' } */
+        /* #swagger.parameters['tipo_data'] = { in: 'query', type: 'string', description: 'Campo do período: vencimento (padrão), lancamento ou recebimento.', example: 'vencimento' } */
+        /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', example: '2026-07-01' } */
+        /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date', example: '2026-07-31' } */
+        /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', description: 'Empresa (só as liberadas; outra responde 403).', example: 1 } */
+        /* #swagger.parameters['cliente'] = { in: 'query', type: 'string', example: 340 } */
+        /* #swagger.parameters['vendedor'] = { in: 'query', type: 'string', description: 'Vendedor do título ou um dos vendedores da nota de origem (vend_nf). Não contorna a visibilidade.', example: 12 } */
+        /* #swagger.parameters['plano_financeiro'] = { in: 'query', type: 'integer' } */
+        /* #swagger.parameters['centro_custo'] = { in: 'query', type: 'integer' } */
+        /* #swagger.parameters['tipo_recebimento'] = { in: 'query', type: 'integer' } */
+        /* #swagger.parameters['competencia'] = { in: 'query', type: 'string', description: 'MM/AAAA (aceita também MMAAAA e AAAA-MM).', example: '07/2026' } */
+        /* #swagger.parameters['projeto'] = { in: 'query', type: 'integer' } */
+        /* #swagger.parameters['id_atividade'] = { in: 'query', type: 'integer' } */
+        /* #swagger.parameters['chave_mvto'] = { in: 'query', type: 'integer', description: 'Código da nota (cad_nf) de origem.' } */
+        /* #swagger.parameters['incluir_transferencias'] = { in: 'query', type: 'string', description: 'S inclui os títulos de plano financeiro fora do resultado (transferências).', example: 'S' } */
+        /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Documento, bloqueto, histórico, nome/apelido/CPF-CNPJ do cliente, código ou valor (ex.: 1.234,56). Termine com . , + - * ou aspas para buscar pelo código exato.' } */
+    contas_receber.index(req, res);
+});
+
+/* Catálogo do filtro avançado (campos, operadores, opções e filtros prontos) */
+router.get('/filtros', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    contas_receber.filtros(req, res);
+});
+
+/* Alteração dinâmica dos recebimentos (controllers/financeiro/contas_receber_alteracao.js; desktop: AlteraTipoRecPag.pas, 153) */
+router.post('/alteracao_dinamica/previa', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Prévia da alteração dinâmica (153.01): de → para por título, ignorados com o motivo, selos (nota fiscal, enviado ao banco, descontado, rateio, cartório, caução, protesto, perdido, contrato) e avisos.<br>
+            Corpo: <code>{ selecao: { codigos: [..] } | { filtros: { ...parâmetros de GET /contas_receber, inclusive avancado } }, alteracoes: { tipo_recebimento, plano_financeiro, centro_custo (0 = limpar), vendedor,
+            projeto: { id_projeto (0 = limpar), id_atividade }, vencimento: { modo: dias|meses|data, valor } }, offset, limit (-1 = todos, até 500), somente: alterar|ignorados }</code>.<br>
+            Devolve <code>esperado</code> (códigos que serão alterados), que vai de volta na gravação. Até 500 títulos (mais: 422). Código inválido ou inativo: 422 com a lista. Título fora da visibilidade ou de empresa não liberada: 404.<br>
+            Só títulos em aberto; baixados, agrupados e de repasse ficam ignorados. Título de nota: vencimento 141.03, plano 141.04, tipo 141.05 e vendedor 153.02. Descontado: tipo, plano e vendedor fixos. Enviado ao banco: tipo e vencimento fixos. Com rateio: plano, centro e projeto pelo Ratear.` */
+    alteracao.previa(req, res);
+});
+router.post('/alteracao_dinamica', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Grava a alteração dinâmica (153.01) numa transação única: o mesmo corpo da prévia mais <code>esperado</code> (obrigatório, da prévia; sem ele: 422).
+            Os títulos são lidos de novo com trava; se algum mudou desde a prévia (baixado, agrupado, alterado ou incluído por outro usuário): 409 com a lista e nada é gravado.
+            O acréscimo não é alterado. Ao trocar o vendedor, a comissão ainda não paga do título (comis_pgto) passa para o vendedor novo. Auditoria por título e resumo no log do desktop.` */
+    alteracao.efetivar(req, res);
+});
+
+/* GET Verificar permissão antes de redirecionar (telas antigas) */
+router.get('/permissao/:acao', verificarjwt, (req, res) => {
+    contas_receber.verificarPermissaoAcao(req, res);
+});
+
+/* Vínculo ProJuris do título (Mais ações; controllers/financeiro/contas_receber_projuris.js) */
+router.get('/:id/projuris', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Vínculo do título com o ProJuris (título e parcela, data da baixa enviada, pendência na fila e a parcela como está no ProJuris). Visibilidade do contas a receber (102.01).' */
+	vinculoProjuris.obter(req, res);
+});
+router.put('/:id/projuris', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Liga ou corrige o vínculo com o ProJuris: { projuris_id, parcela_projuris_id } (102.38 - Alterar Projuris). Com a integração ligada, confere a parcela no ProJuris (422 se não existir); parcela já ligada a outro título: 409.' */
+	vinculoProjuris.salvar(req, res);
+});
+router.delete('/:id/projuris', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Desliga o título do ProJuris (102.38): apaga o vínculo e a pendência dele na fila.' */
+	vinculoProjuris.excluir(req, res);
+});
+
+/* Prévia e "Mais ações" da listagem (controllers/financeiro/contas_receber_acoes.js) */
+router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
+router.get('/:id/baixa', verificarjwt, (req, res) => acoes.baixa(req, res));
+router.get('/:id/agrupamento', verificarjwt, (req, res) => acoes.agrupamento(req, res));
+router.get('/:id/rateios', verificarjwt, (req, res) => acoes.rateios(req, res));
+router.put('/:id/rateios', verificarjwt, (req, res) => acoes.salvarRateios(req, res));
+router.get('/:id/historico_cobranca', verificarjwt, (req, res) => acoes.historicoCobranca(req, res));
+router.post('/:id/historico_cobranca', verificarjwt, (req, res) => acoes.incluirHistoricoCobranca(req, res));
+router.delete('/:id/historico_cobranca/:hist', verificarjwt, (req, res) => acoes.excluirHistoricoCobranca(req, res));
+router.post('/:id/duplicar', verificarjwt, (req, res) => acoes.duplicar(req, res));
+router.get('/:id/recibo', verificarjwt, (req, res) => acoes.recibo(req, res));
+
+/* GET Contas Receber (por ID) */
+router.get('/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Um título com empresa, cliente, vendedor, série, tipo de recebimento, plano financeiro, centro de custo, projeto, atividade e nota de origem,
+            e <code>edicao</code> (bloqueio total e campos travados para o usuário, com o motivo). Título fora da visibilidade ou de empresa não liberada: 404.<br><br><b>Visibilidade (como o SAX desktop):</b> supervisor e acesso restrito veem tudo. Os demais precisam da 102.01 (sem ela, 403);
+            sem a 102.14 veem só os títulos em que são o vendedor; com a 102.14 e sem a 102.39, os dos vendedores do mesmo departamento; com as duas, todos.
+            Com 141.07 e 154.01 veem todos os títulos; só com 141.07, os gerados por faturamento; só com 154.01, os lançados à mão; sem as duas, nenhum.
+            Com a 142.04, os títulos já baixados nunca aparecem. Só as empresas liberadas em Colaboradores &gt; Liberação de filial.` */
+    contas_receber.read(req, res);
+});
+
+/* PUT Contas Receber */
+router.put('/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Altera um título (102.03). Só os campos da tela: filial, documento, cliente, vendedor, valor, vencimento, historico, plano_financeiro, centro_custo, serie,
+            tipo_recebimento, competencia (MM/AAAA), data_lancamento (102.13), num_bloqueto, desconto, juros, acrescimo, id_projeto, id_atividade, desconto_pontualidade, prazo_pontualidade e provisao.
+            Valor pago, data de pagamento e caixa só pela rota /baixa_titulos. Título baixado: só histórico (142.01) e competência (142.03). Título de faturamento: campos pelo 141.
+            Agrupado, descontado e baixado ou de repasse: 409. Campo travado: 403 (permissão) ou 422 (regra). Validação: 422 com a lista.` */
+    contas_receber.update(req, res);
+});
+
+/* POST Contas Receber */
+router.post('/', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Inclui um título (102.02), sempre em aberto. Obrigatórios: filial, cliente, documento, vendedor, valor, vencimento, tipo_recebimento, plano_financeiro e
+            competencia (padrão: mês atual); centro_custo quando o parâmetro da empresa CENTRO_CUSTO_OBRIGATORIO = S; serie opcional; bloqueto sem repetição no mesmo banco e cedente;
+            data_lancamento diferente de hoje só com 102.13. Aceita também chave_mvto e parcela. Validação: 422 com a lista.` */
+    contas_receber.create(req, res);
+});
+
+/* DELETE Contas Receber */
+router.delete('/:id', verificarjwt, async (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Exclui um ou mais títulos (102.04; códigos separados por vírgula). Tudo ou nada: 409 com os títulos que impedem (recebido, com lançamento de baixa,
+            agrupamento, faturamento não rejeitado, descontado, repasse, transação, cartão, comissão paga) — o caminho é estornar a baixa. Auditoria de cada título excluído.` */
+    contas_receber.delete(req, res);
+});
+
+module.exports = router;

@@ -1,0 +1,200 @@
+/*
+ * Modelos prontos de etiqueta (SISTEMA = 'S'), iguais em todos os clientes. O cliente não altera: usa como estão (pode
+ * marcar como padrão, inativar e calibrar o ajuste X/Y) ou copia e ajusta a cópia.
+ *
+ * A semente SQL (scripts_banco/script_etiquetas.sql, seção "Modelos prontos") é gerada a partir deste arquivo por
+ * `node scripts/gerar_semente_etiquetas.js` — ao mudar um modelo aqui, rode o gerador e reaplique o script (o teste
+ * test/etiquetas/semente.test.js falha se os dois ficarem diferentes).
+ *
+ * Mídia principal: rolo dos Correios 106,36 × 138,11 mm (resposta P2 da análise).
+ */
+const gabaritos = require('./gabaritos');
+
+const t = (id, x, y, largura, altura, texto, o = {}) => ({ id, tipo: 'texto', x, y, largura, altura, texto, fonte: 'sans', tamanho: 9, ajuste: 'quebrar', ...o });
+const linha = (id, x, y, largura, altura = 0, espessura = 0.3) => ({ id, tipo: 'linha', x, y, largura, altura, espessura });
+const barras = (id, x, y, largura, altura, valor, o = {}) => ({ id, tipo: 'barras', x, y, largura, altura, valor, simbologia: 'code128', mostrar_texto: true, tamanho_texto: 8, ...o });
+const ret = (id, x, y, largura, altura, o = {}) => ({ id, tipo: 'retangulo', x, y, largura, altura, espessura: 0.3, ...o });
+
+const B = { negrito: true };
+const C = { alinhamento: 'centro' };
+
+// ------------------------------------------------------------------- Correios 106,36 × 138,11: corpo comum
+const W = 106.36;
+const L = W - 6; // largura útil (3 mm de cada lado)
+const remetente = (y) => [
+	t('rem_rotulo', 3, y, L, 4, 'REMETENTE', { tamanho: 7, ...B }),
+	t('rem_nome', 3, y + 4, L, 4.5, '{empresa.razao_social}', { tamanho: 9, ...B, ajuste: 'cortar' }),
+	t('rem_endereco', 3, y + 8.5, L, 4, '{empresa.endereco} - {empresa.bairro}', { tamanho: 8, ajuste: 'cortar' }),
+	t('rem_cidade', 3, y + 12.5, L, 4, '{empresa.cep}  {empresa.cidade_uf}   {empresa.telefone}', { tamanho: 8, ajuste: 'cortar' }),
+];
+const destinatario = () => [
+	ret('dest_faixa', 3, 3, L, 8, { preenchido: true }),
+	t('dest_rotulo', 3, 3, L, 8, 'DESTINATÁRIO', { tamanho: 11, ...B, ...C, vertical: 'meio', cor: '#FFFFFF' }),
+	t('dest_nome', 3, 13, L, 13, '{entrega.nome}', { tamanho: 14, ...B, ajuste: 'reduzir', linhas_max: 2 }),
+	t('dest_endereco', 3, 27, L, 10, '{entrega.endereco_completo}', { tamanho: 11, linhas_max: 2 }),
+	t('dest_bairro', 3, 37.5, L, 5.5, '{entrega.bairro}', { tamanho: 11, ajuste: 'cortar' }),
+	t('dest_cidade', 3, 43, L, 7, '{entrega.cep}   {entrega.cidade_uf}', { tamanho: 13, ...B, ajuste: 'reduzir' }),
+	barras('dest_cep', 3, 51, 50, 13, '{entrega.cep}'),
+];
+
+const CORREIOS_PEDIDO = {
+	chave: 'CORREIOS_PEDIDO', nome: 'Correios 106,36 × 138,11 - pedido (por volume)', origem: 'PEDIDO', unidade: 'VOLUME', gabarito: 'ROLO_CORREIOS_106X138', padrao: true,
+	descricao: 'Etiqueta de envio no rolo dos Correios, uma por volume do pedido: destinatário (endereço de entrega), código de barras do CEP e do pedido, volume n/total e remetente.',
+	elementos: [
+		...destinatario(),
+		t('ped_numero', 56, 51, 47.36, 6.5, 'Pedido {pedido.numero}', { tamanho: 13, ...B, alinhamento: 'direita' }),
+		t('ped_data', 56, 57.5, 47.36, 5, '{pedido.data}', { tamanho: 9, alinhamento: 'direita' }),
+		linha('l1', 3, 66, L),
+		barras('ped_barras', 3, 68, 60, 17, '{pedido.numero}', { tamanho_texto: 9 }),
+		t('vol_rotulo', 66, 68, 37.36, 4, 'VOLUME', { tamanho: 7, ...B, ...C }),
+		t('vol_texto', 66, 72, 37.36, 13, '{volume.texto}', { tamanho: 24, ...B, ...C, vertical: 'meio', ajuste: 'reduzir' }),
+		linha('l2', 3, 87, L),
+		t('transp', 3, 89, L, 5, 'Transportadora: {pedido.transportadora}', { tamanho: 9, ajuste: 'cortar', ocultar_vazio: true }),
+		t('obs', 3, 95, L, 9, '{pedido.observacao_entrega}', { tamanho: 9, linhas_max: 2 }),
+		t('extra1', 3, 105, L, 5.5, '{extra.texto1}', { tamanho: 10, ...B, ajuste: 'cortar' }),
+		t('extra2', 3, 110.5, L, 5.5, '{extra.texto2}  {extra.texto3}', { tamanho: 9, ajuste: 'cortar' }),
+		linha('l3', 3, 117, L),
+		...remetente(118),
+		t('emissao', 3, 135, L, 3, 'Emitida em {geral.data} {geral.hora}', { tamanho: 6, alinhamento: 'direita' }),
+	],
+};
+
+const CORREIOS_FATURAMENTO = {
+	chave: 'CORREIOS_FATURAMENTO', nome: 'Correios 106,36 × 138,11 - faturamento (por volume)', origem: 'FATURAMENTO', unidade: 'VOLUME', gabarito: 'ROLO_CORREIOS_106X138', padrao: false,
+	descricao: 'Etiqueta de envio no rolo dos Correios, uma por volume da nota: destinatário (endereço de entrega da nota), CEP, nota e série, peso por volume, código de rastreamento e remetente.',
+	elementos: [
+		...destinatario(),
+		t('nf_numero', 56, 51, 47.36, 6.5, 'NF {nota.serie_numero}', { tamanho: 13, ...B, alinhamento: 'direita' }),
+		t('nf_peso', 56, 57.5, 47.36, 5, 'Peso: {nota.peso_por_volume} kg', { tamanho: 9, alinhamento: 'direita' }),
+		linha('l1', 3, 66, L),
+		t('rastreio_rotulo', 3, 67, 60, 3.5, 'RASTREAMENTO', { tamanho: 6.5, ...B }),
+		barras('rastreio', 3, 70.5, 60, 15, '{nota.rastreio}', { tamanho_texto: 9 }),
+		t('vol_rotulo', 66, 68, 37.36, 4, 'VOLUME', { tamanho: 7, ...B, ...C }),
+		t('vol_texto', 66, 72, 37.36, 13, '{volume.texto}', { tamanho: 24, ...B, ...C, vertical: 'meio', ajuste: 'reduzir' }),
+		linha('l2', 3, 87, L),
+		t('transp', 3, 89, L, 5, 'Transportadora: {transporte.transportadora}', { tamanho: 9, ajuste: 'cortar', ocultar_vazio: true }),
+		t('pedido', 3, 94.5, L, 5, 'Pedido: {nota.pedido}   Espécie: {nota.especie}', { tamanho: 9, ajuste: 'cortar' }),
+		t('extra1', 3, 100, L, 5.5, '{extra.texto1}', { tamanho: 10, ...B, ajuste: 'cortar' }),
+		t('extra2', 3, 105.5, L, 11, '{extra.texto2}  {extra.texto3}', { tamanho: 9, linhas_max: 2 }),
+		linha('l3', 3, 117, L),
+		...remetente(118),
+		t('emissao', 3, 135, L, 3, 'Emitida em {geral.data} {geral.hora}', { tamanho: 6, alinhamento: 'direita' }),
+	],
+};
+
+// ------------------------------------------------------------------- DANFE simplificado – etiqueta (NT 2020.004)
+// Campos da NT 2020.004 (mesmos do DANFE_SIMPLIFICADO_ETIQUETA_NT2020.004_Xkey.fr3 do desktop): chave de acesso em
+// código de barras CODE-128C e numérica, protocolo de autorização (ou contingência), emitente (razão social, CNPJ, IE,
+// UF), número, série, data de emissão, tipo de operação, destinatário (nome, CPF/CNPJ, IE, UF e endereço) e o valor
+// total; mais volume, peso, pedido e transportadora como no modelo do desktop.
+const DANFE = {
+	chave: 'DANFE_SIMPLIFICADO_ETIQUETA', nome: 'DANFE simplificado - etiqueta (NT 2020.004)', origem: 'FATURAMENTO', unidade: 'VOLUME', gabarito: 'ROLO_CORREIOS_106X138', padrao: true,
+	descricao: 'DANFE simplificado em etiqueta (Nota Técnica 2020.004), uma por volume da nota, no rolo dos Correios. Só para NF-e autorizada. Em homologação sai o aviso "sem valor fiscal".',
+	elementos: [
+		t('titulo', 3, 2, L, 6, 'DANFE SIMPLIFICADO - ETIQUETA', { tamanho: 11, ...B, ...C }),
+		t('chave_rotulo', 3, 8.5, L, 3.5, 'CHAVE DE ACESSO', { tamanho: 7, ...B, ...C }),
+		barras('chave_barras', 5, 12, W - 10, 13, '{nota.chave}', { mostrar_texto: false }),
+		t('chave_numero', 3, 25.5, L, 4, '{nota.chave_formatada}', { tamanho: 8, ...C, fonte: 'mono', ajuste: 'reduzir' }),
+		t('ambiente', 3, 30, L, 4, '{nota.aviso_ambiente}', { tamanho: 8, ...B, ...C, ajuste: 'reduzir' }),
+		t('protocolo', 3, 34, L, 4, '{nota.autorizacao}', { tamanho: 8, ...C, ajuste: 'reduzir' }),
+		linha('l1', 3, 39, L),
+		t('emit_rotulo', 3, 40, L, 3.5, 'EMITENTE', { tamanho: 7, ...B }),
+		t('emit_nome', 3, 43.5, L, 4.5, '{empresa.razao_social}', { tamanho: 9, ...B, ajuste: 'reduzir' }),
+		t('emit_doc', 3, 48, L, 4, 'CNPJ: {empresa.cnpj}   IE: {empresa.ie}   UF: {empresa.uf}', { tamanho: 8, ajuste: 'reduzir' }),
+		linha('l2', 3, 53, L),
+		t('num_rotulo', 3, 54, 33, 3.5, 'NÚMERO / SÉRIE', { tamanho: 6.5, ...B }),
+		t('num_valor', 3, 58, 33, 5, '{nota.numero_formatado}', { tamanho: 10, ...B, ajuste: 'reduzir' }),
+		t('serie_valor', 3, 63, 33, 4.5, 'Série {nota.serie}', { tamanho: 9 }),
+		t('emissao_rotulo', 37, 54, 33, 3.5, 'DATA DE EMISSÃO', { tamanho: 6.5, ...B }),
+		t('emissao_valor', 37, 58, 33, 5, '{nota.emissao}', { tamanho: 10, ...B }),
+		t('tipo_rotulo', 71, 54, 32.36, 3.5, 'TIPO DE OPERAÇÃO', { tamanho: 6.5, ...B }),
+		t('tipo_valor', 71, 58, 32.36, 5, '{nota.tipo_operacao} - {nota.tipo_operacao_texto}', { tamanho: 10, ...B }),
+		t('tipo_legenda', 71, 63, 32.36, 4.5, '0 - Entrada / 1 - Saída', { tamanho: 6 }),
+		linha('l3', 3, 68.5, L),
+		t('dest_rotulo', 3, 69.5, L, 3.5, 'DESTINATÁRIO', { tamanho: 7, ...B }),
+		t('dest_nome', 3, 73, L, 8.5, '{destinatario.nome}', { tamanho: 9, ...B, ajuste: 'reduzir', linhas_max: 2 }),
+		t('dest_doc', 3, 82, L, 4, 'CPF/CNPJ: {destinatario.documento}   IE/RG: {destinatario.ie_rg}   UF: {destinatario.uf}', { tamanho: 8, ajuste: 'reduzir' }),
+		t('dest_endereco', 3, 86.5, L, 8, '{destinatario.endereco_completo} - {destinatario.bairro} - {destinatario.cidade_uf} - CEP {destinatario.cep}', { tamanho: 7.5, linhas_max: 2 }),
+		linha('l4', 3, 95, L),
+		t('valor', 3, 96, L, 5, 'VALOR TOTAL DA NF-e: R$ {nota.valor_total}', { tamanho: 10, ...B }),
+		t('volume', 3, 101.5, L, 4.5, 'Pedido: {nota.pedido}    Volume: {volume.texto}    Peso bruto (kg): {nota.peso_bruto}', { tamanho: 8, ajuste: 'reduzir' }),
+		t('transp', 3, 106, L, 8, 'Espécie: {nota.especie}    Transportadora: {transporte.transportadora}', { tamanho: 8, linhas_max: 2 }),
+		t('extra1', 3, 115, L, 4.5, '{extra.texto1}', { tamanho: 9, ...B, ajuste: 'cortar' }),
+		t('extra2', 3, 119.5, L, 9, '{extra.texto2}  {extra.texto3}', { tamanho: 8, linhas_max: 2 }),
+		t('rodape', 3, 134.5, L, 3, 'Emitida em {geral.data} {geral.hora} - SAX Web', { tamanho: 6, alinhamento: 'direita' }),
+	],
+};
+
+// ------------------------------------------------------------------- Caixa da separação (rolo 100 × 70)
+const CAIXA = {
+	chave: 'CAIXA_SEPARACAO', nome: 'Caixa da separação 100 × 70', origem: 'CAIXA', unidade: 'VOLUME', gabarito: 'ROLO_100X70', padrao: true,
+	descricao: 'Uma etiqueta por caixa separada do pedido (ainda não faturada): pedido, cliente, caixa n/total, código de barras da caixa e peso.',
+	elementos: [
+		t('pedido', 3, 3, 60, 7, 'Pedido {pedido.numero}', { tamanho: 16, ...B }),
+		t('cliente', 3, 11, 58, 9, '{cliente.nome}', { tamanho: 10, ...B, ajuste: 'reduzir', linhas_max: 2 }),
+		t('cidade', 3, 20.5, 58, 4.5, '{entrega.cidade_uf}', { tamanho: 9, ajuste: 'cortar' }),
+		t('caixa_rotulo', 63, 2, 34, 3.5, 'CAIXA', { tamanho: 7, ...B, ...C }),
+		t('caixa_texto', 63, 5.5, 34, 18, '{caixa.texto}', { tamanho: 26, ...B, ...C, vertical: 'meio', ajuste: 'reduzir' }),
+		linha('l1', 3, 26, 94),
+		barras('caixa_barras', 3, 28, 94, 22, '{caixa.codigo_barras}', { tamanho_texto: 9 }),
+		t('peso', 3, 52, 94, 4.5, 'Peso: {caixa.peso} kg    Quantidade: {caixa.quantidade}', { tamanho: 9, ajuste: 'cortar' }),
+		t('transp', 3, 57, 94, 4, 'Transportadora: {pedido.transportadora}', { tamanho: 8, ajuste: 'cortar', ocultar_vazio: true }),
+		t('rodape', 3, 62, 94, 4, '{empresa.fantasia} - {geral.data}', { tamanho: 7, ajuste: 'cortar' }),
+	],
+};
+
+// ------------------------------------------------------------------- Item do pedido (rolo 100 × 50)
+const ITEM_PEDIDO = {
+	chave: 'ITEM_PEDIDO_100X50', nome: 'Item do pedido 100 × 50', origem: 'PEDIDO', unidade: 'ITEM', gabarito: 'ROLO_100X50', padrao: false,
+	descricao: 'Uma etiqueta por item do pedido (× cópias): descrição, código, referência, quantidade, local no setor, código de barras do produto e o pedido.',
+	elementos: [
+		t('descricao', 3, 2, 94, 10, '{item.descricao}', { tamanho: 12, ...B, ajuste: 'reduzir', linhas_max: 2 }),
+		t('codigos', 3, 13, 94, 4.5, 'Cód. {item.codigo}   Ref. {item.referencia}', { tamanho: 9, ajuste: 'cortar' }),
+		t('quantidade', 3, 18, 45, 4.5, 'Qtde: {item.quantidade} {item.unidade}', { tamanho: 9, ajuste: 'cortar' }),
+		t('local', 50, 18, 47, 4.5, 'Local: {item.local}', { tamanho: 9, ajuste: 'cortar', ocultar_vazio: true }),
+		barras('barras', 3, 23, 60, 16, '{item.codigo_barras}'),
+		t('pedido', 66, 23, 31, 16, 'Pedido {pedido.numero}\n{volume.texto}', { tamanho: 10, ...B, ...C, vertical: 'meio' }),
+		t('cliente', 3, 41, 94, 4, '{cliente.nome}', { tamanho: 8, ajuste: 'cortar' }),
+		t('data', 3, 45.5, 94, 3, '{geral.data}', { tamanho: 6, alinhamento: 'direita' }),
+	],
+};
+
+// ------------------------------------------------------------------- Endereçamento em folha Pimaco 6183 (pedido)
+const ENDERECO_6183 = {
+	chave: 'ENDERECO_PEDIDO_PIMACO_6183', nome: 'Endereçamento do pedido - Pimaco 6183', origem: 'PEDIDO', unidade: 'DOCUMENTO', gabarito: 'PIMACO_6183', padrao: false,
+	descricao: 'Etiqueta de endereçamento em folha Carta Pimaco 6183 (10 por folha), uma por pedido: nome e endereço de entrega.',
+	elementos: [
+		t('nome', 4, 3, 93.6, 10, '{entrega.nome}', { tamanho: 11, ...B, ajuste: 'reduzir', linhas_max: 2 }),
+		t('endereco', 4, 14, 93.6, 9, '{entrega.endereco_completo}', { tamanho: 9, linhas_max: 2 }),
+		t('bairro', 4, 24, 93.6, 4.5, '{entrega.bairro}', { tamanho: 9, ajuste: 'cortar' }),
+		t('cidade', 4, 29, 93.6, 5, '{entrega.cep}  {entrega.cidade_uf}', { tamanho: 10, ...B, ajuste: 'cortar' }),
+		t('pedido', 4, 36, 93.6, 4, 'Pedido {pedido.numero}', { tamanho: 8 }),
+		t('empresa', 4, 41, 93.6, 4, '{empresa.fantasia}', { tamanho: 7, ajuste: 'cortar' }),
+	],
+};
+
+// ------------------------------------------------------------------- Endereço do estoque (rolo 100 × 50)
+// Decisão 14 do endereçamento (docs/enderecamento/decisoes.md): nome grande, área/setor, setor de estoque, seta e o QR
+// Code com o código do endereço (o aplicativo lê o código exato).
+const ENDERECO_ESTOQUE = {
+	chave: 'ENDERECO_ESTOQUE_100X50', nome: 'Endereço do estoque 100 × 50', origem: 'ENDERECO', unidade: 'DOCUMENTO', gabarito: 'ROLO_100X50', padrao: true,
+	descricao: 'Uma etiqueta por endereço do estoque: nome em destaque, área e setor de endereçamento, setor de estoque, seta de direção e o QR Code com o código do endereço (lido pelo aplicativo).',
+	elementos: [
+		t('nome', 3, 2, 64, 19, '{endereco.nome}', { tamanho: 40, ...B, vertical: 'meio', ajuste: 'reduzir', linhas_max: 1 }),
+		linha('l1', 3, 22, 64),
+		t('area_setor', 3, 23.5, 64, 6, '{endereco.area_setor}', { tamanho: 11, ...B, ajuste: 'reduzir', linhas_max: 1 }),
+		t('setor_estoque', 3, 30, 64, 4.5, 'Setor de estoque: {endereco.setor_estoque}', { tamanho: 9, ajuste: 'cortar', ocultar_vazio: true }),
+		{ id: 'seta', tipo: 'seta', x: 3, y: 36, largura: 12, altura: 12, valor: '{endereco.seta_codigo}' },
+		t('empresa', 17, 41, 50, 4, '{endereco.empresa}', { tamanho: 8, ajuste: 'cortar' }),
+		{ id: 'qr', tipo: 'qrcode', x: 70, y: 3, largura: 27, altura: 27, valor: '{endereco.codigo}', correcao: 'M' },
+		t('codigo', 70, 31, 27, 5, 'Cód. {endereco.codigo}', { tamanho: 9, ...C }),
+	],
+};
+
+const MODELOS = [CORREIOS_PEDIDO, CORREIOS_FATURAMENTO, DANFE, CAIXA, ITEM_PEDIDO, ENDERECO_6183, ENDERECO_ESTOQUE].map((m) => ({
+	...m,
+	midia: gabaritos.midia(m.gabarito),
+	layout: { versao: 1, elementos: m.elementos },
+}));
+
+module.exports = { MODELOS };

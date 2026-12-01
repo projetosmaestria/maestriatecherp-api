@@ -1,0 +1,366 @@
+const helper = require('../../utils/helper.util');
+const filiais = require('../../utils/filiais_usuario');
+const auditoria = require('../../utils/auditoria');
+const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
+const baixa = require('../../services/financeiro/baixa');
+const contasAcesso = require('../../services/financeiro/contas_acesso');
+const { acessoRecebimentos, tituloLiberado } = require('./contas_receber');
+
+/*
+ * Baixa de títulos pelo SAX Web (ponto único: services/financeiro/baixa/). Com o caixa do usuário aberto, a baixa
+ * entra no caixa (Movimento de caixa); sem caixa aberto, na conta informada.
+ *
+ * Permissões: a receber 102.08 Baixar / 102.09 Estornar (e a visibilidade do contas a receber: vendedor/departamento,
+ * origem e 142.04); a pagar 115.07 Baixar / 115.08 Estornar, 115.15 para baixar título não aprovado, e a lista de
+ * fornecedores do colaborador. Empresa do título: só as liberadas ao usuário (404 nas demais).
+ */
+
+const PERMISSOES = {
+	R: { baixar: ['102.08', 'Recebimentos', '102 - Geral', 'Baixar'], estornar: ['102.09', 'Recebimentos', '102 - Geral', 'Estornar'] },
+	P: {
+		baixar: ['115.07', 'Pagamentos', '115 - Geral', 'Baixar'], estornar: ['115.08', 'Pagamentos', '115 - Geral', 'Estornar'],
+		semAprovacao: ['115.15', 'Pagamentos', '115 - Geral', 'Baixar pagamento sem aprovação'],
+	},
+};
+const NOMES = { R: { tabela: 'ct_receb', entidade: 'Conta a receber', titulo: 'título a receber' }, P: { tabela: 'ct_pagar', entidade: 'Conta a pagar', titulo: 'título a pagar' } };
+const ROTULOS = { data_pagamento: 'Data do pagamento', valor_pago: 'Valor pago', caixa: 'Caixa' };
+
+function semPermissao(res, [codigo, grupo, item, funcao], acao) {
+	return res.status(403).json({
+		message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; ${grupo} &gt; Lançamentos/baixas &gt; ${item} &gt; Marcar ${funcao} (${codigo})</small>`,
+		permissao: codigo,
+	});
+}
+
+function responderErro(res, erro, acao) {
+	if (erro instanceof baixa.ErroBaixa) return res.status(erro.status).json({ message: erro.message, ...(erro.detalhes || {}) });
+	console.error(`Baixa de títulos (${acao}):`, erro);
+	return res.status(500).json({ message: `Não foi possível ${acao} agora. Tente novamente.` });
+}
+
+const tipoDe = (v) => {
+	const t = String(v || '').toUpperCase();
+	return t === 'R' || t === 'RECEBER' ? 'R' : t === 'P' || t === 'PAGAR' ? 'P' : '';
+};
+
+/** Confere se o usuário pode mexer no título (empresa, vendedor, fornecedor). Devolve a mensagem do bloqueio ou ''. */
+async function bloqueioDoTitulo(req, tipo, t, acesso) {
+	if (!(await filiais.liberada(req, t.filial))) return { status: 404, message: `${NOMES[tipo].titulo[0].toUpperCase()}${NOMES[tipo].titulo.slice(1)} ${t.codigo} não encontrado.` };
+	// Visibilidade do contas a receber (vendedor/departamento 102.14/102.39, origem 141.07/154.01 e 142.04): fora dela, como se não existisse
+	if (tipo === 'R' && !tituloLiberado(acesso, t)) return { status: 404, message: `Título a receber ${t.codigo} não encontrado.` };
+	if (tipo === 'P' && !(await fornecedorColaborador.liberado(req, t.pessoa))) return { status: 403, message: fornecedorColaborador.MENSAGEM };
+	return null;
+}
+
+/** GET /baixa_titulos/destino — onde a baixa vai entrar agora: o caixa aberto do usuário ou "informe a conta". */
+module.exports.destino = async function (req, res) {
+	try {
+		const s = await baixa.caixa.abertaDoUsuario(null, req.userId);
+		res.json(s
+			? { tipo: 'caixa', sessao: helper.verificarCodificarPk(s.id), caixa: s.caixa, caixa_nome: s.caixa_nome, data_abertura: s.data_abertura, mensagem: `A baixa será lançada no caixa ${s.caixa_nome} (sessão ${s.id}), aberto em seu nome.` }
+			: { tipo: 'conta', sessao: null, mensagem: 'Você não tem caixa aberto: informe a conta em que a baixa será lançada.' });
+	} catch (erro) {
+		return responderErro(res, erro, 'consultar o caixa aberto');
+	}
+};
+
+/**
+ * POST /baixa_titulos — { tipo: 'R'|'P', titulos: [{ codigo, desconto?, juros?, multa?, valor_pago? }], data?,
+ * especie?: 'D' (dinheiro) | 'X' (Pix), conta? (sem caixa aberto), conta_pix? (Pix), historico? }.
+ */
+module.exports.baixar = async function (req, res) {
+	try {
+		const d = req.body || {};
+		const tipo = tipoDe(d.tipo);
+		if (!tipo) return res.status(422).json({ message: 'Informe o tipo dos títulos (R = a receber, P = a pagar).' });
+		const p = PERMISSOES[tipo];
+		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, `baixar ${tipo === 'R' ? 'recebimentos' : 'pagamentos'}`);
+		if (tipo === 'R') return await baixarRecebimento(req, res, d);
+		const pedido = baixa.normalizarPedido({
+			tipo, data: d.data, especie: d.especie || 'D', conta: d.conta, contaPix: d.conta_pix, historico: d.historico,
+			titulos: (Array.isArray(d.titulos) ? d.titulos : []).map((x) => (typeof x === 'object' && x ? { ...x, codigo: helper.verificarDecodificarPk(x.codigo) } : { codigo: helper.verificarDecodificarPk(x) })),
+		});
+
+		// Acesso a cada título antes de gravar (o serviço confere de novo situação e valores, na transação)
+		const acesso = tipo === 'R' ? await acessoRecebimentos(req) : null;
+		if (acesso && !acesso.permitido) return res.status(403).json({ message: 'Acesso negado aos recebimentos.' });
+		let precisaAprovacao = false;
+		for (const x of pedido.titulos) {
+			const t = await baixa.titulo.ler(null, tipo, x.codigo);
+			if (!t) continue;
+			const bloqueio = await bloqueioDoTitulo(req, tipo, t, acesso || {});
+			if (bloqueio) return res.status(bloqueio.status).json({ message: bloqueio.message });
+			if (tipo === 'P') {
+				// Aprovação por alçada: nem 115.15 nem supervisor baixam título que ainda não foi autorizado
+				const alcada = await require('../../services/financeiro/alcada/motor').bloqueioDoTitulo(x.codigo);
+				if (alcada) return res.status(409).json({ message: alcada.mensagem });
+			}
+			if (tipo === 'P' && t.liberado === 'N') precisaAprovacao = true;
+		}
+		if (precisaAprovacao && !(await helper.verificarPermissao(p.semAprovacao[0], req.userId))) {
+			return semPermissao(res, p.semAprovacao, 'baixar pagamentos ainda não aprovados');
+		}
+		if (pedido.conta || pedido.contaPix) {
+			for (const c of [pedido.conta, pedido.contaPix].filter(Boolean)) {
+				const conta = await baixa.conta.dados(null, c);
+				if (conta && !(await filiais.liberada(req, conta.filial))) return res.status(422).json({ message: `A conta ${conta.nome} é de uma empresa não liberada para você.` });
+				// Como o desktop (BAIXAR_RECEBER.pas): só as contas liberadas ao usuário em Contas do colaborador (supervisor: todas)
+				if (conta && !(await contasAcesso.liberada(req, conta.codigo))) return res.status(422).json({ message: `A conta ${conta.nome} não está liberada para você (Cadastros > Colaboradores > Contas do colaborador).` });
+			}
+		}
+
+		const r = await baixa.baixar(pedido, { usuario: req.userId });
+		const n = NOMES[tipo];
+		for (const f of r.titulos) {
+			await auditoria.registrar(req, {
+				tabela: n.tabela, entidade: n.entidade, registroId: f.codigo, acao: 'A', antes: f.antes, depois: f.depois, rotulos: ROTULOS,
+				descricao: `baixa ${r.destino.tipo === 'caixa' ? `no caixa ${r.destino.sessao}` : `na conta ${r.destino.conta_nome}`} (doc. ${f.documento || f.codigo})`,
+			});
+			await auditoria.logDesktop(req, '5', `BAIXA DE ${tipo === 'R' ? 'RECEBIMENTO' : 'PAGAMENTO'} - Documento: ${f.documento || f.codigo}; Valor Pago: ${baixa.banco.moeda(f.valor_pago)}; Data do Pgto.: ${baixa.banco.dataBr(r.data)}`);
+		}
+		res.status(201).json({
+			message: `${r.titulos.length > 1 ? `${r.titulos.length} títulos baixados` : 'Título baixado'} ${r.destino.tipo === 'caixa' ? `no caixa ${r.destino.caixa_nome}` : `na conta ${r.destino.conta_nome}`}.`,
+			cod_baixa: r.cod_baixa, destino: { ...r.destino, saldos: undefined },
+			titulos: r.titulos.map((f) => ({ codigo: helper.verificarCodificarPk(f.codigo), documento: f.documento, valor_pago: f.valor_pago, lancamento_caixa: f.lancamento_caixa || null, lancamento_conta: f.lancamento_conta || null })),
+		});
+	} catch (erro) {
+		return responderErro(res, erro, 'baixar os títulos');
+	}
+};
+
+/** POST /baixa_titulos/estorno — { tipo: 'R'|'P', codigo }. */
+module.exports.estornar = async function (req, res) {
+	try {
+		const d = req.body || {};
+		const tipo = tipoDe(d.tipo);
+		if (!tipo) return res.status(422).json({ message: 'Informe o tipo do título (R = a receber, P = a pagar).' });
+		const p = PERMISSOES[tipo];
+		if (!(await helper.verificarPermissao(p.estornar[0], req.userId))) return semPermissao(res, p.estornar, `estornar baixas de ${tipo === 'R' ? 'recebimentos' : 'pagamentos'}`);
+		if (tipo === 'R') return await estornarRecebimento(req, res, d);
+		const codigo = Number(helper.verificarDecodificarPk(d.codigo)) || 0;
+		const t = codigo ? await baixa.titulo.ler(null, tipo, codigo) : null;
+		if (!t) return res.status(404).json({ message: `${NOMES[tipo].titulo[0].toUpperCase()}${NOMES[tipo].titulo.slice(1)} ${d.codigo || ''} não encontrado.`.trim() });
+		const acesso = tipo === 'R' ? await acessoRecebimentos(req) : {};
+		if (tipo === 'R' && !acesso.permitido) return res.status(403).json({ message: 'Acesso negado aos recebimentos.' });
+		const bloqueio = await bloqueioDoTitulo(req, tipo, t, acesso);
+		if (bloqueio) return res.status(bloqueio.status).json({ message: bloqueio.message });
+
+		const r = await baixa.estornar({ tipo, codigo });
+		const n = NOMES[tipo];
+		await auditoria.registrar(req, {
+			tabela: n.tabela, entidade: n.entidade, registroId: r.codigo, acao: 'A', antes: r.antes, depois: r.depois, rotulos: ROTULOS,
+			descricao: `estorno da baixa (doc. ${r.documento || r.codigo})${r.sessoes.length ? `; saiu do caixa ${r.sessoes.join(', ')}` : ''}`,
+		});
+		await auditoria.logDesktop(req, '5', `ESTORNO DE BAIXA DE ${tipo === 'R' ? 'RECEBIMENTO' : 'PAGAMENTO'} - Cód.: ${r.codigo}; Documento: ${r.documento || r.codigo}`);
+		res.json({ message: 'Baixa estornada: o título voltou a ficar em aberto.', sessoes: r.sessoes, lancamentos_excluidos: r.lancamentos_excluidos });
+	} catch (erro) {
+		return responderErro(res, erro, 'estornar a baixa');
+	}
+};
+
+// ------------------------------------------------------------------------------------------------ recebimentos
+
+const receber = baixa.receber;
+const cartoesBaixa = require('../../services/financeiro/baixa/cartao');
+const PERMISSOES_RECEBER = ['102.17', '102.22', '102.24', '102.25', '102.37'];
+const ROTULOS_RECEBER = { ...ROTULOS, desconto: 'Desconto', juros: 'Juros', multa: 'Multa', valor: 'Valor', parcial: 'Parcial', agrup_destino: 'Grupo do agrupamento' };
+const cod = (v) => helper.verificarCodificarPk(v);
+const decod = (v) => Number(helper.verificarDecodificarPk(v)) || 0;
+
+/** Permissões da baixa de recebimentos que mudam o que a tela deixa fazer: { '102.17': true|false, ... }. */
+async function permissoesReceber(req) {
+	const r = {};
+	for (const c of PERMISSOES_RECEBER) r[c] = await helper.verificarPermissao(c, req.userId);
+	return r;
+}
+
+/** Contas para a baixa: as liberadas ao usuário (conta_vendedor) e das empresas liberadas; Pix: só as marcadas PIX. */
+async function contasDaBaixa(req) {
+	const db = require('../../databases/sq_financeiro');
+	const { QueryTypes } = require('sequelize');
+	const F = baixa.banco.FIN();
+	const cond = await contasAcesso.condicaoCompleta(req, 'C');
+	return db.query(`SELECT C.CODIGO AS codigo, TRIM(C.NOME) AS nome, C.TIPO_CONTA AS tipo, C.FILIAL AS filial, IFNULL(C.PIX, 'N') AS pix,
+		IFNULL(C.ID_PLANOFINANCEIRO_PIX, 0) AS plano_pix, IFNULL(C.ID_CENTROCUSTO_PIX, 0) AS centro_pix
+		FROM ${F}.ct_mvto C WHERE IFNULL(C.ATIVA, 'S') = 'S' AND C.TIPO_CONTA NOT IN ('C', 'T') ${cond} ORDER BY C.NOME`, { type: QueryTypes.SELECT });
+}
+
+/** Lê os títulos a receber pedidos e confere o acesso a cada um. Devolve { titulos } ou { erro: { status, message } }. */
+async function titulosComAcesso(req, codigos) {
+	const acesso = await acessoRecebimentos(req);
+	if (!acesso.permitido) return { erro: { status: 403, message: 'Acesso negado aos recebimentos.' } };
+	const titulos = [];
+	for (const c of codigos) {
+		const t = await baixa.titulo.ler(null, 'R', c);
+		if (!t) return { erro: { status: 404, message: `Título a receber ${cod(c)} não encontrado.` } };
+		const bloqueio = await bloqueioDoTitulo(req, 'R', t, acesso);
+		if (bloqueio) return { erro: bloqueio };
+		titulos.push(t);
+	}
+	return { titulos };
+}
+
+/**
+ * GET /baixa_titulos/preparar?codigos=1,2&data=AAAA-MM-DD — dados da janela de baixa de recebimentos: títulos com juros e
+ * multa sugeridos, destino (caixa aberto), parâmetros, permissões (com o aviso de cada uma), crédito do cliente, contas,
+ * contas Pix, cartões e empresas (depósito de cheque). Permissão 102.08.
+ */
+module.exports.preparar = async function (req, res) {
+	try {
+		if (!(await helper.verificarPermissao('102.08', req.userId))) return semPermissao(res, PERMISSOES.R.baixar, 'baixar recebimentos');
+		const codigos = [...new Set(String(req.query.codigos || '').split(',').map((c) => decod(c.trim())).filter((c) => c > 0))];
+		if (!codigos.length) return res.status(422).json({ message: 'Escolha ao menos um título.' });
+		if (codigos.length > 100) return res.status(422).json({ message: 'Baixe até 100 títulos por vez.' });
+		const { erro } = await titulosComAcesso(req, codigos);
+		if (erro) return res.status(erro.status).json({ message: erro.message });
+		const r = await receber.preparar({ codigos, data: req.query.data, usuario: req.userId });
+		const permissoes = await permissoesReceber(req);
+		const contas = await contasDaBaixa(req);
+		const condFilial = await filiais.condicao(req, 'M.FILIAL');
+		const cartoes = await cartoesBaixa.listar(null, { condicaoFilial: condFilial });
+		const db = require('../../databases/sq_principal');
+		const { QueryTypes } = require('sequelize');
+		const empresas = r.parametros.empresa_cheque ? await db.query(`SELECT FILIAL AS filial, TRIM(NOME_REDUZ) AS nome FROM ${baixa.banco.PRI()}.empresas WHERE IFNULL(ATIVO, 'S') = 'S' ORDER BY FILIAL`, { type: QueryTypes.SELECT }) : [];
+		res.json({
+			...r,
+			destino: r.destino.tipo === 'caixa' ? { ...r.destino, sessao: cod(r.destino.sessao) } : r.destino,
+			titulos: r.titulos.map((t) => ({ ...t, codigo: cod(t.codigo), originadores: (t.originadores || []).map((o) => ({ ...o, codigo: cod(o.codigo) })) })),
+			permissoes: Object.fromEntries(PERMISSOES_RECEBER.map((c) => [c, { liberado: permissoes[c], aviso: permissoes[c] ? '' : receber.aviso(c) }])),
+			contas: contas.map((c) => ({ codigo: c.codigo, nome: c.nome, filial: c.filial })),
+			contas_pix: contas.filter((c) => String(c.pix).toUpperCase() === 'S').map((c) => ({ codigo: c.codigo, nome: c.nome, filial: c.filial, configurada: Number(c.plano_pix) > 0 && Number(c.centro_pix) > 0 })),
+			cartoes: cartoes.map((c) => ({
+				codigo: c.codigo, nome: c.nome, conta: c.conta, conta_nome: c.conta_nome, filial: c.filial, tipo: c.tipo, financiamento: c.financiamento,
+				taxa: Number(c.taxa) || 0, intervalo: Number(c.intervalo) || 0, parcelas_padrao: Number(c.parcelas_padrao) || 1, integrar_conciliadora: c.integrar_conciliadora,
+				vencimento_padrao: cartoesBaixa.vencimentoPadrao(c, r.data),
+			})),
+			empresas,
+		});
+	} catch (erro) {
+		return responderErro(res, erro, 'preparar a baixa');
+	}
+};
+
+/** GET /baixa_titulos/credito?cliente=&filial= — crédito disponível de um cliente para a baixa (102.08). */
+module.exports.credito = async function (req, res) {
+	try {
+		if (!(await helper.verificarPermissao('102.08', req.userId))) return semPermissao(res, PERMISSOES.R.baixar, 'baixar recebimentos');
+		const cliente = decod(req.query.cliente);
+		if (!cliente) return res.status(422).json({ message: 'Informe o cliente.' });
+		const r = await receber.creditoDisponivel({ cliente, filial: Number(req.query.filial) || 0 });
+		if (!r) return res.status(404).json({ message: `Cliente ${req.query.cliente} não encontrado.` });
+		res.json({ ...r, cliente: cod(r.cliente) });
+	} catch (erro) {
+		return responderErro(res, erro, 'consultar o crédito do cliente');
+	}
+};
+
+/** GET /baixa_titulos/cartoes/simular?cartao=&valor=&parcelas=&vencimento=&data= — recebíveis do cartão (prévia). */
+module.exports.simularCartao = async function (req, res) {
+	try {
+		const c = await cartoesBaixa.ler(null, req.query.cartao);
+		if (!c) return res.status(404).json({ message: 'Cartão não encontrado.' });
+		const data = baixa.banco.dataValida(req.query.data) || baixa.banco.agora().data;
+		res.json({ cartao: c.nome, parcelas: cartoesBaixa.parcelas(c, { valor: req.query.valor, quantidade: req.query.parcelas, vencimento: req.query.vencimento, data }) });
+	} catch (erro) {
+		return responderErro(res, erro, 'simular as parcelas do cartão');
+	}
+};
+
+/** Pedido do SAX Web antigo ({ especie: D|X, conta_pix }) vira formas (o total é preenchido pelo serviço). */
+function pedidoRecebimento(d) {
+	const titulos = (Array.isArray(d.titulos) ? d.titulos : []).map((x) => (typeof x === 'object' && x ? { ...x, codigo: decod(x.codigo) } : { codigo: decod(x) }));
+	const formas = d.formas && typeof d.formas === 'object' ? {
+		...d.formas,
+		credito: d.formas.credito ? { ...d.formas.credito, cliente: decod(d.formas.credito.cliente) } : undefined,
+	} : null;
+	return { ...d, titulos, formas, legado: formas ? null : { especie: String(d.especie || 'D').toUpperCase(), contaPix: Number(d.conta_pix) || 0 } };
+}
+
+async function baixarRecebimento(req, res, d) {
+	const pedido = pedidoRecebimento(d);
+	const { titulos, erro } = await titulosComAcesso(req, [...new Set(pedido.titulos.map((x) => x.codigo).filter((c) => c > 0))]);
+	if (erro) return res.status(erro.status).json({ message: erro.message });
+	// Contas: empresa liberada e liberada ao colaborador (como o desktop)
+	const contasPedido = [Number(d.conta) || 0, Number(pedido.formas && pedido.formas.pix && pedido.formas.pix.conta) || 0, (pedido.legado && pedido.legado.contaPix) || 0].filter((c) => c > 0);
+	for (const c of [...new Set(contasPedido)]) {
+		const conta = await baixa.conta.dados(null, c);
+		if (conta && !(await filiais.liberada(req, conta.filial))) return res.status(422).json({ message: `A conta ${conta.nome} é de uma empresa não liberada para você.` });
+		if (conta && !(await contasAcesso.liberada(req, conta.codigo))) return res.status(422).json({ message: `A conta ${conta.nome} não está liberada para você (Cadastros > Colaboradores > Contas do colaborador).` });
+	}
+	for (const c of (pedido.formas && Array.isArray(pedido.formas.cartoes) ? pedido.formas.cartoes : [])) {
+		const cad = await cartoesBaixa.ler(null, c.cartao);
+		if (cad && !(await filiais.liberada(req, cad.filial))) return res.status(422).json({ message: `O cartão ${cad.nome} é de uma empresa não liberada para você.` });
+	}
+	const r = await receber.baixar(pedido, { usuario: req.userId, permissoes: await permissoesReceber(req) });
+	const onde = r.destino.tipo === 'caixa' ? `no caixa ${r.destino.sessao}` : `na conta ${r.destino.conta_nome}`;
+	const formas = Object.entries({ dinheiro: 'dinheiro', pix: 'Pix', cheques: 'cheque', cartoes: 'cartão', credito: 'crédito' }).filter(([k]) => r.formas[k] > 0).map(([k, n]) => `${n} R$ ${baixa.banco.moeda(r.formas[k])}`);
+	for (const f of r.titulos) {
+		await auditoria.registrar(req, {
+			tabela: 'ct_receb', entidade: 'Conta a receber', registroId: f.codigo, acao: 'A', antes: f.antes, depois: f.depois, rotulos: ROTULOS_RECEBER,
+			descricao: `baixa ${onde} (doc. ${f.documento || f.codigo})${formas.length ? `: ${formas.join(', ')}` : ''}${r.troco ? `; troco R$ ${baixa.banco.moeda(r.troco)}` : ''}${r.credito_gerado ? `; crédito gerado R$ ${baixa.banco.moeda(r.credito_gerado)}` : ''}${f.parcial ? `; baixa parcial, restante no título ${f.parcial.novo}` : ''}`,
+		});
+		await auditoria.logDesktop(req, '5', `BAIXA DE RECEBIMENTO - Documento: ${f.documento || f.codigo}; Valor Pago: ${baixa.banco.moeda(f.valor_pago)}; Data do Pgto.: ${baixa.banco.dataBr(r.data)}`);
+		// Originadores do agrupamento/desmembramento baixados junto (BAIXA AUTO. DE RECEBIM. AGRUP./DESMEM. do desktop)
+		for (const o of (f.agrupamento ? f.agrupamento.originadores : [])) {
+			await auditoria.registrar(req, {
+				tabela: 'ct_receb', entidade: 'Conta a receber', registroId: o.codigo, acao: 'A', antes: o.antes, depois: o.depois, rotulos: ROTULOS_RECEBER,
+				descricao: `baixa automática pelo título ${f.codigo} (agrupamento/desmembramento)${o.restante ? `; restante de R$ ${baixa.banco.moeda(o.restante.valor)} no título ${o.restante.codigo}` : ''}`,
+			});
+			await auditoria.logDesktop(req, '5', `BAIXA AUTO. DE RECEBIM. AGRUP./DESMEM. - Cód.: ${o.codigo}; Documento: ${o.documento || o.codigo}; Valor Pago: ${baixa.banco.moeda(o.depois.valor_pago)}; Data Pgto.: ${baixa.banco.dataBr(r.data)}`);
+		}
+	}
+	const partes = [`${r.titulos.length > 1 ? `${r.titulos.length} títulos baixados` : r.parcial ? 'Baixa parcial feita' : 'Título baixado'} ${r.destino.tipo === 'caixa' ? `no caixa ${r.destino.caixa_nome}` : `na conta ${r.destino.conta_nome}`}.`];
+	if (r.troco > 0) partes.push(`Troco: R$ ${baixa.banco.moeda(r.troco)}.`);
+	if (r.credito_gerado > 0) partes.push(`Gerado crédito de R$ ${baixa.banco.moeda(r.credito_gerado)} para o cliente.`);
+	if (r.parcial && r.titulos[0].parcial) partes.push(`O restante (R$ ${baixa.banco.moeda(r.titulos[0].parcial.restante)}) ficou no título ${cod(r.titulos[0].parcial.novo)}, com vencimento em ${baixa.banco.dataBr(r.titulos[0].parcial.vencimento)}.`);
+	const agrupados = r.titulos.filter((f) => f.agrupamento);
+	if (agrupados.length) {
+		const qtd = agrupados.reduce((s2, f) => s2 + f.agrupamento.originadores.length, 0);
+		const restantes = agrupados.reduce((s2, f) => s2 + f.agrupamento.originadores.filter((o) => o.restante).length, 0);
+		partes.push(`${qtd} título(s) original(is) do agrupamento também baixado(s)${restantes ? `; ${restantes} título(s) novo(s) com o restante` : ''}.`);
+	}
+	if (r.sem_movimento_conta) partes.push('O tipo de recebimento não movimenta conta: nada foi lançado na conta.');
+	return res.status(201).json({
+		message: partes.join(' '), cod_baixa: r.cod_baixa, destino: { ...r.destino, saldos: undefined }, total: r.total, pago: r.pago, troco: r.troco,
+		credito_gerado: r.credito_gerado, credito_usado: r.credito_usado, parcial: r.parcial,
+		titulos: r.titulos.map((f) => ({
+			codigo: cod(f.codigo), documento: f.documento, valor_pago: f.valor_pago, formas: f.formas, titulo_restante: f.parcial ? cod(f.parcial.novo) : null,
+			originadores: f.agrupamento ? f.agrupamento.originadores.map((o) => ({ codigo: cod(o.codigo), documento: o.documento, valor_pago: o.depois.valor_pago, restante: o.restante ? { codigo: cod(o.restante.codigo), valor: o.restante.valor } : null })) : [],
+		})),
+		cheques: r.cheques, recebiveis: r.recebiveis,
+	});
+}
+
+async function estornarRecebimento(req, res, d) {
+	const codigo = decod(d.codigo);
+	const { erro } = await titulosComAcesso(req, [codigo]);
+	if (erro) return res.status(erro.status).json({ message: erro.message });
+	const previa = await receber.estornar({ codigo }, { simular: true });
+	// Títulos baixados junto: o usuário precisa ter acesso a todos
+	const outros = previa.titulos.map((t) => t.codigo).filter((c) => c !== codigo);
+	if (outros.length) {
+		const r = await titulosComAcesso(req, outros);
+		if (r.erro) return res.status(403).json({ message: `Esta baixa foi feita junto com outros títulos (${outros.map(cod).join(', ')}) e você não tem acesso a todos eles: o estorno desfaz a baixa inteira.` });
+	}
+	const formatar = (x) => ({ ...x, titulos: x.titulos.map((t) => ({ ...t, codigo: cod(t.codigo) })), originadores: (x.originadores || []).map((o) => ({ ...o, codigo: cod(o.codigo) })) });
+	if (d.simular === true || d.simular === 'S') return res.json(formatar(previa));
+	const r = await receber.estornar({ codigo });
+	for (const f of r.titulos) {
+		await auditoria.registrar(req, {
+			tabela: 'ct_receb', entidade: 'Conta a receber', registroId: f.codigo, acao: 'A', antes: f.antes, depois: f.depois, rotulos: ROTULOS_RECEBER,
+			descricao: `estorno da baixa (doc. ${f.documento || f.codigo})${r.sessoes.length ? `; saiu do caixa ${r.sessoes.join(', ')}` : ''}${r.titulos.length > 1 ? `; baixa de ${r.titulos.length} títulos` : ''}${r.cheques.length ? `; ${r.cheques.length} cheque(s) excluído(s)` : ''}${r.cartoes.length ? `; ${r.cartoes.length} recebível(is) de cartão excluído(s)` : ''}${r.creditos.length ? '; crédito do cliente desfeito' : ''}`,
+		});
+		await auditoria.logDesktop(req, '5', `ESTORNO DE BAIXA DE RECEBIMENTO - Cód.: ${f.codigo}; Documento: ${f.documento || f.codigo}`);
+		for (const o of f.originadores || []) {
+			await auditoria.registrar(req, {
+				tabela: 'ct_receb', entidade: 'Conta a receber', registroId: o.codigo, acao: 'A', antes: o.antes, depois: o.depois, rotulos: ROTULOS_RECEBER,
+				descricao: `estorno da baixa pelo título ${f.codigo} (agrupamento/desmembramento)`,
+			});
+			await auditoria.logDesktop(req, '5', `ESTORNO DE RECEBIMENTO - Cód.: ${o.codigo} - VIA ESTORNO DE RECEBIMENTO - Cód.: ${f.codigo}; Documento: ${f.documento || f.codigo}`);
+		}
+	}
+	res.json({
+		message: r.titulos.length > 1 ? `Baixa estornada: os ${r.titulos.length} títulos baixados juntos voltaram a ficar em aberto.` : 'Baixa estornada: o título voltou a ficar em aberto.',
+		titulos: r.titulos.map((t) => cod(t.codigo)), originadores: (r.originadores || []).map((o) => cod(o.codigo)), sessoes: r.sessoes, lancamentos_excluidos: r.lancamentos_excluidos, cheques: r.cheques, cartoes: r.cartoes, creditos: r.creditos,
+	});
+}

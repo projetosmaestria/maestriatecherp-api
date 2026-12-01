@@ -1,0 +1,69 @@
+var express = require('express');
+var router = express.Router();
+var verificarjwt = require("../middlewares/verificarjwt");
+var auth = require("../controllers/auth");
+
+router.post('/', async (req, res) => {
+    auth.auth(req, res)
+});
+
+/* POST empresa: valida o CNPJ (login com várias empresas na mesma API) */
+router.post('/empresa', (req, res) => {
+	auth.empresa(req, res);
+});
+
+/* POST restrito: "Acesso restrito" sem CNPJ — confere o login na Xkey e lista as empresas para escolher (sem login) */
+router.post('/restrito', (req, res) => {
+	auth.restrito(req, res);
+});
+
+/* POST xkey: login pelo e-mail e senha da Xkey (saxwebv2) com o colaborador vinculado (cad_vend.XKEY_USUARIO_ID); sem login */
+router.post('/xkey', (req, res) => {
+	/* #swagger.tags = ['Login']
+	   #swagger.description = 'Login pelo usuário da Xkey: { email, senha }. Uma empresa: mesma resposta do POST /auth. Várias: { escolher, chave, empresas } (entrada pelo POST /auth/xkey/empresa). Sem colaborador vinculado ou bloqueado: { auth: false, sem_vinculo: true }.' */
+	auth.xkey(req, res);
+});
+
+/* POST xkey/empresa: entrada na empresa escolhida depois do POST /auth/xkey ({ chave, cnpj }); sem login */
+router.post('/xkey/empresa', (req, res) => {
+	/* #swagger.tags = ['Login']
+	   #swagger.description = 'Entra na empresa escolhida: { chave (do POST /auth/xkey, 10 minutos), cnpj }. 401 chave vencida, 403 sem acesso, sem vínculo ou bloqueado, 409 servidor próprio.' */
+	auth.xkeyEmpresa(req, res);
+});
+
+/* POST trocar_senha: troca obrigatória da senha vencida ou em branco, antes de entrar (sem login) */
+router.post('/trocar_senha', (req, res) => {
+	auth.trocarSenha(req, res);
+});
+
+/* GET permisoes */
+router.get('/', verificarjwt, (req, res) => {
+	auth.permisoes(req, res);
+});
+
+/* GET acesso: permissões atuais + supervisor (o SAX Web consulta a cada página, sem depender do login) */
+router.get('/acesso', verificarjwt, (req, res) => {
+	auth.acesso(req, res);
+});
+
+/* GET modulos */
+router.get('/modulos', verificarjwt, (req, res) => {
+	auth.modulos(req, res);
+});
+
+/* GET itens */
+router.get('/itens/:modulo', verificarjwt, (req, res) => {
+	auth.itens(req, res);
+});
+
+/* POST alterar senha */
+router.post('/alt_senha', verificarjwt, (req, res) => {
+	auth.altSenha(req, res);
+});
+
+/* POST acessar_como: supervisor ou acesso restrito assume a sessão de outro colaborador (com trilha no log) */
+router.post('/acessar_como', verificarjwt, (req, res) => {
+	auth.acessarComo(req, res);
+});
+
+module.exports = router;

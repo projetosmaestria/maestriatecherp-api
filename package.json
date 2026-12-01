@@ -1,0 +1,51 @@
+{
+  "name": "nodejs-express",
+  "version": "1.0.0",
+  "description": "",
+  "main": "app.js",
+  "scripts": {
+    "start": "nodemon app.js",
+    "test": "jest",
+    "test:integracao": "node --no-turbo-escape node_modules/jest/bin/jest.js -c jest.integracao.config.js",
+    "test:dourado": "node --no-turbo-escape node_modules/jest/bin/jest.js -c jest.dourado.config.js",
+    "swagger-autogen": "node swagger.js"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@xmldom/xmldom": "0.8.15",
+    "body-parser": "^1.20.0",
+    "bwip-js": "^4.11.4",
+    "cors": "^2.8.5",
+    "decimal.js": "10.4.3",
+    "dotenv-safe": "^8.2.0",
+    "express": "^4.18.1",
+    "fflate": "^0.8.3",
+    "formidable": "^2.1.1",
+    "get-folder-size": "^4.0.0",
+    "hashids": "^2.2.10",
+    "html-pdf": "^3.0.1",
+    "jest": "^29.3.1",
+    "jsonwebtoken": "^9.0.0",
+    "knex": "^2.3.0",
+    "mysql2": "^2.3.3",
+    "node-cron": "^4.6.0",
+    "node-fetch": "^2.6.12",
+    "node-forge": "1.4.3",
+    "nodemailer": "^6.9.14",
+    "nodemon": "^2.0.19",
+    "pdfkit": "^0.20.2",
+    "request": "^2.88.2",
+    "sequelize": "^5.22.5",
+    "sharp": "^0.33.5",
+    "supertest": "^6.3.3",
+    "swagger": "^0.7.5",
+    "swagger-autogen": "^2.23.7",
+    "swagger-ui-express": "^4.1.4",
+    "xlsx": "^0.18.5",
+    "xml-crypto": "6.4.0"
+  },
+  "devDependencies": {
+    "@types/jest": "^29.2.4"
+  }
+}

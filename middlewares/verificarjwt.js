@@ -1,0 +1,138 @@
+const Op = require('sequelize').Op;
+const jwt = require('jsonwebtoken');
+const Colaborador = require('../models/vendas/colaborador')
+const Permissoes = require('../models/vendas/permissoes')
+const Item = require('../models/vendas/permissoes_item')
+const APISaxService = require('../services/geral/api_sax')
+const helper = require('../utils/helper.util');
+const contexto = require('../utils/contexto_requisicao');
+const bancoEmpresa = require('../utils/banco_empresa');
+const empresas = require('../services/geral/empresa_cnpj');
+const erroBanco = require('../utils/erro_banco');
+
+// O Express 4 não trata a rejeição de um middleware async: sem este try/catch, uma falha ao consultar o
+// banco (ex.: pool esgotado, "Operation timeout") deixava a requisição sem resposta e virava
+// "[API] Erro não tratado" no console
+module.exports = async function (req, res, next) {
+    try {
+        await verificar(req, res, next);
+    } catch (erro) {
+        console.error('Erro ao validar o acesso (verificarjwt):', erro && erro.message ? erro.message : erro);
+        if (res.headersSent) return;
+        const status = erroBanco.statusDoErro(erro);
+        res.status(status).json({
+            auth: false,
+            ...(status === 401 ? { codigo: 'sessao_expirada' } : {}),
+            message: status === 503 ? erroBanco.MENSAGEM_OCUPADO
+                : status !== 500 && erro && erro.message ? erro.message : 'Não foi possível validar o acesso. Tente novamente.',
+        });
+    }
+};
+
+async function verificar(req, res, next) {
+    // Verifica se a API SAX está ativa. Com várias empresas na mesma API o navegador não envia o
+    // token-api-sax: vale o da empresa cadastrado na Xkey (token_api), com as mesmas restrições de hoje
+    // (empresas, marcas, fornecedores e setores liberados). Integrações que enviam o token usam o delas.
+    let token_api = req.headers['token-api-sax']
+    const dadosContexto = contexto.atual();
+    if (!token_api && bancoEmpresa.multiEmpresa() && dadosContexto && dadosContexto.empresa) {
+        try {
+            token_api = await empresas.tokenApi(dadosContexto.empresa.cnpj);
+        } catch (erro) {
+            return res.status(erro.status || 503).json({ auth: false, message: erro.message });
+        }
+    }
+    if (token_api || !bancoEmpresa.multiEmpresa()) {
+        if (!token_api) return res.status(401).json({ auth: false, codigo: 'aplicacao_nao_autorizada', message: 'Nenhum token de API enviado.' });
+
+        const token_api_obj = await APISaxService.token(token_api)
+        if(!token_api_obj) return res.status(401).json({ auth: false, codigo: 'aplicacao_nao_autorizada', message: 'Aplicação não autorizada' })
+        req.token_api = token_api_obj.dataValues
+    }
+
+
+    // JWT
+    const token = req.headers['x-access-token'];
+    if (!token) return res.status(401).json({ auth: false, codigo: 'sessao_expirada', message: 'Nenhum token enviado.' });
+    
+    // Verificação síncrona (sem callback async), para que uma falha no banco abaixo chegue ao try/catch acima
+    let decoded;
+    try {
+        decoded = jwt.verify(token, process.env.SECRET);
+    } catch (err) {
+        // Token de sessão vencido ou inválido: 401 com código, para a tela pedir um novo login
+        return res.status(401).json({ auth: false, codigo: 'sessao_expirada', message: err.name === 'TokenExpiredError' ? 'Sessão expirada.' : 'Falha na autenticação do token.' });
+    }
+    // O token precisa ser da empresa da requisição (identificar_empresa já usa a empresa do token)
+    if (bancoEmpresa.multiEmpresa() && !decoded.empresa) {
+        return res.status(401).json({ auth: false, codigo: 'sessao_expirada', message: 'Sessão anterior à troca de servidor. Faça login novamente.' });
+    }
+
+    // verifica as permissões do usuário
+    const userId = decoded.codigo || decoded.id;
+
+    if (!userId) {
+        return res.status(401).json({ auth: false, codigo: 'sessao_expirada', message: 'Token inválido: falta identificação do usuário.' });
+    }
+
+    const colaborador = await Colaborador.findOne({ where: { codigo: userId }});
+
+    // Colaborador inativado, sem acesso ao sistema ou bloqueado depois do login: a sessão deixa de valer
+    // (o "Acesso restrito" usa o colaborador 1 só como referência e não passa por esta regra)
+    if (decoded.restrito !== true && colaborador && (colaborador.get('ativo') !== 'S' || colaborador.get('acesso') !== 'S' || String(colaborador.get('bloqueado') || 'N').toUpperCase() === 'S')) {
+        return res.status(401).json({ auth: false, codigo: 'sessao_expirada', message: 'O seu acesso foi bloqueado ou desativado. Procure um supervisor.' });
+    }
+	    //const permissoes = await Permissoes.findAll({where: {colaborador: helper.verificarDecodificarPk(colaborador.codigo)}})
+
+    let url = req.originalUrl.split('/')
+    url = [url[0],url[1]].join('/')
+
+    let itens = [{
+        id: 0, 
+        modulo_id: 0, 
+        nome: 'Alterar senha', 
+        descricao: '', 
+        opcao: '', 
+        tipo: '', 
+        controlador_frontend: '', 
+        metodo_frontend: '', 
+        icone: '', 
+        url_requisicao: '/auth/alt_senha/', 
+        metodo_requisicao: 'POST'
+    }];
+
+    const operacoes = []
+    /*for(let i = 0; i < permissoes.length; i++){
+        operacoes.push(permissoes[i].dataValues.operacoes)
+        let itm = await Item.findOne({where: [
+            {opcao: permissoes[i].dataValues.operacoes},
+            {[Op.and]: {url_requisicao: url}},
+            {[Op.and]: {metodo_requisicao: req.method}},
+        ]})
+        if(itm != null){
+            itens.push(itm.dataValues)
+        }
+    }*/
+    
+    if(itens.length == 0){
+        return res.status(200).json({ auth: false, message: 'Acesso negado.' });
+    }
+
+    // se tudo estiver ok, salva no request para uso posterior
+    req.userId = userId;
+    // Acesso assumido por um supervisor/acesso restrito (POST /auth/acessar_como): herda só as permissões do alvo
+    req.acessadoPor = decoded.acessado_por && typeof decoded.acessado_por === 'object' ? decoded.acessado_por : null;
+    req.restritoUsuario = decoded.restrito_usuario ? String(decoded.restrito_usuario).trim() : null;
+    // Login "Acesso restrito" (modo admin, validado na Xkey): acesso total, como supervisor,
+    // mesmo que o colaborador usado (código 1) não seja supervisor no cadastro do cliente
+    req.restrito = decoded.restrito === true && !req.acessadoPor;
+    req.supervisor = req.restrito || (colaborador && helper.ehSupervisor(colaborador.get('supervisor'))) ? 'S' : 'N';
+    req.tipo = colaborador ? (colaborador.get('tipo') || colaborador.get('TIPO') || 'V') : 'V';
+    req.operacoes = operacoes
+
+    // helper.verificarPermissao() consulta este contexto para liberar supervisor e acesso restrito
+    contexto.executar({ userId, supervisor: req.supervisor, restrito: req.restrito, acessadoPor: req.acessadoPor }, () => {
+        contexto.vincularRequisicao(req);
+        next();
+    });
+}

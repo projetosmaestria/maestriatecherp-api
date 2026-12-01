@@ -1,0 +1,13 @@
+git clone git@bitbucket.org:projetos-xkey/api.git
+
+cp -r api/* ../
+
+npm install
+
+editar app.js
+app.listen(port, '0.0.0.0', () => {
+
+editar .env
+host db: localhost
+
+git pull

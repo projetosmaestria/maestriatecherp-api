@@ -1,0 +1,42 @@
+const express = require('express');
+const router = express.Router();
+const verificarjwt = require('../../middlewares/verificarjwt');
+const regra = require('../../controllers/geral/regra_icms_cte');
+
+/* Venda e Faturamento > Tributações > Regras de ICMS do CT-e (permissão 712). As rotas fixas vêm antes de /:id. */
+
+router.get('/', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Tributações - Regras de ICMS do CT-e']
+	   #swagger.description = `Regras de ICMS do conhecimento de transporte (principal.regra_icms_cte), das mais novas para as mais antigas, com
+	   o CST, a alíquota, a incidência, as UFs de início e de fim da prestação, o destinatário contribuinte, a empresa e quantos conhecimentos
+	   usam a regra. Filtros: texto (descrição; número também no código; 2 letras nas UFs), avancado, colunas, ordem, offset, limit,
+	   somente_total=1. Exige 712.01.` */
+	regra.index(req, res);
+});
+router.get('/filtros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Tributações - Regras de ICMS do CT-e']
+	   #swagger.description = 'Catálogo do filtro avançado, filtros prontos, empresas e as opções da tela (CSTs, destinatário contribuinte, UFs e os campos que o banco ainda não tem).' */
+	regra.filtros(req, res);
+});
+router.get('/:id', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Tributações - Regras de ICMS do CT-e']
+	   #swagger.description = 'Regra completa: empresa, CST, alíquota, incidência, benefício fiscal, UFs de início e de fim, destinatário contribuinte e o uso nos conhecimentos. Exige 712.01.' */
+	regra.read(req, res);
+});
+router.post('/', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Tributações - Regras de ICMS do CT-e']
+	   #swagger.description = 'Nova regra (mesmo formato do GET /:id). Recusa (409) a regra equivalente a outra (mesma empresa, destinatário e par de UFs). Exige 712.02.' */
+	regra.create(req, res);
+});
+router.put('/:id', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Tributações - Regras de ICMS do CT-e']
+	   #swagger.description = 'Altera a regra (mesmo corpo do POST). Exige 712.03.' */
+	regra.update(req, res);
+});
+router.delete('/:id', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Tributações - Regras de ICMS do CT-e']
+	   #swagger.description = 'Exclui as regras (códigos separados por vírgula, tudo ou nada) com as UFs. Recusa (409) regra usada em conhecimentos. Exige 712.04.' */
+	regra.delete(req, res);
+});
+
+module.exports = router;
