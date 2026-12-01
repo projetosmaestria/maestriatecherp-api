@@ -97,6 +97,15 @@ router.post('/', verificarjwt, (req, res) => {
     contas_pagar.create(req, res);
 });
 
+/* POST Contas Pagar parcelado (botão "Parcelar" do cadastro do desktop) */
+router.post('/parcelado', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Cria um pagamento parcelado: os dados comuns (empresa, fornecedor, forma de pagamento, plano financeiro, comprador, projeto, histórico, data de lançamento) em <b>titulo</b> e cada parcela em <b>parcelas</b> (de 2 a 120), com documento, valor, vencimento, competência (MM/AAAA; sem ela, o mês do vencimento) e centro de custo (depart; sem ele, o de titulo). As parcelas são numeradas de 1 a N na ordem enviada. Tudo numa transação: com qualquer erro nada é gravado e a resposta é 422 com a lista, citando a parcela. Exige 115.02.<br><br><b>Exemplo</b>: <code>POST /contas_pagar/parcelado</code> com <code>{ "titulo": { "filial": 1, "fornecedor": 10, "tipo_pagamento": 2, "centro_custo": 5 }, "parcelas": [{ "documento": "NF 1/01-02", "valor": 50, "vencimento": "2026-12-10" }, { "documento": "NF 1/02-02", "valor": 50, "vencimento": "2027-01-10" }] }</code>` */
+        /* #swagger.responses[200] = { description: 'Parcelas criadas: { codigos, quantidade, total }.' } */
+    contas_pagar.createParcelado(req, res);
+});
+
 /* DELETE Contas Pagar */
 router.delete('/:id', verificarjwt, async (req, res) => {
         /* #swagger.tags = ['Financeiro'] */

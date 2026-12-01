@@ -548,23 +548,29 @@ module.exports.read = async function (req, res) {
   }
 };
 
+/** Corpo de inclusão: tira o que o cadastro não grava (código, aprovação, baixa) e completa as colunas NOT NULL. */
+function prepararInclusao(corpo) {
+  const dados = { ...corpo };
+  delete dados.codigo;
+  CAMPOS_APROVACAO.forEach((c) => delete dados[c]);
+  CAMPOS_BAIXA.forEach((c) => delete dados[c]);
+  dados.data_cadastro = new Date().toISOString().split("T")[0];
+  if (dados.id_projeto === "") { dados.id_projeto = null; }
+  // Colunas NOT NULL com padrão no banco: o model exige o valor (default não é aplicado pelo Sequelize)
+  const hoje = new Date().toISOString().split("T")[0];
+  const padroes = { parcial: "N", desconto: 0, juros: 0, chave_mvto: 0, depart: 0, serie: 0, comprador: 0, centro_custo: 0,
+    tipo_pagamento: 0, parcela: 1, documento: "", data_lancamento: hoje, valor_pago: 0, competencia: `${hoje.substring(5, 7)}/${hoje.substring(0, 4)}` };
+  Object.entries(padroes).forEach(([campo, valor]) => {
+    if (dados[campo] === undefined || dados[campo] === null || dados[campo] === "") dados[campo] = valor;
+  });
+  return dados;
+}
+
 module.exports.create = async function (req, res) {
   try {
     if (!(await helper.verificarPermissao(PERMISSAO.novo, req.userId))) return semPermissao(res, "incluir contas a pagar", "Novo (115.02)");
 
-    const dados = { ...req.body };
-    delete dados.codigo;
-    CAMPOS_APROVACAO.forEach((c) => delete dados[c]);
-    CAMPOS_BAIXA.forEach((c) => delete dados[c]);
-    dados.data_cadastro = new Date().toISOString().split("T")[0];
-    if (dados.id_projeto === "") { dados.id_projeto = null; }
-    // Colunas NOT NULL com padrão no banco: o model exige o valor (default não é aplicado pelo Sequelize)
-    const hoje = new Date().toISOString().split("T")[0];
-    const padroes = { parcial: "N", desconto: 0, juros: 0, chave_mvto: 0, depart: 0, serie: 0, comprador: 0, centro_custo: 0,
-      tipo_pagamento: 0, parcela: 1, documento: "", data_lancamento: hoje, valor_pago: 0, competencia: `${hoje.substring(5, 7)}/${hoje.substring(0, 4)}` };
-    Object.entries(padroes).forEach(([campo, valor]) => {
-      if (dados[campo] === undefined || dados[campo] === null || dados[campo] === "") dados[campo] = valor;
-    });
+    const dados = prepararInclusao(req.body);
 
     const erros = await validar(dados, true, req);
     if (erros.length) return respostaValidacao(res, erros);
@@ -577,6 +583,74 @@ module.exports.create = async function (req, res) {
     if (motivo) return respostaValidacao(res, [motivo]);
     console.error("Erro ao incluir Contas Pagar:", err);
     res.status(500).json({ message: "Erro ao incluir a conta a pagar." });
+  }
+};
+
+const MAX_PARCELAS = 120;
+const TAMANHO_DOCUMENTO = 30; // ct_pagar.DOCUMENTO
+const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+
+/**
+ * Novo pagamento parcelado (botão "Parcelar" do cadastro do desktop, Pagam_Div.pas): os dados comuns em `titulo` e cada
+ * parcela em `parcelas` (documento, valor, vencimento, competência e centro de custo próprios). Tudo numa transação: com
+ * qualquer erro nada é gravado (422 com a lista, citando a parcela). As parcelas são numeradas de 1 a N na ordem enviada;
+ * nascem em aberto e sem aprovação, como o título único, e cada uma vai para o log de auditoria.
+ */
+module.exports.createParcelado = async function (req, res) {
+  try {
+    if (!(await helper.verificarPermissao(PERMISSAO.novo, req.userId))) return semPermissao(res, "incluir contas a pagar", "Novo (115.02)");
+
+    const corpo = req.body || {};
+    const parcelas = Array.isArray(corpo.parcelas) ? corpo.parcelas : [];
+    if (parcelas.length < 2 || parcelas.length > MAX_PARCELAS) {
+      return respostaValidacao(res, [`Informe de 2 a ${MAX_PARCELAS} parcelas.`]);
+    }
+
+    const comum = prepararInclusao(corpo.titulo || {});
+    ["valor", "vencimento", "competencia", "parcela", "documento"].forEach((c) => delete comum[c]);
+    const lista = parcelas.map((p, i) => {
+      const vencimento = dataOuVazio(p && p.vencimento);
+      const competencia = String((p && p.competencia) || "").trim() || (vencimento ? `${vencimento.substring(5, 7)}/${vencimento.substring(0, 4)}` : "");
+      const depart = p && p.depart !== undefined && p.depart !== null && p.depart !== "" ? Number(p.depart) || 0 : Number(comum.depart) || 0;
+      return { ...comum, parcela: i + 1, documento: String((p && p.documento) || "").trim(), valor: r2(p && p.valor), vencimento, competencia, depart };
+    });
+
+    // Dados comuns: as regras do título único, conferidas uma vez com a primeira parcela
+    const erros = await validar(lista[0], true, req);
+    const exigeCentro = comum.filial ? (await parametroEmpresa(comum.filial, "CENTRO_CUSTO_OBRIGATORIO")) === "S" : false;
+    const centros = [...new Set(lista.map((p) => p.depart).filter((d) => d > 0))];
+    const existentes = centros.length
+      ? new Set((await CentroCusto.findAll({ where: { codigo: centros }, attributes: ["codigo"], raw: true })).map((c) => Number(c.codigo)))
+      : new Set();
+    lista.forEach((p) => {
+      const nome = `Parcela ${p.parcela}`;
+      if (!p.documento) erros.push(`${nome}: informe o documento.`);
+      else if (p.documento.length > TAMANHO_DOCUMENTO) erros.push(`${nome}: o documento tem mais de ${TAMANHO_DOCUMENTO} caracteres.`);
+      if (!(p.valor > 0)) erros.push(`${nome}: informe o valor (maior que zero).`);
+      if (!p.vencimento) erros.push(`${nome}: informe o vencimento.`);
+      if (!/^(0[1-9]|1[0-2])\/\d{4}$/.test(p.competencia)) erros.push(`${nome}: competência inválida (use MM/AAAA).`);
+      if (p.depart > 0 && !existentes.has(p.depart)) erros.push(`${nome}: centro de custo ${p.depart} não encontrado.`);
+      else if (!p.depart && exigeCentro && p.parcela > 1) erros.push(`${nome}: informe o centro de custo (obrigatório nesta empresa).`);
+    });
+    if (erros.length) return respostaValidacao(res, [...new Set(erros)]);
+
+    const codigos = [];
+    await db_financeiro.transaction(async (transaction) => {
+      for (const dados of lista) {
+        const titulo = await ContasPagar.create(dados, { transaction });
+        codigos.push(titulo.codigo);
+      }
+    });
+    for (let i = 0; i < codigos.length; i++) {
+      await auditoria.registrar(req, { ...LOG, registroId: codigos[i], acao: "I", depois: await lerParaLog(codigos[i]),
+        descricao: `doc. ${lista[i].documento} (parcela ${i + 1} de ${codigos.length})` });
+    }
+    res.json({ codigos, quantidade: codigos.length, total: r2(lista.reduce((s, p) => s + p.valor, 0)) });
+  } catch (err) {
+    const motivo = erroDeBanco(err);
+    if (motivo) return respostaValidacao(res, [motivo]);
+    console.error("Erro ao incluir Contas Pagar parcelado:", err);
+    res.status(500).json({ message: "Erro ao incluir as parcelas do pagamento. Nenhuma parcela foi gravada." });
   }
 };
 
