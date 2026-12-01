@@ -288,6 +288,8 @@ module.exports = function (app) {
     app.use('/seguradora', require('./routes/vendas/seguradora'));
     app.use('/mdfe', require('./routes/vendas/mdfe'));
     app.use('/expedicao', require('./routes/vendas/expedicao'));
+    // Venda e Faturamento > Faturamento > Expedição (TForm_Expedicoes do desktop; /expedicao acima é a das entregas do responsável)
+    app.use('/expedicoes', require('./routes/vendas/expedicoes'));
     app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
     app.use('/status', require('./routes/vendas/status'));
     app.use('/nfe', require('./routes/vendas/nfe'));

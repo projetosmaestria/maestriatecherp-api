@@ -742,6 +742,11 @@ const TELAS = {
 		const c = require('../../services/vendas/mapa_carga/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Faturamento > Expedição
+	expedicoes: () => {
+		const c = require('../../services/vendas/expedicoes/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Vendas > Notas Fiscais Qive
 	notas_qive: () => {
 		const c = require('../../services/vendas/notas_qive/catalogo');

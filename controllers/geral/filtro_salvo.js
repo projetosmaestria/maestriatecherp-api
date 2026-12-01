@@ -615,6 +615,10 @@ const TELAS = {
 		const c = require('../../services/vendas/mapa_carga/catalogo');
 		return { nome: 'Mapas de carga', campos: c.campos(), permitido: async () => () => true };
 	},
+	expedicoes: () => {
+		const c = require('../../services/vendas/expedicoes/catalogo');
+		return { nome: 'Expedições', campos: c.campos(), permitido: async () => () => true };
+	},
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');
 		return { nome: 'Tipos de veículo', campos: c.campos(), permitido: async () => () => true };
