@@ -718,6 +718,9 @@ module.exports.create = async function (req, res) {
             avisos: avisos || [],
         });
     } catch (error) {
+        if (error instanceof FaturamentoEntrada.ErroTetoGastos) {
+            return res.status(403).json({ message: `${error.mensagem}<br><br>Nada foi gravado.`, erros: error.bloqueios, teto_gastos: true });
+        }
         if (error instanceof FaturamentoEntrada.ErroValidacao) {
             return res.status(422).json({ message: `Corrija os dados do faturamento:<br>- ${error.erros.join('<br>- ')}`, erros: error.erros });
         }

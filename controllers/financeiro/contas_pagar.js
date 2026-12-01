@@ -20,6 +20,7 @@ const rateioServico = require("../../services/financeiro/rateio");
 const bancoEmpresa = require('../../utils/banco_empresa');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
+const tetoGastos = require("../../services/financeiro/teto_gastos");
 const filtrosPagar = require('./contas_pagar_filtros');
 
 // Permissões do desktop: 115 - Pagamentos - Lançamentos (permissoes_funcoes)
@@ -146,6 +147,12 @@ async function parametroEmpresa(filial, coluna) {
 function respostaValidacao(res, erros) {
   return res.status(422).json({ message: `Corrija os campos:<br>- ${erros.join("<br>- ")}`, erros });
 }
+
+// Teto de gastos (parâmetro ATIVAR_TETO_GASTOS): passar do teto exige 115.22 (services/financeiro/teto_gastos.js)
+function respostaTeto(res, bloqueios) {
+  return res.status(403).json({ message: new tetoGastos.ErroTetoGastos(bloqueios).mensagem, erros: bloqueios, teto_gastos: true });
+}
+const CAMPOS_TETO = ["valor", "centro_custo", "depart", "id_projeto", "id_atividade", "competencia"];
 
 async function completarTitulos(lista) {
   const codigos = lista.map((t) => t.codigo);
@@ -574,6 +581,8 @@ module.exports.create = async function (req, res) {
 
     const erros = await validar(dados, true, req);
     if (erros.length) return respostaValidacao(res, erros);
+    const teto = await tetoGastos.conferir(req, [tetoGastos.doTitulo(dados)]);
+    if (teto.length) return respostaTeto(res, teto);
 
     const contas_pagar = await ContasPagar.create(dados);
     await auditoria.registrar(req, { ...LOG, registroId: contas_pagar.codigo, acao: "I", depois: await lerParaLog(contas_pagar.codigo), descricao: `doc. ${contas_pagar.documento || ""}`.trim() });
@@ -633,6 +642,9 @@ module.exports.createParcelado = async function (req, res) {
       else if (!p.depart && exigeCentro && p.parcela > 1) erros.push(`${nome}: informe o centro de custo (obrigatório nesta empresa).`);
     });
     if (erros.length) return respostaValidacao(res, [...new Set(erros)]);
+    // Teto de gastos por competência das parcelas (o "Parcelar" do desktop não conferia)
+    const teto = await tetoGastos.conferir(req, lista.map(tetoGastos.doTitulo));
+    if (teto.length) return respostaTeto(res, teto);
 
     const codigos = [];
     await db_financeiro.transaction(async (transaction) => {
@@ -679,6 +691,13 @@ module.exports.update = async function (req, res) {
 
     const erros = await validar(dados, false, req, foundItem.toJSON());
     if (erros.length) return respostaValidacao(res, erros);
+    // Teto de gastos só quando muda o valor ou o que define o teto; o próprio título sai do consumido
+    const atual = foundItem.toJSON();
+    const mudou = (c) => dados[c] !== undefined && String(dados[c] ?? "") !== String(atual[c] ?? "");
+    if (CAMPOS_TETO.some(mudou)) {
+      const teto = await tetoGastos.conferir(req, [tetoGastos.doTitulo({ ...atual, ...dados })], { ignorar: [codigo] });
+      if (teto.length) return respostaTeto(res, teto);
+    }
 
     const antes = await lerParaLog(codigo);
     // Valor do título mudou: o rateio é refeito pelos percentuais, a última linha com a diferença (services/financeiro/rateio.js)
