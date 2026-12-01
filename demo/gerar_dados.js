@@ -66,6 +66,7 @@ const ETAPAS = [
   ['Imobiliária: repasse personalizado (imóvel com duas locações no mês, faturamento de loja, res sperata, extras, NFS-e com tributos, ordem da empresa 2 e três relatórios apurados pela API)', require('./dados/repasse_personalizado')],
   ['Imobiliária: imposto de renda (aluguéis e repasses do ano passado em 4 imóveis: desconto, I.R. retido com um mês "empresa assume", aluguel não repassado na Dimob da empresa, aluguel pago em duas parcelas; ordens IRPF de 2 anos e da empresa 2, movimento gerado pela API)', require('./dados/imposto_renda')],
   ['Imobiliária: recebimentos por imóvel (juros e multa no aluguel pago com atraso e não repassado, título pendente em cartório; os demais casos vêm das ordens de repasse)', require('./dados/recebimentos_imovel')],
+  ['Imobiliária: movimento de aluguel por período (ordem do mês em prévia com duas parcelas da mesma locação, taxa, I.R., extra de outro serviço, faturamento de loja e títulos gerados)', require('./dados/movimento_aluguel')],
   ['Imobiliária: reajuste anual de aluguel (índices demo com 12 meses, 7 contratos com aniversário no mês, reajuste em prévia, em aberto e definitivo)', require('./dados/reajuste_aluguel')],
   ['Atividades e profissões: usadas por clientes e fornecedor, CNAE da empresa, inativa e sem uso', require('./dados/atividades')],
   ['Aniversariantes: nascimento/fundação de clientes, contatos e sócios (hoje, semana, virada do ano, sem data)', require('./dados/aniversariantes')],

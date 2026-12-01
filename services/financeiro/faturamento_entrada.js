@@ -18,6 +18,7 @@ const Mvto_tributo = require('../../models/financeiro/mvto_tributo');
 const VendNf = require('../../models/financeiro/vend_nf');
 const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const tetoGastos = require('./teto_gastos');
 
 /*
  * Gravação do faturamento (POST /faturamentos) numa única transação: cabeçalho (cad_nf), número na
@@ -322,6 +323,17 @@ async function gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }
 async function gravar(corpo, { usuarioId, origemApp, req }) {
     const dados = await preparar(corpo);
     const hoje = hojeLocal();
+    // Teto de gastos das parcelas de fornecedor (NF.pas: só com financeiro e CLI_FOR = 'F'); passar do teto exige 115.22
+    if (dados.geraFinanceiro && dados.cliFor === 'F' && dados.parcelas.length) {
+        await tetoGastos.exigir(req, dados.parcelas.map((p) => ({
+            plano: inteiro(p.centro_custo) || dados.centroCusto || 0,
+            centro: inteiro(p.depart) || inteiro(corpo.depart) || 0,
+            projeto: inteiro(p.id_projeto) || 0,
+            atividade: 0,
+            competencia: /^\d{2}\/\d{4}$/.test(String(p.competencia || '')) ? p.competencia : hoje.competencia,
+            valor: p.valor,
+        })));
+    }
     const setor = inteiro(corpo.setor_id) || inteiro(corpo.setor) || (dados.transacao && Number(dados.transacao.setor)) || 0;
     // Setor de estoque obrigatório quando algum item movimenta estoque (nunca grava movimento sem setor)
     const movimenta = dados.itens.some((i) => {
@@ -401,4 +413,4 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     });
 }
 
-module.exports = { gravar, ErroValidacao };
+module.exports = { gravar, ErroValidacao, ErroTetoGastos: tetoGastos.ErroTetoGastos };

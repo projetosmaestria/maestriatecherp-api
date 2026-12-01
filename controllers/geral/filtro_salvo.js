@@ -279,6 +279,10 @@ const TELAS = {
 		const f = require('../imobiliaria/recebimento_imovel_filtros');
 		return { nome: 'Recebimentos por imóvel', campos: f.campos(), permitido: f.permitido };
 	},
+	movimento_aluguel: () => {
+		const f = require('../imobiliaria/movimento_aluguel_filtros');
+		return { nome: 'Movimento de aluguel por período', campos: f.campos(), permitido: f.permitido };
+	},
 	consulta_dimob: () => {
 		const f = require('../imobiliaria/dimob_filtros');
 		return { nome: 'Consulta Dimob', campos: f.campos(), permitido: f.permitido };
@@ -614,6 +618,10 @@ const TELAS = {
 	mapas_carga: () => {
 		const c = require('../../services/vendas/mapa_carga/catalogo');
 		return { nome: 'Mapas de carga', campos: c.campos(), permitido: async () => () => true };
+	},
+	expedicoes: () => {
+		const c = require('../../services/vendas/expedicoes/catalogo');
+		return { nome: 'Expedições', campos: c.campos(), permitido: async () => () => true };
 	},
 	tipos_veiculo: () => {
 		const c = require('../../services/geral/tipo_veiculo/catalogo');

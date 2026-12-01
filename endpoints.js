@@ -245,6 +245,7 @@ module.exports = function (app) {
     app.use('/recibo_proprietario', require('./routes/imobiliaria/recibo_proprietario'));
     app.use('/repasse_personalizado', require('./routes/imobiliaria/repasse_personalizado'));
     app.use('/recebimento_imovel', require('./routes/imobiliaria/recebimento_imovel'));
+    app.use('/movimento_aluguel', require('./routes/imobiliaria/movimento_aluguel'));
     app.use('/imposto_renda', require('./routes/imobiliaria/imposto_renda'));
     app.use('/informe_rendimentos', require('./routes/imobiliaria/informe_rendimentos'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));
@@ -288,6 +289,8 @@ module.exports = function (app) {
     app.use('/seguradora', require('./routes/vendas/seguradora'));
     app.use('/mdfe', require('./routes/vendas/mdfe'));
     app.use('/expedicao', require('./routes/vendas/expedicao'));
+    // Venda e Faturamento > Faturamento > Expedição (TForm_Expedicoes do desktop; /expedicao acima é a das entregas do responsável)
+    app.use('/expedicoes', require('./routes/vendas/expedicoes'));
     app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
     app.use('/status', require('./routes/vendas/status'));
     app.use('/nfe', require('./routes/vendas/nfe'));

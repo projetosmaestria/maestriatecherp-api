@@ -650,5 +650,5 @@ async function registrarEntrega(req, notaCodigo) {
 
 module.exports = {
 	SITUACOES, configuracao, configDoCodigo, gravarCodigo, analisar, previa, importar, aplicar, vincular, reprocessar, avisar,
-	ocorrencia, notaPorCodigo, serieIgual, textoNota, hash, ErroOcoren, registrarEntrega, CODIGO_ENTREGA_MANUAL,
+	ocorrencia, notaPorCodigo, serieIgual, textoNota, hash, ErroOcoren, registrarEntrega, CODIGO_ENTREGA_MANUAL, previsaoDoPedido,
 };
