@@ -1,6 +1,8 @@
 const convenios = require('./convenio');
 const registro = require('./registro');
 const conferencia = require('./conferencia');
+const remessa = require('./remessa');
+const retorno = require('./retorno');
 const bancos = require('./bancos');
 const tipos = require('./tipos');
 const { b, T, ErroCobranca, n, semTabela } = require('./comum');
@@ -90,5 +92,5 @@ async function segundaViaDoBanco(codigo) {
 }
 
 module.exports = {
-	convenios, registro, conferencia, bancos, tipos, rotina, situacaoDosTitulos, historicoDoTitulo, segundaViaDoBanco, ErroCobranca,
+	convenios, registro, conferencia, remessa, retorno, bancos, tipos, rotina, situacaoDosTitulos, historicoDoTitulo, segundaViaDoBanco, ErroCobranca,
 };

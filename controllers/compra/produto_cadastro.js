@@ -6,7 +6,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso, referenciaBloqueada, PRINCIPAL } = require('../../utils/usos');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
-const { camposCompletos, colunasCompletas, permissaoDosCampos } = require('./produto_filtros');
+const { camposCompletos, colunasCompletas, permissaoDosCampos, unidadeEstoque, siglaUnidade, saldoNaUnidade } = require('./produto_filtros');
 const colunasGrid = require('../../utils/colunas_grid');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
@@ -168,15 +168,16 @@ const dataValida = (valor) => /^\d{4}-\d{2}-\d{2}$/.test(String(valor || '')) &&
 
 // ---------- Leitura ----------
 
-// filtroSetor: só os setores das empresas liberadas para o usuário (utils/filiais_usuario.js)
-const SELECT_LISTA = (filtroSetor = '') => `
+// filtroSetor: só os setores das empresas liberadas para o usuário (utils/filiais_usuario.js); unidade: a do estoque
+// (saída, entrada ou base, ver produto_filtros.js), também usada na coluna Unid.
+const SELECT_LISTA = (filtroSetor = '', unidade = 'saida') => `
 	SELECT p.CODIGO codigo, p.DESCRICAO descricao, p.DESCR_REDUZ descr_reduz, p.NUM_FABRICANTE num_fabricante,
 		p.NUM_ORIGINAL num_original, p.TIPO tipo, p.ATIVO ativo, p.GRADE grade, p.GRUPO grupo, p.SUBGRUPO subgrupo,
 		IF(p.DESTACAR_GRID = 'S', 'S', 'N') destacar_grid,
 		g.NOME grupo_nome, s.DESCRICAO subgrupo_nome, m.DESCRICAO marca_nome, c.DESCRICAO categoria_nome,
-		(SELECT u.SIGLA FROM unid_prod u WHERE u.PRODUTO = p.CODIGO AND u.PADR_SAI = 'S' LIMIT 1) unidade,
+		${siglaUnidade(unidade)} unidade,
 		(SELECT t.PRECO FROM prod_tabprecos t JOIN tab_precos tp ON tp.CODIGO = t.TABELA AND tp.PADRAO = 'S' WHERE t.PRODUTO = p.CODIGO AND t.LIG_PROD_REFERENCIA = 0 LIMIT 1) preco,
-		(SELECT SUM(e.ESTOQUE) FROM ${PRINCIPAL}.prod_setor e WHERE e.PRODUTO = p.CODIGO${filtroSetor}) estoque
+		${saldoNaUnidade(unidade, filtroSetor)} estoque
 	FROM cad_prod p
 	LEFT JOIN cad_pgru g ON g.CODIGO = p.GRUPO
 	LEFT JOIN subgrupos s ON s.COD_GRUPO = p.GRUPO AND s.CODIGO = p.SUBGRUPO
@@ -221,12 +222,13 @@ function filtrosLista(q) {
 module.exports.index = async function (req, res) {
 	try {
 		const q = req.query;
+		const unidade = unidadeEstoque(q.unidade);
 		let { sqlWhere, repl } = filtrosLista(q);
 
 		// Filtros avançados (condições montadas pelo usuário, validadas pelo catálogo de campos)
 		if (q.avancado) {
 			try {
-				const avancado = compilar(q.avancado, await camposCompletos(), { permitido: await permissaoDosCampos(req) });
+				const avancado = compilar(q.avancado, await camposCompletos(unidade), { permitido: await permissaoDosCampos(req) });
 				if (avancado.sql) {
 					sqlWhere += (sqlWhere ? ' AND ' : ' WHERE ') + avancado.sql;
 					Object.assign(repl, avancado.repl);
@@ -264,7 +266,7 @@ module.exports.index = async function (req, res) {
 		if (q.somente_total === '1') return res.json({ total });
 		const setoresLiberados = await filiais.condicao(req, 'st.FILIAL');
 		const filtroSetor = setoresLiberados ? ` AND e.SETOR IN (SELECT st.CODIGO FROM ${PRINCIPAL}.setores st WHERE 1 = 1${setoresLiberados})` : '';
-		const select = SELECT_LISTA(filtroSetor).replace('\n\tFROM cad_prod p', `${colunasGrid.selectExtra(COLUNAS, colunas)}\n\tFROM cad_prod p`);
+		const select = SELECT_LISTA(filtroSetor, unidade).replace('\n\tFROM cad_prod p', `${colunasGrid.selectExtra(COLUNAS, colunas)}\n\tFROM cad_prod p`);
 		const data = await consultar(`${select}${sqlWhere} ORDER BY ${order}${limite}`, repl);
 		res.json({ total, data });
 	} catch (erro) {

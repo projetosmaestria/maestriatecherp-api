@@ -60,6 +60,11 @@ const TELAS = {
 		const f = require('../vendas/vendas_custos_lucros_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Financeiro > Recebimentos > Remessas de cobrança (CNAB 240 da cobrança registrada)
+	cobranca_remessa: () => {
+		const f = require('../financeiro/cobranca_remessas_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	pagamento_remessa: () => {
 		const f = require('../financeiro/pagamento_remessa_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

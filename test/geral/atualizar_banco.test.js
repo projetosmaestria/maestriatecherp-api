@@ -118,6 +118,25 @@ describe('execução de um script, como o desktop', () => {
 		expect(titulo('/***CRIANDO COLUNA X***/\n/***IGNORAR_FALHA***/\nALTER TABLE t')).toBe('CRIANDO COLUNA X');
 	});
 
+	test('não corta comando em ";" dentro de aspas (caso real da versão 4.3.5.7), crases ou comentários', () => {
+		const script4357 = [
+			"/***ADICIONANDO CAMPO***/\n/***IGNORAR_FALHA***/\nALTER TABLE `banco_publico`.`lista_servicos` ADD COLUMN `REGRA_RETENCAO_ISS` ENUM('N','S') NOT NULL DEFAULT 'N' COMMENT 'S = a retencao deste item vale no lugar da regra de ISS';",
+			"/***ADICIONANDO CAMPO***/\n/***IGNORAR_FALHA***/\nALTER TABLE `banco_publico`.`lista_servicos` ADD COLUMN `RETEM_ISS_TOMADOR` ENUM('N','S') NOT NULL DEFAULT 'N' COMMENT 'Com REGRA_RETENCAO_ISS = S: S = tomador retem o ISS; N = nao retem';",
+			"/***ADICIONANDO CAMPO***/\n/***IGNORAR_FALHA***/\nALTER TABLE `banco_publico`.`lista_servicos` ADD COLUMN `DESTACA_ISS_XML` ENUM('N','S') NOT NULL DEFAULT 'S' COMMENT 'Com REGRA_RETENCAO_ISS = S: S = envia o ISS no XML nacional; N = XML sem o ISS';",
+		].join('\n\n');
+		const lista = comandos(script4357);
+		expect(lista).toHaveLength(3);
+		expect(lista[1]).toContain("COMMENT 'Com REGRA_RETENCAO_ISS = S: S = tomador retem o ISS; N = nao retem'");
+		expect(lista[2]).toContain("COMMENT 'Com REGRA_RETENCAO_ISS = S: S = envia o ISS no XML nacional; N = XML sem o ISS'");
+
+		// Aspas escapadas (\' e ''), aspas duplas, comentário de bloco e de linha com ";"
+		const misto = [
+			"/* aviso; nao cortar */ INSERT INTO `t` (`a;b`) VALUES ('it\\'s ok; ''sim;nao''', \"texto;duplo\");",
+			"-- comentario; de linha\nUPDATE t SET x = 1;",
+		].join('\n');
+		expect(comandos(misto)).toHaveLength(2);
+	});
+
 	test('procedure/gatilho com BEGIN...END só com /***TRIGGER***/ (4.3.5.0 gravada com ";")', () => {
 		const { blocoSemMarcador } = servico._teste;
 		const rotina = 'CREATE PROCEDURE banco_principal.p(IN a INT)\r\nBEGIN\r\n    DECLARE fim INT DEFAULT 0;\r\n    DECLARE b INT;\r\nEND';

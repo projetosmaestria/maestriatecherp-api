@@ -94,6 +94,48 @@ router.post('/titulo/:codigo/baixar_banco', verificarjwt, (req, res) => {
 	c.baixarNoBanco(req, res);
 });
 
+router.get('/convenio/:tipo/remessa', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Canal CNAB: comandos da fila (entradas, alterações, baixas) que entram na próxima remessa do tipo de recebimento e o número da próxima remessa. Exige 113.01.` */
+	c.pendentesRemessa(req, res);
+});
+
+router.post('/convenio/:tipo/remessa', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Gera a remessa CNAB 240 com os comandos da fila (número = sequência de remessa do tipo de recebimento, a mesma do desktop). Devolve { id, nsa, nome, titulos, registros, valor, ignorados }. Exige 113.03.` */
+	c.gerarRemessa(req, res);
+});
+
+router.get('/remessa/:id/arquivo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Arquivo da remessa (texto, latin1) para enviar ao banco; a primeira vez marca a remessa como baixada. Exige 113.03.` */
+	c.arquivoRemessa(req, res);
+});
+
+router.post('/remessa/:id/descartar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Descarta a remessa não enviada: os comandos voltam para a fila (409 se o banco já devolveu ocorrências dela). <code>{ motivo }</code>. Exige 113.03.` */
+	c.descartarRemessa(req, res);
+});
+
+router.post('/retorno', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Importa o retorno CNAB 240: <code>{ conteudo (texto do arquivo), nome, tipo (opcional; obrigatório quando mais de um tipo usa o mesmo banco e beneficiário — 422 com escolher_tipo) }</code>. 409 se o arquivo já foi importado. Baixa os títulos pagos pelo serviço único de baixa. Exige 145.01.` */
+	c.importarRetorno(req, res);
+});
+
+router.get('/retorno/:id', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Ocorrências de um retorno importado e o que aconteceu em cada uma. Exige 145.01.` */
+	c.detalheRetorno(req, res);
+});
+
 router.post('/webhook/:chave', (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.description = `Aviso de pagamento do banco (público; a chave secreta da URL identifica o convênio). Responde 200 na hora; a baixa vem pela conferência das movimentações, antecipada pelo aviso.` */

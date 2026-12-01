@@ -42,6 +42,12 @@ const documentos = require('../../../utils/documentos');
 const MAX_TENTATIVAS = 5;
 const ESPERAS_MINUTOS = [5, 15, 60, 240];
 const MAX_PAGINAS = 100;
+// Endereço oculto pelo marketplace (ex.: Mercado Livre nos primeiros minutos do pedido: rua "XXXXXXX", CEP 00000000):
+// o pedido espera e é lido de novo a cada ESPERA_ENDERECO_OCULTO_MIN (sem gastar as tentativas); passadas
+// LIMITE_ENDERECO_OCULTO_HORAS do pedido, entra assim mesmo, sem trocar o endereço de um cliente já cadastrado (como o desktop).
+const ESPERA_ENDERECO_OCULTO_MIN = 30;
+const LIMITE_ENDERECO_OCULTO_HORAS = 24;
+const MENSAGEM_ENDERECO_OCULTO = 'Endereço oculto pelo marketplace (XXXXXXX): o pedido será importado quando o endereço for liberado';
 const SITUACOES = { P: 'Aguardando', I: 'Importado', E: 'Com erro', G: 'Descartado', C: 'Cancelado' };
 const SITUACOES_MARKETPLACE = { CREATED: 'Criado', APPROVED: 'Aprovado', INVOICED: 'Faturado', SHIPPED: 'Enviado', COMPLETED: 'Entregue', CANCELED: 'Cancelado' };
 const MARKETPLACE = 'PLUG4MARKET';
@@ -57,11 +63,13 @@ const UF_NOME = {
 };
 
 class Pendencia extends Error {
-    constructor(mensagens, { bloqueia = true } = {}) {
+    /** aguardarMin: lê de novo depois desse tempo, sem contar como tentativa (ex.: endereço oculto pelo marketplace). */
+    constructor(mensagens, { bloqueia = true, aguardarMin = 0 } = {}) {
         const lista = Array.isArray(mensagens) ? mensagens : [mensagens];
         super(lista.join(' · '));
         this.lista = lista;
         this.bloqueia = bloqueia;
+        this.aguardarMin = aguardarMin;
     }
 }
 class ErroImportacao extends Error {
@@ -115,11 +123,20 @@ function telefone(v) {
     return '';
 }
 
+/** Endereço oculto pelo marketplace: rua só com "X" (ex.: "XXXXXXX") ou CEP só com zeros. */
+function enderecoOculto(a) {
+    if (!a || typeof a !== 'object') return false;
+    const rua = texto(a.street).toUpperCase();
+    const cep = String(a.zipCode || '').replace(/\D/g, '');
+    return /^X{3,}$/.test(rua) || /^0+$/.test(cep);
+}
+
 /** Endereço da Plug4Market (billing/shipping) no formato do SAX. */
 function endereco(a) {
     if (!a || typeof a !== 'object') return null;
     const cep = String(a.zipCode || '').replace(/\D/g, '');
     return {
+        oculto: enderecoOculto(a),
         endereco: texto(a.street).slice(0, 100), numero: texto(a.streetNumber).slice(0, 10), complemento: texto(a.streetComplement).slice(0, 255),
         bairro: texto(a.district).slice(0, 100), cidade: texto(a.city).slice(0, 50), estado: uf(a.state),
         cep: cep.length === 8 ? `${cep.slice(0, 5)}-${cep.slice(5)}` : '', ibge: /^\d{7}$/.test(texto(a.ibge)) ? texto(a.ibge) : '', nome: texto(a.name),
@@ -130,6 +147,13 @@ function endereco(a) {
 function enderecoDoPedido(conf, pedido) {
     const e = conf.enderecoPedido === 'COBRANCA' && pedido.billing ? pedido.billing : pedido.shipping;
     return endereco(e) || endereco(pedido.shipping) || endereco(pedido.billing) || {};
+}
+
+/** Endereço do pedido oculto pelo marketplace e o pedido ainda dentro do prazo de espera (sem data: não espera). */
+function aguardarEnderecoOculto(conf, pedido, agora = Date.now()) {
+    if (!enderecoDoPedido(conf, pedido).oculto) return false;
+    const criado = new Date(texto(pedido.createdAt)).getTime();
+    return Number.isFinite(criado) && agora - criado < LIMITE_ENDERECO_OCULTO_HORAS * 3600000;
 }
 
 /** Dados do cliente (billing). */
@@ -227,9 +251,13 @@ async function registrarErro(registro, pedido, erro) {
     const tentativas = Math.min(255, (Number(registro.TENTATIVAS) || 0) + 1);
     const espera = ESPERAS_MINUTOS[tentativas - 1];
     const lista = erro instanceof Pendencia ? erro.lista : [`Erro ao importar: ${erro && erro.message ? erro.message : erro}`];
+    // Espera sem gastar tentativa (endereço oculto): volta a ser lido em aguardarMin
+    const aguardar = erro instanceof Pendencia && erro.aguardarMin > 0;
     await marcar(registro.ID, {
-        SITUACAO: 'E', PENDENCIA: textoPendencia(lista), MENSAGEM: lista.join('\n').slice(0, 5000), TENTATIVAS: tentativas,
-        PROXIMA_TENTATIVA: tentativas < MAX_TENTATIVAS && espera ? horaLocal(espera) : null, UPDATED_AT_PLUG4MARKET: dataMarketplace(pedido.updatedAt),
+        SITUACAO: 'E', PENDENCIA: textoPendencia(lista), MENSAGEM: lista.join('\n').slice(0, 5000),
+        TENTATIVAS: aguardar ? Math.min(255, Number(registro.TENTATIVAS) || 0) : tentativas,
+        PROXIMA_TENTATIVA: aguardar ? horaLocal(erro.aguardarMin) : (tentativas < MAX_TENTATIVAS && espera ? horaLocal(espera) : null),
+        UPDATED_AT_PLUG4MARKET: dataMarketplace(pedido.updatedAt),
     });
     return { resultado: 'erro', pendencia: textoPendencia(lista) };
 }
@@ -344,7 +372,8 @@ async function resolverCliente(dados, req) {
         const atual = achados[0];
         const novos = {};
         for (const campo of ['email', 'telefone', 'celular']) if (dados[campo] && vazio(atual[campo])) novos[campo] = dados[campo];
-        if (dados.endereco && dados.cep) for (const c of CAMPOS_ENDERECO) if (texto(dados[c]) !== texto(atual[c])) novos[c] = dados[c];
+        // Endereço oculto pelo marketplace ("XXXXXXX", CEP 00000-000) nunca substitui o do cadastro
+        if (dados.endereco && dados.cep && !dados.oculto) for (const c of CAMPOS_ENDERECO) if (texto(dados[c]) !== texto(atual[c])) novos[c] = dados[c];
         if (Object.keys(novos).length) {
             if (novos.cidade || novos.estado) novos.codigo_ibge = await codigoIbge(dados.cidade, dados.estado, dados.ibge);
             await require('../../geral/cliente').update({ codigo: atual.codigo, ...novos });
@@ -355,7 +384,7 @@ async function resolverCliente(dados, req) {
                 descricao: `${atual.apelido || atual.nome}: endereço atualizado pelo pedido do Xkey Marketplace`,
             });
         }
-        return { codigo: Number(atual.codigo), criado: false, atualizado: Object.keys(novos).length > 0 };
+        return { codigo: Number(atual.codigo), criado: false, atualizado: Object.keys(novos).length > 0, endereco: atual };
     }
     if (!dados.docDigitos) throw new Pendencia(`Cliente sem CPF/CNPJ e sem cadastro pelo e-mail ${dados.email}: o SAX não cadastra cliente sem documento`);
     const Cliente = require('../../../models/geral/cliente');
@@ -491,6 +520,19 @@ async function gravarNovo(conf, pedido, registro, m, ctx) {
     const v = vendas();
     const cliente = await resolverCliente(m.dadosCli, ctx.req);
     m.cab.CLIENTE = cliente.codigo;
+    if (m.dadosCli.oculto) {
+        // Passou o prazo de espera com o endereço ainda oculto: o pedido leva o endereço do cadastro, se houver um de verdade
+        const e = cliente.endereco;
+        if (e && e.endereco && e.cep && !enderecoOculto({ street: e.endereco, zipCode: e.cep })) {
+            Object.assign(m.cab, {
+                ENDERECO_CLI: v.paraLatin1(e.endereco), NUMERO_CLI: v.paraLatin1(e.numero), COMPLEMENTO_CLI: v.paraLatin1(e.complemento), BAIRRO_CLI: v.paraLatin1(e.bairro),
+                CIDADE_CLI: v.paraLatin1(e.cidade), ESTADO_CLI: e.estado, CEP_CLI: e.cep, CODIGO_IBGE_CLI: await codigoIbge(e.cidade, e.estado),
+            });
+            m.avisos.push('Endereço oculto pelo marketplace: usado o endereço do cadastro do cliente; confira antes de faturar');
+        } else {
+            m.avisos.push('Endereço oculto pelo marketplace (XXXXXXX): corrija o endereço do cliente e do pedido antes de faturar');
+        }
+    }
     const quando = v.agora();
     await require('../../../controllers/vendas/pedido_venda_parametros').preencherPadroes({}, { cab: m.cab, parcelas: m.parcelas, os: false, dataCadastro: quando.data, paraLatin1: v.paraLatin1 });
     const erros = [];
@@ -639,6 +681,7 @@ async function processarPedido(conf, pedido, ctx = {}) {
             await marcar(registro.ID, { SITUACAO: 'G', PENDENCIA: 'Fulfillment do Mercado Livre: importado só depois de faturado (pelo SAX desktop até a etapa 5)', UPDATED_AT_PLUG4MARKET: alteradoEm });
             return { resultado: 'ignorado', pendencia: 'pedido fulfillment com status anterior a faturado não importado' };
         }
+        if (aguardarEnderecoOculto(conf, pedido)) throw new Pendencia(MENSAGEM_ENDERECO_OCULTO, { aguardarMin: ESPERA_ENDERECO_OCULTO_MIN });
         const m = await montar(conf, pedido);
         return await gravarNovo(conf, pedido, registro, m, ctx);
     } catch (erro) {
@@ -771,6 +814,6 @@ async function reprocessar(conf, registros, { req = null, http = null } = {}) {
 }
 
 module.exports = {
-    importar, reprocessar, processarPedido, montar, itens, resumo, dadosCliente, endereco, enderecoDoPedido, telefone, uf, itensDosSkus, transportadoraDoPedido,
+    importar, reprocessar, processarPedido, montar, itens, resumo, dadosCliente, endereco, enderecoDoPedido, enderecoOculto, aguardarEnderecoOculto, telefone, uf, itensDosSkus, transportadoraDoPedido,
     situacaoNova, leituras, dataMarketplace, Pendencia, ErroImportacao, SITUACOES, SITUACOES_MARKETPLACE, MAX_TENTATIVAS, textoPendencia, resolverCliente,
 };
