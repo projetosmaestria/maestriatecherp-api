@@ -6,6 +6,7 @@ const { PRINCIPAL } = require('../../utils/usos');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const { TIPOS, sqlNomeTipo } = require('../../utils/produto_tipos');
 const extensoes = require('../../utils/extensoes_produto');
+const unidadesEstoque = require('../../services/estoque/unidades');
 
 /*
  * Filtros avançados da listagem de Produtos (tela Produtos do SAX Web): catálogo de campos que o usuário pode
@@ -24,6 +25,49 @@ const ORIGENS = {
 };
 
 const ESTOQUE_TOTAL = () => `(SELECT COALESCE(SUM(e.ESTOQUE), 0) FROM ${PRINCIPAL}.prod_setor e WHERE e.PRODUTO = p.CODIGO)`;
+/*
+ * Unidade em que a listagem de produtos mostra e filtra o estoque (parâmetro `unidade`): saída (padrão, a de venda),
+ * entrada ou base (fator 1). prod_setor.ESTOQUE fica na unidade ligada à linha (a de entrada): cada linha vai para a
+ * unidade base (services/estoque/unidades.js, saldoBase) e o total é dividido pelo fator da unidade escolhida.
+ */
+const UNIDADES_ESTOQUE = ['saida', 'entrada', 'base'];
+const unidadeEstoque = (valor) => (UNIDADES_ESTOQUE.includes(valor) ? valor : 'saida');
+const CONDICAO_UNIDADE = {
+	saida: "u.PADR_SAI = 'S'",
+	entrada: "u.PADR_ENT = 'S'",
+	base: 'ABS(IFNULL(NULLIF(u.FATOR_QTDE, 0), 1) - 1) < 0.0000001',
+};
+/** Sigla da unidade escolhida (sem ela, a primeira cadastrada). */
+const siglaUnidade = (unidade) => `COALESCE(
+			(SELECT u.SIGLA FROM unid_prod u WHERE u.PRODUTO = p.CODIGO AND ${CONDICAO_UNIDADE[unidade]} ORDER BY u.ITEM LIMIT 1),
+			(SELECT u.SIGLA FROM unid_prod u WHERE u.PRODUTO = p.CODIGO ORDER BY u.ITEM LIMIT 1))`;
+/** Fator de quantidade da unidade escolhida (sem ela ou com fator zero, 1). */
+const fatorUnidade = (unidade) => (unidade === 'base' ? '1'
+	: `IFNULL((SELECT NULLIF(u.FATOR_QTDE, 0) FROM unid_prod u WHERE u.PRODUTO = p.CODIGO AND ${CONDICAO_UNIDADE[unidade]} ORDER BY u.ITEM LIMIT 1), 1)`);
+/** Saldo do produto na unidade base; `filtro` restringe as linhas de prod_setor (alias e). */
+const saldoBase = (filtro = '') => `(SELECT COALESCE(SUM(${unidadesEstoque.sql.saldoBase('e', 'ue')}), 0) FROM ${PRINCIPAL}.prod_setor e
+			LEFT JOIN unid_prod ue ON ue.CODIGO = e.ID_UNID_PROD WHERE e.PRODUTO = p.CODIGO${filtro})`;
+/** Saldo do produto na unidade escolhida. */
+const saldoNaUnidade = (unidade, filtro = '') => `ROUND(${saldoBase(filtro)} / ${fatorUnidade(unidade)}, 7)`;
+
+/**
+ * Campos de estoque do filtro avançado da listagem de produtos na unidade escolhida: "Estoque total" e "Estoque em
+ * um setor" comparam na unidade da tela; mínimo e máximo do cadastro valem na unidade base (como a Necessidade de
+ * compra), então "abaixo do mínimo" e "acima do máximo" comparam o saldo na base, qualquer que seja a unidade.
+ */
+function camposEstoque(unidade) {
+	return {
+		estoque: {
+			...CAMPOS.estoque, sql: saldoNaUnidade(unidade),
+			especiais: {
+				abaixo_minimo: { rotulo: 'abaixo do mínimo', sql: `p.ESTOQUE_MIN > 0 AND ${saldoBase()} < p.ESTOQUE_MIN` },
+				acima_maximo: { rotulo: 'acima do máximo', sql: `p.ESTOQUE_MAX > 0 AND ${saldoBase()} > p.ESTOQUE_MAX` },
+			},
+		},
+		estoque_setor: { ...CAMPOS.estoque_setor, sql: (setor) => saldoNaUnidade(unidade, ` AND e.SETOR = ${setor}`) },
+	};
+}
+
 const PRECO_PADRAO = `(SELECT t.PRECO FROM prod_tabprecos t JOIN tab_precos tp ON tp.CODIGO = t.TABELA AND tp.PADRAO = 'S' WHERE t.PRODUTO = p.CODIGO AND t.LIG_PROD_REFERENCIA = 0 LIMIT 1)`;
 const UNIDADE_VENDA = `SELECT 1 FROM unid_prod u WHERE u.PRODUTO = p.CODIGO AND u.PADR_SAI = 'S'`;
 // Fornecedores do produto (principal.for_prod) e benefícios fiscais por empresa e CST (beneficio_fiscal_produto)
@@ -284,7 +328,11 @@ const POSSUI = (n, numero) => `EXISTS (SELECT 1 ${VINCULO(n)} AND TRIM(COALESCE(
 const rotuloCaracteristica = (c) => `${c.descricao}${c.unidade && c.unidade.toUpperCase() !== 'UND' ? ` (${c.unidade})` : ''}`;
 
 /** Campos do filtro avançado: os fixos + um por característica da engenharia. */
-async function camposCompletos() {
+/**
+ * Catálogo completo do filtro avançado. Com `unidade` (só a listagem de produtos), os campos de estoque comparam na
+ * unidade escolhida na tela; sem ela (Alteração dinâmica, Reajuste, Desbloqueio...), ficam como antes.
+ */
+async function camposCompletos(unidade) {
 	const extras = {};
 	for (const c of await caracteristicas()) {
 		const numero = c.tipo !== 'TEXTO';
@@ -299,7 +347,7 @@ async function camposCompletos() {
 			: { rotulo: rotuloCaracteristica(c), grupo: GRUPO_CARACTERISTICAS, tipo: 'texto', sql: VALOR_TEXTO(c.codigo), semValor: `(NOT ${POSSUI(c.codigo, false)})` };
 	}
 	// Campos dos módulos instalados ativos na empresa (licença + colunas na base; utils/extensoes_produto.js)
-	return { ...CAMPOS, ...extras, ...await extensoes.camposFiltro() };
+	return { ...CAMPOS, ...(unidade ? camposEstoque(unidadeEstoque(unidade)) : {}), ...extras, ...await extensoes.camposFiltro() };
 }
 
 /** Colunas da grid: as fixas + uma por característica da engenharia. */
@@ -370,3 +418,6 @@ module.exports.COLUNAS = COLUNAS;
 module.exports.camposCompletos = camposCompletos;
 module.exports.colunasCompletas = colunasCompletas;
 module.exports.permissaoDosCampos = permissaoDosCampos;
+module.exports.unidadeEstoque = unidadeEstoque;
+module.exports.siglaUnidade = siglaUnidade;
+module.exports.saldoNaUnidade = saldoNaUnidade;
