@@ -922,6 +922,36 @@ module.exports.copiar = async function (req, res) {
 	}
 };
 
+/**
+ * Reimprimir a requisição: DATA_IMPRESSAO volta a nula e o serviço de impressão (imprimir_requisicao.exe) a imprime de
+ * novo; a nova data é gravada por ele ao imprimir. Permissão 053.04 (a mesma do relatório da requisição). A data da
+ * impressão anterior vai para a auditoria. 404 não encontrada, 409 cancelada/estornada, 422 empresa sem o script ou
+ * requisição sem DATA_REQUISICAO (o serviço só imprime requisição com ela).
+ */
+module.exports.reimprimir = async function (req, res) {
+	try {
+		if (!await exigir(req, res, P.RELATORIOS, 'reimprimir a requisição de transferência entre setores')) return;
+		const codigo = pk(req.params.codigo);
+		const t = await lerTransferencia(req, codigo);
+		if (!t) return res.status(404).json({ message: `Transferência ${codigo} não encontrada ou de um setor de empresa não liberada para você.` });
+		const opc = await colunasOpcionais();
+		if (!opc.has('DATA_IMPRESSAO') || !opc.has('DATA_REQUISICAO')) return res.status(422).json({ message: 'O banco desta empresa ainda não tem as colunas DATA_REQUISICAO e DATA_IMPRESSAO da movinterno (scripts_banco/script_movinterno_datas_recebedor.sql).' });
+		if (t.situacao !== 'A' && t.situacao !== 'E') return res.status(409).json({ message: `A transferência ${codigo} está ${(filtros.SITUACOES[t.situacao] || t.situacao).toLowerCase()}: o serviço de impressão só imprime requisição aberta ou efetuada.` });
+		if (!t.data_requisicao) return res.status(422).json({ message: `A transferência ${codigo} não tem data de requisição (é anterior ao serviço de impressão): ele não a imprime.` });
+		const anterior = t.data_impressao || '';
+		if (!await movinterno.desmarcarImpressao(principal, codigo)) {
+			return res.json({ message: `A requisição ${codigo} já está aguardando a impressão.`, codigo, reimpressao: false });
+		}
+		await auditoria.registrar(req, {
+			tabela: 'movinterno', entidade: 'Transferência entre setores', registroId: codigo, acao: 'A', rotulos: { impressao: 'Impressão em' },
+			antes: { impressao: anterior }, depois: { impressao: '' }, descricao: `requisição ${codigo} marcada para reimpressão${anterior ? ` (impressa em ${anterior})` : ''}`,
+		});
+		res.json({ message: `Requisição ${codigo} marcada para reimpressão: o serviço de impressão a imprime em instantes.`, codigo, reimpressao: true, impressao_anterior: anterior || null });
+	} catch (e) {
+		responderErro(res, e, 'marcar a requisição para reimpressão');
+	}
+};
+
 /* ------------------------------------------------------------------ relatório da transferência (PDF) */
 
 module.exports.relatorio = async function (req, res) {
