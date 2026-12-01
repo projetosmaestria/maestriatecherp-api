@@ -220,6 +220,35 @@ describe('Open Finance', () => {
 		expect(() => of.cabecalhos('123')).toThrow(/não está configurado/);
 		process.env = antes;
 	});
+
+	test('interpretarErroProvedor extrai erro real em HTML, JSON ou corpo vazio com cabeçalhos de diagnóstico', () => {
+		const headers = (map) => ({ get: (k) => map[String(k).toLowerCase()] || null });
+
+		const html = '<html><head><title>403 Forbidden</title></head><body><h1>Access denied</h1><p>Error 1020 Ray ID</p></body></html>';
+		const dHtml = of.interpretarErroProvedor(
+			{ status: 403, statusText: 'Forbidden', headers: headers({ server: 'cloudflare', 'cf-ray': 'abc123-GRU', 'content-type': 'text/html' }) },
+			html,
+			null,
+		);
+		expect(dHtml.motivo).toMatch(/403 Forbidden.*Access denied.*Error 1020/i);
+		expect(dHtml.resumoCabecalhos).toBe('server: cloudflare, cf-ray: abc123-GRU');
+
+		const dJson = of.interpretarErroProvedor(
+			{ status: 403, statusText: 'Forbidden', headers: headers({ server: 'nginx', 'content-type': 'application/json' }) },
+			'{"internalCode":40012,"message":"Software House bloqueada"}',
+			{ internalCode: 40012, message: 'Software House bloqueada' },
+		);
+		expect(dJson.motivo).toBe('Software House bloqueada (código 40012)');
+		expect(dJson.cabecalhosResposta).toEqual({ server: 'nginx', 'content-type': 'application/json' });
+
+		const dVazio = of.interpretarErroProvedor(
+			{ status: 403, statusText: 'Forbidden', headers: headers({ server: 'CloudFront', 'x-cache': 'Error from cloudfront' }) },
+			'',
+			null,
+		);
+		expect(dVazio.motivo).toBe('');
+		expect(dVazio.resumoCabecalhos).toBe('server: CloudFront, x-cache: Error from cloudfront');
+	});
 });
 
 describe('Open Finance: só a rotina automática chama a TecnoSpeed', () => {

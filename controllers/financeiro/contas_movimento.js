@@ -1072,9 +1072,13 @@ module.exports.openFinance = async function (req, res) {
             statementActived: true
         };
 
+        const urlBase = openFinanceConfig.urlBase();
+        let payerDiag = null;
+
         // Envio do cadastro de Pagador
         try {
-            const payerPostResponse = await fetch(`${openFinanceConfig.urlBase()}/payer`, {
+            const payerUrl = `${urlBase}/payer`;
+            const payerPostResponse = await fetch(payerUrl, {
                 method: 'POST',
                 headers: headers,
                 body: JSON.stringify(payerPayload)
@@ -1082,18 +1086,36 @@ module.exports.openFinance = async function (req, res) {
 
             // Se o pagador já existe ou requer ativação via PUT
             if (!payerPostResponse.ok) {
+                const payerPostText = await payerPostResponse.text().catch(() => '');
+                let payerPostJson = null;
+                try { payerPostJson = JSON.parse(payerPostText); } catch (e) { payerPostJson = null; }
+                const postDiag = openFinanceConfig.interpretarErroProvedor(payerPostResponse, payerPostText, payerPostJson);
+
                 const putHeaders = {
                     ...headers,
                     'payercpfcnpj': cnpjLimpo
                 };
 
-                await fetch(`${openFinanceConfig.urlBase()}/payer`, {
+                const payerPutResponse = await fetch(payerUrl, {
                     method: 'PUT',
                     headers: putHeaders,
                     body: JSON.stringify({ statementActived: true })
                 });
+
+                if (!payerPutResponse.ok) {
+                    const payerPutText = await payerPutResponse.text().catch(() => '');
+                    let payerPutJson = null;
+                    try { payerPutJson = JSON.parse(payerPutText); } catch (e) { payerPutJson = null; }
+                    const putDiag = openFinanceConfig.interpretarErroProvedor(payerPutResponse, payerPutText, payerPutJson);
+                    payerDiag = {
+                        post: { status: postDiag.status, statusText: postDiag.statusText, headers: postDiag.cabecalhosResposta, motivo: postDiag.motivo || null },
+                        put: { status: putDiag.status, statusText: putDiag.statusText, headers: putDiag.cabecalhosResposta, motivo: putDiag.motivo || null }
+                    };
+                    console.error(`[Open Finance] Falha em POST/PUT ${payerUrl} (pagador ${cnpjLimpo || 'sem CNPJ'}, User-Agent ${headers['User-Agent'] || 'nenhum'}):`, JSON.stringify(payerDiag));
+                }
             }
         } catch (errPayer) {
+            payerDiag = { erroRede: errPayer.message || String(errPayer) };
             console.error("Erro na comunicação com o Pagador Open Finance:", errPayer);
         }
 
@@ -1135,9 +1157,10 @@ module.exports.openFinance = async function (req, res) {
         }
 
         const accountPayload = [accountData];
+        const accountUrl = `${urlBase}/account`;
 
         // Envio do cadastro da Conta (Account)
-        const accountResponse = await fetch(`${openFinanceConfig.urlBase()}/account`, {
+        const accountResponse = await fetch(accountUrl, {
             method: 'POST',
             headers: accountHeaders,
             body: JSON.stringify(accountPayload)
@@ -1152,20 +1175,36 @@ module.exports.openFinance = async function (req, res) {
         }
 
         if (!accountResponse.ok) {
-            let errorMsg = "Erro ao cadastrar conta no Open Finance";
-            if (accountResult && Array.isArray(accountResult.errors) && accountResult.errors.length > 0) {
-                errorMsg = accountResult.errors.map(e => e.message).join("; ");
-            } else if (accountResult && (accountResult.message || accountResult.error)) {
-                errorMsg = accountResult.message || accountResult.error;
-            } else if (accountResponse.status === 403) {
-                errorMsg = "Acesso negado pelo servidor da TecnoSpeed (HTTP 403 Forbidden). O IP de saída deste ambiente precisa estar liberado na whitelist da TecnoSpeed ou verifique as credenciais da Software House.";
-            } else if (textResult && !textResult.trim().startsWith('<')) {
-                errorMsg = textResult;
-            }
+            const diag = openFinanceConfig.interpretarErroProvedor(accountResponse, textResult, accountResult);
+            const statusProvedor = accountResponse.status || 0;
+            const infoCabecalhos = diag.resumoCabecalhos ? ` [${diag.resumoCabecalhos}]` : "";
+            const detalheMotivo = diag.motivo || "resposta sem corpo";
+            const errorMsg = `TecnoSpeed retornou HTTP ${statusProvedor}${diag.statusText ? ` ${diag.statusText}` : ""} em POST /account${infoCabecalhos}: ${detalheMotivo}`;
 
-            return res.status(accountResponse.status || 400).json({
+            console.error(
+                `[Open Finance] HTTP ${statusProvedor} em POST ${accountUrl} (pagador ${cnpjLimpo || "sem CNPJ"}, User-Agent ${accountHeaders["User-Agent"] || "nenhum"}, cabecalhos ${JSON.stringify(diag.cabecalhosResposta)}):`,
+                textResult.slice(0, 2000)
+            );
+
+            // 401/403/5xx do provedor externo respondem 502 na API para o front não confundir com sessão expirada ou falta de permissão do SAX (122.03)
+            const statusHttp = (statusProvedor === 401 || statusProvedor === 403 || statusProvedor >= 500 || !statusProvedor)
+                ? 502
+                : statusProvedor;
+
+            return res.status(statusHttp).json({
                 message: errorMsg,
-                details: accountResult || { status: accountResponse.status, statusText: accountResponse.statusText }
+                details: {
+                    etapa: "POST /account",
+                    url: accountUrl,
+                    status: statusProvedor,
+                    statusText: diag.statusText,
+                    contentType: diag.contentType,
+                    headers: diag.cabecalhosResposta,
+                    userAgent: accountHeaders["User-Agent"] || null,
+                    payerCpfCnpj: cnpjLimpo || null,
+                    body: accountResult || diag.corpoBruto,
+                    ...(payerDiag ? { payer: payerDiag } : {})
+                }
             });
         }
 
@@ -1249,7 +1288,8 @@ module.exports.confirmarOpenFinance = async function (req, res) {
             }
 
             try {
-                const getAccountResponse = await fetch(`${openFinanceConfig.urlBase()}/account/${accountHashFinal}`, {
+                const getUrl = `${openFinanceConfig.urlBase()}/account/${accountHashFinal}`;
+                const getAccountResponse = await fetch(getUrl, {
                     method: 'GET',
                     headers: headers
                 });
@@ -1263,6 +1303,15 @@ module.exports.confirmarOpenFinance = async function (req, res) {
                             accountHashFinal = accObj.accountHash;
                         }
                     }
+                } else {
+                    const getText = await getAccountResponse.text().catch(() => '');
+                    let getJson = null;
+                    try { getJson = JSON.parse(getText); } catch (e) { getJson = null; }
+                    const diag = openFinanceConfig.interpretarErroProvedor(getAccountResponse, getText, getJson);
+                    console.error(
+                        `[Open Finance] HTTP ${getAccountResponse.status} em GET ${openFinanceConfig.urlBase()}/account/${String(accountHashFinal).slice(0, 6)}... (pagador ${cnpjLimpo || "sem CNPJ"}, User-Agent ${headers["User-Agent"] || "nenhum"}, cabecalhos ${JSON.stringify(diag.cabecalhosResposta)}):`,
+                        getText.slice(0, 2000)
+                    );
                 }
             } catch (errGet) {
                 console.error("Erro ao consultar conta na TecnoSpeed:", errGet);

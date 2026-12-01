@@ -217,17 +217,113 @@ async function chamar(metodo, rota, cnpj, corpo) {
 	}
 }
 
+// Cabeçalhos de resposta úteis para diagnosticar bloqueios (WAF/Cloudflare/API Gateway/TecnoSpeed), sem credenciais
+const CABECALHOS_DIAGNOSTICO = ['server', 'content-type', 'cf-ray', 'x-cache', 'x-amzn-errortype', 'x-amzn-requestid', 'x-request-id', 'via'];
+
+function lerCabecalhosDiagnostico(resposta) {
+	const out = {};
+	const h = resposta && resposta.headers;
+	if (!h || typeof h.get !== 'function') return out;
+	for (const nome of CABECALHOS_DIAGNOSTICO) {
+		const valor = h.get(nome);
+		if (valor) out[nome] = String(valor).trim();
+	}
+	return out;
+}
+
+function extrairTextoHtml(html) {
+	const bruto = String(html || '');
+	const decodificar = (s) => s
+		.replace(/&nbsp;/gi, ' ')
+		.replace(/&amp;/gi, '&')
+		.replace(/&lt;/gi, '<')
+		.replace(/&gt;/gi, '>')
+		.replace(/&quot;/gi, '"')
+		.replace(/&#39;/gi, "'")
+		.replace(/\s+/g, ' ')
+		.trim();
+	const tags = [];
+	for (const re of [/<title[^>]*>([\s\S]*?)<\/title>/i, /<h1[^>]*>([\s\S]*?)<\/h1>/i, /<h2[^>]*>([\s\S]*?)<\/h2>/i]) {
+		const m = re.exec(bruto);
+		if (m && m[1]) {
+			const limpo = decodificar(m[1].replace(/<[^>]+>/g, ' '));
+			if (limpo && !tags.includes(limpo)) tags.push(limpo);
+		}
+	}
+	const corpoLimpo = decodificar(
+		bruto
+			.replace(/<script[\s\S]*?<\/script>/gi, ' ')
+			.replace(/<style[\s\S]*?<\/style>/gi, ' ')
+			.replace(/<[^>]+>/g, ' ')
+	);
+	if (tags.length && corpoLimpo) {
+		const cab = tags.join(' - ');
+		return (corpoLimpo.toLowerCase().includes(tags[0].toLowerCase()) ? corpoLimpo : `${cab}: ${corpoLimpo}`).slice(0, 400);
+	}
+	return (tags.join(' - ') || corpoLimpo).slice(0, 400);
+}
+
+/**
+ * Extrai a mensagem real e cabeçalhos de diagnóstico de uma resposta de erro da TecnoSpeed (JSON, texto plano ou HTML),
+ * sem substituir por mensagem fixa.
+ */
+function interpretarErroProvedor(resposta, texto, json = null) {
+	const status = Number(resposta && resposta.status) || 0;
+	const statusText = String((resposta && resposta.statusText) || '').trim();
+	const cabecalhosResposta = lerCabecalhosDiagnostico(resposta);
+	const textoBruto = String(texto || '');
+	const lerErros = (v) => (Array.isArray(v)
+		? v.map((e) => (e && typeof e === 'object' ? [e.field || e.param, e.message || e.msg || e.description || e.error].filter(Boolean).join(': ') || JSON.stringify(e) : String(e || ''))).filter(Boolean).join('; ')
+		: v && typeof v === 'object'
+			? Object.entries(v).map(([k, m]) => `${k}: ${Array.isArray(m) ? m.join(', ') : typeof m === 'object' ? JSON.stringify(m) : m}`).join('; ')
+			: (v ? String(v) : ''));
+
+	let motivo = '';
+	if (json && typeof json === 'object') {
+		const principal = [json.message, json.mensagem, json.title].find((x) => typeof x === 'string' && x.trim());
+		const detalhes = [
+			lerErros(json.errors),
+			lerErros(json.error),
+			json.erro,
+			json.detail,
+			json.data && typeof json.data === 'object' ? (json.data.message || json.data.error) : null,
+		].filter((x) => typeof x === 'string' && x.trim() && x.trim() !== (principal || '').trim());
+		const partes = [principal, ...detalhes].filter(Boolean);
+		const codigo = json.internalCode || json.code;
+		motivo = partes.join(' - ');
+		if (!motivo) motivo = JSON.stringify(json).slice(0, 400);
+		if (codigo && !motivo.includes(String(codigo))) motivo = `${motivo} (código ${codigo})`;
+	} else if (textoBruto.trim()) {
+		motivo = /<[a-z][\s\S]*>/i.test(textoBruto) ? extrairTextoHtml(textoBruto) : textoBruto.trim().slice(0, 400);
+	}
+
+	const resumoCabecalhos = ['server', 'cf-ray', 'x-cache', 'x-amzn-errortype', 'x-request-id', 'x-amzn-requestid']
+		.filter((k) => cabecalhosResposta[k])
+		.map((k) => `${k}: ${cabecalhosResposta[k]}`)
+		.join(', ');
+
+	return {
+		status,
+		statusText,
+		contentType: cabecalhosResposta['content-type'] || null,
+		cabecalhosResposta,
+		resumoCabecalhos,
+		motivo,
+		corpoBruto: textoBruto ? textoBruto.slice(0, 1000) : null,
+	};
+}
+
 async function chamarUmaVez(metodo, rota, cnpj, corpo) {
 	const resposta = await fetchHttp(`${urlBase()}${rota}`, { method: metodo, headers: cabecalhos(cnpj), body: corpo ? JSON.stringify(corpo) : undefined });
 	const texto = await resposta.text();
 	let json = null;
 	try { json = JSON.parse(texto); } catch (e) { json = null; }
 	if (!resposta.ok) {
-		// O motivo da recusa costuma vir em errors/error/detail (o message do 422 é só "Unprocessable Entity")
-		const lerErros = (v) => (Array.isArray(v) ? v.map((e) => (e && typeof e === 'object' ? [e.field || e.param, e.message || e.msg || e.description].filter(Boolean).join(': ') : e)).join('; ')
-			: v && typeof v === 'object' ? Object.entries(v).map(([k, m]) => `${k}: ${Array.isArray(m) ? m.join(', ') : typeof m === 'object' ? JSON.stringify(m) : m}`).join('; ') : v || '');
-		const detalhe = json ? [lerErros(json.errors), lerErros(json.error), json.detail, json.data && json.data.message].filter((x) => x && typeof x === 'string').join('; ') : '';
-		const msg = [json && json.message, detalhe].filter(Boolean).join(' - ') || `HTTP ${resposta.status}`;
+		const diag = interpretarErroProvedor(resposta, texto, json);
+		const infoCab = diag.resumoCabecalhos ? ` [${diag.resumoCabecalhos}]` : '';
+		const msg = diag.motivo
+			? (json ? diag.motivo : `HTTP ${resposta.status}${diag.statusText ? ` ${diag.statusText}` : ''}${infoCab}: ${diag.motivo}`)
+			: `HTTP ${resposta.status}${diag.statusText ? ` ${diag.statusText}` : ''}${infoCab}`;
 		// Conta ainda não liberada pelo banco ("... Status atual: PENDENTE_VALIDACAO"): situação esperada, avisada no sino
 		const situacaoBanco = situacaoDaMensagem(msg);
 		if (situacaoBanco) {
@@ -735,7 +831,7 @@ require('../../databases/fachada').aoAbrirEmpresa(() => {
 
 module.exports = {
 	conferirEmpresa, listarEmpresas: empresasOpenFinance.listar,
-	configuracao, cabecalhos, urlBase, normalizarTransacao, extrairTransacoes, ladoDaTransacao,
+	configuracao, cabecalhos, urlBase, interpretarErroProvedor, normalizarTransacao, extrairTransacoes, ladoDaTransacao,
 	gerarProtocoloExtrato, gerarProtocolosContasVinculadas, registrarSituacaoBanco, situacaoDaMensagem,
 	sincronizarConta, sincronizarTodas, sincronizarAtrasadas, atualizarPelaAutomatica, proximaAutomatica,
 	ErroOpenFinance, lerSaldo, lerRespostaSaldo, momentoLocal, retirarPendentesSumidas,
