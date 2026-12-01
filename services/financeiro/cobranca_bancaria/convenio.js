@@ -18,7 +18,7 @@ const certificado = require('../../fiscal/dfe/certificado');
  */
 
 const SELECT = () => `SELECT c.*, t.CODIGO AS TIPO_CODIGO, TRIM(t.NOME) AS TIPO_NOME, t.FILIAL AS TIPO_FILIAL, IFNULL(t.CONTA, 0) AS TIPO_CONTA,
-	IFNULL(t.QUEM_NOSSONUM, 'C') AS QUEM_NOSSONUM, IFNULL(t.PROX_NOSSO_NUM, 1) AS PROX_NOSSO_NUM, IFNULL(t.ULT_NOSSO_NUM, 0) AS ULT_NOSSO_NUM,
+	IFNULL(t.QUEM_NOSSONUM, 'C') AS QUEM_NOSSONUM, IFNULL(t.SEQ_REMESSA, 1) AS SEQ_REMESSA, IFNULL(t.BAIXAR_DEVOLVER, 'N') AS BAIXAR_DEVOLVER, IFNULL(t.DIAS_BAIXA_DEVOLUCAO, 0) AS DIAS_BAIXA_DEVOLUCAO, IFNULL(t.PROX_NOSSO_NUM, 1) AS PROX_NOSSO_NUM, IFNULL(t.ULT_NOSSO_NUM, 0) AS ULT_NOSSO_NUM,
 	TRIM(IFNULL(t.CEDENTE, '')) AS CEDENTE, IFNULL(t.COBRANCA, 'N') AS TIPO_COBRANCA, IFNULL(t.COBRANCA_SAXWEB, 'N') AS COBRANCA_SAXWEB,
 	IFNULL(t.ATIVO, 'S') AS TIPO_ATIVO, TRIM(IFNULL(m.NOME, '')) AS CONTA_NOME, TRIM(IFNULL(m.BANCO, '')) AS CONTA_BANCO,
 	TRIM(IFNULL(m.AGENCIA, '')) AS CONTA_AGENCIA, TRIM(IFNULL(m.CONTA, '')) AS CONTA_NUMERO, IFNULL(m.FILIAL, 0) AS CONTA_FILIAL
@@ -46,6 +46,10 @@ function montar(l) {
 		id: n(l.ID), tipo: n(l.TIPO_CODIGO), tipo_nome: l.TIPO_NOME, filial: filialDe(l), configurado: !!l.ID,
 		banco: texto(l.BANCO) || digitos(l.CONTA_BANCO).slice(0, 3), canal: texto(l.CANAL) || 'API', ambiente: texto(l.AMBIENTE) || 'P',
 		numero_cliente: texto(l.NUMERO_CLIENTE), modalidade: n(l.MODALIDADE) || 1, conta_corrente: texto(l.CONTA_CORRENTE),
+		layout_arquivo: texto(l.LAYOUT_ARQUIVO), layout_lote: texto(l.LAYOUT_LOTE), arquivo_teste: sn(l.ARQUIVO_TESTE),
+		seq_remessa: n(l.SEQ_REMESSA) || 1,
+		// Prazo de baixa/devolução do boleto no banco (desktop: "Baixar/devolver" do tipo de recebimento); 0 = padrão do banco
+		dias_baixa: sn(l.BAIXAR_DEVOLVER) === 'S' ? n(l.DIAS_BAIXA_DEVOLUCAO) : 0,
 		registro: texto(l.REGISTRO) || 'A', registrar_a_partir_de: data(l.REGISTRAR_A_PARTIR_DE), pix: l.ID ? sn(l.PIX) : 'S', enviar_pdf: sn(l.ENVIAR_PDF),
 		certificado_origem: texto(l.CERTIFICADO_ORIGEM) || 'P',
 		ativo: sn(l.ATIVO) === 'S' && sn(l.COBRANCA_SAXWEB) === 'S',
@@ -122,7 +126,7 @@ function paraTela(c, { cnpj = '' } = {}) {
 const ROTULOS = {
 	banco: 'Banco', ambiente: 'Ambiente', numero_cliente: 'Código do beneficiário', modalidade: 'Modalidade', conta_corrente: 'Conta corrente',
 	registro: 'Registro no banco', registrar_a_partir_de: 'Registrar títulos lançados a partir de', pix: 'Pix no boleto', enviar_pdf: 'PDF do banco',
-	quem_nosso_numero: 'Quem gera o nosso número', proximo_nosso_numero: 'Próximo nosso número', ativo: 'Cobrança pelo SAX Web',
+	quem_nosso_numero: 'Quem gera o nosso número', seq_remessa: 'Próximo número de remessa', canal: 'Canal', layout_arquivo: 'Versão do layout (arquivo)', layout_lote: 'Versão do layout (lote)', arquivo_teste: 'Remessa de teste', proximo_nosso_numero: 'Próximo nosso número', ativo: 'Cobrança pelo SAX Web',
 	certificado_origem: 'Certificado', client_id: 'Client ID', certificado: 'Certificado digital',
 };
 
@@ -142,6 +146,11 @@ async function salvar(tipo, dados, usuario) {
 		const novo = {
 			banco: digitos(v('banco', atual.banco)).slice(0, 3),
 			ambiente: v('ambiente', atual.ambiente) === 'T' ? 'T' : 'P',
+			canal: v('canal', atual.canal) === 'CNAB240' ? 'CNAB240' : 'API',
+			layout_arquivo: digitos(v('layout_arquivo', atual.layout_arquivo)).slice(0, 3),
+			layout_lote: digitos(v('layout_lote', atual.layout_lote)).slice(0, 3),
+			arquivo_teste: sn(v('arquivo_teste', atual.arquivo_teste)),
+			seq_remessa: n(v('seq_remessa', atual.seq_remessa)) || atual.seq_remessa,
 			numero_cliente: digitos(v('numero_cliente', atual.numero_cliente || digitos(atual.cedente).replace(/^0+/, ''))),
 			modalidade: n(v('modalidade', atual.modalidade)) || 1,
 			conta_corrente: digitos(v('conta_corrente', atual.conta_corrente || digitos(atual.conta.numero).replace(/^0+/, ''))),
@@ -156,6 +165,15 @@ async function salvar(tipo, dados, usuario) {
 		};
 		let perfil = null;
 		try { perfil = bancos.perfil(novo.banco); } catch (e) { erros.push(e.message); }
+		const cnab = novo.canal === 'CNAB240';
+		if (perfil && cnab && !(perfil.capacidades && perfil.capacidades.cnab240)) erros.push(`O ${perfil.nome} ainda não tem remessa CNAB 240 no SAX Web.`);
+		if (perfil && !cnab && !perfil.criarCliente) erros.push(`O ${perfil.nome} não tem registro pela API: use o canal CNAB 240 (arquivo de remessa).`);
+		// Pix no boleto só existe no registro pela API
+		if (cnab) novo.pix = 'N';
+		// No CNAB o SAX Web gera o nosso número (o boleto é impresso pela empresa antes de ir ao banco)
+		if (cnab) novo.quem_nosso_numero = 'C';
+		// O banco recusa remessa com número menor ou igual ao último processado: o próximo número só avança
+		if (novo.seq_remessa < atual.seq_remessa) erros.push(`O próximo número de remessa não pode voltar (hoje é ${atual.seq_remessa}).`);
 		if (atual.conta.codigo === 0) erros.push('O tipo de recebimento não tem conta movimento: informe a conta do banco no tipo de recebimento.');
 		else if (perfil && digitos(atual.conta.banco).slice(0, 3) !== perfil.codigo) erros.push(`A conta do tipo de recebimento (${atual.conta.nome}) não é do ${perfil.nome} (${perfil.codigo}).`);
 		if (!novo.numero_cliente) erros.push('Informe o código do beneficiário no banco.');
@@ -184,20 +202,20 @@ async function salvar(tipo, dados, usuario) {
 				erros.push(e.message);
 			}
 		}
-		if (novo.ativo === 'S') {
+		if (novo.ativo === 'S' && !cnab) {
 			if (clientId === '' || (!clientId && !atual.credenciais.client_id)) erros.push('Informe o client_id do aplicativo criado no portal do banco.');
 			if (novo.certificado_origem === 'P' && !cert && !atual.credenciais.certificado_enviado) erros.push('Envie o certificado digital A1 (.pfx) do beneficiário.');
 			if (novo.certificado_origem === 'D') {
 				try { await certificadoDoDfe(atual.filial); } catch (e) { erros.push(e.message); }
 			}
-			if (novo.registro === 'A' && !novo.registrar_a_partir_de) novo.registrar_a_partir_de = b.agora().data;
 		}
+		if (novo.ativo === 'S' && novo.registro === 'A' && !novo.registrar_a_partir_de) novo.registrar_a_partir_de = b.agora().data;
 		if ((clientId || cert) && !cofre.disponivel()) erros.push(cofre.SEM_CHAVE);
 		if (erros.length) throw new ErroCobranca(422, erros.join(' '), { erros });
 
 		const agora = agoraTexto();
 		const campos = {
-			BANCO: novo.banco, CANAL: 'API', AMBIENTE: novo.ambiente, NUMERO_CLIENTE: novo.numero_cliente, MODALIDADE: novo.modalidade,
+			BANCO: novo.banco, CANAL: novo.canal, AMBIENTE: novo.ambiente, LAYOUT_ARQUIVO: novo.layout_arquivo, LAYOUT_LOTE: novo.layout_lote, ARQUIVO_TESTE: novo.arquivo_teste, NUMERO_CLIENTE: novo.numero_cliente, MODALIDADE: novo.modalidade,
 			CONTA_CORRENTE: novo.conta_corrente, REGISTRO: novo.registro, REGISTRAR_A_PARTIR_DE: novo.registrar_a_partir_de || null, PIX: novo.pix,
 			ENVIAR_PDF: novo.enviar_pdf, CERTIFICADO_ORIGEM: novo.certificado_origem, ATIVO: novo.ativo, ATUALIZADO_EM: agora, ATUALIZADO_POR: n(usuario),
 		};
@@ -221,6 +239,7 @@ async function salvar(tipo, dados, usuario) {
 		const tipoCampos = { q: novo.quem_nosso_numero, s: novo.ativo, tipo: atual.tipo };
 		let setProx = '';
 		if (novo.quem_nosso_numero === 'C' && novo.proximo_nosso_numero !== atual.proximo_nosso_numero) { setProx = ', PROX_NOSSO_NUM = :p'; tipoCampos.p = novo.proximo_nosso_numero; }
+		if (novo.seq_remessa > atual.seq_remessa) { setProx += ', SEQ_REMESSA = :sr'; tipoCampos.sr = novo.seq_remessa; }
 		await b.executar(`UPDATE ${T.tipo()} SET QUEM_NOSSONUM = :q, COBRANCA_SAXWEB = :s${setProx}${novo.ativo === 'S' ? ", COBRANCA = 'S'" : ''} WHERE CODIGO = :tipo`, tipoCampos, t);
 		const depois = await ler(tipo, t);
 		return { antes: atual, depois };
@@ -246,6 +265,13 @@ async function certificadoDoDfe(filial) {
 	try { c = await dfe.ler(filial); } catch (e) { throw new ErroCobranca(422, 'O certificado da empresa ainda não foi enviado em Notas fiscais > Documentos recebidos (MD-e).'); }
 	if (!c) throw new ErroCobranca(422, 'O certificado da empresa ainda não foi enviado em Notas fiscais > Documentos recebidos (MD-e).');
 	try { return dfe.certificadoAberto(c); } catch (e) { throw new ErroCobranca(422, `Certificado da empresa (MD-e): ${e.message}`); }
+}
+
+/** Razão social e CNPJ da empresa do convênio (header da remessa). */
+async function empresa(c, t = null) {
+	const [e] = await b.consultar(`SELECT TRIM(RAZAO_SOCIAL) AS nome, CNPJ AS cnpj FROM ${T.empresa()} WHERE FILIAL = :f`, { f: c.filial }, t);
+	if (!e) throw new ErroCobranca(422, `Empresa ${c.filial} do tipo de recebimento não encontrada.`);
+	return { nome: texto(e.nome), cnpj: digitos(e.cnpj) };
 }
 
 /** Abre as credenciais e devolve o cliente da API do banco. */
@@ -293,4 +319,4 @@ async function porChaveWebhook(chave) {
 	}
 }
 
-module.exports = { ler, ativos, ativoDoTipo, salvar, paraTela, cliente, anotar, porChaveWebhook, urlWebhook, certificadoDoDfe, maiorNossoNumeroGravado, ROTULOS, montar };
+module.exports = { empresa, ler, ativos, ativoDoTipo, salvar, paraTela, cliente, anotar, porChaveWebhook, urlWebhook, certificadoDoDfe, maiorNossoNumeroGravado, ROTULOS, montar };

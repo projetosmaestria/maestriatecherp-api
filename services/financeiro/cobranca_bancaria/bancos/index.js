@@ -7,6 +7,7 @@ const { ErroCobranca } = require('../comum');
  * cadastrarWebhook/consultarWebhooks... Banco novo = um arquivo aqui, sem mexer no núcleo.
  */
 const PERFIS = {
+	104: require('./caixa'),
 	756: require('./sicoob'),
 };
 

@@ -3,6 +3,10 @@
 Etapa 1 (30/11/2026): Sicoob pela API Cobrança Bancária v3, piloto na Ingá Empreendimentos. Especificação oficial em
 `docs/manuais/bancos/sicoob/cobranca_bancaria_v3.md`.
 
+Etapa 2 (30/11/2026): remessa e retorno CNAB 240 do Sicoob e da Caixa (SIGCB) pelo mesmo motor. Layouts em
+`docs/manuais/bancos/sicoob/cnab240_cobranca.md` (planilha oficial do Sicoob) e `docs/manuais/bancos/caixa/cnab240_sigcb_cobranca.md`
+(manual da Caixa de abril/2017).
+
 ## Decisões aprovadas (30/11/2026)
 
 1. **Motor próprio** (não TecnoSpeed), único para todos os bancos: núcleo + perfil de cada banco + canais (API agora; CNAB 240/400 na etapa 2).
@@ -34,6 +38,20 @@ Etapa 1 (30/11/2026): Sicoob pela API Cobrança Bancária v3, piloto na Ingá Em
 **Liquidação:** a conferência pede as movimentações de liquidação (5) e baixa (6) em janelas de 2 dias desde a última data conferida, grava cada ocorrência com chave única (o mesmo pagamento nunca baixa duas vezes) e baixa o título pelo serviço único, na conta do convênio: mora como juros, a mais sem explicação como multa, a menos como desconto; tarifa como título a pagar já baixado (fornecedor/plano/centro da tarifa do tipo de recebimento). Também baixa os boletos antigos da remessa do desktop no mesmo contrato (achados pelo `NUM_BLOQUETO`). O webhook só avisa (marca "pagamento avisado") e antecipa a conferência — o formato do aviso não é documentado pelo Sicoob.
 
 **Baixa manual de boleto do SAX Web** (Baixa de recebimentos na web ou no desktop): liberada; a varredura manda baixar no banco. Os boletos registrados pelo desktop continuam com o bloqueio de antes.
+
+## Etapa 2: remessa e retorno CNAB 240 (decisões aprovadas em 30/11/2026)
+
+1. **Canal por convênio**: API (Sicoob) ou CNAB 240 (Sicoob e Caixa). No CNAB o SAX Web gera o nosso número e não há Pix.
+2. **Boleto nasce na fila** com nosso número e linha digitável (código de barras calculado pelo perfil do banco), para imprimir ou enviar antes da remessa (`registro.prepararLocal`).
+3. **Situação "Enviado"** (em remessa) até o retorno confirmar a entrada (ocorrência 02); vale como registrado para alterações e baixas.
+4. **Remessa gerada pelo usuário** (`remessa.js`): junta a fila do convênio (entrada, vencimento, valor, baixa), número = `tip_rece.SEQ_REMESSA` (o mesmo do desktop) com trava, nome `cbDDMMnn.rem`, título "em remessa" (`EM_REMESSA`/`NOME_REMESSA`); baixar o arquivo marca a remessa como baixada; descartar devolve os comandos à fila (recusado se o banco já devolveu ocorrências dela).
+5. **Retorno importado** (`retorno.js`): banco pelo header, convênio pelo beneficiário (ou o tipo escolhido), arquivo com hash único, ocorrências pelo perfil do banco gravadas como eventos com chave única e aplicadas pelo processador de eventos: 02 confirma, 03/26/30 rejeitam com motivos, liquidação baixa pelo serviço único, 09 segue `tip_rece.ACAO_RETORNO_OCORRENCIA_09` (NADA/BAIXA/PERDIDO/CARTORIO, como o desktop — vale também para a API), protesto marca cartório, 28 tarifa.
+6. **Layouts com opções** onde o ACBr do desktop diverge do manual (versão do layout, convênio no header, códigos de instrução, brancos × zeros): padrão = manual; confirmar com os arquivos reais da Ingá ("teste dourado").
+7. Permissões: gerar/baixar/descartar remessa = 113.03; importar retorno = 145.01 (já existia no desktop).
+
+Testes: `npx jest test/financeiro/cobranca_cnab240_sicoob` (26) e `cobranca_cnab240_caixa` (22); demo `node demo/testar_cobranca_cnab.js [caixa|sicoob]` com o retorno simulado de `demo/retorno_simulado/<banco>.js` (21 conferências por banco).
+
+**Pendente (antes de produção):** teste dourado com 1 remessa e 1 retorno reais de cada banco da Ingá (arquivos pedidos ao cliente).
 
 ## Permissões
 
