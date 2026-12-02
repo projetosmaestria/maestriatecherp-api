@@ -239,6 +239,74 @@ async function gravarFornecedores(produto, fornecedores, atuais, transaction) {
 const nomeFornecedor = (f) => texto(f.nome_fantasia) || texto(f.razao_social) || '?';
 const resumoFornecedores = (lista) => (lista || []).map((f) => `${f.fornecedor} - ${nomeFornecedor(f)}${f.cod_prod ? ` (código ${f.cod_prod})` : ''}`).join('; ');
 
+// ---------- Autores do produto (autores_edicao_produto, módulo Editora) ----------
+
+/*
+ * Como a aba Edição > Autores do cadastro de produtos do SAX desktop: o autor é um fornecedor (cad_forn) e cada um tem o
+ * percentual de comissão (direitos autorais) usado na apuração da Editora. A tabela só tem PRODUTO_ID, AUTOR_ID e
+ * COMISSAO, e o desktop a regrava inteira ao salvar o produto; aqui também. Sem a tabela na base, a lista vem vazia.
+ */
+const semTabela = (erro) => ['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(erro && (erro.original || erro).code);
+
+async function lerAutores(produto, transaction) {
+	try {
+		const linhas = await consultar(`SELECT a.AUTOR_ID autor, a.COMISSAO comissao, TRIM(f.NOME_FANTASIA) nome_fantasia, TRIM(f.RAZAO_SOCIAL) razao_social,
+				TRIM(f.CNPJ) cnpj, COALESCE(f.ATIVO, 'S') ativo
+			FROM autores_edicao_produto a LEFT JOIN cad_forn f ON f.CODIGO = a.AUTOR_ID
+			WHERE a.PRODUTO_ID = :produto ORDER BY a.AUTOR_ID`, { produto }, transaction);
+		return linhas.map((l) => ({ ...l, autor: Number(l.autor), comissao: Number(l.comissao) || 0 }));
+	} catch (erro) {
+		if (semTabela(erro)) return [];
+		throw erro;
+	}
+}
+
+const COMISSAO_MAX = 100;
+const mesmaComissao = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.005;
+
+/**
+ * Valida a lista da tela: fornecedor existente (o que já estava gravado não é conferido de novo), comissão de 0 a 100%
+ * (duas casas, como o desktop) e o mesmo autor uma vez só. A soma das comissões também não passa de 100%.
+ */
+async function montarAutores(lista, atuais, problemas, transaction) {
+	if (!Array.isArray(lista)) return { autores: null, mudou: false };
+	const autores = [];
+	for (const [i, a] of lista.entries()) {
+		const item = { autor: Number(a.autor) || 0, comissao: Math.round((Number(a.comissao) || 0) * 100) / 100 };
+		autores.push(item);
+		const linha = `Autor ${i + 1}`;
+		if (item.comissao < 0 || item.comissao > COMISSAO_MAX) problemas.push(`${linha}: comissão entre 0 e 100%`);
+		if (atuais.some((x) => x.autor === item.autor)) continue;
+		const [cadastro] = item.autor ? await consultar('SELECT CODIGO codigo FROM cad_forn WHERE CODIGO = :autor', item, transaction) : [];
+		if (!cadastro) problemas.push(`${linha}: escolha o autor (cadastro de fornecedores)`);
+	}
+	const repetidos = autores.filter((a, i) => a.autor && autores.findIndex((o) => o.autor === a.autor) !== i);
+	repetidos.forEach((a) => problemas.push(`O autor ${a.autor} aparece mais de uma vez`));
+	const total = autores.reduce((s, a) => s + a.comissao, 0);
+	if (total > COMISSAO_MAX + 0.001) problemas.push(`A soma das comissões dos autores (${total.toFixed(2).replace('.', ',')}%) passa de 100%`);
+	const mudou = autores.length !== atuais.length
+		|| autores.some((a) => { const x = atuais.find((o) => o.autor === a.autor); return !x || !mesmaComissao(x.comissao, a.comissao); });
+	return { autores, mudou };
+}
+
+async function gravarAutores(produto, autores, transaction) {
+	await executar('DELETE FROM autores_edicao_produto WHERE PRODUTO_ID = :produto', { produto }, transaction);
+	for (const a of autores) {
+		await executar('INSERT INTO autores_edicao_produto (PRODUTO_ID, AUTOR_ID, COMISSAO) VALUES (:produto, :autor, :comissao)', { ...a, produto }, transaction);
+	}
+}
+
+/** Exclusão do produto: os autores saem junto (a apuração de direitos autorais é movimento e já barra a exclusão). */
+async function apagarAutores(produto, transaction) {
+	try {
+		await executar('DELETE FROM autores_edicao_produto WHERE PRODUTO_ID = :produto', { produto }, transaction);
+	} catch (erro) {
+		if (!semTabela(erro)) throw erro;
+	}
+}
+
+const resumoAutores = (lista) => (lista || []).map((a) => `${a.autor} - ${nomeFornecedor(a)} (${(Number(a.comissao) || 0).toFixed(2).replace('.', ',')}%)`).join('; ');
+
 // ---------- Registro 0205 do SPED ----------
 
 const cacheSped = bancoEmpresa.porEmpresa(() => ({ existe: undefined }));
@@ -271,5 +339,6 @@ module.exports = {
 	CSTS, regras, gtinValido, empresas, cestsDoNcm, conferirCest,
 	lerBeneficios, montarBeneficios, gravarBeneficios, resumoBeneficios,
 	lerFornecedores, montarFornecedores, gravarFornecedores, resumoFornecedores, nomeFornecedor,
+	lerAutores, montarAutores, gravarAutores, apagarAutores, resumoAutores,
 	gravarReg205,
 };
