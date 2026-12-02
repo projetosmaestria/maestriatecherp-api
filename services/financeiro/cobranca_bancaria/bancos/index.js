@@ -8,6 +8,7 @@ const { ErroCobranca } = require('../comum');
  */
 const PERFIS = {
 	104: require('./caixa'),
+	133: require('./cresol'),
 	756: require('./sicoob'),
 };
 

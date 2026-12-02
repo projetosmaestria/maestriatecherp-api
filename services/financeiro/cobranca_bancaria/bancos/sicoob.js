@@ -349,7 +349,7 @@ function codigoBarras({ convenio, nossoNumero, valor, vencimento, parcela = 1 })
 }
 
 module.exports = {
-	codigo: CODIGO, nome: NOME, capacidades: { api: true, webhook: true, pix: true, pdf: true, cnab240: true },
+	codigo: CODIGO, nome: NOME, capacidades: { api: true, webhook: true, pix: true, pdf: true, cnab240: true, credenciais: 'certificado', alterarValor: true, nossoNumeroBanco: true },
 	MAX_NOSSO_NUMERO, dv, formatarNossoNumero, lerNossoNumero, codigoBarras,
 	cnab240: require('./sicoob_cnab240'),
 	criarCliente, montarInclusao, montarAlteracoes, lerArquivoMovimentacao, traduzirMovimento, lerWebhook, erroDaResposta,

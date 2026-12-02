@@ -19,6 +19,10 @@ const { avisar } = require('./aviso');
  * com espera crescente; rejeição do banco (dados inválidos) é ERRO na hora, o título fica REJEITADO com a mensagem e
  * quem configurou o convênio é avisado no sino. Depois de um tempo esgotado no registro, a nova tentativa consulta o
  * banco antes de reenviar (para não registrar duas vezes).
+ *
+ * Banco que identifica o boleto por um id próprio (Cresol): o id devolvido no registro fica em cobranca_titulo.ID_BANCO
+ * (e na coluna do desktop, ex.: ct_receb.CRESOL_ID) e vai junto em consultar/alterar/baixar. Banco que não altera o
+ * valor pela API (capacidades.alterarValor = false): a alteração de valor baixa o boleto no banco e registra um novo.
  */
 
 const MAX_TENTATIVAS = 8;
@@ -297,12 +301,16 @@ async function executar(conv, item) {
 	const boleto = await lerCobrancaTitulo(null, item.COBRANCA_TITULO_ID);
 	if (!boleto) throw new ErroCobranca(404, 'Boleto não encontrado.', { transitorio: false });
 	if (item.OPERACAO === 'REGISTRAR') return registrar(conv, perfil, api, boleto, item);
+	const idBanco = { idBanco: texto(boleto.ID_BANCO), vencimento: data(boleto.VENCIMENTO) };
+	if (item.OPERACAO === 'ALTERAR' && dados.valor !== undefined && perfil.capacidades && perfil.capacidades.alterarValor === false) {
+		return substituir(conv, perfil, api, boleto, idBanco);
+	}
 	if (item.OPERACAO === 'ALTERAR') {
-		await api.alterar(boleto.NOSSO_NUMERO, dados);
+		await api.alterar(boleto.NOSSO_NUMERO, dados, idBanco);
 		await b.executar(`UPDATE ${T.titulo()} SET ${dados.valor !== undefined ? 'VALOR = :v, ' : ''}${dados.vencimento ? 'VENCIMENTO = :ve, ' : ''}MENSAGEM = '', ATUALIZADO_EM = NOW() WHERE ID = :id`,
 			{ v: dados.valor, ve: dados.vencimento, id: boleto.ID });
 		// Valor e vencimento mudam o código de barras: grava a linha digitável nova que o banco devolve
-		const atualizado = await api.consultar(boleto.NOSSO_NUMERO).catch(() => null);
+		const atualizado = await api.consultar(boleto.NOSSO_NUMERO, idBanco).catch(() => null);
 		const ld = atualizado && String(atualizado.linhaDigitavel || '').replace(/\D/g, '');
 		if (ld) {
 			await b.executar(`UPDATE ${T.titulo()} SET LINHA_DIGITAVEL = :ld, CODIGO_BARRAS = :cb WHERE ID = :id`, { ld, cb: String(atualizado.codigoBarras || '').replace(/\D/g, ''), id: boleto.ID });
@@ -311,12 +319,34 @@ async function executar(conv, item) {
 		return `Alterado no banco: ${Object.keys(dados).join(', ')}.`;
 	}
 	if (item.OPERACAO === 'BAIXAR') {
-		await api.baixar(boleto.NOSSO_NUMERO);
+		await api.baixar(boleto.NOSSO_NUMERO, idBanco);
 		await b.executar(`UPDATE ${T.titulo()} SET SITUACAO = 'BAIXADO', BAIXADO_EM = NOW(), MENSAGEM = 'Baixa comandada no banco.', ATUALIZADO_EM = NOW() WHERE ID = :id AND SITUACAO = 'REGISTRADO'`, { id: boleto.ID });
 		await b.executar(`UPDATE ${T.receber()} SET BAIXADO_API = 'S' WHERE CODIGO = :c AND TRIM(NUM_BLOQUETO) = :nb`, { c: boleto.CONTA_RECEBER_ID, nb: boleto.NOSSO_NUMERO_TEXTO });
 		return 'Baixa comandada no banco.';
 	}
 	throw new ErroCobranca(422, `Operação ${item.OPERACAO} desconhecida.`, { transitorio: false });
+}
+
+/**
+ * Valor alterado num banco que não altera valor pela API: baixa o boleto atual no banco e põe um boleto novo (outro
+ * nosso número, com o valor e o vencimento de agora) na fila de registro. Quem configurou o convênio é avisado para
+ * mandar o boleto novo ao cliente.
+ */
+async function substituir(conv, perfil, api, boleto, idBanco) {
+	await api.baixar(boleto.NOSSO_NUMERO, idBanco);
+	let novo = null;
+	await b.emTransacao(null, async (t) => {
+		await b.executar(`UPDATE ${T.titulo()} SET SITUACAO = 'BAIXADO', BAIXADO_EM = NOW(), MENSAGEM = :m, ATUALIZADO_EM = NOW() WHERE ID = :id`,
+			{ m: `Valor alterado: baixado no banco e substituído por um boleto novo (o ${perfil.nome} não altera o valor pela API).`, id: boleto.ID }, t);
+		novo = await novoBoleto(t, conv, boleto.CONTA_RECEBER_ID, { origem: 'A' });
+	});
+	await avisar(conv, {
+		titulo: 'Boleto substituído',
+		mensagem: `Título ${boleto.CONTA_RECEBER_ID}: o valor mudou e o ${perfil.nome} não altera o valor pela API. O boleto ${boleto.NOSSO_NUMERO_TEXTO} foi baixado no banco e um boleto novo vai ser registrado: envie o boleto novo ao cliente.`,
+		registroId: boleto.CONTA_RECEBER_ID,
+	});
+	agendarProcessamento();
+	return `Valor alterado: boleto ${boleto.NOSSO_NUMERO_TEXTO} baixado no banco e um boleto novo enviado para registro${novo && novo.id ? ` (${novo.id})` : ''}.`;
 }
 
 async function registrar(conv, perfil, api, boleto, item) {
@@ -339,25 +369,28 @@ async function registrar(conv, perfil, api, boleto, item) {
 	let resp = null;
 	if (numero && n(item.TENTATIVAS) > 0) {
 		// Tentativa anterior pode ter chegado ao banco: confere antes de reenviar
-		const achado = await api.consultar(numero).catch((e) => (e.transitorio ? Promise.reject(e) : null));
+		const achado = await api.consultar(numero, { idBanco: texto(boleto.ID_BANCO), vencimento: bol.vencimento }).catch((e) => (e.transitorio ? Promise.reject(e) : null));
 		if (achado && n(achado.nossoNumero) === numero) {
-			resp = { nossoNumero: numero, linhaDigitavel: String(achado.linhaDigitavel || '').replace(/\D/g, ''), codigoBarras: String(achado.codigoBarras || '').replace(/\D/g, ''), pixCopiaCola: texto(achado.qrCode) };
+			resp = { nossoNumero: numero, idBanco: texto(achado.id), linhaDigitavel: String(achado.linhaDigitavel || '').replace(/\D/g, ''), codigoBarras: String(achado.codigoBarras || '').replace(/\D/g, ''), pixCopiaCola: texto(achado.qrCode) };
 		}
 	}
 	if (!resp) resp = await api.registrar({ ...bol, nossoNumero: numero });
 	const nn = n(resp.nossoNumero) || numero;
 	if (!nn) throw new ErroCobranca(502, 'O banco não devolveu o nosso número.', { transitorio: true });
 	const nt = formatar(nn);
+	const idBanco = texto(resp.idBanco).slice(0, 40);
 	try {
 		await b.emTransacao(null, async (t) => {
 			await b.executar(`UPDATE ${T.titulo()} SET SITUACAO = 'REGISTRADO', NOSSO_NUMERO = :nn, NOSSO_NUMERO_TEXTO = :nt, SEU_NUMERO = :sn, VALOR = :v, VENCIMENTO = :ve,
-				LINHA_DIGITAVEL = :ld, CODIGO_BARRAS = :cb, PIX_COPIA_COLA = :pix, MENSAGEM = :m, REGISTRADO_EM = NOW(), ATUALIZADO_EM = NOW() WHERE ID = :id`, {
-				nn, nt, sn: String(bol.seuNumero).slice(0, 18), v: bol.valor, ve: bol.vencimento, ld: resp.linhaDigitavel || '', cb: resp.codigoBarras || '',
+				LINHA_DIGITAVEL = :ld, CODIGO_BARRAS = :cb, PIX_COPIA_COLA = :pix, MENSAGEM = :m${idBanco ? ', ID_BANCO = :idb' : ''}, REGISTRADO_EM = NOW(), ATUALIZADO_EM = NOW() WHERE ID = :id`, {
+				idb: idBanco, nn, nt, sn: String(bol.seuNumero).slice(0, 18), v: bol.valor, ve: bol.vencimento, ld: resp.linhaDigitavel || '', cb: resp.codigoBarras || '',
 				pix: resp.pixCopiaCola || null, m: resp.avisoPix ? `Registrado sem Pix: ${resp.avisoPix}`.slice(0, 500) : '', id: boleto.ID,
 			}, t);
 			// O desktop e as outras telas enxergam o boleto pelos campos de sempre
-			await b.executar(`UPDATE ${T.receber()} SET NUM_BLOQUETO = :nt, LINHA_DIGITAVEL = :ld, BOLETO_API_ID = :nn, DATA_REGISTRO_BOLETO_API = NOW(), BAIXADO_API = 'N'
-				WHERE CODIGO = :c`, { nt, ld: resp.linhaDigitavel || null, nn: String(nn), c: boleto.CONTA_RECEBER_ID }, t);
+			// BOLETO_API_ID: o id do banco quando ele tem (como o desktop grava para a Cresol), senão o nosso número
+			const colId = idBanco && perfil.colunaIdReceber ? `, ${perfil.colunaIdReceber} = :idb` : '';
+			await b.executar(`UPDATE ${T.receber()} SET NUM_BLOQUETO = :nt, LINHA_DIGITAVEL = :ld, BOLETO_API_ID = :api, DATA_REGISTRO_BOLETO_API = NOW(), BAIXADO_API = 'N'${colId}
+				WHERE CODIGO = :c`, { nt, ld: resp.linhaDigitavel || null, api: idBanco || String(nn), idb: idBanco, c: boleto.CONTA_RECEBER_ID }, t);
 		});
 	} catch (e) {
 		// O boleto já está no banco: a nova tentativa consulta pelo nosso número e grava, sem registrar de novo
