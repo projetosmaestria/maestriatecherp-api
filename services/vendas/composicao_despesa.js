@@ -5,6 +5,7 @@ const helper = require('../../utils/helper.util');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtros = require('../../controllers/vendas/composicao_despesa_filtros');
+const { ratearDespesa } = require('../fiscal/tributacao/calculo/rateio');
 
 /*
  * Vendas > Cadastros > Composição de outras despesas acessórias (SAX desktop: VENDAS/CompOutrasDesp.pas,
@@ -338,4 +339,99 @@ async function doFaturamento(id, { condicaoNf }) {
 	};
 }
 
-module.exports = { ErroComposicao, TIPOS, SITUACOES, lerDados, validar, ler: lerOuFalhar, listar, incluir, alterar, usos, excluir, faturamentos, doFaturamento };
+/*
+ * Outras despesas na gravação da nota (nota de entrada do SAX Web), como o faturamento do desktop (NF.pas: botão da
+ * composição ao lado de "Outras despesas", EditOutrasDesp; TotalizaProd l. 18140-18207):
+ *   - o valor de outras despesas é digitado direto ou vem da composição (corpo.composicao_despesas: [{ despesa, valor }]);
+ *     com a composição, a soma das despesas tem de bater com o valor informado (ou passa a ser o valor, sem ele);
+ *   - a soma das aduaneiras vira a despesa aduaneira da nota e a do IOF o IOF da nota (as duas já estão dentro de
+ *     outras despesas: não somam de novo no total);
+ *   - outras despesas, aduaneira e IOF são repartidas entre os itens pelo líquido de cada um (2 casas, sobra no
+ *     último item com valor), pela mesma função do cálculo de impostos;
+ *   - só despesas que existem e estão ativas; valores sem negativo; grava em desp_fatur só as de valor > 0
+ *     (o desktop grava também as marcadas com zero).
+ */
+const centavosDe = (v) => Math.round((Number(v) || 0) * 100);
+const lerValor = (v) => {
+	if (v === null || v === undefined || v === '') return null;
+	const n = typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.'));
+	return Number.isFinite(n) ? n : NaN;
+};
+const brl = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+/**
+ * Confere as outras despesas e a composição do corpo da nota e reparte pelos itens.
+ * @param {object} corpo corpo da gravação (valor_outras_despesas, composicao_despesas)
+ * @param {number[]} liquidos líquido de cada item (produtos − desconto), na ordem dos itens
+ * @returns {Promise<{ erros: string[], dados: null | { outras, aduaneira, iof, despesas: {codigo, valor}[], itens: {outras, aduaneira, iof}[] } }>}
+ *   dados = null quando a nota não tem outras despesas (nada a gravar além do padrão)
+ */
+async function paraNota(corpo, liquidos) {
+	const erros = [];
+	const informado = lerValor(corpo && corpo.valor_outras_despesas);
+	const lista = Array.isArray(corpo && corpo.composicao_despesas) ? corpo.composicao_despesas : [];
+	if (Number.isNaN(informado)) erros.push('Outras despesas: valor inválido.');
+	else if (informado !== null && informado < 0) erros.push('Outras despesas: o valor não pode ser negativo.');
+
+	const porTipo = { A: 0, I: 0, O: 0 };
+	const despesas = [];
+	let soma = 0;
+	if (lista.length) {
+		const linhas = lista.map((d, i) => ({ n: i + 1, codigo: codigoReal(d && (d.despesa ?? d.codigo)), valor: lerValor(d && d.valor) }));
+		const codigos = [...new Set(linhas.map((l) => l.codigo).filter(Boolean))];
+		let cadastro = new Map();
+		try {
+			const { situacao } = await estrutura();
+			const achadas = codigos.length ? await consultar(`SELECT CODIGO codigo, DESCRICAO descricao, TIPO tipo, ${situacao ? "IFNULL(SITUACAO, 'A')" : "'A'"} situacao
+				FROM ${P()}.comp_outras_desp WHERE CODIGO IN (:codigos)`, { codigos }) : [];
+			cadastro = new Map(achadas.map((d) => [Number(d.codigo), d]));
+		} catch (erro) {
+			if (erro instanceof ErroComposicao) return { erros: [...erros, erro.message], dados: null };
+			throw erro;
+		}
+		const vistas = new Set();
+		for (const l of linhas) {
+			const rotulo = `Composição de outras despesas, linha ${l.n}`;
+			if (!l.codigo) { erros.push(`${rotulo}: informe a despesa.`); continue; }
+			const d = cadastro.get(l.codigo);
+			const nome = d ? `"${String(d.descricao || '').trim()}"` : `${l.codigo}`;
+			if (!d) erros.push(`${rotulo}: a despesa ${l.codigo} não está cadastrada.`);
+			else if (d.situacao === 'I') erros.push(`${rotulo}: a despesa ${nome} está inativa.`);
+			if (vistas.has(l.codigo)) erros.push(`${rotulo}: a despesa ${nome} foi informada mais de uma vez.`);
+			vistas.add(l.codigo);
+			if (l.valor === null || Number.isNaN(l.valor)) erros.push(`${rotulo}: informe o valor da despesa ${nome}.`);
+			else if (l.valor < 0) erros.push(`${rotulo}: o valor da despesa ${nome} não pode ser negativo.`);
+			if (!d || l.valor === null || Number.isNaN(l.valor) || l.valor < 0) continue;
+			const c = centavosDe(l.valor);
+			soma += c;
+			porTipo[TIPOS[d.tipo] ? d.tipo : 'O'] += c;
+			if (c > 0) despesas.push({ codigo: l.codigo, valor: c / 100 });
+		}
+		if (!erros.length && informado !== null && Math.abs(centavosDe(informado) - soma) > 0) {
+			erros.push(`A soma da composição (${brl(soma / 100)}) é diferente do valor de outras despesas (${brl(informado)}).`);
+		}
+	}
+	const outras = lista.length ? soma / 100 : centavosDe(informado) / 100;
+	if (!erros.length && outras > 0 && !(liquidos || []).some((v) => Number(v) > 0)) {
+		erros.push('Outras despesas precisam de pelo menos um item com valor na nota, para serem repartidas entre os itens.');
+	}
+	if (erros.length || !(outras > 0)) return { erros, dados: null };
+
+	const aduaneira = porTipo.A / 100;
+	const iof = porTipo.I / 100;
+	const parte = { outras: ratearDespesa(liquidos, outras), aduaneira: ratearDespesa(liquidos, aduaneira), iof: ratearDespesa(liquidos, iof) };
+	return {
+		erros,
+		dados: { outras, aduaneira, iof, despesas, itens: liquidos.map((_, i) => ({ outras: parte.outras[i], aduaneira: parte.aduaneira[i], iof: parte.iof[i] })) },
+	};
+}
+
+/** Grava a composição da nota (desp_fatur), dentro da transação da gravação da nota. */
+async function gravarNaNota(nota, despesas, { transaction }) {
+	for (const d of despesas || []) {
+		await principal.query(`INSERT INTO ${P()}.desp_fatur (DESPESA, FATUR, VALOR) VALUES (:despesa, :nota, :valor)`,
+			{ type: QueryTypes.INSERT, replacements: { despesa: d.codigo, nota, valor: d.valor.toFixed(2) }, transaction });
+	}
+}
+
+module.exports = { ErroComposicao, TIPOS, SITUACOES, lerDados, validar, ler: lerOuFalhar, listar, incluir, alterar, usos, excluir, faturamentos, doFaturamento, paraNota, gravarNaNota };

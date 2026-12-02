@@ -54,6 +54,10 @@ Corpo (campos existentes continuam valendo; novos em **negrito**):
     { "produto_id": 1001, "quantidade": 2, "valor_unitario": 50.00, "valor_desconto": 0,
       "cfop": "1.102", "unidade": "UN" }
   ],
+  "valor_outras_despesas": 50.00,    // **novo, opcional**: outras despesas acessórias da nota
+  "composicao_despesas": [           // **novo, opcional**: despesas que compõem as outras despesas
+    { "despesa": 1, "valor": 30.00 }, { "despesa": 3, "valor": 20.00 }
+  ],
   "tributos": {                      // **novo, opcional**: dados gerais dos tributos dos itens
     "indicador_presenca": 0, "frete": "S"
   },
@@ -73,6 +77,15 @@ Regras:
   é recusado (422) quando a empresa tem `VER_REPETIDO = 'S'`.
 - Tributos: para cada item a API grava uma linha em `mvto_tributos` (nota de entrada: bases e valores zerados, como o
   fluxo atual do web). `tributos` é opcional; `indicador_presenca` e `frete` (`S`, `C`, `F`, `T`, `R`, `D`) vão para o cabeçalho.
+- **Outras despesas** (como o faturamento do desktop): `valor_outras_despesas` digitado direto ou montado pela
+  `composicao_despesas` (despesas de Vendas > Cadastros > Composição de outras despesas; `GET /composicao_despesa`
+  lista as ativas). Com a composição, a soma tem de bater com `valor_outras_despesas` (sem ele, a soma passa a ser o
+  valor); cada despesa precisa existir e estar ativa, sem valor negativo nem repetida. As de tipo aduaneira somam em
+  `DESP_ADUAN` e as de IOF em `IOF` da nota (as duas já estão dentro de outras despesas). Outras despesas, aduaneira e
+  IOF são repartidas entre os itens pelo líquido de cada um (2 casas, sobra no último item com valor) em
+  `mvto_produtos.OUTRAS_DESP/DESP_ADUAN/IOF`; o total da nota (calculado quando `total_nf` não vem) soma as outras
+  despesas; a composição fica em `desp_fatur` (só as de valor maior que zero). Exige itens com valor. Sem os campos,
+  nada muda.
 - **Financeiro**: as parcelas de `contas_pagar` só são gravadas se a transação tiver `GERA_FINANCEIRO = 'S'`.
   Caso contrário são ignoradas e a resposta traz `financeiro_gerado: false`.
   Cada parcela: `valor > 0`, `vencimento` (AAAA-MM-DD) e `parcela` obrigatórios. Os demais campos (filial, fornecedor,

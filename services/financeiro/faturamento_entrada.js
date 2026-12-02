@@ -19,6 +19,7 @@ const VendNf = require('../../models/financeiro/vend_nf');
 const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const tetoGastos = require('./teto_gastos');
+const composicaoDespesa = require('../vendas/composicao_despesa');
 
 /*
  * Gravação do faturamento (POST /faturamentos) numa única transação: cabeçalho (cad_nf), número na
@@ -26,6 +27,9 @@ const tetoGastos = require('./teto_gastos');
  * services/estoque/movimento.js: segue a transação/ENT_SAI, com o fator da unidade do item), tributos
  * (mvto_tributos) e parcelas em contas a pagar (ct_pagar, banco financeiro, gravado pela mesma
  * conexão com o nome completo da tabela). Contrato em docs/faturamento_app_whatsapp.md.
+ * Outras despesas (digitadas ou pela composição, services/vendas/composicao_despesa.js paraNota): somam no total da
+ * nota, vão para cad_nf (VALOR_OUTRAS_DESPESAS, DESP_ADUAN, IOF), são repartidas nos itens (OUTRAS_DESP, DESP_ADUAN,
+ * IOF de mvto_produtos) e a composição fica em desp_fatur, como o faturamento do desktop.
  */
 
 class ErroValidacao extends Error {
@@ -212,6 +216,15 @@ async function preparar(corpo) {
         });
     }
 
+    // Outras despesas (digitadas ou pela composição): conferidas e repartidas pelo líquido de cada item
+    let outrasDespesas = null;
+    const temOutras = ['valor_outras_despesas', 'composicao_despesas'].some((c) => corpo[c] !== undefined && corpo[c] !== null && corpo[c] !== '');
+    if (temOutras) {
+        const r = await composicaoDespesa.paraNota(corpo, itens.map((i) => (Number.isFinite(i.total) ? i.total : 0)));
+        erros.push(...r.erros);
+        outrasDespesas = r.dados;
+    }
+
     // Índice dos produtos indexados (parametros.INDICE): o custo gravado no movimento é custo × índice, como o desktop
     let indice = 1;
     if (itens.some((i) => i.produto && String(i.produto.indexado || '').toUpperCase() === 'S')) {
@@ -220,10 +233,10 @@ async function preparar(corpo) {
     }
 
     if (erros.length) throw new ErroValidacao(erros);
-    return { filial, serie, serieReg, transacao, cliFor, codigoCliFor, fornecedor, vendedor, centroCusto, itens, itensCorpo, parcelas, geraFinanceiro, empresa, casasQtde, indice };
+    return { filial, serie, serieReg, transacao, cliFor, codigoCliFor, fornecedor, vendedor, centroCusto, itens, itensCorpo, parcelas, geraFinanceiro, empresa, casasQtde, indice, outrasDespesas };
 }
 
-async function gravarItem({ nf, item, indice, transacao, setor, hoje, transaction, req, filial, casasQtde = 7, indiceCusto = 1, fornecedor = 0 }) {
+async function gravarItem({ nf, item, indice, transacao, setor, hoje, transaction, req, filial, casasQtde = 7, indiceCusto = 1, fornecedor = 0, despesas = null }) {
     // ENT_SAI da transação; 'X' quando a transação não movimenta o tipo do produto (só grava o movimento).
     // O estoque segue só a transação, como o desktop: cad_prod.MOV_SALDO vale só para o saldo do cliente (MOV_SALDO do movimento).
     let entSai = transacao.ent_sai;
@@ -242,7 +255,11 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
         casasQtde, custoMedio: custo.custoMedio, ultCusto: custo.ultCusto,
         // Como o desktop: valor unitário e quantidade do movimento na unidade base (÷ e × fator)
         valor: item.unitario / (unid.fatorQtde || 1), movSaldo, dia: hoje.data, hora: hoje.hora,
-        colunas: { CFOP: item.cfop, VALOR_DESCONTO: arred(item.desconto, 2), TOTAL: item.total },
+        colunas: {
+            CFOP: item.cfop, VALOR_DESCONTO: arred(item.desconto, 2), TOTAL: item.total,
+            // Parte do item em outras despesas, despesa aduaneira e IOF (rateio pelo líquido, como o desktop)
+            ...(despesas ? { OUTRAS_DESP: despesas.outras.toFixed(2), DESP_ADUAN: despesas.aduaneira.toFixed(2), IOF: despesas.iof.toFixed(2) } : {}),
+        },
         documento: { tipo: 'NOTA', chave: nf.codigo, item: indice + 1 },
         // Lotes/séries (validados e gravados pela rotina); o fornecedor da nota vai para o lote novo
         ...(Array.isArray(item.lotes) ? { lotes: item.lotes } : {}),
@@ -348,7 +365,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
 
     // Campos do cabeçalho (o model ignora o que não for coluna de cad_nf)
     const cabecalho = { ...corpo };
-    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf'].forEach((c) => delete cabecalho[c]);
+    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf', 'composicao_despesas'].forEach((c) => delete cabecalho[c]);
     Object.assign(cabecalho, {
         filial: dados.filial, serie: dados.serie, transacao: dados.transacao.codigo, cli_for: dados.cliFor,
         codigo_cli_for: dados.codigoCliFor, data_cadastro: hoje.data, data_emissao: hoje.data,
@@ -371,7 +388,8 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         const desc = dados.itens.reduce((s, i) => s + (i.desconto || 0), 0);
         if (!(numero(corpo.total_produtos) > 0)) cabecalho.total_produtos = arred(bruto);
         if (isNaN(numero(corpo.desc_prod))) cabecalho.desc_prod = arred(desc);
-        if (!(numero(corpo.total_nf) > 0)) cabecalho.total_nf = arred(bruto - desc);
+        // Total da nota = produtos − descontos + outras despesas (a aduaneira e o IOF já estão dentro de outras)
+        if (!(numero(corpo.total_nf) > 0)) cabecalho.total_nf = arred(bruto - desc + (dados.outrasDespesas ? dados.outrasDespesas.outras : 0));
         if (isNaN(numero(corpo.val_prod_manip))) cabecalho.val_prod_manip = arred(bruto - desc);
     }
     if (cabecalho.val_prod_manip === undefined || cabecalho.val_prod_manip === null || cabecalho.val_prod_manip === '') {
@@ -395,13 +413,23 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         const nf = await Faturamento.create(cabecalho, { transaction });
         await Serie.update({ ult_nf: numeroNf }, { where: { codigo: dados.serie }, transaction });
 
+        // Outras despesas da nota (colunas fora do model) e a composição (desp_fatur)
+        if (dados.outrasDespesas) {
+            const o = dados.outrasDespesas;
+            await db_principal.query(`UPDATE ${P()}_principal.cad_nf SET VALOR_OUTRAS_DESPESAS = :outras, DESP_ADUAN = :aduaneira, IOF = :iof WHERE CODIGO = :codigo`, {
+                type: QueryTypes.UPDATE, transaction,
+                replacements: { outras: o.outras.toFixed(2), aduaneira: o.aduaneira.toFixed(2), iof: o.iof.toFixed(2), codigo: nf.codigo },
+            });
+            await composicaoDespesa.gravarNaNota(nf.codigo, o.despesas, { transaction });
+        }
+
         if (cabecalho.vendedor_id) {
             await VendNf.create({ cod_nf: nf.codigo, vendedor: cabecalho.vendedor_id, seq: 1 }, { transaction });
         }
 
         const avisos = [];
         for (let i = 0; i < dados.itens.length; i++) {
-            const g = await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial, casasQtde: dados.casasQtde, indiceCusto: dados.indice, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0 });
+            const g = await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial, casasQtde: dados.casasQtde, indiceCusto: dados.indice, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0, despesas: dados.outrasDespesas ? dados.outrasDespesas.itens[i] : null });
             avisos.push(...g.avisos);
         }
 
