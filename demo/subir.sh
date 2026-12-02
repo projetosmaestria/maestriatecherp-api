@@ -10,6 +10,7 @@
 #  - Xkey Marketplace (Plug4Market) simulada na porta 3093 (demo/plug4market_simulado.js; a integração da empresa 1 aponta para ela)
 #  - SEFAZ simulada na porta 3092 (a 3095 é do iFood simulado do módulo Food) (demo/sefaz_dfe_simulado.js; Distribuição DF-e e eventos dos documentos fiscais recebidos)
 #  - Sicoob simulado na porta 3091 (demo/sicoob_simulado.js; cobrança registrada: a API demo chama o simulador no lugar do Sicoob)
+#  - Cresol simulada na porta 3092 (demo/cresol_simulado.js; a API demo chama o simulador no lugar da Cresol)
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
 #
 # Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (../saxweb3.0, ao lado da pasta da API),
@@ -120,6 +121,13 @@ if [ -f "$RUN/sicoob.pid" ] && kill -0 "$(cat "$RUN/sicoob.pid")" 2>/dev/null; t
 fi
 nohup node "$(dirname "$0")/sicoob_simulado.js" "$PORTA_SICOOB" > "$RUN/sicoob.log" 2>&1 &
 echo $! > "$RUN/sicoob.pid"
+# --- Cresol simulada (cobrança registrada pela API da Cresol; nada sai da máquina) ---
+PORTA_CRESOL="${PORTA_CRESOL:-3092}"
+if [ -f "$RUN/cresol.pid" ] && kill -0 "$(cat "$RUN/cresol.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/cresol.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/cresol_simulado.js" "$PORTA_CRESOL" > "$RUN/cresol.log" 2>&1 &
+echo $! > "$RUN/cresol.pid"
 # Chave de criptografia das credenciais da cobrança no demo (só dados fictícios; derivada de um texto fixo)
 CHAVE_COBRANCA_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-cobranca').digest('hex'))")"
 
@@ -139,6 +147,7 @@ DFE_URL_NFE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4
 DFE_URL_CTE_DIST_HOMOLOGACAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" DFE_URL_CTE_DIST_PRODUCAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" \
 DFE_URL_CTE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx" DFE_URL_CTE_EVENTO_PRODUCAO="$SEFAZ_SIM/CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx" \
 COBRANCA_SICOOB_URL="http://127.0.0.1:$PORTA_SICOOB/cobranca-bancaria/v3" COBRANCA_SICOOB_TOKEN_URL="http://127.0.0.1:$PORTA_SICOOB/token" \
+COBRANCA_CRESOL_URL="http://127.0.0.1:$PORTA_CRESOL" COBRANCA_CRESOL_TOKEN_URL="http://127.0.0.1:$PORTA_CRESOL/token" COBRANCA_CRESOL_APP_SECRET=segredo-demo-cresol \
 COBRANCA_CHAVE_CRIPTOGRAFIA="$CHAVE_COBRANCA_DEMO" COBRANCA_MOVIMENTO_ESPERA_MS=300 \
 MULTI_EMPRESA=N DB_HOST="${DEMO_DB_HOST:-127.0.0.1}" DB_PORT="${DEMO_DB_PORT:-3307}" DB_PREFIX=demo PORT="$PORTA_API" nohup node -r ./demo/sem-cron.js app.js > "$RUN/api.log" 2>&1 &
 echo $! > "$RUN/api.pid"

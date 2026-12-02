@@ -129,6 +129,7 @@ const ETAPAS = [
   ['Documentos fiscais recebidos (simulador da SEFAZ): empresa 1 com certificado A1 fictício processada pela web (NF-e resumidas, completas e cancelada; CT-e e um cancelado; ciência, confirmação com XML, desconhecimento, operação não realizada e CT-e em desacordo pela API); empresa 2 no desktop com certificado vencendo em 20 dias; empresa 3 com a Qive ativa', require('./dados/documentos_recebidos')],
   ['Vendas, custos e lucros: preço de tabela nos itens de venda (no preço, 5%, 10% e 15% acima do vendido) para o lucro esperado e o que deixou de ganhar no desconto', require('./dados/vendas_custos_lucros')],
   ['Cobrança registrada (Sicoob simulado): tipo "Boleto Sicoob" com convênio ativo pela API (certificado fictício, nosso número pelo SAX Web), títulos lançados pela API registrados pela varredura, um rejeitado por CEP incompleto, prorrogação, baixa só do boleto e dois pagos (um via Pix) baixados pela conferência com tarifa', require('./dados/cobranca_bancaria')],
+  ['Cobrança registrada (Cresol simulada): tipo "Boleto Cresol" com usuário e senha da API copiados do cadastro do desktop, nosso número pelo SAX Web, títulos registrados pela varredura, prorrogação, baixa só do boleto e um pago com juros e tarifa baixado pela conferência', require('./dados/cobranca_cresol')],
 ];
 
 (async () => {

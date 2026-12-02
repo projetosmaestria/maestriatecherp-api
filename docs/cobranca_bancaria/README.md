@@ -53,6 +53,27 @@ Testes: `npx jest test/financeiro/cobranca_cnab240_sicoob` (26) e `cobranca_cnab
 
 **Pendente (antes de produção):** teste dourado com 1 remessa e 1 retorno reais de cada banco da Ingá (arquivos pedidos ao cliente).
 
+## Etapa 3: Cresol pela API (decisões aprovadas em 02/12/2026)
+
+Perfil `bancos/cresol.js` (manual em `docs/manuais/bancos/cresol/api_cobranca.md`), piloto estefani (tipos 5, 8 e 36).
+
+1. **Canal API**, como o desktop (CNAB 240 da Cresol só se algum cliente pedir).
+2. **Usuário e senha do cooperado** por tipo de recebimento, cifrados no convênio (`USUARIO_API_CIFRADO`/`SENHA_API_CIFRADA`); ao ligar a cobrança sem informar, a API copia os do desktop (`tip_rece.USUARIO_CRESOL`/`SENHA_CRESOL`). A identificação do aplicativo fica no `.env` (`COBRANCA_CRESOL_APP_ID`/`COBRANCA_CRESOL_APP_SECRET`). Cada perfil diz como autentica em `capacidades.credenciais` (`certificado` | `usuario_senha`).
+3. **Nosso número pelo SAX Web** no formato do desktop (`09` + 11 dígitos + DV, inclusive "P"), continuando `PROX_NOSSO_NUM`.
+4. **Id da Cresol** em `cobranca_titulo.ID_BANCO` e nos campos do desktop (`ct_receb.CRESOL_ID` e `BOLETO_API_ID`); alterar, baixar e consultar usam o id.
+5. **Sem aviso do banco**: a conferência (de hora em hora, e "Conferir agora") lista os títulos `LIQUIDADO` e `BAIXADO_*` processados desde `CONFERIDO_ATE` (`api.listarMovimentos`, origem `CONSULTA`); liquidação com crédito, juros/desconto pela diferença e tarifa (ocorrências "D").
+6. **Alterar valor**: a API só altera o vencimento; mudar o valor baixa o boleto no banco e registra um novo (`registro.substituir`, aviso no sino para mandar o boleto novo ao cliente).
+7. **Boletos registrados pelo desktop** (mesmo tipo, `NUM_BLOQUETO` no formato da Cresol) são baixados pela conferência.
+8. **Sem Pix** (forçado "N") e sem webhook ("Ativar aviso de pagamento" responde 422).
+9. Juros como `VALOR_FIXO` por dia e multa percentual, a confirmar na homologação.
+10. Simulador `demo/cresol_simulado.js` (3092) e homologação real quando a Cresol der acesso.
+11. Piloto estefani começando pelo tipo 36; com a cobrança pelo SAX Web ligada, o desktop deixa de registrar o tipo (trava genérica da etapa 1).
+12. Permissões de sempre (113.01, 113.03, 113.05, 102.34).
+
+Script: `scripts_banco/script_cobranca_cresol.sql` (colunas `ID_BANCO`, `USUARIO_API_CIFRADO`, `SENHA_API_CIFRADA`). Testes: `npx jest test/financeiro/cobranca_cresol` (20); demo `node demo/dados/cobranca_cresol.js` + `node demo/testar_cobranca_cresol.js` (18 conferências).
+
+**Pendente (antes do piloto):** documentação oficial e usuário de homologação da Cresol; conferir os pontos de `api_cobranca.md`.
+
 ## Permissões
 
 Desktop: Recebimentos > Cobrança > **113 - Bloquetos e arquivos de remessa para cobrança**: 113.01 Acessar, **113.03 Registrar no banco**, **113.04 Alterar e prorrogar no banco**, **113.05 Configurar o convênio** (novas, também no `PERMISSOES.xml`). Baixa só do boleto: **102.34** (já existia). Consultar a configuração: 101.01.

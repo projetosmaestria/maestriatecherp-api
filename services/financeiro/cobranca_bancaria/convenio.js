@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { b, T, ErroCobranca, texto, digitos, n, sn, agoraTexto, data, semTabela } = require('./comum');
+const { b, T, ErroCobranca, texto, digitos, n, sn, agoraTexto, data, semTabela, semColuna } = require('./comum');
 const cofre = require('./cofre');
 const bancos = require('./bancos');
 const certificado = require('../../fiscal/dfe/certificado');
@@ -15,6 +15,8 @@ const certificado = require('../../fiscal/dfe/certificado');
  * Ativar o convênio marca tip_rece.COBRANCA_SAXWEB = 'S' (o desktop deixa de gerar boleto novo, remessa e registro por
  * API desse tipo); desativar volta para 'N'.
  * Credenciais e certificado ficam cifrados (cofre.js) e nunca voltam para a tela: ela recebe titular, documento e validade.
+ * Cada banco diz como autentica (capacidades.credenciais): "certificado" (Sicoob: client_id + certificado A1) ou
+ * "usuario_senha" (Cresol: usuário e senha do cooperado; ao ligar sem informar, copia os do SAX desktop do tipo).
  */
 
 const SELECT = () => `SELECT c.*, t.CODIGO AS TIPO_CODIGO, TRIM(t.NOME) AS TIPO_NOME, t.FILIAL AS TIPO_FILIAL, IFNULL(t.CONTA, 0) AS TIPO_CONTA,
@@ -62,16 +64,43 @@ function montar(l) {
 		credenciais: {
 			// "certificado" sozinho seria tirado da resposta pelo filtro de credenciais (utils/credenciais.js)
 			client_id: !!l.CLIENT_ID_CIFRADO, certificado_enviado: !!l.CERTIFICADO_CIFRADO,
+			// Usuário e senha da API gravados (bancos com login por usuário e senha, ex.: Cresol); login_desktop vem de ler()
+			login_api: !!(l.USUARIO_API_CIFRADO && l.SENHA_API_CIFRADA), login_desktop: false,
 			titular: texto(l.CERTIFICADO_TITULAR), documento: texto(l.CERTIFICADO_DOCUMENTO), validade: l.CERTIFICADO_VALIDADE || null,
 		},
-		cifrado: { clientId: l.CLIENT_ID_CIFRADO || null, pfx: l.CERTIFICADO_CIFRADO || null, senha: l.CERTIFICADO_SENHA_CIFRADA || null },
+		cifrado: {
+			clientId: l.CLIENT_ID_CIFRADO || null, pfx: l.CERTIFICADO_CIFRADO || null, senha: l.CERTIFICADO_SENHA_CIFRADA || null,
+			usuario: l.USUARIO_API_CIFRADO || null, senhaApi: l.SENHA_API_CIFRADA || null,
+		},
 	};
 }
 
 async function ler(tipo, t = null, opcoes = {}) {
 	const l = await lerLinha(tipo, t, opcoes);
 	if (!l) throw new ErroCobranca(404, `Tipo de recebimento ${tipo} não encontrado.`);
-	return montar(l);
+	const c = montar(l);
+	c.credenciais.login_desktop = !!(await loginDesktop(c, t));
+	return c;
+}
+
+const perfilOuNulo = (banco) => { try { return bancos.perfil(banco); } catch (e) { return null; } };
+const credenciaisDo = (perfil) => (perfil && perfil.capacidades && perfil.capacidades.credenciais) || 'certificado';
+
+/**
+ * Usuário e senha que o SAX desktop guarda no tipo de recebimento para a API do banco (Cresol: USUARIO_CRESOL e
+ * SENHA_CRESOL). null quando o banco não tem ou o tipo não tem os dois preenchidos.
+ */
+async function loginDesktop(c, t = null) {
+	const perfil = perfilOuNulo(c.banco);
+	if (!perfil || !perfil.loginDesktop) return null;
+	try {
+		const [l] = await b.consultar(`SELECT TRIM(IFNULL(${perfil.loginDesktop.usuario}, '')) AS usuario, TRIM(IFNULL(${perfil.loginDesktop.senha}, '')) AS senha
+			FROM ${T.tipo()} WHERE CODIGO = :tipo`, { tipo: c.tipo }, t);
+		return l && l.usuario && l.senha ? { usuario: l.usuario, senha: l.senha } : null;
+	} catch (e) {
+		if (semColuna(e)) return null;
+		throw e;
+	}
 }
 
 /** Convênios ativos (para as rotinas). */
@@ -127,7 +156,7 @@ const ROTULOS = {
 	banco: 'Banco', ambiente: 'Ambiente', numero_cliente: 'Código do beneficiário', modalidade: 'Modalidade', conta_corrente: 'Conta corrente',
 	registro: 'Registro no banco', registrar_a_partir_de: 'Registrar títulos lançados a partir de', pix: 'Pix no boleto', enviar_pdf: 'PDF do banco',
 	quem_nosso_numero: 'Quem gera o nosso número', seq_remessa: 'Próximo número de remessa', canal: 'Canal', layout_arquivo: 'Versão do layout (arquivo)', layout_lote: 'Versão do layout (lote)', arquivo_teste: 'Remessa de teste', proximo_nosso_numero: 'Próximo nosso número', ativo: 'Cobrança pelo SAX Web',
-	certificado_origem: 'Certificado', client_id: 'Client ID', certificado: 'Certificado digital',
+	certificado_origem: 'Certificado', client_id: 'Client ID', certificado: 'Certificado digital', login_api: 'Usuário e senha da API',
 };
 
 /**
@@ -168,8 +197,11 @@ async function salvar(tipo, dados, usuario) {
 		const cnab = novo.canal === 'CNAB240';
 		if (perfil && cnab && !(perfil.capacidades && perfil.capacidades.cnab240)) erros.push(`O ${perfil.nome} ainda não tem remessa CNAB 240 no SAX Web.`);
 		if (perfil && !cnab && !perfil.criarCliente) erros.push(`O ${perfil.nome} não tem registro pela API: use o canal CNAB 240 (arquivo de remessa).`);
-		// Pix no boleto só existe no registro pela API
-		if (cnab) novo.pix = 'N';
+		// Pix no boleto só existe no registro pela API, e só nos bancos que têm
+		if (cnab || (perfil && perfil.capacidades && perfil.capacidades.pix === false)) novo.pix = 'N';
+		// Banco que não gera o nosso número pela API (Cresol): o SAX Web gera, como o desktop
+		if (perfil && perfil.capacidades && perfil.capacidades.nossoNumeroBanco === false) novo.quem_nosso_numero = 'C';
+		const porLogin = !cnab && credenciaisDo(perfil) === 'usuario_senha';
 		// No CNAB o SAX Web gera o nosso número (o boleto é impresso pela empresa antes de ir ao banco)
 		if (cnab) novo.quem_nosso_numero = 'C';
 		// O banco recusa remessa com número menor ou igual ao último processado: o próximo número só avança
@@ -190,9 +222,17 @@ async function salvar(tipo, dados, usuario) {
 			}
 		}
 		// Credenciais novas
-		const clientId = dados.client_id !== undefined ? texto(dados.client_id) : null;
+		const clientId = !porLogin && dados.client_id !== undefined ? texto(dados.client_id) : null;
+		let usuarioApi = porLogin && dados.usuario_api !== undefined ? texto(dados.usuario_api) : '';
+		let senhaApi = porLogin && dados.senha_api !== undefined ? String(dados.senha_api || '') : '';
+		if (porLogin && (usuarioApi || senhaApi) && !(usuarioApi && senhaApi)) erros.push('Informe o usuário e a senha da API juntos.');
+		// Ligar sem usuário e senha gravados: usa os do SAX desktop do tipo de recebimento (Cresol)
+		if (porLogin && novo.ativo === 'S' && !usuarioApi && !senhaApi && !atual.credenciais.login_api) {
+			const desk = await loginDesktop({ ...atual, banco: novo.banco }, t);
+			if (desk) { usuarioApi = desk.usuario; senhaApi = desk.senha; } else erros.push(`Informe o usuário e a senha da API do ${perfil.nome}.`);
+		}
 		let cert = null;
-		if (dados.certificado && dados.certificado.arquivo) {
+		if (!porLogin && dados.certificado && dados.certificado.arquivo) {
 			try {
 				const aberto = certificado.abrir(Buffer.from(String(dados.certificado.arquivo), 'base64'), dados.certificado.senha || '');
 				const problemas = certificado.conferir(aberto, '');
@@ -202,7 +242,7 @@ async function salvar(tipo, dados, usuario) {
 				erros.push(e.message);
 			}
 		}
-		if (novo.ativo === 'S' && !cnab) {
+		if (novo.ativo === 'S' && !cnab && !porLogin) {
 			if (clientId === '' || (!clientId && !atual.credenciais.client_id)) erros.push('Informe o client_id do aplicativo criado no portal do banco.');
 			if (novo.certificado_origem === 'P' && !cert && !atual.credenciais.certificado_enviado) erros.push('Envie o certificado digital A1 (.pfx) do beneficiário.');
 			if (novo.certificado_origem === 'D') {
@@ -210,7 +250,7 @@ async function salvar(tipo, dados, usuario) {
 			}
 		}
 		if (novo.ativo === 'S' && novo.registro === 'A' && !novo.registrar_a_partir_de) novo.registrar_a_partir_de = b.agora().data;
-		if ((clientId || cert) && !cofre.disponivel()) erros.push(cofre.SEM_CHAVE);
+		if ((clientId || cert || usuarioApi) && !cofre.disponivel()) erros.push(cofre.SEM_CHAVE);
 		if (erros.length) throw new ErroCobranca(422, erros.join(' '), { erros });
 
 		const agora = agoraTexto();
@@ -220,6 +260,10 @@ async function salvar(tipo, dados, usuario) {
 			ENVIAR_PDF: novo.enviar_pdf, CERTIFICADO_ORIGEM: novo.certificado_origem, ATIVO: novo.ativo, ATUALIZADO_EM: agora, ATUALIZADO_POR: n(usuario),
 		};
 		if (clientId) campos.CLIENT_ID_CIFRADO = cofre.cifrar('CLIENT_ID', atual.tipo, clientId);
+		if (usuarioApi && senhaApi) {
+			campos.USUARIO_API_CIFRADO = cofre.cifrar('USUARIO_API', atual.tipo, usuarioApi);
+			campos.SENHA_API_CIFRADA = cofre.cifrar('SENHA_API', atual.tipo, senhaApi);
+		}
 		if (cert) {
 			Object.assign(campos, {
 				CERTIFICADO_CIFRADO: cofre.cifrar('CERTIFICADO', atual.tipo, cert.arquivo), CERTIFICADO_SENHA_CIFRADA: cofre.cifrar('SENHA', atual.tipo, cert.senha) || null,
@@ -279,6 +323,11 @@ const abertos = new Map();
 async function cliente(c) {
 	const perfil = bancos.perfil(c.banco);
 	if (!perfil.criarCliente) throw new ErroCobranca(422, `O ${perfil.nome} não tem registro por API no SAX Web.`);
+	const base = { chave: `${require('../../../utils/banco_empresa').prefixo()}:${c.id}`, tipo: c.tipo, ambiente: c.ambiente, numeroCliente: c.numero_cliente, modalidade: c.modalidade, contaCorrente: c.conta_corrente };
+	if (credenciaisDo(perfil) === 'usuario_senha') {
+		if (!c.cifrado.usuario || !c.cifrado.senhaApi) throw new ErroCobranca(422, `Informe o usuário e a senha da API do ${perfil.nome} no convênio.`);
+		return { perfil, api: perfil.criarCliente({ ...base, usuario: cofre.decifrar('USUARIO_API', c.tipo, c.cifrado.usuario), senha: cofre.decifrar('SENHA_API', c.tipo, c.cifrado.senhaApi) }) };
+	}
 	const clientId = cofre.decifrar('CLIENT_ID', c.tipo, c.cifrado.clientId);
 	let pem;
 	if (c.certificado_origem === 'D') pem = await certificadoDoDfe(c.filial);
@@ -295,10 +344,7 @@ async function cliente(c) {
 	}
 	return {
 		perfil,
-		api: perfil.criarCliente({
-			chave: `${require('../../../utils/banco_empresa').prefixo()}:${c.id}`, tipo: c.tipo, ambiente: c.ambiente, clientId,
-			certPem: pem.certPem, chavePem: pem.chavePem, numeroCliente: c.numero_cliente, modalidade: c.modalidade, contaCorrente: c.conta_corrente,
-		}),
+		api: perfil.criarCliente({ ...base, clientId, certPem: pem.certPem, chavePem: pem.chavePem }),
 	};
 }
 
@@ -319,4 +365,4 @@ async function porChaveWebhook(chave) {
 	}
 }
 
-module.exports = { empresa, ler, ativos, ativoDoTipo, salvar, paraTela, cliente, anotar, porChaveWebhook, urlWebhook, certificadoDoDfe, maiorNossoNumeroGravado, ROTULOS, montar };
+module.exports = { loginDesktop, empresa, ler, ativos, ativoDoTipo, salvar, paraTela, cliente, anotar, porChaveWebhook, urlWebhook, certificadoDoDfe, maiorNossoNumeroGravado, ROTULOS, montar };
