@@ -136,6 +136,38 @@ router.post('/:id/faturar', verificarjwt, (req, res) => {
     ordem.faturar(req, res);
 });
 
+/* POST estornos e ajustes da ordem faturada (todos aceitam { simular: true }: só conferem e devolvem o que seria desfeito) */
+router.post('/:id/estornar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Estorna a ordem faturada como o SAX desktop, numa transação: exclui os títulos em aberto (e o agrupador) e as ligações; a ordem volta para Em aberto com o lote contábil zerado; o movimento volta para prévia; parcelas, 13º, extras, faturamento de loja e luvas continuam na ordem. 409 com título recebido, com remessa ou nosso número, em ordem de repasse, I.R. alterado, lote contábil ou ordem de res sperata; 422 ordem não faturada. Exige 455.08.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { simular: true } } */
+    ordem.estornar(req, res);
+});
+
+router.post('/:id/estornar_item', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Estorno individual (parcela, decimo, extra ou faturloja): tira a locação daquele imóvel da ordem (títulos, ligações e movimento de todos os proprietários excluídos; itens voltam para Em aberto fora da ordem). Extra e faturamento de loja só quando faturados isoladamente. Se a ordem ficar vazia, volta para Em aberto. 409 com os bloqueios; 422 item não faturado. Exige 455.08.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { tipo: 'parcela', locacao: 81, imovel: 100, parcela: 18, simular: true } } */
+    ordem.estornarItem(req, res);
+});
+
+router.post('/:id/irrf', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `IRRF "empresa assume": <code>acao: zerar</code> zera o I.R. de um proprietário (a empresa assume) e <code>recalcular</code> volta o valor original; refaz o valor e o histórico do título (e do agrupador) e grava locacao_auditoria. 409 com título recebido, com cobrança ou em repasse. Exige 455.03.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { acao: 'zerar', locacao: 81, imovel: 100, proprietario: 3, decimo: 'N', simular: true } } */
+    ordem.editarIrrf(req, res);
+});
+
+router.post('/:id/corrigir_ligacao', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Refaz a ligação dos títulos da ordem com o movimento (locacao_ct_receb e mvto_locacoes) e com o repasse (mvto_contrato_adm, situação e ordem de repasse), como o "Corrigir ligação desta ordem" do desktop. Exige 455.08.` */
+    ordem.corrigirLigacao(req, res);
+});
+
 /* GET ordem */
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Imobiliária'] */
