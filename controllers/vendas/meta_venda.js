@@ -1,4 +1,5 @@
 const helper = require('../../utils/helper.util');
+const filiais = require('../../utils/filiais_usuario');
 const auditoria = require('../../utils/auditoria');
 const colunasGrid = require('../../utils/colunas_grid');
 const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
@@ -17,6 +18,8 @@ const servico = require('../../services/vendas/meta_venda');
  *   PUT    /meta_venda/:id            alterar (393.03)
  *   PATCH  /meta_venda/:ids/situacao  ativar ou inativar (393.03)
  *   DELETE /meta_venda/:ids           excluir, tudo ou nada (393.04)
+ *   GET    /meta_venda/:id/dashboard        Dashboard de metas (393.06; sem 033.17 só o próprio vendedor)
+ *   GET    /meta_venda/:id/dashboard/notas  notas que compõem o realizado (393.06)
  */
 
 const PERMISSOES = {
@@ -24,7 +27,10 @@ const PERMISSOES = {
 	nova: ['393.02', 'Nova', 'cadastrar metas de vendas'],
 	alterar: ['393.03', 'Alterar', 'alterar metas de vendas'],
 	excluir: ['393.04', 'Excluir', 'excluir metas de vendas'],
+	dashboard: ['393.06', 'Dashboard de Metas', 'ver o dashboard de metas'],
 };
+// Faturamento > Consultas > 033.17: sem ela o dashboard mostra só as vendas do próprio vendedor (como no desktop)
+const VER_OUTROS_VENDEDORES = '033.17';
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 393 - Metas de Vendas';
 
 const ROTULOS = {
@@ -143,5 +149,36 @@ module.exports.delete = async function (req, res) {
 		res.json({ message: `${excluidas.length} meta(s) de vendas excluída(s).`, excluidas: excluidas.map((r) => r.codigo) });
 	} catch (erro) {
 		responderErro(res, erro, 'excluir as metas de vendas');
+	}
+};
+
+/* Dashboard de metas: empresas liberadas ao usuário e a trava da 033.17 valem na API, não só na tela. */
+async function contextoDashboard(req) {
+	return {
+		restrito: !(await helper.verificarPermissao(VER_OUTROS_VENDEDORES, req.userId)), usuario: Number(req.userId) || 0,
+		filiais: await filiais.condicao(req, 'CN.FILIAL'), filiaisEmpresa: await filiais.condicao(req, 'e.FILIAL'),
+		empresaLiberada: (codigo) => filiais.liberada(req, codigo),
+	};
+}
+
+module.exports.dashboard = async function (req, res) {
+	if (!await permitido(req, res, 'dashboard')) return;
+	try {
+		const r = await servico.dashboard.painel(codigoDe(req.params.id), req.query, await contextoDashboard(req));
+		if (!r) return res.status(404).json({ message: 'Meta de vendas não encontrada.' });
+		res.json(r);
+	} catch (erro) {
+		responderErro(res, erro, 'montar o dashboard da meta');
+	}
+};
+
+module.exports.dashboardNotas = async function (req, res) {
+	if (!await permitido(req, res, 'dashboard')) return;
+	try {
+		const r = await servico.dashboard.notas(codigoDe(req.params.id), req.query, await contextoDashboard(req));
+		if (!r) return res.status(404).json({ message: 'Meta de vendas não encontrada.' });
+		res.json(r);
+	} catch (erro) {
+		responderErro(res, erro, 'carregar as notas da meta');
 	}
 };

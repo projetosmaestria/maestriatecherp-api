@@ -5,7 +5,7 @@ const meta = require('../../controllers/vendas/meta_venda');
 
 /*
  * Venda e Faturamento > Cadastros > Metas de vendas (permissão 393). As rotas fixas vêm antes de /:id.
- * O Dashboard de vendedores continua lendo as metas por /metas.
+ * O Dashboard de vendedores continua lendo as metas por /metas; o Dashboard de metas (393.06) fica em /:id/dashboard.
  */
 
 router.get('/', verificarjwt, (req, res) => {
@@ -24,6 +24,18 @@ router.get('/busca/:lista', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Metas de vendas']
 	   #swagger.description = 'Busca de vendedores, departamentos (ativos) ou transações (?filial=): texto, offset, limit. Devolve { total, data: [{ codigo, aux, nome, detalhe }] }.' */
 	meta.busca(req, res);
+});
+router.get('/:id/dashboard', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Metas de vendas']
+	   #swagger.description = `Dashboard de metas: realizado por vendedor e por departamento (meta, vendas, devoluções, percentual, esperado até
+	   hoje em dias úteis, projeção, necessário por dia), totais e a série diária acumulada × meta. Filtros: empresa (só as liberadas; a meta de uma
+	   empresa fixa a empresa), vendedor, serie (vendedor:<código> | departamento:<código>). Sem a 033.17 só o próprio vendedor. Exige 393.06.` */
+	meta.dashboard(req, res);
+});
+router.get('/:id/dashboard/notas', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Metas de vendas']
+	   #swagger.description = 'Notas (vendas e devoluções) que compõem o realizado da meta, com os valores considerados. Filtros: vendedor, departamento, dia, empresa. Até 2.000 notas. Exige 393.06.' */
+	meta.dashboardNotas(req, res);
 });
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Metas de vendas']
