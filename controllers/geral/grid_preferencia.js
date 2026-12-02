@@ -890,6 +890,11 @@ const TELAS = {
 		const f = require('../parametro/atividade_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Parâmetros e Configurações > Novidades
+	novidades: () => {
+		const f = require('../parametro/novidade_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	niveis_margem: () => {
 		const f = require('../compra/nivel_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

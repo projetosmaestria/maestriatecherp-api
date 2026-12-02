@@ -236,6 +236,19 @@ await auditoria.registrar(req, { tabela: 'cad_forn', entidade: 'Fornecedor', reg
 - O histórico de um registro é consultado por `GET /log_alteracao?tabela=&registro_id=` e mostrado na tela do registro. Sem `registro_id`, o mesmo endpoint lista todas as alterações com filtros (período, usuário, tabela, ação e texto) para a tela Parâmetros > Log de usuário, e exige a permissão 065.01 (Monitoramento de usuários).
 - Referências: `controllers/compra/fornecedor.js` e `controllers/vendas/status.js`.
 
+## Novidades: aviso de tela e funcionalidade nova (obrigatório)
+
+Toda entrega com **tela nova, funcionalidade nova ou recurso novo** cria, no mesmo commit, uma novidade que aparece em modal para o usuário quando ele entra no módulo (todas as empresas). **Correção, ajuste de layout ou mudança interna não entra**, só o que é novo para o usuário.
+
+- Crie a pasta `novidades/<AAAA-MM-DD>-<assunto>/` (data da entrega, assunto em minúsculas com hífens) com `novidade.json` e os prints. Formato completo em `novidades/README.md`.
+- `novidade.json`: `titulo`; `descricao` (o que é, para que serve e onde fica no menu, em texto simples); `modulo`; `data_inicio` e `data_fim` (obrigatórias, `AAAA-MM-DD`); `link_wiki` (o post da wiki da tela, se houver, senão `""`); `imagens`.
+- `modulo` é o módulo do menu do SAX Web em que o modal aparece: 1 Venda e Faturamento, 2 Compra e Estoque, 3 Financeiro, 6 CRM e BI, 7 Gerenciamento de Projetos, 8 Imobiliária, 9 PPCP, 11 Parâmetros e Configurações, 0 todos.
+- Período: aparece de `data_inicio` até `data_fim`, inclusive, e no dia seguinte ao fim já não aparece. Padrão: o dia da entrega até 30 dias depois.
+- **No mínimo 1 e no máximo 3 prints** da tela real (PNG, JPG, WebP ou GIF, até 2 MB cada), tirados no ambiente demo, sem dados de cliente. Sem print não há novidade: se não der para tirar, avise o usuário antes de entregar.
+- A API copia as pastas para a tabela `novidade` (banco público, `services/geral/novidade.js`) ao abrir cada empresa. O modal mostra só o que o usuário ainda não viu (`novidade_visualizacao`). Alterar uma pasta não volta a mostrá-la a quem já viu.
+- O teste `test/geral/novidade_catalogo.test.js` (no `npm test`) reprova pasta fora do padrão.
+- As empresas também cadastram novidades à mão em Parâmetros e Configurações > Novidades (supervisor ou acesso restrito, rota `/novidade`). Ali as novidades da Xkey (origem `X`) são só para consulta.
+
 ## Notas sobre testes
 
 Os testes ficam em `test/<módulo>/` (não ao lado do código-fonte) e seguem o padrão jest com modelos simulados (`jest.mock`), sem banco, sem `.env` e sem subir o `app`: a suíte inteira (`npm test`) roda no pipeline e precisa passar. Modelo e conjunto mínimo de cada gravação na skill `teste-api` do `saxweb-ia`. Testes com banco ficam em `test/integracao/` (`npm run test:integracao`, `npm run test:dourado`).

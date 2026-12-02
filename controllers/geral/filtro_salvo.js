@@ -695,6 +695,11 @@ const TELAS = {
 		const f = require('../parametro/atividade_filtros');
 		return { nome: 'Atividades e profissões', campos: f.campos(), permitido: f.permitido };
 	},
+	// Parâmetros e Configurações > Novidades
+	novidades: () => {
+		const f = require('../parametro/novidade_filtros');
+		return { nome: 'Novidades', campos: f.campos(), permitido: f.permitido };
+	},
 	niveis_margem: () => {
 		const f = require('../compra/nivel_filtros');
 		return { nome: 'Níveis de margem', campos: f.campos(), permitido: f.permitido };
