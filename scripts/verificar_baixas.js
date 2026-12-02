@@ -7,7 +7,8 @@
  *   - INSERT, UPDATE, DELETE ou REPLACE nas tabelas da baixa e do caixa (contas_mvtos, caixas_mvtos, mv_caixa, mov_caixa);
  *   - INSERT, UPDATE, DELETE ou REPLACE nas tabelas das espécies da baixa (cheques, contas_cheques, cartao_mvtos, contas_cartoes,
  *     cred_clie, cred_forn, contas_cred, caixas_cred) e gravação pelos models de cheques/cartões a receber; exceção: a conciliadora de
- *     cartões marca o recebível como baixado (UPDATE cartao_mvtos em services/financeiro/conciliadora/baixa.js);
+ *     cartões marca o recebível como baixado (UPDATE cartao_mvtos em services/financeiro/conciliadora/baixa.js) e o recálculo das
+ *     comissões apaga o crédito de comissão anterior da nota (DELETE cred_clie em services/vendas/comissao_motor/index.js);
  *   - gravação por model (create/update/upsert) com valor_pago, data_pagamento ou cod_caixa;
  *   - nome dessas tabelas em lista entre aspas (gravação dinâmica).
  * Falha (código 1) se encontrar.
@@ -39,6 +40,8 @@ const TE = TABELAS_ESPECIES.join('|');
 // Gravações permitidas fora do serviço: arquivo → tabelas
 const PERMITIDOS = {
 	[path.join('services', 'financeiro', 'conciliadora', 'baixa.js')]: ['cartao_mvtos'],
+	// Recálculo das comissões (gerador, etapa 1): o crédito de comissão anterior da nota sai do saldo do cliente (credito.reverter) e o lançamento é apagado antes de gravar o novo
+	[path.join('services', 'vendas', 'comissao_motor', 'index.js')]: ['cred_clie'],
 };
 
 const REGRAS = [

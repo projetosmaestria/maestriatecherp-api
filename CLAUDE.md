@@ -185,7 +185,7 @@ O gerador do ambiente demo (`demo/`) grava dados fictícios direto no banco e fi
 
 **Trava contra regressão:** `node scripts/verificar_baixas.js` (e o teste `test/financeiro/baixa_trava.test.js`, no `npm test`)
 procura UPDATE de `VALOR_PAGO`/`DATA_PGTO`/`COD_CAIXA` em títulos, INSERT de título já baixado, gravações em `contas_mvtos`,
-`caixas_mvtos`, `mv_caixa` e `mov_caixa`, gravações nas tabelas das espécies (acima; exceção: a conciliadora marca `cartao_mvtos`
+`caixas_mvtos`, `mv_caixa` e `mov_caixa`, gravações nas tabelas das espécies (acima; exceções: o recálculo das comissões `services/vendas/comissao_motor/index.js` apaga o crédito de comissão anterior em `cred_clie`, e a conciliadora marca `cartao_mvtos`
 como baixado) e gravações por model com esses campos fora dos dois serviços, e falha se encontrar (as rotas `POST/PUT/DELETE`
 de `/cheque_receber` e `/cartao_receber` respondem 405); uma
 leitura legítima (ou um título que nasce em aberto com `VALOR_PAGO` 0) leva o comentário `baixas-somente-leitura` na linha ou em
