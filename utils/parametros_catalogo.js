@@ -338,7 +338,7 @@ const RECEBER_EMPRESA = {
 // Comissões (Vendas > Comissões > Gerenciador de comissões; desktop _Shared/Parametros.pas, aba "Comissão", e
 // _Shared/CadEmpresa.pas). Os de cálculo valem no SAX desktop (faturamento e Gerador de comissões) e no motor de cálculo da
 // API (services/vendas/comissao_calculo, "Recalcular pela regra"); os de liberação valem também na baixa e na conciliação.
-const NO_CALCULO_DESKTOP = ' Vale no cálculo da comissão do SAX desktop (no faturamento e no Gerador de comissões) e no "Recalcular pela regra" de Gerenciador de comissões > Comissões por item do SAX Web, que calcula como o Gerador.';
+const NO_CALCULO_DESKTOP = ' Vale no cálculo da comissão do SAX desktop (no faturamento e no Gerador de comissões), no Gerador de comissões do SAX Web (Vendas > Comissões, inclusive o "Recalcular" do Gerenciador de comissões) e no "Recalcular pela regra" de Gerenciador de comissões > Comissões por item.';
 const MUDA_SO_NOVAS = ' Mudar este parâmetro só vale para as comissões geradas depois: as já geradas ficam como estão.';
 const COMISSOES_SISTEMA = {
 	TIPO_PGTO_COMIS: { ...RECEBER_SISTEMA.TIPO_PGTO_COMIS, ajuda: `Define se cada vendedor tem uma comissão por nota faturada (com o vencimento na data de saída) ou uma por parcela do contas a receber (com o vencimento da parcela, liberada conforme cada parcela é recebida; a baixa parcial divide a comissão e o cartão a divide por transação). Muda também as opções da liberação e do mês da faixa de valores. No Gerenciador de comissões, a base "venda/parcela" é o total da nota (por faturamento) ou o valor da parcela (por parcela).${MUDA_SO_NOVAS}` },
@@ -355,7 +355,7 @@ const COMISSOES_SISTEMA = {
 	BASE_PEDIDO_COMPART: { tipo: 'lista', opcoes: { D: 'Dividir a base entre os vendedores', R: 'Cada vendedor sobre a base inteira' }, rotulo: 'Venda com mais de um vendedor (sobre o pedido)', ajuda: 'Gravado pela tela de parâmetros do SAX desktop, mas nenhuma rotina de cálculo o lê: na comissão sobre o pedido, quem decide se a base é dividida entre os vendedores é a regra de comissão (sem regra, a base é dividida). Mantido aqui só para consulta.' },
 	COMISSAO_PEDIDO_FATURAMENTO: { ...SN, rotulo: 'Buscar faturamentos de devolução no gerador sobre pedido', ajuda: `Com a comissão sobre o pedido, o Gerador de comissões sobre pedido também processa os faturamentos, para descontar as devoluções.${NO_CALCULO_DESKTOP}` },
 	LIMIT_COMIS: { ...SN, rotulo: 'Limitar a comissão à base da nota', ajuda: 'No ajuste manual da comissão de cada item (Gerenciador de comissões > Comissões por item, no SAX Web e no SAX desktop), impede que a comissão do vendedor nos produtos (ou nos serviços) passe da base de cálculo dos itens menos a comissão dos outros vendedores nos mesmos itens. Com "Não", o limite é só a base dos itens.' },
-	COMISSAO_POR_FAIXA_DE_VALOR: { ...SN, rotulo: 'Calcular a comissão por faixa de valores', ajuda: `Troca o % pela faixa de valores da regra de comissão, conforme o total vendido pelo vendedor no período. Depois de faturar, é preciso rodar o Gerador de comissões para atualizar os valores: o Gerenciador de comissões (SAX desktop e SAX Web) avisa ao filtrar.${NO_CALCULO_DESKTOP}` },
+	COMISSAO_POR_FAIXA_DE_VALOR: { ...SN, rotulo: 'Calcular a comissão por faixa de valores', ajuda: `Troca o % pela faixa de valores da regra de comissão, conforme o total vendido pelo vendedor no período. Depois de faturar, é preciso rodar o Gerador de comissões (SAX desktop ou Vendas > Comissões > Gerador de comissões do SAX Web) para atualizar os valores do mês: o Gerenciador de comissões (SAX desktop e SAX Web) avisa ao filtrar.${NO_CALCULO_DESKTOP}` },
 	PERIODO_COMISSAO_FAIXA_VALORES: {
 		tipo: 'lista', rotulo: 'Mês que soma a faixa de valores',
 		opcoes: { DATA_LANCAMENTO: 'Data de lançamento', DATA_LIBERACAO: 'Data de liberação', DATA_PAGAMENTO: 'Data de pagamento (só por parcela)', DATA_VENCIMENTO: 'Data de vencimento (só por parcela)' },
@@ -373,7 +373,7 @@ const COMISSOES_EMPRESA = {
 	COBRANCA_FRETE: {
 		tipo: 'lista', rotulo: 'Cobrança do frete e das despesas nas parcelas',
 		opcoes: { 0: 'Todas as despesas na primeira parcela', 1: 'Despesas divididas entre as parcelas', 2: 'Só o frete na primeira parcela', 3: 'Só outras despesas na primeira parcela', 4: 'Só o seguro na primeira parcela', 5: 'Só os tributos (IPI e ICMS ST) na primeira parcela' },
-		ajuda: `Como o frete, as outras despesas, o seguro e os tributos da venda desta empresa entram nas parcelas a receber dos orçamentos, pedidos e faturamentos do SAX desktop. Na comissão por parcela, essas despesas são tiradas da base de cada parcela do mesmo jeito.${NO_CALCULO_DESKTOP}`,
+		ajuda: `Como o frete, as outras despesas, o seguro e os tributos da venda desta empresa entram nas parcelas a receber dos orçamentos, pedidos e faturamentos do SAX desktop. Não muda a comissão: a base da comissão é sempre a soma dos itens (produtos e serviços), também na comissão por parcela, em que cada parcela recebe a parte dela dessa soma, tanto no SAX desktop quanto no Gerador de comissões do SAX Web.`,
 	},
 	REC_PADRAO: { ...FINANCEIRO_EMPRESA.REC_PADRAO, ajuda: `${FINANCEIRO_EMPRESA.REC_PADRAO.ajuda} No Gerenciador de comissões (SAX desktop e SAX Web), é o tipo de pagamento que já vem nas parcelas ao gerar o pagamento das comissões.` },
 };
