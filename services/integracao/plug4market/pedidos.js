@@ -39,6 +39,11 @@ const documentos = require('../../../utils/documentos');
  * e a linha do pedido é travada (FOR UPDATE) na gravação contra outra instância.
  */
 
+/** Canais da Plug4Market que são loja virtual própria, não marketplace (mesma lista do desktop: Magento 1, Climba, WooCommerce,
+ * VTEX, Tray Corp, Iset, Loja Integrada, Magento 2, Tray Commerce, Linx, Nuvem Shop; Wapstore pelo nome). */
+const CANAIS_LOJA_VIRTUAL = new Set([11, 17, 23, 24, 25, 29, 31, 32, 38, 39, 70]);
+const lojaVirtual = (canal, nome) => CANAIS_LOJA_VIRTUAL.has(Number(canal) || 0) || /wapstore|nuvem/i.test(String(nome || ''));
+
 const MAX_TENTATIVAS = 5;
 const ESPERAS_MINUTOS = [5, 15, 60, 240];
 const MAX_PAGINAS = 100;
@@ -470,7 +475,13 @@ async function montar(conf, pedido) {
     const v2 = vendas();
     const [fp] = forma ? await consultar(`SELECT IFNULL(DIAS_ENTRADA, 0) AS dias FROM ${B('publico')}.cad_fpgt WHERE CODIGO = :f`, { f: forma }) : [];
     const vencimento = horaLocal(n(fp && fp.dias) * 1440).slice(0, 10);
-    const parceiro = texto(pedido.orderIdCustom) && texto(pedido.orderIdCustom).toLowerCase() !== 'null' ? texto(pedido.orderIdCustom) : texto(pedido.saleChannelOrderId);
+    // pedido parceiro (mesma regra do desktop, CanalPlug4MarketEhLojaVirtual, 02/12/2026): nos marketplaces, o código do
+    // pedido no canal (saleChannelOrderId), o número do arquivo de liberações usado na conciliação, e o orderIdCustom só
+    // quando ele vier vazio/null; nas lojas virtuais, o orderIdCustom (número que o cliente vê na loja) e, sem ele, o do canal
+    const valido = (v) => (texto(v) && texto(v).toLowerCase() !== 'null' ? texto(v) : '');
+    const parceiro = lojaVirtual(n(pedido.saleChannel), pedido.saleChannelName)
+        ? valido(pedido.orderIdCustom) || valido(pedido.saleChannelOrderId)
+        : valido(pedido.saleChannelOrderId) || valido(pedido.orderIdCustom);
     const cab = {
         FILIAL: conf.empresaId, VENDEDOR: vendedor, SETOR: conf.codigos.setor_estoque_pedido_id || 1,
         TABELA_PRECO_ID: conf.codigos.tabela_preco_pedido_id || conf.codigos.tabela_preco_produto_id || 0, FORMA_PAGAMENTO: forma, TRANSPORTADORA: t.codigo,
@@ -814,6 +825,7 @@ async function reprocessar(conf, registros, { req = null, http = null } = {}) {
 }
 
 module.exports = {
+    lojaVirtual,
     importar, reprocessar, processarPedido, montar, itens, resumo, dadosCliente, endereco, enderecoDoPedido, enderecoOculto, aguardarEnderecoOculto, telefone, uf, itensDosSkus, transportadoraDoPedido,
     situacaoNova, leituras, dataMarketplace, Pendencia, ErroImportacao, SITUACOES, SITUACOES_MARKETPLACE, MAX_TENTATIVAS, textoPendencia, resolverCliente,
 };

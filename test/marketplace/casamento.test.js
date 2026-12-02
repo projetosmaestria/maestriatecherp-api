@@ -22,6 +22,12 @@ describe('casamento das liberações com as vendas do SAX', () => {
         expect(r.grupos[0]).toMatchObject({ situacao: 'CASADO', por: 'carrinho', movimentos: [1, 2], valor: 150 });
     });
 
+    test('Plug4Market: pedido gravado com o orderIdCustom é achado pelo saleChannelOrderId do arquivo (numeros)', () => {
+        const p = { ...pedido(13, '2000015847293507', 1, [titulo(103, 1, 80)]), numeros: ['2000019322108128'] };
+        const r = casar([venda(1, { pedidoExterno: '2000019322108128', valorBruto: 80 })], [p], { empresaId: 1 });
+        expect(r.grupos[0]).toMatchObject({ situacao: 'CASADO', por: 'pedido', pedidoId: 13, numero: '2000019322108128' });
+    });
+
     test('sem pedido e sem carrinho, usa a referência externa (como o desktop)', () => {
         const r = casar([venda(1, { referenciaExterna: 'ABC-1', valorBruto: 10 })], [pedido(12, 'ABC-1', 1, [titulo(102, 1, 10)])], { empresaId: 1 });
         expect(r.grupos[0]).toMatchObject({ situacao: 'CASADO', por: 'referencia' });
