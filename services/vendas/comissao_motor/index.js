@@ -16,7 +16,7 @@ const calculo = require('./calculo');
  * contando todos os comissionados da nota.
  * Situações por nota: gerada | simulada | paga (comissão já paga: nada muda — D1/D17) | cancelada (N8: comissões não
  * pagas removidas) | sem_comissao (transação não comissiona: comissões não pagas removidas) | data_invalida (N9) |
- * nao_encontrada.
+ * nao_encontrada | bloqueada (crédito da regra de comissão já usado numa baixa: nada muda na nota e o lote continua).
  */
 
 const n = (v) => Number(v) || 0;
@@ -29,6 +29,7 @@ const MOTIVOS = {
 	sem_comissao: 'A transação do faturamento não gera comissão: as comissões não pagas foram removidas.',
 	data_invalida: 'Data de emissão ou de saída inválida no faturamento.',
 	nao_encontrada: 'Faturamento não encontrado.',
+	bloqueada: 'O crédito ao cliente gerado pela regra de comissão já foi usado numa baixa: estorne a baixa e gere de novo.',
 };
 
 const dataOk = (d) => !!d && n(String(d).slice(0, 4)) >= 1990 && n(String(d).slice(0, 4)) <= ANO + 1;
@@ -89,10 +90,8 @@ async function limpar(tx, nota, codigo, vendedor) {
 	const clientes = new Set((nota ? nota.vendedores : []).filter((v) => !vendedor || n(v.vendedor) === n(vendedor)).map((v) => n(v.cliente_id)).filter(Boolean));
 	if (!clientes.size) return;
 	const anteriores = (await dados.creditosDaNota(tx, codigo)).filter((c) => clientes.has(n(c.cliente)));
-	for (const c of anteriores) {
-		await credito.reverter(tx, { cliente: c.cliente, tipo: t(c.tipo), valor: c.valor });
-		await b.executar(`DELETE FROM ${b.FIN()}.cred_clie WHERE CODIGO = :codigo`, { codigo: n(c.codigo) }, tx);
-	}
+	// Exclusão e saldo pelo serviço de crédito da baixa (regra "Baixa de títulos" do CLAUDE.md): recusa (409) o crédito já usado numa baixa
+	await credito.excluirDaNota(tx, { nota: codigo, codigos: anteriores.map((c) => n(c.codigo)) });
 }
 
 /** Grava o resultado do cálculo de uma nota (depois de limpar). */
@@ -189,6 +188,10 @@ async function gerar({ notas = [], vendedor = 0, simular = false, req = null, ao
 				...base, situacao: simular ? 'simulada' : 'gerada', motivo: '', vendedores: comparar(atuais, res.pagamentos, vend),
 				pagamentos: res.pagamentos, itens: res.itens.length, creditos: res.creditos,
 			};
+		}).catch((e) => {
+			// Crédito da regra de comissão já usado numa baixa (credito.excluirDaNota): a transação da nota é desfeita e o lote segue
+			if (e.status !== 409) throw e;
+			return { nota: codigo, filial: 0, numero: '', cliente: 0, situacao: 'bloqueada', motivo: [MOTIVOS.bloqueada, ...(e.detalhes || [])].join(' '), vendedores: [] };
 		});
 		if (!simular && req && ['gerada', 'cancelada', 'sem_comissao'].includes(um.situacao)) await registrarLog(req, um);
 		resultados.push(um);

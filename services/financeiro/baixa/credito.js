@@ -223,6 +223,38 @@ async function excluirManual(codigos, transaction = null) {
 }
 
 /**
+ * Exclui lançamentos gerados por uma nota, para quem regrava o que a nota gera (ex.: os créditos por regra de comissão
+ * no recálculo das comissões, services/vendas/comissao_motor). Na transação de quem chama, tudo ou nada:
+ *   - só sai lançamento da própria nota (NOTA_ID = nota): código de outra nota, ou que não existe, responde 422;
+ *   - lançamento usado numa baixa de recebimento (contas_cred / caixas_cred) não sai: 409 com a lista (estorne a baixa);
+ *   - os clientes são travados em ordem (FOR UPDATE) e o saldo de cada um volta pelo valor do lançamento (reverter).
+ * Devolve os lançamentos excluídos.
+ */
+async function excluirDaNota(t, { nota, codigos }) {
+	const codigoNota = Number(nota) || 0;
+	const pedidos = [...new Set((codigos || []).map(Number).filter((x) => x > 0))];
+	if (!pedidos.length) return [];
+	if (!(codigoNota > 0)) throw new b.ErroBaixa(422, 'Informe a nota dos lançamentos de crédito.');
+	const lista = await lancamentos(t, pedidos, { travar: true });
+	const daNota = new Set(lista.filter((l) => Number(l.nota_id) === codigoNota).map((l) => l.codigo));
+	const fora = pedidos.filter((c) => !daNota.has(c));
+	if (fora.length) {
+		const detalhes = fora.map((c) => `Lançamento ${c}: não é da nota ${codigoNota}`);
+		throw new b.ErroBaixa(422, `Nenhum lançamento de crédito foi excluído: ${detalhes.join('; ')}`, detalhes);
+	}
+	const mapa = await usos(t, pedidos);
+	const usados = lista.filter((l) => (mapa.get(l.codigo) || { baixas: [] }).baixas.length);
+	if (usados.length) {
+		const detalhes = usados.map((l) => `Lançamento ${l.codigo}: ${motivoVinculo({ nota: null, baixas: mapa.get(l.codigo).baixas })}`);
+		throw new b.ErroBaixa(409, `Nenhum lançamento de crédito foi excluído: lançamento usado numa baixa não pode ser excluído. ${detalhes.join('; ')}`, detalhes);
+	}
+	for (const cliente of [...new Set(lista.map((l) => l.cliente))].sort((x, y) => x - y)) await ler(t, cliente, { travar: true });
+	for (const l of lista) await reverter(t, { cliente: l.cliente, tipo: l.tipo, valor: l.valor });
+	await b.executar(`DELETE FROM ${b.FIN()}.cred_clie WHERE CODIGO IN (:ids) AND NOTA_ID = :nota`, { ids: lista.map((l) => l.codigo), nota: codigoNota }, t);
+	return lista;
+}
+
+/**
  * Recalcular_Creditos do desktop para um cliente: saldo = soma dos créditos − soma dos débitos; o liberado não passa
  * do saldo. Devolve o saldo antes e depois.
  */
@@ -280,5 +312,5 @@ async function recalcularVarios(clientes, transaction = null) {
 
 module.exports = {
 	ler, disponivel, lancar, vincular, vinculos, excluir, reverter, divergencias, recalcularVarios,
-	HISTORICO_MAX, lancamentos, usos, motivoVinculo, lancarManual, alterarManual, excluirManual, recalcular,
+	HISTORICO_MAX, lancamentos, usos, motivoVinculo, lancarManual, alterarManual, excluirManual, recalcular, excluirDaNota,
 };
