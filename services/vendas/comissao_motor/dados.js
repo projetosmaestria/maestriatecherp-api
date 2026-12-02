@@ -40,7 +40,8 @@ async function contexto(tx) {
 
 /** Notas para o gerador: período pela data de saída, vendedor opcional (como a tela do desktop), empresas liberadas. */
 async function listarNotas(tx, { inicio, fim, vendedor = 0, filiais = null, notas = null }) {
-	const where = [`((T.REFERENCIAR <> 'S' AND T.COMISSAO = 'S') OR (T.REFERENCIAR = 'S' AND D.COMISSAO = 'S'))`];
+	// Só a devolução que referencia herda a comissão da origem (D27/D28); as demais seguem a própria transação
+	const where = [`((NOT (T.REFERENCIAR = 'S' AND T.TIPO = 'D') AND T.COMISSAO = 'S') OR (T.REFERENCIAR = 'S' AND T.TIPO = 'D' AND D.COMISSAO = 'S'))`];
 	const repl = {};
 	if (inicio) { where.push('N.DATA_SAIDA_ENTRADA >= :inicio'); repl.inicio = inicio; }
 	if (fim) { where.push('N.DATA_SAIDA_ENTRADA <= :fim'); repl.fim = fim; }
@@ -114,7 +115,7 @@ async function carregarNota(tx, ctx, codigo) {
 		N.TOTAL_SERVICOS AS total_servicos, N.DESC_SERV AS desc_serv, N.TOTAL_NF AS total_nf,
 		IF(N.CLI_FOR = 'C', IFNULL(C.PERC_ACRESC, 0), 0) AS juros_cli, IF(IFNULL(T.TIPO, '') <> 'D', IFNULL(F.ACRESCIMO, 0), 0) AS juros_pgto,
 		T.TIPO AS t_tipo, T.ENT_SAI AS t_ent_sai, T.REFERENCIAR AS t_referenciar, T.COMISSAO AS t_comissao, T.CONSIDERAR_ORIGEM AS t_considerar_origem, ${marcas},
-		D.COMISSAO AS origem_comissao, ND.CODIGO AS origem_codigo, ND.TOTAL_NF AS origem_total_nf, ${data('ND.DATA_EMISSAO')} AS origem_emissao,
+		D.COMISSAO AS origem_comissao, ND.CODIGO AS origem_codigo, ND.TRANSACAO AS origem_transacao, ND.FILIAL AS origem_filial, ND.TOTAL_NF AS origem_total_nf, ${data('ND.DATA_EMISSAO')} AS origem_emissao,
 		IF(N.CLI_FOR = 'C', C.ESTADO, NULL) AS cli_estado, IF(N.CLI_FOR = 'C', C.FIS_JUR, NULL) AS cli_pessoa,
 		IF(N.CLI_FOR = 'C', C.CONSUMIDOR_FINAL, NULL) AS cli_consumidor_final, IF(N.CLI_FOR = 'C', C.ATIV_EMPR, NULL) AS cli_atividade, E.ESTADO AS empresa_estado
 		FROM ${b.PRI()}.cad_nf N
@@ -164,7 +165,7 @@ async function carregarNota(tx, ctx, codigo) {
 			creditosDaNota(tx, n(c.origem_codigo)),
 		]);
 		origem = {
-			codigo: n(c.origem_codigo), total_nf: n(c.origem_total_nf), parcelas: po.validas, pagamentos: pagOrigem,
+			codigo: n(c.origem_codigo), total_nf: n(c.origem_total_nf), transacao: n(c.origem_transacao), filial: n(c.origem_filial), parcelas: po.validas, pagamentos: pagOrigem,
 			creditos: credOrigem.filter((x) => t(x.tipo) === 'C'),
 		};
 	}

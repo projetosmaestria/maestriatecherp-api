@@ -109,7 +109,7 @@ function atende(cat, r, ctx) {
 		return a === 'E' && temItem(cat, r, tipo, valor, aux);
 	};
 	if (!dim('APLIC_CENTR', 'E', ctx.centro)) return false;
-	if (!dim('APLIC_TRANS', 'T', ctx.transacao, ctx.filial)) return false;
+	if (!dim('APLIC_TRANS', 'T', ctx.transacao, ctx.filialTransacao ?? ctx.filial)) return false;
 	if (!dim('APLICACAO_EMPRESAS', 'EMPRESA', ctx.filial)) return false;
 	if (!dim('APLIC_SERIES', 'I', ctx.serie)) return false;
 	if (!dim('APLIC_PGTO', 'F', ctx.formaPgto)) return false;

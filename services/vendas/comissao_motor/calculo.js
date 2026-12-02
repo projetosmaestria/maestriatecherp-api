@@ -29,10 +29,14 @@ const t = (v) => String(v ?? '').trim().toUpperCase();
 const r2 = (v) => Math.round(n(v) * 100) / 100;
 const r7 = (v) => Math.round(n(v) * 1e7) / 1e7;
 
-/** A transação da nota gera comissão? (como a seleção do faturamento no desktop, cópia B: na devolução que referencia vale a da nota de origem) */
+/**
+ * A transação da nota gera comissão? Como `CalculaComissao` da cópia A: só a devolução que referencia (TIPO D) herda a
+ * comissão — e, pela D27, vale a da transação da nota de origem. Outra transação que referencia (ex.: simples faturamento,
+ * remessa de entrega futura) segue a própria marca: herdar da origem pagaria a mesma venda duas vezes (D28).
+ */
 function transacaoComissiona(nota) {
 	const tr = nota.transacao || {};
-	if (t(tr.referenciar) === 'S') return t(nota.origem_comissao) === 'S';
+	if (t(tr.referenciar) === 'S' && t(tr.tipo) === 'D') return t(nota.origem_comissao) === 'S';
 	return t(tr.comissao) === 'S';
 }
 
@@ -60,6 +64,9 @@ function calcularItens(nota, opcoes) {
 	const { parametros: par, catalogo, vendedor: filtro = 0, totalPeriodo = () => 0 } = opcoes;
 	const cab = nota.cabecalho;
 	const tr = nota.transacao || {};
+	// D29: a devolução que referencia procura a regra pela transação da venda de origem (a cópia A usava a da devolução e,
+	// com regra específica por transação, o estorno sumia e o vendedor ficava com a comissão da mercadoria devolvida)
+	const regraDaOrigem = t(tr.tipo) === 'D' && t(tr.referenciar) === 'S' && nota.origem && n(nota.origem.transacao) > 0;
 	const comissionados = nota.vendedores.filter((v) => t(v.comissionado) !== 'N');
 	const qtde = comissionados.length;
 	if (!qtde) return [];
@@ -114,7 +121,7 @@ function calcularItens(nota, opcoes) {
 							cliente: n(cab.cliente), regiao: n(cli.regiao), subregiao: n(cli.subregiao), dominio,
 							pessoa: String(cli.pessoa ?? '').trim().charAt(0), consumidorFinal: String(cli.consumidor_final ?? '').trim().charAt(0),
 							atividade: String(cli.atividade ?? '').trim().charAt(0), centro: n(cab.depart), filial: n(cab.filial),
-							transacao: n(cab.transacao), serie: n(cab.serie), formaPgto: n(cab.forma_pagamento), tipoRecebimento: parte.tipo_recebimento,
+							transacao: regraDaOrigem ? n(nota.origem.transacao) : n(cab.transacao), filialTransacao: regraDaOrigem ? n(nota.origem.filial) : n(cab.filial), serie: n(cab.serie), formaPgto: n(cab.forma_pagamento), tipoRecebimento: parte.tipo_recebimento,
 							porParcela, vendedor: n(vend.vendedor), tabela: g.tipo === 'P' ? n(it.tabela) : 0,
 							rentV: rent.valor, rentP: rent.percentual, descV, descP, descVUnit: n(it.desconto), descPUnit,
 							icmsV: n(cab.valor_icms), icmsP, prazo: n(cab.prazo_medio), compart: qtde > 1 ? 'C' : 'G', indicacao,

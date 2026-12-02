@@ -319,9 +319,57 @@ cortesia/garantia/repasse), com teste unitário mas sem caso real no teste doura
 
 ### 7.4 Pendências (etapas seguintes)
 
-- Etapa 2 — teste dourado (N1): cópias locais da zangraf, eletran, belka e dp; rodar o Gerador do desktop e o motor sobre as
-  mesmas notas e explicar cada diferença por um item das seções 5 e 7.3.
+- Etapa 2 — teste dourado: ver a seção 8 (parte a feita; parte b, com o Gerador do desktop, pendente).
 - Etapa 3 — rotas (`GET /comissao_gerador`, `POST /simular`, `POST /gerar` em segundo plano acima de ~1.000 notas,
   permissão 344.01), tela, "Recalcular" no gerenciador, texto dos parâmetros (`COBRANCA_FRETE` — D12).
 - Versão do desktop do script de índices e registro na `versao_script_sax` (aguarda número e autorização).
 - N2: ajustar o faturamento do desktop para usar a cópia A (corrigida).
+
+## 8. Etapa 2 — teste dourado (02/12/2026)
+
+### 8.1 Como foi feito
+
+O Gerador do desktop só roda no Windows; a comparação foi dividida em duas partes:
+
+- **(a) Feita:** motor × o que o desktop **gravou**. Recorte de cada base copiado do servidor de testes (só leitura) para o
+  MySQL local (bases `gd<base>_*`): notas dos últimos ~3 meses com comissão, notas de origem das devoluções e tudo o que o
+  motor lê (parâmetros, regras, faixas, transações, itens, vendedores, parcelas, cheques, créditos, `comis_pgto` do período
+  para a faixa). Uma foto de `comis_ger`, `comis_pgto`, `vend_nf`, `cred_clie` e `cad_clie` (`*_desktop`) foi tirada antes;
+  o motor **gravou** na cópia e cada nota foi comparada item a item, parcela a parcela e crédito a crédito.
+- **(b) Pendente:** rodar o Gerador do desktop numa cópia dessas bases (Windows) sobre as mesmas notas e comparar com o motor.
+  A parte (a) mistura a cópia B (faturamento) e o que mudou depois (regras alteradas, parcelas pagas); a (b) isola a cópia A.
+
+### 8.2 Resultado
+
+| Base | Janela | Notas | Pagas (puladas) | Regeradas | Iguais | Diferentes | Comissão gravada → motor | Tempo |
+|---|---|---|---|---|---|---|---|---|
+| belka (P, AC, repasse) | 01/09–13/11 | 1.066 | 167 | 899 | 134 | 765 | 130.083,35 → 130.410,04 | 7 s |
+| zangraf (P, AP, rentabilidade) | 01/09–09/11 | 2.248 | 92 | 2.156 | 453 | 1.703 | 34.945,02 → 34.945,02 | 15 s |
+| eletran (F, compartilhada) | 01/09–23/11 | 9.003 | 7.189 | 1.814 | 1.790 | 24 | 175.662,71 → 175.562,47 | 57 s |
+| dp (F, faixa) | 01/10–01/12 | 6.572 | 0 | 6.572 | 442 | 6.130 | 29.857,12 → 33.051,99 | 64 s |
+
+Todas as diferenças têm explicação (nenhuma restou sem causa):
+
+| Causa | belka | zangraf | eletran | dp | Quem está certo |
+|---|---|---|---|---|---|
+| Linhas zeradas que o desktop grava (N6/D21) | 713 | 1.681 | 4 | 5.522 | motor (decisão) |
+| Arredondamento (base até R$ 0,10, comissão até R$ 0,02 por linha) | 29 | 22 | 18 | 20 | — |
+| Faixa: o faturamento (cópia B) grava sempre a 1ª faixa (3%); o motor aplica a faixa do total do mês do vendedor (5,5% com R$ 407 mil em outubro) | — | — | — | 330 (+R$ 10.998) | motor = Gerador do desktop |
+| Nota sem vendedor (`vend_nf` vazia, comissão gravada no faturamento) | — | — | — | 247 (−R$ 7.600) | motor = cópia A (ver 8.3) |
+| Devolução que referencia: cópia B proporcional à 1ª linha da origem | 6 | — | 2 | 11 | motor (D29) |
+| Regra alterada depois do faturamento (vendedor entrou ou saiu da regra) | 7 | — | — | — | motor = Gerador hoje |
+| Parcelas pagas depois da gravação (o desktop não regravou a liberação) | 7 | — | — | — | motor |
+| Desktop incoerente: `comis_pgto` ≠ o próprio `comis_ger`; o motor bate com os itens do desktop | 3 | — | — | — | motor |
+
+### 8.3 Correções e decisões que saíram do teste
+
+| # | Assunto | O que ficou |
+|---|---|---|
+| D28 | Transação que referencia sem ser devolução | Corrigido no motor: só a devolução que referencia (`TIPO = 'D'`) herda a comissão da origem (como `CalculaComissao` da cópia A). Antes, "Simples faturamento" (eletran, `REFERENCIAR = S`, `COMISSAO = N`) recebia a comissão da venda de origem — a mesma venda seria paga duas vezes (11 notas na janela). |
+| D29 | Regra da devolução que referencia | A regra é procurada com a transação (e a empresa) da **venda de origem**. A cópia A usa a da devolução: com regra específica por transação (belka: regras só das transações 1 e 46), recalcular a devolução pelo Gerador ou pela baixa parcial **zera o estorno** e o vendedor fica com a comissão da mercadoria devolvida. Com a D29 o estorno fica a R$ 5,52 do que a cópia B gravou (antes, R$ 1.674,77). |
+| — | Faixa de valores na dp | **A decidir com o cliente:** hoje o vendedor recebe 3% fixo (1ª faixa) porque o desktop fatura sem faixa; qualquer recálculo (Gerador do desktop ou do SAX Web) passa para a faixa do mês (ex.: vendedor 91 em outubro, R$ 21,4 mil × R$ 11,9 mil gravados). |
+| — | Notas da dp sem vendedor | **Dados a investigar:** 1.747 notas desde outubro (séries NE, EE, ML) têm comissão gravada e nenhuma linha em `vend_nf`; as duas cópias do desktop leem o vendedor só de `vend_nf`, então o Gerador do desktop também apagaria essas comissões. Recalcular essas notas só depois de entender a origem (integração, exclusão de `vend_nf`). |
+
+Testes do motor: 24 (2 novos para D28 e D29). Roteiros da comparação (cópia, motor, classificação) ficaram no scratchpad
+da sessão; para repetir: copiar o recorte (só leitura no servidor de testes), fotografar as tabelas, rodar `gerar` e
+comparar por nota/vendedor/item, parcela e crédito.

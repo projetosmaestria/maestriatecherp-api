@@ -217,6 +217,16 @@ describe('Cálculo da nota', () => {
 		]);
 	});
 
+	test('devolução que referencia procura a regra pela transação da venda de origem (D29)', () => {
+		// regra só para a transação de venda 46 (empresa 1); a devolução usa a transação 4
+		const cat = regras.preparar([regra(1, { APLIC_TRANS: 'E' })], [{ REGRA: 1, TIPO: 'T', COD_ITEM: 46, AUX: 1 }]);
+		const origem = { codigo: 50, total_nf: 1500, transacao: 46, filial: 1, creditos: [], parcelas: [], pagamentos: [] };
+		const devol = nota({ transacao: { tipo: 'D', referenciar: 'S' }, origem, cabecalho: { nf_devolvida: 50, transacao: 4 } });
+		expect(calcular(devol, cat).pagamentos[0]).toMatchObject({ base: -1500, comissao: -75 });
+		// sem a origem (ou numa devolução que não referencia) vale a transação da própria nota: sem regra
+		expect(calcular(nota({ transacao: { tipo: 'D' }, cabecalho: { transacao: 4 } }), cat).pagamentos).toHaveLength(0);
+	});
+
 	test('crédito ao cliente: os itens da regra viram crédito e os demais continuam como comissão (N4/D6/D7)', () => {
 		const cat = regras.preparar([regra(1), regra(2, { APLIC_PROD: 'E', GERAR_CREDITO: 'S', COMISSAO: 10 })], [{ REGRA: 2, TIPO: 'P', COD_ITEM: 10, AUX: 0 }]);
 		const comCliente = [{ codigo: 900, vendedor: 4, comissionado: 'S', cliente_id: 300 }];
@@ -262,5 +272,11 @@ describe('Situação da nota', () => {
 		expect(situacao(nota({ cabecalho: { data_emissao: '2502-01-01' } }), 0)).toBe('data_invalida');
 		expect(situacao(nota({ transacao: { comissao: 'N' } }), 0)).toBe('sem_comissao');
 		expect(situacao(nota({ transacao: { comissao: 'N', referenciar: 'S', tipo: 'D' }, origem_comissao: 'S' }), 0)).toBeNull();
+	});
+
+	test('só a devolução que referencia herda a comissão da origem; simples faturamento segue a própria transação (D28)', () => {
+		expect(situacao(nota({ transacao: { comissao: 'N', referenciar: 'S', tipo: 'O' }, origem_comissao: 'S' }), 0)).toBe('sem_comissao');
+		expect(situacao(nota({ transacao: { comissao: 'S', referenciar: 'S', tipo: 'O' }, origem_comissao: 'N' }), 0)).toBeNull();
+		expect(situacao(nota({ transacao: { comissao: 'S', referenciar: 'S', tipo: 'D' }, origem_comissao: 'N' }), 0)).toBe('sem_comissao');
 	});
 });
