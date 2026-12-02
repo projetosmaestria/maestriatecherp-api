@@ -2,7 +2,8 @@
 //   - oito despesas de importação: aduaneiras, IOF e outras; uma alterada (histórico) e uma inativada;
 //   - quatro notas de entrada de fornecedor do demo (1 a 4) com a composição gravada como o desktop grava (desp_fatur)
 //     e as outras despesas, a despesa aduaneira e o IOF da nota somados — mostram "Faturamentos que usam esta despesa",
-//     as colunas de uso e a exclusão bloqueada (409); "Seguro internacional" nunca foi usada (exclusão permitida).
+//     as colunas de uso e a exclusão bloqueada (409); "Seguro internacional" nunca foi usada (exclusão permitida);
+//   - o Rafael (3) só consulta (353.01): "Nova despesa", "Editar" e "Remover" mostram o Acesso Negado.
 // Reexecutável: o que já existe (pela descrição) não é criado de novo; a nota que já tem composição não é alterada.
 const u = require('./util');
 
@@ -59,6 +60,8 @@ async function gerar(ctx) {
       [total.toFixed(2), aduaneira.toFixed(2), iof.toFixed(2), total.toFixed(2), nota]);
     notas++;
   }
+
+  await u.sql(`INSERT IGNORE INTO ${T('principal', 'permissoes')} (VENDEDOR, OPCOES) VALUES (3, '353.01')`);
 
   ctx.contagem['Composição de outras despesas'] = criadas;
   ctx.contagem['Notas com a composição'] = notas;
